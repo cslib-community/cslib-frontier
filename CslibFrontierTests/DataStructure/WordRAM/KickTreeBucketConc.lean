@@ -67,8 +67,7 @@ theorem testN_hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp testN := by
     rw [Nat.log_pow Nat.one_lt_two]
   exact (by decide : 5 ≤ 2 ^ 4).trans (Nat.pow_le_pow_right two_pos (by omega))
 
-/-- Capacity ordering `testN ≤ testU`. -/
-theorem testN_le_testU : testN ≤ testU := by
+private theorem testN_le_testU : testN ≤ testU := by
   unfold testU
   omega
 
@@ -460,10 +459,6 @@ theorem test_large_regime_and_tail_bounds :
     1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) < 1 := by
   intro u0 uQ1 S
   have hnU : testN ≤ testU := testN_le_testU
-  have hS : #S ≤ 2 * testN := by
-    have hcard : #S ≤ 2 := Finset.card_le_two
-    have hpos : 0 < testN := Nat.two_pow_pos _
-    omega
   have hlt1 : 1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) < 1 := by
     have hbm := le_bMinKick 0
     have h2 : 2 ≤ testN := (by decide : 2 ≤ 2 ^ 1).trans
@@ -473,7 +468,7 @@ theorem test_large_regime_and_tail_bounds :
       omega
     rw [one_div, ENNReal.inv_lt_one]
     exact_mod_cast h1
-  exact ⟨toOuterMeasure_bktCubeSum_gt_le (c := 0) le_rfl hnU (fun _ _ => S) (fun _ _ => hS),
-    toOuterMeasure_facBktOverflow_gt_le (c := 0) le_rfl hnU S hS, hlt1⟩
+  exact ⟨toOuterMeasure_bktCubeSum_gt_le (c := 0) le_rfl hnU (fun _ _ => S),
+    toOuterMeasure_facBktOverflow_gt_le (c := 0) le_rfl hnU S, hlt1⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeBucketConc
