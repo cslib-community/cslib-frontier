@@ -24,12 +24,13 @@ register_result "misra-gries-merge-error" where
     Cslib.Streaming.MisraGries.IsSummary.merge,
     Cslib.Streaming.MisraGries.isSummary_mergeTree
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent ds50-review-mg-733c5386 checked the Utah-hosted full version, \
-    pp. A:2–A:3 and A:7–A:8, against the definitions and statements at 62c4cd6. \
-    The source check accepts the integer-weighted and mixed-capacity extensions and the \
-    precise error/counter-cap scope; it is not a machine-time or native-storage certification. \
-    See https://github.com/cslib-community/cslib-frontier/pull/11485#issuecomment-7454357266."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at \
+    791c07efbc4465f4d616b0f1f8125a7f19e884e7 against the author-hosted TODS full version, \
+    pp. A:2–A:3 and A:7–A:8, Lemma 2.1 and the MergeableMinError branch of Theorem 2.2. \
+    https://github.com/cslib-community/cslib-frontier/pull/11485#pullrequestreview-6209904106 \
+    Earlier independent agent comparison: \
+    https://github.com/cslib-community/cslib-frontier/pull/11485#issuecomment-7454357266"
   scope := "For every decidable-equality item type, natural counter budget k and binary tree of \
     nonnegative integer-weighted batches, repeated counter cancellation and merging preserve \
     at most k distinct counters, counterwise underestimation, and a common error D satisfying \
