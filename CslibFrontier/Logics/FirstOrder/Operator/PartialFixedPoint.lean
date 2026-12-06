@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.FirstOrder.Operator.Definability
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint.Tuple
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple
 public import CslibFrontier.Logics.FirstOrder.Ordered.LeastFixedPoint
@@ -35,8 +34,8 @@ preserving truth (`FullTupleInterpretation.realize_onPFPSentence`).
 
 ## Main definitions
 
-* `Cslib.Logic.FO.PFP.shape`, `policy`, `Formula`, `pfp`, `pfpVal`, `interpretation`, `step`:
-  syntax, unrestricted policy, and partial fixed-point semantics.
+* `Cslib.Logic.FO.PFP.policy`, `Formula`, `pfp`, `pfpVal`, `interpretation`, `step`:
+  unrestricted policy, syntax (reusing `LFP.shape`), and partial fixed-point semantics.
 * `Cslib.Logic.FO.Ordered.PFPDefinable`: ordered queries definable by one FO(PFP) sentence.
 * `Cslib.Logic.FO.Ordered.FullTupleInterpretation.onPFPSentence`: tuple pullback of FO(PFP)
   sentences.
@@ -48,7 +47,7 @@ preserving truth (`FullTupleInterpretation.realize_onPFPSentence`).
 * `Cslib.Logic.FO.PFP.exists_fix_lt_two_pow`, `pfpVal_eq_ite_iterate`,
   `iterate_two_pow_eq_interpretation`: finite powerset pigeonhole bound at stage
   `2 ^ (Fintype.card M ^ k)`.
-* `Cslib.Logic.FO.PFP.realize_pfp`, `definable_pfp`: semantics and unrestricted synthesis rule.
+* `Cslib.Logic.FO.PFP.realize_pfp`: `@[fo_realize]` partial-fixed-point semantics.
 * `Cslib.Logic.FO.PFP.realize_lfp_eq_pfp`, `Cslib.Logic.FO.Ordered.LFPDefinable.pfpDefinable`:
   on finite structures, every FO(LFP) formula agrees with its FO(PFP) semantics.
 * `Cslib.Logic.FO.PFP.realize_onFormula`, `FullTupleInterpretation.realize_onPFPSentence`:
@@ -69,19 +68,15 @@ open FirstOrder Language
 
 namespace Cslib.Logic.FO.PFP
 
-/-- A partial fixed point binds one `k`-ary relation and `k` first-order variables, sharing the
-exact operator shape of `LFP.shape`. -/
-abbrev shape (k : ℕ) : Operator.Shape :=
-  LFP.shape k
-
-/-- Partial fixed points have arbitrary variance and impose no positivity restriction. -/
-@[expose] def policy : Operator.Policy shape where
+/-- Partial fixed points have arbitrary variance and impose no positivity restriction, reusing
+`LFP.shape`. -/
+@[expose] def policy : Operator.Policy LFP.shape where
   variance _ _ := .arbitrary
   positive _ _ {_} _ := false
 
-/-- Unrestricted FO(PFP) syntax on the shared operator framework. -/
+/-- Unrestricted FO(PFP) syntax on the shared operator framework (reusing `LFP.shape`). -/
 abbrev Formula (L : Language.{u, v}) (Γ : List ℕ) (α : Type w) :=
-  Operator.Formula L shape Γ α
+  Operator.Formula L LFP.shape Γ α
 
 /-- Apply a partial-fixed-point binder to a tuple of terms. -/
 @[expose] def pfp {L : Language.{u, v}} {Γ : List ℕ} {α : Type w} {k : ℕ}
@@ -99,11 +94,8 @@ private theorem iterate_eq_of_fix {α : Type z} {F : α → α} {x₀ : α} {t :
     (hfix : F^[t + 1] x₀ = F^[t] x₀) : ∀ m ≥ t, F^[m] x₀ = F^[t] x₀ := by
   intro m hm
   obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hm
-  induction d with
-  | zero => simp
-  | succ d ih =>
-    rw [← Nat.add_assoc, Function.iterate_succ_apply', ih (by omega),
-      ← Function.iterate_succ_apply' F, hfix]
+  rw [Nat.add_comm, Function.iterate_add_apply,
+    Function.iterate_fixed (by rwa [← Function.iterate_succ_apply' F])]
 
 /-- Once any stage `t` is a fixed point of `F`, `pfpVal F` equals `F^[t] ∅`. -/
 theorem pfpVal_eq_of_fix {α : Type z} {F : Set α → Set α} {t : ℕ}
@@ -218,7 +210,7 @@ theorem pfpVal_equiv {α : Type z} {β : Type t} (e : α ≃ β) (F : Set α →
 /-! ### Operator interpretation, semantics, and unrestricted well-formedness -/
 
 /-- Partial fixed-point interpretation on the shared `Operator.Interpretation` interface. -/
-@[expose] def interpretation {M : Type z} : Operator.Interpretation shape M :=
+@[expose] def interpretation {M : Type z} : Operator.Interpretation LFP.shape M :=
   fun _k F xs => xs ∈ pfpVal fun R =>
     {ys | F (0 : Fin 1) (ScopedEnv.cons R ScopedEnv.empty) ys}
 
@@ -233,21 +225,6 @@ theorem interpretation_respects {M : Type z} :
     ext ys
     exact h 0 (ScopedEnv.cons R ScopedEnv.empty) ys
   simpa only [interpretation, hF] using hx
-
-/-- Every formula is polarity-checked under the empty marking. -/
-private theorem checkPolarity_false {L : Language.{u, v}} {Γ : List ℕ} {α : Type w}
-    (φ : Formula L Γ α) (sign : Bool) :
-    φ.checkPolarity policy.variance sign (fun {_} _ => false) = true := by
-  induction φ generalizing sign with
-  | ofFO _ => rfl
-  | rel _ _ => simp [Operator.Formula.checkPolarity]
-  | neg _ ih => exact ih (!sign)
-  | conj _ _ ih₁ ih₂ => simp [Operator.Formula.checkPolarity, ih₁, ih₂]
-  | ex _ ih => exact ih sign
-  | op k body _ ih =>
-    simp only [Operator.Formula.checkPolarity, policy, Operator.Marking.outer_false,
-      decide_eq_true_eq, Fin.forall_fin_one, Bool.and_eq_true]
-    exact ⟨ih 0 true, ih 0 false⟩
 
 /-- Every FO(PFP) formula is well-formed under `PFP.policy` (no positivity restriction). -/
 @[simp] theorem wellFormed_eq_true {L : Language.{u, v}} {Γ : List ℕ} {α : Type w}
@@ -265,7 +242,7 @@ private theorem checkPolarity_false {L : Language.{u, v}} {Γ : List ℕ} {α : 
       funext _ r
       cases r <;> rfl
     rw [hmark]
-    exact ⟨ih 0, checkPolarity_false (body 0) true⟩
+    exact ⟨ih 0, Operator.Formula.checkPolarity_false policy.variance (body 0) true⟩
 
 variable {L : Language.{u, v}} {Γ : List ℕ} {α : Type w} {k : ℕ}
 variable {M : Type z} [L.Structure M]
@@ -281,7 +258,7 @@ theorem realize_pfp (body : Formula L (k :: Γ) (α ⊕ Fin k)) (args : Fin k �
     (ρ : Operator.RelEnv Γ M) (v : α → M) :
     (pfp body args).Realize interpretation ρ v ↔
       (fun i => (args i).realize v) ∈ pfpVal (step body ρ v) := by
-  simp only [pfp, Operator.Formula.Realize, interpretation, shape,
+  simp only [pfp, Operator.Formula.Realize, interpretation,
     ScopedEnv.append_cons, ScopedEnv.append_empty]
   rfl
 
@@ -296,23 +273,6 @@ theorem iterate_two_pow_eq_interpretation [Fintype M]
       else ∅ := by
   simpa only [Fintype.card_fun, Fintype.card_fin] using
     pfpVal_eq_ite_iterate (step body ρ v)
-
-/-- Unrestricted synthesis rule for partial fixed points on `Operator.Definable`. -/
-theorem definable_pfp {ι : Type t} {N : ι → Type z} [∀ i, L.Structure (N i)]
-    {ρ : ∀ i, Operator.RelEnv Γ (N i)}
-    (F : ∀ i, (α → N i) → Set (Fin k → N i) → Set (Fin k → N i))
-    (args : Fin k → L.Term α)
-    (hF : Operator.Definable (L := L) policy
-      (fun j : (i : ι) × Set (Fin k → N i) => N j.1)
-      (fun _ => interpretation) (fun j => ScopedEnv.cons j.2 (ρ j.1))
-      (fun j v => (v ∘ Sum.inr) ∈ F j.1 (v ∘ Sum.inl) j.2)) :
-    Operator.Definable (L := L) policy N (fun _ => interpretation) ρ
-      (fun i v => (fun j => (args j).realize v) ∈ pfpVal (F i v)) := by
-  obtain ⟨body, -, hbody⟩ := hF
-  refine ⟨pfp body args, wellFormed_eq_true _, fun i v => ?_⟩
-  have hstep : step body (ρ i) v = F i v :=
-    funext fun R => Set.ext fun xs => hbody ⟨i, R⟩ (Sum.elim v xs)
-  rw [realize_pfp, hstep]
 
 /-! ### Embedding FO(LFP) into FO(PFP) on finite structures -/
 
