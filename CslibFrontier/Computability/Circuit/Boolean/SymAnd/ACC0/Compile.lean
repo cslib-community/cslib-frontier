@@ -261,22 +261,6 @@ private theorem computableInPolyTime_subMod {α : Type} {encIn : α ↪ List Boo
     (ComputableInPolyTime.binary_sub' (by fun_prop) (ComputableInPolyTime.binary_mod' hfa hfM))
     hfM
 
-private theorem listGetD_min_length {α : Type*} (l : List α) (i : ℕ) (d : α) :
-    l.getD (min i l.length) d = l.getD i d := by
-  by_cases h : i < l.length
-  · rw [Nat.min_eq_left h.le]
-  · rw [Nat.min_eq_right (Nat.le_of_not_lt h), List.getD_eq_default _ _ (Nat.le_of_not_lt h),
-      List.getD_eq_default _ _ le_rfl]
-
-private theorem computableInPolyTime_listGetD_binary {α γ : Type} {encA : α ↪ List Bool}
-    {encIn : γ ↪ List Bool} {list : γ → List α} {index : γ → ℕ}
-    (hlist : ComputableInPolyTime list encIn (encList encA))
-    (hindex : ComputableInPolyTime index encIn encNat) (default : α) :
-    ComputableInPolyTime (fun x => (list x).getD (index x) default) encIn encA :=
-  (ComputableInPolyTime.listGetDWithInput hlist
-    (binary_min_unary_left' hindex ((ComputableInPolyTime.length_list encA).comp hlist))
-    default).of_enc_eq fun x => congrArg encA (listGetD_min_length (list x) (index x) default).symm
-
 private def depthStep (depths : List ℕ) (gate : Unbounded.ExtOp × List ℕ) : List ℕ :=
   let d := (gate.2.map fun w => depths.getD w 0).foldl max 0 + 1
   depths ++ [d]
@@ -373,7 +357,7 @@ theorem computableInPolyTime_extCircuit_depth :
         (fun q : (List ℕ × (Unbounded.ExtOp × List ℕ)) × ℕ => q.1.1.getD q.2 0)
         (encProd (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) encNat)
         encUnary :=
-      computableInPolyTime_listGetD_binary (by fun_prop) (by fun_prop) 0
+      ComputableInPolyTime.listGetD_binary (encL := encList encUnary) 0 (by fun_prop) (by fun_prop)
     have hws : ComputableInPolyTime
         (fun p : List ℕ × (Unbounded.ExtOp × List ℕ) => p.2.2)
         (encProd (encList encUnary) (Circuit.encGate Unbounded.encExtOp)) (encList encNat) := by
@@ -419,7 +403,7 @@ theorem computableInPolyTime_extCircuit_depth :
       (fun c : Σ n, Circuit Unbounded.extSignature n 1 => c.2.code.2.getD 0 0)
       (Unbounded.encExtCircuit 1) encNat := by
     fun_prop
-  exact (computableInPolyTime_listGetD_binary hfold hout0 0).of_enc_eq fun c =>
+  exact (ComputableInPolyTime.listGetD_binary 0 hfold hout0).of_enc_eq fun c =>
     congrArg encUnary (extCircuit_depth_eq c)
 
 /-! ### 4. Budget-capped polynomial-time compiler internals -/
@@ -1361,20 +1345,16 @@ private theorem computableInPolyTime_compileWithBudget (d m : ℕ) :
     ComputableInPolyTime (compileWithBudget d m)
       (encProd (Unbounded.encExtCircuit 1) encUnary)
       (encProd encSymAndInstance encSymOutParam) := by
+  let encP := encProd (Unbounded.encExtCircuit 1) encUnary
   unfold compileWithBudget
   dsimp only
   have hctx : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => buildCtx m p.1)
-      (encProd (Unbounded.encExtCircuit 1) encUnary) encCompileCtx :=
-    (computableInPolyTime_buildCtx m).comp (ComputableInPolyTime.fst _ _)
-  have hU : ComputableInPolyTime
-      (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ => p.2)
-      (encProd (Unbounded.encExtCircuit 1) encUnary) encUnary :=
-    ComputableInPolyTime.snd _ _
+      encP encCompileCtx := by fun_prop
+  have hU := ComputableInPolyTime.snd (Unbounded.encExtCircuit 1) encUnary
   have houtWire : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
-        min (p.1.2.code.2.getD 0 0) ((buildCtx m p.1).n + (buildCtx m p.1).g))
-      (encProd (Unbounded.encExtCircuit 1) encUnary) encUnary :=
+        min (p.1.2.code.2.getD 0 0) ((buildCtx m p.1).n + (buildCtx m p.1).g)) encP encUnary :=
     binary_min_unary_left'
       (ComputableInPolyTime.listGetDWithInput
         (computableInPolyTime_extCircuit_outputs.comp (ComputableInPolyTime.fst _ _)) (.const 0) 0)
@@ -1382,25 +1362,16 @@ private theorem computableInPolyTime_compileWithBudget (d m : ℕ) :
   have hB₀ : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
         min (3 * ((m + 1) ^ 2 +
-          (Nat.log 2 ((buildCtx m p.1).n + (buildCtx m p.1).g) + 1) + 1)) p.2)
-      (encProd (Unbounded.encExtCircuit 1) encUnary) encUnary :=
+          (Nat.log 2 ((buildCtx m p.1).n + (buildCtx m p.1).g) + 1) + 1)) p.2) encP encUnary :=
     ComputableInPolyTime.unary_min' (by polytime) hU
   have hW₀ : ComputableInPolyTime
       (fun p : (Σ n, Circuit Unbounded.extSignature n 1) × ℕ =>
         (List.range (buildCtx m p.1).nSeed).map fun r =>
           ([r * (buildCtx m p.1).nSlot +
             min (p.1.2.code.2.getD 0 0) ((buildCtx m p.1).n + (buildCtx m p.1).g)], 1))
-      (encProd (Unbounded.encExtCircuit 1) encUnary) encWList :=
-    ComputableInPolyTime.mapWithInput
-      (ComputableInPolyTime.range.comp (encCompileCtx_nSeed_polyTime hctx))
-      (ComputableInPolyTime.prod
-        (ComputableInPolyTime.cons'
-          (ComputableInPolyTime.unary_add'
-            (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.snd _ _)
-              (encCompileCtx_nSlot_polyTime (hctx.comp (ComputableInPolyTime.fst _ _))))
-            (houtWire.comp (ComputableInPolyTime.fst _ _)))
-          (ComputableInPolyTime.const []))
-        (ComputableInPolyTime.const 1))
+      encP encWList :=
+    ComputableInPolyTime.mapWithInput (by fun_prop)
+      (by have := houtWire.comp (ComputableInPolyTime.fst encP encUnary); fun_prop)
   have hres := computableInPolyTime_collapseRunExec m (layerSpec d m) hctx hU hB₀ hW₀
   have hinst := computableInPolyTime_restrictAndExpand hctx hU hres.fst'
   have hout := encSymOutParam_mk_polyTime
