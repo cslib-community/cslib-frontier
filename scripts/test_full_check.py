@@ -58,6 +58,7 @@ PR_NOTICE_NAMES = frozenset({
     "Tactic adoption and hygiene notice (advisory)",
     "High-fan-in module impact (advisory)",
     "PR description names (advisory)",
+    "Unused pure-lemma imports (advisory)",
 })
 # The only `run` lines of a mirrored step that the local run does not repeat: they compute CI's
 # base commit, which `full_check.py` passes as `BASE` instead.

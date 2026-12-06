@@ -183,6 +183,8 @@ CI_ONLY = {
         "pull requests only; uploads the advisory parallel/duplicate summary before tail checks",
     "PR description names (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
+    "Unused pure-lemma imports (advisory)":
+        "advisory; never fails the job. Run `scripts/check_dead_code.py --pure-imports --base REF` to see it",
     "Stage merge-group build outputs":
         "merge groups only; build handoff to main and to later merge groups",
     "Upload merge-group build outputs":

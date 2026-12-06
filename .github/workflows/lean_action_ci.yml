@@ -902,3 +902,16 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
+      # Advisory only: plain private `import CslibFrontier.<M>` lines whose target is a strictly
+      # pure-lemma, zero-attribute leaf `module` with no referenced lemma names and covered public
+      # imports/namespaces. Source-only and always exits 0 (never blocks `ci-checks`).
+      - name: "Unused pure-lemma imports (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --pure-imports --base "$BASE" --github

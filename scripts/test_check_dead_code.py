@@ -946,8 +946,7 @@ class ChangedFilesAndCliTests(unittest.TestCase):
         code_rep, out_rep, _ = self.run_main("--report")
         self.assertEqual(code_rep, 0)
         self.assertIn(
-            "2 orphaned private declaration(s), 1 unused tactic import(s), "
-            "0 unused pure-lemma import(s).",
+            "2 orphaned private declaration(s), 1 unused tactic import(s).",
             out_rep,
         )
 
@@ -997,7 +996,7 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
         path.write_text(text, encoding="utf-8")
 
     def scan(self, *rels: str) -> list[cdc.Finding]:
-        return cdc.scan_tree(self.root, list(rels), parallel=False)
+        return cdc.scan_tree(self.root, list(rels), parallel=False, check_pure_imports=True)
 
     def test_flags_unused_pure_lemma_import_and_ignores_comments_and_substrings(self) -> None:
         self.write(
@@ -1420,15 +1419,16 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
         git("commit", "-qm", "base")
         git("update-ref", "refs/remotes/origin/main", "HEAD")
 
-        # Pre-existing dead `OldLeaf` is non-blocking when only a comment is added.
+        # Pre-existing dead `OldLeaf` is non-blocking and reported as a note under `--pure-imports`.
         self.write(
             "CslibFrontier/Consumer.lean",
             "module\n-- shift\nimport CslibFrontier.OldLeaf\nimport CslibFrontier.RenamedLeaf\n\n"
             "theorem t : True := before_rename\n",
         )
-        code, out, err = run_main("--base", "origin/main")
+        code, out, err = run_main("--pure-imports", "--base", "origin/main")
         self.assertEqual((code, err), (0, ""))
         self.assertIn("CslibFrontier.OldLeaf", out)
+        self.assertIn("No newly unused pure-lemma imports found", out)
 
         # Rename `before_rename -> after_rename` in target AND drop its use in Consumer:
         # base index reads `RenamedLeaf` at base commit, so `RenamedLeaf` is caught as NEW.
@@ -1445,12 +1445,61 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
             "module\nimport CslibFrontier.OldLeaf\nimport CslibFrontier.RenamedLeaf\n"
             "import CslibFrontier.NewLeaf\n\ntheorem t : True := trivial\n",
         )
-        code2, out2, err2 = run_main("--base", "origin/main")
-        self.assertEqual(code2, 1)
-        self.assertIn("CslibFrontier.RenamedLeaf", err2)
-        self.assertIn("CslibFrontier.NewLeaf", err2)
-        self.assertNotIn("CslibFrontier.OldLeaf", err2)
+        # Default blocking `--base`, `--all`, and `--report` must NOT emit `pure_import` errors.
+        blk_code, blk_out, blk_err = run_main("--base", "origin/main")
+        self.assertEqual((blk_code, blk_err), (0, ""))
+        self.assertNotIn("RenamedLeaf", blk_out)
+        self.assertNotIn("NewLeaf", blk_out)
+        all_code, all_out, _ = run_main("--all")
+        self.assertEqual(all_code, 0)
+        self.assertNotIn("NewLeaf", all_out)
+
+        # Standalone `--pure-imports --base` is strictly advisory (exit 0, no stderr).
+        code2, out2, err2 = run_main("--pure-imports", "--base", "origin/main")
+        self.assertEqual((code2, err2), (0, ""))
+        self.assertIn("advisory: CslibFrontier/Consumer.lean:3:", out2)
+        self.assertIn("CslibFrontier.RenamedLeaf", out2)
+        self.assertIn("CslibFrontier.NewLeaf", out2)
+        self.assertIn("Note: 1 pre-existing unused pure-lemma import(s)", out2)
         self.assertIn("CslibFrontier.OldLeaf", out2)
+
+        # `--github --limit 1` emits capped `::warning` annotations and writes `$GITHUB_STEP_SUMMARY`.
+        summary_file = self.root / "step-summary.md"
+        with mock.patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": str(summary_file)}):
+            gh_code, gh_out, gh_err = run_main(
+                "--pure-imports", "--base", "origin/main", "--github", "--limit", "1"
+            )
+        self.assertEqual((gh_code, gh_err), (0, ""))
+        self.assertEqual(
+            sum(1 for ln in gh_out.splitlines() if ln.startswith("::warning ")), 1
+        )
+        self.assertIn("title=Unused pure-lemma import (advisory)::", gh_out)
+        self.assertIn("omitted 1 additional ::warning", gh_out)
+        summary_text = summary_file.read_text(encoding="utf-8")
+        self.assertIn("### Unused pure-lemma imports (advisory)", summary_text)
+        self.assertIn("`CslibFrontier.RenamedLeaf`", summary_text)
+        self.assertIn("`CslibFrontier.NewLeaf`", summary_text)
+        self.assertIn("non-`module`", summary_text)
+
+        # `--pure-imports --report` and `--list` exit 0 and show pure-lemma counts.
+        rep_code, rep_out, _ = run_main("--pure-imports", "--report")
+        self.assertEqual(rep_code, 0)
+        self.assertIn("3 unused pure-lemma import(s).", rep_out)
+        lst_code, lst_out, _ = run_main("--pure-imports", "--list", "CslibFrontier/Consumer.lean")
+        self.assertEqual(lst_code, 0)
+        self.assertIn("3 unused pure-lemma import(s).", lst_out)
+
+        # Invalid flag combinations are rejected by argparse.
+        for bad_args in (
+            ("--pure-imports", "--all"),
+            ("--base", "origin/main", "--github"),
+            ("--pure-imports", "--report", "--github"),
+            ("--pure-imports", "--base", "origin/main", "--limit", "-1"),
+        ):
+            with self.subTest(bad_args=bad_args), contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as cm:
+                    cdc.main(list(bad_args), root=self.root)
+                self.assertEqual(cm.exception.code, 2)
 
     def test_no_double_report_with_tracked_cslib_tactic_modules(self) -> None:
         # Even if a tracked tactic module file looked pure-lemma in a synthetic tree, check #3 skips it.
@@ -1609,8 +1658,55 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
             assert pat is not None
             self.assertIsNotNone(pat.search(f"by {tac}"))
 
-        # Non-pure probed modules from `Structure.lean`, `Frame.lean`, `UpdateSimp.lean`: if any is
-        # ever refactored to become pure-lemma, force `_DYNAMICALLY_PROBED_MODULES` to be updated.
+        # `CounterProgram/Step.lean` `cp_step` probes `Reaches.*` rules via `env.contains`.
+        step_text = (
+            cdc.ROOT
+            / "CslibFrontier/Computability/Machines/Turing/MultiTape/Complexity/LogSpace/CounterProgram/Step.lean"
+        ).read_text(encoding="utf-8")
+        step_block = re.search(
+            r"private def rules\s*:\s*List Name\s*:=\s*\[([^\]]*)\]", step_text
+        )
+        self.assertIsNotNone(step_block)
+        assert step_block is not None
+        step_probes = set(re.findall(r"`([A-Za-z0-9_.']+)", step_block.group(1)))
+        self.assertEqual(
+            step_probes,
+            {
+                "Turing.CounterProgram.Reaches.assign",
+                "Turing.CounterProgram.Reaches.lt",
+                "Turing.CounterProgram.Reaches.read",
+                "Turing.CounterProgram.Reaches.sassign",
+                "Turing.CounterProgram.Reaches.slt",
+                "Turing.CounterProgram.Reaches.oassign",
+                "Turing.CounterProgram.Reaches.olt",
+                "Turing.CounterProgram.Reaches.oread",
+            },
+            "CounterProgram/Step.lean rules changed; update _DYNAMICALLY_PROBED_MODULES if pure",
+        )
+        for cp_mod in (
+            "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches",
+            "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block",
+        ):
+            pat = cdc._DYNAMICALLY_PROBED_MODULES.get(cp_mod)
+            self.assertIsNotNone(pat, f"Missing {cp_mod}")
+            assert pat is not None
+            self.assertIsNotNone(pat.search("by cp_step"))
+
+        # `MemFrame.lean` (`J ++ `mem_eq`) and `Frame.lean` (`J ++ `regs_eq`) suffix probes.
+        mem_frame_text = (
+            cdc.ROOT / "CslibFrontier/Computability/WordRAM/SymbolicExec/MemFrame.lean"
+        ).read_text(encoding="utf-8")
+        frame_text = (
+            cdc.ROOT / "CslibFrontier/Computability/WordRAM/SymbolicExec/Frame.lean"
+        ).read_text(encoding="utf-8")
+        self.assertIn("J ++ `mem_eq", mem_frame_text)
+        self.assertIn("J ++ `regs_eq", frame_text)
+        self.assertIn("mem_eq", cdc._DYNAMIC_SHORT_NAME_PROBES)
+        self.assertIn("regs_eq", cdc._DYNAMIC_SHORT_NAME_PROBES)
+
+        # Non-pure probed modules from `Structure.lean` (`Words`), `Frame.lean:488-496` +
+        # `MemFrame.lean:348` + `Call.lean:302` (`Havoc`), and `UpdateSimp.lean` (`Data`): if any
+        # is ever refactored to become pure-lemma, force `_DYNAMICALLY_PROBED_MODULES` update.
         for mod in (
             "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words",
             "CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc",
@@ -1772,15 +1868,34 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
         )
         self.assertEqual(self.scan("CslibFrontier/InterpCovClient.lean"), [])
 
-        # Plain interpolation without nested quotes is still checked normally.
-        self.write(
-            "CslibFrontier/InterpPlain.lean",
-            'module\nimport CslibFrontier.Leaf\n\ndef s (n : Nat) : String := s!"val={n}"\n',
-        )
-        self.assertEqual(
-            [f.name for f in self.scan("CslibFrontier/InterpPlain.lean")],
-            ["CslibFrontier.Leaf"],
-        )
+        # Ordinary interpolated strings (no nested quotes) and custom non-`!` `interpolatedStr`
+        # macros also bail out conservatively (F2), since `masks` blanks `{...}` expressions.
+        extra_interp = [
+            ("plain_open", 'def msg : String := s!"{open FakeNs in 1}"\n'),
+            ("plain_env_contains", 'def chk (env : Lean.Environment) (n : Lean.Name) : String := s!"{env.contains n}"\n'),
+            ("plain_exact_q", 'def msg : String := s!"{show True by exact?}"\n'),
+            ("plain_growth_poly", 'def msg : String := s!"{show True by growth_poly}"\n'),
+            ("plain_var", 'def s (n : Nat) : String := s!"val={n}"\n'),
+            ("custom_macro_quote", 'theorem t : my_s"{"--"}" = "--" ∧ True := ⟨rfl, FakeNs.leaf_thm⟩\n'),
+            ("custom_macro_open", 'def msg : String := my_s"{open FakeNs in 1}"\n'),
+            ("escaped_backslash_brace", 'def msg : String := s!"\\\\{open FakeNs in 1}"\n'),
+        ]
+        for label, body in extra_interp:
+            with self.subTest(label=label):
+                rel = f"CslibFrontier/Interp_{label}.lean"
+                self.write(rel, f"module\nimport CslibFrontier.Leaf\n\n{body}")
+                self.assertEqual(self.scan(rel), [])
+
+        # Plain strings without unescaped `{` (and raw strings `r#"..."#`) are still checked.
+        for label, body in (
+            ("plain", 'def s : String := "hello world"\n'),
+            ("escaped_brace", 'def s : String := "literal \\{brace}"\n'),
+            ("raw_brace", 'def s : String := r#"raw {brace} «--»"#\n'),
+        ):
+            with self.subTest(checked_string=label):
+                rel = f"CslibFrontier/StrOk_{label}.lean"
+                self.write(rel, f"module\nimport CslibFrontier.Leaf\n\n{body}")
+                self.assertEqual([f.name for f in self.scan(rel)], ["CslibFrontier.Leaf"])
 
     def test_multiline_import_all_exempts_target(self) -> None:
         self.write(
@@ -1844,7 +1959,9 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
             "CslibFrontier/Client.lean",
             "module\nimport CslibFrontier.MidNew\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n",
         )
-        new_staged, pre_staged, _ = cdc.check_against_base(self.root, "origin/main")
+        new_staged, pre_staged, _ = cdc.check_against_base(
+            self.root, "origin/main", check_pure_imports=True
+        )
         self.assertEqual(new_staged, [])
         self.assertEqual(
             [(f.path, f.name) for f in pre_staged],
@@ -1854,12 +1971,304 @@ class UnusedPureLemmaImportTests(unittest.TestCase):
         # Committed `git mv` behaves identically.
         git("add", "CslibFrontier/Client.lean")
         git("commit", "-qm", "rename MidOld to MidNew")
-        new_committed, pre_committed, _ = cdc.check_against_base(self.root, "origin/main")
+        new_committed, pre_committed, _ = cdc.check_against_base(
+            self.root, "origin/main", check_pure_imports=True
+        )
         self.assertEqual(new_committed, [])
         self.assertEqual(
             [(f.path, f.name) for f in pre_committed],
             [("CslibFrontier/Client.lean", "CslibFrontier.Leaf")],
         )
+
+    def test_accented_latin_identifiers_and_strict_name_boundaries(self) -> None:
+        # F1: Accented Latin characters (`U+00C0..U+017F` per `Lean.isIdFirst`/`Lean.isIdRest`).
+        self.write(
+            "CslibFrontier/CovRenyi.lean",
+            "module\npublic section\nstructure Rényi where x : Nat\n"
+            "def Hölder.Erdős.Gödel.Möbius.Schönhage : Nat := 0\n",
+        )
+        self.write(
+            "CslibFrontier/LeafRenyi.lean",
+            "module\npublic import CslibFrontier.CovRenyi\npublic section\n"
+            "theorem Rényi.bound (r : Rényi) : r.x = r.x := rfl\n",
+        )
+        self.write(
+            "CslibFrontier/LeafR.lean",
+            "module\npublic section\nnamespace R\ntheorem r_lem : True := trivial\nend R\n",
+        )
+        idx = cdc.ModuleIndex(self.root)
+        info = idx.pure_lemma_info("CslibFrontier.LeafRenyi")
+        self.assertIsNotNone(info)
+        assert info is not None
+        self.assertEqual(info.short_names, ("bound",))
+        self.assertEqual(info.namespaces, frozenset({"Rényi"}))
+        pub_ns = idx.public_namespaces("CslibFrontier.CovRenyi")
+        self.assertIn("Rényi", pub_ns)
+        self.assertIn("Hölder.Erdős.Gödel.Möbius", pub_ns)
+        self.assertNotIn("R", pub_ns)
+
+        # Dot-notation call `mkDist.bound` satisfies `LeafRenyi`.
+        self.write(
+            "CslibFrontier/CliRenyi.lean",
+            "module\nimport CslibFrontier.CovRenyi\nimport CslibFrontier.LeafRenyi\n\n"
+            "theorem t (mkDist : Rényi) : mkDist.x = mkDist.x := mkDist.bound\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/CliRenyi.lean"), [])
+
+        # `CovRenyi` (`structure Rényi`) must NOT forge namespace `R` to cover `LeafR`.
+        self.write(
+            "CslibFrontier/CliR.lean",
+            "module\nimport CslibFrontier.CovRenyi\nimport CslibFrontier.LeafR\n\n"
+            "open R\ntheorem t : True := trivial\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/CliR.lean"), [])
+
+        # Strict boundary check rejects truncation even on characters outside `Lean.isIdRest`.
+        self.assertIsNone(
+            cdc.classify_pure_lemma_module(
+                "module\npublic section\ntheorem Rə.bound : True := trivial\n"
+            )
+        )
+        self.assertEqual(
+            cdc._extract_public_namespaces(
+                "module\npublic section\nstructure Rə where x : Nat\n"
+            ),
+            frozenset(),
+        )
+
+    def test_guillemet_escapes_bail_out_conservatively(self) -> None:
+        # F3: `«--»`, `«/-»`, `«-/»`, `«"»`, and `«)»` must not desync masking or depth tracking.
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic section\nnamespace FakeNs\ntheorem leaf_f : True := trivial\nend FakeNs\n",
+        )
+        # Client with `«--»` hiding `leaf_f`.
+        self.write(
+            "CslibFrontier/CliGuil.lean",
+            "module\nimport CslibFrontier.Leaf\n\ntheorem «--» : True := leaf_f\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/CliGuil.lean"), [])
+
+        # Target modules with `«/-»`/`«-/»` or `«"»` hiding `@[simp]`.
+        for label, body in (
+            (
+                "block_comment",
+                "theorem a : True := by let «/-» := 0; trivial\n"
+                "@[simp] theorem hidden_simp : True := trivial\n"
+                "theorem b : True := by let «-/» := 0; trivial\n",
+            ),
+            (
+                "quote",
+                'theorem a : True := by let «"» := 0; trivial\n'
+                "@[simp] theorem hidden_simp : True := trivial\n"
+                'theorem b : True := by let «"» := 0; trivial\n',
+            ),
+        ):
+            with self.subTest(target=label):
+                self.assertIsNone(
+                    cdc.classify_pure_lemma_module(f"module\npublic section\n{body}")
+                )
+
+        # Covering module with `«)»` inside macro quote cannot forge `FakeNs`.
+        self.write(
+            "CslibFrontier/CovGuil.lean",
+            'module\npublic section\nmacro "mk" : command => `(\ndef «)» := 0\n'
+            "def FakeNs.y : Nat := 1\n)\n",
+        )
+        idx = cdc.ModuleIndex(self.root)
+        self.assertEqual(idx.public_namespaces("CslibFrontier.CovGuil"), frozenset())
+
+        # `«` inside comments, char literals, or plain strings does NOT suppress checking.
+        self.write(
+            "CslibFrontier/CliGuilInComment.lean",
+            "module\nimport CslibFrontier.Leaf\n\n"
+            "-- «--»\n/- «block» -/\ndef c : Char := '«'\ndef s : String := \"«\"\n",
+        )
+        self.assertEqual(
+            [f.name for f in self.scan("CslibFrontier/CliGuilInComment.lean")],
+            ["CslibFrontier.Leaf"],
+        )
+
+    def test_f4_dynamic_probes_search_options_and_forbidden_commands(self) -> None:
+        # `mem_eq` guarded by `mem_frame`, `struct_frame`, `wram_call`.
+        self.write(
+            "CslibFrontier/MemEqLeaf.lean",
+            "module\npublic section\ntheorem MyExec.mem_eq : True := trivial\n",
+        )
+        for tac in ("mem_frame", "struct_frame", "wram_call"):
+            rel = f"CslibFrontier/CliMem_{tac}.lean"
+            self.write(rel, f"module\nimport CslibFrontier.MemEqLeaf\n\ntheorem t : True := by {tac}\n")
+            self.assertEqual(self.scan(rel), [], f"should keep mem_eq for {tac}")
+        self.write(
+            "CslibFrontier/CliMemUnused.lean",
+            "module\nimport CslibFrontier.MemEqLeaf\n\ntheorem t : True := trivial\n",
+        )
+        self.assertEqual(
+            [f.name for f in self.scan("CslibFrontier/CliMemUnused.lean")],
+            ["CslibFrontier.MemEqLeaf"],
+        )
+
+        # `regs_eq` guarded by `regs_frame`, `wram_call`.
+        self.write(
+            "CslibFrontier/RegsEqLeaf.lean",
+            "module\npublic section\ntheorem MyExec.regs_eq : True := trivial\n",
+        )
+        for tac in ("regs_frame", "wram_call"):
+            rel = f"CslibFrontier/CliRegs_{tac}.lean"
+            self.write(rel, f"module\nimport CslibFrontier.RegsEqLeaf\n\ntheorem t : True := by {tac}\n")
+            self.assertEqual(self.scan(rel), [], f"should keep regs_eq for {tac}")
+
+        # `cp_step` guards `CounterProgram.AllBranches` and `CounterProgram.Block`.
+        cp_mod = "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches"
+        self.write(
+            cp_mod.replace(".", "/") + ".lean",
+            "module\npublic section\ntheorem oassign : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/CliCp.lean",
+            f"module\nimport {cp_mod}\n\ntheorem t : True := by cp_step\n",
+        )
+        self.assertEqual(self.scan("CslibFrontier/CliCp.lean"), [])
+
+        # `grind (suggestions := true)` and arbitrary-receiver `Environment` lookup helpers.
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic section\ntheorem leaf_f : True := trivial\n",
+        )
+        for label, body in (
+            ("grind_sugg", "theorem t : True := by grind (suggestions := true)\n"),
+            ("grind_sugg_multi", "theorem t : True := by grind (splits := 3) (suggestions := true)\n"),
+            ("e_contains", "def chk (e : Lean.Environment) (n : Lean.Name) : Bool := e.contains n\n"),
+            ("e_find", "def chk (e : Lean.Environment) (n : Lean.Name) := e.find? n\n"),
+            ("e_constants", "def chk (e : Lean.Environment) := e.constants\n"),
+            ("find_const_val", "def chk := findConstVal? `foo\n"),
+            ("resolve_global", "def chk := resolveGlobalConstCore `foo\n"),
+            ("realize_global", "def chk := realizeGlobalConstNoOverload `foo\n"),
+            ("contains_branch", "def chk (e : Lean.Environment) := e.containsOnBranch `foo\n"),
+            ("find_async", "def chk (e : Lean.Environment) := e.findAsync? `foo\n"),
+        ):
+            with self.subTest(guard=label):
+                rel = f"CslibFrontier/CliGuard_{label}.lean"
+                self.write(rel, f"module\nimport CslibFrontier.Leaf\n\n{body}")
+                self.assertEqual(self.scan(rel), [])
+
+        # Inline/indented `initialize_simps_projections?` and `deprecate` rejected in target.
+        for label, body in (
+            ("init_simps_q_inline", "open Nat in initialize_simps_projections? Foo\ntheorem f : True := trivial\n"),
+            ("init_simps_q_indented", "theorem f : True := trivial\n  initialize_simps_projections? Foo\n"),
+            ("deprecate_inline", "open Nat in deprecate foo => bar\ntheorem f : True := trivial\n"),
+            ("deprecate_indented", "theorem f : True := trivial\n  deprecate foo => bar\n"),
+        ):
+            with self.subTest(forbidden=label):
+                self.assertIsNone(
+                    cdc.classify_pure_lemma_module(f"module\npublic section\n{body}")
+                )
+
+    def test_f5_import_all_bypasses_and_root_lean_files(self) -> None:
+        self.write(
+            "CslibFrontier/Leaf.lean",
+            "module\npublic section\ntheorem leaf_f : True := trivial\n",
+        )
+        targets = [f"Mid{i}" for i in range(1, 8)]
+        for name in targets:
+            self.write(
+                f"CslibFrontier/{name}.lean",
+                "module\nimport CslibFrontier.Leaf\n\ntheorem t : True := trivial\n",
+            )
+        self.write(
+            "CslibFrontierTests/LeadComment.lean",
+            "/- c -/ import all CslibFrontier.Mid1\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/MetaComment.lean",
+            "module\nmeta /- c -/ import all CslibFrontier.Mid2\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/SameLineMod.lean",
+            "module import all CslibFrontier.Mid3\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/SameLineImp.lean",
+            "module\nimport Init import all CslibFrontier.Mid4\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests/CommentWithInterp.lean",
+            'module\nimport /- c -/ all CslibFrontier.Mid5\ndef s : String := s!"{"--"}"\n',
+        )
+        self.write(
+            "CslibFrontierTests/TabImport.lean",
+            "module\nimport\tall CslibFrontier.Mid6\nexample : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontierTests.lean",
+            "import all CslibFrontier.Mid7\n",
+        )
+        rels = [f"CslibFrontier/{name}.lean" for name in targets]
+        # Non-git scan path.
+        self.assertEqual(self.scan(*rels), [])
+        # Git grep scan path.
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
+        subprocess.check_call(["git", "init", "-q"], cwd=self.root, env=env)
+        subprocess.check_call(["git", "config", "user.name", "Fixture"], cwd=self.root, env=env)
+        subprocess.check_call(["git", "config", "user.email", "f@example.invalid"], cwd=self.root, env=env)
+        subprocess.check_call(["git", "add", "."], cwd=self.root, env=env)
+        subprocess.check_call(["git", "commit", "-qm", "init"], cwd=self.root, env=env)
+        self.assertEqual(self.scan(*rels), [])
+
+    def test_f6_single_partition_pass_and_standalone_tactic_exclusion(self) -> None:
+        # F6: No redundant second partition pass when one candidate stays and another drops.
+        self.write(
+            "CslibFrontier/KeptLeaf.lean",
+            "module\npublic import Mathlib.UniqueDep\npublic section\ntheorem k : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/DropLeaf.lean",
+            "module\npublic import Mathlib.UniqueDep\npublic section\ntheorem d : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/KeepOnly.lean",
+            "module\npublic import Mathlib.OnlyHere\npublic section\ntheorem ko : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/Cli.lean",
+            "module\nimport CslibFrontier.KeepOnly\nimport CslibFrontier.KeptLeaf\n"
+            "import CslibFrontier.DropLeaf\n\ntheorem t : True := trivial\n",
+        )
+        orig = cdc._is_pure_import_covered
+        calls = 0
+
+        def counting(*args: object, **kwargs: object) -> bool:
+            nonlocal calls
+            calls += 1
+            return orig(*args, **kwargs)  # type: ignore[arg-type]
+
+        with mock.patch.object(cdc, "_is_pure_import_covered", side_effect=counting):
+            found = self.scan("CslibFrontier/Cli.lean")
+        self.assertEqual(found, [])
+        # 3 candidates in single partition pass (1 uncovered `KeepOnly`, 2 covered) + 2 final checks = 5
+        # (the old `while changed` loop repeated the partition pass for 7 calls).
+        self.assertEqual(calls, 5)
+
+        # Standalone `check_pure_imports=True, check_imports=False` still excludes unused tactic
+        # imports from covering a pure-lemma import.
+        self.write(
+            "CslibFrontier/NeedsRing.lean",
+            "module\npublic import Mathlib.Tactic.Ring\npublic section\ntheorem nr : True := trivial\n",
+        )
+        self.write(
+            "CslibFrontier/WithDeadRing.lean",
+            "module\nimport Mathlib.Tactic.Ring\nimport CslibFrontier.NeedsRing\n\n"
+            "theorem t : True := trivial\n",
+        )
+        standalone = cdc.scan_tree(
+            self.root,
+            ["CslibFrontier/WithDeadRing.lean"],
+            parallel=False,
+            check_private=False,
+            check_imports=False,
+            check_pure_imports=True,
+        )
+        self.assertEqual(standalone, [])
 
 
 if __name__ == "__main__":

@@ -53,7 +53,8 @@ from check_hygiene import extract_docstrings  # noqa: E402
 from proof_lengths import command_starts, masks, signature_end  # noqa: E402
 
 # Lean's identifiers (`Lean.isIdFirst`, `Lean.isIdRest`), with `«…»` escapes; dot-separated.
-_ID_FIRST = ("A-Za-z_α-κμ-ωΑ-ΟΡ-΢Τ-Ω"
+_ID_FIRST = ("A-Za-z_\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
+             "α-κμ-ωΑ-ΟΡ-΢Τ-Ω"
              "ϊ-ϻἀ-῾℀-⅏\U0001d49c-\U0001d59f")
 _ID_REST = _ID_FIRST + "0-9'!?₀-₉ₐ-ₜᵢ-ᵪⱼ"
 _COMPONENT = f"(?:[{_ID_FIRST}][{_ID_REST}]*|«[^»\n]*»)"
