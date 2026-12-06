@@ -18,6 +18,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Deg
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import Mathlib.Data.Nat.Size
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -31,6 +32,7 @@ state, and the space of those of `f` and `g` plus the size of the state.
 
 ## Main definitions
 
+* `Turing.StepMachine.encCountdown`: the encoding of the binary countdown and its found bit.
 * `Turing.StepMachine.encCompState`: the encoding of the states of `g.comp f`.
 
 ## Main results
@@ -54,14 +56,21 @@ public instance : Finite CompPhase :=
   Finite.of_surjective (fun i : Fin 3 => [CompPhase.run, .rewindStart, .rewind][i])
     fun c => by cases c; exacts [⟨0, rfl⟩, ⟨1, rfl⟩, ⟨2, rfl⟩]
 
-/-- Countdowns, as triples. -/
-@[expose] public def Countdown.equivProd : Countdown ≃ ℕ × Bool × ℕ where
-  toFun c := (c.k, c.found, c.len)
-  invFun := fun (k, found, len) => ⟨k, found, len⟩
+/-- The framed binary counter and framed found bit, followed by the binary length. -/
+enc_structure encCountdown : Countdown where
+  k : encNat,
+  found : encBool,
+  len : encNat
 
-/-- Countdowns, as words. -/
-@[expose] public def encCountdown : Countdown ↪ List Bool :=
-  encOfEquiv Countdown.equivProd (encProd encNat (encProd encBool encNat))
+namespace Countdown
+
+public lemma length_encCountdown (c : Countdown) :
+    (encCountdown c).length = 2 * (encNat c.k).length + 4 + (encNat c.len).length := by
+  simp only [encCountdown_apply, encCountdownFields, length_encProd, encBool_apply,
+    List.length_singleton]
+  lia
+
+end Countdown
 
 variable {σf σg : Type}
 
@@ -83,8 +92,9 @@ public lemma length_encCompState (s : CompState σf σg) :
     (encCompState encF encG s).length = 2 * (2 * (encG s.g.1).length + 1 + (encNat s.g.2).length)
       + 1 + (2 * (encPhase s.phase).length + 1 + (2 * (encF s.f).length + 1 +
         (2 * (encNat s.cd.k).length + 1 + (2 * 1 + 1 + (encNat s.cd.len).length)))) := by
-  simp [encCompState, encCountdown, CompState.equivProd, Countdown.equivProd]
-  omega
+  simp only [encCompState, encOfEquiv_apply, CompState.equivProd, Equiv.coe_fn_mk,
+    length_encProd, Countdown.length_encCountdown]
+  lia
 
 /-! ### Fields, as `fun_prop` rules -/
 
@@ -127,44 +137,6 @@ attribute [local fun_prop] CompState.g_inO CompState.phase_inO CompState.f_inO C
 /-! ### Countdowns -/
 
 namespace Countdown
-
-section Fields
-
-variable {γ : Type} {encIn : γ ↪ List Bool} {c : γ → Countdown} {T S : γ → ℕ}
-
-lemma k_inO (hc : ComputableInO c encIn encCountdown T S) :
-    ComputableInO (fun x => (c x).k) encIn encNat T S :=
-  comp_linear (f := Countdown.k) ((fst _ _).of_equiv equivProd) hc
-
-lemma found_inO (hc : ComputableInO c encIn encCountdown T S) :
-    ComputableInO (fun x => (c x).found) encIn encBool T S :=
-  comp_linear (f := Countdown.found) ((snd _ _).fst'.of_equiv equivProd) hc
-
-lemma len_inO (hc : ComputableInO c encIn encCountdown T S) :
-    ComputableInO (fun x => (c x).len) encIn encNat T S :=
-  comp_linear (f := Countdown.len) ((snd _ _).snd'.of_equiv equivProd) hc
-
-end Fields
-
-public lemma length_encCountdown (c : Countdown) :
-    (encCountdown c).length = 2 * (encNat c.k).length + 4 + (encNat c.len).length := by
-  simp [encCountdown, equivProd]
-  omega
-
-section Assembly
-
-variable {γ : Type} {encIn : γ ↪ List Bool} {T₁ S₁ T₂ S₂ T₃ S₃ : γ → ℕ}
-
-/-- Assemble a countdown from its computed fields. -/
-lemma mk_inO {k len : γ → ℕ} {found : γ → Bool} (hk : ComputableInO k encIn encNat T₁ S₁)
-    (hf : ComputableInO found encIn encBool T₂ S₂) (hl : ComputableInO len encIn encNat T₃ S₃) :
-    ComputableInO (fun x => (⟨k x, found x, len x⟩ : Countdown)) encIn encCountdown
-      (fun x => T₁ x + (T₂ x + T₃ x)) fun x => S₁ x + (S₂ x + S₃ x) :=
-  (hk.prod (hf.prod hl)).of_enc_eq fun _ => rfl
-
-end Assembly
-
-attribute [local fun_prop] k_inO found_inO len_inO mk_inO
 
 /-- Initialize a countdown within linear charged bounds. -/
 lemma start_inO {γ : Type} {encIn : γ ↪ List Bool} {n : γ → ℕ} {T S : γ → ℕ}
@@ -223,8 +195,7 @@ lemma symbol_inO : ComputableInO (fun p : ℕ × Countdown => p.2.symbol p.1)
 
 end Countdown
 
-attribute [local fun_prop] Countdown.k_inO Countdown.found_inO Countdown.len_inO Countdown.mk_inO
-  Countdown.start_inO
+attribute [local fun_prop] Countdown.start_inO
 
 /-- `moveOn` by cases on the move. -/
 lemma moveOn_eq (n p : ℕ) (d : SignType) :
