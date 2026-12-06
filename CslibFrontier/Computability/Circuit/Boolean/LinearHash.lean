@@ -13,6 +13,7 @@ public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Circuit.Boolean.Parity
 import CslibFrontier.Computability.Circuit.Boolean.Rectifier
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 
 /-!
 # Native circuits for binary linear hashing
@@ -92,10 +93,8 @@ private theorem complexity_le_sumCost (c : Circuit Rectifier.signature n m) :
 private theorem sumAction_eq_hash (rows : Fin m → BitString n) :
     (fun x j => ∑ i, if rows j i = true then x i else 0) = BitString.LinearHash.hash rows := by
   funext x j
-  simp only [BitString.LinearHash.hash, dotProduct]
-  apply sum_congr rfl
-  intro i _
-  cases rows j i <;> rfl
+  simp only [BitString.LinearHash.hash, dotProduct_comm (rows j) x,
+    BitString.dotProduct_eq_parityOn, parityOn_eq_sum, Finset.sum_filter]
 
 /-- Computing the output parities independently costs at most `4 n + 1` gates per output. -/
 theorem complexity_linearHash_le (rows : Fin m → BitString n) :
@@ -151,9 +150,7 @@ theorem complexity_affine_dot_le (a : BitString n) (b : Bool) :
   have hEq : (fun z : BitString n => b ^^ (a ⬝ᵥ z)) =
       fun z => indices.fold Bool.xor b (fun i => z i) := by
     funext z
-    rw [hFold, dotProduct, Finset.sum_filter]
-    congr 1
-    exact Finset.sum_congr rfl fun i _ => by cases a i <;> rfl
+    rw [hFold, dotProduct_comm, BitString.dotProduct_eq_parityOn, parityOn_eq_sum]
   have hSyn : Synthesis interpretation (inputs n)
       {fun z : BitString n => indices.fold Bool.xor b (fun i => z i)}
       ((∑ _i ∈ indices, (0 + 4)) + 1) :=
