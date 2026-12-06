@@ -31,6 +31,16 @@ register_result "glinskih-riazanov-read-once-mcsp" where
     Cslib.BranchingPrograms.NBP.factorial_le_six_mul_contactNodes_of_forall_accepts_iff_partialMCSP,
     Cslib.BranchingPrograms.NBP.factorial_le_eight_mul_contactNodes_of_forall_accepts_iff_mcsp
   ]
+  corollaries := [
+    Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_clique,
+    Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_independentSet,
+    Cslib.BranchingPrograms.NBP.exists_isReadOnce_independentSet_of_forall_accepts_iff,
+    Cslib.BranchingPrograms.NBP.accepts_toPartial_iff_mem_partialMCSP,
+    Cslib.BranchingPrograms.NBP.accepts_toPartial_iff_mem_binaryGate,
+    Cslib.BranchingPrograms.NBP.accepts_toTotal_iff_mem_mcsp,
+    Cslib.BranchingPrograms.NBP.exists_isReadOnce_accepts_iff_mcsp,
+    Cslib.BranchingPrograms.NBP.exists_isReadOnce_accepts_iff_partialMCSP
+  ]
   review := .recorded
   reviewNote := "Chapter 3 of the dissertation was read by the authoring side only, with the \
     authors' conference talk slides; the proceedings paper was not read. Awaiting a non-author \
@@ -49,5 +59,10 @@ register_result "glinskih-riazanov-read-once-mcsp" where
     library with no more nodes with contacts, in which measure n! is at most six times the size \
     for partial tables and eight times for total ones (seventh and eighth theorems, with every \
     gate counted). \
+    The corollaries are the steps of the source's proof: the lower bound for the graph problem \
+    (Bipartite Permutation Independent Set, n! at most twice the size, Lemma 17 and Theorem 18), \
+    Ilango's reduction as a substitution on the tests (Theorem 21), the passage between total and \
+    partial truth tables (Theorem 23), and the upper bound for any arity and threshold, with at \
+    most twice as many contacts on partial tables (Lemma 25). \
     The upper bound is not proved for the measure that counts AND and OR gates alone. Arities \
     other than multiples of six are not covered; the source's reduction does not produce them."

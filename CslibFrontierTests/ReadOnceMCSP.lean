@@ -16,6 +16,8 @@ import CslibFrontier.Computability.MCSP.ReadOnceBranchingProgram
   `120 ≤ 2 · size`.
 * The hypotheses of the lower bounds for the measure that counts only AND and OR gates, and for the
   graph problem, are satisfiable.
+* A client can build an explicit program, list its contacts, count its nodes with contacts and
+  show that it is querying.
 -/
 
 namespace CslibFrontierTests.ReadOnceMCSP
@@ -71,5 +73,16 @@ example : ∃ (k : ℕ) (P : NBP (BipartiteEdge 5) Bool k), P.IsReadOnce ∧
       BipartitePermutationGraph.ofIndicator E ∈ BipartitePermutationIndependentSet}).toFinset
   exact ⟨k, P, hP, factorial_le_two_mul_size_of_forall_accepts_iff_independentSet (by decide) hP
     fun E => (h E).trans (Set.Finite.mem_toFinset _)⟩
+
+/-- A node that queries one variable with one contact for each of its two values: the contacts
+leave that node, it is the only node with contacts, and the program is querying, so the
+node-counting measure bounds its size. -/
+example :
+    let P : NBP (Fin 1) Bool 2 := .node .target [⟨0, some (0, true)⟩, ⟨0, some (0, false)⟩]
+    P.contacts = [(1, (0, true)), (1, (0, false))] ∧ P.contactNodes = 1 ∧ P.IsQuerying ∧
+      P.size ≤ 2 * P.contactNodes := by
+  intro P
+  have hq : P.IsQuerying := by simp [P, IsQuerying]
+  exact ⟨by simp [P, contacts], by simp [P, contactNodes], hq, by simpa using hq.size_le⟩
 
 end CslibFrontierTests.ReadOnceMCSP

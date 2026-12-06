@@ -87,8 +87,8 @@ variable {m n s k : ℕ}
 
 /-- The entry of Ilango's truth table that the potential edge `e` controls. -/
 private def edgeEntry (e : BipartiteEdge n) : Fin (2 ^ (6 * n)) :=
-  BitString.equivFin (6 * n) (PartialMCSP.packXYZ (PartialMCSP.antiUnitPair e.1.2 e.2.2)
-    PartialMCSP.zeros2n (PartialMCSP.unitPair e.1.1 e.2.1))
+  BitString.equivFin (6 * n) (PartialMCSP.packXYZ (PartialMCSP.antiUnitPair e.left.2 e.right.2)
+    PartialMCSP.zeros2n (PartialMCSP.unitPair e.left.1 e.right.1))
 
 /-- The truth table of Ilango's instance for the graph marked by `E`. -/
 private def ilangoTable (E : BipartiteEdge n → Bool) : Fin (2 ^ (6 * n)) → Option Bool :=
@@ -106,7 +106,7 @@ private theorem ilangoTable_of_forall_ne (E : BipartiteEdge n → Bool) {i : Fin
     (hi : ¬ ∃ e : BipartiteEdge n, edgeEntry e = i) :
     ilangoTable E i = ilangoTable (fun _ => false) i :=
   PartialMCSP.ilangoGamma_congr_of_forall_packXYZ_ne _ _ _ fun j j' k k' h =>
-    hi ⟨((j, k), (j', k')),
+    hi ⟨⟨(j, k), (j', k')⟩,
       (congrArg (BitString.equivFin (6 * n)) h).trans (Equiv.apply_symm_apply _ _)⟩
 
 open scoped Classical in

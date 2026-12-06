@@ -10,9 +10,9 @@ module
 public import CslibFrontier.Computability.BranchingProgram.ReadOnceParity
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fintype.Card
-public import Mathlib.Data.List.Forall2
-public import Mathlib.Data.List.ReduceOption
+import Mathlib.Data.List.Forall2
 import Mathlib.Data.List.Nodup
+import Mathlib.Data.List.ReduceOption
 
 /-!
 # Replacing and cutting the tests of nondeterministic branching programs
@@ -73,7 +73,7 @@ variable {ι α κ β : Type*}
 /-! ### Acceptance by routes -/
 
 /-- The target has one path to itself, with no tests. -/
-theorem tests_zero : ∀ {n : ℕ} (P : NBP ι α (n + 1)), P.tests 0 = [[]]
+@[simp] theorem tests_zero : ∀ {n : ℕ} (P : NBP ι α (n + 1)), P.tests 0 = [[]]
   | 0, target => rfl
   | _ + 1, node P wires => (tests_node_castSucc P wires 0).trans (tests_zero P)
 
@@ -106,7 +106,7 @@ private theorem reduceOption_cons (o : Option β) (c : List (Option β)) :
 
 /-- The paths of the new program are the paths of the old one, with a label chosen for each
 test. -/
-theorem mem_tests_mapTests (τ : ι × α → List (Option (κ × β))) :
+private theorem mem_tests_mapTests (τ : ι × α → List (Option (κ × β))) :
     ∀ {n : ℕ} (P : NBP ι α n) (v : Fin n) (l' : List (κ × β)),
       l' ∈ (P.mapTests τ).tests v ↔
         ∃ l ∈ P.tests v, ∃ c, List.Forall₂ (fun p o => o ∈ τ p) l c ∧ c.reduceOption = l'
@@ -145,7 +145,7 @@ theorem mem_tests_mapTests (τ : ι × α → List (Option (κ × β))) :
 
 /-- The routes of the new program are the routes of the old one, with a label chosen for each
 test. -/
-theorem mem_routes_mapTests {n : ℕ} (P : NBP ι α n) (l' : List (κ × β)) :
+private theorem mem_routes_mapTests {n : ℕ} (P : NBP ι α n) (l' : List (κ × β)) :
     l' ∈ (P.mapTests τ).routes ↔
       ∃ l ∈ P.routes, ∃ c, List.Forall₂ (fun p o => o ∈ τ p) l c ∧ c.reduceOption = l' := by
   cases P with
@@ -323,7 +323,7 @@ theorem accepts_toPartial_iff [DecidableEq α] [Nonempty α] {n : ℕ} {P : NBP 
 /-! ### Contacts and cuts -/
 
 /-- The contacts of a program, each with the node it leaves. -/
-def contacts : {n : ℕ} → NBP ι α n → List (Fin n × (ι × α))
+@[expose] def contacts : {n : ℕ} → NBP ι α n → List (Fin n × (ι × α))
   | _, target => []
   | _, node P wires =>
     P.contacts.map (Prod.map Fin.castSucc id) ++
@@ -394,7 +394,7 @@ theorem exists_cut_of_mem_routes {n : ℕ} (P : NBP ι α n) {a b : List (ι × 
 /-! ### Querying nodes -/
 
 /-- The number of nodes of a program that have a contact. -/
-def contactNodes : {n : ℕ} → NBP ι α n → ℕ
+@[expose] def contactNodes : {n : ℕ} → NBP ι α n → ℕ
   | _, target => 0
   | _, node P wires => P.contactNodes + if wires.any (·.label.isSome) then 1 else 0
 
@@ -402,7 +402,7 @@ def contactNodes : {n : ℕ} → NBP ι α n → ℕ
 queries a variable and has one edge for each of its values. A program made of such querying nodes
 and unlabelled guessing nodes, with the edges to a rejecting sink left out, has this form, and
 `NBP.contactNodes` is at most its number of querying nodes. -/
-def IsQuerying : {n : ℕ} → NBP ι α n → Prop
+@[expose] def IsQuerying : {n : ℕ} → NBP ι α n → Prop
   | _, target => True
   | _, node P wires =>
     P.IsQuerying ∧ (wires.filterMap (·.label)).Pairwise fun p q => p.1 = q.1 ∧ p.2 ≠ q.2
