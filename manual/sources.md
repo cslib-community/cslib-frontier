@@ -3450,6 +3450,7 @@ Russell Impagliazzo, Pavel Pudlák and Jiří Sgall.
 DOI: [10.1007/s000370050024](https://doi.org/10.1007/s000370050024).
 Definition 1.2 in the [ECCC preprint TR97-042, p. 2](https://eccc.weizmann.ac.il/report/1997/042/download/#page=2) gives the algebraic pigeon's linear equation and the two families of pairwise collision equations.
 The Lean functional system enumerates each unordered collision pair once and includes the Boolean axioms explicitly.
+The all-variable consequence bound of Lemma 3.1 in the [ECCC preprint TR97-042](https://eccc.weizmann.ac.il/report/1997/042/download/) gives the degree bound for Boolean refutations in `PC.refutableInDegree_of_forall_not_isBoolSolution_max` by taking the conclusion to be `1`.
 
 <a id="impagliazzowigderson97"></a>
 ## impagliazzowigderson97
@@ -5615,9 +5616,11 @@ OpenAI.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [OneSidedDeriv.lean](../CslibFrontier/Foundations/Analysis/Convex/OneSidedDeriv.lean) supplies the one-dimensional derivative steps for the threshold rank argument of Lemma 9.1.
+The pointwise limit is convex, and at each differentiability point the left and right secants squeeze the right derivatives of the approximating functions.
+The argument applies this convergence to the old suppliers' bias coordinates.
 The right derivative is right-continuous, which handles the final common downward shift of the ordinary biases.
-The module also proves convergence of right secants to the right derivative, countability of convex kinks, and a directional sum inequality.
-[Threshold rank and the final bias shift](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L125).
+The module also proves that convex kinks form a countable set and gives a directional sum inequality.
+[Threshold rank, the derivative squeeze and the final bias shift](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L125).
 [Random insertion](../CslibFrontier/Probability/RandomInsertion.lean) abstracts the properties of threshold flags used by the second-moment step into an insertion space and proves that step for any insertion space.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Completion.lean](../CslibFrontier/Foundations/Geometry/CAT0/Completion.lean) shows that a pseudometric space with CN midpoints has a complete CAT(0) metric completion.

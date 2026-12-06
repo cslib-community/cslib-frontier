@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 
 /-!
@@ -207,7 +208,9 @@ degree `n + 1` exactly when no subset of the coefficients sums to `m`. -/
 public theorem PC.refutableInDegree_subsetSumPoly_iff (c : ι → F) (m : F) :
     PC.RefutableInDegree ([subsetSumPoly c m] ++ boolAxioms ι F) (Fintype.card ι + 1) ↔
       ∀ x : ι → Bool, ∑ i, c i * bitVal F (x i) ≠ m := by
-  rw [PC.refutableInDegree_iff (by simpa using totalDegree_subsetSumPoly_le c m)]
-  simp only [isBoolSolution_subsetSumPoly_iff]
+  have hdegree : max 1 (Fintype.card ι + 1) = Fintype.card ι + 1 := max_eq_right (by lia)
+  simpa only [hdegree, isBoolSolution_subsetSumPoly_iff] using
+    (PC.refutableInDegree_max_iff (F := [subsetSumPoly c m]) (D := 1)
+      (by simpa using totalDegree_subsetSumPoly_le c m))
 
 end Cslib.Logic.PL
