@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.BooleanClone.Basic
 import CslibFrontier.Logics.BooleanClone.Classification
 import CslibFrontier.Logics.BooleanClone.Post
 import CslibFrontier.Logics.BooleanClone.Affine
-import CslibFrontier.Foundations.Data.BitString.Parity
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -79,13 +78,9 @@ open Cslib
 
 /-- Explicit formula `(x ∧ y) ∨ (y ∧ z) ∨ (x ∧ z)` for ternary majority `Cslib.majority 3`. -/
 private theorem majority_three_eq_formula (a : Fin 3 → Bool) :
-    Cslib.majority 3 a = ((a 0 && a 1) || (a 1 && a 2) || (a 0 && a 2)) := by
-  have ha : a = ![a 0, a 1, a 2] := by ext i; fin_cases i <;> rfl
-  rw [ha]
-  generalize a 0 = b0
-  generalize a 1 = b1
-  generalize a 2 = b2
-  cases b0 <;> cases b1 <;> cases b2 <;> decide
+    Cslib.majority 3 a = ((a 0 && a 1) || (a 1 && a 2) || (a 0 && a 2)) :=
+  (by decide : ∀ a : Fin 3 → Bool,
+    Cslib.majority 3 a = ((a 0 && a 1) || (a 1 && a 2) || (a 0 && a 2))) a
 
 /-- Odd-arity majority `Cslib.majority (2 * q + 1)` is self-dual. -/
 theorem isSelfDual_majority_odd (q : ℕ) : IsSelfDual (Cslib.majority (2 * q + 1)) := by
@@ -209,60 +204,30 @@ coordinate. -/
 
 /-- `cloneF2Inf` is the coordinatewise dual of `cloneF6Inf`. -/
 theorem dualClone_cloneF6Inf : dualClone cloneF6Inf = cloneF2Inf := by
-  have hle_not : ∀ {x y : Bool}, x ≤ y → (!y) ≤ (!x) := by decide
-  refine BooleanClone.ext_pos fun {n} hn f ↦ ⟨fun hf ↦ ?_, fun hf ↦ ?_⟩
-  · cases n with
-    | zero => omega
-    | succ n =>
-      simp only [dualClone, cloneF6Inf, cloneF2Inf, Nat.succ_ne_zero, ↓reduceIte,
-        Set.mem_ofPred_eq] at hf ⊢
-      obtain ⟨hM, h0, h1, i, hi⟩ := hf
-      refine ⟨fun a b hab ↦ ?_, ?_, ?_, i, fun a ↦ ?_⟩
-      · have hba : (fun j ↦ !(b j)) ≤ (fun j ↦ !(a j)) := fun j ↦ hle_not (hab j)
-        have h := hM hba
-        simp only [dualFun] at h
-        have h' := hle_not h
-        simpa only [Bool.not_not] using h'
-      · simpa [dualFun] using h1
-      · simpa [dualFun] using h0
-      · have h := hle_not (hi (fun j ↦ !(a j)))
-        simpa [dualFun] using h
-  · cases n with
-    | zero => omega
-    | succ n =>
-      simp only [dualClone, cloneF6Inf, cloneF2Inf, Nat.succ_ne_zero, ↓reduceIte,
-        Set.mem_ofPred_eq] at hf ⊢
-      obtain ⟨hM, h0, h1, i, hi⟩ := hf
-      refine ⟨fun a b hab ↦ ?_, ?_, ?_, i, fun a ↦ ?_⟩
-      · have hba : (fun j ↦ !(b j)) ≤ (fun j ↦ !(a j)) := fun j ↦ hle_not (hab j)
-        exact hle_not (hM hba)
-      · simpa [dualFun] using h1
-      · simpa [dualFun] using h0
-      · have h := hle_not (hi (fun j ↦ !(a j)))
-        simpa [dualFun] using h
+  have hle_not : ∀ {x y : Bool}, (!y) ≤ (!x) ↔ x ≤ y := by decide
+  refine BooleanClone.ext_pos fun {n} hn f ↦ ?_
+  simp only [dualClone, cloneF6Inf, cloneF2Inf, hn.ne', ↓reduceIte, Set.mem_ofPred_eq, dualFun]
+  constructor
+  · rintro ⟨hM, h0, h1, i, hi⟩
+    refine ⟨fun a b hab ↦ hle_not.mp ?_, by simpa using h1, by simpa using h0, i, fun a ↦ ?_⟩
+    · simpa only [dualFun, Bool.not_not] using hM (a := fun j ↦ !(b j)) (b := fun j ↦ !(a j))
+        fun j ↦ hle_not.mpr (hab j)
+    · simpa only [dualFun, Bool.not_not] using
+        hle_not.mp (by simpa only [dualFun, Bool.not_not] using hi fun j ↦ !(a j))
+  · rintro ⟨hM, h0, h1, i, hi⟩
+    exact ⟨fun a b hab ↦ hle_not.mpr (hM fun j ↦ hle_not.mpr (hab j)),
+      by simpa using h1, by simpa using h0, i,
+      fun a ↦ by simpa only [Bool.not_not] using hle_not.mpr (hi fun j ↦ !(a j))⟩
 
 /-- `cloneS6` is the coordinatewise dual of `cloneP6`. -/
 theorem dualClone_cloneP6 : dualClone cloneP6 = cloneS6 := by
-  refine BooleanClone.ext_pos fun {n} hn f ↦ ⟨fun hf ↦ ?_, fun hf ↦ ?_⟩
-  · cases n with
-    | zero => omega
-    | succ n =>
-      simp only [dualClone, cloneP6, cloneS6, Nat.succ_ne_zero, ↓reduceIte,
-        Set.mem_ofPred_eq] at hf ⊢
-      intro a b
-      have h := hf (fun i ↦ !(a i)) (fun i ↦ !(b i))
-      simp only [dualFun, Bool.not_and, Bool.not_not] at h
-      simpa [Bool.not_and] using congrArg Bool.not h
-  · cases n with
-    | zero => omega
-    | succ n =>
-      simp only [dualClone, cloneP6, cloneS6, Nat.succ_ne_zero, ↓reduceIte,
-        Set.mem_ofPred_eq] at hf ⊢
-      intro a b
-      have h := hf (fun i ↦ !(a i)) (fun i ↦ !(b i))
-      simp only [dualFun] at h ⊢
-      rw [show (fun i ↦ !(a i && b i)) = (fun i ↦ !(a i) || !(b i)) from funext fun i ↦ by simp,
-        h, Bool.not_or]
+  refine BooleanClone.ext_pos fun {n} hn f ↦ ?_
+  simp only [dualClone, cloneP6, cloneS6, hn.ne', ↓reduceIte, Set.mem_ofPred_eq, dualFun]
+  refine ⟨fun hf a b ↦ ?_, fun hf a b ↦ ?_⟩
+  · simpa [Bool.not_and] using congrArg Bool.not (hf (fun i ↦ !(a i)) (fun i ↦ !(b i)))
+  · have heq : (fun i ↦ !(a i && b i)) = fun i ↦ !(a i) || !(b i) :=
+      funext fun i ↦ Bool.not_and (a i) (b i)
+    rw [heq, hf (fun i ↦ !(a i)) (fun i ↦ !(b i)), Bool.not_or]
 
 /-- A Boolean clone contains `cloneD2` iff it contains ternary majority `Cslib.majority 3`. -/
 theorem cloneD2_subset_iff (C : BooleanClone) :
@@ -276,49 +241,38 @@ theorem cloneD2_subset_iff (C : BooleanClone) :
     | succ n ih =>
       simp only [cloneD2, Nat.succ_ne_zero, ↓reduceIte, Set.mem_ofPred_eq] at hf
       obtain ⟨hM, hSD⟩ := hf
+      have hfalse : f (fun _ ↦ false) = false := by
+        have hle := hM (show (fun _ : Fin (n + 1) ↦ false) ≤ fun _ ↦ true from
+          fun _ ↦ Bool.false_le _)
+        have hsd := hSD (fun _ ↦ false)
+        cases hf0 : f (fun _ ↦ false) <;> simp_all [Bool.le_iff_imp]
+      have htrue : f (fun _ ↦ true) = true := by
+        simpa [hfalse] using hSD (fun _ ↦ false)
       match n with
       | 0 =>
-        have h0 : f (fun _ ↦ false) = false := by
-          have h01 := hSD (fun _ ↦ false)
-          have hle := hM (show (fun _ : Fin 1 ↦ false) ≤ (fun _ ↦ true) from
-            fun _ ↦ Bool.false_le _)
-          cases hfv : f (fun _ ↦ false) <;> cases htv : f (fun _ ↦ true) <;>
-            simp_all [Bool.le_iff_imp]
-        have h1 : f (fun _ ↦ true) = true := by
-          simpa [h0] using hSD (fun _ ↦ true)
-        have heq : f = fun a : Fin 1 → Bool ↦ a 0 := by
-          funext a
-          have ha : a = fun _ ↦ a 0 := funext fun i ↦ by fin_cases i; rfl
-          rw [ha]
-          cases a 0 <;> assumption
-        rw [heq]
-        exact C.projection 0
+        convert C.projection (0 : Fin 1) using 1
+        funext a
+        have ha : a = fun _ ↦ a 0 := funext fun i ↦ by fin_cases i; rfl
+        rw [ha]
+        cases a 0
+        · exact hfalse
+        · exact htrue
       | 1 =>
-        have h00 : f ![false, false] = false := by
-          have hle := hM (show (![false, false] : Fin 2 → Bool) ≤ ![true, true] by decide)
-          have hsd := hSD ![false, false]
-          have hnot : (fun i : Fin 2 ↦ !(![false, false] i)) = ![true, true] := by decide
-          rw [hnot] at hsd
-          cases h0 : f ![false, false] <;> cases h1 : f ![true, true] <;>
-            simp_all [Bool.le_iff_imp]
-        have h11 : f ![true, true] = true := by
-          have hsd := hSD ![false, false]
-          have hnot : (fun i : Fin 2 ↦ !(![false, false] i)) = ![true, true] := by decide
-          rw [hnot, h00] at hsd
-          simpa using hsd
-        have hsd01 : f ![true, false] = !(f ![false, true]) := by
-          have hsd := hSD ![false, true]
-          have hnot : (fun i : Fin 2 ↦ !(![false, true] i)) = ![true, false] := by decide
-          rw [hnot] at hsd
-          exact hsd
-        have hfg (j : Fin 2) (hj : f ![false, true] = decide (j = 1)) :
-            f = fun a : Fin 2 → Bool ↦ a j := by
+        have h00 : f ![false, false] = false :=
+          (by decide : (![false, false] : Fin 2 → Bool) = fun _ ↦ false) ▸ hfalse
+        have h11 : f ![true, true] = true :=
+          (by decide : (![true, true] : Fin 2 → Bool) = fun _ ↦ true) ▸ htrue
+        have hsd01 : f ![true, false] = !(f ![false, true]) :=
+          (by decide : (fun i : Fin 2 ↦ !(![false, true] i)) = ![true, false]) ▸ hSD ![false, true]
+        have hproj (j : Fin 2) (hj : f ![false, true] = decide (j = 1)) : f ∈ C.operations 2 := by
+          convert C.projection j using 1
           funext a
-          have ha : a = ![a 0, a 1] := by ext i; fin_cases i <;> rfl
-          rw [ha]; fin_cases j <;> cases a 0 <;> cases a 1 <;> simp_all
+          rw [show a = ![a 0, a 1] from funext fun i ↦ by fin_cases i <;> rfl]
+          fin_cases j <;> cases a 0 <;> cases a 1 <;>
+            simp only [Fin.isValue, h00, h11, hsd01, hj] <;> decide
         cases h01 : f ![false, true]
-        · rw [hfg 0 (by simp [h01])]; exact C.projection 0
-        · rw [hfg 1 (by simp [h01])]; exact C.projection 1
+        · exact hproj 0 (by simp [h01])
+        · exact hproj 1 (by simp [h01])
       | m + 2 =>
         -- Identify two coordinates to obtain a minor of arity `m + 2`, then
         -- evaluate it on the input tuple with the updated coordinate omitted.
@@ -349,36 +303,28 @@ theorem cloneD2_subset_iff (C : BooleanClone) :
         rw [majority_three_eq_formula]
         simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
           Matrix.head_cons, Matrix.tail_cons]
-        have hmed (x y z w : Bool)
-            (h : (x = w ∧ ((y ≤ w ∧ w ≤ z) ∨ (z ≤ w ∧ w ≤ y))) ∨
-              (y = w ∧ ((x ≤ w ∧ w ≤ z) ∨ (z ≤ w ∧ w ≤ x))) ∨
-              (z = w ∧ ((x ≤ w ∧ w ≤ y) ∨ (y ≤ w ∧ w ≤ x)))) :
-            ((x && y) || (y && z) || (x && z)) = w := by
-          cases x <;> cases y <;> cases z <;> cases w <;> simp_all [Bool.le_iff_imp]
-        have hle_upd (i : Fin (m + 3)) (b : Bool) (hb : a i ≤ b) :
-            a ≤ Function.update a i b := le_update_self_iff.mpr hb
-        have hge_upd (i : Fin (m + 3)) (b : Bool) (hb : b ≤ a i) :
-            Function.update a i b ≤ a := update_le_self_iff.mpr hb
+        have hmed : ∀ x y z w : Bool,
+            ((x = w ∧ ((y ≤ w ∧ w ≤ z) ∨ (z ≤ w ∧ w ≤ y))) ∨
+              (y = w ∧ ((z ≤ w ∧ w ≤ x) ∨ (x ≤ w ∧ w ≤ z))) ∨
+              (z = w ∧ ((x ≤ w ∧ w ≤ y) ∨ (y ≤ w ∧ w ≤ x)))) →
+            ((x && y) || (y && z) || (x && z)) = w := by decide
+        have hbranch {i j k : Fin (m + 3)} (hij : a i = a j) :
+            f (Function.update a i (a j)) = f a ∧
+              ((f (Function.update a j (a k)) ≤ f a ∧ f a ≤ f (Function.update a k (a i))) ∨
+                (f (Function.update a k (a i)) ≤ f a ∧ f a ≤ f (Function.update a j (a k)))) := by
+          refine ⟨by rw [← hij, Function.update_eq_self], ?_⟩
+          rcases le_total (a i) (a k) with hle | hge
+          · exact Or.inr ⟨hM (update_le_self_iff.mpr hle),
+              hM (le_update_self_iff.mpr (hij ▸ hle))⟩
+          · exact Or.inl ⟨hM (update_le_self_iff.mpr (hij ▸ hge)),
+              hM (le_update_self_iff.mpr hge)⟩
         refine (hmed _ _ _ (f a) ?_).symm
-        rcases eq_or_ne (a 0) (a 1) with h01 | h01
-        · left
-          refine ⟨by rw [← h01, Function.update_eq_self], ?_⟩
-          rcases le_total (a 0) (a 2) with hle | hge
-          · exact Or.inr ⟨hM (hge_upd 2 (a 0) hle), hM (hle_upd 1 (a 2) (h01 ▸ hle))⟩
-          · exact Or.inl ⟨hM (hge_upd 1 (a 2) (h01 ▸ hge)), hM (hle_upd 2 (a 0) hge)⟩
-        · rcases eq_or_ne (a 1) (a 2) with h12 | h12
-          · right; left
-            refine ⟨by rw [← h12, Function.update_eq_self], ?_⟩
-            rcases le_total (a 0) (a 1) with hle | hge
-            · exact Or.inr ⟨hM (hge_upd 2 (a 0) (h12 ▸ hle)), hM (hle_upd 0 (a 1) hle)⟩
-            · exact Or.inl ⟨hM (hge_upd 0 (a 1) hge), hM (hle_upd 2 (a 0) (h12 ▸ hge))⟩
-          · right; right
-            have h20 : a 2 = a 0 := by
-              cases h0v : a 0 <;> cases h1v : a 1 <;> cases h2v : a 2 <;> simp_all
-            refine ⟨by rw [← h20, Function.update_eq_self], ?_⟩
-            rcases le_total (a 0) (a 1) with hle | hge
-            · exact Or.inr ⟨hM (hge_upd 1 (a 2) (h20 ▸ hle)), hM (hle_upd 0 (a 1) hle)⟩
-            · exact Or.inl ⟨hM (hge_upd 0 (a 1) hge), hM (hle_upd 1 (a 2) (h20 ▸ hge))⟩
+        by_cases h01 : a 0 = a 1
+        · exact Or.inl (hbranch h01)
+        · by_cases h12 : a 1 = a 2
+          · exact Or.inr (Or.inl (hbranch h12))
+          · exact Or.inr (Or.inr (hbranch ((by decide : ∀ x y z : Bool, x ≠ y → y ≠ z → z = x)
+              (a 0) (a 1) (a 2) h01 h12)))
 
 /-- A Boolean clone contains `cloneF6Inf` iff it contains `f6Op`. -/
 theorem cloneF6Inf_subset_iff (C : BooleanClone) :
@@ -437,18 +383,14 @@ theorem cloneF6Inf_subset_iff (C : BooleanClone) :
       have hSne : S.Nonempty := ⟨fun _ ↦ true, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hf1⟩⟩
       let term (b : Fin (n + 1) → Bool) : (Fin (n + 1) → Bool) → Bool :=
         fun a ↦ decide (∀ i ∈ Finset.univ.filter (fun i ↦ b i = true), a i = true)
-      have hterm_mem : ∀ b ∈ S, term b ∈ C.operations (n + 1) := by
-        intro b hb
-        have hfb : f b = true := (Finset.mem_filter.mp hb).2
-        have hbi₀ : b i₀ = true := by
-          have := hfi₀ b; rw [hfb] at this; exact Bool.eq_true_of_true_le this
-        exact hconj _ ⟨i₀, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hbi₀⟩⟩
+      have hfi₀_true {b} (hfb : f b = true) : b i₀ = true :=
+        Bool.eq_true_of_true_le (hfb ▸ hfi₀ b)
+      have hterm_mem : ∀ b ∈ S, term b ∈ C.operations (n + 1) := fun b hb ↦
+        hconj _ ⟨i₀, Finset.mem_filter.mpr
+          ⟨Finset.mem_univ _, hfi₀_true (Finset.mem_filter.mp hb).2⟩⟩
       let ts : List ((Fin (n + 1) → Bool) → Bool) := S.toList.map term
       have hts_ne : ts ≠ [] := by
-        intro hnil
-        obtain ⟨b, hb⟩ := hSne
-        have : term b ∈ ts := List.mem_map.mpr ⟨b, Finset.mem_toList.mpr hb, rfl⟩
-        simp [hnil] at this
+        simp [ts, hSne.ne_empty]
       have hts_mem : ∀ t ∈ ts, t ∈ C.operations (n + 1) := by
         intro t ht
         obtain ⟨b, hb, rfl⟩ := List.mem_map.mp ht
@@ -461,13 +403,10 @@ theorem cloneF6Inf_subset_iff (C : BooleanClone) :
         S]
       constructor
       · intro hfa
-        refine ⟨by have := hfi₀ a; rw [hfa] at this; exact Bool.eq_true_of_true_le this,
-          a, hfa, fun i hi ↦ hi⟩
+        exact ⟨hfi₀_true hfa, a, hfa, fun _ hi ↦ hi⟩
       · rintro ⟨_, b, hfb, hba⟩
         have hle : b ≤ a := fun i ↦ by
-          cases hbi : b i
-          · exact Bool.false_le _
-          · rw [hba i hbi]
+          cases hbi : b i <;> simp [hba i, hbi]
         exact Bool.eq_true_of_true_le (hfb ▸ hM hle)
 
 /-- A Boolean clone contains `cloneF2Inf` iff it contains `f2Op`. -/
@@ -533,14 +472,9 @@ theorem mem_cloneP6_iff_conj {n : ℕ} (hn : 0 < n) (f : (Fin n → Bool) → Bo
         have hmi' : ∀ b ∈ T, b i = true := by simpa [m] using hmi
         exact hmi' a (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hfa⟩)
       · intro hma
-        have hm_eq : (fun i ↦ m i && a i) = m := by
-          funext i
-          cases hmi : m i
-          · rfl
-          · simp [hma i hmi]
-        have h := hf m a
-        rw [hm_eq, hfm] at h
-        simpa using h.symm
+        have hm_eq : (fun i ↦ m i && a i) = m :=
+          funext fun i ↦ by cases hmi : m i <;> simp [hma i, hmi]
+        simpa [hm_eq, hfm] using (hf m a).symm
   · rintro (h0 | ⟨S, hS⟩) a b
     · simp [h0]
     · simp only [hS]
@@ -575,28 +509,16 @@ private theorem subset_cloneP6_of_and_of_not_f6 (C : BooleanClone)
     ∀ n, C.operations n ⊆ cloneP6.operations n := by
   intro n f hf
   have hn : 0 < n := C.arity_pos hf
-  have hn0 : n ≠ 0 := Nat.ne_of_gt hn
-  simp only [cloneP6, hn0, ↓reduceIte, Set.mem_ofPred_eq]
+  simp only [cloneP6, hn.ne', ↓reduceIte, Set.mem_ofPred_eq]
   by_contra hnot
   push Not at hnot
   by_cases hmono : Monotone f
   · obtain ⟨a, b, hab⟩ := hnot
-    have hle1 : (fun i ↦ a i && b i) ≤ a := fun i ↦ by
-      cases ha : a i <;> cases hb : b i <;> simp [ha, hb]
-    have hle2 : (fun i ↦ a i && b i) ≤ b := fun i ↦ by
-      cases ha : a i <;> cases hb : b i <;> simp [ha, hb]
-    have hfa : f a = true := by
-      have h1 := hmono hle1
-      have h2 := hmono hle2
-      cases hc : f (fun i ↦ a i && b i) <;> cases ha : f a <;> cases hb : f b <;>
-        simp_all [Bool.le_iff_imp]
-    have hfb : f b = true := by
-      have h1 := hmono hle1
-      have h2 := hmono hle2
-      cases hc : f (fun i ↦ a i && b i) <;> cases ha : f a <;> cases hb : f b <;>
-        simp_all [Bool.le_iff_imp]
-    have hfab : f (fun i ↦ a i && b i) = false := by
-      cases hc : f (fun i ↦ a i && b i) <;> simp_all
+    obtain ⟨hfa, hfb, hfab⟩ : f a = true ∧ f b = true ∧ f (fun i ↦ a i && b i) = false :=
+      (by decide : ∀ x y z : Bool, z ≤ x → z ≤ y → z ≠ (x && y) →
+        x = true ∧ y = true ∧ z = false) _ _ _
+        (hmono fun i ↦ Bool.and_le_left (a i) (b i))
+        (hmono fun i ↦ Bool.and_le_right (a i) (b i)) hab
     let args (i : Fin n) (x : Fin 3 → Bool) : Bool :=
       match a i, b i with
       | false, false => x 1 && x 2
@@ -610,133 +532,79 @@ private theorem subset_cloneP6_of_and_of_not_f6 (C : BooleanClone)
       · exact C.projection 2
       · exact C.projection 1
       · exact C.projection 0
-    have hg : (fun x : Fin 3 → Bool ↦ f (fun i ↦ args i x)) ∈ C.operations 3 :=
-      C.comp hn (by decide) hf hargs
-    have hk : (fun x : Fin 3 → Bool ↦ x 0 && f (fun i ↦ args i x)) ∈ C.operations 3 :=
-      C.comp_and hand (C.projection 0) hg
     apply hf6
-    convert hk using 1
+    convert C.comp_and hand (C.projection 0) (C.comp hn (by decide) hf hargs) using 1
     funext x
-    have h00 : (fun i ↦ args i ![true, false, false]) = fun i ↦ a i && b i := by
-      funext i; dsimp only [args]; cases a i <;> cases b i <;> rfl
-    have h10 : (fun i ↦ args i ![true, true, false]) = a := by
-      funext i; dsimp only [args]; cases a i <;> cases b i <;> rfl
-    have h01 : (fun i ↦ args i ![true, false, true]) = b := by
-      funext i; dsimp only [args]; cases a i <;> cases b i <;> rfl
-    have h11_le : a ≤ fun i ↦ args i ![true, true, true] := by
-      intro i; dsimp only [args]; cases a i <;> cases b i <;> simp
+    have h00 : (fun i ↦ args i ![true, false, false]) = fun i ↦ a i && b i :=
+      funext fun i ↦ by cases ha : a i <;> cases hb : b i <;> simp only [args, ha, hb] <;> rfl
+    have h10 : (fun i ↦ args i ![true, true, false]) = a :=
+      funext fun i ↦ by cases ha : a i <;> cases hb : b i <;> simp only [args, ha, hb] <;> rfl
+    have h01 : (fun i ↦ args i ![true, false, true]) = b :=
+      funext fun i ↦ by cases ha : a i <;> cases hb : b i <;> simp only [args, ha, hb] <;> rfl
     have h11 : f (fun i ↦ args i ![true, true, true]) = true := by
-      have h := hmono h11_le
-      rw [hfa] at h
-      exact Bool.eq_true_of_true_le h
-    have hx : x = ![x 0, x 1, x 2] := by ext i; fin_cases i <;> rfl
-    rw [hx]
-    cases x 0 <;> cases x 1 <;> cases x 2
+      have h := hmono (show a ≤ fun i ↦ args i ![true, true, true] from fun i ↦ by
+        cases ha : a i <;> cases hb : b i <;> simp only [args, ha, hb] <;>
+          first | exact Bool.false_le _ | exact le_rfl)
+      exact Bool.eq_true_of_true_le (hfa ▸ h)
+    rw [show x = ![x 0, x 1, x 2] from funext fun i ↦ by fin_cases i <;> rfl]
+    cases x 0
     · rfl
-    · rfl
-    · rfl
-    · rfl
-    · simp [f6Op, h00, hfab]
-    · simp [f6Op, h01, hfb]
-    · simp [f6Op, h10, hfa]
-    · simp [f6Op, h11]
+    · cases x 1 <;> cases x 2 <;>
+        simp only [f6Op, h00, h01, h10, h11, hfa, hfb, hfab, Matrix.cons_val_zero,
+          Matrix.cons_val_one, Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons,
+          Bool.true_and, Bool.or_false, Bool.or_true]
   · simp only [Monotone, not_forall] at hmono
     obtain ⟨u, v, huv, hbad⟩ := hmono
     have hu : f u = true := (Bool.lt_iff.mp (lt_of_not_ge hbad)).2
     have hv : f v = false := (Bool.lt_iff.mp (lt_of_not_ge hbad)).1
     let p (i : Fin n) : Fin 3 :=
       if u i then 0 else if v i then 2 else 1
-    have h3 : (fun x : Fin 3 → Bool ↦ f (x ∘ p)) ∈ C.operations 3 :=
-      C.minor hn (by decide) hf p
     let d : (Fin 3 → Bool) → Bool := fun x ↦ x 0 && f (x ∘ p)
-    have hd : d ∈ C.operations 3 := C.comp_and hand (C.projection 0) h3
-    have hpu : (![true, false, false] : Fin 3 → Bool) ∘ p = u := by
-      funext i
+    have hd : d ∈ C.operations 3 :=
+      C.comp_and hand (C.projection 0) (C.minor hn (by decide) hf p)
+    have hpu : (![true, false, false] : Fin 3 → Bool) ∘ p = u := funext fun i ↦ by
+      change ![true, false, false] (if u i then 0 else if v i then 2 else 1) = u i
+      cases u i <;> cases v i <;> rfl
+    have hpv : (![true, false, true] : Fin 3 → Bool) ∘ p = v := funext fun i ↦ by
       have hle := huv i
-      cases hui : u i <;> cases hvi : v i <;> simp_all [p, Bool.le_iff_imp]
-    have hpv : (![true, false, true] : Fin 3 → Bool) ∘ p = v := by
-      funext i
-      have hle := huv i
-      cases hui : u i <;> cases hvi : v i <;> simp_all [p, Bool.le_iff_imp]
-    have hd100 : d ![true, false, false] = true := by simp [d, hpu, hu]
-    have hd101 : d ![true, false, true] = false := by simp [d, hpv, hv]
-    have hd_eq : d = fun x ↦
-        if x 0 then
-          if x 1 then if x 2 then d ![true, true, true] else d ![true, true, false]
-          else if x 2 then false else true
-        else false := by
+      change ![true, false, true] (if u i then 0 else if v i then 2 else 1) = v i
+      cases hu' : u i <;> cases hv' : v i <;>
+        first | rfl | exact absurd (hu' ▸ hv' ▸ hle) (by decide : ¬ (true : Bool) ≤ false)
+    let dTable (a b : Bool) (x : Fin 3 → Bool) : Bool :=
+      if x 0 then if x 1 then if x 2 then b else a else !(x 2) else false
+    have hd_eq : d = dTable (d ![true, true, false]) (d ![true, true, true]) := by
       funext x
-      have hx : x = ![x 0, x 1, x 2] := by ext i; fin_cases i <;> rfl
-      conv_lhs => rw [hx]
-      cases x 0 <;> cases x 1 <;> cases x 2 <;> simp [d, hd100, hd101]
+      rw [show x = ![x 0, x 1, x 2] from funext fun i ↦ by fin_cases i <;> rfl]
+      cases x 0 <;> cases x 1 <;> cases x 2 <;>
+        simp only [d, dTable, hpu, hpv, hu, hv, Matrix.cons_val_zero, Matrix.cons_val_one,
+          Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons, Bool.false_and, Bool.true_and,
+          Bool.not_false, Bool.not_true, Bool.false_eq_true, ite_true, ite_false]
     have hdiff_imp (hdiff : (fun x : Fin 2 → Bool ↦ x 0 && !(x 1)) ∈ C.operations 2) : False := by
-      have h1 := C.comp (by decide) (by decide) hdiff
-        (g := ![(fun x : Fin 3 → Bool ↦ x 0), (fun x ↦ x 1)])
-        (Fin.forall_fin_two.mpr ⟨C.projection 0, C.projection 1⟩)
-      have h2 := C.comp (by decide) (by decide) hdiff
-        (g := ![(fun x : Fin 3 → Bool ↦ x 0), (fun x ↦ x 2)])
-        (Fin.forall_fin_two.mpr ⟨C.projection 0, C.projection 2⟩)
-      have h12 := C.comp_and hand h1 h2
+      have h1 := C.minor (by decide) (by decide) hdiff (![0, 1] : Fin 2 → Fin 3)
+      have h2 := C.minor (by decide) (by decide) hdiff (![0, 2] : Fin 2 → Fin 3)
       have hres := C.comp (by decide) (by decide) hdiff
-        (g := ![(fun x : Fin 3 → Bool ↦ x 0), (fun x ↦ (x 0 && !(x 1)) && (x 0 && !(x 2)))])
-        (Fin.forall_fin_two.mpr ⟨C.projection 0, h12⟩)
+        (g := ![fun x : Fin 3 → Bool ↦ x 0, _])
+        (Fin.forall_fin_two.mpr ⟨C.projection 0, C.comp_and hand h1 h2⟩)
       apply hf6
       convert hres using 1
-      funext x; simp [f6Op]; cases x 0 <;> cases x 1 <;> cases x 2 <;> rfl
-    cases ha : d ![true, true, false] <;> cases hb : d ![true, true, true]
-    · apply hdiff_imp
-      have h := C.minor (Nat.zero_lt_succ 2) (Nat.zero_lt_succ 1) hd (![0, 1, 1] : Fin 3 → Fin 2)
-      convert h using 1
-      funext x
-      have hcomp : x ∘ ![0, 1, 1] = ![x 0, x 1, x 1] := by ext i; fin_cases i <;> rfl
-      change (x 0 && !(x 1)) = d (x ∘ ![0, 1, 1])
-      rw [hcomp, hd_eq, ha, hb]
-      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-        Matrix.head_cons, Matrix.tail_cons]
-      cases x 0 <;> cases x 1 <;> rfl
-    · have h1 := C.comp_and hand (C.projection (1 : Fin 3)) (C.projection 2)
-      have hres := C.comp (Nat.zero_lt_succ 2) (Nat.zero_lt_succ 2) hd
-        (g := ![(fun x : Fin 3 → Bool ↦ x 0), (fun x ↦ x 1 && x 2), d])
-        (Fin.forall_fin_succ.mpr ⟨C.projection 0, Fin.forall_fin_two.mpr ⟨h1, hd⟩⟩)
-      apply hf6
-      convert hres using 1
-      funext x
-      have hg0 : (fun i : Fin 3 ↦
-          (![fun x : Fin 3 → Bool ↦ x 0, fun x ↦ x 1 && x 2, d] i) x) =
-          ![x 0, x 1 && x 2, d x] := by
-        ext i; fin_cases i <;> rfl
-      change f6Op x = d (fun i ↦ (![fun x : Fin 3 → Bool ↦ x 0, fun x ↦ x 1 && x 2, d] i) x)
-      rw [hg0, hd_eq, ha, hb]
-      simp only [f6Op, Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-        Matrix.head_cons, Matrix.tail_cons]
-      cases x 0 <;> cases x 1 <;> cases x 2 <;> rfl
-    · apply hdiff_imp
-      have h := C.minor (Nat.zero_lt_succ 2) (Nat.zero_lt_succ 1) hd (![0, 0, 1] : Fin 3 → Fin 2)
-      convert h using 1
-      funext x
-      have hcomp : x ∘ ![0, 0, 1] = ![x 0, x 0, x 1] := by ext i; fin_cases i <;> rfl
-      change (x 0 && !(x 1)) = d (x ∘ ![0, 0, 1])
-      rw [hcomp, hd_eq, ha, hb]
-      simp only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val_two,
-        Matrix.head_cons, Matrix.tail_cons]
-      cases x 0 <;> cases x 1 <;> rfl
-    · have hsw := C.minor (Nat.zero_lt_succ 2) (Nat.zero_lt_succ 2) hd (![0, 2, 1] : Fin 3 → Fin 3)
-      have hres := C.comp (Nat.zero_lt_succ 2) (Nat.zero_lt_succ 2) hd
-        (g := ![(fun x : Fin 3 → Bool ↦ x 0), (fun x ↦ x 2), (fun x ↦ d (x ∘ ![0, 2, 1]))])
-        (Fin.forall_fin_succ.mpr ⟨C.projection 0, Fin.forall_fin_two.mpr ⟨C.projection 2, hsw⟩⟩)
-      apply hf6
-      convert hres using 1
-      funext x
-      have hg0 : (fun i : Fin 3 ↦
-          (![fun x : Fin 3 → Bool ↦ x 0, fun x ↦ x 2, fun x ↦ d (x ∘ ![0, 2, 1])] i) x) =
-          ![x 0, x 2, d (x ∘ ![0, 2, 1])] := by
-        ext i; fin_cases i <;> rfl
-      change f6Op x =
-        d (fun i ↦ (![fun x : Fin 3 → Bool ↦ x 0, fun x ↦ x 2, fun x ↦ d (x ∘ ![0, 2, 1])] i) x)
-      rw [hg0, hd_eq, ha, hb]
-      simp only [f6Op, Function.comp_apply, Matrix.cons_val_zero, Matrix.cons_val_one,
-        Matrix.cons_val_two, Matrix.head_cons, Matrix.tail_cons]
-      cases x 0 <;> cases x 1 <;> cases x 2 <;> rfl
+      decide
+    rw [hd_eq] at hd
+    generalize d ![true, true, false] = a, d ![true, true, true] = b at hd
+    have hdiff_minor (q : Fin 3 → Fin 2)
+        (hq : (fun x : Fin 2 → Bool ↦ x 0 && !(x 1)) = fun x ↦ dTable a b (x ∘ q)) : False :=
+      hdiff_imp (hq ▸ C.minor (by decide) (by decide) hd q)
+    have hf6_comp {g₀ g₁ g₂ : (Fin 3 → Bool) → Bool}
+        (h₀ : g₀ ∈ C.operations 3) (h₁ : g₁ ∈ C.operations 3) (h₂ : g₂ ∈ C.operations 3)
+        (hfg : f6Op = fun x ↦ dTable a b fun i ↦ ![g₀, g₁, g₂] i x) : False :=
+      hf6 (hfg ▸ C.comp (by decide) (by decide) hd
+        (Fin.forall_fin_succ.mpr ⟨h₀, Fin.forall_fin_two.mpr ⟨h₁, h₂⟩⟩))
+    cases a <;> cases b
+    · exact hdiff_minor ![0, 1, 1] (by decide)
+    · exact hf6_comp (C.projection 0) (C.comp_and hand (C.projection 1) (C.projection 2)) hd
+        (by decide)
+    · exact hdiff_minor ![0, 0, 1] (by decide)
+    · exact hf6_comp (C.projection 0) (C.projection 2)
+        (C.minor (by decide) (by decide) hd (![0, 2, 1] : Fin 3 → Fin 3)) (by decide)
 
 /-- Post-lattice six-class separation: every positive-arity Boolean clone containing none of
 `cloneD2`, `cloneF6Inf`, and `cloneF2Inf` is contained in `cloneL1`, `cloneP6`, or `cloneS6`. -/
@@ -794,37 +662,25 @@ theorem post_six_class_partition (C : BooleanClone) :
         (∀ n, cloneF6Inf.operations n ⊆ C.operations n) ∨
         (∀ n, cloneF2Inf.operations n ⊆ C.operations n)) := by
   constructor
-  · rintro hTract (hD2 | hF6 | hF2)
-    · have hm : Cslib.majority 3 ∈ C.operations 3 := (cloneD2_subset_iff C).mp hD2
+  · rintro hTract hHard
+    have hnot {g : (Fin 3 → Bool) → Bool} (hg : g ∈ C.operations 3)
+        (x y z : Fin 3 → Bool) (hL : g (x + y + z) ≠ g x + g y + g z)
+        (hP : ¬ ∀ a b, g (fun i ↦ a i && b i) = (g a && g b))
+        (hS : ¬ ∀ a b, g (fun i ↦ a i || b i) = (g a || g b)) : False := by
       rcases hTract with hL1 | hP6 | hS6
-      · have h0 := hL1 3 hm ![false, false, false] ![true, false, false] ![false, true, false]
-        have hsum : (![false, false, false] + ![true, false, false] + ![false, true, false] :
-            Fin 3 → Bool) = ![true, true, false] := by decide
-        rw [hsum] at h0; revert h0; decide
-      · have h0 := hP6 3 hm ![true, true, false] ![false, true, true]
-        revert h0; decide
-      · have h0 := hS6 3 hm ![true, false, false] ![false, true, false]
-        revert h0; decide
-    · have hf6 : f6Op ∈ C.operations 3 := (cloneF6Inf_subset_iff C).mp hF6
-      rcases hTract with hL1 | hP6 | hS6
-      · have h0 := hL1 3 hf6 ![false, false, false] ![true, false, false] ![false, true, false]
-        have hsum : (![false, false, false] + ![true, false, false] + ![false, true, false] :
-            Fin 3 → Bool) = ![true, true, false] := by decide
-        rw [hsum] at h0; revert h0; decide
-      · have h0 := hP6 3 hf6 ![true, true, false] ![true, false, true]
-        revert h0; decide
-      · have h0 := hS6 3 hf6 ![true, false, false] ![false, true, false]
-        revert h0; decide
-    · have hf2 : f2Op ∈ C.operations 3 := (cloneF2Inf_subset_iff C).mp hF2
-      rcases hTract with hL1 | hP6 | hS6
-      · have h0 := hL1 3 hf2 ![true, true, true] ![false, true, true] ![true, false, true]
-        have hsum : (![true, true, true] + ![false, true, true] + ![true, false, true] :
-            Fin 3 → Bool) = ![false, false, true] := by decide
-        rw [hsum] at h0; revert h0; decide
-      · have h0 := hP6 3 hf2 ![true, false, false] ![false, true, true]
-        revert h0; decide
-      · have h0 := hS6 3 hf2 ![false, true, false] ![false, false, true]
-        revert h0; decide
+      · exact hL (hL1 3 hg x y z)
+      · exact hP (hP6 3 hg)
+      · exact hS (hS6 3 hg)
+    rcases hHard with hD2 | hF6 | hF2
+    · exact hnot ((cloneD2_subset_iff C).mp hD2)
+        ![false, false, false] ![true, false, false] ![false, true, false]
+        (by decide) (by decide) (by decide)
+    · exact hnot ((cloneF6Inf_subset_iff C).mp hF6)
+        ![false, false, false] ![true, false, false] ![false, true, false]
+        (by decide) (by decide) (by decide)
+    · exact hnot ((cloneF2Inf_subset_iff C).mp hF2)
+        ![true, true, true] ![false, true, true] ![true, false, true]
+        (by decide) (by decide) (by decide)
   · intro hNotHard
     exact post_six_class_separation C
       (fun h ↦ hNotHard (Or.inl h))

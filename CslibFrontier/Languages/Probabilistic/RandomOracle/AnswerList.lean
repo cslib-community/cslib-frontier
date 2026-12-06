@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Languages.Probabilistic.RandomOracle
 import CslibFrontier.Tactic.PMFSwap
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Pre-resolving a finite list of lazy random-oracle queries
@@ -31,6 +32,9 @@ step executes.
   cache.
 * `Cslib.RandomOracle.answerList_bind_answer`: commute a trailing `RandomOracle.answer` step before
   `answerList`.
+* `Cslib.RandomOracle.answerList_cons_of_some`, `Cslib.RandomOracle.answerList_cons_of_mem`,
+  `Cslib.RandomOracle.mem_support_answerList`: cache-hit elimination, idempotence on cached
+  elements, and support invariance/coverage of `answerList`.
 -/
 
 public section
@@ -102,6 +106,86 @@ theorem answerList_bind_answer [DecidableEq Query]
         fun ((_, v), cache₂) => (answerList distribution qs' cache₂).map fun cache₃ => (v, cache₃)
     · simp only [pmf_norm]
     · rw [answer_comm]; simp only [pmf_norm]
+
+/-- Skip a head query in `answerList` when `cache` already assigns it a value. -/
+theorem answerList_cons_of_some [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q))
+    {q : Query} {v : Response q} (qs : List Query) {cache : Cache Response}
+    (hq : cache q = some v) :
+    answerList distribution (q :: qs) cache = answerList distribution qs cache := by
+  rw [answerList_cons, answer_of_some _ cache q v hq, PMF.pure_bind]
+
+/-- A repeated query already present in `qs` leaves `answerList` unchanged. -/
+theorem answerList_cons_of_mem [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q))
+    {q : Query} {qs : List Query} (hq : q ∈ qs) (cache : Cache Response) :
+    answerList distribution (q :: qs) cache = answerList distribution qs cache := by
+  induction qs generalizing cache with
+  | nil => nomatch hq
+  | cons y ys ih =>
+    rcases List.mem_cons.mp hq with rfl | hy
+    · cases hq₀ : cache q with
+      | some v =>
+        rw [answerList_cons_of_some distribution (q :: ys) hq₀,
+          answerList_cons_of_some distribution ys hq₀]
+      | none =>
+        simp only [answerList_cons, answer_of_none _ cache q hq₀, PMF.bind_map, Function.comp_def]
+        congr 1
+        funext v
+        rw [← answerList_cons]
+        exact answerList_cons_of_some distribution ys (Function.update_self q (some v) cache)
+    · rw [answerList_cons]
+      conv_rhs => rw [answerList_cons]
+      simp only [answerList_cons]
+      have hcomm := congrArg (PMF.bind · fun (_, c) => answerList distribution ys c)
+        (answer_comm distribution q y cache)
+      simp only [pmf_norm] at hcomm
+      rw [hcomm]
+      congr 1
+      funext ⟨_, cache₁⟩
+      rw [← answerList_cons]
+      exact ih hy cache₁
+
+/-- Any cache in the support of `answerList distribution qs cache` preserves all entries already in
+`cache` and assigns `some` to every query in `qs`. -/
+theorem mem_support_answerList [DecidableEq Query]
+    (distribution : (q : Query) → PMF (Response q))
+    (qs : List Query) (cache : Cache Response) {cache' : Cache Response}
+    (hm : cache' ∈ (answerList distribution qs cache).support) :
+    (∀ q v, cache q = some v → cache' q = some v) ∧ (∀ q ∈ qs, (cache' q).isSome = true) := by
+  induction qs generalizing cache with
+  | nil =>
+    supp_cases hm [answerList]
+    exact ⟨fun _ _ h => h, fun _ hq => nomatch hq⟩
+  | cons y ys ih =>
+    rw [answerList_cons] at hm
+    supp_cases hm with ⟨⟨v, cache₁⟩, hy, hys⟩
+    obtain ⟨hkeep, hdom⟩ := ih cache₁ hys
+    cases hy₀ : cache y with
+    | some v₀ =>
+      rw [answer_of_some _ cache y v₀ hy₀] at hy
+      supp_cases hy
+      exact ⟨hkeep, fun q hq => by
+        rcases List.mem_cons.mp hq with hqy | hq'
+        · rw [hqy, hkeep _ _ hy₀]
+          rfl
+        · exact hdom q hq'⟩
+    | none =>
+      rw [answer_of_none _ cache y hy₀] at hy
+      supp_cases hy with ⟨v, -, -, hupd⟩
+      subst hupd
+      exact ⟨fun q v' hq => hkeep q v' (by
+          by_cases hqy : q = y
+          · subst hqy
+            rw [hy₀] at hq
+            cases hq
+          · rw [Function.update_of_ne hqy]
+            exact hq),
+        fun q hq => by
+          rcases List.mem_cons.mp hq with hqy | hq'
+          · rw [hqy, hkeep y v (Function.update_self y (some v) cache)]
+            rfl
+          · exact hdom q hq'⟩
 
 end Cslib.RandomOracle
 
