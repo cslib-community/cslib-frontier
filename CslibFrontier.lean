@@ -5075,6 +5075,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Dealing.
 public import CslibFrontier.Foundations.RingTheory.Polynomial.Hermite
 public import CslibFrontier.Computability.Circuit.Quantum.Counter
 public import CslibFrontier.Crypto.Protocols.UC.AdaptiveDummyAdversary
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.BatsonSpielmanSrivastava
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.CoinTape
 public import CslibFrontier.Foundations.Geometry.Polygonal.Reverse
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Node.Sketch
