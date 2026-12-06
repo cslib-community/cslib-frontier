@@ -6693,6 +6693,7 @@ public import CslibFrontier.Computability.PropertyTesting.Distribution.IdentityR
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Schedule
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Oracle.Phase
 public import CslibFrontier.Computability.LocallyDecodable.Relaxed
+public import CslibFrontier.GameTheory.Mechanism.ApproximateSeparation
 public import CslibFrontier.Computability.Circuit.Boolean.Conondeterministic
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SelfReduction
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.ThinEnvelopes
