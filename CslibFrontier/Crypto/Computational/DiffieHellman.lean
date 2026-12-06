@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.DiscreteLog
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Game.Statistical
 public import CslibFrontier.Languages.Probabilistic.BitString
+public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Languages.Probabilistic.Repeat
 public import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -25,6 +26,7 @@ import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Concentration
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Uniform
@@ -577,6 +579,16 @@ noncomputable def sampleExp (n : ℕ) (d : F.Desc) : ProbComp ℕ :=
   have hord := F.computableInPolyTime_order.comp hd
   exact isPPTOn_sampleModNat
     (hn.unary_add' ((ComputableInPolyTime.encoding_length encNat).comp hord)) hord
+
+/-- `F.sampleExp n d` flips at most `n + |encNat (F.order d)|` fair coins. -/
+theorem sampleExp_isQueryBounded (n : ℕ) (d : F.Desc) :
+    (F.sampleExp n d).IsQueryBounded (n + (encNat (F.order d)).length) := by
+  unfold sampleExp ProbComp.sampleModNat ProbComp.sampleBinaryNat
+  refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
+    ((OracleComp.isCostBounded_map_iff _ _ _).mpr ?_)
+  have h := Cslib.BitString.isCostBounded_sampleList (fun _ => 1)
+    (n + (encNat (F.order d)).length)
+  rwa [Nat.mul_one] at h
 
 /-- Replacing one `sampleExp n d` draw by an exact uniform draw on `ZMod (F.order d)`
 changes `Game.advantage` by at most `1 / 2 ^ n`. -/

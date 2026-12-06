@@ -57,37 +57,114 @@ private noncomputable def fieldBits (B : Basis (Fin n) (ZMod 2) F) : F ↪ List 
 private theorem length_fieldBits (B : Basis (Fin n) (ZMod 2) F) (x : F) :
     (fieldBits B x).length = n := List.length_ofFn
 
+private theorem fieldBits_append_inj (B : Basis (Fin n) (ZMod 2) F)
+    {x y : F} {u v : List Bool} (h : fieldBits B x ++ u = fieldBits B y ++ v) :
+    x = y ∧ u = v := by
+  obtain ⟨hxy, htail⟩ := List.append_inj h (by simp only [length_fieldBits])
+  exact ⟨(fieldBits B).injective hxy, htail⟩
+
 private def proofCellBits (x y : List Bool) : List Bool := false :: false :: (x ++ y)
 
 private def proofBranchBits (row : Bool) (label child : List Bool) : List Bool :=
   (!row) :: row :: (label ++ child)
 
-private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F) :
-    {L : Submodule (ZMod 2) F} → AdditiveReedSolomonProofAddress bases L → List Bool
-  | _, .value _ a => proofCellBits (fieldBits B a.val.1) (fieldBits B a.val.2)
-  | _, .row _ label a => proofBranchBits true (fieldBits B label) (proofAddressBits B a)
-  | _, .column _ x a => proofBranchBits false (fieldBits B x) (proofAddressBits B a)
+/-- Encode a proof cell and its root-to-cell branch choices. A left label is a row
+and a right label is a column. Each branch contributes its tag and fixed-width
+label before the tagged pair of field coordinates. -/
+noncomputable def reedSolomonProofCellRequest (B : Basis (Fin n) (ZMod 2) F)
+    (path : List (F ⊕ F)) (x y : F) : Bool × List Bool :=
+  (true, path.foldr (fun branch =>
+    branch.elim (proofBranchBits true ∘ fieldBits B) (proofBranchBits false ∘ fieldBits B))
+    (proofCellBits (fieldBits B x) (fieldBits B y)))
 
-private theorem proofAddressBits_injective (B : Basis (Fin n) (ZMod 2) F) :
-    Function.Injective (proofAddressBits (bases := bases) (L := L) B) := by
-  have hfield := (fieldBits B).injective
-  intro a b hab
+/-- A proof-cell address uses the proof channel. -/
+theorem reedSolomonProofCellRequest_tag (B : Basis (Fin n) (ZMod 2) F)
+    (path : List (F ⊕ F)) (x y : F) :
+    (reedSolomonProofCellRequest B path x y).1 = true := by
+  rfl
+
+private theorem proofCellPayload_injective (B : Basis (Fin n) (ZMod 2) F) :
+    Function.Injective (fun a : List (F ⊕ F) × (F × F) =>
+      (reedSolomonProofCellRequest B a.1 a.2.1 a.2.2).2) := by
+  rintro ⟨path, x, y⟩ ⟨other, u, v⟩ h
+  induction path generalizing other <;> cases other
+  case' nil.cons branch _ => cases branch
+  case' cons.nil branch _ _ => cases branch
+  case' cons.cons branch _ ih branch' _ => cases branch <;> cases branch'
+  all_goals
+    simp only [reedSolomonProofCellRequest, List.foldr_nil, List.foldr_cons, Sum.elim_inl,
+      Sum.elim_inr, Function.comp_apply, proofCellBits, proofBranchBits, Bool.not_true,
+      Bool.not_false, List.cons.injEq, reduceCtorEq, true_and, false_and] at h
+  case nil.nil =>
+    obtain ⟨hx, hy⟩ := fieldBits_append_inj B h
+    rw [hx, (fieldBits B).injective hy]
+  all_goals
+    obtain ⟨hl, htail⟩ := fieldBits_append_inj B h
+    cases hl
+    obtain ⟨hp, hc⟩ := Prod.mk.inj (ih _ htail)
+    rw [hp, hc]
+
+private noncomputable def proofAddressCoordinates :
+    {S : Submodule (ZMod 2) F} → AdditiveReedSolomonProofAddress bases S →
+      List (F ⊕ F) × (F × F)
+  | _, .value _ a => ([], a.val)
+  | _, .row _ label a =>
+    let child := proofAddressCoordinates a
+    (.inl label.val :: child.1, child.2)
+  | _, .column _ label a =>
+    let child := proofAddressCoordinates a
+    (.inr label.val :: child.1, child.2)
+
+private theorem proofAddressCoordinates_injective :
+    Function.Injective (proofAddressCoordinates (bases := bases) (S := L)) := by
+  intro a b h
   induction a
   case value _ a =>
-    cases b <;> simp only [proofAddressBits, proofCellBits, proofBranchBits, Bool.not_true,
-      Bool.not_false, List.cons.injEq, reduceCtorEq, true_and, false_and] at hab
-    obtain ⟨hx, hy⟩ := List.append_inj hab (by simp only [length_fieldBits])
-    have : a = _ := Subtype.ext (Prod.ext (hfield hx) (hfield hy))
-    subst a
-    rfl
-  case row _ label _ ih | column _ label _ ih =>
-    cases b <;> simp only [proofAddressBits, proofCellBits, proofBranchBits, Bool.not_true,
-      Bool.not_false, List.cons.injEq, reduceCtorEq, true_and, false_and] at hab
-    obtain ⟨hlabel, htail⟩ := List.append_inj hab (by simp only [length_fieldBits])
-    have : label = _ := Subtype.ext (hfield hlabel)
+    cases b <;>
+      simp only [proofAddressCoordinates, Prod.mk.injEq, reduceCtorEq, true_and, false_and] at h
+    exact congrArg _ (Subtype.ext h)
+  case row _ label a ih | column _ label a ih =>
+    cases b <;> simp only [proofAddressCoordinates, Prod.mk.injEq, List.cons.injEq,
+      Sum.inl.injEq, Sum.inr.injEq, reduceCtorEq, false_and] at h
+    obtain ⟨⟨hl, hp⟩, hc⟩ := h
+    have hlabel : label = _ := Subtype.ext hl
     subst label
     congr 1
-    exact ih htail
+    exact ih (Prod.ext hp hc)
+
+private noncomputable def proofAddressBits (B : Basis (Fin n) (ZMod 2) F)
+    (a : AdditiveReedSolomonProofAddress bases L) : List Bool :=
+  let c := proofAddressCoordinates a
+  (reedSolomonProofCellRequest B c.1 c.2.1 c.2.2).2
+
+private theorem proofAddressBits_injective (B : Basis (Fin n) (ZMod 2) F) :
+    Function.Injective (proofAddressBits (bases := bases) (L := L) B) :=
+  (proofCellPayload_injective B).comp proofAddressCoordinates_injective
+
+/-- One fixed bit-list reply function realizes all field symbols of the structured
+proof on their encoded addresses. -/
+theorem ReedSolomonBasisProof.exists_wordReplies {k : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) {basis : Basis (Fin k) (ZMod 2) L}
+    (proof : ReedSolomonBasisProof basis) :
+    ∃ reply : List Bool → List Bool,
+      ∀ path (cell : reedSolomonBasisProofCells basis path),
+        BinaryField.fieldOfBits B
+          (reply (reedSolomonProofCellRequest B path cell.val.1 cell.val.2).2) =
+            proof path cell := by
+  let query (a : Σ path, reedSolomonBasisProofCells basis path) :=
+    (reedSolomonProofCellRequest B a.1 a.2.val.1 a.2.val.2).2
+  have hquery : Function.Injective query := by
+    rintro ⟨p, c⟩ ⟨q, d⟩ h
+    have heq : (p, c.val) = (q, d.val) := proofCellPayload_injective B h
+    obtain ⟨rfl, hc⟩ := Prod.mk.inj heq
+    rw [show c = d from Subtype.ext hc]
+  let values (a : Σ path, reedSolomonBasisProofCells basis path) := fieldBits B (proof a.1 a.2)
+  refine ⟨Function.extend query values (fun _ => []), fun path cell => ?_⟩
+  change BinaryField.fieldOfBits B (Function.extend query values (fun _ => [])
+    (query ⟨path, cell⟩)) = _
+  rw [hquery.extend_apply values (fun _ => []) ⟨path, cell⟩]
+  change BinaryField.fieldOfBits B (List.ofFn (BinaryField.basisEquivBits B (proof path cell))) = _
+  rw [BinaryField.fieldOfBits_ofFn_eq_basisEquivBits_symm, AddEquiv.symm_apply_apply]
 
 private noncomputable def encodeRequest (B : Basis (Fin n) (ZMod 2) F) :
     L ⊕ AdditiveReedSolomonProofAddress bases L → Bool × List Bool
@@ -120,7 +197,7 @@ noncomputable def ReedSolomonSplit.encodeTableSource (split : ReedSolomonSplit F
     (B : Basis (Fin n) (ZMod 2) F) {L : Submodule (ZMod 2) F} :
     L ⊕ split.proofAddresses L → Bool × List Bool
   | .inl x => (false, fieldBits B x)
-  | .inr a => (true, proofCellBits (fieldBits B a.val.1) (fieldBits B a.val.2))
+  | .inr a => reedSolomonProofCellRequest B [] a.val.1 a.val.2
 
 private theorem encodeTableSource_eq_encodeQuery (B : Basis (Fin n) (ZMod 2) F)
     (h : 7 ≤ finrank (ZMod 2) L) :
@@ -249,6 +326,19 @@ A coordinate outside both source domains has value zero. -/
   let read := BinaryField.fieldOfBits B ∘ reply ∘ split.encodeTableSource B (L := L)
   split.combinedTable (fun z => read (.inl z)) (fun a => read (.inr a)) x y
 
+/-- The decoded table serves the input on its graph and reads unprefixed proof
+cells at the other table coordinates. -/
+theorem ReedSolomonSplit.combinedTableOfReply_eq_proofCells (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (L : Submodule (ZMod 2) F)
+    (reply : Bool × List Bool → List Bool) :
+    split.combinedTableOfReply B L reply =
+      split.combinedTable (L := L)
+        (fun z => BinaryField.fieldOfBits B
+          (reply (false, List.ofFn (BinaryField.basisEquivBits B z.val))))
+        (fun a => BinaryField.fieldOfBits B
+          (reply (reedSolomonProofCellRequest B [] a.val.1 a.val.2))) := by
+  rfl
+
 private theorem fieldOfBits_reply_eq_combinedTableOfReply (B : Basis (Fin n) (ZMod 2) F)
     (split : ReedSolomonSplit F) (x y : F) (request : Bool × List Bool)
     (hsource : (split.tableSource L x y).map (split.encodeTableSource B) = some request)
@@ -262,6 +352,16 @@ private theorem fieldOfBits_reply_eq_combinedTableOfReply (B : Basis (Fin n) (ZM
   rw [← hvalue]
   congr 2 with a
   cases a <;> rfl
+
+/-- On the input graph, the decoded table reads the input channel at the point's
+coordinates. -/
+theorem ReedSolomonSplit.combinedTableOfReply_on_graph (split : ReedSolomonSplit F)
+    (B : Basis (Fin n) (ZMod 2) F) (reply : Bool × List Bool → List Bool) (z : L) :
+    split.combinedTableOfReply B L reply z (split.vertical.eval z) =
+      BinaryField.fieldOfBits B
+        (reply (false, List.ofFn (BinaryField.basisEquivBits B z.val))) := by
+  rw [combinedTableOfReply, combinedTable_on_graph]
+  rfl
 
 /-- Reading a valid table cell through the encoded router gives the corresponding value
 of the typed table formed from the decoded word and proof replies. -/
@@ -287,6 +387,15 @@ def reedSolomonPullbackRequest (table : List (List (List Bool))) (parent : List 
   else if row then
     reedSolomonTableRequestOfBasis table parent request.2 (verticalWord table parent choice)
   else reedSolomonTableRequestOfBasis table parent choice request.2
+
+/-- The parent request for a child proof cell prepends the selected typed label. -/
+theorem reedSolomonPullbackRequest_proofCell (B : Basis (Fin n) (ZMod 2) F)
+    (table : List (List (List Bool))) (parent : List (List Bool)) (row : Bool)
+    (label : F) (path : List (F ⊕ F)) (x y : F) :
+    reedSolomonPullbackRequest table parent row (List.ofFn (BinaryField.basisEquivBits B label))
+        (reedSolomonProofCellRequest B path x y) =
+      reedSolomonProofCellRequest B ((if row then .inl label else .inr label) :: path) x y := by
+  cases row <;> rfl
 
 open ComputableInPolyTime in
 /-- Lifting one request is polynomial time in the supplied table, parent basis, branch
@@ -609,9 +718,9 @@ private theorem proofAddressBits_length_le (B : Basis (Fin n) (ZMod 2) F)
     rw [Nat.mul_succ] at hm
     omega
   induction a <;>
-    simp only [proofAddressBits, proofCellBits, proofBranchBits, List.length_cons,
-      List.length_append,
-      length_fieldBits]
+    simp only [proofAddressBits, proofAddressCoordinates, reedSolomonProofCellRequest,
+      List.foldr_nil, List.foldr_cons, Sum.elim_inl, Sum.elim_inr, Function.comp_apply,
+      proofCellBits, proofBranchBits, List.length_cons, List.length_append, length_fieldBits] at *
   case value L h a =>
     have hb := step h (Nat.zero_le _)
     omega
@@ -680,6 +789,76 @@ theorem run_reedSolomonWordOracleCheck (B : Basis (Fin n) (ZMod 2) F)
   intro path
   rw [ProbOracleComp.run, OracleComp.interpret_sumHandler_liftRight,
     OracleComp.interpret_pure_eq_evalPure]
+
+/-- For fixed bit-list replies, the codec-backed verifier at a nonterminal root chooses
+a branch fairly and its label uniformly, then runs the child verifier with pulled-back
+replies. The child uses its ordered basis from `bases`. -/
+theorem eval_run_reedSolomonWordOracleCheck_of_large (B : Basis (Fin n) (ZMod 2) F)
+    {table : List (List (List Bool))} (htable : BinaryField.IsMulTable B table)
+    (bases : ReedSolomonBases F) (L : Submodule (ZMod 2) F)
+    (hlarge : 7 ≤ finrank (ZMod 2) L) (reply : Bool × List Bool → List Bool) :
+    let split := reedSolomonSplitOfSubmodule bases L hlarge
+    let parent := List.ofFn fun i => List.ofFn (BinaryField.basisEquivBits B (bases L i).val)
+    letI : Finite F := Module.finite_of_finite (ZMod 2)
+    letI := Fintype.ofFinite split.rowLabels
+    letI := Fintype.ofFinite split.columnLabels
+    ProbComp.eval ((reedSolomonWordOracleCheck B bases L).run (fun a => pure (reply a))) =
+      (Probability.PMF.uniformOfFintype Bool).bind fun row =>
+        if row then (Probability.PMF.uniformOfFintype split.rowLabels).bind fun label =>
+          ProbComp.eval ((reedSolomonWordOracleCheck B bases (split.rowSpace label)).run
+            (fun a => pure (reply (reedSolomonPullbackRequest table parent true
+              (List.ofFn (BinaryField.basisEquivBits B label.val)) a))))
+        else (Probability.PMF.uniformOfFintype split.columnLabels).bind fun label =>
+          ProbComp.eval ((reedSolomonWordOracleCheck B bases split.columnSpace).run
+            (fun a => pure (reply (reedSolomonPullbackRequest table parent false
+              (List.ofFn (BinaryField.basisEquivBits B label.val)) a)))) := by
+  intro split parent
+  have evalResult (S : Submodule (ZMod 2) F) (answer : Bool × List Bool → List Bool) :
+      ProbComp.eval ((reedSolomonWordOracleCheck B bases S).run (fun a => pure (answer a))) =
+        (AdditiveReedSolomonPath.sample bases S).bind fun path =>
+          PMF.pure (OracleComp.evalPure
+            (fun a => BinaryField.fieldOfBits B
+              (answer ((reedSolomonOracleCodec B bases S).encodeQuery a)))
+            path.queryPlan.oracleCheck) := by
+    rw [run_reedSolomonWordOracleCheck, ProbComp.eval_bind]
+    simp only [ProbComp.eval_pure, AdditiveReedSolomonPath.sample]
+  have pullback {S : Submodule (ZMod 2) F} (path : AdditiveReedSolomonPath bases S)
+      (route : (S ⊕ AdditiveReedSolomonProofAddress bases S) →
+        Option (L ⊕ AdditiveReedSolomonProofAddress bases L))
+      (lift : Bool × List Bool → Bool × List Bool)
+      (hroute : ∀ q, (route q).map (reedSolomonOracleCodec B bases L).encodeQuery =
+        some (lift ((reedSolomonOracleCodec B bases S).encodeQuery q))) :
+      OracleComp.evalPure
+        (fun a => BinaryField.fieldOfBits B
+          (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))
+        (path.queryPlan.pullback route).oracleCheck =
+      OracleComp.evalPure
+        (fun a => BinaryField.fieldOfBits B
+          (reply (lift ((reedSolomonOracleCodec B bases S).encodeQuery a))))
+        path.queryPlan.oracleCheck := by
+    rw [Bool.eq_iff_iff, ReedSolomonQueryPlan.evalPure_oracleCheck,
+      ReedSolomonQueryPlan.evalPure_oracleCheck, ReedSolomonQueryPlan.word_pullback]
+    have hreplies (q : S ⊕ AdditiveReedSolomonProofAddress bases S) :
+        ((route q).map (fun a => BinaryField.fieldOfBits B
+          (reply ((reedSolomonOracleCodec B bases L).encodeQuery a)))).getD 0 =
+          BinaryField.fieldOfBits B
+            (reply (lift ((reedSolomonOracleCodec B bases S).encodeQuery q))) := by
+      change ((route q).map ((BinaryField.fieldOfBits B ∘ reply) ∘
+        (reedSolomonOracleCodec B bases L).encodeQuery)).getD 0 = _
+      rw [← Option.map_map, hroute, Option.map_some, Option.getD_some]
+      rfl
+    simp only [hreplies]
+    rfl
+  rw [evalResult, AdditiveReedSolomonPath.sample_of_large bases L hlarge, PMF.bind_bind]
+  congr 1
+  funext row
+  cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true, pmf_norm] <;>
+    congr 1 <;> funext label <;> rw [evalResult] <;> congr 1 <;> funext path <;>
+    apply congrArg PMF.pure
+  · exact pullback path (AdditiveReedSolomonPath.routeColumn hlarge label) _
+      (reedSolomonPullbackRequest_column_eq_encodeQuery B htable hlarge label)
+  · exact pullback path (AdditiveReedSolomonPath.routeRow hlarge label) _
+      (reedSolomonPullbackRequest_row_eq_encodeQuery B htable hlarge label)
 
 /-- With the encoded input word and proof tree as oracles, the word verifier has the same
 outcome distribution as the recursive randomized check. -/
