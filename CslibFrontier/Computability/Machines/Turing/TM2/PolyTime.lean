@@ -72,14 +72,8 @@ namespace Turing.TM2
 
 open MultiTapeTM ComputableInPolyTime
 
-/-- A source clock may continue after halting without changing the result. -/
-theorem stepTotal_of_step {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type}
-    (M : Λ → Stmt Γ Λ σ) (cfg : Cfg Γ Λ σ) :
-    stepTotal M cfg = (step M cfg).getD cfg := by
-  cases cfg with | mk label v store => cases label <;> rfl
-
 /-- A configuration with a defined step has a label. -/
-private theorem label_isSome_of_step {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type}
+theorem label_isSome_of_step {K : Type} [DecidableEq K] {Γ : K → Type} {Λ σ : Type}
     {M : Λ → Stmt Γ Λ σ} {c : Cfg Γ Λ σ} (h : (step M c).isSome) : c.l.isSome := by
   rcases c with ⟨_ | _, _, _⟩
   · simp [step] at h
