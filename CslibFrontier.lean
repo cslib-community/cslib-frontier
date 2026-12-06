@@ -790,6 +790,7 @@ public import CslibFrontier.Computability.Circuit.Decomposable
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Program
 public import CslibFrontier.Foundations.Combinatorics.Expander.FourthMoment
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Compaction
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Reversible
 public import CslibFrontier.Computability.WordRAM.Sequence
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Rotation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Init
