@@ -18,7 +18,9 @@ public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.Card
 public import Mathlib.Data.Nat.Log
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Algebra.BigOperators.EraseTwo
 import CslibFrontier.Foundations.Analysis.BernoulliInequality
+import CslibFrontier.Foundations.Data.Fin.CardFilter
 import Mathlib.Combinatorics.Hall.Finite
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -30,17 +32,28 @@ import Mathlib.Tactic.Ring
 
 1. **Exact violated-pair bipartite matching (`exists_violatedMatching_card_eq_distMonotonePoset`):**
    Hall/Kőnig equality between `distMonotonePoset f` and the maximum vertex-disjoint violated-pair
-   matching on any finite poset ([FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002];
-   Chakrabarty and Seshadhri, 2013).
+   matching on any finite poset ([Fischer et al., Section 2, Lemma
+   4][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]; cf. [Chakrabarty and Seshadhri,
+   Section 2, Theorem 2.1][ChakrabartySeshadhri2013]).
 2. **Sharp factor-`1` GGLRS theorem (`BitString.distMonotone_le_sum_violatedEdges`):** halves
    `distMonotone_le_two_mul_sum` and `EdgeTester` trial count to `⌈n / ε⌉₊`
    ([GoldreichGoldwasserLehmanRonSamorodnitsky2000]).
 3. **Hypergrid `[m] ^ n` binary-search tester (`hypergridMonoTest`):** 1D binary-search distance
-   bound (Ergün et al., 2000), line-sorting dimension reduction (Dodis et al., 1999), and
-   `O((n / ε) log m)` non-adaptive `PCP.LocalTest` with computable `Decidable` acceptance.
+   bound ([Ergün et al., Section 2.1.2, Theorem 9][ErgunKannanKumarRubinfeldViswanathan2000]),
+   line-sorting dimension reduction ([Dodis et al., Section 3.1–3.2, Lemmas 5 and
+   6][DodisGoldreichLehmanRaskhodnikovaRonSamorodnitsky1999]), and `O((n / ε) log m)` non-adaptive
+   `PCP.LocalTest` ([Dodis et al., Section 1, Theorem
+   2(1)][DodisGoldreichLehmanRaskhodnikovaRonSamorodnitsky1999]) with computable `Decidable`
+   acceptance.
 
 ## References
 
+* [D. Chakrabarty and C. Seshadhri, *Optimal Bounds for Monotonicity and Lipschitz Testing over
+  Hypercubes and Hypergrids*][ChakrabartySeshadhri2013]
+* [Y. Dodis, O. Goldreich, E. Lehman, S. Raskhodnikova, D. Ron, and A. Samorodnitsky, *Improved
+  Testing Algorithms for Monotonicity*][DodisGoldreichLehmanRaskhodnikovaRonSamorodnitsky1999]
+* [F. Ergün, S. Kannan, S. R. Kumar, R. Rubinfeld, and M. Viswanathan,
+  *Spot-Checkers*][ErgunKannanKumarRubinfeldViswanathan2000]
 * [E. Fischer, E. Lehman, I. Newman, S. Raskhodnikova, R. Rubinfeld, and A. Samorodnitsky,
   *Monotonicity Testing over General Poset
   Domains*][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]
@@ -98,7 +111,9 @@ private theorem exists_monotone_hammingDist_eq_distMonotonePoset [Fintype P] {α
       ⟨_, fun _ => Classical.arbitrary α, monotone_const, rfl⟩
   exact ⟨g, hg, (hammingDist_congr_dec _ _ f g).trans hfg⟩
 
-/-- `C` covers all violated pairs of `f : P → Bool` iff `f` extends outside `C` to monotone `g`. -/
+/-- `C` covers all violated pairs of `f : P → Bool` iff `f` extends outside `C` to monotone `g`
+([Fischer et al., Section 2, Lemma 1 and Corollary
+2][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]). -/
 theorem isVertexCover_violated_iff_exists_monotone (f : P → Bool) (C : Finset P) :
     (∀ x y : P, x ≤ y → f x = true → f y = false → x ∈ C ∨ y ∈ C) ↔
       ∃ g : P → Bool, Monotone g ∧ ∀ z : P, z ∉ C → g z = f z := by
@@ -319,7 +334,8 @@ private theorem isViolatedMatching_of_hall_inj [Fintype P] [DecidableEq P] (f : 
         rfl
 
 /-- **Exact violated-pair matching theorem** on any finite poset
-([FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]; Chakrabarty and Seshadhri, 2013):
+([Fischer et al., Section 2, Lemma 4][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002];
+cf. [Chakrabarty and Seshadhri, Section 2, Theorem 2.1][ChakrabartySeshadhri2013]):
 `distMonotonePoset f` equals the maximum cardinality of a vertex-disjoint violated-pair matching.
 -/
 theorem exists_violatedMatching_card_eq_distMonotonePoset [Fintype P] (f : P → Bool) :
@@ -382,7 +398,8 @@ section SharpEdgeBound
 variable {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- **Exact violated-pair matching on `{0, 1} ^ ι`**
-([FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]; Chakrabarty and Seshadhri, 2013). -/
+([Fischer et al., Section 2, Lemma 4][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002];
+cf. [Chakrabarty and Seshadhri, Section 2, Theorem 2.1][ChakrabartySeshadhri2013]). -/
 theorem exists_violatedMatching_card_eq_distMonotone (f : (ι → Bool) → Bool) :
     ∃ M : Finset ((ι → Bool) × (ι → Bool)),
       PosetMonotonicity.IsViolatedMatching f M ∧ #M = distMonotone f := by
@@ -791,7 +808,9 @@ theorem binSearchPivots_length_and_sep {m : ℕ} (x y : Fin m) (hxy : x < y) :
   exact binSearchPivotsAux_sep x y (Nat.clog 2 m) 0 (m - 1)
     (Nat.zero_le _) hxy (Nat.le_sub_one_of_lt y.isLt) (by omega) (by omega)
 
-/-- **1D binary-search distance theorem** (Ergün et al., 2000) for all `m : ℕ` and linear `α`. -/
+/-- **1D binary-search distance theorem**
+([Ergün et al., Section 2.1.2, Theorem 9][ErgunKannanKumarRubinfeldViswanathan2000])
+for all `m : ℕ` and linear `α`. -/
 theorem distMonotoneLine_le_card_binSearchViol {m : ℕ} {α : Type*} [LinearOrder α] [Nonempty α]
     (h : Fin m → α) :
     PosetMonotonicity.distMonotonePoset h ≤ #{x : Fin m | BinSearchViol h x} := by
@@ -850,24 +869,6 @@ theorem distMonotoneLine_le_card_binSearchViol {m : ℕ} {α : Type*} [LinearOrd
   by_contra hzV
   exact hz.2 (hagree z (mem_filter.2 ⟨mem_univ z, hzV⟩)).symm
 
-/-- Number of elements of `Fin m` strictly below `k` equals `k` whenever `k ≤ m`. -/
-private theorem card_fin_filter_lt {m k : ℕ} (hk : k ≤ m) :
-    #(univ.filter (fun c : Fin m => c.val < k)) = k := by
-  have heq : univ.filter (fun c : Fin m => c.val < k) =
-      (Finset.range k).attach.image
-        (fun j => (⟨j.val, lt_of_lt_of_le (Finset.mem_range.1 j.property) hk⟩ : Fin m)) := by
-    ext c
-    simp only [mem_filter, mem_univ, true_and, mem_image, mem_attach, Fin.ext_iff]
-    constructor
-    · intro hc
-      exact ⟨⟨c.val, Finset.mem_range.2 hc⟩, rfl⟩
-    · rintro ⟨⟨j, hj⟩, rfl⟩
-      exact Finset.mem_range.1 hj
-  rw [heq, Finset.card_image_of_injective]
-  · rw [Finset.card_attach, Finset.card_range]
-  · intro x y hxy
-    exact Subtype.ext (congrArg Fin.val hxy)
-
 /-- 1D line sorting on `Fin m → Bool`: puts all `false` entries first and `true` entries last. -/
 private def sortLine {m : ℕ} (h : Fin m → Bool) (a : Fin m) : Bool :=
   decide (#(univ.filter (fun c : Fin m => h c = false)) ≤ a.val)
@@ -894,7 +895,7 @@ private theorem sortLine_eq_self_of_monotone {m : ℕ} {h : Fin m → Bool} (hh 
         · rfl
         · rw [hc'] at hle
           exact absurd hle (by decide)
-      have hcard := card_fin_filter_lt (m := m) (k := a.val + 1) a.isLt
+      have hcard := Fin.card_filter_val_lt_of_le (n := m) (m := a.val + 1) a.isLt
       have := Finset.card_le_card hsub
       omega
     simp [sortLine, ← hz_def, Nat.not_le.2 hlt]
@@ -907,7 +908,7 @@ private theorem sortLine_eq_self_of_monotone {m : ℕ} {h : Fin m → Bool} (hh 
         have hle' : h a ≤ h c := hh (Fin.le_def.2 (Nat.le_of_not_lt hge))
         rw [ha, hc] at hle'
         exact absurd hle' (by decide)
-      have hcard := card_fin_filter_lt (m := m) (k := a.val) a.isLt.le
+      have hcard := Fin.card_filter_val_lt_of_le (n := m) (m := a.val) a.isLt.le
       have := Finset.card_le_card hsub
       omega
     simp [sortLine, ← hz_def, hle]
@@ -935,7 +936,8 @@ private theorem hammingDist_sortLine_eq_two_mul_misplaced {m : ℕ} (h : Fin m �
     · have hlt : a.val < #(univ.filter (fun c : Fin m => h c = false)) := Nat.lt_of_not_ge hza
       cases h a <;> simp [hza, hlt]
   have hz_le : z ≤ m := (Finset.card_le_univ _).trans_eq (by simp)
-  have hlt_card : #(univ.filter (fun a : Fin m => a.val < z)) = z := card_fin_filter_lt hz_le
+  have hlt_card : #(univ.filter (fun a : Fin m => a.val < z)) = z :=
+    Fin.card_filter_val_lt_of_le hz_le
   have hAB_eq : #A = #B := by
     let C : Finset (Fin m) := univ.filter (fun a => a.val < z ∧ h a = false)
     have h1 : #C + #A = z := by
@@ -1073,11 +1075,6 @@ private theorem update_funSplitAt_symm_self {ι : Type*} [DecidableEq ι] {m : �
     simp
   · simp [hk]
 
-private theorem sum_fin_split_two {m : ℕ} {a b : Fin m} (hab : a ≠ b) (φ : Fin m → ℕ) :
-    ∑ c : Fin m, φ c = φ a + φ b + ∑ c ∈ (univ.erase a).erase b, φ c := by
-  have hba : b ∈ univ.erase a := Finset.mem_erase.2 ⟨hab.symm, mem_univ b⟩
-  rw [← Finset.add_sum_erase _ _ (mem_univ a), ← Finset.add_sum_erase _ _ hba, add_assoc]
-
 /-- Sort `f : (ι → Fin m) → Bool` along every line in direction `i`. -/
 private def sortGridLine {ι : Type*} [DecidableEq ι] {m : ℕ}
     (i : ι) (f : (ι → Fin m) → Bool) (x : ι → Fin m) : Bool :=
@@ -1107,7 +1104,7 @@ private theorem sortGridLine_swapGrid {ι : Type*} [DecidableEq ι] {m : ℕ}
   have hcount : #(univ.filter (fun c : Fin m => swapGrid i a b f (update x i c) = false)) =
       #(univ.filter (fun c : Fin m => f (update x i c) = false)) := by
     simp only [Finset.card_filter]
-    rw [sum_fin_split_two hab, sum_fin_split_two hab]
+    rw [Fintype.sum_eq_add_add_sum_erase_erase hab, Fintype.sum_eq_add_add_sum_erase_erase hab]
     congr 1
     · simp only [swapGrid, update_self, update_idem, ↓reduceIte, hab.symm]
       cases f (update x i a) <;> cases f (update x i b) <;> rfl
@@ -1164,7 +1161,7 @@ private theorem gridBinSearchViolCount_swapGrid_le {ι : Type*} [Fintype ι] [De
     simp only [hjval]
   rw [hsum (swapGrid i a b f), hsum f]
   refine Finset.sum_le_sum fun x' _ => ?_
-  rw [sum_fin_split_two hab, sum_fin_split_two hab]
+  rw [Fintype.sum_eq_add_add_sum_erase_erase hab, Fintype.sum_eq_add_add_sum_erase_erase hab]
   refine Nat.add_le_add ?_ (Finset.sum_le_sum fun c hc => le_of_eq ?_)
   · have hfa : (fun t => swapGrid i a b f (update (e.symm (a, x')) j t)) =
         fun t => f (update (e.symm (a, x')) j t) && f (update (e.symm (b, x')) j t) := by
@@ -1210,7 +1207,8 @@ private theorem gridPotential_swapGrid_lt {ι : Type*} [Fintype ι] [DecidableEq
       (∑ c : Fin m, if swapGrid i a b f (e.symm (c, x')) = false then c.val else 0) ≤
         ∑ c : Fin m, if f (e.symm (c, x')) = false then c.val else 0 := by
     intro x'
-    rw [sum_fin_split_two hab.ne, sum_fin_split_two hab.ne]
+    rw [Fintype.sum_eq_add_add_sum_erase_erase hab.ne,
+      Fintype.sum_eq_add_add_sum_erase_erase hab.ne]
     refine Nat.add_le_add ?_ (le_of_eq (Finset.sum_congr rfl fun c hc => ?_))
     · simp only [swapGrid, e, Equiv.funSplitAt_symm_apply, ↓reduceDIte, ↓reduceIte, hab.ne',
         update_funSplitAt_symm_self]
@@ -1223,7 +1221,7 @@ private theorem gridPotential_swapGrid_lt {ι : Type*} [Fintype ι] [DecidableEq
       simp [swapGrid, e, hca, hcb]
   let x₀' : {k : ι // k ≠ i} → Fin m := (e x₀).2
   refine Finset.sum_lt_sum (fun x' _ => hle x') ⟨x₀', mem_univ _, ?_⟩
-  rw [sum_fin_split_two hab.ne, sum_fin_split_two hab.ne]
+  rw [Fintype.sum_eq_add_add_sum_erase_erase hab.ne, Fintype.sum_eq_add_add_sum_erase_erase hab.ne]
   have htail : ∑ c ∈ (univ.erase a).erase b,
       (if swapGrid i a b f (e.symm (c, x₀')) = false then c.val else 0) =
       ∑ c ∈ (univ.erase a).erase b, (if f (e.symm (c, x₀')) = false then c.val else 0) := by
@@ -1336,7 +1334,10 @@ private theorem monotone_of_forall_gridMonotoneAlong {ι : Type*} [Finite ι] [D
       exact hg a z (x a) (y a) (hxy a)
   simpa only [mem_univ, ↓reduceIte] using hstep univ
 
-/-- **Dodis et al. (1999) hypergrid `[m] ^ n` line-sorting and binary-search bound**. -/
+/-- **Hypergrid `[m] ^ n` line-sorting and binary-search distance bound**
+([Dodis et al., Section 3.1–3.2, Lemmas 5 and
+6][DodisGoldreichLehmanRaskhodnikovaRonSamorodnitsky1999];
+[Ergün et al., Section 2.1.2, Theorem 9][ErgunKannanKumarRubinfeldViswanathan2000]). -/
 theorem distMonotoneHypergrid_le_two_mul_sum_binSearchViol {ι : Type*} [Fintype ι] [DecidableEq ι]
     {m : ℕ} (f : (ι → Fin m) → Bool) :
     PosetMonotonicity.distMonotonePoset f ≤
@@ -1486,7 +1487,10 @@ private theorem one_sub_acceptProb_hypergridMonoTest_ge {ι : Type*} [Fintype ι
   convert hfin using 3
   exact congrArg Finset.card (Finset.filter_congr_decidable _ _ _)
 
-/-- **Dodis et al. (1999) `O((n / ε) log m)` one-sided non-adaptive hypergrid tester** (`2 ≤ m`). -/
+/-- **`O((n / ε) log m)` one-sided non-adaptive hypergrid monotonicity tester** (`2 ≤ m`;
+[Dodis et al., Section 1, Theorem 2(1) and Section 3.2, Lemma
+6][DodisGoldreichLehmanRaskhodnikovaRonSamorodnitsky1999], combined with
+[Ergün et al., Section 2.1.2, Theorem 9][ErgunKannanKumarRubinfeldViswanathan2000]). -/
 theorem hypergridMonoTest_complete_and_sound {ι : Type*} [Fintype ι] [DecidableEq ι] [Nonempty ι]
     {m k : ℕ} (hm : 2 ≤ m) :
     (∀ g : (ι → Fin m) → Bool, Monotone g →

@@ -103,7 +103,8 @@ namespace BitString
 
 /-- The middle-band **truncated anti-dictator** in direction `i : Fin n`: `true` above weight
 `n / 2 + √n`, `false` below weight `n / 2 - √n`, and `!x i` inside `[n / 2 - √n, n / 2 + √n]`
-[FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]. -/
+([Fischer et al., Section 7, proof of Theorem
+19][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]). -/
 @[expose] def truncatedAntiDictator (n : ℕ) (i : Fin n) (x : BitString n) : Bool :=
   if n / 2 + Nat.sqrt n < weight x then true
   else if weight x < n / 2 - Nat.sqrt n then false
@@ -586,7 +587,8 @@ private theorem localTest_reject_forces_violation {n : ℕ} {R Q : Type*} [Finty
   exact hnot (by simpa [PCP.LocalTest.Passes, heq_ans] using hpass_g)
 
 /-- **FLNRS (2002) non-adaptive one-sided monotonicity testing lower bound**
-([FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]):
+([Fischer et al., Section 7, Theorem 19 and Lemma
+20][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]):
 for every `n ≥ 16`, any non-adaptive `PCP.LocalTest` on `BitString n` with finite nonempty random
 seed type `R` and query layout `Q` that accepts every monotone function with probability `1` and
 accepts every `(1 / 6)`-far function with probability at most `1 - δ` satisfies
@@ -643,7 +645,9 @@ theorem flnrs_nonadaptive_localTest_lower {n : ℕ} {R Q : Type*} [Fintype R] [N
           simp [mul_comm]
   linarith
 
-/-- Standard `1 / 3`-error non-adaptive one-sided monotonicity testing lower bound (`n ≥ 16`):
+/-- Standard `1 / 3`-error non-adaptive one-sided monotonicity testing lower bound (`n ≥ 16`,
+[Fischer et al., Section 7, Theorem
+19][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]):
 `n ≤ 3 * √n * |Q|`, hence `√n / 3 ≤ |Q|`. -/
 theorem flnrs_nonadaptive_localTest_one_third {n : ℕ} {R Q : Type*} [Fintype R] [Nonempty R]
     [Fintype Q] (hn : 16 ≤ n) (T : PCP.LocalTest (BitString n) R Q Bool)
@@ -704,7 +708,8 @@ private theorem card_rdt_reject_truncatedAntiDictator_le {n : ℕ}
   cast_linarith [hcast]
 
 /-- **FLNRS (2002) adaptive one-sided monotonicity testing lower bound**
-([FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]):
+([Fischer et al., Section 1 and Section 7, Theorem
+19][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]):
 for every `n ≥ 16`, any adaptive one-sided `RandomizedDecisionTree` on `BitString n` that accepts
 every monotone function with error `0` and rejects every `(1 / 6)`-far function with probability at
 least `δ` satisfies `δ * n ≤ 2 * √n * (2 ^ μ.depth - 1)`. -/
@@ -754,7 +759,9 @@ theorem flnrs_adaptive_randomizedDecisionTree_lower {n : ℕ} (hn : 16 ≤ n)
           rw [hsum_weights, one_mul]
   linarith
 
-/-- Standard `1 / 3`-error adaptive one-sided monotonicity testing lower bound (`n ≥ 16`):
+/-- Standard `1 / 3`-error adaptive one-sided monotonicity testing lower bound (`n ≥ 16`,
+[Fischer et al., Section 1 and Section 7, Theorem
+19][FischerLehmanNewmanRaskhodnikovaRubinfeldSamorodnitsky2002]):
 `n ≤ 3 * √n * 2 ^ μ.depth`, hence `Nat.clog 2 (Nat.sqrt n / 3) ≤ μ.depth` (`Ω(log n)`). -/
 theorem flnrs_adaptive_one_third {n : ℕ} (hn : 16 ≤ n)
     (μ : RandomizedDecisionTree (BitString n) Bool)
