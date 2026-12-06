@@ -19,8 +19,10 @@ plumbing.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_queryParty`: an honest party query
-  `queryParty i x` (`i ∉ C`) against `corruptRouter C P` evaluates `P`'s party handler.
+* `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_queryParty`,
+  `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_toProtocol_queryParty_pure`: an honest party
+  query `queryParty i x` (`i ∉ C`) against `corruptRouter C P` evaluates `P`'s party handler
+  (and specializes for pure `F.toProtocol`).
 * `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_party_pure`: closed evaluation of a
   party input `.inl (i, x)` when `ρ`'s party handler returns `pure (r, sρ')` on honest inputs.
 * `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_routed_party`: adversary-routed
