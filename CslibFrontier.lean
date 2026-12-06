@@ -8751,6 +8751,7 @@ public import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 public import CslibFrontier.Foundations.Geometry.CAT0.Basic
 public import CslibFrontier.Foundations.FieldTheory.Finite.LinearComplexity
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
+public import CslibFrontier.Foundations.RingTheory.FiniteGeometricPoints
 public import CslibFrontier.Crypto.Computational.GenericGroup.Concrete
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 public import CslibFrontier.Logics.Propositional.CNF.Planar.PairedCrossover
