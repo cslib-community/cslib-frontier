@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing.Certificates
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 
 /-!
 # Module-mode client tests for strict-PPT UC Coin Tossing
@@ -399,16 +400,36 @@ private theorem eval_honestDummyEnv (target : Bool) (κ : ℕ) (z : List Bool) :
   rw [eval_exec_coinToss_eq, eval_exec_fcoin_coinTossSim]
   simp only [honestDummyEnv, queryParty, queryAdv, extractBit, isCoin,
     ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-    coinTossIdealStep_inl, coinTossIdealStep_inr_inr,
-    runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inr,
-    pollFcoin, coinTossSim, simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
-    ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, fcoin, StateT.run,
-    ValComState.committed, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.map, PMF.pure_bind, PMF.bind_bind, PMF.bind_const, Finset.notMem_empty,
+    PMF.map, Function.comp_def, PMF.bind_bind]
+  conv in (coinTossIdealStep _ (.inl _) _) =>
+    unfold coinTossIdealStep
+    erw [closeEval_execMachine_ideal_inl fcoin coinTossSim 0]
+  simp only [fcoin, coinTossSim, StateT.run, PMF.map, Function.comp_def, PMF.pure_bind,
+    Finset.notMem_empty, ↓reduceIte]
+  erw [PMF.pure_bind]
+  conv in (coinTossIdealStep _ (.inl _) _) =>
+    unfold coinTossIdealStep
+    erw [closeEval_execMachine_ideal_inl fcoin coinTossSim 0]
+  simp only [fcoin, coinTossSim, StateT.run, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map,
+    Function.comp_def, PMF.pure_bind, Finset.notMem_empty, ↓reduceIte, Bool.false_eq_true,
+    Bool.true_and, Option.isNone_none, show (1 : Fin 2) ≠ 0 by decide]
+  erw [PMF.bind_bind (p := unifBool.eval)]
+  simp only [coinTossIdealStep_inr_inr, runFcoin_pure, runFcoin_bind, runFcoin_sample,
+    runFcoin_q_inr, pollFcoin, coinTossSim, simEnsureReceiverBit, simFinishOpen,
+    syncHonestCommitter, ValComState.applyDeliverCommit, ValComState.applyDeliverOpen,
+    fcoin, StateT.run, ValComState.committed, ProbComp.eval_pure,
+    PMF.map, PMF.pure_bind, PMF.bind_bind, Finset.notMem_empty,
     not_false_eq_true, ↓reduceIte, decide_false, Bool.false_eq_true, Bool.not_true,
     Bool.not_false, Bool.and_true, Bool.or_true, Bool.false_or, Option.bind_some,
-    Option.getD_some, Option.map_some, Option.isNone_none, show (1 : Fin 2) ≠ 0 by decide,
-    and_self, false_or, eq_self, Function.comp_def]
+    Option.getD_some, and_self, or_self, Function.comp_def]
+  conv_lhs =>
+    arg 1; rhs; ext a
+    conv in (coinTossIdealStep _ (.inl _) _) =>
+      unfold coinTossIdealStep
+      erw [closeEval_execMachine_ideal_inl fcoin coinTossSim 0]
+    simp only [fcoin, coinTossSim, StateT.run, ProbComp.eval_pure, PMF.map, Function.comp_def,
+      PMF.pure_bind, PMF.bind_const, Finset.notMem_empty, Bool.not_true, Bool.false_eq_true,
+      Option.map_some, ↓reduceIte]
   rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
   cases target <;> simp [PMF.pure_apply]
 

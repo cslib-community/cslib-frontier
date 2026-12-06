@@ -7,6 +7,7 @@ Authors: Karn Seth
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 import CslibFrontier.Crypto.Protocols.UC.Composition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CoinTossing
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CoinTossing
@@ -43,10 +44,21 @@ private theorem eval_bind_bool (f : Bool → Bool) :
   rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
   simp [PMF.pure_apply, eq_comm (a := true), add_comm]
 
-local macro "run_ideal_step" : tactic =>
-  `(tactic| simp only [qFcom, qNet, qCom, qA, queryParty, queryAdv,
+local macro "run_ideal_once" : tactic =>
+  `(tactic| (
+    try (
+      conv in (coinTossIdealStep _ (.inl _) _) =>
+        unfold coinTossIdealStep
+        erw [closeEval_execMachine_ideal_inl fcoin coinTossSim 0])
+    try (
+      conv_lhs =>
+        arg 1; rhs; ext a
+        conv in (occs := *) (coinTossIdealStep _ (.inl _) _) =>
+          unfold coinTossIdealStep
+          erw [closeEval_execMachine_ideal_inl fcoin coinTossSim 0])
+    try (simp only [qFcom, qNet, qCom, qA, queryParty, queryAdv,
       ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query, ProbOracleComp.runWith_pure,
-      coinTossIdealStep_inl, coinTossIdealStep_inr_inr,
+      coinTossIdealStep_inr_inr,
       runFcoin_pure, runFcoin_bind, runFcoin_sample, runFcoin_q_inl, runFcoin_q_inr,
       pollFcoin, coinTossSim, simEnsureReceiverBit, simFinishOpen, syncHonestCommitter,
       ValComState.applyDeliverCommit, ValComState.applyDeliverOpen, ValComState.applyOpen,
@@ -62,6 +74,11 @@ local macro "run_ideal_step" : tactic =>
       show (1 : Fin 2) ≠ 0 by decide, show (0 : Fin 2) ≠ 1 by decide, eq_self, ne_eq,
       beq_self_eq_true, bne_self_eq_false, and_self, true_and, and_true, false_and, and_false,
       or_self, true_or, or_true, false_or, or_false, not_true_eq_false, Function.comp_def])
+    try erw [PMF.bind_bind (p := unifBool.eval)]
+    try (conv_lhs => arg 1; rhs; ext a; erw [PMF.bind_bind (p := unifBool.eval)])))
+
+local macro "run_ideal_step" : tactic =>
+  `(tactic| (run_ideal_once; run_ideal_once; run_ideal_once; run_ideal_once))
 
 local macro "run_ideal" e:ident : tactic =>
   `(tactic| (rw [eval_exec_fcoin_coinTossSim]; simp only [$e:ident]; run_ideal_step))
