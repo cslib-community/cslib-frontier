@@ -24,25 +24,26 @@ and Nash-Williams's Spanning-Tree Packing and Exact Graph Arboricity Theorems
 Strictly zero-`Real` (`assert_not_exists Real`), zero-LP, computable finite matroid and graph
 min–max duality theorems over `ℕ` and `ℤ`:
 
-1. **Computable finite submodular-rank matroids (`FinRankMatroid`) and Frank's (1981) pure-`ℤ`
-   weighted two-matroid intersection weight-splitting theorems**
-   (`frank_card_weighted_matroid_intersection`, `frank_weighted_matroid_intersection`,
-   `frank_maxWeight_eq_min_optSum`): both fixed-cardinality `k` and unconstrained signed-weight
+1. **Computable finite submodular-rank matroids (`FinRankMatroid`) and Frank's pure-`ℤ`
+   weighted two-matroid intersection weight-splitting theorems** ([Frank1981]; [Edmonds1970];
+   [Krogdahl1977]; [Schrijver2003]): both fixed-cardinality `k` and unconstrained signed-weight
    `w : E → ℤ` exact integer weight splitting `w = w₁ + w₂` certifying
    `max_{I ∈ ℐ₁ ∩ ℐ₂} w(I) = min_{w = w₁ + w₂} (M₁.maxIndepWeight w₁ + M₂.maxIndepWeight w₂)`
-   with zero linear programming and zero `Real` ([Edmonds1970]; [Schrijver2003]).
-2. **Rado's (1942) matroid transversal `iff`, Rado–Ore defect transversal min–max, and
-   pure-`ℤ` weighted Rado transversal potential duality** (`rado_partial_transversal_minmax`,
-   `rado_transversal_iff`, `rado_weighted_transversal_duality`).
-3. **Computable graphic matroid (`graphicRankMatroid`), Nash-Williams–Tutte (1961) edge-disjoint
+   (`frank_card_weighted_matroid_intersection`, `frank_weighted_matroid_intersection`,
+   `frank_maxWeight_eq_min_optSum`) with zero linear programming and zero `Real`.
+2. **Rado's matroid transversal `iff`, Rado–Ore defect transversal min–max, and pure-`ℤ`
+   weighted Rado transversal potential duality** ([Rado1942]; [Ore1955]; [Frank1981];
+   [Schrijver2003]): `rado_partial_transversal_minmax`, `rado_transversal_iff`,
+   `rado_weighted_transversal_duality`.
+3. **Computable graphic matroid (`graphicRankMatroid`), Nash-Williams–Tutte edge-disjoint
    spanning-tree packing `iff`, and Tutte–Nash-Williams `2k`-edge-connected theorem**
-   (`graphicRankMatroid_indep_and_isBase_iff`, `nash_williams_spanning_tree_packing_iff`,
-   `tutte_nash_williams_of_two_mul_edgeCut_le`, `spanning_tree_packing_completeGraph_iff`; see
-   also [Edmonds1965Lehman]).
-4. **Nash-Williams (1964) exact graph arboricity `iff` and closed-form evaluations**
-   (`nash_williams_arboricity_iff`, `graphArboricity`, `graphArboricity_le_iff`,
-   `graphArboricity_completeGraph`, `graphArboricity_completeBipartiteGraph`,
-   `graphArboricity_le_three_of_planar_density`).
+   ([NashWilliams1961]; [Tutte1961]; [Edmonds1965Lehman]):
+   `graphicRankMatroid_indep_and_isBase_iff`, `nash_williams_spanning_tree_packing_iff`,
+   `tutte_nash_williams_of_two_mul_edgeCut_le`, `spanning_tree_packing_completeGraph_iff`.
+4. **Nash-Williams exact graph arboricity `iff` and closed-form evaluations**
+   ([NashWilliams1964]): `nash_williams_arboricity_iff`, `graphArboricity`,
+   `graphArboricity_le_iff`, `graphArboricity_completeGraph`,
+   `graphArboricity_completeBipartiteGraph`, `graphArboricity_le_three_of_planar_density`.
 
 ## Relation to existing modules
 
@@ -109,20 +110,28 @@ min–max duality theorems over `ℕ` and `ℤ`:
 
 ## References
 
+(Publication metadata and DOIs are verified in `references.bib`; exact internal theorem numbers and
+page locators inside paywalled primary PDFs have not been directly inspected and are marked
+`unverified` in the results registry.)
+
 * [J. Edmonds, *Lehman's Switching Game and a Theorem of Tutte and
-  Nash-Williams*][Edmonds1965Lehman]
+  Nash-Williams*][Edmonds1965Lehman] (*J. Res. Nat. Bur. Standards Sect. B* 69B(1–2), 1965,
+  pp. 73–77)
 * [J. Edmonds, *Submodular Functions, Matroids, and Certain Polyhedra*][Edmonds1970]
+* [A. Frank, *A Weighted Matroid Intersection Algorithm*][Frank1981] (*J. Algorithms* 2(4), 1981,
+  pp. 328–336)
+* [S. Krogdahl, *The Dependence Graph for Bases in Matroids*][Krogdahl1977] (*Discrete Math.*
+  19(1), 1977, pp. 47–59)
+* [C. St. J. A. Nash-Williams, *Edge-Disjoint Spanning Trees of Finite Graphs*][NashWilliams1961]
+  (*J. London Math. Soc.* s1-36(1), 1961, pp. 445–450)
+* [C. St. J. A. Nash-Williams, *Decomposition of Finite Graphs into Forests*][NashWilliams1964]
+  (*J. London Math. Soc.* s1-39(1), 1964, p. 12)
+* [Ø. Ore, *Graphs and Matching Theorems*][Ore1955] (*Duke Math. J.* 22(4), 1955, pp. 625–639)
+* [R. Rado, *A Theorem on Independence Relations*][Rado1942] (*Quart. J. Math.* os-13(1), 1942,
+  pp. 83–89)
 * [A. Schrijver, *Combinatorial Optimization: Polyhedra and Efficiency*][Schrijver2003]
-* A. Frank, *A weighted matroid intersection algorithm*, *J. Algorithms* 2 (1981).
-* S. Krogdahl, *The dependence graph for bases in matroids*, *Discrete Math.* 19 (1977).
-* C. St. J. A. Nash-Williams, *Edge-disjoint spanning trees of finite graphs*,
-  *J. London Math. Soc.* 36 (1961).
-* C. St. J. A. Nash-Williams, *Decomposition of finite graphs into forests*,
-  *J. London Math. Soc.* 39 (1964).
-* O. Ore, *Graphs and matching theorems*, *Duke Math. J.* 22 (1955).
-* R. Rado, *A theorem on independence relations*, *Quart. J. Math. Oxford* 13 (1942).
-* W. T. Tutte, *On the problem of decomposing a graph into n connected factors*,
-  *J. London Math. Soc.* 36 (1961).
+* [W. T. Tutte, *On the Problem of Decomposing a Graph into n Connected Factors*][Tutte1961]
+  (*J. London Math. Soc.* s1-36(1), 1961, pp. 221–230)
 -/
 
 assert_not_exists Real
@@ -2077,11 +2086,11 @@ private theorem frank_augment_or_separator {E : Type u} [Fintype E] [DecidableEq
     refine ⟨Finset.univ, ?_⟩
     rw [Finset.compl_univ, M₂.rk_empty, add_zero, rk_univ_eq_card_of_no_ext M₁ hI₁ hX₁_ne]
 
-/-- **Frank's (1981) Fixed-Cardinality Pure-`ℤ` Weighted Matroid Intersection Theorem:** if `M₁`
-and `M₂` admit a common independent set of size `k`, then for every integer weight function
-`w : E → ℤ` there exist a common `k`-element independent set `I` and an exact integer weight
-splitting `w = w₁ + w₂` such that `I` simultaneously maximizes `w₁` over `k`-independent sets of
-`M₁` and `w₂` over `k`-independent sets of `M₂`. -/
+/-- **Frank's Fixed-Cardinality Pure-`ℤ` Weighted Matroid Intersection Theorem** ([Frank1981];
+[Edmonds1970]; [Schrijver2003]): if `M₁` and `M₂` admit a common independent set of size `k`, then
+for every integer weight function `w : E → ℤ` there exist a common `k`-element independent set `I`
+and an exact integer weight splitting `w = w₁ + w₂` such that `I` simultaneously maximizes `w₁`
+over `k`-independent sets of `M₁` and `w₂` over `k`-independent sets of `M₂`. -/
 theorem frank_card_weighted_matroid_intersection {E : Type u} [Fintype E] [DecidableEq E]
     (M₁ M₂ : FinRankMatroid E) (w : E → ℤ) {k : ℕ}
     (hk : ∃ I₀ : Finset E, M₁.Indep I₀ ∧ M₂.Indep I₀ ∧ I₀.card = k) :
@@ -2180,10 +2189,10 @@ private theorem addFreeMatroid_indep_iff {E : Type u} [Fintype E] [DecidableEq E
   have hle := rk_le_card M S.toLeft
   omega
 
-/-- **Frank's (1981) Unconstrained Pure-`ℤ` Weighted Two-Matroid Intersection Weight-Splitting
-Theorem:** for any two finite matroids `M₁, M₂` on `E` and any signed integer weights `w : E → ℤ`,
-there exist `I : Finset E` and `w₁ w₂ : E → ℤ` with `w = w₁ + w₂` such that `I` is simultaneously
-`w₁`-optimal in `M₁` and `w₂`-optimal in `M₂`. -/
+/-- **Frank's Unconstrained Pure-`ℤ` Weighted Two-Matroid Intersection Weight-Splitting Theorem**
+([Frank1981]; [Edmonds1970]; [Schrijver2003]): for any two finite matroids `M₁, M₂` on `E` and any
+signed integer weights `w : E → ℤ`, there exist `I : Finset E` and `w₁ w₂ : E → ℤ` with
+`w = w₁ + w₂` such that `I` is simultaneously `w₁`-optimal in `M₁` and `w₂`-optimal in `M₂`. -/
 theorem frank_weighted_matroid_intersection {E : Type u} [Fintype E] [DecidableEq E]
     (M₁ M₂ : FinRankMatroid E) (w : E → ℤ) :
     ∃ (I : Finset E) (w₁ w₂ : E → ℤ),
@@ -2326,7 +2335,8 @@ private theorem sum_le_maxIndepWeight {E : Type u} [Fintype E] [DecidableEq E]
     ∑ e ∈ J, w e ≤ M.maxIndepWeight w :=
   Finset.le_sup' (fun K => ∑ e ∈ K, w e) (Finset.mem_filter.mpr ⟨Finset.mem_univ J, hJ⟩)
 
-/-- **Strong integer min–max duality for weighted two-matroid intersection:**
+/-- **Strong integer min–max duality for weighted two-matroid intersection** ([Frank1981];
+[Edmonds1970]; [Schrijver2003]):
 `max_{I ∈ ℐ₁ ∩ ℐ₂} w(I) = min_{w = w₁ + w₂} (M₁.maxIndepWeight w₁ + M₂.maxIndepWeight w₂)`, with
 both primal maximum and integer dual minimum attained simultaneously. -/
 theorem frank_maxWeight_eq_min_optSum {E : Type u} [Fintype E] [DecidableEq E]
@@ -2495,10 +2505,10 @@ private theorem commonIndep_to_partialTransversal {E : Type u} {ι : Type v}
       exact ⟨j, Finset.mem_univ j, hinj₁ (hpair_mem j) hpS (hpair_fst j)⟩)
     (fun j _ => by rw [hpair_fst j])
 
-/-- **Rado–Ore Defect Matroid Transversal Min–Max Theorem:** for any finite matroid `M` on `E` and
-finite family `A : ι → Finset E`, the maximum domain size `J₀.card` of an injective `M`-independent
-partial transversal `f : J₀ → E` (`f j ∈ A j.val`) equals
-`min_{K ⊆ ι} (M.rk (⋃_{i ∈ K} A i) + |ι \ K|)`. -/
+/-- **Rado–Ore Defect Matroid Transversal Min–Max Theorem** ([Rado1942]; [Ore1955];
+[Schrijver2003]): for any finite matroid `M` on `E` and finite family `A : ι → Finset E`, the
+maximum domain size `J₀.card` of an injective `M`-independent partial transversal `f : J₀ → E`
+(`f j ∈ A j.val`) equals `min_{K ⊆ ι} (M.rk (⋃_{i ∈ K} A i) + |ι \ K|)`. -/
 theorem rado_partial_transversal_minmax {E : Type u} {ι : Type v} [Fintype E] [DecidableEq E]
     [Fintype ι] (M : FinRankMatroid E) (A : ι → Finset E) :
     (∀ (J : Finset ι) (f : J → E) (K : Finset ι),
@@ -2576,7 +2586,7 @@ theorem rado_partial_transversal_minmax {E : Type u} {ι : Type v} [Fintype E] [
       _ = J₀.card := hJ₀_card.symm
   exact ⟨J₀, K, f, hf_inj, hfA, hInd, le_antisymm hw hhi⟩
 
-/-- **Rado's Matroid Transversal Theorem (1942):** `A` admits an injective `M`-independent
+/-- **Rado's Matroid Transversal Theorem** ([Rado1942]): `A` admits an injective `M`-independent
 transversal `f : ι → E` (`∀ i, f i ∈ A i`) if and only if `J.card ≤ M.rk (J.biUnion A)` for every
 `J : Finset ι`. -/
 theorem rado_transversal_iff {E : Type u} {ι : Type v} [Fintype E] [DecidableEq E]
@@ -2627,10 +2637,11 @@ private theorem exists_mem_eq_posSup {α : Type*} (S : Finset α) (f : α → �
     rw [ha_eq, max_eq_right (le_of_lt hgt)]
   · simp only [hne, ↓reduceDIte, lt_irrefl] at hpos
 
-/-- **Weighted Rado Transversal Pure-`ℤ` Potential Duality:** for arbitrary incidence weights
-`w : ι → E → ℤ`, weak and strong duality hold between injective `M`-independent partial
-transversals and non-negative index potentials `p : ι → ℤ` (`p ≥ 0`) paired with element
-potentials `u : E → ℤ` satisfying `w i e ≤ p i + u e` for all `e ∈ A i`. -/
+/-- **Weighted Rado Transversal Pure-`ℤ` Potential Duality** ([Rado1942]; [Frank1981];
+[Schrijver2003]): for arbitrary incidence weights `w : ι → E → ℤ`, weak and strong duality hold
+between injective `M`-independent partial transversals and non-negative index potentials
+`p : ι → ℤ` (`p ≥ 0`) paired with element potentials `u : E → ℤ` satisfying `w i e ≤ p i + u e`
+for all `e ∈ A i`. -/
 theorem rado_weighted_transversal_duality {E : Type u} {ι : Type v} [Fintype E] [DecidableEq E]
     [Fintype ι] (M : FinRankMatroid E) (A : ι → Finset E) (w : ι → E → ℤ) :
     (∀ (J' : Finset ι) (f' : J' → E) (p' : ι → ℤ) (u' : E → ℤ),
@@ -3058,8 +3069,9 @@ private theorem exists_disjoint_bases_iff {E : Type u} [Fintype E] [DecidableEq 
 /-- Computable decidable adjacency for `edgeSubsetGraph G F`. -/
 instance instDecidableRelEdgeSubsetGraphAdj {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (F : Finset G.edgeFinset) :
-    DecidableRel (edgeSubsetGraph G F).Adj := by
-  unfold edgeSubsetGraph; infer_instance
+    DecidableRel (edgeSubsetGraph G F).Adj :=
+  inferInstanceAs (DecidableRel
+    (SimpleGraph.fromEdgeSet ((F.image Subtype.val : Finset (Sym2 V)) : Set (Sym2 V))).Adj)
 
 private instance instDecidableRelReachableSetoid {V : Type u} [Fintype V] [DecidableEq V]
     (H : SimpleGraph V) [DecidableRel H.Adj] : DecidableRel H.reachableSetoid.r :=
@@ -3489,10 +3501,11 @@ private theorem exists_edgeSubsetGraph_eq_of_le {V : Type u} [Fintype V] [Decida
   · intro huw
     exact ⟨⟨s(u, w), SimpleGraph.mem_edgeFinset.mpr (hHG huw)⟩, huw, rfl⟩
 
-/-- **Nash-Williams (1961) / Tutte (1961) Edge-Disjoint Spanning-Tree Packing Theorem:** a finite
-nonempty simple graph `G` contains `k` pairwise edge-disjoint spanning trees if and only if every
-vertex partition `P : Finpartition (Finset.univ : Finset V)` has at least `k * (P.parts.card - 1)`
-crossing edges in `G`. -/
+/-- **Nash-Williams–Tutte Edge-Disjoint Spanning-Tree Packing Theorem** ([NashWilliams1961];
+[Tutte1961]; [Edmonds1965Lehman]): a finite nonempty simple graph `G` contains `k` pairwise
+edge-disjoint spanning trees if and only if every vertex partition
+`P : Finpartition (Finset.univ : Finset V)` has at least `k * (P.parts.card - 1)` crossing edges
+in `G`. -/
 theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [DecidableEq V]
     [Nonempty V] (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
     (∃ T : Fin k → SimpleGraph V,
@@ -3680,9 +3693,10 @@ theorem nash_williams_spanning_tree_packing_iff {V : Type u} [Fintype V] [Decida
           Nat.mul_pos (Nat.succ_pos k') (by omega)
         omega
 
-/-- **Tutte–Nash-Williams `2k`-Edge-Connected Theorem:** if every proper nonempty vertex subset
-`S ⊂ V` has at least `2 * k` boundary edges `{e ∈ G.edgeFinset | ∃ u ∈ S, ∃ w ∈ Sᶜ, e = s(u, w)}`,
-then `G` contains `k` pairwise edge-disjoint spanning trees. -/
+/-- **Tutte–Nash-Williams `2k`-Edge-Connected Theorem** ([NashWilliams1961]; [Tutte1961]): if every
+proper nonempty vertex subset `S ⊂ V` has at least `2 * k` boundary edges
+`{e ∈ G.edgeFinset | ∃ u ∈ S, ∃ w ∈ Sᶜ, e = s(u, w)}`, then `G` contains `k` pairwise
+edge-disjoint spanning trees. -/
 theorem tutte_nash_williams_of_two_mul_edgeCut_le {V : Type u} [Fintype V] [DecidableEq V]
     [Nonempty V] (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ)
     (hcut : ∀ S : Finset V, S.Nonempty → S ≠ Finset.univ →
@@ -4013,8 +4027,8 @@ theorem spanning_tree_packing_completeGraph_iff {n : ℕ} (hn : 2 ≤ n) (k : �
 
 /-! ### 4. Nash-Williams (1964) exact graph arboricity `iff` & closed-form evaluations -/
 
-/-- **Nash-Williams Exact Graph Arboricity Theorem (1964):** the edges of a finite simple graph
-`G` can be partitioned into `k` acyclic subgraphs (forests) if and only if
+/-- **Nash-Williams Exact Graph Arboricity Theorem** ([NashWilliams1964]): the edges of a finite
+simple graph `G` can be partitioned into `k` acyclic subgraphs (forests) if and only if
 `(inducedEdgeFinset G S).card ≤ k * (S.card - 1)` for every `S : Finset V` with `2 ≤ S.card`. -/
 theorem nash_williams_arboricity_iff {V : Type u} [Fintype V] [DecidableEq V]
     (G : SimpleGraph V) [DecidableRel G.Adj] (k : ℕ) :
