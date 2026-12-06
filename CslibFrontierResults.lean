@@ -132,6 +132,7 @@ import CslibFrontierResults.Entries.SturmReduced
 import CslibFrontierResults.Entries.DominanceSymmetric
 import CslibFrontierResults.Entries.MedianFive
 import CslibFrontierResults.Entries.VertexCoverLocality
+import CslibFrontierResults.Entries.AGMIntegral
 import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
