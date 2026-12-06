@@ -54,6 +54,7 @@ The `not_*` refutations are likewise conditional on witness admission `hw : With
   composition.
 * `Cslib.Crypto.UHF.succProbability_collisionGame_constCollisionPair_eq_one`,
   `Cslib.Crypto.UHF.succProbability_multiQueryGame_constCollisionPair_eq_one`,
+  `Cslib.Crypto.UHF.succProbability_collisionGame_prefixTruncHash_eq_one`,
   `Cslib.Crypto.UHF.not_collision_succWithin_of_constCollisionPair`,
   `Cslib.Crypto.PRF.advantage_hashThenPRFWord_constHash_eq`,
   `Cslib.Crypto.PRF.not_hashThenPRFWord_constHash_indistinguishableWithin`,
@@ -417,6 +418,22 @@ and proper-prefix pairs) collide under every key. -/
 @[expose] def prefixTruncHash (width : ℕ → ℕ) : ℕ → List Bool → List Bool → List Bool :=
   fun n _ msg => msg.take (width n)
 
+/-- **Exact `= 1` collision attack on `prefixTruncHash`** in the `hashThenPRFWordHash` game:
+any two distinct valid messages `(m₀, m₁)` sharing their first `width n` bits collide under every
+key. -/
+theorem succProbability_collisionGame_prefixTruncHash_eq_one
+    (keyLen inLen width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
+    {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁) (n : ℕ)
+    (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true)
+    (htake : m₀.take (width n) = m₁.take (width n)) :
+    Game.succProbability (collisionGame pure (fun k _ => valid k)
+      (PRF.hashThenPRFWordHash keyLen inLen (prefixTruncHash width))
+      (constCollisionPair m₀ m₁) n) = 1 :=
+  succProbability_collisionGame_constCollisionPair_eq_one pure (fun k _ => valid k)
+    (PRF.hashThenPRFWordHash keyLen inLen (prefixTruncHash width)) hne n
+    (by simpa using hv₀) (by simpa using hv₁) fun d _ k => by
+      simp [PRF.hashThenPRFWordHash, prefixTruncHash, htake]
+
 /-- Any proper-prefix pair `[m₀, m₀ ++ t]` (`t ≠ []`) on valid messages violates
 `WordPrefixFree`. -/
 theorem prefixPair_not_wordPrefixFree (valid : List Bool → Bool) {m₀ t : List Bool}
@@ -561,23 +578,22 @@ attack is proved, with no positive security claim on arbitrary prefix-free domai
   fun key msg => base key (msg.take (width key.length))
 
 /-- **Two-query prefix-truncation break** against `prefixIgnoringFamily` on `prfRealGameOn` vs
-`prfIdealGameOn`: querying `m₀` (length `≥ width n`) and `m₀ ++ t` (`t ≠ []`) achieves exact
-advantage `1 - (2 ^ outLen n)⁻¹`. -/
+`prfIdealGameOn`: querying any two distinct valid words `(m₀, m₁)` with equal `width n`-bit
+prefixes (`m₀.take (width n) = m₁.take (width n)`, covering both proper-prefix and equal-length
+pairs) achieves exact advantage `1 - (2 ^ outLen n)⁻¹`. -/
 theorem advantage_prfOn_prefixIgnoring_eq (width outLen : ℕ → ℕ)
     (valid : ℕ → List Bool → Bool) (base : List Bool → List Bool → List Bool)
-    {m₀ t : List Bool} (ht : t ≠ []) (n : ℕ) (hwm : width n ≤ m₀.length)
-    (hv₀ : valid n m₀ = true) (hv₁ : valid n (m₀ ++ t) = true) :
+    {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁) (n : ℕ)
+    (htake : m₀.take (width n) = m₁.take (width n))
+    (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true) :
     Game.advantage
       (ProbComp.eval (prfRealGameOn valid (prefixIgnoringFamily width base)
-        (twoQueryEqualityDistinguisher m₀ (m₀ ++ t)) n))
+        (twoQueryEqualityDistinguisher m₀ m₁) n))
       (ProbComp.eval (prfIdealGameOn valid outLen
-        (twoQueryEqualityDistinguisher m₀ (m₀ ++ t)) n)) =
+        (twoQueryEqualityDistinguisher m₀ m₁) n)) =
       1 - ((2 : ℝ≥0) ^ outLen n)⁻¹ := by
-  have hne : m₀ ≠ m₀ ++ t := fun h => ht (by simpa using congrArg List.length h)
-  have htake : (m₀ ++ t).take (width n) = m₀.take (width n) :=
-    List.take_append_of_le_length hwm
   have hreal : ProbComp.eval (prfRealGameOn valid (prefixIgnoringFamily width base)
-      (twoQueryEqualityDistinguisher m₀ (m₀ ++ t)) n) = PMF.pure true := by
+      (twoQueryEqualityDistinguisher m₀ m₁) n) = PMF.pure true := by
     simp only [prfRealGameOn, prfOracleOn, prefixIgnoringFamily, twoQueryEqualityDistinguisher,
       ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, ProbOracleComp.run_bind,
       ProbOracleComp.run_query, ProbOracleComp.run_pure, hv₀, hv₁, ↓reduceIte, PMF.pure_bind]
@@ -589,20 +605,21 @@ theorem advantage_prfOn_prefixIgnoring_eq (width outLen : ℕ → ℕ)
 
 /-- Concrete refutation over arbitrary `{Within}` against `prefixIgnoringFamily`
 (`ε < 1 - (2 ^ outLen n)⁻¹`), conditional on witness admission
-`hw : Within n r (twoQueryEqualityDistinguisher m₀ (m₀ ++ t))` and `hε`. -/
+`hw : Within n r (twoQueryEqualityDistinguisher m₀ m₁)` and `hε`. -/
 theorem not_prefixIgnoring_prf_indistinguishableWithin
     (width outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
-    (base : List Bool → List Bool → List Bool) {m₀ t : List Bool} (ht : t ≠ [])
+    (base : List Bool → List Bool → List Bool) {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁)
     {Resource : Type*} {Within : ℕ → Resource → OracleDistinguisher → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (hwm : width n ≤ m₀.length)
-    (hv₀ : valid n m₀ = true) (hv₁ : valid n (m₀ ++ t) = true)
-    (hw : Within n r (twoQueryEqualityDistinguisher m₀ (m₀ ++ t)))
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
+    (htake : m₀.take (width n) = m₁.take (width n))
+    (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true)
+    (hw : Within n r (twoQueryEqualityDistinguisher m₀ m₁))
     (hε : ε n r < 1 - ((2 : ℝ≥0) ^ outLen n)⁻¹) :
     ¬ Game.IndistinguishableWithin
       (fun B m => ProbComp.eval (prfRealGameOn valid (prefixIgnoringFamily width base) B m))
       (fun B m => ProbComp.eval (prfIdealGameOn valid outLen B m)) Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r (twoQueryEqualityDistinguisher m₀ (m₀ ++ t)) hw <| by
-    rwa [advantage_prfOn_prefixIgnoring_eq width outLen valid base ht n hwm hv₀ hv₁]
+  Game.IndistinguishableWithin.not_of_lt n r (twoQueryEqualityDistinguisher m₀ m₁) hw <| by
+    rwa [advantage_prfOn_prefixIgnoring_eq width outLen valid base hne n htake hv₀ hv₁]
 
 end PRF
 
