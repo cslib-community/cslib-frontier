@@ -413,24 +413,6 @@ theorem isCompact_extLpNorm_le {p : ℝ≥0∞} (hp : 1 ≤ p) (r : ℝ) :
         mul_le_mul_of_nonneg_left (hh.trans (le_max_left _ _)) (Nat.cast_nonneg _)
     _ = max r 0 * Fintype.card X := mul_comm _ _
 
-private theorem holderConjugate_eq_top_of_eq_one {q : ℝ≥0∞}
-    (hpq : (1 : ℝ≥0∞).HolderConjugate q) : q = ⊤ := by
-  have h := hpq.inv_add_inv_eq_inv
-  rw [inv_one] at h
-  refine ENNReal.inv_eq_zero.1 ?_
-  by_contra hne
-  exact (ENNReal.lt_add_right ENNReal.one_ne_top hne).ne h.symm
-
-private theorem holderConjugate_eq_one_of_eq_top {q : ℝ≥0∞}
-    (hpq : (⊤ : ℝ≥0∞).HolderConjugate q) : q = 1 := by
-  have h := hpq.inv_add_inv_eq_inv
-  rw [ENNReal.inv_top, zero_add, inv_one] at h
-  exact ENNReal.inv_eq_one.1 h
-
-private theorem holderConjugate_one_top : (1 : ℝ≥0∞).HolderConjugate ⊤ := by
-  rw [ENNReal.holderConjugate_iff]
-  simp
-
 /-- **Hölder's inequality** for `expectInner` and `extLpNorm` across all Hölder conjugate
 exponents `p, q ∈ [1, ∞]`. -/
 theorem abs_expectInner_le_mul_extLpNorm {p q : ℝ≥0∞} (hpq : p.HolderConjugate q) (u v : X → ℝ) :
@@ -440,7 +422,8 @@ theorem abs_expectInner_le_mul_extLpNorm {p q : ℝ≥0∞} (hpq : p.HolderConju
       (abs_expect_le (s := (Finset.univ : Finset X)) (f := fun x => u x * v x))
   refine habs.trans ?_
   by_cases hp1 : p = 1
-  · have hqtop : q = ⊤ := holderConjugate_eq_top_of_eq_one (hp1 ▸ hpq)
+  · have hqtop : q = ⊤ :=
+      @ENNReal.HolderConjugate.unique 1 q (hp1 ▸ hpq) ⊤ ENNReal.HolderConjugate.one_top
     rw [hp1, hqtop, extLpNorm_one]
     calc 𝔼 x, |u x| * |v x|
         ≤ 𝔼 x, |u x| * extLpNorm ⊤ v :=
@@ -448,14 +431,16 @@ theorem abs_expectInner_le_mul_extLpNorm {p q : ℝ≥0∞} (hpq : p.HolderConju
             mul_le_mul_of_nonneg_left (abs_apply_le_extLpNorm_top v x) (abs_nonneg _)
       _ = (𝔼 x, |u x|) * extLpNorm ⊤ v := by rw [expect_mul]
   · by_cases hptop : p = ⊤
-    · have hq1 : q = 1 := holderConjugate_eq_one_of_eq_top (hptop ▸ hpq)
+    · have hq1 : q = 1 :=
+        @ENNReal.HolderConjugate.unique ⊤ q (hptop ▸ hpq) 1 ENNReal.HolderConjugate.top_one
       rw [hptop, hq1, extLpNorm_one]
       calc 𝔼 x, |u x| * |v x|
           ≤ 𝔼 x, extLpNorm ⊤ u * |v x| :=
             expect_le_expect fun x _ =>
               mul_le_mul_of_nonneg_right (abs_apply_le_extLpNorm_top u x) (abs_nonneg _)
         _ = extLpNorm ⊤ u * (𝔼 x, |v x|) := by rw [mul_expect]
-    · have hqtop : q ≠ ⊤ := fun hq => hp1 (holderConjugate_eq_one_of_eq_top (hq ▸ hpq.symm))
+    · have hqtop : q ≠ ⊤ := fun hq => hp1 <|
+        @ENNReal.HolderConjugate.unique ⊤ p (hq ▸ hpq.symm) 1 ENNReal.HolderConjugate.top_one
       have hreal : p.toReal.HolderConjugate q.toReal :=
         ENNReal.HolderConjugate.toReal_of_ne_top hptop hqtop
       rw [extLpNorm_of_ne_top hptop, extLpNorm_of_ne_top hqtop, Cslib.lpNorm, Cslib.lpNorm,
@@ -505,7 +490,8 @@ private theorem exists_extLpNorm_eq_one_expectInner_eq_top (C : X → ℝ) :
 private theorem exists_extLpNorm_eq_one_expectInner_eq_finite {p q : ℝ≥0∞}
     (hpq : p.HolderConjugate q) (hp1 : p ≠ 1) (hptop : p ≠ ⊤) {C : X → ℝ} (hC : C ≠ 0) :
     ∃ h : X → ℝ, extLpNorm p h = 1 ∧ expectInner C h = extLpNorm q C := by
-  have hqtop : q ≠ ⊤ := fun hq => hp1 (holderConjugate_eq_one_of_eq_top (hq ▸ hpq.symm))
+  have hqtop : q ≠ ⊤ := fun hq => hp1 <|
+    @ENNReal.HolderConjugate.unique ⊤ p (hq ▸ hpq.symm) 1 ENNReal.HolderConjugate.top_one
   have hreal : p.toReal.HolderConjugate q.toReal :=
     ENNReal.HolderConjugate.toReal_of_ne_top hptop hqtop
   have hq0 : q ≠ 0 := by
@@ -555,11 +541,13 @@ theorem exists_extLpNorm_eq_one_expectInner_eq {p q : ℝ≥0∞} (hpq : p.Holde
     {C : X → ℝ} (hC : C ≠ 0) :
     ∃ h : X → ℝ, extLpNorm p h = 1 ∧ expectInner C h = extLpNorm q C := by
   by_cases hp1 : p = 1
-  · have hqtop : q = ⊤ := holderConjugate_eq_top_of_eq_one (hp1 ▸ hpq)
+  · have hqtop : q = ⊤ :=
+      @ENNReal.HolderConjugate.unique 1 q (hp1 ▸ hpq) ⊤ ENNReal.HolderConjugate.one_top
     rw [hp1, hqtop]
     exact exists_extLpNorm_eq_one_expectInner_eq_one C
   · by_cases hptop : p = ⊤
-    · have hq1 : q = 1 := holderConjugate_eq_one_of_eq_top (hptop ▸ hpq)
+    · have hq1 : q = 1 :=
+        @ENNReal.HolderConjugate.unique ⊤ q (hptop ▸ hpq) 1 ENNReal.HolderConjugate.top_one
       rw [hptop, hq1]
       exact exists_extLpNorm_eq_one_expectInner_eq_top C
     · exact exists_extLpNorm_eq_one_expectInner_eq_finite hpq hp1 hptop hC
@@ -1014,7 +1002,7 @@ private theorem abs_expectInner_le_of_abs_le_one {f w : X → ℝ} {M : ℝ}
     |expectInner f w| ≤ M := by
   calc |expectInner f w|
       ≤ extLpNorm 1 f * extLpNorm ⊤ w :=
-        abs_expectInner_le_mul_extLpNorm holderConjugate_one_top f w
+        abs_expectInner_le_mul_extLpNorm ENNReal.HolderConjugate.one_top f w
     _ ≤ extLpNorm ⊤ f * extLpNorm ⊤ w :=
         mul_le_mul_of_nonneg_right (extLpNorm_le_extLpNorm_top one_ne_zero f)
           (extLpNorm_nonneg ⊤ w)
@@ -1403,8 +1391,8 @@ theorem abs_expectInner_xorPower_le_of_forall_sumLinf_lt {n : ℕ} (hn : 1 ≤ n
       (fun y => G (BitString.blocksEquiv.symm (Function.update t i y))) ∈ F) :
     |expectInner (fun x => BitString.signVal (xorPower f k x)) G| ≤
       ε * (1 - (1 - δ) ^ k) / δ + (1 - δ) ^ k := by
-  obtain ⟨h, hh⟩ := exists_isLpWitness_signVal_of_forall_sumComplexity_lt hn holderConjugate_one_top
-    f F hneg hFbdd hε hno
+  obtain ⟨h, hh⟩ := exists_isLpWitness_signVal_of_forall_sumComplexity_lt hn
+    ENNReal.HolderConjugate.one_top f F hneg hFbdd hε hno
   let G' : (Fin k → BitString n) → ℝ := fun t => G (BitString.blocksEquiv.symm t)
   have heq : expectInner (fun x => BitString.signVal (xorPower f k x)) G =
       expectInner (tensorPow (fun y => BitString.signVal (f y)) k) G' := by

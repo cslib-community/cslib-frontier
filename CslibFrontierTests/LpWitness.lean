@@ -216,10 +216,8 @@ example :
     have hF1_coe : (F1 : Set (BitString 1 → ℝ)) = {fun _ => (1 : ℝ), fun _ => -1} := by
       simp [F1]
     rw [← hF1_coe]
-    have h1top : (1 : ℝ≥0∞).HolderConjugate ⊤ := by
-      rw [ENNReal.holderConjugate_iff]
-      simp
-    refine exists_isLpWitness_of_forall_sumComplexity_lt (n := 1) le_rfl h1top
+    refine exists_isLpWitness_of_forall_sumComplexity_lt (n := 1) le_rfl
+      ENNReal.HolderConjugate.one_top
       (fun x => BitString.signVal (x 0)) (fun x => by cases x 0 <;> simp [BitString.signVal])
       F1 ?_ ?_ (by norm_num : (0 : ℝ) < 1 / 2) ?_
     · intro g hg
