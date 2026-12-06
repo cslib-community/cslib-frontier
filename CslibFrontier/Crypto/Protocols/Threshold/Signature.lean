@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Game.Forgery
-public import CslibFrontier.Crypto.Game.Order
-public import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
@@ -68,10 +67,9 @@ robustness, and an original iterative culprit-eliminating combiner.
   unforgeability (`StaticEUFCMA`), and the two games induce equal distributions under maximal
   (`t - 1`) static corruption.
 * `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.ExactConsistent.consistent`,
-  `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.Robust.of_accurateBlaming_of_exactConsistent`,
   `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.correct_of_accurateBlaming_of_exactConsistent`:
-  exact consistency implies computational consistency; accurate blaming plus exact consistency
-  imply both `Scheme.Robust` and `Scheme.Correct`.
+  exact consistency implies computational consistency, and accurate blaming plus exact consistency
+  imply `Scheme.Correct`.
 * `Cslib.Crypto.Protocols.Threshold.Signature.Scheme.robustCombine_eq_signature`:
   original operational consequence showing that accurate blaming plus exact consistency guarantee
   that `Scheme.robustCombine` terminates with a verified signature whenever at least `t` valid
@@ -87,9 +85,14 @@ allowable `(N, t)` at setup; `Correct`, `AccurateBlaming`, `consistencyExperimen
 `ExactConsistent` accept submitted subsets of size `≥ threshold` rather than only exact size
 `threshold`; and `eufCmaExperiment` uses the same per-party `(i, m)` oracle and
 `corrupt.card < threshold` bound as `thresholdEufCmaExperiment` rather than Attack Game 22.1's
-all-`N`-shares message oracle and `|L| = t - 1`. Provides definitions and structural implication
-theorems only; concrete threshold signature schemes (e.g., threshold BLS or Schnorr) are tracked
-in #5684.
+all-`N`-shares message oracle and `|L| = t - 1`. Unlike the sibling module
+`Cslib.Crypto.Protocols.Threshold.AccessStructureSignature` (#10138, which models monotone
+access-structure signatures and Attack Game 22.8 without `PKC`, blaming, robustness, or gap
+security), `Scheme` adds Definition 22.3's separate `PKC` and `CombineResult.blame` for
+`AccurateBlaming`, `Consistent`, `Robust`, and `robustCombine`, together with randomized two-stage
+`StaticForger` adversaries and Attack Game 22.9 gap security (`ThresholdStaticEUFCMA`). Provides
+definitions and structural implication theorems only; concrete threshold signature schemes (e.g.,
+threshold BLS or Schnorr) are tracked in #5684.
 
 ## References
 
@@ -152,11 +155,6 @@ variable {Party Share : Type}
     (shares : Party → Option Share) (i : Party) :
     i ∈ submittedParties shares ↔ (shares i).isSome := by
   simp [submittedParties]
-
-theorem mem_submittedParties_iff_ne_none [Fintype Party]
-    (shares : Party → Option Share) (i : Party) :
-    i ∈ submittedParties shares ↔ shares i ≠ none := by
-  simp [submittedParties, Option.isSome_iff_ne_none]
 
 /-- Restrict a partial share map `shares` to the subset `J`. -/
 @[expose] def restrictShares [DecidableEq Party] (J : Finset Party)
@@ -335,7 +333,14 @@ message oracle, `|L| = t - 1`, and adversary-chosen `(N, t)`). -/
 
 /-- Asymptotic gap-secure static-corruption threshold unforgeability ([BonehShoup2023],
 Version 0.6, §22.6.1, Attack Game 22.9 and Definition 22.25, printed pp. 988--989 / PDF
-pp. 1002--1003, with fixed `(Party, threshold)`) against an admissibility class `Admissible`. -/
+pp. 1002--1003) against an admissibility class `Admissible`.
+
+Deviations from [BonehShoup2023] Definition 22.25: `(Party, threshold)` is fixed per scheme rather
+than adversary-chosen `(N, t)`; `(Party, VK, PKC, SK, M, Share, Sig)` are arbitrary types without
+encodings or efficiency certificates; `Admissible` is an open caller-supplied predicate matching
+Definition 22.25 only when instantiated with efficient adversaries (cited headlines cannot leave
+`Admissible` open); and `0 < (S κ).threshold ≤ Fintype.card (Party κ)` (when `Party κ` is finite)
+is not enforced (`(S κ).threshold = 0` is vacuous). -/
 @[expose] def ThresholdStaticEUFCMA
     {Party VK PKC SK M Share Sig : ℕ → Type}
     [∀ κ, DecidableEq (Party κ)] [∀ κ, DecidableEq (M κ)]
@@ -399,15 +404,9 @@ theorem StaticEUFCMA.of_thresholdGame
       ((κ : ℕ) → StaticForger (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ) (τ κ)) →
       Prop}
     (hsec : ThresholdStaticEUFCMA S Admissible) :
-    StaticEUFCMA S Admissible := by
-  intro τ A hA
-  have hnegl := hsec A hA
-  simp only [Game.advantage_pure_false] at hnegl ⊢
-  intro d
-  refine tendsto_of_tendsto_of_tendsto_of_le_of_le' tendsto_const_nhds (hnegl d)
-    (Filter.Eventually.of_forall fun _ => zero_le)
-    (Filter.Eventually.of_forall fun κ =>
-      mul_le_mul' le_rfl (succProbability_eufCmaExperiment_le_threshold (S κ) (A κ)))
+    StaticEUFCMA S Admissible :=
+  fun {_} => hsec.of_succProbability_le fun A _ κ =>
+    succProbability_eufCmaExperiment_le_threshold (S κ) (A κ)
 
 private theorem runLogWith_signingSharePolicy_mem_honest [DecidableEq Party] {α : Type}
     (S : Scheme Party VK PKC SK M Share Sig) (corrupt : Finset Party) (sk : Party → SK)
@@ -512,16 +511,16 @@ section Consistency
 variable {Party VK PKC SK M Share Sig : Type}
 
 /-- Adversary against threshold signature consistency ([BonehShoup2023], Version 0.6, Attack
-Game 22.2, printed p. 936 / PDF p. 950): given `(vk, pkc, sk)`, it chooses a message `m` and a
-partial share vector `shares`. -/
+Game 22.2, printed pp. 936--937 / PDF pp. 950--951): given `(vk, pkc, sk)`, it chooses a message
+`m` and a partial share vector `shares`. -/
 abbrev ConsistencyAdversary (Party VK PKC SK M Share : Type) : Type :=
   VK → PKC → (Party → SK) → ProbComp (M × (Party → Option Share))
 
 /-- Threshold signature consistency experiment ([BonehShoup2023], Version 0.6, Attack Game 22.2,
-printed p. 936 / PDF p. 950, generalized from `|J| = t` to `S.threshold ≤ |submitted|` and fixed
-`(Party, threshold)`): samples `(vk, pkc, sk) ← S.keyGen` and `(m, shares) ← A vk pkc sk`, winning
-iff at least `S.threshold` parties submitted shares and `S.combine pkc m shares` outputs a signature
-rejected by `S.verify vk m`. -/
+printed pp. 936--937 / PDF pp. 950--951, generalized from `|J| = t` to `S.threshold ≤ |submitted|`
+and fixed `(Party, threshold)`): samples `(vk, pkc, sk) ← S.keyGen` and
+`(m, shares) ← A vk pkc sk`, winning iff at least `S.threshold` parties submitted shares and
+`S.combine pkc m shares` outputs a signature rejected by `S.verify vk m`. -/
 @[expose] def Scheme.consistencyExperiment [Fintype Party]
     (S : Scheme Party VK PKC SK M Share Sig)
     (A : ConsistencyAdversary Party VK PKC SK M Share) : Experiment := do
@@ -588,15 +587,7 @@ theorem Scheme.ExactConsistent.consistent
     (hcon : ∀ κ, (S κ).ExactConsistent) :
     Scheme.Consistent S Admissible := by
   intro A _
-  simp only [Game.advantage_pure_false]
-  have hzero :
-      (fun κ => Game.succProbability (ProbComp.eval ((S κ).consistencyExperiment (A κ)))) =
-        fun _ => 0 := by
-    funext κ
-    rw [eval_consistencyExperiment_eq_pure_false_of_exactConsistent (hcon κ) (A κ)]
-    simp [Game.succProbability]
-  rw [hzero]
-  exact negligible_zero
+  simp [eval_consistencyExperiment_eq_pure_false_of_exactConsistent (hcon _)]
 
 end Consistency
 
@@ -613,7 +604,7 @@ theorem Scheme.correct_of_accurateBlaming_of_exactConsistent [Fintype Party]
   intro vk pkc sk m J shares hkey hcard hhon hzero
   have hsub : submittedParties shares = J := by
     ext i
-    rw [mem_submittedParties_iff_ne_none]
+    rw [mem_submittedParties, Option.isSome_iff_ne_none]
     exact ⟨fun hne => by by_contra hi; exact hne (hzero i hi),
       fun hi => by obtain ⟨δ, _, hEq⟩ := hhon i hi; simp [hEq]⟩
   have hcard' : S.threshold ≤ (submittedParties shares).card := by simpa [hsub] using hcard
@@ -635,18 +626,6 @@ theorem Scheme.correct_of_accurateBlaming_of_exactConsistent [Fintype Party]
         ConsistencyAdversary (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ)) →
       Prop) : Prop :=
   (∀ κ, (S κ).AccurateBlaming) ∧ Scheme.Consistent S Admissible
-
-/-- Accurate blaming and pointwise exact consistency together imply `Scheme.Robust`
-([BonehShoup2023], Version 0.6, Definition 22.7, p. 937). -/
-theorem Scheme.Robust.of_accurateBlaming_of_exactConsistent
-    {Party VK PKC SK M Share Sig : ℕ → Type} [∀ κ, Fintype (Party κ)]
-    {S : (κ : ℕ) → Scheme (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ) (Sig κ)}
-    {Admissible : ((κ : ℕ) →
-        ConsistencyAdversary (Party κ) (VK κ) (PKC κ) (SK κ) (M κ) (Share κ)) →
-      Prop}
-    (hacc : ∀ κ, (S κ).AccurateBlaming) (hcon : ∀ κ, (S κ).ExactConsistent) :
-    Scheme.Robust S Admissible :=
-  ⟨hacc, Scheme.ExactConsistent.consistent hcon⟩
 
 /-- Original iterative culprit-elimination loop for robust share combination (not part of
 [BonehShoup2023]): starting from pool `J`, repeatedly invokes `S.combine` on

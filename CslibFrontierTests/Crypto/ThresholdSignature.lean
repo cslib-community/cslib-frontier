@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Init
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.Threshold.Signature
 import CslibFrontier.Probability.PMF.Bind
 
@@ -39,11 +40,6 @@ open Cslib.Crypto.Protocols.Threshold.Signature
 private def honestShares {Party Share : Type} [DecidableEq Party] (J : Finset Party)
     (σ : Party → Share) : Party → Option Share :=
   fun i => if i ∈ J then some (σ i) else none
-
-private theorem honestShares_apply_mem {Party Share : Type} [DecidableEq Party] {J : Finset Party}
-    {σ : Party → Share} {i : Party} (hi : i ∈ J) :
-    honestShares J σ i = some (σ i) := by
-  simp [honestShares, hi]
 
 private def mergeShares {Party Share : Type} [DecidableEq Party] (corrupt J : Finset Party)
     (advShares : Party → Option Share) (honest : Party → Share) : Party → Option Share :=
@@ -151,9 +147,8 @@ theorem taggedThresholdScheme_accurateBlaming : taggedThresholdScheme.AccurateBl
 
 theorem taggedThresholdScheme_robust :
     Scheme.Robust (fun _ => taggedThresholdScheme) (fun _ => True) :=
-  Scheme.Robust.of_accurateBlaming_of_exactConsistent
-    (fun _ => taggedThresholdScheme_accurateBlaming)
-    (fun _ => taggedThresholdScheme_exactConsistent)
+  ⟨fun _ => taggedThresholdScheme_accurateBlaming,
+    Scheme.ExactConsistent.consistent fun _ => taggedThresholdScheme_exactConsistent⟩
 
 theorem taggedThresholdScheme_correct : taggedThresholdScheme.Correct :=
   Scheme.correct_of_accurateBlaming_of_exactConsistent
