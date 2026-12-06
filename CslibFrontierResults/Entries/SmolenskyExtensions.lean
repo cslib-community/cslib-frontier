@@ -1,0 +1,66 @@
+/-
+Copyright (c) 2026 Karn Seth, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Karn Seth, Samuel Schlesinger
+-/
+
+-- upstream: local-only (result registry collection)
+import CslibFrontierResults.Registry
+import CslibFrontier.Computability.Circuit.Boolean.ACC0.PrimePower
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.MajorityCorrelation
+import CslibFrontier.Computability.Circuit.Boolean.Smolensky.AllPrimeRankProperty
+
+/-! # Prime-power collapse, all-prime Majority correlation, and natural rank property for AC⁰[p] -/
+
+register_result "ac0mod-prime-power-collapse-hierarchy" where
+  title := "Prime-power collapse ACⁱ[p^k] = ACⁱ[p] and prime-power AC⁰[p^k] separations"
+  topic := "circuit complexity"
+  sources := [
+    { paper := BeigelTarui1994, theorem := "Fact 2.2", locator := unverified },
+    { paper := Smolensky1987, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.exists_modGate_prime_simulation_primePow,
+    Cslib.Circuits.Boolean.ACMod_primePow_eq,
+    Cslib.Circuits.Boolean.Smolensky.modGate_notMem_AC0Mod_primePow,
+    Cslib.Circuits.Boolean.Smolensky.majority_notMem_AC0Mod_primePow,
+    Cslib.Circuits.Boolean.Smolensky.AC0Mod_primePow_ssubset_mul
+  ]
+  scope := "Nonuniform unbounded-fan-in modular-gate circuit classes ACMod / AC0Mod for every prime \
+    p and positive exponent k. Simulates MOD_{p^k} gates in depth 3 over MOD_p via Lucas's theorem \
+    and transfers Smolensky's MOD_q (q ∣ r, p ≠ q) and Majority lower bounds to prime-power moduli."
+
+register_result "smolensky-all-prime-majority-correlation" where
+  title := "Razborov–Smolensky correlation and exponential size bounds for Majority across all primes"
+  topic := "circuit complexity"
+  sources := [
+    { paper := Razborov1987, theorem := unverified, locator := unverified },
+    { paper := Smolensky1987, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.Smolensky.card_agree_majority_le_of_mem_lowDegree,
+    Cslib.Circuits.Boolean.Smolensky.abs_agree_majority_sub_half_le_of_ac0Mod,
+    Cslib.Circuits.Boolean.Smolensky.abs_expect_signVal_mul_majority_le_of_ac0Mod,
+    Cslib.Circuits.Boolean.Smolensky.abs_agree_majority_sub_half_le_log_of_ac0Mod,
+    Cslib.Circuits.Boolean.Smolensky.margin_mul_two_pow_le_size_of_approx_majority_ac0Mod,
+    Cslib.Circuits.Boolean.Smolensky.exp_size_lb_approx_majority_ac0Mod,
+    Cslib.Circuits.Boolean.Smolensky.abs_agree_majority_sub_half_le_of_ac0Mod_primePow
+  ]
+  scope := "Unified characteristic-free proof valid for every prime p (including p = 2) and prime \
+    powers p^k, bounding uniform agreement and ±1 correlation of nonuniform AC⁰[p] / AC⁰[p^k] \
+    circuits with Majority and giving concrete exponential size lower bounds for (1/2 + 1/δ)-approximators."
+
+register_result "smolensky-all-prime-rank-natural-property" where
+  title := "All-prime Smolensky rank property is P/poly-natural and useful against AC⁰[p]"
+  topic := "circuit complexity"
+  sources := [
+    { paper := RazborovRudich1997, theorem := unverified, locator := unverified },
+    { paper := Smolensky1987, theorem := unverified, locator := unverified }
+  ]
+  theorems := [
+    Cslib.Circuits.Boolean.Smolensky.isNatural_PPoly_and_isUseful_AC0Mod_rankPropertyMod
+  ]
+  scope := "Combines existing largeness and usefulness of rankPropertyMod over ZMod p (for every \
+    prime p) with O_p(8^n)-size De Morgan circuit constructivity via staged Gauss–Jordan elimination \
+    on one-hot ZMod p indicators."
