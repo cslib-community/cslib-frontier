@@ -12,7 +12,6 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import Mathlib.Data.Nat.ChineseRemainder
 import CslibFrontier.Foundations.Algebra.Group.PowerResidue
 import CslibFrontier.Foundations.Data.ZMod.CRTUnits
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
