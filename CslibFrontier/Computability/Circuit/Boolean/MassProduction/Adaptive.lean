@@ -60,7 +60,9 @@ private theorem ecomplexityFrom_table_le (F : BooleanFunction L)
   have hc : c.ComputesFrom interpretation
       (fun x => decode (Fin.append x (directProduct F k (addr x)))) id := by
     intro x
-    simp only [c, id_eq, Circuit.eval_comp, Circuit.eval_append, Circuit.eval_id, ha, hf, hd]
+    simp only [c, id_eq, Circuit.eval_comp, Circuit.eval_append,
+      Circuit.id, Circuit.eval_wiring, Function.comp_id]
+    rw [ha x, hf _, hd _]
   have hcost : c.program.cost nonconstantCost ≤
       ca.size + cf.program.cost nonconstantCost + cd.size := by
     have haCost := Program.cost_nonconstantCost_le ca.program
@@ -92,7 +94,7 @@ theorem ecomplexityFrom_eval_table_le [DecidableEq ι] (t : DecisionTree ι β)
     t.exists_tableFactorization addr out haddr hout
   have h := ecomplexityFrom_table_le F batch decode
   simp only [heval] at h
-  refine h.trans (add_le_add_left ?_ _)
+  refine h.trans (add_le_add le_rfl ?_)
   exact_mod_cast Nat.add_le_add hbatch hdecode
 
 /-- A rank-`r`, depth-`d` tree needs at most `(∑ j ≤ r, choose d j) - 1` batched table

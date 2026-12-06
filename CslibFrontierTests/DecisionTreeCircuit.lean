@@ -48,10 +48,10 @@ example :
   · intro F x
     rw [he]
     funext j
-    cases h₀ : F (fun _ => x 0) <;>
-      cases h₁ : F (fun _ => x 1) <;>
-      cases h₂ : F (fun _ => x 2) <;>
-      simp [adaptiveTree, DecisionTree.eval, queryAddress, leafOutput, h₀, h₁, h₂]
+    dsimp only [adaptiveTree, DecisionTree.eval, queryAddress, leafOutput]
+    cases F (fun _ => x 0) <;>
+      cases F (fun _ => x 1) <;>
+      cases F (fun _ => x 2) <;> rfl
 
 /-- A leaf with zero-width output needs neither queries nor gates, even with zero-width input
 and zero-width table addresses. -/
