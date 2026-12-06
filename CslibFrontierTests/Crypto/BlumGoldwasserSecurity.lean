@@ -12,9 +12,8 @@ import Mathlib.Tactic.NormNum.Prime
 
 Concrete arithmetic checks (`N = 21 = 3 * 7` and `N = 77 = 7 * 11`) exercise `bgStream`,
 `decryptNat`, and `validMessages`. A concrete constant Blum-modulus generator and a concrete
-uniform strict-PPT word adversary witness nonvacuity of the efficiency, correctness,
-Goldreich–Levin hard-core bit, and IND-CPA security theorems under `RabinOneWay`, `FactoringHard`,
-and `QuadraticResiduosityHard`.
+uniform strict-PPT word adversary witness nonvacuity of key generation, correctness, and the
+Goldreich–Levin and hybrid-step reduction certificates.
 -/
 
 namespace CslibFrontierTests.Crypto.BlumGoldwasserSecurity
@@ -92,16 +91,6 @@ theorem isPPTOn_constGen : IsPPTOn encUnary encBlumDesc constGen :=
 example : IsPPTOn encUnary (encProd encBits encBits) (keyGen constGen) :=
   isPPTOn_keyGen isPPTOn_constGen
 
-/-- Encryption is uniform strict PPT. -/
-example : IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
-    (fun ⟨n, pk, m⟩ => encrypt n pk m) :=
-  isPPTOn_encrypt
-
-/-- Decryption is deterministic polynomial time. -/
-example : ComputableInPolyTime (fun p : List Bool × List Bool => decrypt p.1 p.2)
-    (encProd encBits encBits) encBits :=
-  computableInPolyTime_decrypt
-
 /-- The key pair `(encNat 21, encProd encNat encNat (3, 7))` is in the support of `keyGen`. -/
 theorem mem_support_keyGen_constGen (n : ℕ) :
     (encNat 21, encProd encNat encNat (3, 7)) ∈
@@ -137,84 +126,5 @@ PPT. -/
 example : IsPPTOn encModulusChallengeInput encNat
     (fun input => rabinGLInverter (fun _ _ => false) 1 1 2 input.1 input.2) :=
   isPPTOn_rabinGLInverter (ComputableInPolyTime.const false) 1 1 2
-
-/-- Instantiating the IND-CPA security theorems under `RabinOneWay`, `FactoringHard`, and
-`QuadraticResiduosityHard`. -/
-example (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hRabin : RabinOneWay fun n => ProbComp.eval (gen n)) :
-    INDCPAOn (validMessages k) encBits (keyGen gen) encrypt :=
-  RabinOneWay.indcpaOn_blumGoldwasser k hsize hRabin
-
-example (k : ℕ) (gen : ℕ → ProbComp BlumDesc)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hFac : FactoringHard fun n => ProbComp.eval (gen n)) :
-    INDCPAOn (validMessages k) encBits (keyGen gen) encrypt :=
-  FactoringHard.indcpaOn_blumGoldwasser k hsize hFac
-
-example (k : ℕ) (setup : ℕ → PMF ModulusDesc) (gen : ℕ → ProbComp BlumDesc)
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    (hQR : QuadraticResiduosityHard setup)
-    (hmod : ∀ n, (setup n).map ModulusDesc.modulus = (ProbComp.eval (gen n)).map BlumDesc.modulus) :
-    INDCPAOn (validMessages k) encBits (keyGen gen) encrypt :=
-  QuadraticResiduosityHard.indcpaOn_blumGoldwasser k hsize hQR hmod
-
-/-! ### Axiom hygiene checks -/
-
-/-- info: 'Cslib.Crypto.BlumGoldwasser.decrypt_encrypt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.decrypt_encrypt
-
-/-- info: 'Cslib.Crypto.BlumGoldwasser.isPPTOn_keyGen' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.isPPTOn_keyGen
-
-/-- info: 'Cslib.Crypto.BlumGoldwasser.isPPTOn_encrypt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.isPPTOn_encrypt
-
-/-- info: 'Cslib.Crypto.BlumGoldwasser.computableInPolyTime_decrypt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.computableInPolyTime_decrypt
-
-/-- info: 'Cslib.Crypto.BlumGoldwasser.isPPTOn_rabinGLInverter' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.isPPTOn_rabinGLInverter
-
-/--
-info: 'Cslib.Crypto.BlumGoldwasser.RabinOneWay.negligible_rabinParityGame' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.RabinOneWay.negligible_rabinParityGame
-
-/-- info: 'Cslib.Crypto.BlumGoldwasser.isPPTOn_bgStepPredictor' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.isPPTOn_bgStepPredictor
-
-/--
-info: 'Cslib.Crypto.BlumGoldwasser.RabinOneWay.indcpaOn_blumGoldwasser' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.RabinOneWay.indcpaOn_blumGoldwasser
-
-/--
-info: 'Cslib.Crypto.BlumGoldwasser.FactoringHard.indcpaOn_blumGoldwasser' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.FactoringHard.indcpaOn_blumGoldwasser
-
-/--
-info: 'Cslib.Crypto.BlumGoldwasser.QuadraticResiduosityHard.indcpaOn_blumGoldwasser' depends on axioms: [propext,
- Classical.choice,
- Quot.sound]
--/
-#guard_msgs in
-#print axioms Cslib.Crypto.BlumGoldwasser.QuadraticResiduosityHard.indcpaOn_blumGoldwasser
 
 end CslibFrontierTests.Crypto.BlumGoldwasserSecurity

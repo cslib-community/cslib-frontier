@@ -18,18 +18,14 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBit
 import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
-import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
-import CslibFrontier.Tactic.EncLen
-import CslibFrontier.Tactic.PPT
 
 /-!
 # Goldreich–Levin hard-core bit for Rabin squaring on Blum moduli
@@ -42,11 +38,11 @@ hard-core predicate for Rabin squaring `s ↦ s ^ 2 mod N` on uniform quadratic 
 
 For any uniform strict-PPT parity predictor `P` on `((N, y), mask)`, extracting a deterministic
 seeded evaluator via `IsPPTOn.exists_seeded_evaluator` yields a uniform strict-PPT Rabin inverter
-`rabinGLInverter` built directly from `GoldreichLevin.wordCandidates` and `rabinCheckCandidates`.
+`rabinGLInverter` built directly from `GoldreichLevin.wordCandidates` and candidate squaring checks.
 For every fixed modulus `N = d.p * d.q`, quadratic residue `s`, and saved coin tape,
 `GoldreichLevin.invertFixed_success_ge_half` applies pointwise to the `|N|`-bit representation
-`toBitString |N| s.val` of `s`, and the dyadic sampling law of `rabinInversionGame` is within
-`5 / 2 ^ n` of uniform quadratic-residue squaring (`advantage_rabinSample_qr_le`).
+`BitString.ofList |N| s.val.bits` of `s`, and the dyadic sampling law of `rabinInversionGame` is
+within `5 / 2 ^ n` of uniform quadratic-residue squaring (`advantage_rabinSample_qr_le`).
 
 ## Main definitions
 
@@ -71,9 +67,10 @@ For every fixed modulus `N = d.p * d.q`, quadratic residue `s`, and saved coin t
 
 ## References
 
-* O. Goldreich and L. Levin, *A Hard-Core Predicate for All One-Way Functions*, STOC 1989.
-* M. Blum and S. Goldwasser, *An Efficient Probabilistic Public-Key Encryption Scheme Which Hides
-  All Partial Information*, CRYPTO 1984.
+* [O. Goldreich, L. Levin, *A Hard-Core Predicate for All One-Way Functions*][GoldreichLevin1989].
+* Context: Goldreich–Levin inner-product mask variant of M. Blum and S. Goldwasser, *An Efficient
+  Probabilistic Public-Key Encryption Scheme Which Hides All Partial Information*, CRYPTO 1984
+  (using the Goldreich–Levin inner product in place of Blum–Goldwasser's LSB extraction).
 -/
 
 public section
@@ -83,60 +80,30 @@ namespace Cslib.Crypto.BlumGoldwasser
 open Probability BitString Turing.MultiTapeTM GoldreichLevin
 open scoped ENNReal NNReal
 
-/-- Input encoding `(1ⁿ, ((N, y), mask))` for a Rabin parity predictor. -/
+/-- Input encoding `(1ⁿ, ((N, y), mask))` for a Rabin parity predictor: unary security parameter
+`n` (`encUnary`, framed) paired with `((N, y), mask)`, where `(N, y)` is framed (`N` and `y` in
+binary `encNat`, with `N` framed inside `(N, y)`) and `mask` is an unframed raw bit list
+(`encBits`). -/
 abbrev encRabinPredictorInput : (ℕ × (ℕ × ℕ) × List Bool) ↪ List Bool :=
   encProd encUnary (encProd (encProd encNat encNat) encBits)
 
 /-! ### Fixed-width bit representations and inner products -/
 
-/-- `L`-bit little-endian vector representation of a natural number `a`, zero-padded. -/
-@[expose] def toBitString (L a : ℕ) : BitString L :=
-  fun i => a.bits.getD i.val false
-
-/-- Zero-padding a bit list on the right preserves `ofBits`. -/
-private theorem ofBits_append_replicate_false (l : List Bool) (k : ℕ) :
-    ofBits (l ++ List.replicate k false) = ofBits l := by
-  induction l with
-  | nil =>
-    simp only [List.nil_append]
-    induction k with
-    | zero => rfl
-    | succ k ih =>
-      simp only [List.replicate_succ, ofBits, List.foldr_cons] at ih ⊢
-      rw [ih]; rfl
-  | cons b l ih =>
-    simp only [List.cons_append, ofBits, List.foldr_cons] at ih ⊢
-    rw [ih]
-
-/-- When `a.bits.length ≤ L`, `List.ofFn (toBitString L a)` equals `a.bits` padded with `false`. -/
-private theorem ofFn_toBitString_eq {L a : ℕ} (ha : a.bits.length ≤ L) :
-    List.ofFn (toBitString L a) = a.bits ++ List.replicate (L - a.bits.length) false := by
-  refine List.ext_getElem (by simp; omega) fun j hj1 hj2 => ?_
-  simp only [List.getElem_ofFn, toBitString, List.getElem_append, List.getD_eq_getElem?_getD]
-  by_cases hlt : j < a.bits.length
-  · simp [hlt]
-  · simp [hlt]
-
-/-- Reading back `toBitString L a` via `ofBits` recovers `a` whenever `a.bits.length ≤ L`. -/
-theorem ofBits_ofFn_toBitString {L a : ℕ} (ha : a.bits.length ≤ L) :
-    ofBits (List.ofFn (toBitString L a)) = a := by
-  rw [ofFn_toBitString_eq ha, ofBits_append_replicate_false]
-  exact Nat.foldr_bit_bits a
-
-/-- The list inner product of an `L`-bit query with `a.bits` equals `toBitString L a ⬝ᵥ query`. -/
-theorem listDot_ofFn_bits {L : ℕ} (a : ℕ) (query : BitString L) :
-    listDot (List.ofFn query) a.bits = toBitString L a ⬝ᵥ query := by
+/-- The list inner product of an `L`-bit query with `a.bits` equals
+`BitString.ofList L a.bits ⬝ᵥ query`. -/
+private theorem listDot_ofFn_bits {L : ℕ} (a : ℕ) (query : BitString L) :
+    listDot (List.ofFn query) a.bits = BitString.ofList L a.bits ⬝ᵥ query := by
   rw [listDot_eq_sum_getD, dotProduct]
   refine Finset.sum_equiv (finCongr (List.length_ofFn (f := query))) (by simp) fun i _ => ?_
   have hi : i.val < L := by simpa [List.length_ofFn] using i.isLt
   simp only [finCongr_apply, Fin.val_cast, List.getD_eq_getElem?_getD, List.getElem?_ofFn,
-    toBitString, hi, ↓reduceDIte, Option.getD_some]
+    BitString.ofList, hi, ↓reduceDIte, Option.getD_some]
   exact mul_comm _ _
 
 /-! ### Uniformity of quadratic residues under squaring -/
 
 /-- Uniform distribution on the quadratic residues in `(ZMod d.modulus)ˣ`. -/
-@[expose] noncomputable def uniformQR (d : BlumDesc) : PMF (ZMod d.modulus)ˣ :=
+noncomputable def uniformQR (d : BlumDesc) : PMF (ZMod d.modulus)ˣ :=
   letI : NeZero (d.p * d.q) := ⟨d.modulus_pos.ne'⟩
   PMF.uniformOfFinset (quadResidueSet d.p d.q) (by
     refine ⟨1, ?_⟩
@@ -268,7 +235,7 @@ theorem advantage_rabinSample_qr_le (d : BlumDesc) {n : ℕ}
 
 /-- Coin tape length for a seeded Rabin parity predictor evaluated on `(n, ((N, y), query))` with
 `query.length = (encNat N).length`. -/
-@[expose] def rabinCoinBudget (c d n N y : ℕ) : ℕ :=
+private def rabinCoinBudget (c d n N y : ℕ) : ℕ :=
   c * (2 * n + 1 + (2 * (2 * (encNat N).length + 1 + (encNat y).length) + 1 +
     (encNat N).length) + 1) ^ d
 
@@ -284,12 +251,12 @@ private theorem length_encRabinPredictorInput (n N y : ℕ) (query : List Bool)
 
 /-- Return the first candidate `cand` satisfying `powMod N (ofBits cand) 2 = y`, decoded via
 `ofBits`, defaulting to `0`. -/
-@[expose] def rabinCheckCandidates (N y : ℕ) (candidates : List (List Bool)) : ℕ :=
+private def rabinCheckCandidates (N y : ℕ) (candidates : List (List Bool)) : ℕ :=
   ofBits ((candidates.find? (fun cand => powMod N (ofBits cand) 2 == y)).getD [])
 
 /-- Uniform Goldreich–Levin Rabin inverter built from a deterministic seeded evaluator
 `evaluate` of a parity predictor. -/
-@[expose] noncomputable def rabinGLInverter
+noncomputable def rabinGLInverter
     (evaluate : (ℕ × (ℕ × ℕ) × List Bool) → List Bool → Bool) (c d degree : ℕ)
     (n : ℕ) (Ny : ℕ × ℕ) : ProbComp ℕ := do
   let dim := (encNat Ny.1).length
@@ -410,8 +377,7 @@ private theorem ofBits_ofFn_checkCandidates {dim : ℕ} (N y : ℕ) (clist : Lis
     have hrep : List.ofFn (0 : BitString dim) = List.replicate dim false := by
       change List.ofFn (fun _ : Fin dim => false) = _
       simp
-    rw [hrep, ← List.nil_append (List.replicate dim false), ofBits_append_replicate_false]
-    rfl
+    rw [hrep, ofBits_replicate_false]
   simp only [checkCandidates, rabinCheckCandidates, List.find?_map, Function.comp_def]
   cases h : clist.find? (fun bits => powMod N (ofBits (List.ofFn bits)) 2 == y) with
   | none =>
@@ -440,7 +406,8 @@ private theorem agreement_le_half_add_two_mul_decode (d : BlumDesc) {n degree : 
     let dim := N.bits.length
     let y := ((s ^ 2 : (ZMod N)ˣ) : ZMod N).val
     let k := maskCount dim (precision degree dim)
-    agreement (fun q : BitString dim => pred (List.ofFn q)) (toBitString dim (s : ZMod N).val) ≤
+    agreement (fun q : BitString dim => pred (List.ofFn q))
+      (BitString.ofList dim (s : ZMod N).val.bits) ≤
       1 / 2 + (1 / (precision degree n : ℝ)) / 2 +
         2 * (((BitString.uniformList (k * dim)).map fun masks =>
           decide (rabinEval N (rabinCheckCandidates N y
@@ -460,12 +427,12 @@ private theorem agreement_le_half_add_two_mul_decode (d : BlumDesc) {n degree : 
     dsimp only [dim]
     rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
     exact Nat.size_le_size (ZMod.val_lt (s : ZMod N)).le
-  let x : BitString dim := toBitString dim (s : ZMod N).val
+  let x : BitString dim := BitString.ofList dim (s : ZMod N).val.bits
   let f : BitString dim → ℕ := fun bits => powMod N (ofBits (List.ofFn bits)) 2
   have hfx : f x = y := by
-    simp only [f, x, ofBits_ofFn_toBitString hslen, powMod_of_ne_zero hN0, y,
+    simp only [f, x, ofBits_ofFn_ofList _ dim hslen, powMod_of_ne_zero hN0, y,
       Units.val_pow_eq_pow_val, ← ZMod.val_natCast, Nat.cast_pow]
-    rw [ZMod.natCast_zmod_val]
+    rw [ofBits, Nat.foldr_bit_bits, ZMod.natCast_zmod_val]
   change agreement (fun q : BitString dim => pred (List.ofFn q)) x ≤ _
   by_cases hg : 1 / 2 + (1 / (precision degree dim : ℝ)) / 2 ≤
       agreement (fun q : BitString dim => pred (List.ofFn q)) x
@@ -489,13 +456,6 @@ private theorem agreement_le_half_add_two_mul_decode (d : BlumDesc) {n degree : 
         (wordCandidates pred dim (listRows k dim masks) (enumList k))) = y)) true)]
 
 /-! ### Averaging over arbitrary-type PMFs -/
-
-/-- `tsum` expansion of `((μ.bind f) b).toReal` without requiring `[Fintype α]`. -/
-private theorem bind_apply_toReal_tsum {α β : Type*} (μ : PMF α) (f : α → PMF β) (b : β) :
-    ((μ.bind f) b).toReal = ∑' a, (μ a).toReal * (f a b).toReal := by
-  rw [PMF.bind_apply, ENNReal.tsum_toReal_eq fun a =>
-    ENNReal.mul_ne_top (PMF.apply_ne_top μ a) (PMF.apply_ne_top (f a) b)]
-  refine tsum_congr fun a => ENNReal.toReal_mul
 
 /-- Pointwise affine bounds on `[0, 1]`-valued scores survive `tsum`-averaging over any PMF. -/
 private theorem tsum_le_affine_of_support {α : Type*} (μ : PMF α) {a b : ℝ}
@@ -562,7 +522,7 @@ private theorem eval_rabinParityGame_flip (gen : BlumGen)
               evaluate (n, (desc.modulus,
                 ((s ^ 2 : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val),
                 List.ofFn q) coins ^^ flip)
-              (toBitString desc.modulus.bits.length (s : ZMod desc.modulus).val) := by
+              (BitString.ofList desc.modulus.bits.length (s : ZMod desc.modulus).val.bits) := by
   have hinner : ∀ (desc : BlumDesc) (s : (ZMod desc.modulus)ˣ),
       let N := desc.modulus
       let dim := N.bits.length
@@ -573,7 +533,7 @@ private theorem eval_rabinParityGame_flip (gen : BlumGen)
         ∑' coins : List Bool,
           (BitString.uniformList (rabinCoinBudget c d n N y) coins).toReal *
             agreement (fun q : BitString dim => evaluate (n, (N, y), List.ofFn q) coins ^^ flip)
-              (toBitString dim (s : ZMod N).val) := by
+              (BitString.ofList dim (s : ZMod N).val.bits) := by
     intro desc s N dim y
     have hstep :
         ((BitString.uniformList dim).bind fun mask =>
@@ -582,7 +542,7 @@ private theorem eval_rabinParityGame_flip (gen : BlumGen)
         (BitString.uniformList (rabinCoinBudget c d n N y)).bind fun coins =>
           (PMF.uniformOfFintype (BitString dim)).map fun q =>
             (evaluate (n, (N, y), List.ofFn q) coins ^^ flip) ==
-              toBitString dim (s : ZMod N).val ⬝ᵥ q := by
+              BitString.ofList dim (s : ZMod N).val.bits ⬝ᵥ q := by
       rw [BitString.uniformList, PMF.bind_map]
       have hbody : (fun q : BitString dim =>
           (ProbComp.eval (P n ((N, y), List.ofFn q))).map fun guess =>
@@ -590,27 +550,27 @@ private theorem eval_rabinParityGame_flip (gen : BlumGen)
           (fun q : BitString dim =>
             (BitString.uniformList (rabinCoinBudget c d n N y)).bind fun coins =>
               PMF.pure ((evaluate (n, (N, y), List.ofFn q) coins ^^ flip) ==
-                toBitString dim (s : ZMod N).val ⬝ᵥ q)) := funext fun q => by
+                BitString.ofList dim (s : ZMod N).val.bits ⬝ᵥ q)) := funext fun q => by
         rw [hrealize (n, (N, y), List.ofFn q),
           length_encRabinPredictorInput n N y (List.ofFn q) (by simp [dim, encNat_apply]),
           PMF.map_comp]
         simp only [PMF.map, Function.comp_def, listDot_ofFn_bits, rabinCoinBudget]
         congr 1 with coins : 1
         cases evaluate (n, (N, y), List.ofFn q) coins <;>
-          cases toBitString dim (s : ZMod N).val ⬝ᵥ q <;> cases flip <;> rfl
+          cases BitString.ofList dim (s : ZMod N).val.bits ⬝ᵥ q <;> cases flip <;> rfl
       change (PMF.uniformOfFintype (BitString dim)).bind (fun q =>
           (ProbComp.eval (P n ((N, y), List.ofFn q))).map fun guess =>
             (guess == listDot (List.ofFn q) (s : ZMod N).val.bits) ^^ flip) = _
       rw [hbody, PMF.bind_comm]
       rfl
-    rw [hstep, bind_apply_toReal_tsum]
+    rw [hstep, Probability.PMF.bind_apply_toReal_tsum]
     refine tsum_congr fun coins => ?_
     rw [agreement_eq_probability]
   unfold rabinParityGame
   simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
-  rw [bind_apply_toReal_tsum]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
   refine tsum_congr fun desc => ?_
-  rw [bind_apply_toReal_tsum]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
   congr 1
   refine tsum_congr fun s => ?_
   congr 1
@@ -640,12 +600,12 @@ private theorem eval_qrInvertFlip_tsum (gen : BlumGen)
                       (precision degree desc.modulus.bits.length))))) =
                 ((s ^ 2 : (ZMod desc.modulus)ˣ) : ZMod desc.modulus).val)) true).toReal := by
   unfold qrInvertFlip
-  rw [bind_apply_toReal_tsum]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
   refine tsum_congr fun desc => ?_
-  rw [bind_apply_toReal_tsum]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
   congr 1
   refine tsum_congr fun s => ?_
-  rw [bind_apply_toReal_tsum]
+  rw [Probability.PMF.bind_apply_toReal_tsum]
 
 /-- One-sided Goldreich–Levin bound for a fixed sign bit `flip`. -/
 private theorem rabinParityGame_flip_le {gen : BlumGen}

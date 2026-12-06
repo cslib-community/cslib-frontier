@@ -8,26 +8,21 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser.HardCore
+public import CslibFrontier.Crypto.Computational.Encryption.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.CoinTape
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
-import CslibFrontier.Crypto.Game.Statistical
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # IND-CPA security of Blum–Goldwasser encryption
@@ -74,17 +69,23 @@ bit `bit : Bool`.
 * `Cslib.Crypto.BlumGoldwasser.isPPTOn_bgStepPredictor`: uniform strict-PPT certificate for
   `bgStepPredictor`.
 * `Cslib.Crypto.BlumGoldwasser.RabinOneWay.indcpaOn_blumGoldwasser`: `RabinOneWay` implies
-  `Encryption.INDCPAOn (validMessages k) encBits (keyGen gen) encrypt`.
+  fixed-length (`k`-bit) `Encryption.INDCPAOn (validMessages k) encBits (keyGen gen) encrypt` for
+  the Goldreich–Levin inner-product mask variant (a step toward #5293).
 * `Cslib.Crypto.BlumGoldwasser.FactoringHard.indcpaOn_blumGoldwasser`: `FactoringHard` implies
-  IND-CPA security of Blum–Goldwasser encryption.
+  fixed-length (`k`-bit) `INDCPAOn` security for the Goldreich–Levin inner-product mask variant
+  (a step toward #5293).
 * `Cslib.Crypto.BlumGoldwasser.QuadraticResiduosityHard.indcpaOn_blumGoldwasser`:
-  `QuadraticResiduosityHard` implies IND-CPA security of Blum–Goldwasser encryption.
+  `QuadraticResiduosityHard` implies fixed-length (`k`-bit) `INDCPAOn` security for the
+  Goldreich–Levin inner-product mask variant (a step toward #5293).
 
 ## References
 
-* M. Blum and S. Goldwasser, *An Efficient Probabilistic Public-Key Encryption Scheme Which Hides
-  All Partial Information*, CRYPTO 1984.
-* O. Goldreich and L. Levin, *A Hard-Core Predicate for All One-Way Functions*, STOC 1989.
+* [O. Goldreich, L. Levin, *A Hard-Core Predicate for All One-Way Functions*][GoldreichLevin1989]
+  (inner-product hard-core bit used in each hybrid step).
+* Step toward #5293, after M. Blum and S. Goldwasser, *An Efficient Probabilistic Public-Key
+  Encryption Scheme Which Hides All Partial Information*, CRYPTO 1984 (Goldreich–Levin
+  inner-product mask variant at fixed constant message length `k : ℕ`, rather than
+  Blum–Goldwasser's LSB extraction or arbitrary polynomial-length `WordINDCPA`).
 -/
 
 public section
@@ -102,7 +103,7 @@ open scoped ENNReal NNReal
 `adversary.choose` on `pk = N`, sample a random trial bit `trial` and `i` uniform prefix bits,
 encrypt the suffix `m.drop (i + 1)` from state `y`, place `m[i] ^^ trial` at position `i`, run
 `adversary.guess`, and output `if guess then trial else !trial` (or `!trial` if invalid). -/
-@[expose] noncomputable def bgStepPredictor (k i : ℕ) (adversary : WordAdversary) (bit : Bool)
+noncomputable def bgStepPredictor (k i : ℕ) (adversary : WordAdversary) (bit : Bool)
     (n : ℕ) : (ℕ × ℕ) × List Bool → ProbComp Bool
   | ((N, y), mask) => do
     let choice ← adversary.choose n (encNat N)
@@ -293,14 +294,8 @@ private theorem advantage_gameOn_hybridZero_le (k : ℕ) (gen : ℕ → ProbComp
   refine Game.advantage_bind_le_of_support _ _ _ fun choice _ => ?_
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
-  · simp only [hval, ↓reduceIte]
-    have hpref : BitString.uniformList 0 = PMF.pure [] := by
-      have h0 : PMF.uniformOfFintype (Fin 0 → Bool) = PMF.pure Fin.elim0 := by
-        ext f
-        simp [PMF.uniformOfFintype_apply, PMF.pure_apply, Subsingleton.elim f Fin.elim0]
-      rw [BitString.uniformList, h0, PMF.pure_map]
-      rfl
-    simp only [hpref, PMF.pure_bind, List.drop_zero, List.nil_append]
+  · simp only [hval, ↓reduceIte, BitString.uniformList_zero, PMF.pure_bind, List.drop_zero,
+      List.nil_append]
     let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
     let cont : ℕ → Game := fun s₁ =>
       (BitString.uniformList d.modulus.bits.length).bind fun mask =>
@@ -388,21 +383,6 @@ private theorem bind_choose_comm_qr_mask {α : Type*} (μ : PMF α) (d : BlumDes
   congr 1 with s : 1
   exact PMF.bind_comm _ _ _
 
-/-- Splitting `uniformList (i + 1)` into an `i`-bit prefix and one appended uniform bit. -/
-private theorem uniformList_succ_eq_bind_bool (i : ℕ) :
-    BitString.uniformList (i + 1) =
-      (BitString.uniformList i).bind fun p =>
-        (PMF.uniformOfFintype Bool).map fun b => p ++ [b] := by
-  rw [uniformList_add i 1]
-  congr 1 with p : 1
-  have h1 : BitString.uniformList 1 = (PMF.uniformOfFintype Bool).map fun b => [b] := by
-    rw [BitString.uniformList,
-      ← Probability.PMF.uniformOfFintype_map_equiv (Equiv.funUnique (Fin 1) Bool).symm,
-      PMF.map_comp]
-    congr 1 with b : 1
-  rw [h1, PMF.map_comp]
-  rfl
-
 /-- `hybridGame k i` coincides with `stepMaskGame k i ... false` whenever `i < k`. -/
 private theorem hybridGame_eq_stepMaskGame_false {k i : ℕ} (hi : i < k)
     (gen : ℕ → ProbComp BlumDesc) (adversary : WordAdversary) (bit : Bool) (n : ℕ) :
@@ -456,7 +436,7 @@ private theorem hybridGame_succ_eq_uniform_stepMaskGame (k i : ℕ)
   by_cases hval : validMessages k n (encNat d.modulus) (ChoiceOut.msg₀ choice)
       (ChoiceOut.msg₁ choice) = true
   · simp only [hval, ↓reduceIte]
-    rw [uniformList_succ_eq_bind_bool, PMF.bind_bind]
+    rw [BitString.uniformList_snoc, PMF.bind_bind]
     simp_rw [PMF.bind_map]
     rw [PMF.bind_comm (BitString.uniformList i)]
     let m := if bit then ChoiceOut.msg₁ choice else ChoiceOut.msg₀ choice
@@ -568,10 +548,16 @@ private theorem negligible_hybrid_zero_to_top (k : ℕ) (gen : ℕ → ProbComp 
 
 /-! ### Main IND-CPA security theorems -/
 
-/-- **IND-CPA security of Blum–Goldwasser encryption under `RabinOneWay`**: for any fixed message
-length `k : ℕ` and any Blum-modulus generator `gen` whose primes have at least `n` bits and for
-which Rabin squaring is one-way, Blum–Goldwasser encryption satisfies `Encryption.INDCPAOn` on
-`k`-bit messages against all uniform strict-PPT word adversaries. -/
+/-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
+variant** of Blum–Goldwasser encryption under `RabinOneWay` (a step toward #5293, not the
+Blum–Goldwasser 1984 LSB or arbitrary polynomial-length `WordINDCPA` endpoint): each pad bit
+is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the ciphertext
+(per [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit extraction, and
+`INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent of the security
+parameter `n`. Security holds against all uniform strict-PPT word adversaries
+(`WordAdversary.IsPPT`). The prime-size guard `hsize` (`n ≤ d.p.size ∧ n ≤ d.q.size`) ensures
+that the dyadic sampler `ProbComp.sampleModNat` followed by `unitOrOne` is within `5 / 2 ^ n`
+statistical distance of a uniform quadratic residue (and of the Rabin challenge law). -/
 theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hRabin : RabinOneWay fun n => ProbComp.eval (gen n)) :
@@ -620,15 +606,35 @@ theorem RabinOneWay.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp Bl
           (ProbComp.eval (gameOn (validMessages k) (keyGen gen) encrypt adversary true n)) := by
         rw [hybridGame_top_false_eq_true]
 
-/-- **IND-CPA security of Blum–Goldwasser encryption under `FactoringHard`**. -/
+/-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
+variant** of Blum–Goldwasser encryption under `FactoringHard` (a step toward #5293, not the
+Blum–Goldwasser 1984 LSB or arbitrary polynomial-length `WordINDCPA` endpoint): each pad bit
+is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the ciphertext
+(per [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit extraction, and
+`INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent of the security
+parameter `n`. Security holds against all uniform strict-PPT word adversaries
+(`WordAdversary.IsPPT`), via `rabinOneWay_of_factoringHard`. The prime-size guard `hsize`
+(`n ≤ d.p.size ∧ n ≤ d.q.size`) ensures that the dyadic sampler `ProbComp.sampleModNat` followed
+by `unitOrOne` is within `5 / 2 ^ n` statistical distance of a uniform quadratic residue (and of
+the Rabin challenge law). -/
 theorem FactoringHard.indcpaOn_blumGoldwasser (k : ℕ) {gen : ℕ → ProbComp BlumDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (hFac : FactoringHard fun n => ProbComp.eval (gen n)) :
     INDCPAOn (validMessages k) encBits (keyGen gen) encrypt :=
   RabinOneWay.indcpaOn_blumGoldwasser k hsize (rabinOneWay_of_factoringHard hFac)
 
-/-- **IND-CPA security of Blum–Goldwasser encryption under `QuadraticResiduosityHard`** for any
-Blum-modulus generator whose modulus distribution matches `setup`. -/
+/-- Fixed-length (`k`-bit) IND-CPA security for the **Goldreich–Levin inner-product mask
+variant** of Blum–Goldwasser encryption under `QuadraticResiduosityHard` (a step toward #5293,
+not the Blum–Goldwasser 1984 LSB or arbitrary polynomial-length `WordINDCPA` endpoint): each pad
+bit is extracted via `listDot mask s.bits` using a public `|N|`-bit mask carried in the ciphertext
+(per [GoldreichLevin1989]) rather than Blum–Goldwasser's least-significant-bit extraction, and
+`INDCPAOn (validMessages k)` fixes a constant message length `k : ℕ` independent of the security
+parameter `n`. Security holds against all uniform strict-PPT word adversaries
+(`WordAdversary.IsPPT`), via `QuadraticResiduosityHard.factoringHard` for any Blum-modulus
+generator `gen` whose modulus distribution matches `setup` (`hmod`). The prime-size guard
+`hsize` (`n ≤ d.p.size ∧ n ≤ d.q.size`) ensures that the dyadic sampler `ProbComp.sampleModNat`
+followed by `unitOrOne` is within `5 / 2 ^ n` statistical distance of a uniform quadratic residue
+(and of the Rabin challenge law). -/
 theorem QuadraticResiduosityHard.indcpaOn_blumGoldwasser (k : ℕ) {setup : ℕ → PMF ModulusDesc}
     {gen : ℕ → ProbComp BlumDesc}
     (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)

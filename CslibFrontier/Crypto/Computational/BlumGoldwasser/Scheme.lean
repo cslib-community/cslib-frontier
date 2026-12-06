@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser
-public import CslibFrontier.Crypto.Computational.Encryption.Basic
 public import CslibFrontier.Crypto.Computational.RabinFactoring
 public import CslibFrontier.Crypto.Computational.UnitSampling
 public import CslibFrontier.Languages.Probabilistic.BitString
@@ -65,8 +64,11 @@ Blum-modulus generator `gen : ℕ → ProbComp BlumDesc`:
 
 ## References
 
-* M. Blum and S. Goldwasser, *An Efficient Probabilistic Public-Key Encryption Scheme Which Hides
-  All Partial Information*, CRYPTO 1984.
+* [O. Goldreich, L. Levin, *A Hard-Core Predicate for All One-Way Functions*][GoldreichLevin1989]
+  (inner-product hard-core bit used here in place of Blum–Goldwasser's LSB extraction).
+* Context: Goldreich–Levin inner-product mask variant of M. Blum and S. Goldwasser, *An Efficient
+  Probabilistic Public-Key Encryption Scheme Which Hides All Partial Information*, CRYPTO 1984 (as
+  in `CslibFrontier/Crypto/Computational/BlumGoldwasser.lean`).
 -/
 
 public section
