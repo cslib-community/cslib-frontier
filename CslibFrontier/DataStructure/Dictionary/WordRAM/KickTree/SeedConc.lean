@@ -1785,6 +1785,48 @@ private theorem cubbyConc_cond_seed1_le {c U n_max : ℕ} (hth : kickThreshold c
       (fun u hu => Finset.mem_image_of_mem toW₁ hu) H hh_ind) using 2
   exact congrArg Finset.dens hfilt
 
+/-- When `w0Whp U < bWhp n_max`, every facility has load at most `1`, so `CubbyConc` holds
+vacuously. -/
+private theorem cubbyConc_of_w0Whp_lt_bWhp {c U n_max : ℕ}
+    (hth : kickThreshold c ≤ n_max) (hw : SuccinctWhp.w0Whp U < SuccinctWhp.bWhp n_max)
+    (S : Finset (Fin U)) (θ : KickSeedPrefix c U n_max 32) :
+    CubbyConc n_max (facLoad c U n_max θ S) (cubbyLoad c U n_max θ S) := by
+  have hcf_ge : 2 ≤ cubbiesPerFac n_max := by
+    have hcf := cubbiesPerFac_bounds hth
+    have hL := le_slabScale_of_kickThreshold hth
+    have hL6 : 4 ≤ (slabScale n_max) ^ 6 :=
+      (by decide : 4 ≤ 2 ^ 6).trans (Nat.pow_le_pow_left (by omega) 6)
+    omega
+  intro f cl
+  have hwu (u : Fin U) : u.val < 2 ^ SuccinctWhp.bWhp n_max :=
+    u.isLt.trans_le ((Nat.le_pow_clog Nat.one_lt_two U).trans
+      ((Nat.pow_le_pow_right two_pos (le_max_right 1 _)).trans
+        (Nat.pow_lt_pow_right Nat.one_lt_two hw).le))
+  have hfac_inj : ∀ u₁ u₂ : Fin U,
+      (encodeKey c U n_max θ u₁).fac = (encodeKey c U n_max θ u₂).fac → u₁ = u₂ := by
+    intro u₁ u₂ heq
+    have henc (u : Fin U) :
+        (encodeKey c U n_max θ u).fac = u.val ^^^ evalFacSeed c U n_max θ 0 := by
+      unfold encodeKey
+      dsimp only
+      rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (hwu u),
+        Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt (hwu u)]
+    rw [henc u₁, henc u₂] at heq
+    have hval := congrArg (· ^^^ evalFacSeed c U n_max θ 0) heq
+    simp only [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero] at hval
+    exact Fin.ext hval
+  have hfac_le1 : facLoad c U n_max θ S f ≤ 1 := by
+    unfold facLoad
+    exact Finset.card_le_one.mpr fun a ha b hb =>
+      hfac_inj a b ((Finset.mem_filter.mp ha).2.trans (Finset.mem_filter.mp hb).2.symm)
+  have hcub_le1 : cubbyLoad c U n_max θ S f cl ≤ 1 :=
+    (Finset.card_le_card fun _ hu =>
+      Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hu).1, (Finset.mem_filter.mp hu).2.1⟩).trans
+        hfac_le1
+  have hdiv0 : facLoad c U n_max θ S f / cubbiesPerFac n_max = 0 :=
+    Nat.div_eq_of_lt (lt_of_le_of_lt hfac_le1 hcf_ge)
+  omega
+
 /-- **High-probability bound on the joint event `FacConc ∧ ¬ CubbyConc` (`Seed 1` given `Seed 0`)**:
 for `kickThreshold c ≤ n_max` and any `S : Finset (Fin U)` with `#S ≤ n_max`, the joint event that
 `FacConc n_max #S (facLoad c U n_max θ S)` holds while
@@ -1816,46 +1858,13 @@ theorem toOuterMeasure_facConc_and_not_cubbyConc_le {c U n_max : ℕ}
         exact zero_le)
       exact fun _ h => (hs0 h.1).elim
   · have hw : SuccinctWhp.w0Whp U < SuccinctWhp.bWhp n_max := lt_of_not_ge hb
-    have hcf_ge : 2 ≤ cubbiesPerFac n_max := by
-      have hcf := cubbiesPerFac_bounds hth
-      have hL := le_slabScale_of_kickThreshold hth
-      have hL6 : 4 ≤ (slabScale n_max) ^ 6 :=
-        (by decide : 4 ≤ 2 ^ 6).trans (Nat.pow_le_pow_left (by omega) 6)
-      omega
     have hempty : {θ : KickSeedPrefix c U n_max 32 |
         FacConc n_max #S (facLoad c U n_max θ S) ∧
           ¬ CubbyConc n_max (facLoad c U n_max θ S) (cubbyLoad c U n_max θ S)} = ∅ := by
       ext θ
       simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_and, not_not]
-      intro _ f cl
-      have hwu (u : Fin U) : u.val < 2 ^ SuccinctWhp.bWhp n_max :=
-        u.isLt.trans_le ((Nat.le_pow_clog Nat.one_lt_two U).trans
-          ((Nat.pow_le_pow_right two_pos (le_max_right 1 _)).trans
-            (Nat.pow_lt_pow_right Nat.one_lt_two hw).le))
-      have hfac_inj : ∀ u₁ u₂ : Fin U,
-          (encodeKey c U n_max θ u₁).fac = (encodeKey c U n_max θ u₂).fac → u₁ = u₂ := by
-        intro u₁ u₂ heq
-        have henc (u : Fin U) :
-            (encodeKey c U n_max θ u).fac = u.val ^^^ evalFacSeed c U n_max θ 0 := by
-          unfold encodeKey
-          dsimp only
-          rw [Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt (hwu u),
-            Nat.shiftRight_eq_div_pow, Nat.div_eq_of_lt (hwu u)]
-        rw [henc u₁, henc u₂] at heq
-        have hval := congrArg (· ^^^ evalFacSeed c U n_max θ 0) heq
-        simp only [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero] at hval
-        exact Fin.ext hval
-      have hfac_le1 : facLoad c U n_max θ S f ≤ 1 := by
-        unfold facLoad
-        exact Finset.card_le_one.mpr fun a ha b hb =>
-          hfac_inj a b ((Finset.mem_filter.mp ha).2.trans (Finset.mem_filter.mp hb).2.symm)
-      have hcub_le1 : cubbyLoad c U n_max θ S f cl ≤ 1 :=
-        (Finset.card_le_card fun _ hu =>
-          Finset.mem_filter.mpr ⟨(Finset.mem_filter.mp hu).1, (Finset.mem_filter.mp hu).2.1⟩).trans
-            hfac_le1
-      have hdiv0 : facLoad c U n_max θ S f / cubbiesPerFac n_max = 0 :=
-        Nat.div_eq_of_lt (lt_of_le_of_lt hfac_le1 hcf_ge)
-      omega
+      intro _
+      exact cubbyConc_of_w0Whp_lt_bWhp hth hw S θ
     rw [hempty, MeasureTheory.measure_empty]
     exact zero_le
 
