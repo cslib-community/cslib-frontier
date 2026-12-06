@@ -21,6 +21,7 @@ import CslibFrontier.Foundations.Data.BitString.ShortWords
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.MinMax
 import CslibFrontier.Foundations.Data.List.Blocks
+import CslibFrontier.Foundations.Data.List.Extract
 
 /-!
 # Polynomial-space simulation and configuration-count clocks
@@ -523,7 +524,7 @@ theorem spaceLoopStep_iterate (t s k : ℕ) :
       rw [Function.iterate_succ_apply', ih_le hk]
       have hb : boundsSpace (boundsAt d x (k + 1)) ≤ s := (boundsSpace_boundsAt d x _).trans_le hle
       simp only [spaceLoopStep, ↓reduceIte, decide_eq_true_eq, stepOut_iterate_succ,
-        take_two_append_take_two, ← run_succ, ← boundsAt_succ, hb]
+        List.take_two_append_take_two, ← run_succ, ← boundsAt_succ, hb]
     · by_cases hk : simSpace d x k ≤ s
       · refine ⟨k, Nat.le_succ k, Or.inr hk, ?_⟩
         rw [Function.iterate_succ_apply', ih_le hk]

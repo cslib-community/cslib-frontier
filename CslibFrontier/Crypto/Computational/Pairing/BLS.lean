@@ -8,20 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
-public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
+public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID.Marked
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
@@ -32,10 +31,10 @@ import CslibFrontier.Tactic.SuppCases
 This module formalizes the Boneh–Lynn–Shacham (BLS) signature scheme ([BonehShoup2023],
 Section 15.5.1, pp. 627–629) in the random-oracle model, together with:
 
-* `DecodablePairingGroupFamily`: a `PairingGroupFamily` whose first source group `G₀` admits a
-  canonical polynomial-time recognizable encoding (`DecodablePrimeOrderGroupFamily`), enabling
-  native word-level verification that rejects non-canonical group encodings without stand-in
-  validity predicates.
+* `DecodablePairingGroupFamily` (defined in `CslibFrontier.Crypto.Computational.Pairing.Decodable`):
+  a `PairingGroupFamily` whose first source group `G₀` admits a canonical polynomial-time
+  recognizable encoding (`DecodablePrimeOrderGroupFamily`), enabling native word-level verification
+  that rejects non-canonical group encodings without stand-in validity predicates.
 * **Typed BLS (`PairingGroupFamily.blsTypedROMScheme`)**: keys `(α • g₁, α)` for uniform `α`,
   signing `σ := α • H(m)`, and verification `e(H(m), pk) = e(σ, g₁)`, proved correct
   (`blsTypedROMScheme_correct`), uniquely verifiable (`blsTypedROMScheme_unique`, yielding
@@ -49,16 +48,18 @@ Section 15.5.1, pp. 627–629) in the random-oracle model, together with:
   (`wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`).
 
 Notice that `succProbability_eufCmaGame_blsTypedROMScheme_le` bounds a distribution-level reduction
-for an explicit typed call-bounded forger with ideal key generation, so it is a step toward
-Theorem 15.1. The full asymptotic `ROMSignature.EUFCMA` and `ROMSignature.SUFCMA` theorems with
-explicit uniform strict-PPT co-CDH reductions and native key sampling are proved in
+for an explicit typed call-bounded forger with ideal key generation, while
+`succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw` generalizes the exponent distribution
+`expLaw` of `blsBankedReduction` to any law `CloseTo` uniform modulo the group order. The full
+asymptotic `ROMSignature.EUFCMA` and `ROMSignature.SUFCMA` theorems with explicit uniform
+strict-PPT co-CDH reductions and exact law equality are proved in
 `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity`.
 
 ## Main definitions
 
-* `Cslib.Crypto.DecodablePairingGroupFamily`: pairing group family with decodable `G₀`.
 * `Cslib.Crypto.PairingGroupFamily.blsTypedROMScheme`: typed ROM BLS scheme.
-* `Cslib.Crypto.PairingGroupFamily.blsBankedReduction`: presampled Coron co-CDH reduction.
+* `Cslib.Crypto.PairingGroupFamily.blsBankedReduction`: presampled Coron co-CDH reduction
+  parameterized by coin law `coin` and exponent law `expLaw` (defaulting to uniform on `ZMod q`).
 * `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsWordVerify`: native word-level BLS scheme and
@@ -73,6 +74,10 @@ explicit uniform strict-PPT co-CDH reductions and native key sampling are proved
 * `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked`,
   `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le`: quantitative
   Coron co-CDH bound ([BonehShoup2023], Theorem 15.1, eq. (15.9)).
+* `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw`:
+  helper generalizing the exponent law of
+  `succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked` within statistical distance `δ` of
+  uniform (`(Qs + Qro + 1) * δ` loss; library infrastructure, not a source inequality).
 * `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordVerify`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme_correct`,
@@ -92,75 +97,6 @@ namespace Cslib.Crypto
 
 open Probability OracleComp Protocols Protocols.ROMSignature Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
-
-/-! ### Pairing group families with decodable `G₀` -/
-
-/-- A pairing group family whose first source group `G₀` admits a canonical polynomial-time
-recognizable decoder (`DecodablePrimeOrderGroupFamily`), so arbitrary signature bit strings can be
-tested and decoded in polynomial time without external validity stand-ins. -/
-structure DecodablePairingGroupFamily extends PairingGroupFamily where
-  /-- Decode a bit string as an element of `G₀.Carrier d`, returning `none` if the word is not
-  the canonical encoding of any element. -/
-  decode₀ : ∀ d : G₀.Desc, List Bool → Option (G₀.Carrier d)
-  /-- Decoding the encoding of any element recovers it. -/
-  decode₀_encode : ∀ (d : G₀.Desc) (x : G₀.Carrier d), decode₀ d (G₀.encode d x) = some x
-  /-- `decode₀` rejects non-canonical encodings. -/
-  encode_eq_of_decode₀_eq_some :
-    ∀ {d : G₀.Desc} {w : List Bool} {x : G₀.Carrier d}, decode₀ d w = some x → w = G₀.encode d x
-  /-- Testing membership in `Set.range (G₀.encode d)` is computable in polynomial time. -/
-  computableInPolyTime_isElem₀ :
-    ComputableInPolyTime (fun p : G₀.Desc × List Bool => (decode₀ p.1 p.2).isSome)
-      (encProd G₀.encDesc encBits) encBool
-
-namespace DecodablePairingGroupFamily
-
-variable (P : DecodablePairingGroupFamily)
-
-/-- View the first source group of `P` as a `DecodablePrimeOrderGroupFamily`. -/
-@[expose] def toDecodableG₀ : DecodablePrimeOrderGroupFamily where
-  toPrimeOrderGroupFamily := P.G₀
-  decode := P.decode₀
-  decode_encode := P.decode₀_encode
-  encode_eq_of_decode_eq_some := P.encode_eq_of_decode₀_eq_some
-  computableInPolyTime_isElem := P.computableInPolyTime_isElem₀
-
-/-- Boolean group-element membership test on `G₀`: `true` iff `P.decode₀ d w` succeeds. -/
-@[expose] def isElem₀ (p : P.G₀.Desc × List Bool) : Bool :=
-  P.toDecodableG₀.isElem p
-
-@[fun_prop] theorem computableInPolyTime_isElem₀_app {α : Type} {enc : α ↪ List Bool}
-    {d : α → P.G₀.Desc} {w : α → List Bool} (hd : ComputableInPolyTime d enc P.G₀.encDesc)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => P.isElem₀ (d a, w a)) enc encBool :=
-  DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
-
-/-- Build a `DecodablePairingGroupFamily` from a `DecodablePrimeOrderGroupFamily` for `G₀` and
-the remaining pairing components. -/
-abbrev ofDecodable (F₀ : DecodablePrimeOrderGroupFamily)
-    (G₁ GT : F₀.toPrimeOrderGroupFamily.Companion)
-    (pair : ∀ d,
-      F₀.Carrier d →ₗ[ZMod (F₀.order d)] G₁.Carrier d →ₗ[ZMod (F₀.order d)] GT.Carrier d)
-    (pair_generator : ∀ d, pair d (F₀.generator d) (G₁.generator d) = GT.generator d)
-    (pairEncoded : F₀.Desc × List Bool × List Bool → List Bool)
-    (pairEncoded_encode : ∀ d u v,
-      pairEncoded (d, F₀.encode d u, G₁.encode d v) = GT.encode d (pair d u v))
-    (computableInPolyTime_pairEncoded :
-      ComputableInPolyTime pairEncoded (encDescBitsPair F₀.encDesc) encBits) :
-    DecodablePairingGroupFamily where
-  G₀ := F₀.toPrimeOrderGroupFamily
-  G₁ := G₁
-  GT := GT
-  pair := pair
-  pair_generator := pair_generator
-  pairEncoded := pairEncoded
-  pairEncoded_encode := pairEncoded_encode
-  computableInPolyTime_pairEncoded := computableInPolyTime_pairEncoded
-  decode₀ := F₀.decode
-  decode₀_encode := F₀.decode_encode
-  encode_eq_of_decode₀_eq_some := F₀.encode_eq_of_decode_eq_some
-  computableInPolyTime_isElem₀ := F₀.computableInPolyTime_isElem
-
-end DecodablePairingGroupFamily
 
 /-! ### Shared unique-signature helper -/
 
@@ -251,16 +187,6 @@ oracle returning uniform elements of `G₀`. -/
   sign α msg _ := (fun h => α • h) <$> OracleComp.query msg
   verify u msg σ :=
     (fun h => decide (P.pair d h u = P.pair d σ (P.G₁.generator d))) <$> OracleComp.query msg
-
-/-- **Non-degeneracy / unique-pairing rule**: pairing with `g₁` is injective on `G₀`
-(`e(σ₁, g₁) = e(σ₂, g₁) ↔ σ₁ = σ₂`). -/
-theorem pair_right_generator_injective (d : P.G₀.Desc) :
-    Function.Injective (fun σ : P.G₀.Carrier d => P.pair d σ (P.G₁.generator d)) := by
-  intro σ₁ σ₂ h
-  obtain ⟨a₁, rfl⟩ := P.G₀.smul_generator_surjective d σ₁
-  obtain ⟨a₂, rfl⟩ := P.G₀.smul_generator_surjective d σ₂
-  simp only [map_smul, LinearMap.smul_apply, P.pair_generator] at h
-  rw [P.GT.toFamily.smul_generator_injective d h]
 
 /-- **Correctness** of the typed BLS signature scheme: every honest signature verifies. -/
 theorem blsTypedROMScheme_correct (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
@@ -715,16 +641,19 @@ draws the next `(c, ρ)` from `samples` (`(false, 0)` beyond `samples`). Hash qu
         | none => samples.getD count (false, 0)
       if cstar then msig.2 - rhostar • u₀ else 0
 
-/-- Distribution-level banked Coron co-CDH reduction for an arbitrary typed `Forger`. -/
+/-- Distribution-level banked Coron co-CDH reduction for an arbitrary typed `Forger`,
+parameterized by the Bernoulli coin law `coin` and exponent law `expLaw` (defaulting to exact
+uniform on `ZMod (P.G₀.order d)`). -/
 @[expose] noncomputable def blsBankedReduction (d : P.G₀.Desc)
     (A : ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
       (P.G₀.Carrier d))
     (K : ℕ) (coin : PMF Bool)
-    (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d) :
+    (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d)
+    (expLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
     PMF (P.G₀.Carrier d) :=
   A.coins.bind fun s =>
     (PMF.iid coin K).bind fun cs =>
-      (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) K).map fun rhos =>
+      (PMF.iid expLaw K).map fun rhos =>
         let samples := List.ofFn fun i : Fin K => (cs i, rhos i)
         let res := (OracleComp.interpret (P.blsBankedReductionStep d u₀ v₀ samples)
           (A.forge u₁ s)).run ([], false, 0)
@@ -1018,6 +947,54 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked
   rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (by positivity), one_div_mul_eq_div,
     div_le_iff₀ (by positivity)] at hreal
   simpa only [Game.coe_succProbability, mul_comm (2.72 * a)] using hreal
+
+/-- Helper generalizing the exponent law of
+`succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked` to any `expLaw` within statistical
+distance `δ` of uniform on `ZMod (P.G₀.order d)`: incurs `(Qs + Qro + 1) * δ` additional loss
+inside the `2.72 * a` factor (library infrastructure, not a source inequality). -/
+theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
+    (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (A : ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
+      (P.G₀.Carrier d))
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro)
+    (coin : PMF Bool) {a : ℝ} (hcoin : (coin true).toReal = a⁻¹)
+    (ha : (Qs + 1 : ℝ) ≤ a)
+    (expLaw : PMF (ZMod (P.G₀.order d))) {δ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d))) expLaw δ) :
+    (Game.succProbability (ROMSignature.eufCmaGame (P.blsTypedROMScheme d) A) : ℝ) ≤
+      2.72 * a * (Game.succProbability (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← P.blsBankedReduction d A (Qs + Qro + 1) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d) expLaw
+        return decide (z = (α * β) • P.G₀.generator d)) +
+        ((Qs + Qro + 1 : ℕ) : ℝ) * (δ : ℝ)) := by
+  have ha_pos : 0 < a := by linarith [Nat.cast_nonneg (α := ℝ) Qs]
+  have hunif := P.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked
+    d A hA coin hcoin ha
+  have hclose : CloseTo
+      (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← P.blsBankedReduction d A (Qs + Qro + 1) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
+        return decide (z = (α * β) • P.G₀.generator d))
+      (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← P.blsBankedReduction d A (Qs + Qro + 1) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d) expLaw
+        return decide (z = (α * β) • P.G₀.generator d))
+      (((Qs + Qro + 1 : ℕ) * δ : ℝ≥0)) := by
+    simp only [blsBankedReduction, pmf_norm]
+    refine CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun β _ =>
+      CloseTo.bind_right _ fun s _ => CloseTo.bind_right _ fun cs _ => ?_
+    simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul] using
+      (hexp.iid (Qs + Qro + 1)).bind_left _
+  have hadv := Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
+  rw [NNReal.coe_mul, NNReal.coe_natCast] at hadv
+  exact hunif.trans (mul_le_mul_of_nonneg_left hadv (by positivity))
 
 /-- **Quantitative Coron co-CDH bound for typed BLS** ([BonehShoup2023], Theorem 15.1, eq. (15.9),
 p. 629): for any typed call-bounded forger `A` making at most `Qs` signing queries and `Qro` hash

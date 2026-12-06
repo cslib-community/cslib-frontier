@@ -485,7 +485,7 @@ abbrev encFrame : GameTree.Frame (List Bool) ↪ List Bool :=
 
 /-- States of the evaluation, encoded by their fields. -/
 abbrev encEvalState : EvalState α ↪ List Bool :=
-  encProd enc (encProd (encList encFrame) (encOption encNat))
+  encProd enc (encProd (encList encFrame) (encSilentOption encNat))
 
 variable {enc fuel} (hfuel : ComputableInPolyTime fuel enc encUnary)
 include hfuel
@@ -541,7 +541,7 @@ private theorem length_encEvalState_iterate_with_le (a : α) (j : ℕ) :
     have hs' := length_encNat_le_of_le_two_pow hs
     have ha' := length_encNat_le_of_le_two_pow ha
     enc_len [encFrame, hu, hw, GameTree.Frame.total, GameTree.Frame.best] at hs' ha' ⊢
-  have hret : (encOption encNat st.2).length ≤ fuel a + 2 := by
+  have hret : (encSilentOption encNat st.2).length ≤ fuel a + 2 := by
     rcases hst : st.2 with _ | v
     · simp
     · have := length_encNat_le_of_le_two_pow (hgood.value v hst)

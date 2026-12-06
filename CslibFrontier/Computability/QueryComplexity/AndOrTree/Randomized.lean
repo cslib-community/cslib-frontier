@@ -51,7 +51,8 @@ leaves the zero-error randomized complexity is at most `3 ^ k = n ^ (log₄ 3) �
 
 Saks and Wigderson [Saks and Wigderson][SaksWigderson1986] proved the matching lower bound
 `R₀ = Ω(n ^ (log₂ α))` for the NAND tree, so the directional algorithm is optimal up to a
-constant factor. That lower bound is not formalized here.
+constant factor; that lower bound is formalized in
+`CslibFrontier.Computability.QueryComplexity.AndOrTree.SaksWigderson`.
 
 ## Main definitions
 

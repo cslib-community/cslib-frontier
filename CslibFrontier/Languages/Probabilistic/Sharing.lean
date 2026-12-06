@@ -24,6 +24,10 @@ This file defines generic additive secret sharing over any finite commutative gr
   last coordinate so that `∑ i : Fin m, s i = target`.
 - `ProbComp.eval_restrict_sampleAdditiveShares`: for any proper coalition `I ≠ Finset.univ`, the
   marginal distribution of `I`'s shares is uniform on `(i : I) → G` and independent of `target`.
+- `ProbComp.eval_restrict_maskedAdditiveShares`: pairing uniform per-party masks
+  `mask : Fin m → Mask` with additive shares of `target mask` through `e : Mask × G ≃ Share`
+  yields the uniform distribution on `(i : I) → Share` for every proper coalition
+  `I ≠ Finset.univ`.
 - `ProbComp.completeSharesErase` and `ProbComp.eq_eval_sampleAdditiveShares_of_sum_of_map_erase`:
   recovering all `m` shares from the `m - 1` coordinates outside any single party `j₀ : Fin m`,
   used when simulating protocols in which an honest party `j₀` sets its share from the remaining
@@ -46,6 +50,7 @@ This file defines generic additive secret sharing over any finite commutative gr
 - `Cslib.ProbComp.eq_eval_sampleAdditiveShares_of_sum_of_map_init`
 - `Cslib.ProbComp.uniformOfFintype_map_restrict_completeShares`
 - `Cslib.ProbComp.eval_restrict_sampleAdditiveShares`
+- `Cslib.ProbComp.eval_restrict_maskedAdditiveShares`
 - `Cslib.ProbComp.eval_sampleAdditiveShares_two`
 - `Cslib.ProbComp.eval_uniform_pi_sum_eq_bind_sampleAdditiveShares`
 - `Cslib.ProbComp.eval_sampleAdditiveShares_eq_map_completeSharesErase`
@@ -216,6 +221,36 @@ theorem eval_restrict_sampleAdditiveShares {m : ℕ} [NeZero m]
       PMF.uniformOfFintype ((i : I) → G) := by
   rw [sampleAdditiveShares, eval_map, eval_uniform, PMF.map_comp]
   exact uniformOfFintype_map_restrict_completeShares I hI target
+
+/-- For every proper coalition `I ≠ Finset.univ`, sampling uniform per-party masks
+`mask : Fin m → Mask` and additive shares `s` of `target mask` in a finite commutative group `G`,
+and packing each party's pair `(mask i, s i)` through an equivalence `e : Mask × G ≃ Share`, yields
+the uniform distribution on `(i : I) → Share` after restricting to `I`. -/
+theorem eval_restrict_maskedAdditiveShares {m : ℕ}
+    {Mask G Share : Type} [Fintype Mask] [Nonempty Mask] [AddCommGroup G] [Fintype G]
+    [Fintype Share] [Nonempty Share] (I : Finset (Fin m)) (hI : I ≠ Finset.univ)
+    (target : (Fin m → Mask) → G) (e : Mask × G ≃ Share) :
+    ((PMF.uniformOfFintype (Fin m → Mask)).bind fun mask =>
+      (ProbComp.eval (sampleAdditiveShares m (target mask))).map fun s i =>
+        e (mask i, s i)).map I.restrict =
+      PMF.uniformOfFintype ((i : I) → Share) := by
+  obtain ⟨j₀, _⟩ := not_forall.mp (mt Finset.eq_univ_iff_forall.mpr hI)
+  have : NeZero m := ⟨Nat.ne_of_gt j₀.pos⟩
+  rw [PMF.map_bind]
+  have hs : ∀ mask : Fin m → Mask,
+      ((ProbComp.eval (sampleAdditiveShares m (target mask))).map fun s i =>
+        e (mask i, s i)).map I.restrict =
+      (PMF.uniformOfFintype ((i : I) → G)).map fun sI i => e (I.restrict mask i, sI i) := by
+    intro mask
+    rw [PMF.map_comp, ← eval_restrict_sampleAdditiveShares I hI (target mask), PMF.map_comp]
+    rfl
+  simp_rw [hs]
+  rw [PMF.uniformOfFintype_pi_bind_restrict (π := fun _ => Mask) I (fun maskI =>
+    (PMF.uniformOfFintype ((i : I) → G)).map fun sI i => e (maskI i, sI i)),
+    PMF.uniformOfFintype_bind_map]
+  exact PMF.uniformOfFintype_map_equiv
+    ((Equiv.arrowProdEquivProdArrow I (fun _ => Mask) (fun _ => G)).symm.trans
+      (Equiv.piCongrRight fun _ => e))
 
 /-- For two parties, `sampleAdditiveShares 2 target` samples a uniform first share `u₀` and sets
 the second share to `target - u₀`. -/
