@@ -112,6 +112,7 @@ import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.FractionalBlockSensitivity
+import CslibFrontierResults.Entries.QAC0Depth2Parity
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.AgnosticMistakeLowerBound
