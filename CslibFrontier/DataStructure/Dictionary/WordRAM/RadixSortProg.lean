@@ -8,19 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Realization.Basic
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
+public import CslibFrontier.Algorithms.WordRAM.CountingSort
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-import CslibFrontier.Foundations.Data.List.Perm
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Ring
@@ -34,7 +30,6 @@ with `Realizes .exact` (`work = 0`) and `Memory.FramedTriple` guarantees.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.countingSortPass`: pure stable bucket pass.
 * `Cslib.DataStructure.Dictionary.WordRAM.radixSortPasses`: iterated radix sort passes.
 * `Cslib.DataStructure.Dictionary.WordRAM.RadixSortEnv`,
   `Cslib.DataStructure.Dictionary.WordRAM.KeyArrayEnv`: Word-RAM environment structures.
@@ -67,47 +62,18 @@ public section
 namespace Cslib.DataStructure.Dictionary.WordRAM
 
 open Cslib.WordRAM Cslib.WordRAM.Realization
+open Cslib.Algorithms.WordRAM
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 
 /-! ## Pure Counting Sort and LSD Radix Sort Specification -/
 
-/-- One stable counting-sort pass over `xs : List (ℕ × ℕ)` grouping by digit `d x.1 < R`. -/
-@[expose] def countingSortPass (R : ℕ) (d : ℕ → ℕ) (xs : List (ℕ × ℕ)) : List (ℕ × ℕ) :=
-  (List.range R).flatMap fun b => xs.filter fun x => d x.1 == b
-
 /-- `passes` rounds of LSD radix sort extracting `rB`-bit digits from LSB to MSB. -/
 @[expose] def radixSortPasses (rB : ℕ) : ℕ → List (ℕ × ℕ) → List (ℕ × ℕ)
   | 0, xs => xs
   | p + 1, xs =>
-      countingSortPass (2 ^ rB) (fun k => (k / 2 ^ (p * rB)) % 2 ^ rB) (radixSortPasses rB p xs)
-
-private theorem countingSortPass_eq_decide (R : ℕ) (d : ℕ → ℕ) (xs : List (ℕ × ℕ)) :
-    countingSortPass R d xs =
-      (List.range R).flatMap fun b => xs.filter fun x => decide (d x.1 = b) := by
-  simp only [countingSortPass]
-  refine congrArg (fun f => (List.range R).flatMap f) (funext fun b => ?_)
-  refine List.filter_congr fun x _ => ?_
-  by_cases h : d x.1 = b <;> simp [h]
-
-private theorem countingSortPass_perm {R : ℕ} {d : ℕ → ℕ} {xs : List (ℕ × ℕ)}
-    (hd : ∀ x ∈ xs, d x.1 < R) : (countingSortPass R d xs).Perm xs := by
-  have hcover : ∀ x ∈ xs, d x.1 ∈ List.range R := fun x hx => List.mem_range.mpr (hd x hx)
-  rw [countingSortPass_eq_decide]
-  exact List.flatMap_filter_key_perm (fun x : ℕ × ℕ => d x.1) List.nodup_range hcover
-
-private theorem countingSortPass_stable {R : ℕ} {d : ℕ → ℕ} {Rel : ℕ × ℕ → ℕ × ℕ → Prop}
-    {xs : List (ℕ × ℕ)} (hRel : xs.Pairwise Rel) :
-    (countingSortPass R d xs).Pairwise
-      (fun x y => d x.1 < d y.1 ∨ (d x.1 = d y.1 ∧ Rel x y)) := by
-  rw [countingSortPass, List.pairwise_flatMap]
-  refine ⟨fun b _ => ?_, ?_⟩
-  · refine List.Pairwise.imp_of_mem (fun {x y} hx hy hr => ?_) (hRel.filter _)
-    simp only [List.mem_filter, beq_iff_eq] at hx hy
-    exact Or.inr ⟨hx.2.trans hy.2.symm, hr⟩
-  · refine List.Pairwise.imp (fun {b₁ b₂} hb x hx y hy => ?_) List.pairwise_lt_range
-    simp only [List.mem_filter, beq_iff_eq] at hx hy
-    exact Or.inl (by omega)
+      countingSortPure (2 ^ rB) (fun x : ℕ × ℕ => (x.1 / 2 ^ (p * rB)) % 2 ^ rB)
+        (radixSortPasses rB p xs)
 
 private theorem mod_pow_succ_mul (k rB p : ℕ) :
     k % 2 ^ ((p + 1) * rB) =
@@ -148,8 +114,10 @@ private theorem radixSortPasses_perm_and_mod (rB passes : ℕ) (xs : List (ℕ �
   | succ p ih =>
     obtain ⟨hperm, hpair⟩ := ih
     let d : ℕ → ℕ := fun k => (k / 2 ^ (p * rB)) % 2 ^ rB
-    refine ⟨(countingSortPass_perm fun x _ => Nat.mod_lt _ (Nat.two_pow_pos rB)).trans hperm, ?_⟩
-    refine List.Pairwise.imp (fun {a b} hab => ?_) (countingSortPass_stable hpair)
+    refine ⟨(countingSortPure_perm (2 ^ rB) (fun x : ℕ × ℕ => d x.1) _
+      fun x _ => Nat.mod_lt _ (Nat.two_pow_pos rB)).trans hperm, ?_⟩
+    refine List.Pairwise.imp (fun {a b} hab => ?_)
+      (countingSortPure_stable (2 ^ rB) (fun x : ℕ × ℕ => d x.1) hpair)
     rw [mod_pow_succ_mul a.1 rB p, mod_pow_succ_mul b.1 rB p]
     have hlt : a.1 % 2 ^ (p * rB) < 2 ^ (p * rB) := Nat.mod_lt _ (Nat.two_pow_pos _)
     rcases hab with hlt_d | ⟨heq_d, hle_m⟩
@@ -164,15 +132,14 @@ private theorem radixSortPasses_perm_and_mod (rB passes : ℕ) (xs : List (ℕ �
 
 /-- `radixSortPasses rB passes xs` permutes `xs` and sorts pairs in nondecreasing key order when
 all keys have at most `passes * rB` bits. -/
-theorem radixSortPasses_perm_and_sorted {rB passes kB : ℕ} (xs : List (ℕ × ℕ))
-    (hk : kB ≤ passes * rB) (hb : ∀ x ∈ xs, x.1 < 2 ^ kB) :
+theorem radixSortPasses_perm_and_sorted {rB passes : ℕ} (xs : List (ℕ × ℕ))
+    (hb : ∀ x ∈ xs, x.1 < 2 ^ (passes * rB)) :
     (radixSortPasses rB passes xs).Perm xs ∧
       (radixSortPasses rB passes xs).Pairwise (fun a b => a.1 ≤ b.1) := by
   obtain ⟨hp, hm⟩ := radixSortPasses_perm_and_mod rB passes xs
   refine ⟨hp, List.Pairwise.imp_of_mem (fun {a b} ha hbm hle => ?_) hm⟩
-  have hpow : 2 ^ kB ≤ 2 ^ (passes * rB) := Nat.pow_le_pow_right two_pos hk
-  have ha' : a.1 < 2 ^ (passes * rB) := (hb a (hp.subset ha)).trans_le hpow
-  have hb' : b.1 < 2 ^ (passes * rB) := (hb b (hp.subset hbm)).trans_le hpow
+  have ha' : a.1 < 2 ^ (passes * rB) := hb a (hp.subset ha)
+  have hb' : b.1 < 2 ^ (passes * rB) := hb b (hp.subset hbm)
   rwa [Nat.mod_eq_of_lt ha', Nat.mod_eq_of_lt hb'] at hle
 
 /-- A duplicate-free sorted permutation of pairs `(x.1, f x)` for `x ∈ S` recovers the canonical
@@ -337,8 +304,6 @@ end RadixSortEnv
 structure RadixSortValid (w : ℕ) (e : RadixSortEnv) (s : Memory.State) : Prop where
   /-- Machine word width matches `w`. -/
   w_eq : e.w = w
-  /-- Machine word width is positive. -/
-  w_pos : 0 < w
   /-- Key bit-width fits in a machine word. -/
   keyBits_le : e.keyBits ≤ w
   /-- Value bit-width fits in a machine word. -/
@@ -442,9 +407,13 @@ def hasAdjDupProg (e : KeyArrayEnv) : Memory.Prog ℕ :=
 
 /-! ## Radix Sort Verification -/
 
+private theorem RadixSortValid.w_pos {w : ℕ} {e : RadixSortEnv} {s : Memory.State}
+    (hv : RadixSortValid w e s) : 0 < w :=
+  Nat.zero_lt_of_lt hv.radBits_lt
+
 private theorem RadixSortValid.swap {w : ℕ} {e : RadixSortEnv} {s : Memory.State}
     (hv : RadixSortValid w e s) : RadixSortValid w e.swap s := by
-  refine ⟨hv.w_eq, hv.w_pos, hv.keyBits_le, hv.valBits_le, hv.radBits_lt, hv.cntBits_le,
+  refine ⟨hv.w_eq, hv.keyBits_le, hv.valBits_le, hv.radBits_lt, hv.cntBits_le,
     hv.len_lt, hv.cntWords_eq, fun a ha => hv.work_lt a ?_, ?_⟩
   · simp only [RadixSortEnv.workReg, RadixSortEnv.swap, RadixSortEnv.keysReg,
       RadixSortEnv.tmpKeysReg, RadixSortEnv.valsReg, RadixSortEnv.tmpValsReg,
@@ -482,29 +451,15 @@ private theorem RadixSortValid.bounds {w : ℕ} {e : RadixSortEnv} {s : Memory.S
     e.cntBase + e.cntWords ≤ s.frontier := by
   have hw := hv.w_eq
   have hreg (b k : ℕ) (hsub : e.reg b k ⊆ e.workReg) :
-      b + packedWords e.len k w ≤ s.frontier := by
-    by_contra hgt
-    have hm : b + packedWords e.len k w - 1 ∈ e.reg b k := by
-      simp only [RadixSortEnv.reg, hw, Set.mem_Ico]
-      have : 0 < packedWords e.len k w := by simp [packedWords]
-      omega
-    have := hv.work_lt _ (hsub hm)
-    omega
+      b + packedWords e.len k w ≤ s.frontier :=
+    packedWords_add_le_of_subset (fun _ hm => hsub (by simpa [RadixSortEnv.reg, hw] using hm))
+      hv.work_lt
   refine ⟨hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.keysReg, h]),
     hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.tmpKeysReg, h]),
     fun hvB => hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.valsReg, hvB, h]),
     fun hvB =>
       hreg _ _ (fun _ h => by simp [RadixSortEnv.workReg, RadixSortEnv.tmpValsReg, hvB, h]),
-    ?_⟩
-  by_contra hgt
-  have hm : e.cntBase + e.cntWords - 1 ∈ e.cntReg := by
-    simp only [RadixSortEnv.cntReg, Set.mem_Ico]
-    have : 0 < e.cntWords := by
-      rw [hv.cntWords_eq]
-      simp [packedWords]
-    omega
-  have := hv.work_lt _ (Or.inr hm)
-  omega
+    ico_add_le_of_subset (hv.cntWords_eq ▸ by simp [packedWords]) (fun _ h => Or.inr h) hv.work_lt⟩
 
 private theorem RadixSortValid.of_frontier {w : ℕ} {e : RadixSortEnv} {s t : Memory.State}
     (hv : RadixSortValid w e s) (hfr : t.frontier = s.frontier) : RadixSortValid w e t :=
@@ -513,19 +468,6 @@ private theorem RadixSortValid.of_frontier {w : ℕ} {e : RadixSortEnv} {s t : M
 private theorem digit_eq (k sh radBits : ℕ) :
     (k >>> sh) &&& ((1 <<< radBits) - 1) = (k / 2 ^ sh) % 2 ^ radBits := by
   rw [Nat.one_shiftLeft, Nat.shiftRight_eq_div_pow, Nat.and_two_pow_sub_one_eq_mod]
-
-private theorem readPacked_zero_bits (b w : ℕ) (m : ℕ → ℕ) (i : ℕ) :
-    readPacked b 0 w m i = 0 :=
-  Nat.lt_one_iff.mp (by simpa using readPacked_lt b 0 w m i)
-
-private theorem readPacked_writePacked_ico_disjoint {br Nr kr bw Nw kw w ir iw val : ℕ}
-    {m : ℕ → ℕ} (hw : 0 < w) (hir : ir < Nr) (hiw : iw < Nw)
-    (hd : Disjoint (Set.Ico br (br + packedWords Nr kr w))
-      (Set.Ico bw (bw + packedWords Nw kw w))) :
-    readPacked br kr w (writePacked bw kw w m iw val) ir = readPacked br kr w m ir :=
-  readPacked_congr hw (fun _ ⟨ha1, ha2⟩ =>
-    writePacked_outside hw m hiw val fun hb =>
-      Set.disjoint_left.mp hd ⟨ha1, ha2⟩ hb) hir
 
 private theorem extractPairs_congr {kb vb kB vB w len : ℕ} {m₁ m₂ : ℕ → ℕ}
     (hk : ∀ a ∈ Set.Ico kb (kb + packedWords len kB w), m₁ a = m₂ a)
@@ -544,7 +486,7 @@ private def countStepSafe (w : ℕ) (x : (RadixSortEnv × ℕ) × ℕ) (s : Memo
   let e := x.1.1
   let sh := x.1.2
   let i := x.2
-  RadixSortValid w e s ∧ Fits w sh ∧ i < e.len ∧
+  RadixSortValid w e s ∧ i < e.len ∧
     readPacked e.cntBase e.cntBits w s.mem
       ((readPacked e.keysBase e.keyBits w s.mem i >>> sh) &&& ((1 <<< e.radBits) - 1)) < e.len
 
@@ -559,27 +501,9 @@ private def scatterStepSafe (w : ℕ) (x : (RadixSortEnv × ℕ) × ℕ) (s : Me
   let e := x.1.1
   let sh := x.1.2
   let i := x.2
-  RadixSortValid w e s ∧ Fits w sh ∧ i < e.len ∧
+  RadixSortValid w e s ∧ i < e.len ∧
     readPacked e.cntBase e.cntBits w s.mem
       ((readPacked e.keysBase e.keyBits w s.mem i >>> sh) &&& ((1 <<< e.radBits) - 1)) < e.len
-
-private theorem framedTriple_readPacked0 {w base N k idx : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hidx : idx < N) (ha : base + packedWords N k w ≤ s.frontier) :
-    Memory.FramedTriple w s (readPackedGenProg (((base, 0), k, w), idx)) 2 ∅
-      fun r t' => r = readPacked base k w s.mem idx ∧ t' = s :=
-  (framedTriple_readPackedGen hw hidx (by simpa only [Nat.add_zero] using ha)).mono le_rfl
-    fun _ _ h => by simpa only [Nat.add_zero] using h
-
-private theorem framedTriple_writePacked0 {w base N k idx val : ℕ} {S : Set ℕ} {s : Memory.State}
-    (hw : 0 < w) (hkw : k ≤ w) (hidx : idx < N) (hwf : Memory.WellFormed w s)
-    (ha : base + packedWords N k w ≤ s.frontier)
-    (hsub : Set.Ico base (base + packedWords N k w) ⊆ S) :
-    Memory.FramedTriple w s (writePackedGenProg ((((base, 0), k, w), idx), val)) 4 S
-      fun _ t' => True ∧
-        t' = { mem := writePacked base k w s.mem idx val, frontier := s.frontier } :=
-  (framedTriple_writePackedGen hw hkw hidx hwf (by simpa only [Nat.add_zero] using ha)
-    (by simpa only [Nat.add_zero] using hsub)).mono le_rfl
-    fun _ _ h => by simpa only [Nat.add_zero] using h
 
 private theorem rad_read_key_cnt {w k b₀ : ℕ} {e : RadixSortEnv} {t : Memory.State}
     (hk : k < e.len) (hb₀ : b₀ < 2 ^ e.radBits) (hv : RadixSortValid w e t) :
@@ -633,7 +557,7 @@ private theorem countStep_spec {w sh k : ℕ} {e : RadixSortEnv} {t : Memory.Sta
   · rw [ite_eq_right heqb, readPacked_writePacked_of_ne hv.w_pos _ heqb]
 
 private theorem countingPass_count_spec {w sh : ℕ} {e : RadixSortEnv} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hv : RadixSortValid w e s) (hsh : Fits w sh)
+    (hwf : Memory.WellFormed w s) (hv : RadixSortValid w e s)
     (hzero : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w s.mem b = 0) :
     let xs := extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s.mem
     let d : ℕ → ℕ := fun k => (k / 2 ^ sh) % 2 ^ e.radBits
@@ -641,14 +565,14 @@ private theorem countingPass_count_spec {w sh : ℕ} {e : RadixSortEnv} {s : Mem
     Memory.FramedTriple w s (iterate countStepProg (e, sh) e.len 0) (8 * e.len) e.cntReg
       fun _ t => t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
         ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
-          (xs.filter fun x => d x.1 == b).length := by
+          (xs.filter fun x => decide (d x.1 = b)).length := by
   intro xs d
   have hdj := hv.disj_pairs
   have hw := hv.w_eq
   let inv (k idx : ℕ) (t : Memory.State) : Prop :=
     idx = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
     ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
-      ((xs.take k).filter fun x => d x.1 == b).length
+      ((xs.take k).filter fun x => decide (d x.1 = b)).length
   refine Memory.FramedTriple.iterate (safe := countStepSafe) inv
     ⟨rfl, rfl, hwf, fun b hb => by simp [hzero b hb]⟩
     (fun k hk idx t ⟨hidx, htfr, hwt, hcnt⟩ hmod => ?_)
@@ -670,16 +594,16 @@ private theorem countingPass_count_spec {w sh : ℕ} {e : RadixSortEnv} {s : Mem
     simp [b₀, xs, extractPairs, d]
   have hcnt_lt : readPacked e.cntBase e.cntBits w t.mem b₀ + 1 ≤ e.len := by
     rw [hcnt _ hbx]
-    have hlen : ((xs.take (k + 1)).filter fun x => d x.1 == b₀).length ≤ xs.length :=
+    have hlen : ((xs.take (k + 1)).filter fun x => decide (d x.1 = b₀)).length ≤ xs.length :=
       (List.length_filter_le _ _).trans (List.length_take_le' _ _)
     rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some,
       List.filter_append] at hlen
-    simp only [b₀, List.filter_cons, beq_self_eq_true, List.filter_nil, ↓reduceIte,
+    simp only [b₀, List.filter_cons, decide_true, List.filter_nil, ↓reduceIte,
       List.length_append, List.length_singleton, hxs_len] at hlen
     exact hlen
   have hb_dig : (readPacked e.keysBase e.keyBits w t.mem k >>> sh) &&& ((1 <<< e.radBits) - 1) =
       b₀ := by rw [digit_eq, hb₀_eq]
-  refine ⟨⟨hv.of_frontier htfr, hsh, hk,
+  refine ⟨⟨hv.of_frontier htfr, hk,
     by
       dsimp only [countStepSafe]
       rw [hb_dig]
@@ -691,7 +615,7 @@ private theorem countingPass_count_spec {w sh : ℕ} {e : RadixSortEnv} {s : Mem
   by_cases heqb : b = b₀
   · subst heqb
     simp [b₀, hcnt _ hbx]
-  · simp [b₀, heqb, Ne.symm heqb, beq_iff_eq, hcnt b hb]
+  · simp [b₀, heqb, Ne.symm heqb, hcnt b hb]
 
 private theorem countingPass_prefix_spec {w : ℕ} {e : RadixSortEnv} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hv : RadixSortValid w e s)
@@ -1008,68 +932,74 @@ private theorem scatterStep_withVal_spec {w sh k pos : ℕ} {e : RadixSortEnv} {
 private theorem scatter_inv_cnt {w sh k : ℕ} {e : RadixSortEnv} {t t' : Memory.State}
     {xs : List (ℕ × ℕ)} (hk : k < e.len) (hxs : xs.length = e.len)
     (hcnt : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
-      (∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-      ((xs.take k).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length)
+      (∑ u ∈ Finset.range b,
+        (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) +
+      ((xs.take k).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length)
     (hcnt' : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t'.mem b =
       if b = (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits
       then (∑ u ∈ Finset.range ((xs[k].1 / 2 ^ sh) % 2 ^ e.radBits),
-          (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
+          (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) +
         ((xs.take k).filter fun x =>
-          (x.1 / 2 ^ sh) % 2 ^ e.radBits == (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits).length + 1
+          decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits =
+            (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits)).length + 1
       else readPacked e.cntBase e.cntBits w t.mem b) :
     ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t'.mem b =
-      (∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-      ((xs.take (k + 1)).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length := by
+      (∑ u ∈ Finset.range b,
+        (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) +
+      ((xs.take (k + 1)).filter fun x =>
+        decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length := by
   intro b hb
   rw [hcnt' b hb, List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some,
     List.filter_append]
   by_cases heqb : b = (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits
   · rw [ite_eq_left heqb, heqb]
     simp [Nat.add_assoc]
-  · have hbeq : ((xs[k].1 / 2 ^ sh) % 2 ^ e.radBits == b) = false := beq_false_of_ne (Ne.symm heqb)
+  · have hbeq : decide ((xs[k].1 / 2 ^ sh) % 2 ^ e.radBits = b) = false :=
+      decide_eq_false (Ne.symm heqb)
     rw [ite_eq_right heqb, hcnt b hb]
     simp [hbeq]
 
 private theorem scatter_inv_out {w sh k : ℕ} {e : RadixSortEnv} {t t' : Memory.State}
     {xs : List (ℕ × ℕ)} (hk : k < e.len) (hxs : xs.length = e.len)
     (hout : ∀ b < 2 ^ e.radBits, ∀ j (hj : j < ((xs.take k).filter fun x =>
-        (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length),
+        decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length),
       (readPacked e.tmpKeysBase e.keyBits w t.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j),
+        ((∑ u ∈ Finset.range b,
+          (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j),
        readPacked e.tmpValsBase e.valBits w t.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j)) =
-        ((xs.take k).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b)[j]'hj)
+        ((∑ u ∈ Finset.range b,
+          (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j)) =
+        ((xs.take k).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b))[j]'hj)
     (hsum_all : ∑ u ∈ Finset.range (2 ^ e.radBits),
-      (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length = e.len)
+      (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length = e.len)
     (hout' : ∀ j < e.len, (readPacked e.tmpKeysBase e.keyBits w t'.mem j,
         readPacked e.tmpValsBase e.valBits w t'.mem j) =
       if j = (∑ u ∈ Finset.range ((xs[k].1 / 2 ^ sh) % 2 ^ e.radBits),
-          (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
+          (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) +
         ((xs.take k).filter fun x =>
-          (x.1 / 2 ^ sh) % 2 ^ e.radBits == (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits).length
+          decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits)).length
       then xs[k] else
         (readPacked e.tmpKeysBase e.keyBits w t.mem j,
          readPacked e.tmpValsBase e.valBits w t.mem j)) :
     ∀ b < 2 ^ e.radBits, ∀ j (hj : j < ((xs.take (k + 1)).filter fun x =>
-        (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length),
+        decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length),
       (readPacked e.tmpKeysBase e.keyBits w t'.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j),
+        ((∑ u ∈ Finset.range b,
+          (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j),
        readPacked e.tmpValsBase e.valBits w t'.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j)) =
-        ((xs.take (k + 1)).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b)[j]'hj := by
+        ((∑ u ∈ Finset.range b,
+          (xs.filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j)) =
+        ((xs.take (k + 1)).filter fun x =>
+          decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b))[j]'hj := by
   intro b hb j hj
   let d (n : ℕ) := (n / 2 ^ sh) % 2 ^ e.radBits
-  let bucket (u : ℕ) := xs.filter fun x => d x.1 == u
+  let bucket (u : ℕ) := xs.filter fun x => decide (d x.1 = u)
   let pref (u : ℕ) := ∑ v ∈ Finset.range u, (bucket v).length
   let b₀ := d xs[k].1
   have hb₀ : b₀ < 2 ^ e.radBits := Nat.mod_lt _ (Nat.two_pow_pos _)
-  let pos := pref b₀ + ((xs.take k).filter fun x => d x.1 == b₀).length
-  have htake_succ : ((xs.take (k + 1)).filter fun x => d x.1 == b₀) =
-      ((xs.take k).filter fun x => d x.1 == b₀) ++ [xs[k]] := by
+  let pos := pref b₀ + ((xs.take k).filter fun x => decide (d x.1 = b₀)).length
+  have htake_succ : ((xs.take (k + 1)).filter fun x => decide (d x.1 = b₀)) =
+      ((xs.take k).filter fun x => decide (d x.1 = b₀)) ++ [xs[k]] := by
     rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some,
       List.filter_append]
     simp [b₀]
@@ -1085,22 +1015,22 @@ private theorem scatter_inv_out {w sh k : ℕ} {e : RadixSortEnv} {t t' : Memory
   rw [hout' _ hpref_le]
   by_cases heqb : b = b₀
   · have hget := List.getElem_of_eq (show ((xs.take (k + 1)).filter fun x =>
-        (x.1 / 2 ^ sh) % 2 ^ e.radBits == b) =
-        ((xs.take k).filter fun x => d x.1 == b₀) ++ [xs[k]] from by
+        decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)) =
+        ((xs.take k).filter fun x => decide (d x.1 = b₀)) ++ [xs[k]] from by
       simpa [heqb, d] using htake_succ) hj
     rw [hget]
-    by_cases heqj : j = ((xs.take k).filter fun x => d x.1 == b₀).length
+    by_cases heqj : j = ((xs.take k).filter fun x => decide (d x.1 = b₀)).length
     · simp [heqb, heqj, pref, bucket, d, b₀]
-    · have hj' : j < ((xs.take k).filter fun x => d x.1 == b₀).length :=
+    · have hj' : j < ((xs.take k).filter fun x => decide (d x.1 = b₀)).length :=
         Nat.lt_of_le_of_ne (Nat.le_of_lt_succ (by simpa [heqb, d, htake_succ] using hj)) heqj
       simp only [heqb, pref, bucket, d, hout b₀ hb₀ j hj', List.getElem_append_left hj']
       simp [heqj, d, b₀]
-  · have htake_eq : ((xs.take (k + 1)).filter fun x => d x.1 == b) =
-        ((xs.take k).filter fun x => d x.1 == b) := by
+  · have htake_eq : ((xs.take (k + 1)).filter fun x => decide (d x.1 = b)) =
+        ((xs.take k).filter fun x => decide (d x.1 = b)) := by
       rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some,
         List.filter_append]
       simp [d, show xs[k].1 / 2 ^ sh % 2 ^ e.radBits ≠ b from Ne.symm heqb]
-    have hj' : j < ((xs.take k).filter fun x => d x.1 == b).length := by
+    have hj' : j < ((xs.take k).filter fun x => decide (d x.1 = b)).length := by
       simpa only [d, ← htake_eq] using hj
     have hne : pref b + j ≠ pos := by
       have hjb : j < (bucket b).length :=
@@ -1111,7 +1041,7 @@ private theorem scatter_inv_out {w sh k : ℕ} {e : RadixSortEnv} {t t' : Memory
       · have := hsum (b + 1) b₀ hlt
         omega
       · have := hsum (b₀ + 1) b hgt
-        have hlen_succ : ((xs.take (k + 1)).filter fun x => d x.1 == b₀).length ≤
+        have hlen_succ : ((xs.take (k + 1)).filter fun x => decide (d x.1 = b₀)).length ≤
             (bucket b₀).length :=
           List.Sublist.length_le ((List.take_sublist (k + 1) xs).filter _)
         simp only [htake_succ, List.length_append, List.length_singleton] at hlen_succ
@@ -1121,57 +1051,8 @@ private theorem scatter_inv_out {w sh k : ℕ} {e : RadixSortEnv} {t t' : Memory
     rw [ite_eq_right hne, hout b hb j hj']
     exact List.getElem_of_eq htake_eq.symm _
 
-private theorem scatter_inv_step {w sh k : ℕ} {e : RadixSortEnv} {s t t' : Memory.State}
-    {xs : List (ℕ × ℕ)} (hk : k < e.len) (hxs : xs.length = e.len) (htfr : t.frontier = s.frontier)
-    (hcnt : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
-      (∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-      ((xs.take k).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length)
-    (hout : ∀ b < 2 ^ e.radBits, ∀ j (hj : j < ((xs.take k).filter fun x =>
-        (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length),
-      (readPacked e.tmpKeysBase e.keyBits w t.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j),
-       readPacked e.tmpValsBase e.valBits w t.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j)) =
-        ((xs.take k).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b)[j]'hj)
-    (hsum_all : ∑ u ∈ Finset.range (2 ^ e.radBits),
-      (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length = e.len)
-    {r : ℕ} (hr : r = k + 1) (ht'fr : t'.frontier = t.frontier) (hwt' : Memory.WellFormed w t')
-    (hcnt' : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t'.mem b =
-      if b = (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits
-      then (∑ u ∈ Finset.range ((xs[k].1 / 2 ^ sh) % 2 ^ e.radBits),
-          (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-        ((xs.take k).filter fun x =>
-          (x.1 / 2 ^ sh) % 2 ^ e.radBits == (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits).length + 1
-      else readPacked e.cntBase e.cntBits w t.mem b)
-    (hout' : ∀ j < e.len, (readPacked e.tmpKeysBase e.keyBits w t'.mem j,
-        readPacked e.tmpValsBase e.valBits w t'.mem j) =
-      if j = (∑ u ∈ Finset.range ((xs[k].1 / 2 ^ sh) % 2 ^ e.radBits),
-          (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-        ((xs.take k).filter fun x =>
-          (x.1 / 2 ^ sh) % 2 ^ e.radBits == (xs[k].1 / 2 ^ sh) % 2 ^ e.radBits).length
-      then xs[k] else
-        (readPacked e.tmpKeysBase e.keyBits w t.mem j,
-         readPacked e.tmpValsBase e.valBits w t.mem j)) :
-    r = k + 1 ∧ t'.frontier = s.frontier ∧ Memory.WellFormed w t' ∧
-    (∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t'.mem b =
-      (∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-      ((xs.take (k + 1)).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length) ∧
-    (∀ b < 2 ^ e.radBits, ∀ j (hj : j < ((xs.take (k + 1)).filter fun x =>
-        (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length),
-      (readPacked e.tmpKeysBase e.keyBits w t'.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j),
-       readPacked e.tmpValsBase e.valBits w t'.mem
-        ((∑ u ∈ Finset.range b, (xs.filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
-          j)) =
-        ((xs.take (k + 1)).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b)[j]'hj) :=
-  ⟨hr, ht'fr.trans htfr, hwt', scatter_inv_cnt hk hxs hcnt hcnt',
-    scatter_inv_out hk hxs hout hsum_all hout'⟩
-
 private theorem countingPass_scatter_step {w sh k : ℕ} {e : RadixSortEnv}
-    {s t : Memory.State} (hv : RadixSortValid w e s) (hsh : Fits w sh)
+    {s t : Memory.State} (hv : RadixSortValid w e s)
     {s₀Mem : ℕ → ℕ}
     (hkeys : ∀ a ∈ e.keysReg, s.mem a = s₀Mem a)
     (hvals : ∀ a ∈ e.valsReg, s.mem a = s₀Mem a)
@@ -1179,46 +1060,48 @@ private theorem countingPass_scatter_step {w sh k : ℕ} {e : RadixSortEnv}
     (hmod : Memory.Modifies (e.tmpKeysReg ∪ e.tmpValsReg ∪ e.cntReg) s t)
     (hcnt : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
       (∑ u ∈ Finset.range b, ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len
-        s₀Mem).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
+        s₀Mem).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) +
       (((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem).take k).filter
-        fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length)
+        fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length)
     (hout : ∀ b < 2 ^ e.radBits, ∀ j (hj : j < (((extractPairs e.keysBase e.valsBase e.keyBits
         e.valBits w e.len s₀Mem).take k).filter fun x =>
-          (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length),
+          decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length),
       (readPacked e.tmpKeysBase e.keyBits w t.mem
         ((∑ u ∈ Finset.range b, ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len
-          s₀Mem).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) + j),
+          s₀Mem).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j),
        readPacked e.tmpValsBase e.valBits w t.mem
         ((∑ u ∈ Finset.range b, ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len
-          s₀Mem).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) + j)) =
+          s₀Mem).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j)) =
         (((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem).take k).filter
-          fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b)[j]'hj)
+          fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b))[j]'hj)
     (hsum_all : ∑ u ∈ Finset.range (2 ^ e.radBits),
       ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem).filter
-        fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length = e.len) :
+        fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length = e.len) :
     scatterStepSafe w ((e, sh), k) t ∧
     Memory.FramedTriple w t (scatterStepProg ((e, sh), k)) 18
       (e.tmpKeysReg ∪ e.tmpValsReg ∪ e.cntReg) fun r t' =>
         r = k + 1 ∧ t'.frontier = s.frontier ∧ Memory.WellFormed w t' ∧
         (∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t'.mem b =
           (∑ u ∈ Finset.range b, ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len
-            s₀Mem).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) +
+            s₀Mem).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) +
           (((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem).take
-            (k + 1)).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length) ∧
+            (k + 1)).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length) ∧
         (∀ b < 2 ^ e.radBits, ∀ j (hj : j < (((extractPairs e.keysBase e.valsBase e.keyBits
             e.valBits w e.len s₀Mem).take (k + 1)).filter fun x =>
-              (x.1 / 2 ^ sh) % 2 ^ e.radBits == b).length),
+              decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b)).length),
           (readPacked e.tmpKeysBase e.keyBits w t'.mem
             ((∑ u ∈ Finset.range b, ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w
-              e.len s₀Mem).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) + j),
+              e.len s₀Mem).filter fun x =>
+                decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j),
            readPacked e.tmpValsBase e.valBits w t'.mem
             ((∑ u ∈ Finset.range b, ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w
-              e.len s₀Mem).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) + j)) =
+              e.len s₀Mem).filter fun x =>
+                decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) + j)) =
             (((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem).take
-              (k + 1)).filter fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == b)[j]'hj) := by
+              (k + 1)).filter fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = b))[j]'hj) := by
   let xs := extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem
   let d : ℕ → ℕ := fun k => (k / 2 ^ sh) % 2 ^ e.radBits
-  let bucket (b : ℕ) := xs.filter fun x => d x.1 == b
+  let bucket (b : ℕ) := xs.filter fun x => decide (d x.1 = b)
   let pref (b : ℕ) := ∑ u ∈ Finset.range b, (bucket u).length
   obtain ⟨hk_tk, _, hk_tv, hk_c, htk_v, _, _, hv_tv, hv_c, _⟩ := hv.disj_pairs
   have hw := hv.w_eq
@@ -1239,10 +1122,12 @@ private theorem countingPass_scatter_step {w sh k : ℕ} {e : RadixSortEnv}
       (fun a ha => hk_in a (by simpa [RadixSortEnv.keysReg, RadixSortEnv.reg, hw] using ha)) hk
   let b₀ := d (xs[k]'(by omega)).1
   have hb₀ : b₀ < 2 ^ e.radBits := Nat.mod_lt _ (Nat.two_pow_pos _)
-  let pos := pref b₀ + ((xs.take k).filter fun x => d x.1 == b₀).length
+  let pos := pref b₀ + ((xs.take k).filter fun x => decide (d x.1 = b₀)).length
   have hpos_lt : pos < e.len := by
-    have htake : ((xs.take k).filter fun x => d x.1 == b₀).length + 1 ≤ (bucket b₀).length := by
-      have := List.Sublist.length_le ((List.take_sublist (k + 1) xs).filter fun x => d x.1 == b₀)
+    have htake : ((xs.take k).filter fun x => decide (d x.1 = b₀)).length + 1 ≤
+        (bucket b₀).length := by
+      have := List.Sublist.length_le
+        ((List.take_sublist (k + 1) xs).filter fun x => decide (d x.1 = b₀))
       rw [List.take_add_one, List.getElem?_eq_getElem (by omega), Option.toList_some,
         List.filter_append] at this
       simpa [b₀] using this
@@ -1251,7 +1136,7 @@ private theorem countingPass_scatter_step {w sh k : ℕ} {e : RadixSortEnv}
     rw [show pref (b₀ + 1) = pref b₀ + (bucket b₀).length from Finset.sum_range_succ _ b₀] at this
     change pref (2 ^ e.radBits) = e.len at hsum_all
     omega
-  refine ⟨⟨hv.of_frontier htfr, hsh, hk, by
+  refine ⟨⟨hv.of_frontier htfr, hk, by
     dsimp only [scatterStepSafe]
     rw [hk_eq, digit_eq]
     exact (hcnt b₀ hb₀).symm ▸ hpos_lt⟩, ?_⟩
@@ -1259,24 +1144,26 @@ private theorem countingPass_scatter_step {w sh k : ℕ} {e : RadixSortEnv}
   · exact (scatterStep_noVal_spec hk hpos_lt hwt (hv.of_frontier htfr) hv0 hk_eq
       (by simp [xs, extractPairs, hv0, readPacked_zero_bits]) (hcnt b₀ hb₀)).mono le_rfl
       fun _ _ ⟨hr, ht'fr, hwt', hcnt', hout'⟩ =>
-        scatter_inv_step hk hxs_len htfr hcnt hout hsum_all hr ht'fr hwt' hcnt' hout'
+        ⟨hr, ht'fr.trans htfr, hwt', scatter_inv_cnt hk hxs_len hcnt hcnt',
+          scatter_inv_out hk hxs_len hout hsum_all hout'⟩
   · have hv_eq : readPacked e.valsBase e.valBits w t.mem k = (xs[k]'(by omega)).2 := by
       simp only [xs, extractPairs, List.getElem_map, List.getElem_range]
       exact readPacked_congr hv.w_pos (fun a ha => hv_in a
         (by simpa [RadixSortEnv.valsReg, RadixSortEnv.reg, hvB, hw] using ha)) hk
     exact (scatterStep_withVal_spec hk hpos_lt hwt (hv.of_frontier htfr) hvB hk_eq hv_eq
       (hcnt b₀ hb₀)).mono le_rfl fun _ _ ⟨hr, ht'fr, hwt', hcnt', hout'⟩ =>
-        scatter_inv_step hk hxs_len htfr hcnt hout hsum_all hr ht'fr hwt' hcnt' hout'
+        ⟨hr, ht'fr.trans htfr, hwt', scatter_inv_cnt hk hxs_len hcnt hcnt',
+          scatter_inv_out hk hxs_len hout hsum_all hout'⟩
 
 private theorem countingPass_scatter_spec {w sh : ℕ} {e : RadixSortEnv} {s : Memory.State}
-    (hwf : Memory.WellFormed w s) (hv : RadixSortValid w e s) (hsh : Fits w sh)
+    (hwf : Memory.WellFormed w s) (hv : RadixSortValid w e s)
     {s₀Mem : ℕ → ℕ}
     (hkeys : ∀ a ∈ e.keysReg, s.mem a = s₀Mem a)
     (hvals : ∀ a ∈ e.valsReg, s.mem a = s₀Mem a)
     (hcnt0 : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w s.mem b =
       ∑ u ∈ Finset.range b,
         ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem).filter
-          fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length) :
+          fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length) :
     let xs := extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀Mem
     let d : ℕ → ℕ := fun k => (k / 2 ^ sh) % 2 ^ e.radBits
     iterationSafe scatterStepProg scatterStepSafe w (e, sh) e.len 0 s ∧
@@ -1284,31 +1171,32 @@ private theorem countingPass_scatter_spec {w sh : ℕ} {e : RadixSortEnv} {s : M
       (e.tmpKeysReg ∪ e.tmpValsReg ∪ e.cntReg) fun _ t =>
         t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
         extractPairs e.tmpKeysBase e.tmpValsBase e.keyBits e.valBits w e.len t.mem =
-          countingSortPass (2 ^ e.radBits) d xs := by
+          countingSortPure (2 ^ e.radBits) (fun x : ℕ × ℕ => d x.1) xs := by
   intro xs d
-  let bucket (b : ℕ) := xs.filter fun x => d x.1 == b
+  let bucket (b : ℕ) := xs.filter fun x => decide (d x.1 = b)
   let pref (b : ℕ) := ∑ u ∈ Finset.range b, (bucket u).length
   have hxs_len : xs.length = e.len := by simp [xs, extractPairs]
   have hsum_all : pref (2 ^ e.radBits) = e.len := by
-    have hlen := (countingSortPass_perm (R := 2 ^ e.radBits) (d := d) (xs := xs)
+    have hlen := (countingSortPure_perm (2 ^ e.radBits) (fun x : ℕ × ℕ => d x.1) xs
       fun x _ => Nat.mod_lt _ (Nat.two_pow_pos _)).length_eq
-    rw [countingSortPass, List.length_flatMap, ← List.sum_toFinset _ List.nodup_range,
+    rw [countingSortPure, List.length_flatMap, ← List.sum_toFinset _ List.nodup_range,
       List.toFinset_range] at hlen
     simpa [pref, bucket, hxs_len] using hlen
   let inv (k idx : ℕ) (t : Memory.State) : Prop :=
     idx = k ∧ t.frontier = s.frontier ∧ Memory.WellFormed w t ∧
     (∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w t.mem b =
-      pref b + ((xs.take k).filter fun x => d x.1 == b).length) ∧
-    (∀ b < 2 ^ e.radBits, ∀ j (hj : j < ((xs.take k).filter fun x => d x.1 == b).length),
+      pref b + ((xs.take k).filter fun x => decide (d x.1 = b)).length) ∧
+    (∀ b < 2 ^ e.radBits, ∀ j (hj : j < ((xs.take k).filter fun x =>
+        decide (d x.1 = b)).length),
       (readPacked e.tmpKeysBase e.keyBits w t.mem (pref b + j),
        readPacked e.tmpValsBase e.valBits w t.mem (pref b + j)) =
-        ((xs.take k).filter fun x => d x.1 == b)[j]'hj)
+        ((xs.take k).filter fun x => decide (d x.1 = b))[j]'hj)
   refine Memory.FramedTriple.iterate (safe := scatterStepSafe) inv
     ⟨rfl, rfl, hwf, fun b hb => by simpa [pref, bucket] using hcnt0 b hb,
       fun _ _ _ hj => absurd hj (Nat.not_lt_zero _)⟩
     (fun k hk idx t ⟨hidx, htfr, hwt, hcnt, hout⟩ hmod => by
       subst hidx
-      exact countingPass_scatter_step hv hsh hkeys hvals hk htfr hwt hmod hcnt hout hsum_all)
+      exact countingPass_scatter_step hv hkeys hvals hk htfr hwt hmod hcnt hout hsum_all)
     fun _ t ⟨_, htfr, hwt, _, hout⟩ _ => ⟨htfr, hwt,
       extractPairs_flatMap_range (2 ^ e.radBits) bucket hsum_all.symm fun b hb j hj => by
         simpa only [List.take_of_length_le hxs_len.le] using
@@ -1326,19 +1214,18 @@ private theorem countingPassAux_src_eq {w : ℕ} {e : RadixSortEnv} {s s' : Memo
 private theorem countingPass_bucket_sum_le {w sh : ℕ} (e : RadixSortEnv) (s₀ : Memory.State) :
     ∑ u ∈ Finset.range (2 ^ e.radBits),
       ((extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem).filter
-        fun x => (x.1 / 2 ^ sh) % 2 ^ e.radBits == u).length ≤ e.len := by
-  have hlen := (countingSortPass_perm (R := 2 ^ e.radBits)
-    (d := fun k => (k / 2 ^ sh) % 2 ^ e.radBits)
-    (xs := extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem)
+        fun x => decide ((x.1 / 2 ^ sh) % 2 ^ e.radBits = u)).length ≤ e.len := by
+  have hlen := (countingSortPure_perm (2 ^ e.radBits)
+    (fun x : ℕ × ℕ => (x.1 / 2 ^ sh) % 2 ^ e.radBits)
+    (extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem)
     fun x _ => Nat.mod_lt _ (Nat.two_pow_pos _)).length_eq
-  rw [countingSortPass, List.length_flatMap, ← List.sum_toFinset _ List.nodup_range,
+  rw [countingSortPure, List.length_flatMap, ← List.sum_toFinset _ List.nodup_range,
     List.toFinset_range] at hlen
   simp only [extractPairs, List.length_map, List.length_range] at hlen
   exact hlen.le
 
 private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
-    {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀)
-    (hsh : Fits w sh) :
+    {s₀ : Memory.State} (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀) :
     (let s₁ := (Memory.spec 0).clientState s₀ (fillConstProg e.cntBase 0 e.cntWords)
      let s₂ := (Memory.spec 0).clientState s₁ (iterate countStepProg (e, sh) e.len 0)
      let s₃ := (Memory.spec 0).clientState s₂ (iterate prefixStepProg e (1 <<< e.radBits) (0, 0))
@@ -1349,7 +1236,7 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
       (e.cntWords + 6 * 2 ^ e.radBits + 26 * e.len) (e.passReg 0) fun _ t =>
         t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
         extractPairs e.tmpKeysBase e.tmpValsBase e.keyBits e.valBits w e.len t.mem =
-          countingSortPass (2 ^ e.radBits) (fun k => (k / 2 ^ sh) % 2 ^ e.radBits)
+          countingSortPure (2 ^ e.radBits) (fun x : ℕ × ℕ => (x.1 / 2 ^ sh) % 2 ^ e.radBits)
             (extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem) := by
   have hbd := hv.bounds
   have hfit_cnt : Fits w e.cntWords :=
@@ -1359,11 +1246,10 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
     Memory.FramedTriple.exists_eq hfill
   have hhv₁ : RadixSortValid w e s₁ := hv.of_frontier hfr₁
   have hzero_cnt : ∀ b < 2 ^ e.radBits, readPacked e.cntBase e.cntBits w s₁.mem b = 0 :=
-    fun b hb => by
-      have hlt := wordOffset_add_one_lt_packedWords (N := 2 ^ e.radBits) (k := e.cntBits)
-        hv.w_pos hb
-      rw [← hv.cntWords_eq] at hlt
-      exact readPacked_zero (hzero₁ _ (by omega)) (hzero₁ _ (by omega))
+    fun b hb => readPacked_eq_zero_of_zero_range hv.w_pos hb fun a ha1 ha2 => by
+      have ha_eq : e.cntBase + (a - e.cntBase) = a := Nat.add_sub_cancel' ha1
+      rw [hv.cntWords_eq] at hzero₁
+      exact ha_eq ▸ hzero₁ (a - e.cntBase) (by omega)
   obtain ⟨hkeys₁, hvals₁⟩ := countingPassAux_src_eq hv hmod₁
   have hxs₁ : extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₁.mem =
       extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem :=
@@ -1372,7 +1258,7 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
       (fun hvB a ha =>
         hvals₁ a (by simpa [RadixSortEnv.valsReg, RadixSortEnv.reg, hvB, hv.w_eq] using ha))
       hv.w_pos
-  obtain ⟨hsafe_cnt, hcnt_spec⟩ := countingPass_count_spec (sh := sh) hwf₁ hhv₁ hsh hzero_cnt
+  obtain ⟨hsafe_cnt, hcnt_spec⟩ := countingPass_count_spec (sh := sh) hwf₁ hhv₁ hzero_cnt
   obtain ⟨r₂, s₂, hr₂, hs₂, hcnt_eq, hmod₂, hfr₂, hwf₂, hcnt_val₂⟩ :=
     Memory.FramedTriple.exists_eq hcnt_spec
   have hhv₂ : RadixSortValid w e s₂ := hhv₁.of_frontier hfr₂
@@ -1383,7 +1269,7 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
   obtain ⟨hkeys₂, hvals₂⟩ := countingPassAux_src_eq hhv₁ hmod₂
   obtain ⟨hkeys₃, hvals₃⟩ := countingPassAux_src_eq hhv₂ hmod₃
   obtain ⟨hsafe_scat, hscat_spec⟩ := countingPass_scatter_spec (sh := sh) hwf₃
-    (hhv₂.of_frontier hfr₃) hsh
+    (hhv₂.of_frontier hfr₃)
     (fun a ha => (hkeys₃ a ha).trans ((hkeys₂ a ha).trans (hkeys₁ a ha)))
     (fun a ha => (hvals₃ a ha).trans ((hvals₂ a ha).trans (hvals₁ a ha))) hpref_val₃
   have hR_eq : 1 <<< e.radBits = 2 ^ e.radBits := Nat.one_shiftLeft e.radBits
@@ -1403,7 +1289,7 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
     have hscat' : Memory.FramedTriple w s₃ (iterate scatterStepProg (e, sh) e.len 0) (18 * e.len)
         (e.passReg 0) (fun _ t => t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
           extractPairs e.tmpKeysBase e.tmpValsBase e.keyBits e.valBits w e.len t.mem =
-            countingSortPass (2 ^ e.radBits) (fun k => (k / 2 ^ sh) % 2 ^ e.radBits)
+            countingSortPure (2 ^ e.radBits) (fun x : ℕ × ℕ => (x.1 / 2 ^ sh) % 2 ^ e.radBits)
               (extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem)) :=
       hscat_spec.weaken hsub_scat fun _ t ⟨htfr, hwt, hext⟩ _ =>
         ⟨htfr.trans (hfr₃.trans (hfr₂.trans hfr₁)), hwt, by simpa [hxs₁] using hext⟩
@@ -1413,7 +1299,7 @@ private theorem countingPassAuxProg_spec {w sh : ℕ} {e : RadixSortEnv}
 
 /-- Framed correctness-and-cost triple for `countingPassProg`. -/
 theorem countingPassProg_framedTriple {w : ℕ} {e : RadixSortEnv} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀) {rev sh : ℕ} (hsh : Fits w sh) :
+    (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀) {rev sh : ℕ} :
     Memory.FramedTriple w s₀ (countingPassProg e rev sh)
       (e.cntWords + 6 * 2 ^ e.radBits + 26 * e.len) (e.passReg rev) fun _ t =>
         (t.frontier = s₀.frontier ∧ Memory.WellFormed w t) ∧
@@ -1421,17 +1307,17 @@ theorem countingPassProg_framedTriple {w : ℕ} {e : RadixSortEnv} {s₀ : Memor
           then (e.keysBase, e.valsBase, e.tmpKeysBase, e.tmpValsBase)
           else (e.tmpKeysBase, e.tmpValsBase, e.keysBase, e.valsBase)
         extractPairs dk dv e.keyBits e.valBits w e.len t.mem =
-          countingSortPass (2 ^ e.radBits) (fun k => (k / 2 ^ sh) % 2 ^ e.radBits)
+          countingSortPure (2 ^ e.radBits) (fun x : ℕ × ℕ => (x.1 / 2 ^ sh) % 2 ^ e.radBits)
             (extractPairs sk sv e.keyBits e.valBits w e.len s₀.mem) := by
   unfold countingPassProg
   by_cases hrev : rev = 0
   · rw [ite_eq_left hrev]
-    refine (countingPassAuxProg_spec hwf hv hsh).2.weaken ?_ fun _ t ⟨hfr, hwf', hext⟩ _ =>
+    refine (countingPassAuxProg_spec hwf hv).2.weaken ?_ fun _ t ⟨hfr, hwf', hext⟩ _ =>
       ⟨⟨hfr, hwf'⟩, by simpa [hrev] using hext⟩
     intro a ha
     simpa [RadixSortEnv.passReg, hrev] using ha
   · rw [ite_eq_right hrev]
-    refine (countingPassAuxProg_spec hwf hv.swap hsh).2.weaken ?_
+    refine (countingPassAuxProg_spec hwf hv.swap).2.weaken ?_
       fun _ t ⟨hfr, hwf', hext⟩ _ => ⟨⟨hfr, hwf'⟩, by simpa [hrev, RadixSortEnv.swap] using hext⟩
     intro a ha
     simp only [RadixSortEnv.passReg, RadixSortEnv.swap, RadixSortEnv.keysReg,
@@ -1511,7 +1397,7 @@ private theorem realizes_countStepProg :
   realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals
     rcases d with ⟨⟨e, sh⟩, i⟩
-    obtain ⟨hv, _, hi, hcnt⟩ := h
+    obtain ⟨hv, hi, hcnt⟩ := h
     have hw := hv.w_eq
     simp only [readPackedGenProg, clientResult_readPackedProg, Nat.add_zero, rad_readPacked_cs] at *
     first
@@ -1548,7 +1434,7 @@ private theorem realizes_scatterStepProg :
   realize [realizes_readPackedGen, realizes_writePackedGen]
   all_goals
     rcases d with ⟨⟨e, sh⟩, i⟩
-    obtain ⟨hv, _, hi, hpos⟩ := h
+    obtain ⟨hv, hi, hpos⟩ := h
     have hw := hv.w_eq
     have hbd := hv.bounds
     simp only [readPackedGenProg, clientResult_readPackedProg, Nat.add_zero, rad_readPacked_cs] at *
@@ -1583,13 +1469,13 @@ private theorem realizes_countingPassAuxProg :
     obtain ⟨hv, hsh⟩ := h
     have hbd := hv.bounds
   · exact hbd.2.2.2.2
-  · exact iterationSafe_imp (countingPassAuxProg_spec hmem hv hsh).1.1
+  · exact iterationSafe_imp (countingPassAuxProg_spec hmem hv).1.1
       (fun _ => rfl) (fun _ _ hs => hs)
   · rw [Nat.one_shiftLeft]
     exact Nat.pow_lt_pow_right Nat.one_lt_two hv.radBits_lt
-  · exact iterationSafe_imp (countingPassAuxProg_spec hmem hv hsh).1.2.1
+  · exact iterationSafe_imp (countingPassAuxProg_spec hmem hv).1.2.1
       (fun _ => rfl) (fun _ _ hs => hs)
-  · exact iterationSafe_imp (countingPassAuxProg_spec hmem hv hsh).1.2.2
+  · exact iterationSafe_imp (countingPassAuxProg_spec hmem hv).1.2.2
       (fun _ => rfl) (fun _ _ hs => hs)
 
 /-- Exact-basis uniform realization of `countingPassProg`. -/
@@ -1605,11 +1491,10 @@ theorem realizes_countingPassProg :
     first | exact hv | exact hv.swap | exact hsh
 
 private theorem radixSortEven_loop_spec {w hp : ℕ} {e : RadixSortEnv} {s₀ : Memory.State}
-    (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀)
-    (hsh : Fits w (2 * hp * e.radBits)) :
+    (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀) :
     let pC := e.cntWords + 6 * 2 ^ e.radBits + 26 * e.len
     iterationSafe radixPairStepProg (fun w (e, sh) s =>
-      RadixSortValid w e s ∧ Fits w (sh + e.radBits + e.radBits)) w e hp 0 s₀ ∧
+      RadixSortValid w e s ∧ sh + e.radBits + e.radBits ≤ 2 * hp * e.radBits) w e hp 0 s₀ ∧
     Memory.FramedTriple w s₀ (iterate radixPairStepProg e hp 0) (2 * hp * pC) e.workReg
       fun _ t => t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
         extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len t.mem =
@@ -1631,25 +1516,24 @@ private theorem radixSortEven_loop_spec {w hp : ℕ} {e : RadixSortEnv} {s₀ : 
     tauto
   rw [show 2 * hp * pC = (2 * pC) * hp by ring]
   refine Memory.FramedTriple.iterate (c := 2 * pC) (a₀ := 0)
-    (safe := fun w (e, sh) s => RadixSortValid w e s ∧ Fits w (sh + e.radBits + e.radBits)) inv
+    (safe := fun w (e, sh) s =>
+      RadixSortValid w e s ∧ sh + e.radBits + e.radBits ≤ 2 * hp * e.radBits) inv
     ⟨by simp, rfl, hwf, rfl⟩
     (fun p hp_lt sh t ⟨hsh_eq, htfr, hwt, hext⟩ _ => ?_)
     fun _ t ⟨_, htfr, hwt, hext⟩ _ => ⟨htfr, hwt, hext⟩
   · subst sh
     have hhv : RadixSortValid w e t := hv.of_frontier htfr
-    have hfit_sh2 : Fits w (2 * p * e.radBits + e.radBits + e.radBits) :=
-      hsh.of_le (by
-        have h1 : 1 ≤ hp := Nat.zero_lt_of_lt hp_lt
-        rw [show 2 * hp * e.radBits = 2 * (hp - 1 + 1) * e.radBits by rw [Nat.sub_add_cancel h1]]
-        have : p ≤ hp - 1 := by omega
-        nlinarith)
+    have hle_sh2 : 2 * p * e.radBits + e.radBits + e.radBits ≤ 2 * hp * e.radBits := by
+      have h1 : 1 ≤ hp := Nat.zero_lt_of_lt hp_lt
+      rw [show 2 * hp * e.radBits = 2 * (hp - 1 + 1) * e.radBits by rw [Nat.sub_add_cancel h1]]
+      have : p ≤ hp - 1 := by omega
+      nlinarith
     have hp0 := countingPassProg_framedTriple hwt hhv (rev := 0) (sh := 2 * p * e.radBits)
-      (hfit_sh2.of_le (by omega))
     obtain ⟨r₁, t₁, _, _, hp0_eq, _, ⟨ht₁fr, hwt₁⟩, hext₁⟩ :=
       Memory.FramedTriple.exists_eq hp0
     have hp1 := countingPassProg_framedTriple hwt₁ (hhv.of_frontier ht₁fr) (rev := 1)
-      (sh := 2 * p * e.radBits + e.radBits) (hfit_sh2.of_le (by omega))
-    refine ⟨⟨hhv, hfit_sh2⟩, ?_⟩
+      (sh := 2 * p * e.radBits + e.radBits)
+    refine ⟨⟨hhv, hle_sh2⟩, ?_⟩
     unfold radixPairStepProg
     dsimp only
     refine ((hp0_eq.weaken hsub0 fun _ _ h _ => h).call (c₂ := pC) subset_rfl
@@ -1669,7 +1553,7 @@ private theorem radixSortEven_loop_spec {w hp : ℕ} {e : RadixSortEnv} {s₀ : 
 /-- Framed correctness-and-cost triple for `radixSortEvenProg`. -/
 theorem radixSortEvenProg_framedTriple {w : ℕ} {e : RadixSortEnv} {s₀ : Memory.State}
     (hwf : Memory.WellFormed w s₀) (hv : RadixSortValid w e s₀) {hp : ℕ}
-    (hsh : Fits w (2 * hp * e.radBits)) (hk : e.keyBits ≤ 2 * hp * e.radBits) :
+    (hk : e.keyBits ≤ 2 * hp * e.radBits) :
     let pC := e.cntWords + 6 * 2 ^ e.radBits + 26 * e.len
     Memory.FramedTriple w s₀ (radixSortEvenProg e hp) (2 * hp * pC) e.workReg fun _ t =>
       let xs := extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem
@@ -1677,18 +1561,18 @@ theorem radixSortEvenProg_framedTriple {w : ℕ} {e : RadixSortEnv} {s₀ : Memo
       (t.frontier = s₀.frontier ∧ Memory.WellFormed w t) ∧
       out = radixSortPasses e.radBits (2 * hp) xs ∧ out.Perm xs ∧
       out.Pairwise (fun a b => a.1 ≤ b.1) := by
-  have hloop := (radixSortEven_loop_spec hwf hv hsh).2
+  have hloop := (radixSortEven_loop_spec hwf hv (hp := hp)).2
   unfold radixSortEvenProg
   refine (hloop.call subset_rfl fun _ t ⟨htfr, hwt, hext⟩ _ =>
     Memory.FramedTriple.pure (c := 0) (a := ()) ?_).mono (by simp) fun _ _ h => h
   have hbound : ∀ x ∈ extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem,
-      x.1 < 2 ^ e.keyBits := by
+      x.1 < 2 ^ (2 * hp * e.radBits) := by
     intro x hx
     simp only [extractPairs, List.mem_map, List.mem_range] at hx
     obtain ⟨i, _, rfl⟩ := hx
-    exact readPacked_lt _ _ _ _ _
+    exact (readPacked_lt _ _ _ _ _).trans_le (Nat.pow_le_pow_right two_pos hk)
   have hps := radixSortPasses_perm_and_sorted
-    (extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem) hk hbound
+    (extractPairs e.keysBase e.valsBase e.keyBits e.valBits w e.len s₀.mem) hbound
   exact ⟨⟨htfr, hwt⟩, hext, hext ▸ hps.1, hext ▸ hps.2⟩
 
 private theorem realizes_radixPairStepProg :
@@ -1705,7 +1589,6 @@ private theorem realizes_radixPairStepProg :
     | exact hv
     | exact hsh.of_le (by omega)
     | (have hc0 := countingPassProg_framedTriple hmem hv (rev := 0) (sh := sh)
-          (hsh.of_le (by omega))
        have hfr0 := (framedTriple_iff_realization.mp hc0).2.2.2.1.1
        exact hv.of_frontier hfr0)
     | exact Nat.one_lt_two_pow_iff.mpr hv.w_pos.ne'
@@ -1724,8 +1607,8 @@ theorem realizes_radixSortEvenProg :
   unfold radixSortEvenProg
   realize [realizes_radixPairStepProg]
   rcases d with ⟨e, hp⟩
-  exact iterationSafe_imp (radixSortEven_loop_spec hmem h.1 h.2).1
-    (fun _ => rfl) (fun _ _ hs => hs)
+  exact iterationSafe_imp (radixSortEven_loop_spec hmem h.1).1
+    (fun _ => rfl) (fun _ _ hs => ⟨hs.1, h.2.of_le hs.2⟩)
 
 private theorem pairwise_le_nodup_iff_adj_ne {xs : List ℕ} (hpair : xs.Pairwise (· ≤ ·)) :
     xs.Nodup ↔ ∀ j (hj : j + 1 < xs.length), xs[j] ≠ xs[j + 1] := by
@@ -1809,21 +1692,25 @@ private theorem hasAdjDup_loop_spec {w : ℕ} {e : KeyArrayEnv} {s₀ : Memory.S
 theorem hasAdjDupProg_framedTriple {w : ℕ} {s₀ : Memory.State} {e : KeyArrayEnv}
     (hv : KeyArrayValid w e s₀) :
     let ks := (List.range e.len).map (readPacked e.keysBase e.keyBits w s₀.mem)
-    Memory.FramedTriple w s₀ (hasAdjDupProg e) (4 * e.len) ∅ fun dup t =>
-      t = s₀ ∧ dup ≤ 1 ∧ (ks.Pairwise (· ≤ ·) → (dup = 0 ↔ ks.Nodup)) := by
+    Memory.FramedTriple w s₀ (hasAdjDupProg e) (2 * e.len) ∅ fun dup t =>
+      t = s₀ ∧ dup ≤ 1 ∧ (dup = 0 ↔ ∀ j (hj : j + 1 < ks.length), ks[j] ≠ ks[j + 1]) ∧
+      (ks.Pairwise (· ≤ ·) → (dup = 0 ↔ ks.Nodup)) := by
   intro ks
   unfold hasAdjDupProg
   by_cases hle : e.len ≤ 1
   · rw [ite_eq_left hle]
-    refine .pure ⟨rfl, Nat.zero_le 1, fun _ => ⟨fun _ => ?_, fun _ => rfl⟩⟩
+    refine .pure ⟨rfl, Nat.zero_le 1, ⟨fun _ j hj => by
+        simp only [ks, List.length_map, List.length_range] at hj
+        omega, fun _ => rfl⟩,
+      fun _ => ⟨fun _ => ?_, fun _ => rfl⟩⟩
     rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hle with h0 | h1
     · simp [ks, h0]
     · simp [ks, h1]
   · have hlt : 1 < e.len := by omega
     rw [ite_eq_right hle]
     have ⟨hw, hw_pos, _, _, hfr⟩ := hv
-    have hr0 := framedTriple_readPackedGen (base := e.keysBase) (offset := 0) (k := e.keyBits)
-      (N := e.len) (idx := 0) hw_pos (by omega) (by omega)
+    have hr0 := framedTriple_readPacked0 (base := e.keysBase) (k := e.keyBits) (N := e.len)
+      (idx := 0) hw_pos (by omega) hfr
     have hloop := (hasAdjDup_loop_spec hv hlt).2
     rw [hw]
     refine (hr0.call (c₂ := 2 * (e.len - 1) + 0) subset_rfl
@@ -1831,7 +1718,7 @@ theorem hasAdjDupProg_framedTriple {w : ℕ} {s₀ : Memory.State} {e : KeyArray
     subst hprev0 ht
     exact hloop.call subset_rfl fun res t ⟨ht, hdup, hadj⟩ _ =>
       Memory.FramedTriple.pure (a := res.2.2)
-        ⟨ht, hdup, fun hp => hadj.trans (pairwise_le_nodup_iff_adj_ne hp).symm⟩
+        ⟨ht, hdup, hadj, fun hp => hadj.trans (pairwise_le_nodup_iff_adj_ne hp).symm⟩
 
 private theorem realizes_hasAdjDupStepProg :
     Realizes .exact hasAdjDupStepProg WordEncoding.encode WordEncoding.encode

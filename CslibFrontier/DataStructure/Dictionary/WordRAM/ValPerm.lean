@@ -8,21 +8,14 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.WordRAM.Realization.Basic
-public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.ArrayFill
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.Loop
-import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.Realization.Reindex
-import CslibFrontier.Computability.WordRAM.Realization.While
-import CslibFrontier.Computability.WordRAM.Realization.WhileAbsorb
 import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
-import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -299,8 +292,10 @@ structure ValPermArraysValid (w : ℕ) (a : ValPermArrays)
   doneWords_eq : a.doneWords = packedWords a.len 1 w
   /-- All pointer/bitmap regions lie below the frontier. -/
   arr_lt : ∀ x ∈ a.arrReg, x < s.frontier
-  /-- `nextReg`, `prevReg`, and `doneReg` are pairwise disjoint. -/
-  disj : List.Pairwise Disjoint [a.nextReg, a.prevReg, a.doneReg]
+  /-- `nextReg` is disjoint from `doneReg`. -/
+  next_disj_done : Disjoint a.nextReg a.doneReg
+  /-- `prevReg` is disjoint from `doneReg`. -/
+  prev_disj_done : Disjoint a.prevReg a.doneReg
   /-- `nextBase` encodes `nF`. -/
   next_enc : EncPtrs a.nextBase a.ptrBits w a.len nF s.mem
   /-- `prevBase` encodes `pF`. -/
@@ -316,8 +311,6 @@ structure SlotRelocSpec {Env : Type} (rO : Env × ℕ → Memory.Prog ℕ)
     (oV nV : Fin a.len → Memory.State → ℕ) (cR cW : ℕ) : Prop where
   /-- Slot write region is disjoint from `a.arrReg`. -/
   disj_arr : Disjoint sR a.arrReg
-  /-- Every admissible value fits in `w` bits. -/
-  valOk_fits : ∀ v, VOk v → Fits w v
   /-- Modifying `a.doneReg` preserves `Inv`, `oV`, and `nV`. -/
   done_pres : ∀ t t', Inv t → Memory.WellFormed w t' → t'.frontier = t.frontier →
     Memory.Modifies a.doneReg t t' → Inv t' ∧ (∀ i, oV i t' = oV i t) ∧ (∀ i, nV i t' = nV i t)
@@ -572,15 +565,6 @@ def buildNextPrevMergeProg (e : NextPrevMergeEnv) : Memory.Prog Unit := do
 
 /-! ## Basic Graph & Region Helpers -/
 
-private theorem ValPermArraysValid.disj_pairs {w : ℕ} {a : ValPermArrays}
-    {nF pF : Fin a.len → Option (Fin a.len)} {s : Memory.State}
-    (ha : ValPermArraysValid w a nF pF s) :
-    Disjoint a.nextReg a.prevReg ∧ Disjoint a.nextReg a.doneReg ∧ Disjoint a.prevReg a.doneReg := by
-  have h := ha.disj
-  simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false,
-    forall_eq_or_imp, forall_eq, List.Pairwise.nil, and_true, false_implies, implies_true] at h
-  exact ⟨h.1.1, h.1.2, h.2⟩
-
 private theorem ValPermArraysValid.bounds {w : ℕ} {a : ValPermArrays}
     {nF pF : Fin a.len → Option (Fin a.len)} {s : Memory.State}
     (ha : ValPermArraysValid w a nF pF s) :
@@ -589,23 +573,13 @@ private theorem ValPermArraysValid.bounds {w : ℕ} {a : ValPermArrays}
     a.doneBase + a.doneWords ≤ s.frontier := by
   have hw := ha.w_eq
   have hptr (b : ℕ) (hsub : a.ptrReg b ⊆ a.arrReg) :
-      b + packedWords a.len a.ptrBits w ≤ s.frontier := by
-    by_contra hgt
-    have hm : b + packedWords a.len a.ptrBits w - 1 ∈ a.ptrReg b := by
-      simp only [ValPermArrays.ptrReg, hw, Set.mem_Ico]
-      have : 0 < packedWords a.len a.ptrBits w := by simp [packedWords]
-      omega
-    have := ha.arr_lt _ (hsub hm)
-    omega
+      b + packedWords a.len a.ptrBits w ≤ s.frontier :=
+    packedWords_add_le_of_subset (fun _ h => hsub (by simpa [ValPermArrays.ptrReg, hw] using h))
+      ha.arr_lt
   refine ⟨hptr _ (fun _ h => by simp [ValPermArrays.arrReg, ValPermArrays.nextReg, h]),
-    hptr _ (fun _ h => by simp [ValPermArrays.arrReg, ValPermArrays.prevReg, h]), ?_⟩
-  by_contra hgt
-  have hm : a.doneBase + a.doneWords - 1 ∈ a.doneReg := by
-    simp only [ValPermArrays.doneReg, Set.mem_Ico]
-    have : 0 < a.doneWords := ha.doneWords_eq ▸ by simp [packedWords]
-    omega
-  have := ha.arr_lt _ (Or.inr hm)
-  omega
+    hptr _ (fun _ h => by simp [ValPermArrays.arrReg, ValPermArrays.prevReg, h]),
+    ico_add_le_of_subset (ha.doneWords_eq ▸ by simp [packedWords]) (fun _ h => Or.inr h)
+      ha.arr_lt⟩
 
 private theorem ValPermArraysValid.of_modifies {w : ℕ} {a : ValPermArrays}
     {nF pF : Fin a.len → Option (Fin a.len)} {s₀ t : Memory.State} {sR : Set ℕ}
@@ -616,12 +590,13 @@ private theorem ValPermArraysValid.of_modifies {w : ℕ} {a : ValPermArrays}
     a.nextBase + packedWords a.len a.ptrBits w ≤ t.frontier ∧
     a.prevBase + packedWords a.len a.ptrBits w ≤ t.frontier ∧
     a.doneBase + a.doneWords ≤ t.frontier := by
-  have hdj := ha.disj_pairs
   have hbd := ha.bounds
   have hn_disj : Disjoint (a.doneReg ∪ sR) a.nextReg :=
-    Disjoint.union_left hdj.2.1.symm (Disjoint.mono_right (fun _ h => Or.inl (Or.inl h)) hdisj)
+    Disjoint.union_left ha.next_disj_done.symm
+      (Disjoint.mono_right (fun _ h => Or.inl (Or.inl h)) hdisj)
   have hp_disj : Disjoint (a.doneReg ∪ sR) a.prevReg :=
-    Disjoint.union_left hdj.2.2.symm (Disjoint.mono_right (fun _ h => Or.inl (Or.inr h)) hdisj)
+    Disjoint.union_left ha.prev_disj_done.symm
+      (Disjoint.mono_right (fun _ h => Or.inl (Or.inr h)) hdisj)
   refine ⟨fun i => ?_, fun i => ?_, hfr ▸ hbd.1, hfr ▸ hbd.2.1, hfr ▸ hbd.2.2⟩
   · rw [← ha.next_enc i]
     exact readPacked_congr ha.w_pos (fun x hx => hmod.mem_eq_of_disjoint hn_disj
@@ -788,24 +763,6 @@ private theorem vp_done_pres_of_disj {w : ℕ} {a : ValPermArrays}
     (ht_fr ▸ ha.arr_lt x (Or.inr (by simpa [ValPermArrays.doneReg, ha.doneWords_eq] using hx)))
     (by simpa [ValPermArrays.doneReg, ha.doneWords_eq] using hx)) i.isLt
 
-private theorem vpReadPacked0 {w base N k idx : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hidx : idx < N) (ha : base + packedWords N k w ≤ s.frontier) :
-    Memory.FramedTriple w s (readPackedGenProg (((base, 0), k, w), idx)) 2 ∅
-      fun r t' => r = readPacked base k w s.mem idx ∧ t' = s :=
-  (framedTriple_readPackedGen hw hidx (by simpa only [Nat.add_zero] using ha)).mono le_rfl
-    fun _ _ h => by simpa only [Nat.add_zero] using h
-
-private theorem vpWritePacked0 {w base N k idx val : ℕ} {S : Set ℕ} {s : Memory.State}
-    (hw : 0 < w) (hkw : k ≤ w) (hidx : idx < N) (hwf : Memory.WellFormed w s)
-    (ha : base + packedWords N k w ≤ s.frontier)
-    (hsub : Set.Ico base (base + packedWords N k w) ⊆ S) :
-    Memory.FramedTriple w s (writePackedGenProg ((((base, 0), k, w), idx), val)) 4 S
-      fun _ t' => True ∧
-        t' = { mem := writePacked base k w s.mem idx val, frontier := s.frontier } :=
-  (framedTriple_writePackedGen hw hkw hidx hwf (by simpa only [Nat.add_zero] using ha)
-    (by simpa only [Nat.add_zero] using hsub)).mono le_rfl
-    fun _ _ h => by simpa only [Nat.add_zero] using h
-
 private theorem vp_writeDone_ft {w idx : ℕ} {a : ValPermArrays}
     {nF pF : Fin a.len → Option (Fin a.len)} {s₀ s : Memory.State}
     (ha : ValPermArraysValid w a nF pF s₀) (hidx : idx < a.len)
@@ -813,8 +770,9 @@ private theorem vp_writeDone_ft {w idx : ℕ} {a : ValPermArrays}
     Memory.FramedTriple w s (writePackedGenProg ((((a.doneBase, 0), 1, w), idx), 1)) 4 a.doneReg
       fun _ t' => True ∧
         t' = { mem := writePacked a.doneBase 1 w s.mem idx 1, frontier := s.frontier } :=
-  vpWritePacked0 ha.w_pos ha.w_pos hidx hwf (ha.doneWords_eq ▸ hd_fr)
-    (fun _ hx => by simpa [ValPermArrays.doneReg, ha.doneWords_eq] using hx)
+  (framedTriple_writePacked0 ha.w_pos ha.w_pos hidx hwf (ha.doneWords_eq ▸ hd_fr)
+    (fun _ hx => by simpa [ValPermArrays.doneReg, ha.doneWords_eq] using hx)).mono le_rfl
+    fun _ _ h => ⟨trivial, h.2⟩
 
 private theorem vp_mark_done_aux {Env : Type} {w cR cW : ℕ} {a : ValPermArrays} {env : Env}
     {nF pF : Fin a.len → Option (Fin a.len)} {s₀ t t₂ : Memory.State} {sR : Set ℕ}
@@ -1025,7 +983,7 @@ private theorem vp_readDone_ft {w k : ℕ} {a : ValPermArrays}
     (hd_fr : a.doneBase + a.doneWords ≤ t.frontier) :
     Memory.FramedTriple w t (readPackedGenProg (((a.doneBase, 0), 1, w), k)) 2 ∅
       fun r t' => r = readPacked a.doneBase 1 w t.mem k ∧ t' = t :=
-  vpReadPacked0 ha.w_pos hk (ha.doneWords_eq ▸ hd_fr)
+  framedTriple_readPacked0 ha.w_pos hk (ha.doneWords_eq ▸ hd_fr)
 
 private theorem vp_readNext_ft {w k : ℕ} {a : ValPermArrays}
     {nF pF : Fin a.len → Option (Fin a.len)} {s₀ t : Memory.State}
@@ -1033,7 +991,7 @@ private theorem vp_readNext_ft {w k : ℕ} {a : ValPermArrays}
     (hn_fr : a.nextBase + packedWords a.len a.ptrBits w ≤ t.frontier) :
     Memory.FramedTriple w t (readPackedGenProg (((a.nextBase, 0), a.ptrBits, w), k)) 2 ∅
       fun r t' => r = readPacked a.nextBase a.ptrBits w t.mem k ∧ t' = t :=
-  vpReadPacked0 ha.w_pos hk hn_fr
+  framedTriple_readPacked0 ha.w_pos hk hn_fr
 
 private theorem openPath_finish {Env : Type} {w cR cW : ℕ} {a : ValPermArrays} {env : Env}
     {nF pF : Fin a.len → Option (Fin a.len)} {s₀ t : Memory.State} {sR : Set ℕ}
@@ -1835,7 +1793,7 @@ private theorem cycleStep_mode1_step_spec {Env : Type} {w cR cW : ℕ} {a : ValP
     fun _ t' ⟨ht'fr, hwt', hinv', hmod₀', hdone', hnV', hoV'⟩ _ => ?_).mono
     (c' := cW + 6) (by omega) fun _ _ h => h
   have ⟨hn_enc', _, _, _, _⟩ := ha.of_modifies hs.disj_arr ht'fr hmod₀'
-  have hr_nx := vpReadPacked0 ha.w_pos curFin.isLt (ht'fr ▸ ha.bounds.1)
+  have hr_nx := framedTriple_readPacked0 ha.w_pos curFin.isLt (ht'fr ▸ ha.bounds.1)
   refine hr_nx.call (c₂ := 0) (Set.empty_subset _) fun nx t'' ⟨hrnx, ht''⟩ _ => ?_
   rw [ht'', hrnx, (by simpa [hnn] using hn_enc' curFin :
     readPacked a.nextBase a.ptrBits w t'.mem curFin.val = nxtFin.val + 1),
@@ -1913,10 +1871,11 @@ private theorem twoPass_openPhase_spec {w cR cW : ℕ} {s₀ s₁ : Memory.State
     Memory.FramedTriple w s₁ p_open ((10 + cR + cW) * (2 * a.len)) (a.doneReg ∪ sR)
       (fun r t => r = (Memory.spec 0).clientResult s₁ p_open ∧ t = s₂) ∧
     CycleInv w a nF pF s₀ sR Inv oV nV ⟨0, 0, 0, 0, 0, 0⟩ s₂ := by
-  have hdone_zero : ∀ i : Fin a.len, readPacked a.doneBase 1 w s₁.mem i.val = 0 := fun i => by
-    have hlt := wordOffset_add_one_lt_packedWords (N := a.len) (k := 1) ha.w_pos i.isLt
-    rw [← ha.doneWords_eq] at hlt
-    exact readPacked_zero (hzero₁ _ (by omega)) (hzero₁ _ (by omega))
+  have hdone_zero : ∀ i : Fin a.len, readPacked a.doneBase 1 w s₁.mem i.val = 0 := fun i =>
+    readPacked_eq_zero_of_zero_range ha.w_pos i.isLt fun x hx1 hx2 => by
+      have hx_eq : a.doneBase + (x - a.doneBase) = x := Nat.add_sub_cancel' hx1
+      rw [ha.doneWords_eq] at hzero₁
+      exact hx_eq ▸ hzero₁ (x - a.doneBase) (by omega)
   have hpres₁ := hs.done_pres s₀ s₁ hinv hwf₁ hfr₁ (by simpa [ValPermArrays.doneReg] using hmod₁)
   have hopen_inv0 : OpenInv w a nF pF s₀ sR Inv oV nV ⟨0, 0, 0⟩ s₁ :=
     ⟨hfr₁, hwf₁, hpres₁.1,
@@ -3121,15 +3080,6 @@ private theorem realizes_permWriteProg :
     | exact ⟨p.len, hw.symm, hw_pos, hiB, hidx, hmem.frontier_fits.of_le hd_fr⟩
     | exact ⟨p.cap, hw.symm, hw_pos, hvB, hw ▸ hd_lt, hmem.frontier_fits.of_le hv_fr⟩
 
-private theorem readPacked_writePacked_ico_disjoint' {br Nr kr bw Nw kw w ir iw val : ℕ}
-    {m : ℕ → ℕ} (hw : 0 < w) (hir : ir < Nr) (hiw : iw < Nw)
-    (hd : Disjoint (Set.Ico br (br + packedWords Nr kr w))
-      (Set.Ico bw (bw + packedWords Nw kw w))) :
-    readPacked br kr w (writePacked bw kw w m iw val) ir = readPacked br kr w m ir :=
-  readPacked_congr hw (fun _ ⟨ha1, ha2⟩ =>
-    writePacked_outside hw m hiw val fun hb =>
-      Set.disjoint_left.mp hd ⟨ha1, ha2⟩ hb) hir
-
 private theorem permutePacked_write_spec {w : ℕ} {s₀ : Memory.State}
     {a : ValPermArrays} {nF : Fin a.len → Option (Fin a.len)} {p : PackedPermEnv}
     {dstIdx : Fin p.len → Fin p.cap} (hl : a.len = p.len) (hw : p.w = w) (hw_pos : 0 < w)
@@ -3167,23 +3117,14 @@ private theorem permutePacked_write_spec {w : ℕ} {s₀ : Memory.State}
   dsimp only
   by_cases hv0 : 0 < p.valBits
   · rw [ite_eq_left hv0, hw]
-    have hr_d := (framedTriple_readPackedGen (base := p.dstBase) (offset := 0) (k := p.idxBits)
-      (s := t) (N := p.len) (idx := i.val) hw_pos (hl ▸ i.isLt)
-      (by
-        rw [htfr, Nat.add_zero]
-        exact hdst_fr hv0)).mono le_rfl
-      fun r t' h => by simpa only [Nat.add_zero] using h
+    have hr_d := framedTriple_readPacked0 (base := p.dstBase) (k := p.idxBits)
+      (s := t) (N := p.len) (idx := i.val) hw_pos (hl ▸ i.isLt) (htfr.symm ▸ hdst_fr hv0)
     have hidx_eq : readPacked p.dstBase p.idxBits w t.mem i.val =
         (dstIdx (i.cast hl)).val := hdst_t hv0 (i.cast hl)
-    have hw_v := (framedTriple_writePackedGen (base := p.valsBase) (offset := 0) (k := p.valBits)
+    have hw_v := framedTriple_writePacked0 (base := p.valsBase) (k := p.valBits)
       (S := p.valsReg) (s := t) (N := p.cap) (idx := (dstIdx (i.cast hl)).val) (val := v)
-      hw_pos hvB (dstIdx (i.cast hl)).isLt hwt
-      (by
-        rw [htfr, Nat.add_zero]
-        exact hvals_fr hv0)
-      (fun x hx => by
-        simpa [PackedPermEnv.valsReg, hv0, hw, Nat.add_zero] using hx)).mono le_rfl
-      fun r t' h => by simpa only [Nat.add_zero] using h
+      hw_pos hvB (dstIdx (i.cast hl)).isLt hwt (htfr.symm ▸ hvals_fr hv0)
+      (fun x hx => by simpa [PackedPermEnv.valsReg, hv0, hw] using hx)
     refine (hr_d.call (c₂ := 4) (Set.empty_subset _) fun r t' ⟨hr_r, ht'⟩ _ => ?_).mono
       (by omega) fun _ _ h => h
     subst t'
@@ -3194,7 +3135,7 @@ private theorem permutePacked_write_spec {w : ℕ} {s₀ : Memory.State}
     refine ⟨⟨rfl, hwt.frontier_fits, writePacked_lt_two_pow hvB hwt.mem_fits _ _⟩,
       ⟨htfr, ⟨hwt.frontier_fits, writePacked_lt_two_pow hvB hwt.mem_fits _ _⟩, fun _ j => ?_⟩,
       ?_, fun j hj => ?_, fun j hj => ?_⟩
-    · rw [readPacked_writePacked_ico_disjoint' hw_pos j.isLt (dstIdx (i.cast hl)).isLt
+    · rw [readPacked_writePacked_ico_disjoint hw_pos j.isLt (dstIdx (i.cast hl)).isLt
         (by simpa [PackedPermEnv.dstReg, PackedPermEnv.valsReg, hv0, hw] using hv_d.symm),
         hdst_t hv0 j]
     · exact readPacked_writePacked_self _ _ _ _ _ hv_ok
@@ -3206,7 +3147,7 @@ private theorem permutePacked_write_spec {w : ℕ} {s₀ : Memory.State}
     have hv0' : p.valBits = 0 := by omega
     have hv_zero : v = 0 := by simpa [hv0'] using hv_ok
     have h0 : readPacked p.valsBase p.valBits w t.mem (dstIdx (i.cast hl)).val = 0 := by
-      simpa [hv0'] using readPacked_lt p.valsBase p.valBits w t.mem (dstIdx (i.cast hl)).val
+      rw [hv0', readPacked_zero_bits]
     exact .pure ⟨⟨rfl, hwt⟩, ⟨htfr, hwt, fun h => absurd h hv0⟩,
       by rw [hv_zero, h0], fun _ _ => rfl, fun _ _ => rfl⟩
 
@@ -3229,7 +3170,7 @@ private theorem permutePacked_slotRelocSpec {w : ℕ} {s₀ : Memory.State}
       (fun v => v < 2 ^ p.valBits)
       (fun i t => readPacked p.valsBase p.valBits w t.mem i.val)
       (fun i t => readPacked p.valsBase p.valBits w t.mem (dstIdx (i.cast hl)).val) 2 6 := by
-  refine ⟨hdisj_arr, fun v hv => hv.trans_le (Nat.pow_le_pow_right two_pos hvB), ?_, ?_, ?_⟩
+  refine ⟨hdisj_arr, ?_, ?_, ?_⟩
   · intro t t' ⟨htfr, _, hdst_t⟩ hwt' ht'fr hmod
     refine ⟨⟨ht'fr.trans htfr, hwt', fun hv0 i => ?_⟩, fun i => ?_, fun i => ?_⟩
     · rw [← hdst_t hv0 i]
@@ -3238,21 +3179,13 @@ private theorem permutePacked_slotRelocSpec {w : ℕ} {s₀ : Memory.State}
           simpa [PackedPermEnv.dstReg, hv0, hw] using hx)))
         (by simpa [PackedPermEnv.dstReg, hv0, hw] using hx)) i.isLt
     · rcases Nat.eq_zero_or_pos p.valBits with hv0 | hv0
-      · have h0 := readPacked_lt p.valsBase 0 w t.mem i.val
-        have h0' := readPacked_lt p.valsBase 0 w t'.mem i.val
-        simp only [Nat.pow_zero] at h0 h0'
-        simp [hv0, show readPacked p.valsBase 0 w t'.mem i.val = 0 by omega,
-          show readPacked p.valsBase 0 w t.mem i.val = 0 by omega]
+      · simp [hv0, readPacked_zero_bits]
       · exact readPacked_congr hw_pos (fun x hx => hmod.mem_eq_of_disjoint hv_dn.symm
           (htfr ▸ hfr x (Or.inl (by
             simpa [PackedPermEnv.valsReg, hv0, hw] using hx)))
           (by simpa [PackedPermEnv.valsReg, hv0, hw] using hx)) (i.isLt.trans_le (hl ▸ hc))
     · rcases Nat.eq_zero_or_pos p.valBits with hv0 | hv0
-      · have h0 := readPacked_lt p.valsBase 0 w t.mem (dstIdx (i.cast hl)).val
-        have h0' := readPacked_lt p.valsBase 0 w t'.mem (dstIdx (i.cast hl)).val
-        simp only [Nat.pow_zero] at h0 h0'
-        simp [hv0, show readPacked p.valsBase 0 w t'.mem (dstIdx (i.cast hl)).val = 0 by omega,
-          show readPacked p.valsBase 0 w t.mem (dstIdx (i.cast hl)).val = 0 by omega]
+      · simp [hv0, readPacked_zero_bits]
       · exact readPacked_congr hw_pos (fun x hx => hmod.mem_eq_of_disjoint hv_dn.symm
           (htfr ▸ hfr x (Or.inl (by
             simpa [PackedPermEnv.valsReg, hv0, hw] using hx)))
@@ -3266,16 +3199,12 @@ private theorem permutePacked_slotRelocSpec {w : ℕ} {s₀ : Memory.State}
     dsimp only
     by_cases hv0 : 0 < p.valBits
     · rw [ite_eq_left hv0, hw]
-      exact (framedTriple_readPackedGen (base := p.valsBase) (offset := 0) (k := p.valBits)
-        (N := p.cap) hw_pos (Nat.lt_of_lt_of_le (hl ▸ i.isLt) hc)
-        (by
-          rw [htfr, Nat.add_zero]
-          exact hvals_fr hv0)).mono le_rfl
-        fun r t' h => by simpa only [Nat.add_zero] using h
+      exact framedTriple_readPacked0 (base := p.valsBase) (k := p.valBits)
+        (N := p.cap) hw_pos (Nat.lt_of_lt_of_le (hl ▸ i.isLt) hc) (htfr.symm ▸ hvals_fr hv0)
     · rw [ite_eq_right hv0]
       have hv0' : p.valBits = 0 := by omega
       have h0 : readPacked p.valsBase p.valBits w t.mem i.val = 0 := by
-        simpa [hv0'] using readPacked_lt p.valsBase p.valBits w t.mem i.val
+        rw [hv0', readPacked_zero_bits]
       exact .pure ⟨h0.symm, rfl⟩
   · intro t i v ⟨htfr, hwt, hdst_t⟩ _ hv_ok
     exact permutePacked_write_spec hl hw hw_pos hvB hiB hinj hvals_fr hdst_fr hv_d hnF i v
@@ -3286,10 +3215,11 @@ theorem permutePackedProg_framedTriple {w : ℕ} {s₀ : Memory.State}
     {a : ValPermArrays} {nF pF : Fin a.len → Option (Fin a.len)}
     (hwf : Memory.WellFormed w s₀) (ha : ValPermArraysValid w a nF pF s₀)
     (hg : ValPermGraph a.len nF pF) {p : PackedPermEnv} {dstIdx : Fin p.len → Fin p.cap}
-    (hl : a.len = p.len) (hw : p.w = w) (hc : p.len ≤ p.cap) (hvB : p.valBits ≤ w)
+    (hl : a.len = p.len) (hw : p.w = w) (hvB : p.valBits ≤ w)
     (hiB : p.idxBits ≤ w) (hinj : Function.Injective dstIdx)
     (hfr : ∀ x ∈ p.valsReg ∪ p.dstReg, x < s₀.frontier)
-    (hdj : List.Pairwise Disjoint [p.valsReg, p.dstReg, a.nextReg, a.prevReg, a.doneReg])
+    (hv_d : Disjoint p.valsReg p.dstReg) (hv_arr : Disjoint p.valsReg a.arrReg)
+    (hd_dn : Disjoint p.dstReg a.doneReg)
     (hdst : 0 < p.valBits → ∀ i : Fin p.len,
       readPacked p.dstBase p.idxBits w s₀.mem i.val = (dstIdx i).val)
     (hnF : ∀ i j, nF (i.cast hl.symm) = some j ↔ (dstIdx i).val = j.val) :
@@ -3300,29 +3230,15 @@ theorem permutePackedProg_framedTriple {w : ℕ} {s₀ : Memory.State}
         ∀ i : Fin p.len,
           readPacked p.valsBase p.valBits w t.mem (dstIdx i).val =
             readPacked p.valsBase p.valBits w s₀.mem i.val := by
-  have hdj_p := hdj
-  simp only [List.pairwise_cons, List.mem_cons, List.not_mem_nil, or_false,
-    forall_eq_or_imp, forall_eq, List.Pairwise.nil, and_true, false_implies, implies_true] at hdj_p
-  obtain ⟨⟨hv_d, hv_n, hv_p, hv_dn⟩, ⟨_, _, hd_dn⟩, _⟩ := hdj_p
-  have hdisj_arr : Disjoint p.valsReg a.arrReg := by
-    simp only [ValPermArrays.arrReg]
-    exact Set.disjoint_union_right.mpr ⟨Set.disjoint_union_right.mpr ⟨hv_n, hv_p⟩, hv_dn⟩
-  have hreg_fr (cond : Bool) (b len bits : ℕ)
-      (hsub : ∀ x ∈ Set.Ico b (b + packedWords len bits w), x ∈ p.valsReg ∪ p.dstReg) :
-      b + packedWords len bits w ≤ s₀.frontier := by
-    by_contra hgt
-    have hm : b + packedWords len bits w - 1 ∈ Set.Ico b (b + packedWords len bits w) := by
-      have : 0 < packedWords len bits w := by simp [packedWords]
-      simp only [Set.mem_Ico]
-      omega
-    have := hfr _ (hsub _ hm)
-    omega
+  have hc : p.len ≤ p.cap := by simpa using Fintype.card_le_of_injective dstIdx hinj
+  have hv_dn : Disjoint p.valsReg a.doneReg :=
+    Disjoint.mono_right (fun _ h => Or.inr h) hv_arr
   have hvals_fr : 0 < p.valBits → p.valsBase + packedWords p.cap p.valBits w ≤ s₀.frontier :=
-    fun hv0 => hreg_fr true _ _ _ fun _ hx =>
-      Or.inl (by simpa [PackedPermEnv.valsReg, hv0, hw] using hx)
+    fun hv0 => packedWords_add_le_of_subset
+      (fun _ hx => Or.inl (by simpa [PackedPermEnv.valsReg, hv0, hw] using hx)) hfr
   have hdst_fr : 0 < p.valBits → p.dstBase + packedWords p.len p.idxBits w ≤ s₀.frontier :=
-    fun hv0 => hreg_fr true _ _ _ fun _ hx =>
-      Or.inr (by simpa [PackedPermEnv.dstReg, hv0, hw] using hx)
+    fun hv0 => packedWords_add_le_of_subset
+      (fun _ hx => Or.inr (by simpa [PackedPermEnv.dstReg, hv0, hw] using hx)) hfr
   have hspec : SlotRelocSpec permReadProg permWriteProg permReadSafe permWriteSafe
       w a p nF p.valsReg
       (fun t => t.frontier = s₀.frontier ∧ Memory.WellFormed w t ∧
@@ -3332,7 +3248,7 @@ theorem permutePackedProg_framedTriple {w : ℕ} {s₀ : Memory.State}
       (fun i t => readPacked p.valsBase p.valBits w t.mem i.val)
       (fun i t => readPacked p.valsBase p.valBits w t.mem (dstIdx (i.cast hl)).val) 2 6 :=
     permutePacked_slotRelocSpec hl hw ha.w_pos hc hvB hiB hinj hvals_fr hdst_fr
-      hfr hdisj_arr hv_d hv_dn hd_dn hnF
+      hfr hv_arr hv_d hv_dn hd_dn hnF
   obtain ⟨hpre, hft⟩ := twoPassValPermProg_framedTriple hwf ha hg ⟨rfl, hwf, hdst⟩
     (fun i => readPacked_lt _ _ _ _ _) hspec
   refine ⟨hpre, hft.mono (by omega) fun _ t ⟨htp, _, hres⟩ => ⟨htp, fun i => ?_⟩⟩
@@ -3355,39 +3271,21 @@ private theorem NextPrevMergeValid.bounds {w : ℕ} {e : NextPrevMergeEnv} {s : 
     e.nextBase + e.ptrWords ≤ s.frontier ∧
     e.prevBase + e.ptrWords ≤ s.frontier := by
   have hw := hv.w_eq
-  have hin_bd (cond : Bool) (b k len : ℕ) (hsub : ∀ a ∈ Set.Ico b (b + packedWords len k w),
-      a ∈ e.inReg ∪ e.outReg) : b + packedWords len k w ≤ s.frontier := by
-    by_contra hgt
-    have hm : b + packedWords len k w - 1 ∈ Set.Ico b (b + packedWords len k w) := by
-      have : 0 < packedWords len k w := by simp [packedWords]
-      simp only [Set.mem_Ico]
-      omega
-    have := hv.all_lt _ (hsub _ hm)
-    omega
-  refine ⟨fun ho => ⟨hin_bd true _ _ _ (fun a ha => Or.inl (Or.inl (by
+  have hin_bd (b k len : ℕ) (hsub : Set.Ico b (b + packedWords len k w) ⊆ e.inReg ∪ e.outReg) :
+      b + packedWords len k w ≤ s.frontier :=
+    packedWords_add_le_of_subset hsub hv.all_lt
+  refine ⟨fun ho => ⟨hin_bd _ _ _ (fun a ha => Or.inl (Or.inl (by
       simpa [NextPrevMergeEnv.inReg, ho, hw] using Or.inl ha))),
-    hin_bd true _ _ _ (fun a ha => Or.inl (Or.inl (by
+    hin_bd _ _ _ (fun a ha => Or.inl (Or.inl (by
       simpa [NextPrevMergeEnv.inReg, ho, hw] using Or.inr ha)))⟩,
-    fun hn => ⟨hin_bd true _ _ _ (fun a ha => Or.inl (Or.inr (by
+    fun hn => ⟨hin_bd _ _ _ (fun a ha => Or.inl (Or.inr (by
       simpa [NextPrevMergeEnv.inReg, hn, hw] using Or.inl ha))),
-    hin_bd true _ _ _ (fun a ha => Or.inl (Or.inr (by
-      simpa [NextPrevMergeEnv.inReg, hn, hw] using Or.inr ha)))⟩, ?_, ?_⟩
-  · by_contra hgt
-    have hm : e.nextBase + e.ptrWords - 1 ∈ e.outReg := by
-      left
-      simp only [NextPrevMergeEnv.nextReg, Set.mem_Ico]
-      have : 0 < e.ptrWords := hv.ptrWords_eq ▸ by simp [packedWords]
-      omega
-    have := hv.all_lt _ (Or.inr hm)
-    omega
-  · by_contra hgt
-    have hm : e.prevBase + e.ptrWords - 1 ∈ e.outReg := by
-      right
-      simp only [NextPrevMergeEnv.prevReg, Set.mem_Ico]
-      have : 0 < e.ptrWords := hv.ptrWords_eq ▸ by simp [packedWords]
-      omega
-    have := hv.all_lt _ (Or.inr hm)
-    omega
+    hin_bd _ _ _ (fun a ha => Or.inl (Or.inr (by
+      simpa [NextPrevMergeEnv.inReg, hn, hw] using Or.inr ha)))⟩,
+    ico_add_le_of_subset (hv.ptrWords_eq ▸ by simp [packedWords])
+      (fun a ha => Or.inr (Or.inl ha)) hv.all_lt,
+    ico_add_le_of_subset (hv.ptrWords_eq ▸ by simp [packedWords])
+      (fun a ha => Or.inr (Or.inr ha)) hv.all_lt⟩
 
 private noncomputable def mergeNF {len oldLen newLen : ℕ}
     (oldKey : Fin oldLen → ℕ) (newKey : Fin newLen → ℕ)
@@ -3454,10 +3352,6 @@ private theorem mergePF_iff {len oldLen newLen : ℕ}
       rw [ha, hia]
   · exact ⟨(fun h' => by cases h'), fun ⟨a, b, ha, hb, _, hj, hk⟩ =>
       absurd ⟨a, b, ha, hb, hj, hk⟩ h⟩
-
-private theorem option_eq_of_some_iff {α : Type} {x y : Option α}
-    (h : ∀ a, x = some a ↔ y = some a) : x = y := by
-  cases x <;> cases y <;> simp_all
 
 private structure MergeInv (w : ℕ) (e : NextPrevMergeEnv) (s₀ : Memory.State)
     (oldKey : Fin e.oldLen → ℕ) (newKey : Fin e.newLen → ℕ)
@@ -3542,7 +3436,7 @@ private theorem merge_encPtrs_step {w : ℕ} {e : NextPrevMergeEnv} {t : Memory.
   refine ⟨fun i => ?_, fun j => ?_⟩
   · rw [hn_enc i]
     congr 1
-    refine option_eq_of_some_iff fun j => ?_
+    refine Option.ext fun j => ?_
     rw [mergeNF_iff hsn hio, mergeNF_iff hsn hio]
     exact ⟨fun ⟨a, b, ha, hb, hi, hj, hk⟩ =>
         let ⟨ha', hb', hk'⟩ := (hiff a b).mp ⟨ha, hb, hk⟩
@@ -3552,7 +3446,7 @@ private theorem merge_encPtrs_step {w : ℕ} {e : NextPrevMergeEnv} {t : Memory.
         ⟨a, b, ha', hb', hi, hj, hk'⟩⟩
   · rw [hp_enc j]
     congr 1
-    refine option_eq_of_some_iff fun i => ?_
+    refine Option.ext fun i => ?_
     rw [mergePF_iff hso hin, mergePF_iff hso hin]
     exact ⟨fun ⟨a, b, ha, hb, hi, hj, hk⟩ =>
         let ⟨ha', hb', hk'⟩ := (hiff a b).mp ⟨ha, hb, hk⟩
@@ -3718,7 +3612,7 @@ private theorem merge_enc_update_one {w base bits len : ℕ} {mem : ℕ → ℕ}
       omega), hf_eq]
     rfl
   · rw [readPacked_writePacked_of_ne hw _ (Fin.val_ne_of_ne hx),
-      option_eq_of_some_iff (hf_ne x hx), hprev x]
+      Option.ext (hf_ne x hx), hprev x]
 
 private theorem mergeStep_eq_enc {w : ℕ} {s₀ t : Memory.State} {e : NextPrevMergeEnv}
     {oldKey : Fin e.oldLen → ℕ} {newKey : Fin e.newLen → ℕ}
@@ -3744,13 +3638,13 @@ private theorem mergeStep_eq_enc {w : ℕ} {s₀ t : Memory.State} {e : NextPrev
   let t₁ := writePacked e.nextBase e.ptrBits w t.mem (oldIdx poF).val ((newIdx pnF).val + 1)
   have hprev_wr : EncPtrs e.prevBase e.ptrBits w e.len
       (mergePF oldKey newKey oldIdx newIdx st.1 st.2) t₁ := fun j => by
-    rw [readPacked_writePacked_ico_disjoint' hv.w_pos j.isLt (oldIdx poF).isLt hnext_disj.symm,
+    rw [readPacked_writePacked_ico_disjoint hv.w_pos j.isLt (oldIdx poF).isLt hnext_disj.symm,
       hI.prev_enc j]
   refine ⟨fun i => ?_, merge_enc_update_one hv.w_pos hv.len_lt hprev_wr
     ((mergePF_iff hso hin _ _ (oldIdx poF) (newIdx pnF)).mpr
       ⟨poF, pnF, hpo'.1, Nat.lt_succ_self _, rfl, rfl, heq_k⟩)
     fun x hx i => ?_⟩
-  · rw [readPacked_writePacked_ico_disjoint' hv.w_pos i.isLt (newIdx pnF).isLt hnext_disj]
+  · rw [readPacked_writePacked_ico_disjoint hv.w_pos i.isLt (newIdx pnF).isLt hnext_disj]
     exact merge_enc_update_one hv.w_pos hv.len_lt hI.next_enc
       ((mergeNF_iff hsn hio _ _ (oldIdx poF) (newIdx pnF)).mpr
         ⟨poF, pnF, hpo'.1, Nat.lt_succ_self _, rfl, rfl, heq_k⟩)
@@ -3824,10 +3718,10 @@ private theorem mergeStep_read_fts {w : ℕ} {e : NextPrevMergeEnv} {s : Memory.
   have hbd := hv.bounds
   have ho_pos : 0 < e.oldLen := Nat.zero_lt_of_lt hpo
   have hn_pos : 0 < e.newLen := Nat.zero_lt_of_lt hpn
-  ⟨vpReadPacked0 hv.w_pos hpo (hbd.1 ho_pos).1,
-   vpReadPacked0 hv.w_pos hpn (hbd.2.1 hn_pos).1,
-   vpReadPacked0 hv.w_pos hpo (hbd.1 ho_pos).2,
-   vpReadPacked0 hv.w_pos hpn (hbd.2.1 hn_pos).2⟩
+  ⟨framedTriple_readPacked0 hv.w_pos hpo (hbd.1 ho_pos).1,
+   framedTriple_readPacked0 hv.w_pos hpn (hbd.2.1 hn_pos).1,
+   framedTriple_readPacked0 hv.w_pos hpo (hbd.1 ho_pos).2,
+   framedTriple_readPacked0 hv.w_pos hpn (hbd.2.1 hn_pos).2⟩
 
 private theorem mergeStep_write_fts {w idxo idxn : ℕ} {e : NextPrevMergeEnv} {s : Memory.State}
     (hv : NextPrevMergeValid w e s) (hwf : Memory.WellFormed w s)
@@ -3844,10 +3738,14 @@ private theorem mergeStep_write_fts {w idxo idxn : ℕ} {e : NextPrevMergeEnv} {
   have hws₁ : Memory.WellFormed w ⟨writePacked e.nextBase e.ptrBits w s.mem idxo (idxn + 1),
       s.frontier⟩ :=
     ⟨hwf.frontier_fits, writePacked_lt_two_pow hv.ptrBits_le hwf.mem_fits _ _⟩
-  exact ⟨vpWritePacked0 hv.w_pos hv.ptrBits_le hio hwf (hv.ptrWords_eq ▸ hbd.2.2.1)
-      (fun _ ha => Or.inl (by simpa [NextPrevMergeEnv.nextReg, hv.ptrWords_eq, hv.w_eq] using ha)),
-    vpWritePacked0 hv.w_pos hv.ptrBits_le hin hws₁ (hv.ptrWords_eq ▸ hbd.2.2.2)
-      (fun _ ha => Or.inr (by simpa [NextPrevMergeEnv.prevReg, hv.ptrWords_eq, hv.w_eq] using ha))⟩
+  exact ⟨(framedTriple_writePacked0 hv.w_pos hv.ptrBits_le hio hwf (hv.ptrWords_eq ▸ hbd.2.2.1)
+      (fun _ ha => Or.inl (by
+        simpa [NextPrevMergeEnv.nextReg, hv.ptrWords_eq, hv.w_eq] using ha))).mono le_rfl
+      fun _ _ h => ⟨trivial, h.2⟩,
+    (framedTriple_writePacked0 hv.w_pos hv.ptrBits_le hin hws₁ (hv.ptrWords_eq ▸ hbd.2.2.2)
+      (fun _ ha => Or.inr (by
+        simpa [NextPrevMergeEnv.prevReg, hv.ptrWords_eq, hv.w_eq] using ha))).mono le_rfl
+      fun _ _ h => ⟨trivial, h.2⟩⟩
 
 private theorem mergeStep_eq_framed {w : ℕ} {s₀ t : Memory.State} {e : NextPrevMergeEnv}
     {oldKey : Fin e.oldLen → ℕ} {newKey : Fin e.newLen → ℕ}
@@ -3941,15 +3839,7 @@ private theorem mergeStep_spec {w : ℕ} {s₀ : Memory.State} {e : NextPrevMerg
     (hin_t.1 poF).2.trans (ho poF).2
   have hin_eq : readPacked e.newIdxBase e.idxBits w t.mem st.2 = (newIdx pnF).val :=
     (hin_t.2 pnF).2.trans (hn pnF).2
-  have hbd := (hv.of_frontier hI.fr).bounds
-  have hko_ft := (framedTriple_readPackedGen (base := e.oldKeyBase) (offset := 0) (k := e.keyBits)
-    (s := t) (N := e.oldLen) (idx := st.1) hv.w_pos hguard
-    (by simpa only [Nat.add_zero] using (hbd.1 ho_pos).1)).mono le_rfl
-    fun r t' h => by simpa only [Nat.add_zero] using h
-  have hkn_ft := (framedTriple_readPackedGen (base := e.newKeyBase) (offset := 0) (k := e.keyBits)
-    (s := t) (N := e.newLen) (idx := st.2) hv.w_pos hpn
-    (by simpa only [Nat.add_zero] using (hbd.2.1 hn_pos).1)).mono le_rfl
-    fun r t' h => by simpa only [Nat.add_zero] using h
+  obtain ⟨hko_ft, hkn_ft, _, _⟩ := mergeStep_read_fts (hv.of_frontier hI.fr) hguard hpn
   have hft : Memory.FramedTriple w t (mergeStepProg (e, st)) 16 e.outReg fun st' t' =>
       MergeInv w e s₀ oldKey newKey oldIdx newIdx st' t' ∧
       (e.oldLen - st'.1) + (e.newLen - st'.2) < (e.oldLen - st.1) + (e.newLen - st.2) := by
@@ -3995,8 +3885,8 @@ private theorem merge_final_eq {oldLen newLen len : ℕ}
       mergeNF oldKey newKey oldIdx newIdx oldLen newLen ∧
     mergePF oldKey newKey oldIdx newIdx oldLen pn =
       mergePF oldKey newKey oldIdx newIdx oldLen newLen := by
-  refine ⟨funext fun i => option_eq_of_some_iff fun j => ?_,
-      funext fun j => option_eq_of_some_iff fun i => ?_⟩
+  refine ⟨funext fun i => Option.ext fun j => ?_,
+      funext fun j => Option.ext fun i => ?_⟩
   · rw [mergeNF_iff hsn hio, mergeNF_iff hsn hio]
     refine ⟨fun ⟨a, b, ha, _, hi, hj, hk⟩ => ⟨a, b, ha, b.isLt, hi, hj, hk⟩,
       fun ⟨a, b, ha, _, hi, hj, hk⟩ => ⟨a, b, ha, ?_, hi, hj, hk⟩⟩
@@ -4033,9 +3923,10 @@ private theorem buildNextPrevMerge_init_inv {w : ℕ} {s₀ : Memory.State} {e :
   have henc_zero (base : ℕ) (f : Fin e.len → Option (Fin e.len))
       (hnone : ∀ i, f i = none) (hz : ∀ k < e.ptrWords, s₂.mem (base + k) = 0) :
       EncPtrs base e.ptrBits w e.len f s₂.mem := fun i => by
-    have hlt := wordOffset_add_one_lt_packedWords (N := e.len) (k := e.ptrBits) hv.w_pos i.isLt
-    rw [← hv.ptrWords_eq] at hlt
-    rw [hnone i, readPacked_zero (hz _ (by omega)) (hz _ (by omega))]
+    rw [hnone i, readPacked_eq_zero_of_zero_range hv.w_pos i.isLt fun x hx1 hx2 => by
+      have hx_eq : base + (x - base) = x := Nat.add_sub_cancel' hx1
+      rw [hv.ptrWords_eq] at hz
+      exact hx_eq ▸ hz (x - base) (by omega)]
     rfl
   have hzero_n := henc_zero e.nextBase (mergeNF oldKey newKey oldIdx newIdx po0 0)
     (fun i => by
@@ -4269,39 +4160,6 @@ private theorem mergeStep_whileSafe {w : ℕ} {e : NextPrevMergeEnv} {s : Memory
     ⟨hv, hwf, by split_ifs <;> omega, Nat.zero_le _, fun h0 => by simp [h0],
       fun hn0 _ => hn0, hio0, hin0⟩ (by omega)).1
 
-private theorem buildNextPrevMerge_po0_realizes :
-    Realizes .exact
-      (fun e : NextPrevMergeEnv =>
-        (pure (if e.newLen = 0 then e.oldLen else 0, 0) : Memory.Prog (ℕ × ℕ)))
-      encNextPrevMergeEnv WordEncoding.encode
-      (fun w e _ => Fits w e.oldLen) (fun _ _ => 0) := by
-  have hz := vp_pureZero encNextPrevMergeEnv
-  have h0 : Realizes .exact
-      (fun _ : NextPrevMergeEnv × ℕ => (pure (0, 0) : Memory.Prog (ℕ × ℕ)))
-      (appendWords encNextPrevMergeEnv wordWords) WordEncoding.encode
-      (fun _ _ _ => True) (fun _ _ => 0) := by
-    realize
-  have h1 : Realizes .exact
-      (fun p : NextPrevMergeEnv × ℕ => (pure (p.1.oldLen, 0) : Memory.Prog (ℕ × ℕ)))
-      (appendWords encNextPrevMergeEnv wordWords) WordEncoding.encode
-      (fun w p _ => Fits w p.1.oldLen) (fun _ _ => 0) := by
-    realize
-  have hbr := vp_branch₀ (enc := appendWords encNextPrevMergeEnv wordWords)
-    (Fin.castAdd 1 9) (Fin.natAdd 14 0) h1 h0
-  have h9 (p : NextPrevMergeEnv × ℕ) :
-      (appendWords encNextPrevMergeEnv wordWords) p (Fin.castAdd 1 9) = p.1.newLen := rfl
-  have h14 (p : NextPrevMergeEnv × ℕ) :
-      (appendWords encNextPrevMergeEnv wordWords) p (Fin.natAdd 14 0) = p.2 := rfl
-  refine ((hz.bind₀ hbr).congr fun e => by
-    dsimp only
-    simp only [PFunctor.FreeM.bind_eq_bind, h9, h14, pure_bind]
-    split_ifs <;> rfl).consequence (fun w e s _ _ h => ?_) (fun _ _ => le_rfl)
-  refine ⟨trivial, ?_⟩
-  have hres0 : (Memory.spec 0).clientResult s (pure 0) = 0 := rfl
-  simp only [hres0, h9, h14] at h ⊢
-  split_ifs at h ⊢
-  · exact h
-
 /-- Uniform exact-basis realization of `buildNextPrevMergeProg`. -/
 theorem realizes_buildNextPrevMergeProg :
     Realizes .exact buildNextPrevMergeProg WordEncoding.encode WordEncoding.encode
@@ -4313,15 +4171,16 @@ theorem realizes_buildNextPrevMergeProg :
   have hprog_eq : buildNextPrevMergeProg = (fun e => do
       fillConstProg e.nextBase 0 e.ptrWords
       fillConstProg e.prevBase 0 e.ptrWords
-      let po0 ← (pure (if e.newLen = 0 then e.oldLen else 0, 0) : Memory.Prog (ℕ × ℕ))
+      let po0 ← if e.newLen = 0 then (pure (e.oldLen, 0) : Memory.Prog (ℕ × ℕ)) else pure (0, 0)
       let _ ← boundedWhile (fun e st => st.1 < e.oldLen) mergeStepProg e
         (e.oldLen + e.newLen) po0
       pure ()) := by
     funext e
     unfold buildNextPrevMergeProg
-    simp [pure_bind]
+    simp only [pure_bind]
+    split_ifs <;> rfl
   rw [hprog_eq]
-  realize [realizes_fillConstProg, buildNextPrevMerge_po0_realizes, realizes_mergeStepProg]
+  realize [realizes_fillConstProg, realizes_mergeStepProg]
   all_goals
     obtain ⟨hv, hio, hin⟩ := h
     have hbd := hv.bounds
@@ -4341,7 +4200,7 @@ theorem realizes_buildNextPrevMergeProg :
     | exact hs₁ ▸ hfr₁ ▸ hbd.2.2.2
     | (intro _
        rw [hs₁, hs₂]
-       exact whileSafe_imp (safe' := fun w x s => mergeStepSafe w (d, x.2.1, x.2.2) s)
+       simpa [*] using whileSafe_imp (safe' := fun w x s => mergeStepSafe w (d, x.2.1, x.2.2) s)
          _ _ (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs)
          (mergeStep_whileSafe hwf₂ ⟨hv.of_frontier (hfr₂.trans hfr₁),
            fun a ha => by simpa [(hv.in_preserved hmod₀₂).1 ⟨a, ha⟩ |>.2] using hio a ha,
