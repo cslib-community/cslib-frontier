@@ -5052,6 +5052,7 @@ public import CslibFrontier.Algorithms.WordRAM.BurrowsWheeler
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.ACC0
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Progress
 public import CslibFrontier.Computability.Complexity.Problems.BoundedHalting
+public import CslibFrontier.Foundations.Analysis.InteriorEhlichZeller
 public import CslibFrontier.Probability.PMF.UniformPoint
 public import CslibFrontier.Computability.PolyTime.CSP.Gadget.PlanarCompiler
 public import CslibFrontier.Computability.Circuit.Fusion.Cyclic
