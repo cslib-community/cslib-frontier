@@ -5,6 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Crypto.Computational.AuxiliaryInput
