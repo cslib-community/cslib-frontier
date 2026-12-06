@@ -102,7 +102,7 @@ theorem totalDegree_indicatorPoly_le [Fintype ι] (a : ι → Bool) :
   (totalDegree_finsetProd_le_card_mul fun i _ => by
     split_ifs
     · exact totalDegree_X_le i
-    · exact totalDegree_sub_le (by simp) (totalDegree_X_le i)).trans_eq (by simp)
+    · exact totalDegree_one_sub_X_le i).trans_eq (by simp)
 
 /-- The multilinear extension has total degree at most the dimension. -/
 theorem totalDegree_multilinearExtension_le [Fintype ι] [DecidableEq ι] (g : (ι → Bool) → R) :

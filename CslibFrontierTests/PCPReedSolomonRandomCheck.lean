@@ -143,6 +143,27 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
       (true, false :: false :: (List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.1 i)) ++
         List.ofFn (fun i => BitString.bitEquiv (B.repr a.val.2 i)))) := rfl
 
+-- A legacy row address prefixes the same row tag and field word to its child payload.
+example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    (B : Basis (Fin n) (ZMod 2) F) (bases : ReedSolomonBases F)
+    (L : Submodule (ZMod 2) F) (h : 7 ≤ finrank (ZMod 2) L)
+    (label : (reedSolomonSplitOfSubmodule bases L h).rowLabels)
+    (a : AdditiveReedSolomonProofAddress bases
+      ((reedSolomonSplitOfSubmodule bases L h).rowSpace label)) :
+    let child := (reedSolomonOracleCodec B bases _).encodeQuery (.inr a)
+    (reedSolomonOracleCodec B bases L).encodeQuery (.inr (.row h label a)) =
+      (true, [false, true] ++ List.ofFn (BinaryField.basisEquivBits B label.val) ++ child.2) :=
+  rfl
+
+-- The four explicit coefficients of X³ + X + 1 select the width-three verifier.
+example (basisWords : List (List Bool)) :
+    (⟨[true, true, false, true], basisWords⟩ : ReedSolomonModulusInput).verify =
+      reedSolomonEncodedOracleCheck 3 (BinaryField.fieldTable 3) basisWords := by
+  have hmodulus : BinaryField.modulusBits 3 = [true, true, false, true] := by
+    decide +kernel
+  rw [← hmodulus]
+  exact ReedSolomonModulusInput.verify_modulusBits (by decide) basisWords
+
 -- The proof channel returns a stored row in bit order and the empty reply for a missing address.
 example {F : Type} [Field F] [Algebra (ZMod 2) F] (B : Basis (Fin 2) (ZMod 2) F)
     (bases : ReedSolomonBases F) {L : Submodule (ZMod 2) F} (word : L → F) :
@@ -354,6 +375,31 @@ example {w : ℕ} (B : Basis (Fin w) (ZMod 2) (BinaryField w))
       (true, [false, true] ++ bits rowLabel ++ ([true, false] ++ bits columnLabel ++
         ([false, false] ++ bits x ++ bits y))) := by
   rfl
+
+-- The rank-seven root can read an off-graph cell, while its chosen row needs no proof.
+example :
+    let basis := (BinaryField.basis (by decide : 7 ≠ 0)).map Submodule.topEquiv.symm
+    let v := Subtype.val ∘ basis
+    let split := reedSolomonSplitOfBasis v (by decide)
+    (0, split.vertical.eval (v 6)) ∈ reedSolomonBasisProofCells basis [] ∧
+      reedSolomonBasisProofCells basis [.inl (v 6)] = ∅ := by
+  classical
+  intro basis v split
+  have hv := basis.linearIndependent.map' (Submodule.subtype _) (Submodule.ker_subtype _)
+  have hlabel : v 6 ∈ split.rowLabels :=
+    Submodule.subset_span ⟨6, Finset.mem_Ici.mpr (by decide), rfl⟩
+  have hinj := (reedSolomon_row_column_domains_of_basis v hv (by decide)).1
+  constructor
+  · rw [reedSolomonBasisProofCells_of_large basis (by decide)]
+    refine ⟨⟨v 6, hlabel, zero_mem _, rfl⟩, ?_⟩
+    intro hgraph
+    exact hv.ne_zero 6 (hinj hlabel (zero_mem _) hgraph.2)
+  · rw [reedSolomonBasisProofCells_of_large basis (by decide)]
+    change (if v 6 ∈ split.rowLabels then
+      reedSolomonBasisProofCells (reedSolomonRowBasis v hv (by decide) (v 6)) []
+      else ∅) = ∅
+    rw [ite_eq_left hlabel]
+    exact reedSolomonBasisProofCells_of_small _ (by decide : 7 / 2 + 3 ≤ 6) []
 
 -- Enumerating the two column points gives an off-graph proof request, then a graph request.
 example :

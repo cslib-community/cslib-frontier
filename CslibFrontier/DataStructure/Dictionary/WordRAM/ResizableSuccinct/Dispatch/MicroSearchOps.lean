@@ -164,9 +164,8 @@ private theorem clientState_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMHeadGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMHeadGenProg]; simp only [pure_bind]
-  exact clientState_readCompLMGenProg ⟨0, by decide⟩ _ s
+  simpa only [compReadLMHeadGenProg, pure_bind] using
+    clientState_readCompLMGenProg ⟨0, by decide⟩ ((cp, metaBase), b * cpNumMicro cp + m) s
 
 @[simp] private theorem runClient_state_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
@@ -311,9 +310,8 @@ private theorem clientState_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMMod4GenProg c_base hc d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;> exact clientState_readCompLMGenProg _ _ s
+  simp only [compReadLMMod4GenProg, pure_bind]
+  split_ifs <;> apply clientState_readCompLMGenProg
 
 @[simp] private theorem runClient_state_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
