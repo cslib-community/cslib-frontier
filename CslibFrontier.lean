@@ -4562,6 +4562,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Inversion.Decrease
 public import CslibFrontier.Computability.Circuit.Fusion.Cyclic.Closure
 public import CslibFrontier.Logics.FirstOrder.Ordered.Radix.Bit
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialSliceCommutativity
+public import CslibFrontier.Computability.Circuit.Arithmetic.KalorkotiFormulaLowerBound
 public import CslibFrontier.Crypto.Computational.SchnorrSignature.WordROM
 public import CslibFrontier.Computability.Complexity.Problems.STCON.Layered
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeletePrep
@@ -11308,6 +11309,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Impossibility.Commitment
 public import CslibFrontier.Probability.LocalitySensitiveHash
 public import CslibFrontier.Computability.Kolmogorov.TimeBounded.PolyTime
 public import CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate
+public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeSymmetric
 public import CslibFrontier.Computability.Complexity.Classes.CountingSimulation.TruncatedBoundedDegree
 public import CslibFrontier.Computability.Interactive.GKR.WiringDelegation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Finite
