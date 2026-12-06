@@ -15,6 +15,8 @@ public import CslibFrontier.Crypto.Computational.Pairing
 
 This module defines decodable extensions of `Cslib.Crypto.PairingGroupFamily`:
 
+## Main definitions
+
 * `Cslib.Crypto.DecodablePairingGroupFamily`: a `PairingGroupFamily` whose first source group
   `G₀` admits a canonical polynomial-time recognizable decoder (`DecodablePrimeOrderGroupFamily`),
   used for native word-level BLS signature verification.

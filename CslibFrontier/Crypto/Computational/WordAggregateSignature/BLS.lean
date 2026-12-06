@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Computational.WordAggregateSignature
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Crypto.Computational.DiffieHellman
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Tactic.PPT
@@ -21,8 +21,8 @@ import CslibFrontier.Tactic.PPT
 # Naive BLS aggregate signatures and the rogue-key attack
 
 This module instantiates the **naive** Boneh–Lynn–Shacham (BLS) aggregate signature scheme
-([BonehShoup2023], Section 15.5.2, equation (15.10), p. 630)—without proofs of possession or a
-distinct-message requirement—as a `WordAggregateSignatureScheme` over a
+([BonehShoup2023], Section 15.5.2, equation (15.10), p. 630)—without message augmentation or
+proofs of possession ([BonehShoup2023], Section 15.5.3)—as a `WordAggregateSignatureScheme` over a
 `BiDecodablePairingGroupFamily` (`Cslib.Crypto.BiDecodablePairingGroupFamily`, imported from
 `CslibFrontier.Crypto.Computational.Pairing.Decodable`), and formalizes the rogue public-key attack
 ([BonehShoup2023], Section 15.5.2.1, equation (15.12), p. 631) refuting aggregate unforgeability
@@ -46,8 +46,9 @@ queries, and outputs `([pk₁, pk₂], [msg, msg], skAdv • H(msg))`. By biline
   `BiDecodablePairingGroupFamily` (`CslibFrontier/Crypto/Computational/Pairing.lean`,
   `CslibFrontier/Crypto/Computational/Pairing/Decodable.lean`), matching [BonehShoup2023],
   Section 15.5.2 (pp. 630–632). Single-user BLS EUF-CMA security is in
-  `CslibFrontier/Crypto/Computational/Pairing/BLSSecurity.lean`; rogue-key defenses (proofs of
-  possession or distinct-message checks) are not formalized here.
+  `CslibFrontier/Crypto/Computational/Pairing/BLSSecurity.lean`; rogue-key defenses (message
+  augmentation or proofs of possession, [BonehShoup2023], Section 15.5.3, pp. 633–634) are not
+  formalized here.
 * **Parameter tagging (`WordAggregateSignatureScheme.base`):** Because
   `WordAggregateSignatureScheme.base` is a `WordSignatureScheme` whose `sign` and `verify` do not
   receive `param`, `naiveBLS` takes a deterministic polynomial-time group schedule
@@ -69,6 +70,8 @@ queries, and outputs `([pk₁, pk₂], [msg, msg], skAdv • H(msg))`. By biline
 
 ## Main results
 
+* `Cslib.Crypto.WordAggregateSignatureScheme.blsParamIdx_of_mem_support_blsBase_keyGen`: keys
+  sampled by `blsBase.keyGen n` carry parameter tag `n`.
 * `Cslib.Crypto.WordAggregateSignatureScheme.aggregateVerify_aggregate_naiveBLS`: completeness of
   aggregation on equal-length valid signatures whose public keys match parameter `n`.
 * `Cslib.Crypto.WordAggregateSignatureScheme.isOraclePPT_rogueKeyForger`,
@@ -99,7 +102,7 @@ namespace WordAggregateSignatureScheme
 @[expose] def blsParamIdx (w : List Bool) : ℕ :=
   ((Decoder.unary.pair Decoder.bits).decode w).fst
 
-private theorem blsParamIdx_enc {α : Type} (enc : α ↪ List Bool) (n : ℕ) (a : α) :
+@[simp] theorem blsParamIdx_enc {α : Type} (enc : α ↪ List Bool) (n : ℕ) (a : α) :
     blsParamIdx (encProd encUnary enc (n, a)) = n := by
   simp only [blsParamIdx, Decoder.pair, encProd_apply, undelimit_delimit_append, Decoder.unary,
     encUnary_apply, List.length_replicate]
@@ -137,22 +140,6 @@ private theorem computableInPolyTime_blsParamIdx_app {α : Type} {enc : α ↪ L
     {w : α → List Bool} (hw : ComputableInPolyTime w enc encBits) :
     ComputableInPolyTime (fun a => blsParamIdx (w a)) enc encUnary :=
   ((Decoder.unary.pair Decoder.bits).computableInPolyTime.comp hw).fst'
-
-@[local fun_prop]
-private theorem computableInPolyTime_groupAdd {F : PrimeOrderGroupFamily} {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {x y : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hx : ComputableInPolyTime x enc encBits)
-    (hy : ComputableInPolyTime y enc encBits) :
-    ComputableInPolyTime (fun a => F.add (d a, x a, y a)) enc encBits :=
-  PrimeOrderGroupFamily.computableInPolyTime_add_comp (F := F) hd hx hy
-
-@[local fun_prop]
-private theorem computableInPolyTime_groupSmul {F : PrimeOrderGroupFamily} {α : Type}
-    {enc : α ↪ List Bool} {d : α → F.Desc} {k : α → ℕ} {x : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hk : ComputableInPolyTime k enc encNat)
-    (hx : ComputableInPolyTime x enc encBits) :
-    ComputableInPolyTime (fun a => F.smul (d a, k a, x a)) enc encBits :=
-  PrimeOrderGroupFamily.computableInPolyTime_smul_comp (F := F) hd hk hx
 
 @[local fun_prop]
 private theorem computableInPolyTime_companionAdd {F : PrimeOrderGroupFamily} (C : F.Companion)
@@ -247,6 +234,20 @@ private def blsAggregateVerifyStep (P : BiDecodablePairingGroupFamily) (d : ℕ 
     (acc : Option (List Bool)) (pair : List Bool × List Bool) : Option (List Bool) :=
   optionGroupStep P.GT.toFamily d (blsVerifyElem P d H) n acc pair
 
+private theorem blsAggregateStep_eq (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (n : ℕ) :
+    blsAggregateStep P d n = fun acc sig => acc.elim none fun accW =>
+      (if P.isElem₀ (d n, sig) then some sig else none).elim none fun elemW =>
+        some (P.G₀.add (d n, accW, elemW)) := rfl
+
+private theorem blsAggregateVerifyStep_eq (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (n : ℕ) :
+    blsAggregateVerifyStep P d H n = fun acc pair => acc.elim none fun accW =>
+      (let pkWord := ((Decoder.unary.pair Decoder.bits).decode pair.fst).snd
+       if (pair.fst == encProd encUnary encBits (n, pkWord)) && P.isElem₁ (d n, pkWord) then
+         some (P.pairEncoded (d n, P.G₀.encode (d n) (H (d n) pair.snd), pkWord))
+       else none).elim none fun elemW => some (P.GT.add (d n, accW, elemW)) := rfl
+
 /-- Single-signature verification predicate for naive BLS signatures. -/
 @[expose] def blsBaseVerify (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (pk msg sig : List Bool) : Bool :=
@@ -260,21 +261,30 @@ private def blsAggregateVerifyStep (P : BiDecodablePairingGroupFamily) (d : ℕ 
     (P.pairEncoded (dn, sig, g₁) == P.pairEncoded (dn, h, dec.snd))
 
 /-- Deterministic aggregate signature computation for naive BLS. -/
-def naiveBLSAggregateWord (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+@[expose] def naiveBLSAggregateWord (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (param : List Bool) (sigs : List (List Bool)) : List Bool :=
   let n := blsParamIdx param
   let dn := d n
-  (sigs.foldl (blsAggregateStep P d n) (some (P.G₀.encode dn 0))).getD (P.G₀.encode dn 0)
+  (sigs.foldl
+    (fun acc sig => acc.elim none fun accW =>
+      (if P.isElem₀ (dn, sig) then some sig else none).elim none fun elemW =>
+        some (P.G₀.add (dn, accW, elemW)))
+    (some (P.G₀.encode dn 0))).getD (P.G₀.encode dn 0)
 
 /-- Deterministic aggregate signature verification predicate for naive BLS. -/
-def naiveBLSAggregateVerify (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
+@[expose] def naiveBLSAggregateVerify (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d') (param : List Bool)
     (pks ms : List (List Bool)) (sigAg : List Bool) : Bool :=
   let n := blsParamIdx param
   let dn := d n
   let g₁ := P.G₁.encode dn (P.G₁.generator dn)
   let accOpt := (pks.zip ms).foldl
-    (blsAggregateVerifyStep P d H n) (some (P.GT.encode dn 0))
+    (fun acc pair => acc.elim none fun accW =>
+      (let pkWord := ((Decoder.unary.pair Decoder.bits).decode pair.fst).snd
+       if (pair.fst == encProd encUnary encBits (n, pkWord)) && P.isElem₁ (dn, pkWord) then
+         some (P.pairEncoded (dn, P.G₀.encode dn (H dn pair.snd), pkWord))
+       else none).elim none fun elemW => some (P.GT.add (dn, accW, elemW)))
+    (some (P.GT.encode dn 0))
   (param == encProd encUnary P.G₀.encDesc (n, dn)) &&
     (pks.length == ms.length) &&
     P.isElem₀ (dn, sigAg) &&
@@ -561,7 +571,7 @@ noncomputable def blsBase (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
       hs, hpk, P.pairEncoded_encode, LinearMap.map_smul, LinearMap.smul_apply, Bool.and_self]
 
 /-- Naive BLS aggregate signature scheme ([BonehShoup2023], Section 15.5.2, equation (15.10),
-p. 630, without proofs of possession or distinct-message enforcement) instantiated as a
+p. 630, without message augmentation or proofs of possession) instantiated as a
 `WordAggregateSignatureScheme` over a `BiDecodablePairingGroupFamily`. -/
 noncomputable def naiveBLS (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
@@ -585,6 +595,21 @@ theorem blsBase_verify_eq (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G�
       (encProd P.G₀.encDesc encBits) encBits) :
     (blsBase P d hd H hH).verify = blsBaseVerify P d H := by
   simp only [blsBase]
+
+/-- Public keys sampled by `(blsBase P d hd H hH).keyGen n` carry unary parameter tag `n`. -/
+theorem blsParamIdx_of_mem_support_blsBase_keyGen (P : BiDecodablePairingGroupFamily)
+    (d : ℕ → P.G₀.Desc) (hd : ComputableInPolyTime d encUnary P.G₀.encDesc)
+    (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
+    (hH : ComputableInPolyTime (fun p : P.G₀.Desc × List Bool => P.G₀.encode p.fst (H p.fst p.snd))
+      (encProd P.G₀.encDesc encBits) encBits)
+    {n : ℕ} {pk sk : List Bool}
+    (hmem : (pk, sk) ∈ (ProbComp.eval ((blsBase P d hd H hH).keyGen n)).support) :
+    blsParamIdx pk = n := by
+  simp only [blsBase, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.mem_support_pure_iff] at hmem
+  rcases hmem with ⟨_, _, hpair⟩
+  cases hpair
+  exact blsParamIdx_enc _ _ _
 
 /-- Definitional equation unfolding `(naiveBLS P d hd H hH).setup`. -/
 theorem naiveBLS_setup_eq (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)
@@ -652,21 +677,6 @@ theorem naiveBLSAggregateVerify_eq_false_of_not_isElem₀ (P : BiDecodablePairin
     (h : P.isElem₀ (d (blsParamIdx param), sigAg) = false) :
     naiveBLSAggregateVerify P d H param pks ms sigAg = false := by
   simp only [naiveBLSAggregateVerify, h, Bool.and_false, Bool.false_and]
-
-/-- `naiveBLSAggregateVerify` rejects a singleton list whose public key fails framing or `G₁`
-membership. -/
-theorem naiveBLSAggregateVerify_singleton_eq_false_of_bad_pk (P : BiDecodablePairingGroupFamily)
-    (d : ℕ → P.G₀.Desc) (H : (d' : P.G₀.Desc) → List Bool → P.G₀.Carrier d')
-    {param pk m sigAg : List Bool}
-    (h : ((pk == encProd encUnary encBits
-        (blsParamIdx param, ((Decoder.unary.pair Decoder.bits).decode pk).snd)) &&
-      P.isElem₁ (d (blsParamIdx param), ((Decoder.unary.pair Decoder.bits).decode pk).snd)) =
-        false) :
-    naiveBLSAggregateVerify P d H param [pk] [m] sigAg = false := by
-  have hopt : ∀ x : List Bool, ((none : Option (List Bool)) == some x) = false := fun _ => rfl
-  simp only [naiveBLSAggregateVerify, List.zip_cons_cons, List.zip_nil_right, List.foldl_cons,
-    List.foldl_nil, blsAggregateVerifyStep, optionGroupStep, blsVerifyElem, Option.elim_some, h,
-    Bool.false_eq_true, ↓reduceIte, Option.elim_none, hopt, Bool.and_false]
 
 private theorem blsAggregateStep_encode (P : BiDecodablePairingGroupFamily)
     (d : ℕ → P.G₀.Desc) (n : ℕ) (a b : P.G₀.Carrier (d n)) :
@@ -774,13 +784,16 @@ theorem aggregateVerify_aggregate_naiveBLS (P : BiDecodablePairingGroupFamily)
   simp only [naiveBLS_aggregate_eq, naiveBLSAggregateWord, ProbComp.eval_pure,
     PMF.mem_support_pure_iff] at hsigAg
   rw [blsParamIdx_enc] at hsigAg
+  rw [blsAggregateStep_eq] at hfoldSig
   simp only [hfoldSig, Option.getD_some] at hsigAg
   subst hsigAg
   simp only [naiveBLS_aggregateVerify_eq, naiveBLSAggregateVerify]
   rw [blsParamIdx_enc]
+  rw [blsAggregateVerifyStep_eq] at hfoldGT
+  rw [hfoldGT]
   have hsig : P.isElem₀ (d n, P.G₀.encode (d n) totalSig) = true :=
     P.toDecodableG₀.isElem_encode (d n) totalSig
-  simp only [hfoldGT, Bool.and_eq_true, beq_iff_eq, hsig, P.pairEncoded_encode, hlen₁, and_self]
+  simp only [Bool.and_eq_true, beq_iff_eq, hsig, P.pairEncoded_encode, hlen₁, and_self]
 
 /-- Deterministic strict PPT rogue-key adversary ([BonehShoup2023], Section 15.5.2.1, equation
 (15.12), p. 631): given target key `pk`, computes the rogue key `pk₂ = skAdv • g₁ - pk` (as
@@ -860,6 +873,7 @@ theorem aggregateVerify_naiveBLS_roguePair (P : BiDecodablePairingGroupFamily)
   dsimp only
   rw [P.G₁.smul_encode (d n) skAdv g₁, hinvW, P.G₁.add_encode, P.G₀.smul_encode]
   dsimp only [naiveBLSAggregateVerify]
+  rw [blsAggregateVerifyStep_eq] at hfold
   rw [blsParamIdx_enc, hfold]
   dsimp only [g₁]
   have hsig : P.isElem₀ (d n, P.G₀.encode (d n) ((skAdv : ZMod q) • H (d n) msg)) = true :=
@@ -905,7 +919,7 @@ theorem succProbability_asigGame_rogueKeyForger (P : BiDecodablePairingGroupFami
   simp only [Game.succProbability, heval, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
 
 /-- **Attack Game 15.2 / Definition 15.5 refutation ([BonehShoup2023], Section 15.5.2.2, p. 632):**
-naive BLS aggregate signatures (without proofs of possession or distinct-message enforcement) are
+naive BLS aggregate signatures (without message augmentation or proofs of possession) are
 not `ASIG`-secure for any `BiDecodablePairingGroupFamily`, polynomial-time group schedule `d`, or
 polynomial-time hash `H`. -/
 theorem not_asig_naiveBLS (P : BiDecodablePairingGroupFamily) (d : ℕ → P.G₀.Desc)

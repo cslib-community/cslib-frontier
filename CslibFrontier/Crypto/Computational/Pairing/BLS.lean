@@ -13,16 +13,13 @@ public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID.Marked
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Foundations.Data.List.SortedAssoc
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Languages.Probabilistic.Presample
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
@@ -60,7 +57,6 @@ strict-PPT co-CDH reductions and exact law equality are proved in
 
 ## Main definitions
 
-* `Cslib.Crypto.DecodablePairingGroupFamily`: pairing group family with decodable `G₀`.
 * `Cslib.Crypto.PairingGroupFamily.blsTypedROMScheme`: typed ROM BLS scheme.
 * `Cslib.Crypto.PairingGroupFamily.blsBankedReduction`: presampled Coron co-CDH reduction
   parameterized by coin law `coin` and exponent law `expLaw` (defaulting to uniform on `ZMod q`).

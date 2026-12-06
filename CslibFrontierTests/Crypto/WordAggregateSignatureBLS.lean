@@ -216,10 +216,10 @@ private theorem negative_boundary_witnesses :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · exact naiveBLSAggregateVerify_eq_false_of_not_isElem₀ _ _ _ (by decide)
   · exact naiveBLSAggregateVerify_eq_false_of_not_isElem₀ _ _ _ (by decide)
-  · exact naiveBLSAggregateVerify_singleton_eq_false_of_bad_pk _ _ _ (by decide)
-  · exact naiveBLSAggregateVerify_singleton_eq_false_of_bad_pk _ _ _ (by decide)
+  · decide
+  · decide
   · exact naiveBLSAggregateVerify_eq_false_of_length_ne _ _ _ (by decide)
-  · exact naiveBLSAggregateVerify_singleton_eq_false_of_bad_pk _ _ _ (by decide)
+  · decide
   · exact naiveBLSAggregateVerify_eq_false_of_param_ne _ _ _ (by decide)
 
 /-- On `(biDecodablePrimePairing, d7Schedule, ofBitsHash)`, `naiveBLS` satisfies aggregate
@@ -251,5 +251,80 @@ private theorem biDecodablePrimePairing_complete_and_not_asig :
         hparam h₁ h₂ hpks hver hsig,
     not_asig_naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
       computableInPolyTime_ofBitsHash⟩
+
+/-- External `module` test (without `import all`): keys sampled from `base.keyGen n` discharge
+`aggregateVerify_aggregate_naiveBLS`'s tag hypothesis via
+`blsParamIdx_of_mem_support_blsBase_keyGen`, and `naiveBLSAggregateWord` evaluates concretely on
+valid signatures. -/
+private theorem naiveBLS_sampled_keys_aggregate :
+    (∀ {n : ℕ} {param pk₁ pk₂ sk₁ sk₂ : List Bool} {m₁ m₂ sig₁ sig₂ sigAg : List Bool},
+      param ∈ (ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
+        computableInPolyTime_d7Schedule ofBitsHash
+          computableInPolyTime_ofBitsHash).setup n)).support →
+      (pk₁, sk₁) ∈ (ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
+        computableInPolyTime_d7Schedule ofBitsHash
+          computableInPolyTime_ofBitsHash).base.keyGen n)).support →
+      (pk₂, sk₂) ∈ (ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
+        computableInPolyTime_d7Schedule ofBitsHash
+          computableInPolyTime_ofBitsHash).base.keyGen n)).support →
+      (naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+        computableInPolyTime_ofBitsHash).base.verify pk₁ m₁ sig₁ = true →
+      (naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+        computableInPolyTime_ofBitsHash).base.verify pk₂ m₂ sig₂ = true →
+      sigAg ∈ (ProbComp.eval ((naiveBLS biDecodablePrimePairing d7Schedule
+        computableInPolyTime_d7Schedule ofBitsHash
+          computableInPolyTime_ofBitsHash).aggregate param [pk₁, pk₂] [m₁, m₂]
+            [sig₁, sig₂])).support →
+      (naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+        computableInPolyTime_ofBitsHash).aggregateVerify param [pk₁, pk₂] [m₁, m₂] sigAg = true) ∧
+      naiveBLSAggregateWord biDecodablePrimePairing d7Schedule testParam [sig₁, sig₂] =
+        (6 : ℕ).bits := by
+  refine ⟨fun {n param pk₁ pk₂ sk₁ sk₂ m₁ m₂ sig₁ sig₂ sigAg}
+      hparam hpk1 hpk2 hv1 hv2 hsig => ?_, ?_⟩
+  · rw [naiveBLS_base_eq] at hpk1 hpk2
+    have hpks : ∀ pk ∈ [pk₁, pk₂], blsParamIdx pk = n := by
+      intro pk hmem
+      rcases List.mem_cons.mp hmem with rfl | hmem'
+      · exact blsParamIdx_of_mem_support_blsBase_keyGen _ _ _ _ _ hpk1
+      · rcases List.mem_singleton.mp hmem' with rfl
+        exact blsParamIdx_of_mem_support_blsBase_keyGen _ _ _ _ _ hpk2
+    have hver : ∀ (i : ℕ) (hi₁ : i < [pk₁, pk₂].length) (hi₂ : i < [m₁, m₂].length)
+        (hi₃ : i < [sig₁, sig₂].length),
+        (naiveBLS biDecodablePrimePairing d7Schedule computableInPolyTime_d7Schedule ofBitsHash
+          computableInPolyTime_ofBitsHash).base.verify [pk₁, pk₂][i] [m₁, m₂][i] [sig₁, sig₂][i] =
+          true := by
+      intro i hi₁ _ _
+      rcases i with _ | _ | i
+      · exact hv1
+      · exact hv2
+      · simp at hi₁
+    exact aggregateVerify_aggregate_naiveBLS biDecodablePrimePairing d7Schedule
+      computableInPolyTime_d7Schedule ofBitsHash computableInPolyTime_ofBitsHash
+      hparam (pks := [pk₁, pk₂]) (ms := [m₁, m₂]) (sigs := [sig₁, sig₂]) rfl rfl hpks hver hsig
+  · have h3 : sig₁ = biDecodablePrimePairing.G₀.encode d7 (3 : ZMod d7.val) := by decide
+    have h6 : biDecodablePrimePairing.G₀.encode d7 (6 : ZMod d7.val) = (6 : ℕ).bits := by decide
+    have he3 : biDecodablePrimePairing.isElem₀
+        (d7, biDecodablePrimePairing.G₀.encode d7 (3 : ZMod d7.val)) = true := by
+      have : biDecodablePrimePairing.isElem₀ (d7, sig₁) = true := by decide
+      rwa [h3] at this
+    have hite :
+        (if biDecodablePrimePairing.isElem₀
+            (d7, biDecodablePrimePairing.G₀.encode d7 (3 : ZMod d7.val)) then
+          some (biDecodablePrimePairing.G₀.encode d7 (3 : ZMod d7.val))
+        else none) =
+        some (biDecodablePrimePairing.G₀.encode d7 (3 : ZMod d7.val)) := by simp [he3]
+    rw [naiveBLSAggregateWord, testParam, blsParamIdx_enc]
+    change (List.foldl
+        (fun acc sig =>
+          acc.elim none fun accW =>
+            (if biDecodablePrimePairing.isElem₀ (d7, sig) = true then some sig else none).elim
+              none fun elemW => some (biDecodablePrimePairing.G₀.add (d7, accW, elemW)))
+        (some (biDecodablePrimePairing.G₀.encode d7 0)) [sig₁, sig₂]).getD
+      (biDecodablePrimePairing.G₀.encode d7 0) = (6 : ℕ).bits
+    rw [show sig₂ = sig₁ from rfl, h3, List.foldl_cons, List.foldl_cons, List.foldl_nil,
+      Option.elim_some, hite, Option.elim_some, biDecodablePrimePairing.G₀.add_encode, zero_add,
+      Option.elim_some, Option.elim_some, biDecodablePrimePairing.G₀.add_encode,
+      show (3 : ZMod d7.val) + 3 = (6 : ZMod d7.val) by decide, Option.getD_some]
+    exact h6
 
 end CslibFrontierTests.Crypto.WordAggregateSignatureBLS
