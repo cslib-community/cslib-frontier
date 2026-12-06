@@ -101,6 +101,16 @@ with some edge in `M`. -/
 @[expose] def IsMaximalMatching (G : L × R → Bool) (M : Finset (L × R)) : Prop :=
   IsMatching G M ∧ ∀ u v, G (u, v) = true → (∃ v', (u, v') ∈ M) ∨ (∃ u', (u', v) ∈ M)
 
+private theorem isMatching_injOn_fst {G : L × R → Bool} {M : Finset (L × R)}
+    (hM : IsMatching G M) : Set.InjOn Prod.fst (M : Set (L × R)) := by
+  rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (rfl : u₁ = u₂)
+  exact Prod.ext rfl (hM.2.1 u₁ v₁ v₂ h₁ h₂)
+
+private theorem isMatching_injOn_snd {G : L × R → Bool} {M : Finset (L × R)}
+    (hM : IsMatching G M) : Set.InjOn Prod.snd (M : Set (L × R)) := by
+  rintro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (rfl : v₁ = v₂)
+  exact Prod.ext (hM.2.2 u₁ u₂ v₁ h₁ h₂) rfl
+
 private theorem card_filter_mem_image_le {α : Type*} [DecidableEq α]
     (M M' : Finset (L × R)) (proj : L × R → α)
     (hinj : Set.InjOn proj (M' : Set (L × R))) :
@@ -129,20 +139,16 @@ theorem card_le_two_mul_of_isMaximalMatching
     · exact Or.inl ⟨huv, Finset.mem_image.mpr ⟨(u, v'), hv', rfl⟩⟩
     · exact Or.inr ⟨huv, Finset.mem_image.mpr ⟨(u', v), hu', rfl⟩⟩
   have hleft : (M'.filter (fun e => e.1 ∈ M.image Prod.fst)).card ≤ M.card :=
-    card_filter_mem_image_le M M' Prod.fst <| by
-      intro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (hu : u₁ = u₂)
-      subst hu
-      exact Prod.ext rfl (hM'.2.1 u₁ v₁ v₂ h₁ h₂)
+    card_filter_mem_image_le M M' Prod.fst (isMatching_injOn_fst hM')
   have hright : (M'.filter (fun e => e.2 ∈ M.image Prod.snd)).card ≤ M.card :=
-    card_filter_mem_image_le M M' Prod.snd <| by
-      intro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (hv : v₁ = v₂)
-      subst hv
-      exact Prod.ext (hM'.2.2 u₁ u₂ v₁ h₁ h₂) rfl
-  have hunion := Finset.card_union_le
-    (M'.filter (fun e => e.1 ∈ M.image Prod.fst))
-    (M'.filter (fun e => e.2 ∈ M.image Prod.snd))
-  have hle := Finset.card_le_card hsub
-  omega
+    card_filter_mem_image_le M M' Prod.snd (isMatching_injOn_snd hM')
+  calc M'.card
+      ≤ (M'.filter (fun e => e.1 ∈ M.image Prod.fst) ∪
+          M'.filter (fun e => e.2 ∈ M.image Prod.snd)).card := Finset.card_le_card hsub
+    _ ≤ (M'.filter (fun e => e.1 ∈ M.image Prod.fst)).card +
+          (M'.filter (fun e => e.2 ∈ M.image Prod.snd)).card := Finset.card_union_le _ _
+    _ ≤ M.card + M.card := Nat.add_le_add hleft hright
+    _ = 2 * M.card := (two_mul M.card).symm
 
 end GraphAndMaximal
 
@@ -314,58 +320,6 @@ theorem runChoices_getElem (arrivals : List (Finset L)) {i : ℕ} (hi : i < arri
   have hle : (A.runChoices (arrivals.take i)).length ≤ i := hlen.le
   simp only [happ, List.getElem_append_right hle, hlen, Nat.sub_self, List.getElem_cons_zero]
 
-private theorem runChoicesFrom_valid (hist : List (Finset L)) (matched : Finset L)
-    (rest : List (Finset L)) :
-    (∀ (i : ℕ) (hi : i < rest.length) (u : L),
-      (A.runChoicesFrom hist matched rest)[i]'(by simp [hi]) = some u →
-        u ∈ rest[i] ∧ u ∉ matched) ∧
-    (∀ (i j : ℕ) (hi : i < rest.length) (hj : j < rest.length) (u : L),
-      (A.runChoicesFrom hist matched rest)[i]'(by simp [hi]) = some u →
-      (A.runChoicesFrom hist matched rest)[j]'(by simp [hj]) = some u → i = j) := by
-  induction rest generalizing hist matched with
-  | nil =>
-    exact ⟨fun i hi => by simp at hi, fun i _ hi => by simp at hi⟩
-  | cons N rest ih =>
-    set c := onlineStep matched N (A.choose hist matched N) with hc_def
-    obtain ⟨hmem_ih, hinj_ih⟩ := ih (hist ++ [N]) (updateMatched matched c)
-    have hstep_sub : ∀ w, w ∈ matched → w ∈ updateMatched matched c := by
-      intro w hw
-      cases c with
-      | none => exact hw
-      | some u => exact Finset.mem_insert_of_mem hw
-    constructor
-    · intro i hi u hu
-      cases i with
-      | zero =>
-        simp only [runChoicesFrom, List.getElem_cons_zero] at hu
-        have ⟨_, huN, hum⟩ := onlineStep_eq_some_iff.mp hu
-        exact ⟨huN, hum⟩
-      | succ i' =>
-        simp only [runChoicesFrom, List.getElem_cons_succ] at hu
-        have ⟨huN, hu_not⟩ := hmem_ih i' (Nat.lt_of_succ_lt_succ hi) u hu
-        exact ⟨huN, fun hm => hu_not (hstep_sub u hm)⟩
-    · intro i j hi hj u hui huj
-      have hzero {k : ℕ} (hk : k + 1 < (N :: rest).length)
-          (h0 : (A.runChoicesFrom hist matched (N :: rest))[0]'(by simp) = some u)
-          (hs : (A.runChoicesFrom hist matched (N :: rest))[k + 1]'(by simpa using hk) = some u) :
-          False := by
-        simp only [runChoicesFrom, List.getElem_cons_zero, List.getElem_cons_succ, ← hc_def]
-          at h0 hs
-        exact (hmem_ih k (Nat.lt_of_succ_lt_succ hk) u hs).2
-          (h0 ▸ Finset.mem_insert_self u matched)
-      cases i with
-      | zero =>
-        cases j with
-        | zero => rfl
-        | succ j' => exact (hzero hj hui huj).elim
-      | succ i' =>
-        cases j with
-        | zero => exact (hzero hi huj hui).elim
-        | succ j' =>
-          simp only [runChoicesFrom, List.getElem_cons_succ] at hui huj
-          exact congrArg Nat.succ
-            (hinj_ih i' j' (Nat.lt_of_succ_lt_succ hi) (Nat.lt_of_succ_lt_succ hj) u hui huj)
-
 /-- The matching (set of `(offline, online)` edges) produced by `A` on `arrivals`. -/
 @[expose] def runMatching (arrivals : List (Finset L)) : Finset (L × Fin arrivals.length) :=
   Finset.univ.biUnion fun j : Fin arrivals.length =>
@@ -388,15 +342,28 @@ theorem mem_runMatching_iff (arrivals : List (Finset L)) (u : L) (j : Fin arriva
 sequence. -/
 theorem isMatching_runMatching (arrivals : List (Finset L)) :
     IsMatching (graphOfArrivals arrivals) (A.runMatching arrivals) := by
-  obtain ⟨hmem, hinj⟩ := A.runChoicesFrom_valid [] ∅ arrivals
   refine ⟨?_, ?_, ?_⟩
   · rintro ⟨u, j⟩ huj
-    rw [mem_runMatching_iff] at huj
-    simp only [graphOfArrivals, decide_eq_true_eq]
-    exact (hmem j.val j.isLt u huj).1
+    rw [mem_runMatching_iff, A.runChoices_getElem arrivals j.isLt, onlineStep_eq_some_iff] at huj
+    simpa [graphOfArrivals] using huj.2.1
   · intro u j₁ j₂ h₁ h₂
+    by_contra hne
+    wlog hlt : j₁.val < j₂.val generalizing j₁ j₂
+    · exact this j₂ j₁ h₂ h₁ (Ne.symm hne) (by omega)
     rw [mem_runMatching_iff] at h₁ h₂
-    exact Fin.ext (hinj j₁.val j₂.val j₁.isLt j₂.isLt u h₁ h₂)
+    have hnot : u ∉ A.matchedLeft (arrivals.take j₂.val) :=
+      (onlineStep_eq_some_iff.mp ((A.runChoices_getElem arrivals j₂.isLt).symm.trans h₂)).2.2
+    have hlen : (A.runChoices (arrivals.take j₂.val)).length = j₂.val := by
+      rw [A.length_runChoices, List.length_take, Nat.min_eq_left j₂.isLt.le]
+    have happ : A.runChoices arrivals =
+        A.runChoices (arrivals.take j₂.val) ++
+          A.runChoicesFrom (arrivals.take j₂.val) (A.matchedLeft (arrivals.take j₂.val))
+            (arrivals.drop j₂.val) := by
+      conv_lhs => rw [← List.take_append_drop j₂.val arrivals]
+      exact A.runChoices_append _ _
+    have hlt' : j₁.val < (A.runChoices (arrivals.take j₂.val)).length := by omega
+    simp only [happ, List.getElem_append_left hlt'] at h₁
+    exact hnot ((A.mem_matchedLeft_iff _ u).mpr (h₁ ▸ List.getElem_mem hlt'))
   · intro u₁ u₂ j h₁ h₂
     rw [mem_runMatching_iff] at h₁ h₂
     exact Option.some.inj (h₁.symm.trans h₂)
@@ -416,12 +383,8 @@ theorem image_fst_runMatching (arrivals : List (Finset L)) :
 /-- The cardinality of `A.runMatching arrivals` equals the number of matched offline vertices. -/
 theorem card_runMatching_eq_card_matchedLeft (arrivals : List (Finset L)) :
     (A.runMatching arrivals).card = (A.matchedLeft arrivals).card := by
-  have hM := A.isMatching_runMatching arrivals
-  have hinj : Set.InjOn Prod.fst (A.runMatching arrivals : Set (L × Fin arrivals.length)) := by
-    intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hu : u₁ = u₂)
-    subst hu
-    exact Prod.ext rfl (hM.2.1 u₁ j₁ j₂ h₁ h₂)
-  rw [← image_fst_runMatching, Finset.card_image_of_injOn hinj]
+  rw [← image_fst_runMatching,
+    Finset.card_image_of_injOn (isMatching_injOn_fst (A.isMatching_runMatching arrivals))]
 
 private theorem card_filter_isSome_eq_countP {α : Type*} (l : List (Option α)) :
     (Finset.univ.filter fun j : Fin l.length => l[j.val].isSome).card =
@@ -443,11 +406,6 @@ theorem card_runMatching_eq_sum (arrivals : List (Finset L)) :
     (A.runMatching arrivals).card =
       ∑ j : Fin arrivals.length,
         if ((A.runChoices arrivals)[j.val]'(by simp [j.isLt])).isSome then 1 else 0 := by
-  have hM := A.isMatching_runMatching arrivals
-  have hinj : Set.InjOn Prod.snd (A.runMatching arrivals : Set (L × Fin arrivals.length)) := by
-    intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hv : j₁ = j₂)
-    subst hv
-    exact Prod.ext (hM.2.2 u₁ u₂ j₁ h₁ h₂) rfl
   have himg : (A.runMatching arrivals).image Prod.snd =
       Finset.univ.filter fun j : Fin arrivals.length =>
         ((A.runChoices arrivals)[j.val]'(by simp [j.isLt])).isSome := by
@@ -462,7 +420,7 @@ theorem card_runMatching_eq_sum (arrivals : List (Finset L)) :
       | none => simp [h] at hsome
       | some u =>
         exact ⟨u, j, (A.mem_runMatching_iff arrivals u j).mpr h, rfl⟩
-  rw [← Finset.card_image_of_injOn hinj, himg]
+  rw [← Finset.card_image_of_injOn (isMatching_injOn_snd (A.isMatching_runMatching arrivals)), himg]
   simp [Finset.sum_boole]
 
 /-- The cardinality of `A.runMatching arrivals` equals the number of online vertices matched. -/
@@ -528,6 +486,17 @@ section DeterministicLowerBound
 private def pairVertex (k : ℕ) (i : Fin k) (b : Bool) : Fin (2 * k) :=
   ⟨2 * i.val + if b then 1 else 0, by cases b <;> dsimp <;> omega⟩
 
+/-- Second arrival neighborhood in the `i`-th gadget of `detHardPrefix`: repeats the vertex `A`
+matched on the first arrival `{2i, 2i + 1}`, or falls back to `2i` if `A` left it unmatched. -/
+private def detHardSecond (k : ℕ) (A : DetAlg (Fin (2 * k)))
+    (pref : List (Finset (Fin (2 * k)))) (i : Fin k) : Finset (Fin (2 * k)) :=
+  let u₀ := pairVertex k i false
+  let u₁ := pairVertex k i true
+  match onlineStep (A.matchedLeft pref) {u₀, u₁}
+      (A.choose pref (A.matchedLeft pref) {u₀, u₁}) with
+  | some u => {u}
+  | none => {u₀}
+
 /-- Adaptive `k`-gadget adversarial construction on `Fin (2 * k)`: builds `m` pairs of arrivals
 for `0 ≤ i < m`, each pair touching only `{2i, 2i + 1}`, matching at most `1` edge per pair while
 admitting a matching of size `2 * m`. -/
@@ -536,13 +505,8 @@ private def detHardPrefix (k : ℕ) (A : DetAlg (Fin (2 * k))) :
   | 0, _ => []
   | m + 1, hm =>
     let pref := detHardPrefix k A m (Nat.le_of_succ_le hm)
-    let u₀ := pairVertex k ⟨m, hm⟩ false
-    let u₁ := pairVertex k ⟨m, hm⟩ true
-    let N₀ : Finset (Fin (2 * k)) := {u₀, u₁}
-    let matched := A.matchedLeft pref
-    let c := onlineStep matched N₀ (A.choose pref matched N₀)
-    let N₁ : Finset (Fin (2 * k)) := match c with | some u => {u} | none => {u₀}
-    pref ++ [N₀, N₁]
+    pref ++ [{pairVertex k ⟨m, hm⟩ false, pairVertex k ⟨m, hm⟩ true},
+      detHardSecond k A pref ⟨m, hm⟩]
 
 private theorem length_detHardPrefix (k : ℕ) (A : DetAlg (Fin (2 * k))) (m : ℕ) (hm : m ≤ k) :
     (detHardPrefix k A m hm).length = 2 * m := by
@@ -553,46 +517,92 @@ private theorem length_detHardPrefix (k : ℕ) (A : DetAlg (Fin (2 * k))) (m : �
     rw [ih (Nat.le_of_succ_le hm)]
     omega
 
+private theorem isMatching_insert {L R : Type*} [DecidableEq L] [DecidableEq R]
+    {G : L × R → Bool} {M : Finset (L × R)} {a : L} {j : R}
+    (hM : IsMatching G M) (hG : G (a, j) = true)
+    (hfree : ∀ e ∈ M, e.1 ≠ a ∧ e.2 ≠ j) :
+    IsMatching G (insert (a, j) M) ∧ (insert (a, j) M).card = M.card + 1 := by
+  refine ⟨⟨?_, ?_, ?_⟩, Finset.card_insert_of_notMem fun h => (hfree (a, j) h).1 rfl⟩
+  · intro e he
+    rcases Finset.mem_insert.mp he with rfl | he
+    · exact hG
+    · exact hM.1 e he
+  · intro u v₁ v₂ h₁ h₂
+    simp only [Finset.mem_insert, Prod.mk.injEq] at h₁ h₂
+    rcases h₁ with ⟨rfl, rfl⟩ | h₁ <;> rcases h₂ with ⟨hu, rfl⟩ | h₂
+    · rfl
+    · exact ((hfree _ h₂).1 rfl).elim
+    · exact ((hfree _ h₁).1 hu).elim
+    · exact hM.2.1 u v₁ v₂ h₁ h₂
+  · intro u₁ u₂ v h₁ h₂
+    simp only [Finset.mem_insert, Prod.mk.injEq] at h₁ h₂
+    rcases h₁ with ⟨rfl, rfl⟩ | h₁ <;> rcases h₂ with ⟨rfl, hv⟩ | h₂
+    · rfl
+    · exact ((hfree _ h₂).2 rfl).elim
+    · exact ((hfree _ h₁).2 hv).elim
+    · exact hM.2.2 u₁ u₂ v h₁ h₂
+
+private theorem isMatching_lift_append {L : Type*} [DecidableEq L]
+    (pref tail : List (Finset L)) {M : Finset (L × Fin pref.length)}
+    (hM : IsMatching (graphOfArrivals pref) M) :
+    ∃ M' : Finset (L × Fin (pref ++ tail).length),
+      IsMatching (graphOfArrivals (pref ++ tail)) M' ∧
+      M'.card = M.card ∧
+      ∀ e ∈ M', (∃ j : Fin pref.length, (e.1, j) ∈ M) ∧ e.2.val < pref.length := by
+  let lift : L × Fin pref.length → L × Fin (pref ++ tail).length :=
+    Prod.map id (Fin.castLE (by simp))
+  have hlift_inj : Function.Injective lift :=
+    Function.injective_id.prodMap (Fin.castLE_injective _)
+  refine ⟨M.image lift, ⟨?_, ?_, ?_⟩, Finset.card_image_of_injective M hlift_inj, ?_⟩
+  · intro e he
+    obtain ⟨⟨u, j⟩, hj, rfl⟩ := Finset.mem_image.mp he
+    simp only [lift, Prod.map_apply, id_eq, graphOfArrivals, decide_eq_true_eq,
+      Fin.val_castLE, List.getElem_append_left j.isLt]
+    simpa [graphOfArrivals] using hM.1 (u, j) hj
+  · intro u v₁ v₂ h₁ h₂
+    obtain ⟨⟨u₁, j₁⟩, hj₁, heq₁⟩ := Finset.mem_image.mp h₁
+    obtain ⟨⟨u₂, j₂⟩, hj₂, heq₂⟩ := Finset.mem_image.mp h₂
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq₁
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq₂
+    exact congrArg (Fin.castLE _) (hM.2.1 _ j₁ j₂ hj₁ hj₂)
+  · intro u₁ u₂ v h₁ h₂
+    obtain ⟨⟨a₁, j₁⟩, hj₁, heq₁⟩ := Finset.mem_image.mp h₁
+    obtain ⟨⟨a₂, j₂⟩, hj₂, heq₂⟩ := Finset.mem_image.mp h₂
+    obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq₁
+    obtain ⟨rfl, hv⟩ := Prod.mk.inj heq₂
+    exact hM.2.2 a₁ a₂ j₁ hj₁ (Fin.castLE_injective _ hv ▸ hj₂)
+  · intro e he
+    obtain ⟨⟨u, j⟩, hj, rfl⟩ := Finset.mem_image.mp he
+    exact ⟨⟨j, hj⟩, j.isLt⟩
+
 private theorem detHardPrefix_card_le (k : ℕ) (A : DetAlg (Fin (2 * k))) (m : ℕ) (hm : m ≤ k) :
     (A.runMatching (detHardPrefix k A m hm)).card ≤ m := by
+  rw [DetAlg.card_runMatching_eq_countP]
   induction m with
-  | zero =>
-    rw [DetAlg.card_runMatching_eq_countP]
-    simp [detHardPrefix]
+  | zero => simp [detHardPrefix]
   | succ m ih =>
     set pref := detHardPrefix k A m (Nat.le_of_succ_le hm)
-    set u₀ := pairVertex k ⟨m, hm⟩ false
-    set u₁ := pairVertex k ⟨m, hm⟩ true
-    set N₀ : Finset (Fin (2 * k)) := {u₀, u₁}
-    set matched := A.matchedLeft pref
-    set c := onlineStep matched N₀ (A.choose pref matched N₀)
-    set N₁ : Finset (Fin (2 * k)) := match c with | some u => {u} | none => {u₀}
-    have hpref : (A.runChoices pref).countP Option.isSome ≤ m := by
-      rw [← A.card_runMatching_eq_countP]
-      exact ih (Nat.le_of_succ_le hm)
-    rw [DetAlg.card_runMatching_eq_countP]
+    set N₀ : Finset (Fin (2 * k)) := {pairVertex k ⟨m, hm⟩ false, pairVertex k ⟨m, hm⟩ true}
+    set N₁ := detHardSecond k A pref ⟨m, hm⟩
     change (A.runChoices (pref ++ [N₀, N₁])).countP Option.isSome ≤ m + 1
     rw [A.runChoices_append, List.countP_append]
     have htail :
         (A.runChoicesFrom pref (A.matchedLeft pref) [N₀, N₁]).countP Option.isSome ≤ 1 := by
-      change (A.runChoicesFrom pref matched [N₀, N₁]).countP Option.isSome ≤ 1
       simp only [DetAlg.runChoicesFrom, List.countP_cons, List.countP_nil, zero_add]
-      change ((if (onlineStep (updateMatched matched c) N₁
-            (A.choose (pref ++ [N₀]) (updateMatched matched c) N₁)).isSome then 1 else 0) +
-          if c.isSome then 1 else 0) ≤ 1
-      cases hc : c with
+      cases hc : onlineStep (A.matchedLeft pref) N₀ (A.choose pref (A.matchedLeft pref) N₀) with
       | none =>
         simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, add_zero]
         split_ifs <;> omega
       | some u =>
-        have hnone : onlineStep (updateMatched matched (some u)) N₁
-            (A.choose (pref ++ [N₀]) (updateMatched matched (some u)) N₁) = none := by
+        have hnone : onlineStep (updateMatched (A.matchedLeft pref) (some u)) N₁
+            (A.choose (pref ++ [N₀]) (updateMatched (A.matchedLeft pref) (some u)) N₁) = none := by
           refine Option.eq_none_iff_forall_not_mem.mpr fun w hw => ?_
           obtain ⟨-, hwN₁, hwm⟩ := onlineStep_eq_some_iff.mp hw
-          simp only [N₁, hc, Finset.mem_singleton, updateMatched, Finset.mem_insert] at hwN₁ hwm
+          simp only [N₁, detHardSecond, N₀, hc, Finset.mem_singleton, updateMatched,
+            Finset.mem_insert] at hwN₁ hwm
           exact hwm (Or.inl hwN₁)
         simp [hnone]
-    omega
+    exact Nat.add_le_add (ih (Nat.le_of_succ_le hm)) htail
 
 private theorem detHardPrefix_exists_matching (k : ℕ) (A : DetAlg (Fin (2 * k)))
     (m : ℕ) (hm : m ≤ k) :
@@ -609,128 +619,58 @@ private theorem detHardPrefix_exists_matching (k : ℕ) (A : DetAlg (Fin (2 * k)
     obtain ⟨M₀, hM₀, hcard₀, hlt₀⟩ := ih hm'
     set u₀ := pairVertex k ⟨m, hm⟩ false
     set u₁ := pairVertex k ⟨m, hm⟩ true
-    set N₀ : Finset (Fin (2 * k)) := {u₀, u₁}
-    set matched := A.matchedLeft pref
-    set c := onlineStep matched N₀ (A.choose pref matched N₀)
-    set N₁ : Finset (Fin (2 * k)) := match c with | some u => {u} | none => {u₀}
-    set full := detHardPrefix k A (m + 1) hm
-    have hfull_eq : full = pref ++ [N₀, N₁] := rfl
+    set N₁ := detHardSecond k A pref ⟨m, hm⟩
     have hlen_pref : pref.length = 2 * m := length_detHardPrefix k A m hm'
-    have hlen_full : full.length = 2 * (m + 1) := length_detHardPrefix k A (m + 1) hm
-    let liftJ : Fin pref.length → Fin full.length := fun j => ⟨j.val, by omega⟩
-    let M₀' : Finset (Fin (2 * k) × Fin full.length) := M₀.image fun e => (e.1, liftJ e.2)
-    have hlift_inj :
-        Function.Injective (fun e : Fin (2 * k) × Fin pref.length => (e.1, liftJ e.2)) := by
-      rintro ⟨a₁, j₁⟩ ⟨a₂, j₂⟩ h
-      simp only [Prod.mk.injEq, liftJ, Fin.mk.injEq] at h
-      exact Prod.ext h.1 (Fin.ext h.2)
-    have hM₀'_card : M₀'.card = 2 * m := by
-      rw [Finset.card_image_of_injective _ hlift_inj, hcard₀]
+    obtain ⟨M₀', hM₀', hM₀'_card, hM₀'_mem⟩ := isMatching_lift_append pref [{u₀, u₁}, N₁] hM₀
+    have hu₀ : u₀.val = 2 * m := rfl
+    have hu₁ : u₁.val = 2 * m + 1 := rfl
+    have hne : u₀ ≠ u₁ := fun h => (Nat.lt_succ_self (2 * m)).ne (congrArg Fin.val h)
     have hpair : ∃ a₀ a₁ : Fin (2 * k),
-        a₀ ∈ N₀ ∧ a₁ ∈ N₁ ∧ a₀ ≠ a₁ ∧
+        a₀ ∈ ({u₀, u₁} : Finset (Fin (2 * k))) ∧ a₁ ∈ N₁ ∧ a₀ ≠ a₁ ∧
           (2 * m ≤ a₀.val ∧ a₀.val < 2 * (m + 1)) ∧ (2 * m ≤ a₁.val ∧ a₁.val < 2 * (m + 1)) := by
-      have hu₀_val : u₀.val = 2 * m := by simp [u₀, pairVertex]
-      have hu₁_val : u₁.val = 2 * m + 1 := by simp [u₁, pairVertex]
-      have hne : u₀ ≠ u₁ := fun h => by
-        have := congrArg Fin.val h
-        omega
-      have hbd {a : Fin (2 * k)} (ha : a = u₀ ∨ a = u₁) : 2 * m ≤ a.val ∧ a.val < 2 * (m + 1) := by
-        rcases ha with rfl | rfl <;> omega
-      cases hc : c with
-      | none =>
-        exact ⟨u₁, u₀, by simp [N₀], by simp [N₁, hc], hne.symm, hbd (.inr rfl), hbd (.inl rfl)⟩
+      dsimp only [N₁, detHardSecond]
+      cases hc : onlineStep (A.matchedLeft pref) {u₀, u₁}
+          (A.choose pref (A.matchedLeft pref) {u₀, u₁}) with
+      | none => exact ⟨u₁, u₀, by simp, Finset.mem_singleton_self _, hne.symm, by omega, by omega⟩
       | some u =>
         rcases Finset.mem_insert.mp (onlineStep_eq_some_iff.mp hc).2.1 with rfl | hu
-        · exact ⟨u₁, u₀, by simp [N₀], by simp [N₁, hc], hne.symm, hbd (.inr rfl), hbd (.inl rfl)⟩
+        · exact ⟨u₁, u₀, by simp, Finset.mem_singleton_self _, hne.symm, by omega, by omega⟩
         · obtain rfl := Finset.mem_singleton.mp hu
-          exact ⟨u₀, u₁, by simp [N₀], by simp [N₁, hc], hne, hbd (.inl rfl), hbd (.inr rfl)⟩
+          exact ⟨u₀, u₁, by simp, Finset.mem_singleton_self _, hne, by omega, by omega⟩
     obtain ⟨a₀, a₁, ha₀N₀, ha₁N₁, hne_a, ⟨ha₀_ge, ha₀_lt⟩, ⟨ha₁_ge, ha₁_lt⟩⟩ := hpair
-    let j₀ : Fin full.length := ⟨2 * m, by omega⟩
-    let j₁ : Fin full.length := ⟨2 * m + 1, by omega⟩
-    have hj₀_val : j₀.val = 2 * m := rfl
-    have hj₁_val : j₁.val = 2 * m + 1 := rfl
-    have hj_ne : j₀ ≠ j₁ := fun h => by
-      have := congrArg Fin.val h
-      omega
-    have hM₀'_lt {x : Fin (2 * k)} {v : Fin full.length} (h : (x, v) ∈ M₀') :
-        x.val < 2 * m ∧ v.val < 2 * m := by
-      obtain ⟨⟨u, j⟩, hj, heq⟩ := Finset.mem_image.mp h
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq
-      exact ⟨hlt₀ (u, j) hj, by dsimp [liftJ]; omega⟩
-    have ha₀_not {v} (h : (a₀, v) ∈ M₀') : False := by
-      have := (hM₀'_lt h).1
-      omega
-    have ha₁_not {v} (h : (a₁, v) ∈ M₀') : False := by
-      have := (hM₀'_lt h).1
-      omega
-    have hj₀_not {x} (h : (x, j₀) ∈ M₀') : False := by
-      have := (hM₀'_lt h).2
-      omega
-    have hj₁_not {x} (h : (x, j₁) ∈ M₀') : False := by
-      have := (hM₀'_lt h).2
-      omega
-    refine ⟨insert (a₀, j₀) (insert (a₁, j₁) M₀'), ?_, ?_, ?_⟩
-    · refine ⟨?_, ?_, ?_⟩
-      · intro e he
-        simp only [Finset.mem_insert, Finset.mem_image, M₀'] at he
-        rcases he with rfl | rfl | ⟨⟨u, j⟩, hj, rfl⟩
-        · simp only [graphOfArrivals, decide_eq_true_eq, full, hfull_eq, j₀]
-          rw [List.getElem_append_right (by omega : pref.length ≤ 2 * m)]
-          simpa [hlen_pref] using ha₀N₀
-        · simp only [graphOfArrivals, decide_eq_true_eq, full, hfull_eq, j₁]
-          rw [List.getElem_append_right (by omega : pref.length ≤ 2 * m + 1)]
-          simpa [hlen_pref] using ha₁N₁
-        · simp only [graphOfArrivals, decide_eq_true_eq, full, hfull_eq, liftJ]
-          rw [List.getElem_append_left j.isLt]
-          simpa [graphOfArrivals] using hM₀.1 (u, j) hj
-      · intro u v₁ v₂ h₁ h₂
-        simp only [Finset.mem_insert, Prod.mk.injEq] at h₁ h₂
-        rcases h₁ with ⟨hu₁, hv₁⟩ | ⟨hu₁, hv₁⟩ | h₁ <;>
-        rcases h₂ with ⟨hu₂, hv₂⟩ | ⟨hu₂, hv₂⟩ | h₂
-        · exact hv₁.trans hv₂.symm
-        · exact absurd (hu₁.symm.trans hu₂) hne_a
-        · exact (ha₀_not (hu₁ ▸ h₂)).elim
-        · exact absurd (hu₂.symm.trans hu₁) hne_a
-        · exact hv₁.trans hv₂.symm
-        · exact (ha₁_not (hu₁ ▸ h₂)).elim
-        · exact (ha₀_not (hu₂ ▸ h₁)).elim
-        · exact (ha₁_not (hu₂ ▸ h₁)).elim
-        · obtain ⟨⟨u₁', r₁⟩, hr₁, heq₁⟩ := Finset.mem_image.mp h₁
-          obtain ⟨⟨u₂', r₂⟩, hr₂, heq₂⟩ := Finset.mem_image.mp h₂
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq₁
-          obtain ⟨hu, rfl⟩ := Prod.mk.inj heq₂
-          subst hu
-          exact congrArg liftJ (hM₀.2.1 _ r₁ r₂ hr₁ hr₂)
-      · intro x₁ x₂ v h₁ h₂
-        simp only [Finset.mem_insert, Prod.mk.injEq] at h₁ h₂
-        rcases h₁ with ⟨hx₁, hv₁⟩ | ⟨hx₁, hv₁⟩ | h₁ <;>
-        rcases h₂ with ⟨hx₂, hv₂⟩ | ⟨hx₂, hv₂⟩ | h₂
-        · exact hx₁.trans hx₂.symm
-        · exact absurd (hv₁.symm.trans hv₂) hj_ne
-        · exact (hj₀_not (hv₁ ▸ h₂)).elim
-        · exact absurd (hv₂.symm.trans hv₁) hj_ne
-        · exact hx₁.trans hx₂.symm
-        · exact (hj₁_not (hv₁ ▸ h₂)).elim
-        · exact (hj₀_not (hv₂ ▸ h₁)).elim
-        · exact (hj₁_not (hv₂ ▸ h₁)).elim
-        · obtain ⟨⟨u₁', r₁⟩, hr₁, heq₁⟩ := Finset.mem_image.mp h₁
-          obtain ⟨⟨u₂', r₂⟩, hr₂, heq₂⟩ := Finset.mem_image.mp h₂
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj heq₁
-          obtain ⟨rfl, hv⟩ := Prod.mk.inj heq₂
-          have hr : r₁ = r₂ := Fin.ext (by simpa [liftJ] using congrArg Fin.val hv.symm)
-          exact hM₀.2.2 u₁' _ r₁ hr₁ (hr ▸ hr₂)
-    · have hnot_in₁ : (a₁, j₁) ∉ M₀' := hj₁_not
-      have hnot_in₀ : (a₀, j₀) ∉ insert (a₁, j₁) M₀' := by
-        rw [Finset.mem_insert, Prod.mk.injEq]
-        exact not_or.mpr ⟨fun h => hne_a h.1, hj₀_not⟩
-      rw [Finset.card_insert_of_notMem hnot_in₀, Finset.card_insert_of_notMem hnot_in₁, hM₀'_card]
-      omega
-    · rintro ⟨x, v⟩ he
-      simp only [Finset.mem_insert, Prod.mk.injEq] at he
-      rcases he with ⟨rfl, -⟩ | ⟨rfl, -⟩ | he
-      · exact ha₀_lt
-      · exact ha₁_lt
-      · exact (hM₀'_lt he).1.trans (by omega)
+    let j₀ : Fin (pref ++ [{u₀, u₁}, N₁]).length := ⟨2 * m, by simp [hlen_pref]⟩
+    let j₁ : Fin (pref ++ [{u₀, u₁}, N₁]).length := ⟨2 * m + 1, by simp [hlen_pref]⟩
+    have hM₀'_lt {e} (he : e ∈ M₀') : e.1.val < 2 * m ∧ e.2.val < 2 * m := by
+      obtain ⟨⟨j, hj⟩, he2⟩ := hM₀'_mem e he
+      exact ⟨hlt₀ (e.1, j) hj, by omega⟩
+    have hfree {a : Fin (2 * k)} {j : Fin (pref ++ [{u₀, u₁}, N₁]).length}
+        (ha : 2 * m ≤ a.val) (hj : 2 * m ≤ j.val) {e} (he : e ∈ M₀') : e.1 ≠ a ∧ e.2 ≠ j := by
+      obtain ⟨h1, h2⟩ := hM₀'_lt he
+      exact ⟨fun h => (h1.trans_le ha).ne (congrArg Fin.val h),
+        fun h => (h2.trans_le hj).ne (congrArg Fin.val h)⟩
+    have hG₁ : graphOfArrivals (pref ++ [{u₀, u₁}, N₁]) (a₁, j₁) = true := by
+      simp only [graphOfArrivals, decide_eq_true_eq, j₁]
+      rw [List.getElem_append_right (by omega : pref.length ≤ 2 * m + 1)]
+      simpa [hlen_pref] using ha₁N₁
+    have hG₀ : graphOfArrivals (pref ++ [{u₀, u₁}, N₁]) (a₀, j₀) = true := by
+      simp only [graphOfArrivals, decide_eq_true_eq, j₀]
+      rw [List.getElem_append_right (by omega : pref.length ≤ 2 * m)]
+      simpa [hlen_pref] using ha₀N₀
+    obtain ⟨hM₁, hcard₁⟩ := isMatching_insert hM₀' hG₁ fun _ => hfree ha₁_ge (Nat.le_succ _)
+    obtain ⟨hM₂, hcard₂⟩ := isMatching_insert hM₁ hG₀ fun e he => by
+      rcases Finset.mem_insert.mp he with rfl | he
+      · exact ⟨hne_a.symm, fun h => (Nat.lt_succ_self (2 * m)).ne' (congrArg Fin.val h)⟩
+      · exact hfree ha₀_ge le_rfl he
+    change ∃ M : Finset (Fin (2 * k) × Fin (pref ++ [{u₀, u₁}, N₁]).length),
+      IsMatching (graphOfArrivals (pref ++ [{u₀, u₁}, N₁])) M ∧
+      M.card = 2 * (m + 1) ∧ ∀ e ∈ M, e.1.val < 2 * (m + 1)
+    refine ⟨insert (a₀, j₀) (insert (a₁, j₁) M₀'), hM₂, by omega, ?_⟩
+    intro e he
+    simp only [Finset.mem_insert] at he
+    rcases he with rfl | rfl | he
+    · exact ha₀_lt
+    · exact ha₁_lt
+    · exact (hM₀'_lt he).1.trans (by omega)
 
 /-- **`2k + 2k` deterministic lower bound:** for every `k` and every deterministic online algorithm
 on `Fin (2 * k)`, there is an arrival sequence admitting a perfect matching of size `2 * k` on
