@@ -10,11 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.Padding.TallyEquiv
 public import CslibFrontier.Computability.Complexity.Classes.Sparse
-public import CslibFrontier.Computability.Complexity.Classes.Tally
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import Cslib.Foundations.Data.Polynomial.Monotone
-import CslibFrontier.Computability.Complexity.Classes.NP.Closure
+import CslibFrontier.Computability.Complexity.Classes.NP.Image
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
+import CslibFrontier.Computability.Complexity.Classes.Tally
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Unpair
 import CslibFrontier.Tactic.PolyTime
 
@@ -120,29 +120,9 @@ to `P encB`. -/
 theorem sparse_inter_NP_subset_P_of_E_eq_NE_of_decoder (h : E encBits = NE encBits)
     {β : Type} {encB : β ↪ List Bool} (D : Decoder encB) {S : Set β}
     (hSp : S ∈ SPARSE encB) (hNP : S ∈ NP encB) : S ∈ P encB := by
-  have himg_Sp : encB '' S ∈ SPARSE encBits := image_mem_SPARSE_encBits_iff.mpr hSp
-  have himg_NP : encB '' S ∈ NP encBits := by
-    have hrange_P : Set.range encB ∈ P encBits := by
-      refine ⟨fun w => decide (encB (D.decode w) = w),
-        ComputableInPolyTime.decide_eq'
-          (ComputableInPolyTime.encoding_comp D.computableInPolyTime) .id',
-        fun w => ?_⟩
-      simp only [Set.mem_range, decide_eq_true_eq]
-      exact ⟨fun ⟨b, hb⟩ => hb ▸ by rw [D.decode_enc], fun hw => ⟨D.decode w, hw⟩⟩
-    have hpre_NP : D.decode ⁻¹' S ∈ NP encBits :=
-      PolyTimeReducible.mem_NP ⟨D.decode, D.computableInPolyTime, fun _ => Iff.rfl⟩ hNP
-    have hEq : encB '' S = Set.range encB ∩ D.decode ⁻¹' S := by
-      ext w
-      simp only [Set.mem_image, Set.mem_inter_iff, Set.mem_range, Set.mem_preimage]
-      constructor
-      · rintro ⟨b, hb, rfl⟩
-        exact ⟨⟨b, rfl⟩, by simpa [D.decode_enc] using hb⟩
-      · rintro ⟨⟨b, rfl⟩, hb⟩
-        exact ⟨b, by simpa [D.decode_enc] using hb, rfl⟩
-    rw [hEq]
-    exact inter_mem_NP (P_subset_NP hrange_P) hpre_NP
   have himg_P : encB '' S ∈ P encBits :=
-    sparse_inter_NP_subset_P_of_E_eq_NE h (encB '' S) himg_Sp himg_NP
+    sparse_inter_NP_subset_P_of_E_eq_NE h (encB '' S)
+      (image_mem_SPARSE_encBits_iff.mpr hSp) (mem_NP_image D hNP)
   exact PolyTimeReducible.mem_P (B := encB '' S)
     ⟨encB, ComputableInPolyTime.of_eq fun _ => rfl,
       fun b => (encB.injective.mem_set_image).symm⟩ himg_P
