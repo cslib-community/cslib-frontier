@@ -150,63 +150,6 @@ end FourierNonlinear
 
 section FullBinaryAccounting
 
-private theorem isAffine_of_fin2_xor {f : (Fin 2 → Bool) → Bool}
-    (hxor : (f ![false, false] ^^ f ![false, true] ^^ f ![true, false] ^^ f ![true, true]) =
-      false) : IsAffine f := by
-  intro x y z
-  have hvec (w : Fin 2 → Bool) : w = ![w 0, w 1] := funext fun i => by fin_cases i <;> rfl
-  conv_lhs => rw [hvec (x + y + z)]
-  rw [hvec x, hvec y, hvec z]
-  clear hvec
-  cases hx0 : x 0 <;> cases hx1 : x 1 <;> cases hy0 : y 0 <;> cases hy1 : y 1 <;>
-    cases hz0 : z 0 <;> cases hz1 : z 1 <;>
-    cases h00 : f ![false, false] <;> cases h01 : f ![false, true] <;>
-    cases h10 : f ![true, false] <;> cases h11 : f ![true, true] <;>
-    simp_all [Pi.add_apply, Bool.add_eq_xor]
-
-private theorem isAffine_of_binaryB2Cost_eq_zero {f : (Fin 2 → Bool) → Bool}
-    (hzero : SemiCircuit.binaryB2Cost (.fn f) = 0) : IsAffine f := by
-  dsimp only [SemiCircuit.binaryB2Cost] at hzero
-  split_ifs at hzero with hdep
-  refine isAffine_of_fin2_xor ?_
-  rcases hdep with ⟨h0, h1⟩ | ⟨h0, h1⟩
-  · rw [← h0, ← h1]; cases f ![false, false] <;> cases f ![true, false] <;> rfl
-  · rw [← h0, ← h1]; cases f ![false, false] <;> cases f ![false, true] <;> rfl
-
-private def xorB2Cost (op : (fullSignature 2 Bool).Op) : ℕ :=
-  SemiCircuit.binaryB2Cost op - Boolean.nonlinearCost fullInterpretation op
-
-private theorem nonlinearCost_le_binaryB2Cost (op : (fullSignature 2 Bool).Op) :
-    Boolean.nonlinearCost fullInterpretation op ≤ SemiCircuit.binaryB2Cost op := by
-  cases op with
-  | con b =>
-    have haff : IsAffine (fullInterpretation (k := 2) (.con b)) :=
-      isAffine_const (by decide) b
-    simp [Boolean.nonlinearCost, haff]
-  | fn f =>
-    by_cases hb : SemiCircuit.binaryB2Cost (.fn f) = 0
-    · have haff : IsAffine (fullInterpretation (k := 2) (.fn f)) :=
-        isAffine_of_binaryB2Cost_eq_zero hb
-      simp [Boolean.nonlinearCost, haff]
-    · have hb1 : SemiCircuit.binaryB2Cost (.fn f) = 1 := by
-        have hle := SemiCircuit.binaryB2Cost_le_one (.fn f)
-        omega
-      rw [hb1]
-      dsimp only [Boolean.nonlinearCost]
-      split_ifs <;> omega
-
-private theorem program_cost_nonlinear_add_xor {n g : ℕ}
-    (p : Program (fullSignature 2 Bool) n g) :
-    p.cost (Boolean.nonlinearCost fullInterpretation) + p.cost xorB2Cost =
-      p.cost SemiCircuit.binaryB2Cost := by
-  induction p with
-  | empty => rfl
-  | gate p line ih =>
-    simp only [Program.cost_gate]
-    have hop := nonlinearCost_le_binaryB2Cost line.op
-    dsimp only [xorB2Cost]
-    omega
-
 private noncomputable def selectedPinsFin2 (f : (Fin 2 → Bool) → Bool) (x : Fin 2 → Bool) :
     Finset (Fin 2) :=
   open scoped Classical in
@@ -245,15 +188,14 @@ private theorem agrees_of_selectedPinsB2 (op : (fullSignature 2 Bool).Op)
   | con _ => rfl
   | fn f => exact agrees_of_selectedPinsFin2 f x y h
 
-private noncomputable def argumentStatesB2 {W : Type*} [DecidableEq W]
-    (op : (fullSignature 2 Bool).Op) (sources : Fin ((fullSignature 2 Bool).Arity op) → W)
-    (x : Fin ((fullSignature 2 Bool).Arity op) → Bool) : Finset (W × Bool) :=
-  (selectedPinsB2 op x).image fun a => (sources a, x a)
+private noncomputable def b2PinSpec :
+    CornerCertificates.CornerPinSpec (fullInterpretation (k := 2)) :=
+  ⟨selectedPinsB2, agrees_of_selectedPinsB2⟩
 
-private theorem card_argumentStatesB2_le {W : Type*} [DecidableEq W]
+private theorem card_argumentStatesFor_le {W : Type*} [DecidableEq W]
     (op : (fullSignature 2 Bool).Op) (sources : Fin ((fullSignature 2 Bool).Arity op) → W)
     (x : Fin ((fullSignature 2 Bool).Arity op) → Bool) :
-    (argumentStatesB2 op sources x).card ≤ 2 := by
+    (CornerCertificates.argumentStatesFor b2PinSpec op sources x).card ≤ 2 := by
   cases op with
   | con _ =>
     exact Finset.card_image_le.trans ((Finset.card_le_univ (∅ : Finset (Fin 0))).trans (by simp))
@@ -300,18 +242,21 @@ private theorem card_selectedPinsFin2_le_one_of_eq_maj {f : (Fin 2 → Bool) →
     · exact h1 fun a => ((hmaj ![a, z 1]).mpr fun heq =>
         hd1 (congrFun heq 1)).trans hz.symm
 
-private theorem card_argumentStatesB2_union_le_of_nonaffine {W : Type*} [DecidableEq W]
+private theorem card_argumentStatesFor_union_le_of_nonaffine {W : Type*} [DecidableEq W]
     {f : (Fin 2 → Bool) → Bool} (hna : ¬ IsAffine f) (sources : Fin 2 → W)
     (x y : Fin 2 → Bool) :
-    (argumentStatesB2 (.fn f) sources x ∪ argumentStatesB2 (.fn f) sources y).card ≤
+    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
+      CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
       if f x = f y then 2 else 3 := by
   obtain ⟨b, z₀, hmaj⟩ := exists_majority_corner_of_nonaffine hna
-  have hone (z : Fin 2 → Bool) (hz : f z = b) : (argumentStatesB2 (.fn f) sources z).card ≤ 1 :=
+  have hone (z : Fin 2 → Bool) (hz : f z = b) :
+      (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources z).card ≤ 1 :=
     Finset.card_image_le.trans (card_selectedPinsFin2_le_one_of_eq_maj b z₀ hmaj hz)
-  have hx := card_argumentStatesB2_le (.fn f) sources x
-  have hy := card_argumentStatesB2_le (.fn f) sources y
-  have hu := Finset.card_union_le (argumentStatesB2 (.fn f) sources x)
-    (argumentStatesB2 (.fn f) sources y)
+  have hx := card_argumentStatesFor_le (.fn f) sources x
+  have hy := card_argumentStatesFor_le (.fn f) sources y
+  have hu := Finset.card_union_le
+    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x)
+    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y)
   by_cases hfx : f x = b <;> by_cases hfy : f y = b
   · have heq : f x = f y := hfx.trans hfy.symm
     have := hone x hfx; have := hone y hfy; simp only [heq, ↓reduceIte]; omega
@@ -379,18 +324,22 @@ private theorem unary_selectedPinsFin2 {f : (Fin 2 → Bool) → Bool}
       exact coord_eq_of_proj_eq_of_not_const (g := fun b => f ![false, b]) (i := 1)
         (fun w => (hcol w false).symm) hconst hxy
 
-private theorem card_argumentStatesB2_union_le_of_unary {W : Type*} [DecidableEq W]
+private theorem card_argumentStatesFor_union_le_of_unary {W : Type*} [DecidableEq W]
     {f : (Fin 2 → Bool) → Bool} (hzero : SemiCircuit.binaryB2Cost (.fn f) = 0)
     (sources : Fin 2 → W) (x y : Fin 2 → Bool) :
-    (argumentStatesB2 (.fn f) sources x ∪ argumentStatesB2 (.fn f) sources y).card ≤
+    (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
+      CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
       if f x = f y then 1 else 2 := by
   obtain ⟨hx1, hxeq⟩ := unary_selectedPinsFin2 hzero x
   obtain ⟨hy1, _⟩ := unary_selectedPinsFin2 hzero y
-  have hcx : (argumentStatesB2 (.fn f) sources x).card ≤ 1 := Finset.card_image_le.trans hx1
-  have hcy : (argumentStatesB2 (.fn f) sources y).card ≤ 1 := Finset.card_image_le.trans hy1
+  have hcx : (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x).card ≤ 1 :=
+    Finset.card_image_le.trans hx1
+  have hcy : (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤ 1 :=
+    Finset.card_image_le.trans hy1
   by_cases hxy : f x = f y
   · obtain ⟨hsp, hag⟩ := hxeq y hxy
-    have hsame : argumentStatesB2 (.fn f) sources x = argumentStatesB2 (.fn f) sources y := by
+    have hsame : CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x =
+        CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y := by
       change (selectedPinsFin2 f x).image (fun a => (sources a, x a)) =
         (selectedPinsFin2 f y).image (fun a => (sources a, y a))
       ext ⟨w, b⟩
@@ -406,142 +355,55 @@ private theorem card_argumentStatesB2_union_le_of_unary {W : Type*} [DecidableEq
   · simp only [hxy, ↓reduceIte]
     exact (Finset.card_union_le _ _).trans (Nat.add_le_add hcx hcy)
 
-private theorem card_argumentStatesB2_union_le {W : Type*} [DecidableEq W]
+private theorem card_argumentStatesFor_union_le {W : Type*} [DecidableEq W]
     (op : (fullSignature 2 Bool).Op) (sources : Fin ((fullSignature 2 Bool).Arity op) → W)
     (x y : Fin ((fullSignature 2 Bool).Arity op) → Bool) :
-    (argumentStatesB2 op sources x ∪ argumentStatesB2 op sources y).card ≤
+    (CornerCertificates.argumentStatesFor b2PinSpec op sources x ∪
+      CornerCertificates.argumentStatesFor b2PinSpec op sources y).card ≤
       (if fullInterpretation op x = fullInterpretation op y then 1 else 2) +
-        Boolean.nonlinearCost fullInterpretation op + 3 * xorB2Cost op := by
+        Boolean.nonlinearCost fullInterpretation op + 3 * SemiCircuit.xorB2Cost op := by
   cases op with
-  | con b => simp [argumentStatesB2, selectedPinsB2]
+  | con b => simp [CornerCertificates.argumentStatesFor, b2PinSpec, selectedPinsB2]
   | fn f =>
     by_cases haff : IsAffine f
     · have hnl : Boolean.nonlinearCost fullInterpretation (.fn f) = 0 := by
         have h' : IsAffine (fullInterpretation (k := 2) (.fn f)) := haff
         simp [Boolean.nonlinearCost, h']
       by_cases hzero : SemiCircuit.binaryB2Cost (.fn f) = 0
-      · have hle := card_argumentStatesB2_union_le_of_unary hzero sources x y
-        change (argumentStatesB2 (.fn f) sources x ∪ argumentStatesB2 (.fn f) sources y).card ≤
+      · have hle := card_argumentStatesFor_union_le_of_unary hzero sources x y
+        change (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
+          CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
           (if f x = f y then 1 else 2) + Boolean.nonlinearCost fullInterpretation (.fn f) +
-            3 * xorB2Cost (.fn f)
+            3 * SemiCircuit.xorB2Cost (.fn f)
         omega
       · have hb1 : SemiCircuit.binaryB2Cost (.fn f) = 1 := by
           have := SemiCircuit.binaryB2Cost_le_one (.fn f); omega
-        have hxor : xorB2Cost (.fn f) = 1 := by simp [xorB2Cost, hb1, hnl]
-        have hu := Finset.card_union_le (argumentStatesB2 (.fn f) sources x)
-          (argumentStatesB2 (.fn f) sources y)
-        have hx := card_argumentStatesB2_le (.fn f) sources x
-        have hy := card_argumentStatesB2_le (.fn f) sources y
+        have hxor : SemiCircuit.xorB2Cost (.fn f) = 1 := by
+          simp [SemiCircuit.xorB2Cost, hb1, hnl]
+        have hu := Finset.card_union_le
+          (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x)
+          (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y)
+        have hx := card_argumentStatesFor_le (.fn f) sources x
+        have hy := card_argumentStatesFor_le (.fn f) sources y
         rw [hnl, hxor]
         split_ifs <;> omega
     · have hb1 : SemiCircuit.binaryB2Cost (.fn f) = 1 := by
         by_contra hb0
         have hb0' : SemiCircuit.binaryB2Cost (.fn f) = 0 := by
           have := SemiCircuit.binaryB2Cost_le_one (.fn f); omega
-        exact haff (isAffine_of_binaryB2Cost_eq_zero hb0')
+        exact haff (SemiCircuit.isAffine_of_binaryB2Cost_eq_zero hb0')
       have hnl : Boolean.nonlinearCost fullInterpretation (.fn f) = 1 := by
         have h' : ¬ IsAffine (fullInterpretation (k := 2) (.fn f)) := haff
         simp [Boolean.nonlinearCost, h']
-      have hxor : xorB2Cost (.fn f) = 0 := by simp [xorB2Cost, hb1, hnl]
-      have hle := card_argumentStatesB2_union_le_of_nonaffine haff sources x y
-      change (argumentStatesB2 (.fn f) sources x ∪ argumentStatesB2 (.fn f) sources y).card ≤
+      have hxor : SemiCircuit.xorB2Cost (.fn f) = 0 := by
+        simp [SemiCircuit.xorB2Cost, hb1, hnl]
+      have hle := card_argumentStatesFor_union_le_of_nonaffine haff sources x y
+      change (CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources x ∪
+        CornerCertificates.argumentStatesFor b2PinSpec (.fn f) sources y).card ≤
         (if f x = f y then 1 else 2) + Boolean.nonlinearCost fullInterpretation (.fn f) +
-          3 * xorB2Cost (.fn f)
+          3 * SemiCircuit.xorB2Cost (.fn f)
       rw [hnl, hxor]
       split_ifs at hle ⊢ <;> omega
-
-private def cornerValueB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g) (b : Bool)
-    (w : Wire n g) : Bool :=
-  p.trace fullInterpretation (fun _ => b) w
-
-private theorem cornerValueB2_gate {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (b : Bool) (k : Fin g) :
-    cornerValueB2 p b (.gate k) = fullInterpretation (p.lines k).op
-      (fun a => cornerValueB2 p b ((p.lines k).wires a)) :=
-  Program.trace_gate p fullInterpretation (fun _ => b) k
-
-private noncomputable def cornerArgumentsB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (k : Fin g) (b : Bool) : Finset (Wire n g × Bool) :=
-  argumentStatesB2 (p.lines k).op (p.lines k).wires
-    (fun a => cornerValueB2 p b ((p.lines k).wires a))
-
-private inductive NeededB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g) (root : Wire n g) :
-    Wire n g × Bool → Prop
-  | output : NeededB2 p root (root, true)
-  | argument {k : Fin g} {b : Bool} :
-      NeededB2 p root (.gate k, cornerValueB2 p b (.gate k)) →
-      ∀ a ∈ selectedPinsB2 (p.lines k).op (fun a => cornerValueB2 p b ((p.lines k).wires a)),
-        NeededB2 p root ((p.lines k).wires a, cornerValueB2 p b ((p.lines k).wires a))
-
-private noncomputable def neededStatesB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (root : Wire n g) : Finset (Wire n g × Bool) :=
-  open scoped Classical in Finset.univ.filter (NeededB2 p root)
-
-private noncomputable def neededValuesB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (root w : Wire n g) : Finset Bool :=
-  open scoped Classical in Finset.univ.filter fun b => NeededB2 p root (w, b)
-
-private noncomputable def cornerInputsB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (root : Wire n g) (b : Bool) : Finset (Fin n) :=
-  open scoped Classical in Finset.univ.filter fun i => NeededB2 p root (.input i, b)
-
-private noncomputable def requestedArgumentsB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (root : Wire n g) (k : Fin g) : Finset (Wire n g × Bool) :=
-  open scoped Classical in
-  (if NeededB2 p root (.gate k, cornerValueB2 p false (.gate k)) then
-    cornerArgumentsB2 p k false else ∅) ∪
-  (if NeededB2 p root (.gate k, cornerValueB2 p true (.gate k)) then
-    cornerArgumentsB2 p k true else ∅)
-
-private theorem card_requestedArgumentsB2_le {n g : ℕ}
-    (p : Program (fullSignature 2 Bool) n g) (root : Wire n g) (k : Fin g) :
-    (requestedArgumentsB2 p root k).card ≤
-      (neededValuesB2 p root (.gate k)).card +
-        Boolean.nonlinearCost fullInterpretation (p.lines k).op +
-        3 * xorB2Cost (p.lines k).op := by
-  classical
-  let v₀ := cornerValueB2 p false (.gate k)
-  let v₁ := cornerValueB2 p true (.gate k)
-  let S := neededValuesB2 p root (.gate k)
-  have hv (b : Bool) : b ∈ S ↔ NeededB2 p root (.gate k, b) := by simp [S, neededValuesB2]
-  have hUnion : (cornerArgumentsB2 p k false ∪ cornerArgumentsB2 p k true).card ≤
-      (if v₀ = v₁ then 1 else 2) + Boolean.nonlinearCost fullInterpretation (p.lines k).op +
-        3 * xorB2Cost (p.lines k).op := by
-    simpa only [v₀, v₁, cornerArgumentsB2, cornerValueB2_gate] using
-      card_argumentStatesB2_union_le (p.lines k).op (p.lines k).wires
-        (fun a => cornerValueB2 p false ((p.lines k).wires a))
-        (fun a => cornerValueB2 p true ((p.lines k).wires a))
-  have hOne (b : Bool) : (cornerArgumentsB2 p k b).card ≤ 1 +
-      Boolean.nonlinearCost fullInterpretation (p.lines k).op +
-        3 * xorB2Cost (p.lines k).op := by
-    have hself := card_argumentStatesB2_union_le (p.lines k).op (p.lines k).wires
-      (fun a => cornerValueB2 p b ((p.lines k).wires a))
-      (fun a => cornerValueB2 p b ((p.lines k).wires a))
-    simp only [Finset.union_self, ↓reduceIte] at hself
-    exact hself
-  change ((if NeededB2 p root (.gate k, v₀) then cornerArgumentsB2 p k false else ∅) ∪
-    (if NeededB2 p root (.gate k, v₁) then cornerArgumentsB2 p k true else ∅)).card ≤
-    S.card + Boolean.nonlinearCost fullInterpretation (p.lines k).op +
-      3 * xorB2Cost (p.lines k).op
-  by_cases h0 : NeededB2 p root (.gate k, v₀) <;>
-    by_cases h1 : NeededB2 p root (.gate k, v₁) <;>
-    simp only [h0, h1, ↓reduceIte, Finset.union_empty, Finset.empty_union,
-      Finset.card_empty, Nat.zero_le]
-  · by_cases heq : v₀ = v₁
-    · have hcard := Finset.card_pos.mpr ⟨v₀, (hv _).mpr h0⟩
-      simp only [heq, ↓reduceIte] at hUnion; omega
-    · have hset : ({v₀, v₁} : Finset Bool) ⊆ S := fun b hb => by
-        rcases Finset.mem_insert.mp hb with rfl | hb'
-        · exact (hv _).mpr h0
-        · rw [Finset.mem_singleton.mp hb']; exact (hv _).mpr h1
-      have hcard := Finset.card_le_card hset
-      simp only [heq, ↓reduceIte] at hUnion
-      rw [Finset.card_pair heq] at hcard
-      omega
-  · have hcard := Finset.card_pos.mpr ⟨v₀, (hv _).mpr h0⟩
-    have := hOne false; omega
-  · have hcard := Finset.card_pos.mpr ⟨v₁, (hv _).mpr h1⟩
-    have := hOne true; omega
 
 private theorem sum_program_cost_eq {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
     (w : (fullSignature 2 Bool).Op → ℕ) :
@@ -555,83 +417,22 @@ private theorem sum_program_cost_eq {n g : ℕ} (p : Program (fullSignature 2 Bo
       simp [Program.lines_gate_castSucc]
     · simp [Program.lines_gate_last]
 
-private theorem card_cornerInputsB2_le {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (root : Wire n g) :
-    (cornerInputsB2 p root false).card + (cornerInputsB2 p root true).card ≤
-      p.cost (Boolean.nonlinearCost fullInterpretation) + 3 * p.cost xorB2Cost + 1 := by
-  classical
-  let allArgs := (Finset.univ : Finset (Fin g)).biUnion (requestedArgumentsB2 p root)
-  have hSub : neededStatesB2 p root ⊆ insert (root, true) allArgs := by
-    intro key hKey
-    have hKey' : NeededB2 p root key := (Finset.mem_filter.mp hKey).2
-    induction hKey' with
-    | output => exact Finset.mem_insert_self ..
-    | @argument k b h a ha =>
-      apply Finset.mem_insert_of_mem
-      apply Finset.mem_biUnion.mpr
-      refine ⟨k, Finset.mem_univ _, ?_⟩
-      have hArg : ((p.lines k).wires a, cornerValueB2 p b ((p.lines k).wires a)) ∈
-          cornerArgumentsB2 p k b := Finset.mem_image.mpr ⟨a, ha, rfl⟩
-      cases b
-      · simpa [requestedArgumentsB2, h] using Finset.mem_union_left _ hArg
-      · simpa [requestedArgumentsB2, h] using Finset.mem_union_right _ hArg
-  have hSize := Finset.card_le_card hSub
-  have hDistinct : allArgs.card ≤ ∑ k : Fin g, (requestedArgumentsB2 p root k).card :=
-    Finset.card_biUnion_le
-  have hSum : (∑ k : Fin g, (requestedArgumentsB2 p root k).card) ≤
-      (∑ k : Fin g, (neededValuesB2 p root (.gate k)).card) +
-        p.cost (Boolean.nonlinearCost fullInterpretation) + 3 * p.cost xorB2Cost := by
-    calc (∑ k : Fin g, (requestedArgumentsB2 p root k).card)
-        ≤ ∑ k : Fin g, ((neededValuesB2 p root (.gate k)).card +
-            Boolean.nonlinearCost fullInterpretation (p.lines k).op +
-            3 * xorB2Cost (p.lines k).op) :=
-          Finset.sum_le_sum fun k _ => card_requestedArgumentsB2_le p root k
-      _ = (∑ k : Fin g, (neededValuesB2 p root (.gate k)).card) +
-            ∑ k : Fin g, Boolean.nonlinearCost fullInterpretation (p.lines k).op +
-            3 * ∑ k : Fin g, xorB2Cost (p.lines k).op := by
-          simp only [Finset.sum_add_distrib, Finset.mul_sum]
-      _ = _ := by rw [sum_program_cost_eq, sum_program_cost_eq]
-  have hInsert := Finset.card_insert_le (root, true) allArgs
-  have hCard := CornerCertificates.card_stateSet (NeededB2 p root)
-  change (neededStatesB2 p root).card = (cornerInputsB2 p root false).card +
-    (cornerInputsB2 p root true).card +
-    ∑ k : Fin g, (neededValuesB2 p root (.gate k)).card at hCard
-  omega
-
-private theorem agrees_on_cornerInputsB2 {n g : ℕ} (p : Program (fullSignature 2 Bool) n g)
-    (root : Wire n g) (b : Bool) (hRoot : cornerValueB2 p b root = true) (x : BitString n)
-    (agree : ∀ i ∈ cornerInputsB2 p root b, x i = b) :
-    p.trace fullInterpretation x root = true := by
-  classical
-  have hTrace : ∀ w, NeededB2 p root (w, cornerValueB2 p b w) →
-      p.trace fullInterpretation x w = cornerValueB2 p b w := by
-    intro w
-    refine p.wire_induction (P := fun w => NeededB2 p root (w, cornerValueB2 p b w) →
-      p.trace fullInterpretation x w = cornerValueB2 p b w) ?_ ?_ w
-    · intro i hi
-      exact agree i (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hi⟩)
-    · intro k ih hNeed
-      rw [Program.trace_gate, cornerValueB2_gate]
-      exact agrees_of_selectedPinsB2 (p.lines k).op
-        (fun a => cornerValueB2 p b ((p.lines k).wires a))
-        (fun a => p.trace fullInterpretation x ((p.lines k).wires a))
-        fun a ha => ih a (NeededB2.argument hNeed a ha)
-  simpa [hRoot] using hTrace root (by simpa only [hRoot] using NeededB2.output)
-
 private theorem two_mul_le_weighted_b2_of_sparse_corners {n B : ℕ} {f : BitString n → Bool}
     (C : Circuit (fullSignature 2 Bool) n 1) (hC : C.Computes fullInterpretation (single f))
     (hZero : f (fun _ => false) = true) (hOne : f (fun _ => true) = true)
     (hSparse : (acceptingTables f).card ≤ 2 ^ B) :
     2 * n ≤ C.program.cost (Boolean.nonlinearCost fullInterpretation) +
-      3 * C.program.cost xorB2Cost + 1 + 2 * B := by
+      3 * C.program.cost SemiCircuit.xorB2Cost + 1 + 2 * B := by
   have hBranch (b : Bool) (hb : f (fun _ => b) = true) :
-      n ≤ (cornerInputsB2 C.program (C.outputs 0) b).card + B := by
-    have hRoot : cornerValueB2 C.program b (C.outputs 0) = true := by
+      n ≤ (CornerCertificates.cornerInputsFor b2PinSpec C.program (C.outputs 0) b).card + B := by
+    have hRoot : CornerCertificates.cornerValueFor fullInterpretation C.program b
+        (C.outputs 0) = true := by
       change C.eval fullInterpretation (fun _ => b) 0 = true
       rw [congrFun (hC _) 0]; exact hb
     have hFree := card_univ_sdiff_le_of_accepts_agreeing hSparse (fun _ => b)
-      (cornerInputsB2 C.program (C.outputs 0) b) fun x hx => by
-      have ht := agrees_on_cornerInputsB2 C.program (C.outputs 0) b hRoot x hx
+      (CornerCertificates.cornerInputsFor b2PinSpec C.program (C.outputs 0) b) fun x hx => by
+      have ht := CornerCertificates.agrees_on_cornerInputsFor b2PinSpec C.program (C.outputs 0) b
+        hRoot x hx
       change C.eval fullInterpretation x 0 = true at ht
       rwa [congrFun (hC x) 0] at ht
     rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
@@ -639,7 +440,36 @@ private theorem two_mul_le_weighted_b2_of_sparse_corners {n B : ℕ} {f : BitStr
     omega
   have hFalse := hBranch false hZero
   have hTrue := hBranch true hOne
-  have hInputs := card_cornerInputsB2_le C.program (C.outputs 0)
+  have hOneGate (k : Fin _) (b : Bool) :
+      (CornerCertificates.cornerArgumentsFor b2PinSpec C.program k b).card ≤
+        1 + (Boolean.nonlinearCost fullInterpretation (C.program.lines k).op +
+          3 * SemiCircuit.xorB2Cost (C.program.lines k).op) := by
+    have hself := card_argumentStatesFor_union_le (C.program.lines k).op (C.program.lines k).wires
+      (fun a => CornerCertificates.cornerValueFor fullInterpretation C.program b
+        ((C.program.lines k).wires a))
+      (fun a => CornerCertificates.cornerValueFor fullInterpretation C.program b
+        ((C.program.lines k).wires a))
+    simp only [Finset.union_self, ↓reduceIte] at hself
+    exact hself.trans_eq (Nat.add_assoc ..)
+  have hUnionGate (k : Fin _) :
+      (CornerCertificates.cornerArgumentsFor b2PinSpec C.program k false ∪
+        CornerCertificates.cornerArgumentsFor b2PinSpec C.program k true).card ≤
+        (if CornerCertificates.cornerValueFor fullInterpretation C.program false (.gate k) =
+            CornerCertificates.cornerValueFor fullInterpretation C.program true (.gate k)
+          then 1 else 2) +
+          (Boolean.nonlinearCost fullInterpretation (C.program.lines k).op +
+            3 * SemiCircuit.xorB2Cost (C.program.lines k).op) := by
+    have hu := card_argumentStatesFor_union_le (C.program.lines k).op (C.program.lines k).wires
+      (fun a => CornerCertificates.cornerValueFor fullInterpretation C.program false
+        ((C.program.lines k).wires a))
+      (fun a => CornerCertificates.cornerValueFor fullInterpretation C.program true
+        ((C.program.lines k).wires a))
+    simpa only [CornerCertificates.cornerArgumentsFor, CornerCertificates.cornerValueFor_gate,
+      Nat.add_assoc] using hu
+  have hInputs := CornerCertificates.card_cornerInputsFor_le b2PinSpec C.program (C.outputs 0)
+    (fun op => Boolean.nonlinearCost fullInterpretation op + 3 * SemiCircuit.xorB2Cost op)
+    hOneGate hUnionGate
+  simp only [Finset.sum_add_distrib, ← Finset.mul_sum, sum_program_cost_eq] at hInputs
   omega
 
 /-- Every circuit over the full binary basis `B₂` computing a sparse `n`-bit function that accepts
@@ -654,7 +484,7 @@ theorem four_mul_le_three_mul_binaryB2Cost_of_sparse_corners {n B : ℕ} {f : Bi
     (fun op => by cases op <;> simp [fullSignature]) 0 f (fun x => congrFun (hC x) 0)
     ⟨fun _ => false, hZero⟩ hSparse
   have h2 := two_mul_le_weighted_b2_of_sparse_corners C hC hZero hOne hSparse
-  have hsum := program_cost_nonlinear_add_xor C.program
+  have hsum := SemiCircuit.program_cost_nonlinear_add_xor C.program
   omega
 
 /-- Every circuit over the full binary basis `B₂` computing a sparse `n`-bit function that accepts
@@ -670,36 +500,6 @@ theorem four_mul_le_three_mul_size_of_sparse_corners {n B : ℕ} {f : BitString 
 end FullBinaryAccounting
 
 section MCSP
-
-private theorem card_accepting_le_of_rejects_noSet {s₂ : ℕ → ℕ} {m : ℕ}
-    {F : BitString (2 ^ m) → Bool}
-    (hNo : ∀ T : BitString (2 ^ m), List.ofFn T ∈ GapMCSP.noSet s₂ → F T = false) :
-    (acceptingTables F).card ≤ 2 ^ computableFunctionsLogBound m (s₂ m) := by
-  have hsub : (↑(acceptingTables F) : Set (BitString (2 ^ m))) ⊆
-      {T | (⟨m, T, s₂ m⟩ : Cslib.MCSP.Instance) ∈ Cslib.MCSP} := by
-    intro T hT
-    have hFT : F T = true := mem_acceptingTables.mp (Finset.mem_coe.mp hT)
-    change complexity interpretation (single ((Cslib.MCSP.truthTable m).symm T)) ≤ s₂ m
-    by_contra hlt
-    have hno := hNo T (GapMCSP.ofFn_mem_noSet_iff.mpr (Nat.lt_of_not_ge hlt))
-    rw [hno] at hFT
-    cases hFT
-  calc (acceptingTables F).card
-      = (↑(acceptingTables F) : Set (BitString (2 ^ m))).ncard := (Set.ncard_coe_finset _).symm
-    _ ≤ ({T : BitString (2 ^ m) | (⟨m, T, s₂ m⟩ : Cslib.MCSP.Instance) ∈ Cslib.MCSP}).ncard :=
-        Set.ncard_le_ncard hsub (Set.toFinite _)
-    _ = (computableFunctions m (s₂ m)).ncard := Cslib.MCSP.ncard_setOf_mem m (s₂ m)
-    _ ≤ 2 ^ computableFunctionsLogBound m (s₂ m) := card_computableFunctions_le_two_pow m (s₂ m)
-
-private theorem accepts_const_of_accepts_yesSet {s₁ : ℕ → ℕ} {m : ℕ} (hs₁ : 1 ≤ s₁ m)
-    {F : BitString (2 ^ m) → Bool}
-    (hYes : ∀ T : BitString (2 ^ m), List.ofFn T ∈ GapMCSP.yesSet s₁ → F T = true)
-    (b : Bool) : F (fun _ => b) = true := by
-  apply hYes
-  rw [GapMCSP.ofFn_mem_yesSet_iff]
-  change complexity interpretation (single (fun _ : BitString m => b)) ≤ s₁ m
-  rw [complexity_const]
-  exact hs₁
 
 /-- **Unconditional `N - B - 1` nonlinear-gate bound for `Gap-MCSP` separators**: over any
 fan-in-≤2 Boolean basis (including full `B₂`), every circuit separating `Gap-MCSP[s₁, s₂]` at
