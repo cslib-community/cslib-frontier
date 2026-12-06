@@ -116,22 +116,6 @@ private lemma frameOp_colVec_eq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) :
     Matrix.mul_apply, Matrix.transpose_apply]
   rfl
 
-private lemma colInner_self_one {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
-    (hunit : HasUnitCols A) (j : Fin N) : colInner A j j = 1 := by
-  simpa only [colInner, sq] using hunit j
-
-private lemma abs_colInner_le_mutualCoherence' {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
-    (hunit : HasUnitCols A) {j k : Fin N} (hjk : j ≠ k) :
-    |colInner A j k| ≤ mutualCoherence A := by
-  have hmem : (j, k) ∈ (Finset.univ : Finset (Fin N)).offDiag :=
-    Finset.mem_offDiag.mpr ⟨Finset.mem_univ j, Finset.mem_univ k, hjk⟩
-  unfold mutualCoherence
-  rw [dite_eq_left ⟨(j, k), hmem⟩]
-  simpa only [colInner_self_one hunit, Real.sqrt_one, mul_one, div_one] using
-    Finset.le_sup' (f := fun p : Fin N × Fin N =>
-      |colInner A p.1 p.2| /
-        (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2))) hmem
-
 private lemma mutualCoherence_le_of_unit {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) {B : ℝ} (hB : 0 ≤ B)
     (h : ∀ j k : Fin N, j ≠ k → |colInner A j k| ≤ B) :
@@ -140,7 +124,8 @@ private lemma mutualCoherence_le_of_unit {m N : ℕ} {A : Matrix (Fin m) (Fin N)
   split_ifs with hne
   · refine Finset.sup'_le hne _ fun p hp => ?_
     have hpne : p.1 ≠ p.2 := (Finset.mem_offDiag.mp hp).2.2
-    rw [colInner_self_one hunit p.1, colInner_self_one hunit p.2, Real.sqrt_one, mul_one, div_one]
+    rw [colInner_self_eq_sum_sq, hunit p.1, colInner_self_eq_sum_sq, hunit p.2,
+      Real.sqrt_one, mul_one, div_one]
     exact h p.1 p.2 hpne
   · exact hB
 
@@ -153,7 +138,7 @@ theorem welch_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
   obtain ⟨j, k, hjk, hbound⟩ := Matrix.welchBound_coherence (colVec A)
     (norm_colVec_eq_one hunit) hcard
   simp only [Fintype.card_fin, norm_inner_colVec_eq] at hbound
-  exact hbound.trans (abs_colInner_le_mutualCoherence' hunit hjk)
+  exact hbound.trans (abs_colInner_le_mutualCoherence hunit hjk)
 
 /-- **Equiangular tight frame equality characterization for `mutualCoherence`** ([Welch1974]). -/
 theorem mutualCoherence_eq_welch_iff_etf {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
@@ -172,7 +157,7 @@ theorem mutualCoherence_eq_welch_iff_etf {m N : ℕ} {A : Matrix (Fin m) (Fin N)
   constructor
   · intro heq j k hjk
     rw [← heq]
-    exact abs_colInner_le_mutualCoherence' hunit hjk
+    exact abs_colInner_le_mutualCoherence hunit hjk
   · intro hle
     exact le_antisymm
       (mutualCoherence_le_of_unit hunit (Real.sqrt_nonneg _) hle)
@@ -538,7 +523,7 @@ theorem devoreMatrix_mutualCoherence_eq (p r : ℕ) [Fact p.Prime] (hr : r < p) 
     obtain ⟨j0, hpoly_j0⟩ := exists_devorePoly_eq hp.pos (Q := (0 : Polynomial (ZMod p)))
       (by simp only [Polynomial.natDegree_zero, Nat.zero_le])
     have hjne : jQ ≠ j0 := fun h => hQ_monic.ne_zero (by rw [← hpoly_jQ, h, hpoly_j0])
-    have hle := abs_colInner_le_mutualCoherence' (devoreMatrix_hasUnitCols p r hp.pos) hjne
+    have hle := abs_colInner_le_mutualCoherence (devoreMatrix_hasUnitCols p r hp.pos) hjne
     rw [colInner_devoreMatrix p r jQ j0, abs_of_nonneg (by positivity), hpoly_jQ,
       hpoly_j0] at hle
     have hdiv_le : (r : ℝ) / p ≤
