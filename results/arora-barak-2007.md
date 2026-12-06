@@ -26,16 +26,16 @@ cannot express by pointing at a theorem. A nearby theorem is not counted as full
 
 ## Coverage summary
 
-Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 6.14, 16.24 and exercise 6 §3 since reclassified as
+Snapshot: `979cf21b13` (`origin/main`, 2026-11-29), with rows 3.1, 6.14, 16.24 and exercise 6 §3 since reclassified as
 Covered. Counts parsed across `results/arora-barak-2007.md` and `results/arora-barak-2007-exercises.md` by `tools/viz/audits.py`:
 
 | Kind | Total | Formalizable | Covered | Source-corrected | Partial | Source issue | Not located | Not reusable | Covered (% formalizable) | Not reusable (%) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | Definition | 124 | 123 | 99 | 3 | 13 | 0 | 8 | 1 | 82.9% | 0.8% |
-| Theorem | 154 | 154 | 77 | 12 | 42 | 5 | 17 | 0 | 57.8% | 0.0% |
+| Theorem | 154 | 154 | 78 | 12 | 41 | 5 | 17 | 0 | 58.4% | 0.0% |
 | Lemma | 97 | 97 | 48 | 3 | 33 | 5 | 8 | 0 | 52.6% | 0.0% |
 | Exercise | 265 | 226 | 120 | 0 | 23 | 41 | 42 | 39 | 53.1% | 14.7% |
-| **All** | **640** | **600** | **344** | **18** | **111** | **51** | **75** | **40** | **60.3%** | **6.2%** |
+| **All** | **640** | **600** | **345** | **18** | **110** | **51** | **75** | **40** | **60.5%** | **6.2%** |
 
 *(Note: 1 item is classified `Other` / `Unverified` — row 21.2, whose draft statement is literally "To be written.")*
 
@@ -213,7 +213,7 @@ The draft's admissibility lower bounds must remain visible when comparing these 
 
 | Item | Kind | Page | Disposition & Lean Mapping |
 |---|---|---|---|
-| 3.1, deterministic time hierarchy | Theorem | 66 / 82 | **Partial.** `exists_DTIME_ssubset_DTIME_polylog` in [TimePolylog.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/TimePolylog.lean) proves separation for a sufficiently large fixed polylogarithmic gap, assuming $n\le f(n)$. It does not give every $f\log f=o(g)$ gap. [#4211](https://github.com/cslib-community/cslib-frontier/issues/4211) owns that precise strengthening under [#1572](https://github.com/cslib-community/cslib-frontier/issues/1572) and [#800](https://github.com/cslib-community/cslib-frontier/issues/800). Near-linear simulation of each fixed machine alone does not remove the description-size overhead in the diagonal. |
+| 3.1, deterministic time hierarchy | Theorem | 66 / 82 | **Covered.** `Cslib.Complexity.DTIME_ssubset_DTIME_of_isLittleO` in [TimeLittleO.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/TimeLittleO.lean) proves $\mathrm{DTIME}(f)\subsetneq\mathrm{DTIME}(g)$ for time-constructible $f,g$ with $n\le f(n)$ and $f(n)\log f(n)=o(g(n))$, with $\log$ the natural logarithm of Mathlib. The draft also asks for $n\le g(n)$ in its definition of time-constructible; the Lean statement does not need it. The proof diagonalizes against descriptions shorter than a cutoff `u` that grows like $\mathrm{size}(g)-\mathrm{size}(f\cdot(\mathrm{size}(f)+1))$: `setOf_cutDiagonal_notMem_DTIME` in [Cutoff.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/Cutoff.lean) is the diagonal argument, and `exists_DTIME_ssubset_DTIME_of_cutoff` in [TimeCutoff.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/TimeCutoff.lean) prices the universal simulation of a short description separately from the clock, so the overhead is polynomial in the cutoff rather than in $n$. The fixed polylogarithmic gap `exists_DTIME_ssubset_DTIME_polylog` in [TimePolylog.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/TimePolylog.lean) is the earlier endpoint. [#4211](https://github.com/cslib-community/cslib-frontier/issues/4211) under [#1572](https://github.com/cslib-community/cslib-frontier/issues/1572) and [#800](https://github.com/cslib-community/cslib-frontier/issues/800). |
 | 3.2, deterministic space hierarchy | Theorem | 66 / 82 | **Source issue; corrected endpoint covered.** Under Definition 4.1 the printed strict inclusion fails: by `Turing.MultiTapeTM.HeadCounter.exists_fixed_support_computes`, every problem in the draft's $\mathrm{SPACE}(g)$ has a decider charged a constant number of ever-nonblank cells, so it lies in $\mathrm{SPACE}(f)$ for every $f\ge1$; the space-constructible $f(n)=n+1$ and $g(n)=(n+1)^2$ give equal classes ([collapse](#ever-nonblank-space-collapses)). Corrected (visited-cell) endpoint: `DSPACE_ssubset_DSPACE` in [Space.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/Space.lean) assumes space-constructible $g$, pointwise $\log_2 n\le g(n)$, and $\forall c,\forall^\infty n,\;cf(n)+c\le g(n)$. The latter is the natural-valued domination form of the admissible $f=o(g)$ gap. Constructibility of $f$ is not needed. The logarithmic-space extension sought in [#4090](https://github.com/cslib-community/cslib-frontier/issues/4090) is present at this snapshot; that issue also tracks nondeterministic space. Both `DSPACE` and space constructibility here use visited cells. |
 | 3.3, nondeterministic time hierarchy | Theorem | 67 / 83 | **Partial.** `NTIME_pow_ssubset_NTIME_pow` in [NondeterministicPolynomial.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/NondeterministicPolynomial.lean) separates integer polynomial degrees $1\le a<b$. It is not the general $f(n+1)=o(g(n))$ endpoint or the draft's fractional-power example. [#4213](https://github.com/cslib-community/cslib-frontier/issues/4213) owns the sharp hierarchy and its transcript-checker prerequisites. |
 | 3.4, Ladner | Theorem | 68 / 84 | **Covered.** `Ladner.exists_NP_not_P_not_npComplete` in [Ladner.lean](../CslibFrontier/Computability/Complexity/Classes/Ladner.lean) produces a bit-string language in NP, outside P and not NP-complete, assuming $P\;enc\ne NP\;enc$ for an instance encoding. Native costs of the delayed-diagonal padding construction are proved. |
@@ -230,9 +230,11 @@ The draft's admissibility lower bounds must remain visible when comparing these 
 
 ### What the existing API establishes
 
-- The native visited-cell space hierarchy reaches logarithmic space; the general sharp time hierarchies remain
-  distinct objectives. Integer polynomial time separation does not establish fractional or
-  arbitrary constructible gaps.
+- The native visited-cell space hierarchy reaches logarithmic space, and the deterministic time
+  hierarchy has the textbook gap `f log f = o(g)` for time-constructible `f` and `g`
+  (`Cslib.Complexity.DTIME_ssubset_DTIME_of_isLittleO`). The nondeterministic time hierarchy
+  (Theorem 3.3) remains partial: integer polynomial time separation does not establish fractional
+  or arbitrary constructible gaps.
 - The relativization endpoints use actual oracle-computation predicates. No identification of
   arbitrary oracle access with an ordinary computable function is assumed.
 
