@@ -26,6 +26,9 @@ definitions:
   recovery.
 * Exact `DecoderCorrectWithError (toyBinaryDecoder 3) 0 (1 / 8)` over `Fin 3 → ZMod 2`, giving
   concrete `Game.SuccWithin` setup correctness for `commonMatrixFuzzyExtractor`.
+* Single-enrollment transfer from weak reusability under a `0`-query predicate via
+  `indistinguishableWithin_of_weakReuse_of_reduction_within` and
+  `WeakReuseAdversary.isQueryBounded_ofDistinguisher` (including a 1-query rejection witness).
 * Non-vacuous concrete adversary-executing separations over `ZMod 2`:
   non-strong-reusability (`not_strongReuseWithin_commonMatrix_of_attack` at `1 / 4 < 3 / 8` under
   an explicit 1-query behavioral `IsQueryBounded` predicate with both acceptance and rejection
@@ -361,5 +364,49 @@ private theorem lwe_noneDecoder_not_correctWithin_concrete :
     (m := fun _ => 1) (k := fun _ => 1) (l := fun _ => 0) (q := fun _ => 2)
     (fun _ _ => (0, 0)) (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0))
     0 () () trivial (by norm_num)
+
+private def WithinWeakQueryBound (κ q : ℕ)
+    (adv : ℕ → WeakReuseAdversary Unit 2 2 (Fin 1 → ZMod 2)
+      (DecodeHelper 2 1 2 (Fin 1 → ZMod 2)) (DecodeHelper 2 1 2 (Fin 1 → ZMod 2))) : Prop :=
+  ∀ pp pStar, ((adv κ).query pp pStar).IsQueryBounded q
+
+private noncomputable def oneQueryWeakAttacker :
+    WeakReuseAdversary Unit 2 2 (Fin 1 → ZMod 2)
+      (DecodeHelper 2 1 2 (Fin 1 → ZMod 2)) (DecodeHelper 2 1 2 (Fin 1 → ZMod 2)) where
+  query _ pStar := do
+    let _ ← ProbOracleComp.query 0
+    return pStar
+  guess _ _ := pure false
+
+/-- Transfers concrete weak reusability under `WithinWeakQueryBound _ 0` to single-enrollment
+concrete security via `indistinguishableWithin_of_weakReuse_of_reduction_within` and
+`isQueryBounded_ofDistinguisher`, checking that `WithinWeakQueryBound 0 0` rejects a 1-query
+adversary. -/
+private theorem singleEnrollment_of_weakReuse_zeroQuery_concrete
+    (fe₀ : FuzzyExtractor (Fin 2 → ZMod 2) (Fin 1 → ZMod 2) (DecodeHelper 2 1 2 (Fin 1 → ZMod 2)))
+    (sources : Set (ℕ → PMF (Fin 2 → ZMod 2)))
+    (ε : ℕ → ℕ → ℝ≥0)
+    (hReuse : ∀ source ∈ sources, Game.IndistinguishableWithin
+      (fun adv κ => weakReuseRealGame (pure () : ProbComp Unit) (fun _ => fe₀) (source κ) 0
+        (adv κ))
+      (fun adv κ => weakReuseIdealGame (pure () : ProbComp Unit) (fun _ => fe₀) (source κ) 0
+        (adv κ))
+      WithinWeakQueryBound ε) :
+    ¬ WithinWeakQueryBound 0 0 (fun _ => oneQueryWeakAttacker) ∧
+    ∀ source ∈ sources, Game.IndistinguishableWithin
+      (fun (D : ℕ → (Fin 1 → ZMod 2) → DecodeHelper 2 1 2 (Fin 1 → ZMod 2) → Experiment) κ =>
+        fe₀.realGame (source κ) (D κ))
+      (fun D κ => fe₀.idealGame (source κ) (D κ))
+      (fun _ (_ : Unit) _ => True) (fun κ _ => ε κ 0) := by
+  refine ⟨?_, indistinguishableWithin_of_weakReuse_of_reduction_within
+    (fun _ => (pure () : ProbComp Unit)) (fun _ => fe₀) (fun _ => 0) sources WithinWeakQueryBound ε
+    hReuse (fun _ _ => 0)
+    fun κ _ D _ pp pStar => isQueryBounded_ofDistinguisher (D κ) pp pStar⟩
+  intro h
+  have hq := h () ⟨0, 0, 0⟩
+  simp only [oneQueryWeakAttacker, ProbOracleComp.IsQueryBounded] at hq
+  rcases OracleComp.IsCostBounded.liftBind_iff.mp hq with ⟨hle, _⟩
+  simp only [Sum.elim_inr] at hle
+  omega
 
 end CslibFrontierTests.Crypto.ConcreteFuzzyExtractor

@@ -23,9 +23,8 @@ import Mathlib.Tactic.Linarith
 oracle adversaries. This module supplies concrete resource-indexed counterparts using
 `Game.IndistinguishableWithin` and `Game.SuccWithin`, together with:
 
-* **Concrete-to-asymptotic bridges:** `Game.IndistinguishableWithin` bridges to
-  `FuzzyExtractor.ComputationallySecure`, `ComputationallySecureFor`, `WeaklyReusable`, and
-  `StronglyReusable`.
+* **Concrete-to-asymptotic and fixed-parameter bridges:** `Game.IndistinguishableWithin` bridges
+  to `FuzzyExtractor.ComputationallySecureFor` and `FuzzyExtractor.StronglyReusable`.
 * **Reproduction correctness as concrete one-sided `Game.SuccWithin` (`reproduceFailureGame`,
   `setupReproduceFailureGame`)** for general fuzzy extractors, `SecureSketch.sketchAndExtract`,
   `decodeThenExtract`, `commonMatrixFuzzyExtractor`, and `lweEncryptFuzzyExtractor`.
@@ -53,9 +52,7 @@ oracle adversaries. This module supplies concrete resource-indexed counterparts 
 
 ## Main results
 
-* `computationallySecure_of_indistinguishableWithin`,
-  `computationallySecureFor_of_indistinguishableWithin`,
-  `weaklyReusable_of_indistinguishableWithin`,
+* `computationallySecureFor_of_indistinguishableWithin`,
   `stronglyReusable_of_indistinguishableWithin`: concrete-to-asymptotic and fixed-parameter
   extraction bridges.
 * `succWithin_reproduceFailureGame_of_correctWithError`,
@@ -116,10 +113,6 @@ oracle adversaries. This module supplies concrete resource-indexed counterparts 
 
 ## References
 
-* [Y. Dodis, R. Ostrovsky, L. Reyzin, and A. Smith, *Fuzzy Extractors: How to Generate Strong Keys
-  from Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008] (Section 8 cited in
-  `CslibFrontier/Crypto/Computational/FuzzyExtractor/Basic.lean`; locator not verified against
-  primary PDF).
 * [B. Fuller, X. Meng, and L. Reyzin, *Computational Fuzzy Extractors*][FullerMengReyzin2020],
   Sections 2.1–2.2 (Definitions 2.1–2.4, Lemma 2.5) and Section 4 (Construction 4.1, Definition 4.5,
   Lemma 4.7, Construction 4.9, Lemma 4.10, Theorem 4.11).
@@ -139,26 +132,6 @@ open scoped ENNReal NNReal
 section SingleEnrollment
 
 variable {M Key Helper : ℕ → Type} [∀ κ, Fintype (Key κ)] [∀ κ, Nonempty (Key κ)]
-
-/-- **Concrete-to-asymptotic security bridge** for single-enrollment fuzzy extractors:
-concrete `Game.IndistinguishableWithin` implies `FuzzyExtractor.ComputationallySecure` whenever
-every `Admissible` distinguisher admits a schedule in `PolyResource` with negligible concrete
-error. -/
-theorem computationallySecure_of_indistinguishableWithin {Resource : Type*}
-    {fe : (κ : ℕ) → FuzzyExtractor (M κ) (Key κ) (Helper κ)}
-    {sources : Set ((κ : ℕ) → PMF (M κ))}
-    {Within : ℕ → Resource → ((κ : ℕ) → Key κ → Helper κ → Experiment) → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    {Admissible : ((κ : ℕ) → Key κ → Helper κ → Experiment) → Prop}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (h : ∀ source ∈ sources, Game.IndistinguishableWithin
-      (fun D κ => (fe κ).realGame (source κ) (D κ))
-      (fun D κ => (fe κ).idealGame (source κ) (D κ)) Within ε)
-    (hsched : ∀ D, Admissible D →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ κ, Within κ (r κ) D)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun κ => ε κ (r κ))) :
-    ComputationallySecure fe sources Admissible :=
-  fun source hsource => (h source hsource).indistinguishable PolyResource hsched hneg
 
 /-- Extract fixed-parameter `FuzzyExtractor.ComputationallySecureFor` at security parameter `κ`
 and resource budget `r` from concrete `Game.IndistinguishableWithin`. -/
@@ -402,30 +375,6 @@ end Constructions
 /-! ### Concrete weak and strong reusability -/
 
 section ConcreteReusability
-
-/-- Concrete-to-asymptotic bridge for weak reusability against word adversaries. -/
-theorem weaklyReusable_of_indistinguishableWithin {PP Key Helper : ℕ → Type}
-    [∀ κ, Fintype (Key κ)] [∀ κ, Nonempty (Key κ)] {m w : ℕ → ℕ} {Resource : Type*}
-    {setup : (κ : ℕ) → ProbComp (PP κ)}
-    {fe : (κ : ℕ) → PP κ → FuzzyExtractor (Fin (m κ) → ZMod (2 ^ w κ)) (Key κ) (Helper κ)}
-    {t : ℕ → ℕ} {sources : Set ((κ : ℕ) → PMF (Fin (m κ) → ZMod (2 ^ w κ)))}
-    {encView : (κ : ℕ) → PP κ × Helper κ ↪ List Bool}
-    {encHelper : (κ : ℕ) → Helper κ ↪ List Bool}
-    {encKey : (κ : ℕ) → Key κ ↪ List Bool}
-    {Within : ℕ → Resource → WordReuseAdversary → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {Admissible : WordReuseAdversary → Prop}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (h : ∀ source ∈ sources, Game.IndistinguishableWithin
-      (fun A κ => weakReuseRealGame (setup κ) (fe κ) (source κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ) (encView κ) (encHelper κ) (encKey κ) κ))
-      (fun A κ => weakReuseIdealGame (setup κ) (fe κ) (source κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ) (encView κ) (encHelper κ) (encKey κ) κ))
-      Within ε)
-    (hsched : ∀ A, Admissible A →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ κ, Within κ (r κ) A)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun κ => ε κ (r κ))) :
-    WeaklyReusable setup fe t sources encView encHelper encKey Admissible :=
-  fun source hsource => (h source hsource).indistinguishable PolyResource hsched hneg
 
 /-- Concrete-to-asymptotic bridge for strong reusability against word adversaries. -/
 theorem stronglyReusable_of_indistinguishableWithin {PP Key Helper : ℕ → Type}
@@ -881,9 +830,9 @@ theorem securityAdvantage_decodeThenExtract_id_eq
     exact sub_nonneg.mpr (div_le_self zero_le_one hcard)
   rw [FuzzyExtractor.securityAdvantage, Game.coe_advantage, hr, hi, abs_of_nonneg hnonneg]
 
-/-- **Key-leakage separation:** if `ext _ s := s` exposes the key in the public seed of
-`decodeThenExtract`, then no concrete resource predicate admitting `keyLeakageDistinguisher` can
-certify `Game.IndistinguishableWithin` with error `< 1 - 1 / |Key κ|`. -/
+/-- If `ext _ s := s` exposes the key in the public seed of `decodeThenExtract`, then no
+concrete resource predicate admitting `keyLeakageDistinguisher` can certify
+`Game.IndistinguishableWithin` with error `< 1 - 1 / |Key κ|`. -/
 theorem not_indistinguishableWithin_decodeThenExtract_id
     {m n q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {Key : ℕ → Type}
     [∀ κ, Fintype (Key κ)] [∀ κ, Inhabited (Key κ)] [∀ κ, DecidableEq (Key κ)]
@@ -944,10 +893,9 @@ theorem succProbability_reproduceFailureGame_lwe_noneDecoder
   rw [succProbability_reproduceFailureGame]
   linarith
 
-/-- **Decoder correctness barrier:** no concrete `Game.SuccWithin` bound strictly below
-`1 - 1 / (q κ) ^ k κ` can hold for `lweFuzzyExtractor` with the failing decoder
-`fun _ _ => pure none` whenever the resource predicate admits at least one reading pair `(w, w')`
-(even at distance `0`). -/
+/-- No concrete `Game.SuccWithin` bound strictly below `1 - 1 / (q κ) ^ k κ` can hold for
+`lweFuzzyExtractor` with the failing decoder `fun _ _ => pure none` whenever the resource
+predicate admits at least one reading pair `(w, w')` (even at distance `0`). -/
 theorem not_succWithin_reproduceFailureGame_lwe_noneDecoder
     {m k l q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {Adversary Resource : Type*}
     (select : Adversary → ∀ κ, (Fin (m κ) → ZMod (q κ)) × (Fin (m κ) → ZMod (q κ)))
