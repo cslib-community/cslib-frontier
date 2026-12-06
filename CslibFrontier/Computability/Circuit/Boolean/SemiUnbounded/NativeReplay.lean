@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.AuxPDA.StackTransfer
 import CslibFrontier.Computability.Machines.AuxPDA.PrefixQuery
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.WorkWord
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordMoves
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Foundations.Data.Nat.BinarySize
@@ -315,7 +316,7 @@ private theorem decodeGateAnswerAux_runBranch (tapes : GateVisitTapes k) (e : Fi
   rw [Fin.ext hp', List.append_nil] at hrun
   have he : tm.runFrom start time = done := by
     dsimp only [tm, start, done]
-    rw [hm, ← embedHom_apply localTM, runFrom_map, embedHom_apply, hrun]
+    rw [hm, runFrom_embed, hrun]
   have hh : (tm.runFrom start time).Halted := he ▸ rfl
   have hdest (j : Fin 5) :
       done.workTapes (e (j.castAdd 2)) = tapeOfList (gateAnswerWord (gateAnswerPartAt j) kind) := by
