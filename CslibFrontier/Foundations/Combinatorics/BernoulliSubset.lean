@@ -51,16 +51,18 @@ probabilities on `s.powersetCard r`:
    `harris_bernoulli_avoid_ge`): proved via Mathlib's `Finset.four_functions_theorem`, showing that
    on any finite set `s` (without `[Finite α]`) any two real-valued functions antitone (or monotone)
    on `s.powerset` are positively correlated under `Bern(p)^⊗s` (`0 ≤ p ≤ 1`), yielding both the
-   monotone-event Harris inequality and the exponential upper-set avoidance bound [Harris1960],
-   [AlonSpencer2016, Chapter 6].
+   monotone-event Harris inequality and the exponential upper-set avoidance bound
+   ([AlonSpencer2016], Theorem 6.2.1 pp. 93–94, Theorem 6.3.2 p. 96; historically
+   [Harris1960]).
 3. **Uniform fixed-size slice probabilities & de-Poissonization** (`sliceProb`,
    `sliceProb_le_of_le`, `sliceProb_subset_le`, `bernProb_le_tail_add_sliceProb`,
    `bernProb_card_lt_le_exp`): monotonicity of `r ↦ sliceProb s r E` for downward-closed events,
    monotone de-Poissonization, lower-tail binomial Chernoff bound, and uniform `k`-subset
    containment `Pr[S ⊆ X] ≤ (k / #s) ^ #S`.
-4. **Extended Janson & Chebyshev lower tails** (`bernProb_card_filter_subset_le_half`,
-   `bernProb_card_lt_half`): uniform-degree extended Janson lower tail
-   `Pr[#(B.filter (· ⊆ G)) ≤ μ / 2] ≤ exp (-μ / (8 * (1 + D)))` [AlonSpencer2016, Chapter 8] and
+4. **Uniform-overlap Janson & Chebyshev lower tails** (`bernProb_card_filter_subset_le_half`,
+   `bernProb_card_lt_half`): uniform-overlap Janson lower-tail corollary
+   `Pr[#(B.filter (· ⊆ G)) ≤ μ / 2] ≤ exp (-μ / (8 * (1 + D)))`
+   ([AlonSpencer2016], Theorem 8.7.2 p. 143; model and `Δ` p. 128) and
    Chebyshev lower tail `Pr[#G < #s * q / 2] ≤ 4 / (#s * q)`.
 
 ## Main definitions
@@ -86,14 +88,15 @@ probabilities on `s.powersetCard r`:
   `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_le_exp`: fixed-size slice monotonicity,
   containment bound, de-Poissonization, and lower-tail Chernoff bound.
 * `Cslib.Combinatorics.BernoulliSubset.bernProb_card_filter_subset_le_half`,
-  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_half`: extended Janson and Chebyshev lower
-  tails.
+  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_half`: uniform-overlap Janson and
+  Chebyshev lower tails.
 
 ## References
 
 * [T. E. Harris, *A lower bound for the critical probability in a certain percolation
   process*][Harris1960]
-* [N. Alon and J. H. Spencer, *The Probabilistic Method*][AlonSpencer2016], Chapters 6 and 8.
+* [N. Alon and J. H. Spencer, *The Probabilistic Method*][AlonSpencer2016], 4th ed. (2016),
+  Theorems 6.2.1 (pp. 93–94), 6.3.2 (p. 96), and 8.7.2 (p. 143; model/Δ p. 128).
 -/
 
 public section
@@ -509,7 +512,8 @@ private theorem exp_neg_two_mul_le_one_sub {x : ℝ} (hx0 : 0 ≤ x) (hx1 : x �
   exact one_div_le_one_div_of_le (by positivity) h3 |> fun h => by
     rwa [one_div_one_div] at h
 
-/-- **Weighted Harris–FKG correlation inequality** ([Harris1960]; [AlonSpencer2016], Chapter 6):
+/-- **Weighted Harris–FKG correlation inequality** ([AlonSpencer2016], Theorem 6.2.1 pp. 93–94,
+Theorem 6.3.2 p. 96; historically [Harris1960]):
 proved from Mathlib's `Finset.four_functions_theorem`, showing that on any finite set `s`, any two
 real-valued functions `f, g : Finset α → ℝ` that are antitone on `s.powerset` are positively
 correlated under `Bern(p)^⊗s` (`0 ≤ p ≤ 1`). -/
@@ -1082,7 +1086,7 @@ theorem sliceProb_subset_le [DecidableEq α] (s S : Finset α) {k : ℕ} (hk : k
       omega
     rw [sliceProb, hemp, card_empty, Nat.cast_zero, zero_div]
 
-/-! ### Extended Janson and Chebyshev lower tails -/
+/-! ### Uniform-overlap Janson and Chebyshev lower tails -/
 
 /-- Strictly positive functions on `s.powerset` have strictly positive `bernExpect`. -/
 private theorem bernExpect_pos {s : Finset α} {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
@@ -1212,8 +1216,9 @@ private theorem janson_mgf_deriv_le [DecidableEq α] {s : Finset α} {B : Finset
   rw [bernExpect_mul_ind_subset (hBs P hP)]
   exact mul_le_mul_of_nonneg_left (janson_mgf_step hp0 hp1 ht hBs (hdeg P hP)) (pow_nonneg hp0 _)
 
-/-- **Extended Janson lower tail** on `s.powerset` ([AlonSpencer2016], Chapter 8, uniform degree
-form): if every `P ∈ B` satisfies `P ⊆ s`, `μ = ∑ P ∈ B, p ^ #P`, and for every `P ∈ B` the
+/-- **Uniform-overlap Janson lower-tail corollary** on `s.powerset` ([AlonSpencer2016],
+Theorem 8.7.2 p. 143; model and ordered-pair `Δ` p. 128, `γ = 1 / 2` with `Δ ≤ μ * D`): if every
+`P ∈ B` satisfies `P ⊆ s`, `μ = ∑ P ∈ B, p ^ #P`, and for every `P ∈ B` the
 overlapping conditional expectation satisfies
 `∑ Q ∈ (B.erase P).filter (¬Disjoint P ·), p ^ #(Q \ P) ≤ D`, then
 `bernProb s p (fun G => #(B.filter (· ⊆ G)) ≤ μ / 2) ≤ exp (-μ / (8 * (1 + D)))`. -/
