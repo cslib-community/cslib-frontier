@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
@@ -251,7 +252,7 @@ private def evalEquivocationWordExtract (P : PairingGroupFamily) (d : P.G₀.Des
     (w : EvalEquivocationWord) : TSDHOutputWord :=
   let q := P.G₀.order d
   let diff := (w.value₂ + q - w.value₁ % q) % q
-  let invDiff := invModPrime q diff
+  let invDiff := if diff % q = 0 then 0 else BinaryGcd.modInv diff q
   let negProof₂ := P.G₀.smul (d, q - 1, w.proof₂)
   let diffProof := P.G₀.add (d, w.proof₁, negProof₂)
   ⟨w.point, P.G₀.smul (d, invDiff, diffProof)⟩
@@ -260,20 +261,33 @@ private theorem evalEquivocationWordExtract_encode (P : PairingGroupFamily) (d :
     (e : EvalEquivocation P d) :
     evalEquivocationWordExtract P d (EvalEquivocation.encode d e) =
       TSDHOutput.encode d ⟨e.point, kzgExtractTrapdoor e.value₁ e.proof₁ e.value₂ e.proof₂⟩ := by
-  have : Fact (Nat.Prime (P.G₀.order d)) := ⟨P.G₀.prime_order d⟩
-  have hq : 0 < P.G₀.order d := (P.G₀.prime_order d).pos
+  have hprime : Nat.Prime (P.G₀.order d) := P.G₀.prime_order d
+  have : Fact (Nat.Prime (P.G₀.order d)) := ⟨hprime⟩
+  have hq : 0 < P.G₀.order d := hprime.pos
   have hlt1 : e.value₁.val % P.G₀.order d ≤ e.value₂.val + P.G₀.order d :=
     (Nat.mod_lt _ hq).le.trans (Nat.le_add_left _ _)
-  have hdiff : (((e.value₂.val + P.G₀.order d - e.value₁.val % P.G₀.order d) %
-      P.G₀.order d : ℕ) : ZMod (P.G₀.order d)) = e.value₂ - e.value₁ := by
+  let diff := (e.value₂.val + P.G₀.order d - e.value₁.val % P.G₀.order d) % P.G₀.order d
+  have hdiff : (diff : ZMod (P.G₀.order d)) = e.value₂ - e.value₁ := by
+    dsimp only [diff]
     rw [ZMod.natCast_mod, Nat.cast_sub hlt1, Nat.cast_add, ZMod.natCast_self, add_zero,
       ZMod.natCast_mod, ZMod.natCast_zmod_val, ZMod.natCast_zmod_val]
+  have hinv :
+      ((if diff % P.G₀.order d = 0 then 0 else BinaryGcd.modInv diff (P.G₀.order d) : ℕ) :
+        ZMod (P.G₀.order d)) = (e.value₂ - e.value₁)⁻¹ := by
+    rw [← hdiff]
+    by_cases hx : diff % P.G₀.order d = 0
+    · have hzx : (diff : ZMod (P.G₀.order d)) = 0 :=
+        (ZMod.natCast_eq_zero_iff diff (P.G₀.order d)).mpr (Nat.dvd_of_mod_eq_zero hx)
+      simp [hx, hzx]
+    · have hcop : Nat.Coprime diff (P.G₀.order d) := (hprime.coprime_iff_not_dvd.mpr fun hdvd =>
+        hx (Nat.mod_eq_zero_of_dvd hdvd)).symm
+      simp only [hx, ↓reduceIte, BinaryGcd.modInv_eq_zmod_inv_val hq hcop, ZMod.natCast_zmod_val]
   have hneg1 : ((P.G₀.order d - 1 : ℕ) : ZMod (P.G₀.order d)) = -1 := by
     rw [Nat.cast_sub hq, ZMod.natCast_self, Nat.cast_one, zero_sub]
   unfold evalEquivocationWordExtract
   dsimp only [EvalEquivocation.encode, TSDHOutput.encode, kzgExtractTrapdoor]
   rw [P.G₀.smul_encode, hneg1, neg_one_smul, P.G₀.add_encode, ← sub_eq_add_neg, P.G₀.smul_encode,
-    invModPrime_eq_inv, hdiff]
+    hinv]
 
 private theorem computableInPolyTime_evalEquivocationWordExtract (P : PairingGroupFamily) :
     ComputableInPolyTime
@@ -293,7 +307,9 @@ private theorem computableInPolyTime_evalEquivocationWordExtract (P : PairingGro
   have hdiff := ComputableInPolyTime.binary_mod'
     (ComputableInPolyTime.binary_sub' (ComputableInPolyTime.binary_add' hv₂ hq)
       (ComputableInPolyTime.binary_mod' hv₁ hq)) hq
-  have hinv := computableInPolyTime_invModPrime hq hdiff
+  have hinv := ComputableInPolyTime.ite_decide
+    (.decide_eq' (ComputableInPolyTime.binary_mod' hdiff hq) (.const 0)) (.const 0)
+    (ComputableInPolyTime.binary_modInv' hdiff hq)
   have hp₁ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.proof₁)
       Q encBits := by fun_prop
   have hp₂ : ComputableInPolyTime (fun p : P.TSDHInput × EvalEquivocationWord => p.2.proof₂)
@@ -322,18 +338,6 @@ theorem isPPT_evalBindingToTSDH (P : PairingGroupFamily) {adversary : P.EvalBind
   rw [TSDHAdversary.IsPPT, heq]
   exact hA.map_with (computableInPolyTime_evalEquivocationWordExtract P)
 
-private theorem succProbability_bind_le_of_imp {α : Type} (μ : PMF α) (f g : α → Bool)
-    (himp : ∀ a, f a = true → g a = true) :
-    (Game.succProbability (μ.bind fun a => PMF.pure (f a))) ≤
-      Game.succProbability (μ.bind fun a => PMF.pure (g a)) := by
-  refine ENNReal.toNNReal_mono (PMF.apply_ne_top _ true) ?_
-  simp only [PMF.bind_apply, PMF.pure_apply]
-  refine tsum_le_tsum (fun a => ?_)
-  by_cases hf : f a = true
-  · have hg := himp a hf
-    simp [hf, hg]
-  · simp [hf]
-
 theorem evalBindingGame_honest_ideal_advantage_le (P : PairingGroupFamily)
     (setup : ℕ → PMF P.G₀.Desc) (deg : ℕ → ℕ) (adversary : P.EvalBindingAdversary) (n : ℕ) :
     Game.advantage (P.evalBindingGame (P.kzgHonestSetup setup deg) adversary n)
@@ -361,29 +365,38 @@ theorem succProbability_evalBindingGame_ideal_le_tsdhGame (P : PairingGroupFamil
     (setup : ℕ → PMF P.G₀.Desc) (deg : ℕ → ℕ) (adversary : P.EvalBindingAdversary) (n : ℕ) :
     (P.evalBindingGame (P.kzgIdealSetup setup deg) adversary n).succProbability ≤
       (P.tsdhGame setup deg (P.evalBindingToTSDH adversary) n).succProbability := by
-  let M : PMF (Σ d : P.G₀.Desc, ZMod (P.G₀.order d) × P.EvalEquivocation d) :=
-    (setup n).bind fun d => (PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun τ =>
-      (ProbComp.eval (adversary n d (deg n) (KZGSRS.setup P d (deg n) τ))).map
-        fun e => ⟨d, τ, e⟩
+  let μ : PMF (Σ d : P.G₀.Desc, ZMod (P.G₀.order d)) :=
+    (setup n).bind fun d => (PMF.uniformOfFintype (ZMod (P.G₀.order d))).map fun τ => ⟨d, τ⟩
+  let run : (x : Σ d : P.G₀.Desc, ZMod (P.G₀.order d)) → PMF (P.EvalEquivocation x.1) :=
+    fun x => ProbComp.eval (adversary n x.1 (deg n) (KZGSRS.setup P x.1 (deg n) x.2))
+  let p : (x : Σ d : P.G₀.Desc, ZMod (P.G₀.order d)) → P.EvalEquivocation x.1 → Prop :=
+    fun x e => e.value₁ ≠ e.value₂ ∧
+      kzgVerifySingle (KZGSRS.setup P x.1 (deg n) x.2)
+        e.commitment e.point e.value₁ e.proof₁ = true ∧
+      kzgVerifySingle (KZGSRS.setup P x.1 (deg n) x.2)
+        e.commitment e.point e.value₂ e.proof₂ = true
+  let q : (x : Σ d : P.G₀.Desc, ZMod (P.G₀.order d)) → P.EvalEquivocation x.1 → Prop :=
+    fun x e =>
+      P.pair x.1 (kzgExtractTrapdoor e.value₁ e.proof₁ e.value₂ e.proof₂)
+        ((KZGSRS.setup P x.1 (deg n) x.2).g1Tau - e.point • P.G₁.generator x.1) =
+        P.GT.generator x.1
   have h1 : P.evalBindingGame (P.kzgIdealSetup setup deg) adversary n =
-      M.bind fun t => PMF.pure (decide (t.2.2.value₁ ≠ t.2.2.value₂ ∧
-        kzgVerifySingle (KZGSRS.setup P t.1 (deg n) t.2.1)
-          t.2.2.commitment t.2.2.point t.2.2.value₁ t.2.2.proof₁ = true ∧
-        kzgVerifySingle (KZGSRS.setup P t.1 (deg n) t.2.1)
-          t.2.2.commitment t.2.2.point t.2.2.value₂ t.2.2.proof₂ = true)) := by
-    simp only [evalBindingGame, kzgIdealSetup, M, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      PMF.bind_bind, PMF.bind_map, Function.comp_def]
+      μ.bind fun x => (run x).map fun e => @decide (p x e) (Classical.propDecidable _) := by
+    simp only [evalBindingGame, kzgIdealSetup, μ, run, p, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def]
+    simp only [← PMF.bind_pure_comp]
+    exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
+      congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl))))
   have h2 : P.tsdhGame setup deg (P.evalBindingToTSDH adversary) n =
-      M.bind fun t => PMF.pure (decide
-        (P.pair t.1 (kzgExtractTrapdoor t.2.2.value₁ t.2.2.proof₁ t.2.2.value₂ t.2.2.proof₂)
-          ((KZGSRS.setup P t.1 (deg n) t.2.1).g1Tau - t.2.2.point • P.G₁.generator t.1) =
-          P.GT.generator t.1)) := by
-    simp only [tsdhGame, evalBindingToTSDH, M, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.bind_map, Function.comp_def,
-      PMF.pure_bind]
+      μ.bind fun x => (run x).map fun e => @decide (q x e) (Classical.propDecidable _) := by
+    simp only [tsdhGame, evalBindingToTSDH, μ, run, q, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.bind_map,
+      Function.comp_def, PMF.pure_bind]
+    simp only [← PMF.bind_pure_comp]
+    exact congrArg (PMF.bind _) (funext fun _ => congrArg (PMF.bind _) (funext fun _ =>
+      congrArg (PMF.bind _) (funext fun _ => congrArg PMF.pure (decide_eq_decide.mpr Iff.rfl))))
   rw [h1, h2]
-  refine succProbability_bind_le_of_imp M _ _ fun ⟨d, τ, e⟩ h => ?_
-  simp only [decide_eq_true_eq] at h ⊢
+  refine Game.succProbability_bind_le_of_imp μ run p q fun ⟨d, τ⟩ _ e _ h => ?_
   exact (extractTrapdoor_of_equivocation (P := P) (desc := d) (d := deg n) τ e.commitment e.point
     e.value₁ e.proof₁ e.value₂ e.proof₂ h.1 h.2.1 h.2.2).2.2
 

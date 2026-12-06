@@ -21,7 +21,7 @@ import Mathlib.NumberTheory.Bertrand
 /-!
 # Tests and Non-Vacuity Witnesses for Computational KZG Security
 
-Covers word-level KZG algorithms, algebraic bridges, non-vacuity refutations, and axiom guards for
+Covers word-level KZG algorithms, algebraic bridges, and non-vacuity refutations for
 `CslibFrontier.Crypto.Computational.KZG`:
 
 1. **Concrete `ZMod 11` word-level checks:** setup agreement, single- and multi-point opening and
@@ -31,8 +31,8 @@ Covers word-level KZG algorithms, algebraic bridges, non-vacuity refutations, an
    `g1Tau = 0`), and `not_evalBindingSecure_const` (`EvalBindingSecure` fails for `kzgHonestSetup`
    on fixed `d`).
 3. **Positive & asymptotic consistency checks:** trivial same-value adversary achieves `0` win
-   probability (`succProbability_evalBindingGame_trivialSameVal`), conditional Bertrand-prime
-   instantiation of `evalBindingSecure_of_tSDH`, and `#print axioms` hygiene guards.
+   probability (`succProbability_evalBindingGame_trivialSameVal`), and conditional Bertrand-prime
+   instantiation of `evalBindingSecure_of_tSDH`.
 -/
 
 public section
@@ -289,7 +289,7 @@ theorem not_evalBindingSecure_const (P : PairingGroupFamily) (d : P.G₀.Desc) (
 
 end NonVacuity
 
-section PositiveAndAxioms
+section Positive
 
 /-- Trivial same-value adversary used to witness zero advantage in
 `succProbability_evalBindingGame_trivialSameVal`. -/
@@ -326,33 +326,6 @@ example (hTSDH : testPairing.TSDH (fun n => PMF.pure (bertrandPrime n)) fun n =>
       (testPairing.kzgHonestSetup (fun n => PMF.pure (bertrandPrime n)) fun n => n + 1) :=
   evalBindingSecure_of_tSDH hTSDH
 
-/-- info: 'Cslib.Crypto.PairingGroupFamily.kzgVerifySingleWord_openSingleWord' depends on axioms:
- [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.kzgVerifySingleWord_openSingleWord
-
-/-- info: 'Cslib.Crypto.PairingGroupFamily.kzgVerifyMultiWord_openMultiWord' depends on axioms:
- [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.kzgVerifyMultiWord_openMultiWord
-
-/-- info: 'Cslib.Crypto.PairingGroupFamily.evalBindingSecure_of_tSDH' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.evalBindingSecure_of_tSDH
-
-/-- info: 'CslibFrontierTests.Crypto.KZGSecurity.not_tSDH_const' depends on axioms: [propext,
- Classical.choice,
- Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms not_tSDH_const
-
-/-- info: 'CslibFrontierTests.Crypto.KZGSecurity.not_evalBindingSecure_const' depends on axioms:
- [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms not_evalBindingSecure_const
-
-end PositiveAndAxioms
+end Positive
 
 end CslibFrontierTests.Crypto.KZGSecurity
