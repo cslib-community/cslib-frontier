@@ -76,6 +76,7 @@ import CslibFrontierResults.Entries.PCRProjection
 import CslibFrontierResults.Entries.MonotoneRealCliqueColoring
 import CslibFrontierResults.Entries.SignedHypercontractivity
 import CslibFrontierResults.Entries.SponsoredSearch
+import CslibFrontierResults.Entries.RazMultilinearLowerBound
 import CslibFrontierResults.Entries.AdWords
 import CslibFrontierResults.Entries.NoFreeLunch
 import CslibFrontierResults.Entries.DistributedVectorClock
