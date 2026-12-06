@@ -20,6 +20,7 @@ public import CslibFrontier.Computability.Complexity.FineGrained.PlanarSAT
 public import CslibFrontier.Computability.Complexity.Problems.Partition
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.UnlinkabilityPolyTime
 public import CslibFrontier.Algorithms.Lean.Scheduling.LPT
+public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.CycleSwap
 public import CslibFrontier.Crypto.Computational.ElGamal.Decodable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Track
 public import CslibFrontier.Computability.Circuit.Frontier.BoundedFanIn
@@ -4555,6 +4556,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Reachability
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.PairBound.ZeroThreshold
 public import CslibFrontier.Foundations.Data.Nat.Bitwise.CommonPrefix
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
+public import CslibFrontier.Logics.SecondOrder.Monadic
 public import CslibFrontier.Computability.PCP.Approximation.AssignmentGraph
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Place
 public import CslibFrontier.Logics.FirstOrder.Ordered.Projection
@@ -8006,6 +8008,7 @@ public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Bits
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelRemove
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.AndreevTwoBlocksLowerBound
 public import CslibFrontier.Computability.Complexity.Problems.STCON.JustesenSourceRound
+public import CslibFrontier.Computability.Complexity.FaginMonadic
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.Structured.Balance
 public import CslibFrontier.Computability.Complexity.Problems.Hamiltonian
 public import CslibFrontier.GameTheory.Congestion.Queueing
