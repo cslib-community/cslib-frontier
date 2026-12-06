@@ -50,9 +50,9 @@ steps (`Turing.MultiTapeATM.acceptsWithin_add_iff_of_next_eq`,
   `Turing.MultiTapeATM.haltsWithin_add_iff_of_next_eq`: moves that do not matter.
 * `Turing.MultiTapeATM.acceptsWithin_iff_of_phase`, `Turing.MultiTapeATM.haltsWithin_iff_of_phase`:
   a phase of `τ` running steps whose two moves agree.
-* `Turing.MultiTapeATM.exists_phase_of_lift`: a lifted deterministic run forms a phase
-  up to its first halt. `Turing.MultiTapeATM.exists_acceptsWithin_iff_of_lift` applies this
-  phase to acceptance.
+* `Turing.MultiTapeATM.exists_phase_of_lift`: a lifted deterministic run forms a phase, ending
+  at the lift of the final configuration within the source clock.
+  `Turing.MultiTapeATM.exists_acceptsWithin_iff_of_lift` applies this phase to acceptance.
 * `Turing.MultiTapeATM.acceptsWithin_iff_of_phase_trans`: consecutive phases form one phase.
 * `Turing.MultiTapeATM.HaltsWithin.mono`: halting within `n` moves is halting within more.
 * `Turing.MultiTapeATM.GuessVerify.haltsWithin_lift_tag`: halting through the guessing phase.
@@ -115,33 +115,6 @@ theorem next_ofTMs (tm : Bool → MultiTapeTM k Symbol State) (universal : State
 theorem initCfg_ofTMs (tm : Bool → MultiTapeTM k Symbol State) (universal : State → Bool) :
     (ofTMs tm universal).toPTM.toNTM.initCfg input = Cfg.init (tm false).q₀ input :=
   rfl
-
-/-- Up to the first source halt, both moves follow the lifted deterministic run. The lift stays
-running before that boundary and reaches the lift of the halted configuration there. -/
-theorem exists_phase_of_lift {S : Type} {D : MultiTapeTM k Symbol S}
-    {atm : MultiTapeATM k Symbol State}
-    (L : Cfg k Symbol S input → Cfg k Symbol State input)
-    (hstep : ∀ b (c : Cfg k Symbol S input), c.state ≠ none → atm.next b (L c) = L (D.step c))
-    (hrun : ∀ c : Cfg k Symbol S input, c.state ≠ none → (L c).state ≠ none)
-    {t : ℕ} {c : Cfg k Symbol S input} (ht : (D.runFrom c t).state = none) :
-    ∃ τ ≤ t, (∀ j < τ, ∀ b, atm.next b ((atm.next false)^[j] (L c)) =
-        (atm.next false)^[j + 1] (L c)) ∧
-      (∀ j < τ, ((atm.next false)^[j] (L c)).state ≠ none) ∧
-      (atm.next false)^[τ] (L c) = L (D.runFrom c t) := by
-  obtain ⟨τ, hτ, hhalt⟩ := MultiTapeTM.exists_haltsAt ht
-  have htrace : ∀ j ≤ τ, (atm.next false)^[j] (L c) = L (D.runFrom c j) := by
-    intro j hj
-    induction j with
-    | zero => rfl
-    | succ j ih =>
-      rw [Function.iterate_succ_apply', ih (by lia), MultiTapeTM.runFrom_succ,
-        hstep false _ (hhalt.not_halted hj)]
-  refine ⟨τ, hτ, fun j hj b => ?_, fun j hj => ?_, ?_⟩
-  · rw [Function.iterate_succ_apply', htrace j hj.le, hstep b _ (hhalt.not_halted hj),
-      hstep false _ (hhalt.not_halted hj)]
-  · rw [htrace j hj.le]
-    exact hrun _ (hhalt.not_halted hj)
-  · rw [htrace τ le_rfl, hhalt.runFrom_eq hτ]
 
 end OfTMs
 
@@ -229,6 +202,45 @@ theorem haltsWithin_iff_of_phase {f : Cfg k Symbol State input → Cfg k Symbol 
 
 end HaltsWithin
 
+/-! ### Lifted deterministic phases -/
+
+private theorem exists_running_prefix {k : ℕ} {Symbol S : Type*} {input : List Symbol}
+    (D : MultiTapeTM k Symbol S) (c : Cfg k Symbol S input) (t : ℕ) :
+    ∃ u ≤ t, (∀ j < u, (D.runFrom c j).state ≠ none) ∧ D.runFrom c u = D.runFrom c t := by
+  by_cases ht : (D.runFrom c t).state = none
+  · obtain ⟨u, hu, hhalt⟩ := MultiTapeTM.exists_haltsAt ht
+    exact ⟨u, hu, fun _ hj => hhalt.not_halted hj, (hhalt.runFrom_eq hu).symm⟩
+  · refine ⟨t, le_rfl, fun j hj hhalt => ht ?_, rfl⟩
+    rw [D.runFrom_eq_of_halt c hj.le hhalt]
+    exact hhalt
+
+/-- If both moves lift each running source step of `D`, a `t`-step run of `D` gives a phase
+of at most `t` moves. The two moves agree throughout the phase, whose configurations are running
+before the endpoint. The endpoint is the lift of the source configuration at time `t`. -/
+theorem exists_phase_of_lift {k : ℕ} {Symbol State : Type} {input : List Symbol}
+    {S : Type*} {D : MultiTapeTM k Symbol S} {atm : MultiTapeATM k Symbol State}
+    (L : Cfg k Symbol S input → Cfg k Symbol State input)
+    (hstep : ∀ b (c : Cfg k Symbol S input), c.state ≠ none → atm.next b (L c) = L (D.step c))
+    (c : Cfg k Symbol S input) (t : ℕ) :
+    ∃ τ ≤ t, (∀ j < τ, ∀ b, atm.next b ((atm.next false)^[j] (L c)) =
+        (atm.next false)^[j + 1] (L c)) ∧
+      (∀ j < τ, ((atm.next false)^[j] (L c)).state ≠ none) ∧
+      (atm.next false)^[τ] (L c) = L (D.runFrom c t) := by
+  obtain ⟨u, hu, hrun, hfinal⟩ := exists_running_prefix D c t
+  have htrace : ∀ j ≤ u, (atm.next false)^[j] (L c) = L (D.runFrom c j) := by
+    intro j hj
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      rw [Function.iterate_succ_apply', ih (Nat.le_of_succ_le hj), MultiTapeTM.runFrom_succ,
+        hstep false _ (hrun j hj)]
+  obtain ⟨τ, hτ, hrunning, hend⟩ := exists_running_prefix (atm.toPTM.withCoin false).toTM (L c) u
+  refine ⟨τ, hτ.trans hu, fun j hj b => ?_, hrunning, ?_⟩
+  · have hj' := hj.trans_le hτ
+    rw [Function.iterate_succ_apply', htrace j hj'.le, hstep b _ (hrun j hj'),
+      hstep false _ (hrun j hj')]
+  · exact hend.trans ((htrace u le_rfl).trans (congrArg L hfinal))
+
 /-! ### Moves that do not matter -/
 
 section Deterministic
@@ -277,20 +289,17 @@ theorem acceptsWithin_iff_of_phase {f : Cfg k Bool State input → Cfg k Bool St
     rw [← add_zero n, acceptsWithin_add_iff_of_next_eq fun j hj => hnext j (by omega)]
     exact iff_of_false (not_acceptsWithin_zero atm hq) fun h => hn h.1
 
-/-- **A lifted deterministic phase.** Let `L` lift the configurations of a deterministic machine
-`D` to configurations of `atm`, so that both moves from the lift of a running configuration lead to
-the lift of its step, and lifts of running configurations run. Along a run of `D` from `c` to a
-halted `d`, for some number `τ` of moves, `L c` accepts within `n` moves exactly when `τ ≤ n` and
-`L d` accepts within `n - τ`. -/
-theorem exists_acceptsWithin_iff_of_lift {S : Type} {D : MultiTapeTM k Bool S}
+/-- Suppose both moves of `atm` lift each running step of `D`. A deterministic run from `c` to
+`d` then lifts to a phase of some length `τ` such that `L c` accepts within `n` moves exactly when
+`τ ≤ n` and `L d` accepts within `n - τ`. -/
+theorem exists_acceptsWithin_iff_of_lift {S : Type*} {D : MultiTapeTM k Bool S}
     (L : Cfg k Bool S input → Cfg k Bool State input)
     (hstep : ∀ b (c : Cfg k Bool S input), c.state ≠ none → atm.next b (L c) = L (D.step c))
-    (hrun : ∀ c : Cfg k Bool S input, c.state ≠ none → (L c).state ≠ none)
-    {t : ℕ} {c d : Cfg k Bool S input} (hd : D.runFrom c t = d) (ht : d.state = none) :
+    {t : ℕ} {c d : Cfg k Bool S input} (hd : D.runFrom c t = d) :
     ∃ τ, ∀ n, atm.AcceptsWithin n (L c) ↔ τ ≤ n ∧ atm.AcceptsWithin (n - τ) (L d) := by
   subst hd
-  obtain ⟨τ, -, hnext, hprefix, hend⟩ := exists_phase_of_lift L hstep hrun ht
-  exact ⟨τ, acceptsWithin_iff_of_phase hnext hprefix hend⟩
+  obtain ⟨τ, -, hnext, hrun, hend⟩ := exists_phase_of_lift L hstep c t
+  exact ⟨τ, acceptsWithin_iff_of_phase hnext hrun hend⟩
 
 /-- **Consecutive phases.** A phase of `τ₁` moves from `c` to `d` followed by a phase of `τ₂` moves
 from `d` to `e` is a phase of `τ₁ + τ₂` moves from `c` to `e`. -/
