@@ -307,65 +307,15 @@ unchosen message, samples `b, r, u ← F.sampleExp n d`, builds the honest chose
     if σ then ⟨true, eph, unchosenBody, chosenBody⟩ else ⟨true, eph, chosenBody, unchosenBody⟩
   return ⟨b, msg, resp⟩
 
-@[local program_certificate]
-private theorem isPPTOn_sampleExp_comp (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {d : α → F.Desc}
-    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
-    IsPPTOn enc encNat (fun a => F.sampleExp (n a) (d a)) :=
-  F.isPPTOn_sampleExp hn hd
-
-@[local fun_prop]
-private theorem computableInPolyTime_encodeElGamalPublicKey_comp (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {k : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hk : ComputableInPolyTime k enc encNat) :
-    ComputableInPolyTime (fun a => F.encodeElGamalPublicKey (d a, k a)) enc encBits :=
-  F.computableInPolyTime_encodeElGamalPublicKey.comp (hd.prod hk)
-
-@[local fun_prop]
-private theorem computableInPolyTime_decodeElGamal_comp (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {sk : α → ℕ} {eph body : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hsk : ComputableInPolyTime sk enc encNat)
-    (heph : ComputableInPolyTime eph enc encBits)
-    (hbody : ComputableInPolyTime body enc encBits) :
-    ComputableInPolyTime (fun a => F.decodeElGamal (d a, sk a, eph a, body a)) enc encBits :=
-  F.computableInPolyTime_decodeElGamal.comp (hd.prod (hsk.prod (heph.prod hbody)))
-
-@[local fun_prop]
-private theorem computableInPolyTime_ddhInput_secParam (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {f : α → F.DDHInput}
-    (hf : ComputableInPolyTime f enc F.encDDHInput) :
-    ComputableInPolyTime (fun a => (f a).secParam) enc encUnary :=
-  F.encDDHInput_secParam_polyTime hf
-
-@[local fun_prop]
-private theorem computableInPolyTime_ddhInput_groupParameters (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {f : α → F.DDHInput}
-    (hf : ComputableInPolyTime f enc F.encDDHInput) :
-    ComputableInPolyTime (fun a => (f a).groupParameters) enc F.encDesc :=
-  F.encDDHInput_groupParameters_polyTime hf
-
-@[local fun_prop]
-private theorem computableInPolyTime_ddhInput_leftPublic (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {f : α → F.DDHInput}
-    (hf : ComputableInPolyTime f enc F.encDDHInput) :
-    ComputableInPolyTime (fun a => F.encode (f a).groupParameters (f a).leftPublic) enc encBits :=
-  F.encDDHInput_leftPublic_polyTime hf
-
-@[local fun_prop]
-private theorem computableInPolyTime_ddhInput_rightPublic (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {f : α → F.DDHInput}
-    (hf : ComputableInPolyTime f enc F.encDDHInput) :
-    ComputableInPolyTime (fun a => F.encode (f a).groupParameters (f a).rightPublic) enc encBits :=
-  F.encDDHInput_rightPublic_polyTime hf
-
-@[local fun_prop]
-private theorem computableInPolyTime_ddhInput_candidateShared (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {f : α → F.DDHInput}
-    (hf : ComputableInPolyTime f enc F.encDDHInput) :
-    ComputableInPolyTime
-      (fun a => F.encode (f a).groupParameters (f a).candidateShared) enc encBits :=
-  F.encDDHInput_candidateShared_polyTime hf
+attribute [local program_certificate] Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_sampleExp
+attribute [local fun_prop]
+  Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeElGamalPublicKey
+  Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_decodeElGamal
+  Cslib.Crypto.PrimeOrderGroupFamily.encDDHInput_secParam_polyTime
+  Cslib.Crypto.PrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime
+  Cslib.Crypto.PrimeOrderGroupFamily.encDDHInput_leftPublic_polyTime
+  Cslib.Crypto.PrimeOrderGroupFamily.encDDHInput_rightPublic_polyTime
+  Cslib.Crypto.PrimeOrderGroupFamily.encDDHInput_candidateShared_polyTime
 
 /-- Uniform strict-PPT certificate for `bmOTSemiHonestSenderSim`. -/
 @[program_certificate] theorem isPPTOn_bmOTSemiHonestSenderSim (F : PrimeOrderGroupFamily) :

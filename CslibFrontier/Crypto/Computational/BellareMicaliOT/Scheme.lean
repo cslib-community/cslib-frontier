@@ -179,40 +179,11 @@ enc_structure encBMOTDecryptIn (F : PrimeOrderGroupFamily) : BMOTDecryptIn F whe
 
 /-! ### Word-level protocol algorithms and efficiency certificates -/
 
-@[local program_certificate]
-private theorem isPPTOn_sampleExp_comp (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {n : α → ℕ} {d : α → F.Desc}
-    (hn : ComputableInPolyTime n enc encUnary) (hd : ComputableInPolyTime d enc F.encDesc) :
-    IsPPTOn enc encNat (fun a => F.sampleExp (n a) (d a)) :=
-  F.isPPTOn_sampleExp hn hd
-
-@[local fun_prop]
-private theorem computableInPolyTime_encodeElGamalPublicKey_comp (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {k : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc) (hk : ComputableInPolyTime k enc encNat) :
-    ComputableInPolyTime (fun a => F.encodeElGamalPublicKey (d a, k a)) enc encBits :=
-  F.computableInPolyTime_encodeElGamalPublicKey.comp (hd.prod hk)
-
-@[local fun_prop]
-private theorem computableInPolyTime_encodeElGamalEncrypt_comp (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {pk m : α → List Bool} {r : α → ℕ}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hpk : ComputableInPolyTime pk enc encBits)
-    (hm : ComputableInPolyTime m enc encBits)
-    (hr : ComputableInPolyTime r enc encNat) :
-    ComputableInPolyTime (fun a => F.encodeElGamalEncrypt (d a, pk a, m a, r a)) enc
-      (encProd encBits encBits) :=
-  F.computableInPolyTime_encodeElGamalEncrypt.comp (hd.prod (hpk.prod (hm.prod hr)))
-
-@[local fun_prop]
-private theorem computableInPolyTime_decodeElGamal_comp (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {sk : α → ℕ} {eph body : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hsk : ComputableInPolyTime sk enc encNat)
-    (heph : ComputableInPolyTime eph enc encBits)
-    (hbody : ComputableInPolyTime body enc encBits) :
-    ComputableInPolyTime (fun a => F.decodeElGamal (d a, sk a, eph a, body a)) enc encBits :=
-  F.computableInPolyTime_decodeElGamal.comp (hd.prod (hsk.prod (heph.prod hbody)))
+attribute [local program_certificate] Cslib.Crypto.PrimeOrderGroupFamily.isPPTOn_sampleExp
+attribute [local fun_prop]
+  Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeElGamalPublicKey
+  Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_encodeElGamalEncrypt
+  Cslib.Crypto.PrimeOrderGroupFamily.computableInPolyTime_decodeElGamal
 
 /-- Sample the CRS group element `C = c • g` as an encoded word using `F.sampleExp n d`. -/
 @[expose] noncomputable def bmOTSetup (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
