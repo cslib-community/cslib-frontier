@@ -2608,6 +2608,7 @@ public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.FinEnumBrid
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingIntermediates
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Join
 public import CslibFrontier.Computability.Distributed.ConcurrentObjects.Linearizability.Basic
+public import CslibFrontier.Computability.Complexity.Classes.BPP.ExpanderAmplification
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration
 public import CslibFrontier.Logics.FirstOrder.Ordered.LeastFixedPoint
