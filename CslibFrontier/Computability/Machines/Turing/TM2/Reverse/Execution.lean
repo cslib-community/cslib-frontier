@@ -38,26 +38,29 @@ theorem stepTotal_encode_halt (tm : MultiTapeTM k Bool State) (d : Data k State)
       ⟨some .clean, control d d.input.right.head? false, store d⟩ :=
   Option.some.inj (step_encode_halt tm d hq)
 
-/-- Mathlib's partial execution reaches each source prefix in exactly that many transitions. -/
-def prefixEvals (tm : MultiTapeTM k Bool State) (input : List Bool) {t : ℕ}
-    (ht : tm.HaltsAt (tm.initCfg input) t) {i : ℕ} (hi : i ≤ t) :
-    StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step
-      (initList (machine tm.q₀ tm.tr) input) (some (encode (Data.run tm input i))) i := by
-  refine ⟨⟨i, ?_⟩, le_rfl⟩
+private theorem partial_iterate_encode (tm : MultiTapeTM k Bool State) (input : List Bool)
+    {t : ℕ} (ht : tm.HaltsAt (tm.initCfg input) t) {i : ℕ} (hi : i ≤ t) :
+    (fun c => c.bind (machine tm.q₀ tm.tr).step)^[i]
+      (some (initList (machine tm.q₀ tm.tr) input)) = some (encode (Data.run tm input i)) := by
   induction i with
   | zero =>
     rw [Data.run_zero]
     exact congrArg some (encode_init tm input).symm
   | succ i ih =>
     have hit : i < t := Nat.lt_of_succ_le hi
-    have hn : (Data.run tm input i).state ≠ none := by
+    have hstate : (Data.run tm input i).state ≠ none := by
       rw [Data.state_run]
       exact ht.not_halted hit
-    cases hq : (Data.run tm input i).state with
-    | none => exact False.elim (hn hq)
-    | some q =>
-      rw [Function.iterate_succ_apply', ih hit.le, Data.run_succ]
-      exact step_encode tm _ hq
+    obtain ⟨q, hq⟩ := Option.ne_none_iff_exists'.mp hstate
+    rw [Function.iterate_succ_apply', ih hit.le, Data.run_succ]
+    exact step_encode tm _ hq
+
+/-- Mathlib's partial execution reaches each source prefix in exactly that many transitions. -/
+def prefixEvals (tm : MultiTapeTM k Bool State) (input : List Bool) {t : ℕ}
+    (ht : tm.HaltsAt (tm.initCfg input) t) {i : ℕ} (hi : i ≤ t) :
+    StateTransition.EvalsToInTime (machine tm.q₀ tm.tr).step
+      (initList (machine tm.q₀ tm.tr) input) (some (encode (Data.run tm input i))) i :=
+  ⟨⟨i, partial_iterate_encode tm input ht hi⟩, le_rfl⟩
 
 /-- Every source prefix through the first halted configuration is reproduced exactly. -/
 theorem iterate_encode (tm : MultiTapeTM k Bool State) (input : List Bool) {t : ℕ}
