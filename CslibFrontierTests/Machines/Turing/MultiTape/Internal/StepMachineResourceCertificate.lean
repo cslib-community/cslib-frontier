@@ -39,13 +39,17 @@ example {σf σg : Type} (encF : σf ↪ List Bool) (encG : σg ↪ List Bool)
         (encProd encPhase (encProd encF (encProd encNat (encProd encBool encNat))))
         (s.g, s.phase, s.f, s.cd.k, s.cd.found, s.cd.len) := rfl
 
+example {σ : Type} (encS : σ ↪ List Bool) (a : StepMachine.Action σ Bool) :
+    StepMachine.encAction encS a =
+      encProd encS (encProd encSign encBits) (a.state, a.move, a.emit) := rfl
+
 /-- Copy the input in one rightward pass and stop on its final blank. -/
 def emitter : StepMachine Bool Bool Bool where
   init := false
   halt := id
   step _ a := match a with
-    | none => (true, 0, [])
-    | some b => (false, 1, [b])
+    | none => ⟨true, 0, []⟩
+    | some b => ⟨false, 1, [b]⟩
 
 -- This helper is used only at the fixed Bool and Bool×Option Bool domains of this machine.
 -- It does not quantify an unencoded runtime width or a family of finite lookup machines.
@@ -74,7 +78,7 @@ theorem prefix_run (word : List Bool) (i : ℕ) (hi : i ≤ word.length) :
     have hsym : inputSymbolAt word (emitter.run word i).pos = some word[i] := by
       simp [inputSymbolAt, hp, List.getElem?_eq_getElem hi']
     rw [emitter.run_succ_of_not_halt (by simpa [emitter] using hs)]
-    simp only [StepMachine.stepAt]
+    simp only [StepMachine.Action.apply, StepMachine.stepAt]
     rw [hsym]
     change false = false ∧
       (moveInputPos (emitter.run word i).pos (1 : SignType)).val = i + 1 + 1 ∧
@@ -90,7 +94,7 @@ theorem finish (word : List Bool) :
   have hsym : inputSymbolAt word (emitter.run word word.length).pos = none := by
     simp [inputSymbolAt, hp]
   rw [emitter.run_succ_of_not_halt (by simpa [emitter] using hs)]
-  simp only [StepMachine.stepAt]
+  simp only [StepMachine.Action.apply, StepMachine.stepAt]
   rw [hsym]
   change true = true ∧ (emitter.run word word.length).out ++ [] = word
   simp [ho]

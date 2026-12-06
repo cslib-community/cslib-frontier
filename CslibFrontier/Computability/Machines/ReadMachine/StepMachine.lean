@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.ReadMachine.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.StepMachine.Basic
 import Mathlib.Data.List.GetD
+import Mathlib.Data.Nat.Dist
 
 /-!
 # Step machines simulating read machines
@@ -39,8 +40,9 @@ namespace ReadMachine
 variable {σ : Type*} (m : ReadMachine σ)
 
 /-- The step of the read machine, keeping the head position `pos`. -/
-def stepAt (q : σ) (pos : ℕ) (b : Bool) : (σ × ℕ) × SignType × List Bool :=
-  ((((m.step q b).1, pos)), 0, (m.step q b).2)
+def stepAt (q : σ) (pos : ℕ) (b : Bool) : StepMachine.Action (σ × ℕ) Bool :=
+  let a := m.step q b
+  ⟨(a.1, pos), 0, a.2⟩
 
 /-- The step machine simulating `m`, with the position of its head in its state. -/
 def toStepMachine : StepMachine (σ × ℕ) Bool Bool where
@@ -53,8 +55,8 @@ def toStepMachine : StepMachine (σ × ℕ) Bool Bool where
       if q.2 = A + 1 then m.stepAt q.1 q.2 (a.getD false)
       else if q.2 < A + 1 then
         if a = none ∧ q.2 ≠ 0 then m.stepAt q.1 q.2 false
-        else ((q.1, q.2 + 1), 1, [])
-      else ((q.1, q.2 - 1), -1, [])
+        else ⟨(q.1, q.2 + 1), 1, []⟩
+      else ⟨(q.1, q.2 - 1), -1, []⟩
 
 variable {m} {x : List Bool}
 
@@ -70,7 +72,8 @@ theorem stepCfg_read {d : StepMachine.Cfg (σ × ℕ) Bool x} (hhalt : m.halt d.
     m.toStepMachine.stepCfg d =
       ⟨((m.step d.state.1 b).1, d.state.2), d.pos, d.out ++ (m.step d.state.1 b).2⟩ := by
   have h : (m.toStepMachine).halt d.state = false := hhalt
-  simp only [StepMachine.stepCfg, StepMachine.stepAt, h, Bool.false_eq_true, ↓reduceIte, hb,
+  simp only [StepMachine.stepCfg, StepMachine.Action.apply,
+    StepMachine.stepAt, h, Bool.false_eq_true, ↓reduceIte, hb,
     stepAt, moveInputPos_zero]
 
 theorem readBit_eq {q : σ} {A : ℕ} (h : m.addr q = some A) : m.readBit x q = x.getD A false := by
@@ -86,7 +89,7 @@ private theorem length_le_of_inputSymbolAt_eq_none {pos : Fin (x.length + 2)} {A
     x.length ≤ A := by
   obtain ⟨h₁, h₂⟩ := h
   simp only [MultiTapeTM.inputSymbolAt, h₂, ↓reduceIte, List.getElem?_eq_none_iff] at h₁
-  omega
+  lia
 
 private theorem val_moveInputPos_one {pos : Fin (x.length + 2)}
     (h : ¬(MultiTapeTM.inputSymbolAt x pos = none ∧ pos.val ≠ 0)) :
@@ -95,11 +98,58 @@ private theorem val_moveInputPos_one {pos : Fin (x.length + 2)}
   have : pos.val ≤ x.length := by
     by_contra hc
     apply h
-    refine ⟨?_, by omega⟩
-    simp only [MultiTapeTM.inputSymbolAt, show pos.val ≠ 0 by omega, ↓reduceIte,
+    refine ⟨?_, by lia⟩
+    simp only [MultiTapeTM.inputSymbolAt, show pos.val ≠ 0 by lia, ↓reduceIte,
       List.getElem?_eq_none_iff]
-    omega
-  omega
+    lia
+  lia
+
+/-- A live simulator step either performs the read machine's step or moves its head closer to
+the requested address, representing the same read-machine configuration. -/
+private theorem stepCfg_read_or_move {c : Cfg σ} {d : StepMachine.Cfg (σ × ℕ) Bool x}
+    (h : Represents c d) (hhalt : m.halt c.state = false) :
+    Represents (m.next x c) (m.toStepMachine.stepCfg d) ∨
+      ∃ A, m.addr c.state = some A ∧ Represents c (m.toStepMachine.stepCfg d) ∧
+        Nat.dist (m.toStepMachine.stepCfg d).pos.val (A + 1) < Nat.dist d.pos.val (A + 1) := by
+  obtain ⟨hq, hp, ho⟩ := h
+  have hs : d.state = (c.state, d.pos.val) := Prod.ext hq hp
+  have hread {b : Bool} (hb : m.toStepMachine.step d.state (MultiTapeTM.inputSymbolAt x d.pos) =
+      m.stepAt d.state.1 d.state.2 b) (hbit : b = m.readBit x c.state) :
+      Represents (m.next x c) (m.toStepMachine.stepCfg d) := by
+    rw [stepCfg_read (hq ▸ hhalt) hb]
+    simp [Represents, next, hhalt, hs, ho, hbit]
+  rcases hA : m.addr c.state with _ | A
+  · exact Or.inl (hread (b := false) (by simp [toStepMachine, hs, hA]) (by simp [readBit, hA]))
+  by_cases hpos : d.pos.val = A + 1
+  · exact Or.inl (hread (by simp [toStepMachine, hs, hA, hpos, inputSymbolAt_getD hpos])
+      (readBit_eq hA).symm)
+  by_cases hlt : d.pos.val < A + 1
+  · by_cases hend : MultiTapeTM.inputSymbolAt x d.pos = none ∧ d.pos.val ≠ 0
+    · -- The right blank supplies false for a read past the end of the input.
+      have hbit := List.getD_eq_default x false (length_le_of_inputSymbolAt_eq_none hend hlt)
+      exact Or.inl (hread (b := false)
+        (by
+          simp only [toStepMachine, hs, hA, hpos, hlt, ↓reduceIte]
+          rw [ite_eq_left hend])
+        (by rw [readBit_eq hA, hbit]))
+    · have hmove := val_moveInputPos_one hend
+      have hstep : m.toStepMachine.stepCfg d =
+          ⟨(c.state, d.pos.val + 1), moveInputPos d.pos 1, d.out⟩ := by
+        simp only [StepMachine.stepCfg, StepMachine.Action.apply, StepMachine.stepAt,
+          toStepMachine, hs, hhalt, hA,
+          Bool.false_eq_true, ↓reduceIte, hpos, hlt, hend, List.append_nil]
+      refine Or.inr ⟨A, rfl, ?_⟩
+      simp only [hstep, Represents, hmove, true_and, Nat.dist]
+      lia
+  · have hmove := MultiTapeTM.val_moveInputPos_neg d.pos
+    have hstep : m.toStepMachine.stepCfg d =
+        ⟨(c.state, d.pos.val - 1), moveInputPos d.pos (-1), d.out⟩ := by
+      simp only [StepMachine.stepCfg, StepMachine.Action.apply, StepMachine.stepAt,
+        toStepMachine, hs, hhalt, hA]
+      simp [hpos, hlt]
+    refine Or.inr ⟨A, rfl, ?_⟩
+    simp only [hstep, Represents, hmove, true_and, Nat.dist]
+    lia
 
 /-- The walk of the head to the cell of the address read next, and the step there. -/
 theorem exists_iterate_stepCfg_some {q : σ} {A : ℕ} (hA : m.addr q = some A)
@@ -108,71 +158,33 @@ theorem exists_iterate_stepCfg_some {q : σ} {A : ℕ} (hA : m.addr q = some A)
       (d.pos.val - (A + 1)) + ((A + 1) - d.pos.val) ≤ w →
       ∃ k, Represents (m.next x ⟨q, out⟩) ((m.toStepMachine).stepCfg^[k] d) := by
   intro w
-  induction w with
-  | zero =>
+  induction w using Nat.strong_induction_on with
+  | ind w ih =>
     intro d hs ho hw
-    have hpos : d.pos.val = A + 1 := by omega
-    have hb : (m.toStepMachine).step d.state (MultiTapeTM.inputSymbolAt x d.pos) =
-        m.stepAt d.state.1 d.state.2 (x.getD A false) := by
-      simp [toStepMachine, hs, hA, hpos, inputSymbolAt_getD hpos]
-    refine ⟨1, ?_⟩
-    rw [Function.iterate_one, stepCfg_read (by simp [hs, hhalt]) hb]
-    simp [Represents, next, hhalt, readBit_eq hA, hs, ho]
-  | succ w ih =>
-    intro d hs ho hw
-    by_cases hpos : d.pos.val = A + 1
-    · exact ih d hs ho (by omega)
-    by_cases hlt : d.pos.val < A + 1
-    · by_cases hend : MultiTapeTM.inputSymbolAt x d.pos = none ∧ d.pos.val ≠ 0
-      · -- the head is on the blank after the input: the address is beyond it
-        have hgt : x.length ≤ A := length_le_of_inputSymbolAt_eq_none hend hlt
-        have hb : (m.toStepMachine).step d.state (MultiTapeTM.inputSymbolAt x d.pos) =
-            m.stepAt d.state.1 d.state.2 false := by
-          simp only [toStepMachine, hs, hA]
-          simp [hpos, hlt, hend]
-        refine ⟨1, ?_⟩
-        rw [Function.iterate_one, stepCfg_read (by simp [hs, hhalt]) hb]
-        simp only [Represents, next, readBit_eq hA, List.getD_eq_default _ _ hgt]
-        simp [hhalt, hs, ho]
-      · -- move right
-        have hmove : (moveInputPos d.pos 1).val = d.pos.val + 1 := val_moveInputPos_one hend
-        have hstep : (m.toStepMachine).stepCfg d =
-            ⟨(q, d.pos.val + 1), moveInputPos d.pos 1, out⟩ := by
-          have hend' : ¬(MultiTapeTM.inputSymbolAt x d.pos = none ∧ ¬d.pos = 0) :=
-            fun h => hend ⟨h.1, fun h0 => h.2 (Fin.ext h0)⟩
-          simp only [StepMachine.stepCfg, StepMachine.stepAt, toStepMachine, hs, hhalt, hA]
-          simp [hpos, hlt, hend', ho]
-        obtain ⟨k, hk⟩ := ih ⟨(q, d.pos.val + 1), moveInputPos d.pos 1, out⟩
-          (by simp [hmove]) rfl (by simp only [hmove]; omega)
-        exact ⟨k + 1, by rw [Function.iterate_succ_apply, hstep]; exact hk⟩
-    · -- move left
-      have hmove : (moveInputPos d.pos (-1)).val = d.pos.val - 1 :=
-        MultiTapeTM.val_moveInputPos_neg _
-      have hstep : (m.toStepMachine).stepCfg d =
-          ⟨(q, d.pos.val - 1), moveInputPos d.pos (-1), out⟩ := by
-        simp only [StepMachine.stepCfg, StepMachine.stepAt, toStepMachine, hs, hhalt, hA]
-        simp [hpos, hlt, ho]
-      obtain ⟨k, hk⟩ := ih ⟨(q, d.pos.val - 1), moveInputPos d.pos (-1), out⟩
-        (by simp [hmove]) rfl (by simp only [hmove]; omega)
-      exact ⟨k + 1, by rw [Function.iterate_succ_apply, hstep]; exact hk⟩
+    have h : Represents (⟨q, out⟩ : Cfg σ) d :=
+      ⟨congrArg Prod.fst hs, congrArg Prod.snd hs, ho⟩
+    rcases stepCfg_read_or_move h hhalt with hread | ⟨B, hB, ⟨hq, hp, ho'⟩, hmove⟩
+    · exact ⟨1, by rwa [Function.iterate_one]⟩
+    · have hBA : B = A := Option.some.inj (hB.symm.trans hA)
+      subst B
+      have hdist : Nat.dist (m.toStepMachine.stepCfg d).pos.val (A + 1) < w :=
+        hmove.trans_le hw
+      obtain ⟨k, hk⟩ := ih _ hdist _ (Prod.ext hq hp) ho' le_rfl
+      exact ⟨k + 1, by rwa [Function.iterate_succ_apply]⟩
 
 /-- **One step of the read machine** is simulated by steps of the step machine; a halted read
 machine stays put, in zero steps. -/
 theorem exists_iterate_stepCfg {c : Cfg σ} {d : StepMachine.Cfg (σ × ℕ) Bool x}
     (h : Represents c d) : ∃ k, Represents (m.next x c) ((m.toStepMachine).stepCfg^[k] d) := by
   cases hhalt : m.halt c.state
-  · obtain ⟨c, out⟩ := c
-    obtain ⟨hq, hp, ho⟩ := h
-    have hs : d.state = (c, d.pos.val) := Prod.ext hq hp
-    simp only at hhalt ho
-    rcases hA : m.addr c with _ | A
-    · have hb : (m.toStepMachine).step d.state (MultiTapeTM.inputSymbolAt x d.pos) =
-          m.stepAt d.state.1 d.state.2 false := by
-        simp [toStepMachine, hs, hA]
-      refine ⟨1, ?_⟩
-      rw [Function.iterate_one, stepCfg_read (by simp [hs, hhalt]) hb]
-      simp [Represents, next, hhalt, readBit, hA, hs, ho]
-    · exact exists_iterate_stepCfg_some hA hhalt out _ d hs ho le_rfl
+  · rcases hA : m.addr c.state with _ | A
+    · rcases stepCfg_read_or_move h hhalt with hread | ⟨_, haddr, _, _⟩
+      · exact ⟨1, by rwa [Function.iterate_one]⟩
+      · rw [hA] at haddr
+        contradiction
+    · obtain ⟨c, out⟩ := c
+      obtain ⟨hq, hp, ho⟩ := h
+      exact exists_iterate_stepCfg_some hA hhalt out _ d (Prod.ext hq hp) ho le_rfl
   · exact ⟨0, by simpa [next, hhalt] using h⟩
 
 /-- The steps of the read machine are simulated by the step machine. -/
@@ -209,36 +221,11 @@ theorem Follows.stepCfg {d : StepMachine.Cfg (σ × ℕ) Bool x} (h : Follows (m
   · have hd : (m.toStepMachine).stepCfg d = d := by
       simp [StepMachine.stepCfg, toStepMachine, hs, hhalt]
     exact hd.symm ▸ ⟨hp, j, hq, ho⟩
-  -- a step of the read machine, on its bit
-  have hread {b : Bool} (hb : (m.toStepMachine).step d.state (MultiTapeTM.inputSymbolAt x d.pos) =
-      m.stepAt d.state.1 d.state.2 b) (hbit : b = m.readBit x (m.run x j).state) :
-      Follows (m := m) x ((m.toStepMachine).stepCfg d) := by
-    rw [stepCfg_read (by simp [hs, hhalt]) hb]
-    refine ⟨by simp [hs], j + 1, ?_, ?_⟩
-    · simp [hs, run_add, runFrom_one, next, hhalt, hbit]
-    · simp [hs, run_add, runFrom_one, next, hhalt, hbit, ho]
-  rcases hA : m.addr (m.run x j).state with _ | A
-  · exact hread (b := false) (by simp [toStepMachine, hs, hA]) (by simp [readBit, hA])
-  · by_cases h₁ : d.pos.val = A + 1
-    · exact hread (b := x.getD A false)
-        (by simp [toStepMachine, hs, hA, h₁, inputSymbolAt_getD h₁])
-        (readBit_eq hA).symm
-    by_cases h₂ : d.pos.val < A + 1
-    · by_cases h₃ : MultiTapeTM.inputSymbolAt x d.pos = none ∧ d.pos.val ≠ 0
-      · exact hread (b := false) (by simp only [toStepMachine, hs, hA]; simp [h₁, h₂, h₃])
-          (by rw [readBit_eq hA,
-            List.getD_eq_default _ _ (length_le_of_inputSymbolAt_eq_none h₃ h₂)])
-      · have h₃' : ¬(MultiTapeTM.inputSymbolAt x d.pos = none ∧ ¬d.pos = 0) :=
-          fun h => h₃ ⟨h.1, fun h0 => h.2 (Fin.ext h0)⟩
-        have hmove : (moveInputPos d.pos 1).val = d.pos.val + 1 := val_moveInputPos_one h₃
-        refine ⟨?_, j, ?_, ?_⟩ <;>
-          simp only [StepMachine.stepCfg, StepMachine.stepAt, toStepMachine, hs, hhalt, hA] <;>
-          simp [h₁, h₂, h₃', hmove, ho]
-    · have hmove : (moveInputPos d.pos (-1)).val = d.pos.val - 1 :=
-        MultiTapeTM.val_moveInputPos_neg _
-      refine ⟨?_, j, ?_, ?_⟩ <;>
-        simp only [StepMachine.stepCfg, StepMachine.stepAt, toStepMachine, hs, hhalt, hA] <;>
-        simp [h₁, h₂, hmove, ho]
+  rcases stepCfg_read_or_move ⟨hq, hp, ho⟩ (Bool.eq_false_of_not_eq_true hhalt) with
+    hread | ⟨_, _, ⟨hq', hp', ho'⟩, _⟩
+  · rw [← runFrom_one, ← run_add] at hread
+    exact ⟨hread.2.1, j + 1, hread.1, hread.2.2⟩
+  · exact ⟨hp', j, hq', ho'⟩
 
 /-- **The states of the step machine**: every state it reaches is a state of the read machine,
 with a position at most the length of the input plus one. -/

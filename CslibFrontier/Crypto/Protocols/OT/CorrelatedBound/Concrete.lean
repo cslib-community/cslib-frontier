@@ -514,7 +514,7 @@ private theorem idealROT_apply (k : ℕ) (y : (i : Fin 2) → Fin k → Bool × 
       if ∀ j : Fin k, y 1 j = ((y 1 j).1, otSelect (y 0 j) (y 1 j).1)
       then ((8 ^ k : ℕ) : ℝ≥0∞)⁻¹ else 0 := by
   classical
-  rw [idealROT, PMF.map_apply, tsum_fintype]
+  rw [idealROT_eq_map, PMF.map_apply, tsum_fintype]
   split_ifs with hy
   · rw [Finset.sum_eq_single (y 0, fun j => (y 1 j).1)]
     · have heq : Fin.cases (y 0) (fun _ j => ((y 1 j).1, otSelect (y 0 j) (y 1 j).1)) = y := by

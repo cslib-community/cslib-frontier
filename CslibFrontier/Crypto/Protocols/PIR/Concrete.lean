@@ -44,6 +44,11 @@ general one-round private information retrieval schemes `Cslib.Crypto.Protocols.
   `P.serverQuery s i₁`; callers refuting `Game.IndistinguishableWithin` must supply an
   admissibility witness `hw : Within n r (queryPredicateDistinguisher p)`, and no encoded
   Turing-machine or Word-RAM running-time bound is inferred for `p`.
+* **Query-privacy converse recovery:** `closeTo_serverQuery_of_indistinguishableWithin`,
+  `isStatPrivateAt_of_indistinguishableWithin`, and `isStatPrivate_of_indistinguishableWithin`
+  recover `CloseTo`, `Scheme.IsStatPrivateAt`, and `Scheme.IsStatPrivate` from concrete
+  `Game.IndistinguishableWithin` on `serverPrivacyGame` when all deterministic Boolean query
+  predicates `queryPredicateDistinguisher p` are admitted at a common parameter `(n, r)`.
 * **No communication or interactive-abort claims:** communication-complexity bounds
   (`PIR.communication`) and adversarial server-abort games (`SelectiveFailure`) are handled
   separately.
@@ -70,6 +75,11 @@ general one-round private information retrieval schemes `Cslib.Crypto.Protocols.
   `Cslib.Crypto.Protocols.PIR.not_indistinguishableWithin_serverPrivacyGame_of_sep`: exact
   advantage-`1` query separation and `Game.IndistinguishableWithin` refutation from any
   support-separating predicate `p`.
+* `Cslib.Crypto.Protocols.PIR.closeTo_serverQuery_of_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.PIR.isStatPrivateAt_of_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.PIR.isStatPrivate_of_indistinguishableWithin`: query-privacy converse
+  bridges recovering statistical closeness (`CloseTo`, `Scheme.IsStatPrivateAt`, and
+  `Scheme.IsStatPrivate`) from concrete `serverPrivacyGame` indistinguishability.
 -/
 
 public section
@@ -179,6 +189,53 @@ theorem not_indistinguishableWithin_serverPrivacyGame_of_sep {Resource : Type*}
   fun hind =>
     not_le_of_gt (lt_of_lt_of_eq hlt (advantage_serverPrivacyGame_predicate_eq_one h0 h1 n).symm)
       (hind n r (queryPredicateDistinguisher p) hw)
+
+/-- Concrete `Game.IndistinguishableWithin` for `serverPrivacyGame` at `(n, r)` recovers
+`CloseTo (ProbComp.eval (P.serverQuery s i₀)) (ProbComp.eval (P.serverQuery s i₁)) (δ n r)`
+whenever every deterministic Boolean query predicate `queryPredicateDistinguisher p` is admitted at
+`(n, r)`. -/
+theorem closeTo_serverQuery_of_indistinguishableWithin {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop}
+    {P : Scheme ι S R Q A β} {s : S} {i₀ i₁ : ι} {δ : ℕ → Resource → ℝ≥0}
+    {n : ℕ} {r : Resource}
+    (hadm : ∀ p : Q → Bool, Within n r (queryPredicateDistinguisher p))
+    (hsec : Game.IndistinguishableWithin (serverPrivacyGame P s i₀)
+      (serverPrivacyGame P s i₁) Within δ) :
+    CloseTo (ProbComp.eval (P.serverQuery s i₀)) (ProbComp.eval (P.serverQuery s i₁))
+      (δ n r : ℝ≥0∞) := by
+  refine (Game.closeTo_iff_forall_advantage_map_le (ε := δ n r)).mpr fun p => ?_
+  simpa only [serverPrivacyGame, queryPredicateDistinguisher, ProbComp.eval_pure, PMF.map,
+    Function.comp_def] using hsec n r (queryPredicateDistinguisher p) (hadm p)
+
+/-- Concrete `Game.IndistinguishableWithin` against reference index `i₀` at `(n, r)` implies
+`P.IsStatPrivateAt i₀ (δ n r)` whenever every deterministic Boolean query predicate
+`queryPredicateDistinguisher p` is admitted at `(n, r)`. -/
+theorem isStatPrivateAt_of_indistinguishableWithin {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop}
+    {P : Scheme ι S R Q A β} {i₀ : ι} {δ : ℕ → Resource → ℝ≥0}
+    {n : ℕ} {r : Resource}
+    (hadm : ∀ p : Q → Bool, Within n r (queryPredicateDistinguisher p))
+    (hsec : ∀ s i, Game.IndistinguishableWithin (serverPrivacyGame P s i)
+      (serverPrivacyGame P s i₀) Within δ) :
+    P.IsStatPrivateAt i₀ (δ n r) := by
+  intro s i
+  rw [ENNReal.ofReal_coe_nnreal]
+  exact closeTo_serverQuery_of_indistinguishableWithin hadm (hsec s i)
+
+/-- Pairwise concrete `Game.IndistinguishableWithin` for `serverPrivacyGame` at `(n, r)` implies
+`P.IsStatPrivate (δ n r)` whenever every deterministic Boolean query predicate
+`queryPredicateDistinguisher p` is admitted at `(n, r)`. -/
+theorem isStatPrivate_of_indistinguishableWithin {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop}
+    {P : Scheme ι S R Q A β} {δ : ℕ → Resource → ℝ≥0}
+    {n : ℕ} {r : Resource}
+    (hadm : ∀ p : Q → Bool, Within n r (queryPredicateDistinguisher p))
+    (hsec : ∀ s i₀ i₁, Game.IndistinguishableWithin (serverPrivacyGame P s i₀)
+      (serverPrivacyGame P s i₁) Within δ) :
+    P.IsStatPrivate (δ n r) :=
+  fun s i₀ i₁ =>
+    ENNReal.ofReal_coe_nnreal ▸
+      closeTo_serverQuery_of_indistinguishableWithin hadm (hsec s i₀ i₁)
 
 end ServerPrivacyGame
 
