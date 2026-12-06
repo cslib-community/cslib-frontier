@@ -140,9 +140,10 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 * `Cslib.LinearAlgebra.transpose_eq_self_iff`: the list symmetry check is matrix symmetry.
 * `Cslib.LinearAlgebra.exists_isShape_ofLists_eq`, `Cslib.LinearAlgebra.isShape_rowsMap₂`: every
   matrix has rows of the right shape, those of `Cslib.RowTable.ofMatrix`
-  (`Cslib.LinearAlgebra.ofLists_rows_ofMatrix`, `Cslib.LinearAlgebra.isShape_rows_ofMatrix`), and
-  `rowsMap₂` returns them. The bridges `Cslib.LinearAlgebra.ofLists_rows_eq_toMatrix` and
-  `Cslib.LinearAlgebra.isShape_iff_wellFormed` identify `ofLists` and `isShape` with `Cslib.RowTable.toMatrix` and `Cslib.RowTable.WellFormed`.
+  (`Cslib.LinearAlgebra.ofLists_rows_ofMatrix`, `Cslib.LinearAlgebra.isShape_rows_ofMatrix`),
+  and `rowsMap₂` returns them. The bridges `Cslib.LinearAlgebra.ofLists_rows_eq_toMatrix` and
+  `Cslib.LinearAlgebra.isShape_iff_wellFormed` identify `ofLists` and `isShape` with
+  `Cslib.RowTable.toMatrix` and `Cslib.RowTable.WellFormed`.
 * `Cslib.LinearAlgebra.LDLCert.posDef_of_factorsLyapunovResidual`,
   `Cslib.LinearAlgebra.LDLCert.posSemidef_of_factorsLyapunovResidual`: residual soundness for a
   symmetric `P`.
