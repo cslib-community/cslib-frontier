@@ -30,7 +30,7 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 The theorems here are steps towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`,
 not the lemma: its reduction runs in time `n log^O(1) n`, and here the formula has quasi-linear
 size but the map that writes it is only shown to be polynomial-time. The quasi-linear time bound is
-proved in `Quasilinear/GenerationTime.lean`, for nondeterministic linear time in
+proved in `GenerationTime.lean`, for nondeterministic linear time in
 `Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME_id`.
 
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
@@ -50,8 +50,8 @@ The lemma is for nondeterministic linear time on machines with random access, bo
 the reduction by `n log^O(1) n`, and computes a bit of the formula in space `O(log n)` as well.
 Here the machines are the multi-tape machines of this library and the time bound is arbitrary.
 Neither of those two resource bounds is proved in this module: the time bound is proved on these
-machines in `Quasilinear/GenerationTime.lean`, and the space bound is not proved and remains open
-under #4225. As in the lemma's
+machines in `GenerationTime.lean`, and the space bound is not proved and remains open under
+#4225. As in the lemma's
 proof, the consistency of the work tapes is checked on records sorted by a sorting network. The
 input is checked differently: the machine is first made to move its input head right at every step
 (`Turing.MultiTapeNTM.DecidableInTime.exists_sweepsInput`), so that the symbol under the head at
@@ -207,7 +207,7 @@ reduction runs in time `n log^O(1) n`: if `t n` is computable in unary in polyno
 instance whose encoding has length `n`, a problem in nondeterministic time `O(t n)` reduces to
 `ThreeSAT` by a polynomial-time map whose formulas have `O(T log³ T)` clauses and variables, where
 `T = t n + n + 2`. The time of the reduction is bounded in
-`Quasilinear/GenerationTime.lean`. -/
+`GenerationTime.lean`. -/
 public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ} {H : Set α}
     (hH : H ∈ Complexity.NTIME enc t)
     (ht : ComputableInPolyTime (fun a => t (enc a).length) enc encUnary) :
