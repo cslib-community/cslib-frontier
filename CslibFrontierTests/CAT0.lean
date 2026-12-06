@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Anthropic, Christian Reitwiessner
 -/
 
+import CslibFrontier.Foundations.Geometry.CAT0.Tables
 import CslibFrontier.Foundations.Geometry.CAT0.Toolkit
 import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.MidpointTerm
 
@@ -12,6 +13,12 @@ import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.Midpo
 namespace CslibFrontierTests.CAT0
 
 open Cslib Cslib.CAT0
+
+/-- Squaring the entries in the power must not make a signed array a distance table. -/
+example (M : HadamardClass) : ¬ M.PowerRealizable (fun x y : ℝ => -dist x y) := by
+  intro h
+  have h01 := h.nonneg 0 1
+  norm_num [Real.dist_eq] at h01
 
 /-- The real line is a complete CAT(0) space, through the inner product space instance. -/
 example : CompleteCAT0Space ℝ := inferInstance
