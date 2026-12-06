@@ -715,6 +715,7 @@ jobs:
         run: python3 -B scripts/ci/runner_disk.py report
   # Two build snapshots do not fit in the 10 GB Actions cache, and GitHub would evict entries that
   # jobs are reading, so once a push to `main` has saved its snapshot, the other `lake-` entries
+  # and superseded rolling docs/site entries (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`)
   # of `main` are deleted (scripts/cache/README.md). This job holds the write access to Actions
   # that the deletion needs; `lean-checks`, which also builds pull requests and merge groups,
   # does not. Optional: a failure here fails neither the run nor the required check.

@@ -176,9 +176,12 @@ JSON), deletes obsolete local `CslibFrontier*` markers, cascades deleted/renamed
 module rows out of `api-docs.db` with `PRAGMA foreign_keys = ON` (so stale `tactics` and
 `name_info` rows cannot leak into HTML or trigger `check_docs.py`'s obsolete-module check), and
 runs `PRAGMA wal_checkpoint(TRUNCATE)`. After generation, `scripts/check_docs.py --checkpoint-cache`
-checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. Monitor
-compressed cache usage on `main`: if retaining multiple nightly generations threatens `.lake`/`elan`
-eviction within the 10 GB repository budget, move persistence to an `actions/upload-artifact` backup
+checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. To prevent
+accumulated nightly generations from crowding `.lake` and `elan` out of the 10 GB repository
+Actions cache budget, `scripts/ci/prune_lake_caches.py` prunes superseded `docgen-db-v1-*`
+entries (along with `codebase-viz-v1-*` and `lean-stats-v1-*`) on `main`, keeping only the newest
+entry per prefix. Monitor compressed cache usage on `main`: if even a single retained generation
+threatens `.lake`/`elan` eviction, move persistence to an `actions/upload-artifact` backup
 following the Guide dependency pattern above.
 
 ## Hosted-runner disk space
@@ -245,7 +248,11 @@ Lean CI keeps `.lake` in the Actions cache as two entries, both written only by 
 
 The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
 entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
-entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`). The deletion
+entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`), and in the
+same `refs/heads/main` listing also prunes strictly older entries of the rolling nightly
+documentation caches (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`), keeping the newest
+entry per prefix (by `created_at`, breaking ties by `id` descending) while leaving fixed-key
+caches (`elan-`, `guide-deps-v1-`, `manual-debs-`) untouched. The deletion
 needs `actions: write`, so it runs in its own job, `prune-lake-caches`, which only a push to
 `main` starts; the job that builds pull requests and merge groups keeps `actions: read`. Between
 the save and the deletion the cache holds two snapshots, and GitHub may evict an entry in that
