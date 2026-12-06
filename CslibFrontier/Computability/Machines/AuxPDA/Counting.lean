@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Det
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Space
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ExtendTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
+import CslibFrontier.Foundations.Semantics.LTS.RelSeries
 public import Cslib.Foundations.Semantics.LTS.Basic
 
 /-!
@@ -203,16 +204,22 @@ theorem runBranch_unique_of_actions_length_le_one (M : CountingAuxPDA k Symbol S
       cases Option.some.inj hstep'
       exact congrArg (List.cons i) (ih hrest htail)
 
+private theorem runningStep_iff (M : CountingAuxPDA k Symbol StackSym State)
+    {cfg next : AuxPDA.Cfg k Symbol StackSym State input} :
+    (¬cfg.Halted ∧ M.toAuxPDA.Step cfg next) ↔ ∃ i, M.step? cfg i = some next := by
+  cases hstate : cfg.tapes.state with
+  | none => simp [AuxPDA.Cfg.Halted, Turing.Cfg.Halted, hstate, M.step?_of_halted hstate]
+  | some q =>
+    simp only [AuxPDA.Cfg.Halted, Turing.Cfg.Halted, AuxPDA.Step, hstate, toAuxPDA,
+      step?_eq_some_iff, actions, List.mem_iff_getElem, reduceCtorEq, not_false_eq_true, true_and]
+    exact ⟨fun ⟨_, ⟨i, hi, rfl⟩, hact⟩ => ⟨i, hi, hact⟩,
+      fun ⟨i, hi, hact⟩ => ⟨_, ⟨i, hi, rfl⟩, hact⟩⟩
+
 /-- Before halting, an unlabelled `toAuxPDA` step is precisely a valid occurrence index. -/
 theorem step_toAuxPDA_iff (M : CountingAuxPDA k Symbol StackSym State)
     {cfg next : AuxPDA.Cfg k Symbol StackSym State input} (hrun : ¬cfg.Halted) :
-    M.toAuxPDA.Step cfg next ↔ ∃ i, M.step? cfg i = some next := by
-  cases hstate : cfg.tapes.state with
-  | none => exact (hrun hstate).elim
-  | some q =>
-    simp only [AuxPDA.Step, hstate, toAuxPDA, step?_eq_some_iff, actions, List.mem_iff_getElem]
-    exact ⟨fun ⟨_, ⟨i, hi, rfl⟩, hact⟩ => ⟨i, hi, hact⟩,
-      fun ⟨i, hi, hact⟩ => ⟨_, ⟨i, hi, rfl⟩, hact⟩⟩
+    M.toAuxPDA.Step cfg next ↔ ∃ i, M.step? cfg i = some next :=
+  (and_iff_right hrun).symm.trans M.runningStep_iff
 
 /-- Enumerate all first-halting occurrence traces of length at most `fuel` starting from `cfg`.
 Underflowing transitions (`apply? = none`) contribute no branches. -/
@@ -285,12 +292,9 @@ theorem mem_branches_iff (M : CountingAuxPDA k Symbol StackSym State)
 theorem exists_runBranch_of_runningPath (M : CountingAuxPDA k Symbol StackSym State)
     (p : RelSeries (M.toAuxPDA.runningStepRel input)) :
     ∃ indices, M.runBranch p.head indices = some p.last ∧ indices.length = p.length := by
-  induction p using RelSeries.inductionOn' with
-  | singleton cfg => exact ⟨[], rfl, rfl⟩
-  | snoc p next hs ih =>
-    obtain ⟨indices, hi, hlen⟩ := ih
-    obtain ⟨i, hstep⟩ := (M.step_toAuxPDA_iff hs.1).mp hs.2
-    exact ⟨indices ++ [i], by simp [runBranch_append, hi, runBranch_cons, hstep], by simp [hlen]⟩
+  obtain ⟨indices, hr, hlen⟩ := Cslib.LTS.exists_mTr_of_relSeries (lts := M.lts input)
+    (p.ofLE fun _ hs => M.runningStep_iff.mp hs)
+  exact ⟨indices, (M.runBranch_eq_some_iff _ _ _).mpr hr, hlen⟩
 
 /-- Every unlabelled path has an occurrence replay with the same endpoints. A path can
 include stationary steps after halting, which are omitted from its occurrence replay. -/
@@ -318,8 +322,7 @@ theorem abs_workTapePos_sub_le_length (M : CountingAuxPDA k Symbol StackSym Stat
     simp
   | cons j indices ih =>
     obtain ⟨mid, hstep, hrest⟩ := Option.bind_eq_some_iff.mp h
-    have hlive : ¬ cfg.Halted := fun hh => by simp [M.step?_of_halted hh] at hstep
-    have hmove := AuxPDA.Step.workTapePos_le ((M.step_toAuxPDA_iff hlive).mpr ⟨j, hstep⟩) i
+    have hmove := AuxPDA.Step.workTapePos_le (M.runningStep_iff.mpr ⟨j, hstep⟩).2 i
     have hle := abs_sub_le (out.tapes.workTapePos i) (mid.tapes.workTapePos i)
       (cfg.tapes.workTapePos i)
     refine hle.trans ?_
@@ -384,14 +387,8 @@ theorem exists_runningPath_of_runBranch (M : CountingAuxPDA k Symbol StackSym St
     (h : M.runBranch c indices = some d) :
     ∃ p : RelSeries (M.toAuxPDA.runningStepRel input),
       p.head = c ∧ p.last = d ∧ p.length = indices.length := by
-  induction indices generalizing c with
-  | nil => exact ⟨RelSeries.singleton _ c, rfl, Option.some.inj h, rfl⟩
-  | cons i is ih =>
-    obtain ⟨next, hs, ht⟩ := Option.bind_eq_some_iff.mp h
-    obtain ⟨p, hp, hlast, hlen⟩ := ih ht
-    have hnot : ¬c.Halted := fun hc => by simp [M.step?_of_halted hc] at hs
-    have hstep : M.toAuxPDA.Step c p.head := hp ▸ (M.step_toAuxPDA_iff hnot).mpr ⟨i, hs⟩
-    exact ⟨p.cons c ⟨hnot, hstep⟩, rfl, by simpa using hlast, by simp [hlen]⟩
+  obtain ⟨p, hhead, hlast, hlen⟩ := ((M.runBranch_eq_some_iff c d indices).mp h).exists_relSeries
+  exact ⟨p.ofLE (fun _ hs => M.runningStep_iff.mpr hs), hhead, hlast, hlen⟩
 
 private theorem exists_runPath_of_runBranch (M : CountingAuxPDA k Symbol StackSym State)
     {cfg out : AuxPDA.Cfg k Symbol StackSym State input} {indices : List ℕ}
