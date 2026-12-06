@@ -5925,6 +5925,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Nat
 public import CslibFrontier.Algorithms.Lean.Sort.Bitonic.Basic
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.MatrixTransfer
 public import CslibFrontier.GameTheory.SocialChoice.GibbardSatterthwaite
+public import CslibFrontier.Computability.Circuit.Arithmetic.IMMProjections
 public import CslibFrontier.Logics.FirstOrder.Raw.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
 public import CslibFrontier.Computability.Distributed.BenOr.Liveness
