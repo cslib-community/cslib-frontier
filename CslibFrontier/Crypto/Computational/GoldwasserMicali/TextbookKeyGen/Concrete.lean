@@ -15,23 +15,28 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
 
 /-!
-# Concrete bounds, conditional QR steps, and parameter attacks for textbook Goldwasser–Micali
+# Concrete error bounds and parameter attacks for textbook Goldwasser–Micali
 
-Concrete counterparts to
-`CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen` using
-`Cslib.Crypto.Game.SuccWithin` and `Cslib.Crypto.Game.IndistinguishableWithin`:
+Concrete error-bound and attack counterparts to
+`CslibFrontier.Crypto.Computational.GoldwasserMicali.TextbookKeyGen` using `Cslib.Crypto.Game`:
 
-* statistical nonresidue rejection failure and adaptive plaintext/word decryption-error games
-  (`qnrSampleFailGame`, `textbookDecryptErrorGame`, `textbookWordDecryptErrorGame`) bounded by
-  `1 / 2 ^ (n + 1)` and `1 / 2 ^ n` over arbitrary resource predicates `Within`;
-* conditional single-bit and bounded-word algebraic QR-to-IND-CPA reduction steps
-  (`indistinguishableWithin_textbookGame_of_reduction_within`,
-  `indistinguishableWithin_textbookWordGame_of_reduction_within`), parameterized by a
-  caller-supplied prime-pair generator `gen` (#5293 §3) and reduction-admissibility premise `hsub`
-  (not complete formalizations of [KatzLindell2020], Theorem 15.29 or Exercise 15.12);
+* statistical nonresidue rejection failure and adaptive single-bit and bitwise multi-bit
+  decryption-error games (`qnrSampleFailGame`, `textbookDecryptErrorGame`,
+  `textbookWordDecryptErrorGame`) bounded by `1 / 2 ^ (n + 1)` and `1 / 2 ^ n` over arbitrary
+  resource predicates `Within`, modeling [KatzLindell2020], Construction 15.28 (p. 555) and its
+  bitwise extension via Claim 12.7 and Eq. (12.1) (p. 408), with the concrete capped-sampling error
+  bounds attributed to the library adaptation;
 * exact `= 1` attacks when key generation uses a quadratic residue `z` (`alwaysTrueMsg` in
   `fixedKeyDecryptErrorGame`) or a `jacobiNegSet` unit `z` (`wordJacobiAttackAdversary` on
-  `Encryption.publicKeyGameOn` with `Encryption.validBoundedWords maxLen`).
+  `Encryption.publicKeyGameOn` with `Encryption.validBoundedWords maxLen`, illustrating necessity
+  of the QR condition in [KatzLindell2020], Theorem 15.29, pp. 554–556, for bitwise encryption).
+
+Concrete `Game.IndistinguishableWithin` QR-to-IND-CPA transfers belong alongside their
+resource-budget callers: single-bit `qrDistinguisher` admission directly consumes
+`advantage_textbookGame_le_qr`, and any factor-2 bounded-word transfer wrapper (an original library
+adaptation of Construction 15.28 / Theorem 15.29 and Claim 12.7 / Eq. (12.1) via
+`advantage_textbookWordGame_le_qr`, rather than Exercise 15.12 on p. 568 which treats a single-bit
+Blum-modulus `-1` variant) is deferred until a resource-budget application exists.
 
 ## Main definitions
 
@@ -51,24 +56,21 @@ Concrete counterparts to
 * `Cslib.Crypto.GoldwasserMicali.succProbability_qnrSampleFailGame_le`,
   `Cslib.Crypto.GoldwasserMicali.succWithin_textbookDecryptErrorGame`,
   `Cslib.Crypto.GoldwasserMicali.succWithin_textbookWordDecryptErrorGame`: concrete statistical
-  key-generation and adaptive decryption-correctness bounds (after [KatzLindell2020], Section
-  15.4.4, Construction 15.28; locator not verified, #5578).
-* `Cslib.Crypto.GoldwasserMicali.indistinguishableWithin_textbookGame_of_reduction_within`,
-  `Cslib.Crypto.GoldwasserMicali.indistinguishableWithin_textbookWordGame_of_reduction_within`:
-  conditional algebraic steps (not [KatzLindell2020] Theorem 15.29 itself; after
-  [KatzLindell2020], Section 15.4.4, Theorem 15.29 and Exercise 15.12, locator not verified,
-  #5578), assuming caller-supplied `gen` (#5293 §3) and reduction admissibility `hsub` (for
-  computational security under pointwise `IndistinguishableWithin`, #5285 requires `Within` to
-  bound machine description size).
+  key-generation and adaptive decryption-correctness bounds for [KatzLindell2020], Construction
+  15.28 (p. 555) and Claim 12.7 / Eq. (12.1) (p. 408), with capped-sampling error bounds
+  attributed to the library adaptation.
 * `Cslib.Crypto.GoldwasserMicali.succProbability_fixedKeyDecryptErrorGame_of_isSquare`,
   `Cslib.Crypto.GoldwasserMicali.advantage_wordJacobiAttackAdversary_eq_one`: exact `= 1`
-  concrete attacks on quadratic-residue and Jacobi-negative public parameters.
+  concrete attacks on quadratic-residue and Jacobi-negative public parameters (necessity of QR in
+  [KatzLindell2020], Theorem 15.29, pp. 554–556, under Claim 12.7 / Eq. (12.1), p. 408).
 
 ## References
 
 * [J. Katz, Y. Lindell, *Introduction to Modern Cryptography*, 3rd ed.][KatzLindell2020],
-  Section 15.4.4 (Construction 15.28, Theorem 15.29, and Exercise 15.12; locator not verified,
-  #5578).
+  Construction 15.28 (p. 555) and Theorem 15.29 (pp. 554–556) for the single-bit scheme and QR
+  reduction argument, and Claim 12.7 and Eq. (12.1) (p. 408) for the bitwise multi-bit extension
+  (concrete capped-sampling errors `1 / 2 ^ (n + 1)` and `1 / 2 ^ n` and any factor-2 bounded-word
+  transfer are library adaptations).
 -/
 
 public section
@@ -86,7 +88,8 @@ noncomputable def qnrSampleFailGame (p n : ℕ) : Game :=
   (ProbComp.eval (sampleNonresidueModPrime n p)).map fun a => !isNonresidueModPrime p a
 
 /-- For any odd prime `p > 2`, `sampleNonresidueModPrime n p` fails `isNonresidueModPrime p` with
-probability at most `1 / 2 ^ (n + 1)`. -/
+probability at most `1 / 2 ^ (n + 1)` (library-adapted capped rejection sampling for
+[KatzLindell2020], Construction 15.28, p. 555). -/
 theorem succProbability_qnrSampleFailGame_le {p : ℕ} [Fact p.Prime] (hp : 2 < p) (n : ℕ) :
     Game.succProbability (qnrSampleFailGame p n) ≤ (1 : ℝ≥0) / 2 ^ (n + 1) := by
   have heq :
@@ -162,7 +165,8 @@ private theorem succWithin_roundTripErrorGame {Msg : Type} [DecidableEq Msg]
       PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, le_rfl]
   exact (ENNReal.toNNReal_mono ENNReal.coe_ne_top hbind).trans_eq (ENNReal.toNNReal_coe _)
 
-/-- Concrete single-bit adaptive decryption-error bound for `textbookKeyGen gen`: for any resource
+/-- Concrete single-bit adaptive decryption-error bound for `textbookKeyGen gen` ([KatzLindell2020],
+Construction 15.28, p. 555, with library-adapted capped sampling error): for any resource
 predicate `Within` and any plaintext-choosing program `chooseMsg`, decryption error is at most
 `1 / 2 ^ n`. -/
 theorem succWithin_textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc) {Resource : Type*}
@@ -174,9 +178,10 @@ theorem succWithin_textbookDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     succWithin_roundTripErrorGame encrypt decrypt gen
       (fun k m _ hct => k.decrypt_encrypt m hct) Within n r chooseMsg hw
 
-/-- Concrete bitwise multi-bit adaptive decryption-error bound for `textbookKeyGen gen`: for any
-resource predicate `Within` and any word-choosing program `chooseWord`, decryption error is at
-most `1 / 2 ^ n`. -/
+/-- Concrete bitwise multi-bit adaptive decryption-error bound for `textbookKeyGen gen`
+([KatzLindell2020], Construction 15.28, p. 555, with bitwise extension per Claim 12.7 and
+Eq. (12.1), p. 408, and library-adapted capped sampling error): for any resource predicate `Within`
+and any word-choosing program `chooseWord`, decryption error is at most `1 / 2 ^ n`. -/
 theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusDesc)
     {Resource : Type*} (Within : ℕ → Resource → (ℕ → List Bool → ProbComp (List Bool)) → Prop) :
     Game.SuccWithin (textbookWordDecryptErrorGame gen) Within
@@ -185,76 +190,6 @@ theorem succWithin_textbookWordDecryptErrorGame (gen : ℕ → ProbComp ModulusD
     (fun k bits _ hct =>
       Encryption.bitwiseDecrypt_bitwiseEncrypt (fun b _ h => k.decrypt_encrypt b h) bits hct)
     Within
-
-/-! ### Conditional concrete IND-CPA reduction steps from QR -/
-
-/-- Conditional algebraic step (helper only, not [KatzLindell2020] Theorem 15.29 itself; after
-[KatzLindell2020], Section 15.4.4, Construction 15.28 and Theorem 15.29, locator not verified,
-#5578). Reduces concrete single-bit IND-CPA of `(textbookKeyGen gen, encrypt)` to
-`(SourceWithin, ε)` QR security relative to caller-supplied `gen` (#5293 §3), assuming a concrete
-resource map `mapRes` and the reduction-admissibility hypothesis `hsub` on
-`qrDistinguisher adversary`. For computational security under pointwise
-`Game.IndistinguishableWithin` (#5285), `Within` must bound machine description size (bare
-halting time collapses on fixed inputs because `qrRealGame` and `qrIdealGame` have disjoint
-supports). -/
-theorem indistinguishableWithin_textbookGame_of_reduction_within
-    {gen : ℕ → ProbComp ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    {SourceResource TargetResource : Type*}
-    {SourceWithin : ℕ → SourceResource → (ℕ → ℕ × ℕ → ProbComp Bool) → Prop}
-    {TargetWithin : ℕ → TargetResource → Encryption.Adversary → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hqr : Game.IndistinguishableWithin
-      (qrRealGame fun k => ProbComp.eval (gen k))
-      (qrIdealGame fun k => ProbComp.eval (gen k))
-      SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hsub : ∀ n r adversary, TargetWithin n r adversary →
-      SourceWithin n (mapRes n r) (qrDistinguisher adversary)) :
-    Game.IndistinguishableWithin
-      (fun adversary n =>
-        ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary false n))
-      (fun adversary n =>
-        ProbComp.eval (Encryption.game (textbookKeyGen gen) encrypt adversary true n))
-      TargetWithin
-      (fun n r => 2 * ε n (mapRes n r) + 12 / 2 ^ n) :=
-  Game.IndistinguishableWithin.of_reduction hqr qrDistinguisher mapRes
-    (fun _ _ => 2) (fun n _ => 12 / 2 ^ n) hsub
-    fun n _ adversary _ => advantage_textbookGame_le_qr (hsize n) adversary
-
-/-- Conditional algebraic step (helper only, not [KatzLindell2020] Theorem 15.29 itself; after
-[KatzLindell2020], Section 15.4.4, Exercise 15.12, locator not verified, #5578, with factor-2
-lossy reduction). Reduces concrete bounded-word IND-CPA of `(textbookKeyGen gen, encryptWord)` on
-`Encryption.validBoundedWords maxLen` to `(SourceWithin, ε)` QR security relative to
-caller-supplied `gen` (#5293 §3), assuming `mapRes` and reduction admissibility `hsub` on
-`qrWordDistinguisher maxLen adversary`. For computational security under pointwise
-`Game.IndistinguishableWithin` (#5285), `Within` must bound machine description size. -/
-theorem indistinguishableWithin_textbookWordGame_of_reduction_within (maxLen : ℕ → ℕ)
-    {gen : ℕ → ProbComp ModulusDesc}
-    (hsize : ∀ n, ∀ d ∈ (ProbComp.eval (gen n)).support, n ≤ d.p.size ∧ n ≤ d.q.size)
-    {SourceResource TargetResource : Type*}
-    {SourceWithin : ℕ → SourceResource → (ℕ → ℕ × ℕ → ProbComp Bool) → Prop}
-    {TargetWithin : ℕ → TargetResource → Encryption.WordAdversary → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (hqr : Game.IndistinguishableWithin
-      (qrRealGame fun k => ProbComp.eval (gen k))
-      (qrIdealGame fun k => ProbComp.eval (gen k))
-      SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hsub : ∀ n r adversary, TargetWithin n r adversary →
-      SourceWithin n (mapRes n r) (qrWordDistinguisher maxLen adversary)) :
-    Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval
-        (Encryption.gameOn (Encryption.validBoundedWords maxLen) (textbookKeyGen gen)
-          encryptWord adversary false n))
-      (fun adversary n => ProbComp.eval
-        (Encryption.gameOn (Encryption.validBoundedWords maxLen) (textbookKeyGen gen)
-          encryptWord adversary true n))
-      TargetWithin
-      (fun n r => 2 * ε n (mapRes n r) + (10 * maxLen n + 2 : ℝ≥0) / 2 ^ n) :=
-  Game.IndistinguishableWithin.of_reduction hqr (qrWordDistinguisher maxLen) mapRes
-    (fun _ _ => 2) (fun n _ => (10 * maxLen n + 2 : ℝ≥0) / 2 ^ n) hsub
-    fun n _ adversary _ => advantage_textbookWordGame_le_qr maxLen (hsize n) adversary
 
 /-! ### Exact `= 1` attacks on quadratic-residue and `QNR_N^{-1}` public parameters -/
 
@@ -333,7 +268,8 @@ theorem isPPT_wordJacobiAttackAdversary : wordJacobiAttackAdversary.IsPPT where
 
 /-- Whenever `1 ≤ maxLen n` and `z ∈ jacobiNegSet d.p d.q`, `wordJacobiAttackAdversary` achieves
 exact multi-bit IND-CPA advantage `1` at parameter `n` under `Encryption.publicKeyGameOn` on the
-pure public key `⟨d.p * d.q, z⟩`. -/
+pure public key `⟨d.p * d.q, z⟩` (showing necessity of the QR condition from [KatzLindell2020],
+Theorem 15.29, pp. 554–556, under the bitwise extension of Claim 12.7 and Eq. (12.1), p. 408). -/
 theorem advantage_wordJacobiAttackAdversary_eq_one (maxLen : ℕ → ℕ) (d : ModulusDesc)
     (z : (ZMod (d.p * d.q))ˣ) (hz : z ∈ jacobiNegSet d.p d.q) (n : ℕ) (hlen : 1 ≤ maxLen n) :
     let pk := encProd encNat encNat (d.p * d.q, z.val.val)
