@@ -209,7 +209,8 @@ noncomputable def asymMatrix : Matrix (Fin 2) (Fin 2) ℂ :=
 
 theorem asymDisks_contains : ∀ i j, (asymDisks i j).Contains (asymMatrix i j) := by
   intro i j
-  simp [RatDisk.Contains, asymMatrix]
+  simp only [RatDisk.Contains, asymMatrix, Matrix.map_apply, sub_self, norm_zero]
+  fin_cases i <;> fin_cases j <;> simp [asymDisks]
 
 /-- The two candidates against `g = 1`: `(1/2, 1)` gives `9/4 > 5/4`, `(-1/2, 1)` gives `1/4`. -/
 example :
