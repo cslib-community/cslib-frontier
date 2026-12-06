@@ -9,7 +9,7 @@ module
 
 meta import CslibFrontier.Computability.PCP.WrappedDeBruijn
 
-/-! Boundary checks for wrapped de Bruijn clock selection and vertex packing. -/
+/-! Boundary checks for wrapped de Bruijn clock selection, vertex packing and affine shifts. -/
 
 open Cslib.PCP
 
@@ -21,3 +21,10 @@ set_option linter.hashCommand false in
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnVertexWord [true, true] 0 [false, true] == [false, false, false, true] &&
   wrappedDeBruijnVertexWord [true, true] 3 [false, true] == [true, true, false, true]
+
+-- The second bit alone selects the modulus. All four bits exercise the two cancellations.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnShiftWord [true, true] 2 [false, true, false, false] ==
+    [true, true, true, false, false, false] &&
+  wrappedDeBruijnShiftWord [true, true] 2 [true, true, true, true] ==
+  [false, true, false, false, false, true]
