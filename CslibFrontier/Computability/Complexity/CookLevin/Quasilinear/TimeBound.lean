@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
+public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Formula
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Option
 public import CslibFrontier.Logics.Propositional.CNF.Encoding
-import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Formula
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Satisfiable
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Size
@@ -27,9 +27,11 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 /-!
 # Cook–Levin formulas of quasi-linear size for any time bound
 
-The theorems here are a step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`,
+The theorems here are steps towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`,
 not the lemma: its reduction runs in time `n log^O(1) n`, and here the formula has quasi-linear
-size but the map that writes it is only polynomial-time. That gap is tracked in #4225.
+size but the map that writes it is only shown to be polynomial-time. The quasi-linear time bound is
+`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME`, in
+`Quasilinear/GenerationTime.lean`.
 
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
 and for an instance `a` with encoding `x` of length `n` let `T = t n + n + 2`. Then `H` is described
@@ -46,8 +48,10 @@ by a polynomial-time map with these bounds on the size of the formula
 
 The lemma is for nondeterministic linear time on machines with random access, bounds the time of
 the reduction by `n log^O(1) n`, and computes a bit of the formula in space `O(log n)` as well.
-Here the machines are the multi-tape machines of this library and the time bound is arbitrary, and
-neither of those two resource bounds is proved; both remain open under #4225. As in the lemma's
+Here the machines are the multi-tape machines of this library and the time bound is arbitrary.
+Neither of those two resource bounds is proved in this module: the time bound is proved on these
+machines in `Quasilinear/GenerationTime.lean`, and the space bound is not proved and remains open
+under #4225. As in the lemma's
 proof, the consistency of the work tapes is checked on records sorted by a sorting network. The
 input is checked differently: the machine is first made to move its input head right at every step
 (`Turing.MultiTapeNTM.DecidableInTime.exists_sweepsInput`), so that the symbol under the head at
@@ -55,6 +59,7 @@ time `i` is symbol `i` of the input.
 
 ## Main results
 
+* `Cslib.Complexity.CookLevin.Quasilinear.exists_formula_of_mem_NTIME`: the formula of a layout.
 * `Cslib.Complexity.CookLevin.Quasilinear.exists_local_cnf_of_mem_NTIME`.
 * `Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_of_mem_NTIME`.
 
@@ -107,6 +112,57 @@ private theorem le_mul_log_pow_of_le {k S a n K c q : ℕ}
   rw [mul_pow]
   ring
 
+/-- **The formula of a nondeterministic problem.** For a problem `H` in nondeterministic time
+`O(t n)` there are the numbers `k` of work tapes and `S` of state bits, the data `D` of a machine
+and constants `K` and `c` as follows. For an instance `a` whose encoding `x` has length `n` let
+`T = t n + n + 2` and let `Λ` be the layout whose times have
+`max (size (t n)) (size (n + 2)) + K + 1` bits. The formula of `Λ` on `x` is satisfiable exactly
+when `a ∈ H`, has at most `c T log³ T` clauses and variables below `c T log³ T`, and `x` is shorter
+than the number of times. -/
+public theorem exists_formula_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
+    {H : Set α} (hH : H ∈ Complexity.NTIME enc t) :
+    ∃ (k S : ℕ) (D : MachineData) (K c : ℕ), ∀ a : α,
+      let n := (enc a).length
+      let T := t n + n + 2
+      let Λ : Layout := ⟨k, S, max (t n).size (n + 2).size + K⟩
+      (a ∈ H ↔ (Λ.formula D ((enc a)[·]?)).Satisfiable) ∧ n < Λ.N ∧
+        (Λ.formula D ((enc a)[·]?)).length ≤ c * T * Nat.log 2 T ^ 3 ∧
+          ∀ d ∈ Λ.formula D ((enc a)[·]?), ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3 := by
+  obtain ⟨c₁, c₂, hH⟩ := hH
+  obtain ⟨k, State, hfin, ntm, hs, hdec⟩ := hH.exists_sweepsInput
+  let _ : Fintype State := Fintype.ofFinite State
+  set D := machineData ntm with hD
+  set K := c₁ + c₂ + 3 with hK
+  obtain ⟨cA, hcA⟩ := Layout.exists_two_pow_addressBits_le k (stWidth State) D.pairs.length
+  obtain ⟨cV, hcV⟩ := Layout.exists_two_pow_variableBits_le k (stWidth State) D.pairs.length
+  refine ⟨k, stWidth State, D, K, (cA + cV) * 2 ^ (K + 2) * (K + 3) ^ 3, fun a => ?_⟩
+  intro n T Λ
+  set κ := max (t n).size (n + 2).size + K with hκ
+  have hfits : D.Fits (layoutOf k State κ) := machineData_fits ntm κ
+  obtain ⟨h0, h1, -, -⟩ := scale_bounds (t n) n K
+  have hnN : n < (layoutOf k State κ).N := by
+    change _ < 2 ^ (max (t n).size (n + 2).size + K + 1)
+    exact (Nat.lt_add_of_pos_right Nat.two_pos).trans
+      (h1.trans_le (Nat.pow_le_pow_right Nat.two_pos (by omega)))
+  have htime : 2 * n + 2 + (c₁ * t n + c₂) < (layoutOf k State κ).N :=
+    sweptTime_lt_layoutOf_N (M := max (t n).size (n + 2).size) (K := K) (by omega) h0.le
+      (by omega)
+  have hsize : ∀ {c q : ℕ}, c ≤ cA + cV →
+      q ≤ c * (layoutOf k State κ).N * (layoutOf k State κ).τ ^ 3 →
+        q ≤ (cA + cV) * 2 ^ (K + 2) * (K + 3) ^ 3 * T * Nat.log 2 T ^ 3 := fun hc hq =>
+    (le_mul_log_pow_of_le hq).trans (by gcongr)
+  refine ⟨?_, hnN, ?_, fun d hd l hl => ?_⟩
+  · obtain ⟨hrun, hmem⟩ := hdec a
+    change _ ↔ ((layoutOf k State κ).formula D ((enc a)[·]?)).Satisfiable
+    rw [hmem, Layout.satisfiable_formula_iff _ _ _ hfits]
+    exact (Layout.sat_iff_accepts hs hrun htime).symm
+  · change ((layoutOf k State κ).formula D ((enc a)[·]?)).length ≤ _
+    rw [Layout.length_formula]
+    exact hsize (Nat.le_add_right _ _) (hcA κ)
+  · change d ∈ (layoutOf k State κ).formula D ((enc a)[·]?) at hd
+    exact (Layout.lt_of_mem_formula _ _ _ hfits hd hl).trans_le
+      (hsize (Nat.le_add_left _ _) (hcV κ))
+
 /-- A step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma (see
 the module docstring): the formula of quasi-linear size, clause by clause. For a problem `H` in
 nondeterministic time `O(t n)` there are constants `K` and `c` and polynomial-time functions
@@ -132,50 +188,26 @@ public theorem exists_local_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool
           fun i => clause ((κ, i), (enc a)[pos (κ, i)]?)
         (a ∈ H ↔ φ.Satisfiable) ∧ (∀ d ∈ φ, d.length = 3) ∧
           φ.length ≤ c * T * Nat.log 2 T ^ 3 ∧ ∀ d ∈ φ, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3 := by
-  obtain ⟨c₁, c₂, hH⟩ := hH
-  obtain ⟨k, State, hfin, ntm, hs, hdec⟩ := hH.exists_sweepsInput
-  let _ : Fintype State := Fintype.ofFinite State
-  set D := machineData ntm with hD
-  set K := c₁ + c₂ + 3 with hK
-  obtain ⟨cA, hcA⟩ := Layout.exists_two_pow_addressBits_le k (stWidth State) D.pairs.length
-  obtain ⟨cV, hcV⟩ := Layout.exists_two_pow_variableBits_le k (stWidth State) D.pairs.length
-  refine ⟨K, (cA + cV) * 2 ^ (K + 2) * (K + 3) ^ 3,
-    fun κ => (layoutOf k State κ).addressBits D.pairs.length,
-    fun p => (layoutOf k State p.1).inputIndex D p.2,
-    fun p => (layoutOf k State p.1.1).clauseAt D (fun _ => p.2) p.1.2,
-    Layout.computableInPolyTime_addressBits k (stWidth State) D.pairs.length id',
-    Layout.computableInPolyTime_inputIndex k (stWidth State) D,
-    Layout.computableInPolyTime_clauseAt_symbol k (stWidth State) D, fun a => ?_⟩
+  obtain ⟨k, S, D, K, c, h⟩ := exists_formula_of_mem_NTIME hH
+  refine ⟨K, c, fun κ => (Layout.mk k S κ).addressBits D.pairs.length,
+    fun p => (Layout.mk k S p.1).inputIndex D p.2,
+    fun p => (Layout.mk k S p.1.1).clauseAt D (fun _ => p.2) p.1.2,
+    Layout.computableInPolyTime_addressBits k S D.pairs.length id',
+    Layout.computableInPolyTime_inputIndex k S D,
+    Layout.computableInPolyTime_clauseAt_symbol k S D, fun a => ?_⟩
   intro n T κ φ
-  have hφ : φ = (layoutOf k State κ).formula D ((enc a)[·]?) :=
+  have hφ : φ = (Layout.mk k S κ).formula D ((enc a)[·]?) :=
     List.map_congr_left fun i _ => (Layout.clauseAt_eq_const _ D ((enc a)[·]?) i).symm
-  have hfits : D.Fits (layoutOf k State κ) := machineData_fits ntm κ
-  obtain ⟨h0, h1, -, -⟩ := scale_bounds (t n) n K
-  have htime : 2 * n + 2 + (c₁ * t n + c₂) < (layoutOf k State κ).N :=
-    sweptTime_lt_layoutOf_N (M := max (t n).size (n + 2).size) (K := K) (by omega) h0.le
-      (by omega)
-  have hsize : ∀ {c q : ℕ}, c ≤ cA + cV →
-      q ≤ c * (layoutOf k State κ).N * (layoutOf k State κ).τ ^ 3 →
-        q ≤ (cA + cV) * 2 ^ (K + 2) * (K + 3) ^ 3 * T * Nat.log 2 T ^ 3 := fun hc hq =>
-    (le_mul_log_pow_of_le hq).trans (by gcongr)
-  have hlen : ∀ d ∈ φ, d.length = 3 := fun d hd => by
-    rw [hφ] at hd
-    exact Layout.length_of_mem_formula _ _ _ hd
-  refine ⟨?_, hlen, ?_, fun d hd l hl => ?_⟩
-  · obtain ⟨hrun, hmem⟩ := hdec a
-    rw [hmem, hφ, Layout.satisfiable_formula_iff _ _ _ hfits]
-    exact (Layout.sat_iff_accepts hs hrun htime).symm
-  · rw [hφ, Layout.length_formula]
-    exact hsize (Nat.le_add_right _ _) (hcA κ)
-  · rw [hφ] at hd
-    exact (Layout.lt_of_mem_formula _ _ _ hfits hd hl).trans_le
-      (hsize (Nat.le_add_left _ _) (hcV κ))
+  obtain ⟨hsat, -, hlen, hvar⟩ := h a
+  rw [hφ]
+  exact ⟨hsat, fun d hd => Layout.length_of_mem_formula _ _ _ hd, hlen, hvar⟩
 
 /-- A step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma, whose
 reduction runs in time `n log^O(1) n`: if `t n` is computable in unary in polynomial time from an
 instance whose encoding has length `n`, a problem in nondeterministic time `O(t n)` reduces to
 `ThreeSAT` by a polynomial-time map whose formulas have `O(T log³ T)` clauses and variables, where
-`T = t n + n + 2`. The bound `n log^O(1) n` on the time of the map remains open under #4225. -/
+`T = t n + n + 2`. The time of the reduction is bounded in
+`Quasilinear/GenerationTime.lean`. -/
 public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ} {H : Set α}
     (hH : H ∈ Complexity.NTIME enc t)
     (ht : ComputableInPolyTime (fun a => t (enc a).length) enc encUnary) :

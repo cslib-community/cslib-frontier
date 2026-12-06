@@ -34,6 +34,8 @@ a constant factor of the number of gates.
 * `Cslib.Complexity.CookLevin.Quasilinear.Layout.clauseAt`: clause `i` of the formula.
 * `Cslib.Complexity.CookLevin.Quasilinear.Layout.inputIndex`: the time of the one input symbol that
   a clause can depend on (`Layout.clauseAt_eq_const`).
+* `Cslib.Complexity.CookLevin.Quasilinear.Layout.inSymStart`: where the clauses that read the input
+  begin (`Layout.clauseAt_inSymStart_add`, `Layout.clauseAt_getElem?_eq_none`).
 -/
 
 @[expose] public section
@@ -150,6 +152,82 @@ theorem clauseAt_eq_const (i : ℕ) :
   unfold clauseAt blockClause
   rw [hsw]
   exact if_congr Iff.rfl rfl (by simp only [← inputIndex.eq_def, hbl])
+
+/-! ### The stretch of clauses that read the input -/
+
+/-- The number of the first clause of the constraints of the input symbols, the only constraints
+that read the input: it follows the switches and the blocks of the four families numbered before
+them. Their constraint `t` takes the next `4 · G` numbers from `inSymStart R + 4 · G · t` on. -/
+def inSymStart (R : ℕ) : ℕ := 4 * Λ.count .switch + 4 * Λ.G R * (4 * Λ.MAXI)
+
+/-- The blocks of the constraints of the input symbols lie within the clause indices. -/
+theorem inSymStart_add_le (R : ℕ) :
+    Λ.inSymStart R + 4 * Λ.G R * Λ.MAXI ≤ 2 ^ Λ.addressBits R := by
+  refine le_trans ?_ (Nat.le_pow_clog one_lt_two _)
+  unfold inSymStart
+  nlinarith
+
+/-- Clause `j` of constraint `t` of the input symbols can depend on the input at time `t` only. -/
+theorem clauseAt_inSymStart_add {t j : ℕ} (ht : t < Λ.MAXI) (hj : j < 4 * Λ.G D.pairs.length) :
+    Λ.clauseAt D X (Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j)) =
+      Λ.clauseAt D (fun _ => X t)
+        (Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j)) := by
+  have hG : 0 < 4 * Λ.G D.pairs.length := by unfold G; omega
+  have e : Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j) -
+      4 * Λ.countAt Family.switch.index = 4 * Λ.G D.pairs.length * (4 * Λ.MAXI + t) + j := by
+    rw [countAt_index, inSymStart, Nat.mul_add]
+    omega
+  have h : Λ.inputIndex D
+      (Λ.inSymStart D.pairs.length + (4 * Λ.G D.pairs.length * t + j)) = t := by
+    unfold inputIndex
+    rw [e, Nat.div_div_eq_div_mul, Nat.mul_add_div hG, Nat.div_eq_of_lt hj, Nat.add_zero,
+      Nat.add_comm, Nat.mul_comm 4 Λ.MAXI, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt ht]
+  exact (Λ.clauseAt_eq_const D X _).trans (by rw [h])
+
+/-- **Outside the constraints of the symbols of the word `x`, a clause does not read it**: for the
+clauses before the constraints of the input symbols, and from constraint `x.length` of these on. -/
+theorem clauseAt_getElem?_eq_none {x : List Bool} {i : ℕ}
+    (hi : i < Λ.inSymStart D.pairs.length ∨
+      Λ.inSymStart D.pairs.length + 4 * Λ.G D.pairs.length * x.length ≤ i) :
+    Λ.clauseAt D (x[·]?) i = Λ.clauseAt D (fun _ => none) i := by
+  by_cases hsw : i < 4 * Λ.countAt Family.switch.index
+  · unfold clauseAt
+    rw [ite_eq_left hsw, ite_eq_left hsw]
+    rfl
+  have hG : 0 < 4 * Λ.G D.pairs.length := by unfold G; omega
+  have hdiv : (i - 4 * Λ.countAt Family.switch.index) / 4 / Λ.G D.pairs.length =
+      (i - 4 * Λ.countAt Family.switch.index) / (4 * Λ.G D.pairs.length) :=
+    Nat.div_div_eq_div_mul _ _ _
+  set q := (i - 4 * Λ.countAt Family.switch.index) / (4 * Λ.G D.pairs.length) with hq
+  have hgates : Λ.famGatesAt D (x[·]?) (q / Λ.MAXI) (q % Λ.MAXI) =
+      Λ.famGatesAt D (fun _ => none) (q / Λ.MAXI) (q % Λ.MAXI) := by
+    by_cases h4 : q / Λ.MAXI = 4
+    · have hx : x[q % Λ.MAXI]? = none := by
+        refine List.getElem?_eq_none ?_
+        have hdm := Nat.div_add_mod q Λ.MAXI
+        rw [h4] at hdm
+        rcases hi with hi | hi
+        · have : q < 4 * Λ.MAXI := by
+            refine Nat.div_lt_of_lt_mul ?_
+            rw [inSymStart, ← countAt_index] at hi
+            omega
+          have := Nat.mod_le q Λ.MAXI
+          have h0 : 0 < Λ.MAXI := by omega
+          have := Nat.mod_lt q h0
+          omega
+        · have : 4 * Λ.MAXI + x.length ≤ q := by
+            rw [hq, Nat.le_div_iff_mul_le hG, Nat.mul_comm, Nat.mul_add]
+            rw [inSymStart, ← countAt_index] at hi
+            omega
+          omega
+      rw [famGatesAt_eq_const, hx]
+    · generalize q / Λ.MAXI = n at h4 ⊢
+      unfold famGatesAt famDefsAt famConsAt Family.all
+      rcases n with _ | _ | _ | _ | _ | _ | _ | _ | n <;> first | rfl | exact absurd rfl h4
+  unfold clauseAt
+  rw [ite_eq_right hsw, ite_eq_right hsw]
+  unfold blockClause
+  rw [hdiv, hgates]
 
 end Layout
 

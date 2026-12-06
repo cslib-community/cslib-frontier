@@ -3828,6 +3828,7 @@ public import CslibFrontier.Computability.Automata.DPDA.Basic
 public import CslibFrontier.Computability.Circuit.Boolean.Polarization
 public import CslibFrontier.Foundations.Data.Finset.Average
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.StructFrame
+public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GenerationTime
 public import CslibFrontier.Probability.JohnsonLindenstrauss
 public import CslibFrontier.Foundations.RingTheory.MvPolynomial.PurePower.InitialCriticalSeparability
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Support
