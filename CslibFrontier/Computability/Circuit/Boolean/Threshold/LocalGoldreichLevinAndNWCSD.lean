@@ -10,20 +10,20 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Decoding
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson
-public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
+public import CslibFrontier.Foundations.Data.Code.Hadamard
 public import CslibFrontier.Foundations.Data.Code.ListDecoding
 public import CslibFrontier.Init
-public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Computability.Circuit.Boolean.AC0
 import CslibFrontier.Computability.Circuit.Pi
 import CslibFrontier.Crypto.Computational.GoldreichLevin.ListDecoding
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
+import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.MajorityFourier
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Foundations.Data.BitString.Support.Equiv
-import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -36,8 +36,8 @@ import Mathlib.Tactic.Ring
 This module develops quantitative Fourier list-size bounds for the Hadamard code, constant-depth
 local Goldreich–Levin hardcore inverters over any Boolean basis extending `Unbounded.extSignature`
 with majority gates, constant-depth Nisan–Wigderson plus Goldreich–Levin circuit-size-depth
-(`CSD`) reconstructors, and Trevisan's two-way equivalence between black-box list reconstructors
-and combinatorial list decoding.
+(`CSD`) reconstructors, and tight Hadamard list-decoding list-size bounds via `Cslib.ListCode` and
+`Cslib.Code.IsListDecodable`.
 
 ## Depth convention
 
@@ -57,26 +57,31 @@ to negation-free weighted depths such as `Circuit.depthWith Unbounded.andOrCost`
 ## Main definitions
 
 * `Cslib.Circuits.Boolean.ipBent`: the inner-product bent function on `2 * m` bits.
-* `Cslib.Circuits.Boolean.IsBlackBoxListReconstructor`: black-box list reconstruction of an
-  encoded message from an oracle agreeing on at least a `1 / 2 + ε` fraction of coordinates.
 
 ## Main results
 
-* `Cslib.Circuits.Boolean.agreement_fourier_and_strict_parseval_bounds`: Fourier identity for
-  parity agreement, two-sided `≤ 1 / (4 * ε ^ 2)` Parseval bound, and strict one-sided
-  `< 1 / (4 * ε ^ 2)` (hence `≤ ⌈1 / (4 * ε ^ 2)⌉ - 1`) bound for `0 < ε < 1 / 2`.
-* `Cslib.Circuits.Boolean.ipBent_unit_exact_and_majority_list_lb`: exact `4 ^ m` two-sided and
-  `2 ^ (2 * m - 1) + 2 ^ (m - 1)` one-sided list sizes for `ipBent m`, the central binomial
-  inequality `4 ^ (2 * m) ≤ C(2 * m, m) ^ 2 * (4 * m + 1)`, and the `max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1)`
-  one-sided list-size lower bound witnessed by odd-arity `Cslib.majority`.
-* `Cslib.Circuits.Boolean.exists_glLocalWordCircuit_and_inverter`: depth-`(C.depth + 3)` local
-  Goldreich–Levin word circuit and `ε ^ 3 / (10 * n)` hardcore inverter.
+* `Cslib.Circuits.Boolean.card_filter_two_mul_agreement_sub_one_le`: two-sided Parseval list bound
+  `≤ 1 / (4 * ε ^ 2)` for parity agreement.
+* `Cslib.Circuits.Boolean.card_filter_agreement_ge_lt`,
+  `Cslib.Circuits.Boolean.card_filter_agreement_ge_le_ceil_sub_one`: strict one-sided Parseval list
+  bound `< 1 / (4 * ε ^ 2)` and `≤ ⌈1 / (4 * ε ^ 2)⌉ - 1` for `0 < ε < 1 / 2`.
+* `Cslib.Circuits.Boolean.card_filter_two_mul_agreement_ipBent_eq`,
+  `Cslib.Circuits.Boolean.card_filter_agreement_ipBent_eq`: exact `4 ^ m` two-sided and
+  `2 ^ (2 * m - 1) + 2 ^ (m - 1)` one-sided list sizes for `ipBent m`.
+* `Cslib.Circuits.Boolean.exists_majority_agreement_list_lb`: the
+  `max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1)` one-sided list-size lower bound witnessed by odd-arity
+  `Cslib.majority`.
+* `Cslib.Circuits.Boolean.exists_glLocalWordCircuit`,
+  `Cslib.Circuits.Boolean.exists_glLocalInverter`: depth-`(C.depth + 3)` local Goldreich–Levin word
+  circuit and `ε ^ 3 / (10 * n)` hardcore inverter.
 * `Cslib.Circuits.Boolean.exists_constDepth_nw_gl_reconstructor`: depth-`(D.depth + 7)`
   Nisan–Wigderson plus Goldreich–Levin reconstructor recovering `f` on at least an
   `ε ^ 3 / (10 * t * M ^ 3)` fraction of inputs.
-* `Cslib.Circuits.Boolean.blackBoxListReconstructor_iff_and_hadamard_sandwich`: Trevisan's
-  equivalence between black-box list reconstruction and combinatorial list decoding (including
-  `L = 0`), specialized to the tight Hadamard list-size sandwich.
+* `Cslib.Circuits.Boolean.hadamardCode_isListDecodable_ceil_sub_one`,
+  `Cslib.Circuits.Boolean.exists_hadamard_listCode_ceil_sub_one`,
+  `Cslib.Circuits.Boolean.le_listSize_of_hadamard_listDecodes`: tight Hadamard list-size sandwich
+  `max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1) ≤ L ≤ ⌈1 / (4 * ε ^ 2)⌉ - 1` in terms of `Code.IsListDecodable`
+  and `ListCode.ListDecodes`.
 
 ## References
 
@@ -107,106 +112,108 @@ open scoped BigOperators
   (fun j : Fin m => r ⟨j.val, by omega⟩) ⬝ᵥ (fun j : Fin m => r ⟨m + j.val, by omega⟩)
 
 open scoped Classical in
-/-- **Fourier correlation identity and strict one-sided Parseval list bound**
-[GoldreichLevin1989], [KushilevitzMansour1993]: for any predictor on `n` bits and `ε > 0`,
-`2 * agreement predictor x - 1` is the Fourier coefficient of `signVal ∘ predictor` on the support
-of `x`, at most `1 / (4 * ε ^ 2)` strings satisfy `2 * ε ≤ |2 * agreement predictor x - 1|`, and
-when `ε < 1 / 2` strictly fewer than `1 / (4 * ε ^ 2)` (hence at most `⌈1 / (4 * ε ^ 2)⌉ - 1`)
-strings satisfy the one-sided bound `1 / 2 + ε ≤ agreement predictor x`. -/
-theorem agreement_fourier_and_strict_parseval_bounds {n : ℕ}
+/-- **Two-sided Parseval parity-agreement list bound** [GoldreichLevin1989],
+[KushilevitzMansour1993]: for any predictor on `n` bits and `ε > 0`, at most `1 / (4 * ε ^ 2)`
+strings `x` satisfy `2 * ε ≤ |2 * agreement predictor x - 1|`. -/
+theorem card_filter_two_mul_agreement_sub_one_le {n : ℕ}
     (predictor : BitString n → Bool) {ε : ℝ} (hε : 0 < ε) :
-    (∀ x, 2 * agreement predictor x - 1 =
-      fourierCoeff (fun r => signVal (predictor r)) (univ.filter fun i => x i = true)) ∧
     ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) ≤
-      1 / (4 * ε ^ 2) ∧
-    (ε < 1 / 2 →
-      ((univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card : ℝ) < 1 / (4 * ε ^ 2) ∧
-      (univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card ≤
-        Nat.ceil (1 / (4 * ε ^ 2)) - 1) := by
-  have hfour : ∀ x, 2 * agreement predictor x - 1 =
-      fourierCoeff (fun r => signVal (predictor r)) (univ.filter fun i => x i = true) :=
-    fun x => (fourierCoeff_signVal_eq_two_mul_agreement_sub_one predictor x).symm
-  have htwo :
-      ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) ≤
-        1 / (4 * ε ^ 2) := by
-    rw [le_div_iff₀ (by positivity)]
-    calc
-      ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) * (4 * ε ^ 2)
-        = ∑ _x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|, (4 * ε ^ 2) := by
-            rw [sum_const, nsmul_eq_mul]
-      _ ≤ ∑ x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|,
-            (2 * agreement predictor x - 1) ^ 2 := by
-            refine sum_le_sum fun x hx => ?_
-            simp only [mem_filter, mem_univ, true_and] at hx
-            have hsq : (2 * ε) ^ 2 ≤ |2 * agreement predictor x - 1| ^ 2 :=
-              pow_le_pow_left₀ (by positivity) hx 2
-            rw [sq_abs] at hsq
-            linarith
-      _ ≤ ∑ x : BitString n, (2 * agreement predictor x - 1) ^ 2 :=
-            sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
-      _ = 1 := sum_two_mul_agreement_sub_one_sq predictor
-  refine ⟨hfour, htwo, fun hεhalf => ?_⟩
+      1 / (4 * ε ^ 2) := by
+  rw [le_div_iff₀ (by positivity)]
+  calc
+    ((univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|).card : ℝ) * (4 * ε ^ 2)
+      = ∑ _x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|, (4 * ε ^ 2) := by
+          rw [sum_const, nsmul_eq_mul]
+    _ ≤ ∑ x ∈ univ.filter fun x => 2 * ε ≤ |2 * agreement predictor x - 1|,
+          (2 * agreement predictor x - 1) ^ 2 := by
+          refine sum_le_sum fun x hx => ?_
+          simp only [mem_filter, mem_univ, true_and] at hx
+          have hsq : (2 * ε) ^ 2 ≤ |2 * agreement predictor x - 1| ^ 2 :=
+            pow_le_pow_left₀ (by positivity) hx 2
+          rw [sq_abs] at hsq
+          linarith
+    _ ≤ ∑ x : BitString n, (2 * agreement predictor x - 1) ^ 2 :=
+          sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _
+    _ = 1 := sum_two_mul_agreement_sub_one_sq predictor
+
+open scoped Classical in
+/-- **Strict one-sided Parseval list bound** [GoldreichLevin1989], [KushilevitzMansour1993]:
+for any predictor on `n` bits and `0 < ε < 1 / 2`, strictly fewer than `1 / (4 * ε ^ 2)` strings
+satisfy `1 / 2 + ε ≤ agreement predictor x`. -/
+theorem card_filter_agreement_ge_lt {n : ℕ}
+    (predictor : BitString n → Bool) {ε : ℝ} (hε : 0 < ε) (hεhalf : ε < 1 / 2) :
+    ((univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card : ℝ) < 1 / (4 * ε ^ 2) := by
   set T : Finset (BitString n) := univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x
   have hle : (T.card : ℝ) ≤ 1 / (4 * ε ^ 2) := card_filter_agreement_ge_le predictor hε
-  have hlt : (T.card : ℝ) < 1 / (4 * ε ^ 2) := by
-    refine lt_of_le_of_ne hle fun heq => ?_
-    have hmul : (T.card : ℝ) * (4 * ε ^ 2) = 1 := by
-      rw [heq, one_div_mul_cancel (by positivity)]
-    have hsum_all : ∑ x : BitString n, (2 * agreement predictor x - 1) ^ 2 = 1 :=
-      sum_two_mul_agreement_sub_one_sq predictor
-    have hsq_ge : ∀ y ∈ T, 4 * ε ^ 2 ≤ (2 * agreement predictor y - 1) ^ 2 := fun y hy => by
-      have hy' : 1 / 2 + ε ≤ agreement predictor y := (mem_filter.1 hy).2
-      have hsq : (2 * ε) ^ 2 ≤ (2 * agreement predictor y - 1) ^ 2 :=
-        pow_le_pow_left₀ (by positivity) (by linarith) 2
-      linarith
-    have hsum_T : ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 = (T.card : ℝ) * (4 * ε ^ 2) := by
-      have hge : (T.card : ℝ) * (4 * ε ^ 2) ≤ ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 := by
-        calc (T.card : ℝ) * (4 * ε ^ 2)
-            = ∑ _x ∈ T, (4 * ε ^ 2) := by rw [sum_const, nsmul_eq_mul]
-          _ ≤ ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 := sum_le_sum hsq_ge
-      have hle' : ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 ≤ 1 :=
-        (sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans_eq hsum_all
-      linarith
-    have hcompl_zero : ∑ x ∈ Tᶜ, (2 * agreement predictor x - 1) ^ 2 = 0 := by
-      have hsplit := sum_add_sum_compl T (fun x => (2 * agreement predictor x - 1) ^ 2)
-      linarith
-    have hout : ∀ x ∉ T, 2 * agreement predictor x - 1 = 0 := fun x hx => by
-      have hsq : (2 * agreement predictor x - 1) ^ 2 = 0 :=
-        (sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)).1 hcompl_zero x (mem_compl.2 hx)
-      exact sq_eq_zero_iff.1 hsq
-    have hin : ∀ x ∈ T, 2 * agreement predictor x - 1 = 2 * ε := fun x hx => by
-      have hdiff_sum : ∑ y ∈ T, ((2 * agreement predictor y - 1) ^ 2 - 4 * ε ^ 2) = 0 := by
-        rw [sum_sub_distrib, sum_const, nsmul_eq_mul, hsum_T, sub_self]
-      have hterm_nonneg : ∀ y ∈ T, 0 ≤ (2 * agreement predictor y - 1) ^ 2 - 4 * ε ^ 2 :=
-        fun y hy => sub_nonneg.2 (hsq_ge y hy)
-      have hzero := (sum_eq_zero_iff_of_nonneg hterm_nonneg).1 hdiff_sum x hx
-      have hx' : 1 / 2 + ε ≤ agreement predictor x := (mem_filter.1 hx).2
-      nlinarith
-    have heval0 :
-        signVal (predictor 0) = ∑ x : BitString n, (2 * agreement predictor x - 1) := by
-      have hexp := (sum_fourierCoeff_mul_chi (fun r => signVal (predictor r)) 0).symm
-      simp only [chi_zero, mul_one] at hexp
-      rw [hexp, ← Equiv.sum_comp BitString.supportEquiv]
-      refine sum_congr rfl fun x _ => ?_
-      rw [BitString.supportEquiv_apply, fourierCoeff_signVal_eq_two_mul_agreement_sub_one]
-    have hsum_val :
-        ∑ x : BitString n, (2 * agreement predictor x - 1) = (T.card : ℝ) * (2 * ε) := by
-      rw [← sum_add_sum_compl T]
-      have h1 : ∑ x ∈ T, (2 * agreement predictor x - 1) = (T.card : ℝ) * (2 * ε) := by
-        rw [sum_congr rfl fun x hx => hin x hx, sum_const, nsmul_eq_mul]
-      have h2 : ∑ x ∈ Tᶜ, (2 * agreement predictor x - 1) = 0 :=
-        sum_eq_zero fun x hx => hout x (mem_compl.1 hx)
-      linarith
-    have hsign_le : signVal (predictor 0) ≤ 1 := by
-      cases predictor 0 <;> norm_num [signVal]
-    have hbig : 1 < (T.card : ℝ) * (2 * ε) := by
-      have hrel : (T.card : ℝ) * (2 * ε) * (2 * ε) = 1 := by linarith
-      nlinarith
+  refine lt_of_le_of_ne hle fun heq => ?_
+  have hmul : (T.card : ℝ) * (4 * ε ^ 2) = 1 := by
+    rw [heq, one_div_mul_cancel (by positivity)]
+  have hsum_all : ∑ x : BitString n, (2 * agreement predictor x - 1) ^ 2 = 1 :=
+    sum_two_mul_agreement_sub_one_sq predictor
+  have hsq_ge : ∀ y ∈ T, 4 * ε ^ 2 ≤ (2 * agreement predictor y - 1) ^ 2 := fun y hy => by
+    have hy' : 1 / 2 + ε ≤ agreement predictor y := (mem_filter.1 hy).2
+    have hsq : (2 * ε) ^ 2 ≤ (2 * agreement predictor y - 1) ^ 2 :=
+      pow_le_pow_left₀ (by positivity) (by linarith) 2
     linarith
-  refine ⟨hlt, ?_⟩
-  have hceil : (T.card : ℝ) < (Nat.ceil (1 / (4 * ε ^ 2)) : ℝ) :=
-    lt_of_lt_of_le hlt (Nat.le_ceil _)
-  have hlt_nat : T.card < Nat.ceil (1 / (4 * ε ^ 2)) := by exact_mod_cast hceil
+  have hsum_T : ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 = (T.card : ℝ) * (4 * ε ^ 2) := by
+    have hge : (T.card : ℝ) * (4 * ε ^ 2) ≤ ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 := by
+      calc (T.card : ℝ) * (4 * ε ^ 2)
+          = ∑ _x ∈ T, (4 * ε ^ 2) := by rw [sum_const, nsmul_eq_mul]
+        _ ≤ ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 := sum_le_sum hsq_ge
+    have hle' : ∑ x ∈ T, (2 * agreement predictor x - 1) ^ 2 ≤ 1 :=
+      (sum_le_univ_sum_of_nonneg fun _ => sq_nonneg _).trans_eq hsum_all
+    linarith
+  have hcompl_zero : ∑ x ∈ Tᶜ, (2 * agreement predictor x - 1) ^ 2 = 0 := by
+    have hsplit := sum_add_sum_compl T (fun x => (2 * agreement predictor x - 1) ^ 2)
+    linarith
+  have hout : ∀ x ∉ T, 2 * agreement predictor x - 1 = 0 := fun x hx => by
+    have hsq : (2 * agreement predictor x - 1) ^ 2 = 0 :=
+      (sum_eq_zero_iff_of_nonneg (fun _ _ => sq_nonneg _)).1 hcompl_zero x (mem_compl.2 hx)
+    exact sq_eq_zero_iff.1 hsq
+  have hin : ∀ x ∈ T, 2 * agreement predictor x - 1 = 2 * ε := fun x hx => by
+    have hdiff_sum : ∑ y ∈ T, ((2 * agreement predictor y - 1) ^ 2 - 4 * ε ^ 2) = 0 := by
+      rw [sum_sub_distrib, sum_const, nsmul_eq_mul, hsum_T, sub_self]
+    have hterm_nonneg : ∀ y ∈ T, 0 ≤ (2 * agreement predictor y - 1) ^ 2 - 4 * ε ^ 2 :=
+      fun y hy => sub_nonneg.2 (hsq_ge y hy)
+    have hzero := (sum_eq_zero_iff_of_nonneg hterm_nonneg).1 hdiff_sum x hx
+    have hx' : 1 / 2 + ε ≤ agreement predictor x := (mem_filter.1 hx).2
+    nlinarith
+  have heval0 :
+      signVal (predictor 0) = ∑ x : BitString n, (2 * agreement predictor x - 1) := by
+    have hexp := (sum_fourierCoeff_mul_chi (fun r => signVal (predictor r)) 0).symm
+    simp only [chi_zero, mul_one] at hexp
+    rw [hexp, ← Equiv.sum_comp BitString.supportEquiv]
+    refine sum_congr rfl fun x _ => ?_
+    rw [BitString.supportEquiv_apply, fourierCoeff_signVal_eq_two_mul_agreement_sub_one]
+  have hsum_val :
+      ∑ x : BitString n, (2 * agreement predictor x - 1) = (T.card : ℝ) * (2 * ε) := by
+    rw [← sum_add_sum_compl T]
+    have h1 : ∑ x ∈ T, (2 * agreement predictor x - 1) = (T.card : ℝ) * (2 * ε) := by
+      rw [sum_congr rfl fun x hx => hin x hx, sum_const, nsmul_eq_mul]
+    have h2 : ∑ x ∈ Tᶜ, (2 * agreement predictor x - 1) = 0 :=
+      sum_eq_zero fun x hx => hout x (mem_compl.1 hx)
+    linarith
+  have hsign_le : signVal (predictor 0) ≤ 1 := by
+    cases predictor 0 <;> norm_num [signVal]
+  have hbig : 1 < (T.card : ℝ) * (2 * ε) := by
+    have hrel : (T.card : ℝ) * (2 * ε) * (2 * ε) = 1 := by linarith
+    nlinarith
+  linarith
+
+open scoped Classical in
+/-- Integer form of the strict one-sided Parseval list bound: for `0 < ε < 1 / 2`, at most
+`⌈1 / (4 * ε ^ 2)⌉ - 1` strings satisfy `1 / 2 + ε ≤ agreement predictor x`. -/
+theorem card_filter_agreement_ge_le_ceil_sub_one {n : ℕ}
+    (predictor : BitString n → Bool) {ε : ℝ} (hε : 0 < ε) (hεhalf : ε < 1 / 2) :
+    (univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card ≤
+      Nat.ceil (1 / (4 * ε ^ 2)) - 1 := by
+  have hlt := card_filter_agreement_ge_lt predictor hε hεhalf
+  have hceil : ((univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card : ℝ) <
+      (Nat.ceil (1 / (4 * ε ^ 2)) : ℝ) := lt_of_lt_of_le hlt (Nat.le_ceil _)
+  have hlt_nat :
+      (univ.filter fun x => 1 / 2 + ε ≤ agreement predictor x).card <
+        Nat.ceil (1 / (4 * ε ^ 2)) := by
+    exact_mod_cast hceil
   omega
 
 /-! ### Exact inner-product bent correlations and odd-majority list lower bound -/
@@ -388,150 +395,152 @@ private theorem agreement_liftedMajority_single {m n : ℕ} (hmn : 2 * m + 1 ≤
     rw [hmaj, chi_singleton, chi_singleton, hfst j]
 
 open scoped Classical in
-/-- **Exact bent list sizes and odd-majority one-sided list lower bound**:
-1. `ipBent m` achieves two-sided correlation `1 / 2 ^ m` on all `4 ^ m` parities and one-sided
-   agreement `1 / 2 + 1 / 2 ^ (m + 1)` on exactly `2 ^ (2 * m - 1) + 2 ^ (m - 1)` parities
-   (`m ≥ 1`).
-2. `4 ^ (2 * m) ≤ C(2 * m, m) ^ 2 * (4 * m + 1)` for every `m`.
-3. For every `0 < ε ≤ 1 / 4` and `n ≥ ⌊1 / (8 * ε ^ 2) + 1 / 2⌋`, odd-arity `Cslib.majority`
-   witnesses at least `max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1)` parities with agreement at least `1 / 2 + ε`.
--/
-theorem ipBent_unit_exact_and_majority_list_lb :
-    (∀ m, (univ.filter fun x => (1 : ℝ) / 2 ^ m ≤ |2 * agreement (ipBent m) x - 1|).card =
-        4 ^ m ∧ (1 ≤ m → (univ.filter fun x =>
-          1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x).card =
-            2 ^ (2 * m - 1) + 2 ^ (m - 1))) ∧
-    (∀ m, 4 ^ (2 * m) ≤ ((2 * m).choose m) ^ 2 * (4 * m + 1)) ∧
-    ∀ {ε : ℝ} {n : ℕ}, 0 < ε → ε ≤ 1 / 4 → Nat.floor (1 / (8 * ε ^ 2) + 1 / 2) ≤ n →
-      ∃ pred : BitString n → Bool, max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1) ≤
-        (univ.filter fun x => 1 / 2 + ε ≤ agreement pred x).card := by
-  refine ⟨fun m => ⟨?_, fun hm => ?_⟩, four_pow_two_mul_le_centralBinom_sq,
-      fun {ε n} hε0 hε1 hn => ?_⟩
-  · have hall : (univ.filter fun x : BitString (2 * m) =>
-        (1 : ℝ) / 2 ^ m ≤ |2 * agreement (ipBent m) x - 1|) = univ := by
-      ext x
-      simp only [mem_filter, mem_univ, true_and, two_mul_agreement_ipBent_sub_one,
-        abs_div, abs_signVal, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ m), le_refl]
-    rw [hall, card_univ, BitString.card, pow_mul]
-    norm_num
-  · have hpos : (0 : ℝ) < 2 ^ m := by positivity
-    have hfilt :
-        (univ.filter fun x : BitString (2 * m) =>
-          1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x) =
-        univ.filter fun x : BitString (2 * m) =>
-          (splitHalf m x).1 ⬝ᵥ (splitHalf m x).2 = false := by
-      ext x
-      simp only [mem_filter, mem_univ, true_and]
-      have hcorr := two_mul_agreement_ipBent_sub_one m x
-      have hdiv : 2 * ((1 : ℝ) / 2 ^ (m + 1)) = 1 / (2 : ℝ) ^ m := by
-        rw [pow_succ]
-        ring
-      have hhalf : 1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x ↔
-          1 / (2 : ℝ) ^ m ≤ 2 * agreement (ipBent m) x - 1 := by
-        constructor <;> intro h <;> linarith
-      rw [hhalf, hcorr, div_le_div_iff_of_pos_right hpos]
-      cases (splitHalf m x).1 ⬝ᵥ (splitHalf m x).2 <;> norm_num [signVal]
-    rw [hfilt]
-    have hcard_eq :
-        (univ.filter fun x : BitString (2 * m) =>
-          (splitHalf m x).1 ⬝ᵥ (splitHalf m x).2 = false).card =
-        (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = false).card :=
-      card_equiv (splitHalf m) fun _ => by simp
-    rw [hcard_eq]
-    have htrue := BitString.two_mul_card_dotProduct_eq_true_add_two_pow (ι := Fin m)
-    rw [Fintype.card_fin] at htrue
-    have hsplit :
-        (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = true).card +
-          (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = false).card =
-          2 ^ m * 2 ^ m := by
-      have hs := card_filter_add_card_filter_not
-        (s := (univ : Finset (BitString m × BitString m))) (fun q => q.1 ⬝ᵥ q.2 = true)
-      have hcongr :
-          (univ.filter fun q : BitString m × BitString m => ¬ q.1 ⬝ᵥ q.2 = true) =
-          univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = false :=
-        filter_congr fun _ _ => Iff.of_eq (Bool.not_eq_true _)
-      rw [hcongr, card_univ, Fintype.card_prod, BitString.card] at hs
-      convert hs using 2
-    have hpow1 : 2 ^ m = 2 * 2 ^ (m - 1) := by
-      conv_lhs => rw [← Nat.sub_add_cancel hm, pow_succ, mul_comm]
-    have hpow2 : 2 ^ m * 2 ^ m = 2 * 2 ^ (2 * m - 1) := by
-      rw [← pow_add, ← two_mul]
-      conv_lhs => rw [← Nat.sub_add_cancel (show 1 ≤ 2 * m by omega), pow_succ, mul_comm]
-    have htrue' :
-        2 * (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = true).card +
-          2 * 2 ^ (m - 1) = 2 * 2 ^ (2 * m - 1) := by
-      rw [hpow2, hpow1] at htrue
-      convert htrue using 2
-    rw [hpow2] at hsplit
+/-- **Sharp two-sided bent list size** [ODonnell2014]: `ipBent m` achieves two-sided correlation
+`1 / 2 ^ m` on all `4 ^ m` parities, matching `card_filter_two_mul_agreement_sub_one_le` at
+`ε = 1 / 2 ^ (m + 1)`. -/
+theorem card_filter_two_mul_agreement_ipBent_eq (m : ℕ) :
+    (univ.filter fun x => (1 : ℝ) / 2 ^ m ≤ |2 * agreement (ipBent m) x - 1|).card = 4 ^ m := by
+  have hall : (univ.filter fun x : BitString (2 * m) =>
+      (1 : ℝ) / 2 ^ m ≤ |2 * agreement (ipBent m) x - 1|) = univ := by
+    ext x
+    simp only [mem_filter, mem_univ, true_and, two_mul_agreement_ipBent_sub_one,
+      abs_div, abs_signVal, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ m), le_refl]
+  rw [hall, card_univ, BitString.card, pow_mul]
+  norm_num
+
+open scoped Classical in
+/-- **Exact one-sided bent list size**: for `m ≥ 1`, `ipBent m` achieves one-sided agreement
+`1 / 2 + 1 / 2 ^ (m + 1)` on exactly `2 ^ (2 * m - 1) + 2 ^ (m - 1)` parities. -/
+theorem card_filter_agreement_ipBent_eq {m : ℕ} (hm : 1 ≤ m) :
+    (univ.filter fun x => 1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x).card =
+      2 ^ (2 * m - 1) + 2 ^ (m - 1) := by
+  have hpos : (0 : ℝ) < 2 ^ m := by positivity
+  have hfilt :
+      (univ.filter fun x : BitString (2 * m) =>
+        1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x) =
+      univ.filter fun x : BitString (2 * m) =>
+        (splitHalf m x).1 ⬝ᵥ (splitHalf m x).2 = false := by
+    ext x
+    simp only [mem_filter, mem_univ, true_and]
+    have hcorr := two_mul_agreement_ipBent_sub_one m x
+    have hdiv : 2 * ((1 : ℝ) / 2 ^ (m + 1)) = 1 / (2 : ℝ) ^ m := by
+      rw [pow_succ]
+      ring
+    have hhalf : 1 / 2 + (1 : ℝ) / 2 ^ (m + 1) ≤ agreement (ipBent m) x ↔
+        1 / (2 : ℝ) ^ m ≤ 2 * agreement (ipBent m) x - 1 := by
+      constructor <;> intro h <;> linarith
+    rw [hhalf, hcorr, div_le_div_iff_of_pos_right hpos]
+    cases (splitHalf m x).1 ⬝ᵥ (splitHalf m x).2 <;> norm_num [signVal]
+  rw [hfilt]
+  have hcard_eq :
+      (univ.filter fun x : BitString (2 * m) =>
+        (splitHalf m x).1 ⬝ᵥ (splitHalf m x).2 = false).card =
+      (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = false).card :=
+    card_equiv (splitHalf m) fun _ => by simp
+  rw [hcard_eq]
+  have htrue := BitString.two_mul_card_dotProduct_eq_true_add_two_pow (ι := Fin m)
+  rw [Fintype.card_fin] at htrue
+  have hsplit :
+      (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = true).card +
+        (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = false).card =
+        2 ^ m * 2 ^ m := by
+    have hs := card_filter_add_card_filter_not
+      (s := (univ : Finset (BitString m × BitString m))) (fun q => q.1 ⬝ᵥ q.2 = true)
+    have hcongr :
+        (univ.filter fun q : BitString m × BitString m => ¬ q.1 ⬝ᵥ q.2 = true) =
+        univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = false :=
+      filter_congr fun _ _ => Iff.of_eq (Bool.not_eq_true _)
+    rw [hcongr, card_univ, Fintype.card_prod, BitString.card] at hs
+    convert hs using 2
+  have hpow1 : 2 ^ m = 2 * 2 ^ (m - 1) := by
+    conv_lhs => rw [← Nat.sub_add_cancel hm, pow_succ, mul_comm]
+  have hpow2 : 2 ^ m * 2 ^ m = 2 * 2 ^ (2 * m - 1) := by
+    rw [← pow_add, ← two_mul]
+    conv_lhs => rw [← Nat.sub_add_cancel (show 1 ≤ 2 * m by omega), pow_succ, mul_comm]
+  have htrue' :
+      2 * (univ.filter fun q : BitString m × BitString m => q.1 ⬝ᵥ q.2 = true).card +
+        2 * 2 ^ (m - 1) = 2 * 2 ^ (2 * m - 1) := by
+    rw [hpow2, hpow1] at htrue
+    convert htrue using 2
+  rw [hpow2] at hsplit
+  omega
+
+open scoped Classical in
+/-- **Odd-majority one-sided list-size lower bound** [ODonnell2014]: for every `0 < ε ≤ 1 / 4` and
+`n ≥ ⌊1 / (8 * ε ^ 2) + 1 / 2⌋`, odd-arity `Cslib.majority` witnesses at least
+`max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1)` parities with agreement at least `1 / 2 + ε`. -/
+theorem exists_majority_agreement_list_lb {ε : ℝ} {n : ℕ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 4)
+    (hn : Nat.floor (1 / (8 * ε ^ 2) + 1 / 2) ≤ n) :
+    ∃ pred : BitString n → Bool, max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1) ≤
+      (univ.filter fun x => 1 / 2 + ε ≤ agreement pred x).card := by
+  set B : ℝ := 1 / (8 * ε ^ 2)
+  have hB : 2 ≤ B := by
+    have hsq : 8 * ε ^ 2 ≤ 1 / 2 := by nlinarith
+    rw [show B = 1 / (8 * ε ^ 2) from rfl, le_div_iff₀ (by positivity)]
+    linarith
+  set m : ℕ := Nat.floor (B / 2 - 1 / 4)
+  have hm_le : (m : ℝ) ≤ B / 2 - 1 / 4 := Nat.floor_le (by linarith)
+  have hm_lt : B / 2 - 1 / 4 < (m : ℝ) + 1 := Nat.lt_floor_add_one _
+  have h2m1_le : 2 * m + 1 ≤ n := by
+    have hle_real : ((2 * m + 1 : ℕ) : ℝ) ≤ B + 1 / 2 := by cast_linarith
+    have hle_floor : 2 * m + 1 ≤ Nat.floor (B + 1 / 2) :=
+      Nat.le_floor hle_real
+    exact hle_floor.trans hn
+  have hlb : max 1 (Nat.floor B - 1) ≤ 2 * m + 1 := by
+    refine max_le (by omega) ?_
+    have hfloor_le : (Nat.floor B : ℝ) ≤ B := Nat.floor_le (by linarith)
+    have hreal : (Nat.floor B : ℝ) < (2 * m + 1 : ℕ) + 3 / 2 := by cast_linarith
+    have hnat : Nat.floor B ≤ 2 * m + 2 := by
+      by_contra hcon
+      have hge : 2 * m + 3 ≤ Nat.floor B := by omega
+      have hgeR : ((2 * m + 3 : ℕ) : ℝ) ≤ (Nat.floor B : ℝ) := by exact_mod_cast hge
+      cast_linarith
     omega
-  · set B : ℝ := 1 / (8 * ε ^ 2)
-    have hB : 2 ≤ B := by
-      have hsq : 8 * ε ^ 2 ≤ 1 / 2 := by nlinarith
-      rw [show B = 1 / (8 * ε ^ 2) from rfl, le_div_iff₀ (by positivity)]
+  let pred : BitString n → Bool := fun r =>
+    Cslib.majority (2 * m + 1) (fun t : Fin (2 * m + 1) => r ⟨t.val, by omega⟩)
+  refine ⟨pred, ?_⟩
+  have hcoeff : 2 * ε ≤ ((2 * m).choose m : ℝ) / (4 : ℝ) ^ m := by
+    have hcb : (4 : ℝ) ^ (2 * m) ≤ (((2 * m).choose m : ℝ) ^ 2) * (4 * (m : ℝ) + 1) := by
+      exact_mod_cast four_pow_two_mul_le_centralBinom_sq m
+    have h4m1 : 4 * (m : ℝ) + 1 ≤ 1 / (4 * ε ^ 2) := by
+      have h2B : 2 * B = 1 / (4 * ε ^ 2) := by
+        dsimp only [B]
+        field_simp
+        ring
       linarith
-    set m : ℕ := Nat.floor (B / 2 - 1 / 4)
-    have hm_le : (m : ℝ) ≤ B / 2 - 1 / 4 := Nat.floor_le (by linarith)
-    have hm_lt : B / 2 - 1 / 4 < (m : ℝ) + 1 := Nat.lt_floor_add_one _
-    have h2m1_le : 2 * m + 1 ≤ n := by
-      have hle_real : ((2 * m + 1 : ℕ) : ℝ) ≤ B + 1 / 2 := by cast_linarith
-      have hle_floor : 2 * m + 1 ≤ Nat.floor (B + 1 / 2) :=
-        Nat.le_floor hle_real
-      exact hle_floor.trans hn
-    have hlb : max 1 (Nat.floor B - 1) ≤ 2 * m + 1 := by
-      refine max_le (by omega) ?_
-      have hfloor_le : (Nat.floor B : ℝ) ≤ B := Nat.floor_le (by linarith)
-      have hreal : (Nat.floor B : ℝ) < (2 * m + 1 : ℕ) + 3 / 2 := by cast_linarith
-      have hnat : Nat.floor B ≤ 2 * m + 2 := by
-        by_contra hcon
-        have hge : 2 * m + 3 ≤ Nat.floor B := by omega
-        have hgeR : ((2 * m + 3 : ℕ) : ℝ) ≤ (Nat.floor B : ℝ) := by exact_mod_cast hge
-        cast_linarith
-      omega
-    let pred : BitString n → Bool := fun r =>
-      Cslib.majority (2 * m + 1) (fun t : Fin (2 * m + 1) => r ⟨t.val, by omega⟩)
-    refine ⟨pred, ?_⟩
-    have hcoeff : 2 * ε ≤ ((2 * m).choose m : ℝ) / (4 : ℝ) ^ m := by
-      have hcb : (4 : ℝ) ^ (2 * m) ≤ (((2 * m).choose m : ℝ) ^ 2) * (4 * (m : ℝ) + 1) := by
-        exact_mod_cast four_pow_two_mul_le_centralBinom_sq m
-      have h4m1 : 4 * (m : ℝ) + 1 ≤ 1 / (4 * ε ^ 2) := by
-        have h2B : 2 * B = 1 / (4 * ε ^ 2) := by
-          dsimp only [B]
+    have hsq : (2 * ε) ^ 2 ≤ (((2 * m).choose m : ℝ) / (4 : ℝ) ^ m) ^ 2 := by
+      rw [div_pow, ← pow_mul, mul_comm m 2, le_div_iff₀ (by positivity)]
+      have h1 : (2 * ε) ^ 2 * (4 * (m : ℝ) + 1) ≤ 1 := by
+        have := mul_le_mul_of_nonneg_left h4m1 (by positivity : 0 ≤ (2 * ε) ^ 2)
+        have hcancel : (2 * ε) ^ 2 * (1 / (4 * ε ^ 2)) = 1 := by
           field_simp
           ring
         linarith
-      have hsq : (2 * ε) ^ 2 ≤ (((2 * m).choose m : ℝ) / (4 : ℝ) ^ m) ^ 2 := by
-        rw [div_pow, ← pow_mul, mul_comm m 2, le_div_iff₀ (by positivity)]
-        have h1 : (2 * ε) ^ 2 * (4 * (m : ℝ) + 1) ≤ 1 := by
-          have := mul_le_mul_of_nonneg_left h4m1 (by positivity : 0 ≤ (2 * ε) ^ 2)
-          have hcancel : (2 * ε) ^ 2 * (1 / (4 * ε ^ 2)) = 1 := by
-            field_simp
-            ring
-          linarith
-        nlinarith [sq_nonneg ((2 * m).choose m : ℝ)]
-      have hrhs_nonneg : 0 ≤ ((2 * m).choose m : ℝ) / (4 : ℝ) ^ m := by positivity
-      nlinarith
-    let emb : Fin (2 * m + 1) ↪ BitString n :=
-      ⟨fun j => Pi.single ⟨j.val, by omega⟩ true, fun j₁ j₂ h => by
-        have hval := congrFun h ⟨j₁.val, by omega⟩
-        by_contra hne
-        have hne' : (⟨j₁.val, by omega⟩ : Fin n) ≠ ⟨j₂.val, by omega⟩ := fun heq =>
-          hne (Fin.ext (congrArg (Fin.val (n := n)) heq))
-        simp [Pi.single_eq_of_ne hne'] at hval⟩
-    have hsub : univ.map emb ⊆ univ.filter fun x => 1 / 2 + ε ≤ agreement pred x := by
-      intro x hx
-      obtain ⟨j, _, rfl⟩ := mem_map.1 hx
-      rw [mem_filter]
-      refine ⟨mem_univ _, ?_⟩
-      have hag := agreement_liftedMajority_single h2m1_le j
-      change 1 / 2 + ε ≤ agreement
-        (fun r : BitString n =>
-          Cslib.majority (2 * m + 1) (fun t : Fin (2 * m + 1) => r ⟨t.val, by omega⟩))
-        (Pi.single ⟨j.val, by omega⟩ true)
-      linarith
-    calc max 1 (Nat.floor B - 1)
-        ≤ 2 * m + 1 := hlb
-      _ = (univ.map emb).card := by simp
-      _ ≤ (univ.filter fun x => 1 / 2 + ε ≤ agreement pred x).card := card_le_card hsub
+      nlinarith [sq_nonneg ((2 * m).choose m : ℝ)]
+    have hrhs_nonneg : 0 ≤ ((2 * m).choose m : ℝ) / (4 : ℝ) ^ m := by positivity
+    nlinarith
+  let emb : Fin (2 * m + 1) ↪ BitString n :=
+    ⟨fun j => Pi.single ⟨j.val, by omega⟩ true, fun j₁ j₂ h => by
+      have hval := congrFun h ⟨j₁.val, by omega⟩
+      by_contra hne
+      have hne' : (⟨j₁.val, by omega⟩ : Fin n) ≠ ⟨j₂.val, by omega⟩ := fun heq =>
+        hne (Fin.ext (congrArg (Fin.val (n := n)) heq))
+      simp [Pi.single_eq_of_ne hne'] at hval⟩
+  have hsub : univ.map emb ⊆ univ.filter fun x => 1 / 2 + ε ≤ agreement pred x := by
+    intro x hx
+    obtain ⟨j, _, rfl⟩ := mem_map.1 hx
+    rw [mem_filter]
+    refine ⟨mem_univ _, ?_⟩
+    have hag := agreement_liftedMajority_single h2m1_le j
+    change 1 / 2 + ε ≤ agreement
+      (fun r : BitString n =>
+        Cslib.majority (2 * m + 1) (fun t : Fin (2 * m + 1) => r ⟨t.val, by omega⟩))
+      (Pi.single ⟨j.val, by omega⟩ true)
+    linarith
+  calc max 1 (Nat.floor B - 1)
+      ≤ 2 * m + 1 := hlb
+    _ = (univ.map emb).card := by simp
+    _ ≤ (univ.filter fun x => 1 / 2 + ε ≤ agreement pred x).card := card_le_card hsub
 
 /-! ### Constant-depth local Goldreich–Levin circuits and hardcore inverter -/
 
@@ -608,8 +617,65 @@ private theorem depth_constBankExt_le (φ : extSignature.Hom σ) (m : ℕ) :
   · refine (Circuit.depth_append_le _ _).trans (max_le ?_ ?_) <;>
       simp [Unbounded.constCircuit]
 
-/-- Local Goldreich–Levin word circuit computing `candidate` in depth `≤ C.depth + 3`. -/
-private theorem exists_glLocalWordCircuit (φ : extSignature.Hom σ)
+/-- Single vote circuit evaluating `C` at `(ctx, r)` and XORing with `g` over the constant bank. -/
+private def glVoteCirc (φ : extSignature.Hom σ) {m n : ℕ} (C : Circuit σ (m + n) 1)
+    (r : BitString n) (g : Bool) : Circuit σ (m + (1 + 1)) 1 :=
+  let wire : Fin (m + n) → Fin (m + (1 + 1)) :=
+    Fin.addCases (fun a => Fin.castAdd (1 + 1) a)
+      (fun b => if r b then Fin.natAdd m (1 : Fin (1 + 1))
+        else Fin.natAdd m (0 : Fin (1 + 1)))
+  (negIfExt φ g).comp (C.comp (Circuit.wiring σ wire))
+
+private theorem eval_glVoteCirc (φ : extSignature.Hom σ)
+    [φ.Preserves (extInterpretation Cslib.majority) I] {m n : ℕ} (C : Circuit σ (m + n) 1)
+    (r : BitString n) (g : Bool) (ctx : BitString m) :
+    (glVoteCirc φ C r g).eval I ((constBankExt φ m).eval I ctx) 0 =
+      (C.eval I (Fin.append ctx r) 0 ^^ g) := by
+  have harg : (Circuit.wiring σ (Fin.addCases (fun a => Fin.castAdd (1 + 1) a)
+      (fun b => if r b then Fin.natAdd m (1 : Fin (1 + 1))
+        else Fin.natAdd m (0 : Fin (1 + 1))))).eval I ((constBankExt φ m).eval I ctx) =
+      Fin.append ctx r := by
+    funext idx
+    induction idx using Fin.addCases with
+    | left a =>
+      simp only [Circuit.eval_wiring, Function.comp_apply, Fin.addCases_left,
+        Fin.append_left, eval_constBankExt_left]
+    | right b =>
+      simp only [Circuit.eval_wiring, Function.comp_apply, Fin.addCases_right, Fin.append_right]
+      cases hb : r b
+      · simp only [Bool.false_eq_true, ↓reduceIte, eval_constBankExt_false]
+      · simp only [↓reduceIte, eval_constBankExt_true]
+  simp only [glVoteCirc, Circuit.eval_comp, eval_negIfExt, harg]
+  exact Bool.xor_comm _ _
+
+private theorem size_glVoteCirc_le (φ : extSignature.Hom σ) {m n : ℕ} (C : Circuit σ (m + n) 1)
+    (r : BitString n) (g : Bool) :
+    (glVoteCirc φ C r g).size ≤ C.size + 1 := by
+  have h1 := size_negIfExt_le φ g
+  simp only [glVoteCirc, Circuit.size_comp, Circuit.size_wiring, Nat.zero_add]
+  omega
+
+private theorem depth_glVoteCirc_le (φ : extSignature.Hom σ) {m n : ℕ} (C : Circuit σ (m + n) 1)
+    (r : BitString n) (g : Bool) :
+    (glVoteCirc φ C r g).depth ≤ C.depth + 1 := by
+  dsimp only [glVoteCirc]
+  have h1 := Circuit.depth_comp_le (negIfExt φ g) (C.comp (Circuit.wiring σ
+    (Fin.addCases (fun a => Fin.castAdd (1 + 1) a)
+      (fun b => if r b then Fin.natAdd m (1 : Fin (1 + 1)) else Fin.natAdd m (0 : Fin (1 + 1))))))
+  have h2 := Circuit.depth_comp_le C (Circuit.wiring σ
+    (Fin.addCases (fun a => Fin.castAdd (1 + 1) a)
+      (fun b => if r b then Fin.natAdd m (1 : Fin (1 + 1)) else Fin.natAdd m (0 : Fin (1 + 1)))))
+  have h3 := depth_negIfExt_le φ g
+  rw [Circuit.depth_wiring] at h2
+  omega
+
+/-- **Constant-depth local Goldreich–Levin word circuit** [GoldreichLevin1989]: over any basis
+extending `Unbounded.extSignature` with majority gates, any predictor circuit
+`C : Circuit σ (m + n) 1` compiles with fixed `masks` and `guess` (`1 ≤ k`) to an `n`-output word
+circuit `W : Circuit σ m n` computing `candidate` with
+`W.size ≤ 2 + n * ((2 ^ k - 1) * (C.size + 1) + 1)` and `W.depth ≤ C.depth + 3` (counting all gates
+including constants and negations). -/
+theorem exists_glLocalWordCircuit (φ : extSignature.Hom σ)
     [φ.Preserves (extInterpretation Cslib.majority) I]
     {m n k : ℕ} (C : Circuit σ (m + n) 1)
     (masks : Fin k → BitString n) (guess : BitString k) (hk : 1 ≤ k) :
@@ -625,37 +691,15 @@ private theorem exists_glLocalWordCircuit (φ : extSignature.Hom σ)
   let rOf (i : Fin n) (j : Fin (2 ^ k - 1)) : BitString n :=
     Pi.single i 1 + ∑ t ∈ (e j).val, masks t
   let gOf (j : Fin (2 ^ k - 1)) : Bool := ∑ t ∈ (e j).val, guess t
-  let wire (i : Fin n) (j : Fin (2 ^ k - 1)) : Fin (m + n) → Fin (m + (1 + 1)) :=
-    Fin.addCases (fun a => Fin.castAdd (1 + 1) a)
-      (fun b => if rOf i j b then Fin.natAdd m (1 : Fin (1 + 1))
-        else Fin.natAdd m (0 : Fin (1 + 1)))
   let voteCirc (i : Fin n) (j : Fin (2 ^ k - 1)) : Circuit σ (m + (1 + 1)) 1 :=
-    (negIfExt φ (gOf j)).comp (C.comp (Circuit.wiring σ (wire i j)))
+    glVoteCirc φ C (rOf i j) (gOf j)
   let majGate : Circuit σ (2 ^ k - 1) 1 :=
     (Circuit.oneGate (σ := extSignature) (.gate (2 ^ k - 1)) id).mapOp φ
   let coordCore (i : Fin n) : Circuit σ (m + (1 + 1)) 1 :=
     majGate.comp (Circuit.pi (voteCirc i))
   let W : Circuit σ m n := (Circuit.pi coordCore).comp (constBankExt φ m)
   refine ⟨W, fun ctx i => ?_, ?_, ?_⟩
-  · have hvote (j : Fin (2 ^ k - 1)) :
-        (voteCirc i j).eval I ((constBankExt φ m).eval I ctx) 0 =
-          vote (fun r => C.eval I (Fin.append ctx r) 0) masks guess i (e j).val := by
-      have harg : (Circuit.wiring σ (wire i j)).eval I ((constBankExt φ m).eval I ctx) =
-          Fin.append ctx (rOf i j) := by
-        funext idx
-        induction idx using Fin.addCases with
-        | left a =>
-          simp only [Circuit.eval_wiring, Function.comp_apply, wire, Fin.addCases_left,
-            Fin.append_left, eval_constBankExt_left]
-        | right b =>
-          simp only [Circuit.eval_wiring, Function.comp_apply, wire, Fin.addCases_right,
-            Fin.append_right]
-          cases hb : rOf i j b
-          · simp only [Bool.false_eq_true, ↓reduceIte, eval_constBankExt_false]
-          · simp only [↓reduceIte, eval_constBankExt_true]
-      simp only [voteCirc, Circuit.eval_comp, eval_negIfExt, harg, vote, rOf, gOf]
-      exact Bool.xor_comm _ _
-    have hodd : ∃ q, 2 ^ k - 1 = 2 * q + 1 := by
+  · have hodd : ∃ q, 2 ^ k - 1 = 2 * q + 1 := by
       refine ⟨2 ^ (k - 1) - 1, ?_⟩
       have hpow : 2 ^ k = 2 * 2 ^ (k - 1) := by
         conv_lhs => rw [← Nat.sub_add_cancel hk, pow_succ, mul_comm]
@@ -668,59 +712,35 @@ private theorem exists_glLocalWordCircuit (φ : extSignature.Hom σ)
     have hW_eval : W.eval I ctx i =
         Cslib.strictMajority (2 ^ k - 1) (fun j =>
           vote (fun r => C.eval I (Fin.append ctx r) 0) masks guess i (e j).val) := by
-      simp only [W, Circuit.eval_comp, Circuit.eval_pi, coordCore, majGate,
+      simp only [W, Circuit.eval_comp, Circuit.eval_pi, coordCore, majGate, voteCirc,
         Circuit.eval_mapOp (I := extInterpretation Cslib.majority), Circuit.eval_oneGate,
-        extInterpretation_gate, id_eq, hvote, hmaj]
+        extInterpretation_gate, id_eq, eval_glVoteCirc, vote, rOf, gOf, hmaj]
     rw [hW_eval, Cslib.strictMajority_eq_strictMajorityOn, candidate,
-      BitString.strictMajorityOn, BitString.strictMajorityOn]
-    rw [card_nonemptySubsets, card_univ, Fintype.card_fin]
+      BitString.strictMajorityOn, BitString.strictMajorityOn, card_nonemptySubsets, card_univ,
+      Fintype.card_fin]
     congr 2
-    have hbij :
-        (univ.filter fun j : Fin (2 ^ k - 1) =>
-          vote (fun r => C.eval I (Fin.append ctx r) 0) masks guess i (e j).val = true).card =
-        ((nonemptySubsets k).filter fun s =>
-          vote (fun r => C.eval I (Fin.append ctx r) 0) masks guess i s = true).card := by
-      refine Finset.card_bij (fun j _ => (e j).val) (fun j hj => ?_) (fun j₁ _ j₂ _ h => ?_)
-        (fun s hs => ?_)
-      · simp only [mem_filter, mem_univ, true_and] at hj ⊢
-        exact ⟨(e j).property, hj⟩
-      · exact e.injective (Subtype.ext h)
-      · simp only [mem_filter] at hs
-        refine ⟨e.symm ⟨s, hs.1⟩, ?_, by simp⟩
-        simp only [mem_filter, mem_univ, true_and, Equiv.apply_symm_apply, hs.2]
-    exact hbij
-  · have hsz_vote (i : Fin n) (j : Fin (2 ^ k - 1)) : (voteCirc i j).size ≤ C.size + 1 := by
-      have h1 := size_negIfExt_le φ (gOf j)
-      simp only [voteCirc, Circuit.size_comp, Circuit.size_wiring, Nat.zero_add]
-      omega
-    have hsz_coord (i : Fin n) : (coordCore i).size ≤ (2 ^ k - 1) * (C.size + 1) + 1 := by
+    refine Finset.card_bij (fun j _ => (e j).val) (fun j hj => ?_) (fun _ _ _ _ h => ?_)
+      (fun s hs => ?_)
+    · simp only [mem_filter, mem_univ, true_and] at hj ⊢
+      exact ⟨(e j).property, hj⟩
+    · exact e.injective (Subtype.ext h)
+    · simp only [mem_filter] at hs
+      refine ⟨e.symm ⟨s, hs.1⟩, ?_, by simp⟩
+      simp only [mem_filter, mem_univ, true_and, Equiv.apply_symm_apply, hs.2]
+  · have hsz_coord (i : Fin n) : (coordCore i).size ≤ (2 ^ k - 1) * (C.size + 1) + 1 := by
       simp only [coordCore, Circuit.size_comp, Circuit.size_pi, majGate, Circuit.size_mapOp,
         Circuit.size_oneGate]
-      have hsum : ∑ j : Fin (2 ^ k - 1), (voteCirc i j).size ≤
-          (2 ^ k - 1) * (C.size + 1) := by
-        calc ∑ j : Fin (2 ^ k - 1), (voteCirc i j).size
-            ≤ ∑ _j : Fin (2 ^ k - 1), (C.size + 1) := sum_le_sum fun j _ => hsz_vote i j
-          _ = (2 ^ k - 1) * (C.size + 1) := by
-              rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+      have hsum : ∑ j : Fin (2 ^ k - 1), (voteCirc i j).size ≤ (2 ^ k - 1) * (C.size + 1) :=
+        (sum_le_sum fun j _ => size_glVoteCirc_le φ C (rOf i j) (gOf j)).trans_eq (by simp)
       omega
     simp only [W, Circuit.size_comp, Circuit.size_pi, size_constBankExt]
-    have hsum : ∑ i : Fin n, (coordCore i).size ≤ n * ((2 ^ k - 1) * (C.size + 1) + 1) := by
-      calc ∑ i : Fin n, (coordCore i).size
-          ≤ ∑ _i : Fin n, ((2 ^ k - 1) * (C.size + 1) + 1) := sum_le_sum fun i _ => hsz_coord i
-        _ = n * ((2 ^ k - 1) * (C.size + 1) + 1) := by
-            rw [sum_const, card_univ, Fintype.card_fin, smul_eq_mul]
+    have hsum : ∑ i : Fin n, (coordCore i).size ≤ n * ((2 ^ k - 1) * (C.size + 1) + 1) :=
+      (sum_le_sum fun i _ => hsz_coord i).trans_eq (by simp)
     omega
-  · have hd_vote (i : Fin n) (j : Fin (2 ^ k - 1)) : (voteCirc i j).depth ≤ C.depth + 1 := by
-      have h1 := Circuit.depth_comp_le (negIfExt φ (gOf j)) (C.comp (Circuit.wiring σ (wire i j)))
-      have h2 := Circuit.depth_comp_le C (Circuit.wiring σ (wire i j))
-      have h3 := depth_negIfExt_le φ (gOf j)
-      rw [Circuit.depth_wiring] at h2
-      dsimp only [voteCirc]
-      omega
-    have hd_coord (i : Fin n) : (coordCore i).depth ≤ C.depth + 2 := by
+  · have hd_coord (i : Fin n) : (coordCore i).depth ≤ C.depth + 2 := by
       have h1 := Circuit.depth_comp_le majGate (Circuit.pi (voteCirc i))
       have h2 : majGate.depth = 1 := by simp [majGate]
-      have h3 := Circuit.depth_pi_le (voteCirc i) (hd_vote i)
+      have h3 := Circuit.depth_pi_le (voteCirc i) fun j => depth_glVoteCirc_le φ C (rOf i j) (gOf j)
       dsimp only [coordCore]
       omega
     have h1 := Circuit.depth_comp_le (Circuit.pi coordCore) (constBankExt φ m)
@@ -884,37 +904,24 @@ private theorem exists_glInverter_general (φ : extSignature.Hom σ)
   nlinarith
 
 open scoped Classical in
-/-- **Constant-depth local Goldreich–Levin word circuit and hardcore inverter**
-[GoldreichLevin1989]: over any basis extending `Unbounded.extSignature` with majority gates:
-1. Any predictor circuit `C : Circuit σ (m + n) 1` compiles with fixed `masks` and `guess`
-   (`1 ≤ k`) to an `n`-output word circuit `W : Circuit σ m n` computing `candidate` with
-   `W.size ≤ 2 + n * ((2 ^ k - 1) * (C.size + 1) + 1)` and `W.depth ≤ C.depth + 3`
-   (counting all gates including constants and negations).
-2. Any circuit `C` predicting `x ⬝ᵥ r` from `(f x, r)` with advantage `ε ∈ (0, 1 / 2]` yields an
-   inverter `Inv : Circuit σ m n` of depth at most `C.depth + 3` and size at most
-   `2 + n * ((2 ^ k - 1) * (C.size + 1) + 1)` recovering `x` on at least an
-   `ε ^ 3 / (10 * n)` fraction of inputs. -/
-theorem exists_glLocalWordCircuit_and_inverter {σ : Signature} {I : Interpretation σ Bool}
-    (φ : extSignature.Hom σ) [φ.Preserves (extInterpretation Cslib.majority) I] :
-    (∀ {m n k : ℕ} (C : Cslib.Circuits.Circuit σ (m + n) 1)
-      (masks : Fin k → BitString n) (guess : BitString k), 1 ≤ k →
-      ∃ W : Cslib.Circuits.Circuit σ m n,
-        (∀ ctx i, W.eval I ctx i =
-          candidate (fun r => C.eval I (Fin.append ctx r) 0) masks guess i) ∧
-        W.size ≤ 2 + n * ((2 ^ k - 1) * (C.size + 1) + 1) ∧
-        W.depth ≤ C.depth + 3) ∧
-    ∀ {m n : ℕ}, 1 ≤ n → ∀ (f : BitString n → BitString m)
-      (C : Cslib.Circuits.Circuit σ (m + n) 1) {ε : ℝ}, 0 < ε → ε ≤ 1 / 2 →
-      1 / 2 + ε ≤ ((univ.filter fun p : BitString n × BitString n =>
-          C.eval I (Fin.append (f p.fst) p.snd) 0 = (p.fst ⬝ᵥ p.snd)).card : ℝ) /
-            (2 : ℝ) ^ (2 * n) →
-      let k := Nat.clog 2 (Nat.ceil (2 * (n : ℝ) / ε ^ 2) + 1)
-      ∃ Inv : Cslib.Circuits.Circuit σ m n, Inv.depth ≤ C.depth + 3 ∧
-        Inv.size ≤ 2 + n * ((2 ^ k - 1) * (C.size + 1) + 1) ∧
-        ε ^ 3 / (10 * (n : ℝ)) ≤
-          ((univ.filter fun x => Inv.eval I (f x) = x).card : ℝ) / (2 : ℝ) ^ n := by
-  refine ⟨fun C masks guess hk => exists_glLocalWordCircuit (I := I) φ C masks guess hk,
-      fun {m n} hn f C {ε} hε0 hε1 hagree => ?_⟩
+/-- **Constant-depth local Goldreich–Levin hardcore inverter** [GoldreichLevin1989]: over any
+basis extending `Unbounded.extSignature` with majority gates, any circuit `C : Circuit σ (m + n) 1`
+predicting `x ⬝ᵥ r` from `(f x, r)` with advantage `ε ∈ (0, 1 / 2]` yields an inverter
+`Inv : Circuit σ m n` of depth at most `C.depth + 3` (counting all gates including constants and
+negations) and size at most `2 + n * ((2 ^ k - 1) * (C.size + 1) + 1)` recovering `x` on at least
+an `ε ^ 3 / (10 * n)` fraction of inputs. -/
+theorem exists_glLocalInverter {σ : Signature} {I : Interpretation σ Bool}
+    (φ : extSignature.Hom σ) [φ.Preserves (extInterpretation Cslib.majority) I]
+    {m n : ℕ} (hn : 1 ≤ n) (f : BitString n → BitString m)
+    (C : Cslib.Circuits.Circuit σ (m + n) 1) {ε : ℝ} (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 2)
+    (hagree : 1 / 2 + ε ≤ ((univ.filter fun p : BitString n × BitString n =>
+        C.eval I (Fin.append (f p.fst) p.snd) 0 = (p.fst ⬝ᵥ p.snd)).card : ℝ) /
+          (2 : ℝ) ^ (2 * n)) :
+    let k := Nat.clog 2 (Nat.ceil (2 * (n : ℝ) / ε ^ 2) + 1)
+    ∃ Inv : Cslib.Circuits.Circuit σ m n, Inv.depth ≤ C.depth + 3 ∧
+      Inv.size ≤ 2 + n * ((2 ^ k - 1) * (C.size + 1) + 1) ∧
+      ε ^ 3 / (10 * (n : ℝ)) ≤
+        ((univ.filter fun x => Inv.eval I (f x) = x).card : ℝ) / (2 : ℝ) ^ n := by
   rw [two_mul] at hagree
   exact exists_glInverter_general (I := I) φ hn f id C hε0 hε1 hagree
 
@@ -1150,111 +1157,93 @@ theorem exists_constDepth_nw_gl_reconstructor {σ : Signature} {I : Interpretati
 
 end LocalGL
 
-/-! ### Trevisan black-box list reconstruction and Hadamard list-size sandwich -/
+/-! ### Tight Hadamard list-decoding list-size bounds -/
 
-/-- A black-box list reconstructor `Rec` for encoder `Enc` at agreement `1 / 2 + ε` and list size
-`L`: whenever an oracle `w : ι → Bool` agrees with `Enc msg` on at least a `1 / 2 + ε` fraction
-of coordinates, some index `a : Fin L` recovers `Rec w a = msg`. -/
-@[expose] def IsBlackBoxListReconstructor {Msg ι : Type*} [Fintype ι]
-    (Enc : Msg → (ι → Bool)) (ε : ℝ) (L : ℕ) (Rec : (ι → Bool) → Fin L → Msg) : Prop :=
-  ∀ w msg, 1 / 2 + ε ≤ ((univ.filter fun i => w i = Enc msg i).card : ℝ) /
-    (Fintype.card ι : ℝ) → ∃ a : Fin L, Rec w a = msg
-
-/-- Agreement at least `1 / 2 + ε` is equivalent to relative Hamming distance at most `1 / 2 - ε`.
--/
-private theorem half_add_le_agree_iff_hammingDist_le {ι : Type*} [Fintype ι] [Nonempty ι]
-    (c w : ι → Bool) (ε : ℝ) :
-    1 / 2 + ε ≤ ((univ.filter fun i => w i = c i).card : ℝ) / (Fintype.card ι : ℝ) ↔
-      (hammingDist c w : ℝ) ≤ (1 / 2 - ε) * (Fintype.card ι : ℝ) := by
-  have hpos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.2 Fintype.card_pos
-  have hsplit : (hammingDist c w : ℝ) + ((univ.filter fun i => w i = c i).card : ℝ) =
-      (Fintype.card ι : ℝ) := by
-    have hnat : hammingDist c w + (univ.filter fun i => w i = c i).card = Fintype.card ι := by
-      have hs := card_filter_add_card_filter_not (s := (univ : Finset ι)) (fun i => c i ≠ w i)
-      simp only [ne_eq, not_not, card_univ] at hs
-      have heq : (univ.filter fun i => c i = w i) = univ.filter fun i => w i = c i :=
+/-- Agreement `1 / 2 + ε ≤ agreement w x` is equivalent to relative Hamming distance at most
+`1 / 2 - ε` from `BitString.hadamardCode x`. -/
+private theorem half_add_le_agreement_iff_hammingDist_le {n : ℕ}
+    (w : BitString n → Bool) (x : BitString n) (ε : ℝ) :
+    1 / 2 + ε ≤ agreement w x ↔
+      (hammingDist (BitString.hadamardCode x) w : ℝ) ≤
+        (1 / 2 - ε) * (Fintype.card (BitString n) : ℝ) := by
+  have hpos : (0 : ℝ) < (Fintype.card (BitString n) : ℝ) := Nat.cast_pos.2 Fintype.card_pos
+  have hsplit :
+      (hammingDist (BitString.hadamardCode x) w : ℝ) +
+        ((univ.filter fun r : BitString n => w r = x ⬝ᵥ r).card : ℝ) =
+      (Fintype.card (BitString n) : ℝ) := by
+    have hnat : hammingDist (BitString.hadamardCode x) w +
+        (univ.filter fun r : BitString n => w r = x ⬝ᵥ r).card = Fintype.card (BitString n) := by
+      have hs := card_filter_add_card_filter_not
+        (s := (univ : Finset (BitString n))) (fun r => BitString.hadamardCode x r ≠ w r)
+      simp only [ne_eq, not_not, card_univ, BitString.hadamardCode_apply] at hs
+      have heq : (univ.filter fun r : BitString n => x ⬝ᵥ r = w r) =
+          univ.filter fun r : BitString n => w r = x ⬝ᵥ r :=
         filter_congr fun _ _ => eq_comm
       rw [heq] at hs
       exact hs
     exact_mod_cast hnat
-  rw [le_div_iff₀ hpos]
+  rw [agreement_eq_card_div, show ((2 : ℝ) ^ n) = (Fintype.card (BitString n) : ℝ) by simp,
+    le_div_iff₀ hpos]
   constructor <;> intro h <;> linarith
 
-/-- Universe-polymorphic equivalence between black-box list reconstruction and combinatorial
-`(1 / 2 - ε, L)`-list-decodability (valid for all `L : ℕ`, including `L = 0`). -/
-private theorem blackBoxListReconstructor_iff_isListDecodable
-    {Msg ι : Type*} [Finite Msg] [Nonempty Msg] [Fintype ι] [Nonempty ι]
-    {Enc : Msg → (ι → Bool)} (hEnc : Function.Injective Enc) {ε : ℝ} (L : ℕ) :
-    (∃ Rec, IsBlackBoxListReconstructor Enc ε L Rec) ↔
-      Code.IsListDecodable (Set.range Enc) (1 / 2 - ε) L := by
-  rw [Code.isListDecodable_range_iff_exists_listCode hEnc]
-  constructor
-  · rintro ⟨Rec, hRec⟩
-    refine ⟨⟨Enc, Rec⟩, rfl, fun x w hdist => ?_⟩
-    exact hRec w x ((half_add_le_agree_iff_hammingDist_le (Enc x) w ε).2 hdist)
-  · rintro ⟨C, rfl, hC⟩
-    refine ⟨C.decode, fun w msg hagree => ?_⟩
-    exact hC msg w ((half_add_le_agree_iff_hammingDist_le (C.encode msg) w ε).1 hagree)
+/-- **Combinatorial Hadamard list-decoding upper bound** [GoldreichLevin1989], [Trevisan2001]:
+for every `n` and `0 < ε < 1 / 2`, the Hadamard code is
+`(1 / 2 - ε, ⌈1 / (4 * ε ^ 2)⌉ - 1)`-list-decodable. -/
+theorem hadamardCode_isListDecodable_ceil_sub_one {n : ℕ} {ε : ℝ}
+    (hε0 : 0 < ε) (hεhalf : ε < 1 / 2) :
+    Code.IsListDecodable (Set.range (BitString.hadamardCode (ι := Fin n)))
+      (1 / 2 - ε) (Nat.ceil (1 / (4 * ε ^ 2)) - 1) := by
+  classical
+  intro w
+  let T : Finset (BitString n) := univ.filter fun x => 1 / 2 + ε ≤ agreement w x
+  have hsub : {c ∈ Set.range (BitString.hadamardCode (ι := Fin n)) |
+      (hammingDist c w : ℝ) ≤ (1 / 2 - ε) * Fintype.card (BitString n)} ⊆
+      ((T.image BitString.hadamardCode : Finset (BitString n → Bool)) :
+        Set (BitString n → Bool)) := by
+    rintro _ ⟨⟨x, rfl⟩, hdist⟩
+    refine mem_coe.2 (mem_image.2 ⟨x, mem_filter.2 ⟨mem_univ x, ?_⟩, rfl⟩)
+    exact (half_add_le_agreement_iff_hammingDist_le w x ε).2 hdist
+  have hT_le := card_filter_agreement_ge_le_ceil_sub_one w hε0 hεhalf
+  refine (Set.encard_le_encard hsub).trans ?_
+  rw [Set.encard_coe_eq_coe_finsetCard, Nat.cast_le]
+  exact card_image_le.trans hT_le
 
-open scoped Classical in
-/-- **Trevisan's two-way black-box list reconstruction equivalence and Hadamard list-size sandwich**
-[Trevisan2001]:
-1. For any injective encoder `Enc : Msg → (ι → Bool)` on finite nonempty types, `0 < ε < 1 / 2`,
-   and every `L : ℕ` (including `L = 0`), existence of a black-box list reconstructor of list size
-   `L` is equivalent to combinatorial `(1 / 2 - ε, L)`-list-decodability of `Set.range Enc`.
-2. For the Hadamard code `x ↦ (r ↦ x ⬝ᵥ r)` with `0 < ε ≤ 1 / 4` and
-   `⌊1 / (8 * ε ^ 2) + 1 / 2⌋ ≤ n`, there exists a black-box list reconstructor of list size
-   `⌈1 / (4 * ε ^ 2)⌉ - 1`, and every black-box list reconstructor requires list size at least
-   `max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1)`. -/
-theorem blackBoxListReconstructor_iff_and_hadamard_sandwich :
-    (∀ {Msg ι : Type*} [Fintype Msg] [Nonempty Msg] [Fintype ι] [Nonempty ι]
-      {Enc : Msg → (ι → Bool)}, Function.Injective Enc → ∀ {ε : ℝ}, 0 < ε → ε < 1 / 2 → ∀ L,
-      (∃ Rec, IsBlackBoxListReconstructor Enc ε L Rec) ↔
-        Code.IsListDecodable (Set.range Enc) (1 / 2 - ε) L) ∧
-    ∀ {n : ℕ} {ε : ℝ}, 0 < ε → ε ≤ 1 / 4 → Nat.floor (1 / (8 * ε ^ 2) + 1 / 2) ≤ n →
-      (∃ Rec, IsBlackBoxListReconstructor (fun x r : BitString n => x ⬝ᵥ r) ε
-        (Nat.ceil (1 / (4 * ε ^ 2)) - 1) Rec) ∧
-      ∀ {L : ℕ} (Rec : (BitString n → Bool) → Fin L → BitString n),
-        IsBlackBoxListReconstructor (fun x r : BitString n => x ⬝ᵥ r) ε L Rec →
-        max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1) ≤ L := by
-  refine ⟨fun {Msg ι} _ _ _ _ {Enc} hEnc {ε} _ _ L =>
-      blackBoxListReconstructor_iff_isListDecodable hEnc L,
-      fun {n ε} hε0 hε1 hn => ⟨?_, fun {L} Rec hRec => ?_⟩⟩
-  · have hεhalf : ε < 1 / 2 := by linarith
-    have hinj : Function.Injective (fun x r : BitString n => x ⬝ᵥ r) :=
-      BitString.hadamardCode_injective
-    rw [blackBoxListReconstructor_iff_isListDecodable hinj]
-    intro w
-    let T : Finset (BitString n) := univ.filter fun x => 1 / 2 + ε ≤ agreement w x
-    have hsub : {c ∈ Set.range (fun x r : BitString n => x ⬝ᵥ r) |
-        (hammingDist c w : ℝ) ≤ (1 / 2 - ε) * Fintype.card (BitString n)} ⊆
-        ((T.image fun x r => x ⬝ᵥ r : Finset (BitString n → Bool)) : Set (BitString n → Bool)) := by
-      rintro _ ⟨⟨x, rfl⟩, hdist⟩
-      refine mem_coe.2 (mem_image.2 ⟨x, mem_filter.2 ⟨mem_univ x, ?_⟩, rfl⟩)
-      have hagree := (half_add_le_agree_iff_hammingDist_le (fun r => x ⬝ᵥ r) w ε).2 hdist
-      simpa only [agreement_eq_card_div, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using hagree
-    have hT_le : T.card ≤ Nat.ceil (1 / (4 * ε ^ 2)) - 1 :=
-      ((agreement_fourier_and_strict_parseval_bounds w hε0).2.2 hεhalf).2
-    refine (Set.encard_le_encard hsub).trans ?_
-    rw [Set.encard_coe_eq_coe_finsetCard, Nat.cast_le]
-    exact card_image_le.trans hT_le
-  · obtain ⟨pred, hpred⟩ := ipBent_unit_exact_and_majority_list_lb.2.2 hε0 hε1 hn
-    have hsub :
-        (univ.filter fun x : BitString n => 1 / 2 + ε ≤ agreement pred x) ⊆
-          (univ : Finset (Fin L)).image (Rec pred) := by
-      intro x hx
-      have hx' : 1 / 2 + ε ≤ agreement pred x := (mem_filter.1 hx).2
-      have hagree : 1 / 2 + ε ≤
-          ((univ.filter fun r : BitString n => pred r = x ⬝ᵥ r).card : ℝ) /
-            (Fintype.card (BitString n) : ℝ) := by
-        simpa only [agreement_eq_card_div, BitString.card, Nat.cast_pow, Nat.cast_ofNat] using hx'
-      obtain ⟨a, ha⟩ := hRec pred x hagree
-      exact mem_image.2 ⟨a, mem_univ a, ha⟩
-    calc max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1)
-        ≤ (univ.filter fun x : BitString n => 1 / 2 + ε ≤ agreement pred x).card := hpred
-      _ ≤ ((univ : Finset (Fin L)).image (Rec pred)).card := card_le_card hsub
-      _ ≤ (univ : Finset (Fin L)).card := card_image_le
-      _ = L := by simp
+/-- **List-code Hadamard upper bound** [GoldreichLevin1989], [Trevisan2001]: for every `n` and
+`0 < ε < 1 / 2`, there exists a `ListCode` encoding via `BitString.hadamardCode` that list decodes
+up to radius `1 / 2 - ε` with list size `⌈1 / (4 * ε ^ 2)⌉ - 1`. -/
+theorem exists_hadamard_listCode_ceil_sub_one {n : ℕ} {ε : ℝ}
+    (hε0 : 0 < ε) (hεhalf : ε < 1 / 2) :
+    ∃ D : ListCode (BitString n) (BitString n) Bool (Nat.ceil (1 / (4 * ε ^ 2)) - 1),
+      D.encode = BitString.hadamardCode ∧ D.ListDecodes (1 / 2 - ε) :=
+  (Code.isListDecodable_range_iff_exists_listCode BitString.hadamardCode_injective).1
+    (hadamardCode_isListDecodable_ceil_sub_one hε0 hεhalf)
+
+/-- **List-code Hadamard lower bound** [Trevisan2001], [ODonnell2014]: for `0 < ε ≤ 1 / 4` and
+`⌊1 / (8 * ε ^ 2) + 1 / 2⌋ ≤ n`, every `ListCode` for `BitString.hadamardCode` that list decodes up
+to radius `1 / 2 - ε` requires list size at least `max 1 (⌊1 / (8 * ε ^ 2)⌋ - 1)`. -/
+theorem le_listSize_of_hadamard_listDecodes {n L : ℕ} {ε : ℝ}
+    (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 4) (hn : Nat.floor (1 / (8 * ε ^ 2) + 1 / 2) ≤ n)
+    (D : ListCode (BitString n) (BitString n) Bool L)
+    (henc : D.encode = BitString.hadamardCode) (hdec : D.ListDecodes (1 / 2 - ε)) :
+    max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1) ≤ L := by
+  classical
+  obtain ⟨pred, hpred⟩ := exists_majority_agreement_list_lb hε0 hε1 hn
+  have hsub :
+      (univ.filter fun x : BitString n => 1 / 2 + ε ≤ agreement pred x) ⊆
+        (univ : Finset (Fin L)).image (D.decode pred) := by
+    intro x hx
+    have hx' : 1 / 2 + ε ≤ agreement pred x := (mem_filter.1 hx).2
+    have hdist : (hammingDist (D.encode x) pred : ℝ) ≤
+        (1 / 2 - ε) * (Fintype.card (BitString n) : ℝ) := by
+      rw [henc]
+      exact (half_add_le_agreement_iff_hammingDist_le pred x ε).1 hx'
+    obtain ⟨a, ha⟩ := hdec x pred hdist
+    exact mem_image.2 ⟨a, mem_univ a, ha⟩
+  calc max 1 (Nat.floor (1 / (8 * ε ^ 2)) - 1)
+      ≤ (univ.filter fun x : BitString n => 1 / 2 + ε ≤ agreement pred x).card := hpred
+    _ ≤ ((univ : Finset (Fin L)).image (D.decode pred)).card := card_le_card hsub
+    _ ≤ (univ : Finset (Fin L)).card := card_image_le
+    _ = L := by simp
 
 end Cslib.Circuits.Boolean
 
