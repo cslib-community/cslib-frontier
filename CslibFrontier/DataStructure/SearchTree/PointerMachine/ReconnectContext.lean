@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Context
-public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Child
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Reconnect
-public import CslibFrontier.Computability.PointerMachine.Frame
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.Child
 
 /-!
 # Reconnecting a subtree within its complete tree
@@ -46,68 +45,89 @@ structure ReconnectResult (s : State M (layout extra regs)) (cs : List (Frame M 
   payload : ∀ (a : ℕ) (f : Fin (extra + 1)), (t.heap[a]?).map (fun n => n.data f) =
     (s.heap[a]?).map (fun n => n.data f)
 
-private theorem payload_frame {s t : State M (layout extra regs)} {time : ℕ}
-    (run : Executes reconnect s t time) (a : ℕ) (f : Fin (extra + 1)) :
-    (t.heap[a]?).map (fun n => n.data f) = (s.heap[a]?).map (fun n => n.data f) := by
-  obtain ⟨n, run, _, _⟩ := run
-  exact run.data_frame f (by simp [reconnect, Instr.WritesData]) a
-
-private theorem reconnect_below (right : Bool)
+/-- Lift root-case and child-case reconnection step theorems to whole-tree `ReconnectResult`
+preservation, parameterized by an execution predicate `P` on the resulting state. -/
+theorem reconnect_context_of_steps {P : State M (layout extra regs) → Prop}
     (h : List (Record M (layout extra regs))) (s : State M (layout extra regs))
-    (cs : List (Frame M extra)) (label : Label M extra)
-    (old new sibling : BinaryTree (Label M extra))
-    (rep : Represents h none (plug cs (nodeAt right label old sibling)))
-    (distinct : AddressesDistinct (plug cs (nodeAt right label old sibling)))
-    (newRep : Represents s.heap (some label.address) new)
-    (newDistinct : AddressesDistinct new) (same : addresses new = addresses old)
+    (cs : List (Frame M extra)) (old new : BinaryTree (Label M extra))
+    (rep : Represents h none (plug cs old)) (distinct : AddressesDistinct (plug cs old))
+    (newRep : Represents s.heap (contextParent cs) new) (newDistinct : AddressesDistinct new)
+    (same : addresses new = addresses old)
     (frame : ∀ a, a ∉ addresses old → s.heap[a]? = h[a]?)
     (oldNonempty : old ≠ .nil) (newNonempty : new ≠ .nil)
-    (pc : s.pc = 0) (cursor : s.ptr 0 = root new) (saved : s.ptr 6 = root old)
-    (rootReg : s.ptr 1 = root (plug cs (nodeAt right label old sibling))) :
-    ∃ t, Executes reconnect s t 7 ∧
-      ReconnectResult s cs (nodeAt right label new sibling) t := by
-  have localRep := ((represents_plug_iff h cs _).mp rep).1
-  have localDistinct := AddressesDistinct.focus (cs := cs) distinct
-  obtain ⟨_, _, no, _, dis⟩ := (nodeAt_distinct_iff ..).mp localDistinct
-  let par : Record M (layout extra regs) :=
-    record (if right then root sibling else root old)
-      (if right then root old else root sibling) (contextParent cs) label
-  have parentRead : s.heap[label.address]? = some par := by
-    rw [frame _ no]
-    cases right <;> exact localRep.1
-  have oldRootNe : root sibling ≠ root old := by
-    cases old with
-    | nil => exact (oldNonempty rfl).elim
-    | node o l r =>
-      cases sibling with
-      | nil => simp [root]
-      | node b bl br =>
-        exact fun eq => Finset.disjoint_left.mp dis (Finset.mem_insert_self _ _)
-          (Option.some.inj eq ▸ Finset.mem_insert_self _ _)
+    (cursor : s.ptr 0 = root new) (saved : s.ptr 6 = root old)
+    (rootReg : s.ptr 1 = root (plug cs old))
+    (onRoot : ∀ node, s.deref 0 = some node → node.ptr 2 = none →
+      ∃ t, P t ∧ t.heap = s.heap ∧ t.data = s.data ∧ t.ptr 1 = s.ptr 0 ∧
+        ∀ i, i ≠ 1 → i ≠ 2 → i ≠ 5 → t.ptr i = s.ptr i)
+    (onChild : ∀ node par a, s.deref 0 = some node → node.ptr 2 = some a →
+      s.heap[a]? = some par → (par.ptr 0 = s.ptr 6 ∨ par.ptr 1 = s.ptr 6) →
+      ∃ t, ∃ field : Fin 3, P t ∧ (field = 0 ∨ field = 1) ∧ par.ptr field = s.ptr 6 ∧
+        t.heap = s.heap.modify a
+          (fun r => { r with ptr := Function.update r.ptr field (s.ptr 0) }) ∧
+        t.data = s.data ∧ ∀ i, i ≠ 2 → i ≠ 3 → i ≠ 5 → t.ptr i = s.ptr i) :
+    ∃ t, P t ∧ ReconnectResult s cs new t := by
   cases new with
   | nil => exact (newNonempty rfl).elim
   | node a l r =>
-    have read : s.deref 0 = some (record (root l) (root r) (some label.address) a) := by
+    have read : s.deref 0 = some (record (root l) (root r) (contextParent cs) a) := by
       simpa [State.deref, cursor, root] using newRep.1
-    have attached : par.ptr 0 = s.ptr 6 ∨ par.ptr 1 = s.ptr 6 := by
-      cases right <;> simp [par, record, saved]
-    obtain ⟨t, field, run, choice, selected, heap, data, ptr⟩ :=
-      reconnect_child s _ par label.address pc read rfl parentRead attached
-    have selectedField : field = if right then 1 else 0 := by
-      rcases choice with rfl | rfl <;> cases right <;> simp_all [par, record]
-    obtain ⟨parentRep, parentDistinct, exterior⟩ := replaceChild right h s.heap label old
-      (.node a l r) sibling (contextParent cs) localRep localDistinct newRep newDistinct
-      (by simpa only [same] using no) (by simpa only [same] using dis) frame
-    have complete : Represents t.heap none
-        (plug cs (nodeAt right label (.node a l r) sibling)) := by
-      rw [heap, selectedField, cursor]
-      exact rep.plug_of_frame distinct parentRep (by cases right <;> rfl) exterior
-    have wholeDistinct := distinct.plug parentDistinct (by simp only [nodeAt_addresses, same])
-    refine ⟨t, run, ⟨complete, wholeDistinct, ?_, ptr 0 (by simp [layout]) (by simp [layout])
-      (by simp [layout]), data, by simp [heap], fun i _ h2 h3 h5 => ptr i h2 h3 h5,
-      payload_frame run⟩⟩
-    rw [ptr 1 (by simp [layout]) (by simp [layout]) (by simp [layout]), rootReg]
-    exact root_plug_congr cs (by cases right <;> rfl)
+    cases cs with
+    | nil =>
+      obtain ⟨t, run, heap, data, rt, ptr⟩ := onRoot _ read rfl
+      exact ⟨t, run, by simpa only [heap, plug, contextParent] using newRep, newDistinct,
+        rt.trans cursor, ptr 0 (by simp [layout]) (by simp [layout]) (by simp [layout]),
+        data, by rw [heap], fun i h1 h2 _ h5 => ptr i h1 h2 h5, fun _ _ => by rw [heap]⟩
+    | cons f cs =>
+      have ⟨right, label, sibling, hplug, hpar⟩ :
+          ∃ (right : Bool) (label : Label M extra) (sibling : BinaryTree (Label M extra)),
+            (∀ t, plug (f :: cs) t = plug cs (nodeAt right label t sibling)) ∧
+            contextParent (f :: cs) = some label.address := by
+        cases f with
+        | left label sibling => exact ⟨false, label, sibling, fun _ => rfl, rfl⟩
+        | right sibling label => exact ⟨true, label, sibling, fun _ => rfl, rfl⟩
+      rw [hpar] at newRep read
+      rw [hplug] at rep distinct rootReg
+      have localRep := ((represents_plug_iff h cs _).mp rep).1
+      have localDistinct := AddressesDistinct.focus (cs := cs) distinct
+      obtain ⟨_, _, no, _, dis⟩ := (nodeAt_distinct_iff ..).mp localDistinct
+      let par : Record M (layout extra regs) :=
+        record (if right then root sibling else root old)
+          (if right then root old else root sibling) (contextParent cs) label
+      have parentRead : s.heap[label.address]? = some par := by
+        rw [frame _ no]
+        cases right <;> exact localRep.1
+      have oldRootNe : root sibling ≠ root old := by
+        cases old with
+        | nil => exact (oldNonempty rfl).elim
+        | node o ol or =>
+          exact fun eq =>
+            Finset.disjoint_left.mp dis (root_mem_addresses rfl) (root_mem_addresses eq)
+      have attached : par.ptr 0 = s.ptr 6 ∨ par.ptr 1 = s.ptr 6 := by
+        cases right <;> simp [par, record, saved]
+      obtain ⟨t, field, run, choice, selected, heap, data, ptr⟩ :=
+        onChild _ par label.address read rfl parentRead attached
+      have selectedField : field = if right then 1 else 0 := by
+        rcases choice with rfl | rfl <;> cases right <;>
+          first | rfl | exact (oldRootNe (by simpa [par, record, saved] using selected)).elim
+      obtain ⟨parentRep, parentDistinct, exterior⟩ := replaceChild right h s.heap label old
+        (.node a l r) sibling (contextParent cs) localRep localDistinct newRep newDistinct
+        (by simpa only [same] using no) (by simpa only [same] using dis) frame
+      have complete : Represents t.heap none
+          (plug cs (nodeAt right label (.node a l r) sibling)) := by
+        rw [heap, selectedField, cursor]
+        exact rep.plug_of_frame distinct parentRep (by cases right <;> rfl) exterior
+      have wholeDistinct := distinct.plug parentDistinct (by simp only [nodeAt_addresses, same])
+      refine ⟨t, run, ⟨hplug _ ▸ complete, hplug _ ▸ wholeDistinct, ?_,
+        ptr 0 (by simp [layout]) (by simp [layout]) (by simp [layout]), data, by simp [heap],
+        fun i _ h2 h3 h5 => ptr i h2 h3 h5, fun b f => ?_⟩⟩
+      · rw [ptr 1 (by simp [layout]) (by simp [layout]) (by simp [layout]), rootReg, hplug]
+        exact root_plug_congr cs (by cases right <;> rfl)
+      · rw [heap]
+        by_cases hb : label.address = b
+        · rw [hb, List.getElem?_modify_eq, Option.map_eq_map, Option.map_map]
+          rfl
+        · rw [List.getElem?_modify_ne _ _ hb]
 
 /-- Reattach a nonempty replacement with the original focus's footprint. Every hypothesis
 about the changed heap is local to the focus; the whole-tree conclusion is proved by the
@@ -123,30 +143,16 @@ theorem reconnect_context (h : List (Record M (layout extra regs)))
     (pc : s.pc = 0) (cursor : s.ptr 0 = root new) (saved : s.ptr 6 = root old)
     (rootReg : s.ptr 1 = root (plug cs old)) :
     ∃ t time, Executes reconnect s t time ∧ time ≤ 7 ∧ ReconnectResult s cs new t := by
-  cases cs with
-  | nil =>
-    cases new with
-    | nil => exact (newNonempty rfl).elim
-    | node a l r =>
-      have read : s.deref 0 = some (record (root l) (root r) none a) := by
-        simpa [State.deref, cursor, root, contextParent] using newRep.1
-      obtain ⟨t, run, heap, data, rt, ptr⟩ := reconnect_root s _ pc read rfl
-      refine ⟨t, 5, run, by simp, ⟨?_, newDistinct, rt.trans cursor, ?_, data,
-        by rw [heap], ?_, payload_frame run⟩⟩
-      · simpa only [heap, plug, contextParent] using newRep
-      · exact ptr 0 (by simp [layout]) (by simp [layout]) (by simp [layout])
-      · exact fun i h1 h2 _ h5 => ptr i h1 h2 h5
-  | cons f cs =>
-    cases f with
-    | left label sibling =>
-      obtain ⟨t, run, result⟩ := reconnect_below false h s cs label old new sibling rep distinct
-        newRep newDistinct same frame oldNonempty newNonempty pc cursor saved rootReg
-      exact ⟨t, 7, run, le_rfl, ⟨result.rep, result.distinct, result.root, result.cursor,
-        result.data, result.size, result.ptr, result.payload⟩⟩
-    | right sibling label =>
-      obtain ⟨t, run, result⟩ := reconnect_below true h s cs label old new sibling rep distinct
-        newRep newDistinct same frame oldNonempty newNonempty pc cursor saved rootReg
-      exact ⟨t, 7, run, le_rfl, ⟨result.rep, result.distinct, result.root, result.cursor,
-        result.data, result.size, result.ptr, result.payload⟩⟩
+  obtain ⟨t, ⟨time, run, bound⟩, result⟩ := reconnect_context_of_steps
+    (P := fun t => ∃ time, Executes reconnect s t time ∧ time ≤ 7)
+    h s cs old new rep distinct newRep newDistinct same frame oldNonempty newNonempty
+    cursor saved rootReg
+    (fun node read parent =>
+      let ⟨t, run, rest⟩ := reconnect_root s node pc read parent
+      ⟨t, ⟨5, run, by decide⟩, rest⟩)
+    (fun node par a read parent lookup attached =>
+      let ⟨t, field, run, rest⟩ := reconnect_child s node par a pc read parent lookup attached
+      ⟨t, field, ⟨7, run, le_rfl⟩, rest⟩)
+  exact ⟨t, time, run, bound, result⟩
 
 end Cslib.DataStructure.SearchTree.PointerMachine
