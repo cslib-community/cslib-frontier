@@ -91,7 +91,7 @@ private theorem CNF.toIneqs_append [DecidableEq V] (φ ψ : CNF V) :
 
 /-- The inequalities of `A.appendShared B` are those of `A` and of `B`, renamed into the shared
 layout `X ⊕ (Y ⊕ Z)`. -/
-private theorem CNF.toIneqs_appendShared [DecidableEq X] [DecidableEq Y] [DecidableEq Z]
+theorem CNF.toIneqs_appendShared [DecidableEq X] [DecidableEq Y] [DecidableEq Z]
     (A : CNF (X ⊕ Y)) (B : CNF (X ⊕ Z)) :
     (A.appendShared B).toIneqs =
       Ineq.relabel (Sum.map id Sum.inl) '' A.toIneqs ∪
@@ -100,21 +100,68 @@ private theorem CNF.toIneqs_appendShared [DecidableEq X] [DecidableEq Y] [Decida
     CNF.toIneqs_relabel (Sum.map_injective.2 ⟨Function.injective_id, Sum.inl_injective⟩),
     CNF.toIneqs_relabel (Sum.map_injective.2 ⟨Function.injective_id, Sum.inr_injective⟩)]
 
-/-- A variable that occurs in a clause only positively has a nonnegative coefficient in the
-inequality of the clause. -/
-private theorem Clause.coeff_toIneq_nonneg [DecidableEq V] {c : Clause V} {v : V}
-    (h : ∀ b, (v, b) ∈ c → b = true) : 0 ≤ c.toIneq.coeff v := by
-  simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
-    Finsupp.finsetSum_apply]
-  refine Finset.sum_nonneg fun l hl => ?_
-  obtain ⟨w, b⟩ := l
-  cases b
-  · by_cases hw : w = v
-    · subst hw
-      exact absurd (h false (List.mem_toFinset.1 hl)) (by simp)
-    · simp [Literal.toIneq, hw]
-  · simp only [Literal.toIneq_true, Ineq.coeff_nonneg, Finsupp.single_apply]
-    split_ifs <;> norm_num
+/-- Every clause of `CNF.clique n k` has shared edge coefficients either all `0` or a single `1`
+at one shared edge variable. -/
+private theorem CNF.coeff_toIneq_clique (n k : ℕ)
+    {c : Clause (Fin (edgeCount n) ⊕ Fin k × Fin n)} (hc : c ∈ CNF.clique n k) :
+    (∀ i, c.toIneq.coeff (.inl i) = 0) ∨
+      ∃ i₀, ∀ i, c.toIneq.coeff (.inl i) = if i = i₀ then 1 else 0 := by
+  have hzero : ∀ {c : Clause (Fin (edgeCount n) ⊕ Fin k × Fin n)},
+      (∀ l ∈ c, ∀ e b, l ≠ (.inl e, b)) → ∀ e, c.toIneq.coeff (.inl e) = 0 := by
+    intro c hc e
+    simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
+      Finsupp.finsetSum_apply]
+    refine Finset.sum_eq_zero fun ⟨v, b⟩ hl => ?_
+    rcases v with e' | w
+    · exact absurd rfl (hc _ (List.mem_toFinset.1 hl) e' b)
+    · cases b <;> simp [Literal.toIneq]
+  rcases CNF.mem_clique.1 hc with ⟨u, rfl⟩ | ⟨u, v, _, i, rfl⟩ | ⟨u, v, _, i, j, hij, rfl⟩
+  · refine Or.inl (hzero fun l hl e b => ?_)
+    simp only [CNF.cliqueMemberClause, List.mem_map] at hl
+    rcases hl with ⟨_, _, rfl⟩
+    simp
+  · refine Or.inl (hzero fun l hl e b => ?_)
+    simp only [CNF.cliqueDistinctClause, List.mem_cons, List.not_mem_nil, or_false] at hl
+    rcases hl with rfl | rfl <;> simp
+  · refine Or.inr ⟨edgeEquiv n (edge hij), fun e => ?_⟩
+    simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
+      Finsupp.finsetSum_apply]
+    rw [Finset.sum_eq_single (.inl (edgeEquiv n (edge hij)), true)]
+    · simp only [Literal.toIneq_true, Ineq.coeff_nonneg, Finsupp.single_apply, Sum.inl.injEq,
+        eq_comm]
+    · intro l hl hne
+      have hlm := List.mem_toFinset.1 hl
+      simp only [CNF.cliqueEdgeClause, List.mem_cons, List.not_mem_nil, or_false] at hlm
+      rcases hlm with rfl | rfl | rfl
+      · simp [Literal.toIneq]
+      · simp [Literal.toIneq]
+      · exact absurd rfl hne
+    · exact fun hnot => absurd (List.mem_toFinset.2 (by simp [CNF.cliqueEdgeClause])) hnot
+
+/-- Every clause inequality of `CNF.clique n k` has nonnegative shared edge coefficients supported
+on at most one shared edge variable. -/
+theorem CNF.clique_toIneqs_unit_monotone (n k : ℕ) :
+    (∀ E ∈ (CNF.clique n k).toIneqs, ∀ i : Fin (edgeCount n), 0 ≤ E.coeff (.inl i)) ∧
+    (∀ E ∈ (CNF.clique n k).toIneqs, ∀ i₁ i₂ : Fin (edgeCount n),
+      E.coeff (.inl i₁) ≠ 0 → E.coeff (.inl i₂) ≠ 0 → i₁ = i₂) := by
+  constructor
+  · rintro _ ⟨c, hc, rfl⟩ i
+    rcases CNF.coeff_toIneq_clique n k hc with h0 | ⟨i₀, hi₀⟩
+    · rw [h0 i]
+    · rw [hi₀ i]
+      split_ifs <;> omega
+  · rintro _ ⟨c, hc, rfl⟩ i₁ i₂ h1 h2
+    rcases CNF.coeff_toIneq_clique n k hc with h0 | ⟨i₀, hi₀⟩
+    · exact absurd (h0 i₁) h1
+    · rw [hi₀ i₁] at h1
+      rw [hi₀ i₂] at h2
+      have e1 : i₁ = i₀ := by
+        by_contra hne
+        simp [hne] at h1
+      have e2 : i₂ = i₀ := by
+        by_contra hne
+        simp [hne] at h2
+      exact e1.trans e2.symm
 
 end Translation
 
@@ -209,10 +256,8 @@ theorem IsProof.exists_separates_cliqueColoring
       C.size ≤ (ls.length * 2 ^ (2 * t) + 1) * 2 ^ (2 * t + 1) ∧
         Separates k r fun x => C.eval Monotone.interpretation x 0 := by
   rw [CNF.cliqueColoring, CNF.toIneqs_appendShared] at h
-  have hpos : ∀ E ∈ (CNF.clique n k).toIneqs, ∀ i, 0 ≤ E.coeff (.inl i) := by
-    rintro _ ⟨d, hd, rfl⟩ i
-    exact Clause.coeff_toIneq_nonneg fun b hb => CNF.eq_true_of_mem_clique hd hb
-  obtain ⟨C, hsize, hU, hV⟩ := h.exists_monotone_circuit_of_abs_coeff_le hc hpos hM
+  obtain ⟨C, hsize, hU, hV⟩ := h.exists_monotone_circuit_of_abs_coeff_le hc
+    (CNF.clique_toIneqs_unit_monotone n k).1 hM
     (by simpa only [Fintype.card_prod, Fintype.card_fin] using ht₂) ht₃
   refine ⟨C, hsize, fun x hx => ?_, fun x hx => ?_⟩
   · obtain ⟨q, hq⟩ := (CNF.exists_eval_clique_iff x).2 hx

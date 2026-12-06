@@ -332,8 +332,6 @@ def cards : List (List Char) → Except String (List Card)
 
 /-! ### Resolving names -/
 
-deriving instance DecidableEq for Element, Branch, Netlist, Probe
-
 /-- A netlist read from text: the circuit, its probes, and the names of its nodes `1, 2, …` and
 of its branches, in order. -/
 structure ParsedNetlist where
