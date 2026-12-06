@@ -8,7 +8,6 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Protocols.UC.Constructions.HelperOT
-import CslibFrontier.Probability.Uniform
 import Mathlib.Data.ZMod.Basic
 
 /-!
@@ -140,6 +139,13 @@ noncomputable def corruptSenderEnv (m₀ m₁ : ZMod 7) (b : Bool) :
     | _ => return false
   | _, _ => return false
 
+private theorem eval_setup_const (f : ZMod 7 → ZMod 7 → Bool → PMF Bool)
+    (hf : ∀ r0 r1 tau, f r0 r1 tau = PMF.pure true) :
+    (PMF.uniformOfFintype (ZMod 7)).bind (fun r0 =>
+      (PMF.uniformOfFintype (ZMod 7)).bind fun r1 =>
+        (PMF.uniformOfFintype Bool).bind fun tau => f r0 r1 tau) = PMF.pure true := by
+  simp only [hf, PMF.bind_const]
+
 /-- Honest execution (`m₀ = 2, m₁ = 5`) succeeds with probability `1` for both choice bits. -/
 theorem honest_zmod7_exec (κ : ℕ) (z : List Bool) :
     (exec (helperOTProtocol (ZMod 7)) (dummyAdversary 3 _ _) ∅
@@ -163,12 +169,7 @@ theorem honest_zmod7_exec (κ : ℕ) (z : List Bool) :
       | simp only [Finset.notMem_empty, Fin.reduceEq, ↓reduceIte, Option.isNone_none, decide_false,
           Bool.false_or, Bool.false_eq_true, map_pure, pure_bind, Machine.closeProgram_map,
           ProbComp.eval_map, StateT.run]
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype (ZMod 7))) (funext fun r0 => ?_))
-      (PMF.bind_const _ _)
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype (ZMod 7))) (funext fun r1 => ?_))
-      (PMF.bind_const _ _)
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun tau => ?_))
-      (PMF.bind_const _ _)
+    refine eval_setup_const _ fun r0 r1 tau => ?_
     cases b <;> cases tau <;>
       simp [OTMessages.select, add_comm]
   exact ⟨hrun false, hrun true⟩
@@ -232,12 +233,7 @@ theorem corrupt_parties_zmod7 (κ : ℕ) (z : List Bool) :
       | simp only [Finset.mem_singleton, Fin.reduceEq, ↓reduceIte, Option.isNone_none,
           Option.map_some, decide_false, Bool.false_or, Bool.false_eq_true, map_pure, pure_bind,
           Machine.closeProgram_map, ProbComp.eval_map, StateT.run]
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype (ZMod 7))) (funext fun r0 => ?_))
-      (PMF.bind_const _ _)
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype (ZMod 7))) (funext fun r1 => ?_))
-      (PMF.bind_const _ _)
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun tau => ?_))
-      (PMF.bind_const _ _)
+    refine eval_setup_const _ fun r0 r1 tau => ?_
     cases tau <;> simp [OTMessages.select]
   · rw [exec_dummyAdversary]
     dsimp only [Machine.run, Machine.link, corruptRouter, routeNet, helperOTProtocol,
@@ -254,12 +250,7 @@ theorem corrupt_parties_zmod7 (κ : ℕ) (z : List Bool) :
           Option.map_some, decide_false, Bool.not_true, Bool.false_or, Bool.or_false,
           Bool.false_eq_true, map_pure, pure_bind, Machine.closeProgram_map, ProbComp.eval_map,
           StateT.run]
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype (ZMod 7))) (funext fun r0 => ?_))
-      (PMF.bind_const _ _)
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype (ZMod 7))) (funext fun r1 => ?_))
-      (PMF.bind_const _ _)
-    refine Eq.trans (congrArg (PMF.bind (PMF.uniformOfFintype Bool)) (funext fun tau => ?_))
-      (PMF.bind_const _ _)
+    refine eval_setup_const _ fun r0 r1 tau => ?_
     cases tau <;> simp [OTMessages.select]
 
 end CslibFrontierTests.Crypto.UCHelperOT
