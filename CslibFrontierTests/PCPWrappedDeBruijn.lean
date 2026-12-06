@@ -35,3 +35,10 @@ set_option linter.hashCommand false in
     [false, true, true, false] &&
   wrappedDeBruijnCorrectionBits 2 3 3 [true, true, false, false] true ==
     [true, true, true, false]
+
+-- The packed successor agrees on an ordinary transition and on the transition to layer zero.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnNeighborWord [true, true] 3 2 [false, true, true, false] true ==
+    [true, true, true, true] &&
+  wrappedDeBruijnNeighborWord [true, true] 3 3 [true, true, false, true] false ==
+    [false, false, true, false]
