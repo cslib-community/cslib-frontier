@@ -141,8 +141,8 @@ theorem fsfe_corrupt_inputs_indistinguishableWithin {n : ℕ} {In Out : Type}
       · cases b with
         | query => simp [SFEState.backdoor, SFEState.status, hs1, hs2, hdel, hab]
         | deliver j =>
-          simp [SFEState.backdoor, SFEState.allSubmitted, hs1, hs2, hdel, hab]
-          cases ha : s₂.aborted <;> simp [hab, ha, hs1, hs2, hdel]
+          cases ha : s₂.aborted <;>
+            simp [SFEState.backdoor, SFEState.allSubmitted, hs1, hs2, hdel, hab, ha]
         | abort => simp [SFEState.backdoor, hs1, hs2, hdel])
     (P κ (z κ))
     (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) (P κ (z κ)))
@@ -219,14 +219,16 @@ private theorem sfeNetworkGame_outputDist_eval {n : ℕ} {In Out : Type} [Decida
     rw [liftNet, queryNet, Machine.liftRightProgram_query]
     erw [Machine.runFrom_query]
     rw [corruptRouter_fsfe_handle_inr_run]
-    simp [SFEState.backdoor, SFEState.allSubmitted, s0, s1]
+    simp only [SFEState.backdoor, SFEState.allSubmitted, s0, s1, Option.isSome_some,
+      implies_true, Bool.not_false]
     rfl
   have hstep2 : R.runFrom (liftNet (queryNet (.inl (iC, .query)))) s1 =
       pure (.inl (some (.output (f x iC))), s1) := by
     rw [liftNet, queryNet, Machine.liftRightProgram_query]
     erw [Machine.runFrom_query]
     rw [corruptRouter_fsfe_handle_inl_run f κ hiC]
-    simp [SFEState.input, SFEState.partyOutput, SFEState.eval?, s1, s0]
+    simp only [SFEState.input, SFEState.partyOutput, SFEState.eval?, s1, s0, Function.update_self,
+      Option.isSome_some, implies_true, ↓reduceIte, ↓reduceDIte, Option.get_some, Option.map_some]
     rfl
   erw [runFrom_liftNet_bind_of_pure R _ hstep1, runFrom_liftNet_bind_of_pure R _ hstep2]
   dsimp only [liftNet]
