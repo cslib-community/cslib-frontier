@@ -70,7 +70,9 @@ early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/check_pr_names.py`, `scripts/check_quality_pass.py` — checking post-`#10911` library PR
 descriptions for the template's standalone `Quality pass:` header, `-`/`*` `Q1`–`Q5` list lines,
 and wrapped answers, with a non-blocking format advisory for other layouts; `policy/review.md`'s
-author-review requirement still applies to every accepted format), including
+author-review requirement still applies to every accepted format, and
+`scripts/check_dead_code.py --pure-imports --base REF` for unused private imports of
+pure-lemma leaf modules), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no

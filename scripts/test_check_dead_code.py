@@ -818,6 +818,27 @@ class ImportAllTests(unittest.TestCase):
             [("CslibFrontier/Sub/CommentOnly.lean", "still_orphaned")],
         )
 
+    def test_all_prefixed_module_comment_does_not_exempt_private_or_pure_import(self) -> None:
+        leaf = "CslibFrontier/Leaf.lean"
+        target = "CslibFrontier/DeadProofs.lean"
+        self.write("allFixture.lean", "module\npublic theorem fixture : True := trivial\n")
+        self.write(leaf, "module\npublic theorem leafProof : True := trivial\n")
+        self.write(target, "module\nimport CslibFrontier.Leaf\n"
+                   "private theorem orphanProof : True := trivial\n"
+                   "public theorem publicProof : True := trivial\n")
+        self.write("CslibFrontierTests/Consumer.lean",
+                   "module\nimport allFixture\nimport all CslibFrontier.Leaf\n"
+                   "-- import all CslibFrontier.DeadProofs\n"
+                   "def «helper-name» : Nat := 0\n")
+        self.assertEqual(cdc.find_import_all_targets(self.root, advisory=True),
+                         {"CslibFrontier.Leaf"})
+        self.assertEqual(
+            [(f.kind, f.name) for f in cdc.scan_tree(
+                self.root, [target], parallel=False, check_pure_imports=True,
+            )],
+            [("pure_import", "CslibFrontier.Leaf"), ("private", "orphanProof")],
+        )
+
     def test_empty_candidates_skips_scan(self) -> None:
         with mock.patch.object(cdc.ccf, "git", side_effect=AssertionError("should not scan")):
             self.assertEqual(cdc.find_import_all_targets(self.root, set()), set())

@@ -139,6 +139,12 @@ _ID_REST = ccf._ID_REST
 _ID_LOOKBEHIND = _ID_REST.replace("!", "").replace("?", "")
 _NAME_RE = ccf.NAME
 
+# Keep the advisory scanner's identifier ranges separate from the blocking parser.
+_ADVISORY_LATIN_LETTERS = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
+_ADVISORY_ID_FIRST = _ID_FIRST + _ADVISORY_LATIN_LETTERS
+_ADVISORY_ID_REST = _ID_REST + _ADVISORY_LATIN_LETTERS
+_ADVISORY_ID_LOOKBEHIND = _ID_LOOKBEHIND + _ADVISORY_LATIN_LETTERS
+
 # Declaration and command modifiers (including `scoped[Namespace]` / `scoped [Namespace]`).
 _SINGLE_MODIFIER = (
     r"(?:public|private|protected|noncomputable|unsafe|partial|nonrec|"
@@ -251,8 +257,9 @@ _IMPORT_LINE_RE = re.compile(
     r"^[ \t]*(?P<pub>public\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?(?P<mod>[A-Za-z0-9_.]+)",
     re.M,
 )
-_IMPORT_ALL_UNANCHORED_RE = re.compile(
-    rf"(?<![\w'.!?`«])import\s+all\s+([{_ID_REST}.]+)"
+_IMPORT_ALL_RE = re.compile(
+    r"^[ \t]*(?:public\s+)?(?:meta\s+)?import\s+all\s+([A-Za-z0-9_.]+)",
+    re.M,
 )
 _MODULE_LINE_RE = re.compile(r"^[ \t]*module\b[^\n]*$", re.M)
 _SHAKE_KEEP_ALL_RE = re.compile(r"--\s*shake:\s*keep-all\b")
@@ -731,9 +738,10 @@ def unused_tactic_imports(
     return findings
 
 
-_PLAIN_IDENT_SEG = rf"[{_ID_FIRST}][{_ID_REST}]*"
+_PLAIN_IDENT_SEG = rf"[{_ADVISORY_ID_FIRST}][{_ADVISORY_ID_REST}]*"
 _PLAIN_DOTTED = rf"{_PLAIN_IDENT_SEG}(?:\.{_PLAIN_IDENT_SEG})*"
 _PLAIN_DOTTED_RE = re.compile(rf"^{_PLAIN_DOTTED}$")
+_ADVISORY_NAME_RE = re.compile(_PLAIN_DOTTED)
 _IDENT_TOKEN_RE = re.compile(_PLAIN_IDENT_SEG)
 _DECL_NAME_BOUNDARY_RE = re.compile(r"(?:\Z|[\s:(\[{⟨⦃]|\.\{)")
 _HEADER_IMPORT_FULL_RE = re.compile(
@@ -1114,7 +1122,7 @@ def _extract_public_namespaces(syntax: str) -> frozenset[str]:
             ):
                 kw = decl_m.group(2)
                 name_pos = _skip_space(rest, decl_m.end())
-                name_m = _NAME_RE.match(rest, name_pos)
+                name_m = _ADVISORY_NAME_RE.match(rest, name_pos)
                 if name_m and _DECL_NAME_BOUNDARY_RE.match(rest, name_m.end()):
                     name = name_m.group(0)
                     if "«" not in name and "_" not in name.split("."):
@@ -1249,7 +1257,7 @@ def classify_pure_lemma_module(
             return None
         mods = set(thm_m.group(1).split())
         name_pos = _skip_space(rest, thm_m.end())
-        name_m = _NAME_RE.match(rest, name_pos)
+        name_m = _ADVISORY_NAME_RE.match(rest, name_pos)
         if not name_m or not _DECL_NAME_BOUNDARY_RE.match(rest, name_m.end()):
             return None
         name = name_m.group(0)
@@ -1441,7 +1449,9 @@ class ModuleIndex:
         pat = self._pattern_cache.get(mod)
         if pat is None:
             alts = "|".join(re.escape(n) for n in (*info.short_names, mod))
-            pat = re.compile(rf"(?<![{_ID_LOOKBEHIND}])(?:{alts})(?![{_ID_REST}])")
+            pat = re.compile(
+                rf"(?<![{_ADVISORY_ID_LOOKBEHIND}])(?:{alts})(?![{_ADVISORY_ID_REST}])"
+            )
             self._pattern_cache[mod] = pat
         return pat
 
@@ -1627,7 +1637,7 @@ def unused_pure_lemma_imports(
     kept = set(kept_fixed)
     droppable: list[str] = []
     for mod in sorted(remaining, key=lambda m: (cand_offsets[m], m)):
-        others = all_imports if mod in kept_fixed else all_imports - {mod}
+        others = all_imports - {mod}
         if _is_pure_import_covered(cand_info[mod], others, module_index, open_tokens):
             droppable.append(mod)
         else:
@@ -1656,42 +1666,44 @@ def unused_pure_lemma_imports(
 
 
 def _extract_import_all_targets(text: str) -> set[str]:
-    """Return module names imported via uncommented `import all` in a Lean module header."""
-    if "import" not in text or "all" not in text:
+    """Return module names imported via uncommented `import all` in the blocking scan."""
+    if "import all" not in text:
         return set()
+    try:
+        _, syntax = masks(text)
+    except ValueError:
+        syntax = text
+    return {m.group(1) for m in _IMPORT_ALL_RE.finditer(syntax)}
+
+
+def _advisory_import_all_targets(text: str) -> set[str]:
+    """Recognize only directives in a parsed module header."""
     for candidate in (text, text.replace("\t", " ")) if "\t" in text else (text,):
         try:
-            _, header_imports = parse_header_details_text(candidate)
+            _, header_imports = parse_header_details_text(candidate, reject_all_prefix=False)
             return {imp.module for imp in header_imports if imp.is_all}
         except AmbiguousHeader:
-            pass
-    if _has_unsafe_lex_syntax(text):
-        syntax = text
-    else:
-        try:
-            _, syntax = masks(text)
-        except ValueError:
-            syntax = text
-    return {m.group(1) for m in _IMPORT_ALL_UNANCHORED_RE.finditer(syntax)}
+            continue
+    return set()
 
 
-def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> set[str]:
-    """Discover module names imported via `import all` anywhere in `root`.
+def find_import_all_targets(
+    root: Path, candidates: set[str] | None = None, *, advisory: bool = False,
+) -> set[str]:
+    """Find exemptions for the blocking scan or the optional pure-import notice.
 
-    When `candidates` is an empty set, returns immediately with zero filesystem scan. Uses `git
-    grep` plus untracked Lean files (plus root-level `*.lean` files) when `root` is a Git
-    repository, falling back to `os.walk` otherwise, and parses module headers via
-    `select_guide.parse_header_details_text` so comments cannot spoof `import all`.
+    Both modes check tracked and untracked Lean files. The advisory also considers root-level
+    modules and parses their headers so that comments do not create exemptions.
     """
     if candidates is not None and not candidates:
         return set()
-    root_lean = [
-        p for p in root.iterdir() if p.is_file() and not p.is_symlink() and p.suffix == ".lean"
-    ]
+    candidate_paths: set[Path] = set()
+    if advisory:
+        candidate_paths.update(p for p in root.iterdir()
+                               if p.is_file() and not p.is_symlink() and p.suffix == ".lean")
     existing_roots = [top for top in IMPORT_ALL_SCAN_ROOTS if (root / top).is_dir()]
-    if not existing_roots and not root_lean:
+    if not existing_roots and not candidate_paths:
         return set()
-    candidate_paths: set[Path] = set(root_lean)
     used_git = False
     if existing_roots and (root / ".git").exists():
         grep = ccf.git(
@@ -1701,8 +1713,12 @@ def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> s
             "-I",
             "-z",
             "-E",
-            r"(^|[^[:alnum:]_'!?])import"
-            r"([[:space:]]+all([[:space:]]|$|--|/-)|[[:space:]]*($|--|/-))",
+            (
+                r"(^|[^[:alnum:]_'!?])import"
+                r"([[:space:]]+all([[:space:]]|$|--|/-)|[[:space:]]*($|--|/-))"
+                if advisory else
+                r"^[[:space:]]*(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+all[[:space:]]+"
+            ),
             "--",
             *[f"{top}/*.lean" for top in existing_roots],
         )
@@ -1732,13 +1748,14 @@ def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> s
                 for fn in filenames:
                     if fn.endswith(".lean"):
                         candidate_paths.add(Path(dirpath) / fn)
+    extract_targets = _advisory_import_all_targets if advisory else _extract_import_all_targets
     targets: set[str] = set()
     for path in candidate_paths:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         if "import" in text and "all" in text:
-            targets |= _extract_import_all_targets(text)
+            targets |= extract_targets(text)
     if candidates is not None:
         return targets & candidates
     return targets
@@ -1892,8 +1909,9 @@ def scan_tree(
     if not rels:
         return []
     if parallel and len(rels) > 64:
-        import_all = (
-            find_import_all_targets(root) if (check_private or check_pure_imports) else set()
+        private_import_all = find_import_all_targets(root) if check_private else set()
+        pure_import_all = (
+            find_import_all_targets(root, advisory=True) if check_pure_imports else set()
         )
         workers = max(1, min(os.cpu_count() or 1, 8))
         pub_map, pure_map = (
@@ -1903,9 +1921,9 @@ def scan_tree(
             (
                 str(root / rel),
                 rel,
-                check_private and _module_name(rel) not in import_all,
+                check_private and _module_name(rel) not in private_import_all,
                 check_imports,
-                check_pure_imports and _module_name(rel) not in import_all,
+                check_pure_imports and _module_name(rel) not in pure_import_all,
             )
             for rel in rels
             if (root / rel).is_file()
@@ -1942,19 +1960,16 @@ def scan_tree(
                 module_index=index,
             )
         )
-    # `import all` exposes both private declarations and private imports to downstream modules.
-    exempt_candidates = {
-        _module_name(f.path) for f in raw_findings if f.kind in ("private", "pure_import")
+    exempt_modules = {
+        kind: find_import_all_targets(
+            root, {_module_name(f.path) for f in raw_findings if f.kind == kind},
+            advisory=(kind == "pure_import"),
+        )
+        for kind in ("private", "pure_import")
     }
-    if exempt_candidates:
-        import_all = find_import_all_targets(root, exempt_candidates)
-        if import_all:
-            raw_findings = [
-                f
-                for f in raw_findings
-                if f.kind not in ("private", "pure_import")
-                or _module_name(f.path) not in import_all
-            ]
+    raw_findings = [
+        f for f in raw_findings if _module_name(f.path) not in exempt_modules.get(f.kind, ())
+    ]
     raw_findings.sort(key=lambda f: (f.path, f.line, f.kind, f.name))
     return raw_findings
 

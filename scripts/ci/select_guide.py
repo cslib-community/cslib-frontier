@@ -229,7 +229,9 @@ class HeaderImport(NamedTuple):
     is_all: bool = False
 
 
-def parse_header_details_text(text: str) -> tuple[bool, list[HeaderImport]]:
+def parse_header_details_text(
+    text: str, *, reject_all_prefix: bool = True,
+) -> tuple[bool, list[HeaderImport]]:
     """Return `(has_module_kw, imports)` parsed from a Lean 4 module header.
 
     Supports Lean's token-based header grammar: optional `module` / `prelude` followed by
@@ -237,6 +239,7 @@ def parse_header_details_text(text: str) -> tuple[bool, list[HeaderImport]]:
     nested `/- ... -/` block comments, full Lean identifier characters (`'`, `!`, `?`, `_`,
     Unicode letters/subscripts), and single-segment `«...»` escapes. Raises `AmbiguousHeader` on
     any unsupported continuation, malformed modifier ordering, or ambiguous quoted component.
+    The guide defaults to rejecting import names beginning with `all` conservatively.
     """
     imports: list[HeaderImport] = []
     pos = 0
@@ -310,7 +313,7 @@ def parse_header_details_text(text: str) -> tuple[bool, list[HeaderImport]]:
         if ended:
             raise AmbiguousHeader("missing module name after import")
         is_all = False
-        if text.startswith("all", cur):
+        if text.startswith("all", cur) and (reject_all_prefix or _read_word(text, cur)[0] == "all"):
             if not _at_token_boundary(text, cur + 3):
                 raise AmbiguousHeader("ambiguous 'all' prefix in import target")
             is_all = True
