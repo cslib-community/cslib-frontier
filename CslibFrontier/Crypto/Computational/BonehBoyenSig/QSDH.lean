@@ -8,17 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
-public import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Size
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Tactic.PolyTime.Init
 
 /-!
 # The `q`-Strong Diffie–Hellman assumption and modulo-`q` polynomial arithmetic
@@ -34,8 +24,8 @@ with the degree-bounded `q`-Strong Diffie–Hellman (`q`-SDH) game and assumptio
   computable modulo-`q` polynomial operations and group evaluation.
 * `Cslib.Crypto.BonehBoyenSig.QSDHInput`, `encQSDHInput`, `QSDHAdversary`: word-level `q`-SDH
   instance bundle and strict-PPT adversary interface.
-* `Cslib.Crypto.BonehBoyenSig.qsdhExperiment`, `qsdhGame`, `QSDHHard`: the `q`-SDH experiment
-  and asymptotic hardness predicate.
+* `Cslib.Crypto.BonehBoyenSig.qsdhGame`, `QSDHHard`: the `q`-SDH experiment and asymptotic
+  hardness predicate.
 
 ## Main results
 
@@ -76,28 +66,28 @@ theorem polyEvalZMod_append (q : ℕ) (cs ds : List ℕ) (x : ZMod q) :
     ring
 
 /-- Single fold step multiplying a little-endian polynomial by `(X + a) mod q`. -/
-@[expose] def polyMulLinearStep (qa : ℕ × ℕ) (st : ℕ × List ℕ) (c : ℕ) : ℕ × List ℕ :=
+private def polyMulLinearStep (qa : ℕ × ℕ) (st : ℕ × List ℕ) (c : ℕ) : ℕ × List ℕ :=
   if qa.1 = 0 then (0, [])
   else (c % qa.1, (st.1 + qa.2 * c) % qa.1 :: st.2)
 
 /-- Multiply a little-endian coefficient list by `(X + a)` modulo `q`. -/
-@[expose] def polyMulLinear (q a : ℕ) (cs : List ℕ) : List ℕ :=
+def polyMulLinear (q a : ℕ) (cs : List ℕ) : List ℕ :=
   if q = 0 ∨ cs.isEmpty then []
   else
     let res := cs.foldl (polyMulLinearStep (q, a)) (0, [])
     (res.1 :: res.2).reverse
 
 /-- Build the little-endian coefficients of `β * ∏ m ∈ msgs, (X + m)` modulo `q`. -/
-@[expose] def polyProd (q β : ℕ) (msgs : List ℕ) : List ℕ :=
+def polyProd (q β : ℕ) (msgs : List ℕ) : List ℕ :=
   msgs.foldl (fun acc m => polyMulLinear q m acc) (if q = 0 then [] else [β % q])
 
 /-- Single synthetic-division step dividing by `(X + m) mod q` from highest degree down. -/
-@[expose] def polyDivLinearStep (qm : ℕ × ℕ) (st : List ℕ × ℕ) (c : ℕ) : List ℕ × ℕ :=
+private def polyDivLinearStep (qm : ℕ × ℕ) (st : List ℕ × ℕ) (c : ℕ) : List ℕ × ℕ :=
   if qm.1 = 0 then ([], 0)
   else (st.2 :: st.1, (c % qm.1 + (qm.1 - (qm.2 * st.2) % qm.1)) % qm.1)
 
 /-- Divide `cs` by `(X + m)` modulo `q`, returning `(quotient, remainder)`. -/
-@[expose] def polyDivLinear (q m : ℕ) (cs : List ℕ) : List ℕ × ℕ :=
+def polyDivLinear (q m : ℕ) (cs : List ℕ) : List ℕ × ℕ :=
   cs.reverse.foldl (polyDivLinearStep (q, m)) ([], 0)
 
 /-! ### Algebraic invariants and bounds -/
@@ -152,7 +142,7 @@ theorem polyEvalZMod_polyMulLinear {q a : ℕ} (hq : 0 < q) (cs : List ℕ) (x :
   · rw [polyMulLinear_foldl_eval hq x cs 0 []]
     simp
 
-theorem polyMulLinear_inv {q a : ℕ} (hq : 0 < q) (cs : List ℕ) :
+private theorem polyMulLinear_inv {q a : ℕ} (hq : 0 < q) (cs : List ℕ) :
     (∀ x ∈ polyMulLinear q a cs, x < q) ∧ (polyMulLinear q a cs).length ≤ cs.length + 1 := by
   unfold polyMulLinear
   split_ifs with h
@@ -166,7 +156,7 @@ theorem polyMulLinear_inv {q a : ℕ} (hq : 0 < q) (cs : List ℕ) :
     · simp only [List.length_reverse, List.length_cons, hinv.2.2, List.length_nil, Nat.zero_add]
       exact le_rfl
 
-theorem polyEvalZMod_polyProd_aux {q : ℕ} (hq : 0 < q) (msgs init : List ℕ) (x : ZMod q) :
+private theorem polyEvalZMod_polyProd_aux {q : ℕ} (hq : 0 < q) (msgs init : List ℕ) (x : ZMod q) :
     polyEvalZMod q (msgs.foldl (fun acc m => polyMulLinear q m acc) init) x =
       (List.map (fun m : ℕ => x + (m : ZMod q)) msgs).prod * polyEvalZMod q init x := by
   induction msgs generalizing init with
@@ -185,7 +175,7 @@ theorem polyEvalZMod_polyProd {q β : ℕ} (hq : 0 < q) (msgs : List ℕ) (x : Z
   simp only [polyEvalZMod_cons, polyEvalZMod_nil, mul_zero, add_zero, ZMod.natCast_mod]
   ring
 
-theorem polyProd_foldl_inv {q : ℕ} (hq : 0 < q) (pre init : List ℕ)
+private theorem polyProd_foldl_inv {q : ℕ} (hq : 0 < q) (pre init : List ℕ)
     (hinit : ∀ x ∈ init, x < q) :
     let res := pre.foldl (fun acc m => polyMulLinear q m acc) init
     (∀ x ∈ res, x < q) ∧ res.length ≤ init.length + pre.length := by
@@ -289,14 +279,6 @@ theorem polyDivLinear_quot_length_le {q m : ℕ} (hq : 0 < q) (cs : List ℕ) :
   simp only [List.length_nil, Nat.zero_add, List.length_reverse] at hi
   exact hi.le
 
-theorem list_map_prod_ne_zero {q : ℕ} [Fact q.Prime] (l : List ℕ) (f : ℕ → ZMod q)
-    (hl : ∀ m ∈ l, f m ≠ 0) : (l.map f).prod ≠ 0 := by
-  induction l with
-  | nil => simp
-  | cons a as ih =>
-    rw [List.map_cons, List.prod_cons]
-    exact mul_ne_zero (hl a (by simp)) (ih fun b hb => hl b (by simp [hb]))
-
 theorem polyDivLinear_polyProd_rem_ne_zero {q β m : ℕ} (hq : q.Prime) (msgs : List ℕ)
     (hβ : (β : ZMod q) ≠ 0) (hm : ∀ m' ∈ msgs, (m' : ZMod q) ≠ (m : ZMod q)) :
     let rem := (polyDivLinear q m (polyProd q β msgs)).2
@@ -307,8 +289,10 @@ theorem polyDivLinear_polyProd_rem_ne_zero {q β m : ℕ} (hq : q.Prime) (msgs :
   rw [polyEvalZMod_polyProd hpos] at heval
   simp only [neg_add_cancel, zero_mul, zero_add] at heval
   have hprod : (msgs.map fun m' : ℕ => -(m : ZMod q) + (m' : ZMod q)).prod ≠ 0 :=
-    list_map_prod_ne_zero msgs _ fun m' hm' hzm =>
-      hm m' hm' (neg_add_eq_zero.mp hzm).symm
+    List.prod_ne_zero fun h0 => by
+      rw [List.mem_map] at h0
+      rcases h0 with ⟨m', hm', hzm⟩
+      exact hm m' hm' (neg_add_eq_zero.mp hzm).symm
   have hrem0 : ((polyDivLinear q m (polyProd q β msgs)).2 : ZMod q) ≠ 0 := by
     rw [← heval]
     exact mul_ne_zero hβ hprod
@@ -323,10 +307,6 @@ theorem polyDivLinear_polyProd_rem_ne_zero {q β m : ℕ} (hq : q.Prime) (msgs :
   exact ⟨hrem_pos, hlt, hcop⟩
 
 /-! ### Polynomial-time certificates for polynomial arithmetic -/
-
-private theorem length_encNat_le_of_lt {x q : ℕ} (hx : x < q) :
-    (encNat x).length ≤ (encNat q).length := by
-  simpa only [encNat_apply, Nat.size_eq_bits_len] using Nat.size_le_size hx.le
 
 private theorem polyMulLinear_state_bound (p : (ℕ × ℕ) × List ℕ) (i : ℕ)
     (_hi : i ≤ p.2.length) :
@@ -363,10 +343,10 @@ private theorem polyMulLinear_state_bound (p : (ℕ × ℕ) × List ℕ) (i : �
   · have hq : 0 < p.1.1 := Nat.pos_of_ne_zero hq0
     have hinv := polyMulLinear_foldl_inv (q := p.1.1) (a := p.1.2) hq (p.2.take i) 0 [] hq
       (fun _ hx => by simp at hx)
-    have hlen1 := length_encNat_le_of_lt hinv.1
+    have hlen1 := length_encNat_mono hinv.1.le
     have hlen2 := length_encList_le encNat
       ((p.2.take i).foldl (polyMulLinearStep p.1) (0, [])).2
-      (fun x hx => length_encNat_le_of_lt (hinv.2.1 x hx))
+      (fun x hx => length_encNat_mono (hinv.2.1 x hx).le)
     have hlen_list : ((p.2.take i).foldl (polyMulLinearStep p.1) (0, [])).2.length ≤
         p.2.length := by
       rw [hinv.2.2, List.length_nil, Nat.zero_add, List.length_take]
@@ -470,7 +450,7 @@ private theorem polyProd_state_bound (p : (ℕ × ℕ) × List ℕ) (i : ℕ) (_
     have hinv := polyProd_foldl_inv hq (p.2.take i) [p.1.2 % p.1.1] (fun x hx => by
       rcases List.mem_singleton.mp hx with rfl
       exact Nat.mod_lt _ hq)
-    have hlen := length_encList_le encNat _ (fun x hx => length_encNat_le_of_lt (hinv.1 x hx))
+    have hlen := length_encList_le encNat _ (fun x hx => length_encNat_mono (hinv.1 x hx).le)
     have hlen_list : ((p.2.take i).foldl (fun acc m => polyMulLinear p.1.1 m acc)
         [p.1.2 % p.1.1]).length ≤ p.2.length + 1 := by
       have hmin : (p.2.take i).length ≤ p.2.length := by
@@ -546,8 +526,8 @@ private theorem polyDivLinear_state_bound (p : (ℕ × ℕ) × List ℕ) (i : �
       (fun _ hx => by simp at hx) hq
     have hlen1 := length_encList_le encNat
       ((p.2.reverse.take i).foldl (polyDivLinearStep p.1) ([], 0)).1
-      (fun x hx => length_encNat_le_of_lt (hinv.1 x hx))
-    have hlen2 := length_encNat_le_of_lt hinv.2.1
+      (fun x hx => length_encNat_mono (hinv.1 x hx).le)
+    have hlen2 := length_encNat_mono hinv.2.1.le
     have hlen_list : ((p.2.reverse.take i).foldl (polyDivLinearStep p.1) ([], 0)).1.length ≤
         p.2.length := by
       rw [hinv.2.2, List.length_nil, Nat.zero_add, List.length_take, List.length_reverse]
@@ -609,34 +589,9 @@ theorem computableInPolyTime_polyDivLinear :
 
 /-! ### Polynomial evaluation in `G₀` from encoded power tables -/
 
-/-- Uniform encoding-length cap on `F.Carrier d`, witnessed by `F.exists_length_encode_le`. -/
-noncomputable def g₀EncodeBound (F : PrimeOrderGroupFamily) (d : F.Desc) : ℕ :=
-  let h := F.exists_length_encode_le
-  h.choose * ((F.encDesc d).length + 1) ^ h.choose_spec.choose
-
-theorem length_encode_le_g₀EncodeBound (F : PrimeOrderGroupFamily) (d : F.Desc)
-    (x : F.Carrier d) :
-    (F.encode d x).length ≤ g₀EncodeBound F d :=
-  F.exists_length_encode_le.choose_spec.choose_spec d x
-
-theorem computableInPolyTime_g₀EncodeBound (F : PrimeOrderGroupFamily) :
-    ComputableInPolyTime (g₀EncodeBound F) F.encDesc encUnary := by
-  unfold g₀EncodeBound
-  have h1 : ComputableInPolyTime (fun d : F.Desc => (F.encDesc d).length)
-      F.encDesc encUnary :=
-    (ComputableInPolyTime.length encBool (encL := encBits)).comp
-      (ComputableInPolyTime.of_eq (f := F.encDesc) (encOut := encBits) fun _ => rfl)
-  have hlen : ComputableInPolyTime (fun d : F.Desc => (F.encDesc d).length + 1)
-      F.encDesc encUnary :=
-    ComputableInPolyTime.unary_add' h1 (ComputableInPolyTime.const 1)
-  have hpow := (ComputableInPolyTime.unary_pow
-    F.exists_length_encode_le.choose_spec.choose).comp hlen
-  exact ComputableInPolyTime.unary_mul'
-    (ComputableInPolyTime.const F.exists_length_encode_le.choose) hpow
-
 /-- Evaluate a little-endian polynomial `cs` in `F.Carrier d` from a table `powers` of encoded
 generator powers `[g₀, x•g₀, x²•g₀, …]`, truncating malformed intermediate lengths above `cap`. -/
-@[expose] def polyEvalG₀ (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
+def polyEvalG₀ (F : PrimeOrderGroupFamily) (cap : ℕ) (d : F.Desc)
     (powers : List (List Bool)) (cs : List ℕ) : List Bool :=
   (cs.zipIdx).foldl
     (fun acc ci =>
@@ -739,21 +694,16 @@ theorem computableInPolyTime_polyEvalG₀ (F : PrimeOrderGroupFamily) :
       (encProd F.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat))))
       encBits := by
   let encIn := encProd F.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat)))
-  have hzero : ComputableInPolyTime (fun d : F.Desc => F.encode d 0) F.encDesc encBits := by
-    have heq : (fun d : F.Desc => F.encode d 0) =
-        fun d => F.smul (d, F.order d, F.encode d (F.generator d)) := by
-      funext d
-      rw [F.smul_encode, ZMod.natCast_self, zero_smul]
-    rw [heq]
-    fun_prop
+  have hzero := F.computableInPolyTime_encode_zero
+    (ComputableInPolyTime.fst F.encDesc
+      (encProd encUnary (encProd (encList encBits) (encList encNat))))
   have hB : PolyBounded
       (fun p : F.Desc × (ℕ × (List (List Bool) × List ℕ)) => (encIn p).length)
       (fun p => max (F.encode p.1 0).length p.2.1) := by
     have h0 : PolyBounded
         (fun p : F.Desc × (ℕ × (List (List Bool) × List ℕ)) => (encIn p).length)
         (fun p => (F.encode p.1 0).length) :=
-      (hzero.comp (ComputableInPolyTime.fst F.encDesc
-        (encProd encUnary (encProd (encList encBits) (encList encNat))))).polyBounded_length
+      hzero.polyBounded_length
     have hcap : PolyBounded
         (fun p : F.Desc × (ℕ × (List (List Bool) × List ℕ)) => (encIn p).length)
         (fun p => p.2.1) :=
@@ -768,8 +718,7 @@ theorem computableInPolyTime_polyEvalG₀ (F : PrimeOrderGroupFamily) :
     (init := fun p => F.encode p.1 0)
     (step := polyEvalG₀Step F)
     (by fun_prop) (by fun_prop)
-    (hzero.comp (ComputableInPolyTime.fst F.encDesc
-      (encProd encUnary (encProd (encList encBits) (encList encNat)))))
+    hzero
     (computableInPolyTime_polyEvalG₀Step F) hB
     (fun p i _ => polyEvalG₀_foldl_length_le F p i)
 
@@ -784,24 +733,9 @@ structure QSDHInput (P : PairingGroupFamily) where
   /-- Encoded companion public element `x • g₁`. -/
   uWord : List Bool
 
-/-- Bit-string encoding of a `q`-SDH challenge instance. -/
-@[expose] def encQSDHInput (P : PairingGroupFamily) : QSDHInput P ↪ List Bool where
-  toFun x := encProd P.G₀.encDesc (encProd (encList encBits) encBits)
-    (x.desc, (x.powers, x.uWord))
-  inj' a b h := by
-    have hp := (encProd P.G₀.encDesc (encProd (encList encBits) encBits)).injective h
-    rcases a with ⟨d₁, p₁, u₁⟩
-    rcases b with ⟨d₂, p₂, u₂⟩
-    simp only [Prod.mk.injEq] at hp
-    rcases hp with ⟨rfl, rfl, rfl⟩
-    rfl
-
-theorem length_desc_le_encQSDHInput (P : PairingGroupFamily) (x : QSDHInput P) :
-    (P.G₀.encDesc x.desc).length ≤ (encQSDHInput P x).length := by
-  change (P.G₀.encDesc x.desc).length ≤
-    (encProd P.G₀.encDesc (encProd (encList encBits) encBits) (x.desc, (x.powers, x.uWord))).length
-  exact length_le_encProd_left P.G₀.encDesc (encProd (encList encBits) encBits)
-    (x.desc, (x.powers, x.uWord))
+/-- Bit-string encoding of a `q`-SDH challenge instance as `(desc, powers, uWord)`. -/
+enc_structure encQSDHInput (P : PairingGroupFamily) : QSDHInput P where
+  desc : P.G₀.encDesc, powers : (encList encBits), uWord : encBits
 
 /-- A `q`-SDH adversary outputs a candidate `(c, σWord)` representing `(c, (x + c)⁻¹ • g₀)`. -/
 abbrev QSDHAdversary (P : PairingGroupFamily) := ℕ → QSDHInput P → ProbComp (ℕ × List Bool)
@@ -827,10 +761,10 @@ theorem getD_qsdhPowers (P : PairingGroupFamily) (d : P.G₀.Desc) (deg : ℕ)
   rw [List.getD_eq_getElem?_getD]
   simp [qsdhPowers, Nat.lt_succ_of_le hi]
 
-/-- The `q`-SDH experiment at degree bound `deg n`: draw `d ← setup n` and uniform `x : ZMod q`,
+/-- The `q`-SDH game at degree bound `deg n`: draw `d ← setup n` and uniform `x : ZMod q`,
 hand the adversary `(d, [g₀, …, x^(deg n)•g₀], x•g₁)`, and accept `(c, σWord)` when `x + c ≠ 0`
 and `σWord = encode d ((x + c)⁻¹ • g₀)`. -/
-@[expose] noncomputable def qsdhExperiment (P : PairingGroupFamily) (deg : ℕ → ℕ)
+@[expose] noncomputable def qsdhGame (P : PairingGroupFamily) (deg : ℕ → ℕ)
     (setup : ℕ → PMF P.G₀.Desc) (adversary : QSDHAdversary P) (n : ℕ) : Game := do
   let d ← setup n
   let x ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
@@ -840,20 +774,22 @@ and `σWord = encode d ((x + c)⁻¹ • g₀)`. -/
   return decide (x + (c : ZMod (P.G₀.order d)) ≠ 0 ∧
     σWord = P.G₀.encode d ((x + (c : ZMod (P.G₀.order d)))⁻¹ • P.G₀.generator d))
 
-/-- Alias for `qsdhExperiment`. -/
-noncomputable abbrev qsdhGame (P : PairingGroupFamily) (deg : ℕ → ℕ)
-    (setup : ℕ → PMF P.G₀.Desc) (adversary : QSDHAdversary P) (n : ℕ) : Game :=
-  qsdhExperiment P deg setup adversary n
-
 /-- The `q`-Strong Diffie–Hellman assumption for a pairing family `P` and setup law `setup`:
 for every polynomially bounded degree `deg`, every uniform strict-PPT adversary succeeds in
 `qsdhGame P deg setup` with negligible probability. This is novel to this library and is a
 hypothesis, not a theorem.
 
-Compared to the Boneh–Boyen formulation, the assumption uses a uniform strict-PPT Turing-machine
+Compared to the Boneh–Boyen formulation, `QSDHHard` uses a uniform strict-PPT Turing-machine
 adversary clocked in the unary security parameter and the full encoded instance length, models the
-group setup as an arbitrary distribution `setup : ℕ → PMF P.G₀.Desc`, and takes the candidate scalar
-`c` as a binary natural number read in `ZMod q`. -/
+group setup as an arbitrary distribution `setup : ℕ → PMF P.G₀.Desc`, takes the candidate scalar
+`c` as a binary natural number read in `ZMod q`, and checks a word-level group-element output
+`σWord`. Textbook `q`-SDH (Boneh–Boyen 2004/2008) is a stronger parameterized assumption than
+`PrimeOrderGroupFamily.DiscreteLog`, `CDH`, or `CoCDH` (computing `x` solves `q`-SDH for any `c`
+with `x + c ≠ 0`), and no formal implication to or from `DiscreteLog`, `CDH`, `CoCDH`, or
+`DecisionBDH` is proved in this library. The assumption is plausible in the generic bilinear group
+model on pairing families without algebraic shortcuts for polynomially bounded `deg` and efficiently
+samplable nondegenerate `setup` (and fails on fixed descriptors `fun _ => PMF.pure d`, as witnessed
+in tests). -/
 @[expose] def QSDHHard (P : PairingGroupFamily) (setup : ℕ → PMF P.G₀.Desc) : Prop :=
   ∀ deg : ℕ → ℕ, PolynomiallyBounded deg →
     ∀ adversary : QSDHAdversary P,

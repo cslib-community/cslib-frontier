@@ -33,6 +33,9 @@ Sampling an exponent uniformly from the nonzero residues `{1, ..., F.order d - 1
   `{1, ..., F.order d - 1}` and nonvanishing in `ZMod (F.order d)`.
 * `Cslib.Crypto.PrimeOrderGroupFamily.closeTo_sampleNonzeroExp_units`: `1 / 2 ^ n` statistical
   closeness to uniform units `(ZMod (F.order d))ˣ`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleNonzeroExp_units_le`: replacing
+  `sampleNonzeroExp` with a uniform draw from `(ZMod (F.order d))ˣ` changes `Game.advantage` by at
+  most `1 / 2 ^ n`.
 -/
 
 public section
@@ -168,5 +171,32 @@ theorem closeTo_sampleNonzeroExp_units (n : ℕ) (d : F.Desc) :
       div_le_div_of_nonneg_right ((div_le_one (by positivity)).mpr hord_le) (by positivity)
   rw [hmap, hunif]
   exact hbase.map _
+
+/-- Replacing `sampleNonzeroExp n d` (mapped into `(ZMod (F.order d))ˣ` off `0`) by a uniform
+unit in `(ZMod (F.order d))ˣ` changes `Game.advantage` by at most `1 / 2 ^ n`. -/
+theorem advantage_bind_sampleNonzeroExp_units_le (n : ℕ) (d : F.Desc)
+    (k : (ZMod (F.order d))ˣ → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+        if hr : (r : ZMod (F.order d)) = 0 then PMF.pure false else k (Units.mk0 _ hr))
+      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind k) ≤
+      1 / 2 ^ n := by
+  let k' : ZMod (F.order d) → Game :=
+    fun z => if hz : z = 0 then PMF.pure false else k (Units.mk0 z hz)
+  have h0 :
+      ((ProbComp.eval (F.sampleNonzeroExp n d)).bind fun r =>
+        if hr : (r : ZMod (F.order d)) = 0 then PMF.pure false else k (Units.mk0 _ hr)) =
+        ((ProbComp.eval (F.sampleNonzeroExp n d)).map (Nat.cast : ℕ → ZMod (F.order d))).bind
+          k' := by
+    rw [PMF.bind_map]
+    rfl
+  have h1 : (PMF.uniformOfFintype (ZMod (F.order d))ˣ).bind k =
+      ((PMF.uniformOfFintype (ZMod (F.order d))ˣ).map Units.val).bind k' := by
+    rw [PMF.bind_map]
+    congr 1
+    funext u
+    simp [k', u.ne_zero]
+  rw [h0, h1]
+  exact Game.advantage_bind_le_of_closeTo (F.closeTo_sampleNonzeroExp_units n d) k'
 
 end Cslib.Crypto.PrimeOrderGroupFamily
