@@ -337,7 +337,6 @@ private theorem closeEval_active_prepMulGate_and (κ : ℕ) (m₀ m₁ : BitStri
     GMWControl.inputsShared]
   have hsh : ((andStateIn m₀ m₁).ctrl.inMask 0).isSome = true ∧
       ((andStateIn m₀ m₁).ctrl.inMask 1).isSome = true := ⟨rfl, rfl⟩
-  have hgd : (andStateIn m₀ m₁).ctrl.gateDone = 0 := rfl
   have hcp : (andStateIn m₀ m₁).ctrl.curPrep = false := rfl
   have hab : (andStateIn m₀ m₁).ctrl.aborted = false := rfl
   simp only [hsh.1, hsh.2, hcp, hab, Bool.not_false, Bool.and_self, ↓reduceIte]

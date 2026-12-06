@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import Cslib.Computability.Circuit.Boolean.Basic
-public import CslibFrontier.Computability.Circuit.Program
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Crypto.Protocols.UC.MultiSession
 public import CslibFrontier.Crypto.Protocols.UC.ObliviousTransfer

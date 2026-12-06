@@ -354,15 +354,6 @@ theorem mem_support_closeEval_runFrom_invariant
       obtain ⟨y, hy, hx'⟩ := mem_support_closeEval_bind.mp hx
       exact hR_trans (hstep q s hq.1 hy) (ih y.1 (hq.2 y.1) y.2 hx')
 
-/-- Running a coin-sampling step followed by `k` against a closed machine evaluates to binding
-over the sampled coin distribution. -/
-theorem closeEval_runFrom_sample_bind (M : Machine OracleSpec.empty E) (p : ProbComp α)
-    (k : α → ProbOracleComp E β) (s : M.State) :
-    closeEval (M.runFrom (ProbOracleComp.sample p >>= k) s) =
-      p.eval.bind fun a => closeEval (M.runFrom (k a) s) := by
-  erw [runFrom_bind, runFrom_sample, closeEval_bind, closeEval_map, closeEval_sample, PMF.bind_map]
-  rfl
-
 /-- Stepping a deterministic machine query inside `closeEval (M.runFrom ...)`. -/
 theorem closeEval_runFrom_query_pure (M : Machine OracleSpec.empty E)
     (q : ιE) (s : M.State) (r : E q) (s' : M.State)
