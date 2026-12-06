@@ -7135,6 +7135,7 @@ public import CslibFrontier.Computability.Distributed.SetAgreement.AtomicSnapsho
 public import CslibFrontier.Algorithms.Recursion.StackRecursionTree
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Readback
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Views
+public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.VNPComplete
 public import CslibFrontier.Logics.SecondOrder.Encoding
 public import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
