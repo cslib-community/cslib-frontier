@@ -14,7 +14,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 public import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 public import CslibFrontier.Crypto.Computational.Encryption.Scheme
 public import CslibFrontier.Crypto.Game
-public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Basic
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Languages.Probabilistic.Vector
 public import Mathlib.Data.FinEnum
@@ -47,16 +46,16 @@ and Attack Games 22.5–22.6):
    decryption `shareDecrypt` produces a decryption share; deterministic `shareVerify` checks a
    single party's share; and deterministic `combine` combines a partial map of shares into
    `Option M`. `Scheme.Correct` requires both share verification and decryption recovery on every
-   honestly encrypted ciphertext and every `threshold`-sized coalition. Bridges to
-   `Cslib.Crypto.Protocols.SecretSharing.AccessStructure.threshold` and `Cslib.Crypto.PKE` are
-   provided.
+   honestly encrypted ciphertext and every `threshold`-sized coalition. A bridge to
+   `Cslib.Crypto.PKE` is provided.
 2. **Threshold AD-only CCA security (`ccaADGameOn`, `ThresholdCCAADSecureOn`, Attack Game 22.5 &
    Definition 22.12, printed p. 952 / PDF p. 966)**: an adversary statically chooses a corrupted
    coalition `corrupt` with `corrupt.card < threshold`, receives `(pk, vk)` and corrupted secret-key
    shares, and makes adaptively interleaved encryption queries `(m₀, m₁, d)` and partial decryption
    queries `(i, c, d)` where partial decryption queries may not reuse associated data `d` submitted
    in earlier encryption queries.
-3. **Accurate blaming (`Scheme.AccurateBlaming`, Definition 22.13, printed p. 953 / PDF p. 967)**:
+3. **Accurate blaming (`Scheme.AccurateBlaming`, Definition 22.13, printed pp. 953–954 / PDF
+   pp. 967–968)**:
    on every key tuple from `keyGen` and every `(c, d)` (including malformed/adversarial
    ciphertexts), every share produced by an honest party's `shareDecrypt` passes `shareVerify`.
 4. **Consistent threshold decryption (`consistencyExperiment`, `consistencyGame`, `Consistent`,
@@ -87,11 +86,16 @@ and Attack Games 22.5–22.6):
 * **Fixed `(N, t)`, static corruption, and single-party partial-decryption queries.** `Party` is a
   fixed finite type (`[Fintype Party] [DecidableEq Party]`, with `[FinEnum Party]` for word-level
   encodings) and `(F n).threshold` is fixed per security parameter `n` rather than chosen by the
-  adversary at runtime in Attack Games 22.5–22.6. Corruptions are chosen statically before `keyGen`.
-  In `ccaADOracle`, `.shareDecrypt` queries one `(i, c, d)` at a time rather than a subset `J` in
-  one step (sequential single-party queries simulate any uncorrupted-subset query), and rejects any
-  query whose associated data `d` appeared in an earlier `.encrypt` query (matching Attack Game 22.5
-  on printed p. 952 / PDF p. 966 and Section 12.7.1 on printed p. 502).
+  adversary at runtime in Attack Games 22.5–22.6. Corruptions are chosen statically before
+  `keyGen`, allowing any `corrupt.card < threshold` (whereas Attack Game 22.5 fixes `|L| = t - 1`).
+  In `ccaADOracle`, `.shareDecrypt` queries one honest party `(i, c, d)` (`i ∉ corrupt`) at a time
+  rather than Attack Game 22.5's all-`N`-shares decryption query returning
+  `c'_{j,i} ← D(sk_i, ĉ_j, d̂_j)` for all `i = 1, ..., N`. For fixed finite `Party`, sequential
+  honest-only `.shareDecrypt` queries simulate Attack Game 22.5's all-`N`-shares query (with
+  corrupted shares `i ∈ corrupt` computable locally from `{sk_l}_{l ∈ corrupt}` when
+  `shareDecrypt` is PPT), and `.shareDecrypt` rejects any query whose associated data `d` appeared
+  in an earlier `.encrypt` query (matching Attack Game 22.5 on printed p. 952 / PDF p. 966 and
+  Section 12.7.1 on printed p. 502 / PDF p. 518).
 * **Perfect correctness and perfect accurate blaming.** `Scheme.Correct` and
   `Scheme.AccurateBlaming` require zero failure probability over `ProbComp.eval ... .support`
   (matching `Cslib.Crypto.PKE.Correct`), whereas a scheme with negligible honest decryption or
@@ -212,12 +216,6 @@ structure Scheme (Party PK VK SK M AD C Share : Type)
 section Typed
 
 variable {Party PK VK SK M AD C Share : Type} [Fintype Party] [DecidableEq Party]
-
-/-- Access structure of a threshold decryption scheme: coalitions of size at least `threshold`
-are authorized (`Cslib.Crypto.Protocols.SecretSharing.AccessStructure.threshold`). -/
-@[expose] def Scheme.toAccessStructure (E : Scheme Party PK VK SK M AD C Share) :
-    SecretSharing.AccessStructure Party :=
-  SecretSharing.AccessStructure.threshold Party E.threshold
 
 section ShareMaps
 
@@ -380,9 +378,10 @@ section AccurateBlaming
 variable {Party PK VK SK M AD C Share : Type} [Fintype Party] [DecidableEq Party]
 
 /-- Accurate blaming for a per-share-verifiable threshold decryption scheme (specializing
-[BonehShoup2023] Definition 22.13, printed p. 953 / PDF p. 967): for every key tuple from `keyGen`,
-every party `i`, and every ciphertext and associated data `(c, d)` (even invalid or adversarially
-chosen ones), every share produced by an honest party's `shareDecrypt` passes `shareVerify`. -/
+[BonehShoup2023] Definition 22.13, printed pp. 953–954 / PDF pp. 967–968): for every key tuple
+from `keyGen`, every party `i`, and every ciphertext and associated data `(c, d)` (even invalid or
+adversarially chosen ones), every share produced by an honest party's `shareDecrypt` passes
+`shareVerify`. -/
 @[expose] def Scheme.AccurateBlaming (E : Scheme Party PK VK SK M AD C Share) : Prop :=
   ∀ keys ∈ (ProbComp.eval E.keyGen).support, ∀ i : Party, ∀ c : C, ∀ d : AD,
     ∀ σ ∈ (ProbComp.eval (E.shareDecrypt keys.pk (keys.sk i) c d)).support,
@@ -851,7 +850,7 @@ theorem computableInPolyTime_decodeParty (Party : Type) [FinEnum Party] :
   exact ComputableInPolyTime.findWithInput
     (ComputableInPolyTime.const (FinEnum.toList Party)) htest
 
-@[fun_prop]
+@[local fun_prop]
 theorem computableInPolyTime_mem_encFinset {Party : Type} [Fintype Party] [DecidableEq Party]
     {γ : Type} {encIn : γ ↪ List Bool} {S : γ → Finset Party} {i : γ → Party}
     {encP : Party ↪ List Bool}
@@ -862,24 +861,14 @@ theorem computableInPolyTime_mem_encFinset {Party : Type} [Fintype Party] [Decid
     hS.of_enc_eq fun _ => rfl
   exact ComputableInPolyTime.pi_apply' hS' hi
 
-@[fun_prop]
-theorem computableInPolyTime_sdiff_univ_encFinset {Party : Type} [Fintype Party]
+private theorem computableInPolyTime_sdiff_univ_encFinset {Party : Type} [Fintype Party]
     [DecidableEq Party] :
     ComputableInPolyTime (fun S : Finset Party => Finset.univ \ S)
-      (encFinset Party) (encFinset Party) := by
-  have hpi : ComputableInPolyTime
-      (fun S : Finset Party => fun i : Party => decide (i ∈ Finset.univ \ S))
-      (encFinset Party) (encPi encBool) := by
-    refine ComputableInPolyTime.pi fun i => ?_
-    have hm := computableInPolyTime_mem_encFinset
-      (@ComputableInPolyTime.id' (Finset Party) (encFinset Party))
-      (ComputableInPolyTime.const i (encIn := encFinset Party) (encOut := encFinite Party))
-    exact (ComputableInPolyTime.bool_not.comp hm).of_enc_eq fun S => by simp
-  exact hpi.of_enc_eq fun _ => rfl
+      (encFinset Party) (encFinset Party) :=
+  ComputableInPolyTime.of_finite _
 
-@[fun_prop]
-theorem computableInPolyTime_canonicalSubset {Party : Type} [Fintype Party] [DecidableEq Party]
-    [FinEnum Party] :
+private theorem computableInPolyTime_canonicalSubset {Party : Type} [Fintype Party]
+    [DecidableEq Party] [FinEnum Party] :
     ComputableInPolyTime (fun p : ℕ × Finset Party => canonicalSubset p.fst p.snd)
       (encProd encUnary (encFinset Party)) (encFinset Party) := by
   let takeList (p : ℕ × Finset Party) : List Party :=
@@ -1044,7 +1033,9 @@ matching Section 12.7.1, printed p. 502):
 PDF p. 966): samples `corrupt ← adversary.chooseCorrupt n`, checks `corrupt.card < (F n).threshold`
 (returning `false` in both worlds otherwise), runs `keyGen`, hands `keys.toView corrupt` to
 `adversary.attack` against `ccaADOracle`, and outputs the adversary's bit. Fixed
-`(Party, threshold)` per `n` and single-party `.shareDecrypt` queries specialize the source game. -/
+`(Party, threshold)` per `n`, `corrupt.card < (F n).threshold` (vs. `|L| = t - 1`), and
+single-party honest-only `.shareDecrypt` queries (simulating Attack Game 22.5's all-`N`-shares
+query when `shareDecrypt` is PPT) specialize the source game. -/
 @[expose] noncomputable def ccaADGameOn [FinEnum Party] (F : WordSchemeFamily Party)
     (valid : ℕ → List Bool → List Bool → Bool) (adversary : CCAADAdversary Party)
     (bit : Bool) (n : ℕ) : ProbComp Bool := do
@@ -1061,8 +1052,10 @@ PDF p. 966): samples `corrupt ← adversary.chooseCorrupt n`, checks `corrupt.ca
 
 /-- **Definition 22.12** (Threshold AD-only CCA security with admissibility predicate `valid`,
 [BonehShoup2023], Attack Game 22.5 & Definition 22.12, printed p. 952 / PDF p. 966): specializes the
-source to fixed `(Party, threshold)`, static corruptions, single-party `.shareDecrypt` oracle
-queries, and uniform strict oracle-PPT adversaries. -/
+source to fixed `(Party, threshold)`, static corruptions `corrupt.card < (F n).threshold` (vs.
+`|L| = t - 1`), single-party honest-only `.shareDecrypt` oracle queries (simulating Attack Game
+22.5's all-`N`-shares query when `shareDecrypt` is PPT), and uniform strict oracle-PPT
+adversaries. -/
 @[expose] def WordSchemeFamily.ThresholdCCAADSecureOn [FinEnum Party] (F : WordSchemeFamily Party)
     (valid : ℕ → List Bool → List Bool → Bool) : Prop :=
   Game.Indistinguishable
@@ -1329,8 +1322,8 @@ theorem WordSchemeFamily.consistent_iff_negligible (F : WordSchemeFamily Party) 
 
 /-! #### Definition 22.15 (Robust threshold decryption) & Characterization -/
 
-/-- Uniform accurate blaming across all security parameters (Definition 22.13, printed p. 953 /
-PDF p. 967). -/
+/-- Uniform accurate blaming across all security parameters (Definition 22.13, printed
+pp. 953–954 / PDF pp. 967–968). -/
 @[expose] def WordSchemeFamily.AccurateBlaming (F : WordSchemeFamily Party) : Prop :=
   ∀ n, (F n).AccurateBlaming
 
@@ -1549,21 +1542,12 @@ private structure RobustnessCaller (Party : Type) [Fintype Party] [DecidableEq P
   keys : KeyMaterial Party (List Bool) (List Bool) (List Bool)
   corrupt : Finset Party
 
-private structure RobustnessCallerOut (Party : Type) [Fintype Party] [DecidableEq Party] where
-  caller : RobustnessCaller Party
-  out : RobustnessOut Party (List Bool) (List Bool) (List Bool)
-  state : Unit
-
 section
 variable {Party : Type} [Fintype Party] [DecidableEq Party]
 noncomputable section
 
 private enc_structure encRobustnessCaller : RobustnessCaller Party where
   secParam : encUnary, keys : (encKeyMaterial (Party := Party)), corrupt : (encFinset Party)
-
-private enc_structure encRobustnessCallerOut : RobustnessCallerOut Party where
-  caller : (encRobustnessCaller (Party := Party)),
-  out : (encRobustnessOut (Party := Party)), state : (encFinEnum Unit)
 
 private theorem computableInPolyTime_toView :
     ComputableInPolyTime

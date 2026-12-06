@@ -9,25 +9,31 @@ module
 
 public import CslibFrontier.Crypto.Protocols.Threshold.Decryption
 import CslibFrontier.Crypto.Negligible.Basic
-public import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
+import CslibFrontier.Tactic.PPT
 public import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Tests for public-key threshold decryption (`BonehShoup2023`, Section 22.3)
 
 Covers:
-1. Executable `(2, 3)` Shamir linear-masking threshold decryption over `ZMod 11`: correctness,
-   threshold access structure, Lagrange combination across all 2-of-3 coalitions, and corrupted
-   share rejection under `canonicalSubset` and `verifiedParties`.
+1. Concrete `(2, 3)` Shamir linear-masking threshold decryption over `ZMod 11`: correctness,
+   accurate blaming, Lagrange combination across all 2-of-3 coalitions, and corrupted-share
+   filtering during combination.
 2. Inconsistent naive-Shamir scheme without share verification (`shareVerify := true`): proves
    vacuous `AccurateBlaming` yet refutes typed consistency via an explicit adversary
    (`succProbability = 1`), and refutes word-level `Consistent` via an `IsPPT` adversary.
-3. False-blaming scheme: proves `¬ AccurateBlaming`, refutes `Robust`, and refutes
-   `OperationallyRobust` via an empty-corruption `WordRobustnessAdversary` (`succProbability = 1`).
+3. False-blaming scheme: proves `¬ AccurateBlaming`, refutes `Robust`, refutes
+   `OperationallyRobust` via an empty-corruption `WordRobustnessAdversary` (`succProbability = 1`),
+   and checks an input-reading, oracle-querying witness for `WordRobustnessAdversary.IsPPT`.
 4. Leaky scheme failing Attack Game 22.5: refutes `WordThresholdCCAADSecure` via
-   `WordSchemeFamily.thresholdCPA_of_ccaAD`, plus executable AD-replay, corrupt-party, and
+   `WordSchemeFamily.thresholdCPA_of_ccaAD`, plus checked AD-replay, corrupt-party, and
    oversize-coalition boundary tests on `ccaADOracle`/`ccaADGameOn`.
 -/
 
@@ -39,7 +45,7 @@ open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Protocols.ThresholdDecryp
 open Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Concrete executable `(2, 3)` Shamir threshold decryption over `ZMod 11` -/
+/-! ### 1. Concrete `(2, 3)` Shamir threshold decryption over `ZMod 11` -/
 
 /-- Evaluation points `1, 2, 3 ∈ ZMod 11` for parties `0, 1, 2 : Fin 3`. -/
 @[expose] def shamirPt (i : Fin 3) : ZMod 11 := (i.val : ZMod 11) + 1
@@ -377,6 +383,47 @@ theorem falseBlameWordScheme_not_accurateBlaming : ¬ falseBlameWordScheme.Accur
     (by simp [falseBlameWordScheme, ProbComp.eval_pure]) 0 [false] [false] [false]
     (by simp [falseBlameWordScheme, ProbComp.eval_pure])
   simp [falseBlameWordScheme] at hv
+
+theorem falseBlameWordFamily_not_robust : ¬ falseBlameWordFamily.Robust :=
+  fun h => falseBlameWordScheme_not_accurateBlaming (h.left 0)
+
+/-- Checked non-trivial witness for `WordRobustnessAdversary.IsPPT` whose `attack` reads
+`(n, view)` (`n`, `view.pk`, `view.vk`), issues a `wordShareOracle`-formatted query for honest
+party `1` using `(view.pk, view.vk)` with prefix bound `n + view.pk.length + 1`, and forwards the
+oracle reply into its `RobustnessOut`. -/
+theorem wordRobustnessAdversary_isPPT_witness :
+    let adv : WordRobustnessAdversary (Fin 2) :=
+      { chooseCorrupt := fun _ => return ({0} : Finset (Fin 2))
+        attack := fun n view => do
+          let reply ← List.take (n + view.pk.length + 1) <$>
+            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+              ((), encProd encBits (encProd encBits encBits)
+                (encFinEnum (Fin 2) 1, view.pk, view.vk))
+          return ⟨view.pk, view.vk,
+            fun i => if i = (0 : Fin 2) then some reply else none, {0, 1}⟩ }
+    adv.IsPPT := by
+  refine ⟨(ComputableInPolyTime.const ({0} : Finset (Fin 2))).isPPTOn, ?_⟩
+  have hquery : IsOraclePPTOn (Operation := Unit)
+      (encProd encUnary (encKeyView (Party := Fin 2))) encBits
+      (fun p => List.take (p.fst + p.snd.pk.length + 1) <$>
+        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+          ((), encProd encBits (encProd encBits encBits)
+            (encFinEnum (Fin 2) 1, p.snd.pk, p.snd.vk))) :=
+    IsOraclePPTOn.query_take () (by polytime) (by polytime)
+  have hpost : ComputableInPolyTime
+      (fun p : (ℕ × KeyView (Fin 2) (List Bool) (List Bool) (List Bool)) × List Bool =>
+        (⟨p.fst.snd.pk, p.fst.snd.vk,
+          fun i => if i = (0 : Fin 2) then some p.snd else none,
+          ({0, 1} : Finset (Fin 2))⟩ :
+          RobustnessOut (Fin 2) (List Bool) (List Bool) (List Bool)))
+      (encProd (encProd encUnary (encKeyView (Party := Fin 2))) encBits)
+      (encRobustnessOut (Party := Fin 2)) := by
+    refine encRobustnessOut_mk_polyTime (by polytime) (by polytime) ?_ (by polytime)
+    refine ComputableInPolyTime.pi fun i => ?_
+    fin_cases i
+    · simpa [Function.comp_def] using (ComputableInPolyTime.optionSome encBits).comp (by polytime)
+    · simpa using ComputableInPolyTime.const (none : Option (List Bool))
+  exact IsOraclePPTOn.map_pair' hquery hpost
 
 theorem falseBlameWordFamily_not_operationallyRobust :
     ¬ falseBlameWordFamily.OperationallyRobust := by
