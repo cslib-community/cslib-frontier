@@ -541,7 +541,7 @@ theorem SingleSecretMultiDDHDistinguisher.IsPPT.comp
 Exercise 10.11, p. 426): sample `d ← setup n`, `α ← ZMod (F.order d)`, and `count n` independent
 pairs `(β_j • g, (α * β_j) • g)` via `multiDDHRealTupleLaw d (Fin (count n)) α`, then pass the list
 `List.ofFn tuple` to `distinguisher`. -/
-noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
+@[expose] noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -552,7 +552,7 @@ noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (cou
 Exercise 10.11, p. 426): sample `d ← setup n`, `α ← ZMod (F.order d)`, and `count n` independent
 random pairs `(β_j • g, γ_j • g)` via `multiDDHRandomTupleLaw d (Fin (count n))`, then pass the list
 `List.ofFn tuple` to `distinguisher`. -/
-noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
+@[expose] noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -563,7 +563,7 @@ noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (c
 `count` ([BonehShoup2023], Exercise 10.11, p. 426): every PPT `SingleSecretMultiDDHDistinguisher`
 has negligible advantage between `singleSecretMultiDDHRealGame` and
 `singleSecretMultiDDHRandomGame`. -/
-def SingleSecretMultiDDH (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) : Prop :=
+@[expose] def SingleSecretMultiDDH (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (F.singleSecretMultiDDHRealGame setup count)
     (F.singleSecretMultiDDHRandomGame setup count) SingleSecretMultiDDHDistinguisher.IsPPT
 

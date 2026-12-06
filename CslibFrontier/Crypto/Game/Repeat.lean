@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Languages.Probabilistic.Norm
 import Mathlib.Tactic.Ring
 
 /-!
@@ -62,8 +63,7 @@ theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
   | zero =>
       simp [OracleComp.replicate_zero, PMF.iid, List.ofFn_zero]
   | succ m ih =>
-      simp only [OracleComp.replicate_succ, PMF.iid, ProbComp.eval_bind, ProbComp.eval_map,
-        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def, List.ofFn_succ]
+      simp only [OracleComp.replicate_succ, PMF.iid, pmf_norm, Function.comp_def, List.ofFn_succ]
       refine (advantage_triangle _
         (μ.bind fun x =>
           (ProbComp.eval (OracleComp.replicate m prog)).bind fun xs => k (x :: xs)) _).trans ?_

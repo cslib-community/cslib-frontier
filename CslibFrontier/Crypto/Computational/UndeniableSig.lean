@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -21,20 +21,17 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
-import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Foundations.Data.ZMod.NatCast
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -69,7 +66,7 @@ oracle:
   invisibility (`DDH`):** Proves no-oracle random-message interactive confirmation unforgeability
   (`CDH.undeniableConfirmForge_randMsg_noOracle`), and `count n`-message single-key no-oracle
   random-message batch invisibility (`DDH.undeniableBatchInvis_singleKey_randMsg_noOracle`) via
-  fixed-secret `MultiDDH` rerandomization. (`undeniableUUFNoOracleGame` is the auxiliary
+  `PrimeOrderGroupFamily.DDH.singleSecretMultiDDH`. (`undeniableUUFNoOracleGame` is the auxiliary
   non-interactive single-message no-oracle game used inside the confirmation-unforgeability bound.)
 
 ## Main definitions
@@ -83,8 +80,10 @@ oracle:
   `WordConfirmNoOracleForger`, `WordConfirmNoOracleForger.toWordCDH`,
   `undeniableConfirmForgeNoOracleGame`, `undeniableConfirmSoundGame`, `undeniableConfirmMultiRun`,
   `undeniableDisavowHonestGame`, `undeniableDisavowSoundGame`, `undeniableDisavowMultiRun`,
-  `WordBatchInvisNoOracleDistinguisher`, `undeniableBatchInvisSingleKeyNoOracleRealGame`,
-  `undeniableBatchInvisSingleKeyNoOracleRandGame`, `undeniableBatchInvisSingleKeyNoOracleToDDH`:
+  `WordBatchInvisNoOracleDistinguisher`,
+  `WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH`,
+  `undeniableBatchInvisSingleKeyNoOracleRealGame`,
+  `undeniableBatchInvisSingleKeyNoOracleRandGame`:
   security games and reductions.
 
 ## Main results
@@ -131,7 +130,6 @@ structure WordChallenge where
   bBits : List Bool
   /-- Encoded challenge group element `a • m + b • g`. -/
   challengeWord : List Bool
-  deriving DecidableEq
 
 /-- `enc_structure` encoding of `WordChallenge`. -/
 enc_structure encWordChallenge : WordChallenge where
@@ -1100,8 +1098,8 @@ theorem succProbability_undeniableDisavowSound_le (n : ℕ) (d : F.Desc) (m : F.
     exact F.undeniableDisavowSound_ideal_le d m x D
   exact (Game.succProbability_le_add_of_advantage_le hadv).trans (add_le_add hexact le_rfl)
 
-/-- Repeated `k`-round adaptive stateful disavowal against a cheating signer `D` on valid
-`sign x m`. -/
+/-- Repeated `k`-round adaptive stateful disavowal against a cheating signer `D` on an arbitrary
+candidate signature word `zW`. -/
 @[expose] noncomputable def undeniableDisavowMultiRun (n : ℕ) (d : F.Desc) (pkW mW zW : List Bool)
     (D : F.Desc × List Bool × List Bool × List Bool →
       ProbComp ((List Bool × List Bool) × List Bool))
@@ -1182,63 +1180,34 @@ independent random `(mᵢ, zᵢ)` pairs under one key. -/
       return (mW, zW))
     ProbComp.eval (D n (d, key.1, pairs))
 
-/-- Reduction turning a `WordBatchInvisNoOracleDistinguisher` into a typed `DDHDistinguisher` via
-fixed-secret `MultiDDH` rerandomization. -/
-@[expose] noncomputable def undeniableBatchInvisSingleKeyNoOracleToDDH (count : ℕ → ℕ)
-    (D : WordBatchInvisNoOracleDistinguisher F) : F.toPrimeOrderGroupFamily.DDHDistinguisher :=
-  fun n d u v w => do
-    let pairs ← OracleComp.replicate (count n)
-      (F.toPrimeOrderGroupFamily.ddhFixedURerandomizeComp n d u v w)
+/-- Thin typed view turning a `WordBatchInvisNoOracleDistinguisher` into a
+`PrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher` via word encoding. -/
+@[expose] noncomputable def WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH
+    {F : DecodablePrimeOrderGroupFamily} (D : WordBatchInvisNoOracleDistinguisher F) :
+    F.toPrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher :=
+  fun n d u pairs =>
     D n (d, F.encode d u, pairs.map fun p => (F.encode d p.1, F.encode d p.2))
 
-/-- `undeniableBatchInvisSingleKeyNoOracleToDDH` preserves uniform strict PPT. -/
-theorem isPPT_undeniableBatchInvisSingleKeyNoOracleToDDH {count : ℕ → ℕ}
-    (hcount : ComputableInPolyTime count encUnary encUnary)
-    {D : WordBatchInvisNoOracleDistinguisher F} (hD : D.IsPPT) :
-    (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D).IsPPT := by
+/-- `WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH` preserves uniform strict PPT. -/
+theorem WordBatchInvisNoOracleDistinguisher.isPPT_toSingleSecretMultiDDH
+    {F : DecodablePrimeOrderGroupFamily} {D : WordBatchInvisNoOracleDistinguisher F}
+    (hD : D.IsPPT) : D.toSingleSecretMultiDDH.IsPPT := by
   change IsPPTOn F.encWordBatchInvisNoOracleInput encBool _ at hD
-  obtain ⟨W, hW, hWD⟩ := hD.exists_bool_factor F.encWordBatchInvisNoOracleInput_apply
-  have hid : ComputableInPolyTime (fun x : F.toPrimeOrderGroupFamily.DDHInput => x)
-      F.toPrimeOrderGroupFamily.encDDHInput F.toPrimeOrderGroupFamily.encDDHInput := .id'
-  have hstep : IsPPTOn F.toPrimeOrderGroupFamily.encDDHInput (encProd encBits encBits) fun x =>
-      (fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)) <$>
-        F.toPrimeOrderGroupFamily.ddhFixedURerandomizeComp x.secParam x.groupParameters
-          x.leftPublic x.rightPublic x.candidateShared :=
-    F.toPrimeOrderGroupFamily.isPPTOn_encode_ddhFixedURerandomizeComp
-      (F.toPrimeOrderGroupFamily.encDDHInput_secParam_polyTime hid)
-      (F.toPrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime hid)
-      (F.toPrimeOrderGroupFamily.encDDHInput_leftPublic_polyTime hid)
-      (F.toPrimeOrderGroupFamily.encDDHInput_rightPublic_polyTime hid)
-      (F.toPrimeOrderGroupFamily.encDDHInput_candidateShared_polyTime hid)
-  have hrep := hstep.replicate
-    (hcount.comp (F.toPrimeOrderGroupFamily.encDDHInput_secParam_polyTime hid))
-  let E := encProd F.toPrimeOrderGroupFamily.encDDHInput (encList (encProd encBits encBits))
-  have hx : ComputableInPolyTime (fun q : F.toPrimeOrderGroupFamily.DDHInput ×
-      List (List Bool × List Bool) => q.1) E F.toPrimeOrderGroupFamily.encDDHInput :=
-    ComputableInPolyTime.fst _ _
-  have hpost : IsPPTOn E encBool fun q =>
-        W (q.1.secParam, q.1.groupParameters, F.encode q.1.groupParameters q.1.leftPublic, q.2) :=
-    hW.preprocess
-      ((F.toPrimeOrderGroupFamily.encDDHInput_secParam_polyTime hx).prod
-        ((F.toPrimeOrderGroupFamily.encDDHInput_groupParameters_polyTime hx).prod
-          ((F.toPrimeOrderGroupFamily.encDDHInput_leftPublic_polyTime hx).prod
-            (ComputableInPolyTime.snd _ _))))
-  refine (hrep.bind_pair hpost).congr fun x => ?_
-  have hfun (pairs : List (F.Carrier x.groupParameters × F.Carrier x.groupParameters)) :
-      D x.secParam (x.groupParameters, F.encode x.groupParameters x.leftPublic,
-          pairs.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)) =
-        W (x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-          pairs.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)) :=
-    hWD ⟨x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-      pairs.map fun p => (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)⟩
-  unfold undeniableBatchInvisSingleKeyNoOracleToDDH
-  simp only [OracleComp.replicate_map, bind_map_left, hfun, Function.comp_apply]
-
-private noncomputable def undeniableBatchTest (n : ℕ) (count : ℕ → ℕ)
-    (D : WordBatchInvisNoOracleDistinguisher F) (d : F.Desc) (u : F.Carrier d)
-    (tuple : Fin (count n) → F.Carrier d × F.Carrier d) : Game :=
-  ProbComp.eval (D n (d, F.encode d u,
-    (List.ofFn tuple).map fun p => (F.encode d p.1, F.encode d p.2)))
+  rw [PrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher.isPPT_iff]
+  obtain ⟨k, State, hfin, M, c, d, hM⟩ := hD
+  refine ⟨k, State, hfin, M, c, d, fun x => ?_⟩
+  have henc : F.toPrimeOrderGroupFamily.encSingleSecretMultiDDHInput x =
+      F.encWordBatchInvisNoOracleInput
+        ⟨x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
+          x.pairs.map fun p =>
+            (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)⟩ := by
+    rw [PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_apply,
+      encWordBatchInvisNoOracleInput_apply, PrimeOrderGroupFamily.encList_encCarrierPair]
+    rfl
+  simpa only [henc, WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH] using hM
+    ⟨x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
+      x.pairs.map fun p =>
+        (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)⟩
 
 private theorem undeniableBatchInvisSingleKeyNoOracleReal_game_eq (count : ℕ → ℕ)
     (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) (d : F.Desc) :
@@ -1263,8 +1232,7 @@ private theorem undeniableBatchInvisSingleKeyNoOracleReal_game_eq (count : ℕ �
     congr 1
     simp [undeniableSampleElem, F.smul_encode]
   rw [hmsgs]
-  simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.bind_bind, PMF.pure_bind, ProbComp.eval_map, PMF.bind_map, List.map_map,
+  simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, pmf_norm, List.map_map,
     Function.comp_def, F.smul_encode]
   refine congrArg _ (funext fun x => congrArg _ (funext fun ys => ?_))
   have hmap : (ys.map fun y =>
@@ -1283,24 +1251,24 @@ private theorem undeniableBatchInvisSingleKeyNoOracleReal_game_eq (count : ℕ �
 private theorem undeniableBatchInvisSingleKeyNoOracleReal_adv_exact (setup : ℕ → PMF F.Desc)
     (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
     Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
-      ((setup n).bind fun d =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (F.toPrimeOrderGroupFamily.multiDDHRealTupleLaw d (Fin (count n)) α).bind
-            (F.undeniableBatchTest n count D d (α • F.generator d))) ≤
+      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
+        D.toSingleSecretMultiDDH n) ≤
       (1 + count n : ℝ≥0) / 2 ^ n := by
   unfold undeniableBatchInvisSingleKeyNoOracleRealGame
+    PrimeOrderGroupFamily.singleSecretMultiDDHRealGame
   simp only [PMF.monad_bind_eq_bind]
   refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
   have hideal_eq :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (F.toPrimeOrderGroupFamily.multiDDHRealTupleLaw d (Fin (count n)) α).bind
-          (F.undeniableBatchTest n count D d (α • F.generator d))) =
+        (F.toPrimeOrderGroupFamily.multiDDHRealTupleLaw d (Fin (count n)) α).bind fun tuple =>
+          ProbComp.eval (D.toSingleSecretMultiDDH n d (α • F.generator d) (List.ofFn tuple))) =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
         (PMF.uniformOfFintype (Fin (count n) → ZMod (F.order d))).bind fun tuple =>
           ProbComp.eval (D n (d, F.encode d (α • F.generator d),
             (List.ofFn tuple).map fun y =>
               (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d)))) := by
-    simp only [PrimeOrderGroupFamily.multiDDHRealTupleLaw, undeniableBatchTest, PMF.bind_map,
+    simp only [PrimeOrderGroupFamily.multiDDHRealTupleLaw,
+      WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH, PMF.bind_map,
       Function.comp_def, List.map_ofFn]
   rw [F.undeniableBatchInvisSingleKeyNoOracleReal_game_eq count D n d, hideal_eq]
   refine (Game.advantage_triangle _
@@ -1377,9 +1345,7 @@ private theorem undeniableBatchInvisSingleKeyNoOracleRand_game_eq (count : ℕ �
     congr 1
     simp [undeniableSampleElem, undeniablePairSample, F.smul_encode]
   rw [hsub]
-  simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, ProbComp.eval_bind, ProbComp.eval_pure,
-    ProbComp.eval_map, PMF.bind_bind, PMF.pure_bind, PMF.bind_map, Function.comp_def,
-    F.smul_encode]
+  simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, pmf_norm, Function.comp_def, F.smul_encode]
   rfl
 
 private theorem advantage_bind_pairSampleExp_le (n : ℕ) (d : F.Desc)
@@ -1404,17 +1370,18 @@ private theorem undeniableBatchInvisSingleKeyNoOracleRand_fixed_adv_le
           return (mW, zW))).bind fun pairs =>
             ProbComp.eval (D n (d, key.1, pairs)))
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind
-          (F.undeniableBatchTest n count D d (α • F.generator d))) ≤
+        (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind fun tuple =>
+          ProbComp.eval (D.toSingleSecretMultiDDH n d (α • F.generator d) (List.ofFn tuple))) ≤
       (1 + 2 * count n : ℝ≥0) / 2 ^ n := by
   have hideal_eq :
       ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind
-          (F.undeniableBatchTest n count D d (α • F.generator d))) =
+        (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind fun tuple =>
+          ProbComp.eval (D.toSingleSecretMultiDDH n d (α • F.generator d) (List.ofFn tuple))) =
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
         (PMF.uniformOfFintype (Fin (count n) → ZMod (F.order d) × ZMod (F.order d))).bind
           fun tuple => F.undeniableBatchPairCont D n d α (List.ofFn tuple) := by
-    simp only [PrimeOrderGroupFamily.multiDDHRandomTupleLaw, undeniableBatchTest,
+    simp only [PrimeOrderGroupFamily.multiDDHRandomTupleLaw,
+      WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH,
       undeniableBatchPairCont, PMF.bind_map, Function.comp_def, List.map_ofFn]
   rw [F.undeniableBatchInvisSingleKeyNoOracleRand_game_eq count D n d, hideal_eq]
   refine (Game.advantage_triangle _
@@ -1444,145 +1411,82 @@ private theorem undeniableBatchInvisSingleKeyNoOracleRand_fixed_adv_le
 private theorem undeniableBatchInvisSingleKeyNoOracleRand_adv_exact (setup : ℕ → PMF F.Desc)
     (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
     Game.advantage
-      ((setup n).bind fun d =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind
-            (F.undeniableBatchTest n count D d (α • F.generator d)))
+      (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
+        D.toSingleSecretMultiDDH n)
       (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n) ≤
         (1 + 2 * count n : ℝ≥0) / 2 ^ n := by
   rw [Game.advantage_comm]
   unfold undeniableBatchInvisSingleKeyNoOracleRandGame
+    PrimeOrderGroupFamily.singleSecretMultiDDHRandomGame
   simp only [PMF.monad_bind_eq_bind]
   exact Game.advantage_bind_le_nnreal (setup n) _ _
     (F.undeniableBatchInvisSingleKeyNoOracleRand_fixed_adv_le count D n)
 
-private theorem undeniableBatchInvisSingleKeyNoOracle_rerandomize_le (count : ℕ → ℕ)
-    (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) (d : F.Desc) (u v w : F.Carrier d) :
-    Game.advantage
-      ((F.toPrimeOrderGroupFamily.multiDDHRerandomizeLaw d (Fin (count n)) u v w).bind
-        (F.undeniableBatchTest n count D d u))
-      (ProbComp.eval (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D n d u v w)) ≤
-      (2 * count n : ℝ≥0) / 2 ^ n := by
-  rw [Game.advantage_comm]
-  unfold undeniableBatchInvisSingleKeyNoOracleToDDH undeniableBatchTest
-  simpa only [ProbComp.eval_bind, PMF.monad_bind_eq_bind] using
-    F.toPrimeOrderGroupFamily.advantage_replicate_ddhFixedURerandomizeComp_le
-      (count n) n d u v w
-      (fun pairs => ProbComp.eval (D n (d, F.encode d u,
-        pairs.map fun p => (F.encode d p.1, F.encode d p.2))))
-
-private theorem undeniableBatchInvisSingleKeyNoOracle_rerand_ddhReal_le (setup : ℕ → PMF F.Desc)
-    (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
-    Game.advantage
-      ((setup n).bind fun d =>
-        (F.toPrimeOrderGroupFamily.ddhRealTupleLaw d).bind fun (u, v, w) =>
-          (F.toPrimeOrderGroupFamily.multiDDHRerandomizeLaw d (Fin (count n)) u v w).bind
-            (F.undeniableBatchTest n count D d u))
-      (F.toPrimeOrderGroupFamily.ddhRealGame setup
-        (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n) ≤
-      (2 * count n : ℝ≥0) / 2 ^ n := by
-  have hddh : F.toPrimeOrderGroupFamily.ddhRealGame setup
-      (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n =
-      (setup n).bind fun d => (F.toPrimeOrderGroupFamily.ddhRealTupleLaw d).bind
-        fun (u, v, w) => ProbComp.eval
-          (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D n d u v w) := by
-    simp only [PrimeOrderGroupFamily.ddhRealGame, Game.withSetup, ddhRealExperiment,
-      PrimeOrderGroupFamily.ddhRealTupleLaw, ProbComp.eval_uniform, pmf_norm]
-  rw [hddh]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    Game.advantage_bind_le_nnreal (F.toPrimeOrderGroupFamily.ddhRealTupleLaw d) _ _
-      fun ⟨u, v, w⟩ =>
-        F.undeniableBatchInvisSingleKeyNoOracle_rerandomize_le count D n d u v w
-
-private theorem undeniableBatchInvisSingleKeyNoOracle_ddhRand_rerand_le (setup : ℕ → PMF F.Desc)
-    (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
-    Game.advantage
-      (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-        (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n)
-      ((setup n).bind fun d =>
-        (F.toPrimeOrderGroupFamily.ddhRandomTupleLaw d).bind fun (u, v, w) =>
-          (F.toPrimeOrderGroupFamily.multiDDHRerandomizeLaw d (Fin (count n)) u v w).bind
-            (F.undeniableBatchTest n count D d u)) ≤
-      (2 * count n : ℝ≥0) / 2 ^ n := by
-  have hddh : F.toPrimeOrderGroupFamily.ddhRandomGame setup
-      (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n =
-      (setup n).bind fun d => (F.toPrimeOrderGroupFamily.ddhRandomTupleLaw d).bind
-        fun (u, v, w) => ProbComp.eval
-          (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D n d u v w) := by
-    simp only [PrimeOrderGroupFamily.ddhRandomGame, Game.withSetup, ddhRandomExperiment,
-      PrimeOrderGroupFamily.ddhRandomTupleLaw, ProbComp.eval_uniform, pmf_norm]
-  rw [hddh, Game.advantage_comm]
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d =>
-    Game.advantage_bind_le_nnreal (F.toPrimeOrderGroupFamily.ddhRandomTupleLaw d) _ _
-      fun ⟨u, v, w⟩ =>
-        F.undeniableBatchInvisSingleKeyNoOracle_rerandomize_le count D n d u v w
+private theorem advantage_undeniableBatchInvisSingleKeyNoOracle_le_singleSecretMultiDDH
+    (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F)
+    (n : ℕ) :
+    Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
+        (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n) ≤
+      Game.advantage
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
+          D.toSingleSecretMultiDDH n)
+        (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
+          D.toSingleSecretMultiDDH n) +
+        (2 + 3 * count n : ℝ≥0) / 2 ^ n := by
+  have hreal := F.undeniableBatchInvisSingleKeyNoOracleReal_adv_exact setup count D n
+  have hrand := F.undeniableBatchInvisSingleKeyNoOracleRand_adv_exact setup count D n
+  calc
+    Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
+        (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n)
+      ≤ (1 + count n : ℝ≥0) / 2 ^ n +
+          (Game.advantage
+            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
+              D.toSingleSecretMultiDDH n)
+            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
+              D.toSingleSecretMultiDDH n) +
+            (1 + 2 * count n : ℝ≥0) / 2 ^ n) := by
+          game_trans
+            [F.toPrimeOrderGroupFamily.singleSecretMultiDDHRealGame setup count
+              D.toSingleSecretMultiDDH n,
+             F.toPrimeOrderGroupFamily.singleSecretMultiDDHRandomGame setup count
+              D.toSingleSecretMultiDDH n]
+            using [hreal, le_rfl, hrand]
+    _ = _ := by ring
 
 /-- Concrete `DDH` reduction bound for single-key, no-oracle, random-message batch signature
-invisibility. -/
+invisibility, obtained directly from `PrimeOrderGroupFamily.advantage_singleSecretMultiDDHGame_le`
+and the two sampling hops. -/
 theorem advantage_undeniableBatchInvisSingleKeyNoOracle_le_ddh (setup : ℕ → PMF F.Desc)
     (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
     Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
         (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n) ≤
       Game.advantage
         (F.toPrimeOrderGroupFamily.ddhRealGame setup
-          (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n)
+          (F.toPrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher count
+            D.toSingleSecretMultiDDH) n)
         (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-          (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n) +
+          (F.toPrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher count
+            D.toSingleSecretMultiDDH) n) +
         (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
         (2 + 7 * count n : ℝ≥0) / 2 ^ n := by
-  let exactReal : Game := (setup n).bind fun d =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (F.toPrimeOrderGroupFamily.multiDDHRealTupleLaw d (Fin (count n)) α).bind
-        (F.undeniableBatchTest n count D d (α • F.generator d))
-  let rerandReal : Game := (setup n).bind fun d =>
-    (F.toPrimeOrderGroupFamily.ddhRealTupleLaw d).bind fun (u, v, w) =>
-      (F.toPrimeOrderGroupFamily.multiDDHRerandomizeLaw d (Fin (count n)) u v w).bind
-        (F.undeniableBatchTest n count D d u)
-  let rerandRand : Game := (setup n).bind fun d =>
-    (F.toPrimeOrderGroupFamily.ddhRandomTupleLaw d).bind fun (u, v, w) =>
-      (F.toPrimeOrderGroupFamily.multiDDHRerandomizeLaw d (Fin (count n)) u v w).bind
-        (F.undeniableBatchTest n count D d u)
-  let exactRand : Game := (setup n).bind fun d =>
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind
-        (F.undeniableBatchTest n count D d (α • F.generator d))
-  have h1 := F.undeniableBatchInvisSingleKeyNoOracleReal_adv_exact setup count D n
-  have h2 : exactReal = rerandReal := by
-    dsimp only [exactReal, rerandReal]
-    congr 1
-    funext d
-    exact (F.toPrimeOrderGroupFamily.ddhRealTupleLaw_bind_multiDDHRerandomizeLaw d
-      (Fin (count n)) (F.undeniableBatchTest n count D d)).symm
-  have h1' : Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
-      rerandReal ≤ (1 + count n : ℝ≥0) / 2 ^ n := by
-    rw [← h2]
-    exact h1
-  have h3 := F.undeniableBatchInvisSingleKeyNoOracle_rerand_ddhReal_le setup count D n
-  have h4 := F.undeniableBatchInvisSingleKeyNoOracle_ddhRand_rerand_le setup count D n
-  have h5 : Game.advantage rerandRand exactRand ≤
-      (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal :=
-    F.toPrimeOrderGroupFamily.advantage_bind_le_expected_inv_order (setup n) _ _ fun d =>
-      F.toPrimeOrderGroupFamily.advantage_ddhRandomTupleLaw_multiDDHRerandomizeLaw_le d
-        (Fin (count n)) (F.undeniableBatchTest n count D d)
-  have h6 := F.undeniableBatchInvisSingleKeyNoOracleRand_adv_exact setup count D n
-  calc Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
+  have hsingle := F.advantage_undeniableBatchInvisSingleKeyNoOracle_le_singleSecretMultiDDH
+    setup count D n
+  have hmulti := F.toPrimeOrderGroupFamily.advantage_singleSecretMultiDDHGame_le setup count
+    D.toSingleSecretMultiDDH n
+  calc
+    Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
         (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n)
-      ≤ (1 + count n : ℝ≥0) / 2 ^ n + ((2 * count n : ℝ≥0) / 2 ^ n +
-          (Game.advantage
-            (F.toPrimeOrderGroupFamily.ddhRealGame setup
-              (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n)
-            (F.toPrimeOrderGroupFamily.ddhRandomGame setup
-              (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n) +
-            ((2 * count n : ℝ≥0) / 2 ^ n +
-              ((∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
-                (1 + 2 * count n : ℝ≥0) / 2 ^ n)))) := by
-          game_trans [rerandReal,
-            F.toPrimeOrderGroupFamily.ddhRealGame setup
-              (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n,
-            F.toPrimeOrderGroupFamily.ddhRandomGame setup
-              (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D) n,
-            rerandRand, exactRand]
-            using [h1', h3, le_rfl, h4, h5, h6]
+      ≤ (Game.advantage
+          (F.toPrimeOrderGroupFamily.ddhRealGame setup
+            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher count
+              D.toSingleSecretMultiDDH) n)
+          (F.toPrimeOrderGroupFamily.ddhRandomGame setup
+            (F.toPrimeOrderGroupFamily.singleSecretMultiDDHToDDHDistinguisher count
+              D.toSingleSecretMultiDDH) n) +
+          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal +
+          (4 * count n : ℝ≥0) / 2 ^ n) +
+          (2 + 3 * count n : ℝ≥0) / 2 ^ n :=
+        hsingle.trans (add_le_add hmulti le_rfl)
     _ = _ := by ring
 
 /-- **Single-key, no-oracle, random-message batch signature invisibility under `DDH`:** for any
@@ -1597,9 +1501,9 @@ theorem DDH.undeniableBatchInvis_singleKey_randMsg_noOracle {setup : ℕ → PMF
     Negligible fun n =>
       Game.advantage (F.undeniableBatchInvisSingleKeyNoOracleRealGame setup count D n)
         (F.undeniableBatchInvisSingleKeyNoOracleRandGame setup count D n) := by
-  have hddh := hDDH (F.undeniableBatchInvisSingleKeyNoOracleToDDH count D)
-    (F.isPPT_undeniableBatchInvisSingleKeyNoOracleToDDH hcount hD)
-  have hord := hDDH.negligible_expected_inv_order
-  negligible using F.advantage_undeniableBatchInvisSingleKeyNoOracle_le_ddh setup count D
+  have hsingle := PrimeOrderGroupFamily.DDH.singleSecretMultiDDH hDDH hcount
+    D.toSingleSecretMultiDDH (D.isPPT_toSingleSecretMultiDDH hD)
+  negligible using
+    F.advantage_undeniableBatchInvisSingleKeyNoOracle_le_singleSecretMultiDDH setup count D
 
 end Cslib.Crypto.DecodablePrimeOrderGroupFamily
