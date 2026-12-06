@@ -430,6 +430,7 @@ public import CslibFrontier.Computability.Complexity.Classes.RelaxedError
 public import CslibFrontier.DataStructure.VanEmdeBoas.Elements
 public import CslibFrontier.Computability.Circuit.Boolean.SymAnd.Restrict
 public import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
+public import CslibFrontier.Probability.PMF.UniformPi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ImplicitPathSpace
 public import CslibFrontier.Foundations.Data.Code.BallVolume
 public import CslibFrontier.Computability.PCP.ConstraintGraph
@@ -12115,6 +12116,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.QFNumeric
 public import CslibFrontier.Foundations.Combinatorics.Hypergeometric.Chernoff
 public import CslibFrontier.DataStructure.Memory.Record
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Spectrum
+public import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 public import CslibFrontier.Privacy.DifferentialPrivacy.AboveThreshold
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.TimeBound
 public import CslibFrontier.DataStructure.Dictionary.CellProbe.LowerBound.ModeBounds

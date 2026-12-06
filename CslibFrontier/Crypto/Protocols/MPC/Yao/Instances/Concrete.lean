@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Protocols.MPC.Yao.Instances
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Foundations.Data.BitString.List.ZipWith
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Probability.PMF.UniformPi
 
 /-!
 # Concrete OT-hybrid step helpers and simulator separation for Yao's protocol
@@ -37,7 +37,7 @@ indistinguishability statements (`Cslib.Crypto.Game.IndistinguishableWithin`) in
   On the constant-false circuit `constZeroCircuit`, degenerate constant-empty-PRF garbling
   `PointPermute.scheme (fun _ _ => [])` is separated from the canonical simulator
   `PointPermute.simWord (fun _ _ => [])` with exact distinguishing advantage
-  `1 - (2 ^ (n + 2))⁻¹` at every `0 < n` via `rowCollisionEnv`. This refutes only the canonical
+  `1 - (2 ^ (n + 2))⁻¹` at every `n` via `rowCollisionEnv`. This refutes only the canonical
   simulator `PointPermute.simWord (fun _ _ => [])`, not all simulators (`constZeroCircuit` leaks
   nothing about the garbler's input, so an alternative constant simulator achieves `0` advantage).
 
@@ -56,11 +56,11 @@ indistinguishability statements (`Cslib.Crypto.Game.IndistinguishableWithin`) in
 * `Cslib.Crypto.Protocols.MPC.Yao.indistinguishableWithin_oneSidedYao_garbler`,
   `Cslib.Crypto.Protocols.MPC.Yao.indistinguishableWithin_yao_garbler`: unconditional `0`-error
   ideal-OT-hybrid garbler security at `0 < n` for arbitrary `setup : ℕ → PMF (Yao.Params G)`.
-* `MPC.Yao.indistinguishableWithin_oneSidedYao_hybrid_pointPermute_of_reduction`,
-  `Cslib.Crypto.Protocols.MPC.Yao.indistinguishableWithin_yao_hybrid_pointPermute_of_reduction`:
+* `Protocols.MPC.Yao.indistinguishableWithin_oneSidedYao_hybrid_pointPermute_of_reduction`,
+  `Protocols.MPC.Yao.indistinguishableWithin_yao_hybrid_pointPermute_of_reduction`:
   ideal-OT-hybrid PRF-label step helpers for `PointPermute.scheme family`.
-* `MPC.Yao.indistinguishableWithin_oneSidedYao_hybrid_halfGates_of_reduction`,
-  `Cslib.Crypto.Protocols.MPC.Yao.indistinguishableWithin_yao_hybrid_halfGates_of_reduction`:
+* `Protocols.MPC.Yao.indistinguishableWithin_oneSidedYao_hybrid_halfGates_of_reduction`,
+  `Protocols.MPC.Yao.indistinguishableWithin_yao_hybrid_halfGates_of_reduction`:
   ideal-OT-hybrid CCR step helpers for `HalfGates.scheme hash`.
 * `Cslib.Crypto.Protocols.MPC.Yao.succProbability_realGame_rowCollisionEnv_eq_one`,
   `Cslib.Crypto.Protocols.MPC.Yao.succProbability_idealGame_rowCollisionEnv_eq`,
@@ -428,7 +428,7 @@ section SharpnessAndBreaks
   | ⟨0, _⟩ => fun _ => false
   | ⟨1, _⟩ => fun _ => false
 
-/-- Explicit deterministic distinguishing environment (admitted via `hw`) separating
+/-- Explicit deterministic distinguishing environment separating
 `PointPermute.scheme (fun _ _ => [])` from the canonical simulator
 `PointPermute.simWord (fun _ _ => [])` on `constZeroCircuit`, by testing `gateZeroRowsEqual`. -/
 @[expose] def rowCollisionEnv (family : List Bool → List Bool → List Bool) :
@@ -436,15 +436,6 @@ section SharpnessAndBreaks
   choose _ c := pure ⟨allFalseInput c, []⟩
   guess k _ _ views :=
     pure (gateZeroRowsEqual k ((views.fst ⟨1, Finset.mem_singleton_self 1⟩).received.fst rfl).fn)
-
-private noncomputable def constZeroSamp :
-    ℕ → ProbComp (Yao.Params (PointPermute.scheme (fun _ _ => []))) :=
-  fun _ => pure (constZeroParams (fun _ _ => []))
-
-private theorem eval_constZeroSamp :
-    (fun m => ProbComp.eval (constZeroSamp m)) =
-      fun _ => PMF.pure (constZeroParams (fun _ _ => [])) :=
-  funext fun _ => ProbComp.eval_pure _
 
 @[simp]
 private theorem labelWord_constNil (k : ℕ) (key t : List Bool) :
@@ -499,23 +490,19 @@ private theorem gateZeroRowsEqual_real (k : ℕ) (coins : List Bool) :
     List.drop_left' hrlen, List.append_assoc, List.take_left' hrlen]
 
 /-- Real-game success probability of `rowCollisionEnv` against constant-empty PRF
-`PointPermute.scheme (fun _ _ => [])` at every `k ≥ 1` is `1`. -/
-theorem succProbability_realGame_rowCollisionEnv_eq_one (k : ℕ) (hk : 0 < k) :
+`PointPermute.scheme (fun _ _ => [])` is `1` at every `k`. -/
+theorem succProbability_realGame_rowCollisionEnv_eq_one (k : ℕ) :
     Game.succProbability
       ((oneSidedFamily (PointPermute.scheme (fun _ _ => []))).realGame
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (rowCollisionEnv (fun _ _ => [])) k) = 1 := by
-  rw [← eval_constZeroSamp, Yao.realGame_oneSidedEvaluator_eq rfl
-    (PointPermute.scheme_isValid (fun _ _ => [])).correct hk constZeroSamp _ Garbling.phiTopo
-    (PointPermute.simWord (fun _ _ => []))]
-  have htrue : ProbComp.eval (prvSimExperiment (PointPermute.scheme (fun _ _ => []))
-      Garbling.phiTopo k (PointPermute.simWord (fun _ _ => []) k)
-      (oneSidedEvaluatorToPrvSim constZeroSamp (rowCollisionEnv (fun _ _ => [])) k) true) =
-      PMF.pure true := by
-    simp only [prvSimExperiment, oneSidedEvaluatorToPrvSim, rowCollisionEnv, allFalseInput,
-      constZeroSamp, constZeroParams, length_circuitInput, ↓reduceIte, Scheme.prvView,
-      Scheme.eval_garble, oneSidedViewOfPrvView, oneSidedEvaluatorView, singletonView,
-      Option.getD_some, pmf_norm, gateZeroRowsEqual_real, PMF.bind_const]
+  have htrue :
+      (oneSidedFamily (PointPermute.scheme (fun _ _ => []))).realGame
+        (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
+        (rowCollisionEnv (fun _ _ => [])) k = PMF.pure true := by
+    simp only [ProtocolFamily.realGame, Yao.realJoint_oneSided_evaluator, rowCollisionEnv,
+      Yao.oneSidedEvaluatorView, Yao.garblerMessage, singletonView, constZeroParams, pmf_norm,
+      gateZeroRowsEqual_real, PMF.bind_const]
   rw [htrue, Game.succProbability, PMF.pure_apply_self, ENNReal.toNNReal_one]
 
 private theorem labelBits_injective {k : ℕ} :
@@ -524,11 +511,6 @@ private theorem labelBits_injective {k : ℕ} :
   simp only [labelBits_apply] at h
   obtain ⟨h1, h2⟩ := List.append_inj h (by simp)
   exact Prod.ext (List.ofFn_injective h1) (by simpa using h2)
-
-private theorem arity_constZeroGate0 :
-    (ConventionalCircuit.toCircuit constZeroCircuit).topology.arity
-      ⟨0, by rw [ConventionalCircuit.size_toCircuit]; decide⟩ = 2 :=
-  ConventionalCircuit.arity_topology_toCircuit constZeroCircuit _
 
 private theorem gateZeroRowsEqual_viewWord (k : ℕ)
     (V : Garbling.View (ConventionalCircuit.toCircuit constZeroCircuit).topology
@@ -581,56 +563,6 @@ private theorem gateZeroRowsEqual_viewWord (k : ℕ)
   simp only [decide_eq_decide]
   exact labelBits_injective.eq_iff
 
-private theorem eval_uniformOfFintype_pi_eq_const {ι α : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Nonempty α] [DecidableEq α] (r : ι) (v : α) :
-    ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (v = f r))) true =
-      (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  let e : Unit ↪ ι := ⟨fun _ => r, fun _ _ _ => rfl⟩
-  have hmap : ((PMF.uniformOfFintype (ι → α)).map (fun f => f r)) = PMF.uniformOfFintype α := by
-    calc (PMF.uniformOfFintype (ι → α)).map (fun f => f r)
-        = ((PMF.uniformOfFintype (ι → α)).map (fun f u => f (e u))).map
-            (Equiv.funUnique Unit α) := by
-            rw [PMF.map_comp]; rfl
-      _ = (PMF.uniformOfFintype (Unit → α)).map (Equiv.funUnique Unit α) := by
-            rw [Probability.PMF.uniformOfFintype_pi_map_comp_embedding e]
-      _ = PMF.uniformOfFintype α := Probability.PMF.uniformOfFintype_map_equiv _
-  have heq : ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (v = f r))) =
-      ((PMF.uniformOfFintype α).bind fun x => PMF.pure (decide (v = x))) := by
-    rw [← hmap, PMF.bind_map]
-    rfl
-  rw [heq, Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true]
-
-private theorem eval_uniformOfFintype_pi_eq_pair {ι α : Type} [Fintype ι] [DecidableEq ι]
-    [Fintype α] [Nonempty α] [DecidableEq α] {r₀ r₁ : ι} (hne : r₀ ≠ r₁) :
-    ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (f r₀ = f r₁))) true =
-      (Fintype.card α : ℝ≥0∞)⁻¹ := by
-  let e : Bool ↪ ι := ⟨fun b => cond b r₀ r₁, fun b₁ b₂ h => by
-    cases b₁ <;> cases b₂ <;> first | rfl | exact absurd h hne | exact absurd h.symm hne⟩
-  let eProd : (Bool → α) ≃ α × α :=
-    ⟨fun g => (g true, g false), fun p b => cond b p.1 p.2,
-      fun g => funext fun b => by cases b <;> rfl, fun ⟨_, _⟩ => rfl⟩
-  have hmap : ((PMF.uniformOfFintype (ι → α)).map (fun f => (f r₀, f r₁))) =
-      PMF.uniformOfFintype (α × α) := by
-    calc (PMF.uniformOfFintype (ι → α)).map (fun f => (f r₀, f r₁))
-        = ((PMF.uniformOfFintype (ι → α)).map (fun f b => f (e b))).map eProd := by
-            rw [PMF.map_comp]; rfl
-      _ = (PMF.uniformOfFintype (Bool → α)).map eProd := by
-            rw [Probability.PMF.uniformOfFintype_pi_map_comp_embedding e]
-      _ = PMF.uniformOfFintype (α × α) := Probability.PMF.uniformOfFintype_map_equiv _
-  have heq : ((PMF.uniformOfFintype (ι → α)).bind fun f => PMF.pure (decide (f r₀ = f r₁))) =
-      (PMF.uniformOfFintype α).bind fun a =>
-        (PMF.uniformOfFintype α).bind fun b => PMF.pure (decide (a = b)) := by
-    calc _ = ((PMF.uniformOfFintype (ι → α)).map fun f => (f r₀, f r₁)).bind
-            fun p => PMF.pure (decide (p.1 = p.2)) := by simp [pmf_norm]
-      _ = (PMF.uniformOfFintype (α × α)).bind fun p => PMF.pure (decide (p.1 = p.2)) := by
-            rw [hmap]
-      _ = _ := by
-            rw [← Probability.PMF.uniformOfFintype_prod]
-            simp [pmf_norm]
-  rw [heq, PMF.bind_apply]
-  simp only [Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true, ENNReal.tsum_mul_right,
-    PMF.tsum_coe, one_mul]
-
 /-- Simulated-game success probability of `rowCollisionEnv` against `PointPermute.simWord` is
 exactly `(2 ^ (k + 2))⁻¹` for every `k`. -/
 theorem succProbability_idealGame_rowCollisionEnv_eq (k : ℕ) :
@@ -639,16 +571,19 @@ theorem succProbability_idealGame_rowCollisionEnv_eq (k : ℕ) :
         (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
         (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord (fun _ _ => [])))
         (rowCollisionEnv (fun _ _ => [])) k) = (2 ^ (k + 2) : ℝ≥0)⁻¹ := by
-  rw [← eval_constZeroSamp, Yao.idealGame_oneSidedEvaluator_eq constZeroSamp _ Garbling.phiTopo
+  have hsetup : (fun _ : ℕ => PMF.pure (constZeroParams (fun _ _ => []))) =
+      fun _ : ℕ => ProbComp.eval (pure (constZeroParams (fun _ _ => [])) : ProbComp _) :=
+    funext fun _ => (ProbComp.eval_pure _).symm
+  rw [hsetup, Yao.idealGame_oneSidedEvaluator_eq _ _ Garbling.phiTopo
     (PointPermute.simWord (fun _ _ => [])) k]
   simp only [prvSimExperiment, oneSidedEvaluatorToPrvSim, rowCollisionEnv, allFalseInput,
-    constZeroSamp, constZeroParams, length_circuitInput, Bool.false_eq_true, ↓reduceIte,
+    constZeroParams, length_circuitInput, Bool.false_eq_true, ↓reduceIte,
     oneSidedViewOfPrvView, oneSidedEvaluatorView, singletonView, Option.getD_some, pmf_norm,
     PointPermute.eval_simWord, simulate, ProbComp.eval_uniform, gateZeroRowsEqual_viewWord]
   set τ := (ConventionalCircuit.toCircuit constZeroCircuit).topology
   let g0 : Fin (ConventionalCircuit.toCircuit constZeroCircuit).size :=
     ⟨0, by rw [ConventionalCircuit.size_toCircuit]; decide⟩
-  have har : τ.arity g0 = 2 := arity_constZeroGate0
+  have har : τ.arity g0 = 2 := ConventionalCircuit.arity_topology_toCircuit constZeroCircuit g0
   let r₀ := PointPermute.rowOf τ g0 0
   let r₁ := PointPermute.rowOf τ g0 1
   have hrne : r₀ ≠ r₁ := fun h => by
@@ -657,14 +592,11 @@ theorem succProbability_idealGame_rowCollisionEnv_eq (k : ℕ) :
     rw [PointPermute.rowIndex_testBit_of_eq_two har (by decide),
       PointPermute.rowIndex_testBit_of_eq_two har (by decide)] at hidx
     omega
-  have hzero : false = (0 : Bool) := by decide
   have hprfZero : ∀ x t,
       PRF.label (PRF.atLevel (fun _ _ => []) (k + 1)) x t = (0 : BitString (k + 1) × Bool) :=
     fun _ _ => Prod.ext
-      (funext fun _ => by
-        simp only [PRF.label, PRF.atLevel, BitString.ofList, List.getD_nil]
-        exact hzero)
-      (by simp only [PRF.label, PRF.atLevel]; exact hzero)
+      (funext fun _ => by simp only [PRF.label, PRF.atLevel, BitString.ofList, List.getD_nil]; rfl)
+      (by simp only [PRF.label, PRF.atLevel]; rfl)
   simp only [simulateWith, hprfZero, Finset.sum_const_zero, add_zero]
   have hinner (A : Cslib.Circuits.Wire constZeroCircuit.val.n
       (ConventionalCircuit.toCircuit constZeroCircuit).size → BitString (k + 1) × Bool) :
@@ -680,27 +612,23 @@ theorem succProbability_idealGame_rowCollisionEnv_eq (k : ℕ) :
     · have h1 : r₁.2 ≠ fun a => (A (τ.wires r₁.1 a)).2 := fun h =>
         hrne (Sigma.ext rfl (heq_of_eq (h0.trans h.symm)))
       simp only [h0, h1, ↓reduceIte]
-      exact eval_uniformOfFintype_pi_eq_const r₁ (A (.gate r₀.1))
+      exact Probability.PMF.eval_uniformOfFintype_pi_eq_const r₁ (A (.gate r₀.1))
     · by_cases h1 : r₁.2 = fun a => (A (τ.wires r₁.1 a)).2
       · simp only [h0, h1, ↓reduceIte]
-        simpa only [eq_comm] using eval_uniformOfFintype_pi_eq_const r₀ (A (.gate r₁.1))
+        simpa only [eq_comm] using
+          Probability.PMF.eval_uniformOfFintype_pi_eq_const r₀ (A (.gate r₁.1))
       · simp only [h0, h1, ↓reduceIte]
-        exact eval_uniformOfFintype_pi_eq_pair hrne
-  have htrue : ((PMF.uniformOfFintype (Cslib.Circuits.Wire constZeroCircuit.val.n
-      (ConventionalCircuit.toCircuit constZeroCircuit).size → BitString (k + 1) × Bool)).bind
-      fun A => (PMF.uniformOfFintype (Garbling.Row τ → BitString (k + 1) × Bool)).bind fun R =>
-        PMF.pure (decide
-          ((if r₀.2 = fun a => (A (τ.wires r₀.1 a)).2 then A (.gate r₀.1) else R r₀) =
-            if r₁.2 = fun a => (A (τ.wires r₁.1 a)).2 then A (.gate r₁.1) else R r₁))) true =
-        (2 ^ (k + 2) : ℝ≥0∞)⁻¹ := by
-    rw [PMF.bind_apply]
-    simp only [hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [Game.succProbability, htrue, ENNReal.toNNReal_inv, ENNReal.toNNReal_pow,
-    ENNReal.toNNReal_ofNat]
+        exact Probability.PMF.eval_uniformOfFintype_pi_eq_pair hrne
+  rw [Game.succProbability]
+  calc _ = ((2 ^ (k + 2) : ℝ≥0∞)⁻¹).toNNReal := congrArg ENNReal.toNNReal (by
+        rw [PMF.bind_apply, tsum_congr fun A => congrArg (_ * ·) (hinner A),
+          ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul])
+    _ = (2 ^ (k + 2) : ℝ≥0)⁻¹ := by
+        rw [ENNReal.toNNReal_inv, ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat]
 
 /-- Concrete separation of degenerate constant-empty PRF point-and-permute garbling
 `PointPermute.scheme (fun _ _ => [])` from the **canonical simulator**
-`PointPermute.simWord (fun _ _ => [])`: at every `0 < n`, `rowCollisionEnv` achieves exact
+`PointPermute.simWord (fun _ _ => [])`: at every `n`, `rowCollisionEnv` achieves exact
 advantage `1 - (2 ^ (n + 2))⁻¹`, refuting `Game.IndistinguishableWithin` against
 `PointPermute.simWord (fun _ _ => [])` over arbitrary `{Within}` (assuming
 `hw : Within n r (rowCollisionEnv (fun _ _ => []))`) whenever `ε n r < 1 - (2 ^ (n + 2))⁻¹`.
@@ -710,7 +638,7 @@ constant `false`, so an alternative constant simulator achieves `0` advantage. -
 theorem not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord {Resource : Type*}
     {Within : ℕ → Resource →
       Environment (oneSidedFamily (PointPermute.scheme (fun _ _ => []))) {1} → Prop}
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource} (hn : 0 < n)
+    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
     (hw : Within n r (rowCollisionEnv (fun _ _ => [])))
     (hlt : ε n r < 1 - (2 ^ (n + 2) : ℝ≥0)⁻¹) :
     ¬ Game.IndistinguishableWithin
@@ -721,7 +649,7 @@ theorem not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord {Resource :
           (oneSidedEvaluatorSim _ Garbling.phiTopo (PointPermute.simWord (fun _ _ => []))) Z k)
         Within ε := by
   intro hind
-  have hreal := succProbability_realGame_rowCollisionEnv_eq_one n hn
+  have hreal := succProbability_realGame_rowCollisionEnv_eq_one n
   have hideal := succProbability_idealGame_rowCollisionEnv_eq n
   have hadv : Game.advantage
       ((oneSidedFamily (PointPermute.scheme (fun _ _ => []))).realGame

@@ -16,7 +16,7 @@ Non-vacuous finite-parameter instantiations checking ordinary `module` imports (
 test definitions) for:
 * ideal-OT-hybrid `0`-error garbler security (`indistinguishableWithin_oneSidedYao_garbler`,
   `indistinguishableWithin_yao_garbler`) over `PMF`-valued `setup`;
-* repaired non-vacuous evaluator OT-hybrid reduction step helpers for `PointPermute.scheme` (`n ≥ 5`
+* evaluator OT-hybrid reduction step helpers for `PointPermute.scheme` (`n ≥ 5`
   satisfiable at `P _ := 3`, `8 * 3 = 24 ≤ 32 = 2 ^ 5`) and `HalfGates.scheme` (`n ≥ 1` satisfiable
   for a `1`-gate `XorAndCircuit`, `2 * 1 ≤ 2 ^ 1`);
 * the sharp `1 - (2 ^ (n + 2))⁻¹` single-simulator separation against
@@ -167,8 +167,29 @@ example :
           (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
           (Protocols.MPC.Yao.oneSidedEvaluatorSim _ Garbling.phiTopo
             (Garbling.PointPermute.simWord (fun _ _ => []))) Z k)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (13 / 16 : ℝ≥0)) :=
-  not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord (n := 1) (r := ())
-    Nat.one_pos trivial (lt_tsub_iff_right.mpr (by norm_num))
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (11 / 16 : ℝ≥0)) :=
+  not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord (n := 0) (r := ()) trivial
+    (lt_tsub_iff_right.mpr (by norm_num))
+
+example (n : ℕ) :
+    ¬ Game.IndistinguishableWithin
+        (fun Z k => (Protocols.MPC.Yao.oneSidedFamily (Garbling.PointPermute.scheme
+          (fun _ _ => []))).realGame
+          (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1} Z k)
+        (fun Z k => (Protocols.MPC.Yao.oneSidedFamily (Garbling.PointPermute.scheme
+          (fun _ _ => []))).idealGame
+          (fun _ => PMF.pure (constZeroParams (fun _ _ => []))) {1}
+          (Protocols.MPC.Yao.oneSidedEvaluatorSim _ Garbling.phiTopo
+            (Garbling.PointPermute.simWord (fun _ _ => []))) Z k)
+        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  not_indistinguishableWithin_oneSidedYao_constZeroPRF_simWord (n := n) (r := ()) trivial
+    (lt_tsub_iff_right.mpr <| by
+      have h4 : (4 : ℝ≥0) ≤ 2 ^ (n + 2) := by
+        exact_mod_cast (Nat.pow_le_pow_right (by decide) (Nat.le_add_left 2 n) :
+          2 ^ 2 ≤ 2 ^ (n + 2))
+      have hinv : (2 ^ (n + 2) : ℝ≥0)⁻¹ ≤ 1 / 4 := by
+        simpa using inv_anti₀ (by positivity) h4
+      exact (calc (1 / 2 : ℝ≥0) + (2 ^ (n + 2))⁻¹ ≤ 1 / 2 + 1 / 4 := by gcongr
+        _ < 1 := by norm_num))
 
 end CslibFrontierTests.Crypto.ConcreteMpcYaoInstances
