@@ -11,7 +11,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkag
 public import CslibFrontier.Computability.MCSP.FormulaMagnification.Locality
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Finset.Powerset
-import Mathlib.Data.Nat.Choose.Sum
+import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -49,13 +49,6 @@ random-restriction measure (`rpWeight`, `rpProb`) and `OracleFormula`:
    oracle-free De Morgan formula of leaf size at most
    `(2 / η) * (2 ^ c - 2) * N ^ (1 / 2 + ε + δ) ≤ η * N`.
 
-## Main definitions
-
-* `Cslib.Circuits.Boolean.OracleFormula.maxQuerySupport`: maximum deduplicated variable support
-  cardinality among all oracle gates in an oracle formula.
-* `Cslib.Circuits.Boolean.OracleFormula.nonOracleLeafCount`: number of input leaves not below any
-  oracle gate.
-
 ## Main results
 
 * `Cslib.Circuits.Boolean.OracleFormula.rpProb_formulaSize_gt_le`: random-restriction tail bound
@@ -85,11 +78,6 @@ section LiveVariableBounds
 
 variable {n : ℕ}
 
-private theorem sum_coordWeight (p : ℝ) : ∑ o : Option Bool, coordWeight p o = 1 := by
-  rw [Fintype.sum_option]
-  simp [coordWeight]
-  ring
-
 /-- Under `R_p`, the probability that every coordinate in `T` stays free (`none`) is `p ^ #T`. -/
 private theorem rpProb_all_free_eq_pow (p : ℝ) (T : Finset (Fin n)) :
     rpProb p (univ.filter fun ρ => ∀ i ∈ T, ρ i = none) = p ^ T.card := by
@@ -116,15 +104,8 @@ private theorem rpProb_all_free_eq_pow (p : ℝ) (T : Finset (Fin n)) :
         refine Finset.prod_congr rfl fun i _ => ?_
         by_cases hi : i ∈ T
         · simp [w, hi, coordWeight]
-        · simp only [w, hi, ↓reduceIte, sum_coordWeight]
+        · simp only [w, hi, ↓reduceIte, sum_coordWeight_eq_one]
     _ = p ^ T.card := by simp
-
-private theorem choose_le_pow_self (ℓ c : ℕ) : ℓ.choose c ≤ ℓ ^ c := by
-  have h1 : ℓ.descFactorial c = c.factorial * ℓ.choose c :=
-    Nat.descFactorial_eq_factorial_mul_choose ℓ c
-  have h2 : ℓ.descFactorial c ≤ ℓ ^ c := Nat.descFactorial_le_pow ℓ c
-  have h3 : 1 ≤ c.factorial := Nat.factorial_pos c
-  nlinarith
 
 /-- Binomial union bound under `R_p`: the probability that at least `c` coordinates of `S` remain
 free is at most `(S.card.choose c) * p ^ c`. -/
@@ -218,25 +199,6 @@ namespace OracleFormula
 
 variable {n : ℕ}
 
-/-- Distinct input coordinates occurring at leaves of an oracle formula. -/
-private def varSupport : OracleFormula n → Finset (Fin n)
-  | .input i => {i}
-  | .gate _ args => Finset.univ.biUnion fun j => varSupport (args j)
-
-/-- Maximum deduplicated variable support size across all oracle gates in an oracle formula. -/
-def maxQuerySupport : OracleFormula n → ℕ
-  | .input _ => 0
-  | .gate (.base _) args => Finset.univ.sup fun j => maxQuerySupport (args j)
-  | .gate (.query _) args =>
-    max (Finset.univ.biUnion fun j => varSupport (args j)).card
-      (Finset.univ.sup fun j => maxQuerySupport (args j))
-
-/-- Number of input leaves of an oracle formula that do not lie below any oracle gate. -/
-def nonOracleLeafCount : OracleFormula n → ℕ
-  | .input _ => 1
-  | .gate (.base _) args => ∑ j, nonOracleLeafCount (args j)
-  | .gate (.query _) _ => 0
-
 /-- Deduplicated variable supports of the outermost oracle gates of an oracle formula. -/
 private def outerQuerySupports : OracleFormula n → List (Finset (Fin n))
   | .input _ => []
@@ -257,72 +219,15 @@ private theorem eval_eq_of_eq_on_varSupport (O : Language Bool) :
     ∀ (E : OracleFormula n) {x y : BitString n},
       (∀ i ∈ E.varSupport, x i = y i) →
       E.eval (oracleInterpretation O) x = E.eval (oracleInterpretation O) y
-  | .input i, _, _, h => h i (Finset.mem_singleton_self i)
+  | .input i, _, _, h => h i (by simp)
   | .gate _ args, _, _, h => by
     simp only [Formula.eval_gate]
     congr 1
     funext j
     exact eval_eq_of_eq_on_varSupport O (args j) fun i hi =>
-      h i (Finset.mem_biUnion.2 ⟨j, mem_univ j, hi⟩)
-
-private theorem card_varSupport_le_leafSize :
-    ∀ (E : OracleFormula n), E.varSupport.card ≤ E.leafSize
-  | .input _ => by simp [varSupport]
-  | .gate _ args => by
-    simp only [varSupport, Formula.leafSize_gate]
-    exact Finset.card_biUnion_le.trans
-      (Finset.sum_le_sum fun j _ => card_varSupport_le_leafSize (args j))
-
-@[simp] theorem maxQuerySupport_input (i : Fin n) :
-    maxQuerySupport (Formula.input i : OracleFormula n) = 0 := by rfl
-
-@[simp] theorem maxQuerySupport_gate_base (op : signature.Op)
-    (args : Fin (signature.Arity op) → OracleFormula n) :
-    maxQuerySupport (Formula.gate (σ := oracleSignature) (OracleOp.base op) args) =
-      Finset.univ.sup fun j => maxQuerySupport (args j) := by rfl
-
-@[simp] theorem maxQuerySupport_mapOp_toOracle (F : Formula signature n) :
-    maxQuerySupport (F.mapOp toOracle) = 0 := by
-  induction F with
-  | input _ => rfl
-  | gate op args ih =>
-    simp only [Formula.mapOp]
-    exact Nat.eq_zero_of_le_zero (Finset.sup_le fun j _ => (ih j).le)
-
-/-- For an oracle gate whose children contain no nested oracle gates, `maxQuerySupport` is at most
-the sum of its children's leaf sizes. -/
-theorem maxQuerySupport_gate_query_le {q : ℕ} (args : Fin q → OracleFormula n)
-    (hsub : ∀ j, (args j).maxQuerySupport = 0) :
-    maxQuerySupport (Formula.gate (σ := oracleSignature) (OracleOp.query q) args) ≤
-      ∑ j : Fin q, (args j).leafSize := by
-  have hsup : (Finset.univ.sup fun j : Fin q => (args j).maxQuerySupport) = 0 :=
-    Nat.eq_zero_of_le_zero (Finset.sup_le fun j _ => (hsub j).le)
-  have hcard : (Finset.univ.biUnion fun j : Fin q => (args j).varSupport).card ≤
-      ∑ j : Fin q, (args j).leafSize :=
-    Finset.card_biUnion_le.trans
-      (Finset.sum_le_sum fun j _ => card_varSupport_le_leafSize (args j))
-  simp only [maxQuerySupport, hsup, Nat.max_zero]
-  exact hcard
-
-@[simp] theorem nonOracleLeafCount_input (i : Fin n) :
-    nonOracleLeafCount (Formula.input i : OracleFormula n) = 1 := by rfl
-
-@[simp] theorem nonOracleLeafCount_gate_base (op : signature.Op)
-    (args : Fin (signature.Arity op) → OracleFormula n) :
-    nonOracleLeafCount (Formula.gate (σ := oracleSignature) (OracleOp.base op) args) =
-      ∑ j, nonOracleLeafCount (args j) := by rfl
-
-@[simp] theorem nonOracleLeafCount_gate_query {q : ℕ} (args : Fin q → OracleFormula n) :
-    nonOracleLeafCount (Formula.gate (σ := oracleSignature) (OracleOp.query q) args) = 0 := by rfl
-
-/-- The number of non-oracle input leaves is at most the total leaf size. -/
-theorem nonOracleLeafCount_le_leafSize :
-    ∀ (E : OracleFormula n), E.nonOracleLeafCount ≤ E.leafSize
-  | .input _ => le_rfl
-  | .gate (.base _) args => by
-    simp only [nonOracleLeafCount_gate_base, Formula.leafSize_gate]
-    exact Finset.sum_le_sum fun j _ => nonOracleLeafCount_le_leafSize (args j)
-  | .gate (.query _) _ => Nat.zero_le _
+      h i (by
+        rw [varSupport_gate]
+        exact Finset.mem_biUnion.2 ⟨j, mem_univ j, hi⟩)
 
 private theorem sum_map_finRange {k : ℕ} (f : Fin k → ℕ) :
     ((List.finRange k).map f).sum = ∑ j : Fin k, f j :=
@@ -336,11 +241,11 @@ private theorem sum_map_flatMap {α β : Type*} (L : List α) (g : α → List �
 
 private theorem length_nonOracleLeaves_eq :
     ∀ (E : OracleFormula n), E.nonOracleLeaves.length = E.nonOracleLeafCount
-  | .input _ => rfl
+  | .input _ => by simp [nonOracleLeaves]
   | .gate (.base _) args => by
     simp only [nonOracleLeaves, nonOracleLeafCount_gate_base, List.length_flatMap, sum_map_finRange]
     exact Finset.sum_congr rfl fun j _ => length_nonOracleLeaves_eq (args j)
-  | .gate (.query _) _ => rfl
+  | .gate (.query _) _ => by simp [nonOracleLeaves]
 
 private theorem length_outerQuerySupports_le_queryCount :
     ∀ (E : OracleFormula n), E.outerQuerySupports.length ≤ E.queryCount
@@ -359,11 +264,13 @@ private theorem card_mem_outerQuerySupports_le :
   | .gate (.base _) args, _, h => by
     simp only [outerQuerySupports, List.mem_flatMap, List.mem_finRange, true_and] at h
     obtain ⟨j, hj⟩ := h
+    rw [maxQuerySupport_gate_base]
     exact (card_mem_outerQuerySupports_le hj).trans
       (Finset.le_sup (f := fun j => maxQuerySupport (args j)) (mem_univ j))
   | .gate (.query _) _, _, h => by
     simp only [outerQuerySupports, List.mem_singleton] at h
     subst h
+    rw [maxQuerySupport_gate_query]
     exact le_max_left _ _
 
 /-- Union bound on the bad-restriction probability of an oracle formula (`choose` form). -/
@@ -405,7 +312,7 @@ private theorem rpProb_badRestrictions_le_pow {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p
     {E : OracleFormula n} {q ℓ : ℕ} (hq : E.queryCount ≤ q) (hℓ : E.maxQuerySupport ≤ ℓ)
     (c : ℕ) :
     rpProb p (E.badRestrictions c) ≤ (q : ℝ) * ((ℓ : ℝ) * p) ^ c := by
-  have hch : ℓ.choose c ≤ ℓ ^ c := choose_le_pow_self ℓ c
+  have hch : ℓ.choose c ≤ ℓ ^ c := Nat.choose_le_pow ℓ c
   calc rpProb p (E.badRestrictions c)
       ≤ (q : ℝ) * ((ℓ.choose c : ℝ) * p ^ c) := rpProb_badRestrictions_le_choose hp0 hp1 hq hℓ c
     _ ≤ (q : ℝ) * (((ℓ ^ c : ℕ) : ℝ) * p ^ c) :=
@@ -456,6 +363,7 @@ private theorem exists_collapsed_formula (O : Language Bool) (ρ : PartialAssign
       | some b => simp [h]
       | none =>
         simp only [PartialAssignment.fill_of_eq_none h]
+        rw [varSupport_gate] at hi
         exact hxy i (Finset.mem_filter.2 ⟨hi, h⟩)
     obtain ⟨F, hF, hL⟩ := exists_formula_of_dependsOn live hdep
     refine ⟨F, hF, ?_⟩
@@ -639,63 +547,6 @@ end OracleFormula
 
 /-! ### Part 4: CHOPRS20 random-restriction locality barrier for `ApproxMCSP` -/
 
-private def queryGate {n : ℕ} (fs : List (Formula signature n)) : OracleFormula n :=
-  Formula.gate (OracleOp.query fs.length) fun i : Fin fs.length => fs[i].mapOp toOracle
-
-private def queryAll {n : ℕ} : List (List (Formula signature n)) → OracleFormula n
-  | [] => Formula.gate (OracleOp.base (.const true)) Fin.elim0
-  | fs :: fss => Formula.gate₂ (OracleOp.base .and) rfl (queryGate fs) (queryAll fss)
-
-private theorem eval_queryAll {n : ℕ} (O : Language Bool) (fss : List (List (Formula signature n)))
-    (x : BitString n) :
-    (queryAll fss).eval (oracleInterpretation O) x =
-      decide (∀ fs ∈ fss, (OracleFormula.query fs).eval (oracleInterpretation O) x = true) := by
-  induction fss with
-  | nil => simp [queryAll, oracleInterpretation_base, interpretation]
-  | cons fs fss ih =>
-    have hq : (queryGate fs).eval (oracleInterpretation O) x =
-        (OracleFormula.query fs).eval (oracleInterpretation O) x := by
-      rw [Bool.eq_iff_iff, OracleFormula.eval_query_eq_true_iff]
-      simp only [queryGate, Formula.eval_gate, oracleInterpretation_query,
-        Language.slice_eq_true_iff]
-      exact Eq.to_iff (congrArg (· ∈ O) (List.ext_getElem (by simp)
-        fun _ _ _ => by simpa using Formula.eval_mapOp (I := interpretation) _ x))
-    simp only [queryAll, Formula.eval_gate₂, oracleInterpretation_base, interpretation, hq, ih,
-      List.forall_mem_cons]
-    cases (OracleFormula.query fs).eval (oracleInterpretation O) x <;>
-      simp only [Bool.false_eq_true, false_and, true_and, decide_false] <;> rfl
-
-private theorem queryCount_queryAll {n : ℕ} (fss : List (List (Formula signature n))) :
-    (queryAll fss).queryCount = fss.length := by
-  induction fss with
-  | nil => simp [queryAll, OracleFormula.queryCount_gate]
-  | cons fs fss ih =>
-    simp only [queryAll, Formula.gate₂, OracleFormula.queryCount_gate, OracleOp.queryWeight_base,
-      add_zero, List.length_cons, ← ih]
-    rw [Fin.sum_univ_two]
-    simp [queryGate, add_comm]
-
-private theorem maxQuerySupport_queryAll_le {n ℓ : ℕ} {fss : List (List (Formula signature n))}
-    (h : ∀ fs ∈ fss, (queryGate fs).maxQuerySupport ≤ ℓ) : (queryAll fss).maxQuerySupport ≤ ℓ := by
-  induction fss with
-  | nil => simp [queryAll]
-  | cons fs fss ih =>
-    simp only [List.mem_cons, forall_eq_or_imp] at h
-    simp only [queryAll, Formula.gate₂, OracleFormula.maxQuerySupport_gate_base]
-    refine Finset.sup_le fun j _ => ?_
-    fin_cases j
-    · simpa using h.1
-    · simpa using ih h.2
-
-private theorem nonOracleLeafCount_queryAll {n : ℕ} (fss : List (List (Formula signature n))) :
-    (queryAll fss).nonOracleLeafCount = 0 := by
-  induction fss with
-  | nil => simp [queryAll]
-  | cons fs fss ih =>
-    simp only [queryAll, Formula.gate₂, OracleFormula.nonOracleLeafCount_gate_base]
-    rw [Fin.sum_univ_two]
-    simp [queryGate, ih]
-
 /-- **Non-asymptotic random-restriction collapse of an `ApproxMCSP` separator**
 [ChenHiraharaOliveiraPichRajgopalSanthanam2020], [OliveiraSanthanam2018]: for every `n` with
 `1 ≤ k n` and `s₁ n ≤ s₂ n`, writing `N := 2 ^ n` and
@@ -721,30 +572,25 @@ theorem exists_separator_approxMCSP_rpProb_formulaSize_gt_le {s₁ s₂ k : ℕ 
   have hw (j) : (w j).length ≤ ℓ := by
     simpa only [w, length_succinctWord] using
       ofFunctionEncLength_le_approxMCSPQueryEncLength (Finset.card_image_le.trans (by simp))
-  let E : OracleFormula (2 ^ n) := queryAll (List.ofFn w)
-  have hq : E.queryCount ≤ 2 ^ n := by simp [E, queryCount_queryAll]
-  have hℓ : E.maxQuerySupport ≤ ℓ := maxQuerySupport_queryAll_le fun fs hfs => by
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hfs
-    refine (OracleFormula.maxQuerySupport_gate_query_le _ fun _ =>
-      OracleFormula.maxQuerySupport_mapOp_toOracle _).trans ?_
-    calc ∑ i : Fin (w j).length, ((w j)[i].mapOp toOracle).leafSize
-        ≤ ∑ _ : Fin (w j).length, 1 := Finset.sum_le_sum fun i _ => by
-          rw [Formula.leafSize_mapOp]
-          exact leafSize_le_one_of_mem_succinctWord (List.getElem_mem _)
-      _ ≤ ℓ := by simpa using hw j
-  have hb : E.nonOracleLeafCount ≤ 0 := by simp [E, nonOracleLeafCount_queryAll]
+  let Es : List (OracleFormula (2 ^ n)) := List.ofFn fun j => OracleFormula.query (w j)
+  let E : OracleFormula (2 ^ n) := OracleFormula.all Es
+  have hq : E.queryCount ≤ 2 ^ n := by simp [E, Es, Function.comp_def]
+  have hℓ : E.maxQuerySupport ≤ ℓ := OracleFormula.maxQuerySupport_all_le fun F hF => by
+    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hF
+    exact (OracleFormula.maxQuerySupport_query_le_leafSize _).trans
+      ((OracleFormula.leafSize_query_le fun _ h => leafSize_le_one_of_mem_succinctWord h).trans
+        (hw j))
+  have hb : E.nonOracleLeafCount ≤ 0 := by simp [E, Es, Function.comp_def]
   refine ⟨fun T => E.eval (oracleInterpretation succinctMCSPOracle) T, fun T hT => ?_,
     fun T hT => ?_, fun {p B c} hp0 hp1 hB => ?_⟩
-  · dsimp only [E]
-    rw [eval_queryAll, decide_eq_true_eq]
-    intro fs hfs
-    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hfs
+  · simp only [E, OracleFormula.eval_all, decide_eq_true_eq]
+    intro F hF
+    obtain ⟨j, rfl⟩ := List.mem_ofFn.mp hF
     exact (eval_query_succinctWord_eq_true_iff _ _ _ T).mpr (hyes T hT j)
-  · dsimp only [E]
-    rw [eval_queryAll, decide_eq_false_iff_not, not_forall]
+  · simp only [E, OracleFormula.eval_all, decide_eq_false_iff_not, not_forall]
     obtain ⟨j, hj⟩ := hno T hT
-    exact ⟨w j, fun h =>
-      hj ((eval_query_succinctWord_eq_true_iff _ _ _ T).mp (h (List.mem_ofFn.mpr ⟨j, rfl⟩)))⟩
+    exact ⟨OracleFormula.query (w j), List.mem_ofFn.mpr ⟨j, rfl⟩, fun h =>
+      hj ((eval_query_succinctWord_eq_true_iff _ _ _ T).mp h)⟩
   · simpa [Function.comp_def, Nat.cast_zero, zero_mul, zero_add] using
       E.rpProb_formulaSize_gt_le succinctMCSPOracle (c := c) hp0 hp1 hB hq hℓ hb
 
