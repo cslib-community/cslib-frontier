@@ -155,6 +155,11 @@ and stack). -/
 abbrev storage (c : Cfg k Symbol StackSym State input) : Storage Symbol State k :=
   c.tapes.storage
 
+/-- Map the optional control state, leaving the tapes and the stack unchanged. -/
+def mapState {State' : Type*} (f : Option State → Option State')
+    (cfg : Cfg k Symbol StackSym State input) : Cfg k Symbol StackSym State' input :=
+  ⟨Turing.Cfg.mapState f cfg.tapes, cfg.stack⟩
+
 /-- The initial configuration for starting state `q₀` and `input`: standard multi-tape initial
 configuration with an empty pushdown stack. -/
 @[simp]
@@ -163,12 +168,26 @@ def init (q₀ : State) (input : List Symbol) : Cfg k Symbol StackSym State inpu
 
 end Cfg
 
+/-- Map the optional successor state, leaving the tape effects and stack operation unchanged. -/
+def Action.mapState {k : ℕ} {Symbol StackSym State State' : Type*}
+    (f : Option State → Option State') (act : Action k Symbol StackSym State) :
+    Action k Symbol StackSym State' :=
+  ⟨{act.tape with state := f act.tape.state}, act.stackOp⟩
+
 /-- Apply an `AuxPDA.Action` to a configuration. Returns `none` on stack underflow (`pop` on an
 empty stack). -/
 def Action.apply? {k : ℕ} {Symbol StackSym State : Type*} {input : List Symbol}
     (act : Action k Symbol StackSym State) (cfg : Cfg k Symbol StackSym State input) :
     Option (Cfg k Symbol StackSym State input) :=
   (act.stackOp.apply? cfg.stack).map fun stack' => ⟨act.tape.apply cfg.tapes, stack'⟩
+
+/-- Mapping states commutes with action application, including stack underflow. -/
+theorem Action.apply?_mapState {k : ℕ} {Symbol StackSym State State' : Type*} {input : List Symbol}
+    (f : Option State → Option State') (act : Action k Symbol StackSym State)
+    (cfg : Cfg k Symbol StackSym State input) :
+    (act.mapState f).apply? (cfg.mapState f) = (act.apply? cfg).map (Cfg.mapState f) := by
+  simp only [Action.apply?, Option.map_map]
+  rfl
 
 lemma Action.apply?_eq_some_iff {k : ℕ} {Symbol StackSym State : Type*} {input : List Symbol}
     {act : Action k Symbol StackSym State} {cfg cfg' : Cfg k Symbol StackSym State input} :
@@ -220,27 +239,34 @@ lemma step_of_halt {c c' : Cfg k Symbol StackSym State input} (h : c.Halted) :
     M.Step c c' ↔ c' = c := by
   simp [Step, h]
 
+/-- The tape transitions permitted for some stack top and stack operation. -/
+private def forgetStack (M : AuxPDA k Symbol StackSym State) : MultiTapeNTM k Symbol State where
+  q₀ := M.q₀
+  Tr q inp work tape := ∃ top stackOp, M.Tr q inp work top ⟨tape, stackOp⟩
+
+private lemma Step.forgetStack {c c' : Cfg k Symbol StackSym State input} (h : M.Step c c') :
+    M.forgetStack.Step c.tapes c'.tapes := by
+  cases hs : c.tapes.state with
+  | none =>
+    rw [Step, hs] at h
+    exact (MultiTapeNTM.step_of_halt hs).2 (congrArg Cfg.tapes h)
+  | some q =>
+    rw [Step, hs] at h
+    obtain ⟨act, htr, happly⟩ := h
+    obtain ⟨_, -, rfl⟩ := Action.apply?_eq_some_iff.mp happly
+    rw [MultiTapeNTM.Step, hs]
+    exact ⟨act.tape, ⟨c.topSym, act.stackOp, htr⟩, rfl⟩
+
 /-- A single step changes each work-tape head by at most one cell. -/
 lemma Step.workTapePos_le {c c' : Cfg k Symbol StackSym State input} (h : M.Step c c')
-    (i : Fin k) : |c'.tapes.workTapePos i - c.tapes.workTapePos i| ≤ 1 := by
-  unfold Step at h
-  split at h
-  · simp [h]
-  · obtain ⟨act, -, hact⟩ := h
-    obtain ⟨_, -, rfl⟩ := Action.apply?_eq_some_iff.mp hact
-    exact workTapePos_apply_le act.tape c.tapes i
+    (i : Fin k) : |c'.tapes.workTapePos i - c.tapes.workTapePos i| ≤ 1 :=
+  MultiTapeNTM.Step.workTapePos_le h.forgetStack i
 
 /-- A single step does not modify any work-tape cell away from its head. -/
 lemma Step.workTapes_eq_of_ne {c c' : Cfg k Symbol StackSym State input} (h : M.Step c c')
     {i : Fin k} {z : ℤ} (hz : z ≠ c.tapes.workTapePos i) :
-    c'.tapes.workTapes i z = c.tapes.workTapes i z := by
-  unfold Step at h
-  split at h
-  · simp [h]
-  · obtain ⟨act, -, hact⟩ := h
-    obtain ⟨_, -, rfl⟩ := Action.apply?_eq_some_iff.mp hact
-    rw [Turing.Action.apply_workTapes]
-    cases hw : (act.tape.workTapes i).1 <;> simp [hw, hz]
+    c'.tapes.workTapes i z = c.tapes.workTapes i z :=
+  MultiTapeNTM.Step.workTapes_eq_of_ne h.forgetStack hz
 
 /-- A single step increases the stack height by at most one. -/
 lemma Step.stackHeight_le {c c' : Cfg k Symbol StackSym State input} (h : M.Step c c') :
@@ -277,6 +303,9 @@ abbrev RunPath (M : AuxPDA k Symbol StackSym State) (input : List Symbol) :=
   RelSeries (M.stepRel input)
 
 namespace RunPath
+
+private def forgetStack (p : M.RunPath input) : M.forgetStack.RunPath input :=
+  p.map ⟨Cfg.tapes, Step.forgetStack⟩
 
 /-- The number of steps taken by a run path. -/
 def time (p : M.RunPath input) : ℕ := p.length
@@ -336,8 +365,7 @@ lemma mem_visitedByTapeHead (p : M.RunPath input) {i : Fin k} {z : ℤ} :
 
 lemma visitedByTapeHead_take_subset (p : M.RunPath input) (j : Fin (p.length + 1)) (i : Fin k) :
     visitedByTapeHead (p.take j) i ⊆ p.visitedByTapeHead i :=
-  Finset.image_subset_iff.mpr fun n _ =>
-    p.mem_visitedByTapeHead.mpr ⟨_, ⟨Fin.castLE j.isLt n, rfl⟩, rfl⟩
+  MultiTapeNTM.RunPath.visitedByTapeHead_take_subset p.forgetStack j i
 
 lemma visitedByTapeHead_snoc (p : M.RunPath input) (c : Cfg k Symbol StackSym State input)
     (h : M.Step p.last c) (i : Fin k) :
@@ -349,43 +377,20 @@ lemma visitedByTapeHead_snoc (p : M.RunPath input) (c : Cfg k Symbol StackSym St
 /-- Every cell between the first and last head positions of a work tape is visited. -/
 lemma uIcc_workTapePos_subset_visitedByTapeHead (p : M.RunPath input) (i : Fin k) :
     Finset.uIcc (p.head.tapes.workTapePos i) (p.last.tapes.workTapePos i) ⊆
-      p.visitedByTapeHead i := by
-  induction p using RelSeries.inductionOn' with
-  | singleton c =>
-    simp +instances [visitedByTapeHead, RelSeries.singleton, RelSeries.head, RelSeries.last]
-  | snoc p c h ih =>
-    have hm := abs_le.mp (Step.workTapePos_le h i)
-    rw [RelSeries.head_snoc, RelSeries.last_snoc, visitedByTapeHead_snoc]
-    intro z hz
-    by_cases he : z = c.tapes.workTapePos i
-    · exact he ▸ Finset.mem_insert_self _ _
-    · exact Finset.mem_insert_of_mem (ih (by rw [Finset.mem_uIcc] at hz ⊢; omega))
+      p.visitedByTapeHead i :=
+  MultiTapeNTM.RunPath.uIcc_workTapePos_subset_visitedByTapeHead p.forgetStack i
 
 /-- Any work-tape cell that changed along a path was visited by its head. -/
 lemma mem_visitedByTapeHead_of_workTapes_ne (p : M.RunPath input) {i : Fin k} {z : ℤ}
     (h : p.last.tapes.workTapes i z ≠ p.head.tapes.workTapes i z) :
-    z ∈ p.visitedByTapeHead i := by
-  induction p using RelSeries.inductionOn' with
-  | singleton c => exact absurd rfl h
-  | snoc p c hs ih =>
-    rw [visitedByTapeHead_snoc]
-    refine Finset.mem_insert_of_mem ?_
-    by_cases hz : z = p.last.tapes.workTapePos i
-    · exact hz ▸ Finset.mem_image_of_mem _ (Finset.mem_univ (Fin.last _))
-    · rw [RelSeries.last_snoc, RelSeries.head_snoc, Step.workTapes_eq_of_ne hs hz] at h
-      exact ih h
+    z ∈ p.visitedByTapeHead i :=
+  MultiTapeNTM.RunPath.mem_visitedByTapeHead_of_workTapes_ne p.forgetStack h
 
 /-- Every visited head position lies within `spaceUsedByTape` of its starting position. -/
 lemma natAbs_le_spaceUsedByTape_of_mem_visited (p : M.RunPath input) {i : Fin k} {z : ℤ}
     (hz : z ∈ p.visitedByTapeHead i) :
-    (z - p.head.tapes.workTapePos i).natAbs ≤ p.spaceUsedByTape i := by
-  obtain ⟨n, -, rfl⟩ := Finset.mem_image.mp hz
-  have h := Finset.card_le_card
-    ((uIcc_workTapePos_subset_visitedByTapeHead (p.take n) i).trans
-      (p.visitedByTapeHead_take_subset n i))
-  rw [RelSeries.head_take, RelSeries.last_take, Int.card_uIcc] at h
-  change _ ≤ (p.visitedByTapeHead i).card
-  omega
+    (z - p.head.tapes.workTapePos i).natAbs ≤ p.spaceUsedByTape i :=
+  MultiTapeNTM.RunPath.natAbs_le_spaceUsedByTape_of_mem_visited p.forgetStack hz
 
 end RunPath
 
@@ -414,18 +419,9 @@ theorem stackHeight_le (p : M.ComputationPath input) : p.last.stack.length ≤ p
 /-- The work-tape storage at the end of a computation path fits in its per-tape visited-cell
 windows, matching `Turing.MultiTapeNTM.ComputationPath.storage_fitsIn`. -/
 theorem storage_fitsIn (p : M.ComputationPath input) :
-    p.last.storage.FitsIn p.spaceUsedByTape := by
-  refine ⟨fun j => ?_, fun j z hz => ?_⟩
-  · simpa [Cfg.storage, Turing.Cfg.storage, p.head_eq, Cfg.init, Turing.Cfg.init,
-      spaceUsedByTape] using
-      RunPath.natAbs_le_spaceUsedByTape_of_mem_visited p.toRunPath
-        ((RunPath.mem_visitedByTapeHead _).mpr ⟨_, RelSeries.last_mem _, rfl⟩)
-  · simpa [Cfg.storage, Turing.Cfg.storage, p.head_eq, Cfg.init, Turing.Cfg.init,
-      spaceUsedByTape] using
-      RunPath.natAbs_le_spaceUsedByTape_of_mem_visited p.toRunPath
-        (RunPath.mem_visitedByTapeHead_of_workTapes_ne _
-          (by simpa [Cfg.storage, Turing.Cfg.storage, p.head_eq, Cfg.init, Turing.Cfg.init] using
-            hz))
+    p.last.storage.FitsIn p.spaceUsedByTape :=
+  MultiTapeNTM.ComputationPath.storage_fitsIn
+    ⟨RunPath.forgetStack p.toRunPath, congrArg Cfg.tapes p.head_eq⟩
 
 end ComputationPath
 

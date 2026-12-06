@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Protocols.UC.Composition
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Commitment
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.CRS
+public import CslibFrontier.Crypto.Protocols.UC.PortCodec
 import CslibFrontier.Foundations.Data.ZMod.Basic
 
 /-!
@@ -77,9 +78,11 @@ word-model certificates of `crsCommitSim` are in
 
 * `Cslib.Crypto.Protocols.UC.dualModeVerify_dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.dualModeExtract_eq_some_of_verify`,
+  `Cslib.Crypto.Protocols.UC.dualModeVerify_bit_eq_of_nonDDH`,
   `Cslib.Crypto.Protocols.UC.dualModeCommit_equivocate`: algebraic completeness, verified-opening
-  extraction on non-DDH CRSs (`verified opening → matching extraction`, not the converse), and
-  algebraic equivocation equality on DDH CRSs (not computational hiding).
+  extraction and unconditional bit binding on non-DDH CRSs (`verified opening → matching
+  extraction`, not the converse), and algebraic equivocation equality on DDH CRSs (not
+  computational hiding).
 
 ## References
 
@@ -159,15 +162,6 @@ noncomputable def elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc) : ℕ
 theorem length_encode_le_elemLenBound (F : PrimeOrderGroupFamily) (desc : F.Desc)
     (x : F.Carrier desc) : (F.encode desc x).length ≤ elemLenBound F desc :=
   F.exists_length_encode_le.choose_spec.choose_spec desc x
-
-/-- Clamp a bitstring to `[]` if its length exceeds `bound`. -/
-def clampWord (bound : ℕ) (w : List Bool) : List Bool :=
-  if w.length ≤ bound then w else []
-
-/-- Clamping is the identity on words of length at most `bound`. -/
-theorem clampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
-    clampWord bound w = w := by
-  simp only [clampWord, h, ↓reduceIte]
 
 /-- Clamp each component of a `CRSTriple` to length at most `bound`. -/
 def clampCRS (bound : ℕ) (crs : CRSTriple) : CRSTriple :=
@@ -275,6 +269,17 @@ theorem dualModeExtract_eq_some_of_verify (F : PrimeOrderGroupFamily) (desc : F.
           (t - x * s) • F.generator desc) := by
       rw [← add_smul]; congr 2; ring
     simp only [hadd', beq_self_eq_true, ↓reduceIte]
+
+/-- Unconditional bit binding on any non-DDH CRS (`t ≠ x * s`): no commitment `c` can verify
+openings to two distinct bits. -/
+theorem dualModeVerify_bit_eq_of_nonDDH (F : PrimeOrderGroupFamily) (desc : F.Desc)
+    (x s t : ZMod (F.order desc)) (ht : t ≠ x * s) (c : CRSCommitMsg) (o₁ o₂ : CRSOpenMsg)
+    (h₁ : dualModeVerify F desc (crsOfExponents F desc x s t) c o₁ = true)
+    (h₂ : dualModeVerify F desc (crsOfExponents F desc x s t) c o₂ = true) :
+    o₁.bit = o₂.bit :=
+  Option.some.inj
+    ((dualModeExtract_eq_some_of_verify F desc x s t ht c o₁ h₁).symm.trans
+      (dualModeExtract_eq_some_of_verify F desc x s t ht c o₂ h₂))
 
 /-- Straight-line equivocation (algebraic equality, not computational hiding): on a DDH CRS
 `(x • g, s • g, (x * s) • g)`, committing to `b` with `r := if b then r₀ - s else r₀` produces the
