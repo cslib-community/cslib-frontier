@@ -30,4 +30,9 @@ theorem card_filter_le_val {n : ℕ} (m : ℕ) : #{i : Fin n | m ≤ (i : ℕ)} 
   simp only [not_lt, card_filter_val_lt, card_univ, Fintype.card_fin] at h
   omega
 
+/-- The indices of `Fin n` strictly below `m ≤ n` number `m`. -/
+theorem card_filter_val_lt_of_le {n m : ℕ} (hmn : m ≤ n) :
+    #{i : Fin n | (i : ℕ) < m} = m := by
+  rw [card_filter_val_lt, min_eq_right hmn]
+
 end Fin

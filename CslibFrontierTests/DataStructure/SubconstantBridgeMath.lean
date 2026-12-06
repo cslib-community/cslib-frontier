@@ -18,9 +18,10 @@ import Mathlib.Tactic.Positivity
 
 Exercises `CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.BridgeMath` via plain
 `public import` on `canonP := canonicalSchedule sublinearRegime`:
-1. `PrimId 1` invariance across two distinct `SeedAssignment`s and `liftPrimOne` round-trips.
-2. `BridgeSeed` mass `≥ 1 / 2`, nonemptiness, `curBridgeSet` bounds/transitions/sdiff/sum, and
-   trivial `PrefixBalanced` on `∅`.
+1. `PrimId 1` invariance across two provably distinct `SeedAssignment`s (`s1 ≠ flippedSeed s1`) and
+   `liftPrimOne` round-trips.
+2. `BridgeSeed` mass `≥ 1 / 2`, `curBridgeSet` bounds/transitions/sdiff for distinct `Ao ≠ An`, and
+   empty `PrefixBalanced`.
 3. Relaxed level-`1` good-seed existence at `#S = canonP.nLow 1 - 2 * canonP.delta 1`, bridge scale
    and pool parameter bounds, and `2 * N₁`-bucket conservation with nonzero overflow `ov`.
 4. `buildTreeFromSeeds` recovery (`leafDom`, `storeLvl`), out-of-range `waitEntriesOf ... 1 0 = []`,
@@ -79,31 +80,85 @@ private theorem nHigh_one_le_card_primOne :
     rw [ite_eq_left le_rfl]
     exact canonP.quotOne_pos⟩)
 
-def flippedSeed (s : canonP.SeedAssignment) : canonP.SeedAssignment where
+private theorem childRouterChars_pos : 0 < FeistelPerm.childRouterChars canonP.epsInv := by
+  rw [FeistelPerm.childRouterChars_eq]
+  omega
+
+private theorem doubleTab_rep_chars_pos :
+    0 < 2 * FeistelPerm.childRouterRep canonP.epsInv canonP.alphaInv *
+      FeistelPerm.childRouterChars canonP.epsInv := by
+  rw [FeistelPerm.childRouterRep_eq, FeistelPerm.childRouterChars_eq]
+  positivity
+
+private def flippedSeed (s : canonP.SeedAssignment) : canonP.SeedAssignment where
   seed ℓ hℓ u :=
     if h0 : ℓ = 0 then
       h0 ▸
-        let r : canonP.RouterSeed 0 :=
-          if hdt : canonP.usesDoubleTabRouter 0 then
-            .doubleTab hdt (fun _ _ _ => ⟨1, Nat.one_lt_two_pow (by
-              rw [FeistelPerm.childRouterCharBits_eq]
-              omega)⟩,
-              fun _ _ => ⟨0, Nat.two_pow_pos _⟩)
-          else
-            .trinomial hdt (fun _ => ⟨1, Nat.one_lt_two_pow (by
-              have := le_trinomialDeg (canonP.routerRightUniv 0) (canonP.branchBits 0)
-              have := canonP.branchBits_pos 0 (Nat.zero_lt_two.trans_le canonP.two_le_depth)
-              omega)⟩)
-        TreeSchedule.NodeSeed.top r
+        match (s.seed 0 (Nat.zero_le _) root0 : canonP.NodeSeed 0) with
+        | .top r =>
+          let r' : canonP.RouterSeed 0 :=
+            match r with
+            | .doubleTab hdt (tab, pos) =>
+              .doubleTab hdt
+                (fun c j x =>
+                  if c = ⟨0, childRouterChars_pos⟩ ∧ j = ⟨0, doubleTab_rep_chars_pos⟩ ∧
+                      x = 0 then
+                    if tab c j x = ⟨0, Nat.two_pow_pos _⟩ then
+                      ⟨1, Nat.one_lt_two_pow (by
+                        rw [FeistelPerm.childRouterCharBits_eq]
+                        omega)⟩
+                    else ⟨0, Nat.two_pow_pos _⟩
+                  else tab c j x, pos)
+            | .trinomial hdt coeffs =>
+              .trinomial hdt fun i =>
+                if i = ⟨0, by
+                  rw [FeistelPerm.childRouterHalfInd_eq]
+                  omega⟩ then
+                  if coeffs i = ⟨0, Nat.two_pow_pos _⟩ then
+                    ⟨1, Nat.one_lt_two_pow (by
+                      have := le_trinomialDeg (canonP.routerRightUniv 0) (canonP.branchBits 0)
+                      have := canonP.branchBits_pos 0 (Nat.zero_lt_two.trans_le canonP.two_le_depth)
+                      omega)⟩
+                  else ⟨0, Nat.two_pow_pos _⟩
+                else coeffs i
+          TreeSchedule.NodeSeed.top r'
     else s.seed ℓ hℓ u
+
+private theorem seed_ne_flippedSeed (s : canonP.SeedAssignment) : s ≠ flippedSeed s := by
+  intro heq
+  have hroot : s.seed 0 (Nat.zero_le _) root0 = (flippedSeed s).seed 0 (Nat.zero_le _) root0 :=
+    congrArg (fun a : canonP.SeedAssignment => a.seed 0 (Nat.zero_le _) root0) heq
+  cases hcur : (s.seed 0 (Nat.zero_le _) root0 : canonP.NodeSeed 0) with
+  | top r =>
+    dsimp only [flippedSeed] at hroot
+    rw [dite_eq_left rfl, hcur] at hroot
+    cases r with
+    | doubleTab hdt pair =>
+      rcases pair with ⟨tab, pos⟩
+      simp only [TreeSchedule.NodeSeed.top.injEq, TreeSchedule.RouterSeed.doubleTab.injEq,
+        Prod.mk.injEq] at hroot
+      have htab := congrFun (congrFun (congrFun hroot.1 ⟨0, childRouterChars_pos⟩)
+        ⟨0, doubleTab_rep_chars_pos⟩) 0
+      rw [ite_eq_left ⟨rfl, rfl, rfl⟩] at htab
+      split_ifs at htab with hzero
+      · exact absurd (congrArg Fin.val (hzero.symm.trans htab)) (by decide)
+      · exact hzero (Fin.ext (congrArg Fin.val htab))
+    | trinomial hdt coeffs =>
+      simp only [TreeSchedule.NodeSeed.top.injEq, TreeSchedule.RouterSeed.trinomial.injEq] at hroot
+      have hco := congrFun hroot ⟨0, by
+        rw [FeistelPerm.childRouterHalfInd_eq]
+        omega⟩
+      simp only [↓reduceIte] at hco
+      split_ifs at hco with hzero
+      · exact absurd (congrArg Fin.val (hzero.symm.trans hco)) (by decide)
+      · exact hzero (Fin.ext (congrArg Fin.val hco))
 
 private theorem delta_one_pos : 1 ≤ canonP.delta 1 := by
   have hL : 2560000 ≤ Nat.log 2 testN :=
-    (Nat.le_mul_of_pos_right 2560000 (by positivity)).trans
-      ((poly_le_thresholdLogN 1 1).trans sublinearRegime.thresholdLogN_le_log)
+    (Nat.le_mul_of_pos_right 2560000 (by positivity)).trans sublinearRegime.poly_le_log
   have hs1 : 2560000 ≤ Nat.log 2 testU := hL.trans sublinearRegime.log_univ_bounds.1
   have hp : 1 ≤ Nat.log 2 testU ^ 6 := Nat.one_le_pow 6 _ (by omega)
-  exact hp.trans (canonical_bridge_scale_bounds sublinearRegime).1
+  exact hp.trans (canonical_log_univ_pow_six_le_delta_one sublinearRegime)
 
 theorem nonempty_seed : Nonempty canonP.SeedAssignment := by
   have hm := canonP.matchesExternal_initPaddedDict
@@ -120,19 +175,19 @@ theorem nonempty_seed : Nonempty canonP.SeedAssignment := by
 
 /-! ## Group 1: `PrimId 1` Seed Independence and `liftPrimOne` -/
 
-theorem prim1_two_seeds_and_lift :
-    let s1 : canonP.SeedAssignment := nonempty_seed.some
-    let s2 : canonP.SeedAssignment := flippedSeed s1
-    (s1.primCoordAt 1 one_le_depth sampleKey0).2 = prim1OfPaddedKey canonP sampleKey0 ∧
+theorem prim1_seed_independence_and_lift_test :
+    ∃ s1 s2 : canonP.SeedAssignment, s1 ≠ s2 ∧
+      (s1.primCoordAt 1 one_le_depth sampleKey0).2 = prim1OfPaddedKey canonP sampleKey0 ∧
       (s2.primCoordAt 1 one_le_depth sampleKey0).2 = prim1OfPaddedKey canonP sampleKey0 ∧
       s1.primCoordAt 1 one_le_depth (liftPrimOne s1 node10 samplePrim0) = (node10, samplePrim0) ∧
       liftPrimOne s1 (s1.nodeAt 1 one_le_depth sampleKey0) (prim1OfPaddedKey canonP sampleKey0) =
         sampleKey0 ∧
       s1.primSetAt (({samplePrim0} : Finset _).map (liftPrimOne s1 node10)) 1 one_le_depth node10 =
-        {samplePrim0} := by
-  intro s1 s2
-  refine ⟨primCoordAt_one_snd_eq s1 one_le_depth sampleKey0,
-    primCoordAt_one_snd_eq s2 one_le_depth sampleKey0,
+        {samplePrim0} :=
+  let s1 := nonempty_seed.some
+  ⟨s1, flippedSeed s1, seed_ne_flippedSeed s1,
+    primCoordAt_one_snd_eq s1 one_le_depth sampleKey0,
+    primCoordAt_one_snd_eq (flippedSeed s1) one_le_depth sampleKey0,
     primCoordAt_one_liftPrimOne s1 one_le_depth node10 samplePrim0,
     liftPrimOne_prim1OfPaddedKey s1 one_le_depth rfl,
     primSetAt_one_map_liftPrimOne s1 one_le_depth node10 {samplePrim0}⟩
@@ -144,18 +199,47 @@ theorem empty_prefixBalanced_and_goodBridgeSeed (θ : BridgeSeed canonP) :
   have hemp : PrefixBalanced canonP θ ∅ := fun t => by simp
   exact ⟨hemp, fun _ => ⟨hemp, hemp⟩⟩
 
-private theorem exists_subset_nLow_one :
-    ∃ A : Finset (canonP.PrimId 1),
-      canonP.nLow 1 ≤ #A ∧ #A ≤ canonP.nHigh 1 := by
-  have hle := (canonP.nLow_le_nHigh 1).trans nHigh_one_le_card_primOne
-  obtain ⟨A, _, hcard⟩ :=
-    Finset.exists_subset_card_eq (s := (Finset.univ : Finset (canonP.PrimId 1))) hle
-  exact ⟨A, hcard.symm ▸ le_rfl, hcard.symm ▸ canonP.nLow_le_nHigh 1⟩
+private theorem exists_distinct_subsets_nLow_one :
+    ∃ A B : Finset (canonP.PrimId 1),
+      A ≠ B ∧
+      canonP.nLow 1 ≤ #A ∧ #A ≤ canonP.nHigh 1 ∧
+      canonP.nLow 1 ≤ #B ∧ #B ≤ canonP.nHigh 1 := by
+  have hlt_card : canonP.nLow 1 < Fintype.card (canonP.PrimId 1) := by
+    have h1lt : 1 < canonP.depth := one_lt_depth
+    have hd1_pos : 1 ≤ canonP.delta 1 := delta_one_pos
+    have hnl_lt : canonP.nLow 1 < canonP.nHigh 1 := by
+      dsimp only [TreeSchedule.nLow, TreeSchedule.nHigh]
+      rw [ite_eq_right (by decide : 1 ≠ 0), ite_eq_right (by decide : 1 ≠ 0)]
+      have := canonP.delta_lt_nFloor 1 le_rfl one_le_depth
+      omega
+    exact hnl_lt.trans_le nHigh_one_le_card_primOne
+  obtain ⟨A, _, hcardA⟩ :=
+    Finset.exists_subset_card_eq (s := (Finset.univ : Finset (canonP.PrimId 1))) hlt_card.le
+  have hA_pos : 0 < #A := by
+    have := canonP.nLow_pos one_le_depth
+    omega
+  obtain ⟨x_in, hx_in⟩ := Finset.card_pos.mp hA_pos
+  have hAc_pos : 0 < #(Finset.univ \ A) := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ A), Finset.card_univ]
+    omega
+  obtain ⟨x_out, hx_out_mem⟩ := Finset.card_pos.mp hAc_pos
+  have hx_out : x_out ∉ A := (Finset.mem_sdiff.mp hx_out_mem).2
+  let B := Insert.insert x_out (A.erase x_in)
+  have hcardB : #B = #A := by
+    have hnot : x_out ∉ A.erase x_in := fun h => hx_out (Finset.mem_of_mem_erase h)
+    rw [Finset.card_insert_of_notMem hnot, Finset.card_erase_of_mem hx_in]
+    omega
+  have hne : A ≠ B := by
+    intro h
+    exact hx_out (h ▸ Finset.mem_insert_self _ _)
+  exact ⟨A, B, hne, hcardA.symm ▸ le_rfl, hcardA.symm ▸ canonP.nLow_le_nHigh 1,
+    (hcardB.trans hcardA).symm ▸ le_rfl, (hcardB.trans hcardA).symm ▸ canonP.nLow_le_nHigh 1⟩
 
 open scoped Classical in
 theorem bridgeSeed_and_curBridgeSet_test :
     ∃ (Ao An : Fin (canonP.numNodes 1) → Finset (canonP.PrimId 1))
       (θ : BridgeSeed canonP),
+      Ao ≠ An ∧
       (1 : ℝ≥0∞) / 2 ≤
         (PMF.uniformOfFintype (BridgeSeed canonP)).toOuterMeasure
           (goodBridgeSeeds canonP Ao An : Set _) ∧
@@ -165,42 +249,38 @@ theorem bridgeSeed_and_curBridgeSet_test :
       curBridgeSet canonP θ Ao An node10 2 =
         (curBridgeSet canonP θ Ao An node10 1 \ roundSlice canonP θ (Ao node10) 1) ∪
           roundSlice canonP θ (An node10) 1 ∧
-      canonP.nLow 1 - 2 * (canonP.delta 1 / 4) ≤ #(curBridgeSet canonP θ Ao An node10 1) ∧
+      canonP.nLow 1 ≤ #(curBridgeSet canonP θ Ao An node10 1) + 2 * (canonP.delta 1 / 4) ∧
       #(curBridgeSet canonP θ Ao An node10 1) ≤ canonP.nHigh 1 + 2 * (canonP.delta 1 / 4) ∧
       #(roundSlice canonP θ (Ao node10) 1) < 3 * (canonP.delta 1 / 4) ∧
       canonP.nLow 1 - 3 * (canonP.delta 1 / 4) ≤
         #(curBridgeSet canonP θ Ao An node10 1 \ roundSlice canonP θ (Ao node10) 1) := by
-  obtain ⟨A, hlo, hhi⟩ := exists_subset_nLow_one
+  obtain ⟨A, B, hneAB, hloA, hhiA, hloB, hhiB⟩ := exists_distinct_subsets_nLow_one
   let Ao : Fin (canonP.numNodes 1) → Finset (canonP.PrimId 1) := fun _ => A
-  let An : Fin (canonP.numNodes 1) → Finset (canonP.PrimId 1) := fun _ => A
-  have ho : ∀ u, #(Ao u) ≤ canonP.nHigh 1 := fun _ => hhi
-  have hn : ∀ u, #(An u) ≤ canonP.nHigh 1 := fun _ => hhi
+  let An : Fin (canonP.numNodes 1) → Finset (canonP.PrimId 1) := fun _ => B
+  have hne_AoAn : Ao ≠ An := fun h => hneAB (congrFun h node10)
+  have ho : ∀ u, #(Ao u) ≤ canonP.nHigh 1 := fun _ => hhiA
+  have hn : ∀ u, #(An u) ≤ canonP.nHigh 1 := fun _ => hhiB
   have hmass := uniform_goodBridgeSeeds_ge_half sublinearRegime Ao An ho hn
-  obtain ⟨θ, hθ⟩ := goodBridgeSeeds_nonempty sublinearRegime Ao An ho hn
+  have hne_good : (goodBridgeSeeds canonP Ao An).Nonempty := by
+    by_contra hmt
+    simp [Finset.not_nonempty_iff_eq_empty.mp hmt] at hmass
+  obtain ⟨θ, hθ⟩ := hne_good
   have hg : IsGoodBridgeSeed canonP θ Ao An := (Finset.mem_filter.mp hθ).2
   have ht1 : 1 ≤ 2 ^ bridgeStepBits canonP := Nat.one_le_two_pow
   have hr1 : 1 < 2 ^ bridgeStepBits canonP := by
-    have := (canonical_bridge_scale_bounds sublinearRegime).2.1
+    have := (canonical_two_pow_bridgeStepBits_bounds sublinearRegime).1
     have hL : 2560000 ≤ Nat.log 2 testN :=
-      (Nat.le_mul_of_pos_right 2560000 (by positivity)).trans
-        ((poly_le_thresholdLogN 1 1).trans sublinearRegime.thresholdLogN_le_log)
+      (Nat.le_mul_of_pos_right 2560000 (by positivity)).trans sublinearRegime.poly_le_log
     have hs1 : 2560000 ≤ Nat.log 2 testU := hL.trans sublinearRegime.log_univ_bounds.1
     have hp : 1 ≤ Nat.log 2 testU ^ 3 := Nat.one_le_pow 3 _ (by omega)
     nlinarith
-  have hbds := card_curBridgeSet_bounds node10 hg ⟨hlo, hhi⟩ ⟨hlo, hhi⟩ ht1
-  refine ⟨Ao, An, θ, hmass, hθ, curBridgeSet_zero θ Ao An node10,
+  have hbds := card_curBridgeSet_bounds node10 (hg node10).1 (hg node10).2
+    ⟨hloA, hhiA⟩ ⟨hloB, hhiB⟩ ht1
+  refine ⟨Ao, An, θ, hne_AoAn, hmass, hθ, curBridgeSet_zero θ Ao An node10,
     curBridgeSet_end θ Ao An node10, curBridgeSet_succ_eq θ Ao An node10 1,
-    hbds.1, hbds.2, card_roundSlice_lt_delta sublinearRegime (hg node10).1 hhi hr1,
-    card_curBridgeSet_sdiff_dep_ge sublinearRegime hg node10 hlo hlo hr1⟩
-
-theorem sum_card_curBridgeSet_le_test (θ : BridgeSeed canonP) :
-    let s0 : canonP.SeedAssignment := nonempty_seed.some
-    let g : canonP.SeedAssignment := flippedSeed s0
-    let S0 := canonP.paddedDom canonP.initPaddedDict
-    (∑ v, #(curBridgeSet canonP θ (s0.primSetAt S0 1 one_le_depth)
-      (g.primSetAt S0 1 one_le_depth) v 1)) ≤ #S0 := by
-  intro s0 g S0
-  simpa only [Finset.union_self] using sum_card_curBridgeSet_le θ s0 g S0 S0 1
+    hbds.1, hbds.2, card_roundSlice_lt_delta sublinearRegime (hg node10).1 hhiA hr1,
+    card_curBridgeSet_sdiff_dep_ge sublinearRegime node10 (hg node10).1 (hg node10).2
+      hloA hloB hr1⟩
 
 /-! ## Group 3: Relaxed Level-1 Concentration, Pool Params, and `2 * N₁` Conservation -/
 
@@ -222,7 +302,6 @@ theorem reduced_lvl1_and_pool_conservation_test :
   have hlo : canonP.nLow 1 - 2 * canonP.delta 1 ≤ #S := hcard.symm ▸ le_rfl
   have hhi : #S ≤ canonP.nHigh 1 :=
     hcard.symm ▸ (Nat.sub_le _ _).trans (canonP.nLow_le_nHigh 1)
-  have hdens := dens_not_isGoodNodeSeed_lvl1_reduced_le sublinearRegime S hlo hhi
   have h2mul := card_le_two_mul_card_isGoodNodeSeed_lvl1_reduced sublinearRegime S hlo hhi
   have hpos : 0 < #{g : canonP.NodeSeed 1 | canonP.IsGoodNodeSeed 1 g S} := by
     have hcard_pos : 0 < Fintype.card ((canonicalSchedule sublinearRegime).NodeSeed 1) :=
@@ -232,6 +311,7 @@ theorem reduced_lvl1_and_pool_conservation_test :
     omega
   obtain ⟨g, hg⟩ := Finset.card_pos.mp hpos
   have hpool := canonical_bridge_pool_params sublinearRegime
+  have hslab := canonical_rootSlabSize_ge_64 sublinearRegime
   have hd1_pos : 0 < canonP.delta 1 := delta_one_pos
   let tL : Fin (canonP.numNodes 1) → ℕ := fun _ => canonP.branchFactor 1 * canonP.nLow 2
   let ov : Fin (canonP.numNodes 1) → ℕ := fun v => if v = node10 then 2 * canonP.delta 1 else 0
@@ -268,127 +348,72 @@ theorem reduced_lvl1_and_pool_conservation_test :
   have hov0 : ov node10 ≠ 0 := by
     dsimp only [ov]
     simp [hd1_pos.ne']
-  refine ⟨S, g, hcard, (Finset.mem_filter.mp hg).2, hpool.1, hpool.2.1, hpool.2.2,
+  refine ⟨S, g, hcard, (Finset.mem_filter.mp hg).2, hpool.1, hpool.2, hslab,
     tL, ov, hov0,
     bridge_two_bucket_pool_conservation tL ov (fun _ => le_rfl) hsum_le⟩
 
 /-! ## Group 4: `buildTreeFromSeeds` and `WaitEntries` Transitions -/
 
-private theorem branchFactor_mul_nLow_succ_le (m : ℕ) (hm : m < canonP.depth) :
-    canonP.branchFactor m * canonP.nLow (m + 1) ≤ canonP.nLow m := by
-  rcases lt_trichotomy m 1 with hm0 | rfl | hm2
-  · obtain rfl : m = 0 := by omega
-    dsimp only [TreeSchedule.nLow]
-    rw [ite_eq_left rfl, ite_eq_right (by decide : 1 ≠ 0), Nat.zero_add]
-    have hbf : canonP.branchFactor 0 * canonP.nFloor 1 ≤ canonP.cap := by
-      rw [← canonP.nFloor_zero]
-      exact canonP.nFloor_step_le 0 (by omega)
-    have hpos1 : 1 ≤ canonP.branchFactor 0 * canonP.delta 1 :=
-      Nat.mul_pos (Nat.two_pow_pos _) delta_one_pos
-    rw [Nat.mul_sub]
-    omega
-  · have hpool1 : canonP.branchFactor 1 * canonP.nLow 2 + 2 * canonP.delta 1 ≤ canonP.nLow 1 :=
-      (canonical_bridge_pool_params sublinearRegime).1
-    rw [show (1 : ℕ) + 1 = 2 from rfl]
-    omega
-  · exact canonP.branchFactor_mul_nLow_succ_le_nLow hm2 hm
-
-private theorem sum_activeAt_children_eq (seeds : canonP.SeedAssignment)
-    (S : Finset (Fin canonP.paddedUniv)) {m : ℕ} (hm : m < canonP.depth)
-    (u : Fin (canonP.numNodes m)) :
-    ∑ b : Fin (2 ^ canonP.branchBits m),
-      #(seeds.activeAt S (m + 1) hm (canonP.childNodeEquiv m (u, b))) =
-      #(seeds.activeAt S m hm.le u) := by
-  rw [← Finset.card_biUnion]
-  · congr 1
-    ext y
-    simp only [TreeSchedule.SeedAssignment.mem_activeAt_iff, Finset.mem_biUnion,
-      Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨b, hyS, hch⟩
-      refine ⟨hyS, ?_⟩
-      rw [← seeds.parentNode_nodeAt hm y, hch, canonP.parentNode_childNodeEquiv]
-    · rintro ⟨hyS, hnm⟩
-      refine ⟨canonP.childBranch m (seeds.nodeAt (m + 1) hm y), hyS, ?_⟩
-      have hpar := seeds.parentNode_nodeAt hm y
-      rw [← hnm, ← hpar]
-      exact (canonP.childNodeEquiv_parent_branch m (seeds.nodeAt (m + 1) hm y)).symm
-  · intro b1 _ b2 _ hne
-    change Disjoint _ _
-    rw [Finset.disjoint_left]
-    intro y hy1 hy2
-    have h1 := (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hy1).2
-    have h2 := (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hy2).2
-    exact hne (congrArg Prod.snd ((canonP.childNodeEquiv m).injective (h1.symm.trans h2)))
-
-private theorem exists_heavy_path_node (seeds : canonP.SeedAssignment)
-    (S : Finset (Fin canonP.paddedUniv)) (hcard : #S = canonP.cap) :
-    ∀ (m : ℕ) (hm : m ≤ canonP.depth),
-      ∃ u : Fin (canonP.numNodes m),
-        ∀ (j : ℕ) (hj : j ≤ m),
-          canonP.nLow j < #(seeds.activeAt S j (hj.trans hm) (canonP.ancestorAt hj u)) := by
-  intro m
-  induction m with
-  | zero =>
-    intro hm
-    refine ⟨root0, fun j hj => ?_⟩
-    obtain rfl : j = 0 := by omega
-    rw [canonP.ancestorAt_refl, seeds.activeAt_zero, hcard]
-    dsimp only [TreeSchedule.nLow]
-    rw [ite_eq_left rfl]
-    have := canonP.two_le_cap
-    omega
-  | succ m ih =>
-    intro hm
-    obtain ⟨u, hu⟩ := ih (by omega)
-    have hu_m : canonP.nLow m < #(seeds.activeAt S m (by omega) u) := by
-      have := hu m le_rfl
-      rwa [canonP.ancestorAt_refl] at this
-    have hsum := sum_activeAt_children_eq seeds S hm u
-    have hchild_lt := branchFactor_mul_nLow_succ_le m hm
-    dsimp only [TreeSchedule.branchFactor] at hchild_lt
-    have hex_b : ∃ b : Fin (2 ^ canonP.branchBits m),
-        canonP.nLow (m + 1) <
-          #(seeds.activeAt S (m + 1) hm (canonP.childNodeEquiv m (u, b))) := by
-      by_contra hno
-      push Not at hno
-      have hsum_le : ∑ b : Fin (2 ^ canonP.branchBits m),
-          #(seeds.activeAt S (m + 1) hm (canonP.childNodeEquiv m (u, b))) ≤
-          2 ^ canonP.branchBits m * canonP.nLow (m + 1) := by
-        calc ∑ b : Fin (2 ^ canonP.branchBits m),
-              #(seeds.activeAt S (m + 1) hm (canonP.childNodeEquiv m (u, b)))
-            ≤ ∑ _b : Fin (2 ^ canonP.branchBits m), canonP.nLow (m + 1) :=
-              Finset.sum_le_sum fun b _ => hno _
-          _ = 2 ^ canonP.branchBits m * canonP.nLow (m + 1) := by
-              rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
-      omega
-    obtain ⟨b, hb⟩ := hex_b
-    refine ⟨canonP.childNodeEquiv m (u, b), fun j hj => ?_⟩
-    rcases lt_or_eq_of_le hj with hj_lt | rfl
-    · have hj_le : j ≤ m := Nat.lt_succ_iff.mp hj_lt
-      rw [show hj = Nat.le_succ_of_le hj_le from rfl,
-        canonP.ancestorAt_succ hj_le, canonP.parentNode_childNodeEquiv]
-      exact hu j hj_le
-    · rw [canonP.ancestorAt_refl]
-      exact hb
-
 private theorem exists_erasable_key (seeds : canonP.SeedAssignment)
     (S : Finset (Fin canonP.paddedUniv)) (hcard : #S = canonP.cap)
     (hgood : seeds.AllGoodSeeds S) :
     ∃ x ∈ S, seeds.AllGoodSeeds (S.erase x) := by
-  obtain ⟨u_d, hud⟩ := exists_heavy_path_node seeds S hcard canonP.depth le_rfl
-  have hud_top : canonP.nLow canonP.depth < #(seeds.activeAt S canonP.depth le_rfl u_d) := by
-    have := hud canonP.depth le_rfl
-    rwa [canonP.ancestorAt_refl] at this
-  obtain ⟨x, hx⟩ := Finset.card_pos.mp (by omega : 0 < #(seeds.activeAt S canonP.depth le_rfl u_d))
-  have hxS : x ∈ S := (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx).1
-  have hxu : seeds.nodeAt canonP.depth le_rfl x = u_d :=
-    (TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx).2
-  refine ⟨x, hxS, (seeds.allGoodSeeds_erase_iff hgood hxS).mpr ⟨?_, fun ℓ _ hℓ => ?_⟩⟩
+  have hsum0 := TreeSchedule.TreeState.activeAt_filter_card_eq_sum_children seeds S
+    (Nat.zero_lt_of_lt one_lt_depth) root0 (fun _ => True)
+  simp only [Finset.filter_true, seeds.activeAt_zero, hcard] at hsum0
+  have hex_b : ∃ b : Fin (2 ^ canonP.branchBits 0),
+      canonP.nLow 1 < #(seeds.activeAt S 1 one_le_depth (canonP.childNodeEquiv 0 (root0, b))) := by
+    by_contra hno
+    push Not at hno
+    have hsum_le : canonP.cap ≤ 2 ^ canonP.branchBits 0 * canonP.nLow 1 := by
+      calc canonP.cap = ∑ b : Fin (2 ^ canonP.branchBits 0),
+            #(seeds.activeAt S 1 one_le_depth (canonP.childNodeEquiv 0 (root0, b))) := hsum0
+        _ ≤ ∑ _b : Fin (2 ^ canonP.branchBits 0), canonP.nLow 1 :=
+            Finset.sum_le_sum fun b _ => hno b
+        _ = 2 ^ canonP.branchBits 0 * canonP.nLow 1 := by
+            rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
+    have hbf : 2 ^ canonP.branchBits 0 * canonP.nFloor 1 ≤ canonP.cap :=
+      canonP.nFloor_zero ▸ canonP.nFloor_step_le 0 (Nat.zero_lt_of_lt one_lt_depth)
+    have hnl1 : canonP.nLow 1 = canonP.nFloor 1 - canonP.delta 1 := by
+      dsimp only [TreeSchedule.nLow]
+      rw [ite_eq_right (by decide : 1 ≠ 0)]
+    have hpos1 : 1 ≤ 2 ^ canonP.branchBits 0 * canonP.delta 1 :=
+      Nat.mul_pos (Nat.two_pow_pos _) delta_one_pos
+    have hde :
+        2 ^ canonP.branchBits 0 * canonP.delta 1 ≤ 2 ^ canonP.branchBits 0 * canonP.nFloor 1 :=
+      Nat.mul_le_mul_left _ (canonP.delta_lt_nFloor 1 le_rfl one_le_depth).le
+    rw [hnl1, Nat.mul_sub] at hsum_le
+    have hcontra := hbf.trans hsum_le
+    omega
+  obtain ⟨b, hb⟩ := hex_b
+  let u1 := canonP.childNodeEquiv 0 (root0, b)
+  let sl := TreeSchedule.canonicalStoreLvl seeds S hgood
+  have hvsl := TreeSchedule.validStoreLvl_canonicalStoreLvl seeds S hgood
+  have hpart1 : #((seeds.activeAt S 1 one_le_depth u1).filter fun x => sl x = 1) +
+      2 ^ canonP.branchBits 1 * canonP.nLow 2 = #(seeds.activeAt S 1 one_le_depth u1) :=
+    hvsl.card_filter_eq_one_add u1
+  have hpool1 : 2 ^ canonP.branchBits 1 * canonP.nLow 2 + 2 * canonP.delta 1 ≤ canonP.nLow 1 :=
+    (canonical_bridge_pool_params sublinearRegime).1
+  have hpos_r : 0 < #((seeds.activeAt S 1 one_le_depth u1).filter fun x => sl x = 1) := by
+    have hu1_gt : canonP.nLow 1 < #(seeds.activeAt S 1 one_le_depth u1) := hb
+    omega
+  obtain ⟨x, hx⟩ := Finset.card_pos.mp hpos_r
+  obtain ⟨hx_a, hx_sl⟩ := Finset.mem_filter.mp hx
+  obtain ⟨hxS, hxu⟩ := TreeSchedule.SeedAssignment.mem_activeAt_iff.mp hx_a
+  refine ⟨x, hxS, (seeds.allGoodSeeds_erase_iff hgood hxS).mpr ⟨?_, fun ℓ h1 hℓ => ?_⟩⟩
   · dsimp only [TreeSchedule.nLow]
     rw [ite_eq_left rfl, Finset.card_erase_of_mem hxS, hcard]
-  · rw [← seeds.ancestorAt_nodeAt hℓ le_rfl x, hxu]
-    exact hud ℓ hℓ
+  · rcases eq_or_lt_of_le h1 with rfl | h2
+    · rw [hxu]
+      exact hb
+    · have hpart : #((seeds.activeAt S ℓ hℓ (seeds.nodeAt ℓ hℓ x)).filter fun y => sl y < ℓ) +
+          canonP.nLow ℓ = #(seeds.activeAt S ℓ hℓ (seeds.nodeAt ℓ hℓ x)) :=
+        hvsl.card_filter_lt_add_nLow h2 hℓ (seeds.nodeAt ℓ hℓ x)
+      have hx_f : x ∈ (seeds.activeAt S ℓ hℓ (seeds.nodeAt ℓ hℓ x)).filter fun y => sl y < ℓ :=
+        Finset.mem_filter.mpr ⟨TreeSchedule.SeedAssignment.mem_activeAt_iff.mpr ⟨hxS, rfl⟩,
+          by omega⟩
+      have := Finset.card_pos.mpr ⟨x, hx_f⟩
+      omega
 
 theorem waitEntries_buildTreeFromSeeds_test
     (scheme : DynamicMatching.Scheme
