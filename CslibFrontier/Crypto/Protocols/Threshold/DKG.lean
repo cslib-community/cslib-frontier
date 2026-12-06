@@ -148,12 +148,15 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
   `Cslib.Crypto.Protocols.Threshold.DKG.interpCoeffCommit_eq_coeff_smul`: Lagrange reconstruction
   of `pk` and exact monomial-commitment interpolation against `Feldman.commit`.
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticRealExec_eq_idealExecution`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStatic_perfectlySecure`: non-rushing,
-  fixed-qualified-set, consistent-input intermediate simulation step toward Theorem 22.12.
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStatic_perfectlySecure`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticRealExec_empty_honest_pk`: non-rushing,
+  fixed-qualified-set, consistent-input intermediate simulation step toward Theorem 22.12 and
+  its `Q = ∅` output specification.
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqualRealExec_eq_idealExecution`,
-  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqual_perfectlySecure`: exact simulation
-  and perfect security with malicious non-rushing dealers and complaint-based disqualification, for
-  `g ≠ 0` and an honest majority.
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqual_perfectlySecure`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.mem_support_sdkgNonRushingDisqualRealExec`: exact
+  simulation, perfect security, and support share characterization with malicious non-rushing
+  dealers and complaint-based disqualification, for `g ≠ 0` and an honest majority.
 
 ## References
 
@@ -571,6 +574,19 @@ noncomputable def sdkgStaticRealExec [Fintype F] (params : Params F Party) (g h 
     (uniformOfFintype ({j : Party // j ∈ Q \ C} → DealerCoins params)).map fun honestCoins =>
       sdkgStaticOutcome params g h Q C (mergeDealerCoins Q C corruptCoins honestCoins)
 
+/-- When the fixed qualified set is empty (`Q = ∅`), every outcome in the support of
+`sdkgStaticRealExec params g h ∅ C corruptCoins` gives every honest party `pk = 0`. -/
+theorem sdkgStaticRealExec_empty_honest_pk [Fintype F] (params : Params F Party) (g h : G)
+    (C : Finset Party)
+    (corruptCoins : {j : Party // j ∈ (∅ : Finset Party) ∩ C} → DealerCoins params)
+    {outcome : JointOutcome Party G (Party → G) F (SDKGView params G ∅ C) C}
+    (hout : outcome ∈ (sdkgStaticRealExec params g h ∅ C corruptCoins).support)
+    (iStar : {i : Party // i ∉ C}) :
+    (outcome.honest iStar).pk = 0 := by
+  rw [sdkgStaticRealExec, PMF.mem_support_map_iff] at hout
+  rcases hout with ⟨honestCoins, -, rfl⟩
+  simp [sdkgStaticOutcome]
+
 private def otherDealerCoins {params : Params F Party} (Q C : Finset Party) (hStar : Party)
     (corruptCoins : {j : Party // j ∈ Q ∩ C} → DealerCoins params)
     (restCoins : {j : Party // j ∈ (Q \ C).erase hStar} → DealerCoins params)
@@ -944,6 +960,24 @@ noncomputable def sdkgNonRushingDisqualRealExec [Fintype F] (params : Params F P
     (uniformOfFintype ({j : Party // j ∉ C} → DealerCoins params)).map fun honestCoins =>
       sdkgNonRushingDisqualOutcome params g h C
         (allMessages params g h C corruptMsgs honestCoins)
+
+/-- Every outcome in the support of `sdkgNonRushingDisqualRealExec params g h C corruptMsgs`
+arises from honest dealer coins `honestCoins` and assigns each honest party `i` the sum of
+secret shares over the qualified dealers `qualified params g h C msgs`. -/
+theorem mem_support_sdkgNonRushingDisqualRealExec [Fintype F] (params : Params F Party)
+    (g h : G) (C : Finset Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    {outcome : JointOutcome Party G (Party → G) F (SDKGNonRushingDisqualFullView params G C) C}
+    (hout : outcome ∈ (sdkgNonRushingDisqualRealExec params g h C corruptMsgs).support) :
+    ∃ honestCoins : {j : Party // j ∉ C} → DealerCoins params,
+      let msgs : Party → DealerMessages params G := fun j =>
+        if hj : j ∈ C then corruptMsgs ⟨j, hj⟩
+        else (honestCoins ⟨j, hj⟩).messages params g h
+      ∀ i : {i : Party // i ∉ C},
+        (outcome.honest i).sk = ∑ j ∈ qualified params g h C msgs, (msgs j).secretShare i.val := by
+  rw [sdkgNonRushingDisqualRealExec, PMF.mem_support_map_iff] at hout
+  rcases hout with ⟨honestCoins, -, rfl⟩
+  exact ⟨honestCoins, fun _ => rfl⟩
 
 /-- The qualified set as a function of the corrupt dealers' messages alone. -/
 private noncomputable def qualOf (params : Params F Party) (g h : G) (C : Finset Party)
