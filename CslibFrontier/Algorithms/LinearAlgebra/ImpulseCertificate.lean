@@ -379,6 +379,14 @@ theorem posSemidef (h : DecayInequalities S P k τ) : P.PosSemidef := by
   simpa using h.lo_le.add (Matrix.PosSemidef.one.smul (by exact_mod_cast h.lo_pos.le :
     (0 : ℝ) ≤ k.lo))
 
+/-- The Lyapunov form of the decay inequalities without the rate: `-(Aᵀ P + P A) ⪰ 0`, since
+`-(Aᵀ P + P A + 2 α P) ⪰ 0` and `2 α P ⪰ 0`. -/
+theorem posSemidef_lyap (h : DecayInequalities S P k τ) : (-(S.Aᵀ * P + P * S.A)).PosSemidef := by
+  have h' := h.decay.add (h.posSemidef.smul (by
+    have := h.α_pos; positivity : (0 : ℝ) ≤ 2 * (k.α : ℝ)))
+  convert h' using 1
+  abel
+
 /-- **Certified state decay.** Every solution `x : ℝ → Fin n → ℝ` of `x' = A *ᵥ x` on `[0, ∞)`
 satisfies `‖x t‖₂² ≤ (hi / lo) exp (-2 α t) ‖x 0‖₂²` for `t ≥ 0`, where `‖y‖₂² = y ⬝ᵥ y`. -/
 theorem dotProduct_self_le (h : DecayInequalities S P k τ) {x : ℝ → Fin n → ℝ}

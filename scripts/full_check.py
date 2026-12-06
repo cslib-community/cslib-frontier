@@ -73,6 +73,8 @@ STEPS = (
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
     Step("Dead code (changed files)",
          ('python3 -B scripts/check_dead_code.py --base "$BASE"',)),
+    Step("Hardness assumptions locator ratchet",
+         ('python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
     Step("Playground Lean declaration links",
          ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
