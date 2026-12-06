@@ -7,20 +7,22 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.BitString
+import CslibFrontier.Foundations.Data.BitString.Binary
 
 /-!
 # Single-draw uniform bit-string sampler
 
-`BitString.uniformBits n` draws an `n`-bit word uniformly in a single `ProbComp.uniform` call
-over `Fin n → Bool`, matching `BitString.uniformList n` in distribution while costing `1`
+`BitString.uniformBits n` draws an `n`-bit word uniformly in a single `ProbComp.unifFin` call
+via `BitString.lowBits`, matching `BitString.uniformList n` in distribution while costing `1`
 oracle query for every `n`.
 
 ## Main definitions
 
-* `Cslib.BitString.uniformBits`: single-draw uniform `List Bool` sampler.
+* `Cslib.BitString.uniformBits`: computable single-draw uniform `List Bool` sampler.
 
 ## Main results
 
@@ -34,19 +36,24 @@ namespace Cslib.BitString
 
 open Cslib.Probability
 
-/-- Single-draw uniform `n`-bit word sampler: evaluates to `BitString.uniformList n` in one
-`ProbComp.unifFin` call for every `n`. -/
-@[expose] noncomputable def uniformBits (n : ℕ) : ProbComp (List Bool) :=
-  List.ofFn <$> ProbComp.uniform (Fin n → Bool)
+/-- Single-draw uniform `n`-bit word sampler: computes `lowBits n` on one `ProbComp.unifFin`
+draw and evaluates to `BitString.uniformList n` for every `n`. -/
+@[expose] def uniformBits (n : ℕ) : ProbComp (List Bool) :=
+  (fun k : Fin (2 ^ n - 1 + 1) => lowBits n k.val) <$> ProbComp.unifFin (2 ^ n - 1)
 
 /-- `uniformBits n` has exact distribution `BitString.uniformList n`. -/
 @[simp] theorem eval_uniformBits (n : ℕ) : (uniformBits n).eval = uniformList n := by
-  simp only [uniformBits, ProbComp.eval_map, ProbComp.eval_uniform, uniformList]
+  have hcard : 2 ^ n - 1 + 1 = 2 ^ n := Nat.sub_add_cancel Nat.one_le_two_pow
+  let e : Fin (2 ^ n - 1 + 1) ≃ (Fin n → Bool) := (finCongr hcard).trans (equivFin n).symm
+  have hfun : (fun k : Fin (2 ^ n - 1 + 1) => lowBits n k.val) = List.ofFn ∘ e := by
+    funext k
+    exact lowBits_eq_ofFn_equivFin_symm n (finCongr hcard k)
+  rw [uniformBits, ProbComp.eval_map, ProbComp.eval_unifFin, hfun, ← PMF.map_comp,
+    PMF.uniformOfFintype_map_equiv e]
+  rfl
 
 /-- `uniformBits n` makes at most `1` uniform draw for every `n`. -/
 theorem uniformBits_isQueryBounded (n : ℕ) : (uniformBits n).IsQueryBounded 1 :=
-  (OracleComp.isCostBounded_map_iff _ _ _).mpr
-    ((OracleComp.isCostBounded_map_iff _ _ _).mpr
-      (OracleComp.IsCostBounded.query (spec := unifSpec) (cost := fun _ => 1) _))
+  (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
 
 end Cslib.BitString

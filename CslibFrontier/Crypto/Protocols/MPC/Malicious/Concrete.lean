@@ -126,7 +126,10 @@ theorem ComputationallyMaliciousSecure.of_indistinguishableWithin {g : OutputGua
   obtain ⟨S, hS, hsec⟩ := hconc C hC A hA
   refine ⟨S, hS, fun t => ?_⟩
   exact Game.IndistinguishableWithin.indistinguishable PolyResource (hsec t)
-    (hsched C hC A hA) (hneg C hC A hA)
+    (fun D hD =>
+      let ⟨r, hr, hw⟩ := hsched C hC A hA D hD
+      ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+    (hneg C hC A hA)
 
 end Indistinguishability
 

@@ -99,7 +99,7 @@ conventions:
   `κ` into `onBackdoor`, `KEMState` latches `secParam`. Following `dyadicSample` / `froDyadic` in
   `CslibFrontier/Crypto/Protocols/UC/Functionality/RandomOracle.lean`,
   `BitString.uniformBits n` (`CslibFrontier/Languages/Probabilistic/BitString/UniformBits.lean`)
-  draws a uniform `n`-bit word in a single `ProbComp.uniform` call (matching
+  draws a uniform `n`-bit word in a single `ProbComp.unifFin` call (matching
   `BitString.uniformList n` exactly via `BitString.eval_uniformBits`), giving `fkemUniform keyLen`
   an unconditional `Protocol.PolyBounded 1` budget on every state (`fkemUniform_polyBounded`),
   compatible with `UC.compose_polyBounded`, `MultiSession`, `JointState`, and
@@ -352,7 +352,7 @@ open Cslib.Probability
 
 /-- Uniform `keyLen κ`-bit key specialization of `fkem` drawing each session key in one uniform
 call via `BitString.uniformBits`. -/
-noncomputable abbrev fkemUniform (keyLen : ℕ → ℕ) :
+abbrev fkemUniform (keyLen : ℕ → ℕ) :
     IdealFunctionality 2 KEMInput KEMOutput KEMBackQ KEMBackR :=
   fkem (fun κ => BitString.uniformBits (keyLen κ))
 

@@ -78,7 +78,7 @@ theorem pushWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
   | nil =>
     have hs : cfg.tapes.workTapeSymbols tape = none := by
       simpa [Turing.Cfg.workTapeSymbols] using hword 0 (Nat.zero_le _)
-    simp [runBranch, pushWorkWord_step_blank tape cfg hstate hs]
+    simp [runBranch_cons, pushWorkWord_step_blank tape cfg hstate hs]
   | cons bit rest ih =>
     have hs : cfg.tapes.workTapeSymbols tape = some bit := by
       simpa [Turing.Cfg.workTapeSymbols] using hword 0 (Nat.zero_le _)
@@ -92,7 +92,7 @@ theorem pushWorkWord_runBranch {wordIn : List Bool} (tape : Fin k)
       have h := hword (j + 1) (by simpa using Nat.succ_le_succ hj)
       simpa [next, Int.add_assoc, Int.add_comm (1 : ℤ)] using h
     have hrun := ih next rfl hsuffix
-    rw [List.length_cons, List.replicate_succ, runBranch,
+    rw [List.length_cons, List.replicate_succ, runBranch_cons,
       pushWorkWord_step_bit tape bit cfg hstate hs]
     change (pushWorkWord tape).runBranch next _ = _
     rw [hrun]

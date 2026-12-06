@@ -14,16 +14,18 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Realize
+import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
+import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Repetition
 import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.SimBounds
 
 /-!
-# Module-Mode Client Tests for Core Strict-PPT `SigmaZK`
+# Module-Mode Client Tests for Strict-PPT `SigmaZK` and Parallel Repetition
 
 Ordinary `module` client (zero public declarations, zero linter suppressions) exercising
-`Ports.lean`, `SimBounds.lean`, `Certificates.lean`, and `Realize.lean`:
+`Ports.lean`, `SimBounds.lean`, `Certificates.lean`, `Realize.lean`, and `Repetition.lean`:
 
 1. Concrete wire-layout `decide` checks matching the `Ports.lean` docstrings and off-image total
    decoding on short/empty words.
@@ -36,6 +38,10 @@ Ordinary `module` client (zero public declarations, zero linter suppressions) ex
    `sigmaZKDummyWitness` (with `pollEnv`) on the non-empty equality relation `w = x` over `Bool`
    with `(κ + 1)`-bit uniform challenges (`BitString.sampleList`) over unbounded `List Bool`
    carriers.
+6. Concrete toy `(ZMod 2)²` parallel-repeated `SigmaProtocol.schnorr` witness exercising
+   `sigmaZK_listRepetition_emulatesOn_admissible`, `dummyAdversary` + `pollEnv` closeness,
+   and concrete `listRepetitionSim` evaluations at the padding and trimming challenge-list
+   boundaries.
 -/
 
 namespace CslibFrontierTests.Crypto.UCSigmaZKPPT
@@ -310,5 +316,171 @@ example (C : Finset (Fin 2)) :
     hppt hsec negligible_zero hα
   exact ⟨⟨true, true, rfl⟩, hdw.eligible, S, hw.eligible, hw.carry C pollEnv ⟨hpoll, trivial⟩,
     hw.close C pollEnv ⟨hpoll, trivial⟩ (fun _ => pure []) hdraw⟩
+
+/-! ### 6. Toy `(ZMod 2)²` parallel-repeated Schnorr witness (end-to-end) -/
+
+example :
+    let rel (α : ZMod 2) (u : ZMod 2 × ZMod 2) : Prop := α • ((1, 1) : ZMod 2 × ZMod 2) = u
+    rel 1 (1, 1) ∧ ¬ ∃ α : ZMod 2, rel α (1, 0) := by
+  refine ⟨by decide, ?_⟩
+  rintro ⟨α, h⟩; fin_cases α <;> cases h
+
+example (C : Finset (Fin 2)) :
+    let z2Eq : ZMod 2 ≃ Bool := {
+      toFun := fun a => decide (a = 1)
+      invFun := fun b => if b then 1 else 0
+      left_inv := fun a => by fin_cases a <;> rfl
+      right_inv := fun b => by cases b <;> decide
+    }
+    let encZ2 := z2Eq.toEmbedding.trans encBool
+    let decZ2 : Decoder encZ2 := Decoder.bool.mapEquiv z2Eq
+    let decZ2Sq := Decoder.pair decZ2 decZ2
+    let rel (α : ZMod 2) (u : ZMod 2 × ZMod 2) : Prop := α • ((1, 1) : ZMod 2 × ZMod 2) = u
+    let proto := SigmaProtocol.schnorr z2Eq.symm.toEmbedding ((1, 1) : ZMod 2 × ZMod 2)
+    let commit (_ : ZMod 2) (_ : ZMod 2 × ZMod 2) : ProbComp ((ZMod 2 × ZMod 2) × ZMod 2) := do
+      let b ← ProbComp.uniform Bool; let r := z2Eq.symm b
+      return (r • ((1, 1) : ZMod 2 × ZMod 2), r)
+    let sim (u : ZMod 2 × ZMod 2) (c : Bool) : ProbComp ((ZMod 2 × ZMod 2) × ZMod 2) := do
+      let b ← ProbComp.uniform Bool; let z := z2Eq.symm b
+      return (z • ((1, 1) : ZMod 2 × ZMod 2) - z2Eq.symm c • u, z)
+    let params := listRepetitionParams rel proto commit
+    let pParty := zkPartyPort decZ2Sq decZ2
+    let pReal := sigmaZKRealNetPort decZ2Sq decZ2 (Decoder.list decZ2Sq)
+      (Decoder.list Decoder.bool) (Decoder.list decZ2)
+    let pollEnv : Environment 2 (ZKInput (ZMod 2 × ZMod 2) (ZMod 2))
+        (ZKOutput (ZMod 2 × ZMod 2)) _ _ := fun _ _ => do
+      let out ← ProbOracleComp.query (Sum.inl ((1 : Fin 2), ZKInput.query))
+      return out.isSome
+    (∃ S,
+      (sigmaZKTargetProfile decZ2Sq decZ2 _ _).Eligible pReal S ∧
+      (sigmaZKTargetProfile decZ2Sq decZ2 _ _).Tests pParty pReal S C pollEnv ∧
+      Negligible (fun k => Game.advantage
+        (Computational.sampled
+          (exec (sigmaZKProtocol params) (dummyAdversary 2 _ _) C pollEnv) (fun _ => pure []) k)
+        (Computational.sampled
+          (exec (fzkMembership (fun (α : ZMod 2) (u : ZMod 2 × ZMod 2) =>
+            α • ((1, 1) : ZMod 2 × ZMod 2) = u)).toProtocol S C pollEnv) (fun _ => pure []) k))) ∧
+    (∀ tz ∈ (listRepetitionSim false sim 1 (1, 1) [true]).eval.support,
+      tz.1.length = 2 ∧ tz.2.length = 1 ∧
+        (tz.1.zip ([true].zip tz.2)).all
+          (fun (t, e, z) => proto.verify (1, 1) t e z) = true) ∧
+    (∀ tz ∈ (listRepetitionSim false sim 0 (1, 1) [true, false]).eval.support,
+      tz.1.length = 1 ∧ tz.2.length = 1 ∧
+        (listRepetition proto 1).verify (1, 1) tz.1 [true] tz.2 = true) := by
+  intro z2Eq encZ2 decZ2 decZ2Sq rel proto commit sim params pParty pReal pollEnv
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  have hunif : (ProbComp.uniform Bool).eval.map z2Eq.symm = PMF.uniformOfFintype (ZMod 2) := by
+    ext a
+    rw [ProbComp.eval_uniform, PMF.map_apply, Probability.PMF.uniformOfFintype_apply,
+      tsum_eq_single (z2Eq a)]
+    · simp [Probability.PMF.uniformOfFintype_apply]
+    · intro b hb; simp [show a ≠ z2Eq.symm b from fun h => hb (by rw [h, z2Eq.apply_symm_apply])]
+  have hcom : proto.CommitRealizedBy commit := fun _ _ => by
+    simp only [commit, proto, SigmaProtocol.schnorr, SigmaProtocol.linear, ProbComp.eval_bind,
+      ProbComp.eval_pure, ← hunif, PMF.map_comp, Function.comp_def,
+      LinearMap.toSpanSingleton_apply]; rfl
+  have hsimEq (u : ZMod 2 × ZMod 2) (c : Bool) : (sim u c).eval =
+      SigmaProtocol.linearSimulate
+        (fun _ => LinearMap.toSpanSingleton (ZMod 2) (ZMod 2 × ZMod 2) (1, 1))
+        id z2Eq.symm.toEmbedding u c := by
+    simp only [sim, SigmaProtocol.linearSimulate, ProbComp.eval_bind, ProbComp.eval_pure,
+      ← hunif, PMF.map_comp, Function.comp_def, LinearMap.toSpanSingleton_apply, id_eq,
+      Equiv.coe_toEmbedding]; rfl
+  have hver : SigmaProtocol.EfficientVerifier (fun _ : ℕ => proto)
+      (sigmaZKEncoding (encProd encZ2 encZ2) (encProd encZ2 encZ2) encBool encZ2) := by
+    refine ⟨fun p => proto.verify (decZ2Sq.decode p.2.1) (decZ2Sq.decode p.2.2.1)
+      (Decoder.bool.decode p.2.2.2.1) (decZ2.decode p.2.2.2.2), ?_, fun _ x t e z => by
+      simp only [Decoder.decode_enc]⟩
+    have hdec : ComputableInPolyTime
+        (fun p : ℕ × List Bool × List Bool × List Bool × List Bool =>
+          (decZ2Sq.decode p.2.1, decZ2Sq.decode p.2.2.1,
+            Decoder.bool.decode p.2.2.2.1, decZ2.decode p.2.2.2.2))
+        (encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits))))
+        (encProd (encProd encZ2 encZ2) (encProd (encProd encZ2 encZ2) (encProd encBool encZ2))) :=
+      by fun_prop
+    exact (ComputableInPolyTime.of_finite (encOut := encBool)
+      (fun q : (ZMod 2 × ZMod 2) × (ZMod 2 × ZMod 2) × Bool × ZMod 2 =>
+        proto.verify q.1 q.2.1 q.2.2.1 q.2.2.2)).comp hdec
+  have hsimPPT : SigmaProtocol.Simulator.IsPPT
+      (sigmaZKEncoding (encProd encZ2 encZ2) (encProd encZ2 encZ2) encBool encZ2)
+      (fun _ => sim) := by
+    refine SigmaProtocol.Simulator.IsPPT.of_word (program := fun p => do
+      let b ← ProbComp.uniform Bool
+      let z := z2Eq.symm b
+      let u := decZ2Sq.decode p.2.1
+      let c := Decoder.bool.decode p.2.2
+      return (encProd encZ2 encZ2 (z • ((1, 1) : ZMod 2 × ZMod 2) - z2Eq.symm c • u), encZ2 z))
+      ?_ fun _ x e => by
+      simp only [sim, ProbComp.eval_bind, ProbComp.eval_pure, PMF.map, PMF.bind_bind,
+        Function.comp_def, PMF.pure_bind, Decoder.decode_enc]
+      rfl
+    let simPair : (ℕ × List Bool × List Bool) → Bool → List Bool × List Bool := fun p b =>
+      (encProd encZ2 encZ2 (z2Eq.symm b • ((1, 1) : ZMod 2 × ZMod 2) -
+        z2Eq.symm (Decoder.bool.decode p.2.2) • decZ2Sq.decode p.2.1),
+        encZ2 (z2Eq.symm b))
+    have hdec : ComputableInPolyTime
+        (fun q : (ℕ × List Bool × List Bool) × Bool =>
+          (decZ2Sq.decode q.1.2.1, Decoder.bool.decode q.1.2.2, q.2))
+        (encProd (SigmaProtocol.encSimulatorWordInput encUnary) encBool)
+        (encProd (encProd encZ2 encZ2) (encProd encBool encBool)) := by
+      unfold SigmaProtocol.encSimulatorWordInput; fun_prop
+    have hleft : ComputableInPolyTime (fun q => (simPair q.1 q.2).1)
+        (encProd (SigmaProtocol.encSimulatorWordInput encUnary) encBool) encBits :=
+      ((ComputableInPolyTime.of_finite (encOut := encProd encZ2 encZ2)
+        (fun r : (ZMod 2 × ZMod 2) × Bool × Bool =>
+          z2Eq.symm r.2.2 • ((1, 1) : ZMod 2 × ZMod 2) -
+            z2Eq.symm r.2.1 • r.1)).comp hdec).encoding_comp
+    have hright : ComputableInPolyTime (fun q => (simPair q.1 q.2).2)
+        (encProd (SigmaProtocol.encSimulatorWordInput encUnary) encBool) encBits :=
+      ((ComputableInPolyTime.of_finite (encOut := encZ2) (fun b : Bool => z2Eq.symm b)).comp
+        (by unfold SigmaProtocol.encSimulatorWordInput; fun_prop)).encoding_comp
+    have hstep : ComputableInPolyTime (fun q => simPair q.1 q.2)
+        (encProd (SigmaProtocol.encSimulatorWordInput encUnary) encBool)
+        (encProd encBits encBits) :=
+      hleft.prod hright
+    have hunifPPT : IsPPTOn (SigmaProtocol.encSimulatorWordInput encUnary) encBool
+        (fun _ => ProbComp.uniform Bool) := isPPTOn_uniform_bool _
+    exact (hunifPPT.map_with (f := simPair) hstep).congr fun _ => by
+      simp only [ProbComp.eval_map, ProbComp.eval_bind, ProbComp.eval_pure]; rfl
+  have hemul := sigmaZK_listRepetition_emulatesOn_admissible proto (by decide) commit sim
+    decZ2Sq decZ2 decZ2Sq Decoder.bool decZ2 pReal hver
+    (isPPTOn_uniform_bool encUnary) hsimPPT hcom SigmaProtocol.schnorr_specialSoundness
+    SigmaProtocol.schnorr_specialHVZK hsimEq
+  obtain ⟨S, hw⟩ := hemul (dummyAdversary 2 _ _)
+    (sigmaZKSourceProfile_eligible_dummy decZ2Sq decZ2 _ _ _)
+  have hlim : ComputableInPolyTime (fun e : EnvParam => e.replyBound) encEnvParam encUnary := by
+    unfold encEnvParam; fun_prop
+  have hpoll : pollEnv.IsPPT pParty pReal :=
+    (((IsOraclePPTOn.query_take (Operation := (WordInterface.exec pParty pReal).Channel)
+      (Sum.inl ()) (.const (pParty.query (1, ZKInput.query))) hlim).map
+        pParty.replyDecoder.computableInPolyTime).map
+          (ComputableInPolyTime.optionIsSome .id')).congr
+      fun _ _ o t => congrArg (fun prog => ProbOracleComp.runWith o prog t) (by
+        simp only [pollEnv, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind,
+          ProbOracleComp.simulate_query, ProbOracleComp.simulate_pure, WordInterface.lowerQuery,
+          WordInterface.exec, WordInterface.sum, WordInterface.net, Sum.map_inl, Sum.elim_inl]
+        exact (bind_pure_comp (m := ProbOracleComp _) Option.isSome _).symm)
+  have hdraw : IsPPTOn encUnary encBits (fun _ : ℕ => (pure [] : ProbComp (List Bool))) :=
+    (ComputableInPolyTime.const ([] : List Bool)).isPPTOn
+  refine ⟨⟨S, hw.eligible, hw.carry C pollEnv ⟨hpoll, trivial⟩,
+      hw.close C pollEnv ⟨hpoll, trivial⟩ (fun _ => pure []) hdraw⟩, ?_, ?_⟩
+  · intro tz htz
+    have hpad : (([true] ++ List.replicate (1 + 1 - [true].length) false).take (1 + 1) :
+        List Bool) = [true, false] := by decide
+    rw [listRepetitionSim, hpad] at htz
+    simp only [sim, List.length_singleton, List.mapM_cons, List.mapM_nil, ProbComp.eval_bind,
+      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, List.take_succ_cons, List.take_zero,
+      List.map_cons, List.map_nil, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
+    rcases htz with ⟨b0, -, b1, -, rfl⟩
+    simp [proto, SigmaProtocol.schnorr, SigmaProtocol.linear]
+  · intro tz htz
+    have htrim : (([true, false] ++ List.replicate (0 + 1 - [true, false].length) false).take
+        (0 + 1) : List Bool) = [true] := by decide
+    rw [listRepetitionSim, htrim] at htz
+    simp only [sim, List.length_cons, List.length_nil, List.mapM_cons, List.mapM_nil,
+      ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, List.take_succ_cons,
+      List.map_cons, List.map_nil, PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at htz
+    rcases htz with ⟨b0, -, rfl⟩
+    simp [listRepetition, proto, SigmaProtocol.schnorr, SigmaProtocol.linear]
 
 end CslibFrontierTests.Crypto.UCSigmaZKPPT

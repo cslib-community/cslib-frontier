@@ -315,12 +315,6 @@ private theorem realOfList_vecLin (n : ℕ) (a b : ℚ) (v w : List ℚ) :
   funext i
   simp [realOfList, vecLin, ofList_apply, List.getD_eq_getElem?_getD]
 
-/-- The empty list reads as the zero vector. -/
-private theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
-  funext i
-  simp [realOfList, ofList_apply]
-
-
 /-- The Taylor recurrence from index `j`: with `term = (h ^ j / j!) A ^ j c` and
 `sum = ∑_{i < j} (h ^ i / i!) A ^ i c`, `K` more steps give the sum up to `j + K` and the term of
 index `j + K`. -/

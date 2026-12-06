@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeMetaProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
+public import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 
 /-!
@@ -45,82 +46,7 @@ open Cslib.DataStructure.Dictionary.SuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open Cslib.DataStructure.HashFamily.WordRAM
-
-private theorem runNative {δ α : Type} [WordEncoding δ] [WordEncoding α]
-    {p : δ → Memory.Prog α} {safe : ℕ → δ → Memory.State → Prop}
-    (hreal : RealizesBounded .exact p (WordEncoding.encode (α := δ))
-      (WordEncoding.encode (α := α)) safe (fun _ _ => 0))
-    {w fr : ℕ} {d : δ} {xMem : ℕ → ℕ}
-    (hfr : Fits w fr) (hmem : ∀ a, Fits w (xMem a))
-    (hd : ∀ i, Fits w (WordEncoding.encode d i))
-    (hsafe : safe w d ⟨xMem, fr⟩)
-    (hvh : (Memory.spec w).ValidHistory ⟨xMem, fr⟩
-      ((Memory.spec w).clientHistory ⟨xMem, fr⟩ (p d))) :
-    ∃ (r T : ℕ) (c : Code .exact r) (frontier : Fin r)
-      (src : Fin (WordEncoding.width δ) → Fin r)
-      (outRegs : Fin (WordEncoding.width α) → Fin r) (x y : Data r),
-      ¬c.ReadsWidth ∧
-      ExecBounded w (y.regs frontier) c x y T ∧
-      x.mem = xMem ∧
-      x.regs frontier = fr ∧
-      x.regs ∘ src = WordEncoding.encode d ∧
-      (∀ j, x.regs (outRegs j) = 0) ∧
-      memoryState frontier y = (Memory.spec 0).clientState ⟨xMem, fr⟩ (p d) ∧
-      ∀ i, y.regs (outRegs i) =
-        WordEncoding.encode ((Memory.spec 0).clientResult ⟨xMem, fr⟩ (p d)) i := by
-  obtain ⟨n, C, emit, he⟩ := hreal
-  let k := WordEncoding.width δ
-  let l := WordEncoding.width α
-  let r := 1 + k + (l + n + 1)
-  let frontier : Fin r := ⟨0, by omega⟩
-  let src : Fin k → Fin r := fun i => ⟨1 + i.val, by omega⟩
-  let tmp : Fin (l + n + 1) → Fin r := fun j => ⟨1 + k + j.val, by omega⟩
-  have htmp_inj : Function.Injective tmp := fun a b h => Fin.ext <| by
-    have hv := congrArg Fin.val h
-    dsimp only [tmp] at hv
-    omega
-  have hdisj : ∀ i j, src i ≠ tmp j := fun i j h => by
-    have hv := congrArg Fin.val h
-    dsimp only [src, tmp] at hv
-    omega
-  have htf : ∀ j, tmp j ≠ frontier := fun j h => by
-    have hv := congrArg Fin.val h
-    dsimp only [tmp, frontier] at hv
-    omega
-  have hsf : ∀ i, src i ≠ frontier := fun i h => by
-    have hv := congrArg Fin.val h
-    dsimp only [src, frontier] at hv
-    omega
-  obtain ⟨hnw, hrun⟩ := he frontier src tmp htmp_inj hdisj htf hsf
-  let xRegs : Fin r → ℕ := fun idx =>
-    if idx.val = 0 then fr
-    else if hk : idx.val - 1 < k then WordEncoding.encode d ⟨idx.val - 1, hk⟩
-    else 0
-  let x : Data r := ⟨xRegs, xMem⟩
-  have hx : x.Bounded w := by
-    refine ⟨fun idx => ?_, hmem⟩
-    dsimp only [x, xRegs]
-    split_ifs with h0 hk
-    · exact hfr
-    · exact hd ⟨idx.val - 1, hk⟩
-    · exact Nat.two_pow_pos w
-  have hin : x.regs ∘ src = WordEncoding.encode d := by
-    funext i
-    dsimp only [Function.comp, x, xRegs, src]
-    have hne : 1 + i.val ≠ 0 := by omega
-    have hlt : 1 + i.val - 1 < k := by omega
-    have hfin : (⟨1 + i.val - 1, hlt⟩ : Fin k) = i := Fin.ext (Nat.add_sub_cancel_left 1 i.val)
-    rw [ite_eq_right hne, dite_eq_left hlt, hfin]
-  have hst_x : memoryState frontier x = ⟨xMem, fr⟩ := rfl
-  obtain ⟨y, hy, hm, hout, _⟩ := hrun w d x hx hin (hst_x.symm ▸ hsafe) (hst_x.symm ▸ hvh)
-  refine ⟨r, _, emit frontier src tmp, frontier, src,
-    fun i => tmp (Fin.castAdd (n + 1) i), x, y, hnw, hy, rfl, rfl, hin,
-    fun j => ?_, ?_, fun i => ?_⟩
-  · dsimp only [x, xRegs, tmp]
-    rw [ite_eq_right (by omega), dite_eq_right (by omega)]
-  · rwa [hst_x, clientState_width w] at hm
-  · have hi := hout i
-    rwa [hst_x, clientResult_width w] at hi
+open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-- Bottom-table word offset for the concrete small `FeistelHashLayout` test fixture. -/
 abbrev feistelOb : ℕ := BitPackedDoubleTabulation.offBot 16 1 1 2
@@ -332,35 +258,50 @@ theorem test_native_execBounded_largeMeta :
     simp only [feistelReconstruct, evalSaltedZero_feistel_13]
     decide
   refine ⟨?_, ?_, ?_⟩
-  · obtain ⟨r, T, c, fr, src, out, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout, hm, hout⟩ :=
-      runNative realizesBounded_evalSaltedBounded (w := 16) (fr := feistelFr)
+  · obtain ⟨r, _, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hsrc, hxout, hy, hm, hout⟩ :=
+      runNativeBounded realizesBounded_evalSaltedBounded (w := 16) (fr := feistelFr)
         (d := (feistelL, (1, 53))) (xMem := feistelMem) (by decide) feistel_hmem_fit
         (fun i => by fin_cases i <;> decide) (feistel_hsalt_pre feistelFr) hsalt_ft.1
-    have ho : y.regs (out 0) = 1 := (hout 0).trans (hsalt_ft.2.2.2.1.trans evalSalted_feistel_eq)
-    exact ⟨r, T, c, fr, out 0, src, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout 0, hm, hout 0, ho,
-      ne_of_out_ne ho (hxout 0) (by decide)⟩
-  · obtain ⟨r, T, c, fr, src, out, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout, hm, hout⟩ :=
-      runNative realizesBounded_feistelSplit (w := 16) (fr := feistelFr) (d := (feistelL, 53))
-        (xMem := feistelMem) (by decide) feistel_hmem_fit (fun i => by fin_cases i <;> decide)
-        ⟨by decide, feistel_hq_pre feistelFr⟩ hsplit_ft.1
-    have ho0 : y.regs (out 0) = 3 := by
+    have hms : memoryState fr x = feistelS := Memory.State.ext hxmem hxfr
+    rw [hms, clientState_width 16] at hm
+    have hout0 : y.regs (out 0) =
+        (Memory.spec 0).clientResult feistelS (evalSaltedBoundedProg (feistelL, (1, 53))) := by
       have h := hout 0
-      change y.regs (out 0) =
-        ((Memory.spec 0).clientResult feistelS (feistelSplitBoundedProg (feistelL, 53))).1 at h
-      rw [h, hsplit_eq]
-    have ho1 : y.regs (out 1) = 13 := by
+      rwa [hms, clientResult_width 16] at h
+    have ho : y.regs (out 0) = 1 := hout0.trans (hsalt_ft.2.2.2.1.trans evalSalted_feistel_eq)
+    exact ⟨r, _, c, fr, out 0, src, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout 0, hm, hout0, ho,
+      ne_of_out_ne ho (hxout 0) (by decide)⟩
+  · obtain ⟨r, _, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hsrc, hxout, hy, hm, hout⟩ :=
+      runNativeBounded realizesBounded_feistelSplit (w := 16) (fr := feistelFr)
+        (d := (feistelL, 53)) (xMem := feistelMem) (by decide) feistel_hmem_fit
+        (fun i => by fin_cases i <;> decide) ⟨by decide, feistel_hq_pre feistelFr⟩ hsplit_ft.1
+    have hms : memoryState fr x = feistelS := Memory.State.ext hxmem hxfr
+    rw [hms, clientState_width 16] at hm
+    have hout0 : y.regs (out 0) =
+        ((Memory.spec 0).clientResult feistelS (feistelSplitBoundedProg (feistelL, 53))).1 := by
+      have h := hout 0
+      rwa [hms, clientResult_width 16] at h
+    have hout1 : y.regs (out 1) =
+        ((Memory.spec 0).clientResult feistelS (feistelSplitBoundedProg (feistelL, 53))).2 := by
       have h := hout 1
-      change y.regs (out 1) =
-        ((Memory.spec 0).clientResult feistelS (feistelSplitBoundedProg (feistelL, 53))).2 at h
-      rw [h, hsplit_eq]
-    exact ⟨r, T, c, fr, out 0, out 1, src, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout 0, hxout 1,
-      hm, Prod.ext (hout 0) (hout 1), ho0, ho1, ne_of_out_ne ho0 (hxout 0) (by decide)⟩
-  · obtain ⟨r, T, c, fr, src, out, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout, hm, hout⟩ :=
-      runNative realizesBounded_feistelRecon (w := 16) (fr := feistelFr) (d := (feistelL, (3, 13)))
-        (xMem := feistelMem) (by decide) feistel_hmem_fit (fun i => by fin_cases i <;> decide)
-        ⟨by decide, by decide, feistel_hq_pre feistelFr⟩ hrecon_ft.1
-    have ho : y.regs (out 0) = 53 := (hout 0).trans hrecon_eq
-    exact ⟨r, T, c, fr, out 0, src, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout 0, hm, hout 0, ho,
+      rwa [hms, clientResult_width 16] at h
+    have ho0 : y.regs (out 0) = 3 := hout0.trans (congrArg Prod.fst hsplit_eq)
+    have ho1 : y.regs (out 1) = 13 := hout1.trans (congrArg Prod.snd hsplit_eq)
+    exact ⟨r, _, c, fr, out 0, out 1, src, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout 0, hxout 1,
+      hm, Prod.ext hout0 hout1, ho0, ho1, ne_of_out_ne ho0 (hxout 0) (by decide)⟩
+  · obtain ⟨r, _, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hsrc, hxout, hy, hm, hout⟩ :=
+      runNativeBounded realizesBounded_feistelRecon (w := 16) (fr := feistelFr)
+        (d := (feistelL, (3, 13))) (xMem := feistelMem) (by decide) feistel_hmem_fit
+        (fun i => by fin_cases i <;> decide) ⟨by decide, by decide, feistel_hq_pre feistelFr⟩
+        hrecon_ft.1
+    have hms : memoryState fr x = feistelS := Memory.State.ext hxmem hxfr
+    rw [hms, clientState_width 16] at hm
+    have hout0 : y.regs (out 0) =
+        (Memory.spec 0).clientResult feistelS (feistelReconBoundedProg (feistelL, (3, 13))) := by
+      have h := hout 0
+      rwa [hms, clientResult_width 16] at h
+    have ho : y.regs (out 0) = 53 := hout0.trans hrecon_eq
+    exact ⟨r, _, c, fr, out 0, src, x, y, hnw, hy, hxmem, hxfr, hsrc, hxout 0, hm, hout0, ho,
       ne_of_out_ne ho (hxout 0) (by decide)⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpLargeMeta
