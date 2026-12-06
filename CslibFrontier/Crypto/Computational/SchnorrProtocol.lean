@@ -620,51 +620,11 @@ theorem computableInPolyTime_schnorrRespondBits :
     ComputableInPolyTime F.schnorrRespondBits F.encSchnorrBitsInput encBits := by
   fun_prop [schnorrRespondBits]
 
-/-- Bit-level Schnorr commitment recovery ([BonehShoup2023], Sections 19.1 and 19.2.1): given
-`(d, pk, c, z)`, compute the encoded group element `z • g - c • pk`. -/
-def schnorrRecoverCommitBits (input : F.Desc × List Bool × List Bool × List Bool) : List Bool :=
-  let (d, pk, roOut, z) := input
-  F.add (d, F.smul (d, ofBits z, F.encode d (F.generator d)),
-    F.smul (d, F.order d - ofBits roOut % F.order d, pk))
-
 /-- **Bit-level Schnorr commitment recovery is computable in polynomial time**. -/
 @[fun_prop]
 theorem computableInPolyTime_schnorrRecoverCommitBits :
     ComputableInPolyTime F.schnorrRecoverCommitBits F.encSchnorrBitsInput encBits := by
   fun_prop [schnorrRecoverCommitBits]
-
-/-- On an encoded public key `pk = F.encode d u`, `schnorrRecoverCommitBits` computes the encoding
-of `z • g - roOut • u`. -/
-@[simp] theorem schnorrRecoverCommitBits_encode (d : F.Desc) (u : F.Carrier d)
-    (roOut z : List Bool) :
-    F.schnorrRecoverCommitBits (d, F.encode d u, roOut, z) =
-      F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-        (ofBits roOut : ZMod (F.order d)) • u) := by
-  simp only [schnorrRecoverCommitBits, F.smul_encode, F.add_encode, ZMod.natCast_sub_mod_eq_neg,
-    neg_smul, ← sub_eq_add_neg]
-
-/-- Polynomial-time Schnorr verification on an encoded public key `pk`, commitment word `t`,
-challenge word `c`, and response word `z`: compares `t` with the canonical commitment recovery
-`schnorrRecoverCommitBits (d, pk, c, z)`. -/
-def encodeSchnorrVerify (d : F.Desc) (pk t c z : List Bool) : Bool :=
-  t == F.schnorrRecoverCommitBits (d, pk, c, z)
-
-/-- On a canonical encoded public key `F.encode d u`, `encodeSchnorrVerify` agrees with the
-algebraic Schnorr verification check `t = encode (z • g - c • u)`. -/
-@[simp]
-theorem encodeSchnorrVerify_encode (d : F.Desc) (u : F.Carrier d) (t c z : List Bool) :
-    F.encodeSchnorrVerify d (F.encode d u) t c z =
-      decide (t = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-        (ofBits c : ZMod (F.order d)) • u)) := by
-  simp only [encodeSchnorrVerify, schnorrRecoverCommitBits_encode, beq_eq_decide]
-
-/-- Under a canonical public key `F.encode d u`, `encodeSchnorrVerify` accepts if and only if `t`
-equals the canonical encoding of `z • g - c • u`. -/
-theorem encodeSchnorrVerify_eq_true_iff (d : F.Desc) (u : F.Carrier d) (t c z : List Bool) :
-    F.encodeSchnorrVerify d (F.encode d u) t c z = true ↔
-      t = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-        (ofBits c : ZMod (F.order d)) • u) := by
-  simp only [encodeSchnorrVerify, schnorrRecoverCommitBits_encode, beq_iff_eq]
 
 /-- `encodeSchnorrVerify` is computable in polynomial time. -/
 theorem computableInPolyTime_encodeSchnorrVerify :

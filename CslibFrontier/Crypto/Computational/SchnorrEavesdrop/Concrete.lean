@@ -11,36 +11,42 @@ public import CslibFrontier.Crypto.Computational.SchnorrEavesdrop
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Concrete eavesdropping security, HVZK simulation bounds, and nonce-reuse breaks for Schnorr
+# Concrete eavesdropping bounds and nonce-reuse breaks for Schnorr
 
-This module lifts the strict-PPT Schnorr eavesdropping bounds of
+This module provides concrete-security lifts, asymptotic discrete-logarithm recovery, and
+ideal-sampling nonce-reuse breaks complementing
 `CslibFrontier.Crypto.Computational.SchnorrEavesdrop` ([BonehShoup2023], Theorems 19.1, 19.3, and
-19.5) to the resource-indexed concrete framework (`Cslib.Crypto.Game.IndistinguishableWithin` and
-`Cslib.Crypto.Game.SuccWithin`), proves concrete-to-asymptotic recovery of
-`IsProbEavesdropSecure`, and formalizes exact `= 1` nonce-reuse key-recovery and eavesdropping
-impersonation breaks:
+19.5):
 
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrTranscriptDistGame` and
   `Cslib.Crypto.PrimeOrderGroupFamily.schnorrTranscriptDist_indistinguishableWithin`: concrete
   `2 * Q n / 2 ^ n` HVZK transcript indistinguishability over arbitrary `{Within}`.
-* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrEavesdrop_direct_indistinguishableWithin` and
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrEavesdropProb_directProb_indistinguishableWithin`:
-  concrete reductions between eavesdropping and direct impersonation games.
-* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrDirect_succWithin_of_discreteLog`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrEavesdrop_succWithin_of_discreteLog`, and
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorr_isProbEavesdropSecure_of_concreteDL`: concrete
-  `SuccWithin` discrete-log reductions and asymptotic recovery.
+* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrEavesdrop_direct_indistinguishableWithin`:
+  concrete `(2 * Q n + 1) / 2 ^ n` simulation/key-generation hop from native eavesdropping
+  `schnorrEavesdropProbGame` to ideal direct impersonation `schnorrDirectGame` via `A.toDirect k Q`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.schnorrDirect_succWithin_of_discreteLog_transfer` and
+  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrEavesdrop_succWithin_of_discreteLog_transfer`:
+  conditional resource-admission transfers from `Game.SuccWithin (F.discreteLogGame setup)` to
+  native direct and eavesdropping games under an explicit premise `hwithin` supplying
+  `WithinDL n (mapRes n r)` admission for the constructed rewinding adversary `A.rewind k` or
+  `(A.toDirect k Q).rewind k`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.schnorr_isProbEavesdropSecure_of_concreteDL`: asymptotic
+  `IsProbEavesdropSecure` recovery corollary of `schnorr_isProbEavesdropSecure_of_discreteLogHard`
+  via `Game.SuccWithin.indistinguishable_pure_false` whenever `PolyDL` schedules with negligible
+  `εDL` cover all uniform strict-PPT discrete-logarithm adversaries.
 * `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNonceReuseKeyGame`,
   `Cslib.Crypto.PrimeOrderGroupFamily.not_schnorrNonceReuseKeyGame_succWithin`,
-  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNonceReuseEavesdropGame`, and
-  `Cslib.Crypto.PrimeOrderGroupFamily.not_schnorrNonceReuseEavesdropGame_succWithin`: exact `= 1`
-  nonce-reuse key recovery and eavesdropping impersonation over arbitrary `{Within}` predicates,
-  plus the `(1 - 1 / 2 ^ k n)` uniform-challenge lower bound.
+  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNonceReuseEavesdropGame`,
+  `Cslib.Crypto.PrimeOrderGroupFamily.not_schnorrNonceReuseEavesdropGame_succWithin`, and
+  `Cslib.Crypto.PrimeOrderGroupFamily.schnorrNonceReuseUniformEavesdropGame`: ideal-sampling
+  nonce-reuse key-recovery and eavesdropping attack games (`α, r ← PMF.uniformOfFintype`, sharing
+  `schnorrVerifyGame` in the eavesdropping games) giving exact `= 1` success with distinct
+  modulo-`q` challenges (`1 - 1 / 2 ^ k n` under uniform `k n`-bit challenges when `2 ^ k n ≤ q`),
+  and below-`1` `Game.SuccWithin` refutations requiring `Within` admission of the attack adversary.
 
 ## References
 
@@ -48,12 +54,12 @@ impersonation breaks:
   Version 0.6][BonehShoup2023], Sections 18.5, 19.1, and 19.5, Theorems 19.1, 19.3, and 19.5.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.PrimeOrderGroupFamily
 
 open Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 variable {F : PrimeOrderGroupFamily}
 
@@ -114,31 +120,21 @@ theorem schnorrEavesdrop_direct_indistinguishableWithin {Res : Type*}
       Within (fun n _ => (2 * (Q n : ℝ≥0) + 1) / 2 ^ n) :=
   fun n _ A _ => F.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le setup k Q A n
 
-/-- **Concrete native eavesdropping-to-direct game bound:** comparing native
-`schnorrEavesdropProbGame` against native `schnorrDirectProbGame (A.toDirect k Q)` incurs at most
-`(2 * Q n + 2) / 2 ^ n` advantage over arbitrary `{Within}`. -/
-theorem schnorrEavesdropProb_directProb_indistinguishableWithin {Res : Type*}
-    (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
-    (Within : ℕ → Res → F.SchnorrEavesdropAdversary → Prop) :
-    Game.IndistinguishableWithin
-      (fun A n => F.schnorrEavesdropProbGame setup k Q A n)
-      (fun A n => F.schnorrDirectProbGame setup k (A.toDirect k Q) n)
-      Within (fun n _ => (2 * (Q n : ℝ≥0) + 2) / 2 ^ n) := by
-  intro n _ A _
-  refine (Game.advantage_triangle _ (F.schnorrDirectGame setup k (A.toDirect k Q) n) _).trans ?_
-  calc _ ≤ (2 * (Q n : ℝ≥0) + 1) / 2 ^ n + 1 / 2 ^ n :=
-      add_le_add (F.advantage_schnorrEavesdropProbGame_schnorrDirectGame_le setup k Q A n)
-        ((Game.advantage_comm _ _).trans_le
-          (F.advantage_schnorrDirectProbGame_schnorrDirectGame_le setup k (A.toDirect k Q) n))
-    _ = (2 * (Q n : ℝ≥0) + 2) / 2 ^ n := by ring
+/-! ### Conditional DL transfers and asymptotic recovery -/
 
-/-! ### Concrete `Game.SuccWithin` reductions from Discrete Log and asymptotic recovery -/
+private theorem coe_sqrt_succProbability_le {g : Game} {ε : ℝ≥0}
+    (h : Game.succProbability g ≤ ε) :
+    √(Game.succProbability g : ℝ) ≤ NNReal.sqrt ε := by
+  rw [← Real.coe_sqrt]
+  exact NNReal.coe_le_coe.mpr (NNReal.sqrt_le_sqrt.mpr h)
 
-/-- **Concrete direct impersonation reduction from Discrete Log:** over arbitrary resource
-predicates `WithinImp` and `WithinDL`, if every `WithinDL`-admissible DL adversary succeeds with
-probability at most `εDL`, then every `WithinImp`-admissible direct impersonator succeeds with
-probability at most `1 / 2 ^ n + 1 / 2 ^ k n + √(εDL n (mapRes n r))` whenever `2 ^ k n ≤ q`. -/
-theorem schnorrDirect_succWithin_of_discreteLog {ImpRes DLRes : Type*}
+/-- **Conditional resource-admission transfer for direct impersonation from Discrete Log:** given
+`Game.SuccWithin (F.discreteLogGame setup) WithinDL εDL` and an explicit premise `hwithin`
+supplying `WithinDL n (mapRes n r)` admission for the constructed rewinding adversary `A.rewind k`
+under `WithinImp n r A`, every `WithinImp`-admissible direct impersonator succeeds in
+`schnorrDirectProbGame` with probability at most
+`1 / 2 ^ n + 1 / 2 ^ k n + NNReal.sqrt (εDL n (mapRes n r))` whenever `2 ^ k n ≤ q`. -/
+theorem schnorrDirect_succWithin_of_discreteLog_transfer {ImpRes DLRes : Type*}
     (setup : ℕ → PMF F.Desc) (k : ℕ → ℕ)
     {WithinImp : ℕ → ImpRes → F.SchnorrImpersonator → Prop}
     {WithinDL : ℕ → DLRes → (ℕ → F.Desc × List Bool → ProbComp (List Bool)) → Prop}
@@ -147,33 +143,26 @@ theorem schnorrDirect_succWithin_of_discreteLog {ImpRes DLRes : Type*}
     (hwithin : ∀ n r A, WithinImp n r A → WithinDL n (mapRes n r) (A.rewind k))
     (hkq : ∀ n, ∀ d ∈ (setup n).support, 2 ^ k n ≤ F.order d) :
     Game.SuccWithin (fun A n => F.schnorrDirectProbGame setup k A n) WithinImp
-      (fun n r => (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ k n +
-        ⟨√(εDL n (mapRes n r) : ℝ), Real.sqrt_nonneg _⟩) := by
+      (fun n r => (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ k n + NNReal.sqrt (εDL n (mapRes n r))) := by
   intro n r A hw
   have hle := F.succProbability_schnorrDirectProbGame_le setup k A n (hkq n)
-  have hdl : (Game.succProbability (F.discreteLogGame setup (A.rewind k) n) : ℝ) ≤
-      εDL n (mapRes n r) :=
-    NNReal.coe_le_coe.mpr (hDL n (mapRes n r) _ (hwithin n r A hw))
+  have hsqrt := coe_sqrt_succProbability_le (hDL n (mapRes n r) _ (hwithin n r A hw))
   have h1 : (Game.succProbability (F.schnorrDirectProbGame setup k A n) : ℝ) ≤
-      1 / 2 ^ n + 1 / 2 ^ k n + √(εDL n (mapRes n r) : ℝ) := by
-    have hsqrt := Real.sqrt_le_sqrt hdl
+      1 / 2 ^ n + 1 / 2 ^ k n + NNReal.sqrt (εDL n (mapRes n r)) := by
     linarith
-  have herr : ((1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ k n +
-      ⟨√(εDL n (mapRes n r) : ℝ), Real.sqrt_nonneg _⟩ : ℝ≥0) =
-      (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ k n + Real.toNNReal √(εDL n (mapRes n r) : ℝ) :=
-    congrArg ((1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ k n + ·)
-      (Subtype.ext (Real.coe_toNNReal _ (Real.sqrt_nonneg _)).symm)
-  dsimp only
-  rw [herr, ← NNReal.coe_le_coe]
-  push_cast [Real.coe_toNNReal _ (Real.sqrt_nonneg _)]
+  rw [← NNReal.coe_le_coe]
+  simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat]
   exact h1
 
-/-- **Concrete eavesdropping reduction from Discrete Log:** over arbitrary resource predicates
-`WithinEav` and `WithinDL`, if every `WithinDL`-admissible DL adversary succeeds with probability at
-most `εDL`, then every `WithinEav`-admissible eavesdropper observing `Q n` transcripts succeeds in
-`schnorrEavesdropProbGame` with probability at most
-`(2 * Q n + 1) / 2 ^ n + 1 / 2 ^ k n + √(εDL n (mapRes n r))`. -/
-theorem schnorrEavesdrop_succWithin_of_discreteLog {EavRes DLRes : Type*}
+/-- **Conditional resource-admission transfer for eavesdropping from Discrete Log:** given
+`Game.SuccWithin (F.discreteLogGame setup) WithinDL εDL` and an explicit premise `hwithin`
+supplying `WithinDL n (mapRes n r)` admission for the constructed rewinding adversary
+`(A.toDirect k Q).rewind k` under `WithinEav n r A`, every `WithinEav`-admissible eavesdropper
+observing `Q n` transcripts succeeds in `schnorrEavesdropProbGame` with probability at most
+`(2 * Q n + 1) / 2 ^ n + 1 / 2 ^ k n + NNReal.sqrt (εDL n (mapRes n r))` whenever `2 ^ k n ≤ q`
+(routing through the ideal direct bound `succProbability_schnorrDirectGame_le_ideal` without a
+second native key-generation hop). -/
+theorem schnorrEavesdrop_succWithin_of_discreteLog_transfer {EavRes DLRes : Type*}
     (setup : ℕ → PMF F.Desc) (k Q : ℕ → ℕ)
     {WithinEav : ℕ → EavRes → F.SchnorrEavesdropAdversary → Prop}
     {WithinDL : ℕ → DLRes → (ℕ → F.Desc × List Bool → ProbComp (List Bool)) → Prop}
@@ -182,31 +171,24 @@ theorem schnorrEavesdrop_succWithin_of_discreteLog {EavRes DLRes : Type*}
     (hwithin : ∀ n r A, WithinEav n r A → WithinDL n (mapRes n r) ((A.toDirect k Q).rewind k))
     (hkq : ∀ n, ∀ d ∈ (setup n).support, 2 ^ k n ≤ F.order d) :
     Game.SuccWithin (fun A n => F.schnorrEavesdropProbGame setup k Q A n) WithinEav
-      (fun n r => (2 * (Q n : ℝ≥0) + 1) / 2 ^ n + 1 / 2 ^ k n +
-        ⟨√(εDL n (mapRes n r) : ℝ), Real.sqrt_nonneg _⟩) := by
+      (fun n r =>
+        (2 * (Q n : ℝ≥0) + 1) / 2 ^ n + 1 / 2 ^ k n + NNReal.sqrt (εDL n (mapRes n r))) := by
   intro n r A hw
   have hle := F.succProbability_schnorrEavesdropProbGame_le setup k Q A n (hkq n)
-  have hdl : (Game.succProbability (F.discreteLogGame setup ((A.toDirect k Q).rewind k) n) : ℝ) ≤
-      εDL n (mapRes n r) :=
-    NNReal.coe_le_coe.mpr (hDL n (mapRes n r) _ (hwithin n r A hw))
+  have hsqrt := coe_sqrt_succProbability_le (hDL n (mapRes n r) _ (hwithin n r A hw))
   have h1 : (Game.succProbability (F.schnorrEavesdropProbGame setup k Q A n) : ℝ) ≤
-      (2 * Q n + 1) / 2 ^ n + 1 / 2 ^ k n + √(εDL n (mapRes n r) : ℝ) := by
-    have hsqrt := Real.sqrt_le_sqrt hdl
+      (2 * Q n + 1) / 2 ^ n + 1 / 2 ^ k n + NNReal.sqrt (εDL n (mapRes n r)) := by
     linarith
-  have herr : ((2 * (Q n : ℝ≥0) + 1) / 2 ^ n + 1 / 2 ^ k n +
-      ⟨√(εDL n (mapRes n r) : ℝ), Real.sqrt_nonneg _⟩ : ℝ≥0) =
-      (2 * (Q n : ℝ≥0) + 1) / 2 ^ n + 1 / 2 ^ k n +
-        Real.toNNReal √(εDL n (mapRes n r) : ℝ) :=
-    congrArg ((2 * (Q n : ℝ≥0) + 1) / 2 ^ n + 1 / 2 ^ k n + ·)
-      (Subtype.ext (Real.coe_toNNReal _ (Real.sqrt_nonneg _)).symm)
-  dsimp only
-  rw [herr, ← NNReal.coe_le_coe]
-  push_cast [Real.coe_toNNReal _ (Real.sqrt_nonneg _)]
+  rw [← NNReal.coe_le_coe]
+  simp only [NNReal.coe_add, NNReal.coe_div, NNReal.coe_mul, NNReal.coe_ofNat, NNReal.coe_natCast,
+    NNReal.coe_one, NNReal.coe_pow]
   exact h1
 
-/-- **Concrete-to-asymptotic Schnorr eavesdropping bridge:** any concrete `Game.SuccWithin`
-discrete-log bound whose resource predicate covers all `IsPPTOn` DL adversaries along schedules
-where `εDL` is negligible recovers asymptotic `IsProbEavesdropSecure`. -/
+/-- **Concrete-to-asymptotic Schnorr eavesdropping recovery:** corollary of
+`schnorr_isProbEavesdropSecure_of_discreteLogHard` (using `isPPT_toDirect` and `isPPTOn_rewind`)
+via `Game.SuccWithin.indistinguishable_pure_false`, recovering asymptotic `IsProbEavesdropSecure`
+when every `IsPPTOn` DL adversary is covered by a `PolyDL` resource schedule with negligible
+`εDL`. -/
 theorem schnorr_isProbEavesdropSecure_of_concreteDL {DLRes : Type*}
     {setup : ℕ → PMF F.Desc} (PolyDL : (ℕ → DLRes) → Prop)
     {WithinDL : ℕ → DLRes → (ℕ → F.Desc × List Bool → ProbComp (List Bool)) → Prop}
@@ -222,9 +204,8 @@ theorem schnorr_isProbEavesdropSecure_of_concreteDL {DLRes : Type*}
     (hchallenge : Negligible fun n => 1 / 2 ^ k n) :
     F.IsProbEavesdropSecure setup k := by
   have hDL_asymp : F.DiscreteLog setup := by
-    intro B hB
-    obtain ⟨r, hr, hwithin⟩ := hsched B hB
-    exact negligible_of_le (hneg r hr) fun n => hDL n (r n) B (hwithin n)
+    simpa only [DiscreteLog, Game.Indistinguishable, Game.advantage_pure_false] using
+      Game.SuccWithin.indistinguishable_pure_false PolyDL hDL hsched hneg
   exact F.schnorr_isProbEavesdropSecure_of_discreteLogHard hDL_asymp hk hkq hchallenge
 
 /-! ### Exact `= 1` nonce-reuse key-recovery and eavesdropping attacks -/
@@ -258,9 +239,9 @@ theorem schnorrExtract_eq_secret_of_same_nonce (d : F.Desc) (α r : ZMod (F.orde
   exact inv_mul_cancel_left₀ (sub_ne_zero.mpr hc') α
 
 variable (F) in
-/-- Key-recovery game when an eavesdropper sees two Schnorr conversations generated with the
-**same** nonce `r` under challenges `c₁ n` and `c₂ n`: the adversary wins if its binary guess
-equals the secret key `α` modulo `F.order d`. -/
+/-- Ideal-sampling key-recovery game when an eavesdropper sees two Schnorr conversations generated
+with the **same** uniform nonce `r` and ideal uniform secret `α` under arbitrary fixed challenge
+words `c₁ n` and `c₂ n`: the adversary wins if its binary guess equals `α` modulo `F.order d`. -/
 noncomputable def schnorrNonceReuseKeyGame (setup : ℕ → PMF F.Desc)
     (c₁ c₂ : ℕ → List Bool)
     (A : ℕ → F.Desc × List Bool × (List Bool × List Bool × List Bool) ×
@@ -351,9 +332,10 @@ private theorem schnorrNonceReuseEavesdropAdversary_accepts (d : F.Desc) (α r :
   rw [hz, mul_smul, sub_self, zero_smul]
 
 variable (F) in
-/-- Schnorr eavesdropping attack game when the honest prover reuses one nonce `r` across two
-overheard transcripts with challenges `c₁ n` and `c₂ n`, then runs an impersonation challenge of
-`k n` bits. -/
+/-- Ideal-sampling Schnorr eavesdropping attack game (`α, r ← PMF.uniformOfFintype`) when the
+honest prover reuses one nonce `r` across two overheard transcripts with arbitrary fixed challenge
+words `c₁ n` and `c₂ n`, then runs the shared `schnorrVerifyGame` verifier continuation with a
+fresh uniform `k n`-bit challenge. -/
 noncomputable def schnorrNonceReuseEavesdropGame (setup : ℕ → PMF F.Desc)
     (c₁ c₂ : ℕ → List Bool) (k : ℕ → ℕ) (A : F.SchnorrEavesdropAdversary) (n : ℕ) : Game := do
   let d ← setup n
@@ -362,11 +344,8 @@ noncomputable def schnorrNonceReuseEavesdropGame (setup : ℕ → PMF F.Desc)
   let t := F.encode d (r • F.generator d)
   let tr₁ := (t, c₁ n, (r + (ofBits (c₁ n) : ZMod (F.order d)) * α).val.bits)
   let tr₂ := (t, c₂ n, (r + (ofBits (c₂ n) : ZMod (F.order d)) * α).val.bits)
-  let ts ← ProbComp.eval (A.commit n (d, F.encode d (α • F.generator d), [tr₁, tr₂]))
-  let c ← BitString.uniformList (k n)
-  let z ← ProbComp.eval (A.respond n (ts.2, c))
-  return decide (ts.1 = F.encode d ((ofBits z : ZMod (F.order d)) • F.generator d -
-    (ofBits c : ZMod (F.order d)) • (α • F.generator d)))
+  let pk := F.encode d (α • F.generator d)
+  F.schnorrVerifyGame d pk (k n) (A.commit n (d, pk, [tr₁, tr₂])) (A.respond n)
 
 private theorem schnorrNonceReuseEavesdropGame_eq_pure_true (setup : ℕ → PMF F.Desc)
     {c₁ c₂ : ℕ → List Bool} (k : ℕ → ℕ) {n : ℕ}
@@ -374,8 +353,8 @@ private theorem schnorrNonceReuseEavesdropGame_eq_pure_true (setup : ℕ → PMF
       (ofBits (c₁ n) : ZMod (F.order d)) ≠ ofBits (c₂ n)) :
     F.schnorrNonceReuseEavesdropGame setup c₁ c₂ k schnorrNonceReuseEavesdropAdversary n =
       PMF.pure true := by
-  simp only [schnorrNonceReuseEavesdropGame, schnorrNonceReuseEavesdropAdversary, pmf_norm,
-    ProbComp.eval_pure, PMF.pure_bind]
+  simp only [schnorrNonceReuseEavesdropGame, schnorrVerifyGame, encodeSchnorrVerify_encode,
+    schnorrNonceReuseEavesdropAdversary, pmf_norm, ProbComp.eval_pure, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ _ fun d hd => ?_).trans (PMF.bind_const _ _)
   have hconst : ∀ (α r : ZMod (F.order d)) (c : List Bool),
       decide (F.encode d (0 • F.generator d) = F.encode d
@@ -421,51 +400,16 @@ theorem not_schnorrNonceReuseEavesdropGame_succWithin {Res : Type*}
   exact absurd hle (not_le.mpr hε)
 
 variable (F) in
-/-- Schnorr eavesdropping attack game with uniform random `k n`-bit challenges `c₁, c₂` sharing a
-single prover nonce `r`. -/
+/-- Ideal-sampling Schnorr eavesdropping attack game with uniform random `k n`-bit challenges
+`c₁, c₂` sharing a single ideal prover nonce `r`. -/
 noncomputable def schnorrNonceReuseUniformEavesdropGame (setup : ℕ → PMF F.Desc)
     (k : ℕ → ℕ) (A : F.SchnorrEavesdropAdversary) (n : ℕ) : Game := do
   let c₁ ← BitString.uniformList (k n)
   let c₂ ← BitString.uniformList (k n)
   F.schnorrNonceReuseEavesdropGame setup (fun _ => c₁) (fun _ => c₂) k A n
 
-private theorem schnorrNonceReuseUniform_bind_ge (k : ℕ)
-    (g : BitString k → BitString k → Game) (c₁ : BitString k)
-    (hwin : ∀ c₂ : BitString k, c₁ ≠ c₂ → g c₁ c₂ = PMF.pure true) :
-    1 - 1 / (2 : ℝ) ^ k ≤
-      (((PMF.uniformOfFintype (BitString k)).bind fun c₂ => g c₁ c₂) true).toReal := by
-  have hcard : Fintype.card (BitString k) = 2 ^ k := by simp
-  have hne_sum :
-      (∑ c₂ : BitString k, if c₁ = c₂ then (0 : ENNReal) else (2 ^ k : ENNReal)⁻¹) ≤
-      (∑ c₂ : BitString k, (2 ^ k : ENNReal)⁻¹ * g c₁ c₂ true) := by
-    refine Finset.sum_le_sum fun c₂ _ => ?_
-    split_ifs with h
-    · simp
-    · simp [hwin c₂ h]
-  have hlhs : (∑ c₂ : BitString k,
-      if c₁ = c₂ then (0 : ENNReal) else (2 ^ k : ENNReal)⁻¹).toReal = 1 - 1 / (2 : ℝ) ^ k := by
-    have hfilt : Finset.univ.filter (fun c₂ : BitString k => ¬c₁ = c₂) = Finset.univ.erase c₁ := by
-      ext c₂; simp [eq_comm]
-    rw [ENNReal.toReal_sum (fun _ _ => by split_ifs <;> simp)]
-    simp_rw [apply_ite ENNReal.toReal, ENNReal.toReal_zero]
-    simp only [Finset.sum_ite, Finset.sum_const_zero, zero_add, Finset.sum_const, hfilt,
-      Finset.card_erase_of_mem (Finset.mem_univ c₁), Finset.card_univ, hcard, nsmul_eq_mul,
-      ENNReal.toReal_inv, ENNReal.toReal_pow, ENNReal.toReal_ofNat]
-    have hpos : (0 : ℝ) < (2 : ℝ) ^ k := by positivity
-    rw [Nat.cast_sub (Nat.one_le_pow _ _ (by decide)), Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
-    field_simp
-  rw [← hlhs, PMF.bind_apply, tsum_fintype]
-  simp only [PMF.uniformOfFintype_apply, hcard, Nat.cast_pow, Nat.cast_ofNat]
-  have htop : (∑ c₂ : BitString k, (2 ^ k : ENNReal)⁻¹ * g c₁ c₂ true) ≠ ⊤ := by
-    have hp := PMF.apply_ne_top ((PMF.uniformOfFintype (BitString k)).bind fun c₂ => g c₁ c₂) true
-    simp only [PMF.bind_apply, tsum_fintype, PMF.uniformOfFintype_apply, hcard, Nat.cast_pow,
-      Nat.cast_ofNat] at hp
-    exact hp
-  exact ENNReal.toReal_mono htop hne_sum
-
-/-- With uniform random `k n`-bit challenges `c₁, c₂` sharing a prover nonce `r` and
-`2 ^ k n ≤ F.order d`, `schnorrNonceReuseEavesdropAdversary` succeeds with probability at least
-`1 - 1 / 2 ^ k n`. -/
+/-- In the ideal-sampling uniform-challenge nonce-reuse game with `2 ^ k n ≤ F.order d`,
+`schnorrNonceReuseEavesdropAdversary` succeeds with probability at least `1 - 1 / 2 ^ k n`. -/
 theorem one_sub_le_succProbability_schnorrNonceReuseUniformEavesdropGame (setup : ℕ → PMF F.Desc)
     (k : ℕ → ℕ) {n : ℕ} (hkq : ∀ d ∈ (setup n).support, 2 ^ k n ≤ F.order d) :
     (1 : ℝ≥0) - 1 / 2 ^ k n ≤
@@ -475,35 +419,36 @@ theorem one_sub_le_succProbability_schnorrNonceReuseUniformEavesdropGame (setup 
     schnorrNonceReuseEavesdropGame_eq_pure_true setup k
       (c₁ := fun _ => List.ofFn c₁) (c₂ := fun _ => List.ofFn c₂) (n := n)
       fun d hd => (F.challengeEmbedding d (hkq d hd)).injective.ne hne
-  have hcard : Fintype.card (BitString (k n)) = 2 ^ k n := by simp
-  have hge : (1 : ℝ) - 1 / (2 : ℝ) ^ k n ≤
-      ((F.schnorrNonceReuseUniformEavesdropGame setup k
-        schnorrNonceReuseEavesdropAdversary n) true).toReal := by
-    rw [schnorrNonceReuseUniformEavesdropGame, BitString.uniformList, PMF.monad_bind_eq_bind]
-    dsimp only [PMF.map]
-    rw [PMF.bind_bind]
-    simp only [Function.comp_def, PMF.pure_bind]
-    rw [PMF.bind_apply_toReal]
-    simp only [PMF.uniformOfFintype_apply, hcard, Nat.cast_pow, Nat.cast_ofNat]
-    calc (1 : ℝ) - 1 / (2 : ℝ) ^ k n
-        = ∑ _ : BitString (k n), ((2 ^ k n : ENNReal)⁻¹).toReal * (1 - 1 / (2 : ℝ) ^ k n) := by
-          simp only [Finset.sum_const, Finset.card_univ, hcard, nsmul_eq_mul, ENNReal.toReal_inv,
-            ENNReal.toReal_pow, ENNReal.toReal_ofNat]
-          have hpos : (0 : ℝ) < (2 : ℝ) ^ k n := by positivity
-          field_simp
-          push_cast
-          ring
-      _ ≤ _ := by
-          refine Finset.sum_le_sum fun c₁ _ => mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-          have hb := schnorrNonceReuseUniform_bind_ge (k n)
-            (fun c₁ c₂ => F.schnorrNonceReuseEavesdropGame setup
-              (fun _ => List.ofFn c₁) (fun _ => List.ofFn c₂) k
-              schnorrNonceReuseEavesdropAdversary n) c₁ (hwin c₁)
-          simpa only [BitString.uniformList, PMF.monad_bind_eq_bind, PMF.map, PMF.bind_bind,
-            PMF.pure_bind, Function.comp_def] using hb
-  rw [← NNReal.coe_le_coe, Game.coe_succProbability,
-    NNReal.coe_sub (div_le_self zero_le_one (one_le_pow₀ (by norm_num))),
-    NNReal.coe_div, NNReal.coe_one, NNReal.coe_pow, NNReal.coe_ofNat]
-  exact hge
+  let g (c₁ c₂ : BitString (k n)) : Game := F.schnorrNonceReuseEavesdropGame setup
+    (fun _ => List.ofFn c₁) (fun _ => List.ofFn c₂) k schnorrNonceReuseEavesdropAdversary n
+  have hfail : (F.schnorrNonceReuseUniformEavesdropGame setup k
+      schnorrNonceReuseEavesdropAdversary n) false ≤ (2 ^ k n : ℝ≥0∞)⁻¹ := by
+    simp only [schnorrNonceReuseUniformEavesdropGame, BitString.uniformList, PMF.map,
+      PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.pure_bind, Function.comp_def]
+    refine Probability.PMF.bind_apply_le_on_support _ fun c₁ _ => ?_
+    have hmono := Probability.PMF.bind_apply_mono_on_support
+      (PMF.uniformOfFintype (BitString (k n)))
+      (f := fun c₂ => g c₁ c₂)
+      (g := fun c₂ => PMF.pure (decide (c₂ ≠ c₁))) false fun c₂ _ => by
+        by_cases hc : c₁ = c₂
+        · subst hc
+          simpa using PMF.coe_le_one (g c₁ c₁) false
+        · simp [g, hwin c₁ c₂ hc]
+    refine hmono.trans_eq ?_
+    have heq : ∀ a : BitString (k n),
+        (PMF.pure (decide (a ≠ c₁))) false = if a = c₁ then (1 : ℝ≥0∞) else 0 := by
+      intro a
+      by_cases ha : a = c₁ <;> simp [ha]
+    simp only [PMF.bind_apply, heq, mul_ite, mul_one, mul_zero, tsum_ite_eq,
+      PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
+      Nat.cast_pow, Nat.cast_ofNat]
+  have hfail_nnreal : Game.failProbability (F.schnorrNonceReuseUniformEavesdropGame setup k
+      schnorrNonceReuseEavesdropAdversary n) ≤ (1 : ℝ≥0) / 2 ^ k n := by
+    rw [Game.failProbability, ← ENNReal.toNNReal_coe ((1 : ℝ≥0) / 2 ^ k n)]
+    refine ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_
+    simpa [ENNReal.coe_div] using hfail
+  have hsum := Game.succProbability_add_failProbability
+    (F.schnorrNonceReuseUniformEavesdropGame setup k schnorrNonceReuseEavesdropAdversary n)
+  exact tsub_le_iff_right.mpr (hsum.symm.le.trans (add_le_add le_rfl hfail_nnreal))
 
 end Cslib.Crypto.PrimeOrderGroupFamily
