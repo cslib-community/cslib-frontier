@@ -41,7 +41,7 @@ example :
       merge 1 {0} (merge 1 {1} {2}) := by
   decide +kernel
 
--- Nine weighted items across three batches; the majority survives every compression and merge.
+-- Nine weighted items across three batches; the final summary retains the global majority.
 example :
     mergeTree 1 (.mul (.mul (.of ({0, 0, 1} : Multiset ℕ)) (.of {0, 0, 2}))
       (.of {3, 3, 0})) = {0} := by
