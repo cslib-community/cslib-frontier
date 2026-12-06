@@ -73,53 +73,55 @@ open Cslib.Electrical.Text (printValue isDecimal)
 /-! ### The printer -/
 
 /-- The text of an entry: `NA` or the value. -/
-def printCell : Option ℚ → List Char
+private def printCell : Option ℚ → List Char
   | none => "NA".toList
   | some q => printValue q
 
 /-- The text of a ramp rate, `dv/dt`. -/
-def printSlope (s : Slope) : List Char := printValue s.dv ++ '/' :: printValue s.dt
+private def printSlope (s : Slope) : List Char := printValue s.dv ++ '/' :: printValue s.dt
 
 /-- The text of a ramp rate or `NA`. -/
-def printSlopeCell : Option Slope → List Char
+private def printSlopeCell : Option Slope → List Char
   | none => "NA".toList
   | some s => printSlope s
 
 /-- The words `typ min max`. -/
-def cornersWords (c : Corners) : List (List Char) :=
+private def cornersWords (c : Corners) : List (List Char) :=
   [printValue c.typ, printCell c.min, printCell c.max]
 
 /-- The words of a table row. -/
-def rowWords (r : TableRow) : List (List Char) :=
+private def rowWords (r : TableRow) : List (List Char) :=
   [printValue r.x, printCell r.typ, printCell r.min, printCell r.max]
 
 /-- The words of ramp rates `typ min max`. -/
-def slopeWords (s : SlopeCorners) : List (List Char) :=
+private def slopeWords (s : SlopeCorners) : List (List Char) :=
   [printSlope s.typ, printSlopeCell s.min, printSlopeCell s.max]
 
 /-- The row named `n` with the words `f a`, if `a` is present. -/
-def optRow {α : Type} (n : String) (f : α → List (List Char)) : Option α → List (List (List Char))
+private def optRow {α : Type} (n : String) (f : α → List (List Char)) :
+    Option α → List (List (List Char))
   | none => []
   | some a => [n.toList :: f a]
 
 /-- The rows of `[Ramp]`. -/
-def rampRows (r : Ramp) : List (List (List Char)) :=
+private def rampRows (r : Ramp) : List (List (List Char)) :=
   optRow "dV/dt_r" slopeWords r.rise ++ optRow "dV/dt_f" slopeWords r.fall ++
     optRow "R_load" (fun q => [printValue q]) r.rLoad
 
 /-- The words of a fixture row. -/
-def fixtureWords (f : FixtureValue) : List (List Char) := [f.param.name.toList, printValue f.value]
+private def fixtureWords (f : FixtureValue) : List (List Char) :=
+  [f.param.name.toList, printValue f.value]
 
 /-- The block of a waveform. -/
-def waveformBlock (w : Waveform) : Block :=
+private def waveformBlock (w : Waveform) : Block :=
   ⟨if w.rising then .risingWaveform else .fallingWaveform, [],
     w.fixture.map fixtureWords ++ w.table.map rowWords⟩
 
 /-- The block of a table. -/
-def tableBlock (k : Kw) (t : List TableRow) : Block := ⟨k, [], t.map rowWords⟩
+private def tableBlock (k : Kw) (t : List TableRow) : Block := ⟨k, [], t.map rowWords⟩
 
 /-- The first block of a model: `[Model] name` with the rows `Model_type` and `C_comp`. -/
-def modelHead (m : Model) : Block :=
+private def modelHead (m : Model) : Block :=
   ⟨.model, [m.name], [["Model_type".toList, m.modelType.name.toList],
     "C_comp".toList :: cornersWords m.cComp]⟩
 
@@ -132,39 +134,39 @@ private def modelTables (m : Model) : List Block :=
     (m.ramp.map fun r => (⟨.ramp, [], rampRows r⟩ : Block)).toList
 
 /-- The other blocks of a model. -/
-def modelSubs (m : Model) : List Block := modelTables m ++ m.waveforms.map waveformBlock
+private def modelSubs (m : Model) : List Block := modelTables m ++ m.waveforms.map waveformBlock
 
 /-- The words of a pin row. -/
-def pinWords (p : Pin) : List (List Char) :=
+private def pinWords (p : Pin) : List (List Char) :=
   [p.name, p.signal, p.model] ++ match p.package with
     | none => []
     | some pp => [printCell pp.r, printCell pp.l, printCell pp.c]
 
 /-- The columns of `[Pin]`, as printed. -/
-def pinHeader : List (List Char) :=
+private def pinHeader : List (List Char) :=
   ["signal_name".toList, "model_name".toList, "R_pin".toList, "L_pin".toList, "C_pin".toList]
 
 /-- The first block of a component, `[Component] name`. -/
-def componentHead (c : Component) : Block := ⟨.component, nameWords c.name, []⟩
+private def componentHead (c : Component) : Block := ⟨.component, nameWords c.name, []⟩
 
 /-- The other blocks of a component: `[Package]` and `[Pin]`. -/
-def componentSubs (c : Component) : List Block :=
+private def componentSubs (c : Component) : List Block :=
   [⟨.package, [], ["R_pkg".toList :: cornersWords c.package.r,
       "L_pkg".toList :: cornersWords c.package.l, "C_pkg".toList :: cornersWords c.package.c]⟩,
     ⟨.pin, pinHeader, c.pins.map pinWords⟩]
 
 /-- The first block of a section. -/
-def sectionHead : Section → Block
+private def sectionHead : Section → Block
   | .component c => componentHead c
   | .model m => modelHead m
 
 /-- The other blocks of a section. -/
-def sectionSubs : Section → List Block
+private def sectionSubs : Section → List Block
   | .component c => componentSubs c
   | .model m => modelSubs m
 
 /-- The blocks of a section. -/
-def sectionBlocks (s : Section) : List Block := sectionHead s :: sectionSubs s
+private def sectionBlocks (s : Section) : List Block := sectionHead s :: sectionSubs s
 
 /-- The blocks of a file. -/
 private def toBlocks (F : IbisFile) : List Block :=
@@ -252,8 +254,8 @@ def IbisFile.isPrintable (F : IbisFile) : Bool :=
 
 section RoundTrip
 
-open Cslib.Electrical.Text (IsWord words_line newline_not_mem_line printValue_chars
-  isWord_printValue lines_flatMap splitBy_eq_splitOnP isBlank words lines splitBy)
+open Cslib.Electrical.Text (IsWord words_line printValue_chars isWord_printValue lines_flatMap
+  splitBy_eq_splitOnP isBlank words lines splitBy)
 
 /-- A character that is not a digit, `-` or `e` does not occur in a printed value. -/
 private theorem not_mem_printValue {c : Char} (h : c.isDigit = false ∧ c ≠ '-' ∧ c ≠ 'e')
@@ -780,24 +782,15 @@ private theorem readSection_model {m : Model} (h : m.isPrintable = true) :
       filter_seg (tableBlock .gndClamp) (fun _ => rfl),
       filter_seg (tableBlock .powerClamp) (fun _ => rfl),
       filter_seg (fun r => (⟨.ramp, [], rampRows r⟩ : Block)) (fun _ => rfl)]
-  have hvr' := once_of_filter (bs := modelSubs m) (k := .voltageRange)
-    (o := m.voltageRange.map fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block))
-    (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hpd' := once_of_filter (bs := modelSubs m) (k := .pulldown)
-    (o := m.pulldown.map (tableBlock .pulldown))
-    (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hpu' := once_of_filter (bs := modelSubs m) (k := .pullup)
-    (o := m.pullup.map (tableBlock .pullup))
-    (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hgc' := once_of_filter (bs := modelSubs m) (k := .gndClamp)
-    (o := m.gndClamp.map (tableBlock .gndClamp))
-    (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hpc' := once_of_filter (bs := modelSubs m) (k := .powerClamp)
-    (o := m.powerClamp.map (tableBlock .powerClamp))
-    (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hrp' := once_of_filter (bs := modelSubs m) (k := .ramp)
-    (o := m.ramp.map fun r => (⟨.ramp, [], rampRows r⟩ : Block))
-    (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
+  obtain ⟨hvr', hpd', hpu', hgc', hpc', hrp'⟩ : once .voltageRange (modelSubs m) =
+        .ok (m.voltageRange.map fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block)) ∧
+      once .pulldown (modelSubs m) = .ok (m.pulldown.map (tableBlock .pulldown)) ∧
+      once .pullup (modelSubs m) = .ok (m.pullup.map (tableBlock .pullup)) ∧
+      once .gndClamp (modelSubs m) = .ok (m.gndClamp.map (tableBlock .gndClamp)) ∧
+      once .powerClamp (modelSubs m) = .ok (m.powerClamp.map (tableBlock .powerClamp)) ∧
+      once .ramp (modelSubs m) = .ok (m.ramp.map fun r => (⟨.ramp, [], rampRows r⟩ : Block)) := by
+    refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+      exact once_of_filter (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
   have tbl : ∀ (k : Kw) (o : Option (List TableRow)), o.all (·.all rowOk) = true →
       (o.map (tableBlock k)).mapM table = .ok o := fun k o ho => by
     simpa using optionMapM_map (h := id) (g := tableBlock k) (f := table) (o := o)
@@ -854,98 +847,110 @@ private theorem rowOk_cons {n : String} (hn : wordOk n.toList = true) {ws : List
     · exact good_of_wordOk hn
     · exact h w hw⟩
 
+private theorem rowOk_optRow {α : Type} {n : String} (hn : wordOk n.toList = true)
+    {f : α → List (List Char)} {o : Option α} (hf : ∀ a, o = some a → ∀ w ∈ f a, Good w)
+    {row : List (List Char)} (h : row ∈ optRow n f o) : row ≠ [] ∧ ∀ w ∈ row, Good w := by
+  cases o with
+  | none => simp [optRow] at h
+  | some a =>
+    simp only [optRow, List.mem_singleton] at h
+    exact h ▸ rowOk_cons hn (hf a rfl)
+
 private theorem blockOk_table {k : Kw} {t : List TableRow} (h : t.all rowOk = true) :
     BlockOk (tableBlock k t) := by
   refine ⟨by simp [tableBlock], fun r hr => ?_⟩
   obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hr
   exact ⟨by simp [rowWords], good_rowWords (List.all_eq_true.1 h x hx)⟩
 
+private theorem blockOk_componentBlocks {c : Component}
+    (h : (Section.component c).isPrintable = true) :
+    ∀ b ∈ sectionBlocks (.component c), BlockOk b := by
+  simp only [Section.isPrintable, Component.isPrintable, Bool.and_eq_true,
+    List.all_eq_true] at h
+  obtain ⟨⟨⟨⟨hn, hr⟩, hl⟩, hc⟩, hp⟩ := h
+  simp only [sectionBlocks, sectionHead, sectionSubs, componentHead, componentSubs,
+    List.mem_cons, List.not_mem_nil, or_false]
+  rintro b (rfl | rfl | rfl)
+  · exact ⟨fun a ha => good_of_wordOk (hn a ha), by simp⟩
+  · refine ⟨by simp, ?_⟩
+    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    rintro r (rfl | rfl | rfl)
+    · exact rowOk_cons (by decide) (good_cornersWords hr)
+    · exact rowOk_cons (by decide) (good_cornersWords hl)
+    · exact rowOk_cons (by decide) (good_cornersWords hc)
+  · have hph : pinHeader.all wordOk = true := by decide
+    refine ⟨fun a ha => good_of_wordOk (List.all_eq_true.1 hph a ha), fun r hr => ?_⟩
+    obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hr
+    have hpo := hp p hp'
+    simp only [pinOk, Bool.and_eq_true] at hpo
+    refine ⟨by simp [pinWords], fun w hw => ?_⟩
+    simp only [pinWords, List.cons_append, List.mem_cons, List.nil_append] at hw
+    rcases hw with rfl | rfl | rfl | hw
+    · exact good_of_wordOk hpo.1.1.1
+    · exact good_of_wordOk hpo.1.1.2
+    · exact good_of_wordOk hpo.1.2
+    · rcases hpp : p.package with _ | ⟨r, l, c⟩
+      · simp [hpp] at hw
+      · simp only [hpp, Option.all_some, Bool.and_eq_true] at hw hpo
+        simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
+        rcases hw with rfl | rfl | rfl
+        · exact good_printCell hpo.2.1.1
+        · exact good_printCell hpo.2.1.2
+        · exact good_printCell hpo.2.2
+
+private theorem blockOk_modelBlocks {m : Model} (h : (Section.model m).isPrintable = true) :
+    ∀ b ∈ sectionBlocks (.model m), BlockOk b := by
+  simp only [Section.isPrintable, Model.isPrintable, Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨hn, hc⟩, hvr⟩, hpd⟩, hpu⟩, hgc⟩, hpc⟩, hrp⟩, hwf⟩ := h
+  intro b hb
+  simp only [sectionBlocks, sectionHead, sectionSubs, List.mem_cons] at hb
+  rcases hb with rfl | hb
+  · refine ⟨fun a ha => ?_, ?_⟩
+    · simp only [modelHead, List.mem_singleton] at ha; subst ha; exact good_of_wordOk hn
+    simp only [modelHead, List.mem_cons, List.not_mem_nil, or_false]
+    rintro r (rfl | rfl)
+    · refine rowOk_cons (by decide) fun w hw => ?_
+      simp only [List.mem_singleton] at hw; subst hw
+      exact good_of_wordOk (modelType_ok m.modelType).2.2
+    · exact rowOk_cons (by decide) (good_cornersWords hc)
+  simp only [modelSubs, modelTables, List.mem_append, Option.mem_toList,
+    Option.map_eq_some_iff, List.mem_map] at hb
+  rcases hb with (((((⟨c, hc', rfl⟩ | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) |
+    ⟨t, ht, rfl⟩) | ⟨r, hr, rfl⟩) | ⟨w, hw, rfl⟩
+  · exact ⟨good_cornersWords (by simpa [hc'] using hvr), by simp⟩
+  · exact blockOk_table (by simpa [ht] using hpd)
+  · exact blockOk_table (by simpa [ht] using hpu)
+  · exact blockOk_table (by simpa [ht] using hgc)
+  · exact blockOk_table (by simpa [ht] using hpc)
+  · have hro : rampOk r = true := by simpa [hr] using hrp
+    simp only [rampOk, Bool.and_eq_true] at hro
+    refine ⟨by simp, fun row hrow => ?_⟩
+    simp only [rampRows, List.mem_append] at hrow
+    rcases hrow with (hrow | hrow) | hrow
+    · exact rowOk_optRow (by decide)
+        (fun s hs => good_slopeWords (by simpa [hs] using hro.1.1)) hrow
+    · exact rowOk_optRow (by decide)
+        (fun s hs => good_slopeWords (by simpa [hs] using hro.1.2)) hrow
+    · refine rowOk_optRow (by decide) (fun q hq v hv => ?_) hrow
+      simp only [List.mem_singleton] at hv; subst hv
+      exact good_printValue (by simpa [hq] using hro.2)
+  · have hwo := List.all_eq_true.1 hwf w hw
+    simp only [waveformOk, Bool.and_eq_true, List.all_eq_true] at hwo
+    refine ⟨by simp [waveformBlock], fun row hrow => ?_⟩
+    simp only [waveformBlock, List.mem_append, List.mem_map] at hrow
+    rcases hrow with ⟨f, hf, rfl⟩ | ⟨x, hx, rfl⟩
+    · refine ⟨by simp [fixtureWords], fun v hv => ?_⟩
+      simp only [fixtureWords, List.mem_cons, List.not_mem_nil, or_false] at hv
+      rcases hv with rfl | rfl
+      · exact good_of_wordOk (fixtureParam_ok f.param).2.2
+      · exact good_printValue (hwo.1.2 f hf)
+    · exact ⟨by simp [rowWords], good_rowWords (hwo.2 x hx)⟩
+
 private theorem blockOk_sectionBlocks {s : Section} (h : s.isPrintable = true) :
     ∀ b ∈ sectionBlocks s, BlockOk b := by
   cases s with
-  | component c =>
-    simp only [Section.isPrintable, Component.isPrintable, Bool.and_eq_true,
-      List.all_eq_true] at h
-    obtain ⟨⟨⟨⟨hn, hr⟩, hl⟩, hc⟩, hp⟩ := h
-    simp only [sectionBlocks, sectionHead, sectionSubs, componentHead, componentSubs,
-      List.mem_cons, List.not_mem_nil, or_false]
-    rintro b (rfl | rfl | rfl)
-    · exact ⟨fun a ha => good_of_wordOk (hn a ha), by simp⟩
-    · refine ⟨by simp, ?_⟩
-      simp only [List.mem_cons, List.not_mem_nil, or_false]
-      rintro r (rfl | rfl | rfl)
-      · exact rowOk_cons (by decide) (good_cornersWords hr)
-      · exact rowOk_cons (by decide) (good_cornersWords hl)
-      · exact rowOk_cons (by decide) (good_cornersWords hc)
-    · have hph : pinHeader.all wordOk = true := by decide
-      refine ⟨fun a ha => good_of_wordOk (List.all_eq_true.1 hph a ha), fun r hr => ?_⟩
-      obtain ⟨p, hp', rfl⟩ := List.mem_map.1 hr
-      have hpo := hp p hp'
-      simp only [pinOk, Bool.and_eq_true] at hpo
-      refine ⟨by simp [pinWords], fun w hw => ?_⟩
-      simp only [pinWords, List.cons_append, List.mem_cons, List.nil_append] at hw
-      rcases hw with rfl | rfl | rfl | hw
-      · exact good_of_wordOk hpo.1.1.1
-      · exact good_of_wordOk hpo.1.1.2
-      · exact good_of_wordOk hpo.1.2
-      · rcases hpp : p.package with _ | ⟨r, l, c⟩
-        · simp [hpp] at hw
-        · simp only [hpp, Option.all_some, Bool.and_eq_true] at hw hpo
-          simp only [List.mem_cons, List.not_mem_nil, or_false] at hw
-          rcases hw with rfl | rfl | rfl
-          · exact good_printCell hpo.2.1.1
-          · exact good_printCell hpo.2.1.2
-          · exact good_printCell hpo.2.2
-  | model m =>
-    simp only [Section.isPrintable, Model.isPrintable, Bool.and_eq_true] at h
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨hn, hc⟩, hvr⟩, hpd⟩, hpu⟩, hgc⟩, hpc⟩, hrp⟩, hwf⟩ := h
-    intro b hb
-    simp only [sectionBlocks, sectionHead, sectionSubs, List.mem_cons] at hb
-    rcases hb with rfl | hb
-    · refine ⟨fun a ha => ?_, ?_⟩
-      · simp only [modelHead, List.mem_singleton] at ha; subst ha; exact good_of_wordOk hn
-      simp only [modelHead, List.mem_cons, List.not_mem_nil, or_false]
-      rintro r (rfl | rfl)
-      · refine rowOk_cons (by decide) fun w hw => ?_
-        simp only [List.mem_singleton] at hw; subst hw
-        exact good_of_wordOk (modelType_ok m.modelType).2.2
-      · exact rowOk_cons (by decide) (good_cornersWords hc)
-    simp only [modelSubs, modelTables, List.mem_append, Option.mem_toList,
-      Option.map_eq_some_iff, List.mem_map] at hb
-    rcases hb with (((((⟨c, hc', rfl⟩ | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) | ⟨t, ht, rfl⟩) |
-      ⟨t, ht, rfl⟩) | ⟨r, hr, rfl⟩) | ⟨w, hw, rfl⟩
-    · exact ⟨good_cornersWords (by simpa [hc'] using hvr), by simp⟩
-    · exact blockOk_table (by simpa [ht] using hpd)
-    · exact blockOk_table (by simpa [ht] using hpu)
-    · exact blockOk_table (by simpa [ht] using hgc)
-    · exact blockOk_table (by simpa [ht] using hpc)
-    · have hro : rampOk r = true := by simpa [hr] using hrp
-      simp only [rampOk, Bool.and_eq_true] at hro
-      refine ⟨by simp, fun row hrow => ?_⟩
-      simp only [rampRows, List.mem_append] at hrow
-      rcases hrow with (hrow | hrow) | hrow
-      · cases hx : r.rise <;> simp only [hx, optRow, List.not_mem_nil, List.mem_singleton] at hrow
-        subst hrow
-        exact rowOk_cons (by decide) (good_slopeWords (by simpa [hx] using hro.1.1))
-      · cases hx : r.fall <;> simp only [hx, optRow, List.not_mem_nil, List.mem_singleton] at hrow
-        subst hrow
-        exact rowOk_cons (by decide) (good_slopeWords (by simpa [hx] using hro.1.2))
-      · cases hx : r.rLoad <;> simp only [hx, optRow, List.not_mem_nil, List.mem_singleton] at hrow
-        subst hrow
-        refine rowOk_cons (by decide) fun v hv => ?_
-        simp only [List.mem_singleton] at hv; subst hv
-        exact good_printValue (by simpa [hx] using hro.2)
-    · have hwo := List.all_eq_true.1 hwf w hw
-      simp only [waveformOk, Bool.and_eq_true, List.all_eq_true] at hwo
-      refine ⟨by simp [waveformBlock], fun row hrow => ?_⟩
-      simp only [waveformBlock, List.mem_append, List.mem_map] at hrow
-      rcases hrow with ⟨f, hf, rfl⟩ | ⟨x, hx, rfl⟩
-      · refine ⟨by simp [fixtureWords], fun v hv => ?_⟩
-        simp only [fixtureWords, List.mem_cons, List.not_mem_nil, or_false] at hv
-        rcases hv with rfl | rfl
-        · exact good_of_wordOk (fixtureParam_ok f.param).2.2
-        · exact good_printValue (hwo.1.2 f hf)
-      · exact ⟨by simp [rowWords], good_rowWords (hwo.2 x hx)⟩
+  | component c => exact blockOk_componentBlocks h
+  | model m => exact blockOk_modelBlocks h
 
 private theorem blockOk_toBlocks {F : IbisFile} (h : F.isPrintable = true) :
     ∀ b ∈ toBlocks F, BlockOk b := by

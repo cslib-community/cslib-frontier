@@ -388,7 +388,6 @@ theorem printValue_chars {q : ℚ} :
       · exact .inl (Nat.isDigit_of_mem_toDecimal hc)
     · simp at hc
 
-/-- A printed decimal value is nonempty. -/
 private theorem printValue_ne_nil {q : ℚ} (hq : isDecimal q = true) : printValue q ≠ [] := by
   intro h
   have := value?_printValue hq
