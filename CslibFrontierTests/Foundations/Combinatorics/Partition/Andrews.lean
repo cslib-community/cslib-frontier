@@ -6,6 +6,7 @@ Authors: Jiahao Zhang
 module
 
 public import CslibFrontier.Foundations.Combinatorics.Partition.Andrews
+import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
 
 public section
 

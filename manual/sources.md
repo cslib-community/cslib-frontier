@@ -370,7 +370,8 @@ According to the Math-Net record and [jukna2012](#jukna2012) (§1.4.2, equation 
 
 George E. Andrews.
 "Partition Identities for Two-Color Partitions."
-*Hardy-Ramanujan Journal* 44, 74–80, 2021 (published online 9 January 2022). https://doi.org/10.46298/hrj.2022.8929 ; open-access copy https://hrj.episciences.org/8929 . Read on 2026-12-03 in the episciences PDF (https://hrj.episciences.org/8929/pdf, text extracted with `pdftotext`) during AI-assisted preparation of the formalization; a human author or reviewer has not yet confirmed these locators (locator not verified).
+*Hardy-Ramanujan Journal* 44, 74–80, 2021 (published online 9 January 2022). https://doi.org/10.46298/hrj.2022.8929 ; open-access copy https://hrj.episciences.org/8929 . Read on 2026-12-03 in the episciences PDF (https://hrj.episciences.org/8929/pdf, text extracted with `pdftotext`) during AI-assisted preparation of the formalization.
+An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6207498701) compared eq. (3.6) on p. 76 and the Conjecture on p. 80 with the Lean statements.
 §3, p. 76, eq. (3.6): the generating function `∑_{n ≥ 0} (−q; q)_n q^{n²} / (q; q)_n` of basis partitions, attributed there to Nolan, Savage and Wilf ([nolansavagewilf1998](#nolansavagewilf1998)); the paper credits basis partitions to Hansraj Gupta and does not state their definition.
 §6, p. 79: `B(n)` is the number of basis partitions of `n` and `p_k(n)` the number of partitions of `n` with no part divisible by `k`, and the paper asks whether `B(n)` and `p_3(n)` satisfy an inequality (OEIS A350636 cites this page).
 §6, p. 80: the Conjecture, `p_3(n) ≥ B(n)` with strict inequality for `n > 3`, stated without proof as `Nat.Partition.AndrewsConjecture` in [Andrews.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Andrews.lean).
@@ -5067,9 +5068,13 @@ Publisher metadata and abstract checked by the coordinated source pass on 2026-1
 
 J. M. Nolan, C. D. Savage and H. S. Wilf.
 "Basis Partitions."
-*Discrete Mathematics* 179, 277–283, 1998. https://doi.org/10.1016/S0012-365X(97)00101-5 . Bibliographic metadata only; the paper was not inspected, so no definition, theorem or page locator is attributed to it.
-Cited in [Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) as the source to which [oeisa066447](#oeisa066447) and [andrews2021](#andrews2021) (eq. (3.6), p. 76) attribute the generating function of basis partitions.
-The library proves that generating function from the definition in [oeisa066447](#oeisa066447) and has not compared that definition with the paper's.
+*Discrete Mathematics* 179, 277–283, 1998. https://doi.org/10.1016/S0012-365X(97)00101-5 . Read on 2026-12-05 in the authors' manuscript (https://www2.math.upenn.edu/~wilf/website/Basisptn.pdf , 7 pages, undated) during AI-assisted preparation of the formalization; the page numbers below are the manuscript's, not the journal's.
+An outside agent source check (reviewer-codex-edemaine, https://github.com/cslib-community/cslib-frontier/pull/11355#pullrequestreview-6207498701) read §§1–2 of the same manuscript.
+§1, pp. 1–2: following Gupta, the rank vector of `π` is `[π_1 − π'_1, …, π_d − π'_d]` with `d` the side of the Durfee square, and `π` is basic if its weight is the least among all partitions with its rank vector; the empty partition is basic (p. 2).
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) formalizes this as `Nat.Partition.rankVector` and `Nat.Partition.IsBasis`.
+§2, Theorem 1 (Gupta), p. 2: among the partitions with a given rank vector exactly one has the least weight; with the existence of a partition for every rank vector this is `Nat.Partition.existsUnique_isBasis`.
+§2, Corollary 2, eq. (3), p. 4: `q^{d²} ∏_{k=1}^{d} (1 + q^k) / (1 − q^k)` is the generating function of the basis partitions with Durfee side `d`.
+The paper does not write the sum over `d`, which is eq. (3.6) of [andrews2021](#andrews2021) and `Nat.Partition.hasSum_basisPartitions`; the Lean proof counts differences of consecutive ranks instead of using the paper's Corollary 1.
 
 <a id="nordstrom15"></a>
 ## nordstrom15
@@ -5283,7 +5288,7 @@ Inspected the CMU preprint PDF on 2026-12-01 UTC for §1.2 ("The Kruskal-Katona 
 
 OEIS Foundation Inc. "Number of basis partitions (or basic partitions) of n." Entry A066447 in *The On-Line Encyclopedia of Integer Sequences*, https://oeis.org/A066447 . Read on 2026-12-03 in a downloaded copy of the entry and its b-file.
 Its first comment defines the `k`-th successive rank as `π_k − π'_k` and calls a partition basic when its size is the least among the partitions with the same rank vector; it does not state the range of `k`.
-[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) takes `k` up to the side of the Durfee square (`Nat.Partition.IsBasis`); with this range the counts `B(0), …, B(24)` agree with the entry (kernel-checked in the tests) and the generating function in its formula section is proved as `Nat.Partition.hasSum_basisPartitions`.
+[Basis.lean](../CslibFrontier/Foundations/Combinatorics/Partition/Basis.lean) follows the definition of [nolansavagewilf1998](#nolansavagewilf1998), which takes `k` up to the side of the Durfee square (`Nat.Partition.IsBasis`); with this range the counts `B(0), …, B(24)` agree with the entry (kernel-checked in the tests) and the generating function in its formula section is proved as `Nat.Partition.hasSum_basisPartitions`.
 
 <a id="oeisa350636"></a>
 ## oeisa350636

@@ -7,9 +7,11 @@ Authors: Jiahao Zhang
 module
 -- upstream: candidate (Mathlib, beside `Mathlib/Combinatorics/Enumerative/Partition/Glaisher.lean`)
 
-public import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
 public import CslibFrontier.Foundations.Combinatorics.Young.SuccessiveRanks
 public import Mathlib.Combinatorics.Enumerative.Partition.YoungDiagram
+public import Mathlib.RingTheory.PowerSeries.Inverse
+public import Mathlib.RingTheory.PowerSeries.PiTopology
+import CslibFrontier.Foundations.Combinatorics.Partition.RestrictedCount
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
@@ -26,19 +28,22 @@ The *rank vector* of a partition `π` of `n` is the list of its successive ranks
 `1 ≤ k ≤ d`, where `π'` is the conjugate partition and `d` is the side of the Durfee square
 (`YoungDiagram.successiveRanks`). A partition is a *basis partition* if its size is the least among
 all partitions with the same rank vector; rank vectors of different lengths are different. This is
-the wording of [OEISA066447], with the ranks taken for `k ≤ d`. We have not compared it with the
-definition of Nolan, Savage and Wilf [NolanSavageWilf1998]; [Andrews2021, §3, p. 76] does not state
-a definition and uses only their generating function.
+the definition of Nolan, Savage and Wilf [NolanSavageWilf1998, §1, pp. 1–2], who follow Gupta: the
+ranks run up to the side of the Durfee square, sizes are compared over partitions of every size,
+and the empty partition is a basis partition. [Andrews2021, §3, p. 76] does not state a definition
+and uses only the generating function; [OEISA066447] supplies the counts checked in the tests.
 
-We show that every list of integers is the rank vector of exactly one basis partition, and that the
-number `B n` of basis partitions of `n` has the generating function
+We show that every list of integers is the rank vector of exactly one basis partition (Gupta's
+theorem, [NolanSavageWilf1998, Theorem 1, p. 2]), and that the number `B n` of basis partitions of
+`n` has the generating function
 $$\sum_{n \ge 0} B(n) q^n = \sum_{d \ge 0} q^{d^2} \prod_{k=1}^{d} \frac{1 + q^k}{1 - q^k}.$$
-This formula is attributed to [NolanSavageWilf1998] by [OEISA066447] and by
-[Andrews2021, eq. (3.6), p. 76]; the proof here is from the definition above. A basis partition
-with Durfee side `d` is determined by the differences `δ_k = r_k - r_{k+1}` of its consecutive
-ranks (with `r_{d+1} = 0`), any tuple `δ ∈ ℤ^d` occurs, and the partition has `d² + ∑_k k |δ_k|`
-cells (`YoungDiagram.card_basisDiagram`). The number of `δ` with `∑_k k |δ_k| = m` is the
-coefficient of `q^m` in `∏_{k ≤ d} (1 + q^k) / (1 - q^k)`.
+The summand for a fixed Durfee side `d` is [NolanSavageWilf1998, Corollary 2, eq. (3), p. 4], and
+the sum over `d` is [Andrews2021, eq. (3.6), p. 76], which attributes it to them. They derive the
+summand from a bijection of Gupta; the proof here counts differences of ranks instead. A basis
+partition with Durfee side `d` is determined by the differences `δ_k = r_k - r_{k+1}` of its
+consecutive ranks (with `r_{d+1} = 0`), any tuple `δ ∈ ℤ^d` occurs, and the partition has
+`d² + ∑_k k |δ_k|` cells (`YoungDiagram.card_basisDiagram`). The number of `δ` with
+`∑_k k |δ_k| = m` is the coefficient of `q^m` in `∏_{k ≤ d} (1 + q^k) / (1 - q^k)`.
 
 `Nat.Partition.basisCount` computes `B n` by a recursion that the kernel can evaluate
 (`Nat.Partition.card_basisPartitions`).
@@ -81,7 +86,8 @@ the lengths `π_1 ≥ π_2 ≥ ⋯`. -/
 def rankVector (p : n.Partition) : List ℤ :=
   (ofPartition p).successiveRanks
 
-/-- `p` is a basis partition: no partition with the same rank vector has a smaller size. -/
+/-- `p` is a basis partition [NolanSavageWilf1998, §1, pp. 1–2]: no partition with the same rank
+vector, whatever its size, is smaller. -/
 def IsBasis (p : n.Partition) : Prop :=
   ∀ ⦃m : ℕ⦄ (q : m.Partition), q.rankVector = p.rankVector → n ≤ m
 
@@ -112,7 +118,8 @@ private theorem sigma_eq_of_ofPartition_eq {m m' : ℕ} {q : m.Partition} {q' : 
   obtain rfl : q = q' := equivPartition.symm.injective (Subtype.ext h)
   rfl
 
-/-- Every list of integers is the rank vector of exactly one basis partition. -/
+/-- Every list of integers is the rank vector of exactly one basis partition. The uniqueness of the
+partition of least size is Gupta's theorem [NolanSavageWilf1998, Theorem 1, p. 2]. -/
 theorem existsUnique_isBasis (ρ : List ℤ) :
     ∃! p : (n : ℕ) × n.Partition, p.2.rankVector = ρ ∧ p.2.IsBasis := by
   have hρ : ((ofSuccessiveRanks ρ).toPartition rfl).rankVector = ρ := by
@@ -247,6 +254,9 @@ private theorem toPartition_eq_of_eq {μ : YoungDiagram} {p : n.Partition}
   subst hμ
   exact toPartition_ofPartition
 
+/-- The basis partitions of `n` with Durfee side `d`, counted by the tuples of differences of their
+ranks. Their generating function is `q^(d²) ∏_{k ≤ d} (1 + q^k) / (1 - q^k)`
+[NolanSavageWilf1998, Corollary 2, eq. (3), p. 4]. -/
 private theorem card_basis_fiber (n d : ℕ) :
     #{p ∈ basisPartitions n | (ofPartition p).durfeeSide = d} =
       if d * d ≤ n then gapCount d (n - d * d) else 0 := by
@@ -322,7 +332,9 @@ private theorem coeff_prod_gapFactor {K : Type*} [Field K] (d m : ℕ) :
 
 /-- **Generating function of basis partitions**:
 `∑ₙ B(n) qⁿ = ∑_d q^(d²) ∏_{k=1}^{d} (1 + q^k) / (1 - q^k)`, where `B(n)` is the number of basis
-partitions of `n`. -/
+partitions of `n` [Andrews2021, eq. (3.6), p. 76]. The summand for each `d` is
+[NolanSavageWilf1998, Corollary 2, eq. (3), p. 4]. The identity is stated coefficientwise, for
+formal power series over a field. -/
 theorem hasSum_basisPartitions (K : Type*) [Field K] [TopologicalSpace K] :
     HasSum (fun d => (X ^ (d ^ 2) * ∏ k ∈ range d, (1 + X ^ (k + 1)) * (1 - X ^ (k + 1))⁻¹ : K⟦X⟧))
       (PowerSeries.mk fun n => (#(basisPartitions n) : K)) := by

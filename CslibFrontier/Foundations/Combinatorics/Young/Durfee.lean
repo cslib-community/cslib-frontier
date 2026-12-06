@@ -104,23 +104,16 @@ theorem ext_durfeeSide {μ ν : YoungDiagram} (hd : μ.durfeeSide = ν.durfeeSid
   exact or_congr (and_congr_right fun hi => by rw [hr i hi])
     (and_congr_right fun hj => by rw [hc j hj])
 
-private theorem card_filter_fst_lt (μ : YoungDiagram) (d : ℕ) :
-    #{c ∈ μ.cells | c.1 < d} = ∑ i ∈ range d, μ.rowLen i := by
-  rw [card_eq_sum_card_fiberwise (f := Prod.fst) (t := range d)
+/-- The cells whose coordinate `f c` is below `d`, counted by the value of `f c`. With `f` a
+projection, the fibres are the first `d` rows or columns. -/
+private theorem card_filter_lt (μ : YoungDiagram) (f : ℕ × ℕ → ℕ) (d : ℕ) :
+    #{c ∈ μ.cells | f c < d} = ∑ i ∈ range d, #{c ∈ μ.cells | f c = i} := by
+  rw [card_eq_sum_card_fiberwise (f := f) (t := range d)
     fun c hc => mem_range.mpr (mem_filter.mp hc).2]
   refine sum_congr rfl fun i hi => ?_
-  rw [rowLen_eq_card, row, filter_filter]
+  rw [filter_filter]
   exact congrArg card (filter_congr fun c _ =>
     ⟨And.right, fun h => ⟨h ▸ mem_range.mp hi, h⟩⟩)
-
-private theorem card_filter_snd_lt (μ : YoungDiagram) (d : ℕ) :
-    #{c ∈ μ.cells | c.2 < d} = ∑ j ∈ range d, μ.colLen j := by
-  rw [card_eq_sum_card_fiberwise (f := Prod.snd) (t := range d)
-    fun c hc => mem_range.mpr (mem_filter.mp hc).2]
-  refine sum_congr rfl fun j hj => ?_
-  rw [colLen_eq_card, col, filter_filter]
-  exact congrArg card (filter_congr fun c _ =>
-    ⟨And.right, fun h => ⟨h ▸ mem_range.mp hj, h⟩⟩)
 
 /-- The cells of `μ` are those of its first `d` rows and its first `d` columns, which overlap in
 the `d × d` Durfee square. -/
@@ -136,8 +129,12 @@ theorem card_add_durfeeSide_mul (μ : YoungDiagram) :
     simp only [mem_inter, mem_filter, mem_product, mem_range, mem_cells]
     exact ⟨fun h => ⟨h.1.2, h.2.2⟩, fun h => ⟨⟨mem_of_lt_durfeeSide h.1 h.2, h.1⟩,
       ⟨mem_of_lt_durfeeSide h.1 h.2, h.2⟩⟩⟩
-  rw [sum_add_distrib, ← card_filter_fst_lt, ← card_filter_snd_lt,
-    ← card_union_add_card_inter, hU, hI, card_product, card_range]
+  have hr : #{c ∈ μ.cells | c.1 < d} = ∑ i ∈ range d, μ.rowLen i := by
+    simpa only [rowLen_eq_card, row] using card_filter_lt μ Prod.fst d
+  have hc : #{c ∈ μ.cells | c.2 < d} = ∑ j ∈ range d, μ.colLen j := by
+    simpa only [colLen_eq_card, col] using card_filter_lt μ Prod.snd d
+  rw [sum_add_distrib, ← hr, ← hc, ← card_union_add_card_inter, hU, hI, card_product,
+    card_range]
 
 /-- The Durfee square has at most as many cells as `μ`. -/
 theorem durfeeSide_mul_self_le_card (μ : YoungDiagram) :

@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, beside `Mathlib/Combinatorics/Enumerative/Partition/Glaisher.lean`)
 
 public import CslibFrontier.Foundations.Combinatorics.Partition.Basis
+public import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
 
 /-!
 # Andrews' conjecture on 3-regular and basis partitions
@@ -31,6 +32,7 @@ of `n` into parts satisfying a predicate, whose generating function is
 ## References
 
 * [G. E. Andrews, *Partition identities for two-color partitions*][Andrews2021]
+* [J. M. Nolan, C. D. Savage, H. S. Wilf, *Basis partitions*][NolanSavageWilf1998]
 * [OEIS, *Number of basis partitions (or basic partitions) of n*][OEISA066447]
 * [OEIS, entry A350636][OEISA350636]
 -/
@@ -47,7 +49,7 @@ partitions of `n` with no part divisible by `3` is at least the number of basis 
 
 Andrews does not define basis partitions; he uses only their generating function
 [Andrews2021, eq. (3.6), p. 76], which he attributes to [NolanSavageWilf1998]. Here basis
-partitions follow the definition `Nat.Partition.IsBasis` (the wording of [OEISA066447]), and
+partitions follow the definition `Nat.Partition.IsBasis` of [NolanSavageWilf1998, §1], and
 `Nat.Partition.hasSum_basisPartitions` proves that their generating function is eq. (3.6). The
 conjecture is not proved in this library. -/
 def AndrewsConjecture : Prop :=
