@@ -19,25 +19,16 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Probabilistic.Oracle.Parameter
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
-import CslibFrontier.Crypto.Computational.DiffieHellman.Finite
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.Order
-import CslibFrontier.Crypto.Game.Statistical
+import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Crypto.Primitives.PRF.ToPRG
-import CslibFrontier.Languages.Probabilistic.BitString
-import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Languages.Probabilistic.Oracle.RunLogAgree
-import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.PPT
 
@@ -1021,19 +1012,9 @@ private theorem closeTo_hdIdealOne (F : PrimeOrderGroupFamily) (d : F.Desc) (pk 
     simpa only [add_comm pk] using
       F.uniform_smul_generator_add d pk (fun x =>
         (BitString.uniformList cLen).map fun randCC => HDChildWord.mk (F.encode d x) randCC)
-  have hmod :
-      CloseTo
-        ((ProbComp.eval (ProbComp.sampleModNat tLen (F.order d))).map
-          (Nat.cast : ℕ → ZMod (F.order d)))
-        (PMF.uniformOfFintype (ZMod (F.order d)))
-        ((F.order d : ℝ≥0) / 2 ^ tLen : ℝ≥0) := by
-    refine Game.closeTo_of_advantage_decide_le fun E => ?_
-    rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist]
-    exact (Cslib.Probability.PMF.dist_map_le _ _ _).trans (by
-      simpa using ProbComp.dist_map_natCast_eval_sampleModNat_le tLen (F.order d))
   rw [hleft, ← hright]
-  simpa only [ENNReal.coe_div (pow_ne_zero tLen two_ne_zero), ENNReal.coe_pow,
-    ENNReal.coe_ofNat] using hmod.bind_left _
+  simpa only [ENNReal.coe_natCast] using
+    (Cslib.Probability.closeTo_uniform_sampleModNat tLen (F.order d)).symm.bind_left _
 
 private theorem distinguishingGame_bind_iid_map {α : Type} (μ : PMF α)
     (step : α → PMF HDChildWord) (word : α → List Bool) (k : ℕ) (D : List Bool → ProbComp Bool) :

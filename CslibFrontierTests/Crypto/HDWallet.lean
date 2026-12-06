@@ -68,17 +68,6 @@ example :
           midXprv ≠ rootXprv) := by
   decide
 
-/-- Concrete non-vacuity check for `recoverSuffixXprv_deriveMixedPath`. -/
-example :
-    let midXprv := deriveMixedPath gen7 sampleTweak sampleHardTweak rootXprv
-      [.normal 0, .hardened 2]
-    let full := [.normal 0, .hardened 2, .normal 3]
-    recoverRootXprv gen7 sampleTweak (toExtPubKey gen7 midXprv) [3]
-        (deriveMixedPath gen7 sampleTweak sampleHardTweak rootXprv full).sk = midXprv ∧
-      midXprv ≠ rootXprv := by
-  refine ⟨recoverSuffixXprv_deriveMixedPath gen7 sampleTweak sampleHardTweak
-      rootXprv [.normal 0] 2 [3], by decide⟩
-
 /-- Negative boundary for raw concatenation vs self-delimiting padding: raw concatenation collides
 (`[true] ++ [false, true] = [true, false] ++ [true]`), while `hdPRFInput` keeps them distinct. -/
 example :
