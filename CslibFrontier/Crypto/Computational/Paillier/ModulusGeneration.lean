@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.CompositeResiduosity
-public import CslibFrontier.Crypto.Computational.ModulusGeneration
 public import CslibFrontier.Crypto.Computational.Paillier.Security
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -19,14 +17,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
+import CslibFrontier.Crypto.Computational.ModulusGeneration
 import CslibFrontier.Crypto.Computational.Paillier.Statistical
 import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Foundations.NumberTheory.PrimeDensity
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Support
@@ -66,8 +62,10 @@ the remaining assumption gap is tracked in #5293): `DCR` is assumed relative to
   and key generators.
 * `Cslib.Crypto.Paillier.eval_genBalancedModulus_lt_three`: for `n < 3`, the generator
   deterministically returns `balancedFallback`.
-* `Cslib.Crypto.Paillier.toOuterMeasure_genBalancedModulus_not_good_le`: the generator fails to
-  produce an `n`-bit balanced modulus with probability at most `(6 n² + 6 n + 2) / 2 ^ n`.
+* `Cslib.Crypto.Paillier.toOuterMeasure_genBalancedModulus_not_good_le`,
+  `Cslib.Crypto.Paillier.toOuterMeasure_nativeKeyGen_not_desc_le`: the modulus and key generators
+  fail to produce an `n`-bit balanced modulus or valid Paillier key pair with probability at most
+  `(6 n² + 6 n + 2) / 2 ^ n`.
 * `Cslib.Crypto.Paillier.map_val_balancedModulusSetup`: pushing `balancedModulusSetup n` forward
   along `Subtype.val` recovers `genBalancedModulus n` conditioned on `GoodBalancedPair n`.
 * `Cslib.Crypto.Paillier.closeTo_genBalancedModulus_balancedModulusSetup`,
@@ -337,7 +335,7 @@ theorem exists_goodBalancedPair_mem_support (n : ℕ) :
     rw [eval_genBalancedModulus_lt_three hn, PMF.support_pure]
     exact Set.mem_singleton _
   · have hn3 : 3 ≤ n := by omega
-    obtain ⟨p, q, hp, hq, hp_prime, hq_prime, hpq⟩ := Nat.exists_two_primes_Ico hn3
+    obtain ⟨p, q, hp, hq, hp_prime, hq_prime, hpq⟩ := Nat.exists_two_primes_Ico (by omega : 1 < n)
     rw [Finset.mem_Ico] at hp hq
     have hprime_sup : ∀ r, 2 ^ (n - 1) ≤ r → r < 2 ^ n → r.Prime →
         some r ∈ (ProbComp.eval (randomPrime n)).support := fun r hr_lo hr_hi hr_p => by
@@ -474,30 +472,11 @@ private theorem closeTo_nativeKeyGen_bind_pure {β : Type} (n : ℕ)
   · rw [add_zero]
     exact toOuterMeasure_nativeKeyGen_not_desc_le n
 
-private theorem decrypt_of_desc_encrypt {n m : ℕ} (d : Desc) (hm : m < d.modulus)
-    {ct : List Bool} (hct : ct ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m)).support) :
-    decrypt (encProd encNat encNat (d.modulus, d.totient)) ct = encNat m := by
-  obtain ⟨r, hr, rfl⟩ := exists_of_mem_support_encrypt hct
-  rw [decrypt, undelimit_encProd, dropDelimited_encProd, ofBits_encNat, ofBits_encNat,
-    ofBits_encNat, d.totient_eq, decryptNat_eq d.one_lt_modulus d.coprime_totient hr
-      (natCast_ciphertext (NeZero.ne _) m r), Nat.mod_eq_of_lt hm]
-
-private theorem decrypt_addCiphertexts_of_desc {n m₁ m₂ : ℕ} (d : Desc) {ct₁ ct₂ : List Bool}
-    (hct₁ : ct₁ ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m₁)).support)
-    (hct₂ : ct₂ ∈ (ProbComp.eval (encrypt n (encNat d.modulus) m₂)).support) :
-    decrypt (encProd encNat encNat (d.modulus, d.totient))
-        (addCiphertexts (encNat d.modulus) ct₁ ct₂) =
-      encNat ((m₁ + m₂) % d.modulus) := by
-  obtain ⟨r₁, hr₁, hct₁_eq⟩ := exists_of_mem_support_encrypt hct₁
-  obtain ⟨r₂, hr₂, hct₂_eq⟩ := exists_of_mem_support_encrypt hct₂
-  have hN : d.modulus ≠ 0 := NeZero.ne _
-  simp only [hct₁_eq, hct₂_eq, addCiphertexts, ofBits_encNat, decrypt, undelimit_encProd,
-    dropDelimited_encProd, d.totient_eq]
-  rw [decryptNat_eq (m := m₁ + m₂) d.one_lt_modulus d.coprime_totient
-    (Nat.Coprime.mul_left hr₁ hr₂)]
-  rw [ZMod.natCast_mod, Nat.cast_mul, natCast_ciphertext hN, natCast_ciphertext hN]
-  push_cast
-  ring
+private theorem mem_support_keyGen_pure (d : Desc) (n : ℕ) :
+    (encNat d.modulus, encProd encNat encNat (d.modulus, d.totient)) ∈
+      (ProbComp.eval (keyGen (fun _ => pure d) n)).support := by
+  simp only [keyGen, ProbComp.eval_bind, ProbComp.eval_pure, PMF.pure_bind, PMF.support_pure,
+    Set.mem_singleton_iff]
 
 private theorem two_pow_le_modulus_of_size {n : ℕ} (hn : 3 ≤ n) {d : Desc}
     (hp : n ≤ d.p.size) (hq : n ≤ d.q.size) :
@@ -520,8 +499,8 @@ theorem closeTo_decrypt_encrypt_nativeKeyGen_of_lt {n m : ℕ} (hn : 3 ≤ n)
   simp only [ProbComp.eval_bind, ProbComp.eval_pure]
   refine closeTo_nativeKeyGen_bind_pure n _ (encNat m) fun d hp hq => ?_
   exact PMF.bind_eq_pure_of_forall_mem_support fun ct hct =>
-    congrArg PMF.pure (decrypt_of_desc_encrypt d
-      (lt_of_lt_of_le hm (two_pow_le_modulus_of_size hn hp hq)) hct)
+    congrArg PMF.pure (decrypt_encrypt (mem_support_keyGen_pure d n)
+      (by rw [ofBits_encNat]; exact lt_of_lt_of_le hm (two_pow_le_modulus_of_size hn hp hq)) hct)
 
 /-- Statistical plaintext-addition correctness under `nativeKeyGen` for `3 ≤ n` and
 `m₁ + m₂ < 2 ^ (2 * n - 2)`. -/
@@ -538,7 +517,7 @@ theorem closeTo_decrypt_addCiphertexts_nativeKeyGen_of_lt {n m₁ m₂ : ℕ} (h
   refine closeTo_nativeKeyGen_bind_pure n _ (encNat (m₁ + m₂)) fun d hp hq => ?_
   refine PMF.bind_eq_pure_of_forall_mem_support fun ct₁ hct₁ => ?_
   exact PMF.bind_eq_pure_of_forall_mem_support fun ct₂ hct₂ => congrArg PMF.pure (by
-    rw [decrypt_addCiphertexts_of_desc d hct₁ hct₂,
+    rw [decrypt_addCiphertexts (mem_support_keyGen_pure d n) hct₁ hct₂, ofBits_encNat,
       Nat.mod_eq_of_lt (lt_of_lt_of_le hm (two_pow_le_modulus_of_size hn hp hq))])
 
 private theorem closeTo_addCiphertexts_pair (d : Desc) (n m₁ m₂ : ℕ)

@@ -33,7 +33,7 @@ primes in `[m, 2 m)` (`Nat.centralBinom_le_pow_card_primes_Ico`, in
 
 * `Nat.two_pow_sub_one_le_three_mul_card_primes`: for `1 < n`, the number of primes in
   `[2 ^ (n - 1), 2 ^ n)` is at least `2 ^ (n - 1) / (3 n)`.
-* `Nat.exists_two_primes_Ico`: every `n ≥ 3` has two distinct primes in `[2 ^ (n - 1), 2 ^ n)`.
+* `Nat.exists_two_primes_Ico`: for `1 < n`, there are two distinct primes in `[2 ^ (n - 1), 2 ^ n)`.
 
 ## References
 
@@ -169,30 +169,27 @@ private theorem three_mul_lt_two_pow_sub_one {n : ℕ} (hn : 6 ≤ n) : 3 * n < 
     rw [hk1, pow_succ', two_mul]
     omega
 
-/-- Every `n ≥ 3` has at least two distinct `n`-bit primes in `[2 ^ (n - 1), 2 ^ n)`. -/
-theorem Nat.exists_two_primes_Ico {n : ℕ} (hn : 3 ≤ n) :
+/-- For `1 < n`, there are at least two distinct `n`-bit primes in `[2 ^ (n - 1), 2 ^ n)`. -/
+theorem Nat.exists_two_primes_Ico {n : ℕ} (hn : 1 < n) :
     ∃ p q, p ∈ Finset.Ico (2 ^ (n - 1)) (2 ^ n) ∧
       q ∈ Finset.Ico (2 ^ (n - 1)) (2 ^ n) ∧ p.Prime ∧ q.Prime ∧ p ≠ q := by
-  by_cases hn3 : n = 3
-  · subst hn3
-    exact ⟨5, 7, by decide, by decide, by norm_num, by norm_num, by decide⟩
-  · by_cases hn4 : n = 4
-    · subst hn4
-      exact ⟨11, 13, by decide, by decide, by norm_num, by norm_num, by decide⟩
-    · by_cases hn5 : n = 5
-      · subst hn5
-        exact ⟨17, 19, by decide, by decide, by norm_num, by norm_num, by decide⟩
-      · have hlt := three_mul_lt_two_pow_sub_one (by omega : 6 ≤ n)
-        have hdens := Nat.two_pow_sub_one_le_three_mul_card_primes (by omega : 1 < n)
-        have hcard : 1 < ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card := by
-          by_contra hle
-          have hle1 : ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 1 := by omega
-          have hmul :
-              3 * n * ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 3 * n :=
-            (Nat.mul_le_mul_left (3 * n) hle1).trans_eq (mul_one _)
-          omega
-        obtain ⟨p, hp, q, hq, hpq⟩ := Finset.one_lt_card.mp hcard
-        rw [Finset.mem_filter] at hp hq
-        exact ⟨p, q, hp.left, hq.left, hp.right, hq.right, hpq⟩
+  rcases lt_or_ge n 6 with h6 | h6
+  · interval_cases n
+    · exact ⟨2, 3, by decide, by decide, by norm_num, by norm_num, by decide⟩
+    · exact ⟨5, 7, by decide, by decide, by norm_num, by norm_num, by decide⟩
+    · exact ⟨11, 13, by decide, by decide, by norm_num, by norm_num, by decide⟩
+    · exact ⟨17, 19, by decide, by decide, by norm_num, by norm_num, by decide⟩
+  · have hlt := three_mul_lt_two_pow_sub_one h6
+    have hdens := Nat.two_pow_sub_one_le_three_mul_card_primes hn
+    have hcard : 1 < ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card := by
+      by_contra hle
+      have hle1 : ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 1 := by omega
+      have hmul :
+          3 * n * ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 3 * n :=
+        (Nat.mul_le_mul_left (3 * n) hle1).trans_eq (mul_one _)
+      omega
+    obtain ⟨p, hp, q, hq, hpq⟩ := Finset.one_lt_card.mp hcard
+    rw [Finset.mem_filter] at hp hq
+    exact ⟨p, q, hp.left, hq.left, hp.right, hq.right, hpq⟩
 
 end

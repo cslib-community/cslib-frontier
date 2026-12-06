@@ -7,11 +7,8 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 public import CslibFrontier.Crypto.Computational.Paillier
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Crypto.Game.CloseTo
-import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -21,8 +18,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Words
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.UniformNat
+import CslibFrontier.Crypto.Computational.Encryption.PublicKeyReplacement
 import CslibFrontier.Crypto.Computational.Paillier.Finite
 import CslibFrontier.Crypto.Computational.UnitSampling
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Crypto.Game.FourHop
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -75,8 +75,7 @@ hypothesis `hsize` of `DCR.indcpaOn_paillier`: every modulus the generator outpu
   strict PPT.
 * `Cslib.Crypto.Paillier.DCR.indcpaOn_paillier`: DCR implies IND-CPA security of Paillier
   encryption ([KatzLindell2020], Theorem 15.13, with the hypothesis `hsize`).
-* `Cslib.Crypto.Paillier.advantage_publicKeyGameOn_dcrRealGame_le`,
-  `Cslib.Crypto.Paillier.advantage_gameOn_le_dcr_of_closeTo`,
+* `Cslib.Crypto.Paillier.advantage_gameOn_le_dcr_of_closeTo`,
   `Cslib.Crypto.Paillier.DCR.indcpaOn_of_closeTo`: concrete and asymptotic step of a
   DCR-to-IND-CPA transfer for any key generator whose public-key marginal is `CloseTo` a `Desc`
   setup law.
@@ -266,7 +265,7 @@ private theorem dcrRandomGame_dcrDistinguisher_false_eq_true (setup : ℕ → PM
 /-- For any balanced-modulus law `setup : ℕ → PMF Desc` whose primes at parameter `n` have at
 least `n` bits, the public-key IND-CPA experiment on `(setup n).map (fun d => encNat d.modulus)` is
 within `5 / 2 ^ n` of `dcrRealGame setup (dcrDistinguisher adversary bit) n`. -/
-theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF Desc} {n : ℕ}
+private theorem advantage_publicKeyGameOn_dcrRealGame_le {setup : ℕ → PMF Desc} {n : ℕ}
     (hsize : ∀ d ∈ (setup n).support, n ≤ d.p.size ∧ n ≤ d.q.size)
     (adversary : AdversaryOf ℕ) (bit : Bool) :
     Game.advantage
