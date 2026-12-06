@@ -68,15 +68,15 @@ theorem extractMin_spec (s : Finset α) :
 
 /-- When extraction returns a key, its final state removes exactly that key. -/
 theorem extractMin_state_of_some {s : Finset α} {x : α}
-    (h : ((spec α).runClient s extractMin).1 = some x) :
-    ((spec α).runClient s extractMin).2.1 = s.erase x := by
-  rw [extractMin_result] at h
-  rw [extractMin_run, h]
+    (h : (spec α).clientResult s extractMin = some x) :
+    (spec α).clientState s extractMin = s.erase x := by
+  rw [StateTransitionSpec.clientResult, extractMin_result] at h
+  rw [StateTransitionSpec.clientState, extractMin_run, h]
 
 /-- Exactly one element is removed from a nonempty set; an empty set stays empty. -/
 theorem extractMin_card (s : Finset α) :
-    ((spec α).runClient s extractMin).2.1.card = s.card - 1 := by
-  rw [extractMin_run]
+    ((spec α).clientState s extractMin).card = s.card - 1 := by
+  rw [StateTransitionSpec.clientState, extractMin_run]
   have hs := least_spec s
   cases he : least s with
   | none =>
