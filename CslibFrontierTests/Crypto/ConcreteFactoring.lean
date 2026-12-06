@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.Factoring.Concrete
+import CslibFrontier.Crypto.Computational.Factoring.Concrete
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Tactic.NormNum.NatSqrt
@@ -359,15 +359,22 @@ private theorem not_totient_mixedRsa_succWithin :
   · rw [mixedRsaGen_mass_10403]
     norm_num
 
-private theorem totient_succWithin_of_modulusFactoring_mixedRsa
-    {TWithin : ℕ → ℕ → (ℕ → ℕ → ProbComp ℕ) → Prop}
-    {FWithin : ℕ → ℕ → (ℕ → ℕ → ProbComp (ℕ × ℕ)) → Prop}
-    {ε : ℕ → ℕ → ℝ≥0}
-    (hsource : Game.SuccWithin
-      (modulusFactoringGame fun k => (mixedRsaGen k).map RSADesc.modulus) FWithin ε)
-    (mapRes : ℕ → ℕ → ℕ)
-    (hsub : ∀ n r T, TWithin n r T → FWithin n (mapRes n r) (totientToFactor T)) :
-    Game.SuccWithin (totientGame mixedRsaGen) TWithin fun n r => ε n (mapRes n r) :=
-  totientGame_succWithin_of_modulusFactoringGame_within mixedRsaGen hsource mapRes hsub
+private theorem not_modulusFactoring_mixedRsa_via_totient_succWithin :
+    ¬ Game.SuccWithin (modulusFactoringGame fun k => (mixedRsaGen k).map RSADesc.modulus)
+        (fun _ (_ : Unit) F => F = totientToFactor (factorToTotient fermatFactorAdversary))
+        (fun _ _ => (1 / 3 : ℝ≥0)) := by
+  intro hfac
+  have htot := totientGame_succWithin_of_modulusFactoringGame_within
+    (TWithin := fun _ (_ : Unit) T => T = factorToTotient fermatFactorAdversary)
+    mixedRsaGen hfac (fun _ _ => ()) fun _ _ _ h => h ▸ rfl
+  have hbound : (2 : ℝ≥0)⁻¹ ≤
+      Game.succProbability (totientGame mixedRsaGen (factorToTotient fermatFactorAdversary) 0) := by
+    rw [totientGame_factorToTotient, ← mixedRsaGen_mass_10403]
+    refine succProbability_modulusFactoringGame_fermatFactor_ge_toOuterMeasure
+      (fun k => (mixedRsaGen k).map RSADesc.modulus) 0 {10403} ?_
+    intro N hN
+    rw [Set.mem_singleton_iff] at hN
+    exact hN ▸ close_10403
+  exact absurd (hbound.trans (htot 0 () _ rfl)) (by norm_num)
 
 end CslibFrontierTests.Crypto.ConcreteFactoring

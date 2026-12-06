@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.Factoring.LinearRelation
 public import CslibFrontier.Crypto.Computational.Factoring.PollardRho
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -641,8 +640,8 @@ private theorem rhoFactorPure_ok {step : ∀ N : ℕ, (ZMod N)ˣ → (ZMod N)ˣ}
       (rhoFactorPure step start B n N).1 * (rhoFactorPure step start B n N).2 = N := by
   simpa [rhoFactorPure, h] using rhoFactor_nontrivial_of_eq_some h
 
-/-- Floyd cycle-detection guarantee for `rhoFactorLoop`: if `p ∣ N` (`1 < p`), `step N` is
-congruence-compatible modulo `p`, `step N` hits a modulo-`p` collision at `i < j ≤ B`, and no
+/-- Floyd cycle-detection guarantee for `rhoFactorLoop`: if `p ∣ N` (`1 < p`), `F` is
+congruence-compatible modulo `p`, `F` hits a modulo-`p` collision at `i < j ≤ B`, and no
 step `1 ≤ t ≤ j` collapses modulo `N` at a modulo-`p` collision between `F^[t] x₀` and
 `F^[2 * t] x₀`, then `rhoFactorLoop N F B x₀ x₀` returns `some d`. -/
 theorem floyd_rhoFactorLoop_isSome {N p B : ℕ} [NeZero N] (hpN : p ∣ N) (hp1 : 1 < p)
