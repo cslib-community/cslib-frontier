@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.PedersenCommitment
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Trapdoor Chameleon Hash Functions and Discrete-Log Instantiation
@@ -61,7 +60,7 @@ prime-order groups, directly reusing `F.pedersenCommit` from
 `CslibFrontier.Crypto.Computational.PedersenCommitment` ([Pedersen1991], Section 3;
 [BonehShoup2023], Section 10.6.1). Collision-to-discrete-log extraction is that module's
 `F.inv_mul_eq_of_pedersenCommit_eq`. Computational collision-resistance reductions to
-`DiscreteLog`, key generation, and PPT encodings are out of scope.
+`DiscreteLog`, key generation, and PPT encodings are out of scope (#10770).
 
 ## References
 
