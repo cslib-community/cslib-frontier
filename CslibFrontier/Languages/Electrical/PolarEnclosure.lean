@@ -14,7 +14,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 
 /-!
 # Certified rational enclosures of magnitude/angle and dB/angle values
@@ -234,11 +233,8 @@ private theorem pi_lt_piLo_add : Real.pi < piLo + 1 / 10 ^ 20 := by
 
 /-! ### The angle -/
 
-/-- The Gaussian-rational unit `i`. -/
-def gaussI : ℚi := ⟨0, 1⟩
-
-private theorem toComplex_gaussI : toComplex gaussI = I := by
-  simp [toComplex_apply, gaussI]
+private theorem toComplex_unit : toComplex (⟨0, 1⟩ : ℚi) = I := by
+  simp [toComplex_apply]
 
 /-- The radius of `angleDisk` before outward rounding: the Taylor remainder at `t`, the error of
 `π₀` scaled by the reduced angle `r`, and the rounding of `t`. -/
@@ -253,7 +249,7 @@ def angleDisk (p : Precision) (b : ℚ) : RatDisk :=
   let k : ℤ := round (b / 90)
   let r : ℚ := b - 90 * k
   let t : ℚ := Rat.roundDown p.scale (r * piLo / 180)
-  ⟨roundGauss p.scale (gaussI ^ (k % 4).toNat * expSum (⟨0, t⟩ : ℚi) p.terms),
+  ⟨roundGauss p.scale ((⟨0, 1⟩ : ℚi) ^ (k % 4).toNat * expSum (⟨0, t⟩ : ℚi) p.terms),
     Rat.roundUp p.scale (angleRadius p r t) + 2 / p.scale⟩
 
 /-- `e^{iθ} = e^{iθ_r} i^(k mod 4)` for `θ = (r + 90 k) π / 180`. -/
@@ -345,9 +341,9 @@ theorem angleDisk_contains (p : Precision) (b : ℚ) :
   have hd := p.scale_pos
   set θ : ℝ := (r : ℝ) * Real.pi / 180
   set q := (k % 4).toNat
-  set c : ℚi := gaussI ^ q * expSum (⟨0, t⟩ : ℚi) p.terms with hc
+  set c : ℚi := (⟨0, 1⟩ : ℚi) ^ q * expSum (⟨0, t⟩ : ℚi) p.terms with hc
   have hcC : toComplex c = I ^ q * ∑ m ∈ range p.terms, (((t : ℝ) : ℂ) * I) ^ m / m.factorial := by
-    rw [hc, map_mul, map_pow, toComplex_gaussI, map_expSum, expSum_eq]
+    rw [hc, map_mul, map_pow, toComplex_unit, map_expSum, expSum_eq]
     congr 3
     simp [toComplex_apply]
   have hT := norm_exp_sub_sum_le (t := (t : ℝ)) (by exact_mod_cast ht) p.terms_pos

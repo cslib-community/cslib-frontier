@@ -18,7 +18,6 @@ import Mathlib.Analysis.Complex.CoveringMap
 import Mathlib.Topology.Homotopy.Lifting
 import Mathlib.Analysis.Normed.Affine.AddTorsor
 import Mathlib.Analysis.SpecialFunctions.Complex.Circle
-import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.LinearAlgebra.AffineSpace.Ordered
 import Mathlib.Topology.Algebra.Affine
 
