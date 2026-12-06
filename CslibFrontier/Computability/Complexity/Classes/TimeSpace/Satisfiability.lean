@@ -28,10 +28,10 @@ import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 Neither `SAT` nor `ThreeSAT` is decided by a deterministic multitape machine in time
 `O(n ^ (p / q))` and work space `O(n ^ (r / q))` when `p ^ 2 + 2 * p * r < 2 * q ^ 2`, where `n` is
 the length of the code of the formula. This includes the bound `SAT ∉ TISP(n ^ 1.1, n ^ 0.1)` of
-[Arora and Barak, Theorem 5.13][AroraBarak09] and, for every `c < √2`, a bound
-`SAT ∉ TISP(n ^ c, n ^ d)` with some `d > 0`, the exponent of
-[Lipton and Viglas][LiptonViglas1999]. The machines here are multitape machines; the same bound for
-machines with random access is not proved.
+[Arora and Barak, Theorem 5.13][AroraBarak09]. It also gives, for every `c < √2`, a bound
+`SAT ∉ TISP(n ^ c, n ^ d)` with some `d > 0`. These last bounds are a step towards the theorem of
+[Lipton and Viglas][LiptonViglas1999], not that theorem: its machines have random access, and the
+machines here are multitape machines.
 
 The argument is that for nondeterministic linear time
 (`Cslib.Complexity.not_NTIME_linear_subset_TISP`), with the quasi-linear Cook–Levin reduction in
@@ -819,9 +819,9 @@ public theorem exists_not_ThreeSAT_mem_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2
   obtain ⟨p, q, hq, hqp, hgap, ht, hs⟩ := exists_nat_exponents_of_lt_sqrt_two hc
   exact ⟨1 / q, by positivity, not_ThreeSAT_mem_TISP hq hqp hgap ht hs⟩
 
-/-- **Sub-`√2` time–space lower bound for `SAT`** [Lipton and Viglas][LiptonViglas1999]: for every
-real `c < √2` there is `d > 0` such that `SAT` is not decided in time `O(n ^ c)` and work space
-`O(n ^ d)`. -/
+/-- A step towards the theorem of [Lipton and Viglas][LiptonViglas1999], not that theorem, whose
+machines have random access: for every real `c < √2` there is `d > 0` such that `SAT` is not decided
+by a deterministic multitape machine in time `O(n ^ c)` and work space `O(n ^ d)`. -/
 public theorem exists_not_SAT_mem_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2) :
     ∃ d : ℝ, 0 < d ∧
       SAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
