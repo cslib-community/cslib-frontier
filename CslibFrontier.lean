@@ -10771,6 +10771,7 @@ public import CslibFrontier.Foundations.NumberTheory.SqrtPrimeWindow
 public import CslibFrontier.Probability.Uniform
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg.PrefixBackPtr
 public import CslibFrontier.Crypto.Protocols.PIR.Preprocessing.Relocation
+public import CslibFrontier.Logics.Propositional.ExtendedFrege
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.CandidateRow
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastOpProg.DelRemCore
 public import CslibFrontier.Foundations.Data.MvPolynomial.PartialEval
