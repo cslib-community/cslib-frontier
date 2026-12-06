@@ -56,8 +56,11 @@ register_result "statistical-difference-promise-am-and-hierarchy-collapse" where
     Vadhan Cor. 4.2.2 / Sahai–Vadhan Thm. 3.1 completeness remain open under #3205). Uses \
     PromiseAM (Classes/ArthurMerlin.lean), proves the reduction direction of Vadhan Prop. 4.2.4 \
     (PromiseBPP ⊆ PromiseReducibleToSD) via uniform De Morgan circuit compilation, proves \
-    PromiseReducibleToSD ⊆ PromiseAM via off-promise verifier extension, and combines \
-    reducibleToSD_subset_AM with Vadhan Prop. 4.2.3, Babai–Moran Prop. 2, and \
-    Boppana–Håstad–Zachos (via Classes/ArthurMerlin/PH.lean) to obtain ReducibleToSD ⊆ Π₂ ∩ \
-    PSPACE and coNP ⊆ ReducibleToSD → PH = Σ₂ = AM (with Aiello–Håstad Thm. 5.1 and Fortnow \
-    author PDF providing historical interactive-SZK context)."
+    PromiseReducibleToSD ⊆ PromiseAM via off-promise verifier extension. Composing \
+    reducibleToSD_subset_AM with AM_subset_PiP_two (Classes/ArthurMerlin/PH.lean) gives the \
+    unconditional inclusion ReducibleToSD ⊆ Π₂ ∩ PSPACE; separately, combining \
+    reducibleToSD_subset_AM with the Boppana–Håstad–Zachos collapse \
+    (Classes/ArthurMerlin/Collapse.lean, matching Vadhan Prop. 4.2.3 and Babai–Moran Prop. 2) \
+    gives the conditional collapse PH = Σ₂ = AM under the hypothesis coNP ⊆ ReducibleToSD \
+    (with Aiello–Håstad Thm. 5.1 and Fortnow author PDF providing historical interactive-SZK \
+    context)."
