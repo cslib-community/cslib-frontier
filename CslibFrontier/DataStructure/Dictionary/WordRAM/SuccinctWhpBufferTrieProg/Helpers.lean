@@ -206,6 +206,30 @@ theorem rt_child_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
   · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.1
   · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
+/-- For a node `cur < maxTrieNodesWhp c n_max` and masked character
+`ch = r_cur &&& brMaskBChar rt`, the character is below `brPowBChar rt`, the flat child-table
+index `cur * brPowBChar rt + ch` fits in `w` bits, and accessing that index in `rt`'s child table
+is packed-array safe. -/
+theorem rt_child_step_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {cur : ℕ} (hcur : cur < maxTrieNodesWhp c n_max) (r_cur : ℕ) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    let ch := r_cur &&& brMaskBChar rt
+    let idx := cur * brPowBChar rt + ch
+    ch < brPowBChar rt ∧
+    Fits w idx ∧
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) := by
+  have hth := henv.2.2.2.1
+  obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
+  have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
+    (Nat.le_mul_of_pos_right _ (globalPtrBits_pos_of_large hth)).trans htc_le
+  have hch_lt : r_cur &&& (2 ^ bCharWhp n_max - 1) < 2 ^ bCharWhp n_max := by
+    rw [Nat.and_two_pow_sub_one_eq_mod]
+    exact Nat.mod_lt _ (Nat.two_pow_pos _)
+  have hidx_lt : cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1)) <
+      trieChildEntriesWhp c n_max := child_idx_lt hcur hch_lt
+  exact ⟨hch_lt, henv.fits_of_le_n_max (hidx_lt.le.trans htc_n), rt_child_safe henv hep hidx_lt⟩
+
 theorem rt_meta_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
     (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
     let rt := mkBufRt c U V w₀ n_max base ep
@@ -216,6 +240,20 @@ theorem rt_meta_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
   rcases hep with rfl | rfl
   · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
   · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+
+/-- For any metadata-table slot `idx < 6 * maxTrieNodesWhp c n_max`, `idx` fits in `w` bits and
+accessing `idx` in `rt`'s metadata table is packed-array safe. -/
+theorem rt_meta_slot_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    Fits w idx ∧
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffMeta rt + packedWords N (brGBits rt) w) := by
+  have hth := henv.2.2.2.1
+  obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
+  have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
+    (Nat.le_mul_of_pos_right _ (globalPtrBits_pos_of_large hth)).trans htm_le
+  exact ⟨henv.fits_of_le_n_max (hidx.le.trans h6mt), rt_meta_safe henv hep hidx⟩
 
 theorem rt_items_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
     (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * qEpochWhp n_max + 6) :
@@ -290,29 +328,45 @@ theorem bufEpFrame_write_hdrIA {base c U V w n_max ep val : ℕ} {mem : ℕ → 
   exact ⟨fun a _ h2 _ _ _ => Function.update_of_ne h2 _ _,
     fun idx _ h2 => readPacked_update_outside hw h2 (Or.inl (by omega))⟩
 
+private theorem bufEpFrame_write_disjoint {base c U V w n_max ep off N idx val : ℕ} {mem : ℕ → ℕ}
+    (hw : 0 < w) (hidx : idx < N)
+    (hout : ∀ a,
+      let rt := mkBufRt c U V w n_max base ep
+      (a < base + brOffChild rt ∨
+        base + brOffChild rt +
+          packedWords (trieChildEntriesWhp c n_max) (globalPtrBits n_max) w ≤ a) →
+      (a < base + brOffMeta rt ∨
+        base + brOffMeta rt +
+          packedWords (6 * maxTrieNodesWhp c n_max) (globalPtrBits n_max) w ≤ a) →
+      a < base + off ∨ base + off + packedWords N (globalPtrBits n_max) w ≤ a)
+    (hdisj : off + packedWords N (globalPtrBits n_max) w ≤ offTrieItems0 c U V w n_max) :
+    BufEpFrame base c U V w n_max ep mem
+      (writePacked (base + off) (globalPtrBits n_max) w mem idx val) :=
+  ⟨fun a _ _ h3 h4 _ => writePacked_outside hw _ hidx _ fun ⟨h1, h2⟩ =>
+      (hout a h3 h4).elim (Nat.not_lt.mpr h1) (Nat.not_le.mpr h2),
+   fun _ _ hj => readPacked_writePacked_disjoint hw hj hidx (Or.inr (by omega))⟩
+
 theorem bufEpFrame_writeChild {base c U V w n_max ep idx val : ℕ} {mem : ℕ → ℕ}
     (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) (hidx : idx < trieChildEntriesWhp c n_max) :
     let rt := mkBufRt c U V w n_max base ep
     BufEpFrame base c U V w n_max ep mem
-      (writePacked (base + brOffChild rt) (globalPtrBits n_max) w mem idx val) := by
-  have hch := largeOffsetChain c U V w n_max
-  refine ⟨fun a _ _ h3 _ _ => writePacked_outside hw _ hidx _ (by cases h3 <;> omega),
-    fun j _ hj => ?_⟩
-  rcases hep with rfl | rfl <;>
-    exact readPacked_writePacked_disjoint hw hj hidx
-      (Or.inr (by dsimp [mkBufRt, brOffChild]; omega))
+      (writePacked (base + brOffChild rt) (globalPtrBits n_max) w mem idx val) :=
+  bufEpFrame_write_disjoint hw hidx (fun _ h3 _ => h3) <| by
+    have := largeOffsetChain c U V w n_max
+    rcases hep with rfl | rfl <;>
+      (simp only [mkBufRt, brOffChild, ↓reduceIte, Nat.one_ne_zero]
+       omega)
 
 theorem bufEpFrame_writeMeta {base c U V w n_max ep idx val : ℕ} {mem : ℕ → ℕ}
     (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
     let rt := mkBufRt c U V w n_max base ep
     BufEpFrame base c U V w n_max ep mem
-      (writePacked (base + brOffMeta rt) (globalPtrBits n_max) w mem idx val) := by
-  have hch := largeOffsetChain c U V w n_max
-  refine ⟨fun a _ _ _ h4 _ => writePacked_outside hw _ hidx _ (by cases h4 <;> omega),
-    fun j _ hj => ?_⟩
-  rcases hep with rfl | rfl <;>
-    exact readPacked_writePacked_disjoint hw hj hidx
-      (Or.inr (by dsimp [mkBufRt, brOffMeta]; omega))
+      (writePacked (base + brOffMeta rt) (globalPtrBits n_max) w mem idx val) :=
+  bufEpFrame_write_disjoint hw hidx (fun _ _ h4 => h4) <| by
+    have := largeOffsetChain c U V w n_max
+    rcases hep with rfl | rfl <;>
+      (simp only [mkBufRt, brOffMeta, ↓reduceIte, Nat.one_ne_zero]
+       omega)
 
 theorem bufEpFrame_writeItems_lt3q {base c U V w n_max ep idx val : ℕ} {mem : ℕ → ℕ}
     (hw : 0 < w) (hep : ep = 0 ∨ ep = 1) (hidx : idx < 3 * qEpochWhp n_max) :
