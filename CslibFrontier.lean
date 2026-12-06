@@ -1734,6 +1734,7 @@ public import CslibFrontier.Crypto.Computational.SIS.Native
 public import CslibFrontier.DataStructure.Stack.Controller
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.Hardness
 public import CslibFrontier.Computability.Circuit.Boolean.Correction
+public import CslibFrontier.Languages.Electrical.ImpedanceBox
 public import CslibFrontier.Algorithms.WordRAM.ElementDistinctness
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Compartment
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding

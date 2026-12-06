@@ -12,6 +12,7 @@ module
 -- `pdnLTI_isExponentiallyStable`, `impedance`, `band₁`–`band₃`, `mem_band₁`–`mem_band₃`).
 import all CslibFrontierTests.AM62PxPDN
 import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.IntervalSign
+import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 
 /-! # The AM62Px PDN target for every loop inductance up to `1.5 nH`
 
@@ -285,32 +286,12 @@ def pieceOK (RV LV lmax γ : ℚ) (gs : List LoopGroup) (P : Piece) : Bool :=
         nonnegOn (grpMid gh.1 P.cr P.ci gh.2 lmax) P.lo (some P.hi) &&
         nonnegOn (grpPoly gh.1 P.cr P.ci gh.2 lmax) P.lo (some P.hi)
 
-/-- Whether the pieces, in order, cover `[a, b]`. -/
-def covers : List Piece → ℚ → ℚ → Bool
-  | [], a, b => decide (b < a)
-  | P :: ps, a, b => decide (P.lo ≤ a) && (decide (b ≤ P.hi) || covers ps P.hi b)
-
-private theorem exists_piece : ∀ {ps : List Piece} {a b : ℚ}, covers ps a b = true →
-    ∀ {ω : ℝ}, (a : ℝ) ≤ ω → ω ≤ b → ∃ P ∈ ps, (P.lo : ℝ) ≤ ω ∧ ω ≤ P.hi
-  | [], a, b, h, ω, h₁, h₂ => by
-    simp only [covers, decide_eq_true_eq] at h
-    have : (b : ℝ) < a := by exact_mod_cast h
-    linarith
-  | P :: ps, a, b, h, ω, h₁, h₂ => by
-    simp only [covers, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
-    obtain ⟨hlo, hb | hps⟩ := h
-    · exact ⟨P, List.mem_cons_self, le_trans (by exact_mod_cast hlo) h₁,
-        le_trans h₂ (by exact_mod_cast hb)⟩
-    · rcases le_total ω P.hi with hω | hω
-      · exact ⟨P, List.mem_cons_self, le_trans (by exact_mod_cast hlo) h₁, hω⟩
-      · obtain ⟨Q, hQ, hQω⟩ := exists_piece hps hω h₂
-        exact ⟨Q, List.mem_cons_of_mem _ hQ, hQω⟩
-
 /-- **The range check.** For an R–L branch with `RV > 0`, groups with `R, C > 0`, loop
 inductances in `[0, lmax]` and `γ > 0`: the pieces cover `[lo, hi]` and each passes `pieceOK`. -/
 def rangeCheck (RV LV lmax γ : ℚ) (gs : List LoopGroup) (lo hi : ℚ) (ps : List Piece) : Bool :=
   decide (0 < RV) && decide (0 < lmax) && decide (0 < γ) &&
-    gs.all (fun g => decide (0 < g.R) && decide (0 < g.C)) && covers ps lo hi &&
+    gs.all (fun g => decide (0 < g.R) && decide (0 < g.C)) &&
+    piecesCover Piece.lo Piece.hi ps lo hi &&
     ps.all (pieceOK RV LV lmax γ gs)
 
 private theorem le_proj_sum {cr ci lmax : ℚ} {ℓ : ℕ → ℝ} {ω : ℝ} (hω : 0 ≤ ω) :
@@ -343,7 +324,7 @@ theorem norm_inv_admittance_le {RV LV lmax γ lo hi : ℚ} {gs : List LoopGroup}
     ‖(admittance RV LV gs ℓ ((ω : ℂ) * Complex.I))⁻¹‖ ≤ γ := by
   simp only [rangeCheck, Bool.and_eq_true, decide_eq_true_eq, List.all_eq_true] at h
   obtain ⟨⟨⟨⟨⟨hRV, hl⟩, hγ⟩, hgs⟩, hcov⟩, hps⟩ := h
-  obtain ⟨P, hP, hPω⟩ := exists_piece hcov h₁ h₂
+  obtain ⟨P, hP, hPω⟩ := exists_mem_of_piecesCover hcov h₁ h₂
   have hP' := hps P hP
   unfold pieceOK at hP'
   simp only [Bool.and_eq_true, List.all_eq_true] at hP'
