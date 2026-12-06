@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ExtendTapes
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 
 /-!
 # Reserving work tapes for probabilistic machines
@@ -24,6 +24,8 @@ program. It preserves the program itself, allowing stateful coin and query inter
 
 * `Turing.MultiTapePTM.runConfigFrom_embed`: preserve the clocked configuration program.
 * `Turing.MultiTapePTM.runClosed_extendTapes`: preserve the closed fair-coin program.
+* `Turing.MultiTapePTM.runClosedConfigFrom_extendTapes_halted`: preserve halting of closed
+  fair-coin runs.
 
 ## References
 
@@ -63,5 +65,25 @@ theorem runClosed_extendTapes (machine : MultiTapePTM k Symbol State)
   MultiTapeMachine.run_extendTapes machine e
     (fun choices => choices <$> ProbComp.uniform Bool)
     (fun _ _ => by rw [Functor.map_map]; rfl) Empty.elim fuel input
+
+/-- Reserving blank scratch tapes preserves halting of a closed fair-coin configuration run. -/
+theorem runClosedConfigFrom_extendTapes_halted (machine : MultiTapePTM k Symbol State)
+    (e : Fin k ↪ Fin k') (fuel : ℕ) (input : List Symbol)
+    (hhalt : ∀ final ∈ (ProbComp.eval
+      (machine.runClosedConfigFrom fuel (machine.initialConfig input))).support,
+      final.tapes.state = none) :
+    ∀ final ∈ (ProbComp.eval
+      ((machine.extendTapes e).runClosedConfigFrom fuel
+        ((machine.extendTapes e).initialConfig input))).support,
+      final.tapes.state = none := by
+  intro final hfinal
+  have hinit : (machine.extendTapes e).initialConfig input =
+      (machine.initialConfig input).embed e (fun _ _ => none) (fun _ => 0) :=
+    MultiTapeMachine.initialConfig_extendTapes machine e input
+  change final ∈ (ProbComp.eval ((machine.extendTapes e).runConfigFrom (ProbComp.uniform Bool)
+    Empty.elim fuel ((machine.extendTapes e).initialConfig input))).support at hfinal
+  rw [hinit, runConfigFrom_embed, ProbComp.eval_map, PMF.mem_support_map_iff] at hfinal
+  obtain ⟨orig, horig, rfl⟩ := hfinal
+  exact hhalt orig horig
 
 end Turing.MultiTapePTM

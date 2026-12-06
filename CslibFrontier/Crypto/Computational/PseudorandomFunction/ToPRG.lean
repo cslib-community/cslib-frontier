@@ -10,14 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction
 public import CslibFrontier.Crypto.Computational.PseudorandomGenerator
 public import CslibFrontier.Crypto.Primitives.PRF.ToPRG
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Foundations.Control.Monad.MapM
-import CslibFrontier.Foundations.Data.BitString.List
-import CslibFrontier.Languages.Probabilistic.Oracle.Substitution
-import CslibFrontier.Probability.BitString.List
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Pseudorandom generator from a word-level pseudorandom function
@@ -36,10 +31,17 @@ certifying it via `isOraclePPT_prgFromPRFReduction` also certifies `PRF.prgReduc
 
 * `Cslib.Crypto.prgFromPRF`: word generator obtained by evaluating `family` at `x`.
 * `Cslib.Crypto.prgFromPRFReduction`: word PRF distinguisher wrapping `PRF.prgReduction`.
+* `Cslib.Crypto.prgFromPRFReductionPrefix`: word-level oracle prefix querying `x n` and
+  concatenating padded `outLen n`-bit replies.
 
 ## Main results
 
 * `Cslib.Crypto.computableInPolyTime_prgFromPRF`: `prgFromPRF` is deterministic polynomial time.
+* `Cslib.Crypto.prgFromPRFReduction_eq_bind`: word-level bind unfolding of `prgFromPRFReduction`
+  through `prgFromPRFReductionPrefix`.
+* `Cslib.Crypto.isOraclePPTOn_prgFromPRFReductionPrefix`,
+  `Cslib.Crypto.length_mem_runWith_prgFromPRFReductionPrefix`: polynomial-time oracle
+  realization and exact reply-length invariant of `prgFromPRFReductionPrefix`.
 * `Cslib.Crypto.isOraclePPT_prgFromPRFReduction`: `prgFromPRFReduction` is uniform strict
   oracle PPT.
 * `Cslib.Crypto.advantage_prgFromPRF_eq`: PRG advantage of `A` equals PRF advantage of
@@ -110,22 +112,25 @@ oracle at `x n 0, ..., x n (ℓ n - 1)`, truncating/padding each reply to `outLe
       (PRF.prgReduction (x n) fun y =>
         A n (List.ofFn fun i => List.ofFn (y i)).flatten)
 
-/-- `prgFromPRFReduction` as a word program: the points are sent to the oracle in one list
-traversal, each reply is cut to `outLen n` bits, padded back to `outLen n` bits, and the
-concatenation is given to `A n`. -/
-private def prgFromPRFReductionWord (ℓ inLen outLen : ℕ → ℕ)
-    (x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)) (A : Distinguisher) : OracleDistinguisher :=
-  fun n _ => do
-    let replies ← (List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)).mapM fun q =>
-      List.take (outLen n) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q)
-    ProbOracleComp.sample (A n (replies.flatMap fun r =>
-      (r ++ List.replicate (outLen n) false).take (outLen n)))
+/-- Word-level oracle prefix of `prgFromPRFReduction`: queries the word oracle at
+`x p.1 0, ..., x p.1 (ℓ p.1 - 1)`, truncates/pads each reply to `outLen p.1` bits, and pairs `p.1`
+with their concatenation. -/
+def prgFromPRFReductionPrefix (ℓ inLen outLen : ℕ → ℕ)
+    (x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)) :
+    ℕ × List Bool → WordOracleComp Unit (ℕ × List Bool) := fun p => do
+  let replies ← (List.ofFn fun i : Fin (ℓ p.1) => List.ofFn (x p.1 i)).mapM fun q =>
+    List.take (outLen p.1) <$>
+      ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), q)
+  pure (p.1, replies.flatMap fun r => (r ++ List.replicate (outLen p.1) false).take (outLen p.1))
 
-private theorem prgFromPRFReductionWord_eq (ℓ inLen outLen : ℕ → ℕ)
-    (x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)) (A : Distinguisher) :
-    prgFromPRFReductionWord ℓ inLen outLen x A = prgFromPRFReduction ℓ inLen outLen x A := by
-  funext n input
+/-- Word-level unfolding of `prgFromPRFReduction` as `prgFromPRFReductionPrefix` followed by
+sampling `A`. -/
+theorem prgFromPRFReduction_eq_bind (ℓ inLen outLen : ℕ → ℕ)
+    (x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)) (A : Distinguisher) (n : ℕ) (aux : List Bool) :
+    prgFromPRFReduction ℓ inLen outLen x A n aux =
+      (do
+        let p ← prgFromPRFReductionPrefix ℓ inLen outLen x (n, aux)
+        ProbOracleComp.sample (A p.1 p.2)) := by
   have hflat (y : Fin (ℓ n) → BitString (outLen n)) :
       (List.ofFn fun i => List.ofFn (y i)).flatten = (List.ofFn y).flatMap List.ofFn := by
     rw [List.flatMap, List.map_ofFn]; rfl
@@ -139,12 +144,86 @@ private theorem prgFromPRFReductionWord_eq (ℓ inLen outLen : ℕ → ℕ)
     rw [List.map_mapM]
     congr 1 with i
     simp only [Functor.map_map, BitString.ofList_take]
-  simp only [prgFromPRFReductionWord, prgFromPRFReduction, PRF.prgReduction, PRF.queryPoints,
+  simp only [prgFromPRFReductionPrefix, prgFromPRFReduction, PRF.prgReduction, PRF.queryPoints,
     ProbOracleComp.simulate_bind, ProbOracleComp.simulate_pi, ProbOracleComp.simulate_query,
-    ProbOracleComp.simulate_sample, hflat]
+    ProbOracleComp.simulate_sample, hflat, bind_assoc, pure_bind]
   rw [← bind_map_left List.ofFn _ fun ys => ProbOracleComp.sample (A n (ys.flatMap List.ofFn)),
     OracleComp.map_ofFn_pi, hreplies, bind_map_left, List.ofFn_eq_map, List.mapM_map]
   simp only [List.flatMap_map, BitString.ofFn_ofList_eq_take, Function.comp_def]
+
+private theorem length_mem_runWith_mapM_queryTake {α State : Type}
+    (oracle : Unit × List Bool → StateT State PMF (List Bool))
+    (xs : List α) (f : α → WordOracleComp Unit (List Bool))
+    (s s' : State) (ys : List (List Bool))
+    (h : (ys, s') ∈ (ProbOracleComp.runWith oracle (xs.mapM f) s).support) :
+    ys.length = xs.length := by
+  induction xs generalizing s s' ys with
+  | nil =>
+    simp only [List.mapM_nil, ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff,
+      Prod.mk.injEq] at h
+    simp [h.1]
+  | cons a xs ih =>
+    simp only [List.mapM_cons, ProbOracleComp.runWith_bind, PMF.mem_support_bind_iff,
+      ProbOracleComp.runWith_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h
+    rcases h with ⟨⟨r, s₁⟩, _, ⟨rs, s₂⟩, hrs, rfl, -⟩
+    simp [ih s₁ s₂ rs hrs]
+
+/-- Every supported execution of `prgFromPRFReductionPrefix` on `(n, aux)` returns `(n, out)` with
+`out.length = ℓ n * outLen n`. -/
+theorem length_mem_runWith_prgFromPRFReductionPrefix {ℓ inLen outLen : ℕ → ℕ}
+    (x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)) {n : ℕ} {aux : List Bool}
+    {State : Type} (oracle : Unit × List Bool → StateT State PMF (List Bool)) (s s' : State)
+    {out : ℕ × List Bool}
+    (hout : (out, s') ∈ (ProbOracleComp.runWith oracle
+      (prgFromPRFReductionPrefix ℓ inLen outLen x (n, aux)) s).support) :
+    out.1 = n ∧ out.2.length = ℓ n * outLen n := by
+  simp only [prgFromPRFReductionPrefix, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_pure,
+    PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hout
+  rcases hout with ⟨⟨replies, s₁⟩, hrep, rfl, -⟩
+  have hlen := length_mem_runWith_mapM_queryTake oracle _ _ s s₁ replies hrep
+  simp only [List.length_ofFn] at hlen
+  refine ⟨rfl, ?_⟩
+  dsimp only
+  rw [List.length_flatMap]
+  have hconst :
+      replies.map (fun r => ((r ++ List.replicate (outLen n) false).take (outLen n)).length) =
+        List.replicate replies.length (outLen n) := by
+    refine List.ext_getElem? fun i => ?_
+    by_cases hi : i < replies.length
+    · simp [hi, List.length_take, List.length_append, List.length_replicate]
+    · simp [hi]
+  rw [hconst, List.sum_replicate, smul_eq_mul, hlen]
+
+/-- Uniform strict oracle PPT realization for `prgFromPRFReductionPrefix`. -/
+theorem isOraclePPTOn_prgFromPRFReductionPrefix {ℓ inLen outLen : ℕ → ℕ}
+    {x : ∀ n, Fin (ℓ n) ↪ BitString (inLen n)}
+    (hx : ComputableInPolyTime
+      (fun n => List.ofFn fun i : Fin (ℓ n) => List.ofFn (x n i)) encUnary (encList encBits))
+    (hout : ComputableInPolyTime outLen encUnary encUnary) :
+    IsOraclePPTOn (encProd encUnary encBits) (encProd encUnary encBits)
+      (prgFromPRFReductionPrefix ℓ inLen outLen x) := by
+  have hx' : ComputableInPolyTime
+      (fun a : ℕ × List Bool => List.ofFn fun i : Fin (ℓ a.1) => List.ofFn (x a.1 i))
+      (encProd encUnary encBits) (encList encBits) := by polytime
+  have hout' : ComputableInPolyTime (fun a : ℕ × List Bool => outLen a.1)
+      (encProd encUnary encBits) encUnary := by polytime
+  have hreplies := IsOraclePPTOn.mapM_query_take () hx' hout'
+  let fpad : ℕ × List Bool → List (List Bool) → ℕ × List Bool := fun a bs =>
+    (a.1, bs.flatMap fun r => (r ++ List.replicate (outLen a.1) false).take (outLen a.1))
+  have hflat : ComputableInPolyTime
+      (fun p : (ℕ × List Bool) × List (List Bool) => (fpad p.1 p.2).2)
+      (encProd (encProd encUnary encBits) (encList encBits)) encBits :=
+    ComputableInPolyTime.flatMapToBitsWithInput (by polytime) (by polytime)
+  have hpad : ComputableInPolyTime (fun p : (ℕ × List Bool) × List (List Bool) => fpad p.1 p.2)
+      (encProd (encProd encUnary encBits) (encList encBits)) (encProd encUnary encBits) :=
+    ComputableInPolyTime.prod (by polytime) hflat
+  have heq : (fun a : ℕ × List Bool => fpad a <$> List.mapM
+      (fun q => List.take (outLen a.1) <$> ProbOracleComp.query ((), q))
+      (List.ofFn fun i : Fin (ℓ a.1) => List.ofFn (x a.1 i))) =
+      prgFromPRFReductionPrefix ℓ inLen outLen x := by
+    funext a
+    simp [prgFromPRFReductionPrefix, fpad, bind_pure_comp]
+  exact heq ▸ hreplies.map_with hpad
 
 /-- **Efficiency of the word PRF-to-PRG reduction.** For every uniform strict PPT distinguisher `A`,
 `prgFromPRFReduction` is uniform strict oracle PPT whenever the query list and output widths are
@@ -156,24 +235,16 @@ theorem isOraclePPT_prgFromPRFReduction {ℓ inLen outLen : ℕ → ℕ}
     (hout : ComputableInPolyTime outLen encUnary encUnary)
     (hA : IsPPT encBool A) :
     IsOraclePPT encBool (prgFromPRFReduction ℓ inLen outLen x A) := by
-  rw [← prgFromPRFReductionWord_eq]
-  have hreplies := IsOraclePPTOn.mapM_query_take () hx hout
-  have hw' := (hout.comp (ComputableInPolyTime.fst encUnary (encList encBits))).comp
-    (ComputableInPolyTime.fst (encProd encUnary (encList encBits)) encBits)
-  have hpad : ComputableInPolyTime
-      (fun p : ℕ × List (List Bool) => p.2.flatMap fun r =>
-        (r ++ List.replicate (outLen p.1) false).take (outLen p.1))
-      (encProd encUnary (encList encBits)) encBits :=
-    ComputableInPolyTime.flatMapToBitsWithInput (ComputableInPolyTime.snd _ _)
-      (((ComputableInPolyTime.snd _ _).bitsAppend
-        ((ComputableInPolyTime.bitsReplicate false).comp hw')).bitsTakeWithInput hw')
-  have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary (encList encBits)) encBool
-      (fun p : ℕ × List (List Bool) => ProbOracleComp.sample (A p.1 (p.2.flatMap fun r =>
-        (r ++ List.replicate (outLen p.1) false).take (outLen p.1)))) :=
-    hA.on.isOraclePPTOn.preprocess ((ComputableInPolyTime.fst _ _).prod hpad)
-  exact ((hreplies.bind_with hsample (second := fun n replies => ProbOracleComp.sample
-    (A n (replies.flatMap fun r => (r ++ List.replicate (outLen n) false).take (outLen n))))
-      |>.preprocess (ComputableInPolyTime.fst encUnary encBits)).isOraclePPT)
+  have hpref := isOraclePPTOn_prgFromPRFReductionPrefix hx hout
+  have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encBool
+      (fun p => ProbOracleComp.sample (A p.1 p.2)) :=
+    hA.on.isOraclePPTOn
+  have heq : (fun p : ℕ × List Bool => do
+      let q ← prgFromPRFReductionPrefix ℓ inLen outLen x p
+      ProbOracleComp.sample (A q.1 q.2)) =
+      fun p => prgFromPRFReduction ℓ inLen outLen x A p.1 p.2 :=
+    funext fun p => (prgFromPRFReduction_eq_bind ℓ inLen outLen x A p.1 p.2).symm
+  exact (heq ▸ hpref.bind hsample).isOraclePPT
 
 end Reduction
 

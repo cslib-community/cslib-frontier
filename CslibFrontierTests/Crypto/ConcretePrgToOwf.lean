@@ -9,24 +9,20 @@ module
 
 import CslibFrontier.Crypto.Computational.PRGToOneWay.Concrete
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRGConcrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
+import CslibFrontier.Computability.Probabilistic.Time.Capture
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
-import Mathlib.Tactic.FinCases
-import Mathlib.Tactic.NormNum
 
 set_option linter.privateModule false
 
 /-!
-# Concrete security tests for PRF-to-PRG and PRG-to-OWF
+# Concrete tests for PRF-to-PRG and PRG-to-OWF resource transfers
 
-Exercises the finite `(t, q, ε)` and `(t, ε)` reductions in
-`CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRGConcrete` and
-`CslibFrontier.Crypto.Computational.PRGToOneWay.Concrete`, including explicit halting-time
-witnesses, positive concrete bounds without refutable premises, and concrete non-vacuity
-refutations.
+Exercises the concrete query-budget transfers, machine-independent halting-time transfers,
+conditional `…_of_reduction_within` steps, generic `ComputesInTimeOn.keep_input`, and concrete
+non-vacuity refutations in `CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRGConcrete`,
+`CslibFrontier.Crypto.Computational.PRGToOneWay.Concrete`, and
+`CslibFrontier.Computability.Probabilistic.Time.Capture`.
 -/
 
 namespace Cslib.Crypto.ConcretePrgToOwf.Tests
@@ -34,7 +30,14 @@ namespace Cslib.Crypto.ConcretePrgToOwf.Tests
 open Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. PRF-to-PRG concrete reduction (`ToPRGConcrete`) -/
+private theorem computesInTime_of_isPPT {β : Type} {output : β ↪ List Bool}
+    {program : ℕ → List Bool → ProbComp β} (h : IsPPT output program) :
+    ∃ c d : ℕ, ComputesInTime output (fun n m => c * (n + m + 1) ^ d) program := by
+  obtain ⟨t, ht, hcomp⟩ := isPPT_iff_exists_polyBounded_computesInTime.mp h
+  obtain ⟨c, d, hle⟩ := ht.exists_le
+  exact ⟨c, d, hcomp.mono fun n m => hle (n, m)⟩
+
+/-! ### 1. PRF-to-PRG concrete transfers (`ToPRGConcrete`) -/
 
 private def twoPoints (_ : ℕ) : Fin 2 ↪ BitString 1 where
   toFun i := fun _ => decide (i.val = 1)
@@ -63,6 +66,12 @@ private noncomputable def coinDist : Distinguisher := fun _ _ => ProbComp.unifor
 private theorem coinDist_time : ComputesInTime encBool (fun _ _ => 1) coinDist :=
   (ComputesInTimeOn.uniform_bool (encProd encUnary encBits)).mono fun _ => le_rfl
 
+/-- Concrete `2`-query budget check for `prgFromPRFReduction`. -/
+example (n : ℕ) (aux : List Bool) :
+    (prgFromPRFReduction (fun _ => 2) (fun _ => 1) (fun n => n + 1)
+      twoPoints coinDist n aux).IsQueryBounded 2 :=
+  isQueryBounded_prgFromPRFReduction _ _ _ twoPoints coinDist n aux
+
 /-- Explicit machine-independent runtime transfer for `prgFromPRFReduction` on a `2`-point PRG
 construction and concrete `1`-step fair-coin distinguisher. -/
 example :
@@ -75,46 +84,53 @@ example :
     exists_computesOracleInTime_prgFromPRFReduction twoPoints_polyTime succ_polyTime
   exact ⟨overhead, hover, hcomp coinDist (fun _ _ => 1) coinDist_time⟩
 
-/-- Unconditional concrete instantiation of `exists_indistinguishableWithin_prgFromPRF` using
-`Game.advantage_le_one`, verifying the concrete budget `(overhead n + (t + 1), 2)`. -/
-example (n t : ℕ) (family : List Bool → List Bool → List Bool)
-    (hlen : ∀ key query, query.length = 1 → (family key query).length = key.length + 1) :
-    ∃ overhead : ℕ → ℕ, PolynomiallyBounded overhead ∧
-      Game.advantage
-        (ProbComp.eval (prgRealGame (prgFromPRF family (fun _ => 2) (fun _ => 1) twoPoints)
-          coinDist n))
-        (ProbComp.eval (prgIdealGame (fun n => 2 * (n + 1)) coinDist n)) ≤ 1 := by
+private def onePoint (_ : ℕ) : Fin 1 ↪ BitString 1 where
+  toFun _ _ := false
+  inj' i j _ := Fin.ext (by omega)
+
+/-- Non-trivial (`ε = 0 < 1`) instantiation of
+`indistinguishableWithin_prgFromPRF_of_reduction_within` for `coinDist` querying `onePoint`. -/
+example :
+    Game.IndistinguishableWithin
+      (fun adversary n => ProbComp.eval (prgRealGame
+        (prgFromPRF (fun k _ => k) (fun _ => 1) (fun _ => 1) onePoint) adversary n))
+      (fun adversary n => ProbComp.eval (prgIdealGame (fun n => 1 * n) adversary n))
+      (fun _ (_ : Unit) A => A = coinDist) (fun _ _ => (0 : ℝ≥0)) := by
   have hPRF : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (prfRealGame (fun _ => 1) family adversary n))
-      (fun adversary n => ProbComp.eval (prfIdealGame (fun _ => 1) (fun n => n + 1) adversary n))
-      (Game.WithinTimeAndQueries encBool) (fun _ _ => 1) :=
-    fun _ _ _ _ => Game.advantage_le_one _ _
-  obtain ⟨overhead, hover, hPRG⟩ :=
-    exists_indistinguishableWithin_prgFromPRF hlen twoPoints twoPoints_polyTime succ_polyTime hPRF
-  exact ⟨overhead, hover, hPRG n (t + 1) coinDist
-    ⟨fun _ _ => 1, fun _ _ => Nat.le_add_left 1 t, coinDist_time⟩⟩
+      (fun B n => ProbComp.eval (prfRealGame (fun _ => 1) (fun k _ => k) B n))
+      (fun B n => ProbComp.eval (prfIdealGame (fun _ => 1) (fun n => n) B n))
+      (fun _ (_ : Unit) B =>
+        B = prgFromPRFReduction (fun _ => 1) (fun _ => 1) (fun n => n) onePoint coinDist)
+      (fun _ _ => (0 : ℝ≥0)) := by
+    rintro n _ _ rfl
+    have hrun :
+        ProbComp.eval (prfRealGame (fun _ => 1) (fun k _ => k)
+          (prgFromPRFReduction (fun _ => 1) (fun _ => 1) (fun n => n) onePoint coinDist) n) =
+          PMF.uniformOfFintype Bool := by
+      simp [prfRealGame, prgFromPRFReduction, PRF.prgReduction, ProbOracleComp.run_simulate,
+        ProbOracleComp.run_bind, ProbOracleComp.run_query, PRF.run_queryPoints,
+        ProbOracleComp.run_sample, coinDist, PMF.bind_const]
+    have hideal :
+        ProbComp.eval (prfIdealGame (fun _ => 1) (fun n => n)
+          (prgFromPRFReduction (fun _ => 1) (fun _ => 1) (fun n => n) onePoint coinDist) n) =
+          PMF.uniformOfFintype Bool := by
+      simp [prfIdealGame, prgFromPRFReduction, PRF.prgReduction, ProbOracleComp.run_simulate,
+        ProbOracleComp.run_bind, ProbOracleComp.run_query, PRF.run_queryPoints,
+        ProbOracleComp.run_sample, coinDist, PMF.bind_const]
+    dsimp only
+    rw [hrun, hideal, Game.advantage_self]
+  exact indistinguishableWithin_prgFromPRF_of_reduction_within (outLen := fun n => n)
+    (fun k _ _ => rfl) onePoint hPRF (fun _ _ => ()) (fun _ _ _ h => h ▸ rfl)
 
 private def headFalseDist : Distinguisher := fun _ w => pure (decide (w.getD 0 true = false))
 
 private theorem headFalseDist_time :
-    ∃ c d : ℕ, ComputesInTime encBool (fun n m => c * (2 * (n + m) + 4) ^ d) headFalseDist := by
-  have hc : ComputableInPolyTime
-      (fun p : ℕ × List Bool => decide (p.2.getD 0 true = false))
-      (encProd encUnary encBits) encBool :=
-    ComputableInPolyTime.decide_eq'
+    ∃ c d : ℕ, ComputesInTime encBool (fun n m => c * (n + m + 1) ^ d) headFalseDist :=
+  computesInTime_of_isPPT
+    (ComputableInPolyTime.decide_eq'
       (ComputableInPolyTime.bitsGetDWithInput (ComputableInPolyTime.snd encUnary encBits)
         (.const 0) true)
-      (.const false)
-  obtain ⟨k, State, _, m, c, d, hout, hhalt⟩ := hc.isPPTOn.exists_halting_machine
-  have h0 : ComputesInTimeOn (encProd encUnary encBits) encBool
-      (fun p => c * ((encProd encUnary encBits p).length + 1) ^ d)
-      (fun p => headFalseDist p.1 p.2) :=
-    ⟨k, State, inferInstance, m, fun _ => ⟨hout _, hhalt _⟩⟩
-  refine ⟨c, d, ComputesInTimeOn.mono h0 fun p => ?_⟩
-  have hlen : (encProd encUnary encBits p).length + 1 ≤ 2 * (p.1 + p.2.length) + 4 := by
-    simp [encProd_apply, Cslib.Encoding.length_delimit, encUnary_apply, encBits_apply]
-    omega
-  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left hlen d)
+      (.const false)).isPPTOn.isPPT
 
 /-- Non-vacuity refutation for `prgFromPRF`: against the constant-zero family
 `constFamily k _ = List.replicate (k.length + 1) false`, `headFalseDist` distinguishes real PRG
@@ -148,19 +164,18 @@ example :
       (ProbComp.eval (prgIdealGame (fun n => 2 * (n + 1)) headFalseDist 0)) = (2⁻¹ : ℝ≥0) := by
     rw [hreal, Game.advantage_pure_true_left]
     simp only [Game.failProbability, hideal_false, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
-  have hbound := hsec 0 (c * (2 * (0 + 2 * (0 + 1)) + 4) ^ d) headFalseDist
+  have hbound := hsec 0 (c * (0 + 2 * (0 + 1) + 1) ^ d) headFalseDist
     ⟨_, fun m hm => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp at hm; omega) d), hT⟩
   rw [hadv] at hbound
   have hR : ((2⁻¹ : ℝ≥0) : ℝ) ≤ ((1 / 4 : ℝ≥0) : ℝ) := NNReal.coe_le_coe.mpr hbound
   norm_num at hR
 
-/-! ### 2. PRG-to-OWF concrete reduction (`PRGToOneWay.Concrete`) -/
+/-! ### 2. PRG-to-OWF concrete transfers (`PRGToOneWay.Concrete` & `Time.Capture`) -/
 
 private def dblGen (w : List Bool) : List Bool := w ++ w
 
 private theorem dblGen_len (w : List Bool) : (dblGen w).length = 2 * w.length := by
-  simp [dblGen]
-  omega
+  rw [dblGen, List.length_append, two_mul]
 
 private theorem dblGen_polyTime : ComputableInPolyTime dblGen encBits encBits := by
   have heq : dblGen = fun w => [w, w].flatten := by
@@ -176,88 +191,107 @@ private theorem dblGen_polyTime : ComputableInPolyTime dblGen encBits encBits :=
 private def coinInverter : ℕ → List Bool → ProbComp (List Bool) := fun _ _ => pure []
 
 private theorem coinInverter_time :
-    ∃ c d : ℕ, ComputesInTime encBits (fun n m => c * (2 * (n + m) + 4) ^ d) coinInverter := by
-  have hc : ComputableInPolyTime (fun _ : ℕ × List Bool => ([] : List Bool))
-      (encProd encUnary encBits) encBits := .const []
-  obtain ⟨k, State, _, m, c, d, hout, hhalt⟩ := hc.isPPTOn.exists_halting_machine
-  have h0 : ComputesInTimeOn (encProd encUnary encBits) encBits
-      (fun p => c * ((encProd encUnary encBits p).length + 1) ^ d)
-      (fun p => coinInverter p.1 p.2) :=
-    ⟨k, State, inferInstance, m, fun _ => ⟨hout _, hhalt _⟩⟩
-  refine ⟨c, d, ComputesInTimeOn.mono h0 fun p => ?_⟩
-  have hlen : (encProd encUnary encBits p).length + 1 ≤ 2 * (p.1 + p.2.length) + 4 := by
-    simp [encProd_apply, Cslib.Encoding.length_delimit, encUnary_apply, encBits_apply]
-    omega
-  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left hlen d)
+    ∃ c d : ℕ, ComputesInTime encBits (fun n m => c * (n + m + 1) ^ d) coinInverter :=
+  computesInTime_of_isPPT
+    (ComputableInPolyTime.const ([] : List Bool) :
+      ComputableInPolyTime (fun _ : ℕ × List Bool => ([] : List Bool))
+        (encProd encUnary encBits) encBits).isPPTOn.isPPT
 
-/-- Concrete halting-time bound for `PRGToOneWay.test` on the length-doubling generator
-`w ↦ w ++ w`. -/
+/-- Concrete test of `ComputesInTimeOn.keep_input` retaining `(n, word)` beside `coinInverter`. -/
+example :
+    ∃ c₀ c d : ℕ,
+      ComputesInTimeOn (encProd encUnary encBits)
+        (encProd (encProd encUnary encBits) encBits)
+        (fun p => c₀ * ((encProd encUnary encBits p).length + 1) + c * (p.1 + p.2.length + 1) ^ d)
+        (fun p => (fun preimage => (p, preimage)) <$> coinInverter p.1 p.2) := by
+  obtain ⟨c₀, hkeep⟩ := ComputesInTimeOn.keep_input (input := encProd encUnary encBits)
+  obtain ⟨c, d, hinv⟩ := coinInverter_time
+  exact ⟨c₀, c, d, hkeep hinv.on⟩
+
+/-- Concrete halting-time bound for `PRGToOneWay.test` on `dblGen` (`w ↦ w ++ w`). -/
 example :
     ∃ c₀ d₀ c d : ℕ,
-      let TA : ℕ → ℕ → ℕ := fun n m => c₀ * (2 * (n + m) + 4) ^ d₀
+      let TA : ℕ → ℕ → ℕ := fun n m => c₀ * (n + m + 1) ^ d₀
       ComputesInTime encBool (fun n m => 2 * TA n m + c * (n + m + TA n m + 1) ^ d)
         (PRGToOneWay.test dblGen coinInverter) := by
   obtain ⟨c₀, d₀, hinv⟩ := coinInverter_time
   obtain ⟨c, d, htest⟩ := PRGToOneWay.exists_computesInTime_test dblGen_polyTime
-  exact ⟨c₀, d₀, c, d, htest coinInverter (fun n m => c₀ * (2 * (n + m) + 4) ^ d₀) hinv⟩
+  exact ⟨c₀, d₀, c, d, htest coinInverter (fun n m => c₀ * (n + m + 1) ^ d₀) hinv⟩
 
-/-- Concrete one-wayness for `dblGen` via both `PRGToOneWay.oneWayWithin` (`2 * (2⁻¹) ^ n`) and
-`PRGToOneWay.oneWayWithin_of_injective` (`(2⁻¹) ^ (2 * n - n)`). -/
-example {εPRG : ℕ → ℕ → ℝ≥0}
-    (hPRG : Game.IndistinguishableWithin
-      (fun adversary n => ProbComp.eval (prgRealGame dblGen adversary n))
-      (fun adversary n => ProbComp.eval (prgIdealGame (fun n => 2 * n) adversary n))
-      (Game.WithinTimeUpTo encBool (fun n => 2 * n)) εPRG) :
-    (∃ c d : ℕ, Game.SuccWithin
-      (fun adversary n => ProbComp.eval (inversionGame dblGen adversary n))
-      (Game.WithinTimeUpTo encBits (fun n => 2 * n))
-      (fun n t => εPRG n (2 * t + c * (n + 2 * n + t + 1) ^ d) + 2 * (2⁻¹ : ℝ≥0) ^ n)) ∧
-    (∃ c d : ℕ, Game.SuccWithin
-      (fun adversary n => ProbComp.eval (inversionGame dblGen adversary n))
-      (Game.WithinTimeUpTo encBits (fun n => 2 * n))
-      (fun n t =>
-        εPRG n (2 * t + c * (n + 2 * n + t + 1) ^ d) + (2⁻¹ : ℝ≥0) ^ (2 * n - n))) := by
-  refine ⟨PRGToOneWay.oneWayWithin dblGen_polyTime dblGen_len (fun n => le_rfl) hPRG, ?_⟩
-  exact PRGToOneWay.oneWayWithin_of_injective dblGen_polyTime dblGen_len
-    (fun _ _ h => by omega) (fun n => by omega) hPRG
-
-/-- Concrete density-slack bound (`1 + 1 / 2`) at `n = 2` (instantiating concrete `dblGen` and
-`coinInverter` against the trivial advantage-`1` PRG premise `Game.advantage_le_one`). -/
+/-- Non-trivial (`< 1`) concrete instantiation of both
+`PRGToOneWay.succWithin_inversionGame_of_reduction_within` (`1 / 4 < 1`) and
+`PRGToOneWay.succWithin_inversionGame_of_injective_of_reduction_within` (`1 / 8 < 1`) at `n = 3`,
+under the singleton resource admitting `coinInverter` (exact `ε_PRG = 0`). -/
 example :
-    Game.succProbability (ProbComp.eval (inversionGame dblGen coinInverter 2)) ≤
-      1 + 2 * (2⁻¹ : ℝ≥0) ^ 2 := by
+    Game.succProbability (ProbComp.eval (inversionGame dblGen coinInverter 3)) ≤ (1 / 4 : ℝ≥0) ∧
+      Game.succProbability (ProbComp.eval (inversionGame dblGen coinInverter 3)) ≤
+        (1 / 8 : ℝ≥0) := by
   have hPRG : Game.IndistinguishableWithin
       (fun adversary n => ProbComp.eval (prgRealGame dblGen adversary n))
-      (fun adversary n => ProbComp.eval (prgIdealGame (fun n => 2 * n) adversary n))
-      (Game.WithinTimeUpTo encBool (fun n => 2 * n)) (fun _ _ => 1) :=
-    fun _ _ _ _ => Game.advantage_le_one _ _
-  obtain ⟨c₀, d₀, hinv⟩ := coinInverter_time
-  obtain ⟨_, _, hOW⟩ := PRGToOneWay.oneWayWithin dblGen_polyTime dblGen_len (fun _ => le_rfl) hPRG
-  exact hOW 2 (c₀ * 16 ^ d₀) coinInverter ⟨_, fun m hm =>
-    Nat.mul_le_mul_left c₀ (Nat.pow_le_pow_left (by omega) d₀), hinv⟩
+      (fun adversary n => ProbComp.eval (prgIdealGame (fun k => 2 * k) adversary n))
+      (fun _ (_ : Unit) D => D = PRGToOneWay.test dblGen coinInverter)
+      (fun _ _ => (0 : ℝ≥0)) := by
+    rintro n _ _ rfl
+    cases n with
+    | zero =>
+      have hreal : ProbComp.eval
+          (prgRealGame dblGen (PRGToOneWay.test dblGen coinInverter) 0) = PMF.pure true := by
+        simp [prgRealGame, PRGToOneWay.test, dblGen, coinInverter]
+      have hideal : ProbComp.eval
+          (prgIdealGame (fun k => 2 * k) (PRGToOneWay.test dblGen coinInverter) 0) =
+          PMF.pure true := by
+        simp [prgIdealGame, PRGToOneWay.test, dblGen, coinInverter]
+      dsimp only
+      rw [hreal, hideal, Game.advantage_self]
+    | succ k =>
+      have hlen_pos (w : List Bool) (hw : w.length = 2 * (k + 1)) : ([] == w) = false := by
+        rw [Bool.eq_false_iff]
+        intro h
+        rw [beq_iff_eq] at h
+        subst h
+        simp at hw
+      have hreal : ProbComp.eval
+          (prgRealGame dblGen (PRGToOneWay.test dblGen coinInverter) (k + 1)) =
+          PMF.pure false := by
+        simp only [prgRealGame, PRGToOneWay.test, dblGen, coinInverter, ProbComp.eval_bind,
+          ProbComp.eval_pure, BitString.eval_sampleList, List.append_nil, pure_bind]
+        have hsupp : ∀ s ∈ (BitString.uniformList (k + 1)).support,
+            PMF.pure ([] == s ++ s) = PMF.pure false := fun s hs => by
+          have hsl := BitString.length_of_mem_support_uniformList hs
+          exact congrArg PMF.pure (hlen_pos (s ++ s) (by simp [hsl]; omega))
+        rw [PMF.bind_congr_on_support _ _ _ hsupp, PMF.bind_const]
+      have hideal : ProbComp.eval
+          (prgIdealGame (fun m => 2 * m) (PRGToOneWay.test dblGen coinInverter) (k + 1)) =
+          PMF.pure false := by
+        simp only [prgIdealGame, PRGToOneWay.test, dblGen, coinInverter, ProbComp.eval_bind,
+          ProbComp.eval_pure, BitString.eval_sampleList, List.append_nil, pure_bind]
+        have hsupp : ∀ w ∈ (BitString.uniformList (2 * (k + 1))).support,
+            PMF.pure ([] == w) = PMF.pure false := fun w hw =>
+          congrArg PMF.pure (hlen_pos w (BitString.length_of_mem_support_uniformList hw))
+        rw [PMF.bind_congr_on_support _ _ _ hsupp, PMF.bind_const]
+      dsimp only
+      rw [hreal, hideal, Game.advantage_self]
+  have h1 := PRGToOneWay.succWithin_inversionGame_of_reduction_within
+    (OWFWithin := fun _ (_ : Unit) A => A = coinInverter)
+    dblGen_len (fun _ => le_rfl) hPRG (fun _ _ => ()) (fun _ _ _ h => h ▸ rfl)
+    3 () coinInverter rfl
+  have h2 := PRGToOneWay.succWithin_inversionGame_of_injective_of_reduction_within
+    (OWFWithin := fun _ (_ : Unit) A => A = coinInverter)
+    dblGen_len (fun _ _ h => by omega) (fun n => by omega)
+    hPRG (fun _ _ => ()) (fun _ _ _ h => h ▸ rfl) 3 () coinInverter rfl
+  norm_num at h1 h2
+  exact ⟨h1, h2⟩
 
 private def halfEqDist : Distinguisher := fun n w => pure (decide (w.take n = w.drop n))
 
 private theorem halfEqDist_time :
-    ∃ c d : ℕ, ComputesInTime encBool (fun n m => c * (2 * (n + m) + 4) ^ d) halfEqDist := by
-  have hc : ComputableInPolyTime
-      (fun p : ℕ × List Bool => decide (p.2.take p.1 = p.2.drop p.1))
-      (encProd encUnary encBits) encBool :=
-    ComputableInPolyTime.decide_eq'
+    ∃ c d : ℕ, ComputesInTime encBool (fun n m => c * (n + m + 1) ^ d) halfEqDist :=
+  computesInTime_of_isPPT
+    (ComputableInPolyTime.decide_eq'
       (ComputableInPolyTime.bitsTakeWithInput (ComputableInPolyTime.snd encUnary encBits)
         (ComputableInPolyTime.fst encUnary encBits))
       (ComputableInPolyTime.bitsDropWithInput (ComputableInPolyTime.snd encUnary encBits)
-        (ComputableInPolyTime.fst encUnary encBits))
-  obtain ⟨k, State, _, m, c, d, hout, hhalt⟩ := hc.isPPTOn.exists_halting_machine
-  have h0 : ComputesInTimeOn (encProd encUnary encBits) encBool
-      (fun p => c * ((encProd encUnary encBits p).length + 1) ^ d)
-      (fun p => halfEqDist p.1 p.2) :=
-    ⟨k, State, inferInstance, m, fun _ => ⟨hout _, hhalt _⟩⟩
-  refine ⟨c, d, ComputesInTimeOn.mono h0 fun p => ?_⟩
-  have hlen : (encProd encUnary encBits p).length + 1 ≤ 2 * (p.1 + p.2.length) + 4 := by
-    simp [encProd_apply, Cslib.Encoding.length_delimit, encUnary_apply, encBits_apply]
-    omega
-  exact Nat.mul_le_mul_left c (Nat.pow_le_pow_left hlen d)
+        (ComputableInPolyTime.fst encUnary encBits))).isPPTOn.isPPT
 
 /-- PRG non-vacuity refutation for `dblGen` (`w ↦ w ++ w`): `halfEqDist` checks equality of the
 two halves in polynomial time and achieves distinguishing advantage `1 / 2 > 1 / 4` at `n = 1`. -/
@@ -286,8 +320,8 @@ example :
     have hu1 : BitString.uniformList 1 =
         (PMF.uniformOfFintype Bool).map (fun bit => [bit]) := by
       rw [BitString.uniformList_succ 0, BitString.uniformList_zero]
-      simp [PMF.map]
-      rfl
+      simp only [PMF.pure_map]
+      exact PMF.bind_pure_comp (fun bit => [bit]) (PMF.uniformOfFintype Bool)
     rw [hu1]
     simp only [PMF.bind_map, Function.comp_def, PMF.bind_apply, PMF.pure_apply,
       PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
@@ -300,7 +334,7 @@ example :
       (ProbComp.eval (prgIdealGame (fun n => 2 * n) halfEqDist 1)) = (2⁻¹ : ℝ≥0) := by
     rw [hreal, Game.advantage_pure_true_left]
     simp only [Game.failProbability, hideal_false, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat]
-  have hbound := hPRG 1 (c * (2 * (1 + 2 * 1) + 4) ^ d) halfEqDist
+  have hbound := hPRG 1 (c * (1 + 2 * 1 + 1) ^ d) halfEqDist
     ⟨_, fun m hm => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp at hm; omega) d), hT⟩
   rw [hadv] at hbound
   have hR : ((2⁻¹ : ℝ≥0) : ℝ) ≤ ((1 / 4 : ℝ≥0) : ℝ) := NNReal.coe_le_coe.mpr hbound
@@ -323,7 +357,7 @@ example :
         (BitString.sampleList 1 >>= fun _ => pure true) from rfl,
         ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_const]
     simp [heval, Game.succProbability]
-  have hbound := hOWF 1 (c * (2 * (1 + 2 * 1) + 4) ^ d) coinInverter
+  have hbound := hOWF 1 (c * (1 + 2 * 1 + 1) ^ d) coinInverter
     ⟨_, fun m hm => Nat.mul_le_mul_left c (Nat.pow_le_pow_left (by dsimp at hm; omega) d), hT⟩
   rw [hsucc] at hbound
   have hR : ((1 : ℝ≥0) : ℝ) ≤ ((1 / 2 : ℝ≥0) : ℝ) := NNReal.coe_le_coe.mpr hbound
