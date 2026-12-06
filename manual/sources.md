@@ -1268,6 +1268,18 @@ SRC Research Report 124, Digital Systems Research Center, Palo Alto, 10 May 1994
 Openly hosted copy: https://www.cs.jhu.edu/~langmea/resources/burrows_wheeler.pdf . On 2026-11-08 UTC the worker checked the following against that copy: Section 2, Algorithm C (steps C1–C2, with `I` the first row equal to `S`, numbered from zero) and Algorithm D (steps D1–D3), the running example `S = abraca`, `L = caraab`, `I = 1`, `T = (4 0 5 1 2 3)`, the remark after D3 on periodic `S`, and Section 4.2 (the arrays `C` and `P`, with `T[i] = P[i] + C[L[i]]`).
 The HP Labs copy of the report could not be reached (connection failure), so it was not compared.
 
+<a id="busspitassi1998"></a>
+## busspitassi1998
+
+Samuel R. Buss and Toniann Pitassi.
+"Good Degree Bounds on Nullstellensatz Refutations of the Induction Principle."
+*Journal of Computer and System Sciences* 57(2), 162–171, October 1998; preliminary version in *Proceedings of the 11th Annual IEEE Conference on Computational Complexity (CCC 1996)*, pp. 233–242.
+DOI: [10.1006/jcss.1998.1585](https://doi.org/10.1006/jcss.1998.1585) (CCC 1996: [10.1109/ccc.1996.507685](https://doi.org/10.1109/ccc.1996.507685)); author-hosted PDF: [modusponens/paper.pdf](https://mathweb.ucsd.edu/~sbuss/ResearchWeb/modusponens/paper.pdf).
+Crossref metadata and the author-hosted PDF (§2, pp. 3–4; §3 Example 1, p. 4; §4.1 Theorem 1, p. 6; §4.2 Theorem 4, p. 7) were checked directly on 2026-12-06.
+In [Induction.lean](../CslibFrontier/Logics/Propositional/Algebraic/Induction.lean), `CNF.inductionCNF n` builds the `n`-step induction principle `IND_{n+1}` on `n + 1` variables directly from `CNF.implicationChain`, whose Boolean polynomial translation matches §2 equations (1)–(4).
+Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ deg(Qᵢ)` (§2, pp. 3–4) while `Cslib.Logic.PL.NS.degree` measures `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, `NS.refutableInDegree_inductionCNF` formalizes Theorem 1 over every commutative ring `R` as `NS.degree ≤ Nat.clog 2 n + 1` for `n ≥ 2` (using midpoint bisection and zero Boolean axioms), and `NS.not_refutableInDegree_inductionCNF` formalizes the `IND_{n+1}` consequence of Theorem 4 over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 n)` for `n ≥ 1` (proved via a self-contained reversible 1D-chain pebbling `2^q` bound and characteristic-free Nullstellensatz design).
+At powers of two `n = 2^k` (`k ≥ 1`), `NS.refutableInDegree_inductionCNF_pow_two_iff` pins static NS refutability to `k + 1 ≤ d`, contrasting with the exact dynamic PC degree threshold `2 ≤ d` (`PC.refutableInDegree_inductionCNF_iff`) for all `n ≥ 1`.
+
 <a id="cai89"></a>
 ## cai89
 

@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+import CslibFrontier.Logics.Propositional.Algebraic.Induction
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 import Mathlib.Algebra.BigOperators.Fin
@@ -365,5 +366,49 @@ example :
   exact ⟨(PC.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp),
     NS.not_refutableInDegree_subsetSumPoly_one 5 (by decide) (by simp),
     (NS.refutableInDegree_subsetSumPoly_one_iff hm (by decide)).2 (by simp)⟩
+
+/-! ### Induction principle: exact `O(1)` PC vs. `Θ(log n)` static NS thresholds -/
+
+/-- For the `8 = 2³`-step induction principle over `ℚ`, `ℤ`, and `ZMod 2`, dynamic polynomial
+calculus has exact degree threshold `2`, while static Nullstellensatz has exact degree threshold
+`3 + 1 = 4` (Buss–Pitassi 1998). -/
+example (d : ℕ) :
+    (PC.RefutableInDegree
+      ((CNF.inductionCNF 8).toBoolPolys ℚ ++ boolAxioms (Fin 9) ℚ) d ↔ 2 ≤ d) ∧
+    (NS.RefutableInDegree
+      ((CNF.inductionCNF 8).toBoolPolys ℚ ++ boolAxioms (Fin 9) ℚ) d ↔ 4 ≤ d) ∧
+    (PC.RefutableInDegree
+      ((CNF.inductionCNF 8).toBoolPolys ℤ ++ boolAxioms (Fin 9) ℤ) d ↔ 2 ≤ d) ∧
+    (NS.RefutableInDegree
+      ((CNF.inductionCNF 8).toBoolPolys ℤ ++ boolAxioms (Fin 9) ℤ) d ↔ 4 ≤ d) ∧
+    (NS.RefutableInDegree
+      ((CNF.inductionCNF 8).toBoolPolys (ZMod 2) ++ boolAxioms (Fin 9) (ZMod 2)) d ↔ 4 ≤ d) := by
+  refine ⟨PC.refutableInDegree_inductionCNF_iff (by omega),
+    NS.refutableInDegree_inductionCNF_pow_two_iff (k := 3) (by omega),
+    PC.refutableInDegree_inductionCNF_iff (by omega),
+    NS.refutableInDegree_inductionCNF_pow_two_iff (k := 3) (by omega),
+    NS.refutableInDegree_inductionCNF_pow_two_iff (k := 3) (by omega)⟩
+
+/-- On the non-power-of-two `5`-step induction principle over `ZMod 2`, static Nullstellensatz
+cannot refute in degree `Nat.log 2 5 = 2` and succeeds in degree `Nat.clog 2 5 + 1 = 4`, while
+`CNF.inductionCNF 5` is unsatisfiable and PC refutes it in degree `2`. -/
+example :
+    ¬ (CNF.inductionCNF 5).Satisfiable ∧
+    PC.RefutableInDegree
+      ((CNF.inductionCNF 5).toBoolPolys (ZMod 2) ++ boolAxioms (Fin 6) (ZMod 2)) 2 ∧
+    ¬ NS.RefutableInDegree
+      ((CNF.inductionCNF 5).toBoolPolys (ZMod 2) ++ boolAxioms (Fin 6) (ZMod 2)) 2 ∧
+    NS.RefutableInDegree
+      ((CNF.inductionCNF 5).toBoolPolys (ZMod 2) ++ boolAxioms (Fin 6) (ZMod 2)) 4 :=
+  ⟨CNF.not_satisfiable_inductionCNF 5,
+    PC.refutableInDegree_inductionCNF 5,
+    by
+      have h := NS.not_refutableInDegree_inductionCNF (R := ZMod 2) (n := 5) (by omega)
+      have hlog : Nat.log 2 5 = 2 := by decide
+      rwa [hlog] at h,
+    by
+      have h := NS.refutableInDegree_inductionCNF (R := ZMod 2) (n := 5) (by omega)
+      have hclog : Nat.clog 2 5 = 3 := by decide
+      rwa [hclog] at h⟩
 
 end CslibFrontierTests.ProofComplexity.Algebraic
