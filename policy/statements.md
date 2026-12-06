@@ -24,12 +24,11 @@ checked witness showing it admits a non-trivial program or adversary appropriate
 model across parameters (not only a zero- or constant-time dummy), in a test only if the library
 has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
 empty-input query-only class), make that witness read its input across parameters. For a soundness,
-knowledge or security game parameterized by a statement, commitment or cheating predicate, verify
-that the predicate admits both a satisfying instance and an unsatisfiable (or cheating-witness)
-instance rather than ruling out cheating by surjectivity or unsatisfiability (#11154). For a
+knowledge or security game parameterized by a statement, commitment or cheating predicate, check
+that the underlying relation admits both valid and invalid instances (so the cheating event is
+satisfiable rather than ruled out by surjectivity or an unsatisfiable predicate; #11154). For a
 quantitative lower-bound or separation test, pick concrete parameters where the claimed bound is
-non-trivial (not forced by `0 ≤ n` or an arithmetically or logically vacuous inequality; #11718,
-#11732).
+non-trivial (not forced by `0 ≤ n` or an arithmetically or logically vacuous inequality; #11732).
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.
