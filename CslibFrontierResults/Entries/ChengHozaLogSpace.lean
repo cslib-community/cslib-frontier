@@ -24,7 +24,7 @@ register_result "cheng-hoza-robp-local-consistency-estimator" where
     { paper := ChengHoza2022,
       theorem := "Theorem 2.1",
       locator := "Theory of Computing 18(21):1–32 (2022), Section 2, Theorem 2.1 & \
-        Lemmas 2.2–2.6 (pp. 11–16)" }
+        Lemmas 2.2–2.6 (pp. 10–14)" }
   ]
   theorems := [
     Cslib.BranchingPrograms.ReadOnceProgram.chengHoza_estimate_of_hittingSet,

@@ -128,13 +128,6 @@ private theorem nat_mul_add_div_right {a b c : ℕ} (hc : c < b) : (a * b + c) /
   have hb : 0 < b := Nat.zero_lt_of_lt hc
   rw [Nat.mul_comm a b, Nat.mul_add_div hb, Nat.div_eq_of_lt hc, Nat.add_zero]
 
-private theorem nat_mul_add_mod_right {a b c : ℕ} (hc : c < b) : (a * b + c) % b = c := by
-  rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt hc]
-
-private theorem nat_mul_div_add_mod (a b : ℕ) : a / b * b + a % b = a := by
-  rw [Nat.mul_comm]
-  exact Nat.div_add_mod a b
-
 private theorem card_sub_filter {T : Type*} [Fintype T] (p : T → Prop) [DecidablePred p] :
     Fintype.card T - (Finset.univ.filter p).card = (Finset.univ.filter fun a => ¬ p a).card := by
   have h := Finset.card_filter_add_card_filter_not (s := (Finset.univ : Finset T)) p
@@ -356,7 +349,7 @@ theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
       rw [← Nat.add_assoc, prefixState_succ, dite_eq_left hidx, ih htL,
         prefixState_succ, dite_eq_left htL]
       dsimp only [repeatOr]
-      have hmod : (r.val * L + t) % L = t := nat_mul_add_mod_right htL
+      have hmod : (r.val * L + t) % L = t := Nat.mul_add_mod_of_lt htL
       have hne : t + 1 ≠ L := by omega
       simp only [hmod, ite_eq_right hne, blk]
   have hblk_end : ∀ (r : Fin k),
@@ -373,7 +366,7 @@ theorem eval_repeatOr_iff (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ)
       nlinarith
     rw [heq, prefixState_succ, dite_eq_left hidx, hblk_step r (L - 1) hlt1 hstart]
     dsimp only [repeatOr]
-    have hmod : (r.val * L + (L - 1)) % L = L - 1 := nat_mul_add_mod_right hlt1
+    have hmod : (r.val * L + (L - 1)) % L = L - 1 := Nat.mul_add_mod_of_lt hlt1
     have hlast : L - 1 + 1 = L := Nat.sub_add_cancel hL
     have hfin : P.step ⟨L - 1, hlt1⟩ (P.prefixState (L - 1) (blk r)) (blk r ⟨L - 1, hlt1⟩) =
         P.finalState (blk r) := by
@@ -443,11 +436,11 @@ theorem acceptProb_repeatOr (P : ReadOnceProgram L S Bool) (hL : 0 < L) (k : ℕ
           ⟨t.val % L, Nat.mod_lt _ hL⟩
       left_inv := fun x => by
         funext t
-        exact congrArg x (Fin.ext (nat_mul_div_add_mod t.val L))
+        exact congrArg x (Fin.ext (Nat.div_add_mod' t.val L))
       right_inv := fun y => by
         funext r j
         have hdiv : (r.val * L + j.val) / L = r.val := nat_mul_add_div_right j.isLt
-        have hmod : (r.val * L + j.val) % L = j.val := nat_mul_add_mod_right j.isLt
+        have hmod : (r.val * L + j.val) % L = j.val := Nat.mul_add_mod_of_lt j.isLt
         simp only [hdiv, hmod, Fin.eta] }
   have hrej : 2 ^ (k * L) - (P.repeatOr hL k).acceptCount = (2 ^ L - P.acceptCount) ^ k := by
     have h1 : 2 ^ (k * L) - (P.repeatOr hL k).acceptCount =
@@ -1000,32 +993,9 @@ theorem layeredTransMatrix_pow_eq_zero [Fintype S] [DecidableEq S]
   rw [Matrix.zero_apply]
   exact P.layeredTransMatrix_pow_eq_zero_of_ne (L + 1) u v (by have := v.1.isLt; omega)
 
-/-- **Neumann series for the inverse directed Laplacian**:
-`walkProbMatrix = ∑ k ∈ Finset.range (L + 1), layeredTransMatrix ^ k`. -/
-theorem walkProbMatrix_eq_sum_pow [Fintype S] [DecidableEq S]
+private theorem sum_pow_layeredTransMatrix_mul_layeredLaplacian [Fintype S] [DecidableEq S]
     (P : ReadOnceProgram L S Bool) :
-    P.walkProbMatrix = ∑ k ∈ Finset.range (L + 1), P.layeredTransMatrix ^ k := by
-  let S_sum := ∑ k ∈ Finset.range (L + 1), P.layeredTransMatrix ^ k
-  have hmul : S_sum * P.layeredLaplacian = 1 := by
-    have hgeom : ∀ n, (∑ k ∈ Finset.range n, P.layeredTransMatrix ^ k) *
-        (1 - P.layeredTransMatrix) = 1 - P.layeredTransMatrix ^ n := by
-      intro n
-      induction n with
-      | zero => simp
-      | succ n ih =>
-        rw [Finset.sum_range_succ, add_mul, ih, mul_sub, mul_one, ← pow_succ]
-        abel
-    rw [layeredLaplacian, hgeom, P.layeredTransMatrix_pow_eq_zero, sub_zero]
-  calc P.walkProbMatrix = 1 * P.walkProbMatrix := (one_mul _).symm
-    _ = (S_sum * P.layeredLaplacian) * P.walkProbMatrix := by rw [hmul]
-    _ = S_sum * (P.layeredLaplacian * P.walkProbMatrix) := Matrix.mul_assoc _ _ _
-    _ = S_sum := by rw [P.layeredLaplacian_mul_walkProbMatrix, mul_one]
-
-/-- Right inverse equality: `walkProbMatrix * L_P = 1`. -/
-theorem walkProbMatrix_mul_layeredLaplacian [Fintype S] [DecidableEq S]
-    (P : ReadOnceProgram L S Bool) :
-    P.walkProbMatrix * P.layeredLaplacian = 1 := by
-  rw [P.walkProbMatrix_eq_sum_pow]
+    (∑ k ∈ Finset.range (L + 1), P.layeredTransMatrix ^ k) * P.layeredLaplacian = 1 := by
   have hgeom : ∀ n, (∑ k ∈ Finset.range n, P.layeredTransMatrix ^ k) *
       (1 - P.layeredTransMatrix) = 1 - P.layeredTransMatrix ^ n := by
     intro n
@@ -1035,6 +1005,25 @@ theorem walkProbMatrix_mul_layeredLaplacian [Fintype S] [DecidableEq S]
       rw [Finset.sum_range_succ, add_mul, ih, mul_sub, mul_one, ← pow_succ]
       abel
   rw [layeredLaplacian, hgeom, P.layeredTransMatrix_pow_eq_zero, sub_zero]
+
+/-- **Neumann series for the inverse directed Laplacian**:
+`walkProbMatrix = ∑ k ∈ Finset.range (L + 1), layeredTransMatrix ^ k`. -/
+theorem walkProbMatrix_eq_sum_pow [Fintype S] [DecidableEq S]
+    (P : ReadOnceProgram L S Bool) :
+    P.walkProbMatrix = ∑ k ∈ Finset.range (L + 1), P.layeredTransMatrix ^ k := by
+  let S_sum := ∑ k ∈ Finset.range (L + 1), P.layeredTransMatrix ^ k
+  calc P.walkProbMatrix = 1 * P.walkProbMatrix := (one_mul _).symm
+    _ = (S_sum * P.layeredLaplacian) * P.walkProbMatrix := by
+        rw [P.sum_pow_layeredTransMatrix_mul_layeredLaplacian]
+    _ = S_sum * (P.layeredLaplacian * P.walkProbMatrix) := Matrix.mul_assoc _ _ _
+    _ = S_sum := by rw [P.layeredLaplacian_mul_walkProbMatrix, mul_one]
+
+/-- Right inverse equality: `walkProbMatrix * L_P = 1`. -/
+theorem walkProbMatrix_mul_layeredLaplacian [Fintype S] [DecidableEq S]
+    (P : ReadOnceProgram L S Bool) :
+    P.walkProbMatrix * P.layeredLaplacian = 1 := by
+  rw [P.walkProbMatrix_eq_sum_pow]
+  exact P.sum_pow_layeredTransMatrix_mul_layeredLaplacian
 
 /-- The row `ℓ¹` sum of the directed Laplacian `L_P = I - W` is at most `2` at every vertex. -/
 theorem row_l1_layeredLaplacian_le [Fintype S] [DecidableEq S]
@@ -1350,18 +1339,18 @@ private def blockIndexEquiv {N m L : ℕ} (hN : 0 < N) (hm : 0 < m) (hL : 0 < L)
     ((u, v), (r, k))
   left_inv q := by
     rcases q with ⟨⟨u, v⟩, ⟨r, k⟩⟩
-    have hmodL := nat_mul_add_mod_right (a := (u.val * N + v.val) * m + r.val) k.isLt
+    have hmodL := Nat.mul_add_mod_of_lt (a := (u.val * N + v.val) * m + r.val) k.isLt
     have hdivL := nat_mul_add_div_right (a := (u.val * N + v.val) * m + r.val) k.isLt
-    have hmodm := nat_mul_add_mod_right (a := u.val * N + v.val) r.isLt
+    have hmodm := Nat.mul_add_mod_of_lt (a := u.val * N + v.val) r.isLt
     have hdivm := nat_mul_add_div_right (a := u.val * N + v.val) r.isLt
-    have hmodN := nat_mul_add_mod_right (a := u.val) v.isLt
+    have hmodN := Nat.mul_add_mod_of_lt (a := u.val) v.isLt
     have hdivN := nat_mul_add_div_right (a := u.val) v.isLt
     simp only [blockIndex, hmodL, hdivL, hmodm, hdivm, hmodN, hdivN, Fin.eta]
   right_inv idx := by
     apply Fin.ext
     dsimp only [blockIndex]
-    rw [nat_mul_div_add_mod (idx.val / L / m) N, nat_mul_div_add_mod (idx.val / L) m,
-      nat_mul_div_add_mod idx.val L]
+    rw [Nat.div_add_mod' (idx.val / L / m) N, Nat.div_add_mod' (idx.val / L) m,
+      Nat.div_add_mod' idx.val L]
 
 /-- Finite-sum Chebyshev inequality for the average of `m` independent uniform Bernoulli trials
 on `{0, 1} ^ L`. -/
@@ -1871,7 +1860,7 @@ private theorem blockIndexEquiv_symm_flat {N m L : ℕ} (hN : 0 < N) (hm : 0 < m
           (r, k)) := by
     apply Fin.ext
     simp only [blockIndexEquiv, blockIndex, Equiv.coe_fn_mk]
-    rw [nat_mul_div_add_mod pIdx.val N]
+    rw [Nat.div_add_mod' pIdx.val N]
   rw [hflat, Equiv.symm_apply_apply]
 
 /-- Inner sample invariant for `accuracyVerifierROBP`: after `0 < t < L` steps of sample `r`
@@ -1905,7 +1894,7 @@ private theorem prefixState_accuracyVerifier_sample_mid (P : ReadOnceProgram L S
         x (blockIndex N m L (eV u) (eV v) r ⟨t, Nat.lt_of_succ_lt htL⟩) := by
       congr 1; apply Fin.ext
       simp only [blockIndex, u, v, Equiv.apply_symm_apply]
-      rw [nat_mul_div_add_mod pIdx.val N]
+      rw [Nat.div_add_mod' pIdx.val N]
     have htneL : t + 1 ≠ L := Nat.ne_of_lt htL
     by_cases ht0 : t = 0
     · have hstart' : (P.accuracyVerifierROBP eV hm hL γ).prefixState
@@ -1966,7 +1955,7 @@ private theorem prefixState_accuracyVerifier_sample_end (P : ReadOnceProgram L S
     dsimp only [sampleWord, blockIndex, u, v]
     congr 1; apply Fin.ext
     simp only [Equiv.apply_symm_apply]
-    rw [nat_mul_div_add_mod pIdx.val N]
+    rw [Nat.div_add_mod' pIdx.val N]
   have hqNext :
       (let qIn := if L - 1 = 0 then u.2 else partialWalk P u v sampleWord (L - 1)
        if u.1.val ≤ L - 1 ∧ L - 1 < v.1.val then
@@ -2179,7 +2168,7 @@ theorem eval_accuracyVerifierROBP_iff (P : ReadOnceProgram L S Bool)
         have hq : pIdx.val / N = (eV u).val := nat_mul_add_div_right hv_lt
         simp only [hq, Fin.eta, Equiv.symm_apply_apply]
       have hv : eV.symm ⟨pIdx.val % N, Nat.mod_lt _ hN⟩ = v := by
-        have hr : pIdx.val % N = (eV v).val := nat_mul_add_mod_right hv_lt
+        have hr : pIdx.val % N = (eV v).val := Nat.mul_add_mod_of_lt hv_lt
         simp only [hr, Fin.eta, Equiv.symm_apply_apply]
       dsimp only [pairOK] at hp
       rwa [hu, hv] at hp

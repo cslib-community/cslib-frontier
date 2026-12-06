@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Complexity.Classes.Space.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.InputBit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.NatPow
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredBind
@@ -29,8 +30,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Composition.Recompute
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Correctness
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.FairCoin.Clocked
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.ConfigurationGraph.Routines
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.InputLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.Words
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Dist
@@ -283,33 +286,6 @@ private theorem polyClock_pos (d n : ℕ) : 0 < polyClock d n := by
   have : 0 < (2 * (n + 1)) ^ d := pow_pos (by omega) d
   omega
 
-private theorem len_inSpace {α : Type} (enc : α ↪ List Bool) :
-    ComputableInSpace (fun a : α => (enc a).length) enc encNat
-      fun a => Nat.log2 (enc a).length + 1 :=
-  (ComputableInSpace.inputLength enc).mono_le fun _ => Nat.le_succ _
-
-private theorem polyClock_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ} (d : ℕ)
-    {n : α → ℕ} (hn : ComputableInSpace n enc encNat S) :
-    ComputableInSpace (fun a => polyClock d (n a)) enc encNat S :=
-  budget_natMul (budget_const 2)
-    (budget_natPow (budget_natMul (budget_const 2) (budget_natSucc hn)) d)
-
-private theorem ite_lt_false_true_eq_decide_le (a b : ℕ) :
-    (if b < a then false else true) = decide (a ≤ b) := by
-  by_cases h : b < a
-  · simp [h, not_le.mpr h]
-  · simp [h, Nat.le_of_not_lt h]
-
-private theorem budget_natLe {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
-    {f g : α → ℕ} (hf : ComputableInSpace f enc encNat S)
-    (hg : ComputableInSpace g enc encNat S) :
-    ComputableInSpace (fun a => decide (f a ≤ g a)) enc encBool S :=
-  (budget_ite (budget_natLt hg hf) (budget_const (encB := encBool) false)
-    (budget_const (encB := encBool) true)).of_enc_eq fun a =>
-      congrArg encBool (by
-        simp only [decide_eq_true_eq]
-        exact (ite_lt_false_true_eq_decide_le (f a) (g a)).symm)
-
 private theorem budget_natDiag {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {f g : α → ℕ} (hf : ComputableInSpace f enc encNat S)
     (hg : ComputableInSpace g enc encNat S) :
@@ -404,7 +380,7 @@ theorem RL_eq_L_of_hsg (G : HittingSetGenerator) (hlog : G.HasLogSeedLength)
   let S_log (a : α) : ℕ := Nat.log2 (enc a).length + 1
   let T (a : α) : ℕ := polyClock d (enc a).length
   have hT_budget : ComputableInSpace T enc encNat S_log :=
-    polyClock_budget d (len_inSpace enc)
+    polyClock_budget d (inputLength_inSpace enc)
   have hseedLen_le (a : α) :
       G.seedLen (T a) ≤ cG * (Nat.size (2 ^ (d + 1)) + 2 * d + 3) * S_log a :=
     hsg_seedLen_poly_le G hcG
@@ -972,7 +948,7 @@ private theorem chSchedule_budgets {α : Type} (enc : α ↪ List Bool) (k d D K
     ComputableInSpace (fun a => chN k d D (enc a).length) enc encNat S_log ∧
     ComputableInSpace (fun a => chM k d D K (enc a).length) enc encNat S_log ∧
     ComputableInSpace (fun a => chScale k d D K (enc a).length) enc encNat S_log := by
-  have hlen := len_inSpace enc
+  have hlen := inputLength_inSpace enc
   have hT : ComputableInSpace (fun a => chT d (enc a).length) enc encNat
       fun a => Nat.log2 (enc a).length + 1 := polyClock_budget d hlen
   have hB : ComputableInSpace (fun a => chB D (enc a).length) enc encNat
@@ -1002,7 +978,7 @@ private theorem chWalkTarget_inSpace (M : MultiTapePTM k Bool State) (G : Hittin
         (encNat r).length + ((encCHSeedPair sp).length + S_log a) := by
   intro D S_log
   obtain ⟨hT_S, hB_S, hW_S, hN_S, hm_S, hScale_S⟩ := chSchedule_budgets enc k d D K
-  have hlen_S := len_inSpace enc
+  have hlen_S := inputLength_inSpace enc
   have hB_pos (a : α) : 0 < chB D (enc a).length :=
     radix_pos_of_radixExponent (State := State) c (enc a).length
   have hW_pos (a : α) : 0 < chW k D (enc a).length :=
@@ -1323,7 +1299,7 @@ private theorem chIsLC_inSpace (M : MultiTapePTM k Bool State) (G : HittingSetGe
       fun p => (encNat p.1).length + S_log p.2 := by
   intro D S_log
   obtain ⟨hT_S, hB_S, hW_S, hN_S, hm_S, _⟩ := chSchedule_budgets enc k d D K
-  have hlen_S := len_inSpace enc
+  have hlen_S := inputLength_inSpace enc
   have hlocalEntry : ComputableInSpace (chLocalEntryOK M G d D K enc)
       (encProd encNat (encProd encNat enc)) encBool
       fun q => let (idx, (z, a)) := q; (encNat idx).length + ((encNat z).length + S_log a) := by
@@ -1469,72 +1445,48 @@ private theorem chIsLC_iff (M : MultiTapePTM k Bool State) (G : HittingSetGenera
     have hust : (eV.symm u).2.val = u.val % chW k D len := rowMajorCardEquiv_symm_snd _ _ hW u
     by_cases hi : u.val / chW k D len < chT d len
     · rw [ite_eq_left hi, dite_eq_left (hui ▸ hi), decide_eq_true_eq]
-      let q0 := coinSuccID M (chB D len) len (u.val % chW k D len)
-        (enc a)[queryIndex (k := k) (chB D len) (u.val % chW k D len)]? false
-      let q1 := coinSuccID M (chB D len) len (u.val % chW k D len)
-        (enc a)[queryIndex (k := k) (chB D len) (u.val % chW k D len)]? true
-      have hq0_lt : q0 < chW k D len := coinSuccID_lt M hB _ _ _ false
-      have hq1_lt : q1 < chW k D len := coinSuccID_lt M hB _ _ _ true
-      have hu0_lt : (u.val / chW k D len + 1) * chW k D len + q0 < Nc := by
-        calc (u.val / chW k D len + 1) * chW k D len + q0
-            < chN k d D len := by
-              have h1 : u.val / chW k D len + 1 + 1 ≤ chT d len + 1 := by omega
-              nlinarith
-          _ = Nc := hNc.symm
-      have hu1_lt : (u.val / chW k D len + 1) * chW k D len + q1 < Nc := by
-        calc (u.val / chW k D len + 1) * chW k D len + q1
-            < chN k d D len := by
-              have h1 : u.val / chW k D len + 1 + 1 ≤ chT d len + 1 := by omega
-              nlinarith
-          _ = Nc := hNc.symm
-      have hstep0 : (⟨(eV.symm u).1.val + 1, by omega⟩,
-          P.step ⟨(eV.symm u).1.val, hui ▸ hi⟩ (eV.symm u).2 false) =
-          eV.symm ⟨(u.val / chW k D len + 1) * chW k D len + q0, hu0_lt⟩ := by
-        apply eV.injective
-        rw [Equiv.apply_symm_apply]
-        apply Fin.ext
-        rw [rowMajorCardEquiv_val]
-        simp only [hui, hust, P, compactCoinProgram, q0, len]
-      have hstep1 : (⟨(eV.symm u).1.val + 1, by omega⟩,
-          P.step ⟨(eV.symm u).1.val, hui ▸ hi⟩ (eV.symm u).2 true) =
-          eV.symm ⟨(u.val / chW k D len + 1) * chW k D len + q1, hu1_lt⟩ := by
-        apply eV.injective
-        rw [Equiv.apply_symm_apply]
-        apply Fin.ext
-        rw [rowMajorCardEquiv_val]
-        simp only [hui, hust, P, compactCoinProgram, q1, len]
-      have hc0 : P.empiricalWalkMatrix eV (chM k d D K len) gVec
-          (⟨(eV.symm u).1.val + 1, by omega⟩,
-            P.step ⟨(eV.symm u).1.val, hui ▸ hi⟩ (eV.symm u).2 false) (eV.symm v) =
-          (chEmpCount M G d D K enc
-            (⟨z, (u.val / chW k D len + 1) * chW k D len + q0, v.val⟩, a) : ℝ) /
-            chM k d D K len := by
-        rw [hstep0]
+      let qb (b : Bool) := coinSuccID M (chB D len) len (u.val % chW k D len)
+        (enc a)[queryIndex (k := k) (chB D len) (u.val % chW k D len)]? b
+      have hcb (b : Bool) :
+          P.empiricalWalkMatrix eV (chM k d D K len) gVec
+            (⟨(eV.symm u).1.val + 1, by omega⟩,
+              P.step ⟨(eV.symm u).1.val, hui ▸ hi⟩ (eV.symm u).2 b) (eV.symm v) =
+            (chEmpCount M G d D K enc
+              (⟨z, (u.val / chW k D len + 1) * chW k D len + qb b, v.val⟩, a) : ℝ) /
+              chM k d D K len := by
+        have hqb_lt : qb b < chW k D len := coinSuccID_lt M hB _ _ _ b
+        have hub_lt : (u.val / chW k D len + 1) * chW k D len + qb b < Nc := by
+          calc (u.val / chW k D len + 1) * chW k D len + qb b
+              < chN k d D len := by
+                have h1 : u.val / chW k D len + 1 + 1 ≤ chT d len + 1 := by omega
+                nlinarith
+            _ = Nc := hNc.symm
+        have hstepb : (⟨(eV.symm u).1.val + 1, by omega⟩,
+            P.step ⟨(eV.symm u).1.val, hui ▸ hi⟩ (eV.symm u).2 b) =
+            eV.symm ⟨(u.val / chW k D len + 1) * chW k D len + qb b, hub_lt⟩ := by
+          apply eV.injective
+          rw [Equiv.apply_symm_apply]
+          apply Fin.ext
+          rw [rowMajorCardEquiv_val]
+          simp only [hui, hust, P, compactCoinProgram, qb, len]
+        rw [hstepb]
         unfold ReadOnceProgram.empiricalWalkMatrix
         rw [chEmpCount_eq M G c d K enc a hs z
-          ⟨(u.val / chW k D len + 1) * chW k D len + q0, hu0_lt⟩ v]
-      have hc1 : P.empiricalWalkMatrix eV (chM k d D K len) gVec
-          (⟨(eV.symm u).1.val + 1, by omega⟩,
-            P.step ⟨(eV.symm u).1.val, hui ▸ hi⟩ (eV.symm u).2 true) (eV.symm v) =
-          (chEmpCount M G d D K enc
-            (⟨z, (u.val / chW k D len + 1) * chW k D len + q1, v.val⟩, a) : ℝ) /
-            chM k d D K len := by
-        rw [hstep1]
-        unfold ReadOnceProgram.empiricalWalkMatrix
-        rw [chEmpCount_eq M G c d K enc a hs z
-          ⟨(u.val / chW k D len + 1) * chW k D len + q1, hu1_lt⟩ v]
-      rw [hc0, hc1]
+          ⟨(u.val / chW k D len + 1) * chW k D len + qb b, hub_lt⟩ v]
+      rw [hcb false, hcb true]
       set lhs : ℕ := 2 * chM k d D K len * (if u.val = v.val then 1 else 0) +
-        chEmpCount M G d D K enc (⟨z, (u.val / chW k D len + 1) * chW k D len + q0, v.val⟩, a) +
-        chEmpCount M G d D K enc (⟨z, (u.val / chW k D len + 1) * chW k D len + q1, v.val⟩, a)
+        chEmpCount M G d D K enc
+          (⟨z, (u.val / chW k D len + 1) * chW k D len + qb false, v.val⟩, a) +
+        chEmpCount M G d D K enc
+          (⟨z, (u.val / chW k D len + 1) * chW k D len + qb true, v.val⟩, a)
       set rhs : ℕ := 2 * chEmpCount M G d D K enc (⟨z, u.val, v.val⟩, a)
       have hval : (if eV.symm u = eV.symm v then (1 : ℝ) else 0) -
           (chEmpCount M G d D K enc (⟨z, u.val, v.val⟩, a) : ℝ) / chM k d D K len +
           ((chEmpCount M G d D K enc
-              (⟨z, (u.val / chW k D len + 1) * chW k D len + q0, v.val⟩, a) : ℝ) /
+              (⟨z, (u.val / chW k D len + 1) * chW k D len + qb false, v.val⟩, a) : ℝ) /
               chM k d D K len +
            (chEmpCount M G d D K enc
-              (⟨z, (u.val / chW k D len + 1) * chW k D len + q1, v.val⟩, a) : ℝ) /
+              (⟨z, (u.val / chW k D len + 1) * chW k D len + qb true, v.val⟩, a) : ℝ) /
               chM k d D K len) / 2 =
           ((lhs : ℝ) - (rhs : ℝ)) / (2 * chM k d D K len) := by
         have hd : (if eV.symm u = eV.symm v then (1 : ℝ) else 0) =
@@ -1604,7 +1556,7 @@ private theorem chAcceptCountEst_inSpace (M : MultiTapePTM k Bool State) (G : Hi
       fun p => (encNat p.1).length + S_log p.2 := by
   intro D S_log
   obtain ⟨hT_S, hB_S, hW_S, _, hm_S, _⟩ := chSchedule_budgets enc k d D K
-  have hlen_S := len_inSpace enc
+  have hlen_S := inputLength_inSpace enc
   have hstart_S : ComputableInSpace (fun a => startID M.toNTM (chB D (enc a).length)) enc encNat
       S_log := startID_budget M.toNTM hB_S
   have haccTerm : ComputableInSpace (chAccTerm M G d D K enc)
