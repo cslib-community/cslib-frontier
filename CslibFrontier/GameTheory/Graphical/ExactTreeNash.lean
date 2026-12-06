@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Graphical.TreeNash
-public import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
+import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -267,14 +267,14 @@ end UnitClosedRect
 
 /-! ### Multiaffine functions on hypercube boxes and edge-walk zero extraction -/
 
-private theorem _root_.Cslib.IsMultiaffine.sub {α : Type*} [DecidableEq α] {g₁ g₂ : (α → ℝ) → ℝ}
+private theorem _root_.IsMultiaffine.sub {α : Type*} [DecidableEq α] {g₁ g₂ : (α → ℝ) → ℝ}
     (h₁ : IsMultiaffine g₁) (h₂ : IsMultiaffine g₂) :
     IsMultiaffine (fun q => g₁ q - g₂ q) := fun q i t => by
   dsimp only
   rw [h₁ q i t, h₂ q i t]
   ring
 
-private theorem _root_.Cslib.IsMultiaffine.sum {α β : Type*} [DecidableEq α] (s : Finset β)
+private theorem _root_.IsMultiaffine.sum {α β : Type*} [DecidableEq α] (s : Finset β)
     (f : β → (α → ℝ) → ℝ) (hf : ∀ b ∈ s, IsMultiaffine (f b)) :
     IsMultiaffine (fun q => ∑ b ∈ s, f b q) := fun q i t => by
   dsimp only
@@ -283,7 +283,7 @@ private theorem _root_.Cslib.IsMultiaffine.sum {α β : Type*} [DecidableEq α] 
     Finset.sum_congr rfl fun b hb => hf b hb q i t
   rw [h, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
 
-private theorem _root_.Cslib.IsMultiaffine.mul_const {α : Type*} [DecidableEq α] {g : (α → ℝ) → ℝ}
+private theorem _root_.IsMultiaffine.mul_const {α : Type*} [DecidableEq α] {g : (α → ℝ) → ℝ}
     (hg : IsMultiaffine g) (c : ℝ) : IsMultiaffine (fun q => g q * c) := fun q i t => by
   dsimp only
   rw [hg q i t]
@@ -304,17 +304,17 @@ private theorem isMultiaffine_prod_boolMixed {α : Type*} [Fintype α] [Decidabl
   rw [hsplit t, hsplit 0, hsplit 1]
   cases u i <;> simp only [boolMixed_false, boolMixed_true] <;> ring
 
-private theorem _root_.Cslib.IsMultiaffine.exists_nonneg_iff_corner
+private theorem _root_.IsMultiaffine.exists_nonneg_iff_corner
     {α : Type*} [Finite α] [DecidableEq α]
     {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i) :
     (∃ u : α → ℝ, (∀ i, lo i ≤ u i ∧ u i ≤ hi i) ∧ 0 ≤ g u) ↔
       ∃ e : α → Bool, 0 ≤ g (boxCorner lo hi e) :=
   ⟨fun ⟨_, hu, hgu⟩ =>
-    let ⟨e, he⟩ := hg.exists_corner_ge hle hu
+    let ⟨e, he⟩ := hg.exists_corner_ge hu
     ⟨e, hgu.trans he⟩,
    fun ⟨e, he⟩ => ⟨boxCorner lo hi e, boxCorner_mem hle e, he⟩⟩
 
-private theorem _root_.Cslib.IsMultiaffine.exists_nonpos_iff_corner
+private theorem _root_.IsMultiaffine.exists_nonpos_iff_corner
     {α : Type*} [Finite α] [DecidableEq α]
     {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i) :
     (∃ u : α → ℝ, (∀ i, lo i ≤ u i ∧ u i ≤ hi i) ∧ g u ≤ 0) ↔
@@ -402,7 +402,7 @@ private theorem edgeWalkZero_spec {α : Type*} [Fintype α] [DecidableEq α] {g 
   edgeWalkZeroAux_spec hg Finset.univ.toList (boxCorner_mem hle e₁) (boxCorner_mem hle e₂)
     (fun j hj => absurd (Finset.mem_toList.mpr (Finset.mem_univ j)) hj) h₁ h₂
 
-private theorem _root_.Cslib.IsMultiaffine.exists_eq_zero_iff_corners
+private theorem _root_.IsMultiaffine.exists_eq_zero_iff_corners
     {α : Type*} [Finite α] [DecidableEq α]
     {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i) :
     (∃ u : α → ℝ, (∀ i, lo i ≤ u i ∧ u i ≤ hi i) ∧ g u = 0) ↔

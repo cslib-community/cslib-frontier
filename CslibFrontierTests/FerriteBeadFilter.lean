@@ -38,8 +38,9 @@ rectangle on the row's band.
 
 **A rejection is inconclusive.** On the last row (`700 MHz – 1 GHz`) the checker rejects the
 certificate's direction at `γ = 1/31` (about `29.8 dB`, `check_lastRow_gamma_1_31_rejected`): that
-direction's corners only give about `28.5 dB`, and an untrusted search finds no direction above
-about `28.8 dB`, even on narrow bands next to `1 GHz`. The box itself still guarantees more than
+direction's corners only give about `28.5 dB`, and an untrusted search finds no direction that
+reaches `30 dB`, neither on the whole row (best about `28.8 dB`) nor on narrow bands next to
+`1 GHz`. The box itself still guarantees more than
 `30 dB` there: its rational bounds give `‖z‖ ≥ 98.8`, `‖z_c‖ ≤ 3.77` and `Re z_c ≥ 0.01`, and the
 reverse triangle inequality with `‖1 + z_c / 5‖² = 1 + 0.4 Re z_c + 0.04 ‖z_c‖²` gives
 `‖D‖ / ‖z_c‖ > 31.8 > √1000`. The checker cannot see this because it bounds `‖z_c‖` and

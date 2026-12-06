@@ -642,6 +642,11 @@ theorem mem_of_nonneg {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hlo : (B.lo : �
   rw [Mem, abs_of_nonneg h0]
   exact ⟨hlo, hhi⟩
 
+/-- Whether the band `⟨lo, some hi⟩` lies in the band `B`: `B.lo ≤ lo`, and `hi` is at most the
+upper edge of `B` if there is one. -/
+@[expose] def subBand (B : FreqBand) (lo hi : ℚ) : Bool :=
+  decide (B.lo ≤ lo) && B.hi.all fun h => decide (hi ≤ h)
+
 /-! #### Bands in hertz -/
 
 /-- **From hertz to angular frequency.** If `f` lies in the band `B` (in hertz), then `2 π f`
@@ -724,19 +729,17 @@ end Cover
 /-! ### Pieces covering an interval -/
 
 /-- **Pieces cover `[a, b]`**, for pieces with rational ends `lo p` and `hi p`: the first starts at
-or below `a`, and either it reaches `b` or the rest cover `[hi, b]`. The empty list covers exactly
-the empty intervals, `b < a`. -/
+or below `a`, and either it reaches `b` or the rest cover `[hi, b]`. The empty list is rejected,
+also for an empty interval `b < a`, as by the other cover checks of the library. -/
 @[expose] def piecesCover {α : Type*} (lo hi : α → ℚ) : List α → ℚ → ℚ → Bool
-  | [], a, b => decide (b < a)
+  | [], _, _ => false
   | p :: ps, a, b => decide (lo p ≤ a) && (decide (b ≤ hi p) || piecesCover lo hi ps (hi p) b)
 
 /-- Every real point of an interval that the pieces cover lies in one of the pieces. -/
 theorem exists_mem_of_piecesCover {α : Type*} {lo hi : α → ℚ} :
     ∀ {ps : List α} {a b : ℚ}, piecesCover lo hi ps a b = true →
     ∀ {x : ℝ}, (a : ℝ) ≤ x → x ≤ b → ∃ p ∈ ps, (lo p : ℝ) ≤ x ∧ x ≤ hi p
-  | [], a, b, h, _, ha, hb => by
-    simp only [piecesCover, decide_eq_true_eq] at h
-    exact absurd (ha.trans hb) (not_le.2 (by exact_mod_cast h))
+  | [], _, _, h, _, _, _ => by simp [piecesCover] at h
   | p :: ps, a, b, h, x, ha, hb => by
     simp only [piecesCover, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
     obtain ⟨hlo, h⟩ := h

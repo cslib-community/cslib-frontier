@@ -47,8 +47,8 @@ so `v_in = D i_c` with `D = z_c + z (1 + g z_c)`. If `‖z_c‖ ≤ H` and, for 
 division appears, so the statement also covers `z_c = 0` and needs no invertibility.
 
 `Re (c D)` is affine in each of `Re z`, `Im z`, `Re z_c` and `Im z_c` separately
-(`Cslib.IsMultiaffine`), so its least value over a product of four intervals is attained at one of
-the 16 corners (`Cslib.IsMultiaffine.le_of_forall_corner`). `Cslib.Electrical.lsectionOk`
+(`IsMultiaffine`), so its least value over a product of four intervals is attained at one of
+the 16 corners (`IsMultiaffine.le_of_forall_corner`). `Cslib.Electrical.lsectionOk`
 evaluates the corners exactly
 over `ℚ`, with `z` in a rectangle of the table and `z_c` in the rectangle of an
 `ImmittanceBounds` (for example `RLCBox.impedanceBounds` of
@@ -72,7 +72,8 @@ frequency `ω = 2 π f`; `Cslib.LinearAlgebra.FreqBand.ofHertz` converts a band.
 
 A rejected check is inconclusive. The check bounds `‖z_c‖` by `H` separately from `Re (c D)`, so it
 can reject a bound that holds: on the last row of the ferrite-bead example
-(`CslibFrontierTests.FerriteBeadFilter`) no direction reaches `30 dB`, although the reverse
+(`CslibFrontierTests.FerriteBeadFilter`) an untrusted search finds no direction that reaches
+`30 dB`, although the reverse
 triangle inequality `‖D‖ ≥ ‖z‖ ‖1 + g z_c‖ - ‖z_c‖` shows that the box guarantees it.
 
 ## Main definitions
@@ -98,7 +99,7 @@ namespace Cslib.Electrical
 open Cslib.LinearAlgebra
 
 /-- A multiaffine function on a box with rational edges is at least `c` if it is at least `c` at
-every rational corner (`Cslib.IsMultiaffine.le_of_forall_corner`). -/
+every rational corner (`IsMultiaffine.le_of_forall_corner`). -/
 private theorem le_of_rat_corners {n : ℕ} {P : (Fin n → ℝ) → ℝ} (hP : IsMultiaffine P)
     {lo hi : Fin n → ℚ} {u : Fin n → ℝ} (hu : ∀ i, (lo i : ℝ) ≤ u i ∧ u i ≤ hi i) {c : ℝ}
     (hc : ∀ v : Fin n → ℚ, (∀ i, v i = lo i ∨ v i = hi i) → c ≤ P fun i => (v i : ℝ)) :
@@ -395,17 +396,13 @@ structure LPiece where
 /-- The band of a piece. -/
 @[expose] def LPiece.band (p : LPiece) : FreqBand := ⟨p.lo, some p.hi⟩
 
-/-- Whether the band `⟨lo, some hi⟩` lies in the band `B`. -/
-@[expose] def FreqBand.subBand (B : FreqBand) (lo hi : ℚ) : Bool :=
-  decide (B.lo ≤ lo) && B.hi.all fun h => decide (hi ≤ h)
-
 /-- **A piece is accepted**: `0 < lo ≤ hi`, its table row exists and its band contains the piece,
 and `lsectionOk` accepts the row's region with the shunt bounds of the piece's band. -/
 @[expose] def LPiece.ok (T : ImpedanceTable) (shunt : FreqBand → ImmittanceBounds) (g γ : ℚ)
     (p : LPiece) : Bool :=
   decide (0 < p.lo) && decide (p.lo ≤ p.hi) &&
   match T[p.row]? with
-  | some r => FreqBand.subBand r.band p.lo p.hi && lsectionOk r.region (shunt p.band) g p.cr p.ci γ
+  | some r => r.band.subBand p.lo p.hi && lsectionOk r.region (shunt p.band) g p.cr p.ci γ
   | none => false
 
 /-- **The band check** of `‖v_out‖ ≤ γ ‖v_in‖` on `[lo, hi]`: the pieces cover the band and each

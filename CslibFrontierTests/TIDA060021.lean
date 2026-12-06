@@ -10,7 +10,6 @@ module
 import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # TIDA-060021: the two stages of a fourth-order active low-pass, certified from netlist text
 
