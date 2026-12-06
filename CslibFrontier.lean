@@ -9986,6 +9986,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Li
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Restriction
 public import CslibFrontier.Computability.WordRAM.NativeDegree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.SampleRegister
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.SharpAlmanWilliamsAndKroneckerDFT
 public import CslibFrontier.Algorithms.WordRAM.Hungarian.Dual
 public import CslibFrontier.Foundations.Geometry.Polygonal.CrossingSplice
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.SignParameters
