@@ -115,7 +115,7 @@ example {σ : Type*} {b : ℕ} (μ : Randomized σ (Fin 200000) ℝ)
     (hspace : μ.SpaceLE 100000 b) :
     12 ≤ b := by
   have h := le_of_approx_freqMoment_fin_one_third (M := 200000) (N := 100000) (k := 3)
-    (ε := 1 / 10000) (by decide) (by norm_num) (by norm_num) (by decide) (by norm_num) μ hμ hspace
+    (ε := 1 / 10000) (by decide) (by norm_num) (by decide) (by norm_num) μ hμ hspace
   omega
 
 /-- Concrete `F₀` witness: `(1 ± 1/1000)`-approximating distinct elements over `Fin 200000` with
@@ -126,7 +126,7 @@ example {σ : Type*} {b : ℕ} (μ : Randomized σ (Fin 200000) ℝ)
     (hspace : μ.SpaceLE 100000 b) :
     12 ≤ b := by
   have h := inv_sq_le_of_approx_distinctElements_one_third (ε := 1 / 1000)
-    (by norm_num) (by norm_num) (by norm_num) μ hμ hspace
+    (by norm_num) (by norm_num) μ hμ hspace
   have hb : (11 : ℝ) < b := by linarith
   exact_mod_cast hb
 
@@ -138,8 +138,21 @@ example {σ : Type*} {b : ℕ} (μ : Randomized σ (Fin 200000) ℝ)
     (hspace : μ.SpaceLE 100000 b) :
     12 ≤ b := by
   have h := inv_sq_le_of_approx_freqMoment_one_third (k := 2) (by decide) (ε := 1 / 1000)
-    (by norm_num) (by norm_num) (by norm_num) μ hμ hspace
+    (by norm_num) (by norm_num) μ hμ hspace
   have hb : (11 : ℝ) < b := by linarith
   exact_mod_cast hb
+
+/-- Concrete large-`ε` (`ε = 1 > 1 / 2`) witness with no abstract hypotheses: the constant-zero
+algorithm on `Unit` state solves `(1 ± 1)`-distinct-elements over `Fin 1` in `0` bits, exercising
+`inv_sq_le_of_approx_distinctElements_one_third` without any upper bound on `ε`. -/
+example : (1 : ℝ) / (10 * (1 : ℝ) ^ 2) ≤ 7056 * (0 : ℕ) + 21313 := by
+  let A : Algorithm Unit (Fin 1) ℝ := ⟨(), fun _ _ => (), fun _ => 0⟩
+  have hsol : Randomized.Solves (PMF.pure A) (1 / 3)
+      (fun s ans => |ans - s.toFinset.card| ≤ (1 : ℝ) * s.toFinset.card) 1 :=
+    (Randomized.solves_pure A fun s _ => by simp [A, Algorithm.run]).mono (by norm_num) le_rfl
+  have hsp : Randomized.SpaceLE (PMF.pure A) (1 / 2) 0 :=
+    Randomized.spaceLE_pure ⟨fun _ => Fin.elim0, fun _ _ _ _ _ => rfl⟩
+  exact inv_sq_le_of_approx_distinctElements_one_third (ε := 1) (by norm_num) (by norm_num)
+    (PMF.pure A) hsol hsp
 
 end CslibFrontierTests.Streaming.GapHammingLowerBound

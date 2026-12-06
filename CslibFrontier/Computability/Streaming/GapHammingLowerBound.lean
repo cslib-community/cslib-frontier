@@ -19,6 +19,7 @@ import CslibFrontier.Foundations.Data.Hamming
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
@@ -65,7 +66,8 @@ Gap-Hamming Distance (`GHD_N`) reduction of Jayram, Kumar and Sivakumar
    `Cslib.Streaming.inv_sq_le_of_approx_distinctElements_one_third`, [Woodruff2004]):
    concatenating the graph streams `graphStream u ++ graphStream v` (`GraphStream.lean`) gives
    `F₀ = N + d(u, v)` and `F_k = 2 ^ k * (N - d(u, v)) + 2 * d(u, v)` for all `k`. Whenever
-   `3 * ε * N < 2 * (1 - ε) * g` (in particular `9 * ε ^ 2 * N < 1` at `g = √N`, `ε ≤ 1 / 2`),
+   `3 * ε * N < 2 * (1 - ε) * g` (in particular `9 * ε ^ 2 * N < 1` at `g = √N`, which forces
+   `ε < 1 / 3` whenever `1 ≤ N`),
    any `(1 ± ε)`-approximator for `F_k` (`k ≠ 1`) separates the two `GHD_N` regimes with constants
    independent of `k`. Embedding `Fin N × Bool ↪ Fin M` yields `1 / (10 * ε ^ 2) ≤ 7056 * b + 21313`
    whenever `1 / (5 * ε ^ 2) ≤ M`, matching the `O(ε⁻² log n)` KMV sketch
@@ -569,12 +571,6 @@ private theorem jks_single_expect {r : ℕ} (x : BitString (2 * r + 1)) (i : Fin
     field_simp [hpow]
     ring
 
-private theorem toOuterMeasure_toReal_le_of_subset {α : Type*} (q : PMF α) {s t : Set α} {c : ℝ}
-    (hst : s ⊆ t) (ht : (q.toOuterMeasure t).toReal ≤ c) :
-    (q.toOuterMeasure s).toReal ≤ c :=
-  (ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
-    (q.toOuterMeasure.mono hst)).trans ht
-
 /-- Hoeffding concentration for the `N`-coordinate JKS reduction: for every `(x, i)`, the
 probability that `hammingDist u v` fails to land in the intended `GHD_N` regime is at most
 `exp (-2 * (N * p_lo - g) ^ 2 / N)`. -/
@@ -594,10 +590,8 @@ private theorem jks_bad_prob_le {N r : ℕ} {g : ℝ} (hN : 0 < N)
   set p_lo : ℝ := 1 / (2 * Real.sqrt (2 * (2 * r + 1 : ℝ)))
   have hp : p_lo ≤ p_r := jksBias_ge r
   have hNR : (0 : ℝ) < N := Nat.cast_pos.2 hN
-  have hmargin : 0 ≤ p_lo - g / N := by
-    have : g / N ≤ p_lo :=
-      (div_le_iff₀ hNR).2 (by simpa [p_lo, div_eq_mul_inv, mul_comm] using hgap)
-    linarith
+  have hmargin : 0 ≤ p_lo - g / N :=
+    sub_nonneg.2 ((div_le_iff₀ hNR).2 (by simpa [p_lo, div_eq_mul_inv, mul_comm] using hgap))
   set γ : ℝ := p_r - g / N
   have hγ_ge : p_lo - g / N ≤ γ := by linarith
   have hγ0 : 0 ≤ γ := hmargin.trans hγ_ge
@@ -637,7 +631,8 @@ private theorem jks_bad_prob_le {N r : ℕ} {g : ℝ} (hN : 0 < N)
       (fun _ : Fin N => Probability.PMF.uniformOfFintype (BitString (2 * r + 1)))
       score hscore_Icc hγ0
     rw [Fintype.card_fin] at hhoeff
-    refine toOuterMeasure_toReal_le_of_subset q (fun Rs hRs => ?_) (hhoeff.trans hexp_le)
+    refine (Probability.PMF.toOuterMeasure_toReal_mono q fun Rs hRs => ?_).trans
+      (hhoeff.trans hexp_le)
     simp only [Set.mem_ofPred_eq, hsum_hd, hmean, hx, Bool.false_eq_true, ↓reduceIte] at hRs ⊢
     linarith
   · simp only [↓reduceIte]
@@ -645,7 +640,8 @@ private theorem jks_bad_prob_le {N r : ℕ} {g : ℝ} (hN : 0 < N)
       (fun _ : Fin N => Probability.PMF.uniformOfFintype (BitString (2 * r + 1)))
       score hscore_Icc hγ0
     rw [Fintype.card_fin] at hhoeff
-    refine toOuterMeasure_toReal_le_of_subset q (fun Rs hRs => ?_) (hhoeff.trans hexp_le)
+    refine (Probability.PMF.toOuterMeasure_toReal_mono q fun Rs hRs => ?_).trans
+      (hhoeff.trans hexp_le)
     simp only [Set.mem_ofPred_eq, hsum_hd, hmean, hx, ↓reduceIte] at hRs ⊢
     linarith
 
@@ -1025,18 +1021,20 @@ theorem solvesOneWayGapHamming_of_solves_freqMoment {σ : Type*} {N b k : ℕ} {
       (freqMoment_graphStream_sep hk hε0 hε1 hgap u v ans hans).2 hbig⟩
 
 private theorem le_of_approx_freqMoment_one_third {σ : Type*} {N b k : ℕ} {ε : ℝ}
-    (hk : k ≠ 1) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1 / 2) (hNε : 9 * ε ^ 2 * N < 1)
+    (hk : k ≠ 1) (hε0 : 0 ≤ ε) (hNε : 9 * ε ^ 2 * N < 1)
     (μ : Randomized σ (Fin N × Bool) ℝ)
     (hμ : μ.Solves (1 / 3) (fun s ans => |ans - freqMoment k s| ≤ ε * freqMoment k s) (2 * N))
     (hspace : μ.SpaceLE N b) :
     N ≤ 7056 * b + 21312 := by
   rcases Nat.eq_zero_or_pos N with rfl | hNpos
   · omega
+  have hNR : (1 : ℝ) ≤ N := Nat.one_le_cast.2 hNpos
+  have h9ε2 : 9 * ε ^ 2 < 1 := by nlinarith [sq_nonneg ε]
+  have hε_lt : ε < 1 / 3 := by nlinarith
   have hsep : 3 * ε * N < 2 * (1 - ε) * Real.sqrt N := by
-    have hNR : (0 : ℝ) < N := Nat.cast_pos.2 hNpos
     have h1 : 3 * ε * (N : ℝ) < Real.sqrt N := by
       have hsq : (3 * ε * (N : ℝ)) ^ 2 < (Real.sqrt N) ^ 2 := by
-        rw [Real.sq_sqrt hNR.le]
+        rw [Real.sq_sqrt (by linarith)]
         have : (3 * ε * (N : ℝ)) ^ 2 = (9 * ε ^ 2 * (N : ℝ)) * (N : ℝ) := by ring
         rw [this]
         nlinarith
@@ -1055,13 +1053,13 @@ private def pairBoolEmbedding {N M : ℕ} (hNM : 2 * N ≤ M) : Fin N × Bool �
     cases ba <;> cases bc <;> simp_all <;> omega
 
 /-- **Woodruff's `Ω(N)` space lower bound over `Fin M` at error `1 / 3`**
-[Woodruff2004][JayramKumarSivakumar2008]: for any `k ≠ 1`, `0 ≤ ε ≤ 1 / 2`, and `N` with
-`2 * N ≤ M` and `9 * ε ^ 2 * N < 1`, any one-pass randomized streaming algorithm over `Fin M`
-that `(1 ± ε)`-approximates `F_k` with error at most `1 / 3` on streams of length at most `2 * N`
-and uses at most `b` bits of memory on streams of length at most `N` satisfies
+[Woodruff2004][JayramKumarSivakumar2008]: for any `k ≠ 1`, `0 ≤ ε`, and `N` with `2 * N ≤ M` and
+`9 * ε ^ 2 * N < 1`, any one-pass randomized streaming algorithm over `Fin M` that
+`(1 ± ε)`-approximates `F_k` with error at most `1 / 3` on streams of length at most `2 * N` and
+uses at most `b` bits of memory on streams of length at most `N` satisfies
 `N ≤ 7056 * b + 21312`. -/
 theorem le_of_approx_freqMoment_fin_one_third {σ : Type*} {M N b k : ℕ} {ε : ℝ}
-    (hk : k ≠ 1) (hε0 : 0 ≤ ε) (hε1 : ε ≤ 1 / 2) (hNM : 2 * N ≤ M)
+    (hk : k ≠ 1) (hε0 : 0 ≤ ε) (hNM : 2 * N ≤ M)
     (hNε : 9 * ε ^ 2 * N < 1) (μ : Randomized σ (Fin M) ℝ)
     (hμ : μ.Solves (1 / 3) (fun s ans => |ans - freqMoment k s| ≤ ε * freqMoment k s) (2 * N))
     (hspace : μ.SpaceLE N b) :
@@ -1079,7 +1077,7 @@ theorem le_of_approx_freqMoment_fin_one_third {σ : Type*} {M N b k : ℕ} {ε :
   have hspace' : μ'.SpaceLE N b :=
     Randomized.SpaceLE.map_reduce [] (by simpa only [List.length_nil, Nat.zero_add] using hspace)
       e id
-  exact le_of_approx_freqMoment_one_third hk hε0 hε1 hNε μ' hμ' hspace'
+  exact le_of_approx_freqMoment_one_third hk hε0 hNε μ' hμ' hspace'
 
 private theorem inv_sq_le_of_floor_bound {M B : ℕ} {ε : ℝ}
     (hε0 : 0 < ε) (hM : 1 / (5 * ε ^ 2) ≤ (M : ℝ))
@@ -1098,34 +1096,33 @@ private theorem inv_sq_le_of_floor_bound {M B : ℕ} {ε : ℝ}
 
 /-- **Woodruff's `Ω(ε⁻²)` space lower bound for all frequency moments `F_k` (`k ≠ 1`)**
 [Woodruff2004][JayramKumarSivakumar2008]: over any universe `Fin M` of size `M ≥ 1 / (5 * ε ^ 2)`
-(`0 < ε ≤ 1 / 2`), any one-pass randomized streaming algorithm `(1 ± ε)`-approximating `F_k`
-(`k ≠ 1`) with error at most `1 / 3` on streams of length at most `M` and using at most `b` bits
-of memory on streams of length at most `M / 2` satisfies
-`1 / (10 * ε ^ 2) ≤ 7056 * b + 21313`. -/
+(`0 < ε`), any one-pass randomized streaming algorithm `(1 ± ε)`-approximating `F_k` (`k ≠ 1`) with
+error at most `1 / 3` on streams of length at most `M` and using at most `b` bits of memory on
+streams of length at most `M / 2` satisfies `1 / (10 * ε ^ 2) ≤ 7056 * b + 21313`. -/
 theorem inv_sq_le_of_approx_freqMoment_one_third {σ : Type*} {M b k : ℕ} {ε : ℝ}
-    (hk : k ≠ 1) (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 2) (hM : 1 / (5 * ε ^ 2) ≤ (M : ℝ))
+    (hk : k ≠ 1) (hε0 : 0 < ε) (hM : 1 / (5 * ε ^ 2) ≤ (M : ℝ))
     (μ : Randomized σ (Fin M) ℝ)
     (hμ : μ.Solves (1 / 3) (fun s ans => |ans - freqMoment k s| ≤ ε * freqMoment k s) M)
     (hspace : μ.SpaceLE (M / 2) b) :
     1 / (10 * ε ^ 2) ≤ 7056 * (b : ℝ) + 21313 := by
   have h := inv_sq_le_of_floor_bound hε0 hM fun N h2NM hNε =>
-    le_of_approx_freqMoment_fin_one_third hk hε0.le hε1 h2NM hNε μ
+    le_of_approx_freqMoment_fin_one_third hk hε0.le h2NM hNε μ
       (hμ.mono le_rfl h2NM) (hspace.mono (by omega))
   cast_linarith [h]
 
 /-- **Woodruff's `Ω(ε⁻²)` space lower bound for distinct elements (`F₀`)**
 [Woodruff2004][JayramKumarSivakumar2008]: stated directly in terms of `s.toFinset.card`. Over any
-universe `Fin M` of size `M ≥ 1 / (5 * ε ^ 2)` (`0 < ε ≤ 1 / 2`), any one-pass randomized
-streaming algorithm `(1 ± ε)`-approximating the number of distinct elements `s.toFinset.card` with
-error at most `1 / 3` on streams of length at most `M` and using at most `b` bits of memory on
-streams of length at most `M / 2` satisfies `1 / (10 * ε ^ 2) ≤ 7056 * b + 21313`. -/
+universe `Fin M` of size `M ≥ 1 / (5 * ε ^ 2)` (`0 < ε`), any one-pass randomized streaming
+algorithm `(1 ± ε)`-approximating the number of distinct elements `s.toFinset.card` with error at
+most `1 / 3` on streams of length at most `M` and using at most `b` bits of memory on streams of
+length at most `M / 2` satisfies `1 / (10 * ε ^ 2) ≤ 7056 * b + 21313`. -/
 theorem inv_sq_le_of_approx_distinctElements_one_third {σ : Type*} {M b : ℕ} {ε : ℝ}
-    (hε0 : 0 < ε) (hε1 : ε ≤ 1 / 2) (hM : 1 / (5 * ε ^ 2) ≤ (M : ℝ))
+    (hε0 : 0 < ε) (hM : 1 / (5 * ε ^ 2) ≤ (M : ℝ))
     (μ : Randomized σ (Fin M) ℝ)
     (hμ : μ.Solves (1 / 3) (fun s ans => |ans - s.toFinset.card| ≤ ε * s.toFinset.card) M)
     (hspace : μ.SpaceLE (M / 2) b) :
     1 / (10 * ε ^ 2) ≤ 7056 * (b : ℝ) + 21313 :=
-  inv_sq_le_of_approx_freqMoment_one_third (k := 0) (by decide) hε0 hε1 hM μ
+  inv_sq_le_of_approx_freqMoment_one_third (k := 0) (by decide) hε0 hM μ
     (by simpa only [freqMoment_zero] using hμ) hspace
 
 end Cslib.Streaming
