@@ -24,7 +24,6 @@ register_result "statistical-difference-promise-am-and-hierarchy-collapse" where
       locator := "MIT PhD thesis (1999), Ch. 3 §3.1, pp. 34–35; Ch. 4 §4.2, pp. 69–70" }
   ]
   theorems := [
-    Cslib.Complexity.mem_PromiseAM_of_polyTimeReducible,
     Cslib.Complexity.PromiseBPP_subset_PromiseReducibleToSD,
     Cslib.Complexity.BPP_subset_ReducibleToSD,
     Cslib.Complexity.PromiseReducibleToSD_subset_PromiseAM,
@@ -42,10 +41,11 @@ register_result "statistical-difference-promise-am-and-hierarchy-collapse" where
   scope := "Intermediate steps for the polynomial-time downward closure PromiseReducibleToSD / \
     ReducibleToSD of StatisticalDifference (2 / 3) (1 / 3) (not interactive PromiseSZK / SZK, \
     whose interactive definition and Sahai–Vadhan completeness equivalence remain open under \
-    #3205). Defines PromiseAM (closed under polynomial-time promise reductions), proves \
-    PromiseBPP ⊆ PromiseReducibleToSD via uniform De Morgan circuit compilation and prefix \
-    hardwiring, proves PromiseReducibleToSD ⊆ PromiseAM (hence StatisticalDifference (2 / 3) \
-    (1 / 3) ∈ PromiseAM) via off-promise tableau-circuit extension, and composes \
+    #3205). Uses PromiseAM (defined and shown closed under promise reductions in \
+    Classes/ArthurMerlin.lean), proves PromiseBPP ⊆ PromiseReducibleToSD via uniform De Morgan \
+    circuit-family compilation (CircuitValue.exists_uniformCircuitFamily), proves \
+    PromiseReducibleToSD ⊆ PromiseAM (hence StatisticalDifference (2 / 3) (1 / 3) ∈ PromiseAM) \
+    via off-promise verifier extension (ComputableInPolyTime.exists_bool_extension), and composes \
     reducibleToSD_subset_AM with Babai–Moran and Boppana–Håstad–Zachos to obtain ReducibleToSD \
     ⊆ Π₂ ∩ PSPACE and coNP ⊆ ReducibleToSD → PH = Σ₂ = AM (historically crediting Fortnow 1989, \
     Sahai–Vadhan 2003, Boppana–Håstad–Zachos 1987, and Babai–Moran 1988, which remain \
