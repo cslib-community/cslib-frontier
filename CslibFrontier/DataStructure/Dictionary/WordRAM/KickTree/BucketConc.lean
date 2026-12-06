@@ -14,8 +14,8 @@ import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Foundations.Data.Nat.PowClog
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
+import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.EventBind
-import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
@@ -43,32 +43,18 @@ adaptations toward #5186 rather than verbatim transcriptions of standalone paper
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktCapKick`, `bktTableExp`, `bktTableCells`:
   per-bucket router capacity `4 * Dynamic.logLogFactor n_max + 4` and power-of-two salted
   mini-table cell count `2 ^ (3 * ⌈log₂ (max m 2)⌉ + 2)`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cLoc01Seed`, `inPre01Seed`:
-  `(Seed 0, Seed 1)` coordinate maps determining the `Seed 2` pre-whitening input word.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sPrefLoad`, `bktCubeSum`, `facBktOverflowCount`:
   per-bucket `sPref` key counts, total multi-item mini-table cell allocation across Zone 1, and
   per-facility overflow counts above `bktCapKick n_max`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktTableCells_bounds`,
-  `bktTableCells_le_choose`: cubic mini-table sizing `4 * m ^ 3 ≤ bktTableCells m ≤ 32 * m ^ 3`
-  (for every `1 ≤ m`) and falling-moment upper bound `192 * m.choose 3 + 256 * m.choose 2`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.scale_pow_le_nMax`: large-regime scale bound
-  `(slabScale n_max) ^ r ≤ n_max` (`r ≤ 2560`).
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.inPre01Seed_disj_and_inj`,
-  `sPrefLoad_intraNREquiv_eq`: cross-cubby disjointness and intra-fiber `uSlot`-injectivity of
-  `inPre01Seed`, and pre-permutation characterization of `sPrefLoad` along `intraNREquiv`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktTableCells_bounds`: cubic mini-table sizing
+  `4 * m ^ 3 ≤ bktTableCells m ≤ 32 * m ^ 3` (for every `1 ≤ m`).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.toOuterMeasure_bktCubeSum_gt_le`,
   `toOuterMeasure_facBktOverflow_gt_le`: conditioned `Seed 2` high-probability bounds
   `bktCubeSum ≤ 256 * n_max` and `∀ f, facBktOverflowCount ≤ (slabScale n_max) ^ 10`, each holding
   outside probability `1 / (64 * n_max ^ (SuccinctWhp.cEff c + 3))`.
-
-## Interface lemmas
-
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.map_fin_uniformOfFintype_kickSeedPrefix`:
-  general injective coordinate projection for `KickSeedPrefix`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.inPre01Seed_lt`: range bound for `inPre01Seed`.
 
 ## References
 
@@ -141,9 +127,7 @@ private theorem pow_three_le_choose : ∀ m : ℕ, 2 ≤ m → m ^ 3 ≤ 6 * m.c
       rfl
     nlinarith
 
-/-- Cubic bucket-table cell count bound in falling binomial moments:
-`(if 2 ≤ m then bktTableCells m else 0) ≤ 192 * m.choose 3 + 256 * m.choose 2`. -/
-theorem bktTableCells_le_choose (m : ℕ) :
+private theorem bktTableCells_le_choose (m : ℕ) :
     (if 2 ≤ m then bktTableCells m else 0) ≤ 192 * m.choose 3 + 256 * m.choose 2 := by
   split_ifs with hm
   · calc bktTableCells m ≤ 32 * m ^ 3 := (bktTableCells_bounds (by omega)).2
@@ -152,8 +136,7 @@ theorem bktTableCells_le_choose (m : ℕ) :
       _ = 192 * m.choose 3 + 256 * m.choose 2 := by ring
   · exact Nat.zero_le _
 
-/-- Whenever `kickThreshold c ≤ n_max` and `r ≤ 2560`, `(slabScale n_max) ^ r ≤ n_max`. -/
-theorem scale_pow_le_nMax {c n_max r : ℕ} (hth : kickThreshold c ≤ n_max) (hr : r ≤ 2560) :
+private theorem scale_pow_le_nMax {c n_max r : ℕ} (hth : kickThreshold c ≤ n_max) (hr : r ≤ 2560) :
     (slabScale n_max) ^ r ≤ n_max := by
   have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
   have h640 := mul_logLogFactor_le_bCharWhp hth
@@ -170,13 +153,6 @@ theorem scale_pow_le_nMax {c n_max r : ℕ} (hth : kickThreshold c ≤ n_max) (h
     _ ≤ n_max := Nat.pow_log_le_self 2 hn0
 
 /-! ## Section 2: Coordinate projections for `KickSeedPrefix` -/
-
-/-- Projecting `PMF.uniformOfFintype (KickSeedPrefix c U n_max k)` along any injective tuple
-`idxs : Fin m ↪ Fin k` yields `PMF.uniformOfFintype (KickSeedPrefix c U n_max m)`. -/
-theorem map_fin_uniformOfFintype_kickSeedPrefix (c U n_max k m : ℕ) (idxs : Fin m ↪ Fin k) :
-    (PMF.uniformOfFintype (KickSeedPrefix c U n_max k)).map (fun θ j => θ (idxs j)) =
-      PMF.uniformOfFintype (KickSeedPrefix c U n_max m) :=
-  Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding idxs
 
 private theorem map_triple_uniformOfFintype_kickSeedPrefix (c U n_max : ℕ) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).map (fun θ => ((θ 0, θ 1), θ 2)) =
@@ -196,13 +172,13 @@ private theorem map_triple_uniformOfFintype_kickSeedPrefix (c U n_max : ℕ) :
       right_inv := fun ⟨⟨_, _⟩, _⟩ => rfl }
   have hcomp : (fun θ : KickSeedPrefix c U n_max 32 => ((θ 0, θ 1), θ 2)) =
       e ∘ (fun θ j => θ (idxs j)) := rfl
-  rw [hcomp, ← PMF.map_comp, map_fin_uniformOfFintype_kickSeedPrefix c U n_max 32 3 idxs,
+  rw [hcomp, ← PMF.map_comp,
+    Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding idxs,
     PMF.uniformOfFintype_map_equiv e]
 
 /-! ## Section 3: Two-seed coordinate maps and `sPrefLoad` pre-permutation identity -/
 
-/-- Two-seed (`Seeds 0, 1`) local cubby assignment of `u`. -/
-@[expose] def cLoc01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+private def cLoc01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) : ℕ :=
   let inCub :=
     facOfSeed0 hs5 s0 u |||
@@ -228,8 +204,7 @@ private theorem cLoc01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max
     cLoc01Seed hs5 s0 s1 u < 2 ^ (cubbyExp n_max + 1) :=
   (Nat.mod_lt _ (Nat.zero_lt_of_lt (cubbiesPerFac_bounds hth))).trans (cubbiesPerFac_lt n_max)
 
-/-- Pre-whitening `Seed 2` input word determined by `(s0, s1)` and `u`. -/
-@[expose] def inPre01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
+private def inPre01Seed {c U n_max : ℕ} (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) : ℕ :=
   (facOfSeed0 hs5 s0 u ||| (cLoc01Seed hs5 s0 s1 u <<< SuccinctWhp.bWhp n_max)) |||
     ((((u.val >>> SuccinctWhp.bWhp n_max) &&& (cubbySize n_max - 1)) / cubbiesPerFac n_max) <<<
@@ -255,8 +230,7 @@ private theorem pfx01_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     ((Nat.shiftLeft_lt (cLoc01Seed_lt hth hs5 s0 s1 u)).trans_le
       (Nat.pow_le_pow_right two_pos (by omega)))
 
-/-- Range bound `inPre01Seed hs5 s0 s1 u < 2 ^ SuccinctWhp.w0Whp U`. -/
-theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max) (hnU : n_max ≤ U)
+private theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max) (hnU : n_max ≤ U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
     inPre01Seed hs5 s0 s1 u < 2 ^ SuccinctWhp.w0Whp U := by
   have h640 := mul_logLogFactor_le_bCharWhp hth
@@ -444,8 +418,7 @@ private theorem inPre01Seed_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_m
   simp only [h1, h2] at hfac hcl hbw hsp hq
   congr
 
-/-- Cross-cubby disjointness and intra-fiber `uSlot`-injectivity of `inPre01Seed`. -/
-theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+private theorem inPre01Seed_disj_and_inj {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hnU : n_max ≤ U) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (s0 s1 : SingleKickSeed c U n_max) :
     (∀ u₁ u₂ : Fin U,
@@ -550,8 +523,7 @@ private theorem encodeKey_sPref_iff {c U n_max : ℕ} (hth : kickThreshold c ≤
   exact ⟨fun hsp => congrArg Fin.val ((intraNREquiv c U n_max θ pfx).injective (Fin.ext hsp)),
     fun hxor => congrArg (fun x => (intraNREquiv c U n_max θ pfx x).val) (Fin.ext hxor)⟩
 
-/-- Pre-permutation characterization of `sPrefLoad` along `intraNREquiv`. -/
-theorem sPrefLoad_intraNREquiv_eq {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
+private theorem sPrefLoad_intraNREquiv_eq {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (hnU : n_max ≤ U) (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max)
     (θ : KickSeedPrefix c U n_max 32) (Z : Finset (Fin U))
     (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max))
@@ -1410,6 +1382,17 @@ private def maskSaltedSeed2 {c U n_max : ℕ} (s2 : SingleKickSeed c U n_max)
       (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) s2
       (⟨0, Nat.two_pow_pos _⟩, x)).val &&& (cubbySize n_max - 1),
     Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)⟩
+
+private theorem isKWiseIndependentHash_mask_le {ι X : Type*} [Fintype ι]
+    {b sOut k : ℕ} (hle : sOut ≤ b) {H : ι → X → Fin (2 ^ b)}
+    (hh : IsKWiseIndependentHash k H) :
+    IsKWiseIndependentHash k (fun t x =>
+      (⟨(H t x).val &&& (2 ^ sOut - 1),
+        Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos sOut) Nat.one_pos)⟩ :
+        Fin (2 ^ sOut))) := by
+  convert hh.mod_two_pow hle using 1
+  funext t x
+  exact Fin.ext (Nat.and_two_pow_sub_one_eq_mod (H t x).val sOut)
 
 private theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
     (hth : kickThreshold c ≤ n_max) (hnU : n_max ≤ U)

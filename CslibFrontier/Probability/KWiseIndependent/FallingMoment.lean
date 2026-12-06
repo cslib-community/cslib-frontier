@@ -10,15 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.KWiseIndependent.Restriction
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
-import Mathlib.Data.Nat.Bitwise
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Falling-Moment Tail Bounds and Low-Bit Masking for `k`-Wise Independent Hash Families
+# Falling-Moment Tail Bounds for `k`-Wise Independent Hash Families
 
 For an `r`-wise independent hash family `H : ι → X → Y`
 (`Cslib.Probability.IsKWiseIndependentHash`) and hit predicates `P z : Y → Prop` over `z ∈ R`
@@ -30,18 +28,12 @@ symmetric-polynomial tail bound
 `(r! : ℝ) * dens {t | r ≤ #{z ∈ R | P z (H t z)}} ≤ μ ^ r` (`dens_card_hit_ge_le`;
 cf. [SchmidtSiegelSrinivasan1995]).
 
-This module also provides `isKWiseIndependentHash_mask_le`, showing that masking a `Fin (2 ^ b)`-
-valued `k`-wise independent hash family to its low `sOut ≤ b` bits via `&&& (2 ^ sOut - 1)`
-preserves `k`-wise independence.
-
 ## Main results
 
 * `Cslib.Probability.expect_choose_hit_le`: falling-moment binomial expectation bound
   `(r! : ℝ) * 𝔼 t, (#{z ∈ R | P z (H t z)}).choose r ≤ μ ^ r`.
 * `Cslib.Probability.dens_card_hit_ge_le`: `r`-hit tail density bound
   `(r! : ℝ) * dens {t | r ≤ #{z ∈ R | P z (H t z)}} ≤ μ ^ r`.
-* `Cslib.Probability.isKWiseIndependentHash_mask_le`: low-bit masking of a `Fin (2 ^ b)`-valued
-  `k`-wise independent hash family to `sOut ≤ b` bits preserves `k`-wise independence.
 
 ## References
 
@@ -178,18 +170,5 @@ theorem dens_card_hit_ge_le {ι X Y : Type*} [Fintype ι] [Fintype Y] [Decidable
     · positivity
   exact (mul_le_mul_of_nonneg_left hle (Nat.cast_nonneg _)).trans
     (expect_choose_hit_le hh R P hmean)
-
-/-- Low-bit masking of a `k`-wise independent `Fin (2 ^ b)`-valued hash family to `sOut ≤ b` bits
-preserves `k`-wise independence. -/
-theorem isKWiseIndependentHash_mask_le {ι X : Type*} [Fintype ι]
-    {b sOut k : ℕ} (hle : sOut ≤ b) {H : ι → X → Fin (2 ^ b)}
-    (hh : IsKWiseIndependentHash k H) :
-    IsKWiseIndependentHash k (fun t x =>
-      (⟨(H t x).val &&& (2 ^ sOut - 1),
-        Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos sOut) Nat.one_pos)⟩ :
-        Fin (2 ^ sOut))) := by
-  convert hh.mod_two_pow hle using 1
-  funext t x
-  exact Fin.ext (Nat.and_two_pow_sub_one_eq_mod (H t x).val sOut)
 
 end Cslib.Probability

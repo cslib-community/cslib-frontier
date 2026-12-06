@@ -20,19 +20,16 @@ Plain-import (`public import`, no `import all`) tests exercising
 1. Concrete evaluations of `bktCapKick`, `bktTableExp`, `bktTableCells` across `m ∈ {0, 1, 2, 3, 5}`
    (including the tight `m = 1` boundary equality `bktTableCells 1 = 32 * 1 ^ 3` and `m = 0`
    failure `¬ (bktTableCells 0 ≤ 32 * 0 ^ 3)`) and capacities `n_max ∈ {16, 256}`.
-2. Concrete evaluations of `facOfSeed0`, `cLoc01Seed`, `inPre01Seed`, `sPrefLoad`, `bktCubeSum`, and
-   `facBktOverflowCount` under all-zero seeds in both zero/passing and strictly positive/failing
-   regimes:
-   - Single-item buckets (`S1 = {0, 1}`): `sPrefLoad = 1`, `bktCubeSum = 0`,
-     `facBktOverflowCount = 0`.
-   - Colliding 2-item bucket (`S2 = {0, testN}`): `facOfSeed0 = 0`, `cLoc01Seed = 0`, distinct
-     `inPre01Seed` (`0 < inPre01Seed uQ1`), `sPrefLoad = 2`, `bktCubeSum = 32 > 0`, and
+2. Concrete evaluations of `facOfSeed0`, `sPrefLoad`, `bktCubeSum`, and `facBktOverflowCount`
+   under all-zero seeds in zero/passing, colliding 2-item, and overflowing regimes:
+   - Single-item buckets (`S1 = {0, 1}`): distinct `facOfSeed0` (`0` vs `1`), `sPrefLoad = 1`,
+     `bktCubeSum = 0`, `facBktOverflowCount = 0`.
+   - Colliding 2-item bucket (`S2 = {0, testN}`): `sPrefLoad = 2`, `bktCubeSum = 32 > 0`, and
      `facBktOverflowCount = 0`.
    - Overflowing `(bktCapKick testN + 1)`-item bucket: `sPrefLoad = bktCapKick testN + 1`,
      `facBktOverflowCount = bktCapKick testN + 1 > 0`, and
      `bktCubeSum = bktTableCells (bktCapKick testN + 1) > 0`.
-3. Concrete large-regime cross-facility `inPre01Seed` disjointness (`u0` vs `u1`) and nontrivial
-   (`< 1`) tail bounds for `toOuterMeasure_bktCubeSum_gt_le` and
+3. Concrete large-regime nontrivial (`< 1`) tail bounds for `toOuterMeasure_bktCubeSum_gt_le` and
    `toOuterMeasure_facBktOverflow_gt_le`.
 -/
 
@@ -184,30 +181,16 @@ private theorem mul_testN_shifts (q : ℕ) :
 private theorem coords_mul_testN {U q : ℕ} (hq : q * testN < U) :
     let u : Fin U := ⟨q * testN, hq⟩
     facOfSeed0 testN_hs5 (zeroSeedAt U) u = 0 ∧
-    cLoc01Seed testN_hs5 (zeroSeedAt U) (zeroSeedAt U) u = 0 ∧
-    inPre01Seed testN_hs5 (zeroSeedAt U) (zeroSeedAt U) u =
-      q <<< (SuccinctWhp.bWhp testN + cubbyExp testN + 2) ∧
     (encodeKey 0 U testN (zeroThetaAt U) u).fac = 0 ∧
     (encodeKey 0 U testN (zeroThetaAt U) u).cLocal = 0 ∧
     (encodeKey 0 U testN (zeroThetaAt U) u).sPref =
       (intraNREquiv 0 U testN (zeroThetaAt U) 0 ⟨0, Nat.two_pow_pos _⟩).val := by
   intro u
-  have ⟨h1, h2, h3, hr3⟩ := mul_testN_shifts q
+  have ⟨h1, h2, h3, _⟩ := mul_testN_shifts q
   have hfac0 : facOfSeed0 testN_hs5 (zeroSeedAt U) u = 0 := by
     unfold facOfSeed0
     dsimp only [u]
     rw [h1, evalMultiLimb_zeroSeedAt, Nat.xor_zero]
-  have hcLoc0 : cLoc01Seed testN_hs5 (zeroSeedAt U) (zeroSeedAt U) u = 0 := by
-    unfold cLoc01Seed
-    dsimp only
-    rw [h2, evalSalted_zeroSeedAt, Nat.zero_mod, Nat.add_zero, Nat.zero_mod]
-  have hinPre : inPre01Seed testN_hs5 (zeroSeedAt U) (zeroSeedAt U) u =
-      q <<< (SuccinctWhp.bWhp testN + cubbyExp testN + 2) := by
-    unfold inPre01Seed
-    rw [hfac0, hcLoc0]
-    dsimp only [u]
-    rw [h2, hr3]
-    simp only [Nat.zero_div, Nat.zero_shiftLeft, Nat.zero_or]
   have henc_fac : (encodeKey 0 U testN (zeroThetaAt U) u).fac = 0 := by
     unfold encodeKey
     dsimp only
@@ -223,7 +206,7 @@ private theorem coords_mul_testN {U q : ℕ} (hq : q * testN < U) :
     dsimp only [u]
     simp only [h1, h2, h3, evalFacSeed_zeroThetaAt, evalSingleSeed_zeroThetaAt, Nat.xor_zero,
       Nat.zero_mod, Nat.add_zero, Nat.zero_shiftLeft, Nat.zero_or]
-  exact ⟨hfac0, hcLoc0, hinPre, henc_fac, henc_cl, henc_sp⟩
+  exact ⟨hfac0, henc_fac, henc_cl, henc_sp⟩
 
 private theorem ite_triple_eq_val {α β γ : Type*} [DecidableEq α] [DecidableEq β]
     [DecidableEq γ] (a0 : α) (b0 : β) (c0 : γ) (v : ℕ) :
@@ -273,53 +256,72 @@ theorem test_bktCap_and_bktTableCells_concrete :
     bktTableExp 5 = 11 ∧ bktTableCells 5 = 2048 := by
   decide
 
-/-- Concrete evaluations of `facOfSeed0`, `cLoc01Seed`, `inPre01Seed`, `sPrefLoad`,
-`bktCubeSum`, and `facBktOverflowCount` on both single-item (zero cube-sum / zero overflow) and
-colliding 2-item (`bktCubeSum = 32 > 0`) key sets under `zeroTheta`. -/
-theorem test_seed01_and_bktCubeSum_concrete :
+private theorem sPrefLoad_collidingSet_eq {U m : ℕ} (hm : ∀ i : Fin m, i.val * testN < U) :
+    let toKey : Fin m → Fin U := fun i => ⟨i.val * testN, hm i⟩
+    let S : Finset (Fin U) := Finset.univ.image toKey
+    let f0 : Fin (SuccinctWhp.numBucketsWhp testN) := ⟨0, Nat.two_pow_pos _⟩
+    let cl0 : Fin (cubbiesPerFac testN) := ⟨0, cubbiesPerFac_testN_pos⟩
+    let r0 : Fin (cubbySize testN) :=
+      intraNREquiv 0 U testN (zeroThetaAt U) 0 ⟨0, Nat.two_pow_pos _⟩
+    ∀ f cl r,
+      sPrefLoad 0 U testN (zeroThetaAt U) S f cl r =
+        if f = f0 ∧ cl = cl0 ∧ r = r0 then m else 0 := by
+  intro toKey S f0 cl0 r0 f cl r
+  have htestN_pos : 0 < testN := Nat.two_pow_pos _
+  have hcard : #S = m := by
+    rw [Finset.card_image_of_injective _ fun i j hij => Fin.ext (by
+      have hv := congrArg Fin.val hij
+      dsimp only [toKey] at hv
+      exact Nat.eq_of_mul_eq_mul_right htestN_pos hv), Finset.card_univ, Fintype.card_fin]
+  have hall (u : Fin U) (hu : u ∈ S) :
+      (encodeKey 0 U testN (zeroThetaAt U) u).fac = f0.val ∧
+      (encodeKey 0 U testN (zeroThetaAt U) u).cLocal = cl0.val ∧
+      (encodeKey 0 U testN (zeroThetaAt U) u).sPref = r0.val := by
+    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hu
+    have hc := coords_mul_testN (U := U) (q := i.val) (hm i)
+    exact ⟨hc.2.1, hc.2.2.1, hc.2.2.2⟩
+  unfold sPrefLoad
+  split_ifs with hmatch
+  · obtain ⟨rfl, rfl, rfl⟩ := hmatch
+    rw [Finset.filter_true_of_mem hall, hcard]
+  · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
+    intro u hu ⟨hf, hcl, hsp⟩
+    obtain ⟨hf0, hcl0, hsp0⟩ := hall u hu
+    exact hmatch ⟨Fin.ext (hf0.symm.trans hf).symm, Fin.ext (hcl0.symm.trans hcl).symm,
+      Fin.ext (hsp0.symm.trans hsp).symm⟩
+
+/-- Concrete evaluations of `facOfSeed0`, `sPrefLoad`, `bktCubeSum`, and `facBktOverflowCount` on
+a single-item-per-bucket pair `{0, 1}` under `zeroTheta`: distinct facilities (`0` vs `1`), unit
+load, zero `bktCubeSum`, and zero `facBktOverflowCount`. -/
+theorem test_sPrefLoad_singleItem_concrete :
     let u0 : Fin testU := ⟨0 * testN, mul_lt_testU (by decide)⟩
     let u1 : Fin testU := ⟨1, one_lt_testU⟩
-    let uQ1 : Fin testU := ⟨1 * testN, mul_lt_testU (by decide)⟩
     let S1 : Finset (Fin testU) := {u0, u1}
-    let S2 : Finset (Fin testU) := {u0, uQ1}
     let f0 : Fin (SuccinctWhp.numBucketsWhp testN) := ⟨0, Nat.two_pow_pos _⟩
     let cl0 : Fin (cubbiesPerFac testN) := ⟨0, cubbiesPerFac_testN_pos⟩
     let r0 : Fin (cubbySize testN) :=
       intraNREquiv 0 testU testN zeroTheta 0 ⟨0, Nat.two_pow_pos _⟩
     facOfSeed0 testN_hs5 zeroSeed u0 = 0 ∧
     facOfSeed0 testN_hs5 zeroSeed u1 = 1 ∧
-    facOfSeed0 testN_hs5 zeroSeed uQ1 = 0 ∧
-    cLoc01Seed testN_hs5 zeroSeed zeroSeed u0 = 0 ∧
-    cLoc01Seed testN_hs5 zeroSeed zeroSeed uQ1 = 0 ∧
-    inPre01Seed testN_hs5 zeroSeed zeroSeed u0 = 0 ∧
-    0 < inPre01Seed testN_hs5 zeroSeed zeroSeed uQ1 ∧
     sPrefLoad 0 testU testN zeroTheta S1 f0 cl0 r0 = 1 ∧
     bktCubeSum 0 testU testN zeroTheta S1 = 0 ∧
-    facBktOverflowCount 0 testU testN zeroTheta S1 f0 = 0 ∧
-    sPrefLoad 0 testU testN zeroTheta S2 f0 cl0 r0 = 2 ∧
-    bktCubeSum 0 testU testN zeroTheta S2 = 32 ∧
-    facBktOverflowCount 0 testU testN zeroTheta S2 f0 = 0 := by
-  intro u0 u1 uQ1 S1 S2 f0 cl0 r0
-  have htestN_pos : 0 < testN := Nat.two_pow_pos _
+    facBktOverflowCount 0 testU testN zeroTheta S1 f0 = 0 := by
+  intro u0 u1 S1 f0 cl0 r0
   have hc0 := coords_mul_testN (U := testU) (q := 0) (mul_lt_testU (by decide))
-  have hcQ1 := coords_mul_testN (U := testU) (q := 1) (mul_lt_testU (by decide))
+  have h1_lt : 1 < 2 ^ SuccinctWhp.bWhp testN :=
+    (by decide : 1 < 2 ^ 1).trans_le (Nat.pow_le_pow_right two_pos testN_bits_split.2)
   have hfac1 : facOfSeed0 testN_hs5 zeroSeed u1 = 1 := by
     unfold facOfSeed0
     dsimp only [u1]
     rw [show zeroSeed = zeroSeedAt testU from rfl, evalMultiLimb_zeroSeedAt, Nat.xor_zero,
-      Nat.and_two_pow_sub_one_eq_mod,
-      Nat.mod_eq_of_lt ((by decide : 1 < 2 ^ 1).trans_le
-        (Nat.pow_le_pow_right two_pos testN_bits_split.2))]
+      Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt h1_lt]
   have henc_fac1 : (encodeKey 0 testU testN zeroTheta u1).fac = 1 := by
     unfold encodeKey
     dsimp only
     rw [show zeroTheta = zeroThetaAt testU from rfl, evalFacSeed_zeroThetaAt, Nat.xor_zero,
-      Nat.and_two_pow_sub_one_eq_mod,
-      Nat.mod_eq_of_lt ((by decide : 1 < 2 ^ 1).trans_le
-        (Nat.pow_le_pow_right two_pos testN_bits_split.2))]
+      Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt h1_lt]
   have hS1_load (f : Fin (SuccinctWhp.numBucketsWhp testN)) (cl : Fin (cubbiesPerFac testN))
-      (r : Fin (cubbySize testN)) :
-      sPrefLoad 0 testU testN zeroTheta S1 f cl r ≤ 1 := by
+      (r : Fin (cubbySize testN)) : sPrefLoad 0 testU testN zeroTheta S1 f cl r ≤ 1 := by
     unfold sPrefLoad
     refine Finset.card_le_one.mpr fun a ha b hb => ?_
     obtain ⟨haS, haf, _, _⟩ := Finset.mem_filter.mp ha
@@ -328,10 +330,10 @@ theorem test_seed01_and_bktCubeSum_concrete :
       rcases Finset.mem_insert.mp hbS with rfl | hb1
     · rfl
     · rw [Finset.mem_singleton.mp hb1, henc_fac1] at hbf
-      rw [show zeroTheta = zeroThetaAt testU from rfl, hc0.2.2.2.1] at haf
+      rw [show zeroTheta = zeroThetaAt testU from rfl, hc0.2.1] at haf
       omega
     · rw [Finset.mem_singleton.mp ha1, henc_fac1] at haf
-      rw [show zeroTheta = zeroThetaAt testU from rfl, hc0.2.2.2.1] at hbf
+      rw [show zeroTheta = zeroThetaAt testU from rfl, hc0.2.1] at hbf
       omega
     · rw [Finset.mem_singleton.mp ha1, Finset.mem_singleton.mp hb1]
   have hS1_0 : sPrefLoad 0 testU testN zeroTheta S1 f0 cl0 r0 = 1 := by
@@ -347,50 +349,9 @@ theorem test_seed01_and_bktCubeSum_concrete :
         · rw [henc_fac1] at hf
           omega
       · rintro rfl
-        exact ⟨Or.inl rfl, hc0.2.2.2.1, hc0.2.2.2.2.1, hc0.2.2.2.2.2⟩
+        exact ⟨Or.inl rfl, hc0.2.1, hc0.2.2.1, hc0.2.2.2⟩
     rw [hfilt, Finset.card_singleton]
-  have hS2_eq (f : Fin (SuccinctWhp.numBucketsWhp testN)) (cl : Fin (cubbiesPerFac testN))
-      (r : Fin (cubbySize testN)) :
-      sPrefLoad 0 testU testN zeroTheta S2 f cl r =
-        if f = f0 ∧ cl = cl0 ∧ r = r0 then 2 else 0 := by
-    have hne : u0 ≠ uQ1 := fun h => by
-      have hv := congrArg Fin.val h
-      dsimp only [u0, uQ1] at hv
-      omega
-    unfold sPrefLoad
-    split_ifs with hmatch
-    · obtain ⟨rfl, rfl, rfl⟩ := hmatch
-      have hfilt : {u ∈ S2 | (encodeKey 0 testU testN zeroTheta u).fac = f0.val ∧
-          (encodeKey 0 testU testN zeroTheta u).cLocal = cl0.val ∧
-          (encodeKey 0 testU testN zeroTheta u).sPref = r0.val} = S2 :=
-        Finset.filter_true_of_mem fun u hu => by
-          rcases Finset.mem_insert.mp hu with rfl | hu1
-          · exact ⟨hc0.2.2.2.1, hc0.2.2.2.2.1, hc0.2.2.2.2.2⟩
-          · rw [Finset.mem_singleton.mp hu1]
-            exact ⟨hcQ1.2.2.2.1, hcQ1.2.2.2.2.1, hcQ1.2.2.2.2.2⟩
-      rw [hfilt, Finset.card_pair hne]
-    · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-      intro u hu ⟨hf, hcl, hsp⟩
-      apply hmatch
-      rcases Finset.mem_insert.mp hu with rfl | hu1
-      · exact ⟨Fin.ext (hc0.2.2.2.1.symm.trans hf).symm,
-          Fin.ext (hc0.2.2.2.2.1.symm.trans hcl).symm,
-          Fin.ext (hc0.2.2.2.2.2.symm.trans hsp).symm⟩
-      · rw [Finset.mem_singleton.mp hu1] at hf hcl hsp
-        exact ⟨Fin.ext (hcQ1.2.2.2.1.symm.trans hf).symm,
-          Fin.ext (hcQ1.2.2.2.2.1.symm.trans hcl).symm,
-          Fin.ext (hcQ1.2.2.2.2.2.symm.trans hsp).symm⟩
-  have hcap2 : 2 ≤ bktCapKick testN := two_le_bktCapKick_testN
-  have hS2_0 : sPrefLoad 0 testU testN zeroTheta S2 f0 cl0 r0 = 2 :=
-    (hS2_eq f0 cl0 r0).trans (ite_triple_eq_val f0 cl0 r0 2)
-  have hS2_ne (f : Fin (SuccinctWhp.numBucketsWhp testN)) (cl : Fin (cubbiesPerFac testN))
-      (r : Fin (cubbySize testN)) (hne : f ≠ f0 ∨ cl ≠ cl0 ∨ r ≠ r0) :
-      sPrefLoad 0 testU testN zeroTheta S2 f cl r = 0 :=
-    (hS2_eq f cl r).trans (ite_triple_eq_zero_of_ne hne)
-  refine ⟨hc0.1, hfac1, hcQ1.1, hc0.2.1, hcQ1.2.1, ?_, ?_, hS1_0, ?_, ?_, hS2_0, ?_, ?_⟩
-  · rw [show zeroSeed = zeroSeedAt testU from rfl, hc0.2.2.1, Nat.zero_shiftLeft]
-  · rw [show zeroSeed = zeroSeedAt testU from rfl, hcQ1.2.2.1, Nat.shiftLeft_eq, one_mul]
-    exact Nat.two_pow_pos _
+  refine ⟨hc0.1, hfac1, hS1_0, ?_, ?_⟩
   · unfold bktCubeSum
     refine Finset.sum_eq_zero fun f _ => Finset.sum_eq_zero fun cl _ =>
       Finset.sum_eq_zero fun r _ => ?_
@@ -399,7 +360,33 @@ theorem test_seed01_and_bktCubeSum_concrete :
   · unfold facBktOverflowCount
     refine Finset.sum_eq_zero fun cl _ => Finset.sum_eq_zero fun r _ => ?_
     have hle := hS1_load f0 cl r
+    have hcap2 := two_le_bktCapKick_testN
     split_ifs <;> omega
+
+/-- Concrete evaluations on the colliding 2-item set `{i * testN | i < 2}` under `zeroTheta`:
+`sPrefLoad = 2`, `bktCubeSum = 32 > 0`, and `facBktOverflowCount = 0`. -/
+theorem test_bktCubeSum_colliding_pair_concrete :
+    let S2 : Finset (Fin testU) :=
+      Finset.univ.image fun i : Fin 2 => ⟨i.val * testN, mul_lt_testU (by omega)⟩
+    let f0 : Fin (SuccinctWhp.numBucketsWhp testN) := ⟨0, Nat.two_pow_pos _⟩
+    let cl0 : Fin (cubbiesPerFac testN) := ⟨0, cubbiesPerFac_testN_pos⟩
+    let r0 : Fin (cubbySize testN) :=
+      intraNREquiv 0 testU testN zeroTheta 0 ⟨0, Nat.two_pow_pos _⟩
+    sPrefLoad 0 testU testN zeroTheta S2 f0 cl0 r0 = 2 ∧
+    bktCubeSum 0 testU testN zeroTheta S2 = 32 ∧
+    facBktOverflowCount 0 testU testN zeroTheta S2 f0 = 0 := by
+  intro S2 f0 cl0 r0
+  have hload := sPrefLoad_collidingSet_eq (U := testU) (m := 2) fun i => mul_lt_testU (by omega)
+  change ∀ f cl r, sPrefLoad 0 testU testN zeroTheta S2 f cl r =
+    if f = f0 ∧ cl = cl0 ∧ r = r0 then 2 else 0 at hload
+  have hcap2 : 2 ≤ bktCapKick testN := two_le_bktCapKick_testN
+  have hS2_0 : sPrefLoad 0 testU testN zeroTheta S2 f0 cl0 r0 = 2 :=
+    (hload f0 cl0 r0).trans (ite_triple_eq_val f0 cl0 r0 2)
+  have hS2_ne (f : Fin (SuccinctWhp.numBucketsWhp testN)) (cl : Fin (cubbiesPerFac testN))
+      (r : Fin (cubbySize testN)) (hne : f ≠ f0 ∨ cl ≠ cl0 ∨ r ≠ r0) :
+      sPrefLoad 0 testU testN zeroTheta S2 f cl r = 0 :=
+    (hload f cl r).trans (ite_triple_eq_zero_of_ne hne)
+  refine ⟨hS2_0, ?_, ?_⟩
   · unfold bktCubeSum
     rw [sum_triple_eq_at f0 cl0 r0 _ fun f cl r hne => by
       rw [hS2_ne f cl r hne]
@@ -408,7 +395,7 @@ theorem test_seed01_and_bktCubeSum_concrete :
     decide
   · unfold facBktOverflowCount
     refine Finset.sum_eq_zero fun cl _ => Finset.sum_eq_zero fun r _ => ?_
-    rw [hS2_eq]
+    rw [hload]
     split_ifs <;> omega
 
 /-- Non-vacuous strictly positive `facBktOverflowCount` and `bktCubeSum` witness: placing
@@ -429,36 +416,9 @@ theorem test_facBktOverflow_nonzero_witness :
     facBktOverflowCount 0 testUOvf testN (zeroThetaAt testUOvf) Sovf f0 = m ∧
     bktCubeSum 0 testUOvf testN (zeroThetaAt testUOvf) Sovf = bktTableCells m := by
   intro m toKey Sovf f0 cl0 r0
-  have htestN_pos : 0 < testN := Nat.two_pow_pos _
-  have hcard : #Sovf = m := by
-    rw [Finset.card_image_of_injective _ fun i j hij => Fin.ext (by
-      have hv := congrArg Fin.val hij
-      dsimp only [toKey] at hv
-      exact Nat.eq_of_mul_eq_mul_right htestN_pos hv), Finset.card_univ, Fintype.card_fin]
-  have hall (u : Fin testUOvf) (hu : u ∈ Sovf) :
-      (encodeKey 0 testUOvf testN (zeroThetaAt testUOvf) u).fac = f0.val ∧
-      (encodeKey 0 testUOvf testN (zeroThetaAt testUOvf) u).cLocal = cl0.val ∧
-      (encodeKey 0 testUOvf testN (zeroThetaAt testUOvf) u).sPref = r0.val := by
-    obtain ⟨i, _, rfl⟩ := Finset.mem_image.mp hu
-    have hc := coords_mul_testN (U := testUOvf) (q := i.val)
-      (Nat.mul_lt_mul_of_pos_right i.isLt htestN_pos)
-    exact ⟨hc.2.2.2.1, hc.2.2.2.2.1, hc.2.2.2.2.2⟩
-  have hload (f : Fin (SuccinctWhp.numBucketsWhp testN)) (cl : Fin (cubbiesPerFac testN))
-      (r : Fin (cubbySize testN)) :
-      sPrefLoad 0 testUOvf testN (zeroThetaAt testUOvf) Sovf f cl r =
-        if f = f0 ∧ cl = cl0 ∧ r = r0 then m else 0 := by
-    unfold sPrefLoad
-    split_ifs with hmatch
-    · obtain ⟨rfl, rfl, rfl⟩ := hmatch
-      rw [Finset.filter_true_of_mem hall, hcard]
-    · rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-      intro u hu ⟨hf, hcl, hsp⟩
-      obtain ⟨hf0, hcl0, hsp0⟩ := hall u hu
-      exact hmatch ⟨Fin.ext (hf0.symm.trans hf).symm, Fin.ext (hcl0.symm.trans hcl).symm,
-        Fin.ext (hsp0.symm.trans hsp).symm⟩
-  have hm2 : 2 ≤ m := by
-    dsimp only [m]
-    exact two_le_bktCapKick_testN.trans (Nat.le_succ _)
+  have hload := sPrefLoad_collidingSet_eq (U := testUOvf) (m := m) fun i =>
+    Nat.mul_lt_mul_of_pos_right i.isLt (Nat.two_pow_pos _)
+  have hm2 : 2 ≤ m := two_le_bktCapKick_testN.trans (Nat.le_succ _)
   have hlt_m : bktCapKick testN < m := by omega
   have hload_0 : sPrefLoad 0 testUOvf testN (zeroThetaAt testUOvf) Sovf f0 cl0 r0 = m :=
     (hload f0 cl0 r0).trans (ite_triple_eq_val f0 cl0 r0 m)
@@ -482,21 +442,12 @@ theorem test_facBktOverflow_nonzero_witness :
     split_ifs
     rfl
 
-/-- Concrete large-regime cross-facility `inPre01Seed` disjointness (`u0` vs `u1`) and nontrivial
-(`< 1`) concentration tail bounds for `toOuterMeasure_bktCubeSum_gt_le` and
-`toOuterMeasure_facBktOverflow_gt_le` on `{0, testN}`. -/
+/-- Concrete large-regime nontrivial (`< 1`) concentration tail bounds for
+`toOuterMeasure_bktCubeSum_gt_le` and `toOuterMeasure_facBktOverflow_gt_le` on `{0, testN}`. -/
 theorem test_large_regime_and_tail_bounds :
     let u0 : Fin testU := ⟨0 * testN, mul_lt_testU (by decide)⟩
-    let u1 : Fin testU := ⟨1, one_lt_testU⟩
     let uQ1 : Fin testU := ⟨1 * testN, mul_lt_testU (by decide)⟩
     let S : Finset (Fin testU) := {u0, uQ1}
-    ((⟨inPre01Seed testN_hs5 zeroSeed zeroSeed u0,
-        inPre01Seed_lt (c := 0) le_rfl testN_le_testU testN_hs5 zeroSeed
-          zeroSeed u0⟩ :
-        Fin (2 ^ SuccinctWhp.w0Whp testU)) ≠
-      ⟨inPre01Seed testN_hs5 zeroSeed zeroSeed u1,
-        inPre01Seed_lt (c := 0) le_rfl testN_le_testU testN_hs5 zeroSeed
-          zeroSeed u1⟩) ∧
     (PMF.uniformOfFintype (KickSeedPrefix 0 testU testN 32)).toOuterMeasure
       {θ | (∀ f cl, cubbyLoad 0 testU testN θ S f cl ≤ cubbySize testN) ∧
         256 * testN < bktCubeSum 0 testU testN θ S} ≤
@@ -507,18 +458,12 @@ theorem test_large_regime_and_tail_bounds :
           facBktOverflowCount 0 testU testN θ S f ≤ (slabScale testN) ^ 10} ≤
       1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) ∧
     1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) < 1 := by
-  intro u0 u1 uQ1 S
+  intro u0 uQ1 S
   have hnU : testN ≤ testU := testN_le_testU
   have hS : #S ≤ 2 * testN := by
     have hcard : #S ≤ 2 := Finset.card_le_two
     have hpos : 0 < testN := Nat.two_pow_pos _
     omega
-  have hdisjInj := inPre01Seed_disj_and_inj (c := 0) le_rfl hnU testN_hs5 zeroSeed zeroSeed
-  have hfac_ne : facOfSeed0 testN_hs5 zeroSeed u0 ≠ facOfSeed0 testN_hs5 zeroSeed u1 := by
-    have h0 : facOfSeed0 testN_hs5 zeroSeed u0 = 0 := test_seed01_and_bktCubeSum_concrete.1
-    have h1 : facOfSeed0 testN_hs5 zeroSeed u1 = 1 := test_seed01_and_bktCubeSum_concrete.2.1
-    rw [h0, h1]
-    decide
   have hlt1 : 1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) < 1 := by
     have hbm := le_bMinKick 0
     have h2 : 2 ≤ testN := (by decide : 2 ≤ 2 ^ 1).trans
@@ -528,8 +473,7 @@ theorem test_large_regime_and_tail_bounds :
       omega
     rw [one_div, ENNReal.inv_lt_one]
     exact_mod_cast h1
-  exact ⟨hdisjInj.1 u0 u1 (Or.inl hfac_ne),
-    toOuterMeasure_bktCubeSum_gt_le (c := 0) le_rfl hnU (fun _ _ => S) (fun _ _ => hS),
+  exact ⟨toOuterMeasure_bktCubeSum_gt_le (c := 0) le_rfl hnU (fun _ _ => S) (fun _ _ => hS),
     toOuterMeasure_facBktOverflow_gt_le (c := 0) le_rfl hnU S hS, hlt1⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeBucketConc

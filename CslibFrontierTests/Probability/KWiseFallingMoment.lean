@@ -26,8 +26,6 @@ Exercises non-vacuous concrete `IsKWiseIndependentHash` witnesses across boundar
    - `id : (Fin 3 → Bool) → Fin 3 → Bool` with `P _ b := b = true` (`μ = 3 / 2`), evaluating exact
      `𝔼 choose 2 = 3 / 4`, exact `dens = 1 / 2`, and the strict gap `1 / 2 < 3 / 4` alongside
      `expect_choose_hit_le` (`2! * 𝔼 choose 2 ≤ (3 / 2) ^ 2`).
-4. Low-bit mask projection (`isKWiseIndependentHash_mask_le`) on `Fin (2 ^ 2)` to `sOut = 1`
-   (pair density `1 / 4` on `false ↦ 0, true ↦ 1`) and `sOut = 0` (density `1`).
 -/
 
 public section
@@ -170,41 +168,5 @@ theorem test_fallingMoment_fin3Bool :
   refine ⟨hexp_eq, hdens_eq, ?_, hexp⟩
   rw [hexp_eq, hdens_eq]
   norm_num
-
-/-- Concrete low-bit mask projection (`isKWiseIndependentHash_mask_le`) on `Fin (2 ^ 2)` to
-`sOut = 1` (pair density `1 / 4` on `false ↦ 0, true ↦ 1`) and `sOut = 0` (density `1`). -/
-theorem test_mask_le_concrete :
-    let H1 : (Bool → Fin (2 ^ 2)) → Bool → Fin (2 ^ 1) :=
-      fun t x => ⟨(idBoolFin4 t x).val &&& (2 ^ 1 - 1),
-        Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos 1) Nat.one_pos)⟩
-    let H0 : (Bool → Fin (2 ^ 2)) → Bool → Fin (2 ^ 0) :=
-      fun t x => ⟨(idBoolFin4 t x).val &&& (2 ^ 0 - 1),
-        Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos 0) Nat.one_pos)⟩
-    dens {t : Bool → Fin (2 ^ 2) |
-        (Finset.univ : Finset Bool).restrict (H1 t) =
-          fun z => if z.val then ⟨1, by decide⟩ else ⟨0, by decide⟩} = 1 / 4 ∧
-      dens {t : Bool → Fin (2 ^ 2) |
-        (Finset.univ : Finset Bool).restrict (H0 t) = fun _ => ⟨0, by decide⟩} = 1 := by
-  have h1 : IsKWiseIndependentHash 2
-      (fun (t : Bool → Fin (2 ^ 2)) (x : Bool) =>
-        (⟨(idBoolFin4 t x).val &&& (2 ^ 1 - 1),
-          Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos 1) Nat.one_pos)⟩ : Fin (2 ^ 1))) :=
-    isKWiseIndependentHash_mask_le (b := 2) (sOut := 1) (by decide)
-      (isKWiseIndependentHash_id (X := Bool) (Y := Fin (2 ^ 2)) 2)
-  have h0 : IsKWiseIndependentHash 2
-      (fun (t : Bool → Fin (2 ^ 2)) (x : Bool) =>
-        (⟨(idBoolFin4 t x).val &&& (2 ^ 0 - 1),
-          Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos 0) Nat.one_pos)⟩ : Fin (2 ^ 0))) :=
-    isKWiseIndependentHash_mask_le (b := 2) (sOut := 0) (by decide)
-      (isKWiseIndependentHash_id (X := Bool) (Y := Fin (2 ^ 2)) 2)
-  refine ⟨?_, ?_⟩
-  · have hd := h1.dens_filter_restrict_eq (T := Finset.univ) (by decide)
-      (fun z => if z.val then ⟨1, by decide⟩ else ⟨0, by decide⟩)
-    rw [hd]
-    norm_num [Fintype.card_fin]
-  · have hd := h0.dens_filter_restrict_eq (T := Finset.univ) (by decide)
-      (fun _ => ⟨0, by decide⟩)
-    rw [hd]
-    norm_num [Fintype.card_fin]
 
 end CslibFrontierTests.Probability.KWiseFallingMoment
