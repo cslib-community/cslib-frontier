@@ -27,7 +27,7 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# GGOW2016 Operator Scaling: Capacity Lower Bounds, Gurvits' Criterion, and Quantitative Progress
+# GGOW2016 Operator Scaling: Gurvits' Criterion, Algorithm G Progress, and Capacity Steps
 
 This module formalizes the real analytic core of operator scaling for the
 Garg–Gurvits–Oliveira–Wigderson deterministic polynomial-time `ncRANK` algorithm
@@ -51,11 +51,6 @@ Garg–Gurvits–Oliveira–Wigderson deterministic polynomial-time `ncRANK` alg
   [Gurvits2004]; [GargGurvitsOliveiraWigderson2020, Sec. 2.1, Propositions 2.7–2.8, pp. 20–21]).
 * `trace_sum_kronecker_mul_transpose_le`: matrix Cauchy–Schwarz inequality
   ([GargGurvitsOliveiraWigderson2020, Sec. 2.3, Lemma 2.17, p. 25]).
-* `inv_pow_le_capacity_of_blowup_witness` and `inv_pow_le_capacity_rightNorm_of_blowup`:
-  the GGOW capacity lower bounds `((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A` and
-  `((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤ capacity (rightNorm A)` parameterized over any small-norm
-  nonnegative-integer blow-up witness (with the blow-up dimension cancelling completely;
-  [GargGurvitsOliveiraWigderson2020, Sec. 2.3, Theorems 2.18 & 2.20, pp. 26–28]).
 * `isRankDecreasing_one_iff_transpose`, `not_isRankDecreasing_of_dsDist_lt`, and
   `not_isRankDecreasing_of_dsDist_le_inv_succ`: orthogonal-complement rank-decrease duality and
   Gurvits' doubly-stochastic rank non-decrease theorem for both left- and right-normalized
@@ -66,6 +61,15 @@ Garg–Gurvits–Oliveira–Wigderson deterministic polynomial-time `ncRANK` alg
   ([LinialSamorodnitskyWigderson1998], Combinatorica 20(4) Lemma 3.10;
   [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24; Sec. 5, Lemmas 5.1–5.2 &
   Theorem 5.3, pp. 45–48]).
+
+## Conditional steps (not the cited unconditional theorems)
+
+* `inv_pow_le_capacity_of_blowup_witness` and `inv_pow_le_capacity_rightNorm_of_blowup`:
+  conditional capacity lower-bound steps (not [GargGurvitsOliveiraWigderson2020, Theorems 2.18 &
+  2.20]): given an explicit small-norm nonnegative-integer blow-up witness `D`, prove
+  `((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A` and
+  `((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤ capacity (rightNorm A)` with the blow-up dimension cancelling;
+  the unconditional theorems constructing `D` from `¬ IsRankDecreasing A 1` remain open.
 
 ## Design note
 
@@ -141,15 +145,10 @@ theorem cpDual_eq_cpOp_transpose {R : Type*} [CommSemiring R] {m n : ℕ}
     cpDual A X = cpOp (fun i => (A i)ᵀ) X := by
   simp only [cpDual, cpOp, transpose_transpose]
 
-theorem cpOp_transpose_eq_cpDual {R : Type*} [CommSemiring R] {m n : ℕ}
-    (A : Fin m → Matrix (Fin n) (Fin n) R) (X : Matrix (Fin n) (Fin n) R) :
-    cpOp (fun i => (A i)ᵀ) X = cpDual A X :=
-  (cpDual_eq_cpOp_transpose A X).symm
-
 theorem dsDist_transpose {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ) :
     dsDist (fun i => (A i)ᵀ) = dsDist A := by
   unfold dsDist
-  have h1 : cpOp (fun i => (A i)ᵀ) 1 = cpDual A 1 := cpOp_transpose_eq_cpDual A 1
+  have h1 : cpOp (fun i => (A i)ᵀ) 1 = cpDual A 1 := (cpDual_eq_cpOp_transpose A 1).symm
   have h2 : cpDual (fun i => (A i)ᵀ) 1 = cpOp A 1 := by
     rw [cpDual_eq_cpOp_transpose]
     exact congrArg (fun F => cpOp F 1) (funext fun i => transpose_transpose (A i))
@@ -266,9 +265,9 @@ theorem cpDual_rightNorm_one {m n : ℕ} {A : Fin m → Matrix (Fin n) (Fin n) �
     rw [transpose_nonsing_inv, transpose_sqrt_eq]
   have hrew : (fun i => (rightNorm A i)ᵀ) = leftNorm (fun i => (A i)ᵀ) := by
     funext i
-    simp only [rightNorm, leftNorm, transpose_mul, hS_t, cpOp_transpose_eq_cpDual]
+    simp only [rightNorm, leftNorm, transpose_mul, hS_t, ← cpDual_eq_cpOp_transpose]
   rw [cpDual_eq_cpOp_transpose, hrew]
-  exact cpOp_leftNorm_one (by rwa [cpOp_transpose_eq_cpDual])
+  exact cpOp_leftNorm_one (by rwa [← cpDual_eq_cpOp_transpose])
 
 private theorem posDef_of_posSemidef_of_rank_eq {n : ℕ} {M : Matrix (Fin n) (Fin n) ℝ}
     (hM : M.PosSemidef) (hr : M.rank = n) : M.PosDef := by
@@ -314,7 +313,7 @@ theorem cpOp_posDef_of_not_isRankDecreasing {m n : ℕ} {A : Fin m → Matrix (F
   exact posDef_of_posSemidef_of_rank_eq (cpOp_posSemidef A hX.posSemidef) (by omega)
 
 /-- AM-GM determinant-trace inequality `det M ≤ (tr M / n) ^ n` for any `n × n` real PSD matrix. -/
-theorem det_le_trace_div_pow_of_posSemidef {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem det_le_trace_div_pow_of_posSemidef {ι : Type*} [Fintype ι] [DecidableEq ι]
     (hcard : 1 ≤ Fintype.card ι) {M : Matrix ι ι ℝ} (hM : M.PosSemidef) :
     M.det ≤ (M.trace / (Fintype.card ι : ℝ)) ^ Fintype.card ι := by
   let k : ℝ := Fintype.card ι
@@ -507,12 +506,69 @@ theorem trace_sum_kronecker_mul_transpose_le {m d₁ d₂ : ℕ}
   simp only [← Finset.mul_sum, sum_add_distrib, ← Finset.sum_mul] at hsum
   linarith only [hsum]
 
-/-! ### GGOW Capacity Lower Bounds (Theorems 2.18 & 2.20) -/
+/-! ### Blow-up-witness conditional capacity lower-bound steps -/
 
-/-- **GGOW capacity lower bound `n ^ (-2n) ≤ capacity A`**
-([GargGurvitsOliveiraWigderson2020, Sec. 2.3, Theorem 2.18, pp. 26–27]), parameterized over any
-small-norm nonnegative-integer blow-up witness `D : Fin m → Matrix (Fin d) (Fin d) ℕ` (`d ≥ 1`);
-the blow-up dimension `d` cancels completely. -/
+/-- Shared kernel-lift helper: if `det (∑ i, DR i ⊗ₖ AR i) ≠ 0` for `d ≥ 1` and `X.PosDef`, then
+`(cpOp AR X).PosDef`. -/
+private theorem posDef_cpOp_of_kron_det_ne {m n d : ℕ} (hd : 1 ≤ d)
+    {AR : Fin m → Matrix (Fin n) (Fin n) ℝ} {DR : Fin m → Matrix (Fin d) (Fin d) ℝ}
+    (hdet : (∑ i : Fin m, DR i ⊗ₖ AR i).det ≠ 0)
+    {X : Matrix (Fin n) (Fin n) ℝ} (hX : X.PosDef) :
+    (cpOp AR X).PosDef := by
+  refine (cpOp_posSemidef AR hX.posSemidef).posDef_iff_isUnit.mpr ?_
+  rw [isUnit_iff_isUnit_det]
+  by_contra hnu
+  have hdet0 : (cpOp AR X).det = 0 := by_contra fun h => hnu (Ne.isUnit h)
+  obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.mpr hdet0
+  have hquad : ∑ i : Fin m, ((AR i)ᵀ *ᵥ v) ⬝ᵥ (X *ᵥ ((AR i)ᵀ *ᵥ v)) = 0 := by
+    have h0 : v ⬝ᵥ (cpOp AR X *ᵥ v) = 0 := by rw [hv, dotProduct_zero]
+    rw [← h0]
+    simp only [cpOp, sum_mulVec, dotProduct_sum]
+    refine sum_congr rfl fun i _ => ?_
+    conv_rhs => rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec,
+      ← mulVec_transpose]
+  have hAtv : ∀ i : Fin m, (AR i)ᵀ *ᵥ v = 0 := fun i => by
+    have hterm0 : ((AR i)ᵀ *ᵥ v) ⬝ᵥ (X *ᵥ ((AR i)ᵀ *ᵥ v)) = 0 :=
+      (sum_eq_zero_iff_of_nonneg fun j _ =>
+        by simpa only [star_trivial] using
+          hX.posSemidef.dotProduct_mulVec_nonneg ((AR j)ᵀ *ᵥ v)).mp hquad i (mem_univ i)
+    by_contra hne
+    have hpos := (posDef_iff_dotProduct_mulVec.mp hX).2 hne
+    simp only [star_trivial] at hpos
+    linarith only [hterm0, hpos]
+  let k0 : Fin d := ⟨0, hd⟩
+  let w : Fin d × Fin n → ℝ := fun p => if p.1 = k0 then v p.2 else 0
+  have hw0 : w ≠ 0 := by
+    intro hw
+    apply hv0
+    ext j
+    have := congrFun hw (k0, j)
+    simpa only [w, ↓reduceIte, Pi.zero_apply] using this
+  have hker : (∑ i : Fin m, DR i ⊗ₖ AR i)ᵀ *ᵥ w = 0 := by
+    ext ⟨r₁, r₂⟩
+    rw [transpose_sum, sum_mulVec, Finset.sum_apply, Pi.zero_apply]
+    refine sum_eq_zero fun i _ => ?_
+    rw [← kroneckerMap_transpose, mulVec, dotProduct]
+    calc ∑ x : Fin d × Fin n, ((DR i)ᵀ ⊗ₖ (AR i)ᵀ) (r₁, r₂) x * w x
+        = ∑ x₁ : Fin d, ∑ x₂ : Fin n, (DR i)ᵀ r₁ x₁ * (AR i)ᵀ r₂ x₂ *
+            (if x₁ = k0 then v x₂ else 0) := by
+              rw [Fintype.sum_prod_type]
+              refine sum_congr rfl fun x₁ _ => sum_congr rfl fun x₂ _ => rfl
+      _ = ∑ x₂ : Fin n, (DR i)ᵀ r₁ k0 * (AR i)ᵀ r₂ x₂ * v x₂ := by
+          rw [Fintype.sum_eq_single k0]
+          · simp only [↓reduceIte]
+          · intro x₁ hx₁
+            exact sum_eq_zero fun _ _ => by simp only [hx₁, ↓reduceIte, mul_zero]
+      _ = (DR i)ᵀ r₁ k0 * ((AR i)ᵀ *ᵥ v) r₂ := by
+          simp only [mulVec, dotProduct, Finset.mul_sum, mul_assoc]
+      _ = 0 := by rw [hAtv i, Pi.zero_apply, mul_zero]
+  exact hdet ((det_transpose _).symm.trans (exists_mulVec_eq_zero_iff.mp ⟨w, hw0, hker⟩))
+
+/-- Conditional step (not [GargGurvitsOliveiraWigderson2020, Sec. 2.3, Theorem 2.18, pp. 26–27]):
+given an explicit small-norm nonnegative-integer blow-up witness
+`D : Fin m → Matrix (Fin d) (Fin d) ℕ` (`d ≥ 1`) with `det (∑ i, D i ⊗ₖ A i) ≠ 0`, proves
+`((n : ℝ) ^ (2 * n))⁻¹ ≤ capacity A` with `d` cancelling. The unconditional Theorem 2.18
+(constructing `D` from `¬ IsRankDecreasing A 1`) remains open. -/
 theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd : 1 ≤ d)
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)
     (D : Fin m → Matrix (Fin d) (Fin d) ℕ)
@@ -524,105 +580,43 @@ theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd :
   let Mℤ : Matrix (Fin d × Fin n) (Fin d × Fin n) ℤ :=
     ∑ i : Fin m, (D i).map (Nat.cast : ℕ → ℤ) ⊗ₖ A i
   have hdet_ge_one : (1 : ℝ) ≤ |(∑ i : Fin m, DR i ⊗ₖ AR i).det| := by
-    have hcast : (∑ i : Fin m, DR i ⊗ₖ AR i).det = (Mℤ.det : ℝ) := by
-      have hm : (∑ i : Fin m, DR i ⊗ₖ AR i) = (Int.castRingHom ℝ).mapMatrix Mℤ := by
-        ext ⟨r₁, r₂⟩ ⟨c₁, c₂⟩
-        simp only [Mℤ, RingHom.mapMatrix_apply, map_apply, Matrix.sum_apply, kroneckerMap_apply,
-          DR, AR, Int.coe_castRingHom, Int.cast_sum, Int.cast_mul, Int.cast_natCast]
-      rw [hm, ← RingHom.map_det, Int.coe_castRingHom]
-    rw [hcast]
-    have habs : (1 : ℤ) ≤ |Mℤ.det| := Int.one_le_abs hdet_ne
-    exact_mod_cast habs
+    have hm : (∑ i : Fin m, DR i ⊗ₖ AR i) = (Int.castRingHom ℝ).mapMatrix Mℤ := by
+      ext ⟨r₁, r₂⟩ ⟨c₁, c₂⟩
+      simp only [Mℤ, RingHom.mapMatrix_apply, map_apply, Matrix.sum_apply, kroneckerMap_apply,
+        DR, AR, Int.coe_castRingHom, Int.cast_sum, Int.cast_mul, Int.cast_natCast]
+    rw [hm, ← RingHom.map_det, Int.coe_castRingHom]
+    dsimp only
+    exact_mod_cast Int.one_le_abs hdet_ne
+  have hdetR : (∑ i : Fin m, DR i ⊗ₖ AR i).det ≠ 0 :=
+    fun h0 => by rw [h0, abs_zero] at hdet_ge_one; linarith only [hdet_ge_one]
   have hDR_tr : ∑ i : Fin m, (DR i * (DR i)ᵀ).trace ≤ (n : ℝ) ^ 2 * (d : ℝ) := by
-    have hrew : ∑ i : Fin m, (DR i * (DR i)ᵀ).trace =
-        ((∑ i : Fin m, ∑ k : Fin d, ∑ l : Fin d, (D i k l) ^ 2 : ℕ) : ℝ) := by
-      simp only [trace_mul_transpose_eq_sum_sq, DR, map_apply, Nat.cast_sum, Nat.cast_pow]
-    rw [hrew]
-    exact_mod_cast hnorm
+    simpa only [trace_mul_transpose_eq_sum_sq, DR, map_apply, Nat.cast_sum, Nat.cast_pow,
+      Nat.cast_mul] using (Nat.cast_le (α := ℝ)).mpr hnorm
   refine le_capacity AR fun X hX hXdet => ?_
-  -- First show `(cpOp AR X).PosDef` directly from `hdet_ne` and `hX`.
-  have hTX_pos : (cpOp AR X).PosDef := by
-    refine (cpOp_posSemidef AR hX.posSemidef).posDef_iff_isUnit.mpr ?_
-    rw [isUnit_iff_isUnit_det]
-    by_contra hnu
-    have hdet0 : (cpOp AR X).det = 0 := by_contra fun h => hnu (Ne.isUnit h)
-    obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.mpr hdet0
-    have hquad : ∑ i : Fin m, ((AR i)ᵀ *ᵥ v) ⬝ᵥ (X *ᵥ ((AR i)ᵀ *ᵥ v)) = 0 := by
-      have h0 : v ⬝ᵥ (cpOp AR X *ᵥ v) = 0 := by rw [hv, dotProduct_zero]
-      rw [← h0]
-      simp only [cpOp, sum_mulVec, dotProduct_sum]
-      refine sum_congr rfl fun i _ => ?_
-      conv_rhs => rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec,
-        ← mulVec_transpose]
-    have hAtv : ∀ i : Fin m, (AR i)ᵀ *ᵥ v = 0 := fun i => by
-      have hterm0 : ((AR i)ᵀ *ᵥ v) ⬝ᵥ (X *ᵥ ((AR i)ᵀ *ᵥ v)) = 0 :=
-        (sum_eq_zero_iff_of_nonneg fun j _ =>
-          by simpa only [star_trivial] using
-            hX.posSemidef.dotProduct_mulVec_nonneg ((AR j)ᵀ *ᵥ v)).mp hquad i (mem_univ i)
-      by_contra hne
-      have hpos := (posDef_iff_dotProduct_mulVec.mp hX).2 hne
-      simp only [star_trivial] at hpos
-      linarith only [hterm0, hpos]
-    let k0 : Fin d := ⟨0, hd⟩
-    let w : Fin d × Fin n → ℝ := fun p => if p.1 = k0 then v p.2 else 0
-    have hw0 : w ≠ 0 := by
-      intro hw
-      apply hv0
-      ext j
-      have := congrFun hw (k0, j)
-      simpa only [w, ↓reduceIte, Pi.zero_apply] using this
-    have hker : (∑ i : Fin m, DR i ⊗ₖ AR i)ᵀ *ᵥ w = 0 := by
-      ext ⟨r₁, r₂⟩
-      rw [transpose_sum, sum_mulVec, Finset.sum_apply, Pi.zero_apply]
-      refine sum_eq_zero fun i _ => ?_
-      rw [← kroneckerMap_transpose, mulVec, dotProduct]
-      calc ∑ x : Fin d × Fin n, ((DR i)ᵀ ⊗ₖ (AR i)ᵀ) (r₁, r₂) x * w x
-          = ∑ x₁ : Fin d, ∑ x₂ : Fin n, (DR i)ᵀ r₁ x₁ * (AR i)ᵀ r₂ x₂ *
-              (if x₁ = k0 then v x₂ else 0) := by
-                rw [Fintype.sum_prod_type]
-                refine sum_congr rfl fun x₁ _ => sum_congr rfl fun x₂ _ => rfl
-        _ = ∑ x₂ : Fin n, (DR i)ᵀ r₁ k0 * (AR i)ᵀ r₂ x₂ * v x₂ := by
-            rw [Fintype.sum_eq_single k0]
-            · simp only [↓reduceIte]
-            · intro x₁ hx₁
-              exact sum_eq_zero fun _ _ => by simp only [hx₁, ↓reduceIte, mul_zero]
-        _ = (DR i)ᵀ r₁ k0 * ((AR i)ᵀ *ᵥ v) r₂ := by
-            simp only [mulVec, dotProduct, Finset.mul_sum, mul_assoc]
-        _ = 0 := by rw [hAtv i, Pi.zero_apply, mul_zero]
-    have hdet_t0 : (∑ i : Fin m, DR i ⊗ₖ AR i).det = 0 := by
-      rw [← det_transpose]
-      exact exists_mulVec_eq_zero_iff.mp ⟨w, hw0, hker⟩
-    rw [hdet_t0, abs_zero] at hdet_ge_one
-    linarith only [hdet_ge_one]
+  have hTX_pos : (cpOp AR X).PosDef := posDef_cpOp_of_kron_det_ne hd hdetR hX
   -- Scale `C_i := T(X)^{-1/2} * A_i * X^{1/2}` so `∑ C_i C_iᵀ = 1`.
   let S_X := CFC.sqrt X
   let S_T := (CFC.sqrt (cpOp AR X))⁻¹
   let C : Fin m → Matrix (Fin n) (Fin n) ℝ := fun i => S_T * AR i * S_X
   have hC_sum : ∑ i : Fin m, C i * (C i)ᵀ = 1 := by
-    have hSX_t : S_Xᵀ = S_X := transpose_sqrt_eq X
-    have hST_t : S_Tᵀ = S_T := by
-      dsimp only [S_T]
-      rw [transpose_nonsing_inv, transpose_sqrt_eq]
+    have hST_t : S_Tᵀ = S_T := by dsimp only [S_T]; rw [transpose_nonsing_inv, transpose_sqrt_eq]
     have hST_unit : IsUnit (CFC.sqrt (cpOp AR X)).det := (sqrt_posDef hTX_pos).det_pos.ne'.isUnit
     have hsc : ∑ i : Fin m, C i * (C i)ᵀ = S_T * cpOp AR X * S_T := by
-      have h1 : cpOp C 1 = ∑ i : Fin m, C i * (C i)ᵀ := by
-        unfold cpOp
-        refine sum_congr rfl fun i _ => by rw [mul_one]
+      have h1 : cpOp C 1 = ∑ i : Fin m, C i * (C i)ᵀ := by simp only [cpOp, mul_one]
       rw [← h1]
       dsimp only [C]
-      rw [cpOp_scale, mul_one, hSX_t, sqrt_mul_sqrt_eq hX.posSemidef, hST_t]
-    rw [hsc]
+      rw [cpOp_scale, mul_one, transpose_sqrt_eq, sqrt_mul_sqrt_eq hX.posSemidef, hST_t]
+    rw [hsc, ← sqrt_mul_sqrt_eq hTX_pos.posSemidef]
     let ST0 := CFC.sqrt (cpOp AR X)
-    calc ST0⁻¹ * cpOp AR X * ST0⁻¹
-        = ST0⁻¹ * (ST0 * ST0) * ST0⁻¹ := by rw [sqrt_mul_sqrt_eq hTX_pos.posSemidef]
-      _ = (ST0⁻¹ * ST0) * (ST0 * ST0⁻¹) := by simp only [Matrix.mul_assoc]
+    calc ST0⁻¹ * (ST0 * ST0) * ST0⁻¹ = (ST0⁻¹ * ST0) * (ST0 * ST0⁻¹) := by
+          simp only [Matrix.mul_assoc]
       _ = 1 := by rw [nonsing_inv_mul _ hST_unit, mul_nonsing_inv _ hST_unit, one_mul]
   let Y : Matrix (Fin d × Fin n) (Fin d × Fin n) ℝ := ∑ i : Fin m, DR i ⊗ₖ C i
   have hY_fac : Y = (1 ⊗ₖ S_T) * (∑ i : Fin m, DR i ⊗ₖ AR i) * (1 ⊗ₖ S_X) := by
     dsimp only [Y, C]
     rw [Finset.mul_sum, Finset.sum_mul]
-    refine sum_congr rfl fun i _ => ?_
-    rw [← mul_kronecker_mul, ← mul_kronecker_mul, one_mul, mul_one]
+    exact sum_congr rfl fun i _ => by
+      rw [← mul_kronecker_mul, ← mul_kronecker_mul, one_mul, mul_one]
   have hdet_YYt_ge : (cpOp AR X).det⁻¹ ^ d ≤ (Y * Yᵀ).det := by
     have hdetY : Y.det = (S_T.det ^ d) * (∑ i : Fin m, DR i ⊗ₖ AR i).det * (S_X.det ^ d) := by
       rw [hY_fac, det_mul, det_mul, det_kronecker, det_kronecker, det_one, one_pow, one_mul,
@@ -630,11 +624,9 @@ theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd :
     rw [det_mul, det_transpose, ← sq, hdetY, mul_pow, mul_pow, ← pow_mul, ← pow_mul,
       mul_comm d 2, pow_mul, pow_mul, det_inv_sqrt_sq hTX_pos]
     have hSX_sq : S_X.det ^ 2 = 1 := by
-      dsimp only [S_X]
       rw [det_sqrt_real hX.posSemidef, hXdet, Real.sqrt_one, one_pow]
     have hDA_sq : (1 : ℝ) ≤ (∑ i : Fin m, DR i ⊗ₖ AR i).det ^ 2 := by
-      rw [← sq_abs]
-      exact one_le_pow₀ hdet_ge_one
+      rw [← sq_abs]; exact one_le_pow₀ hdet_ge_one
     rw [hSX_sq, one_pow, mul_one]
     exact le_mul_of_one_le_right (pow_nonneg (inv_nonneg.mpr hTX_pos.det_pos.le) d) hDA_sq
   have htr_YYt_le : (Y * Yᵀ).trace ≤ (n : ℝ) ^ 3 * (d : ℝ) := by
@@ -656,28 +648,24 @@ theorem inv_pow_le_capacity_of_blowup_witness {m n d : ℕ} (hn : 1 ≤ n) (hd :
     rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Nat.cast_mul] at hamgm
     have hnd_pos : (0 : ℝ) < (d : ℝ) * (n : ℝ) := by positivity
     have hdiv : (Y * Yᵀ).trace / ((d : ℝ) * (n : ℝ)) ≤ (n : ℝ) ^ 2 := by
-      rw [div_le_iff₀ hnd_pos]
-      linarith only [htr_YYt_le]
+      rw [div_le_iff₀ hnd_pos]; linarith only [htr_YYt_le]
     have hpow := pow_le_pow_left₀ (div_nonneg (trace_mul_transpose_nonneg Y) hnd_pos.le) hdiv
       (d * n)
     calc (Y * Yᵀ).det ≤ ((n : ℝ) ^ 2) ^ (d * n) := hamgm.trans hpow
-      _ = ((n : ℝ) ^ (2 * n)) ^ d := by
-        rw [← pow_mul, ← pow_mul]
-        congr 1
-        ring
-  have hd_ineq : (cpOp AR X).det⁻¹ ^ d ≤ ((n : ℝ) ^ (2 * n)) ^ d := hdet_YYt_ge.trans hdet_YYt_le
+      _ = ((n : ℝ) ^ (2 * n)) ^ d := by rw [← pow_mul, ← pow_mul]; congr 1; ring
   have hinv_le : (cpOp AR X).det⁻¹ ≤ (n : ℝ) ^ (2 * n) :=
     (pow_le_pow_iff_left₀ (inv_nonneg.mpr hTX_pos.det_pos.le) (by positivity)
-      (by omega : d ≠ 0)).mp hd_ineq
-  have hn2n_pos : (0 : ℝ) < (n : ℝ) ^ (2 * n) := by positivity
-  rw [inv_le_iff_one_le_mul₀' hn2n_pos]
+      (by omega : d ≠ 0)).mp (hdet_YYt_ge.trans hdet_YYt_le)
+  rw [inv_le_iff_one_le_mul₀' (by positivity : (0 : ℝ) < (n : ℝ) ^ (2 * n))]
   rw [inv_le_iff_one_le_mul₀' hTX_pos.det_pos] at hinv_le
   linarith only [hinv_le]
 
-/-- **Right-normalized GGOW capacity lower bound `(M * m * n) ^ (-3n) ≤ capacity (rightNorm A)`**
-([GargGurvitsOliveiraWigderson2020, Sec. 2.3, Theorem 2.20, p. 28]). -/
+/-- Conditional step (not [GargGurvitsOliveiraWigderson2020, Sec. 2.3, Theorem 2.20, p. 28]):
+given an explicit small-norm nonnegative-integer blow-up witness `D` and entry bound `M`, proves
+`((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤ capacity (rightNorm A)`. The unconditional Theorem 2.20
+(constructing `D` from `¬ IsRankDecreasing A 1`) remains open. -/
 theorem inv_pow_le_capacity_rightNorm_of_blowup {m n d M : ℕ}
-    (hn : 1 ≤ n) (hm : 1 ≤ m) (hd : 1 ≤ d) (hM : 1 ≤ M)
+    (hn : 1 ≤ n) (hd : 1 ≤ d)
     (A : Fin m → Matrix (Fin n) (Fin n) ℤ)
     (hA : ∀ i r c, |A i r c| ≤ (M : ℤ))
     (D : Fin m → Matrix (Fin d) (Fin d) ℕ)
@@ -686,66 +674,23 @@ theorem inv_pow_le_capacity_rightNorm_of_blowup {m n d M : ℕ}
     ((M * m * n : ℝ) ^ (3 * n))⁻¹ ≤
       capacity (rightNorm (fun i => (A i).map (Int.cast : ℤ → ℝ))) := by
   let AR : Fin m → Matrix (Fin n) (Fin n) ℝ := fun i => (A i).map (Int.cast : ℤ → ℝ)
+  let DR : Fin m → Matrix (Fin d) (Fin d) ℝ := fun i => (D i).map (Nat.cast : ℕ → ℝ)
   have hcapA := inv_pow_le_capacity_of_blowup_witness hn hd A D hdet_ne hnorm
-  -- `(cpDual AR 1).PosDef` follows from `hdet_ne` on `Aᵀ`.
-  have hTstar_pos : (cpDual AR 1).PosDef := by
-    refine (cpDual_posSemidef AR PosDef.one.posSemidef).posDef_iff_isUnit.mpr ?_
-    rw [isUnit_iff_isUnit_det]
-    by_contra hnu
-    have hdet0' : (cpDual AR 1).det = 0 := by_contra fun h => hnu (Ne.isUnit h)
-    obtain ⟨v, hv0, hv⟩ := exists_mulVec_eq_zero_iff.mpr hdet0'
-    have hquad : ∑ i : Fin m, (AR i *ᵥ v) ⬝ᵥ (AR i *ᵥ v) = 0 := by
-      have h0 : v ⬝ᵥ (cpDual AR 1 *ᵥ v) = 0 := by rw [hv, dotProduct_zero]
-      rw [← h0]
-      simp only [cpDual, mul_one, sum_mulVec, dotProduct_sum]
-      refine sum_congr rfl fun i _ => ?_
-      conv_rhs => rw [← mulVec_mulVec, dotProduct_mulVec, ← mulVec_transpose, transpose_transpose]
-    have hAv : ∀ i : Fin m, AR i *ᵥ v = 0 := fun i => by
-      have h0 : (AR i *ᵥ v) ⬝ᵥ (AR i *ᵥ v) = 0 :=
-        (sum_eq_zero_iff_of_nonneg fun j _ => dotProduct_self_star_nonneg _).mp hquad i (mem_univ i)
-      ext r
-      have hr : ((AR i *ᵥ v) r) ^ 2 = 0 := by
-        have := (sum_eq_zero_iff_of_nonneg fun s (_ : s ∈ univ) =>
-          mul_self_nonneg ((AR i *ᵥ v) s)).mp h0 r (mem_univ r)
-        simpa only [sq] using this
-      exact sq_eq_zero_iff.mp hr
-    let k0 : Fin d := ⟨0, hd⟩
-    let w : Fin d × Fin n → ℝ := fun p => if p.1 = k0 then v p.2 else 0
-    have hw0 : w ≠ 0 := by
-      intro hw
-      apply hv0
-      ext j
-      have := congrFun hw (k0, j)
-      simpa only [w, ↓reduceIte, Pi.zero_apply] using this
-    have hker : (∑ i : Fin m, (D i).map (Nat.cast : ℕ → ℝ) ⊗ₖ AR i) *ᵥ w = 0 := by
-      ext ⟨r₁, r₂⟩
-      rw [sum_mulVec, Finset.sum_apply, Pi.zero_apply]
-      refine sum_eq_zero fun i _ => ?_
-      rw [mulVec, dotProduct]
-      calc ∑ x : Fin d × Fin n, ((D i).map (Nat.cast : ℕ → ℝ) ⊗ₖ AR i) (r₁, r₂) x * w x
-          = ∑ x₁ : Fin d, ∑ x₂ : Fin n, ((D i r₁ x₁ : ℝ) * AR i r₂ x₂) *
-              (if x₁ = k0 then v x₂ else 0) := by
-                rw [Fintype.sum_prod_type]
-                refine sum_congr rfl fun x₁ _ => sum_congr rfl fun x₂ _ => rfl
-        _ = ∑ x₂ : Fin n, (D i r₁ k0 : ℝ) * AR i r₂ x₂ * v x₂ := by
-            rw [Fintype.sum_eq_single k0]
-            · simp only [↓reduceIte]
-            · intro x₁ hx₁
-              exact sum_eq_zero fun _ _ => by simp only [hx₁, ↓reduceIte, mul_zero]
-        _ = (D i r₁ k0 : ℝ) * (AR i *ᵥ v) r₂ := by
-            simp only [mulVec, dotProduct, Finset.mul_sum, mul_assoc]
-        _ = 0 := by rw [hAv i, Pi.zero_apply, mul_zero]
-    have hdet0 : (∑ i : Fin m, (D i).map (Nat.cast : ℕ → ℝ) ⊗ₖ AR i).det = 0 :=
-      exists_mulVec_eq_zero_iff.mp ⟨w, hw0, hker⟩
+  have hdetR_t : (∑ i : Fin m, (DR i)ᵀ ⊗ₖ (AR i)ᵀ).det ≠ 0 := by
     let Mℤ : Matrix (Fin d × Fin n) (Fin d × Fin n) ℤ :=
       ∑ i : Fin m, (D i).map (Nat.cast : ℕ → ℤ) ⊗ₖ A i
-    have hm_eq : (∑ i : Fin m, (D i).map (Nat.cast : ℕ → ℝ) ⊗ₖ AR i) =
-        (Int.castRingHom ℝ).mapMatrix Mℤ := by
+    have hm_eq : (∑ i : Fin m, DR i ⊗ₖ AR i) = (Int.castRingHom ℝ).mapMatrix Mℤ := by
       ext ⟨r₁, r₂⟩ ⟨c₁, c₂⟩
-      simp only [Mℤ, RingHom.mapMatrix_apply, map_apply, Matrix.sum_apply, kroneckerMap_apply, AR,
-        Int.coe_castRingHom, Int.cast_sum, Int.cast_mul, Int.cast_natCast]
-    rw [hm_eq, ← RingHom.map_det, Int.coe_castRingHom] at hdet0
-    exact hdet_ne (Int.cast_eq_zero.mp hdet0)
+      simp only [Mℤ, RingHom.mapMatrix_apply, map_apply, Matrix.sum_apply, kroneckerMap_apply, DR,
+        AR, Int.coe_castRingHom, Int.cast_sum, Int.cast_mul, Int.cast_natCast]
+    have ht_eq : (∑ i : Fin m, (DR i)ᵀ ⊗ₖ (AR i)ᵀ) = (∑ i : Fin m, DR i ⊗ₖ AR i)ᵀ := by
+      rw [transpose_sum]
+      exact sum_congr rfl fun i _ => kroneckerMap_transpose _ _ _
+    rw [ht_eq, det_transpose, hm_eq, ← RingHom.map_det, Int.coe_castRingHom]
+    exact Int.cast_ne_zero.mpr hdet_ne
+  have hTstar_pos : (cpDual AR 1).PosDef := by
+    rw [cpDual_eq_cpOp_transpose]
+    exact posDef_cpOp_of_kron_det_ne hd hdetR_t PosDef.one
   have htr_le : (cpDual AR 1).trace ≤ (M : ℝ) ^ 2 * (m : ℝ) * (n : ℝ) ^ 2 := by
     rw [← trace_cpOp_one_eq_trace_cpDual_one]
     simp only [cpOp, mul_one, trace_sum, trace_mul_transpose_eq_sum_sq, AR, map_apply]
@@ -772,8 +717,13 @@ theorem inv_pow_le_capacity_rightNorm_of_blowup {m n d M : ℕ}
   rw [capacity_rightNorm hn hTstar_pos]
   have hprod_le : (cpDual AR 1).det * (n : ℝ) ^ (2 * n) ≤ ((M * m * n : ℝ)) ^ (3 * n) := by
     have hbase : (M : ℝ) ^ 2 * (m : ℝ) * (n : ℝ) ^ 3 ≤ ((M : ℝ) * (m : ℝ) * (n : ℝ)) ^ 3 := by
-      have h1 : (M : ℝ) ^ 2 ≤ (M : ℝ) ^ 3 := by cast_nlinarith only [hM, sq_nonneg ((M : ℝ) - 1)]
-      have h2 : (m : ℝ) ≤ (m : ℝ) ^ 3 := by cast_nlinarith only [hm, sq_nonneg ((m : ℝ) - 1)]
+      have h1 : (M : ℝ) ^ 2 ≤ (M : ℝ) ^ 3 := by
+        exact_mod_cast (show M ^ 2 ≤ M ^ 3 by
+          rcases M with _ | k
+          · simp
+          · exact Nat.pow_le_pow_right (Nat.succ_pos k) (by decide))
+      have h2 : (m : ℝ) ≤ (m : ℝ) ^ 3 := by
+        exact_mod_cast Nat.le_self_pow (by decide : 3 ≠ 0) m
       have h3 := mul_le_mul h1 h2 (by positivity) (by positivity)
       calc (M : ℝ) ^ 2 * (m : ℝ) * (n : ℝ) ^ 3
           ≤ ((M : ℝ) ^ 3 * (m : ℝ) ^ 3) * (n : ℝ) ^ 3 :=
@@ -957,31 +907,16 @@ private theorem trace_mul_sq_le_of_symmetric {n : ℕ} {P Δ : Matrix (Fin n) (F
 private theorem ker_cpOp_eq_iInter {m n : ℕ} (A : Fin m → Matrix (Fin n) (Fin n) ℝ)
     {X : Matrix (Fin n) (Fin n) ℝ} (hX : X.PosSemidef) (w : Fin n → ℝ) :
     cpOp A X *ᵥ w = 0 ↔ ∀ i : Fin m, X *ᵥ ((A i)ᵀ *ᵥ w) = 0 := by
-  have hker_psd : ∀ {M : Matrix (Fin n) (Fin n) ℝ}, M.PosSemidef →
-      ∀ u : Fin n → ℝ, M *ᵥ u = 0 ↔ u ⬝ᵥ (M *ᵥ u) = 0 := fun {M} hM u => by
-    constructor
-    · intro h
-      rw [h, dotProduct_zero]
-    · intro h
-      let S := CFC.sqrt M
-      have hS_t : Sᵀ = S := transpose_sqrt_eq M
-      have hsq : (S *ᵥ u) ⬝ᵥ (S *ᵥ u) = 0 := by
-        rw [dotProduct_mulVec, ← mulVec_transpose, hS_t, mulVec_mulVec,
-          sqrt_mul_sqrt_eq hM, dotProduct_comm, h]
-      have hSu : S *ᵥ u = 0 := by
-        ext r
-        have := (sum_eq_zero_iff_of_nonneg fun s (_ : s ∈ univ) =>
-          mul_self_nonneg ((S *ᵥ u) s)).mp hsq r (mem_univ r)
-        exact mul_self_eq_zero.mp this
-      rw [← sqrt_mul_sqrt_eq hM, ← mulVec_mulVec, hSu, mulVec_zero]
-  rw [hker_psd (cpOp_posSemidef A hX)]
+  rw [← (cpOp_posSemidef A hX).dotProduct_mulVec_zero_iff, star_trivial]
   have hsum : w ⬝ᵥ (cpOp A X *ᵥ w) = ∑ i : Fin m, ((A i)ᵀ *ᵥ w) ⬝ᵥ (X *ᵥ ((A i)ᵀ *ᵥ w)) := by
     simp only [cpOp, sum_mulVec, dotProduct_sum]
     refine sum_congr rfl fun i _ => by
       rw [Matrix.mul_assoc, ← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, ← mulVec_transpose]
   rw [hsum, sum_eq_zero_iff_of_nonneg fun i _ => by
     simpa only [star_trivial] using hX.dotProduct_mulVec_nonneg ((A i)ᵀ *ᵥ w)]
-  simp only [mem_univ, true_implies, hker_psd hX]
+  refine forall_congr' fun i => ?_
+  simpa only [mem_univ, true_implies, star_trivial] using
+    hX.dotProduct_mulVec_zero_iff (x := (A i)ᵀ *ᵥ w)
 
 private theorem isRankDecreasing_one_transpose {m n : ℕ} {A : Fin m → Matrix (Fin n) (Fin n) ℝ}
     (h : IsRankDecreasing A 1) : IsRankDecreasing (fun i => (A i)ᵀ) 1 := by
@@ -1033,13 +968,14 @@ theorem isRankDecreasing_one_iff_transpose {m n : ℕ} (A : Fin m → Matrix (Fi
   ⟨isRankDecreasing_one_transpose, fun h => by
     simpa only [transpose_transpose] using isRankDecreasing_one_transpose h⟩
 
-private theorem not_isRankDecreasing_of_cpOp_one_of_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
-    {A : Fin m → Matrix (Fin n) (Fin n) ℝ} (h1 : cpOp A 1 = 1) (hds : dsDist A < 1 / (n : ℝ)) :
-    ¬ IsRankDecreasing A 1 := by
+/-- Every real PSD matrix `X` has an orthogonal range projection `P` (`P ≽ 0`, `1 - P ≽ 0`,
+`P² = P`, `tr P = rank X`) with the same kernel as `X`. -/
+private theorem exists_rangeProj_of_posSemidef {n : ℕ} {X : Matrix (Fin n) (Fin n) ℝ}
+    (hX : X.PosSemidef) :
+    ∃ P : Matrix (Fin n) (Fin n) ℝ,
+      P.PosSemidef ∧ (1 - P).PosSemidef ∧ P * P = P ∧
+      P.trace = (X.rank : ℝ) ∧ ∀ v : Fin n → ℝ, X *ᵥ v = 0 ↔ P *ᵥ v = 0 := by
   classical
-  rintro ⟨X, hX, hrank⟩
-  by_cases hr0 : X.rank = 0
-  · omega
   let ev := hX.isHermitian.eigenvalues
   let b := hX.isHermitian.eigenvectorBasis
   let u : Fin n → Fin n → ℝ := fun k => (b k).ofLp
@@ -1106,43 +1042,35 @@ private theorem not_isRankDecreasing_of_cpOp_one_of_dsDist_lt {m n : ℕ} (hn : 
     rw [mulVec_single_one, col_apply, Pi.single_apply] at h1
     exact h1.trans Matrix.one_apply.symm
   have hP_psd : P.PosSemidef := orthoProjMat_posSemidef eS
-  have hPc_psd : Pc.PosSemidef := orthoProjMat_posSemidef eSc
   have hker_XP : ∀ v : Fin n → ℝ, X *ᵥ v = 0 ↔ P *ᵥ v = 0 := fun v => by
-    have hpsd_ker : ∀ {M : Matrix (Fin n) (Fin n) ℝ}, M.PosSemidef →
-        (M *ᵥ v = 0 ↔ v ⬝ᵥ (M *ᵥ v) = 0) := fun {M} hM => by
-      constructor
-      · intro h
-        rw [h, dotProduct_zero]
-      · intro h
-        have hsq : (CFC.sqrt M *ᵥ v) ⬝ᵥ (CFC.sqrt M *ᵥ v) = 0 := by
-          rw [dotProduct_mulVec, ← mulVec_transpose, transpose_sqrt_eq, mulVec_mulVec,
-            sqrt_mul_sqrt_eq hM, dotProduct_comm, h]
-        have hSv : CFC.sqrt M *ᵥ v = 0 := by
-          ext r
-          exact mul_self_eq_zero.mp ((sum_eq_zero_iff_of_nonneg fun s (_ : s ∈ univ) =>
-            mul_self_nonneg _).mp hsq r (mem_univ r))
-        rw [← sqrt_mul_sqrt_eq hM, ← mulVec_mulVec, hSv, mulVec_zero]
-    rw [hpsd_ker hX, hpsd_ker hP_psd, hX_expand v, hP_quad v,
+    rw [← hX.dotProduct_mulVec_zero_iff, ← hP_psd.dotProduct_mulVec_zero_iff, star_trivial,
+      hX_expand v, hP_quad v,
       sum_eq_zero_iff_of_nonneg fun k _ => mul_nonneg (hX.eigenvalues_nonneg k) (sq_nonneg _),
       sum_eq_zero_iff_of_nonneg fun k _ => sq_nonneg _]
-    constructor
-    · intro h k hk
-      have hpos : 0 < ev k := (mem_filter.mp hk).2
-      exact (mul_eq_zero.mp (h k (mem_univ k))).resolve_left hpos.ne'
-    · intro h k _
-      by_cases hk : 0 < ev k
-      · rw [h k (mem_filter.mpr ⟨mem_univ k, hk⟩), mul_zero]
-      · have h0 : hX.isHermitian.eigenvalues k = 0 :=
-          le_antisymm (not_lt.mp hk) (hX.eigenvalues_nonneg k)
-        rw [h0, zero_mul]
+    refine ⟨fun h k hk => (mul_eq_zero.mp (h k (mem_univ k))).resolve_left (mem_filter.mp hk).2.ne',
+      fun h k _ => ?_⟩
+    by_cases hk : 0 < ev k
+    · rw [h k (mem_filter.mpr ⟨mem_univ k, hk⟩), mul_zero]
+    · exact mul_eq_zero_of_left (le_antisymm (not_lt.mp hk) (hX.eigenvalues_nonneg k)) _
   have hP_rank_eq : P.rank = X.rank := by
-    have hker_eq : LinearMap.ker X.mulVecLin = LinearMap.ker P.mulVecLin :=
-      Submodule.ext hker_XP
+    have hker_eq : LinearMap.ker X.mulVecLin = LinearMap.ker P.mulVecLin := Submodule.ext hker_XP
     have h1n := LinearMap.finrank_range_add_finrank_ker X.mulVecLin
     have h2n := LinearMap.finrank_range_add_finrank_ker P.mulVecLin
     rw [Matrix.finrank_range_mulVecLin, hker_eq] at h1n
     rw [Matrix.finrank_range_mulVecLin] at h2n
     omega
+  refine ⟨P, hP_psd, ?_, orthoProjMat_sq heS_ortho, ?_, hker_XP⟩
+  · have : 1 - P = Pc := (eq_sub_of_add_eq' hP_add_Pc).symm
+    exact this ▸ orthoProjMat_posSemidef eSc
+  · rw [orthoProjMat_trace heS_ortho, ← orthoProjMat_rank heS_ortho, hP_rank_eq]
+
+private theorem not_isRankDecreasing_of_cpOp_one_of_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
+    {A : Fin m → Matrix (Fin n) (Fin n) ℝ} (h1 : cpOp A 1 = 1) (hds : dsDist A < 1 / (n : ℝ)) :
+    ¬ IsRankDecreasing A 1 := by
+  rintro ⟨X, hX, hrank⟩
+  by_cases hr0 : X.rank = 0
+  · omega
+  obtain ⟨P, hP_psd, h1mP_psd, hP_sq, hP_trace, hker_XP⟩ := exists_rangeProj_of_posSemidef hX
   have hTP_rank_eq : (cpOp A P).rank = (cpOp A X).rank := by
     have hker_eq : LinearMap.ker (cpOp A X).mulVecLin = LinearMap.ker (cpOp A P).mulVecLin := by
       ext w
@@ -1154,17 +1082,14 @@ private theorem not_isRankDecreasing_of_cpOp_one_of_dsDist_lt {m n : ℕ} (hn : 
     rw [Matrix.finrank_range_mulVecLin, hker_eq] at h1n
     rw [Matrix.finrank_range_mulVecLin] at h2n
     omega
-  have hP_trace : P.trace = (S.card : ℝ) := orthoProjMat_trace heS_ortho
-  have hP_sq : P * P = P := orthoProjMat_sq heS_ortho
-  have hScard_eq : S.card = P.rank := (orthoProjMat_rank heS_ortho).symm
   have h1mTP_psd : (1 - cpOp A P).PosSemidef := by
-    have heq : 1 - cpOp A P = cpOp A Pc := by
-      have hadd : cpOp A P + cpOp A Pc = cpOp A (P + Pc) := by
+    have heq : 1 - cpOp A P = cpOp A (1 - P) := by
+      have hadd : cpOp A P + cpOp A (1 - P) = cpOp A (P + (1 - P)) := by
         simp only [cpOp, ← sum_add_distrib, mul_add, add_mul]
-      rw [hP_add_Pc, h1] at hadd
+      rw [add_sub_cancel, h1] at hadd
       exact (eq_sub_of_add_eq' hadd).symm
     rw [heq]
-    exact cpOp_posSemidef A hPc_psd
+    exact cpOp_posSemidef A h1mP_psd
   have hTP_tr_le_rank : (cpOp A P).trace ≤ ((cpOp A P).rank : ℝ) :=
     trace_le_rank_of_posSemidef_le_one (cpOp_posSemidef A hP_psd) h1mTP_psd
   let Δ := cpDual A 1 - 1
@@ -1174,19 +1099,16 @@ private theorem not_isRankDecreasing_of_cpOp_one_of_dsDist_lt {m n : ℕ} (hn : 
     simp only [IsHermitian, conjTranspose_eq_transpose_of_trivial] at h
     rw [transpose_sub, transpose_one, h]
   have hP_sym : Pᵀ = P := by
-    have h := hP_psd.isHermitian
-    simpa only [IsHermitian, conjTranspose_eq_transpose_of_trivial] using h
+    simpa only [IsHermitian, conjTranspose_eq_transpose_of_trivial] using hP_psd.isHermitian
   have htr_id : (cpOp A P).trace = (X.rank : ℝ) + (P * Δ).trace := by
     rw [show (cpOp A P).trace = (cpOp A P * 1).trace by rw [mul_one], trace_cpOp_mul,
-      show cpDual A 1 = 1 + Δ by dsimp only [Δ]; abel, mul_add, mul_one, trace_add,
-      hP_trace, hScard_eq, hP_rank_eq]
+      show cpDual A 1 = 1 + Δ by dsimp only [Δ]; abel, mul_add, mul_one, trace_add, hP_trace]
   have hfrob : (P * Δ).trace ^ 2 ≤ (P ^ 2).trace * (Δ ^ 2).trace :=
     trace_mul_sq_le_of_symmetric hP_sym hΔ_sym
   have hΔ2_le : (Δ ^ 2).trace ≤ dsDist A := by
     dsimp only [dsDist, Δ]
     rw [h1, sub_self, zero_pow (by decide : 2 ≠ 0), trace_zero, zero_add]
-  have hP2_eq : (P ^ 2).trace = (X.rank : ℝ) := by
-    rw [sq, hP_sq, hP_trace, hScard_eq, hP_rank_eq]
+  have hP2_eq : (P ^ 2).trace = (X.rank : ℝ) := by rw [sq, hP_sq, hP_trace]
   have hr_le_n : (X.rank : ℝ) ≤ (n : ℝ) := by
     exact_mod_cast (by simpa only [Fintype.card_fin] using rank_le_card_height X : X.rank ≤ n)
   have hsq_lt : (P * Δ).trace ^ 2 < 1 := by
@@ -1212,7 +1134,7 @@ theorem not_isRankDecreasing_of_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
   · exact not_isRankDecreasing_of_cpOp_one_of_dsDist_lt hn hL hds
   · rw [isRankDecreasing_one_iff_transpose]
     refine not_isRankDecreasing_of_cpOp_one_of_dsDist_lt hn ?_ ?_
-    · rwa [cpOp_transpose_eq_cpDual]
+    · rwa [← cpDual_eq_cpOp_transpose]
     · rwa [dsDist_transpose]
 
 /-- Standard `1 / (n + 1)` threshold form of Gurvits' doubly-stochastic rank non-decrease theorem
@@ -1450,12 +1372,12 @@ private theorem not_isRankDecreasing_rightNorm {m n : ℕ} {A : Fin m → Matrix
 
 /-- **Exact Algorithm `G` convergence** ([Gurvits2004];
 [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24; Sec. 5, Theorem 5.3, pp. 47–48]):
-if `A` is rank non-decreasing, `0 < γ ≤ 1`, and
-`Real.exp (-(t : ℝ) * γ / 6) < capacity (rightNorm A)`, then some exact scaling iterate `j ≤ t`
-satisfies `dsDist (exactIter A j) < γ`. -/
+if `A` is rank non-decreasing, `γ ≤ 1`, and
+`Real.exp (-(t : ℝ) * γ / 6) < capacity (rightNorm A)` (which automatically implies `0 < γ`),
+then some exact scaling iterate `j ≤ t` satisfies `dsDist (exactIter A j) < γ`. -/
 theorem exists_exactIter_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
     {A : Fin m → Matrix (Fin n) (Fin n) ℝ} (hnd : ¬ IsRankDecreasing A 1)
-    {γ : ℝ} (_hγ0 : 0 < γ) (hγ1 : γ ≤ 1) {t : ℕ}
+    {γ : ℝ} (hγ1 : γ ≤ 1) {t : ℕ}
     (ht : Real.exp (-(t : ℝ) * γ / 6) < capacity (rightNorm A)) :
     ∃ j ≤ t, dsDist (exactIter A j) < γ := by
   have hinv : ∀ j : ℕ, ¬ IsRankDecreasing (exactIter A j) 1 ∧
