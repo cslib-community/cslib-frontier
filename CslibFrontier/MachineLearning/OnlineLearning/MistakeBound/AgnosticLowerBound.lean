@@ -390,9 +390,9 @@ theorem exists_expectedMistakes_ge_of_hasMistakeTree_mul {C : ConceptClass α Bo
   refine ⟨blockSeq T k σ, length_blockSeq T k σ, concept σ, hconcept_mem σ, ?_⟩
   linarith
 
-/-- **Randomized realizable mistake lower bound** [Littlestone1988]: if `C` has a complete mistake
-tree of height `d`, then every randomized learner suffers at least `d / 2` expected mistakes on
-some realizable sequence of length `d`. -/
+/-- **Randomized realizable mistake lower bound** [BenDavidPalShalevShwartz2009, §2],
+[Littlestone1988]: if `C` has a complete mistake tree of height `d`, then every randomized learner
+suffers at least `d / 2` expected mistakes on some realizable sequence of length `d`. -/
 theorem exists_realizable_expectedMistakes_ge_of_hasMistakeTree {C : ConceptClass α Bool}
     {d : ℕ} (hT : HasMistakeTree d C) (A : RandomizedLearner α) :
     ∃ S : List (α × Bool), S.length = d ∧ Realizable C S ∧
@@ -451,17 +451,23 @@ theorem exists_expectedMistakes_ge_of_hasMistakeTree {C : ConceptClass α Bool}
     rw [hcount_eq]
     linarith
 
-/-- **Agnostic online regret lower bound in terms of `littlestoneDim`**: for any nonempty concept
-class `C` with `(d : ℕ∞) ≤ littlestoneDim C` (`1 ≤ d ≤ T`), every randomized learner suffers
-expected regret at least `√(d T / 16)` on some sequence of length `T`. -/
+/-- **Agnostic online regret lower bound in terms of `littlestoneDim`**: for any concept class `C`
+with `(d : ℕ∞) ≤ littlestoneDim C` (`1 ≤ d ≤ T`), every randomized learner suffers expected regret
+at least `√(d T / 16)` on some sequence of length `T`. -/
 theorem exists_expectedMistakes_ge_of_le_littlestoneDim {C : ConceptClass α Bool}
-    (hC : C.Nonempty) {d T : ℕ} (hd : 1 ≤ d) (hdim : (d : ℕ∞) ≤ littlestoneDim C) (hdT : d ≤ T)
+    {d T : ℕ} (hd : 1 ≤ d) (hdim : (d : ℕ∞) ≤ littlestoneDim C) (hdT : d ≤ T)
     (A : RandomizedLearner α) :
     ∃ S : List (α × Bool), S.length = T ∧
       ∃ c ∈ C, (S.countP fun p => c p.1 ≠ p.2) + √((d * T : ℝ) / 16) ≤
-        expectedMistakes A S :=
-  exists_expectedMistakes_ge_of_hasMistakeTree hd (hasMistakeTree_of_le_littlestoneDim hC hdim)
-    hdT A
+        expectedMistakes A S := by
+  have hC : C.Nonempty := by
+    by_contra hempty
+    rw [Set.not_nonempty_iff_eq_empty] at hempty
+    rw [hempty, littlestoneDim_empty] at hdim
+    have : d ≤ 0 := by exact_mod_cast hdim
+    omega
+  exact exists_expectedMistakes_ge_of_hasMistakeTree hd
+    (hasMistakeTree_of_le_littlestoneDim hC hdim) hdT A
 
 /-- **Agnostic online regret lower bound for classes of finite Littlestone dimension `d ≥ 1`**
 [BenDavidPalShalevShwartz2009]: if `littlestoneDim C = d` (`1 ≤ d ≤ T`), every randomized learner
@@ -470,14 +476,8 @@ theorem exists_expectedMistakes_ge_of_littlestoneDim_eq {C : ConceptClass α Boo
     {d T : ℕ} (hd : 1 ≤ d) (hdim : littlestoneDim C = d) (hdT : d ≤ T) (A : RandomizedLearner α) :
     ∃ S : List (α × Bool), S.length = T ∧
       ∃ c ∈ C, (S.countP fun p => c p.1 ≠ p.2) + √((d * T : ℝ) / 16) ≤
-        expectedMistakes A S := by
-  have hC : C.Nonempty := by
-    by_contra hempty
-    rw [Set.not_nonempty_iff_eq_empty] at hempty
-    rw [hempty, littlestoneDim_empty] at hdim
-    have : d = 0 := by exact_mod_cast hdim.symm
-    omega
-  exact exists_expectedMistakes_ge_of_le_littlestoneDim hC hd hdim.ge hdT A
+        expectedMistakes A S :=
+  exists_expectedMistakes_ge_of_le_littlestoneDim hd hdim.ge hdT A
 
 /-- **Necessity of finite Littlestone dimension for sublinear regret**
 [BenDavidPalShalevShwartz2009; ShalevShwartzBenDavid2014]: if `littlestoneDim C = ⊤`, then for

@@ -47,10 +47,9 @@ experts, the expected mistakes exceed those of every expert by at most `2 √(T 
 
 ## Main results
 
-* `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_eq`,
-  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_nil`,
+* `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_nil`,
   `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_nonneg`,
-  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_append`: basic unfolding,
+  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_append`: empty-sequence,
   nonnegativity, and concatenation properties of `expectedMistakes`.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_toRandomized`: deterministic
   learners have `expectedMistakes = mistakes`.
