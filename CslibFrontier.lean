@@ -3209,6 +3209,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SubsetZeta
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Reduction
 public import CslibFrontier.Computability.QueryComplexity.Randomized.DistributionalCost
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Augmenting
+public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rigidity.AlmanWilliams
 public import CslibFrontier.Computability.Complexity.Parameterized.ColorCoding
 public import CslibFrontier.Foundations.Analysis.Convex.OneSidedDeriv
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Composed
