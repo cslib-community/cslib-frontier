@@ -7,7 +7,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.MCSP.MonotoneForest
-public import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+public import Mathlib.Data.Matrix.Mul
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -22,7 +22,7 @@ obtain an unconditional `(2 + 1 / 105) * 2 ^ m - O(m^2 log m)` De Morgan circuit
 for `mcspSquare m` (`13 ≤ m`), and `8,630,785,718 ≤ complexity (mcspSquare 32)`.
 
 To our knowledge, the uniform `1/4` rank-1 quadratic probe averaging lemma on `U ⊆ {0,1}^m`, the
-grounded-root forest mask reduction, and the `(2 + 1 / 105)N` unconditional De Morgan lower bound
+forest mask reduction, and the `(2 + 1 / 105)N` unconditional De Morgan lower bound
 for `mcspSquare` formalized here are original to this development.
 
 ## Main definitions
@@ -31,9 +31,8 @@ for `mcspSquare` formalized here are original to this development.
 
 ## Main results
 
-* `Cslib.MCSP.SuperTwoN.complexity_rankOneQuad_le`,
-  `Cslib.MCSP.SuperTwoN.mcspSquare_accepts_rankOneQuad`: synthesis upper bound (`≤ 12m + 8`)
-  and `mcspSquare m` acceptance (`13 ≤ m`) for rank-1 quadratic probes.
+* `Cslib.MCSP.SuperTwoN.mcspSquare_accepts_rankOneQuad`: `mcspSquare m` accepts every rank-1
+  quadratic probe (`13 ≤ m`), through the synthesis bound `≤ 12m + 8`.
 * `Cslib.MCSP.SuperTwoN.quad_reindexed_forest_size_ports`,
   `Cslib.MCSP.SuperTwoN.mcspSquare_quad_super_twoN_ports`,
   and `Cslib.MCSP.SuperTwoN.mcspSquare_32_super_twoN`:
@@ -351,12 +350,6 @@ private theorem quad_eq_rankOneQuad {m : ℕ} (a : BitString m) (b0 : Bool) (c d
     quad a b0 c d = rankOneQuad a b0 c d := by
   funext z
   simp only [quad, affine, rankOneQuad, dot_eq_dotProduct]
-
-/-- Every `m`-variable rank-1 quadratic probe has De Morgan circuit complexity at most `12m + 8`. -/
-theorem complexity_rankOneQuad_le {m : ℕ} (a : BitString m) (b0 : Bool) (c d : BitString m) :
-    complexity interpretation (single (rankOneQuad a b0 c d)) ≤ 12 * m + 8 := by
-  rw [← quad_eq_rankOneQuad]
-  exact complexity_quad_le a b0 c d
 
 /-- For `m ≥ 13`, every rank-1 quadratic truth table is accepted by `mcspSquare m`. -/
 theorem mcspSquare_accepts_rankOneQuad (m : ℕ) (hm : 13 ≤ m) (a : BitString m) (b0 : Bool)
@@ -1337,32 +1330,20 @@ private theorem card_quad_const_mul_le {m : ℕ} (U : Finset (BitString m)) (tar
 /-! ### Quadratic forest averaging and improved `mcspSquare 32` lower bounds -/
 
 open scoped Classical in
-/-- Clean disjunction roots with at least one raw leaf. -/
-private noncomputable def groundedOrRoots {n g : ℕ} (p : Program signature n g)
-    (root : Wire n g) :=
-  (ORRoot p root).filter fun r => (orInputs p root r).Nonempty
-
-open scoped Classical in
-/-- Clean conjunction roots with at least one raw leaf. -/
-private noncomputable def groundedAndRoots {n g : ℕ} (p : Program signature n g)
-    (root : Wire n g) :=
-  (ANDRoot p root).filter fun r => (andInputs p root r).Nonempty
-
-open scoped Classical in
-/-- A quadratic probe mask pays only for forest roots with raw leaves. -/
-private theorem exists_reindexed_quad_forest_mask_grounded {n m : ℕ} {f : BooleanFunction n}
+/-- A quadratic probe mask pays at most one leaf per forest root plus the probe's failure cost. -/
+private theorem exists_reindexed_quad_forest_mask {n m : ℕ} {f : BooleanFunction n}
     (e : Fin n ↪ BitString m)
     (c : Circuit signature n 1)
     (hQuad : ∀ (a : BitString m) (b0 : Bool) (qc qd : BitString m),
       f (fun i => rankOneQuad a b0 qc qd (e i)) = true) :
     ∃ (x : BitString n) (P : Finset (Fin n)),
-      4 * P.card ≤ 5 * ((groundedOrRoots c.program (c.outputs 0)).card +
-        (groundedAndRoots c.program (c.outputs 0)).card) ∧
+      4 * P.card ≤ 5 * ((ORRoot c.program (c.outputs 0)).card +
+        (ANDRoot c.program (c.outputs 0)).card) ∧
       IsForestMask c.program (c.outputs 0) x P ∧ f x = true := by
   let p := c.program
   let root := c.outputs 0
-  let T_OR := groundedOrRoots p root
-  let T_AND := groundedAndRoots p root
+  let T_OR := ORRoot p root
+  let T_AND := ANDRoot p root
   let I_OR (r : Fin c.size) : Finset (Fin n) := orInputs p root r
   let I_AND (r' : Fin c.size) : Finset (Fin n) := andInputs p root r'
   let failureCost (I : Finset (Fin n)) (target : Bool)
@@ -1456,20 +1437,20 @@ private theorem exists_reindexed_quad_forest_mask_grounded {n m : ℕ} {f : Bool
     (Finset.card_union_le M_OR M_AND).trans
       (add_le_add (hUnionMaskLe T_OR I_OR false) (hUnionMaskLe T_AND I_AND true))
   have hMaskSpec (T : Finset (Fin c.size)) (I : Fin c.size → Finset (Fin n)) (b : Bool)
-      (hSubset : ((T.filter fun r => (I r).Nonempty).biUnion fun r => mask (I r) b) ⊆ Mask)
+      (hSubset : (T.biUnion fun r => mask (I r) b) ⊆ Mask)
       (r : Fin c.size) (hr : r ∈ T) :
       (∃ i ∈ I r, i ∈ Mask ∧ x i = b) ∨ I r ⊆ Mask := by
-    have hInclude {i : Fin n} (hI : (I r).Nonempty) (hi : i ∈ mask (I r) b) : i ∈ Mask :=
-      hSubset (Finset.mem_biUnion.mpr ⟨r, Finset.mem_filter.mpr ⟨hr, hI⟩, hi⟩)
+    have hInclude {i : Fin n} (hi : i ∈ mask (I r) b) : i ∈ Mask :=
+      hSubset (Finset.mem_biUnion.mpr ⟨r, hr, hi⟩)
     by_cases hEx : ∃ i ∈ I r, x i = b
     · obtain ⟨hw, hbit⟩ := Classical.choose_spec hEx
-      exact Or.inl ⟨Classical.choose hEx, hw, hInclude ⟨_, hw⟩ (by simp [mask, hEx]), hbit⟩
-    · exact Or.inr fun i hi => hInclude ⟨i, hi⟩ (by simpa [mask, hEx] using hi)
+      exact Or.inl ⟨Classical.choose hEx, hw, hInclude (by simp [mask, hEx]), hbit⟩
+    · exact Or.inr fun i hi => hInclude (by simpa [mask, hEx] using hi)
   refine ⟨x, Mask, ?_, ⟨?_, ?_⟩, ?_⟩
   · dsimp only [T_OR, T_AND, p, root] at hMaskCard hqLe
     omega
-  · exact hMaskSpec (ORRoot p root) I_OR true (fun _ hi => Finset.mem_union_left _ hi)
-  · exact hMaskSpec (ANDRoot p root) I_AND false (fun _ hi => Finset.mem_union_right _ hi)
+  · exact hMaskSpec (ORRoot p root) I_OR true Finset.subset_union_left
+  · exact hMaskSpec (ANDRoot p root) I_AND false Finset.subset_union_right
   · simpa only [x, quad_eq_rankOneQuad] using hQuad q.1.1 q.1.2 q.2.1 q.2.2
 
 /-- A sparse Boolean function accepting every reindexed rank-one quadratic probe requires
@@ -1492,9 +1473,7 @@ theorem quad_reindexed_forest_size_ports {n m B : ℕ} {f : BooleanFunction n}
   let root := c.outputs 0
   have h0 : cornerValue p false root = true := (congrFun (hc _) 0).trans (hfCorner false)
   have h1 : cornerValue p true root = true := (congrFun (hc _) 0).trans (hfCorner true)
-  obtain ⟨x, P, hP, hMask, hx⟩ := exists_reindexed_quad_forest_mask_grounded e c hQuad
-  have hOR : (groundedOrRoots p root).card ≤ (ORRoot p root).card := Finset.card_filter_le _ _
-  have hAND : (groundedAndRoots p root).card ≤ (ANDRoot p root).card := Finset.card_filter_le _ _
+  obtain ⟨x, P, hP, hMask, hx⟩ := exists_reindexed_quad_forest_mask e c hQuad
   have hAccept (y : BitString n) (hy : ∀ i ∈ P ∪ stopInputs p root, y i = x i) : f y = true := by
     have he := hMask.trace_eq h0 h1 (fun _ _ => rfl)
       (fun i hi => hy i (Finset.mem_union_left _ hi))
@@ -1509,7 +1488,7 @@ theorem quad_reindexed_forest_size_ports {n m B : ℕ} {f : BooleanFunction n}
   have hN0 := card_needInputs_ge_of_sparse c hc hSparse false (hfCorner false)
   have hN1 := card_needInputs_ge_of_sparse c hc hSparse true (hfCorner true)
   have hAcct := needInputs_add_slack_eq p root h0 h1
-  dsimp only [p, root] at hMasked hUnion hAcct hOR hAND
+  dsimp only [p, root] at hMasked hUnion hAcct
   omega
 
 /-- The improved leading coefficient for the exact quadratic-cutoff slice. -/
