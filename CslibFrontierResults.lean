@@ -267,6 +267,7 @@ import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
 import CslibFrontierResults.Entries.QuantumRaz
 import CslibFrontierResults.Entries.CuttingPlanesCliqueColoring
+import CslibFrontierResults.Entries.VinodchandranPP
 import CslibFrontierResults.Entries.DDNNFNegation
 import CslibFrontierResults.Entries.SetFamily
 import CslibFrontierResults.Entries.MatrixRigidity
