@@ -730,7 +730,8 @@ private theorem canonical_conc_bound {U V n R p_min q_min p_max q_max : ℕ}
       rw [ite_eq_right hpos.ne']
     rw [hnl_eq]; omega
 
-private theorem rpow_two_thirds_le_two_mul_succ {μ x : ℝ} {d : ℕ}
+/-- Bound `μ ^ (2 / 3) ≤ 2 * (d + 1)` from `μ ≤ 2 * x` and `x ^ 2 ≤ (d + 1) ^ 3`. -/
+theorem rpow_two_thirds_le_two_mul_succ {μ x : ℝ} {d : ℕ}
     (hμ_pos : 0 < μ) (hμ_le : μ ≤ 2 * x) (hx2 : x ^ 2 ≤ ((d : ℝ) + 1) ^ 3) :
     μ ^ ((2 : ℝ) / 3) ≤ 2 * ((d : ℝ) + 1) := by
   refine (pow_le_pow_iff_left₀ (by positivity) (by positivity) (by decide : 3 ≠ 0)).mp ?_

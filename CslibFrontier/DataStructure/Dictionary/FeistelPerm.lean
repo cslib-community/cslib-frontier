@@ -952,7 +952,9 @@ theorem childRouterSeedBits_pow_le (ε_inv α_inv s : ℕ) {T : ℕ} (hT : 1 ≤
     _ ≤ (2 * q * c) ^ E * (2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T)) := by gcongr
     _ = (2 * q * c) ^ E * 2 ^ (2 * c ^ 2 + c + 2) * (2 ^ s * T) := by ring
 
-private theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
+/-- Above `childRouterThreshold`, the double-tabulation union-bound code count is at most
+`2 ^ ((q - 1) * b)`. -/
+theorem childRouter_code_le_of_threshold {ε_inv α_inv s T : ℕ}
     (hgap : 2 ^ s * T ≤ T ^ max α_inv 1)
     (S : Finset (Fin (2 ^ s) × Fin T))
     (hthresh : childRouterThreshold ε_inv α_inv ≤ #S) :
