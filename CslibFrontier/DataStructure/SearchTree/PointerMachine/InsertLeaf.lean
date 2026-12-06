@@ -62,6 +62,52 @@ private theorem attach_correct (side : Fin 2) (x : State M (layout extra regs))
         State.modify, hp]))), by cases hp : x.ptr 2 <;> simp [attachLeaf, y, hp], rfl⟩,
     rfl, rfl, rfl⟩
 
+/-- Compose the state postconditions of leaf allocation and attachment into the full leaf-insertion
+postcondition, assuming only that the parent pointer does not alias the new record's address. -/
+theorem insertLeaf_post {side : Fin 2} {payload : Fin (extra + 1) → M.Value}
+    {x a y : State M (layout extra regs)} (fresh : x.ptr 2 ≠ some x.heap.length)
+    (ah : a.heap = x.heap ++ [record none none (x.ptr 2) ⟨x.heap.length, payload⟩])
+    (ap : a.ptr = Function.update x.ptr 0 (some x.heap.length))
+    (ad : a.data = x.data)
+    (bh : y.heap = (a.modify 2 (fun n =>
+      { n with ptr := Function.update n.ptr side.castSucc (a.ptr 0) })).heap)
+    (bp : y.ptr = Function.update (Function.update a.ptr 5 none) 1
+      (if a.ptr 2 = none then a.ptr 0 else a.ptr 1))
+    (bd : y.data = a.data) :
+    let label : Label M extra := ⟨x.heap.length, payload⟩
+    let heap := x.heap ++ [record none none (x.ptr 2) label]
+    y.heap = (match x.ptr 2 with
+      | none => heap
+      | some p => heap.modify p
+          (fun n =>
+            { n with ptr := Function.update n.ptr side.castSucc (some x.heap.length) })) ∧
+      Represents y.heap (x.ptr 2) (.node label .nil .nil) ∧
+      y.heap.length = x.heap.length + 1 ∧
+      y.ptr 0 = some x.heap.length ∧
+      y.ptr 1 = (if x.ptr 2 = none then some x.heap.length else x.ptr 1) ∧
+      y.data = x.data ∧ y.ptr 5 = none ∧
+      (∀ i, i ≠ 0 → i ≠ 1 → i ≠ 5 → y.ptr i = x.ptr i) ∧
+      (∀ p par, x.ptr 2 = some p → x.heap[p]? = some par →
+        y.heap[p]? = some
+          { par with ptr := Function.update par.ptr side.castSucc (some x.heap.length) }) := by
+  intro label heap
+  have hheap : y.heap = match x.ptr 2 with
+      | none => heap
+      | some p => heap.modify p fun n =>
+          { n with ptr := Function.update n.ptr side.castSucc (some x.heap.length) } := by
+    cases hp : x.ptr 2 <;> simpa [heap, label, State.modify, ap, ah, hp] using bh
+  refine ⟨hheap, ?_, by cases hp : x.ptr 2 <;> simp [hheap, heap, hp],
+    by simp [bp, ap], by simp [bp, ap], bd.trans ad,
+    by simp [bp], fun i h0 h1 h5 => by simp [bp, ap, h0, h1, h5], fun p par hp get => ?_⟩
+  · rw [hheap]
+    cases hp : x.ptr 2 with
+    | none => simp [Represents, root, heap, label, hp]
+    | some p =>
+      have ne : p ≠ x.heap.length := fun h => fresh (h ▸ hp)
+      rw [Represents, List.getElem?_modify_ne _ _ ne]
+      simp [Represents, root, heap, label, hp]
+  · simp [hheap, heap, hp, List.getElem?_append_left (List.getElem?_eq_some_iff.mp get).1, get]
+
 /-- Filling a vacant child slot (or empty root) costs exactly `extra + 9` instructions.
 The new leaf has the complete supplied payload and parent link. The heap formula preserves every
 old record except the selected parent's child link; all scalar registers and pointer registers
@@ -93,23 +139,9 @@ theorem insertLeaf_correct (source : Fin (extra + 1) → Fin (regs + 2)) (side :
   obtain ⟨b, attach, bh, bp, bd⟩ := attach_correct side { a with pc := 0 } rfl
   let y := { b with pc := (allocate (M := M) source).length +
       (attachLeaf (M := M) (extra := extra) (regs := regs) side).length }
-  have hheap : y.heap = match x.ptr 2 with
-      | none => heap
-      | some p => heap.modify p fun n =>
-          { n with ptr := Function.update n.ptr side.castSucc (some x.heap.length) } := by
-    cases hp : x.ptr 2 <;> simpa [y, heap, label, State.modify, ap, ah, hp] using bh
-  refine ⟨y, by simpa only [insertLeaf, Nat.add_assoc] using alloc.sequence attach, hheap, ?_,
-    by cases hp : x.ptr 2 <;> simp [hheap, heap, hp],
-    by simp [y, bp, ap], by simp [y, bp, ap], bd.trans ad,
-    by simp [y, bp], fun i h0 h1 h5 => by simp [y, bp, ap, h0, h1, h5], fun p par hp get => ?_⟩
-  · rw [hheap]
-    cases hp : x.ptr 2 with
-    | none => simp [Represents, root, heap, label, hp]
-    | some p =>
-      obtain ⟨par, get, _⟩ := hp ▸ vacant
-      have bound : p < x.heap.length := (List.getElem?_eq_some_iff.mp get).1
-      rw [Represents, List.getElem?_modify_ne _ _ (by omega : p ≠ x.heap.length)]
-      simp [Represents, root, heap, label, hp]
-  · simp [hheap, heap, hp, List.getElem?_append_left (List.getElem?_eq_some_iff.mp get).1, get]
+  exact ⟨y, by simpa only [insertLeaf, Nat.add_assoc] using alloc.sequence attach,
+    insertLeaf_post (a := { a with pc := 0 }) (y := y)
+      (fun hp => (hp ▸ vacant).elim fun _ h => (List.getElem?_eq_some_iff.mp h.1).1.ne rfl)
+      ah ap ad bh bp bd⟩
 
 end Cslib.DataStructure.SearchTree.PointerMachine

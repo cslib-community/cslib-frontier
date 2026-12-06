@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Space
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FiniteCases
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Bounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Configuration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Decode
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FiniteCases
 import CslibFrontier.Tactic.OptionMatch
 
 /-!
@@ -22,14 +23,15 @@ The step test of views `Turing.MultiTapeNTM.viewStepB` and the edge test of thei
 as `Turing.MultiTapeTM.ComputableInO` certificates. The step test branches on the finite key of
 the first view (`Turing.MultiTapeTM.ComputableInO.finite_cases`) and compares the second view with
 the results of a fixed finite list of actions (`Turing.MultiTapeTM.ComputableInO.list_any`). The
-edge test reads the views of both codes and applies the step test. These sharpen the
-polynomial-time certificates `Turing.MultiTapeNTM.computableInPolyTime_viewStepB` and
-`Turing.MultiTapeNTM.computableInPolyTime_codeEdge`.
+edge test reads the views of both codes and applies the step test. Composing its certificate
+with polynomial-time code producers gives a polynomial-time edge test.
 
 ## Main results
 
 * `Turing.MultiTapeNTM.computableInO_viewStepB`: the step test in quadratic time and space.
 * `Turing.MultiTapeNTM.computableInO_codeEdge`: the edge test in quadratic time and space.
+* `Turing.MultiTapeNTM.computableInPolyTime_codeEdge`: the edge test on polynomial-time
+  codes is polynomial-time.
 -/
 
 public section
@@ -210,5 +212,16 @@ theorem computableInO_codeEdge :
     option_match_to_elim
     rfl
   all_goals nlinarith [Nat.le_self_pow two_ne_zero (encProd encBits encBits p).length]
+
+open Cslib in
+variable {ntm} in
+/-- The edge test is polynomial-time on polynomial-time codes. -/
+theorem computableInPolyTime_codeEdge
+    {α : Type} {encA : α ↪ List Bool} {code next : α → List Bool}
+    (hcode : ComputableInPolyTime code encA encBits)
+    (hnext : ComputableInPolyTime next encA encBits) :
+    ComputableInPolyTime (fun a => ntm.codeEdge (code a) (next a)) encA encBool :=
+  (ntm.computableInO_codeEdge.computableInPolyTime
+    (PolyBounded.self.pow 2) (PolyBounded.self.pow 2)).comp (hcode.prod hnext)
 
 end Turing.MultiTapeNTM

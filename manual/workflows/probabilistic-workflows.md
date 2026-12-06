@@ -501,6 +501,57 @@ To propagate query budgets and instantiate external handlers:
   ([OraclePlainSubstitution.lean](../../CslibFrontierTests/OraclePlainSubstitution.lean),
   [OracleRunStatePPT.lean](../../CslibFrontierTests/OracleRunStatePPT.lean)).
 
+## Certify strict PPT and UC oracle handlers
+
+For deterministic polynomial-time, closed PPT, and strict oracle-PPT certificates—especially UC
+simulator, protocol, and reduction handlers—start with the syntax-directed tactic
+[`realize_ppt`](../../CslibFrontier/Tactic/RealizePPT.lean) rather than assembling manual
+`.comp`/`.prod`/`.fst`/`.snd`/`sumElim` combinator chains:
+
+1. **Try `realize_ppt [def₁, …]` first.** It flattens irrefutable product matches, converts
+   `Option` and `Sum` matches (`Option.isNone`, `Option.filter`, etc.) via
+   [`option_match_to_elim`](../../CslibFrontier/Tactic/OptionMatch.lean) and
+   [`sum_match_to_elim`](../../CslibFrontier/Tactic/SumMatch.lean), shares eligible deterministic
+   and closed computed `let` bindings once via `comp'`/`preprocess` (peeling ineligible bindings
+   without depth loss, and peeling oracle bindings without sharing), handles capped oracle calls
+   (`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, `Bool`-conditioned
+   `if … then … else …` branches (`IsOraclePPTOn.cond` and `ComputableInPolyTime.ite`), explicit
+   `Option`/`Sum` oracle and closed eliminator dispatch (directly applying
+   `IsPPTOn.optionElim` from
+   [`PPT/Cases.lean`](../../CslibFrontier/Computability/Probabilistic/PPT/Cases.lean) for closed
+   `Option.elim`, `Internal.pptSumElim` in
+   [`RealizePPT.lean`](../../CslibFrontier/Tactic/RealizePPT.lean) atop `IsPPTOn.sumElimSnd` for
+   computed closed `Sum.elim`, and
+   [`Oracle/Combinators.lean`](../../CslibFrontier/Computability/Probabilistic/Oracle/Combinators.lean)
+   for oracle branches alongside `@[fun_prop]` head rules such as `enc_structure`,
+   `enc_inductive`, and `WordPort.isOraclePPTOn_netCall`), and finite-domain subterms without
+   Aesop search blowups. See [RealizePPT.lean](../../CslibFrontierTests/Tactic/RealizePPT.lean)
+   and [SumMatch.lean](../../CslibFrontierTests/SumMatch.lean).
+2. **Use `ppt` / `polytime` or a `.congr` hop when a routine hides non-syntactic rewrites.** If a
+   handler needs a small rewrite (for instance replacing an opaque non-`@[expose]` port's `.query`
+   or `.reply` encoding via a 1-line `DFunLike.ext` lemma in its defining module, or rewriting a
+   complex expression to a cleaner normal form), apply `.congr` or `rw` first and hand the
+   resulting term to `realize_ppt`. If a genuinely reusable primitive or eliminator is missing,
+   register a `@[fun_prop]` rule or add a general branch in a low-fan-in module instead of writing
+   one-off manual combinator ladders.
+3. **Generate UC ports and decoders with [`PortCodec.lean`](../../CslibFrontier/Crypto/Protocols/UC/PortCodec.lean).**
+   Declare typed record and sum codecs with `dec_structure`, `dec_inductive`, and `port_equiv`,
+   build ports and state codecs with `WordPort.ofDecoder`, `WordPort.ofEquiv`, and
+   `WordCodec.ofDecoder`, discharge `PPTCertificate.normalize` in one line via
+   `WordCodec.computable_normalize_ofDecoder`, discharge `ProbOracleComp.lowerWith` handler goals
+   with `WordPort.lowerWith_{pure,sample,bind,queryPure,forwardParty}` alongside the general
+   [`Oracle/Combinators.lean`](../../CslibFrontier/Computability/Probabilistic/Oracle/Combinators.lean)
+   pair-input combinators `IsOraclePPTOn.{transport_snd,of_sum_snd,of_option_snd}`, and let
+   `realize_ppt` dispatch lowered `queryNet` calls automatically via `WordPort.isOraclePPTOn_netCall`.
+4. **Pick the matching UC composition certificate in [`UC/PPT/Composition.lean`](../../CslibFrontier/Crypto/Protocols/UC/PPT/Composition.lean).**
+   Use `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` (or `_nongrowing`) when callee
+   replies are uniformly length-bounded, `PPTCertificate.isPPT_comp_of_steady` for steady
+   request-bounded state growth, and `PPTCertificate.isPPT_comp_of_stepRel` when reply and state
+   bounds hold only along a reachable step relation. Because `IsReplyBounded` quantifies over all
+   decoded states, sanitize or discard malformed off-invariant states in simulators (see
+   `not_isReplyBounded_padSimWith` in
+   [OTPSecureChannel/Certificates.lean](../../CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel/Certificates.lean)).
+
 ## Connect a randomized RAM loop to its answer law
 
 When certifying a randomized algorithm on the Word-RAM rather than a Turing machine, import
@@ -532,6 +583,17 @@ cryptographic development:
    `cpaAdvantage`
    ([PKE/ExplicitCoin.lean](../../CslibFrontier/Crypto/Protocols/PKE/ExplicitCoin.lean)) rather than
    fixed message pairs.
+
+   For a concrete-to-asymptotic claim, check whether the concrete game admits a different machine
+   at each security parameter. With unbounded finite control, a machine can recognize any finite
+   set of encoded inputs within a common linear transition bound. If two challenge distributions
+   have disjoint supports, a finite subset of the real support with mass above one half then gives
+   a constant advantage at each parameter. A negligible error along that transition budget is
+   unsatisfiable. When the source counts installed code or precomputation, track it as a separate
+   resource and check that the reduction preserves its bound.
+   Finite search games can have the same problem when finite control stores a successful response for each supported challenge.
+   For example, the checked Lamport and hash-and-sign reviews exhibit success probability one along polynomial transition schedules.
+   [Program-size accounting and counterexamples](https://github.com/cslib-community/cslib-frontier/issues/5285#issuecomment-7433730050)
 2. **Write every reduction as an explicit program with a strict-PPT witness.** Prove `isPPT_…` or
    `isOraclePPT_…` from the adversary's certificate and any component efficiency hypotheses, prove
    the concrete advantage inequality `Adv(A, n) ≤ f(Adv(B A, n)) + δ n` as a lemma, and derive the
