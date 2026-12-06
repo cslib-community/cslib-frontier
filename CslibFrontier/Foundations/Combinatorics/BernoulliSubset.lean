@@ -16,6 +16,7 @@ public import Mathlib.Data.Finset.BooleanAlgebra
 public import Mathlib.Data.Finset.Powerset
 public import Mathlib.Data.Nat.Choose.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Calculus.MeanValue
@@ -39,7 +40,7 @@ Explicit real-valued product Bernoulli(`p`) measures on `s.powerset` for any fin
 probabilities on `s.powersetCard r`:
 
 1. **Finite-subset Bernoulli product algebra** (`bernWeight`, `bernExpect`, `bernProb`):
-   inclusion-exclusion expansion `bernExpect_insert`, disjoint factorization
+   conditioning (pivotal) expansion `bernExpect_insert`, disjoint factorization
    `bernExpect_union_of_disjoint`, conditioning `bernExpect_mul_ind_subset`, Markov's inequality
    `bernProb_markov`, Jensen's inequality for `Real.exp` (`exp_bernExpect_le`), and the
    mask-carrier bridge `bernExpect_eq_bernoulliAverage` / `bernProb_eq_bernoulliAverage` to
@@ -171,7 +172,7 @@ theorem bernExpect_const (s : Finset α) (p c : ℝ) :
     ring
 
 /-- The Bernoulli product weights sum to `1`. -/
-theorem bernExpect_one (s : Finset α) (p : ℝ) :
+private theorem bernExpect_one (s : Finset α) (p : ℝ) :
     bernExpect s p (fun _ => 1) = 1 :=
   bernExpect_const s p 1
 
@@ -1044,49 +1045,6 @@ theorem bernProb_card_lt_le_exp (s : Finset α) {r : ℕ}
     linarith
   linarith
 
-/-- Helper ratio inequality: `((m - v).choose (k - v)) * m ^ v ≤ m.choose k * k ^ v`
-for `v ≤ k ≤ m`. -/
-private theorem choose_sub_mul_pow_le {m k v : ℕ} (hvk : v ≤ k) (hkm : k ≤ m) :
-    (m - v).choose (k - v) * m ^ v ≤ m.choose k * k ^ v := by
-  induction v generalizing m k with
-  | zero => simp
-  | succ v ih =>
-    have h1 : 1 ≤ k := by omega
-    have h2 : 1 ≤ m := by omega
-    have hstep := ih (m := m - 1) (k := k - 1) (by omega) (by omega)
-    have hsub1 : m - 1 - v = m - (v + 1) := by omega
-    have hsub2 : k - 1 - v = k - (v + 1) := by omega
-    rw [hsub1, hsub2] at hstep
-    have hdesc : m * (m - 1).choose (k - 1) = k * m.choose k := by
-      have h := Nat.add_one_mul_choose_eq (m - 1) (k - 1)
-      have hm1 : m - 1 + 1 = m := by omega
-      have hk1 : k - 1 + 1 = k := by omega
-      rw [hm1, hk1] at h
-      linarith
-    have hpow : (k - 1) ^ v * m ^ v ≤ k ^ v * (m - 1) ^ v := by
-      rw [← mul_pow, ← mul_pow]
-      refine Nat.pow_le_pow_left ?_ v
-      have : (k - 1) * m + m = k * m := by
-        rw [← Nat.add_one_mul, Nat.sub_add_cancel h1]
-      have : k * (m - 1) + k = k * m := by
-        rw [← Nat.mul_add_one, Nat.sub_add_cancel h2]
-      omega
-    have hm1_pos : 0 < (m - 1) ^ v := by
-      by_cases hv0 : v = 0
-      · subst hv0; simp
-      · have : 0 < m - 1 := by omega
-        positivity
-    refine Nat.le_of_mul_le_mul_right ?_ hm1_pos
-    calc (m - (v + 1)).choose (k - (v + 1)) * m ^ (v + 1) * (m - 1) ^ v
-        = ((m - (v + 1)).choose (k - (v + 1)) * (m - 1) ^ v) * m * m ^ v := by
-            rw [pow_succ]; ring
-      _ ≤ ((m - 1).choose (k - 1) * (k - 1) ^ v) * m * m ^ v :=
-            Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hstep)
-      _ = (m * (m - 1).choose (k - 1)) * ((k - 1) ^ v * m ^ v) := by ring
-      _ ≤ (k * m.choose k) * (k ^ v * (m - 1) ^ v) := by
-            rw [hdesc]; exact Nat.mul_le_mul_left _ hpow
-      _ = m.choose k * k ^ (v + 1) * (m - 1) ^ v := by rw [pow_succ]; ring
-
 /-- For any finite subset `S`, the probability that a uniform `k`-subset `X` of `s` contains `S`
 is at most `(k / #s) ^ #S` (when `#s ≥ k` and `#S ≤ k`; it is `0` if `#S > k` or `¬ S ⊆ s`). -/
 theorem sliceProb_subset_le [DecidableEq α] (s S : Finset α) {k : ℕ} (hk : k ≤ s.card) :
@@ -1094,34 +1052,23 @@ theorem sliceProb_subset_le [DecidableEq α] (s S : Finset α) {k : ℕ} (hk : k
       if S.card ≤ k then ((k : ℝ) / (s.card : ℝ)) ^ S.card else 0 := by
   split_ifs with hSk
   · by_cases hSs : S ⊆ s
-    · have hcnt : ((s.powersetCard k).filter (S ⊆ ·)).card =
-          (s.card - S.card).choose (k - S.card) := by
-        rw [← card_sdiff_of_subset hSs, ← card_powersetCard]
-        refine card_nbij' (fun X => X \ S) (fun Y => Y ∪ S) ?_ ?_ ?_ ?_
-        · intro X hX
-          simp only [mem_coe, mem_filter, mem_powersetCard] at hX ⊢
-          exact ⟨sdiff_subset_sdiff hX.1.1 Subset.rfl, by rw [card_sdiff_of_subset hX.2, hX.1.2]⟩
-        · intro Y hY
-          simp only [mem_coe, mem_filter, mem_powersetCard] at hY ⊢
-          have hdisj : Disjoint Y S := disjoint_of_subset_left hY.1 disjoint_sdiff_self_left
-          refine ⟨⟨union_subset (hY.1.trans sdiff_subset) hSs, ?_⟩, subset_union_right⟩
-          rw [card_union_of_disjoint hdisj, hY.2]; omega
-        · intro X hX
-          simp only [mem_coe, mem_filter] at hX
-          exact sdiff_union_of_subset hX.2
-        · intro Y hY
-          simp only [mem_coe, mem_powersetCard] at hY
-          exact union_sdiff_cancel_right (disjoint_of_subset_left hY.1 disjoint_sdiff_self_left)
-      rw [sliceProb, hcnt]
+    · rw [sliceProb, card_filter_powersetCard_subset S s k hSs hSk]
       by_cases hs0 : s.card = 0
-      · have hk0 : k = 0 := by omega
-        have hS0 : S.card = 0 := by omega
-        simp [hs0, hk0, hS0]
-      · have hs_pos : (0 : ℝ) < (s.card : ℝ) := by positivity
+      · simp [hs0, show k = 0 by omega, show S.card = 0 by omega]
+      · have key : (s.card - S.card).choose (k - S.card) * s.card ^ S.card ≤
+            s.card.choose k * k ^ S.card := by
+          refine Nat.le_of_mul_le_mul_left ?_ (Nat.choose_pos (card_le_card hSs))
+          calc s.card.choose S.card * ((s.card - S.card).choose (k - S.card) * s.card ^ S.card)
+              = s.card.choose k * (k.choose S.card * s.card ^ S.card) := by
+                rw [← mul_assoc, ← Nat.choose_mul hSk]; ring
+            _ ≤ s.card.choose k * (s.card.choose S.card * k ^ S.card) :=
+                Nat.mul_le_mul_left _ (Nat.choose_mul_pow_le hk S.card)
+            _ = s.card.choose S.card * (s.card.choose k * k ^ S.card) := by ring
+        have hs_pos : (0 : ℝ) < (s.card : ℝ) := by positivity
         have hch_pos : (0 : ℝ) < (s.card.choose k : ℝ) := by
           exact_mod_cast Nat.choose_pos hk
         rw [div_pow, div_le_div_iff₀ hch_pos (by positivity), mul_comm ((k : ℝ) ^ S.card)]
-        exact_mod_cast choose_sub_mul_pow_le hSk hk
+        exact_mod_cast key
     · have hemp : (s.powersetCard k).filter (S ⊆ ·) = ∅ := by
         rw [filter_eq_empty_iff]
         intro X hX hSX
