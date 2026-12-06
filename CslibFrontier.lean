@@ -8658,6 +8658,7 @@ public import CslibFrontier.Probability.Extractor.ResilientTwoSource
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Enumeration
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandProgram
 public import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
+public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 public import CslibFrontier.Computability.WordRAM.Compile
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.SelfDual
 public import CslibFrontier.Computability.PolyTime.BinaryField
