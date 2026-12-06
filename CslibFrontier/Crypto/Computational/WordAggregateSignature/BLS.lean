@@ -102,7 +102,8 @@ namespace WordAggregateSignatureScheme
 @[expose] def blsParamIdx (w : List Bool) : ℕ :=
   ((Decoder.unary.pair Decoder.bits).decode w).fst
 
-@[simp] theorem blsParamIdx_enc {α : Type} (enc : α ↪ List Bool) (n : ℕ) (a : α) :
+@[simp, nolint simpNF]
+theorem blsParamIdx_enc {α : Type} (enc : α ↪ List Bool) (n : ℕ) (a : α) :
     blsParamIdx (encProd encUnary enc (n, a)) = n := by
   simp only [blsParamIdx, Decoder.pair, encProd_apply, undelimit_delimit_append, Decoder.unary,
     encUnary_apply, List.length_replicate]
