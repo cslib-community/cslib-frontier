@@ -8070,6 +8070,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiOrder
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Canonical
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
 public import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
+public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Effect
