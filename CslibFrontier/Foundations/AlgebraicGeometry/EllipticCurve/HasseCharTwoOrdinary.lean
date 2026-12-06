@@ -16,8 +16,9 @@ Over a finite field `F` of characteristic two with `q = 2 ^ n` elements, a curve
 the normal form `Y² + X Y = f(X)` with `f = X³ + a X² + e` and `e ≠ 0`. Its twist over `F(T)` by
 the Artin–Schreier extension `s² + T s = f(T)` is `Y² + X Y = X³ + (a + f(T) / T²) X² + e`.
 Scaling `(x, y) ↦ (T² x, T³ y)` gives the model `Y² + T X Y = X³ + (T³ + e) X² + e T⁶` over
-`F[T]`, whose `b`-invariants are those of `Y² + X Y = X³ + e` times `T²`, `T⁴`, `T⁶`, `T⁸`: it is
-a twist with `D = T²` (`WeierstrassCurve.Manin.IsTwist`), and Manin's height is read on `x / T²`.
+`F[T]`, whose `b`-invariants are those of `Y² + X Y = X³ + e` times `T²`, `T⁴`, `T⁶`, `T⁸`.
+It satisfies `WeierstrassCurve.Manin.HasScaledBInvariants` with `D = T²`, and Manin's height
+is read on `x / T²`.
 
 The Frobenius point is `P₀ = (T^(q+2), T³ h)` with `h² + T^q h = f(T^q) + T^(2q-2) f(T)`, and
 `Q = (T³, 0)` has height `1`. The group law gives
@@ -38,8 +39,8 @@ when `Y² + c Y = f(c)` has two solutions; over `x = 0` the curve has one point.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.isTwist_twist`: the scaled twist is a twist with
-  `D = T²`.
+* `WeierstrassCurve.Manin.CharTwo.Ordinary.hasScaledBInvariants_twist`: the scaled model has
+  the required `b`-invariants with `D = T²`.
 * `WeierstrassCurve.Manin.CharTwo.Ordinary.natCard_point_curve`: `#E(F) = 1 + ∑_c expo c`.
 * `WeierstrassCurve.Manin.CharTwo.Ordinary.d_P₀_sub_Q`: `d (P₀ - Q) = ∑_c expo c + 1`.
 * `WeierstrassCurve.hasse_bound_of_isCharTwoJNeZeroNF`: Hasse's bound for the normal form with
@@ -55,7 +56,7 @@ public section
 
 noncomputable section
 
-open Polynomial
+open Cslib Polynomial
 
 namespace WeierstrassCurve.Manin.CharTwo.Ordinary
 
@@ -111,7 +112,7 @@ def Q (he : e ≠ 0) : (twist e).toAffine.Point :=
 variable (e) in
 /-- In characteristic two the scaled twist has the `b`-invariants of `Y² + X Y = X³ + e` times
 `T²`, `T⁴`, `T⁶` and `T⁸`: it is a twist with `D = T²`. -/
-theorem isTwist_twist : IsTwist (twist e) (curve 0 e) (X ^ 2) where
+theorem hasScaledBInvariants_twist : HasScaledBInvariants (twist e) (curve 0 e) (X ^ 2) where
   ne_zero := pow_ne_zero 2 X_ne_zero
   b₂_eq := by
     rw [twist, map_b₂]
@@ -264,17 +265,17 @@ private lemma natDegree_hSeq_le (a e : F) (m : ℕ) : 2 * (hSeq e a m).natDegree
 
 omit [Fintype F] in
 /-- In characteristic two, `tr_{m+1}(u) = tr_m(u)² + u`. -/
-private lemma trace_succ' (m : ℕ) (u : F) : trace (m + 1) u = trace m u ^ 2 + u := by
-  have h := trace_sq_add m u
-  rw [trace, Finset.sum_range_succ, ← trace]
-  linear_combination -h + (trace m u - u) * CharTwo.two_eq_zero (R := F)
+private lemma trace_succ' (m : ℕ) (u : F) : frobeniusSum (m + 1) u = frobeniusSum m u ^ 2 + u := by
+  have h := frobeniusSum_sq_add m u
+  rw [frobeniusSum, Finset.sum_range_succ, ← frobeniusSum]
+  linear_combination -h + (frobeniusSum m u - u) * CharTwo.two_eq_zero (R := F)
 
 omit [Fintype F] in
 /-- `h_m(c) = c ^ 2 ^ m · tr_m(f(c) / c²)` for `c ≠ 0`. -/
 private lemma eval_hSeq (a e : F) {c : F} (hc : c ≠ 0) (m : ℕ) :
-    (hSeq e a m).eval c = c ^ 2 ^ m * trace m (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) := by
+    (hSeq e a m).eval c = c ^ 2 ^ m * frobeniusSum m (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) := by
   induction m with
-  | zero => simp [hSeq, trace]
+  | zero => simp [hSeq, frobeniusSum]
   | succ m ih =>
     have h1 : 2 ^ (m + 1) = 2 * 2 ^ m := pow_succ' 2 m
     have h3 := Nat.one_le_two_pow (n := m)
@@ -333,7 +334,7 @@ private lemma eval_numer (a e c : F) :
 
 /-- `h(c) = c · tr(f(c) / c²)` for `c ≠ 0`, `q = 2 ^ n`. -/
 private lemma eval_hSeq_card (a e : F) (hq : Fintype.card F = 2 ^ n) {c : F} (hc : c ≠ 0) :
-    (hSeq e a n).eval c = c * trace n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) := by
+    (hSeq e a n).eval c = c * frobeniusSum n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) := by
   rw [eval_hSeq a e hc, ← hq, FiniteField.pow_card]
 
 /-! ### The height of `P₀ - Q` -/
@@ -342,7 +343,7 @@ variable [DecidableEq F]
 
 /-- The `n`-term Frobenius sum of `f(c) / c²`. It lies in `{0, 1}` when `F` has `2 ^ n`
 elements. -/
-@[expose] def traceAt (n : ℕ) (a e c : F) : F := trace n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c)
+@[expose] def traceAt (n : ℕ) (a e c : F) : F := frobeniusSum n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c)
 
 /-- `1` at `c = 0`, and `2` or `0` elsewhere according to `traceAt`. When `F` has `2 ^ n`
 elements and `e ≠ 0`, this counts the points over `c` and gives the exponent of `T - c` in
@@ -362,7 +363,7 @@ private lemma pow_dvd_numer (a e : F) (hq : Fintype.card F = 2 ^ n) (c : F) :
     simp only [expo, ite_true, ne_eq, not_true_eq_false, false_and, ite_false, add_zero,
       Nat.reduceSub, pow_one, map_zero, sub_zero]
     exact dvd_mul_right X _
-  rcases trace_eq_zero_or_one hq (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) with h0 | h1
+  rcases frobeniusSum_eq_zero_or_one hq (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) with h0 | h1
   · have h0' : traceAt n a e c = 0 := h0
     have : expo n a e c = 2 := by simp [expo, hc, h0']
     rw [this, Nat.sub_self, pow_zero]
@@ -507,7 +508,7 @@ private lemma hasse_bound_curve (a : F) (he : e ≠ 0) :
   classical
   obtain ⟨n, -, hq⟩ := FiniteField.card F 2
   have hΔ : (curve 0 e).Δ ≠ 0 := by rw [curve_Δ]; exact he
-  have h := sq_le_of_d_eq_one (isTwist_twist e) hΔ (P := P₀ a he hq) (d_Q he)
+  have h := sq_le_of_d_eq_one (hasScaledBInvariants_twist e) hΔ (P := P₀ a he hq) (d_Q he)
   rw [d_P₀_sub_Q a he hq, d_P₀ a he hq, Nat.add_comm _ 1,
     ← natCard_point_curve a he hq, sub_sub] at h
   exact h

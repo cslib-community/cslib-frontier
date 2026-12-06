@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.ManinTwist
+public import CslibFrontier.Foundations.FieldTheory.Finite.ArtinSchreierCount
 public import Mathlib.AlgebraicGeometry.EllipticCurve.NormalForms
 
 /-!
@@ -16,8 +17,8 @@ public import Mathlib.AlgebraicGeometry.EllipticCurve.NormalForms
 Over a finite field `F` of characteristic two with `q = 2 ^ n` elements, a curve with `j = 0` has
 the normal form `Y² + a Y = f(X)` with `f = X³ + b X + c` and `a ≠ 0`. Its Artin–Schreier twist
 over `F(T)` is `Y² + a Y = X³ + b X + f(T) - c`; in characteristic two it has the `b`-invariants of
-`Y² + a Y = X³ + b X`, so it is a twist with `D = 1` (`WeierstrassCurve.Manin.IsTwist`) and
-Manin's height is read on `x` itself. The Frobenius point is `P₀ = (T^q, h)` with
+`Y² + a Y = X³ + b X`. This gives `WeierstrassCurve.Manin.HasScaledBInvariants` with `D = 1`,
+and Manin's height is read on `x` itself. The Frobenius point is `P₀ = (T^q, h)` with
 `h = a · tr(f(T) / a²)`, where `tr u = u + u² + ⋯ + u^(2^(n-1))`, and `Q = (T, 0)` has height
 `1`. The group law gives `x(P₀ - Q) = N / (T^q - T)²`, and `T - x` divides the reduced
 denominator, with exponent `2`, exactly when `tr(f(x) / a²) = 0`, which is when `Y² + a Y = f(x)`
@@ -26,7 +27,6 @@ number `m` of such `x`. Manin's discriminant bound then applies to `S = 2 m - q`
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.CharTwo.trace`: `tr u = u + u² + ⋯ + u^(2^(n-1))`.
 * `WeierstrassCurve.Manin.CharTwo.Supersingular.curve`: the curve `Y² + a Y = X³ + b X + c`.
 * `WeierstrassCurve.Manin.CharTwo.Supersingular.twistPoly`,
   `WeierstrassCurve.Manin.CharTwo.Supersingular.twist`: the Artin–Schreier twist over `k[T]` and
@@ -36,7 +36,8 @@ number `m` of such `x`. Manin's discriminant bound then applies to `S = 2 m - q`
 
 ## Main results
 
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.isTwist_twist`: the twist has the `b`-invariants
+* `WeierstrassCurve.Manin.CharTwo.Supersingular.hasScaledBInvariants_twist`: the twist has the
+  `b`-invariants
   of `Y² + a Y = X³ + b X`.
 * `WeierstrassCurve.Manin.CharTwo.natCard_sq_add_mul_eq`: `y² + a y = v` has two solutions if
   `tr(v / a²) = 0` and none otherwise.
@@ -56,174 +57,9 @@ public section
 
 noncomputable section
 
-open Polynomial
+open Cslib Polynomial
 
 namespace WeierstrassCurve.Manin.CharTwo
-
-/-! ### The trace polynomial -/
-
-section Trace
-
-variable {R : Type*} [CommRing R]
-
-/-- `trace n u = u + u² + u⁴ + ⋯ + u ^ 2 ^ (n - 1)`. On a field with `2 ^ n` elements this is
-the trace to `𝔽₂` (`FiniteField.algebraMap_trace_eq_sum_pow`). The power sum is used instead
-because the proofs also apply it to polynomials in `F[X]`, where the field trace does not apply. -/
-@[expose] def trace (n : ℕ) (u : R) : R := ∑ i ∈ Finset.range n, u ^ 2 ^ i
-
-variable [CharP R 2]
-
-/-- `tr(u)² + tr(u) = u ^ 2 ^ n + u` in characteristic two. -/
-lemma trace_sq_add (n : ℕ) (u : R) : trace n u ^ 2 + trace n u = u ^ 2 ^ n + u := by
-  induction n with
-  | zero =>
-    simp only [trace, Finset.range_zero, Finset.sum_empty, pow_zero, pow_one]
-    linear_combination (-u) * CharTwo.two_eq_zero (R := R)
-  | succ n ih =>
-    have hv : (u ^ 2 ^ n) ^ 2 = u ^ 2 ^ (n + 1) := by rw [← pow_mul, pow_succ]
-    rw [trace, Finset.sum_range_succ, ← trace, CharTwo.add_sq]
-    linear_combination ih + hv + (u ^ 2 ^ n) * CharTwo.two_eq_zero (R := R)
-
-/-- `tr(z² + z) = z ^ 2 ^ n + z` in characteristic two. -/
-private lemma trace_sq_add_self (n : ℕ) (z : R) : trace n (z ^ 2 + z) = z ^ 2 ^ n + z := by
-  induction n with
-  | zero =>
-    simp only [trace, Finset.range_zero, Finset.sum_empty, pow_zero, pow_one]
-    linear_combination (-z) * CharTwo.two_eq_zero (R := R)
-  | succ n ih =>
-    rw [trace, Finset.sum_range_succ, ← trace, ih, add_pow_char_pow]
-    have h1 : (z ^ 2) ^ 2 ^ n = z ^ 2 ^ (n + 1) := by ring
-    rw [h1]
-    linear_combination (z ^ 2 ^ n) * CharTwo.two_eq_zero (R := R)
-
-end Trace
-
-/-! ### Solutions of `y² + a y = v` -/
-
-section ArtinSchreier
-
-variable {F : Type*} [Field F] [Fintype F] [CharP F 2] {n : ℕ} {a : F}
-
-omit [Fintype F] [CharP F 2] in
-private lemma trace_eval (u : F[X]) (x : F) : (trace n u).eval x = trace n (u.eval x) := by
-  simp only [trace, eval_finsetSum, eval_pow]
-
-/-- Over `F` the trace takes only the values `0` and `1`. -/
-lemma trace_eq_zero_or_one (hq : Fintype.card F = 2 ^ n) (v : F) :
-    trace n v = 0 ∨ trace n v = 1 := by
-  have h := trace_sq_add n v
-  rw [← hq, FiniteField.pow_card] at h
-  have h' : trace n v * (trace n v + 1) = 0 := by
-    linear_combination h + v * CharTwo.two_eq_zero (R := F)
-  rcases mul_eq_zero.1 h' with h0 | h1
-  · exact Or.inl h0
-  · exact Or.inr (by linear_combination h1 - CharTwo.two_eq_zero (R := F))
-
-omit [Fintype F] in
-/-- `y ↦ y² + a y` identifies exactly `y` and `y + a`. -/
-private lemma sq_add_mul_eq_iff (y y' : F) :
-    y' ^ 2 + a * y' = y ^ 2 + a * y ↔ y' = y ∨ y' = y + a := by
-  constructor
-  · intro h
-    have h' : (y' - y) * (y' - (y + a)) = 0 := by
-      linear_combination h + (y ^ 2 + a * y - a * y' - y * y') * CharTwo.two_eq_zero (R := F)
-    rcases mul_eq_zero.1 h' with h0 | h0
-    · exact Or.inl (sub_eq_zero.1 h0)
-    · exact Or.inr (sub_eq_zero.1 h0)
-  · rintro (rfl | rfl)
-    · rfl
-    · linear_combination (a * y + a ^ 2) * CharTwo.two_eq_zero (R := F)
-
-private lemma card_filter_sq_add_mul_eq [DecidableEq F] (ha : a ≠ 0) (y₀ : F) :
-    (Finset.univ.filter fun y ↦ y ^ 2 + a * y = y₀ ^ 2 + a * y₀).card = 2 := by
-  have h : (Finset.univ.filter fun y ↦ y ^ 2 + a * y = y₀ ^ 2 + a * y₀) = {y₀, y₀ + a} := by
-    ext y
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert,
-      Finset.mem_singleton]
-    exact sq_add_mul_eq_iff y₀ y
-  rw [h, Finset.card_pair (fun h ↦ ha (by linear_combination -h))]
-
-/-- A value `y² + a y` has trace `0` after division by `a²`. -/
-private lemma trace_eq_zero_of_eq (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) (y : F) :
-    trace n (a⁻¹ ^ 2 * (y ^ 2 + a * y)) = 0 := by
-  have h : a⁻¹ ^ 2 * (y ^ 2 + a * y) = (a⁻¹ * y) ^ 2 + a⁻¹ * y := by field_simp
-  rw [h, trace_sq_add_self, ← hq, FiniteField.pow_card, CharTwo.add_self_eq_zero]
-
-omit [Fintype F] [CharP F 2] in
-/-- The trace polynomial `tr(X / a²)`, whose roots are the values with trace `0`. -/
-private lemma natDegree_tracePoly_le (n : ℕ) (a : F) :
-    (trace n (C (a⁻¹ ^ 2) * X)).natDegree ≤ 2 ^ (n - 1) := by
-  unfold trace
-  refine natDegree_sum_le_of_forall_le _ _ fun i hi ↦ natDegree_pow_le.trans ?_
-  have hi : i ≤ n - 1 := by have := Finset.mem_range.1 hi; omega
-  calc 2 ^ i * (C (a⁻¹ ^ 2) * X).natDegree ≤ 2 ^ i * 1 :=
-        Nat.mul_le_mul_left _ ((natDegree_C_mul_le _ _).trans natDegree_X_le)
-    _ ≤ 2 ^ (n - 1) := by rw [mul_one]; exact Nat.pow_le_pow_right two_pos hi
-
-omit [Fintype F] [CharP F 2] in
-private lemma tracePoly_ne_zero (ha : a ≠ 0) (hn : 0 < n) : trace n (C (a⁻¹ ^ 2) * X) ≠ 0 := by
-  intro h
-  have h1 := congrArg (fun p : F[X] ↦ p.coeff 1) h
-  simp only [trace, finsetSum_coeff, mul_pow, ← C_pow, coeff_C_mul_X_pow, coeff_zero] at h1
-  rw [Finset.sum_eq_single 0 (fun i _ hi ↦ by
-      rw [ite_eq_right (by have := Nat.one_lt_two_pow hi; omega)])
-    (fun h0 ↦ absurd (Finset.mem_range.2 hn) h0)] at h1
-  simp only [pow_zero, pow_one, ite_true] at h1
-  exact pow_ne_zero 2 (inv_ne_zero ha) h1
-
-/-- Every value of trace `0` is of the form `y² + a y`. -/
-private lemma exists_sq_add_mul_eq (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) {v : F}
-    (hv : trace n (a⁻¹ ^ 2 * v) = 0) : ∃ y, y ^ 2 + a * y = v := by
-  classical
-  have hn : 0 < n := by
-    rcases Nat.eq_zero_or_pos n with rfl | h
-    · have := Fintype.one_lt_card (α := F); rw [hq] at this; simp at this
-    · exact h
-  set φ : F → F := fun y ↦ y ^ 2 + a * y
-  set Z : Finset F := Finset.univ.filter fun v ↦ trace n (a⁻¹ ^ 2 * v) = 0
-  have hsub : Finset.univ.image φ ⊆ Z := fun w hw ↦ by
-    obtain ⟨y, -, rfl⟩ := Finset.mem_image.1 hw
-    exact Finset.mem_filter.2 ⟨Finset.mem_univ _, trace_eq_zero_of_eq ha hq y⟩
-  -- every fibre of `φ` over its image has two elements
-  have hfib : ∀ w ∈ Finset.univ.image φ, (Finset.univ.filter fun y ↦ φ y = w).card = 2 := by
-    intro w hw
-    obtain ⟨y₀, -, rfl⟩ := Finset.mem_image.1 hw
-    exact card_filter_sq_add_mul_eq ha y₀
-  have himg : 2 * (Finset.univ.image φ).card = Fintype.card F := by
-    rw [← Finset.card_univ, Finset.card_eq_sum_card_image φ Finset.univ,
-      Finset.sum_congr rfl hfib, Finset.sum_const, smul_eq_mul, mul_comm]
-  -- the values of trace `0` are roots of a nonzero polynomial of degree `≤ q / 2`
-  have hZ : 2 * Z.card ≤ Fintype.card F := by
-    set P := trace n (C (a⁻¹ ^ 2) * X)
-    have hP := tracePoly_ne_zero ha hn
-    have hZP : Z ⊆ P.roots.toFinset := fun w hw ↦ by
-      rw [Multiset.mem_toFinset, mem_roots hP, IsRoot.def, trace_eval]
-      simpa [Z] using hw
-    have h1 := (Finset.card_le_card hZP).trans
-      ((Multiset.toFinset_card_le _).trans (card_roots' P))
-    have h2 : P.natDegree ≤ 2 ^ (n - 1) := natDegree_tracePoly_le n a
-    have h3 : 2 * 2 ^ (n - 1) = 2 ^ n := by
-      rw [← pow_succ']; congr 1; omega
-    omega
-  have heq := Finset.eq_of_subset_of_card_le hsub (by omega)
-  have hvZ : v ∈ Z := Finset.mem_filter.2 ⟨Finset.mem_univ _, hv⟩
-  rw [← heq] at hvZ
-  obtain ⟨y, -, hy⟩ := Finset.mem_image.1 hvZ
-  exact ⟨y, hy⟩
-
-/-- **Artin–Schreier count.** `y² + a y = v` has `2` solutions if `tr(v / a²) = 0`, and none
-otherwise. -/
-theorem natCard_sq_add_mul_eq [DecidableEq F] (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) (v : F) :
-    Nat.card {y : F // y ^ 2 + a * y = v} = if trace n (a⁻¹ ^ 2 * v) = 0 then 2 else 0 := by
-  split_ifs with hv
-  · obtain ⟨y₀, rfl⟩ := exists_sq_add_mul_eq ha hq hv
-    rw [Nat.card_eq_fintype_card, Fintype.card_subtype]
-    exact card_filter_sq_add_mul_eq ha y₀
-  · rw [Nat.card_eq_zero]
-    left
-    exact ⟨fun ⟨y, hy⟩ ↦ hv (hy ▸ trace_eq_zero_of_eq ha hq y)⟩
-
-end ArtinSchreier
 
 namespace Supersingular
 
@@ -277,7 +113,7 @@ def Q (ha : a ≠ 0) (b : k) : (twist a b).toAffine.Point :=
 variable (a) in
 /-- In characteristic two the twist has the `b`-invariants of `Y² + a Y = X³ + b X`: it is a twist
 with `D = 1`. -/
-theorem isTwist_twist (b : k) : IsTwist (twist a b) (curve a b 0) 1 where
+theorem hasScaledBInvariants_twist (b : k) : HasScaledBInvariants (twist a b) (curve a b 0) 1 where
   ne_zero := one_ne_zero
   b₂_eq := by
     rw [twist, map_b₂, one_mul]
@@ -312,7 +148,7 @@ variable {F : Type*} [Field F] [Fintype F] [CharP F 2] {n : ℕ} {a : F}
 private def frobU (a b c : F) : F[X] := C (a⁻¹ ^ 2) * cubicPoly 0 b c
 
 /-- `h = a · tr(f(T) / a²)`, the `y`-coordinate of the Frobenius point. -/
-private def frobY (n : ℕ) (a b c : F) : F[X] := C a * trace n (frobU a b c)
+private def frobY (n : ℕ) (a b c : F) : F[X] := C a * frobeniusSum n (frobU a b c)
 
 omit [CharP F 2] in
 /-- `u ^ q = (f(T^q)) / a²`. -/
@@ -329,7 +165,7 @@ private lemma C_sq_mul_C_inv_sq (ha : a ≠ 0) : C a ^ 2 * C (a⁻¹ ^ 2) = (1 :
 /-- `P₀ = (T^q, h)` lies on the twist over `F[T]`. -/
 private lemma equation_P₀ (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
     (twistPoly a b).toAffine.Equation (X ^ Fintype.card F) (frobY n a b c) := by
-  have hu := trace_sq_add n (frobU a b c)
+  have hu := frobeniusSum_sq_add n (frobU a b c)
   rw [← hq, frobU_pow_card] at hu
   have hinv := C_sq_mul_C_inv_sq ha
   rw [Affine.equation_iff]
@@ -356,8 +192,8 @@ private def numer (n : ℕ) (a b c : F) : F[X] :=
 private lemma numer_eq (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
     numer n a b c = X ^ (2 * Fintype.card F + 1) +
       (C b * X ^ Fintype.card F + C c + cubicPoly 0 b c +
-        C a ^ 2 * trace n (frobU a b c) + C a ^ 2 + X ^ (Fintype.card F + 2) - X ^ 3) := by
-  have hu := trace_sq_add n (frobU a b c)
+        C a ^ 2 * frobeniusSum n (frobU a b c) + C a ^ 2 + X ^ (Fintype.card F + 2) - X ^ 3) := by
+  have hu := frobeniusSum_sq_add n (frobU a b c)
   rw [← hq, frobU_pow_card] at hu
   have hinv := C_sq_mul_C_inv_sq ha
   simp only [numer, frobY, frobU] at hu ⊢
@@ -366,8 +202,8 @@ private lemma numer_eq (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
 
 omit [CharP F 2] in
 private lemma natDegree_trace_le (hq : Fintype.card F = 2 ^ n) (a b c : F) :
-    (trace n (frobU a b c)).natDegree ≤ 2 * Fintype.card F := by
-  unfold trace
+    (frobeniusSum n (frobU a b c)).natDegree ≤ 2 * Fintype.card F := by
+  unfold frobeniusSum
   refine natDegree_sum_le_of_forall_le _ _ fun i hi ↦ natDegree_pow_le.trans ?_
   have hi : i + 1 ≤ n := Finset.mem_range.1 hi
   have h1 : (frobU a b c).natDegree ≤ 3 :=
@@ -402,8 +238,8 @@ private lemma natDegree_numer (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 
 
 omit [Fintype F] [CharP F 2] in
 private lemma eval_frobY (b c x : F) :
-    (frobY n a b c).eval x = a * trace n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) := by
-  simp only [frobY, frobU, eval_mul, eval_C, trace_eval]
+    (frobY n a b c).eval x = a * frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) := by
+  simp only [frobY, frobU, eval_mul, eval_C, eval_frobeniusSum]
 
 omit [CharP F 2] in
 private lemma eval_numer (b c x : F) :
@@ -418,7 +254,7 @@ variable [DecidableEq F]
 
 /-- The `n`-term Frobenius sum of `f(x) / a²`. It lies in `{0, 1}` when `F` has `2 ^ n`
 elements. -/
-private def trAt (n : ℕ) (a b c x : F) : F := trace n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x)
+private def trAt (n : ℕ) (a b c x : F) : F := frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x)
 
 /-- The value `2` or `0` according to `trAt`. When `F` has `q = 2 ^ n` elements and `a ≠ 0`,
 this is the exponent of `T - x` in the reduced denominator of `N / (T^q - T)²`. -/
@@ -431,7 +267,7 @@ private lemma expo_le_two (b c x : F) : expo n a b c x ≤ 2 := by
 omit [CharP F 2] in
 private lemma sum_expo (b c : F) :
     ∑ x, expo n a b c x =
-      2 * Nat.card {x : F // trace n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} := by
+      2 * Nat.card {x : F // frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} := by
   rw [Nat.card_eq_fintype_card, Fintype.card_subtype, Finset.card_filter, Finset.mul_sum]
   refine Finset.sum_congr rfl fun x _ ↦ ?_
   simp [expo, trAt]
@@ -440,7 +276,7 @@ private lemma sum_expo (b c : F) :
 divides `N`. -/
 private lemma pow_dvd_numer (b c : F) (hq : Fintype.card F = 2 ^ n) (x : F) :
     (X - C x) ^ (2 - expo n a b c x) ∣ numer n a b c := by
-  rcases trace_eq_zero_or_one hq (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) with h0 | h1
+  rcases frobeniusSum_eq_zero_or_one hq (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) with h0 | h1
   · simp only [expo, trAt, h0, ite_true, Nat.sub_self, pow_zero, one_dvd]
   · have hne : trAt n a b c x ≠ 0 := by rw [trAt, h1]; exact one_ne_zero
     simp only [expo, hne, ite_false, Nat.sub_zero]
@@ -470,7 +306,7 @@ the group law gives `x(P₀ - Q) = N / (T^q - T)²`, and `T - x` occurs in the r
 squared, exactly for these `x`. -/
 theorem d_P₀_sub_Q (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
     d 1 (P₀ b c ha hq - Q ha b) =
-      2 * Nat.card {x : F // trace n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} + 1 := by
+      2 * Nat.card {x : F // frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} + 1 := by
   have hQ : (X ^ Fintype.card F - X : F[X]) ≠ 0 := X_pow_sub_X_ne_zero Fintype.one_lt_card
   have hQι : algebraMap F[X] (RatFunc F) (X ^ Fintype.card F - X) ≠ 0 :=
     (map_ne_zero_iff _ (RatFunc.algebraMap_injective _)).2 hQ
@@ -497,7 +333,7 @@ variable {F : Type*} [Field F] [Fintype F] [CharP F 2] {n : ℕ} {a : F}
 `tr(f(x) / a²) = 0`. -/
 theorem natCard_point_curve (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) (b c : F) :
     Nat.card (curve a b c).toAffine.Point =
-      1 + 2 * Nat.card {x : F // trace n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} := by
+      1 + 2 * Nat.card {x : F // frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} := by
   classical
   rw [(curve a b c).toAffine.natCard_point_eq_one_add_equation
     (by rw [curve_Δ]; exact pow_ne_zero _ ha)]
@@ -505,7 +341,7 @@ theorem natCard_point_curve (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) (b c : 
   rw [Nat.card_congr (Equiv.subtypeProdEquivSigmaSubtype fun x y ↦
     (curve a b c).toAffine.Equation x y), Nat.card_sigma]
   have hfib (x : F) : Nat.card {y : F // (curve a b c).toAffine.Equation x y} =
-      if trace n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0 then 2 else 0 := by
+      if frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0 then 2 else 0 := by
     rw [← natCard_sq_add_mul_eq ha hq]
     refine Nat.card_congr (Equiv.subtypeEquivRight fun y ↦ ?_)
     rw [Affine.equation_iff]
@@ -528,7 +364,7 @@ private lemma hasse_bound_curve (ha : a ≠ 0) (b c : F) :
   classical
   obtain ⟨n, -, hq⟩ := FiniteField.card F 2
   have hΔ : (curve a b 0).Δ ≠ 0 := by rw [curve_Δ]; exact pow_ne_zero _ ha
-  have h := sq_le_of_d_eq_one (isTwist_twist a b) hΔ (P := P₀ b c ha hq) (d_Q ha b)
+  have h := sq_le_of_d_eq_one (hasScaledBInvariants_twist a b) hΔ (P := P₀ b c ha hq) (d_Q ha b)
   rw [d_P₀_sub_Q b c ha hq, d_P₀ b c ha hq, Nat.add_comm _ 1,
     ← natCard_point_curve ha hq b c, sub_sub] at h
   exact h

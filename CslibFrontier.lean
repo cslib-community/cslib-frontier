@@ -6022,6 +6022,7 @@ public import CslibFrontier.Algorithms.Lean.IterativeCompression.OddCycleTransve
 public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.SetPartitioned
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.OptBranchingEntry
+public import CslibFrontier.Foundations.FieldTheory.Finite.ArtinSchreierCount
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Substitution.SourceParity
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSign
 public import CslibFrontier.Computability.WordRAM.Randomized.LoopSegmentLaw

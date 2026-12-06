@@ -313,8 +313,8 @@ field of odd characteristic with `q` elements. -/
 theorem cubicCharSum_sq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (hF : ringChar F ≠ 2) {α β γ : F} (hΔ : (ofCubic α β γ).Δ ≠ 0) :
     cubicCharSum α β γ ^ 2 ≤ 4 * (Fintype.card F : ℤ) := by
-  have h := Manin.sq_le_of_d_eq_one (Manin.isTwist_twist α β γ) hΔ (P := Manin.P₁ α β γ)
-    (Manin.d_P₀ hΔ)
+  have h := Manin.sq_le_of_d_eq_one (Manin.hasScaledBInvariants_twist α β γ) hΔ
+    (P := Manin.P₁ α β γ) (Manin.d_P₀ hΔ)
   rw [Manin.d_P₁_sub_P₀ hF hΔ, Manin.d_P₁ hF hΔ, show (Fintype.card F + 1 + cubicCharSum α β γ -
     Fintype.card F - 1 : ℤ) = cubicCharSum α β γ by ring] at h
   exact h

@@ -15,7 +15,7 @@ public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.PointCou
 
 Let `E` be a Weierstrass curve over a field `k`, let `D ≠ 0` in `k[T]`, and let `W` be a curve
 over `k(T)` whose `b`-invariants are those of `E` times `D`, `D²`, `D³` and `D⁴`
-(`WeierstrassCurve.Manin.IsTwist`). Manin's height of a point of `W` is
+(`WeierstrassCurve.Manin.HasScaledBInvariants`). Manin's height of a point of `W` is
 `d P = max (deg r) (deg s)` where `x(P) / D = r / s` in lowest terms (and `d 0 = 0`). When
 `Δ(E) ≠ 0` it satisfies the exact parallelogram law `d (P + Q) + d (P - Q) = 2 d P + 2 d Q`. The
 proof conjugates Stoll's identity `WeierstrassCurve.Affine.Point.sym2x_add_sub_eq_addSubMap_sym2x`
@@ -36,7 +36,8 @@ identifies it with `D Y² = g(X)`, which contains the generic point `P₀ = (D T
 
 ## Main definitions
 
-* `WeierstrassCurve.Manin.IsTwist`: the `b`-invariants of `W` are those of `E` scaled by `D`.
+* `WeierstrassCurve.Manin.HasScaledBInvariants`: the `b`-invariants of `W` are those of `E`
+  scaled by `D`.
 * `WeierstrassCurve.Manin.xPair`, `WeierstrassCurve.Manin.d`: the reduced pair of `x / D` and
   Manin's height.
 * `WeierstrassCurve.Manin.twistPoly`, `WeierstrassCurve.Manin.twist`: the quadratic twist of
@@ -50,8 +51,8 @@ identifies it with `D Y² = g(X)`, which contains the generic point `P₀ = (D T
 * `WeierstrassCurve.Manin.sq_le_of_d_eq_one`: if `d Q = 1`, then `S² ≤ 4 d P`.
 * `WeierstrassCurve.Manin.d_some_eq_sum_add_one`: the height of a point with
   `x / D = N / (T^q - T)²`.
-* `WeierstrassCurve.Manin.isTwist_twist`, `WeierstrassCurve.Manin.d_P₀`: the quadratic twist of
-  `Y² = g(X)` is a twist in this sense, and `d P₀ = 1`.
+* `WeierstrassCurve.Manin.hasScaledBInvariants_twist`, `WeierstrassCurve.Manin.d_P₀`: the quadratic
+  twist of `Y² = g(X)` has the required scaled invariants, and `d P₀ = 1`.
 
 ## References
 
@@ -71,11 +72,11 @@ variable {k : Type*} [Field k]
 
 /-! ### Twists and Manin's height -/
 
-/-- `W` over `k(T)` is a twist of `E` over `k` by `D ≠ 0` in `k[T]`: the `b`-invariants of `W` are
-those of `E` times `D`, `D²`, `D³` and `D⁴`. In odd characteristic, completing the square shows
-that `W` is then isomorphic to the quadratic twist of `E` by `D`. -/
-structure IsTwist (W : WeierstrassCurve (RatFunc k)) (E : WeierstrassCurve k) (D : k[X]) :
-    Prop where
+/-- The relation used in Manin's height law. For nonzero `D : k[T]`, the `b`-invariants
+of `W` over `k(T)` are those of `E` over `k` multiplied by `D`, `D²`, `D³` and `D⁴`,
+respectively. This records the coefficient identities needed for the add-sub map. -/
+structure HasScaledBInvariants (W : WeierstrassCurve (RatFunc k)) (E : WeierstrassCurve k)
+    (D : k[X]) : Prop where
   ne_zero : D ≠ 0
   b₂_eq : W.b₂ = algebraMap k[X] (RatFunc k) (D * C E.b₂)
   b₄_eq : W.b₄ = algebraMap k[X] (RatFunc k) (D ^ 2 * C E.b₄)
@@ -85,16 +86,17 @@ structure IsTwist (W : WeierstrassCurve (RatFunc k)) (E : WeierstrassCurve k) (D
 variable {W : WeierstrassCurve (RatFunc k)} {E : WeierstrassCurve k} {D : k[X]}
 
 variable (D) in
-/-- The reduced pair `(num, denom)` of `x / D` for an affine point `(x, y)` of `W`, and `(1, 0)`
-for the point at infinity. -/
+/-- For `D ≠ 0`, the reduced pair `(num, denom)` of `x / D` at an affine point `(x, y)`
+of `W`, and `(1, 0)` at infinity. Division in `RatFunc k` gives zero at an affine point
+when `D = 0`. -/
 def xPair : W.toAffine.Point → k[X] × k[X]
   | .zero => (1, 0)
   | .some x _ _ => ((x / algebraMap k[X] (RatFunc k) D).num,
       (x / algebraMap k[X] (RatFunc k) D).denom)
 
 variable (D) in
-/-- Manin's height of a point of `W`: `max (deg r) (deg s)` for `x / D = r / s` in lowest terms,
-and `0` at infinity. -/
+/-- For `D ≠ 0`, Manin's height of a point of `W`: `max (deg r) (deg s)` for
+`x / D = r / s` in lowest terms, and `0` at infinity. For `D = 0` the value is always `0`. -/
 def d (P : W.toAffine.Point) : ℕ := max (xPair D P).1.natDegree (xPair D P).2.natDegree
 
 variable (D) in
@@ -139,7 +141,7 @@ private def twistScale : Fin 3 → RatFunc k :=
   ![1, algebraMap k[X] (RatFunc k) D, algebraMap k[X] (RatFunc k) D ^ 2]
 
 /-- The add-sub map of `E` at `Λ u` is `Λ` applied to the add-sub map of `W` at `u`. -/
-private lemma eval₂_addSubMap_twistScale (hW : IsTwist W E D) (u : Fin 3 → RatFunc k)
+private lemma eval₂_addSubMap_twistScale (hW : HasScaledBInvariants W E D) (u : Fin 3 → RatFunc k)
     (j : Fin 3) :
     MvPolynomial.eval₂ ((algebraMap k[X] (RatFunc k)).comp C)
         (fun i ↦ twistScale D i * u i) (E.addSubMap j) =
@@ -196,7 +198,7 @@ private lemma exists_twistScale_sym2x (hD : D ≠ 0) (P Q : W.toAffine.Point) :
 open scoped Classical in
 /-- Stoll's identity conjugated by `Λ`: the add-sub map of `E` over `k[T]`, applied to the triple
 of `(P, Q)`, is proportional to the triple of `(P + Q, P - Q)`. -/
-private lemma exists_smul_eq_addSubMap (hW : IsTwist W E D) (P Q : W.toAffine.Point) :
+private lemma exists_smul_eq_addSubMap (hW : HasScaledBInvariants W E D) (P Q : W.toAffine.Point) :
     ∃ s : RatFunc k, s • (fun j ↦ algebraMap k[X] (RatFunc k)
         (sym2Pair (xPair D (P + Q)).1 (xPair D (P + Q)).2 (xPair D (P - Q)).1
           (xPair D (P - Q)).2 j)) =
@@ -218,7 +220,7 @@ private lemma exists_smul_eq_addSubMap (hW : IsTwist W E D) (P Q : W.toAffine.Po
 open scoped Classical in
 /-- **Manin's parallelogram law.** On a twist, `d (P + Q) + d (P - Q) = 2 d P + 2 d Q` for all
 points `P` and `Q`. -/
-theorem parallelogram (hW : IsTwist W E D) (hΔ : E.Δ ≠ 0) (P Q : W.toAffine.Point) :
+theorem parallelogram (hW : HasScaledBInvariants W E D) (hΔ : E.Δ ≠ 0) (P Q : W.toAffine.Point) :
     d D (P + Q) + d D (P - Q) = 2 * d D P + 2 * d D Q := by
   obtain ⟨s, hs⟩ := exists_smul_eq_addSubMap hW P Q
   have hw := isPrim_sym2Pair (isCoprime_xPair D P) (isCoprime_xPair D Q)
@@ -253,7 +255,7 @@ open scoped Classical in
 /-- **Manin's closed form.** If `d Q = 1`, then `d (P - n • Q) = n² + S n + d P` for every integer
 `n`, where `S = d (P - Q) - d P - 1`. This is a two-sided induction from the parallelogram law
 applied to `P - n • Q` and `Q`. -/
-theorem d_sub_zsmul (hW : IsTwist W E D) (hΔ : E.Δ ≠ 0) {P Q : W.toAffine.Point}
+theorem d_sub_zsmul (hW : HasScaledBInvariants W E D) (hΔ : E.Δ ≠ 0) {P Q : W.toAffine.Point}
     (hQ : d D Q = 1) (n : ℤ) :
     (d D (P - n • Q) : ℤ) = n ^ 2 + ((d D (P - Q) : ℤ) - d D P - 1) * n + d D P := by
   refine eq_of_rec (f := fun n ↦ (d D (P - n • Q) : ℤ))
@@ -270,7 +272,7 @@ open scoped Classical in
 /-- **Manin's discriminant bound.** If `d Q = 1`, then `S = d (P - Q) - d P - 1` satisfies
 `S² ≤ 4 d P`. For odd `S`, the two minimizing integers correspond to points differing by `Q`.
 The parallelogram law and `d Q = 1` prevent both heights from vanishing. -/
-theorem sq_le_of_d_eq_one (hW : IsTwist W E D) (hΔ : E.Δ ≠ 0) {P Q : W.toAffine.Point}
+theorem sq_le_of_d_eq_one (hW : HasScaledBInvariants W E D) (hΔ : E.Δ ≠ 0) {P Q : W.toAffine.Point}
     (hQ : d D Q = 1) :
     ((d D (P - Q) : ℤ) - d D P - 1) ^ 2 ≤ 4 * d D P := by
   set S : ℤ := (d D (P - Q) : ℤ) - d D P - 1
@@ -424,8 +426,9 @@ lemma twistPoly_Δ : (twistPoly α β γ).Δ = cubicPoly α β γ ^ 6 * C (ofCub
     map_mul, map_neg, map_pow, map_ofNat, map_zero]
   ring
 
-/-- The twist of `Y² = g(X)` by `D = g(T)` is a twist in the sense of `IsTwist`. -/
-theorem isTwist_twist : IsTwist (twist α β γ) (ofCubic α β γ) (cubicPoly α β γ) where
+/-- The twist of `Y² = g(X)` by `D = g(T)` has the corresponding scaled `b`-invariants. -/
+theorem hasScaledBInvariants_twist :
+    HasScaledBInvariants (twist α β γ) (ofCubic α β γ) (cubicPoly α β γ) where
   ne_zero := cubicPoly_ne_zero α β γ
   b₂_eq := by
     rw [twist, map_b₂]
