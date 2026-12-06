@@ -41,8 +41,6 @@ assume a faster universal simulator.
   postprocessing preserves time constructibility when it does not decrease the clock.
 * `Cslib.Complexity.TimeConstructible.mul_comp_of_computableInPolyTime`: so does multiplying the
   clock by a positive binary-polynomial function of its value.
-* `Cslib.Complexity.computableInPolyTime_size`: the number of binary digits is computable in
-  polynomial time.
 * `Cslib.Complexity.TimeConstructible.mul_size_succ`: a time-constructible `f` remains
   time-constructible after replacing `f n` by `f n * (Nat.size (f n) + 1)`.
 * `Cslib.Complexity.TimeConstructible.mul_sqrt_sqrt_log_two`: likewise for
@@ -76,21 +74,16 @@ theorem TimeConstructible.mul_comp_of_computableInPolyTime {f g : ℕ → ℕ}
     (ComputableInPolyTime.binary_mul' ComputableInPolyTime.id' hg) fun n =>
     Nat.le_mul_of_pos_right _ (hfg n)
 
-/-- The number of binary digits of a natural number is computable in binary in polynomial
-time. -/
-@[fun_prop]
-theorem computableInPolyTime_size : ComputableInPolyTime Nat.size encNat encNat := by
-  have h := ComputableInPolyTime.unary_to_binary.comp
-    (ComputableInPolyTime.encoding_length encNat)
-  simpa only [Function.comp_def, encNat_apply, Nat.size_eq_bits_len] using h
-
 /-- Multiplying a time-constructible clock by one plus its binary length preserves
 time constructibility, including at the zero value of the clock. -/
 theorem TimeConstructible.mul_size_succ {f : ℕ → ℕ} (hf : TimeConstructible f) :
-    TimeConstructible fun n => f n * (Nat.size (f n) + 1) :=
-  hf.mul_comp_of_computableInPolyTime (g := fun m => Nat.size m + 1)
-    (ComputableInPolyTime.binary_add.comp
-      (computableInPolyTime_size.prod (ComputableInPolyTime.const 1)))
+    TimeConstructible fun n => f n * (Nat.size (f n) + 1) := by
+  have hsize : ComputableInPolyTime Nat.size encNat encNat := by
+    have h := ComputableInPolyTime.unary_to_binary.comp
+      (ComputableInPolyTime.encoding_length encNat)
+    simpa only [Function.comp_def, encNat_apply, Nat.size_eq_bits_len] using h
+  exact hf.mul_comp_of_computableInPolyTime (g := fun m => Nat.size m + 1)
+    (ComputableInPolyTime.binary_add.comp (hsize.prod (ComputableInPolyTime.const 1)))
     fun _ => Nat.succ_pos _
 
 /-- Multiplying a time-constructible clock `f ≥ 2` by the fourth root `⌊√⌊√⌊log₂ f⌋⌋⌋` of its

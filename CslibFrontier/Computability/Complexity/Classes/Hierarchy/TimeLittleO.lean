@@ -71,6 +71,8 @@ private theorem computableInO_cutoff_clock {f g : ℕ → ℕ} (hf : TimeConstru
     ComputableInO (fun x : List Bool => clock f g x.length) encBits encNat
       (fun x => g x.length) (fun x => g x.length) := by
   have hpair := hf.computableInO.prod hg.computableInO
+  have hsize : ComputableInPolyTime Nat.size encNat encNat :=
+    ComputableInPolyTime.unary_to_binary.comp ComputableInPolyTime.binary_size
   have hu : ComputableInPolyTime
       (fun p : ℕ × ℕ => Nat.size p.2 - Nat.size (p.1 * (Nat.size p.1 + 1)))
       (encProd encNat encNat) encNat := by fun_prop

@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 
 /-!
 # The time hierarchy with a polylogarithmic gap
@@ -88,7 +89,8 @@ theorem exists_computableInO_timeDiagonal_polylog : ∃ k, ∀ {J : ℕ → ℕ}
   refine ⟨k, fun {J} hJ => ?_⟩
   have hℓ : ComputableInO (fun x : List Bool => Nat.size x.length) encBits encNat
       (fun x => x.length + J x.length) fun x => x.length + J x.length :=
-    (((ComputableInPolyTime.nat_inO computableInPolyTime_size).comp ComputableInO.lengthNat).mono 2
+    (((ComputableInPolyTime.nat_inO (ComputableInPolyTime.unary_to_binary.comp
+      ComputableInPolyTime.binary_size)).comp ComputableInO.lengthNat).mono 2
       (fun x => by omega) fun x => by omega)
   have hJ' := hJ.computableInO.mono_le (T' := fun x => x.length + J x.length)
     (S' := fun x => x.length + J x.length) (fun x => Nat.le_add_left _ _)
