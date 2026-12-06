@@ -14,27 +14,49 @@ public import CslibFrontier.Computability.WordRAM.Function
 import CslibFrontier.Algorithms.WordRAM.VariableElimination.Run
 
 /-!
-# Bucket (variable) elimination on the Word-RAM
+# Single-word wide-word bucket (variable) elimination on the Word-RAM
 
-This module implements bucket (variable) elimination (`Cslib.Algorithms.Lean.CSP.eliminateOrder`)
-over materialized radix-indexed factor tables (`FactorTable ℕ ℕ`) on the exact-basis Word-RAM
-(`Cslib.WordRAM.Basis.exact`). `Basis.exact` supplies unit-cost multiplication, division, and
-remainder for mixed-radix indexing and exact `ℕ` weight products while certifying non-underflowing
-subtraction and non-zero divisors in the machine semantics.
+This module certifies one fixed exact-basis Word-RAM (`Program .exact r`) program implementing
+bucket (variable) elimination (`Cslib.Algorithms.Lean.CSP.eliminateOrder`) over **pre-serialized,
+pre-materialized radix-indexed factor tables** (`ElimInstance.encode`) in the **single-word
+wide-word arithmetic regime**.
 
-Every operation of the algorithm is genuinely executed and charged on word-addressed memory:
-- parsing serialized factor records into 4-word descriptors (`initFactors`),
-- scanning and filtering active variable lists (`memScan`, `filterNe`),
-- partitioning live factors into the active variable's bucket and unaffected factors
-  (`partitionLive`),
-- flattening, deduplicating, and filtering bucket scopes to form `bucketOutScope`
-  (`buildOutScope`),
-- decoding output table indices, looking up variable assignments across factor scopes, computing
-  radix offsets, multiplying bucket factor entries, summing over all `d` domain values, and
-  materializing the new `d ^ |outScope|` factor table (`evalScopeIdx`, `evalBucketProd`,
-  `sumDomainValues`, `buildOutEntries`), and
-- multiplying the final scalar accumulator across remaining zero-arity factor tables
-  (`finalResultProd`).
+## Computational model and scope
+
+* **Single-word wide-word arithmetic (`Basis.exact`)**: `ElimInstance.wordBound` includes the
+  weighted-sum envelope `(max 1 d) ^ |order| * (max 1 maxEntry) ^ |factors|` so every intermediate
+  and final exact `ℕ` weight fits in a single machine register. Consequently,
+  `Fits w inst.wordBound` requires wide machine words
+  `w > |order| · log₂ (max 1 d) + |factors| · log₂ (max 1 maxEntry)` even when the intermediate
+  joint scope width `W = maxJointScopeLen` is `O(1)` (for example, `W = 0` on an empty-constraint
+  CSP over `T` binary variables still requires `w > T`), while `Basis.exact` charges unit cost for
+  multiplying and adding those single-word values (matching the single-word wide-word convention of
+  `CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP` and
+  `CslibFrontier.Algorithms.WordRAM.HamiltonianCount`). Logarithmic-word multi-word variable
+  elimination charging multi-precision arithmetic remains open.
+* **External preprocessing (uncharged by the Word-RAM)**:
+  - `exists_program_variableElimination_singleWord` and
+    `uniformComputableInTime_variableElimination_singleWord` take pre-materialized factor tables
+    and a caller-supplied elimination order in `ElimInstance.encode`.
+  - The demoted intermediate corollary
+    `exists_program_csp_partitionFunctionOn_of_ofCSP_singleWord` constructs its serialized input
+    via `ElimInstance.ofCSP` (`FactorTable.ofCSP`), externally materializing every constraint's
+    `d ^ |c.scope|` factor table outside the Word-RAM before `.init inst.encode`; that table
+    materialization is not executed or charged in `stepBound`.
+* **Charged Word-RAM elimination phases**: every step after `.init inst.encode` is genuinely
+  executed and charged on word-addressed memory:
+  - parsing serialized factor records into 4-word descriptors (`initFactors`),
+  - scanning and filtering active variable lists (`memScan`, `filterNe`),
+  - partitioning live factors into the active variable's bucket and unaffected factors
+    (`partitionLive`),
+  - flattening, deduplicating, and filtering bucket scopes to form `bucketOutScope`
+    (`buildOutScope`),
+  - decoding output table indices, looking up variable assignments across factor scopes, computing
+    radix offsets, multiplying bucket factor entries, summing over all `d` domain values, and
+    materializing the new `d ^ |outScope|` factor table (`evalScopeIdx`, `evalBucketProd`,
+    `sumDomainValues`, `buildOutEntries`), and
+  - multiplying the final scalar accumulator across remaining zero-arity factor tables
+    (`finalResultProd`).
 
 Using the amortized bucket-count invariant `Cslib.Algorithms.Lean.CSP.sum_bucketFactors_le`, the
 total Word-RAM instruction count along an arbitrary elimination order `order` is bounded
@@ -72,13 +94,16 @@ The implementation and proof are organized into focused submodules under
 
 ## Main results
 
-* `Cslib.Algorithms.WordRAM.VariableElimination.exists_program_variableElimination`: one fixed
-  exact-basis Word-RAM program computes `ElimInstance.result` in `O(stepBound + 1)` instructions
-  for every word size `w` satisfying `Fits w inst.wordBound` and `InputFits w inst.encode`.
-* `Cslib.Algorithms.WordRAM.VariableElimination.uniformComputableInTime_variableElimination`:
-  `UniformComputableInTime .exact` certificate for `ElimInstance.result`.
-* `Cslib.Algorithms.WordRAM.VariableElimination.exists_program_csp_partitionFunctionOn`: Word-RAM
-  computation of `CSP.partitionFunctionOn` via `FactorTable.ofCSP`.
+* `VariableElimination.exists_program_variableElimination_singleWord`: single-word wide-word
+  (`Fits w inst.wordBound`, unit-cost `Basis.exact`) Word-RAM program computing
+  `ElimInstance.result` in `O(stepBound + 1)` instructions over pre-materialized factor tables.
+* `VariableElimination.uniformComputableInTime_variableElimination_singleWord`:
+  `UniformComputableInTime .exact` certificate for `ElimInstance.result` in the single-word
+  wide-word regime (`Fits w inst.wordBound`).
+* `VariableElimination.exists_program_csp_partitionFunctionOn_of_ofCSP_singleWord`: demoted
+  intermediate corollary computing `CSP.partitionFunctionOn` in the single-word wide-word regime
+  with external, uncharged `FactorTable.ofCSP` factor-table materialization before
+  `.init inst.encode`.
 -/
 
 public section
@@ -91,10 +116,18 @@ open Cslib.DataStructure
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-/-- One fixed exact-basis Word-RAM program computes bucket (variable) elimination
-`ElimInstance.result` in `≤ C * (inst.stepBound + 1) + 1` instructions for every word width `w`
-satisfying `Fits w inst.wordBound` and `InputFits w inst.encode`. -/
-theorem exists_program_variableElimination :
+/-- **Single-Word Wide-Word (`w > |order| · log₂ (max 1 d) + |factors| · log₂ (max 1 maxEntry)`)
+Word-RAM Bucket (Variable) Elimination over Pre-Materialized Factor Tables.** One fixed exact-basis
+Word-RAM program computes `ElimInstance.result` in `≤ C * (inst.stepBound + 1) + 1` instructions
+for every word width `w` satisfying `Fits w inst.wordBound` and `InputFits w inst.encode`.
+
+Because `ElimInstance.wordBound` includes
+`(max 1 d) ^ |order| * (max 1 inst.maxEntry) ^ |factors|`, this theorem operates in the
+**single-word wide-word regime** where `Basis.exact` charges unit cost for single-register exact
+multiplication and addition of exponential-magnitude weights (even when `maxJointScopeLen` is
+`O(1)`). Input factor tables and the elimination order are supplied pre-serialized in
+`inst.encode`; logarithmic-word multi-word variable elimination remains open. -/
+theorem exists_program_variableElimination_singleWord :
     ∃ r C : ℕ, ∃ prog : Program .exact r,
       prog.ComputesInTime
         (fun _ inst => inst.encode)
@@ -112,31 +145,39 @@ theorem exists_program_variableElimination :
       ⟨inst, rfl, hin, hw⟩ hval
   rw [clientResult_width, hres] at hhalt
   refine ⟨n + 1, ⟨⟨pc, y⟩, n, hruns, hhalt, rfl⟩, ?_⟩
-  have hwork : (fun (_ : Unit) (_ : Memory.State) => (0 : ℕ)) () (Memory.State.init inst.encode) =
-      0 := rfl
   have hmul : C * (memoryCost (runProg ()) (Memory.State.init inst.encode) + 0 + 1) + 1 ≤
       C * (inst.stepBound + 1) + 1 :=
     Nat.add_le_add_right (Nat.mul_le_mul_left C (by omega)) 1
   exact hn_le.trans hmul
 
-/-- Uniform exact-basis Word-RAM computability certificate for `ElimInstance.result`. -/
-theorem uniformComputableInTime_variableElimination :
+/-- Single-word wide-word (`w > |order| · log₂ (max 1 d) + |factors| · log₂ (max 1 maxEntry)`,
+unit-cost `Basis.exact`) `UniformComputableInTime .exact` certificate for `ElimInstance.result`
+over pre-materialized factor tables (`ElimInstance.encode`), packaging
+`exists_program_variableElimination_singleWord` with witness width existence. -/
+theorem uniformComputableInTime_variableElimination_singleWord :
     ∃ C : ℕ,
       UniformComputableInTime .exact
         ElimInstance.result
         (fun _ inst => inst.encode)
         (fun inst _ => C * (inst.stepBound + 1) + 1)
         (fun inst w => Fits w inst.wordBound) := by
-  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
   refine ⟨C, r, prog, hcomp, fun inst => ?_⟩
   obtain ⟨w, hw_le, hin⟩ := InputFits.exists_width inst.encode inst.wordBound
   exact ⟨w, (fits_self inst.wordBound).mono hw_le, hin⟩
 
-/-- One fixed exact-basis Word-RAM program computes the weighted CSP partition function
-`F.partitionFunctionOn wt declared.toFinset` by variable elimination along any supplied order
-`order` covering `declared` (whenever `F.vars.toFinset ⊆ declared.toFinset`), within
-`C * ((ElimInstance.ofCSP d e wt F declared order).stepBound + 1) + 1` instructions. -/
-theorem exists_program_csp_partitionFunctionOn :
+/-- Intermediate step (not a logarithmic-word CSP partition-function algorithm and not an
+in-machine CSP-to-factor-table compiler): single-word wide-word
+(`w > |order| · log₂ (max 1 d) + |F| · log₂ (max 1 inst.maxEntry)`, unit-cost `Basis.exact`
+arithmetic) corollary of `exists_program_variableElimination_singleWord` computing
+`F.partitionFunctionOn wt declared.toFinset` along a caller-supplied elimination order `order`
+covering `declared` (whenever `F.vars.toFinset ⊆ declared.toFinset`).
+
+`ElimInstance.ofCSP` externally calls `FactorTable.ofCSP` outside the Word-RAM to materialize every
+constraint's `d ^ |c.scope|` factor table before `.init inst.encode`, so table materialization is
+uncharged by `inst.stepBound`. Both logarithmic-word multi-word variable elimination and in-machine
+CSP-to-factor-table compilation remain open. -/
+theorem exists_program_csp_partitionFunctionOn_of_ofCSP_singleWord :
     ∃ r C : ℕ, ∃ prog : Program .exact r,
       ∀ {Rel D : Type*} [Fintype D] [Inhabited D]
         (d : ℕ) (e : D ≃ Fin d) (wt : Rel → List D → ℕ) (F : CSP Rel ℕ)
@@ -150,7 +191,7 @@ theorem exists_program_csp_partitionFunctionOn :
           ∃ n,
             Executes w prog (.init inst.encode) (F.partitionFunctionOn wt declared.toFinset) n ∧
             n ≤ C * (inst.stepBound + 1) + 1 := by
-  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
   refine ⟨r, C, prog, fun d e wt F declared order hvars hcover w hw hin => ?_⟩
   rw [← ElimInstance.result_ofCSP d e wt hvars hcover]
   exact hcomp (ElimInstance.ofCSP d e wt F declared order) w hw hin
