@@ -99,7 +99,7 @@ private theorem map_range_sub_eq_cons {α : Type*} (f : ℕ → α) {i n : ℕ} 
 
 private theorem ud_opt_of_huffmanBuild {ws : List ℕ} {T : CodeTree (Fin ws.length)}
     (hbuild : IsHuffmanBuild (symWeight ws) ((List.finRange ws.length).map .leaf) T)
-    (hperm : T.leaves.Perm (List.finRange ws.length)) (h2 : 2 ≤ ws.length) :
+    (h2 : 2 ≤ ws.length) :
     InformationTheory.IsUniquelyDecodable T.codewordSet ∧
     ∀ code : Fin ws.length → List Bool,
       Set.InjOn code {a | a ∈ List.finRange ws.length} →
@@ -107,7 +107,7 @@ private theorem ud_opt_of_huffmanBuild {ws : List ℕ} {T : CodeTree (Fin ws.len
       T.weightedPathLength (symWeight ws) ≤
         ((List.finRange ws.length).map fun a => (code a).length * symWeight ws a).sum := by
   have h2_fin : 2 ≤ (List.finRange ws.length).length := by simpa using h2
-  exact ⟨T.isUniquelyDecodable_codewordSet_iff.mpr (hperm.length_eq.symm ▸ h2_fin),
+  exact ⟨T.isUniquelyDecodable_codewordSet_iff.mpr (hbuild.leaves_perm.length_eq.symm ▸ h2_fin),
     fun code hinj hud =>
       (hbuild.weightedPathLength_le_of_isUniquelyDecodable
         h2_fin (List.nodup_finRange _) (fun _ _ => Nat.zero_le _) hinj hud).2⟩
@@ -859,12 +859,9 @@ private theorem twoQueueCore_exec {w wtb wb : ℕ} (sws : List ℕ) (x : Data 23
       refine WP.loop_count (N := sws.length - 1) (T := 18)
         (DepthInv sws hn_pos wb x.mem mM trees i1_hist h2_hist T_root)
         (by decide) (by wram_simp *) (by wram_simp; exact Nat.zero_le _) ?_ ?_ ?_
-      · refine ⟨?_, fun a ha1 ha2 => by wram_simp [Data.write_mem]; mem_frame,
+      · refine ⟨by wram_simp [Data.write_mem]; mem_frame,
+          fun a ha1 ha2 => by wram_simp [Data.write_mem]; mem_frame,
           by wram_simp [Data.write_mem]; mem_frame, ?_⟩
-        · wram_simp [Data.write_mem]
-          rw [Function.update_of_ne (by omega),
-            show wb + (sws.length + sws.length + sws.length) = wb + 3 * sws.length by omega,
-            Function.update_self]
         · intro u hu
           wram_simp [Data.write_mem] at hu ⊢
           rw [hi1_end, hh2_end, hsole_av] at hu
@@ -971,7 +968,7 @@ theorem fromSortedCode_exec {w : ℕ} (ws : List ℕ)
   refine ⟨by omega, by ram_keep Block.holdsList_init (r := 23) ws using hmod_tq, hout_reg,
     lens, hout_eq, hlens_len, hnil, fun hne hs => ?_⟩
   obtain ⟨T, hT_eq, hT_build, hT_perm, hT_enc⟩ := hpos hne hs
-  exact ⟨T, hT_eq, hT_build, hT_perm, hT_enc, ud_opt_of_huffmanBuild hT_build hT_perm⟩
+  exact ⟨T, hT_eq, hT_build, hT_perm, hT_enc, ud_opt_of_huffmanBuild hT_build⟩
 
 /-- **Linear-Time `O(n)` Word-RAM Huffman Construction from Pre-Sorted Weights**
 ([VanLeeuwen1976]): on any list `ws : List ℕ` of `n = ws.length` nondecreasing symbol weights in
@@ -1136,7 +1133,7 @@ private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List �
         yQ yF (11 * ws.length + 5) ∧
       Modifies (Block.mk fo (ws.length + 1)).footprint yQ.mem yF.mem ∧
       yF.regs out = fo ∧ yF.mem fo = ws.length ∧
-      (∀ j : ℕ, (hj : j < ws.length) → (hjp : j < perm.length) →
+      (∀ j : ℕ, (hjp : j < perm.length) →
         yF.mem (fo + 1 + perm[j]) = sortedLens.getD j 0) := by
   let Inv (s : ℕ) (v : Data 23) : Prop :=
     v.mem fo = ws.length ∧
@@ -1177,21 +1174,15 @@ private theorem scatter_exec {w pb tqOut fo : ℕ} (ws perm sortedLens : List �
     wram_simp [Data.havoc_mem] at hyF_mfo hmodSc_end hscat_done ⊢
     wram_exec *
     wram_simp [Data.set_mem, Data.havoc_mem]
-    exact ⟨hmodSc_end, hyF_mfo, hscat_done⟩
+    exact ⟨hmodSc_end, hyF_mfo, fun j hjp => hscat_done j (by omega) hjp⟩
 
 private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : List ℕ)
     (hperm_range : perm.Perm (List.range ws.length))
-    (hperm_len : perm.length = ws.length)
-    (hperm_bound : ∀ v ∈ perm, v < ws.length)
-    (hperm_nodup : perm.Nodup)
     (hsws_def : sws = perm.map (ws.getD · 0))
-    (hsws_len : sws.length = ws.length)
-    (hfl_len : finalLens.length = ws.length)
-    (hfl_perm : ∀ j : ℕ, (hj : j < ws.length) → (hjp : j < perm.length) →
+    (hfl_perm : ∀ j : ℕ, (hjp : j < perm.length) →
       finalLens.getD perm[j] 0 = sortedLens.getD j 0)
     (T_s : CodeTree (Fin sws.length))
     (hTs_build : IsHuffmanBuild (symWeight sws) ((List.finRange sws.length).map .leaf) T_s)
-    (hTs_perm : T_s.leaves.Perm (List.finRange sws.length))
     (hTs_enc : ∀ j : Fin sws.length,
       ∃ c, T_s.encodeSym j = some c ∧ c.length = sortedLens.getD j.val 0) :
     ∃ T : CodeTree (Fin ws.length),
@@ -1205,6 +1196,11 @@ private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : L
           InformationTheory.IsUniquelyDecodable (code '' {a | a ∈ List.finRange ws.length}) →
           T.weightedPathLength (symWeight ws) ≤
             ((List.finRange ws.length).map fun a => (code a).length * symWeight ws a).sum) := by
+  have hperm_len : perm.length = ws.length := by simpa using hperm_range.length_eq
+  have hperm_bound : ∀ v ∈ perm, v < ws.length := fun v hv =>
+    List.mem_range.mp (hperm_range.subset hv)
+  have hperm_nodup : perm.Nodup := hperm_range.nodup_iff.mpr List.nodup_range
+  have hsws_len : sws.length = ws.length := by simp [hsws_def, hperm_len]
   let permFn : Fin sws.length → Fin ws.length := fun j =>
     ⟨perm[j.val]'(by omega), hperm_bound _ (List.getElem_mem (by omega))⟩
   have hpermFn_inj : Function.Injective permFn := by
@@ -1232,10 +1228,7 @@ private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : L
       hmap_fin_perm.map CodeTree.leaf
   have hT_build : IsHuffmanBuild (symWeight ws) ((List.finRange ws.length).map .leaf) T :=
     IsHuffmanBuild.of_perm hleaf_perm.symm (hTs_build.map hweight_permFn)
-  have hT_leaves : T.leaves.Perm (List.finRange ws.length) := by
-    rw [CodeTree.leaves_map]
-    exact (hTs_perm.map permFn).trans hmap_fin_perm
-  refine ⟨T, hT_build, hT_leaves, ?_, ud_opt_of_huffmanBuild hT_build hT_leaves⟩
+  refine ⟨T, hT_build, hT_build.leaves_perm, ?_, ud_opt_of_huffmanBuild hT_build⟩
   intro i
   have hi_mem : i ∈ (List.finRange sws.length).map permFn :=
     hmap_fin_perm.symm.subset (List.mem_finRange i)
@@ -1244,7 +1237,7 @@ private theorem transport_unsorted_huffman (ws perm sws sortedLens finalLens : L
   have hT_enc_j : T.encodeSym (permFn j) = some c := by
     simpa [T] using (CodeTree.encodeSym_map_of_injective hpermFn_inj T_s j).trans hc_enc
   have hfl_j : finalLens.getD (permFn j).val 0 = sortedLens.getD j.val 0 :=
-    hfl_perm j.val (by omega) (by omega)
+    hfl_perm j.val (by omega)
   exact ⟨c, hT_enc_j, hc_len.trans hfl_j.symm⟩
 
 /-- Structured `ExecWithin` specification of `huffmanCode`: halts within
@@ -1344,12 +1337,11 @@ theorem huffmanCode_exec {w : ℕ} (ws : List ℕ)
     fun hne => ?_⟩
   have hsws_ne : sws ≠ [] :=
     List.ne_nil_of_length_pos (hsws_len ▸ List.length_pos_iff.mpr hne)
-  obtain ⟨T_s, _, hTs_build, hTs_perm, hTs_enc⟩ := hQ_pos hsws_ne hsws_sorted
+  obtain ⟨T_s, _, hTs_build, _, hTs_enc⟩ := hQ_pos hsws_ne hsws_sorted
   refine transport_unsorted_huffman ws perm sws sortedLens finalLens
-    hperm_range hperm_len hperm_bound hperm_nodup rfl hsws_len hfl_len
-    (fun j hj hjp => ?_) T_s hTs_build hTs_perm hTs_enc
+    hperm_range rfl (fun j hjp => ?_) T_s hTs_build hTs_enc
   rw [List.getD_eq_getElem _ _ (hfl_len ▸ hperm_bound _ (List.getElem_mem hjp))]
-  simpa only [finalLens, getElem_outputList] using hscat_done j hj hjp
+  simpa only [finalLens, getElem_outputList] using hscat_done j hjp
 
 /-- Compiled `O(n log n)` Word-RAM Huffman program returning the codeword-length list via
 `ExecutesList`. -/
