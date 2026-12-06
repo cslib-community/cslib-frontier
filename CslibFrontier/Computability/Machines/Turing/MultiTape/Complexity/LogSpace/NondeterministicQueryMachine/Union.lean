@@ -56,7 +56,7 @@ structure UnionState (σ τ : Type) where
 /-- States of the union, as their fields. -/
 enc_structure eUnion (σ : Type) (τ : Type) (eS : σ ↪ List Bool) (eT : τ ↪ List Bool) :
     UnionState σ τ where
-  left : eS, right : eT, side : (encOption encBool)
+  left : eS, right : eT, side : (encSilentOption encBool)
 
 variable {σ τ : Type} (M : NondeterministicQueryMachine σ) (N : NondeterministicQueryMachine τ)
 
@@ -177,15 +177,17 @@ theorem union_accept_inSpace
       (eUnion_left_budget σ τ encS encT union_id))
 
 theorem union_next_inSpace
-    (hM : ComputableInSpace M.next (encProd encS (encProd (encOption encBool) encBool)) encS
-      fun p => (encProd encS (encProd (encOption encBool) encBool) p).length)
-    (hN : ComputableInSpace N.next (encProd encT (encProd (encOption encBool) encBool)) encT
-      fun p => (encProd encT (encProd (encOption encBool) encBool) p).length) :
+    (hM : ComputableInSpace M.next (encProd encS (encProd (encSilentOption encBool) encBool)) encS
+      fun p => (encProd encS (encProd (encSilentOption encBool) encBool) p).length)
+    (hN : ComputableInSpace N.next (encProd encT (encProd (encSilentOption encBool) encBool)) encT
+      fun p => (encProd encT (encProd (encSilentOption encBool) encBool) p).length) :
     ComputableInSpace (union M N).next
-      (encProd (eUnion σ τ encS encT) (encProd (encOption encBool) encBool)) (eUnion σ τ encS encT)
-      fun p => (encProd (eUnion σ τ encS encT) (encProd (encOption encBool) encBool) p).length := by
-  have hp := fst (eUnion σ τ encS encT) (encProd (encOption encBool) encBool)
-  have hq := snd (eUnion σ τ encS encT) (encProd (encOption encBool) encBool)
+      (encProd (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool))
+        (eUnion σ τ encS encT)
+      fun p => (encProd (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool)
+        p).length := by
+  have hp := fst (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool)
+  have hq := snd (eUnion σ τ encS encT) (encProd (encSilentOption encBool) encBool)
   have hl := eUnion_left_budget σ τ encS encT hp
   have hr := eUnion_right_budget σ τ encS encT hp
   have hside := eUnion_side_budget σ τ encS encT hp
@@ -202,7 +204,7 @@ end Certificates
 theorem length_eUnion_le {encS : σ ↪ List Bool} {encT : τ ↪ List Bool} (s : UnionState σ τ) :
     (eUnion σ τ encS encT s).length ≤ 2 * (encS s.left).length + 2 * (encT s.right).length + 8 := by
   obtain ⟨l, r, o⟩ := s
-  have : (encOption encBool o).length ≤ 2 := by cases o <;> simp
+  have : (encSilentOption encBool o).length ≤ 2 := by cases o <;> simp
   simp only [eUnion_apply, length_encProd]
   omega
 

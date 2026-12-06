@@ -30,6 +30,8 @@ replaces approximately sampled values by exactly sampled ones.
   distance of one draw.
 * `Cslib.Probability.CloseTo.piFin`: `CloseTo` of `PMF.piFin` over `Fin k` adds to `k * δ` on
   arbitrary (possibly infinite) types.
+* `Cslib.Probability.CloseTo.iid`: `CloseTo` of `PMF.iid` over `k` draws adds to `k * ε` on
+  arbitrary (possibly infinite) types.
 
 ## References
 
@@ -127,5 +129,12 @@ theorem CloseTo.piFin {α : Type} :
     exact ((h 0).bind fun a _ =>
       (CloseTo.piFin fun j => h j.succ).map (Fin.cons (α := fun _ => α) a)).mono
       (by rw [Nat.cast_succ, add_mul, one_mul, add_comm])
+
+/-- `k` independent draws from `ε`-close distributions are `(k * ε)`-close, without finiteness
+assumptions on the sample space. -/
+theorem CloseTo.iid {α : Type} {μ ν : PMF α} {ε : ℝ≥0∞} (h : CloseTo μ ν ε) (k : ℕ) :
+    CloseTo (PMF.iid μ k) (PMF.iid ν k) (k * ε) := by
+  rw [← PMF.piFin_const, ← PMF.piFin_const]
+  exact CloseTo.piFin fun _ => h
 
 end Cslib.Probability

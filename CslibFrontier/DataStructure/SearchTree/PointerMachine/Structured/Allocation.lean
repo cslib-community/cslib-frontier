@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.PointerMachine.Assemble
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Registers
+import CslibFrontier.DataStructure.SearchTree.PointerMachine.InsertLeaf
 import Mathlib.Tactic.FinCases
 
 /-!
@@ -172,25 +173,10 @@ theorem insertLeaf_correct (source : Fin (extra + 1) → Fin (regs + 2)) (side :
   intro label heap0
   obtain ⟨a, alloc, ah, ap, ad, _⟩ := allocate_correct source x
   obtain ⟨y, attach, bh, bp, bd⟩ := attach_correct side a
-  have heap : y.heap = match x.ptr 2 with
-      | none => heap0
-      | some p => heap0.modify p fun n =>
-          { n with ptr := Function.update n.ptr side.castSucc (some x.heap.length) } := by
-    cases hp : x.ptr 2 <;> simpa [heap0, label, State.modify, ap, ah, hp] using bh
-  refine ⟨y, (ExecWithin.seq alloc attach).mono (by omega), heap, ?_, ?_,
-    by simp [bp, ap], by simp [bp, ap], bd.trans ad, by simp [bp],
-    fun i h0 h1 h5 => by simp [bp, ap, h0, h1, h5], ?_⟩
-  · rw [heap]
-    cases hp : x.ptr 2 with
-    | none => simp [Represents, root, heap0, label, hp]
-    | some p =>
-      obtain ⟨par, get, _⟩ := hp ▸ vacant
-      refine ⟨?_, trivial, trivial⟩
-      rw [List.getElem?_modify_ne _ _ (ne_of_lt (List.getElem?_eq_some_iff.mp get).1)]
-      simp [root, heap0, label, hp]
-  · cases hp : x.ptr 2 <;> simp [heap, hp, heap0]
-  · intro p par hp get
-    simp [heap, heap0, hp, List.getElem?_append_left (List.getElem?_eq_some_iff.mp get).1, get]
+  exact ⟨y, (ExecWithin.seq alloc attach).mono (by omega),
+    insertLeaf_post
+      (fun hp => (hp ▸ vacant).elim fun _ h => (List.getElem?_eq_some_iff.mp h.1).1.ne rfl)
+      ah ap ad bh bp bd⟩
 
 /-! Frames of the allocation programs. The text of `storeFields` depends on the number of
 fields, so its frames are proved by induction and those of the programs that call it follow by

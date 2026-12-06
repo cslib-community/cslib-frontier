@@ -80,7 +80,7 @@ private theorem exec_inputCode {w : ℕ} (inst : Instance) (hw : Fits w inst.wor
     exec_sumCostCode inst hw hM_le hC_cast hC_le y₄ hb₄ hC₄ hrm_eq
   have hout_list : outputList y₆.mem (y₆.regs outBase) = inst.assignment := by
     rw [hb₆.houtBase, hmem₆]
-    unfold outputList
+    unfold outputList readMemSlice
     rw [hout_len]
     refine List.ext_getElem (by simp) fun i h1 h2 => ?_
     have hi : i < inst.n := by simpa using h1

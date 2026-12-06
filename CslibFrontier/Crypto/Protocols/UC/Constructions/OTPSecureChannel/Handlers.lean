@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel
-import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
 # Activations of the one-time-pad execution machines
@@ -26,9 +25,8 @@ results of the literature.
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.authRouted`, `Cslib.Crypto.Protocols.UC.keRouted`,
-  `Cslib.Crypto.Protocols.UC.smtRouted`: static-corruption routing of the channel, key-exchange,
-  and secure-channel functionalities via `routedPure`.
+* `Cslib.Crypto.Protocols.UC.keRouted`, `Cslib.Crypto.Protocols.UC.smtRouted`: static-corruption
+  routing of the key-exchange and secure-channel functionalities via `routedPure`.
 * `Cslib.Crypto.Protocols.UC.padRealSender`, `Cslib.Crypto.Protocols.UC.padRealReceiver`,
   `Cslib.Crypto.Protocols.UC.padRealNet`: one activation of the protocol machine.
 * `Cslib.Crypto.Protocols.UC.padIdealNet`, `Cslib.Crypto.Protocols.UC.padDraws`: one activation of
@@ -51,33 +49,6 @@ namespace Cslib.Crypto.Protocols.UC
 
 /-! ### Routing of step functions -/
 
-/-- Library infrastructure (no cited result): if the handlers of a functionality return the step
-functions `onIn` and `onBack`, its routed step returns `routedPure`. -/
-private theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ BackR : Type}
-    (G : IdealFunctionality n In Out BackQ BackR) (C : Finset (Fin n))
-    {onIn : Fin n → In → G.State → Option Out × G.State}
-    {onBack : BackQ → G.State → BackR × G.State}
-    (hIn : ∀ i x s, (G.onInput i x).run s = pure (onIn i x s))
-    (hBack : ∀ q s, (G.onBackdoor q).run s = pure (onBack q s))
-    (q : RoutedNetQ n In BackQ) (s : G.State) :
-    (G.routedStep C q).run s = pure (routedPure C onIn onBack q s) := by
-  rcases q with ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C
-    · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
-      rw [StateT.run_map, hIn, map_pure]
-      rfl
-    · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
-      rfl
-  · simp only [IdealFunctionality.routedStep, routedPure, routeNet]
-    rw [StateT.run_map, hBack, map_pure]
-    rfl
-
-/-- The routed step of `fauth dom` as a function of the state. -/
-abbrev authRouted (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
-    RoutedNetQ 2 AuthInput AuthBackdoor → AuthState →
-      RoutedNetR (List Bool) (Option (List Bool)) × AuthState :=
-  routedPure C (AuthState.input dom) AuthState.backdoor
-
 /-- The routed step of `fke` with key domain `dom` as a function of the state. -/
 abbrev keRouted (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
     RoutedNetQ 2 Unit KeBackdoor → KeState → RoutedNetR (List Bool) (Bool × Bool) × KeState :=
@@ -87,13 +58,6 @@ abbrev keRouted (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
 abbrev smtRouted (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2)) :
     RoutedNetQ 2 SmtInput SmtBackdoor → SmtState → RoutedNetR (List Bool) SmtStatus × SmtState :=
   routedPure C (SmtState.input dom) SmtState.backdoor
-
-/-- Library infrastructure (no cited result): the routed step of `fauth` returns `authRouted`. -/
-private theorem fauth_routedStep_run (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 AuthInput AuthBackdoor) (s : AuthState) :
-    ((fauth dom).routedStep C q).run s = pure (authRouted dom C q s) :=
-  (fauth dom).routedStep_run_pure C (onIn := AuthState.input dom) (onBack := AuthState.backdoor)
-    (fun _ _ _ => rfl) (fun _ _ => rfl) q s
 
 /-- Library infrastructure (no cited result): the routed step of `fke` returns `keRouted`. -/
 private theorem fke_routedStep_run (keyGen : ℕ → ProbComp (List Bool)) (dom : ℕ → List Bool → Bool)
@@ -397,24 +361,6 @@ private theorem runFrom_padFetch (b : Bool) (f : SmtState) :
     erw [Machine.liftRightProgram_map, Machine.runFrom_map, runFrom_fsmt_queryNet]
     rfl
 
-/-- Library infrastructure (no cited result): a list of calls against `fsmt` folds the routed step
-over the list. -/
-private theorem runFrom_padCallAll (qs : List (RoutedNetQ 2 SmtInput SmtBackdoor)) (f : SmtState) :
-    (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom (liftNet (padCallAll qs)) f =
-      pure ((), qs.foldl (fun f q => (smtRouted P.msgDom C q f).2) f) := by
-  induction qs generalizing f with
-  | nil => rfl
-  | cons q qs ih =>
-    rw [padCallAll, List.foldlM_cons]
-    have hstep :
-        (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom
-            (liftNet ((fun _ => ()) <$> queryNet q)) f =
-          pure ((), (smtRouted P.msgDom C q f).2) := by
-      dsimp only [liftNet]
-      erw [Machine.liftRightProgram_map, Machine.runFrom_map, runFrom_fsmt_queryNet]
-      rfl
-    exact (runFrom_liftNet_bind_of_pure _ _ hstep).trans (ih _)
-
 /-- Library infrastructure (no cited result): the program of the simulator on a network query. -/
 private theorem padSimWith_handle_net (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor)
     (s : PadSimState) :
@@ -427,7 +373,7 @@ private theorem padSimWith_handle_net (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackd
             ProbOracleComp.sample
                 (((s.observe C st).materialise P κ C ((s.observe C st).needsCt C st) got c).step
                   P C a) >>= fun y =>
-              padCallAll (y.2.flush P κ C) >>= fun _ => pure ((Sum.inr y.1 : PadRealR), y.2) :=
+              queryNetAll (y.2.flush P κ C) >>= fun _ => pure ((Sum.inr y.1 : PadRealR), y.2) :=
   rfl
 
 /-- The part of the simulator's program after the draw, against `fsmt`. -/
@@ -435,15 +381,18 @@ private theorem runFrom_padSim_tail (s₂ : PadSimState)
     (a : PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) (f₁ : SmtState) :
     (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom
         (liftNet (ProbOracleComp.sample (s₂.step P C a) >>= fun y =>
-          padCallAll (y.2.flush P κ C) >>= fun _ => pure ((Sum.inr y.1 : PadRealR), y.2))) f₁ =
+          queryNetAll (y.2.flush P κ C) >>= fun _ => pure ((Sum.inr y.1 : PadRealR), y.2))) f₁ =
       pure (((Sum.inr (s₂.stepP P C a).1 : PadRealR), (s₂.stepP P C a).2),
         ((s₂.stepP P C a).2.flush P κ C).foldl (fun f q => (smtRouted P.msgDom C q f).2) f₁) := by
   rw [PadSimState.step_eq_pure]
   change (corruptRouter C ((fsmt P.msgDom).toProtocol κ C)).runFrom
-    (liftNet (padCallAll ((s₂.stepP P C a).2.flush P κ C) >>= fun _ =>
+    (liftNet (queryNetAll ((s₂.stepP P C a).2.flush P κ C) >>= fun _ =>
       pure ((Sum.inr (s₂.stepP P C a).1 : PadRealR), (s₂.stepP P C a).2))) f₁ = _
-  refine (runFrom_liftNet_bind_of_pure _ _ (runFrom_padCallAll P κ C _ f₁)).trans ?_
-  rfl
+  have hf := runFrom_liftNet_queryNetAll (corruptRouter C ((fsmt P.msgDom).toProtocol κ C))
+    (smtRouted P.msgDom C) (fun q f => (fsmt P.msgDom).corruptRouter_handle_inr_run_pure κ C
+      (onIn := SmtState.input P.msgDom) (onBack := SmtState.backdoor) (fun _ _ _ => rfl)
+      (fun _ _ => rfl) q f) ((s₂.stepP P C a).2.flush P κ C) f₁
+  exact (runFrom_liftNet_bind_of_pure _ _ hf).trans rfl
 
 /-- The simulator's program on a network query against `fsmt`: one private sample, then a
 function of the drawn ciphertext. -/
@@ -526,15 +475,8 @@ private theorem padSimWith_polyBounded (P : PadScheme) (gen : ℕ → ProbComp (
     refine (Machine.isQueryBounded_sample ?_).bind fun y => ?_
     · rw [PadSimState.step_eq_pure]
       exact OracleComp.IsCostBounded.pure _ _
-    have hcall : (padCallAll (R := RoutedNetR (List Bool) SmtStatus)
-        (y.2.flush P κ C)).IsQueryBounded (y.2.flush P κ C).length := by
-      have hf : ∀ (_ : Unit) (q : RoutedNetQ 2 SmtInput SmtBackdoor),
-          ((fun _ => ()) <$> queryNet (NetR := RoutedNetR (List Bool) SmtStatus) q).IsQueryBounded
-            1 := fun _ q =>
-        (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
-      simpa only [padCallAll, Nat.mul_one] using
-        OracleComp.IsCostBounded.foldlM hf () (y.2.flush P κ C)
-    exact (hcall.mono (PadSimState.length_flush_le P κ C _)).bind
+    exact ((isQueryBounded_queryNetAll (y.2.flush P κ C)).mono
+      (PadSimState.length_flush_le P κ C _)).bind
       fun _ => OracleComp.IsCostBounded.pure _ _
 
 /-- Library infrastructure (no cited result): the simulator `padSim` is polynomially bounded when

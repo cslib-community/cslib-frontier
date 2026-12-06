@@ -40,7 +40,7 @@ reusing polynomial workspace across restarts.
 When the iteration count `count : α → ℕ` is computable in polynomial time in **binary** (`encNat`),
 `(encNat (count a)).length` is polynomial in `(input a).length` even when `count a` itself is
 exponential. Pairing a binary countdown counter with a polynomially bounded state and running clean
-phases inside `Turing.MultiTapePTM.repeatUntilBlank` produces one finite-control `MultiTapePTM`
+phases inside `Turing.MultiTapeMachine.repeatUntilBlank` produces one finite-control `MultiTapePTM`
 whose runs:
 
 * halt on every branch within `C * ((count a + 1) * ((input a).length + 1) ^ E)` steps,
@@ -95,14 +95,8 @@ bound so a repeated loop can retain a stronger bound independent of its iteratio
 private theorem ClosedRunSpec.of_computesTidily {k : ℕ} {State : Type} {x : List Bool}
     {time space : ℕ} {prog : ProbComp (List Bool)} {M : MultiTapePTM k Bool State}
     (h : M.ComputesTidily x time (ProbOracleComp.sample prog))
-    (hs : M.toNTM.RunsInSpace x space) : ClosedRunSpec M x time space (ProbComp.eval prog) := by
-  refine ⟨M.runsWords_closed_halted (h []) (M.initialConfig x) (Cfg.init_eq_wordsCfg M.initial x),
-    ?_, hs⟩
-  have hlaw := congrArg (PMF.map Prod.fst) (h.runOracle (fun q => q.1.elim) ())
-  rw [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
-    ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
-  have hid : (Prod.fst ∘ fun a : List Bool => (a, ())) = id := rfl
-  rwa [hid, PMF.map_id, PMF.map_id] at hlaw
+    (hs : M.toNTM.RunsInSpace x space) : ClosedRunSpec M x time space (ProbComp.eval prog) :=
+  ⟨h.closed_halted, h.eval_runClosed_sample, hs⟩
 
 /-- Existential closed composition keeping machine terms opaque to the kernel. -/
 private theorem exists_comp_closed {α : Type} {k₀ k₁ : ℕ} {S₀ S₁ : Type} [Finite S₀] [Finite S₁]

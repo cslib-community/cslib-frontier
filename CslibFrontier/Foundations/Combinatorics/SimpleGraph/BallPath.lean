@@ -48,7 +48,8 @@ distances behind Gaifman-locality proofs that transitive closure and reachabilit
 
 * `SimpleGraph.IsBallPath.edist_le_iff`: the balls of radius `k ≤ r` around the center.
 * `SimpleGraph.IsBallPath.sumInl`, `SimpleGraph.IsBallPath.sumInr`: ball paths in a disjoint union.
-* `SimpleGraph.exists_isBallPath_cycleGraph`: balls in cycle graphs.
+* `SimpleGraph.isBallPath_cycleGraph_add`, `SimpleGraph.exists_isBallPath_cycleGraph`: balls in
+  cycle graphs.
 * `SimpleGraph.exists_isBallPath_pathGraph`: balls in path graphs.
 * `SimpleGraph.edist_pathGraph`: distances in path graphs.
 * `SimpleGraph.edist_sum_inl`: distances between left-copy vertices in `G ⊕g H`.
@@ -198,7 +199,7 @@ private theorem fin_intCast_eq_zero {N : ℕ} [NeZero N] {z : ℤ} (h1 : -(N : �
 
 /-- Around every vertex `c` of the cycle graph on `N ≥ 2r + 2` vertices, `s ↦ c + s` is a ball
 path over `[-r, r]`. -/
-private theorem isBallPath_cycleGraph_add {N r : ℕ} [NeZero N] (hN : 2 * r + 2 ≤ N) (c : Fin N) :
+theorem isBallPath_cycleGraph_add {N r : ℕ} [NeZero N] (hN : 2 * r + 2 ≤ N) (c : Fin N) :
     IsBallPath (cycleGraph N) r (-r) r (fun s => c + (s : Fin N)) := by
   obtain ⟨k, rfl⟩ : ∃ k, N = k + 2 := ⟨N - 2, by omega⟩
   let := Fin.instCommRing (k + 2)

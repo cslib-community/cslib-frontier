@@ -220,20 +220,20 @@ private theorem fcrs_handle_step {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS �
       exact ofPure hx (Nat.zero_le _)
     · rw [corruptRouter_handle_inl_of_notMem C _ hi] at hx
       refine ofPure hx ?_
-      change (encOption enc (some crs)).length ≤ (enc crs).length + 2
-      simp only [encOption_some, List.length_cons]; omega
+      change (encSilentOption enc (some crs)).length ≤ (enc crs).length + 2
+      simp only [encSilentOption_some, List.length_cons]; omega
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inr_inl_of_mem C _ hi] at hx
       refine ofPure hx ?_
-      change (encSum (encOption enc) enc (Sum.inl (some crs))).length ≤ (enc crs).length + 2
-      simp only [encSum_inl, encOption_some, List.length_cons]; omega
+      change (encSum (encSilentOption enc) enc (Sum.inl (some crs))).length ≤ (enc crs).length + 2
+      simp only [encSum_inl, encSilentOption_some, List.length_cons]; omega
     · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi] at hx
       refine ofPure hx ?_
-      change (encSum (encOption enc) enc (Sum.inl none)).length ≤ (enc crs).length + 2
-      simp only [encSum_inl, encOption_none, List.length_cons, List.length_nil]; omega
+      change (encSum (encSilentOption enc) enc (Sum.inl none)).length ≤ (enc crs).length + 2
+      simp only [encSum_inl, encSilentOption_none, List.length_cons, List.length_nil]; omega
   · rw [corruptRouter_handle_inr_inr] at hx
     refine ofPure hx ?_
-    change (encSum (encOption enc) enc (Sum.inr crs)).length ≤ (enc crs).length + 2
+    change (encSum (encSilentOption enc) enc (Sum.inr crs)).length ≤ (enc crs).length + 2
     simp only [encSum_inr, List.length_cons]; omega
 
 private theorem fcrs_repliesFitOn_of_le {n : ℕ} [NeZero n] {CRS : Type} {enc : CRS ↪ List Bool}

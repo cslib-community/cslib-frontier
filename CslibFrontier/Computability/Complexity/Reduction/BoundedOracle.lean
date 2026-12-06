@@ -88,8 +88,15 @@ proving:
   and answer length accounting.
 * `Cslib.Complexity.BoundedOracleReduction`: language oracle reduction with explicit query and
   answer length accounting.
+* `Cslib.Complexity.PWithWordOracle`, `Cslib.Complexity.NPWithWordOracle`: polynomial time and
+  nondeterministic polynomial time with replies that are words.
 
 ## Main results
+
+* `Cslib.Complexity.ComputableInPolyTimeWithOracle.of_wordOracle`,
+  `Cslib.Complexity.PWithWordOracle_subset_PWithOracle`,
+  `Cslib.Complexity.NPWithWordOracle_subset_NPWithOracle`: a word oracle computable in polynomial
+  time relative to an oracle language can be replaced by that language.
 
 * `Turing.MultiTapePTM.computableInPolyTime_run_word`,
   `Turing.MultiTapePTM.exists_computableInO_run_word`: multi-bit clocked oracle machine simulation
@@ -905,6 +912,100 @@ theorem computableInPolySpace {oracle : List Bool → List Bool} {f : α → β}
   exact ComputableInPolySpace.of_inSpace hSPoly ⟨_, c, htm, hout⟩
 
 end BoundedOracleProgram
+
+/-! ### Word oracles computable relative to an oracle language -/
+
+/-- **Replacing a word oracle by an oracle language.** Let the function `V` on words be computable
+in polynomial time relative to the oracle language `A`. Then what a strict oracle-PPT program
+computes with its requests answered by `V` is computable in polynomial time relative to `A`: each
+request is answered by running the program for `V` against `A`. The replies of `V` may be long
+words; `Cslib.Complexity.ComputableInPolyTimeWithOracle.of_mem_PWithOracle` is the case of
+one-bit replies for Boolean outputs. -/
+theorem ComputableInPolyTimeWithOracle.of_wordOracle {α β : Type} {A : Set (List Bool)}
+    {V : List Bool → List Bool} {input : α ↪ List Bool} {output : β ↪ List Bool}
+    (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
+    {program : α → WordQueryComp Unit β}
+    (hprogram : IsOraclePPTOn input output
+      fun a => OracleComp.interpret ProbOracleComp.query (program a)) :
+    ComputableInPolyTimeWithOracle A
+      (fun a => OracleComp.interpret (m := Id) (fun q => V q.2) (program a)) input output := by
+  obtain ⟨cV, dV, hlength⟩ := hV.polyBounded_length.exists_le
+  obtain ⟨inner, hinner, hinner_eq⟩ := hV
+  obtain ⟨c, d, hqueries⟩ := IsOraclePPTOn.query_bounds hprogram
+  let cap : Polynomial ℕ :=
+    Polynomial.C cV * (Polynomial.C c * (Polynomial.X + 1) ^ d + 1) ^ dV
+  let outer : BoundedOracleProgram input output V
+      (fun a => OracleComp.interpret (m := Id) (fun q => V q.2) (program a)) :=
+    { program
+      bound := fun a =>
+        let requests := OracleComp.queriesWith (fun q => V q.2) (program a)
+        ⟨requests.length, (requests.map fun q => q.2.length).sum,
+          (requests.map fun q => q.2.length).sum, cap.eval (input a).length⟩
+      alenCap := fun a => cap.eval (input a).length
+      isOraclePPTOn := hprogram
+      computableInPolyTime_alenCap :=
+        (ComputableInPolyTime.unary_eval cap).comp (ComputableInPolyTime.encoding_length input)
+      eval_eq := fun _ => rfl
+      respects_bound := fun a => ⟨le_rfl, fun _ hq => List.le_sum_of_mem (List.mem_map_of_mem hq),
+        le_rfl, fun q hq => by
+          have hshort : q.2.length ≤ c * ((input a).length + 1) ^ d :=
+            forall_queriesWith_of_probQueriesSatisfy (fun q => V q.2) (program a)
+              (hqueries a).2 q hq
+          simp only [cap, Polynomial.eval_mul, Polynomial.eval_C, Polynomial.eval_pow,
+            Polynomial.eval_add, Polynomial.eval_X, Polynomial.eval_one]
+          exact (hlength q.2).trans (Nat.mul_le_mul_left cV
+            (Nat.pow_le_pow_left (Nat.add_le_add_right hshort 1) dV))⟩
+      alen_le_alenCap := fun _ => le_rfl }
+  let answer : BoundedOracleProgram encBits encBits (fun w => languageOracle A ((), w)) V :=
+    { program := inner
+      bound := fun w =>
+        let requests := OracleComp.queriesWith (languageOracle A) (inner w)
+        ⟨requests.length, (requests.map fun q => q.2.length).sum,
+          (requests.map fun q => q.2.length).sum, 1⟩
+      alenCap := fun _ => 1
+      isOraclePPTOn := hinner
+      computableInPolyTime_alenCap := .const 1
+      eval_eq := hinner_eq
+      respects_bound := fun _ => ⟨le_rfl, fun _ hq => List.le_sum_of_mem (List.mem_map_of_mem hq),
+        le_rfl, fun _ _ => le_rfl⟩
+      alen_le_alenCap := fun _ => le_rfl }
+  exact ⟨(outer.comp answer).program, (outer.comp answer).isOraclePPTOn,
+    (outer.comp answer).eval_eq⟩
+
+/-- The problems decidable in polynomial time when each request is answered by the word that the
+function `V` assigns to the requested word: `Cslib.Complexity.PWithOracle` with replies that are
+words rather than single bits. -/
+@[expose]
+def PWithWordOracle {α : Type} (V : List Bool → List Bool) (enc : α ↪ List Bool) : Set (Set α) :=
+  {L | ∃ program : α → WordQueryComp Unit Bool,
+    IsOraclePPTOn enc encBool (fun a => OracleComp.interpret ProbOracleComp.query (program a)) ∧
+      ∀ a, a ∈ L ↔ OracleComp.interpret (m := Id) (fun q => V q.2) (program a) = true}
+
+/-- A word oracle that is computable in polynomial time relative to the oracle language `A` gives
+nothing beyond polynomial time relative to `A`. -/
+theorem PWithWordOracle_subset_PWithOracle {α : Type} {A : Set (List Bool)}
+    {V : List Bool → List Bool} (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
+    (enc : α ↪ List Bool) : PWithWordOracle V enc ⊆ PWithOracle A enc := by
+  rintro L ⟨program, hprogram, hL⟩
+  exact ⟨_, .of_wordOracle hV hprogram, hL⟩
+
+/-- The problems with verifiers decidable in polynomial time when each request is answered by the
+word that the function `V` assigns to the requested word, and polynomially long certificates:
+`Cslib.Complexity.NPWithOracle` with replies that are words rather than single bits. -/
+@[expose]
+def NPWithWordOracle {α : Type} (V : List Bool → List Bool) (enc : α ↪ List Bool) : Set (Set α) :=
+  {L | ∃ (p : Polynomial ℕ) (v : α × List Bool → Bool),
+    {x | v x = true} ∈ PWithWordOracle V (encProd enc encBits) ∧ IsVerifier enc p v L}
+
+/-- A word oracle that is computable in polynomial time relative to the oracle language `A` gives
+nothing beyond nondeterministic polynomial time relative to `A`. -/
+theorem NPWithWordOracle_subset_NPWithOracle {α : Type} {A : Set (List Bool)}
+    {V : List Bool → List Bool} (hV : ComputableInPolyTimeWithOracle A V encBits encBits)
+    (enc : α ↪ List Bool) : NPWithWordOracle V enc ⊆ NPWithOracle A enc := by
+  rintro L ⟨p, v, hv, hL⟩
+  obtain ⟨f, hf, h⟩ := PWithWordOracle_subset_PWithOracle hV _ hv
+  have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (h x).symm
+  exact ⟨p, v, e ▸ hf, hL⟩
 
 /-! ### `BoundedOracleReduction`: language oracle reductions with explicit call profiles -/
 

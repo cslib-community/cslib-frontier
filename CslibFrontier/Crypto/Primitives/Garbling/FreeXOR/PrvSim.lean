@@ -77,7 +77,8 @@ with the side information `phiXor` is negligible. -/
 theorem CircularCorrelationRobust.negligible_prvSimAdvantage_freeXOR
     (h : CircularCorrelationRobust hash) {σ : Type} {encσ : σ ↪ List Bool}
     {B : ℕ → PrvSimAdversary ValidCircuit σ}
-    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit) (encOption encPrvView)
+    (hB : TwoStage.IsPPT encUnit (encQuery ValidCircuit encValidCircuit)
+      (encSilentOption encPrvView)
       encBool encσ B) :
     Negligible fun k => prvSimAdvantage (FreeXOR.scheme hash) FreeXOR.phiXor k
       (simWord hash k) (B k) := by

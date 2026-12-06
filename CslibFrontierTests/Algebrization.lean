@@ -1,0 +1,233 @@
+/-
+Copyright (c) 2026 Olivia Daniels. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Olivia Daniels
+-/
+
+import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
+import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
+import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
+import Mathlib.Algebra.Polynomial.SpecificDegree
+import Mathlib.Tactic.ComputeDegree
+
+/-! Two moduli for the field of order eight, a degree-one extension of a nonempty oracle read under
+either of them and under every naming, a whole value read at a root, the independence of the naming
+of the language of the multilinear extension, words that code no query, and the reason why the
+extensions in Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. -/
+
+namespace CslibFrontierTests.Algebrization
+
+open Cslib Cslib.Complexity Cslib.BitString Polynomial Turing.MultiTapeTM
+
+open MvPolynomial (eval)
+
+/-! ### Two moduli for the field of order eight -/
+
+theorem natDegree_cubic : (X ^ 3 + X + 1 : (ZMod 2)[X]).natDegree = 3 := by
+  compute_degree!
+
+theorem natDegree_cubic' : (X ^ 3 + X ^ 2 + 1 : (ZMod 2)[X]).natDegree = 3 := by
+  compute_degree!
+
+/-- The field of order eight, named by `X ^ 3 + X + 1`. -/
+noncomputable def cubic : FiniteFieldCode where
+  p := 2
+  prime := inferInstance
+  f := X ^ 3 + X + 1
+  monic := by monicity!
+  irreducible := irreducible_of_degree_le_three_of_not_isRoot (by rw [natDegree_cubic]; decide)
+    fun x => by
+      rw [IsRoot, eval_add, eval_add, eval_pow, eval_X, eval_one]
+      revert x
+      decide
+
+/-- The field of order eight, named by `X ^ 3 + X ^ 2 + 1`. -/
+noncomputable def cubic' : FiniteFieldCode where
+  p := 2
+  prime := inferInstance
+  f := X ^ 3 + X ^ 2 + 1
+  monic := by monicity!
+  irreducible := irreducible_of_degree_le_three_of_not_isRoot (by rw [natDegree_cubic']; decide)
+    fun x => by
+      rw [IsRoot, eval_add, eval_add, eval_pow, eval_pow, eval_X, eval_one]
+      revert x
+      decide
+
+/-- There is a naming, and the two codes are different names. -/
+example : Nonempty FieldNaming ∧ cubic.f ≠ cubic'.f := by
+  refine ⟨inferInstance, fun h => ?_⟩
+  have := congrArg (fun g : (ZMod 2)[X] => g.coeff 1) h
+  simp [cubic, cubic', coeff_one, coeff_X] at this
+
+/-- Under every naming the two codes name one field and one polynomial: some isomorphism of the
+named fields carries the values of an extension oracle at points with one coordinate to its values
+at the carried points. -/
+example {A : Set (List Bool)} {d : ℕ} (E : ExtensionOracle A d) (ν : FieldNaming) :
+    ∃ e : AdjoinRoot cubic.f ≃+* AdjoinRoot cubic'.f,
+      ∀ r, E.value ν cubic' [e r] = e (E.value ν cubic [r]) := by
+  have hvalue (c : FiniteFieldCode) (r : AdjoinRoot c.f) :
+      E.value ν c [r] =
+        (ν c).symm (eval (fun _ : Fin 1 => ν c r) (E.poly c.p c.f.natDegree 1)) := by
+    change (ν c).symm (eval (fun i : Fin 1 => ν c ([r].get i)) (E.poly c.p c.f.natDegree 1)) = _
+    simp
+  -- over arbitrary rings, so that nothing unfolds the construction of `GaloisField`
+  have key (R S : Type) [CommRing R] [CommRing S] (p q : ℕ) [Fact p.Prime] [Fact q.Prime]
+      (n m : ℕ) [NeZero n] [NeZero m] (hp : p = q) (hnm : n = m) (φ : R ≃+* GaloisField p n)
+      (ψ : S ≃+* GaloisField q m) : ∃ e : R ≃+* S, ∀ r,
+        ψ.symm (eval (fun _ : Fin 1 => ψ (e r)) (E.poly q m 1)) =
+          e (φ.symm (eval (fun _ => φ r) (E.poly p n 1))) := by
+    subst hp hnm
+    exact ⟨φ.trans ψ.symm, fun r => by simp⟩
+  simp only [hvalue]
+  exact key (AdjoinRoot cubic.f) (AdjoinRoot cubic'.f) cubic.p cubic'.p cubic.f.natDegree
+    cubic'.f.natDegree rfl (natDegree_cubic.trans natDegree_cubic'.symm) (ν cubic) (ν cubic')
+
+/-! ### A degree-one extension of a nonempty oracle -/
+
+/-- A degree-one extension of the oracle containing exactly the word `1` is the variable at one
+variable, so under every naming its value takes a point of a named field to itself. -/
+theorem value_singleton (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) (c : FiniteFieldCode)
+    (r : AdjoinRoot c.f) : E.value ν c [r] = r := by
+  have hpoly : E.poly c.p c.f.natDegree 1 = MvPolynomial.X 0 :=
+    eq_of_mem_restrictDegree_of_forall_eval_bitPoint (E.poly_mem_restrictDegree ..)
+      (MvPolynomial.X_mem_restrictDegree le_rfl 0) fun x => by
+        rw [E.eval_poly, MvPolynomial.eval_X]
+        simp [bitVal, List.ofFn_succ]
+  change (ν c).symm (eval (fun i : Fin 1 => ν c ([r].get i)) (E.poly c.p c.f.natDegree 1)) = r
+  rw [hpoly, MvPolynomial.eval_X]
+  exact (ν c).symm_apply_apply r
+
+/-- In the power basis the root of a modulus of degree at least two is `X`. -/
+theorem modByMonicHom_root (c : FiniteFieldCode) (hc : 1 < c.f.natDegree) :
+    AdjoinRoot.modByMonicHom c.monic (AdjoinRoot.root c.f) = X := by
+  have : Fact (1 < c.p) := ⟨c.prime.out.one_lt⟩
+  rw [← AdjoinRoot.mk_X, AdjoinRoot.modByMonicHom_mk, modByMonic_eq_self_iff c.monic,
+    degree_X, degree_eq_natDegree c.monic.ne_zero]
+  exact_mod_cast hc
+
+/-- The query for bit `0` of coefficient `i` of the value at the root of the modulus is answered
+positively exactly for `i = 1`. -/
+theorem mem_language_root (E : ExtensionOracle {[true]} 1) (ν : FieldNaming)
+    (c : FiniteFieldCode) (hc : 1 < c.f.natDegree) (i : ℕ) :
+    encExtensionQuery ⟨c, [AdjoinRoot.root c.f], i, 0⟩ ∈ E.language ν ↔ i = 1 := by
+  have : Fact (1 < c.p) := ⟨c.prime.out.one_lt⟩
+  refine (encExtensionQuery.injective.mem_set_image).trans ?_
+  change ((AdjoinRoot.modByMonicHom c.monic (E.value ν c [_])).coeff i).val.testBit 0 = true ↔ _
+  rw [value_singleton, modByMonicHom_root c hc, coeff_X]
+  split_ifs with h
+  · simp [← h, ZMod.val_one]
+  · simp [Ne.symm h]
+
+/-- Under either modulus, and every naming, the multilinear extension of the oracle containing the
+word `1` answers the query for coefficient `1` of the value at the root positively, and the one for
+coefficient `0` negatively. -/
+example (ν : FieldNaming) (c : FiniteFieldCode) (hc : c = cubic ∨ c = cubic') :
+    encExtensionQuery ⟨c, [AdjoinRoot.root c.f], 1, 0⟩ ∈
+        (ExtensionOracle.multilinear {[true]}).language ν ∧
+      encExtensionQuery ⟨c, [AdjoinRoot.root c.f], 0, 0⟩ ∉
+        (ExtensionOracle.multilinear {[true]}).language ν := by
+  have hdeg : 1 < c.f.natDegree := by
+    rcases hc with rfl | rfl
+    exacts [natDegree_cubic ▸ by decide, natDegree_cubic' ▸ by decide]
+  exact ⟨(mem_language_root _ ν c hdeg 1).mpr rfl,
+    fun h => zero_ne_one ((mem_language_root _ ν c hdeg 0).mp h)⟩
+
+/-! ### Whole values -/
+
+/-- Asked for the value at the root of `X ^ 3 + X + 1`, the value oracle of a degree-one extension
+of the oracle containing the word `1` replies with the coefficients `0`, `1`, `0`, under every
+naming. -/
+example (E : ExtensionOracle {[true]} 1) (ν : FieldNaming) :
+    E.valueOracle ν (encExtensionQuery ⟨cubic, [AdjoinRoot.root cubic.f], 0, 0⟩) =
+      encList encNat [0, 1, 0] := by
+  have : Fact (1 < cubic.p) := ⟨cubic.prime.out.one_lt⟩
+  have hdeg : cubic.f.natDegree = 3 := natDegree_cubic
+  rw [E.valueOracle_encExtensionQuery]
+  refine congrArg (encList encNat ·) (List.ext_getElem (by simp [hdeg]) fun i _ hi => ?_)
+  rw [List.getElem_ofFn]
+  change ((AdjoinRoot.modByMonicHom cubic.monic
+    (E.value ν cubic [AdjoinRoot.root cubic.f])).coeff i).val = _
+  rw [value_singleton, modByMonicHom_root cubic (by omega), coeff_X]
+  have : i < 3 := by simpa using hi
+  interval_cases i <;> simp [ZMod.val_one]
+
+/-- When the word function answers one bit of an oracle language, polynomial time with that word
+oracle is polynomial time relative to the language. -/
+example (A : Set (List Bool)) :
+    PWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+      PWithOracle A encBits := by
+  ext L
+  constructor
+  · rintro ⟨program, h, hL⟩
+    exact ⟨_, ⟨program, h, fun _ => rfl⟩, hL⟩
+  · rintro ⟨f, ⟨program, h, hf⟩, hL⟩
+    exact ⟨program, h, fun a => (hL a).trans (by rw [← hf a])⟩
+
+/-- The same for nondeterministic polynomial time. -/
+example (A : Set (List Bool)) :
+    NPWithWordOracle (fun w => languageOracle (Operation := Unit) A ((), w)) encBits =
+      NPWithOracle A encBits := by
+  ext L
+  constructor
+  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
+    exact ⟨p, v, ⟨program, h, fun a => (Bool.eq_iff_iff.mpr (hv a).symm : _ = v a)⟩, hL⟩
+  · rintro ⟨p, v, ⟨program, h, hv⟩, hL⟩
+    exact ⟨p, v, ⟨program, h, fun a => Iff.of_eq (congrArg (· = true) (hv a).symm)⟩, hL⟩
+
+/-! ### The language of the multilinear extension -/
+
+/-- The language of the multilinear extension does not depend on the naming of the finite fields:
+its values are those of the multilinear extension of the oracle over the named field. -/
+example (A : Set (List Bool)) (ν ν' : FieldNaming) :
+    (ExtensionOracle.multilinear A).language ν = (ExtensionOracle.multilinear A).language ν' := by
+  have h : (ExtensionOracle.multilinear A).value ν = (ExtensionOracle.multilinear A).value ν' := by
+    funext c y
+    rw [ExtensionOracle.value_multilinear, ExtensionOracle.value_multilinear]
+  simp only [ExtensionOracle.language, h]
+
+/-! ### Words that code no query -/
+
+/-- The empty word codes no query: the field of a query has positive degree, which is at most the
+length of its word. -/
+example {A : Set (List Bool)} {d : ℕ} (E : ExtensionOracle A d) (ν : FieldNaming) :
+    [] ∉ E.language ν := by
+  rintro ⟨q, -, h⟩
+  have := q.natDegree_le_length
+  rw [h, List.length_nil] at this
+  exact q.code.irreducible.natDegree_pos.ne' (Nat.le_zero.mp this)
+
+/-- A word with the reducible modulus `X ^ 2` over `ZMod 2` is not in the language of any
+extension. -/
+example {A : Set (List Bool)} {d : ℕ} (E : ExtensionOracle A d) (ν : FieldNaming) :
+    encExtensionQueryData ⟨2, [0, 0], [], 0, 0⟩ ∉ E.language ν := by
+  rintro ⟨⟨⟨p, hp, f, hf, hirr⟩, y, i, j⟩, -, h⟩
+  have h := encExtensionQueryData.injective h
+  simp only [ExtensionQuery.data, ExtensionQueryData.mk.injEq] at h
+  obtain ⟨rfl, hmod, -⟩ := h
+  have hdeg : f.natDegree = 2 := by simpa using congrArg List.length hmod
+  have h0 : f.coeff 0 = 0 := by
+    have := congrArg (fun l : List ℕ => l[0]?) hmod
+    simpa [hdeg, ZMod.val_eq_zero] using this
+  obtain ⟨g, rfl⟩ := X_dvd_iff.mpr h0
+  rcases hirr.isUnit_or_isUnit rfl with hX | hg
+  · exact not_isUnit_X hX
+  · rw [natDegree_mul X_ne_zero hg.ne_zero, natDegree_X, natDegree_eq_zero_of_isUnit hg] at hdeg
+    omega
+
+/-! ### Multilinear polynomials cannot hide a point -/
+
+/-- Over `ZMod 3`, the value of a multilinear extension at `(1 / 2, ..., 1 / 2)` determines the sum
+of the function over the cube. So one query reveals it, and Lemma 4.3 needs degree two. -/
+example (n : ℕ) (g : (Fin n → Bool) → ZMod 3) :
+    2 ^ n * eval (fun _ => (1 / 2 : ZMod 3)) (multilinearExtension g) = ∑ x, g x := by
+  have hhalf : (1 / 2 : ZMod 3) = 2 := by
+    rw [div_eq_iff (by decide : (2 : ZMod 3) ≠ 0)]
+    decide
+  have hcompl : (1 : ZMod 3) - 2 = 2 := by decide
+  have htwo : (2 : ZMod 3) * 2 = 1 := by decide
+  simp only [eval_multilinearExtension_eq_sum, eval_indicatorPoly_apply, hhalf, hcompl, ite_self,
+    Finset.prod_const, Finset.card_univ, Fintype.card_fin, Finset.mul_sum]
+  exact Finset.sum_congr rfl fun x _ => by
+    rw [mul_left_comm, ← mul_pow, htwo, one_pow, mul_one]
+
+end CslibFrontierTests.Algebrization

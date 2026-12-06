@@ -37,7 +37,7 @@ environment reads a bounded prefix of every reply. No bound on the lengths of th
 `S` is needed for the running time.
 
 The module does not compare the two forgers. The comparison of their success probabilities under
-a cap on the replies of the protocol to the environment (`SigReplyFit`) is
+a cap on the replies of the protocol to the environment (`Computational.ProtocolCap`) is
 `Cslib.Crypto.Protocols.UC.eval_eufCmaGame_sigCutForger`, and the statement that the signature
 protocol realizes `fsig` for an unforgeable scheme in the sense of
 `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` is `Cslib.Crypto.Protocols.UC.sig_emulatesOn`;
@@ -141,10 +141,11 @@ slots-and-bookkeeping tuple encoding on every state. -/
 theorem sigForgeCodec_enc (slots : SigSlots) (pk : List Bool) (forge : ForgeState) :
     sigForgeCodec.enc (slots, (pk, forge)) =
       encProd
-        (encProd encBool (encProd (encOption encBits) (encProd (encOption encBits)
-          (encProd (encOption (encProd encBits (encProd encBits encBits))) (encOption encBool)))))
+        (encProd encBool (encProd (encSilentOption encBits) (encProd (encSilentOption encBits)
+          (encProd (encSilentOption (encProd encBits (encProd encBits encBits)))
+            (encSilentOption encBool)))))
         (encProd encBits (encProd encBool (encProd (encList encBits)
-          (encOption (encProd encBits encBits)))))
+          (encSilentOption (encProd encBits encBits)))))
         ((slots.keyGenPending, slots.pendingSign, slots.sigOut, slots.pendingVerify,
           slots.verifyOut), (pk, forge.reg, forge.signed, forge.latch)) := by
   rfl
@@ -213,7 +214,7 @@ private def sigForgeWord (S : WordSignatureScheme) (limit : ℕ) (channel : Unit
 @[local fun_prop]
 private theorem computable_forgeState_getKey :
     ComputableInPolyTime (fun p : List Bool × ForgeState => p.2.getKey p.1)
-      (encProd encBits encForgeState) (encOption encBits) := by
+      (encProd encBits encForgeState) (encSilentOption encBits) := by
   polytime [ForgeState.getKey]
 
 @[local fun_prop]
@@ -278,7 +279,7 @@ private theorem computable_sigForgeTickVerify (S : WordSignatureScheme) :
     let r := s.2.2.verify S s.2.1 req.1 req.2.1 req.2.2
     ({ s.1 with pendingVerify := none, verifyOut := some r.1 }, (s.2.1, r.2))
   have hpv : ComputableInPolyTime (fun s : ForgeFull => s.1.pendingVerify) encForgeFull
-      (encOption eReq) := by
+      (encSilentOption eReq) := by
     polytime
   have hs := ComputableInPolyTime.fst encForgeFull eReq
   have hslots := (ComputableInPolyTime.fst encSigSlots (encProd encBits encForgeState)).comp hs
@@ -290,7 +291,7 @@ private theorem computable_sigForgeTickVerify (S : WordSignatureScheme) :
       (encProd encForgeFull eReq) encForgeFull :=
     (encSigSlots_mk_polyTime (encSigSlots_keyGenPending_polyTime hslots)
       (encSigSlots_pendingSign_polyTime hslots) (encSigSlots_sigOut_polyTime hslots)
-      (ComputableInPolyTime.const (encOut := encOption eReq) none)
+      (ComputableInPolyTime.const (encOut := encSilentOption eReq) none)
       ((ComputableInPolyTime.optionSome encBool).comp hver.fst')).prod
       (((ComputableInPolyTime.fst encBits encForgeState).comp hres).prod hver.snd')
   exact (hpv.optionElimWithInput (body := body) ComputableInPolyTime.id' hbody).of_enc_eq
@@ -462,12 +463,12 @@ private theorem wordHandle_sigForge (S : WordSignatureScheme) (p : PPTParam 2)
 /-- The length of an encoded state, by fields. -/
 private theorem length_encForgeFull (s : ForgeFull) :
     (encForgeFull s).length =
-      4 * (encOption encBits s.1.pendingSign).length +
-      4 * (encOption encBits s.1.sigOut).length +
-      4 * (encOption (encProd encBits (encProd encBits encBits)) s.1.pendingVerify).length +
-      2 * (encOption encBool s.1.verifyOut).length + 2 * s.2.1.length +
+      4 * (encSilentOption encBits s.1.pendingSign).length +
+      4 * (encSilentOption encBits s.1.sigOut).length +
+      4 * (encSilentOption (encProd encBits (encProd encBits encBits)) s.1.pendingVerify).length +
+      2 * (encSilentOption encBool s.1.verifyOut).length + 2 * s.2.1.length +
       2 * (encList encBits s.2.2.signed).length +
-      (encOption (encProd encBits encBits) s.2.2.latch).length + 18 := by
+      (encSilentOption (encProd encBits encBits) s.2.2.latch).length + 18 := by
   obtain ⟨⟨kp, ps, so, pv, vo⟩, pk, ⟨reg, signed, latch⟩⟩ := s
   simp only [encForgeFull, encSigSlots_apply, encSigSlotsFields, encForgeState_apply,
     encForgeStateFields, length_encProd, encBits_apply, encBool_apply, List.length_cons,
@@ -498,7 +499,7 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
         simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
-          encSum_inl, encOption_some, encOption_none, List.length_cons, List.length_nil,
+          encSum_inl, encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
           encBits_apply]
         omega
       · exact Nat.le_add_right _ _
@@ -514,7 +515,7 @@ private theorem length_sigForgeOnInput_le (i : Fin 2) (x : SigInput) (s : ForgeF
     · split_ifs
       · rw [length_encForgeFull, length_encForgeFull]; dsimp only
         simp only [sigIOPort, encSigInput_apply, encSigInput_toSum, encSigInputPayload, encSum_inr,
-          encSum_inl, encOption_some, encOption_none, List.length_cons, List.length_nil,
+          encSum_inl, encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
           encBits_apply, length_encProd]
         omega
       · exact Nat.le_add_right _ _
@@ -535,7 +536,7 @@ private theorem length_sigForgeAfterSign_le (s : ForgeFull) (sig : List Bool)
   rcases ps with _ | msg
   · simp [sigForgeNeedsSign] at h
   · simp only [sigForgeAfterSign, length_encForgeFull, Option.getD_some]
-    simp only [length_encList, encOption_some, encOption_none, List.length_cons,
+    simp only [length_encList, encSilentOption_some, encSilentOption_none, List.length_cons,
       List.length_nil, encBits_apply, List.map_cons, List.sum_cons]
     omega
 
@@ -548,7 +549,7 @@ private theorem length_sigForgeTickVerify_le (S : WordSignatureScheme) (s : Forg
   · exact Nat.le_add_right _ _
   · simp only [sigForgeTickVerify, ForgeState.verify]
     split_ifs <;> simp only [length_encForgeFull] <;>
-      simp only [encOption_some, encOption_none, List.length_cons, List.length_nil,
+      simp only [encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
         encBits_apply, encBool_apply, length_encProd] <;>
       omega
 
