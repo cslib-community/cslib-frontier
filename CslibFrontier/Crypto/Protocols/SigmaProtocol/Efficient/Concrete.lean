@@ -19,7 +19,6 @@ import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.PPT
-import Mathlib.Tactic.NormNum
 
 /-!
 # Concrete security, soundness, and sharpness for efficient Sigma protocols
@@ -35,10 +34,12 @@ uniform strict PPT Sigma protocols (`CslibFrontier.Crypto.Protocols.SigmaProtoco
      `program (i, enc.statement i y, enc.challenge i c)`.
    - `wordTranscript_advantage_le`, `wordTranscript_indistinguishableWithin`,
      `wordTranscript_indistinguishableWithin_of_simulator`: concrete advantage and
-     `Game.IndistinguishableWithin` bounds over arbitrary `{Within}`.
+     `Game.IndistinguishableWithin` bounds over arbitrary `{Within}` (with `program` independent
+     of witness, statement, challenge, `Within`, and `ε`).
 2. **Concrete Attack Game 20.4 (`chvzkRealGame`, `chvzkSimGame`) and asymptotic recovery:**
    - `chvzk_indistinguishableWithin`, `EfficientSpecialHVZK.exists_chvzk_indistinguishableWithin`:
-     concrete Attack Game 20.4 `IndistinguishableWithin` bounds over arbitrary `{Within}`.
+     concrete Attack Game 20.4 `IndistinguishableWithin` bounds over arbitrary `{Within}` (with
+     `sim` independent of adversary state type `σ`, `setup`, `Within`, and `ε`).
    - `chvzk_computationalSpecialHVZK_of_indistinguishableWithin`: generic concrete-to-asymptotic
      recovery of `ComputationalSpecialHVZK` ([BonehShoup2023], Definition 20.6) from
      `IndistinguishableWithin` along polynomial resource schedules. For computational
@@ -55,16 +56,18 @@ uniform strict PPT Sigma protocols (`CslibFrontier.Crypto.Protocols.SigmaProtoco
      `wordAcceptanceGame_wordGuessingProver_eq_inv_card`: certified `MaliciousProver.IsPPT`
      word-level guessing soundness lower bound, refutation, and exact `(Fintype.card (C i))⁻¹`
      equality sharpness for arbitrary challenge samplers `sampleChallenge`.
-4. **Certified `IsPPT` broken-simulator and witness-leakage separations:**
+4. **Broken-simulator and witness-leakage separations (with PPT predicate adversary):**
    - `not_wordTranscript_indistinguishableWithin_of_eq`: `1`-advantage word-transcript
-     distinguishing separations via a point-equality word distinguisher.
+     distinguishing separations over arbitrary `{Within}` admitting a point-equality distinguisher.
    - `conversationPredAdversary`, `isPPT_conversationPredAdversary`,
      `advantage_chvzk_conversationPred_eq_one`: uniform strict PPT Attack Game 20.4 separation
      adversary running a deterministic polynomial-time word predicate on `(i, tWord, cWord, zWord)`.
-   - `not_chvzk_indistinguishableWithin_of_rejecting_sim`,
-     `advantage_chvzk_witnessLeak_sum_ge_one`, `not_chvzk_indistinguishableWithin_of_witnessLeak`,
-     `not_chvzk_indistinguishableWithin_of_witnessLeak_one`: `1`-advantage rejecting-simulator and
-     `≥ 1/2` / `= 1` witness-leakage separations.
+   - `not_chvzk_indistinguishableWithin_of_conversationPred`,
+     `not_chvzk_indistinguishableWithin_of_rejecting_sim`,
+     `advantage_chvzk_witnessLeak_sum_ge_one`, `not_chvzk_indistinguishableWithin_of_witnessLeak`:
+     `1`-advantage conversation-predicate / rejecting-simulator and `≥ 1/2` witness-leakage
+     separations over arbitrary `setup : ℕ → PMF I` and `{Within}` admitting
+     `conversationPredAdversary`.
 
 ## Main definitions
 
@@ -86,6 +89,7 @@ uniform strict PPT Sigma protocols (`CslibFrontier.Crypto.Protocols.SigmaProtoco
   `Cslib.Crypto.Protocols.SigmaProtocol.wordTranscript_indistinguishableWithin_of_simulator`:
   concrete word-level transcript indistinguishability over arbitrary `{Within}`.
 * `Cslib.Crypto.Protocols.SigmaProtocol.chvzk_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.EfficientSpecialHVZK.exists_chvzk_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.SigmaProtocol.chvzk_computationalSpecialHVZK_of_indistinguishableWithin`:
   concrete Attack Game 20.4 bounds and asymptotic `ComputationalSpecialHVZK` recovery.
 * `Cslib.Crypto.Protocols.SigmaProtocol.not_impersonationDirectGame_succWithin_lt_inv_card`,
@@ -93,14 +97,16 @@ uniform strict PPT Sigma protocols (`CslibFrontier.Crypto.Protocols.SigmaProtoco
   `Cslib.Crypto.Protocols.SigmaProtocol.not_wordAcceptanceGame_succWithin_lt_inv_card_sub`:
   concrete `(Fintype.card C)⁻¹` guessing soundness sharpness bounds and exactness identities.
 * `Cslib.Crypto.Protocols.SigmaProtocol.not_wordTranscript_indistinguishableWithin_of_eq`,
+  `Cslib.Crypto.Protocols.SigmaProtocol.not_chvzk_indistinguishableWithin_of_conversationPred`,
   `Cslib.Crypto.Protocols.SigmaProtocol.not_chvzk_indistinguishableWithin_of_rejecting_sim`,
   `Cslib.Crypto.Protocols.SigmaProtocol.not_chvzk_indistinguishableWithin_of_witnessLeak`:
-  certified PPT broken-simulator and witness-leakage separations.
+  concrete broken-simulator and witness-leakage separations (`conversationPredAdversary`
+  certified strict PPT).
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
-  Version 0.6][BonehShoup2023], Definitions 2.8, 2.9, 19.4, 19.5, 20.6 and Exercise 19.7.
+  Version 0.6][BonehShoup2023], Definitions 2.8, 2.9, 19.5, 20.6 and Exercise 19.7.
 -/
 
 public section
@@ -169,33 +175,34 @@ theorem wordTranscript_indistinguishableWithin {Resource : Type*}
   fun n r D _ => wordTranscript_advantage_le hS hword hxy c (hδ n r) D n
 
 /-- Every uniform strict PPT typed simulator `sim` realizing `simulate` up to `δ` yields a uniform
-strict PPT word program realizing `(P i).transcript` in `Game.IndistinguishableWithin` over
-arbitrary `{Within}`. -/
+strict PPT word program realizing `(P i).transcript` in `Game.IndistinguishableWithin` for all
+valid `(x, y)`, challenges `c`, resource predicates `Within`, and `ε ≥ δ i`. -/
 theorem wordTranscript_indistinguishableWithin_of_simulator {Resource : Type*}
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
     {simulate : ∀ i, Y i → C i → PMF (T i × Z i)} {sim : Simulator I Y T C Z} {δ : I → ℝ≥0∞}
     {i : I} (hS : (P i).SpecialHVZK (R i) (simulate i))
-    (hppt : Simulator.IsPPT enc sim) (hreal : SimulatorRealizedBy simulate sim δ)
-    {x : X i} {y : Y i} (hxy : R i x y) (c : C i)
-    (Within : ℕ → Resource → (ℕ → List Bool → ProbComp Bool) → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (hδ : ∀ n r, δ i ≤ ε n r) :
+    (hppt : Simulator.IsPPT enc sim) (hreal : SimulatorRealizedBy simulate sim δ) :
     ∃ program : I × List Bool × List Bool → ProbComp (List Bool × List Bool),
       IsPPTOn (encSimulatorWordInput enc.index) (encProd encBits encBits) program ∧
-      Game.IndistinguishableWithin (wordTranscriptRealGame P enc i x y c)
-        (wordTranscriptSimGame program enc i y c) Within ε := by
+      ∀ {x : X i} {y : Y i}, R i x y → ∀ (c : C i)
+        (Within : ℕ → Resource → (ℕ → List Bool → ProbComp Bool) → Prop)
+        (ε : ℕ → Resource → ℝ≥0), (∀ n r, δ i ≤ ε n r) →
+        Game.IndistinguishableWithin (wordTranscriptRealGame P enc i x y c)
+          (wordTranscriptSimGame program enc i y c) Within ε := by
   obtain ⟨program, hprog, hword⟩ := hreal.exists_word hppt
-  exact ⟨program, hprog, wordTranscript_indistinguishableWithin hS hword hxy c Within ε hδ⟩
+  exact ⟨program, hprog, fun hxy c Within ε hδ =>
+    wordTranscript_indistinguishableWithin hS hword hxy c Within ε hδ⟩
 
 end WordTranscript
 
 section ConcreteCHVZK
 
-variable {I : Type} {X Y T C Z : I → Type} {σ : Type}
+variable {I : Type} {X Y T C Z : I → Type}
 
 /-- Concrete Attack Game 20.4 `IndistinguishableWithin` over arbitrary `{Within}` from a
 statistical simulator realization `SimulatorRealizedBy simulate sim δ`. -/
-theorem chvzk_indistinguishableWithin {Resource : Type*}
+theorem chvzk_indistinguishableWithin {σ : Type} {Resource : Type*}
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {setup : ℕ → PMF I}
@@ -210,22 +217,24 @@ theorem chvzk_indistinguishableWithin {Resource : Type*}
   fun n r A _ => hreal.advantage_chvzkGame_le hS (hδ n r) A
 
 /-- Every `EfficientSpecialHVZK` protocol yields a strict PPT simulator with concrete
-`Game.IndistinguishableWithin` security in Attack Game 20.4 over arbitrary `{Within}`. -/
-theorem EfficientSpecialHVZK.exists_chvzk_indistinguishableWithin
+`Game.IndistinguishableWithin` security in Attack Game 20.4 uniformly across all adversary state
+types `σ`, setup distributions `setup`, resource predicates `Within`, and `ε ≥ δ i`. -/
+theorem EfficientSpecialHVZK.exists_chvzk_indistinguishableWithin {Resource : Type*}
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
     {simulate : ∀ i, Y i → C i → PMF (T i × Z i)} {δ : I → ℝ≥0∞}
-    (h : EfficientSpecialHVZK P R enc simulate δ) (setup : ℕ → PMF I)
-    {Resource : Type*} (Within : ℕ → Resource → CHVZKAdversary I X Y T C Z σ → Prop)
-    (ε : ℕ → Resource → ℝ≥0) (hδ : ∀ n r, ∀ i ∈ (setup n).support, δ i ≤ ε n r) :
+    (h : EfficientSpecialHVZK P R enc simulate δ) :
     ∃ sim : Simulator I Y T C Z, Simulator.IsPPT enc sim ∧
       (∀ i y c, 1 - δ i ≤
         (ProbComp.eval (sim i y c)).toOuterMeasure {tz | (P i).Accepts y tz.1 c tz.2}) ∧
-      Game.IndistinguishableWithin (chvzkRealGame P R setup (σ := σ))
-        (chvzkSimGame R setup sim (σ := σ)) Within ε := by
+      ∀ {σ : Type} (setup : ℕ → PMF I)
+        (Within : ℕ → Resource → CHVZKAdversary I X Y T C Z σ → Prop)
+        (ε : ℕ → Resource → ℝ≥0), (∀ n r, ∀ i ∈ (setup n).support, δ i ≤ ε n r) →
+        Game.IndistinguishableWithin (chvzkRealGame P R setup (σ := σ))
+          (chvzkSimGame R setup sim (σ := σ)) Within ε := by
   obtain ⟨sim, hppt, hreal⟩ := h.realized
-  exact ⟨sim, hppt, hreal.one_sub_le_accepts h.specialHVZK,
+  exact ⟨sim, hppt, hreal.one_sub_le_accepts h.specialHVZK, fun setup Within ε hδ =>
     chvzk_indistinguishableWithin h.specialHVZK hreal Within ε hδ⟩
 
 /-- **Concrete-to-asymptotic recovery of `ComputationalSpecialHVZK`** ([BonehShoup2023],
@@ -486,10 +495,12 @@ theorem wordAcceptanceGame_wordGuessingProver_eq_inv_card
   have hprob : (wordAcceptanceGame P enc i y
       (wordGuessingProver enc sampleChallenge wordSim) n) true = (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
     rw [wordAcceptanceGame_wordGuessingProver_eq P enc sampleChallenge wordSim i y]
-    refine le_antisymm
-      (Probability.PMF.bind_apply_le_on_support _ fun c₀ hc₀ => ?_)
-      (Probability.PMF.le_bind_apply_on_support _ fun c₀ hc₀ => ?_)
-    all_goals
+    have hbound : ∀ c₀ ∈ (ProbComp.eval (sampleChallenge i)).support,
+        ((ProbComp.eval (wordSim (i, enc.statement i y, enc.challenge i c₀))).bind fun w =>
+          (PMF.uniformOfFintype (C i)).bind fun c =>
+            PMF.pure (decide (AcceptsWord P enc i y w.1 c w.2))) true =
+          (Fintype.card (C i) : ℝ≥0∞)⁻¹ := by
+      intro c₀ hc₀
       rw [hexact c₀ hc₀]
       have hinner : ∀ w ∈ ((simulate i y c₀).map
           (Prod.map (enc.commitment i) (enc.response i))).support,
@@ -508,9 +519,12 @@ theorem wordAcceptanceGame_wordGuessingProver_eq_inv_card
             exact ⟨t, z, rfl, rfl, (huniq c₀ hc₀ (t, z) htz c₀).mpr rfl⟩
         simpa only [Prod.map, decide_eq_true_iff, hiff] using
           Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true c₀
-      first
-      | exact (Probability.PMF.bind_apply_le_on_support _ fun w hw => (hinner w hw).le)
-      | exact (Probability.PMF.le_bind_apply_on_support _ fun w hw => (hinner w hw).ge)
+      exact le_antisymm
+        (Probability.PMF.bind_apply_le_on_support _ fun w hw => (hinner w hw).le)
+        (Probability.PMF.le_bind_apply_on_support _ fun w hw => (hinner w hw).ge)
+    exact le_antisymm
+      (Probability.PMF.bind_apply_le_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).le)
+      (Probability.PMF.le_bind_apply_on_support _ fun c₀ hc₀ => (hbound c₀ hc₀).ge)
   rw [Game.succProbability, hprob]
   have hne : (Fintype.card (C i) : ℝ≥0) ≠ 0 := by exact_mod_cast Fintype.card_ne_zero
   rw [← ENNReal.coe_natCast, ← ENNReal.coe_inv hne, ENNReal.toNNReal_coe]
@@ -601,79 +615,80 @@ private theorem eval_chvzkReal_conversationPred
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
-    {predWord : I × List Bool × List Bool × List Bool → Bool} {i₀ : I}
-    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i} (hxy₀ : R i₀ (x₀ i₀) (y₀ i₀)) {b : Bool}
-    (hb : ∀ t c z, (t, c, z) ∈ ((P i₀).conversation (x₀ i₀) (y₀ i₀)).support →
-      predWord (i₀, enc.commitment i₀ t, enc.challenge i₀ c, enc.response i₀ z) = b) (n : ℕ) :
-    chvzkRealGame P R (fun _ => PMF.pure i₀)
-        (conversationPredAdversary enc predWord x₀ y₀) n =
+    {predWord : I × List Bool × List Bool × List Bool → Bool} {setup : ℕ → PMF I}
+    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i} {n : ℕ}
+    (hxy₀ : ∀ i ∈ (setup n).support, R i (x₀ i) (y₀ i)) {b : Bool}
+    (hb : ∀ i ∈ (setup n).support, ∀ t c z, (t, c, z) ∈ ((P i).conversation (x₀ i) (y₀ i)).support →
+      predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z) = b) :
+    chvzkRealGame P R setup (conversationPredAdversary enc predWord x₀ y₀) n =
       PMF.pure b := by
-  simp only [pmf_norm, chvzkRealGame, chvzkExperiment, conversationPredAdversary, hxy₀, ↓reduceIte]
+  simp only [pmf_norm, chvzkRealGame, chvzkExperiment, conversationPredAdversary]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun i hi => ?_
+  simp only [hxy₀ i hi, ↓reduceIte]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ⟨t, c, z⟩ hconv => ?_
-  simp [hb t c z hconv]
+  simp [hb i hi t c z hconv]
 
 private theorem eval_chvzkSim_conversationPred
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
-    {predWord : I × List Bool × List Bool × List Bool → Bool} {i₀ : I}
-    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i} (hxy₀ : R i₀ (x₀ i₀) (y₀ i₀))
-    {sim : Simulator I Y T C Z} {b : Bool}
-    (hb : ∀ c, ∀ tz ∈ (ProbComp.eval (sim i₀ (y₀ i₀) c)).support,
-      predWord (i₀, enc.commitment i₀ tz.1, enc.challenge i₀ c, enc.response i₀ tz.2) = b)
-    (n : ℕ) :
-    chvzkSimGame R (fun _ => PMF.pure i₀) sim
-        (conversationPredAdversary enc predWord x₀ y₀) n =
+    {predWord : I × List Bool × List Bool × List Bool → Bool} {setup : ℕ → PMF I}
+    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i} {n : ℕ}
+    (hxy₀ : ∀ i ∈ (setup n).support, R i (x₀ i) (y₀ i)) {sim : Simulator I Y T C Z} {b : Bool}
+    (hb : ∀ i ∈ (setup n).support, ∀ c, ∀ tz ∈ (ProbComp.eval (sim i (y₀ i) c)).support,
+      predWord (i, enc.commitment i tz.1, enc.challenge i c, enc.response i tz.2) = b) :
+    chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n =
       PMF.pure b := by
   simp only [pmf_norm, chvzkSimGame, chvzkExperiment, simulatedConversation,
-    conversationPredAdversary, hxy₀, ↓reduceIte]
+    conversationPredAdversary]
+  refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun i hi => ?_
+  simp only [hxy₀ i hi, ↓reduceIte]
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun c _ => ?_
   refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun tz htz => ?_
-  simp [hb c tz htz]
+  simp [hb i hi c tz htz]
 
-/-- Whenever the honest conversation sets `predWord = true` with probability `1` and `sim` sets
-`predWord = false` with probability `1`, `conversationPredAdversary` achieves exact advantage `1`
-in Attack Game 20.4. -/
+/-- Whenever honest conversations on `(x₀ i, y₀ i)` for all `i ∈ (setup n).support` set
+`predWord = true` with probability `1` and `sim` sets `predWord = false` with probability `1`,
+`conversationPredAdversary` achieves exact advantage `1` in Attack Game 20.4. -/
 theorem advantage_chvzk_conversationPred_eq_one
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
-    {predWord : I × List Bool × List Bool × List Bool → Bool} {i₀ : I}
-    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i} (hxy₀ : R i₀ (x₀ i₀) (y₀ i₀))
-    (h0 : ∀ t c z, (t, c, z) ∈ ((P i₀).conversation (x₀ i₀) (y₀ i₀)).support →
-      predWord (i₀, enc.commitment i₀ t, enc.challenge i₀ c, enc.response i₀ z) = true)
+    {predWord : I × List Bool × List Bool × List Bool → Bool} {setup : ℕ → PMF I}
+    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i} {n : ℕ}
+    (hxy₀ : ∀ i ∈ (setup n).support, R i (x₀ i) (y₀ i))
+    (h0 : ∀ i ∈ (setup n).support, ∀ t c z, (t, c, z) ∈ ((P i).conversation (x₀ i) (y₀ i)).support →
+      predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z) = true)
     {sim : Simulator I Y T C Z}
-    (hs : ∀ c, ∀ tz ∈ (ProbComp.eval (sim i₀ (y₀ i₀) c)).support,
-      predWord (i₀, enc.commitment i₀ tz.1, enc.challenge i₀ c, enc.response i₀ tz.2) = false)
-    (n : ℕ) :
+    (hs : ∀ i ∈ (setup n).support, ∀ c, ∀ tz ∈ (ProbComp.eval (sim i (y₀ i) c)).support,
+      predWord (i, enc.commitment i tz.1, enc.challenge i c, enc.response i tz.2) = false) :
     Game.advantage
-      (chvzkRealGame P R (fun _ => PMF.pure i₀)
-        (conversationPredAdversary enc predWord x₀ y₀) n)
-      (chvzkSimGame R (fun _ => PMF.pure i₀) sim
-        (conversationPredAdversary enc predWord x₀ y₀) n) = 1 := by
-  rw [eval_chvzkReal_conversationPred hxy₀ h0 n, eval_chvzkSim_conversationPred hxy₀ hs n]
+      (chvzkRealGame P R setup (conversationPredAdversary enc predWord x₀ y₀) n)
+      (chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n) = 1 := by
+  rw [eval_chvzkReal_conversationPred hxy₀ h0, eval_chvzkSim_conversationPred hxy₀ hs]
   simp [Game.succProbability]
 
-/-- Single-adversary `= 1` advantage witness-leakage break when `sim i₀ (y₀ i₀)` outputs
-`predWord = false` with probability `1` while the honest conversation on `(x₀ i₀, y₀ i₀)` outputs
-`predWord = true` with probability `1`. -/
-theorem not_chvzk_indistinguishableWithin_of_witnessLeak_one {Resource : Type*}
+/-- Single-adversary `= 1` conversation-predicate separation: separates real Attack Game 20.4
+from `sim` over arbitrary `{Within}` admitting `conversationPredAdversary` whenever `predWord`
+evaluates to `true` on honest conversations (`x₀`) and `false` on `sim` conversations across
+`(setup κ).support`. -/
+theorem not_chvzk_indistinguishableWithin_of_conversationPred {Resource : Type*}
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
-    {predWord : I × List Bool × List Bool × List Bool → Bool} {i₀ : I}
+    {predWord : I × List Bool × List Bool × List Bool → Bool} {setup : ℕ → PMF I}
     {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i}
-    (hxy₀ : R i₀ (x₀ i₀) (y₀ i₀))
-    (h0 : ∀ t c z, (t, c, z) ∈ ((P i₀).conversation (x₀ i₀) (y₀ i₀)).support →
-      predWord (i₀, enc.commitment i₀ t, enc.challenge i₀ c, enc.response i₀ z) = true)
-    {sim : Simulator I Y T C Z}
-    (hs : ∀ c, ∀ tz ∈ (ProbComp.eval (sim i₀ (y₀ i₀) c)).support,
-      predWord (i₀, enc.commitment i₀ tz.1, enc.challenge i₀ c, enc.response i₀ tz.2) = false)
     {Within : ℕ → Resource → CHVZKAdversary I X Y T C Z Unit → Prop}
     {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
+    (hxy₀ : ∀ i ∈ (setup κ).support, R i (x₀ i) (y₀ i))
+    (h0 : ∀ i ∈ (setup κ).support, ∀ t c z, (t, c, z) ∈ ((P i).conversation (x₀ i) (y₀ i)).support →
+      predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z) = true)
+    {sim : Simulator I Y T C Z}
+    (hs : ∀ i ∈ (setup κ).support, ∀ c, ∀ tz ∈ (ProbComp.eval (sim i (y₀ i) c)).support,
+      predWord (i, enc.commitment i tz.1, enc.challenge i c, enc.response i tz.2) = false)
     (hA : Within κ r (conversationPredAdversary enc predWord x₀ y₀)) (hlt : ε κ r < 1) :
-    ¬ Game.IndistinguishableWithin (chvzkRealGame P R (fun _ => PMF.pure i₀))
-        (chvzkSimGame R (fun _ => PMF.pure i₀) sim) Within ε := fun h =>
-  not_lt_of_ge ((advantage_chvzk_conversationPred_eq_one hxy₀ h0 hs κ) ▸ h κ r _ hA) hlt
+    ¬ Game.IndistinguishableWithin (chvzkRealGame P R setup)
+        (chvzkSimGame R setup sim) Within ε := fun h =>
+  not_lt_of_ge ((advantage_chvzk_conversationPred_eq_one hxy₀ h0 hs) ▸ h κ r _ hA) hlt
 
 /-- Rejecting simulators fail concrete `Game.IndistinguishableWithin` in Attack Game 20.4 for any
 `ε κ r < 1` over arbitrary `{Within}` admitting the `verWord`-checking adversary. -/
@@ -682,67 +697,65 @@ theorem not_chvzk_indistinguishableWithin_of_rejecting_sim {Resource : Type*}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
     {verWord : I × List Bool × List Bool × List Bool × List Bool → Bool}
-    (hver : VerifierRealizedBy P enc verWord)
-    {i₀ : I} (hcomp : (P i₀).Complete (R i₀))
-    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i} (hxy : R i₀ (x₀ i₀) (y₀ i₀))
-    {sim : Simulator I Y T C Z}
-    (hrej : ∀ c, ∀ tz ∈ (ProbComp.eval (sim i₀ (y₀ i₀) c)).support,
-      ¬ (P i₀).Accepts (y₀ i₀) tz.1 c tz.2)
+    (hver : VerifierRealizedBy P enc verWord) {setup : ℕ → PMF I}
+    {x₀ : ∀ i, X i} {y₀ : ∀ i, Y i}
     {Within : ℕ → Resource → CHVZKAdversary I X Y T C Z Unit → Prop}
     {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
+    (hcomp : ∀ i ∈ (setup κ).support, (P i).Complete (R i))
+    (hxy : ∀ i ∈ (setup κ).support, R i (x₀ i) (y₀ i))
+    {sim : Simulator I Y T C Z}
+    (hrej : ∀ i ∈ (setup κ).support, ∀ c, ∀ tz ∈ (ProbComp.eval (sim i (y₀ i) c)).support,
+      ¬ (P i).Accepts (y₀ i) tz.1 c tz.2)
     (hA : Within κ r (conversationPredAdversary enc
       (fun (i, tW, cW, zW) => verWord (i, enc.statement i (y₀ i), tW, cW, zW)) x₀ y₀))
     (hlt : ε κ r < 1) :
-    ¬ Game.IndistinguishableWithin (chvzkRealGame P R (fun _ => PMF.pure i₀))
-        (chvzkSimGame R (fun _ => PMF.pure i₀) sim) Within ε :=
-  not_chvzk_indistinguishableWithin_of_witnessLeak_one hxy
-    (fun t c z hconv => by
-      simpa only [SigmaProtocol.Accepts, hver i₀ (y₀ i₀) t c z] using
-        hcomp.accepts_of_mem_support_conversation hxy hconv)
-    (fun c tz htz => by
-      simpa only [SigmaProtocol.Accepts, hver i₀ (y₀ i₀) tz.1 c tz.2] using
-        Bool.eq_false_iff.mpr (hrej c tz htz))
+    ¬ Game.IndistinguishableWithin (chvzkRealGame P R setup)
+        (chvzkSimGame R setup sim) Within ε :=
+  not_chvzk_indistinguishableWithin_of_conversationPred hxy
+    (fun i hi t c z hconv => by
+      simpa only [SigmaProtocol.Accepts, hver i (y₀ i) t c z] using
+        (hcomp i hi).accepts_of_mem_support_conversation (hxy i hi) hconv)
+    (fun i hi c tz htz => by
+      simpa only [SigmaProtocol.Accepts, hver i (y₀ i) tz.1 c tz.2] using
+        Bool.eq_false_iff.mpr (hrej i hi c tz htz))
     hA hlt
 
 /-- **Universal witness-leakage separation against every simulator**: if on valid witness pairs
-`(x₀ i₀, y₀ i₀)` and `(x₁ i₀, y₀ i₀)` for the *same* statement `y₀ i₀`, honest conversations
-satisfy `predWord = true` and `predWord = false` respectively with probability `1`, then for
-*every* simulator `sim`, the two `conversationPredAdversary` attacks sum to at least `1`. -/
+`(x₀ i, y₀ i)` and `(x₁ i, y₀ i)` for the *same* statement `y₀ i` across `i ∈ (setup n).support`,
+honest conversations satisfy `predWord = true` and `predWord = false` respectively with probability
+`1`, then for *every* simulator `sim`, the two `conversationPredAdversary` attacks sum to at
+least `1`. -/
 theorem advantage_chvzk_witnessLeak_sum_ge_one
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
-    {predWord : I × List Bool × List Bool × List Bool → Bool} {i₀ : I}
-    {x₀ x₁ : ∀ i, X i} {y₀ : ∀ i, Y i}
-    (hxy₀ : R i₀ (x₀ i₀) (y₀ i₀)) (hxy₁ : R i₀ (x₁ i₀) (y₀ i₀))
-    (h0 : ∀ t c z, (t, c, z) ∈ ((P i₀).conversation (x₀ i₀) (y₀ i₀)).support →
-      predWord (i₀, enc.commitment i₀ t, enc.challenge i₀ c, enc.response i₀ z) = true)
-    (h1 : ∀ t c z, (t, c, z) ∈ ((P i₀).conversation (x₁ i₀) (y₀ i₀)).support →
-      predWord (i₀, enc.commitment i₀ t, enc.challenge i₀ c, enc.response i₀ z) = false)
-    (sim : Simulator I Y T C Z) (n : ℕ) :
+    {predWord : I × List Bool × List Bool × List Bool → Bool} {setup : ℕ → PMF I}
+    {x₀ x₁ : ∀ i, X i} {y₀ : ∀ i, Y i} {n : ℕ}
+    (hxy₀ : ∀ i ∈ (setup n).support, R i (x₀ i) (y₀ i))
+    (hxy₁ : ∀ i ∈ (setup n).support, R i (x₁ i) (y₀ i))
+    (h0 : ∀ i ∈ (setup n).support, ∀ t c z, (t, c, z) ∈ ((P i).conversation (x₀ i) (y₀ i)).support →
+      predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z) = true)
+    (h1 : ∀ i ∈ (setup n).support, ∀ t c z, (t, c, z) ∈ ((P i).conversation (x₁ i) (y₀ i)).support →
+      predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z) = false)
+    (sim : Simulator I Y T C Z) :
     1 ≤
       Game.advantage
-        (chvzkRealGame P R (fun _ => PMF.pure i₀)
-          (conversationPredAdversary enc predWord x₀ y₀) n)
-        (chvzkSimGame R (fun _ => PMF.pure i₀) sim
-          (conversationPredAdversary enc predWord x₀ y₀) n) +
+        (chvzkRealGame P R setup (conversationPredAdversary enc predWord x₀ y₀) n)
+        (chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n) +
       Game.advantage
-        (chvzkRealGame P R (fun _ => PMF.pure i₀)
-          (conversationPredAdversary enc predWord x₁ y₀) n)
-        (chvzkSimGame R (fun _ => PMF.pure i₀) sim
-          (conversationPredAdversary enc predWord x₁ y₀) n) := by
-  have hr₀ := eval_chvzkReal_conversationPred hxy₀ h0 n
-  have hr₁ := eval_chvzkReal_conversationPred hxy₁ h1 n
+        (chvzkRealGame P R setup (conversationPredAdversary enc predWord x₁ y₀) n)
+        (chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₁ y₀) n) := by
+  have hr₀ := eval_chvzkReal_conversationPred hxy₀ h0
+  have hr₁ := eval_chvzkReal_conversationPred hxy₁ h1
   have hsim :
-      chvzkSimGame R (fun _ => PMF.pure i₀) sim
-        (conversationPredAdversary enc predWord x₁ y₀) n =
-      chvzkSimGame R (fun _ => PMF.pure i₀) sim
-        (conversationPredAdversary enc predWord x₀ y₀) n := by
-    simp only [pmf_norm, chvzkSimGame, chvzkExperiment, conversationPredAdversary, hxy₁, hxy₀,
-      ↓reduceIte]
+      chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₁ y₀) n =
+      chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n := by
+    simp only [pmf_norm, chvzkSimGame, chvzkExperiment, simulatedConversation,
+      conversationPredAdversary]
+    exact Probability.PMF.bind_congr_on_support _ _ _ fun i hi => by
+      simp only [hxy₀ i hi, hxy₁ i hi, ↓reduceIte]
   have htri := Game.advantage_triangle (PMF.pure true)
-    (chvzkSimGame R (fun _ => PMF.pure i₀) sim
-      (conversationPredAdversary enc predWord x₀ y₀) n)
+    (chvzkSimGame R setup sim (conversationPredAdversary enc predWord x₀ y₀) n)
     (PMF.pure false)
   have hpure : Game.advantage (PMF.pure true) (PMF.pure false) = 1 := by
     simp [Game.succProbability]
@@ -750,36 +763,38 @@ theorem advantage_chvzk_witnessLeak_sum_ge_one
   rw [hr₀, hr₁, hsim, Game.advantage_comm (PMF.pure false)]
   exact htri
 
-/-- Any protocol whose conversations allow distinguishing two witnesses `x₀, x₁` of `y₀` fails
-`Game.IndistinguishableWithin` below `1 / 2` for *every* simulator `sim` over arbitrary `{Within}`
-admitting the two `conversationPredAdversary` distinguishers. -/
+/-- Any protocol whose conversations allow distinguishing two witnesses `x₀, x₁` of `y₀` across
+`(setup κ).support` fails `Game.IndistinguishableWithin` below `1 / 2` for *every* simulator
+`sim` over arbitrary `{Within}` admitting the two `conversationPredAdversary` distinguishers. -/
 theorem not_chvzk_indistinguishableWithin_of_witnessLeak {Resource : Type*}
     {P : ∀ i, SigmaProtocol (X i) (Y i) (T i) (C i) (Z i)}
     [∀ i, Fintype (C i)] [∀ i, Nonempty (C i)]
     {R : ∀ i, X i → Y i → Prop} {enc : Encoding I Y T C Z}
-    {predWord : I × List Bool × List Bool × List Bool → Bool} {i₀ : I}
+    {predWord : I × List Bool × List Bool × List Bool → Bool} {setup : ℕ → PMF I}
     {x₀ x₁ : ∀ i, X i} {y₀ : ∀ i, Y i}
-    (hxy₀ : R i₀ (x₀ i₀) (y₀ i₀)) (hxy₁ : R i₀ (x₁ i₀) (y₀ i₀))
-    (h0 : ∀ t c z, (t, c, z) ∈ ((P i₀).conversation (x₀ i₀) (y₀ i₀)).support →
-      predWord (i₀, enc.commitment i₀ t, enc.challenge i₀ c, enc.response i₀ z) = true)
-    (h1 : ∀ t c z, (t, c, z) ∈ ((P i₀).conversation (x₁ i₀) (y₀ i₀)).support →
-      predWord (i₀, enc.commitment i₀ t, enc.challenge i₀ c, enc.response i₀ z) = false)
-    (sim : Simulator I Y T C Z)
     {Within : ℕ → Resource → CHVZKAdversary I X Y T C Z Unit → Prop}
     {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
+    (hxy₀ : ∀ i ∈ (setup κ).support, R i (x₀ i) (y₀ i))
+    (hxy₁ : ∀ i ∈ (setup κ).support, R i (x₁ i) (y₀ i))
+    (h0 : ∀ i ∈ (setup κ).support, ∀ t c z, (t, c, z) ∈ ((P i).conversation (x₀ i) (y₀ i)).support →
+      predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z) = true)
+    (h1 : ∀ i ∈ (setup κ).support, ∀ t c z, (t, c, z) ∈ ((P i).conversation (x₁ i) (y₀ i)).support →
+      predWord (i, enc.commitment i t, enc.challenge i c, enc.response i z) = false)
+    (sim : Simulator I Y T C Z)
     (hA0 : Within κ r (conversationPredAdversary enc predWord x₀ y₀))
     (hA1 : Within κ r (conversationPredAdversary enc predWord x₁ y₀))
     (hlt : ε κ r < 1 / 2) :
-    ¬ Game.IndistinguishableWithin (chvzkRealGame P R (fun _ => PMF.pure i₀))
-        (chvzkSimGame R (fun _ => PMF.pure i₀) sim) Within ε := by
+    ¬ Game.IndistinguishableWithin (chvzkRealGame P R setup)
+        (chvzkSimGame R setup sim) Within ε := by
   intro h
-  have hsum := advantage_chvzk_witnessLeak_sum_ge_one hxy₀ hxy₁ h0 h1 sim κ
+  have hsum := advantage_chvzk_witnessLeak_sum_ge_one hxy₀ hxy₁ h0 h1 sim
   have hle : (1 : ℝ≥0) ≤ ε κ r + ε κ r :=
     hsum.trans (add_le_add (h κ r _ hA0) (h κ r _ hA1))
+  have hhalf : (1 / 2 : ℝ≥0) + 1 / 2 = 1 := add_halves 1
   have h2 : (1 : ℝ≥0) < 1 := calc
     (1 : ℝ≥0) ≤ ε κ r + ε κ r := hle
     _ < 1 / 2 + 1 / 2 := add_lt_add hlt hlt
-    _ = 1 := by norm_num
+    _ = 1 := hhalf
   exact lt_irrefl 1 h2
 
 end Attacks

@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (test)
 
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Efficient.Concrete
 import CslibFrontier.Tactic.PPT
@@ -202,10 +203,11 @@ example :
       Game.IndistinguishableWithin
         (wordTranscriptRealGame paritySigma parityEnc () (x₀ ()) (y₀ ()) false)
         (wordTranscriptSimGame program parityEnc () (y₀ ()) false)
-        (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) :=
-  wordTranscript_indistinguishableWithin_of_simulator (specialHVZK_paritySigma ())
-    isPPT_paritySim simulatorRealizedBy_paritySim rel_x₀ false
-    (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)
+        (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) := by
+  obtain ⟨program, hprog, hwithin⟩ := wordTranscript_indistinguishableWithin_of_simulator
+    (specialHVZK_paritySigma ()) isPPT_paritySim simulatorRealizedBy_paritySim
+  exact ⟨program, hprog, hwithin rel_x₀ false
+    (Game.WithinTimeUpTo encBool (fun _ => 7)) (fun _ _ => 0) (fun _ _ => le_rfl)⟩
 
 -- Local concrete halting-step predicate over `(r.1, r.2)` input-length time envelopes for
 -- statistical CHVZK recovery testing (`paritySigma` has `δ = 0`).
@@ -253,6 +255,36 @@ example :
   have hrc : PolyBounded id rc := PolyBounded.of_forall_le cc dc fun _ => le_rfl
   have hrg : PolyBounded id rg := PolyBounded.of_forall_le cg dg fun _ => le_rfl
   exact ⟨fun _ => (rc, rg), ⟨rc, rg, rfl, hrc, hrg⟩,
+    fun _ => ⟨hcompC.mono hlec, hcompG.mono hleg⟩⟩
+
+-- Exercise `EfficientSpecialHVZK.exists_chvzk_indistinguishableWithin` feeding straight into
+-- `chvzk_computationalSpecialHVZK_of_indistinguishableWithin` (witnessing uniform `sim` across
+-- all state types `τ`).
+example :
+    ∃ sim : Simulator Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool),
+      ComputationalSpecialHVZK paritySigma parityRel parityEnc parityEncW (fun _ => PMF.pure ())
+        sim (fun _ => 0) := by
+  have heff : EfficientSpecialHVZK paritySigma parityRel parityEnc paritySimulate (fun _ => 0) :=
+    ⟨specialHVZK_paritySigma, paritySim, isPPT_paritySim, simulatorRealizedBy_paritySim⟩
+  obtain ⟨sim, hppt, hacc, hbound⟩ := heff.exists_chvzk_indistinguishableWithin
+    (Resource := (ℕ → ℕ) × (ℕ → ℕ))
+  refine ⟨sim, chvzk_computationalSpecialHVZK_of_indistinguishableWithin hppt hacc
+    parityCHVZKStepWithin
+    (fun s => ∃ rc rg, s = (fun _ => (rc, rg)) ∧ PolyBounded id rc ∧ PolyBounded id rg)
+    (fun _ _ => 0)
+    (fun encτ => hbound (fun _ => PMF.pure ()) (parityCHVZKStepWithin encτ) (fun _ _ => 0)
+      (fun _ _ _ _ => le_rfl))
+    ?_
+    (fun _ _ => Cslib.Crypto.negligible_zero)⟩
+  intro τ encτ A hA
+  obtain ⟨Tc, hTc, hcompC⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA.choose
+  obtain ⟨Tg, hTg, hcompG⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA.guess
+  obtain ⟨cc, dc, hlec⟩ := hTc.exists_le
+  obtain ⟨cg, dg, hleg⟩ := hTg.exists_le
+  let rc : ℕ → ℕ := fun m => cc * (m + 1) ^ dc
+  let rg : ℕ → ℕ := fun m => cg * (m + 1) ^ dg
+  exact ⟨fun _ => (rc, rg), ⟨rc, rg, rfl, PolyBounded.of_forall_le cc dc fun _ => le_rfl,
+    PolyBounded.of_forall_le cg dg fun _ => le_rfl⟩,
     fun _ => ⟨hcompC.mono hlec, hcompG.mono hleg⟩⟩
 
 private noncomputable def paritySampleChallenge : Unit → ProbComp Bool :=
@@ -469,7 +501,7 @@ private def parityCHVZKTimeWithin (n t : ℕ)
         (fun out => ((parityEncW i out.1.1, parityEnc.statement i out.1.2), out.2)) <$>
           (A n' i).choose ())) ∧
   (∃ Tg, (∀ g : CHVZKGuessInput Unit (fun _ => Bool) (fun _ => Bool) (fun _ => Bool × Bool) Unit,
-      (encCHVZKGuessInput parityEnc encUnit g).length ≤ n + 20 → Tg g ≤ t) ∧
+      (encCHVZKGuessInput parityEnc encUnit g).length ≤ 2 * n + 13 → Tg g ≤ t) ∧
     ComputesInTimeOn (encCHVZKGuessInput parityEnc encUnit) encBool Tg
       fun g => (A g.secParam g.index).guess g.state (g.commitment, g.challenge, g.response))
 
@@ -482,7 +514,7 @@ private theorem exists_parityCHVZKTimeWithin_zero
   obtain ⟨Tg, hTg, hcompG⟩ := isPPTOn_iff_exists_polyBounded_computesInTimeOn.mp hA.guess
   obtain ⟨cc, dc, hlec⟩ := hTc.exists_le
   obtain ⟨cg, dg, hleg⟩ := hTg.exists_le
-  refine ⟨max (cc * (1 + 1) ^ dc) (cg * (20 + 1) ^ dg),
+  refine ⟨max (cc * (1 + 1) ^ dc) (cg * (13 + 1) ^ dg),
     ⟨Tc, fun ⟨n', i⟩ hn => ?_, hcompC⟩, ⟨Tg, fun g hg => ?_, hcompG⟩⟩
   · subst hn
     have hlen : (encProd encUnary parityEnc.index (0, i)).length = 1 := by
@@ -506,8 +538,9 @@ example :
     (isPPT_conversationPredAdversary computable_x₀_word computable_y₀_word
       computable_parityVerConvPred)
   refine not_chvzk_indistinguishableWithin_of_rejecting_sim verifierRealizedBy_parityVerWord
-    (complete_paritySigma ()) rel_x₀ ?_ (κ := 0) (r := t) ht (by norm_num)
-  intro c tz htz
+    (fun _ _ => complete_paritySigma ()) (fun _ _ => rel_x₀) ?_ (κ := 0) (r := t) ht
+    (by norm_num)
+  intro _ _ c tz htz
   simp only [badRejectSim, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at htz
   cases htz
   cases c <;> simp [paritySigma, Accepts, y₀]
@@ -540,12 +573,13 @@ example
     rintro A t' ⟨⟨Tc, hTc, hcompC⟩, ⟨Tg, hTg, hcompG⟩⟩ hle
     exact ⟨⟨Tc, fun p hp => (hTc p hp).trans hle, hcompC⟩,
       ⟨Tg, fun g hg => (hTg g hg).trans hle, hcompG⟩⟩
-  refine not_chvzk_indistinguishableWithin_of_witnessLeak rel_x₀ rel_x₁ ?_ ?_ sim
-    (κ := 0) (r := t) (hmono ht₀ (le_max_left _ _)) (hmono ht₁ (le_max_right _ _)) (by norm_num)
-  · intro t' c z hconv
+  refine not_chvzk_indistinguishableWithin_of_witnessLeak (fun _ _ => rel_x₀) (fun _ _ => rel_x₁)
+    ?_ ?_ sim (κ := 0) (r := t) (hmono ht₀ (le_max_left _ _)) (hmono ht₁ (le_max_right _ _))
+    (by norm_num)
+  · intro _ _ t' c z hconv
     obtain ⟨h1, _⟩ := leakParity_conv_mem hconv
     simpa [leakPredWord, parityEnc, x₀] using h1
-  · intro t' c z hconv
+  · intro _ _ t' c z hconv
     obtain ⟨h1, _⟩ := leakParity_conv_mem hconv
     simpa [leakPredWord, parityEnc, x₁] using h1
 
@@ -560,12 +594,12 @@ example :
         parityCHVZKTimeWithin (fun _ _ => (1 / 2 : ℝ≥0)) := by
   obtain ⟨t, ht⟩ := exists_parityCHVZKTimeWithin_zero
     (isPPT_conversationPredAdversary computable_x₀_word computable_y₀_word computable_leakPredWord)
-  refine not_chvzk_indistinguishableWithin_of_witnessLeak_one rel_x₀ ?_ (sim := falseWitnessSim)
-    ?_ (κ := 0) (r := t) ht (by norm_num)
-  · intro t' c z hconv
+  refine not_chvzk_indistinguishableWithin_of_conversationPred (fun _ _ => rel_x₀) ?_
+    (sim := falseWitnessSim) ?_ (κ := 0) (r := t) ht (by norm_num)
+  · intro _ _ t' c z hconv
     obtain ⟨h1, _⟩ := leakParity_conv_mem hconv
     simpa [leakPredWord, parityEnc, x₀] using h1
-  · intro c tz htz
+  · intro _ _ c tz htz
     simp only [falseWitnessSim, ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff] at htz
     cases htz
     simp [leakPredWord, parityEnc]
