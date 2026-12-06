@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
@@ -266,7 +267,7 @@ private theorem eval_parallelogram_of_totalDegree_le_one {p : MvPolynomial (Fin 
   rcases hcases with ⟨h0, h1⟩ | ⟨h0, h1⟩ | ⟨h0, h1⟩ <;> simp [h0, h1]
 
 /-- For `1 + X₀ X₁` (`n = 2`, `D = 2`), polynomial calculus refutes the system in degree
-`max D (n + 1) = 3` (Lemma 4.1 of Impagliazzo–Pudlák–Sgall), whereas Nullstellensatz requires
+`max D (n + 1) = 3` by the refutation bound, whereas Nullstellensatz requires
 degree `n + D = 4` (showing `n + D` is sharp for Nullstellensatz). -/
 example :
     PC.RefutableInDegree ([oneAddProd] ++ boolAxioms (Fin 2) ℚ) 3 ∧
