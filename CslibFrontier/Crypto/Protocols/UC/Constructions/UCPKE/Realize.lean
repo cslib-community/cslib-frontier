@@ -118,10 +118,8 @@ open scoped NNReal
 /-- Library construction (no cited definition): ideal-world computational UC profile for `fpke`,
 unconstrained beyond strict PPT of the simulator and environment. -/
 @[expose] def pkeTargetProfile (Q R : Type) :
-    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R where
-  network := pkeIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+    Computational.Profile 2 PKEInput PKEOutput PKEBackQ PKEBackR Q R :=
+  Computational.Profile.all pkeIdealNetPort
 
 /-! ### Generic admissible-tester UC emulation from single-challenge IND-CCA2 -/
 
@@ -225,12 +223,12 @@ private theorem close_pkeProtocol_of_notMem {E : WordPKEScheme} (hPPT : E.IsPPT)
     Computational.Close (exec (pkeProtocol E) A C Z)
       (exec (fpke E.validMsg E.dummy).toProtocol (compSim (pkeSim E) A) C Z) := by
   obtain ⟨hZ_ppt, hZ_adm⟩ := hZ
-  obtain ⟨⟨LA, hLA, hfitA⟩, ⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hZ_adm h0
+  obtain ⟨hcapA, ⟨LR, hLR, hfitR⟩, ⟨LI, hLI, hfitI⟩⟩ := hZ_adm h0
   let LH : EnvParam → ℕ := fun e => max (LR e) (LI e)
   have hLH : ComputableInPolyTime LH encEnvParam encUnary :=
     ComputableInPolyTime.unary_max.comp (hLR.prod hLI)
   have hZ'_ppt : (absorbAdversary C A Z).IsPPT pkePartyPort pkeRealNetPort :=
-    hZ_ppt.link_of_reachable (hA.liftAdversary (party := pkePartyPort)) C LA hLA hfitA
+    hZ_ppt.absorbAdversary_of_reachable hA C hcapA
   have hprog : IsOraclePPTOn (encProd encUnary encBits) encBool
       (fun p => (absorbAdversary C A Z p.1 p.2).lowerWith pkeExecWire (LH ⟨p.1, 0, p.2⟩)) :=
     hZ'_ppt.preprocess (by fun_prop : ComputableInPolyTime

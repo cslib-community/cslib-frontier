@@ -509,17 +509,24 @@ simulator, protocol, and reduction handlers—start with the syntax-directed tac
 `.comp`/`.prod`/`.fst`/`.snd`/`sumElim` combinator chains:
 
 1. **Try `realize_ppt [def₁, …]` first.** It flattens irrefutable product matches, converts
-   `Option` and `Sum` matches via
+   `Option` and `Sum` matches (`Option.isNone`, `Option.filter`, etc.) via
    [`option_match_to_elim`](../../CslibFrontier/Tactic/OptionMatch.lean) and
-   [`sum_match_to_elim`](../../CslibFrontier/Tactic/SumMatch.lean), handles capped oracle calls
+   [`sum_match_to_elim`](../../CslibFrontier/Tactic/SumMatch.lean), shares eligible deterministic
+   and closed computed `let` bindings once via `comp'`/`preprocess` (peeling ineligible bindings
+   without depth loss, and peeling oracle bindings without sharing), handles capped oracle calls
    (`List.take _ <$> ProbOracleComp.query _`), `ProbOracleComp.sample`, `Bool`-conditioned
-   `if … then … else …` branches (`IsOraclePPTOn.cond` and `ComputableInPolyTime.ite`),
-   `Option.elim`, and oracle `Sum.elim` (dispatching
+   `if … then … else …` branches (`IsOraclePPTOn.cond` and `ComputableInPolyTime.ite`), explicit
+   `Option`/`Sum` oracle and closed eliminator dispatch (directly applying
+   `IsPPTOn.optionElim` from
+   [`PPT/Cases.lean`](../../CslibFrontier/Computability/Probabilistic/PPT/Cases.lean) for closed
+   `Option.elim`, `Internal.pptSumElim` in
+   [`RealizePPT.lean`](../../CslibFrontier/Tactic/RealizePPT.lean) atop `IsPPTOn.sumElimSnd` for
+   computed closed `Sum.elim`, and
    [`Oracle/Combinators.lean`](../../CslibFrontier/Computability/Probabilistic/Oracle/Combinators.lean)
-   explicitly alongside `@[fun_prop]` head rules such as `enc_structure`, `enc_inductive`, and
-   `WordPort.isOraclePPTOn_netCall`), and finite-domain subterms without Aesop search blowups. See
-   [RealizePPT.lean](../../CslibFrontierTests/Tactic/RealizePPT.lean) and
-   [SumMatch.lean](../../CslibFrontierTests/SumMatch.lean).
+   for oracle branches alongside `@[fun_prop]` head rules such as `enc_structure`,
+   `enc_inductive`, and `WordPort.isOraclePPTOn_netCall`), and finite-domain subterms without
+   Aesop search blowups. See [RealizePPT.lean](../../CslibFrontierTests/Tactic/RealizePPT.lean)
+   and [SumMatch.lean](../../CslibFrontierTests/SumMatch.lean).
 2. **Use `ppt` / `polytime` or a `.congr` hop when a routine hides non-syntactic rewrites.** If a
    handler needs a small rewrite (for instance replacing an opaque non-`@[expose]` port's `.query`
    or `.reply` encoding via a 1-line `DFunLike.ext` lemma in its defining module, or rewriting a
@@ -531,8 +538,11 @@ simulator, protocol, and reduction handlers—start with the syntax-directed tac
    Declare typed record and sum codecs with `dec_structure`, `dec_inductive`, and `port_equiv`,
    build ports and state codecs with `WordPort.ofDecoder`, `WordPort.ofEquiv`, and
    `WordCodec.ofDecoder`, discharge `PPTCertificate.normalize` in one line via
-   `WordCodec.computable_normalize_ofDecoder`, and let `realize_ppt` dispatch lowered `queryNet`
-   calls automatically via `WordPort.isOraclePPTOn_netCall`.
+   `WordCodec.computable_normalize_ofDecoder`, discharge `ProbOracleComp.lowerWith` handler goals
+   with `WordPort.lowerWith_{pure,sample,bind,queryPure,forwardParty}` alongside the general
+   [`Oracle/Combinators.lean`](../../CslibFrontier/Computability/Probabilistic/Oracle/Combinators.lean)
+   pair-input combinators `IsOraclePPTOn.{transport_snd,of_sum_snd,of_option_snd}`, and let
+   `realize_ppt` dispatch lowered `queryNet` calls automatically via `WordPort.isOraclePPTOn_netCall`.
 4. **Pick the matching UC composition certificate in [`UC/PPT/Composition.lean`](../../CslibFrontier/Crypto/Protocols/UC/PPT/Composition.lean).**
    Use `PPTCertificate.isPPT_comp_of_replyBounded_boundedState` (or `_nongrowing`) when callee
    replies are uniformly length-bounded, `PPTCertificate.isPPT_comp_of_steady` for steady

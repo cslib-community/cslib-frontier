@@ -35,6 +35,7 @@ func (s *store) collect(retain time.Duration, apply bool) (gcReport, error) {
 	if err != nil {
 		return report, err
 	}
+	s.pruneDigestCache(objects)
 	// Preserve one latest publication across ALL toolchains, including idle periods.
 	// Identical retries keep their original mtime, so they cannot become latest.
 	latest := ""
@@ -116,6 +117,7 @@ func (s *store) collect(retain time.Duration, apply bool) (gcReport, error) {
 		if err := s.root.Remove("public/" + key); err != nil {
 			return report, err
 		}
+		s.evictPublicDigest(key)
 		// Count removed public payloads, not staging files, directory blocks,
 		// logical references or filesystem free-space changes.
 		report.DeletedBytes += info.Size()
