@@ -9993,6 +9993,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Memory
 public import CslibFrontier.Computability.Probabilistic.PPT.Cases
 public import CslibFrontier.Crypto.Computational.LWE.Regev
+public import CslibFrontier.Computability.Circuit.Boolean.Sipser.Switching
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeInsert
 public import CslibFrontier.Computability.Complexity.FineGrained.PPZ.LazyOrder
 public import CslibFrontier.Computability.Complexity.Problems.QuantifiedSAT.WidthThree

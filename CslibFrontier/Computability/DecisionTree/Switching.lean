@@ -311,7 +311,7 @@ private theorem encode_of_lt (h : F.queried ρ ≠ []) {s : ℕ} (hs : (F.querie
   rw [encode, dite_eq_right h, ite_eq_right (by omega)]
 
 /-- The encoding extends the restriction it encodes. -/
-private theorem encode_extends (s : ℕ) (ρ : PartialAssignment ι) (x : ι → Bool) :
+theorem encode_extends (s : ℕ) (ρ : PartialAssignment ι) (x : ι → Bool) :
     (F.encode s ρ x).1.Extends ρ := by
   intro i b hi
   have hiV : i ∉ (F.queried ρ).toFinset := fun hiV => by
@@ -384,7 +384,7 @@ theorem decode_encode (hF : ∀ t ∈ F, (t.map Prod.fst).Nodup) {s : ℕ} {x : 
   rw [decode, decodeAux_encode hF hs, PartialAssignment.unassign_empty]
 
 /-- The encoding fixes `s` more variables. -/
-private theorem card_free_encode (hF : ∀ t ∈ F, (t.map Prod.fst).Nodup) {ρ : PartialAssignment ι}
+theorem card_free_encode (hF : ∀ t ∈ F, (t.map Prod.fst).Nodup) {ρ : PartialAssignment ι}
     {s : ℕ} {x : ι → Bool} (hs : s ≤ F.pathLength ρ x) :
     #(F.encode s ρ x).1.free = #ρ.free - s := by
   by_cases h : F.queried ρ = []
@@ -410,7 +410,7 @@ termination_by #ρ.free
 decreasing_by exact card_free_assign_lt h x
 
 /-- The code of a query path of length at least `s` has length `s`. -/
-private theorem length_encode {ρ : PartialAssignment ι} {s : ℕ} {x : ι → Bool}
+theorem length_encode {ρ : PartialAssignment ι} {s : ℕ} {x : ι → Bool}
     (hs : s ≤ F.pathLength ρ x) : (F.encode s ρ x).2.length = s := by
   by_cases h : F.queried ρ = []
   · rw [pathLength_of_queried_eq_nil h] at hs
@@ -425,7 +425,7 @@ termination_by #ρ.free
 decreasing_by exact card_free_assign_lt h x
 
 /-- The positions recorded in a code are positions in terms of at most `k` literals. -/
-private theorem fst_lt_of_mem_encode {k : ℕ} (hF : ∀ t ∈ F, t.length ≤ k) (s : ℕ)
+theorem fst_lt_of_mem_encode {k : ℕ} (hF : ∀ t ∈ F, t.length ≤ k) (s : ℕ)
     (ρ : PartialAssignment ι) (x : ι → Bool) {e : ℕ × Bool × Bool}
     (he : e ∈ (F.encode s ρ x).2) : e.1 < k := by
   by_cases h : F.queried ρ = []
