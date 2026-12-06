@@ -11,6 +11,8 @@ public import CslibFrontier.Crypto.Computational.TwoStage
 public import CslibFrontier.Crypto.Game
 public import CslibFrontier.Crypto.Primitives.Garbling.RerandomizableAsymptotic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Probabilistic.PPT.Cases
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Tactic.PPT
 
@@ -68,21 +70,6 @@ private theorem xorWords_assoc (a b c : List Bool) :
       | nil => rfl
       | cons z zs => exact congrArg₂ (· :: ·) (Bool.xor_assoc x y z) (ih ys zs)
 
-private theorem xorWords_self {a b : List Bool} (h : a.length = b.length) :
-    xorWords (xorWords a b) b = a := by
-  induction a generalizing b with
-  | nil =>
-    cases b with
-    | nil => rfl
-    | cons _ _ => simp at h
-  | cons x xs ih =>
-    cases b with
-    | nil => simp at h
-    | cons y ys =>
-      simp only [List.length_cons, Nat.succ.injEq] at h
-      refine congrArg₂ (· :: ·) ?_ (ih h)
-      cases x <;> cases y <;> rfl
-
 private theorem xorWords_replicate_false {a : List Bool} {n : ℕ} (h : a.length = n) :
     xorWords a (List.replicate n false) = a := by
   induction a generalizing n with
@@ -97,21 +84,6 @@ private theorem xorWords_replicate_false {a : List Bool} {n : ℕ} (h : a.length
       simp only [List.length_cons, Nat.succ.injEq] at h
       simp only [xorWords, List.replicate_succ, List.zipWith_cons_cons, Bool.xor_false]
       exact congrArg (x :: ·) (ih h)
-
-private theorem bitsReplicate_false_poly :
-    ComputableInPolyTime (fun n : ℕ => List.replicate n false) encUnary encBits :=
-  ComputableInPolyTime.bitsReplicate false
-
-private theorem bitsCons_poly :
-    ComputableInPolyTime (fun p : Bool × List Bool => p.1 :: p.2)
-      (encProd encBool encBits) encBits := by
-  obtain ⟨hfwd, hrev⟩ := bits_encList_polyTime encBool
-  have hcons := ComputableInPolyTime.cons encBool
-  have h1 : ComputableInPolyTime (fun p : Bool × List Bool => (p.1, p.2))
-      (encProd encBool encBits) (encProd encBool (encList encBool)) :=
-    (ComputableInPolyTime.fst encBool encBits).prod
-      (hfwd.comp (ComputableInPolyTime.snd encBool encBits))
-  exact hrev.comp (hcons.comp h1)
 
 private theorem bitsHeadD_poly :
     ComputableInPolyTime (fun w : List Bool => w.headD false) encBits encBool := by
@@ -201,15 +173,15 @@ theorem xorToyFamily_isEfficient : xorToyFamily.IsEfficient encBool where
         (encProd encUnary (encProd encBool encBits)) encBits := by fun_prop
     let hrep : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => List.replicate p.1 false)
         (encProd encUnary (encProd encBool encBits)) encBits :=
-      bitsReplicate_false_poly.comp (ComputableInPolyTime.fst _ _)
+      (ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.fst _ _)
     let hmask : ComputableInPolyTime
         (fun p : ℕ × Bool × List Bool => p.2.1 :: List.replicate p.1 false)
         (encProd encUnary (encProd encBool encBits)) encBits :=
-      bitsCons_poly.comp
-        (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)).prod hrep)
+      ComputableInPolyTime.bitsCons
+        ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)) hrep
     let hdelta : ComputableInPolyTime (fun p : ℕ × Bool × List Bool => xorDelta p.1)
         (encProd encUnary (encProd encBool encBits)) encBits :=
-      bitsCons_poly.comp ((ComputableInPolyTime.const true).prod hrep)
+      ComputableInPolyTime.bitsCons (ComputableInPolyTime.const true) hrep
     let hcirc : ComputableInPolyTime
         (fun p : ℕ × Bool × List Bool => xorWords p.2.2 (p.2.1 :: List.replicate p.1 false))
         (encProd encUnary (encProd encBool encBits)) encBits :=
@@ -289,22 +261,22 @@ def xorToyInvertible : xorToyFamily.WordInvertible xorToyRC where
   unexplainGb _ _ r r' := xorWords r r'
   unexplainGb_length k _ r r' hr hr' := by
     simp [xorToyFamily, xorWords_length, hr, hr']
-  unexplainGb_explainGb _ _ _ _ hr hr' := xorWords_self (hr.trans hr'.symm)
-  explainGb_unexplainGb _ _ _ _ hr hr' := xorWords_self (hr.trans hr'.symm)
+  unexplainGb_explainGb _ _ r r' hr hr' := BitString.zipWith_xor_self_right r r' (hr.trans hr'.symm)
+  explainGb_unexplainGb _ _ r r' hr hr' := BitString.zipWith_xor_self_right r r' (hr.trans hr'.symm)
   explainRerand_inj _ _ r₁ r₁' r₂ hr₁ hr₁' hr₂ h := by
     have := congrArg (fun w => xorWords w r₂) h
-    dsimp [xorToyRC] at this
-    rw [xorWords_self (hr₁.trans hr₂.symm), xorWords_self (hr₁'.trans hr₂.symm)] at this
+    dsimp [xorToyRC, xorWords] at this
+    rw [BitString.zipWith_xor_self_right r₁ r₂ (hr₁.trans hr₂.symm),
+      BitString.zipWith_xor_self_right r₁' r₂ (hr₁'.trans hr₂.symm)] at this
     exact this
   invRerand _ _ r' := r'
   invRerand_length _ _ _ h := h
   invRerand_inj _ _ _ _ _ _ h := h
-  rerand_invRerand _ _ _ _ hgc hr' := xorWords_self (hgc.trans hr'.symm)
+  rerand_invRerand _ _ gc r' hgc hr' := BitString.zipWith_xor_self_right gc r' (hgc.trans hr'.symm)
   act_invRerand k _ _ r' i L _ hr' hL := by
     dsimp [xorToyFamily]
     fin_cases i
-    change xorWords (xorWords L r') r' = L
-    exact xorWords_self (hL.trans hr'.symm)
+    exact BitString.zipWith_xor_self_right L r' (hL.trans hr'.symm)
 
 theorem xorToyFamily_rerandCorrect : xorToyFamily.RerandCorrect :=
   xorToyFamily.rerandCorrect_of_correct xorToyRC xorToyFamily_correct
@@ -400,31 +372,6 @@ theorem xorToyFamily_explainRerandSecure :
       |>.comp (ComputableInPolyTime.snd _ _))
     (fun _ _ p q L _ _ _ => (xorWords_assoc L p q).symm)
     xorToyFamily_rerandPrivacy
-
-/-! ### Direct reduction-certificate and equality checks on `xorToyFamily` -/
-
-theorem xorToyFamily_reductions_ppt_check
-    {σ : Type} {encσ : σ ↪ List Bool}
-    (Dgb : ℕ → TwoStage Unit (Query Bool) (Option WordExplainGbView) Bool σ)
-    (hDgb : TwoStage.IsPPT encUnit (encQuery Bool encBool)
-      (encSilentOption encWordExplainGbView) encBool encσ Dgb)
-    (Drerand : ℕ → TwoStage Unit (Query Bool) (Option WordExplainRerandView) Bool σ)
-    (hDrerand : TwoStage.IsPPT encUnit (encQuery Bool encBool)
-      (encSilentOption encWordExplainRerandView) encBool encσ Drerand) :
-    TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encWordRerandView) encBool
-      (encRerandReductionState Bool σ encBool encσ) (xorToyFamily.explainGbReductionWord Dgb) ∧
-    TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encWordRerandView) encBool
-      (encRerandReductionState Bool σ encBool encσ)
-        (xorToyFamily.explainRerandReductionLeftWord xorToyInvertible.unexplainGb Drerand) ∧
-    TwoStage.IsPPT encUnit (encQuery Bool encBool) (encSilentOption encWordRerandView) encBool
-      (encRerandReductionState Bool σ encBool encσ)
-        (xorToyFamily.explainRerandReductionRightWord Drerand) :=
-  ⟨xorToyFamily.isPPT_explainGbReductionWord xorToyFamily_isEfficient hDgb,
-   xorToyFamily.isPPT_explainRerandReductionLeftWord xorToyFamily_isEfficient
-    (xorWords_poly.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)
-      |>.prod ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _)))
-      |>.comp (ComputableInPolyTime.snd _ _)) hDrerand,
-   xorToyFamily.isPPT_explainRerandReductionRightWord xorToyFamily_isEfficient hDrerand⟩
 
 /-! ### Negative nonvacuity tests on a leaky rerandomizable family -/
 
@@ -655,16 +602,6 @@ private theorem uniformList_headD_beq_eq_half (n : ℕ) (b0 : Bool) :
     _ = (2 : ENNReal)⁻¹ * 1 := by rw [mul_assoc, hhalf]
     _ = 1 / 2 := by simp [one_div]
 
-private theorem not_negligible_half : ¬ Negligible (fun _ : ℕ => (1 / 2 : NNReal)) := by
-  intro hneg
-  have htend := hneg 1
-  obtain ⟨N, hN⟩ := Metric.tendsto_atTop.mp htend (1 / 2 : ℝ) (by norm_num)
-  have hle := hN (max N 2) (le_max_left _ _)
-  rw [NNReal.dist_eq, NNReal.coe_zero, sub_zero, abs_of_nonneg (by positivity)] at hle
-  have h2 : (2 : ℝ) ≤ max (N : ℝ) 2 := le_max_right _ _
-  push_cast at hle
-  nlinarith
-
 theorem leakyRerand_advantage_eq (k : ℕ) :
     Game.advantage
         (ProbComp.eval
@@ -718,7 +655,7 @@ theorem leakyRerand_not_indistinguishable :
   intro h
   have hneg := h leakyRerandDistinguisher isPPT_leakyRerandDistinguisher
   simp_rw [leakyRerand_advantage_eq] at hneg
-  exact not_negligible_half hneg
+  exact not_negligible_const (by norm_num) hneg
 
 theorem leakyExplainGb_advantage_eq (k : ℕ) :
     Game.advantage
