@@ -3995,6 +3995,16 @@ Bronisław Knaster, Kazimierz Kuratowski and Stefan Mazurkiewicz.
 Bibliographic metadata checked via search summaries; the full text was not inspected, so internal section or theorem locators are not claimed.
 Cited by [KKMS.lean](../CslibFrontier/Foundations/Analysis/Brouwer/KKMS.lean) for the classical KKM covering lemma.
 
+<a id="knill2019energy"></a>
+## knill2019energy
+
+Oliver Knill.
+*The Energy of a Simplicial Complex*.
+Author manuscript dated July 7, 2019, arXiv:1907.03369. https://people.math.harvard.edu/~knill/graphgeometry/papers/energy.pdf . Independently checked on 2026-12-06 by a non-author agent: the finite simplicial complex and connection-matrix definitions in Section 1.1 and the exact determinant formula in Theorem 1, Section 1.2, on page 1.
+The source credits the 2016 unimodularity theorem; its 2016 PDF was not checked in this review.
+The Lean statement proves the integral identity over any commutative ring, using the equal sign exponent card(S)+1 instead of card(S)-1 for nonempty members.
+The [source comparison](https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454256806) records accepted extensions and review limits.
+
 <a id="knuth1994"></a>
 ## knuth1994
 

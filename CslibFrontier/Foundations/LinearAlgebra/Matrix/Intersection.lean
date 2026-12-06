@@ -21,10 +21,14 @@ is a product of signs and hence a unit over every commutative ring. In particula
 has full rank over every nontrivial commutative ring, including every field and every finite
 characteristic.
 
+The exact determinant is Knill's unimodularity theorem for the connection matrix of a finite
+abstract simplicial complex [Knill2019Energy, Theorem 1, p. 1]. The source uses
+`(-1) ^ (S.card - 1)`; nonemptiness makes this equal to `(-1) ^ (S.card + 1)`.
+Here the integral identity is proved over any commutative coefficient ring.
+
 The proof factors the matrix as `Z * Δ * Zᵀ`, where `Z S U = [U ⊆ S]` and
-`Δ U U = (-1) ^ (U.card + 1)`. This is a specialization of the classical meet-matrix factorization
-[Lindstrom1969]. Inclusion-exclusion supplies the entries of this factorization; ordering the
-sets by cardinality makes `Z` unitriangular. The empty family is allowed. An empty *member* is
+`Δ U U = (-1) ^ (U.card + 1)`. Inclusion-exclusion supplies the entries; ordering the sets by
+cardinality makes `Z` unitriangular. The empty family is allowed. An empty *member* is
 excluded because it would give a zero row.
 
 ## Main definitions
@@ -40,7 +44,7 @@ excluded because it would give a zero row.
 
 ## References
 
-* [B. Lindström, *Determinants on semilattices*][Lindstrom1969].
+* [O. Knill, *The Energy of a Simplicial Complex*][Knill2019Energy], Theorem 1, p. 1
 -/
 
 public section
@@ -100,9 +104,9 @@ private theorem intersectionMatrix_factorization [CommRing R] (D : Finset (Finse
   refine sum_congr rfl fun U _ => ?_
   by_cases hUS : U ⊆ S.val <;> by_cases hUT : U ⊆ T.val <;> simp [hUS, hUT]
 
-/-- The exact determinant of the nonempty-intersection matrix of a family of nonempty sets
-closed under nonempty subsets. The formula holds over every commutative ring, including
-characteristic two. -/
+/-- Knill's unimodularity formula [Knill2019Energy, Theorem 1] for a family of nonempty sets
+closed under nonempty subsets. The exact determinant identity holds over every commutative
+ring, including characteristic two. -/
 theorem det_intersectionMatrix [CommRing R] (D : Finset (Finset κ))
     (hnonempty : ∀ S ∈ D, S.Nonempty)
     (hdown : ∀ S ∈ D, ∀ U ⊆ S, U.Nonempty → U ∈ D) :
