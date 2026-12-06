@@ -8,7 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.ProxySignature.Concrete
-import CslibFrontier.Probability.PMF.Support
 import Mathlib.Tactic.NormNum.Prime
 
 set_option linter.privateModule false
