@@ -171,11 +171,6 @@ theorem clampWord_of_le {bound : ℕ} {w : List Bool} (h : w.length ≤ bound) :
     clampWord bound w = w := by
   simp only [clampWord, h, ↓reduceIte]
 
-/-- Clamping a word twice is the same as clamping it once. -/
-theorem clampWord_clampWord (B : ℕ) (w : List Bool) :
-    clampWord B (clampWord B w) = clampWord B w := by
-  by_cases h : w.length ≤ B <;> simp only [clampWord, h, ↓reduceIte, List.length_nil, Nat.zero_le]
-
 /-- Clamp each component of a `CRSTriple` to length at most `bound`. -/
 def clampCRS (bound : ℕ) (crs : CRSTriple) : CRSTriple :=
   { h := clampWord bound crs.h, u := clampWord bound crs.u, v := clampWord bound crs.v }

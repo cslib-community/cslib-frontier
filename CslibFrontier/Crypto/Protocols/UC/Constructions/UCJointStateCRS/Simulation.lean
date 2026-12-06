@@ -323,10 +323,6 @@ private theorem corruptCommitterIdeal_session (F : PrimeOrderGroupFamily) (d : �
       some (corruptSlotIdeal F (d κ) x (simInitCorrupt F (d κ) m x s t).wDelta (st j).receiver).2 :=
   rfl
 
-private theorem update_eq_self_of_apply {α β : Type} [DecidableEq α] (f : α → β) (a : α)
-    {b : β} (hb : f a = b) : Function.update f a b = f :=
-  hb ▸ Function.update_eq_self a f
-
 private theorem closeEval_execIdeal_inr_corrupt (F : PrimeOrderGroupFamily) (d : ℕ → F.Desc)
     (m κ : ℕ) (C : Finset (Fin 2)) (x s t : ZMod (F.order (d κ)))
     (q : JucCRSRoutedQ m) (st : JucCRSState m) :
@@ -450,25 +446,22 @@ theorem eval_exec_jucCRS_corruptBoth (F : PrimeOrderGroupFamily) (d : ℕ → F.
       Machine.closeEval_pure, PMF.pure_map]
     exact ⟨mem_support_pure_snd rfl, rfl⟩
   · erw [closeEval_execIdeal_inr]
-    rcases qNet with ⟨i, req⟩ | ⟨j, ⟨⟩ | ⟨⟩ | c | o⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
+    rcases qNet with ⟨i, req⟩ | ⟨j, qj⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩ <;>
       (dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, jucCRSSim,
         jucCRSSimWith, StateT.run]; rw [hsan])
     · rw [Machine.closeEval_pure, PMF.pure_map]
       exact hRet
-    · simp only [h0, ↓reduceIte, JucCRSSlot.toPair, JucCRSState.empty, JucCRSSlot.ofPair,
-        Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
-      rw [update_eq_self_of_apply (JucCRSState.empty m) j (b := {}) rfl]
-      exact hRet
-    · simp only [h0, ↓reduceIte, JucCRSSlot.toPair, JucCRSState.empty, JucCRSSlot.ofPair,
-        Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
-      rw [update_eq_self_of_apply (JucCRSState.empty m) j (b := {}) rfl]
-      exact hRet
-    · simp only [h1, ↓reduceIte, JucCRSSlot.ofPair_toPair, Function.update_eq_self,
-        Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
-      exact hRet
-    · simp only [h1, ↓reduceIte, JucCRSSlot.ofPair_toPair, Function.update_eq_self,
-        Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
-      exact hRet
+    · cases qj with
+      | readCommit | readOpen =>
+        simp only [h0, ↓reduceIte, JucCRSSlot.toPair, JucCRSState.empty, JucCRSSlot.ofPair,
+          Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
+        rw [show Function.update (JucCRSState.empty m) j { } = JucCRSState.empty m from
+          Function.update_eq_self j (JucCRSState.empty m)]
+        exact hRet
+      | deliverCommit | deliverOpen =>
+        simp only [h1, ↓reduceIte, JucCRSSlot.ofPair_toPair, Function.update_eq_self,
+          Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_map]
+        exact hRet
     · rw [hcrs_stS0, hclamp]
       by_cases hi : i ∈ C <;>
         (simp only [hi, ↓reduceIte, Machine.closeEval_pure, PMF.pure_map]; exact hRet)
@@ -640,8 +633,8 @@ private theorem corruptStep_party (F : PrimeOrderGroupFamily) (d : ℕ → F.Des
         corruptCommitterIdeal_session, corruptSlotIdeal, Option.getD_some,
         ValComState.stepInput, ValComState.receiverView, ValComState.committed,
         Bool.false_eq_true, PMF.pure_map]
-    all_goals erw [update_eq_self_of_apply
-      (corruptCommitterIdeal F d m κ C x s t st).2.sessions ssid]
+    all_goals erw [(Function.update_eq_self_iff
+      (f := (corruptCommitterIdeal F d m κ C x s t st).2.sessions) (a := ssid)).mpr]
     all_goals try simp only [corruptCommitterIdeal_session, hrv, corruptSlotIdeal]
     all_goals first
       | exact ⟨mem_support_pure_snd hinv, rfl⟩
@@ -724,29 +717,23 @@ private theorem eval_fixedCRS_eq_ideal_corruptCommitter_of_ne (F : PrimeOrderGro
       (simSt := (corruptCommitterIdeal F d m κ C x s t st).1)
       (idealSt := (corruptCommitterIdeal F d m κ C x s t st).2)
       (r := r) (st := st) hsan_st hinv Prod.mk.eta.symm
-    rcases qNet with ⟨i, req⟩ | ⟨j, ⟨⟩ | ⟨⟩ | c | o⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩
+    rcases qNet with ⟨i, req⟩ | ⟨j, qj⟩ | ⟨i, ⟨⟩⟩ | ⟨⟩
     · rw [closeEval_execIdeal_inr_corrupt]
       dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, jucCRSSim, jucCRSSimWith, StateT.run]
       rw [hsan_st, Machine.closeEval_pure, PMF.pure_map]
       exact hRet
-    · rw [closeEval_execIdeal_inr_corrupt]
-      dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, jucCRSSim,
-        jucCRSSimWith, StateT.run]
-      rw [hsan_st]
-      simp only [h0, ↓reduceIte, JucCRSSlot.toPair, hinv j, JucCRSSlot.ofPair,
-        mk_slot_committer_eq (hinv j), Function.update_eq_self, Machine.closeEval_map,
-        Machine.closeEval_pure, PMF.pure_map]
-      exact hRet
-    · rw [closeEval_execIdeal_inr_corrupt]
-      dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, jucCRSSim,
-        jucCRSSimWith, StateT.run]
-      rw [hsan_st]
-      simp only [h0, ↓reduceIte, JucCRSSlot.toPair, hinv j, JucCRSSlot.ofPair,
-        mk_slot_committer_eq (hinv j), Function.update_eq_self, Machine.closeEval_map,
-        Machine.closeEval_pure, PMF.pure_map]
-      exact hRet
-    · exact corruptStep_deliverCommit F d κ h0 h1 x s t j c st hinv
-    · exact corruptStep_deliverOpen F d κ h0 h1 x s t ht j o st hinv
+    · cases qj with
+      | readCommit | readOpen =>
+        rw [closeEval_execIdeal_inr_corrupt]
+        dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, fixedCRSMachineWith, jucCRSSim,
+          jucCRSSimWith, StateT.run]
+        rw [hsan_st]
+        simp only [h0, ↓reduceIte, JucCRSSlot.toPair, hinv j, JucCRSSlot.ofPair,
+          mk_slot_committer_eq (hinv j), Function.update_eq_self, Machine.closeEval_map,
+          Machine.closeEval_pure, PMF.pure_map]
+        exact hRet
+      | deliverCommit c => exact corruptStep_deliverCommit F d κ h0 h1 x s t j c st hinv
+      | deliverOpen o => exact corruptStep_deliverOpen F d κ h0 h1 x s t ht j o st hinv
     · rw [closeEval_execIdeal_inr_corrupt]
       dsimp only [jucFixedCRSMachine, jucFixedCRSMachineWith, jucCRSSim, jucCRSSimWith, StateT.run]
       rw [hsan_st, hcrs_st, hclamp]

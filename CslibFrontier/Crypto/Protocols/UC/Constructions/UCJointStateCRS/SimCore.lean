@@ -387,30 +387,6 @@ theorem closeEval_execIdeal_inl_of_notMem (F : PrimeOrderGroupFamily) (d : ℕ �
     simp only [Option.getD_none, Option.getD_some, pure_bind, ProbComp.eval_pure, PMF.pure_map] <;>
     rfl
 
-private theorem sanitizeJucCRSSimSlot_idem (B q : ℕ) (sl : JucCRSSimSlot) :
-    sanitizeJucCRSSimSlot B q (sanitizeJucCRSSimSlot B q sl) = sanitizeJucCRSSimSlot B q sl := by
-  rcases sl with ⟨_ | sc, _ | (_ | c) | _, ext⟩ <;>
-    simp only [sanitizeJucCRSSimSlot, Option.map_none, Option.map_some, clampWord_clampWord,
-      Nat.mod_mod] <;>
-    by_cases h : c.c₁.length ≤ B ∧ c.c₂.length ≤ B <;> simp only [h, and_self, ↓reduceIte]
-
-/-- Sanitizing an updated slot after entry sanitization pushes into `Function.update`. -/
-theorem sanitizeJucCRSSimState_update {m : ℕ} (B q : ℕ) (stRaw : JucCRSSimState m) (j : Fin m)
-    (sl' : JucCRSSimSlot) :
-    let st := sanitizeJucCRSSimState B q stRaw
-    sanitizeJucCRSSimState B q { st with slots := Function.update st.slots j sl' } =
-      { st with slots := Function.update st.slots j (sanitizeJucCRSSimSlot B q sl') } := by
-  dsimp only [sanitizeJucCRSSimState]
-  have hslots : (fun k : Fin m => sanitizeJucCRSSimSlot B q
-      (Function.update (fun i => sanitizeJucCRSSimSlot B q (stRaw.slots i)) j sl' k)) =
-      Function.update (fun i => sanitizeJucCRSSimSlot B q (stRaw.slots i)) j
-        (sanitizeJucCRSSimSlot B q sl') := by
-    funext k
-    by_cases hk : k = j
-    · subst hk; simp only [Function.update_self]
-    · simp only [Function.update_of_ne hk, sanitizeJucCRSSimSlot_idem]
-  simp only [Nat.mod_mod, clampWord_clampWord, hslots]
-
 end JointStateCRSInternal
 
 end Cslib.Crypto.Protocols.UC.JointStateCRS
