@@ -39,7 +39,7 @@ private theorem ne_appendWords {α β : Type} {k l : ℕ} {f : α ↪ (Fin k →
     (fun j => by simpa [appendWords, Fin.appendEquiv] using hb j)
 
 private abbrev testMmEnv : MinimapEnv :=
-  { w := 24, streamBase := 5, uLeaf := 3, nLeaf := 2, chooseUn := 3, spillRadix := 4, hdrBits := 24,
+  { w := 24, streamBase := 5, uLeaf := 3, nLeaf := 2, spillRadix := 4, hdrBits := 24,
     subEntryBits := 24, mmTabBitOff := 72, subTabOff := 144 }
 
 private abbrev testMmCtx : MinimapLeafCtx :=
@@ -155,7 +155,6 @@ private theorem readTab24 (k : ℕ) : readBitsAt 5 (k * 24) 24 24 testTabMem = t
 private theorem testTabMem_rep : MinimapTablesRep testMmEnv (2 * 7) testScheme testTabMem where
   nLeaf_pos := by decide
   nLeaf_le_uLeaf := by decide
-  chooseUn_eq := by decide
   spillRadix_eq := by decide
   spillRadix_pos := by decide
   hdrUniv_le_pow := by decide
@@ -305,7 +304,7 @@ private theorem mem24_of_eq {r : ℕ} {f : Fin r} {y : Data r}
 `memoryState` & sentinel `y.mem 24 = 42` preserved, `y ≠ x`). -/
 theorem test_native_minimap_lookup_shared_code :
     ∃ (ctx : MinimapLeafCtx) (s₀ : Memory.State) (hdr r C : ℕ) (frontier : Fin r)
-      (src : Fin 12 → Fin r) (res : Fin 4 → Fin r) (c : Code .exact r),
+      (src : Fin 11 → Fin r) (res : Fin 4 → Fin r) (c : Code .exact r),
       ctx.env.uLeaf = 3 ∧ ctx.env.nLeaf = 2 ∧ ¬c.ReadsWidth ∧
       (∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (ctx.env, (hdr, 0)) ∧
         memoryState frontier x = s₀ ∧
@@ -436,7 +435,7 @@ sentinel `y.mem 24 = 42` preserved, `y ≠ x`) and absent key `2` (`rInit = 1`, 
 `(0, 0, 0)`, `memoryState` & sentinel `y.mem 24 = 42` preserved, `y ≠ x`). -/
 theorem test_native_minimap_query_shared_code :
     ∃ (ctx : MinimapLeafCtx) (s₀ : Memory.State) (r C : ℕ) (frontier : Fin r)
-      (src : Fin 18 → Fin r) (res : Fin 3 → Fin r) (c : Code .exact r),
+      (src : Fin 17 → Fin r) (res : Fin 3 → Fin r) (c : Code .exact r),
       ctx.env.uLeaf = 3 ∧ ctx.env.nLeaf = 2 ∧ ¬c.ReadsWidth ∧
       (∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (ctx, 0) ∧
         memoryState frontier x = s₀ ∧
@@ -511,7 +510,7 @@ theorem test_native_minimap_overwrite_shared_code :
     ∃ (ctx : MinimapLeafCtx) (s₀ : Memory.State)
       (scheme : DynamicMatching.Scheme ctx.env.uLeaf ctx.env.nLeaf)
       (enc' : Minimap.FixedEncoded ctx.env.uLeaf ctx.env.nLeaf (2 * 7))
-      (r C : ℕ) (frontier : Fin r) (src : Fin 20 → Fin r) (c : Code .exact r),
+      (r C : ℕ) (frontier : Fin r) (src : Fin 19 → Fin r) (c : Code .exact r),
       ctx.env.uLeaf = 3 ∧ ctx.env.nLeaf = 2 ∧ ¬c.ReadsWidth ∧
       (∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (ctx, LeafEntry.mk 0 0 6) ∧
         memoryState frontier x = s₀ ∧

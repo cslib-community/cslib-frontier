@@ -95,8 +95,6 @@ structure MinimapEnv where
   uLeaf : ℕ
   /-- Leaf slot capacity `n'`. -/
   nLeaf : ℕ
-  /-- Binomial coefficient `chooseUn = uLeaf.choose nLeaf`. -/
-  chooseUn : ℕ
   /-- Spillover radix `K = Spillover.spillUniv X nLeaf`. -/
   spillRadix : ℕ
   /-- Leaf header bit width `hdrBits` (`≤ w`). -/
@@ -109,20 +107,20 @@ structure MinimapEnv where
   subTabOff : ℕ
   deriving DecidableEq
 
-/-- Faithful 10-word encoding of `MinimapEnv`. -/
+/-- Faithful 9-word encoding of `MinimapEnv`. -/
 word_enc_structure encMinimapEnv : MinimapEnv where
-  w : wordWords, streamBase : wordWords, uLeaf : wordWords, nLeaf : wordWords, chooseUn : wordWords,
+  w : wordWords, streamBase : wordWords, uLeaf : wordWords, nLeaf : wordWords,
   spillRadix : wordWords, hdrBits : wordWords, subEntryBits : wordWords, mmTabBitOff : wordWords,
   subTabOff : wordWords
 
-instance : WordEncoding MinimapEnv := ⟨10, encMinimapEnv⟩
+instance : WordEncoding MinimapEnv := ⟨9, encMinimapEnv⟩
 
 /-- Starting bit offset of the `subTab` sub-table. -/
 @[expose] def mmSubTabOff (e : MinimapEnv) : ℕ := e.mmTabBitOff + (e.nLeaf + 1) * e.hdrBits
 
 /-- End bit offset of the contiguous shared lookup-table block (`powK` and `subTab`). -/
 @[expose] def mmLookupEndOff (e : MinimapEnv) : ℕ :=
-  mmSubTabOff e + e.chooseUn * e.uLeaf * e.subEntryBits
+  mmSubTabOff e + (e.uLeaf.choose e.nLeaf) * e.uLeaf * e.subEntryBits
 
 /-- Pure representation invariant certifying that the shared lookup tables (`powK` and `subTab`)
 at `e.mmTabBitOff` encode exact powers of `K` and `DynamicMatching.matching` lookup entries for
@@ -133,9 +131,7 @@ structure MinimapTablesRep (e : MinimapEnv) (X : ℕ)
   nLeaf_pos : 1 ≤ e.nLeaf
   /-- Leaf capacity does not exceed the key-ID universe. -/
   nLeaf_le_uLeaf : e.nLeaf ≤ e.uLeaf
-  /-- Cached `chooseUn` equals `e.uLeaf.choose e.nLeaf`. -/
-  chooseUn_eq : e.chooseUn = e.uLeaf.choose e.nLeaf
-  /-- Cached `spillRadix` equals `Spillover.spillUniv X e.nLeaf`. -/
+  /-- Cached `spillRadix` equals `Spillover.spillUniv X nLeaf`. -/
   spillRadix_eq : e.spillRadix = Spillover.spillUniv X e.nLeaf
   /-- Spillover radix is positive. -/
   spillRadix_pos : 1 ≤ e.spillRadix
@@ -174,26 +170,21 @@ private theorem mm_congr_read {mem' : ℕ → ℕ}
     have := add_mul_le_mul (c := width) hidx
     omega)
 
-private theorem MinimapTablesRep.subIdx_lt (h : MinimapTablesRep e X scheme mem)
-    (subIdx : Fin (e.uLeaf.choose e.nLeaf)) : subIdx.val < e.chooseUn := by
-  rw [h.chooseUn_eq]
-  exact subIdx.isLt
-
 /-- `MinimapTablesRep` depends only on bits inside `[e.mmTabBitOff, mmLookupEndOff e)`. -/
 theorem MinimapTablesRep.congr {mem' : ℕ → ℕ} (h : MinimapTablesRep e X scheme mem)
     (heq : ∀ off width, e.mmTabBitOff ≤ off → off + width ≤ mmLookupEndOff e →
       readBitsAt e.streamBase off width e.w mem' = readBitsAt e.streamBase off width e.w mem) :
     MinimapTablesRep e X scheme mem' :=
   have htab : e.mmTabBitOff + (e.nLeaf + 1) * e.hdrBits = mmSubTabOff e ∧
-      mmSubTabOff e + e.chooseUn * e.uLeaf * e.subEntryBits = mmLookupEndOff e :=
+      mmSubTabOff e + (e.uLeaf.choose e.nLeaf) * e.uLeaf * e.subEntryBits = mmLookupEndOff e :=
     ⟨rfl, rfl⟩
   { h with
     powK_eq := fun r hr =>
       (mm_congr_read heq (count := e.nLeaf + 1) le_rfl (by omega) (by omega)).trans (h.powK_eq r hr)
     subTab_eq := fun subIdx u =>
       have hsub := h.subTabOff_eq
-      (mm_congr_read heq (count := e.chooseUn * e.uLeaf) (by omega)
-        (mul_add_lt_mul (h.subIdx_lt subIdx) u.isLt) (by omega)).trans (h.subTab_eq subIdx u) }
+      (mm_congr_read heq (count := (e.uLeaf.choose e.nLeaf) * e.uLeaf) (by omega)
+        (mul_add_lt_mul subIdx.isLt u.isLt) (by omega)).trans (h.subTab_eq subIdx u) }
 
 private theorem MinimapTablesRep.subEntryBits_pos (htab : MinimapTablesRep e X scheme mem) :
     1 ≤ e.subEntryBits := by
@@ -281,11 +272,11 @@ structure MinimapLeafCtx where
   loc : LeafLoc
   deriving DecidableEq
 
-/-- Faithful 17-word encoding of `MinimapLeafCtx`. -/
+/-- Faithful 16-word encoding of `MinimapLeafCtx`. -/
 word_enc_structure encMinimapLeafCtx : MinimapLeafCtx where
   env : encMinimapEnv, spill : encLeafSpillParams, loc : encLeafLoc
 
-instance : WordEncoding MinimapLeafCtx := ⟨17, encMinimapLeafCtx⟩
+instance : WordEncoding MinimapLeafCtx := ⟨16, encMinimapLeafCtx⟩
 
 /-- Leaf key-payload triple `(key, quot, val)` for `Minimap` overwrite and replacement. -/
 structure LeafEntry where
@@ -423,7 +414,7 @@ def minimapLookupHeaderGenProg : MinimapEnv × (ℕ × ℕ) → Memory.Prog Mini
     ∃ totalBits,
       e.w = w ∧ 1 ≤ e.nLeaf ∧ 1 ≤ e.spillRadix ∧ e.hdrBits ≤ w ∧ 1 ≤ e.subEntryBits ∧
       e.subEntryBits ≤ w ∧ u < e.uLeaf ∧
-      hdr < e.chooseUn *
+      hdr < (e.uLeaf.choose e.nLeaf) *
         readBitsAt e.streamBase (e.mmTabBitOff + e.nLeaf * e.hdrBits) e.hdrBits w s.mem ∧
       (∀ r ≤ e.nLeaf,
         1 ≤ readBitsAt e.streamBase (e.mmTabBitOff + r * e.hdrBits) e.hdrBits w s.mem) ∧
@@ -438,7 +429,7 @@ private theorem minimap_powK_off_lt {totalBits r : ℕ} {e : MinimapEnv}
   omega
 
 private theorem mm_subTab_off_lt {totalBits subIdx u : ℕ} {e : MinimapEnv}
-    (hsub_lt : subIdx < e.chooseUn) (hu_lt : u < e.uLeaf) (hseb1 : 1 ≤ e.subEntryBits)
+    (hsub_lt : subIdx < e.uLeaf.choose e.nLeaf) (hu_lt : u < e.uLeaf) (hseb1 : 1 ≤ e.subEntryBits)
     (hso_eq : e.subTabOff = mmSubTabOff e) (htab_bd : mmLookupEndOff e ≤ totalBits) :
     e.subTabOff + (subIdx * e.uLeaf + u) * e.subEntryBits < totalBits := by
   have := add_mul_le_mul (c := e.subEntryBits) (mul_add_lt_mul hsub_lt hu_lt)
@@ -545,7 +536,7 @@ theorem minimapLookupHeader_framedTriple {w totalBits X : ℕ} {e : MinimapEnv}
     show hdr.val % K ^ e.nLeaf = spillIdx.val by
       rw [Minimap.val_eq_headerEquiv_symm hdr, Nat.mul_comm (K ^ e.nLeaf),
         Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt spillIdx.isLt]]
-  refine (hrt _ _ (mm_subTab_off_lt (hrep.subIdx_lt subIdx) u.isLt hrep.subEntryBits_pos
+  refine (hrt _ _ (mm_subTab_off_lt subIdx.isLt u.isLt hrep.subEntryBits_pos
     hrep.subTabOff_eq htab_bd)).call_eq (c₂ := 2) subset_rfl ?_
   rw [hsubTab]
   by_cases hu : u ∈ dec.1.val
@@ -633,16 +624,13 @@ private theorem LeafCtxValid.spillUniv_le (hc : LeafCtxValid w totalBits Q V ctx
 
 private theorem LeafCtxValid.memBits_lt (hc : LeafCtxValid w totalBits Q V ctx scheme enc s) :
     ctx.spill.memBits < 2 * w := by
-  rw [hc.memBits_eq, Spillover.memBits_eq_log_div]
+  rw [hc.memBits_eq]
   have hw := hc.w_ge
-  rcases Nat.eq_zero_or_pos (Q * V / ctx.env.nLeaf) with h0 | hpos
-  · rw [h0, Nat.log_zero_right]
-    omega
-  · have hprod : Q * V < 2 ^ (2 * w) := by
-      rw [two_mul, Nat.pow_add]
-      exact (Nat.mul_le_mul_right V hc.quot_le).trans_lt
-        (Nat.mul_lt_mul_of_pos_left hc.valBound_lt (Nat.two_pow_pos w))
-    exact Nat.log_lt_of_lt_pow hpos.ne' ((Nat.div_le_self _ _).trans_lt hprod)
+  have hprod : Q * V < 2 ^ (2 * w) := by
+    rw [two_mul, Nat.pow_add]
+    exact (Nat.mul_le_mul_right V hc.quot_le).trans_lt
+      (Nat.mul_lt_mul_of_pos_left hc.valBound_lt (Nat.two_pow_pos w))
+  exact memBits_lt_of_lt_two_pow (by omega) hprod
 
 private theorem LeafCtxValid.slot_bd (hc : LeafCtxValid w totalBits Q V ctx scheme enc s)
     (b : Fin ctx.env.nLeaf) :
@@ -662,8 +650,7 @@ private theorem minimap_leaf_setup (hc : LeafCtxValid w totalBits Q V ctx scheme
   exact ⟨⟨totalBits, hc.env_w, hw_pos, hhb_w, hhdr_lt, hc.frontier_le⟩,
     ⟨totalBits, hc.env_w, hc.tables_rep.nLeaf_pos, hc.tables_rep.spillRadix_pos, hhb_w,
       hc.tables_rep.subEntryBits_pos, hc.env_w ▸ hc.tables_rep.subEntryBits_le_w, hu_lt,
-      by rw [← hc.env_w, hc.tables_rep.powK_eq ctx.env.nLeaf le_rfl, hc.tables_rep.spillRadix_eq,
-          hc.tables_rep.chooseUn_eq]
+      by rw [← hc.env_w, hc.tables_rep.powK_eq ctx.env.nLeaf le_rfl, hc.tables_rep.spillRadix_eq]
          exact enc.header.isLt,
       fun r hr => by rw [← hc.env_w, hc.tables_rep.powK_eq r hr]
                      exact Nat.pow_pos hc.tables_rep.spillRadix_pos,

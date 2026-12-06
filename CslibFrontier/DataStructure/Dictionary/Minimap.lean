@@ -15,7 +15,6 @@ public import CslibFrontier.Foundations.Data.BitString.Combination
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Data.Finset.Sort
 public import Mathlib.Logic.Equiv.Fin.Basic
-import Mathlib.Tactic.Ring
 
 /-!
 # Fixed-Capacity Leaf Minimap
@@ -72,9 +71,6 @@ super-polynomial key universes are not formalized here.
 
 * `bitWidth_le_infoBits_add_two`, `queryTableSize_le`: fixed leaf bit-redundancy (`≤ 2` bits) and
   shared lookup-table size bound ([LiLiangYuZhou2024, Lemma 3.7]).
-* `val_headerEquiv`, `val_eq_headerEquiv_symm`, `activeSet_eq_headerEquiv_symm`,
-  `lookupHeader_eq`, `lookupHeader_of_mem`, `lookupHeader_of_notMem`: public header-bijection,
-  active-set, and metadata-lookup bridge equations.
 * `query_encode`, `decode_encode`, `query_insertNew`, `query_overwrite`, `query_deleteMem`,
   `query_replace`, `BoundedEncoded.query_insert`, `BoundedEncoded.query_delete`,
   `BoundedEncoded.activeSet_delete`: exact lookup, active-set, and update semantics.
