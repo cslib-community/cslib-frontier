@@ -122,27 +122,14 @@ theorem exists_goodSubtreeSeeds {P : TreeSchedule} (hcr : P.ConcentrationReady)
       obtain ⟨s_t, hout_t, hgood_t⟩ := ih (by omega)
       let L := ℓ₀ + t
       have ht1 : L ≤ P.depth := by omega
-      have hanc_L : ∀ (v : Fin (P.numNodes L)), P.InSubtree ℓ₀ u₀ L v → ∀ (j : ℕ) (hj : j < L),
-          P.IsGoodNodeSeed j (s_t.seed j (hj.le.trans ht1) (P.ancestorAt hj.le v))
-            (s_t.primSetAt S j (hj.le.trans ht1) (P.ancestorAt hj.le v)) := by
-        intro v ⟨h0L, hanc_v⟩ j hj
-        by_cases h0j : ℓ₀ ≤ j
-        · exact hgood_t j (hj.le.trans ht1) (P.ancestorAt hj.le v)
-            ⟨h0j, by rw [P.ancestorAt_trans h0j hj.le v, hanc_v]⟩ hj
-        · have hjlt0 : j < ℓ₀ := by omega
-          have htr : P.ancestorAt hj.le v = P.ancestorAt hjlt0.le u₀ := by
-            rw [← hanc_v, P.ancestorAt_trans hjlt0.le h0L v]
-          rw [htr, hout_t j _ _ (fun ⟨hge, _⟩ => h0j hge),
-            SeedAssignment.primSetAt_congr_ancestors S _ _ fun i _ =>
-              hout_t i _ _ fun ⟨hge, _⟩ => by omega]
-          exact hanc₀ j hjlt0
       have hex_L : ∀ (v : Fin (P.numNodes L)), P.InSubtree ℓ₀ u₀ L v →
           ∃ g : P.NodeSeed L, P.IsGoodNodeSeed L g (s_t.primSetAt S L ht1 v) := by
         intro v hv
-        obtain ⟨hinj, hb, _⟩ := s_t.ancestorsGood_invariants hcard0 L ht1 v (hanc_L v hv)
-        have hcp : #(s_t.primSetAt S L ht1 v) = #(s_t.activeAt S L ht1 v) :=
-          card_image_of_injOn hinj
-        exact P.exists_isGoodNodeSeed hcr ht1 (s_t.primSetAt S L ht1 v) (hcp ▸ hb.1) (hcp ▸ hb.2)
+        obtain ⟨hlo, hhi⟩ := s_t.card_primSetAt_bounds_of_ancestorsGood hcard0 ht1 v
+          (SeedAssignment.ancestorsGood_of_subtree_and_base ht1 hv
+            (fun j hj w => hout_t j _ w fun ⟨hge, _⟩ => Nat.not_le_of_lt hj hge)
+            (fun j hj w hw => hgood_t j _ w hw hj) hanc₀)
+        exact P.exists_isGoodNodeSeed hcr ht1 (s_t.primSetAt S L ht1 v) hlo hhi
       let f_L : ∀ v : Fin (P.numNodes L), P.InSubtree ℓ₀ u₀ L v → P.NodeSeed L :=
         fun v hv => Classical.choose (hex_L v hv)
       let s_next := updateSeedsAtLevel s_t ℓ₀ u₀ L ht1 f_L

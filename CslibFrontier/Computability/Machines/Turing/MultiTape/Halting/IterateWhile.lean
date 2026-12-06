@@ -20,6 +20,7 @@ import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Kernel
 import all CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelIterateWhile
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelOnWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.NormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes.Run
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.OutputToTape
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
@@ -244,7 +245,7 @@ private theorem not_halts_extendTapes {k' : ℕ} {tm : MultiTapeTM k Symbol Stat
   have hinit : (tm.extendTapes e).initCfg x =
       embed e (tm.initCfg x) (fun _ _ => none) (fun _ => 0) :=
     (embed_eq_of_forall_embed e (tm.initCfg x) (fun _ => rfl) (fun _ => rfl)).symm
-  exact h ⟨t, by rwa [hinit, ← embedHom_apply tm, runFrom_map, embedHom_apply] at hhalt⟩
+  exact h ⟨t, by rwa [hinit, runFrom_embed] at hhalt⟩
 
 private theorem not_halted_outputToTape {tm : MultiTapeTM k Symbol State}
     {x : List Symbol} (h : ¬tm.Halts x) (t : ℕ) :

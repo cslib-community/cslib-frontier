@@ -164,9 +164,8 @@ private theorem clientState_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMHeadGenProg d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMHeadGenProg]; simp only [pure_bind]
-  exact clientState_readCompLMGenProg ⟨0, by decide⟩ _ s
+  simpa only [compReadLMHeadGenProg, pure_bind] using
+    clientState_readCompLMGenProg ⟨0, by decide⟩ ((cp, metaBase), b * cpNumMicro cp + m) s
 
 @[simp] private theorem runClient_state_compReadLMHeadGenProg
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
@@ -235,9 +234,9 @@ private theorem frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (compWriteLMHeadGenProg d)).frontier = s.frontier := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, val⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compWriteLMHeadGenProg, writeCompLMGenProg]
-  simp [writePackedCompGenProg, writeBitSliceGenProg, writeBitSliceLowProg, writeBitSliceHighProg]
+  dsimp only [compWriteLMHeadGenProg, writeCompLMGenProg, writePackedGenProg]
+  simp only [pure_bind]
+  rfl
 
 @[simp] private theorem runClient_frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
@@ -311,9 +310,8 @@ private theorem clientState_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     (Memory.spec 0).clientState s (compReadLMMod4GenProg c_base hc d) = s := by
   rcases d with ⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compReadLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;> exact clientState_readCompLMGenProg _ _ s
+  simp only [compReadLMMod4GenProg, pure_bind]
+  split_ifs <;> apply clientState_readCompLMGenProg
 
 @[simp] private theorem runClient_state_compReadLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 < 9)
     (d : (CompParams × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
@@ -416,11 +414,13 @@ private theorem frontier_compWriteLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (compWriteLMMod4GenProg c_base hc d)).frontier = s.frontier := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, j⟩⟩, val⟩
-  unfold StateTransitionSpec.clientState
-  dsimp only [compWriteLMMod4GenProg]; simp only [pure_bind]
-  split_ifs <;>
-    simp [writeCompLMGenProg, writePackedCompGenProg, writeBitSliceGenProg,
-      writeBitSliceLowProg, writeBitSliceHighProg]
+  dsimp only [compWriteLMMod4GenProg]
+  simp only [pure_bind]
+  split_ifs
+  all_goals
+    dsimp only [writeCompLMGenProg, writePackedGenProg]
+    simp only [pure_bind]
+    rfl
 
 /-- Precondition for `compWriteLMMod4GenProg`. -/
 private def CompWriteLMSlotPre (w : ℕ) :
@@ -1093,7 +1093,7 @@ private theorem validProg_compLmUnlinkGen {w : ℕ} {d : ((CompParams × ℕ) ×
     dsimp only [s₁, StateTransitionSpec.clientState]
     split_ifs
     · exact runClient_frontier_compWriteLMNextGenProg _ s
-    · exact runClient_frontier_compWriteLMHeadGenProg _ s
+    · simp only [runClient_frontier_compWriteLMHeadGenProg]
   exact validProg_ite
     (fun hn_pos => validProg_compWriteLMPrevGen
       ⟨mkEnv s₁ hs₁, by simp only [cpN_mk]; exact ⟨hb, by omega⟩⟩)

@@ -122,7 +122,7 @@ theorem Instr.effect_rename (ρ : M.Renaming) (i : Instr M L) (x : State M L) :
 /-- Renaming does not change control flow. -/
 theorem Instr.next_rename (ρ : M.Renaming) (i : Instr M L) (x : State M L) :
     i.next (x.rename ρ) = i.next x := by
-  cases i <;> first | rfl | simp [Instr.next, State.rename, ρ.test]
+  cases i <;> first | rfl | simp [Instr.next, Instr.nextWith, State.rename, ρ.test]
 
 /-- Every program step commutes with renaming. -/
 theorem step_rename (ρ : M.Renaming) (code : List (Instr M L)) (x : State M L) :

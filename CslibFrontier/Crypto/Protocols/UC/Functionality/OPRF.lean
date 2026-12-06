@@ -433,14 +433,17 @@ private theorem evalTable_mem_support_entries {Param : Type} (outBits : ℕ → 
     rcases h with ⟨v, -, rfl, rfl⟩
     exact Or.inr rfl
 
-private theorem evalTable_mem_support {Param : Type} (outBits : ℕ → ℕ)
+/-- Every outcome in `(evalTable outBits key s).eval.support` changes only `s.table`. -/
+theorem evalTable_mem_support {Param : Type} (outBits : ℕ → ℕ)
     (key : Option (List Bool) × List Bool) (s : OPRFState Param) {y : ℕ} {s' : OPRFState Param}
     (h : (y, s') ∈ (evalTable outBits key s).eval.support) :
     ∃ table', s' = { s with table := table' } :=
   (evalTable_mem_support_entries outBits key s h).elim
     (fun heq => ⟨s.table, heq⟩) (fun heq => ⟨(key, y) :: s.table, heq⟩)
 
-private theorem foprfOnInput_inv {Param : Type} (outBits : ℕ → ℕ) (P : OPRFState Param → Prop)
+/-- Any predicate `P` on `OPRFState Param` closed under ticket increments, slot updates, and
+`evalTable` evaluation is preserved by `foprfOnInput`. -/
+theorem foprfOnInput_inv {Param : Type} (outBits : ℕ → ℕ) (P : OPRFState Param → Prop)
     (hallow : ∀ s, P s → P { s with allowed := s.allowed + 1 })
     (huse : ∀ s, P s → s.used < s.allowed → P { s with used := s.used + 1 })
     (hslot : ∀ s p r, P s → P { s with pending := p, ready := r })
@@ -471,7 +474,9 @@ private theorem foprfOnInput_inv {Param : Type} (outBits : ℕ → ℕ) (P : OPR
         simp only [hp, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at h <;>
         (rcases h with ⟨-, rfl⟩; first | exact hslot s _ none hs | exact hs)
 
-private theorem foprfOnBackdoor_inv {Param : Type} (outBits : ℕ → ℕ) (P : OPRFState Param → Prop)
+/-- Any predicate `P` on `OPRFState Param` closed under ticket consumption, slot updates, and
+`evalTable` evaluation is preserved by `foprfOnBackdoor`. -/
+theorem foprfOnBackdoor_inv {Param : Type} (outBits : ℕ → ℕ) (P : OPRFState Param → Prop)
     (huse : ∀ s, P s → s.used < s.allowed → P { s with used := s.used + 1 })
     (hslot : ∀ s p r, P s → P { s with pending := p, ready := r })
     (htab : ∀ s key y s', P s → (s.serverCorrupt = false → key.1 = none) →

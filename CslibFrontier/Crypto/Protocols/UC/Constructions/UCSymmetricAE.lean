@@ -108,10 +108,8 @@ environment `Z` unconditionally when `C.Nonempty`, and subject to
 ideal adversary/simulator `S` on `(aeIdealNetPort, control)` and every uniform strict-PPT
 environment `Z` with no additional tester restriction (`tester := fun _ _ _ => True`). -/
 @[expose] def aeTargetProfile (Q R : Type) :
-    Computational.Profile 2 AEInput AEOutput AEBackQ AEBackR Q R where
-  network := aeIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+    Computational.Profile 2 AEInput AEOutput AEBackQ AEBackR Q R :=
+  Computational.Profile.all aeIdealNetPort
 
 /-! ### Shared machine-activation evaluation helpers -/
 
