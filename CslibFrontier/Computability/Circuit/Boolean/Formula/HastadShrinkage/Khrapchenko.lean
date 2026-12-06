@@ -72,7 +72,8 @@ private theorem coordWeight_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (x 
     0 ≤ coordWeight p x := by
   cases x <;> simp [coordWeight] <;> linarith
 
-private theorem sum_coordWeight_eq_one (p : ℝ) : ∑ x : Option Bool, coordWeight p x = 1 := by
+/-- The single-coordinate `R_p` weights sum to `1`. -/
+theorem sum_coordWeight_eq_one (p : ℝ) : ∑ x : Option Bool, coordWeight p x = 1 := by
   rw [Fintype.sum_option]
   simp [coordWeight]
   ring

@@ -10,6 +10,7 @@ module
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 import CslibFrontier.Crypto.Protocols.SSP.Basic
 import CslibFrontier.Crypto.Protocols.UC.Constructions.CRSCommitment.Binding
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.HidingSteps
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Protocol
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.SimCore
 import CslibFrontier.Probability.PMF.Bind
@@ -49,6 +50,10 @@ statement is proved here, #8377):
    `Defs.lean`)**: checks `sanitizeJucCRSSimState` clamping/reduction on `d23` and proves a
    concrete non-vacuous (`PMF.pure true`) `C = {0, 1}` witness running `jucCRSProtocol` directly
    on `d23`.
+7. **Honest-committer ideal step kernel and lazy-equivocation witness (`HidingSteps.lean`)**:
+   exercises `jucSimInitHonest` and `jucIdealSimStepWithPMFs` on `d23` (`C = ∅`, `m = 2`) with
+   identical shared-randomness lazy commits, per-session openings (`rand = 2` for `false` and
+   `rand = 8` for `true`), and cross-session opening-mismatch rejection.
 -/
 
 set_option linter.privateModule false
@@ -510,5 +515,310 @@ private theorem eval_exec_corruptBoth_d23 (κ : ℕ) (z : List Bool) :
     jucFixedCRSMachineWith, fixedCRSMachineWith, StateT.run, JucCRSState.empty,
     JucCRSSlot.toPair, JucCRSSlot.ofPair, Function.update_self, h0, ↓reduceIte, hclamp,
     Machine.closeEval_map, Machine.closeEval_pure, PMF.pure_bind, PMF.pure_map, decide_true]
+
+/-! ### 7. Honest-committer `HidingSteps` kernel and lazy-equivocation witnesses on `d23` -/
+
+private noncomputable def lazyMsg23 : CRSCommitMsg :=
+  simCommitPair schnorrGroups d23 3 (2 : ZMod (schnorrGroups.order d23))
+
+private theorem lazyMsg23_len :
+    lazyMsg23.c₁.length ≤ elemLenBound schnorrGroups d23 ∧
+      lazyMsg23.c₂.length ≤ elemLenBound schnorrGroups d23 := by
+  dsimp only [lazyMsg23, simCommitPair]
+  simp only [schnorrGroups.smul_encode]
+  exact ⟨length_encode_le_elemLenBound schnorrGroups d23 _,
+    length_encode_le_elemLenBound schnorrGroups d23 _⟩
+
+private theorem sanitize_slot_lazy23 (rS : CRSSimRec)
+    (hr : rS = .waiting ∨ rS = .committed none ∨ rS = .opened) :
+    sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11
+        { simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS,
+          extracted := none } =
+      { simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS, extracted := none } := by
+  rcases hr with rfl | rfl | rfl <;>
+    simp only [sanitizeJucCRSSimSlot, Option.map_some, clampWord_of_le lazyMsg23_len.1,
+      clampWord_of_le lazyMsg23_len.2]
+
+private theorem sanitize_update_slot_d23 (j : Fin 2) (stS : JucCRSSimState 2)
+    (sl' : JucCRSSimSlot)
+    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hsl' : sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl' = sl') :
+    sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11
+        { stS with slots := Function.update stS.slots j sl' } =
+      { stS with slots := Function.update stS.slots j sl' } := by
+  have hid : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11
+      { stS with slots := Function.update stS.slots j sl' } =
+    { sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS with
+      slots := Function.update
+        (fun k => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 (stS.slots k))
+        j (sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl') } := by
+    dsimp only [sanitizeJucCRSSimState]; congr 1; funext k; by_cases hk : k = j
+    · subst hk; simp only [Function.update_self]
+    · simp only [Function.update_of_ne hk]
+  rw [hsan] at hid; rw [hid]; dsimp only; congr 1; funext k; by_cases hk : k = j
+  · subst hk; simp only [Function.update_self, hsl']
+  · simp only [Function.update_of_ne hk]; exact congrFun (congrArg JucCRSSimState.slots hsan) k
+
+private theorem runWith_party_pure_d23 {i : Fin 2} (hi : i ∉ (∅ : Finset (Fin 2)))
+    (req : SubSessionInput (Fin 2) CommitmentInput) (stS : JucCRSSimState 2)
+    (fSt : MultiSessionState 2 (Fin 2) CommitmentState)
+    {out? : Option CommitmentOutput} {cs' : CommitmentState}
+    (hstep : ((fSt.sessions req.ssid).getD .idle).stepInput 0 i req.input = (out?, cs'))
+    (k : Option CommitmentOutput → ProbOracleComp (JucCRSExecSpec 2) Bool) :
+    let f := JointStateCRSInternal.jucIdealSimStepWithPMFs schnorrGroups d23 ∅
+      (fun _ => PMF.pure (2 : ZMod (schnorrGroups.order d23)))
+    (ProbOracleComp.runWith f (queryParty i req >>= k) (stS, fSt)).map Prod.fst =
+      (ProbOracleComp.runWith f (k out?)
+        (stS, { fSt with sessions := Function.update fSt.sessions req.ssid (some cs') })).map
+        Prod.fst := by
+  intro f
+  have hf : f (.inl (i, req)) (stS, fSt) = PMF.pure (out?,
+      (stS, { fSt with sessions := Function.update fSt.sessions req.ssid (some cs') })) := by
+    simp only [f, JointStateCRSInternal.jucIdealSimStepWithPMFs, hi, ↓reduceIte, hstep]
+  rw [ProbOracleComp.runWith_bind, queryParty, ProbOracleComp.runWith_query, hf, PMF.pure_bind]
+
+private theorem runWith_slot_pure_d23 {j : Fin 2} {nq : CRSCommitNetQ}
+    {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
+    {reply : CRSCommitNetR} {sl? : Option JucCRSSimSlot} {cs' : CommitmentState}
+    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hsl? : ∀ sl, sl? = some sl →
+      sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl = sl)
+    (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
+        ((fSt.sessions j).getD .idle) =
+      PMF.pure (reply, sl?, some cs'))
+    (k : JucCRSExecSpec 2 (.inr (.inr (.inl ⟨j, nq⟩))) →
+      ProbOracleComp (JucCRSExecSpec 2) Bool) :
+    let f := JointStateCRSInternal.jucIdealSimStepWithPMFs schnorrGroups d23 ∅
+      (fun _ => PMF.pure (2 : ZMod (schnorrGroups.order d23)))
+    (ProbOracleComp.runWith f (queryAdv (.inr (.inl ⟨j, nq⟩)) >>= k) (stS, fSt)).map Prod.fst =
+      (ProbOracleComp.runWith f (k (.inr (.inl reply)))
+        (Option.elim sl? stS fun sl' => { stS with slots := Function.update stS.slots j sl' },
+          { fSt with sessions := Function.update fSt.sessions j (some cs') })).map Prod.fst := by
+  intro f
+  have hsan' : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23)
+      (schnorrGroups.order d23) stS = stS := hsan
+  have hf : f (.inr (.inr (.inl ⟨j, nq⟩))) (stS, fSt) =
+      PMF.pure (.inr (.inl reply),
+        (Option.elim sl? stS fun sl' => { stS with slots := Function.update stS.slots j sl' },
+          { fSt with sessions := Function.update fSt.sessions j (some cs') })) := by
+    dsimp only [f, JointStateCRSInternal.jucIdealSimStepWithPMFs]
+    rw [hsan', hnet, PMF.pure_map]
+    rcases sl? with _ | sl'
+    · simp only [JointStateCRSInternal.applySlotUpd, Option.elim, order_d23, hsan]
+    · simp only [JointStateCRSInternal.applySlotUpd, Option.elim, order_d23,
+        sanitize_update_slot_d23 j stS _ hsan (hsl? _ rfl)]
+  rw [ProbOracleComp.runWith_bind, queryAdv, ProbOracleComp.runWith_query, hf, PMF.pure_bind]
+
+private theorem runWith_slot_upd_d23 {j : Fin 2} {nq : CRSCommitNetQ}
+    {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
+    {reply : CRSCommitNetR} {sl' : JucCRSSimSlot} {cs' : CommitmentState}
+    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hsl' : sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 sl' = sl')
+    (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
+        ((fSt.sessions j).getD .idle) =
+      PMF.pure (reply, some sl', some cs'))
+    (k : JucCRSExecSpec 2 (.inr (.inr (.inl ⟨j, nq⟩))) →
+      ProbOracleComp (JucCRSExecSpec 2) Bool) :
+    let f := JointStateCRSInternal.jucIdealSimStepWithPMFs schnorrGroups d23 ∅
+      (fun _ => PMF.pure (2 : ZMod (schnorrGroups.order d23)))
+    (ProbOracleComp.runWith f (queryAdv (.inr (.inl ⟨j, nq⟩)) >>= k) (stS, fSt)).map Prod.fst =
+      (ProbOracleComp.runWith f (k (.inr (.inl reply)))
+        ({ stS with slots := Function.update stS.slots j sl' },
+          { fSt with sessions := Function.update fSt.sessions j (some cs') })).map Prod.fst :=
+  runWith_slot_pure_d23 hsan (fun _ h => Option.some.inj h ▸ hsl') hnet k
+
+private theorem runWith_slot_keep_d23 {j : Fin 2} {nq : CRSCommitNetQ}
+    {stS : JucCRSSimState 2} {fSt : MultiSessionState 2 (Fin 2) CommitmentState}
+    {reply : CRSCommitNetR} {cs' : CommitmentState}
+    (hsan : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 stS = stS)
+    (hnet : JointStateCRSInternal.jucIdealSlotNet schnorrGroups d23 ∅
+        (PMF.pure (2 : ZMod (schnorrGroups.order d23))) stS.x stS.s nq (stS.slots j)
+        ((fSt.sessions j).getD .idle) =
+      PMF.pure (reply, none, some cs'))
+    (k : JucCRSExecSpec 2 (.inr (.inr (.inl ⟨j, nq⟩))) →
+      ProbOracleComp (JucCRSExecSpec 2) Bool) :
+    let f := JointStateCRSInternal.jucIdealSimStepWithPMFs schnorrGroups d23 ∅
+      (fun _ => PMF.pure (2 : ZMod (schnorrGroups.order d23)))
+    (ProbOracleComp.runWith f (queryAdv (.inr (.inl ⟨j, nq⟩)) >>= k) (stS, fSt)).map Prod.fst =
+      (ProbOracleComp.runWith f (k (.inr (.inl reply)))
+        (stS, { fSt with sessions := Function.update fSt.sessions j (some cs') })).map Prod.fst :=
+  runWith_slot_pure_d23 hsan (fun _ h => by cases h) hnet k
+
+private def lazyOpenProg23 (c0 c1 : CRSCommitMsg) : ProbOracleComp (JucCRSExecSpec 2) Bool := do
+  let _ ← queryParty (0 : Fin 2) ⟨(0 : Fin 2), .openCom⟩
+  let rO0 ← queryAdv (.inr (.inl ⟨(0 : Fin 2), .readOpen⟩))
+  let _ ← queryAdv (.inr (.inl ⟨(0 : Fin 2), .deliverOpen { bit := false, rand := 2 }⟩))
+  let q0 ← queryParty (1 : Fin 2) ⟨(0 : Fin 2), .query⟩
+  let _ ← queryParty (0 : Fin 2) ⟨(1 : Fin 2), .openCom⟩
+  let rO1 ← queryAdv (.inr (.inl ⟨(1 : Fin 2), .readOpen⟩))
+  let _ ← queryAdv (.inr (.inl ⟨(1 : Fin 2), .deliverOpen { bit := false, rand := 2 }⟩))
+  let q1M ← queryParty (1 : Fin 2) ⟨(1 : Fin 2), .query⟩
+  let _ ← queryAdv (.inr (.inl ⟨(1 : Fin 2), .deliverOpen { bit := true, rand := 8 }⟩))
+  let q1E ← queryParty (1 : Fin 2) ⟨(1 : Fin 2), .query⟩
+  return decide (c0 = c1 ∧ rO0 = .inr (.inl (.openMsg (some { bit := false, rand := 2 }))) ∧
+    q0 = some (.opened false) ∧ rO1 = .inr (.inl (.openMsg (some { bit := true, rand := 8 }))) ∧
+    q1M = some .receipt ∧ q1E = some (.opened true))
+
+private def lazyEquivProg23 : ProbOracleComp (JucCRSExecSpec 2) Bool := do
+  let _ ← queryParty (0 : Fin 2) ⟨(0 : Fin 2), .commit false⟩
+  let _ ← queryParty (0 : Fin 2) ⟨(1 : Fin 2), .commit true⟩
+  let rC0 ← queryAdv (.inr (.inl ⟨(0 : Fin 2), .readCommit⟩))
+  let rC1 ← queryAdv (.inr (.inl ⟨(1 : Fin 2), .readCommit⟩))
+  match rC0, rC1 with
+  | .inr (.inl (.commitMsg (some c0))), .inr (.inl (.commitMsg (some c1))) => do
+    let _ ← queryAdv (.inr (.inl ⟨(0 : Fin 2), .deliverCommit c0⟩))
+    let _ ← queryAdv (.inr (.inl ⟨(1 : Fin 2), .deliverCommit c1⟩))
+    lazyOpenProg23 c0 c1
+  | _, _ => return false
+
+private theorem lazyEquiv_commitPhase_d23 (κ : ℕ)
+    (k : CRSCommitMsg → CRSCommitMsg → ProbOracleComp (JucCRSExecSpec 2) Bool) :
+    let st0 :=
+      JointStateCRSInternal.jucSimInitHonest schnorrGroups d23 2 (3 : ZMod 11) (5 : ZMod 11)
+    let fSt0 : MultiSessionState 2 (Fin 2) CommitmentState :=
+      { secParam := κ, corrupted := ∅, sessions := fun _ => none }
+    let step := JointStateCRSInternal.jucIdealSimStepWithPMFs schnorrGroups d23 ∅
+      (fun _ => PMF.pure (2 : ZMod (schnorrGroups.order d23)))
+    let mkSlot := fun rS : CRSSimRec =>
+      ({ simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS,
+         extracted := none } : JucCRSSimSlot)
+    let st4 := { st0 with
+      slots := Function.update (Function.update st0.slots 0 (mkSlot (.committed none))) 1
+        (mkSlot (.committed none)) }
+    let fSt4 := { fSt0 with
+      sessions := Function.update (Function.update fSt0.sessions 0
+        (some (.active false { recDelivered := true }))) 1
+        (some (.active true { recDelivered := true })) }
+    let prog : ProbOracleComp (JucCRSExecSpec 2) Bool := do
+      let _ ← queryParty (0 : Fin 2) ⟨(0 : Fin 2), .commit false⟩
+      let _ ← queryParty (0 : Fin 2) ⟨(1 : Fin 2), .commit true⟩
+      let rC0 ← queryAdv (.inr (.inl ⟨(0 : Fin 2), .readCommit⟩))
+      let rC1 ← queryAdv (.inr (.inl ⟨(1 : Fin 2), .readCommit⟩))
+      match rC0, rC1 with
+      | .inr (.inl (.commitMsg (some c0))), .inr (.inl (.commitMsg (some c1))) => do
+        let _ ← queryAdv (.inr (.inl ⟨(0 : Fin 2), .deliverCommit c0⟩))
+        let _ ← queryAdv (.inr (.inl ⟨(1 : Fin 2), .deliverCommit c1⟩))
+        k c0 c1
+      | _, _ => return false
+    (ProbOracleComp.runWith step prog (st0, fSt0)).map Prod.fst =
+      (ProbOracleComp.runWith step (k lazyMsg23 lazyMsg23) (st4, fSt4)).map Prod.fst := by
+  intro st0 fSt0 step mkSlot st4 fSt4 prog
+  have h0e : (0 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty 0
+  have h1e : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty 1
+  have h01 : (0 : Fin 2) ≠ 1 := by decide
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have h2 : (2 : ZMod (schnorrGroups.order d23)).val = 2 := by decide
+  have hx0 : st0.x = 3 := show (3 : ZMod (schnorrGroups.order d23)).val = 3 from by decide
+  have hslots0 : ∀ j : Fin 2, st0.slots j = {} := fun _ => rfl
+  have hcEnc : ∀ g, clampWord (elemLenBound schnorrGroups d23) (schnorrGroups.encode d23 g) =
+      schnorrGroups.encode d23 g :=
+    fun g => clampWord_of_le (length_encode_le_elemLenBound schnorrGroups d23 g)
+  have hsan0 : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 st0 = st0 := by
+    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 {}) =
+        fun _ => ({} : JucCRSSimSlot) := funext fun _ => rfl
+    simp only [sanitizeJucCRSSimState, st0, JointStateCRSInternal.jucSimInitHonest, crsOfExponents,
+      hcEnc, hs, order_d23]
+    rfl
+  have hsan1s := sanitize_slot_lazy23 .waiting (.inl rfl)
+  have hsan2s := sanitize_slot_lazy23 (.committed none) (.inr (.inl rfl))
+  have hsan1 := sanitize_update_slot_d23 0 st0 (mkSlot .waiting) hsan0 hsan1s
+  have hsan2 := sanitize_update_slot_d23 1 _ (mkSlot .waiting) hsan1 hsan1s
+  have hsan3 := sanitize_update_slot_d23 0 _ (mkSlot (.committed none)) hsan2 hsan2s
+  dsimp only [prog]
+  rw [runWith_party_pure_d23 h0e ⟨0, .commit false⟩ st0 fSt0 (by
+      simp only [fSt0, Option.getD_none, ValComState.stepInput, ValComState.committed, ↓reduceIte];
+      rfl),
+    runWith_party_pure_d23 h0e ⟨1, .commit true⟩ _ _ (by
+      simp only [fSt0, Function.update_of_ne h10, Option.getD_none, ValComState.stepInput,
+        ValComState.committed, ↓reduceIte]; rfl),
+    runWith_slot_upd_d23 hsan0 hsan1s (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, hx0, hslots0, Function.update_of_ne h01,
+        Function.update_self, Option.getD_some, PMF.pure_map, h2]; rfl),
+    runWith_slot_upd_d23 hsan1 hsan1s (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, hx0, hslots0, Function.update_of_ne h10,
+        Function.update_self, Option.getD_some, PMF.pure_map, h2]; rfl),
+    runWith_slot_upd_d23 hsan2 hsan2s (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, h1e, Function.update_of_ne h01,
+        Function.update_self, Option.getD_some, ValComState.applyDeliverCommit, ↓reduceIte]; rfl),
+    runWith_slot_upd_d23 hsan3 hsan2s (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, h1e, Function.update_of_ne h10,
+        Function.update_self, Option.getD_some, ValComState.applyDeliverCommit, ↓reduceIte]; rfl)]
+  dsimp only [st4, fSt4, step, mkSlot, lazyMsg23]
+  simp only [Function.update_idem, Function.update_comm h10]
+
+private theorem jucIdealSimStep_lazyEquiv_d23 (κ : ℕ) :
+    let st0 :=
+      JointStateCRSInternal.jucSimInitHonest schnorrGroups d23 2 (3 : ZMod 11) (5 : ZMod 11)
+    let fSt0 : MultiSessionState 2 (Fin 2) CommitmentState :=
+      { secParam := κ, corrupted := ∅, sessions := fun _ => none }
+    let step := JointStateCRSInternal.jucIdealSimStepWithPMFs schnorrGroups d23 ∅
+      (fun _ => PMF.pure (2 : ZMod (schnorrGroups.order d23)))
+    (ProbOracleComp.runWith step lazyEquivProg23 (st0, fSt0)).map Prod.fst = PMF.pure true := by
+  intro st0 fSt0 step
+  have h0e : (0 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty 0
+  have h1e : (1 : Fin 2) ∉ (∅ : Finset (Fin 2)) := Finset.notMem_empty 1
+  have h01 : (0 : Fin 2) ≠ 1 := by decide
+  have h10 : (1 : Fin 2) ≠ 0 := by decide
+  have hs0 : st0.s = 5 := show (5 : ZMod (schnorrGroups.order d23)).val = 5 from by decide
+  have h8 : (2 + schnorrGroups.order d23 - 5) % schnorrGroups.order d23 = 8 := by decide
+  have hcEnc : ∀ g, clampWord (elemLenBound schnorrGroups d23) (schnorrGroups.encode d23 g) =
+      schnorrGroups.encode d23 g :=
+    fun g => clampWord_of_le (length_encode_le_elemLenBound schnorrGroups d23 g)
+  have hsan0 : sanitizeJucCRSSimState (elemLenBound schnorrGroups d23) 11 st0 = st0 := by
+    have hs : (fun _ : Fin 2 => sanitizeJucCRSSimSlot (elemLenBound schnorrGroups d23) 11 {}) =
+        fun _ => ({} : JucCRSSimSlot) := funext fun _ => rfl
+    simp only [sanitizeJucCRSSimState, st0, JointStateCRSInternal.jucSimInitHonest, crsOfExponents,
+      hcEnc, hs, order_d23]
+    rfl
+  let mkSlot := fun rS : CRSSimRec =>
+    ({ simCommit := some { msg := lazyMsg23, rand := 2 }, recState := rS,
+       extracted := none } : JucCRSSimSlot)
+  have hsan1s := sanitize_slot_lazy23 .waiting (.inl rfl)
+  have hsan2s := sanitize_slot_lazy23 (.committed none) (.inr (.inl rfl))
+  have hsan3s := sanitize_slot_lazy23 .opened (.inr (.inr rfl))
+  have hsan1 := sanitize_update_slot_d23 0 st0 (mkSlot .waiting) hsan0 hsan1s
+  have hsan2 := sanitize_update_slot_d23 1 _ (mkSlot .waiting) hsan1 hsan1s
+  have hsan3 := sanitize_update_slot_d23 0 _ (mkSlot (.committed none)) hsan2 hsan2s
+  have hsan4 := sanitize_update_slot_d23 1 _ (mkSlot (.committed none)) hsan3 hsan2s
+  dsimp only [lazyEquivProg23]
+  rw [lazyEquiv_commitPhase_d23 κ lazyOpenProg23]
+  dsimp only [lazyOpenProg23]
+  simp only [Function.update_idem, Function.update_comm h10] at hsan4
+  have hsan5 := sanitize_update_slot_d23 0 _ (mkSlot .opened) hsan4 hsan3s
+  rw [runWith_party_pure_d23 h0e ⟨0, .openCom⟩ _ _ (by
+      simp only [Function.update_of_ne h01, Function.update_self, Option.getD_some,
+        ValComState.stepInput, ValComState.applyOpen, ↓reduceIte]; rfl),
+    runWith_slot_keep_d23 hsan4 (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, Function.update_of_ne h01,
+        Function.update_self, Option.getD_some, ↓reduceIte, Bool.false_eq_true]; rfl),
+    runWith_slot_upd_d23 hsan4 hsan3s (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, h1e, Function.update_of_ne h01,
+        Function.update_self, Option.getD_some, ValComState.stepBackdoor,
+        ValComState.applyDeliverOpen, Bool.and_self, ↓reduceIte]; rfl),
+    runWith_party_pure_d23 h1e ⟨0, .query⟩ _ _ (by
+      simp only [Function.update_self, Option.getD_some, ValComState.stepInput,
+        ValComState.receiverView, h10, ↓reduceIte]; rfl),
+    runWith_party_pure_d23 h0e ⟨1, .openCom⟩ _ _ (by
+      simp only [Function.update_of_ne h10, Function.update_self, Option.getD_some,
+        ValComState.stepInput, ValComState.applyOpen, ↓reduceIte]; rfl),
+    runWith_slot_keep_d23 hsan5 (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, hs0, order_d23, Function.update_of_ne h10,
+        Function.update_self, Option.getD_some, ↓reduceIte]; rfl),
+    runWith_slot_keep_d23 hsan5 (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, hs0, order_d23, h1e,
+        Function.update_of_ne h10, Function.update_self, Option.getD_some, ↓reduceIte]; rfl),
+    runWith_party_pure_d23 h1e ⟨1, .query⟩ _ _ (by
+      simp only [Function.update_self, Option.getD_some, ValComState.stepInput,
+        ValComState.receiverView, h10, Bool.false_eq_true, ↓reduceIte]; rfl),
+    runWith_slot_upd_d23 hsan5 hsan3s (by
+      simp only [JointStateCRSInternal.jucIdealSlotNet, hs0, order_d23, h1e,
+        Function.update_of_ne h10, Function.update_self, Option.getD_some,
+        ValComState.stepBackdoor, ValComState.applyDeliverOpen, Bool.and_self, ↓reduceIte]; rfl),
+    runWith_party_pure_d23 h1e ⟨1, .query⟩ _ _ (by
+      simp only [Function.update_self, Option.getD_some, ValComState.stepInput,
+        ValComState.receiverView, h10, ↓reduceIte]; rfl)]
+  simp only [ProbOracleComp.runWith_pure, PMF.pure_map, and_self, decide_true]
 
 end CslibFrontierTests.Crypto.UCJointStateCRS
