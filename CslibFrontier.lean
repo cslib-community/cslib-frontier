@@ -2861,6 +2861,7 @@ public import CslibFrontier.Crypto.Protocols.UOV.Games
 public import CslibFrontier.Computability.Complexity.Fagin.SAT
 public import CslibFrontier.Computability.Complexity.Problems.SharpTwoSAT
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFive.CircuitRank
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded.AverageSensitivity
 public import CslibFrontier.Crypto.Protocols.SecretSharing.TompaWoll.Concrete
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.TM0Restrict
 public import CslibFrontier.GameTheory.Polymatrix.Correlation
@@ -4804,6 +4805,7 @@ public import CslibFrontier.DataStructure.StateTransition.Impl
 public import CslibFrontier.Algorithms.Lean.Query.Submodular.MatroidGreedy
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.MultiPass
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedTruncExec
+public import CslibFrontier.Computability.Circuit.Boolean.PippengerFischer
 public import CslibFrontier.Computability.Complexity.CookLevin.Completeness
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Computability.Interactive.GKR.DelegatedMessages
