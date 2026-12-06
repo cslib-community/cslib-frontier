@@ -38,7 +38,7 @@ register_result "krajicek-cutting-planes-clique-colouring" where
     of inequalities and its k(π); the bound M is on the absolute values of the coefficients of \
     the variables in every line (the constant terms are not bounded, so the hypothesis is weaker \
     than the source's). The headline states the source's bound with explicit constants: there are \
-    c > 0 and n₀ such that for n ≥ n₀ and M ≥ 1, 2^(⌊n^(1/4)⌋/c) ≤ M^(c log₂ n) · (number of \
+    c > 0 and n₀ such that for n ≥ n₀, 2^(⌊n^(1/4)⌋/c) ≤ M^(c log₂ n) · (number of \
     lines), which is 2^Ω(n^(1/4)) / M^O(log n); and for M ≤ 2^⌊n^(1/8)⌋, 2^(⌊n^(1/4)⌋/c) ≤ \
     number of lines, the source's \"in particular\" for M ≤ 2^(n^ε) taken at ε = 1/8 (the source \
     says only \"sufficiently small\"; the bound then holds for every ε ≤ 1/8). It is proved for \

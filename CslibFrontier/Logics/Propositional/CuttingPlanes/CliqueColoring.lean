@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
+public import CslibFrontier.Logics.Propositional.CuttingPlanes
 public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
+import CslibFrontier.Foundations.Data.Nat.Log
+import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
 
 /-!
 # Cutting planes lower bounds for clique–colouring formulas
@@ -38,8 +40,7 @@ absorbed into `2 ^ (n^{1/4} / 16)` for large `n`. This gives
 [Krajíček, Corollary 7.3(2)][Krajicek1997] as stated: with `ξ = ⌈√n⌉` and `ω = ξ + 1`, at least
 `2 ^ Ω(n^{1/4}) / M ^ O(log n)` inequalities, and `2 ^ Ω(n^{1/4})` for `M ≤ 2 ^ ⌊n ^ (1 / 8)⌋`
 (`Cslib.Logic.PL.CuttingPlanes.IsProof.exists_two_pow_le_pow_mul_length_ceil_sqrt`). It is proved
-for every `k` with `⌊√n⌋ < k ≤ ⌊√n⌋ + 2`, which contains `ω = ⌈√n⌉ + 1`
-(`Cslib.Logic.PL.CuttingPlanes.ceil_sqrt_succ_mem`).
+for every `k` with `⌊√n⌋ < k ≤ ⌊√n⌋ + 2`, which contains `ω = ⌈√n⌉ + 1`.
 
 ## Main results
 
@@ -117,6 +118,75 @@ private theorem Clause.coeff_toIneq_nonneg [DecidableEq V] {c : Clause V} {v : V
 
 end Translation
 
+/-! ### Every inequality of the formula has a variable -/
+
+section NonzeroCoefficient
+
+variable {V : Type*}
+
+/-- A variable that occurs in a clause with one sign only has a nonzero coefficient in the
+inequality of the clause. -/
+private theorem Clause.coeff_toIneq_ne_zero [DecidableEq V] {c : Clause V} {v : V} {b : Bool}
+    (hb : (v, b) ∈ c) (h : (v, !b) ∉ c) : c.toIneq.coeff v ≠ 0 := by
+  simp only [Clause.toIneq, Ineq.coeff_add, Ineq.coeff_contra, Ineq.coeff_sum, zero_add,
+    Finsupp.finsetSum_apply]
+  rw [Finset.sum_eq_single (v, b)]
+  · cases b <;> simp [Literal.toIneq]
+  · rintro ⟨w, b'⟩ hl hne
+    have hl' := List.mem_toFinset.1 hl
+    by_cases hw : w = v
+    · subst hw
+      have hb' : b' = !b := by cases b <;> cases b' <;> simp_all
+      exact absurd (hb' ▸ hl') h
+    · cases b' <;> simp [Literal.toIneq, hw]
+  · exact fun hn => absurd (List.mem_toFinset.2 hb) hn
+
+variable {n k r : ℕ}
+
+/-- The inequality of every clause of the clique formula has a variable with a nonzero
+coefficient. -/
+private theorem CNF.exists_coeff_toIneq_ne_zero_clique (hn : 0 < n)
+    {c : Clause (Fin (edgeCount n) ⊕ Fin k × Fin n)} (hc : c ∈ CNF.clique n k) :
+    ∃ w, c.toIneq.coeff w ≠ 0 := by
+  rcases CNF.mem_clique.1 hc with ⟨u, rfl⟩ | ⟨u, u', -, i, rfl⟩ | ⟨u, u', -, i, j, hij, rfl⟩
+  · exact ⟨_, Clause.coeff_toIneq_ne_zero (b := true) (v := .inr (u, ⟨0, hn⟩))
+      (by simp [CNF.cliqueMemberClause]) (by simp [CNF.cliqueMemberClause])⟩
+  · exact ⟨_, Clause.coeff_toIneq_ne_zero (b := false) (v := .inr (u, i))
+      (by simp [CNF.cliqueDistinctClause]) (by simp [CNF.cliqueDistinctClause])⟩
+  · exact ⟨_, Clause.coeff_toIneq_ne_zero (b := false) (v := .inr (u, i))
+      (by simp [CNF.cliqueEdgeClause]) (by simp [CNF.cliqueEdgeClause])⟩
+
+/-- The inequality of every clause of the colouring formula has a variable with a nonzero
+coefficient. -/
+private theorem CNF.exists_coeff_toIneq_ne_zero_coloring (hr : 0 < r)
+    {c : Clause (Fin (edgeCount n) ⊕ Fin n × Fin r)} (hc : c ∈ CNF.coloring n r) :
+    ∃ w, c.toIneq.coeff w ≠ 0 := by
+  rcases CNF.mem_coloring.1 hc with ⟨i, rfl⟩ | ⟨i, a, b, -, rfl⟩ | ⟨a, i, j, hij, rfl⟩
+  · exact ⟨_, Clause.coeff_toIneq_ne_zero (b := true) (v := .inr (i, ⟨0, hr⟩))
+      (by simp [CNF.colorVertexClause]) (by simp [CNF.colorVertexClause])⟩
+  · exact ⟨_, Clause.coeff_toIneq_ne_zero (b := false) (v := .inr (i, a))
+      (by simp [CNF.colorUniqueClause]) (by simp [CNF.colorUniqueClause])⟩
+  · exact ⟨_, Clause.coeff_toIneq_ne_zero (b := false) (v := .inr (i, a))
+      (by simp [CNF.colorEdgeClause]) (by simp [CNF.colorEdgeClause])⟩
+
+/-- For `0 < n` and `0 < r`, every inequality of the clique–colouring formula has a variable with
+a nonzero coefficient. -/
+private theorem CNF.exists_coeff_ne_zero_cliqueColoring (hn : 0 < n) (hr : 0 < r)
+    {I : Ineq (Fin (edgeCount n) ⊕ (Fin k × Fin n ⊕ Fin n × Fin r))}
+    (hI : I ∈ (CNF.cliqueColoring n k r).toIneqs) : ∃ w, I.coeff w ≠ 0 := by
+  rw [CNF.cliqueColoring, CNF.toIneqs_appendShared] at hI
+  rcases hI with ⟨_, ⟨c, hc, rfl⟩, rfl⟩ | ⟨_, ⟨c, hc, rfl⟩, rfl⟩
+  · obtain ⟨w, hw⟩ := CNF.exists_coeff_toIneq_ne_zero_clique hn hc
+    exact ⟨Sum.map id Sum.inl w, by
+      rwa [Ineq.coeff_relabel_apply (Sum.map_injective.2 ⟨Function.injective_id,
+        Sum.inl_injective⟩)]⟩
+  · obtain ⟨w, hw⟩ := CNF.exists_coeff_toIneq_ne_zero_coloring hr hc
+    exact ⟨Sum.map id Sum.inr w, by
+      rwa [Ineq.coeff_relabel_apply (Sum.map_injective.2 ⟨Function.injective_id,
+        Sum.inr_injective⟩)]⟩
+
+end NonzeroCoefficient
+
 /-! ### Monotone interpolation for the clique–colouring formula -/
 
 namespace CuttingPlanes
@@ -150,6 +220,43 @@ theorem IsProof.exists_separates_cliqueColoring
   · obtain ⟨z, hz⟩ := (CNF.exists_eval_coloring_iff x).2 hx
     exact hV x z fun E hE => (CNF.holds_toIneqs_iff _ _).2 hz E hE
 
+/-! ### The coefficient bound is positive -/
+
+/-- A cutting planes proof from inequalities that each have a nonzero coefficient, all of whose
+lines have only zero coefficients, is empty: the first line is a hypothesis or a box axiom. -/
+private theorem IsProof.eq_nil_of_coeff_eq_zero {V : Type*} {Γ : Set (Ineq V)}
+    (hΓ : ∀ I ∈ Γ, ∃ w, I.coeff w ≠ 0) {ls : List (Ineq V)} (h : IsProof Γ ls) :
+    (∀ I ∈ ls, ∀ w, I.coeff w = 0) → ls = [] := by
+  induction h with
+  | nil => exact fun _ => rfl
+  | hyp _ hI _ =>
+    exact fun h0 => absurd (h0 _ List.mem_cons_self _) (hΓ _ hI).choose_spec
+  | nonneg _ v _ => exact fun h0 => by simpa using h0 _ List.mem_cons_self v
+  | leOne _ v _ => exact fun h0 => by simpa using h0 _ List.mem_cons_self v
+  | add _ hI _ ih =>
+    exact fun h0 => by
+      simp [ih fun K hK => h0 K (List.mem_cons_of_mem _ hK)] at hI
+  | smul _ _ _ hI ih =>
+    exact fun h0 => by
+      simp [ih fun K hK => h0 K (List.mem_cons_of_mem _ hK)] at hI
+  | div _ _ _ _ hI ih =>
+    exact fun h0 => by
+      simp [ih fun K hK => h0 K (List.mem_cons_of_mem _ hK)] at hI
+
+/-- A cutting planes refutation of the clique–colouring formula, for `0 < n` and `0 < r`, has a
+line with a nonzero coefficient, so its coefficients are not all bounded by `0`. -/
+private theorem IsProof.one_le_of_cliqueColoring (hn : 0 < n) (hr : 0 < r)
+    {ls : List (Ineq (Fin (edgeCount n) ⊕ (Fin k × Fin n ⊕ Fin n × Fin r)))} {M : ℕ}
+    (h : IsProof (CNF.cliqueColoring n k r).toIneqs ls) (hc : Ineq.contra ∈ ls)
+    (hM : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) : 1 ≤ M := by
+  by_contra hM1
+  have h0 : ∀ I ∈ ls, ∀ w, I.coeff w = 0 := fun I hI w => by
+    have := hM I hI w
+    rwa [show M = 0 by omega, Nat.cast_zero, abs_nonpos_iff] at this
+  have hls := h.eq_nil_of_coeff_eq_zero
+    (fun _ hI => CNF.exists_coeff_ne_zero_cliqueColoring hn hr hI) h0
+  simp [hls] at hc
+
 /-! ### The lower bound -/
 
 /-- With `n ≥ 2 ^ 40` and `⌊√n⌋ < k ≤ ⌊√n⌋ + 2`, every clique has fewer than `n.choose 2 / n`
@@ -165,18 +272,6 @@ private theorem mul_le_edgeCount (hn : 2 ^ 40 ≤ n) (hk' : k ≤ n.sqrt + 2) :
   refine (Nat.le_div_iff_mul_le (by norm_num)).2 ?_
   calc k * n * 2 = n * (2 * k) := by ring
     _ ≤ n * (n - 1) := Nat.mul_le_mul_left n h3
-
-/-- `2 ^ ⌈log₂ y⌉ ≤ 2 y` for `y ≥ 1`. -/
-private theorem two_pow_clog_le {y : ℕ} (hy : 1 ≤ y) : 2 ^ Nat.clog 2 y ≤ 2 * y := by
-  rcases Nat.lt_or_ge 1 y with h1 | h1
-  · have h2 := Nat.pow_pred_clog_lt_self 2 h1
-    have h3 : 0 < Nat.clog 2 y := Nat.clog_pos (by norm_num) h1
-    have h4 : 2 ^ Nat.clog 2 y = 2 * 2 ^ (Nat.clog 2 y).pred := by
-      conv_lhs => rw [← Nat.succ_pred_eq_of_pos h3]
-      exact pow_succ' 2 _
-    omega
-  · obtain rfl : y = 1 := by omega
-    simp
 
 /-- The arithmetic of the size bound: `(L P + 1) (2 P) ≤ 4 P² L` for `L, P ≥ 1`. -/
 private theorem size_bound_le {L P : ℕ} (hL : 1 ≤ L) (hP : 1 ≤ P) :
@@ -235,7 +330,7 @@ theorem IsProof.two_pow_lt_pow_mul_length_of_sqrt_lt
   refine (h.two_pow_lt_mul_length_of_sqrt_lt hn hk hk' hc hM).trans_le
     (Nat.mul_le_mul_right _ ?_)
   have hbase : 2 ^ (Nat.clog 2 (2 * M * edgeCount n + 1) + 1) ≤ 4 * (2 * M * edgeCount n + 1) := by
-    have := two_pow_clog_le (y := 2 * M * edgeCount n + 1) (Nat.succ_pos _)
+    have := Nat.pow_clog_le_mul Nat.one_lt_two (Nat.add_one_ne_zero (2 * M * edgeCount n))
     rw [pow_succ]
     omega
   calc 2 ^ (4 * (Nat.clog 2 (edgeCount n) * (Nat.clog 2 (2 * M * edgeCount n + 1) + 1)) + 2)
@@ -378,8 +473,6 @@ private theorem two_pow_div_sixteen_le {n k M : ℕ}
     2 ^ (n.sqrt.sqrt / 16) ≤ M ^ (16 * Nat.log 2 n) * ls.length := by
   have h1 := h.two_pow_lt_pow_mul_length_of_sqrt_lt (le_trans (by norm_num) hn) hk hk' hc hMls
   have h2 := four_mul_pow_mul_le (edgeCount_eq_choose n) hn hM
-  have hQ : 0 < 4 * (4 * (2 * M * edgeCount n + 1)) ^ (4 * Nat.clog 2 (edgeCount n)) := by
-    positivity
   have hP : 0 < M ^ (16 * Nat.log 2 n) := Nat.pow_pos hM
   refine Nat.le_of_lt (Nat.lt_of_mul_lt_mul_left (a := 4 * (4 * (2 * M * edgeCount n + 1)) ^
     (4 * Nat.clog 2 (edgeCount n))) ?_)
@@ -396,8 +489,9 @@ and every `k` with `⌊√n⌋ < k ≤ ⌊√n⌋ + 2`, every cutting planes ref
 `Clique_{n,k} ∧ Color_{n,k-1}` all of whose coefficients are at most `M` in absolute value
 satisfies:
 
-* if `M ≥ 1`, then `2 ^ (⌊n ^ (1 / 4)⌋ / c) ≤ M ^ (c log₂ n) · |ls|`, that is, `ls` has at least
-  `2 ^ Ω(n^{1/4}) / M ^ O(log n)` inequalities;
+* `2 ^ (⌊n ^ (1 / 4)⌋ / c) ≤ M ^ (c log₂ n) · |ls|`, that is, `ls` has at least
+  `2 ^ Ω(n^{1/4}) / M ^ O(log n)` inequalities (`M ≥ 1` always holds, since a line of the formula
+  or a box axiom has a nonzero coefficient);
 * if `M ≤ 2 ^ ⌊n ^ (1 / 8)⌋`, then `2 ^ (⌊n ^ (1 / 4)⌋ / c) ≤ |ls|`, so `ls` has at least
   `2 ^ Ω(n^{1/4})` inequalities. -/
 theorem IsProof.exists_two_pow_le_pow_mul_length :
@@ -405,28 +499,27 @@ theorem IsProof.exists_two_pow_le_pow_mul_length :
       ∀ {M : ℕ} {ls : List (Ineq (Fin (edgeCount n) ⊕ (Fin k × Fin n ⊕ Fin n × Fin (k - 1))))},
         IsProof (CNF.cliqueColoring n k (k - 1)).toIneqs ls → Ineq.contra ∈ ls →
         (∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) →
-          (1 ≤ M → 2 ^ (n.sqrt.sqrt / c) ≤ M ^ (c * Nat.log 2 n) * ls.length) ∧
+          2 ^ (n.sqrt.sqrt / c) ≤ M ^ (c * Nat.log 2 n) * ls.length ∧
           (M ≤ 2 ^ n.sqrt.sqrt.sqrt → 2 ^ (n.sqrt.sqrt / c) ≤ ls.length) := by
   refine ⟨32, 2 ^ 136, by norm_num, ?_⟩
   intro n hn k hk hk' M ls h hc hMls
   have hn80 : 2 ^ 80 ≤ n := le_trans (by norm_num) hn
-  refine ⟨fun hM => ?_, fun hM => ?_⟩
+  have hs : 1 ≤ n.sqrt := Nat.le_sqrt.2 (le_trans (by norm_num) hn80)
+  have hM : 1 ≤ M := h.one_le_of_cliqueColoring (by omega) (by omega) hc hMls
+  refine ⟨?_, fun hM2 => ?_⟩
   · calc 2 ^ (n.sqrt.sqrt / 32) ≤ 2 ^ (n.sqrt.sqrt / 16) :=
           Nat.pow_le_pow_right (by norm_num) (by omega)
       _ ≤ M ^ (16 * Nat.log 2 n) * ls.length := two_pow_div_sixteen_le hn80 hk hk' hM h hc hMls
       _ ≤ M ^ (32 * Nat.log 2 n) * ls.length :=
           Nat.mul_le_mul_right _ (Nat.pow_le_pow_right hM (by omega))
-  · have hM' : max M 1 ≤ 2 ^ n.sqrt.sqrt.sqrt := max_le hM Nat.one_le_two_pow
-    have hMls' : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ (max M 1 : ℕ) := fun I hI w =>
-      (hMls I hI w).trans (by exact_mod_cast le_max_left M 1)
-    have h1 := two_pow_div_sixteen_le hn80 hk hk' (le_max_right M 1) h hc hMls'
-    have h2 := pow_mul_two_pow_div_le hn hM'
-    have hP : 0 < (max M 1) ^ (16 * Nat.log 2 n) := Nat.pow_pos (le_max_right M 1)
-    refine Nat.le_of_mul_le_mul_left (c := (max M 1) ^ (16 * Nat.log 2 n)) ?_ hP
+  · have h1 := two_pow_div_sixteen_le hn80 hk hk' hM h hc hMls
+    have h2 := pow_mul_two_pow_div_le hn hM2
+    have hP : 0 < M ^ (16 * Nat.log 2 n) := Nat.pow_pos hM
+    refine Nat.le_of_mul_le_mul_left (c := M ^ (16 * Nat.log 2 n)) ?_ hP
     exact h2.trans h1
 
-/-- **`⌈√n⌉ + 1` is in the range of the bound**: `⌊√n⌋ < ⌈√n⌉ + 1 ≤ ⌊√n⌋ + 2`. -/
-theorem ceil_sqrt_succ_mem (n : ℕ) :
+/-- `⌈√n⌉ + 1` is in the range of the bound: `⌊√n⌋ < ⌈√n⌉ + 1 ≤ ⌊√n⌋ + 2`. -/
+private theorem ceil_sqrt_succ_mem (n : ℕ) :
     n.sqrt < ⌈Real.sqrt n⌉₊ + 1 ∧ ⌈Real.sqrt n⌉₊ + 1 ≤ n.sqrt + 2 := by
   have h1 : ⌊Real.sqrt n⌋₊ = n.sqrt := Real.nat_floor_real_sqrt_eq_nat_sqrt
   have h2 : ⌊Real.sqrt n⌋₊ ≤ ⌈Real.sqrt n⌉₊ := Nat.floor_le_ceil _
@@ -437,7 +530,7 @@ theorem ceil_sqrt_succ_mem (n : ℕ) :
 [Krajíček, Corollary 7.3(2)][Krajicek1997]. There are `c > 0` and `n₀` such that for all `n ≥ n₀`,
 with `ξ = ⌈√n⌉` and `ω = ξ + 1`, every cutting planes refutation `ls` of
 `Clique_{n,ω} ∧ Color_{n,ξ}` all of whose coefficients are at most `M` in absolute value satisfies
-`2 ^ (⌊n ^ (1 / 4)⌋ / c) ≤ M ^ (c log₂ n) · |ls|` for `M ≥ 1`, so it has at least
+`2 ^ (⌊n ^ (1 / 4)⌋ / c) ≤ M ^ (c log₂ n) · |ls|`, so it has at least
 `2 ^ Ω(n^{1/4}) / M ^ O(log n)` inequalities, and `2 ^ (⌊n ^ (1 / 4)⌋ / c) ≤ |ls|` for
 `M ≤ 2 ^ ⌊n ^ (1 / 8)⌋`, so `2 ^ Ω(n^{1/4})` inequalities. -/
 theorem IsProof.exists_two_pow_le_pow_mul_length_ceil_sqrt :
@@ -446,7 +539,7 @@ theorem IsProof.exists_two_pow_le_pow_mul_length_ceil_sqrt :
         (Fin (⌈Real.sqrt n⌉₊ + 1) × Fin n ⊕ Fin n × Fin ⌈Real.sqrt n⌉₊)))},
         IsProof (CNF.cliqueColoring n (⌈Real.sqrt n⌉₊ + 1) ⌈Real.sqrt n⌉₊).toIneqs ls →
         Ineq.contra ∈ ls → (∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) →
-          (1 ≤ M → 2 ^ (n.sqrt.sqrt / c) ≤ M ^ (c * Nat.log 2 n) * ls.length) ∧
+          2 ^ (n.sqrt.sqrt / c) ≤ M ^ (c * Nat.log 2 n) * ls.length ∧
           (M ≤ 2 ^ n.sqrt.sqrt.sqrt → 2 ^ (n.sqrt.sqrt / c) ≤ ls.length) := by
   obtain ⟨c, n₀, hc, h⟩ := IsProof.exists_two_pow_le_pow_mul_length
   refine ⟨c, n₀, hc, ?_⟩

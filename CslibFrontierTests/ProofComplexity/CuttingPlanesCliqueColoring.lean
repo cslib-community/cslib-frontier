@@ -23,9 +23,7 @@ for every `n`, so their hypotheses are satisfiable:
   coefficient bound `M` obeys the explicit bound;
 * the asymptotic form of Corollary 7.3(2) applies to a refutation of
   `Clique_{n,⌈√n⌉+1} ∧ Color_{n,⌈√n⌉}` at every `n ≥ n₀` (the formula's variable types are indexed
-  by `⌈√n⌉`, so the statement is about that formula, not a stand-in);
-* at `n = 5`, the value `k = ⌈√5⌉ + 1 = 4` of the source is in the range `2 < k ≤ 4` of the
-  theorems (`CuttingPlanes.ceil_sqrt_succ_mem`).
+  by `⌈√n⌉`, so the statement is about that formula, not a stand-in).
 -/
 
 namespace CslibFrontierTests.ProofComplexity.CuttingPlanesCliqueColoring
@@ -83,13 +81,13 @@ example {n k : ℕ} (hn : 2 ^ 40 ≤ n) (hk : n.sqrt < k) (hk' : k ≤ n.sqrt + 
 
 /-- **Corollary 7.3(2) applies to every refutation.** For every `n ≥ n₀` the formula
 `Clique_{n,⌈√n⌉+1} ∧ Color_{n,⌈√n⌉}` has a cutting planes refutation, and with `M` its largest
-coefficient, at least `1`, the first bound holds for it. -/
+coefficient, the first bound holds for it. -/
 example : ∃ c n₀ : ℕ, 0 < c ∧ ∀ n, n₀ ≤ n →
     ∃ ls : List (Ineq (Fin (edgeCount n) ⊕
         (Fin (⌈Real.sqrt n⌉₊ + 1) × Fin n ⊕ Fin n × Fin ⌈Real.sqrt n⌉₊))),
       CuttingPlanes.IsProof (CNF.cliqueColoring n (⌈Real.sqrt n⌉₊ + 1) ⌈Real.sqrt n⌉₊).toIneqs
         ls ∧ Ineq.contra ∈ ls ∧
-      ∃ M : ℕ, 1 ≤ M ∧ (∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) ∧
+      ∃ M : ℕ, (∀ I ∈ ls, ∀ w, |I.coeff w| ≤ M) ∧
         2 ^ (n.sqrt.sqrt / c) ≤ M ^ (c * Nat.log 2 n) * ls.length := by
   obtain ⟨c, n₀, hc, h⟩ := CuttingPlanes.IsProof.exists_two_pow_le_pow_mul_length_ceil_sqrt
   refine ⟨c, n₀, hc, fun n hn => ?_⟩
@@ -97,17 +95,7 @@ example : ∃ c n₀ : ℕ, 0 < c ∧ ∀ n, n₀ ≤ n →
   obtain ⟨s, ls, hls, hcon, -⟩ := CuttingPlanes.exists_refutableInSize_iff_not_satisfiable.2
     (CNF.not_satisfiable_cliqueColoring (n := n) (k := ⌈Real.sqrt n⌉₊ + 1)
       (r := ⌈Real.sqrt n⌉₊) hk)
-  obtain ⟨M₀, hM₀⟩ := exists_abs_coeff_le ls
-  have hM : ∀ I ∈ ls, ∀ w, |I.coeff w| ≤ (max M₀ 1 : ℕ) := fun I hI w =>
-    (hM₀ I hI w).trans (by exact_mod_cast le_max_left M₀ 1)
-  exact ⟨ls, hls, hcon, max M₀ 1, le_max_right _ _, hM,
-    (h n hn hls hcon hM).1 (le_max_right _ _)⟩
-
-/-- At `n = 5`, which is not a square, `⌈√5⌉ = 3` and `⌊√5⌋ = 2`, so Krajíček's `k = ⌈√n⌉ + 1 = 4`
-is the largest `k` in the range `2 < k ≤ 4` of the bound: the range of the theorem contains the
-source's value of `k`. -/
-example : (5 : ℕ).sqrt < ⌈Real.sqrt ((5 : ℕ) : ℝ)⌉₊ + 1 ∧
-    ⌈Real.sqrt ((5 : ℕ) : ℝ)⌉₊ + 1 ≤ (5 : ℕ).sqrt + 2 :=
-  CuttingPlanes.ceil_sqrt_succ_mem 5
+  obtain ⟨M, hM⟩ := exists_abs_coeff_le ls
+  exact ⟨ls, hls, hcon, M, hM, (h n hn hls hcon hM).1⟩
 
 end CslibFrontierTests.ProofComplexity.CuttingPlanesCliqueColoring
