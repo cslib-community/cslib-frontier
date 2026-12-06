@@ -46,39 +46,45 @@ STATUS_TAGS = ("changed", "checked", "declined", "n/a")
 TEMPLATE_CUTOFF = "2026-12-04T14:55:22Z"
 
 _MASK_RE = re.compile(
-    r"^[ \t]{0,3}(?P<bt>`{3,})[^`\n]*\n.*?(?:^[ \t]{0,3}(?P=bt)`*[ \t]*(?:\n|\Z)|\Z)"
-    r"|^[ \t]{0,3}(?P<tl>~{3,})[^\n]*\n.*?(?:^[ \t]{0,3}(?P=tl)~*[ \t]*(?:\n|\Z)|\Z)"
+    r"^ {0,3}(?P<bt>`{3,})[^`\n]*\n.*?(?:^ {0,3}(?P=bt)`*[ \t]*(?:\n|\Z)|\Z)"
+    r"|^ {0,3}(?P<tl>~{3,})[^\n]*\n.*?(?:^ {0,3}(?P=tl)~*[ \t]*(?:\n|\Z)|\Z)"
+    r"|(?P<code>(?<!`)(?P<ct>`+)(?!`)[^\n]*?(?<!`)(?P=ct)(?!`))"
     r"|<!--.*?-->",
     re.M | re.S,
 )
 _HEADER_RE = re.compile(
-    r"^[ \t]*(?:#{1,6}[ \t]+)?[*_`]*quality[ \t]+pass[*_`]*:?"
-    r"(?:[ \t]*\([^)\n]{1,40}\))?[*_`]*:?[ \t]*$",
+    r"^ {0,3}(?:#{1,6}[ \t]+)?[*_`]*quality[ \t]+pass"
+    r"(?:"
+    r"[*_`]*:?[*_`]*[ \t]*\([^)\n]{1,40}\)"
+    r"|(?:[*_`]*[ \t]*[:—–\-][*_`]*[ \t]*|[*_`]*[ \t]+)[*_`]*q1[*_`]*[ \t]*[–—\-][ \t]*[*_`]*q5"
+    r")?[*_`]*:?[*_`]*[ \t]*$",
     re.I,
 )
-_HEADING_RE = re.compile(r"^[ \t]*#{1,6}[ \t]+")
-_HR_RE = re.compile(r"^[ \t]*(?:---+|\*\*\*+|___+)[ \t]*$")
-_SETEXT_H1_RE = re.compile(r"^[ \t]{0,3}=+[ \t]*$")
+_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+|$)")
+_HR_RE = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
+_SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
+_ANY_BULLET_RE = re.compile(r"^(?P<bullet> {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)")
 _ITEM_RE = re.compile(
     r"^(?:"
-    r"(?P<bullet>[ \t]{0,3}(?:[-*+]|\d+[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?"
-    r"|[ \t]{0,3}#{1,6}[ \t]+"
+    r"(?P<bullet> {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?"
+    r"| {0,3}(?P<hashes>#{1,6})[ \t]+"
     r"|"
     r")[*_`]*(?P<tag>Q[1-5])\b[*_`]*(?P<rest>.*)$",
     re.I,
 )
-_CLOSING_EMPH_RE = re.compile(r"^[*_]+(?=\s|\Z)")
-_SPACED_DASH_RE = re.compile(r"[ \t]+[—–-](?:[ \t]+|\Z)")
-_LEAD_BULLET_RE = re.compile(r"^(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
-_STATUS_RE = re.compile(
-    r"^(?:changed|checked|declined|n/a)(?:(?=\s|[/.,:;—–\-)\]}`*_])|\Z)",
+_RANGE_INTRO_RE = re.compile(r"^[ \t]*[–—\-][ \t]*[*_`]*q[2-5]\b", re.I)
+_CLOSING_EMPH_RE = re.compile(r"^[*_`]+(?=\s|\Z)")
+_SPACED_DASH_RE = re.compile(r"[ \t]+[—–-][*_`]*(?:[ \t]+|(?=\n|\Z))")
+_LEAD_BULLET_RE = re.compile(r"^(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
+_STATUS_BOUNDARY = r"(?:(?=\s|[/.,:;!?—–\-)\]}>\"'`*_])|\Z)"
+_STATUS_RE = re.compile(rf"^(?:changed|checked|declined|n/a){_STATUS_BOUNDARY}", re.I)
+_STATUS_JOIN_RE = re.compile(
+    r"^[ \t*_`\])}>\"']*(?:/|,|&|\band\b)[ \t*_`\[(<\"']*",
     re.I,
 )
-_STATUS_SLASH_RE = re.compile(r"^[ \t*_`\])}>\"']*/[ \t*_`\[(<\"']*")
-_STATUS_TAIL_SEP_RE = re.compile(r"^[\s*_`\])}>\"'.,:;—–\-/]*")
+_STATUS_TAIL_SEP_RE = re.compile(r"^[\s*_`\])}>\"'.,:;!?—–\-/]*")
 _INFORMAL_STATUS_RE = re.compile(
-    r"^(?:pass|passed|cleaned|clean|done|skipped|ok)"
-    r"[*_`\])}>\"']*(?:[ \t]*[:;,—–\-/]|[ \t]*\.\s+|\s+)",
+    rf"^(?:pass|passed|cleaned|clean|done|skipped|ok){_STATUS_BOUNDARY}",
     re.I,
 )
 _ANGLE_PLACEHOLDER_RE = re.compile(r"^<(?!https?://)[^<>\n]+>$", re.I)
@@ -152,15 +158,44 @@ def changed_library_files(root: Path, base: str) -> list[str]:
 
 
 def strip_fences_and_comments(text: str) -> str:
-    """Remove fenced code blocks and HTML comments outside fences, preserving line boundaries."""
+    """Remove fenced code blocks and HTML comments outside fences/inline code spans."""
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
 
     def _replace(match: re.Match[str]) -> str:
+        if match.group("code") is not None:
+            return match.group(0)
         if match.group("bt") or match.group("tl") or "\n" in match.group(0):
             return "\n"
         return ""
 
     return _MASK_RE.sub(_replace, normalized)
+
+
+def _skip_code_span(text: str, start: int, *, multiline: bool = True) -> int | None:
+    """If `text[start]` opens a CommonMark backtick code span, return its end index."""
+    limit = len(text)
+    if not multiline:
+        nl = text.find("\n", start)
+        if nl != -1:
+            limit = nl
+    end_open = start
+    while end_open < limit and text[end_open] == "`":
+        end_open += 1
+    width = end_open - start
+    if width == 0:
+        return None
+    pos = end_open
+    while pos < limit:
+        idx = text.find("`", pos, limit)
+        if idx == -1:
+            return None
+        end_close = idx
+        while end_close < limit and text[end_close] == "`":
+            end_close += 1
+        if end_close - idx == width:
+            return end_close
+        pos = end_close
+    return None
 
 
 def _strip_balanced_parens(text: str) -> str:
@@ -170,15 +205,11 @@ def _strip_balanced_parens(text: str) -> str:
     i, n = 0, len(text)
     while i < n:
         if text[i] == "`":
-            j = i
-            while j < n and text[j] == "`":
-                j += 1
-            ticks = text[i:j]
-            end = text.find(ticks, j)
-            if end != -1:
+            end = _skip_code_span(text, i)
+            if end is not None:
                 if depth == 0:
-                    out.append(text[i:end + len(ticks)])
-                i = end + len(ticks)
+                    out.append(text[i:end])
+                i = end
                 continue
         if text[i] == "(":
             depth += 1
@@ -190,83 +221,101 @@ def _strip_balanced_parens(text: str) -> str:
     return "".join(out)
 
 
-def _is_bare_label(text: str) -> bool:
+def _is_bare_label(text: str, *, allow_paren_only: bool = True) -> bool:
     """True when `text` contains only template-style heading words (no answer body)."""
     core = _strip_balanced_parens(text)
     words = [w for w in re.split(r"[\s&/,.;:!?*_`—–\-…]+", core.lower()) if w]
-    return not words or all(w in _LABEL_WORDS for w in words)
+    if not words:
+        if allow_paren_only:
+            return True
+        inner = [w for w in re.split(r"[\s&/,.;:!?*_`()—–\-…]+", text.lower()) if w]
+        return not inner or all(w in _LABEL_WORDS for w in inner)
+    return all(w in _LABEL_WORDS for w in words)
 
 
-def _extract_first_line_answer(rest: str, has_continuation: bool) -> str:
-    """Extract the answer portion after a `Q1`–`Q5` tag's prompt label on the item's first line."""
-    s = rest.lstrip(" \t")
-    if not s:
-        return ""
-    if s[0] in ":—–-.":
-        return _CLOSING_EMPH_RE.sub("", s[1:]).lstrip(" \t")
-    if _STATUS_RE.match(s.lstrip(_STATUS_LEAD_CHARS)):
-        return s
+def _scan_label_split(text: str, *, require_bare_label: bool) -> str:
+    """Strip a leading prompt label, following labels or parentheticals wrapped across lines."""
+    while True:
+        depth = 0
+        i, n = 0, len(text)
+        continued = False
+        while i < n:
+            ch = text[i]
+            if ch == "`":
+                end = _skip_code_span(text, i, multiline=(depth > 0))
+                if end is not None:
+                    i = end
+                    continue
+            if ch == "\n" and depth == 0:
+                head, tail = text[:i], text[i + 1:]
+                is_label_head = _is_bare_label(head, allow_paren_only=False)
+                if require_bare_label and not is_label_head:
+                    return text
+                if is_label_head and not _STATUS_RE.match(tail.lstrip(_STATUS_LEAD_CHARS)):
+                    text = tail
+                    require_bare_label = True
+                    continued = True
+                    break
+                return tail
+            if ch == "(":
+                depth += 1
+            elif ch == ")" and depth > 0:
+                depth -= 1
+            elif depth == 0:
+                if ch == ":" and text[i + 1:i + 2] != "=" and text[i + 1:i + 3] != "//":
+                    if not require_bare_label or _is_bare_label(text[:i]):
+                        return _CLOSING_EMPH_RE.sub("", text[i + 1:]).lstrip(" \t\n")
+                dash = _SPACED_DASH_RE.match(text, i)
+                if dash:
+                    if not require_bare_label or _is_bare_label(text[:i]):
+                        return _CLOSING_EMPH_RE.sub("", text[dash.end():]).lstrip(" \t\n")
+                if ch == "." and _is_bare_label(text[:i]):
+                    after = _CLOSING_EMPH_RE.sub("", text[i + 1:])
+                    if after and after[0] in " \t\n" and after.strip():
+                        return after.lstrip(" \t\n")
+            i += 1
+        if not continued:
+            if depth == 0 and _is_bare_label(text, allow_paren_only=False):
+                return ""
+            return text
 
-    depth = 0
-    i, n = 0, len(s)
-    while i < n:
-        ch = s[i]
-        if ch == "`":
-            j = i
-            while j < n and s[j] == "`":
-                j += 1
-            ticks = s[i:j]
-            end = s.find(ticks, j)
-            if end != -1:
-                i = end + len(ticks)
-                continue
-        if ch == "(":
-            depth += 1
-        elif ch == ")" and depth > 0:
-            depth -= 1
-        elif depth == 0:
-            if ch == ":" and not (i + 1 < n and s[i + 1] == "="):
-                return _CLOSING_EMPH_RE.sub("", s[i + 1:]).lstrip(" \t")
-            dash = _SPACED_DASH_RE.match(s, i)
-            if dash:
-                return _CLOSING_EMPH_RE.sub("", s[dash.end():]).lstrip(" \t")
-            if ch == "." and _is_bare_label(s[:i]):
-                after = _CLOSING_EMPH_RE.sub("", s[i + 1:])
-                if after and after[0] in " \t" and after.strip():
-                    return after.lstrip(" \t")
-        i += 1
 
-    if has_continuation or _is_bare_label(s):
-        return ""
-    return s
+def _column_width(text: str) -> int:
+    """Return column width of `text` with tabs expanded to 4-column stops."""
+    width = 0
+    for ch in text:
+        width += 4 - (width % 4) if ch == "\t" else 1
+    return width
 
 
 def _indent_width(line: str) -> int:
     """Return leading indentation width of `line` (tabs expanded to 4-column stops)."""
-    width = 0
-    for ch in line:
-        if ch == " ":
-            width += 1
-        elif ch == "\t":
-            width += 4 - (width % 4)
-        else:
-            break
-    return width
+    end = 0
+    while end < len(line) and line[end] in " \t":
+        end += 1
+    return _column_width(line[:end])
 
 
-def _strip_template_status(answer: str) -> str | None:
-    """If `answer` starts with template status tag(s), return the trailing payload."""
+def _bullet_content_indent(bullet: str) -> int:
+    """Return CommonMark content column for a list item marker and its trailing whitespace."""
+    marker_end = _column_width(bullet.rstrip(" \t"))
+    total = _column_width(bullet)
+    return marker_end + 1 if total - marker_end >= 5 else total
+
+
+def _strip_leading_status(answer: str, pattern: re.Pattern[str]) -> str | None:
+    """If `answer` starts with status tag(s) matching `pattern`, return the trailing payload."""
     text = _LEAD_BULLET_RE.sub("", answer.lstrip()).lstrip(_STATUS_LEAD_CHARS)
-    match = _STATUS_RE.match(text)
+    match = pattern.match(text)
     if match is None:
         return None
     rest = text[match.end():]
     while True:
-        slash = _STATUS_SLASH_RE.match(rest)
-        if slash is None:
+        join = _STATUS_JOIN_RE.match(rest)
+        if join is None:
             break
-        tail = rest[slash.end():]
-        nxt = _STATUS_RE.match(tail)
+        tail = rest[join.end():]
+        nxt = pattern.match(tail)
         if nxt is None:
             break
         rest = tail[nxt.end():]
@@ -289,51 +338,78 @@ def is_placeholder(answer: str) -> bool:
     """True when `answer` (or the payload after a leading status tag) is empty or placeholder."""
     if _is_bare_placeholder(answer):
         return True
-    payload = _strip_template_status(answer)
-    if payload is not None:
-        return _is_bare_placeholder(payload)
-    text = _LEAD_BULLET_RE.sub("", answer.lstrip()).lstrip(_STATUS_LEAD_CHARS)
-    informal = _INFORMAL_STATUS_RE.match(text)
-    if informal is not None:
-        return _is_bare_placeholder(_STATUS_TAIL_SEP_RE.sub("", text[informal.end():]))
+    for pattern in (_STATUS_RE, _INFORMAL_STATUS_RE):
+        payload = _strip_leading_status(answer, pattern)
+        if payload is not None:
+            return _is_bare_placeholder(payload)
     return False
 
 
 def has_status_tag(answer: str) -> bool:
     """True when `answer` starts with one of the template status words (`STATUS_TAGS`)."""
-    return _strip_template_status(answer) is not None
+    return _strip_leading_status(answer, _STATUS_RE) is not None
 
 
-def _extract_block_items(lines: list[str], start: int) -> dict[str, tuple[str, list[str]]]:
+def _find_header_indices(lines: list[str]) -> list[int]:
+    """Return line indices of top-level `Quality pass:` headers (skipping nested list content)."""
+    headers: list[int] = []
+    list_cont_indent: int | None = None
+    saw_blank = False
+
+    for idx, line in enumerate(lines):
+        if not line.strip():
+            saw_blank = True
+            continue
+        if list_cont_indent is not None:
+            if _indent_width(line) >= list_cont_indent:
+                saw_blank = False
+                continue
+            ends_list = saw_blank or bool(
+                _HEADER_RE.match(line)
+                or _HEADING_RE.match(line)
+                or _HR_RE.match(line)
+                or _SETEXT_RE.match(line)
+                or _ANY_BULLET_RE.match(line)
+            )
+            if not ends_list:
+                continue
+            list_cont_indent = None
+        if _HEADER_RE.match(line):
+            headers.append(idx)
+        elif not _HR_RE.match(line):
+            bullet = _ANY_BULLET_RE.match(line)
+            if bullet:
+                list_cont_indent = _bullet_content_indent(bullet.group("bullet"))
+        saw_blank = False
+    return headers
+
+
+def _extract_block_items(
+    lines: list[str], start: int, *, header_is_atx: bool = False
+) -> dict[str, tuple[str, list[str]]]:
     """Collect raw `(first_line_rest, continuation_lines)` per `Q1`–`Q5` in one block."""
     raw: dict[str, tuple[str, list[str]]] = {}
     current_tag: str | None = None
     list_cont_indent: int | None = None
+    item_heading_level: int | None = None
     saw_blank = False
     saw_prose = False
 
-    for line in lines[start:]:
+    for offset, line in enumerate(lines[start:]):
         if not line.strip():
             saw_blank = True
             saw_prose = False
             continue
-        is_list_cont = (
-            current_tag is not None
-            and list_cont_indent is not None
-            and _indent_width(line) >= list_cont_indent
-        )
-        if is_list_cont and (
-            _HEADING_RE.match(line) or _HR_RE.match(line) or _SETEXT_H1_RE.match(line)
-        ):
-            raw[current_tag][1].append(line)
-            saw_blank = False
-            saw_prose = False
+        if offset == 0 and not header_is_atx and _SETEXT_RE.match(line):
             continue
-        if _HEADER_RE.match(line) or _HR_RE.match(line) or (
-            saw_prose and _SETEXT_H1_RE.match(line)
-        ):
-            break
         item_match = _ITEM_RE.match(line)
+        if (
+            item_match
+            and not item_match.group("bullet")
+            and not item_match.group("hashes")
+            and _RANGE_INTRO_RE.match(item_match.group("rest"))
+        ):
+            item_match = None
         if item_match:
             tag = item_match.group("tag").upper()
             rest = item_match.group("rest")
@@ -341,20 +417,49 @@ def _extract_block_items(lines: list[str], start: int) -> dict[str, tuple[str, l
                 raw[tag] = (rest, [])
             else:
                 prev_rest, prev_cont = raw[tag]
-                prev_ans = _combine_answer(prev_rest, prev_cont)
-                if is_placeholder(prev_ans):
+                if is_placeholder(_combine_answer(prev_rest, prev_cont)):
                     raw[tag] = (rest, [])
                 else:
                     raw[tag] = (prev_rest, [*prev_cont, rest])
             current_tag = tag
-            list_cont_indent = _indent_width(line) + 2 if item_match.group("bullet") else None
+            bullet = item_match.group("bullet")
+            hashes = item_match.group("hashes")
+            list_cont_indent = _bullet_content_indent(bullet) if bullet else None
+            item_heading_level = len(hashes) if hashes else None
             saw_blank = False
             saw_prose = False
             continue
-        if _HEADING_RE.match(line):
+        indent = _indent_width(line)
+        is_list_cont = (
+            current_tag is not None
+            and list_cont_indent is not None
+            and indent >= list_cont_indent
+        )
+        if is_list_cont and (
+            _HEADER_RE.match(line)
+            or _HEADING_RE.match(line)
+            or _HR_RE.match(line)
+            or _SETEXT_RE.match(line)
+        ):
+            raw[current_tag][1].append(line)
+            saw_blank = False
+            saw_prose = False
+            continue
+        if _HEADER_RE.match(line) or _HR_RE.match(line) or (
+            saw_prose and _SETEXT_RE.match(line)
+        ):
+            break
+        heading = _HEADING_RE.match(line)
+        if heading:
+            if item_heading_level is not None and len(heading.group(1)) > item_heading_level:
+                if current_tag is not None:
+                    raw[current_tag][1].append(line)
+                saw_blank = False
+                saw_prose = False
+                continue
             break
         if current_tag is not None:
-            indented = line.startswith(("  ", "\t"))
+            indented = is_list_cont if list_cont_indent is not None else indent >= 2
             if not saw_blank or indented:
                 raw[current_tag][1].append(line)
                 saw_blank = False
@@ -363,29 +468,43 @@ def _extract_block_items(lines: list[str], start: int) -> dict[str, tuple[str, l
                 current_tag = None
                 list_cont_indent = None
                 saw_blank = False
-                saw_prose = True
+                saw_prose = indent < 4
         else:
             saw_blank = False
-            saw_prose = True
+            saw_prose = indent < 4
     return raw
 
 
 def _combine_answer(rest: str, continuation: list[str]) -> str:
+    """Extract and join the answer body after a `Q1`–`Q5` tag's prompt label."""
     cont_lines = [ln.strip() for ln in continuation if ln.strip()]
-    first = _extract_first_line_answer(rest, has_continuation=bool(cont_lines))
-    parts = [p for p in (first, *cont_lines) if p]
-    return "\n".join(parts)
+    s = rest.lstrip(" \t")
+    if not s:
+        return "\n".join(cont_lines)
+    require_bare_label = False
+    if s[0] in ":—–-.":
+        s = _CLOSING_EMPH_RE.sub("", s[1:]).lstrip(" \t")
+        if not s:
+            return "\n".join(cont_lines)
+        require_bare_label = True
+    full = "\n".join((s, *cont_lines)) if cont_lines else s
+    if _STATUS_RE.match(s.lstrip(_STATUS_LEAD_CHARS)):
+        return full
+    return _scan_label_split(full, require_bare_label=require_bare_label)
 
 
 def check_body(body: str) -> Report:
     """Inspect a Markdown PR description for its newest `Quality pass:` (`Q1`–`Q5`) block."""
     cleaned = strip_fences_and_comments(body)
     lines = cleaned.splitlines()
-    headers = [idx for idx, line in enumerate(lines) if _HEADER_RE.match(line)]
+    headers = _find_header_indices(lines)
     if not headers:
         return Report(True, ITEMS, (), ())
 
-    raw_items = _extract_block_items(lines, headers[-1] + 1)
+    header_idx = headers[-1]
+    raw_items = _extract_block_items(
+        lines, header_idx + 1, header_is_atx=bool(_HEADING_RE.match(lines[header_idx]))
+    )
     missing: list[str] = []
     placeholders: list[str] = []
     missing_status: list[str] = []
