@@ -32,6 +32,8 @@ kernel checks them.
   `R₁ = R₂ = 10 kΩ`, `C₁ = 100 nF`, `C₂ = 47 nF` (`skNumText`) the numeric text parses to the
   netlist at those values, and a certificate of the existing pipeline (`checkText`) is accepted
   for it (`rcNum_check`, `skNum_check`).
+* **Only names are parameters** (`braceTexts_rejected`): `parseParam` rejects the expressions
+  `{R/2}`, `{R+1}`, `{R-1}`, the number `{1k}` and a parameter as the value of a source.
 
 No positivity of the component values is assumed: the transfer function is the same wherever a
 realization exists. Positive values are what `Netlist.check` asks for.
@@ -85,6 +87,20 @@ one parameter `0`, named `r`. -/
 theorem sharedText_params :
     (parseParam sharedText).toOption.map (fun P => (P.paramNames, P.params)) =
       some (["r".toList], [none, some 0, some 0]) := by
+  decide +kernel
+
+/-- `rcText` with the value of `R1` or `V1` replaced by an expression, a number or a source
+parameter in braces. -/
+def braceTexts : List String :=
+  ["RC\nV1 in 0 ac 1\nR1 in out {R/2}\nC1 out 0 {C}\n.probe v out\n.end\n",
+   "RC\nV1 in 0 ac 1\nR1 in out {R+1}\nC1 out 0 {C}\n.probe v out\n.end\n",
+   "RC\nV1 in 0 ac 1\nR1 in out {R-1}\nC1 out 0 {C}\n.probe v out\n.end\n",
+   "RC\nV1 in 0 ac 1\nR1 in out {1k}\nC1 out 0 {C}\n.probe v out\n.end\n",
+   "RC\nV1 in 0 {E}\nR1 in out {R}\nC1 out 0 {C}\n.probe v out\n.end\n"]
+
+/-- **Only names are parameters**: the expressions `{R/2}`, `{R+1}` and `{R-1}`, the number
+`{1k}` and a parameter `{E}` as the value of a source are rejected, while `rcText` is accepted. -/
+theorem braceTexts_rejected : braceTexts.all (fun t => (parseParam t).toOption.isNone) = true := by
   decide +kernel
 
 /-- The parametric netlist of `rcText`. -/

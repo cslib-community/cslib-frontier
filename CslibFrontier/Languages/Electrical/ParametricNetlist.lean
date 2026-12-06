@@ -64,7 +64,9 @@ values, where no netlist is defined); at rational `p` that pencil is the pencil 
 `Cslib.Electrical.Text.parseParam` reads the netlist text of
 `CslibFrontier.Languages.Electrical.NetlistText` in which the value of an `R`, `C`, `L`, `G` or
 `E` line may be a parameter `{name}` (a name in braces, as ngspice writes a parameter
-expression, but without `.param` and without expressions). Parameter names are compared in lower
+expression, but without `.param` and without expressions). A parameter name is a letter or `_`
+followed by letters, digits or `_`; any other brace word, such as `{R/2}`, `{R+1}` or `{1k}`, is
+not a parameter and is rejected by the reader of values. Parameter names are compared in lower
 case and numbered `0, 1, …` in order of first appearance. Each such line is read by
 `Cslib.Electrical.Text.parse`'s own functions with the value `1` in place of the parameter, and
 the branch is marked with the parameter's number; nothing else of the reader is changed or
@@ -438,12 +440,16 @@ parameter of its branch. -/
     | .ok P => .ok { parsed := P, paramNames := names
                      params := P.branchNames.map fun b => (syms.lookup b).map names.idxOf }
 where
-  /-- The parameter of a value word `{name}`: the name, in lower case. -/
+  /-- The parameter of a value word `{name}`, with `name` a letter or `_` followed by letters,
+  digits or `_`: the name, in lower case. -/
   paramName? : List Char → Option (List Char)
     | '{' :: rest =>
-      match rest.getLast? with
-      | some '}' => if isName rest.dropLast then some (lower rest.dropLast) else none
-      | _ => none
+      match rest.getLast?, rest.dropLast with
+      | some '}', c :: cs =>
+        if (c.isAlpha || c == '_') && cs.all (fun d => d.isAlphanum || d == '_') then
+          some (lower (c :: cs))
+        else none
+      | _, _ => none
     | _ => none
   /-- A line whose first word names a supported element other than a source (`R`, `C`, `L`, `G`
   or `E`: `arity` nonzero, not `isSource`) and whose last word is a parameter `{name}`: the line
