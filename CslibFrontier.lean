@@ -12036,6 +12036,7 @@ public import CslibFrontier.Crypto.Protocols.VOLE.Circuit
 public import CslibFrontier.Computability.Complexity.FineGrained.CircuitLowerBoundBudget
 public import CslibFrontier.Crypto.Protocols.FRI.JohnsonSoundness
 public import CslibFrontier.Computability.Complexity.Reduction.LocalSelfReducibility.RuntimeGenerate
+public import CslibFrontier.Foundations.Data.Code.AdditiveFoldedReedSolomon
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCObliviousTransfer.Protocol
 public import CslibFrontier.Computability.Circuit.SpanProgram.Elimination
 public import CslibFrontier.Crypto.Protocols.MPC.IKNP
