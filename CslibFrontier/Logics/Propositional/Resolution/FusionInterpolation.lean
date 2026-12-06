@@ -9,13 +9,13 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Fusion.DeMorgan
-public import CslibFrontier.Computability.Circuit.Fusion.Pullback
 public import CslibFrontier.Logics.Propositional.CliqueColoring
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.MonotoneReal
 public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
 public import CslibFrontier.Logics.Propositional.Resolution.Interpolation
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 import CslibFrontier.Computability.Circuit.Fusion.Encoding
+import CslibFrontier.Computability.Circuit.Fusion.Pullback
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.BigOperators

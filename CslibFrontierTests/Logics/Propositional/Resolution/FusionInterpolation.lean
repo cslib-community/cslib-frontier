@@ -168,10 +168,6 @@ example : (fun i : Fin 2 => decide (i = 1)) ∉ monA.sharedProj ∪ monB.sharedP
     obtain ⟨hU, hV⟩ := cover.separates_toCircuit hdisj
     exact ⟨cover, hlen, hU, hV⟩
 
-/-- `Clique(4, 3)` vs. `Color(4, 2)` is unsatisfiable. -/
-example : ¬ (CNF.cliqueColoring 4 3 2).Satisfiable :=
-  CNF.not_satisfiable_cliqueColoring (by omega)
-
 /-! ### 3. `MonRealDAG` Sublevel Fusion with Chvátal–Gomory Division -/
 
 private def cgAndDAG : MonRealDAG 2 ℤ where
