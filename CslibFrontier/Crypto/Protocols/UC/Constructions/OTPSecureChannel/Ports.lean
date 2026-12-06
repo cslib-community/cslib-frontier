@@ -34,8 +34,8 @@ interactive Turing machine formulation of [Canetti2020] is claimed.
 * `Cslib.Crypto.Protocols.UC.smtIn`, `Cslib.Crypto.Protocols.UC.smtBack`,
   `Cslib.Crypto.Protocols.UC.keIn`, `Cslib.Crypto.Protocols.UC.keBack`: primitive word ports.
 * `Cslib.Crypto.Protocols.UC.smtParty`, `Cslib.Crypto.Protocols.UC.keParty`,
-  `Cslib.Crypto.Protocols.UC.padRaw`, `Cslib.Crypto.Protocols.UC.smtNet`,
-  `Cslib.Crypto.Protocols.UC.keNet`: composite party and routed network word ports.
+  `Cslib.Crypto.Protocols.UC.smtNet`, `Cslib.Crypto.Protocols.UC.keNet`: composite party and
+  routed network word ports.
 
 ## References
 
@@ -118,11 +118,6 @@ def smtParty : WordPort (Fin 2 × SmtInput) (Option (List Bool)) :=
 /-- Two-party word port for `fke` (static corruption, pull-based outputs). -/
 def keParty : WordPort (Fin 2 × Unit) (Option (List Bool)) :=
   WordPort.party keIn
-
-/-- Raw network word port of `padProtocol`: the statically routed port of its embedded `fauth`
-channel. -/
-def padRaw : WordPort PadNetQ PadNetR :=
-  WordPort.sum (WordPort.party authIn) authBack
 
 /-- Statically routed network word port of `fsmt`. -/
 def smtNet : WordPort (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool) SmtStatus) :=
