@@ -34,6 +34,7 @@ import CslibFrontierResults.Entries.Frugality
 import CslibFrontierResults.Entries.InterpolationClients
 import CslibFrontierResults.Entries.FDivergence
 import CslibFrontierResults.Entries.STConnectivity
+import CslibFrontierResults.Entries.AdlerPLL
 import CslibFrontierResults.Entries.LinearMinimumSpanningForest
 import CslibFrontierResults.Entries.BoundedSimultaneousMessages
 import CslibFrontierResults.Entries.HadamardRigidity
@@ -131,6 +132,7 @@ import CslibFrontierResults.Entries.PredictionMarketNoTradeMatching
 import CslibFrontierResults.Entries.CaiParityCorrelation
 import CslibFrontierResults.Entries.SergeevMonotoneShift
 import CslibFrontierResults.Entries.ODonnellStabilityDerivative
+import CslibFrontierResults.Entries.CAT0Quadrilateral
 import CslibFrontierResults.Entries.MatrixMultiplicationOverFields
 import CslibFrontierResults.Entries.CombinatorialAuctionQueryComm
 import CslibFrontierResults.Entries.FregePigeonhole

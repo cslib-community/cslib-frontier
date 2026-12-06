@@ -361,26 +361,35 @@ private theorem logLogFactor_le_log_log_add_two {n : ℕ} (hn4 : 4 ≤ n) (hlog2
   rw [Nat.pow_succ]
   omega
 
+/-- Whenever `2 ^ (64 * A ^ 2 + 16 * A) ≤ n_max`,
+`A * Dynamic.logLogFactor n_max ≤ bCharWhp n_max`. -/
+theorem mul_logLogFactor_le_bCharWhp {A n_max : ℕ}
+    (hth : 2 ^ (64 * A ^ 2 + 16 * A) ≤ n_max) :
+    A * Dynamic.logLogFactor n_max ≤ bCharWhp n_max := by
+  rcases Nat.eq_zero_or_pos A with rfl | hA
+  · simp
+  · have hm : 64 * A ^ 2 + 16 * A ≤ Nat.log 2 n_max := Nat.le_log_of_pow_le Nat.one_lt_two hth
+    have hsq1 : 1 ≤ A ^ 2 := Nat.one_le_pow 2 A hA
+    have hn4 : 4 ≤ n_max := by
+      have h4 : 2 ^ 2 ≤ 2 ^ (64 * A ^ 2 + 16 * A) := Nat.pow_le_pow_right (by decide) (by omega)
+      exact (by decide : 4 ≤ 2 ^ 2).trans (h4.trans hth)
+    set m := Nat.log 2 n_max
+    have hell := logLogFactor_le_log_log_add_two hn4 (by omega : 2 ≤ m)
+    have hmul_sq := Nat.mul_log_le_add_sq Nat.one_lt_two (8 * A) m
+    have h1 : 8 * A * Dynamic.logLogFactor n_max ≤ 8 * A * (Nat.log 2 m + 2) := by gcongr
+    have h2 : 8 * A * (Nat.log 2 m + 2) = 8 * A * Nat.log 2 m + 16 * A := by ring
+    have hsq : (8 * A) * (8 * A) = 64 * A ^ 2 := by ring
+    rw [hsq] at hmul_sq
+    have h8 : 8 * (A * Dynamic.logLogFactor n_max) ≤ 2 * m := by linarith
+    unfold bCharWhp
+    change A * Dynamic.logLogFactor n_max ≤ m / 4
+    omega
+
 /-- **Core threshold separation**: for all `whpThreshold c ≤ n_max`,
 `codeExpWhp c * Dynamic.logLogFactor n_max ≤ bCharWhp n_max`. -/
 theorem codeExpWhp_mul_ell_le_bCharWhp {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
-    codeExpWhp c * Dynamic.logLogFactor n_max ≤ bCharWhp n_max := by
-  have hm := bMinWhp_le_log hth
-  have hbmin := le_bMinWhp c
-  have hn4 := four_le_of_whpThreshold_le hth
-  set m := Nat.log 2 n_max
-  have hell := logLogFactor_le_log_log_add_two hn4 (by omega : 2 ≤ m)
-  set A := codeExpWhp c
-  have hmul_sq := Nat.mul_log_le_add_sq Nat.one_lt_two (8 * A) m
-  have h1 : 8 * A * Dynamic.logLogFactor n_max ≤ 8 * A * (Nat.log 2 m + 2) := by gcongr
-  have h2 : 8 * A * (Nat.log 2 m + 2) = 8 * A * Nat.log 2 m + 16 * A := by ring
-  have hbm_def : bMinWhp c = 64 * A ^ 2 + 16 * A := rfl
-  have hsq : (8 * A) * (8 * A) = 64 * A ^ 2 := by ring
-  rw [hsq] at hmul_sq
-  have h8 : 8 * (A * Dynamic.logLogFactor n_max) ≤ 2 * m := by linarith
-  unfold bCharWhp
-  change A * Dynamic.logLogFactor n_max ≤ m / 4
-  omega
+    codeExpWhp c * Dynamic.logLogFactor n_max ≤ bCharWhp n_max :=
+  mul_logLogFactor_le_bCharWhp hth
 
 /-- When `whpThreshold c ≤ n_max`, `320 * Dynamic.logLogFactor n_max ≤ bCharWhp n_max`. -/
 theorem bCharWhp_ge_mul_ell {c n_max : ℕ} (hth : whpThreshold c ≤ n_max) :
@@ -1240,6 +1249,10 @@ theorem le_two_pow_w0Whp (U : ℕ) : U ≤ 2 ^ w0Whp U := by
   · exact (hU1.trans_lt (Nat.one_lt_two_pow (w0Whp_pos U).ne')).le
   · calc U ≤ 2 ^ Nat.clog 2 U := Nat.le_pow_clog Nat.one_lt_two U
       _ ≤ 2 ^ w0Whp U := Nat.pow_le_pow_right (by decide) (le_max_right 1 _)
+
+/-- Stage-1 input bit-width `w0Whp U` fits in `w` bits whenever `0 < w` and `U ≤ 2 ^ w`. -/
+theorem w0Whp_le_w {U w : ℕ} (hw : 0 < w) (hU : U ≤ 2 ^ w) : w0Whp U ≤ w :=
+  max_le hw (Nat.clog_le_of_le_pow hU)
 
 /-- `dTabWhp c` is strictly positive. -/
 theorem dTabWhp_pos (c : ℕ) : 0 < dTabWhp c := by
