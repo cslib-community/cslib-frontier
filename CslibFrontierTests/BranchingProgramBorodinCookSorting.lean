@@ -338,9 +338,9 @@ example :
       (by decide) (by decide) 0 12
   exact ⟨P, htime, fun x => (heval x (hspace x)).trans (sort2TM_runFrom_12_output x),
     Turing.MultiTapeTM.borodinCook_sorting_timeSpace_lower_bound sort2TM
-      le_rfl (by decide) (by decide) (by decide) hspace sort2TM_runFrom_12_output,
+      (by decide) (by decide) (by decide) hspace sort2TM_runFrom_12_output,
     Turing.MultiTapeTM.borodinCook_sorting_linearSpace_lower_bound sort2TM
-      le_rfl (by decide) (by decide) (by decide) hspace sort2TM_runFrom_12_output⟩
+      (by decide) (by decide) (by decide) hspace sort2TM_runFrom_12_output⟩
 
 /-- Concrete `encodeWordVec` and `encodeSortedList` check on `![5, 2] : Fin 2 → Fin 8` (`b = 3`). -/
 example :

@@ -10,6 +10,9 @@ module
 public import CslibFrontier.Computability.BranchingProgram.Basic
 public import CslibFrontier.Computability.BranchingProgram.Space
 public import Mathlib.Data.List.Sort
+import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Foundations.Data.Nat.Bits
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -171,8 +174,7 @@ def evalTime (x : ι → α) : {n : ℕ} → Nodes ι α Out n → Fin n → ℕ
       (P.evalTime x) v
 
 /-- The action at node `v`, with successors lifted into `Fin n`. -/
-@[expose]
-def stepOf : {n : ℕ} → Nodes ι α Out n → Fin n → Step ι α Out (Fin n)
+private def stepOf : {n : ℕ} → Nodes ι α Out n → Fin n → Step ι α Out (Fin n)
   | _, .empty, v => v.elim0
   | _, .node P step, v =>
     Fin.lastCases
@@ -305,24 +307,9 @@ private theorem eval_and_evalTime_of_stepOf {n : ℕ} (P : Nodes ι α Out n) (x
         rw [hsu] at ih
         simp only [eval_node_castSucc, evalTime_node_castSucc, ih, and_self]
 
-/-- At a sink of `P.stepOf v`, `P.eval x v` emits the sink list and `P.evalTime x v = 0`. -/
-theorem eval_of_stepOf_sink {n : ℕ} (P : Nodes ι α Out n) (x : ι → α)
-    {v : Fin n} {out : List Out} (h : P.stepOf v = .sink out) :
-    P.eval x v = out ∧ P.evalTime x v = 0 := by
-  simpa only [h] using P.eval_and_evalTime_of_stepOf x v
-
-/-- At a branch of `P.stepOf v`, `P.eval x v` prepends `em (x i)` and `P.evalTime` increments
-by one. -/
-theorem eval_of_stepOf_branch {n : ℕ} (P : Nodes ι α Out n) (x : ι → α)
-    {v : Fin n} {i : ι} {em : α → List Out} {next : α → Fin n}
-    (h : P.stepOf v = .branch i em next) :
-    P.eval x v = em (x i) ++ P.eval x (next (x i)) ∧
-      P.evalTime x v = P.evalTime x (next (x i)) + 1 := by
-  simpa only [h] using P.eval_and_evalTime_of_stepOf x v
-
 /-- Set of input coordinates queried when executing `P` from node `v` on input `x`. -/
-@[expose]
-def queriedCoords [DecidableEq ι] (x : ι → α) : {n : ℕ} → Nodes ι α Out n → Fin n → Finset ι
+private def queriedCoords [DecidableEq ι] (x : ι → α) :
+    {n : ℕ} → Nodes ι α Out n → Fin n → Finset ι
   | _, .empty, v => v.elim0
   | _, .node P step, v =>
     Fin.lastCases
@@ -332,7 +319,7 @@ def queriedCoords [DecidableEq ι] (x : ι → α) : {n : ℕ} → Nodes ι α O
       (P.queriedCoords x) v
 
 /-- The number of queried coordinates starting from `v` is at most `P.evalTime x v`. -/
-theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
+private theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
     ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n), (P.queriedCoords x v).card ≤ P.evalTime x v
   | _, .empty, v => v.elim0
   | _, .node P step, v => by
@@ -350,7 +337,7 @@ theorem card_queriedCoords_le [DecidableEq ι] (x : ι → α) :
 
 /-- Two inputs agreeing on every coordinate in `P.queriedCoords x v` produce the same output from
 node `v`. -/
-theorem eval_eq_of_eq_on_queriedCoords [DecidableEq ι] {x y : ι → α} :
+private theorem eval_eq_of_eq_on_queriedCoords [DecidableEq ι] {x y : ι → α} :
     ∀ {n : ℕ} (P : Nodes ι α Out n) (v : Fin n),
       (∀ i ∈ P.queriedCoords x v, y i = x i) → P.eval y v = P.eval x v
   | _, .empty, v, _ => v.elim0
@@ -758,47 +745,6 @@ private theorem getElem_encodeWordVec {n R : ℕ} {b : ℕ} (hb : 1 ≤ b) (x : 
       have hr : idx % b = (idx - b) % b := Nat.mod_eq_sub_mod (by omega : b ≤ idx)
       simp only [hlen0, heq, hq, hr]
       rfl
-
-/-- Decode the first `b` little-endian bits of `l` into a natural number. -/
-private def decodeBits : List Bool → ℕ → ℕ
-  | _, 0 => 0
-  | [], _ + 1 => 0
-  | bit :: rest, b + 1 => (if bit then 1 else 0) + 2 * decodeBits rest b
-
-private theorem decodeBits_ofFn_testBit (a b : ℕ) (ha : a < 2 ^ b) :
-    decodeBits (List.ofFn fun r : Fin b => a.testBit r.val) b = a := by
-  induction b generalizing a with
-  | zero =>
-    simp only [pow_zero] at ha
-    simp only [decodeBits]
-    omega
-  | succ b ih =>
-    rw [List.ofFn_succ, decodeBits]
-    have hshift :
-        (List.ofFn fun r : Fin b => a.testBit r.succ.val) =
-          List.ofFn fun r : Fin b => (a / 2).testBit r.val := by
-      congr 1
-      funext r
-      exact Nat.testBit_succ a r.val
-    rw [hshift, ih (a / 2) (by rw [pow_succ'] at ha; omega)]
-    rw [Fin.val_zero, Nat.testBit_zero]
-    have hmod := Nat.div_add_mod a 2
-    rcases Nat.mod_two_eq_zero_or_one a with h0 | h1
-    · simp only [h0, zero_ne_one, decide_false, Bool.false_eq_true, ↓reduceIte, zero_add]
-      omega
-    · simp only [h1, decide_true, ↓reduceIte]
-      omega
-
-private theorem decodeBits_append (l₁ l₂ : List Bool) (b : ℕ) (hl₁ : l₁.length = b) :
-    decodeBits (l₁ ++ l₂) b = decodeBits l₁ b := by
-  induction b generalizing l₁ with
-  | zero => simp only [decodeBits]
-  | succ b ih =>
-    cases l₁ with
-    | nil => simp only [List.length_nil] at hl₁; omega
-    | cons bit rest =>
-      simp only [List.length_cons, Nat.add_right_cancel_iff] at hl₁
-      simp only [List.cons_append, decodeBits, ih rest hl₁]
 
 /-- Block-offset sorting input `x(π, c) i = (π i) * 4 + c (π i) ∈ Fin R` for `4 * n ≤ R`. -/
 private def blockOffsetInput {n R : ℕ} (hnR : 4 * n ≤ R)
@@ -1247,6 +1193,109 @@ private theorem card_fiber_solved_le {n R : ℕ} {Out : Type*} (hnR : 4 * n ≤ 
     simp only [he₁.1, he₂.1] at heq
     exact congrArg Subtype.val (eFiber.injective heq)
 
+private theorem card_solved_step_unqueried {n R : ℕ} {Out : Type*} (hnR : 4 * n ≤ R)
+    (P : MultiOutputBranchingProgram (Fin n) (Fin R) Out) (q : ℕ) (v : Fin P.size)
+    {i : Fin n} {em : Fin R → List Out} {next : Fin R → Fin P.size}
+    (hst : P.stepOf v = .branch i em next) (prefixOut : List Out)
+    (extract : List Out → Fin n → Fin 4) (base : Fin n → Fin R)
+    {U V J : Finset (Fin n)} (hUV : #U = #V) (hJV : J ⊆ V) (hi : i ∈ U)
+    (hn_pos : 1 ≤ n) (hJpos : 1 ≤ #J) (hVpos : 1 ≤ #V) (hsize : n ≤ 2 * (#U - (q + 1)))
+    (ih : ∀ (st : Fin P.size × Bool) (prefixOut : List Out) (extract : List Out → Fin n → Fin 4)
+      (base : Fin n → Fin R) (U V : Finset (Fin n)), #U = #V →
+      ∀ (J : Finset (Fin n)), J ⊆ V → n ≤ 2 * (#U - q) →
+      (#{e : (U ≃ V) × (V → Fin 4) |
+        ∀ b : V, b.val ∈ J →
+          e.2 b = extract (prefixOut ++ P.emitFromState (extendBlock hnR base U V e) st q) b.val} :
+        ℝ) / (Fintype.card ((U ≃ V) × (V → Fin 4)) : ℝ) ≤
+      ((1 + 8 * (q : ℝ) / n) / 4) ^ #J) :
+    (#{e : (U ≃ V) × (V → Fin 4) |
+      ∀ b : V, b.val ∈ J →
+        e.2 b = extract (prefixOut ++
+          P.emitFromState (extendBlock hnR base U V e) (v, false) (q + 1)) b.val} : ℝ) /
+      (Fintype.card ((U ≃ V) × (V → Fin 4)) : ℝ) ≤
+    ((1 + 8 * ((q + 1 : ℕ) : ℝ) / n) / 4) ^ #J := by
+  set Ntot : ℕ := Fintype.card ((U ≃ V) × (V → Fin 4))
+  let good : (U ≃ V) × (V → Fin 4) → Prop := fun e =>
+    ∀ b : V, b.val ∈ J →
+      e.2 b = extract (prefixOut ++
+        P.emitFromState (extendBlock hnR base U V e) (v, false) (q + 1)) b.val
+  have hfiber (p : V × Fin 4) :
+      (#{e : (U ≃ V) × (V → Fin 4) |
+        (e.1 ⟨i, hi⟩ = p.1 ∧ e.2 p.1 = p.2) ∧ good e} : ℝ) / (Ntot : ℝ) ≤
+        (1 / ((#V : ℝ) * 4)) *
+          ((1 + 8 * (q : ℝ) / n) / 4) ^ (if p.1.val ∈ J then #J - 1 else #J) := by
+    rcases p with ⟨b, val⟩
+    set U' : Finset (Fin n) := U.erase i
+    set V' : Finset (Fin n) := V.erase b.val
+    have hU'V' : #U' = #V' := by
+      rw [card_erase_of_mem hi, card_erase_of_mem b.property, hUV]
+    have hsub_size : n ≤ 2 * (#U' - q) := by
+      rw [card_erase_of_mem hi]
+      omega
+    let a_val : Fin R := ⟨b.val.val * 4 + val.val, by
+      have h1 := b.val.isLt
+      have h2 := val.isLt
+      omega⟩
+    let base' : Fin n → Fin R := Function.update base i a_val
+    let J' : Finset (Fin n) := if b.val ∈ J then J.erase b.val else J
+    have hJ'V' : J' ⊆ V' := by
+      dsimp only [J', V']
+      split_ifs with hbJ
+      · exact erase_subset_erase b.val hJV
+      · exact subset_erase.2 ⟨hJV, hbJ⟩
+    have hJ'card : #J' = if b.val ∈ J then #J - 1 else #J := by
+      dsimp only [J']
+      split_ifs with hbJ
+      · exact card_erase_of_mem hbJ
+      · rfl
+    have hcard_le := card_fiber_solved_le hnR P q v hst prefixOut extract base (J := J)
+      hUV hi b val
+    set Nsub : ℕ := Fintype.card ((U' ≃ V') × (V' → Fin 4))
+    have hNratio : (Ntot : ℝ) = ((#V : ℝ) * 4) * (Nsub : ℝ) := card_extSpace_ratio hUV hi b
+    have hih := ih (next a_val, false) (prefixOut ++ em a_val) extract base' U' V' hU'V'
+      J' hJ'V' hsub_size
+    rw [hJ'card] at hih
+    have hcardR :
+        (#{e : (U ≃ V) × (V → Fin 4) | (e.1 ⟨i, hi⟩ = b ∧ e.2 b = val) ∧ good e} : ℝ) ≤
+          (#{e' : (U' ≃ V') × (V' → Fin 4) |
+            ∀ b' : V', b'.val ∈ J' →
+              e'.2 b' = extract ((prefixOut ++ em a_val) ++
+                P.emitFromState (extendBlock hnR base' U' V' e')
+                  (next a_val, false) q) b'.val} : ℝ) := by exact_mod_cast hcard_le
+    calc (#{e : (U ≃ V) × (V → Fin 4) | (e.1 ⟨i, hi⟩ = b ∧ e.2 b = val) ∧ good e} : ℝ) /
+          (Ntot : ℝ)
+        ≤ (1 / ((#V : ℝ) * 4)) *
+            ((#{e' : (U' ≃ V') × (V' → Fin 4) |
+              ∀ b' : V', b'.val ∈ J' →
+                e'.2 b' = extract ((prefixOut ++ em a_val) ++
+                  P.emitFromState (extendBlock hnR base' U' V' e')
+                    (next a_val, false) q) b'.val} : ℝ) / (Nsub : ℝ)) := by
+          rw [hNratio, one_div_mul_eq_div, div_div, mul_comm (Nsub : ℝ)]
+          exact div_le_div_of_nonneg_right hcardR (by positivity)
+      _ ≤ (1 / ((#V : ℝ) * 4)) *
+            ((1 + 8 * (q : ℝ) / n) / 4) ^ (if b.val ∈ J then #J - 1 else #J) :=
+          mul_le_mul_of_nonneg_left hih (by positivity)
+  have hpartR :
+      (#{e : (U ≃ V) × (V → Fin 4) | good e} : ℝ) / (Ntot : ℝ) =
+        ∑ p : V × Fin 4,
+          (#{e : (U ≃ V) × (V → Fin 4) |
+            (e.1 ⟨i, hi⟩ = p.1 ∧ e.2 p.1 = p.2) ∧ good e} : ℝ) / (Ntot : ℝ) := by
+    rw [← sum_div]
+    congr 1
+    exact_mod_cast card_filter_partition_at hi good
+  calc (#{e : (U ≃ V) × (V → Fin 4) | good e} : ℝ) / (Ntot : ℝ)
+      = ∑ p : V × Fin 4,
+          (#{e : (U ≃ V) × (V → Fin 4) |
+            (e.1 ⟨i, hi⟩ = p.1 ∧ e.2 p.1 = p.2) ∧ good e} : ℝ) / (Ntot : ℝ) := hpartR
+    _ ≤ ∑ p : V × Fin 4, (1 / ((#V : ℝ) * 4)) *
+          ((1 + 8 * (q : ℝ) / n) / 4) ^ (if p.1.val ∈ J then #J - 1 else #J) :=
+        sum_le_sum fun p _ => hfiber p
+    _ = ((#J : ℝ) / (#V : ℝ)) * ((1 + 8 * (q : ℝ) / n) / 4) ^ (#J - 1) +
+          ((#V - #J : ℕ) : ℝ) / (#V : ℝ) * ((1 + 8 * (q : ℝ) / n) / 4) ^ #J :=
+        sum_fiber_bound_eq hJV hVpos _
+    _ ≤ ((1 + 8 * ((q + 1 : ℕ) : ℝ) / n) / 4) ^ #J :=
+        weighted_bernoulli_step hn_pos hJpos hVpos (by rw [← hUV]; omega)
+
 /-- **Borodin–Cook `k`-output decision-tree counting lemma**: for any `q`-step execution of a
 `MultiOutputBranchingProgram` starting at state `st`, any prefix `prefixOut`, any fixed target
 subset `J ⊆ V`, and any extractor `extract : List Out → Fin n → Fin 4`, whenever
@@ -1330,88 +1379,8 @@ private theorem card_solved_le_of_emitFromState {n R : ℕ} {Out : Type*} (hnR :
         exact hconst.trans_le hquarter_le
       | branch i em next =>
         by_cases hi : i ∈ U
-        · set Ntot : ℕ := Fintype.card ((U ≃ V) × (V → Fin 4))
-          let good : (U ≃ V) × (V → Fin 4) → Prop := fun e =>
-            ∀ b : V, b.val ∈ J →
-              e.2 b = extract (prefixOut ++
-                P.emitFromState (extendBlock hnR base U V e) (v, false) (q + 1)) b.val
-          have hfiber (p : V × Fin 4) :
-              (#{e : (U ≃ V) × (V → Fin 4) |
-                (e.1 ⟨i, hi⟩ = p.1 ∧ e.2 p.1 = p.2) ∧ good e} : ℝ) / (Ntot : ℝ) ≤
-                (1 / ((#V : ℝ) * 4)) *
-                  ((1 + 8 * (q : ℝ) / n) / 4) ^ (if p.1.val ∈ J then #J - 1 else #J) := by
-            rcases p with ⟨b, val⟩
-            set U' : Finset (Fin n) := U.erase i
-            set V' : Finset (Fin n) := V.erase b.val
-            have hU'V' : #U' = #V' := by
-              rw [card_erase_of_mem hi, card_erase_of_mem b.property, hUV]
-            have hsub_size : n ≤ 2 * (#U' - q) := by
-              rw [card_erase_of_mem hi]
-              omega
-            let a_val : Fin R := ⟨b.val.val * 4 + val.val, by
-              have h1 := b.val.isLt
-              have h2 := val.isLt
-              omega⟩
-            let base' : Fin n → Fin R := Function.update base i a_val
-            let J' : Finset (Fin n) := if b.val ∈ J then J.erase b.val else J
-            have hJ'V' : J' ⊆ V' := by
-              dsimp only [J', V']
-              split_ifs with hbJ
-              · exact erase_subset_erase b.val hJV
-              · exact subset_erase.2 ⟨hJV, hbJ⟩
-            have hJ'card : #J' = if b.val ∈ J then #J - 1 else #J := by
-              dsimp only [J']
-              split_ifs with hbJ
-              · exact card_erase_of_mem hbJ
-              · rfl
-            have hcard_le := card_fiber_solved_le hnR P q v hst prefixOut extract base (J := J)
-              hUV hi b val
-            set Nsub : ℕ := Fintype.card ((U' ≃ V') × (V' → Fin 4))
-            have hNratio : (Ntot : ℝ) = ((#V : ℝ) * 4) * (Nsub : ℝ) :=
-              card_extSpace_ratio hUV hi b
-            have hih := ih (next a_val, false) (prefixOut ++ em a_val) extract base' U' V' hU'V'
-              J' hJ'V' hsub_size
-            rw [hJ'card] at hih
-            have hcardR :
-                (#{e : (U ≃ V) × (V → Fin 4) | (e.1 ⟨i, hi⟩ = b ∧ e.2 b = val) ∧ good e} : ℝ) ≤
-                  (#{e' : (U' ≃ V') × (V' → Fin 4) |
-                    ∀ b' : V', b'.val ∈ J' →
-                      e'.2 b' = extract ((prefixOut ++ em a_val) ++
-                        P.emitFromState (extendBlock hnR base' U' V' e')
-                          (next a_val, false) q) b'.val} : ℝ) := by exact_mod_cast hcard_le
-            calc (#{e : (U ≃ V) × (V → Fin 4) | (e.1 ⟨i, hi⟩ = b ∧ e.2 b = val) ∧ good e} : ℝ) /
-                  (Ntot : ℝ)
-                ≤ (1 / ((#V : ℝ) * 4)) *
-                    ((#{e' : (U' ≃ V') × (V' → Fin 4) |
-                      ∀ b' : V', b'.val ∈ J' →
-                        e'.2 b' = extract ((prefixOut ++ em a_val) ++
-                          P.emitFromState (extendBlock hnR base' U' V' e')
-                            (next a_val, false) q) b'.val} : ℝ) / (Nsub : ℝ)) := by
-                  rw [hNratio, one_div_mul_eq_div, div_div, mul_comm (Nsub : ℝ)]
-                  exact div_le_div_of_nonneg_right hcardR (by positivity)
-              _ ≤ (1 / ((#V : ℝ) * 4)) *
-                    ((1 + 8 * (q : ℝ) / n) / 4) ^ (if b.val ∈ J then #J - 1 else #J) :=
-                  mul_le_mul_of_nonneg_left hih (by positivity)
-          have hpartR :
-              (#{e : (U ≃ V) × (V → Fin 4) | good e} : ℝ) / (Ntot : ℝ) =
-                ∑ p : V × Fin 4,
-                  (#{e : (U ≃ V) × (V → Fin 4) |
-                    (e.1 ⟨i, hi⟩ = p.1 ∧ e.2 p.1 = p.2) ∧ good e} : ℝ) / (Ntot : ℝ) := by
-            rw [← sum_div]
-            congr 1
-            exact_mod_cast card_filter_partition_at hi good
-          calc (#{e : (U ≃ V) × (V → Fin 4) | good e} : ℝ) / (Ntot : ℝ)
-              = ∑ p : V × Fin 4,
-                  (#{e : (U ≃ V) × (V → Fin 4) |
-                    (e.1 ⟨i, hi⟩ = p.1 ∧ e.2 p.1 = p.2) ∧ good e} : ℝ) / (Ntot : ℝ) := hpartR
-            _ ≤ ∑ p : V × Fin 4, (1 / ((#V : ℝ) * 4)) *
-                  ((1 + 8 * (q : ℝ) / n) / 4) ^ (if p.1.val ∈ J then #J - 1 else #J) :=
-                sum_le_sum fun p _ => hfiber p
-            _ = ((#J : ℝ) / (#V : ℝ)) * ((1 + 8 * (q : ℝ) / n) / 4) ^ (#J - 1) +
-                  ((#V - #J : ℕ) : ℝ) / (#V : ℝ) * ((1 + 8 * (q : ℝ) / n) / 4) ^ #J :=
-                sum_fiber_bound_eq hJV hVpos _
-            _ ≤ ((1 + 8 * ((q + 1 : ℕ) : ℝ) / n) / 4) ^ #J :=
-                weighted_bernoulli_step hn_pos hJpos hVpos (by rw [← hUV]; omega)
+        · exact card_solved_step_unqueried hnR P q v hst prefixOut extract base hUV hJV hi
+            hn_pos hJpos hVpos hsize ih
         · have hemit (e : (U ≃ V) × (V → Fin 4)) :
               P.emitFromState (extendBlock hnR base U V e) (v, false) (q + 1) =
                 em (base i) ++
@@ -1484,17 +1453,6 @@ private theorem card_blockOffset_solved_le {n R : ℕ} {Out : Type*} (hn8 : 8 �
 
 /-! ### Part 4: Unconditional `R`-way and bit-stream sorting time–space lower bounds -/
 
-/-- List of input coordinates queried along the run from node `v` on input `x`. -/
-private def queryList {ι α Out : Type*} (x : ι → α) :
-    {m : ℕ} → MultiOutputBranchingProgram.Nodes ι α Out m → Fin m → List ι
-  | _, .empty, v => v.elim0
-  | _, .node P' step, v =>
-    Fin.lastCases
-      (match step with
-        | .sink _ => []
-        | .branch i _ next => i :: queryList x P' (next (x i)))
-      (queryList x P') v
-
 /-- Every input coordinate must be queried on every `blockOffsetInput` when `P` uniquely determines
 all `n` offsets `c 0, …, c (n - 1)`. -/
 private theorem le_evalTime_of_determines_offsets {n R : ℕ} {Out : Type*}
@@ -1503,48 +1461,7 @@ private theorem le_evalTime_of_determines_offsets {n R : ℕ} {Out : Type*}
       P.eval (blockOffsetInput hnR e₁) = P.eval (blockOffsetInput hnR e₂) → e₁.2 = e₂.2)
     (e : Equiv.Perm (Fin n) × (Fin n → Fin 4)) :
     n ≤ P.evalTime (blockOffsetInput hnR e) := by
-  have hqLen : ∀ {m : ℕ} (nodes : MultiOutputBranchingProgram.Nodes (Fin n) (Fin R) Out m)
-      (v : Fin m) (x : Fin n → Fin R), (queryList x nodes v).length = nodes.evalTime x v := by
-    intro m nodes
-    induction nodes with
-    | empty => intro v; exact v.elim0
-    | node P' step ih =>
-      intro v x
-      induction v using Fin.lastCases with
-      | last =>
-        cases step with
-        | sink _ =>
-          simp only [queryList, Fin.lastCases_last, List.length_nil,
-            MultiOutputBranchingProgram.Nodes.evalTime_node_last_sink]
-        | branch i em next =>
-          simp only [queryList, Fin.lastCases_last, List.length_cons,
-            MultiOutputBranchingProgram.Nodes.evalTime_node_last_branch, ih]
-      | cast u =>
-        simp only [queryList, Fin.lastCases_castSucc,
-          MultiOutputBranchingProgram.Nodes.evalTime_node_castSucc, ih]
-  have hqDep : ∀ {m : ℕ} (nodes : MultiOutputBranchingProgram.Nodes (Fin n) (Fin R) Out m)
-      (v : Fin m) (x y : Fin n → Fin R), (∀ i ∈ queryList x nodes v, y i = x i) →
-        nodes.eval y v = nodes.eval x v := by
-    intro m nodes
-    induction nodes with
-    | empty => intro v; exact v.elim0
-    | node P' step ih =>
-      intro v x y hxy
-      induction v using Fin.lastCases with
-      | last =>
-        cases step with
-        | sink _ =>
-          simp only [MultiOutputBranchingProgram.Nodes.eval_node_last_sink]
-        | branch i em next =>
-          simp only [queryList, Fin.lastCases_last, List.mem_cons] at hxy
-          have hi : y i = x i := hxy i (Or.inl rfl)
-          simp only [MultiOutputBranchingProgram.Nodes.eval_node_last_branch, hi]
-          exact congrArg (em (x i) ++ ·) (ih (next (x i)) x y fun j hj => hxy j (Or.inr hj))
-      | cast u =>
-        simp only [queryList, Fin.lastCases_castSucc] at hxy
-        simp only [MultiOutputBranchingProgram.Nodes.eval_node_castSucc]
-        exact ih u x y hxy
-  have hcov : ∀ i : Fin n, i ∈ queryList (blockOffsetInput hnR e) P.nodes P.start := by
+  have hcov : ∀ i : Fin n, i ∈ P.nodes.queriedCoords (blockOffsetInput hnR e) P.start := by
     intro i
     by_contra hnot
     let j := e.1 i
@@ -1552,28 +1469,26 @@ private theorem le_evalTime_of_determines_offsets {n R : ℕ} {Out : Type*}
     have halt : altVal ≠ e.2 j := by
       dsimp only [altVal]
       split_ifs with h0
-      · rw [h0]; decide
+      · rw [h0]
+        decide
       · exact Ne.symm h0
     let e' : Equiv.Perm (Fin n) × (Fin n → Fin 4) := (e.1, Function.update e.2 j altVal)
-    have hagree : ∀ i' ∈ queryList (blockOffsetInput hnR e) P.nodes P.start,
+    have hagree : ∀ i' ∈ P.nodes.queriedCoords (blockOffsetInput hnR e) P.start,
         blockOffsetInput hnR e' i' = blockOffsetInput hnR e i' := by
       intro i' hi'
       have hne : i' ≠ i := fun h => hnot (h ▸ hi')
       have hjne : e.1 i' ≠ j := fun h => hne (e.1.injective h)
       simp only [blockOffsetInput, e', update_of_ne hjne]
     have heval : P.eval (blockOffsetInput hnR e') = P.eval (blockOffsetInput hnR e) :=
-      hqDep P.nodes P.start (blockOffsetInput hnR e) (blockOffsetInput hnR e') hagree
+      P.nodes.eval_eq_of_eq_on_queriedCoords P.start hagree
     have hc := congrFun (hdet e' e heval) j
     simp only [e', update_self] at hc
     exact halt hc
-  have hsub :
-      (univ : Finset (Fin n)) ⊆ (queryList (blockOffsetInput hnR e) P.nodes P.start).toFinset :=
-    fun i _ => List.mem_toFinset.2 (hcov i)
-  have hcard : n ≤ (queryList (blockOffsetInput hnR e) P.nodes P.start).length := by
-    calc n = #(univ : Finset (Fin n)) := (Fintype.card_fin n).symm
-      _ ≤ #(queryList (blockOffsetInput hnR e) P.nodes P.start).toFinset := card_le_card hsub
-      _ ≤ (queryList (blockOffsetInput hnR e) P.nodes P.start).length := List.toFinset_card_le _
-  rwa [hqLen] at hcard
+  have hsub : (univ : Finset (Fin n)) ⊆ P.nodes.queriedCoords (blockOffsetInput hnR e) P.start :=
+    fun i _ => hcov i
+  calc n = #(univ : Finset (Fin n)) := (Fintype.card_fin n).symm
+    _ ≤ #(P.nodes.queriedCoords (blockOffsetInput hnR e) P.start) := card_le_card hsub
+    _ ≤ P.evalTime (blockOffsetInput hnR e) := P.nodes.card_queriedCoords_le _ P.start
 
 /-- Every program determining all `n` block offsets requires time `≥ n` and size `≥ n + 1`. -/
 private theorem le_time_and_size_of_determines_offsets {n R T : ℕ} {Out : Type*}
@@ -1584,15 +1499,6 @@ private theorem le_time_and_size_of_determines_offsets {n R T : ℕ} {Out : Type
     n ≤ T ∧ n + 1 ≤ P.size := by
   have h0 := le_evalTime_of_determines_offsets hnR P hdet (1, fun _ => 0)
   exact ⟨h0.trans (hT _), Nat.succ_le_of_lt (h0.trans_lt (P.evalTime_lt_size _))⟩
-
-/-- Ceiling-division multiple bounds: `a ≤ ⌈a / d⌉ * d ≤ a + d - 1` for `1 ≤ d`. -/
-private theorem ceilDiv_mul_bounds {a d : ℕ} (hd : 1 ≤ d) :
-    a ≤ ((a + d - 1) / d) * d ∧ ((a + d - 1) / d) * d ≤ a + d - 1 := by
-  refine ⟨?_, Nat.div_mul_le_self (a + d - 1) d⟩
-  have h1 : a + d - 1 < ((a + d - 1) / d + 1) * d := by
-    rw [mul_comm]; exact Nat.lt_mul_div_succ _ hd
-  rw [Nat.succ_mul] at h1
-  omega
 
 /-- Pigeonhole on flattened phase emissions: if `l = (List.range r).map f |>.flatten` has length
 `L` and `r * B < L`, then some `p < r` has `B < (f p).length` and `(f p)` is the contiguous slice
@@ -1820,7 +1726,7 @@ discharging the small-`n` (`n < 8`) and large-`M` (`n ≤ M`) regimes upfront. -
 private theorem sq_le_of_not_small_phases {n T M : ℕ} (hT_ge : n ≤ T) (hM_pos : 2 ≤ M)
     (hstep : 8 ≤ n → M < n →
       let q := n / 8
-      let r := (T + 1 + q - 1) / q
+      let r := (T + 1) ⌈/⌉ q
       T + 1 ≤ r * q → n ≤ r * M) :
     n ^ 2 ≤ 32 * T * M := by
   by_cases hn8 : n < 8
@@ -1830,12 +1736,11 @@ private theorem sq_le_of_not_small_phases {n T M : ℕ} (hT_ge : n ≤ T) (hM_po
   · nlinarith
   push Not at hbigM
   set q := n / 8
-  have hq_pos : 1 ≤ q := Nat.div_pos hn8 (by norm_num)
-  set r := (T + 1 + q - 1) / q
-  have hbounds := ceilDiv_mul_bounds (a := T + 1) hq_pos
-  have hrq : T + 1 ≤ r * q := hbounds.1
+  have hq_pos : 0 < q := Nat.div_pos hn8 (by norm_num)
+  set r := (T + 1) ⌈/⌉ q
+  have hrq : T + 1 ≤ r * q := Nat.le_ceilDiv_mul hq_pos
   have hr_le : r * q ≤ T + q := by
-    have h2 : r * q ≤ T + 1 + q - 1 := hbounds.2
+    have hlt : r * q < T + 1 + q := Nat.ceilDiv_mul_lt hq_pos
     omega
   have hge : n ≤ r * M := hstep hn8 hbigM hrq
   have hnq : n * q ≤ (T + q) * M :=
@@ -1888,7 +1793,7 @@ theorem borodinCook_sorting_timeSpace_lower_bound {n R T : ℕ} (hn2 : 2 ≤ n) 
   have hsq : n ^ 2 ≤ 32 * T * k :=
     sq_le_of_not_small_phases hT_ge (by dsimp only [k]; omega) fun hn8 _ hrq => by
       set q := n / 8
-      set r := (T + 1 + q - 1) / q
+      set r := (T + 1) ⌈/⌉ q
       have hnot_small : ¬ r * (k - 1) < n := by
         intro hrk
         let extOf (j₀ : Fin n) (out : List (Fin R)) (j : Fin n) : Fin 4 :=
@@ -1938,19 +1843,15 @@ theorem borodinCook_sorting_sq_range_timeSpace_lower_bound {n T : ℕ} (hn4 : 4 
     n ^ 2 ≤ 64 * T * Nat.clog 2 P.size :=
   borodinCook_sorting_timeSpace_lower_bound (by omega) (by nlinarith) P hT hsort
 
-private theorem decodeBits_take (l : List Bool) (m : ℕ) :
-    decodeBits (l.take m) m = decodeBits l m := by
-  induction m generalizing l with
-  | zero => simp only [decodeBits]
-  | succ m ihm =>
-    cases l with
-    | nil => rfl
-    | cons bit rest => simp only [List.take_succ_cons, decodeBits, ihm rest]
+private theorem length_encodeSortedList {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) :
+    (encodeSortedList b x).length = n * b := by
+  simp only [encodeSortedList, List.length_flatMap, List.length_ofFn, List.map_const',
+    List.sum_replicate, smul_eq_mul, sortedList, List.length_mergeSort, List.length_ofFn]
 
-private theorem decodeBits_drop_flatMap_testBit {R b : ℕ} (hRb : R ≤ 2 ^ b) (l : List (Fin R))
+private theorem foldr_bit_take_drop_flatMap {R b : ℕ} (hRb : R ≤ 2 ^ b) (l : List (Fin R))
     (j : ℕ) (hj : j < l.length) :
-    decodeBits ((l.flatMap fun a => List.ofFn fun r : Fin b => a.val.testBit r.val).drop (j * b))
-      b = (l[j]'hj).val := by
+    (((l.flatMap fun a => List.ofFn fun r : Fin b => a.val.testBit r.val).drop (j * b)).take
+      b).foldr Nat.bit 0 = (l[j]'hj).val := by
   have hsplit : l = l.take j ++ [l[j]'hj] ++ l.drop (j + 1) := by
     conv_lhs => rw [← List.take_append_drop j l, List.drop_eq_getElem_cons hj]
     rw [List.append_assoc, List.singleton_append]
@@ -1961,8 +1862,77 @@ private theorem decodeBits_drop_flatMap_testBit {R b : ℕ} (hRb : R ≤ 2 ^ b) 
       smul_eq_mul, List.length_take, Nat.min_eq_left hj.le]
   conv_lhs => rw [hsplit, List.flatMap_append, List.flatMap_append, List.append_assoc]
   rw [List.drop_left' htake_len, List.flatMap_cons, List.flatMap_nil, List.append_nil,
-    decodeBits_append _ _ b List.length_ofFn]
-  exact decodeBits_ofFn_testBit (l[j]'hj).val b ((l[j]'hj).isLt.trans_le hRb)
+    List.take_left' List.length_ofFn, ← Cslib.BitString.lowBits_eq_ofFn, Cslib.BitString.lowBits]
+  exact Nat.foldr_bit_testBit (Nat.size_le.2 ((l[j]'hj).isLt.trans_le hRb))
+
+private theorem determines_offsets_of_encodeSortedList {n R b : ℕ} (hnR : 4 * n ≤ R)
+    (hRb : R ≤ 2 ^ b) (P : MultiOutputBranchingProgram (Fin n) (Fin R) Bool)
+    (hsort : ∀ x : Fin n → Fin R, P.eval x = encodeSortedList b x)
+    (e₁ e₂ : Equiv.Perm (Fin n) × (Fin n → Fin 4))
+    (heq : P.eval (blockOffsetInput hnR e₁) = P.eval (blockOffsetInput hnR e₂)) :
+    e₁.2 = e₂.2 := by
+  rw [hsort, hsort] at heq
+  funext j
+  have h1 := foldr_bit_take_drop_flatMap hRb (sortedList (blockOffsetInput hnR e₁)) j.val
+    (by
+      rw [sortedList_blockOffsetInput, List.length_ofFn]
+      exact j.isLt)
+  have h2 := foldr_bit_take_drop_flatMap hRb (sortedList (blockOffsetInput hnR e₂)) j.val
+    (by
+      rw [sortedList_blockOffsetInput, List.length_ofFn]
+      exact j.isLt)
+  have heq' :
+      (((encodeSortedList b (blockOffsetInput hnR e₁)).drop (j.val * b)).take b).foldr
+          Nat.bit 0 =
+        (((encodeSortedList b (blockOffsetInput hnR e₂)).drop (j.val * b)).take b).foldr
+          Nat.bit 0 := by
+    rw [heq]
+  dsimp only [encodeSortedList] at heq'
+  rw [h1, h2] at heq'
+  simp only [sortedList_blockOffsetInput, List.getElem_ofFn, Fin.eta] at heq'
+  have hlt1 := (e₁.2 j).isLt
+  have hlt2 := (e₂.2 j).isLt
+  exact Fin.ext (by omega)
+
+private theorem bitStream_slice_decode_mod_four {n R b : ℕ} (hnR : 4 * n ≤ R) (hRb : R ≤ 2 ^ b)
+    (e : Equiv.Perm (Fin n) × (Fin n → Fin 4)) (out : List Bool) (off : ℕ)
+    (hoff_le : off + out.length ≤ n * b)
+    (hget : ∀ (t : ℕ) (ht : t < out.length),
+      out[t]'ht =
+        (encodeSortedList b (blockOffsetInput hnR e))[off + t]'(by
+          rw [length_encodeSortedList]
+          omega))
+    (j : Fin n) (hjb_ge : off ≤ j.val * b) (hjb_hi : j.val * b + b ≤ off + out.length) :
+    (⟨((out.drop (j.val * b - off)).take b).foldr Nat.bit 0 % 4,
+      Nat.mod_lt _ (by decide)⟩ : Fin 4) = e.2 j := by
+  set x := blockOffsetInput hnR e
+  have hslice_eq :
+      (out.drop (j.val * b - off)).take b = ((encodeSortedList b x).drop (j.val * b)).take b := by
+    have hlen1 : ((out.drop (j.val * b - off)).take b).length = b := by
+      rw [List.length_take, List.length_drop]
+      omega
+    have hlen2 : (((encodeSortedList b x).drop (j.val * b)).take b).length = b := by
+      rw [List.length_take, List.length_drop, length_encodeSortedList]
+      have : (j.val + 1) * b ≤ n * b := Nat.mul_le_mul_right b (by omega)
+      rw [Nat.succ_mul] at this
+      omega
+    refine List.ext_getElem (by rw [hlen1, hlen2]) fun t ht _ => ?_
+    rw [hlen1] at ht
+    simp only [List.getElem_take, List.getElem_drop]
+    have ht_out : j.val * b - off + t < out.length := by omega
+    have hgt := hget (j.val * b - off + t) ht_out
+    have hidx : off + (j.val * b - off + t) = j.val * b + t := by omega
+    simp only [hgt, hidx, x]
+  apply Fin.ext
+  rw [hslice_eq]
+  dsimp only [encodeSortedList]
+  rw [foldr_bit_take_drop_flatMap hRb (sortedList x) j.val
+    (by
+      rw [sortedList_blockOffsetInput, List.length_ofFn]
+      exact j.isLt)]
+  simp only [x, sortedList_blockOffsetInput, List.getElem_ofFn, Fin.eta]
+  have := (e.2 j).isLt
+  omega
 
 /-- **Ordered write-only bit-stream `R`-way sorting time–space lower bound**, after
 [BorodinCook1982]: for every `n`, `4 * n ≤ R`, `1 ≤ b` with `R ≤ 2 ^ b`, and every bit-emitting
@@ -1974,31 +1944,7 @@ theorem borodinCook_bitStream_sorting_timeSpace_lower_bound {n R b T : ℕ}
     (P : MultiOutputBranchingProgram (Fin n) (Fin R) Bool)
     (hT : P.RunsInTime T) (hsort : ∀ x : Fin n → Fin R, P.eval x = encodeSortedList b x) :
     n ^ 2 ≤ 128 * T * (Nat.clog 2 P.size + Nat.clog 2 b + 2) := by
-  have hlen_enc (x : Fin n → Fin R) : (encodeSortedList b x).length = n * b := by
-    simp only [encodeSortedList, List.length_flatMap, List.length_ofFn, List.map_const',
-      List.sum_replicate, smul_eq_mul, sortedList, List.length_mergeSort, List.length_ofFn]
-  have hdet : ∀ (e₁ e₂ : Equiv.Perm (Fin n) × (Fin n → Fin 4)),
-      P.eval (blockOffsetInput hnR e₁) = P.eval (blockOffsetInput hnR e₂) → e₁.2 = e₂.2 := by
-    intro e₁ e₂ heq
-    rw [hsort, hsort] at heq
-    funext j
-    have h1 := decodeBits_drop_flatMap_testBit hRb (sortedList (blockOffsetInput hnR e₁)) j.val
-      (by
-        rw [sortedList_blockOffsetInput, List.length_ofFn]
-        exact j.isLt)
-    have h2 := decodeBits_drop_flatMap_testBit hRb (sortedList (blockOffsetInput hnR e₂)) j.val
-      (by
-        rw [sortedList_blockOffsetInput, List.length_ofFn]
-        exact j.isLt)
-    have heq' : decodeBits ((encodeSortedList b (blockOffsetInput hnR e₁)).drop (j.val * b)) b =
-        decodeBits ((encodeSortedList b (blockOffsetInput hnR e₂)).drop (j.val * b)) b := by
-      rw [heq]
-    dsimp only [encodeSortedList] at heq'
-    rw [h1, h2] at heq'
-    simp only [sortedList_blockOffsetInput, List.getElem_ofFn, Fin.eta] at heq'
-    have hlt1 := (e₁.2 j).isLt
-    have hlt2 := (e₂.2 j).isLt
-    exact Fin.ext (by omega)
+  have hdet := determines_offsets_of_encodeSortedList hnR hRb P hsort
   obtain ⟨hT_ge, hP_ge⟩ := le_time_and_size_of_determines_offsets hnR P hT hdet
   set S := Nat.clog 2 P.size + Nat.clog 2 b + 2
   set k := 2 * S
@@ -2007,12 +1953,13 @@ theorem borodinCook_bitStream_sorting_timeSpace_lower_bound {n R b T : ℕ}
       dsimp only [k, S]
       omega) fun hn8 _ hrq => by
       set q := n / 8
-      set r := (T + 1 + q - 1) / q
+      set r := (T + 1) ⌈/⌉ q
       have hnot_small : ¬ r * ((k + 2) * b - 1) < n * b := by
         intro hrk
-        let startOf (off : Fin (n * b)) : ℕ := (off.val + b - 1) / b
+        let startOf (off : Fin (n * b)) : ℕ := off.val ⌈/⌉ b
         let extOf (off : Fin (n * b)) (out : List Bool) (j : Fin n) : Fin 4 :=
-          ⟨decodeBits (out.drop (j.val * b - off.val)) b % 4, Nat.mod_lt _ (by decide)⟩
+          ⟨((out.drop (j.val * b - off.val)).take b).foldr Nat.bit 0 % 4,
+            Nat.mod_lt _ (by decide)⟩
         have hmul_lt : P.size * (n * b) < 2 ^ k := by
           have h1 : P.size ≤ 2 ^ Nat.clog 2 P.size := Nat.le_pow_clog one_lt_two P.size
           have h2 : n < 2 ^ Nat.clog 2 P.size := by omega
@@ -2028,7 +1975,8 @@ theorem borodinCook_bitStream_sorting_timeSpace_lower_bound {n R b T : ℕ}
             omega))
         exact not_cover_finWindow_of_mul_lt_two_pow hn8 hnR P startOf extOf hmul_lt fun e => by
           set x := blockOffsetInput hnR e
-          have hlen_eval : (P.eval x).length = n * b := by rw [hsort x, hlen_enc]
+          have hlen_eval : (P.eval x).length = n * b := by
+            rw [hsort x, length_encodeSortedList]
           obtain ⟨v, off, hp_gt, hoff_le, hget⟩ := exists_heavy_phase_slice P x q r
             ((k + 2) * b - 1) (Nat.lt_of_le_of_lt (hT x) (by omega)) (by
               rw [hlen_eval]
@@ -2036,13 +1984,12 @@ theorem borodinCook_bitStream_sorting_timeSpace_lower_bound {n R b T : ℕ}
           have hkb_le : (k + 2) * b ≤ (P.emitFromState x (v, false) q).length := by
             have : 1 ≤ (k + 2) * b := Nat.mul_pos (by omega) hb1
             omega
-          have hoff_lt : off < n * b := by
-            rw [hlen_eval] at hoff_le
-            omega
-          set j₀ := (off + b - 1) / b
-          have hj₀_bounds := ceilDiv_mul_bounds (a := off) hb1
-          have hj₀_lo : off ≤ j₀ * b := hj₀_bounds.1
-          have hj₀_hi : j₀ * b ≤ off + b - 1 := hj₀_bounds.2
+          have hoff_le' : off + (P.emitFromState x (v, false) q).length ≤ n * b := by
+            rwa [hlen_eval] at hoff_le
+          have hoff_lt : off < n * b := by omega
+          set j₀ := off ⌈/⌉ b
+          have hj₀_lo : off ≤ j₀ * b := Nat.le_ceilDiv_mul hb1
+          have hj₀_lt : j₀ * b < off + b := Nat.ceilDiv_mul_lt hb1
           have hj₀k_out : (j₀ + k) * b ≤ off + (P.emitFromState x (v, false) q).length := by
             rw [Nat.add_mul]
             calc j₀ * b + k * b ≤ off + b + k * b := by omega
@@ -2051,53 +1998,17 @@ theorem borodinCook_bitStream_sorting_timeSpace_lower_bound {n R b T : ℕ}
                 omega
               _ ≤ off + (P.emitFromState x (v, false) q).length := Nat.add_le_add_left hkb_le off
           have hj₀k_le : j₀ + k ≤ n :=
-            Nat.le_of_mul_le_mul_right
-              (hj₀k_out.trans (by
-                rw [hlen_eval] at hoff_le
-                exact hoff_le)) hb1
+            Nat.le_of_mul_le_mul_right (hj₀k_out.trans hoff_le') hb1
           refine ⟨v, ⟨off, hoff_lt⟩, hj₀k_le, fun j hj => ?_⟩
           dsimp only [finWindow, startOf] at hj
           obtain ⟨_, hj1, hj2⟩ := mem_filter.1 hj
-          have hj1' : j₀ ≤ j.val := hj1
-          have hj2' : j.val < j₀ + k := hj2
-          have hslice_eq :
-              ((P.emitFromState x (v, false) q).drop (j.val * b - off)).take b =
-                ((encodeSortedList b x).drop (j.val * b)).take b := by
-            have hjb_ge : off ≤ j.val * b := hj₀_lo.trans (Nat.mul_le_mul_right b hj1')
-            have hjb_hi : j.val * b + b ≤ off + (P.emitFromState x (v, false) q).length := by
-              have : (j.val + 1) * b ≤ (j₀ + k) * b := Nat.mul_le_mul_right b (by omega)
-              rw [Nat.succ_mul] at this
-              omega
-            have hlen1 :
-                (((P.emitFromState x (v, false) q).drop (j.val * b - off)).take b).length = b := by
-              rw [List.length_take, List.length_drop]
-              omega
-            have hlen2 : (((encodeSortedList b x).drop (j.val * b)).take b).length = b := by
-              rw [List.length_take, List.length_drop, hlen_enc]
-              have : (j.val + 1) * b ≤ n * b := Nat.mul_le_mul_right b (by omega)
-              rw [Nat.succ_mul] at this
-              omega
-            refine List.ext_getElem (by rw [hlen1, hlen2]) fun t ht _ => ?_
-            rw [hlen1] at ht
-            simp only [List.getElem_take, List.getElem_drop]
-            have ht_out : j.val * b - off + t < (P.emitFromState x (v, false) q).length := by omega
-            have hgt := hget (j.val * b - off + t) ht_out
-            have hidx : off + (j.val * b - off + t) = j.val * b + t := by omega
-            simp only [hgt, hsort x, hidx]
-          have hdec_eq : decodeBits ((P.emitFromState x (v, false) q).drop (j.val * b - off)) b =
-              decodeBits ((encodeSortedList b x).drop (j.val * b)) b := by
-            rw [← decodeBits_take, hslice_eq, decodeBits_take]
-          apply Fin.ext
-          dsimp only [extOf]
-          rw [hdec_eq]
-          dsimp only [encodeSortedList]
-          rw [decodeBits_drop_flatMap_testBit hRb (sortedList x) j.val
-            (by
-              rw [sortedList_blockOffsetInput, List.length_ofFn]
-              exact j.isLt)]
-          simp only [x, sortedList_blockOffsetInput, List.getElem_ofFn, Fin.eta]
-          have := (e.2 j).isLt
-          omega
+          have hjb_ge : off ≤ j.val * b := hj₀_lo.trans (Nat.mul_le_mul_right b hj1)
+          have hjb_hi : j.val * b + b ≤ off + (P.emitFromState x (v, false) q).length := by
+            have : (j.val + 1) * b ≤ (j₀ + k) * b := Nat.mul_le_mul_right b (by omega)
+            rw [Nat.succ_mul] at this
+            omega
+          exact (bitStream_slice_decode_mod_four hnR hRb e (P.emitFromState x (v, false) q) off
+            hoff_le' (fun t ht => by simpa only [hsort x] using hget t ht) j hjb_ge hjb_hi).symm
       have hge_nb : n * b ≤ r * ((k + 2) * b) :=
         (not_lt.1 hnot_small).trans (Nat.mul_le_mul_left r (Nat.sub_le _ 1))
       refine Nat.le_of_mul_le_mul_right ?_ hb1
@@ -2259,14 +2170,13 @@ theorem exists_multiOutputBranchingProgram_runsInTime {k : ℕ} {State : Type*} 
 
 /-- **Native `Turing.MultiTapeTM` write-only sorting time–space lower bound**, after
 [BorodinCook1982]: every `k`-tape `State`-state `MultiTapeTM` that sorts `encodeWordVec b x` onto
-its write-only output tape as `encodeSortedList b x` on all `x : Fin n → Fin R` (`2 ≤ n`,
-`4 * n ≤ R`, `1 ≤ b`, `R ≤ 2 ^ b`) within `T` steps and visited work-tape space `s` satisfies
+its write-only output tape as `encodeSortedList b x` on all `x : Fin n → Fin R` (`4 * n ≤ R`,
+`1 ≤ b`, `R ≤ 2 ^ b`) within `T` steps and visited work-tape space `s` satisfies
 `n ^ 2 ≤ 128 * T * (Nat.clog 2 ((T + 1) * (n * b + 2) * |BoundedStorage| * 3) + Nat.clog 2 b + 2)`.
 Because `MultiTapeTM`'s one-way write-only output tape inherently enforces sequential ordered
 emission, no extra output-order restriction is imposed on the machine. -/
 theorem borodinCook_sorting_timeSpace_lower_bound {k n R b s T : ℕ} {State : Type*} [Fintype State]
-    (tm : MultiTapeTM k Bool State) (hn2 : 2 ≤ n) (hnR : 4 * n ≤ R) (hb1 : 1 ≤ b)
-    (hRb : R ≤ 2 ^ b)
+    (tm : MultiTapeTM k Bool State) (hnR : 4 * n ≤ R) (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
     (hspace : ∀ x : Fin n → Fin R, tm.RunsInSpace (encodeWordVec b x) s)
     (hsort : ∀ x : Fin n → Fin R,
       (tm.runFrom (tm.initCfg (encodeWordVec b x)) T).output = encodeSortedList b x) :
@@ -2274,8 +2184,10 @@ theorem borodinCook_sorting_timeSpace_lower_bound {k n R b s T : ℕ} {State : T
       (Nat.clog 2 ((T + 1) * (n * b + 2) *
         Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3) +
         Nat.clog 2 b + 2) := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn
+  · simp
   obtain ⟨P, hsize, hT, heval⟩ :=
-    tm.exists_multiOutputBranchingProgram_runsInTime (R := R) (by omega : 0 < n) hb1 s T
+    tm.exists_multiOutputBranchingProgram_runsInTime (R := R) hn hb1 s T
   rw [← hsize]
   exact borodinCook_bitStream_sorting_timeSpace_lower_bound hnR hb1 hRb P hT
     fun x => (heval x (hspace x)).trans (hsort x)
@@ -2283,7 +2195,8 @@ theorem borodinCook_sorting_timeSpace_lower_bound {k n R b s T : ℕ} {State : T
 /-- Logarithmic upper bound on the compiled `MultiOutputBranchingProgram` state count
 `(T + 1) * (n * b + 2) * |BoundedStorage Bool State (fun _ : Fin k => s)| * 3` in terms of
 linear visited work-tape space `s`. -/
-theorem clog_boundedStorage_config_card_le {k n b s T : ℕ} {State : Type*} [Fintype State] :
+private theorem clog_boundedStorage_config_card_le {k n b s T : ℕ} {State : Type*}
+    [Fintype State] :
     Nat.clog 2 ((T + 1) * (n * b + 2) *
       Fintype.card (BoundedStorage Bool State (fun _ : Fin k => s)) * 3) ≤
       storageBoundExp Bool k * (k + 1) * s +
@@ -2324,8 +2237,8 @@ visited work-tape space `s`, yielding `n ^ 2 ≤ 128 * T * (storageBoundExp Bool
 Nat.clog 2 (storageBoundBase Bool State k) + Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) +
 Nat.clog 2 b + 4)`. -/
 theorem borodinCook_sorting_linearSpace_lower_bound {k n R b s T : ℕ} {State : Type*}
-    [Fintype State] (tm : MultiTapeTM k Bool State) (hn2 : 2 ≤ n) (hnR : 4 * n ≤ R)
-    (hb1 : 1 ≤ b) (hRb : R ≤ 2 ^ b)
+    [Fintype State] (tm : MultiTapeTM k Bool State) (hnR : 4 * n ≤ R) (hb1 : 1 ≤ b)
+    (hRb : R ≤ 2 ^ b)
     (hspace : ∀ x : Fin n → Fin R, tm.RunsInSpace (encodeWordVec b x) s)
     (hsort : ∀ x : Fin n → Fin R,
       (tm.runFrom (tm.initCfg (encodeWordVec b x)) T).output = encodeSortedList b x) :
@@ -2333,7 +2246,7 @@ theorem borodinCook_sorting_linearSpace_lower_bound {k n R b s T : ℕ} {State :
       (storageBoundExp Bool k * (k + 1) * s +
         Nat.clog 2 (storageBoundBase Bool State k) +
         Nat.clog 2 (T + 1) + Nat.clog 2 (n * b + 2) + Nat.clog 2 b + 4) := by
-  have hbase := borodinCook_sorting_timeSpace_lower_bound tm hn2 hnR hb1 hRb hspace hsort
+  have hbase := borodinCook_sorting_timeSpace_lower_bound tm hnR hb1 hRb hspace hsort
   have hclog := clog_boundedStorage_config_card_le (k := k) (n := n) (b := b) (s := s) (T := T)
     (State := State)
   exact hbase.trans (Nat.mul_le_mul_left _ (by omega))
