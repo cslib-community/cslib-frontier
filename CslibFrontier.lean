@@ -12512,6 +12512,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.RupRefutation
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.ParamsCompute.HashParams
 public import CslibFrontier.GameTheory.Strategic.ApproxNash
 public import CslibFrontier.Logics.Propositional.Resolution.CliqueColoring
+public import CslibFrontier.Computability.PropertyTesting.Algebraic.BinaryReedMullerBKSSZ
 public import CslibFrontier.Logics.Propositional.CSP.Edge.Defects
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedPolynomialEntries
 public import CslibFrontier.Foundations.Data.Option
