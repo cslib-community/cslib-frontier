@@ -34,6 +34,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Port
 public import CslibFrontier.Foundations.Analysis.Brouwer
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Weight
 public import CslibFrontier.Computability.Complexity.Problems.SPACETM
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.AnonymousChannelConcrete
 public import CslibFrontier.Computability.Catalytic.VertexEqualitySpace
 public import CslibFrontier.Algorithms.Reachability.MinIsolation.Generator.Streaming
 public import CslibFrontier.Computability.TreeEval.Ary.Packed
