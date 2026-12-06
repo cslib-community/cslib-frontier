@@ -155,6 +155,15 @@ example {F : Type} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
       (true, [false, true] ++ List.ofFn (BinaryField.basisEquivBits B label.val) ++ child.2) :=
   rfl
 
+-- The four explicit coefficients of X³ + X + 1 select the width-three verifier.
+example (basisWords : List (List Bool)) :
+    (⟨[true, true, false, true], basisWords⟩ : ReedSolomonModulusInput).verify =
+      reedSolomonEncodedOracleCheck 3 (BinaryField.fieldTable 3) basisWords := by
+  have hmodulus : BinaryField.modulusBits 3 = [true, true, false, true] := by
+    decide +kernel
+  rw [← hmodulus]
+  exact ReedSolomonModulusInput.verify_modulusBits (by decide) basisWords
+
 -- The proof channel returns a stored row in bit order and the empty reply for a missing address.
 example {F : Type} [Field F] [Algebra (ZMod 2) F] (B : Basis (Fin 2) (ZMod 2) F)
     (bases : ReedSolomonBases F) {L : Submodule (ZMod 2) F} (word : L → F) :

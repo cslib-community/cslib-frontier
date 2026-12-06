@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.PCP.ReedSolomonEncodedPath
 public import CslibFrontier.Computability.PCP.ReedSolomonLeafCheck
+import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Languages.Probabilistic.Oracle.BinaryQueryCover
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
@@ -23,7 +24,9 @@ External queries distinguish the input word from proof data by their Boolean tag
 uses at most the supplied coordinate width from each reply.
 
 The program is strict oracle PPT in the supplied unary width, multiplication table and root
-basis. It draws at most `k + 4 * Nat.clog 2 (k - 5)` private bits and issues at most 64 external
+basis. For an explicit binary modulus and basis words, `ReedSolomonModulusInput.verify`
+computes the table from the modulus and uses its coefficient count minus one as the width.
+It draws at most `k + 4 * Nat.clog 2 (k - 5)` private bits and issues at most 64 external
 queries for `k` root basis words. The resource bounds apply to arbitrary encodings and replies.
 A single finite address set covers the proof channel across all runs. A table of fixed-width
 replies on just those addresses preserves the decision distribution for every fixed input word.
@@ -198,6 +201,44 @@ theorem isOraclePPTOn_reedSolomonEncodedOracleCheck {γ : Type} {input : γ ↪ 
       (hwidth.comp hinput) (htable.comp hinput)
       (ReedSolomonEncodedPath.enc_frames_polyTime hpath)
       (ReedSolomonEncodedPath.enc_basis_polyTime hpath))
+
+/-- Explicit binary modulus coefficients and ordered evaluation-domain basis words. -/
+structure ReedSolomonModulusInput where
+  /-- Modulus coefficients in increasing degree order, including the leading one. -/
+  modulus : List Bool
+  /-- Ordered basis vectors in power-basis coordinates. -/
+  basisWords : List (List Bool)
+
+namespace ReedSolomonModulusInput
+
+/-- The framed binary modulus followed by the framed list of basis words. -/
+enc_structure enc : ReedSolomonModulusInput where
+  modulus : encBits, basisWords : (encList encBits)
+
+/-- Compute the table from the supplied modulus, then run the encoded verifier. -/
+noncomputable def verify (input : ReedSolomonModulusInput) : WordOracleComp Bool Bool :=
+  reedSolomonEncodedOracleCheck (input.modulus.length - 1)
+    (BinaryField.powerMulTable input.modulus) input.basisWords
+
+/-- Supplying the canonical modulus gives the verifier for `BinaryField w`. -/
+theorem verify_modulusBits {w : ℕ} (hw : w ≠ 0) (basisWords : List (List Bool)) :
+    (⟨BinaryField.modulusBits w, basisWords⟩ : ReedSolomonModulusInput).verify =
+      reedSolomonEncodedOracleCheck w (BinaryField.fieldTable w) basisWords := by
+  rw [verify, BinaryField.fieldTable]
+  simp only [BinaryField.length_modulusBits hw, Nat.add_sub_cancel]
+
+/-- The verifier is strict oracle PPT on binary modulus and basis words. The
+machine computes the power-basis table directly from the explicit coefficients. -/
+theorem isOraclePPTOn_verify : IsOraclePPTOn enc encBool verify := by
+  unfold verify
+  have hmodulus : ComputableInPolyTime modulus enc encBits := by fun_prop
+  have hbasis : ComputableInPolyTime basisWords enc (encList encBits) := by fun_prop
+  exact isOraclePPTOn_reedSolomonEncodedOracleCheck
+    (ComputableInPolyTime.unary_sub' (ComputableInPolyTime.length_bits.comp hmodulus)
+      (ComputableInPolyTime.const 1))
+    (BinaryField.computableInPolyTime_powerMulTable.comp hmodulus) hbasis
+
+end ReedSolomonModulusInput
 
 /-- On every possible execution, charge at most the path sampler's binary draws and 64
 external calls. Each external call is charged uniformly. -/
