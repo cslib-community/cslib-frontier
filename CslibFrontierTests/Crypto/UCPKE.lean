@@ -762,40 +762,31 @@ private theorem sealedSkScheme_corruptRouter_step (skDist : ProbComp (List Bool)
       Machine.closeEval
         (((corruptRouter C (pkeProtocol (sealedSkScheme (pure [])) κ C)).handle q).run
           (eraseRealPKEStateSk s)) := by
+  let P₁ := pkeProtocol (sealedSkScheme skDist) κ C
+  let P₂ := pkeProtocol (sealedSkScheme (pure [])) κ C
   rcases q with ⟨i, x⟩ | ⟨⟨i, x⟩ | nq⟩
   · by_cases hi : i ∈ C
     · rw [corruptRouter_handle_inl_of_mem C _ hi, corruptRouter_handle_inl_of_mem C _ hi]
-      change (Machine.closeEval (pure (none, s))).map (fun p => (p.1, eraseRealPKEStateSk p.2)) =
-        Machine.closeEval (pure (none, eraseRealPKEStateSk s))
-      simp only [Machine.closeEval_pure, PMF.pure_map]
+      exact (congrArg (PMF.map _) (Machine.closeEval_pure _)).trans
+        ((PMF.pure_map _ _).trans (Machine.closeEval_pure _).symm)
     · rw [corruptRouter_handle_inl_of_notMem C _ hi, corruptRouter_handle_inl_of_notMem C _ hi]
       exact sealedSkScheme_step skDist κ C (.inl (i, x)) s
   · by_cases hi : i ∈ C
-    · refine (congrArg (PMF.map fun p : RoutedNetR PKEOutput Unit × RealPKEState =>
-          (p.1, eraseRealPKEStateSk p.2))
-        (closeEval_corruptRouter_inr_inl_mem C (pkeProtocol (sealedSkScheme skDist) κ C) hi x
-          s)).trans (Eq.trans ?_ (closeEval_corruptRouter_inr_inl_mem C
-            (pkeProtocol (sealedSkScheme (pure [])) κ C) hi x (eraseRealPKEStateSk s)).symm)
+    · refine (congrArg _ (closeEval_corruptRouter_inr_inl_mem C P₁ hi x s)).trans ?_
+      refine Eq.trans ?_
+        (closeEval_corruptRouter_inr_inl_mem C P₂ hi x (eraseRealPKEStateSk s)).symm
       refine (PMF.map_comp _ _ _).trans ?_
-      refine Eq.trans ?_ (congrArg (PMF.map fun p : Option PKEOutput × RealPKEState =>
-        (Sum.inl (β := Unit) p.1, p.2)) (sealedSkScheme_step skDist κ C (.inl (i, x)) s))
-      rw [PMF.map_comp]
+      refine Eq.trans ?_ (congrArg (PMF.map _) (sealedSkScheme_step skDist κ C (.inl (i, x)) s))
+      refine Eq.trans ?_ (PMF.map_comp _ _ _).symm
       rfl
-    · refine (congrArg (PMF.map fun p : RoutedNetR PKEOutput Unit × RealPKEState =>
-          (p.1, eraseRealPKEStateSk p.2))
-        (closeEval_corruptRouter_inr_inl_notMem C (pkeProtocol (sealedSkScheme skDist) κ C) hi x
-          s)).trans (Eq.trans ?_ (closeEval_corruptRouter_inr_inl_notMem C
-            (pkeProtocol (sealedSkScheme (pure [])) κ C) hi x (eraseRealPKEStateSk s)).symm)
-      exact PMF.pure_map _ _
-  · refine (congrArg (PMF.map fun p : RoutedNetR PKEOutput Unit × RealPKEState =>
-        (p.1, eraseRealPKEStateSk p.2))
-      (closeEval_corruptRouter_inr_inr C (pkeProtocol (sealedSkScheme skDist) κ C) nq s)).trans
-        (Eq.trans ?_ (closeEval_corruptRouter_inr_inr C
-          (pkeProtocol (sealedSkScheme (pure [])) κ C) nq (eraseRealPKEStateSk s)).symm)
+    · refine (congrArg _ (closeEval_corruptRouter_inr_inl_notMem C P₁ hi x s)).trans ?_
+      exact (PMF.pure_map _ _).trans
+        (closeEval_corruptRouter_inr_inl_notMem C P₂ hi x (eraseRealPKEStateSk s)).symm
+  · refine (congrArg _ (closeEval_corruptRouter_inr_inr C P₁ nq s)).trans ?_
+    refine Eq.trans ?_ (closeEval_corruptRouter_inr_inr C P₂ nq (eraseRealPKEStateSk s)).symm
     refine (PMF.map_comp _ _ _).trans ?_
-    refine Eq.trans ?_ (congrArg (PMF.map fun p : Unit × RealPKEState =>
-      (Sum.inr (α := Option PKEOutput) p.1, p.2)) (sealedSkScheme_step skDist κ C (.inr nq) s))
-    rw [PMF.map_comp]
+    refine Eq.trans ?_ (congrArg (PMF.map _) (sealedSkScheme_step skDist κ C (.inr nq) s))
+    refine Eq.trans ?_ (PMF.map_comp _ _ _).symm
     rfl
 
 private theorem eval_exec_pkeProtocol_sealedSkScheme {Q R : Type} (skDist : ProbComp (List Bool))
