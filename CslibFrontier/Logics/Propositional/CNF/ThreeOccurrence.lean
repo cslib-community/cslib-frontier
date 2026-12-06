@@ -69,7 +69,7 @@ variable {V : Type*}
 copy `(original variable, clause index, literal index)`, retaining the original clause
 boundaries. -/
 def occurrenceClauses (φ : CNF V) : CNF (V × ℕ × ℕ) :=
-  φ.zipIdx.map fun c => c.1.zipIdx.map fun l => ((l.1.1, c.2, l.2), l.1.2)
+  φ.zipIdx.map fun (clause, ci) => clause.zipIdx.map fun ((v, b), li) => ((v, ci, li), b)
 
 /-- The copies belonging to one variable, in their original occurrence order. -/
 def occurrenceCopies [DecidableEq V] (φ : CNF V) (v : V) : List (V × ℕ × ℕ) :=

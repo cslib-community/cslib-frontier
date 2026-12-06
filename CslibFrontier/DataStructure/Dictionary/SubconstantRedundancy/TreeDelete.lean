@@ -28,6 +28,8 @@ Dictionary with Subconstant Wasted Bits per Key* ([LiLiangYuZhou2024, Section 5.
 
 * `TreeSchedule.TreeState.deleteAndGetQuotient_spec`: exact quotient-and-value recovery
   (`(q_out, v_out) = (quotAt ℓ z, v_z)`) and prefix invariant preservation across levels `1 .. ℓ`.
+* `TreeSchedule.TreeState.deleteAndGetQuotient_untouched`: strict off-path locality of
+  `deleteAndGetQuotient` outside `u`'s ancestor path.
 * `TreeSchedule.TreeState.wellFormedPadded_normalDeleteMem`: preservation of `WellFormedPadded`
   under non-underflowing deletion.
 
@@ -51,12 +53,6 @@ private theorem image_erase_of_injOn {α β : Type*} [DecidableEq α] [Decidable
   ext b
   simp only [mem_erase, mem_image]
   grind [Set.InjOn]
-
-private theorem mem_image_filter_of_injOn {α β : Type*} [DecidableEq β] {S : Finset α}
-    {f : α → β} (hinj : Set.InjOn f S) {p : α → Prop} [DecidablePred p] {x : α} (hx : x ∈ S) :
-    f x ∈ (S.filter p).image f ↔ p x := by
-  simp only [mem_image, mem_filter]
-  exact ⟨fun ⟨a, ⟨ha, hpa⟩, e⟩ => hinj ha hx e ▸ hpa, fun h => ⟨x, ⟨hx, h⟩, rfl⟩⟩
 
 namespace TreeSchedule.TreeState
 
@@ -104,6 +100,114 @@ noncomputable def deleteAndGetQuotient
           (y_quot_cur, res.2.2), z_qv.1, z_qv.2)
       else
         (st, z_qv.1, z_qv.2)
+
+/-- Equation lemma for `deleteAndGetQuotient` at level `1`. -/
+theorem deleteAndGetQuotient_one
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (h1 : 1 ≤ 1) (hℓ : 1 ≤ P.depth)
+    (u₁ : Fin (P.numNodes 1)) (z_id : Fin (2 ^ P.idBits 1)) :
+    st.deleteAndGetQuotient scheme 1 h1 hℓ u₁ z_id =
+      let qv := ((st.roots u₁).table.query z_id).getD (⟨0, P.quotUniv_pos 1⟩, ⟨0, P.val_pos⟩)
+      (st.updateRoot u₁ { (st.roots u₁) with table := (st.roots u₁).table.delete z_id },
+        qv.1, qv.2) := by
+  rfl
+
+/-- Equation lemma for `deleteAndGetQuotient` at level `m + 2`. -/
+theorem deleteAndGetQuotient_succ_succ
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (m : ℕ) (h1 : 1 ≤ m + 2) (hℓ : m + 2 ≤ P.depth)
+    (u_cur : Fin (P.numNodes (m + 2))) (z_id : Fin (2 ^ P.idBits (m + 2))) :
+    st.deleteAndGetQuotient scheme (m + 2) h1 hℓ u_cur z_id =
+      have h2 : 2 ≤ m + 2 := by omega
+      have h1_prev : 1 ≤ m + 1 := by omega
+      have hlt_prev : m + 1 < P.depth := by omega
+      let u_prev := P.parentNode (m + 1) u_cur
+      let w := st.nodeWait (m + 2) h2 hℓ u_cur
+      match w.lookup z_id with
+      | some z_id_prev =>
+        let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev z_id_prev
+        let z_quot_cur :=
+          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, res.2.1)).2.2
+        (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, res.2.2)
+      | none =>
+        let z_qv := (st.nodeQuery scheme (m + 2) (by omega) hℓ u_cur z_id).getD
+          (⟨0, P.quotUniv_pos (m + 2)⟩, ⟨0, P.val_pos⟩)
+        if hne : w.dom.Nonempty then
+          let popRes := w.pop hne
+          let y_id_cur := popRes.1.1
+          let y_id_prev := popRes.1.2
+          let wait' := popRes.2
+          let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev y_id_prev
+          let y_quot_cur :=
+            (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, res.2.1)).2.2
+          (res.1.replaceAtNode scheme (m + 2) h2 hℓ u_cur wait' z_id y_id_cur
+            (y_quot_cur, res.2.2), z_qv.1, z_qv.2)
+        else
+          (st, z_qv.1, z_qv.2) := by
+  rfl
+
+/-- Strict off-path locality of `deleteAndGetQuotient` (`Algorithm 3`): every root tree other than
+`ancestorAt h1 u`, every inner node off `u`'s ancestor path, and every leaf when `ℓ < depth` is
+untouched. -/
+theorem deleteAndGetQuotient_untouched
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) :
+    ∀ (ℓ : ℕ) (h1 : 1 ≤ ℓ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
+      (z_id : Fin (2 ^ P.idBits ℓ)),
+      let st' := (st.deleteAndGetQuotient scheme ℓ h1 hℓ u z_id).1
+      (∀ (u₁ : Fin (P.numNodes 1)), u₁ ≠ P.ancestorAt h1 u → st'.roots u₁ = st.roots u₁) ∧
+      (∀ {j : ℕ} (h2 : 2 ≤ j) (hlt : j < P.depth) (v : Fin (P.numNodes j)),
+        (∀ hjℓ : j ≤ ℓ, v ≠ P.ancestorAt hjℓ u) → st'.inner j h2 hlt v = st.inner j h2 hlt v) ∧
+      (ℓ < P.depth → st'.leaves = st.leaves) := by
+  intro ℓ
+  induction ℓ with
+  | zero => intro h1; omega
+  | succ n ih =>
+    cases n with
+    | zero =>
+      intro h1 hℓ u₁ z_id
+      dsimp only [deleteAndGetQuotient]
+      refine ⟨fun v hv => ?_, fun _ _ _ _ => rfl, fun _ => rfl⟩
+      have hv' : v ≠ u₁ := fun h => hv (by simpa only [P.ancestorAt_refl] using h)
+      simp [updateRoot, hv']
+    | succ m =>
+      intro h1 hℓ u_cur z_id
+      have h2 : 2 ≤ m + 2 := by omega
+      have h1_prev : 1 ≤ m + 1 := by omega
+      have hlt_prev : m + 1 < P.depth := by omega
+      let u_prev := P.parentNode (m + 1) u_cur
+      have hstep : ∀ {st_rec st_post : P.TreeState} (id_prev : Fin (2 ^ P.idBits (m + 1))),
+          st_rec =
+            (st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev id_prev).1 →
+          (st_post.roots = st_rec.roots ∧
+            (∀ {j : ℕ} (hj2 : 2 ≤ j) (hjlt : j < P.depth) (v : Fin (P.numNodes j)),
+              (∀ h_eq : j = m + 2, h_eq ▸ v ≠ u_cur) →
+              st_post.inner j hj2 hjlt v = st_rec.inner j hj2 hjlt v) ∧
+            (∀ (v : Fin (P.numNodes P.depth)), (∀ h_eq : P.depth = m + 2, h_eq ▸ v ≠ u_cur) →
+              st_post.leaves v = st_rec.leaves v)) →
+          (∀ u₁, u₁ ≠ P.ancestorAt h1 u_cur → st_post.roots u₁ = st.roots u₁) ∧
+          (∀ {j : ℕ} (hj2 : 2 ≤ j) (hjlt : j < P.depth) (v : Fin (P.numNodes j)),
+            (∀ hj_le : j ≤ m + 2, v ≠ P.ancestorAt hj_le u_cur) →
+            st_post.inner j hj2 hjlt v = st.inner j hj2 hjlt v) ∧
+          (m + 2 < P.depth → st_post.leaves = st.leaves) := by
+        rintro st_rec st_post id_prev rfl ⟨hrt_s, hin_s, hlf_s⟩
+        obtain ⟨hrt_r, hin_r, hlf_r⟩ := ih h1_prev hlt_prev.le u_prev id_prev
+        refine ⟨fun u₁ hu₁ =>
+            (congrFun hrt_s u₁).trans (hrt_r u₁ (by rwa [← P.ancestorAt_succ h1_prev u_cur])),
+          fun {j} hj2 hjlt v hv => ?_,
+          fun _ => funext fun v =>
+            (hlf_s v fun h => by omega).trans (congrFun (hlf_r hlt_prev) v)⟩
+        have hdiff_top : ∀ h_eq : j = m + 2, h_eq ▸ v ≠ u_cur := by
+          rintro rfl h; exact hv le_rfl (by simpa only [P.ancestorAt_refl] using h)
+        rw [hin_s hj2 hjlt v hdiff_top]
+        exact hin_r hj2 hjlt v fun hj_le => by rw [← P.ancestorAt_succ hj_le u_cur]; exact hv _
+      dsimp only [deleteAndGetQuotient]
+      rcases (st.nodeWait (m + 2) h2 hℓ u_cur).lookup z_id with _ | z_id_prev
+      · dsimp only
+        split_ifs with hne
+        · exact hstep _ rfl (TreeState.untouched_replaceAtNode scheme _ h2 hℓ u_cur ..)
+        · exact ⟨fun _ _ => rfl, fun _ _ _ _ => rfl, fun _ => rfl⟩
+      · exact hstep z_id_prev rfl (TreeState.untouched_removeWaitAtNode _ h2 hℓ u_cur z_id)
 
 private theorem stepCoordEquiv_quotAt (seeds : P.SeedAssignment) {m : ℕ} (h1 : 1 ≤ m)
     (hlt : m < P.depth) (u_cur : Fin (P.numNodes (m + 1))) (w : Fin P.paddedUniv)
@@ -164,9 +268,10 @@ private theorem of_update_none_eq_some {d : P.PaddedDict} {z w : Fin P.paddedUni
   rw [Function.update_of_ne hwz] at h
   exact ⟨hwz, h, (P.mem_paddedDom_iff d w).mpr (by simp [h])⟩
 
-/-- Seen from any level `j` above `ℓ`, a prefix deletion up to `ℓ` leaves the storage levels of
-the keys other than `z` unchanged. -/
-private theorem DeletePrefixPost.storeLvl_iff
+/-- For any key `w ≠ z` and level `j` beyond the deleted prefix (`ℓ < j`), a prefix deletion up
+to `ℓ` preserves both `storeLvl · = j` and `storeLvl · < j`; storage levels within the prefix
+(`≤ ℓ`) can change. -/
+theorem DeletePrefixPost.storeLvl_iff
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st st' : P.TreeState} {d : P.PaddedDict} {storeLvl storeLvl' : Fin P.paddedUniv → ℕ}
     {ℓ : ℕ} {hℓ : ℓ ≤ P.depth} {z : Fin P.paddedUniv}
@@ -181,7 +286,7 @@ private theorem DeletePrefixPost.storeLvl_iff
   · simp [hpost.storeLvl_outside w (mt mem_of_mem_erase hw), hwf.storeLvl_outside w hw]
 
 /-- After a prefix deletion every inner table is still full, at every level. -/
-private theorem DeletePrefixPost.card_nodeDom
+theorem DeletePrefixPost.card_nodeDom
     {scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth)}
     {st st' : P.TreeState} {d : P.PaddedDict} {storeLvl storeLvl' : Fin P.paddedUniv → ℕ}
     {ℓ : ℕ} {hℓ : ℓ ≤ P.depth} {z : Fin P.paddedUniv}
@@ -355,8 +460,9 @@ private theorem DeletePrefixPost.replaceAtNode
       st.seeds.idAt (m + 2) (by omega) hℓ z ∈ st₁.nodeDom (m + 2) (by omega) hℓ u₀ ∧
       st.seeds.idAt (m + 2) (by omega) hℓ y ∉ st₁.nodeDom (m + 2) (by omega) hℓ u₀ := by
     rw [hpost.above_dom_eq (m + 2) (by omega) hℓ (by omega) u₀,
-      hwf.dom_eq (m + 2) (by omega) hℓ u₀, mem_image_filter_of_injOn hinj hz,
-      mem_image_filter_of_injOn hinj hy]
+      hwf.dom_eq (m + 2) (by omega) hℓ u₀,
+      st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds (by omega) hℓ hz,
+      st.seeds.mem_image_idAt_filter_iff hwf.goodSeeds (by omega) hℓ hy]
     exact ⟨hslz, by omega⟩
   replace hnew := mt (mem_of_mem_erase (a := st.seeds.idAt (m + 2) (by omega) hℓ z)) hnew
   refine
@@ -502,36 +608,24 @@ theorem deleteAndGetQuotient_spec
       dsimp only [deleteAndGetQuotient]
       rcases hlk : (st.nodeWait (m + 2) h2 hℓ u_cur).lookup (st.seeds.idAt (m + 2) h1 hℓ z)
         with _ | z_id_prev
-      -- Branch 2: `z` is NOT in the waiting list, so `storeLvl z = m + 2`
-      · have hslz_eq : storeLvl z = m + 2 := by
-          by_contra hne_lvl
-          cases (hwf.wait_lookup_eq (m + 2) h2 hℓ u_cur z hz_act (by omega)).symm.trans hlk
-        have hne_wait : (st.nodeWait (m + 2) h2 hℓ u_cur).dom.Nonempty := by
-          have hload_cur := P.ancestorAt_refl u_cur ▸ hloads (m + 2) h2 le_rfl
-          exact card_pos.mp (by rw [card_nodeWait_dom_eq hwf h2 hℓ u_cur]; omega)
+      · have hslz_eq : storeLvl z = m + 2 :=
+          le_antisymm hslz (hwf.nodeWait_lookup_none h2 hℓ hz_act hlk)
+        have hne_wait := hwf.nodeWait_dom_nonempty h2 hℓ
+          (P.ancestorAt_refl u_cur ▸ hloads (m + 2) h2 le_rfl)
         simp only [hwf.query_eq_of_storeLvl (m + 2) h1 hℓ u_cur z vz hdz hnz hslz_eq,
           Option.getD_some, dite_eq_left hne_wait]
-        -- the popped entry belongs to some key `y` waiting at `u_cur`
-        obtain ⟨y, hy_filt, hy_id⟩ := mem_image.mp
-          (hwf.wait_dom_eq (m + 2) h2 hℓ u_cur ▸ WaitingList.pop_fst_mem_dom _ hne_wait)
-        obtain ⟨hy_act, hsly⟩ := mem_filter.mp hy_filt
-        obtain ⟨hy_in, hny⟩ := SeedAssignment.mem_activeAt_iff.mp hy_act
-        obtain ⟨vy, hdy⟩ := Option.isSome_iff_exists.mp ((P.mem_paddedDom_iff d y).mp hy_in)
-        have hy_prev : _ = some (st.seeds.idAt (m + 1) h1_prev hlt_prev.le y) :=
-          hwf.wait_lookup_eq (m + 2) h2 hℓ u_cur y hy_act hsly
-        rw [hy_id, WaitingList.lookup_pop_fst, Option.some.injEq] at hy_prev
+        obtain ⟨y, vy, hy_act, hdy, hsly, hy_id, hy_prev⟩ :=
+          hwf.nodeWait_pop_spec h2 hℓ u_cur hne_wait
+        change st.seeds.idAt (m + 1) h1_prev hlt_prev.le y = _ at hy_prev
+        have hny := (SeedAssignment.mem_activeAt_iff.mp hy_act).2
         obtain ⟨hq_rec, hv_rec, storeLvl_y, hpost_y⟩ :=
           ih h1_prev hlt_prev.le _ y vy hdy (hprev y hny) (by omega) hloads_prev
-        rw [hy_prev, hq_rec, hv_rec, stepCoordEquiv_quotAt st.seeds h1_prev hlt_prev u_cur y hny]
+        rw [← hy_prev, hq_rec, hv_rec, stepCoordEquiv_quotAt st.seeds h1_prev hlt_prev u_cur y hny]
         exact ⟨trivial, trivial, _, hpost_y.replaceAtNode hwf hz_act hslz_eq hy_act hsly hdy hy_id
           (WaitingList.dom_pop_snd _ _) (WaitingList.lookup_pop_snd _ _)⟩
-      -- Branch 1: `z` is in the waiting list, so `storeLvl z < m + 2`
-      · have hslz_lt : storeLvl z < m + 2 := by
-          have hmem := (WaitingList.isSome_lookup_iff _ _).mp (by rw [hlk]; rfl)
-          rwa [hwf.wait_dom_eq (m + 2) h2 hℓ u_cur, mem_image_filter_of_injOn
-            (st.seeds.injOn_idAt_activeAt hwf.goodSeeds h1 hℓ u_cur) hz_act] at hmem
-        obtain rfl : st.seeds.idAt (m + 1) h1_prev hlt_prev.le z = z_id_prev := Option.some.inj
-          ((hwf.wait_lookup_eq (m + 2) h2 hℓ u_cur z hz_act hslz_lt).symm.trans hlk)
+      · obtain ⟨hslz_lt, hz_prev⟩ := hwf.nodeWait_lookup_some h2 hℓ hz_act hlk
+        change st.seeds.idAt (m + 1) h1_prev hlt_prev.le z = z_id_prev at hz_prev
+        subst hz_prev
         obtain ⟨hq_rec, hv_rec, storeLvl', hpost_z⟩ :=
           ih h1_prev hlt_prev.le _ z vz hdz (hprev z hnz) (by omega) hloads_prev
         dsimp only
@@ -548,6 +642,16 @@ noncomputable def normalDeleteMem
   (st.deleteAndGetQuotient scheme P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl
     (st.seeds.nodeAt P.depth le_rfl z)
     (st.seeds.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl z)).1
+
+/-- Equation lemma unfolding `normalDeleteMem` into `deleteAndGetQuotient`. -/
+theorem normalDeleteMem_eq
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (z : Fin P.paddedUniv) :
+    st.normalDeleteMem scheme z =
+      (st.deleteAndGetQuotient scheme P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl
+        (st.seeds.nodeAt P.depth le_rfl z)
+        (st.seeds.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl z)).1 := by
+  rfl
 
 /-- **Normal-path deletion preserves `WellFormedPadded`** whenever `z ∈ P.paddedDom d` and all
 current node seeds remain good on `(P.paddedDom d).erase z`. -/
@@ -566,12 +670,9 @@ theorem wellFormedPadded_normalDeleteMem
   have hloads : ∀ (j : ℕ) (_hj2 : 2 ≤ j) (hj : j ≤ P.depth),
       P.nLow j <
         (st.seeds.activeAt (P.paddedDom d) j hj
-          (P.ancestorAt hj (st.seeds.nodeAt P.depth le_rfl z))).card := by
-    intro j _ hj
+          (P.ancestorAt hj (st.seeds.nodeAt P.depth le_rfl z))).card := fun j _ hj => by
     rw [st.seeds.ancestorAt_nodeAt hj le_rfl z]
-    have hlo := (st.seeds.load_bounds_of_allGoodSeeds hgood' hj (st.seeds.nodeAt j hj z)).1
-    rw [SeedAssignment.activeAt, filter_erase] at hlo
-    exact hlo.trans_lt (card_erase_lt_of_mem (SeedAssignment.mem_activeAt_iff.mpr ⟨hz, rfl⟩))
+    exact ((st.seeds.allGoodSeeds_erase_iff hwf.goodSeeds hz).mp hgood').2 j (by omega) hj
   obtain ⟨_, _, storeLvl', hpost⟩ := deleteAndGetQuotient_spec hwf P.depth
     (Nat.one_le_of_lt P.two_le_depth) le_rfl _ z vz hdz rfl (hwf.storeLvl_bounds z hz).2 hloads
   dsimp only [normalDeleteMem]

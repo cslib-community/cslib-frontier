@@ -42,8 +42,8 @@ is used.
 * `Matrix.PosSemidef.exists_dotProduct_mulVec_eq_norm_sq`: `wᵀ P w = ‖F w‖₂²` for some `F`.
 * `Matrix.dotProduct_mulVec_exp_smul_le`: the flow does not increase `wᵀ P w`.
 * `Matrix.dotProduct_mulVec_exp_smul_sub_sum_le`: the Taylor remainder bound.
-* `LTISystem.IsSolutionOn.output_eq_stepResponse`, `LTISystem.stepResponse_eq`,
-  `LTISystem.tendsto_stepResponse`.
+* `LTISystem.IsSolutionOn.output_eq_stepResponse`, `LTISystem.stepResponse_smul`,
+  `LTISystem.stepResponse_eq`, `LTISystem.tendsto_stepResponse`.
 * `LTISystem.IsSolutionOn.eq_add_exp_smul_mulVec`: a solution for a constant input is its
   equilibrium plus a free response.
 -/
@@ -188,6 +188,12 @@ theorem stepResponse_def (v : m → ℝ) (t : ℝ) :
   rfl
 
 variable {S}
+
+/-- **The step response is linear in the input**: the response to `a v` is `a` times the response
+to `v`. -/
+theorem stepResponse_smul (a : ℝ) (v : m → ℝ) (t : ℝ) :
+    S.stepResponse (a • v) t = a • S.stepResponse v t := by
+  simp only [stepResponse_def, mulVec_smul, intervalIntegral.integral_smul, smul_add]
 
 /-- **The step response is the output of the system started at rest.** Every solution on
 `[0, ∞)` of `ẋ = A x + B v` with `x 0 = 0` has output `C x t + D v = stepResponse S v t` for
