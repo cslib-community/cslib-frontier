@@ -4569,6 +4569,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.NatLog
 public import CslibFrontier.Computability.Pebbling.BlackWhiteSliding
 public import CslibFrontier.Computability.Program.Assemble
 public import CslibFrontier.Computability.Communication.NOF.MatrixMultiplication
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.NWDesign
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCJointStateCRS.Defs
 public import CslibFrontier.Computability.Kolmogorov.Partrec
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
@@ -6759,6 +6760,7 @@ public import CslibFrontier.Logics.FirstOrder.Operator.TransitiveClosure.Express
 public import CslibFrontier.Algorithms.WordRAM.Arborescence.Internal.ExpandSpec
 public import CslibFrontier.Computability.Communication.Forster
 public import CslibFrontier.Crypto.Computational.Nonuniform.ZeroKnowledge
+public import CslibFrontier.Computability.Circuit.Arithmetic.RootCircuit
 public import CslibFrontier.Computability.WordRAM.Realization.ArrayOps
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Interpreter.Typed
 public import CslibFrontier.Algorithms.Lean.Arborescence.Branching
@@ -11715,6 +11717,7 @@ public import CslibFrontier.GameTheory.Strategic.SinkEquilibrium
 public import CslibFrontier.Computability.Complexity.Problems.Graph.SpanningTrees
 public import CslibFrontier.Crypto.Primitives.AuthCodes
 public import CslibFrontier.Algorithms.Lean.CDCL.Phase
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.CircuitHardnessToHittingSet
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.Count
 public import CslibFrontier.Algorithms.WordRAM.Quicksort.StackInvariant
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.Protocol
