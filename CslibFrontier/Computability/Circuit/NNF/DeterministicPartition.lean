@@ -50,17 +50,11 @@ open Set Function Cslib.Circuits Cslib.Communication.MultiPartition
 
 variable {ι N : Type*} [DecidableEq ι] [Fintype ι]
 
-private theorem isBalanced_iff_card {X : Finset ι} :
-    IsBalanced X ↔ Fintype.card ι ≤ 3 * X.card ∧ 3 * X.card ≤ 2 * Fintype.card ι := by
-  have := X.card_le_univ
-  simp only [IsBalanced, Finset.card_compl]
-  omega
-
 private theorem two_mul_lt_three_mul_of_not_isBalanced {X : Finset ι}
     (hlarge : Fintype.card ι ≤ 3 * X.card) (hnb : ¬ IsBalanced X) :
     2 * Fintype.card ι < 3 * X.card := by
   by_contra h
-  exact hnb (isBalanced_iff_card.mpr ⟨hlarge, by omega⟩)
+  exact hnb (isBalanced_iff.mpr ⟨hlarge, by omega⟩)
 
 /-- Stopping conditions for the canonical deterministic heavy-child descent at a node `v`. -/
 private inductive DetTerm (C : NNF ι N) (x : ι → Bool) (v : N) : Prop
