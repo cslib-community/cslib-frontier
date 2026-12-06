@@ -8566,6 +8566,7 @@ public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.Drawi
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Generator
 public import CslibFrontier.Foundations.Data.Fin.CardFilter
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.IntersectionParity
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability
 public import CslibFrontier.Probability.MarkovChain.Coupling
 public import CslibFrontier.Computability.PCP.Composition
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.GeneralFaces
