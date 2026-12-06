@@ -2064,6 +2064,7 @@ public import CslibFrontier.Crypto.Computational.ElGamal.Algebra
 public import CslibFrontier.DataStructure.OrderedSet.Spec
 public import CslibFrontier.Foundations.Data.MvPolynomial.DisjointVars
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Load
+public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin.Exp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OutputToTape
 public import CslibFrontier.Computability.Communication.Lifting.SafeParities
 public import CslibFrontier.Crypto.Primitives.SLHDSA.Parameters
