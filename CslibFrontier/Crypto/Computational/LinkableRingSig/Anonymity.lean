@@ -62,7 +62,7 @@ Decisional Diffie–Hellman assumption `PrimeOrderGroupFamily.DDH`.
 ## Main definitions
 
 * `Cslib.Crypto.WordLSAGAnonChallenge`, `encWordLSAGAnonChallenge`,
-  `decoderWordLSAGAnonChallenge`, `partialDecoderWordLSAGAnonChallenge`:
+  `decoderWordLSAGAnonChallenge`:
   challenge data for word-level LSAG signer anonymity.
 * `Cslib.Crypto.WordLSAGAnonAdversary`, `WordLSAGAnonAdversary.IsPPT`:
   two-stage adaptive word-ROM anonymity adversary and its uniform strict-PPT predicate.
@@ -116,11 +116,6 @@ enc_structure encWordLSAGAnonChallenge : WordLSAGAnonChallenge where
     (fun c => (c.ring, c.msg, c.idx0, c.idx1))
     (fun ⟨_, _, _, _⟩ => rfl)
     (fun ⟨_, _, _, _⟩ => (encWordLSAGAnonChallenge_apply _).symm)
-
-/-- Strict partial decoder for `WordLSAGAnonChallenge`. -/
-@[expose] def partialDecoderWordLSAGAnonChallenge :
-    PartialDecoder encWordLSAGAnonChallenge :=
-  PartialDecoder.ofDecoder decoderWordLSAGAnonChallenge
 
 /-- Two-stage adaptive word-ROM adversary for LSAG signer anonymity. -/
 structure WordLSAGAnonAdversary (F : DecodablePrimeOrderGroupFamily) where

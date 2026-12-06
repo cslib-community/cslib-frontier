@@ -74,6 +74,8 @@ Both theorems are proved by one unified strict-PPT two-pass forking reduction bu
 4. **EUF-CMA & Linkability**: EUF-CMA freshness forbids `Sign`-programmed verification queries,
    forcing `ring[t] ∈ pkList`. In linkability, `sigs.length > corruptKeys.length +
    signedHonestKeys.dedup.length` guarantees an unaccounted key image `I ∉ KnownKeyImages`, which
+   rules out both `Sign`-programmed verification queries and corrupted keys in `corruptKeys`,
+   again forcing `ring[t] ∈ pkList`.
 5. **Model scope vs. Liu–Wei–Wong (2004):** Unlike full ad-hoc ring EUF-CMA with an adaptive
    `Corrupt` oracle, `lsagEufCmaAccept` restricts forged rings to honest setup keys
    (`fg.ring.all (fun pk => pkList.contains pk)` from `lsagKeysGen`, with no `Corrupt` oracle),
@@ -2611,20 +2613,6 @@ theorem closeTo_bind_lsagSignWord_lsagSignIdeal {β : Type}
   have hbind := hsign.bind_left contF
   rw [PMF.bind_map, ← F.lsagSignIdeal_toFunc, PMF.bind_map] at hbind
   simpa only [Function.comp_def, Prod.map, id_eq, contF, ← hrepr] using hbind
-
-/-- Evaluating an oracle-PPT word program against `lsagHashStep` depends on the initial
-random-oracle table only through `table.lookup`. -/
-theorem runWith_lsagHashStep_congr_lookup {α : Type} (m : ℕ)
-    (program : WordOracleComp Bool α) {t₁ t₂ : List (List Bool × List Bool)}
-    (hlookup : (fun y => t₁.lookup y) = (fun y => t₂.lookup y)) :
-    (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
-      program t₁).map Prod.fst =
-      (ProbOracleComp.runWith (fun (q : Bool × List Bool) s => lsagHashStep m q.2 s)
-        program t₂).map Prod.fst := by
-  have hfst : ∀ μ : PMF (α × List (List Bool × List Bool)),
-      μ.map Prod.fst = (μ.map (Prod.map id fun tbl y => tbl.lookup y)).map Prod.fst := by
-    intro μ; rw [PMF.map_comp]; rfl
-  rw [hfst, hfst, runWith_lsagHashStep_toFunc, runWith_lsagHashStep_toFunc, hlookup]
 
 private theorem table_length_runWith_lsagHashStep_le {α : Type} {m k : ℕ}
     {p : WordOracleComp Bool α} (hp : ProbOracleComp.IsQueryBounded p k)
@@ -7692,20 +7680,6 @@ private noncomputable def lsagIdealSignBankPMF (F : DecodablePrimeOrderGroupFami
   let cVec ← PMF.iid (PMF.uniformOfFintype (BitString m)) ringMax
   return ⟨List.ofFn fun i => (sVec i).val.bits, List.ofFn fun i => List.ofFn (cVec i)⟩
 
-theorem closeTo_iid {α : Type*} (μ ν : PMF α) {δ : ℝ≥0}
-    (h : CloseTo μ ν (δ : ℝ≥0∞)) :
-    ∀ k : ℕ, CloseTo (PMF.iid μ k) (PMF.iid ν k) ((((k : ℕ) : ℝ≥0) * δ : ℝ≥0) : ℝ≥0∞)
-  | 0 => by simp [PMF.iid]
-  | k + 1 => by
-    simp only [PMF.iid, PMF.monad_bind_eq_bind]
-    have htr := CloseTo.trans
-      (CloseTo.bind_right μ fun a _ =>
-        (closeTo_iid μ ν h k).map (Fin.cons (α := fun _ => α) a))
-      (h.bind_left fun a => (PMF.iid ν k).map (Fin.cons (α := fun _ => α) a))
-    rw [← ENNReal.coe_add] at htr
-    refine htr.mono (ENNReal.coe_le_coe.mpr ?_)
-    rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul]
-
 private theorem eval_replicate_sampleExp_words (F : DecodablePrimeOrderGroupFamily)
     (n : ℕ) (d : F.Desc) (k : ℕ) :
     ProbComp.eval (OracleComp.replicate k ((fun x => (x % F.order d).bits) <$> F.sampleExp n d)) =
@@ -7720,11 +7694,12 @@ private theorem closeTo_lsagSampleBank_ideal (F : DecodablePrimeOrderGroupFamily
     (n : ℕ) (d : F.Desc) (m ringMax : ℕ) :
     CloseTo (F.lsagSampleBank n d m ringMax).eval (F.lsagIdealSignBankPMF d m ringMax)
       ((((ringMax : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0∞) := by
-  have hsiid := (closeTo_iid _ _ (F.closeTo_uniform_sampleExp n d).symm ringMax).bind_left
+  have hsiid := ((F.closeTo_uniform_sampleExp n d).symm.iid ringMax).bind_left
     fun sVec : Fin ringMax → ZMod (F.order d) =>
       (PMF.iid (PMF.uniformOfFintype (BitString m)) ringMax).bind fun cVec =>
         PMF.pure (⟨List.ofFn fun i => (sVec i).val.bits,
           List.ofFn fun i => List.ofFn (cVec i)⟩ : WordLSAGSignBank)
+  rw [ENNReal.coe_mul, ENNReal.coe_natCast]
   simpa only [lsagSampleBank, lsagIdealSignBankPMF, ProbComp.eval_bind,
     eval_replicate_sampleExp_words, ProbComp.eval_map, ProbComp.eval_replicate_sampleList,
     PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_map, PMF.map_bind, PMF.pure_map,
@@ -10080,12 +10055,15 @@ private theorem closeTo_lsagGenericDLAdversary_ideal (F : DecodablePrimeOrderGro
   have hbeta := F.lsag_closeTo_sampleExp_val n d
   have hsks0 : CloseTo (PMF.iid (ProbComp.eval (F.sampleExp n d)) (ringSize n))
       (PMF.iid ((PMF.uniformOfFintype (ZMod (F.order d))).map ZMod.val) (ringSize n))
-      (((ringSize n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) := closeTo_iid _ _ hbeta (ringSize n)
+      (((ringSize n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) := by
+    rw [ENNReal.coe_mul, ENNReal.coe_natCast]
+    exact hbeta.iid (ringSize n)
   have hbanks0 : CloseTo
       (PMF.iid (ProbComp.eval (F.lsagSampleBank n d (chalBits n) (ringMax n))) (Q_adv n))
       (PMF.iid (F.lsagIdealSignBankPMF d (chalBits n) (ringMax n)) (Q_adv n))
-      (((Q_adv n : ℕ) : ℝ≥0) * (((ringMax n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0) :=
-    closeTo_iid _ _ (F.closeTo_lsagSampleBank_ideal n d (chalBits n) (ringMax n)) (Q_adv n)
+      (((Q_adv n : ℕ) : ℝ≥0) * (((ringMax n : ℕ) : ℝ≥0) * (1 / 2 ^ n : ℝ≥0) : ℝ≥0) : ℝ≥0) := by
+    rw [ENNReal.coe_mul, ENNReal.coe_natCast]
+    exact (F.closeTo_lsagSampleBank_ideal n d (chalBits n) (ringMax n)).iid (Q_adv n)
   have hans : PMF.iid (BitString.uniformList (chalBits n)) (Q_fork n) =
       (PMF.uniformOfFintype (Fin (Q_fork n) → BitString (chalBits n))).map
         fun ans i => List.ofFn (ans i) := by

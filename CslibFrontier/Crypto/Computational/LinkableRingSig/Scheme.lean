@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.LinkableRingSig
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrSignature
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Partial
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 public import CslibFrontier.Computability.Probabilistic.Oracle
 public import CslibFrontier.Languages.Probabilistic.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
@@ -52,7 +52,7 @@ bridging directly to the algebraic cyclic challenge chain and linking predicates
 
 * `Cslib.Crypto.WordLSAGSig`, `WordLSAGHashQuery`, `WordLSAGSignReq`, `WordLSAGForge`,
   `WordLSAGLinkOut`, `WordLSAGPublicInput`: word-level LSAG structures with `enc_structure`
-  encodings and strict `PartialDecoder`s.
+  encodings and total `Decoder`s.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.lsagTagBaseGen`, `lsagKeysGen`, `lsagKeyImage`,
   `lsagLinkWord`, `lsagStepCommitWord`, `lsagHashPointWord`, `lsagSignWord`, `lsagVerifyWord`:
   native LSAG algorithms and predicates.
@@ -78,7 +78,7 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM Protocols Protocols.LinkableRingSig Fin.NatCast
 open scoped ENNReal NNReal
 
-/-! ### Word structures, encodings, and strict decoders -/
+/-! ### Word structures, encodings, and decoders -/
 
 /-- A word-level LSAG signature: encoded key image `I`, initial challenge word `c₀`, and list of
 binary scalar responses `s₀, …, s_{n-1}`. -/
@@ -103,10 +103,6 @@ enc_structure encWordLSAGSig : WordLSAGSig where
     (fun s => (s.keyImage, s.c0, s.resp))
     (fun ⟨_, _, _⟩ => rfl)
     (fun ⟨_, _, _⟩ => (encWordLSAGSig_apply _).symm)
-
-/-- Strict partial decoder for `WordLSAGSig`. -/
-@[expose] def partialDecoderWordLSAGSig : PartialDecoder encWordLSAGSig :=
-  PartialDecoder.ofDecoder decoderWordLSAGSig
 
 /-- Framed input tuple `(ring, I, msg, lhs, rhs)` queried to the random oracle during LSAG
 signing and verification. -/
@@ -151,10 +147,6 @@ enc_structure encWordLSAGSignReq : WordLSAGSignReq where
     (fun ⟨_, _, _⟩ => rfl)
     (fun ⟨_, _, _⟩ => (encWordLSAGSignReq_apply _).symm)
 
-/-- Strict partial decoder for `WordLSAGSignReq`. -/
-@[expose] def partialDecoderWordLSAGSignReq : PartialDecoder encWordLSAGSignReq :=
-  PartialDecoder.ofDecoder decoderWordLSAGSignReq
-
 /-- Output `(ring, msg, sig)` of an LSAG EUF-CMA adversary. -/
 @[ext]
 structure WordLSAGForge where
@@ -178,10 +170,6 @@ enc_structure encWordLSAGForge : WordLSAGForge where
     (fun ⟨_, _, _⟩ => rfl)
     (fun ⟨_, _, _⟩ => (encWordLSAGForge_apply _).symm)
 
-/-- Strict partial decoder for `WordLSAGForge`. -/
-@[expose] def partialDecoderWordLSAGForge : PartialDecoder encWordLSAGForge :=
-  PartialDecoder.ofDecoder decoderWordLSAGForge
-
 /-- Output `(corruptKeys, sigs)` of an LSAG linkability adversary, providing adversarial `(pk, sk)`
 witnesses and a list of valid pairwise unlinked signatures. -/
 @[ext]
@@ -203,10 +191,6 @@ enc_structure encWordLSAGLinkOut : WordLSAGLinkOut where
     (fun o => (o.corruptKeys, o.sigs))
     (fun ⟨_, _⟩ => rfl)
     (fun ⟨_, _⟩ => (encWordLSAGLinkOut_apply _).symm)
-
-/-- Strict partial decoder for `WordLSAGLinkOut`. -/
-@[expose] def partialDecoderWordLSAGLinkOut : PartialDecoder encWordLSAGLinkOut :=
-  PartialDecoder.ofDecoder decoderWordLSAGLinkOut
 
 /-- Public parameters `(d, h, ringKeys)` handed to LSAG adversaries. -/
 @[ext]
@@ -294,12 +278,12 @@ enc_structure encWordLSAGSignInput (F : DecodablePrimeOrderGroupFamily) :
   ring : (encList encBits), msg : encBits, signerIdx : encUnary, skWord : encBits
 
 /-- Canonical parameter triple `(numKeys, secParam, desc)` encoding for `lsagKeysGen`. -/
-@[expose, reducible] def encLSAGKeysGenInput (F : DecodablePrimeOrderGroupFamily) :
+abbrev encLSAGKeysGenInput (F : DecodablePrimeOrderGroupFamily) :
     ℕ × ℕ × F.Desc ↪ List Bool :=
   encProd encUnary (encProd encUnary F.encDesc)
 
 /-- Canonical encoded `(pk, sk)` pair list encoding for `lsagKeysGen`. -/
-@[expose, reducible] def encLSAGKeysGenOutput : List (List Bool × List Bool) ↪ List Bool :=
+abbrev encLSAGKeysGenOutput : List (List Bool × List Bool) ↪ List Bool :=
   encList (encProd encBits encBits)
 
 namespace DecodablePrimeOrderGroupFamily
