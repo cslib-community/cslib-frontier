@@ -32,9 +32,11 @@ a plain function, so that a reading `parse s = .ok r` of a given text is proved 
   a blank. The limit of 1024 characters per line is not checked.
 * Everything from the comment character to the end of a line is a comment (§3.2 item 5). The
   comment character is `|` until a line `[Comment Char] c_char` sets it to `c` (§4); `c` must be
-  one of the characters §4 allows, and the line may only be followed by a comment. A
-  `[Comment Char]` line before the first keyword is rejected (§4: "anywhere in the file after the
-  [IBIS Ver] keyword").
+  one of the characters §4 allows, and `c_char` may only be followed by blanks or a comment,
+  started by `c` or by the comment character in effect, with or without a blank before it
+  (item 5: "Anything following the comment character is ignored"). A `[Comment Char]` line
+  before the first keyword is rejected (§4: "anywhere in the file after the [IBIS Ver]
+  keyword"), and so is one after `[End]`, like any keyword there.
 * A **keyword line** starts with `[` in its first column (§3.2 item 6); the keyword ends at the
   first `]` and the words after it are its arguments. Keywords are compared up to case, with `_`
   and a space equivalent (§3.2 items 1 and 7). Every other line is a **row** of the preceding
@@ -128,6 +130,16 @@ specification's limits on lengths and numbers of rows, that a pin's model is def
 monotonicity of the tables, the numeric typical values at the first and last points of a
 current-voltage table (§6.1, p. 91), and, in waveform tables, increasing times, numeric first and
 last entries, and the limits of 1000 rows and 100 tables per model (§6.1, p. 107).
+
+**What a reading of a model guarantees.** This stage reads the syntax of the keywords above; it
+does not check which of them a model needs. Two requirements of §6.1 are therefore not checked
+here: `[Voltage Range]` is required when the four reference keywords are absent (pp. 80-81),
+and since this reader rejects those keywords, every valid model it reads has a voltage range;
+and `[Ramp]` is required for every model type but inputs, terminators and the series types
+(p. 106). A reading may lack them (an `Output` model with only a `[Pullup]` table is read, with
+no note). Checking them, together with the other per-type requirements, belongs to the
+validation of #10799 milestone 2, which turns a reading into a model of the electrical behaviour
+at a buffer's pin (an IBIS model describes that behaviour only, never the internal logic).
 
 ## Main definitions
 
@@ -587,17 +599,18 @@ def bracket? : List Char → Option (List Char × List Char)
 /-- The characters that `[Comment Char]` may set (§4). -/
 def commentChars : List Char := "!\"#$%&'()*,:;<>?@\\^`{|}~".toList
 
-/-- The argument of a `[Comment Char]` line, given the words after the keyword and the current
-comment character: `c_char` with `c` allowed, optionally followed by a comment. -/
-def commentCharArg (cc : Char) : List (List Char) → Except String Char
-  | (c :: rest) :: more =>
-    if commentChars.contains c && rest == "_char".toList &&
-        (match more with
+/-- The argument of a `[Comment Char]` line, given the text after the keyword and the current
+comment character `cc`: blanks, then `c_char` with `c` allowed, then only blanks or a comment
+started by `c` or `cc`, with or without a blank before it (§3.2 item 5). -/
+def commentCharArg (cc : Char) (r : List Char) : Except String Char :=
+  match r.dropWhile isBlank with
+  | c :: rest =>
+    if commentChars.contains c && rest.take 5 == "_char".toList &&
+        (match (rest.drop 5).dropWhile isBlank with
           | [] => true
-          | (d :: _) :: _ => d == c || d == cc
-          | _ => false) then .ok c
+          | d :: _ => d == c || d == cc) then .ok c
     else .error "malformed [Comment Char]"
-  | _ => .error "malformed [Comment Char]"
+  | [] => .error "malformed [Comment Char]"
 
 /-- A line of the text, after comments and blank lines are removed. -/
 inductive Item where
@@ -616,30 +629,32 @@ def kwOf (n : List Char) : Except String Kw :=
     else .error ("unsupported keyword: [" ++ String.ofList n ++ "]")
 
 /-- The items of the lines, with comment character `cc`, where `seen` says whether a keyword has
-been read. -/
-def lex : Char → Bool → List (List Char) → Except String (List Item)
-  | _, _, [] => .ok []
-  | cc, seen, l :: ls =>
+been read and `ended` whether `[End]` has been read. A `[Comment Char]` line produces no item,
+so it is checked here: it must come after the first keyword and before `[End]`. -/
+def lex : Char → Bool → Bool → List (List Char) → Except String (List Item)
+  | _, _, _, [] => .ok []
+  | cc, seen, ended, l :: ls =>
     match bracket? l with
     | some (n, r) =>
       if normKw n == "comment char".toList then
-        if !seen then .error "[Comment Char] before [IBIS Ver]" else do
-        let c ← commentCharArg cc (words r)
-        lex c seen ls
+        if !seen then .error "[Comment Char] before [IBIS Ver]" else
+        if ended then .error "text after [End]" else do
+        let c ← commentCharArg cc r
+        lex c seen ended ls
       else do
         let r' ← match bracket? (stripComment cc l) with
           | some (_, r') => .ok r'
           | none => .error "malformed keyword line"
         let k ← kwOf n
-        let is ← lex cc true ls
+        let is ← lex cc true (ended || k == .end_) ls
         pure (.kw k (words r') :: is)
     | none =>
       let l' := stripComment cc l
       if l'.head? == some '[' then .error "malformed keyword line" else
       match words l' with
-      | [] => lex cc seen ls
+      | [] => lex cc seen ended ls
       | ws => do
-        let is ← lex cc seen ls
+        let is ← lex cc seen ended ls
         pure (.row ws :: is)
 
 /-- A keyword with its arguments and its rows. -/
@@ -807,7 +822,9 @@ def modelIgnoredRows : List String :=
   ["Polarity", "Enable", "Vinl", "Vinh", "Vmeas", "Cref", "Rref", "Vref", "Rref_diff",
     "Cref_diff"]
 
-/-- A `[Model]` with its rows and the blocks of its section. -/
+/-- A `[Model]` with its rows and the blocks of its section. The blocks are read as they are;
+whether the model type needs `[Voltage Range]` or `[Ramp]` (§6.1) is not checked here but left to
+the validation of #10799 milestone 2 (see the module documentation). -/
 def readModel (args : List (List Char)) (rows : List (List (List Char))) (bs : List Block) :
     Except String (Model × List String) := do
   let name ← match args with
@@ -912,7 +929,7 @@ def readBlocks (bs : List Block) : Except String Reading := do
 /-- **The reader**: the reading of an IBIS text, or the reason it is rejected. -/
 def parse (s : String) : Except String Reading := do
   if !s.toList.all isAsciiChar then throw "non-ASCII or control character"
-  let is ← lex '|' false (lines s.toList)
+  let is ← lex '|' false false (lines s.toList)
   let (pre, bs) := group is
   if !pre.isEmpty then throw "text before [IBIS Ver]"
   readBlocks bs

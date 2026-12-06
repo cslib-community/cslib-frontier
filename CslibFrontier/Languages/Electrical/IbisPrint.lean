@@ -54,6 +54,20 @@ so a printed file is not a derivative model in that sense.
 
 namespace Cslib.Electrical.Ibis
 
+/-- The words of a component name. -/
+def nameWords (n : List Char) : List (List Char) := Text.splitBy (· == ' ') n
+
+end Cslib.Electrical.Ibis
+
+end
+
+/-! The printer's definitions are public but not exposed: only `print` and the printable form
+are interfaces, so the helpers that only `print` uses are private. -/
+
+public section
+
+namespace Cslib.Electrical.Ibis
+
 open Cslib.Electrical.Text (printValue isDecimal)
 
 /-! ### The printer -/
@@ -110,7 +124,7 @@ def modelHead (m : Model) : Block :=
     "C_comp".toList :: cornersWords m.cComp]⟩
 
 /-- The blocks of a model's keywords other than its waveforms. -/
-def modelTables (m : Model) : List Block :=
+private def modelTables (m : Model) : List Block :=
   (m.voltageRange.map fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block)).toList ++
     (m.pulldown.map (tableBlock .pulldown)).toList ++ (m.pullup.map (tableBlock .pullup)).toList ++
     (m.gndClamp.map (tableBlock .gndClamp)).toList ++
@@ -129,9 +143,6 @@ def pinWords (p : Pin) : List (List Char) :=
 /-- The columns of `[Pin]`, as printed. -/
 def pinHeader : List (List Char) :=
   ["signal_name".toList, "model_name".toList, "R_pin".toList, "L_pin".toList, "C_pin".toList]
-
-/-- The words of a component name. -/
-def nameWords (n : List Char) : List (List Char) := Text.splitBy (· == ' ') n
 
 /-- The first block of a component, `[Component] name`. -/
 def componentHead (c : Component) : Block := ⟨.component, nameWords c.name, []⟩
@@ -156,17 +167,27 @@ def sectionSubs : Section → List Block
 def sectionBlocks (s : Section) : List Block := sectionHead s :: sectionSubs s
 
 /-- The blocks of a file. -/
-def toBlocks (F : IbisFile) : List Block :=
+private def toBlocks (F : IbisFile) : List Block :=
   ⟨.ibisVer, [F.version], []⟩ :: (F.sections.flatMap sectionBlocks ++ [⟨.end_, [], []⟩])
 
 /-- The lines of a block: the keyword with its arguments, then its rows, indented. -/
-def blockLines (b : Block) : List (List Char) :=
+private def blockLines (b : Block) : List (List Char) :=
   ('[' :: b.kw.name.toList ++ ']' :: ' ' :: [' '].intercalate b.args) ::
     b.rows.map fun r => ' ' :: [' '].intercalate r
 
 /-- **The printer.** -/
 def print (F : IbisFile) : String :=
   String.ofList (((toBlocks F).flatMap blockLines).flatMap (· ++ ['\n']))
+
+end Cslib.Electrical.Ibis
+
+end
+
+@[expose] public section
+
+namespace Cslib.Electrical.Ibis
+
+open Cslib.Electrical.Text (printValue isDecimal)
 
 /-! ### The printable form -/
 
@@ -336,19 +357,6 @@ private theorem printValue_ne_eq (q : ℚ) : printValue q ≠ ['='] := fun h =>
 private theorem printSlope_ne_eq (s : Slope) : printSlope s ≠ ['='] := fun h =>
   not_mem_printSlope (c := '=') (by decide) (by decide) s (h ▸ List.mem_singleton_self _)
 
-/-- `List.mapM` over a mapped list whose steps succeed. -/
-private theorem mapM_map_eq_ok {α β γ : Type} {f : β → Except String γ} {g : α → β}
-    {h : α → γ} : ∀ {l : List α}, (∀ a ∈ l, f (g a) = .ok (h a)) →
-      (l.map g).mapM f = .ok (l.map h)
-  | [], _ => rfl
-  | a :: l, hf => by
-    simp [hf a List.mem_cons_self, mapM_map_eq_ok fun b hb => hf b (List.mem_cons_of_mem _ hb)]
-
-private theorem mapM_comp_eq_ok {α β γ : Type} {f : β → Except String γ} {g : α → β}
-    {h : α → γ} {l : List α} (hf : ∀ a ∈ l, f (g a) = .ok (h a)) :
-    l.mapM (f ∘ g) = .ok (l.map h) :=
-  Except.mapM_eq_ok_map hf
-
 private theorem optionMapM_map {α β γ : Type} {f : β → Except String γ} {g : α → β}
     {h : α → γ} {o : Option α} (hf : ∀ a ∈ o, f (g a) = .ok (h a)) :
     (o.map g).mapM f = .ok (o.map h) := by
@@ -370,7 +378,6 @@ private theorem good_of_wordOk {w : List Char} (h : wordOk w = true) : Good w :=
 private theorem isWord_of_good {w : List Char} (h : Good w) : IsWord w :=
   ⟨h.1, fun c hc => ⟨(h.2 c hc).2.1, (h.2 c hc).2.2.1⟩⟩
 
-private theorem good_lit {w : List Char} (h : wordOk w = true) : Good w := good_of_wordOk h
 
 private theorem digit_ascii {c : Char} (h : c.isDigit = true) :
     isAsciiChar c = true ∧ isBlank c = false ∧ c ≠ '\n' ∧ c ≠ '|' := by
@@ -399,7 +406,7 @@ private theorem good_printValue {q : ℚ} (hq : isDecimal q = true) : Good (prin
 
 private theorem good_printCell {o : Option ℚ} (h : cellOk o = true) : Good (printCell o) := by
   cases o with
-  | none => exact good_lit (by decide)
+  | none => exact good_of_wordOk (by decide)
   | some q => exact good_printValue (by simpa [cellOk] using h)
 
 private theorem good_printSlope {s : Slope} (h : slopeOk s = true) : Good (printSlope s) := by
@@ -414,7 +421,7 @@ private theorem good_printSlope {s : Slope} (h : slopeOk s = true) : Good (print
 private theorem good_printSlopeCell {o : Option Slope} (h : o.all slopeOk = true) :
     Good (printSlopeCell o) := by
   cases o with
-  | none => exact good_lit (by decide)
+  | none => exact good_of_wordOk (by decide)
   | some s => exact good_printSlope (by simpa using h)
 
 /-- The characters of a line of good words. -/
@@ -496,25 +503,25 @@ private theorem bracket?_kwLine (k : Kw) (r : List Char) :
 /-- The items of a block. -/
 private def blockItems (b : Block) : List Item := .kw b.kw b.args :: b.rows.map .row
 
-private theorem lex_rows (seen : Bool) (rest : List (List Char)) :
+private theorem lex_rows (seen ended : Bool) (rest : List (List Char)) :
     ∀ {rows : List (List (List Char))}, (∀ r ∈ rows, r ≠ [] ∧ ∀ w ∈ r, Good w) →
-      lex '|' seen ((rows.map fun r => ' ' :: [' '].intercalate r) ++ rest) =
-        (lex '|' seen rest >>= fun is => .ok (rows.map .row ++ is))
+      lex '|' seen ended ((rows.map fun r => ' ' :: [' '].intercalate r) ++ rest) =
+        (lex '|' seen ended rest >>= fun is => .ok (rows.map .row ++ is))
   | [], _ => by simp
   | r :: rows, h => by
     have hr := h r List.mem_cons_self
-    have ih := lex_rows seen rest fun r' hr' => h r' (List.mem_cons_of_mem _ hr')
+    have ih := lex_rows seen ended rest fun r' hr' => h r' (List.mem_cons_of_mem _ hr')
     have hl := lineOk_intercalate hr.2
     obtain ⟨w, r', rfl⟩ := List.exists_cons_of_ne_nil hr.1
     rw [List.map_cons, List.cons_append, lex]
     simp only [bracket?, stripComment_of hl, words_blank_line hr.2, List.head?_cons]
     simp only [ih]
-    cases lex '|' seen rest <;> rfl
+    cases lex '|' seen ended rest <;> rfl
 
-private theorem lex_blocks : ∀ {bs : List Block}, (∀ b ∈ bs, BlockOk b) → ∀ seen : Bool,
-    lex '|' seen (bs.flatMap blockLines ++ [[]]) = .ok (bs.flatMap blockItems)
-  | [], _, _ => rfl
-  | b :: bs, h, seen => by
+private theorem lex_blocks : ∀ {bs : List Block}, (∀ b ∈ bs, BlockOk b) → ∀ seen ended : Bool,
+    lex '|' seen ended (bs.flatMap blockLines ++ [[]]) = .ok (bs.flatMap blockItems)
+  | [], _, _, _ => rfl
+  | b :: bs, h, seen, ended => by
     have hb := h b List.mem_cons_self
     have ih := lex_blocks fun b' hb' => h b' (List.mem_cons_of_mem _ hb')
     have hl := lineOk_blockLines hb _ List.mem_cons_self
@@ -525,7 +532,7 @@ private theorem lex_blocks : ∀ {bs : List Block}, (∀ b ∈ bs, BlockOk b) �
       simp [blockLines]
     rw [e, lex, bracket?_kwLine, stripComment_of hl, bracket?_kwLine]
     simp only [(kw_name_ok b.kw).2.1, (kw_name_ok b.kw).2.2, kwOf,
-      lex_rows true _ hb.2, ih, Bool.false_eq_true, ↓reduceIte]
+      lex_rows true _ _ hb.2, ih, Bool.false_eq_true, ↓reduceIte]
     simp [words_blank_line hb.1, blockItems]
 
 private theorem group_rows (is : List Item) :
@@ -617,8 +624,9 @@ private theorem pinRow_pinWords {p : Pin} (h : pinOk p = true) :
 
 private theorem pins_print {ps : List Pin} (h : ∀ p ∈ ps, pinOk p = true) :
     pins ⟨.pin, pinHeader, ps.map pinWords⟩ = .ok ps := by
-  have hm := mapM_comp_eq_ok (h := fun p => p) (f := pinRow ["R_pin".toList, "L_pin".toList,
-    "C_pin".toList]) (g := pinWords) fun p hp => pinRow_pinWords (h p hp)
+  have hm := Except.mapM_eq_ok_map (g := fun p => p)
+    (f := pinRow ["R_pin".toList, "L_pin".toList, "C_pin".toList] ∘ pinWords)
+    fun p hp => pinRow_pinWords (h p hp)
   simpa +decide [pins, pinHeader] using hm
 
 private theorem intercalate_nameWords (n : List Char) : [' '].intercalate (nameWords n) = n := by
@@ -655,7 +663,7 @@ private theorem ofName?_printValue (q : ℚ) : FixtureParam.ofName? (printValue 
 
 private theorem table_print {k : Kw} {t : List TableRow} (h : t.all rowOk = true) :
     table (tableBlock k t) = .ok t := by
-  have hm := mapM_comp_eq_ok (h := fun r => r) (f := tableRow) (g := rowWords)
+  have hm := Except.mapM_eq_ok_map (g := fun r => r) (f := tableRow ∘ rowWords)
     fun r hr => tableRow_rowWords (List.all_eq_true.1 h r hr)
   simp [table, tableBlock, noArgs, hm]
 
@@ -688,12 +696,14 @@ private theorem waveformOf_print {w : Waveform} (h : waveformOk w = true) :
   have h₂ : ∀ r ∈ tb.map rowWords, isFixtureRow r = false := by
     simp [isFixtureRow, rowWords, ofName?_printValue]
   obtain ⟨htw, hdw⟩ := append_takeWhile h₁ h₂
-  have hfm := mapM_map_eq_ok (h := fun f => f) (l := fs) (g := fixtureWords) (f := fixtureRow)
-    fun f hf' => by
+  have hfm : (fs.map fixtureWords).mapM fixtureRow = .ok (fs.map fun f => f) := by
+    rw [List.mapM_map]
+    exact Except.mapM_eq_ok_map fun f hf' => by
       simp [fixtureRow, fixtureWords, (fixtureParam_ok _).1,
         dropEq_cons (printValue_ne_eq _), single, val_printValue (hv f hf')]
-  have htm := mapM_map_eq_ok (h := fun r => r) (l := tb) (g := rowWords) (f := tableRow)
-    fun r hr => tableRow_rowWords (ht r hr)
+  have htm : (tb.map rowWords).mapM tableRow = .ok (tb.map fun r => r) := by
+    rw [List.mapM_map]
+    exact Except.mapM_eq_ok_map fun r hr => tableRow_rowWords (ht r hr)
   have hw : ∀ k, waveform rising ⟨k, [], fs.map fixtureWords ++ tb.map rowWords⟩ =
       .ok ⟨rising, fs, tb⟩ := by
     intro k
@@ -726,14 +736,11 @@ private theorem waveforms_print {m : Model} (h : m.waveforms.all waveformOk = tr
       .ok ((modelTables m).map (fun _ => none) ++ m.waveforms.map some) := by
   have h₁ := Except.mapM_eq_ok_map (g := fun _ => (none : Option Waveform))
     (modelTables_waveformOf (m := m))
-  have h₂ := mapM_map_eq_ok (h := some) (g := waveformBlock) (f := waveformOf)
-    (l := m.waveforms) fun w hw => waveformOf_print (List.all_eq_true.1 h w hw)
+  have h₂ : (m.waveforms.map waveformBlock).mapM waveformOf = .ok (m.waveforms.map some) := by
+    rw [List.mapM_map]
+    exact Except.mapM_eq_ok_map fun w hw => waveformOf_print (List.all_eq_true.1 h w hw)
   rw [modelSubs, List.mapM_append, h₁, h₂]
   rfl
-
-private theorem all_of_mem {α : Type} {p : α → Bool} {o : Option α} {a : α}
-    (h : o.all p = true) (ha : a ∈ o) : p a = true := by
-  rw [Option.mem_def] at ha; subst ha; simpa using h
 
 private theorem filter_seg {α : Type} (f : α → Block) {k' : Kw} (hf : ∀ a, (f a).kw = k')
     (k : Kw) (o : Option α) :
@@ -741,12 +748,6 @@ private theorem filter_seg {α : Type} (f : α → Block) {k' : Kw} (hf : ∀ a,
   cases o with
   | none => simp
   | some a => by_cases hk : k' = k <;> simp [hf, hk]
-
-private theorem once_model {m : Model} {α : Type} (f : α → Block) {k : Kw}
-    (_hf : ∀ a, (f a).kw = k) (o : Option α)
-    (hseg : (modelSubs m).filter (·.kw == k) = (o.map f).toList) :
-    once k (modelSubs m) = .ok (o.map f) := by
-  rw [once_of_filter (o := o.map f) (by rw [hseg])]
 
 private theorem readSection_model {m : Model} (h : m.isPrintable = true) :
     readSection (modelHead m, modelSubs m) = .ok (.model m, []) := by
@@ -779,33 +780,38 @@ private theorem readSection_model {m : Model} (h : m.isPrintable = true) :
       filter_seg (tableBlock .gndClamp) (fun _ => rfl),
       filter_seg (tableBlock .powerClamp) (fun _ => rfl),
       filter_seg (fun r => (⟨.ramp, [], rampRows r⟩ : Block)) (fun _ => rfl)]
-  have hvr' := once_model (fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block))
-    (k := .voltageRange) (fun _ => rfl) m.voltageRange
+  have hvr' := once_of_filter (bs := modelSubs m) (k := .voltageRange)
+    (o := m.voltageRange.map fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block))
     (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hpd' := once_model (tableBlock .pulldown) (k := .pulldown) (fun _ => rfl) m.pulldown
+  have hpd' := once_of_filter (bs := modelSubs m) (k := .pulldown)
+    (o := m.pulldown.map (tableBlock .pulldown))
     (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hpu' := once_model (tableBlock .pullup) (k := .pullup) (fun _ => rfl) m.pullup
+  have hpu' := once_of_filter (bs := modelSubs m) (k := .pullup)
+    (o := m.pullup.map (tableBlock .pullup))
     (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hgc' := once_model (tableBlock .gndClamp) (k := .gndClamp) (fun _ => rfl) m.gndClamp
+  have hgc' := once_of_filter (bs := modelSubs m) (k := .gndClamp)
+    (o := m.gndClamp.map (tableBlock .gndClamp))
     (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hpc' := once_model (tableBlock .powerClamp) (k := .powerClamp) (fun _ => rfl) m.powerClamp
+  have hpc' := once_of_filter (bs := modelSubs m) (k := .powerClamp)
+    (o := m.powerClamp.map (tableBlock .powerClamp))
     (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
-  have hrp' := once_model (fun r => (⟨.ramp, [], rampRows r⟩ : Block)) (k := .ramp)
-    (fun _ => rfl) m.ramp
+  have hrp' := once_of_filter (bs := modelSubs m) (k := .ramp)
+    (o := m.ramp.map fun r => (⟨.ramp, [], rampRows r⟩ : Block))
     (by rw [hseg _ ⟨by decide, by decide⟩]; simp)
   have tbl : ∀ (k : Kw) (o : Option (List TableRow)), o.all (·.all rowOk) = true →
       (o.map (tableBlock k)).mapM table = .ok o := fun k o ho => by
     simpa using optionMapM_map (h := id) (g := tableBlock k) (f := table) (o := o)
-      fun t ht => table_print (by simpa using all_of_mem ho ht)
+      fun t ht => table_print (by simpa using (Option.all_eq_true _ _).1 ho _ ht)
   have hvr'' : (m.voltageRange.map fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block)).mapM
       voltageRange = .ok m.voltageRange := by
     simpa using optionMapM_map (h := id) (o := m.voltageRange) (f := voltageRange)
       (g := fun c => (⟨.voltageRange, cornersWords c, []⟩ : Block))
-      fun c hc' => by simp [voltageRange, corners_cornersWords (all_of_mem hvr hc')]
+      fun c hc' => by
+        simp [voltageRange, corners_cornersWords ((Option.all_eq_true _ _).1 hvr _ hc')]
   have hrp'' : (m.ramp.map fun r => (⟨.ramp, [], rampRows r⟩ : Block)).mapM ramp = .ok m.ramp := by
     simpa using optionMapM_map (h := id) (o := m.ramp) (f := ramp)
       (g := fun r => (⟨.ramp, [], rampRows r⟩ : Block))
-      fun r hr' => ramp_print (all_of_mem hrp hr')
+      fun r hr' => ramp_print ((Option.all_eq_true _ _).1 hrp _ hr')
   have hmt := modelType_ok m.modelType
   simp +decide [readSection, modelHead, readModel, hchk, rowNotes, rowNote, needRow, rowArgs,
     hvr', hpd', hpu', hgc', hpc', hrp', hvr'', hrp'', tbl _ _ hpd, tbl _ _ hpu, tbl _ _ hgc,
@@ -845,7 +851,7 @@ private theorem rowOk_cons {n : String} (hn : wordOk n.toList = true) {ws : List
     (h : ∀ w ∈ ws, Good w) : n.toList :: ws ≠ [] ∧ ∀ w ∈ n.toList :: ws, Good w :=
   ⟨List.cons_ne_nil _ _, fun w hw => by
     rcases List.mem_cons.1 hw with rfl | hw
-    · exact good_lit hn
+    · exact good_of_wordOk hn
     · exact h w hw⟩
 
 private theorem blockOk_table {k : Kw} {t : List TableRow} (h : t.all rowOk = true) :
@@ -964,9 +970,11 @@ private theorem readBlocks_toBlocks {F : IbisFile} (h : F.isPrintable = true) :
     rcases List.mem_cons.1 hb with rfl | hb
     · cases s <;> simp [sectionHead, componentHead, modelHead]
     · exact (sectionSubs_kw s b hb).2.1
-  have hsec := mapM_map_eq_ok (f := readSection) (g := fun s => (sectionHead s, sectionSubs s))
-    (h := fun s => (s, [])) (l := F.sections) fun s hs => by
-      cases s with
+  have hsec : (F.sections.map fun s => (sectionHead s, sectionSubs s)).mapM readSection =
+      .ok (F.sections.map fun s => ((s, []) : Section × List String)) := by
+    rw [List.mapM_map]
+    refine Except.mapM_eq_ok_map fun s hs => ?_
+    cases s with
       | component c => exact readSection_component (h.2 _ hs)
       | model m => exact readSection_model (h.2 _ hs)
   simp only [readBlocks, toBlocks, h.1, Bool.not_true, Bool.false_eq_true, ↓reduceIte,

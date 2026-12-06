@@ -218,4 +218,17 @@ example : errorOf "[IBIS Ver] 8.0\n[Model] m\nModel_type Series\nC_comp 1p NA NA
 example : errorOf "[IBIS Ver] 8.0\n[Comment Char] µ_char\n[End]\n" =
     some "non-ASCII or control character" := by decide +kernel
 
+/-- A `[Comment Char]` line after `[End]` is text after `[End]`, like any other keyword. -/
+example : errorOf "[IBIS Ver] 8.0\n[End]\n[Comment Char] #_char\n# after\n" =
+    some "text after [End]" := by decide +kernel
+
+/-- The active comment character starts a comment right after the argument of `[Comment Char]`,
+without a blank before it (§3.2 item 5). -/
+example : errorOf ("[IBIS Ver] 8.0\n[Comment Char] #_char| inline\n[Model] m\n" ++
+    "Model_type Input\nC_comp 1p NA NA # comment\n[End]\n") = none := by decide +kernel
+
+/-- Anything else after the argument is rejected. -/
+example : errorOf "[IBIS Ver] 8.0\n[Comment Char] #_charx\n[End]\n" =
+    some "malformed [Comment Char]" := by decide +kernel
+
 end CslibFrontierTests.IbisText
