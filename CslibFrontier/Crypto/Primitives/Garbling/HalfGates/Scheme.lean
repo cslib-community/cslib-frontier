@@ -299,14 +299,6 @@ theorem labelBits_atLevel (k : ℕ) (x : BitString (k + 1) × Bool) (t : BitStri
       ← BitString.ofFn_ofList_eq_take, BitString.ofList_ofFn]
   rw [CCR.atLevel, hpad, labelBits_labelOfWord (length_hashWord hash k _ _)]
 
-/-- The zero label as a word. -/
-private theorem labelBits_zero (k : ℕ) :
-    labelBits (0 : BitString (k + 1) × Bool) = List.replicate (k + 2) false := by
-  rw [labelBits_apply, List.eq_replicate_iff]
-  refine ⟨by simp, fun b hb => ?_⟩
-  simp only [List.mem_append, List.mem_ofFn, List.mem_singleton] at hb
-  rcases hb with ⟨_, rfl⟩ | rfl <;> rfl
-
 /-- `bitOffset` on words is `maskWord`. -/
 theorem labelBits_bitOffset (k : ℕ) (Δ : BitString (k + 1) × Bool) (b : Bool) :
     labelBits (bitOffset Δ b) = maskWord k (labelBits Δ) b := by
