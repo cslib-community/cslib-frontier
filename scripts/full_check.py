@@ -63,7 +63,7 @@ STEPS = (
     # The source-check job has no Lean installation, so the suite's Lean-gated tests skip there;
     # here Lean is installed and they run. It includes the manual checker's tests that check.sh
     # runs first.
-    Step("Test Python tooling", ("python3 -m unittest discover -s scripts -p 'test_*.py'",)),
+    Step("Test Python tooling", ("python3 -B scripts/ci/run_python_tests.py",)),
     Step("Source hygiene", ("python3 -B scripts/check_hygiene.py --check-simp",)),
     Step("Bibliography cross-index", ("python3 -B scripts/check_bib_sources.py --check",)),
     Step("Forbid TimeM", ("python3 -B scripts/check_timem.py --report",)),
@@ -102,17 +102,18 @@ STEPS = (
           "python3 -B -m unittest scripts/test_check_hardness_assumptions.py",
           "python3 -B -m unittest scripts/test_parallel_defs.py",
           "python3 -B -m unittest scripts/test_check_init_imports.py")),
-    Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py",)),
+    Step("Tidy statement ratchet", ("python3 -B scripts/check_tidy_surface.py --no-build-check",)),
     # Advisory: fails when the scan cannot run or the baseline is malformed, never on what the
     # scan finds. Run the command by hand to read that.
     Step("Security premise report (changed modules)",
-         ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory',)),
+         ('python3 -B scripts/check_security_premises.py --base "$BASE" --advisory --no-build-check',)),
     Step("Reduction witness ratchet (changed modules)",
-         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE"',)),
+         ('python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --no-build-check',)),
     Step("Named assumptions (whole library)",
-         ("python3 -B scripts/check_hardness_assumptions.py",)),
+         ("python3 -B scripts/check_hardness_assumptions.py --no-build-check",)),
     Step("Result registry references", ("python3 -B scripts/results_registry.py --compiled",)),
-    Step("Changed-file lints", ('python3 -B scripts/check_changed_files.py --base "$BASE"',)),
+    Step("Changed-file lints",
+         ('python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check',)),
     Step("lake exe mk_all --check", ("lake exe mk_all --check",)),
     Step("Test import generation with custom source directories",
          ("test -x .lake/build/bin/mk_all",
@@ -143,6 +144,8 @@ CI_ONLY = {
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
     "Long-proof notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
+    "Tactic adoption and hygiene notice (advisory)":
+        "advisory; never fails the job. Run `scripts/check_tactic_adoption.py --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
@@ -181,6 +184,10 @@ CI_ONLY = {
         "pull requests only; uploads the advisory parallel/duplicate summary before tail checks",
     "PR description names (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
+    "Quality pass notice (advisory)":
+        "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
+    "Unused pure-lemma imports (advisory)":
+        "advisory; never fails the job. Run `scripts/check_dead_code.py --pure-imports --base REF` to see it",
     "Stage merge-group build outputs":
         "merge groups only; build handoff to main and to later merge groups",
     "Upload merge-group build outputs":

@@ -15,8 +15,6 @@ import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Disp
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeletePrep
 -- Reads private `compDeleteFinishGenProg` and `compDeleteFoundGenProg_effect`, and unfolds finish.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteFinish
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!

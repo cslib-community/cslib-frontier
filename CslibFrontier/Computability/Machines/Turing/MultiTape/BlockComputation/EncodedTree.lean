@@ -72,20 +72,6 @@ theorem decode_eval_encodedTree_eq_none_iff (machine : MultiTapePTM k Bool State
 @[expose] def acceptingView (v : View k State b) : Bool :=
   v.1.1.isNone && decide (v.1.2.2 = OutputTrack.accept)
 
-omit [NeZero b] in
-private theorem trueView_control (machine : MultiTapePTM k Bool State) (input : List Bool)
-    (σ : Schedule k q) (n : ℕ) :
-    (trueView machine input b σ n).1 =
-      (boundary machine input b (q := q) n).blockControl b := by
-  cases n with
-  | zero =>
-    have hh : ∀ head : Option (Fin k),
-        ((Cfg.init machine.initial input).headPos head : ZMod b) = 0 :=
-      fun head => by rw [Cfg.headPos_init, Int.cast_zero]
-    simp only [trueView, initialView, boundary, intervalStart_zero, Cfg.blockControl, funext hh]
-    rfl
-  | succ n => rfl
-
 /-- The Boolean root test agrees with native halting/output semantics and validates all labels. -/
 theorem accepting_eval_encodedTree_iff (machine : MultiTapePTM k Bool State)
     (input : List Bool) (σ : Schedule k q) (e : State ≃ Fin s) :
