@@ -28,6 +28,7 @@ satisfying `H * F = 0` (`Matrix.exists_parityCheckMatrix`).
 
 * `Matrix.leftKernelDim_add_rank`: rank-nullity identity `leftKernelDim F + F.rank = m`.
 * `Matrix.sub_le_leftKernelDim`: lower bound `m - n ≤ leftKernelDim F`.
+* `Matrix.leftKernelDim_pos`: a nonzero `v` with `v ᵥ* F = 0` makes the left kernel nontrivial.
 * `Matrix.exists_parityCheckMatrix`: existence of a surjective left-kernel parity-check matrix
   `H` with `H * F = 0`.
 * `Matrix.parityCheck_mulVec_of_eq_zero`: `H * F = 0` implies `H *ᵥ (F *ᵥ w) = 0`.
@@ -57,6 +58,14 @@ theorem sub_le_leftKernelDim (F : Matrix (Fin m) (Fin n) K) :
   have hsum := leftKernelDim_add_rank F
   have hr : F.rank ≤ n := by simpa [Fintype.card_fin] using F.rank_le_card_width
   omega
+
+/-- A nonzero vector `v` with `v ᵥ* F = 0` lies in the left kernel, so its dimension is positive
+(and `F.rank < m` by `Matrix.leftKernelDim_add_rank`). -/
+theorem leftKernelDim_pos {F : Matrix (Fin m) (Fin n) K} {v : Fin m → K} (hv : v ≠ 0)
+    (hvF : v ᵥ* F = 0) : 0 < leftKernelDim F := by
+  rw [leftKernelDim, Nat.pos_iff_ne_zero, Ne, Submodule.finrank_eq_zero]
+  exact (Submodule.ne_bot_iff _).2
+    ⟨v, by rw [LinearMap.mem_ker, mulVecLin_apply, mulVec_transpose, hvF], hv⟩
 
 /-- Every `F : Matrix (Fin m) (Fin n) K` admits an explicit parity-check matrix `H` with
 `leftKernelDim F` rows such that `H * F = 0` and `H.mulVecLin` is surjective. -/

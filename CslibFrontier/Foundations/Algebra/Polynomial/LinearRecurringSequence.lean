@@ -108,6 +108,10 @@ polynomial against the Hankel matrix of the sequence instead. Finite prefixes ar
   `Cslib.LinearRecurringSeq.eq_of_isSolution_of_forall_lt_two_mul_add`: when the minimal
   polynomials have nonzero constant term, any `2k` consecutive terms determine the sequence; an
   LFSR of length `L` with nonzero last tap is determined by any `2L` consecutive output terms.
+* `Cslib.LinearRecurringSeq.minpoly_aeval_shift_dvd`,
+  `LinearRecurrence.IsSolution.aeval_shift`, `LinearRecurrence.charPoly_coeff`: a linear function
+  `aeval shift p u` of the state of an LFSR solves the same recurrence, so the previous result
+  applies to it; the last tap is the constant term of the characteristic polynomial, up to sign.
 * `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`:
   a monic annihilating polynomial `m` of degree `d` is the minimal polynomial exactly when the
   `d × d` Hankel matrix has a left inverse; the Hankel matrix of the size of the linear complexity
@@ -167,6 +171,16 @@ theorem _root_.LinearRecurrence.isSolution_iff_aeval_shift (E : LinearRecurrence
     LinearMap.sum_apply, Finset.sum_apply, mul_apply_eq_comp, Module.algebraMap_end_apply, map_one,
     one_apply_eq_self, Pi.sub_apply, Pi.smul_apply, smul_eq_mul, shift_pow_apply, Pi.zero_apply,
     sub_eq_zero]
+
+/-- **The coefficients of the characteristic polynomial** below its degree are the negated
+coefficients of the recurrence. In particular, for a recurrence of positive order the constant
+term is `-E.coeffs 0`: it is nonzero exactly when the oldest term of the state enters the
+feedback, the *last tap* of the shift register. -/
+theorem _root_.LinearRecurrence.charPoly_coeff {R : Type*} [CommRing R] (E : LinearRecurrence R)
+    (i : Fin E.order) : E.charPoly.coeff i = -E.coeffs i := by
+  rw [LinearRecurrence.charPoly, coeff_sub, finsetSum_coeff, Finset.sum_eq_single i
+    (fun j _ hj => coeff_monomial_of_ne _ fun h => hj (Fin.ext h.symm)) (by simp)]
+  simp [coeff_monomial, i.isLt.ne']
 
 /-! ### Annihilating ideal and minimal polynomial -/
 
@@ -444,19 +458,35 @@ them: two sequences with nonzero minimal polynomials of degree at most `k` that 
 at `0, …, 2k - 1` are equal, so a sequence of linear complexity at most `k` is determined by its
 first `2k` terms. It is a step of the discussion in
 [Lidl and Niederreiter, Ch. 8, §6, pp. 439–440][LidlNiederreiter1997]; the cited finite-prefix
-statements stay open in #10766 (milestone 4d). The terms must be the first ones: over `𝔽₂` the sequence `1, 0, 0, …` (minimal polynomial `X`)
-and the zero sequence (minimal polynomial `1`) agree at indices `1` and `2`. -/
+statements stay open in #10766 (milestone 4d). The terms must be the first ones: over `𝔽₂` the
+sequence `1, 0, 0, …` (minimal polynomial `X`) and the zero sequence (minimal polynomial `1`)
+agree at indices `1` and `2`. -/
 theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0)
     {k : ℕ} (huk : linearComplexity u ≤ k) (hvk : linearComplexity v ≤ k)
     (h : ∀ j < 2 * k, u j = v j) : u = v :=
   eq_of_forall_lt_linearComplexity_add hu hv fun j hj => h j (by omega)
 
+/-- The minimal polynomial of `aeval shift p u` divides that of `u`: polynomials in the shift
+commute, so whatever annihilates `u` annihilates `aeval shift p u`. -/
+theorem minpoly_aeval_shift_dvd (u : ℕ → K) (p : K[X]) :
+    minpoly (aeval shift p u) ∣ minpoly u := by
+  rw [minpoly_dvd_iff, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
+    aeval_minpoly, map_zero]
+
 /-- The minimal polynomial of a shifted sequence `n ↦ u (n + m)` divides that of `u`. -/
 theorem minpoly_shift_dvd (u : ℕ → K) (m : ℕ) : minpoly (fun n => u (n + m)) ∣ minpoly u := by
   have hs : (fun n => u (n + m)) = aeval shift (X ^ m : K[X]) u := funext fun n => by
     rw [map_pow, aeval_X, shift_pow_apply]
-  rw [hs, minpoly_dvd_iff, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
-    aeval_minpoly, map_zero]
+  rw [hs]
+  exact minpoly_aeval_shift_dvd u _
+
+/-- **A linear function of the state solves the same recurrence**: if `u` solves `E`, so does
+`aeval shift p u`, whose term `n` is `∑ cᵢ u (n + i)` for `p = ∑ cᵢ X ^ i`. So a bit computed
+linearly from the state of a shift register of length `L` has linear complexity at most `L`. -/
+theorem _root_.LinearRecurrence.IsSolution.aeval_shift {E : LinearRecurrence K} {u : ℕ → K}
+    (hu : E.IsSolution u) (p : K[X]) : E.IsSolution (aeval shift p u) :=
+  (E.isSolution_iff_aeval_shift _).2 (minpoly_dvd_iff.1 ((minpoly_aeval_shift_dvd u p).trans
+    (minpoly_dvd_iff.2 ((E.isSolution_iff_aeval_shift u).1 hu))))
 
 /-- **Running a recurrence backwards**: a sequence annihilated by a polynomial with nonzero
 constant term that vanishes from index `m` on is `0`, since each term is determined by the
