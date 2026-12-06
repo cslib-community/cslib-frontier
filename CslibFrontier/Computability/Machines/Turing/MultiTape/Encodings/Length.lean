@@ -21,6 +21,8 @@ certificate, in terms of the input.
 ## Main results
 
 * `Turing.MultiTapeTM.length_encList`: the exact length as one sum over the elements.
+* `Turing.MultiTapeTM.length_encList_of_forall`: the length when every element has an encoding of
+  the same length.
 * `Turing.MultiTapeTM.sum_length_le_length_encList`: the encoded elements are no longer, in total,
   than the encoded list.
 * `Turing.MultiTapeTM.length_encList_set_le`: bound on the encoded length after replacing a list
@@ -40,6 +42,13 @@ element apply to. `Cslib.Encoding.length_encList` is the normal form used by `si
 theorem length_encList (l : List α) :
     (encList enc l).length = (l.map fun a => 2 * (enc a).length + 1).sum := by
   simp [List.sum_map_add, List.sum_map_mul_left]
+
+/-- The length of a list encoding whose elements all have encodings of length `k`: the formula
+`length_encList` with equal summands. -/
+theorem length_encList_of_forall (l : List α) {k : ℕ} (h : ∀ a ∈ l, (enc a).length = k) :
+    (encList enc l).length = l.length * (2 * k + 1) := by
+  rw [length_encList, List.map_congr_left fun a ha => by rw [h a ha], List.map_const',
+    List.sum_replicate, smul_eq_mul]
 
 /-- Reversing a list preserves the full encoded size, including each element's framing. -/
 @[simp, nolint simpNF] theorem length_encList_reverse (l : List α) :

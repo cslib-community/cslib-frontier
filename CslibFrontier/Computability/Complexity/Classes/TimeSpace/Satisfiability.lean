@@ -234,12 +234,17 @@ private theorem length_delimit_encClause_relabel {B : ℕ} {d : Clause ℕ} (hd 
 /-- The length of a list of codes of equal framed length. -/
 private theorem length_encList_of_length {α : Type} {enc : α ↪ List Bool} {w : ℕ} {l : List α}
     (h : ∀ a ∈ l, (delimit (enc a)).length = w) : (encList enc l).length = w * l.length := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [encList_cons, List.length_append, h a List.mem_cons_self,
-      ih fun b hb => h b (List.mem_cons_of_mem _ hb), List.length_cons, Nat.mul_add_one,
-      Nat.add_comm]
+  rcases l with _ | ⟨a, l⟩
+  · simp
+  · have hw : ∀ b ∈ a :: l, (enc b).length = (w - 1) / 2 := fun b hb => by
+      have := h b hb
+      rw [length_delimit] at this
+      omega
+    have := h a List.mem_cons_self
+    rw [length_delimit] at this
+    rw [length_encList_of_forall enc _ hw, Nat.mul_comm]
+    congr 1
+    omega
 
 /-- The bit at position `p` of a list of codes of equal framed length `w` is bit `p % w` of code
 `p / w`. -/
@@ -578,6 +583,39 @@ private theorem exists_symbol_inO {d₀ e₀ : ℕ}
 
 /-! ### The two uses of the reduction -/
 
+/-- Deciding membership in `L` for the formulas of a reduction to `3SAT` decides the reduced set,
+when `L` agrees with satisfiability on formulas of width three. -/
+private theorem indicator_eq_indicator_comp {α : Type} {L : Set (CNF ℕ)}
+    (hL : ∀ φ : CNF ℕ, (∀ d ∈ φ, d.length ≤ 3) → (φ ∈ L ↔ φ.Satisfiable)) {H : Set α}
+    {f : α → CNF ℕ} (hsat : ∀ a, a ∈ H ↔ f a ∈ ThreeSAT) (hthree : ∀ a, ∀ d ∈ f a, d.length = 3) :
+    indicator H = indicator L ∘ f := by
+  funext a
+  have hmem : a ∈ H ↔ f a ∈ L := by
+    have hw : ∀ d ∈ f a, d.length ≤ 3 := fun d hd => (hthree a d hd).le
+    rw [hsat a, hL _ hw]
+    exact ⟨And.right, fun hs => ⟨hw, hs⟩⟩
+  rw [Bool.eq_iff_iff, Function.comp_apply, ← indicator_eq_iff.mp rfl a,
+    ← indicator_eq_iff.mp rfl (f a), hmem]
+
+/-- The size of the code of a bit string, times a polylogarithm of it, is at most twice the
+length of the bit string, times a polylogarithm of the length. -/
+private theorem encBits_mul_log_pow_le (d : ℕ) (a : List Bool) :
+    ((encBits a).length + 2) * Nat.log 2 ((encBits a).length + 2) ^ d ≤
+      2 * ((a.length + 1) ^ 1 * (a.length.size + 1) ^ d) := by
+  have hlog : Nat.log 2 (a.length + 2) ≤ a.length.size + 1 := by
+    have h1 : Nat.log 2 (a.length + 2) < (a.length + 2).size :=
+      Nat.lt_size.2 (Nat.pow_log_le_self 2 (by omega))
+    have h2 : (a.length + 2).size ≤ a.length.size + 2 := by
+      refine Nat.size_le.2 ?_
+      have := Nat.lt_size_self a.length
+      have := Nat.one_le_two_pow (n := a.length.size)
+      rw [pow_add]
+      omega
+    omega
+  change (a.length + 2) * Nat.log 2 (a.length + 2) ^ d ≤ _
+  rw [pow_one, ← Nat.mul_assoc]
+  exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hlog d)
+
 /-- **A fast machine for satisfiability gives one for nondeterministic linear time.** `L` is any set
 of formulas that agrees with satisfiability on formulas of width three. -/
 private theorem NTIME_linear_subset_DTIME_of_mem {L : Set (CNF ℕ)}
@@ -589,33 +627,12 @@ private theorem NTIME_linear_subset_DTIME_of_mem {L : Set (CNF ℕ)}
   obtain ⟨c, d, f, hf, hfa⟩ := exists_cnf_quasilinear_of_mem_NTIME_id hH
   rw [← TISP_self_eq_DTIME] at h ⊢
   have hcomp := (mem_TISP_iff_computableInO.mp h).comp hf
-  have hind : indicator H = indicator L ∘ f := by
-    funext a
-    have hmem : a ∈ H ↔ f a ∈ L := by
-      obtain ⟨hsat, -, -, hthree⟩ := hfa a
-      have hw : ∀ d ∈ f a, d.length ≤ 3 := fun d hd => (hthree d hd).le
-      rw [hsat, hL _ hw]
-      exact ⟨And.right, fun hs => ⟨hw, hs⟩⟩
-    rw [Bool.eq_iff_iff, Function.comp_apply, ← indicator_eq_iff.mp rfl a,
-      ← indicator_eq_iff.mp rfl (f a), hmem]
+  have hind : indicator H = indicator L ∘ f :=
+    indicator_eq_indicator_comp hL (fun a => (hfa a).1) fun a => (hfa a).2.2.2
   obtain ⟨c₀, hc₀⟩ := hf.length_le
   let Λ : ℕ → ℕ := fun n => (n + 1) ^ 1 * (n.size + 1) ^ d
   have hU (a : List Bool) : ((encBits a).length + 2) * Nat.log 2 ((encBits a).length + 2) ^ d ≤
-      2 * Λ a.length := by
-    have hlog : Nat.log 2 (a.length + 2) ≤ a.length.size + 1 := by
-      have h1 : Nat.log 2 (a.length + 2) < (a.length + 2).size :=
-        Nat.lt_size.2 (Nat.pow_log_le_self 2 (by omega))
-      have h2 : (a.length + 2).size ≤ a.length.size + 2 := by
-        refine Nat.size_le.2 ?_
-        have := Nat.lt_size_self a.length
-        have := Nat.one_le_two_pow (n := a.length.size)
-        rw [pow_add]
-        omega
-      omega
-    change (a.length + 2) * Nat.log 2 (a.length + 2) ^ d ≤ _
-    simp only [Λ, pow_one]
-    rw [← Nat.mul_assoc]
-    exact Nat.mul_le_mul (by omega) (Nat.pow_le_pow_left hlog d)
+      2 * Λ a.length := encBits_mul_log_pow_le d a
   have hΛ (n : ℕ) : 1 ≤ Λ n :=
     Nat.mul_pos (Nat.pow_pos (Nat.succ_pos _)) (Nat.pow_pos (Nat.succ_pos _))
   have hQ : q * K ≠ 0 := (Nat.mul_pos hq hK).ne'
@@ -666,6 +683,55 @@ private theorem NTIME_linear_subset_DTIME_of_mem {L : Set (CNF ℕ)}
     rw [← Nat.add_mul]
     rfl
 
+/-- The width `κ` of the numbering of the clauses of the virtual formula and the exponent `B` of its
+relabelling are computable in polynomial time. -/
+private theorem polyTime_kappa_B (e c K₀ : ℕ) :
+    ComputableInPolyTime (fun n : ℕ => max ((n + 1) ^ e).size (n + 2).size + K₀) encNat encUnary ∧
+      ComputableInPolyTime (fun k : ℕ => c + 4 * k + 1) encUnary encUnary := by
+  refine ⟨?_, ?_⟩
+  · have h1 : ComputableInPolyTime (fun n : ℕ => ((n + 1) ^ e).size) encNat encUnary :=
+      ComputableInPolyTime.binary_size.comp
+        (ComputableInPolyTime.binary_pow' (by fun_prop) (.const e))
+    have h2 : ComputableInPolyTime (fun n : ℕ => (n + 2).size) encNat encUnary :=
+      ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_add' .id' (.const 2))
+    exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_max' h1 h2) (.const K₀)
+  · exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' (.const c)
+      (ComputableInPolyTime.unary_mul' (.const 4) .id')) (.const 1)
+
+/-- A bound on a value gives a bound on its successor times a constant. -/
+private theorem mul_succ_le_of_le {c' K u n v : ℕ} (h : v ≤ K * (n + 1) ^ u) :
+    c' * (v + 1) ≤ c' * (K + 1) * (n + 1) ^ u := by
+  rw [Nat.mul_assoc c', Nat.add_one_mul K]
+  exact Nat.mul_le_mul_left _ (Nat.add_le_add h (Nat.one_le_pow _ _ (Nat.succ_pos _)))
+
+/-- The numbering of the clauses of the virtual formula has width `κ`, enough for the length of the
+instance and for the largest variable of the formula. -/
+private theorem pow_add_lt_two_pow (n e K₀ : ℕ) :
+    (n + 1) ^ e + n + 2 < 2 ^ (max ((n + 1) ^ e).size (n + 2).size + K₀ + 1) := by
+  have h1 : (n + 1) ^ e < 2 ^ (max ((n + 1) ^ e).size (n + 2).size + K₀) :=
+    (Nat.lt_size_self _).trans_le
+      (Nat.pow_le_pow_right Nat.two_pos ((Nat.le_max_left _ _).trans (Nat.le_add_right _ _)))
+  have h2 : n + 2 < 2 ^ (max ((n + 1) ^ e).size (n + 2).size + K₀) :=
+    (Nat.lt_size_self _).trans_le
+      (Nat.pow_le_pow_right Nat.two_pos ((Nat.le_max_right _ _).trans (Nat.le_add_right _ _)))
+  rw [pow_succ]
+  omega
+
+/-- The clauses of the virtual formula have three literals, and codes of equal length, once the
+variables are moved up by a power of two that exceeds them. -/
+private theorem relabelled_formula_facts {Ψ : CNF ℕ} {c κ T : ℕ} (hT : T < 2 ^ (κ + 1))
+    (hthree : ∀ d ∈ Ψ, d.length = 3) (hvar : ∀ d ∈ Ψ, ∀ l ∈ d, l.1 < c * T * Nat.log 2 T ^ 3) :
+    (∀ d ∈ CNF.relabel (2 ^ (c + 4 * κ + 1) + ·) Ψ, d.length = 3) ∧
+      ∀ d ∈ CNF.relabel (2 ^ (c + 4 * κ + 1) + ·) Ψ,
+        (delimit (encClause encNat d)).length = 24 * (c + 4 * κ + 1) + 55 := by
+  have hbound := mul_log_pow_lt_two_pow c hT
+  refine ⟨fun d hd => ?_, fun d hd => ?_⟩
+  · obtain ⟨d', hd', rfl⟩ := List.mem_map.1 hd
+    exact (List.length_map _).trans (hthree d' hd')
+  · obtain ⟨d', hd', rfl⟩ := List.mem_map.1 hd
+    exact length_delimit_encClause_relabel (hthree d' hd') fun l hl =>
+      (hvar d' hd' l hl).trans hbound
+
 /-- **The speedup for padded nondeterministic time from a fast machine for satisfiability.** `L` is
 any set of formulas that agrees with satisfiability on formulas of width three. -/
 private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
@@ -684,16 +750,8 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
   let κ : ℕ → ℕ := fun n => max ((n + 1) ^ e).size (n + 2).size + K₀
   let B : ℕ → ℕ := fun k => c + 4 * k + 1
   let Φ := virtualFormula clauseBits pos clause κ B
-  have hκ : ComputableInPolyTime κ encNat encUnary := by
-    have h1 : ComputableInPolyTime (fun n : ℕ => ((n + 1) ^ e).size) encNat encUnary :=
-      ComputableInPolyTime.binary_size.comp
-        (ComputableInPolyTime.binary_pow' (by fun_prop) (.const e))
-    have h2 : ComputableInPolyTime (fun n : ℕ => (n + 2).size) encNat encUnary :=
-      ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.binary_add' .id' (.const 2))
-    exact ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_max' h1 h2) (.const K₀)
-  have hB : ComputableInPolyTime B encUnary encUnary :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_add' (.const c)
-      (ComputableInPolyTime.unary_mul' (.const 4) .id')) (.const 1)
+  have hκ : ComputableInPolyTime κ encNat encUnary := (polyTime_kappa_B e c K₀).1
+  have hB : ComputableInPolyTime B encUnary encUnary := (polyTime_kappa_B e c K₀).2
   -- the formula of an instance
   have hform (x : List Bool) : (x ∈ A ↔ (Φ x).Satisfiable) ∧ (∀ d ∈ Φ x, d.length = 3) ∧
       (∀ d ∈ Φ x, (delimit (encClause encNat d)).length = 24 * B (κ x.length) + 55) ∧
@@ -702,21 +760,10 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
             c * ((x.length + 1) ^ e + x.length + 2) *
               Nat.log 2 ((x.length + 1) ^ e + x.length + 2) ^ 3 := by
     obtain ⟨hsat, hthree, hcount, hvar⟩ := hφ x
-    have hT : (x.length + 1) ^ e + x.length + 2 < 2 ^ (κ x.length + 1) := by
-      have h1 : (x.length + 1) ^ e < 2 ^ κ x.length := (Nat.lt_size_self _).trans_le
-        (Nat.pow_le_pow_right Nat.two_pos ((Nat.le_max_left _ _).trans (Nat.le_add_right _ _)))
-      have h2 : x.length + 2 < 2 ^ κ x.length := (Nat.lt_size_self _).trans_le
-        (Nat.pow_le_pow_right Nat.two_pos ((Nat.le_max_right _ _).trans (Nat.le_add_right _ _)))
-      rw [pow_succ]
-      omega
-    have hbound := mul_log_pow_lt_two_pow c hT
-    refine ⟨hsat.trans (CNF.satisfiable_relabel (add_right_injective _) _).symm, fun d hd => ?_,
-      fun d hd => ?_, by simp [Φ, virtualFormula, CNF.relabel], by simpa using hcount⟩
-    · obtain ⟨d', hd', rfl⟩ := List.mem_map.1 hd
-      exact (List.length_map _).trans (hthree d' hd')
-    · obtain ⟨d', hd', rfl⟩ := List.mem_map.1 hd
-      exact length_delimit_encClause_relabel (hthree d' hd')
-        fun l hl => (hvar d' hd' l hl).trans hbound
+    obtain ⟨h3, hcode⟩ := relabelled_formula_facts (c := c) (pow_add_lt_two_pow x.length e K₀)
+      hthree hvar
+    exact ⟨hsat.trans (CNF.satisfiable_relabel (add_right_injective _) _).symm, h3, hcode,
+      by simp [Φ, virtualFormula, CNF.relabel], by simpa using hcount⟩
   have hlength (x : List Bool) :
       (encCNF (Φ x)).length = (24 * B (κ x.length) + 55) * 2 ^ clauseBits (κ x.length) := by
     rw [← (hform x).2.2.2.1]
@@ -740,17 +787,13 @@ private theorem exists_speedup_of_mem {L : Set (CNF ℕ)}
   obtain ⟨Kt, hKt⟩ := exists_le_pow_of_polylog ht hq hK he0
     (u := 2 * (m * (p * K + 1))) (by rw [he]; ring) N 4
   obtain ⟨Ks, hKs⟩ := exists_le_pow_of_polylog hs hq hK he0
-    (u := 2 * (m * (r * K + 1))) (by rw [he]; ring) N 4
+    (u := 2 * m * (r * K + 1)) (by rw [he]; ring) N 4
   have hT (x : List Bool) : c' * (t (encCNF (Φ x)).length + 1) ≤
-      c' * (Kt + 1) * (x.length + 1) ^ (2 * (m * (p * K + 1))) := by
-    rw [Nat.mul_assoc c', Nat.add_one_mul Kt]
-    exact Nat.mul_le_mul_left _ (Nat.add_le_add (hKt _ _ (hN x))
-      (Nat.one_le_pow _ _ (Nat.succ_pos _)))
+      c' * (Kt + 1) * (x.length + 1) ^ (2 * (m * (p * K + 1))) :=
+    mul_succ_le_of_le (hKt _ _ (hN x))
   have hS (x : List Bool) : c' * (s (encCNF (Φ x)).length + 1) ≤
-      c' * (Ks + 1) * (x.length + 1) ^ (2 * m * (r * K + 1)) := by
-    rw [Nat.mul_assoc c', Nat.add_one_mul Ks, Nat.mul_assoc 2 m]
-    exact Nat.mul_le_mul_left _ (Nat.add_le_add (hKs _ _ (hN x))
-      (Nat.one_le_pow _ _ (Nat.succ_pos _)))
+      c' * (Ks + 1) * (x.length + 1) ^ (2 * m * (r * K + 1)) :=
+    mul_succ_le_of_le (hKs _ _ (hN x))
   -- the formula's length is polynomial in the instance's
   obtain ⟨C₄, hC₄⟩ := exists_polylog_pow_le e 4 1
   have hpoly (x : List Bool) : (encCNF (Φ x)).length ≤ N * C₄ * (x.length + 1) ^ (e + 1) := by

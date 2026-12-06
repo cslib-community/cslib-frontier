@@ -29,8 +29,14 @@ register_result "sat-time-space-lower-bound" where
     work cells, on formulas in the binary encoding encCNF, with n the length of the code. For \
     0 < q ≤ p with p² + 2 p r < 2 q², neither SAT nor ThreeSAT is decided by one machine in time \
     O(n^(p/q)) and space O(n^(r/q)); this includes TISP(n^1.1, n^0.1), the source's Theorem 5.13. \
+    The space measure is visited work cells, the library's convention (results/arora-barak-2007.md \
+    treats the source's Definition 4.1, which counts ever-nonblank cells, as a source issue, \
+    because under it every decidable problem is in constant space; Figure 4.1's caption says that \
+    the cells used count). The time-bounded TISP class is not affected by that collapse, so for \
+    it the two readings differ: the lower bound for the ever-nonblank reading, whose class is \
+    larger, is not proved here, and the audit row for Theorem 5.13 stays Partial for this reason. \
     The corollaries: for every real c < √2 there is d > 0 such that neither is decided in time \
     O(n^c) and space O(n^d); this is a step towards the bound of Lipton and Viglas, which is for \
-    random-access machines and is not proved here. Not proved here either: the lower bound for \
-    space read as ever-nonblank cells; the golden-ratio and 2 cos(π/7) exponents; \
-    co-nondeterministic or nondeterministic variants."
+    random-access machines and is not proved here, and it is not registered as that theorem. Not \
+    proved here either: the golden-ratio and 2 cos(π/7) exponents; co-nondeterministic or \
+    nondeterministic variants."
