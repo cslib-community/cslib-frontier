@@ -133,13 +133,13 @@ noncomputable def rowLoopCertificate :=
 /-- The streaming fold computes the sum of a row. -/
 private theorem run_rowBody (P ℓ : ℕ) (tests : List (List (List ℕ))) (sel : List (ℕ × ℕ)) :
     (BooleanFold.run rowBody sel.length ((P, ℓ, tests, sel), zero (truncFl ℓ))).2.2.2 =
-      rowSum (P, ℓ, tests, sel) := by
-  rw [BooleanFold.run_accumulator]
-  rfl
+      rowSum (P, ℓ, tests, sel) :=
+  congrArg Prod.snd (BooleanFold.run_accumulator ..)
 
 /-- **The native certificate of the sum of a row.** -/
 noncomputable def rowSumCertificate : NativeCertificate rowSum encRowCtx (encList encNat) :=
-  rowLoopCertificate.snd.snd.snd.congr fun (P, ℓ, tests, sel) => run_rowBody P ℓ tests sel
+  (NativeCertificate.snd (NativeCertificate.snd (NativeCertificate.snd rowLoopCertificate))).congr
+    fun (P, ℓ, tests, sel) => run_rowBody P ℓ tests sel
 
 /-- A term keeps the context. -/
 theorem fst_rowBody (n : ℕ) (w : List Bool) (ctx : RowCtx) (acc : List ℕ) :
