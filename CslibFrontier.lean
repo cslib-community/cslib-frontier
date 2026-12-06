@@ -4530,6 +4530,7 @@ public import CslibFrontier.Computability.Kolmogorov.Partrec
 public import CslibFrontier.Computability.BranchingProgram.BorodinCookSorting
 public import CslibFrontier.Computability.LogSpaceDerandomization.SamplerPrefix
 public import CslibFrontier.Logics.Propositional.CSP.PartitionFunction.Properties
+public import CslibFrontier.Logics.Propositional.CuttingPlanes.MonotoneReal
 public import CslibFrontier.Algorithms.WordRAM.AKS.PolyArray
 public import CslibFrontier.Computability.Complexity.Problems.TSP.Approximation
 public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Amortized
