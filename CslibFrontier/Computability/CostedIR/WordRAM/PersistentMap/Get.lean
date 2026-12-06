@@ -20,8 +20,8 @@ in the append-only bump arena (`PersistentMap.AVL`), taking an `OrdCode` compara
 (unindexed by physical word width `w`; width-insensitivity `¬ReadsWidth` belongs to
 `OrdRealization` and `mGet_not_readsWidth`, as `OrdCode.eqCode` and `OrdCode.ltCode` may contain
 `Op.width`) for code generation and an `OrdRealization` for `(eqE, ltE)` satisfying `LawfulMapOrd`
-in `mGet_execWithin`. Balanced path-copying rebalancing lives in `PersistentMap.Balance`, with
-full persistent `Set` left to a follow-up PR; `Expr` compilation is tracked under #2205.
+in `mGet_execWithin`. Follow-up balanced path-copying rebalancing, persistent `Set`, and `Expr`
+compilation are tracked under #2205.
 
 ## Main definitions
 

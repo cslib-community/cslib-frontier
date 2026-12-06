@@ -62,11 +62,10 @@ Every value of type `t : Ty B` is represented by one `w`-bit word:
 
 ## Main results
 
-- `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapAVL.Rep.fits`,
-  `MapAVL.Rep.heightConsistent`, `MapAVL.Rep.frame`, `MapAVL.Rep.unique`, `MapTreeRep.fits`,
-  `MapTreeRep.frame`, `MapTreeRep.unique`, `ValRep.fits`, `ValRep.frame`, `ValRep.unique`: word-fit,
-  cached-height consistency, prefix-frame preservation, and uniqueness (order-preserving
-  functionality) of represented values.
+- `ListRep.fits`, `ListRep.frame`, `ListRep.unique`, `MapAVL.Rep.fits`, `MapAVL.Rep.frame`,
+  `MapAVL.Rep.unique`, `MapTreeRep.fits`, `MapTreeRep.frame`, `MapTreeRep.unique`, `ValRep.fits`,
+  `ValRep.frame`, `ValRep.unique`: word-fit, prefix-frame preservation, and uniqueness
+  (order-preserving functionality) of represented values.
 - `ValRep.allocWords_some`, `ValRep.load_some`, `ValRep.allocWords_pair`, `ValRep.load_fst`,
   `ValRep.load_snd`, `allocSum_preserves`, `allocSum_not_readsWidth`, `allocSum_isRandFree`,
   `ValRep.allocSum_inl`, `ValRep.allocSum_inr`, `ValRep.load_sum_tag`, `ValRep.load_sum_inl`,
@@ -210,14 +209,6 @@ theorem Rep.nil_ptr {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
     {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {p : ℕ}
     (h : Rep w hp mem Rk Rv .nil p) : p = 0 := by
   cases h; rfl
-
-/-- Every represented `MapAVL` has height-consistent cached heights. -/
-theorem Rep.heightConsistent {α β : Type} {w hp : ℕ} {mem : ℕ → ℕ}
-    {Rk : α → ℕ → Prop} {Rv : β → ℕ → Prop} {t : MapAVL α β} {ptr : ℕ}
-    (hm : Rep w hp mem Rk Rv t ptr) : t.HeightConsistent := by
-  induction hm with
-  | nil => trivial
-  | node _ _ _ _ _ hh _ _ _ _ _ ihl ihr => exact ⟨by simpa only [Nat.add_comm] using hh, ihl, ihr⟩
 
 /-- `MapAVL.Rep` is preserved across append-only prefix frames and monotone key/value
 predicates. -/

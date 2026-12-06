@@ -21,9 +21,8 @@ BST lookup (`MapAVL.get`), the capacity-indexed logarithmic height bound
 the shared `MapAVL` model and `MapAVL.Rep` 6-word arena layout defined in
 `CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean`, reusing `AVLTree.HeightConsistent`,
 `AVLTree.Balanced`, and `AVLTree.fib_height_le_numNodes_add_one` from
-`CslibFrontier/DataStructure/AVLTree/Basic.lean`. Balanced path-copying rebalancing lives in
-`PersistentMap.Balance`, with full persistent `Set` left to a follow-up PR; `Expr` compilation
-is tracked under #2205.
+`CslibFrontier/DataStructure/AVLTree/Basic.lean`. Follow-up balanced path-copying rebalancing,
+persistent `Set`, and `Expr` compilation are tracked under #2205.
 
 ## Main definitions
 
@@ -45,7 +44,7 @@ is tracked under #2205.
   agreement with `mapLookup` under `LawfulMapOrd`.
 - `MapAVL.Rep.to_valRep`: lifting `MapAVL.Rep` and `Ordered` to `ValRep (.map cap k v)`.
 - `OrdRealization.callBank_execWithin`: shared register-bank comparator call lemma used by `mGet`
-  and `mSet`.
+  and follow-up persistent insertion.
 -/
 
 public section
