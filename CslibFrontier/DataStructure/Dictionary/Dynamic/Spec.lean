@@ -44,8 +44,8 @@ Word RAM.
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.Dynamic.Op`: dynamic dictionary operations (`query`, `insert`,
-  `delete`).
+* `Cslib.DataStructure.Dictionary.Dynamic.Op`, `Op.isUpdate`: dynamic dictionary operations
+  (`query`, `insert`, `delete`) and mutating-update predicate.
 * `Cslib.DataStructure.Dictionary.Dynamic.step`, `valid`, `spec`: pure transition function,
   admissibility predicate, and `StateTransitionSpec` for bounded-capacity dynamic dictionaries.
 * `Cslib.DataStructure.Dictionary.Dynamic.optBits`, `logLogFactor`, `succinctWords`:
@@ -98,6 +98,12 @@ abbrev Op.Result {U : ℕ} : Op U → Type
   | .query _ => Option ℕ
   | .insert _ _ => Unit
   | .delete _ => Unit
+
+/-- Whether `o` is a mutating update (`insert` or `delete`) rather than a read-only `query`. -/
+@[expose] def Op.isUpdate {U : ℕ} : Op U → Bool
+  | .query _ => false
+  | .insert _ _ => true
+  | .delete _ => true
 
 instance Op.instInhabitedResult {U : ℕ} (o : Op U) : Inhabited o.Result := by
   cases o <;> dsimp [Op.Result] <;> infer_instance
@@ -330,5 +336,13 @@ theorem logLogFactor_four_mul_le (n : ℕ) :
   have h1 := logLogFactor_four_mul_le_add_two n
   have h2 := one_le_logLogFactor n
   omega
+
+/-- Whenever `N ≤ 4 * n`, `N * logLogFactor N ≤ 16 * (n * logLogFactor n)`. -/
+theorem mul_logLogFactor_le_sixteen_mul {N n : ℕ} (hN4 : N ≤ 4 * n) :
+    N * logLogFactor N ≤ 16 * (n * logLogFactor n) := by
+  calc N * logLogFactor N
+      ≤ (4 * n) * (4 * logLogFactor n) :=
+        Nat.mul_le_mul hN4 ((logLogFactor_mono hN4).trans (logLogFactor_four_mul_le n))
+    _ = 16 * (n * logLogFactor n) := by ring
 
 end Cslib.DataStructure.Dictionary.Dynamic

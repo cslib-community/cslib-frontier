@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LogClock
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityDiagonal
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ParityTime
 import Mathlib.Analysis.Asymptotics.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Polynomial
 
@@ -20,15 +20,13 @@ namespace CslibFrontierTests.SharpTimeHierarchy
 
 open Cslib.Complexity Turing.MultiTapeTM Filter
 
-/-- Rounded padding reaches the linear lower boundary of the positive-integer hierarchy. -/
+/-- The deterministic hierarchy separates linear and quadratic time. -/
 example : DTIME encBits (fun n => n) ⊂ DTIME encBits (fun n => n ^ 2) := by
   simpa only [pow_one] using DTIME_pow_ssubset_DTIME_pow (a := 1) (b := 2)
     (by omega) (by omega)
 
-/-- The parity diagonal for a quadratic upper clock escapes linear parity time. -/
-example : Diagonal.parityDiagonal (fun e n => n ^ 2 / (e + 1) / (e + 1))
-    (fun e n => n ^ 2 / (e + 1)) ∉ ParityTIME encBits (fun n => n) := by
-  apply Diagonal.parityDiagonal_div_notMem_ParityTIME_of_isLittleO (fun e => e)
+private theorem linear_parity_gap :
+    (fun n : ℕ => ((n + n : ℕ) : ℝ)) =o[atTop] (fun n : ℕ => ((n ^ 2 : ℕ) : ℝ)) := by
   rw [Asymptotics.isLittleO_iff_nat_mul_le]
   intro C
   filter_upwards [eventually_ge_atTop (2 * C)] with n hn
@@ -36,6 +34,22 @@ example : Diagonal.parityDiagonal (fun e n => n ^ 2 / (e + 1) / (e + 1))
   calc
     C * (n + n) = 2 * C * n := by ring
     _ ≤ n ^ 2 := by simpa only [pow_two] using Nat.mul_le_mul_right n hn
+
+/-- The parity diagonal for a quadratic upper clock escapes linear parity time. -/
+example : Diagonal.parityDiagonal (fun e n => n ^ 2 / (e + 1) / (e + 1))
+    (fun e n => n ^ 2 / (e + 1)) ∉ ParityTIME encBits (fun n => n) := by
+  apply Diagonal.parityDiagonal_div_notMem_ParityTIME_of_isLittleO (fun e => e)
+  exact linear_parity_gap
+
+/-- The native parity hierarchy separates a linear clock from a shifted quadratic one. -/
+example : ParityTIME encBits (fun n => n) ⊂ ParityTIME encBits (fun n => (n + 1) ^ 2) := by
+  apply ParityTIME_ssubset_ParityTIME_of_isLittleO timeConstructible_succ_sq
+  rw [Asymptotics.isLittleO_iff_nat_mul_le]
+  intro C
+  filter_upwards [Asymptotics.isLittleO_iff_nat_mul_le.mp linear_parity_gap C] with n hn
+  have hp : n ^ 2 ≤ (n + 1) ^ 2 := Nat.pow_le_pow_left (Nat.le_succ n) 2
+  simp only [Real.norm_natCast] at hn ⊢
+  exact hn.trans (Nat.cast_le.mpr hp)
 
 private def irregular (n : ℕ) : ℕ := if n % 2 = 0 then n else (n + 1) ^ 2
 

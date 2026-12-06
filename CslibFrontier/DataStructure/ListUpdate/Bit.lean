@@ -125,6 +125,14 @@ theorem isArrangement_bitStep {m : BitMem α} (hm : IsArrangement m.list) (r : �
   · exact hm
   · exact isArrangement_moveToFront hm r
 
+/-- After `bitStep` on request `r` from the `r`-flipped bit vector, the resulting bit vector is
+`b'`, so pairing the resulting list with `b'` recovers the full post-step `BitMem`. -/
+theorem bitStep_update_not (l : List α) (r : α) (b' : α → Bool) :
+    (⟨(bitStep ⟨l, Function.update b' r (!b' r)⟩ r).list, b'⟩ : BitMem α) =
+      bitStep ⟨l, Function.update b' r (!b' r)⟩ r := by
+  simp only [bitStep, Function.update_self, Bool.not_not, Function.update_idem,
+    Function.update_eq_self]
+
 /-- Deterministic `BIT` strategy parameterized by an initial bit vector `initBits : α → Bool`. -/
 abbrev bitDet (α : Type) [Fintype α] [DecidableEq α] (initBits : α → Bool) :
     DetStrategy (problem α) where
@@ -176,19 +184,23 @@ private def bitPotential (m : List α) (b : α → Bool) (L : List α) : Nat :=
 private def newInvWeight (L : List α) (r : α) (b : α → Bool) : Nat :=
   if b r then 0 else ∑ y ∈ Finset.univ.filter fun y => L.idxOf y < L.idxOf r, bitWeight (b y)
 
-/-- `bitDet`'s `runMem` depends only on the starting memory, not on the `initBits` parameter. -/
-private theorem bitDet_runMem_eq (b₁ b₂ : α → Bool) (m : BitMem α) (reqs : List α) :
-    (bitDet α b₁).runMem m reqs = (bitDet α b₂).runMem m reqs := by
-  induction reqs generalizing m with
-  | nil => rfl
-  | cons r rs ih => exact ih (bitStep m r)
-
 /-- `bitDet`'s `costFrom` depends only on the starting memory, not on the `initBits` parameter. -/
 theorem bitDet_costFrom_eq (b₁ b₂ : α → Bool) (m : BitMem α) (reqs : List α) :
     (bitDet α b₁).costFrom m reqs = (bitDet α b₂).costFrom m reqs := by
   induction reqs generalizing m with
   | nil => rfl
   | cons r rs ih => exact congrArg (_ + ·) (ih (bitStep m r))
+
+/-- Reindexing a sum over post-step `BIT` memories along the single-coordinate flip involution on
+`r` restores the pre-step bit-vector index `b`. -/
+theorem sum_bitStep_reindex {M : Type*} [AddCommMonoid M] (m₀ : (α → Bool) → List α) (r : α)
+    (F : BitMem α → M) :
+    ∑ b' : α → Bool,
+        F ⟨(bitStep ⟨m₀ (Function.update b' r (!b' r)),
+          Function.update b' r (!b' r)⟩ r).list, b'⟩ =
+      ∑ b : α → Bool, F (bitStep ⟨m₀ b, b⟩ r) := by
+  simp_rw [bitStep_update_not]
+  exact Cslib.BitString.sum_update_not r fun b => F (bitStep ⟨m₀ b, b⟩ r)
 
 /-- Summing any function of a single bit over `α → Bool`:
 `2 * ∑ b, g (b x) = (g false + g true) * N`. -/
@@ -400,9 +412,9 @@ private theorem four_mul_sum_bit_family_le {s₀ : List α} (hs₀ : IsArrangeme
     {reqs : List α} {states : List (List α)} (hv : (problem α).ValidSchedule s₀ reqs states)
     (m₀ : (α → Bool) → List α) (hm₀ : ∀ b, IsArrangement (m₀ b)) :
     4 * (∑ b : α → Bool,
-          ((bitDet α b).costFrom ⟨m₀ b, b⟩ reqs +
-            bitPotential ((bitDet α b).runMem ⟨m₀ b, b⟩ reqs).list
-              ((bitDet α b).runMem ⟨m₀ b, b⟩ reqs).bits
+          ((bitDet α (fun _ => false)).costFrom ⟨m₀ b, b⟩ reqs +
+            bitPotential ((bitDet α (fun _ => false)).runMem ⟨m₀ b, b⟩ reqs).list
+              ((bitDet α (fun _ => false)).runMem ⟨m₀ b, b⟩ reqs).bits
               ((problem α).finalState s₀ states))) +
         3 * reqs.length * Fintype.card (α → Bool) ≤
       (7 * accessCost reqs states + 6 * exchangeCost s₀ reqs states) * Fintype.card (α → Bool) +
@@ -420,33 +432,12 @@ private theorem four_mul_sum_bit_family_le {s₀ : List α} (hs₀ : IsArrangeme
       fun b' => isArrangement_bitStep (hm₀ (Function.update b' r (!b' r))) r
     have hih := ih hvalid.2 m₁ hm₁
     -- Pull `hih`'s sums back along the single-coordinate flip involution.
-    have hpull_tail :
-        ∑ b' : α → Bool,
-          ((bitDet α b').costFrom ⟨m₁ b', b'⟩ rs +
-            bitPotential ((bitDet α b').runMem ⟨m₁ b', b'⟩ rs).list
-              ((bitDet α b').runMem ⟨m₁ b', b'⟩ rs).bits
-              ((problem α).finalState s' ss)) =
-        ∑ b : α → Bool,
-          ((bitDet α b).costFrom (bitStep ⟨m₀ b, b⟩ r) rs +
-            bitPotential ((bitDet α b).runMem (bitStep ⟨m₀ b, b⟩ r) rs).list
-              ((bitDet α b).runMem (bitStep ⟨m₀ b, b⟩ r) rs).bits
-              ((problem α).finalState s' ss)) := by
-      rw [← Cslib.BitString.sum_update_not r]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      have hmem : (⟨m₁ (Function.update b r (!b r)), Function.update b r (!b r)⟩ : BitMem α) =
-          bitStep ⟨m₀ b, b⟩ r := by
-        simp only [m₁, Function.update_self, Bool.not_not, Function.update_idem,
-          Function.update_eq_self, bitStep]
-      rw [hmem, bitDet_costFrom_eq (Function.update b r (!b r)) b,
-        bitDet_runMem_eq (Function.update b r (!b r)) b]
-    have hpull_pot :
-        ∑ b' : α → Bool, bitPotential (m₁ b') b' s' =
-        ∑ b : α → Bool, bitPotential (bitStep ⟨m₀ b, b⟩ r).list (bitStep ⟨m₀ b, b⟩ r).bits s' := by
-      rw [← Cslib.BitString.sum_update_not r]
-      refine Finset.sum_congr rfl fun b _ => ?_
-      simp only [m₁, Function.update_self, Bool.not_not, Function.update_idem,
-        Function.update_eq_self, bitStep]
-    rw [hpull_tail, hpull_pot] at hih
+    rw [sum_bitStep_reindex m₀ r fun m =>
+          (bitDet α (fun _ => false)).costFrom m rs +
+            bitPotential ((bitDet α (fun _ => false)).runMem m rs).list
+              ((bitDet α (fun _ => false)).runMem m rs).bits
+              ((problem α).finalState s' ss),
+        sum_bitStep_reindex m₀ r fun m => bitPotential m.list m.bits s'] at hih
     -- Sum the pointwise step + offline-triangle inequality over all `b : α → Bool`.
     have hpt : ∀ b : α → Bool,
         stepCost (m₀ b) r (bitStep ⟨m₀ b, b⟩ r).list +
@@ -465,46 +456,28 @@ private theorem four_mul_sum_bit_family_le {s₀ : List α} (hs₀ : IsArrangeme
           (∑ b : α → Bool, bitPotential (m₀ b) b s₀) +
           (∑ b : α → Bool, bitPotential s₀ b s') := by
       have h := Finset.sum_le_sum fun b (_ : b ∈ Finset.univ) => hpt b
-      simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul] at h
-      have hmul_idx :
-          Fintype.card (α → Bool) * s'.idxOf r + Fintype.card (α → Bool) * 1 =
-            (s'.idxOf r + 1) * Fintype.card (α → Bool) := by
-        ring
+      simp only [Finset.sum_add_distrib, Finset.sum_const, Finset.card_univ, smul_eq_mul,
+        Nat.mul_comm (Fintype.card (α → Bool)), Nat.add_mul, Nat.one_mul] at h ⊢
       omega
     have hnew := four_mul_sum_newInvWeight hvalid.2 r
     have hoff := four_mul_sum_bitPotential_const s₀ s'
     have hcons :
         ∑ b : α → Bool,
-          ((bitDet α b).costFrom ⟨m₀ b, b⟩ (r :: rs) +
-            bitPotential ((bitDet α b).runMem ⟨m₀ b, b⟩ (r :: rs)).list
-              ((bitDet α b).runMem ⟨m₀ b, b⟩ (r :: rs)).bits
+          ((bitDet α (fun _ => false)).costFrom ⟨m₀ b, b⟩ (r :: rs) +
+            bitPotential ((bitDet α (fun _ => false)).runMem ⟨m₀ b, b⟩ (r :: rs)).list
+              ((bitDet α (fun _ => false)).runMem ⟨m₀ b, b⟩ (r :: rs)).bits
               ((problem α).finalState s₀ (s' :: ss))) =
         (∑ b : α → Bool, stepCost (m₀ b) r (bitStep ⟨m₀ b, b⟩ r).list) +
           ∑ b : α → Bool,
-            ((bitDet α b).costFrom (bitStep ⟨m₀ b, b⟩ r) rs +
-              bitPotential ((bitDet α b).runMem (bitStep ⟨m₀ b, b⟩ r) rs).list
-                ((bitDet α b).runMem (bitStep ⟨m₀ b, b⟩ r) rs).bits
+            ((bitDet α (fun _ => false)).costFrom (bitStep ⟨m₀ b, b⟩ r) rs +
+              bitPotential ((bitDet α (fun _ => false)).runMem (bitStep ⟨m₀ b, b⟩ r) rs).list
+                ((bitDet α (fun _ => false)).runMem (bitStep ⟨m₀ b, b⟩ r) rs).bits
                 ((problem α).finalState s' ss)) := by
       rw [← Finset.sum_add_distrib]
       refine Finset.sum_congr rfl fun b _ => Nat.add_assoc _ _ _
     rw [hcons]
-    simp only [List.length_cons, accessCost, exchangeCost]
-    have hlin :
-        4 * ((s'.idxOf r + 1) * Fintype.card (α → Bool)) +
-            3 * s'.idxOf r * Fintype.card (α → Bool) + 3 * Fintype.card (α → Bool) =
-          7 * (s'.idxOf r + 1) * Fintype.card (α → Bool) := by
-      ring
-    have hlen :
-        3 * (rs.length + 1) * Fintype.card (α → Bool) =
-          3 * rs.length * Fintype.card (α → Bool) + 3 * Fintype.card (α → Bool) := by
-      ring
-    have hrhs :
-        (7 * (s'.idxOf r + 1 + accessCost rs ss) +
-            6 * (inversions s₀ s' + exchangeCost s' rs ss)) * Fintype.card (α → Bool) =
-          7 * (s'.idxOf r + 1) * Fintype.card (α → Bool) +
-            6 * inversions s₀ s' * Fintype.card (α → Bool) +
-            (7 * accessCost rs ss + 6 * exchangeCost s' rs ss) * Fintype.card (α → Bool) := by
-      ring
+    simp only [List.length_cons, accessCost, exchangeCost, Nat.add_mul, Nat.mul_add, Nat.one_mul,
+      Nat.mul_one, Nat.mul_assoc] at hih hsum hnew hoff ⊢
     omega
 
 private theorem four_mul_sum_bitDet_cost_add_length_le {m₀ s₀ : List α} (hm₀ : IsArrangement m₀)
@@ -519,19 +492,14 @@ private theorem four_mul_sum_bitDet_cost_add_length_le {m₀ s₀ : List α} (hm
   have hcost :
       ∑ b : α → Bool, (bitDet α b).cost m₀ reqs ≤
         ∑ b : α → Bool,
-          ((bitDet α b).costFrom ⟨m₀, b⟩ reqs +
-            bitPotential ((bitDet α b).runMem ⟨m₀, b⟩ reqs).list
-              ((bitDet α b).runMem ⟨m₀, b⟩ reqs).bits
+          ((bitDet α (fun _ => false)).costFrom ⟨m₀, b⟩ reqs +
+            bitPotential ((bitDet α (fun _ => false)).runMem ⟨m₀, b⟩ reqs).list
+              ((bitDet α (fun _ => false)).runMem ⟨m₀, b⟩ reqs).bits
               ((problem α).finalState s₀ states)) := by
     refine Finset.sum_le_sum fun b _ => ?_
-    rw [(bitDet α b).cost_eq_costFrom hm₀]
+    rw [(bitDet α b).cost_eq_costFrom hm₀, bitDet_costFrom_eq b (fun _ => false)]
     exact Nat.le_add_right _ _
-  have hmul :
-      (7 * accessCost reqs states + 6 * exchangeCost s₀ reqs states + 6 * inversions m₀ s₀) *
-          Fintype.card (α → Bool) =
-        (7 * accessCost reqs states + 6 * exchangeCost s₀ reqs states) * Fintype.card (α → Bool) +
-          6 * inversions m₀ s₀ * Fintype.card (α → Bool) := by
-    ring
+  rw [Nat.add_mul]
   omega
 
 /-- Scaling identity dividing `k * x * |α → Bool|` by `d * |α → Bool|` in `ℝ≥0∞`. -/
@@ -603,6 +571,20 @@ theorem bit_isCompetitive : RandStrategy.IsCompetitive (bit α) (7 / 4) 0 := by
     _ = (7 : ℝ≥0∞) / 4 * (problem α).scheduleCost s₀ reqs states + 0 := by
         rw [scheduleCost_eq_accessCost_add_exchangeCost, Nat.cast_add, mul_add, add_zero]
 
+/-- Scaling `two_mul_inversions_le` into `ℝ≥0∞`: whenever `k ≤ c * 2`,
+`k * inversions l l' ≤ c * (n * (n - 1))`, where `n = Fintype.card α`. -/
+theorem mul_inversions_le_ennreal {k c : ℝ≥0∞} (hk : k ≤ c * 2) (l l' : List α) :
+    k * (inversions l l' : ℝ≥0∞) ≤
+      c * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) := by
+  have h2 : ((2 * inversions l l' : ℕ) : ℝ≥0∞) ≤
+      ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) := by
+    exact_mod_cast two_mul_inversions_le l l'
+  calc
+    k * (inversions l l' : ℝ≥0∞) ≤ (c * 2) * (inversions l l' : ℝ≥0∞) := by gcongr
+    _ = c * ((2 * inversions l l' : ℕ) : ℝ≥0∞) := by
+      rw [Nat.cast_mul, Nat.cast_ofNat, mul_assoc]
+    _ ≤ c * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) := by gcongr
+
 /-- `BIT` is `(7 / 4, (3 / 4) * n * (n - 1))`-competitive across arbitrary initial arrangements,
 where `n = Fintype.card α`. -/
 theorem bit_isCompetitiveAnyInit :
@@ -614,19 +596,10 @@ theorem bit_isCompetitiveAnyInit :
     rw [← six_div_four_ennreal]
     exact ENNReal.div_le_div_right (by norm_num) 4
   have hinv : (3 : ℝ≥0∞) / 2 * inversions m₀ s₀ ≤
-      (3 : ℝ≥0∞) / 4 * (Fintype.card α * (Fintype.card α - 1) : ℕ) := by
-    have h2 : ((2 * inversions m₀ s₀ : ℕ) : ℝ≥0∞) ≤
-        ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) := by
-      exact_mod_cast two_mul_inversions_le m₀ s₀
-    have hmul : (3 : ℝ≥0∞) / 4 * ((2 * inversions m₀ s₀ : ℕ) : ℝ≥0∞) ≤
-        (3 : ℝ≥0∞) / 4 * ((Fintype.card α * (Fintype.card α - 1) : ℕ) : ℝ≥0∞) := by
-      gcongr
-    have hlhs : (3 : ℝ≥0∞) / 4 * ((2 * inversions m₀ s₀ : ℕ) : ℝ≥0∞) =
-        (3 : ℝ≥0∞) / 2 * inversions m₀ s₀ := by
-      have h34 : (3 : ℝ≥0∞) / 4 * 2 = 3 / 2 := by
-        rw [← six_div_four_ennreal, show (6 : ℝ≥0∞) = 3 * 2 by norm_num, ENNReal.mul_div_right_comm]
-      rw [Nat.cast_mul, Nat.cast_ofNat, ← mul_assoc, h34]
-    rwa [hlhs] at hmul
+      (3 : ℝ≥0∞) / 4 * (Fintype.card α * (Fintype.card α - 1) : ℕ) :=
+    mul_inversions_le_ennreal (le_of_eq <| by
+      rw [← six_div_four_ennreal, show (6 : ℝ≥0∞) = 3 * 2 by norm_num,
+        ENNReal.mul_div_right_comm]) m₀ s₀
   calc
     RandStrategy.expectedCost (bit α) m₀ reqs
       ≤ RandStrategy.expectedCost (bit α) m₀ reqs + (3 : ℝ≥0∞) / 4 * reqs.length :=

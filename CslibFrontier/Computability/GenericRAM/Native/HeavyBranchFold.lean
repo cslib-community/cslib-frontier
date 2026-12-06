@@ -303,10 +303,11 @@ theorem BranchOutcome.toOption_injective : Function.Injective BranchOutcome.toOp
 /-- Native binary encoding of `BranchOutcome` (`n'` in unary, `sys'` as framed nested lists). -/
 @[irreducible] def encBranchOutcome : BranchOutcome ↪ List Bool :=
   (⟨BranchOutcome.toOption, BranchOutcome.toOption_injective⟩ : BranchOutcome ↪ _).trans
-    (encOption (encProd encUnary (encOption (encList (encList (encList encNat))))))
+    (encSilentOption (encProd encUnary (encSilentOption (encList (encList (encList encNat))))))
 
 private theorem encBranchOutcome_eq (o : BranchOutcome) : encBranchOutcome o =
-    encOption (encProd encUnary (encOption (encList (encList (encList encNat))))) o.toOption := by
+    encSilentOption (encProd encUnary (encSilentOption (encList (encList (encList encNat)))))
+      o.toOption := by
   unfold encBranchOutcome; rfl
 
 /-- Restrict `sys` to `S ↦ vals`, drop `0 = 0` (`[]`), short-circuit `1 = 0` (`[[]]`) and empty
@@ -793,8 +794,8 @@ theorem computableInPolyTime_prepareBranch :
         (encProd encBits encSparseSystem))) encBranchOutcome := by
   let P := ℕ × List ℕ × List Bool × List (List (List ℕ))
   let encEq := encList (encList encNat); let encSys := encList encEq
-  let encOptSys := encOption encSys; let encInner := encProd encUnary encOptSys
-  let encOut := encOption encInner
+  let encOptSys := encSilentOption encSys; let encInner := encProd encUnary encOptSys
+  let encOut := encSilentOption encInner
   let encIn := encProd encUnary (encProd (encList encNat) (encProd encBits encSys))
   let nz (p : P) := (p.2.2.2.map (substituteEquation p.2.1 p.2.2.1)).filter fun eq => !eq.isEmpty
   have hnonZero : ComputableInPolyTime nz encIn encSys :=
@@ -957,8 +958,8 @@ theorem runPrefix_branchBody_accumulator (solver : ℕ → List (List (List ℕ)
       (inp, ((List.range j).map fun idx =>
         branchCountOracle solver
           (prepareBranch inp.numVars inp.vars (lowBits inp.vars.length idx) inp.system)).sum) := by
-  dsimp only [BranchStreamState.finalAcc, BranchStreamState.stepState,
-    BranchInput.numVars, BranchInput.vars, BranchInput.system, BranchInput.varSystem]
+  dsimp only [BranchInput.numVars, BranchInput.vars, BranchInput.system, BranchInput.varSystem]
+  change BooleanFold.accumulator _ = _
   rw [BooleanFold.prefix_accumulator,
     ← List.foldl_map (f := lowBits inp.2.1.length)
       (g := fun acc vals => branchBody solver ((inp.2.1.length, vals), acc)),
@@ -973,7 +974,7 @@ theorem streamBranches_correct {n : ℕ} {S : List ℕ} {sys : List (List (List 
     (hsolver : ∀ vals, vals.length = S.length → ∀ n' sys',
       prepareBranch n S vals sys = .reduced n' sys' → solver n' sys' = rootCount n' sys') :
     (streamBranches solver (n, S, sys)).finalAcc = ((n, S, sys), rootCount n sys) := by
-  dsimp only [BranchStreamState.finalAcc, BranchStreamState.stepState]
+  change BooleanFold.accumulator (streamBranches solver (n, S, sys)) = _
   rw [streamBranches, BooleanFold.run_accumulator, foldl_branchBody_eq, Nat.zero_add,
     ← BooleanFold.decoded_range_eq_enumList, List.map_map]
   exact congrArg (Prod.mk (n, S, sys)) (sum_branch_count_eq_rootCount hS hSn hvars hsolver)
@@ -1042,7 +1043,7 @@ noncomputable def branchCountCertificate {solver : ℕ → List (List (List ℕ)
       (encProd encUnary encSparseSystem) encNat) :
     NativeCertificate (branchCountOracle solver) encBranchOutcome encNat :=
   let encSys := encList (encList (encList encNat))
-  let encInner := encProd encUnary (encOption encSys)
+  let encInner := encProd encUnary (encSilentOption encSys)
   let cpair : NativeCertificate
       (fun (((n, _), sys) :
           (ℕ × Option (List (List (List ℕ)))) × List (List (List ℕ))) => (n, sys))
@@ -1052,11 +1053,11 @@ noncomputable def branchCountCertificate {solver : ℕ → List (List (List ℕ)
   let innerCert : NativeCertificate
       (fun q : ℕ × Option (List (List (List ℕ))) =>
         q.2.elim (2 ^ q.1) (fun sys' => solver q.1 sys')) encInner encNat :=
-    NativeCertificate.option (NativeCertificate.payload encUnary (encOption encSys))
-      (BooleanFold.clock.pull (encOption encSys)) (csolver.comp cpair)
+    NativeCertificate.option (NativeCertificate.payload encUnary (encSilentOption encSys))
+      (BooleanFold.clock.pull (encSilentOption encSys)) (csolver.comp cpair)
   (NativeCertificate.option (value := BranchOutcome.toOption)
     (NativeCertificate.linear (f := BranchOutcome.toOption)
-      (ei := encBranchOutcome) (em := encOption encInner)
+      (ei := encBranchOutcome) (em := encSilentOption encInner)
       (.of_eq fun o => (encBranchOutcome_eq o).symm))
     (NativeCertificate.const 0)
     (innerCert.comp (NativeCertificate.payload encBranchOutcome encInner))).congr

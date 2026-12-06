@@ -34,6 +34,19 @@ def theorem(name: str, body: str, binder: str = "h") -> str:
     return f"theorem {name} (n : Nat) ({binder} : n < 5) : n ≤ 5 := by\n{body}\n"
 
 
+def twin_block(v: str, bound: str, step: str, lem: str, close: str, indent: str = "  ") -> str:
+    """Five substantive tactic lines parameterized by five non-local names (exceeds
+    `max_renamed=2`, within `local_max_renamed=6`)."""
+    lines = [
+        f"obtain ⟨k, hk⟩ := {bound} (Nat.le_of_lt_succ h)",
+        f"rw [hk, {lem}, {step}] at h",
+        f"refine Nat.le_trans ({v} k 1) ?_",
+        f"exact {close} (Nat.zero_le (List.length (List.replicate k true)))",
+        "exact absurd (Nat.lt_irrefl 0) (Nat.not_lt_zero 0)",
+    ]
+    return "".join(f"{indent}{line}\n" for line in lines)
+
+
 class LocalNameTests(unittest.TestCase):
     def names(self, line: str) -> set[str]:
         return pc.bound_names(pc.tokens(line))
@@ -251,10 +264,14 @@ class DetectionTests(unittest.TestCase):
     def test_renamed_constants(self) -> None:
         self.write("CslibFrontier/Area/A.lean", theorem("first", block()),
                    theorem("second", block(lemma="Nat.mul_comm")))
-        copy = self.find()[0]
+        self.write("CslibFrontier/Other/B.lean", theorem("third", block(lemma="Nat.mul_comm")))
+        copy = [c for c in self.find() if c.a.name == "first" and c.b.name == "second"][0]
         self.assertEqual(copy.renamed, (("Nat.add_comm", "Nat.mul_comm"),))
         self.assertIn("with `Nat.add_comm` in place of `Nat.mul_comm`", copy.text())
-        self.assertEqual(self.pairs(max_renamed=0), [])
+        self.assertEqual(self.pairs(max_renamed=0, local_max_renamed=0), [("second", "third")])
+        # With default `local_max_renamed=6`, `max_renamed=0` still filters cross-directory renames
+        # while allowing local renamed twins.
+        self.assertEqual(self.pairs(max_renamed=0), [("first", "second"), ("second", "third")])
 
     def test_section_variable_is_not_a_renaming(self) -> None:
         # `V` is a section `variable` in one file and a binder in the other; the copy's text is
@@ -320,6 +337,107 @@ class DetectionTests(unittest.TestCase):
                    *(theorem(f"t{i}", block()) for i in range(4)))
         self.assertEqual(len(self.pairs()), 6)
         self.assertEqual(self.pairs(max_copies=3), [])
+
+    def test_local_symmetry_twin_pass_same_file_and_same_dir_without_cross_dir_flood(self) -> None:
+        lo = twin_block("xLo", "minBound", "leftStep", "loLemma", "loClose")
+        hi = twin_block("xHi", "maxBound", "rightStep", "hiLemma", "hiClose")
+        # 5 differing non-local identifiers: exceeds repo-wide max_renamed=2, within local 6.
+        self.write("CslibFrontier/Area/A.lean", theorem("lo_thm", lo), theorem("hi_same_file", hi))
+        self.write("CslibFrontier/Area/B.lean", theorem("hi_same_dir", hi))
+        self.write("CslibFrontier/Other/C.lean", theorem("hi_other_dir", hi))
+
+        # Default repo scan: catches same-file & same-dir mirrored twins (5 renames),
+        # does NOT report cross-directory 5-rename pair (lo_thm, hi_other_dir).
+        repo_pairs = self.pairs(scope="repo")
+        self.assertIn(("hi_same_file", "lo_thm"), repo_pairs)
+        self.assertIn(("hi_same_dir", "lo_thm"), repo_pairs)
+        self.assertNotIn(("hi_other_dir", "lo_thm"), repo_pairs)
+
+        # Subset repo scan (examining only A.lean) matches the same policy.
+        sub_found, _ = pc.find(self.root, ["CslibFrontier/Area/A.lean"], None, scope="repo")
+        sub_pairs = sorted(tuple(sorted((c.a.name, c.b.name))) for c in sub_found)
+        self.assertIn(("hi_same_file", "lo_thm"), sub_pairs)
+        self.assertIn(("hi_same_dir", "lo_thm"), sub_pairs)
+        self.assertNotIn(("hi_other_dir", "lo_thm"), sub_pairs)
+
+        # `--scope dir` applies the same local threshold.
+        dir_pairs = self.pairs(scope="dir")
+        self.assertIn(("hi_same_file", "lo_thm"), dir_pairs)
+        self.assertIn(("hi_same_dir", "lo_thm"), dir_pairs)
+        self.assertNotIn(("hi_other_dir", "lo_thm"), dir_pairs)
+
+        # Disabling with local_max_renamed=0 (or negative) suppresses both 5-rename twin pairs.
+        for disabled in (0, -1):
+            disabled_pairs = self.pairs(scope="repo", local_max_renamed=disabled)
+            self.assertNotIn(("hi_same_file", "lo_thm"), disabled_pairs)
+            self.assertNotIn(("hi_same_dir", "lo_thm"), disabled_pairs)
+
+        # Mirrored branches within a single proof are also caught locally and disabled with 0.
+        self.write("CslibFrontier/Single/S.lean",
+                   theorem("both", "  constructor\n  · " + lo[2:] + "  · " + hi[2:]))
+        self.assertIn(("both", "both"), self.pairs(scope="repo"))
+        self.assertNotIn(("both", "both"), self.pairs(scope="repo", local_max_renamed=0))
+
+        # 7 differing identifiers exceeds local_max_renamed=6 even in the same file,
+        # and raising max_renamed=7 above local_max_renamed=6 still admits it.
+        seven_a = (
+            "  obtain ⟨k, hk⟩ := bA (cA h)\n"
+            "  rw [hk, lA, sA] at h\n"
+            "  refine Nat.le_trans (vA k 1) ?_\n"
+            "  exact clA (dA (List.length (List.replicate k true)))\n"
+            "  exact absurd (Nat.lt_irrefl 0) (Nat.not_lt_zero 0)\n"
+        )
+        seven_b = (
+            "  obtain ⟨k, hk⟩ := bB (cB h)\n"
+            "  rw [hk, lB, sB] at h\n"
+            "  refine Nat.le_trans (vB k 1) ?_\n"
+            "  exact clB (dB (List.length (List.replicate k true)))\n"
+            "  exact absurd (Nat.lt_irrefl 0) (Nat.not_lt_zero 0)\n"
+        )
+        self.write("CslibFrontier/Seven/S.lean", theorem("s_a", seven_a), theorem("s_b", seven_b))
+        self.assertNotIn(("s_a", "s_b"), self.pairs(scope="repo"))
+        self.assertIn(("s_a", "s_b"), self.pairs(scope="repo", max_renamed=7))
+
+    def test_local_twin_pass_deduplicates_primary_candidates(self) -> None:
+        self.write("CslibFrontier/Area/A.lean", theorem("first", block()),
+                   theorem("second", block(lemma="Nat.mul_comm")))
+        found = self.find(scope="repo", local_max_renamed=6)
+        self.assertEqual([(c.a.name, c.b.name) for c in found], [("first", "second")])
+
+    def test_local_twin_pass_prefers_largest_block_and_records_others(self) -> None:
+        # When the same two proofs share both a smaller primary block (<=2 renames) and a larger
+        # local twin block (6 renames), the pair is reported once with the larger block first and
+        # the smaller block recorded in `others`.
+        def small_block(lem: str) -> str:
+            return (
+                f"  have hs := Nat.lt_of_lt_of_le (Nat.zero_lt_succ 4) (Nat.le_refl 5)\n"
+                f"  rw [{lem}, Nat.mul_one] at hs\n"
+                "  refine Nat.le_trans (Nat.le_of_lt hs) (Nat.le_succ 5)\n"
+                "  exact Nat.le_succ_of_le (Nat.le_refl 5)\n"
+            )
+
+        lo = twin_block("xLo", "minBound", "leftStep", "loLemma", "loClose")
+        hi = twin_block("xHi", "maxBound", "rightStep", "hiLemma", "hiClose")
+        extra_lo = (
+            "  have hz := loExtra (Nat.le_of_lt_succ h)\n"
+            "  rw [loLemma, leftStep] at hz\n"
+            "  exact loClose (Nat.zero_le (List.length (List.replicate n true)))\n"
+        )
+        extra_hi = (
+            "  have hz := hiExtra (Nat.le_of_lt_succ h)\n"
+            "  rw [hiLemma, rightStep] at hz\n"
+            "  exact hiClose (Nat.zero_le (List.length (List.replicate n true)))\n"
+        )
+        sep_a = "  have hsep : 0 < 1 := Nat.one_pos\n  clear hsep\n"
+        sep_b = "  by_cases hzero : n = 0\n  · simp [hzero]\n"
+        self.write("CslibFrontier/Combined/C.lean",
+                   theorem("left_big", small_block("Nat.add_comm") + sep_a + lo + extra_lo),
+                   theorem("right_big", small_block("Nat.mul_comm") + sep_b + hi + extra_hi))
+        found = self.find(scope="repo", local_max_renamed=6)
+        self.assertEqual([(c.a.name, c.b.name) for c in found], [("left_big", "right_big")])
+        self.assertEqual(len(found[0].renamed), 6)
+        self.assertEqual(len(found[0].others), 1)
+        self.assertEqual(found[0].others[0].renamed, (("Nat.add_comm", "Nat.mul_comm"),))
 
 
 class ChangedLinesTests(unittest.TestCase):
@@ -481,6 +599,72 @@ class DriverTests(unittest.TestCase):
             code, out = self.run_main("--all", "--root", tmp)
             self.assertEqual(code, 0)
             self.assertIn("1 candidate pair(s) of repeated proof blocks in the 2 proofs", out)
+
+    def test_cli_local_max_renamed_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "CslibFrontier/Area").mkdir(parents=True)
+            (root / "CslibFrontier/Area/A.lean").write_text(
+                HEADER
+                + theorem("lo_thm", twin_block("xLo", "minBound", "leftStep", "loLemma", "loClose"))
+                + theorem("hi_thm", twin_block("xHi", "maxBound", "rightStep", "hiLemma", "hiClose")),
+                encoding="utf-8",
+            )
+            code_on, out_on = self.run_main("--all", "--root", tmp)
+            self.assertEqual(code_on, 0)
+            self.assertIn("1 candidate pair(s) of repeated proof blocks in the 2 proofs", out_on)
+            code_off, out_off = self.run_main("--all", "--root", tmp, "--local-max-renamed", "0")
+            self.assertEqual(code_off, 0)
+            self.assertIn("No repeated proof block in the 2 proofs examined.", out_off)
+
+    def test_native_backslash_separators_respect_directory_boundaries(self) -> None:
+        lo = twin_block("xLo", "minBound", "leftStep", "loLemma", "loClose")
+        hi = twin_block("xHi", "maxBound", "rightStep", "hiLemma", "hiClose")
+        a_src = HEADER + theorem("lo_thm", lo)
+        b_same_dir_src = HEADER + theorem("hi_same_dir", hi)
+        b_other_dir_src = HEADER + theorem("hi_other_dir", hi)
+
+        # Direct select() with Windows backslash paths (e.g. native Windows `str(Path)`):
+        # cross-directory 5-rename pair must NOT get the local threshold; same-directory MUST.
+        proofs = (
+            pc.scan_file(a_src, r"CslibFrontier\Area\A.lean")
+            + pc.scan_file(b_same_dir_src, r"CslibFrontier\Area\B.lean")
+            + pc.scan_file(b_other_dir_src, r"CslibFrontier\Other\B.lean")
+        )
+        found = pc.select(
+            proofs,
+            {r"CslibFrontier\Area\A.lean"},
+            {r"CslibFrontier\Area\A.lean": None},
+        )
+        pair_names = sorted(tuple(sorted((c.a.name, c.b.name))) for c in found)
+        self.assertEqual(pair_names, [("hi_same_dir", "lo_thm")])
+
+        # Also exercise find() when callers pass Windows-style backslash paths.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            (root / "CslibFrontier/Area").mkdir(parents=True)
+            (root / "CslibFrontier/Other").mkdir(parents=True)
+            (root / "CslibFrontier/Area/A.lean").write_text(a_src, encoding="utf-8")
+            (root / "CslibFrontier/Other/B.lean").write_text(b_other_dir_src, encoding="utf-8")
+            found_cross, examined = pc.find(
+                root,
+                [r"CslibFrontier\Area\A.lean", r"CslibFrontier\Other\B.lean"],
+                {r"CslibFrontier\Area\A.lean": None},
+                scope="repo",
+            )
+            self.assertEqual(examined, 2)
+            self.assertEqual(found_cross, [])
+            (root / "CslibFrontier/Area/B.lean").write_text(b_same_dir_src, encoding="utf-8")
+            found_same, _ = pc.find(
+                root,
+                [r"CslibFrontier\Area\A.lean"],
+                {r"CslibFrontier\Area\A.lean": None},
+                scope="dir",
+            )
+            self.assertEqual(
+                sorted(tuple(sorted((c.a.name, c.b.name))) for c in found_same),
+                [("hi_same_dir", "lo_thm")],
+            )
 
 
 if __name__ == "__main__":

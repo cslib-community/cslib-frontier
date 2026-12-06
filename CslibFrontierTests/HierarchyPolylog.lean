@@ -4,6 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Polynomial
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 
@@ -35,5 +36,10 @@ example : ∃ k, DTIME encBits (fun n => (n + 1) ^ 2) ⊂
   obtain ⟨k, hk⟩ := exists_DTIME_ssubset_DTIME_polylog
   exact ⟨k, hk timeConstructible_succ_sq (fun n => by nlinarith)
     (Eventually.of_forall fun _ => le_rfl)⟩
+
+/-- Fractional degrees between linear and quadratic time also separate. -/
+example : DTIME encBits (fun n => ⌊(n : ℝ) ^ (4 / 3 : ℝ)⌋₊) ⊂
+    DTIME encBits (fun n => ⌊(n : ℝ) ^ (3 / 2 : ℝ)⌋₊) :=
+  DTIME_rpow_ssubset_DTIME_rpow (by norm_num) (by norm_num)
 
 end CslibFrontierTests.HierarchyPolylog

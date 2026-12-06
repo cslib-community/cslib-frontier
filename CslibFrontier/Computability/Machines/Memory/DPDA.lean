@@ -48,14 +48,9 @@ input and its stack. -/
       (State × Bool × List Γ) where
   memory := (MemoryModule.register State).prod
     ((MemoryModule.stream Symbol).prod (MemoryModule.stack Γ))
-  control
-    | (_, _, none) => none
-    | (q, a, some γ) =>
-      match M.transition q γ none with
-      | some move => some (move.state, false, move.replacement)
-      | none =>
-        a.bind fun a => (M.transition q γ (some a)).map fun move =>
-          (move.state, true, move.replacement)
+  control := fun (q, next, top) =>
+    (M.enabledMove? q next top).map fun action =>
+      (action.move.state, action.consumesInput, action.move.replacement)
 
 /-- A configuration is its control state, its unread input and its stack. -/
 @[expose] def configEquiv : Config State Symbol Γ ≃ State × List Symbol × List Γ where
@@ -65,17 +60,11 @@ input and its stack. -/
 /-- The memory machine of `M` takes exactly the steps of `M`. -/
 theorem step_toMemoryMachine (c : Config State Symbol Γ) :
     M.toMemoryMachine.step (configEquiv c) = (M.step? c).map configEquiv := by
-  obtain ⟨q, input, _ | ⟨γ, tail⟩⟩ := c
-  · rfl
-  · simp only [MemoryMachine.step, toMemoryMachine, configEquiv, step?, MemoryModule.prod,
-      MemoryModule.register, MemoryModule.stream, MemoryModule.stack, id, Equiv.coe_fn_mk,
-      List.head?_cons, List.tail_cons]
-    cases M.transition q γ none with
-    | some move => rfl
-    | none =>
-      cases input with
-      | nil => rfl
-      | cons a rest => cases ha : M.transition q γ (some a) <;> simp [ha]
+  unfold MemoryMachine.step DPDA.step?
+  change ((M.enabledMove? c.state c.input.head? c.stack.head?).map _).map _ =
+    ((M.enabledMove? c.state c.input.head? c.stack.head?).map _).map _
+  rw [Option.map_map, Option.map_map]
+  rfl
 
 /-- `M` relates two configurations in `n` steps exactly when its memory machine does. -/
 theorem relatesInSteps_toMemoryMachine_iff {c d : Config State Symbol Γ} {n : ℕ} :
