@@ -254,20 +254,16 @@ theorem isPPT_compSim_coinTossSim {Q R : Type} (ctl : WordPort Q R)
 `coinTossRealNetPort`: every uniform strict-PPT adversary and tester is admitted (#8377, #5293;
 static-corruption, two-party, pull-based word model, not ITM UC [Canetti2020]). -/
 @[expose] def coinTossSource (Q R : Type) :
-    Computational.Profile 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R where
-  network := coinTossRealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+    Computational.Profile 2 CoinTossInput CoinTossOutput CoinTossFullNetQ CoinTossFullNetR Q R :=
+  Computational.Profile.all coinTossRealNetPort
 
 /-- Unrestricted ideal-world `Computational.Profile` for `fcoin` at `coinTossIdealNetPort`: every
 uniform strict-PPT simulator and tester is admitted (#8377, #5293; static-corruption, two-party,
 pull-based word model, not ITM UC [Canetti2020]). -/
 @[expose] def coinTossTarget (Q R : Type) :
     Computational.Profile 2 CoinTossInput CoinTossOutput
-      CoinTossBackdoor (Option CoinTossStatus) Q R where
-  network := coinTossIdealNetPort
-  adversary _ := True
-  tester _ _ _ := True
+      CoinTossBackdoor (Option CoinTossStatus) Q R :=
+  Computational.Profile.all coinTossIdealNetPort
 
 /-- Exact pointwise output-law equality between `coinTossProtocol` with any adversary `A` and
 `fcoin.toProtocol` with `compSim coinTossSim A`, for every static corruption set `C ⊆ Fin 2`,

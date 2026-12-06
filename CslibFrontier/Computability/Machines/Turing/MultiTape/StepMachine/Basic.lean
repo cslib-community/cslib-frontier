@@ -32,6 +32,7 @@ logarithmic space halts within polynomially many steps.
 ## Main definitions
 
 * `Turing.StepMachine`: step machines.
+* `Turing.StepMachine.Action`: the next state, input-head move, and emitted word of a step.
 * `Turing.StepMachine.run`: the configuration after a number of steps.
 * `Turing.StepMachine.HaltsAt`: the first step at which a machine has halted.
 * `Turing.StepMachine.Simulates`: a step machine simulates a system, with a fixed number of its
@@ -51,18 +52,27 @@ logarithmic space halts within polynomially many steps.
 
 namespace Turing
 
+/-- A step's next state, head movement and emitted word. -/
+structure StepMachine.Action (σ Out : Type*) where
+  /-- The next state. -/
+  state : σ
+  /-- The movement of the input head. -/
+  move : SignType
+  /-- The word appended to the output. -/
+  emit : List Out
+
 /-- A step machine with states `σ`, input symbols `Γ` and output symbols `Out`: from the state `q`
-with `a` under the head, it moves to `(step q a).1`, moves its head by `(step q a).2.1` and emits
-`(step q a).2.2`, unless `halt q`. The symbol under the head is `none` on the blanks before and
-after the input, and the head does not move beyond them. Returning to the start of the input needs
-no move of its own: move left until the blank before the input, then right. -/
+with `a` under the head, it applies the action `step q a` unless `halt q`. The symbol under the
+head is `none` on the blanks before and after the input, and the head does not move beyond them.
+Returning to the start of the input needs no move of its own: move left until the blank before
+the input, then right. -/
 structure StepMachine (σ Γ Out : Type*) where
   /-- The initial state. -/
   init : σ
   /-- The halting states. -/
   halt : σ → Bool
   /-- The next state, the move of the head and the emitted word. -/
-  step : σ → Option Γ → σ × SignType × List Out
+  step : σ → Option Γ → StepMachine.Action σ Out
 
 namespace StepMachine
 
@@ -81,13 +91,16 @@ structure Cfg (σ Out : Type*) (input : List Γ) where
 def initCfg (input : List Γ) : Cfg σ Out input := ⟨m.init, 1, []⟩
 
 /-- The step from the configuration `c`, on the symbol under its head. -/
-def stepAt (c : Cfg σ Out input) : σ × SignType × List Out :=
+def stepAt (c : Cfg σ Out input) : StepMachine.Action σ Out :=
   m.step c.state (MultiTapeTM.inputSymbolAt input c.pos)
+
+/-- Update the state and input head, and append the emitted word. -/
+def Action.apply (a : Action σ Out) (c : Cfg σ Out input) : Cfg σ Out input :=
+  ⟨a.state, moveInputPos c.pos a.move, c.out ++ a.emit⟩
 
 /-- One step, unless the machine has halted. -/
 def stepCfg (c : Cfg σ Out input) : Cfg σ Out input :=
-  if m.halt c.state then c else ⟨(m.stepAt c).1, moveInputPos c.pos (m.stepAt c).2.1,
-    c.out ++ (m.stepAt c).2.2⟩
+  if m.halt c.state then c else (m.stepAt c).apply c
 
 /-- The configuration after `t` steps on `input`. -/
 def run (input : List Γ) (t : ℕ) : Cfg σ Out input := m.stepCfg^[t] (m.initCfg input)
@@ -108,21 +121,20 @@ lemma run_succ (t : ℕ) : m.run input (t + 1) = m.stepCfg (m.run input t) :=
 
 /-- A step from a configuration that has not halted. -/
 lemma run_succ_of_not_halt {t : ℕ} (h : m.halt (m.run input t).state = false) :
-    m.run input (t + 1) = ⟨(m.stepAt (m.run input t)).1,
-      moveInputPos (m.run input t).pos (m.stepAt (m.run input t)).2.1,
-      (m.run input t).out ++ (m.stepAt (m.run input t)).2.2⟩ := by
+    m.run input (t + 1) = (m.stepAt (m.run input t)).apply (m.run input t) := by
   rw [run_succ, stepCfg]
   simp [h]
 
 /-- Before halting, the output is what the steps emitted. -/
 lemma out_run {t : ℕ} (ht : ∀ i < t, m.halt (m.run input i).state = false) :
-    (m.run input t).out = ((List.range t).map fun i => (m.stepAt (m.run input i)).2.2).flatten := by
+    (m.run input t).out =
+      ((List.range t).map fun i => (m.stepAt (m.run input i)).emit).flatten := by
   induction t with
   | zero => rfl
   | succ t ih =>
-    rw [m.run_succ_of_not_halt (ht t (by omega)), List.range_succ, List.map_append,
-      List.flatten_append, ih fun i hi => ht i (by omega)]
-    simp
+    rw [m.run_succ_of_not_halt (ht t (by lia)), List.range_succ, List.map_append,
+      List.flatten_append]
+    simp [Action.apply, ih fun i hi => ht i (by lia)]
 
 /-- The output only grows. -/
 lemma out_run_prefix {r t : ℕ} (h : r ≤ t) : (m.run input r).out <+: (m.run input t).out := by

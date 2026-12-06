@@ -226,6 +226,13 @@ theorem eval_subspacePoly_eq_zero_iff {m : ℕ} (b : Fin m → F) (x : F) :
   simp only [Finset.mem_univ, true_and, eval_sub, eval_X, eval_C]
   exact exists_congr fun c => by rw [sub_eq_zero, eq_comm]
 
+/-- The linear map of a subspace polynomial has kernel spanned by its generating family. -/
+theorem ker_toLinearMap_subspacePoly {m : ℕ} (b : Fin m → F) :
+    LinearMap.ker (isLinearized_subspacePoly b).toLinearMap =
+      Submodule.span (ZMod 2) (Set.range b) := by
+  ext x
+  exact eval_subspacePoly_eq_zero_iff b x
+
 /-- Every `𝔽₂`-subspace `U` of `F` is the kernel of a monic linearized polynomial of degree
 `2 ^ dim U`. -/
 private theorem exists_isLinearized_ker_eq [Finite F] (U : Submodule (ZMod 2) F) :
@@ -236,8 +243,7 @@ private theorem exists_isLinearized_ker_eq [Finite F] (U : Submodule (ZMod 2) F)
   have hb := hb₀.trans (Submodule.span_eq U)
   refine ⟨subspacePoly b, isLinearized_subspacePoly b, monic_subspacePoly b, ?_, ?_⟩
   · rw [natDegree_subspacePoly, Submodule.span_eq]
-  · ext x
-    rw [LinearMap.mem_ker, IsLinearized.toLinearMap_apply, eval_subspacePoly_eq_zero_iff, hb]
+  · rw [ker_toLinearMap_subspacePoly, hb]
 
 /-- If `P` and `Q` are monic linearized polynomials whose degrees multiply to `|F|` and `Q`
 vanishes on the values of `P`, then `P ∘ Q = X ^ |F| - X`. -/

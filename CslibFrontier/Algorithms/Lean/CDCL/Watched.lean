@@ -16,6 +16,7 @@ public import CslibFrontier.Logics.Propositional.CNF.DenseRenaming
 public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
 public import CslibFrontier.Foundations.Data.List.SortBy
 import CslibFrontier.Foundations.Data.List.Fold
+import CslibFrontier.Foundations.Data.List.FoldMax
 import Mathlib.Tactic.Linarith
 
 /-! # A CDCL solver with watched literals and LRAT certificates
@@ -474,20 +475,10 @@ structure WExec.Inv (S : WExec φ) : Prop where
 variable, and `0` when `φ` has no variables (`[]` and `[[]]`). -/
 @[expose] def varSlots (φ : CNF ℕ) : ℕ := φ.vars.foldl (fun m v => max m (v + 1)) 0
 
-private theorem lt_foldl_max_succ : ∀ (vs : List ℕ) (m : ℕ),
-    m ≤ vs.foldl (fun m v => max m (v + 1)) m ∧
-      ∀ v ∈ vs, v < vs.foldl (fun m v => max m (v + 1)) m
-  | [], _ => ⟨le_rfl, fun _ h => absurd h List.not_mem_nil⟩
-  | u :: vs, m => by
-    obtain ⟨h₁, h₂⟩ := lt_foldl_max_succ vs (max m (u + 1))
-    refine ⟨(le_max_left _ _).trans h₁, fun v hv => ?_⟩
-    rcases List.mem_cons.1 hv with rfl | hv
-    · exact Nat.lt_of_lt_of_le (Nat.lt_succ_self _) ((le_max_right _ _).trans h₁)
-    · exact h₂ v hv
-
 /-- Every variable of `φ` has a slot. -/
-theorem lt_varSlots {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) : v < varSlots φ :=
-  (lt_foldl_max_succ φ.vars 0).2 v hv
+theorem lt_varSlots {φ : CNF ℕ} {v : ℕ} (hv : v ∈ φ.vars) : v < varSlots φ := by
+  rw [varSlots, ← List.foldl_map (f := Nat.succ) (g := max)]
+  exact List.mem_le_foldl_max (List.mem_map_of_mem (f := Nat.succ) hv)
 
 /-- The initial variable order: with VSIDS, every variable of `φ`, inserted with room for all. -/
 @[expose] def WExec.initOrder (φ : CNF ℕ) (o : Options) : VarOrder :=
