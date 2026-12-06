@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -11,6 +11,7 @@ import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -344,17 +345,6 @@ private theorem zeroVESForger_isOraclePPT (P : PairingGroupFamily) :
     (ComputableInPolyTime.const []).prod ((hz.prod hz).of_enc_eq fun _ => rfl)
   exact hout.isOraclePPTOn
 
-private theorem inv_le_bind_of_support {α : Type*} (p : PMF α) (f : α → PMF Bool)
-    (c : ℝ≥0∞) (hc : ∀ a ∈ p.support, c ≤ (f a) true) :
-    c ≤ (p.bind f) true := by
-  rw [PMF.bind_apply]
-  have h1 : c = ∑' a, p a * c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  rw [h1]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : p a = 0
-  · simp [ha]
-  · exact mul_le_mul_right (hc a ((PMF.mem_support_iff _ _).mpr ha)) _
-
 private theorem inv_order_le_vesUnforgeGame_zero (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (n : ℕ) :
     (P.G₀.order d : ℝ≥0)⁻¹ ≤
@@ -367,12 +357,12 @@ private theorem inv_order_le_vesUnforgeGame_zero (P : DecodablePairingGroupFamil
       (vesUnforgeGame P (fun _ => d) (zeroVESForger P.toPairingGroupFamily) n) true := by
     simp only [vesUnforgeGame, zeroVESForger, ProbOracleComp.runWith_pure,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    refine inv_le_bind_of_support _ _ _ fun k hkMem => ?_
+    refine PMF.le_bind_apply_on_support _ fun k hkMem => ?_
     rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
       PMF.mem_support_map_iff] at hkMem
     obtain ⟨α, -, rfl⟩ := hkMem
     change ZMod (P.G₀.order d) at α
-    refine inv_le_bind_of_support _ _ _ fun a haMem => ?_
+    refine PMF.le_bind_apply_on_support _ fun a haMem => ?_
     rw [eval_vesAdjKeyGenWord, PMF.mem_support_map_iff] at haMem
     obtain ⟨skA, -, rfl⟩ := haMem
     have h0 : vesVerifyWord P d (P.G₁.encode d (α • P.G₁.generator d))
@@ -432,7 +422,7 @@ private theorem inv_order_le_vesOpacityNoAdjGame_zero (P : DecodablePairingGroup
       DecodablePairingGroupFamily.blsNativeROMScheme, ProbOracleComp.runWith_pure,
       OracleComp.runWith_map, OracleComp.runWith_query, PMF.monad_bind_eq_bind,
       PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def]
-    refine inv_le_bind_of_support _ _ _ fun k hkMem => ?_
+    refine PMF.le_bind_apply_on_support _ fun k hkMem => ?_
     rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
       PMF.mem_support_map_iff] at hkMem
     obtain ⟨α, -, rfl⟩ := hkMem

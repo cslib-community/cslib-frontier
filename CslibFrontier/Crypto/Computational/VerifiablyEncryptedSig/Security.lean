@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -37,17 +37,19 @@ existing co-Computational Diffie–Hellman assumption `PrimeOrderGroupFamily.CoC
 ([BonehShoup2023], Attack Game 15.1 and Definition 15.3, p. 628), introducing **zero new hardness
 assumptions**:
 
-1. **Adaptive EUF-CMA unforgeability (`VESUnforgeable`, `CoCDH.vesUnforgeable`):** against uniform
-   strict oracle-PPT forgers with adaptive access to three oracles — the random oracle `H`,
-   VES-creation `CreateVES`, and target-key adjudication `Adjudicate` — forging a valid VES on any
-   message not queried to `CreateVES` succeeds with negligible probability. Proved by a direct,
-   zero-loss uniform strict-oracle-PPT reduction (`vesToBlsForger`, `isOraclePPT_vesToBlsForger`)
-   to native BLS EUF-CMA security (`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`).
-   Corresponds to Boneh–Gentry–Lynn–Shacham (Section 4.1, Definition 4.1, p. 11, and Theorem 4.4)
-   with explicit deviations noted on `CoCDH.vesUnforgeable`: a stronger freshness guard
-   (`!created.contains mStar`), deterministic `description` families inherited from
-   `CoCDH.eufCma_blsNativeROMScheme`, and the Type-3 asymmetric key-pair formulation
-   (`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`).
+1. **Adaptive EUF-CMA unforgeability step (`VESUnforgeable`, `CoCDH.vesUnforgeable`):** an
+   intermediate unforgeability step against uniform strict oracle-PPT forgers with adaptive access
+   to three oracles — the random oracle `H`, VES-creation `CreateVES`, and target-key adjudication
+   `Adjudicate` — showing that forging a valid VES on any message not queried to `CreateVES`
+   succeeds with negligible probability. Proved by a direct, zero-loss uniform strict-oracle-PPT
+   reduction (`vesToBlsForger`, `isOraclePPT_vesToBlsForger`) to native BLS EUF-CMA security
+   (`PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`). Structured after
+   Boneh–Gentry–Lynn–Shacham (Section 4.1, Definition 4.1, p. 11, and Theorem 4.4), **not** full
+   registered BGLS Theorem 4.4 (full deviations-free Theorem 4.4 and primary-source bibliography
+   and registry verification remain open under `#5293` and `#640`), with explicit deviations noted
+   on `CoCDH.vesUnforgeable`: a stronger freshness guard (`!created.contains mStar`), deterministic
+   `description` families inherited from `CoCDH.eufCma_blsNativeROMScheme`, and the Type-3
+   asymmetric key-pair formulation (`CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig`).
 2. **No-adjudication opacity step (`VESOpaqueNoAdj`, `CoCDH.vesOpaqueNoAdj`):** an **intermediate
    step** toward BGLS chosen-VES opacity (Boneh–Gentry–Lynn–Shacham, Section 4.1, Definition 4.2
    and Theorem 4.5, pp. 14–16), **not** full BGLS Theorem 4.5. Adversaries
@@ -81,7 +83,8 @@ assumptions**:
 ## Main results
 
 * `isOraclePPT_vesToBlsForger`, `succProbability_vesUnforgeGame_le_bls`, `CoCDH.vesUnforgeable`:
-  adaptive VES unforgeability under `P.G₀.CoCDH P.G₁`.
+  adaptive VES unforgeability step under `P.G₀.CoCDH P.G₁` (`#5293` and `#640` track full
+  deviations-free Theorem 4.4 and BGLS bibliography/registry verification).
 * `isPPT_vesOpacityNoAdjToCoCDHAdversary`, `succProbability_vesOpacityNoAdjGame_le_coCdh`,
   `CoCDH.vesOpaqueNoAdj`: no-adjudication opacity step under `P.G₀.CoCDH P.G₁` (`#5293` tracks
   full-adjudication opacity).
@@ -91,8 +94,9 @@ assumptions**:
 * D. Boneh, C. Gentry, B. Lynn, and H. Shacham, *Aggregate and Verifiably Encrypted Signatures from
   Bilinear Maps*, EUROCRYPT 2003 (authors' full version `aggreg.pdf`, Section 4.1: Definition 4.1,
   p. 11 and Theorem 4.4; Definition 4.2 and Theorem 4.5, pp. 14–16). No `references.bib` or
-  `register_result` entry is added here (awaiting BGLS bibliography verification alongside
-  `Pairing.BLSSecurity`; see `VerifiablyEncryptedSig`).
+  `register_result` entry is added here (left open for primary-source BGLS bibliography and
+  registry verification alongside `Pairing.BLSSecurity` under `#5293` and `#640`; see
+  `VerifiablyEncryptedSig`).
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*,
   Version 0.6][BonehShoup2023], Section 15.5.1 (pp. 627–629).
 -/
@@ -203,10 +207,11 @@ to `createVES`. -/
   let (hStar, _) ← ROMSignature.oracle (P.G₀.Carrier d) mStar cache
   return vesVerifyWord P d pkS pkA₂ (P.G₀.encode d hStar) vesStar && !created.contains mStar
 
-/-- Adaptive EUF-CMA unforgeability of word-level Type-3 BGLS verifiably encrypted signatures:
+/-- Intermediate step toward adaptive EUF-CMA unforgeability of word-level Type-3 BGLS verifiably
+encrypted signatures (not full BGLS Definition 4.1 / Theorem 4.4; tracked under `#5293` and `#640`):
 every uniform strict oracle-PPT VES forger wins `vesUnforgeGame` with negligible probability.
 
-Maps to Boneh–Gentry–Lynn–Shacham (full version `aggreg.pdf`, Section 4.1, Definition 4.1,
+Structured after Boneh–Gentry–Lynn–Shacham (full version `aggreg.pdf`, Section 4.1, Definition 4.1,
 p. 11), strengthened in its freshness condition (`vesUnforgeGame` forbids only a prior `createVES`
 query at `mStar`, whereas Definition 4.1 forbids querying either `S` or `A` at `M`), and over an
 asymmetric Type-3 pairing family with a matched adjudicator public-key pair
@@ -815,16 +820,18 @@ theorem succProbability_vesUnforgeGame_le_bls (P : DecodablePairingGroupFamily)
   · exact zero_le
   · exact zero_le
 
-/-- **Adaptive EUF-CMA unforgeability of word-level Type-3 BGLS VES from co-CDH**: if
-`P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a polynomial-time computable
+/-- **Intermediate step toward adaptive EUF-CMA unforgeability of word-level Type-3 BGLS VES from
+co-CDH**: an unregistered intermediate step after Boneh–Gentry–Lynn–Shacham (*Aggregate and
+Verifiably Encrypted Signatures from Bilinear Maps*, full version `aggreg.pdf`, Section 4.1:
+Definition 4.1, p. 11, and Theorem 4.4), **not** full registered BGLS Theorem 4.4 (full
+deviations-free Theorem 4.4 and primary-source bibliography and registry verification remain open
+under `#5293` and `#640`, alongside `Pairing.BLSSecurity`).
+
+If `P.G₀.CoCDH P.G₁ (fun n => PMF.pure (description n))` holds for a polynomial-time computable
 sequence of group descriptions `description`, then word-level BGLS VES satisfies `VESUnforgeable`
 against every uniform strict oracle-PPT forger with `hash`, `createVES`, and `adjudicate` oracles
-by direct zero-loss reduction to `PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`.
-
-Maps to Boneh–Gentry–Lynn–Shacham (*Aggregate and Verifiably Encrypted Signatures from Bilinear
-Maps*, full version `aggreg.pdf`, Section 4.1: Definition 4.1, p. 11, and Theorem 4.4), as an
-unregistered step pending a primary-source BGLS bibliography and `register_result` entry (matching
-`Pairing.BLSSecurity`), with the following deviations:
+by direct zero-loss reduction to `PrimeOrderGroupFamily.CoCDH.eufCma_blsNativeROMScheme`, with the
+following deviations:
 
 1. **Stronger freshness condition:** `vesUnforgeGame` forbids only a prior `createVES` query at
    `mStar` (`!created.contains mStar`), whereas Definition 4.1 (p. 11) forbids querying either the
@@ -920,7 +927,8 @@ under `#5293`. -/
 
 /-! ### Uniform strict-PPT co-CDH reduction for no-adjudication opacity -/
 
-/-- Caller context for the tight `t = 1` chosen-VES opacity → co-CDH reduction. -/
+/-- Caller context for the unit-loss (tight within the restricted no-adjudication-oracle game)
+`t = 1` chosen-VES opacity step → co-CDH reduction. -/
 private structure VESOpacityCaller (P : PairingGroupFamily) where
   secParam : ℕ
   groupParameters : P.G₀.Desc
