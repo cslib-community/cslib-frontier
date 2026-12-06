@@ -9869,6 +9869,7 @@ public import CslibFrontier.Computability.Complexity.Reduction.Word
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.GuessTime
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.UnaryAttachment
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DecoderWordMachines
+public import CslibFrontier.Computability.Circuit.Arithmetic.SeparatingModule
 public import CslibFrontier.Foundations.Data.MvPolynomial.Determinant
 public import CslibFrontier.Algorithms.WordRAM.Deduplicate.Program
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.FaceColors
