@@ -281,31 +281,11 @@ theorem iterate_two_pow_eq_interpretation [Fintype M]
 theorem realize_lfp_eq_pfp [Finite M] {Γ : List ℕ} {α : Type w}
     (φ : LFP.RawFormula L Γ α) (hwf : φ.wellFormed LFP.policy = true)
     (ρ : Operator.RelEnv Γ M) (v : α → M) :
-    φ.Realize LFP.interpretation ρ v ↔ φ.Realize PFP.interpretation ρ v := by
-  induction φ with
-  | ofFO _ => exact Iff.rfl
-  | rel _ _ => exact Iff.rfl
-  | neg _ ih => exact not_congr (ih hwf ρ v)
-  | conj φ₁ φ₂ ih₁ ih₂ =>
-    have ⟨h₁, h₂⟩ : φ₁.wellFormed LFP.policy = true ∧ φ₂.wellFormed LFP.policy = true := by
-      simpa only [Operator.Formula.wellFormed, Bool.and_eq_true] using hwf
-    exact and_congr (ih₁ h₁ ρ v) (ih₂ h₂ ρ v)
-  | ex _ ih => exact exists_congr fun x => ih hwf ρ (Option.elim · x v)
-  | @op Γ' α' k body args ih =>
-    have hop : Operator.Formula.op k body args = LFP.lfp (body 0) args := by
-      unfold LFP.lfp
-      congr 1 with i : 1
-      rw [Subsingleton.elim i 0]
-    rw [hop] at hwf ⊢
-    obtain ⟨hbody, hpos⟩ := (LFP.wellFormed_lfp (body 0) args).mp hwf
-    rw [LFP.realize_lfp (body 0) hpos args ρ v]
-    change _ ↔ (PFP.pfp (body 0) args).Realize PFP.interpretation ρ v
-    rw [PFP.realize_pfp (body 0) args ρ v]
-    have hstep : PFP.step (body 0) ρ v = LFP.stepHom (body 0) hpos ρ v := by
-      funext R
-      ext xs
-      exact (ih 0 hbody (ScopedEnv.cons R ρ) (Sum.elim v xs)).symm
-    rw [hstep, pfpVal_eq_lfp]
+    φ.Realize LFP.interpretation ρ v ↔ φ.Realize PFP.interpretation ρ v :=
+  LFP.realize_eq_of_agrees_lfp PFP.interpretation
+    (fun F xs => by simp only [PFP.interpretation, ScopedEnv.cons_here, Set.ofPred_mem_eq,
+      pfpVal_eq_lfp])
+    φ hwf ρ v
 
 /-! ### Full-tuple pullback for FO(PFP) (reusing `LFP.Tuple.onFormula`) -/
 

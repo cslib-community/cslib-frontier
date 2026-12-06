@@ -5816,6 +5816,7 @@ public import CslibFrontier.Computability.Communication.NOF.ExactlyN
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Admission
 public import CslibFrontier.Computability.WordRAM.SelectedFieldScatter
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
+public import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 public import CslibFrontier.Computability.Pebbling.Path
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Decision.Boundary
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Root
