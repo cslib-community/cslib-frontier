@@ -5462,6 +5462,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.Loops
 public import CslibFrontier.Languages.Electrical.NetlistText
 public import CslibFrontier.Algorithms.Lean.KCenter.Basic
 public import CslibFrontier.Computability.Complexity.FineGrained.Bounds
+public import CslibFrontier.Foundations.NumberTheory.StepanovCharacterSum
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut.MAOrdering
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification.CountingBounds
 public import CslibFrontier.Algorithms.WordRAM.DFS.Kosaraju
