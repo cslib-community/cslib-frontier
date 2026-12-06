@@ -957,6 +957,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SpectralConcentration
 public import CslibFrontier.Computability.Pebbling.Reversible
 public import CslibFrontier.Foundations.Probability.SmoothTests
 public import CslibFrontier.Computability.Circuit.Rational.Wronskian
+public import CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound
 public import CslibFrontier.Computability.Circuit.Program
 public import CslibFrontier.GameTheory.Strategic.Payoff
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.CompileBandwidth

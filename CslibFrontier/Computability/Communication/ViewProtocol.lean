@@ -605,6 +605,13 @@ noncomputable def errorProb (view : ∀ i, Ω → V i) (μ : PublicCoin V Z)
     (R : Ω → Z → Prop) (ω : Ω) : ℝ :=
   (randomizedCost view Z).errorProb μ R ω
 
+/-- Unfold `PublicCoin.errorProb` to `PMF.errorProb` over deterministic protocol runs. -/
+theorem errorProb_eq (view : ∀ i, Ω → V i) (μ : PublicCoin V Z)
+    (R : Ω → Z → Prop) (ω : Ω) :
+    μ.errorProb view R ω =
+      PMF.errorProb (fun (p : ViewProtocol V Z) ω => R ω (p.run view ω)) μ ω := by
+  rfl
+
 /-- A public-coin protocol solves `R` on `A` with error at most `ε` under `view`. -/
 def Solves (view : ∀ i, Ω → V i) (μ : PublicCoin V Z) (ε : ℝ) (R : Ω → Z → Prop)
     (A : Set Ω) : Prop :=

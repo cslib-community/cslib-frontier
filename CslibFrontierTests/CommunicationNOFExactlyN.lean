@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Communication.NOF.Discrepancy
 import CslibFrontier.Computability.Communication.NOF.ExactlyN
+import CslibFrontier.Computability.Communication.NOF.ExactlyNUpperBound
 
 /-!
 # Tests for leaves of number-on-forehead protocols and Exactly-N
@@ -91,5 +92,47 @@ example (c : ℕ) :
     (c : ℕ∞) <
       NOF.Protocol.ecomplexityFun (exactlyN (2 * cornersTheoremBound ((2 ^ c : ℝ)⁻¹ / 9))) :=
   ExactlyN.lt_ecomplexityFun (by omega)
+
+/-! ### Coloring converse and public-coin protocol boundary witnesses -/
+
+/-- The `N = 1` triangle `{(0, 0), (1, 0), (0, 1)}` is corner-free `2`-colored by `p.1 + p.2`
+modulo `2`: `(0, 0)` has color `0` while `(1, 0)` and `(0, 1)` have color `1`, so
+`ExactlyN.coloringProtocol 1` computes `exactlyN 1` directly with depth at most `4`. -/
+example :
+    let col : ℕ × ℕ → Fin 2 := fun p => ⟨(p.1 + p.2) % 2, Nat.mod_lt _ (by decide)⟩
+    (ExactlyN.coloringProtocol 1 col).run = exactlyN 1 ∧
+      (ExactlyN.coloringProtocol 1 col).depth ≤ 4 := by
+  intro col
+  refine ⟨ExactlyN.run_coloringProtocol fun k x₁ y₁ x₂ y₂ ⟨⟨h1, e1⟩, ⟨h2, e2⟩, ⟨h3, e3⟩, hs⟩ => ?_,
+    (ExactlyN.depth_coloringProtocol_le 1 col).trans (by decide)⟩
+  have c1 : (x₁ + y₁) % 2 = (x₂ + y₁) % 2 := by
+    have := congrArg Fin.val (e1.trans e3.symm); simpa [col] using this
+  have c2 : (x₁ + y₂) % 2 = (x₂ + y₁) % 2 := by
+    have := congrArg Fin.val (e2.trans e3.symm); simpa [col] using this
+  omega
+
+/-- At `N = 100`, the Behrend protocol uses at most `19` bits, beating the trivial `101`-bit
+bound. -/
+example : NOF.Protocol.ecomplexityFun (exactlyN 100) ≤ 19 := by
+  have hlog : Nat.log 2 (100 + 1) < 7 :=
+    Nat.log_lt_of_lt_pow (by decide) (by decide : 100 + 1 < 2 ^ 7)
+  have hsqrt : Nat.sqrt (Nat.log 2 (100 + 1)) ≤ 2 := by
+    by_contra h
+    have h3 : 3 ≤ Nat.sqrt (Nat.log 2 (100 + 1)) := by omega
+    have hsq := (Nat.mul_le_mul h3 h3).trans (Nat.sqrt_le (Nat.log 2 (100 + 1)))
+    omega
+  exact (ExactlyN.ecomplexityFun_le_behrend 100).trans
+    (by exact_mod_cast (by omega : 4 * Nat.sqrt (Nat.log 2 (100 + 1)) + 11 ≤ 19))
+
+/-- At `N = 1` and `k = 2`, `publicCoinProtocol 1 2` has depth at most `4` and computes
+`exactlyN 1` with error at most `(1 / 2) ^ 2`; in general the `1 / 3`-error public-coin complexity
+stays at most `4` while deterministic complexity tends to infinity. -/
+example :
+    (ExactlyN.publicCoinProtocol 1 2).depth ≤ 4 ∧
+      (ExactlyN.publicCoinProtocol 1 2).Solves ((1 / 2) ^ 2)
+        (fun x z => exactlyN 1 x = z) Set.univ ∧
+      NOF.PublicCoin.ecomplexityFun (1 / 3) (exactlyN 100) ≤ 4 :=
+  ⟨ExactlyN.depth_publicCoinProtocol_le 1 2, ExactlyN.solves_publicCoinProtocol 1 2,
+    ExactlyN.publicCoin_ecomplexityFun_one_third_le 100⟩
 
 end CommunicationNOFExactlyNTests
