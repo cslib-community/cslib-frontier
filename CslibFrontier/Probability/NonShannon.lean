@@ -451,6 +451,15 @@ it matches Section V, Theorem 5, eq. (38) (p. 9) and at `s = 3` Section VI, Theo
     (s : ℝ) * (vecCondMutualInfo h C D B + vecCondMutualInfo h C B D) +
     vecCondMutualInfo h D B C
 
+private theorem tri_add_eq (s : ℕ) :
+    (((s * (s + 1) : ℕ) : ℝ) / 2) = (((s * (s - 1) : ℕ) : ℝ) / 2) + (s : ℝ) := by
+  cases s with
+  | zero => norm_num
+  | succ k =>
+    simp only [Nat.add_sub_cancel]
+    push_cast
+    ring
+
 /-- Equivalence of `matusSecondExpr` with the expanded form in [DoughertyFreilingZeger2011],
 Section IX, eq. (81) (p. 21), under `(A, B, C, D)_DFZ = (C, D, A, B)`:
 `(s(s+1)/2) I(C; D | A) + (s(s-1)/2) I(C; A | D) + 2s I(C; D | B) + s I(C; B | D)`
@@ -465,15 +474,8 @@ theorem matusSecondExpr_eq_classic (s : ℕ) {n : ℕ} (h : Finset (Fin n) → �
         vecCondMutualInfo h D B C +
         (s : ℝ) * vecMutualInfo h A B -
         (s : ℝ) * vecMutualInfo h C D := by
-  have htri : (((s * (s + 1) : ℕ) : ℝ) / 2) = (s : ℝ) + (((s * (s - 1) : ℕ) : ℝ) / 2) := by
-    cases s with
-    | zero => norm_num
-    | succ k =>
-      simp only [Nat.add_sub_cancel]
-      push_cast
-      ring
   unfold matusSecondExpr ingletonExpr
-  rw [htri]
+  rw [tri_add_eq s]
   ring
 
 /-- At `s = 0`, `matusSecondExpr` reduces to `I(D; B | C)`. -/
@@ -521,15 +523,8 @@ that swaps `B` and `C` at each step. -/
 theorem matusFiveExpr_eq_matusFirst (s : ℕ) {n : ℕ} (h : Finset (Fin n) → ℝ)
     (A B C D : Finset (Fin n)) :
     matusFiveExpr s h C D A B A = matusFirstExpr s h A B C D := by
-  have htri : (((s * (s + 1) : ℕ) : ℝ) / 2) = (s : ℝ) + (((s * (s - 1) : ℕ) : ℝ) / 2) := by
-    cases s with
-    | zero => norm_num
-    | succ k =>
-      simp only [Nat.add_sub_cancel]
-      push_cast
-      ring
   unfold matusFiveExpr matusFirstExpr
-  rw [htri, vecCondMutualInfo_comm h D A C, vecCondMutualInfo_comm h C A D]
+  rw [tri_add_eq s, vecCondMutualInfo_comm h D A C, vecCondMutualInfo_comm h C A D]
   ring
 
 /-- Specializing `Z = B` in `matusFiveExpr s h C D A B Z` recovers `matusSecondExpr s h A B C D`. -/
@@ -854,90 +849,15 @@ private theorem cmi_union_step {n : ℕ} {h : Finset (Fin n) → ℝ}
   rw [h0] at hid
   linarith
 
-/-- Unified `k`-step Copy Lemma induction engine underlying both `dfzRule2Expr` and
-`matusFirstExpr`: any functional `box` preserved by coordinate embedding and satisfying the
-one-step conditional-copy bound yields the quadratic `s(s+1)/2` inequality on `EntropicRegion n`.
--/
-private theorem copy_family_recursion
-    (box : ∀ {m : ℕ}, (Finset (Fin m) → ℝ) →
-      Finset (Fin m) → Finset (Fin m) → Finset (Fin m) → Finset (Fin m) → ℝ)
-    (hbox_copy : ∀ {m : ℕ} {β : Fin m → Type} [∀ i, Finite (β i)]
-      (Q : PMF (∀ i, β i)) (C U X Y Z W : Finset (Fin m)),
-      let f := Fin.castSuccEmb (n := m)
-      box (entVec (copyTuple Q C U)) (X.map f) (Y.map f) (Z.map f) (W.map f) =
-        box (entVec Q) X Y Z W)
-    (hstep_ineq : ∀ {m : ℕ} {h : Finset (Fin m) → ℝ} (_ : IsPolymatroid h)
-      {X Y Z W R : Finset (Fin m)},
-      vecCondMutualInfo h R (X ∪ Y) (Z ∪ W) = 0 →
-      vecCondMutualInfo h Z W (X ∪ R) ≤
-        box h X Y Z W + vecCondMutualInfo h Z W R +
-          vecCondMutualInfo h R Z W + vecCondMutualInfo h R W Z)
-    {n : ℕ} {α : Fin n → Type} [∀ i, Finite (α i)]
-    (P : PMF (∀ i, α i)) (X Y Z W : Finset (Fin n)) :
-    ∀ k : ℕ, ∃ (m : ℕ) (β : Fin m → Type) (_ : ∀ i, Finite (β i)) (Q : PMF (∀ i, β i))
-        (X' Y' Z' W' U : Finset (Fin m)),
-      box (entVec Q) X' Y' Z' W' = box (entVec P) X Y Z W ∧
-      vecCondMutualInfo (entVec Q) Z' W' X' = vecCondMutualInfo (entVec P) Z W X ∧
-      vecCondMutualInfo (entVec Q) X' Z' W' = vecCondMutualInfo (entVec P) X Z W ∧
-      vecCondMutualInfo (entVec Q) X' W' Z' = vecCondMutualInfo (entVec P) X W Z ∧
-      vecCondMutualInfo (entVec Q) U Z' W' ≤
-        ((k + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) X Z W ∧
-      vecCondMutualInfo (entVec Q) U W' Z' ≤
-        ((k + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) X W Z ∧
-      vecCondMutualInfo (entVec Q) Z' W' U ≤
-        (k : ℝ) * box (entVec P) X Y Z W + vecCondMutualInfo (entVec P) Z W X +
-          (((k * (k + 1) : ℕ) : ℝ) / 2) *
-            (vecCondMutualInfo (entVec P) X Z W + vecCondMutualInfo (entVec P) X W Z)
-  | 0 => ⟨n, α, inferInstance, P, X, Y, Z, W, X, rfl, rfl, rfl, rfl,
-      by norm_num, by norm_num, by norm_num⟩
-  | k + 1 => by
-      obtain ⟨m, β, hfin, Q, X', Y', Z', W', U, hbox, hzwx, hxzw, hxwz, hUZ, hUW, hZWU⟩ :=
-        copy_family_recursion box hbox_copy hstep_ineq P X Y Z W k
-      let Q' := copyTuple Q (Z' ∪ W') U
-      let f := Fin.castSuccEmb (n := m)
-      let X'' := X'.map f
-      let Y'' := Y'.map f
-      let Z'' := Z'.map f
-      let W'' := W'.map f
-      let R'' : Finset (Fin (m + 1)) := {Fin.last m}
-      obtain ⟨_, hcmi, hR3, hR1, hci⟩ := copyTuple_step_info Q (Z' ∪ W') U
-      have hbox'' : box (entVec Q') X'' Y'' Z'' W'' = box (entVec P) X Y Z W :=
-        (hbox_copy Q (Z' ∪ W') U X' Y' Z' W').trans hbox
-      have hzwx'' := (hcmi Z' W' X').trans hzwx
-      have hxzw'' := (hcmi X' Z' W').trans hxzw
-      have hxwz'' := (hcmi X' W' Z').trans hxwz
-      have hR_ZWR := hR3 Z' W' Finset.subset_union_left Finset.subset_union_right
-      have hR_ZW := hR1 Z' W' Finset.subset_union_left Finset.subset_union_right
-      have hR_WZ := hR1 W' Z' Finset.subset_union_right Finset.subset_union_left
-      have hpm := entVec_isPolymatroid Q'
-      have hci_XY : vecCondMutualInfo (entVec Q') R'' (X'' ∪ Y'') (Z'' ∪ W'') = 0 := by
-        simpa only [Finset.map_union] using hci (X' ∪ Y')
-      have hci_X : vecCondMutualInfo (entVec Q') R'' X'' (Z'' ∪ W'') = 0 :=
-        (hpm.vecCondMutualInfo_zero_split hci_XY).1
-      have hstep := hstep_ineq hpm hci_XY
-      have hUZ' : vecCondMutualInfo (entVec Q') (X'' ∪ R'') Z'' W'' ≤
-          (((k + 1) + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) X Z W := by
-        have hle := cmi_union_step hpm hci_X
-        rw [hxzw'', hR_ZW] at hle
-        cast_linarith
-      have hUW' : vecCondMutualInfo (entVec Q') (X'' ∪ R'') W'' Z'' ≤
-          (((k + 1) + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) X W Z := by
-        have hle := cmi_union_step hpm (by rw [Finset.union_comm W'' Z'']; exact hci_X)
-        rw [hxwz'', hR_WZ] at hle
-        cast_linarith
-      have hZWU' : vecCondMutualInfo (entVec Q') Z'' W'' (X'' ∪ R'') ≤
-          ((k + 1 : ℕ) : ℝ) * box (entVec P) X Y Z W + vecCondMutualInfo (entVec P) Z W X +
-            ((((k + 1) * (k + 2) : ℕ) : ℝ) / 2) *
-              (vecCondMutualInfo (entVec P) X Z W + vecCondMutualInfo (entVec P) X W Z) := by
-        rw [hbox'', hR_ZWR, hR_ZW, hR_WZ] at hstep
-        have htri : (((k + 1) * (k + 2) : ℕ) : ℝ) / 2 =
-            ((k * (k + 1) : ℕ) : ℝ) / 2 + ((k + 1 : ℕ) : ℝ) := by
-          push_cast
-          ring
-        rw [htri]
-        cast_linarith
-      exact ⟨m + 1, copyAlphabet β U, inferInstance, Q', X'', Y'', Z'', W'', X'' ∪ R'',
-        hbox'', hzwx'', hxzw'', hxwz'', hUZ', hUW', hZWU'⟩
+private theorem ingletonExpr_copyTuple {m : ℕ} {β : Fin m → Type} [∀ i, Finite (β i)]
+    (Q : PMF (∀ i, β i)) (C U A B C' D' : Finset (Fin m)) :
+    let f := Fin.castSuccEmb (n := m)
+    ingletonExpr (entVec (copyTuple Q C U)) (A.map f) (B.map f) (C'.map f) (D'.map f) =
+      ingletonExpr (entVec Q) A B C' D' := by
+  intro f
+  obtain ⟨hmi, hcmi, _, _, _⟩ := copyTuple_step_info Q C U
+  unfold ingletonExpr
+  rw [hcmi, hcmi, hmi, hmi]
 
 private theorem dfzRule2_one_step_identity {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : IsPolymatroid h) {A B C D R : Finset (Fin n)}
@@ -967,49 +887,91 @@ private theorem dfzRule2_one_step_identity {n : ℕ} {h : Finset (Fin n) → ℝ
   rw [hzeroA, hzeroB, hci] at hid
   linarith
 
-private theorem matusFirst_one_step_identity {n : ℕ} {h : Finset (Fin n) → ℝ}
-    (hh : IsPolymatroid h) {C B A D R : Finset (Fin n)}
-    (hci : vecCondMutualInfo h R (C ∪ B) (A ∪ D) = 0) :
-    vecCondMutualInfo h A D (C ∪ R) ≤
-      ingletonExpr h C D A B + vecCondMutualInfo h A D R +
-        vecCondMutualInfo h R A D + vecCondMutualInfo h R D A := by
-  have hnn1 := hh.vecCondMutualInfo_nonneg C R A
-  have hnn2 := hh.vecCondMutualInfo_nonneg C R D
-  have hnn3 := hh.vecCondMutualInfo_nonneg B R C
-  have hnn4 := hh.vecCondMutualInfo_nonneg B R D
-  have hnn5 := hh.vecCondMutualInfo_nonneg C D (B ∪ R)
-  have hnn6 := hh.vecCondMutualInfo_nonneg A B R
-  have hnn7 := hh.vecCondMutualInfo_nonneg R D (A ∪ B)
-  have hnn8 := hh.vecCondMutualInfo_nonneg A R (B ∪ C ∪ D)
-  have ⟨hzeroC, hzeroB⟩ := hh.vecCondMutualInfo_zero_split hci
-  have hid :
-      vecCondMutualInfo h C R A + vecCondMutualInfo h C R D + vecCondMutualInfo h A D (C ∪ R) +
-        vecCondMutualInfo h B R C + vecCondMutualInfo h B R D + vecCondMutualInfo h C D (B ∪ R) +
-        vecCondMutualInfo h A B R + vecCondMutualInfo h R D (A ∪ B) +
-        vecCondMutualInfo h A R (B ∪ C ∪ D) -
-        vecCondMutualInfo h R C (A ∪ D) - vecCondMutualInfo h R B (A ∪ D) -
-        vecCondMutualInfo h R (C ∪ B) (A ∪ D) =
-      ingletonExpr h C D A B + vecCondMutualInfo h A D R +
-        vecCondMutualInfo h R A D + vecCondMutualInfo h R D A := by
-    unfold ingletonExpr vecCondMutualInfo vecMutualInfo
-    simp only [Finset.union_left_comm, Finset.union_comm]
-    ring
-  rw [hzeroB, hzeroC, hci] at hid
-  linarith
+/-- `k`-step Copy Lemma induction underlying `dfzRule2Expr`: iterating conditional copies across
+`C ∪ D` produces the quadratic `s(s+1)/2` inequality on `EntropicRegion n`. -/
+private theorem dfzRule2_copy_recursion
+    {n : ℕ} {α : Fin n → Type} [∀ i, Finite (α i)]
+    (P : PMF (∀ i, α i)) (A B C D : Finset (Fin n)) :
+    ∀ k : ℕ, ∃ (m : ℕ) (β : Fin m → Type) (_ : ∀ i, Finite (β i)) (Q : PMF (∀ i, β i))
+        (A' B' C' D' U : Finset (Fin m)),
+      ingletonExpr (entVec Q) C' D' A' B' = ingletonExpr (entVec P) C D A B ∧
+      vecCondMutualInfo (entVec Q) C' D' A' = vecCondMutualInfo (entVec P) C D A ∧
+      vecCondMutualInfo (entVec Q) A' C' D' = vecCondMutualInfo (entVec P) A C D ∧
+      vecCondMutualInfo (entVec Q) A' D' C' = vecCondMutualInfo (entVec P) A D C ∧
+      vecCondMutualInfo (entVec Q) U C' D' ≤
+        ((k + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) A C D ∧
+      vecCondMutualInfo (entVec Q) U D' C' ≤
+        ((k + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) A D C ∧
+      vecCondMutualInfo (entVec Q) C' D' U ≤
+        (k : ℝ) * ingletonExpr (entVec P) C D A B + vecCondMutualInfo (entVec P) C D A +
+          (((k * (k + 1) : ℕ) : ℝ) / 2) *
+            (vecCondMutualInfo (entVec P) A C D + vecCondMutualInfo (entVec P) A D C)
+  | 0 => ⟨n, α, inferInstance, P, A, B, C, D, A, rfl, rfl, rfl, rfl,
+      by norm_num, by norm_num, by norm_num⟩
+  | k + 1 => by
+      obtain ⟨m, β, hfin, Q, A', B', C', D', U, hbox, hcda, hacd, hadc, hUC, hUD, hCDU⟩ :=
+        dfzRule2_copy_recursion P A B C D k
+      let Q' := copyTuple Q (C' ∪ D') U
+      let f := Fin.castSuccEmb (n := m)
+      let A'' := A'.map f
+      let B'' := B'.map f
+      let C'' := C'.map f
+      let D'' := D'.map f
+      let R'' : Finset (Fin (m + 1)) := {Fin.last m}
+      obtain ⟨_, hcmi, hR3, hR1, hci⟩ := copyTuple_step_info Q (C' ∪ D') U
+      have hbox'' : ingletonExpr (entVec Q') C'' D'' A'' B'' = ingletonExpr (entVec P) C D A B :=
+        (ingletonExpr_copyTuple Q (C' ∪ D') U C' D' A' B').trans hbox
+      have hcda'' := (hcmi C' D' A').trans hcda
+      have hacd'' := (hcmi A' C' D').trans hacd
+      have hadc'' := (hcmi A' D' C').trans hadc
+      have hR_CDR := hR3 C' D' Finset.subset_union_left Finset.subset_union_right
+      have hR_CD := hR1 C' D' Finset.subset_union_left Finset.subset_union_right
+      have hR_DC := hR1 D' C' Finset.subset_union_right Finset.subset_union_left
+      have hpm := entVec_isPolymatroid Q'
+      have hci_AB : vecCondMutualInfo (entVec Q') R'' (A'' ∪ B'') (C'' ∪ D'') = 0 := by
+        simpa only [Finset.map_union] using hci (A' ∪ B')
+      have hci_A : vecCondMutualInfo (entVec Q') R'' A'' (C'' ∪ D'') = 0 :=
+        (hpm.vecCondMutualInfo_zero_split hci_AB).1
+      have hstep := dfzRule2_one_step_identity hpm hci_AB
+      have hUC' : vecCondMutualInfo (entVec Q') (A'' ∪ R'') C'' D'' ≤
+          (((k + 1) + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) A C D := by
+        have hle := cmi_union_step hpm hci_A
+        rw [hacd'', hR_CD] at hle
+        cast_linarith
+      have hUD' : vecCondMutualInfo (entVec Q') (A'' ∪ R'') D'' C'' ≤
+          (((k + 1) + 1 : ℕ) : ℝ) * vecCondMutualInfo (entVec P) A D C := by
+        have hle := cmi_union_step hpm (by rw [Finset.union_comm D'' C'']; exact hci_A)
+        rw [hadc'', hR_DC] at hle
+        cast_linarith
+      have hCDU' : vecCondMutualInfo (entVec Q') C'' D'' (A'' ∪ R'') ≤
+          ((k + 1 : ℕ) : ℝ) * ingletonExpr (entVec P) C D A B + vecCondMutualInfo (entVec P) C D A +
+            ((((k + 1) * (k + 2) : ℕ) : ℝ) / 2) *
+              (vecCondMutualInfo (entVec P) A C D + vecCondMutualInfo (entVec P) A D C) := by
+        rw [hbox'', hR_CDR, hR_CD, hR_DC] at hstep
+        have htri := tri_add_eq (k + 1)
+        simp only [Nat.add_sub_cancel, Nat.mul_comm (k + 1) k] at htri
+        rw [htri]
+        cast_linarith
+      exact ⟨m + 1, copyAlphabet β U, inferInstance, Q', A'', B'', C'', D'', A'' ∪ R'',
+        hbox'', hcda'', hacd'', hadc'', hUC', hUD', hCDU'⟩
 
+@[fun_prop]
 private theorem continuous_vecMutualInfo {n : ℕ} (A B : Finset (Fin n)) :
-    Continuous fun h : Finset (Fin n) → ℝ => vecMutualInfo h A B :=
-  ((continuous_apply A).add (continuous_apply B)).sub (continuous_apply (A ∪ B))
+    Continuous fun h : Finset (Fin n) → ℝ => vecMutualInfo h A B := by
+  unfold vecMutualInfo
+  fun_prop
 
+@[fun_prop]
 private theorem continuous_vecCondMutualInfo {n : ℕ} (A B C : Finset (Fin n)) :
-    Continuous fun h : Finset (Fin n) → ℝ => vecCondMutualInfo h A B C :=
-  (((continuous_apply (A ∪ C)).add (continuous_apply (B ∪ C))).sub (continuous_apply C)).sub
-    (continuous_apply (A ∪ B ∪ C))
+    Continuous fun h : Finset (Fin n) → ℝ => vecCondMutualInfo h A B C := by
+  unfold vecCondMutualInfo
+  fun_prop
 
+@[fun_prop]
 private theorem continuous_ingletonExpr {n : ℕ} (A B C D : Finset (Fin n)) :
-    Continuous fun h : Finset (Fin n) → ℝ => ingletonExpr h A B C D :=
-  (((continuous_vecCondMutualInfo A B C).add (continuous_vecCondMutualInfo A B D)).add
-    (continuous_vecMutualInfo C D)).sub (continuous_vecMutualInfo A B)
+    Continuous fun h : Finset (Fin n) → ℝ => ingletonExpr h A B C D := by
+  unfold ingletonExpr
+  fun_prop
 
 private theorem almostEntropic_nonneg_of_continuous {n : ℕ}
     {f : (Finset (Fin n) → ℝ) → ℝ} (hf : Continuous f)
@@ -1017,16 +979,6 @@ private theorem almostEntropic_nonneg_of_continuous {n : ℕ}
     (hh : h ∈ AlmostEntropicCone n) : 0 ≤ f h :=
   closure_minimal (s := EntropicRegion n) (t := {v | 0 ≤ f v}) hEnt
     (isClosed_le continuous_const hf) hh
-
-private theorem ingletonExpr_copyTuple {m : ℕ} {β : Fin m → Type} [∀ i, Finite (β i)]
-    (Q : PMF (∀ i, β i)) (C U A B C' D' : Finset (Fin m)) :
-    let f := Fin.castSuccEmb (n := m)
-    ingletonExpr (entVec (copyTuple Q C U)) (A.map f) (B.map f) (C'.map f) (D'.map f) =
-      ingletonExpr (entVec Q) A B C' D' := by
-  intro f
-  obtain ⟨hmi, hcmi, _, _, _⟩ := copyTuple_step_info Q C U
-  unfold ingletonExpr
-  rw [hcmi, hcmi, hmi, hmi]
 
 /-- **Dougherty–Freiling–Zeger Rule [2] infinite non-Shannon family on `Γ*_n`**
 ([DoughertyFreilingZeger2011], Section XI, p. 36, under `(A, B, C, D)_DFZ = (C, D, A, B)`): for
@@ -1037,9 +989,7 @@ theorem dfzRule2_ineq_entropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
     0 ≤ dfzRule2Expr s h A B C D := by
   rcases hh with ⟨α, hfin, P, rfl⟩
   obtain ⟨_, _, _, Q, _, _, C', D', U, _, _, _, _, _, _, hCDU⟩ :=
-    copy_family_recursion (fun h X Y Z W => ingletonExpr h Z W X Y)
-      (fun Q C U X Y Z W => ingletonExpr_copyTuple Q C U Z W X Y)
-      (fun hh => dfzRule2_one_step_identity hh) P A B C D s
+    dfzRule2_copy_recursion P A B C D s
   have hnn := (entVec_isPolymatroid Q).vecCondMutualInfo_nonneg C' D' U
   unfold dfzRule2Expr
   linarith
@@ -1049,13 +999,9 @@ theorem dfzRule2_ineq_entropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
 `0 ≤ dfzRule2Expr s h A B C D` for all `s : ℕ`. -/
 theorem dfzRule2_ineq_almostEntropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : h ∈ AlmostEntropicCone n) (A B C D : Finset (Fin n)) :
-    0 ≤ dfzRule2Expr s h A B C D := by
-  refine almostEntropic_nonneg_of_continuous ?_
-    (fun h' hh' => dfzRule2_ineq_entropic s hh' A B C D) hh
-  exact (((continuous_const.mul (continuous_ingletonExpr C D A B)).add
-    (continuous_vecCondMutualInfo C D A)).add
-      (continuous_const.mul
-        ((continuous_vecCondMutualInfo A C D).add (continuous_vecCondMutualInfo A D C))))
+    0 ≤ dfzRule2Expr s h A B C D :=
+  almostEntropic_nonneg_of_continuous (by unfold dfzRule2Expr; fun_prop)
+    (fun _ hh' => dfzRule2_ineq_entropic s hh' A B C D) hh
 
 /-- **Zhang–Yeung non-Shannon inequality on `Γ*_n`** ([ZhangYeung1998], Section II, Theorem 3,
 eqs. (20)–(21), p. 1442, under `(X, Y, Z, U) = (A, B, C, D)`): for every `h ∈ EntropicRegion n`
@@ -1074,37 +1020,6 @@ theorem zhangYeung_ineq_almostEntropic {n : ℕ} {h : Finset (Fin n) → ℝ}
     0 ≤ zhangYeungExpr h A B C D := by
   rw [← dfzRule2Expr_one_eq_zhangYeung]
   exact dfzRule2_ineq_almostEntropic 1 hh A B C D
-
-/-- **Matúš's first infinite non-Shannon family on `Γ*_n`** ([DoughertyFreilingZeger2011],
-Section IX, eq. (80), p. 20, quoting [Matus2007], Corollary 3, formula (4), under
-`(A, B, C, D)_DFZ = (C, D, A, B)`): for every `s : ℕ`, every `h ∈ EntropicRegion n`, and any four
-subsets `A, B, C, D`, `0 ≤ matusFirstExpr s h A B C D`. At `s = 2` this matches eq. (37)
-(Section V, p. 8) and eq. (82) (Section IX, p. 21) of [DoughertyFreilingZeger2011]. -/
-theorem matusFirst_ineq_entropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
-    (hh : h ∈ EntropicRegion n) (A B C D : Finset (Fin n)) :
-    0 ≤ matusFirstExpr s h A B C D := by
-  rcases hh with ⟨α, hfin, P, rfl⟩
-  obtain ⟨_, _, _, Q, _, _, A', D', U, _, _, _, _, _, _, hADU⟩ :=
-    copy_family_recursion (fun h X Y Z W => ingletonExpr h X W Z Y)
-      (fun Q C U X Y Z W => ingletonExpr_copyTuple Q C U X W Z Y)
-      (fun hh => matusFirst_one_step_identity hh) P C B A D s
-  have hnn := (entVec_isPolymatroid Q).vecCondMutualInfo_nonneg A' D' U
-  rw [vecCondMutualInfo_comm (entVec P) C A D] at hADU
-  unfold matusFirstExpr
-  linarith
-
-/-- **Matúš's first infinite non-Shannon family on `closure (Γ*_n)`**
-([DoughertyFreilingZeger2011], Section IX, eq. (80), p. 20): every `h ∈ AlmostEntropicCone n`
-satisfies `0 ≤ matusFirstExpr s h A B C D` for all `s : ℕ`. -/
-theorem matusFirst_ineq_almostEntropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
-    (hh : h ∈ AlmostEntropicCone n) (A B C D : Finset (Fin n)) :
-    0 ≤ matusFirstExpr s h A B C D := by
-  refine almostEntropic_nonneg_of_continuous ?_
-    (fun h' hh' => matusFirst_ineq_entropic s hh' A B C D) hh
-  exact (((continuous_const.mul (continuous_ingletonExpr C D A B)).add
-    (continuous_vecCondMutualInfo A D C)).add
-      (continuous_const.mul
-        ((continuous_vecCondMutualInfo C D A).add (continuous_vecCondMutualInfo A C D))))
 
 private theorem matusFive_step_cmi {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : IsPolymatroid h) {A B C Z : Finset (Fin n)}
@@ -1205,12 +1120,7 @@ private theorem matusFive_step_algebra {k : ℕ} {n : ℕ} {h : Finset (Fin n) �
         (vecCondMutualInfo h A C B + vecCondMutualInfo h A B C) := by
   have htri : ((((k + 1) * ((k + 1) - 1) : ℕ) : ℝ) / 2) =
       (((k * (k - 1) : ℕ) : ℝ) / 2) + (k : ℝ) := by
-    cases k with
-    | zero => norm_num
-    | succ m =>
-      simp only [Nat.add_sub_cancel]
-      push_cast
-      ring
+    rw [Nat.add_sub_cancel, Nat.mul_comm, tri_add_eq k]
   have hsum :
       (k : ℝ) * (vecCondMutualInfo h A Z C + vecCondMutualInfo h A C Z) ≤
       (k : ℝ) * (vecCondMutualInfo h A Z B + vecCondMutualInfo h A B Z +
@@ -1312,30 +1222,39 @@ theorem matusFiveAlt_ineq_entropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → �
 satisfies `0 ≤ matusFiveExpr s h A B C D Z` for all `s : ℕ`. -/
 theorem matusFive_ineq_almostEntropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : h ∈ AlmostEntropicCone n) (A B C D Z : Finset (Fin n)) :
-    0 ≤ matusFiveExpr s h A B C D Z := by
-  refine almostEntropic_nonneg_of_continuous ?_
-    (fun h' hh' => matusFive_ineq_entropic s hh' A B C D Z) hh
-  exact (((continuous_vecCondMutualInfo B Z A).add
-    (continuous_const.mul
-      (((continuous_ingletonExpr A B C D).add (continuous_vecCondMutualInfo A Z B)).add
-        (continuous_vecCondMutualInfo A B Z)))).add
-    (continuous_const.mul
-      ((continuous_vecCondMutualInfo A C B).add (continuous_vecCondMutualInfo A B C))))
+    0 ≤ matusFiveExpr s h A B C D Z :=
+  almostEntropic_nonneg_of_continuous (by unfold matusFiveExpr; fun_prop)
+    (fun _ hh' => matusFive_ineq_entropic s hh' A B C D Z) hh
 
 /-- **Matúš's five-variable infinite non-Shannon family (companion variant) on `closure (Γ*_n)`**
 ([CsirmazCsirmaz2025], Section 9, Theorem 22, eq. (29), p. 34): every `h ∈ AlmostEntropicCone n`
 satisfies `0 ≤ matusFiveAltExpr s h A B C D Z` for all `s : ℕ`. -/
 theorem matusFiveAlt_ineq_almostEntropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : h ∈ AlmostEntropicCone n) (A B C D Z : Finset (Fin n)) :
-    0 ≤ matusFiveAltExpr s h A B C D Z := by
-  refine almostEntropic_nonneg_of_continuous ?_
-    (fun h' hh' => matusFiveAlt_ineq_entropic s hh' A B C D Z) hh
-  exact (((continuous_vecCondMutualInfo B Z A).add
-    (continuous_const.mul
-      (((continuous_ingletonExpr A C B D).add (continuous_vecCondMutualInfo A Z B)).add
-        (continuous_vecCondMutualInfo A B Z)))).add
-    (continuous_const.mul
-      ((continuous_vecCondMutualInfo A C B).add (continuous_vecCondMutualInfo A B C))))
+    0 ≤ matusFiveAltExpr s h A B C D Z :=
+  almostEntropic_nonneg_of_continuous (by unfold matusFiveAltExpr; fun_prop)
+    (fun _ hh' => matusFiveAlt_ineq_entropic s hh' A B C D Z) hh
+
+/-- **Matúš's first infinite non-Shannon family on `Γ*_n`** ([DoughertyFreilingZeger2011],
+Section IX, eq. (80), p. 20, quoting [Matus2007], Corollary 3, formula (4), under
+`(A, B, C, D)_DFZ = (C, D, A, B)`): for every `s : ℕ`, every `h ∈ EntropicRegion n`, and any four
+subsets `A, B, C, D`, `0 ≤ matusFirstExpr s h A B C D`. Obtained as the `Z = A` specialization of
+`matusFive_ineq_entropic`. At `s = 2` this matches eq. (37) (Section V, p. 8) and eq. (82)
+(Section IX, p. 21) of [DoughertyFreilingZeger2011]. -/
+theorem matusFirst_ineq_entropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
+    (hh : h ∈ EntropicRegion n) (A B C D : Finset (Fin n)) :
+    0 ≤ matusFirstExpr s h A B C D := by
+  rw [← matusFiveExpr_eq_matusFirst]
+  exact matusFive_ineq_entropic s hh C D A B A
+
+/-- **Matúš's first infinite non-Shannon family on `closure (Γ*_n)`**
+([DoughertyFreilingZeger2011], Section IX, eq. (80), p. 20): every `h ∈ AlmostEntropicCone n`
+satisfies `0 ≤ matusFirstExpr s h A B C D` for all `s : ℕ`. -/
+theorem matusFirst_ineq_almostEntropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) → ℝ}
+    (hh : h ∈ AlmostEntropicCone n) (A B C D : Finset (Fin n)) :
+    0 ≤ matusFirstExpr s h A B C D := by
+  rw [← matusFiveExpr_eq_matusFirst]
+  exact matusFive_ineq_almostEntropic s hh C D A B A
 
 /-- **Matúš's second infinite non-Shannon family on `Γ*_n`** ([DoughertyFreilingZeger2011],
 Section IX, eq. (81), p. 21, quoting [Matus2007], under `(A, B, C, D)_DFZ = (C, D, A, B)`): for
