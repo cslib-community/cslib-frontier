@@ -69,6 +69,8 @@ packagings/witnesses (not registered theorem endpoints of [BonehShoup2023]):
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNative_sufCma_succWithin_iff_eufCma_succWithin`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeGame_sufCma_succWithin_iff_eufCma`:
   concrete SUF-CMA / EUF-CMA equivalences over arbitrary `{Within}`.
+* `Cslib.Crypto.PairingGroupFamily.succProbability_blsTypedROMScheme_banked_le`: concrete
+  pointwise banked Coron co-CDH bound for `BLSTypedProbForger`.
 * `Cslib.Crypto.PairingGroupFamily.blsTypedEufCma_succWithin_of_coCdh_reduction_within`,
   `Cslib.Crypto.PairingGroupFamily.blsTypedSufCma_succWithin_of_coCdh_reduction_within`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeEufCma_succWithin_of_typed_reduction_within`,
@@ -242,14 +244,17 @@ private theorem eval_toBankedCoCDHAdversary_eq (P : PairingGroupFamily) (d : P.G
   rw [hsamp]
   rfl
 
-private theorem succProbability_blsTypedROMScheme_banked_le (P : PairingGroupFamily)
+/-- Concrete general-`Qs` banked Coron co-CDH bound for `BLSTypedProbForger`: delegates to
+`PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le` via `F.toForger` and
+`eval_toBankedCoCDHAdversary_eq`. -/
+theorem succProbability_blsTypedROMScheme_banked_le (P : PairingGroupFamily)
     (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] (F : BLSTypedProbForger P) (n : ℕ)
     (hcb : (F.toForger n d).CallBounded (F.Qs n) (F.Qro n)) :
     let _ : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
-    eufCmaGame (P.blsTypedROMScheme d) (F.toForger n d) true ≤
-      ((((68 : ℝ≥0) / 25) * ((F.Qs n : ℝ≥0) + 1) : ℝ≥0) : ℝ≥0∞) *
-        (ProbComp.eval (coCdhExperiment (P.G₀.order d) (P.G₀.generator d)
-          (P.G₁.generator d) (F.toBankedCoCDHAdversary n d))) true := by
+    Game.succProbability (eufCmaGame (P.blsTypedROMScheme d) (F.toForger n d)) ≤
+      ((68 : ℝ≥0) / 25) * ((F.Qs n : ℝ≥0) + 1) *
+        Game.succProbability (ProbComp.eval (coCdhExperiment (P.G₀.order d) (P.G₀.generator d)
+          (P.G₁.generator d) (F.toBankedCoCDHAdversary n d))) := by
   let _ : NeZero (P.G₀.order d) := ⟨(P.G₀.prime_order d).ne_zero⟩
   have hcoEq : ProbComp.eval (coCdhExperiment (P.G₀.order d) (P.G₀.generator d)
       (P.G₁.generator d) (F.toBankedCoCDHAdversary n d)) =
@@ -264,17 +269,9 @@ private theorem succProbability_blsTypedROMScheme_banked_le (P : PairingGroupFam
       eval_toBankedCoCDHAdversary_eq, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
   have hcoron := P.succProbability_eufCmaGame_blsTypedROMScheme_le d (F.toForger n d) hcb
   rw [← hcoEq] at hcoron
-  have hnn : Game.succProbability (eufCmaGame (P.blsTypedROMScheme d) (F.toForger n d)) ≤
-      ((68 : ℝ≥0) / 25) * ((F.Qs n : ℝ≥0) + 1) *
-        Game.succProbability (ProbComp.eval (coCdhExperiment (P.G₀.order d)
-          (P.G₀.generator d) (P.G₁.generator d) (F.toBankedCoCDHAdversary n d))) := by
-    rw [← NNReal.coe_le_coe]
-    simpa only [NNReal.coe_mul, NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast,
-      NNReal.coe_ofNat, NNReal.coe_one, show (68 : ℝ) / 25 = 2.72 by norm_num] using hcoron
-  have hcoe := ENNReal.coe_le_coe.mpr hnn
-  rw [ENNReal.coe_mul, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
-    Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hcoe
-  exact hcoe
+  rw [← NNReal.coe_le_coe]
+  simpa only [NNReal.coe_mul, NNReal.coe_div, NNReal.coe_add, NNReal.coe_natCast,
+    NNReal.coe_ofNat, NNReal.coe_one, show (68 : ℝ) / 25 = 2.72 by norm_num] using hcoron
 
 /-- Conditional concrete reduction step (not the cited [BonehShoup2023], Theorem 15.1 security
 theorem; see #4088, #5285, #5293): wraps `succProbability_eufCmaGame_blsTypedROMScheme_le` through
@@ -312,7 +309,11 @@ theorem blsTypedEufCma_succWithin_of_coCdh_reduction_within {P : PairingGroupFam
         Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)]
       change (P.blsTypedEufCmaGame setup (fun m d => F.toForger m d) n) true ≤ _
       refine PMF.bind_apply_le_mul_bind_apply_on_support (setup n) fun d hd => ?_
-      refine (succProbability_blsTypedROMScheme_banked_le P d F n (hcb d hd)).trans ?_
+      have hle := ENNReal.coe_le_coe.mpr
+        (succProbability_blsTypedROMScheme_banked_le P d F n (hcb d hd))
+      rw [ENNReal.coe_mul, Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _),
+        Game.succProbability, ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)] at hle
+      refine hle.trans ?_
       gcongr
 
 /-- Conditional concrete reduction step (not the cited [BonehShoup2023], Theorem 15.1 security
