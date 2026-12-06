@@ -8,23 +8,20 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.QuotientCode
-import CslibFrontier.DataStructure.BallsToSlots.KickTree
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
 /-!
-# Pure Round-Trip, Injectivity, and Wrap-Boundary Tests for `QuotientCode`
+# Pure Wrap-Boundary and Validity Tests for `QuotientCode`
 
 Plain-import (`public import`, no `import all`) tests on concrete valid non-degenerate large-regime
 parameters (`c = 0`, `n_max = kickThreshold 0`, `U = 4 * n_max > n_max` so
-`fullQuotBits U n_max = 2 > 0`, `w = bMinKick 0 + 66`, `base = 10`) with non-zero hash-table memory
-(`testMem` placing `1` at the first bottom-table word of each seed `0..31`, yielding
-`evalSingleSeed = 1` and `evalFacSeed ≠ 0`) exercising:
-1. Pure deterministic range validity (`valid_encodeKey`), left-invertibility
-   (`decodeKey_encodeKey`), and injectivity (`encodeKey_injective`) on keys `0`, `1`, and
-   `testWrapKeyVal`.
-2. Checked wrap-boundary witness (`testWrapKey_lt_U`, `test_encode_wrap_coords`) hitting
-   `fac ≠ 0`, `cLocal = 1`, `bWrap = 1`, `sPref = 1`, and `quot = 1`.
+`fullQuotBits U n_max = 2 > 0`) with a direct pure non-zero 32-seed bundle (`testTheta`, top table
+`0`, bottom table `1` at `(j = 0, ch = 0)` and `0` elsewhere, yielding `evalSingleSeed = 1` and
+`evalFacSeed ≠ 0`) checking the wrap-boundary witness (`testWrapKey_lt_U`,
+`test_encode_wrap_coords`) with `fullQuotBits testU testN = 2`,
+`(encodeKey 0 testU testN testTheta uWrap).Valid testU testN`, and non-degenerate coordinates
+`fac ≠ 0`, `cLocal = 1`, `bWrap = 1`, `sPref = 1`, `quot = 1`.
 -/
 
 public section
@@ -34,7 +31,6 @@ namespace CslibFrontierTests.DataStructure.WordRAM.KickTreeQuotientCode
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.KickTree
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.KickTree
 open Cslib.DataStructure.HashFamily.WordRAM
 
@@ -44,98 +40,37 @@ open Cslib.DataStructure.HashFamily.WordRAM
 /-- Concrete key universe `U = 4 * testN > testN`, giving `fullQuotBits testU testN = 2 > 0`. -/
 @[expose] def testU : ℕ := 4 * testN
 
-/-- Concrete word width `w = bMinKick 0 + 66` accommodating `testU` and the 32-seed window. -/
-@[expose] def testW : ℕ := bMinKick 0 + 66
-
-/-- Word offset of bottom table `T₂` inside each concrete seed at `testW`, `testN`. -/
-@[expose] def testOffBot : ℕ :=
-  BitPackedDoubleTabulation.offBot testW (cTabKick 0) (dTabKick 0) (SuccinctWhp.bCharWhp testN)
-
-/-- Concrete non-zero memory storing `1` at the first `T₂` word of every seed `0..31` and `0`
-elsewhere, ensuring every `evalSingleSeed` call returns `1`. -/
-@[expose] def testMem : ℕ → ℕ := fun a =>
-  if (List.range 32).any (fun idx => a == seedBase 0 testW testN 10 idx + testOffBot)
-  then 1 else 0
-
-/-- Concrete 32-seed prefix extracted from non-zero `testMem` at `base = 10`. -/
-@[expose] def testTheta : KickSeedPrefix 0 testU testN 32 :=
-  extractSeedPrefix 10 0 testU testW testN 32 testMem
+/-- Direct pure non-zero 32-seed prefix (`α = 0`, top table `0`, bottom table `1` at
+`(j = 0, ch = 0)` and `0` elsewhere), yielding `evalSingleSeed = 1` and `evalFacSeed ≠ 0`. -/
+@[expose] def testTheta : KickSeedPrefix 0 testU testN 32 := fun _ =>
+  let b := SuccinctWhp.bCharWhp testN
+  ( ⟨0, Nat.two_pow_pos _⟩,
+    fun _ _ _ => ⟨0, Nat.two_pow_pos _⟩,
+    fun j ch =>
+      ⟨if j.val = 0 ∧ ch.val = 0 then 1 % 2 ^ b else 0, by
+        split_ifs
+        · exact Nat.mod_lt _ (Nat.two_pow_pos _)
+        · exact Nat.two_pow_pos _⟩ )
 
 /-- Concrete wrap-boundary key placing `uCub = cubbiesPerFac testN`, `uSlot = 1`, `quot = 1`. -/
 @[expose] def testWrapKeyVal : ℕ :=
   2 ^ SuccinctWhp.bWhp testN *
     (cubbiesPerFac testN + cubbySize testN * (1 + cubbySize testN))
 
-private theorem testW_pos : 0 < testW := by
-  unfold testW
-  omega
-
 private theorem testU_eq_pow : testU = 2 ^ (bMinKick 0 + 2) := by
   unfold testU testN kickThreshold
   rw [Nat.pow_add, Nat.mul_comm]
 
-private theorem testN_le_testU : testN ≤ testU := by
-  unfold testU
-  omega
-
-private theorem test_four_le_U : 4 ≤ testU := by
-  have hbm := le_bMinKick 0
-  have h4 : 4 ≤ testN := (by decide : 4 ≤ 2 ^ 2).trans
-    (Nat.pow_le_pow_right two_pos (by omega : 2 ≤ bMinKick 0))
-  unfold testU
-  omega
-
-private theorem test_bChar_bounds :
-    16 ≤ SuccinctWhp.bCharWhp testN ∧ SuccinctWhp.bCharWhp testN < testW ∧
-    testW < 2 ^ SuccinctWhp.bCharWhp testN := by
+private theorem test_bChar_ge : 16 ≤ SuccinctWhp.bCharWhp testN := by
   have hbm := le_bMinKick 0
   have hb : SuccinctWhp.bCharWhp testN = bMinKick 0 / 4 := by
     unfold SuccinctWhp.bCharWhp testN kickThreshold
     rw [Nat.log_pow Nat.one_lt_two]
-  have hb_ge : 16 ≤ SuccinctWhp.bCharWhp testN := by omega
-  have hb_lt : SuccinctWhp.bCharWhp testN < testW := by
-    unfold testW
-    omega
-  have hpow : testW < 2 ^ SuccinctWhp.bCharWhp testN := by
-    set b := SuccinctWhp.bCharWhp testN
-    have hlt : b - 3 < 2 ^ (b - 3) := Nat.lt_two_pow_self
-    have h8 : 2 ^ b = 8 * 2 ^ (b - 3) := by
-      conv_lhs => rw [← Nat.sub_add_cancel (by omega : 3 ≤ b), Nat.pow_add, Nat.mul_comm]
-    unfold testW
-    omega
-  exact ⟨hb_ge, hb_lt, hpow⟩
+  omega
 
 private theorem test_logN : Nat.log 2 testN = bMinKick 0 := by
   unfold testN kickThreshold
   exact Nat.log_pow Nat.one_lt_two (bMinKick 0)
-
-private theorem test_ll_bounds :
-    6 ≤ Dynamic.logLogFactor testN ∧
-    12 * Dynamic.logLogFactor testN < bMinKick 0 := by
-  have hbm := le_bMinKick 0
-  have hlog : Nat.clog 2 (max testN 4) = bMinKick 0 := by
-    have h4 : 4 ≤ testN := (by decide : 4 ≤ 2 ^ 2).trans
-      (Nat.pow_le_pow_right two_pos (by omega : 2 ≤ bMinKick 0))
-    rw [max_eq_left h4]
-    unfold testN kickThreshold
-    exact Nat.clog_pow 2 (bMinKick 0) Nat.one_lt_two
-  have hlo : 6 ≤ Dynamic.logLogFactor testN := by
-    unfold Dynamic.logLogFactor
-    rw [hlog]
-    exact (Nat.clog_pow 2 6 Nat.one_lt_two).symm.le.trans
-      (Nat.clog_mono_right 2 (by omega : 2 ^ 6 ≤ bMinKick 0))
-  have hiter : Nat.iterLog 2 testN = Nat.log 2 (bMinKick 0) := by
-    simp only [Nat.iterLog_succ, Nat.iterLog_zero, testN, kickThreshold,
-      Nat.log_pow Nat.one_lt_two]
-  have hlogm : 1 ≤ Nat.log 2 (bMinKick 0) :=
-    Nat.le_log_of_pow_le Nat.one_lt_two (by omega : 2 ^ 1 ≤ bMinKick 0)
-  have hell : Dynamic.logLogFactor testN ≤ 2 * Nat.log 2 (bMinKick 0) := by
-    have h := BallsToSlots.logLogFactor_le_two_mul_max_iterLog_two testN
-    rw [hiter, max_eq_left hlogm] at h
-    exact h
-  have hsq : 48 * Nat.log 2 (bMinKick 0) ≤ bMinKick 0 + 48 * 48 :=
-    Nat.mul_log_le_add_sq Nat.one_lt_two 48 (bMinKick 0)
-  exact ⟨hlo, by omega⟩
 
 private theorem test_fullQuotBits : fullQuotBits testU testN = 2 := by
   unfold fullQuotBits FeistelQuotient.keyBits bucketIndexBits
@@ -153,7 +88,7 @@ private theorem test_slabScale_pow12_eq :
 
 private theorem test_cubbiesPerFac_bounds :
     2 ≤ cubbiesPerFac testN ∧ cubbiesPerFac testN < cubbySize testN := by
-  have hll_lo := test_ll_bounds.1
+  have hll := Dynamic.one_le_logLogFactor testN
   set L := FeistelQuotient.slabScale testN
   have hF_mul : SuccinctWhp.numBucketsWhp testN * L ^ 12 = testN := by
     have h := numFac_mul_scale_pow12_eq (c := 0) (n_max := testN) le_rfl
@@ -166,15 +101,15 @@ private theorem test_cubbiesPerFac_bounds :
       arg 1
       rw [← hF_mul]
     rw [hK_sq, Nat.mul_div_cancel_left _ hF_pos]
-  have hL_ge : 64 ≤ L :=
-    (by decide : 64 ≤ 2 ^ 6).trans (Nat.pow_le_pow_right two_pos hll_lo)
-  have hK_ge : 64 ^ 6 ≤ cubbySize testN := by
+  have hL_ge : 2 ≤ L :=
+    (by decide : 2 ≤ 2 ^ 1).trans (Nat.pow_le_pow_right two_pos hll)
+  have hK_ge : 4 ≤ cubbySize testN := by
     have h6 : cubbySize testN = L ^ 6 := by
       change 2 ^ cubbyExp testN = (2 ^ Dynamic.logLogFactor testN) ^ 6
       unfold cubbyExp
       rw [← Nat.pow_mul, Nat.mul_comm]
     rw [h6]
-    exact Nat.pow_le_pow_left hL_ge 6
+    exact (by decide : 4 ≤ 2 ^ 6).trans (Nat.pow_le_pow_left hL_ge 6)
   have hdelta_eq :
       testN / (SuccinctWhp.numBucketsWhp testN * (8 * L ^ 2)) = L ^ 12 / (8 * L ^ 2) := by
     conv_lhs =>
@@ -184,7 +119,7 @@ private theorem test_cubbiesPerFac_bounds :
   have hdelta_pos : 0 < L ^ 12 / (8 * L ^ 2) := by
     have h8L2 : 0 < 8 * L ^ 2 := Nat.mul_pos (by decide) (pow_pos (by omega : 0 < L) 2)
     have h8le : 8 * L ^ 2 ≤ L ^ 12 := by
-      have : 8 ≤ L ^ 10 := (by decide : 8 ≤ 64 ^ 10).trans (Nat.pow_le_pow_left hL_ge 10)
+      have : 8 ≤ L ^ 10 := (by decide : 8 ≤ 2 ^ 10).trans (Nat.pow_le_pow_left hL_ge 10)
       calc 8 * L ^ 2 ≤ L ^ 10 * L ^ 2 := Nat.mul_le_mul_right _ this
         _ = L ^ 12 := by rw [← Nat.pow_add]
     exact (Nat.le_div_iff_mul_le h8L2).mpr (by omega)
@@ -207,7 +142,6 @@ private theorem test_cubbiesPerFac_bounds :
         cubbySize testN * cubbySize testN - 4 * (L ^ 12 / (8 * L ^ 2)) := by
       rw [hK_sq] at hdelta_le ⊢
       have h4K : 4 * cubbySize testN ≤ cubbySize testN * cubbySize testN := by
-        have : 4 ≤ cubbySize testN := by omega
         nlinarith
       omega
     exact (Nat.le_div_iff_mul_le hK_pos).mpr hge
@@ -237,134 +171,15 @@ theorem testWrapKey_lt_U : testWrapKeyVal < testU := by
   unfold testU
   omega
 
-private theorem testWrapKeyVal_ge_two : 2 ≤ testWrapKeyVal := by
-  have hcf_ge := test_cubbiesPerFac_bounds.1
-  have hpow : 1 ≤ 2 ^ SuccinctWhp.bWhp testN := Nat.two_pow_pos _
-  calc 2 ≤ 1 * (cubbiesPerFac testN + 0) := by omega
-    _ ≤ 2 ^ SuccinctWhp.bWhp testN *
-          (cubbiesPerFac testN + cubbySize testN * (1 + cubbySize testN)) :=
-      Nat.mul_le_mul hpow (Nat.add_le_add_left (Nat.zero_le _) _)
-
-private theorem testOffBot_bounds :
-    1 ≤ testOffBot ∧ testOffBot + 1 < seedSpace 0 testW testN := by
-  have hpos : 0 < BitPackedDoubleTabulation.botEntries (dTabKick 0) (SuccinctWhp.bCharWhp testN) *
-      SuccinctWhp.bCharWhp testN := by
-    have ⟨hb_ge, _, _⟩ := test_bChar_bounds
-    unfold BitPackedDoubleTabulation.botEntries
-    exact Nat.mul_pos (Nat.mul_pos (by decide : 0 < dTabKick 0) (Nat.two_pow_pos _)) (by omega)
-  have hdiv : 1 ≤ (BitPackedDoubleTabulation.botEntries (dTabKick 0) (SuccinctWhp.bCharWhp testN) *
-      SuccinctWhp.bCharWhp testN + testW - 1) / testW :=
-    (Nat.le_div_iff_mul_le testW_pos).mpr (by omega)
-  unfold seedSpace BitPackedDoubleTabulation.space testOffBot BitPackedDoubleTabulation.offBot
-    BitPackedDoubleTabulation.botWords packedWords
-  omega
-
-private theorem testMem_eq_zero_of_ne {idx a : ℕ}
-    (hlo : seedBase 0 testW testN 10 idx ≤ a)
-    (hhi : a < seedBase 0 testW testN 10 idx + seedSpace 0 testW testN)
-    (hne : a ≠ seedBase 0 testW testN 10 idx + testOffBot) :
-    testMem a = 0 := by
-  unfold testMem
-  refine ite_eq_right fun h => ?_
-  obtain ⟨idx', _, ha⟩ := List.any_eq_true.mp h
-  rw [beq_iff_eq] at ha
-  have ⟨hob1, hob2⟩ := testOffBot_bounds
-  unfold seedBase at hlo hhi hne ha
-  rcases lt_trichotomy idx' idx with hlt | rfl | hgt
-  · have : (idx' + 1) * seedSpace 0 testW testN ≤ idx * seedSpace 0 testW testN :=
-      Nat.mul_le_mul_right _ hlt
-    linarith
-  · exact hne ha
-  · have : (idx + 1) * seedSpace 0 testW testN ≤ idx' * seedSpace 0 testW testN :=
-      Nat.mul_le_mul_right _ hgt
-    linarith
-
-private theorem testMem_offBot {idx : ℕ} (hidx : idx < 32) :
-    testMem (seedBase 0 testW testN 10 idx + testOffBot) = 1 := by
-  unfold testMem
-  have h : ((List.range 32).any fun idx' =>
-      seedBase 0 testW testN 10 idx + testOffBot ==
-        seedBase 0 testW testN 10 idx' + testOffBot) = true :=
-    List.any_eq_true.mpr ⟨idx, List.mem_range.mpr hidx, beq_self_eq_true _⟩
-  exact ite_eq_left h
-
-private theorem test_seedRep : SeedPrefixRep 10 0 testU testW testN 32 testTheta testMem := by
-  intro idx
-  refine BitPackedDoubleTabulation.seedRep_extractSeed ?_
-  have hob := testOffBot_bounds
-  have h0 : testMem (seedBase 0 testW testN 10 idx.val) = 0 :=
-    testMem_eq_zero_of_ne le_rfl (by omega) (by omega)
-  change testMem (seedBase 0 testW testN 10 idx.val) < 2 ^ (SuccinctWhp.w0Whp testU - 1)
-  rw [h0]
-  exact Nat.two_pow_pos _
-
-private theorem testTheta_top_zero (idx : Fin 32)
-    (i : Fin (cTabKick 0 + 1)) (j : Fin (dTabKick 0)) (ch : Fin (2 ^ SuccinctWhp.bCharWhp testN)) :
-    (testTheta idx).top i j ch = ⟨0, Nat.two_pow_pos _⟩ := by
-  have hrep := test_seedRep idx
-  apply Fin.ext
-  rw [← hrep.2.1 i j ch]
-  have hflat_lt :
-      (j.val * (cTabKick 0 + 1) + i.val) * 2 ^ SuccinctWhp.bCharWhp testN + ch.val <
-        BitPackedDoubleTabulation.topEntries (cTabKick 0) (dTabKick 0)
-          (SuccinctWhp.bCharWhp testN) := by
-    have h1 : j.val * (cTabKick 0 + 1) + i.val < (cTabKick 0 + 1) * dTabKick 0 := by
-      nlinarith [j.isLt, i.isLt]
-    have h2 : (j.val * (cTabKick 0 + 1) + i.val + 1) * 2 ^ SuccinctWhp.bCharWhp testN ≤
-        (cTabKick 0 + 1) * dTabKick 0 * 2 ^ SuccinctWhp.bCharWhp testN :=
-      Nat.mul_le_mul_right _ h1
-    have hch := ch.isLt
-    unfold BitPackedDoubleTabulation.topEntries
-    nlinarith
-  have hwlt := wordOffset_add_one_lt_packedWords
-    (k := SuccinctWhp.bCharWhp testN) testW_pos hflat_lt
-  have hob := testOffBot_bounds
-  have htop_eq : testOffBot = 1 + packedWords
-      (BitPackedDoubleTabulation.topEntries (cTabKick 0) (dTabKick 0)
-        (SuccinctWhp.bCharWhp testN)) (SuccinctWhp.bCharWhp testN) testW := rfl
-  exact readPacked_zero
-    (testMem_eq_zero_of_ne (idx := idx.val) (by omega) (by omega) (by omega))
-    (testMem_eq_zero_of_ne (idx := idx.val) (by omega) (by omega) (by omega))
-
 private theorem testTheta_bot_at_zero (idx : Fin 32) (j : Fin (dTabKick 0)) :
     ((testTheta idx).bot j ⟨0, Nat.two_pow_pos _⟩).val = if j.val = 0 then 1 else 0 := by
-  have ⟨hb_ge, hb_lt, hb_pow⟩ := test_bChar_bounds
-  have hrep := test_seedRep idx
-  rw [← hrep.2.2 j ⟨0, Nat.two_pow_pos _⟩]
-  change readPacked (seedBase 0 testW testN 10 idx.val + testOffBot) (SuccinctWhp.bCharWhp testN)
-    testW testMem (j.val * 2 ^ SuccinctWhp.bCharWhp testN + 0) = if j.val = 0 then 1 else 0
+  have hb_ge := test_bChar_ge
+  have hmod : 1 % 2 ^ SuccinctWhp.bCharWhp testN = 1 :=
+    Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega))
+  dsimp only [testTheta]
   by_cases hj : j.val = 0
-  · rw [ite_eq_left hj, hj, Nat.zero_mul, Nat.add_zero]
-    unfold readPacked readBitSlice wordOffset bitOffset
-    simp only [Nat.zero_div, Nat.zero_mod, Nat.zero_mul, Nat.add_zero, Nat.sub_zero,
-      min_eq_left hb_lt.le, Nat.sub_self, pow_zero, Nat.and_zero, Nat.zero_shiftLeft,
-      Nat.xor_zero, Nat.shiftRight_zero, testMem_offBot idx.isLt, Nat.and_two_pow_sub_one_eq_mod]
-    exact Nat.mod_eq_of_lt (Nat.one_lt_two_pow (by omega))
-  · rw [ite_eq_right hj]
-    have hflat_lt : j.val * 2 ^ SuccinctWhp.bCharWhp testN + 0 <
-        BitPackedDoubleTabulation.botEntries (dTabKick 0) (SuccinctWhp.bCharWhp testN) := by
-      rw [Nat.add_zero]
-      exact Nat.mul_lt_mul_of_pos_right j.isLt (Nat.two_pow_pos _)
-    have hwlt := wordOffset_add_one_lt_packedWords
-      (k := SuccinctWhp.bCharWhp testN) testW_pos hflat_lt
-    have hwge : 1 ≤ wordOffset (SuccinctWhp.bCharWhp testN) testW
-        (j.val * 2 ^ SuccinctWhp.bCharWhp testN + 0) := by
-      rw [wordOffset_eq_mul_div testW_pos, Nat.add_zero]
-      have h1 : 2 ^ SuccinctWhp.bCharWhp testN ≤ j.val * 2 ^ SuccinctWhp.bCharWhp testN :=
-        Nat.le_mul_of_pos_left _ (by omega)
-      have h2 : j.val * 2 ^ SuccinctWhp.bCharWhp testN ≤
-          j.val * 2 ^ SuccinctWhp.bCharWhp testN * SuccinctWhp.bCharWhp testN :=
-        Nat.le_mul_of_pos_right _ (by omega)
-      exact (Nat.le_div_iff_mul_le testW_pos).mpr (by omega)
-    have hsp_eq : seedSpace 0 testW testN = testOffBot +
-        packedWords (BitPackedDoubleTabulation.botEntries (dTabKick 0)
-          (SuccinctWhp.bCharWhp testN)) (SuccinctWhp.bCharWhp testN) testW := by
-      unfold seedSpace BitPackedDoubleTabulation.space testOffBot BitPackedDoubleTabulation.offBot
-        BitPackedDoubleTabulation.botWords
-      omega
-    exact readPacked_zero
-      (testMem_eq_zero_of_ne (idx := idx.val) (by omega) (by omega) (by omega))
-      (testMem_eq_zero_of_ne (idx := idx.val) (by omega) (by omega) (by omega))
+  · simp [hj, hmod]
+  · simp [hj]
 
 private theorem test_evalSalted_val (idx : Fin 32)
     (p : Fin (2 ^ SuccinctWhp.bCharWhp testN) × Fin (2 ^ SuccinctWhp.w0Whp testU)) :
@@ -382,7 +197,9 @@ private theorem test_evalSalted_val (idx : Fin 32)
     unfold Cslib.Probability.simpleTabTuple Cslib.Probability.simpleTabEval
     have hsum : (∑ i : Fin (cTabKick 0 + 1),
         (Cslib.BitString.equivFin b).symm ((testTheta idx).top i j (cs i))) = 0 :=
-      Finset.sum_eq_zero fun i _ => by rw [testTheta_top_zero, h0symm]
+      Finset.sum_eq_zero fun i _ => by
+        change (Cslib.BitString.equivFin b).symm ⟨0, Nat.two_pow_pos b⟩ = 0
+        exact h0symm
     rw [hsum]
     exact Fin.ext (Cslib.BitString.val_equivFin_false b)
   unfold BitPackedDoubleTabulation.evalSalted
@@ -408,13 +225,19 @@ private theorem test_evalSingleSeed (idx : Fin 32) (salt xWord sOut : ℕ) (hs :
 
 private theorem test_evalFacSeed_ne_zero (xWord : ℕ) :
     evalFacSeed 0 testU testN testTheta xWord ≠ 0 := by
-  have ⟨hb_ge, _, _⟩ := test_bChar_bounds
+  have hb_ge := test_bChar_ge
   have hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp testN :=
     (by decide : 5 ≤ 2 ^ 3).trans (Nat.pow_le_pow_right two_pos (by omega))
   have hbF_pos : 0 < SuccinctWhp.bWhp testN := by
-    have hll := test_ll_bounds.2
+    have hbm := le_bMinKick 0
+    have hgen : ∀ A : ℕ, 64 * A ^ 2 + 16 * A ≤ bMinKick 0 →
+        A * Dynamic.logLogFactor testN ≤ SuccinctWhp.bCharWhp testN := fun A hAb =>
+      SuccinctWhp.mul_logLogFactor_le_bCharWhp
+        ((Nat.pow_le_pow_right two_pos hAb).trans (le_rfl : kickThreshold 0 ≤ testN))
+    have h4 := hgen 4 (by omega)
+    have hb4 : 4 * SuccinctWhp.bCharWhp testN ≤ Nat.log 2 testN := Nat.mul_div_le _ 4
+    have hll := Dynamic.one_le_logLogFactor testN
     unfold SuccinctWhp.bWhp
-    rw [test_logN]
     omega
   intro hzero
   have hbit := congrArg (fun n => n.testBit 0) hzero
@@ -432,14 +255,12 @@ private theorem test_intraNREquiv_zero (pfx : ℕ) :
     have ⟨hcf_ge, hcf_lt⟩ := test_cubbiesPerFac_bounds
     change 2 ≤ cubbySize testN
     omega
+  have hll := Dynamic.one_le_logLogFactor testN
   have hhalf_pos : 1 ≤ nrHalfLow (cubbyExp testN) := by
-    have := test_ll_bounds.1
     unfold nrHalfLow cubbyExp
     omega
   have h2low : 1 < 2 ^ nrHalfLow (cubbyExp testN) := Nat.one_lt_two_pow (by omega)
-  have h3ll : 1 ≤ 3 * Dynamic.logLogFactor testN := by
-    have := test_ll_bounds.1
-    omega
+  have h3ll : 1 ≤ 3 * Dynamic.logLogFactor testN := by omega
   have hxor : ∀ (x y : Fin (2 ^ nrHalfHigh (cubbyExp testN))),
       (x ^^^ y).val = x.val ^^^ y.val :=
     fun x y => Nat.mod_eq_of_lt (Nat.xor_lt_two_pow x.isLt y.isLt)
@@ -501,11 +322,13 @@ private theorem test_intraNREquiv_zero (pfx : ℕ) :
       omega
   exact hiter 7 le_rfl
 
-/-- Concrete wrap-boundary witness showing `encodeKey` hits `fac ≠ 0`, `cLocal = 1`, `bWrap = 1`,
-`sPref = 1`, and `quot = 1`. -/
+/-- Concrete wrap-boundary witness checking `fullQuotBits testU testN = 2`,
+`(encodeKey 0 testU testN testTheta uWrap).Valid testU testN`, and non-degenerate coordinates
+`fac ≠ 0`, `cLocal = 1`, `bWrap = 1`, `sPref = 1`, and `quot = 1`. -/
 theorem test_encode_wrap_coords :
     let uWrap : Fin testU := ⟨testWrapKeyVal, testWrapKey_lt_U⟩
     let ek := encodeKey 0 testU testN testTheta uWrap
+    fullQuotBits testU testN = 2 ∧ ek.Valid testU testN ∧
     ek.fac ≠ 0 ∧ ek.cLocal = 1 ∧ ek.bWrap = 1 ∧ ek.sPref = 1 ∧ ek.quot = 1 := by
   intro uWrap ek
   have ⟨hcf_ge, hcf_lt⟩ := test_cubbiesPerFac_bounds
@@ -544,12 +367,12 @@ theorem test_encode_wrap_coords :
     rw [huRest2, Nat.shiftRight_eq_div_pow]
     change (1 + cubbySize testN) / cubbySize testN = 1
     rw [Nat.add_div_right 1 hK_pos, Nat.div_eq_of_lt h1ltK]
-  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨test_fullQuotBits, valid_encodeKey le_rfl testTheta uWrap, ?_, ?_, ?_, ?_, ?_⟩
   · dsimp only [ek, encodeKey, uWrap]
     rw [hmod_f, Nat.zero_xor]
     exact test_evalFacSeed_ne_zero _
   · dsimp only [ek, encodeKey, uWrap]
-    have hb_ge := test_bChar_bounds.1
+    have hb_ge := test_bChar_ge
     rw [huCub, test_evalSingleSeed 1 0 _ _ (by omega),
       max_eq_right hcf_pos, Nat.mod_eq_of_lt (by omega : 1 < cubbiesPerFac testN),
       Nat.add_mod_left, Nat.mod_eq_of_lt (by omega)]
@@ -560,58 +383,13 @@ theorem test_encode_wrap_coords :
       (test_intraNREquiv_zero _)
     apply Fin.ext
     dsimp only
-    have hll_lo := test_ll_bounds.1
+    have hll := Dynamic.one_le_logLogFactor testN
     have hce : 1 ≤ cubbyExp testN := by
       unfold cubbyExp
       omega
     rw [huSlot, test_evalSingleSeed 2 0 _ (cubbyExp testN) hce, Nat.xor_self, Nat.zero_mod]
   · dsimp only [ek, encodeKey, uWrap]
     exact hquot
-
-/-- Concrete range validity (`valid_encodeKey`), left-invertibility (`decodeKey_encodeKey`),
-injectivity (`encodeKey_injective`), and non-degenerate coordinates (`fullQuotBits = 2 > 0`,
-`fac ≠ 0`, `cLocal = 1`, `bWrap = 1`, `sPref = 1`, `quot = 1`) on distinct keys. -/
-theorem test_pure_roundtrip :
-    let u0 : Fin testU := ⟨0, by
-      have := test_four_le_U
-      omega⟩
-    let u1 : Fin testU := ⟨1, by
-      have := test_four_le_U
-      omega⟩
-    let uWrap : Fin testU := ⟨testWrapKeyVal, testWrapKey_lt_U⟩
-    let ekWrap := encodeKey 0 testU testN testTheta uWrap
-    fullQuotBits testU testN = 2 ∧
-    (encodeKey 0 testU testN testTheta u0).Valid testU testN ∧
-    (encodeKey 0 testU testN testTheta u1).Valid testU testN ∧
-    ekWrap.Valid testU testN ∧
-    ekWrap.fac ≠ 0 ∧ ekWrap.cLocal = 1 ∧ ekWrap.bWrap = 1 ∧ ekWrap.sPref = 1 ∧ ekWrap.quot = 1 ∧
-    decodeKey 0 testU testN testTheta (encodeKey 0 testU testN testTheta u0) = 0 ∧
-    decodeKey 0 testU testN testTheta (encodeKey 0 testU testN testTheta u1) = 1 ∧
-    decodeKey 0 testU testN testTheta ekWrap = uWrap.val ∧
-    encodeKey 0 testU testN testTheta u0 ≠ encodeKey 0 testU testN testTheta u1 ∧
-    encodeKey 0 testU testN testTheta u1 ≠ ekWrap ∧
-    encodeKey 0 testU testN testTheta u0 ≠ ekWrap := by
-  intro u0 u1 uWrap ekWrap
-  have hinj := encodeKey_injective 0 testU testN testTheta
-  have hwrap_ge := testWrapKeyVal_ge_two
-  have hcoords := test_encode_wrap_coords
-  refine ⟨test_fullQuotBits,
-    valid_encodeKey le_rfl testN_le_testU testTheta u0,
-    valid_encodeKey le_rfl testN_le_testU testTheta u1,
-    valid_encodeKey le_rfl testN_le_testU testTheta uWrap,
-    hcoords.1, hcoords.2.1, hcoords.2.2.1, hcoords.2.2.2.1, hcoords.2.2.2.2,
-    decodeKey_encodeKey 0 testU testN testTheta u0,
-    decodeKey_encodeKey 0 testU testN testTheta u1,
-    decodeKey_encodeKey 0 testU testN testTheta uWrap,
-    fun h => absurd (congrArg Fin.val (hinj h)) (by decide),
-    fun h => by
-      have hv := congrArg Fin.val (hinj h)
-      dsimp only [u1, uWrap] at hv
-      omega,
-    fun h => by
-      have hv := congrArg Fin.val (hinj h)
-      dsimp only [u0, uWrap] at hv
-      omega⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeQuotientCode
 

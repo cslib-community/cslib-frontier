@@ -30,7 +30,7 @@ shift reducing a `SuccinctWhp.bCharWhp n_max`-bit hash modulo `C_f = max 1 (cubb
 alongside the 1-bit wrap flag `bWrap = uCub / C_f`, `Seed 2` pre-whitening mask, and `Seeds 3..23`
 7-block 3-round Feistel intra-cubby Naor–Reingold permutation [NaorReingold1999] over Thorup double
 tabulation [Thorup2013]) is an **original** formalization adaptation for seeded Word-RAM quotienting
-across all key universes `U ≥ n_max`. For every 32-seed prefix bundle `θ`, `encodeKey` is injective
+across all key universes `U`. For every 32-seed prefix bundle `θ`, `encodeKey` is injective
 (`encodeKey_injective`) and left-inverted by `decodeKey` (`decodeKey_encodeKey`);
 `{ek | ek.Valid U n_max}` strictly contains its image because `cubbySize n_max < 2 *
 cubbiesPerFac n_max` above `kickThreshold c`, while the intra-cubby stage `intraNREquiv` is a
@@ -178,8 +178,7 @@ private theorem n_max_lt_two_mul_numFac_pow12 {c n_max : ℕ} (hth : kickThresho
   exact hlt
 
 private theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    (slabScale n_max) ^ 6 / 2 < cubbiesPerFac n_max ∧
-      cubbiesPerFac n_max < 2 ^ (cubbyExp n_max + 1) := by
+    (slabScale n_max) ^ 6 / 2 < cubbiesPerFac n_max := by
   have hFL12 := numFac_mul_scale_pow12_le hth
   have hn_lt := n_max_lt_two_mul_numFac_pow12 hth
   set F := SuccinctWhp.numBucketsWhp n_max
@@ -194,7 +193,6 @@ private theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ 
   have hL12_le_div : L ^ 12 ≤ n_max / F := by
     rw [Nat.le_div_iff_mul_le hF_pos, Nat.mul_comm]
     exact hFL12
-  have hdiv_lt : n_max / F < 2 * L ^ 12 := (Nat.div_lt_iff_lt_mul hF_pos).mpr (by linarith)
   have hdelta_ub : 4 * (n_max / (F * (8 * L ^ 2))) ≤ L ^ 11 + 4 := by
     have hmul : n_max < (2 * L ^ 10 / 8 + 1) * (F * (8 * L ^ 2)) := by
       have h8 : 2 * L ^ 10 < (2 * L ^ 10 / 8 + 1) * 8 := by omega
@@ -206,36 +204,22 @@ private theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ 
     have hdiv' := (Nat.div_lt_iff_lt_mul (by positivity : 0 < F * (8 * L ^ 2))).mpr hmul
     have hL10_11 : L ^ 10 ≤ L ^ 11 := Nat.pow_le_pow_right (by omega) (by decide)
     omega
-  refine ⟨?_, ?_⟩
-  · unfold cubbiesPerFac
-    dsimp only
-    rw [cubbySize_eq_slabScale_pow]
-    have h2L11 : L ^ 11 + 4 ≤ 2 * L ^ 11 := by
-      have : 4 ≤ L ^ 11 := (by decide : 4 ≤ 2 ^ 11).trans (Nat.pow_le_pow_left hL2 11)
-      omega
-    have hdiv_lo : L ^ 6 - 2 * L ^ 5 ≤ (L ^ 12 - 2 * L ^ 11) / L ^ 6 := by
-      rw [Nat.le_div_iff_mul_le (by positivity), Nat.sub_mul]
-      ring_nf
-      exact le_rfl
-    have hle_cf := hdiv_lo.trans (Nat.div_le_div_right (by omega : L ^ 12 - 2 * L ^ 11 ≤
-      n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))))
-    have h4L5 : 4 * L ^ 5 < L ^ 6 :=
-      (Nat.mul_lt_mul_of_pos_right (by omega : 4 < L) (by positivity)).trans_eq (by ring)
-    change L ^ 6 / 2 < (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6
+  unfold cubbiesPerFac
+  dsimp only
+  rw [cubbySize_eq_slabScale_pow]
+  have h2L11 : L ^ 11 + 4 ≤ 2 * L ^ 11 := by
+    have : 4 ≤ L ^ 11 := (by decide : 4 ≤ 2 ^ 11).trans (Nat.pow_le_pow_left hL2 11)
     omega
-  · unfold cubbiesPerFac
-    rw [cubbySize_eq_slabScale_pow]
-    have hcf_lt : (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6 < 2 * L ^ 6 :=
-      Nat.div_lt_of_lt_mul (by
-        calc n_max / F - 4 * (n_max / (F * (8 * L ^ 2))) ≤ n_max / F := Nat.sub_le _ _
-          _ < 2 * L ^ 12 := hdiv_lt
-          _ = L ^ 6 * (2 * L ^ 6) := by ring)
-    calc (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6
-        < 2 * L ^ 6 := hcf_lt
-      _ = 2 * cubbySize n_max := by rw [cubbySize_eq_slabScale_pow]
-      _ = 2 ^ (cubbyExp n_max + 1) := by
-        unfold cubbySize
-        rw [Nat.pow_succ, Nat.mul_comm]
+  have hdiv_lo : L ^ 6 - 2 * L ^ 5 ≤ (L ^ 12 - 2 * L ^ 11) / L ^ 6 := by
+    rw [Nat.le_div_iff_mul_le (by positivity), Nat.sub_mul]
+    ring_nf
+    exact le_rfl
+  have hle_cf := hdiv_lo.trans (Nat.div_le_div_right (by omega : L ^ 12 - 2 * L ^ 11 ≤
+    n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))))
+  have h4L5 : 4 * L ^ 5 < L ^ 6 :=
+    (Nat.mul_lt_mul_of_pos_right (by omega : 4 < L) (by positivity)).trans_eq (by ring)
+  change L ^ 6 / 2 < (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6
+  omega
 
 /-- Pure evaluation of seed `idx : Fin 32` at `(salt, xWord)` masked to `sOut` bits. -/
 @[expose] def evalSingleSeed (c U n_max : ℕ) (idx : Fin 32)
@@ -361,7 +345,7 @@ private theorem mod_shift_recover {u r C : ℕ} (hr : r < C) :
   linarith
 
 private theorem quot_lt_fullQuotBits {c U n_max uVal : ℕ} (hth : kickThreshold c ≤ n_max)
-    (hnU : n_max ≤ U) (hu : uVal < 2 ^ keyBits U) :
+    (hu : uVal < 2 ^ keyBits U) :
     ((uVal >>> SuccinctWhp.bWhp n_max) >>> cubbyExp n_max) >>> cubbyExp n_max <
       2 ^ fullQuotBits U n_max := by
   have h := mul_logLogFactor_le_bCharWhp hth
@@ -371,22 +355,25 @@ private theorem quot_lt_fullQuotBits {c U n_max uVal : ℕ} (hth : kickThreshold
     omega
   rw [Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow, Nat.shiftRight_eq_div_pow,
     Nat.div_div_eq_div_mul, Nat.div_div_eq_div_mul, ← Nat.pow_add, ← Nat.pow_add, hadd_m]
-  have ha_eq := bucketIndexBits_add_fullQuotBits hnU
-  rw [← ha_eq, Nat.pow_add] at hu
-  exact Nat.div_lt_of_lt_mul hu
+  have hle : keyBits U ≤ bucketIndexBits n_max + fullQuotBits U n_max := by
+    unfold fullQuotBits
+    omega
+  have hu' := (hu.trans_le (Nat.pow_le_pow_right two_pos hle)).trans_eq
+    (Nat.pow_add 2 (bucketIndexBits n_max) (fullQuotBits U n_max))
+  exact Nat.div_lt_of_lt_mul hu'
 
 /-- Every `encodeKey c U n_max θ u` satisfies `EncodedKey.Valid U n_max` whenever
-`kickThreshold c ≤ n_max` and `n_max ≤ U`. -/
-theorem valid_encodeKey {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max) (hnU : n_max ≤ U)
+`kickThreshold c ≤ n_max`. -/
+theorem valid_encodeKey {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
     (encodeKey c U n_max θ u).Valid U n_max := by
-  have hcf_lo := (cubbiesPerFac_bounds hth).1
+  have hcf_lo := cubbiesPerFac_bounds hth
   have hcf_pos : 0 < cubbiesPerFac n_max := by omega
   have hmax_cf : max 1 (cubbiesPerFac n_max) = cubbiesPerFac n_max := max_eq_right hcf_pos
   have hu_lt_a : u.val < 2 ^ keyBits U := u.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two U)
   unfold EncodedKey.Valid encodeKey
   refine ⟨Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) (evalFacSeed_lt c U n_max θ _),
-    ?_, ?_, (intraNREquiv c U n_max θ _ _).isLt, quot_lt_fullQuotBits hth hnU hu_lt_a⟩
+    ?_, ?_, (intraNREquiv c U n_max θ _ _).isLt, quot_lt_fullQuotBits hth hu_lt_a⟩
   · change _ % max 1 (cubbiesPerFac n_max) < cubbiesPerFac n_max
     rw [hmax_cf]
     exact Nat.mod_lt _ hcf_pos
