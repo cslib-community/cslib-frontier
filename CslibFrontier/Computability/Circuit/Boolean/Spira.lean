@@ -23,7 +23,7 @@ four times the logarithm of the leaf size of any formula for it
 (`Boolean.formulaDepth_le_four_mul_clog`), and some formula for it has at most `2` to the formula
 depth leaves (`Boolean.exists_computes_leafSize_le_two_pow_formulaDepth`).
 
-The proof splits a formula `F` with `L` leaves at a subformula `G` with between `L / 3` and
+The proof splits a formula `F` with `L ≥ 2` leaves at a subformula `G` with between `L / 3` and
 `2 L / 3` leaves (`Formula.exists_split`). Then
 `F ≡ (G ∧ F[G := 1]) ∨ (¬G ∧ F[G := 0])`, where each of the three formulas has at most `2 L / 3`
 leaves and is balanced recursively, at the cost of two AND and OR gates per level. Two facts that

@@ -20,10 +20,11 @@ monotone formula depth of a function is at most four times `⌈log₂ L⌉` for 
 with `L` leaves computing it (`Cslib.Circuits.Monotone.eformulaDepth_le_four_mul_clog`), and lower
 bounds on monotone formula depth give lower bounds on monotone formula size.
 
-The recursion is that of the De Morgan case (`Cslib.Circuits.Formula.split_induction`): split `F`
-at a subformula `G` with between a third and two thirds of the leaves and balance the pieces. The
-pieces are recombined without negation, as `F ≡ F[G := 0] ∨ (G ∧ F[G := 1])`, which holds since
-monotonicity puts `F[G := 0]` below `F[G := 1]`.
+The recursion is that of the De Morgan case (`Cslib.Circuits.Formula.split_induction`): while `F`
+has at least two leaves, split it at a subformula `G` with between a third and two thirds of them
+and balance the pieces. The pieces are recombined without negation, as
+`F ≡ F[G := 0] ∨ (G ∧ F[G := 1])`, which holds since monotonicity puts `F[G := 0]` below
+`F[G := 1]`.
 
 ## Main results
 

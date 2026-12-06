@@ -17,9 +17,9 @@ import Mathlib.Tactic.Ring
 /-!
 # Balanced splits of formulas
 
-Over a basis of fan-in at most two, a formula `F` with `L` leaves has a subformula `G` with between
-`L / 3` and `2 L / 3` leaves, found by walking from the root towards the argument with the most
-leaves (`Cslib.Circuits.Formula.exists_split`) [Spira1971], [Jukna, Chapter 6][Jukna2012].
+Over a basis of fan-in at most two, a formula `F` with `L ≥ 2` leaves has a subformula `G` with
+between `L / 3` and `2 L / 3` leaves, found by walking from the root towards the argument with the
+most leaves (`Cslib.Circuits.Formula.exists_split`) [Spira1971], [Jukna, Chapter 6][Jukna2012].
 Splitting again and again reaches formulas with at most one leaf after `2 ⌈log₂ L⌉` levels
 (`Cslib.Circuits.Formula.split_induction`). This is the recursion that balances formulas, for De
 Morgan formulas (`Cslib.Circuits.Boolean.exists_formula_depthWith_le_four_mul_clog`) and for
@@ -27,8 +27,8 @@ monotone ones (`Cslib.Circuits.Monotone.exists_formula_depthWith_le_four_mul_clo
 
 ## Main results
 
-* `Cslib.Circuits.Formula.exists_split`: a subformula with between a third and two thirds of the
-  leaves, and its context.
+* `Cslib.Circuits.Formula.exists_split`: for `L ≥ 2`, a formula with more than `2 L / 3` leaves
+  has a subformula with more than `L / 3` and at most `2 L / 3` of them, with its context.
 * `Cslib.Circuits.Formula.split_induction`: induction along these splits, `2 ⌈log₂ L⌉` levels deep.
 
 ## References
