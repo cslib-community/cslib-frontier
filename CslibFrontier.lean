@@ -4191,6 +4191,7 @@ public import CslibFrontier.Crypto.Computational.PointchevalSandersSig
 public import CslibFrontier.Computability.Communication.Lifting.DenseDiscrepancy
 public import CslibFrontier.DataStructure.FusionTree.Correction
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.Join
+public import CslibFrontier.Crypto.Protocols.PIR.CoalitionConcrete
 public import CslibFrontier.Foundations.BooleanAnalysis.OddForm
 public import CslibFrontier.Computability.Complexity.Classes.P
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Derandomization.Generator
