@@ -41,7 +41,8 @@ register_result "nof-bns-chung-criterion" where
     Cslib.Communication.NOF.Protocol.le_four_pow_pred_mul_of_ecomplexityFun_gip_le,
     Cslib.Communication.NOF.PublicCoin.lt_four_pow_pred_mul_of_ecomplexityFun_gip_le
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at     cb111ce5d678ce820c1b69a6cafc189a2fdb2e7a against Raz preprint (SHA-256     75a6889ba98f655ec7bf693e8833bf85b1a0c6a28dbea7818f9bf3112a1051eb, §§1–3, §6 pp. 1–8)     and Jukna draft bool-V7.pdf (SHA-256 c8eef126..., §§5.5–5.7 pp. 142–147):     https://github.com/cslib-community/cslib-frontier/pull/11444#pullrequestreview-6209441605"
   scope := "Raz (2000) Theorem 3.2 (§3, p. 4; Jukna 2012 §5.5 Theorem 5.12, p. 142) proves \
     Disc(f)^(2^k) ≤ E(f) for the uniform distribution over X₁ × ... × Xₖ, and Raz Theorem 3.1 \
     (§3, p. 4, via Lemma 2.1) derives C_{1/2 - ε}(f) = Ω(2^(-k) log₂(1 / E(f)) + log₂ ε) for \
@@ -56,9 +57,13 @@ register_result "nof-bns-chung-criterion" where
     Protocol.log_bound_of_anchorCubeExpectation_le); (2) discrepancy_pi_pow_pred_le, \
     PublicCoin.pow_two_mul_le_anchorCubeExpectationPMF, and \
     Protocol.one_le_two_pow_mul_anchorCubeExpectationPMF generalize the uniform measure \
-    (PMF.uniformOfFintype) to arbitrary finite product measures PMF.pi ν. Corollaries sharpen \
-    NOF.gip lower bounds to n ≤ 4^(k - 1) * c (deterministic) and n < 4^(k - 1) * (c + 2) \
-    (public-coin error 1/3, [Nonempty ι])."
+    (PMF.uniformOfFintype) to arbitrary finite product measures PMF.pi ν. Lean models shared randomness by a PMF on deterministic ViewProtocol trees with a \
+    depth bound on its support and takes the answer from a public leaf label rather than the \
+    final transmitted bit; any source protocol embeds at its original bit budget, so lower \
+    bounds transfer. Corollaries improve the existing explicit Lean NOF.gip lower bounds by a \
+    factor of two to n ≤ 4^(k - 1) * c (deterministic) and n < 4^(k - 1) * (c + 2) \
+    (public-coin error 1/3, [Nonempty ι]), while Jukna §5.6 Theorem 5.15 states an asymptotic \
+    deterministic bound."
 
 register_result "nof-matrix-multiplication-lower-bound" where
   title := "Raz's Ω(m / 2^k) multiparty NOF communication lower bound for GF(2) matrix \
@@ -89,7 +94,8 @@ register_result "nof-matrix-multiplication-lower-bound" where
     Cslib.Communication.NOF.PublicCoin.pow_le_of_ecomplexityFun_nofMatMul_le,
     Cslib.Communication.NOF.Protocol.log_bound_of_ecomplexityFun_nofMatMul_le
   ]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at     cb111ce5d678ce820c1b69a6cafc189a2fdb2e7a against Raz preprint (SHA-256     75a6889ba98f655ec7bf693e8833bf85b1a0c6a28dbea7818f9bf3112a1051eb, §§1–3, §6 pp. 1–8)     and Jukna draft bool-V7.pdf (SHA-256 c8eef126..., §§5.5–5.7 pp. 142–147):     https://github.com/cslib-community/cslib-frontier/pull/11444#pullrequestreview-6209441605"
   scope := "Raz (2000) §6 (pp. 7–8) defines F(x₁, ..., xₖ) = (x₁ · ... · xₖ)₁,₁ as the \
     upper-left entry of the product of k n×n matrices over GF(2), proves E(f) = p_{k - 1} ≤ \
     (k - 1) 2^(-n) (also Jukna 2012 §5.7 Lemma 5.18, pp. 146–147), and applies Theorem 3.1 \
@@ -98,8 +104,10 @@ register_result "nof-matrix-multiplication-lower-bound" where
     upper-left entry to any fixed entry (i, j : Fin m × Fin m) of k m×m Boolean matrices \
     (i = 0, j = 0 recovers Raz §6), and proves the exact (k - 1)-cube expectation \
     1 - (1 - 2^(-m))^(k - 1) ≤ (k - 1) / 2^m with anchor player 0 (k ≥ 1). \
-    NOF.PublicCoin.ecomplexityFun ε f measures worst-case protocol tree depth over public-coin \
-    distributions with worst-case per-input error probability at most ε (matching Raz §1, p. 2). \
+    NOF.PublicCoin.ecomplexityFun ε f models shared randomness as a PMF on deterministic \
+    ViewProtocol trees with depth bounded on its support, worst-case per-input error at most ε \
+    (matching Raz §1, p. 2), and output read from a public leaf label (embedding source \
+    final-bit protocols at their original cost, so lower bounds transfer). \
     PublicCoin.log_bound_of_ecomplexityFun_nofMatMul_le holds for every k ≥ 2 and every error \
     1/2 - γ (γ > 0, including Raz's ε = 1/4 at γ = 1/4), giving \
     (m - log₂(k - 1)) / 2^(k - 1) - log₂(1 / (2γ)) ≤ c with the sharper 2^(k - 1) denominator. \
