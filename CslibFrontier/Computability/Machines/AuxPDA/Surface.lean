@@ -404,11 +404,40 @@ theorem Realizable.exists_sameHeightRun {M : AuxPDA k Bool StackSym State}
     · exact hj ▸ hp₁Head ▸ hp₁Ge j
     · exact hj ▸ hp₁Stack ▸ hp₂Head ▸ hp₂Ge j
 
-private lemma stackOp_pop_length {s s' : List StackSym}
-    (h : StackOp.pop.apply? s = some s') : s'.length + 1 = s.length := by
-  cases s with
-  | nil => cases h
-  | cons _ _ => exact congrArg (fun l => l.length + 1) (Option.some.inj h).symm
+/-- A concrete step determines its surface transition and exact stack change. -/
+private theorem step_surface_cases {M : AuxPDA k Bool StackSym State}
+    {c c' : Cfg k Bool StackSym State input} (h : M.Step c c') :
+    (c'.stack = c.stack ∧ M.StayStep c.surface c'.surface) ∨
+    (∃ γ, c'.stack = γ :: c.stack ∧ M.PushStep c.surface γ c'.surface) ∨
+    (∃ γ, c.stack = γ :: c'.stack ∧ M.PopStep c.surface γ c'.surface.topSym c'.surface) := by
+  cases hq : c.tapes.state with
+  | none =>
+    obtain rfl := (step_of_halt hq).mp h
+    exact .inl ⟨rfl, .inl ⟨hq, rfl⟩⟩
+  | some q =>
+    rw [Step, hq] at h
+    obtain ⟨act, htr, happly⟩ := h
+    obtain ⟨stack', hstack, rfl⟩ := Action.apply?_eq_some_iff.mp happly
+    cases hop : act.stackOp with
+    | stay =>
+      rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
+      subst stack'
+      exact .inl ⟨rfl, .inr ⟨q, act, hq, htr, hop,
+        surface_apply_eq_applySurfaceTapes act.tape c c.stack⟩⟩
+    | push γ =>
+      rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
+      subst stack'
+      exact .inr (.inl ⟨γ, rfl, q, act, hq, htr, hop,
+        surface_apply_eq_applySurfaceTapes act.tape c (γ :: c.stack)⟩)
+    | pop =>
+      cases hc : c.stack with
+      | nil => simp [hop, hc] at hstack
+      | cons γ rest =>
+        rw [hop, hc, StackOp.apply?_pop_cons, Option.some.injEq] at hstack
+        subst stack'
+        have htop : c.surface.topSym = some γ := congrArg List.head? hc
+        exact .inr (.inr ⟨γ, rfl, htop, q, act, hq, htop ▸ htr, hop,
+          surface_apply_eq_applySurfaceTapes act.tape c rest⟩)
 
 /-- Structural split of any `SameHeightRun` of length `d' + 2`: either it hits the base stack
 height at an interior index `0 < j < p.length`, or it consists of a first `push γ`, an interior
@@ -445,41 +474,34 @@ theorem sameHeightRun_split_ge_two {M : AuxPDA k Bool StackSym State} {d' : ℕ}
       Nat.lt_of_le_of_ne (hge j) (Ne.symm (hmid j hj0 hjlt))
     have h1lt : 1 < p.length + 1 := by omega
     have hstep1 : M.Step p.head (p ⟨1, h1lt⟩) := p.step ⟨0, by omega⟩
-    have h1eq : (p ⟨1, h1lt⟩).stack.length = p.head.stack.length + 1 := by
-      have := hstrict ⟨1, h1lt⟩ Nat.zero_lt_one (by simp; omega)
-      have := Step.stackHeight_le hstep1
-      omega
     obtain ⟨γ, h1stack, hpush⟩ : ∃ γ, (p ⟨1, h1lt⟩).stack = γ :: p.head.stack ∧
         M.PushStep p.head.surface γ (p ⟨1, h1lt⟩).surface := by
-      cases hq : p.head.tapes.state with
-      | none => rw [(step_of_halt hq).mp hstep1] at h1eq; omega
-      | some q =>
-        simp only [Step, hq] at hstep1
-        obtain ⟨act, htr, hact⟩ := hstep1
-        obtain ⟨stack', hstack, h1cfg⟩ := Action.apply?_eq_some_iff.mp hact
-        cases hop : act.stackOp with
-        | stay =>
-          rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
-          subst hstack; simp [h1cfg] at h1eq
-        | pop =>
-          have := stackOp_pop_length (hop ▸ hstack)
-          simp only [h1cfg] at h1eq
-          omega
-        | push γ =>
-          rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
-          subst hstack
-          exact ⟨γ, by simp [h1cfg], ⟨q, act, hq, htr, hop,
-            h1cfg ▸ surface_apply_eq_applySurfaceTapes act.tape p.head (γ :: p.head.stack)⟩⟩
+      have hh := hstrict ⟨1, h1lt⟩ Nat.zero_lt_one (by change 1 < p.length; lia)
+      rcases step_surface_cases hstep1 with ⟨heq, -⟩ | hpush | ⟨_, heq, -⟩
+      · rw [heq] at hh
+        lia
+      · exact hpush
+      · simp only [heq, List.length_cons] at hh
+        lia
+    have h1eq := congrArg List.length h1stack
     have hpenlt : p.length - 1 < p.length + 1 := by omega
     have hstepLast : M.Step (p ⟨p.length - 1, hpenlt⟩) p.last := by
       have hl : p ⟨p.length - 1 + 1, by omega⟩ = p.last :=
         congrArg p (Fin.ext (by simp; omega))
       exact hl ▸ p.step ⟨p.length - 1, by omega⟩
+    obtain ⟨δ, hpenStack', hpop⟩ : ∃ δ,
+        (p ⟨p.length - 1, hpenlt⟩).stack = δ :: p.last.stack ∧
+        M.PopStep (p ⟨p.length - 1, hpenlt⟩).surface δ p.last.surface.topSym p.last.surface := by
+      have hh := hstrict ⟨p.length - 1, hpenlt⟩ (by lia) (by lia)
+      rw [← hlastLen] at hh
+      rcases step_surface_cases hstepLast with ⟨heq, -⟩ | ⟨_, heq, -⟩ | hpop
+      · rw [heq] at hh
+        lia
+      · simp only [heq, List.length_cons] at hh
+        lia
+      · exact hpop
     have hpeneq : (p ⟨p.length - 1, hpenlt⟩).stack.length = p.head.stack.length + 1 := by
-      have hpen : 0 < p.length - 1 ∧ p.length - 1 < p.length := by omega
-      have := hstrict ⟨p.length - 1, hpenlt⟩ hpen.1 hpen.2
-      have := Step.le_stackHeight_add_one hstepLast
-      omega
+      simp only [hpenStack', List.length_cons, hlastLen]
     let pmid : M.RunPath input :=
       ⟨d', fun i => p ⟨i.val + 1, by omega⟩, fun i => p.step ⟨i.val + 1, by omega⟩⟩
     have hmidLast : pmid.last = p ⟨p.length - 1, hpenlt⟩ :=
@@ -494,26 +516,9 @@ theorem sameHeightRun_split_ge_two {M : AuxPDA k Bool StackSym State} {d' : ℕ}
       fun _ ⟨i, hi⟩ => ⟨⟨i.val + 1, by have := i.isLt; dsimp only [pmid] at this; omega⟩, hi⟩,
       h1stack, hpush, fun hpenStack => ?_⟩
     rw [hmidLast] at hpenStack ⊢
-    cases hq : (p ⟨p.length - 1, hpenlt⟩).tapes.state with
-    | none => rw [(step_of_halt hq).mp hstepLast] at hlastLen; omega
-    | some q =>
-      simp only [Step, hq] at hstepLast
-      obtain ⟨act, htr, hact⟩ := hstepLast
-      obtain ⟨stack', hstack, hlastCfg⟩ := Action.apply?_eq_some_iff.mp hact
-      cases hop : act.stackOp with
-      | stay =>
-        rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
-        subst hstack; simp [hlastCfg, hpenStack] at hlastLen
-      | push γ' =>
-        rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
-        subst hstack; simp [hlastCfg, hpenStack] at hlastLen; omega
-      | pop =>
-        rw [hop, hpenStack, StackOp.apply?_pop_cons, Option.some.injEq] at hstack
-        subst hstack
-        have htopPen : (p ⟨p.length - 1, hpenlt⟩).surface.topSym = some γ := by
-          simp [Cfg.surface, Cfg.topSym, hpenStack]
-        exact ⟨by simp [hlastCfg], htopPen, q, act, hq, htopPen ▸ htr, hop,
-          hlastCfg ▸ surface_apply_eq_applySurfaceTapes act.tape _ p.head.stack⟩
+    obtain ⟨hδ, hlastStack⟩ := List.cons.inj (hpenStack'.symm.trans hpenStack)
+    have htop : p.last.surface.topSym = p.head.surface.topSym := congrArg List.head? hlastStack
+    exact ⟨hlastStack, by simpa only [hδ, htop] using hpop⟩
 
 /-- Completeness and stack preservation for concrete same-height non-dipping runs. -/
 private theorem sameHeightRun_stack_and_realizable {M : AuxPDA k Bool StackSym State} (d : ℕ) :
@@ -529,27 +534,12 @@ private theorem sameHeightRun_stack_and_realizable {M : AuxPDA k Bool StackSym S
     | 1 =>
       have hl : p ⟨1, by omega⟩ = p.last := congrArg p (Fin.ext hlen.symm)
       have hstep : M.Step p.head p.last := hl ▸ p.step ⟨0, by omega⟩
-      cases hq : p.head.tapes.state with
-      | none =>
-        rw [(step_of_halt hq).mp hstep]
-        exact ⟨rfl, .stay (.inl ⟨hq, rfl⟩)⟩
-      | some q =>
-        simp only [Step, hq] at hstep
-        obtain ⟨act, htr, hact⟩ := hstep
-        obtain ⟨stack', hstack, hpLast⟩ := Action.apply?_eq_some_iff.mp hact
-        cases hop : act.stackOp with
-        | stay =>
-          rw [hop, StackOp.apply?_stay, Option.some.injEq] at hstack
-          subst hstack
-          exact ⟨by simp [hpLast], .stay (.inr ⟨q, act, hq, htr, hop,
-            hpLast ▸ surface_apply_eq_applySurfaceTapes act.tape p.head p.head.stack⟩)⟩
-        | push γ =>
-          rw [hop, StackOp.apply?_push, Option.some.injEq] at hstack
-          subst hstack; have := hsame.1; simp [hpLast] at this
-        | pop =>
-          have := stackOp_pop_length (hop ▸ hstack)
-          have h1 := hsame.1
-          simp only [hpLast] at h1; omega
+      have hh := hsame.1
+      rcases step_surface_cases hstep with ⟨heq, hstay⟩ | ⟨_, heq, -⟩ | ⟨_, heq, -⟩
+      · exact ⟨heq, .stay hstay⟩
+      · simp [heq] at hh
+      · simp only [heq, List.length_cons] at hh
+        lia
     | d' + 2 =>
       rcases sameHeightRun_split_ge_two p hlen hsame with
         ⟨j, hjpos, hjlt, h1, h2⟩ | ⟨γ, pmid, hmidLen, hmidSame, -, hmidHeadStack, hpush, hpopFn⟩
