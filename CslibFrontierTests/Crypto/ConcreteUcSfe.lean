@@ -16,9 +16,10 @@ import Mathlib.Tactic.NormNum
 Checked finite instantiations exercising
 `CslibFrontier/Crypto/Protocols/UC/SFEConcrete.lean`:
 - `0`-error concrete SFE honest-input privacy on 2-party AND with genuinely corrupted party `0`
-  (`C = {0}`), distinct honest inputs, and agreeing corrupted outputs
-  (`fsfe_corrupt_inputs_indistinguishableWithin`) vs. the `2`-query output-distinguishing break
-  (`not_fsfe_corrupt_inputs_withinQueries` at budget `q = 3 ≥ 2`) when corrupted outputs differ;
+  (`C = {0}`), distinct corrupted and honest inputs, and agreeing corrupted outputs
+  (`fsfe_corrupt_inputs_indistinguishableWithin`) vs. direct `not_of_lt` refutation at budget
+  `q = 3 ≥ 2` via `sfeOutputDistNetProg_isQueryBounded` and
+  `advantage_sfeNetworkGame_outputDist` when corrupted outputs differ;
 - Pre-delivery SFE privacy on 2-party XOR with `C = {0}` and differing outputs, provided
   `.deliver 0` is forbidden (`WithinPreDeliver`), together with a non-vacuity check on
   `WithinPreDeliver`.
@@ -33,9 +34,10 @@ open Cslib Cslib.Crypto Cslib.Crypto.Protocols Cslib.Crypto.Protocols.UC
 open scoped NNReal
 
 /-- Concrete `0`-error SFE privacy on 2-party AND (`fun x _ => and (x 0) (x 1)`) when party `0`
-is corrupted (`C = {0}`) and corrupted outputs agree (`false = false`), vs. `2`-query
-distinguishing break at budget `q = 3` when corrupted outputs differ (`false ≠ true`), plus
-empty-auxiliary agreement with `Game.WithinQueries`. -/
+is corrupted (`C = {0}`) and corrupted outputs agree (`false = false`) even with distinct
+corrupted inputs (`![false, false] 0 ≠ ![true, false] 0`), vs. direct `not_of_lt` distinguishing
+break at budget `q = 3` via `sfeOutputDistNetProg_isQueryBounded` and
+`advantage_sfeNetworkGame_outputDist` when corrupted outputs differ (`false ≠ true`). -/
 private theorem fsfe_and_privacy_and_break_test (z : ℕ → List Bool) (κ : ℕ) :
     let andFn : (Fin 2 → Bool) → Fin 2 → Bool := fun x _ => and (x 0) (x 1)
     let qWithin := fun κ' q' (P : ℕ → List Bool → _) => (P κ' (z κ')).IsQueryBounded q'
@@ -44,7 +46,7 @@ private theorem fsfe_and_privacy_and_break_test (z : ℕ → List Bool) (κ : �
           { inputs := fun i => some (![false, false] i), delivered := fun _ => false,
             aborted := false } z)
         (sfeNetworkGame {0} andFn
-          { inputs := fun i => some (![false, true] i), delivered := fun _ => false,
+          { inputs := fun i => some (![true, false] i), delivered := fun _ => false,
             aborted := false } z)
         qWithin (fun _ _ => 0) ∧
       ¬ Game.IndistinguishableWithin
@@ -60,23 +62,14 @@ private theorem fsfe_and_privacy_and_break_test (z : ℕ → List Bool) (κ : �
     (fun i hi => by
       have hi0 : i = 0 := by simpa using hi
       subst hi0; rfl)
-    (fun i hi => by
-      have hi0 : i = 0 := by simpa using hi
-      subst hi0; rfl)
     (fun _ => false) false z qWithin, ?_⟩
-  exact not_fsfe_corrupt_inputs_withinQueries (by decide : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)))
-    (by decide : andFn ![true, false] 0 ≠ andFn ![true, true] 0) (fun _ => false) z κ
-    (q := 3) (by decide) (by norm_num)
-
-/-- When `z = fun _ => []`, the executed-call query predicate coincides with `Game.WithinQueries`
-definitionally. -/
-private example :
-    (fun κ' q' (P : ℕ → List Bool → ProbOracleComp
-      (netSpec (RoutedNetQ 2 (SFEInput Bool) (SFEBackdoor 2))
-        (RoutedNetR (SFEOutput Bool) (SFEBackdoorReply 2))) Bool) =>
-      (P κ' ((fun _ => ([] : List Bool)) κ')).IsQueryBounded q') =
-      Game.WithinQueries :=
-  rfl
+  refine Game.IndistinguishableWithin.not_of_lt κ 3
+    (sfeOutputDistNetProg 0 (andFn ![true, false] 0))
+    ((sfeOutputDistNetProg_isQueryBounded (n := 2) (In := Bool)
+      0 (andFn ![true, false] 0) κ (z κ)).mono (by decide : 2 ≤ 3)) ?_
+  rw [advantage_sfeNetworkGame_outputDist (by decide : (0 : Fin 2) ∈ ({0} : Finset (Fin 2)))
+    (by decide : andFn ![true, false] 0 ≠ andFn ![true, true] 0)]
+  norm_num
 
 /-- Pre-delivery SFE privacy on 2-party XOR even with `C = {0}` and differing outputs
 `true ≠ false`, provided `.deliver 0` is forbidden (`WithinPreDeliver`), plus non-vacuity of
@@ -89,10 +82,7 @@ private theorem fsfe_xor_predeliver_privacy_test (z : ℕ → List Bool) (κ : �
         (netSpec (RoutedNetQ 2 (SFEInput Bool) (SFEBackdoor 2))
           (RoutedNetR (SFEOutput Bool) (SFEBackdoorReply 2))) Bool :=
       fun _ _ => do
-        let _ ← ProbOracleComp.query
-          (spec := netSpec (RoutedNetQ 2 (SFEInput Bool) (SFEBackdoor 2))
-            (RoutedNetR (SFEOutput Bool) (SFEBackdoorReply 2)))
-          (Sum.inr .query)
+        let _ ← queryNet (.inr .query)
         return false
     preWithin κ 1 pollProg ∧
       ¬ preWithin κ 2 (sfeOutputDistNetProg 0 true) ∧
@@ -106,13 +96,13 @@ private theorem fsfe_xor_predeliver_privacy_test (z : ℕ → List Bool) (κ : �
         preWithin (fun _ _ => 0) := by
   intro xorFn qWithin preWithin pollProg
   refine ⟨⟨?_, ?_⟩, ?_, ?_⟩
-  · dsimp only [qWithin, pollProg]
+  · dsimp only [qWithin, pollProg, queryNet]
     exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-  · dsimp only [pollProg]
+  · dsimp only [pollProg, queryNet]
     exact OracleComp.QueriesSatisfy.bind (ProbOracleComp.QueriesSatisfy.query trivial)
       fun _ => OracleComp.QueriesSatisfy.pure _
   · rintro ⟨_, hq⟩
-    dsimp only [sfeOutputDistNetProg, ProbOracleComp.QueriesSatisfy, ProbOracleComp.query,
+    dsimp only [sfeOutputDistNetProg, queryNet, ProbOracleComp.QueriesSatisfy, ProbOracleComp.query,
       OracleComp.query] at hq
     change OracleComp.QueriesSatisfy _
       (PFunctor.FreeM.liftBind (Sum.inr (Sum.inr (SFEBackdoor.deliver (0 : Fin 2)))) _) at hq

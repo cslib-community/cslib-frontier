@@ -590,7 +590,10 @@ private theorem sfeState_partyOutput_eq_of_equiv {n : ℕ} {In Out : Type}
   · rfl
   · rfl
 
-private theorem eval_runFrom_fsfe_corrupt_invariant {n : ℕ} {In Out α : Type}
+/-- Network-port invariant lifting for `fsfe`: if every admissible query preserves relation `R`
+with identical network replies, then running any `Inv`-satisfying `liftNet program` from
+`R`-related states produces identical output distributions. -/
+theorem eval_runFrom_fsfe_corrupt_invariant {n : ℕ} {In Out α : Type}
     (C : Finset (Fin n)) (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ)
     (Inv : RoutedNetQ n (SFEInput In) (SFEBackdoor n) → Prop)
     (R : SFEState n In → SFEState n In → Prop)
@@ -651,7 +654,7 @@ private theorem eval_runFrom_fsfe_corrupt_invariant {n : ℕ} {In Out α : Type}
 
 /-- A network-port activation of the routed `fsfe f` at a corrupted party returns
 `SFEState.input`. -/
-private theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
+theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ) {i : Fin n} (hi : i ∈ C) (x : SFEInput In)
     (s : SFEState n In) :
     ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inl (i, x)))).run s =
@@ -661,7 +664,7 @@ private theorem corruptRouter_fsfe_handle_inl_run {n : ℕ} {In Out : Type} {C :
   rfl
 
 /-- A backdoor activation of the routed `fsfe f` returns `SFEState.backdoor`. -/
-private theorem corruptRouter_fsfe_handle_inr_run {n : ℕ} {In Out : Type} (C : Finset (Fin n))
+theorem corruptRouter_fsfe_handle_inr_run {n : ℕ} {In Out : Type} (C : Finset (Fin n))
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ) (b : SFEBackdoor n) (s : SFEState n In) :
     ((corruptRouter C ((fsfe f).toProtocol κ C)).handle (.inr (.inr b))).run s =
       pure (.inr (SFEState.backdoor b s).fst, (SFEState.backdoor b s).snd) := by
@@ -684,7 +687,7 @@ private theorem SFEState.backdoor_fst_deliver {n : ℕ} {In : Type} (j : Fin n)
 
 /-- A network-port activation of the routed `fsfe f` from two states returns the same reply and
 `R`-related states whenever the steps `SFEState.input` and `SFEState.backdoor` do. -/
-private theorem fsfe_net_step {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
+theorem fsfe_net_step {n : ℕ} {In Out : Type} {C : Finset (Fin n)}
     (f : (Fin n → In) → (Fin n → Out)) (κ : ℕ)
     (q : RoutedNetQ n (SFEInput In) (SFEBackdoor n)) {s₁ s₂ : SFEState n In}
     (R : SFEState n In → SFEState n In → Prop) (hR : R s₁ s₂)

@@ -25,10 +25,12 @@ party ports).
    `eval_runFrom_fsfe_corrupt_preAllSubmitted_eq`, and `eval_runFrom_fsfe_corrupt_preDeliver_eq`
    to `0`-error concrete games over arbitrary resource predicates `Within`.
 2. **Concrete `2`-query output-distinguishing separation (`= 1` advantage):** defines
-   `sfeOutputDistNetProg` and proves that whenever two honest input vectors induce distinct
-   corrupted-party outputs (`f x₁ iC ≠ f x₂ iC` for `iC ∈ C`), the advantage is `1` and no
-   `Game.IndistinguishableWithin` bound `< 1` holds against programs making `q ≥ 2` queries on the
-   executed call `P κ (z κ)` (coinciding with `Game.WithinQueries` when `z κ = []`).
+   `sfeOutputDistNetProg` and proves its `2`-query bound (`sfeOutputDistNetProg_isQueryBounded`)
+   and exact advantage `1` (`advantage_sfeNetworkGame_outputDist`) whenever two full input vectors
+   induce distinct corrupted-party outputs (`f x₁ iC ≠ f x₂ iC` for `iC ∈ C` before abort);
+   callers refute `Game.IndistinguishableWithin` via `Game.IndistinguishableWithin.not_of_lt` at
+   any query budget `q ≥ 2` on the executed call `P κ (z κ)` (coinciding with `Game.WithinQueries`
+   when `z κ = []`).
 
 ## Main definitions
 
@@ -44,9 +46,10 @@ party ports).
   `Cslib.Crypto.Protocols.UC.fsfe_preAllSubmitted_indistinguishableWithin`,
   `Cslib.Crypto.Protocols.UC.fsfe_preDeliver_indistinguishableWithin`: `0`-error concrete SFE
   honest-input privacy bounds.
-* `Cslib.Crypto.Protocols.UC.advantage_sfeNetworkGame_outputDist`,
-  `Cslib.Crypto.Protocols.UC.not_fsfe_corrupt_inputs_withinQueries`: `2`-query output separation
-  achieving advantage `1` and refuting query-bounded SFE privacy when corrupted outputs differ.
+* `Cslib.Crypto.Protocols.UC.sfeOutputDistNetProg_isQueryBounded`,
+  `Cslib.Crypto.Protocols.UC.advantage_sfeNetworkGame_outputDist`: `2`-query budget certificate
+  and exact advantage `1` separation when corrupted outputs differ (composed by callers with
+  `Game.IndistinguishableWithin.not_of_lt`).
 -/
 
 public section
@@ -103,13 +106,14 @@ theorem fsfe_corrupt_indistinguishableWithin {n : ℕ} {In Out : Type}
   dsimp only [sfeNetworkGame]
   rw [eval_runFrom_fsfe_corrupt_eq C f κ h (P κ (z κ)), Game.advantage_self]
 
-/-- **Concrete honest-input privacy (input-vector form):** two full input vectors `x₁, x₂`
-agreeing on `C` and inducing identical `f`-outputs on `C` achieve `0`-error
-`Game.IndistinguishableWithin` over every `Within`. Hypothesis `hxC` is inherited from
-`eval_runFrom_fsfe_corrupt_inputs_eq` (mathematically redundant once all inputs are `some`). -/
+/-- **Concrete honest-input privacy (full-input form):** two full input vectors `x₁, x₂` whose
+`f`-outputs agree on `C` achieve `0`-error `Game.IndistinguishableWithin` over every `Within`
+without requiring `x₁` and `x₂` themselves to agree on `C` (since every party slot is already
+populated so `.input` activations are no-ops, status exposes only flags, and polls reveal only
+`f`-outputs on `C`). -/
 theorem fsfe_corrupt_inputs_indistinguishableWithin {n : ℕ} {In Out : Type}
     (C : Finset (Fin n)) (f : (Fin n → In) → (Fin n → Out))
-    {x₁ x₂ : Fin n → In} (hxC : ∀ i ∈ C, x₁ i = x₂ i) (hfC : ∀ i ∈ C, f x₁ i = f x₂ i)
+    {x₁ x₂ : Fin n → In} (hfC : ∀ i ∈ C, f x₁ i = f x₂ i)
     (delivered : Fin n → Bool) (aborted : Bool) (z : ℕ → List Bool) {Resource : Type*}
     (Within : ℕ → Resource →
       (ℕ → List Bool → ProbOracleComp
@@ -121,8 +125,29 @@ theorem fsfe_corrupt_inputs_indistinguishableWithin {n : ℕ} {In Out : Type}
       Within (fun _ _ => 0) := by
   intro κ r P _
   dsimp only [sfeNetworkGame]
-  rw [eval_runFrom_fsfe_corrupt_inputs_eq C f κ hxC hfC delivered aborted (P κ (z κ)),
-    Game.advantage_self]
+  let s0₁ : SFEState n In := { inputs := fun i => some (x₁ i), delivered, aborted }
+  let s0₂ : SFEState n In := { inputs := fun i => some (x₂ i), delivered, aborted }
+  have heq := eval_runFrom_fsfe_corrupt_invariant C f κ (fun _ => True)
+    (fun s₁ s₂ => s₁.inputs = (fun i => some (x₁ i)) ∧ s₂.inputs = (fun i => some (x₂ i)) ∧
+      s₁.delivered = s₂.delivered ∧ s₁.aborted = s₂.aborted)
+    (fun q s₁ s₂ _ ⟨hs1, hs2, hdel, hab⟩ => by
+      refine fsfe_net_step f κ q _ ⟨hs1, hs2, hdel, hab⟩ (fun i hi x _ => ?_) (fun b _ => ?_)
+      · cases x with
+        | input val => simp [SFEState.input, hs1, hs2, hdel, hab]
+        | query =>
+          have h1 : s₁.eval? f = some (f x₁) := by simp [SFEState.eval?, hs1]
+          have h2 : s₂.eval? f = some (f x₂) := by simp [SFEState.eval?, hs2]
+          simp [SFEState.input, SFEState.partyOutput, h1, h2, hs1, hs2, hdel, hab, hfC i hi]
+      · cases b with
+        | query => simp [SFEState.backdoor, SFEState.status, hs1, hs2, hdel, hab]
+        | deliver j =>
+          simp [SFEState.backdoor, SFEState.allSubmitted, hs1, hs2, hdel, hab]
+          cases ha : s₂.aborted <;> simp [hab, ha, hs1, hs2, hdel]
+        | abort => simp [SFEState.backdoor, hs1, hs2, hdel])
+    (P κ (z κ))
+    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) (P κ (z κ)))
+    (s₁ := s0₁) (s₂ := s0₂) ⟨rfl, rfl, rfl, rfl⟩
+  rw [heq, Game.advantage_self]
 
 /-- **Concrete honest-input privacy (pre-all-submitted):** before all honest inputs arrive
 (`∃ j ∉ C, s₁.inputs j = none`), `SFEPreOutputEquiv C s₁ s₂` yields `0`-error
@@ -164,14 +189,8 @@ theorem fsfe_preDeliver_indistinguishableWithin {n : ℕ} {In Out : Type}
     ℕ → List Bool → ProbOracleComp
       (netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
         (RoutedNetR (SFEOutput Out) (SFEBackdoorReply n))) Bool := fun _ _ => do
-  let _ ← ProbOracleComp.query
-    (spec := netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
-      (RoutedNetR (SFEOutput Out) (SFEBackdoorReply n)))
-    (Sum.inr (.deliver iC))
-  let r ← ProbOracleComp.query
-    (spec := netSpec (RoutedNetQ n (SFEInput In) (SFEBackdoor n))
-      (RoutedNetR (SFEOutput Out) (SFEBackdoorReply n)))
-    (Sum.inl (iC, .query))
+  let _ ← queryNet (.inr (.deliver iC))
+  let r ← queryNet (.inl (iC, .query))
   return match r with
     | .inl (some (.output y)) => decide (y = expectedOut)
     | _ => false
@@ -180,7 +199,7 @@ theorem fsfe_preDeliver_indistinguishableWithin {n : ℕ} {In Out : Type}
 theorem sfeOutputDistNetProg_isQueryBounded {n : ℕ} {In Out : Type} [DecidableEq Out]
     (iC : Fin n) (expectedOut : Out) (κ : ℕ) (aux : List Bool) :
     (sfeOutputDistNetProg (n := n) (In := In) iC expectedOut κ aux).IsQueryBounded 2 := by
-  dsimp only [sfeOutputDistNetProg]
+  dsimp only [sfeOutputDistNetProg, queryNet]
   exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
     (OracleComp.IsCostBounded.query _).bind fun _ =>
       OracleComp.IsCostBounded.pure _ 0).mono (by simp)
@@ -194,32 +213,25 @@ private theorem sfeNetworkGame_outputDist_eval {n : ℕ} {In Out : Type} [Decida
       PMF.pure (decide (f x iC = expectedOut)) := by
   let s0 : SFEState n In := { inputs := fun i => some (x i), delivered := delivered }
   let s1 : SFEState n In := { s0 with delivered := Function.update delivered iC true }
-  dsimp only [sfeNetworkGame, sfeOutputDistNetProg, liftNet]
-  have hstep1 : ((corruptRouter C ((fsfe f).toProtocol κ C)).handle
-      (.inr (.inr (.deliver iC)))).run s0 = pure (.inr .ack, s1) := by
-    rw [corruptRouter_handle_inr_inr]
-    erw [StateT.run_map]
-    simp only [IdealFunctionality.toProtocol, fsfe, SFEState.backdoor, SFEState.allSubmitted,
-      StateT.run, ProbOracleComp.sample_pure, s0, s1, Option.isSome_some, implies_true,
-      Bool.not_false]
-    erw [map_pure]
+  let R := corruptRouter C ((fsfe f).toProtocol κ C)
+  dsimp only [sfeNetworkGame, sfeOutputDistNetProg]
+  have hstep1 : R.runFrom (liftNet (queryNet (.inr (.deliver iC)))) s0 = pure (.inr .ack, s1) := by
+    rw [liftNet, queryNet, Machine.liftRightProgram_query]
+    erw [Machine.runFrom_query]
+    rw [corruptRouter_fsfe_handle_inr_run]
+    simp [SFEState.backdoor, SFEState.allSubmitted, s0, s1]
     rfl
-  have hstep2 : ((corruptRouter C ((fsfe f).toProtocol κ C)).handle
-      (.inr (.inl (iC, .query)))).run s1 = pure (.inl (some (.output (f x iC))), s1) := by
-    rw [corruptRouter_handle_inr_inl_of_mem C _ hiC]
-    erw [StateT.run_map]
-    simp only [IdealFunctionality.toProtocol, fsfe, SFEState.input, SFEState.partyOutput,
-      SFEState.eval?, StateT.run, ProbOracleComp.sample_pure, s1, s0, Function.update_self,
-      Option.isSome_some, implies_true, ↓reduceIte, ↓reduceDIte, Option.get_some,
-      Option.map_some]
-    erw [map_pure]
+  have hstep2 : R.runFrom (liftNet (queryNet (.inl (iC, .query)))) s1 =
+      pure (.inl (some (.output (f x iC))), s1) := by
+    rw [liftNet, queryNet, Machine.liftRightProgram_query]
+    erw [Machine.runFrom_query]
+    rw [corruptRouter_fsfe_handle_inl_run f κ hiC]
+    simp [SFEState.input, SFEState.partyOutput, SFEState.eval?, s1, s0]
     rfl
-  erw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
-    Machine.runFrom_query, hstep1, pure_bind, Machine.liftRightProgram_bind,
-    Machine.liftRightProgram_query, Machine.runFrom_bind, Machine.runFrom_query, hstep2,
-    pure_bind]
-  dsimp only [corruptRouter, IdealFunctionality.toProtocol]
-  erw [Machine.runFrom_pure, Machine.closeProgram_pure, ProbComp.eval_pure]
+  erw [runFrom_liftNet_bind_of_pure R _ hstep1, runFrom_liftNet_bind_of_pure R _ hstep2]
+  dsimp only [liftNet]
+  erw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeProgram_pure,
+    ProbComp.eval_pure]
 
 /-- When `f x₁ iC ≠ f x₂ iC` for some corrupted `iC ∈ C` (before abort), `sfeOutputDistNetProg`
 achieves distinguishing advantage `1` on `sfeNetworkGame`. -/
@@ -234,24 +246,5 @@ theorem advantage_sfeNetworkGame_outputDist {n : ℕ} {In Out : Type} [Decidable
         (sfeOutputDistNetProg iC (f x₁ iC)) κ) = 1 := by
   rw [sfeNetworkGame_outputDist_eval hiC, sfeNetworkGame_outputDist_eval hiC]
   simp [Game.advantage, Game.succProbability, hne.symm]
-
-/-- Concrete query-bounded separation refuting SFE privacy when `f x₁ iC ≠ f x₂ iC` at
-`iC ∈ C`, bounding external queries on the executed program `P κ' (z κ')` at budget `q ≥ 2`
-(coinciding with `Game.WithinQueries` when `z κ' = []`). -/
-theorem not_fsfe_corrupt_inputs_withinQueries {n : ℕ} {In Out : Type}
-    {C : Finset (Fin n)} {f : (Fin n → In) → (Fin n → Out)} {iC : Fin n} (hiC : iC ∈ C)
-    {x₁ x₂ : Fin n → In} (hne : f x₁ iC ≠ f x₂ iC) (delivered : Fin n → Bool) (z : ℕ → List Bool)
-    {ε : ℕ → ℕ → ℝ≥0} (κ : ℕ) {q : ℕ} (hq : 2 ≤ q) (hε : ε κ q < 1) :
-    ¬ Game.IndistinguishableWithin
-      (sfeNetworkGame C f { inputs := fun i => some (x₁ i), delivered, aborted := false } z)
-      (sfeNetworkGame C f { inputs := fun i => some (x₂ i), delivered, aborted := false } z)
-      (fun κ' q' P => (P κ' (z κ')).IsQueryBounded q') ε := by
-  intro hind
-  let _ := Classical.typeDecidableEq Out
-  have hZ : (sfeOutputDistNetProg (n := n) (In := In) iC (f x₁ iC) κ (z κ)).IsQueryBounded q :=
-    (sfeOutputDistNetProg_isQueryBounded iC (f x₁ iC) κ (z κ)).mono hq
-  have hle := hind κ q (sfeOutputDistNetProg iC (f x₁ iC)) hZ
-  rw [advantage_sfeNetworkGame_outputDist hiC hne delivered z κ] at hle
-  exact (not_lt_of_ge hle) hε
 
 end Cslib.Crypto.Protocols.UC
