@@ -7963,6 +7963,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Calls
 public import CslibFrontier.Computability.Kolmogorov.ConditionalPartrec
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.GaussJordan
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Connectivity.EdgeConnectivity
+public import CslibFrontier.Computability.Kolmogorov.SpaceBounded
 public import CslibFrontier.Foundations.Combinatorics.Sunflower.Pluck
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.SpecU
 public import CslibFrontier.Crypto.Computational.MLDSA.RejNTTExhaustion
