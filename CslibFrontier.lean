@@ -499,6 +499,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Part
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
 public import CslibFrontier.Probability.Pinsker
+public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 public import CslibFrontier.Crypto.Computational.MLDSA.Decompose
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Loop
 public import CslibFrontier.Foundations.Topology.NonnegSumCompact
