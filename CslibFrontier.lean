@@ -3866,6 +3866,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.AnchoredChe
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.LenU
 public import CslibFrontier.Foundations.Combinatorics.Additive.BkSequence
 public import CslibFrontier.DataStructure.AVLTree.PointerMachine.DictionaryRepresentation
+public import CslibFrontier.Foundations.Data.Nat.Radix.Reversal
 public import CslibFrontier.Foundations.NumberTheory.DoublingSign
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Amplification
 public import CslibFrontier.Foundations.Data.List.Swap
@@ -4878,6 +4879,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Reducti
 public import CslibFrontier.Logics.Propositional.Resolution.LRUPLowerBound
 public import CslibFrontier.Logics.Propositional.CNF.TruthTable
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSATThree
+public import CslibFrontier.DataStructure.PrefixSums.CellProbe.InformationTransfer
 public import CslibFrontier.DataStructure.BPlusTree.Rank
 public import CslibFrontier.GameTheory.Strategic.Universality.Binary
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.NavigationWord
@@ -12418,6 +12420,7 @@ public import CslibFrontier.Computability.WangTile.Robinson.Carrier.Addresses
 public import CslibFrontier.Computability.Pebbling.ReversiblePath
 public import CslibFrontier.MachineLearning.OnlineLearning.RegretMatching
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CoeffScheme
+public import CslibFrontier.Computability.CellProbe.InformationTransfer
 public import CslibFrontier.Languages.Electrical.Scattering
 public import CslibFrontier.Computability.Circuit.Boolean.EvaluationTime
 public import CslibFrontier.Probability.LampChart.ChainLaw
