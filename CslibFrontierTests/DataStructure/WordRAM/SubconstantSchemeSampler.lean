@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
+import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import CslibFrontierTests.DataStructure.WordRAM.WordRAMRandTestSupport
 
 /-!
 # Concrete and Native Word-RAM Tests for `SchemeSampler`
@@ -43,81 +45,9 @@ open Cslib.DataStructure.Dictionary Cslib.DataStructure.Dictionary.WordRAM.BitPa
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.SchemeSampler
 open Cslib.Probability
+open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+open CslibFrontierTests.DataStructure.WordRAM.WordRAMRandTestSupport
 open scoped ENNReal
-
-private def mkTestData {r k : ℕ} (frontier : Fin r) (fVal : ℕ) (vals : Fin k → ℕ)
-    (mem : ℕ → ℕ) : Data r where
-  regs reg := if h : reg.val < k then vals ⟨reg.val, h⟩ else if reg = frontier then fVal else 0
-  mem := mem
-
-private theorem runNativeRandShared {δ α : Type} [WordEncoding δ] [WordEncoding α]
-    {prog : δ → ProbOracleComp Memory.Op.Result α} {safe : ℕ → δ → Memory.State → Prop}
-    {time calls : δ → Memory.State → ℕ}
-    (hreal : RealizesRand .exact prog WordEncoding.encode WordEncoding.encode safe time calls) :
-    ∃ (r C : ℕ) (frontier : Fin r) (src : Fin (WordEncoding.width δ) → Fin r)
-      (res : Fin (WordEncoding.width α) → Fin r) (c : Code .exact r),
-      ¬c.ReadsWidth ∧
-      ∀ (w : ℕ) (d : δ) (s₀ : Memory.State),
-        (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s₀ → safe w d s₀ →
-        (Memory.spec w).toRandomized.withCoins.toSpec.DemonicValid s₀ (prog d) →
-        ∃ (x : Data r) (inv : Data r → Prop),
-          x.regs ∘ src = WordEncoding.encode d ∧ (∀ i, x.regs (res i) = 0) ∧
-          memoryState frontier x = s₀ ∧
-          ExecRandLaw w c x inv (C * (time d s₀ + 1)) (calls d s₀)
-            (fun y => (fun i => y.regs (res i), memoryState frontier y))
-            (((Memory.spec w).toRandomized.withCoins.run (prog d) s₀).map
-              fun (a, s) => (WordEncoding.encode a, s)) := by
-  obtain ⟨n, C, emit, hspec⟩ := hreal
-  let k := WordEncoding.width δ
-  let l := WordEncoding.width α
-  let r := k + (l + n + 1) + 1
-  let frontier : Fin r := ⟨k + (l + n + 1), by omega⟩
-  let src : Fin k → Fin r := fun i => ⟨i.val, by omega⟩
-  let tmp : Fin (l + n + 1) → Fin r := fun j => ⟨k + j.val, by omega⟩
-  obtain ⟨hnw, hrun⟩ := hspec frontier src tmp
-    (fun _ _ h => Fin.ext (by
-      have := congrArg Fin.val h
-      dsimp only [tmp] at this
-      omega))
-    (fun _ _ h => by
-      have := congrArg Fin.val h
-      dsimp only [src, tmp] at this
-      omega)
-    (fun _ h => by
-      have := congrArg Fin.val h
-      dsimp only [tmp, frontier] at this
-      omega)
-    (fun _ h => by
-      have := congrArg Fin.val h
-      dsimp only [src, frontier] at this
-      omega)
-  refine ⟨r, C, frontier, src, fun i => tmp (Fin.castAdd (n + 1) i), emit frontier src tmp, hnw,
-    fun w d s₀ hfit hwf hpre hdv => ?_⟩
-  let x := mkTestData frontier s₀.frontier (WordEncoding.encode d) s₀.mem
-  have hms : memoryState frontier x = s₀ := Memory.State.ext rfl (by
-    dsimp only [memoryState, x, mkTestData, frontier]
-    rw [dite_eq_right (by omega), ite_eq_left rfl])
-  have hsrc : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
-    dsimp only [Function.comp_apply, x, mkTestData, src]
-    rw [dite_eq_left i.isLt]
-  have hres0 : ∀ i : Fin l, x.regs (tmp (Fin.castAdd (n + 1) i)) = 0 := fun i => by
-    dsimp only [x, mkTestData, tmp, frontier]
-    rw [dite_eq_right (by
-      dsimp only [k]
-      omega),
-      ite_eq_right fun h => by
-        have := congrArg Fin.val h
-        dsimp only [k, l] at this
-        omega]
-  have hxb : x.Bounded w := ⟨fun reg => by
-    dsimp only [x, mkTestData]
-    split_ifs with h1 h2
-    · exact hfit ⟨reg.val, h1⟩
-    · exact hwf.frontier_fits
-    · exact Nat.two_pow_pos w, hwf.mem_fits⟩
-  have hex := hrun w d x hxb hsrc (hms ▸ hpre) (hms ▸ hdv)
-  rw [hms] at hex
-  exact ⟨x, _, hsrc, hres0, hms, hex⟩
 
 /-- Pure cross-word `IsPermSlice` and `extractPerm` recovery at nonzero base (`base = 2,
 bitOff = 30, elemBits = 3, m = 5, w = 16`, straddling word boundary `32`), out-of-slice
@@ -199,10 +129,12 @@ private theorem runSchemeCase {r C : ℕ} {frontier : Fin r}
       SampleSchemeLoopPre w d s₀ →
       (Memory.spec w).toRandomized.withCoins.toSpec.DemonicValid s₀
         (sampleSchemeLoop d.1.1 d.2 d.1.2) →
-      ∃ (x : Data r) (inv : Data r → Prop),
-        x.regs ∘ src = WordEncoding.encode d ∧ (∀ i, x.regs (res i) = 0) ∧
+      ∃ x : Data r,
+        x = mkTestData frontier s₀.frontier (WordEncoding.encode d) s₀.mem ∧
+        x.Bounded w ∧ x.regs ∘ src = WordEncoding.encode d ∧ (∀ i, x.regs (res i) = 0) ∧
         memoryState frontier x = s₀ ∧
-        ExecRandLaw w c x inv (C * (d.2 * (d.1.1.permLen * 13 + 4) + 1)) (d.2 * d.1.1.permLen)
+        ExecRandLaw w c x (fun _ => True) (C * (d.2 * (d.1.1.permLen * 13 + 4) + 1))
+          (d.2 * d.1.1.permLen)
           (fun y => (fun i => y.regs (res i), memoryState frontier y))
           (((Memory.spec w).toRandomized.withCoins.run (sampleSchemeLoop d.1.1 d.2 d.1.2) s₀).map
             fun (a, s) => (WordEncoding.encode a, s)))
@@ -236,8 +168,8 @@ private theorem runSchemeCase {r C : ℕ} {frontier : Fin r}
     ⟨totalBits, rfl, heb, hebw, hbd, hfit_tb, hfr⟩
   obtain ⟨hdv, hsup⟩ := sampleSchemeLoop_support (w := w) (totalBits := totalBits) (senv := senv)
     rfl heb hebw hwf₀ hbd hfr
-  obtain ⟨x, inv, hsrc, hres0, hms, hex⟩ := hrun w d s₀ hfit_d hwf₀ hpre hdv
-  refine ⟨x, inv, _, hsrc, hres0 0, hms, hex, ?_, ?_⟩
+  obtain ⟨x, _, _, hsrc, hres0, hms, hex⟩ := hrun w d s₀ hfit_d hwf₀ hpre hdv
+  refine ⟨x, fun _ => True, _, hsrc, hres0 0, hms, hex, ?_, ?_⟩
   · rw [PMF.map_comp]
     exact sampleScheme_eq_schemePMF (w := w) (U' := U') (n' := n') (off₀ := off₀) (senv := senv)
       (s₀ := s₀) rfl (lt_of_lt_of_le heb hebw) rfl hpow
