@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
 public import CslibFrontier.Foundations.Data.MvPolynomial.Hessian
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank
-import Mathlib.LinearAlgebra.Basis.VectorSpace
+import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import Mathlib.RingTheory.PowerSeries.Basic
 
 /-!
@@ -20,13 +20,12 @@ This module provides the two algebraic-geometric primitives needed to transfer H
 lower bounds from exact determinantal representations to approximative (border) determinantal
 representations over any field `K` (characteristic-free) [Burgisser2000]:
 
-1. **Matrix-rank lower-semicontinuity (`Matrix.rank_map_le_rank_map_of_injective`,
-   `Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`):** For any matrix `M` over a
-   commutative ring `R`, any specialization `φ : R →+* K` to a field, and any injective embedding
-   `ψ : R →+* L` into a field, `(M.map φ).rank ≤ (M.map ψ).rank`. In particular, for any matrix
-   `M` of formal power series over `K`, evaluating at `X = 0` (`PowerSeries.constantCoeff`) does
-   not exceed its rank over the formal Laurent series field `K⸨X⸩`
-   (`HahnSeries.ofPowerSeries ℤ K`).
+1. **Matrix-rank lower-semicontinuity
+   (`Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`):** Specializing the general
+   specialization-vs.-embedding inequality `Matrix.rank_map_le_rank_map_of_injective` (from
+   `CslibFrontier.Foundations.LinearAlgebra.Matrix.Rank`), evaluating any finite matrix `M` of
+   formal power series over `K` at `X = 0` (`PowerSeries.constantCoeff`) does not exceed its rank
+   over the formal Laurent series field `K⸨X⸩` (`HahnSeries.ofPowerSeries ℤ K`).
 2. **Characteristic-free smooth-zero Hensel lifting in `K⟦X⟧`
    (`Cslib.Circuits.Arithmetic.exists_powerSeries_root_of_smooth_univariate`,
    `Cslib.Circuits.Arithmetic.exists_powerSeries_zero_of_smooth_approximates`):** Any smooth
@@ -38,8 +37,6 @@ representations over any field `K` (characteristic-free) [Burgisser2000]:
 
 ## Main results
 
-* `Matrix.rank_map_le_rank_map_of_injective`: general specialization-vs.-embedding rank
-  lower-semicontinuity.
 * `Matrix.rank_map_constantCoeff_le_rank_map_ofPowerSeries`: power-series to Laurent-series
   matrix-rank lower-semicontinuity.
 * `Cslib.Circuits.Arithmetic.Approximates.exists_powerSeries_eq`: every `Q` approximating `f`
@@ -65,122 +62,6 @@ open scoped PowerSeries LaurentSeries
 namespace Matrix
 
 section RankLowerSemicontinuity
-
-private theorem rank_submatrix_le_rank {m n r s L : Type*} [Finite m] [Finite n]
-    [Finite r] [Finite s] [Field L]
-    (A : Matrix m n L) (f : r → m) (g : s → n) :
-    (A.submatrix f g).rank ≤ A.rank := by
-  classical
-  have := Fintype.ofFinite m
-  have := Fintype.ofFinite n
-  have := Fintype.ofFinite r
-  have := Fintype.ofFinite s
-  let P : Matrix r m L := Matrix.of fun a b => if b = f a then 1 else 0
-  let Q : Matrix n s L := Matrix.of fun a b => if a = g b then 1 else 0
-  have hmul : P * A * Q = A.submatrix f g := by
-    ext a b
-    simp only [P, Q, Matrix.mul_apply, Matrix.of_apply, Matrix.submatrix_apply, ite_mul,
-      one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ite_true, mul_ite, mul_one,
-      mul_zero]
-  rw [← hmul]
-  exact (Matrix.rank_mul_le_left (P * A) Q).trans (Matrix.rank_mul_le_right P A)
-
-private theorem exists_col_submatrix_rank_eq {m n K : Type*} [Finite n] [Field K]
-    (A : Matrix m n K) :
-    ∃ g : Fin A.rank → n, (A.submatrix id g).rank = A.rank := by
-  classical
-  have := Fintype.ofFinite n
-  obtain ⟨t, ht_sub, hspan, hli⟩ := exists_linearIndependent K (Set.range A.col)
-  have : Fintype t := ((Set.finite_range A.col).subset ht_sub).fintype
-  have hspan' : Submodule.span K (Set.range (Subtype.val : t → m → K)) =
-      Submodule.span K (Set.range A.col) := by
-    rw [Subtype.range_coe_subtype]
-    exact hspan
-  let b : Module.Basis t K (Submodule.span K (Set.range A.col)) :=
-    (Module.Basis.span hli).map (LinearEquiv.ofEq _ _ hspan')
-  have hcard : Fintype.card t = A.rank := by
-    rw [← Module.finrank_eq_card_basis b, A.finrank_span_range_col]
-  let e : Fin A.rank ≃ t := (Fintype.equivFinOfCardEq hcard).symm
-  have hmem : ∀ k : Fin A.rank, ∃ j : n, A.col j = (e k : m → K) := fun k =>
-    ht_sub (e k).property
-  choose g hg using hmem
-  refine ⟨g, ?_⟩
-  have hrange : Set.range (A.submatrix id g).col = t := by
-    ext v
-    constructor
-    · rintro ⟨k, rfl⟩
-      have hcol : (A.submatrix id g).col k = A.col (g k) := rfl
-      rw [hcol, hg k]
-      exact (e k).property
-    · intro hv
-      refine ⟨e.symm ⟨v, hv⟩, ?_⟩
-      have hcol : (A.submatrix id g).col (e.symm ⟨v, hv⟩) = A.col (g (e.symm ⟨v, hv⟩)) := rfl
-      rw [hcol, hg, Equiv.apply_symm_apply]
-  rw [← Matrix.finrank_span_range_col, hrange, hspan, Matrix.finrank_span_range_col]
-
-private theorem exists_submatrix_det_ne_zero {m n K : Type*} [Finite m] [Finite n] [Field K]
-    (A : Matrix m n K) :
-    ∃ (f : Fin A.rank → m) (g : Fin A.rank → n), (A.submatrix f g).det ≠ 0 := by
-  classical
-  have := Fintype.ofFinite m
-  have := Fintype.ofFinite n
-  obtain ⟨g, hg⟩ := exists_col_submatrix_rank_eq A
-  set B : Matrix m (Fin A.rank) K := A.submatrix id g
-  have hBT_rank : Bᵀ.rank = A.rank := by rw [Matrix.rank_transpose, hg]
-  obtain ⟨f', hf'⟩ := exists_col_submatrix_rank_eq Bᵀ
-  let f : Fin A.rank → m := f' ∘ Fin.cast hBT_rank.symm
-  refine ⟨f, g, ?_⟩
-  set S : Matrix (Fin A.rank) (Fin A.rank) K := A.submatrix f g
-  have hS_eq : Sᵀ = (Bᵀ.submatrix id f').submatrix id (Fin.cast hBT_rank.symm) := by
-    ext a b
-    rfl
-  have hS_rank : S.rank = Fintype.card (Fin A.rank) := by
-    rw [← Matrix.rank_transpose, hS_eq]
-    have hre : ((Bᵀ.submatrix id f').submatrix id (Fin.cast hBT_rank.symm)).rank =
-        (Bᵀ.submatrix id f').rank := by
-      have h1 := rank_submatrix_le_rank (Bᵀ.submatrix id f') id (Fin.cast hBT_rank.symm)
-      have h2 := rank_submatrix_le_rank
-        ((Bᵀ.submatrix id f').submatrix id (Fin.cast hBT_rank.symm)) id (Fin.cast hBT_rank)
-      have hback : ((Bᵀ.submatrix id f').submatrix id (Fin.cast hBT_rank.symm)).submatrix
-          id (Fin.cast hBT_rank) = Bᵀ.submatrix id f' := by
-        ext a b
-        exact congrArg (Bᵀ a) (congrArg f' (Fin.ext rfl))
-      rw [hback] at h2
-      exact le_antisymm h1 h2
-    rw [hre, hf', hBT_rank, Fintype.card_fin]
-  obtain ⟨Sinv, hSinv⟩ := Matrix.exists_mul_eq_one_of_rank_eq_card hS_rank
-  have hdet : S.det * Sinv.det = 1 := by
-    rw [← Matrix.det_mul, hSinv, Matrix.det_one]
-  exact left_ne_zero_of_mul_eq_one hdet
-
-/-- **General matrix-rank lower-semicontinuity:** for any finite matrix `M` over a commutative
-ring `R`, any specialization `φ : R →+* K` to a field `K`, and any injective ring homomorphism
-`ψ : R →+* L` into a field `L`, the rank of `M.map φ` is at most the rank of `M.map ψ`. -/
-theorem rank_map_le_rank_map_of_injective {m n R K L : Type*}
-    [Finite m] [Finite n] [CommRing R] [Field K] [Field L]
-    (M : Matrix m n R) (φ : R →+* K) (ψ : R →+* L) (hψ : Function.Injective ψ) :
-    (M.map φ).rank ≤ (M.map ψ).rank := by
-  classical
-  have := Fintype.ofFinite m
-  have := Fintype.ofFinite n
-  obtain ⟨f, g, hdet⟩ := exists_submatrix_det_ne_zero (M.map φ)
-  have hdetR : (M.submatrix f g).det ≠ 0 := by
-    intro h0
-    apply hdet
-    have heq : ((M.map φ).submatrix f g).det = φ ((M.submatrix f g).det) := by
-      change (φ.mapMatrix (M.submatrix f g)).det = φ (M.submatrix f g).det
-      exact (RingHom.map_det φ (M.submatrix f g)).symm
-    rw [heq, h0, map_zero]
-  have hdetL : ((M.map ψ).submatrix f g).det ≠ 0 := by
-    have heq : ((M.map ψ).submatrix f g).det = ψ ((M.submatrix f g).det) := by
-      change (ψ.mapMatrix (M.submatrix f g)).det = ψ (M.submatrix f g).det
-      exact (RingHom.map_det ψ (M.submatrix f g)).symm
-    rw [heq]
-    intro h0
-    exact hdetR (hψ (h0.trans (map_zero ψ).symm))
-  have hsub : ((M.map ψ).submatrix f g).rank = (M.map φ).rank := by
-    rw [Matrix.rank_of_det_ne_zero hdetL, Fintype.card_fin]
-  exact hsub ▸ rank_submatrix_le_rank (M.map ψ) f g
 
 /-- **Power-series to Laurent-series matrix-rank lower-semicontinuity:** evaluating a finite
 matrix `M : Matrix m n K⟦X⟧` of formal power series at `X = 0` (`PowerSeries.constantCoeff`)
@@ -264,33 +145,6 @@ end ApproximatesPowerSeries
 
 section UnivariateHensel
 
-private theorem coeff_mul_X_pow_lt {K : Type*} [CommRing K] (f : K⟦X⟧) {k n : ℕ} (h : k < n) :
-    PowerSeries.coeff k (f * PowerSeries.X ^ n) = 0 := by
-  rw [PowerSeries.coeff_mul]
-  refine Finset.sum_eq_zero fun p hp => ?_
-  have hsum : p.1 + p.2 = k := Finset.HasAntidiagonal.mem_antidiagonal.mp hp
-  have hne : p.2 ≠ n := by omega
-  rw [PowerSeries.coeff_X_pow, ite_eq_right (fun h => absurd h hne), mul_zero]
-
-private theorem coeff_mul_X_pow_self {K : Type*} [CommRing K] (f : K⟦X⟧) (n : ℕ) :
-    PowerSeries.coeff n (f * PowerSeries.X ^ n) = PowerSeries.constantCoeff f := by
-  rw [PowerSeries.coeff_mul]
-  have hmem : (0, n) ∈ Finset.HasAntidiagonal.antidiagonal n :=
-    Finset.HasAntidiagonal.mem_antidiagonal.mpr (Nat.zero_add n)
-  rw [Finset.sum_eq_single (0, n)]
-  · simp only [PowerSeries.coeff_X_pow, ite_true, mul_one, PowerSeries.coeff_zero_eq_constantCoeff]
-  · intro p hp hne
-    have hsum : p.1 + p.2 = n := Finset.HasAntidiagonal.mem_antidiagonal.mp hp
-    have h2ne : p.2 ≠ n := by
-      intro h2
-      apply hne
-      ext
-      · omega
-      · exact h2
-    rw [PowerSeries.coeff_X_pow, ite_eq_right (fun h => absurd h h2ne), mul_zero]
-  · intro hnot
-    exact absurd hmem hnot
-
 private theorem pow_add_decomp {R : Type*} [CommRing R] (u δ : R) :
     ∀ m : ℕ, ∃ q : R, (u + δ) ^ m = u ^ m + (m : R) * u ^ (m - 1) * δ + q * δ ^ 2
   | 0 => ⟨0, by simp only [pow_zero, Nat.cast_zero, zero_mul, add_zero]⟩
@@ -335,13 +189,14 @@ private theorem eval_add_C_mul_X_pow_coeff {K : Type*} [CommRing K]
       ring
     constructor
     · intro k hk
-      rw [show u + PowerSeries.C c * PowerSeries.X ^ n = u + δ from rfl, heval, map_add, map_add,
-        coeff_mul_X_pow_lt _ hk, coeff_mul_X_pow_lt _ (by omega), add_zero, add_zero,
-        Polynomial.eval_monomial]
-    · rw [show u + PowerSeries.C c * PowerSeries.X ^ n = u + δ from rfl, heval, map_add, map_add,
-        coeff_mul_X_pow_self, coeff_mul_X_pow_lt _ (by omega), add_zero, Polynomial.eval_monomial,
-        Polynomial.map_monomial, Polynomial.derivative_monomial, Polynomial.eval_monomial]
-      simp only [map_mul, map_pow, map_natCast, PowerSeries.constantCoeff_C]
+      rw [show u + PowerSeries.C c * PowerSeries.X ^ n = u + δ from rfl, heval, map_add, map_add]
+      simp only [PowerSeries.coeff_mul_X_pow', show ¬ n ≤ k by omega, show ¬ 2 * n ≤ k by omega,
+        ite_false, add_zero, Polynomial.eval_monomial]
+    · rw [show u + PowerSeries.C c * PowerSeries.X ^ n = u + δ from rfl, heval, map_add, map_add]
+      simp only [PowerSeries.coeff_mul_X_pow', le_refl, ite_true, show ¬ 2 * n ≤ n by omega,
+        ite_false, Nat.sub_self, PowerSeries.coeff_zero_eq_constantCoeff, add_zero,
+        Polynomial.eval_monomial, Polynomial.map_monomial, Polynomial.derivative_monomial,
+        map_mul, map_pow, map_natCast, PowerSeries.constantCoeff_C]
       ring
 
 private theorem coeff_mul_congr {K : Type*} [CommRing K] {f₁ f₂ g₁ g₂ : K⟦X⟧} {n : ℕ}
@@ -395,30 +250,14 @@ private theorem coeff_henselPartial {K : Type*} [Field K] (P : Polynomial K⟦X�
     · rfl
   | n + 1, k => by
     have ih := coeff_henselPartial P a₀ n k
-    simp only [henselStepData, map_add]
-    by_cases hk : k < n + 1
-    · rw [coeff_mul_X_pow_lt _ hk, add_zero, ih]
-      have h1 : k ≤ n := by omega
-      have h2 : k ≤ n + 1 := by omega
-      simp only [h1, h2, ite_true]
-    · by_cases heq : k = n + 1
-      · subst heq
-        rw [coeff_mul_X_pow_self, ih]
-        have hnot : ¬ (n + 1 ≤ n) := by omega
-        simp only [hnot, ite_false, zero_add, PowerSeries.constantCoeff_C, le_refl, ite_true]
-        rfl
-      · have hgt : n + 1 < k := by omega
-        have hnot1 : ¬ (k ≤ n) := by omega
-        have hnot2 : ¬ (k ≤ n + 1) := by omega
-        rw [ih, ite_eq_right (fun h => absurd h hnot1), zero_add,
-          ite_eq_right (fun h => absurd h hnot2)]
-        rw [PowerSeries.coeff_mul]
-        refine Finset.sum_eq_zero fun p hp => ?_
-        have hsum : p.1 + p.2 = k := Finset.HasAntidiagonal.mem_antidiagonal.mp hp
-        by_cases hp1 : p.1 = 0
-        · have hp2 : p.2 ≠ n + 1 := by omega
-          rw [PowerSeries.coeff_X_pow, ite_eq_right (fun h => absurd h hp2), mul_zero]
-        · rw [PowerSeries.coeff_C, ite_eq_right (fun h => absurd h hp1), zero_mul]
+    simp only [henselStepData, map_add, PowerSeries.coeff_mul_X_pow', PowerSeries.coeff_C]
+    rw [ih]
+    split_ifs <;> try omega
+    · simp only [add_zero]
+    · have hk : k = n + 1 := by omega
+      subst hk
+      simp only [zero_add, henselStepData]
+    · simp only [add_zero]
 
 private theorem henselPartial_constantCoeff {K : Type*} [Field K] (P : Polynomial K⟦X⟧) (a₀ : K)
     (n : ℕ) : PowerSeries.constantCoeff (henselStepData P a₀ n).2 = a₀ := by
@@ -482,14 +321,6 @@ end UnivariateHensel
 
 section MultivariateSmoothLift
 
-private theorem eval_map_comp {R S σ : Type*} [CommRing R] [CommRing S]
-    (φ : R →+* S) (x : σ → R) (p : MvPolynomial σ R) :
-    MvPolynomial.eval (φ ∘ x) (MvPolynomial.map φ p) = φ (MvPolynomial.eval x p) := by
-  rw [MvPolynomial.eval_map]
-  change MvPolynomial.eval₂ φ (fun i => φ (x i)) p = φ (MvPolynomial.eval x p)
-  simpa only [RingHom.comp_id, MvPolynomial.eval₂_id] using
-    (MvPolynomial.hom_eval₂ p (RingHom.id R) φ x).symm
-
 private noncomputable def slicePoly {R σ : Type*} [CommSemiring R] [DecidableEq σ]
     (x₀ : σ → R) (i₀ : σ) (f : MvPolynomial σ R) : Polynomial R :=
   MvPolynomial.aeval (fun j => if j = i₀ then Polynomial.X else Polynomial.C (x₀ j)) f
@@ -497,21 +328,10 @@ private noncomputable def slicePoly {R σ : Type*} [CommSemiring R] [DecidableEq
 private theorem eval_slicePoly {R σ : Type*} [CommRing R] [DecidableEq σ]
     (x₀ : σ → R) (i₀ : σ) (f : MvPolynomial σ R) (t : R) :
     (slicePoly x₀ i₀ f).eval t = MvPolynomial.eval (Function.update x₀ i₀ t) f := by
-  induction f using MvPolynomial.induction_on with
-  | C a =>
-    simp only [slicePoly, MvPolynomial.aeval_C, Polynomial.algebraMap_eq, Polynomial.eval_C,
-      MvPolynomial.eval_C]
-  | add p q ihp ihq =>
-    simp only [slicePoly, map_add, Polynomial.eval_add] at ihp ihq ⊢
-    rw [ihp, ihq]
-  | mul_X p j ih =>
-    simp only [slicePoly, map_mul, MvPolynomial.aeval_X, Polynomial.eval_mul,
-      MvPolynomial.eval_X] at ih ⊢
-    rw [ih]
-    by_cases hj : j = i₀
-    · subst hj
-      simp only [ite_true, Polynomial.eval_X, Function.update_self]
-    · simp only [hj, ite_false, Polynomial.eval_C, Function.update_of_ne hj]
+  rw [slicePoly, MvPolynomial.eval_polynomial_aeval]
+  congr 2
+  funext j
+  by_cases hj : j = i₀ <;> simp [hj]
 
 private theorem eval_derivative_slicePoly {R σ : Type*} [CommRing R] [DecidableEq σ]
     (x₀ : σ → R) (i₀ : σ) (f : MvPolynomial σ R) :
@@ -541,20 +361,11 @@ private theorem eval_derivative_slicePoly {R σ : Type*} [CommRing R] [Decidable
 private theorem map_slicePoly {R S σ : Type*} [CommRing R] [CommRing S] [DecidableEq σ]
     (φ : R →+* S) (x₀ : σ → R) (i₀ : σ) (f : MvPolynomial σ R) :
     (slicePoly x₀ i₀ f).map φ = slicePoly (φ ∘ x₀) i₀ (MvPolynomial.map φ f) := by
-  induction f using MvPolynomial.induction_on with
-  | C a =>
-    simp only [slicePoly, MvPolynomial.aeval_C, Polynomial.algebraMap_eq, Polynomial.map_C,
-      MvPolynomial.map_C]
-  | add p q ihp ihq =>
-    simp only [slicePoly, map_add, Polynomial.map_add] at ihp ihq ⊢
-    rw [ihp, ihq]
-  | mul_X p j ih =>
-    simp only [slicePoly, map_mul, MvPolynomial.aeval_X, Polynomial.map_mul,
-      MvPolynomial.map_X] at ih ⊢
-    rw [ih]
-    by_cases hj : j = i₀
-    · simp only [hj, ite_true, Polynomial.map_X]
-    · simp only [hj, ite_false, Polynomial.map_C, Function.comp_apply]
+  rw [slicePoly, slicePoly, MvPolynomial.aeval_def, MvPolynomial.aeval_def,
+    MvPolynomial.eval₂_map, ← Polynomial.coe_mapRingHom, MvPolynomial.hom_eval₂]
+  congr 1
+  · ext r; simp
+  · funext j; by_cases hj : j = i₀ <;> simp [hj]
 
 /-- **Characteristic-free smooth-zero Hensel lifting for approximating polynomials:** over any
 field `K`, if `Q : MvPolynomial σ K⸨X⸩` satisfies `Approximates Q f` and `x₀ : σ → K` is a
@@ -595,17 +406,18 @@ theorem exists_powerSeries_zero_of_smooth_approximates {K : Type*} [Field K] {σ
   · have hQps_eval : MvPolynomial.eval xtilde Qps = 0 := by
       rw [← eval_slicePoly]
       exact hueval
-    rw [← hQps_L]
-    change MvPolynomial.eval (HahnSeries.ofPowerSeries ℤ K ∘ xtilde)
-      (MvPolynomial.map (HahnSeries.ofPowerSeries ℤ K) Qps) = 0
-    rw [eval_map_comp, hQps_eval, map_zero]
+    rw [← hQps_L, MvPolynomial.eval_map]
+    simpa only [RingHom.comp_id, MvPolynomial.eval₂_id, hQps_eval, map_zero] using
+      (MvPolynomial.hom_eval₂ Qps (RingHom.id _) (HahnSeries.ofPowerSeries ℤ K) xtilde).symm
 
 private theorem hessian_map_eq {R S σ : Type*} [CommRing R] [CommRing S]
     (φ : R →+* S) (x : σ → R) (p : MvPolynomial σ R) :
     (MvPolynomial.hessian x p).map φ = MvPolynomial.hessian (φ ∘ x) (MvPolynomial.map φ p) := by
   ext i j
-  simp only [Matrix.map_apply, MvPolynomial.hessian, MvPolynomial.pderiv_map]
-  exact (eval_map_comp φ x _).symm
+  simp only [Matrix.map_apply, MvPolynomial.hessian, MvPolynomial.pderiv_map,
+    MvPolynomial.eval_map]
+  simpa only [RingHom.comp_id, MvPolynomial.eval₂_id, Function.comp_def] using
+    MvPolynomial.hom_eval₂ (MvPolynomial.pderiv i (MvPolynomial.pderiv j p)) (RingHom.id R) φ x
 
 /-- **Hessian-rank lower-semicontinuity for approximating polynomials:** if `Q` approximates `f`
 and `xtilde : σ → K⟦X⟧` lifts `x₀ : σ → K` (i.e. `PowerSeries.constantCoeff (xtilde i) = x₀ i`),
