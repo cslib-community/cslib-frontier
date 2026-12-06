@@ -17,6 +17,11 @@ Both the subject and the type of every derivable judgment are scoped by the actu
 length. This checks the binding convention at the interface between syntax and typing, including
 the dependent result of application. Empty-context judgments therefore have closed subjects and
 closed types, which are invariant under arbitrary substitutions.
+
+## Main results
+
+* `Typing.scoped`: every derivable judgment has subject and type scoped by the context length.
+* `Typing.closed_subst`: empty-context judgments are invariant under arbitrary substitutions.
 -/
 
 public section
@@ -25,19 +30,6 @@ namespace Cslib.LambdaCalculus.PureTypeSystem
 
 universe u
 variable {S : Type u}
-
-namespace Term
-
-/-- Instantiating one binder with a term in the outer scope preserves that scope. -/
-theorem Scoped.instantiate {n : Nat} {t a : Term S} (ht : Scoped (n + 1) t)
-    (ha : Scoped n a) : Scoped n (Term.instantiate t a) := by
-  apply ht.subst
-  intro k hk
-  cases k with
-  | zero => exact ha
-  | succ k => exact Nat.lt_of_succ_lt_succ hk
-
-end Term
 
 /-- Typing bounds every free index in both its subject and its type by the context length. -/
 theorem Typing.scoped {P : Specification S} {Γ : List (Term S)} {t A : Term S}

@@ -17,9 +17,16 @@ increases under an abstraction or a dependent product, including in its codomain
 preserves scope and depends only on the variables actually occurring in its argument. The latter
 fact is useful when removing an unused declaration or extending a finite substitution.
 
+## Main definitions
+
+* `Term.Occurs`: whether a de Bruijn variable occurs free in a term.
+* `Term.Scoped`: all free variable indices of a term lie below `n`.
+
 ## Main results
 
+* `Term.scoped_iff`: the recursive scope condition is equivalent to bounding all free occurrences.
 * `Term.Scoped.subst`: a substitution of scoped terms preserves scope.
+* `Term.Scoped.instantiate`: instantiating one binder with a scoped term preserves scope.
 * `Term.subst_congr_on`: substitutions agreeing on the free variables give equal terms.
 * `Term.Scoped.subst_eq`: a closed term is invariant under every substitution.
 -/
@@ -95,6 +102,15 @@ theorem Scoped.subst {t : Term S} {n m : Nat} (h : Scoped n t) (σ : Nat → Ter
       | succ k =>
           exact (hσ k (Nat.lt_of_succ_lt_succ hk)).rename Nat.succ
             (fun _ h => Nat.succ_lt_succ h)
+
+/-- Instantiating one binder with a term in the outer scope preserves that scope. -/
+theorem Scoped.instantiate {n : Nat} {t a : Term S} (ht : Scoped (n + 1) t)
+    (ha : Scoped n a) : Scoped n (instantiate t a) := by
+  apply ht.subst
+  intro k hk
+  cases k with
+  | zero => exact ha
+  | succ k => exact Nat.lt_of_succ_lt_succ hk
 
 /-- A substitution depends only on the free variables of the substituted term. -/
 theorem subst_congr_on (t : Term S) (σ τ : Nat → Term S)
