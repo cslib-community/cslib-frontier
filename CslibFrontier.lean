@@ -9164,6 +9164,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embeddi
 public import CslibFrontier.Computability.Probabilistic.Oracle.Normalization
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftROBridge
 public import CslibFrontier.Foundations.Geometry.CAT0.BalancedLayout
+public import CslibFrontier.Computability.Circuit.Arithmetic.SDITToPIT
 public import CslibFrontier.Computability.WordRAM.GhostLoop
 public import CslibFrontier.DataStructure.StateTransition
 public import CslibFrontier.Algorithms.Lean.DFS.Dominance
@@ -9560,6 +9561,7 @@ public import CslibFrontier.Computability.Communication.Lifting.GeneralDiscrepan
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Twist
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 public import CslibFrontier.Computability.Probabilistic.Realization.OracleSimulation
+public import CslibFrontier.Computability.Circuit.Arithmetic.PIT
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTakeDropUnary
 public import CslibFrontier.Algorithms.MatrixMultiplication.Schonhage.BoxTradeoffExponent
 public import CslibFrontier.Foundations.BooleanAnalysis.FiberWeight
