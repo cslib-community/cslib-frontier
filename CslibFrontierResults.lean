@@ -205,6 +205,7 @@ import CslibFrontierResults.Entries.BiddingLanguage
 import CslibFrontierResults.Entries.TallyEquiv
 import CslibFrontierResults.Entries.LogspaceUniformNC
 import CslibFrontierResults.Entries.PartialSynthesis
+import CslibFrontierResults.Entries.XORGameGrothendieck
 import CslibFrontierResults.Entries.GapMKtPLocality
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.BernoulliSubset
