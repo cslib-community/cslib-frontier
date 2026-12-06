@@ -16,14 +16,14 @@ import CslibFrontier.Crypto.Game.CloseTo
 
 This module equips the malicious MPC framework of
 `CslibFrontier/Crypto/Protocols/MPC/Malicious.lean` with resource-indexed `Game` wrappers and
-direct lifts from `StatisticallyMaliciousSecure` and `PerfectDetectableFairSecure` into
+direct lifts from `StatisticallyMaliciousSecure` and `StatisticallyDetectableFairSecure` into
 `Game.IndistinguishableWithin` and `Game.SuccWithin` over caller-supplied admissibility classes,
 together with a concrete-to-asymptotic bridge recovering `ComputationallyMaliciousSecure`.
 
-The lifts choose a simulator family via `Classical.choice` from the underlying statistical or
-perfect security hypotheses and transport the resulting statistical or event-probability bounds
-uniformly over arbitrary `{Within}` predicates; concrete runtime and communication budgets are
-left to protocol-specific instantiations.
+The lifts choose a simulator family via `Classical.choice` from the underlying statistical
+security hypotheses and transport the resulting statistical or event-probability bounds uniformly
+over arbitrary `{Within}` predicates; concrete runtime and communication budgets are left to
+protocol-specific instantiations.
 
 ## Main definitions
 
@@ -38,14 +38,15 @@ left to protocol-specific instantiations.
 ## Main results
 
 * `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.indistinguishableWithin`:
-  lifts `ε`-statistical malicious security to concrete `(Within, fun lam _ => ε lam)`
-  indistinguishability over arbitrary `{Within}`.
+  lifts `ε`-statistical malicious security to a single simulator family `S` giving concrete
+  `(Within, fun lam _ => ε lam)` indistinguishability simultaneously across all input profiles `t`
+  and arbitrary `{Within}` predicates.
 * `Cslib.Crypto.Protocols.MPC.Malicious.ComputationallyMaliciousSecure.of_indistinguishableWithin`:
   recovers `ComputationallyMaliciousSecure` from uniform concrete indistinguishability with
   negligible error along `PolyResource`.
 * `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.abort_succWithin`,
   `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyMaliciousSecure.unfair_succWithin`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.falseBlame_succWithin`:
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyDetectableFairSecure.falseBlame_succWithin`:
   concrete `Game.SuccWithin` bounds for non-delivery, unfairness, and false blame.
 -/
 
@@ -56,11 +57,13 @@ namespace Cslib.Crypto.Protocols.MPC.Malicious
 open Cslib.Crypto Cslib.Probability
 open scoped ENNReal NNReal
 
+universe u
+
 /-! ### 1. Concrete real-vs-ideal indistinguishability and asymptotic recovery -/
 
 section Indistinguishability
 
-variable {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+variable {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
 
 /-- Concrete real-world malicious execution game paired with a distinguisher `D`. -/
 @[expose] noncomputable def maliciousRealGame (real : ℕ → RealModel ι In Out) (C : Finset ι)
@@ -70,29 +73,28 @@ variable {ι : Type} {In Out : ι → Type} [DecidableEq ι]
 
 /-- Concrete ideal-world malicious execution game paired with simulator family `S` and `D`. -/
 @[expose] noncomputable def maliciousIdealGame (g : OutputGuarantee) (f : OptFunctionality ι In Out)
-    (C : Finset ι) (AdvOut : ℕ → Type)
+    (C : Finset ι) (AdvOut : ℕ → Type u)
     (S : ∀ lam, IdealSimulator g ι In Out C (AdvOut lam)) (t : ∀ i, In i)
     (D : ∀ lam, ExecutionOutcome ι Out C (AdvOut lam) → Game) (lam : ℕ) : Game :=
   (idealExec g f C (S lam) t).bind (D lam)
 
-/-- Statistical malicious security with `ℝ≥0` error `ε` yields concrete
-`Game.IndistinguishableWithin` over arbitrary `{Within}`. -/
+/-- Statistical malicious security with `ℝ≥0` error `ε` yields a single simulator family `S`
+satisfying concrete `Game.IndistinguishableWithin` simultaneously across every input profile `t`
+and arbitrary `{Within}` predicates. -/
 theorem StatisticallyMaliciousSecure.indistinguishableWithin {g : OutputGuarantee} {k : ℕ}
     {ε : ℕ → ℝ≥0} {real : ℕ → RealModel ι In Out} {f : OptFunctionality ι In Out}
     (hstat : ∀ lam, StatisticallyMaliciousSecure g k (ε lam) (real lam) f)
-    {C : Finset ι} (hC : C.card ≤ k) (A : ∀ lam, (real lam).Adv C)
-    {Resource : Type*}
-    (Within : ℕ → Resource →
-      (∀ lam, ExecutionOutcome ι Out C ((real lam).AdvOut (A lam)) → Game) → Prop) :
+    {C : Finset ι} (hC : C.card ≤ k) (A : ∀ lam, (real lam).Adv C) :
     ∃ S : ∀ lam, IdealSimulator g ι In Out C ((real lam).AdvOut (A lam)),
-      ∀ t : ∀ i, In i,
+      ∀ (t : ∀ i, In i) {Resource : Type*}
+        (Within : ℕ → Resource →
+          (∀ lam, ExecutionOutcome ι Out C ((real lam).AdvOut (A lam)) → Game) → Prop),
         Game.IndistinguishableWithin (maliciousRealGame real C A t)
           (maliciousIdealGame g f C (fun lam => (real lam).AdvOut (A lam)) S t)
           Within (fun lam _ => ε lam) := by
-  classical
   choose S hS using fun lam => hstat lam C hC (A lam)
-  refine ⟨S, fun t lam _ D _ => ?_⟩
-  exact Game.closeTo_iff_forall_advantage_bind_le.mp (hS lam t) (D lam)
+  refine ⟨S, fun t {Resource} Within lam _ D _ => ?_⟩
+  exact Game.closeTo_iff_advantage_le.mp ((hS lam t).bind_left (D lam))
 
 /-- Concrete-to-asymptotic recovery: uniform concrete `Game.IndistinguishableWithin` security
 with negligible error along `PolyResource` implies `ComputationallyMaliciousSecure`. -/
@@ -114,15 +116,17 @@ theorem ComputationallyMaliciousSecure.of_indistinguishableWithin {g : OutputGua
           Game.IndistinguishableWithin (maliciousRealGame real C A t)
             (maliciousIdealGame g f C (fun lam => (real lam).AdvOut (A lam)) S t)
             (Within C A) (ε C A))
-    (hsched : ∀ C A D, DistAdm C A D →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ lam, Within C A lam (r lam) D)
-    (hneg : ∀ C A r, PolyResource r → Negligible (fun lam => ε C A lam (r lam))) :
+    (hsched : ∀ (C : Finset ι), C.card ≤ k → ∀ (A : ∀ lam, (real lam).Adv C), AdvAdm C A →
+      ∀ D, DistAdm C A D →
+        ∃ r : ℕ → Resource, PolyResource r ∧ ∀ lam, Within C A lam (r lam) D)
+    (hneg : ∀ (C : Finset ι), C.card ≤ k → ∀ (A : ∀ lam, (real lam).Adv C), AdvAdm C A →
+      ∀ r, PolyResource r → Negligible (fun lam => ε C A lam (r lam))) :
     ComputationallyMaliciousSecure g k real f AdvAdm SimAdm DistAdm := by
   intro C hC A hA
   obtain ⟨S, hS, hsec⟩ := hconc C hC A hA
   refine ⟨S, hS, fun t => ?_⟩
-  exact Game.IndistinguishableWithin.indistinguishable PolyResource (hsec t) (hsched C A)
-    (hneg C A)
+  exact Game.IndistinguishableWithin.indistinguishable PolyResource (hsec t)
+    (hsched C hC A hA) (hneg C hC A hA)
 
 end Indistinguishability
 
@@ -130,13 +134,12 @@ end Indistinguishability
 
 section SoundnessGames
 
-variable {ι : Type} {In Out : ι → Type} [DecidableEq ι]
+variable {ι : Type u} {In Out : ι → Type u} [DecidableEq ι]
 
-private theorem succProbability_map_decide_le {α : Type} (μ : PMF α) (p : α → Bool) {ε : ℝ≥0}
+private theorem succProbability_map_le {α : Type u} (μ : PMF α) (p : α → Bool) {ε : ℝ≥0}
     (h : μ.toOuterMeasure {o | p o = true} ≤ ε) :
     Game.succProbability (μ.map p) ≤ ε := by
-  rw [Game.succProbability, ← ENNReal.coe_le_coe,
-    ENNReal.coe_toNNReal ((μ.map p).apply_ne_top true),
+  rw [← ENNReal.coe_le_coe, Game.coe_succProbability_ennreal,
     ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
   exact h
 
@@ -156,7 +159,7 @@ theorem StatisticallyMaliciousSecure.abort_succWithin {k : ℕ} {ε : ℕ → �
     {Resource : Type*} (Within : ℕ → Resource → (∀ lam, (real lam).Adv C) → Prop) :
     Game.SuccWithin (maliciousAbortGame real C t) Within (fun lam _ => ε lam) := by
   intro lam _ A _
-  refine succProbability_map_decide_le _ _ ?_
+  refine succProbability_map_le _ _ ?_
   simpa only [decide_eq_true_eq] using (hstat lam).prob_not_delivered_le hC (A lam) t
 
 open Classical in
@@ -175,7 +178,7 @@ theorem StatisticallyMaliciousSecure.unfair_succWithin {k : ℕ} {ε : ℕ → �
     {Resource : Type*} (Within : ℕ → Resource → (∀ lam, (real lam).Adv C) → Prop) :
     Game.SuccWithin (maliciousUnfairGame real C t) Within (fun lam _ => ε lam) := by
   intro lam _ A _
-  refine succProbability_map_decide_le _ _ ?_
+  refine succProbability_map_le _ _ ?_
   simpa only [decide_eq_true_eq] using (hstat lam).prob_unfair_le hC (A lam) t
 
 open Classical in
@@ -186,25 +189,27 @@ outputs `d.blame = some p` with `p ∉ C`. -/
   ((real lam).exec (A lam) t).map fun d =>
     decide (∃ p, d.blame = some p ∧ p ∉ C)
 
-/-- Under perfect detectable-abort fair security, no honest party is ever blamed (`0` failure
-probability over arbitrary `{Within}`). -/
-theorem PerfectDetectableFairSecure.falseBlame_succWithin {k : ℕ}
+/-- Under statistical detectable-abort fair security with `ℝ≥0` error `ε`, an honest party is
+falsely blamed with probability at most `fun lam _ => ε lam` over arbitrary `{Within}`. -/
+theorem StatisticallyDetectableFairSecure.falseBlame_succWithin {k : ℕ} {ε : ℕ → ℝ≥0}
     {real : ℕ → DetectableFairModel ι In Out} {f : OptFunctionality ι In Out}
-    (hperf : ∀ lam, PerfectDetectableFairSecure k (real lam) f)
+    (hstat : ∀ lam, StatisticallyDetectableFairSecure k (ε lam) (real lam) f)
     {C : Finset ι} (hC : C.card ≤ k) (t : ∀ i, In i)
     {Resource : Type*} (Within : ℕ → Resource → (∀ lam, (real lam).Adv C) → Prop) :
-    Game.SuccWithin (detectableFalseBlameGame real C t) Within (fun _ _ => 0) := by
+    Game.SuccWithin (detectableFalseBlameGame real C t) Within (fun lam _ => ε lam) := by
   intro lam _ A _
-  refine succProbability_map_decide_le _ _ ?_
-  rw [ENNReal.coe_zero, PMF.toOuterMeasure_apply, nonpos_iff_eq_zero, tsum_eq_zero_iff]
-  intro d
-  by_cases hd : d ∈ ((real lam).exec (A lam) t).support
-  · have hno : ¬ ∃ p, d.blame = some p ∧ p ∉ C := by
-      rintro ⟨p, hp, hnot⟩
-      exact hnot ((hperf lam).blame_mem_of_some hC (A lam) t hd hp)
-    simp [Set.indicator, hno]
-  · rw [PMF.mem_support_iff, not_not] at hd
-    simp [Set.indicator, hd]
+  refine succProbability_map_le _ _ ?_
+  obtain ⟨S, hS⟩ := hstat lam C hC (A lam)
+  have hzero :
+      (idealFairDetectable f C S t).toOuterMeasure {d | ∃ p, d.blame = some p ∧ p ∉ C} = 0 := by
+    rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+    rintro d hd ⟨p, hp, hnot⟩
+    rcases delivered_or_blame_mem_of_mem_support_idealFairDetectable hd with
+      ⟨_, hnone⟩ | ⟨_, q, hq, hqeq⟩
+    · exact absurd (hp.symm.trans hnone) (by simp)
+    · exact hnot (Option.some.inj (hp.symm.trans hqeq) ▸ hq)
+  simpa only [decide_eq_true_eq, hzero, zero_add] using
+    hS t {d | ∃ p, d.blame = some p ∧ p ∉ C}
 
 end SoundnessGames
 

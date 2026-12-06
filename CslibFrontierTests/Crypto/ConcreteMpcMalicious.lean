@@ -14,10 +14,11 @@ import CslibFrontierTests.Crypto.MaliciousMPC
 /-!
 # Concrete tests for Malicious MPC security lifts and abstract cheating witnesses
 
-Exercises the positive concrete security lifts on `idealXorRealModel` and `detectableFairXorModel`
-from `CslibFrontierTests/Crypto/MaliciousMPC.lean` (real-vs-ideal delivery/fair
-indistinguishability, computational recovery, abort delivery, unfairness, and false-blame bounds),
-alongside test-local abstract cheating witnesses rejecting particular corrupt executions.
+Exercises the positive concrete security lifts on `idealXorRealModel`, `noisyConstModel`, and
+`detectableFairXorModel` from `CslibFrontierTests/Crypto/MaliciousMPC.lean` (real-vs-ideal
+delivery/fair indistinguishability, nonzero `ε = 1 / 4` bounds, computational recovery, abort
+delivery, unfairness, and false-blame bounds), alongside test-local abstract cheating witnesses
+rejecting particular corrupt executions.
 -/
 
 set_option linter.privateModule false
@@ -28,13 +29,14 @@ open Cslib.Crypto Cslib.Probability
 open Cslib.Crypto.Protocols.MPC
 open Cslib.Crypto.Protocols.MPC.Malicious
 open CslibFrontierTests.Crypto.MaliciousMPC
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-! ### 1. Positive delivery, fairness, and blame regression on existing fixtures -/
 
 /-- `idealXorRealModel` lifts through `StatisticallyMaliciousSecure.indistinguishableWithin`,
 `ComputationallyMaliciousSecure.of_indistinguishableWithin`, and
-`StatisticallyMaliciousSecure.abort_succWithin` with `0` concrete error across every `Within`. -/
+`StatisticallyMaliciousSecure.abort_succWithin` with `0` concrete error across every `Within`,
+and `noisyConstModel` lifts with nonzero `ε = 1 / 4`. -/
 private theorem positive_idealXorRealModel_delivery_concrete {C : Finset (Fin 2)}
     (hC : C.card ≤ 2) (A : ∀ _lam, idealXorRealModel.Adv C) (t : Fin 2 → Bool)
     {Resource : Type*}
@@ -53,19 +55,40 @@ private theorem positive_idealXorRealModel_delivery_concrete {C : Finset (Fin 2)
         WithinA (fun _ _ => 0) := by
   have hstat : ∀ _lam : ℕ, StatisticallyMaliciousSecure .delivery 2 0 idealXorRealModel xorFunc :=
     fun _ => perfectMaliciousSecure_idealXorRealModel.statisticallySecure
-  obtain ⟨S, hS⟩ :=
-    StatisticallyMaliciousSecure.indistinguishableWithin hstat hC A WithinD
-  refine ⟨⟨S, hS t⟩, ?_, StatisticallyMaliciousSecure.abort_succWithin hstat hC t WithinA⟩
+  obtain ⟨S, hS⟩ := StatisticallyMaliciousSecure.indistinguishableWithin hstat hC A
+  refine ⟨⟨S, hS t WithinD⟩, ?_, StatisticallyMaliciousSecure.abort_succWithin hstat hC t WithinA⟩
   refine ComputationallyMaliciousSecure.of_indistinguishableWithin
     (fun _ _ _ (_ : Unit) _ => True) (fun _ _ _ _ => 0) (fun _ => True)
-    (fun C' hC' A' _ => ?_) (fun _ _ _ _ => ⟨fun _ => (), trivial, fun _ => trivial⟩)
-    (fun _ _ _ _ => negligible_zero)
-  obtain ⟨S', hS'⟩ := StatisticallyMaliciousSecure.indistinguishableWithin
-    hstat hC' A' (fun _ (_ : Unit) _ => True)
-  exact ⟨S', trivial, hS'⟩
+    (fun C' hC' A' _ => ?_) (fun _ _ _ _ _ _ => ⟨fun _ => (), trivial, fun _ => trivial⟩)
+    (fun _ _ _ _ _ _ => negligible_zero)
+  obtain ⟨S', hS'⟩ := StatisticallyMaliciousSecure.indistinguishableWithin hstat hC' A'
+  exact ⟨S', trivial, fun t' => hS' t' (fun _ (_ : Unit) _ => True)⟩
 
-/-- `detectableFairXorModel` lifts through `PerfectDetectableFairSecure.falseBlame_succWithin`,
-`StatisticallyMaliciousSecure.unfair_succWithin` (via `.toFairSecure.statisticallySecure`), and
+/-- `noisyConstModel` lifts through `StatisticallyMaliciousSecure.indistinguishableWithin` and
+`StatisticallyMaliciousSecure.abort_succWithin` with nonzero error `1 / 4`. -/
+private theorem positive_noisyConstModel_delivery_concrete {C : Finset (Fin 2)}
+    (hC : C.card ≤ 1) (A : ∀ _lam, noisyConstModel.Adv C) (t : Fin 2 → PUnit)
+    {Resource : Type*}
+    (WithinD : ℕ → Resource →
+      (∀ lam, ExecutionOutcome (Fin 2) (fun _ => Bool) C (noisyConstModel.AdvOut (A lam)) →
+        Game) → Prop)
+    (WithinA : ℕ → Resource → (∀ _lam, noisyConstModel.Adv C) → Prop) :
+    (∃ S : ∀ _lam, IdealSimulator .delivery (Fin 2) (fun _ => PUnit) (fun _ => Bool) C PUnit,
+      Game.IndistinguishableWithin (maliciousRealGame (fun _ => noisyConstModel) C A t)
+        (maliciousIdealGame .delivery constFalseFunc C (fun _ => PUnit) S t)
+        WithinD (fun _ _ => (1 / 4 : ℝ≥0))) ∧
+      Game.SuccWithin (maliciousAbortGame (fun _ => noisyConstModel) C t)
+        WithinA (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  have hstat : ∀ _lam : ℕ,
+      StatisticallyMaliciousSecure .delivery 1 ((1 / 4 : ℝ≥0) : ℝ≥0∞)
+        noisyConstModel constFalseFunc :=
+    fun _ => (show ((1 / 4 : ℝ≥0) : ℝ≥0∞) = 1 / 4 by norm_num) ▸
+      statisticallyMaliciousSecure_noisyConstModel
+  obtain ⟨S, hS⟩ := StatisticallyMaliciousSecure.indistinguishableWithin hstat hC A
+  exact ⟨⟨S, hS t WithinD⟩, StatisticallyMaliciousSecure.abort_succWithin hstat hC t WithinA⟩
+
+/-- `detectableFairXorModel` lifts via `StatisticallyDetectableFairSecure.falseBlame_succWithin`,
+`StatisticallyMaliciousSecure.unfair_succWithin` (`.toFairSecure.statisticallySecure`), and
 `StatisticallyMaliciousSecure.indistinguishableWithin` with `0` error. -/
 private theorem positive_detectableFairXorModel_blame_and_fair_concrete {C : Finset (Fin 2)}
     (hC : C.card ≤ 1) (A : ∀ _lam, detectableFairXorModel.toRealModel.Adv C) (t : Fin 2 → Bool)
@@ -87,14 +110,18 @@ private theorem positive_detectableFairXorModel_blame_and_fair_concrete {C : Fin
           (maliciousIdealGame .fair xorFunc C
             (fun lam => detectableFairXorModel.toRealModel.AdvOut (A lam)) S t)
           WithinD (fun _ _ => 0) := by
+  have hdet : ∀ _lam : ℕ, StatisticallyDetectableFairSecure 1 ((0 : ℝ≥0) : ℝ≥0∞)
+      detectableFairXorModel xorFunc :=
+    fun _ => by
+      simpa only [ENNReal.coe_zero] using
+        perfectDetectableFairSecure_detectableFairXorModel.statisticallySecure
   have hfair : ∀ _lam : ℕ, StatisticallyMaliciousSecure .fair 1 0
       detectableFairXorModel.toRealModel xorFunc :=
     fun _ => perfectDetectableFairSecure_detectableFairXorModel.toFairSecure.statisticallySecure
-  obtain ⟨S, hS⟩ := StatisticallyMaliciousSecure.indistinguishableWithin hfair hC A WithinD
-  exact ⟨PerfectDetectableFairSecure.falseBlame_succWithin
-      (fun _ => perfectDetectableFairSecure_detectableFairXorModel) hC t WithinB,
+  obtain ⟨S, hS⟩ := StatisticallyMaliciousSecure.indistinguishableWithin hfair hC A
+  exact ⟨StatisticallyDetectableFairSecure.falseBlame_succWithin hdet hC t WithinB,
     StatisticallyMaliciousSecure.unfair_succWithin hfair hC t WithinU,
-    ⟨S, hS t⟩⟩
+    ⟨S, hS t WithinD⟩⟩
 
 /-! ### 2. Test-local toy models and abstract execution-rejection witnesses -/
 
@@ -260,7 +287,7 @@ private theorem not_falseBlame_succWithin_lt {Resource : Type*}
 private def constFalseDetFun : (∀ _ : Fin 2, Option Bool) → ∀ _ : Fin 2, Bool :=
   fun _ _ => false
 
-/-- Concrete regression combining positive lifts on `idealXorRealModel` and
+/-- Concrete regression combining positive lifts on `idealXorRealModel`, `noisyConstModel`, and
 `detectableFairXorModel` with abstract rejection witnesses on the test-local toy models. -/
 example (t : Fin 2 → Bool)
     (Adet : ∀ _lam : ℕ, detectableFairXorModel.toRealModel.Adv {0})
@@ -272,6 +299,8 @@ example (t : Fin 2 → Bool)
         (maliciousIdealGame .delivery xorFunc {0}
           (fun _ => (i : ({0} : Finset (Fin 2))) → Bool) Sid t)
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0)) ∧
+    Game.SuccWithin (maliciousAbortGame (fun _ => noisyConstModel) {0} (fun _ => PUnit.unit))
+      (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) ∧
     Game.SuccWithin (detectableFalseBlameGame (fun _ => detectableFairXorModel) {0} t)
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) ∧
     ¬ Game.IndistinguishableWithin
@@ -291,10 +320,13 @@ example (t : Fin 2 → Bool)
         (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) := by
   have hpos1 := positive_idealXorRealModel_delivery_concrete (C := {0}) (by decide)
     (fun _ _ => (fun _ => none)) t (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) _ => True)
+  have hposNoisy := positive_noisyConstModel_delivery_concrete (C := {0}) (by decide)
+    (fun _ => PUnit.unit) (fun _ => PUnit.unit) (fun _ (_ : Unit) _ => True)
+    (fun _ (_ : Unit) _ => True)
   have hpos2 :=
     positive_detectableFairXorModel_blame_and_fair_concrete (C := {0}) (by decide) Adet t
       (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) _ => True)
-  exact ⟨hpos1.1, hpos2.1,
+  exact ⟨hpos1.1, hposNoisy.2, hpos2.1,
     not_unauthenticatedMac_indistinguishableWithin_lt constFalseDetFun .delivery
       (fun _ => false) (fun _ => rfl) S (fun (_ : ℕ) (_ : Unit) _ => True) 0 () trivial
       (by norm_num),
