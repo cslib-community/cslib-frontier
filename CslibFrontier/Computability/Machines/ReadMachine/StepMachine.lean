@@ -126,7 +126,9 @@ private theorem stepCfg_read_or_move {c : Cfg σ} {d : StepMachine.Cfg (σ × �
     · -- The right blank supplies false for a read past the end of the input.
       have hbit := List.getD_eq_default x false (length_le_of_inputSymbolAt_eq_none hend hlt)
       exact Or.inl (hread (b := false)
-        (by simp [toStepMachine, hs, hA, hpos, Nat.lt_succ_iff.mp hlt, hend])
+        (by
+          simp only [toStepMachine, hs, hA, hpos, hlt, ↓reduceIte]
+          rw [ite_eq_left hend])
         (by rw [readBit_eq hA, hbit]))
     · have hmove := val_moveInputPos_one hend
       have hstep : m.toStepMachine.stepCfg d =
