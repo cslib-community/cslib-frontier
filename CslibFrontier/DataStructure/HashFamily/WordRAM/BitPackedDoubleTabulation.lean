@@ -1302,24 +1302,6 @@ theorem realizesBounded_evalGen :
 
 /-! ### Functional correctness, `ValidHistory`, and `memoryCost` of `evalProg` -/
 
-/-- Prefix XOR of the first `m ≤ n` `k`-bit entries of `f : Fin n → Fin (2 ^ k)`. -/
-private def finXorPrefix {k n : ℕ} (f : Fin n → Fin (2 ^ k)) (m : ℕ) (hm : m ≤ n) : Fin (2 ^ k) :=
-  BitString.equivFin k (∑ i : Fin m, (BitString.equivFin k).symm (f (Fin.castLE hm i)))
-
-private theorem val_finXorPrefix_zero {k n : ℕ} (f : Fin n → Fin (2 ^ k)) :
-    (finXorPrefix f 0 (Nat.zero_le n)).val = 0 := by
-  dsimp only [finXorPrefix]
-  rw [Finset.univ_eq_empty, Finset.sum_empty]
-  exact BitString.val_equivFin_false k
-
-private theorem val_finXorPrefix_succ {k n : ℕ} (f : Fin n → Fin (2 ^ k)) {m : ℕ}
-    (hm : m + 1 ≤ n) :
-    (finXorPrefix f (m + 1) hm).val =
-      (finXorPrefix f m (Nat.le_of_succ_le hm)).val ^^^ (f ⟨m, hm⟩).val := by
-  dsimp only [finXorPrefix]
-  rw [Fin.sum_univ_castSucc, BitString.val_equivFin_add, Equiv.apply_symm_apply]
-  rfl
-
 private theorem iterate_innerStep_eq {base w w₀ R c_tab d b_char M_out s_max : ℕ}
     {θ : Seed w₀ c_tab d b_char M_out} {s : Memory.State}
     (hrep : SeedRep base w w₀ c_tab d b_char M_out θ s.mem)
