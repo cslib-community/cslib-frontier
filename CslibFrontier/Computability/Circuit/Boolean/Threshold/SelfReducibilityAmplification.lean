@@ -1443,11 +1443,13 @@ theorem slice_groupWordLanguage_eq_true_iff {G : Type*} [Group G] {k n : ℕ}
   rw [groupWordLanguage, Language.slice_ofSlices]
   exact @decide_eq_true_iff _ (Classical.propDecidable _)
 
-private theorem block_div {k : ℕ} (hk : 0 < k) (i : ℕ) (j : Fin k) :
+/-- Block index recovery from a flat block-offset position `(i * k + j) / k = i`. -/
+theorem block_div {k : ℕ} (hk : 0 < k) (i : ℕ) (j : Fin k) :
     (i * k + j.val) / k = i := by
   rw [mul_comm, Nat.mul_add_div hk, Nat.div_eq_of_lt j.isLt, add_zero]
 
-private theorem block_mod {k : ℕ} (i : ℕ) (j : Fin k) :
+/-- Intra-block offset recovery from a flat block-offset position `(i * k + j) % k = j`. -/
+theorem block_mod {k : ℕ} (i : ℕ) (j : Fin k) :
     (i * k + j.val) % k = j.val := by
   rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
 

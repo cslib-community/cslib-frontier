@@ -89,12 +89,6 @@ open Filter Finset
 
 section ArithmeticHelpers
 
-private theorem ceilDiv_ceilDiv {a b c : ℕ} (hb : 0 < b) (hc : 0 < c) :
-    (a ⌈/⌉ b) ⌈/⌉ c = a ⌈/⌉ (b * c) := by
-  refine eq_of_forall_ge_iff fun q => ?_
-  rw [Nat.ceilDiv_le_iff hc, Nat.ceilDiv_le_iff hb, Nat.ceilDiv_le_iff (Nat.mul_pos hb hc)]
-  rw [Nat.mul_comm b c, Nat.mul_assoc]
-
 private theorem cast_ceilDiv_le_div_add_one {a b : ℕ} (hb : 0 < b) :
     ((a ⌈/⌉ b : ℕ) : ℝ) ≤ (a : ℝ) / (b : ℝ) + 1 := by
   have hbR : (0 : ℝ) < b := Nat.cast_pos.2 hb
@@ -348,14 +342,6 @@ private theorem eval_levelWithConsts_const {N w : ℕ} (x : BitString (N * w)) (
       Fin.append_left, eval_thrConst]
   · simp only [↓reduceIte, Circuit.eval_append, Fin.append_right, eval_thrConst]
 
-private theorem level_div_w {w : ℕ} (hw : 1 ≤ w) (i : ℕ) (j : Fin w) :
-    (i * w + j.val) / w = i := by
-  rw [mul_comm, Nat.mul_add_div hw, Nat.div_eq_of_lt j.isLt, add_zero]
-
-private theorem level_mod_w {w : ℕ} (i : ℕ) (j : Fin w) :
-    (i * w + j.val) % w = j.val := by
-  rw [mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt j.isLt]
-
 private theorem eval_levelBlockQueryArgs_zero {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w) (N m : ℕ) (x : BitString (N * w))
     (r : Fin (N ⌈/⌉ m)) (idx : Fin (Fintype.card G)) (j : Fin w)
@@ -364,8 +350,8 @@ private theorem eval_levelBlockQueryArgs_zero {G : Type*} [Group G] [Fintype G]
         (levelBlockQueryArgs hw enc N m r idx ⟨0 * w + j.val, hj⟩) =
       enc ((Fintype.equivFin G).symm idx)⁻¹ j := by
   dsimp only [levelBlockQueryArgs]
-  rw [ite_eq_left (level_div_w hw 0 j), eval_levelWithConsts_const]
-  exact congrArg (enc ((Fintype.equivFin G).symm idx)⁻¹) (Fin.ext (level_mod_w 0 j))
+  rw [ite_eq_left (block_div hw 0 j), eval_levelWithConsts_const]
+  exact congrArg (enc ((Fintype.equivFin G).symm idx)⁻¹) (Fin.ext (block_mod 0 j))
 
 private theorem eval_levelBlockQueryArgs_succ {G : Type*} [Group G] [Fintype G]
     {w : ℕ} (hw : 1 ≤ w) (enc : G ↪ BitString w) (N m : ℕ) (x : BitString (N * w))
@@ -380,13 +366,13 @@ private theorem eval_levelBlockQueryArgs_succ {G : Type*} [Group G] [Fintype G]
       else enc 1 j := by
   dsimp only [levelBlockQueryArgs]
   have hne : ((col + 1) * w + j.val) / w ≠ 0 := by
-    rw [level_div_w hw]
+    rw [block_div hw]
     omega
   rw [ite_eq_right hne]
   have hcol : ((col + 1) * w + j.val) / w - 1 = col := by
-    rw [level_div_w hw]
+    rw [block_div hw]
     omega
-  have hrem : ((col + 1) * w + j.val) % w = j.val := level_mod_w (col + 1) j
+  have hrem : ((col + 1) * w + j.val) % w = j.val := block_mod (col + 1) j
   by_cases hpos : r.val * m + col < N
   · have hpos' : r.val * m + (((col + 1) * w + j.val) / w - 1) < N := by rwa [hcol]
     rw [dite_eq_left hpos', dite_eq_left hpos, eval_levelWithConsts_in]
@@ -478,9 +464,9 @@ private theorem eval_contractLevelCircuit_block {G : Type*} [Group G] [Fintype G
   funext j
   have hr_eq : (⟨(r.val * w + j.val) / w, Nat.div_lt_of_lt_mul (by
       have := r.isLt
-      nlinarith [j.isLt])⟩ : Fin (N ⌈/⌉ m)) = r := Fin.ext (level_div_w hw r.val j)
+      nlinarith [j.isLt])⟩ : Fin (N ⌈/⌉ m)) = r := Fin.ext (block_div hw r.val j)
   have hj_eq : (⟨(r.val * w + j.val) % w, Nat.mod_lt _ hw⟩ : Fin w) = j :=
-    Fin.ext (level_mod_w r.val j)
+    Fin.ext (block_mod r.val j)
   dsimp only [contractLevelCircuit, levelAllBits]
   rw [Circuit.eval_comp, Circuit.eval_comp, Circuit.eval_pi]
   dsimp only
@@ -631,7 +617,7 @@ private theorem levelBlocks_eq_ceilDiv_prod (N₀ : ℕ) (m : ℕ → ℕ)
   | zero => simp [levelBlocks]
   | succ i ih =>
     rw [levelBlocks, ih, prod_range_succ,
-      ceilDiv_ceilDiv (Finset.prod_pos fun j _ => hm j) (hm i)]
+      Nat.ceilDiv_ceilDiv (Finset.prod_pos fun j _ => hm j) (hm i)]
 
 private theorem levelBlocks_pos {N₀ : ℕ} (hN₀ : 1 ≤ N₀) (m : ℕ → ℕ) (hm : ∀ j, 1 ≤ m j) :
     ∀ i : ℕ, 1 ≤ levelBlocks N₀ m i := by

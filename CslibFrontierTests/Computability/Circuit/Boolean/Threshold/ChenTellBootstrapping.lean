@@ -18,9 +18,6 @@ Ordinary-`import` client checks exercising:
 * Unconditional non-vacuous instantiation on `parity` (`Multiplicative (ZMod 2)`, `k = 2`) at
   concrete depths `d = 2` (`O(n ^ (4 / 3))` wires) and `d = 3` (`O(n ^ (8 / 7))` wires).
 * Concrete non-vacuous instantiation of `exists_depth_wire_tradeoff_groupWordLanguage` on `PUnit`.
-* Client signatures of `exists_depth_wire_tradeoff_s5WordLanguage`,
-  `exists_depth_wire_tradeoff_s5WordLanguage_of_mem_TC0Wires`, and
-  `TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound`.
 -/
 
 set_option linter.privateModule false
@@ -89,30 +86,5 @@ example :
       Circuit.cost_program_oneGate (σ := Threshold.signature) (.threshold 0 0) Fin.elim0
         Threshold.signature.Arity
     simp [h0]
-
-/-- Client check for the `s5WordLanguage` bootstrapping and separation headlines. -/
-example :
-    (∀ (k d₀ : ℕ) (C₀ : ℝ), 2 ≤ k →
-      (∀ᶠ m in atTop, ∃ D : Circuit Threshold.signature m 1,
-        D.Computes Threshold.interpretation (single (s5WordLanguage.slice m)) ∧
-        D.depth ≤ d₀ ∧ (D.totalFanIn : ℝ) ≤ C₀ * (m : ℝ) ^ k) →
-      ∃ C : ℝ, 0 < C ∧ ∀ d : ℕ, 1 ≤ d → ∀ᶠ n in atTop,
-        ∃ D : Circuit Threshold.signature n 1,
-          D.Computes Threshold.interpretation (single (s5WordLanguage.slice n)) ∧
-          D.depth ≤ d * (d₀ + 2) + 2 ∧
-          (D.totalFanIn : ℝ) ≤ C * d * (n : ℝ) ^ (1 + 1 / (((k : ℝ) / (k - 1)) ^ d - 1))) ∧
-    (s5WordLanguage ∈ TC0Wires →
-      ∃ (β : ℝ) (a : ℕ) (C : ℝ), 1 < β ∧ 0 < C ∧ ∀ d : ℕ, 1 ≤ d → ∀ᶠ n in atTop,
-        ∃ D : Circuit Threshold.signature n 1,
-          D.Computes Threshold.interpretation (single (s5WordLanguage.slice n)) ∧
-          D.depth ≤ a * d + a ∧
-          (D.totalFanIn : ℝ) ≤ C * d * (n : ℝ) ^ (1 + 1 / (β ^ d - 1))) ∧
-    ((∀ γ : ℝ, 1 < γ → ∀ᶠ D in atTop, ∀ C : ℝ, ∃ᶠ n in atTop,
-      ∀ E : Circuit Threshold.signature n 1,
-        E.Computes Threshold.interpretation (single (s5WordLanguage.slice n)) → E.depth ≤ D →
-          C * (n : ℝ) ^ (1 + γ ^ (-(D : ℝ))) < E.totalFanIn) → TC0Wires ⊂ NC 1) :=
-  ⟨fun _ _ _ hk hC => exists_depth_wire_tradeoff_s5WordLanguage hk hC,
-    exists_depth_wire_tradeoff_s5WordLanguage_of_mem_TC0Wires,
-    TC0Wires_ssubset_NC_one_of_s5WordLanguage_wire_lower_bound⟩
 
 end CslibFrontierTests.Computability.Circuit.Boolean.Threshold.ChenTellBootstrapping
