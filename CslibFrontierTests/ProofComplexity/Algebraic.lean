@@ -117,6 +117,16 @@ example : ¬ PC.RefutableInDegree
   PC.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) _
     (Nat.cast_ne_zero.2 (Nat.factorial_ne_zero _)) (by simp)
 
+/-- Arbitrary-field extension of Theorem 4.2 of Impagliazzo–Pudlák–Sgall: `x₁ + x₂ + x₃ + x₄ = 5`
+is refuted by polynomial calculus in degree `⌈4/2⌉ + 1 = 3` over `ℚ`. -/
+example : PC.RefutableInDegree
+    ([subsetSumPoly (fun _ : Fin 4 => (1 : ℚ)) 5] ++ boolAxioms (Fin 4) ℚ) 3 := by
+  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 4) → (j : ℚ) ≠ 5 := by
+    intro j hj
+    rw [Fintype.card_fin] at hj
+    exact_mod_cast (show j ≠ 5 by omega)
+  simpa using PC.refutableInDegree_subsetSumPoly_one (ι := Fin 4) (F := ℚ) hm
+
 local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
 
 /-- `x₁ + x₂ + x₃ + x₄ = 5` has no `0/1` solution over `ZMod 7`. -/
@@ -135,23 +145,23 @@ example :
   ⟨(PC.refutableInDegree_subsetSumPoly_iff _ _).2 five_ne_zmod,
     NS.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) _ (by decide) (by simp)⟩
 
+/-- Any ring `K` of cardinality strictly greater than `k` contains an element outside the
+images of `0, …, k - 1`. -/
+private theorem exists_ne_natCast_lt {K : Type*} [Ring K] {k : ℕ}
+    (hk : k < Nat.card K) : ∃ m : K, ∀ j : ℕ, j < k → (j : K) ≠ m := by
+  by_contra h
+  push Not at h
+  have hsurj : Function.Surjective fun j : Fin k => (j.val : K) := fun m => by
+    obtain ⟨j, hj, hjm⟩ := h m
+    exact ⟨⟨j, hj⟩, hjm⟩
+  have hle := Nat.card_le_card_of_surjective _ hsurj
+  rw [Nat.card_fin] at hle
+  omega
+
 /-- The field with nine elements, of characteristic three. -/
 private abbrev GF9 := GaloisField 3 2
 
 local instance : Fact (Nat.Prime 3) := ⟨Nat.prime_three⟩
-
-/-- Some element of the field with nine elements is not among `0, 1, 2, 3`. -/
-private theorem exists_ne_natCast : ∃ m : GF9, ∀ k : ℕ, k ≤ 3 → (k : GF9) ≠ m := by
-  by_contra h
-  push Not at h
-  choose k hk hkm using h
-  have hinj : Function.Injective fun m : GF9 => (⟨k m, by have := hk m; omega⟩ : Fin 4) := by
-    intro a b hab
-    simp only [Fin.mk.injEq] at hab
-    rw [← hkm a, ← hkm b, hab]
-  have := Nat.card_le_card_of_injective _ hinj
-  rw [GaloisField.card 3 2 (by norm_num), Nat.card_eq_fintype_card, Fintype.card_fin] at this
-  omega
 
 /-- The degree bound needs only `⌈n/2⌉!` to be nonzero. Over the field with nine elements, where
 `3! = 6` vanishes, `x₁ + x₂ + x₃ = m` for an `m` outside `0, 1, 2, 3` is refuted in degree `3 + 1`,
@@ -164,7 +174,8 @@ example : ((Fintype.card (Fin 3)).factorial : GF9) = 0 ∧ ∃ m : GF9,
   refine ⟨?_, ?_⟩
   · rw [Fintype.card_fin, CharP.cast_eq_zero_iff GF9 3]
     decide
-  obtain ⟨m, hm⟩ := exists_ne_natCast
+  obtain ⟨m, hm⟩ := exists_ne_natCast_lt (K := GF9) (k := 4) (by
+    rw [GaloisField.card 3 2 (by norm_num)]; omega)
   refine ⟨m, (PC.refutableInDegree_subsetSumPoly_iff _ _).2 fun x => ?_,
     PC.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) m ?_ (by simp)⟩
   · have hsum : ∑ i, (fun _ => (1 : GF9)) i * bitVal GF9 (x i) =
@@ -177,11 +188,37 @@ example : ((Fintype.card (Fin 3)).factorial : GF9) = 0 ∧ ∃ m : GF9,
             Finset.sum_le_sum fun i _ => by split <;> omega
         _ = 3 := by simp
     rw [hsum]
-    exact hm _ hle
+    exact hm _ (by omega)
   · have h2 : ((2 : ℕ) : GF9) ≠ 0 := by
       rw [Ne, CharP.cast_eq_zero_iff GF9 3]
       decide
     exact h2
+
+/-- Over `GF(4)` (characteristic `2`), where `2! = 0`, the arbitrary-field PC upper bound still
+yields a degree-`3` refutation of `x₁ + x₂ + x₃ = m` for `m ∉ {0, 1}`, exercising the repeated-root
+case. -/
+example : ∃ m : GaloisField 2 2,
+    PC.RefutableInDegree
+      ([subsetSumPoly (fun _ : Fin 3 => (1 : GaloisField 2 2)) m] ++
+        boolAxioms (Fin 3) (GaloisField 2 2)) 3 := by
+  have : Fact (Nat.Prime 2) := ⟨Nat.prime_two⟩
+  obtain ⟨m, hm2⟩ := exists_ne_natCast_lt (K := GaloisField 2 2) (k := 2) (by
+    rw [GaloisField.card 2 2 (by norm_num)]; omega)
+  refine ⟨m, ?_⟩
+  have hm : ∀ j : ℕ, j ≤ Fintype.card (Fin 3) → (j : GaloisField 2 2) ≠ m := by
+    intro j hj
+    rw [Fintype.card_fin] at hj
+    have h2 : (2 : GaloisField 2 2) = 0 := by
+      exact_mod_cast (CharP.cast_eq_zero_iff (GaloisField 2 2) 2 2).2 dvd_rfl
+    interval_cases j
+    · exact hm2 0 (by omega)
+    · exact hm2 1 (by omega)
+    · simpa [h2] using hm2 0 (by omega)
+    · have h3 : (3 : GaloisField 2 2) = 1 := by
+        calc (3 : GaloisField 2 2) = 2 + 1 := by norm_num
+          _ = 1 := by rw [h2, zero_add]
+      simpa [h3] using hm2 1 (by omega)
+  simpa using PC.refutableInDegree_subsetSumPoly_one (ι := Fin 3) (F := GaloisField 2 2) hm
 
 /-! ### CNF formulas -/
 
