@@ -325,6 +325,12 @@ private theorem osl_cramer {c m : Fin 3 → K} {D S δ : K}
   · linear_combination (c 2 * m 2 - c 1 * m 1) * h0 + (c 0 * m 0 - c 2 * m 2) * h1 +
       (c 1 * m 1 - c 0 * m 0) * h2
 
+/-- The OSL system with denominators cleared: `oslDenom`, `oslNumD`, `oslNumS` and `oslNumδ`
+satisfy `d mᵢ - n_D = cᵢ (n_S mᵢ - n_δ)` for each standard. -/
+private theorem oslDenom_mul_sub {c m : Fin 3 → K} (i : Fin 3) :
+    oslDenom c m * m i - oslNumD c m = c i * (oslNumS c m * m i - oslNumδ c m) := by
+  fin_cases i <;> simp [oslDenom, oslNumD, oslNumS, oslNumδ] <;> ring
+
 /-- The OSL solve satisfies its linear system whenever `oslDenom c m ≠ 0`. -/
 private theorem oslSolve_linear {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) (i : Fin 3) :
     m i = (oslSolve c m).D + c i * m i * (oslSolve c m).S -
@@ -332,8 +338,7 @@ private theorem oslSolve_linear {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0) (i
   simp only [oslSolve]
   rw [show ∀ a b r : K, a * b - (a * b - r) = r by intros; ring]
   field_simp
-  simp only [oslDenom, oslNumD, oslNumS, oslNumδ] at hd ⊢
-  fin_cases i <;> simp <;> ring
+  linear_combination oslDenom_mul_sub (c := c) (m := m) i
 
 /-- **The OSL solve reproduces the measurements**: when `oslDenom c m ≠ 0`, the solved error box
 measures each standard `cᵢ` as `mᵢ` (where `1 - S cᵢ ≠ 0` for the solved `S`). -/
@@ -414,23 +419,40 @@ private theorem measure_distinct {e : OnePortError K} (hR : e.R ≠ 0) {x : Fin 
   ⟨measure_ne_measure hR (hS 0) (hS 1) hx.1, measure_ne_measure hR (hS 1) (hS 2) hx.2.1,
     measure_ne_measure hR (hS 2) (hS 0) hx.2.2⟩
 
+/-- The **Cramer matrix** of the OSL solve, `!![d, -n_D; n_S, -n_δ]`: in homogeneous coordinates,
+the correction `w ↦ (w d - n_D) / (w n_S - n_δ)` of the solved error box. -/
+@[expose] def oslMatrix (c m : Fin 3 → K) : Matrix (Fin 2) (Fin 2) K :=
+  !![oslDenom c m, -oslNumD c m; oslNumS c m, -oslNumδ c m]
+
+/-- The determinant of the Cramer matrix is the product of the Vandermonde determinants of the
+definitions and of the measurements. -/
+theorem det_oslMatrix (c m : Fin 3 → K) :
+    (oslMatrix c m).det =
+      (c 0 - c 1) * (c 1 - c 2) * (c 2 - c 0) * ((m 0 - m 1) * (m 1 - m 2) * (m 2 - m 0)) := by
+  simp only [oslMatrix, Matrix.det_fin_two_of, oslDenom, oslNumD, oslNumS, oslNumδ]
+  ring
+
+/-- The Cramer matrix is nonsingular when both the definitions and the measurements are pairwise
+distinct. -/
+private theorem det_oslMatrix_ne_zero {c m : Fin 3 → K} (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
+    (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) : (oslMatrix c m).det ≠ 0 := by
+  rw [det_oslMatrix]
+  obtain ⟨h01, h12, h20⟩ := hc
+  obtain ⟨g01, g12, g20⟩ := hm
+  simp [sub_eq_zero, h01, h12, h20, g01, g12, g20]
+
 /-- The solved reflection tracking is nonzero when both the definitions and the measurements are
-pairwise distinct: `R` is the product of their Vandermonde factors over `oslDenom²`. -/
+pairwise distinct: `R` is the determinant of the Cramer matrix over `oslDenom²`. -/
 private theorem oslSolve_R_ne_zero {c m : Fin 3 → K} (hd : oslDenom c m ≠ 0)
     (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0) (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) :
     (oslSolve c m).R ≠ 0 := by
-  have h : (oslSolve c m).R = (c 0 - c 1) * (c 1 - c 2) * (c 2 - c 0) *
-      ((m 0 - m 1) * (m 1 - m 2) * (m 2 - m 0)) / oslDenom c m ^ 2 := by
+  have h : (oslSolve c m).R = (oslMatrix c m).det / oslDenom c m ^ 2 := by
     rw [eq_div_iff (pow_ne_zero 2 hd)]
-    simp only [oslSolve]
+    simp only [oslSolve, oslMatrix, Matrix.det_fin_two_of]
     field_simp
-    simp only [oslDenom, oslNumD, oslNumS, oslNumδ]
     ring
   rw [h]
-  obtain ⟨h01, h12, h20⟩ := hc
-  obtain ⟨g01, g12, g20⟩ := hm
-  refine div_ne_zero (mul_ne_zero ?_ ?_) (pow_ne_zero 2 hd) <;>
-    simp [sub_eq_zero, h01, h12, h20, g01, g12, g20]
+  exact div_ne_zero (det_oslMatrix_ne_zero hc hm) (pow_ne_zero 2 hd)
 
 /-- The solved source match does not resonate with any defined standard, when both the
 definitions and the measurements are pairwise distinct. -/
@@ -461,19 +483,6 @@ private theorem coe_injective_iff {K : Type*} {c : Fin 3 → K} :
   have := OnePoint.coe_injective hij
   fin_cases i <;> fin_cases j <;> first | rfl | (exfalso; simp_all [eq_comm])
 
-/-- The **Cramer matrix** of the OSL solve, `!![d, -n_D; n_S, -n_δ]`: in homogeneous coordinates,
-the correction `w ↦ (w d - n_D) / (w n_S - n_δ)` of the solved error box. -/
-def oslMatrix (c m : Fin 3 → K) : Matrix (Fin 2) (Fin 2) K :=
-  !![oslDenom c m, -oslNumD c m; oslNumS c m, -oslNumδ c m]
-
-/-- The determinant of the Cramer matrix is the product of the Vandermonde determinants of the
-definitions and of the measurements. -/
-theorem det_oslMatrix (c m : Fin 3 → K) :
-    (oslMatrix c m).det =
-      (c 0 - c 1) * (c 1 - c 2) * (c 2 - c 0) * ((m 0 - m 1) * (m 1 - m 2) * (m 2 - m 0)) := by
-  simp only [oslMatrix, Matrix.det_fin_two_of, oslDenom, oslNumD, oslNumS, oslNumδ]
-  ring
-
 /-- The **projective OSL solve**: the Möbius map that the Cramer matrix defines, taking the
 measurements `m` to the definitions `c` whenever both are pairwise distinct
 (`oslMobius_smul_coe`); the identity otherwise. It is defined even when `oslDenom c m = 0`. -/
@@ -485,14 +494,6 @@ def oslMobius [DecidableEq K] (c m : Fin 3 → K) : PGL(2, K) :=
 section Mobius
 
 variable [DecidableEq K] {c m : Fin 3 → K}
-
-omit [DecidableEq K] in
-private theorem det_oslMatrix_ne_zero (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
-    (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) : (oslMatrix c m).det ≠ 0 := by
-  rw [det_oslMatrix]
-  obtain ⟨h01, h12, h20⟩ := hc
-  obtain ⟨g01, g12, g20⟩ := hm
-  simp [sub_eq_zero, h01, h12, h20, g01, g12, g20]
 
 /-- The Möbius map of the Cramer matrix, at a point and at infinity. -/
 private theorem oslMobius_smul (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
@@ -507,7 +508,7 @@ theorem oslMobius_smul_coe (hc : c 0 ≠ c 1 ∧ c 1 ≠ c 2 ∧ c 2 ≠ c 0)
     (hm : m 0 ≠ m 1 ∧ m 1 ≠ m 2 ∧ m 2 ≠ m 0) (i : Fin 3) :
     oslMobius c m • (m i : OnePoint K) = (c i : OnePoint K) := by
   have key : oslDenom c m * m i + -oslNumD c m = c i * (oslNumS c m * m i + -oslNumδ c m) := by
-    fin_cases i <;> simp [oslDenom, oslNumD, oslNumS, oslNumδ] <;> ring
+    simpa only [sub_eq_add_neg] using oslDenom_mul_sub (c := c) (m := m) i
   have hden : oslNumS c m * m i + -oslNumδ c m ≠ 0 := by
     intro h0
     have h1 : oslDenom c m * m i + -oslNumD c m = 0 := by rw [key, h0, mul_zero]

@@ -78,8 +78,9 @@ theorem eq_of_smul_eq {s : ι → X} (hs : fixingSubgroup G (Set.range s) = ⊥)
   rw [mul_smul, ← h i, inv_smul_smul]
 
 /-- `solve` is a **calibration solver** for the standards `s`: from the readings `g • s` of the
-standards through any instrument `g`, it returns `g`. -/
-def IsSolver (s : ι → X) (solve : (ι → X) → G) : Prop :=
+standards through any instrument `g`, it returns `g`. It is exposed, so that clients apply a
+solver `h` as `h g` and build one as `fun g => _`. -/
+@[expose] def IsSolver (s : ι → X) (solve : (ι → X) → G) : Prop :=
   ∀ g : G, solve (g • s) = g
 
 /-- A solver exists only for standards that identify: an instrument fixing every standard has
@@ -125,10 +126,9 @@ theorem inv_smul_smul_eq_smul {s s' : ι → X} (hs' : fixingSubgroup G (Set.ran
 `g • x` is `k • x`, whatever the instrument `g`. -/
 theorem IsSolver.inv_smul_smul_eq_smul {s s' : ι → X} {solve : (ι → X) → G}
     (h : IsSolver s' solve) {k : G} (hk : ∀ i, k • s i = s' i) (g : G) (x : X) :
-    (solve (g • s))⁻¹ • g • x = k • x :=
-  Calibration.inv_smul_smul_eq_smul h.fixingSubgroup_eq_bot hk (fun i => by
-    rw [show g • s = (g * k⁻¹) • s' from funext fun i => by
-      rw [Pi.smul_apply, Pi.smul_apply, mul_smul, ← hk i, _root_.inv_smul_smul], h]
-    rw [mul_smul, ← hk i, _root_.inv_smul_smul]) x
+    (solve (g • s))⁻¹ • g • x = k • x := by
+  have hs : g • s = (g * k⁻¹) • s' := funext fun i => by
+    rw [Pi.smul_apply, Pi.smul_apply, mul_smul, ← hk i, _root_.inv_smul_smul]
+  rw [hs, h, mul_inv_rev, inv_inv, mul_smul, _root_.inv_smul_smul]
 
 end Cslib.Calibration

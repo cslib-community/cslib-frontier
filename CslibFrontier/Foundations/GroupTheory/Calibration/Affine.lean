@@ -19,7 +19,8 @@ import Mathlib.Tactic.LinearCombination
 
 A converter or sensor with unknown gain `a ≠ 0` and offset `b` reads the value `x` as `a x + b`.
 These instruments are Mathlib's affine group `K ≃ᵃ[K] K` of a field `K` (`AffineEquiv.group`),
-acting on `K` by evaluation (`Cslib.Calibration.Affine.applyMulAction`). Two references of known,
+acting on `K` by evaluation (`Cslib.Calibration.Affine.applyMulAction`, a scoped instance, since
+it is on Mathlib's types: `open Cslib.Calibration.Affine` to use it). Two references of known,
 distinct values identify the instrument; this file is the affine instance of
 `CslibFrontier.Foundations.GroupTheory.Calibration.Basic`.
 
@@ -36,8 +37,8 @@ distinct values identify the instrument; this file is the affine instance of
 * `Affine.fixingSubgroup_range_eq_bot`: two distinct references identify the instrument.
   `Affine.fixingSubgroup_range_eq_bot_iff`: when `K` has an element other than `0` and `1`, two
   references identify **iff** they are distinct. Over the field with two elements the only gain
-  is `1`, so one reference already identifies and the converse fails. With the instance
-  `IsMultiplyPretransitive (K ≃ᵃ[K] K) K 2`, the action is sharply 2-transitive.
+  is `1`, so one reference already identifies and the converse fails. With the (scoped)
+  instance `IsMultiplyPretransitive (K ≃ᵃ[K] K) K 2`, the action is sharply 2-transitive.
 * **Sensitivity to mis-stated references.** If the references' true values are `x` but they are
   stated as `x'`, the corrected value of `z` is `twoPoint x x' • z`, whatever the instrument, and
   `Affine.twoPoint_smul_sub` gives its error in closed form,
@@ -71,8 +72,10 @@ open MulAction
 namespace Affine
 
 /-- An affine automorphism of an affine space acts on its points by evaluation; the product of
-`AffineEquiv.group` is composition, so `(e * e') • p = e • e' • p`. -/
-instance applyMulAction {k V P : Type*} [Ring k] [AddCommGroup V] [Module k V]
+`AffineEquiv.group` is composition, so `(e * e') • p = e • e' • p`. The instance is scoped to
+`Cslib.Calibration.Affine`, since it is on Mathlib's types: clients `open Cslib.Calibration.Affine`
+(or `open scoped`). -/
+scoped instance applyMulAction {k V P : Type*} [Ring k] [AddCommGroup V] [Module k V]
     [AddTorsor V P] : MulAction (P ≃ᵃ[k] P) P where
   smul e p := e p
   one_smul _ := rfl
@@ -163,9 +166,8 @@ theorem fixingSubgroup_range_eq_bot_iff (hK : ∃ a : K, a ≠ 0 ∧ a ≠ 1) {r
 `m₀ - gain * r₀`, taking the references `r` to the readings `m`; the ideal instrument when that
 gain is zero. -/
 def twoPoint [DecidableEq K] (r m : Fin 2 → K) : K ≃ᵃ[K] K :=
-  if h : (m 1 - m 0) / (r 1 - r 0) ≠ 0 then
-    gainOffset (Units.mk0 _ h) (m 0 - (m 1 - m 0) / (r 1 - r 0) * r 0)
-  else 1
+  let a := (m 1 - m 0) / (r 1 - r 0)
+  if h : a ≠ 0 then gainOffset (Units.mk0 a h) (m 0 - a * r 0) else 1
 
 section TwoPoint
 
@@ -176,7 +178,9 @@ theorem twoPoint_smul {r m : Fin 2 → K} (hr : r 0 ≠ r 1) (hm : m 0 ≠ m 1) 
     twoPoint r m • r i = m i := by
   have hr' := sub_ne_zero.2 hr.symm
   have h : (m 1 - m 0) / (r 1 - r 0) ≠ 0 := div_ne_zero (sub_ne_zero.2 hm.symm) hr'
-  rw [twoPoint, dite_eq_left h, gainOffset_smul]
+  rw [twoPoint]
+  dsimp only
+  rw [dite_eq_left h, gainOffset_smul]
   fin_cases i
   · simp
   · simp only [Units.val_mk0, Fin.mk_one]
@@ -198,15 +202,17 @@ theorem twoPoint_smul_sub {x x' : Fin 2 → K} (hx : x 0 ≠ x 1) (hx' : x' 0 �
       (x' 0 - x 0) * ((x 1 - z) / (x 1 - x 0)) + (x' 1 - x 1) * ((z - x 0) / (x 1 - x 0)) := by
   have hx'' := sub_ne_zero.2 hx.symm
   have h : (x' 1 - x' 0) / (x 1 - x 0) ≠ 0 := div_ne_zero (sub_ne_zero.2 hx'.symm) hx''
-  rw [twoPoint, dite_eq_left h, gainOffset_smul, Units.val_mk0]
+  rw [twoPoint]
+  dsimp only
+  rw [dite_eq_left h, gainOffset_smul, Units.val_mk0]
   field_simp
   ring
 
 end TwoPoint
 
 /-- **Sharp 2-transitivity** (existence part): any two distinct values are the readings of any
-two distinct references through some instrument. -/
-instance : IsMultiplyPretransitive (K ≃ᵃ[K] K) K 2 := by
+two distinct references through some instrument. Scoped, like the action. -/
+scoped instance : IsMultiplyPretransitive (K ≃ᵃ[K] K) K 2 := by
   classical
   exact ⟨fun r m => ⟨twoPoint r m, DFunLike.ext _ _ fun i =>
     twoPoint_smul (r.injective.ne (by decide)) (m.injective.ne (by decide)) i⟩⟩

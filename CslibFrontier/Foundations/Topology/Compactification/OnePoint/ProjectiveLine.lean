@@ -18,8 +18,9 @@ import Mathlib.GroupTheory.GroupAction.SubMulAction.OfFixingSubgroup
 
 Mathlib lets `GL(2, K)` act on the extended line `OnePoint K` of a field by Möbius maps
 (`OnePoint.instGLAction`, with `OnePoint.smul_some_eq_ite`), and `PGL(2, K)` act on the
-projectivization `Projectivization K (Fin 2 → K)`. It proves that the action on the
-projectivization is 2-transitive, but not 3-transitivity or the triviality of stabilizers.
+projectivization `Projectivization K (Fin 2 → K)`. It proves that the linear automorphisms, `GL`
+and `SL` act 2-transitively on a projectivization, but has no multiple-transitivity instance for
+`PGL(2, K)`, no 3-transitivity and no triviality of stabilizers.
 Here `PGL(2, K)` acts on `OnePoint K` (`OnePoint.instPGLAction`), by transferring its action on
 the projectivization along `OnePoint.equivProjectivization` as Mathlib does for `GL(2, K)`; the
 class of `g` acts as `g` (`OnePoint.pgl_mk_smul`). The action is **sharply 3-transitive**:
