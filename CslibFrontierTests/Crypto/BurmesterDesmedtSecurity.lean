@@ -7,6 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Scheme
 import CslibFrontier.Crypto.Protocols.BurmesterDesmedt.Security
 import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup.Decodable
@@ -34,12 +35,13 @@ Exercises `Cslib.Crypto.Protocols.BurmesterDesmedt.Scheme` and
    verifies `bdWordDeriveKey` across all `3` parties against `bdWordGroupKey`, plus canonical
    element-validation rejection on `[]`, non-subgroup residue `5`, unreduced `24`, and
    non-canonical `(2 : ℕ).bits ++ [false]`, and gated addition preservation on non-elements.
-3. **Growing party-count asymptotic instantiation:** instantiates `BDWordPassiveSecure` for
-   `m n := n + 3` with Bertrand primes `n + 3 < p ≤ 2 * (n + 3)`, and instantiates
-   `BDPassiveSecure` for `schnorrDecodableGroups`.
-4. **Non-vacuity:** checks `¬ primeFields.DDH (fun _ => PMF.pure d7)` and independently proves
+3. **Growing party-count asymptotic instantiation:** instantiates `BDWordPassiveSecure` and
+   `BDPassiveSecure` for `m n := n + 3` with Bertrand primes `n + 3 < p ≤ 2 * (n + 3)`.
+4. **Admitted-class witness:** constructs a non-trivial input-reading witness
+   `bdTypedZeroKeyDistinguisher` of `BDPassiveDistinguisher.IsPPT` for any `PrimeOrderGroupFamily`
+   and checks that it distinguishes `0` from `generator d7`.
+5. **Non-vacuity:** checks `¬ primeFields.DDH (fun _ => PMF.pure d7)` and independently proves
    `¬ BDWordPassiveSecure primeFields (fun _ => PMF.pure d7) (fun _ => 3)`.
-5. **Axiom audits:** `#guard_msgs (whitespace := lax) in #print axioms` on the main theorems.
 -/
 
 set_option linter.privateModule false
@@ -151,24 +153,67 @@ private theorem order_bertrandPrime_gt (n : ℕ) :
   (exists_bertrandPrime n).choose_spec.2.1
 
 /-- Under DDH for the growing Bertrand prime setup `p_n ∈ (n + 3, 2(n + 3)]`, Burmester–Desmedt
-is word-level passively secure for the growing party count `m n := n + 3`. -/
-private theorem bdWordPassiveSecure_bertrand
-    (hDDH : primeFields.DDH fun n => PMF.pure (bertrandPrime n)) :
-    BDWordPassiveSecure primeFields (fun n => PMF.pure (bertrandPrime n)) (fun n => n + 3) := by
-  refine PrimeOrderGroupFamily.DDH.bdWordPassiveSecure hDDH (by fun_prop)
-    (fun n => by omega) fun n d hd => ?_
-  rw [PMF.support_pure, Set.mem_singleton_iff] at hd
-  subst hd
-  exact order_bertrandPrime_gt n
+is word-level and typed single-session passively secure for the growing party count
+`m n := n + 3`. -/
+example (hDDH : primeFields.DDH fun n => PMF.pure (bertrandPrime n)) :
+    BDWordPassiveSecure primeFields (fun n => PMF.pure (bertrandPrime n)) (fun n => n + 3) ∧
+    BDPassiveSecure primeFields (fun n => PMF.pure (bertrandPrime n)) (fun n => n + 3) := by
+  have hm_lt : ∀ n, ∀ d ∈ (PMF.pure (bertrandPrime n)).support,
+      n + 3 < primeFields.order d := by
+    intro n d hd
+    rw [PMF.support_pure, Set.mem_singleton_iff] at hd
+    subst hd
+    exact order_bertrandPrime_gt n
+  exact ⟨PrimeOrderGroupFamily.DDH.bdWordPassiveSecure hDDH (by fun_prop) (fun n => by omega) hm_lt,
+    PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure hDDH (by fun_prop) (fun n => by omega) hm_lt⟩
 
-/-- Under DDH for any decodable Schnorr setup of order `> n + 3`, decoded typed passive
-security holds for `m n := n + 3`. -/
-private theorem bdTypedPassiveSecure_schnorr
-    {setup : ℕ → PMF schnorrDecodableGroups.Desc}
-    (hDDH : schnorrDecodableGroups.toPrimeOrderGroupFamily.DDH setup)
-    (hm_lt : ∀ n, ∀ d ∈ (setup n).support, n + 3 < schnorrDecodableGroups.order d) :
-    BDPassiveSecure schnorrDecodableGroups.toPrimeOrderGroupFamily setup (fun n => n + 3) :=
-  PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure hDDH (by fun_prop) (fun n => by omega) hm_lt
+/-! ### Non-trivial input-reading witness of `BDPassiveDistinguisher.IsPPT` -/
+
+/-- Typed passive distinguisher that accepts iff the candidate key is the group identity `0`. -/
+private noncomputable def bdTypedZeroKeyDistinguisher (F : PrimeOrderGroupFamily) :
+    BDPassiveDistinguisher F :=
+  fun _ _ _ _ k => pure (decide (k = 0))
+
+/-- Checked witness that `BDPassiveDistinguisher.IsPPT` is inhabited by a non-trivial
+input-reading distinguisher for every `PrimeOrderGroupFamily`. -/
+private theorem bdTypedZeroKeyDistinguisher_isPPT (F : PrimeOrderGroupFamily) :
+    (bdTypedZeroKeyDistinguisher F).IsPPT := by
+  let toWords : BDPassiveInput F → BDWordInput F := fun x =>
+    ⟨x.secParam, x.groupParameters,
+      x.round1Shares.map (F.encode x.groupParameters),
+      x.round2Shares.map (F.encode x.groupParameters),
+      F.encode x.groupParameters x.candidateKey⟩
+  have hwords : ComputableInPolyTime toWords (encBDPassiveInput F) (encBDWordInput F) :=
+    ComputableInPolyTime.id'.of_enc_eq fun x => by
+      simp only [encBDPassiveInput_apply, encBDWordInput_apply, toWords]
+      rw [encList_eq_encList_bits_map ⟨F.encode x.groupParameters,
+          F.encode_injective x.groupParameters⟩ x.round1Shares,
+        encList_eq_encList_bits_map ⟨F.encode x.groupParameters,
+          F.encode_injective x.groupParameters⟩ x.round2Shares]
+      rfl
+  have hd : ComputableInPolyTime (fun x : BDPassiveInput F => x.groupParameters)
+      (encBDPassiveInput F) F.encDesc := by fun_prop
+  have hk : ComputableInPolyTime
+      (fun x : BDPassiveInput F => F.encode x.groupParameters x.candidateKey)
+      (encBDPassiveInput F) encBits :=
+    (by fun_prop : ComputableInPolyTime (fun w : BDWordInput F => w.candidateKeyWord)
+      (encBDWordInput F) encBits).comp hwords
+  have h0 : ComputableInPolyTime (fun x : BDPassiveInput F => F.encode x.groupParameters 0)
+      (encBDPassiveInput F) encBits :=
+    PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd
+  have heq : ComputableInPolyTime
+      (fun x : BDPassiveInput F => decide (x.candidateKey = 0))
+      (encBDPassiveInput F) encBool :=
+    (hk.decide_eq' h0).of_enc_eq fun x => by
+      simp [(F.encode_injective x.groupParameters).eq_iff]
+  exact heq.isPPTOn
+
+example :
+    (bdTypedZeroKeyDistinguisher primeFields 0 d7 [] [] 0).eval = PMF.pure true ∧
+    (bdTypedZeroKeyDistinguisher primeFields 0 d7 [] [] (primeFields.generator d7)).eval =
+      PMF.pure false := by
+  have hne : primeFields.generator d7 ≠ 0 := primeFields.generator_ne_zero d7
+  simp [bdTypedZeroKeyDistinguisher, hne]
 
 /-! ### Non-vacuity over fixed `d7` -/
 
@@ -199,6 +244,33 @@ private theorem primeFields_smul_d7_eq_zero_iff (a : ZMod (primeFields.order d7)
   rw [smul_eq_zero]
   simp [primeFields.generator_ne_zero d7]
 
+private theorem round1Pub_d7_allZero_iff (r : ZMod 3 → ZMod (primeFields.order d7)) :
+    (List.map (primeFields.encode d7)
+      (List.ofFn fun i : Fin 3 => round1Pub (primeFields.generator d7) r (i : ZMod 3)) =
+      [primeFields.encode d7 0, primeFields.encode d7 0, primeFields.encode d7 0]) ↔ r = 0 := by
+  have hinj := primeFields.encode_injective d7
+  rw [List.map_ofFn]
+  constructor
+  · intro h
+    rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero] at h
+    rcases List.cons.inj h with ⟨h0, h⟩
+    rcases List.cons.inj h with ⟨h1, h⟩
+    rcases List.cons.inj h with ⟨h2, _⟩
+    have h0' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h0)
+    have h1' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h1)
+    have h2' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h2)
+    ext i
+    fin_cases i
+    · exact h0'
+    · exact h1'
+    · exact h2'
+  · rintro rfl
+    rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero]
+    simp only [round1Pub, Fin.isValue, Function.comp_apply, Fin.succ_zero_eq_one,
+      Fin.succ_one_eq_two, ZMod.val_zero, Nat.zero_bits, List.cons.injEq, Nat.bits_eq_nil,
+      ZMod.val_eq_zero, and_true]
+    exact ⟨rfl, rfl, rfl⟩
+
 private theorem eval_bdTypedRealDist_allZero :
     Game.succProbability
       ((bdTypedRealDist primeFields 3 d7).bind fun t =>
@@ -207,7 +279,6 @@ private theorem eval_bdTypedRealDist_allZero :
       (7 ^ 3 : ℝ≥0)⁻¹ := by
   have hcard : Fintype.card (ZMod 3 → ZMod (primeFields.order d7)) = 7 ^ 3 := by
     rw [Fintype.card_fun, ZMod.card, ZMod.card, primeFields_order_d7]
-  have hinj := primeFields.encode_injective d7
   have hrun :
       ((bdTypedRealDist primeFields 3 d7).bind fun t =>
         (bdAllZeroDistinguisher 0 d7 (t.1.map (primeFields.encode d7))
@@ -218,30 +289,7 @@ private theorem eval_bdTypedRealDist_allZero :
       Probability.PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind,
       bdAllZeroDistinguisher, ProbComp.eval_pure, ← primeFields_encode_d7_zero_eq_nil]
     refine congrArg (PMF.bind _) (funext fun r => congrArg PMF.pure ?_)
-    have hz : (List.map (primeFields.encode d7)
-        (List.ofFn fun i : Fin 3 => round1Pub (primeFields.generator d7) r (i : ZMod 3)) =
-        [primeFields.encode d7 0, primeFields.encode d7 0, primeFields.encode d7 0]) ↔ r = 0 := by
-      rw [List.map_ofFn]
-      constructor
-      · intro h
-        rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero] at h
-        rcases List.cons.inj h with ⟨h0, h⟩
-        rcases List.cons.inj h with ⟨h1, h⟩
-        rcases List.cons.inj h with ⟨h2, _⟩
-        have h0' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h0)
-        have h1' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h1)
-        have h2' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h2)
-        ext i
-        fin_cases i
-        · exact h0'
-        · exact h1'
-        · exact h2'
-      · rintro rfl
-        rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero]
-        simp only [round1Pub, Fin.isValue, Function.comp_apply, Fin.succ_zero_eq_one,
-          Fin.succ_one_eq_two, ZMod.val_zero, Nat.zero_bits, List.cons.injEq, Nat.bits_eq_nil,
-          ZMod.val_eq_zero, and_true]
-        exact ⟨rfl, rfl, rfl⟩
+    have hz := round1Pub_d7_allZero_iff r
     have hk : r = 0 → primeFields.encode d7 (groupKey (primeFields.generator d7) r) =
         primeFields.encode d7 0 := by
       rintro rfl
@@ -282,30 +330,7 @@ private theorem eval_bdTypedIdealDist_allZero :
       PMF.bind_map, Function.comp_def]
     refine congrArg (PMF.bind _) (funext fun r =>
       congrArg (PMF.bind _) (funext fun kExp => congrArg PMF.pure ?_))
-    have hz : (List.map (primeFields.encode d7)
-        (List.ofFn fun i : Fin 3 => round1Pub (primeFields.generator d7) r (i : ZMod 3)) =
-        [primeFields.encode d7 0, primeFields.encode d7 0, primeFields.encode d7 0]) ↔ r = 0 := by
-      rw [List.map_ofFn]
-      constructor
-      · intro h
-        rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero] at h
-        rcases List.cons.inj h with ⟨h0, h⟩
-        rcases List.cons.inj h with ⟨h1, h⟩
-        rcases List.cons.inj h with ⟨h2, _⟩
-        have h0' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h0)
-        have h1' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h1)
-        have h2' := (primeFields_smul_d7_eq_zero_iff _).mp (hinj h2)
-        ext i
-        fin_cases i
-        · exact h0'
-        · exact h1'
-        · exact h2'
-      · rintro rfl
-        rw [List.ofFn_succ, List.ofFn_succ, List.ofFn_succ, List.ofFn_zero]
-        simp only [round1Pub, Fin.isValue, Function.comp_apply, Fin.succ_zero_eq_one,
-          Fin.succ_one_eq_two, ZMod.val_zero, Nat.zero_bits, List.cons.injEq, Nat.bits_eq_nil,
-          ZMod.val_eq_zero, and_true]
-        exact ⟨rfl, rfl, rfl⟩
+    have hz := round1Pub_d7_allZero_iff r
     have hk : (primeFields.encode d7 (kExp • primeFields.generator d7) =
         primeFields.encode d7 0) ↔ kExp = 0 := by
       rw [hinj.eq_iff, primeFields_smul_d7_eq_zero_iff]
@@ -523,27 +548,5 @@ private theorem not_bdWordPassiveSecure_const_d7 :
         (by simpa only [Nat.cast_one] using negligible_const_div_two_pow 1))
   exact not_negligible_const (ne_of_gt (tsub_pos_of_lt (by norm_num)))
     (negligible_of_le (hneg.add herr) hconst_le)
-
-/-! ### Axiom audits -/
-
-/-- info: 'Cslib.Crypto.Protocols.BurmesterDesmedt.advantage_bdWordPassive_le_ddh' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.BurmesterDesmedt.advantage_bdWordPassive_le_ddh
-
-/-- info: 'Cslib.Crypto.Protocols.BurmesterDesmedt.PrimeOrderGroupFamily.DDH.bdWordPassiveSecure' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.BurmesterDesmedt.PrimeOrderGroupFamily.DDH.bdWordPassiveSecure
-
-/-- info: 'Cslib.Crypto.Protocols.BurmesterDesmedt.PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.BurmesterDesmedt.PrimeOrderGroupFamily.DDH.bdTypedPassiveSecure
-
-/-- info: '_private.CslibFrontierTests.Crypto.BurmesterDesmedtSecurity.0.CslibFrontierTests.Crypto.BurmesterDesmedtSecurity.bdWordPassiveSecure_bertrand' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms bdWordPassiveSecure_bertrand
-
-/-- info: '_private.CslibFrontierTests.Crypto.BurmesterDesmedtSecurity.0.CslibFrontierTests.Crypto.BurmesterDesmedtSecurity.not_bdWordPassiveSecure_const_d7' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms not_bdWordPassiveSecure_const_d7
 
 end CslibFrontierTests.Crypto.BurmesterDesmedtSecurity

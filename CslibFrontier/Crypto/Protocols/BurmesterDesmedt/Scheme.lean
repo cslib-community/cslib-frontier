@@ -9,9 +9,11 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Computational.DiffieHellman.Decodable
-public import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
 public import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+public import CslibFrontier.Crypto.Computational.DiscreteLog.WordSub
 public import CslibFrontier.Crypto.Protocols.BurmesterDesmedt
+import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List.Range
@@ -32,13 +34,13 @@ import CslibFrontier.Tactic.PPT
 # Burmester–Desmedt Two-Round Group Key Agreement: Word-Level Operations and Transcripts
 
 Bridges the algebraic core in `CslibFrontier/Crypto/Protocols/BurmesterDesmedt.lean` to
-`PrimeOrderGroupFamily` and `DecodablePrimeOrderGroupFamily`: defines word-level arithmetic
-(`bdWordZero`, `bdWordNeg`, `bdWordSub`), cyclic list rotations (`bdRotateLeft1`,
-`bdRotateRight1`), word-level round-1 shares (`bdWordRound1`), round-2 broadcasts (`bdWordRound2`),
-group key computation (`bdWordGroupKey`), per-party key derivation (`bdWordDeriveKey`), canonical
-transcript validation (`bdIsValidWordList`), PPT execution samplers (`bdWordRealRun`,
-`bdWordIdealRun`), and both typed (`BDPassiveInput`, `BDPassiveDistinguisher`) and word-level
-(`BDWordInput`, `BDWordDistinguisher`) distinguisher interfaces.
+`PrimeOrderGroupFamily` and `DecodablePrimeOrderGroupFamily`: defines the encoded identity
+(`bdWordZero`), cyclic list rotations (`bdRotateLeft1`, `bdRotateRight1`), word-level round-1
+shares (`bdWordRound1`), round-2 broadcasts (`bdWordRound2`), group key computation
+(`bdWordGroupKey`), per-party key derivation (`bdWordDeriveKey`), PPT single-session transcript
+samplers (`bdWordRealRun`, `bdWordIdealRun`), and both typed (`BDPassiveInput`,
+`BDPassiveDistinguisher`) and word-level (`BDWordInput`, `BDWordDistinguisher`) passive
+distinguisher interfaces.
 
 ## Main definitions
 
@@ -47,12 +49,9 @@ transcript validation (`bdIsValidWordList`), PPT execution samplers (`bdWordReal
   `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordGroupKey`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey`: word-level Burmester–Desmedt
   protocol operations.
-* `Cslib.Crypto.Protocols.BurmesterDesmedt.bdIsValidWordList`,
-  `Cslib.Crypto.Protocols.BurmesterDesmedt.bdDecodeShareMap`: canonical element validation and
-  decoding on `DecodablePrimeOrderGroupFamily`.
 * `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordRealRun`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordIdealRun`: uniform strict-PPT real and ideal
-  transcript-key generators using `sampleExp`.
+  single-session transcript-key generators using `sampleExp`.
 * `Cslib.Crypto.Protocols.BurmesterDesmedt.BDPassiveInput`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.BDPassiveDistinguisher`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.BDWordInput`,
@@ -64,20 +63,20 @@ transcript validation (`bdIsValidWordList`), PPT execution samplers (`bdWordReal
 * `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdWordRound1`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdWordRound2`,
   `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdWordGroupKey`,
-  `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdWordDeriveKey`,
-  `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdIsValidWordList`:
+  `Cslib.Crypto.Protocols.BurmesterDesmedt.computableInPolyTime_bdWordDeriveKey`:
   polynomial-time certificates for the word-level algorithms.
 * `Cslib.Crypto.Protocols.BurmesterDesmedt.bdWordDeriveKey_honest_eq_bdWordGroupKey`:
   completeness of `bdWordDeriveKey` bridged directly to `deriveKey_honest_eq_groupKey`.
-* `Cslib.Crypto.Protocols.BurmesterDesmedt.isPPTOn_bdWordRealRun`,
-  `Cslib.Crypto.Protocols.BurmesterDesmedt.isPPTOn_bdWordIdealRun`: uniform strict-PPT certificates
-  for the real and ideal transcript-key samplers.
+* `Cslib.Crypto.Protocols.BurmesterDesmedt.isPPTOn_bdWordRealRun`: uniform strict-PPT certificate
+  for the real transcript-key sampler.
 
 ## References
 
 * M. Burmester and Y. Desmedt, *A Secure and Efficient Conference Key Distribution System*,
-  EUROCRYPT 1994.
-* J. Katz and M. Yung, *Scalable Protocols for Authenticated Group Key Exchange*, CRYPTO 2003.
+  EUROCRYPT 1994, LNCS 950, pp. 275–286 (protocol specification).
+* J. Katz and M. Yung, *Scalable Protocols for Authenticated Group Key Exchange*,
+  CRYPTO 2003, LNCS 2729, pp. 110–125 / *J. Cryptology* 20(1):85–113, 2007 (standard-model
+  DDH security analysis of Burmester–Desmedt).
 -/
 
 public section
@@ -99,53 +98,12 @@ section Arithmetic
     bdWordZero F d = F.encode d 0 := by
   simp [bdWordZero, F.smul_encode]
 
-/-- Encoded negation `-x` computed on words as `(F.order d - 1) • x`. -/
-@[expose] def bdWordNeg (F : PrimeOrderGroupFamily) (d : F.Desc) (xW : List Bool) : List Bool :=
-  F.smul (d, F.order d - 1, xW)
-
-/-- `bdWordNeg` encodes `-x` for any `x : F.Carrier d`. -/
-@[simp] theorem bdWordNeg_encode (F : PrimeOrderGroupFamily) (d : F.Desc) (x : F.Carrier d) :
-    bdWordNeg F d (F.encode d x) = F.encode d (-x) := by
-  have hpos : 1 ≤ F.order d := (F.prime_order d).pos
-  have hcast : ((F.order d - 1 : ℕ) : ZMod (F.order d)) = -1 := by
-    rw [Nat.cast_sub hpos, Nat.cast_one, ZMod.natCast_self, zero_sub]
-  simp [bdWordNeg, F.smul_encode, hcast]
-
-/-- Encoded difference `x - y` computed on words. -/
-@[expose] def bdWordSub (F : PrimeOrderGroupFamily) (d : F.Desc) (xW yW : List Bool) : List Bool :=
-  F.add (d, xW, bdWordNeg F d yW)
-
-/-- `bdWordSub` encodes `x - y` for any `x y : F.Carrier d`. -/
-@[simp] theorem bdWordSub_encode (F : PrimeOrderGroupFamily) (d : F.Desc) (x y : F.Carrier d) :
-    bdWordSub F d (F.encode d x) (F.encode d y) = F.encode d (x - y) := by
-  simp [bdWordSub, F.add_encode, sub_eq_add_neg]
-
 /-- `bdWordZero` is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_bdWordZero (F : PrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc}
     (hd : ComputableInPolyTime d enc F.encDesc) :
     ComputableInPolyTime (fun a => bdWordZero F (d a)) enc encBits := by
   unfold bdWordZero
-  fun_prop
-
-/-- Compositional polynomial-time certificate for `bdWordNeg`. -/
-@[fun_prop] theorem computableInPolyTime_bdWordNeg (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {xW : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hx : ComputableInPolyTime xW enc encBits) :
-    ComputableInPolyTime (fun a => bdWordNeg F (d a) (xW a)) enc encBits := by
-  unfold bdWordNeg
-  exact F.computableInPolyTime_smul.comp
-    (hd.prod (((F.computableInPolyTime_order.comp hd).binary_sub' (.const 1)).prod hx))
-
-/-- Compositional polynomial-time certificate for `bdWordSub`. -/
-@[fun_prop] theorem computableInPolyTime_bdWordSub (F : PrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {xW yW : α → List Bool}
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hx : ComputableInPolyTime xW enc encBits)
-    (hy : ComputableInPolyTime yW enc encBits) :
-    ComputableInPolyTime (fun a => bdWordSub F (d a) (xW a) (yW a)) enc encBits := by
-  unfold bdWordSub
   fun_prop
 
 end Arithmetic
@@ -204,11 +162,11 @@ theorem bdRotateRight1_getElem {α : Type} (fallback : α) {xs : List α}
       congr 1
       exact hmod.symm
 
-theorem bdRotateLeft1_eq_ite {α : Type} (fallback : α) (xs : List α) :
+private theorem bdRotateLeft1_eq_ite {α : Type} (fallback : α) (xs : List α) :
     bdRotateLeft1 xs = if xs.isEmpty then [] else xs.tail ++ [xs.headD fallback] := by
   cases xs <;> simp [bdRotateLeft1]
 
-theorem bdRotateRight1_eq_ite {α : Type} (fallback : α) (xs : List α) :
+private theorem bdRotateRight1_eq_ite {α : Type} (fallback : α) (xs : List α) :
     bdRotateRight1 fallback xs =
       if xs.isEmpty then [] else [xs.getD (xs.length - 1) fallback] ++ xs.take (xs.length - 1) := by
   cases xs <;> simp [bdRotateRight1]
@@ -258,7 +216,7 @@ section ProtocolWords
 /-- Encoded round-2 broadcast `r • (zNext - zPrev)`. -/
 @[expose] def bdWordRound2Share (F : PrimeOrderGroupFamily) (d : F.Desc) (rVal : ℕ)
     (zPrevW zNextW : List Bool) : List Bool :=
-  F.smul (d, rVal, bdWordSub F d zNextW zPrevW)
+  F.smul (d, rVal, F.wordSub d zNextW zPrevW)
 
 /-- Encoded list of round-2 broadcasts from party exponent list `rs` and round-1 shares `zs`. -/
 @[expose] def bdWordRound2 (F : PrimeOrderGroupFamily) (d : F.Desc) (rs : List ℕ)
@@ -382,6 +340,20 @@ end ProtocolWords
 
 section WordBridge
 
+theorem bdWordRound1_ofFn (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
+    (d : F.Desc) (a : Fin m → ℕ) :
+    let r : ZMod m → ZMod (F.order d) := fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (F.order d))
+    bdWordRound1 F d (List.ofFn a) =
+      List.ofFn fun i : Fin m => F.encode d (round1Pub (F.generator d) r (i : ZMod m)) := by
+  intro r
+  apply List.ext_getElem (by simp [bdWordRound1])
+  intro i hi hi'
+  have him : i < m := by simpa [bdWordRound1] using hi
+  simp only [bdWordRound1, List.getElem_map, List.getElem_ofFn, bdWordRound1Share,
+    F.smul_encode, round1Pub]
+  congr 3
+  simp [ZMod.val_natCast, Nat.mod_eq_of_lt him]
+
 theorem bdWordRound1_encode (F : PrimeOrderGroupFamily) {m : ℕ}
     (d : F.Desc) (r : ZMod m → ZMod (F.order d)) :
     bdWordRound1 F d (List.ofFn fun i : Fin m => (r (i : ZMod m)).val) =
@@ -391,17 +363,36 @@ theorem bdWordRound1_encode (F : PrimeOrderGroupFamily) {m : ℕ}
   simp only [bdWordRound1, List.getElem_map, List.getElem_ofFn, bdWordRound1Share,
     F.smul_encode, ZMod.natCast_zmod_val, round1Pub]
 
-private theorem zmod_cast_succ_mod {m : ℕ} (i : ℕ) :
-    (((i + 1) % m : ℕ) : ZMod m) = (i : ZMod m) + 1 := by
-  rw [ZMod.natCast_mod]
-  push_cast
-  rfl
-
 private theorem zmod_cast_pred_mod {m : ℕ} [NeZero m] {i : ℕ} (hi : i < m) :
     (((i + m - 1) % m : ℕ) : ZMod m) = (i : ZMod m) - 1 := by
   rw [ZMod.natCast_mod, show i + m - 1 = i + (m - 1) by omega, Nat.cast_add,
-    Nat.cast_sub (NeZero.pos m), ZMod.natCast_self]
-  simp [sub_eq_add_neg]
+    ZMod.natCast_self_sub_one, sub_eq_add_neg]
+
+theorem bdWordRound2_ofFn (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
+    (d : F.Desc) (a : Fin m → ℕ) :
+    let rs := List.ofFn a
+    let r : ZMod m → ZMod (F.order d) := fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (F.order d))
+    bdWordRound2 F d rs (bdWordRound1 F d rs) =
+      List.ofFn fun i : Fin m =>
+        F.encode d (round2OfPub r (round1Pub (F.generator d) r) (i : ZMod m)) := by
+  intro rs r
+  have hlenZ : (bdWordRound1 F d rs).length = m := by simp [bdWordRound1, rs]
+  apply List.ext_getElem (by simp [bdWordRound2, rs, hlenZ])
+  intro i hi hi'
+  have him : i < m := by simpa [bdWordRound2, rs, hlenZ] using hi
+  have hl := bdRotateLeft1_getElem (xs := bdWordRound1 F d rs) i (by simp [hlenZ, him])
+  have hr := bdRotateRight1_getElem ([] : List Bool) (xs := bdWordRound1 F d rs) i
+    (by simp [hlenZ, him])
+  simp only [bdWordRound2, List.getElem_map, List.getElem_zip, List.getElem_ofFn, rs] at hl hr ⊢
+  rw [hr, hl]
+  simp only [bdWordRound1, List.getElem_map, List.getElem_ofFn, bdWordRound1Share,
+    F.smul_encode, bdWordRound2Share, F.wordSub_encode, round1Pub, round2OfPub, List.length_map,
+    List.length_ofFn]
+  have hsucc : ((i : ZMod m) + 1).val = (i + 1) % m := by
+    rw [← Nat.cast_one, ← Nat.cast_add, ZMod.val_natCast]
+  have hpred : ((i : ZMod m) - 1).val = (i + m - 1) % m := by
+    rw [← zmod_cast_pred_mod him, ZMod.val_natCast, Nat.mod_mod]
+  simp only [r, hsucc, hpred, ZMod.val_natCast, Nat.mod_eq_of_lt him]
 
 theorem bdWordRound2_encode (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
     (d : F.Desc) (r : ZMod m → ZMod (F.order d)) :
@@ -410,65 +401,61 @@ theorem bdWordRound2_encode (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
     bdWordRound2 F d rs zs =
       List.ofFn fun i : Fin m =>
         F.encode d (round2OfPub r (round1Pub (F.generator d) r) (i : ZMod m)) := by
-  intro rs zs
-  have hlen : (bdWordRound2 F d rs zs).length = m := by simp [bdWordRound2, rs, zs, bdWordRound1]
-  apply List.ext_getElem (by simp [hlen])
-  intro i hi hi'
-  have him : i < m := by simpa [hlen] using hi
-  have hl := bdRotateLeft1_getElem (xs := zs) i (by simp [zs, bdWordRound1, rs, him])
-  have hr := bdRotateRight1_getElem ([] : List Bool) (xs := zs) i
-    (by simp [zs, bdWordRound1, rs, him])
-  simp only [bdWordRound2, List.getElem_map, List.getElem_zip, List.getElem_ofFn, rs, zs] at hl hr ⊢
-  rw [hr, hl]
-  simp only [bdWordRound1, List.getElem_map, List.getElem_ofFn, bdWordRound1Share,
-    F.smul_encode, ZMod.natCast_zmod_val, bdWordRound2Share, bdWordSub_encode, round1Pub,
-    round2OfPub, List.length_map, List.length_ofFn]
-  rw [zmod_cast_succ_mod, zmod_cast_pred_mod him]
+  have hr : (fun i : ZMod m =>
+      ((r ((⟨i.val, ZMod.val_lt i⟩ : Fin m) : ZMod m)).val : ZMod (F.order d))) = r :=
+    funext fun i => by simp only [ZMod.natCast_zmod_val]
+  simpa only [hr] using bdWordRound2_ofFn F d (fun i : Fin m => (r (i : ZMod m)).val)
 
-private theorem foldl_bdWordGroupKeyScalar {m q : ℕ} [NeZero m] [NeZero q]
-    (r : ZMod m → ZMod q) :
-    let rs := List.ofFn fun i : Fin m => (r (i : ZMod m)).val
-    (((rs.zip (bdRotateLeft1 rs)).foldl (fun acc p => (acc + p.1 * p.2) % q) 0 : ℕ) : ZMod q) =
-      ∑ k : ZMod m, r k * r (k + 1) := by
-  intro rs
+theorem bdWordGroupKey_ofFn (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
+    (d : F.Desc) (a : Fin m → ℕ) :
+    let r : ZMod m → ZMod (F.order d) := fun i => (a ⟨i.val, ZMod.val_lt i⟩ : ZMod (F.order d))
+    bdWordGroupKey F d (List.ofFn a) = F.encode d (groupKey (F.generator d) r) := by
+  intro r
+  dsimp only [bdWordGroupKey]
+  rw [F.smul_encode]
+  congr 1
   have hfold : ∀ (l : List (ℕ × ℕ)) (init : ℕ),
-      ((l.foldl (fun acc p => (acc + p.1 * p.2) % q) init : ℕ) : ZMod q) =
-        (init : ZMod q) + (l.map fun p => ((p.1 : ZMod q) * (p.2 : ZMod q))).sum := by
+      ((l.foldl (fun acc p => (acc + p.1 * p.2) % F.order d) init : ℕ) : ZMod (F.order d)) =
+        (init : ZMod (F.order d)) + (l.map fun p => (p.1 : ZMod (F.order d)) * p.2).sum := by
     intro l
     induction l with
     | nil => intro init; simp
     | cons p l ih =>
       intro init
-      simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih]
-      rw [ZMod.natCast_mod, Nat.cast_add, Nat.cast_mul, add_assoc]
-  rw [hfold, Nat.cast_zero, zero_add]
-  have hlist : (rs.zip (bdRotateLeft1 rs)).map (fun p => (p.1 : ZMod q) * (p.2 : ZMod q)) =
+      simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih, ZMod.natCast_mod]
+      push_cast
+      ring
+  have hlist : ((List.ofFn a).zip (bdRotateLeft1 (List.ofFn a))).map
+      (fun p => (p.1 : ZMod (F.order d)) * p.2) =
       List.ofFn fun i : Fin m => r (i : ZMod m) * r ((i : ZMod m) + 1) := by
-    apply List.ext_getElem (by simp [rs])
+    apply List.ext_getElem (by simp)
     intro i hi hi'
-    have him : i < m := by simpa [rs] using hi
-    have hl := bdRotateLeft1_getElem (xs := rs) i (by simp [rs, him])
+    have him : i < m := by simpa using hi
+    have hl := bdRotateLeft1_getElem (xs := List.ofFn a) i (by simp [him])
     simp only [List.getElem_map, List.getElem_zip, List.getElem_ofFn]
     rw [hl]
-    simp only [rs, List.getElem_ofFn, ZMod.natCast_zmod_val, List.length_ofFn]
-    congr 1
-    simp
-  rw [hlist, List.sum_ofFn]
+    have hsucc : ((i : ZMod m) + 1).val = (i + 1) % m := by
+      rw [← Nat.cast_one, ← Nat.cast_add, ZMod.val_natCast]
+    simp only [List.getElem_ofFn, List.length_ofFn, r, hsucc, ZMod.val_natCast,
+      Nat.mod_eq_of_lt him]
+  rw [hfold, Nat.cast_zero, zero_add, hlist, List.sum_ofFn, groupKey]
+  congr 1
   cases m with
-  | zero => cases NeZero.ne 0 rfl
+  | zero => exact absurd rfl (NeZero.ne 0)
   | succ k =>
     refine Finset.sum_congr rfl fun (x : ZMod (k + 1)) _ => ?_
-    change r ((x.val : ℕ) : ZMod (k + 1)) * r (((x.val : ℕ) : ZMod (k + 1)) + 1) = r x * r (x + 1)
+    change r ((x.val : ℕ) : ZMod (k + 1)) * r (((x.val : ℕ) : ZMod (k + 1)) + 1) =
+      r x * r (x + 1)
     rw [ZMod.natCast_zmod_val x]
 
 theorem bdWordGroupKey_encode (F : PrimeOrderGroupFamily) {m : ℕ} [NeZero m]
     (d : F.Desc) (r : ZMod m → ZMod (F.order d)) :
     let rs := List.ofFn fun i : Fin m => (r (i : ZMod m)).val
     bdWordGroupKey F d rs = F.encode d (groupKey (F.generator d) r) := by
-  intro rs
-  dsimp only [bdWordGroupKey]
-  rw [F.smul_encode, foldl_bdWordGroupKeyScalar]
-  rfl
+  have hr : (fun i : ZMod m =>
+      ((r ((⟨i.val, ZMod.val_lt i⟩ : Fin m) : ZMod m)).val : ZMod (F.order d))) = r :=
+    funext fun i => by simp only [ZMod.natCast_zmod_val]
+  simpa only [hr] using bdWordGroupKey_ofFn F d (fun i : Fin m => (r (i : ZMod m)).val)
 
 end WordBridge
 
@@ -482,7 +469,7 @@ section DecodableBridge
     (acc w : List Bool) : List Bool :=
   if F.isElem (d, acc) && F.isElem (d, w) then F.add (d, acc, w) else acc
 
-theorem bdWordGatedAdd_isElem (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
+private theorem bdWordGatedAdd_isElem (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
     {acc w : List Bool} (hacc : F.isElem (d, acc) = true) :
     F.isElem (d, bdWordGatedAdd F d acc w) = true := by
   by_cases hw : F.isElem (d, w) = true
@@ -491,13 +478,12 @@ theorem bdWordGatedAdd_isElem (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
     simp [bdWordGatedAdd, ← hx, ← hy, F.add_encode]
   · simp [bdWordGatedAdd, hacc, hw]
 
-theorem bdWordGatedAdd_encode (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
+private theorem bdWordGatedAdd_encode (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
     (x y : F.Carrier d) :
     bdWordGatedAdd F d (F.encode d x) (F.encode d y) = F.encode d (x + y) := by
   simp [bdWordGatedAdd, F.isElem_encode, F.add_encode]
 
-/-- `bdWordGatedAdd` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_bdWordGatedAdd (F : DecodablePrimeOrderGroupFamily)
+private theorem computableInPolyTime_bdWordGatedAdd (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {acc w : α → List Bool}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hacc : ComputableInPolyTime acc enc encBits)
@@ -516,7 +502,7 @@ theorem bdWordGatedAdd_encode (F : DecodablePrimeOrderGroupFamily) {d : F.Desc}
     (ws : List (List Bool)) : List Bool :=
   ws.foldl (bdWordGatedAdd F d) (bdWordZero F.toPrimeOrderGroupFamily d)
 
-theorem bdWordGatedSum_encode_ofFn (F : DecodablePrimeOrderGroupFamily) {m : ℕ}
+private theorem bdWordGatedSum_encode_ofFn (F : DecodablePrimeOrderGroupFamily) {m : ℕ}
     (d : F.Desc) (f : Fin m → F.Carrier d) :
     bdWordGatedSum F d (List.ofFn fun i => F.encode d (f i)) = F.encode d (∑ i : Fin m, f i) := by
   unfold bdWordGatedSum
@@ -536,8 +522,7 @@ theorem bdWordGatedSum_encode_ofFn (F : DecodablePrimeOrderGroupFamily) {m : ℕ
   rw [List.ofFn_eq_map, hmap, bdWordZero_encode, hfold, zero_add]
   congr 1
 
-/-- `bdWordGatedSum` is computable in polynomial time for any group description and word list. -/
-@[fun_prop] theorem computableInPolyTime_bdWordGatedSum (F : DecodablePrimeOrderGroupFamily)
+private theorem computableInPolyTime_bdWordGatedSum (F : DecodablePrimeOrderGroupFamily)
     {α : Type} {enc : α ↪ List Bool} {d : α → F.Desc} {ws : α → List (List Bool)}
     (hd : ComputableInPolyTime d enc F.encDesc)
     (hws : ComputableInPolyTime ws enc (encList encBits)) :
@@ -697,7 +682,8 @@ theorem bdWordDeriveKey_honest_eq_bdWordGroupKey (F : DecodablePrimeOrderGroupFa
       F.encode d (round1Pub (F.generator d) r ((i : ZMod m) + 1)) := by
     have hlt : (i.val + 1) % m < zs.length := by simp [hlenZ, Nat.mod_lt _ i.pos]
     rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-    simp only [hzs, Option.getD_some, List.getElem_ofFn, zmod_cast_succ_mod]
+    simp only [hzs, Option.getD_some, List.getElem_ofFn, ZMod.natCast_mod, Nat.cast_add,
+      Nat.cast_one]
   have hdrop := bdWordDeriveKey_tail_eq F.toPrimeOrderGroupFamily d r i
   dsimp only [bdWordDeriveKey]
   rw [hlenZ, hzNext, hdrop, F.smul_encode, F.smul_encode, ZMod.natCast_zmod_val,
@@ -722,54 +708,6 @@ theorem bdWordDeriveKey_honest_eq_bdWordGroupKey (F : DecodablePrimeOrderGroupFa
         round2OfPub r (round1Pub (F.generator d) r)
           ((i : ZMod m) + ((m - 1 - k : ℕ) : ZMod m))) (m - 1), hsum_eq]
   exact deriveKey_honest_eq_groupKey (F.generator d) r (i : ZMod m)
-
-/-- Validation predicate on word lists of length `m`: every entry passes `F.isElem`. -/
-@[expose] def bdIsValidWordList (F : DecodablePrimeOrderGroupFamily) (m : ℕ) (d : F.Desc)
-    (ws : List (List Bool)) : Bool :=
-  (ws.length == m) && ws.all fun w => F.isElem (d, w)
-
-/-- Decode a word list of party elements into `ZMod m → F.Carrier d` with fallback `0`. -/
-@[expose] noncomputable def bdDecodeShareMap (F : DecodablePrimeOrderGroupFamily) (m : ℕ)
-    (d : F.Desc) (ws : List (List Bool)) : ZMod m → F.Carrier d :=
-  fun i => (F.decode d (ws.getD i.val [])).getD 0
-
-theorem bdDecodeShareMap_round1 (F : DecodablePrimeOrderGroupFamily) {m : ℕ} [NeZero m]
-    (d : F.Desc) (r : ZMod m → ZMod (F.order d)) :
-    let rs := List.ofFn fun j : Fin m => (r (j : ZMod m)).val
-    bdDecodeShareMap F m d (bdWordRound1 F.toPrimeOrderGroupFamily d rs) =
-      round1Pub (F.generator d) r := by
-  intro rs
-  funext i
-  have hlt : i.val < (bdWordRound1 F.toPrimeOrderGroupFamily d rs).length := by
-    simp [bdWordRound1, rs, i.val_lt]
-  rw [bdDecodeShareMap, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hlt]
-  have hzs : bdWordRound1 F.toPrimeOrderGroupFamily d rs =
-      List.ofFn fun j : Fin m => F.encode d (round1Pub (F.generator d) r (j : ZMod m)) :=
-    bdWordRound1_encode F.toPrimeOrderGroupFamily d r
-  simp only [hzs, Option.getD_some, List.getElem_ofFn, F.decode_encode, ZMod.natCast_zmod_val]
-
-theorem bdIsValidWordList_round1 (F : DecodablePrimeOrderGroupFamily) {m : ℕ}
-    (d : F.Desc) (r : ZMod m → ZMod (F.order d)) :
-    let rs := List.ofFn fun j : Fin m => (r (j : ZMod m)).val
-    bdIsValidWordList F m d (bdWordRound1 F.toPrimeOrderGroupFamily d rs) = true := by
-  intro rs
-  simp [bdIsValidWordList, bdWordRound1, rs, bdWordRound1Share, F.smul_encode,
-    List.all_eq_true, F.isElem_encode]
-
-/-- `bdIsValidWordList` is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_bdIsValidWordList (F : DecodablePrimeOrderGroupFamily)
-    {α : Type} {enc : α ↪ List Bool}
-    {m : α → ℕ} {d : α → F.Desc} {ws : α → List (List Bool)}
-    (hm : ComputableInPolyTime m enc encUnary)
-    (hd : ComputableInPolyTime d enc F.encDesc)
-    (hws : ComputableInPolyTime ws enc (encList encBits)) :
-    ComputableInPolyTime (fun a => bdIsValidWordList F (m a) (d a) (ws a)) enc encBool := by
-  unfold bdIsValidWordList
-  refine ComputableInPolyTime.bool_and'
-    (ComputableInPolyTime.unary_beq (ComputableInPolyTime.length_list' hws) hm) ?_
-  have hall := ComputableInPolyTime.allWith (test := fun p : F.Desc × List Bool => F.isElem p)
-    F.computableInPolyTime_isElem hd hws
-  simpa using hall
 
 end DecodableBridge
 
@@ -839,33 +777,6 @@ theorem isPPTOn_bdWordRealRun (F : PrimeOrderGroupFamily) {α : Type} {enc : α 
     exact hzs.prod (hxs.prod hk)
   exact hmap.congr fun _ => by simp only [bdWordRealRun, map_eq_pure_bind]
 
-/-- `bdWordIdealRun` is uniform strict PPT when `m` is unary polynomial-time computable. -/
-theorem isPPTOn_bdWordIdealRun (F : PrimeOrderGroupFamily) {α : Type} {enc : α ↪ List Bool}
-    {m n : α → ℕ} {d : α → F.Desc}
-    (hm : ComputableInPolyTime m enc encUnary)
-    (hn : ComputableInPolyTime n enc encUnary)
-    (hd : ComputableInPolyTime d enc F.encDesc) :
-    IsPPTOn enc encBDWordTuple fun a => bdWordIdealRun F (m a) (n a) (d a) := by
-  refine IsPPTOn.bind_with (isPPTOn_bdWordSampleExps F hm hn hd) ?_
-  have hmap : IsPPTOn (encProd enc (encList encNat)) encBDWordTuple fun p =>
-      (fun kExp =>
-        let zs := bdWordRound1 F (d p.1) p.2
-        let xs := bdWordRound2 F (d p.1) p.2 zs
-        (zs, xs, bdWordRound1Share F (d p.1) kExp)) <$> F.sampleExp (n p.1) (d p.1) := by
-    refine IsPPTOn.map_with
-      (F.isPPTOn_sampleExp (hn.comp (by fun_prop)) (hd.comp (by fun_prop))) ?_
-    let E := encProd (encProd enc (encList encNat)) encNat
-    have hd' : ComputableInPolyTime (fun q : (α × List ℕ) × ℕ => d q.1.1) E F.encDesc :=
-      hd.comp (by fun_prop)
-    have hrs : ComputableInPolyTime (fun q : (α × List ℕ) × ℕ => q.1.2) E (encList encNat) := by
-      fun_prop
-    have hkExp : ComputableInPolyTime (fun q : (α × List ℕ) × ℕ => q.2) E encNat := by fun_prop
-    have hzs := computableInPolyTime_bdWordRound1 F hd' hrs
-    have hxs := computableInPolyTime_bdWordRound2 F hd' hrs hzs
-    have hk := computableInPolyTime_bdWordRound1Share F hd' hkExp
-    exact hzs.prod (hxs.prod hk)
-  exact hmap.congr fun _ => by simp only [map_eq_pure_bind]
-
 /-- Word-level passive challenge input `(secParam, groupParameters, round1Words, round2Words,
 candidateKeyWord)`. -/
 structure BDWordInput (F : PrimeOrderGroupFamily) where
@@ -893,7 +804,8 @@ abbrev BDWordDistinguisher (F : PrimeOrderGroupFamily) : Type :=
   ℕ → F.Desc → List (List Bool) → List (List Bool) → List Bool → ProbComp Bool
 
 /-- Uniform strict-PPT efficiency for word-level passive Burmester–Desmedt distinguishers. -/
-def BDWordDistinguisher.IsPPT {F : PrimeOrderGroupFamily} (A : BDWordDistinguisher F) : Prop :=
+@[expose] def BDWordDistinguisher.IsPPT {F : PrimeOrderGroupFamily} (A : BDWordDistinguisher F) :
+    Prop :=
   IsPPTOn (encBDWordInput F) encBool fun x =>
     A x.secParam x.groupParameters x.round1Words x.round2Words x.candidateKeyWord
 
@@ -945,19 +857,10 @@ abbrev BDPassiveDistinguisher (F : PrimeOrderGroupFamily) : Type :=
   ℕ → (d : F.Desc) → List (F.Carrier d) → List (F.Carrier d) → F.Carrier d → ProbComp Bool
 
 /-- Uniform strict-PPT efficiency for typed passive Burmester–Desmedt distinguishers. -/
-def BDPassiveDistinguisher.IsPPT {F : PrimeOrderGroupFamily} (A : BDPassiveDistinguisher F) :
-    Prop :=
+@[expose] def BDPassiveDistinguisher.IsPPT {F : PrimeOrderGroupFamily}
+    (A : BDPassiveDistinguisher F) : Prop :=
   IsPPTOn (encBDPassiveInput F) encBool fun x =>
     A x.secParam x.groupParameters x.round1Shares x.round2Shares x.candidateKey
-
-/-- Preprocessing a PPT typed distinguisher with polynomial-time inputs stays uniform strict PPT. -/
-theorem BDPassiveDistinguisher.IsPPT.preprocess {F : PrimeOrderGroupFamily}
-    {A : BDPassiveDistinguisher F} (hA : A.IsPPT) {α : Type} {enc : α ↪ List Bool}
-    {f : α → BDPassiveInput F} (hf : ComputableInPolyTime f enc (encBDPassiveInput F)) :
-    IsPPTOn enc encBool fun a =>
-      A (f a).secParam (f a).groupParameters (f a).round1Shares (f a).round2Shares
-        (f a).candidateKey :=
-  IsPPTOn.preprocess hA hf
 
 end SamplersAndInputs
 
