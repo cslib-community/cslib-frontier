@@ -2099,6 +2099,14 @@ The constant `+0.9` is credited there to Garey, Graham, Johnson and Yao (ref.
 The absolute bound `FF ≤ 1.7 · Opt` (Theorem 3.13) and the lower bounds of Section 4 (Lemma 4.1, Theorem 4.2) were read but are not formalized.
 The small instances for `Opt ≤ 9` at the end of the proof of Theorem 4.2 (`i` items each of sizes `1/6 - 2δ`, `1/3 + δ` and `1/2 + δ`) are checked for `i = 3` and `i = 9` in [BinPackingFirstFitWeight](../CslibFrontierTests/BinPackingFirstFitWeight.lean).
 
+<a id="doughertyfreilingzeger2006"></a>
+## doughertyfreilingzeger2006
+
+Randall Dougherty, Christopher Freiling, and Kenneth Zeger.
+"Six New Non-Shannon Information Inequalities."
+*2006 IEEE International Symposium on Information Theory*, 233–236, 2006. https://doi.org/10.1109/ISIT.2006.261840 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore full text was not inspected locally, so no internal theorem locators are attributed here.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) alongside [matus2007](#matus2007) for the `s = 2` instance of the dual Matúš non-Shannon family `matusCExpr`.
+
 <a id="dworklynchstockmeyer1988"></a>
 ## dworklynchstockmeyer1988
 
@@ -4664,6 +4672,14 @@ In *Parallel and Distributed Algorithms*, North-Holland, 215–226, 1989; author
 Checked against the first copy (SHA-256 `64830b6a039f0e1840e06d1e745b8abe00d2e224b17721e2fff37731116d3bae`) on 2026-11-22 UTC by worker `vector-clocks` (the North-Holland book pagination pp. 215–226 was not separately inspected): §2 "Event structures", p. 121 (internal, send, and receive events and conditions (1)–(3) for `<`); §3 "Consistent cuts", p. 123 (Definition 3 left-closed cuts, absence of unsent received messages, and Theorem 2 `∪`/`∩` sublattice closure); §7 "Vector time", pp. 126–127 (local increment `C_i[i] := C_i[i] + 1` and componentwise `sup(C_i, t)` merge — note `vcNext` merges `sup(cur, msg)` before incrementing `p`'s entry, which yields the identical vector on every valid execution because `msg[p] ≤ cur[p]` by Theorem 5, p. 127; Definition 4 vector relations `≤`, `<`, and reflexive vector concurrency `¬(u < v) ∧ ¬(v < u)`, whereas `Execution.Concurrent` follows Lamport's irreflexive event concurrency `¬(e₁ ≤ e₂) ∧ ¬(e₂ ≤ e₁)` and agrees with `¬(vc e₁ < vc e₂) ∧ ¬(vc e₂ < vc e₁)` on distinct events by `vc_injective`; Definition 5 and Theorem 6, p. 127, consistent-cut frontier criterion `t_X = (C(c_1)[1], …, C(c_n)[n])` assuming an event `frontier p` on each process); and §8 "The structure of vector time", pp. 127–128 (Theorem 10 `e < e' ↔ C(e) < C(e')` and Theorem 11 single-coordinate comparison of given timestamps `e < e' ↔ C(e)[i] ≤ C(e')[i]` for `e' ≠ e` with `e` at `P_i`).
 The non-FIFO snapshot algorithm (§11, pp. 129–131) is not formalized here.
 Cited by [VectorClock/Basic.lean](../CslibFrontier/Computability/Distributed/VectorClock/Basic.lean), [VectorClock/Clocks.lean](../CslibFrontier/Computability/Distributed/VectorClock/Clocks.lean) and [VectorClock/LowerBound.lean](../CslibFrontier/Computability/Distributed/VectorClock/LowerBound.lean) for `Execution.IsConsistentCut`, `Execution.vc`, `happensBeforeLe_iff_coord_le`, `happensBefore_iff_coord_le`, `happensBefore_iff_vc_lt`, and `isConsistentCut_cutOfFrontier_iff`.
+
+<a id="matus2007"></a>
+## matus2007
+
+František Matúš.
+"Infinitely Many Information Inequalities."
+*2007 IEEE International Symposium on Information Theory*, 41–44, 2007. https://doi.org/10.1109/ISIT.2007.4557201 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore full text was not inspected locally, so no internal theorem locators are attributed here.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for the infinite non-Shannon families `matusA_ineq_entropic`, `matusA_ineq_almostEntropic`, `matusC_ineq_entropic`, `matusC_ineq_almostEntropic`, and the separating polymatroid family `hMix_separates_matusA`.
 
 <a id="may52"></a>
 ## may52
@@ -7282,6 +7298,14 @@ Shengyu Zhang.
 "On the power of Ambainis's lower bounds."
 *Theoretical Computer Science* 339(2–3), 241–256, 2005. https://doi.org/10.1016/j.tcs.2005.01.019 ; open version arXiv:quant-ph/0311060v2, https://arxiv.org/abs/quant-ph/0311060 . Checked in arXiv:quant-ph/0311060v2 on 2026-11-11: Section 1 Definition 1 and Theorem 3 (the general weighted adversary `Alb₃`, proved in `WeightedAdversary.lean`), Section 2 Theorem 5 (`Alb₂ ≤ Alb₃`, realized via `WeightScheme.ofUnweighted` and used to prove `one_sub_mul_sqrt_le_two_mul_mul_sqrt` in `AmbainisAdversary.lean`), The `Alb₃ ≤ ADV` mapping (`WeightScheme.le_spectralAdversary`) is an original proof; the cited Theorem 6 maps `Alb₃` to `√(N C_-(f))` instead.
 Journal pagination was not inspected directly.
+
+<a id="zhangyeung1998"></a>
+## zhangyeung1998
+
+Zhen Zhang and Raymond W. Yeung.
+"On characterization of entropy function via information inequalities."
+*IEEE Transactions on Information Theory* 44(4), 1440–1452, 1998. https://doi.org/10.1109/18.681320 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore full text was not inspected locally, so no internal theorem locators are attributed here.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for the Zhang–Yeung non-Shannon inequality (`zhangYeung_ineq_entropic`, `zhangYeung_ineq_almostEntropic`, `zhangYeung_ineq_pmf`) and strict separation of `AlmostEntropicCone 4` from `{h | IsPolymatroid h}` via `vamos4Vec_not_mem_almostEntropic`.
 
 <a id="zimin1984"></a>
 ## zimin1984
