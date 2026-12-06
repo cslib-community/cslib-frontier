@@ -37,6 +37,7 @@ Replacing one coordinate of a uniform tuple by a fresh uniform sample preserves 
 * `Cslib.Probability.PMF.pi_bind_update_pair`: reveal a coordinate and retain the entire tuple.
 * `Cslib.Probability.PMF.pi_map`, `.pi_bind`: coordinatewise mapping and sampling laws.
 * `Cslib.Probability.PMF.conditionalSnd_pi_joint`: coordinatewise conditioning.
+* `Cslib.Probability.PMF.pi_option_eq_bind`: split an `Option`-indexed product at `none`.
 
 ## References
 
@@ -294,5 +295,32 @@ theorem conditionalSnd_pi_joint [∀ i, Finite (β i)]
       (fun outcome => (fun i => (outcome i).1, fun i => (outcome i).2))) observed =
         pi (fun i => conditionalSnd (joint i) (observed i)) := by
   rw [pi_joint_eq_bind_conditionalSnd, conditionalSnd_bind_pair _ _ _ hobserved]
+
+/-- An independent product indexed by `Option κ` splits into its `none` coordinate followed by
+the independent product over `some`. -/
+theorem pi_option_eq_bind {κ γ : Type*} [Fintype κ] [Finite γ] (p : Option κ → PMF γ) :
+    pi p =
+      (p none).bind fun x₀ =>
+        (pi fun a => p (some a)).map fun f o => o.elim x₀ f := by
+  classical
+  let _ := Fintype.ofFinite γ
+  ext X
+  rw [PMF.bind_apply, pi_apply, Fintype.prod_option]
+  simp only [PMF.map_apply, tsum_fintype]
+  rw [Finset.sum_eq_single (X none)]
+  · rw [Finset.sum_eq_single fun a => X (some a)]
+    · have hex : (fun o => o.elim (X none) fun a => X (some a)) = X := by
+        funext o; cases o <;> rfl
+      simp [hex, pi_apply]
+    · intro f _ hne
+      have hne' : (fun o => o.elim (X none) f) ≠ X :=
+        fun h => hne (funext fun a => congrFun h (some a))
+      simp [hne'.symm]
+    · intro hmem; exact (hmem (Finset.mem_univ _)).elim
+  · intro x₀ _ hne
+    have hzero : ∀ f : κ → γ, (fun o => o.elim x₀ f) ≠ X :=
+      fun f h => hne (congrFun h none)
+    simp [fun f => (hzero f).symm]
+  · intro hmem; exact (hmem (Finset.mem_univ _)).elim
 
 end Cslib.Probability.PMF
