@@ -60,7 +60,7 @@ a centered Gaussian of variance `‖WithLp.toLp 2 a‖ ^ 2`, the squared Euclide
 public section
 
 open MeasureTheory
-open scoped ENNReal NNReal RealInnerProductSpace
+open scoped NNReal RealInnerProductSpace
 
 namespace ProbabilityTheory
 
