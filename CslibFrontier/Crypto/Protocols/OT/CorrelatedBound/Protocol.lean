@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Information
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
+public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
@@ -52,12 +53,15 @@ simulators `Cslib.Crypto.Protocols.MPC.SetupSimulator` that never see the dealt 
   executions over a joint input distribution and over a correlated source.
 * `Cslib.Crypto.Protocols.OT.dealSource`, `Cslib.Crypto.Protocols.OT.dealSourceWithInput`: trusted
   setups dealing a correlated source to the two parties, alone or next to their external inputs.
-* `Cslib.Crypto.Protocols.OT.idealROT`, `Cslib.Crypto.Protocols.OT.rotFunctionality`: ideal
-  distribution and input-free functionality of `k` independent random 1-out-of-2 bit oblivious
-  transfers.
+* `Cslib.Crypto.Protocols.OT.packRandomOTBits`,
+  `Cslib.Crypto.Protocols.OT.idealROT`, `Cslib.Crypto.Protocols.OT.rotFunctionality`: bit-pair
+  packing adapter, ideal distribution, and input-free functionality of `k` independent random
+  1-out-of-2 bit oblivious transfers.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.OT.idealROT_eq_map_randomOTDist`: equivalence linking `idealROT` to the
+  shared `randomOTDist` via `packRandomOTBits`.
 * `Cslib.Crypto.Protocols.OT.transcriptOfView_zero_eq_one`: both parties reconstruct the same public
   transcript on every supported execution.
 * `Cslib.Crypto.Protocols.OT.dealSource_bind_realJoint`: the real side of privacy over
@@ -432,6 +436,14 @@ theorem dealSource_bind_realJoint
   rw [Protocol.bind_realJoint, dealSource, PMF.bind_map]
   rfl
 
+/-- Packing adapter translating `(r, (b, rb))` from `randomOTSpec k Bool` into paired-bit
+answers `((r j false, r j true), (b j, rb j))`. -/
+@[expose] def packRandomOTBits (k : ℕ)
+    (ans : (i : Fin 2) → (randomOTSpec k Bool).Answer () i) :
+    (i : Fin 2) → Fin k → Bool × Bool :=
+  Fin.cases (Equiv.piCongrRight (fun _ => Equiv.boolArrowEquivProd Bool) (ans 0))
+    (fun _ j => ((ans 1).fst j, (ans 1).snd j))
+
 /-- The ideal distribution of `k` independent random 1-out-of-2 bit oblivious transfers:
 party `0` (sender) receives `k` pairs of independent fair bits, and party `1` (receiver) receives
 `k` independent fair choice bits paired with the selected sender bits. -/
@@ -440,21 +452,26 @@ party `0` (sender) receives `k` pairs of independent fair bits, and party `1` (r
     fun (senderBits, choices) =>
       Fin.cases senderBits (fun _ j => (choices j, otSelect (senderBits j) (choices j)))
 
+/-- Equivalence linking `idealROT k` to the shared canonical `randomOTDist k Bool` via
+`packRandomOTBits k` and `Equiv.boolArrowEquivProd`. -/
+theorem idealROT_eq_map_randomOTDist (k : ℕ) :
+    idealROT k = (randomOTDist k Bool).map (packRandomOTBits k) := by
+  let e := (Equiv.piCongrRight fun _ : Fin k => Equiv.boolArrowEquivProd Bool).prodCongr
+    (Equiv.refl (Fin k → Bool))
+  rw [idealROT, randomOTDist, ← PMF.uniformOfFintype_map_equiv e.symm, PMF.map_comp,
+    PMF.map_comp]
+  congr 1 with ⟨sb, ch⟩
+
 /-- The input-free functionality of `k` independent random 1-out-of-2 bit oblivious transfers: it
-samples uniform sender pairs and receiver choices and outputs the sender pairs to party `0` and
-the choices with the selected bits to party `1`. -/
+samples from the shared `randomOTWorld k Bool` sampler and packs outputs to bit pairs. -/
 noncomputable def rotFunctionality (k : ℕ) :
     Functionality 2 (fun _ => Unit) (fun _ => Fin k → Bool × Bool) :=
-  fun _ => (fun (senderBits, choices) =>
-      (Fin.cases senderBits (fun _ j => (choices j, otSelect (senderBits j) (choices j))) :
-        (i : Fin 2) → Fin k → Bool × Bool)) <$>
-    ProbComp.uniform ((Fin k → Bool × Bool) × (Fin k → Bool))
+  fun _ => packRandomOTBits k <$> randomOTWorld k Bool () (fun _ => ())
 
 /-- `rotFunctionality k` samples `idealROT k`. -/
 @[simp] theorem eval_rotFunctionality (k : ℕ) (x : (i : Fin 2) → Unit) :
     ProbComp.eval (rotFunctionality k x) = idealROT k := by
-  rw [rotFunctionality, ProbComp.eval_map, ProbComp.eval_uniform]
-  rfl
+  rw [rotFunctionality, ProbComp.eval_map, eval_randomOTWorld, ← idealROT_eq_map_randomOTDist]
 
 /-- The ideal joint distribution of `rotFunctionality k`: sample `idealROT k`, then the simulated
 views from the coalition's outputs. -/
@@ -683,21 +700,32 @@ theorem idealROT_eq_reparam (k : ℕ) :
         (PMF.uniformOfFintype (Fin k → Bool)).map fun ub =>
           Fin.cases (fun j => if (rb j).1 then (ub j, (rb j).2) else ((rb j).2, ub j))
             (fun _ => rb) := by
-  rw [idealROT]
-  relabel_uniform (fun sc : (Fin k → Bool × Bool) × (Fin k → Bool) =>
-    (fun j => (sc.2 j, otSelect (sc.1 j) (sc.2 j)),
-      fun j => otSelect (sc.1 j) (!(sc.2 j)))) with sc
-  · rintro ⟨s₁, c₁⟩ ⟨s₂, c₂⟩ h
-    obtain ⟨hr, hu⟩ := Prod.mk.inj h
-    obtain rfl : c₁ = c₂ := funext fun j => congrArg Prod.fst (congrFun hr j)
-    refine Prod.ext (funext fun j => ?_) rfl
-    have hrj := congrArg Prod.snd (congrFun hr j)
-    have huj := congrFun hu j
-    cases h1 : c₁ j <;> simp_all [otSelect, Prod.ext_iff]
-  · funext i
-    fin_cases i
-    · exact funext fun j => by cases h1 : sc.2 j <;> simp [h1, otSelect]
-    · rfl
+  let e := Equiv.arrowProdEquivProdArrow (Fin k) (fun _ => Bool) (fun _ => Bool)
+  rw [idealROT_eq_map_randomOTDist, randomOTDist_eq_reparam k Bool, PMF.map_bind,
+    ← PMF.uniformOfFintype_map_equiv e.symm, PMF.bind_map]
+  apply congrArg (PMF.bind (PMF.uniformOfFintype ((Fin k → Bool) × (Fin k → Bool))))
+  funext x
+  rcases x with ⟨b, rb⟩
+  dsimp only [Function.comp_def]
+  rw [PMF.map_comp]
+  apply congrArg (fun f => PMF.map f (PMF.uniformOfFintype (Fin k → Bool)))
+  funext rnot i
+  fin_cases i
+  · funext j
+    cases h : b j <;> simp [e, packRandomOTBits, randomOTAnswer, h]
+  · funext j
+    have hL : packRandomOTBits k
+        (randomOTAnswer (fun j bit => if bit = b j then rb j else rnot j) b) (Fin.succ 0) j =
+        (b j, rb j) := by
+      rw [packRandomOTBits, Fin.cases_succ]
+      simp [randomOTAnswer]
+    have hR : Fin.cases
+        (fun j => if (e.symm (b, rb) j).1 then (rnot j, (e.symm (b, rb) j).2)
+          else ((e.symm (b, rb) j).2, rnot j))
+        (fun _ => e.symm (b, rb)) (Fin.succ (0 : Fin 1)) j = (b j, rb j) := by
+      rw [Fin.cases_succ]
+      rfl
+    exact hL.trans hR.symm
 
 /-- **Ahlswede–Csiszár-style upper bound for correlated-source MPC protocols**:
 any two-party plain-channel protocol over correlated source `source : PMF (A × B)` that realizes
