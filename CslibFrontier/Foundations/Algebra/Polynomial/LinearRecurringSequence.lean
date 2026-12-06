@@ -12,14 +12,21 @@ public import Mathlib.Algebra.LinearRecurrence
 public import Mathlib.Algebra.Polynomial.AlgebraMap
 public import Mathlib.Algebra.Ring.Periodic
 public import Mathlib.Data.Matrix.Mul
+public import Mathlib.Dynamics.PeriodicPts.Lemmas
+public import Mathlib.GroupTheory.OrderOfElement
+public import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Module.Torsion.Basic
 import Mathlib.Algebra.Polynomial.BigOperators
 import Mathlib.Algebra.Polynomial.FieldDivision
 import Mathlib.Algebra.Polynomial.Module.AEval
-import Mathlib.RingTheory.PrincipalIdealDomain
+import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Nat.Periodic
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.LinearAlgebra.Matrix.ToLinearEquiv
 import Mathlib.RingTheory.Coprime.Lemmas
+import Mathlib.RingTheory.Polynomial.Basic
+import Mathlib.RingTheory.PrincipalIdealDomain
 
 /-!
 # Minimal polynomials and linear complexity of sequences
@@ -48,14 +55,20 @@ sequences.
 The linear complexity `L` measures how much of a sequence determines the rest: the sequence is
 the output of a linear feedback shift register of length `L` started from its first `L` terms, so
 the first `L` terms and the minimal polynomial determine every later term. If the minimal
-polynomial is nonzero and of degree at most `k`, then the first `2k` terms determine the minimal
-polynomial itself, which the Berlekamp–Massey algorithm computes from them [Lidl and
+polynomial is nonzero and of degree at most `k`, then the first `2k` terms determine the whole
+sequence (`Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`) and hence the minimal polynomial
+itself, which the Berlekamp–Massey algorithm computes from them [Lidl and
 Niederreiter, Ch. 8, §6, pp. 439–444][LidlNiederreiter1997]. Both statements are about the
 first terms of the sequence, not any window of consecutive terms: the sequence `(1, 0, 0, ...)`
 over `𝔽₂` has minimal polynomial `X` and the zero sequence has minimal polynomial `1`, both of
-degree at most `1`, yet their terms at indices `1` and `2` agree. This file does not formalize
-that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_of_hankel` checks a
-claimed minimal polynomial against the Hankel matrix of the sequence instead.
+degree at most `1`, yet their terms at indices `1` and `2` agree. When the minimal polynomials
+have nonzero constant term (over a finite field: when the sequences are purely periodic), any
+`2k` consecutive terms do determine the sequence
+(`Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`), since the recurrence can then be run
+backwards. This file does not formalize
+that algorithm; `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel` checks a claimed minimal
+polynomial against the Hankel matrix of the sequence instead. Finite prefixes are in
+`CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix`.
 
 ## Main definitions
 
@@ -86,8 +99,29 @@ claimed minimal polynomial against the Hankel matrix of the sequence instead.
 * `Cslib.LinearRecurringSeq.minpoly_sum_of_irreducible`: a sum of nonzero sequences with
   pairwise distinct irreducible monic characteristic polynomials has their product as minimal
   polynomial, and its linear complexity is the sum of their degrees.
-* `Cslib.LinearRecurringSeq.minpoly_eq_of_hankel`: a monic annihilating polynomial `m` of degree
-  `d` is the minimal polynomial when the `d × d` Hankel matrix has a left inverse.
+* `Cslib.LinearRecurringSeq.eq_of_forall_lt_linearComplexity_add`,
+  `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`: two sequences with nonzero minimal
+  polynomials that agree on their first `L₁ + L₂` terms are equal; so a sequence of linear
+  complexity at most `k` is determined by its first `2k` terms.
+* `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`,
+  `Cslib.LinearRecurringSeq.eq_of_isSolution_of_forall_lt_two_mul_add`: when the minimal
+  polynomials have nonzero constant term, any `2k` consecutive terms determine the sequence; an
+  LFSR of length `L` with nonzero last tap is determined by any `2L` consecutive output terms.
+* `Cslib.LinearRecurringSeq.minpoly_eq_iff_hankel`, `Cslib.LinearRecurringSeq.det_hankel_ne_zero`:
+  a monic annihilating polynomial `m` of degree `d` is the minimal polynomial exactly when the
+  `d × d` Hankel matrix has a left inverse; the Hankel matrix of the size of the linear complexity
+  is invertible, after [Lidl and Niederreiter, Theorems 8.74–8.75][LidlNiederreiter1997].
+* `Cslib.LinearRecurringSeq.periodic_iff_aeval_shift`,
+  `Cslib.LinearRecurringSeq.minpoly_ne_zero_of_periodic`: a sequence is `N`-periodic exactly when
+  `X ^ N - 1` annihilates it, so a periodic sequence has a nonzero minimal polynomial.
+* `Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_orderOf`,
+  `Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`: the least period is the order of the
+  minimal polynomial, after [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997], for pure
+  periodicity; over a finite field it is positive exactly when the minimal polynomial is nonzero
+  with nonzero constant term.
+* `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`: for coprime minimal
+  polynomials the least period of the sum is the lcm of the least periods, after
+  [Lidl and Niederreiter, Theorem 8.59][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.aeval_shift_eq_zero_of_periodic`: on an `N`-periodic sequence, a
   polynomial that annihilates the first `N` windows annihilates the sequence.
 
@@ -338,19 +372,187 @@ theorem minpoly_sum_of_irreducible {ι : Type*} (s : Finset ι) (p : ι → K[X]
   refine ⟨h₁, ?_⟩
   rw [linearComplexity, h₁, natDegree_prod _ _ fun i hi => (hirr i hi).ne_zero]
 
-/-! ### Certificates -/
+/-! ### Sequences annihilated by a monic polynomial -/
+
+/-- Term `n` of `aeval shift p u` as a sum over any range that covers the coefficients of `p`. -/
+theorem aeval_shift_apply_of_natDegree_lt {p : K[X]} {N : ℕ} (hp : p.natDegree < N)
+    (u : ℕ → K) (n : ℕ) :
+    aeval shift p u n = ∑ i ∈ Finset.range N, p.coeff i * u (n + i) := by
+  rw [aeval_shift_apply]
+  refine Finset.sum_subset (Finset.range_subset_range.2 (by omega)) fun i _ hi => ?_
+  rw [Finset.mem_range, not_lt] at hi
+  rw [coeff_eq_zero_of_natDegree_lt (by omega), zero_mul]
+
+/-- Term `j` of `aeval shift p u` depends only on the terms of `u` in the window
+`j, …, j + deg p`. -/
+theorem aeval_shift_apply_congr {p : K[X]} {u v : ℕ → K} {j : ℕ}
+    (h : ∀ i ≤ p.natDegree, u (j + i) = v (j + i)) : aeval shift p u j = aeval shift p v j := by
+  rw [aeval_shift_apply, aeval_shift_apply]
+  exact Finset.sum_congr rfl fun i hi => by
+    rw [Finset.mem_range] at hi
+    rw [h i (by omega)]
+
+/-- **A monic polynomial determines the first `n` terms from the first `d`**: if a monic `m` of
+degree `d` annihilates the windows of `w` that end before `n`, and the first `d` terms of `w`
+vanish, then every term of `w` before `n` vanishes. -/
+theorem eq_zero_of_monic_of_lt {w : ℕ → K} {m : K[X]} (hm : m.Monic) {n : ℕ}
+    (hmw : ∀ j, j + m.natDegree < n → aeval shift m w j = 0)
+    (hinit : ∀ j < m.natDegree, w j = 0) : ∀ j < n, w j = 0 := by
+  intro j
+  induction j using Nat.strong_induction_on with
+  | _ j ih =>
+    intro hj
+    by_cases hjd : j < m.natDegree
+    · exact hinit j hjd
+    obtain ⟨k, rfl⟩ : ∃ k, j = k + m.natDegree := ⟨j - m.natDegree, by omega⟩
+    have h := hmw k hj
+    rw [aeval_shift_apply, Finset.sum_range_succ, ← leadingCoeff, hm.leadingCoeff, one_mul,
+      Finset.sum_eq_zero fun i hi => by
+        rw [Finset.mem_range] at hi
+        rw [ih (k + i) (by omega) (by omega), mul_zero],
+      zero_add] at h
+    exact h
+
+/-- A sequence annihilated by a monic `m` of degree `d` whose first `d` terms vanish is `0`. -/
+theorem eq_zero_of_monic {w : ℕ → K} {m : K[X]} (hm : m.Monic) (hmw : aeval shift m w = 0)
+    (hinit : ∀ j < m.natDegree, w j = 0) : w = 0 :=
+  funext fun j => eq_zero_of_monic_of_lt hm (n := j + 1) (fun i _ => congrFun hmw i) hinit j
+    (Nat.lt_succ_self j)
+
+/-- The product of the minimal polynomials of `u` and `v` annihilates `u - v`. -/
+private theorem aeval_minpoly_mul_minpoly_sub (u v : ℕ → K) :
+    aeval shift (minpoly u * minpoly v) (u - v) = 0 := by
+  rw [map_sub, map_mul, mul_apply_eq_comp, mul_apply_eq_comp, aeval_minpoly v, map_zero,
+    sub_zero, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
+    aeval_minpoly, map_zero]
+
+/-- **Two sequences with nonzero minimal polynomials that agree on their first
+`linearComplexity u + linearComplexity v` terms are equal**: the product of the minimal
+polynomials, monic of that degree, annihilates the difference. -/
+theorem eq_of_forall_lt_linearComplexity_add {u v : ℕ → K} (hu : minpoly u ≠ 0)
+    (hv : minpoly v ≠ 0) (h : ∀ j < linearComplexity u + linearComplexity v, u j = v j) :
+    u = v := by
+  refine sub_eq_zero.1 (eq_zero_of_monic ((monic_minpoly hu).mul (monic_minpoly hv))
+    (aeval_minpoly_mul_minpoly_sub u v) fun j hj => ?_)
+  rw [natDegree_mul hu hv] at hj
+  exact sub_eq_zero.2 (h j hj)
+
+/-- **A sequence of linear complexity at most `k` is determined by its first `2k` terms**: two
+sequences with nonzero minimal polynomials of degree at most `k` that agree on the terms at
+`0, …, 2k - 1` are equal, after
+[Lidl and Niederreiter, Ch. 8, §6, pp. 439–440][LidlNiederreiter1997].
+The terms must be the first ones: over `𝔽₂` the sequence `1, 0, 0, …` (minimal polynomial `X`)
+and the zero sequence (minimal polynomial `1`) agree at indices `1` and `2`. -/
+theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0)
+    {k : ℕ} (huk : linearComplexity u ≤ k) (hvk : linearComplexity v ≤ k)
+    (h : ∀ j < 2 * k, u j = v j) : u = v :=
+  eq_of_forall_lt_linearComplexity_add hu hv fun j hj => h j (by omega)
+
+/-- The minimal polynomial of a shifted sequence `n ↦ u (n + m)` divides that of `u`. -/
+theorem minpoly_shift_dvd (u : ℕ → K) (m : ℕ) : minpoly (fun n => u (n + m)) ∣ minpoly u := by
+  have hs : (fun n => u (n + m)) = aeval shift (X ^ m : K[X]) u := funext fun n => by
+    rw [map_pow, aeval_X, shift_pow_apply]
+  rw [hs, minpoly_dvd_iff, ← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp,
+    aeval_minpoly, map_zero]
+
+/-- **Running a recurrence backwards**: a sequence annihilated by a polynomial with nonzero
+constant term that vanishes from index `m` on is `0`, since each term is determined by the
+later ones. -/
+theorem eq_zero_of_coeff_zero_ne_zero {w : ℕ → K} {f : K[X]} (hf : f.coeff 0 ≠ 0)
+    (hfw : aeval shift f w = 0) {m : ℕ} (h : ∀ n, w (n + m) = 0) : w = 0 := by
+  have key : ∀ d n, w (n + (m - d)) = 0 := by
+    intro d
+    induction d with
+    | zero => exact h
+    | succ d ih =>
+      intro n
+      rcases Nat.lt_or_ge d m with hd | hd
+      · have e := congrFun hfw (n + (m - (d + 1)))
+        rw [aeval_shift_apply, Finset.sum_range_succ', Finset.sum_eq_zero fun i _ => by
+          rw [show n + (m - (d + 1)) + (i + 1) = n + i + (m - d) by omega, ih, mul_zero],
+          zero_add, add_zero, Pi.zero_apply] at e
+        exact (mul_eq_zero.1 e).resolve_left hf
+      · rw [show m - (d + 1) = m - d by omega]
+        exact ih n
+  funext n
+  simpa using key m n
+
+/-- **For minimal polynomials with nonzero constant term, any `2k` consecutive terms determine
+the sequence**: two sequences of linear complexity at most `k` whose minimal polynomials have
+nonzero constant term and that agree on the terms at `m, …, m + 2k - 1` are equal. The shifted
+sequences `n ↦ u (n + m)` and `n ↦ v (n + m)` have minimal polynomials dividing those of `u` and
+`v`, so they agree by `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`; the nonzero constant
+terms then let the recurrence run backwards to index `0`
+(`Cslib.LinearRecurringSeq.eq_zero_of_coeff_zero_ne_zero`). Over a finite field, a nonzero
+constant term means that the sequence is purely periodic
+(`Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`).
+
+The hypothesis on the constant terms is needed: over `𝔽₂` the sequence `1, 0, 0, …` has
+minimal polynomial `X`, with constant term `0`, and agrees with the zero sequence (minimal
+polynomial `1`) at indices `1` and `2`, a window of `2k` terms for `k = 1`. -/
+theorem eq_of_forall_lt_two_mul_add {u v : ℕ → K} (hu : (minpoly u).coeff 0 ≠ 0)
+    (hv : (minpoly v).coeff 0 ≠ 0) {k : ℕ} (huk : linearComplexity u ≤ k)
+    (hvk : linearComplexity v ≤ k) (m : ℕ) (h : ∀ i < 2 * k, u (m + i) = v (m + i)) : u = v := by
+  have hs (w : ℕ → K) (hw : (minpoly w).coeff 0 ≠ 0) (hwk : linearComplexity w ≤ k) :
+      minpoly (fun n => w (n + m)) ≠ 0 ∧ linearComplexity (fun n => w (n + m)) ≤ k := by
+    have hw0 : minpoly w ≠ 0 := fun h0 => hw (by rw [h0, coeff_zero])
+    exact ⟨ne_zero_of_dvd_ne_zero hw0 (minpoly_shift_dvd w m),
+      (natDegree_le_of_dvd (minpoly_shift_dvd w m) hw0).trans hwk⟩
+  have e := eq_of_forall_lt_two_mul (hs u hu huk).1 (hs v hv hvk).1 (hs u hu huk).2
+    (hs v hv hvk).2 fun j hj => by simp only [add_comm j m, h j hj]
+  refine sub_eq_zero.1 (eq_zero_of_coeff_zero_ne_zero ?_ (aeval_minpoly_mul_minpoly_sub u v)
+    (m := m) fun n => sub_eq_zero.2 (congrFun e n))
+  rw [mul_coeff_zero]
+  exact mul_ne_zero hu hv
+
+/-- **An LFSR of length `L` with nonzero last tap is determined by any `2L` consecutive output
+terms**, for instance any `2L` consecutive output bits over `𝔽₂`: outputs `u` and `v` of linear
+recurrences `E` and `F` of order at most `L` whose characteristic polynomials have nonzero
+constant term, and that agree on the terms at `m, …, m + 2L - 1`, are equal. For a recurrence
+of positive order the constant term of `E.charPoly` is `-E.coeffs 0`, so the hypothesis says
+that the oldest term enters the feedback with a nonzero coefficient. Without it the statement
+fails, as for `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`: the sequence `1, 0, 0, …`
+solves `u (n + 1) = 0 * u n` and agrees with the zero sequence at indices `1` and `2`. -/
+theorem eq_of_isSolution_of_forall_lt_two_mul_add {E F : LinearRecurrence K}
+    (hE : E.charPoly.coeff 0 ≠ 0) (hF : F.charPoly.coeff 0 ≠ 0) {L : ℕ} (hEL : E.order ≤ L)
+    (hFL : F.order ≤ L) {u v : ℕ → K} (hu : E.IsSolution u) (hv : F.IsSolution v) (m : ℕ)
+    (h : ∀ i < 2 * L, u (m + i) = v (m + i)) : u = v := by
+  have key (E : LinearRecurrence K) (u : ℕ → K) (hE : E.charPoly.coeff 0 ≠ 0)
+      (hu : E.IsSolution u) : (minpoly u).coeff 0 ≠ 0 ∧ linearComplexity u ≤ E.order := by
+    obtain ⟨r, hr⟩ := minpoly_dvd_iff.2 ((E.isSolution_iff_aeval_shift u).1 hu)
+    refine ⟨fun h0 => hE (by rw [hr, mul_coeff_zero, h0, zero_mul]), ?_⟩
+    rw [linearComplexity, ← natDegree_eq_of_degree_eq_some E.charPoly_degree_eq_order]
+    exact natDegree_le_of_dvd ⟨r, hr⟩ E.charPoly_monic.ne_zero
+  exact eq_of_forall_lt_two_mul_add (key E u hE hu).1 (key F v hF hv).1
+    ((key E u hE hu).2.trans hEL) ((key F v hF hv).2.trans hFL) m h
+
+/-! ### Hankel certificates -/
 
 /-- The `d × d` Hankel matrix `(u (j + k))_{j, k < d}` of a sequence. -/
 @[expose] def hankel (u : ℕ → K) (d : ℕ) : Matrix (Fin d) (Fin d) K :=
   Matrix.of fun j k => u (j + k)
 
+/-- The Hankel matrix applied to the coefficients of a polynomial `q` of degree less than `d`
+gives the first `d` terms of `aeval shift q u`. -/
+theorem hankel_mulVec_coeff (u : ℕ → K) {d : ℕ} {q : K[X]} (hq : q.natDegree < d) :
+    Matrix.mulVec (hankel u d) (fun k : Fin d => q.coeff k) =
+      fun j : Fin d => aeval shift q u j := by
+  funext j
+  rw [aeval_shift_apply_of_natDegree_lt hq, Matrix.mulVec, dotProduct,
+    ← Fin.sum_univ_eq_sum_range (fun i => q.coeff i * u (j + i)) d]
+  simp only [hankel, Matrix.of_apply, mul_comm]
+
+omit [Field K] in
+/-- Two sequences that agree before `2d - 1` have the same `d × d` Hankel matrix. -/
+theorem hankel_congr {u v : ℕ → K} {d : ℕ} (h : ∀ j, j + 1 < 2 * d → u j = v j) :
+    hankel u d = hankel v d := by
+  ext j k
+  exact h _ (by omega)
+
 /-- **A Hankel certificate for the minimal polynomial**: a monic annihilating polynomial `m` of
 degree `d` is the minimal polynomial when the `d × d` Hankel matrix of the sequence has a left
 inverse `G`. A polynomial of lower degree that annihilated the sequence would give a nonzero
-vector in the kernel of the Hankel matrix. The converse, that the Hankel matrix of the degree of
-the minimal polynomial is invertible, holds as well
-[Lidl and Niederreiter, Theorems 8.74–8.75, pp. 438–439][LidlNiederreiter1997], so a certificate
-exists for every sequence with a nonzero minimal polynomial; it is not proved here. -/
+vector in the kernel of the Hankel matrix. -/
 theorem minpoly_eq_of_hankel {u : ℕ → K} {m : K[X]} (hm : m.Monic) (hmu : aeval shift m u = 0)
     {G : Matrix (Fin m.natDegree) (Fin m.natDegree) K} (hG : G * hankel u m.natDegree = 1) :
     minpoly u = m := by
@@ -359,25 +561,150 @@ theorem minpoly_eq_of_hankel {u : ℕ → K} {m : K[X]} (hm : m.Monic) (hmu : ae
   refine (eq_of_monic_of_dvd_of_natDegree_le hq hm hdvd ?_).symm
   by_contra hlt
   rw [not_le] at hlt
-  set d := m.natDegree
-  set c : Fin d → K := fun j => (minpoly u).coeff j
-  have hc : (hankel u d).mulVec c = 0 := by
-    funext j
-    have h := congrFun (aeval_minpoly u) j
-    rw [aeval_shift_apply, Pi.zero_apply] at h
-    rw [Pi.zero_apply, ← h, Matrix.mulVec, dotProduct]
-    simp only [hankel, Matrix.of_apply, c]
-    rw [Fin.sum_univ_eq_sum_range (fun k => u (j + k) * (minpoly u).coeff k) d]
-    refine (Finset.sum_subset (Finset.range_subset_range.2 (by omega)) fun i _ hi => ?_).symm.trans
-      (Finset.sum_congr rfl fun i _ => mul_comm _ _)
-    rw [Finset.mem_range, not_lt] at hi
-    rw [coeff_eq_zero_of_natDegree_lt (by omega), mul_zero]
-  have h0 : c = 0 := by
-    rw [← Matrix.one_mulVec c, ← hG, ← Matrix.mulVec_mulVec, hc, Matrix.mulVec_zero]
+  have hc := hankel_mulVec_coeff u hlt
+  rw [aeval_minpoly] at hc
+  have h0 : (fun k : Fin m.natDegree => (minpoly u).coeff k) = 0 := by
+    rw [← Matrix.one_mulVec (fun k : Fin m.natDegree => (minpoly u).coeff k), ← hG,
+      ← Matrix.mulVec_mulVec, hc]
+    exact Matrix.mulVec_zero G
   have := congrFun h0 ⟨(minpoly u).natDegree, hlt⟩
-  simp only [c, Pi.zero_apply] at this
-  rw [← leadingCoeff, hq.leadingCoeff] at this
+  rw [Pi.zero_apply, ← leadingCoeff, hq.leadingCoeff] at this
   exact one_ne_zero this
+
+/-- **The Hankel matrix of the size of the linear complexity is invertible**, after
+[Lidl and Niederreiter, Theorems 8.74–8.75, pp. 438–439][LidlNiederreiter1997], for a sequence
+with a nonzero minimal polynomial. A vector `c` in its kernel gives a polynomial `q` of lower
+degree with `aeval shift q u` vanishing on its first `d` terms; that sequence is annihilated by
+the minimal polynomial, so it is `0`, so the minimal polynomial divides `q` and `q = 0`. Without
+the hypothesis the statement holds trivially: the junk value `linearComplexity u = 0` gives the
+`0 × 0` matrix, of determinant `1`. -/
+theorem det_hankel_ne_zero {u : ℕ → K} (h : minpoly u ≠ 0) :
+    (hankel u (linearComplexity u)).det ≠ 0 := by
+  classical
+  set d := linearComplexity u
+  intro hdet
+  obtain ⟨c, hc0, hc⟩ := Matrix.exists_mulVec_eq_zero_iff.2 hdet
+  set q : K[X] := ((degreeLTEquiv K d).symm c : K[X])
+  have hcq : (fun k : Fin d => q.coeff k) = c := (degreeLTEquiv K d).apply_symm_apply c
+  have hq0 : q ≠ 0 := fun h0 => hc0 (by rw [← hcq, h0]; rfl)
+  have hqd : q.natDegree < d :=
+    (natDegree_lt_iff_degree_lt hq0).2 (mem_degreeLT.1 ((degreeLTEquiv K d).symm c).property)
+  have hw : aeval shift q u = 0 := by
+    refine eq_zero_of_monic (monic_minpoly h) ?_ fun j hj => ?_
+    · rw [← mul_apply_eq_comp, ← map_mul, mul_comm, map_mul, mul_apply_eq_comp, aeval_minpoly,
+        map_zero]
+    · have := congrFun (hankel_mulVec_coeff u hqd) ⟨j, hj⟩
+      rw [hcq, hc] at this
+      exact this.symm
+  exact hq0 (eq_zero_of_dvd_of_natDegree_lt (minpoly_dvd_iff.2 hw) hqd)
+
+/-- **The Hankel certificate is complete**: a monic `m` is the minimal polynomial exactly when it
+annihilates the sequence and the Hankel matrix of its degree has a left inverse. -/
+theorem minpoly_eq_iff_hankel {u : ℕ → K} {m : K[X]} (hm : m.Monic) :
+    minpoly u = m ↔ aeval shift m u = 0 ∧
+      ∃ G : Matrix (Fin m.natDegree) (Fin m.natDegree) K, G * hankel u m.natDegree = 1 := by
+  refine ⟨fun h => ?_, fun ⟨hmu, G, hG⟩ => minpoly_eq_of_hankel hm hmu hG⟩
+  subst h
+  exact ⟨aeval_minpoly u, _, Matrix.nonsing_inv_mul _ (isUnit_iff_ne_zero.2
+    (det_hankel_ne_zero hm.ne_zero))⟩
+
+/-! ### Periods -/
+
+/-- **A sequence is `N`-periodic exactly when `X ^ N - 1` annihilates it.** -/
+theorem periodic_iff_aeval_shift {u : ℕ → K} {N : ℕ} :
+    Function.Periodic u N ↔ aeval shift (X ^ N - 1 : K[X]) u = 0 := by
+  rw [funext_iff]
+  refine forall_congr' fun n => ?_
+  rw [map_sub, map_pow, aeval_X, map_one, LinearMap.sub_apply, one_apply_eq_self,
+    Pi.sub_apply, shift_pow_apply, Pi.zero_apply, sub_eq_zero]
+
+/-- `N`-periodicity of a sequence is `N`-periodicity of the point `u` under the shift. -/
+theorem isPeriodicPt_shift_iff {u : ℕ → K} {N : ℕ} :
+    Function.IsPeriodicPt shift N u ↔ Function.Periodic u N := by
+  rw [Function.IsPeriodicPt, Function.IsFixedPt, ← FunLike.coe_pow_eq_iterate, funext_iff]
+  exact forall_congr' fun n => by rw [shift_pow_apply]
+
+/-- The minimal polynomial of an `N`-periodic sequence divides `X ^ N - 1`. -/
+theorem minpoly_dvd_X_pow_sub_one {u : ℕ → K} {N : ℕ} (hu : Function.Periodic u N) :
+    minpoly u ∣ X ^ N - 1 :=
+  minpoly_dvd_iff.2 (periodic_iff_aeval_shift.1 hu)
+
+/-- **A periodic sequence has a nonzero minimal polynomial.** -/
+theorem minpoly_ne_zero_of_periodic {u : ℕ → K} {N : ℕ} (hN : 0 < N)
+    (hu : Function.Periodic u N) : minpoly u ≠ 0 :=
+  minpoly_ne_zero (X_pow_sub_C_ne_zero hN 1) (periodic_iff_aeval_shift.1 hu)
+
+/-- **The least period of a sequence is the order of its minimal polynomial**: the order of the
+root `X` in `K[X] / (minpoly u)`, the least `e > 0` with `minpoly u ∣ X ^ e - 1`
+[Lidl and Niederreiter, Definition 3.2, p. 84][LidlNiederreiter1997]; that definition agrees with
+`orderOf (AdjoinRoot.root f)` when `f (0) ≠ 0` (for `f = X ^ h * g` with `g (0) ≠ 0` it takes the
+order of `g` instead). Here the period is that of
+pure periodicity, `u (n + e) = u n` for all `n`, and both sides are `0` when there is none, for
+example when `X` divides the minimal polynomial. For sequences with a minimal polynomial with
+nonzero constant term over a finite field this is stated after the theorem that the period
+equals the order of the minimal polynomial
+[Lidl and Niederreiter, Theorem 8.44, p. 420][LidlNiederreiter1997];
+eventually periodic sequences are not treated here. -/
+theorem minimalPeriod_shift_eq_orderOf (u : ℕ → K) :
+    Function.minimalPeriod shift u = orderOf (AdjoinRoot.root (minpoly u)) := by
+  refine Function.minimalPeriod_eq_minimalPeriod_iff.2 fun n => ?_
+  rw [isPeriodicPt_mul_iff_pow_eq_one, isPeriodicPt_shift_iff, periodic_iff_aeval_shift,
+    ← minpoly_dvd_iff, AdjoinRoot.root, ← map_pow, ← map_one (AdjoinRoot.mk (minpoly u)),
+    AdjoinRoot.mk_eq_mk]
+
+/-- **Over a finite field, a sequence is periodic exactly when its minimal polynomial is nonzero
+with nonzero constant term.** -/
+theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
+    0 < Function.minimalPeriod shift u ↔ minpoly u ≠ 0 ∧ (minpoly u).coeff 0 ≠ 0 := by
+  constructor
+  · intro h
+    have hu := isPeriodicPt_shift_iff.1 (Function.isPeriodicPt_minimalPeriod shift u)
+    have hdvd := minpoly_dvd_X_pow_sub_one hu
+    refine ⟨minpoly_ne_zero_of_periodic h hu, fun h0 => ?_⟩
+    have := (X_dvd_iff.2 h0).trans hdvd
+    rw [X_dvd_iff] at this
+    simp [coeff_X_pow, h.ne] at this
+  · rintro ⟨h, h0⟩
+    set f := minpoly u
+    have : Module.Finite K (AdjoinRoot f) := (monic_minpoly h).finite_adjoinRoot
+    have : Finite (AdjoinRoot f) := Module.finite_of_finite K
+    obtain ⟨a, b, hab, he⟩ := Finite.exists_ne_map_eq_of_infinite fun n : ℕ =>
+      AdjoinRoot.root f ^ n
+    have hcop : ∀ k : ℕ, IsCoprime (X ^ k) f := fun k =>
+      ((irreducible_X.coprime_iff_not_dvd).2 fun hX => h0 (X_dvd_iff.1 hX)).pow_left
+    have key : ∀ a b : ℕ, a < b → AdjoinRoot.root f ^ a = AdjoinRoot.root f ^ b →
+        0 < Function.minimalPeriod shift u := fun a b hab he => by
+      rw [minimalPeriod_shift_eq_orderOf, orderOf_pos_iff, isOfFinOrder_iff_pow_eq_one]
+      refine ⟨b - a, by omega, ?_⟩
+      rw [AdjoinRoot.root, ← map_pow, ← map_one (AdjoinRoot.mk f), AdjoinRoot.mk_eq_mk]
+      rw [AdjoinRoot.root, ← map_pow, ← map_pow, AdjoinRoot.mk_eq_mk, dvd_sub_comm,
+        show b = a + (b - a) by omega, pow_add, ← mul_sub_one] at he
+      exact (hcop a).symm.dvd_of_dvd_mul_left he
+    rcases lt_or_gt_of_ne hab with hlt | hlt
+    · exact key a b hlt he
+    · exact key b a hlt he.symm
+
+/-- **The least period of a sum of sequences with coprime minimal polynomials is the least
+common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,
+p. 428][LidlNiederreiter1997]. The sum is `N`-periodic exactly when both summands are, since its
+minimal polynomial is the product of theirs. This differs from the source in two ways. The
+source treats any finite number of summands with pairwise coprime minimal polynomials; this
+theorem has two. And the period here is that of pure periodicity, `0` when a summand is not purely
+periodic (for example when `X` divides its minimal polynomial), while over `𝔽_q` the source
+speaks of the least period of an ultimately periodic sequence; the two agree for purely periodic
+summands. -/
+theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}
+    (h : IsCoprime (minpoly u) (minpoly v)) :
+    Function.minimalPeriod shift (u + v) =
+      (Function.minimalPeriod shift u).lcm (Function.minimalPeriod shift v) := by
+  rw [← Function.minimalPeriod_prodMap shift shift (u, v)]
+  refine Function.minimalPeriod_eq_minimalPeriod_iff.2 fun n => ?_
+  rw [Function.isPeriodicPt_prodMap, isPeriodicPt_shift_iff, isPeriodicPt_shift_iff,
+    isPeriodicPt_shift_iff, periodic_iff_aeval_shift, periodic_iff_aeval_shift,
+    periodic_iff_aeval_shift, ← minpoly_dvd_iff, ← minpoly_dvd_iff, ← minpoly_dvd_iff,
+    minpoly_add_of_isCoprime h]
+  exact ⟨fun hd => ⟨(dvd_mul_right _ _).trans hd, (dvd_mul_left _ _).trans hd⟩,
+    fun ⟨hu, hv⟩ => h.mul_dvd hu hv⟩
 
 /-- **Periodic sequences**: on an `N`-periodic sequence, `aeval shift p u` is `N`-periodic, so it
 vanishes once its first `N` terms do. -/

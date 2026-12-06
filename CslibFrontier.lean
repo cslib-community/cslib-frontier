@@ -8506,6 +8506,7 @@ public import CslibFrontier.DataStructure.NearNeighbor.Hamming
 public import CslibFrontier.Computability.ExternalMemory.WordRAM
 public import CslibFrontier.Algorithms.Lean.GomoryHu.Real
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingFinitePolyTime
+public import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SumsetCorrelationBreaker
 public import CslibFrontier.Computability.Complexity.Classes.Space.Nondeterministic.DeterministicTime
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.SizeDegree
