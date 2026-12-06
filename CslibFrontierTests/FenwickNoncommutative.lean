@@ -12,6 +12,9 @@ import Mathlib.GroupTheory.Perm.Basic
 /-!
 Noncommuting permutations exercise operand order, cached conjugators at repeated and skipped
 query-chain indices, and the totality conventions at empty and out-of-range boundaries.
+
+`import all` loads the unexposed executable bodies of `prefixProduct`, `replaceProduct`, and their
+private cache and traversal helpers for kernel reduction in these tests.
 -/
 
 namespace Cslib.DataStructure.FenwickTree
@@ -27,8 +30,9 @@ private def fixture : FenwickTree P :=
   replaceProduct (replaceProduct (replaceProduct (ones 8) 0 a) 3 b) 5 a
 
 -- Index 4 updates nodes 5, 6, and 8: the first two share cached prefix 4.
-example : prefixProduct (replaceProduct fixture 4 (a * b)) 8 =
-    ([a, 1, 1, b, a * b, a, 1, 1] : List P).prod := by
+-- Querying prefix 6 observes the second update using that shared prefix.
+example : prefixProduct (replaceProduct fixture 4 (a * b)) 6 =
+    ([a, 1, 1, b, a * b, a] : List P).prod := by
   decide +kernel
 
 -- Index 6 uses cached prefixes 6 and 0; prefix 4 is present but unused.

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.FenwickTree.Basic
+import CslibFrontier.Foundations.Data.List.ProdSet
 import Mathlib.Tactic.Group
 
 /-!
@@ -26,8 +27,8 @@ the entire upward update chain.
 `replaceProduct` implements this construction in the existing `FenwickTree` array type.
 It computes each cached prefix product once; the same cache and node `p + 1` supply `P (p + 1)`.
 The cache is a functional map built by `Function.update`; its lookup may traverse several cached
-indices. The chain-length bound below counts indices, not machine instructions. In particular this
-module states no logarithmic running-time or native-memory bound.
+indices. The imported `replacement_chain_length_le` bound counts indices, not machine instructions.
+In particular this module states no logarithmic running-time or native-memory bound.
 
 This is a noncommutative extension of the storage layout in [Fenwick1994], pp. 328–329.
 The cached conjugation proof is given directly, without asserting a research-priority claim.
@@ -41,12 +42,8 @@ The cached conjugation proof is given directly, without asserting a research-pri
 
 ## Main results
 
-* `mem_downChain_iff`: a downward-chain membership characterization.
-* `ancestor_base_mem_downChain`: one query chain supplies every update conjugator.
 * `prefixProduct_eq`: a query returns the represented ordered prefix product.
 * `ProductValid.replaceProduct`: replacement preserves the ordered-product representation.
-* `replacement_chain_length_le`: the query chain and update chain together contain at most
-  `2 * Nat.clog 2 (n + 1)` indices.
 
 ## References
 
@@ -56,52 +53,6 @@ The cached conjugation proof is given directly, without asserting a research-pri
 public section
 
 namespace Cslib.DataStructure.FenwickTree
-
-/-- A positive index is on the downward chain precisely when its upward half-open interval
-contains the starting index. -/
-theorem mem_downChain_iff {m i : ℕ} (hi : 0 < i) :
-    i ∈ downChain m ↔ i ≤ m ∧ m < i + lowbit i := by
-  induction m using Nat.strong_induction_on with
-  | ind m ih =>
-    by_cases hm : 0 < m
-    · rw [downChain, dite_eq_left hm, List.mem_cons,
-        ih _ (Nat.sub_lt hm (lowbit_pos hm))]
-      rcases lt_trichotomy i m with hlt | rfl | hgt
-      · have := fenwick_parent_bridge hi hlt
-        have := lowbit_le m
-        omega
-      · have := lowbit_pos hi
-        simp only [true_or, Nat.le_refl, true_and, true_iff]
-        omega
-      · have := lowbit_le m
-        omega
-    · have hm0 : m = 0 := by omega
-      subst m
-      simp only [downChain_zero, List.not_mem_nil, false_iff]
-      omega
-
-/-- The left endpoint of each node changed by a point replacement is either zero or on the
-single downward query chain immediately before that point. -/
-theorem ancestor_base_mem_downChain {n p m : ℕ} (hm : m ∈ upChain n (p + 1)) :
-    m - lowbit m ∈ downChain p ∨ m - lowbit m = 0 := by
-  obtain ⟨hpm, _, hbase⟩ := (mem_upChain_iff (by omega : 0 < p + 1)).mp hm
-  by_cases hb : m - lowbit m = 0
-  · exact Or.inr hb
-  · have hm0 : 0 < m := by omega
-    have hlow := lowbit_le m
-    have hpos := lowbit_pos hm0
-    have hdouble := two_mul_lowbit_le_lowbit_sub (by omega : 0 < m - lowbit m)
-    exact Or.inl ((mem_downChain_iff (by omega : 0 < m - lowbit m)).mpr
-      ⟨by omega, by omega⟩)
-
-/-- A combinatorial index budget for the query and update chains of a valid point replacement.
-It makes no assertion about cache lookup costs or machine running time. -/
-theorem replacement_chain_length_le {n p : ℕ} (hp : p < n) :
-    (downChain p).length + (upChain n (p + 1)).length ≤
-      2 * Nat.clog 2 (n + 1) := by
-  have h₁ := length_downChain_le_clog (Nat.le_of_lt hp)
-  have h₂ := length_upChain_le_clog n (p + 1)
-  omega
 
 variable {G : Type*} [Group G]
 
@@ -256,22 +207,6 @@ def replaceProduct (t : FenwickTree G) (position : ℕ) (value : G) : FenwickTre
     ⟨applyConjugates cache.lookup correction (upChain t.tree.size (position + 1)) t.tree⟩
   else t
 
-private theorem prod_take_set_of_lt (s : List G) (p m : ℕ) (value : G)
-    (hp : p < m) (hm : m ≤ s.length) :
-    ((s.set p value).take m).prod =
-      (s.take p).prod * value * (s.take (p + 1)).prod⁻¹ * (s.take m).prod := by
-  have hpm : p < (s.take m).length := by
-    simp only [List.length_take, Nat.min_eq_left hm]
-    exact hp
-  simp only [List.take_set, List.prod_set, hpm, ↓reduceIte, List.take_take,
-    Nat.min_eq_left hp.le]
-  have hsplit :
-      (s.take (p + 1)).prod * ((s.take m).drop (p + 1)).prod = (s.take m).prod := by
-    simpa only [List.take_take, Nat.min_eq_left (Nat.succ_le_of_lt hp)] using
-      List.prod_take_mul_prod_drop (s.take m) (p + 1)
-  rw [← hsplit]
-  group
-
 /-- Point assignment preserves every ordered Fenwick interval, without a commutativity
 hypothesis. The statement covers both valid and out-of-range positions. -/
 theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
@@ -310,7 +245,7 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
     · obtain ⟨hpm, _, hbase⟩ := (mem_upChain_iff (by omega : 0 < p + 1)).mp hmem
       rw [ite_eq_left hmem, hc.2 _ (ancestor_base_mem_downChain hmem),
         hv.node_eq m hm0 hms, hprefix _ (by omega),
-        prod_take_set_of_lt s p m value (by omega) (by have := hv.size_eq; omega)]
+        List.prod_take_set_of_lt s p m value (by omega) (by have := hv.size_eq; omega)]
       group
     · rw [ite_eq_right hmem, hv.node_eq m hm0 hms]
       by_cases hmp : m ≤ p
@@ -319,9 +254,9 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
           by_contra h
           apply hmem
           exact (mem_upChain_iff (by omega : 0 < p + 1)).mpr ⟨by omega, hms, by omega⟩
-        rw [prod_take_set_of_lt s p (m - lowbit m) value hpb
+        rw [List.prod_take_set_of_lt s p (m - lowbit m) value hpb
             (by have := hv.size_eq; omega),
-          prod_take_set_of_lt s p m value (by omega) (by have := hv.size_eq; omega)]
+          List.prod_take_set_of_lt s p m value (by omega) (by have := hv.size_eq; omega)]
         group
   · have hge : s.length ≤ p := by have := hv.size_eq; omega
     simpa only [List.set_eq_of_length_le hge] using hv

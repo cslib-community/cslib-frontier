@@ -54,7 +54,12 @@ half-open `0`-based index interval `[m - lowbit m, m)`:
   `idx - lowbit idx < m ↔ idx - lowbit idx < m + lowbit m ∧ m + lowbit m ≤ idx`.
 * `Cslib.DataStructure.FenwickTree.length_downChain_le_log`, `length_upChain_le_log`,
   `length_downChain_le_clog`, `length_upChain_le_clog`: logarithmic chain-length bounds.
+* `Cslib.DataStructure.FenwickTree.mem_downChain_iff`: exact query-chain characterization.
 * `Cslib.DataStructure.FenwickTree.mem_upChain_iff`: exact ancestor characterization.
+* `Cslib.DataStructure.FenwickTree.ancestor_base_mem_downChain`: one query chain contains the
+  nonzero left endpoint of every node on the corresponding update chain.
+* `Cslib.DataStructure.FenwickTree.replacement_chain_length_le`: a combined index budget for
+  the query and update chains of a point replacement.
 * `Cslib.DataStructure.FenwickTree.pairwiseDisjoint_fenwickChildren` and
   `insert_biUnion_fenwickChildren`: disjoint child-interval partition for linear-time construction.
 
@@ -230,6 +235,29 @@ theorem downChain_zero : downChain 0 = [] := by
   rw [downChain]
   simp only [Nat.lt_irrefl, ↓reduceDIte]
 
+/-- A positive index is on the downward chain precisely when its upward half-open interval
+contains the starting index. -/
+theorem mem_downChain_iff {m i : ℕ} (hi : 0 < i) :
+    i ∈ downChain m ↔ i ≤ m ∧ m < i + lowbit i := by
+  induction m using Nat.strong_induction_on with
+  | ind m ih =>
+    by_cases hm : 0 < m
+    · rw [downChain, dite_eq_left hm, List.mem_cons,
+        ih _ (Nat.sub_lt hm (lowbit_pos hm))]
+      rcases lt_trichotomy i m with hlt | rfl | hgt
+      · have := fenwick_parent_bridge hi hlt
+        have := lowbit_le m
+        omega
+      · have := lowbit_pos hi
+        simp only [true_or, Nat.le_refl, true_and, true_iff]
+        omega
+      · have := lowbit_le m
+        omega
+    · have hm0 : m = 0 := by omega
+      subst m
+      simp only [downChain_zero, List.not_mem_nil, false_iff]
+      omega
+
 private theorem two_pow_exponent_lt_of_two_mul_le {k k' : ℕ}
     (hle : 2 * 2 ^ k ≤ 2 ^ k') : k + 1 ≤ k' :=
   (Nat.pow_le_pow_iff_right Nat.one_lt_two).mp (by rwa [pow_succ'])
@@ -336,6 +364,29 @@ theorem mem_upChain_iff {n m idx : ℕ} (hm : 0 < m) :
     simp only [List.not_mem_nil, false_iff]
     rintro ⟨hle, hin, _⟩
     exact hguard ⟨hm, Nat.le_trans hle hin⟩
+
+/-- The left endpoint of each node changed by a point replacement is either zero or on the
+single downward query chain immediately before that point. -/
+theorem ancestor_base_mem_downChain {n p m : ℕ} (hm : m ∈ upChain n (p + 1)) :
+    m - lowbit m ∈ downChain p ∨ m - lowbit m = 0 := by
+  obtain ⟨hpm, _, hbase⟩ := (mem_upChain_iff (by omega : 0 < p + 1)).mp hm
+  by_cases hb : m - lowbit m = 0
+  · exact Or.inr hb
+  · have hm0 : 0 < m := by omega
+    have hlow := lowbit_le m
+    have hpos := lowbit_pos hm0
+    have hdouble := two_mul_lowbit_le_lowbit_sub (by omega : 0 < m - lowbit m)
+    exact Or.inl ((mem_downChain_iff (by omega : 0 < m - lowbit m)).mpr
+      ⟨by omega, by omega⟩)
+
+/-- A combinatorial index budget for the query and update chains of a valid point replacement.
+It makes no assertion about cache lookup costs or machine running time. -/
+theorem replacement_chain_length_le {n p : ℕ} (hp : p < n) :
+    (downChain p).length + (upChain n (p + 1)).length ≤
+      2 * Nat.clog 2 (n + 1) := by
+  have h₁ := length_downChain_le_clog (Nat.le_of_lt hp)
+  have h₂ := length_upChain_le_clog n (p + 1)
+  omega
 
 /-! ## Immediate-children partition of `[idx - lowbit idx, idx)` -/
 

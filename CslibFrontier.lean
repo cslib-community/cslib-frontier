@@ -7037,6 +7037,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Tensor.Party.Semiring
 public import CslibFrontier.Foundations.Combinatorics.AffineDisperser.Li.SomewhereCondenser
 public import CslibFrontier.Computability.Circuit.Boolean.ShallowSymmetric.Bounds
 public import CslibFrontier.Algorithms.Lean.BinPacking.OnlineLowerBound
+public import CslibFrontier.Foundations.Data.List.ProdSet
 public import CslibFrontier.Computability.Complexity.Classes.BPP.RandomizedReduction
 public import CslibFrontier.Crypto.Primitives.HQC.SupportCircuit.PolyTime
 public import CslibFrontier.Foundations.Data.Nat.RadixUpdate
