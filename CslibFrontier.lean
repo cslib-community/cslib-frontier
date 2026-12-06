@@ -4516,6 +4516,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CauchyM
 public import CslibFrontier.Computability.TreeEval.Ary.CookMertz
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.DirectProduct.Density
 public import CslibFrontier.Computability.Circuit.Boolean.SpectralNorm
+public import CslibFrontier.Computability.MCSP.AC0LowerBound
 public import CslibFrontier.Computability.PCP.TwoProverGame.AnchoredConditioning
 public import CslibFrontier.Languages.Probabilistic.LinearHash
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.Relocation
