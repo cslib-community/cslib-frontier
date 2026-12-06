@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
-public import Mathlib.Data.Fintype.CardEmbedding
 import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecificLimits.Basic
 import Mathlib.Data.Fintype.BigOperators
+import Mathlib.Data.Fintype.CardEmbedding
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Data.Nat.Sqrt
@@ -559,136 +559,87 @@ private theorem single_size_expansion_term_le {n s : ℕ} (hn : 3 ≤ n) (hs : 2
         rw [← mul_pow, ← mul_pow]
         norm_num
 
-/-- **First-moment boundary-expansion theorem for random `3`-CNFs**:
-for `n ≥ 2 ^ 51`, a random `6n`-clause exact `3`-CNF fails to be an
-`(n / 2 ^ 25, 1 / 5)`-boundary expander with probability at most `C₀ / n + (1 / 2) ^ ⌊√n⌋`. -/
-theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
-    random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander (n / 2 ^ 25) 1 5) ≤
+/-- Deterministic reduction from failure of `(r, 1, 5)`-boundary expansion on a `6n`-clause exact
+`3`-CNF to a clause-index subset `I` of size `s ∈ [2, r]` whose variables all lie inside a subset
+`U ⊆ Fin n` of size `(8 * s - 1) / 5`. -/
+private theorem exists_dense_subset_of_not_isBoundaryExpander {n r : ℕ}
+    (hr : (8 * r - 1) / 5 ≤ n) (ω : Fin (6 * n) → Exact3Clause n)
+    (hnot : ¬ (random3CNF ω).IsBoundaryExpander r 1 5) :
+    ∃ s ∈ Finset.Icc 2 r,
+      ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
+        ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
+          ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U := by
+  classical
+  have hnotv : ¬ ∀ S ⊆ (random3CNF ω).toFinset, S.card ≤ r →
+      (5 * 3 + 1) * S.card ≤ 2 * 5 * (configVars S).card := fun hv =>
+    hnot (isBoundaryExpander_of_vertexExpansion
+      (fun A hA => by
+        simp only [random3CNF, List.mem_map, List.mem_finRange, true_and] at hA
+        obtain ⟨i, rfl⟩ := hA
+        exact (width_toClause_eq_three (ω i)).le)
+      hv)
+  push Not at hnotv
+  obtain ⟨S, hSsub, hSr, hSlt⟩ := hnotv
+  have hS2 : 2 ≤ S.card := by
+    by_contra hlt2
+    rcases Nat.eq_zero_or_pos S.card with h0 | h1
+    · omega
+    · have h1' : S.card = 1 := by omega
+      obtain ⟨A, rfl⟩ := Finset.card_eq_one.1 h1'
+      have hAmem : A ∈ random3CNF ω := List.mem_toFinset.1 (hSsub (Finset.mem_singleton_self A))
+      simp only [random3CNF, List.mem_map, List.mem_finRange, true_and] at hAmem
+      obtain ⟨i, rfl⟩ := hAmem
+      have hcv : (configVars {(ω i).toClause}).card = 3 := by
+        simp only [configVars, Finset.singleton_biUnion, clauseVars_toClause,
+          Finset.card_image_of_injective _ (ω i).1.injective, Finset.card_univ, Fintype.card_fin]
+      simp only [Finset.card_singleton, hcv] at hSlt
+      omega
+  have hex_idx : ∀ A ∈ S, ∃ i : Fin (6 * n), (ω i).toClause = A := fun A hA => by
+    have hAmem : A ∈ random3CNF ω := List.mem_toFinset.1 (hSsub hA)
+    simpa only [random3CNF, List.mem_map, List.mem_finRange, true_and] using hAmem
+  choose idx hidx using hex_idx
+  let I : Finset (Fin (6 * n)) := S.attach.image fun a => idx a.val a.property
+  have hIcard : I.card = S.card := by
+    rw [Finset.card_image_of_injective, Finset.card_attach]
+    intro a b hab
+    apply Subtype.ext
+    have ha := hidx a.val a.property
+    have hb := hidx b.val b.property
+    dsimp only at hab
+    rw [← ha, ← hb, hab]
+  let u : ℕ := (8 * S.card - 1) / 5
+  have hUcard : (configVars S).card ≤ u := by omega
+  have hu_le : u ≤ n := by omega
+  have hcompl : u - (configVars S).card ≤ (configVars S)ᶜ.card := by
+    rw [Finset.card_compl, Fintype.card_fin]
+    omega
+  obtain ⟨V, hVsub, hVcard⟩ := Finset.exists_subset_card_eq hcompl
+  let U : Finset (Fin n) := configVars S ∪ V
+  have hdisj : Disjoint (configVars S) V :=
+    Finset.disjoint_left.2 fun x hx hV => (Finset.mem_compl.1 (hVsub hV)) hx
+  have hUeq : U.card = u := by
+    rw [Finset.card_union_of_disjoint hdisj, hVcard]
+    omega
+  refine ⟨S.card, Finset.mem_Icc.2 ⟨hS2, hSr⟩,
+    I, Finset.mem_powersetCard.2 ⟨Finset.subset_univ I, hIcard⟩,
+    U, Finset.mem_powersetCard.2 ⟨Finset.subset_univ U, hUeq⟩, ?_⟩
+  intro i hi j
+  obtain ⟨⟨A, hAS⟩, -, rfl⟩ := Finset.mem_image.1 hi
+  have hmem : (ω (idx A hAS)).1 j ∈ clauseVars (ω (idx A hAS)).toClause := by
+    rw [clauseVars_toClause]
+    exact Finset.mem_image_of_mem _ (Finset.mem_univ j)
+  rw [hidx A hAS] at hmem
+  exact Finset.mem_union_left V (mem_configVars.2 ⟨A, hAS, hmem⟩)
+
+/-- Analytic bound on the first-moment sum over `2 ≤ s ≤ n / 2 ^ 25`, splitting into
+`{2, 3, 4}`, `[5, ⌊√n⌋]`, and `[⌊√n⌋ + 1, n / 2 ^ 25]`. -/
+private theorem sum_Icc_expansion_terms_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
+    ∑ s ∈ Finset.Icc (2 : ℕ) (n / 2 ^ 25),
+        (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) ≤
       (324 ^ 2 * 4 + 324 ^ 3 * 36 + 324 ^ 4 * 64 + 8 * 324 ^ 5 : ℝ) / (n : ℝ) +
         (1 / 2 : ℝ) ^ Nat.sqrt n := by
-  classical
-  have hn3 : 3 ≤ n := by omega
   have hn_pos : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   let r : ℕ := n / 2 ^ 25
-  -- Step 1: Failure of `(r, 1, 5)`-boundary expansion implies existence of `s ∈ [2, r]`,
-  -- `I ⊆ Fin (6*n)` of size `s`, and `U ⊆ Fin n` of size `u = (8*s - 1)/5` containing all
-  -- variables of clauses in `I`.
-  have hbad : ∀ ω : Fin (6 * n) → Exact3Clause n,
-      ¬ (random3CNF ω).IsBoundaryExpander r 1 5 →
-        ∃ s ∈ Finset.Icc 2 r,
-          ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
-            ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
-              ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U := by
-    intro ω hnot
-    have hnotv : ¬ ∀ S ⊆ (random3CNF ω).toFinset, S.card ≤ r →
-        (5 * 3 + 1) * S.card ≤ 2 * 5 * (configVars S).card := fun hv =>
-      hnot (isBoundaryExpander_of_vertexExpansion
-        (fun A hA => by
-          simp only [random3CNF, List.mem_map, List.mem_finRange, true_and] at hA
-          obtain ⟨i, rfl⟩ := hA
-          exact (width_toClause_eq_three (ω i)).le)
-        hv)
-    push Not at hnotv
-    obtain ⟨S, hSsub, hSr, hSlt⟩ := hnotv
-    have hS2 : 2 ≤ S.card := by
-      by_contra hlt2
-      have hle1 : S.card ≤ 1 := by omega
-      rcases Nat.eq_zero_or_pos S.card with h0 | h1
-      · omega
-      · have h1' : S.card = 1 := by omega
-        obtain ⟨A, rfl⟩ := Finset.card_eq_one.1 h1'
-        have hAmem : A ∈ random3CNF ω := List.mem_toFinset.1 (hSsub (Finset.mem_singleton_self A))
-        simp only [random3CNF, List.mem_map, List.mem_finRange, true_and] at hAmem
-        obtain ⟨i, rfl⟩ := hAmem
-        have hcv : (configVars {(ω i).toClause}).card = 3 := by
-          simp only [configVars, Finset.singleton_biUnion, clauseVars_toClause,
-            Finset.card_image_of_injective _ (ω i).1.injective, Finset.card_univ, Fintype.card_fin]
-        simp only [Finset.card_singleton, hcv] at hSlt
-        omega
-    -- Map each distinct clause `A ∈ S` to an index `i : Fin (6 * n)` with `(ω i).toClause = A`.
-    have hex_idx : ∀ A ∈ S, ∃ i : Fin (6 * n), (ω i).toClause = A := fun A hA => by
-      have hAmem : A ∈ random3CNF ω := List.mem_toFinset.1 (hSsub hA)
-      simpa only [random3CNF, List.mem_map, List.mem_finRange, true_and] using hAmem
-    choose idx hidx using hex_idx
-    let I : Finset (Fin (6 * n)) := S.attach.image fun a => idx a.val a.property
-    have hIcard : I.card = S.card := by
-      rw [Finset.card_image_of_injective, Finset.card_attach]
-      intro a b hab
-      apply Subtype.ext
-      have ha := hidx a.val a.property
-      have hb := hidx b.val b.property
-      dsimp only at hab
-      rw [← ha, ← hb, hab]
-    let u : ℕ := (8 * S.card - 1) / 5
-    have hUcard : (configVars S).card ≤ u := by omega
-    have hu_le : u ≤ n := by omega
-    -- Enlarge `configVars S` to a subset `U ⊆ Fin n` of exact size `u`.
-    have hcompl : u - (configVars S).card ≤ (configVars S)ᶜ.card := by
-      rw [Finset.card_compl, Fintype.card_fin]
-      omega
-    obtain ⟨V, hVsub, hVcard⟩ := Finset.exists_subset_card_eq hcompl
-    let U : Finset (Fin n) := configVars S ∪ V
-    have hdisj : Disjoint (configVars S) V :=
-      Finset.disjoint_left.2 fun x hx hV => (Finset.mem_compl.1 (hVsub hV)) hx
-    have hUeq : U.card = u := by
-      rw [Finset.card_union_of_disjoint hdisj, hVcard]
-      omega
-    refine ⟨S.card, Finset.mem_Icc.2 ⟨hS2, hSr⟩,
-      I, Finset.mem_powersetCard.2 ⟨Finset.subset_univ I, hIcard⟩,
-      U, Finset.mem_powersetCard.2 ⟨Finset.subset_univ U, hUeq⟩, ?_⟩
-    intro i hi j
-    obtain ⟨⟨A, hAS⟩, -, rfl⟩ := Finset.mem_image.1 hi
-    have hmem : (ω (idx A hAS)).1 j ∈ clauseVars (ω (idx A hAS)).toClause := by
-      rw [clauseVars_toClause]
-      exact Finset.mem_image_of_mem _ (Finset.mem_univ j)
-    rw [hidx A hAS] at hmem
-    exact Finset.mem_union_left V (mem_configVars.2 ⟨A, hAS, hmem⟩)
-  -- Step 2: Union bound over `s ∈ Icc 2 r`, `I`, and `U`.
-  have hunion : random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5) ≤
-      ∑ s ∈ Finset.Icc 2 r,
-        (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) := by
-    calc random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5)
-        ≤ random3CNFProb n (6 * n) (fun ω => ∃ s ∈ Finset.Icc 2 r,
-            ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
-              ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
-                ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
-          random3CNFProb_mono hbad
-      _ ≤ ∑ s ∈ Finset.Icc 2 r,
-            random3CNFProb n (6 * n) (fun ω =>
-              ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
-                ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
-                  ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
-          random3CNFProb_exists_le _ _
-      _ ≤ ∑ s ∈ Finset.Icc 2 r,
-            (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) := by
-          refine Finset.sum_le_sum fun s hs => ?_
-          simp only [Finset.mem_Icc] at hs
-          have hu_le : (8 * s - 1) / 5 ≤ n := by omega
-          calc random3CNFProb n (6 * n) (fun ω =>
-                  ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
-                    ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
-                      ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U)
-              ≤ ∑ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
-                  ∑ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
-                    random3CNFProb n (6 * n) (fun ω => ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
-                (random3CNFProb_exists_le _ _).trans
-                  (Finset.sum_le_sum fun _ _ => random3CNFProb_exists_le _ _)
-            _ ≤ ∑ _I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
-                  ∑ _U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
-                    (((8 * s - 1) / 5 : ℕ) : ℝ) ^ (3 * s) / (n : ℝ) ^ (3 * s) := by
-                refine Finset.sum_le_sum fun I hI => Finset.sum_le_sum fun U hU => ?_
-                have hIcard := (Finset.mem_powersetCard.1 hI).2
-                have hUcard := (Finset.mem_powersetCard.1 hU).2
-                simpa only [hIcard, hUcard, div_pow] using
-                  random3CNFProb_clauses_in_subset hn3 I U
-            _ = ((6 * n).choose s : ℝ) * (n.choose ((8 * s - 1) / 5) : ℝ) *
-                  ((((8 * s - 1) / 5 : ℕ) : ℝ) / (n : ℝ)) ^ (3 * s) := by
-                simp only [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
-                  Fintype.card_fin, nsmul_eq_mul, div_pow]
-                ring
-            _ ≤ (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) :=
-                single_size_expansion_term_le hn3 hs.1
-  -- Step 3: Split `Icc 2 r` into `{2, 3, 4}`, `Icc 5 (Nat.sqrt n)`, and `Icc (Nat.sqrt n + 1) r`.
   let f : ℕ → ℝ := fun s => (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5)
   let B : ℝ := 4 * 324 ^ 5
   have hsqrt_ge : 5 ≤ Nat.sqrt n := by
@@ -714,29 +665,22 @@ theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
     have hle1 : ∑ s ∈ Finset.Icc 2 r, f s ≤
         ∑ s ∈ ({2, 3, 4} : Finset ℕ) ∪ Finset.Icc 5 (Nat.sqrt n) ∪
           Finset.Icc (Nat.sqrt n + 1) r, f s :=
-      Finset.sum_le_sum_of_subset_of_nonneg hpart fun s _ _ => by dsimp only [f]; positivity
-    have hle2 : ∑ s ∈ ({2, 3, 4} : Finset ℕ) ∪ Finset.Icc 5 (Nat.sqrt n) ∪
-          Finset.Icc (Nat.sqrt n + 1) r, f s =
-        (∑ s ∈ ({2, 3, 4} : Finset ℕ), f s) +
-          (∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s) +
-          (∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s) := by
-      have hd1 : Disjoint (({2, 3, 4} : Finset ℕ) ∪ Finset.Icc 5 (Nat.sqrt n))
-          (Finset.Icc (Nat.sqrt n + 1) r) := by
-        rw [Finset.disjoint_left]
-        intro s hs1 hs2
-        simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
-          Finset.mem_Icc] at hs1 hs2
-        omega
-      have hd2 : Disjoint ({2, 3, 4} : Finset ℕ) (Finset.Icc 5 (Nat.sqrt n)) := by
-        rw [Finset.disjoint_left]
-        intro s hs1 hs2
+      Finset.sum_le_sum_of_subset_of_nonneg hpart fun s _ _ => by
+        dsimp only [f]
+        positivity
+    have hd1 : Disjoint (({2, 3, 4} : Finset ℕ) ∪ Finset.Icc 5 (Nat.sqrt n))
+        (Finset.Icc (Nat.sqrt n + 1) r) := Finset.disjoint_left.2 fun s hs1 hs2 => by
+      simp only [Finset.mem_union, Finset.mem_insert, Finset.mem_singleton,
+        Finset.mem_Icc] at hs1 hs2
+      omega
+    have hd2 : Disjoint ({2, 3, 4} : Finset ℕ) (Finset.Icc 5 (Nat.sqrt n)) :=
+      Finset.disjoint_left.2 fun s hs1 hs2 => by
         simp only [Finset.mem_insert, Finset.mem_singleton, Finset.mem_Icc] at hs1 hs2
         omega
-      rw [Finset.sum_union hd1, Finset.sum_union hd2]
+    rw [Finset.sum_union hd1, Finset.sum_union hd2] at hle1
     have h234 : ∑ s ∈ ({2, 3, 4} : Finset ℕ), f s = f 2 + f 3 + f 4 := by
       simp [add_assoc]
     linarith
-  -- Bound `f 2 + f 3 + f 4`.
   have hf2 : f 2 ≤ (324 ^ 2 * 4 : ℝ) / (n : ℝ) := by
     dsimp only [f]
     norm_num
@@ -755,13 +699,9 @@ theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
           mul_le_mul_of_nonneg_left h1 (by positivity)
       _ = (324 : ℝ) ^ s * (2 * (s : ℝ)) ^ 2 / (n : ℝ) := by ring
   have hf3 : f 3 ≤ (324 ^ 3 * 36 : ℝ) / (n : ℝ) := by
-    simpa only [Nat.cast_ofNat] using
-      (hf_exp2 3 (by decide)).trans_eq (by ring)
+    simpa only [Nat.cast_ofNat] using (hf_exp2 3 (by decide)).trans_eq (by ring)
   have hf4 : f 4 ≤ (324 ^ 4 * 64 : ℝ) / (n : ℝ) := by
-    simpa only [Nat.cast_ofNat] using
-      (hf_exp2 4 (by decide)).trans_eq (by ring)
-  -- Shared fifth-power reduction for `5 ≤ s ≤ r`: since `5 * (2s - ⌊(8s-1)/5⌋) ≥ 2s`,
-  -- `(f s) ^ 5 ≤ (324 ^ 5 * (2s / n) ^ 2) ^ s` whenever `2s / n ≤ 1`.
+    simpa only [Nat.cast_ofNat] using (hf_exp2 4 (by decide)).trans_eq (by ring)
   have hf_pow5 : ∀ s : ℕ, 2 * (s : ℝ) / (n : ℝ) ≤ 1 →
       (f s) ^ 5 ≤ ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2) ^ s := fun s hq1 => by
     have hexp5 : 2 * s ≤ 5 * (2 * s - (8 * s - 1) / 5) := by omega
@@ -774,9 +714,9 @@ theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
             (pow_le_pow_of_le_one (by positivity) hq1 hexp5) (by positivity)
       _ = ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2) ^ s := by
           rw [mul_pow, ← pow_mul, ← pow_mul]
-  -- Bound the middle range `5 ≤ s ≤ Nat.sqrt n` via the 5th-power inequality.
   have hmid : ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s ≤ (8 * 324 ^ 5 : ℝ) / (n : ℝ) := by
-    have hterm : ∀ s ∈ Finset.Icc 5 (Nat.sqrt n), f s ≤ (B / (n : ℝ)) * (1 / 2 : ℝ) ^ (s - 5) := by
+    have hterm : ∀ s ∈ Finset.Icc 5 (Nat.sqrt n),
+        f s ≤ (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s := by
       intro s hs
       simp only [Finset.mem_Icc] at hs
       have hq1 : 2 * (s : ℝ) / (n : ℝ) ≤ 1 := by
@@ -797,13 +737,25 @@ theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
         have hnR : (2 ^ 51 : ℝ) ≤ (n : ℝ) := by exact_mod_cast hn
         norm_num
         linarith
-      have h5 : (f s) ^ 5 ≤ ((B / (n : ℝ)) * (1 / 2 : ℝ) ^ (s - 5)) ^ 5 := by
+      have h5 : (f s) ^ 5 ≤ ((32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s) ^ 5 := by
+        have hshift : (32 : ℝ) * (1 / 2 : ℝ) ^ s = (1 / 2 : ℝ) ^ (s - 5) := by
+          have hpow : (1 / 2 : ℝ) ^ s = (1 / 2 : ℝ) ^ 5 * (1 / 2 : ℝ) ^ (s - 5) := by
+            rw [← pow_add, Nat.add_sub_of_le hs.1]
+          rw [hpow]
+          ring
+        have hrew : (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s =
+            (B / (n : ℝ)) * (1 / 2 : ℝ) ^ (s - 5) := by
+          rw [← hshift]
+          ring
+        rw [hrew]
         calc (f s) ^ 5
             ≤ ((324 : ℝ) ^ 5 * (2 * (s : ℝ) / (n : ℝ)) ^ 2) ^ s := hf_pow5 s hq1
           _ ≤ ((324 : ℝ) ^ 5 * (4 / (n : ℝ))) ^ s :=
               pow_le_pow_left₀ (by positivity)
                 (mul_le_mul_of_nonneg_left hsq (by positivity)) s
-          _ = (B / (n : ℝ)) ^ s := by dsimp only [B]; ring_nf
+          _ = (B / (n : ℝ)) ^ s := by
+              dsimp only [B]
+              ring_nf
           _ = (B / (n : ℝ)) ^ 5 * (B / (n : ℝ)) ^ (s - 5) := by
               rw [← pow_add, Nat.add_sub_of_le hs.1]
           _ ≤ (B / (n : ℝ)) ^ 5 * ((1 / 2 : ℝ) ^ 5) ^ (s - 5) :=
@@ -813,24 +765,15 @@ theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
       exact (pow_le_pow_iff_left₀ (by dsimp only [f]; positivity) (by positivity)
         (by decide : 5 ≠ 0)).1 h5
     calc ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s
-        ≤ ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (B / (n : ℝ)) * (1 / 2 : ℝ) ^ (s - 5) :=
+        ≤ ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (32 * (B / (n : ℝ))) * (1 / 2 : ℝ) ^ s :=
           Finset.sum_le_sum hterm
-      _ = (B / (n : ℝ)) * ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (1 / 2 : ℝ) ^ (s - 5) := by
+      _ = (32 * (B / (n : ℝ))) * ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (1 / 2 : ℝ) ^ s := by
           rw [← Finset.mul_sum]
-      _ ≤ (B / (n : ℝ)) * (2 * (1 / 2 : ℝ) ^ 0) := by
-          gcongr
-          have hsh : ∑ s ∈ Finset.Icc 5 (Nat.sqrt n), (1 / 2 : ℝ) ^ (s - 5) =
-              ∑ j ∈ Finset.Icc 0 (Nat.sqrt n - 5), (1 / 2 : ℝ) ^ j := by
-            refine Finset.sum_bij (fun s _ => s - 5) ?_ ?_ ?_ ?_
-            · intro s hs; simp only [Finset.mem_Icc] at hs ⊢; omega
-            · intro s₁ hs₁ s₂ hs₂ h; simp only [Finset.mem_Icc] at hs₁ hs₂; omega
-            · intro j hj; simp only [Finset.mem_Icc] at hj
-              exact ⟨j + 5, Finset.mem_Icc.2 ⟨by omega, by omega⟩, by omega⟩
-            · intro _ _; rfl
-          rw [hsh]
-          exact sum_Icc_half_pow_le 0 (Nat.sqrt n - 5)
-      _ = (8 * 324 ^ 5 : ℝ) / (n : ℝ) := by dsimp only [B]; ring
-  -- Bound the tail range `Nat.sqrt n + 1 ≤ s ≤ r` via `f s ≤ (1 / 2) ^ s`.
+      _ ≤ (32 * (B / (n : ℝ))) * (2 * (1 / 2 : ℝ) ^ 5) :=
+          mul_le_mul_of_nonneg_left (sum_Icc_half_pow_le 5 (Nat.sqrt n)) (by positivity)
+      _ = (8 * 324 ^ 5 : ℝ) / (n : ℝ) := by
+          dsimp only [B]
+          ring
   have htail : ∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s ≤ (1 / 2 : ℝ) ^ Nat.sqrt n := by
     have hterm : ∀ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s ≤ (1 / 2 : ℝ) ^ s := by
       intro s hs
@@ -861,17 +804,73 @@ theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
     calc ∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s
         ≤ ∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, (1 / 2 : ℝ) ^ s := Finset.sum_le_sum hterm
       _ ≤ 2 * (1 / 2 : ℝ) ^ (Nat.sqrt n + 1) := sum_Icc_half_pow_le _ _
-      _ = (1 / 2 : ℝ) ^ Nat.sqrt n := by rw [pow_succ']; ring
-  -- Combine all pieces.
-  calc random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5)
-      ≤ ∑ s ∈ Finset.Icc 2 r, f s := hunion
-    _ ≤ (f 2 + f 3 + f 4) +
+      _ = (1 / 2 : ℝ) ^ Nat.sqrt n := by
+          rw [pow_succ']
+          ring
+  calc ∑ s ∈ Finset.Icc 2 r, f s
+      ≤ (f 2 + f 3 + f 4) +
           (∑ s ∈ Finset.Icc 5 (Nat.sqrt n), f s) +
           (∑ s ∈ Finset.Icc (Nat.sqrt n + 1) r, f s) := hsum_split
     _ ≤ ((324 ^ 2 * 4 : ℝ) / n + (324 ^ 3 * 36 : ℝ) / n + (324 ^ 4 * 64 : ℝ) / n) +
           (8 * 324 ^ 5 : ℝ) / n + (1 / 2 : ℝ) ^ Nat.sqrt n := by linarith
     _ = (324 ^ 2 * 4 + 324 ^ 3 * 36 + 324 ^ 4 * 64 + 8 * 324 ^ 5 : ℝ) / (n : ℝ) +
           (1 / 2 : ℝ) ^ Nat.sqrt n := by ring
+
+/-- **First-moment boundary-expansion theorem for random `3`-CNFs**:
+for `n ≥ 2 ^ 51`, a random `6n`-clause exact `3`-CNF fails to be an
+`(n / 2 ^ 25, 1 / 5)`-boundary expander with probability at most `C₀ / n + (1 / 2) ^ ⌊√n⌋`. -/
+theorem random3CNFProb_not_isBoundaryExpander_le {n : ℕ} (hn : 2 ^ 51 ≤ n) :
+    random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander (n / 2 ^ 25) 1 5) ≤
+      (324 ^ 2 * 4 + 324 ^ 3 * 36 + 324 ^ 4 * 64 + 8 * 324 ^ 5 : ℝ) / (n : ℝ) +
+        (1 / 2 : ℝ) ^ Nat.sqrt n := by
+  classical
+  have hn3 : 3 ≤ n := by omega
+  let r : ℕ := n / 2 ^ 25
+  have hr : (8 * r - 1) / 5 ≤ n := by omega
+  have hunion : random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5) ≤
+      ∑ s ∈ Finset.Icc 2 r,
+        (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) := by
+    calc random3CNFProb n (6 * n) (fun ω => ¬ (random3CNF ω).IsBoundaryExpander r 1 5)
+        ≤ random3CNFProb n (6 * n) (fun ω => ∃ s ∈ Finset.Icc 2 r,
+            ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
+              ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
+                ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
+          random3CNFProb_mono (exists_dense_subset_of_not_isBoundaryExpander hr)
+      _ ≤ ∑ s ∈ Finset.Icc 2 r,
+            random3CNFProb n (6 * n) (fun ω =>
+              ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
+                ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
+                  ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
+          random3CNFProb_exists_le _ _
+      _ ≤ ∑ s ∈ Finset.Icc 2 r,
+            (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) := by
+          refine Finset.sum_le_sum fun s hs => ?_
+          simp only [Finset.mem_Icc] at hs
+          calc random3CNFProb n (6 * n) (fun ω =>
+                  ∃ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
+                    ∃ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
+                      ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U)
+              ≤ ∑ I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
+                  ∑ U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
+                    random3CNFProb n (6 * n) (fun ω => ∀ i ∈ I, ∀ j : Fin 3, (ω i).1 j ∈ U) :=
+                (random3CNFProb_exists_le _ _).trans
+                  (Finset.sum_le_sum fun _ _ => random3CNFProb_exists_le _ _)
+            _ ≤ ∑ _I ∈ (Finset.univ : Finset (Fin (6 * n))).powersetCard s,
+                  ∑ _U ∈ (Finset.univ : Finset (Fin n)).powersetCard ((8 * s - 1) / 5),
+                    (((8 * s - 1) / 5 : ℕ) : ℝ) ^ (3 * s) / (n : ℝ) ^ (3 * s) := by
+                refine Finset.sum_le_sum fun I hI => Finset.sum_le_sum fun U hU => ?_
+                have hIcard := (Finset.mem_powersetCard.1 hI).2
+                have hUcard := (Finset.mem_powersetCard.1 hU).2
+                simpa only [hIcard, hUcard, div_pow] using
+                  random3CNFProb_clauses_in_subset hn3 I U
+            _ = ((6 * n).choose s : ℝ) * (n.choose ((8 * s - 1) / 5) : ℝ) *
+                  ((((8 * s - 1) / 5 : ℕ) : ℝ) / (n : ℝ)) ^ (3 * s) := by
+                simp only [Finset.sum_const, Finset.card_powersetCard, Finset.card_univ,
+                  Fintype.card_fin, nsmul_eq_mul, div_pow]
+                ring
+            _ ≤ (324 : ℝ) ^ s * (2 * (s : ℝ) / (n : ℝ)) ^ (2 * s - (8 * s - 1) / 5) :=
+                single_size_expansion_term_le hn3 hs.1
+  exact hunion.trans (sum_Icc_expansion_terms_le hn)
 
 /-! ### Simultaneous hardness from unsatisfiability + boundary expansion -/
 

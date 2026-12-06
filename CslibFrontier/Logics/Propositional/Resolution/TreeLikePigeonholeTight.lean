@@ -417,6 +417,19 @@ theorem Derivation.exists_size_le_two_pow_pigeonhole (hnm : n < m) :
 
 end UpperBound
 
+private def Derivation.liftSubset {V : Type*} [DecidableEq V] {φ ψ : CNF V}
+    (hsub : ∀ c ∈ φ, c ∈ ψ) : {c : Clause V} → φ.Derivation c → ψ.Derivation c
+  | _, .mem hc => .mem (hsub _ hc)
+  | _, .resolvent v d₁ d₂ hv₁ hv₂ =>
+      .resolvent v (d₁.liftSubset hsub) (d₂.liftSubset hsub) hv₁ hv₂
+
+private theorem Derivation.size_liftSubset {V : Type*} [DecidableEq V] {φ ψ : CNF V}
+    (hsub : ∀ c ∈ φ, c ∈ ψ) :
+    {c : Clause V} → (d : φ.Derivation c) → (d.liftSubset hsub).size = d.size
+  | _, .mem _ => rfl
+  | _, .resolvent _ d₁ d₂ _ _ => by
+      simp only [liftSubset, size_resolvent, size_liftSubset hsub d₁, size_liftSubset hsub d₂]
+
 /-! ### Functional pigeonhole principle `FPHP^m_n`: exact reduction to `PHP^m_n` and bounds -/
 
 section FunctionalPigeonholeBounds
@@ -688,32 +701,27 @@ theorem exists_findsFalsifiedClause_functionalPigeonhole (hnm : n < m) :
 theorem Derivation.exists_size_le_factorial_functionalPigeonhole (hnm : n < m) :
     ∃ d : (functionalPigeonhole m n).Derivation [],
       d.size + 1 ≤ 6 * (n + 1).factorial ∧ d.toDecisionTree.leafCount ≤ 3 * (n + 1).factorial := by
-  obtain ⟨T, hT, hle⟩ := exists_findsFalsifiedClause_functionalPigeonhole hnm
-  obtain ⟨d, hd⟩ := hT.exists_derivation
-  have h2 := d.two_mul_leafCount_toDecisionTree
-  exact ⟨d, by omega, by omega⟩
+  obtain ⟨d, hd, hleaf⟩ := Derivation.exists_size_le_factorial_pigeonhole hnm
+  let d' := d.liftSubset fun _ hc => mem_functionalPigeonhole_of_mem_pigeonhole hc
+  have hsz : d'.size = d.size := Derivation.size_liftSubset _ d
+  have h1 := d.two_mul_leafCount_toDecisionTree
+  have h2 := d'.two_mul_leafCount_toDecisionTree
+  exact ⟨d', by omega, by omega⟩
 
 /-- **Tree-like resolution `6 * (n + 1) ^ n` upper bound for `FPHP^m_n`**. -/
 theorem Derivation.exists_size_le_pow_functionalPigeonhole (hnm : n < m) :
     ∃ d : (functionalPigeonhole m n).Derivation [], d.size ≤ 6 * (n + 1) ^ n := by
-  obtain ⟨d, hd, -⟩ := Derivation.exists_size_le_factorial_functionalPigeonhole hnm
-  have hfac := factorial_succ_le_pow n
-  exact ⟨d, by have := Nat.mul_le_mul_left 6 hfac; omega⟩
+  obtain ⟨d, hd⟩ := Derivation.exists_size_le_pow_pigeonhole hnm
+  exact ⟨d.liftSubset fun _ hc => mem_functionalPigeonhole_of_mem_pigeonhole hc, by
+    simpa only [Derivation.size_liftSubset] using hd⟩
 
 /-- **Explicit `2 ^ O(n log n)` tree-like resolution upper bound for `FPHP^m_n`**. -/
 theorem Derivation.exists_size_le_two_pow_functionalPigeonhole (hnm : n < m) :
     ∃ d : (functionalPigeonhole m n).Derivation [],
       d.size ≤ 2 ^ (n * Nat.clog 2 (n + 1) + 3) := by
-  obtain ⟨d, hd⟩ := Derivation.exists_size_le_pow_functionalPigeonhole hnm
-  refine ⟨d, hd.trans ?_⟩
-  have hclog : n + 1 ≤ 2 ^ Nat.clog 2 (n + 1) := Nat.le_pow_clog (by decide) (n + 1)
-  have hpow : (n + 1) ^ n ≤ 2 ^ (n * Nat.clog 2 (n + 1)) := by
-    calc (n + 1) ^ n ≤ (2 ^ Nat.clog 2 (n + 1)) ^ n := Nat.pow_le_pow_left hclog n
-      _ = 2 ^ (Nat.clog 2 (n + 1) * n) := (pow_mul 2 _ _).symm
-      _ = 2 ^ (n * Nat.clog 2 (n + 1)) := by rw [Nat.mul_comm]
-  calc 6 * (n + 1) ^ n ≤ 8 * (n + 1) ^ n := Nat.mul_le_mul_right _ (by decide)
-    _ ≤ 8 * 2 ^ (n * Nat.clog 2 (n + 1)) := Nat.mul_le_mul_left 8 hpow
-    _ = 2 ^ (n * Nat.clog 2 (n + 1) + 3) := by rw [pow_add]; ring
+  obtain ⟨d, hd⟩ := Derivation.exists_size_le_two_pow_pigeonhole hnm
+  exact ⟨d.liftSubset fun _ hc => mem_functionalPigeonhole_of_mem_pigeonhole hc, by
+    simpa only [Derivation.size_liftSubset] using hd⟩
 
 end FunctionalPigeonholeBounds
 
@@ -741,18 +749,18 @@ theorem exists_derivation_size_eq_minTreeSize {V : Type*} [DecidableEq V] {φ : 
   obtain ⟨d⟩ := hne
   exact Nat.sInf_mem (s := { s : ℕ | ∃ d : φ.Derivation [], d.size = s }) ⟨d.size, d, rfl⟩
 
-private def Derivation.liftSubset {V : Type*} [DecidableEq V] {φ ψ : CNF V}
-    (hsub : ∀ c ∈ φ, c ∈ ψ) : {c : Clause V} → φ.Derivation c → ψ.Derivation c
-  | _, .mem hc => .mem (hsub _ hc)
-  | _, .resolvent v d₁ d₂ hv₁ hv₂ =>
-      .resolvent v (d₁.liftSubset hsub) (d₂.liftSubset hsub) hv₁ hv₂
-
-private theorem Derivation.size_liftSubset {V : Type*} [DecidableEq V] {φ ψ : CNF V}
-    (hsub : ∀ c ∈ φ, c ∈ ψ) :
-    {c : Clause V} → (d : φ.Derivation c) → (d.liftSubset hsub).size = d.size
-  | _, .mem _ => rfl
-  | _, .resolvent _ d₁ d₂ _ _ => by
-      simp only [liftSubset, size_resolvent, size_liftSubset hsub d₁, size_liftSubset hsub d₂]
+private theorem minTreeSize_eq_zero_of_satisfiable {V : Type*} [DecidableEq V] {φ : CNF V}
+    (hsat : φ.Satisfiable) : minTreeSize φ = 0 := by
+  have hemp : { s : ℕ | ∃ d : φ.Derivation [], d.size = s } = ∅ := by
+    ext s
+    simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists]
+    rintro d -
+    obtain ⟨σ, hσ⟩ := hsat
+    have ⟨hmem, hev⟩ := d.findsFalsifiedClause_toDecisionTree σ
+    have htrue := (eval_eq_true_iff σ _).1 hσ _ hmem
+    rw [htrue] at hev
+    exact Bool.noConfusion hev
+  simp [minTreeSize, hemp]
 
 /-- **Functionality clauses do not reduce tree-like resolution size**: for all `m, n : ℕ`, the
 minimum tree-like resolution refutation size of `FPHP^m_n` equals that of `PHP^m_n` exactly. -/
@@ -771,29 +779,8 @@ theorem minTreeSize_functionalPigeonhole_eq (m n : ℕ) :
     · obtain ⟨d, hd⟩ := exists_derivation_size_eq_minTreeSize hneFPHP
       obtain ⟨d', hsz, -⟩ := Derivation.exists_size_le_pigeonhole_of_functional d
       exact (minTreeSize_le_size d').trans (hd ▸ hsz)
-  · have hsat : (functionalPigeonhole m n).Satisfiable :=
-      satisfiable_functionalPigeonhole_iff.2 (by omega)
-    have hsat' : (pigeonhole m n).Satisfiable :=
-      satisfiable_pigeonhole_iff.2 (by omega)
-    have hemp1 : { s : ℕ | ∃ d : (functionalPigeonhole m n).Derivation [], d.size = s } = ∅ := by
-      ext s
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists]
-      rintro d -
-      obtain ⟨σ, hσ⟩ := hsat
-      have ⟨hmem, hev⟩ := d.findsFalsifiedClause_toDecisionTree σ
-      have htrue := (eval_eq_true_iff σ _).1 hσ _ hmem
-      rw [htrue] at hev
-      exact Bool.noConfusion hev
-    have hemp2 : { s : ℕ | ∃ d : (pigeonhole m n).Derivation [], d.size = s } = ∅ := by
-      ext s
-      simp only [Set.mem_ofPred_eq, Set.mem_empty_iff_false, iff_false, not_exists]
-      rintro d -
-      obtain ⟨σ, hσ⟩ := hsat'
-      have ⟨hmem, hev⟩ := d.findsFalsifiedClause_toDecisionTree σ
-      have htrue := (eval_eq_true_iff σ _).1 hσ _ hmem
-      rw [htrue] at hev
-      exact Bool.noConfusion hev
-    simp [minTreeSize, hemp1, hemp2]
+  · rw [minTreeSize_eq_zero_of_satisfiable (satisfiable_functionalPigeonhole_iff.2 (by omega)),
+      minTreeSize_eq_zero_of_satisfiable (satisfiable_pigeonhole_iff.2 (by omega))]
 
 private theorem two_pow_half_mul_log_le_pow_half (n : ℕ) :
     2 ^ ((n / 2) * Nat.log 2 (n / 2 + 1)) ≤ (n / 2 + 1) ^ (n / 2) := by
@@ -971,13 +958,10 @@ theorem eventually_logb_size_ge_functionalPigeonhole {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ n : ℕ in Filter.atTop,
       ∀ m : ℕ, n < m → ∀ d : (functionalPigeonhole m n).Derivation [],
         (1 - ε) * ((n : ℝ) * Real.logb 2 (n : ℝ)) ≤ Real.logb 2 (d.size : ℝ) := by
-  filter_upwards [eventually_logb_lower_aux hε] with n ⟨h, hhn, hlb⟩ m hnm d
-  have hbase_pos : 0 < (n + 1 - h) ^ h := Nat.pos_of_ne_zero (by
-    have : 0 < n + 1 - h := by omega
-    exact pow_ne_zero h this.ne')
-  have hsz : ((n + 1 - h) ^ h : ℕ) ≤ d.size := d.pow_le_size_functionalPigeonhole h hnm
-  exact hlb.trans (Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.2 hbase_pos)
-    (Nat.cast_le.2 hsz))
+  filter_upwards [eventually_logb_size_ge_pigeonhole hε] with n hphp m hnm d
+  obtain ⟨d', hle, -⟩ := Derivation.exists_size_le_pigeonhole_of_functional d
+  exact (hphp m hnm d').trans (Real.logb_le_logb_of_le (by norm_num)
+    (Nat.cast_pos.2 d'.size_pos) (Nat.cast_le.2 hle))
 
 /-- **Sharp `2 ^ ((1 + ε) n log₂ n)` upper bound for `PHP^m_n`** (uniformly in `m > n`). -/
 theorem eventually_exists_logb_size_le_pigeonhole {ε : ℝ} (hε : 0 < ε) :
@@ -995,11 +979,10 @@ theorem eventually_exists_logb_size_le_functionalPigeonhole {ε : ℝ} (hε : 0 
     ∀ᶠ n : ℕ in Filter.atTop,
       ∀ m : ℕ, n < m → ∃ d : (functionalPigeonhole m n).Derivation [],
         Real.logb 2 (d.size : ℝ) ≤ (1 + ε) * ((n : ℝ) * Real.logb 2 (n : ℝ)) := by
-  filter_upwards [eventually_logb_upper_aux hε] with n hub m hnm
-  obtain ⟨d, hd⟩ := Derivation.exists_size_le_pow_functionalPigeonhole hnm
-  refine ⟨d, ?_⟩
-  exact (Real.logb_le_logb_of_le (by norm_num) (Nat.cast_pos.2 d.size_pos)
-    (Nat.cast_le.2 hd)).trans hub
+  filter_upwards [eventually_exists_logb_size_le_pigeonhole hε] with n hphp m hnm
+  obtain ⟨d, hd⟩ := hphp m hnm
+  exact ⟨d.liftSubset fun _ hc => mem_functionalPigeonhole_of_mem_pigeonhole hc, by
+    simpa only [Derivation.size_liftSubset] using hd⟩
 
 private theorem tendsto_logb_minTreeSize_div_aux {f : ℕ → ℕ}
     (hlb : ∀ ε > (0 : ℝ), ∀ᶠ n : ℕ in Filter.atTop,

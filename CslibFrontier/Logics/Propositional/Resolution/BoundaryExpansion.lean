@@ -21,7 +21,7 @@ import Mathlib.Tactic.Linarith
 # Boundary expansion and resolution width, size, and space lower bounds
 
 **Ben-Sasson and Wigderson's boundary-expansion width theorem** [Ben-Sasson and Wigderson,
-Section 4.3, Definition 4.18 and Theorem 4.19; Section 5][BenSassonWigderson2001]: a CNF formula
+Section 5][BenSassonWigderson2001]: a CNF formula
 `φ` is an `(r, c / d)`-**boundary expander** (`Cslib.Logic.PL.CNF.IsBoundaryExpander`) if every
 subset `S ⊆ φ.toFinset` of at most `r` clauses satisfies `c * #S ≤ d * #(uniqueBoundary S)`, where
 `uniqueBoundary S` is the set of variables occurring in *exact one* clause of `S`.
@@ -416,7 +416,7 @@ private theorem uniqueBoundary_subset_clauseVars_of_minimal {φ : CNF V} {S : Fi
   exact hDfalse hDtrue
 
 /-- **Ben-Sasson and Wigderson's boundary-expansion width lower bound**
-[Ben-Sasson and Wigderson, Section 4.3, Theorem 4.19; Section 5][BenSassonWigderson2001]: if `φ`
+[Ben-Sasson and Wigderson, Section 5][BenSassonWigderson2001]: if `φ`
 is an `(r, c / d)`-boundary expander with `1 ≤ r` and `0 < c`, then every resolution refutation of
 `φ` of width `w` satisfies `c * (r / 2 + 1) ≤ d * w`. -/
 theorem width_lower_of_isBoundaryExpander {φ : CNF V} {r c d w : ℕ}
@@ -446,7 +446,7 @@ theorem width_lower_of_isBoundaryExpander {φ : CNF V} {r c d w : ℕ}
 /-! ### Exponential size, clause space, variable space, total space, and tree-like size -/
 
 /-- **Exponential DAG resolution size lower bound from boundary expansion**
-[Ben-Sasson and Wigderson, Corollary 3.6 and Section 4.3, Corollary 4.20][BenSassonWigderson2001]:
+[Ben-Sasson and Wigderson, Corollary 3.6 and Section 5][BenSassonWigderson2001]:
 for a `k`-CNF `φ` on at most `N` variables that is an `(r, c / d)`-boundary expander (`1 ≤ r`,
 `0 < c`, `0 < d`), every DAG resolution refutation of size `s` satisfies
 `exp ((W - k - 2)² / (8 N)) ≤ s` for every integer `W ≥ k + 2` with `d * W ≤ c * (r / 2 + 1)`. -/
