@@ -11839,6 +11839,7 @@ public import CslibFrontier.MachineLearning.OnlineLearning.LowerBounds
 public import CslibFrontier.Algorithms.Lean.HousingMarket.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.ScheduleSearchBounds
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Allocation
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.SparkAndGelfandWidth
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
