@@ -4691,6 +4691,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Counting
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.Range
 public import CslibFrontier.Probability.PMF.UniformBridge
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Units
+public import CslibFrontier.Foundations.RingTheory.CutIntersection
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Instances
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.GridDrawing.Strand
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Finish
