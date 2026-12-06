@@ -13,9 +13,9 @@ public import Mathlib.RingTheory.Teichmuller
 /-!
 # The Teichmüller section in equal characteristic
 
-Let `R` be an `I`-adically complete ring of prime characteristic `p` with `R ⧸ I` of
-characteristic `p`. Mathlib's `Perfection.quotientMulEquiv` identifies the perfections of `R` and
-`R ⧸ I` as monoids. Since `R` has characteristic `p`, its forward map
+Let `R` be an `I`-adically complete ring of prime characteristic `p`. Then `I` is proper, so
+`R ⧸ I` also has characteristic `p`. Mathlib's `Perfection.quotientMulEquiv` identifies the
+perfections of `R` and `R ⧸ I` as monoids. Since `R` has characteristic `p`, its forward map
 `Perfection.map p (Ideal.Quotient.mk I)` is additive, so the identification is a ring
 equivalence. When `R ⧸ I` is perfect, the inverse followed by the zeroth coefficient is a
 ring-homomorphism section of `Ideal.Quotient.mk I`: the Teichmüller lift, which is additive in
@@ -42,7 +42,20 @@ public section
 namespace Perfection
 
 variable {R : Type*} [CommRing R] (p : ℕ) [Fact p.Prime] [CharP R p]
-  (I : Ideal R) [CharP (R ⧸ I) p] [IsAdicComplete I R]
+  (I : Ideal R) [IsAdicComplete I R]
+
+/-- An `I`-adically complete ring of characteristic `p` has `I ≠ ⊤`, so `R ⧸ I` has
+characteristic `p`. -/
+private theorem charP_quotient : CharP (R ⧸ I) p :=
+  have : Nontrivial R := CharP.nontrivial_of_char_ne_one (Fact.out : p.Prime).ne_one
+  have : Nontrivial (R ⧸ I) := Ideal.Quotient.nontrivial_iff.mpr fun h =>
+    not_subsingleton R (IsHausdorff.subsingleton (h ▸ (inferInstance : IsHausdorff I R)))
+  (CharP.charP_iff_prime_eq_zero Fact.out).mpr <| by
+    rw [← map_natCast (Ideal.Quotient.mk I), CharP.cast_eq_zero, map_zero]
+
+section
+
+variable [CharP (R ⧸ I) p]
 
 /-- In equal characteristic, `Perfection.quotientMulEquiv` is additive, hence a ring
 equivalence. -/
@@ -54,14 +67,18 @@ noncomputable def quotientRingEquiv : Perfection R p ≃+* Perfection (R ⧸ I) 
     (quotientRingEquiv p I : Perfection R p ≃* Perfection (R ⧸ I) p) = quotientMulEquiv p I :=
   MulEquiv.ext fun _ => rfl
 
+end
+
 /-- For perfect `R ⧸ I`, the Teichmüller lift `R ⧸ I →+* R`, a ring-homomorphism section of the
 quotient map. -/
 noncomputable def residueSection [PerfectRing (R ⧸ I) p] : (R ⧸ I) →+* R :=
+  haveI := charP_quotient p I
   (coeff R p 0).comp (((quotientRingEquiv p I).symm : _ →+* _).comp
     (lift p _ _ (RingHom.id (R ⧸ I))))
 
 @[simp] theorem mk_residueSection [PerfectRing (R ⧸ I) p] (a : R ⧸ I) :
     Ideal.Quotient.mk I (residueSection p I a) = a :=
+  haveI := charP_quotient p I
   congrArg (coeff (R ⧸ I) p 0) ((quotientRingEquiv p I).apply_symm_apply _)
 
 end Perfection
