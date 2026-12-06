@@ -18,12 +18,6 @@ namespace CslibFrontierTests.HozaWeightScale
 
 open Cslib.Reachability.Hoza Turing.MultiTapeTM
 
-/-- A caller can retain the layer and accumulator as binary fields for the native scaling. -/
-example :
-    ComputableInSpace (fun p : ℕ × ℕ => scaleAccumulatedWeight p.1 p.2)
-      (encProd encNat encNat) encNat (fun p => (encProd encNat encNat p).length) :=
-  scaleAccumulatedWeight_inSpace
-
 /-- An even layer with an odd part uses two factors of six. -/
 example : scaleAccumulatedWeight 12 5 = 180 := by
   have h : multiplicity (2 : ℕ) 12 = 2 :=

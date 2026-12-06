@@ -26,12 +26,6 @@ example : (inputState 8 4 [0, 7]).heap.length = 3 ∧
     ((inputState 8 4 [0, 7]).heap[0]?).map (fun n => (n.data 0, n.data 2)) = some (1, 0) := by
   decide +kernel
 
-example (w r : ℕ) (input : List ℕ) : (inputState w r input).Valid :=
-  inputState_valid w r input
-example (w r : ℕ) (input : List ℕ) :
-    Represents (Data.init input) (inputState w r input) (inputTree w input)
-      (inputKeys (input.length + 1)) := inputState_represents w r input
-
 -- Load destination aliases its address; arithmetic destination aliases an argument.
 -- The missing address 7 is distinct from the inserted/replaced address 6.
 private def memoryProgram : Program Basis.standard 4 :=

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.LinearAlgebra.BilinearMap
+import CslibFrontier.Foundations.Algebra.Module.ZModPrimeOrder
 import CslibFrontier.Probability.PMF.Uniform
 
 /-!
@@ -45,11 +46,19 @@ Given `P : Params q G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, 
   `P.eval s x` over `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}` when `q` is prime and
   `P.target ≠ 0`, and `GT \ {0}` when `Fintype.card GT = q`) under uniform valid `x` or uniform
   valid `s` (`map_eval_validInputs`, `map_eval_validSecrets`).
-* **Out of scope:** Computational pseudorandomness under the `q`-Decisional Bilinear
-  Diffie–Hellman Inversion (`q`-DBDHI) assumption and word-level PPT pairing machines are not
-  formalized here.
-* **Reference:** Y. Dodis and A. Yampolskiy, *A Verifiable Random Function with Short Proofs and
-  Keys*, Public Key Cryptography (PKC 2005).
+* **Companion modules:** The asymmetric `q`-DBDHI assumption (`PairingGroupFamily.QDBDHI`) is
+  defined in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI`, shifted polynomial
+  exponent arithmetic (`shiftedLinearPoly`, `evalPowers₀`) lives in
+  `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly`, and the word-level
+  algorithms (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
+  reduction without post-challenge oracle queries
+  (`PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`) are
+  formalized in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`.
+* **Out of scope:** Post-challenge evaluation oracle queries (`VRFAdversary.guess` receives no
+  oracle; unlike [DodisYampolskiy2005], Definition 1(3)) and a reduction using a fixed base `g₀` in
+  `pk` rather than a fresh randomized base `δ • g₀` are not formalized.
+* **Reference:** [Y. Dodis and A. Yampolskiy, *A Verifiable Random Function with Short Proofs and
+  Keys*][DodisYampolskiy2005], PKC 2005, pp. 416–431.
 
 ## Main definitions
 
@@ -385,22 +394,10 @@ nonzero elements `GT \ {0}` (`Finset.univ.erase 0`). -/
 theorem nonzeroTargetSpan_eq_erase_zero [Fintype GT] [DecidableEq GT]
     (hq : Fintype.card GT = q) (hz : P.target ≠ 0) :
     P.nonzeroTargetSpan = (Finset.univ : Finset GT).erase 0 := by
-  let f : ZMod q → GT := fun c => c • P.target
-  have hbij : Function.Bijective f :=
-    (Fintype.bijective_iff_injective_and_card f).mpr
-      ⟨smul_left_injective (ZMod q) hz, by rw [ZMod.card, hq]⟩
   ext y
-  simp only [nonzeroTargetSpan, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase]
-  constructor
-  · rintro ⟨u, rfl⟩
-    rw [Units.smul_def]
-    exact ⟨smul_ne_zero u.ne_zero hz, trivial⟩
-  · rintro ⟨hy0, -⟩
-    obtain ⟨c, rfl⟩ := hbij.surjective y
-    have hc0 : c ≠ 0 := by
-      rintro rfl
-      exact hy0 (zero_smul _ _)
-    exact ⟨Units.mk0 c hc0, rfl⟩
+  simp only [nonzeroTargetSpan, Finset.mem_image, Finset.mem_univ, true_and, Finset.mem_erase,
+    and_true]
+  exact ZMod.exists_units_smul_eq_iff_ne_zero hq hz
 
 end Params
 

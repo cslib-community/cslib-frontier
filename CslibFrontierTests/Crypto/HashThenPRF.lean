@@ -217,4 +217,21 @@ example {K₁ M Y : Type} [Fintype K₁] [Nonempty K₁] [DecidableEq M] [Decida
         1 :=
   ⟨by simp, eval_multiQueryExperiment_const_pair y₀ hm⟩
 
+/-- Concrete law agreement between `hashThenPRFWordReduction` and finite `hashReduction`. -/
+example (T : BitString 1 → BitString 1) (msg : List Bool) :
+    OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle
+          (fun req : Unit × List Bool => PMF.pure (randomFunctionOracle 1 T req.2)))
+        (hashThenPRFWordReduction (fun _ => 2) (fun _ => 1)
+          (fun _ word => word.length == 1) (fun _ _ word => word) (readFirstReply msg) 1 []) =
+      OracleComp.interpret
+        (OracleComp.sumHandler ProbComp.unifOracle fun y => PMF.pure (T y))
+        (hashReduction (hashThenPRFWordHash (fun _ => 2) (fun _ => 1) (fun _ _ word => word) 1 1)
+          (ProbOracleComp.simulate (fun req : Unit × List Bool =>
+            if req.2.length == 1 then List.ofFn <$> ProbOracleComp.query req.2 else pure [])
+            (readFirstReply msg 1 []))) :=
+  interpret_hashThenPRFWordReduction_eq_hashReduction (keyLen := fun _ => 2)
+    (inLen := fun _ => 1) (outLen := fun _ => 1) (valid := fun _ word => word.length == 1)
+    (H := fun _ _ word => word) 1 (fun _ _ _ hv => beq_iff_eq.mp hv) T (readFirstReply msg)
+
 end Cslib.Crypto.PRF.Tests

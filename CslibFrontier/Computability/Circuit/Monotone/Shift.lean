@@ -728,9 +728,6 @@ private theorem inputsWithin_mono {N G : ℕ} (p : Program signature N G) :
         exact hx.imp fun a ha => ⟨ha.1, ih _ ha.2⟩
   exact fun {_ _} hd w => monotone_nat_of_le_succ (f := fun d => inputsWithin p d w) (hstep · w) hd
 
-private theorem arity_le_two (op : Op) : signature.Arity op ≤ 2 := by
-  cases op <;> simp
-
 private theorem card_inputsWithin_le_two_pow {N G : ℕ} (p : Program signature N G) :
     ∀ (d : ℕ) (w : Wire N G), (inputsWithin p d w).card ≤ 2 ^ d
   | 0, .input _ | 0, .gate _ => by simp [inputsWithin]
