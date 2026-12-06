@@ -238,6 +238,47 @@ steps, the tail and the sums are accepted. -/
 
 /-! ### Real analysis of one step -/
 
+/-- **A polynomial with a dominant constant term keeps one sign** on `[0, H]`: if
+`∑ᵢ |Y i| ≤ 2 |Y 0|`, then `∑ᵢ (s / H) ^ i Y i` has the sign of `Y 0` there, so the integral of
+its absolute value is the absolute value of its integral. -/
+private theorem integral_abs_poly_le {H : ℝ} (hH : 0 < H) {K : ℕ} (Y : ℕ → ℝ)
+    (hY : ∑ i ∈ Finset.range K, |Y i| ≤ 2 * |Y 0|) :
+    ∫ s in 0..H, |∑ i ∈ Finset.range K, (s / H) ^ i * Y i| ≤
+      |∫ s in 0..H, ∑ i ∈ Finset.range K, (s / H) ^ i * Y i| := by
+  have hsign : (∀ s ∈ Icc 0 H, 0 ≤ ∑ i ∈ Finset.range K, (s / H) ^ i * Y i) ∨
+      (∀ s ∈ Icc 0 H, ∑ i ∈ Finset.range K, (s / H) ^ i * Y i ≤ 0) := by
+    cases K with
+    | zero => simp
+    | succ K =>
+      have hrest : ∀ s ∈ Icc 0 H,
+          |∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1)| ≤ |Y 0| := fun s hs => by
+        have hY' := hY
+        rw [Finset.sum_range_succ'] at hY'
+        refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun i _ => ?_).trans
+          (by linarith))
+        rw [abs_mul, abs_of_nonneg (pow_nonneg (div_nonneg hs.1 hH.le) _)]
+        exact mul_le_of_le_one_left (abs_nonneg _)
+          (pow_le_one₀ (div_nonneg hs.1 hH.le) ((div_le_one hH).2 hs.2))
+      simp_rw [Finset.sum_range_succ' _ K, pow_zero, one_mul]
+      rcases le_total 0 (Y 0) with h0 | h0
+      · left
+        intro s hs
+        have := hrest s hs
+        rw [abs_of_nonneg h0] at this
+        linarith [neg_abs_le (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
+      · right
+        intro s hs
+        have := hrest s hs
+        rw [abs_of_nonpos h0] at this
+        linarith [le_abs_self (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
+  rcases hsign with h | h
+  · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonneg (h s (by
+      rwa [uIcc_of_le hH.le] at hs))]
+    exact le_abs_self _
+  · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonpos (h s (by
+      rwa [uIcc_of_le hH.le] at hs)), intervalIntegral.integral_neg]
+    exact neg_le_abs _
+
 /-- The polynomial bounds on one step: if `|f s - ∑_{i < K} (s / H) ^ i Y i| ≤ E` on `[0, H]`,
 then `∫₀ᴴ |f|` lies between `|∑ᵢ Y i H / (i + 1)| - H E` and `∑ᵢ |Y i| H / (i + 1) + H E`. -/
 private theorem integral_abs_bounds {f : ℝ → ℝ} (hf : Continuous f) {H E : ℝ} (hH : 0 < H)
@@ -283,42 +324,9 @@ private theorem integral_abs_bounds {f : ℝ → ℝ} (hf : Continuous f) {H E :
     rw [hpoly fun i => |Y i|] at hle
     linarith [hd.2]
   -- the polynomial keeps one sign on `[0, H]`
-  suffices key : ∫ s in 0..H, |∑ i ∈ Finset.range K, (s / H) ^ i * Y i| ≤
-      |∑ i ∈ Finset.range K, Y i * (H / (i + 1))| by linarith [hd.2]
-  have hsign : (∀ s ∈ Icc 0 H, 0 ≤ ∑ i ∈ Finset.range K, (s / H) ^ i * Y i) ∨
-      (∀ s ∈ Icc 0 H, ∑ i ∈ Finset.range K, (s / H) ^ i * Y i ≤ 0) := by
-    cases K with
-    | zero => simp
-    | succ K =>
-      have hrest : ∀ s ∈ Icc 0 H,
-          |∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1)| ≤ |Y 0| := fun s hs => by
-        have hY' := hY
-        rw [Finset.sum_range_succ'] at hY'
-        refine (Finset.abs_sum_le_sum_abs _ _).trans ((Finset.sum_le_sum fun i _ => ?_).trans
-          (by linarith))
-        rw [abs_mul, abs_of_nonneg (pow_nonneg (div_nonneg hs.1 hH.le) _)]
-        exact mul_le_of_le_one_left (abs_nonneg _)
-          (pow_le_one₀ (div_nonneg hs.1 hH.le) ((div_le_one hH).2 hs.2))
-      simp_rw [Finset.sum_range_succ' _ K, pow_zero, one_mul]
-      rcases le_total 0 (Y 0) with h0 | h0
-      · left
-        intro s hs
-        have := hrest s hs
-        rw [abs_of_nonneg h0] at this
-        linarith [neg_abs_le (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
-      · right
-        intro s hs
-        have := hrest s hs
-        rw [abs_of_nonpos h0] at this
-        linarith [le_abs_self (∑ i ∈ Finset.range K, (s / H) ^ (i + 1) * Y (i + 1))]
-  rw [← hpoly]
-  rcases hsign with h | h
-  · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonneg (h s (by
-      rwa [uIcc_of_le hH.le] at hs))]
-    exact le_abs_self _
-  · rw [intervalIntegral.integral_congr fun s hs => abs_of_nonpos (h s (by
-      rwa [uIcc_of_le hH.le] at hs)), intervalIntegral.integral_neg]
-    exact neg_le_abs _
+  have key := integral_abs_poly_le hH Y hY
+  rw [hpoly] at key
+  linarith [hd.2]
 
 /-! ### Soundness -/
 
@@ -345,18 +353,9 @@ private theorem zf_add (t s : ℝ) : zf G j (t + s) = exp (s • G.toSystem.A) *
   rw [zf, zf, mulVec_mulVec (M := exp (s • G.toSystem.A)), ← Matrix.exp_add_of_commute _ _
     (((Commute.refl G.toSystem.A).smul_left s).smul_right t), ← add_smul, add_comm s t]
 
-/-- The energy seminorm `‖w‖_P`, through a factor `F` of `P`. -/
-private noncomputable abbrev nrm (F : Matrix (Fin n) (Fin n) ℝ) (w : Fin n → ℝ) : ℝ :=
-  ‖WithLp.toLp 2 (F *ᵥ w)‖
-
-private theorem nrm_add_le (F : Matrix (Fin n) (Fin n) ℝ) (a b : Fin n → ℝ) :
-    nrm F (a + b) ≤ nrm F a + nrm F b := by
-  simp only [nrm, mulVec_add, WithLp.toLp_add]
-  exact norm_add_le _ _
-
 private theorem nrm_smul (F : Matrix (Fin n) (Fin n) ℝ) (a : ℝ) (w : Fin n → ℝ) :
-    nrm F (a • w) = |a| * nrm F w := by
-  simp only [nrm, mulVec_smul, WithLp.toLp_smul, norm_smul, Real.norm_eq_abs]
+    energyNorm F (a • w) = |a| * energyNorm F w := by
+  simp only [energyNorm, mulVec_smul, WithLp.toLp_smul, norm_smul, Real.norm_eq_abs]
 
 /-- The output `yᵢ = (C (H ^ i / i!) A ^ i c)_o` of the Taylor term of index `i` at the center
 `c`. -/
@@ -372,29 +371,10 @@ variable {τ : ℚ} {F : Matrix (Fin n) (Fin n) ℝ}
   (hγ : c.decay.γ ≤ c.g ^ 2) (hg : 0 ≤ c.g)
 include hF hI
 
-omit hF in
-private theorem posSemidef_lyap :
-    (-(G.toSystem.Aᵀ * realOfRows n n c.decay.P +
-      realOfRows n n c.decay.P * G.toSystem.A)).PosSemidef := by
-  have h := hI.decay.add (hI.posSemidef.smul (by
-    have := hI.α_pos; positivity : (0 : ℝ) ≤ 2 * (c.decay.α : ℝ)))
-  convert h using 1
-  abel
-
-omit hI in
-private theorem nrm_le_of_quad {v w : Fin n → ℝ}
-    (h : v ⬝ᵥ realOfRows n n c.decay.P *ᵥ v ≤ w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w) :
-    nrm F v ≤ nrm F w := by
-  rw [hF, hF] at h
-  exact (pow_le_pow_iff_left₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).1 h
-
-private theorem nrm_exp_le (w : Fin n → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    nrm F (exp (t • G.toSystem.A) *ᵥ w) ≤ nrm F w :=
-  nrm_le_of_quad hF (dotProduct_mulVec_exp_smul_le (posSemidef_lyap hI) w ht)
-
 /-- The decay of the seminorm at rate `α`. -/
 private theorem nrm_exp_le_exp (w : Fin n → ℝ) {t : ℝ} (ht : 0 ≤ t) :
-    nrm F (exp (t • G.toSystem.A) *ᵥ w) ≤ Real.exp (-(c.decay.α : ℝ) * t) * nrm F w := by
+    energyNorm F (exp (t • G.toSystem.A) *ᵥ w) ≤
+      Real.exp (-(c.decay.α : ℝ) * t) * energyNorm F w := by
   have h := dotProduct_mulVec_le_exp_neg_mul (hasDerivWithinAt_exp_smul_mulVec G.toSystem.A w)
     hI.decay ht
   simp only [zero_smul, NormedSpace.exp_zero, one_mulVec] at h
@@ -406,8 +386,8 @@ include hγ hg
 
 /-- **The pointwise enclosure on one step.** -/
 private theorem abs_sub_poly_le {t₀ H : ℝ} (hH : 0 < H) (K : ℕ) {cq : Fin n → ℝ} {r δ : ℝ}
-    (hz : nrm F (zf G j t₀ - cq) ≤ r)
-    (hq : nrm F ((H ^ K / K.factorial) • (G.toSystem.A ^ K *ᵥ cq)) ≤ δ) {s : ℝ}
+    (hz : energyNorm F (zf G j t₀ - cq) ≤ r)
+    (hq : energyNorm F ((H ^ K / K.factorial) • (G.toSystem.A ^ K *ᵥ cq)) ≤ δ) {s : ℝ}
     (hs : s ∈ Icc 0 H) :
     |hk G o j (t₀ + s) - ∑ i ∈ Finset.range K, (s / H) ^ i *
         (G.toSystem.C *ᵥ ((H ^ i / i.factorial) • (G.toSystem.A ^ i *ᵥ cq))) o| ≤
@@ -423,19 +403,20 @@ private theorem abs_sub_poly_le {t₀ H : ℝ} (hH : 0 < H) (K : ℕ) {cq : Fin 
     congr 1
     rw [div_pow]
     field_simp
-  have hrem : nrm F (exp (s • Am) *ᵥ cq - T) ≤ δ := by
-    refine (nrm_le_of_quad hF (dotProduct_mulVec_exp_smul_sub_sum_le hI.posSemidef
-      (posSemidef_lyap hI) cq K hs.1)).trans (le_trans ?_ hq)
+  have hrem : energyNorm F (exp (s • Am) *ᵥ cq - T) ≤ δ := by
+    refine (energyNorm_le_of_dotProduct_le hF (dotProduct_mulVec_exp_smul_sub_sum_le
+      hI.posSemidef hI.posSemidef_lyap cq K hs.1)).trans (le_trans ?_ hq)
     rw [show (s ^ K / K.factorial) • (Am ^ K *ᵥ cq) =
         (s / H) ^ K • ((H ^ K / K.factorial) • (Am ^ K *ᵥ cq)) by
       rw [smul_smul, div_pow]; congr 1; field_simp, nrm_smul]
     refine mul_le_of_le_one_left (norm_nonneg _) ?_
     rw [abs_of_nonneg (pow_nonneg (div_nonneg hs.1 hH.le) _)]
     exact pow_le_one₀ (div_nonneg hs.1 hH.le) ((div_le_one hH).2 hs.2)
-  have hw : nrm F (zf G j (t₀ + s) - T) ≤ r + δ := by
+  have hw : energyNorm F (zf G j (t₀ + s) - T) ≤ r + δ := by
     rw [zf_add, show exp (s • Am) *ᵥ zf G j t₀ - T =
       exp (s • Am) *ᵥ (zf G j t₀ - cq) + (exp (s • Am) *ᵥ cq - T) by rw [mulVec_sub]; abel]
-    exact (nrm_add_le F _ _).trans (add_le_add ((nrm_exp_le hF hI _ hs.1).trans hz) hrem)
+    exact (energyNorm_add_le F _ _).trans
+      (add_le_add ((energyNorm_exp_le hF hI _ hs.1).trans hz) hrem)
   rw [hT]
   have h := abs_output_le_nrm hF hI (o := o) hγ hg (zf G j (t₀ + s) - T)
   rw [mulVec_sub, Pi.sub_apply] at h
@@ -443,8 +424,8 @@ private theorem abs_sub_poly_le {t₀ H : ℝ} (hH : 0 < H) (K : ℕ) {cq : Fin 
 
 /-- **The bounds on one step.** -/
 private theorem step_bounds {t₀ H : ℝ} (hH : 0 < H) (K : ℕ) {cq : Fin n → ℝ} {r δ : ℝ}
-    (hz : nrm F (zf G j t₀ - cq) ≤ r)
-    (hq : nrm F ((H ^ K / K.factorial) • (G.toSystem.A ^ K *ᵥ cq)) ≤ δ) :
+    (hz : energyNorm F (zf G j t₀ - cq) ≤ r)
+    (hq : energyNorm F ((H ^ K / K.factorial) • (G.toSystem.A ^ K *ᵥ cq)) ≤ δ) :
     ∫ t in t₀..t₀ + H, |hk G o j t| ≤ ∑ i ∈ Finset.range K, |yt G o H cq i| * (H / (i + 1)) +
         H * (c.g * (r + δ)) ∧
       |∑ i ∈ Finset.range K, yt G o H cq i * (H / (i + 1))| - H * (c.g * (r + δ)) ≤
@@ -459,7 +440,7 @@ private theorem step_bounds {t₀ H : ℝ} (hH : 0 < H) (K : ℕ) {cq : Fin n �
     fun s hs => abs_sub_poly_le hF hI hγ hg hH K hz hq hs
 
 /-- **The tail bound.** -/
-private theorem tail_bound {tN R : ℝ} (hR : nrm F (zf G j tN) ≤ R) {T : ℝ} (hT : tN ≤ T) :
+private theorem tail_bound {tN R : ℝ} (hR : energyNorm F (zf G j tN) ≤ R) {T : ℝ} (hT : tN ≤ T) :
     ∫ t in tN..T, |hk G o j t| ≤ c.g * R / c.decay.α := by
   have hα : (0 : ℝ) < c.decay.α := by exact_mod_cast hI.α_pos
   have hg' : (0 : ℝ) ≤ c.g := by exact_mod_cast hg
@@ -647,124 +628,140 @@ private theorem stepZ_spec (hc : c.intOk G o = true) {q q' : L1Point}
   rw [hA, hP]
   exact tayOkZ_sound ha hp hD hD' ht
 
+/-- **The sums of an accepted step.** If `0 ≤ X` and `X` satisfies the three inequalities of
+`step_bounds` for the step from `q` to `q'` (with the radius `q'.r`), then the rational `up` and
+`low` of `stepZ` bound `X`: the integer sums are the real sums of the Taylor outputs. -/
+private theorem stepZ_sums (hc : c.intOk G o = true) {q q' : L1Point} {H : ℚ}
+    (hHdef : H = q'.t - q.t) (hD : 0 < q.D) {X : ℝ} (hX : 0 ≤ X)
+    (hup : X ≤ ∑ i ∈ Finset.range c.order, |yt G o H (cen q) i| * ((H : ℝ) / (i + 1)) +
+      H * (c.g * q'.r))
+    (hlow : |∑ i ∈ Finset.range c.order, yt G o H (cen q) i * ((H : ℝ) / (i + 1))| -
+      H * (c.g * q'.r) ≤ X)
+    (hup' : ∑ i ∈ Finset.range c.order, |yt G o H (cen q) i| ≤ 2 * |yt G o H (cen q) 0| →
+      X ≤ |∑ i ∈ Finset.range c.order, yt G o H (cen q) i * ((H : ℝ) / (i + 1))| +
+        H * (c.g * q'.r)) :
+    X ≤ (c.stepZ n q q').up ∧ ((c.stepZ n q q').low : ℝ) ≤ X := by
+  set outs := (taylorZAux n c.z.A (c.z.a * H.den) H.num (some (rowDot (c.co.take n)))
+    0 c.order q.c []).outs
+  set y := c.outVal (c.z.a * H.den) q.D
+  have hlen : outs.length = c.order := length_outs_taylorZAux c.order 0 q.c []
+  have hpos : 0 < c.z.a ∧ 0 < c.cd := by
+    simp only [intOk, Bool.and_eq_true, decide_eq_true_eq] at hc
+    exact ⟨(StepBandCert.IntData.scales_spec hc.1.1).1, hc.1.2⟩
+  have hepos : (0 : ℤ) < c.z.a * H.den := by
+    have := hpos.1
+    have := H.den_pos
+    positivity
+  obtain ⟨b1, b2, b3⟩ := c.polySums_eq hepos hD hpos.2 hlen H
+  have hy : ∀ i ∈ Finset.range c.order, (y i (outs.getD i 0) : ℝ) = yt G o H (cen q) i :=
+    fun i hi => outVal_eq hc hD (Finset.mem_range.1 hi)
+  have hsum (f : ℕ → ℚ → ℚ) (g : ℕ → ℝ → ℝ) (hfg : ∀ i x, (f i x : ℝ) = g i x) :
+      (((List.zipWith (fun i o => f i (y i o)) (List.range outs.length) outs).sum : ℚ) : ℝ) =
+        ∑ i ∈ Finset.range c.order, g i (yt G o H (cen q) i) := by
+    rw [sum_zipWith_range, hlen, Rat.cast_sum]
+    exact Finset.sum_congr rfl fun i hi => by rw [hfg, hy i hi]
+  have hmid := hsum (fun i x => x * (H / (i + 1))) (fun i x => x * ((H : ℝ) / (i + 1)))
+    (by intros; push_cast; rfl)
+  have habs := hsum (fun i x => |x| * (H / (i + 1))) (fun i x => |x| * ((H : ℝ) / (i + 1)))
+    (by intros; push_cast; rfl)
+  have hs1 := hsum (fun _ x => |x|) (fun _ x => |x|) (by intros; push_cast; rfl)
+  simp only [stepZ]
+  rw [← hHdef]
+  refine ⟨?_, ?_⟩
+  · split_ifs with hcond
+    · rw [b3] at hcond
+      rw [b1]
+      have hcond' : ∑ i ∈ Finset.range c.order, |yt G o H (cen q) i| ≤
+          2 * |yt G o H (cen q) 0| := by
+        rcases Nat.eq_zero_or_pos c.order with h0 | h0
+        · simp only [h0, Finset.range_zero, Finset.sum_empty]
+          positivity
+        · rw [← hs1, ← hy 0 (Finset.mem_range.2 h0)]
+          exact_mod_cast hcond
+      push_cast [-Rat.cast_list_sum]
+      rw [hmid]
+      linarith [hup' hcond']
+    · rw [b2]
+      push_cast [-Rat.cast_list_sum]
+      rw [habs]
+      linarith [hup]
+  · rw [b1]
+    push_cast [-Rat.cast_list_sum]
+    rw [hmid]
+    exact max_le hX (by linarith [hlow])
+
 section Rows
 
 variable {τ : ℚ} {F : Matrix (Fin n) (Fin n) ℝ}
   (hF : ∀ w, w ⬝ᵥ realOfRows n n c.decay.P *ᵥ w = ‖WithLp.toLp 2 (F *ᵥ w)‖ ^ 2)
   (hI : DecayInequalities G.toSystem (realOfRows n n c.decay.P) c.decay.toDecayConstants τ)
-  (hγ : c.decay.γ ≤ c.g ^ 2) (hg : 0 ≤ c.g) (hc : c.intOk G o = true)
-include hF hI hγ hg hc
+  (hγ : c.decay.γ ≤ c.g ^ 2) (hg : 0 ≤ c.g)
+include hF hI hγ hg
 
-omit hI hγ hg hc in
-private theorem nrm_sq_eq (x : List ℚ) :
-    ((quadForm n c.decay.P x : ℚ) : ℝ) = nrm F (realOfList n x) ^ 2 := by
-  rw [cast_quadForm, hF]
+/-- **An accepted tail check** bounds the integral of `|h|` from the last grid point on by the
+tail `τ` of the certificate. -/
+private theorem tailOk_sound {q : L1Point} (hok : c.tailOk n q = true)
+    (hz : energyNorm F (zf G j q.t - cen q) ≤ q.r) {T : ℝ} (hT : (q.t : ℝ) ≤ T) :
+    ∫ t in (q.t : ℝ)..T, |hk G o j t| ≤ c.tail := by
+  simp only [tailOk, Bool.and_eq_true, decide_eq_true_eq] at hok
+  obtain ⟨he, hsq⟩ := hok
+  have hα : (0 : ℝ) < c.decay.α := by exact_mod_cast hI.α_pos
+  have hg' : (0 : ℝ) ≤ c.g := by exact_mod_cast hg
+  have hR : energyNorm F (zf G j q.t) ≤ energyNorm F (cen q) + q.r := by
+    calc energyNorm F (zf G j q.t) = energyNorm F ((zf G j q.t - cen q) + cen q) := by
+          rw [sub_add_cancel]
+      _ ≤ _ := (energyNorm_add_le F _ _).trans (by linarith)
+  have hgc : (c.g : ℝ) * energyNorm F (cen q) ≤ c.decay.α * c.tail - c.g * q.r := by
+    exact_mod_cast mul_energyNorm_le_of_quadForm hF hg he hsq
+  refine (tail_bound hF hI hγ hg hR hT).trans ?_
+  rw [div_le_iff₀ hα]
+  nlinarith
+
+/-- **An accepted step**: the next time is later, the enclosure carries over to the next grid
+point, and the step's `up` and `low` bound the integral of `|h|` over the step. -/
+private theorem stepZ_sound (hc : c.intOk G o = true) {q q' : L1Point}
+    (hs : (c.stepZ n q q').ok = true) (hz : energyNorm F (zf G j q.t - cen q) ≤ q.r) :
+    (q.t : ℝ) < q'.t ∧ energyNorm F (zf G j q'.t - cen q') ≤ q'.r ∧
+      ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| ≤ (c.stepZ n q q').up ∧
+      ((c.stepZ n q q').low : ℝ) ≤ ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| := by
+  obtain ⟨hH, hD, hδ, hchk⟩ := stepZ_spec hc hs
+  set H := q'.t - q.t with hHdef
+  have hH' : (0 : ℝ) < H := by exact_mod_cast hH
+  have htt : (q.t : ℝ) + H = q'.t := by
+    rw [hHdef]
+    push_cast
+    ring
+  have hr' : (q.r : ℝ) + ((q'.r - q.r : ℚ) : ℝ) = q'.r := by
+    push_cast
+    ring
+  have hz' : energyNorm F (zf G j q'.t - cen q') ≤ q'.r := by
+    have := taylorStep_nrm_le hF hI c.order hH.le hz hδ hchk
+    rw [← zf_add, htt] at this
+    exact this.trans hr'.le
+  have hq : energyNorm F (((H : ℝ) ^ c.order / c.order.factorial) •
+      (G.toSystem.A ^ c.order *ᵥ cen q)) ≤ ((q'.r - q.r : ℚ) : ℝ) := by
+    have hsum := add_energyNorm_le_of_quadForm hF hδ hchk
+    rw [(realOfList_taylor n G.A H c.order (ratOfZ q.D q.c)).2] at hsum
+    exact (le_add_of_nonneg_left (norm_nonneg _)).trans hsum
+  obtain ⟨hup, hlow, hup'⟩ := step_bounds (o := o) hF hI hγ hg hH' c.order hz hq
+  rw [htt, hr'] at hup hlow hup'
+  have hnn : 0 ≤ ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| :=
+    intervalIntegral.integral_nonneg (by linarith) fun _ _ => abs_nonneg _
+  obtain ⟨hupS, hlowS⟩ := stepZ_sums hc hHdef hD hnn hup hlow hup'
+  exact ⟨by linarith, hz', hupS, hlowS⟩
 
 /-- **The induction along the grid.** -/
-private theorem rows_sound : ∀ (qs : List L1Point) (q : L1Point),
-    (c.rows n (q :: qs)).ok = true → (0 : ℝ) ≤ q.t → nrm F (zf G j q.t - cen q) ≤ q.r →
+private theorem rows_sound (hc : c.intOk G o = true) : ∀ (qs : List L1Point) (q : L1Point),
+    (c.rows n (q :: qs)).ok = true → energyNorm F (zf G j q.t - cen q) ≤ q.r →
     ∃ tN : ℝ, (q.t : ℝ) ≤ tN ∧
       (∀ T, tN ≤ T → ∫ t in (q.t : ℝ)..T, |hk G o j t| ≤ (c.rows n (q :: qs)).up) ∧
       ((c.rows n (q :: qs)).low : ℝ) ≤ ∫ t in (q.t : ℝ)..tN, |hk G o j t|
-  | [], q, hok, _, hz => by
-    refine ⟨q.t, le_rfl, fun T hT => ?_, by simp [rows]⟩
-    change (c.tailOk n q) = true at hok
-    simp only [tailOk, Bool.and_eq_true, decide_eq_true_eq] at hok
-    obtain ⟨he, hsq⟩ := hok
-    have hα : (0 : ℝ) < c.decay.α := by exact_mod_cast hI.α_pos
-    have hg' : (0 : ℝ) ≤ c.g := by exact_mod_cast hg
-    have hR : nrm F (zf G j q.t) ≤ nrm F (cen q) + q.r := by
-      calc nrm F (zf G j q.t) = nrm F ((zf G j q.t - cen q) + cen q) := by rw [sub_add_cancel]
-        _ ≤ _ := (nrm_add_le F _ _).trans (by linarith)
-    have hgc : (c.g : ℝ) * nrm F (cen q) ≤ c.decay.α * c.tail - c.g * q.r := by
-      have h : ((c.g ^ 2 * quadForm n c.decay.P (ratOfZ q.D q.c) : ℚ) : ℝ) ≤
-          (((c.decay.α * c.tail - c.g * q.r) ^ 2 : ℚ) : ℝ) := by exact_mod_cast hsq
-      push_cast at h
-      rw [nrm_sq_eq hF, ← mul_pow] at h
-      have he' : (0 : ℝ) ≤ c.decay.α * c.tail - c.g * q.r := by exact_mod_cast he
-      exact (pow_le_pow_iff_left₀ (by positivity) he' two_ne_zero).1 h
-    refine (tail_bound hF hI hγ hg hR hT).trans ?_
-    change _ ≤ ((c.tail : ℚ) : ℝ)
-    rw [div_le_iff₀ hα]
-    nlinarith
-  | q' :: qs, q, hok, hq0, hz => by
+  | [], q, hok, hz =>
+    ⟨q.t, le_rfl, fun _ hT => tailOk_sound hF hI hγ hg hok hz hT, by simp [rows]⟩
+  | q' :: qs, q, hok, hz => by
     rw [rows_cons, Bool.and_eq_true] at hok
-    obtain ⟨hs, hr⟩ := hok
-    obtain ⟨hH, hD, hδ, hchk⟩ := stepZ_spec hc hs
-    set H := q'.t - q.t with hHdef
-    have hH' : (0 : ℝ) < H := by exact_mod_cast hH
-    have htt : (q.t : ℝ) + H = q'.t := by rw [hHdef]; push_cast; ring
-    have hr' : (q.r : ℝ) + ((q'.r - q.r : ℚ) : ℝ) = q'.r := by push_cast; ring
-    -- the next enclosure
-    have hz' : nrm F (zf G j q'.t - cen q') ≤ q'.r := by
-      have := taylorStep_nrm_le hF hI c.order hH.le hz hδ hchk
-      rw [← zf_add, htt] at this
-      exact this.trans hr'.le
-    have hq : nrm F (((H : ℝ) ^ c.order / c.order.factorial) •
-        (G.toSystem.A ^ c.order *ᵥ cen q)) ≤ ((q'.r - q.r : ℚ) : ℝ) := by
-      have hsum := add_energyNorm_le_of_quadForm hF hδ hchk
-      rw [(realOfList_taylor n G.A H c.order (ratOfZ q.D q.c)).2] at hsum
-      exact (le_add_of_nonneg_left (norm_nonneg _)).trans hsum
-    obtain ⟨hup, hlow, hup'⟩ := step_bounds (o := o) hF hI hγ hg hH' c.order hz hq
-    rw [htt, hr'] at hup hlow hup'
-    obtain ⟨tN, htN, hT, hL⟩ := rows_sound qs q' hr (by linarith) hz'
-    -- the sums of the step
-    set outs := (taylorZAux n c.z.A (c.z.a * H.den) H.num (some (rowDot (c.co.take n)))
-      0 c.order q.c []).outs
-    set y := c.outVal (c.z.a * H.den) q.D
-    have hlen : outs.length = c.order := length_outs_taylorZAux c.order 0 q.c []
-    have hpos : 0 < c.z.a ∧ 0 < c.cd := by
-      simp only [intOk, Bool.and_eq_true, decide_eq_true_eq] at hc
-      exact ⟨(StepBandCert.IntData.scales_spec hc.1.1).1, hc.1.2⟩
-    have hepos : (0 : ℤ) < c.z.a * H.den := by
-      have := hpos.1; have := H.den_pos; positivity
-    obtain ⟨b1, b2, b3⟩ := c.polySums_eq hepos hD hpos.2 hlen H
-    have hy : ∀ i ∈ Finset.range c.order, (y i (outs.getD i 0) : ℝ) = yt G o H (cen q) i :=
-      fun i hi => outVal_eq hc hD (Finset.mem_range.1 hi)
-    have hsum (f : ℕ → ℚ → ℚ) (g : ℕ → ℝ → ℝ)
-        (hfg : ∀ i x, (f i x : ℝ) = g i x) :
-        (((List.zipWith (fun i o => f i (y i o)) (List.range outs.length) outs).sum : ℚ) : ℝ) =
-          ∑ i ∈ Finset.range c.order, g i (yt G o H (cen q) i) := by
-      rw [sum_zipWith_range, hlen, Rat.cast_sum]
-      exact Finset.sum_congr rfl fun i hi => by rw [hfg, hy i hi]
-    have hmid := hsum (fun i x => x * (H / (i + 1))) (fun i x => x * ((H : ℝ) / (i + 1)))
-      (by intros; push_cast; rfl)
-    have habs := hsum (fun i x => |x| * (H / (i + 1))) (fun i x => |x| * ((H : ℝ) / (i + 1)))
-      (by intros; push_cast; rfl)
-    have hs1 := hsum (fun _ x => |x|) (fun _ x => |x|) (by intros; push_cast; rfl)
-    have hupS : (((c.stepZ n q q').up : ℚ) : ℝ) ≥ ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| := by
-      simp only [stepZ]
-      rw [← hHdef]
-      split_ifs with hcond
-      · rw [b3] at hcond
-        rw [b1]
-        have hcond' : ∑ i ∈ Finset.range c.order, |yt G o H (cen q) i| ≤
-            2 * |yt G o H (cen q) 0| := by
-          rcases Nat.eq_zero_or_pos c.order with h0 | h0
-          · simp only [h0, Finset.range_zero, Finset.sum_empty]; positivity
-          · have := hy 0 (Finset.mem_range.2 h0)
-            have hc' : (((List.zipWith (fun i o => |y i o|) (List.range outs.length)
-                outs).sum : ℚ) : ℝ) ≤
-                ((2 * |y 0 (outs.getD 0 0)| : ℚ) : ℝ) := by exact_mod_cast hcond
-            push_cast at hc'
-            rw [this] at hc'
-            rw [← hs1]
-            exact_mod_cast hc'
-        push_cast [-Rat.cast_list_sum]
-        rw [hmid]
-        linarith [hup' hcond']
-      · rw [b2]
-        push_cast [-Rat.cast_list_sum]
-        rw [habs]
-        linarith [hup]
-    have hlowS : (((c.stepZ n q q').low : ℚ) : ℝ) ≤ ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| := by
-      have hnn : 0 ≤ ∫ t in (q.t : ℝ)..q'.t, |hk G o j t| :=
-        intervalIntegral.integral_nonneg (by linarith) fun _ _ => abs_nonneg _
-      simp only [stepZ]
-      rw [← hHdef, b1]
-      push_cast [-Rat.cast_list_sum]
-      rw [hmid]
-      exact max_le hnn (by linarith [hlow])
+    obtain ⟨hlt, hz', hupS, hlowS⟩ := stepZ_sound hF hI hγ hg hc hok.1 hz
+    obtain ⟨tN, htN, hT, hL⟩ := rows_sound hc qs q' hok.2 hz'
     have hint : ∀ a b : ℝ, IntervalIntegrable (fun t => |hk G o j t|) volume a b :=
       fun a b => continuous_hk.abs.intervalIntegrable a b
     refine ⟨tN, by linarith, fun T hTN => ?_, ?_⟩
@@ -809,10 +806,10 @@ theorem sound {lo hi : ℚ} (h : c.check G o j lo hi = true) :
       cases c.rows n (q :: qs)
       simp only [sumsOk, Bool.and_eq_true, decide_eq_true_eq]
       exact fun h => ⟨h.1.1, h.1.2, h.2⟩
-    have hz : nrm F (zf G j q.t - cen q) ≤ q.r := by
+    have hz : energyNorm F (zf G j q.t - cen q) ≤ q.r := by
       rw [cen_head hcen, ht0]
-      simp [zf, nrm, hr0]
-    obtain ⟨tN, htN, hT, hL⟩ := rows_sound hF hI hγ hg hc qs q hok (by simp [ht0]) hz
+      simp [zf, energyNorm, hr0]
+    obtain ⟨tN, htN, hT, hL⟩ := rows_sound hF hI hγ hg hc qs q hok hz
     rw [ht0, Rat.cast_zero] at htN hT hL
     have hfun : (fun t => |G.toSystem.responseKernel t o j|) = fun t => |hk G o j t| := by
       funext t; rw [responseKernel_apply]

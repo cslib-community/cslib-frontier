@@ -25,7 +25,8 @@ on the input over `[0, ∞)`, this gives `sup |y| ≤ (|D| + ‖h‖₁) sup |u|
 integrable on `(0, ∞)`; a certificate that bounds `∫₀^∞ |h τ i j| dτ` also proves that
 (`Cslib.LinearAlgebra.L1Cert.sound`).
 
-The bound holds at every time `t ≥ 0` and needs the input bound only on `[0, t]`. By linearity
+The bound holds at every time `t ≥ 0` and needs the solution, the continuity of the input and
+the input bound only on `[0, t]`. By linearity
 it also bounds the difference of the outputs of two solutions with the same initial state by the
 same coefficient times a bound on the difference of their inputs
 (`LTISystem.IsSolutionOn.abs_output_sub_apply_le`).
@@ -42,21 +43,23 @@ public section
 
 open Set Matrix MeasureTheory
 
-/-- **The convolution with a bounded input.** If `h` is continuous with `|h|` integrable on
-`(0, ∞)`, and `|u s| ≤ U` on `[0, t]` for an input `u` continuous there, then
+/-- **The convolution with a bounded input.** If `h` is continuous on `[0, t]` with `|h|`
+integrable on `(0, ∞)`, and `|u s| ≤ U` on `[0, t]` for an input `u` continuous there, then
 `|∫₀ᵗ h (t - s) u s ds| ≤ (∫₀^∞ |h τ| dτ) U`. -/
-theorem abs_intervalIntegral_mul_le {h u : ℝ → ℝ} {t U : ℝ} (ht : 0 ≤ t) (hh : Continuous h)
-    (hu : ContinuousOn u (Icc 0 t)) (hU : ∀ s ∈ Icc 0 t, |u s| ≤ U)
-    (hi : IntegrableOn (fun τ => |h τ|) (Ioi 0)) :
+theorem abs_intervalIntegral_mul_le {h u : ℝ → ℝ} {t U : ℝ} (ht : 0 ≤ t)
+    (hh : ContinuousOn h (Icc 0 t)) (hu : ContinuousOn u (Icc 0 t))
+    (hU : ∀ s ∈ Icc 0 t, |u s| ≤ U) (hi : IntegrableOn (fun τ => |h τ|) (Ioi 0)) :
     |∫ s in 0..t, h (t - s) * u s| ≤ (∫ τ in Ioi 0, |h τ|) * U := by
   have hU0 : 0 ≤ U := (abs_nonneg _).trans (hU 0 ⟨le_rfl, ht⟩)
-  have hc : Continuous fun s => h (t - s) := hh.comp (continuous_const.sub continuous_id)
+  have hc : ContinuousOn (fun s => h (t - s)) (Icc 0 t) :=
+    hh.comp (continuousOn_const.sub continuousOn_id) fun s hs =>
+      ⟨sub_nonneg.2 hs.2, sub_le_self _ hs.1⟩
   calc |∫ s in 0..t, h (t - s) * u s| ≤ ∫ s in 0..t, |h (t - s) * u s| :=
         intervalIntegral.abs_integral_le_integral_abs ht
     _ ≤ ∫ s in 0..t, |h (t - s)| * U := by
         refine intervalIntegral.integral_mono_on ht ?_ ?_ fun s hs => ?_
-        · exact ((hc.continuousOn.mul hu).abs).intervalIntegrable_of_Icc ht
-        · exact (hc.abs.mul continuous_const).intervalIntegrable _ _
+        · exact ((hc.mul hu).abs).intervalIntegrable_of_Icc ht
+        · exact (hc.abs.mul continuousOn_const).intervalIntegrable_of_Icc ht
         · rw [abs_mul]
           exact mul_le_mul_of_nonneg_left (hU s hs) (abs_nonneg _)
     _ = (∫ τ in 0..t, |h τ|) * U := by
@@ -110,7 +113,8 @@ theorem abs_zeroStateOutput_apply_le {u : ℝ → m → ℝ} {t : ℝ} (ht : 0 �
   have hC : |∑ j, ∫ s in 0..t, S.responseKernel (t - s) i j * u s j| ≤
       ∑ j, (∫ τ in Ioi 0, |S.responseKernel τ i j|) * U j :=
     (Finset.abs_sum_le_sum_abs _ _).trans (Finset.sum_le_sum fun j _ =>
-      abs_intervalIntegral_mul_le ht (hk j) (huj j) (fun s hs => hU s hs j) (hi j).abs)
+      abs_intervalIntegral_mul_le ht (hk j).continuousOn (huj j) (fun s hs => hU s hs j)
+        (hi j).abs)
   rw [Pi.add_apply, happ]
   refine (abs_add_le _ _).trans ((add_le_add hD hC).trans_eq ?_)
   rw [← Finset.sum_add_distrib]
@@ -119,20 +123,20 @@ theorem abs_zeroStateOutput_apply_le {u : ℝ → m → ℝ} {t : ℝ} (ht : 0 �
 variable {S} {u : ℝ → m → ℝ} {x : ℝ → n → ℝ}
 
 omit [Fintype p] in
-/-- **The output bound for a solution started at rest.** If `x` solves the state
-equation on `[0, ∞)` with an input continuous there, `x 0 = 0`, and `|u s j| ≤ U j` for
-`s ≥ 0`, then for `t ≥ 0` the output `y t = C x t + D u t` at `i` satisfies
-`|y t i| ≤ ∑ⱼ (|D i j| + ∫₀^∞ |h τ i j| dτ) U j`. -/
-theorem IsSolutionOn.abs_output_apply_le [Finite p] (hx : S.IsSolutionOn u x (Ici 0))
-    (hu : ContinuousOn u (Ici 0)) (hx₀ : x 0 = 0) {U : m → ℝ}
-    (hU : ∀ s, 0 ≤ s → ∀ j, |u s j| ≤ U j) (i : p)
-    (hi : ∀ j, IntegrableOn (fun τ => S.responseKernel τ i j) (Ioi 0)) {t : ℝ} (ht : 0 ≤ t) :
+/-- **The output bound for a solution started at rest.** If `x` solves the state equation on
+`[0, t]` with an input continuous there, `x 0 = 0`, and `|u s j| ≤ U j` on `[0, t]`, then the
+output `y t = C x t + D u t` at `i` satisfies
+`|y t i| ≤ ∑ⱼ (|D i j| + ∫₀^∞ |h τ i j| dτ) U j`. A solution on `[0, ∞)` restricts with
+`IsSolutionOn.mono Icc_subset_Ici_self`. -/
+theorem IsSolutionOn.abs_output_apply_le [Finite p] {t : ℝ} (hx : S.IsSolutionOn u x (Icc 0 t))
+    (hu : ContinuousOn u (Icc 0 t)) (hx₀ : x 0 = 0) {U : m → ℝ}
+    (hU : ∀ s ∈ Icc 0 t, ∀ j, |u s j| ≤ U j) (i : p)
+    (hi : ∀ j, IntegrableOn (fun τ => S.responseKernel τ i j) (Ioi 0)) (ht : 0 ≤ t) :
     |(S.C *ᵥ x t + S.D *ᵥ u t) i| ≤
       ∑ j, (|S.D i j| + ∫ τ in Ioi 0, |S.responseKernel τ i j|) * U j := by
   have := Fintype.ofFinite p
-  rw [hx.output_eq_Ici hu ht, hx₀, mulVec_zero, mulVec_zero, zero_add]
-  exact S.abs_zeroStateOutput_apply_le ht (hu.mono Icc_subset_Ici_self)
-    (fun s hs => hU s hs.1) i hi
+  rw [hx.output_eq hu ⟨ht, le_rfl⟩, hx₀, mulVec_zero, mulVec_zero, zero_add]
+  exact S.abs_zeroStateOutput_apply_le ht hu hU i hi
 
 omit [DecidableEq n] [Fintype p] in
 /-- The difference of two solutions solves the state equation for the difference of the
@@ -146,14 +150,14 @@ private theorem IsSolutionOn.sub {u' : ℝ → m → ℝ} {x' : ℝ → n → �
 
 omit [Fintype p] in
 /-- **The output difference for solutions from the same state.** If `x` and `x'` solve the
-state equation on `[0, ∞)` for inputs `u`, `u'` continuous there, start from the same state,
-and `|u s j - u' s j| ≤ U j` for `s ≥ 0`, then for `t ≥ 0` their outputs at `i` differ by at most
+state equation on `[0, t]` for inputs `u`, `u'` continuous there, start from the same state,
+and `|u s j - u' s j| ≤ U j` on `[0, t]`, then their outputs at `t` and `i` differ by at most
 `∑ⱼ (|D i j| + ∫₀^∞ |h τ i j| dτ) U j`. -/
 theorem IsSolutionOn.abs_output_sub_apply_le [Finite p] {u' : ℝ → m → ℝ} {x' : ℝ → n → ℝ}
-    (hx : S.IsSolutionOn u x (Ici 0)) (hx' : S.IsSolutionOn u' x' (Ici 0))
-    (hu : ContinuousOn u (Ici 0)) (hu' : ContinuousOn u' (Ici 0)) (hx₀ : x 0 = x' 0)
-    {U : m → ℝ} (hU : ∀ s, 0 ≤ s → ∀ j, |u s j - u' s j| ≤ U j) (i : p)
-    (hi : ∀ j, IntegrableOn (fun τ => S.responseKernel τ i j) (Ioi 0)) {t : ℝ} (ht : 0 ≤ t) :
+    {t : ℝ} (hx : S.IsSolutionOn u x (Icc 0 t)) (hx' : S.IsSolutionOn u' x' (Icc 0 t))
+    (hu : ContinuousOn u (Icc 0 t)) (hu' : ContinuousOn u' (Icc 0 t)) (hx₀ : x 0 = x' 0)
+    {U : m → ℝ} (hU : ∀ s ∈ Icc 0 t, ∀ j, |u s j - u' s j| ≤ U j) (i : p)
+    (hi : ∀ j, IntegrableOn (fun τ => S.responseKernel τ i j) (Ioi 0)) (ht : 0 ≤ t) :
     |(S.C *ᵥ x t + S.D *ᵥ u t) i - (S.C *ᵥ x' t + S.D *ᵥ u' t) i| ≤
       ∑ j, (|S.D i j| + ∫ τ in Ioi 0, |S.responseKernel τ i j|) * U j := by
   have h := (hx.sub hx').abs_output_apply_le (hu.sub hu') (by simp [hx₀]) hU i hi ht
