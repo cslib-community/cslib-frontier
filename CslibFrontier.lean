@@ -4788,6 +4788,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.TimeLayer
 public import CslibFrontier.Algorithms.Lean.BestFirstPrefixSearch
 public import CslibFrontier.Computability.MCSP.PolynomialRestriction
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ClauseNetwork
+public import CslibFrontier.Computability.WordRAM.RecordTally
 public import CslibFrontier.Foundations.Combinatorics.Expander.AveragedPower
 public import CslibFrontier.Computability.Complexity.Classes.QMA.Counting
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Cutting.ComputationPieces
