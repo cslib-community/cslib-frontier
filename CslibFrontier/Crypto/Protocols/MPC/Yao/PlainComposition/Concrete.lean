@@ -94,34 +94,6 @@ private theorem transfer_tsum_le {α : Type} (μ : PMF α) (k : ℕ)
       (q a) (D a) : ℝ≥0∞) ≤ ε :=
   Probability.PMF.tsum_mul_le_of_forall_le μ fun a => ENNReal.coe_le_coe.mpr (hstep a)
 
-private theorem garbler_advantage_le_of_transfer {α : Type} (gIdeal gReal : Game)
-    (μ : PMF α) (k : ℕ)
-    (OT : ∀ (_n : ℕ), Protocol 2 spec₂ sc₂ ((batchOTSpec k (List Bool)).Query ()) Coins₂
-      ((batchOTSpec k (List Bool)).Answer ()))
-    (W₂ : ∀ (_n : ℕ), MultiOracleWorld spec₂)
-    (S₂ : ∀ (_n : ℕ), (_ : Unit) → (K : Finset (Fin 2)) →
-      CoalitionSimulator sc₂ ((batchOTSpec k (List Bool)).Query ()) Coins₂
-        ((batchOTSpec k (List Bool)).Answer ()) K)
-    (q : α → (i : Fin 2) → (batchOTSpec k (List Bool)).Query () i)
-    (D : α → ((i : Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0}) →
-        PartyView ((batchOTSpec k (List Bool)).Query ()) Coins₂ sc₂ i) ×
-      ((i : Fin 2) → (batchOTSpec k (List Bool)).Answer () i) → ProbComp Bool)
-    (n : ℕ) {ε : ℝ≥0}
-    (hle : (Game.advantage gIdeal gReal : ℝ≥0∞) ≤
-      ∑' a, μ a * (semiHonestAdvantage (OT n) (W₂ n) (batchOTFunctionality k (List Bool))
-        (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-        (S₂ n () (Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0}))
-        (q a) (D a) : ℝ≥0∞))
-    (hstep : ∀ a, Game.advantage
-      (composeOuterIdealGame (fun _ => batchOTFunctionality k (List Bool))
-        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-        (fun m => S₂ m () _) (fun _ => q a) (fun _ => D a) n)
-      (composeOuterRealGame OT W₂
-        (fun _ => Composition.subCoalition (Function.Embedding.refl (Fin 2)) {0})
-        (fun _ => q a) (fun _ => D a) n) ≤ ε) :
-    Game.advantage gIdeal gReal ≤ ε :=
-  ENNReal.coe_le_coe.mp (hle.trans (transfer_tsum_le μ k OT W₂ {0} S₂ q D n hstep))
-
 /-- **Conditional corrupted-garbler (`{0}`) concrete transfer step for `composedOneSidedProtocol`**:
 transfers `OT`'s concrete `(WithinOT, ε_OT)` bound at matching parameter `n` (`0 < n`) assuming
 caller-supplied `WithinOT` admission (`hwithinOT`) for the constructed
@@ -164,11 +136,12 @@ theorem composedOneSidedProtocol_garbler_indistinguishableWithin_of_transfer
         (fun _ => x))
       (fun n res D => 0 < n ∧ Within n res D) (fun n res => ε_OT n (mapResOT n res)) := by
   rintro n res D ⟨hn, hD⟩
-  exact garbler_advantage_le_of_transfer _ _ _ c.evaluatorLen OT W₂ S₂
+  refine ENNReal.coe_le_coe.mp
+    ((semiHonestAdvantage_composedOneSidedProtocol_garbler_le_transfer
+      hproj hcorrect hn c (OT n) (W₂ n) (S₂ n) x (D n)).trans ?_)
+  exact transfer_tsum_le _ c.evaluatorLen OT W₂ {0} S₂
     (transferQueries n c x) (fun r_coins => oneSidedTransferDistinguisher n c (S₂ n) {0} x r_coins
       (D n)) n
-    (semiHonestAdvantage_composedOneSidedProtocol_garbler_le_transfer
-      hproj hcorrect hn c (OT n) (W₂ n) (S₂ n) x (D n))
     (fun r_coins => hot n (mapResOT n res) r_coins _ hn (hwithinOT n res r_coins D hn hD))
 
 /-- **Conditional corrupted-garbler (`{0}`) concrete transfer step for `composedProtocol`**:
@@ -208,11 +181,12 @@ theorem composedProtocol_garbler_indistinguishableWithin_of_transfer
         (fun _ => x))
       (fun n res D => 0 < n ∧ Within n res D) (fun n res => ε_OT n (mapResOT n res)) := by
   rintro n res D ⟨hn, hD⟩
-  exact garbler_advantage_le_of_transfer _ _ _ c.evaluatorLen OT W₂ S₂
-    (transferQueries n c x) (fun r_coins => transferDistinguisher n c (S₂ n) {0} x r_coins (D n))
-    n
-    (semiHonestAdvantage_composedProtocol_garbler_le_transfer
-      hproj hcorrect hn c (OT n) (W₂ n) (S₂ n) x (D n))
+  refine ENNReal.coe_le_coe.mp
+    ((semiHonestAdvantage_composedProtocol_garbler_le_transfer
+      hproj hcorrect hn c (OT n) (W₂ n) (S₂ n) x (D n)).trans ?_)
+  exact transfer_tsum_le _ c.evaluatorLen OT W₂ {0} S₂
+    (transferQueries n c x) (fun r_coins => transferDistinguisher n c (S₂ n) {0} x r_coins
+      (D n)) n
     (fun r_coins => hot n (mapResOT n res) r_coins _ hn (hwithinOT n res r_coins D hn hD))
 
 /-- Concrete `prv.sim` distinguishing game (`b = false` simulated, `b = true` real) for a garbling
@@ -335,7 +309,7 @@ theorem composedProtocol_evaluator_indistinguishable_of_transfer
     hgarble hot hwithinG hwithinOT).indistinguishable PolyResource
     (fun D hD =>
       let ⟨r, hr, hw⟩ := hsched D hD
-      ⟨r, hr, hw.mp (Filter.eventually_atTop.mpr ⟨1, fun _ hn h => ⟨hn, h⟩⟩)⟩)
+      ⟨r, hr, (Filter.eventually_gt_atTop 0).and hw⟩)
     fun r hr => (hnegG r hr).add (hnegOT r hr)
 
 end Composition
