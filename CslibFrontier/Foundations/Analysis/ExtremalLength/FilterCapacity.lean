@@ -8,11 +8,10 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificate
-public import Mathlib.Algebra.Polynomial.Expand
-public import Mathlib.Algebra.Polynomial.Reverse
-public import Mathlib.Analysis.RCLike.Lemmas
+import Mathlib.Algebra.Polynomial.Expand
+import Mathlib.Analysis.Polynomial.Basic
+import Mathlib.Analysis.RCLike.Lemmas
 import Mathlib.RingTheory.Polynomial.Content
-import Mathlib.Topology.Algebra.Polynomial
 
 /-!
 # From a filter specification to two-slit capacities
@@ -21,8 +20,8 @@ A real-rational transfer function `H = P / Q` meets a two-band **gain specificat
 squared gain `G(ω) = |P(i ω)|² / |Q(i ω)|²` satisfies `c / L ≤ G ≤ c` on the passband `[0, ω_p]`
 and `G ≤ c / M` on the stopband `[ω_s, ∞)`, for a reference level `c > 0`, a passband ratio
 `L = 1 + ε²` and a stopband ratio `M = A²` (`Complex.MeetsGainSpec`). The reference level is
-explicit, so the same statement covers specifications read relative to the passband maximum and
-relative to the DC gain.
+explicit and must bound the gain throughout the passband. The DC gain can serve as the
+reference when it bounds the gain on that band.
 
 **The reduction** (`Complex.twoSlitCap_le_mul_of_meetsGainSpec`, Lemma 1 of the proof of #10482,
 milestone 6). In the variable `x = (ω / ω_s) ²`, the function `u = (c / G - 1) / (M - 1)` is a
@@ -36,7 +35,7 @@ pull-back lemma `Complex.condenserCap_le_mul_of_rational` gives
 Landen certificate (`Complex.not_twoSlitCap_le_mul`): if the Boolean check `filterCertOk` holds for
 rational band edges, a rational upper bound `e2 ≥ L - 1` and a rational lower bound `a2 ≤ M`, then
 every `P / Q` meeting the specification has `max (deg P) (deg Q) > d`. The check is decidable by
-the kernel, so a minimum-order claim for a concrete specification costs one `decide` call.
+the kernel, so one `decide` call can rule out degrees at most `d` for a concrete specification.
 
 ## Main definitions
 
@@ -56,9 +55,10 @@ the kernel, so a minimum-order claim for a concrete specification costs one `dec
 
 ## Implementation notes
 
-The reduction follows Lemma 1 of the proof recorded for #10482, milestone 6. The capacity is the
-condenser capacity of `Complex.condenserCap`, a variant of [Dubinin2014], §1.2, p. 6, over
-arbitrary sets; the reduction itself is proved here.
+The comparison composes the mapping of Lemma 1 in the [filter-order note][filter-order-note]
+with the existing capacity pull-back. The note also explains how to adjust the reference and
+ratios for a two-sided tolerance about DC. `Complex.condenserCap` is a variant of [Dubinin2014],
+§1.2, p. 6, over arbitrary sets.
 
 `|P(i ω)|²` is a polynomial in `ω ²` because `P` has real coefficients: `P(s) P(-s)` is even, so it
 is `R(s ²)` for `R = contract 2 (P(X) P(-X))`, and `|P(i ω)|² = P(i ω) P(-i ω) = R(-ω ²)`.
@@ -71,9 +71,11 @@ with `u` on both plates.
 
 `Q(i ω) ≠ 0` on both bands is part of the specification: with Lean's `x / 0 = 0`, a pole of `H` in
 the stopband would otherwise read as `G = 0` and satisfy the stopband bound.
+
+[filter-order-note]: https://github.com/cslib-community/cslib-frontier/issues/10482#issuecomment-7417730451
 -/
 
-@[expose] public section
+public section
 
 open Set Filter Topology Polynomial
 open scoped ENNReal ComplexConjugate
@@ -82,14 +84,7 @@ namespace Polynomial
 
 private theorem coeff_comp_neg_X {R : Type*} [CommRing R] (p : R[X]) (n : ℕ) :
     (p.comp (-X)).coeff n = (-1) ^ n * p.coeff n := by
-  induction p using Polynomial.induction_on' with
-  | add p q hp hq => simp [add_comp, hp, hq, mul_add]
-  | monomial k a =>
-    rw [monomial_comp, neg_pow, ← mul_assoc, show (-1 : R[X]) ^ k = C ((-1) ^ k) by simp,
-      ← C_mul, coeff_C_mul_X_pow]
-    rcases eq_or_ne n k with rfl | h
-    · simp [mul_comm]
-    · simp [h, coeff_monomial]
+  rw [← neg_one_mul, ← C_1, ← C_neg, comp_C_mul_X_coeff, mul_comm]
 
 /-- `P(X) P(-X)` is even, so it is the expansion of its contraction by `2`. -/
 private theorem expand_contract_mul_comp_neg_X (P : ℝ[X]) :
@@ -139,89 +134,47 @@ theorem eval_magSq (P : ℝ[X]) (ω : ℝ) :
     _ = _ := by rw [Complex.mul_conj, Complex.normSq_eq_norm_sq]
 
 /-- The **squared gain** `‖P (i ω)‖ ^ 2 / ‖Q (i ω)‖ ^ 2` of the real-rational transfer function
-`P / Q` at the angular frequency `ω`. -/
-noncomputable def gainSq (P Q : ℝ[X]) (ω : ℝ) : ℝ :=
+`P / Q` at the angular frequency `ω`. Lean division gives zero at a denominator root. -/
+@[expose] noncomputable def gainSq (P Q : ℝ[X]) (ω : ℝ) : ℝ :=
   ‖aeval ((ω : ℂ) * Complex.I) P‖ ^ 2 / ‖aeval ((ω : ℂ) * Complex.I) Q‖ ^ 2
 
-private theorem eventually_cocompact_eval_ne_zero {q : ℂ[X]} (hq : q ≠ 0) :
-    ∀ᶠ z in cocompact ℂ, q.eval z ≠ 0 ∧ z ≠ 0 := by
-  refine mem_cocompact.mpr ⟨insert 0 (q.roots.toFinset : Set ℂ),
-    (q.roots.toFinset.finite_toSet.insert 0).isCompact, fun z hz => ?_⟩
-  simp only [mem_compl_iff, mem_insert_iff, Finset.mem_coe, Multiset.mem_toFinset,
-    mem_roots hq, IsRoot.def, not_or] at hz
-  exact ⟨hz.2, hz.1⟩
-
-/-- `p z = (reflect n p) (1 / z) * z ^ n` for `z ≠ 0`. -/
-private theorem eval_eq_eval_reflect_inv_mul {p : ℂ[X]} {n : ℕ} (hp : p.natDegree ≤ n) {z : ℂ}
-    (hz : z ≠ 0) : p.eval z = (reflect n p).eval z⁻¹ * z ^ n := by
-  have := invertibleOfNonzero hz
-  rw [← invOf_eq_inv]
-  exact (eval₂_reflect_mul_pow (RingHom.id ℂ) z n p hp).symm
-
-/-- If `q ≠ 0` and the leading coefficient of `q` in degree `n = max (deg p) (deg q)` vanishes,
-then that of `p` does not. -/
-private theorem eval_reflect_ne_zero {p q : ℂ[X]} (hq : q ≠ 0)
-    (h0 : (reflect (max p.natDegree q.natDegree) q).eval 0 = 0) :
-    (reflect (max p.natDegree q.natDegree) p).eval 0 ≠ 0 := by
-  rw [← coeff_zero_eq_eval_zero, coeff_reflect, revAt_le (Nat.zero_le _), Nat.sub_zero] at h0 ⊢
-  intro hp
-  have hqn : q.natDegree ≠ max p.natDegree q.natDegree := fun he => by
-    rw [← he] at h0
-    exact hq (leadingCoeff_eq_zero.mp h0)
-  have hpn : p.natDegree = max p.natDegree q.natDegree := by omega
-  rw [← hpn] at hp
-  have := leadingCoeff_eq_zero.mp hp
-  subst this
-  simp at hqn
-
+open Bornology in
 /-- **A rational function at `∞`.** If `q ≠ 0` and `p x / q x` lies in the closed set `F` for all
 large reals `x` off the zeros of `q`, then `p z / q z` tends to `F` or to `∞` as `z → ∞` in `ℂ`.
-This is the hypothesis at `∞` of the pull-back lemma `Complex.condenserCap_le_mul_of_rational`.
-With `n = max (deg p) (deg q)`, `p z / q z = P₁ (1 / z) / Q₁ (1 / z)` for the reflected
-polynomials `P₁ = reflect n p` and `Q₁ = reflect n q`: if `Q₁ 0 ≠ 0` the limit is finite and,
-being a limit along the reals, lies in `F`; otherwise `P₁ 0 ≠ 0` and the limit is `∞`. -/
+A higher-degree numerator gives divergence. In the other cases the limit is finite, and the
+restriction to the positive real axis puts it in `F`. -/
 theorem tendsto_eval_div_cocompact {p q : ℂ[X]} (hq : q ≠ 0) {F : Set ℂ} (hF : IsClosed F)
     (h : ∀ᶠ x : ℝ in atTop, q.eval (x : ℂ) ≠ 0 → p.eval (x : ℂ) / q.eval (x : ℂ) ∈ F) :
     Tendsto (fun z => p.eval z / q.eval z) (cocompact ℂ) (𝓝ˢ F ⊔ cocompact ℂ) := by
-  set n := max p.natDegree q.natDegree
-  have hq' := eventually_cocompact_eval_ne_zero hq
-  have hinv : Tendsto (fun z : ℂ => z⁻¹) (cocompact ℂ) (𝓝 0) := by
-    rw [← Metric.cobounded_eq_cocompact]
-    exact tendsto_inv₀_cobounded
-  have heq : (fun z => (reflect n p).eval z⁻¹ / (reflect n q).eval z⁻¹) =ᶠ[cocompact ℂ]
-      fun z => p.eval z / q.eval z := by
-    filter_upwards [hq'] with z hz
-    rw [eval_eq_eval_reflect_inv_mul (le_max_left _ _) hz.2,
-      eval_eq_eval_reflect_inv_mul (le_max_right _ _) hz.2,
-      mul_div_mul_right _ _ (pow_ne_zero _ hz.2)]
-  by_cases h0 : (reflect n q).eval 0 = 0
-  · -- the limit is `∞`
-    refine (tendsto_norm_atTop_iff_cobounded.mp ?_).mono_right
-      (Metric.cobounded_eq_cocompact.le.trans le_sup_right)
-    have hnum : Tendsto (fun z : ℂ => ‖(reflect n p).eval z⁻¹‖) (cocompact ℂ)
-        (𝓝 ‖(reflect n p).eval 0‖) :=
-      (((reflect n p).continuous.tendsto 0).comp hinv).norm
-    have hden : Tendsto (fun z : ℂ => ‖(reflect n q).eval z⁻¹‖) (cocompact ℂ) (𝓝[>] 0) := by
-      refine tendsto_nhdsWithin_iff.mpr ⟨?_, ?_⟩
-      · simpa [h0] using (((reflect n q).continuous.tendsto 0).comp hinv).norm
-      · filter_upwards [hq'] with z hz
-        refine norm_pos_iff.mpr fun h' => hz.1 ?_
-        rw [eval_eq_eval_reflect_inv_mul (le_max_right _ _) hz.2, h', zero_mul]
-    refine (hnum.pos_mul_atTop (norm_pos_iff.mpr (eval_reflect_ne_zero hq h0))
-      hden.inv_tendsto_nhdsGT_zero).congr' ?_
-    filter_upwards [heq] with z hz
-    rw [← hz, norm_div, div_eq_mul_inv, Pi.inv_apply]
-  · -- the limit is finite, and lies in `F`
-    set L := (reflect n p).eval 0 / (reflect n q).eval 0
-    have hlim : Tendsto (fun z => p.eval z / q.eval z) (cocompact ℂ) (𝓝 L) :=
-      ((((reflect n p).continuous.tendsto 0).div ((reflect n q).continuous.tendsto 0)
-        h0).comp hinv).congr' heq
+  have finiteLimit (L : ℂ) (hlim : Tendsto (fun z => p.eval z / q.eval z) (cobounded ℂ) (𝓝 L)) :
+      Tendsto (fun z => p.eval z / q.eval z) (cocompact ℂ) (𝓝ˢ F ⊔ cocompact ℂ) := by
+    rw [Metric.cobounded_eq_cocompact] at hlim
     have hreal : Tendsto (fun x : ℝ => (x : ℂ)) atTop (cocompact ℂ) := by
       rw [← Metric.cobounded_eq_cocompact, ← tendsto_norm_atTop_iff_cobounded]
       simpa [Complex.norm_real] using tendsto_abs_atTop_atTop
-    have hL : L ∈ F := hF.mem_of_tendsto (hlim.comp hreal) (by
-      filter_upwards [h, hreal.eventually hq'] with x hx hx' using hx hx'.1)
+    have hq' := (eventually_eval_ne_zero_cofinite hq).filter_mono
+      (cocompact_le_cofinite (X := ℂ))
+    have hL := hF.mem_of_tendsto (hlim.comp hreal) (by
+      filter_upwards [h, hreal.eventually hq'] with x hx hx' using hx hx')
     exact hlim.mono_right ((nhds_le_nhdsSet hL).trans le_sup_left)
+  rcases lt_trichotomy p.degree q.degree with hlt | heq | hgt
+  · exact finiteLimit 0 (isLittleO_cobounded_of_degree_lt hlt).tendsto_div_nhds_zero
+  · apply finiteLimit (p.leadingCoeff / q.leadingCoeff)
+    have hn := le_antisymm (natDegree_le_natDegree heq.le) (natDegree_le_natDegree heq.ge)
+    refine (isEquivalent_cobounded_leading_monomial.div
+      isEquivalent_cobounded_leading_monomial).symm.tendsto_nhds ?_
+    refine tendsto_const_nhds.congr' ?_
+    filter_upwards [le_cofinite_iff_eventually_ne.mp (le_cofinite (α := ℂ)) 0] with z hz
+    rw [Pi.div_apply, hn, mul_div_mul_right _ _ (pow_ne_zero _ hz)]
+  · have hp := ne_zero_of_degree_gt hgt
+    have hdiv := (isLittleO_cobounded_of_degree_lt hgt).tendsto_div_nhds_zero
+    have hq' := (eventually_eval_ne_zero_cofinite hq).filter_mono (le_cofinite (α := ℂ))
+    have hp' := (eventually_eval_ne_zero_cofinite hp).filter_mono (le_cofinite (α := ℂ))
+    have hzero : Tendsto (fun z => q.eval z / p.eval z) (cobounded ℂ) (𝓝[≠] 0) :=
+      tendsto_nhdsWithin_iff.mpr ⟨hdiv, hq'.mp (hp'.mono fun z hpz hqz => div_ne_zero hqz hpz)⟩
+    have hinv := tendsto_inv₀_nhdsNE_zero.comp hzero
+    simp only [Function.comp_def, inv_div, Metric.cobounded_eq_cocompact] at hinv
+    exact hinv.mono_right le_sup_right
 
 end Polynomial
 
@@ -245,12 +198,11 @@ private theorem exists_reduced {N D : ℝ[X]} (hD : D ≠ 0) :
     fun R x => by rw [eval_map]; exact eval₂_at_apply ofRealHom x
   refine ⟨Nc / g, Dc / g, right_div_gcd_ne_zero hDc,
     (natDegree_le_natDegree (degree_div_le _ _)).trans natDegree_map_le,
-    (natDegree_le_natDegree (degree_div_le _ _)).trans natDegree_map_le, fun z hq hp => ?_,
+    (natDegree_le_natDegree (degree_div_le _ _)).trans natDegree_map_le, fun z hq => ?_,
     fun x hx => ?_⟩
-  · obtain ⟨a, b, hab⟩ := isCoprime_div_gcd_div_gcd (p := Nc) hDc
-    have := congrArg (eval z) hab
-    change eval z (a * (Nc / g) + b * (Dc / g)) = eval z 1 at this
-    simp [hp, hq] at this
+  · have hz : aeval z (Nc / g) ≠ 0 ∨ aeval z (Dc / g) ≠ 0 :=
+      aeval_ne_zero_of_isCoprime (isCoprime_div_gcd_div_gcd (p := Nc) hDc) z
+    simpa [aeval_def, hq] using hz
   · have hNx : Nc.eval (x : ℂ) = g.eval (x : ℂ) * (Nc / g).eval (x : ℂ) := by
       rw [← eval_mul, ← hNg]
     have hDx : Dc.eval (x : ℂ) = g.eval (x : ℂ) * (Dc / g).eval (x : ℂ) := by
@@ -425,7 +377,7 @@ theorem twoSlitCap_le_mul_of_meetsGainSpec {P Q : ℝ[X]} {wp ws L M c : ℝ} {d
 `e2` on the passband ratio minus one and a rational lower bound `a2` on the stopband ratio, it
 checks `0 ≤ wp`, `0 < ws`, `0 ≤ e2 < a2 - 1`, and the Landen certificate refuting
 `twoSlitCap ((wp / ws) ^ 2) ≤ d * twoSlitCap (e2 / (a2 - 1))`. -/
-def filterCertOk (wp ws e2 a2 : ℚ) (d : ℕ) (cert : LandenCert) : Bool :=
+@[expose] def filterCertOk (wp ws e2 a2 : ℚ) (d : ℕ) (cert : LandenCert) : Bool :=
   decide (0 ≤ wp) && decide (0 < ws) && decide (0 ≤ e2) && decide (e2 < a2 - 1) &&
     landenCertOk ((wp / ws) ^ 2) (e2 / (a2 - 1)) d cert
 
