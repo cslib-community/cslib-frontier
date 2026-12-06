@@ -11267,6 +11267,7 @@ public import CslibFrontier.Probability.PMF.MultiplyHigh
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Sort.Words
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption
 public import CslibFrontier.Computability.PCP.Encoded.CloudRotation
+public import CslibFrontier.Computability.Complexity.Problems.StatisticalDifference.HierarchyCollapse
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 public import CslibFrontier.Computability.Communication.Discrepancy.Transport
