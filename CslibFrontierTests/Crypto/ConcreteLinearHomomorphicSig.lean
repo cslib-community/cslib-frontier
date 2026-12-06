@@ -1,27 +1,26 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Concrete
-public import Mathlib.Data.Fin.VecNotation
+import CslibFrontier.Crypto.Computational.LinearHomomorphicSig.Concrete
+import Mathlib.Data.Fin.VecNotation
 import Mathlib.LinearAlgebra.StdBasis
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Tests for concrete LinearHomomorphicSig games
+# Tests for concrete algebraic LinearHomomorphicSig games
 
-Non-trivial finite instantiations (`ZMod 7`, `d = 2, m = 1`) verifying `0`-error homomorphic
-closure (`lhsClosure_succWithin`), cross-identity rejection (`lhsCrossId_succWithin`), out-of-span
-combine separation (`lhsOutOfSpanCombine_succWithin`), and exact `= 1` linear-combination,
-zero-key, colliding-identity, and degenerate-pairing breaks.
+Non-trivial finite instantiations (`ZMod 7` 1D colliding-`H`/zero-key/degenerate-pairing/`hashVec`-
+collision boundaries, `Fin 2 ⊕ Fin 1 → ZMod 7` linearly-independent combine separation, and
+composite `ZMod 6` zero-divisor cross-subspace break) with zero exported test definitions.
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteLinearHomomorphicSig
 
@@ -34,37 +33,74 @@ private theorem prime7 : Nat.Prime 7 := by norm_num
 
 local instance : Fact (Nat.Prime 7) := ⟨prime7⟩
 
-/-- Sample `ZMod 7` BFKW09 parameters (`d = 2, m = 1`). -/
-@[expose] noncomputable def lhsParams7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 1 ℕ where
+private def lhsParams7 : Params (ZMod 7) (ZMod 7) (ZMod 7) 7 2 1 ℕ where
   g := ![1, 3]
   g₂ := 2
   pair := LinearMap.lsmul (ZMod 7) (ZMod 7)
-  H := fun id _ => ((id + 1 : ℕ) : ZMod 7)
+  H id _ := ((id + 1 : ℕ) : ZMod 7)
 
-/-- `ZMod 7` linearly homomorphic signature setup. -/
-noncomputable abbrev lhsSetup7 : LinearHomomorphicSig.Setup 7 2 1 ℕ where
+private abbrev lhsSetup7 : LinearHomomorphicSig.Setup 7 2 1 ℕ where
   G₁ := ZMod 7
   G₂ := ZMod 7
   GT := ZMod 7
   params := lhsParams7
 
-private theorem lhsSetup7_hnd :
-    ∀ a : lhsSetup7.G₁, lhsSetup7.params.pair a lhsSetup7.params.g₂ = 0 → a = 0 := fun a ha => by
-  simp only [lhsSetup7, lhsParams7, LinearMap.lsmul_apply, smul_eq_mul] at ha
-  have h2 : (2 : ZMod 7) ≠ 0 := by decide
-  exact (mul_eq_zero.mp ha).resolve_right h2
+private def lhsVecParams7 :
+    Params (Fin 2 ⊕ Fin 1 → ZMod 7) (ZMod 7) (Fin 2 ⊕ Fin 1 → ZMod 7) 7 2 1 ℕ where
+  g i := Pi.single (.inl i) 1
+  g₂ := 3
+  pair := (LinearMap.lsmul (ZMod 7) (Fin 2 ⊕ Fin 1 → ZMod 7)).flip
+  H _ j := Pi.single (.inr j) 1
 
-/-- Nontrivial `ZMod 7` setup with degenerate pairing (`g₂ = 0`). -/
-noncomputable abbrev lhsDegenerateSetup7 : LinearHomomorphicSig.Setup 7 2 1 ℕ where
+private abbrev lhsVecSetup7 : LinearHomomorphicSig.Setup 7 2 1 ℕ where
+  G₁ := Fin 2 ⊕ Fin 1 → ZMod 7
+  G₂ := ZMod 7
+  GT := Fin 2 ⊕ Fin 1 → ZMod 7
+  params := lhsVecParams7
+
+private theorem lhsVecSetup7_hnd :
+    ∀ a : lhsVecSetup7.G₁, lhsVecSetup7.params.pair a lhsVecSetup7.params.g₂ = 0 → a = 0 := by
+  intro a ha
+  ext x
+  have h3 : (3 : ZMod 7) ≠ 0 := by decide
+  have hx : (3 : ZMod 7) * a x = 0 := by
+    have h0 := congrFun ha x
+    simp only [lhsVecSetup7, lhsVecParams7, LinearMap.flip_apply, LinearMap.lsmul_apply,
+      Pi.smul_apply, smul_eq_mul] at h0
+    exact h0
+  exact (mul_eq_zero.mp hx).resolve_left h3
+
+private theorem lhsVecSetup7_hgh (id : ℕ) :
+    LinearIndependent (ZMod 7) (Sum.elim lhsVecSetup7.params.g (lhsVecSetup7.params.H id)) := by
+  have heq : Sum.elim lhsVecSetup7.params.g (lhsVecSetup7.params.H id) =
+      (Pi.basisFun (ZMod 7) (Fin 2 ⊕ Fin 1) : (Fin 2 ⊕ Fin 1) → _) := by
+    ext x y
+    simp only [Pi.basisFun_apply]
+    cases x <;> rfl
+  rw [heq]
+  exact (Pi.basisFun (ZMod 7) (Fin 2 ⊕ Fin 1)).linearIndependent
+
+private abbrev lhsDegenerateSetup7 : LinearHomomorphicSig.Setup 7 2 1 ℕ where
   G₁ := ZMod 7
   G₂ := ZMod 7
   GT := ZMod 7
   params := { lhsParams7 with g₂ := 0 }
 
-/-- One-dimensional payload basis spanning `ZMod 7 × {0}`. -/
-@[expose] def basis7 : Fin 1 → Fin 2 → ZMod 7 := fun _ => ![1, 0]
+private def lhsParams6 : Params (ZMod 6) (ZMod 6) (ZMod 6) 6 2 1 ℕ where
+  g := ![1, 2]
+  g₂ := 1
+  pair := LinearMap.lsmul (ZMod 6) (ZMod 6)
+  H id _ := if id = 1 then 0 else 3
 
-theorem vecOut7_not_mem_span :
+private abbrev lhsSetup6 : LinearHomomorphicSig.Setup 6 2 1 ℕ where
+  G₁ := ZMod 6
+  G₂ := ZMod 6
+  GT := ZMod 6
+  params := lhsParams6
+
+private def basis7 : Fin 1 → Fin 2 → ZMod 7 := fun _ => ![1, 0]
+
+private theorem vecOut7_not_mem_span :
     (![0, 1] : Fin 2 → ZMod 7) ∉ Submodule.span (ZMod 7) (Set.range basis7) := by
   intro hmem
   rw [Submodule.mem_span_range_iff_exists_fun] at hmem
@@ -74,86 +110,97 @@ theorem vecOut7_not_mem_span :
     Pi.smul_apply, smul_eq_mul, basis7, Matrix.cons_val_one, Matrix.cons_val_zero, mul_zero] at h1
   exact one_ne_zero h1.symm
 
-theorem lhsClosure7_zero
-    {Resource : Type} (Within : ℕ → Resource →
-      ClosureAdversary (fun _ => lhsSetup7) → Prop) :
+private theorem lhsClosure7_zero :
     Game.SuccWithin (lhsClosureGame (fun _ => lhsSetup7)
-      (fun _ => PMF.pure (3, 1, basis7))) Within (fun _ _ => 0) :=
-  lhsClosure_succWithin _ _ Within
+      (fun _ => PMF.pure ⟨3, 1, basis7⟩)) (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  lhsClosure_succWithin _ _ _
 
-theorem lhsCrossId7_zero
-    {Resource : Type} (Within : ℕ → Resource →
-      CrossIdAdversary (fun _ => lhsSetup7) → Prop) :
+private theorem lhsCrossId7_zero :
     Game.SuccWithin (lhsCrossIdGame (fun _ => lhsSetup7)
-      (fun _ => PMF.pure (3, 0, 1, ⟨![1, 2], ![1]⟩))) Within (fun _ _ => 0) :=
-  lhsCrossId_succWithin _ _ Within
+      (fun _ => PMF.pure ⟨3, 0, 1, ⟨![1, 2], ![1]⟩⟩))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  lhsCrossId_succWithin _ _ _
+    (fun _ inst hmem => by rw [PMF.mem_support_pure_iff] at hmem; subst hmem; decide)
+    (fun _ inst hmem => by rw [PMF.mem_support_pure_iff] at hmem; subst hmem; decide)
 
-theorem lhsZeroKey7_breaks :
-    ¬ Game.SuccWithin (lhsSubspaceForgeGame (fun _ => lhsSetup7)
-        (fun _ => PMF.pure (0, 1, basis7)))
-      (fun (_ : ℕ) (_ : Unit) A => A = lhsZeroSigAttacker (fun _ => lhsSetup7)
-        (fun _ => ⟨![0, 1], ![1]⟩))
+private theorem lhsOutOfSpanCombine7_zero :
+    Game.SuccWithin (lhsOutOfSpanCombineGame (fun _ => lhsVecSetup7)
+      (fun _ => PMF.pure ⟨3, 1, basis7⟩))
+      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
+  lhsOutOfSpanCombine_succWithin _ (fun _ => lhsVecSetup7_hnd) _ _
+    (fun _ inst hmem => by rw [PMF.mem_support_pure_iff] at hmem; subst hmem; decide)
+    (fun _ inst hmem => by
+      rw [PMF.mem_support_pure_iff] at hmem; subst hmem; exact lhsVecSetup7_hgh 1)
+
+private theorem lhsOutOfSpan1D7_collides_breaks :
+    ¬ Game.SuccWithin (lhsOutOfSpanCombineGame (fun _ => lhsSetup7)
+        (fun _ => PMF.pure ⟨3, 1, basis7⟩))
+      (fun (_ : ℕ) (_ : Unit) A => A = lhsOutOfSpanCollisionAttacker (fun _ => lhsSetup7)
+        (fun _ => ⟨![0, 1], ![0]⟩) (fun _ => ![1]))
       (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_lhsSubspaceForge_zeroKey_succWithin_of_admits (fun _ => lhsSetup7)
-    (fun _ => PMF.pure (0, 1, basis7)) (fun _ => ⟨![0, 1], ![1]⟩)
-    (fun (_ : ℕ) (_ : Unit) A => A = lhsZeroSigAttacker (fun _ => lhsSetup7)
-      (fun _ => ⟨![0, 1], ![1]⟩))
-    (n := 0) (r := ())
-    (fun _ hmem => by rw [PMF.mem_support_pure_iff] at hmem; subst hmem; rfl)
-    (fun _ hmem => by
+  not_lhsOutOfSpanCombine_collision_succWithin_of_admits (fun _ => lhsSetup7)
+    (fun _ => PMF.pure ⟨3, 1, basis7⟩) (fun _ => ⟨![0, 1], ![0]⟩) (fun _ => ![1])
+    _ (n := 0) (r := ())
+    (fun inst hmem => by
+      rw [PMF.mem_support_pure_iff] at hmem; subst hmem
+      dsimp only [hashVec, combineVec, lhsSetup7, lhsParams7]
+      decide)
+    (fun inst hmem => by
       rw [PMF.mem_support_pure_iff] at hmem; subst hmem; exact vecOut7_not_mem_span)
     rfl (by norm_num)
 
-theorem lhsOutOfSpanCombine7_zero
-    {Resource : Type} (Within : ℕ → Resource →
-      OutOfSpanCombineAdversary (fun _ => lhsSetup7) → Prop) :
-    Game.SuccWithin (lhsOutOfSpanCombineGame (fun _ => lhsSetup7)
-      (fun _ => PMF.pure (3, 1, basis7))) Within (fun _ _ => 0) :=
-  lhsOutOfSpanCombine_succWithin _ (fun _ => lhsSetup7_hnd) _ Within
-
-theorem lhsBasisFreshForge7_breaks :
-    ¬ Game.SuccWithin (lhsBasisFreshForgeGame (fun _ => lhsSetup7)
-        (fun _ => PMF.pure (3, 1, basis7)))
-      (fun (_ : ℕ) (_ : Unit) A => A = lhsLinearCombAttacker (fun _ => lhsSetup7)
-        (fun _ => ![2]))
-      (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_lhsBasisFreshForge_succWithin_of_admits (fun _ => lhsSetup7)
-    (fun _ => PMF.pure (3, 1, basis7)) (fun _ => ![2])
-    (fun (_ : ℕ) (_ : Unit) A => A = lhsLinearCombAttacker (fun _ => lhsSetup7)
-      (fun _ => ![2]))
-    (n := 0) (r := ())
-    (fun _ => by decide +revert)
-    rfl (by norm_num)
-
-theorem lhsWrongId7_breaks :
-    ¬ Game.SuccWithin (lhsCrossIdUncheckedGame (fun _ => lhsSetup7)
-        (fun _ => PMF.pure (3, 0, 7, ⟨![1, 2], ![1]⟩)))
-      (fun (_ : ℕ) (_ : Unit) A => A = lhsWrongIdAttacker (fun _ => lhsSetup7))
-      (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine not_lhsCrossIdUnchecked_succWithin_of_admits (fun _ => lhsSetup7)
-    (fun _ => PMF.pure (3, 0, 7, ⟨![1, 2], ![1]⟩))
-    (fun (_ : ℕ) (_ : Unit) A => A = lhsWrongIdAttacker (fun _ => lhsSetup7))
-    (n := 0) (r := ()) ?_ rfl (by norm_num)
-  intro inst hmem
-  rw [PMF.mem_support_pure_iff] at hmem
-  subst hmem
-  dsimp only
-  decide
-
-theorem lhsDegeneratePair7_breaks :
-    ¬ Game.SuccWithin (lhsSubspaceForgeGame (fun _ => lhsDegenerateSetup7)
-        (fun _ => PMF.pure (3, 1, basis7)))
-      (fun (_ : ℕ) (_ : Unit) A => A = lhsZeroSigAttacker (fun _ => lhsDegenerateSetup7)
+private theorem lhsOutOfSpanZeroKey7_breaks :
+    ¬ Game.SuccWithin (lhsOutOfSpanCombineGame (fun _ => lhsSetup7)
+        (fun _ => PMF.pure ⟨0, 1, basis7⟩))
+      (fun (_ : ℕ) (_ : Unit) A => A = lhsOutOfSpanZeroAttacker (fun _ => lhsSetup7)
         (fun _ => ⟨![0, 1], ![1]⟩))
       (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_lhsSubspaceForge_degeneratePair_succWithin_of_admits (fun _ => lhsDegenerateSetup7)
-    (fun _ => PMF.pure (3, 1, basis7)) (fun _ => ⟨![0, 1], ![1]⟩)
-    (fun (_ : ℕ) (_ : Unit) A => A = lhsZeroSigAttacker (fun _ => lhsDegenerateSetup7)
-      (fun _ => ⟨![0, 1], ![1]⟩))
-    (n := 0) (r := ())
-    (fun a => by simp [lhsDegenerateSetup7, lhsParams7])
-    (fun _ hmem => by
+  not_lhsOutOfSpanCombine_annihilated_succWithin_of_admits (fun _ => lhsSetup7)
+    (fun _ => PMF.pure ⟨0, 1, basis7⟩) (fun _ => ⟨![0, 1], ![1]⟩)
+    _ (n := 0) (r := ())
+    (fun inst hmem => by rw [PMF.mem_support_pure_iff] at hmem; subst hmem; decide)
+    (fun inst hmem => by
       rw [PMF.mem_support_pure_iff] at hmem; subst hmem; exact vecOut7_not_mem_span)
+    rfl (by norm_num)
+
+private theorem lhsOutOfSpanDegeneratePair7_breaks :
+    ¬ Game.SuccWithin (lhsOutOfSpanCombineGame (fun _ => lhsDegenerateSetup7)
+        (fun _ => PMF.pure ⟨3, 1, basis7⟩))
+      (fun (_ : ℕ) (_ : Unit) A => A = lhsOutOfSpanZeroAttacker (fun _ => lhsDegenerateSetup7)
+        (fun _ => ⟨![0, 1], ![1]⟩))
+      (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  not_lhsOutOfSpanCombine_annihilated_succWithin_of_admits (fun _ => lhsDegenerateSetup7)
+    (fun _ => PMF.pure ⟨3, 1, basis7⟩) (fun _ => ⟨![0, 1], ![1]⟩)
+    _ (n := 0) (r := ())
+    (fun inst hmem => by
+      rw [PMF.mem_support_pure_iff] at hmem; subst hmem
+      dsimp only [lhsDegenerateSetup7, lhsParams7]
+      rw [LinearMap.map_zero, smul_zero])
+    (fun inst hmem => by
+      rw [PMF.mem_support_pure_iff] at hmem; subst hmem; exact vecOut7_not_mem_span)
+    rfl (by norm_num)
+
+private theorem lhsCrossId7_collides_breaks :
+    ¬ Game.SuccWithin (lhsCrossIdGame (fun _ => lhsSetup7)
+        (fun _ => PMF.pure ⟨3, 0, 7, ⟨![1, 2], ![1]⟩⟩))
+      (fun (_ : ℕ) (_ : Unit) A => ∀ n pk id₁ id₂ tv σ,
+        A n pk id₁ id₂ tv σ = pure σ)
+      (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  not_lhsCrossId_succWithin_of_admits (fun _ => lhsSetup7)
+    (fun _ => PMF.pure ⟨3, 0, 7, ⟨![1, 2], ![1]⟩⟩)
+    _ (n := 0) (r := ())
+    (fun inst hmem => by rw [PMF.mem_support_pure_iff] at hmem; subst hmem; decide)
+    (fun _ _ _ _ _ _ => rfl) (by norm_num)
+
+private theorem lhsCrossId6_zeroDiv_breaks :
+    ¬ Game.SuccWithin (lhsCrossIdGame (fun _ => lhsSetup6)
+        (fun _ => PMF.pure ⟨2, 1, 2, ⟨![1, 1], ![1]⟩⟩))
+      (fun (_ : ℕ) (_ : Unit) A => A = lhsWrongIdAttacker (fun _ => lhsSetup6))
+      (fun _ _ => (1 / 2 : ℝ≥0)) :=
+  not_lhsCrossId_succWithin_of_admits (fun _ => lhsSetup6)
+    (fun _ => PMF.pure ⟨2, 1, 2, ⟨![1, 1], ![1]⟩⟩)
+    _ (n := 0) (r := ())
+    (fun inst hmem => by rw [PMF.mem_support_pure_iff] at hmem; subst hmem; decide)
     rfl (by norm_num)
 
 end CslibFrontierTests.Crypto.ConcreteLinearHomomorphicSig
