@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Probability.ProbabilityMassFunction.Constructions
 public import Mathlib.Basic.ENNReal.Basic
+import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 import CslibFrontier.Probability.Option
+import CslibFrontier.Probability.PMF.SupportTsum
 import Mathlib.Tactic.Ring
 
 /-!
@@ -25,7 +27,7 @@ pieces with reactive re-seeding on rare bad seeds and proactive rebuilds at the 
 * `Cslib.DataStructure.EpochModel`: seed law, density slack, epoch capacity, and invariants.
 * `Cslib.DataStructure.epochUpdateCharge`: amortized update charge `2 * F + 3 * R`.
 * `Cslib.DataStructure.EpochModel.EpochPiece`: sub-probability piece with phantom credit.
-* `Cslib.DataStructure.EpochModel.EpochEnsemble`: countable ensemble decomposing a distribution.
+* `Cslib.DataStructure.EpochModel.EpochEnsemble`: indexed ensemble decomposing a distribution.
 * `Cslib.DataStructure.EpochAdvance`: single-step amortized obligation along an execution relation.
 
 ## Main results
@@ -70,12 +72,6 @@ structure EpochModel (State : Type u) (Machine : Type w) (Seed : Type s) (Epoch 
 /-- Amortized update charge `2 * F + 3 * R` for fast cost `F` and per-epoch rebuild rate `R`. -/
 @[expose] noncomputable def epochUpdateCharge (F R : ℝ≥0∞) : ℝ≥0∞ := 2 * F + 3 * R
 
-private theorem tsum_punit_ennreal (f : PUnit.{w + 1} → ℝ≥0∞) :
-    (∑' i, f i) = f PUnit.unit :=
-  tsum_eq_single PUnit.unit fun i hi => by
-    cases i
-    exact absurd rfl hi
-
 section Model
 variable {State : Type u} {Machine : Type w} {Seed : Type s} {Epoch : Type e}
 
@@ -116,7 +112,7 @@ variable {M} {st st' : State}
     P.phantom * (((M.epochCap - M.epochLen P.epoch : ℕ) : ℝ≥0∞) * (2 * (F + R)))
 
 /-- Zero-mass piece at epoch `ep`. -/
-@[expose] noncomputable def zero (M : EpochModel State Machine Seed Epoch) (st : State) (ep : Epoch)
+private noncomputable def zero (M : EpochModel State Machine Seed Epoch) (st : State) (ep : Epoch)
     (hle : M.epochLen ep ≤ M.epochCap) : M.EpochPiece st where
   mass := fun _ => 0
   phantom := 0
@@ -126,16 +122,16 @@ variable {M} {st st' : State}
   seed_le := fun _ => by simp
 
 /-- The total mass of `zero` is `0`. -/
-@[simp] theorem totalMass_zero {ep hle} : (zero M st ep hle).totalMass = 0 := by
+private theorem totalMass_zero {ep hle} : (zero M st ep hle).totalMass = 0 := by
   simp only [totalMass, zero, tsum_zero]
 
 /-- The potential of `zero` is `0`. -/
-@[simp] theorem potential_zero {ep hle} (F R : ℝ≥0∞) : (zero M st ep hle).potential F R = 0 := by
+private theorem potential_zero {ep hle} (F R : ℝ≥0∞) : (zero M st ep hle).potential F R = 0 := by
   rw [potential, totalMass_zero]
   simp only [zero, zero_mul, add_zero]
 
 /-- Scaled fresh epoch-`0` piece backed by a seed-bounded distribution `μ`. -/
-@[expose] noncomputable def ofFreshPMF (M : EpochModel State Machine Seed Epoch) (st : State)
+private noncomputable def ofFreshPMF (M : EpochModel State Machine Seed Epoch) (st : State)
     (wMass : ℝ≥0∞) (μ : PMF Machine) (ep : Epoch) (hlen : M.epochLen ep = 0)
     (hseed : M.SeedBounded μ) (hinv : ∀ y ∈ μ.support, M.pieceInv ep st y) :
     M.EpochPiece st where
@@ -161,18 +157,13 @@ variable {M} {st st' : State}
     rw [hind, hmass]
     exact mul_le_mul_right (hseed θ) wMass
 
-/-- The total mass of `ofFreshPMF` equals the scalar weight `wMass`. -/
-@[simp] theorem totalMass_ofFreshPMF {wMass μ ep hlen hseed hinv} :
-    (ofFreshPMF M st wMass μ ep hlen hseed hinv).totalMass = wMass := by
-  simp only [totalMass, ofFreshPMF, ENNReal.tsum_mul_left, μ.tsum_coe, mul_one]
-
 /-- The potential of `ofFreshPMF` is `0`. -/
-@[simp] theorem potential_ofFreshPMF {wMass μ ep hlen hseed hinv} (F R : ℝ≥0∞) :
+private theorem potential_ofFreshPMF {wMass μ ep hlen hseed hinv} (F R : ℝ≥0∞) :
     (ofFreshPMF M st wMass μ ep hlen hseed hinv).potential F R = 0 := by
   simp only [potential, ofFreshPMF, hlen, CharP.cast_eq_zero, zero_mul, mul_zero, add_zero]
 
 /-- Push a sub-mass `subMass ≤ P.mass` forward along a seed-preserving kernel `μ`. -/
-@[expose] noncomputable def pushforward (P : M.EpochPiece st)
+private noncomputable def pushforward (P : M.EpochPiece st)
     (subMass : Machine → ℝ≥0∞) (phantom' : ℝ≥0∞) (μ : Machine → PMF Machine)
     (ep' : Epoch) (hlen' : M.epochLen ep' ≤ M.epochCap) (hle : ∀ x, subMass x ≤ P.mass x)
     (hcap : P.totalMass + P.phantom ≤ (∑' x, subMass x) + phantom')
@@ -231,7 +222,7 @@ variable {M} {st st' : State}
         mul_le_mul_left hcap (M.seedSlack * M.seedLaw θ)
 
 /-- The total mass of `pushforward` equals the total pushed-forward `subMass`. -/
-@[simp] theorem totalMass_pushforward {st' : State} {P : M.EpochPiece st}
+private theorem totalMass_pushforward {st' : State} {P : M.EpochPiece st}
     {subMass phantom' μ ep' hlen' hle hcap hker} :
     (P.pushforward (st' := st') subMass phantom' μ ep' hlen' hle hcap hker).totalMass =
       ∑' x, subMass x := by
@@ -360,14 +351,10 @@ private theorem fastStep_lyapunov_bound (L K : ℕ) (m₁ m₀ δ cost F R : ℝ
   have h34 : (D : ℝ≥0∞) * (2 * F + 3 * R) ≤ ((2 * K : ℕ) : ℝ≥0∞) * (F + 2 * R) := by
     calc
       (D : ℝ≥0∞) * (2 * F + 3 * R) ≤ (K : ℝ≥0∞) * (2 * F + 4 * R) := by
-        refine mul_le_mul' (Nat.cast_le.mpr hD_le) ?_
-        calc
-          2 * F + 3 * R ≤ 2 * F + (3 + 1) * R := by
-            refine add_le_add le_rfl (mul_le_mul_left ?_ R)
-            norm_num
-          _ = 2 * F + 4 * R := by ring
+        gcongr
+        norm_num
       _ = ((2 * K : ℕ) : ℝ≥0∞) * (F + 2 * R) := by
-        rw [Nat.cast_mul, Nat.cast_ofNat]
+        push_cast
         ring
   have hcap_bound : m₀ * ((D : ℝ≥0∞) * (2 * F + 3 * R)) ≤ (m₁ + m₀ + δ) * (F + 2 * R) := by
     calc
@@ -393,24 +380,6 @@ private theorem fastStep_lyapunov_bound (L K : ℕ) (m₁ m₀ δ cost F R : ℝ
       rw [hKL_eq, epochUpdateCharge, Nat.cast_add, Nat.cast_one]
       ring
 
-private theorem fastStep_mass_decomp (P : M.EpochPiece st) (μ : Machine → PMF Machine)
-    (fastSet : Set Machine) (pFast : M.EpochPiece st') (pReh : Machine → M.EpochPiece st')
-    (hpFast : ∀ y, pFast.mass y = ∑' x, Set.indicator fastSet P.mass x * μ x y)
-    (hpReh : ∀ x y, (pReh x).mass y = Set.indicator fastSetᶜ P.mass x * μ x y)
-    (y : Machine) :
-    (∑' x, P.mass x * μ x y) =
-      ∑' c : Option Machine, (Option.elim c pFast pReh).mass y := by
-  classical
-  rw [Cslib.Probability.tsum_option_eq (fun c => (Option.elim c pFast pReh).mass y)]
-  simp_rw [Option.elim_none, Option.elim_some, hpFast, hpReh]
-  rw [← tsum_add]
-  refine tsum_congr fun x => ?_
-  by_cases hx : x ∈ fastSet
-  · simp only [Set.indicator_of_mem hx, Set.indicator_of_notMem (Set.notMem_compl_iff.mpr hx),
-      zero_mul, add_zero]
-  · simp only [Set.indicator_of_notMem hx, Set.indicator_of_mem (Set.mem_compl hx), zero_mul,
-      zero_add]
-
 private theorem pieceStep_fast (P : M.EpochPiece st) (μ : Machine → PMF Machine)
     (T : Machine → ℝ≥0∞) (F R : ℝ≥0∞) (hlt : M.epochLen P.epoch < M.epochCap)
     (hstep : P.FastReactiveStep st' μ T F R) :
@@ -425,12 +394,7 @@ private theorem pieceStep_fast (P : M.EpochPiece st) (μ : Machine → PMF Machi
   have htot : P.totalMass = (∑' x, sub₁ x) + ∑' x, sub₀ x := by
     change (∑' x, P.mass x) = (∑' x, sub₁ x) + ∑' x, sub₀ x
     rw [← tsum_add]
-    refine tsum_congr fun x => ?_
-    by_cases hx : x ∈ fastSet
-    · simp only [sub₁, sub₀, Set.indicator_of_mem hx,
-        Set.indicator_of_notMem (Set.notMem_compl_iff.mpr hx), add_zero]
-    · simp only [sub₁, sub₀, Set.indicator_of_notMem hx, Set.indicator_of_mem (Set.mem_compl hx),
-        zero_add]
+    exact tsum_congr fun x => (Set.indicator_self_add_compl_apply fastSet P.mass x).symm
   have hlen_le : M.epochLen ep_fast ≤ M.epochCap := hlen ▸ hlt
   let pFast : M.EpochPiece st' :=
     P.pushforward sub₁ (P.phantom + ∑' x, sub₀ x) μ ep_fast hlen_le
@@ -446,15 +410,22 @@ private theorem pieceStep_fast (P : M.EpochPiece st) (μ : Machine → PMF Machi
         h.choose_spec.2.2
     else zero M st' ep_fast hlen_le
   refine ⟨Option Machine, fun c => Option.elim c pFast pReh, fun y => ?_, ?_⟩
-  · refine fastStep_mass_decomp P μ fastSet pFast pReh (fun _ => rfl) (fun x y => ?_) y
-    dsimp only [pReh]
-    split_ifs with hx
-    · simp only [ofFreshPMF, Set.indicator_of_mem (Set.mem_compl hx.2)]
-    · rw [not_and_or, not_not] at hx
-      rcases hx with hx0 | hfx
-      · simp only [zero, hx0, Set.indicator_apply, ite_self, zero_mul]
-      · simp only [zero, Set.indicator_of_notMem (Set.notMem_compl_iff.mpr (not_not.mp hfx)),
-          zero_mul]
+  · rw [Cslib.Probability.tsum_option_eq (fun c => (Option.elim c pFast pReh).mass y)]
+    simp_rw [Option.elim_none, Option.elim_some]
+    have hpReh : ∀ x, (pReh x).mass y = sub₀ x * μ x y := fun x => by
+      dsimp only [pReh, sub₀]
+      split_ifs with hx
+      · simp only [ofFreshPMF, Set.indicator_of_mem (Set.mem_compl hx.2)]
+      · rw [not_and_or, not_not] at hx
+        rcases hx with hx0 | hfx
+        · simp only [zero, hx0, Set.indicator_apply, ite_self, zero_mul]
+        · simp only [zero, Set.indicator_of_notMem (Set.notMem_compl_iff.mpr (not_not.mp hfx)),
+            zero_mul]
+    simp_rw [hpReh]
+    change (∑' x, P.mass x * μ x y) = (∑' x, sub₁ x * μ x y) + ∑' x, sub₀ x * μ x y
+    rw [← tsum_add]
+    exact tsum_congr fun x => by
+      rw [← add_mul, Set.indicator_self_add_compl_apply]
   · have hpot_some : ∀ x, (pReh x).potential F R = 0 := fun x => by
       dsimp only [pReh]
       split_ifs
@@ -526,15 +497,16 @@ private theorem pieceStep (P : M.EpochPiece st) (μ : Machine → PMF Machine) (
   · have hzero : ∀ x, P.mass x = 0 := fun x => not_not.mp fun h => hne ⟨x, h⟩
     refine ⟨PUnit.{w + 1}, fun _ => zero M st' P.epoch P.len_le, fun y => ?_, ?_⟩
     · simp_rw [hzero, zero_mul, tsum_zero]
-      rw [tsum_punit_ennreal]
+      rw [(hasSum_unique _).tsum_eq]
       rfl
-    · rw [tsum_punit_ennreal, potential_zero, add_zero]
+    · rw [(hasSum_unique (f := fun _ : PUnit.{w + 1} =>
+        (zero M st' P.epoch P.len_le).potential F R)).tsum_eq, potential_zero, add_zero]
       simp_rw [hzero, zero_mul, tsum_zero]
       exact zero_le
 
 end EpochPiece
 
-/-- Countable ensemble of epoch pieces decomposing a machine distribution `ν`. -/
+/-- Indexed ensemble of epoch pieces decomposing a machine distribution `ν`. -/
 structure EpochEnsemble (st : State) (ν : PMF Machine) : Type (max (w + 1) e) where
   /-- Index type of the pieces in the ensemble. -/
   Idx : Type w
@@ -574,19 +546,19 @@ theorem supp_exists_piece (E : M.EpochEnsemble st ν) {x : Machine} (hx : x ∈ 
   exact ⟨i, hi, (E.pieces i).supp_inv x hi⟩
 
 /-- Single-piece fresh ensemble at epoch `ep₀` from a seed-bounded distribution `ν₀`. -/
-@[expose] noncomputable def ofFreshPMF (M : EpochModel State Machine Seed Epoch) (st : State)
+noncomputable def ofFreshPMF (M : EpochModel State Machine Seed Epoch) (st : State)
     (ν₀ : PMF Machine) (ep₀ : Epoch) (hlen₀ : M.epochLen ep₀ = 0) (hseed₀ : M.SeedBounded ν₀)
     (hinv₀ : ∀ x ∈ ν₀.support, M.pieceInv ep₀ st x) : M.EpochEnsemble st ν₀ where
   Idx := PUnit.{w + 1}
   pieces := fun _ => EpochPiece.ofFreshPMF M st 1 ν₀ ep₀ hlen₀ hseed₀ hinv₀
   decomp := fun x => by
-    rw [tsum_punit_ennreal]
+    rw [(hasSum_unique _).tsum_eq]
     simp only [EpochPiece.ofFreshPMF, one_mul]
 
 /-- The potential of a fresh ensemble `ofFreshPMF` is `0`. -/
 @[simp] theorem potential_ofFreshPMF {ν₀ ep₀ hlen₀ hseed₀ hinv₀} (F R : ℝ≥0∞) :
     (ofFreshPMF M st ν₀ ep₀ hlen₀ hseed₀ hinv₀).potential F R = 0 := by
-  simp only [potential, ofFreshPMF, tsum_punit_ennreal, EpochPiece.potential_ofFreshPMF]
+  simp only [potential, ofFreshPMF, (hasSum_unique _).tsum_eq, EpochPiece.potential_ofFreshPMF]
 
 /-- Seed- and epoch-preserving transition predicate for an ensemble under kernel `μ`. -/
 @[expose] def PreserveStep (E : M.EpochEnsemble st ν) (st' : State)
@@ -597,10 +569,10 @@ theorem supp_exists_piece (E : M.EpochEnsemble st ν) {x : Machine} (hx : x ∈ 
 section Steps
 variable (E : M.EpochEnsemble st ν) (μ : Machine → PMF Machine) (T : Machine → ℝ≥0∞)
 
-/-- A seed-preserving kernel step preserves potential and pays expected cost `Q` when each
-piece's expected cost is at most `totalMass * Q`. -/
+/-- A seed-preserving kernel step preserves potential and pays expected cost `Q` when the
+expected cost under `ν` is at most `Q`. -/
 theorem step_preserve (Q F R : ℝ≥0∞) (hpreserve : E.PreserveStep st' μ)
-    (hcost : ∀ i : E.Idx, (∑' x, (E.pieces i).mass x * T x) ≤ (E.pieces i).totalMass * Q) :
+    (hcost : (∑' x, ν x * T x) ≤ Q) :
     ∃ E' : M.EpochEnsemble st' (ν.bind μ), E'.potential F R = E.potential F R ∧
       (∑' x, ν x * T x) + E'.potential F R ≤ Q + E.potential F R := by
   let E' : M.EpochEnsemble st' (ν.bind μ) :=
@@ -617,35 +589,14 @@ theorem step_preserve (Q F R : ℝ≥0∞) (hpreserve : E.PreserveStep st' μ)
     dsimp only [E']
     rw [EpochPiece.potential, EpochPiece.totalMass_pushforward]
     rfl
-  have hT : (∑' x, ν x * T x) ≤ Q := by
-    calc
-      (∑' x, ν x * T x) = ∑' x, ∑' i : E.Idx, (E.pieces i).mass x * T x := by
-        refine tsum_congr fun x => ?_
-        rw [E.decomp x, ← ENNReal.tsum_mul_right]
-      _ = ∑' i : E.Idx, ∑' x, (E.pieces i).mass x * T x := tsum_comm
-      _ ≤ ∑' i : E.Idx, (E.pieces i).totalMass * Q := tsum_le_tsum hcost
-      _ = (∑' i : E.Idx, (E.pieces i).totalMass) * Q := ENNReal.tsum_mul_right
-      _ = Q := by rw [E.totalMass_eq_one, one_mul]
-  exact ⟨E', hpot, add_le_add hT (le_of_eq hpot)⟩
+  exact ⟨E', hpot, add_le_add hcost (le_of_eq hpot)⟩
 
 /-- Variant of `step_preserve` from a pointwise cost bound `T x ≤ Q` on `ν.support`. -/
 theorem step_preserve_of_bound (Q F R : ℝ≥0∞) (hpreserve : E.PreserveStep st' μ)
     (hcost : ∀ x ∈ ν.support, T x ≤ Q) :
     ∃ E' : M.EpochEnsemble st' (ν.bind μ), E'.potential F R = E.potential F R ∧
-      (∑' x, ν x * T x) + E'.potential F R ≤ Q + E.potential F R := by
-  refine E.step_preserve μ T Q F R hpreserve fun i => ?_
-  calc
-    (∑' x, (E.pieces i).mass x * T x) ≤ ∑' x, (E.pieces i).mass x * Q := by
-      refine tsum_le_tsum fun x => ?_
-      by_cases hx : (E.pieces i).mass x = 0
-      · simp only [hx, zero_mul, le_refl]
-      · have hν : x ∈ ν.support := by
-          rw [PMF.mem_support_iff, E.decomp x]
-          intro h0
-          rw [tsum_eq_zero_iff] at h0
-          exact hx (h0 i)
-        exact mul_le_mul_right (hcost x hν) _
-    _ = (E.pieces i).totalMass * Q := ENNReal.tsum_mul_right
+      (∑' x, ν x * T x) + E'.potential F R ≤ Q + E.potential F R :=
+  E.step_preserve μ T Q F R hpreserve (Cslib.Probability.PMF.tsum_mul_le_of_support ν hcost)
 
 /-- Combine fast/reactive steps below `M.epochCap` and proactive steps at `M.epochCap` across
 all nonzero-mass pieces of an ensemble. -/
@@ -720,19 +671,19 @@ theorem epochAmortizedSequence (empty : ∀ st ν, exec [] st ν ν 0 0)
     (hv : valid ops st) :
     ∃ (stf : State) (νf : PMF Machine) (T C : ℝ≥0∞) (Ef : M.EpochEnsemble stf νf),
       exec ops st ν νf T C ∧ valid [] stf ∧ T + Ef.potential F R ≤ C + E.potential F R := by
-  induction ops generalizing st ν E with
-  | nil => exact ⟨st, ν, 0, 0, E, empty st ν, hv, by simp only [zero_add, le_refl]⟩
-  | cons o os ih =>
-    obtain ⟨st₁, μ, T, C, E₁, hv₁, hstep, extend⟩ := adv o os st ν E hv
-    obtain ⟨stf, νf, Tr, Cr, Ef, hr, hvf, hrest⟩ := ih st₁ (ν.bind μ) E₁ hv₁
-    refine ⟨stf, νf, (∑' x, ν x * T x) + Tr, C + Cr, Ef, extend νf Tr Cr hr, hvf, ?_⟩
-    calc
-      ((∑' x, ν x * T x) + Tr) + Ef.potential F R
-          = (∑' x, ν x * T x) + (Tr + Ef.potential F R) := by ac_rfl
-      _ ≤ (∑' x, ν x * T x) + (Cr + E₁.potential F R) := add_le_add le_rfl hrest
-      _ = Cr + ((∑' x, ν x * T x) + E₁.potential F R) := by ac_rfl
-      _ ≤ Cr + (C + E.potential F R) := add_le_add le_rfl hstep
-      _ = (C + Cr) + E.potential F R := by ac_rfl
+  let pack := Σ (st : State) (ν : PMF Machine), M.EpochEnsemble st ν
+  obtain ⟨⟨stf, νf, Ef⟩, T, C, hex, hvf, hle⟩ :=
+    expectedAmortizedSequence (α := pack)
+      (fun ⟨_, _, E'⟩ => E'.potential F R)
+      (fun os ⟨st', _, _⟩ => valid os st')
+      (fun os ⟨st₁, ν₁, _⟩ ⟨_, ν₂, _⟩ T C => exec os st₁ ν₁ ν₂ T C)
+      (fun ⟨st', ν', _⟩ => empty st' ν')
+      (fun o os ⟨st', ν', E'⟩ hv' => by
+        obtain ⟨st₁, μ, T, C, E₁, hv₁, hstep, extend⟩ := adv o os st' ν' E' hv'
+        exact ⟨⟨st₁, ν'.bind μ, E₁⟩, ∑' x, ν' x * T x, C, hv₁, hstep,
+          fun ⟨_, νf', _⟩ Tr Cr hr => extend νf' Tr Cr hr⟩)
+      ops ⟨st, ν, E⟩ hv
+  exact ⟨stf, νf, T, C, Ef, hex, hvf, hle⟩
 
 /-- Telescope `EpochAdvance` starting from a fresh epoch-`0` seed-bounded distribution `ν₀`,
 concluding `T + Ef.potential F R ≤ C` and representation invariants on the final support. -/
