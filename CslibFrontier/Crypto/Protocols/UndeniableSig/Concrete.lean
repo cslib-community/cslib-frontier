@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.UndeniableSig
 import CslibFrontier.Probability.PMF.Bind
-import Mathlib.Tactic.Module
 
 /-!
 # Confirmation soundness and challenge hiding for undeniable signatures
@@ -27,9 +26,11 @@ challenges against any correlated cheating strategy
 `D : (Fin (k n) → G n) → Fin (k n) → G n` with probability at most `((q n : ℝ≥0)⁻¹) ^ (k n)`
 (`undeniableParallelCheat_succWithin`), matched exactly by honest `sign` responses
 (`undeniableParallelCheat_succProbability_honest`). When `z n = sign (x n) (μ n • g n)`, honest
-`sign` succeeds with probability `1` (`not_undeniableCheat_succWithin_honest`). For any nonzero
-modulus `q n`, `undeniableChallenge_indistinguishableWithin` lifts `map_challenge` to a perfect
-(`ε = 0`) adaptive game-level challenge-hiding equivalence (`undeniableChallengeRealGame_eq_sim`).
+`sign` succeeds with probability `1` for any nonzero modulus `q n`
+(`not_undeniableCheat_succWithin_honest`). For any nonzero modulus `q n`,
+`undeniableChallenge_indistinguishableWithin` lifts `map_challenge` to a perfect (`ε = 0`)
+adaptive game-level challenge-hiding indistinguishability between `undeniableChallengeRealGame` and
+`undeniableChallengeSimGame`.
 
 ## Main definitions
 
@@ -53,8 +54,7 @@ modulus `q n`, `undeniableChallenge_indistinguishableWithin` lifts `map_challeng
   `((q n : ℝ≥0)⁻¹) ^ (k n)`.
 * `Cslib.Crypto.Protocols.UndeniableSig.not_undeniableCheat_succWithin_honest`: necessity of the
   forgery hypothesis `z n ≠ sign (x n) (μ n • g n)`.
-* `Cslib.Crypto.Protocols.UndeniableSig.undeniableChallengeRealGame_eq_sim`,
-  `Cslib.Crypto.Protocols.UndeniableSig.undeniableChallenge_indistinguishableWithin`: perfect
+* `Cslib.Crypto.Protocols.UndeniableSig.undeniableChallenge_indistinguishableWithin`: perfect
   (`ε = 0`) game-level adaptive challenge-hiding lift of `map_challenge`.
 -/
 
@@ -67,7 +67,7 @@ open scoped ENNReal NNReal
 
 section Soundness
 
-variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] {G : ℕ → Type}
+variable {q : ℕ → ℕ} [∀ n, NeZero (q n)] {G : ℕ → Type}
   [∀ n, AddCommGroup (G n)] [∀ n, Module (ZMod (q n)) (G n)] [∀ n, DecidableEq (G n)]
   (g : ∀ n, G n) (μ x : ∀ n, ZMod (q n)) (z : ∀ n, G n)
 
@@ -82,12 +82,15 @@ variable {q : ℕ → ℕ} [∀ n, Fact (q n).Prime] {G : ℕ → Type}
 /-- **One-round confirmation soundness**: for any forgery `z n ≠ sign (x n) (μ n • g n)`, every
 deterministic signer strategy succeeds with probability at most `(q n : ℝ≥0)⁻¹`, under arbitrary
 `{Resource, Within}`. -/
-theorem undeniableCheat_succWithin {Resource : Type*}
+theorem undeniableCheat_succWithin [∀ n, Fact (q n).Prime] {Resource : Type*}
     (hz : ∀ n, z n ≠ sign (x n) (μ n • g n))
     (Within : ℕ → Resource → (∀ n, G n → G n) → Prop) :
     Game.SuccWithin (undeniableCheatGame g μ x z) Within (fun n _ => (q n : ℝ≥0)⁻¹) := by
   intro n _ D _
-  have hle := bind_map_decide_challenge_le (g n) (μ n) (x n) (hz n) (D n)
+  have hle : undeniableCheatGame g μ x z D n true ≤ (q n : ℝ≥0∞)⁻¹ := by
+    have hpmf := bind_decide_challenge_pmf_le (g n) (μ n) (x n) (hz n)
+      fun c => PMF.pure (some (D n c))
+    simpa [undeniableCheatGame, ← PMF.bind_pure_comp] using hpmf
   have hne0 : (q n : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero
   have htop : ((q n : ℝ≥0∞)⁻¹) ≠ ∞ := ENNReal.inv_ne_top.mpr hne0
   have hnn : (((q n : ℝ≥0∞)⁻¹).toNNReal) = (q n : ℝ≥0)⁻¹ := by
@@ -106,11 +109,13 @@ theorem not_undeniableCheat_succWithin_honest {Resource : Type*}
   have hbound := hsucc n r (fun k => sign (x k)) hadm
   have htrue : undeniableCheatGame g μ x (fun k => sign (x k) (μ k • g k))
       (fun k => sign (x k)) n true = 1 := by
-    simp only [undeniableCheatGame, sign_challenge_eq_iff, or_true, decide_true]
-    rw [PMF.bind_apply]
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, ZMod.card]
-    simp [tsum_fintype, ENNReal.mul_inv_cancel
-      (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero) (ENNReal.natCast_ne_top _)]
+    have heq (a b : ZMod (q n)) :
+        sign (x n) (challenge (g n) (μ n • g n) a b) =
+          challenge (x n • g n) (sign (x n) (μ n • g n)) a b := by
+      simp only [sign, challenge]
+      module
+    simp [undeniableCheatGame, heq, ENNReal.mul_inv_cancel
+      (Nat.cast_ne_zero.mpr (NeZero.ne (q n))) (ENNReal.natCast_ne_top (q n))]
   have h1 : (1 : ℝ≥0) ≤ ε n r := by
     simpa [Game.succProbability, htrue] using hbound
   exact hlt.not_ge h1
@@ -125,63 +130,27 @@ theorem not_undeniableCheat_succWithin_honest {Resource : Type*}
       decide (D n (fun i => challenge (g n) (μ n • g n) (a i) (b i)) =
         fun i => challenge (x n • g n) (z n) (a i) (b i))
 
-private theorem bind_map_decide_parallel_challenge_le {n : ℕ} (k : ℕ)
-    (hz : z n ≠ sign (x n) (μ n • g n)) (D : (Fin k → G n) → Fin k → G n) :
-    ((PMF.uniformOfFintype (Fin k → ZMod (q n))).bind fun a =>
-        (PMF.uniformOfFintype (Fin k → ZMod (q n))).map fun b =>
-          decide (D (fun i => challenge (g n) (μ n • g n) (a i) (b i)) =
-            fun i => challenge (x n • g n) (z n) (a i) (b i))) true ≤
-      ((q n : ℝ≥0∞)⁻¹) ^ k := by
-  have hδ : z n - sign (x n) (μ n • g n) ≠ 0 := sub_ne_zero.mpr hz
-  have hmask (a : Fin k → ZMod (q n)) :
-      ((PMF.uniformOfFintype (Fin k → ZMod (q n))).map fun b =>
-          decide (D (fun i => challenge (g n) (μ n • g n) (a i) (b i)) =
-            fun i => challenge (x n • g n) (z n) (a i) (b i))) =
-        (PMF.uniformOfFintype (Fin k → ZMod (q n))).bind fun b =>
-          PMF.pure (decide (D (fun i => b i • g n) =
-            fun i => a i • (z n - sign (x n) (μ n • g n)) + b i • x n • g n)) := by
-    conv_rhs => rw [← PMF.uniformOfFintype_map_add_left (fun i => a i * μ n), PMF.bind_map]
-    rw [← PMF.bind_pure_comp]
-    refine congrArg _ (funext fun b => congrArg PMF.pure (decide_eq_decide.mpr ?_))
-    have h₁ : (fun i => challenge (g n) (μ n • g n) (a i) (b i)) =
-        fun i => (a i * μ n + b i) • g n := funext fun i => by
-      simp only [challenge]; module
-    have h₂ : (fun i => challenge (x n • g n) (z n) (a i) (b i)) =
-        fun i => a i • (z n - sign (x n) (μ n • g n)) + (a i * μ n + b i) • x n • g n :=
-      funext fun i => by simp only [challenge, sign]; module
-    rw [h₁, h₂]; rfl
-  rw [funext hmask, PMF.bind_comm]
-  refine PMF.bind_apply_le_on_support _ fun b _ => ?_
-  have h := PMF.uniformOfFintype_bind_pure_apply_true_le
-    (E := fun a => decide (D (fun i => b i • g n) =
-      fun i => a i • (z n - sign (x n) (μ n • g n)) + b i • x n • g n))
-    fun a ha a' ha' => funext fun i => smul_left_injective (ZMod (q n)) hδ <| by
-      have heq := congrFun ((of_decide_eq_true ha).symm.trans (of_decide_eq_true ha')) i
-      exact add_right_cancel heq
-  simpa [Fintype.card_fun, Fintype.card_fin, ZMod.card, Nat.cast_pow, ENNReal.inv_pow] using h
-
 /-- **`k`-round parallel confirmation soundness**: for any forgery `z n ≠ sign (x n) (μ n • g n)`,
 every parallel cheating strategy `D n : (Fin (k n) → G n) → Fin (k n) → G n` succeeds across `k n`
 rounds with probability at most `((q n : ℝ≥0)⁻¹) ^ (k n)`, under arbitrary `{Resource, Within}`. -/
-theorem undeniableParallelCheat_succWithin {Resource : Type*} (k : ℕ → ℕ)
+theorem undeniableParallelCheat_succWithin [∀ n, Fact (q n).Prime] {Resource : Type*} (k : ℕ → ℕ)
     (hz : ∀ n, z n ≠ sign (x n) (μ n • g n))
     (Within : ℕ → Resource → (∀ n, (Fin (k n) → G n) → Fin (k n) → G n) → Prop) :
     Game.SuccWithin (undeniableParallelCheatGame g μ x z k) Within
       (fun n _ => ((q n : ℝ≥0)⁻¹) ^ k n) := by
   intro n _ D _
-  have hle := bind_map_decide_parallel_challenge_le g μ x z (k n) (hz n) (D n)
-  have hcoe : (((q n : ℝ≥0)⁻¹) ^ k n : ℝ≥0) = (((q n : ℝ≥0∞)⁻¹) ^ k n).toNNReal := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr
-      (Fact.out : (q n).Prime).ne_zero), ← ENNReal.coe_pow, ENNReal.toNNReal_coe]
+  have hle := bind_map_decide_parallel_challenge_le (g n) (μ n) (x n) (hz n) (k n) (D n)
+  have hcoe : (((q n : ℝ≥0∞)⁻¹) ^ k n).toNNReal = ((q n : ℝ≥0)⁻¹) ^ k n := by
+    simp [ENNReal.toNNReal_pow, ENNReal.toNNReal_inv]
   have htop : (((q n : ℝ≥0∞)⁻¹) ^ k n) ≠ ∞ :=
     ENNReal.pow_ne_top (ENNReal.inv_ne_top.mpr
       (Nat.cast_ne_zero.mpr (Fact.out : (q n).Prime).ne_zero))
-  exact (ENNReal.toNNReal_mono htop hle).trans_eq hcoe.symm
+  exact (ENNReal.toNNReal_mono htop hle).trans_eq hcoe
 
 /-- Exactness of `undeniableParallelCheat_succWithin`: responding with honest `sign (x n)` on
 every challenge matches a forgery `z n ≠ sign (x n) (μ n • g n)` with probability exactly
 `((q n : ℝ≥0)⁻¹) ^ (k n)`. -/
-theorem undeniableParallelCheat_succProbability_honest (k : ℕ → ℕ) {n : ℕ}
+theorem undeniableParallelCheat_succProbability_honest (k : ℕ → ℕ) {n : ℕ} [Fact (q n).Prime]
     (hz : z n ≠ sign (x n) (μ n • g n)) :
     Game.succProbability
         (undeniableParallelCheatGame g μ x z k (fun n cs i => sign (x n) (cs i)) n) =
@@ -191,26 +160,19 @@ theorem undeniableParallelCheat_succProbability_honest (k : ℕ → ℕ) {n : �
         ((q n : ℝ≥0∞)⁻¹) ^ k n := by
     rw [undeniableParallelCheatGame]
     simp_rw [← PMF.bind_pure_comp]
-    rw [PMF.bind_comm, PMF.bind_apply]
-    have hinner : ∀ b : Fin (k n) → ZMod (q n),
-        ((PMF.uniformOfFintype (Fin (k n) → ZMod (q n))).bind fun a =>
-            PMF.pure (decide ((fun i => sign (x n) (challenge (g n) (μ n • g n) (a i) (b i))) =
-              fun i => challenge (x n • g n) (z n) (a i) (b i)))) true =
-          ((q n : ℝ≥0∞)⁻¹) ^ k n := fun b => by
-      have hfun : (fun a : Fin (k n) → ZMod (q n) => decide ((fun i =>
-          sign (x n) (challenge (g n) (μ n • g n) (a i) (b i))) =
-            fun i => challenge (x n • g n) (z n) (a i) (b i))) =
-          fun a : Fin (k n) → ZMod (q n) =>
-            decide (∀ i, sign (x n) (challenge (g n) (μ n • g n) (a i) (b i)) =
-              challenge (x n • g n) (z n) (a i) (b i)) :=
-        funext fun a => decide_eq_decide.mpr funext_iff
-      rw [← Function.comp_def PMF.pure, PMF.bind_pure_comp, hfun]
-      exact map_decide_forall_sign_challenge_eq (g n) (μ n • g n) (x n) hz (k n) b
-    simp only [Function.comp_def, hinner, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-  have hcoe : (((q n : ℝ≥0)⁻¹) ^ k n : ℝ≥0) = (((q n : ℝ≥0∞)⁻¹) ^ k n).toNNReal := by
-    rw [← ENNReal.coe_natCast, ← ENNReal.coe_inv (Nat.cast_ne_zero.mpr
-      (Fact.out : (q n).Prime).ne_zero), ← ENNReal.coe_pow, ENNReal.toNNReal_coe]
-  simpa [Game.succProbability] using congrArg ENNReal.toNNReal heq |>.trans hcoe.symm
+    rw [PMF.bind_comm]
+    refine Probability.PMF.bind_apply_of_forall _ fun b => ?_
+    have hfun : (fun a : Fin (k n) → ZMod (q n) => decide ((fun i =>
+        sign (x n) (challenge (g n) (μ n • g n) (a i) (b i))) =
+          fun i => challenge (x n • g n) (z n) (a i) (b i))) =
+        fun a : Fin (k n) → ZMod (q n) =>
+          decide (∀ i, sign (x n) (challenge (g n) (μ n • g n) (a i) (b i)) =
+            challenge (x n • g n) (z n) (a i) (b i)) :=
+      funext fun a => decide_eq_decide.mpr funext_iff
+    dsimp only [Function.comp_def]
+    rw [← Function.comp_def PMF.pure, PMF.bind_pure_comp, hfun]
+    exact map_decide_forall_sign_challenge_eq (g n) (μ n • g n) (x n) hz (k n) b
+  simp [Game.succProbability, heq]
 
 end Soundness
 
@@ -237,17 +199,6 @@ variable {q : ℕ → ℕ} [∀ n, NeZero (q n)] {G : ℕ → Type}
       fun _ => (PMF.uniformOfFintype (ZMod (q n))).map fun b => b • g n)
     (A n)
 
-/-- Exact game equality lifting `map_challenge` to adaptive challenge-hiding oracle games. -/
-theorem undeniableChallengeRealGame_eq_sim :
-    undeniableChallengeRealGame g μ = undeniableChallengeSimGame g := by
-  funext A n
-  have horacle :
-      (fun a : ZMod (q n) =>
-        (PMF.uniformOfFintype (ZMod (q n))).map fun b => challenge (g n) (μ n • g n) a b) =
-        fun _ => (PMF.uniformOfFintype (ZMod (q n))).map fun b => b • g n :=
-    funext fun a => map_challenge (g n) (μ n) a
-  simp [undeniableChallengeRealGame, undeniableChallengeSimGame, horacle]
-
 /-- **Perfect (`ε = 0`) game-level adaptive challenge hiding**: lift of `map_challenge` showing
 `undeniableChallengeRealGame` and `undeniableChallengeSimGame` are indistinguishable with
 advantage `0` under arbitrary `{Resource, Within}`. -/
@@ -258,8 +209,16 @@ theorem undeniableChallenge_indistinguishableWithin {Resource : Type*}
       (undeniableChallengeRealGame g μ)
       (undeniableChallengeSimGame g)
       Within (fun _ _ => 0) := by
+  have heq : undeniableChallengeRealGame g μ = undeniableChallengeSimGame g := by
+    funext A n
+    have horacle :
+        (fun a : ZMod (q n) =>
+          (PMF.uniformOfFintype (ZMod (q n))).map fun b => challenge (g n) (μ n • g n) a b) =
+          fun _ => (PMF.uniformOfFintype (ZMod (q n))).map fun b => b • g n :=
+      funext fun a => map_challenge (g n) (μ n) a
+    simp [undeniableChallengeRealGame, undeniableChallengeSimGame, horacle]
   intro n _ A _
-  simp [undeniableChallengeRealGame_eq_sim]
+  simp [heq]
 
 end ChallengeHiding
 
