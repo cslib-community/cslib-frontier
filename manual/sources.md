@@ -2104,8 +2104,16 @@ The small instances for `Opt ≤ 9` at the end of the proof of Theorem 4.2 (`i` 
 
 Randall Dougherty, Christopher Freiling, and Kenneth Zeger.
 "Six New Non-Shannon Information Inequalities."
-*2006 IEEE International Symposium on Information Theory*, 233–236, 2006. https://doi.org/10.1109/ISIT.2006.261840 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore full text was not inspected locally, so no internal theorem locators are attributed here.
-Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) alongside [matus2007](#matus2007) for the `s = 2` instance of the dual Matúš non-Shannon family `matusCExpr`.
+*2006 IEEE International Symposium on Information Theory*, 233–236, 2006. https://doi.org/10.1109/ISIT.2006.261840 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore proceedings PDF was not inspected locally and the two-copy inequalities are consulted via [doughertyfreilingzeger2011](#doughertyfreilingzeger2011), Section V, eqs. (37) and (40), p. 8.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) alongside [doughertyfreilingzeger2011](#doughertyfreilingzeger2011).
+
+<a id="doughertyfreilingzeger2011"></a>
+## doughertyfreilingzeger2011
+
+Randall Dougherty, Christopher Freiling, and Kenneth Zeger.
+"Non-Shannon Information Inequalities in Four Random Variables."
+Preprint arXiv:1104.3602v1, 2011. https://arxiv.org/pdf/1104.3602v1 . Checked firsthand on 2026-12-06 UTC against the arXiv:1104.3602v1 PDF (39 pages, 451,575 bytes, SHA-256 `0e46a1700e59d99a6dafc6340d87ac85f9709ff91d1d539409f060ba39cd52b3`): Section II, Lemma 2 (Copy Lemma, p. 3, properties C1 and C2, mapped as `(C, A, B, A')_Lean = ((A, B), C, D, R)_DFZ` in `condCopy` and `copyTuple`); Section V, eq. (37) and eq. (40) (p. 8, `s = 2` instances of `matusFirstExpr` and `dfzRule2Expr`); Section IX, eq. (80) (p. 20, quoting [matus2007](#matus2007), Corollary 3, formula (4), matching `matusFirstExpr` under `(A, B, C, D)_DFZ = (C, D, A, B)`) and eq. (82) (p. 21); and Section XI (p. 36, iterating Rule [2] from `0 ≤ I(A; B | C)`, matching `dfzRule2Expr` under `(A, B, C, D)_DFZ = (C, D, A, B)`).
+Matúš's second infinite list (Section IX, eq. (81), p. 21) and non-polyhedrality of `AlmostEntropicCone 4` are not formalized in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean).
 
 <a id="dworklynchstockmeyer1988"></a>
 ## dworklynchstockmeyer1988
@@ -4678,8 +4686,8 @@ Cited by [VectorClock/Basic.lean](../CslibFrontier/Computability/Distributed/Vec
 
 František Matúš.
 "Infinitely Many Information Inequalities."
-*2007 IEEE International Symposium on Information Theory*, 41–44, 2007. https://doi.org/10.1109/ISIT.2007.4557201 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore full text was not inspected locally, so no internal theorem locators are attributed here.
-Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for the infinite non-Shannon families `matusA_ineq_entropic`, `matusA_ineq_almostEntropic`, `matusC_ineq_entropic`, `matusC_ineq_almostEntropic`, and the separating polymatroid family `hMix_separates_matusA`.
+*2007 IEEE International Symposium on Information Theory*, 41–44, 2007. https://doi.org/10.1109/ISIT.2007.4557201 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore proceedings PDF was not inspected locally and the first infinite family (Corollary 3, formula (4)) is consulted via [doughertyfreilingzeger2011](#doughertyfreilingzeger2011), Section IX, eq. (80), p. 20.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for `matusFirst_ineq_entropic` and `matusFirst_ineq_almostEntropic`; Matúš's second infinite list and non-polyhedrality of `AlmostEntropicCone 4` are not formalized there.
 
 <a id="may52"></a>
 ## may52
@@ -7304,8 +7312,8 @@ Journal pagination was not inspected directly.
 
 Zhen Zhang and Raymond W. Yeung.
 "On characterization of entropy function via information inequalities."
-*IEEE Transactions on Information Theory* 44(4), 1440–1452, 1998. https://doi.org/10.1109/18.681320 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore full text was not inspected locally, so no internal theorem locators are attributed here.
-Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for the Zhang–Yeung non-Shannon inequality (`zhangYeung_ineq_entropic`, `zhangYeung_ineq_almostEntropic`, `zhangYeung_ineq_pmf`) and strict separation of `AlmostEntropicCone 4` from `{h | IsPolymatroid h}` via `vamos4Vec_not_mem_almostEntropic`.
+*IEEE Transactions on Information Theory* 44(4), 1440–1452, 1998. https://doi.org/10.1109/18.681320 ; open copy hosted at Cornell https://www.cs.cornell.edu/courses/cs783/2007fa/papers/ZYnonShannon.pdf . Checked firsthand on 2026-12-06 UTC against the Cornell PDF (14 pages, printed pp. 1440–1452, 623,000 bytes, SHA-256 `4f61aae8b12c149ba1fabebb4fe9b6bb8765e861033264ea57c0092ce934f38a`): Section II, Theorem 3, eqs. (20)–(21) (p. 1442, matching `zhangYeungExpr_eq_classic`, `zhangYeung_ineq_entropic`, `zhangYeung_ineq_almostEntropic`, and `zhangYeung_ineq_pmf` under `(X, Y, Z, U) = (A, B, C, D)` for finite-alphabet `PMF`s, whereas the paper states "discrete" random variables) and Section II, Theorem 4, eq. (26) (p. 1443, proving `closure (Γ*_n) ≠ Γ_n` for all `n ≥ 4` via the 4-variable witness `vamos4Vec` with scale `a = 1`, lifted to `n ≥ 4` in `almostEntropicCone_ne_polymatroids`).
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean).
 
 <a id="zimin1984"></a>
 ## zimin1984
