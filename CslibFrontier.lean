@@ -7592,6 +7592,7 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.IncidenceUnifo
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Translational
 public import CslibFrontier.Algorithms.Lean.Matroid.Union
 public import CslibFrontier.Logics.Propositional.CSP.Planar.OneInThree.Gadget
+public import CslibFrontier.Foundations.Analysis.Convex.TriangleSupport
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.CorruptProver
 public import CslibFrontier.Computability.Communication.Lifting.Density
 public import CslibFrontier.Computability.Circuit.CompositionLines
