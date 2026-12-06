@@ -11,7 +11,12 @@ public import CslibFrontier.Foundations.Quantum.Measurement
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import CslibFrontier.Foundations.Data.BitString.Sign
 public import Mathlib.Data.Matrix.Mul
+public import Mathlib.LinearAlgebra.Matrix.Hermitian
+public import Mathlib.LinearAlgebra.UnitaryGroup
 import CslibFrontier.Foundations.BooleanAnalysis.HadamardRectangles
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.UnitaryGroup
+import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # The Hadamard transform on a register of qubits
@@ -32,11 +37,14 @@ and 3.
 ## Main definitions
 
 * `Cslib.Quantum.hadamardTransform`: the Hadamard transform on a register of qubits.
+* `Cslib.Quantum.hadamardN`: the `n`-qubit Hadamard matrix `H^{⊗n}` on `BitString n`.
 
 ## Main results
 
 * `Cslib.Quantum.hadamardTransform_apply`: its amplitudes.
 * `Cslib.Quantum.hadamardTransform_ket`: its action on a basis state.
+* `Cslib.Quantum.hadamardN_isHermitian`, `Cslib.Quantum.hadamardN_mul_self`,
+  `Cslib.Quantum.hadamardN_mem_unitaryGroup`: Hermiticity, involution, and unitarity of `H^{⊗n}`.
 
 ## References
 
@@ -109,5 +117,50 @@ theorem hadamardTransform_ket [DecidableEq ι] [DecidableEq R] (e : ι ≃ (K �
   · rw [sum_eq_single (e q).1 (fun a _ ha => by simp [ha]) (by simp)]
     simp [h]
   · rw [sum_eq_zero fun a _ => by simp [Ne.symm h], mul_zero]
+
+/-! ### The `n`-qubit Hadamard matrix `H^{⊗n}` -/
+
+/-- The `n`-qubit Hadamard matrix `H^{⊗n}` with entries `(H^{⊗n})_{x, z} = 2^{-n/2} (-1)^{x · z}`.
+-/
+@[expose] noncomputable def hadamardN (n : ℕ) : Matrix (BitString n) (BitString n) ℂ :=
+  fun x z => (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) * (signVal (x ⬝ᵥ z) : ℂ)
+
+/-- Entrywise evaluation of `hadamardN n`. -/
+theorem hadamardN_apply (n : ℕ) (x z : BitString n) :
+    hadamardN n x z = (((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) : ℂ) * (signVal (x ⬝ᵥ z) : ℂ) :=
+  rfl
+
+/-- `hadamardN n` is Hermitian. -/
+theorem hadamardN_isHermitian (n : ℕ) : (hadamardN n).IsHermitian := by
+  ext x z
+  rw [Matrix.conjTranspose_apply, hadamardN_apply, hadamardN_apply, star_mul',
+    Complex.star_def, Complex.conj_ofReal, Complex.conj_ofReal, dotProduct_comm]
+
+private theorem inv_sqrt_two_pow_mul_self (n : ℕ) :
+    ((Real.sqrt ((2 : ℝ) ^ n))⁻¹ : ℝ) * (Real.sqrt ((2 : ℝ) ^ n))⁻¹ = ((2 : ℝ) ^ n)⁻¹ := by
+  rw [← mul_inv, Real.mul_self_sqrt (by positivity)]
+
+/-- `hadamardN n` is an involution: `H^{⊗n} H^{⊗n} = 1`. -/
+theorem hadamardN_mul_self (n : ℕ) : hadamardN n * hadamardN n = 1 := by
+  ext x y
+  rw [Matrix.mul_apply, Matrix.one_apply]
+  have hsum :
+      ∑ z : BitString n, hadamardN n x z * hadamardN n z y =
+        ((((2 : ℝ) ^ n)⁻¹ *
+          (∑ z : BitString n, signVal (x ⬝ᵥ z) * signVal (y ⬝ᵥ z)) : ℝ) : ℂ) := by
+    rw [Complex.ofReal_mul, Complex.ofReal_sum, ← inv_sqrt_two_pow_mul_self, Complex.ofReal_mul,
+      Finset.mul_sum]
+    refine Finset.sum_congr rfl fun z _ => ?_
+    rw [hadamardN_apply, hadamardN_apply, dotProduct_comm z y, Complex.ofReal_mul]
+    ring
+  rw [hsum, Cslib.BitString.sum_signVal_dotProduct_mul_signVal_dotProduct, Fintype.card_fin]
+  split_ifs with hxy
+  · have h2 : (2 : ℝ) ^ n ≠ 0 := by positivity
+    rw [inv_mul_cancel₀ h2, Complex.ofReal_one]
+  · rw [mul_zero, Complex.ofReal_zero]
+
+/-- `hadamardN n` lies in the unitary group. -/
+theorem hadamardN_mem_unitaryGroup (n : ℕ) : hadamardN n ∈ Matrix.unitaryGroup (BitString n) ℂ :=
+  (hadamardN_isHermitian n).mem_unitaryGroup_of_mul_self (hadamardN_mul_self n)
 
 end Cslib.Quantum
