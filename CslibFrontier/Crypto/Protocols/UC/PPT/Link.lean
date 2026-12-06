@@ -388,6 +388,29 @@ theorem RepliesFitOn.mono_cap
   | coin _ ih => exact .coin ih
   | query fits _ ih => exact .query (fun x hx => (fits x hx).trans larger) ih
 
+/-- Invariant-induction principle proving `RepliesFitOn` from a single-step reply-length and
+state-invariant preservation bound. -/
+theorem RepliesFitOn.of_inv
+    {ιI ιE α : Type} {I : ιI → Type} {E : ιE → Type}
+    (m : Machine I E) (iI : WordInterface I) (iE : WordInterface E)
+    (b L : ℕ) (inv : m.State → Prop)
+    (step : ∀ q s0 (x : E q × m.State), inv s0 →
+        x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) →
+        (iE.reply q x.1).length ≤ L ∧ inv x.2)
+    {State : Type} (oracle : iI.Channel × List Bool → StateT State PMF (List Bool))
+    (prog : ProbOracleComp E α) (s0 : m.State) (h0 : inv s0) (s : State) :
+    RepliesFitOn m iI iE b L oracle prog s0 s := by
+  induction prog generalizing s0 s with
+  | pure a => exact .pure a s0 s
+  | liftBind q cont ih =>
+    cases q with
+    | inl _ => exact .coin fun a => ih a s0 h0 s
+    | inr q =>
+      exact .query
+        (fun x hx => (step q s0 x.1 h0 (ProbOracleComp.mem_support_of_mem oracle hx)).1)
+        (fun x hx => ih x.1.1 x.1.2
+          (step q s0 x.1 h0 (ProbOracleComp.mem_support_of_mem oracle hx)).2 x.2)
+
 /-- The global reply-length premise from Frontier's existing linking theorem suffices
 on every supported continuation, for every imported stateful oracle. -/
 theorem RepliesFitOn.of_global
@@ -399,15 +422,9 @@ theorem RepliesFitOn.of_global
         x ∈ OracleComp.support (ProbOracleComp.lowerWith iI b ((m.handle q).run s0)) →
         (iE.reply q x.1).length ≤ L)
     (prog : ProbOracleComp E α) (s0 : m.State) (s : State) :
-    RepliesFitOn m iI iE b L oracle prog s0 s := by
-  induction prog generalizing s0 s with
-  | pure a => exact .pure a s0 s
-  | liftBind q cont ih =>
-    cases q with
-    | inl k => exact .coin (fun a => ih a s0 s)
-    | inr q =>
-      exact .query (fun x hx => bound q s0 x.1 (ProbOracleComp.mem_support_of_mem oracle hx))
-        (fun ((reply, nextMachine), nextOracle) _ => ih reply nextMachine nextOracle)
+    RepliesFitOn m iI iE b L oracle prog s0 s :=
+  RepliesFitOn.of_inv m iI iE b L (fun _ => True)
+    (fun q st x _ hx => ⟨bound q st x hx, trivial⟩) oracle prog s0 trivial s
 
 /-- Lowering a closed program (`OracleSpec.empty`) through `WordInterface.empty` and running it
 against any stateful word oracle leaves the oracle state untouched and agrees with
