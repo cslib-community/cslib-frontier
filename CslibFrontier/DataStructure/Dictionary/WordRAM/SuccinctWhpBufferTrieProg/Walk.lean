@@ -28,6 +28,7 @@ Internal traversal loop shared privately by `EverPresent`, `Lookup`, and `Delete
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufWalkLoopGen`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufWalkLoop_spec`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufWalkLoop_root_bind_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufWalkLoop_root_bind`
 -/
 
 public section
@@ -89,24 +90,11 @@ private theorem realizes_bufWalkStep :
   all_goals
     rcases d with ⟨rt, ⟨alive, ⟨cur, r_cur⟩⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hcur⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brMaxNodes, brMaskBChar, brPowBChar, brBChar, brBase, brOffChild,
-      brGBits, brW] at hcur ⊢
-    obtain ⟨_, _, _, htc_le, _, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have htc_n : trieChildEntriesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htc_le
-    have hch_lt : r_cur &&& (2 ^ bCharWhp n_max - 1) < 2 ^ bCharWhp n_max := by
-      rw [Nat.and_two_pow_sub_one_eq_mod]
-      exact Nat.mod_lt _ (Nat.two_pow_pos _)
-    have hidx_lt : cur * 2 ^ bCharWhp n_max + (r_cur &&& (2 ^ bCharWhp n_max - 1)) <
-        trieChildEntriesWhp c n_max := mul_add_lt_mul_bound hcur hch_lt
+    obtain ⟨_, hfit, hsafe⟩ := rt_child_step_safe henv hep hcur r_cur
     first
     | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (hidx_lt.le.trans htc_n)
-    | exact rt_child_safe henv hep hidx_lt
+    | exact hfit
+    | exact hsafe
 
 /-- Parameter-free wrapper for `iterate bufWalkStepProg`. -/
 def bufWalkLoopGenProg :
@@ -273,6 +261,73 @@ theorem bufWalkLoop_root_bind_spec {α : Type} (dflt : α) (leafProg : BufRt × 
       (ite_eq_right (by rw [hw_eq]; exact one_ne_zero)).trans (by rw [hw_eq])
     rw [hq] at hst hres hmc hvp
     exact ⟨hlf_lt, hst, hres, hmc, hvp⟩
+
+/-- Realization companion to `bufWalkLoop_root_bind_spec`: walking `rKey` from the root of a valid
+buffer trie, returning a fitting constant `dflt` if the walk falls off the trie and otherwise
+running a realized `leafProg` on `(rt, leaf)`, realizes `BufReadGenPre` with zero local work. -/
+theorem realizes_bufWalkLoop_root_bind {α : Type} {l : ℕ} {encOut : α ↪ (Fin l → ℕ)}
+    {dflt : α} {leafProg : BufRt × ℕ → Memory.Prog α}
+    {leafPre : ℕ → BufRt × ℕ → Memory.State → Prop}
+    (hdflt : ∀ {c U V w n_max base}, WhpLargeEnv c U V w n_max w base →
+      ∀ i, Fits w (encOut dflt i))
+    (hleaf : Realizes .exact leafProg
+      (WordEncoding.encode (α := BufRt × ℕ)) encOut leafPre (fun _ _ => 0))
+    (hpre : ∀ {c U V w n_max base ep leaf : ℕ} {tr : BufTrie}
+      {mapFn : ℕ → Option (ℕ × ℕ)} {s : Memory.State},
+      WhpLargeEnv c U V w n_max w base → (ep = 0 ∨ ep = 1) →
+      BufTrieMemRep base c U V w n_max ep tr s.mem →
+      ValidBufTrie (cTabWhp c) (bCharWhp n_max) tr mapFn →
+      leaf < tr.nodeAlloc →
+      leafPre w (mkBufRt c U V w n_max base ep, leaf) s) :
+    Realizes .exact
+      (fun (p : ((WhpCoreParams × ℕ) × ℕ) × ℕ) =>
+        mkBufRtGenProg p.1 >>= fun rt =>
+          bufWalkLoopGenProg ((rt, (1, (0, p.2))), brCTab rt) >>= fun (alive, leafRest) =>
+            if alive = 0 then pure dflt else leafProg (rt, leafRest.1))
+      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
+      encOut
+      BufReadGenPre
+      (fun _ _ => 0) := by
+  let dfltProg : Unit → Memory.Prog α := fun _ => pure dflt
+  have hdflt' : Realizes .exact dfltProg (WordEncoding.encode (α := Unit)) encOut
+      (fun w _ _ => ∀ i, Fits w (encOut dflt i)) (fun _ _ => 0) :=
+    (Realizes.pure₀ _ encOut (fun _ => dflt) (fun i _ => encOut dflt i)
+      (P := fun _ => True) (bound := fun _ => Finset.univ.sup (encOut dflt))
+      (fun w _ => ∀ i, Fits w (encOut dflt i)) (fun _ _ => rfl)
+      (fun i => GlueComputable.const (encOut dflt i) fun _ _ => Finset.le_sup (Finset.mem_univ i))
+      (fun w _ _ _ hf => (Finset.sup_lt_iff (Nat.two_pow_pos w)).2 fun i _ => hf i)).consequence
+      (fun _ _ _ _ _ h => ⟨trivial, h⟩) (fun _ _ => le_rfl)
+  change Realizes .exact
+    (fun (p : ((WhpCoreParams × ℕ) × ℕ) × ℕ) =>
+      mkBufRtGenProg p.1 >>= fun rt =>
+        bufWalkLoopGenProg ((rt, (1, (0, p.2))), brCTab rt) >>= fun (alive, leafRest) =>
+          if alive = 0 then dfltProg () else leafProg (rt, leafRest.1)) _ _ _ _
+  realize [realizes_mkBufRtGen, realizes_bufWalkLoopGen, hdflt', hleaf]
+  all_goals
+    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, rKey⟩
+    obtain ⟨c, U, V, w₀, n_max, tr, mapFn, henv, rfl, hep, hrep, hv⟩ := h
+    have hw_eq := henv.2.2.1
+    subst hw_eq
+    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
+    obtain ⟨hsafe, hw_st, _, _, _, hw_a1⟩ :=
+      bufWalkLoop_spec henv hep hrep hv.bounds.1 hv.bounds.2.2.1 (cTabWhp c) 1 0 rKey hv.bounds.1
+    have hw1 := hw_a1 rfl
+    simp only [hrt_st, hrt_res] at *
+    first
+    | exact henv.fits_const (by decide)
+    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+    | exact hsafe
+    | exact hdflt henv
+    | (have hbr_c : brCTab (mkBufRt c U V w n_max base ep) = cTabWhp c := rfl
+       simp only [hbr_c] at *
+       rw [hw_st]
+       rcases hwk : bufWalk (bCharWhp n_max) tr.trieChild rKey (cTabWhp c) 0 0 with _ | leaf
+       · rw [hwk] at hw1
+         omega
+       · rw [hwk] at hw1
+         obtain ⟨_, hw_eq, hlf_lt⟩ := hw1
+         exact (congrArg (fun p => p.2.1) hw_eq) ▸ hpre henv hep hrep hv hlf_lt)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

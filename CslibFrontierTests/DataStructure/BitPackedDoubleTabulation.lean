@@ -25,13 +25,16 @@ Exercises the Milestone 2 high-probability dictionary foundation modules:
      `k`-wise independent hash families (`isKWiseIndependentHash_id`).
 2. **`Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray` (`BitPackedArrayProg`)**:
    - Concrete `writePackedProg` → `readPackedProg` round-trip and `ValidHistory` / `memoryCost`
-     verification.
+     verification, plus a straddling native `ExecBounded` witness for `writePackedCode_execBounded`
+     (`x₂ ≠ x`, `highWidth > 0`).
 3. **`Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation`**:
+   - Equality with the former sixteen-word hash parameter layout for every input.
    - Concrete witnesses of `HashEnv` and `EvalGenPre` (including at `s.frontier = 0`, verifying
      that `EvalGenPre` imposes no frontier side condition for `SubroutineCode` callers).
-   - End-to-end instantiation of `realizes_evalGen.code_spec`, `evalProg_spec`,
-     `validHistory_evalProg`, `memoryCost_evalProg`, `innerLoop_invariant`, and `SeedRep.congr_on`
-     yielding Word-RAM `ExecWithin` with `¬ReadsWidth` whose output register equals `evalSalted`.
+   - End-to-end instantiation of `realizesBounded_evalGen`, `evalProg_spec`,
+     `validHistory_evalGenProg`, `memoryCost_evalGenProg`, and `SeedRep.congr_on` for the single
+     uniform compiled program (`RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen`),
+     plus a concrete non-vacuous `SeedRep` witness with non-zero output and `y ≠ x`.
    - Non-trivial (`< 1`) instantiation of `toOuterMeasure_not_goodTop_le` and conditional
      `k`-wise independence `isKWiseIndependentHash_evalSalted_of_goodTop`.
 -/
@@ -175,7 +178,62 @@ theorem bitPackedArrayProg_roundTrip :
     memoryCost prog s₀ = 12 := by
   decide
 
+/-- Native compiled `ExecBounded 8` execution of `writePackedCode` writes `5` across a
+word-straddling boundary (`idx = 2`, `k = 3`, `w = 8`, `lowWidth = 2`, `highWidth = 1 > 0`),
+leaves `readPacked 0 3 8 x₂.mem 2 = 5`, updates word `1` (`x₂.mem 1 = 1`), and modifies `x`. -/
+theorem writePackedCode_execBounded_native :
+    let x : Data 10 :=
+      { mem := fun _ => 0
+        regs := ![0, 2, 5, 0, 0, 0, 0, 0, 8, 3] }
+    ∃ x₂ : Data 10,
+      ExecBounded 8 10 writePackedCode x x₂ 45 ∧
+      readPacked 0 3 8 x₂.mem 2 = 5 ∧
+      x₂.mem 1 = 1 ∧
+      x₂ ≠ x := by
+  intro x
+  have hx : x.Bounded 8 := by
+    refine ⟨fun i => ?_, fun _ => ?_⟩
+    · fin_cases i <;> decide
+    · dsimp only [x]
+      decide
+  obtain ⟨x₂, hex, hmem, _, _, _⟩ := writePackedCode_execBounded (base := 0) (offset := 0)
+    (N := 4) (k := 3) (w := 8) (idx := 2) (val := 5) (L := 10)
+    (by decide) (by decide) (by decide) hx rfl rfl rfl rfl rfl (by decide) (by decide)
+  have hread : readPacked 0 3 8 x₂.mem 2 = 5 := by
+    rw [hmem]
+    exact readPacked_writePacked_self 0 3 8 x.mem 2 (by decide)
+  have hmem1 : x₂.mem 1 = 1 := by
+    rw [hmem]
+    decide
+  refine ⟨x₂, hex, hread, hmem1, fun h => ?_⟩
+  have h0 : readPacked 0 3 8 x.mem 2 = 0 := readPacked_zero (mem := x.mem) rfl rfl
+  rw [h, h0] at hread
+  exact absurd hread (by decide)
+
 /-! ## 3. `BitPackedDoubleTabulation`: unified non-vacuous witness across all endpoints -/
+
+-- The structure encoder must preserve all sixteen words of the former slot map.
+example (w w₀ R c_tab d b_char M_out : ℕ) :
+    mkHashParams w w₀ R c_tab d b_char M_out = (fun i : Fin 16 =>
+      match i.val with
+      | 0 => w
+      | 1 => w₀ - R
+      | 2 => (w₀ - 1) / 2
+      | 3 => 2 * ((w₀ - 1) / 2)
+      | 4 => 2 ^ (w₀ - 1) - 1
+      | 5 => 2 ^ ((w₀ - 1) / 2) - 1
+      | 6 => 2 ^ ((w₀ - 1) - (w₀ - 1) / 2) - 1
+      | 7 => 2 ^ ((w₀ - 1) - 2 * ((w₀ - 1) / 2)) - 1
+      | 8 => b_char
+      | 9 => 2 ^ b_char - 1
+      | 10 => 2 ^ b_char
+      | 11 => M_out
+      | 12 => offBot w c_tab d b_char
+      | 13 => c_tab + 1
+      | 14 => c_tab
+      | _ => d) := by
+  funext i
+  fin_cases i <;> rfl
 
 /-- Unified parameter tuple `(w = 64, U = 16, w₀ = 4, R = 4, c_tab = 1, q = 2, d = 8,
 b_char = 25, M_out = 4, k = 2, s_max = 2, base = 8)` satisfying `HashEnv` and `EvalGenPre`
@@ -259,51 +317,42 @@ private theorem fits_encode_prod {α β : Type} [WordEncoding α] [WordEncoding 
     rw [Fin.append_right]
     exact hb j
 
-/-- End-to-end Word-RAM execution test via `realizes_evalGen.code_spec`, `evalProg_spec`,
-`validHistory_evalProg`, `memoryCost_evalProg`, `innerLoop_invariant`, and `SeedRep.congr_on`:
-the compiled `¬ReadsWidth` code executes fault-free within its factor budget, preserves memory and
-frontier, and writes `(evalSalted 16 4 4 1 8 25 4 2 θ (salt, u)).val` to its output register. -/
-theorem realizes_evalGen_endToEnd (θ : Seed 4 1 8 25 4) (mem : ℕ → ℕ)
-    (hmem_bdd : ∀ a, Fits 64 (mem a))
-    (hrep : SeedRep 8 64 4 1 8 25 4 θ mem)
-    (salt : Fin 2) (u : Fin 16) :
-    let mem' := Function.update mem 0 99
+/-- Uniform end-to-end frontier-bounded Word-RAM execution test via `realizesBounded_evalGen`,
+`evalProg_spec`, `validHistory_evalGenProg`, `memoryCost_evalGenProg`, and `SeedRep.congr_on`:
+the single fixed `¬ReadsWidth` compiled program
+`RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen` executes `ExecBounded 64`
+fault-free within its factor budget for every `SeedRep`, preserves memory and frontier, and writes
+`(evalSalted 16 4 4 1 8 25 4 2 θ (salt, u)).val` to its output register. -/
+theorem realizesBounded_evalGen_endToEnd :
+    let W := RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen
     let k_in := WordEncoding.width (HashParams × ((ℕ × ℕ) × ℕ))
-    let r := (1 + k_in) + (1 + realizes_evalGen.scratchSize + 1)
+    let r := (1 + k_in) + (1 + W.scratchSize + 1)
     let frontier : Fin r := ⟨0, by omega⟩
     let src : Fin k_in → Fin r := fun i => ⟨1 + i.val, by omega⟩
-    let tmp : Fin (1 + realizes_evalGen.scratchSize + 1) → Fin r :=
-      fun j => ⟨(1 + k_in) + j.val, by omega⟩
-    let code := realizes_evalGen.code frontier src tmp
-    let d_arg : HashParams × ((ℕ × ℕ) × ℕ) := (sampleHp, ((8, salt.val), u.val))
-    let enc := WordEncoding.encode d_arg
-    let x : Data r :=
-      { regs := fun i =>
-          if i.val = 0 then 8 + space 64 1 8 25 4
-          else if h : i.val - 1 < k_in then enc ⟨i.val - 1, h⟩
-          else 0
-        mem := mem' }
-    SeedRep 8 64 4 1 8 25 4 θ mem' ∧
-    (∀ m, m ≤ 1 →
-      iterationSafe innerStepGenProg InnerStepGenPre 64 (sampleHp, (8, 0)) m ((0, 0), 0)
-        (memoryState frontier x)) ∧
+    let tmp : Fin (1 + W.scratchSize + 1) → Fin r := fun j => ⟨(1 + k_in) + j.val, by omega⟩
+    let code : Code .exact r := W.code frontier src tmp
     ¬code.ReadsWidth ∧
-    memoryCost (evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val)) (memoryState frontier x) = 49 ∧
-    ∃ y, ExecWithin 64 code x y (realizes_evalGen.factor * 50) ∧
-      memoryState frontier y = memoryState frontier x ∧
-      y.regs (tmp ⟨0, by omega⟩) = (evalSalted 16 4 4 1 8 25 4 2 θ (salt, u)).val := by
-  intro mem' k_in r frontier src tmp code d_arg enc x
-  have hrep' : SeedRep 8 64 4 1 8 25 4 θ mem' :=
-    hrep.congr_on (by decide : 0 < 64) fun a ha _ => by
-      dsimp only [mem']
-      exact Function.update_of_ne (by omega) 99 mem
-  have hinv : ∀ m, m ≤ 1 →
-      iterationSafe innerStepGenProg InnerStepGenPre 64 (sampleHp, (8, 0)) m ((0, 0), 0)
-        (memoryState frontier x) := fun m hm =>
-    (innerLoop_invariant sampleHp_hashEnv (by decide : 0 < hpD sampleHp) m 0 0 0
-      (by dsimp only [sampleHp, hpCTab_mk]; omega)
-      (by dsimp only [sampleHp, hpPowB_mk]; positivity)).1
-  have hspec := realizes_evalGen.code_spec frontier src tmp
+    ∀ (θ : Seed 4 1 8 25 4) (mem : ℕ → ℕ),
+      (∀ a, Fits 64 (mem a)) →
+      SeedRep 8 64 4 1 8 25 4 θ mem →
+      ∀ (salt : Fin 2) (u : Fin 16),
+        let mem' := Function.update mem 0 99
+        let d_arg : HashParams × ((ℕ × ℕ) × ℕ) := (sampleHp, ((8, salt.val), u.val))
+        let enc := WordEncoding.encode d_arg
+        let x : Data r :=
+          { regs := fun i =>
+              if i.val = 0 then 8 + space 64 1 8 25 4
+              else if h : i.val - 1 < k_in then enc ⟨i.val - 1, h⟩
+              else 0
+            mem := mem' }
+        SeedRep 8 64 4 1 8 25 4 θ mem' ∧
+        memoryCost (evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val))
+          (memoryState frontier x) = 49 ∧
+        ∃ y, ExecBounded 64 (y.regs frontier) code x y (W.factor * 50) ∧
+          memoryState frontier y = memoryState frontier x ∧
+          y.regs (tmp ⟨0, by omega⟩) = (evalSalted 16 4 4 1 8 25 4 2 θ (salt, u)).val := by
+  intro W k_in r frontier src tmp code
+  have hspec := W.code_spec frontier src tmp
     (fun a b hab => Fin.ext (by
       have := congrArg Fin.val hab; dsimp only [tmp] at this; omega))
     (fun i j h => by
@@ -312,10 +361,15 @@ theorem realizes_evalGen_endToEnd (θ : Seed 4 1 8 25 4) (mem : ℕ → ℕ)
       have := congrArg Fin.val h; dsimp only [tmp, frontier] at this; omega)
     (fun i h => by
       have := congrArg Fin.val h; dsimp only [src, frontier] at this; omega)
+  refine ⟨hspec.1, fun θ mem hmem_bdd hrep salt u => ?_⟩
+  intro mem' d_arg enc x
+  have hrep' : SeedRep 8 64 4 1 8 25 4 θ mem' :=
+    hrep.congr_on (by decide : 0 < 64) fun a ha _ => by
+      dsimp only [mem']
+      exact Function.update_of_ne (by omega) 99 mem
   have hcost :
       memoryCost (evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val)) (memoryState frontier x) = 49 :=
-    memoryCost_evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val) (memoryState frontier x)
-  refine ⟨hrep', hinv, hspec.1, hcost, ?_⟩
+    memoryCost_evalGenProg d_arg (memoryState frontier x)
   have henc_fits : ∀ j : Fin k_in, Fits 64 (enc j) :=
     fits_encode_prod (fits_mkHashParams sampleHp_hashEnv)
       (fits_encode_prod
@@ -335,44 +389,85 @@ theorem realizes_evalGen_endToEnd (θ : Seed 4 1 8 25 4) (mem : ℕ → ℕ)
       · rw [Function.update_of_ne ha0]; exact hmem_bdd a
   have hsrc_eq : x.regs ∘ src = enc := by
     funext i
-    have hi0 : 1 + i.val ≠ 0 := by omega
-    have hi_lt : (1 + i.val) - 1 < k_in := by omega
     dsimp only [Function.comp_apply, x, src]
-    simp only [hi0, hi_lt, ↓reduceIte, ↓reduceDIte]
+    rw [ite_eq_right (by omega), dite_eq_left (by omega)]
     exact congrArg enc (Fin.ext (by dsimp only; omega))
   have hpre : EvalGenPre 64 d_arg (memoryState frontier x) := by
     refine ⟨sampleHp_hashEnv, ?_, ?_, ?_⟩
     · change mem' 8 ≤ hpMaskM sampleHp
       rw [hrep'.1]
       have := θ.1.isLt
-      dsimp only [sampleHp, hpMaskM_mk]
-      omega
-    · dsimp only [sampleHp, hpPowB_mk]
-      have := salt.isLt
-      omega
-    · dsimp only [sampleHp, hpMaskM_mk]
-      have := u.isLt
-      omega
+      dsimp only [sampleHp, hpMaskM_mk]; omega
+    · dsimp only [sampleHp, hpPowB_mk]; have := salt.isLt; omega
+    · dsimp only [sampleHp, hpMaskM_mk]; have := u.isLt; omega
   have hfr_le : 8 + space 64 1 8 25 4 ≤ (memoryState frontier x).frontier := by
     change 8 + space 64 1 8 25 4 ≤ x.regs frontier
-    dsimp only [x, frontier]
-    simp
-  have hv := validHistory_evalProg hpre hfr_le
+    dsimp only [x, frontier]; simp
+  have hv := validHistory_evalGenProg (w₀ := 4) (R := 4) (u_val := u.val)
+    rfl (by decide) (salt.isLt.trans_le (by norm_num)) hfr_le
   obtain ⟨y, hex, hst, hout, -⟩ := hspec.2 64 d_arg x hx_bdd hsrc_eq hpre hv
   have heval := evalProg_spec (U := 16) (R := 4) (s_max := 2) (s := memoryState frontier x)
     (by decide : 0 < 4) (by norm_num : 2 ≤ 2 ^ 25) hrep' salt u
   have hcost_gen : memoryCost (evalGenProg d_arg) (memoryState frontier x) = 49 := hcost
-  refine ⟨y, ?_, ?_, ?_⟩
-  · rw [hcost_gen] at hex
-    exact hex
-  · rw [hst, clientState_width]
-    exact heval.2
+  refine ⟨hrep', hcost, y, ?_, ?_, ?_⟩
+  · rwa [hcost_gen] at hex
+  · rw [hst, clientState_width]; exact heval.2
   · have hout0 := hout ⟨0, by decide⟩
     rw [clientResult_width] at hout0
     change y.regs (tmp ⟨0, _⟩) =
       (Memory.spec 0).clientResult (memoryState frontier x)
         (evalProg 64 4 4 1 8 25 4 ((8, salt.val), u.val)) at hout0
     exact hout0.trans heval.1
+
+/-- Concrete non-vacuous memory for `sampleHp`: stores non-zero multiplier `3` at `base = 8` and
+non-zero bottom-table entry `1` at `8 + offBot 64 1 8 25`, producing non-zero hash output `1` at
+`(salt = 0, u = 0)`. -/
+def sampleMem : ℕ → ℕ :=
+  fun a => if a = 8 then 3 else if a = 8 + offBot 64 1 8 25 then 1 else 0
+
+/-- Concrete non-vacuous instantiation of `realizesBounded_evalGen_endToEnd` on `sampleMem` and
+`extractSeed 8 64 4 1 8 25 4 sampleMem`, witnessing `ExecBounded 64` with non-zero output `1`
+and `y ≠ x` (ruling out vacuous `SeedRep` assumptions and `[.halt]` stubs). -/
+theorem realizesBounded_evalGen_concrete_nonzero :
+    let W := RealizesBounded.Witness.ofRealizesBounded realizesBounded_evalGen
+    let k_in := WordEncoding.width (HashParams × ((ℕ × ℕ) × ℕ))
+    let r := (1 + k_in) + (1 + W.scratchSize + 1)
+    let frontier : Fin r := ⟨0, by omega⟩
+    let src : Fin k_in → Fin r := fun i => ⟨1 + i.val, by omega⟩
+    let tmp : Fin (1 + W.scratchSize + 1) → Fin r := fun j => ⟨(1 + k_in) + j.val, by omega⟩
+    let code : Code .exact r := W.code frontier src tmp
+    let d_arg : HashParams × ((ℕ × ℕ) × ℕ) := (sampleHp, ((8, 0), 0))
+    let enc := WordEncoding.encode d_arg
+    let x : Data r :=
+      { regs := fun i =>
+          if i.val = 0 then 8 + space 64 1 8 25 4
+          else if h : i.val - 1 < k_in then enc ⟨i.val - 1, h⟩
+          else 0
+        mem := Function.update sampleMem 0 99 }
+    ¬code.ReadsWidth ∧
+    x.regs (tmp ⟨0, by omega⟩) = 0 ∧
+    ∃ y, ExecBounded 64 (y.regs frontier) code x y (W.factor * 50) ∧
+      memoryState frontier y = memoryState frontier x ∧
+      y.regs (tmp ⟨0, by omega⟩) = 1 ∧
+      y ≠ x := by
+  intro W k_in r frontier src tmp code d_arg enc x
+  have hmem_bdd : ∀ a, Fits 64 (sampleMem a) := fun a => by
+    dsimp only [sampleMem]; split_ifs <;> decide
+  have hrep : SeedRep 8 64 4 1 8 25 4 (extractSeed 8 64 4 1 8 25 4 sampleMem) sampleMem :=
+    seedRep_extractSeed (by decide : sampleMem 8 < 2 ^ (4 - 1))
+  obtain ⟨hnw, hrun⟩ := realizesBounded_evalGen_endToEnd
+  obtain ⟨_, _, y, hex, hst, hout⟩ := hrun _ sampleMem hmem_bdd hrep 0 0
+  have hval : (evalSalted 16 4 4 1 8 25 4 2 (extractSeed 8 64 4 1 8 25 4 sampleMem) (0, 0)).val =
+      1 := by
+    rw [← (evalProg_spec (U := 16) (R := 4) (s_max := 2) (s := ⟨sampleMem, 0⟩)
+      (by decide : 0 < 4) (by norm_num : 2 ≤ 2 ^ 25) hrep 0 0).1]
+    decide
+  have htmp0 : x.regs (tmp ⟨0, by omega⟩) = 0 := by
+    dsimp only [x, tmp]; rw [ite_eq_right (by omega), dite_eq_right (by omega)]
+  have hy1 : y.regs (tmp ⟨0, by omega⟩) = 1 := hout.trans hval
+  refine ⟨hnw, htmp0, y, hex, hst, hy1, fun hyx => ?_⟩
+  have h01 : (1 : ℕ) = 0 := by rw [← hy1, hyx, htmp0]
+  omega
 
 end CslibFrontierTests.BitPackedDoubleTabulation
 

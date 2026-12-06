@@ -65,10 +65,11 @@ tile, its modulus is `fl`, it has `2 ^ a` slots with `a ≤ ⌊log₂ m⌋`, `2 
 most `e` coordinates, `k` tags with slots below `2 ^ a`, and at most `2 ^ (i + 1) p` exponents, each
 at most `p`. -/
 @[expose] def PacketBound (fl : List ℕ) (m P k : ℕ) (d : NativePacket.PacketDesc) : Prop :=
-  d.1.p ≤ P ∧ d.1.nb = d.1.p ∧ d.1.fl = fl ∧ d.1.a ≤ Nat.log 2 m ∧ d.1.L = 2 ^ d.1.a ∧
-    d.1.i ≤ d.1.a ∧ d.1.tiles = 2 ^ (d.1.i + 1) ∧ d.1.t.natAbs ≤ 2 ^ d.1.a ∧ d.1.cols = [] ∧
-    d.1.ζ.length ≤ fl.length ∧ (∀ z ∈ d.1.ζ, z ≤ 1) ∧ d.2.1.length = k ∧
-    (∀ b ∈ d.2.1, b.2 < 2 ^ d.1.a) ∧ d.2.2.length ≤ d.1.tiles * d.1.p ∧ ∀ b ∈ d.2.2, b ≤ d.1.p
+  d.ctx.p ≤ P ∧ d.ctx.nb = d.ctx.p ∧ d.ctx.fl = fl ∧ d.ctx.a ≤ Nat.log 2 m ∧
+    d.ctx.L = 2 ^ d.ctx.a ∧ d.ctx.i ≤ d.ctx.a ∧ d.ctx.tiles = 2 ^ (d.ctx.i + 1) ∧
+    d.ctx.t.natAbs ≤ 2 ^ d.ctx.a ∧ d.ctx.cols = [] ∧ d.ctx.ζ.length ≤ fl.length ∧
+    (∀ z ∈ d.ctx.ζ, z ≤ 1) ∧ d.ports.length = k ∧ (∀ b ∈ d.ports, b.2 < 2 ^ d.ctx.a) ∧
+    d.exponents.length ≤ d.ctx.tiles * d.ctx.p ∧ ∀ b ∈ d.exponents, b ≤ d.ctx.p
 
 theorem PacketBound.mono {fl : List ℕ} {m P P' k : ℕ} {d : NativePacket.PacketDesc}
     (h : PacketBound fl m P k d) (hP : P ≤ P') : PacketBound fl m P' k d :=
@@ -215,6 +216,7 @@ equal to its number of edges, with bound plus depth `m + 1`. -/
 theorem Shape.child (h₀s : x₀.scale = x₀.edges) (h₀b : x₀.bound + x₀.depth = x₀.edges + 1)
     (h : Shape x₀ x) (ha : active x = true) {c : State} (hc : c ∈ children x) :
     Shape x₀ (FastContraction.child x nativeMk c) := by
+  rcases c with ⟨j, i, β, g⟩
   set m := x₀.edges
   have hsc : x.scale = m := h.scale_eq.trans h₀s
   have hM : x.edges ≤ m := by
@@ -225,29 +227,29 @@ theorem Shape.child (h₀s : x₀.scale = x₀.edges) (h₀b : x₀.bound + x₀
   rw [hsc] at haL h12 hL
   have hK := pow_slots_le_edges_of_active ha
   obtain ⟨hlev, hnode⟩ := level_le_slots_of_mem_children ha hc
-  have hprec : nodePrec x c.1 ≤ x.prec + 40 * m ^ 2 := by
-    have := nodePrec_le_add ha (hsc ▸ hM) c.1
+  have hprec : nodePrec x j ≤ x.prec + 40 * m ^ 2 := by
+    have := nodePrec_le_add ha (hsc ▸ hM) j
     rwa [hsc] at this
   have hmk := nativeMk_eq h.wf ha hc
   set pk := nativeParentPacking x.rows (slots x) x.net
-  have hpk : pk.2.1 ≤ m ^ 2 := by
+  have hpk : packingNumPackets pk ≤ m ^ 2 := by
     have := numPackets_nativeParentPacking_le x.rows (slots x) x.net
-    calc pk.2.1 ≤ x.edges * (2 ^ slots x) ^ 12 := this
+    calc packingNumPackets pk ≤ x.edges * (2 ^ slots x) ^ 12 := this
       _ ≤ m * m := Nat.mul_le_mul hM h12
       _ = m ^ 2 := by ring
-  have hslot : ∀ y ∈ pk.2.2, y.2 < 2 ^ slots x := by
+  have hslot : ∀ y ∈ packingPlacements pk, y.2 < 2 ^ slots x := by
     intro y hy
     rw [show pk = nativeParentPacking x.rows (slots x) x.net from rfl,
       nativeParentPacking_eq h.wf.2 hK] at hy
     obtain ⟨e, rfl⟩ := List.mem_ofFn.mp hy
     exact ((parentPacking h.wf.2 (slots x)).slot e).isLt
-  have hvert : (FastContraction.child x nativeMk c).net.vertices.length ≤
+  have hvert : (FastContraction.child x nativeMk (j, i, β, g)).net.vertices.length ≤
       x.net.vertices.length + m ^ 2 := by
-    change (nativeMk x c).2.vertices.length ≤ _
+    change (nativeMk x (j, i, β, g)).2.vertices.length ≤ _
     rw [hmk, length_vertices_nativeChild]
-    have := childRows_le x.rows (level x ((nodes x).getD c.1 0)) x.net pk c.2.2.2
+    have := childRows_le x.rows (level x ((nodes x).getD j 0)) x.net pk g
     omega
-  have hp : nodePrec x c.1 ≤ x₀.prec + (x.depth + 1) * (40 * m ^ 2) := by
+  have hp : nodePrec x j ≤ x₀.prec + (x.depth + 1) * (40 * m ^ 2) := by
     have : x.prec ≤ x₀.prec + x.depth * (40 * m ^ 2) := h.prec_le
     rw [add_one_mul]
     omega
@@ -255,22 +257,22 @@ theorem Shape.child (h₀s : x₀.scale = x₀.edges) (h₀b : x₀.bound + x₀
     have : x.net.vertices.length ≤ x₀.net.vertices.length + x.depth * m ^ 2 := h.vertices_le
     rw [add_one_mul]
     omega
-  refine ⟨h.scale_eq, h.fl_eq, wfChildren_nativeMk x h.wf ha c hc, ?_, ?_, hp, hvert.trans hv₀,
+  refine ⟨h.scale_eq, h.fl_eq, wfChildren_nativeMk x h.wf ha _ hc, ?_, ?_, hp, hvert.trans hv₀,
     ?_, ?_⟩
   · have := edges_lt_bound_of_active ha
     have := h.bound_add_depth_le
     change x.edges + (x.depth + 1) ≤ _
     omega
-  · change (nativeMk x c).2.numEdges ≤ 2 * m
+  · change (nativeMk x (j, i, β, g)).2.numEdges ≤ 2 * m
     rw [hmk]
     exact (numEdges_nativeChild_le _ _ _ _ _ _ _ _ _ _ _).trans (Nat.mul_le_mul_left 2 hM)
   · refine Or.inr ?_
-    change (nativeMk x c).1 ≤ x₀.net.vertices.length + (x.depth + 1) * m ^ 2
+    change (nativeMk x (j, i, β, g)).1 ≤ x₀.net.vertices.length + (x.depth + 1) * m ^ 2
     rw [hmk]
-    have := childRows_le x.rows (level x ((nodes x).getD c.1 0)) x.net pk c.2.2.2
+    have := childRows_le x.rows (level x ((nodes x).getD j 0)) x.net pk g
     omega
   · intro v hv
-    change v ∈ (nativeMk x c).2.vertices at hv
+    change v ∈ (nativeMk x (j, i, β, g)).2.vertices at hv
     rw [hmk] at hv
     rcases mem_vertices_nativeChild _ _ _ _ _ _ _ _ _ _ _ hv with ⟨w, hw, hd, hl⟩ |
       ⟨q, -, tags, hd, htl, hts⟩
@@ -283,7 +285,7 @@ theorem Shape.child (h₀s : x₀.scale = x₀.edges) (h₀b : x₀.bound + x₀
         rw [add_one_mul]
         omega
     · refine Or.inr ⟨_, hd, ?_⟩
-      have hζ := getD_points_facts x c.2.1
+      have hζ := getD_points_facts x i
       have hβ := (mem_children.mp hc).2.2.1
       have hfl : x.fl.length = x₀.fl.length := by rw [h.fl_eq]
       rw [h.fl_eq] at hζ ⊢
@@ -316,6 +318,7 @@ theorem Reach.exists_root_of_inl {x₀ x : Call T} (h : Reach nativeMk x₀ x)
   induction h generalizing v with
   | root => exact ⟨v, hv, ht, rfl⟩
   | step c _ _ _ ih =>
+    rcases c with ⟨j, i, β, g⟩
     obtain ⟨u, hu, hut, hlen⟩ := NativeChild.exists_mem_of_mem_nativeChild_inl hv ht
     obtain ⟨w, hw, hwt, hwlen⟩ := ih hu hut
     exact ⟨w, hw, hwt, hwlen.trans hlen⟩
