@@ -354,6 +354,15 @@ theorem mem_support_closeEval_runFrom_invariant
       obtain ⟨y, hy, hx'⟩ := mem_support_closeEval_bind.mp hx
       exact hR_trans (hstep q s hq.1 hy) (ih y.1 (hq.2 y.1) y.2 hx')
 
+/-- Stepping a deterministic machine query inside `closeEval (M.runFrom ...)`. -/
+theorem closeEval_runFrom_query_pure (M : Machine OracleSpec.empty E)
+    (q : ιE) (s : M.State) (r : E q) (s' : M.State)
+    (cont : E q → ProbOracleComp E α)
+    (hstep : closeEval ((M.handle q).run s) = PMF.pure (r, s')) :
+    closeEval (M.runFrom (ProbOracleComp.query q >>= cont) s) =
+      closeEval (M.runFrom (cont r) s') := by
+  rw [runFrom_bind, runFrom_query, closeEval_bind, hstep, PMF.pure_bind]
+
 end RunFrom
 
 /-! ### State-intertwining for `runFrom` -/
