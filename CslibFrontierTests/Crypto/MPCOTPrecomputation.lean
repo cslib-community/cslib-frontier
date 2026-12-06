@@ -14,11 +14,12 @@ import Mathlib.Data.ZMod.Basic
 /-!
 # Tests for `CslibFrontier.Crypto.Protocols.MPC.OTPrecomputation`
 
-Ordinary-import regression tests instantiating the static semi-honest batched OT construction
-(`otPrecompProtocol`) and ideal Random-OT dealer (`randomOTWorld`) over `ZMod 7` (`k = 2`),
-checking the joint dealer-to-receiver pad coupling on distinct pads via `eval_randomOTWorld`,
-online recovery (`5` and `1`), and negative boundary witnesses when the selected receiver pad is
-changed.
+Ordinary-import regression tests exercising the ideal Random-OT dealer (`randomOTWorld`,
+`eval_randomOTWorld`) and the standalone online masking/recovery operations
+(`otPrecompMaskChoice`, `otPrecompMaskPayload`, `otPrecompRecover`) over `ZMod 7` (`k = 2`),
+checking the joint dealer-to-receiver pad coupling on distinct pads, recovered outputs (`5` and
+`1`), and negative boundary witnesses when the selected receiver pad is changed (without running
+full `otPrecompProtocol` execution).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.

@@ -27,13 +27,12 @@ followed by two online messages:
    `eval_randomOTWorld`):** imported from `CslibFrontier.Crypto.Protocols.MPC.RandomOT`, giving
    sender pairs `r : Fin k → Bool → R` to slot `0` and `(b, fun j => r j (b j))` to slot `1`.
 2. **Static Semi-Honest Protocol (`otPrecompSchedule`, `otPrecompProtocol`, `otPrecompSim`,
-   `perfectSemiHonestPrivate_otPrecomp`):** adapts the bit masking equations of Donald Beaver
-   ("Precomputing Oblivious Transfer", CRYPTO '95, Section 3.2, Fig. 3, p. 104, LNCS 963,
-   DOI `10.1007/3-540-44750-4_8`) to any finite `[AddGroup R]`, using one call to
+   `perfectSemiHonestPrivate_otPrecomp`):** adapts the bit masking equations of [Beaver1995]
+   (Section 3.2, Fig. 3, p. 104) to any finite `[AddGroup R]`, using one call to
    `randomOTSpec k R` plus two online messages (`d j = c j ^^ b j` from receiver `1 → 0`, and
-   `u j bit = m j bit + r j (bit ^^ d j)` from sender `0 → 1`). Beaver's Theorem 3 (p. 104) and
-   Sections 2.2–2.3 (pp. 100–101) treat adaptive corruptions (including protocol deviations) where
-   inputs arrive after precomputation and remain open; here both parties' inputs are fixed at
+   `u j bit = m j bit + r j (bit ^^ d j)` from sender `0 → 1`). [Beaver1995], Theorem 3 (p. 104)
+   and Sections 2.2–2.3 (pp. 100–101), treat adaptive corruptions (including protocol deviations)
+   where inputs arrive after precomputation and remain open; here both parties' inputs are fixed at
    execution start, the inputless ideal correlation oracle is invoked first, and
    `perfectSemiHonestPrivate_otPrecomp` proves static semi-honest privacy against all 4 static
    coalitions `I`.
@@ -61,11 +60,8 @@ differing from computational security in [Goldreich2004], Definitions 7.2.1 and 
 
 ## References
 
-* Donald Beaver, *Precomputing Oblivious Transfer*, Advances in Cryptology — CRYPTO '95,
-  LNCS 963, pp. 97–109, Springer, 1995, Section 3.2, Fig. 3, p. 104,
-  DOI `10.1007/3-540-44750-4_8`,
-  [Springer](https://link.springer.com/content/pdf/10.1007/3-540-44750-4_8.pdf#page=8)
-  (Theorem 3 adaptive security remains open).
+* [D. Beaver, *Precomputing Oblivious Transfer*][Beaver1995], Section 3.2, Fig. 3 (p. 104);
+  Theorem 3 (p. 104) and Sections 2.2–2.3 (pp. 100–101) adaptive security remain open.
 * [O. Goldreich, *Foundations of Cryptography, Volume 2: Basic Applications*][Goldreich2004],
   Section 7.2.2.1 (Definition 7.2.1, pp. 620–622), Section 7.3.2 (Eq. 7.20, p. 640), and
   Section 7.5.1.2 (Definition 7.5.1, pp. 696–697).
@@ -141,89 +137,56 @@ def otPrecompProtocol (k : ℕ) (R : Type) [AddGroup R] :
   sampleCoins _ := pure ()
   steps := otPrecompSteps k R
 
-private def otPrecompView0 {k : ℕ} {R : Type} [Zero R]
+private def otPrecompView0 {k : ℕ} {R : Type}
     (m r : Fin k → Bool → R) (d : Fin k → Bool) :
     PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) 0 where
   input := m
   coins := ()
   received :=
-    (Round.deliverOracle (spec := randomOTSpec k R) (op := ())
-      (Function.Embedding.refl (Fin 2)) (randomOTAnswer r (fun _ => false)) 0,
+    (Round.receivedOracleRefl (spec := randomOTSpec k R) (op := ()) 0 r,
      (Round.deliverMessage (spec := randomOTSpec k R) (sender := 1) (receiver := 0) d 0,
-      (Round.deliverMessage (spec := randomOTSpec k R) (sender := 0) (receiver := 1)
-        (fun _ _ => (0 : R)) 0, ())))
+      (fun h => by simp at h, ())))
 
-private def otPrecompView1 {k : ℕ} {R : Type} [Zero R]
+private def otPrecompView1 {k : ℕ} {R : Type}
     (c b : Fin k → Bool) (rb : Fin k → R) (u : Fin k → Bool → R) :
     PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) 1 where
   input := c
   coins := ()
   received :=
-    (Round.deliverOracle (spec := randomOTSpec k R) (op := ())
-      (Function.Embedding.refl (Fin 2))
-      (fun s => match s with | ⟨0, _⟩ => fun _ _ => (0 : R) | ⟨1, _⟩ => (b, rb)) 1,
-     (Round.deliverMessage (spec := randomOTSpec k R) (sender := 1) (receiver := 0)
-        (fun _ => false) 1,
+    (Round.receivedOracleRefl (spec := randomOTSpec k R) (op := ()) 1 (b, rb),
+     (fun h => by simp at h,
       (Round.deliverMessage (spec := randomOTSpec k R) (sender := 0) (receiver := 1) u 1, ())))
 
-private theorem otPrecompView0_eq {k : ℕ} {R : Type} [Zero R]
-    (m r : Fin k → Bool → R) (b d : Fin k → Bool) (u : Fin k → Bool → R) :
-    PartyView.mk (sc := otPrecompSchedule k R) m ()
-        (Round.deliverOracle (spec := randomOTSpec k R) (op := ())
-          (Function.Embedding.refl (Fin 2)) (randomOTAnswer r b) 0,
-         (Round.deliverMessage (spec := randomOTSpec k R) (sender := 1) (receiver := 0) d 0,
-          (Round.deliverMessage (spec := randomOTSpec k R) (sender := 0) (receiver := 1) u 0,
-            ()))) =
-      otPrecompView0 m r d := by
-  refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext rfl (Prod.ext ?_ rfl)))
-  · exact Round.received_oracle_ext fun s hs => by
-      obtain rfl : s = 0 := hs
-      rfl
-  · exact Round.received_message_eq_of_ne (by decide) _ _
-
-private theorem otPrecompView1_eq {k : ℕ} {R : Type} [Zero R]
-    (c : Fin k → Bool) (r : Fin k → Bool → R) (b d : Fin k → Bool)
-    (u : Fin k → Bool → R) :
-    PartyView.mk (sc := otPrecompSchedule k R) c ()
-        (Round.deliverOracle (spec := randomOTSpec k R) (op := ())
-          (Function.Embedding.refl (Fin 2)) (randomOTAnswer r b) 1,
-         (Round.deliverMessage (spec := randomOTSpec k R) (sender := 1) (receiver := 0) d 1,
-          (Round.deliverMessage (spec := randomOTSpec k R) (sender := 0) (receiver := 1) u 1,
-            ()))) =
-      otPrecompView1 c b (fun j => r j (b j)) u := by
-  refine PartyView.ext rfl rfl (Prod.ext ?_ (Prod.ext ?_ (Prod.ext rfl rfl)))
-  · exact Round.received_oracle_ext fun s hs => by
-      obtain rfl : s = 1 := hs
-      rfl
-  · exact Round.received_message_eq_of_ne (by decide) _ _
+private def otPrecompViews {k : ℕ} {R : Type} [AddGroup R]
+    (m : Fin k → Bool → R) (c : Fin k → Bool) (r : Fin k → Bool → R) (b : Fin k → Bool) :
+    (i : Fin 2) → PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) i
+  | ⟨0, _⟩ => otPrecompView0 m r (otPrecompMaskChoice c b)
+  | ⟨1, _⟩ => otPrecompView1 c b (fun j => r j (b j))
+      (otPrecompMaskPayload m r (otPrecompMaskChoice c b))
 
 private theorem evalWith_otPrecompProtocol (k : ℕ) (R : Type)
     [AddGroup R] [Fintype R]
     (x : (i : Fin 2) → (batchOTSpec k R).Query () i) :
     (otPrecompProtocol k R).evalWith (randomOTWorld k R) x =
       (PMF.uniformOfFintype ((Fin k → Bool → R) × (Fin k → Bool))).map fun (r, b) =>
-        let m : Fin k → Bool → R := x 0
-        let c : Fin k → Bool := x 1
-        let d := otPrecompMaskChoice c b
-        let u := otPrecompMaskPayload m r d
-        let views : (i : Fin 2) →
-            PartyView ((batchOTSpec k R).Query ()) (fun _ => Unit) (otPrecompSchedule k R) i :=
-          fun i => match i with
-          | ⟨0, _⟩ => otPrecompView0 m r d
-          | ⟨1, _⟩ => otPrecompView1 c b (fun j => r j (b j)) u
-        (views, batchOTAnswer x) := by
+        (otPrecompViews (x 0) (x 1) r b, batchOTAnswer x) := by
   rw [Protocol.evalWith_eq]
   change (ProbComp.eval (OracleComp.pi (fun _ : Fin 2 => (pure () : ProbComp Unit)))).bind _ = _
   rw [ProbComp.eval_pi_pure, PMF.pure_bind]
   simp only [otPrecompProtocol, otPrecompSteps, otPrecompSchedule,
     Steps.evalWith_oracle, Steps.evalWith_message, Steps.evalWith_done, pmf_norm]
-  rw [eval_randomOTWorld, randomOTDist, PMF.bind_map]
-  rw [PMF.map]
+  rw [eval_randomOTWorld, randomOTDist, PMF.bind_map, PMF.map]
   refine PMF.bind_congr_on_support _ _ _ fun ⟨r, b⟩ _ => congrArg PMF.pure ?_
   refine Prod.ext (funext fun i => ?_) (funext fun i => ?_)
   · fin_cases i
-    · exact otPrecompView0_eq (x 0) r b _ _
-    · exact otPrecompView1_eq (x 1) r b _ _
+    · exact PartyView.ext rfl rfl
+        (Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ())
+            (randomOTAnswer r b) 0)
+          (Prod.ext rfl (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) rfl)))
+    · exact PartyView.ext rfl rfl
+        (Prod.ext (Round.deliverOracle_refl_eq (spec := randomOTSpec k R) (op := ())
+            (randomOTAnswer r b) 1)
+          (Prod.ext (Round.received_message_eq_of_ne (by decide) _ _) (Prod.ext rfl rfl)))
   · fin_cases i
     · rfl
     · exact otPrecompRecover_eq (x 0) r (x 1) b
@@ -257,14 +220,7 @@ noncomputable def otPrecompSim (k : ℕ) (R : Type) [AddGroup R] [Fintype R]
       if h1 : (1 : Fin 2) ∈ I then do
         let r ← ProbComp.uniform (Fin k → Bool → R)
         let b ← ProbComp.uniform (Fin k → Bool)
-        let m : Fin k → Bool → R := xI ⟨0, h0⟩
-        let c : Fin k → Bool := xI ⟨1, h1⟩
-        let d := otPrecompMaskChoice c b
-        let u := otPrecompMaskPayload m r d
-        return fun i =>
-          match i with
-          | ⟨⟨0, _⟩, _⟩ => otPrecompView0 m r d
-          | ⟨⟨1, _⟩, _⟩ => otPrecompView1 c b (fun j => r j (b j)) u
+        return fun i => otPrecompViews (xI ⟨0, h0⟩) (xI ⟨1, h1⟩) r b i.val
       else do
         let r ← ProbComp.uniform (Fin k → Bool → R)
         let d ← ProbComp.uniform (Fin k → Bool)
@@ -305,9 +261,8 @@ theorem perfectSemiHonestPrivate_otPrecomp (k : ℕ) (R : Type) [AddGroup R] [Fi
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]
     refine PMF.map_congr_on_support _ _ _ fun ⟨r, b⟩ _ => funext fun ⟨i, _⟩ => ?_
     fin_cases i <;> rfl
-  · let e := (Equiv.refl (Fin k → Bool → R)).prodCongr
-      (Function.Involutive.toPerm (otPrecompMaskChoice (x 1)) fun b => funext fun j => by
-        simp only [otPrecompMaskChoice, ← Bool.xor_assoc, Bool.xor_self, Bool.false_xor])
+  · let c : Fin k → Bool := x 1
+    let e := (Equiv.refl (Fin k → Bool → R)).prodCongr (Equiv.addLeft c)
     rw [evalWith_otPrecompProtocol, PMF.map_comp]
     simp only [otPrecompSim, h0, ↓reduceDIte, h1, pmf_norm, bind_pure_comp,
       ProbComp.eval_uniform, PMF.uniformOfFintype_bind_map]

@@ -53,10 +53,9 @@ simulators `Cslib.Crypto.Protocols.MPC.SetupSimulator` that never see the dealt 
   executions over a joint input distribution and over a correlated source.
 * `Cslib.Crypto.Protocols.OT.dealSource`, `Cslib.Crypto.Protocols.OT.dealSourceWithInput`: trusted
   setups dealing a correlated source to the two parties, alone or next to their external inputs.
-* `Cslib.Crypto.Protocols.OT.packRandomOTBits`,
-  `Cslib.Crypto.Protocols.OT.idealROT`, `Cslib.Crypto.Protocols.OT.rotFunctionality`: bit-pair
-  packing adapter, ideal distribution, and input-free functionality of `k` independent random
-  1-out-of-2 bit oblivious transfers.
+* `Cslib.Crypto.Protocols.OT.idealROT`, `Cslib.Crypto.Protocols.OT.rotFunctionality`: ideal
+  distribution and input-free functionality of `k` independent random 1-out-of-2 bit oblivious
+  transfers.
 
 ## Main results
 
@@ -438,7 +437,7 @@ theorem dealSource_bind_realJoint
 
 /-- Packing adapter translating `(r, (b, rb))` from `randomOTSpec k Bool` into paired-bit
 answers `((r j false, r j true), (b j, rb j))`. -/
-@[expose] def packRandomOTBits (k : ℕ)
+private def packRandomOTBits (k : ℕ)
     (ans : (i : Fin 2) → (randomOTSpec k Bool).Answer () i) :
     (i : Fin 2) → Fin k → Bool × Bool :=
   Fin.cases (Equiv.piCongrRight (fun _ => Equiv.boolArrowEquivProd Bool) (ans 0))
@@ -447,7 +446,7 @@ answers `((r j false, r j true), (b j, rb j))`. -/
 /-- The ideal distribution of `k` independent random 1-out-of-2 bit oblivious transfers:
 party `0` (sender) receives `k` pairs of independent fair bits, and party `1` (receiver) receives
 `k` independent fair choice bits paired with the selected sender bits. -/
-@[expose] noncomputable def idealROT (k : ℕ) : PMF ((i : Fin 2) → (Fin k → Bool × Bool)) :=
+noncomputable def idealROT (k : ℕ) : PMF ((i : Fin 2) → (Fin k → Bool × Bool)) :=
   (randomOTDist k Bool).map (packRandomOTBits k)
 
 /-- Explicit bit-pair expansion of `idealROT k` via `Equiv.boolArrowEquivProd`. -/
