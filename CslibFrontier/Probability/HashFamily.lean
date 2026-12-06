@@ -153,6 +153,18 @@ theorem card_filter_le [Fintype ι] [Nonempty ι] [DecidableEq Y]
     ENNReal.toReal_natCast, ENNReal.toReal_natCast, ← div_eq_mul_inv] at h
   simpa [Set.coe_ofPred] using h
 
+/-- With a uniform seed, a real collision-fraction bound gives universality (converse to
+`card_filter_le`). -/
+theorem of_card_div_le [Fintype ι] [Nonempty ι] [DecidableEq Y] {ε : NNReal}
+    (hc : ∀ x x', x ≠ x' →
+      ((Finset.univ.filter fun i => hash i x = hash i x').card : ℝ) /
+        (Fintype.card ι : ℝ) ≤ (ε : ℝ)) :
+    IsUniversalHash (PMF.uniformOfFintype ι) hash ε := fun x x' hx => by
+  classical
+  rw [← ENNReal.toReal_le_toReal (PMF.toOuterMeasure_ne_top _ _) ENNReal.coe_ne_top,
+    PMF.toOuterMeasure_uniformOfFintype_toReal, ENNReal.coe_toReal]
+  simpa [Set.coe_ofPred] using hc x x' hx
+
 end IsUniversalHash
 
 /-- A key-independent hash difference for a pair of distinct inputs rules out
