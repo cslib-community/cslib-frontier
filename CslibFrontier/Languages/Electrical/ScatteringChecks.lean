@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Languages.Electrical.Scattering
 public import CslibFrontier.Algorithms.LinearAlgebra.HermitianLDL
-import Mathlib.Tactic.FieldSimp
 
 /-!
 # Passivity, gain and reciprocity of scattering data at a point, with witnesses
