@@ -7183,6 +7183,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TowerPla
 public import CslibFrontier.Algorithms.ThreeSum.Convolution
 public import CslibFrontier.Foundations.Data.ZMod.PolynomialRoots
 public import CslibFrontier.Computability.Complexity.Classes.EXP.Decidable
+public import CslibFrontier.Computability.Circuit.Boolean.Threshold.SelfReducibilityAmplification
 public import CslibFrontier.GameTheory.RandomAssignment.Impossibility
 public import CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
 public import CslibFrontier.Computability.CellProbe.Defs
