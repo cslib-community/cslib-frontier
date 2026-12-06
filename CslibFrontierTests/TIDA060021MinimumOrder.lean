@@ -8,18 +8,19 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ExtremalLength.MinimumOrder
+import CslibFrontier.Algorithms.LinearAlgebra.MinimumOrderCertificate
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # TIDA-060021: no filter of order at most 2 meets the normalized magnitude bands
 
 The client item "Order ≤ 2 is impossible" of #10482, milestone 6, as three instances of the
-generic minimum-order checker `Complex.minOrderCheck`. The bands are the **normalized magnitude
-targets** of TI's TIDA-060021 board, TIDUEH7B Table 1 (p. 2): a pass band up to `1.04 MHz` with
-ripple below `1 dB`, and `40 dB` of attenuation from `4.53 MHz` on, both relative to a reference
-level of the transfer function itself. Every statement below is about **every** real-rational
-transfer function `H = P / Q` with `deg P ≤ 2` and `deg Q ≤ 2`, whatever its poles (stable or
-not) and whatever circuit realizes it.
+generic minimum-order checker `Cslib.LinearAlgebra.minOrderCheck`. The bands are the **normalized
+magnitude targets** of TI's TIDA-060021 board, TIDUEH7B Table 1 (p. 2): a pass band up to
+`1.04 MHz` with ripple below `1 dB`, and `40 dB` of attenuation from `4.53 MHz` on, both relative
+to a reference level of the transfer function itself. Every statement below is about **every**
+real-rational transfer function `H = P / Q` with `deg Q ≤ 2`, whatever its poles (stable or not)
+and whatever circuit realizes it. No bound on `deg P` is assumed: meeting the bands forces
+`deg P ≤ deg Q` (`Complex.MeetsGainSpec.natDegree_le`).
 
 Table 1 lists more for the fourth-order board than these bands: an absolute gain of `40 dB` and
 an input impedance of `412 ohms`. They are outside the claim, as in
@@ -84,7 +85,7 @@ set_option linter.privateModule false
 
 namespace CslibFrontierTests.TIDA060021MinimumOrder
 
-open Real Polynomial Complex
+open Real Polynomial Complex Cslib.LinearAlgebra
 
 /-- The TIDA-060021 specification in rad/s with ripple `r` dB: passband `[0, 6534511]`, stopband
 `[28462833, ∞)` and `40 dB` of attenuation. -/
@@ -171,7 +172,7 @@ theorem satisfies_of_meetsGainSpec {r : ℚ} {P Q : ℝ[X]} {L c : ℝ}
     (hL : 0 < L) (hLr : L ≤ 10 ^ ((r : ℝ) / 10)) : (tidaSpec r).Satisfies P Q := by
   have hM : (10 : ℝ) ^ (((40 : ℚ) : ℝ) / 10) = 10 ^ 4 := by
     rw [show ((40 : ℚ) : ℝ) / 10 = ((4 : ℕ) : ℝ) by norm_num, Real.rpow_natCast]
-  refine ⟨c, hc, h.mono ?_ ?_ hc.le hL hLr (by positivity) hM.le⟩
+  refine ⟨c, hc, h.mono ?_ ?_ hL hLr (by positivity) hM.le⟩
   · have := Real.pi_gt_d6
     norm_num [tidaSpec]
     linarith
@@ -179,20 +180,18 @@ theorem satisfies_of_meetsGainSpec {r : ℚ} {P Q : ℝ[X]} {L c : ℝ}
     norm_num [tidaSpec]
     linarith
 
-/-- **The ripple reading.** No real-rational filter of degree at most `2` has its squared gain in
-`[c / 10 ^ (1 / 10), c]` on `[0, 2π · 1.04 MHz]` and at most `c / 10 ^ 4` on
+/-- **The ripple reading.** No real-rational filter `P / Q` with `deg Q ≤ 2` has its squared gain
+in `[c / 10 ^ (1 / 10), c]` on `[0, 2π · 1.04 MHz]` and at most `c / 10 ^ 4` on
 `[2π · 4.53 MHz, ∞)`, for any reference level `c > 0`. -/
-theorem not_meets_ripple_reading {P Q : ℝ[X]} (hP : P.natDegree ≤ 2) (hQ : Q.natDegree ≤ 2)
-    {c : ℝ} (hc : 0 < c) :
+theorem not_meets_ripple_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) {c : ℝ} (hc : 0 < c) :
     ¬ MeetsGainSpec P Q (2 * π * 1040000) (2 * π * 4530000) (10 ^ ((1 : ℝ) / 10)) (10 ^ 4) c :=
-  fun h => LowPassSpec.not_satisfies_of_minOrderCheck ripple_check hP hQ
+  fun h => LowPassSpec.not_satisfies_of_minOrderCheck ripple_check hQ
     (satisfies_of_meetsGainSpec h hc (by positivity) (by norm_num))
 
-/-- **The DC reading.** No real-rational filter of degree at most `2` with nonzero DC gain has its
-squared gain within `1 dB` of the DC gain on `[0, 2π · 1.04 MHz]` and `40 dB` below it on
+/-- **The DC reading.** No real-rational filter `P / Q` with `deg Q ≤ 2` and nonzero DC gain has
+its squared gain within `1 dB` of the DC gain on `[0, 2π · 1.04 MHz]` and `40 dB` below it on
 `[2π · 4.53 MHz, ∞)`, with no pole on either band. -/
-theorem not_meets_dc_reading {P Q : ℝ[X]} (hP : P.natDegree ≤ 2) (hQ : Q.natDegree ≤ 2)
-    (h0 : 0 < gainSq P Q 0)
+theorem not_meets_dc_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) (h0 : 0 < gainSq P Q 0)
     (hpass : ∀ ω ∈ Set.Icc 0 (2 * π * 1040000), aeval ((ω : ℂ) * I) Q ≠ 0 ∧
       gainSq P Q 0 / 10 ^ ((1 : ℝ) / 10) ≤ gainSq P Q ω ∧
       gainSq P Q ω ≤ gainSq P Q 0 * 10 ^ ((1 : ℝ) / 10))
@@ -213,23 +212,18 @@ theorem not_meets_dc_reading {P Q : ℝ[X]} (hP : P.natDegree ≤ 2) (hQ : Q.nat
       refine ⟨hQ0, h1.trans ?_⟩
       gcongr
       exact le_mul_of_one_le_right h0.le ht
-  exact LowPassSpec.not_satisfies_of_minOrderCheck dc_check hP hQ
+  exact LowPassSpec.not_satisfies_of_minOrderCheck dc_check hQ
     (satisfies_of_meetsGainSpec hspec (by positivity) (by positivity) (by rw [← htt]; norm_num))
 
-/-- **The half-power reading.** No real-rational filter of degree at most `2` has its squared gain
-in `[c / 2, c]` on `[0, 2π · 1.04 MHz]` and at most `c / 10 ^ 4` on `[2π · 4.53 MHz, ∞)`, for any
-reference level `c > 0`. -/
-theorem not_meets_halfPower_reading {P Q : ℝ[X]} (hP : P.natDegree ≤ 2) (hQ : Q.natDegree ≤ 2)
-    {c : ℝ} (hc : 0 < c) :
+/-- **The half-power reading.** No real-rational filter `P / Q` with `deg Q ≤ 2` has its squared
+gain in `[c / 2, c]` on `[0, 2π · 1.04 MHz]` and at most `c / 10 ^ 4` on `[2π · 4.53 MHz, ∞)`, for
+any reference level `c > 0`. -/
+theorem not_meets_halfPower_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) {c : ℝ} (hc : 0 < c) :
     ¬ MeetsGainSpec P Q (2 * π * 1040000) (2 * π * 4530000) 2 (10 ^ 4) c := by
   intro h
   have h2 : (2 : ℝ) ≤ 10 ^ ((((151 / 50 : ℚ)) : ℝ) / 10) := by
-    rw [show (((151 / 50 : ℚ)) : ℝ) / 10 = ((151 : ℕ) : ℝ) / ((500 : ℕ) : ℝ) by norm_num]
-    rw [div_eq_mul_inv, Real.rpow_mul (by norm_num), Real.rpow_natCast,
-      ← Real.pow_rpow_inv_natCast (by norm_num : (0 : ℝ) ≤ 2) (by norm_num : (500 : ℕ) ≠ 0)]
-    exact Real.rpow_le_rpow (by positivity)
-      (by exact_mod_cast (show (2 : ℕ) ^ 500 ≤ 10 ^ 151 by decide +kernel)) (by positivity)
-  exact LowPassSpec.not_satisfies_of_minOrderCheck halfPower_check hP hQ
+    exact_mod_cast (dbLe_eq_true_iff (x := 2) (L := 151 / 50)).mp (by decide +kernel) |>.2
+  exact LowPassSpec.not_satisfies_of_minOrderCheck halfPower_check hQ
     (satisfies_of_meetsGainSpec h hc (by norm_num) h2)
 
 end CslibFrontierTests.TIDA060021MinimumOrder
