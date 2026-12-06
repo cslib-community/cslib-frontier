@@ -14,16 +14,17 @@ import Mathlib.Logic.Equiv.Fin.Basic
 # Reindexing and Permutation Invariance for `OracleComp.pi`
 
 Evaluating a dependent tuple of closed probabilistic programs `ProbComp.eval (OracleComp.pi p)` is
-invariant under inserting/extracting one coordinate (`eval_pi_insertNth`) and arbitrary
-permutations of `Fin n` (`eval_pi_fin_equiv`), together with length-cast and index-map transport
-lemmas.
+invariant under pulling out one coordinate (`eval_pi_succAbove`) and arbitrary equivalences
+`Fin m₁ ≃ Fin m₂` (`eval_pi_fin_equiv`), together with index-map substitution (`eval_pi_subst`).
 
 ## Main results
 
-* `Cslib.ProbComp.eval_pi_insertNth`: pull coordinate `j` out before the remaining `j.succAbove`
+* `Cslib.ProbComp.eval_pi_succAbove`: pull coordinate `j` out before the remaining `j.succAbove`
   coordinates.
 * `Cslib.ProbComp.eval_pi_fin_equiv`: invariance of `ProbComp.eval (OracleComp.pi p)` under
-  arbitrary `Equiv.Perm (Fin n)`.
+  arbitrary equivalences `e : Fin m₁ ≃ Fin m₂`.
+* `Cslib.ProbComp.eval_pi_subst`: transport `ProbComp.eval (OracleComp.pi fun k => f (g₁ k))`
+  along a function equality `g₁ = g₂`.
 -/
 
 public section
@@ -32,7 +33,7 @@ namespace Cslib.ProbComp
 
 open Cslib.Probability
 
-private theorem eval_pi_insertNth_step {n : ℕ} {α : Fin (n + 2) → Type}
+private theorem eval_pi_succAbove_step {n : ℕ} {α : Fin (n + 2) → Type}
     (p : (i : Fin (n + 2)) → ProbComp (α i)) (k : Fin (n + 1))
     (ih : (eval (OracleComp.pi fun i : Fin (n + 1) => p i.succ)).map
         (fun rest => (rest k, fun i => rest (k.succAbove i))) =
@@ -70,7 +71,7 @@ private theorem eval_pi_insertNth_step {n : ℕ} {α : Fin (n + 2) → Type}
   exact (congrArg (PMF.map · (eval (OracleComp.pi fun i => p i.succ))) hfn).trans hmap
 
 /-- Pull coordinate `j` of `OracleComp.pi p` out before the remaining `j.succAbove` coordinates. -/
-theorem eval_pi_insertNth {n : ℕ} {α : Fin (n + 1) → Type}
+theorem eval_pi_succAbove {n : ℕ} {α : Fin (n + 1) → Type}
     (p : (i : Fin (n + 1)) → ProbComp (α i)) (j : Fin (n + 1)) :
     (eval (OracleComp.pi p)).map (fun v => (v j, fun i => v (j.succAbove i))) =
       (p j).eval.bind fun x =>
@@ -92,7 +93,7 @@ theorem eval_pi_insertNth {n : ℕ} {α : Fin (n + 1) → Type}
         funext (Fin.cases rfl (fun i => by
           simp only [Fin.succAbove, Fin.lt_def, Fin.val_castSucc, Fin.val_succ,
             Nat.succ_lt_succ_iff, Fin.cons_succ]; split_ifs <;> rfl))
-      exact eval_pi_insertNth_step p k (ih (fun i => p i.succ) k) k.succ.succAbove hf
+      exact eval_pi_succAbove_step p k (ih (fun i => p i.succ) k) k.succ.succAbove hf
 
 private theorem eval_pi_fin_equiv_succ_aux {n : ℕ} {α : Fin (n + 1) → Type}
     (p : (i : Fin (n + 1)) → ProbComp (α i)) (σ : Equiv.Perm (Fin (n + 1)))
@@ -103,9 +104,7 @@ private theorem eval_pi_fin_equiv_succ_aux {n : ℕ} {α : Fin (n + 1) → Type}
       (eval (OracleComp.pi fun i => p (σ i.succ))).map (Fin.cons x) := by
   subst hg; rfl
 
-/-- Permuting the coordinates of `OracleComp.pi p` along `σ : Equiv.Perm (Fin n)` induces
-`eval (OracleComp.pi fun i => p (σ i))`. -/
-theorem eval_pi_fin_equiv {n : ℕ} {α : Fin n → Type}
+private theorem eval_pi_fin_perm {n : ℕ} {α : Fin n → Type}
     (p : (i : Fin n) → ProbComp (α i)) (σ : Equiv.Perm (Fin n)) :
     (eval (OracleComp.pi p)).map (fun v i => v (σ i)) =
       eval (OracleComp.pi fun i => p (σ i)) := by
@@ -136,7 +135,7 @@ theorem eval_pi_fin_equiv {n : ℕ} {α : Fin n → Type}
         exact ((fun {x} (h : x = σ i.succ) =>
           show cast (congrArg α h) (v x) = v (σ i.succ) by subst h; rfl)
             (congrFun hτ i)).symm))
-    rw [hcons, eval_pi_insertNth p (σ 0), PMF.map_bind, OracleComp.pi_succ, eval_bind]
+    rw [hcons, eval_pi_succAbove p (σ 0), PMF.map_bind, OracleComp.pi_succ, eval_bind]
     simp only [eval_map]
     refine congrArg (p (σ 0)).eval.bind (funext fun x => ?_)
     rw [PMF.map_comp]
@@ -146,16 +145,18 @@ theorem eval_pi_fin_equiv {n : ℕ} {α : Fin n → Type}
     rw [hmap]
     exact eval_pi_fin_equiv_succ_aux p σ _ hτ x
 
-/-- Transport `ProbComp.eval (OracleComp.pi p)` across a length equality `hm : m₁ = m₂`. -/
-theorem eval_pi_card_cast {m₁ m₂ : ℕ} (hm : m₁ = m₂) {α : Fin m₂ → Type}
-    (p : (k : Fin m₂) → ProbComp (α k)) :
-    (eval (OracleComp.pi p)).map (fun v (k : Fin m₁) => v (Fin.cast hm k)) =
-      eval (OracleComp.pi fun k : Fin m₁ => p (Fin.cast hm k)) := by
-  subst hm; exact PMF.map_id _
+/-- Reindexing the coordinates of `OracleComp.pi p` along any equivalence `e : Fin m₁ ≃ Fin m₂`
+induces `eval (OracleComp.pi fun i => p (e i))`. -/
+theorem eval_pi_fin_equiv {m₁ m₂ : ℕ} {α : Fin m₂ → Type}
+    (p : (j : Fin m₂) → ProbComp (α j)) (e : Fin m₁ ≃ Fin m₂) :
+    (eval (OracleComp.pi p)).map (fun v i => v (e i)) =
+      eval (OracleComp.pi fun i => p (e i)) := by
+  obtain rfl : m₁ = m₂ := Fin.equiv_iff_eq.mp ⟨e⟩
+  exact eval_pi_fin_perm p e
 
 /-- Transport `ProbComp.eval (OracleComp.pi fun k => f (g₁ k))` along a function equality of
 index maps `h : g₁ = g₂`. -/
-theorem eval_pi_subst {n : ℕ} {α : Type} {β : α → Type} (f : (a : α) → ProbComp (β a))
+theorem eval_pi_subst {n : ℕ} {α : Type*} {β : α → Type} (f : (a : α) → ProbComp (β a))
     {g₁ g₂ : Fin n → α} (h : g₁ = g₂) :
     (eval (OracleComp.pi fun k => f (g₁ k))).map
         (fun vec (j : Fin n) => cast (congrArg β (congrFun h j)) (vec j)) =

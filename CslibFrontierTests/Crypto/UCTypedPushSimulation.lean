@@ -19,8 +19,9 @@ Concrete witness suite exercising `Cslib.Crypto.Protocols.UC.TypedPush.Simulatio
   `k = 2`, fuel-3 halting vs. divergence separation (`run bufferedRelaySys aux 3 ≠ run
   directRelaySys aux 3`), and concrete `eval_run_burst_le` probability-1 transfer at `fuel = 6`.
 * **Node reindexing & signature congruence**: `reindexSystem` along `boolSwapEquiv : Bool ≃ Bool`
-  on `bufferedRelaySys`, verifying `eval_exec_congr_sig` via `reindexDest_toEnv_heq` and
-  `reindexDest_toNode_heq`.
+  on `bufferedRelaySys`, verifying `run_congr_sig` (via `reindexDest_toEnv_heq` and
+  `reindexDest_toNode_heq`) and end-to-end `eval_exec_reindexSystem` invariance on
+  `bufferedRelaySys`.
 -/
 
 set_option linter.privateModule false
@@ -270,16 +271,24 @@ private def bufferedRelaySwapped : TypedSystem relayPortSig (fun _ : Bool => rel
 
 private theorem bufferedRelay_congr_sig (aux : List Bool) (fuel : ℕ) :
     (exec (reindexSystem boolSwapEquiv bufferedRelaySys) aux fuel).eval =
-      (exec bufferedRelaySwapped aux fuel).eval := by
-  refine eval_exec_congr_sig (rfl : (fun _ : Bool => relayPortSig) = fun _ : Bool => relayPortSig)
-    (reindexSystem boolSwapEquiv bufferedRelaySys) bufferedRelaySwapped rfl
-    (fun _ => HEq.rfl) (fun q => ?_) (fun i p₁ p₂ _ => ?_) aux fuel
-  · cases q
-    dsimp [reindexSystem, reindexWiring, bufferedRelaySys, bufferedRelaySwapped, boolSwapEquiv]
-    exact reindexDest_toNode_heq boolSwapEquiv rfl rfl HEq.rfl
-  · cases i <;> cases p₁ <;> cases p₂ <;>
+        (exec bufferedRelaySwapped aux fuel).eval ∧
+      (exec bufferedRelaySys aux fuel).eval = (exec bufferedRelaySwapped aux fuel).eval := by
+  have hrun :
+      run (reindexSystem boolSwapEquiv bufferedRelaySys) aux fuel =
+        run bufferedRelaySwapped aux fuel := by
+    refine run_congr_sig (rfl : (fun _ : Bool => relayPortSig) = fun _ : Bool => relayPortSig)
+      (reindexSystem boolSwapEquiv bufferedRelaySys) bufferedRelaySwapped rfl
+      (fun _ => HEq.rfl) (fun q => ?_) (fun i p₁ p₂ _ => ?_) aux fuel
+    · cases q
       dsimp [reindexSystem, reindexWiring, bufferedRelaySys, bufferedRelaySwapped, boolSwapEquiv]
-    · exact reindexDest_toEnv_heq boolSwapEquiv rfl
-    · exact reindexDest_toNode_heq boolSwapEquiv rfl rfl HEq.rfl
+      exact reindexDest_toNode_heq boolSwapEquiv rfl rfl HEq.rfl
+    · cases i <;> cases p₁ <;> cases p₂ <;>
+        dsimp [reindexSystem, reindexWiring, bufferedRelaySys, bufferedRelaySwapped, boolSwapEquiv]
+      · exact reindexDest_toEnv_heq boolSwapEquiv rfl
+      · exact reindexDest_toNode_heq boolSwapEquiv rfl rfl HEq.rfl
+  have hexec : (exec (reindexSystem boolSwapEquiv bufferedRelaySys) aux fuel).eval =
+      (exec bufferedRelaySwapped aux fuel).eval := by
+    rw [eval_exec, eval_exec, hrun]
+  exact ⟨hexec, (eval_exec_reindexSystem boolSwapEquiv bufferedRelaySys aux fuel).symm.trans hexec⟩
 
 end CslibFrontierTests.Crypto.UCTypedPushSimulation
