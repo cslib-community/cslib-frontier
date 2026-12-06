@@ -3414,6 +3414,7 @@ public import CslibFrontier.DataStructure.StateTransition.ExpectedAmortized
 public import CslibFrontier.Privacy.DifferentialPrivacy.Reconstruction
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Receive
 public import CslibFrontier.Computability.Complexity.Classes.CountingHierarchy.BoundedSearch
+public import CslibFrontier.Computability.QueryComplexity.Quantum.AveragePermutationInversion
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.SelectorNetwork.Numbering.Rows
 public import CslibFrontier.Crypto.Computational.GeneratorXor
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade
