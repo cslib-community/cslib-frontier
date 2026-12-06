@@ -32,8 +32,14 @@ Renfei Zhou, *Dynamic Dictionary with Subconstant Wasted Bits per Key* ([LiLiang
 ## Main results
 
 * `TreeSchedule.SeedAssignment.primCoordAt_congr_ancestors`,
-  `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: routed primitive IDs and active key sets
-  at level `ℓ` depend strictly on ancestor seeds at levels `< ℓ` (`Section 5.5`).
+  `TreeSchedule.SeedAssignment.activeAt_congr_ancestors`: ancestor-only dependence of routed
+  primitive IDs and active key sets at level `ℓ` (`Section 5.5`).
+* `TreeSchedule.SeedAssignment.card_activeAt_one_eq_bucketLoad`: level-`1` active key counts equal
+  root-router bucket loads.
+* `TreeSchedule.SeedAssignment.ancestorsGood_of_subtree_and_base`: strict-ancestor goodness inside
+  a subtree given subtree-local goodness and agreement with a good base assignment outside.
+* `TreeSchedule.SeedAssignment.card_primSetAt_bounds_of_ancestorsGood`: routed primitive-ID set
+  cardinality bounds `[nLow ℓ, nHigh ℓ]` from strict-ancestor goodness.
 * `TreeSchedule.SeedAssignment.load_bounds_of_allGoodSeeds`,
   `TreeSchedule.SeedAssignment.injOn_idAt_activeAt`,
   `TreeSchedule.SeedAssignment.allGoodSeeds_erase_iff`: load bounds, ID injectivity, and
@@ -511,6 +517,10 @@ noncomputable def primCoordAt (seeds : P.SeedAssignment) :
     let c := seeds.levelCoordEquiv (m + 1) (by omega) (by omega) x
     seeds.routeIdToPrimEquiv (by omega) (by omega) (c.node, c.id)
 
+/-- At level `0`, `primCoordAt` is the seed-independent equivalence `P.paddedToPrimZeroEquiv`. -/
+@[simp] theorem primCoordAt_zero (seeds : P.SeedAssignment) (x : Fin P.paddedUniv) :
+    seeds.primCoordAt 0 (Nat.zero_le _) x = P.paddedToPrimZeroEquiv x := by rfl
+
 /-- Node reached by `x : Fin P.paddedUniv` at level `0 ≤ ℓ ≤ depth`. -/
 @[expose] noncomputable def nodeAt (seeds : P.SeedAssignment) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth)
     (x : Fin P.paddedUniv) : Fin (P.numNodes ℓ) := (seeds.primCoordAt ℓ hℓ x).1
@@ -838,11 +848,13 @@ private theorem activeAt_succ_eq_filter (seeds : P.SeedAssignment) {S : Finset (
   · rintro ⟨⟨hxS, hp⟩, hb⟩
     exact ⟨hxS, by rw [hnode x hp, hb, childNodeEquiv_parent_branch]⟩
 
-private theorem card_activeAt_one_eq_bucketLoad (seeds : P.SeedAssignment)
-    (S : Finset (Fin P.paddedUniv)) (h1 : 1 ≤ P.depth) (u_next : Fin (P.numNodes 1))
+/-- At level `1`, the number of active keys routed to `u_next` equals the root-router bucket load
+at `childBranch 0 u_next` on `primSetAt S 0 _ (parentNode 0 u_next)`. -/
+theorem card_activeAt_one_eq_bucketLoad (seeds : P.SeedAssignment)
+    (S : Finset (Fin P.paddedUniv)) (u_next : Fin (P.numNodes 1))
     {r₀ : P.RouterSeed 0}
     (hs0 : seeds.seed 0 (Nat.zero_le _) (P.parentNode 0 u_next) = .top r₀) :
-    #(seeds.activeAt S 1 h1 u_next) =
+    #(seeds.activeAt S 1 (Nat.one_le_of_lt P.two_le_depth) u_next) =
       FeistelPerm.bucketLoad (P.routerRound 0 r₀)
         (seeds.primSetAt S 0 (Nat.zero_le _) (P.parentNode 0 u_next))
         (P.childBranch 0 u_next) := by
@@ -850,10 +862,10 @@ private theorem card_activeAt_one_eq_bucketLoad (seeds : P.SeedAssignment)
   let f0 : Fin P.paddedUniv → P.PrimId 0 := fun x => (seeds.primCoordAt 0 (Nat.zero_le _) x).2
   have hf0_inj : Set.InjOn f0 (seeds.activeAt S 0 (Nat.zero_le _) u_m) := fun x _ y _ hxy =>
     P.paddedToPrimZeroEquiv.injective (Prod.ext (Subsingleton.elim _ _) hxy)
-  have hset0 : seeds.activeAt S 1 h1 u_next =
+  have hset0 : seeds.activeAt S 1 (Nat.one_le_of_lt P.two_le_depth) u_next =
       (seeds.activeAt S 0 (Nat.zero_le _) u_m).filter fun x =>
         FeistelPerm.feistelHead (P.routerRound 0 r₀) (f0 x) = P.childBranch 0 u_next :=
-    seeds.activeAt_succ_eq_filter h1 u_next _ fun x _ => by
+    seeds.activeAt_succ_eq_filter (Nat.one_le_of_lt P.two_le_depth) u_next _ fun x _ => by
       have hp0 : (P.paddedToPrimZeroEquiv x).1 = u_m := Subsingleton.elim _ _
       change (seeds.primZeroToOneEquiv (P.paddedToPrimZeroEquiv x)).1 = _
       rw [seeds.primZeroToOneEquiv_fst, hp0, hs0]
@@ -908,6 +920,35 @@ private theorem card_activeAt_succ_succ_eq_bucketLoad (seeds : P.SeedAssignment)
   dsimp only [FeistelPerm.bucketLoad]
   rw [hSid_eq, Finset.filter_image]
 
+/-- Strict-ancestor goodness for any level-`ℓ` node `v` in `InSubtree ℓ₀ u₀` when `s` agrees with
+`base` at levels `< ℓ₀`, is good inside `InSubtree ℓ₀ u₀` at levels `< ℓ`, and `base` is good
+along `u₀`'s strict ancestors `< ℓ₀`. -/
+theorem ancestorsGood_of_subtree_and_base {s base : P.SeedAssignment}
+    {S : Finset (Fin P.paddedUniv)} {ℓ₀ ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
+    {u₀ : Fin (P.numNodes ℓ₀)} {v : Fin (P.numNodes ℓ)} (hv : P.InSubtree ℓ₀ u₀ ℓ v)
+    (hout : ∀ (j : ℕ) (hj : j < ℓ₀) (w : Fin (P.numNodes j)),
+      s.seed j (hj.le.trans (hv.1.trans hℓ)) w = base.seed j (hj.le.trans (hv.1.trans hℓ)) w)
+    (hsub : ∀ (j : ℕ) (hj : j < ℓ) (w : Fin (P.numNodes j)),
+      P.InSubtree ℓ₀ u₀ j w →
+        P.IsGoodNodeSeed j (s.seed j (hj.le.trans hℓ) w) (s.primSetAt S j (hj.le.trans hℓ) w))
+    (hanc₀ : ∀ (j : ℕ) (hj : j < ℓ₀),
+      P.IsGoodNodeSeed j (base.seed j (hj.le.trans (hv.1.trans hℓ)) (P.ancestorAt hj.le u₀))
+        (base.primSetAt S j (hj.le.trans (hv.1.trans hℓ)) (P.ancestorAt hj.le u₀))) :
+    ∀ (j : ℕ) (hj : j < ℓ),
+      P.IsGoodNodeSeed j (s.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le v))
+        (s.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le v)) := by
+  intro j hj
+  by_cases h0j : ℓ₀ ≤ j
+  · exact hsub j hj (P.ancestorAt hj.le v)
+      ⟨h0j, by rw [P.ancestorAt_trans h0j hj.le v]; exact hv.2⟩
+  · have hjlt : j < ℓ₀ := Nat.lt_of_not_ge h0j
+    have htr : P.ancestorAt hj.le v = P.ancestorAt hjlt.le u₀ := by
+      rw [← hv.2, P.ancestorAt_trans hjlt.le hv.1 v]
+    rw [hout j hjlt _,
+      primSetAt_congr_ancestors S (hj.le.trans hℓ) _ fun i hi => hout i (hi.trans hjlt) _,
+      htr]
+    exact hanc₀ j hjlt
+
 /-- Ancestor-local routing invariants at `(ℓ, u)`: whenever `#S ∈ [nLow 0, nHigh 0]` and every
 strict ancestor `j < ℓ` of `u` satisfies `IsGoodNodeSeed`, `(primCoordAt ℓ hℓ ·).2` is injective on
 `activeAt S ℓ hℓ u`, `nLow ℓ ≤ #(activeAt S ℓ hℓ u) ≤ nHigh ℓ`, and (if `u`'s seed is good) `idAt ℓ`
@@ -957,7 +998,7 @@ theorem ancestorsGood_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.p
       rcases hs0 : seeds.seed 0 (Nat.zero_le _) u_m with ⟨r₀⟩
       rw [hs0] at hgm
       exact ⟨hinj1,
-        (seeds.card_activeAt_one_eq_bucketLoad S hℓ u_next hs0).symm ▸ hgm (P.childBranch 0 u_next),
+        (seeds.card_activeAt_one_eq_bucketLoad S u_next hs0).symm ▸ hgm (P.childBranch 0 u_next),
         fun hg1 _ => seeds.injOn_idAt_succ_of_good (k := 0) hℓ hinj1 hg1⟩
     | succ k =>
       have h1_m : 1 ≤ k + 1 := Nat.succ_pos k
@@ -985,6 +1026,19 @@ theorem ancestorsGood_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.p
             hgm.2 (P.childBranch (k + 1) u_next),
           fun hg_next _ => seeds.injOn_idAt_succ_of_good (k := k + 1) hℓ hinj_prim_next hg_next⟩
       · exact False.elim (hge hlt_m)
+
+/-- Whenever `#S ∈ [nLow 0, nHigh 0]` and every strict ancestor `j < ℓ` of `u` has a good seed on
+`S`, the routed primitive-ID set `seeds.primSetAt S ℓ hℓ u` has cardinality in
+`[nLow ℓ, nHigh ℓ]`. -/
+theorem card_primSetAt_bounds_of_ancestorsGood (seeds : P.SeedAssignment)
+    {S : Finset (Fin P.paddedUniv)} (hcard0 : P.nLow 0 ≤ #S ∧ #S ≤ P.nHigh 0)
+    {ℓ : ℕ} (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ))
+    (hanc : ∀ (j : ℕ) (hj : j < ℓ),
+      P.IsGoodNodeSeed j (seeds.seed j (hj.le.trans hℓ) (P.ancestorAt hj.le u))
+        (seeds.primSetAt S j (hj.le.trans hℓ) (P.ancestorAt hj.le u))) :
+    P.nLow ℓ ≤ #(seeds.primSetAt S ℓ hℓ u) ∧ #(seeds.primSetAt S ℓ hℓ u) ≤ P.nHigh ℓ := by
+  obtain ⟨hinj, hbds, _⟩ := seeds.ancestorsGood_invariants hcard0 ℓ hℓ u hanc
+  rwa [primSetAt, card_image_of_injOn hinj]
 
 theorem allGoodSeeds_invariants (seeds : P.SeedAssignment) {S : Finset (Fin P.paddedUniv)}
     (hgood : seeds.AllGoodSeeds S) (ℓ : ℕ) (hℓ : ℓ ≤ P.depth) (u : Fin (P.numNodes ℓ)) :
@@ -1067,7 +1121,7 @@ theorem allGoodSeeds_erase_iff (seeds : P.SeedAssignment) {S : Finset (Fin P.pad
       intro b
       let u₁ := P.childNodeEquiv 0 (u, b)
       have h1d : 1 ≤ P.depth := Nat.one_le_of_lt P.two_le_depth
-      have hcard := seeds.card_activeAt_one_eq_bucketLoad (S.erase z) h1d u₁
+      have hcard := seeds.card_activeAt_one_eq_bucketLoad (S.erase z) u₁
         (by rwa [P.parentNode_childNodeEquiv])
       rw [P.parentNode_childNodeEquiv, P.childBranch_childNodeEquiv] at hcard
       exact hcard ▸ hload_erase le_rfl h1d u₁

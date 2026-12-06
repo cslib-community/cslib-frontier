@@ -198,26 +198,26 @@ theorem GeneratesPrefix.eq_of_natDegree_eq {n : ℕ} {u : ℕ → K} {p q : K[X]
 
 /-- **A Hankel certificate for the linear complexity of a prefix**: if a monic `m` of degree `d`
 generates the first `n ≥ 2d - 1` terms of `u` and the `d × d` Hankel matrix of `u` (which uses
-the terms before `2d - 1`) has a left inverse, the first `n` terms have linear complexity `d`. A
-generator of lower degree would give a nonzero vector in the kernel of the Hankel matrix. -/
+the terms before `2d - 1`) has a left inverse, the first `n` terms have linear complexity `d`.
+The extension of the prefix by `m` agrees with `u` before `2d - 1`, so it has the same Hankel
+matrix and minimal polynomial `m` (`Cslib.LinearRecurringSeq.minpoly_eq_of_hankel`); a generator
+of lower degree would annihilate it
+(`Cslib.LinearRecurringSeq.aeval_shift_eq_zero_of_generatesPrefix`). -/
 theorem prefixLinearComplexity_eq_of_hankel {n : ℕ} {u : ℕ → K} {m : K[X]}
     (hm : GeneratesPrefix n u m) (hn : 2 * m.natDegree ≤ n + 1)
     {G : Matrix (Fin m.natDegree) (Fin m.natDegree) K} (hG : G * hankel u m.natDegree = 1) :
     prefixLinearComplexity n u = m.natDegree := by
   refine le_antisymm (prefixLinearComplexity_le hm) ?_
+  obtain ⟨v, hv, hvu⟩ := hm.exists_extension
+  rw [hankel_congr (v := v) fun j hj => (hvu j (by omega)).symm] at hG
+  have hmin := minpoly_eq_of_hankel hm.1 hv hG
   obtain ⟨p, hp, hpd⟩ := exists_generatesPrefix n u
   by_contra hlt
-  rw [not_le, ← hpd] at hlt
-  have hc := hankel_mulVec_coeff u hlt
-  have hc0 : (fun j : Fin m.natDegree => aeval shift p u j) = 0 :=
-    funext fun j => hp.2 j (by omega)
-  have h0 : (fun k : Fin m.natDegree => p.coeff k) = 0 := by
-    rw [← Matrix.one_mulVec (fun k : Fin m.natDegree => p.coeff k), ← hG,
-      ← Matrix.mulVec_mulVec, hc, hc0]
-    exact Matrix.mulVec_zero G
-  have := congrFun h0 ⟨p.natDegree, hlt⟩
-  rw [Pi.zero_apply, ← leadingCoeff, hp.1.leadingCoeff] at this
-  exact one_ne_zero this
+  have hpv := aeval_shift_eq_zero_of_generatesPrefix (hmin ▸ hm.1.ne_zero)
+    (hp.congr fun j hj => (hvu j hj).symm) (by rw [linearComplexity, hmin]; omega)
+  have := natDegree_le_of_dvd (minpoly_dvd_iff.2 hpv) hp.1.ne_zero
+  rw [hmin] at this
+  omega
 
 /-- **The prefix certificate is complete**: when `n` is at least twice the linear complexity `L`
 of the first `n` terms, there is a monic generator of degree `L` and a left inverse of the

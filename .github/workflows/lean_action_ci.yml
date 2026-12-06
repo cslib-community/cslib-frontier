@@ -902,3 +902,31 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
+      # Advisory only: checks post-#10911 library PR descriptions for the template's standalone
+      # `Quality pass:` block (`-`/`*` `Q1`–`Q5` list lines and wrapped answers; other layouts get
+      # a format advisory). Only inspects `pull_request.body` at run time; a later author comment
+      # or description edit also satisfies `policy/review.md`, whose author-review requirement
+      # still applies to every accepted format.
+      - name: "Quality pass notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Advisory only: plain private `import CslibFrontier.<M>` lines whose target is a strictly
+      # pure-lemma, zero-attribute leaf `module` with no referenced lemma names and covered public
+      # imports/namespaces. Source-only and always exits 0 (never blocks `ci-checks`).
+      - name: "Unused pure-lemma imports (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --pure-imports --base "$BASE" --github
