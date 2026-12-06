@@ -83,7 +83,7 @@ theorem abs_zeroStateOutput_sub_apply_le_of_single [Fintype p] {t : ℝ} (ht : 0
     have h := (ContinuousLinearMap.proj (R := ℝ) (φ := fun _ : p => ℝ) i).intervalIntegral_comp_comm
       ((hvec hu₀).sub (hvec hu₁))
     simp only [ContinuousLinearMap.proj_apply] at h
-    rw [← Pi.sub_apply, ← intervalIntegral.integral_sub (hvec hu₀) (hvec hu₁), h]
+    rw [← Pi.sub_apply, ← intervalIntegral.integral_sub (hvec hu₀) (hvec hu₁), ← h]
     refine intervalIntegral.integral_congr fun s hs => ?_
     rw [uIcc_of_le ht] at hs
     exact hcol _ s hs
@@ -107,8 +107,9 @@ theorem IsSolutionOn.abs_output_sub_apply_le_of_single [Finite p]
     (hε : |S.D i j| + ∫ τ in Ioi 0, |S.responseKernel τ i j| ≤ ε) {t : ℝ} (ht : 0 ≤ t) :
     |(S.C *ᵥ x₀ t + S.D *ᵥ u₀ t) i - (S.C *ᵥ x₁ t + S.D *ᵥ u₁ t) i| ≤ ε * I := by
   have := Fintype.ofFinite p
-  rw [hx₀.output_eq_Ici hu₀ ht, hx₁.output_eq_Ici hu₁ ht, h₀, add_assoc, add_assoc, Pi.add_apply,
-    Pi.add_apply, add_sub_add_left_eq_sub]
+  rw [hx₀.output_eq_Ici hu₀ ht, hx₁.output_eq_Ici hu₁ ht, h₀, add_assoc, add_assoc]
+  simp only [Pi.add_apply]
+  rw [add_sub_add_left_eq_sub]
   exact abs_zeroStateOutput_sub_apply_le_of_single ht (hu₀.mono Icc_subset_Ici_self)
     (hu₁.mono Icc_subset_Ici_self) (fun s hs => hj s hs.1) (fun s hs => hI s hs.1) i hi hε
 

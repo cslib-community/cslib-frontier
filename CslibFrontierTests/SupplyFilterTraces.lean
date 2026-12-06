@@ -107,11 +107,11 @@ structure LoadPairs (N : ℕ) (I : ℝ) where
   capacitor). -/
   rest₁ : ∀ r, i₁ r 0 1 = 0 ∧ φ₁ r 0 2 = φ₁ r 0 3
 
-open Cslib.Electrical Cslib.Electrical.Text Cslib.LinearAlgebra in
+open Cslib.Electrical Cslib.Electrical.Text Cslib.LinearAlgebra Mathlib.Tactic.Matrix in
 /-- `LoadPairs` has instances: in every run, both hypotheses sit at the operating point of the
 circuit (all potentials and currents `0`) with no load current, so the trajectory and rest
 conditions hold together. -/
-example : Nonempty (LoadPairs N 0) := by
+example (N : ℕ) : Nonempty (LoadPairs N 0) := by
   obtain ⟨P, hP, g⟩ := exists_parse_of_checkText lcText_check
   rw [lcText_parse] at hP
   cases hP
@@ -121,8 +121,8 @@ example : Nonempty (LoadPairs N 0) := by
     fun _ _ b => realOfList _ lcCert.z₀ (Fin.natAdd _ b),
     fun _ _ b => realOfList _ lcCert.z₀ (Fin.natAdd _ b),
     fun _ => continuousOn_const, fun _ => continuousOn_const, fun _ _ _ => by simp,
-    fun _ => g.1, fun _ => g.1, fun _ => by simp [realOfList, ofList_apply, lcCert, Netlist.size],
-    fun _ => by simp [realOfList, ofList_apply, lcCert, Netlist.size]⟩⟩
+    fun _ => g.1, fun _ => g.1, fun _ => by simp [realOfList, ofList_apply, lcCert],
+    fun _ => by simp [realOfList, ofList_apply, lcCert]⟩⟩
 
 /-- The law of the record: the rail voltage of run `r` at the sample times `τ r k`, plus Gaussian
 noise of variance `v`, independent across samples and runs. -/
