@@ -156,11 +156,11 @@ example : evenEdgeSAT ∈ Cslib.Complexity.P (encCSP encTable Turing.MultiTapeTM
   evenEdgeSAT_mem_P
 example : Turing.MultiTapeTM.ComputableInPolyTime EdgeSolver.optimize
     (encCSP encTable Turing.MultiTapeTM.encNat)
-    (Turing.MultiTapeTM.encOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
+    (Turing.MultiTapeTM.encSilentOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
   EdgeSolver.computableInPolyTime_optimize
 example : Turing.MultiTapeTM.ComputableInPolyTime EdgeSolver.solve
     (encCSP encTable Turing.MultiTapeTM.encNat)
-    (Turing.MultiTapeTM.encOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
+    (Turing.MultiTapeTM.encSilentOption (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encBool)) :=
   EdgeSolver.computableInPolyTime_solve
 example (F : CSP Table ℕ) : decideSAT F = true ↔ F ∈ evenEdgeSAT := decideSAT_eq_true_full F
 

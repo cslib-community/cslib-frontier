@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
+public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Probability.IID.Marked
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Foundations.Data.List.Lookup
@@ -22,6 +23,7 @@ import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.StatisticalDistance.Product
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
@@ -49,16 +51,19 @@ Section 15.5.1, pp. 627–629) in the random-oracle model, together with:
   (`wordSufCmaGame_blsNativeROMScheme_eq_wordEufCmaGame`).
 
 Notice that `succProbability_eufCmaGame_blsTypedROMScheme_le` bounds a distribution-level reduction
-for an explicit typed call-bounded forger with ideal key generation, so it is a step toward
-Theorem 15.1. The full asymptotic `ROMSignature.EUFCMA` and `ROMSignature.SUFCMA` theorems with
-explicit uniform strict-PPT co-CDH reductions and native key sampling are proved in
+for an explicit typed call-bounded forger with ideal key generation, while
+`succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw` generalizes the exponent distribution
+`expLaw` of `blsBankedReduction` to any law `CloseTo` uniform modulo the group order. The full
+asymptotic `ROMSignature.EUFCMA` and `ROMSignature.SUFCMA` theorems with explicit uniform
+strict-PPT co-CDH reductions and exact law equality are proved in
 `CslibFrontier.Crypto.Computational.Pairing.BLSSecurity`.
 
 ## Main definitions
 
 * `Cslib.Crypto.DecodablePairingGroupFamily`: pairing group family with decodable `G₀`.
 * `Cslib.Crypto.PairingGroupFamily.blsTypedROMScheme`: typed ROM BLS scheme.
-* `Cslib.Crypto.PairingGroupFamily.blsBankedReduction`: presampled Coron co-CDH reduction.
+* `Cslib.Crypto.PairingGroupFamily.blsBankedReduction`: presampled Coron co-CDH reduction
+  parameterized by coin law `coin` and exponent law `expLaw` (defaulting to uniform on `ZMod q`).
 * `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsWordVerify`: native word-level BLS scheme and
@@ -73,6 +78,10 @@ explicit uniform strict-PPT co-CDH reductions and native key sampling are proved
 * `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked`,
   `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le`: quantitative
   Coron co-CDH bound ([BonehShoup2023], Theorem 15.1, eq. (15.9)).
+* `Cslib.Crypto.PairingGroupFamily.succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw`:
+  helper generalizing the exponent law of
+  `succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked` within statistical distance `δ` of
+  uniform (`(Qs + Qro + 1) * δ` loss; library infrastructure, not a source inequality).
 * `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordSign`,
   `Cslib.Crypto.DecodablePairingGroupFamily.isOraclePPTOn_blsWordVerify`,
   `Cslib.Crypto.DecodablePairingGroupFamily.blsNativeROMScheme_correct`,
@@ -251,16 +260,6 @@ oracle returning uniform elements of `G₀`. -/
   sign α msg _ := (fun h => α • h) <$> OracleComp.query msg
   verify u msg σ :=
     (fun h => decide (P.pair d h u = P.pair d σ (P.G₁.generator d))) <$> OracleComp.query msg
-
-/-- **Non-degeneracy / unique-pairing rule**: pairing with `g₁` is injective on `G₀`
-(`e(σ₁, g₁) = e(σ₂, g₁) ↔ σ₁ = σ₂`). -/
-theorem pair_right_generator_injective (d : P.G₀.Desc) :
-    Function.Injective (fun σ : P.G₀.Carrier d => P.pair d σ (P.G₁.generator d)) := by
-  intro σ₁ σ₂ h
-  obtain ⟨a₁, rfl⟩ := P.G₀.smul_generator_surjective d σ₁
-  obtain ⟨a₂, rfl⟩ := P.G₀.smul_generator_surjective d σ₂
-  simp only [map_smul, LinearMap.smul_apply, P.pair_generator] at h
-  rw [P.GT.toFamily.smul_generator_injective d h]
 
 /-- **Correctness** of the typed BLS signature scheme: every honest signature verifies. -/
 theorem blsTypedROMScheme_correct (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
@@ -715,16 +714,19 @@ draws the next `(c, ρ)` from `samples` (`(false, 0)` beyond `samples`). Hash qu
         | none => samples.getD count (false, 0)
       if cstar then msig.2 - rhostar • u₀ else 0
 
-/-- Distribution-level banked Coron co-CDH reduction for an arbitrary typed `Forger`. -/
+/-- Distribution-level banked Coron co-CDH reduction for an arbitrary typed `Forger`,
+parameterized by the Bernoulli coin law `coin` and exponent law `expLaw` (defaulting to exact
+uniform on `ZMod (P.G₀.order d)`). -/
 @[expose] noncomputable def blsBankedReduction (d : P.G₀.Desc)
     (A : ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
       (P.G₀.Carrier d))
     (K : ℕ) (coin : PMF Bool)
-    (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d) :
+    (u₀ : P.G₀.Carrier d) (u₁ : P.G₁.Carrier d) (v₀ : P.G₀.Carrier d)
+    (expLaw : PMF (ZMod (P.G₀.order d)) := PMF.uniformOfFintype (ZMod (P.G₀.order d))) :
     PMF (P.G₀.Carrier d) :=
   A.coins.bind fun s =>
     (PMF.iid coin K).bind fun cs =>
-      (PMF.iid (PMF.uniformOfFintype (ZMod (P.G₀.order d))) K).map fun rhos =>
+      (PMF.iid expLaw K).map fun rhos =>
         let samples := List.ofFn fun i : Fin K => (cs i, rhos i)
         let res := (OracleComp.interpret (P.blsBankedReductionStep d u₀ v₀ samples)
           (A.forge u₁ s)).run ([], false, 0)
@@ -1018,6 +1020,54 @@ theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked
   rw [ENNReal.toReal_mul, ENNReal.toReal_ofReal (by positivity), one_div_mul_eq_div,
     div_le_iff₀ (by positivity)] at hreal
   simpa only [Game.coe_succProbability, mul_comm (2.72 * a)] using hreal
+
+/-- Helper generalizing the exponent law of
+`succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked` to any `expLaw` within statistical
+distance `δ` of uniform on `ZMod (P.G₀.order d)`: incurs `(Qs + Qro + 1) * δ` additional loss
+inside the `2.72 * a` factor (library infrastructure, not a source inequality). -/
+theorem succProbability_eufCmaGame_blsTypedROMScheme_le_of_expLaw
+    (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)]
+    (A : ROMSignature.Forger (P.G₁.Carrier d) (List Bool) (P.G₀.Carrier d) (List Bool)
+      (P.G₀.Carrier d))
+    {Qs Qro : ℕ} (hA : A.CallBounded Qs Qro)
+    (coin : PMF Bool) {a : ℝ} (hcoin : (coin true).toReal = a⁻¹)
+    (ha : (Qs + 1 : ℝ) ≤ a)
+    (expLaw : PMF (ZMod (P.G₀.order d))) {δ : ℝ≥0}
+    (hexp : CloseTo (PMF.uniformOfFintype (ZMod (P.G₀.order d))) expLaw δ) :
+    (Game.succProbability (ROMSignature.eufCmaGame (P.blsTypedROMScheme d) A) : ℝ) ≤
+      2.72 * a * (Game.succProbability (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← P.blsBankedReduction d A (Qs + Qro + 1) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d) expLaw
+        return decide (z = (α * β) • P.G₀.generator d)) +
+        ((Qs + Qro + 1 : ℕ) : ℝ) * (δ : ℝ)) := by
+  have ha_pos : 0 < a := by linarith [Nat.cast_nonneg (α := ℝ) Qs]
+  have hunif := P.succProbability_eufCmaGame_blsTypedROMScheme_le_of_banked
+    d A hA coin hcoin ha
+  have hclose : CloseTo
+      (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← P.blsBankedReduction d A (Qs + Qro + 1) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d)
+        return decide (z = (α * β) • P.G₀.generator d))
+      (do
+        let α ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let β ← PMF.uniformOfFintype (ZMod (P.G₀.order d))
+        let z ← P.blsBankedReduction d A (Qs + Qro + 1) coin
+          (α • P.G₀.generator d) (α • P.G₁.generator d) (β • P.G₀.generator d) expLaw
+        return decide (z = (α * β) • P.G₀.generator d))
+      (((Qs + Qro + 1 : ℕ) * δ : ℝ≥0)) := by
+    simp only [blsBankedReduction, pmf_norm]
+    refine CloseTo.bind_right _ fun α _ => CloseTo.bind_right _ fun β _ =>
+      CloseTo.bind_right _ fun s _ => CloseTo.bind_right _ fun cs _ => ?_
+    simpa only [← ENNReal.coe_natCast, ← ENNReal.coe_mul] using
+      (hexp.iid (Qs + Qro + 1)).bind_left _
+  have hadv := Game.coe_succProbability_le_add_of_advantage_le
+    (NNReal.coe_le_coe.mpr (Game.closeTo_iff_advantage_le.mp hclose))
+  rw [NNReal.coe_mul, NNReal.coe_natCast] at hadv
+  exact hunif.trans (mul_le_mul_of_nonneg_left hadv (by positivity))
 
 /-- **Quantitative Coron co-CDH bound for typed BLS** ([BonehShoup2023], Theorem 15.1, eq. (15.9),
 p. 629): for any typed call-bounded forger `A` making at most `Qs` signing queries and `Qro` hash

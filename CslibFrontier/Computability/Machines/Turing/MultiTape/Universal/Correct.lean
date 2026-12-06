@@ -113,9 +113,21 @@ public lemma cellAt_move (t : Tape) (m : SignType) (z : ℤ) :
   · rw [show (t.head + 1 - z - 1).toNat = (t.head - z - 1).toNat + 1 by omega]
     simp
 
+/-- A tape action changes the cell at the old head only when a write is requested. -/
+public theorem cellAt_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
+    (t.apply a).cellAt = a.1.elim t.cellAt (Function.update t.cellAt t.head) := by
+  funext z
+  rcases a with ⟨write, d⟩
+  cases write <;> simp [apply, cellAt_move, cellAt_write, Function.update_apply]
+
 /-- Moving a tape moves its head by the direction. -/
 public lemma head_move (t : Tape) (m : SignType) : (t.move m).head = t.head + m := by
   rcases m with _ | _ | _ <;> simp [move, SignType.cast, sub_eq_add_neg]
+
+/-- The head displacement of a tape action is its move, independently of its write. -/
+public lemma head_apply (t : Tape) (a : Option (Option ℕ) × SignType) :
+    (t.apply a).head = t.head + a.2 := by
+  obtain ⟨_ | o, m⟩ := a <;> simp [Tape.apply, Tape.head_move, Tape.write]
 
 end Tape
 
@@ -219,13 +231,11 @@ public theorem toCfg_step {tm : MultiTapeTM k ℕ ℕ} {d : Desc} {s : SCfg} {ou
     · have := (moveInputPos c.inputPos a.inputTape).isLt
       simp only [SCfg.toCfg, Act.apply, Act.ofAction, Action.apply_inputPos, ← hip, moveInput_val]
       omega
-    · simp only [SCfg.toCfg, Act.apply, Act.ofAction, applyTapes_ofFn, List.getD_ofFn, Tape.apply,
-        Tape.cellAt_move, Action.apply_workTapes]
-      cases (a.workTapes i).1 <;>
-        simp [Tape.cellAt_write, Function.update_apply, c, SCfg.toCfg]
     · simp only [SCfg.toCfg, Act.apply, Act.ofAction, applyTapes_ofFn, List.getD_ofFn,
-        Tape.apply, Tape.head_move, c]
-      cases (a.workTapes i).1 <;> simp [Tape.write]
+        Tape.cellAt_apply, Action.apply_workTapes, c]
+      cases (a.workTapes i).1 <;> rfl
+    · simp only [SCfg.toCfg, Act.apply, Act.ofAction, applyTapes_ofFn, List.getD_ofFn,
+        Tape.head_apply, Action.apply_workTapePos, c]
     · simp [SCfg.toCfg, Act.ofAction, c]
 
 -- vendored: added for the descriptions of nondeterministic machines

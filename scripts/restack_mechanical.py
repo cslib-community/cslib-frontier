@@ -106,15 +106,26 @@ def pr_info(repository: str, number: int) -> dict:
     return json.loads(result.stdout)
 
 
-def push_target(info: dict) -> str:
-    """The remote to push the PR's branch to: `origin`, or the fork's URL."""
+def push_target(root: Path, info: dict) -> str:
+    """The remote to push the PR's branch to: `origin`, or the fork's URL.
+
+    For cross-repo forks, matches `origin`'s GitHub SSH prefix (`git@github.com:` or
+    `ssh://git@github.com/`) when configured, and otherwise defaults to HTTPS.
+    """
     if not info["isCrossRepository"]:
         return "origin"
     if not info.get("maintainerCanModify"):
         raise Refused("the PR's branch is in a fork that does not allow edits by maintainers; "
                       "ask its author to restack it")
-    return (f"https://github.com/{info['headRepositoryOwner']['login']}/"
-            f"{info['headRepository']['name']}.git")
+    owner, repo = info["headRepositoryOwner"]["login"], info["headRepository"]["name"]
+    try:
+        origin_url = out(root, "remote", "get-url", "--push", "origin")
+    except cr.GitError:
+        origin_url = ""
+    for prefix in ("git@github.com:", "ssh://git@github.com/"):
+        if origin_url.startswith(prefix):
+            return f"{prefix}{owner}/{repo}.git"
+    return f"https://github.com/{owner}/{repo}.git"
 
 
 def plain_merge(root: Path, head: str, main: str) -> tuple[str, set[str]]:
@@ -231,7 +242,7 @@ def restack(args: argparse.Namespace, root: Path, tmp: Path) -> int:
     if info["baseRefName"] != "main":
         raise Refused(f"PR #{number} is based on {info['baseRefName']}, not main; restack a "
                       "stacked PR once its lower PR has landed and GitHub retargets it")
-    remote = push_target(info) if args.push else None
+    remote = push_target(root, info) if args.push else None
     cr.check_local_attributes(root)
     git(root, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin",
         "+refs/heads/main:refs/remotes/origin/main")

@@ -705,12 +705,6 @@ private theorem wordOracle_withOp_bitString {t n : ℕ} (f : Fin t → BitString
   rw [OracleCodec.wordOracle_withOp]
   exact congrFun (wordOracle_bitString n (f i)) ((), query)
 
-private theorem interpret_pure_eq_eval_run {t n : ℕ} (f : Fin t → BitString n → BitString n)
-    (program : PRF.MultiKeyAdversary t (BitString n) (BitString n)) :
-    OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle fun q => PMF.pure (f q.1 q.2))
-      program = ProbComp.eval (program.run fun q => pure (f q.1 q.2)) :=
-  (ProbOracleComp.eval_run program fun q => pure (f q.1 q.2)).symm
-
 /-- Against deterministic channel tables `f`, the word three-key adapter read on `n`-bit channels
 has the law of the finite three-key adapter of the adversary read on pairs of halves. -/
 private theorem interpret_adapt_lubyRackoffAdversary (adversary : OracleDistinguisher) (n : ℕ)
@@ -722,8 +716,9 @@ private theorem interpret_adapt_lubyRackoffAdversary (adversary : OracleDistingu
       OracleComp.interpret (OracleComp.sumHandler ProbComp.unifOracle
         fun q => PMF.pure (f q.1 q.2))
         (LubyRackoff.feistel3MultiKeyAdversary ((pairCodec n).adapt (adversary n []))) := by
-  rw [OracleCodec.interpret_adapt, wordOracle_withOp_bitString, interpret_lubyRackoffAdversary,
-    interpret_pure_eq_eval_run, LubyRackoff.feistel3MultiKeyAdversary, ProbOracleComp.run_simulate]
+  rw [OracleCodec.interpret_adapt, wordOracle_withOp_bitString, interpret_lubyRackoffAdversary]
+  nth_rw 2 [ProbOracleComp.interpret_pure_eq_eval_run]
+  rw [LubyRackoff.feistel3MultiKeyAdversary, ProbOracleComp.run_simulate]
   simp only [LubyRackoff.run_feistel3ChannelQuery, ProbOracleComp.eval_run, ProbComp.eval_pure,
     OracleCodec.interpret_adapt, pairCodec_wordOracle]
   congr 2; funext request; congr 1
@@ -1142,8 +1137,9 @@ private theorem interpret_adapt_strongLubyRackoffAdversary (adversary : StrongPR
         (LubyRackoff.feistel4StrongMultiKeyAdversary
           ((strongPermCodec n).adapt (adversary n []))) := by
   rw [OracleCodec.interpret_adapt, wordOracle_withOp_bitString,
-    interpret_strongLubyRackoffAdversary, interpret_pure_eq_eval_run,
-    LubyRackoff.feistel4StrongMultiKeyAdversary, ProbOracleComp.run_simulate]
+    interpret_strongLubyRackoffAdversary]
+  nth_rw 2 [ProbOracleComp.interpret_pure_eq_eval_run]
+  rw [LubyRackoff.feistel4StrongMultiKeyAdversary, ProbOracleComp.run_simulate]
   simp only [LubyRackoff.run_feistel4StrongChannelQuery, ProbOracleComp.eval_run,
     ProbComp.eval_pure, OracleCodec.interpret_adapt, strongPermCodec_wordOracle]
   congr 2; funext request; congr 1

@@ -83,7 +83,8 @@ theorem inv_two_pow_le_succProbability_schnorrDirectGame (setup : ℕ → PMF F.
       Game.succProbability (F.schnorrDirectGame setup k (F.schnorrGuessingImpersonator m) n) := by
   have key : (1 : ℝ≥0∞) / 2 ^ k n ≤
       F.schnorrDirectGame setup k (F.schnorrGuessingImpersonator m) n true := by
-    simp only [schnorrDirectGame, schnorrGuessingImpersonator, pmf_norm]
+    simp only [schnorrDirectGame, schnorrVerifyGame, encodeSchnorrVerify_encode,
+      schnorrGuessingImpersonator, pmf_norm]
     refine PMF.le_bind_apply_on_support _ fun d _ => ?_
     refine PMF.le_bind_apply_on_support _ fun α _ => ?_
     rw [eval_schnorrSimulatedTranscript]

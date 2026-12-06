@@ -12,7 +12,7 @@ public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Information
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Data.Fin.VecNotation
 public import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Pi
+import Mathlib.Data.Fintype.Perm
 import Mathlib.Tactic.DeriveFintype
 
 /-!
@@ -84,11 +84,21 @@ theorem shuffle_injective : ∀ k, Function.Injective (shuffle k) := by decide
 /-- No shuffle is sampled twice. -/
 theorem shuffle_index_injective : Function.Injective shuffle := by decide
 
--- The finite function enumerator has 256 entries; kernel reduction traverses this list.
-set_option maxRecDepth 4096 in
 /-- All permutations occur: the indexed experiment is exactly uniform on S4. -/
 theorem shuffle_complete : ∀ f : Fin 4 → Fin 4,
-    Function.Injective f → ∃ k, shuffle k = f := by decide
+    Function.Injective f → ∃ k, shuffle k = f := by
+  let e : Fin 24 → Equiv.Perm (Fin 4) := fun k =>
+    Equiv.ofBijective (shuffle k) (Finite.injective_iff_bijective.mp (shuffle_injective k))
+  have hinj : Function.Injective e := fun _ _ h =>
+    shuffle_index_injective (congrArg DFunLike.coe h)
+  have hcard : Fintype.card (Fin 24) = Fintype.card (Equiv.Perm (Fin 4)) := by
+    rw [Fintype.card_fin, Fintype.card_perm, Fintype.card_fin]
+    rfl
+  have hsurj : Function.Surjective e :=
+    ((Fintype.bijective_iff_injective_and_card e).mpr ⟨hinj, hcard⟩).2
+  intro f hf
+  obtain ⟨k, hk⟩ := hsurj (Equiv.ofBijective f (Finite.injective_iff_bijective.mp hf))
+  exact ⟨k, congrArg DFunLike.coe hk⟩
 
 /-- Alice's message (X=0, Y=1, Z=2) and two output bits, Figure 2.
 Diagonal entries are arbitrary and never reached by a permutation. -/
@@ -164,13 +174,37 @@ theorem uniform_output : ∀ (bits : Bool × Bool) (s : Bool),
     (Finset.univ.filter fun k => senderOutput k = bits ∧ (receiverOutput k).1 = s).card
       = 3 := by decide
 
--- The full view space has 192 elements, each checked against 24 shuffles.
-set_option maxRecDepth 4096 in
 /-- The selection is a fair bit conditional on Alice's *complete* view.
 This gives perfect privacy against Alice even after recording her ordered hand. -/
 theorem alice_privacy : ∀ (v : AliceView) (s : Bool),
     2 * (Finset.univ.filter fun k => aliceView k = v ∧ (receiverOutput k).1 = s).card
-      = (Finset.univ.filter fun k => aliceView k = v).card := by decide
+      = (Finset.univ.filter fun k => aliceView k = v).card := by
+  intro v s
+  let swap : Fin 24 → Fin 24 := fun k =>
+    if h : k.val % 2 = 0 then ⟨k.val + 1, by omega⟩ else ⟨k.val - 1, by omega⟩
+  have hinv : ∀ k, swap (swap k) = k := by decide
+  have hhand : ∀ k, shuffle (swap k) 0 = shuffle k 0 ∧ shuffle (swap k) 1 = shuffle k 1 := by decide
+  have hview : ∀ k, aliceView (swap k) = aliceView k := fun k => by
+    simp only [aliceView, message, senderOutput, (hhand k).1, (hhand k).2]
+  have hsel : ∀ k, (receiverOutput (swap k)).1 = !(receiverOutput k).1 := by decide
+  have hswap : ∀ k, (aliceView k = v ∧ (receiverOutput k).1 = s) ↔
+      (aliceView (swap k) = v ∧ ¬ (receiverOutput (swap k)).1 = s) := fun k => by
+    rw [hview, hsel]
+    cases (receiverOutput k).1 <;> cases s <;> simp
+  have hbij : (Finset.univ.filter fun k => aliceView k = v ∧ (receiverOutput k).1 = s).card =
+      (Finset.univ.filter fun k => aliceView k = v ∧ ¬ (receiverOutput k).1 = s).card :=
+    Finset.card_bij (fun k _ => swap k)
+      (fun k hk => by simpa [hswap k] using hk)
+      (fun _ _ _ _ h => by simpa [hinv] using congrArg swap h)
+      (fun k hk => ⟨swap k, by simpa [hswap (swap k), hinv k] using hk, hinv k⟩)
+  have hsplit : (Finset.univ.filter fun k => aliceView k = v).card =
+      (Finset.univ.filter fun k => aliceView k = v ∧ (receiverOutput k).1 = s).card +
+      (Finset.univ.filter fun k => aliceView k = v ∧ ¬ (receiverOutput k).1 = s).card := by
+    simpa only [Finset.filter_filter] using
+      (Finset.card_filter_add_card_filter_not
+        (s := Finset.univ.filter fun k => aliceView k = v)
+        (fun k => (receiverOutput k).1 = s)).symm
+  rw [hsplit, ← hbij, two_mul]
 
 /-- The unselected sender bit is fair conditional on Bob's *complete* view. -/
 theorem bob_privacy : ∀ (v : BobView) (b : Bool),
