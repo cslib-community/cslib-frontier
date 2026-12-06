@@ -42,7 +42,7 @@ Adapted from Computability/Machines/Turing/MultiTape/Oracle/QueryBounds.lean on 
 `crypto` branch at `5ff69ca93402e7c947208dc56396d6d86203ccd8`, using the common machine.
 -/
 
-@[expose] public section
+public section
 
 namespace Turing.MultiTapePTM
 
@@ -128,7 +128,7 @@ theorem query_bounds_runOracle (machine : MultiTapePTM k Symbol Control Operatio
       transcript h => (hrun State oracle s s' output transcript h).2⟩
 
 /-- Keep only the first `limit` symbols of each oracle reply, at the same head position. -/
-def _root_.Turing.MultiTapeMachine.Config.truncateAnswers
+private def truncateAnswers
     (cfg : Config k Symbol Control Operation input) (limit : ℕ) :
     Config k Symbol Control Operation input :=
   { cfg with channels := fun op =>
@@ -137,7 +137,7 @@ def _root_.Turing.MultiTapeMachine.Config.truncateAnswers
 omit [DecidableEq Operation] in
 private theorem answerSymbols_truncateAnswers (cfg : Config k Symbol Control Operation input)
     (limit : ℕ) (hpos : ∀ op, (cfg.channels op).answerPos < (limit : ℤ)) :
-    (cfg.truncateAnswers limit).answerSymbols = cfg.answerSymbols := by
+    (truncateAnswers cfg limit).answerSymbols = cfg.answerSymbols := by
   funext op
   change (if 0 ≤ (cfg.channels op).answerPos then
       ((cfg.channels op).answer.take limit)[(cfg.channels op).answerPos.toNat]? else none) =
@@ -149,8 +149,8 @@ private theorem answerSymbols_truncateAnswers (cfg : Config k Symbol Control Ope
 
 private theorem truncateAnswers_receive (cfg : Config k Symbol Control Operation input)
     (limit : ℕ) (op : Operation) (next : Control) (answer : List Symbol) :
-    (cfg.receive op next answer).truncateAnswers limit =
-      (cfg.truncateAnswers limit).receive op next (answer.take limit) := by
+    truncateAnswers (cfg.receive op next answer) limit =
+      (truncateAnswers cfg limit).receive op next (answer.take limit) := by
   refine Config.ext rfl ?_
   exact Function.comp_update (fun ch : Channel Symbol => { ch with answer := ch.answer.take limit })
     cfg.channels op ⟨[], answer, 0⟩
@@ -162,11 +162,11 @@ private theorem runFrom_truncateAnswers {spec : OracleSpec.{0, 0} Query}
     (cfg : Config k Symbol Control Operation input) (hfuel : fuel ≤ limit)
     (hpos : ∀ op, (cfg.channels op).answerPos + (fuel : ℤ) ≤ (limit : ℤ)) :
     machine.runFrom coin (fun op word => List.take limit <$> query op word) fuel
-        (cfg.truncateAnswers limit) = machine.runFrom coin query fuel cfg := by
+        (truncateAnswers cfg limit) = machine.runFrom coin query fuel cfg := by
   induction fuel generalizing cfg with
   | zero => rfl
   | succ fuel ih =>
-    have htapes : (cfg.truncateAnswers limit).tapes = cfg.tapes := rfl
+    have htapes : (truncateAnswers cfg limit).tapes = cfg.tapes := rfl
     simp only [runFrom_succ, htapes]
     cases cfg.tapes.state with
     | none => rfl
@@ -185,29 +185,13 @@ private theorem runFrom_truncateAnswers {spec : OracleSpec.{0, 0} Query}
         simp only [Config.step]
         lia
       | query op next =>
-        simp only [show ((cfg.truncateAnswers limit).channels op).queryBuffer =
+        simp only [show ((truncateAnswers cfg limit).channels op).queryBuffer =
           (cfg.channels op).queryBuffer from rfl, bind_map_left, ← truncateAnswers_receive]
         congr 1 with answer : 1
         refine ih (cfg.receive op next answer) (by lia) fun other => ?_
         have := hpos other
         simp only [Config.receive, Function.update_apply]
         split_ifs <;> lia
-
-/-- Truncating every reply to `limit` symbols in `finiteRunFrom` produces the exact same typed
-program as `runFrom` whenever the remaining fuel keeps every answer head below `limit`. -/
-theorem finiteRunFrom_take_eq {spec : OracleSpec.{0, 0} Query}
-    (machine : MultiTapePTM k Symbol Control Operation)
-    (coin : OracleComp spec Bool)
-    (query : Operation → List Symbol → OracleComp spec (List Symbol)) (fuel limit : ℕ)
-    (finite : FiniteConfig k Symbol Control Operation)
-    (cfg : Config k Symbol Control Operation finite.tapes.input)
-    (h : finite.Represents (cfg.truncateAnswers limit)) (hfuel : fuel ≤ limit)
-    (hpos : ∀ op, (cfg.channels op).answerPos + (fuel : ℤ) ≤ (limit : ℤ)) :
-    machine.finiteRunFrom (fun choices => choices <$> coin)
-        (fun op word => List.take limit <$> query op word) fuel finite =
-      machine.runFrom coin query fuel cfg :=
-  (finiteRunFrom_eq machine _ _ fuel finite _ h).trans
-    (runFrom_truncateAnswers machine coin query fuel limit cfg hfuel hpos)
 
 /-- Over `fuel` steps from blank initial storage, truncating every oracle reply to `fuel` symbols
 preserves the exact typed `OracleComp` program. -/
@@ -219,11 +203,17 @@ theorem finiteRunFrom_take_init {spec : OracleSpec.{0, 0} Query}
     machine.finiteRunFrom (fun choices => choices <$> coin)
         (fun op word => List.take fuel <$> query op word) fuel
         (FiniteConfig.init machine.initial input) =
-      machine.run coin query fuel input :=
-  finiteRunFrom_take_eq machine coin query fuel fuel _ _
-    (by simpa [initialConfig, Config.truncateAnswers] using
-      FiniteConfig.represents_init (k := k) (Oracle := Operation) machine.initial input)
-    le_rfl (fun _ => by simp [initialConfig])
+      machine.run coin query fuel input := by
+  have hblank : truncateAnswers (machine.initialConfig input) fuel =
+      machine.initialConfig input := by
+    refine Config.ext rfl (funext fun _ => ?_)
+    change (⟨[], ([] : List Symbol).take fuel, 0⟩ : Channel Symbol) = ⟨[], [], 0⟩
+    rw [List.take_nil]
+  refine (MultiTapeMachine.finiteRunFrom_init machine _ _ fuel input).trans ?_
+  change machine.runFrom coin (fun op word => List.take fuel <$> query op word) fuel
+      (machine.initialConfig input) = machine.run coin query fuel input
+  simpa only [hblank, run] using runFrom_truncateAnswers machine coin query fuel fuel
+    (machine.initialConfig input) le_rfl (fun _ => by simp [initialConfig])
 
 /-- Specializing `finiteRunFrom_take_init` to `runOracle`: truncating every external reply to
 `fuel` symbols preserves the exact `ProbOracleComp` program. -/
