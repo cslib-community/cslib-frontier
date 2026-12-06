@@ -3071,6 +3071,7 @@ public import CslibFrontier.Foundations.Data.Code.ProximityGap.Johnson.DegZ
 public import CslibFrontier.Computability.PCP.Encoded.SelectedAssignmentTester
 public import CslibFrontier.Languages.Electrical.DeltaSigma
 public import CslibFrontier.Computability.Complexity.Classes.NP.TruthTable
+public import CslibFrontier.Foundations.Probability.Gaussian.PiLinear
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Spec
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.Ready
 public import CslibFrontier.Computability.Communication.SignRank
