@@ -102,10 +102,9 @@ convention.
 
 * `Cslib.Crypto.LiuPassConverse.timeBoundedNat_le_of_liuPassCore_eq_targetImage`,
   `Cslib.Crypto.LiuPassConverse.exists_liuPassCore_eq_targetImage_timeBoundedNat`,
-  `Cslib.Crypto.LiuPassConverse.heuristic_fail_mul_le_family_fail`,
-  `Cslib.Crypto.LiuPassConverse.exists_seeded_heuristic_of_isPPT`:
-  preimage soundness, canonical preimage existence, pointwise seeded-coin reduction inequality,
-  and uniform strict PPT heuristic extraction for `liuPassCore`.
+  `Cslib.Crypto.LiuPassConverse.heuristic_fail_mul_le_family_fail`:
+  preimage soundness, canonical preimage existence, and pointwise seeded-coin reduction
+  inequality for `liuPassCore`.
 * `Cslib.Crypto.weakOneWay_reindex_liuPassCore`,
   `Cslib.Crypto.exists_weakOneWay_of_mildlyHardOnAverage_timeBoundedNat`,
   `Cslib.Crypto.exists_weakOneWay_of_mildlyHardOnAverageENat_timeBounded`:
@@ -605,22 +604,6 @@ theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} {n : ℕ} (ht : n + 
     _ ≤ ∑ x : BitString (inputSchedule n),
         (2 ^ inputSchedule n : ENNReal)⁻¹ * failA (List.ofFn x) :=
       Finset.sum_le_univ_sum_of_nonneg fun _ => zero_le
-
-/-- Extract a coin schedule, deterministic evaluator realizing `A` on all framed challenges
-`targetImage i y` (`i ≤ maxComplexity n`, `y.length = n`), and a uniform strict PPT heuristic
-calling `heuristicCand` from any uniform strict PPT inverter `A`. -/
-theorem exists_seeded_heuristic_of_isPPT {t : ℕ → ℕ}
-    (ht_comp : ComputableInPolyTime t encUnary encUnary) {A : Inverter} (hA : IsPPT encBits A) :
-    ∃ (coins : ℕ → ℕ) (evalA : ℕ → List Bool → List Bool → List Bool),
-      (∀ n i, i ≤ maxComplexity n → ∀ y : List Bool, y.length = n →
-        ProbComp.eval (A n (targetImage i y)) =
-          (BitString.uniformList (coins n)).map (evalA n (targetImage i y))) ∧
-      IsPPTOn encBits encNat (fun y : List Bool =>
-        heuristicCand t (Function.uncurry evalA) y <$> BitString.sampleList (coins y.length)) := by
-  obtain ⟨cA, dA, evalA, hevalA, _, hlawA⟩ := hA.on.exists_total_seeded_evaluator
-  refine ⟨coinBudget cA dA, fun n w c => evalA (n, w) c,
-    fun n i hi y hy => hlawA (n, targetImage i y) _ (le_coinBudget cA dA hy hi), ?_⟩
-  exact isPPTOn_heuristic ht_comp hevalA
 
 end LiuPassConverse
 

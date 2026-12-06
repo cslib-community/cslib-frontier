@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Computational.OneWay.LiuPassConverse
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Kolmogorov.TimeBounded
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Crypto.Game.Order
@@ -49,15 +48,15 @@ concrete game framework (`Cslib.Crypto.Game.SuccWithin`,
   `Cslib.Crypto.liuPassCore_familyInversion_of_within`: pointwise inequality and Rule-2 conditional
   concrete Theorem 4.1 transfer step reducing `OneWayReindex.familyInversionGame inputSchedule
   (liuPassCore t)` to `kolmogorovExactGame t`.
-* `Cslib.Crypto.weakOneWay_reindex_liuPassCore_of_within`: resource-schedule `WeakOneWay` recovery
-  routed through `liuPassCore_familyInversion_of_within` and `OneWayReindex.weakOneWay`.
 * `Cslib.Crypto.mildlyHardOnAverage_of_kolmogorovExact_succWithin`,
-  `Cslib.Crypto.mildlyHardOnAverage_of_kolmogorovOneSided_succWithin`: shared resource-schedule
-  `MildlyHardOnAverage` recovery bridges from concrete `Game.SuccWithin` bounds.
+  `Cslib.Crypto.mildlyHardOnAverageToOneSidedApprox_of_kolmogorovOneSided_succWithin`: shared
+  resource-schedule exact and one-sided $g$-approximation `MildlyHardOnAverage` recovery bridges
+  from concrete `Game.SuccWithin` bounds.
 * `Cslib.Crypto.succProbability_kolmogorovOneSided_le_of_generator`,
   `Cslib.Crypto.kolmogorovOneSided_succWithin_of_generator_within`,
-  `Cslib.Crypto.mildlyHardOnAverage_of_concrete_generator`: pointwise generator inequality, Rule-2
-  conditional concrete Theorem 5.2 transfer step, and end-to-end asymptotic recovery.
+  `Cslib.Crypto.mildlyHardOnAverage_of_concrete_generator_within`: pointwise generator inequality,
+  Rule-2 conditional concrete Theorem 5.2 transfer step, and conditional generator-to-asymptotic
+  recovery helper.
 * `Cslib.Crypto.succProbability_kolmogorovOneSided_largeWindow_eq_one`,
   `Cslib.Crypto.not_kolmogorovOneSided_largeWindow_succWithin`,
   `Cslib.Crypto.succProbability_kolmogorovApprox_largeWindow_eq_one`,
@@ -69,10 +68,11 @@ concrete game framework (`Cslib.Crypto.Game.SuccWithin`,
 
 ## Scope
 
-* **Conditional Rule-2 concrete transfer steps:** `liuPassCore_familyInversion_of_within` and
-  `kolmogorovOneSided_succWithin_of_generator_within` are conditional helper steps that take
-  caller-supplied admissibility-transfer witnesses `hwithin` rather than certifying resource
-  preservation across arbitrary abstract `{Within}` predicates.
+* **Conditional Rule-2 concrete transfer steps:** `liuPassCore_familyInversion_of_within`,
+  `kolmogorovOneSided_succWithin_of_generator_within`, and
+  `mildlyHardOnAverage_of_concrete_generator_within` are conditional helper steps (`#4088`, `#5285`)
+  that take caller-supplied admissibility-transfer witnesses `hwithin` rather than certifying
+  resource preservation across arbitrary abstract `{Within}` predicates.
 * **Description-size and resource-schedule caveat (`#5285`):** asymptotic recovery theorems require
   resource-dependent error surfaces `ε : ℕ → Res → ℝ≥0` bounded eventually along admissible
   schedules `PolyResource r` (`Game.IndistinguishableWithin.indistinguishable` pattern). A
@@ -96,24 +96,24 @@ open scoped NNReal ENNReal
 /-! ### Concrete `K^t` prediction and approximation games -/
 
 /-- Concrete exact `timeBoundedNat t` prediction game over `x ← {0, 1}^n`. -/
-noncomputable def kolmogorovExactGame (t : ℕ → ℕ) (H : List Bool → ProbComp ℕ) (n : ℕ) :
-    Game := do
+@[expose] noncomputable def kolmogorovExactGame (t : ℕ → ℕ) (H : List Bool → ProbComp ℕ)
+    (n : ℕ) : Game := do
   let x ← BitString.uniformList n
   let v ← ProbComp.eval (H x)
   return decide (v = timeBoundedNat t x)
 
 /-- Concrete one-sided `g`-approximation game `timeBoundedNat t x - g n ≤ v ≤ timeBoundedNat t x`
 over `x ← {0, 1}^n`. -/
-noncomputable def kolmogorovOneSidedGame (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ) (n : ℕ) :
-    Game := do
+@[expose] noncomputable def kolmogorovOneSidedGame (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ)
+    (n : ℕ) : Game := do
   let x ← BitString.uniformList n
   let v ← ProbComp.eval (H x)
   return decide (timeBoundedNat t x - g n ≤ v ∧ v ≤ timeBoundedNat t x)
 
 /-- Concrete symmetric `g`-approximation game `Nat.dist v (timeBoundedNat t x) ≤ g n` over
 `x ← {0, 1}^n`. -/
-noncomputable def kolmogorovApproxGame (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ) (n : ℕ) :
-    Game := do
+@[expose] noncomputable def kolmogorovApproxGame (t g : ℕ → ℕ) (H : List Bool → ProbComp ℕ)
+    (n : ℕ) : Game := do
   let x ← BitString.uniformList n
   let v ← ProbComp.eval (H x)
   return decide (Nat.dist v (timeBoundedNat t x) ≤ g n)
@@ -145,16 +145,16 @@ open LiuPassConverse
 
 /-- Concrete seeded Liu–Pass `K^t` heuristic delegating candidate recovery to
 `LiuPassConverse.heuristicCand` with coin schedule `coins`. -/
-noncomputable def liuPassInverterHeuristic (t coins : ℕ → ℕ)
-    (evalA : ℕ → List Bool → List Bool → List Bool) (y : List Bool) : ProbComp ℕ :=
-  heuristicCand t (Function.uncurry evalA) y <$> BitString.sampleList (coins y.length)
+@[expose] noncomputable def liuPassInverterHeuristic (t coins : ℕ → ℕ)
+    (evalA : (ℕ × List Bool) → List Bool → List Bool) (y : List Bool) : ProbComp ℕ :=
+  heuristicCand t evalA y <$> BitString.sampleList (coins y.length)
 
 private theorem kolmogorovExact_liuPassInverterHeuristic_false_eq {t coins : ℕ → ℕ}
-    {evalA : ℕ → List Bool → List Bool → List Bool} {n : ℕ} :
+    {evalA : (ℕ × List Bool) → List Bool → List Bool} {n : ℕ} :
     kolmogorovExactGame t (liuPassInverterHeuristic t coins evalA) n false =
       ((BitString.uniformList n).bind fun y =>
         (BitString.uniformList (coins n)).map fun c =>
-          decide (heuristicCand t (Function.uncurry evalA) y c = timeBoundedNat t y)) false := by
+          decide (heuristicCand t evalA y c = timeBoundedNat t y)) false := by
   rw [kolmogorovExactGame]
   congr 1
   refine PMF.bind_congr_on_support _ _ _ fun y hy => ?_
@@ -167,17 +167,16 @@ seeded evaluator `evalA` with `coins n` random bits, `A`'s inversion probability
 `familyInversionGame inputSchedule (liuPassCore t)` is bounded by
 `1 - (1 - heurSucc) / 2 ^ (lenWidth n + copyOverhead)`. -/
 theorem succProbability_liuPassCore_familyInversion_le {t coins : ℕ → ℕ} {n : ℕ}
-    (ht : n + 1 ≤ t n) {A : Inverter} {evalA : ℕ → List Bool → List Bool → List Bool}
+    (ht : n + 1 ≤ t n) {A : Inverter} {evalA : (ℕ × List Bool) → List Bool → List Bool}
     (hlaw : ∀ i ≤ maxComplexity n, ∀ y : List Bool, y.length = n →
       ProbComp.eval (A n (targetImage i y)) =
-        (BitString.uniformList (coins n)).map (evalA n (targetImage i y))) :
+        (BitString.uniformList (coins n)).map (evalA (n, targetImage i y))) :
     (Game.succProbability (ProbComp.eval
         (OneWayReindex.familyInversionGame inputSchedule (liuPassCore t) A n)) : ℝ) ≤
       1 - (1 - (Game.succProbability
         (kolmogorovExactGame t (liuPassInverterHeuristic t coins evalA) n) : ℝ)) /
         (2 : ℝ) ^ (lenWidth n + copyOverhead) := by
-  have hreal := heuristic_fail_mul_le_family_fail ht (B := coins n)
-    (evalA := Function.uncurry evalA) hlaw
+  have hreal := heuristic_fail_mul_le_family_fail ht (B := coins n) (evalA := evalA) hlaw
   rw [← kolmogorovExact_liuPassInverterHeuristic_false_eq] at hreal
   ennreal_to_real at hreal
   have hsumA := congrArg NNReal.toReal (Game.succProbability_add_failProbability
@@ -198,10 +197,11 @@ theorem succProbability_liuPassCore_familyInversion_le {t coins : ℕ → ℕ} {
     ring
   linarith
 
-/-- Conditional concrete reduction step (Liu–Pass Theorem 4.1 transfer; `[LiuPass2020]`, §4):
-leaves the seeded-evaluator realization and `WithinK` admissibility transfer witness `hwithin` to
-the caller rather than certifying resource preservation across abstract predicates `WithinInv` and
-`WithinK`. -/
+/-- Intermediate conditional helper step (not the cited Liu–Pass Theorem 4.1; tracked under
+`#4088`, `#5285`): reduces `OneWayReindex.familyInversionGame inputSchedule (liuPassCore t)` to
+`kolmogorovExactGame t` modulo a caller-supplied seeded-evaluator realization and `WithinK`
+admissibility transfer witness `hwithin` rather than certifying resource preservation across
+abstract `{WithinInv}` and `{WithinK}` predicates. -/
 theorem liuPassCore_familyInversion_of_within {InvRes KRes : Type*} {t : ℕ → ℕ}
     (ht : ∀ n, n + 1 ≤ t n)
     {WithinInv : ℕ → InvRes → Inverter → Prop}
@@ -210,10 +210,10 @@ theorem liuPassCore_familyInversion_of_within {InvRes KRes : Type*} {t : ℕ →
     (hK : Game.SuccWithin (kolmogorovExactGame t) WithinK (fun n s => 1 - δ n s))
     (hδ : ∀ n r, δ n (mapRes n r) ≤ 1)
     (hwithin : ∀ n r A, WithinInv n r A →
-      ∃ coins evalA,
+      ∃ coins, ∃ evalA : (ℕ × List Bool) → List Bool → List Bool,
         (∀ i ≤ maxComplexity n, ∀ y : List Bool, y.length = n →
           ProbComp.eval (A n (targetImage i y)) =
-            (BitString.uniformList (coins n)).map (evalA n (targetImage i y))) ∧
+            (BitString.uniformList (coins n)).map (evalA (n, targetImage i y))) ∧
         WithinK n (mapRes n r) (liuPassInverterHeuristic t coins evalA)) :
     Game.SuccWithin
       (fun A n =>
@@ -239,71 +239,27 @@ theorem liuPassCore_familyInversion_of_within {InvRes KRes : Type*} {t : ℕ →
   simp only [NNReal.coe_one, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat]
   exact le_max_left _ _
 
-/-- Resource-schedule concrete-to-asymptotic recovery of Theorem 4.1 (`WeakOneWay`): routes
-`liuPassCore_familyInversion_of_within` through `OneWayReindex.weakOneWay` along polynomial
-schedules `PolyK` on which failure slack eventually satisfies `1 / p(n) ≤ δ n (r n)` (allowing
-arbitrary collapse such as `δ 0 s = 0` outside the asymptotic regime). -/
-theorem weakOneWay_reindex_liuPassCore_of_within {KRes : Type*} {t : ℕ → ℕ}
-    (ht_comp : ComputableInPolyTime t encUnary encUnary) (ht : ∀ n, n + 1 ≤ t n)
-    {WithinK : ℕ → KRes → (List Bool → ProbComp ℕ) → Prop} {δ : ℕ → KRes → ℝ≥0}
-    (PolyK : (ℕ → KRes) → Prop) {p : Polynomial ℕ} (hp_pos : ∀ n, 0 < p.eval n)
-    (hK : Game.SuccWithin (kolmogorovExactGame t) WithinK (fun n s => 1 - δ n s))
-    (hδ : ∀ n s, δ n s ≤ 1)
-    (hsched : ∀ H : List Bool → ProbComp ℕ, IsPPTOn encBits encNat H →
-      ∃ r : ℕ → KRes, PolyK r ∧ ∀ᶠ n in Filter.atTop, WithinK n (r n) H)
-    (hbound : ∀ r : ℕ → KRes, PolyK r →
-      ∀ᶠ n in Filter.atTop, 1 / ((Polynomial.eval n p : ℕ) : ℝ≥0) ≤ δ n (r n)) :
-    WeakOneWay (OneWayReindex.reindex inputSchedule (liuPassCore t)) := by
-  let C : ℕ := 2 ^ (Kolmogorov.copyOverhead + 1)
-  have hC_pos : 0 < C := by dsimp [C]; positivity
-  let q : Polynomial ℕ :=
-    Polynomial.C C * (Polynomial.X + Polynomial.C (Kolmogorov.copyOverhead + 1)) * p
-  have hq_eval (n : ℕ) : q.eval n = C * (n + (Kolmogorov.copyOverhead + 1)) * p.eval n := by
-    simp [q]
-  have hq_pos (n : ℕ) : 0 < q.eval n := by rw [hq_eval]; have := hp_pos n; positivity
-  refine OneWayReindex.weakOneWay computableInPolyTime_inputSchedule le_inputSchedule
-    (computableInPolyTime_liuPassCore ht_comp) hq_pos fun A hA => ?_
-  obtain ⟨coins, evalA, hlaw, hH_ppt⟩ := exists_seeded_heuristic_of_isPPT ht_comp hA
-  obtain ⟨r, hr_poly, hr_within⟩ := hsched _ hH_ppt
-  let WithinInv : ℕ → KRes → Inverter → Prop := fun n s adv =>
-    (∀ i ≤ maxComplexity n, ∀ y : List Bool, y.length = n →
-      ProbComp.eval (adv n (targetImage i y)) =
-        (BitString.uniformList (coins n)).map (evalA n (targetImage i y))) ∧
-    WithinK n s (liuPassInverterHeuristic t coins evalA)
-  have hInv := liuPassCore_familyInversion_of_within ht (WithinInv := WithinInv) (fun _ s => s) hK
-    (fun n s => hδ n s) fun n s adv h => ⟨coins, evalA, h.1, h.2⟩
-  filter_upwards [hr_within, hbound r hr_poly] with n hw hbn
-  have hsucc := NNReal.coe_le_coe.mpr (hInv n (r n) A ⟨hlaw n, hw⟩)
-  have hpow_nat : 2 ^ (lenWidth n + Kolmogorov.copyOverhead) ≤
-      C * (n + (Kolmogorov.copyOverhead + 1)) := by
-    have htwo : 2 ^ lenWidth n ≤ 2 * (maxComplexity n + 1) := by
-      rw [lenWidth, pow_succ']
-      by_cases hm : maxComplexity n = 0
-      · simp [hm]
-      · exact Nat.mul_le_mul_left 2 ((Nat.pow_log_le_self 2 hm).trans (Nat.le_succ _))
-    rw [pow_add]
-    refine (Nat.mul_le_mul_right _ htwo).trans_eq ?_
-    dsimp [C, maxComplexity]; rw [pow_succ']; ring
-  have hdiv : (1 : ℝ) / ((q.eval n : ℕ) : ℝ) ≤
-      (δ n (r n) : ℝ) / (2 : ℝ) ^ (lenWidth n + copyOverhead) := by
-    have hp_r : (1 : ℝ) / ((p.eval n : ℕ) : ℝ) ≤ δ n (r n) := by
-      simpa using NNReal.coe_le_coe.mpr hbn
-    have hpow_r : (2 : ℝ) ^ (lenWidth n + copyOverhead) ≤
-        (C : ℝ) * ((n + (copyOverhead + 1) : ℕ) : ℝ) := by exact_mod_cast hpow_nat
-    have hq_cast : ((q.eval n : ℕ) : ℝ) =
-        ((C : ℝ) * ((n + (copyOverhead + 1) : ℕ) : ℝ)) * ((p.eval n : ℕ) : ℝ) := by
-      rw [hq_eval]; push_cast; ring
-    have hden_pos : (0 : ℝ) < (2 : ℝ) ^ (lenWidth n + copyOverhead) := by positivity
-    rw [hq_cast, ← one_div_mul_one_div]
-    exact (mul_le_mul (one_div_le_one_div_of_le hden_pos hpow_r) hp_r
-      (by positivity) (by positivity)).trans_eq (by rw [one_div, ← div_eq_inv_mul])
-  rw [NNReal.coe_sub_def] at hsucc
-  simp only [NNReal.coe_one, NNReal.coe_div, NNReal.coe_pow, NNReal.coe_ofNat] at hsucc
-  have hq1 : (1 : ℝ) ≤ ((q.eval n : ℕ) : ℝ) := by exact_mod_cast Nat.succ_le_of_lt (hq_pos n)
-  have hle_one : (1 : ℝ) / ((q.eval n : ℕ) : ℝ) ≤ 1 := div_le_self zero_le_one hq1
-  exact hsucc.trans (max_le (by linarith) (sub_nonneg.mpr hle_one))
-
 /-! ### Shared resource-schedule `MildlyHardOnAverage` bridge -/
+
+private theorem mildlyHardOnAverageWith_of_game_succWithin {HRes : Type*}
+    {correct : ℕ → List Bool → ℕ → Bool}
+    {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
+    {ε : ℕ → HRes → ℝ≥0} (PolyResource : (ℕ → HRes) → Prop)
+    (hK : Game.SuccWithin
+      (fun H n => (BitString.uniformList n).bind fun x =>
+        (ProbComp.eval (H x)).map fun v => correct n x v)
+      WithinH ε)
+    {p : Polynomial ℕ} (hp_pos : ∀ n, 0 < p.eval n)
+    (hsched : ∀ H : List Bool → ProbComp ℕ, IsPPTOn encBits encNat H →
+      ∃ r : ℕ → HRes, PolyResource r ∧ ∀ᶠ n in Filter.atTop, WithinH n (r n) H)
+    (hbound : ∀ r : ℕ → HRes, PolyResource r →
+      ∀ᶠ n in Filter.atTop, (ε n (r n) : ℝ) ≤ 1 - 1 / ((Polynomial.eval n p : ℕ) : ℝ)) :
+    MildlyHardOnAverageWith correct := by
+  refine ⟨p, hp_pos, fun H hH => ?_⟩
+  obtain ⟨r, hr_poly, hr_within⟩ := hsched H hH
+  filter_upwards [hr_within, hbound r hr_poly] with n hw hb
+  change (Game.succProbability _ : ℝ) ≤ _
+  exact (NNReal.coe_le_coe.mpr (hK n (r n) H hw)).trans hb
 
 /-- Shared concrete-to-asymptotic recovery of `MildlyHardOnAverage (timeBoundedNat t)` from
 resource-dependent `Game.SuccWithin` hardness of `kolmogorovExactGame t` along `PolyResource`
@@ -317,38 +273,40 @@ theorem mildlyHardOnAverage_of_kolmogorovExact_succWithin {HRes : Type*} {t : �
       ∃ r : ℕ → HRes, PolyResource r ∧ ∀ᶠ n in Filter.atTop, WithinH n (r n) H)
     (hbound : ∀ r : ℕ → HRes, PolyResource r →
       ∀ᶠ n in Filter.atTop, (ε n (r n) : ℝ) ≤ 1 - 1 / ((Polynomial.eval n p : ℕ) : ℝ)) :
-    MildlyHardOnAverage (timeBoundedNat t) := by
-  refine ⟨p, hp_pos, fun H hH => ?_⟩
-  obtain ⟨r, hr_poly, hr_within⟩ := hsched H hH
-  filter_upwards [hr_within, hbound r hr_poly] with n hw hb
-  have hsucc : (((BitString.uniformList n).bind fun x =>
-      (ProbComp.eval (H x)).map fun v => decide (v = timeBoundedNat t x)) true).toReal =
-      Game.succProbability (kolmogorovExactGame t H n) := by
-    simp [kolmogorovExactGame, Game.coe_succProbability, PMF.monad_bind_eq_bind]
-  rw [PMF.monad_bind_eq_bind, hsucc]
-  exact (NNReal.coe_le_coe.mpr (hK n (r n) H hw)).trans hb
+    MildlyHardOnAverage (timeBoundedNat t) :=
+  mildlyHardOnAverageWith_of_game_succWithin PolyResource
+    (fun n r H hw => by
+      have hk := hK n r H hw
+      simp only [kolmogorovExactGame, pmf_norm] at hk ⊢
+      exact hk)
+    hp_pos hsched hbound
 
-/-- Shared concrete-to-asymptotic recovery of `MildlyHardOnAverage (timeBoundedNat t)` from
-`Game.SuccWithin` hardness of `kolmogorovOneSidedGame t (fun _ => 0)`. -/
-theorem mildlyHardOnAverage_of_kolmogorovOneSided_succWithin {HRes : Type*} {t : ℕ → ℕ}
-    {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
+/-- Shared concrete-to-asymptotic recovery of `MildlyHardOnAverageToOneSidedApprox g
+(timeBoundedNat t)` from `Game.SuccWithin` hardness of `kolmogorovOneSidedGame t g` for an
+arbitrary approximation window `g : ℕ → ℕ`. Callers recover `MildlyHardOnAverage (timeBoundedNat t)`
+directly via `MildlyHardOnAverageToOneSidedApprox.mildlyHardOnAverage`. -/
+theorem mildlyHardOnAverageToOneSidedApprox_of_kolmogorovOneSided_succWithin {HRes : Type*}
+    {t g : ℕ → ℕ} {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
     {ε : ℕ → HRes → ℝ≥0} (PolyResource : (ℕ → HRes) → Prop)
-    (hK : Game.SuccWithin (kolmogorovOneSidedGame t (fun _ => 0)) WithinH ε)
+    (hK : Game.SuccWithin (kolmogorovOneSidedGame t g) WithinH ε)
     {p : Polynomial ℕ} (hp_pos : ∀ n, 0 < p.eval n)
     (hsched : ∀ H : List Bool → ProbComp ℕ, IsPPTOn encBits encNat H →
       ∃ r : ℕ → HRes, PolyResource r ∧ ∀ᶠ n in Filter.atTop, WithinH n (r n) H)
     (hbound : ∀ r : ℕ → HRes, PolyResource r →
       ∀ᶠ n in Filter.atTop, (ε n (r n) : ℝ) ≤ 1 - 1 / ((Polynomial.eval n p : ℕ) : ℝ)) :
-    MildlyHardOnAverage (timeBoundedNat t) :=
-  mildlyHardOnAverage_of_kolmogorovExact_succWithin PolyResource
-    (fun n r H hw => (kolmogorovExact_succ_le_oneSided t (fun _ => 0) H n).trans
-      (hK n r H hw)) hp_pos hsched hbound
+    MildlyHardOnAverageToOneSidedApprox g (timeBoundedNat t) :=
+  mildlyHardOnAverageWith_of_game_succWithin PolyResource
+    (fun n r H hw => by
+      have hk := hK n r H hw
+      simp only [kolmogorovOneSidedGame, pmf_norm] at hk ⊢
+      exact hk)
+    hp_pos hsched hbound
 
 /-! ### Concrete Liu–Pass Theorem 5.2 (generator -> `K^t` hardness) -/
 
 /-- Threshold distinguisher checking `threshold ≤ v` against heuristic `H` on distribution
 `dist`. -/
-noncomputable def kolmogorovThresholdGame (H : List Bool → ProbComp ℕ)
+@[expose] noncomputable def kolmogorovThresholdGame (H : List Bool → ProbComp ℕ)
     (dist : PMF (List Bool)) (threshold : ℕ) : Game := do
   let y ← dist
   let v ← ProbComp.eval (H y)
@@ -399,11 +357,11 @@ theorem succProbability_kolmogorovOneSided_le_of_generator {t : ℕ → ℕ} {m 
   change p_succ ≤ _
   linarith
 
-/-- Conditional concrete reduction step (Liu–Pass Theorem 5.2 generator transfer; `[LiuPass2020]`,
-§5.2): leaves the threshold-distinguisher admissibility witness `hwithin` to the caller rather than
-certifying resource transfer from `WithinH` to `WithinPRG`. Converts a
-`Game.IndistinguishableWithin` generator assumption into a `Game.SuccWithin` bound on
-`kolmogorovOneSidedGame`. -/
+/-- Intermediate conditional helper step (not the cited Liu–Pass Theorem 5.2; tracked under
+`#4088`, `#5285`): converts a `Game.IndistinguishableWithin` generator assumption into a
+`Game.SuccWithin` bound on `kolmogorovOneSidedGame`, leaving the threshold-distinguisher
+admissibility witness `hwithin` to the caller rather than certifying resource preservation from
+`WithinH` to `WithinPRG`. -/
 theorem kolmogorovOneSided_succWithin_of_generator_within {HRes PRGRes : Type*} {t : ℕ → ℕ}
     (m k g_err : ℕ → ℕ) (pG : ∀ n, PMF (BitString (m n))) (B : ℕ → ℝ)
     {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
@@ -439,24 +397,28 @@ theorem kolmogorovOneSided_succWithin_of_generator_within {HRes PRGRes : Type*} 
     (k n) (g_err n) (hlow n) H hadv
   exact Real.toNNReal_coe.symm.trans_le (Real.toNNReal_mono hreal)
 
-/-- End-to-end concrete-generator-to-asymptotic recovery of `MildlyHardOnAverage (timeBoundedNat t)`
-via `kolmogorovOneSided_succWithin_of_generator_within` and
-`mildlyHardOnAverage_of_kolmogorovOneSided_succWithin` when `m n = n` and `g_err _ = 0`. -/
-theorem mildlyHardOnAverage_of_concrete_generator {HRes PRGRes : Type*} {t : ℕ → ℕ}
+/-- Conditional concrete-generator-to-asymptotic recovery helper step (not the cited Liu–Pass
+Theorem 5.2; tracked under `#4088`, `#5285`): derives `MildlyHardOnAverage (timeBoundedNat t)`
+along polynomial schedules `PolyH` from eventual clock, entropy, and low-complexity hypotheses
+together with a caller-supplied threshold-distinguisher admissibility witness `hwithin` into
+`WithinPRG`. -/
+theorem mildlyHardOnAverage_of_concrete_generator_within {HRes PRGRes : Type*} {t : ℕ → ℕ}
     (k : ℕ → ℕ) (pG : ∀ n, PMF (BitString n)) (B : ℕ → ℝ)
     {WithinH : ℕ → HRes → (List Bool → ProbComp ℕ) → Prop}
     {WithinPRG : ℕ → PRGRes → (ℕ → List Bool → ProbComp Bool) → Prop}
     {εPRG : ℕ → PRGRes → ℝ≥0} (mapRes : ℕ → HRes → PRGRes)
     (PolyH : (ℕ → HRes) → Prop)
-    (ht : ∀ n, n + 1 ≤ t n)
-    (hB3 : ∀ n, 3 ≤ B n) (hent : ∀ n, B n ≤ PMF.entropy (pG n))
-    (hlow : ∀ n, ∀ x ∈ (pG n).support, timeBoundedNat t (List.ofFn x) < n - k n)
+    (ht : ∀ᶠ n in Filter.atTop, n + 1 ≤ t n)
+    (hB3 : ∀ᶠ n in Filter.atTop, 3 ≤ B n)
+    (hent : ∀ᶠ n in Filter.atTop, B n ≤ PMF.entropy (pG n))
+    (hlow : ∀ᶠ n in Filter.atTop, ∀ x ∈ (pG n).support,
+      timeBoundedNat t (List.ofFn x) < n - k n)
     (hPRG : Game.IndistinguishableWithin
       (fun D n => (pG n).map List.ofFn |>.bind fun y => ProbComp.eval (D n y))
       (fun D n => (BitString.uniformList n).bind fun y => ProbComp.eval (D n y))
       WithinPRG εPRG)
     (hwithin : ∀ n r H, WithinH n r H →
-      WithinPRG n (mapRes n r) fun len y => (fun v => decide (len - k n - 0 ≤ v)) <$> H y)
+      WithinPRG n (mapRes n r) fun len y => (fun v => decide (len - k n ≤ v)) <$> H y)
     (hsched : ∀ H : List Bool → ProbComp ℕ, IsPPTOn encBits encNat H →
       ∃ r : ℕ → HRes, PolyH r ∧ ∀ᶠ n in Filter.atTop, WithinH n (r n) H)
     (hpoly : ∃ p : Polynomial ℕ, (∀ n, 0 < p.eval n) ∧ ∀ r : ℕ → HRes, PolyH r →
@@ -466,24 +428,32 @@ theorem mildlyHardOnAverage_of_concrete_generator {HRes PRGRes : Type*} {t : ℕ
             (1 + (2 : ℝ) ^ ((n : ℝ) - (B n - 3)))) :
     MildlyHardOnAverage (timeBoundedNat t) := by
   obtain ⟨p, hp_pos, hslack⟩ := hpoly
-  have hconc := kolmogorovOneSided_succWithin_of_generator_within id k (fun _ => 0) pG B mapRes
-    ht hB3 hent (fun n x hx => by simpa using hlow n x hx) hPRG hwithin
-  refine mildlyHardOnAverage_of_kolmogorovOneSided_succWithin PolyH hconc hp_pos hsched
-    fun r hr => ?_
-  filter_upwards [hslack r hr] with n hn
-  have hle1 : 1 - (1 / (n : ℝ) - (2 : ℝ) ^ (-(k n : ℝ)) - (εPRG n (mapRes n (r n)) : ℝ)) /
-      (1 + (2 : ℝ) ^ ((n : ℝ) - (B n - 3))) ≤ 1 - 1 / ((Polynomial.eval n p : ℕ) : ℝ) := by
-    linarith
-  have hnonneg : 0 ≤ 1 - 1 / ((Polynomial.eval n p : ℕ) : ℝ) := by
-    have hp1 : (1 : ℝ) ≤ ((Polynomial.eval n p : ℕ) : ℝ) := by
-      exact_mod_cast Nat.succ_le_of_lt (hp_pos n)
-    have : 1 / ((Polynomial.eval n p : ℕ) : ℝ) ≤ 1 := div_le_self zero_le_one hp1
-    linarith
-  change (Real.toNNReal _ : ℝ) ≤ _
-  by_cases h0 : 0 ≤ 1 - (1 / ((id n : ℕ) : ℝ) - (2 : ℝ) ^ (-(k n : ℝ)) -
-      (εPRG n (mapRes n (r n)) : ℝ)) / (1 + (2 : ℝ) ^ (((id n : ℕ) : ℝ) - (B n - 3)))
-  · rw [Real.coe_toNNReal _ h0]; simpa using hle1
-  · rw [Real.toNNReal_of_nonpos (le_of_not_ge h0)]; simpa using hnonneg
+  refine ⟨p, hp_pos, fun H hH => ?_⟩
+  obtain ⟨r, hr_poly, hr_within⟩ := hsched H hH
+  filter_upwards [ht, hB3, hent, hlow, hr_within, hslack r hr_poly] with
+    n htn hBn hentn hlown hwn hsl
+  let D : ℕ → List Bool → ProbComp Bool :=
+    fun len y => (fun v => decide (len - k n ≤ v)) <$> H y
+  have hadv := NNReal.coe_le_coe.mpr (hPRG n (mapRes n (r n)) D (hwithin n (r n) H hwn))
+  dsimp only at hadv
+  have heq1 : ((pG n).map List.ofFn |>.bind fun y => ProbComp.eval (D n y)) =
+      kolmogorovThresholdGame H ((pG n).map List.ofFn) (n - k n - 0) := by
+    simp only [kolmogorovThresholdGame, D, ProbComp.eval_map, Nat.sub_zero]; rfl
+  have heq2 : ((BitString.uniformList n).bind fun y => ProbComp.eval (D n y)) =
+      kolmogorovThresholdGame H (BitString.uniformList n) (n - k n - 0) := by
+    simp only [kolmogorovThresholdGame, D, ProbComp.eval_map, Nat.sub_zero]; rfl
+  rw [heq1, heq2] at hadv
+  have hreal := succProbability_kolmogorovOneSided_le_of_generator htn hBn hentn (k n) 0
+    (fun x hx => by simpa only [Nat.sub_zero] using hlown x hx) H hadv
+  have hsucc : (((BitString.uniformList n).bind fun x =>
+      (ProbComp.eval (H x)).map fun v => decide (v = timeBoundedNat t x)) true).toReal =
+      Game.succProbability (kolmogorovExactGame t H n) := by
+    simp [kolmogorovExactGame, Game.coe_succProbability, PMF.monad_bind_eq_bind]
+  have hexact : (Game.succProbability (kolmogorovExactGame t H n) : ℝ) ≤
+      (Game.succProbability (kolmogorovOneSidedGame t (fun _ => 0) H n) : ℝ) :=
+    NNReal.coe_le_coe.mpr (kolmogorovExact_succ_le_oneSided t (fun _ => 0) H n)
+  rw [PMF.monad_bind_eq_bind, hsucc]
+  exact hexact.trans (hreal.trans (by linarith))
 
 /-! ### Exact `= 1` boundary breaks on concrete games -/
 
