@@ -8778,6 +8778,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Bo
 public import CslibFrontier.Computability.Circuit.Boolean.InnerProductApproximation
 public import CslibFrontier.Foundations.Data.BitString.List.Positions
 public import CslibFrontier.Probability.HashFamily.Matrix
+public import CslibFrontier.Computability.Complexity.Problems.RationalLinearProgramming
 public import CslibFrontier.Logics.FirstOrder.Locality.GraphProperties
 public import CslibFrontier.Computability.Complexity.Problems.Copositivity
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
