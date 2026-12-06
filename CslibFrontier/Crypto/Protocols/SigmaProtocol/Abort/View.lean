@@ -23,6 +23,9 @@ deterministic commitment-dependent challenges.
 * `SigmaProtocol.transcript_eq_of_acceptedTranscript_eq`: recover full optional-response laws.
 * `SigmaProtocol.bind_respond_challenge_eq_of_transcript_eq`: public randomized challenges/state.
 * `SigmaProtocol.map_respond_challenge_eq_of_transcript_eq`: choose challenges from commitments.
+* `SigmaProtocol.SpecialHVZK.bind_respond_challenge_eq`,
+  `SigmaProtocol.SpecialHVZK.map_respond_challenge_eq`: adaptive witness indistinguishability for
+  any `SpecialHVZK` protocol.
 -/
 
 public section
@@ -80,5 +83,27 @@ theorem map_respond_challenge_eq_of_transcript_eq {X Y T C Z : Type u}
     (fun w => PMF.pure (challenge w, ()))
   simpa only [PMF.map, PMF.bind_bind, PMF.pure_bind, Function.comp_def] using
     congrArg (PMF.map fun view => (view.1, view.2.2.1)) hk
+
+/-- Every special honest-verifier zero-knowledge Sigma protocol is witness indistinguishable
+against any adaptive randomized challenge/state kernel seeing only the commitment. -/
+theorem SpecialHVZK.bind_respond_challenge_eq {X Y T C Z : Type u} {Rel : X → Y → Prop}
+    {R : Type*} {P : SigmaProtocol X Y T C Z} {simulate : Y → C → PMF (T × Z)}
+    (h : P.SpecialHVZK Rel simulate) {x x' : X} {y : Y} (hx : Rel x y) (hx' : Rel x' y)
+    (kernel : T → PMF (C × R)) :
+    ((P.commit x y).bind fun ts => (kernel ts.1).map fun cr =>
+      (ts.1, cr.1, P.respond x y ts.2 cr.1, cr.2)) =
+    (P.commit x' y).bind fun ts => (kernel ts.1).map fun cr =>
+      (ts.1, cr.1, P.respond x' y ts.2 cr.1, cr.2) :=
+  bind_respond_challenge_eq_of_transcript_eq P (h.transcript_eq_of_rel hx hx') kernel
+
+/-- Every special honest-verifier zero-knowledge Sigma protocol is witness indistinguishable
+when the challenge is chosen deterministically from the commitment. -/
+theorem SpecialHVZK.map_respond_challenge_eq {X Y T C Z : Type u} {Rel : X → Y → Prop}
+    {P : SigmaProtocol X Y T C Z} {simulate : Y → C → PMF (T × Z)}
+    (h : P.SpecialHVZK Rel simulate) {x x' : X} {y : Y} (hx : Rel x y) (hx' : Rel x' y)
+    (challenge : T → C) :
+    ((P.commit x y).map fun ts => (ts.1, P.respond x y ts.2 (challenge ts.1))) =
+      (P.commit x' y).map fun ts => (ts.1, P.respond x' y ts.2 (challenge ts.1)) :=
+  map_respond_challenge_eq_of_transcript_eq P (h.transcript_eq_of_rel hx hx') challenge
 
 end Cslib.Crypto.Protocols.SigmaProtocol
