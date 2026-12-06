@@ -18,18 +18,21 @@ import Mathlib.Tactic.Ring
 /-!
 # Ordinal-Rank Non-Dominated Sorting Algorithms and Complexity Bounds
 
-Building on `CslibFrontier/Algorithms/Sorting/NonDominated/Basic.lean`, this module formalizes two
-rank-based multi-objective non-dominated sorting algorithms operating on the ordinal rank matrix
-`Cslib.Algorithms.Sorting.NonDominated.ordRankMatrix` of a dominance-preserving coordinate-sorting
-permutation family [DebPratapAgarwalMeyarivan2002], [Jensen2003], [KungLuccioPreparata1975]:
+Building on `CslibFrontier/Algorithms/Sorting/NonDominated/Basic.lean`, this module formalizes
+Burlacu's [Burlacu2022] two rank-based multi-objective non-dominated sorting algorithms operating on
+the ordinal rank matrix `Cslib.Algorithms.Sorting.NonDominated.ordRankMatrix` of a
+dominance-preserving coordinate-sorting permutation family (in the multi-objective non-dominated
+sorting setting of [DebPratapAgarwalMeyarivan2002], [Jensen2003], and [KungLuccioPreparata1975]):
 
-1. **Ordinal-rank non-dominated sorting** (`rankOrdinal`, and duplicate-safe `rankOrdinalDupSafe`):
-   sweeps along the first sorted coordinate `P 0`, selects for each pivot `i` the objective
-   `argmaxOrdRank hM P i` maximizing its ordinal rank (thereby minimizing the number of candidate
-   successors), and increments the rank of dominated solutions currently sharing `rank i`.
-2. **Intersection-based non-dominated sorting** (`rankIntersect`): sweeps along the last sorted
-   coordinate `P (M - 1)` and updates explicit rank level sets `rankSet` by intersecting prefix
-   and final-objective ordinal dominance sets with the pivot's current level set.
+1. **Ordinal-rank non-dominated sorting** (`rankOrdinal`, and duplicate-safe `rankOrdinalDupSafe`,
+   formalizing RankOrdinal of [Burlacu2022]): sweeps along the first sorted coordinate `P 0`,
+   selects for each pivot `i` the objective `argmaxOrdRank hM P i` maximizing its ordinal rank
+   (thereby minimizing the number of candidate successors), and increments the rank of dominated
+   solutions currently sharing `rank i`.
+2. **Intersection-based non-dominated sorting** (`rankIntersect`, formalizing RankIntersect of
+   [Burlacu2022]): sweeps along the last sorted coordinate `P (M - 1)` and updates explicit rank
+   level sets `rankSet` by intersecting prefix and final-objective ordinal dominance sets with the
+   pivot's current level set.
 
 Both algorithms are proved functionally equal to `paretoRank` over any partial order via a shared
 prefix-maximum topological dynamic-programming invariant, together with exact rank-increment
@@ -79,6 +82,7 @@ accounting and tight inner-loop iteration bounds.
 
 ## References
 
+* [B. Burlacu, *Rank-based Non-dominated Sorting*][Burlacu2022]
 * [K. Deb, A. Pratap, S. Agarwal, and T. Meyarivan, *A Fast and Elitist Multiobjective Genetic
   Algorithm: NSGA-II*][DebPratapAgarwalMeyarivan2002]
 * [M. T. Jensen, *Reducing the Run-Time Complexity of Multiobjective EAs: The NSGA-II and Other
@@ -321,9 +325,9 @@ private theorem prefixMaxInv_step_update {α : Type*} [PartialOrder α] {N M : �
 
 /-! ### Ordinal-rank non-dominated sorting -/
 
-/-- Ordinal-rank non-dominated sorting: sweeps along `P 0`, selects pivot objective
-`argmaxOrdRank hM P i`, and increments `rank j` on same-rank successors dominated in every
-coordinate of `ordRankMatrix P`. -/
+/-- Ordinal-rank non-dominated sorting (RankOrdinal of [Burlacu2022]): sweeps along `P 0`, selects
+pivot objective `argmaxOrdRank hM P i`, and increments `rank j` on same-rank successors dominated
+in every coordinate of `ordRankMatrix P`. -/
 @[expose] def rankOrdinal {N M : ℕ} (hM : 0 < M) (P : Fin M → Equiv.Perm (Fin N)) : Fin N → ℕ :=
   Fin.foldl N (fun rank t =>
     let i := P ⟨0, hM⟩ t
@@ -335,8 +339,8 @@ coordinate of `ordRankMatrix P`. -/
       then rank j + 1
       else rank j) fun _ => 0
 
-/-- Duplicate-safe ordinal-rank non-dominated sorting over general populations, adding the tie
-guard `S i ≠ S j`. -/
+/-- Duplicate-safe ordinal-rank non-dominated sorting (RankOrdinal of [Burlacu2022] with tie guard
+`S i ≠ S j`) over general populations. -/
 @[expose] def rankOrdinalDupSafe {α : Type*} [DecidableEq α] {N M : ℕ} (hM : 0 < M)
     (S : Fin N → Fin M → α) (P : Fin M → Equiv.Perm (Fin N)) : Fin N → ℕ :=
   Fin.foldl N (fun rank t =>
@@ -442,7 +446,8 @@ the prefix-objective dominance set, final-objective dominance set, and pivot lev
   let v := rankIntDomSet hM P rank t
   fun j => if j ∈ v then rank j + 1 else rank j
 
-/-- Level-set intersection non-dominated sorting (0-indexed ranks). -/
+/-- Level-set intersection non-dominated sorting (RankIntersect of [Burlacu2022]; 0-indexed
+ranks). -/
 @[expose] def rankIntersect {N M : ℕ} (hM : 0 < M) (P : Fin M → Equiv.Perm (Fin N)) : Fin N → ℕ :=
   Fin.foldl N (rankIntStep hM P) fun _ => 0
 
@@ -545,8 +550,8 @@ theorem rankIntersect_eq_paretoRank {α : Type*} [PartialOrder α] {N M : ℕ} (
       then st.1 j + 1 else st.1 j,
      st.2 + updated.card)) (fun _ => 0, 0)).2
 
-/-- **Exact rank-update accounting:** the cumulative number of rank increments performed by
-`rankOrdinal` equals `∑ j, paretoRank S j`. -/
+/-- **Exact rank-update accounting** ([Burlacu2022]): the cumulative number of rank increments
+performed by `rankOrdinal` equals `∑ j, paretoRank S j`. -/
 theorem rankOrdTotalUpdates_eq_sum_paretoRank {α : Type*} [PartialOrder α] {N M : ℕ} (hM : 0 < M)
     (S : Fin N → Fin M → α) (hS : Function.Injective S)
     (P : Fin M → Equiv.Perm (Fin N)) (hP : IsValidPermMatrix S P) :
@@ -596,9 +601,9 @@ private theorem sum_range_min_le_sq_div_four (N : ℕ) :
     have hsq : (N + 2) ^ 2 = N ^ 2 + 4 * N + 4 := by ring
     omega
 
-/-- **Multi-objective single-front bound:** whenever two objective columns `k₀, k₁` are reverses
-of each other (`P k₁ = Fin.revPerm.trans (P k₀)`, with arbitrary permutations in remaining
-objectives), `rankOrdTotalIters` is at most `N ^ 2 / 4`. -/
+/-- **Multi-objective single-front bound** ([Burlacu2022]): whenever two objective columns `k₀, k₁`
+are reverses of each other (`P k₁ = Fin.revPerm.trans (P k₀)`, with arbitrary permutations in
+remaining objectives), `rankOrdTotalIters` is at most `N ^ 2 / 4`. -/
 theorem rankOrdTotalIters_le_of_revPerm {N M : ℕ} (hM : 0 < M)
     (P : Fin M → Equiv.Perm (Fin N)) {k₀ k₁ : Fin M}
     (hrev : P k₁ = Fin.revPerm.trans (P k₀)) :
@@ -626,8 +631,8 @@ theorem rankOrdTotalIters_le_of_revPerm {N M : ℕ} (hM : 0 < M)
   rw [he]
   exact le_min (by omega) (by omega)
 
-/-- **Worst-case iteration upper bound:** `rankOrdTotalIters hM P ≤ N * (N - 1) / 2` for every
-permutation matrix `P`. -/
+/-- **Worst-case iteration upper bound** ([Burlacu2022]):
+`rankOrdTotalIters hM P ≤ N * (N - 1) / 2` for every permutation matrix `P`. -/
 theorem rankOrdTotalIters_le {N M : ℕ} (hM : 0 < M) (P : Fin M → Equiv.Perm (Fin N)) :
     rankOrdTotalIters hM P ≤ N * (N - 1) / 2 := by
   calc rankOrdTotalIters hM P
