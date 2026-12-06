@@ -17,7 +17,6 @@ public import Mathlib.FieldTheory.Finite.GaloisField
 import CslibFrontier.Tactic.EncLen
 import Mathlib.Algebra.CharP.Lemmas
 import Mathlib.RingTheory.IntegralDomain
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -1146,12 +1145,12 @@ enc_structure encSignFrame : SignFrame d m where
 /-- Multi-tape binary encoding of `SignMode d` (`none` for `.ret`, `some (neg, target)` for
 `.call neg target`). -/
 @[expose] def encSignMode : SignMode d ↪ List Bool where
-  toFun mode := encOption (encPair encBool (Ary.Iter.encIndex (d + 1))) (match mode with
+  toFun mode := encOption (encProd encBool (Ary.Iter.encIndex (d + 1))) (match mode with
     | .call neg t => some (neg, t)
     | .ret => none)
   inj' := by
     intro a b h
-    have heq := (encOption (encPair encBool (Ary.Iter.encIndex (d + 1)))).injective h
+    have heq := (encOption (encProd encBool (Ary.Iter.encIndex (d + 1)))).injective h
     cases a <;> cases b <;> simp_all only [Option.some.injEq, Prod.mk.injEq, reduceCtorEq]
 
 /-- Clean workspace record held alongside the borrowed binary catalytic register bank: the
@@ -1188,10 +1187,10 @@ theorem length_encSignFrame_le (fr : SignFrame d m) :
   have hc := Nat.size_le_size fr.child.isLt.le
   have ht := Nat.size_le_size fr.target.isLt.le
   rw [encSignFrame_apply]
-  change (encPair (Ary.Iter.encIndex m) (encPair (Ary.Iter.encIndex d)
-    (encPair encBool (encPair encBool (Ary.Iter.encIndex (d + 1)))))
+  change (encProd (Ary.Iter.encIndex m) (encProd (Ary.Iter.encIndex d)
+    (encProd encBool (encProd encBool (Ary.Iter.encIndex (d + 1)))))
       (fr.round, fr.child, fr.undo, fr.neg, fr.target)).length ≤ _
-  simp only [length_encPair, Ary.Iter.length_encIndex, encBool_apply, List.length_singleton]
+  simp only [length_encProd, Ary.Iter.length_encIndex, encBool_apply, List.length_singleton]
   unfold signFrameBits
   omega
 
@@ -1199,11 +1198,11 @@ theorem length_encSignMode_le (mode : SignMode d) :
     (encSignMode mode).length ≤ (d + 1).size + 4 := by
   cases mode with
   | ret =>
-    change (encOption (encPair encBool (Ary.Iter.encIndex (d + 1))) none).length ≤ _
+    change (encOption (encProd encBool (Ary.Iter.encIndex (d + 1))) none).length ≤ _
     enc_len
   | call neg t =>
     have ht := Nat.size_le_size t.isLt.le
-    change (encOption (encPair encBool (Ary.Iter.encIndex (d + 1))) (some (neg, t))).length ≤ _
+    change (encOption (encProd encBool (Ary.Iter.encIndex (d + 1))) (some (neg, t))).length ≤ _
     enc_len [Ary.Iter.length_encIndex]
 
 /-- Any `CleanSignState` with `st.stack.length ≤ H` encodes into at most
@@ -1215,9 +1214,9 @@ theorem length_encCleanSignState_le {H : ℕ} (st : CleanSignState d m k)
   have hmul := Nat.mul_le_mul_right (2 * signFrameBits d m + 1) hst
   have hmode := length_encSignMode_le st.mode
   rw [encCleanSignState_apply]
-  change (encPair (encList encSignFrame) (encPair encSignMode (encBitString k))
+  change (encProd (encList encSignFrame) (encProd encSignMode (encBitString k))
     (st.stack, st.mode, st.cleanAcc)).length ≤ _
-  simp only [length_encPair, encBitString_apply, List.length_ofFn]
+  simp only [length_encProd, encBitString_apply, List.length_ofFn]
   unfold cleanSignSpaceBound
   omega
 
