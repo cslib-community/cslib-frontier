@@ -94,6 +94,7 @@ import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.ChenTellBootstrapping
 import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
 import CslibFrontierResults.Entries.ReedMullerBoosting
+import CslibFrontierResults.Entries.ConstantDepthAllFields
 import CslibFrontierResults.Entries.NonShannonInformation
 import CslibFrontierResults.Entries.QuantumNayak
 import CslibFrontierResults.Entries.MatchingCut

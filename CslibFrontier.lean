@@ -6272,6 +6272,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flat.Net
 public import CslibFrontier.Probability.MutualInformation
 public import CslibFrontier.Foundations.Probability.Gaussian.CenteredTail
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.UniversalMap
+public import CslibFrontier.Computability.Circuit.Arithmetic.ConstantDepthAllFields
 public import CslibFrontier.Crypto.Computational.Kilian.Succinct
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Setup
 public import CslibFrontier.Computability.Complexity.Classes.QIP
