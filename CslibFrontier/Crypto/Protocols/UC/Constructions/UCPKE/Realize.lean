@@ -44,7 +44,13 @@ single-challenge `Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.en
 * For static corruption sets with `(0 : Fin 2) ∈ C` (`{0}` and `{0, 1}`), every strict-PPT
   environment `Z` is admitted unconditionally, and the real and ideal output laws agree identically
   (`advantage = 0`) by `eval_exec_pkeProtocol_of_mem` (without using `E.Correct`, `INDCCA2On`,
-  `AdversaryCap`, or `PKEReplyFit`).
+  `AdversaryCap`, or `PKEReplyFit`). **Sealed-key corruption model:** `pkeProtocol E` ignores `C`
+  and keeps `(pk, sk)` and key-generation coins sealed inside `RealPKEState.keys`, so a statically
+  corrupted decryptor (`(0 : Fin 2) ∈ C`) is controlled only through party `0`'s typed input/output
+  port via `corruptRouter C`: it neither learns `sk` or key-generation coins nor chooses `pk`
+  (honest `E.keyGen κ` still runs), and can only invoke `E.decrypt κ sk c` black-box through
+  `.decrypt`/`.deliver0`/`.poll` (strictly weaker than Canetti–Herzog Byzantine decryptor
+  corruption with key exposure).
 * For static corruption sets with `(0 : Fin 2) ∉ C` (`∅` and `{1}`), `pkeSourceProfile E control`
   restricts to strict-PPT environments `Z` satisfying `Computational.AdversaryCap` and `PKEReplyFit`
   (polynomial-time `Computational.ReplyCap` bounds on both the real protocol `pkeProtocol E` and
@@ -278,11 +284,15 @@ emulation of `fpke E.validMsg E.dummy` (a single-session pull-port variant of th
 `E` satisfying `E.LeakagePPT`, `E.Correct`, and `Encryption.INDCCA2On`, and every strict-PPT
 adversary `A` across all static corruption sets `C ⊆ Fin 2`. When `(0 : Fin 2) ∈ C`, every
 strict-PPT environment `Z` is admitted unconditionally with zero advantage
-(`eval_exec_pkeProtocol_of_mem`); when `(0 : Fin 2) ∉ C`, `pkeSourceProfile E control` restricts to
-strict-PPT testers satisfying `Computational.AdversaryCap` and `PKEReplyFit`. Because
-`PKEReplyFit` caps replies of both `pkeProtocol E` and
-`execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` running the designated simulator
-`pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
+(`eval_exec_pkeProtocol_of_mem`), under `pkeProtocol`'s sealed-key corruption model:
+`pkeProtocol E` ignores `C` and seals `(pk, sk)` and key-generation coins inside
+`RealPKEState.keys`, so a corrupted decryptor only controls party `0`'s port interface via
+`corruptRouter C` and neither learns `sk`/coins nor chooses `pk` (strictly weaker than
+Canetti–Herzog Byzantine decryptor corruption with key exposure). When `(0 : Fin 2) ∉ C`,
+`pkeSourceProfile E control` restricts to strict-PPT testers satisfying
+`Computational.AdversaryCap` and `PKEReplyFit`. Because `PKEReplyFit` caps replies of both
+`pkeProtocol E` and `execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` running the
+designated simulator `pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
 theorem witness_pkeProtocol {E : WordPKEScheme} (hPPT : E.IsPPT) (hLeak : E.LeakagePPT)
     (hCorr : E.Correct)
     (hCCA : Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.encrypt E.decrypt)
@@ -306,10 +316,14 @@ and single-challenge `INDCCA2On` security computationally emulates `fpke E.valid
 single-session pull-port variant of the Canetti–Herzog 2011, Appendix B.2, Figure 14 functionality)
 against `pkeSourceProfile E control` (all strict-PPT adversaries; all strict-PPT environments
 unconditionally when `(0 : Fin 2) ∈ C`; strict-PPT environments satisfying
-`Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`). Because `PKEReplyFit` caps
-replies of both `pkeProtocol E` and `execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)`
-running the designated simulator `pkeSim E`, the admitted tester class depends on `pkeSim E`
-(#5293, #8377). -/
+`Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`). For `(0 : Fin 2) ∈ C`,
+`pkeProtocol E` uses a sealed-key corruption model (ignoring `C` and keeping `(pk, sk)` and
+key-generation coins sealed inside `RealPKEState.keys`), so a corrupted decryptor only drives
+party `0`'s port interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk`
+(strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key exposure). Because
+`PKEReplyFit` caps replies of both `pkeProtocol E` and
+`execMachine (fpke E.validMsg E.dummy).toProtocol (pkeSim E)` running the designated simulator
+`pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
 theorem emulatesOn_pkeProtocol_admissibleTesters {E : WordPKEScheme} (hPPT : E.IsPPT)
     (hLeak : E.LeakagePPT) (hCorr : E.Correct)
     (hCCA : Encryption.INDCCA2On E.validPair encBits encBits E.keyGen E.encrypt E.decrypt)
@@ -325,7 +339,11 @@ theorem is claimed): specializes `emulatesOn_pkeProtocol_admissibleTesters` to
 `Encryption.WordINDCCA2` and `fpkeWord` (all bit strings valid, length-only leakage
 `dummy _ m = List.replicate m.length false`, discharging `E.LeakagePPT` automatically). Under
 `pkeSourceProfile E control`, strict-PPT environments are admitted unconditionally when
-`(0 : Fin 2) ∈ C`, and restricted to `Computational.AdversaryCap` and `PKEReplyFit` when
+`(0 : Fin 2) ∈ C`—under `pkeProtocol`'s sealed-key corruption model, where `pkeProtocol E` ignores
+`C` and seals `(pk, sk)` and key-generation coins inside `RealPKEState.keys`, so a corrupted
+decryptor only drives party `0`'s port interface via `corruptRouter C` and neither learns
+`sk`/coins nor chooses `pk` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption
+with key exposure)—and restricted to `Computational.AdversaryCap` and `PKEReplyFit` when
 `(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps replies of both `pkeProtocol E` and
 `execMachine fpkeWord.toProtocol (pkeSim E)` running the designated simulator `pkeSim E`, the
 admitted tester class depends on `pkeSim E` (#5293, #8377). -/
@@ -440,7 +458,11 @@ group selector `d`, key length `keyLen`, and keyed hash `H`. Assumes (1) DDH for
 `F.withKey.cramerShoupHashMod H` on well-formed inputs (as in [BonehShoup2023], Exercise 12.27,
 stronger than target collision resistance in [CramerShoup1998]/[CramerShoup2003]); `E.IsPPT`,
 `E.LeakagePPT`, and `E.Correct` are discharged automatically. Under `pkeSourceProfile E control`,
-strict-PPT environments are admitted unconditionally when `(0 : Fin 2) ∈ C`, and restricted to
+strict-PPT environments are admitted unconditionally when `(0 : Fin 2) ∈ C`—under `pkeProtocol`'s
+sealed-key corruption model, where `pkeProtocol E` ignores `C` and seals `(pk, sk)` and
+key-generation coins inside `RealPKEState.keys`, so a corrupted decryptor only drives party `0`'s
+port interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk` (strictly
+weaker than Canetti–Herzog Byzantine decryptor corruption with key exposure)—and restricted to
 `Computational.AdversaryCap` and `PKEReplyFit` when `(0 : Fin 2) ∉ C`. Because `PKEReplyFit` caps
 replies of both `pkeProtocol E` and `execMachine (fpke ...) (pkeSim E)` running the designated
 simulator `pkeSim E`, the admitted tester class depends on `pkeSim E` (#5293, #8377). -/
