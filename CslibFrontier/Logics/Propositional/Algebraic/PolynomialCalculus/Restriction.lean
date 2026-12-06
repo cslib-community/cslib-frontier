@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import CslibFrontier.Foundations.BooleanAnalysis.BooleanQuotient
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.SubstituteOne
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
 import Mathlib.Algebra.MonoidAlgebra.Module
 import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Tactic.LinearCombination
