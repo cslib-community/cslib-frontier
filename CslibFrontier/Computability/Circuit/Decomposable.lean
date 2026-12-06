@@ -588,12 +588,6 @@ private theorem scopeFinset_product {v l r : N} (hg : P.gate v = .product l r) [
   ext i
   simp only [Finset.mem_union, P.mem_scopeFinset, P.scope_product v l r hg, mem_union]
 
-private theorem isBalanced_iff [DecidableEq ι] {X : Finset ι} :
-    IsBalanced X ↔ Fintype.card ι ≤ 3 * X.card ∧ 3 * X.card ≤ 2 * Fintype.card ι := by
-  have := X.card_le_univ
-  simp only [IsBalanced, Finset.card_compl]
-  omega
-
 private theorem isBalancedRectangle_occurs_of_isBalanced [DecidableEq ι] {v : N}
     (hbal : IsBalanced (P.scopeFinset v)) : IsBalancedRectangle {z | P.Occurs z v} := by
   refine isBalancedRectangle_of_piecewise_mem hbal fun z₁ hz₁ z₂ hz₂ => ?_

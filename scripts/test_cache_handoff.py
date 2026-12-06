@@ -77,6 +77,7 @@ class HandoffTests(unittest.TestCase):
                     "GITHUB_EVENT_NAME": "merge_group", "GITHUB_RUN_ID": "101",
                     "GITHUB_RUN_ATTEMPT": "1", "RUNNER_OS": "Linux", "RUNNER_ARCH": "X64",
                     "ImageOS": "ubuntu24", "ImageVersion": "20261017.1",
+                    "PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "true",
                     "GITHUB_OUTPUT": str(self.base / "outputs")}
         self.build = self.root / ".lake/build"
         (self.build / "lib/lean").mkdir(parents=True)
@@ -186,6 +187,62 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaises(handoff.Rejected):
             self.pack()
         self.assertFalse((self.base / "outputs").exists())
+
+    def test_pack_requires_restored_packages_cache(self):
+        # Local dependency builds (cache miss, partway download failure, step failure, skipped,
+        # or missing env wiring) must never stage a handoff or emit artifact-name (#9983).
+        rejected_cases = (
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "false"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "1"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "TRUE"},
+            {"PACKAGES_CACHE_OUTCOME": "failure", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "failure", "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": "skipped", "PACKAGES_CACHE_HIT": ""},
+            {"PACKAGES_CACHE_OUTCOME": "", "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": None, "PACKAGES_CACHE_HIT": "true"},
+            {"PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": None},
+            {"PACKAGES_CACHE_OUTCOME": None, "PACKAGES_CACHE_HIT": None},
+        )
+        for index, overrides in enumerate(rejected_cases):
+            with self.subTest(overrides=overrides):
+                env = dict(self.env)
+                for key, value in overrides.items():
+                    if value is None:
+                        env.pop(key, None)
+                    else:
+                        env[key] = value
+                gh_output = self.base / f"outputs-reject-{index}"
+                env["GITHUB_OUTPUT"] = str(gh_output)
+                out_dir = self.base / f"packed-reject-{index}"
+                with self.assertRaisesRegex(handoff.Rejected, "Actions packages cache"):
+                    handoff.pack(self.root, out_dir, env)
+                self.assertFalse(out_dir.exists())
+                self.assertFalse(gh_output.exists())
+
+        # CLI treats the rejection as a non-fatal warning and leaves artifact-name unset.
+        cli_output = self.base / "outputs-cli-miss"
+        cli_dir = self.base / "packed-cli-miss"
+        cli_env = {**self.env, "PACKAGES_CACHE_OUTCOME": "success", "PACKAGES_CACHE_HIT": "",
+                   "GITHUB_OUTPUT": str(cli_output), "GITHUB_ACTIONS": "true"}
+        with patch.object(handoff, "ROOT", self.root), \
+                patch.dict(os.environ, cli_env, clear=True), \
+                patch("sys.argv", ["cache_handoff.py", "pack", "--output", str(cli_dir)]), \
+                contextlib.redirect_stdout(io.StringIO()) as stdout:
+            self.assertEqual(handoff.main(), 0)
+        self.assertIn("::warning title=Build handoff unavailable::", stdout.getvalue())
+        self.assertIn("Actions packages cache", stdout.getvalue())
+        self.assertFalse(cli_dir.exists())
+        self.assertFalse(cli_output.exists())
+
+        # Normal case: restored packages cache allows packing; consumers do not need those vars.
+        name = self.pack()
+        self.assertIn(f"artifact-name={name}\n", (self.base / "outputs").read_text())
+        restore_env = {k: v for k, v in self.env.items()
+                       if k not in ("PACKAGES_CACHE_OUTCOME", "PACKAGES_CACHE_HIT")}
+        restore_env.update({"GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            handoff.restore(self.root, restore_env, api=self.api, downloader=self.download)
 
     @unittest.skipUnless(shutil.which("pigz"), "parallel gzip is optional")
     def test_parallel_and_fallback_compression_write_the_same_tar(self):

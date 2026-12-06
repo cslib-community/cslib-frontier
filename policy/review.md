@@ -13,6 +13,19 @@ both questions. Add a reviewer for a specific uncovered question or needed exper
 an approval count.
 
 Read the actual definitions, statements and proof arguments, and inspect representative clients.
+Review adversarially: assume the author (which may share your model family) shares your blind
+spots, never defer to fluent docstrings or PR prose over the Lean text, and be exhaustive—once you
+find one instance of a defect (a redundant hypothesis, a `def ... := by`, a missed shared helper),
+scan the whole PR and list every instance in one verdict.
+
+**Check the author's `Quality pass:` (Q1–Q5).** On library PRs opened after the
+`Quality pass:` block in
+[`.github/pull_request_template.md`](../.github/pull_request_template.md) lands, inspect the
+author's newest `Quality pass:` block (in the PR description or a later comment by the PR author)
+for completeness across `Q1`–`Q5`, currency at the current head, and consistency with the diff; a
+missing, stale, placeholder, or contradicted claim is a finding. PRs opened before this template
+change, and non-library PRs, are not blocked on a missing `Quality pass:` block.
+
 For substantive mathematics, explain briefly what is proved, its limiting hypotheses/model/resource
 conventions, and a checked instance or edge case.
 For a refactor or proof edit, check declaration preservation (inspecting public signatures in the
@@ -84,7 +97,12 @@ stand-in it supersedes (rule 4). In `Cslib.Crypto`, read what the advisory repor
 `scripts/check_security_premises.py` and the reduction-witness check
 `scripts/check_reduction_witnesses.py` report for the changed modules and baseline
 ([Security theorems](statements.md#security-theorems)): each item is a prompt to open a statement,
-a baseline entry does not clear one, and a clean report is not evidence.
+a baseline entry does not clear one, and a clean report is not evidence. Unfold the admitted class
+before classifying it as (ii). Check whether it contains a witness for a constructed reduction,
+whether length caps cover the actual game inputs, and what the machine witness charges.
+Use the [concrete resource checks](../manual/workflows/probabilistic-workflows.md#carry-the-certificate-into-a-security-proof)
+for pointwise time bounds. In numerical examples, identify the premises instantiated by the test
+and the ones it still assumes.
 
 **Ask what should not exist.** For each new public declaration, definition, file and test, ask
 whether the library is better with it ([taste.md](taste.md)). Is it used by a caller in this PR, by
@@ -227,8 +245,9 @@ for the whole PR and in a few lines each, with declaration names:
    the step where it fails; if none fails, request the composition. Also ask what on `main` the PR
    can now replace. "None found" names the searches; a scan's empty report is not a search.
 3. **Strength.** What the statement adds over those results and who needs the difference. Try to
-   meet it cheaply, by a degenerate witness or a program that ignores its input, and check that
-   each hypothesis is used. Disclosing a gap does not close it.
+   meet or break it cheaply (degenerate witness, input-ignoring program, or boundary junk;
+   [taste.md](taste.md#check-lean-junk-values-at-boundaries)) and check hypotheses and generality
+   ([taste.md](taste.md#hypotheses-are-checked-one-at-a-time)). Disclosing a gap does not close it.
 4. **Proofs.** Name each proof over 60 lines that the PR adds or lengthens, as the **Long-proof**
    notice in CI or `python3 -B scripts/proof_lengths.py --base REF` lists them, and the longest new
    proof if there is none (or, for a refactor with none listed, the longest rewritten proof). Also
@@ -260,7 +279,8 @@ for the whole PR and in a few lines each, with declaration names:
    removed tactic or lemma) that the change adds or leaves unused, without pulling unrelated
    pre-existing helpers in the file into the acceptance gate. Registered automation—such as a
    `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use
-   even when it has no direct call. Ask to delete a test that no rule requires and that would still
+   even when it has no direct call. Flag newly added `import all` and data-bearing `def ... := by`
+   blocks that should be terms. Ask to delete a test that no rule requires and that would still
    pass if the declaration it covers were removed or wrong, that only restates or instantiates a
    statement, or that repeats what a library client or another test already exercises.
 
