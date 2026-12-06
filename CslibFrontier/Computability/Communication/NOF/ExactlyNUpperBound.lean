@@ -8,11 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Communication.NOF.ExactlyN
-public import CslibFrontier.Foundations.Data.BitString.Basic
+public import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Combinatorics.Additive.AP.Three.Behrend
-import Mathlib.Data.Nat.Log
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 
@@ -46,8 +46,12 @@ upper bounds and randomized separation:
    player `0` sees `t = N - x₁ - x₂` and broadcasts `1` validity bit together with `k` inner
    products `A i ⬝ᵥ indexBits t` against `k` uniformly random masks `A : Fin k → BitString w`
    (`w = ⌈log₂ (N + 1)⌉`); player `1` checks agreement with `A i ⬝ᵥ indexBits (x 0)` in `1` bit
-   (`NOF.ExactlyN.publicCoinProtocol`). The protocol has depth at most `k + 2`, zero error on
-   yes-inputs, and error at most `(1 / 2) ^ k` on no-inputs by `Cslib.BitString.card_kernel`
+   (`NOF.ExactlyN.publicCoinProtocol`). The protocol has depth at most `k + 2`
+   (`NOF.ExactlyN.depth_publicCoinProtocol_le`) and computes `NOF.exactlyN N` with error at most
+   `(1 / 2) ^ k` (`NOF.ExactlyN.solves_publicCoinProtocol`, proved by showing that yes-inputs and
+   inputs with `x₁ + x₂ > N` never err while remaining no-inputs reduce to
+   `Cslib.BitString.card_kernel`), giving
+   `NOF.PublicCoin.ecomplexityFun ((1 / 2) ^ k) (NOF.exactlyN N) ≤ k + 2`
    (`NOF.ExactlyN.publicCoin_ecomplexityFun_le`). At `k = 2`,
    `NOF.PublicCoin.ecomplexityFun (1 / 3) (NOF.exactlyN N) ≤ 4` for every `N`
    (`NOF.ExactlyN.publicCoin_ecomplexityFun_one_third_le`), giving an unbounded separation against
@@ -413,7 +417,7 @@ theorem depth_publicCoinProtocol_le (N k : ℕ) :
   obtain ⟨A, -, rfl⟩ := hp
   exact_mod_cast depth_seedProtocol_le N k A
 
-/-- `publicCoinProtocol N k` computes `exactlyN N` with one-sided error at most `(1 / 2) ^ k`. -/
+/-- `publicCoinProtocol N k` computes `exactlyN N` with error at most `(1 / 2) ^ k`. -/
 theorem solves_publicCoinProtocol (N k : ℕ) :
     (publicCoinProtocol N k).Solves ((1 / 2) ^ k) (fun x z => exactlyN N x = z) Set.univ := by
   classical
