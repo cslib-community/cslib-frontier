@@ -29,7 +29,7 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 The theorems here are a step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`,
 not the lemma: its reduction runs in time `n log^O(1) n`, and here the formula has quasi-linear
-size but the map that writes it is only polynomial-time.
+size but the map that writes it is only polynomial-time. That gap is tracked in #4225.
 
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
 and for an instance `a` with encoding `x` of length `n` let `T = t n + n + 2`. Then `H` is described
@@ -47,9 +47,9 @@ by a polynomial-time map with these bounds on the size of the formula
 The lemma is for nondeterministic linear time on machines with random access, bounds the time of
 the reduction by `n log^O(1) n`, and computes a bit of the formula in space `O(log n)` as well.
 Here the machines are the multi-tape machines of this library and the time bound is arbitrary, and
-neither of those two resource bounds is proved. As in the lemma's proof, the consistency of the
-work tapes is checked on records sorted by a sorting network. The input is checked differently: the
-machine is first made to move its input head right at every step
+neither of those two resource bounds is proved; both remain open under #4225. As in the lemma's
+proof, the consistency of the work tapes is checked on records sorted by a sorting network. The
+input is checked differently: the machine is first made to move its input head right at every step
 (`Turing.MultiTapeNTM.DecidableInTime.exists_sweepsInput`), so that the symbol under the head at
 time `i` is symbol `i` of the input.
 
@@ -114,7 +114,8 @@ nondeterministic time `O(t n)` there are constants `K` and `c` and polynomial-ti
 let `T = t n + n + 2` and `κ = max (size (t n)) (size (n + 2)) + K`. The clauses
 `clause ((κ, i), x[pos (κ, i)]?)` for `i < 2 ^ clauseBits κ` form a formula with three literals in
 every clause, at most `c T log³ T` clauses and variables below `c T log³ T`, which is satisfiable
-exactly when `a ∈ H`. -/
+exactly when `a ∈ H`. The time of writing the formula and the space for a clause are not bounded as
+in the lemma; that remains open under #4225. -/
 public theorem exists_local_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc t) :
     ∃ (K c : ℕ) (clauseBits : ℕ → ℕ) (pos : ℕ × ℕ → ℕ)
@@ -174,7 +175,7 @@ public theorem exists_local_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool
 reduction runs in time `n log^O(1) n`: if `t n` is computable in unary in polynomial time from an
 instance whose encoding has length `n`, a problem in nondeterministic time `O(t n)` reduces to
 `ThreeSAT` by a polynomial-time map whose formulas have `O(T log³ T)` clauses and variables, where
-`T = t n + n + 2`. -/
+`T = t n + n + 2`. The bound `n log^O(1) n` on the time of the map remains open under #4225. -/
 public theorem exists_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ} {H : Set α}
     (hH : H ∈ Complexity.NTIME enc t)
     (ht : ComputableInPolyTime (fun a => t (enc a).length) enc encUnary) :
