@@ -347,14 +347,8 @@ private theorem evalFacSeed_lt (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 
 private theorem or_shiftLeft_two_reconstruct (x b : ℕ) :
     ((x &&& (2 ^ b - 1)) ||| (((x >>> b) &&& (2 ^ b - 1)) <<< b)) |||
       (((x >>> b) >>> b) <<< (b + b)) = x := by
-  have hsh : ((x >>> b) >>> b) <<< (b + b) = (((x >>> b) >>> b) <<< b) <<< b := by
-    rw [Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.shiftLeft_eq, Nat.pow_add, ← Nat.mul_assoc]
-  have hdist : (((x >>> b) &&& (2 ^ b - 1)) <<< b) ||| ((((x >>> b) >>> b) <<< b) <<< b) =
-      (((x >>> b) &&& (2 ^ b - 1)) ||| (((x >>> b) >>> b) <<< b)) <<< b := by
-    apply Nat.eq_of_testBit_eq
-    intro i
-    simp [Nat.testBit_or, Nat.testBit_shiftLeft, Bool.and_or_distrib_left]
-  rw [Nat.or_assoc, hsh, hdist, Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft (x >>> b) b,
+  rw [Nat.or_assoc, Nat.shiftLeft_add, ← Nat.shiftLeft_or_distrib,
+    Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft (x >>> b) b,
     Nat.and_two_pow_sub_one_or_shiftRight_shiftLeft]
 
 private theorem mod_shift_recover {u r C : ℕ} (hr : r < C) :

@@ -144,6 +144,13 @@ private theorem test_fullQuotBits : fullQuotBits testU testN = 2 := by
   rw [Nat.log_pow Nat.one_lt_two]
   omega
 
+private theorem test_slabScale_pow12_eq :
+    (FeistelQuotient.slabScale testN) ^ 12 = cubbySize testN * cubbySize testN := by
+  unfold FeistelQuotient.slabScale cubbySize cubbyExp
+  rw [← Nat.pow_mul, ← Nat.pow_add]
+  congr 1
+  omega
+
 private theorem test_cubbiesPerFac_bounds :
     2 ≤ cubbiesPerFac testN ∧ cubbiesPerFac testN < cubbySize testN := by
   have hll_lo := test_ll_bounds.1
@@ -152,12 +159,7 @@ private theorem test_cubbiesPerFac_bounds :
     have h := numFac_mul_scale_pow12_eq (c := 0) (n_max := testN) le_rfl
     rw [test_logN] at h
     exact h
-  have hK_sq : L ^ 12 = cubbySize testN * cubbySize testN := by
-    change (2 ^ Dynamic.logLogFactor testN) ^ 12 = 2 ^ cubbyExp testN * 2 ^ cubbyExp testN
-    unfold cubbyExp
-    rw [← Nat.pow_mul, ← Nat.pow_add]
-    congr 1
-    omega
+  have hK_sq : L ^ 12 = cubbySize testN * cubbySize testN := test_slabScale_pow12_eq
   have hF_pos : 0 < SuccinctWhp.numBucketsWhp testN := Nat.two_pow_pos _
   have hdivF : testN / SuccinctWhp.numBucketsWhp testN = cubbySize testN * cubbySize testN := by
     conv_lhs =>
@@ -214,14 +216,9 @@ private theorem test_cubbiesPerFac_bounds :
 /-- The concrete wrap-boundary key `testWrapKeyVal` lies strictly below `testU`. -/
 theorem testWrapKey_lt_U : testWrapKeyVal < testU := by
   have hcf := test_cubbiesPerFac_bounds.2
-  have hK_sq : (FeistelQuotient.slabScale testN) ^ 12 = cubbySize testN * cubbySize testN := by
-    unfold FeistelQuotient.slabScale cubbySize cubbyExp
-    rw [← Nat.pow_mul, ← Nat.pow_add]
-    congr 1
-    omega
   have hprod : 2 ^ SuccinctWhp.bWhp testN * (cubbySize testN * cubbySize testN) = testN := by
     have h := numFac_mul_scale_pow12_eq (c := 0) (n_max := testN) le_rfl
-    rw [test_logN, hK_sq] at h
+    rw [test_logN, test_slabScale_pow12_eq] at h
     exact h
   have hinner : cubbiesPerFac testN + cubbySize testN * (1 + cubbySize testN) <
       2 * (cubbySize testN * cubbySize testN) := by

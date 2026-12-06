@@ -14,7 +14,6 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import Mathlib.RingTheory.Polynomial.Cyclotomic.Basic
 import Mathlib.RingTheory.Polynomial.Cyclotomic.Factorization
 import Mathlib.RingTheory.ZMod.UnitsCyclic
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 
 /-!
 # Explicit binary fields defined by irreducible trinomials
@@ -198,12 +197,6 @@ theorem clmul_eq_bit_mul_xor (u v : ℕ) :
     ((v &&& 1) * u) ^^^ (clmul u (v >>> 1) <<< 1) = clmul u v := by
   rw [clmul_step u v, Nat.and_one_is_mod]
   rcases Nat.mod_two_eq_zero_or_one v with h | h <;> simp [h]
-
-/-- Splitting a natural number `a` into its low `c` bits (`a &&& (2 ^ c - 1)`) and shifted high
-bits (`(a >>> c) <<< c`) via bitwise XOR. -/
-theorem and_xor_shiftRight_shiftLeft (a c : ℕ) :
-    (a &&& (2 ^ c - 1)) ^^^ ((a >>> c) <<< c) = a :=
-  Nat.and_two_pow_sub_one_xor_shiftRight_shiftLeft a c
 
 /-- Bitwise decomposition of `idx < 2 ^ (2 * c)` into high `c`-bit chunk `u = idx >>> c` and low
 `c`-bit chunk `v = idx &&& (2 ^ c - 1)`, together with properties of
