@@ -308,6 +308,7 @@ universe u
 /-- Per-operation pin selection on a Boolean signature `σ` with interpretation `I`, together with
 its agreement soundness lemma. -/
 structure CornerPinSpec {σ : Signature.{u}} (I : Interpretation σ Bool) where
+  /-- The argument positions that certify the value of `op` at `x`. -/
   selectedPins : (op : σ.Op) → (Fin (σ.Arity op) → Bool) → Finset (Fin (σ.Arity op))
   agrees : ∀ (op : σ.Op) (x y : Fin (σ.Arity op) → Bool),
     (∀ a ∈ selectedPins op x, y a = x a) → I op y = I op x
