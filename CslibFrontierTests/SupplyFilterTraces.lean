@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import all CslibFrontierTests.L1GainCertificate
+import CslibFrontier.Foundations.Analysis.ODE.SingleInputGain
+import CslibFrontier.Probability.Distinguishing
 import CslibFrontier.Probability.Distinguishing.LinearSystem
 
 /-! # Sampled rail voltages of an LC supply filter in Gaussian noise
@@ -33,9 +35,8 @@ the statements below; nothing here says which loads or instruments satisfy it.
 * `lc_advantage_le`, `lc_trace_count`: every measurable test on `N` recorded runs of `d` samples
   has advantage at most `√(N d (ε I)² / (4 σ²))`; advantage `δ` needs `4 δ² σ² ≤ N d (ε I)²`.
 * Numbers, for one sample per run and advantage `1/2`, with `σ = 100 µV`:
-  - `lc_trace_count_1mA`: for `I = 1 mA` the bound is `N ≥ 1` only. The certified rail deviation
-    `ε I ≈ 0.52 mV` is five times the noise level, and the bound does not exclude a test that
-    succeeds from one run;
+  - for `I = 1 mA` the bound says nothing: the certified rail deviation `ε I ≈ 0.52 mV` is five
+    times the noise level, so `4 δ² σ² ≤ N d (ε I)²` already holds for `N = 1`;
   - `lc_trace_count_1uA`: for `I = 1 µA`, `N ≥ 37580`;
   - `lc_trace_count_injected`: for `I = 1 mA` with independent injected Gaussian noise of variance
     at least `10⁻⁴ V²` (`10 mV` rms) added to every sample, `N ≥ 376`.
@@ -69,9 +70,10 @@ theorem lc_rail_sub_le {u₀ u₁ : ℝ → Fin lcParsed.netlist.inputs → ℝ}
     (hi₁ : i₁ 0 1 = 0) (hφ₁ : φ₁ 0 2 = φ₁ 0 3) {t : ℝ} (ht : 0 ≤ t) :
     |φ₀ t 2 - φ₁ t 2| ≤ (1 / 200 + 33479 / 65536) * I := by
   rw [lc_rail_eq hu₀ h₀ hi₀ hφ₀ ht, lc_rail_eq hu₁ h₁ hi₁ hφ₁ ht]
-  exact lcG.toSystem.abs_zeroStateOutput_sub_apply_le_of_single hu₀ hu₁ (j := 0)
-    (fun _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) hI 0
-    (fun j' => by obtain rfl := Fin.fin_one_eq_zero j'; exact lc_l1.1) lc_gain_le ht
+  exact lcG.toSystem.abs_zeroStateOutput_sub_apply_le_of_single ht
+    (hu₀.mono Icc_subset_Ici_self) (hu₁.mono Icc_subset_Ici_self) (j := 0)
+    (fun _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) (fun s hs => hI s hs.1) 0 lc_l1.1
+    lc_gain_le
 
 /-- `N` runs of the circuit under the two hypotheses: in run `r`, trajectories from rest driven by
 load currents `u₀ r`, `u₁ r`, continuous on `[0, ∞)`, that differ by at most `I`. -/
@@ -105,6 +107,23 @@ structure LoadPairs (N : ℕ) (I : ℝ) where
   capacitor). -/
   rest₁ : ∀ r, i₁ r 0 1 = 0 ∧ φ₁ r 0 2 = φ₁ r 0 3
 
+open Cslib.Electrical Cslib.Electrical.Text Cslib.LinearAlgebra in
+/-- `LoadPairs` has instances: in every run, both hypotheses sit at the operating point of the
+circuit (all potentials and currents `0`) with no load current, so the trajectory and rest
+conditions hold together. -/
+example : Nonempty (LoadPairs N 0) := by
+  obtain ⟨P, hP, g⟩ := exists_parse_of_checkText lcText_check
+  rw [lcText_parse] at hP
+  cases hP
+  exact ⟨⟨fun _ => 0, fun _ => 0,
+    fun _ _ j => realOfList _ lcCert.z₀ (Fin.castAdd _ j),
+    fun _ _ j => realOfList _ lcCert.z₀ (Fin.castAdd _ j),
+    fun _ _ b => realOfList _ lcCert.z₀ (Fin.natAdd _ b),
+    fun _ _ b => realOfList _ lcCert.z₀ (Fin.natAdd _ b),
+    fun _ => continuousOn_const, fun _ => continuousOn_const, fun _ _ _ => by simp,
+    fun _ => g.1, fun _ => g.1, fun _ => by simp [realOfList, ofList_apply, lcCert, Netlist.size],
+    fun _ => by simp [realOfList, ofList_apply, lcCert, Netlist.size]⟩⟩
+
 /-- The law of the record: the rail voltage of run `r` at the sample times `τ r k`, plus Gaussian
 noise of variance `v`, independent across samples and runs. -/
 noncomputable def railLaw {N d : ℕ} (φ : Fin N → ℝ → Fin lcParsed.netlist.nodes → ℝ)
@@ -135,17 +154,6 @@ theorem lc_trace_count (L : LoadPairs N I) (hτ : ∀ r k, 0 ≤ τ r k) (hσ : 
     4 * δ ^ 2 * σsq ≤ N * d * ((1 / 200 + 33479 / 65536) * I) ^ 2 :=
   four_mul_sq_mul_le_of_le_abs_measureReal_pi_gaussianReal_sub_of_abs_sub_le hσ hv
     (L.abs_sub_le hτ) hA hδ hadv
-
-/-- **`I = 1 mA`, `σ = 100 µV`, one sample per run.** Advantage `1/2` needs `N ≥ 1`: the bound
-is vacuous here, since the certified rail deviation is about five times the noise level. -/
-theorem lc_trace_count_1mA {τ : Fin N → Fin 1 → ℝ} {A : Set (Fin N → Fin 1 → ℝ)}
-    (L : LoadPairs N (1 / 1000)) (hτ : ∀ r k, 0 ≤ τ r k) (hv : (1 / 10 ^ 8 : ℝ) ≤ v)
-    (hA : MeasurableSet A)
-    (hadv : (1 / 2 : ℝ) ≤ |(railLaw L.φ₀ τ v).real A - (railLaw L.φ₁ τ v).real A|) : 1 ≤ N := by
-  have h := lc_trace_count L hτ (by norm_num) hv hA (by norm_num) hadv
-  rcases Nat.eq_zero_or_pos N with rfl | hN
-  · norm_num at h
-  · exact hN
 
 /-- **`I = 1 µA`, `σ = 100 µV`, one sample per run.** Advantage `1/2` needs `N ≥ 37580` runs. -/
 theorem lc_trace_count_1uA {τ : Fin N → Fin 1 → ℝ} {A : Set (Fin N → Fin 1 → ℝ)}
@@ -191,7 +199,6 @@ example {u₀ u₁ : Fin N → ℝ → Fin 1 → ℝ} {x₀ x₁ : Fin N → ℝ
           ((lcG.toSystem.C *ᵥ x₁ r (τ r k) + lcG.toSystem.D *ᵥ u₁ r (τ r k)) 0) v).real A| ≤
       √(N * d * ((1 / 200 + 33479 / 65536) * I) ^ 2 / (4 * σsq)) :=
   abs_measureReal_pi_gaussianReal_output_sub_le hx₀ hx₁ hu₀ hu₁ h₀
-    (fun _ _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) hI 0
-    (fun j' => by obtain rfl := Fin.fin_one_eq_zero j'; exact lc_l1.1) lc_gain_le hτ hσ hv hA
+    (fun _ _ _ j' h => absurd (Fin.fin_one_eq_zero j') h) hI 0 lc_l1.1 lc_gain_le hτ hσ hv hA
 
 end CslibFrontierTests.SupplyFilterTraces
