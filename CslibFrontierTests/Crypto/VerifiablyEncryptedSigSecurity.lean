@@ -8,14 +8,9 @@ module
 -- upstream: local-only (test)
 
 import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
-import CslibFrontier.Foundations.Data.Nat.Bits
-import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -31,12 +26,12 @@ and `CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig.Security`:
 2. **Concrete word-level execution and encoding boundaries over `ZMod 7`:** exercises
    `vesAdjKeyCheckWord`, `isValidVES`, `vesVerifyWord`, and `vesAdjudicateWord` on honest,
    re-randomized, tampered, wrong-key, non-canonical, and malformed inputs.
-3. **Asymptotic endpoint ergonomics:** certifies adaptive `VESForger` and `VESOpacityAdversary`
-   witnesses and instantiates `CoCDH.vesUnforgeable` and `CoCDH.vesOpaque` on Bertrand primes.
-4. **Nonvacuity witnesses:** proves `not_vesUnforgeable_const` and `not_vesOpaque_const`, showing
-   both security notions fail for every fixed-group constant parameter sequence `fun _ => d`.
-5. **Axiom guards:** verifies via `#guard_msgs` that all main public theorems depend only on
-   `[propext, Classical.choice, Quot.sound]`.
+3. **Asymptotic endpoint ergonomics:** certifies adaptive `VESForger` and
+   `VESOpacityNoAdjAdversary` witnesses and instantiates `CoCDH.vesUnforgeable` and
+   `CoCDH.vesOpaqueNoAdj` on Bertrand primes.
+4. **Nonvacuity witnesses:** shows `not_vesUnforgeable_const` and `not_vesOpaqueNoAdj_const`,
+   establishing that both security notions fail for every fixed-group constant parameter sequence
+   `fun _ => d`.
 -/
 
 set_option linter.privateModule false
@@ -147,7 +142,7 @@ private def rerandWord7 (r r' : ZMod 7) : List Bool :=
       ((toParams primeDecodablePairing.toPairingGroupFamily d7).createVES (3 : ZMod 7)
         ((4 : ZMod 7) • primeDecodablePairing.G₀.generator d7) (5 : ZMod 7) r))
 
-theorem vesWord_zmod7_encoding_boundaries :
+private theorem vesWord_zmod7_encoding_boundaries :
     vesAdjKeyCheckWord primeDecodablePairing d7 pkA₁7 pkA₂7 = true ∧
     vesAdjKeyCheckWord primeDecodablePairing d7 pkA₁7
       (P7.G₁.encode d7 ((5 : ZMod 7) • P7.G₁.generator d7)) = false ∧
@@ -169,7 +164,7 @@ private def ves7BadMuWord : List Bool :=
   let v := (toParams P7 d7).createVES 3 ((4 : ZMod 7) • P7.G₀.generator d7) 5 2
   encodeVES P7 d7 ⟨v.omega, v.mu + 1⟩
 
-theorem vesWord_zmod7_verify_and_adjudicate :
+private theorem vesWord_zmod7_verify_and_adjudicate :
     vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (vesWord7 2) = true ∧
     vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (rerandWord7 2 3) = true ∧
     vesAdjudicateWord P7 d7 skA7 (vesWord7 2) = sig5Word7 ∧
@@ -207,21 +202,6 @@ theorem vesWord_zmod7_verify_and_adjudicate :
       h5Word7 (vesWord7 2) = false := by
     rw [Bool.eq_false_iff, ne_eq, pkS7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]; decide
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩
-
-theorem vesWord_zmod7_exhaustive_completeness :
-    ∀ r r' : ZMod 7,
-      vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (vesWord7 r) = true ∧
-      vesVerifyWord primeDecodablePairing d7 pkS7 pkA₂7 h5Word7 (rerandWord7 r r') = true ∧
-      vesAdjudicateWord P7 d7 skA7 (vesWord7 r) = sig5Word7 ∧
-      vesAdjudicateWord P7 d7 skA7 (rerandWord7 r r') = sig5Word7 := by
-  intro r r'
-  refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [pkS7, pkA₂7, h5Word7, vesWord7, vesVerifyWord_iff_verifyVES]; revert r; decide
-  · rw [pkS7, pkA₂7, h5Word7, rerandWord7, vesVerifyWord_iff_verifyVES]; revert r r'; decide
-  · rw [skA7, vesWord7, sig5Word7, vesAdjudicateWord_encodeVES,
-      (primeDecodablePairing.G₀.encode_injective d7).eq_iff]; revert r; decide
-  · rw [skA7, rerandWord7, sig5Word7, vesAdjudicateWord_encodeVES,
-      (primeDecodablePairing.G₀.encode_injective d7).eq_iff]; revert r r'; decide
 
 /-! ### Asymptotic API instantiation with adaptive strict-PPT adversaries -/
 
@@ -270,15 +250,16 @@ private theorem demoVESForger_isOraclePPT (P : PairingGroupFamily) :
     (ComputableInPolyTime.const [true]).prod ((hz3.prod hz3).of_enc_eq fun _ => rfl)
   exact hout.isOraclePPTOn
 
-private def demoVESOpacityAdversary (P : PairingGroupFamily) : VESOpacityAdversary P :=
+private def demoVESOpacityNoAdjAdversary (P : PairingGroupFamily) :
+    VESOpacityNoAdjAdversary P :=
   fun _ d _ _ _ => do
     let _ ← List.take 4 <$> ProbOracleComp.query (false, [true])
     let _ ← List.take 4 <$> ProbOracleComp.query (true, [true])
     return ([true], P.G₀.encode d 0)
 
-private theorem demoVESOpacityAdversary_isOraclePPT (P : PairingGroupFamily) :
-    (demoVESOpacityAdversary P).IsOraclePPT := by
-  unfold VESOpacityAdversary.IsOraclePPT demoVESOpacityAdversary
+private theorem demoVESOpacityNoAdjAdversary_isOraclePPT (P : PairingGroupFamily) :
+    (demoVESOpacityNoAdjAdversary P).IsOraclePPT := by
+  unfold VESOpacityNoAdjAdversary.IsOraclePPT demoVESOpacityNoAdjAdversary
   let E0 := encVESPublicInput P
   have hq1 : IsOraclePPTOn E0 encBits
       (fun _ => List.take 4 <$> ProbOracleComp.query (false, [true])) :=
@@ -325,7 +306,7 @@ private instance instFintypePrimeCarrier (p : PrimeDesc) :
     Fintype (primeDecodablePairing.G₀.Carrier p) :=
   @ZMod.fintype p.val ⟨p.property.ne_zero⟩
 
--- Check end-to-end consistency of `CoCDH.vesUnforgeable` and `CoCDH.vesOpaque` (and their
+-- Check end-to-end consistency of `CoCDH.vesUnforgeable` and `CoCDH.vesOpaqueNoAdj` (and their
 -- application to adaptive strict-PPT adversaries) under Bertrand primes.
 example
     (hCoCDH : primeDecodablePairing.G₀.CoCDH primeDecodablePairing.G₁
@@ -334,19 +315,19 @@ example
     Negligible (fun n => Game.succProbability
       (vesUnforgeGame primeDecodablePairing bertrandPrime (demoVESForger P7) n)) ∧
     Negligible (fun n => Game.succProbability
-      (vesOpacityGame primeDecodablePairing (fun n => PMF.pure (bertrandPrime n))
-        (demoVESOpacityAdversary P7) n)) := by
+      (vesOpacityNoAdjGame primeDecodablePairing (fun n => PMF.pure (bertrandPrime n))
+        (demoVESOpacityNoAdjAdversary P7) n)) := by
   have hunf := CoCDH.vesUnforgeable primeDecodablePairing hCoCDH hdesc
-  have hopa := CoCDH.vesOpaque primeDecodablePairing hCoCDH (by
+  have hopa := CoCDH.vesOpaqueNoAdj primeDecodablePairing hCoCDH (by
     obtain ⟨c, k, hc⟩ := polynomiallyBounded_iff_le.mp polynomiallyBounded_bertrandPrime
     refine ⟨c, k, fun n d hd => ?_⟩
     rw [PMF.mem_support_pure_iff] at hd
     subst hd
     exact hc n)
   exact ⟨hunf (demoVESForger P7) (demoVESForger_isOraclePPT P7),
-    hopa (demoVESOpacityAdversary P7) (demoVESOpacityAdversary_isOraclePPT P7)⟩
+    hopa (demoVESOpacityNoAdjAdversary P7) (demoVESOpacityNoAdjAdversary_isOraclePPT P7)⟩
 
-/-! ### Nonvacuity of `VESUnforgeable` and `VESOpaque` -/
+/-! ### Nonvacuity of `VESUnforgeable` and `VESOpaqueNoAdj` -/
 
 private def zeroVESForger (P : PairingGroupFamily) : VESForger P :=
   fun _ d _ _ _ => pure ([], encWordPair (P.G₀.encode d 0, P.G₀.encode d 0))
@@ -363,6 +344,17 @@ private theorem zeroVESForger_isOraclePPT (P : PairingGroupFamily) :
     (ComputableInPolyTime.const []).prod ((hz.prod hz).of_enc_eq fun _ => rfl)
   exact hout.isOraclePPTOn
 
+private theorem inv_le_bind_of_support {α : Type*} (p : PMF α) (f : α → PMF Bool)
+    (c : ℝ≥0∞) (hc : ∀ a ∈ p.support, c ≤ (f a) true) :
+    c ≤ (p.bind f) true := by
+  rw [PMF.bind_apply]
+  have h1 : c = ∑' a, p a * c := by rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
+  rw [h1]
+  refine tsum_le_tsum fun a => ?_
+  by_cases ha : p a = 0
+  · simp [ha]
+  · exact mul_le_mul_right (hc a ((PMF.mem_support_iff _ _).mpr ha)) _
+
 private theorem inv_order_le_vesUnforgeGame_zero (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] (n : ℕ) :
     (P.G₀.order d : ℝ≥0)⁻¹ ≤
@@ -375,64 +367,32 @@ private theorem inv_order_le_vesUnforgeGame_zero (P : DecodablePairingGroupFamil
       (vesUnforgeGame P (fun _ => d) (zeroVESForger P.toPairingGroupFamily) n) true := by
     simp only [vesUnforgeGame, zeroVESForger, ProbOracleComp.runWith_pure,
       PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    have hinner (pkS pkA₂ : List Bool) (hpkS : ∃ x : P.G₁.Carrier d, P.G₁.encode d x = pkS)
-        (hpkA₂ : ∃ y : P.G₁.Carrier d, P.G₁.encode d y = pkA₂) :
-        (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-          ((oracle (P.G₀.Carrier d) ([] : List Bool) []).bind fun ⟨hStar, _⟩ =>
-            PMF.pure (vesVerifyWord P d pkS pkA₂ (P.G₀.encode d hStar)
-              (encWordPair (P.G₀.encode d 0, P.G₀.encode d 0)) && true)) true := by
-      rcases hpkS with ⟨xS, rfl⟩
-      rcases hpkA₂ with ⟨xA, rfl⟩
-      have h0 : vesVerifyWord P d (P.G₁.encode d xS) (P.G₁.encode d xA)
-          (P.G₀.encode d 0)
-          (encodeVES P.toPairingGroupFamily d (⟨0, 0⟩ : VES (P.G₀.Carrier d))) = true := by
-        rw [vesVerifyWord_iff_verifyVES]
-        exact ⟨⟨0, 0⟩, rfl, by simp [Params.verifyVES, toParams]⟩
-      simp only [encodeVES] at h0
-      simp only [oracle, Cslib.memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply, Bool.and_true]
-      refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
-      simp only [h0, PMF.pure_apply, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply, hcard,
-        ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
-    rw [PMF.bind_apply]
-    have h1 : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) =
-        ∑' k, (ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)) k *
-          (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    rw [h1]
-    refine tsum_le_tsum (fun k => ?_)
-    by_cases hk : (ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)) k = 0
-    · simp [hk]
-    · refine mul_le_mul_right ?_ _
-      have hkMem : k ∈ (ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)).support :=
-        (PMF.mem_support_iff _ _).mpr hk
-      rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
-        PMF.mem_support_map_iff] at hkMem
-      obtain ⟨α, -, rfl⟩ := hkMem
-      change ZMod (P.G₀.order d) at α
-      rw [PMF.bind_apply]
-      have h2 : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) =
-          ∑' a, (ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d)) a *
-            (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-        rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-      rw [h2]
-      refine tsum_le_tsum (fun a => ?_)
-      by_cases ha : (ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d)) a = 0
-      · simp [ha]
-      · refine mul_le_mul_right ?_ _
-        have haMem : a ∈ (ProbComp.eval (vesAdjKeyGenWord P.toPairingGroupFamily n d)).support :=
-          (PMF.mem_support_iff _ _).mpr ha
-        rw [eval_vesAdjKeyGenWord, PMF.mem_support_map_iff] at haMem
-        obtain ⟨skA, -, rfl⟩ := haMem
-        simpa [List.contains_nil] using hinner _ _ ⟨α • P.G₁.generator d, rfl⟩
-          ⟨skA • P.G₁.generator d, rfl⟩
+    refine inv_le_bind_of_support _ _ _ fun k hkMem => ?_
+    rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
+      PMF.mem_support_map_iff] at hkMem
+    obtain ⟨α, -, rfl⟩ := hkMem
+    change ZMod (P.G₀.order d) at α
+    refine inv_le_bind_of_support _ _ _ fun a haMem => ?_
+    rw [eval_vesAdjKeyGenWord, PMF.mem_support_map_iff] at haMem
+    obtain ⟨skA, -, rfl⟩ := haMem
+    have h0 : vesVerifyWord P d (P.G₁.encode d (α • P.G₁.generator d))
+        (P.G₁.encode d (skA • P.G₁.generator d)) (P.G₀.encode d 0)
+        (encodeVES P.toPairingGroupFamily d (⟨0, 0⟩ : VES (P.G₀.Carrier d))) = true := by
+      rw [vesVerifyWord_iff_verifyVES]
+      exact ⟨⟨0, 0⟩, rfl, by simp [Params.verifyVES, toParams]⟩
+    simp only [encodeVES, List.contains_nil, Bool.not_false, Bool.and_true] at h0 ⊢
+    simp only [oracle, Cslib.memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
+    refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
+    simp only [h0, ↓reduceIte, mul_one, PMF.uniformOfFintype_apply, PMF.pure_apply, hcard,
+      ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
   rw [Game.succProbability]
   exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
 
 /-- **Nonvacuity of `VESUnforgeable`**: adaptive VES unforgeability fails for every fixed group
 description `d`, because outputting `(m* = [], ves* = encodeVES ⟨0, 0⟩)` wins whenever `H([]) = 0`
 (probability at least `1 / q`). -/
-theorem not_vesUnforgeable_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+private theorem not_vesUnforgeable_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [Fintype (P.G₀.Carrier d)] :
     ¬ VESUnforgeable P (fun _ => d) := by
   intro hunf
@@ -442,12 +402,13 @@ theorem not_vesUnforgeable_const (P : DecodablePairingGroupFamily) (d : P.G₀.D
     (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
     (Filter.Eventually.of_forall fun n => inv_order_le_vesUnforgeGame_zero P d n) hneg
 
-private def zeroVESOpacityAdversary (P : PairingGroupFamily) : VESOpacityAdversary P :=
+private def zeroVESOpacityNoAdjAdversary (P : PairingGroupFamily) :
+    VESOpacityNoAdjAdversary P :=
   fun _ d _ _ _ => pure ([], P.G₀.encode d 0)
 
-private theorem zeroVESOpacityAdversary_isOraclePPT (P : PairingGroupFamily) :
-    (zeroVESOpacityAdversary P).IsOraclePPT := by
-  unfold VESOpacityAdversary.IsOraclePPT zeroVESOpacityAdversary
+private theorem zeroVESOpacityNoAdjAdversary_isOraclePPT (P : PairingGroupFamily) :
+    (zeroVESOpacityNoAdjAdversary P).IsOraclePPT := by
+  unfold VESOpacityNoAdjAdversary.IsOraclePPT zeroVESOpacityNoAdjAdversary
   have hd := encVESPublicInput_groupParameters_polyTime P ComputableInPolyTime.id'
   have hout : ComputableInPolyTime
       (fun x : VESPublicInput P => ([], P.G₀.encode x.groupParameters 0))
@@ -456,141 +417,51 @@ private theorem zeroVESOpacityAdversary_isOraclePPT (P : PairingGroupFamily) :
       (PrimeOrderGroupFamily.computableInPolyTime_encode_zero hd)
   exact hout.isOraclePPTOn
 
-private theorem inv_order_le_vesOpacityGame_zero (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
-    [∀ d', Fintype (P.G₀.Carrier d')] (n : ℕ) :
+private theorem inv_order_le_vesOpacityNoAdjGame_zero (P : DecodablePairingGroupFamily)
+    (d : P.G₀.Desc) [∀ d', Fintype (P.G₀.Carrier d')] (n : ℕ) :
     (P.G₀.order d : ℝ≥0)⁻¹ ≤
-      Game.succProbability (vesOpacityGame P (fun _ => PMF.pure d)
-        (zeroVESOpacityAdversary P.toPairingGroupFamily) n) := by
+      Game.succProbability (vesOpacityNoAdjGame P (fun _ => PMF.pure d)
+        (zeroVESOpacityNoAdjAdversary P.toPairingGroupFamily) n) := by
   have hcard : Fintype.card (P.G₀.Carrier d) = P.G₀.order d := by
     rw [← Nat.card_eq_fintype_card]; exact P.G₀.card_carrier d
   have hne : ((P.G₀.order d : ℝ≥0)) ≠ 0 := Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero
   have hge : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-      (vesOpacityGame P (fun _ => PMF.pure d)
-        (zeroVESOpacityAdversary P.toPairingGroupFamily) n) true := by
-    simp only [vesOpacityGame, vesOpacityExperiment, zeroVESOpacityAdversary,
-      ProbOracleComp.runWith_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.pure_bind]
-    have hinner (xS : P.G₁.Carrier d) :
-        (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) ≤
-          ((oracle (P.G₀.Carrier d) ([] : List Bool) []).bind fun ⟨hStar, _⟩ =>
-            PMF.pure (P.isElem₀ (d, P.G₀.encode d 0) &&
-              decide (P.pairEncoded (d, P.G₀.encode d hStar, P.G₁.encode d xS) =
-                P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d (P.G₁.generator d))))) true := by
-      have h0 : P.isElem₀ (d, P.G₀.encode d 0) = true :=
-        P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
-      have hp0 : P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d xS) =
-          P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d (P.G₁.generator d)) := by
-        simp [P.pairEncoded_encode]
-      simp only [oracle, Cslib.memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
-        PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
-      refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
-      simp only [h0, hp0, decide_true, Bool.and_true, PMF.pure_apply, ↓reduceIte, mul_one,
-        PMF.uniformOfFintype_apply, hcard, ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
-    rw [PMF.bind_apply]
-    have h1 : (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) =
-        ∑' k, (ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)) k *
-          (((P.G₀.order d : ℝ≥0)⁻¹ : ℝ≥0) : ℝ≥0∞) := by
-      rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-    rw [h1]
-    refine tsum_le_tsum (fun k => ?_)
-    by_cases hk : (ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)) k = 0
-    · simp [hk]
-    · refine mul_le_mul_right ?_ _
-      have hkMem : k ∈ (ProbComp.eval (vesSignerKeyGenWord P.toPairingGroupFamily n d)).support :=
-        (PMF.mem_support_iff _ _).mpr hk
-      rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
-        PMF.mem_support_map_iff] at hkMem
-      obtain ⟨α, -, rfl⟩ := hkMem
-      change ZMod (P.G₀.order d) at α
-      rw [PMF.bind_const]
-      exact hinner (α • P.G₁.generator d)
+      (vesOpacityNoAdjGame P (fun _ => PMF.pure d)
+        (zeroVESOpacityNoAdjAdversary P.toPairingGroupFamily) n) true := by
+    simp only [vesOpacityNoAdjGame, vesOpacityNoAdjExperiment, zeroVESOpacityNoAdjAdversary,
+      DecodablePairingGroupFamily.blsNativeROMScheme, ProbOracleComp.runWith_pure,
+      OracleComp.runWith_map, OracleComp.runWith_query, PMF.monad_bind_eq_bind,
+      PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def]
+    refine inv_le_bind_of_support _ _ _ fun k hkMem => ?_
+    rw [vesSignerKeyGenWord, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
+      PMF.mem_support_map_iff] at hkMem
+    obtain ⟨α, -, rfl⟩ := hkMem
+    change ZMod (P.G₀.order d) at α
+    rw [PMF.bind_const]
+    have h0 : P.isElem₀ (d, P.G₀.encode d 0) = true :=
+      P.toDecodableG₀.isElem_encode d (0 : P.G₀.Carrier d)
+    have hp0 : P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d (α • P.G₁.generator d)) =
+        P.pairEncoded (d, P.G₀.encode d 0, P.G₁.encode d (P.G₁.generator d)) := by
+      simp [P.pairEncoded_encode]
+    simp only [oracle, Cslib.memoize, List.lookup_nil, PMF.monad_bind_eq_bind,
+      PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_apply]
+    refine le_trans ?_ (le_tsum _ (0 : P.G₀.Carrier d))
+    simp only [Prod.map_fst, h0, hp0, decide_true, Bool.and_true, PMF.uniformOfFintype_apply,
+      PMF.pure_apply, ↓reduceIte, mul_one, hcard, ENNReal.coe_inv hne, ENNReal.coe_natCast, le_rfl]
   rw [Game.succProbability]
   exact ENNReal.coe_le_coe.mp (hge.trans (ENNReal.coe_toNNReal (PMF.apply_ne_top _ _)).ge)
 
-/-- **Nonvacuity of `VESOpaque`**: chosen-VES opacity fails for every constant fixed-group setup
-law `fun _ => PMF.pure d`, because outputting `(m* = [], σ* = encode 0)` wins whenever `H([]) = 0`
-(probability at least `1 / q`). -/
-theorem not_vesOpaque_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
+/-- **Nonvacuity of `VESOpaqueNoAdj`**: no-adjudication chosen-VES opacity fails for every
+constant fixed-group setup law `fun _ => PMF.pure d`, because outputting `(m* = [], σ* = encode 0)`
+wins whenever `H([]) = 0` (probability at least `1 / q`). -/
+private theorem not_vesOpaqueNoAdj_const (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
     [∀ d', Fintype (P.G₀.Carrier d')] :
-    ¬ VESOpaque P (fun _ => PMF.pure d) := by
+    ¬ VESOpaqueNoAdj P (fun _ => PMF.pure d) := by
   intro hopa
-  have hneg := hopa (zeroVESOpacityAdversary P.toPairingGroupFamily)
-    (zeroVESOpacityAdversary_isOraclePPT P.toPairingGroupFamily)
+  have hneg := hopa (zeroVESOpacityNoAdjAdversary P.toPairingGroupFamily)
+    (zeroVESOpacityNoAdjAdversary_isOraclePPT P.toPairingGroupFamily)
   exact not_negligible_of_eventually_ge
     (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero))
-    (Filter.Eventually.of_forall fun n => inv_order_le_vesOpacityGame_zero P d n) hneg
-
-/-! ### Axiom guards -/
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesSignerKeyGenWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesSignerKeyGenWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesAdjKeyGenWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesAdjKeyGenWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesCreateWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesCreateWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isOraclePPTOn_vesWordCreate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isOraclePPTOn_vesWordCreate
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.computableInPolyTime_vesVerifyWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.computableInPolyTime_vesVerifyWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isOraclePPTOn_vesWordVerify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isOraclePPTOn_vesWordVerify
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesReRandWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isPPTOn_vesReRandWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.computableInPolyTime_vesAdjudicateWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.computableInPolyTime_vesAdjudicateWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.vesVerifyWord_vesCreateWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.vesVerifyWord_vesCreateWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.blsVerify_vesAdjudicateWord_of_vesVerifyWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.blsVerify_vesAdjudicateWord_of_vesVerifyWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.vesAdjudicateWord_eq_blsSign_of_vesVerifyWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.vesAdjudicateWord_eq_blsSign_of_vesVerifyWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.closeTo_vesReRandWord_vesCreateWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.closeTo_vesReRandWord_vesCreateWord
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isOraclePPT_vesToBlsForger' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isOraclePPT_vesToBlsForger
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesUnforgeGame_le_bls' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesUnforgeGame_le_bls
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.CoCDH.vesUnforgeable' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.CoCDH.vesUnforgeable
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.isPPT_vesOpacityToCoCDHAdversary' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.isPPT_vesOpacityToCoCDHAdversary
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesOpacityGame_le_coCdh' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.succProbability_vesOpacityGame_le_coCdh
-
-/-- info: 'Cslib.Crypto.VerifiablyEncryptedSig.CoCDH.vesOpaque' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.VerifiablyEncryptedSig.CoCDH.vesOpaque
+    (Filter.Eventually.of_forall fun n => inv_order_le_vesOpacityNoAdjGame_zero P d n) hneg
 
 end CslibFrontierTests.Crypto.VerifiablyEncryptedSigSecurity

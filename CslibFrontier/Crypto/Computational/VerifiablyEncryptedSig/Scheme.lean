@@ -9,20 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Crypto.Computational.Pairing.BLS
-public import CslibFrontier.Crypto.Computational.SchnorrProtocol
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Foundations.Data.ZMod.NatCast
-import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.StatisticalDistance.CloseTo
-import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
 
 /-!
@@ -43,25 +32,20 @@ and `P.GT` is the target group. Every description `d : P.G₀.Desc` yields fixed
 
 * `Cslib.Crypto.VerifiablyEncryptedSig.toParams`: fixed `Params` induced by a pairing family and
   group description `d`.
-* `Cslib.Crypto.VerifiablyEncryptedSig.encodeVES`, `decodeVES`, `isValidVES`, `encodeAdjPK`:
-  canonical word codecs for VES pairs `(ω, μ) ∈ G₀ × G₀` and adjudicator keys `(pkA₁, pkA₂)`.
+* `Cslib.Crypto.VerifiablyEncryptedSig.encodeVES`, `decodeVES`, `isValidVES`:
+  canonical word codecs for VES pairs `(ω, μ) ∈ G₀ × G₀`.
 * `Cslib.Crypto.VerifiablyEncryptedSig.vesSignerKeyGenWord`, `vesAdjKeyGenWord`,
   `vesAdjKeyCheckWord`: word-level signer/adjudicator key generation and key-consistency check.
-* `Cslib.Crypto.VerifiablyEncryptedSig.vesCreateWord`, `vesWordCreate`, `vesVerifyWord`,
-  `vesWordVerify`, `vesReRandWord`, `vesAdjudicateWord`: word-level VES creation, verification,
-  re-randomization, and adjudication algorithms.
+* `Cslib.Crypto.VerifiablyEncryptedSig.vesCreateWord`, `vesVerifyWord`,
+  `vesReRandWord`, `vesAdjudicateWord`: word-level VES creation, verification,
+  re-randomization, and adjudication algorithms (with accompanying `IsPPTOn` and
+  `ComputableInPolyTime` certificates).
 
 ## Main results
 
-* `isPPTOn_vesSignerKeyGenWord`, `isPPTOn_vesAdjKeyGenWord`,
-  `computableInPolyTime_vesAdjKeyCheckWord`, `isPPTOn_vesCreateWord`,
-  `isOraclePPTOn_vesWordCreate`, `computableInPolyTime_vesVerifyWord`,
-  `isOraclePPTOn_vesWordVerify`, `isPPTOn_vesReRandWord`,
-  `computableInPolyTime_vesAdjudicateWord`: uniform strict-PPT / polynomial-time certificates for
-  every algorithm.
-* `vesVerifyWord_iff_verifyVES`, `vesVerifyWord_vesCreateWord`, `vesVerifyWord_vesReRandWord`,
-  `vesAdjudicateWord_vesReRandWord`: word-level verification equivalence, completeness, and
-  re-randomization invariance.
+* `vesVerifyWord_vesCreateWord`: word-level completeness of `vesCreateWord`.
+* `vesVerifyWord_vesReRandWord`, `vesAdjudicateWord_vesReRandWord`: public re-randomization
+  preserves validity and adjudication.
 * `blsVerify_vesAdjudicateWord_of_vesVerifyWord`, `vesAdjudicateWord_eq_blsSign_of_vesVerifyWord`:
   universal word-level adjudication soundness and uniqueness.
 * `closeTo_vesReRandWord_vesCreateWord`: `(2 : ℝ≥0∞) / 2 ^ n` statistical re-randomization hiding
@@ -113,52 +97,27 @@ abbrev encVESKeyGenInput (P : PairingGroupFamily) : (ℕ × P.G₀.Desc) ↪ Lis
 abbrev encVESAdjKeyPair : ((List Bool × List Bool) × List Bool) ↪ List Bool :=
   encProd encWordPair encBits
 
-/-- Encoding of `(d, pkA₁, pkA₂)` for `vesAdjKeyCheckWord`. -/
-abbrev encVESAdjKeyCheckInput (P : PairingGroupFamily) :
-    (P.G₀.Desc × List Bool × List Bool) ↪ List Bool :=
-  encProd P.G₀.encDesc encWordPair
-
 /-- Encoding of `(1ⁿ, d, skS, pkA₁, h)` for `vesCreateWord`. -/
 abbrev encVESCreateInput (P : PairingGroupFamily) :
     (ℕ × P.G₀.Desc × List Bool × List Bool × List Bool) ↪ List Bool :=
   encProd encUnary (encProd P.G₀.encDesc (encProd encBits encWordPair))
-
-/-- Encoding of `(1ⁿ, d, limit, skS, pkA₁, msg)` for `vesWordCreate`. -/
-abbrev encVESWordCreateInput (P : PairingGroupFamily) :
-    (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd encUnary (encProd P.G₀.encDesc (encProd encUnary (encProd encBits encWordPair)))
 
 /-- Encoding of `(d, pkS, pkA₂, h, ves)` for `vesVerifyWord`. -/
 abbrev encVESVerifyInput (P : PairingGroupFamily) :
     (P.G₀.Desc × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
   encProd P.G₀.encDesc (encProd encBits (encProd encBits encWordPair))
 
-/-- Encoding of `(d, limit, pkS, pkA₂, msg, ves)` for `vesWordVerify`. -/
-abbrev encVESWordVerifyInput (P : PairingGroupFamily) :
-    (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) ↪ List Bool :=
-  encProd P.G₀.encDesc (encProd encUnary (encProd encBits (encProd encBits encWordPair)))
-
 /-- Encoding of `(1ⁿ, d, pkA₁, ves)` for `vesReRandWord`. -/
 abbrev encVESReRandInput (P : PairingGroupFamily) :
     (ℕ × P.G₀.Desc × List Bool × List Bool) ↪ List Bool :=
   encProd encUnary (encProd P.G₀.encDesc encWordPair)
 
-/-- Encoding of `(d, skA, ves)` for `vesAdjudicateWord`. -/
-abbrev encVESAdjudicateInput (P : PairingGroupFamily) :
-    (P.G₀.Desc × List Bool × List Bool) ↪ List Bool :=
-  encProd P.G₀.encDesc encWordPair
-
-/-! ### Canonical word codecs for VES pairs and adjudicator keys -/
+/-! ### Canonical word codecs for VES pairs -/
 
 /-- Canonical word encoding of a typed VES pair `⟨ω, μ⟩ ∈ G₀ × G₀`. -/
 @[expose] def encodeVES (P : PairingGroupFamily) (d : P.G₀.Desc) (v : VES (P.G₀.Carrier d)) :
     List Bool :=
   encWordPair (P.G₀.encode d v.omega, P.G₀.encode d v.mu)
-
-/-- Canonical word encoding of a typed adjudicator public-key pair `(pkA₁, pkA₂) ∈ G₀ × G₁`. -/
-@[expose] def encodeAdjPK (P : PairingGroupFamily) (d : P.G₀.Desc)
-    (pkA₁ : P.G₀.Carrier d) (pkA₂ : P.G₁.Carrier d) : List Bool :=
-  encWordPair (P.G₀.encode d pkA₁, P.G₁.encode d pkA₂)
 
 /-- Canonical decoder for a word-encoded VES pair: checks exact pair framing and `P.decode₀` on
 both components. -/
@@ -334,8 +293,8 @@ theorem isPPTOn_vesAdjKeyGenWord (P : PairingGroupFamily) :
 theorem computableInPolyTime_vesAdjKeyCheckWord (P : DecodablePairingGroupFamily) :
     ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool =>
         vesAdjKeyCheckWord P x.1 x.2.1 x.2.2)
-      (encVESAdjKeyCheckInput P.toPairingGroupFamily) encBool := by
-  let E := encVESAdjKeyCheckInput P.toPairingGroupFamily
+      (encDescBitsPair P.G₀.encDesc) encBool := by
+  let E := encDescBitsPair P.G₀.encDesc
   have hd : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => x.1) E
       P.G₀.encDesc := by fun_prop
   have hpk1 : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => x.2.1) E
@@ -443,33 +402,6 @@ theorem isPPTOn_vesCreateWord (P : PairingGroupFamily) :
     simp only [vesCreateWord, outFn, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure]
     exact (PMF.bind_pure_comp _ _).symm
 
-/-- Random-oracle word-level VES creation: queries `msg` (reading at most `limit` reply bits) and
-invokes `vesCreateWord`. -/
-@[expose] noncomputable def vesWordCreate (P : PairingGroupFamily) (n : ℕ) (d : P.G₀.Desc)
-    (limit : ℕ) (skSWord pkA₁Word msg : List Bool) : WordOracleComp Unit (List Bool) := do
-  let hBits ← List.take limit <$> ProbOracleComp.query ((), msg)
-  ProbOracleComp.sample (vesCreateWord P n d skSWord pkA₁Word hBits)
-
-/-- `vesWordCreate` is uniform strict oracle-PPT. -/
-theorem isOraclePPTOn_vesWordCreate (P : PairingGroupFamily) :
-    IsOraclePPTOn (encVESWordCreateInput P) encBits
-      (fun x => vesWordCreate P x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1 x.2.2.2.2.2) := by
-  let E := encVESWordCreateInput P
-  have hq : IsOraclePPTOn E encBits
-      (fun x => List.take x.2.2.1 <$> ProbOracleComp.query ((), x.2.2.2.2.2)) :=
-    IsOraclePPTOn.query_take () (by fun_prop) (by fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun p : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × List Bool =>
-        (p.1.1, p.1.2.1, p.1.2.2.2.1, p.1.2.2.2.2.1, p.2))
-      (encProd E encBits) (encVESCreateInput P) := by
-    dsimp only [E, encVESWordCreateInput, encVESCreateInput, encWordPair]
-    fun_prop
-  have hcont : IsOraclePPTOn (encProd E encBits) encBits
-      (fun p : (ℕ × P.G₀.Desc × ℕ × List Bool × List Bool × List Bool) × List Bool =>
-        ProbOracleComp.sample (vesCreateWord P p.1.1 p.1.2.1 p.1.2.2.2.1 p.1.2.2.2.2.1 p.2)) :=
-    ((isPPTOn_vesCreateWord P).preprocess hprep).isOraclePPTOn (Operation := Unit)
-  exact hq.bind_with hcont
-
 /-- Word-level VES verification on an encoded digest `hWord`: checks canonical framing and `G₀`
 membership via `isValidVES`, and checks `pair ω g₁ = pair h pkS + pair μ pkA₂` in `GT`. -/
 @[expose] def vesVerifyWord (P : DecodablePairingGroupFamily) (d : P.G₀.Desc)
@@ -508,35 +440,6 @@ theorem computableInPolyTime_vesVerifyWord (P : DecodablePairingGroupFamily) :
             P.pairEncoded (x.1, p.2, x.2.2.1))))
       E encBool := (hlhs.beq hrhs).of_enc_eq fun _ => by simp [beq_eq_decide]
   exact (ComputableInPolyTime.bool_and' hvalid heq).of_enc_eq fun _ => rfl
-
-/-- Random-oracle word-level VES verification: queries `msg` (reading at most `limit` reply bits)
-and runs `vesVerifyWord`. -/
-@[expose] def vesWordVerify (P : DecodablePairingGroupFamily) (d : P.G₀.Desc) (limit : ℕ)
-    (pkSWord pkA₂Word msg vesWord : List Bool) : WordOracleComp Unit Bool :=
-  (fun hBits => vesVerifyWord P d pkSWord pkA₂Word hBits vesWord) <$>
-    (List.take limit <$> ProbOracleComp.query ((), msg))
-
-/-- `vesWordVerify` is uniform strict oracle-PPT. -/
-theorem isOraclePPTOn_vesWordVerify (P : DecodablePairingGroupFamily) :
-    IsOraclePPTOn (encVESWordVerifyInput P.toPairingGroupFamily) encBool
-      (fun x => vesWordVerify P x.1 x.2.1 x.2.2.1 x.2.2.2.1 x.2.2.2.2.1 x.2.2.2.2.2) := by
-  let E := encVESWordVerifyInput P.toPairingGroupFamily
-  let f (x : P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool)
-      (hBits : List Bool) : Bool :=
-    vesVerifyWord P x.1 x.2.2.1 x.2.2.2.1 hBits x.2.2.2.2.2
-  have hq : IsOraclePPTOn E encBits
-      (fun x => List.take x.2.1 <$> ProbOracleComp.query ((), x.2.2.2.2.1)) :=
-    IsOraclePPTOn.query_take () (by dsimp only [E, encVESWordVerifyInput, encWordPair]; fun_prop)
-      (by dsimp only [E, encVESWordVerifyInput, encWordPair]; fun_prop)
-  have hprep : ComputableInPolyTime
-      (fun p : (P.G₀.Desc × ℕ × List Bool × List Bool × List Bool × List Bool) × List Bool =>
-        (p.1.1, p.1.2.2.1, p.1.2.2.2.1, p.2, p.1.2.2.2.2.2))
-      (encProd E encBits) (encVESVerifyInput P.toPairingGroupFamily) := by
-    dsimp only [E, encVESWordVerifyInput, encVESVerifyInput, encWordPair]
-    fun_prop
-  have hpost : ComputableInPolyTime (fun p => f p.1 p.2) (encProd E encBits) encBool :=
-    (computableInPolyTime_vesVerifyWord P).comp hprep
-  exact hq.map_with (f := f) hpost
 
 /-- Word-level public re-randomization of an encoded VES pair using fresh blinding scalar
 `r' ← P.G₀.sampleExp n d`. -/
@@ -597,13 +500,13 @@ extracts `ω - skA • μ = ω + (q - skA % q) • μ` as a `G₀` element word.
 theorem computableInPolyTime_vesAdjudicateWord (P : PairingGroupFamily) :
     ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool =>
         vesAdjudicateWord P x.1 x.2.1 x.2.2)
-      (encVESAdjudicateInput P) encBits := by
-  let E := encVESAdjudicateInput P
+      (encDescBitsPair P.G₀.encDesc) encBits := by
+  let E := encDescBitsPair P.G₀.encDesc
   have hd : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => x.1) E
       P.G₀.encDesc := by fun_prop
   have hsk : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => ofBits x.2.1) E
       encNat := by
-    dsimp only [E, encVESAdjudicateInput, encWordPair]
+    dsimp only [E, encDescBitsPair]
     fun_prop
   have hdec := vesPairDecoder.computableInPolyTime.comp
     (by fun_prop : ComputableInPolyTime (fun x : P.G₀.Desc × List Bool × List Bool => x.2.2) E
