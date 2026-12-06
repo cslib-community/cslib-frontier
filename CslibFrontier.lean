@@ -3485,6 +3485,7 @@ public import CslibFrontier.Computability.USTCON.Reader.Cert
 public import CslibFrontier.Computability.Complexity.Classes.Alternation.DeterministicTime
 public import CslibFrontier.Foundations.Combinatorics.Expander.QuotientPoincare
 public import CslibFrontier.Foundations.Combinatorics.Expander.ElementaryMove
+public import CslibFrontier.Crypto.Computational.DiscreteLog.Concrete
 public import CslibFrontier.Computability.Circuit.Fusion.DeMorgan
 public import CslibFrontier.Crypto.Computational.MLDSA.AmbientVerification
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.Infinitary
