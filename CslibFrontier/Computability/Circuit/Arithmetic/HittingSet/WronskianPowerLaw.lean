@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.RingTheory.Derivation.Wronskian
 public import Mathlib.Algebra.CharP.Defs
 public import Mathlib.Algebra.Polynomial.Derivation
 import Mathlib.LinearAlgebra.Vandermonde
+import Mathlib.RingTheory.Polynomial.Pochhammer
 import Mathlib.RingTheory.Polynomial.UniqueFactorization
 
 /-!
@@ -82,117 +83,6 @@ private lemma iterate_derivative'_eq {F : Type*} [Field F] (k : ℕ) (p : F[X]) 
     rw [Function.iterate_succ_apply, Function.iterate_succ_apply, ih]
     rfl
 
-private noncomputable def descPoly {F : Type*} [Field F] : ℕ → F[X]
-  | 0 => 1
-  | k + 1 => descPoly k * (Polynomial.X - Polynomial.C (k : F))
-
-private lemma descPoly_monic {F : Type*} [Field F] (k : ℕ) : (descPoly (F := F) k).Monic := by
-  induction k with
-  | zero => exact Polynomial.monic_one
-  | succ k ih => exact ih.mul (Polynomial.monic_X_sub_C _)
-
-private lemma descPoly_natDegree {F : Type*} [Field F] (k : ℕ) :
-    (descPoly (F := F) k).natDegree = k := by
-  induction k with
-  | zero => simp [descPoly]
-  | succ k ih =>
-    rw [descPoly,
-      (descPoly_monic (F := F) k).natDegree_mul' (Polynomial.monic_X_sub_C (k : F)).ne_zero,
-      Polynomial.natDegree_X_sub_C, ih]
-
-private lemma descPoly_eval_natCast {F : Type*} [Field F] (n k : ℕ) :
-    (descPoly (F := F) k).eval (n : F) = (n.descFactorial k : F) := by
-  induction k with
-  | zero => simp [descPoly]
-  | succ k ih =>
-    rw [descPoly, Polynomial.eval_mul, Polynomial.eval_sub, Polynomial.eval_X,
-      Polynomial.eval_C, ih, Nat.descFactorial_succ]
-    by_cases hkn : k ≤ n
-    · rw [Nat.cast_mul, Nat.cast_sub hkn]
-      ring
-    · have h0 : n.descFactorial k = 0 := Nat.descFactorial_eq_zero_iff_lt.2 (by omega)
-      simp [h0]
-
-private lemma det_descFactorial_eq_det_vandermonde {F : Type*} [Field F] {m : ℕ}
-    (d : Fin m → ℕ) :
-    (Matrix.of fun i j : Fin m => ((d j).descFactorial (i : ℕ) : F)).det =
-      (Matrix.vandermonde fun j : Fin m => (d j : F)).det := by
-  let L : Matrix (Fin m) (Fin m) F := Matrix.of fun i k => (descPoly (F := F) (i : ℕ)).coeff k
-  have hmul : Matrix.of (fun i j : Fin m => ((d j).descFactorial (i : ℕ) : F)) =
-      L * (Matrix.vandermonde fun j : Fin m => (d j : F))ᵀ := by
-    ext i j
-    rw [Matrix.mul_apply, Matrix.of_apply, ← descPoly_eval_natCast, Polynomial.eval_eq_sum_range,
-      descPoly_natDegree]
-    symm
-    rw [← sum_subset (s₁ := univ.filter fun k : Fin m => (k : ℕ) ≤ i) (subset_univ _)]
-    · refine sum_nbij (fun k : Fin m => (k : ℕ)) ?_ ?_ ?_ ?_
-      · intro k hk
-        exact mem_range.2 (Nat.lt_succ_of_le (mem_filter.1 hk).2)
-      · intro k₁ _ k₂ _ h
-        exact Fin.ext h
-      · intro k hk
-        have hki : k ≤ i := Nat.lt_succ_iff.1 (mem_range.1 hk)
-        exact ⟨⟨k, Nat.lt_of_le_of_lt hki i.isLt⟩, mem_filter.2 ⟨mem_univ _, hki⟩, rfl⟩
-      · intro k _
-        simp [L, Matrix.vandermonde_apply]
-    · intro k _ hk
-      have hgt : (i : ℕ) < k := by
-        simp only [mem_filter, mem_univ, true_and, not_le] at hk
-        exact hk
-      have hc0 : (descPoly (F := F) (i : ℕ)).coeff k = 0 :=
-        Polynomial.coeff_eq_zero_of_natDegree_lt ((descPoly_natDegree (F := F) i).symm ▸ hgt)
-      simp [L, hc0]
-  have htri : L.IsLowerTriangular := fun i k hik =>
-    Polynomial.coeff_eq_zero_of_natDegree_lt ((descPoly_natDegree (F := F) i).symm ▸ hik)
-  have hLdet : L.det = 1 := by
-    rw [Matrix.det_of_isLowerTriangular L htri]
-    refine prod_eq_one fun i _ => ?_
-    have hm := (descPoly_monic (F := F) i).leadingCoeff
-    rwa [Polynomial.leadingCoeff, descPoly_natDegree] at hm
-  rw [hmul, Matrix.det_mul, hLdet, one_mul, Matrix.det_transpose]
-
-private lemma iterate_derivative_coeff_top {F : Type*} [Field F] (p : F[X]) (k : ℕ) :
-    ∀ n : ℕ, p.natDegree ≤ n →
-      (Polynomial.derivative^[k] p).coeff (n - k) =
-        if k ≤ n then (n.descFactorial k : F) * p.coeff n else 0 := by
-  induction k with
-  | zero =>
-    intro n _
-    simp
-  | succ k ih =>
-    intro n hn
-    by_cases hkn : k + 1 ≤ n
-    · have hkn' : k ≤ n := by omega
-      simp only [hkn, ↓reduceIte]
-      rw [Function.iterate_succ_apply', Polynomial.coeff_derivative]
-      have hsub : n - (k + 1) + 1 = n - k := by omega
-      rw [hsub, ih n hn]
-      simp only [hkn', ↓reduceIte]
-      rw [Nat.descFactorial_succ, Nat.cast_mul, Nat.cast_sub hkn']
-      have hcast : ((n - (k + 1) : ℕ) : F) + 1 = (n : F) - (k : F) := by
-        have h1 : (((n - (k + 1)) + 1 : ℕ) : F) = ((n - k : ℕ) : F) := by rw [hsub]
-        simpa only [Nat.cast_add, Nat.cast_one, Nat.cast_sub hkn'] using h1
-      rw [hcast]
-      ring
-    · simp only [hkn, ↓reduceIte]
-      rw [Polynomial.iterate_derivative_eq_zero (by omega), Polynomial.coeff_zero]
-
-private lemma coeff_mul_top {F : Type*} [Field F] {p q : F[X]} {a b : ℕ}
-    (hp : p.natDegree ≤ a) (hq : q.natDegree ≤ b) :
-    (p * q).coeff (a + b) = p.coeff a * q.coeff b := by
-  rw [Polynomial.coeff_mul, sum_eq_single (a, b)]
-  · intro x hx hne
-    have hab : x.1 + x.2 = a + b := Finset.mem_antidiagonal.1 hx
-    have hlt : a < x.1 ∨ b < x.2 := by
-      by_contra h
-      push Not at h
-      exact hne (Prod.ext (by omega) (by omega))
-    rcases hlt with h1 | h2
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hp.trans_lt h1), zero_mul]
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hq.trans_lt h2), mul_zero]
-  · intro h
-    exact (h (Finset.mem_antidiagonal.2 rfl)).elim
-
 private lemma coeff_prod_top {F : Type*} [Field F] {ι : Type*} (s : Finset ι)
     (f : ι → F[X]) (b : ι → ℕ) (hb : ∀ i ∈ s, (f i).natDegree ≤ b i) :
     (∏ i ∈ s, f i).coeff (∑ i ∈ s, b i) = ∏ i ∈ s, (f i).coeff (b i) := by
@@ -205,7 +95,8 @@ private lemma coeff_prod_top {F : Type*} [Field F] {ι : Type*} (s : Finset ι)
     have hdeg2 : (∏ i ∈ s, f i).natDegree ≤ ∑ i ∈ s, b i :=
       (Polynomial.natDegree_prod_le _ _).trans
         (sum_le_sum fun i hi => hb i (mem_insert_of_mem hi))
-    rw [coeff_mul_top hdeg1 hdeg2, ih fun i hi => hb i (mem_insert_of_mem hi)]
+    rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg1 hdeg2,
+      ih fun i hi => hb i (mem_insert_of_mem hi)]
 
 private lemma wronskian_term_coeff_top {F : Type*} [Field F] {m : ℕ}
     (e : Fin m → F[X]) (σ : Equiv.Perm (Fin m)) :
@@ -231,9 +122,7 @@ private lemma wronskian_term_coeff_top {F : Type*} [Field F] {m : ℕ}
     · rw [← prod_mul_distrib]
       refine prod_congr rfl fun j _ => ?_
       simp only [Derivation.wronskianMatrix, Matrix.of_apply, iterate_derivative'_eq]
-      rw [iterate_derivative_coeff_top (e j) (σ j) (d j) le_rfl]
-      have hj := hall j
-      simp only [hj, ↓reduceIte, mul_comm]
+      rw [Polynomial.coeff_iterate_derivative, Nat.sub_add_cancel (hall j), nsmul_eq_mul, mul_comm]
       rfl
     · intro j _
       simp only [Derivation.wronskianMatrix, Matrix.of_apply, iterate_derivative'_eq]
@@ -297,7 +186,15 @@ private lemma wronskian_ne_zero_of_distinct_deg {F : Type*} [Field F] {m N : ℕ
     (Polynomial.derivative' (R := F)).wronskian e ≠ 0 := by
   have hdet_ne :
       (Matrix.of fun i j : Fin m => (((e j).natDegree).descFactorial (i : ℕ) : F)).det ≠ 0 := by
-    rw [det_descFactorial_eq_det_vandermonde, Matrix.det_vandermonde_ne_zero_iff]
+    let p : Fin m → F[X] := fun j => descPochhammer F (j : ℕ)
+    have he : (Matrix.of fun i j : Fin m => (((e j).natDegree).descFactorial (i : ℕ) : F)) =
+        (Matrix.of fun i j : Fin m => (p j).eval ((e i).natDegree : F)).transpose :=
+      Matrix.ext fun i j => by simp [p, descPochhammer_eval_eq_descFactorial]
+    rw [he, Matrix.det_transpose,
+      ← Matrix.det_eval_matrixOfPolynomials_eq_det_vandermonde
+        (fun j : Fin m => ((e j).natDegree : F)) p
+        (fun j => by simp [p]) (fun j => monic_descPochhammer F (j : ℕ)),
+      Matrix.det_vandermonde_ne_zero_iff]
     exact natCast_injective_of_le hdegN hinj hchar
   have hlc_ne : (∏ j : Fin m, (e j).leadingCoeff) ≠ 0 :=
     prod_ne_zero_iff.2 fun j _ => Polynomial.leadingCoeff_ne_zero.2 (he0 j)
@@ -357,16 +254,9 @@ private lemma wronskian_update_sub_smul {F : Type*} [Field F] {m : ℕ}
     · subst hlk
       simp only [M, Derivation.wronskianMatrix, Matrix.of_apply, Matrix.updateCol_self,
         f', Function.update_self, iterate_derivative'_eq]
-      have hiter_sub : ∀ t : ℕ, Polynomial.derivative^[t] (f l - Polynomial.C c * f j) =
-          Polynomial.derivative^[t] (f l) - Polynomial.C c * Polynomial.derivative^[t] (f j) := by
-        intro t
-        induction t with
-        | zero => simp
-        | succ t iht =>
-          rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
-            Function.iterate_succ_apply', iht, Polynomial.derivative_sub,
-            Polynomial.derivative_C_mul]
-      rw [hiter_sub i, smul_eq_mul, neg_mul, sub_eq_add_neg]
+      rw [← pow_apply_eq_iterate, map_sub, ← Polynomial.smul_eq_C_mul, map_smul,
+        Polynomial.smul_eq_C_mul, pow_apply_eq_iterate, pow_apply_eq_iterate,
+        smul_eq_mul, neg_mul, sub_eq_add_neg]
     · simp [M, Derivation.wronskianMatrix, f', hlk]
   rw [Derivation.wronskian, Derivation.wronskian, hcol]
   exact Matrix.det_updateCol_add_smul_self M hjk.symm (-Polynomial.C c)
@@ -427,7 +317,7 @@ theorem wronskian_ne_zero_of_natDegree_le {F : Type*} [Field F] {m N : ℕ}
 
 /-- For every polynomial `p` and integers `k, d`, `p ^ (d - k)` divides the `k`-th derivative of
 `p ^ d`. -/
-theorem pow_sub_dvd_iterate_derivative_pow {F : Type*} [Field F] (p : F[X]) :
+theorem pow_sub_dvd_iterate_derivative_pow {F : Type*} [CommSemiring F] (p : F[X]) :
     ∀ k d : ℕ, p ^ (d - k) ∣ Polynomial.derivative^[k] (p ^ d)
   | 0, d => by simp
   | k + 1, d => by
@@ -465,16 +355,8 @@ private lemma wronskian_update_neg_sum {F : Type*} [Field F] {m d : ℕ}
     · subst hlk
       simp only [Ma, Derivation.wronskianMatrix, Matrix.of_apply, Matrix.updateCol_self,
         g, Function.update_self, hfa, iterate_derivative'_eq, one_smul,
-        neg_smul, smul_eq_mul, one_mul, Pi.neg_apply]
-      have hlin : ∀ t : ℕ, Polynomial.derivative^[t] (- ∑ j : Fin m, f (a.succAbove j)) =
-          - ∑ j : Fin m, Polynomial.derivative^[t] (f (a.succAbove j)) := fun t => by
-        induction t with
-        | zero => simp
-        | succ t iht =>
-          rw [Function.iterate_succ_apply', iht, Polynomial.derivative_neg, map_sum]
-          congr 1
-          exact sum_congr rfl fun j _ => (Function.iterate_succ_apply' _ _ _).symm
-      simpa only [powerOmit, f] using hlin i
+        neg_smul, smul_eq_mul, one_mul, Pi.neg_apply, ← pow_apply_eq_iterate,
+        map_neg, map_sum, powerOmit, f]
     · simp [Ma, Derivation.wronskianMatrix, g, hlk]
   rw [Derivation.wronskian, hmat, Matrix.det_updateCol_smul, Matrix.det_updateCol_sum]
   simp only [one_mul, neg_one_mul, smul_eq_mul]

@@ -19,7 +19,7 @@ Client-test module for
    characteristic (`ZMod 5`, `![1, X, X ^ 3]` with `N = 3 < 5`), plus the sharp boundary contrast
    over `ZMod 2` where `![1, X ^ 2]` is linearly independent yet its Wronskian vanishes
    (`N = p = 2`).
-2. `pow_sub_dvd_iterate_derivative_pow` over `ℚ` and `ZMod 5`.
+2. `pow_sub_dvd_iterate_derivative_pow` over `ℕ`, `ℚ`, and `ZMod 5`.
 3. `powerOmit`, `wronskian_powerOmit_dvd_wronskian_powerOmit`, `prod_pow_dvd_wronskian_powerOmit`,
    and `natDegree_wronskian_powerOmit_add_le` on the concrete Pythagorean polynomial square identity
    `(X ^ 2 - 1) ^ 2 + (2 * X) ^ 2 - (X ^ 2 + 1) ^ 2 = 0` over `ℚ` (`m = 2, d = 2`).
@@ -100,12 +100,14 @@ theorem witness_wronskian_zero_boundary_zmod2 :
   · have h2 : (2 : (ZMod 2)[X]) = 0 := CharP.cast_eq_zero _ 2
     simp [Derivation.wronskian, Derivation.wronskianMatrix, Matrix.det_fin_two, h2]
 
-/-- Concrete power-derivative divisibility over `ℚ` and `ZMod 5`. -/
+/-- Concrete power-derivative divisibility over `ℕ` (comm semiring), `ℚ`, and `ZMod 5`. -/
 theorem witness_pow_sub_dvd_iterate_derivative_pow :
+    ((Polynomial.X + 1 : ℕ[X]) ^ 3 ∣ Polynomial.derivative^[2] ((Polynomial.X + 1 : ℕ[X]) ^ 5)) ∧
     ((Polynomial.X + 1 : ℚ[X]) ^ 3 ∣ Polynomial.derivative^[2] ((Polynomial.X + 1 : ℚ[X]) ^ 5)) ∧
     ((Polynomial.X + 1 : (ZMod 5)[X]) ^ 3 ∣
       Polynomial.derivative^[2] ((Polynomial.X + 1 : (ZMod 5)[X]) ^ 5)) :=
-  ⟨pow_sub_dvd_iterate_derivative_pow (Polynomial.X + 1 : ℚ[X]) 2 5,
+  ⟨pow_sub_dvd_iterate_derivative_pow (Polynomial.X + 1 : ℕ[X]) 2 5,
+    pow_sub_dvd_iterate_derivative_pow (Polynomial.X + 1 : ℚ[X]) 2 5,
     pow_sub_dvd_iterate_derivative_pow (Polynomial.X + 1 : (ZMod 5)[X]) 2 5⟩
 
 /-- Concrete Pythagorean polynomial square identity `(X^2 - 1)^2 + (2 X)^2 - (X^2 + 1)^2 = 0`
@@ -194,5 +196,23 @@ theorem witness_newmanSlater_cubic_impossible :
       decide
     exact newmanSlaterWronskian_impossible (m := 2) (d := 3) (D := 2)
       (by decide) (by decide) hu0 hD hpos hcop (Or.inr hchar) hsum hmin
+
+/-- Boundary Newman–Slater impossibility at `m = 1, d = 1` over `ℚ` (where
+`max 1 ((m + 1) * (m - 1)) = 1`): two coprime nonzero polynomials, not both constant, cannot
+satisfy `u 0 - u 1 = 0`. -/
+theorem witness_newmanSlater_boundary_m1_d1 (u : Fin 2 → ℚ[X])
+    (hu0 : ∀ j, u j ≠ 0) (hpos : ∃ a, 1 ≤ (u a).natDegree)
+    (hcop : ∀ q : ℚ[X], Irreducible q → ∃ b, ¬ q ∣ u b)
+    (heq : u 0 - u 1 = 0)
+    (hmin : ∀ a, LinearIndependent ℚ (powerOmit 1 ![1, -1] u a)) : False := by
+  have hsum : ∑ j : Fin 2, Polynomial.C ((![1, -1] : Fin 2 → ℚ) j) * (u j) ^ 1 = 0 := by
+    simp only [Fin.sum_univ_two, Fin.isValue, Matrix.cons_val_zero, Matrix.cons_val_one,
+      map_one, map_neg, one_mul, neg_one_mul, pow_one]
+    rw [← sub_eq_add_neg]
+    exact heq
+  exact newmanSlaterWronskian_impossible (m := 1) (d := 1)
+    (D := max (u 0).natDegree (u 1).natDegree)
+    (by decide) (by decide) hu0 (fun j => by fin_cases j <;> simp) hpos hcop
+    (Or.inl ringChar.eq_zero) hsum hmin
 
 end CslibFrontierTests.WronskianPowerLaw
