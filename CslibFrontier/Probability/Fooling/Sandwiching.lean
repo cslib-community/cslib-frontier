@@ -759,15 +759,6 @@ theorem isGapSandwiched_and_two_disjoint {B₁ B₂ : Finset ι} (hd : Disjoint 
     mul_le_mul hexp₁ hexp_U₂_le hexp_U₂_nonneg (by linarith [hexp_gap₂_nonneg, hexp₂])
   linarith
 
-/-- Alternating binomial sum identity (`Int.alternating_sum_range_choose_eq_choose`): for
-`m = n + 1 ≥ 1`, `∑ r ∈ range (t + 1), (-1) ^ r * (n + 1).choose r = (-1) ^ t * n.choose t`. -/
-private theorem sum_range_alt_choose_succ (n t : ℕ) :
-    ∑ r ∈ range (t + 1), (-1 : ℝ) ^ r * ((n + 1).choose r : ℝ) =
-      (-1 : ℝ) ^ t * (n.choose t : ℝ) := by
-  simpa only [Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
-    Int.cast_natCast] using
-    congrArg (Int.cast (R := ℝ)) (Int.alternating_sum_range_choose_eq_choose (n := n) (m := t))
-
 /-- Sum of `r`-fold products of `{0, 1}` indicators counts `r`-subsets of the active set. -/
 private theorem sum_powersetCard_prod_bitVal {M : ℕ} (f : Fin M → Bool) (r : ℕ) :
     ∑ S ∈ powersetCard r (univ : Finset (Fin M)), ∏ j ∈ S, bitVal ℝ (f j) =
@@ -835,7 +826,11 @@ private theorem bonfSum_apply {M : ℕ} (f : Fin M → (ι → Bool) → Bool) (
   rcases hm : #(univ.filter fun j : Fin M => f j x = true) with _ | m
   · simp only [Nat.choose_zero_succ, Nat.cast_zero, mul_zero, sum_const_zero, ↓reduceIte]
   · simp only [Nat.succ_ne_zero, ↓reduceIte, Nat.add_sub_cancel]
-    have hpascal := sum_range_alt_choose_succ m t
+    have hpascal : ∑ r ∈ range (t + 1), (-1 : ℝ) ^ r * ((m + 1).choose r : ℝ) =
+        (-1 : ℝ) ^ t * (m.choose t : ℝ) := by
+      simpa only [Int.cast_sum, Int.cast_mul, Int.cast_pow, Int.cast_neg, Int.cast_one,
+        Int.cast_natCast] using
+        congrArg (Int.cast (R := ℝ)) (Int.alternating_sum_range_choose_eq_choose (n := m) (m := t))
     rw [sum_range_succ'] at hpascal
     simp only [pow_zero, Nat.choose_zero_right, Nat.cast_one, mul_one, pow_succ', neg_mul,
       one_mul, sum_neg_distrib] at hpascal

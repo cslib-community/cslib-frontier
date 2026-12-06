@@ -10,11 +10,8 @@ module
 public import CslibFrontier.Logics.Propositional.DNF.ModelCount
 public import CslibFrontier.Probability.Fooling.Sandwiching
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
-import CslibFrontier.Computability.Circuit.Boolean.Hastad
-import CslibFrontier.Computability.DecisionTree.Fourier
+import CslibFrontier.Computability.Circuit.Boolean.LMN
 import CslibFrontier.Foundations.BooleanAnalysis.FourierBitVal
-import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
-import CslibFrontier.Foundations.Combinatorics.Hypergeometric
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -32,9 +29,10 @@ CNFs (after L. M. J. Bazzi, *Polylogarithmic Independence Can Fool DNF Formulas*
    every term of length at most `w` has decision tree complexity at most `w < w + 1`, so it is
    `(w + 1)`-shallow under the empty restriction. Applying the single-gate switching bound
    `Unbounded.two_pow_mul_card_filter_not_shallow_le_of_ne_not` with parameter `k = w` (fraction
-   `1 / (16 * w + 1)`) and hypergeometric subsampling (`Cslib.two_mul_card_filter_card_inter_lt_le`)
-   bounds the Fourier weight of `signVal ∘ φ.eval` above degree `t` by `2 / 2 ^ s` whenever
-   `2 * max 8 (2 * s) * (16 * w + 1) ≤ t + 1`, independently of the number of terms of `φ`.
+   `1 / (16 * w + 1)`) and the shared LMN subsampling lemma
+   `Unbounded.sum_fourierCoeff_sq_le_of_not_shallow` bounds the Fourier weight of `signVal ∘ φ.eval`
+   above degree `t` by `2 / 2 ^ s` whenever `2 * max 8 (2 * s) * (16 * w + 1) ≤ t + 1`,
+   independently of the number of terms of `φ`.
 2. **Width-`w` DNF gap sandwich** (`Unbounded.razborovWidthDeg`,
    `Unbounded.isGapSandwiched_dnf_of_width_le`): cleaning `φ` via `DNF.clean` and partitioning its
    satisfying assignments by the first satisfied term expresses `bitVal ℝ ∘ ψ.eval` as
@@ -147,99 +145,6 @@ private theorem two_pow_mul_card_filter_not_shallow_dnf_le (φ : DNF (Fin n))
   simpa only [PartialAssignment.withFree, hfun] using
     two_pow_mul_card_filter_not_shallow_le_of_ne_not (s := s) hop hargs hsℓ hfree
 
-/-- For a fixed set `J` of free coordinates, the Fourier weight of `signVal ∘ f` on sets meeting `J`
-in at least `s` coordinates is bounded by the fraction of outside assignments leaving `f` `s`-deep.
--/
-private theorem sum_fourierCoeff_sq_inter_le_card_outside (f : BooleanFunction n)
-    (J : Finset (Fin n)) (s : ℕ) :
-    ∑ U with s ≤ #(U ∩ J), fourierCoeff (fun x => signVal (f x)) U ^ 2 ≤
-      (#{z : BitString n | ¬ Shallow s (PartialAssignment.outside J z) f} : ℝ) / 2 ^ n := by
-  rw [← expect_sum_fourierCoeff_piecewise_sq (fun x => signVal (f x)) J s]
-  have hpt (z : BitString n) :
-      ∑ S with s ≤ #S, fourierCoeff (fun x => signVal (f (J.piecewise x z))) S ^ 2 ≤
-        if Shallow s (PartialAssignment.outside J z) f then (0 : ℝ) else 1 := by
-    split_ifs with hsh
-    · obtain ⟨T, hTeval, hTdepth⟩ := hsh.exists_tree
-      have hfun : (fun x : BitString n => signVal (f (J.piecewise x z))) =
-          fun x => signVal (T.eval x) :=
-        funext fun x => by rw [hTeval, PartialAssignment.fill_outside]
-      rw [hfun]
-      have hzero : ∀ S ∈ univ.filter (fun S : Finset (Fin n) => s ≤ #S),
-          fourierCoeff (fun x => signVal (T.eval x)) S ^ 2 = 0 := fun S hS => by
-        rw [Cslib.DecisionTree.fourierCoeff_eq_zero_of_depth_lt signVal T
-          (hTdepth.trans_le (mem_filter.mp hS).right), zero_pow (by norm_num)]
-      exact (sum_eq_zero hzero).le
-    · exact sum_fourierCoeff_sq_signVal_le_one (fun x => f (J.piecewise x z)) _
-  have hle := expect_le_expect (s := (univ : Finset (BitString n))) fun z _ => hpt z
-  refine hle.trans_eq ?_
-  rw [expect_eq_sum_div_card, sum_ite, sum_const_zero, zero_add, sum_const, nsmul_eq_mul, mul_one,
-    card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin, Nat.cast_pow, Nat.cast_ofNat]
-
-/-- Hypergeometric subsampling lower bound: at least half of all `ℓ`-subsets `J` meet every
-`U` of size `> t` in at least `s` coordinates when `max 8 (2 * s) * n ≤ (t + 1) * ℓ`. -/
-private theorem sum_inter_lower_of_nonneg {ℓ : ℕ} (a : Finset (Fin n) → ℝ)
-    (ha : ∀ U, 0 ≤ a U) (hn0 : 0 < n) (hKn : max 8 (2 * s) * n ≤ (t + 1) * ℓ) :
-    (n.choose ℓ : ℝ) / 2 * ∑ U with t < #U, a U ≤
-      ∑ J ∈ (univ : Finset (Fin n)).powersetCard ℓ, ∑ U with s ≤ #(U ∩ J), a U := by
-  set P := (univ : Finset (Fin n)).powersetCard ℓ
-  set N := n.choose ℓ
-  have hswap : ∑ J ∈ P, ∑ U with s ≤ #(U ∩ J), a U =
-      ∑ U, a U * (#(P.filter fun J => s ≤ #(U ∩ J)) : ℝ) := by
-    simp only [sum_filter]
-    rw [sum_comm]
-    refine sum_congr rfl fun U _ => ?_
-    rw [← sum_filter, sum_const, nsmul_eq_mul, mul_comm]
-  rw [hswap, mul_sum, sum_filter]
-  refine sum_le_sum fun U _ => ?_
-  split_ifs with hU
-  · have hkU : t + 1 ≤ #U := Nat.succ_le_of_lt hU
-    have hμ8 : 8 * #(univ : Finset (Fin n)) ≤ #U * ℓ := by
-      rw [card_univ, Fintype.card_fin]
-      exact ((Nat.mul_le_mul_right n (le_max_left 8 (2 * s))).trans hKn).trans
-        (Nat.mul_le_mul_right ℓ hkU)
-    have hμ2s : 2 * s * #(univ : Finset (Fin n)) ≤ #U * ℓ := by
-      rw [card_univ, Fintype.card_fin]
-      exact ((Nat.mul_le_mul_right n (le_max_right 8 (2 * s))).trans hKn).trans
-        (Nat.mul_le_mul_right ℓ hkU)
-    have hcount : 2 * #(P.filter fun J => #(U ∩ J) < s) ≤ N := by
-      have h := Cslib.two_mul_card_filter_card_inter_lt_le (s := (univ : Finset (Fin n)))
-        (U := U) (ℓ := ℓ) (m := s) (subset_univ U)
-        (by rw [card_univ, Fintype.card_fin]; exact hn0) hμ8 hμ2s
-      simpa only [P, N, card_univ, Fintype.card_fin] using h
-    have hsplit := card_filter_add_card_filter_not (s := P) (fun J => s ≤ #(U ∩ J))
-    have hPcard : #P = N := by
-      simp only [P, N, card_powersetCard, card_univ, Fintype.card_fin]
-    rw [filter_congr fun _ _ => not_le, hPcard] at hsplit
-    have h2N : (N : ℝ) ≤ 2 * (#(P.filter fun J => s ≤ #(U ∩ J)) : ℝ) := by
-      have hnat : N ≤ 2 * #(P.filter fun J => s ≤ #(U ∩ J)) := by omega
-      exact_mod_cast hnat
-    have hhalf : (N : ℝ) / 2 ≤ (#(P.filter fun J => s ≤ #(U ∩ J)) : ℝ) :=
-      (div_le_iff₀ two_pos).mpr (by simpa only [mul_comm] using h2N)
-    rw [mul_comm]
-    exact mul_le_mul_of_nonneg_left hhalf (ha U)
-  · exact mul_nonneg (ha U) (Nat.cast_nonneg _)
-
-/-- Averaging `sum_fourierCoeff_sq_inter_le_card_outside` over all `ℓ`-subsets counts non-shallow
-restrictions with `ℓ` free coordinates. -/
-private theorem sum_fourierCoeff_sq_inter_upper (φ : DNF (Fin n)) (ℓ s : ℕ) :
-    ∑ J ∈ (univ : Finset (Fin n)).powersetCard ℓ,
-        ∑ U with s ≤ #(U ∩ J), fourierCoeff (fun x : BitString n => signVal (φ.eval x)) U ^ 2 ≤
-      (2 ^ ℓ * #{ρ ∈ PartialAssignment.withFree (Fin n) ℓ |
-        ¬ Shallow s ρ fun x => DNF.eval x φ} : ℝ) / 2 ^ n := by
-  calc ∑ J ∈ (univ : Finset (Fin n)).powersetCard ℓ,
-        ∑ U with s ≤ #(U ∩ J), fourierCoeff (fun x : BitString n => signVal (φ.eval x)) U ^ 2
-      ≤ ∑ J ∈ (univ : Finset (Fin n)).powersetCard ℓ,
-          (#{z : BitString n |
-            ¬ Shallow s (PartialAssignment.outside J z) fun x => DNF.eval x φ} : ℝ) / 2 ^ n :=
-        sum_le_sum fun J _ =>
-          sum_fourierCoeff_sq_inter_le_card_outside (fun x => DNF.eval x φ) J s
-    _ = (2 ^ ℓ * #{ρ ∈ PartialAssignment.withFree (Fin n) ℓ |
-          ¬ Shallow s ρ fun x => DNF.eval x φ} : ℝ) / 2 ^ n := by
-        rw [← sum_div]
-        congr 1
-        exact_mod_cast PartialAssignment.sum_card_filter_outside
-          (fun ρ => ¬ Shallow s ρ fun x => DNF.eval x φ) ℓ
-
 /-- **Size-independent width-`w` DNF high-degree Fourier tail** (after Y. Mansour, 1995; via
 Håstad's switching lemma [Hastad1986] and LMN subsampling [LinialMansourNisan1993]): for any DNF
 `φ` whose terms have length at most `w`, and any `s, t : ℕ`, the Fourier weight of
@@ -249,65 +154,11 @@ theorem sum_fourierCoeff_sq_dnf_le (φ : DNF (Fin n)) (hlen : ∀ c ∈ φ, c.le
     (ht : 2 * max 8 (2 * s) * (16 * w + 1) ≤ t + 1) :
     ∑ U with t < #U, fourierCoeff (fun x : BitString n => signVal (φ.eval x)) U ^ 2 ≤
       2 / (2 : ℝ) ^ s := by
-  set q := 16 * w + 1
-  set K := max 8 (2 * s)
-  have hq : 0 < q := by positivity
-  rcases Nat.lt_or_ge n (t + 1) with hnk | hkn
-  · have hzero : ∀ U ∈ univ.filter (fun U : Finset (Fin n) => t < #U),
-        fourierCoeff (fun x : BitString n => signVal (DNF.eval x φ)) U ^ 2 = 0 := fun U hU => by
-      have hcard : #U ≤ n := (card_le_univ U).trans_eq (Fintype.card_fin n)
-      have hlt : t < #U := (mem_filter.mp hU).right
-      omega
-    rw [sum_eq_zero hzero]
-    positivity
-  · have hK8 : 8 ≤ K := le_max_left 8 (2 * s)
-    have hqn : q ≤ n := by nlinarith
-    have hn0 : 0 < n := hq.trans_le hqn
-    set ℓ := n / q
-    have hℓ1 : 1 ≤ ℓ := Nat.div_pos hqn hq
-    have hℓn : ℓ ≤ n := Nat.div_le_self n q
-    have hKn : K * n ≤ (t + 1) * ℓ :=
-      calc K * n ≤ K * (q * (ℓ + 1)) := Nat.mul_le_mul_left K (Nat.lt_mul_div_succ n hq).le
-        _ ≤ K * (q * (2 * ℓ)) := Nat.mul_le_mul_left K (Nat.mul_le_mul_left q (by omega))
-        _ = 2 * K * q * ℓ := by ring
-        _ ≤ (t + 1) * ℓ := Nat.mul_le_mul_right ℓ ht
-    have hsℓ : s ≤ ℓ := by
-      have h2sn : 2 * s * n ≤ ℓ * n :=
-        (Nat.mul_le_mul_right n (le_max_right 8 (2 * s))).trans
-          (hKn.trans ((Nat.mul_le_mul_right ℓ hkn).trans_eq (mul_comm n ℓ)))
-      have h2sℓ : 2 * s ≤ ℓ := Nat.le_of_mul_le_mul_right h2sn hn0
-      omega
-    set N := n.choose ℓ
-    set a : Finset (Fin n) → ℝ := fun U =>
-      fourierCoeff (fun x : BitString n => signVal (DNF.eval x φ)) U ^ 2
-    set bad := (PartialAssignment.withFree (Fin n) ℓ).filter
-      fun ρ => ¬ Shallow s ρ fun x => DNF.eval x φ
-    have hW : (N : ℝ) / 2 * (∑ U with t < #U, a U) * 2 ^ n ≤ (2 : ℝ) ^ ℓ * #bad :=
-      (le_div_iff₀ (by positivity : (0 : ℝ) < 2 ^ n)).mp
-        ((sum_inter_lower_of_nonneg a (fun _ => sq_nonneg _) hn0 hKn).trans
-          (sum_fourierCoeff_sq_inter_upper φ ℓ s))
-    have hbadR : (2 : ℝ) ^ s * #bad ≤ (N : ℝ) * (2 : ℝ) ^ (n - ℓ) := by
-      have hbad := two_pow_mul_card_filter_not_shallow_dnf_le φ hlen hsℓ (Nat.mul_div_le n q)
-      rw [PartialAssignment.card_withFree, Fintype.card_fin] at hbad
-      exact_mod_cast hbad
-    have h2n : (2 : ℝ) ^ ℓ * (2 : ℝ) ^ (n - ℓ) = (2 : ℝ) ^ n := by
-      rw [← pow_add, Nat.add_sub_cancel' hℓn]
-    have hmul :
-        (N : ℝ) / 2 * (∑ U with t < #U, a U) * (2 : ℝ) ^ s * (2 : ℝ) ^ n ≤
-          (N : ℝ) * (2 : ℝ) ^ n :=
-      calc (N : ℝ) / 2 * (∑ U with t < #U, a U) * (2 : ℝ) ^ s * (2 : ℝ) ^ n
-          = ((N : ℝ) / 2 * (∑ U with t < #U, a U) * (2 : ℝ) ^ n) * (2 : ℝ) ^ s := by ring
-        _ ≤ ((2 : ℝ) ^ ℓ * #bad) * (2 : ℝ) ^ s := by gcongr
-        _ = (2 : ℝ) ^ ℓ * ((2 : ℝ) ^ s * #bad) := by ring
-        _ ≤ (2 : ℝ) ^ ℓ * ((N : ℝ) * (2 : ℝ) ^ (n - ℓ)) := by gcongr
-        _ = (N : ℝ) * ((2 : ℝ) ^ ℓ * (2 : ℝ) ^ (n - ℓ)) := by ring
-        _ = (N : ℝ) * (2 : ℝ) ^ n := by rw [h2n]
-    have hcancel : (N : ℝ) / 2 * (∑ U with t < #U, a U) * (2 : ℝ) ^ s ≤ (N : ℝ) :=
-      le_of_mul_le_mul_right hmul (by positivity : (0 : ℝ) < 2 ^ n)
-    have hNR : (0 : ℝ) < N := Nat.cast_pos.mpr (Nat.choose_pos hℓn)
-    have hhalf : (N : ℝ) * ((∑ U with t < #U, a U) * (2 : ℝ) ^ s) ≤ (N : ℝ) * 2 := by
-      linarith
-    exact (le_div_iff₀ (by positivity : (0 : ℝ) < 2 ^ s)).mpr (le_of_mul_le_mul_left hhalf hNR)
+  simpa only [Nat.cast_one, mul_one] using
+    sum_fourierCoeff_sq_le_of_not_shallow (f := fun x => φ.eval x) (G := 1)
+      (Nat.succ_pos _) ht fun hsℓ => by
+        simpa only [one_mul] using
+          two_pow_mul_card_filter_not_shallow_dnf_le φ hlen hsℓ (Nat.mul_div_le n _)
 
 /-! ### Razborov's degree schedules and DNF/CNF gap-sandwiching polynomials -/
 
