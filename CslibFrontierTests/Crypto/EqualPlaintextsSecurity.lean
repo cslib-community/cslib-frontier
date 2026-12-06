@@ -84,21 +84,8 @@ private theorem reencryptZeroTester_sim_close (F : DecodablePrimeOrderGroupFamil
       ↓reduceIte, (F.encode_injective d).eq_iff, smul_eq_zero, F.generator_ne_zero, or_false,
       PMF.bind_const]
   rw [heval]
-  have hv₁ := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun v₁ =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun e₁ =>
-      PMF.pure (decide (v₁ = 0) && decide ((e₁ : ZMod (F.order d)) = 0))
-  have he₁ :
-      Game.advantage
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun v₁ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun e₁ =>
-            PMF.pure (decide (v₁ = 0) && decide ((e₁ : ZMod (F.order d)) = 0)))
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun v₁ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun e₁ =>
-            PMF.pure (decide (v₁ = 0) && decide (e₁ = 0))) ≤ 1 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal _ _ _ fun v₁ =>
-      F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun e₁ =>
-        PMF.pure (decide (v₁ = 0) && decide (e₁ = 0))
-  exact ((Game.advantage_triangle _ _ _).trans (add_le_add hv₁ he₁)).trans_eq (by ring)
+  exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun v₁ e₁ =>
+    PMF.pure (decide (v₁ = 0) && decide (e₁ = 0))
 
 private theorem uniform_zero_succ (q : ℕ) [NeZero q] :
     Game.succProbability
@@ -182,10 +169,7 @@ private theorem not_equalPlaintextsReencrypt_const (F : DecodablePrimeOrderGroup
       rw [NNReal.coe_sub hle]
       exact le_abs_self _
     exact hudiff.trans htri
-  have hgeom : Negligible fun n : ℕ => (3 : ℝ≥0) / 2 ^ n := by
-    simpa only [one_mul, div_eq_mul_inv, inv_pow, mul_comm] using
-      (negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).const_mul 3
-  have hconst := negligible_of_le (hneg.add hgeom) hgap
+  have hconst := negligible_of_le (hneg.add (negligible_const_div_two_pow 3)) hgap
   refine not_negligible_const ?_ hconst
   have hq : (2 : ℝ) ≤ q := by exact_mod_cast (F.prime_order d).two_le
   intro hzero

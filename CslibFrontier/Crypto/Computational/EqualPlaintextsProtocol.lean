@@ -300,7 +300,7 @@ variable (F : PrimeOrderGroupFamily)
 
 /-- Statement embedding for `equalPlaintexts` over `F`, factoring through
 `encWordEqualPlaintextsStatement`. -/
-def encEqualPlaintextsStatement (d : F.Desc) :
+@[expose] def encEqualPlaintextsStatement (d : F.Desc) :
     (F.Carrier d × (F.Carrier d × F.Carrier d) × (F.Carrier d × F.Carrier d)) ↪ List Bool where
   toFun
     | (pk, (v₀, e₀), (v₁, e₁)) => encWordEqualPlaintextsStatement
@@ -455,25 +455,21 @@ def equalPlaintextsVerifyWord :
         (encProd encBits (encProd encBits (encProd encBits encBits))))
     fun_prop)
 
-/-- `equalPlaintextsVerifyWord` realizes verification for `equalPlaintextsFamily` on encodings. -/
+/-- `equalPlaintextsVerifyWord` realizes verification for `equalPlaintextsProbFamily` on
+encodings. -/
 theorem verifierRealizedBy_equalPlaintextsVerifyWord :
-    VerifierRealizedBy F.equalPlaintextsFamily F.equalPlaintextsEncoding
+    VerifierRealizedBy F.equalPlaintextsProbFamily F.equalPlaintextsEncoding
       F.equalPlaintextsVerifyWord := by
   intro i y t c z
   simp only [equalPlaintextsVerifyWord, equalPlaintextsTripleWord_realized]
   exact F.verifierRealizedBy_chaumPedersenVerifyWord i (equalPlaintextsTriple y) t c z
 
-/-- **Efficient verifier for `equalPlaintextsFamily`** via `EfficientVerifier.comap`. -/
-theorem efficientVerifier_equalPlaintexts :
-    EfficientVerifier F.equalPlaintextsFamily F.equalPlaintextsEncoding :=
-  F.efficientVerifier_chaumPedersen.comap (fun _ β _ => β)
-    F.computableInPolyTime_equalPlaintextsTripleWord F.equalPlaintextsTripleWord_realized
-
-/-- **Efficient verifier for `equalPlaintextsProbFamily`** via `EfficientVerifier.comap`. -/
+/-- **Efficient verifier for `equalPlaintextsProbFamily`**, certified by
+`equalPlaintextsVerifyWord`. -/
 theorem efficientVerifier_equalPlaintextsProb :
     EfficientVerifier F.equalPlaintextsProbFamily F.equalPlaintextsEncoding :=
-  F.efficientVerifier_chaumPedersenProb.comap (fun _ β _ => β)
-    F.computableInPolyTime_equalPlaintextsTripleWord F.equalPlaintextsTripleWord_realized
+  ⟨F.equalPlaintextsVerifyWord, F.computableInPolyTime_equalPlaintextsVerifyWord,
+    F.verifierRealizedBy_equalPlaintextsVerifyWord⟩
 
 /-- Witness extractor for `equalPlaintexts`, delegates to `chaumPedersenExtract` on
 `equalPlaintextsTriple`. -/
@@ -481,15 +477,6 @@ theorem efficientVerifier_equalPlaintextsProb :
     (y : F.Carrier i.2 × (F.Carrier i.2 × F.Carrier i.2) × (F.Carrier i.2 × F.Carrier i.2))
     (t : F.Carrier i.2 × F.Carrier i.2) (c z c' z' : ZMod (F.order i.2)) : ZMod (F.order i.2) :=
   F.chaumPedersenExtract i (equalPlaintextsTriple y) t c z c' z'
-
-/-- **Efficient special soundness for `equalPlaintextsFamily`** via
-`EfficientSpecialSoundness.comap`. -/
-theorem efficientSpecialSoundness_equalPlaintexts :
-    EfficientSpecialSoundness F.equalPlaintextsFamily
-      (fun i β y => equalPlaintextsRelation (F.generator i.2) β y) F.equalPlaintextsEncoding
-      (fun i => F.encScalar i.2) F.equalPlaintextsExtract :=
-  F.efficientSpecialSoundness_chaumPedersen.comap (fun _ β _ => β)
-    F.computableInPolyTime_equalPlaintextsTripleWord F.equalPlaintextsTripleWord_realized
 
 /-- **Efficient special soundness for `equalPlaintextsProbFamily`** via
 `EfficientSpecialSoundness.comap`. -/
@@ -1034,13 +1021,6 @@ private noncomputable def reencryptSimBody (A : WordEqualPlaintextsReencryptAdve
     else
       PMF.pure false
 
-private theorem advantage_bind_sampleExp_dec_le (n : ℕ) (d : F.Desc)
-    (k : ZMod (F.order d) → Game) :
-    Game.advantage ((ProbComp.eval (F.sampleExp n d)).bind fun x => k x)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind k) ≤
-      1 / 2 ^ n := by
-  simpa using F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d k
-
 private theorem reencryptReal_simHop_le (A : WordEqualPlaintextsReencryptAdversary F)
     (n : ℕ) (d : F.Desc) :
     Game.advantage
@@ -1143,31 +1123,12 @@ private theorem reencryptReal_sampleExp_le (A : WordEqualPlaintextsReencryptAdve
             ((β : ZMod (F.order d)) • F.generator d)
             ((β : ZMod (F.order d)) • ((α : ZMod (F.order d)) • F.generator d)))
       (ProbComp.eval
-        (ddhRealExperiment (F.order d) (F.generator d) (F.equalPlaintextsReencryptToDDH A n d))) ≤
+        (ddhRealExperiment (F.order d) (F.generator d)
+          (F.equalPlaintextsReencryptToDDH A n d))) ≤
       2 / 2 ^ n := by
   rw [eval_ddhReal_reencryptSimBody]
-  have hα := F.advantage_bind_sampleExp_dec_le n d fun α =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun β =>
-      reencryptSimBody F A n d (α • F.generator d) ((β : ZMod (F.order d)) • F.generator d)
-        ((β : ZMod (F.order d)) • (α • F.generator d))
-  have hβ :
-      Game.advantage
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α : ZMod (F.order d) =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun β =>
-            reencryptSimBody F A n d (α • F.generator d) ((β : ZMod (F.order d)) • F.generator d)
-              ((β : ZMod (F.order d)) • (α • F.generator d)))
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α : ZMod (F.order d) =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun β : ZMod (F.order d) =>
-            reencryptSimBody F A n d (α • F.generator d) (β • F.generator d)
-              (β • (α • F.generator d))) ≤
-        1 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal _ _ _ fun α =>
-      F.advantage_bind_sampleExp_dec_le n d fun β =>
-        reencryptSimBody F A n d (α • F.generator d) (β • F.generator d) (β • (α • F.generator d))
-  calc
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n :=
-      (Game.advantage_triangle _ _ _).trans (add_le_add hα hβ)
-    _ = 2 / 2 ^ n := by ring
+  exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun α β =>
+    reencryptSimBody F A n d (α • F.generator d) (β • F.generator d) (β • (α • F.generator d))
 
 private noncomputable def reencryptGuessTail (A : WordEqualPlaintextsReencryptAdversary F)
     (n : ℕ) (d : F.Desc) (pkW : List Bool) (ct₀ : WordElGamalCiphertext) (state : List Bool)
@@ -1281,7 +1242,7 @@ private theorem reencryptSim_sampleExp_le (A : WordEqualPlaintextsReencryptAdver
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun v₁ =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun e₁ =>
         reencryptGuessTail F A n d pkW ct₀ state v₁ e₁
-  have hα := F.advantage_bind_sampleExp_dec_le n d fun α =>
+  have hα := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
     let pkW := F.encode d (α • F.generator d)
     (ProbComp.eval (A.choose n (d, pkW))).bind fun (ct₀, state) =>
       if F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e) then branchProb pkW ct₀ state
@@ -1303,21 +1264,8 @@ private theorem reencryptSim_sampleExp_le (A : WordEqualPlaintextsReencryptAdver
       Game.advantage_bind_le_nnreal _ _ _ fun ⟨ct₀, state⟩ => ?_
     by_cases hv : (F.isElem (d, ct₀.v) && F.isElem (d, ct₀.e)) = true
     · simp only [hv, ↓reduceIte]
-      have hv₁ := F.advantage_bind_sampleExp_dec_le n d fun v₁ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun e₁ =>
-          reencryptGuessTail F A n d (F.encode d (α • F.generator d)) ct₀ state v₁
-            (e₁ : ZMod (F.order d))
-      have he₁ :
-          Game.advantage
-            ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun v₁ =>
-              (ProbComp.eval (F.sampleExp n d)).bind fun e₁ =>
-                reencryptGuessTail F A n d (F.encode d (α • F.generator d)) ct₀ state v₁
-                  (e₁ : ZMod (F.order d)))
-            (branchUnif (F.encode d (α • F.generator d)) ct₀ state) ≤ 1 / 2 ^ n :=
-        Game.advantage_bind_le_nnreal _ _ _ fun v₁ =>
-          F.advantage_bind_sampleExp_dec_le n d fun e₁ =>
-            reencryptGuessTail F A n d (F.encode d (α • F.generator d)) ct₀ state v₁ e₁
-      exact ((Game.advantage_triangle _ _ _).trans (add_le_add hv₁ he₁)).trans_eq (by ring)
+      exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun v₁ e₁ =>
+        reencryptGuessTail F A n d (F.encode d (α • F.generator d)) ct₀ state v₁ e₁
     · simp only [hv, Bool.false_eq_true, ↓reduceIte, Game.advantage_self, zero_le]
   calc
     _ ≤ (1 : ℝ≥0) / 2 ^ n + 2 / 2 ^ n := (Game.advantage_triangle _ _ _).trans (add_le_add hα hv₁e₁)
