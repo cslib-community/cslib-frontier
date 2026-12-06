@@ -47,6 +47,11 @@ experts, the expected mistakes exceed those of every expert by at most `2 √(T 
 
 ## Main results
 
+* `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_eq`,
+  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_nil`,
+  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_nonneg`,
+  `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_append`: basic unfolding,
+  nonnegativity, and concatenation properties of `expectedMistakes`.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_toRandomized`: deterministic
   learners have `expectedMistakes = mistakes`.
 * `Cslib.MachineLearning.OnlineLearning.MistakeBound.expectedMistakes_hedgeLearner_le`: the regret
@@ -78,6 +83,53 @@ abbrev RandomizedLearner (α : Type*) := List (α × Bool) → α → PMF Bool
 fixed in advance: the sum over the rounds of the probability of predicting the wrong label. -/
 noncomputable def expectedMistakes (A : RandomizedLearner α) (S : List (α × Bool)) : ℝ :=
   ∑ t : Fin S.length, (A (S.take t) S[t].1 (!S[t].2)).toReal
+
+/-- Unfolding `expectedMistakes` as the round-by-round sum of error probabilities. -/
+theorem expectedMistakes_eq (A : RandomizedLearner α) (S : List (α × Bool)) :
+    expectedMistakes A S = ∑ t : Fin S.length, (A (S.take t) S[t].1 (!S[t].2)).toReal := by
+  rw [expectedMistakes]
+
+/-- Expected mistakes on the empty sequence are zero. -/
+@[simp]
+theorem expectedMistakes_nil (A : RandomizedLearner α) : expectedMistakes A [] = 0 := by
+  rw [expectedMistakes]
+  exact Finset.sum_eq_zero fun t _ => Fin.elim0 t
+
+/-- Expected mistakes of a randomized learner are nonnegative. -/
+theorem expectedMistakes_nonneg (A : RandomizedLearner α) (S : List (α × Bool)) :
+    0 ≤ expectedMistakes A S :=
+  sum_nonneg fun _ _ => ENNReal.toReal_nonneg
+
+/-- Expected mistakes on a concatenated sequence `S₁ ++ S₂` split into those on `S₁` plus those on
+`S₂` after prefixing the learner's history with `S₁`. -/
+theorem expectedMistakes_append (A : RandomizedLearner α) (S₁ S₂ : List (α × Bool)) :
+    expectedMistakes A (S₁ ++ S₂) =
+      expectedMistakes A S₁ + expectedMistakes (fun h x => A (S₁ ++ h) x) S₂ := by
+  unfold expectedMistakes
+  have hlen : (S₁ ++ S₂).length = S₁.length + S₂.length := List.length_append
+  rw [Fintype.sum_equiv (finCongr hlen)
+    (fun t : Fin (S₁ ++ S₂).length =>
+      (A ((S₁ ++ S₂).take t) (S₁ ++ S₂)[t].1 (!(S₁ ++ S₂)[t].2)).toReal)
+    (fun t : Fin (S₁.length + S₂.length) =>
+      (A ((S₁ ++ S₂).take t)
+        ((S₁ ++ S₂)[t.val]'(t.isLt.trans_eq hlen.symm)).1
+        (!((S₁ ++ S₂)[t.val]'(t.isLt.trans_eq hlen.symm)).2)).toReal)
+    fun _ => rfl, Fin.sum_univ_add]
+  congr 1
+  · refine sum_congr rfl fun t _ => ?_
+    simp only [Fin.val_castAdd, List.take_append_of_le_length t.isLt.le,
+      List.getElem_append_left t.isLt]
+    rfl
+  · refine sum_congr rfl fun t _ => ?_
+    have htake : (S₁ ++ S₂).take (S₁.length + t.val) = S₁ ++ S₂.take t.val := by
+      rw [List.take_append, List.take_of_length_le (Nat.le_add_right _ _),
+        Nat.add_sub_cancel_left]
+    have hget : (S₁ ++ S₂)[S₁.length + t.val]'(
+        (Fin.natAdd S₁.length t).isLt.trans_eq hlen.symm) = S₂[t.val] := by
+      rw [List.getElem_append_right (Nat.le_add_right _ _)]
+      simp
+    simp only [Fin.val_natAdd, htake, hget]
+    rfl
 
 /-- A deterministic learner as a randomized learner. -/
 noncomputable def OnlineLearner.toRandomized (A : OnlineLearner α Bool) : RandomizedLearner α :=

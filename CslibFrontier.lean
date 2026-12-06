@@ -710,6 +710,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Security
 public import CslibFrontier.Computability.Communication.Nondeterministic.UniqueDisjointnessUpper
 public import CslibFrontier.Crypto.Computational.Kilian.Extraction
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.SupportBound
+public import CslibFrontier.MachineLearning.OnlineLearning.MistakeBound.AgnosticLowerBound
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.CSPBinaryWeights
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.LineError
