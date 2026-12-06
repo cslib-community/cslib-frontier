@@ -23,16 +23,17 @@ axioms whose lines are zero sets of functions of degree at most `d`
 a derivation may also use the zero function. The empty set is the zero set of the constant `1`
 only.
 
-Semantic polynomial calculus of degree `d` is simulated by polynomial calculus of degree `3 d`.
-This is Lemma 2.1 of the report: if `g` vanishes wherever `f₁` and `f₂` do, then
+On the cube, semantic polynomial calculus of degree `d` is simulated by polynomial calculus of
+degree `3 d`. This is Lemma 2.1 of the report: if `g` vanishes wherever `f₁` and `f₂` do, then
 `g = g (1 + f₂) f₁ + g f₂` (`Cslib.Logic.PL.SemanticPC.exists_eq_mul_add_mul`), so `g` is
 derivable from `f₁` and `f₂` in degree `3 d`
 (`Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_semantic`). Applying this to every inference
 shows that every line of a semantic derivation with lines of degree at most `d` is derivable in
 degree `3 d` (`Cslib.Logic.PL.SemanticPC.mem_cubeDerivable_of_isSemanticDerivation`). So a semantic
 refutation gives a polynomial calculus refutation of degree `3 d` on the cube
-(`Cslib.Logic.PL.SemanticPC.RefutableInDegree.one_mem_cubeDerivable`), and a formal one with the
-Boolean axioms of degree one more
+(`Cslib.Logic.PL.SemanticPC.RefutableInDegree.one_mem_cubeDerivable`). With finitely many variables
+it also gives a formal refutation from polynomials with the Boolean axioms, of degree at most
+`e + 1`, for every `e ≥ 3 d` such that those polynomials have total degree at most `e + 1`
 (`Cslib.Logic.PL.SemanticPC.RefutableInDegree.pc_refutableInDegree`).
 
 ## Main definitions

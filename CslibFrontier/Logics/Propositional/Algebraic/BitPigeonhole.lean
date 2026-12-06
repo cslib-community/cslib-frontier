@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Semantic
 public import CslibFrontier.Logics.Propositional.Pigeonhole.Bit
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole.Degree
 import Mathlib.Data.Nat.Prime.Basic
@@ -169,22 +170,16 @@ private theorem totalDegree_addressFactor_le (i : Fin m) (a : Fin ℓ → Bool) 
 for the hole with the address `a`. -/
 private theorem prod_addressFactor_sub_X_mem (i : Fin m) (a : Fin ℓ → Bool) (hd : ℓ + 1 ≤ d)
     (h2 : 2 ≤ d) :
-    ∏ t, addressFactor R i a t - X (i, ⟨Nat.ofBits a, Nat.ofBits_lt_two_pow a⟩) ∈
+    ∏ t, addressFactor R i a t - X (i, equivFin ℓ a) ∈
       derivable (algFPHP m (2 ^ ℓ) R) d := by
-  suffices ∏ t, addressFactor R i a t -
-      ∑ j ∈ {(⟨Nat.ofBits a, Nat.ofBits_lt_two_pow a⟩ : Fin (2 ^ ℓ))}, X (i, j) ∈
-        derivable (algFPHP m (2 ^ ℓ) R) d by rwa [sum_singleton] at this
+  suffices ∏ t, addressFactor R i a t - ∑ j ∈ {equivFin ℓ a}, X (i, j) ∈
+      derivable (algFPHP m (2 ^ ℓ) R) d by rwa [sum_singleton] at this
   refine prod_sub_sum_X_mem i univ (addressFactor R i a)
     (fun t => univ.filter fun j : Fin (2 ^ ℓ) => (j : ℕ).testBit t = a t) _ (fun j => ?_)
     (fun t => ?_) (totalDegree_addressFactor_le i a) (by simpa using hd) h2
-  · simp only [mem_univ, mem_filter, true_and, forall_const, mem_singleton, Fin.ext_iff]
-    refine ⟨fun h t => ?_, fun h => Nat.eq_of_testBit_eq fun t => ?_⟩
-    · rw [h, Nat.testBit_ofBits_lt a t t.isLt]
-    · rcases lt_or_ge t ℓ with ht | ht
-      · rw [Nat.testBit_ofBits_lt a t ht]
-        exact h ⟨t, ht⟩
-      · rw [Nat.testBit_ofBits_ge a t ht]
-        exact Nat.testBit_lt_two_pow (j.isLt.trans_le (Nat.pow_le_pow_right two_pos ht))
+  · simp only [mem_univ, mem_filter, true_and, forall_const, mem_singleton]
+    rw [← (equivFin ℓ).symm.injective.eq_iff, Equiv.symm_apply_apply, funext_iff]
+    simp only [equivFin_symm_apply]
   · unfold addressFactor addressBit
     cases ht : a t
     · right
@@ -203,9 +198,8 @@ private theorem aeval_addressBit_bitHoleClause_mem {i i' : Fin m} (h : i ≠ i')
       derivable (algFPHP m (2 ^ ℓ) R) d := by
   have hprod (c : Clause (Fin m × Fin ℓ)) :
       c.toBoolPoly R = (c.map fun l => 1 - l.truthPoly R).prod := by
-    induction c with
-    | nil => simp
-    | cons l c ih => simp [ih]
+    simp only [Clause.toBoolPoly, Clause.toPoly, map_list_prod, List.map_map, Function.comp_def,
+      aeval_X, Literal.truthPoly_negate]
   have hside (p : Fin m) : (((List.finRange ℓ).map fun t => ((p, t), !a t)).map
       fun l => aeval (addressBit R) (1 - Literal.truthPoly R l)).prod =
         ∏ t, addressFactor R p a t := by
@@ -216,7 +210,7 @@ private theorem aeval_addressBit_bitHoleClause_mem {i i' : Fin m} (h : i ≠ i')
       (∏ t, addressFactor R i a t) * ∏ t, addressFactor R i' a t := by
     rw [hprod, map_list_prod, List.map_map, CNF.bitHoleClause, List.map_append, List.prod_append]
     exact congrArg₂ (· * ·) (hside i) (hside i')
-  set j : Fin (2 ^ ℓ) := ⟨Nat.ofBits a, Nat.ofBits_lt_two_pow a⟩
+  set j : Fin (2 ^ ℓ) := equivFin ℓ a
   have eq : (∏ t, addressFactor R i a t) * ∏ t, addressFactor R i' a t =
       (∏ t, addressFactor R i' a t) * (∏ t, addressFactor R i a t - X (i, j)) +
         X (i, j) * (∏ t, addressFactor R i' a t - X (i', j)) + X (i, j) * X (i', j) := by

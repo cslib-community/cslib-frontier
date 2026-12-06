@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.CNF
+import CslibFrontier.Foundations.Data.BitString.Binary
 import Mathlib.Data.Fintype.BigOperators
 
 /-!
@@ -70,8 +71,8 @@ theorem mem_bitPigeonhole {c : Clause (Fin m × Fin ℓ)} :
   · rintro ⟨k, i, i', h, rfl⟩
     exact ⟨i, i', _, h, rfl⟩
   · rintro ⟨i, i', a, h, rfl⟩
-    refine ⟨⟨Nat.ofBits a, Nat.ofBits_lt_two_pow a⟩, i, i', h, ?_⟩
-    exact congrArg (bitHoleClause i i') (funext fun t => Nat.testBit_ofBits_lt a t t.isLt)
+    exact ⟨BitString.equivFin ℓ a, i, i', h,
+      congrArg (bitHoleClause i i') (funext (BitString.testBit_equivFin a))⟩
 
 /-- The collision clause of `i`, `i'` and `a` is true under `σ` exactly when the address of `i` or
 of `i'` under `σ` is not `a`. -/
