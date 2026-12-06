@@ -139,7 +139,7 @@ private theorem bktTableCells_le_choose (m : ℕ) :
 private theorem scale_pow_le_nMax {c n_max r : ℕ} (hth : kickThreshold c ≤ n_max) (hr : r ≤ 2560) :
     (slabScale n_max) ^ r ≤ n_max := by
   have hn0 : n_max ≠ 0 := ((Nat.two_pow_pos _).trans_le hth).ne'
-  have h640 := mul_logLogFactor_le_bCharWhp hth
+  have h640 := bCharWhp_ge_mul_ell hth
   have hmul : Dynamic.logLogFactor n_max * r ≤ Nat.log 2 n_max := by
     unfold SuccinctWhp.bCharWhp at h640
     have h1 : Dynamic.logLogFactor n_max * r ≤ Dynamic.logLogFactor n_max * 2560 :=
@@ -233,7 +233,7 @@ private theorem pfx01_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
 private theorem inPre01Seed_lt {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max) (hnU : n_max ≤ U)
     (hs5 : 5 ≤ 2 ^ SuccinctWhp.bCharWhp n_max) (s0 s1 : SingleKickSeed c U n_max) (u : Fin U) :
     inPre01Seed hs5 s0 s1 u < 2 ^ SuccinctWhp.w0Whp U := by
-  have h640 := mul_logLogFactor_le_bCharWhp hth
+  have h640 := bCharWhp_ge_mul_ell hth
   have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
   have hell65 := sixtyFive_le_logLogFactor hth
   have hm_le_a : Nat.log 2 n_max ≤ keyBits U := bucketIndexBits_le_keyBits hnU
@@ -1417,7 +1417,7 @@ private theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
       {θ | P01 (θ 0) (θ 1) ∧ Bad2 (θ 0) (θ 1) (fun z => maskSaltedSeed2 (θ 2) z.val)} ≤
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
-  have h640 := mul_logLogFactor_le_bCharWhp hth
+  have h640 := bCharWhp_ge_mul_ell hth
   have hsix_le_b : cubbyExp n_max ≤ SuccinctWhp.bCharWhp n_max := by
     unfold cubbyExp
     omega

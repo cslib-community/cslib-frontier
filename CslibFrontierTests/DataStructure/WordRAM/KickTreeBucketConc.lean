@@ -89,7 +89,7 @@ private theorem testN_bits_split :
   have hlog : Nat.log 2 testN = bMinKick 0 := by
     unfold testN kickThreshold
     exact Nat.log_pow Nat.one_lt_two (bMinKick 0)
-  have h640 := mul_logLogFactor_le_bCharWhp (c := 0) (n_max := testN) le_rfl
+  have h640 := bCharWhp_ge_mul_ell (c := 0) (n_max := testN) le_rfl
   unfold SuccinctWhp.bWhp SuccinctWhp.bCharWhp cubbyExp at *
   omega
 
