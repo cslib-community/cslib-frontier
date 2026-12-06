@@ -103,6 +103,36 @@ theorem wellFounded_pyramid (h : ℕ) : WellFounded (pyramid h).Adj :=
 
 /-! ## Decision tree to black pebbling simulation -/
 
+private theorem exists_mTr_leaf_of_solves_pebblingSearch {V : Type*} [DecidableEq V]
+    {G : Digraph V} {t v : V} (S₁ S₀ : Finset V) (hdisj : Disjoint S₁ S₀)
+    (hsol : ∀ z : V → Bool, (∀ w ∈ S₁, z w = true) → (∀ w ∈ S₀, z w = false) →
+      PebblingSearch G t z v) :
+    ∃ (ms : List (Move V)) (C : Finset V),
+      (blackPebbleGame G (S₁.card + 1)).MTr S₁ ms C ∧
+        S₁ ⊆ C ∧ ∃ w ∈ C, w ∈ S₀ ∨ w = t := by
+  have h1 := hsol (fun w => decide (w ∈ S₁))
+    (fun w hw => by simp only [hw, decide_true])
+    (fun w hw => by
+      have hnot : w ∉ S₁ := Finset.disjoint_right.1 hdisj hw
+      simp only [hnot, decide_false])
+  rcases h1 with ⟨rfl, ht⟩ | ⟨_, hpred⟩
+  · have htS₁ : v ∈ S₁ := by simpa only [decide_eq_true_eq] using ht
+    exact ⟨[], S₁, .refl, Subset.rfl, v, htS₁, Or.inr rfl⟩
+  · have hpred' : ∀ u, G.Adj u v → u ∈ S₁ := fun u hu => by
+      simpa only [decide_eq_true_eq] using hpred u hu
+    have h2 := hsol (fun w => decide (w ∉ S₀))
+      (fun w hw => by
+        have hnot : w ∉ S₀ := Finset.disjoint_left.1 hdisj hw
+        simp only [hnot, not_false_eq_true, decide_true])
+      (fun w hw => by simp only [hw, not_true_eq_false, decide_false])
+    have hv_target : v ∈ S₀ ∨ v = t := by
+      rcases h2 with ⟨rfl, _⟩ | ⟨hv0, _⟩
+      · exact Or.inr rfl
+      · exact Or.inl (by simpa only [decide_eq_false_iff_not, not_not] using hv0)
+    have hcard : (insert v S₁).card ≤ S₁.card + 1 := Finset.card_insert_le v S₁
+    refine ⟨[.place v], insert v S₁, .stepL ⟨.place hpred', hcard⟩ .refl,
+      Finset.subset_insert v S₁, v, Finset.mem_insert_self v S₁, hv_target⟩
+
 private theorem exists_mTr_of_solves_pebblingSearch {V : Type*} [DecidableEq V]
     {G : Digraph V} {t : V} :
     ∀ (T : DecisionTree V V) (S₁ S₀ : Finset V),
@@ -113,59 +143,28 @@ private theorem exists_mTr_of_solves_pebblingSearch {V : Type*} [DecidableEq V]
         (blackPebbleGame G (S₁.card + T.depth + 1)).MTr S₁ ms C ∧
           S₁ ⊆ C ∧ ∃ v ∈ C, v ∈ S₀ ∨ v = t
   | .leaf v, S₁, S₀, hdisj, hsol => by
-    have h1 := hsol (fun w => decide (w ∈ S₁))
-      (fun w hw => by simp only [hw, decide_true])
-      (fun w hw => by
-        have hnot : w ∉ S₁ := Finset.disjoint_right.1 hdisj hw
-        simp only [hnot, decide_false])
-    simp only [DecisionTree.eval_leaf, DecisionTree.depth_leaf, add_zero] at h1 ⊢
-    rcases h1 with ⟨rfl, ht⟩ | ⟨_, hpred⟩
-    · have htS₁ : v ∈ S₁ := by simpa only [decide_eq_true_eq] using ht
-      exact ⟨[], S₁, .refl, Subset.rfl, v, htS₁, Or.inr rfl⟩
-    · have hpred' : ∀ u, G.Adj u v → u ∈ S₁ := fun u hu => by
-        simpa only [decide_eq_true_eq] using hpred u hu
-      have h2 := hsol (fun w => decide (w ∉ S₀))
-        (fun w hw => by
-          have hnot : w ∉ S₀ := Finset.disjoint_left.1 hdisj hw
-          simp only [hnot, not_false_eq_true, decide_true])
-        (fun w hw => by simp only [hw, not_true_eq_false, decide_false])
-      simp only [DecisionTree.eval_leaf] at h2
-      have hv_target : v ∈ S₀ ∨ v = t := by
-        rcases h2 with ⟨rfl, _⟩ | ⟨hv0, _⟩
-        · exact Or.inr rfl
-        · exact Or.inl (by simpa only [decide_eq_false_iff_not, not_not] using hv0)
-      have hcard : (insert v S₁).card ≤ S₁.card + 1 := Finset.card_insert_le v S₁
-      refine ⟨[.place v], insert v S₁, .stepL ⟨.place hpred', hcard⟩ .refl,
-        Finset.subset_insert v S₁, v, Finset.mem_insert_self v S₁, hv_target⟩
+    simp only [DecisionTree.depth_leaf, add_zero]
+    exact exists_mTr_leaf_of_solves_pebblingSearch S₁ S₀ hdisj fun z hz1 hz0 => by
+      simpa only [DecisionTree.eval_leaf] using hsol z hz1 hz0
   | .node w t₀ t₁, S₁, S₀, hdisj, hsol => by
+    have hdepth : (DecisionTree.node w t₀ t₁).depth = max t₀.depth t₁.depth + 1 := rfl
     by_cases hw1 : w ∈ S₁
     · obtain ⟨ms, C, htr, hsub, hmem⟩ := exists_mTr_of_solves_pebblingSearch t₁ S₁ S₀ hdisj
-        (fun z hz1 hz0 => by
-          have h := hsol z hz1 hz0
-          simpa only [DecisionTree.eval_node, hz1 w hw1, Bool.cond_true] using h)
-      have hle : S₁.card + t₁.depth + 1 ≤ S₁.card + (DecisionTree.node w t₀ t₁).depth + 1 := by
-        simp only [DecisionTree.depth_node]
-        omega
-      exact ⟨ms, C, blackPebbleGame_mTr_mono hle htr, hsub, hmem⟩
+        fun z hz1 hz0 => by
+          simpa only [DecisionTree.eval_node, hz1 w hw1, Bool.cond_true] using hsol z hz1 hz0
+      exact ⟨ms, C, blackPebbleGame_mTr_mono (by omega) htr, hsub, hmem⟩
     · by_cases hw0 : w ∈ S₀
       · obtain ⟨ms, C, htr, hsub, hmem⟩ := exists_mTr_of_solves_pebblingSearch t₀ S₁ S₀ hdisj
-          (fun z hz1 hz0 => by
-            have h := hsol z hz1 hz0
-            simpa only [DecisionTree.eval_node, hz0 w hw0, Bool.cond_false] using h)
-        have hle : S₁.card + t₀.depth + 1 ≤ S₁.card + (DecisionTree.node w t₀ t₁).depth + 1 := by
-          simp only [DecisionTree.depth_node]
-          omega
-        exact ⟨ms, C, blackPebbleGame_mTr_mono hle htr, hsub, hmem⟩
-      · have hdisj0 : Disjoint S₁ (insert w S₀) :=
-          Finset.disjoint_insert_right.2 ⟨hw1, hdisj⟩
+          fun z hz1 hz0 => by
+            simpa only [DecisionTree.eval_node, hz0 w hw0, Bool.cond_false] using hsol z hz1 hz0
+        exact ⟨ms, C, blackPebbleGame_mTr_mono (by omega) htr, hsub, hmem⟩
+      · have hdisj0 : Disjoint S₁ (insert w S₀) := Finset.disjoint_insert_right.2 ⟨hw1, hdisj⟩
         obtain ⟨ms₀, C₀, htr₀, hsub₀, v, hvC₀, hv⟩ :=
-          exists_mTr_of_solves_pebblingSearch t₀ S₁ (insert w S₀) hdisj0
-            (fun z hz1 hz0 => by
-              have hzw : z w = false := hz0 w (Finset.mem_insert_self w S₀)
-              have h := hsol z hz1 (fun u hu => hz0 u (Finset.mem_insert_of_mem hu))
-              simpa only [DecisionTree.eval_node, hzw, Bool.cond_false] using h)
+          exists_mTr_of_solves_pebblingSearch t₀ S₁ (insert w S₀) hdisj0 fun z hz1 hz0 => by
+            have hzw : z w = false := hz0 w (Finset.mem_insert_self w S₀)
+            simpa only [DecisionTree.eval_node, hzw, Bool.cond_false] using
+              hsol z hz1 fun u hu => hz0 u (Finset.mem_insert_of_mem hu)
         have hle₀ : S₁.card + t₀.depth + 1 ≤ S₁.card + (DecisionTree.node w t₀ t₁).depth + 1 := by
-          simp only [DecisionTree.depth_node]
           omega
         have htr₀' := blackPebbleGame_mTr_mono hle₀ htr₀
         rcases hv with hvw0 | rfl
@@ -176,21 +175,18 @@ private theorem exists_mTr_of_solves_pebblingSearch {V : Type*} [DecidableEq V]
             obtain ⟨ms_clean, htr_clean⟩ :=
               exists_blackPebbleGame_mTr_sdiff (G := G) hC₀_card (C₀ \ insert v S₁)
             rw [Finset.sdiff_sdiff_eq_self hsub_w] at htr_clean
-            have hdisj1 : Disjoint (insert v S₁) S₀ :=
-              Finset.disjoint_insert_left.2 ⟨hw0, hdisj⟩
+            have hdisj1 : Disjoint (insert v S₁) S₀ := Finset.disjoint_insert_left.2 ⟨hw0, hdisj⟩
             obtain ⟨ms₁, C₁, htr₁, hsub₁, hmem₁⟩ :=
-              exists_mTr_of_solves_pebblingSearch t₁ (insert v S₁) S₀ hdisj1
-                (fun z hz1 hz0 => by
-                  have hzv : z v = true := hz1 v (Finset.mem_insert_self v S₁)
-                  have h := hsol z (fun u hu => hz1 u (Finset.mem_insert_of_mem hu)) hz0
-                  simpa only [DecisionTree.eval_node, hzv, Bool.cond_true] using h)
+              exists_mTr_of_solves_pebblingSearch t₁ (insert v S₁) S₀ hdisj1 fun z hz1 hz0 => by
+                have hzv : z v = true := hz1 v (Finset.mem_insert_self v S₁)
+                simpa only [DecisionTree.eval_node, hzv, Bool.cond_true] using
+                  hsol z (fun u hu => hz1 u (Finset.mem_insert_of_mem hu)) hz0
             have hle₁ : (insert v S₁).card + t₁.depth + 1 ≤
                 S₁.card + (DecisionTree.node v t₀ t₁).depth + 1 := by
-              rw [Finset.card_insert_of_notMem hw1, DecisionTree.depth_node]
+              rw [Finset.card_insert_of_notMem hw1]
               omega
-            have htr₁' := blackPebbleGame_mTr_mono hle₁ htr₁
             exact ⟨ms₀ ++ ms_clean ++ ms₁, C₁,
-              LTS.MTr.comp _ (LTS.MTr.comp _ htr₀' htr_clean) htr₁',
+              LTS.MTr.comp _ (LTS.MTr.comp _ htr₀' htr_clean) (blackPebbleGame_mTr_mono hle₁ htr₁),
               (Finset.subset_insert v S₁).trans hsub₁, hmem₁⟩
           · exact ⟨ms₀, C₀, htr₀', hsub₀, v, hvC₀, Or.inl hvS₀⟩
         · exact ⟨ms₀, C₀, htr₀', hsub₀, v, hvC₀, Or.inr rfl⟩

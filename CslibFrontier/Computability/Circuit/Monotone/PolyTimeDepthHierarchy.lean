@@ -10,16 +10,11 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.DepthHierarchy
 public import CslibFrontier.Computability.Complexity.Classes.P.Slices
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -150,96 +145,114 @@ private theorem getElem?_getD_eq_getD (w : List Bool) (i : ℕ) :
     (w[i]?).getD false = w.getD i false :=
   rfl
 
+private theorem pyramidInitLevel_spec (h b : ℕ) (w : List Bool)
+    (j : ℕ) (hj : 0 + j ≤ h) (a : BitString b) :
+    ((pyramidInitLevel h (2 ^ b) w)[j * 2 ^ b + (BitString.equivFin b a).val]?).getD false =
+      pyramidReachable h b (ofList (pyramidInputSize h b) w ∘ pyramidInputEquiv h b) 0 j hj a := by
+  have ha_lt : (BitString.equivFin b a).val < 2 ^ b := (BitString.equivFin b a).isLt
+  have hp_lt : j * 2 ^ b + (BitString.equivFin b a).val < (h + 1) * 2 ^ b := by
+    have h1 : j * 2 ^ b + 2 ^ b ≤ (h + 1) * 2 ^ b := by
+      rw [← Nat.succ_mul]
+      exact Nat.mul_le_mul_right (2 ^ b) (by omega)
+    omega
+  have hdiv := mul_add_div_right (j := j) ha_lt
+  have hmod := mul_add_mod_right (j := j) ha_lt
+  have hidx : (h * (h + 1) / 2 + j) * (2 ^ b * (2 ^ b * 2 ^ b)) +
+        (BitString.equivFin b a).val =
+      (pyramidInputEquiv h b (.node ⟨0, j, hj⟩ (fun _ => false) (fun _ => false) a)).val := by
+    rw [val_pyramidInputEquiv_node]
+    simp only [pyramidVertexIndex, Nat.sub_zero, val_equivFin_false, zero_mul, zero_add,
+      eight_pow_eq_mul_mul]
+  simp only [pyramidInitLevel, List.getElem?_map, List.getElem?_range hp_lt, Option.map_some,
+    Option.getD_some, hdiv, hmod, pyramidReachable, Function.comp_apply, ofList,
+    getElem?_getD_eq_getD, hidx]
+
+private theorem pyramidNextEntry_idx (h b k j : ℕ) (hj : k + 1 + j ≤ h)
+    (a₁ a₂ a : BitString b) :
+    ((h - (k + 1)) * (h - (k + 1) + 1) / 2 + j) * (2 ^ b * (2 ^ b * 2 ^ b)) +
+      ((BitString.equivFin b a₁).val * 2 ^ b + (BitString.equivFin b a₂).val) * 2 ^ b +
+      (BitString.equivFin b a).val =
+    (pyramidInputEquiv h b (.node ⟨k + 1, j, hj⟩ a₁ a₂ a)).val := by
+  rw [val_pyramidInputEquiv_node]
+  simp only [pyramidVertexIndex, eight_pow_eq_mul_mul]
+  ring
+
+private theorem pyramidNextLevel_step_spec (h b : ℕ) (w : List Bool) (k : ℕ) (hk : k + 1 ≤ h)
+    (ih : ∀ (j : ℕ) (hj : k + j ≤ h) (a : BitString b),
+      (((pyramidNextLevel h (2 ^ b) w)^[k]
+        (0, pyramidInitLevel h (2 ^ b) w)).2[j * 2 ^ b + (BitString.equivFin b a).val]?).getD
+        false =
+        pyramidReachable h b (ofList (pyramidInputSize h b) w ∘ pyramidInputEquiv h b) k j hj a)
+    (j : ℕ) (hj : k + 1 + j ≤ h) (a : BitString b) :
+    (((pyramidNextLevel h (2 ^ b) w)^[k + 1]
+      (0, pyramidInitLevel h (2 ^ b) w)).2[j * 2 ^ b + (BitString.equivFin b a).val]?).getD
+      false =
+      pyramidReachable h b (ofList (pyramidInputSize h b) w ∘ pyramidInputEquiv h b)
+        (k + 1) j hj a := by
+  have hMpos : 0 < 2 ^ b := Nat.two_pow_pos b
+  have ha_lt : (BitString.equivFin b a).val < 2 ^ b := (BitString.equivFin b a).isLt
+  have hp_lt : j * 2 ^ b + (BitString.equivFin b a).val < (h - k) * 2 ^ b := by
+    have h1 : j * 2 ^ b + 2 ^ b ≤ (h - k) * 2 ^ b := by
+      rw [← Nat.succ_mul]
+      exact Nat.mul_le_mul_right (2 ^ b) (by omega)
+    omega
+  have hdiv := mul_add_div_right (j := j) ha_lt
+  have hmod := mul_add_mod_right (j := j) ha_lt
+  have hfst := fst_iterate_pyramidNextLevel h (2 ^ b) w k
+  rw [Function.iterate_succ_apply']
+  simp only [pyramidNextLevel, hfst, List.getElem?_map, List.getElem?_range hp_lt,
+    Option.map_some, Option.getD_some, hdiv, hmod]
+  rw [pyramidReachable, Bool.eq_iff_iff]
+  simp only [List.any_eq_true, List.mem_range, decide_eq_true_eq, Bool.and_eq_true]
+  constructor
+  · rintro ⟨q, hq_lt, ⟨h1, h2⟩, h3⟩
+    let a₁ : BitString b :=
+      (BitString.equivFin b).symm ⟨q / 2 ^ b, (Nat.div_lt_iff_lt_mul hMpos).2 hq_lt⟩
+    let a₂ : BitString b := (BitString.equivFin b).symm ⟨q % 2 ^ b, Nat.mod_lt q hMpos⟩
+    have ha₁ : (BitString.equivFin b a₁).val = q / 2 ^ b := by
+      simp only [a₁, Equiv.apply_symm_apply]
+    have ha₂ : (BitString.equivFin b a₂).val = q % 2 ^ b := by
+      simp only [a₂, Equiv.apply_symm_apply]
+    have hq_eq : q = (BitString.equivFin b a₁).val * 2 ^ b + (BitString.equivFin b a₂).val := by
+      rw [ha₁, ha₂, mul_comm]
+      exact (Nat.div_add_mod q (2 ^ b)).symm
+    refine ⟨a₁, a₂, ?_, ?_, ?_⟩
+    · rw [← ih j (by omega) a₁, ha₁]
+      exact h1
+    · rw [← ih (j + 1) (by omega) a₂, ha₂]
+      exact h2
+    · simp only [Function.comp_apply, ofList, ← getElem?_getD_eq_getD,
+        ← pyramidNextEntry_idx h b k j hj a₁ a₂ a, ← hq_eq]
+      exact h3
+  · rintro ⟨a₁, a₂, h₁, h₂, hnode⟩
+    set i₁ := (BitString.equivFin b a₁).val
+    set i₂ := (BitString.equivFin b a₂).val
+    have hi₁_lt : i₁ < 2 ^ b := (BitString.equivFin b a₁).isLt
+    have hi₂_lt : i₂ < 2 ^ b := (BitString.equivFin b a₂).isLt
+    let q := i₁ * 2 ^ b + i₂
+    have hq_lt : q < 2 ^ b * 2 ^ b := by
+      have h1 : i₁ * 2 ^ b + 2 ^ b ≤ 2 ^ b * 2 ^ b := by
+        rw [← Nat.succ_mul]
+        exact Nat.mul_le_mul_right (2 ^ b) (by omega)
+      omega
+    refine ⟨q, hq_lt, ⟨?_, ?_⟩, ?_⟩
+    · rw [mul_add_div_right (j := i₁) hi₂_lt, ih j (by omega) a₁]
+      exact h₁
+    · rw [mul_add_mod_right (j := i₁) hi₂_lt, ih (j + 1) (by omega) a₂]
+      exact h₂
+    · simp only [Function.comp_apply, ofList, ← getElem?_getD_eq_getD] at hnode
+      rwa [← pyramidNextEntry_idx h b k j hj a₁ a₂ a] at hnode
+
 private theorem iterate_pyramidNextLevel_spec (h b : ℕ) (w : List Bool) :
     ∀ (k : ℕ), k ≤ h →
       ∀ (j : ℕ) (hj : k + j ≤ h) (a : BitString b),
-        (((pyramidNextLevel h (2 ^ b) w)^[k] (0, pyramidInitLevel h (2 ^ b) w)).2[
-          j * 2 ^ b + (BitString.equivFin b a).val]?).getD false =
+        (((pyramidNextLevel h (2 ^ b) w)^[k]
+          (0, pyramidInitLevel h (2 ^ b) w)).2[j * 2 ^ b + (BitString.equivFin b a).val]?).getD
+          false =
           pyramidReachable h b (ofList (pyramidInputSize h b) w ∘ pyramidInputEquiv h b) k j hj a
-  | 0, _, j, hj, a => by
-    have ha_lt : (BitString.equivFin b a).val < 2 ^ b := (BitString.equivFin b a).isLt
-    have hp_lt : j * 2 ^ b + (BitString.equivFin b a).val < (h + 1) * 2 ^ b := by
-      have h1 : j * 2 ^ b + 2 ^ b ≤ (h + 1) * 2 ^ b := by
-        rw [← Nat.succ_mul]
-        exact Nat.mul_le_mul_right (2 ^ b) (by omega)
-      omega
-    have hdiv := mul_add_div_right (j := j) ha_lt
-    have hmod := mul_add_mod_right (j := j) ha_lt
-    have hidx : (h * (h + 1) / 2 + j) * (2 ^ b * (2 ^ b * 2 ^ b)) +
-          (BitString.equivFin b a).val =
-        (pyramidInputEquiv h b (.node ⟨0, j, hj⟩ (fun _ => false) (fun _ => false) a)).val := by
-      rw [val_pyramidInputEquiv_node]
-      simp only [pyramidVertexIndex, Nat.sub_zero, val_equivFin_false, zero_mul, zero_add,
-        eight_pow_eq_mul_mul]
-    simp only [Function.iterate_zero, id_eq, pyramidInitLevel, List.getElem?_map,
-      List.getElem?_range hp_lt, Option.map_some, Option.getD_some, hdiv, hmod,
-      pyramidReachable, Function.comp_apply, ofList, getElem?_getD_eq_getD, hidx]
-  | k + 1, hk, j, hj, a => by
-    have hMpos : 0 < 2 ^ b := Nat.two_pow_pos b
-    have ha_lt : (BitString.equivFin b a).val < 2 ^ b := (BitString.equivFin b a).isLt
-    have hp_lt : j * 2 ^ b + (BitString.equivFin b a).val < (h - k) * 2 ^ b := by
-      have h1 : j * 2 ^ b + 2 ^ b ≤ (h - k) * 2 ^ b := by
-        rw [← Nat.succ_mul]
-        exact Nat.mul_le_mul_right (2 ^ b) (by omega)
-      omega
-    have hdiv := mul_add_div_right (j := j) ha_lt
-    have hmod := mul_add_mod_right (j := j) ha_lt
-    have hfst := fst_iterate_pyramidNextLevel h (2 ^ b) w k
-    rw [Function.iterate_succ_apply']
-    simp only [pyramidNextLevel, hfst, List.getElem?_map, List.getElem?_range hp_lt,
-      Option.map_some, Option.getD_some, hdiv, hmod]
-    rw [pyramidReachable, Bool.eq_iff_iff]
-    simp only [List.any_eq_true, List.mem_range, decide_eq_true_eq, Bool.and_eq_true]
-    have ih := iterate_pyramidNextLevel_spec h b w k (by omega)
-    constructor
-    · rintro ⟨q, hq_lt, ⟨h1, h2⟩, h3⟩
-      have hq1_lt : q / 2 ^ b < 2 ^ b := (Nat.div_lt_iff_lt_mul hMpos).2 hq_lt
-      have hq2_lt : q % 2 ^ b < 2 ^ b := Nat.mod_lt q hMpos
-      let a₁ : BitString b := (BitString.equivFin b).symm ⟨q / 2 ^ b, hq1_lt⟩
-      let a₂ : BitString b := (BitString.equivFin b).symm ⟨q % 2 ^ b, hq2_lt⟩
-      have ha₁ : (BitString.equivFin b a₁).val = q / 2 ^ b := by
-        simp only [a₁, Equiv.apply_symm_apply]
-      have ha₂ : (BitString.equivFin b a₂).val = q % 2 ^ b := by
-        simp only [a₂, Equiv.apply_symm_apply]
-      have hq_eq : q = (BitString.equivFin b a₁).val * 2 ^ b + (BitString.equivFin b a₂).val := by
-        rw [ha₁, ha₂, mul_comm]
-        exact (Nat.div_add_mod q (2 ^ b)).symm
-      have hidx : ((h - (k + 1)) * (h - (k + 1) + 1) / 2 + j) * (2 ^ b * (2 ^ b * 2 ^ b)) +
-            q * 2 ^ b + (BitString.equivFin b a).val =
-          (pyramidInputEquiv h b (.node ⟨k + 1, j, hj⟩ a₁ a₂ a)).val := by
-        rw [val_pyramidInputEquiv_node, hq_eq]
-        simp only [pyramidVertexIndex, eight_pow_eq_mul_mul]
-        ring
-      refine ⟨a₁, a₂, ?_, ?_, ?_⟩
-      · rw [← ih j (by omega) a₁, ha₁]; exact h1
-      · rw [← ih (j + 1) (by omega) a₂, ha₂]; exact h2
-      · simp only [Function.comp_apply, ofList, ← getElem?_getD_eq_getD, ← hidx]
-        exact h3
-    · rintro ⟨a₁, a₂, h₁, h₂, hnode⟩
-      set i₁ := (BitString.equivFin b a₁).val
-      set i₂ := (BitString.equivFin b a₂).val
-      have hi₁_lt : i₁ < 2 ^ b := (BitString.equivFin b a₁).isLt
-      have hi₂_lt : i₂ < 2 ^ b := (BitString.equivFin b a₂).isLt
-      let q := i₁ * 2 ^ b + i₂
-      have hq_lt : q < 2 ^ b * 2 ^ b := by
-        have h1 : i₁ * 2 ^ b + 2 ^ b ≤ 2 ^ b * 2 ^ b := by
-          rw [← Nat.succ_mul]
-          exact Nat.mul_le_mul_right (2 ^ b) (by omega)
-        omega
-      have hqdiv : q / 2 ^ b = i₁ := mul_add_div_right (j := i₁) hi₂_lt
-      have hqmod : q % 2 ^ b = i₂ := mul_add_mod_right (j := i₁) hi₂_lt
-      have hidx : ((h - (k + 1)) * (h - (k + 1) + 1) / 2 + j) * (2 ^ b * (2 ^ b * 2 ^ b)) +
-            q * 2 ^ b + (BitString.equivFin b a).val =
-          (pyramidInputEquiv h b (.node ⟨k + 1, j, hj⟩ a₁ a₂ a)).val := by
-        rw [val_pyramidInputEquiv_node]
-        simp only [pyramidVertexIndex, eight_pow_eq_mul_mul, q, i₁, i₂]
-        ring
-      refine ⟨q, hq_lt, ⟨?_, ?_⟩, ?_⟩
-      · rw [hqdiv, ih j (by omega) a₁]; exact h₁
-      · rw [hqmod, ih (j + 1) (by omega) a₂]; exact h₂
-      · simp only [Function.comp_apply, ofList, ← getElem?_getD_eq_getD] at hnode
-        rw [hidx]
-        exact hnode
+  | 0, _, j, hj, a => pyramidInitLevel_spec h b w j hj a
+  | k + 1, hk, j, hj, a =>
+    pyramidNextLevel_step_spec h b w k hk (iterate_pyramidNextLevel_spec h b w k (by omega)) j hj a
 
 private theorem pyramidListEval_eq_pyramidPebbleFn (h b : ℕ) (w : List Bool) :
     pyramidListEval h (2 ^ b) w =
@@ -278,60 +291,27 @@ private theorem pyramidListEval_eq_pyramidPebbleFn (h b : ℕ) (w : List Bool) :
 
 /-! ## Polynomial-time certificates for `pyramidListEval` and scheduled pyramid languages -/
 
-private theorem computableInPolyTime_boolAnd' {α : Type} {input : α ↪ List Bool}
-    {f g : α → Bool}
-    (hf : ComputableInPolyTime f input encBool)
-    (hg : ComputableInPolyTime g input encBool) :
-    ComputableInPolyTime (fun a => f a && g a) input encBool :=
-  (ComputableInPolyTime.of_finite (fun p : Bool × Bool => p.1 && p.2)).comp (hf.prod hg)
+private abbrev encEvalArgs : ((ℕ × ℕ) × List Bool) ↪ List Bool :=
+  encProd (encProd encUnary encUnary) encBits
 
+private abbrev encLayerState : (ℕ × List Bool) ↪ List Bool :=
+  encProd encUnary encBits
+
+@[fun_prop]
 private theorem computableInPolyTime_pyramidVertexCount {α : Type} {input : α ↪ List Bool}
     {hFn : α → ℕ} (hh : ComputableInPolyTime hFn input encUnary) :
     ComputableInPolyTime (fun a => pyramidVertexCount (hFn a)) input encUnary := by
   unfold pyramidVertexCount
-  exact ComputableInPolyTime.unary_div'
-    (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_add' hh (.const 1))
-      (ComputableInPolyTime.unary_add' hh (.const 2)))
-    (.const 2)
+  polytime
 
 private theorem computableInPolyTime_pyramidInitLevel :
     ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => (0, pyramidInitLevel p.1.1 p.1.2 p.2))
-      (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits) := by
-  have hh : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.1.1)
-      (encPair (encPair encUnary encUnary) encBits) encUnary :=
-    (ComputableInPolyTime.fst encUnary encUnary).comp (ComputableInPolyTime.fst _ _)
-  have hM : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.1.2)
-      (encPair (encPair encUnary encUnary) encBits) encUnary :=
-    (ComputableInPolyTime.snd encUnary encUnary).comp (ComputableInPolyTime.fst _ _)
-  have hw : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => p.2)
-      (encPair (encPair encUnary encUnary) encBits) encBits :=
-    ComputableInPolyTime.snd _ _
+      encEvalArgs encLayerState := by
   refine (ComputableInPolyTime.const 0).prod ?_
   unfold pyramidInitLevel
-  refine ComputableInPolyTime.mapToBitsWithInput
-    (ComputableInPolyTime.range.comp
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_add' hh (.const 1)) hM)) ?_
-  have hp1 : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List Bool) × ℕ => q.1)
-      (encPair (encPair (encPair encUnary encUnary) encBits) encUnary)
-      (encPair (encPair encUnary encUnary) encBits) := ComputableInPolyTime.fst _ _
-  have hq_h := hh.comp hp1
-  have hq_M := hM.comp hp1
-  have hq_w := hw.comp hp1
-  have hq_p : ComputableInPolyTime (fun q : ((ℕ × ℕ) × List Bool) × ℕ => q.2)
-      (encPair (encPair (encPair encUnary encUnary) encBits) encUnary) encUnary :=
-    ComputableInPolyTime.snd _ _
-  have hbase := ComputableInPolyTime.unary_div'
-    (ComputableInPolyTime.unary_mul' hq_h (ComputableInPolyTime.unary_add' hq_h (.const 1)))
-    (.const 2)
-  have hM3 := ComputableInPolyTime.unary_mul' hq_M (ComputableInPolyTime.unary_mul' hq_M hq_M)
-  have hidx := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul'
-      (ComputableInPolyTime.unary_add' hbase (ComputableInPolyTime.unary_div' hq_p hq_M)) hM3)
-    (ComputableInPolyTime.unary_mod' hq_p hq_M)
-  exact ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.bitsGetElem? hq_w hidx) (.const false)
+  refine ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_
+  exact ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false)
 
 private theorem computableInPolyTime_pyramidNextEntry :
     ComputableInPolyTime
@@ -351,178 +331,67 @@ private theorem computableInPolyTime_pyramidNextEntry :
         let M3 := M * (M * M)
         ((cur[j * M + a₁]?).getD false && (cur[(j + 1) * M + a₂]?).getD false) &&
           (w[(base + j) * M3 + q * M + a]?).getD false)
-      (encPair
-        (encPair
-          (encPair (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits))
-          encUnary)
-        encUnary)
+      (encProd (encProd (encProd encEvalArgs encLayerState) encUnary) encUnary)
       encBool := by
-  have hr1 := ComputableInPolyTime.fst
-    (encPair
-      (encPair (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits))
-      encUnary)
-    encUnary
-  have hs1 := (ComputableInPolyTime.fst
-    (encPair (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits))
-    encUnary).comp hr1
-  have hq1 := (ComputableInPolyTime.fst
-    (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits)).comp hs1
-  have hq2 := (ComputableInPolyTime.snd
-    (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits)).comp hs1
-  have h_h := ((ComputableInPolyTime.fst encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits)).comp hq1
-  have h_M := ((ComputableInPolyTime.snd encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits)).comp hq1
-  have h_w := (ComputableInPolyTime.snd (encPair encUnary encUnary) encBits).comp hq1
-  have h_k := (ComputableInPolyTime.fst encUnary encBits).comp hq2
-  have h_cur := (ComputableInPolyTime.snd encUnary encBits).comp hq2
-  have h_p := (ComputableInPolyTime.snd
-    (encPair (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits))
-    encUnary).comp hr1
-  have h_q := ComputableInPolyTime.snd
-    (encPair
-      (encPair (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits))
-      encUnary)
-    encUnary
-  have h_j := ComputableInPolyTime.unary_div' h_p h_M
-  have h_a := ComputableInPolyTime.unary_mod' h_p h_M
-  have h_a1 := ComputableInPolyTime.unary_div' h_q h_M
-  have h_a2 := ComputableInPolyTime.unary_mod' h_q h_M
-  have h_cur1 := ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.bitsGetElem? h_cur
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' h_j h_M) h_a1))
-    (.const false)
-  have h_cur2 := ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.bitsGetElem? h_cur
-      (ComputableInPolyTime.unary_add'
-        (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_add' h_j (.const 1)) h_M)
-        h_a2))
-    (.const false)
-  have h_rem := ComputableInPolyTime.unary_sub' h_h
-    (ComputableInPolyTime.unary_add' h_k (.const 1))
-  have h_base := ComputableInPolyTime.unary_div'
-    (ComputableInPolyTime.unary_mul' h_rem (ComputableInPolyTime.unary_add' h_rem (.const 1)))
-    (.const 2)
-  have h_M3 := ComputableInPolyTime.unary_mul' h_M (ComputableInPolyTime.unary_mul' h_M h_M)
-  have h_widx := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_add' h_base h_j) h_M3)
-      (ComputableInPolyTime.unary_mul' h_q h_M))
-    h_a
-  have h_wbit := ComputableInPolyTime.optionGetDWithInput
-    (ComputableInPolyTime.bitsGetElem? h_w h_widx) (.const false)
-  exact computableInPolyTime_boolAnd' (computableInPolyTime_boolAnd' h_cur1 h_cur2) h_wbit
+  refine ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.bool_and'
+      (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
+      (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false)))
+    (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
 
 private theorem computableInPolyTime_pyramidNextLevel :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × List Bool) × (ℕ × List Bool) =>
         pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encPair (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits))
-      (encPair encUnary encBits) := by
-  have hq1 := ComputableInPolyTime.fst
-    (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits)
-  have hq2 := ComputableInPolyTime.snd
-    (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits)
-  have hs_h := ((ComputableInPolyTime.fst encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits)).comp hq1
-  have hs_M := ((ComputableInPolyTime.snd encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits)).comp hq1
-  have hs_k := (ComputableInPolyTime.fst encUnary encBits).comp hq2
+      (encProd encEvalArgs encLayerState) encLayerState := by
   unfold pyramidNextLevel
-  refine (ComputableInPolyTime.unary_add' hs_k (.const 1)).prod ?_
-  refine ComputableInPolyTime.mapToBitsWithInput
-    (ComputableInPolyTime.range.comp
-      (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_sub' hs_h hs_k) hs_M)) ?_
-  have hp_M := hs_M.comp (ComputableInPolyTime.fst
-    (encPair (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits)) encUnary)
-  have hlistQ := ComputableInPolyTime.range.comp (ComputableInPolyTime.unary_mul' hp_M hp_M)
+  refine (by polytime : ComputableInPolyTime
+    (fun q : ((ℕ × ℕ) × List Bool) × (ℕ × List Bool) => q.2.1 + 1)
+    (encProd encEvalArgs encLayerState) encUnary).prod ?_
+  refine ComputableInPolyTime.mapToBitsWithInput (by polytime) ?_
   exact ComputableInPolyTime.anyWithEncoding (encA := encUnary) (encL := encList encUnary)
-    computableInPolyTime_pyramidNextEntry .id' hlistQ
+    computableInPolyTime_pyramidNextEntry .id' (by polytime)
 
 private theorem computableInPolyTime_pyramidListEval :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => pyramidListEval p.1.1 p.1.2 p.2)
-      (encPair (encPair encUnary encUnary) encBits) encBool := by
-  have hh := (ComputableInPolyTime.fst encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits)
-  have hM := (ComputableInPolyTime.snd encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encPair encUnary encUnary) encBits)
-  have hw := ComputableInPolyTime.snd (encPair encUnary encUnary) encBits
+      encEvalArgs encBool := by
   have hiter : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool =>
         (pyramidNextLevel p.1.1 p.1.2 p.2)^[p.1.1] (0, pyramidInitLevel p.1.1 p.1.2 p.2))
-      (encPair (encPair encUnary encUnary) encBits) (encPair encUnary encBits) := by
+      encEvalArgs encLayerState := by
     refine ComputableInPolyTime.iterateWith
-      (encIn := encPair (encPair encUnary encUnary) encBits)
-      (encPar := encPair (encPair encUnary encUnary) encBits)
-      (encState := encPair encUnary encBits)
-      (par := id)
-      (count := fun p => p.1.1)
+      (encIn := encEvalArgs) (encPar := encEvalArgs) (encState := encLayerState)
+      (par := id) (count := fun p => p.1.1)
       (init := fun p => (0, pyramidInitLevel p.1.1 p.1.2 p.2))
       (step := fun p st => pyramidNextLevel p.1.1 p.1.2 p.2 st)
-      .id' hh computableInPolyTime_pyramidInitLevel computableInPolyTime_pyramidNextLevel
+      .id' (by polytime) computableInPolyTime_pyramidInitLevel computableInPolyTime_pyramidNextLevel
       (bound := fun p => 2 * p.1.1 + 1 + (p.1.1 + 1) * p.1.2) ?_ ?_
     · have hbd : ComputableInPolyTime
           (fun p : (ℕ × ℕ) × List Bool => 2 * p.1.1 + 1 + (p.1.1 + 1) * p.1.2)
-          (encPair (encPair encUnary encUnary) encBits) encUnary :=
-        ComputableInPolyTime.unary_add'
-          (ComputableInPolyTime.unary_add'
-            (ComputableInPolyTime.unary_mul' (.const 2) hh) (.const 1))
-          (ComputableInPolyTime.unary_mul' (ComputableInPolyTime.unary_add' hh (.const 1)) hM)
+          encEvalArgs encUnary := by polytime
       simpa only [encUnary_apply, List.length_replicate] using hbd.polyBounded_length
     · intro p r hr
-      simp only [length_encPair, encUnary_apply, encBits_apply, List.length_replicate, id_eq,
-        fst_iterate_pyramidNextLevel, length_snd_iterate_pyramidNextLevel]
+      simp only [encLayerState, length_encProd, encUnary_apply, encBits_apply,
+        List.length_replicate, id_eq, fst_iterate_pyramidNextLevel,
+        length_snd_iterate_pyramidNextLevel]
       have hsub : (p.1.1 + 1 - r) * p.1.2 ≤ (p.1.1 + 1) * p.1.2 :=
         Nat.mul_le_mul_right p.1.2 (Nat.sub_le _ _)
       omega
-  have htop := (ComputableInPolyTime.snd encUnary encBits).comp hiter
-  have hrangeM : ComputableInPolyTime (fun p : (ℕ × ℕ) × List Bool => List.range p.1.2)
-      (encPair (encPair encUnary encUnary) encBits) (encList encUnary) :=
-    ComputableInPolyTime.range.comp hM
   dsimp only [pyramidListEval]
   refine ComputableInPolyTime.anyWithEncoding (encA := encUnary) (encL := encList encUnary)
     (test := fun q : ((ℕ × ℕ) × List Bool) × ℕ =>
       (((pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2)^[q.1.1.1]
         (0, pyramidInitLevel q.1.1.1 q.1.1.2 q.1.2)).2[q.2]?).getD false &&
         (q.1.2[pyramidVertexCount q.1.1.1 * (q.1.1.2 * (q.1.1.2 * q.1.1.2)) + q.2]?).getD false)
-    ?_ .id' hrangeM
-  have hf1 := ComputableInPolyTime.fst (encPair (encPair encUnary encUnary) encBits) encUnary
-  have hf_h := hh.comp hf1
-  have hf_M := hM.comp hf1
-  have hf_w := hw.comp hf1
-  have hf_top := htop.comp hf1
-  have hf_a := ComputableInPolyTime.snd (encPair (encPair encUnary encUnary) encBits) encUnary
-  have hf_v := computableInPolyTime_pyramidVertexCount hf_h
-  have hf_M3 := ComputableInPolyTime.unary_mul' hf_M (ComputableInPolyTime.unary_mul' hf_M hf_M)
-  have hf_sink := ComputableInPolyTime.unary_add'
-    (ComputableInPolyTime.unary_mul' hf_v hf_M3) hf_a
-  exact computableInPolyTime_boolAnd'
-    (ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.bitsGetElem? hf_top hf_a) (.const false))
-    (ComputableInPolyTime.optionGetDWithInput
-      (ComputableInPolyTime.bitsGetElem? hf_w hf_sink) (.const false))
-
-private theorem computableInPolyTime_unary_pow_const (k : ℕ) :
-    ComputableInPolyTime (fun x : ℕ => x ^ k) encUnary encUnary := by
-  induction k with
-  | zero =>
-    simpa only [pow_zero] using
-      (ComputableInPolyTime.const (encIn := encUnary) (encOut := encUnary) 1)
-  | succ k ih =>
-    simpa only [pow_succ] using ComputableInPolyTime.unary_mul' ih .id'
-
-private theorem computableInPolyTime_binary_eq' {α : Type} {input : α ↪ List Bool}
-    {left right : α → ℕ}
-    (hleft : ComputableInPolyTime left input encNat)
-    (hright : ComputableInPolyTime right input encNat) :
-    ComputableInPolyTime (fun a => decide (left a = right a)) input encBool := by
-  have hle1 := ComputableInPolyTime.binary_le' hleft hright
-  have hle2 := ComputableInPolyTime.binary_le' hright hleft
-  convert computableInPolyTime_boolAnd' hle1 hle2 using 1
-  funext a
-  rw [Bool.eq_iff_iff]
-  simp only [Bool.and_eq_true, decide_eq_true_eq]
-  omega
+    ?_ .id' (by polytime)
+  have htop : ComputableInPolyTime
+      (fun q : ((ℕ × ℕ) × List Bool) × ℕ =>
+        ((pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2)^[q.1.1.1]
+          (0, pyramidInitLevel q.1.1.1 q.1.1.2 q.1.2)).2)
+      (encProd encEvalArgs encUnary) encBits := by polytime
+  exact ComputableInPolyTime.bool_and'
+    (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
+    (ComputableInPolyTime.optionGetDWithInput (by polytime) (.const false))
 
 private theorem computableInPolyTime_pyramidInputSize_binary {α : Type} {input : α ↪ List Bool}
     {hFn bFn : α → ℕ}
@@ -555,25 +424,18 @@ private theorem computableInPolyTime_pyramidScheduleDecider
         decide (pyramidInputSize (hFn r₀) (bFn r₀) = w.length) &&
           pyramidListEval (hFn r₀) (min w.length (2 ^ bFn r₀)) w)
       encBits encBool := by
-  have hlen := ComputableInPolyTime.length_bits
   have hpred : ComputableInPolyTime
       (fun p : List Bool × ℕ => decide (pyramidInputSize (hFn p.2) (bFn p.2) = p.1.length))
-      (encPair encBits encUnary) encBool := by
-    have hL := computableInPolyTime_pyramidInputSize_binary
-      (hh_r.comp (ComputableInPolyTime.snd encBits encUnary))
-      (hb_r.comp (ComputableInPolyTime.snd encBits encUnary))
-    have hN := ComputableInPolyTime.unary_to_binary.comp
-      (hlen.comp (ComputableInPolyTime.fst encBits encUnary))
-    exact computableInPolyTime_binary_eq' hL hN
+      (encProd encBits encUnary) encBool :=
+    ComputableInPolyTime.decide_eq'
+      (computableInPolyTime_pyramidInputSize_binary (by polytime) (by polytime))
+      (ComputableInPolyTime.unary_to_binary.comp (by polytime))
   have hr0 := ComputableInPolyTime.findGreatest
     (predicate := fun w r => pyramidInputSize (hFn r) (bFn r) = w.length) hbound hpred
-  have hmatch := hpred.comp ((ComputableInPolyTime.id' (encIn := encBits)).prod hr0)
-  have hh_w := hh_r.comp hr0
-  have hM_w := ComputableInPolyTime.binary_min_unary' hlen
+  have hM_w := ComputableInPolyTime.binary_min_unary' ComputableInPolyTime.length_bits
     (ComputableInPolyTime.binary_two_pow.comp (hb_r.comp hr0))
-  exact computableInPolyTime_boolAnd' hmatch
-    (computableInPolyTime_pyramidListEval.comp
-      ((hh_w.prod hM_w).prod (ComputableInPolyTime.id' (encIn := encBits))))
+  have heval := computableInPolyTime_pyramidListEval
+  polytime
 
 open Classical in
 private theorem pyramidScheduleLang_mem_P
@@ -639,15 +501,12 @@ theorem monotoneHierarchyLang_mem_P (i : ℕ) :
     (monotoneHierarchyLang i : Set (List Bool)) ∈ P encBits := by
   have hh_r : ComputableInPolyTime (fun r : ℕ => hierHeight i r) encUnary encUnary := by
     unfold hierHeight
-    exact (computableInPolyTime_unary_pow_const i).comp
+    exact (ComputableInPolyTime.unary_pow i).comp
       (ComputableInPolyTime.unary_add' .id' (.const 1))
   have hb_r : ComputableInPolyTime (fun r : ℕ => hierBits i r) encUnary encUnary := by
     unfold hierBits
-    exact ComputableInPolyTime.unary_add'
-      (ComputableInPolyTime.unary_add' .id' (.const 1))
-      (ComputableInPolyTime.unary_mul' (.const 2048)
-        ((ComputableInPolyTime.unary_clog_const 2).comp
-          (computableInPolyTime_pyramidVertexCount hh_r)))
+    have hclog := ComputableInPolyTime.unary_clog_const 2
+    polytime
   refine pyramidScheduleLang_mem_P (hFn := hierHeight i) (bFn := hierBits i)
     (boundFn := Nat.log 2) (hierInputLen_strictMono i) le_log_of_hierInputLen_eq hh_r hb_r
     (ComputableInPolyTime.unary_log_two.comp ComputableInPolyTime.length_bits) fun w => ?_
