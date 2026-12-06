@@ -410,21 +410,6 @@ theorem roAdvantage_roKeySearchDistinguisher
   have h1 : (Fintype.card T : ℝ)⁻¹ ≤ 1 := inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos)
   linarith
 
-private theorem not_indistinguishableWithin_of_lt
-    {Adversary : Type} {Resource : Type*}
-    {game1 game2 : Adversary → Game}
-    {Within : ℕ → Resource → Adversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {adv : Adversary} {c : ℝ}
-    (hadv : (Game.advantage (game1 adv) (game2 adv) : ℝ) = c)
-    (hadm : ∃ n r, Within n r adv ∧ (ε n r : ℝ) < c) :
-    ¬ Game.IndistinguishableWithin (fun A _ => game1 A) (fun A _ => game2 A) Within ε := by
-  rcases hadm with ⟨n, r, hw, hlt⟩
-  intro h
-  have hbound : (Game.advantage (game1 adv) (game2 adv) : ℝ) ≤ (ε n r : ℝ) :=
-    NNReal.coe_le_coe.mpr (h n r adv hw)
-  rw [hadv] at hbound
-  exact not_lt_of_ge hbound hlt
-
 /-- Concrete refutation over arbitrary `{Within}` via `roKeySearchDistinguisher`: any error bound
 strictly below `(keys.length / |Key|) * (1 - |T|⁻¹)^keys.length` fails
 `Game.IndistinguishableWithin`. -/
@@ -441,8 +426,10 @@ theorem not_roPrependKey_indistinguishableWithin_of_keySearch
     ¬ Game.IndistinguishableWithin
         (fun A _ => ProbComp.eval (roRealExperiment (prependKey encode) A))
         (fun A _ => ProbComp.eval (roIdealExperiment A))
-        Within ε :=
-  not_indistinguishableWithin_of_lt (roAdvantage_roKeySearchDistinguisher x₀ hencode hnd) hadm
+        Within ε := by
+  have ⟨n, r, hw, hlt⟩ := hadm
+  rw [← roAdvantage_roKeySearchDistinguisher (T := T) x₀ hencode hnd, NNReal.coe_lt_coe] at hlt
+  exact Game.IndistinguishableWithin.not_of_lt n r _ hw hlt
 
 /-- `0`-RO-query collision distinguisher probing `F(x₀)` and `F(x₁)`. -/
 @[expose] def roCollapseDistinguisher {X Y M T : Type} [DecidableEq Y] (x₀ x₁ : X) :
@@ -576,8 +563,9 @@ theorem not_roPrependKey_indistinguishableWithin_of_collapse
     ¬ Game.IndistinguishableWithin
         (fun A _ => ProbComp.eval (roRealExperiment (prependKey encode) A))
         (fun A _ => ProbComp.eval (roIdealExperiment A))
-        Within ε :=
-  not_indistinguishableWithin_of_lt (roAdvantage_roCollapseDistinguisher (encode := encode) hne)
-    hadm
+        Within ε := by
+  have ⟨n, r, hw, hlt⟩ := hadm
+  rw [← roAdvantage_roCollapseDistinguisher (encode := encode) hne, NNReal.coe_lt_coe] at hlt
+  exact Game.IndistinguishableWithin.not_of_lt n r _ hw hlt
 
 end Cslib.Crypto.PRF
