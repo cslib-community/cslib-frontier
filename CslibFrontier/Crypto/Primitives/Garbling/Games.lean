@@ -47,8 +47,8 @@ indistinguishability and simulation notions are in
 * `Cslib.Crypto.Garbling.PrvIndAdversary`, `Cslib.Crypto.Garbling.prvIndExperiment`,
   `Cslib.Crypto.Garbling.prvIndAdvantage`: the game `PrvInd` and its advantage.
 * `Cslib.Crypto.Garbling.PrvSimAdversary`, `Cslib.Crypto.Garbling.PrvSimulator`,
-  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimAdvantage`: the game
-  `PrvSim`.
+  `Cslib.Crypto.Garbling.prvSimExperiment`, `Cslib.Crypto.Garbling.prvSimGame`,
+  `Cslib.Crypto.Garbling.prvSimAdvantage`: the game `PrvSim`.
 * `Cslib.Crypto.Garbling.obvIndExperiment`, `Cslib.Crypto.Garbling.obvIndAdvantage`,
   `Cslib.Crypto.Garbling.obvSimExperiment`, `Cslib.Crypto.Garbling.obvSimAdvantage`: the games
   `ObvInd` and `ObvSim`.
@@ -171,6 +171,12 @@ noncomputable def prvSimExperiment (G : Scheme Fn) (Φ : SideInfo Fn Λ) (k : �
     B.guess st (some view)
   else
     B.guess st none
+
+/-- Concrete `prv.sim` distinguishing game (`b = false` simulated, `b = true` real) for a
+garbling scheme `G`, side information `Φ`, and simulator `S`. -/
+noncomputable def prvSimGame (G : Scheme Fn) (Φ : SideInfo Fn Λ) (S : ℕ → PrvSimulator Λ)
+    (b : Bool) (B : PrvSimAdversary Fn σ) (n : ℕ) : Game :=
+  ProbComp.eval (prvSimExperiment G Φ n (S n) B b)
 
 /-- The `prv.sim` advantage of an adversary against a simulator: the distinguishing advantage
 between the two experiments of `PrvSim`. -/

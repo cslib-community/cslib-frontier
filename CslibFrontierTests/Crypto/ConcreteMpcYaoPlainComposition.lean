@@ -8,8 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Protocols.MPC.Yao.PlainComposition.Concrete
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 
 /-!
 # Concrete tests for Plain-model Yao composition transfers and leakage witnesses
@@ -296,13 +294,13 @@ private theorem yao_faithfulOT_garbler_composed_concrete (x₀ x₁ : Bool) :
       (fun n (_ : Unit) _ => 0 < n ∧ True) (fun _ _ => 0) :=
   ⟨faithfulOTGarblerSim,
    composedProtocol_garbler_indistinguishableWithin_of_transfer rfl leakyAndGarbling_correct
-     andParams (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld) faithfulOTGarblerSim
-     (andInput x₀ x₁) (fun _ (_ : Unit) _ => True) (fun _ (_ : Unit) _ => True)
-     (fun _ r => r) (fun _ _ => 0)
-     (fun n _ r_coins D_OT _ _ =>
-       le_of_eq (faithfulOT_garbler_perfect (transferQueries n andParams (andInput x₀ x₁) r_coins) n
-         (D_OT n)))
-     (fun _ _ _ _ _ _ => trivial)⟩
+     (fun _ => andParams) (fun _ => faithfulOneBitOTProtocol) (fun _ => noOracleWorld)
+     faithfulOTGarblerSim (fun _ => andInput x₀ x₁) (fun _ (_ : Unit) _ => True)
+     (fun _ (_ : Unit) _ => True) (fun _ r => r) (fun _ _ => 0)
+     (fun n _ r_coins D_OT _ _ _ =>
+       le_of_eq (faithfulOT_garbler_perfect
+         (transferQueries n andParams (andInput x₀ x₁) r_coins) n (D_OT n)))
+     (fun _ _ _ _ _ _ _ => trivial)⟩
 
 private theorem yao_transparentOT_and_leakyGarbling_broken (n : ℕ) :
     leakyAndGarbling.Correct ∧
