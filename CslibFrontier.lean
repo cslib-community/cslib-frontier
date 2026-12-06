@@ -3030,6 +3030,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.AltFormula.TopDown
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Bit
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Guessing
 public import CslibFrontier.Crypto.Computational.MLDSA.SharedSecretExpansion
+public import CslibFrontier.Foundations.Analysis.CompressedSensing.NullSpaceAndCoherence
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.CauchyBinet
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.TwoCases.Basic
 public import CslibFrontier.Computability.GenericRAM.Native.SubsetPairFold
