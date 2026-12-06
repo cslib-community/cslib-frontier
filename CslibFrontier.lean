@@ -9749,6 +9749,7 @@ public import CslibFrontier.Computability.PropertyTesting.DenseGraph.TriangleFre
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 public import CslibFrontier.Crypto.Protocols.Threshold.AccessStructureSignature
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.WindowedInit
+public import CslibFrontier.Computability.DecisionTree.CompositionLowerBound
 public import CslibFrontier.Computability.Circuit.Formula.Split
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Corrupted
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.OptimalMSF.Driver
