@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
 public import CslibFrontier.Foundations.FieldTheory.Finite.Coordinates
+public import Mathlib.GroupTheory.OrderOfElement
 import CslibFrontier.Foundations.Data.List.Lookup
 
 /-!
@@ -22,6 +23,7 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 * `Cslib.BinaryField.powerMulTable`: the power-basis multiplication table for a supplied modulus.
 * `Cslib.BinaryField.fieldTable`: the multiplication table in degree `w`.
 * `Cslib.BinaryField.powerWord`: coordinate powering by repeated multiplication against a table.
+* `Cslib.BinaryField.exactOrder`: test a proposed positive multiplicative order from coordinates.
 
 ## Main results
 
@@ -30,6 +32,8 @@ table of the power basis, shared by hardness encodings and the powering small-bi
 * `Cslib.BinaryField.isMulTable_fieldTable`: correctness of the table for every nonzero degree.
 * `Cslib.BinaryField.fieldOfBits_powerWord`: coordinate powering evaluates to exponentiation in
   `BinaryField w`.
+* `Cslib.BinaryField.exactOrder_iff`: correctness of the order test for a supplied multiplication
+  table in a basis whose first coordinate represents one.
 -/
 
 @[expose] public section
@@ -137,14 +141,51 @@ theorem fieldOfBits_one (hw : w ≠ 0) : fieldOfBits (BinaryField.basis hw) [tru
 def powerWord (tab : List (List (List Bool))) (x : List Bool) (i : ℕ) : List Bool :=
   (fun z => fieldMul tab z x)^[i] [true]
 
+/-- Coordinate powering evaluates to exponentiation for a multiplication table whose unit is
+represented by the word `[true]`. -/
+theorem fieldOfBits_powerWord_of_isMulTable {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Module.Basis (Fin n) (ZMod 2) F} {tab : List (List (List Bool))}
+    (htable : IsMulTable B tab) (hone : fieldOfBits B [true] = 1) (x : List Bool) (i : ℕ) :
+    fieldOfBits B (powerWord tab x i) = fieldOfBits B x ^ i := by
+  induction i with
+  | zero => simpa only [powerWord, Function.iterate_zero, id_eq, pow_zero] using hone
+  | succ i ih =>
+    rw [powerWord, Function.iterate_succ_apply', ← powerWord, fieldOfBits_fieldMul htable,
+      ih, pow_succ]
+
 /-- Coordinate powering evaluates to exponentiation in the canonical binary field. -/
 theorem fieldOfBits_powerWord {w : ℕ} (hw : w ≠ 0) (x : List Bool) (i : ℕ) :
     fieldOfBits (basis hw) (powerWord (fieldTable w) x i) =
-      fieldOfBits (basis hw) x ^ i := by
-  induction i with
-  | zero => simp [powerWord, fieldOfBits_one hw]
-  | succ i ih =>
-    rw [powerWord, Function.iterate_succ_apply', ← powerWord,
-      fieldOfBits_fieldMul (isMulTable_fieldTable hw), ih, pow_succ]
+      fieldOfBits (basis hw) x ^ i :=
+  fieldOfBits_powerWord_of_isMulTable (isMulTable_fieldTable hw) (fieldOfBits_one hw) x i
+
+/-- Compare a coordinate word with the unit in the supplied width, padding missing bits by
+zero and discarding excess bits. -/
+def wordIsOne (n : ℕ) (w : List Bool) : Bool :=
+  (List.range n).all fun i => w.getD i false == [true].getD i false
+
+private theorem wordIsOne_iff {F : Type*} [Field F] [Algebra (ZMod 2) F] {n : ℕ}
+    {B : Module.Basis (Fin n) (ZMod 2) F} (hone : fieldOfBits B [true] = 1) (w : List Bool) :
+    wordIsOne n w = true ↔ fieldOfBits B w = 1 := by
+  simp only [wordIsOne, List.all_eq_true, List.mem_range, beq_iff_eq]
+  rw [← hone, ← B.repr.injective.eq_iff, Finsupp.ext_iff, Fin.forall_iff]
+  simp only [repr_fieldOfBits, bitEquiv.symm.injective.eq_iff]
+
+/-- Test a proposed positive order `d` by checking the `d`th power against the unit word and
+checking that every smaller positive power differs from it. At `d = 0` the test is vacuous. -/
+def exactOrder (n : ℕ) (tab : List (List (List Bool))) (d : ℕ) (w : List Bool) : Bool :=
+  wordIsOne n (powerWord tab w d) &&
+    (List.range d).all fun i => i == 0 || !wordIsOne n (powerWord tab w i)
+
+/-- The positive order test is sound and complete for any valid multiplication table when
+`[true]` represents the field unit. -/
+theorem exactOrder_iff {F : Type*} [Field F] [Algebra (ZMod 2) F] {n d : ℕ}
+    {B : Module.Basis (Fin n) (ZMod 2) F} {tab : List (List (List Bool))}
+    (htable : IsMulTable B tab) (hone : fieldOfBits B [true] = 1) (hd : 0 < d) (w : List Bool) :
+    exactOrder n tab d w = true ↔ orderOf (fieldOfBits B w) = d := by
+  simp only [exactOrder, Bool.and_eq_true, List.all_eq_true, List.mem_range, Bool.or_eq_true,
+    beq_iff_eq, Bool.not_eq_true', ← Bool.not_eq_true, wordIsOne_iff hone,
+    fieldOfBits_powerWord_of_isMulTable htable hone, orderOf_eq_iff hd]
+  grind
 
 end Cslib.BinaryField

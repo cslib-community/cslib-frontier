@@ -11,9 +11,10 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm
 
 /-!
-# Fixed-Length 4-Stage Page-Arena Unpermutation Tests
+# Deamortized 4-Stage Page-Arena Unpermutation Tests
 
-Concrete witnesses, negative/edge-case tests, and plain-import specification smoke tests for
+Concrete witnesses, negative/edge-case tests, concurrent update and slack-recovery tests, and
+plain-import specification smoke tests for
 `CslibFrontier.DataStructure.WordRAM.Resizable.PageUnperm`.
 -/
 
@@ -298,15 +299,27 @@ private theorem mkActiveValid {u : PageUnpermState}
     (hp4 : u.cleanPhase = 4 →
       ∀ idx < u.st.virtLen true, u.toPhys true idx = idx) :
     u.Valid where
-  wb := hwb
+  valid := hwb.valid
+  pageSize_ge := hwb.pageSize_ge
   phase_le := hph.2
+  slack_le := Nat.zero_le 24
   cleanOff_zero := hoff0
+  wb_boundary := fun _ => hwb
   src_empty := fun _ => ⟨hf0, ht0⟩
   job_idle := hj
   prefix_fixed := fun _ => hpref
   phase12_vp := hvp12
-  phase2_pos := hp2p
-  phase3_tail := hp3
+  phase2_pos := fun h2 ho => by
+    obtain ⟨a, b, c⟩ := hp2p h2 ho
+    have hpot : 16 * u.st.phi ≤ 24 * u.st.pageSize - 8 := by
+      simpa [hj (by omega)] using hwb.pot_bound
+    exact ⟨a, b, c, by omega⟩
+  phase3_tail := fun h3 => by
+    obtain ⟨a, b⟩ := hp3 h3
+    have htc := hwb.valid.tailCount_lt true
+    have hpot : 16 * u.st.phi ≤ 24 * u.st.pageSize - 8 := by
+      simpa [hj (by omega)] using hwb.pot_bound
+    exact ⟨a, b, by omega⟩
   phase4_id := hp4
 
 private theorem mkPhase2MidValid {st : PagePairState} (hwb : st.WellBalanced)
@@ -505,6 +518,106 @@ theorem end_to_end_unpermutation (arr : ℕ → ℕ) :
   rw [hvirt_f arr true idx (by omega)]
   unfold virtAt
   rw [htpBeg true idx]
+
+/-! ## Concurrent Update, Slack Recovery, and Post-Update Convergence Tests -/
+
+theorem concurrent_boundary_and_drain_cases :
+    let uEmpty := (ofPagePair emptyArena).beginUnperm
+    let uDrain := (uActiveMig.popBackSlot false).1
+    let uDrainBeg := uDrain.beginUnperm
+    let uAppEmpty := ((ofPagePair emptyArena).appendSlot true).1
+    (uEmpty.appendSlot true).1.InvWithSlack 24 ∧
+    (iterSwaps unpermStep 512 (uEmpty.appendSlot true).1).1.Valid ∧
+    uAppEmpty.Valid ∧ uAppEmpty.cleanPhase = 0 ∧
+    uDrain.Valid ∧ uDrain.cleanPhase = 0 ∧
+    0 < uDrainBeg.cleanPhase ∧ uDrainBeg.cleanPhase ≤ 2 ∧
+    (uDrainBeg.appendSlot true).1.InvWithSlack 24 ∧
+    (uDrainBeg.popBackSlot true).1.InvWithSlack 24 ∧
+    uDrainBeg.unpermStep.1.unpermRank + 1 ≤ uDrainBeg.unpermRank := by
+  dsimp only
+  obtain ⟨_, hvE, heqE, _, _⟩ := beginUnperm_spec (valid_ofPagePair emptyArena_wellBalanced)
+  have hEmptyEq : (ofPagePair emptyArena).beginUnperm = ⟨emptyArena, 2, 0, 0⟩ := by
+    rw [heqE ⟨rfl, by decide⟩]
+    simp [ofPagePair, emptyArena, mkTrueArena]
+  have hphE : (ofPagePair emptyArena).beginUnperm.cleanPhase = 2 := by
+    rw [hEmptyEq]
+  have haE := (appendSlot_spec.{0} hvE (side := true) (fun _ => rfl) (by omega)).1
+  have hrestE := runUnpermSteps_restores_valid haE
+  rw [ite_eq_right (by omega : (ofPagePair emptyArena).beginUnperm.cleanPhase ≠ 0)] at haE
+  obtain ⟨hvAppE, hph0AppE, _, _, _, _, _, _, _, _, _⟩ :=
+    appendSlot_spec.{0} (valid_ofPagePair emptyArena_wellBalanced) (side := true)
+      (fun _ => rfl) (by decide)
+  have hph0E : (ofPagePair emptyArena).cleanPhase = 0 := rfl
+  rw [ite_eq_left hph0E] at hvAppE
+  obtain ⟨hvDrain, hph0Drain, _, _, _, hvlDrain, hvlDrainO, _, _, _, _⟩ :=
+    popBackSlot_spec.{0} uActiveMig_valid (side := false) (by decide) (by decide)
+  have hph0M : uActiveMig.cleanPhase = 0 := rfl
+  rw [ite_eq_left hph0M] at hvDrain
+  have hphDrain0 : (uActiveMig.popBackSlot false).1.cleanPhase = 0 := hph0Drain rfl
+  have hvlDrain0 : (uActiveMig.popBackSlot false).1.st.virtLen false = 0 := by
+    rw [hvlDrain]
+    decide
+  obtain ⟨hstDrainBeg, hvDrainBeg, heqDrainBeg, _, _⟩ := beginUnperm_spec hvDrain
+  have hEqDB := heqDrainBeg ⟨hphDrain0, hvlDrain0⟩
+  have hphDB : 0 < (uActiveMig.popBackSlot false).1.beginUnperm.cleanPhase ∧
+      (uActiveMig.popBackSlot false).1.beginUnperm.cleanPhase ≤ 2 := by
+    rw [hEqDB]
+    dsimp only
+    split_ifs <;> decide
+  have haDB := (appendSlot_spec.{0} hvDrainBeg (side := true) (fun _ => rfl) (by omega)).1
+  rw [ite_eq_right (by omega : (uActiveMig.popBackSlot false).1.beginUnperm.cleanPhase ≠ 0)] at haDB
+  have hvlDBTrue : 0 < (uActiveMig.popBackSlot false).1.beginUnperm.st.virtLen true := by
+    rw [hstDrainBeg, hvlDrainO true (by decide)]
+    decide
+  have hpDB := (popBackSlot_spec.{0} hvDrainBeg hvlDBTrue (by omega)).1
+  rw [ite_eq_right (by omega : (uActiveMig.popBackSlot false).1.beginUnperm.cleanPhase ≠ 0)] at hpDB
+  exact ⟨haE, hrestE, hvAppE, hph0AppE rfl, hvDrain, hphDrain0, hphDB.1, hphDB.2, haDB, hpDB,
+    unpermRank_lt_of_unpermStep hvDrainBeg hphDB.1 (by omega)⟩
+
+theorem concurrent_ops_and_slack_recovery (arr : ℕ → ℕ) :
+    let rApp := uWrapMid.appendSlot true
+    let rPop := uWrapMid.popBackSlot true
+    let uRec := (iterSwaps unpermStep 512 rApp.1).1
+    let rConv := iterSwaps unpermStep uRec.unpermRank uRec
+    (uActiveMig.appendSlot false).1.Valid ∧
+    (uPhase1.appendSlot true).1.InvWithSlack 24 ∧ (uPhase1.popBackSlot true).1.InvWithSlack 24 ∧
+    (uPhase2Zero.appendSlot true).1.InvWithSlack 24 ∧
+    (uPhase2Zero.popBackSlot true).1.InvWithSlack 24 ∧
+    (uPhase3.appendSlot true).1.InvWithSlack 24 ∧ (uPhase3.popBackSlot true).1.InvWithSlack 24 ∧
+    rApp.1.InvWithSlack 24 ∧ rApp.2.length ≤ 16 ∧ uRec.Valid ∧
+    rApp.1.virtAt (applySwaps rApp.2 arr) true 272 = arr 272 ∧
+    rConv.1.cleanPhase = 4 ∧ (∀ idx < uRec.st.virtLen true, rConv.1.toPhys true idx = idx) ∧
+    rPop.1.InvWithSlack 24 ∧ rPop.2.length ≤ 17 ∧ (iterSwaps unpermStep 512 rPop.1).1.Valid ∧
+    rPop.1.virtAt (applySwaps rPop.2 arr) true 224 = uWrapMid.virtAt arr true 224 := by
+  dsimp only
+  have hvlW : uWrapMid.st.virtLen true = 272 := by decide
+  have htiW : uWrapMid.st.totalItems = 272 := by decide
+  have ha0 := (appendSlot_spec.{0} uActiveMig_valid (side := false)
+    (fun h => absurd h (Nat.lt_irrefl 0)) (by decide)).1
+  have ha1 := (appendSlot_spec.{0} uPhase1_valid (side := true) (fun _ => rfl) (by decide)).1
+  have hp1 := (popBackSlot_spec.{0} uPhase1_valid (side := true) (by decide) (by decide)).1
+  have ha2z := (appendSlot_spec.{0} uPhase2Zero_valid (side := true) (fun _ => rfl) (by decide)).1
+  have hp2z := (popBackSlot_spec.{0} uPhase2Zero_valid (side := true) (by decide) (by decide)).1
+  have ha3 := (appendSlot_spec.{0} uPhase3_valid (side := true) (fun _ => rfl) (by decide)).1
+  have hp3 := (popBackSlot_spec.{0} uPhase3_valid (side := true) (by decide) (by decide)).1
+  obtain ⟨hva, _, hposa, _, _, hvla, _, _, hlena, _, hvirta⟩ :=
+    appendSlot_spec uWrapMid_valid (side := true) (fun _ => rfl) (by decide)
+  obtain ⟨hvp, _, _, _, _, hvlp, _, _, hlenp, _, hvirtp⟩ :=
+    popBackSlot_spec uWrapMid_valid (side := true) (by omega) (by decide)
+  have hph0 : uActiveMig.cleanPhase = 0 := rfl
+  rw [ite_eq_left hph0] at ha0
+  rw [ite_eq_right (by decide : uPhase1.cleanPhase ≠ 0)] at ha1 hp1
+  rw [ite_eq_right (by decide : uPhase2Zero.cleanPhase ≠ 0)] at ha2z hp2z
+  rw [ite_eq_right (by decide : uPhase3.cleanPhase ≠ 0)] at ha3 hp3
+  rw [ite_eq_right (by decide : uWrapMid.cleanPhase ≠ 0)] at hva hvp
+  have hRecV := runUnpermSteps_restores_valid hva
+  have hRecPos := (runUnpermSteps_rank_le 512 hva (hposa (by decide))).1
+  obtain ⟨_, _, hConv⟩ := runUnpermSteps_rank_le _ hRecV hRecPos
+  obtain ⟨hConv4, hConvId⟩ := hConv le_rfl
+  refine ⟨ha0, ha1, hp1, ha2z, hp2z, ha3, hp3, hva, hlena, hRecV, ?_, hConv4, hConvId,
+    hvp, hlenp, runUnpermSteps_restores_valid hvp, ?_⟩
+  · simpa [hvlW, htiW] using hvirta arr true 272 (by omega)
+  · exact hvirtp arr true 224 (by omega)
 
 end CslibFrontierTests.DataStructure.ResizablePageUnperm
 

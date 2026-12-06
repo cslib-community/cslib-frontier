@@ -7,10 +7,10 @@ Usage:
 
 Under Lean's `module` system, importing a compiled module maps up to five files into the `lean`
 process (`.olean`, `.olean.server`, `.olean.private`, `.ir`, and `.ir.sig`). Whole-library gates
-(`CslibFrontierTests/Smoke.lean`, `CslibFrontierTests/Axioms.lean`, `lake lint`, and
-`lake exe checkInitImports`) therefore create over 70,000 virtual memory areas (VMAs) in a single
-process. On Linux hosts with the stock `vm.max_map_count = 65530` limit, `mmap` fails with `ENOMEM`
-and Lean's heap-copy fallback reports a misleading `failed to read file ... .olean` error (#5012).
+(`CslibFrontierTests/Axioms.lean`, `lake lint`, and `lake exe checkInitImports`) therefore create
+over 70,000 virtual memory areas (VMAs) in a single process. On Linux hosts with the stock
+`vm.max_map_count = 65530` limit, `mmap` fails with `ENOMEM` and Lean's heap-copy fallback reports
+a misleading `failed to read file ... .olean` error (#5012).
 
 Default mode runs a fast, build-free preflight on Linux. `--measure MODULE` launches a child `lean`
 process via `lake env lean --run` and inspects `/proc/self/maps` inside that child process (not the
@@ -113,7 +113,7 @@ def remediation_message(limit: int, needed: int, root_modules: int,
     )
     return (
         f"Linux vm.max_map_count is {limit:,}, but whole-library Lean validation {detail}.\n"
-        "At this limit, whole-library importers (`Smoke`/`Axioms` in `lake test`, `lake lint`, "
+        "At this limit, whole-library importers (`Axioms` in `lake test`, `lake lint`, "
         "`lake exe checkInitImports`) exhaust per-process memory mappings and fail with misleading "
         "`uncaught exception: failed to read file ... .olean` errors (#5012).\n"
         "Remediation:\n"
