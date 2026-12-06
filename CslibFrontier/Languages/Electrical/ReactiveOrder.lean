@@ -51,7 +51,7 @@ frequencies, not on the degree of one transfer entry. The identification of `ran
 graph-theoretic count is not proved here. It can hold only without inductor-only cut-sets: the
 inductor rows of `E` are always independent, so an inductor-only cut-set makes `rank E` larger than
 Bryant's count. Such a cut-set makes the inductor currents satisfy an algebraic relation (KCL), so
-the netlist then has no index-one decoupling. The theorem here also covers circuits with controlled
+by DAE index theory the netlist then has no index-one decoupling (not proved here). The theorem here also covers circuits with controlled
 sources, whose `E` has the same capacitor and inductor stamps; Bryant's formula is stated for RLC
 networks.
 
