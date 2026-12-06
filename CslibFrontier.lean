@@ -4627,6 +4627,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.DyadicCost.Asymptot
 public import CslibFrontier.Foundations.Data.Nat.MultiplyHigh
 public import CslibFrontier.GameTheory.Mechanism.CriticalValue
 public import CslibFrontier.Computability.MCSP.HardnessConsequences
+public import CslibFrontier.Crypto.Computational.Lattice.GIVP.Concrete
 public import CslibFrontier.Logics.Propositional.QBF.Blocks
 public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.ShortDesc
 public import CslibFrontier.Probability.SaksZhou.SweepNisan
