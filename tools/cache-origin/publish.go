@@ -35,8 +35,10 @@ func (s *store) publish(body io.Reader, revision string) error {
 }
 
 // Every request carries the complete inventory and mapping. A probe installs
-// nothing and is only a hint: delta commits recheck retained bytes under the
-// publication/GC lock, without trusting the earlier probe or an ancestor mapping.
+// nothing and is only a hint: delta commits verify every retained object under
+// the publication/GC lock via Lstat, safeFile and stat-stamped SHA-256 checks
+// (re-hashing on cold start or any metadata change), without trusting the
+// earlier probe or an ancestor mapping.
 func (s *store) receive(body io.Reader, revision, mediaType string) ([]string, error) {
 	unlock, err := s.lock()
 	if err != nil {
