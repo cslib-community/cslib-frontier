@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 
@@ -284,28 +283,18 @@ private theorem rwConfined_bufClearOneRt {w : ℕ} {rt : BufRt} {tr : BufTrie} {
 
 private theorem bufClearOneRt_pop {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (hv : rt.Valid rt.w) (hrep : rt.MemRep tr s.mem) (hclr : ClearableBufTrie tr)
-    (hgt : 1 < tr.nodeAlloc)
-    (hrw : Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
-      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s (bufClearOneRtProg (rt, ()))) :
+    (hgt : 1 < tr.nodeAlloc) :
     let prog := bufClearOneRtProg (rt, ())
     let s' := (Memory.spec 0).clientState s prog
-    let tr' := bufClearOne tr
     s'.frontier = s.frontier ∧ memoryCost prog s ≤ 15 ∧
-    ValidProg rt.w rt.endAddr s prog ∧ rt.MemRep tr' s'.mem ∧
-    Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
-      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s prog := by
+    ValidProg rt.w rt.endAddr s prog ∧ rt.MemRep (bufClearOne tr) s'.mem := by
   have hw := hv.hw_pos
-  have hgk := hv.hgBits
   have hm_seg := hv.meta_seg_le_end
-  have h0_g : 0 < 2 ^ rt.gBits := Nat.two_pow_pos _
-  have h0_fit : Fits rt.w 0 := Nat.two_pow_pos rt.w
-  have hrep' := hrep
-  obtain ⟨hna, -, hhna, -, -, hpar, hlf, -⟩ := hrep'
   have hT := BufTables.of_rep hrep
+  obtain ⟨hna, -, hhna, -, -, hpar, hlf, -⟩ := hrep
   dsimp only [bufClearOne]
   rw [ite_eq_left hgt]
   set u := tr.nodeAlloc - 1
-  have hu_fit : Fits rt.w u := hv.fits_four_maxNodes.of_le (by omega)
   have hpar_u : tr.nodeParent u < u := hclr.bounds.2 u (by omega) (by omega)
   have hpc := hpar u (by omega) (by omega)
   have hm0 : 4 * u < 6 * rt.maxNodes := by omega
@@ -314,6 +303,7 @@ private theorem bufClearOneRt_pop {rt : BufRt} {tr : BufTrie} {s : Memory.State}
   obtain ⟨me, hedge, hedge_T⟩ := bufClearEdgeRtProg_step (ch := tr.nodeChar u) hv hT
     (show tr.nodeParent u < rt.maxNodes by omega)
   have hna_r := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrNA_lt_end hhna
+  have hu_fit : Fits rt.w u := hv.fits_four_maxNodes.of_le (by omega)
   have hstep : CostBoundedStep rt.w rt.endAddr s (bufClearOneRtProg (rt, ()))
       { mem := Function.update (Function.update
             (writePacked (rt.base + rt.offMeta) rt.gBits rt.w me (4 * u + 2) 0)
@@ -321,15 +311,16 @@ private theorem bufClearOneRt_pop {rt : BufRt} {tr : BufTrie} {s : Memory.State}
         frontier := s.frontier } () 15 := by
     unfold bufClearOneRtProg bufClearPopRtProg bufClearPopTailRtProg
     simp only [pure_bind]
-    refine (hna_r.bind (.if_pos hgt ((CostBoundedStep.readPackedGen hw hm0 hm_seg hpc.1).bind
+    refine (hna_r.bind (.if_pos hgt
+      ((CostBoundedStep.readPackedGen hw hm0 hm_seg hpc.1).bind
       ((CostBoundedStep.readPackedGen hw hm1 hm_seg hpc.2).bind
-      (hedge.bind ((CostBoundedStep.writePackedGen hw hgk hm2 hm_seg).bind
+      (hedge.bind ((CostBoundedStep.writePackedGen hw hv.hgBits hm2 hm_seg).bind
       ((CostBoundedStep.memWrite hv.hdrNA_lt_end hu_fit).bind
-        (CostBoundedStep.memWrite hv.hdrIA_lt_end h0_fit)))))))).mono (C' := 15) ?_
-    omega
-  refine ⟨hstep.clientState_eq ▸ rfl, hstep.memoryCost_le, hstep.validProg, ?_, hrw⟩
+        (CostBoundedStep.memWrite hv.hdrIA_lt_end (Nat.two_pow_pos _))))))))).mono
+      (C' := 15) (by omega)
+  refine ⟨hstep.clientState_eq ▸ rfl, hstep.memoryCost_le, hstep.validProg, ?_⟩
   rw [hstep.clientState_eq]
-  refine (((hedge_T.writeMeta hv hm2 h0_g).writeHdrNA hv u).writeHdrIA hv 0).memRep
+  refine (((hedge_T.writeMeta hv hm2 (Nat.two_pow_pos _)).writeHdrNA hv u).writeHdrIA hv 0).memRep
     (tr := { tr with
       nodeAlloc := u
       itemAlloc := 0
@@ -353,30 +344,18 @@ private theorem bufClearOneRt_pop {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     split_ifs <;> omega
 
 private theorem bufClearOneRt_root {rt : BufRt} {tr : BufTrie} {s : Memory.State}
-    (hv : rt.Valid rt.w) (hrep : rt.MemRep tr s.mem) (hgt : ¬ 1 < tr.nodeAlloc)
-    (hrw : Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
-      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s (bufClearOneRtProg (rt, ()))) :
+    (hv : rt.Valid rt.w) (hrep : rt.MemRep tr s.mem) (hgt : ¬ 1 < tr.nodeAlloc) :
     let prog := bufClearOneRtProg (rt, ())
     let s' := (Memory.spec 0).clientState s prog
-    let tr' := bufClearOne tr
     s'.frontier = s.frontier ∧ memoryCost prog s ≤ 15 ∧
-    ValidProg rt.w rt.endAddr s prog ∧ rt.MemRep tr' s'.mem ∧
-    Memory.RWConfined (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)
-      (rt.hdrSet ∪ rt.childSet ∪ rt.metaSet) s prog := by
-  have hw := hv.hw_pos
-  have hgk := hv.hgBits
-  have hm_seg := hv.meta_seg_le_end
-  have h0_g : 0 < 2 ^ rt.gBits := Nat.two_pow_pos _
-  have h0_fit : Fits rt.w 0 := Nat.two_pow_pos rt.w
-  have hrep' := hrep
-  obtain ⟨-, -, hhna, -, -, -, hlf, -⟩ := hrep'
+    ValidProg rt.w rt.endAddr s prog ∧ rt.MemRep (bufClearOne tr) s'.mem := by
   have hT := BufTables.of_rep hrep
+  have hmn := hv.hmaxNodesPos
+  have hm2 : 2 < 6 * rt.maxNodes := by omega
   dsimp only [bufClearOne]
   rw [ite_eq_right hgt]
-  have hmn := hv.hmaxNodesPos
-  have hm2_0 : 2 < 6 * rt.maxNodes := by omega
+  have hna_r := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrNA_lt_end hrep.2.2.1
   have h1_fit : Fits rt.w 1 := hv.fits_four_maxNodes.of_le (by omega)
-  have hna_r := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrNA_lt_end hhna
   have hstep : CostBoundedStep rt.w rt.endAddr s (bufClearOneRtProg (rt, ()))
       { mem := Function.update (Function.update
             (writePacked (rt.base + rt.offMeta) rt.gBits rt.w s.mem 2 0)
@@ -384,12 +363,14 @@ private theorem bufClearOneRt_root {rt : BufRt} {tr : BufTrie} {s : Memory.State
         frontier := s.frontier } () 15 := by
     unfold bufClearOneRtProg bufClearRootRtProg
     simp only [pure_bind]
-    refine (hna_r.bind (.if_neg hgt ((CostBoundedStep.writePackedGen hw hgk hm2_0 hm_seg).bind
+    refine (hna_r.bind (.if_neg hgt
+      ((CostBoundedStep.writePackedGen hv.hw_pos hv.hgBits hm2 hv.meta_seg_le_end).bind
       ((CostBoundedStep.memWrite hv.hdrNA_lt_end h1_fit).bind
-        (CostBoundedStep.memWrite hv.hdrIA_lt_end h0_fit))))).mono (C' := 15) (by omega)
-  refine ⟨hstep.clientState_eq ▸ rfl, hstep.memoryCost_le, hstep.validProg, ?_, hrw⟩
+        (CostBoundedStep.memWrite hv.hdrIA_lt_end (Nat.two_pow_pos _)))))).mono
+      (C' := 15) (by omega)
+  refine ⟨hstep.clientState_eq ▸ rfl, hstep.memoryCost_le, hstep.validProg, ?_⟩
   rw [hstep.clientState_eq]
-  refine (((hT.writeMeta hv hm2_0 h0_g).writeHdrNA hv 1).writeHdrIA
+  refine (((hT.writeMeta hv hm2 (Nat.two_pow_pos _)).writeHdrNA hv 1).writeHdrIA
     hv 0).memRep hv.hmaxNodesPos (Nat.zero_le _) (fun _ _ _ _ => rfl)
     (fun v hv1 hv' => by
       dsimp only at hv'
@@ -411,8 +392,10 @@ private theorem bufClearOneRtProg_spec {w : ℕ} {rt : BufRt} {tr : BufTrie} {s 
   have hrw := rwConfined_bufClearOneRt hv hrep hclr
   obtain rfl := hv.hwEq
   by_cases hgt : 1 < tr.nodeAlloc
-  · exact bufClearOneRt_pop hv hrep hclr hgt hrw
-  · exact bufClearOneRt_root hv hrep hgt hrw
+  · obtain ⟨hfr, hmc, hvp, hrep'⟩ := bufClearOneRt_pop hv hrep hclr hgt
+    exact ⟨hfr, hmc, hvp, hrep', hrw⟩
+  · obtain ⟨hfr, hmc, hvp, hrep'⟩ := bufClearOneRt_root hv hrep hgt
+    exact ⟨hfr, hmc, hvp, hrep', hrw⟩
 
 /-- Parameter-free wrapper for `iterate bufClearOneRtProg`. -/
 def bufClearLoopGenProg : (BufRt × Unit) × ℕ → Memory.Prog Unit

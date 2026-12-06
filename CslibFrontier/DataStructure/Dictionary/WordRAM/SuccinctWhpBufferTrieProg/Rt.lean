@@ -34,7 +34,7 @@ tail frame `BufRt.ItemsTailFrame`, operation preconditions (`BufRtReadPre`, `Buf
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufRt.Valid.four_le_w`, `bChar_lt`,
   `fits_four_maxNodes`, `fits_three_qEp`, `fits_encode`, `child_safe`, `meta_safe`, `items_safe`.
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.mkBufRt_valid`,
-  `mkBufRt_memRep_iff`, `bufEpFrame_of_rwConfined`, `BufEpFrame.refl`, `BufEpFrame.trans`.
+  `bufEpFrame_of_rwConfined`, `BufEpFrame.refl`, `BufEpFrame.trans`.
 -/
 
 public section
@@ -527,21 +527,14 @@ theorem mkBufRt_valid {c U V w₀ n_max w base ep : ℕ}
   have hmn_pos : 1 ≤ maxTrieNodesWhp c n_max := by
     unfold maxTrieNodesWhp
     omega
-  rcases hep with rfl | rfl
-  · refine ⟨rfl, hgk, hbc_le, rfl, rfl, hmn_pos,
+  rcases hep with rfl | rfl <;>
+    refine ⟨rfl, hgk, hbc_le, rfl, rfl, hmn_pos,
       hmt_lt.trans hpow_g, hq_lt.trans hpow_g, henv.fits_of_le_n_max htc_n, ?_, ?_, ?_, ?_, ?_,
       hfit_end⟩ <;>
-      (dsimp only [mkBufRt, BufRt.childEntries, BufRt.metaEntries, hdrBuf0NodeAlloc,
-        hdrBuf0ItemAlloc] at *
-       simp only [↓reduceIte]
-       omega)
-  · refine ⟨rfl, hgk, hbc_le, rfl, rfl, hmn_pos,
-      hmt_lt.trans hpow_g, hq_lt.trans hpow_g, henv.fits_of_le_n_max htc_n, ?_, ?_, ?_, ?_, ?_,
-      hfit_end⟩ <;>
-      (dsimp only [mkBufRt, BufRt.childEntries, BufRt.metaEntries, hdrBuf1NodeAlloc,
-        hdrBuf1ItemAlloc] at *
-       simp only [Nat.one_ne_zero, ↓reduceIte]
-       omega)
+    (dsimp only [mkBufRt, BufRt.childEntries, BufRt.metaEntries, hdrBuf0NodeAlloc,
+       hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc] at *
+     simp only [Nat.one_ne_zero, ↓reduceIte]
+     omega)
 
 theorem mkBufRt_memRep_iff {base c U V w n_max ep : ℕ} {tr : BufTrie} {m : ℕ → ℕ} :
     BufTrieMemRep base c U V w n_max ep tr m ↔ (mkBufRt c U V w n_max base ep).MemRep tr m :=

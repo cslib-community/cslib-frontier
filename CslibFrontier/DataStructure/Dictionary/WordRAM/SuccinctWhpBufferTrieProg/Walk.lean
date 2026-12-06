@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
+import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 
 /-!
 # Internal Bounded-Depth `BufTrie` Character Walk (`bufWalkLoopGenProg`)
@@ -26,8 +26,6 @@ Internal traversal loop shared privately by `EverPresent`, `Lookup`, and `Delete
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufWalkLoopGen`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufWalkLoop_spec`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufWalkLoop_root_bind_spec`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufWalkLoop_root_bind`
 -/
@@ -46,11 +44,11 @@ open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 attribute [local simp] clientResult_pure_whp clientState_pure_whp
 
 /-- Precondition for one step of `bufWalk`. -/
-def BufWalkStepPre (w : ℕ) : BufRt × (ℕ × (ℕ × ℕ)) → Memory.State → Prop
+private def BufWalkStepPre (w : ℕ) : BufRt × (ℕ × (ℕ × ℕ)) → Memory.State → Prop
   | (rt, (_, (cur, _))), _ => rt.Valid w ∧ cur < rt.maxNodes
 
 /-- One character-walk step on `offChild`. -/
-def bufWalkStepProg : BufRt × (ℕ × (ℕ × ℕ)) → Memory.Prog (ℕ × (ℕ × ℕ))
+private def bufWalkStepProg : BufRt × (ℕ × (ℕ × ℕ)) → Memory.Prog (ℕ × (ℕ × ℕ))
   | (rt, (alive, (cur, r_cur))) => do
     let ch ← pure (r_cur &&& rt.maskBChar)
     let idx ← pure (cur * rt.powBChar + ch)
@@ -99,7 +97,7 @@ def bufWalkLoopGenProg :
     (BufRt × (ℕ × (ℕ × ℕ))) × ℕ → Memory.Prog (ℕ × (ℕ × ℕ))
   | ((rt, x), rem) => iterate bufWalkStepProg rt rem x
 
-theorem realizesBounded_bufWalkLoopGen :
+private theorem realizesBounded_bufWalkLoopGen :
     RealizesBounded .exact bufWalkLoopGenProg
       (WordEncoding.encode (α := (BufRt × (ℕ × (ℕ × ℕ))) × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
@@ -191,7 +189,7 @@ private theorem bufWalkStep_spec {w : ℕ} {rt : BufRt} {tr : BufTrie} {s : Memo
       rw [laneGet_zero_eq_mod, bufWalk_add_off]
       by_cases hn0 : tr.trieChild cu (rc % 2 ^ rt.bChar) = 0 <;> simp [ha1, hn0]
 
-theorem bufWalkLoop_spec {w : ℕ} {rt : BufRt} {tr : BufTrie} {s : Memory.State}
+private theorem bufWalkLoop_spec {w : ℕ} {rt : BufRt} {tr : BufTrie} {s : Memory.State}
     (hv : rt.Valid w) (hrep : rt.MemRep tr s.mem)
     (halloc : 1 ≤ tr.nodeAlloc)
     (hchild : ∀ v ch, tr.trieChild v ch ≠ 0 → tr.trieChild v ch < tr.nodeAlloc) :

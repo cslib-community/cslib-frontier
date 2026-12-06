@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Walk
@@ -33,8 +33,8 @@ otherwise without mutating memory.
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufLookupRt`,
   `bufLookupRtProg_spec`, `bufLookupRtProg_framedTriple`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufLookupGen`,
-  `realizes_bufLookupGen`, `bufLookupGenProg_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufLookupGen`,
+  `bufLookupGenProg_spec`
 -/
 
 public section
@@ -260,7 +260,7 @@ and `(1, (b, loc))` on `some (b, loc)`. -/
     let rt ← mkBufRtGenProg cp_base_ep
     bufLookupRtProg (rt, rKey)
 
-theorem realizesBounded_bufLookupGen :
+private theorem realizesBounded_bufLookupGen :
     RealizesBounded .exact bufLookupGenProg
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))

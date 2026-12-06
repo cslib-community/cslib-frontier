@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 
 /-!
 # Shared Internal `BufRt` Arithmetic, `mkBufRtGenProg`, and `bufReadItemPairRtProg`
@@ -27,7 +27,7 @@ through the public facade.
 ## Main results
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_mkBufRtGen`,
-  `realizes_mkBufRtGen`, `mkBufRtGenProg_spec`, `rwConfined_mkBufRtGen`
+  `mkBufRtGenProg_spec`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.rt_child_slot_safe`,
   `rt_child_step_safe`, `rt_meta_slot_safe`, `rt_items_slot_safe`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufBindMkRt`
@@ -95,12 +95,6 @@ theorem bufEnsurePath_add_off (bChar : ℕ) :
     · exact ih (off + 1) r _ _
     · exact ih (off + 1) r _ _
 
-/-- The flat child-table index of node `u` and character `ch` is in range. -/
-theorem child_idx_lt {c n_max u ch : ℕ} (hu : u < maxTrieNodesWhp c n_max)
-    (hch : ch < 2 ^ bCharWhp n_max) :
-    u * 2 ^ bCharWhp n_max + ch < trieChildEntriesWhp c n_max :=
-  mul_add_lt_mul_bound hu hch
-
 /-- Unique `(v, c)` decomposition of `v * 2 ^ bChar + c` when `c < 2 ^ bChar`. -/
 theorem child_idx_eq_iff {bChar v₁ c₁ v₂ c₂ : ℕ}
     (hc₁ : c₁ < 2 ^ bChar) (hc₂ : c₂ < 2 ^ bChar) :
@@ -139,7 +133,7 @@ def mkBufRtGenProg : (WhpCoreParams × ℕ) × ℕ → Memory.Prog BufRt
         offMeta := wpOffTrieMeta1 cp, offItems := wpOffTrieItems1 cp,
         hdrNA := hdrBuf1NodeAlloc, hdrIA := hdrBuf1ItemAlloc }
 
-theorem rwConfined_mkBufRtGen (d : (WhpCoreParams × ℕ) × ℕ) (s : Memory.State) :
+private theorem rwConfined_mkBufRtGen (d : (WhpCoreParams × ℕ) × ℕ) (s : Memory.State) :
     Memory.RWConfined ∅ ∅ s (mkBufRtGenProg d) := by
   rcases d with ⟨⟨cp, base_in⟩, ep⟩
   dsimp only [mkBufRtGenProg, pure_bind]
@@ -171,14 +165,6 @@ theorem realizesBounded_mkBufRtGen :
     rcases d with ⟨⟨cp, base⟩, ep⟩
     obtain ⟨c, U, V, w₀, n_max, henv, rfl⟩ := h
     exact henv.fits_const (by decide)
-
-theorem realizes_mkBufRtGen :
-    Realizes .exact mkBufRtGenProg
-      (WordEncoding.encode (α := (WhpCoreParams × ℕ) × ℕ))
-      (WordEncoding.encode (α := BufRt))
-      (fun w ((cp, base), _) _ => WhpLargeEnvGen w cp base)
-      (fun _ _ => 0) :=
-  realizesBounded_mkBufRtGen.toRealizes
 
 section RtSafety
 

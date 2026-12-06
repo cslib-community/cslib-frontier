@@ -8,22 +8,17 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 
 /-!
-# External Word, Opposite-Buffer, and Packed Confinement Laws
+# Opposite-Buffer and Static `BufEpFrame` Preservation Laws
 
-Establishes `rwConfined_readPackedGen`, `rwConfined_writePackedGen`,
-`rwConfined_readPackedGen_bind`, `disjoint_hcm_items`, `BufRt.other_memRep` for disjoint
-in-place `BufRt` buffers, and the static `BufEpFrame` preservation laws `BufEpFrame.mem_outside`
-and `BufEpFrame.other_bufTrieMemRep`.
+Establishes `disjoint_hcm_items`, `BufRt.other_memRep` for disjoint in-place `BufRt` buffers,
+and the static `BufEpFrame` preservation laws `BufEpFrame.mem_outside` and
+`BufEpFrame.other_bufTrieMemRep`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.rwConfined_readPackedGen`,
-  `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.rwConfined_writePackedGen`,
-  `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.rwConfined_readPackedGen_bind`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.disjoint_hcm_items`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufRt.other_memRep`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.BufEpFrame.mem_outside`
@@ -37,49 +32,6 @@ namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
-
-/-- Read/write confinement certificate for `readPackedGenProg` on
-`[base + offset, base + offset + packedWords N k w)`. -/
-theorem rwConfined_readPackedGen {w base offset N k idx : ℕ} {R : Set ℕ} {s : Memory.State}
-    (hw : 0 < w) (hidx : idx < N)
-    (hR : Set.Ico (base + offset) (base + offset + packedWords N k w) ⊆ R) :
-    Memory.RWConfined R ∅ s (readPackedGenProg (((base, offset), (k, w)), idx)) := by
-  have hlt := wordOffset_add_one_lt_packedWords (k := k) hw hidx
-  have ha₀ : base + offset + wordOffset k w idx ∈ R := hR ⟨Nat.le_add_right _ _, by omega⟩
-  have ha₁ : base + offset + wordOffset k w idx + 1 ∈ R := hR ⟨by omega, by omega⟩
-  unfold readPackedGenProg readPackedProg
-  exact Memory.RWConfined.read_bind ha₀ (Memory.RWConfined.read_bind ha₁ (Memory.RWConfined.pure _))
-
-/-- Read/write confinement certificate for `writePackedGenProg` on
-`[base + offset, base + offset + packedWords N k w)`. -/
-theorem rwConfined_writePackedGen {w base offset N k idx val : ℕ} {R W : Set ℕ} {s : Memory.State}
-    (hw : 0 < w) (hidx : idx < N)
-    (hR : Set.Ico (base + offset) (base + offset + packedWords N k w) ⊆ R)
-    (hW : Set.Ico (base + offset) (base + offset + packedWords N k w) ⊆ W) :
-    Memory.RWConfined R W s (writePackedGenProg ((((base, offset), (k, w)), idx), val)) := by
-  have hlt := wordOffset_add_one_lt_packedWords (k := k) hw hidx
-  have ha₀R : base + offset + wordOffset k w idx ∈ R := hR ⟨Nat.le_add_right _ _, by omega⟩
-  have ha₁R : base + offset + wordOffset k w idx + 1 ∈ R := hR ⟨by omega, by omega⟩
-  have ha₀W : base + offset + wordOffset k w idx ∈ W := hW ⟨Nat.le_add_right _ _, by omega⟩
-  have ha₁W : base + offset + wordOffset k w idx + 1 ∈ W := hW ⟨by omega, by omega⟩
-  unfold writePackedGenProg writePackedProg
-  exact Memory.RWConfined.read_bind ha₀R (Memory.RWConfined.write_bind ha₀W
-    (Memory.RWConfined.read_bind ha₁R (Memory.RWConfined.write_bind ha₁W
-      (Memory.RWConfined.pure _))))
-
-/-- Bind companion for `rwConfined_readPackedGen`. -/
-theorem rwConfined_readPackedGen_bind {β : Type} {w base off k N idx : ℕ}
-    {R W : Set ℕ} {s : Memory.State} {cont : ℕ → Memory.Prog β}
-    (hw : 0 < w) (hidx : idx < N)
-    (hsub : Set.Ico (base + off) (base + off + packedWords N k w) ⊆ R)
-    (hc : Memory.RWConfined R W s (cont (readPacked (base + off) k w s.mem idx))) :
-    Memory.RWConfined R W s (readPackedGenProg (((base, off), (k, w)), idx) >>= cont) := by
-  simp only [← PFunctor.FreeM.bind_eq_bind]
-  refine Memory.RWConfined.bind_same
-    ((rwConfined_readPackedGen hw hidx hsub).mono Set.Subset.rfl (Set.empty_subset _)) ?_
-  rw [clientState_readPackedGen, clientResult_readPackedGen]
-  exact hc
 
 /-- Disjointness of `(rt.hdrSet ∪ rt.childSet ∪ rt.metaSet)` from `rt.itemsSet`. -/
 theorem disjoint_hcm_items {w : ℕ} {rt : BufRt} (hv : rt.Valid w) :

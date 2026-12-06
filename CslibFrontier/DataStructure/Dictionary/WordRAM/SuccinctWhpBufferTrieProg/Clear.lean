@@ -33,8 +33,8 @@ Certified `O(k)` `bufClearSteps` incremental trie reset subroutines preserving `
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufClearStepsRt`,
   `bufClearStepsRtProg_spec`, `bufClearStepsRtProg_framedTriple`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufClearStepsGen`,
-  `realizes_bufClearStepsGen`, `bufClearStepsGenProg_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufClearStepsGen`,
+  `bufClearStepsGenProg_spec`
 -/
 
 public section
@@ -107,7 +107,7 @@ theorem bufClearStepsRtProg_framedTriple {w k : ℕ} {rt : BufRt} {tr : BufTrie}
   let rt ← mkBufRtGenProg d.1
   bufClearStepsRtProg (rt, d.2)
 
-theorem realizesBounded_bufClearStepsGen :
+private theorem realizesBounded_bufClearStepsGen :
     RealizesBounded .exact bufClearStepsGenProg
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := Unit))

@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Walk
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
@@ -32,8 +32,8 @@ Certified `O_c(1)` `bufEverPresent` query over `BufRt` (`bufEverPresentRtProg`,
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufEverPresentRt`,
   `bufEverPresentRtProg_spec`, `bufEverPresentRtProg_framedTriple`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufEverPresentGen`,
-  `realizes_bufEverPresentGen`, `bufEverPresentGenProg_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufEverPresentGen`,
+  `bufEverPresentGenProg_spec`
 -/
 
 public section
@@ -170,7 +170,7 @@ theorem bufEverPresentRtProg_framedTriple {w rKey : ℕ} {rt : BufRt}
     let rt ← mkBufRtGenProg cp_base_ep
     bufEverPresentRtProg (rt, rKey)
 
-theorem realizesBounded_bufEverPresentGen :
+private theorem realizesBounded_bufEverPresentGen :
     RealizesBounded .exact bufEverPresentGenProg
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))

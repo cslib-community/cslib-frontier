@@ -34,8 +34,8 @@ preserving `rt.ownedSet` framing, `rt.ItemsTailFrame`, `BufEpFrame`, and `rt.Mem
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufInsertRt`,
   `bufInsertRtProg_spec`, `bufInsertRtProg_framedTriple`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufInsertGen`,
-  `realizes_bufInsertGen`, `bufInsertGenProg_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufInsertGen`,
+  `bufInsertGenProg_spec`
 -/
 
 public section
@@ -183,7 +183,7 @@ theorem bufInsertRtProg_framedTriple {w rKey b loc : ℕ} {rt : BufRt}
     let rt ← mkBufRtGenProg cp_base_ep
     bufInsertRtProg ((rt, rKey), b_loc)
 
-theorem realizesBounded_bufInsertGen :
+private theorem realizesBounded_bufInsertGen :
     RealizesBounded .exact bufInsertGenProg
       (WordEncoding.encode (α := (((WhpCoreParams × ℕ) × ℕ) × ℕ) × (ℕ × ℕ)))
       (WordEncoding.encode (α := Unit))

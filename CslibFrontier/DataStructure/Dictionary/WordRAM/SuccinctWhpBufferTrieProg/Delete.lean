@@ -12,6 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
@@ -33,8 +34,8 @@ framing, opposite-buffer representations, and `BufEpFrame`.
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufDeleteRt`,
   `bufDeleteRtProg_spec`, `bufDeleteRtProg_framedTriple`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufDeleteGen`,
-  `realizes_bufDeleteGen`, `bufDeleteGenProg_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufDeleteGen`,
+  `bufDeleteGenProg_spec`
 -/
 
 public section
@@ -212,7 +213,7 @@ theorem bufDeleteRtProg_framedTriple {w rKey : ℕ} {rt : BufRt}
     let rt ← mkBufRtGenProg cp_base_ep
     bufDeleteRtProg (rt, rKey)
 
-theorem realizesBounded_bufDeleteGen :
+private theorem realizesBounded_bufDeleteGen :
     RealizesBounded .exact bufDeleteGenProg
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := Unit))
@@ -252,20 +253,15 @@ theorem bufDeleteGenProg_spec {c U V w n_max base ep rKey : ℕ}
       (mkBufRtGenProg ((mkWhpCoreParams c U V w n_max, base), ep) >>= fun rt =>
         bufDeleteRtProg (rt, rKey)) :=
     bufBindMkRt_rwConfined henv hrw
-  have hdisj : Disjoint (mkBufRt c U V w n_max base ep).metaSet
-      (mkBufRt c U V w n_max base ep).itemsSet := by
-    rw [Set.disjoint_left]
-    intro a ha1 ha2
-    simp only [BufRt.metaSet, BufRt.itemsSet, BufRt.seg, Set.mem_Ico] at ha1 ha2
-    have := hv_rt.hdisjMI
-    omega
   obtain ⟨hst_g, -, hmc_g, hvp_g⟩ :=
     bufBindMkRt_spec (rtProg := fun rt => bufDeleteRtProg (rt, rKey)) henv hep rfl rfl hmc hvp
   refine ⟨hst_g ▸ hfr, hmc_g, hvp_g, ?_, ?_⟩
   · rw [hst_g]
     exact mkBufRt_memRep_iff.mpr hrep'
   · exact bufEpFrame_of_rwConfined henv.2.1 hep hrw_gen (fun _ ha => Or.inl (Or.inr ha))
-      (BufRt.ItemsTailFrame.of_disjoint hv_rt.hw_pos hdisj fun _ ha => hrw_gen.mem_eq_of_not_mem ha)
+      (BufRt.ItemsTailFrame.of_disjoint hv_rt.hw_pos
+        ((disjoint_hcm_items hv_rt).mono_left fun _ ha => Or.inr ha)
+        fun _ ha => hrw_gen.mem_eq_of_not_mem ha)
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

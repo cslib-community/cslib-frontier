@@ -7,6 +7,7 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Loop
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 
@@ -16,8 +17,8 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 Defines `Memory.Op.RWIn` and `Memory.RWConfined R W s p` for memory programs that read only in
 `R`, write only in `W`, and perform no allocations, together with structural combinators (`mono`,
 `pure`, `read_bind`, `write`, `write_bind`, `bind_same`, `ite`), bounded-iteration preservation
-(`iterate`), frame extraction (`mem_eq_of_not_mem`, `modifies`), and read-only admissibility
-(`rwConfined_readOnly_validHistory`).
+(`iterate`), frame extraction (`frontier_eq`, `mem_eq_of_not_mem`, `modifies`), and read-only
+admissibility (`rwConfined_readOnly_validHistory`).
 
 ## Main definitions
 
@@ -35,14 +36,15 @@ Defines `Memory.Op.RWIn` and `Memory.RWConfined R W s p` for memory programs tha
   `Cslib.DataStructure.Memory.RWConfined.bind_same`,
   `Cslib.DataStructure.Memory.RWConfined.ite`,
   `Cslib.DataStructure.Memory.RWConfined.iterate`: structural and loop introduction rules.
-* `Cslib.DataStructure.Memory.RWConfined.mem_eq_of_not_mem`,
-  `Cslib.DataStructure.Memory.RWConfined.modifies`: memory preservation outside `W` and
-  `Memory.Modifies` extraction.
+* `Cslib.DataStructure.Memory.RWConfined.frontier_eq`,
+  `Cslib.DataStructure.Memory.RWConfined.mem_eq_of_not_mem`,
+  `Cslib.DataStructure.Memory.RWConfined.modifies`: frontier invariance, memory preservation outside
+  `W`, and `Memory.Modifies` extraction.
 * `Cslib.DataStructure.Memory.rwConfined_readOnly_validHistory`: admissibility of allocation-free
   read-only confined programs below `s.frontier`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.DataStructure.Memory
 
@@ -153,7 +155,8 @@ private theorem run_frontier_eq_of_rwIn {R W : Set ℕ} {s : State} {os : List O
       | alloc | allocDirty => exact False.elim ho
     exact (ih fun x hx => hos x (List.mem_cons_of_mem o hx)).trans hnext
 
-private theorem frontier_eq (h : Memory.RWConfined R W s p) :
+/-- A confined program leaves the allocation frontier unchanged. -/
+theorem frontier_eq (h : Memory.RWConfined R W s p) :
     ((spec w).clientState s p).frontier = s.frontier := by
   rw [clientState_width w p s, ← (spec 0).run_runClient]
   exact run_frontier_eq_of_rwIn h

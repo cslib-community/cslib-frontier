@@ -4,24 +4,29 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Renfei Zhou
 -/
 
+module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Init
+public import CslibFrontier.Init
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
+public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.Params
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg
-import CslibFrontier.DataStructure.Memory.TripleFrame
 
 /-!
 # Client Tests for In-Place `SuccinctWhpBufferTrieProg`
 
 Exercises:
-1. Dual-buffer `BufRt` (`rt₀`, `rt₁`) `FramedTriple`, `RWConfined`, `ItemsTailFrame`
-   (`dirtyBuckets` preservation), and `BufRt.other_memRep` across all six operations.
+0. Unconditional ground-term witnesses (`BufRt.Valid` at tight `w = 4` and disjoint dual-buffer
+   `BufRt` at `w = 5` with `fits_encode` and empty `BufRt.MemRep`).
+1. Dual-buffer `BufRt` (`rt₀`, `rt₁`) `FramedTriple`, `ItemsTailFrame` (`dirtyBuckets`
+   preservation), and `BufRt.MemRep.congr` across all six operations.
 2. SOSA `epochMetaWordsWhp` layout witness (header slots `18..21`) discharging `rt₀.Valid w`,
    `rt₁.Valid w`, and `Disjoint rt₀.ownedSet rt₁.ownedSet`.
 3. Composing all six `realizesBounded_buf*Rt` certificates via `realize`.
 -/
+
+public section
 
 namespace CslibFrontierTests.DataStructure.WordRAM.SuccinctWhpBufferTrieProg
 
@@ -34,7 +39,115 @@ open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 open Cslib.DataStructure.HashFamily.WordRAM
 
-/-! ## 1. Dual-buffer `FramedTriple`, `RWConfined`, `ItemsTailFrame`, and `other_memRep` -/
+/-! ## 0. Unconditional concrete `BufRt.Valid` ground-term witnesses -/
+
+section GroundWitness
+
+@[expose] def tightRt : BufRt :=
+  { base := 0, w := 4, gBits := 1, bChar := 0, powBChar := 1, maskBChar := 0,
+    cTab := 1, qEp := 0, maxNodes := 1, offChild := 2, offMeta := 5, offItems := 9,
+    hdrNA := 0, hdrIA := 1 }
+
+@[expose] def witnessRt0 : BufRt :=
+  { base := 0, w := 5, gBits := 1, bChar := 0, powBChar := 1, maskBChar := 0,
+    cTab := 1, qEp := 0, maxNodes := 1, offChild := 4, offMeta := 7, offItems := 11,
+    hdrNA := 0, hdrIA := 1 }
+
+@[expose] def witnessRt1 : BufRt :=
+  { base := 0, w := 5, gBits := 1, bChar := 0, powBChar := 1, maskBChar := 0,
+    cTab := 1, qEp := 0, maxNodes := 1, offChild := 15, offMeta := 18, offItems := 22,
+    hdrNA := 2, hdrIA := 3 }
+
+@[expose] def witnessMem (a : ℕ) : ℕ := if a = 0 ∨ a = 2 then 1 else 0
+
+private theorem small_rt_valid {rt : BufRt} {w : ℕ}
+    (hw : w = rt.w) (hc : packedWords 1 1 w = 3) (hm : packedWords 6 1 w = 4)
+    (hg : rt.gBits = 1) (hb : rt.bChar = 0) (hp : rt.powBChar = 1) (hm_b : rt.maskBChar = 0)
+    (hq : rt.qEp = 0) (hn : rt.maxNodes = 1) (hw_ge : 4 ≤ w)
+    (hne : rt.hdrNA ≠ rt.hdrIA) (hna : rt.hdrNA < rt.offChild) (hia : rt.hdrIA < rt.offChild)
+    (hcm : rt.offChild + 3 ≤ rt.offMeta) (hmi : rt.offMeta + 4 ≤ rt.offItems)
+    (hend : rt.base + rt.offItems + 4 < 2 ^ w) :
+    rt.Valid w := by
+  refine ⟨hw, by omega, by omega, by simp [hp, hb], by simp [hm_b, hb], by omega, ?_, ?_, ?_,
+    hne, hna, hia, ?_, ?_, ?_⟩
+  · rw [hn, hg]
+    decide
+  · rw [hq, hg]
+    decide
+  · change rt.maxNodes * rt.powBChar < 2 ^ w
+    rw [hn, hp]
+    have := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hw_ge
+    omega
+  · dsimp only [BufRt.childEntries]
+    rw [hn, hp, hg, ← hw, hc]
+    exact hcm
+  · dsimp only [BufRt.metaEntries]
+    rw [hn, hg, ← hw, hm]
+    exact hmi
+  · change rt.base + rt.offItems + packedWords (6 * rt.qEp + 6) rt.gBits rt.w < 2 ^ w
+    rw [hq, hg, ← hw, hm]
+    exact hend
+
+theorem tight_bufRt_valid :
+    tightRt.Valid 4 ∧ ∀ i, Fits 4 (encBufRt tightRt i) := by
+  have h1 : tightRt.Valid 4 :=
+    small_rt_valid rfl (by decide) (by decide) rfl rfl rfl rfl rfl rfl (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  exact ⟨h1, h1.fits_encode (by decide)⟩
+
+private theorem witness_empty_memRep {rt : BufRt} (hw : rt.Valid 5) (hoff : 4 ≤ rt.offChild)
+    (hna : witnessMem (rt.base + rt.hdrNA) = 1) (hia : witnessMem (rt.base + rt.hdrIA) = 0) :
+    rt.MemRep emptyBufTrie witnessMem := by
+  have hw_pos := hw.hw_pos
+  have hc_le := hw.hdisjCM
+  have hm_le := hw.hdisjMI
+  refine ⟨hw.hmaxNodesPos, Nat.zero_le _, hna, hia, fun u hu ch hch => ?_,
+    fun u hu1 hu => by
+      dsimp only [emptyBufTrie] at hu
+      omega,
+    fun u hu => ⟨?_, fun hnz => absurd rfl hnz⟩,
+    fun id hid => by
+      dsimp only [emptyBufTrie] at hid
+      omega⟩
+  · exact readPacked_eq_zero_of_zero_range hw_pos (mul_add_lt_mul_bound hu hch) fun a ha _ => by
+      simp only [witnessMem]
+      split_ifs <;> omega
+  · exact readPacked_eq_zero_of_zero_range hw_pos (by
+      have := hw.hmaxNodesPos
+      dsimp only [emptyBufTrie] at hu
+      change 4 * u + 2 < 6 * rt.maxNodes
+      omega) fun a ha _ => by
+      simp only [witnessMem]
+      split_ifs <;> omega
+
+theorem concrete_dual_buf_witness :
+    witnessRt0.Valid 5 ∧ witnessRt1.Valid 5 ∧
+    (∀ i, Fits 5 (encBufRt witnessRt0 i)) ∧ (∀ i, Fits 5 (encBufRt witnessRt1 i)) ∧
+    witnessRt0.MemRep emptyBufTrie witnessMem ∧ witnessRt1.MemRep emptyBufTrie witnessMem ∧
+    Disjoint witnessRt0.ownedSet witnessRt1.ownedSet := by
+  have hc : packedWords 1 1 5 = 3 := by decide
+  have hm : packedWords 6 1 5 = 4 := by decide
+  have hv0 : witnessRt0.Valid 5 :=
+    small_rt_valid rfl hc hm rfl rfl rfl rfl rfl rfl (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  have hv1 : witnessRt1.Valid 5 :=
+    small_rt_valid rfl hc hm rfl rfl rfl rfl rfl rfl (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  refine ⟨hv0, hv1, hv0.fits_encode (by decide), hv1.fits_encode (by decide),
+    witness_empty_memRep hv0 (by decide) rfl rfl,
+    witness_empty_memRep hv1 (by decide) rfl rfl, ?_⟩
+  rw [Set.disjoint_left]
+  intro a ha0 ha1
+  simp only [BufRt.ownedSet, BufRt.hdrSet, BufRt.childSet, BufRt.metaSet, BufRt.itemsSet,
+    BufRt.seg, BufRt.childEntries, BufRt.metaEntries, BufRt.itemsEntries] at ha0 ha1
+  simp only [witnessRt0, witnessRt1, hc, hm] at ha0 ha1
+  simp only [Set.mem_union, Set.mem_insert_iff, Set.mem_singleton_iff, Set.mem_Ico] at ha0 ha1
+  rcases ha0 with (((rfl | rfl) | ⟨_, _⟩) | ⟨_, _⟩) | ⟨_, _⟩ <;>
+    rcases ha1 with (((h1 | h1) | ⟨_, _⟩) | ⟨_, _⟩) | ⟨_, _⟩ <;> omega
+
+end GroundWitness
+
+/-! ## 1. Dual-buffer `FramedTriple`, `ItemsTailFrame`, and `other_memRep` -/
 
 section DualBuffer
 
@@ -51,7 +164,16 @@ private theorem disjoint_meta_items {w : ℕ} {rt : BufRt} (hv : rt.Valid w) :
     Disjoint rt.metaSet rt.itemsSet :=
   (disjoint_hcm_items hv).mono_left fun _ ha => Or.inr ha
 
-example {w rKey id b loc k : ℕ} {rt₀ rt₁ : BufRt} {tr₀ tr₁ : BufTrie}
+private theorem other_memRep_of_framed {α : Type} {w c : ℕ} {S : Set ℕ} {rt₂ : BufRt}
+    {tr₂ : BufTrie} {s : Memory.State} {p : Memory.Prog α} {Q : α → Memory.State → Prop}
+    (hw : 0 < rt₂.w) (hdisj : Disjoint S rt₂.ownedSet)
+    (hft : Memory.FramedTriple w s p c S Q)
+    (hfr : ((Memory.spec w).clientState s p).frontier = s.frontier)
+    (hrep : rt₂.MemRep tr₂ s.mem) :
+    rt₂.MemRep tr₂ ((Memory.spec w).clientState s p).mem :=
+  hrep.congr hw fun a ha => hft.mem_eq_of_frontier_eq hfr a (Set.disjoint_right.mp hdisj ha)
+
+theorem dual_buf_framedTriple {w rKey id b loc k : ℕ} {rt₀ rt₁ : BufRt} {tr₀ tr₁ : BufTrie}
     {map₀ : ℕ → Option (ℕ × ℕ)} {s : Memory.State}
     (hwf : Memory.WellFormed w s)
     (hv₀ : rt₀.Valid w) (hfr₀ : rt₀.inFrontier s.frontier) (hw₁ : 0 < rt₁.w)
@@ -85,25 +207,22 @@ example {w rKey id b loc k : ℕ} {rt₀ rt₁ : BufRt} {tr₀ tr₁ : BufTrie}
   refine ⟨bufEverPresentRtProg_framedTriple hv₀ hfr₀ hrep₀ hvb₀,
     bufLookupRtProg_framedTriple hv₀ hfr₀ hrep₀ hvb₀,
     bufCheckSlotRtProg_framedTriple hv₀ hfr₀ hrep₀ hvb₀.bounds.2.1, ?_, ?_, ?_⟩
-  · obtain ⟨hfr_eq, hmc, hvp, hrep', hrw⟩ :=
-      bufDeleteRtProg_spec hv₀ hrep₀ hvb₀ (rKey := rKey)
-    exact framedTriple_iff_realization.mpr
-      ⟨hvp ⟨hwf, hfr₀⟩, hmc, hrw.modifies, hfr_eq, wellFormed_clientState hwf (hvp ⟨hwf, hfr₀⟩),
-        hrep', BufRt.other_memRep hw₁ (disjoint_meta_owned hdisj) hrw hrep₁,
-        BufRt.ItemsTailFrame.of_disjoint hv₀.hw_pos (disjoint_meta_items hv₀)
-          fun _ ha => hrw.mem_eq_of_not_mem ha⟩
-  · obtain ⟨hfr_eq, hmc, hvp, hrep', hrw, htail⟩ :=
-      bufInsertRtProg_spec hv₀ hrep₀ hvb₀ hna hia hb hloc (rKey := rKey)
-    exact framedTriple_iff_realization.mpr
-      ⟨hvp ⟨hwf, hfr₀⟩, hmc, hrw.modifies, hfr_eq, wellFormed_clientState hwf (hvp ⟨hwf, hfr₀⟩),
-        hrep', BufRt.other_memRep hw₁ hdisj hrw hrep₁, htail⟩
-  · obtain ⟨hfr_eq, hmc, hvp, hrep', hrw⟩ :=
-      bufClearStepsRtProg_spec hv₀ hrep₀ hvb₀.toClearable (k := k)
-    exact framedTriple_iff_realization.mpr
-      ⟨hvp ⟨hwf, hfr₀⟩, hmc, hrw.modifies, hfr_eq, wellFormed_clientState hwf (hvp ⟨hwf, hfr₀⟩),
-        hrep', BufRt.other_memRep hw₁ (disjoint_hcm_owned hdisj) hrw hrep₁,
-        BufRt.ItemsTailFrame.of_disjoint hv₀.hw_pos (disjoint_hcm_items hv₀)
-          fun _ ha => hrw.mem_eq_of_not_mem ha⟩
+  · have hft := bufDeleteRtProg_framedTriple hwf hfr₀ hv₀ hrep₀ hvb₀ (rKey := rKey)
+    exact framedTriple_iff.mpr ⟨hft.validHistory, hft.cost_le, hft.modifies, hft.post.1,
+      hft.post.2.1, hft.post.2.2,
+      other_memRep_of_framed hw₁ (disjoint_meta_owned hdisj) hft hft.post.1 hrep₁,
+      BufRt.ItemsTailFrame.of_disjoint hv₀.hw_pos (disjoint_meta_items hv₀)
+        fun _ ha => hft.mem_eq_of_frontier_eq hft.post.1 _ ha⟩
+  · have hft := bufInsertRtProg_framedTriple hwf hfr₀ hv₀ hrep₀ hvb₀ hna hia hb hloc (rKey := rKey)
+    exact framedTriple_iff.mpr ⟨hft.validHistory, hft.cost_le, hft.modifies, hft.post.1,
+      hft.post.2.1, hft.post.2.2.1, other_memRep_of_framed hw₁ hdisj hft hft.post.1 hrep₁,
+      hft.post.2.2.2⟩
+  · have hft := bufClearStepsRtProg_framedTriple hwf hfr₀ hv₀ hrep₀ hvb₀.toClearable (k := k)
+    exact framedTriple_iff.mpr ⟨hft.validHistory, hft.cost_le, hft.modifies, hft.post.1,
+      hft.post.2.1, hft.post.2.2,
+      other_memRep_of_framed hw₁ (disjoint_hcm_owned hdisj) hft hft.post.1 hrep₁,
+      BufRt.ItemsTailFrame.of_disjoint hv₀.hw_pos (disjoint_hcm_items hv₀)
+        fun _ ha => hft.mem_eq_of_frontier_eq hft.post.1 _ ha⟩
 
 end DualBuffer
 
@@ -111,7 +230,7 @@ end DualBuffer
 
 section SosaParams
 
-private def sosaPreWords (c w N : ℕ) : ℕ :=
+@[expose] def sosaPreWords (c w N : ℕ) : ℕ :=
   32 +
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (bWhp N) +
   BitPackedDoubleTabulation.space w (cTabWhp c) (dTabWhp c) (bCharWhp N) (fpBitsWhp N) +
@@ -124,7 +243,7 @@ private def sosaPreWords (c w N : ℕ) : ℕ :=
   packedWords (totalBTreeNodesWhp N) (keysWordBitsWhp N) w +
   packedWords (totalBTreeNodesWhp N) (valsWordBitsWhp N) w
 
-private def sosaBufRt (c w N metaBase ep : ℕ) : BufRt :=
+@[expose] def sosaBufRt (c w N metaBase ep : ℕ) : BufRt :=
   let ptrB := globalPtrBits N
   let cLen := packedWords (maxTrieNodesWhp c N * 2 ^ bCharWhp N) ptrB w
   let mLen := packedWords (6 * maxTrieNodesWhp c N) ptrB w
@@ -189,23 +308,15 @@ private theorem sosaBufRt_valid {c U w N metaBase ep : ℕ}
   have hpre32 : 32 ≤ sosaPreWords c w N := by
     dsimp only [sosaPreWords]
     omega
-  rcases hep with rfl | rfl
-  · refine ⟨rfl, hgk, hbc_le, rfl, rfl, by
+  rcases hep with rfl | rfl <;>
+    refine ⟨rfl, hgk, hbc_le, rfl, rfl, by
         dsimp only [sosaBufRt]
         unfold maxTrieNodesWhp
         omega,
       hmt_lt.trans hpow_g, hq_lt.trans hpow_g, hfit_child, ?_, ?_, ?_, ?_, ?_, hfit_end⟩ <;>
-      (dsimp only [sosaBufRt, BufRt.childEntries, BufRt.metaEntries, sosaPreWords]
-       simp only [↓reduceIte]
-       omega)
-  · refine ⟨rfl, hgk, hbc_le, rfl, rfl, by
-        dsimp only [sosaBufRt]
-        unfold maxTrieNodesWhp
-        omega,
-      hmt_lt.trans hpow_g, hq_lt.trans hpow_g, hfit_child, ?_, ?_, ?_, ?_, ?_, hfit_end⟩ <;>
-      (dsimp only [sosaBufRt, BufRt.childEntries, BufRt.metaEntries, sosaPreWords]
-       simp only [Nat.one_ne_zero, ↓reduceIte]
-       omega)
+    (dsimp only [sosaBufRt, BufRt.childEntries, BufRt.metaEntries, sosaPreWords]
+     simp only [Nat.one_ne_zero, ↓reduceIte]
+     omega)
 
 theorem sosa_dual_buf_valid_and_disjoint {c U w N metaBase : ℕ}
     (hth : whpThreshold c ≤ N) (hNU : N ≤ U) (hU : Fits w U)

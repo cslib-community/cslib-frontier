@@ -12,7 +12,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
@@ -32,8 +32,8 @@ Certified `O_c(1)` `bufCheckSlot` verification reading `itemBucket id`, `itemLoc
 
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufCheckSlotRt`,
   `bufCheckSlotRtProg_spec`, `bufCheckSlotRtProg_framedTriple`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufCheckSlotGen`,
-  `realizes_bufCheckSlotGen`, `bufCheckSlotGenProg_spec`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufCheckSlotGen`,
+  `bufCheckSlotGenProg_spec`
 -/
 
 public section
@@ -279,7 +279,7 @@ theorem bufCheckSlotRtProg_framedTriple {w id : ℕ} {rt : BufRt}
   let rt ← mkBufRtGenProg d.1
   bufCheckSlotRtProg (rt, d.2)
 
-theorem realizesBounded_bufCheckSlotGen :
+private theorem realizesBounded_bufCheckSlotGen :
     RealizesBounded .exact bufCheckSlotGenProg
       (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))

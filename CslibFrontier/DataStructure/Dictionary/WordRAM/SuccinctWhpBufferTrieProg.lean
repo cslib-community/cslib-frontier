@@ -27,7 +27,9 @@ submodules under `SuccinctWhpBufferTrieProg`:
 
 * `SuccinctWhpBufferTrieProg.Rt`, `SuccinctWhpBufferTrieProg.Frame`: `BufRt`, `encBufRt`,
   `BufRt.Valid`, `BufRt.MemRep`, `BufRt.ItemsTailFrame`, `mkBufRt`, `BufEpFrame`,
-  `BufReadGenPre`, `rwConfined_readOnly_validHistory`, and opposite-buffer preservation laws.
+  `BufReadGenPre`, and opposite-buffer preservation laws (reusing
+  `Cslib.DataStructure.Memory.RWConfined` and `rwConfined_readOnly_validHistory` from
+  `Realization.RWConfined`).
 * `SuccinctWhpBufferTrieProg.EverPresent`, `Lookup`, `Delete`: in-place and static `Gen`
   read-only/delete operations (`bufEverPresentRtProg`, `bufLookupRtProg`, `bufDeleteRtProg`,
   `bufEverPresentGenProg`, `bufLookupGenProg`, `bufDeleteGenProg`).
