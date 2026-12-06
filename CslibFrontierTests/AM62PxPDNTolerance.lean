@@ -65,12 +65,16 @@ enclosures as in `AM62PxPDNComposed`. The ESR and capacitance ranges need the fo
 `tolBand1`–`tolBand3` have 20, 6 and 1 pieces. `nominal_mem_tolBank` checks that the nominal
 values lie in every `U_ρ`.
 
-The certified `ρ = 1 / 10` is a lower bound on the tolerable shrink factor, not its maximum: an
-untrusted search with the same composed checks fails in the first band from `ρ = 1 / 8` on,
-near `2.9 · 10⁶ rad/s` (about `0.47 MHz`, the first anti-resonance). The witnesses above show
-that `ρ = 1` fails. The bank of `tolBank` is the composed model of `AM62PxPDNComposed`; it is not
-tied to the netlist of an instance, which needs the realization of a netlist with symbolic
-values.
+Both statements are about the **independent-part bank** `tolBank`: `tolerance_impedance_le`
+bounds `|Z|` for every choice of the 2 + 3 · 24 independent part values in `tolBank (1 / 10)`.
+The certified `ρ = 1 / 10` is a lower bound on the tolerable shrink factor of that bank, not its
+maximum: an untrusted search with the same composed checks fails in the first band from
+`ρ = 1 / 8` on, near `2.9 · 10⁶ rad/s` (about `0.47 MHz`, the first anti-resonance); this
+failure of the search is not a theorem. The witnesses above show failures of the **declared
+lumped netlist** `lumpText` over the declared box (`lumpDecl_fails_target`), not of
+`tolBank 1`: the bank of `tolBank` is the composed model of `AM62PxPDNComposed` and is not tied
+to the netlist of an instance, which needs the realization of a netlist with symbolic values
+(#10758, open).
 
 ## Kernel cost (`decide +kernel`, one thread)
 
@@ -219,6 +223,13 @@ theorem lumpDecl_fails_esr10 :
   · rw [e]; exact guarantee_of_checkText_of_parse esr10Text_parse esr10Text_check
   · simp only [instImpedance]; exact esr10_impedance_gt
 
+/-- **A missing name has no value**, also in a netlist whose names do not match its branches:
+`valueOf?` looks the name up with `List.idxOf?` and does not fall back to a branch at the index
+`idxOf` returns on a miss (the length of the name list). -/
+example : (⟨⟨1, 0, [⟨1, 0, .resistor 42⟩]⟩, [], [], []⟩ : ParsedNetlist).valueOf?
+    "missing".toList = none := by
+  decide +kernel
+
 /-! ### The nested boxes `U_ρ` and the certified `ρ = 1 / 10` -/
 
 /-- The range `[nom - ρ (nom - lo), nom + ρ (hi - nom)]`: the declared range `[lo, hi]` shrunk
@@ -323,17 +334,6 @@ theorem tol_band3 :
     (tolBank (1 / 10)).bandCheck (27 / 1000) 125660000 314160000 tolBand3 = true := by
   decide +kernel
 
-/-- A band check bounds the impedance of the bank on the band, at `f` hertz. -/
-private theorem norm_inv_le {M : SeriesBank} {γ lo hi : ℚ} {ps : List SeriesBank.Piece}
-    (h : M.bandCheck γ lo hi ps = true) {Rv Lv : ℝ} {R L C : ℕ → ℕ → ℝ}
-    (hm : M.Mem Rv Lv R L C) {f : ℝ} (hf : 0 < f)
-    (hB : (⟨lo, some hi⟩ : FreqBand).Mem (2 * π * f)) :
-    ‖(M.admittance Rv Lv R L C (2 * π * f))⁻¹‖ ≤ γ := by
-  have hω : 0 < 2 * π * f := by positivity
-  obtain ⟨h₁, h₂⟩ := hB
-  rw [abs_of_pos hω] at h₁ h₂
-  exact SeriesBank.norm_inv_admittance_le h hm hω h₁ (h₂ hi rfl)
-
 /-- **The banded target holds over `U_(1/10)`**: for every element value of the VRM path and of
 each of the 24 capacitors in its own box of `tolBank (1 / 10)` (fixed but unknown, chosen
 independently), the port impedance `1 / Y` of the bank at every `f > 0` of the three Table 7-9
@@ -346,11 +346,11 @@ theorem tolerance_impedance_le {Rv Lv : ℝ} {R L C : ℕ → ℕ → ℝ}
       (2 * 10 ^ 7 ≤ f → f ≤ 5 * 10 ^ 7 →
         ‖((tolBank (1 / 10)).admittance Rv Lv R L C (2 * π * f))⁻¹‖ ≤ 27 / 1000) := by
   refine ⟨fun h₁ => ?_, fun h₁ h₂ => ?_, fun h₁ h₂ => ?_⟩
-  · have := norm_inv_le tol_band1 hm hf (mem_band₁ hf.le h₁)
+  · have := SeriesBank.norm_inv_admittance_le_hz tol_band1 hm hf (mem_band₁ hf.le h₁)
     push_cast at this; exact this
-  · have := norm_inv_le tol_band2 hm hf (mem_band₂ h₁ h₂)
+  · have := SeriesBank.norm_inv_admittance_le_hz tol_band2 hm hf (mem_band₂ h₁ h₂)
     push_cast at this; exact this
-  · have := norm_inv_le tol_band3 hm hf (mem_band₃ h₁ h₂)
+  · have := SeriesBank.norm_inv_admittance_le_hz tol_band3 hm hf (mem_band₃ h₁ h₂)
     push_cast at this; exact this
 
 /-- `U_ρ` is not empty: the nominal values of `pdnText` (with the loop inductance `1.5 nH`) are

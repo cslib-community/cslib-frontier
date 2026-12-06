@@ -404,11 +404,8 @@ private theorem norm_bankImpedance_le {M : SeriesBank} {γ lo hi : ℚ} {ps : Li
       amBank.admittance (1 / 200) (23 / 10000000000) capR (capL ℓ) capC)
     (hm : M.Mem (1 / 200) (23 / 10000000000) capR (capL ℓ) capC) {f : ℝ} (hf : 0 < f)
     (hB : (⟨lo, some hi⟩ : FreqBand).Mem (2 * π * f)) : ‖bankImpedance ℓ f‖ ≤ γ := by
-  have hω : 0 < 2 * π * f := by positivity
-  obtain ⟨h₁, h₂⟩ := hB
-  rw [abs_of_pos hω] at h₁ h₂
   rw [bankImpedance, ← hM]
-  exact SeriesBank.norm_inv_admittance_le h hm hω h₁ (h₂ hi rfl)
+  exact SeriesBank.norm_inv_admittance_le_hz h hm hf hB
 
 /-- **The AM62Px network meets `|Z| ≤ 11.6 / 16.8 / 26.3 mΩ` for every loop inductance of every
 part**, composed from the branch enclosures: for each of the 24 capacitors its own loop

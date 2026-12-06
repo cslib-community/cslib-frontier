@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.Electrical.NetlistText
+import CslibFrontier.Foundations.Data.List.SortedAssoc
 
 /-!
 # Tolerance declarations attached to a netlist, and their instances
@@ -23,7 +24,10 @@ the values independent.
 * `ToleranceDecl.Admits D θ`: the values `θ` are in the declared ranges, one per parameter.
 * `ToleranceDecl.substitute D θ P`: the netlist `P` with the values `k θᵢ` written into the
   declared elements. Nothing else changes: nodes, terminals, element kinds, probes and names
-  are those of `P` (`substitute_branch`).
+  are those of `P` (`substitute_probes`). `substitute` itself checks nothing: a declared name
+  that names a source or a controlled source leaves that element as it is, and parameters
+  beyond the end of a short `θ` set nothing (`valueOf`). `Declared` and `Admits` rule both
+  out.
 * `ToleranceDecl.Declared D P θ₀`: the declaration is **attached** to `P`: each declared name
   names exactly one resistor, inductor or capacitor of `P`, no element is declared twice, the
   ranges and coefficients are positive, and `P` itself is the instance at the admitted nominal
@@ -47,7 +51,6 @@ analysis (#7465, milestone 7): an untrusted search proposes `θ`, and the kernel
 ## Main results
 
 * `ToleranceDecl.admits_iff`: the Boolean check of the ranges.
-* `ToleranceDecl.substitute_branch`: the branches of an instance.
 * `ToleranceDecl.valueOf?_substitute`, `ToleranceDecl.substitute_branch_of_not_declared`: the
   values of an instance, by element name.
 -/
@@ -78,9 +81,10 @@ theorem Element.value?_withValue {e : Element} {v : ℚ} (h : e.value?.isSome) :
 namespace Text
 
 /-- The value of the resistor, capacitor or inductor named `n`, at the first branch of that
-name. -/
+name; `none` if no branch has that name, if the branch is missing from a netlist with fewer
+branches than names, or if it is another element. -/
 def ParsedNetlist.valueOf? (P : ParsedNetlist) (n : List Char) : Option ℚ :=
-  (P.netlist.branches[P.branchNames.idxOf n]?).bind (·.elem.value?)
+  (P.branchNames.idxOf? n).bind fun i => (P.netlist.branches[i]?).bind (·.elem.value?)
 
 /-- **A declared parameter**: it ranges over `[lo, hi]`, and at the value `x` it sets the element
 named `n` to `k x` for each `(n, k)` of `elems`. -/
@@ -99,7 +103,9 @@ abbrev ToleranceDecl := List Tolerance
 namespace ToleranceDecl
 
 /-- The value that the parameter values `θ` give to the element named `n`: `k θᵢ` for the first
-parameter `i` that lists `n`, with coefficient `k`; `none` if no parameter lists `n`. -/
+parameter `i` that lists `n`, with coefficient `k`; `none` if no parameter lists `n`. A short
+`θ` gives no values to the parameters after its end: if `θ` has `j` entries, only the first `j`
+parameters set anything. -/
 def valueOf : ToleranceDecl → List ℚ → List Char → Option ℚ
   | t :: D, x :: θ, n =>
     match t.elems.lookup n with
@@ -111,7 +117,9 @@ def valueOf : ToleranceDecl → List ℚ → List Char → Option ℚ
 def Admits (D : ToleranceDecl) (θ : List ℚ) : Prop :=
   List.Forall₂ (fun t x => t.lo ≤ x ∧ x ≤ t.hi) D θ
 
-/-- The Boolean check of `Admits`. -/
+/-- The Boolean check of `Admits`, which the kernel evaluates in client modules (Batteries'
+`List.all₂` and its `List.Forall₂` instance are not exposed, so `decide +kernel` cannot unfold
+them there). -/
 def admits : ToleranceDecl → List ℚ → Bool
   | [], [] => true
   | t :: D, x :: θ => decide (t.lo ≤ x ∧ x ≤ t.hi) && admits D θ
@@ -132,15 +140,13 @@ theorem admits_iff {D : ToleranceDecl} {θ : List ℚ} : D.admits θ = true ↔ 
 instance (D : ToleranceDecl) (θ : List ℚ) : Decidable (D.Admits θ) :=
   decidable_of_iff _ admits_iff
 
-/-- A branch with its value set to `v`, if there is one. -/
-def setBranch : Option ℚ → Branch → Branch
-  | some v, b => { b with elem := b.elem.withValue v }
-  | none, b => b
-
 /-- **The instance at the values `θ`**: `P` with the element named `n` set to `k θᵢ` for each
-declared `(n, k)` of parameter `i`. -/
+declared `(n, k)` of parameter `i`. `substitute` applies `Element.withValue` without checks, so
+a declared name of a source or controlled source leaves that element unchanged; `Declared`
+excludes such names. -/
 def substitute (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist) : ParsedNetlist :=
-  let bs := P.netlist.branches.mapIdx fun i b => setBranch (P.branchNames[i]?.bind (D.valueOf θ)) b
+  let bs := P.netlist.branches.mapIdx fun i b =>
+    (P.branchNames[i]?.bind (D.valueOf θ)).elim b fun v => { b with elem := b.elem.withValue v }
   { P with netlist := { P.netlist with branches := bs } }
 
 /-- The declared names, over all parameters. -/
@@ -169,12 +175,13 @@ theorem substitute_probes (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist
       (D.substitute θ P).netlist.branches.length = P.netlist.branches.length := by
   simp [substitute]
 
-/-- **The branches of an instance**: branch `i` keeps its terminals and is changed only in its
+/-- The branches of an instance: branch `i` keeps its terminals and is changed only in its
 value, to the declared value of its name if there is one. -/
-theorem substitute_branch (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist) {i : ℕ}
+private theorem substitute_branch (D : ToleranceDecl) (θ : List ℚ) (P : ParsedNetlist) {i : ℕ}
     (hi : i < P.netlist.branches.length) :
     (D.substitute θ P).netlist.branches[i]'(by simpa [substitute] using hi) =
-      setBranch (P.branchNames[i]?.bind (D.valueOf θ)) P.netlist.branches[i] := by
+      (P.branchNames[i]?.bind (D.valueOf θ)).elim P.netlist.branches[i]
+        fun v => { P.netlist.branches[i] with elem := P.netlist.branches[i].elem.withValue v } := by
   simp [substitute]
 
 /-- A name that no parameter lists gets no value. -/
@@ -187,28 +194,10 @@ theorem valueOf_eq_none {D : ToleranceDecl} {θ : List ℚ} {n : List Char} (h :
     | nil => rfl
     | cons x θ =>
       simp only [names, List.flatMap_cons, List.mem_append, not_or] at h
-      have hl : t.elems.lookup n = none := by
-        rw [List.lookup_eq_none_iff]
-        intro p hp
-        simp only [bne_iff_ne, ne_eq]
-        rintro rfl
-        exact h.1 (List.mem_map.2 ⟨p, hp, rfl⟩)
+      have hl : t.elems.lookup n = none :=
+        List.lookup_eq_none_of_forall_ne fun p hp he => h.1 (List.mem_map.2 ⟨p, hp, he⟩)
       simp only [valueOf, hl]
       exact ih h.2
-
-/-- `List.lookup` finds the coefficient of a name listed once. -/
-private theorem lookup_eq_of_mem {l : List (List Char × ℚ)} (hl : (l.map Prod.fst).Nodup)
-    {n : List Char} {k : ℚ} (h : (n, k) ∈ l) : l.lookup n = some k := by
-  induction l with
-  | nil => simp at h
-  | cons p l ih =>
-    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hl
-    rcases List.mem_cons.1 h with h | h
-    · subst h; simp [List.lookup]
-    · have hne : p.1 ≠ n := fun he => hl.1 ⟨(n, k), h, he.symm ▸ rfl⟩
-      have hb : (n == p.1) = false := by simpa using Ne.symm hne
-      simp only [List.lookup, hb]
-      exact ih hl.2 h
 
 /-- **The value of a declared name**: if `(n, k)` is listed by parameter `i` and no name is
 declared twice, then `θ` gives `n` the value `k θᵢ`. -/
@@ -226,26 +215,16 @@ theorem valueOf_eq {D : ToleranceDecl} (hD : D.names.Nodup) {θ : List ℚ}
       cases i with
       | zero =>
         simp only [List.getElem_cons_zero] at hn ⊢
-        simp only [valueOf, lookup_eq_of_mem ht hn]
+        simp only [valueOf, (List.lookup_eq_some_iff_mem ht).2 hn]
       | succ i =>
         simp only [List.getElem_cons_succ] at hn ⊢
         have hi' : i < D.length := by simpa using hi
         have hnD : n ∈ names D := List.mem_flatMap.2 ⟨D[i]'hi', List.getElem_mem _,
           List.mem_map.2 ⟨(n, k), hn, rfl⟩⟩
-        have hl : t.elems.lookup n = none := by
-          rw [List.lookup_eq_none_iff]
-          intro p hp
-          simp only [bne_iff_ne, ne_eq]
-          rintro rfl
-          exact hdis _ (List.mem_map.2 ⟨p, hp, rfl⟩) _ hnD rfl
+        have hl : t.elems.lookup n = none := List.lookup_eq_none_of_forall_ne fun p hp he =>
+          hdis _ (List.mem_map.2 ⟨p, hp, he⟩) _ hnD rfl
         simp only [valueOf, hl]
         exact ih hD' (by simpa using hθ) (by simpa using hi) hn
-
-/-- `idxOf` of a listed name points at that name. -/
-private theorem getElem?_idxOf {l : List (List Char)} {n : List Char} (h : n ∈ l) :
-    l[l.idxOf n]? = some n := by
-  rw [List.getElem?_eq_getElem (List.idxOf_lt_length_iff.2 h)]
-  simp
 
 /-- **The value of a declared element in an admitted instance**: under `Declared`, if parameter
 `i` lists `(n, k)`, then in the instance at admitted values `θ` the element named `n` has the
@@ -262,15 +241,16 @@ theorem valueOf?_substitute {D : ToleranceDecl} {P : ParsedNetlist} {θ₀ θ : 
   · obtain ⟨-, -, he⟩ := hpos D[i] (List.getElem_mem _)
     obtain ⟨-, hc, hv⟩ := he (n, k) hn
     have hmem : n ∈ P.branchNames := List.count_pos_iff.1 (by simp only at hc; omega)
-    have hidx : P.branchNames.idxOf n < P.netlist.branches.length :=
-      hlen ▸ List.idxOf_lt_length_iff.2 hmem
-    have hidx' : P.branchNames.idxOf n < (D.substitute θ P).netlist.branches.length := by
+    obtain ⟨j, hj⟩ := Option.isSome_iff_exists.1 (List.isSome_idxOf?.2 hmem)
+    obtain ⟨hjl, hjn, -⟩ := List.idxOf?_eq_some_iff.1 hj
+    have hidx : j < P.netlist.branches.length := hlen ▸ hjl
+    have hidx' : j < (D.substitute θ P).netlist.branches.length := by
       simpa [substitute] using hidx
-    simp only [ParsedNetlist.valueOf?, (substitute_probes D θ P).2.2.1] at hv ⊢
+    simp only [ParsedNetlist.valueOf?, (substitute_probes D θ P).2.2.1, hj, Option.bind_some]
+      at hv ⊢
     rw [List.getElem?_eq_getElem hidx', Option.bind_some, substitute_branch D θ P hidx,
-      getElem?_idxOf hmem, Option.bind_some, valueOf_eq hnd hθl hi hn]
+      List.getElem?_eq_getElem hjl, hjn, Option.bind_some, valueOf_eq hnd hθl hi hn]
     rw [List.getElem?_eq_getElem hidx, Option.bind_some] at hv
-    simp only [setBranch]
     exact Element.value?_withValue hv
   · obtain ⟨hk, -, -⟩ := (hpos D[i] (List.getElem_mem _)).2.2 (n, k) hn
     have hr := hθ.get hi hiθ
@@ -286,7 +266,7 @@ theorem substitute_branch_of_not_declared (D : ToleranceDecl) (θ : List ℚ)
   rw [substitute_branch D θ P hi]
   rcases h : P.branchNames[i]? with _ | n
   · rfl
-  · simp only [Option.bind_some, valueOf_eq_none (hn n h), setBranch]
+  · simp only [Option.bind_some, valueOf_eq_none (hn n h), Option.elim]
 
 end ToleranceDecl
 
