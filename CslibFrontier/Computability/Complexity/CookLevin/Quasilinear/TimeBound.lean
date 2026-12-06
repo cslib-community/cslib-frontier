@@ -30,8 +30,8 @@ import CslibFrontier.Foundations.Data.Nat.BinarySize
 The theorems here are steps towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`,
 not the lemma: its reduction runs in time `n log^O(1) n`, and here the formula has quasi-linear
 size but the map that writes it is only shown to be polynomial-time. The quasi-linear time bound is
-`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME`, in
-`Quasilinear/GenerationTime.lean`.
+proved in `Quasilinear/GenerationTime.lean`, for nondeterministic linear time in
+`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_quasilinear_of_mem_NTIME_id`.
 
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
 and for an instance `a` with encoding `x` of length `n` let `T = t n + n + 2`. Then `H` is described

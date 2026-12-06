@@ -8,6 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.GenerationTime
+import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 
 /-!
 # Tests for writing the quasilinear formula in quasilinear time
@@ -28,7 +29,7 @@ open Cslib Cslib.Complexity Cslib.Complexity.CookLevin.Quasilinear Cslib.Logic.P
 theorem empty_mem_NTIME_id : (∅ : Set (List Bool)) ∈ NTIME encBits fun n => n := by
   obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_const (encIn := encBits) (encOut := encBool) false
   exact DTIME_subset_NTIME ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
-    ⟨_, hc.mono (fun _ => by simp) le_rfl, fun _ => by simp⟩⟩
+    ⟨_, hc.mono (fun _ => by simp) fun _ => le_rfl, fun _ => by simp⟩⟩
 
 example : ∃ (c d : ℕ) (f : List Bool → CNF ℕ),
     ComputableInO f encBits encCNF (fun x => (x.length + 2) * Nat.log 2 (x.length + 2) ^ d)

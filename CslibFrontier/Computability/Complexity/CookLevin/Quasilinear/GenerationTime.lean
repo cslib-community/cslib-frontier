@@ -9,21 +9,15 @@ module
 
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Problems.ThreeSAT
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds
-public import CslibFrontier.Logics.Propositional.CNF.Encoding
-import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Formula
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.PolyTime
 import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.TimeBound
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunPropLists
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List.Bool
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
 
@@ -41,11 +35,12 @@ bound of [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, on the multi-
 this library, where the lemma's machines have random access. The lemma also computes a bit of the
 formula in space `O(log n)`, which is not proved here.
 
-The formula is that of `Cslib.Complexity.CookLevin.Quasilinear.exists_formula_of_mem_NTIME`. A
-multi-tape machine cannot look up an input symbol for every clause in this time. But the clauses
-that read the input form one stretch, in which each next block reads the next symbol, so the
-formula is written in three passes: over a counter before that stretch, over the instance within
-it, and over a counter after it. Each pass spends a polynomial in `log T` on each clause.
+The formula is that of `Cslib.Complexity.CookLevin.Quasilinear.exists_formula_of_mem_NTIME`.
+Looking up the input symbol of each clause separately would cost a multi-tape machine time linear
+in the instance for each clause. But the clauses that read the input form one stretch, in which each
+next block reads the next symbol, so the formula is written in three passes: over a counter before
+that stretch, over the instance within it, and over a counter after it. Each pass spends a
+polynomial in `log T` on each clause.
 
 ## Main results
 
