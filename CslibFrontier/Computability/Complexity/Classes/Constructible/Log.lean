@@ -78,6 +78,7 @@ theorem TimeConstructible.mul_comp_of_computableInPolyTime {f g : ℕ → ℕ}
 
 /-- The number of binary digits of a natural number is computable in binary in polynomial
 time. -/
+@[fun_prop]
 theorem computableInPolyTime_size : ComputableInPolyTime Nat.size encNat encNat := by
   have h := ComputableInPolyTime.unary_to_binary.comp
     (ComputableInPolyTime.encoding_length encNat)

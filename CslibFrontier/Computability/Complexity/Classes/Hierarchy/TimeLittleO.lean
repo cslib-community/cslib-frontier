@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Size
 
@@ -70,26 +71,13 @@ private theorem computableInO_cutoff_clock {f g : ℕ → ℕ} (hf : TimeConstru
     ComputableInO (fun x : List Bool => clock f g x.length) encBits encNat
       (fun x => g x.length) (fun x => g x.length) := by
   have hpair := hf.computableInO.prod hg.computableInO
-  have hF : ComputableInPolyTime (fun p : ℕ × ℕ => p.1 * (Nat.size p.1 + 1))
-      (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
-      (ComputableInPolyTime.binary_add'
-        (computableInPolyTime_size.comp (ComputableInPolyTime.fst encNat encNat))
-        (ComputableInPolyTime.const 1))
   have hu : ComputableInPolyTime
       (fun p : ℕ × ℕ => Nat.size p.2 - Nat.size (p.1 * (Nat.size p.1 + 1)))
-      (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_sub'
-      (computableInPolyTime_size.comp (ComputableInPolyTime.snd encNat encNat))
-      (computableInPolyTime_size.comp hF)
+      (encProd encNat encNat) encNat := by fun_prop
   have hJ : ComputableInPolyTime
       (fun p : ℕ × ℕ => (p.1 + 1) *
         (Nat.size p.2 - Nat.size (p.1 * (Nat.size p.1 + 1)) + 1))
-      (encProd encNat encNat) encNat :=
-    ComputableInPolyTime.binary_mul'
-      (ComputableInPolyTime.binary_add' (ComputableInPolyTime.fst encNat encNat)
-        (ComputableInPolyTime.const 1))
-      (ComputableInPolyTime.binary_add' hu (ComputableInPolyTime.const 1))
+      (encProd encNat encNat) encNat := by fun_prop
   obtain ⟨C, hC⟩ := Nat.exists_le_mul_add_of_eventually_le
     (f := fun n => f n + g n) (g := fun n => 2 * g n) (by
       filter_upwards [hfg] with n h
@@ -117,8 +105,7 @@ private theorem eventually_mul_size_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f 
   have hfpos : (0 : ℝ) < f n := by exact_mod_cast (by omega : 0 < f n)
   have hlog1 : 1 ≤ Real.log (f n) := by
     rw [Real.le_log_iff_exp_le hfpos]
-    have : (3 : ℝ) ≤ f n := by exact_mod_cast hf3
-    linarith [Real.exp_one_lt_d9]
+    cast_linarith [hf3, Real.exp_one_lt_d9]
   have hs1 : 1 ≤ Nat.size (f n) := Nat.size_pos.mpr (by omega)
   have hpow : 2 ^ (Nat.size (f n) - 1) ≤ f n := Nat.lt_size.mp (by omega)
   have hlogpow : ((Nat.size (f n) - 1 : ℕ) : ℝ) * Real.log 2 ≤ Real.log (f n) := by
@@ -188,11 +175,10 @@ private theorem eventually_add_mul_pow_le_two_pow (m : ℕ) :
     (show (0 : ℝ) < 1 / (6 * 2 ^ m) by positivity)
   filter_upwards [h, eventually_ge_atTop 3] with u hu h3
   rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)] at hu
-  have hu3 : (3 : ℝ) ≤ u := by exact_mod_cast h3
   have h1 : ((u : ℝ) + 3) ^ m ≤ (2 * u) ^ m :=
-    pow_le_pow_left₀ (by positivity) (by linarith) m
+    pow_le_pow_left₀ (by positivity) (by cast_linarith [h3]) m
   have h2 : (1 : ℝ) ≤ 2 ^ m * (u : ℝ) ^ m :=
-    one_le_mul_of_one_le_of_one_le (one_le_pow₀ (by norm_num)) (one_le_pow₀ (by linarith))
+    one_le_mul_of_one_le_of_one_le (one_le_pow₀ (by norm_num)) (one_le_pow₀ (by cast_linarith [h3]))
   have h3' : (6 * 2 ^ m : ℝ) * (u : ℝ) ^ m ≤ 2 ^ u := by
     have := mul_le_mul_of_nonneg_left hu (by positivity : (0 : ℝ) ≤ 6 * 2 ^ m)
     rwa [← mul_assoc, mul_one_div_cancel (by positivity), one_mul] at this
