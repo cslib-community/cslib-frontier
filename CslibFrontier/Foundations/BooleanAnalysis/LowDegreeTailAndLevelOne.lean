@@ -8,18 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.BooleanAnalysis.LevelK
-public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments
-import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
+public import CslibFrontier.Foundations.BooleanAnalysis.Degree
+public import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity.LpNorm
+public import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
+public import CslibFrontier.Foundations.BooleanAnalysis.Noise
+public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.BooleanAnalysis.Bonami
+import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 import CslibFrontier.Foundations.Data.Finset.Expect
 import Mathlib.Analysis.Calculus.Deriv.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 import Mathlib.Analysis.SpecialFunctions.Pow.Deriv
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Tight `(q - 1)` Low-Degree Tail, Sharp `[-1, 1]` Level-1 Inequality, and Non-Vacuity Thresholds
@@ -38,12 +39,11 @@ tail bound in `CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments`:
    only if `t ^ (2 / k) > e ^ 2`.
 3. **`[-1, 1]`-valued Level-`k` and sharp Level-1 inequalities**: Small-Set Expansion and the
    Level-`k` inequalities extend from `{0, 1}`-indicators to all `[-1, 1]`-valued functions with
-   `α = 𝔼 |f|`. The sharp `2 α² ln (1 / α)` Level-1 bound extends to `[0, 1]`-valued functions,
+   `α = 𝔼 |f|`. The sharp `2 α² ln (1 / α)` Level-1 bound ([ODonnell2014];
+   [ImpagliazzoMooreRussell2014] for `{0, 1}`-indicators) extends to `[0, 1]`-valued functions,
    while a literal `2 α² ln (1 / α)` extension to `[-1, 1]` fails on `Fin 3 → Bool`
    (`α = 1/4`, `W¹ = 3/16`); decomposing `f = f⁺ - f⁻` and applying binary-entropy concavity gives
-   the sharp `[-1, 1]`-valued Level-1 bound `W¹[f] ≤ 2 α² ln (2 / α)` (cf.
-   [ImpagliazzoMooreRussell2014] for the entropic proof of the Level-1 / Chang inequality)
-   together with its variance-guarded form.
+   the sharp `[-1, 1]`-valued Level-1 bound `W¹[f] ≤ 2 α² ln (2 / α)`.
 4. **Exact optimal-`ρ` Level-`k` non-vacuity threshold**: for `k ≥ 1` and `0 < α < 1`,
    `inf_{ρ ∈ (0, 1]} α ^ (2 / (1 + ρ)) / ρ ^ k < α` holds if and only if `α < e ^ (-2 k)`.
 
@@ -63,8 +63,6 @@ tail bound in `CslibFrontier.Foundations.BooleanAnalysis.LowDegreeMoments`:
   `W¹[g] ≤ 2 (𝔼 g)² ln (1 / 𝔼 g)` for `[0, 1]`-valued functions.
 * `Cslib.BitString.levelWeight_one_le_two_mul_sq_mul_log_two_div`: sharp `[-1, 1]`-valued Level-1
   inequality `W¹[f] ≤ 2 (𝔼 |f|)² ln (2 / 𝔼 |f|)`.
-* `Cslib.BitString.levelWeight_one_le_min_variance_and_imr14`: variance-guarded `[-1, 1]`-valued
-  Level-1 inequality `W¹[f] ≤ min (Var[f]) (2 (𝔼 |f|)² ln (2 / 𝔼 |f|))`.
 * `Cslib.BitString.exists_abs_le_one_levelWeight_one_gt_two_mul_sq_mul_log_inv_fin3`:
   counterexample on `Fin 3 → Bool` refuting a literal `2 (𝔼 |f|)² ln (1 / 𝔼 |f|)` Level-1 bound
   on `[-1, 1]`.
@@ -370,7 +368,8 @@ private theorem hasDerivAt_rpow_two_div_one_add {α : ℝ} (hα : 0 < α) :
   ring
 
 /-- **Sharp Level-1 Inequality for `[0, 1]`-valued functions**: if `0 ≤ g x ≤ 1` everywhere, then
-`W¹[g] ≤ 2 (𝔼 g)² ln (1 / 𝔼 g)` [ODonnell2014]. -/
+`W¹[g] ≤ 2 (𝔼 g)² ln (1 / 𝔼 g)` (extending the sharp `{0, 1}`-indicator bound of
+[ODonnell2014] and [ImpagliazzoMooreRussell2014] to `[0, 1]`). -/
 theorem levelWeight_one_le_of_mem_Icc {g : (ι → Bool) → ℝ} (hg0 : ∀ x, 0 ≤ g x)
     (hg1 : ∀ x, g x ≤ 1) :
     levelWeight 1 g ≤ 2 * (𝔼 x, g x) ^ 2 * Real.log (𝔼 x, g x)⁻¹ := by
@@ -437,7 +436,7 @@ private theorem levelWeight_one_sub_le_sq_sqrt_add (g h : (ι → Bool) → ℝ)
 
 /-- Degenerate helper: a `[0, 1]`-valued function with zero expectation has zero degree-one weight,
 so if `W¹[f] ≤ (√W¹[z] + √W¹[u])²` with `𝔼 z = 0`, then `W¹[f] ≤ 2 (𝔼 u)² ln (2 / 𝔼 u)`. -/
-private theorem levelWeight_one_le_imr14_of_zero_side {f z u : (ι → Bool) → ℝ}
+private theorem levelWeight_one_le_log_two_div_of_zero_side {f z u : (ι → Bool) → ℝ}
     (hz0 : ∀ x, 0 ≤ z x) (hz1 : ∀ x, z x ≤ 1) (hEz : (𝔼 x, z x) = 0)
     (hu0 : ∀ x, 0 ≤ u x) (hu1 : ∀ x, u x ≤ 1)
     (htri : levelWeight 1 f ≤ (√(levelWeight 1 z) + √(levelWeight 1 u)) ^ 2) :
@@ -459,7 +458,7 @@ private theorem levelWeight_one_le_imr14_of_zero_side {f z u : (ι → Bool) →
 
 /-- Two-sided Cauchy–Schwarz and binary-entropy step for
 `levelWeight_one_le_two_mul_sq_mul_log_two_div`. -/
-private theorem levelWeight_one_le_imr14_of_pos_sides {f fp fm : (ι → Bool) → ℝ}
+private theorem levelWeight_one_le_log_two_div_of_pos_sides {f fp fm : (ι → Bool) → ℝ}
     (hfp0 : ∀ x, 0 ≤ fp x) (hfp1 : ∀ x, fp x ≤ 1)
     (hfm0 : ∀ x, 0 ≤ fm x) (hfm1 : ∀ x, fm x ≤ 1)
     (ha_pos : 0 < 𝔼 x, fp x) (hb_pos : 0 < 𝔼 x, fm x)
@@ -507,11 +506,12 @@ private theorem levelWeight_one_le_imr14_of_pos_sides {f fp fm : (ι → Bool) �
     _ = 2 * (a + b) ^ 2 * Real.log (2 / (a + b)) := by ring
 
 /-- **Sharp Level-1 Inequality for `[-1, 1]`-valued functions**: for every
-`f : (ι → Bool) → ℝ` with `|f x| ≤ 1` everywhere, `W¹[f] ≤ 2 (𝔼 |f|)² ln (2 / 𝔼 |f|)`
-([ODonnell2014]; cf. [ImpagliazzoMooreRussell2014]). Refines the `{0, 1}`-indicator bound by
-replacing `ln (1 / α)` (which fails on `[-1, 1]`, see
-`exists_abs_le_one_levelWeight_one_gt_two_mul_sq_mul_log_inv_fin3`) with the sharp `ln (2 / α)`
-via `f = f⁺ - f⁻` and binary-entropy concavity. -/
+`f : (ι → Bool) → ℝ` with `|f x| ≤ 1` everywhere, `W¹[f] ≤ 2 (𝔼 |f|)² ln (2 / 𝔼 |f|)`. Extends
+the sharp `{0, 1}`-indicator bound `2 α² ln (1 / α)` ([ODonnell2014];
+[ImpagliazzoMooreRussell2014]) to `[-1, 1]`-valued functions by decomposing `f = f⁺ - f⁻` and
+applying binary-entropy concavity, replacing `ln (1 / α)` (which fails on `[-1, 1]`, see
+`exists_abs_le_one_levelWeight_one_gt_two_mul_sq_mul_log_inv_fin3`) with the sharp
+`ln (2 / α)`. -/
 theorem levelWeight_one_le_two_mul_sq_mul_log_two_div {f : (ι → Bool) → ℝ}
     (hf : ∀ x, |f x| ≤ 1) :
     levelWeight 1 f ≤ 2 * (𝔼 x, |f x|) ^ 2 * Real.log (2 / 𝔼 x, |f x|) := by
@@ -543,25 +543,12 @@ theorem levelWeight_one_le_two_mul_sq_mul_log_two_div {f : (ι → Bool) → ℝ
   rw [hα]
   rcases (expect_nonneg fun x _ => hfp0 x).eq_or_lt with ha_zero | ha_pos
   · rw [← ha_zero, zero_add]
-    exact levelWeight_one_le_imr14_of_zero_side hfp0 hfp1 ha_zero.symm hfm0 hfm1 htri
+    exact levelWeight_one_le_log_two_div_of_zero_side hfp0 hfp1 ha_zero.symm hfm0 hfm1 htri
   · rcases (expect_nonneg fun x _ => hfm0 x).eq_or_lt with hb_zero | hb_pos
     · rw [← hb_zero, add_zero]
-      exact levelWeight_one_le_imr14_of_zero_side hfm0 hfm1 hb_zero.symm hfp0 hfp1
+      exact levelWeight_one_le_log_two_div_of_zero_side hfm0 hfm1 hb_zero.symm hfp0 hfp1
         (by rwa [add_comm] at htri)
-    · exact levelWeight_one_le_imr14_of_pos_sides hfp0 hfp1 hfm0 hfm1 ha_pos hb_pos htri
-
-/-- **Variance-guarded sharp Level-1 bound**: for every `[-1, 1]`-valued `f`,
-`W¹[f] ≤ min (Var[f]) (2 (𝔼 |f|)² ln (2 / 𝔼 |f|))`. Avoids looseness on small fractional functions
-such as `f = (1/10) x₀`. -/
-theorem levelWeight_one_le_min_variance_and_imr14 {f : (ι → Bool) → ℝ} (hf : ∀ x, |f x| ≤ 1) :
-    levelWeight 1 f ≤
-      min (𝔼 x, (f x - 𝔼 y, f y) ^ 2)
-        (2 * (𝔼 x, |f x|) ^ 2 * Real.log (2 / 𝔼 x, |f x|)) := by
-  refine le_min ?_ (levelWeight_one_le_two_mul_sq_mul_log_two_div hf)
-  rw [levelWeight, expect_sub_expect_sq_eq_sum_fourierCoeff_sq]
-  refine sum_le_sum_of_subset_of_nonneg (fun S hS => ?_) (fun _ _ _ => sq_nonneg _)
-  rw [mem_filter] at hS ⊢
-  exact ⟨mem_univ S, (card_pos.1 (by omega)).ne_empty⟩
+    · exact levelWeight_one_le_log_two_div_of_pos_sides hfp0 hfp1 hfm0 hfm1 ha_pos hb_pos htri
 
 /-- **Refutation of a literal `2 α² ln (1 / α)` Level-1 bound on `[-1, 1]`**: refutes extending
 the `{0, 1}`-indicator bound `2 α² ln (1 / α)` [ODonnell2014] verbatim to `[-1, 1]`-valued

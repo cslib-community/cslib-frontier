@@ -72,8 +72,8 @@ example :
     rw [hpow, show (2 : ℝ) = 1 + 1 by norm_num, Real.exp_add]
     nlinarith
 
-/-- Concrete `[-1, 1]` Small-Set Expansion, Level-`k`, `[0, 1]` Level-1, sharp `[-1, 1]` Level-1,
-variance-guarded Level-1, and the `Fin 3 → Bool` refutation witness. -/
+/-- Concrete `[-1, 1]` Small-Set Expansion, Level-`k`, `[0, 1]` Level-1, and sharp `[-1, 1]`
+Level-1 witnesses on `Fin 1 → Bool`. -/
 example :
     let f : (Fin 1 → Bool) → ℝ := fun x => (1 / 10 : ℝ) * signVal (x 0)
     noiseStability (1 / 2) f ≤ (𝔼 x, |f x|) ^ (2 / (1 + (1 / 2 : ℝ))) ∧
@@ -82,10 +82,7 @@ example :
     levelWeight 1 (fun x : Fin 1 → Bool => if x 0 then (1 / 2 : ℝ) else 0) ≤
       2 * (𝔼 x : Fin 1 → Bool, if x 0 then (1 / 2 : ℝ) else 0) ^ 2 *
         Real.log (𝔼 x : Fin 1 → Bool, if x 0 then (1 / 2 : ℝ) else 0)⁻¹ ∧
-    levelWeight 1 f ≤ 2 * (𝔼 x, |f x|) ^ 2 * Real.log (2 / 𝔼 x, |f x|) ∧
-    levelWeight 1 f ≤
-      min (𝔼 x, (f x - 𝔼 y, f y) ^ 2) (2 * (𝔼 x, |f x|) ^ 2 * Real.log (2 / 𝔼 x, |f x|)) ∧
-    (𝔼 x, (f x - 𝔼 y, f y) ^ 2) < 2 * (𝔼 x, |f x|) ^ 2 * Real.log (2 / 𝔼 x, |f x|) := by
+    levelWeight 1 f ≤ 2 * (𝔼 x, |f x|) ^ 2 * Real.log (2 / 𝔼 x, |f x|) := by
   intro f
   have hf : ∀ x, |f x| ≤ 1 := fun x => by
     dsimp only [f]
@@ -101,36 +98,13 @@ example :
     have h := Real.log_lt_log (Real.exp_pos 1) he
     rw [Real.log_exp] at h
     linarith
-  have hmean : (𝔼 y, f y) = 0 := by
-    rw [Fintype.expect_eq_sum_div_card]
-    have hcard : (Fintype.card (Fin 1 → Bool) : ℝ) = 2 := by norm_num
-    have hsum : (∑ y : Fin 1 → Bool, f y) = 0 := by
-      have hu : (univ : Finset (Fin 1 → Bool)) = {fun _ => false, fun _ => true} := by decide
-      rw [hu, sum_pair (fun h => Bool.false_ne_true (congrFun h 0))]
-      norm_num [f, signVal]
-    rw [hcard, hsum]
-    norm_num
-  have hvar : (𝔼 x, (f x - 𝔼 y, f y) ^ 2) = 1 / 100 := by
-    rw [hmean]
-    simp only [sub_zero, f, mul_pow]
-    have hsq : ∀ x : Fin 1 → Bool, signVal (x 0) ^ 2 = 1 := fun x => by
-      cases x 0 <;> norm_num [signVal]
-    simp_rw [hsq, mul_one, Fintype.expect_const]
-    norm_num
-  refine ⟨noiseStability_le_expect_abs_rpow_of_abs_le_one (by norm_num) (by norm_num) hf,
+  exact ⟨noiseStability_le_expect_abs_rpow_of_abs_le_one (by norm_num) (by norm_num) hf,
     by simpa only [Nat.cast_one] using
       sum_filter_card_le_fourierCoeff_sq_le_log_pow_of_abs_le_one one_pos hf
         (by simpa only [Nat.cast_one] using hlog10),
     levelWeight_one_le_of_mem_Icc (fun x => by split_ifs <;> norm_num)
       (fun x => by split_ifs <;> norm_num),
-    levelWeight_one_le_two_mul_sq_mul_log_two_div hf,
-    levelWeight_one_le_min_variance_and_imr14 hf, ?_⟩
-  rw [hvar, habs, show (2 : ℝ) / (1 / 10 : ℝ) = 20 by norm_num]
-  have hlog20 : 1 < Real.log 20 := by
-    have he : Real.exp 1 < 20 := by linarith [Real.exp_one_lt_d9]
-    have h := Real.log_lt_log (Real.exp_pos 1) he
-    rwa [Real.log_exp] at h
-  nlinarith
+    levelWeight_one_le_two_mul_sq_mul_log_two_div hf⟩
 
 /-- The `Fin 3 → Bool` refutation witness is directly usable as an opaque public theorem. -/
 example :
