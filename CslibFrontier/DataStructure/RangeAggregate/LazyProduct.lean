@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Group.List.Basic
-public import Mathlib.Algebra.Group.Commute.Basic
+import Mathlib.Algebra.Group.Commute.Basic
 
 /-!
 # Which uniform updates can use a segment's length and product?
@@ -22,7 +22,8 @@ For a monoid of input values and a group of output values, `compatible_iff_affin
 this happens precisely when `f x = c * φ x`, where `φ` is a monoid homomorphism and `c`
 commutes with its image. The updated product is then `c ^ length * φ product`.
 Neither monoid is assumed commutative. The necessity proof uses only pairs of elements;
-`compatible_iff_pairs` makes this finite arity criterion explicit.
+`compatible_iff_pairs` makes this finite arity criterion explicit and works even when the output
+is only a monoid.
 
 `SegmentSummary.mapAffine_correct` is the cache-level client. The result classifies which
 uniform updates this particular cache can represent; it does not assert a machine running time.
@@ -76,6 +77,35 @@ theorem prod_map_affine (c : N) (φ : M →* N) (hc : ∀ x, Commute c (φ x))
         rw [pow_succ']
         simp only [mul_assoc]
 
+/-- Equality on pairs with the same product is sufficient for compatibility on all lengths,
+even without inverses. The equation is necessary by comparing `[x,y]` with `[x*y,1]`. -/
+theorem compatible_iff_pairs (f : M → N) :
+    Compatible f ↔ ∀ x y, f x * f y = f (x * y) * f 1 := by
+  constructor
+  · intro h x y
+    simpa using h [x, y] [x * y, 1] rfl (by simp)
+  · intro hm
+    have hmap (x : M) (xs : List M) :
+        ((x :: xs).map f).prod = f ((x :: xs).prod) * f 1 ^ xs.length := by
+      induction xs generalizing x with
+      | nil => simp
+      | cons y xs ih =>
+        have hi := ih y
+        simp only [List.map_cons, List.prod_cons] at hi
+        simp only [List.map_cons, List.prod_cons, List.length_cons]
+        rw [hi, ← mul_assoc, hm, mul_assoc, pow_succ']
+    intro xs ys hlen hprod
+    cases xs with
+    | nil =>
+      have : ys = [] := List.length_eq_zero_iff.mp hlen.symm
+      subst ys
+      rfl
+    | cons x xs =>
+      cases ys with
+      | nil => simp at hlen
+      | cons y ys =>
+        rw [hmap, hmap, hprod, Nat.succ.inj hlen]
+
 /-- The data cached for one segment. -/
 structure SegmentSummary (M : Type*) where
   /-- Number of elements, needed even when their product is the identity. -/
@@ -121,8 +151,6 @@ private theorem affine_of_pairs (f : M → N)
       map_one' := inv_mul_cancel (f 1)
       map_mul' := by
         intro x y
-        change (f 1)⁻¹ * f (x * y) =
-          ((f 1)⁻¹ * f x) * ((f 1)⁻¹ * f y)
         calc
           (f 1)⁻¹ * f (x * y) =
               (f 1)⁻¹ * (f x * f y * (f 1)⁻¹) := by
@@ -145,28 +173,17 @@ theorem compatible_iff_affine (f : M → N) :
       ∃ c : N, ∃ φ : M →* N, (∀ x, Commute c (φ x)) ∧ ∀ x, f x = c * φ x := by
   constructor
   · intro h
-    apply affine_of_pairs f
-    intro x y
-    simpa using h [x, y] [x * y, 1] rfl (by simp)
+    exact affine_of_pairs f ((compatible_iff_pairs f).mp h)
   · rintro ⟨c, φ, hc, hf⟩ xs ys hlen hprod
     have hfun : f = fun x => c * φ x := funext hf
     rw [hfun, prod_map_affine c φ hc, prod_map_affine c φ hc, hlen, hprod]
 
-/-- Equality on pairs with the same product is sufficient for compatibility on all lengths.
-The equation is also necessary, by comparing `[x,y]` with `[x*y,1]`. -/
-theorem compatible_iff_pairs (f : M → N) :
-    Compatible f ↔ ∀ x y, f x * f y = f (x * y) * f 1 := by
-  constructor
-  · intro h x y
-    simpa using h [x, y] [x * y, 1] rfl (by simp)
-  · intro h
-    exact (compatible_iff_affine f).mpr (affine_of_pairs f h)
-
 end Group
 
-/-- In a group, uniform left multiplication can update a length-and-product cache precisely
-when the multiplier is central. Noncommuting multipliers require richer cached information. -/
-theorem leftMul_compatible_iff {G : Type*} [Group G] (c : G) :
+/-- In a left-cancellative monoid, uniform left multiplication can update a length-and-product cache
+precisely when the multiplier is central. Noncommuting multipliers require richer cached
+information. -/
+theorem leftMul_compatible_iff {G : Type*} [LeftCancelMonoid G] (c : G) :
     Compatible (fun x : G => c * x) ↔ ∀ x, Commute c x := by
   constructor
   · intro h x
@@ -175,8 +192,9 @@ theorem leftMul_compatible_iff {G : Type*} [Group G] (c : G) :
       simpa only [List.map_cons, List.map_nil, List.prod_cons, List.prod_nil,
         mul_one, one_mul, mul_assoc] using hp
     exact (mul_left_cancel he).symm
-  · intro hc
-    exact (compatible_iff_affine (fun x : G => c * x)).mpr
-      ⟨c, MonoidHom.id G, hc, fun _ => rfl⟩
+  · intro hc xs ys hlen hprod
+    have hformula := prod_map_affine c (MonoidHom.id G) hc
+    simp only [MonoidHom.id_apply] at hformula
+    rw [hformula xs, hformula ys, hlen, hprod]
 
 end Cslib.DataStructure.RangeAggregate
