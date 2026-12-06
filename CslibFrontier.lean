@@ -9811,6 +9811,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.TowerFamily
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Prefix
 public import CslibFrontier.Algorithms.Lean.MaxTwoSAT.GoemansWilliamsonMaxTwoSAT
 public import CslibFrontier.Computability.Complexity.Classes.Selective.Selman
+public import CslibFrontier.Computability.Circuit.KarchmerWigdersonComposition
 public import CslibFrontier.Foundations.Data.Rat.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.DoubleCounting.SourceRoundLoop.Resource
 public import CslibFrontier.Languages.Probabilistic.UniformNat.Support
