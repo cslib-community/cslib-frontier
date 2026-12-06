@@ -46,7 +46,7 @@ the unconditional De Morgan circuit lower bound
   `computableFunctionsLogBound m (m ^ 2)`.
 * `Cslib.MCSP.Restrictions.CornerCertificates.selectedPins`,
   `Cslib.MCSP.Restrictions.CornerCertificates.cornerValue`,
-  `Cslib.MCSP.Restrictions.CornerCertificates.Needed`,
+  `Cslib.MCSP.Restrictions.CornerCertificates.NeededFor`,
   `Cslib.MCSP.Restrictions.CornerCertificates.cornerInputs`: two-corner backward certificate
   demands for the constant inputs `0^N` and `1^N`.
 
@@ -547,14 +547,10 @@ abbrev deMorganPinSpec : CornerPinSpec interpretation :=
   ⟨selectedPins, agrees_of_selectedPins⟩
 
 /-- Source wire–value pairs queried by `selectedPins op x`. -/
-@[expose] def argumentStates {W : Type*} [DecidableEq W] (op : Op)
+abbrev argumentStates {W : Type*} [DecidableEq W] (op : Op)
     (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
     Finset (W × Bool) :=
-  (selectedPins op x).image fun a => (sources a, x a)
-
-theorem argumentStates_eq_for {W : Type*} [DecidableEq W] (op : Op)
-    (sources : Fin (signature.Arity op) → W) (x : Fin (signature.Arity op) → Bool) :
-    argumentStates op sources x = argumentStatesFor deMorganPinSpec op sources x := rfl
+  argumentStatesFor deMorganPinSpec op sources x
 
 /-- At most two argument states are queried by a binary or unary gate. -/
 theorem card_argumentStates_le {W : Type*} [DecidableEq W] (op : Op)
@@ -589,10 +585,10 @@ private theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
     (argumentStates op sources x ∪ argumentStates op sources y).card ≤
       if interpretation op x = interpretation op y then 2 else 3 := by
   cases op with
-  | const b => simp [argumentStates, selectedPins]
+  | const b => simp [argumentStatesFor, selectedPins]
   | not =>
     have hcard (z : Fin 1 → Bool) : (argumentStates .not sources z).card ≤ 1 := by
-      simp [argumentStates, selectedPins]
+      simp [argumentStatesFor, selectedPins]
     have hu := (Finset.card_union_le _ _).trans (Nat.add_le_add (hcard x) (hcard y))
     split <;> omega
   | and =>
@@ -617,22 +613,16 @@ private theorem union_bound {W : Type*} [DecidableEq W] (op : Op)
 variable {n g : ℕ}
 
 /-- Value of wire `w` when every input is set to the constant `b`. -/
-@[expose] def cornerValue (p : Program signature n g) (b : Bool) (w : Wire n g) : Bool :=
-  p.trace interpretation (fun _ => b) w
-
-theorem cornerValue_eq_for (p : Program signature n g) (b : Bool) (w : Wire n g) :
-    cornerValue p b w = cornerValueFor interpretation p b w := rfl
+abbrev cornerValue (p : Program signature n g) (b : Bool) (w : Wire n g) : Bool :=
+  cornerValueFor interpretation p b w
 
 /-- Argument `(wire, cornerValue)` pairs queried at gate `k` on constant input `b`. -/
-@[expose] def cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
+abbrev cornerArguments (p : Program signature n g) (k : Fin g) (b : Bool) :
     Finset (Wire n g × Bool) :=
-  argumentStates (p.lines k).op (p.lines k).wires (fun a => cornerValue p b ((p.lines k).wires a))
-
-theorem cornerArguments_eq_for (p : Program signature n g) (k : Fin g) (b : Bool) :
-    cornerArguments p k b = cornerArgumentsFor deMorganPinSpec p k b := rfl
+  cornerArgumentsFor deMorganPinSpec p k b
 
 /-- An input wire has the value of its constant-input corner. -/
-@[simp] theorem cornerValue_input (p : Program signature n g) (b : Bool) (i : Fin n) :
+theorem cornerValue_input (p : Program signature n g) (b : Bool) (i : Fin n) :
     cornerValue p b (.input i) = b := rfl
 
 /-- Unfolding of `cornerValue` at a gate wire. -/
@@ -641,37 +631,11 @@ theorem cornerValue_gate (p : Program signature n g) (b : Bool) (k : Fin g) :
       (fun a => cornerValue p b ((p.lines k).wires a)) :=
   cornerValueFor_gate interpretation p b k
 
-/-- Follow the certificates for both constant inputs. A common `(wire, value)` pair is shared. -/
-inductive Needed (p : Program signature n g) (root : Wire n g) : Wire n g × Bool → Prop
-  | output : Needed p root (root, true)
-  | argument {k : Fin g} {b : Bool} :
-      Needed p root (.gate k, cornerValue p b (.gate k)) →
-      ∀ {a}, a ∈ selectedPins (p.lines k).op (fun s => cornerValue p b ((p.lines k).wires s)) →
-      Needed p root ((p.lines k).wires a, cornerValue p b ((p.lines k).wires a))
-
-private theorem needed_iff_neededFor (p : Program signature n g) (root : Wire n g)
-    (key : Wire n g × Bool) : Needed p root key ↔ NeededFor deMorganPinSpec p root key := by
-  constructor
-  · intro h
-    induction h with
-    | output => exact NeededFor.output
-    | argument _ ha ih => exact NeededFor.argument ih ha
-  · intro h
-    induction h with
-    | output => exact Needed.output
-    | argument _ ha ih => exact Needed.argument ih ha
-
 open scoped Classical in
 /-- Input coordinates whose constant value `b` is needed by a corner certificate. -/
-noncomputable def cornerInputs (p : Program signature n g) (root : Wire n g) (b : Bool) :
+noncomputable abbrev cornerInputs (p : Program signature n g) (root : Wire n g) (b : Bool) :
     Finset (Fin n) :=
-  Finset.univ.filter fun i => Needed p root (.input i, b)
-
-private theorem cornerInputs_eq_for (p : Program signature n g) (root : Wire n g) (b : Bool) :
-    cornerInputs p root b = cornerInputsFor deMorganPinSpec p root b := by
-  classical
-  ext i
-  simp [cornerInputs, cornerInputsFor, needed_iff_neededFor]
+  cornerInputsFor deMorganPinSpec p root b
 
 open scoped Classical in
 /-- The selected corners of a gate request at most one more argument state than the number of
@@ -686,26 +650,24 @@ theorem card_cornerArguments_union_le (p : Program signature n g) (k : Fin g)
   exact (union_bound (p.lines k).op (p.lines k).wires
     (fun a => cornerValue p false ((p.lines k).wires a))
     (fun a => cornerValue p true ((p.lines k).wires a))).trans_eq
-    (by simp only [cornerValueFor_gate, cornerValue_eq_for]; split_ifs <;> simp_all)
+    (by simp only [cornerValueFor_gate]; split_ifs <;> simp_all)
 
 /-- Total input corner demands for both constant inputs are bounded by `g + 1`. -/
 theorem card_cornerInputs_le (p : Program signature n g) (root : Wire n g) :
     (cornerInputs p root false).card + (cornerInputs p root true).card ≤ g + 1 := by
-  rw [cornerInputs_eq_for, cornerInputs_eq_for]
   have h := card_cornerInputsFor_le deMorganPinSpec p root (fun _ => 1)
     (fun k b => (card_argumentStates_le ..).trans (by omega))
     (fun k => (union_bound (p.lines k).op (p.lines k).wires
       (fun a => cornerValue p false ((p.lines k).wires a))
       (fun a => cornerValue p true ((p.lines k).wires a))).trans_eq
-      (by simp only [cornerValueFor_gate, cornerValue_eq_for]; split_ifs <;> simp_all))
+      (by simp only [cornerValueFor_gate]; split_ifs <;> simp_all))
   simpa only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, mul_one] using h
 
 /-- Agreeing on the needed corner inputs forces the circuit output to `true`. -/
 theorem agrees_on_cornerInputs (p : Program signature n g) (root : Wire n g) (b : Bool)
     (hRoot : cornerValue p b root = true) (x : BitString n)
     (agree : ∀ i ∈ cornerInputs p root b, x i = b) : p.trace interpretation x root = true :=
-  agrees_on_cornerInputsFor deMorganPinSpec p root b hRoot x
-    (by simpa only [cornerInputs_eq_for] using agree)
+  agrees_on_cornerInputsFor deMorganPinSpec p root b hRoot x agree
 
 end CornerCertificates
 
