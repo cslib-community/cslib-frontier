@@ -41,6 +41,8 @@ proof of Lemma D.2, p. 56 of [OpenAI2026ETH].
 * `Cslib.BitString.sum_powerset_subsetMobius`: Möbius inversion on the subsets of a set.
 * `Cslib.BitString.subsetMobius_eq_zero_of_mem_lowDegree`: the transform vanishes above the
   degree.
+* `Cslib.BitString.subsetMobius_insert`: inserting a coordinate takes the finite difference before
+  transforming on the remaining coordinates.
 * `Cslib.BitString.subsetMobius_bitVal_mul`: multiplying by the bit `x i` shifts the transform.
 * `Cslib.BitString.eq_sum_subsetMobius_of_local`: a function depending only on the coordinates
   in `I` is the combination of the monomials of subsets of `I`.
@@ -183,6 +185,20 @@ public theorem subsetMobius_sum {κ : Type*} (s : Finset κ) (f : κ → Finset 
 public theorem subsetMobius_const_mul (c : R) (f : Finset ι → R) (S : Finset ι) :
     subsetMobius (fun T => c * f T) S = c * subsetMobius f S :=
   (map_subsetMobius (AddMonoidHom.mulLeft c) f S).symm
+
+/-- Inserting a coordinate takes the finite difference of the function before transforming
+on the remaining coordinates. -/
+public theorem subsetMobius_insert [DecidableEq ι] (f : Finset ι → M)
+    {x : ι} {S : Finset ι} (hx : x ∉ S) :
+    subsetMobius f (insert x S) = subsetMobius (fun T => f (insert x T) - f T) S := by
+  rw [subsetMobius, subsetMobius, sum_powerset_insert hx, ← sum_add_distrib,
+    card_insert_of_notMem hx]
+  apply sum_congr rfl
+  intro T hT
+  have hsub := mem_powerset.mp hT
+  rw [card_insert_of_notMem (fun h => hx (hsub h)), Nat.succ_sub (card_le_card hsub),
+    Nat.add_sub_add_right, pow_succ, mul_neg_one, neg_smul, smul_sub]
+  abel
 
 /-- **Multiplying by a bit shifts the transform.** Multiplying the values `f T` by the bit of `i`
 at the indicator of `T` gives the transform `μ S + μ (S \ {i})` at the sets containing `i`, and `0`

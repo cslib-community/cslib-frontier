@@ -18,7 +18,10 @@ it does not allow host computation to change runtime output words for free.
 
 ## Main results
 
+* `Realizes.With.result`: preserve the native code for any `Realizes.With` execution predicate
+  under an explicit equality of result encodings.
 * `Realizes.result`: preserve the native code under an explicit equality of result encodings.
+* `RealizesBounded.result`: frontier-bounded counterpart of `Realizes.result`.
 -/
 
 public section
@@ -38,14 +41,16 @@ private theorem runClient_result (w : ℕ) (p : Memory.Prog α) (f : α → β) 
 
 namespace Realizes
 
-/-- Relabel results only if their entire faithfully encoded register vectors are unchanged.
-All witnesses, native instructions, safety hypotheses and local-work charges are preserved. -/
-theorem result {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)}
+/-- Relabel results for any `Realizes.With` execution predicate when the complete faithfully
+encoded register vectors are unchanged. -/
+theorem With.result
+    {exec : ∀ {r : ℕ}, ℕ → Fin r → Code B r → Data r → Data r → ℕ → Prop}
+    {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)}
     {output : α ↪ (Fin l → ℕ)} {output' : β ↪ (Fin l → ℕ)}
     {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
-    (h : Realizes B p input output safe work) (f : δ → α → β)
+    (h : Realizes.With B exec p input output safe work) (f : δ → α → β)
     (hf : ∀ d a, output a = output' (f d a)) :
-    Realizes B (fun d => (p d).bind fun a => .pure (f d a)) input output' safe work := by
+    Realizes.With B exec (fun d => (p d).bind fun a => .pure (f d a)) input output' safe work := by
   obtain ⟨n, C, emit, he⟩ := h
   refine ⟨n, C, emit, fun {r} frontier src tmp hi hd hfr hs => ?_⟩
   obtain ⟨hnw, hrun⟩ := he frontier src tmp hi hd hfr hs
@@ -59,6 +64,30 @@ theorem result {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)}
     fun i => by simpa only [StateTransitionSpec.clientResult, runClient_result, ← hf] using hout i,
     hframe⟩
 
+/-- Relabel results only if their entire faithfully encoded register vectors are unchanged.
+All witnesses, native instructions, safety hypotheses and local-work charges are preserved. -/
+theorem result {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)}
+    {output : α ↪ (Fin l → ℕ)} {output' : β ↪ (Fin l → ℕ)}
+    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
+    (h : Realizes B p input output safe work) (f : δ → α → β)
+    (hf : ∀ d a, output a = output' (f d a)) :
+    Realizes B (fun d => (p d).bind fun a => .pure (f d a)) input output' safe work :=
+  With.result h f hf
+
 end Realizes
+
+namespace RealizesBounded
+
+/-- Frontier-bounded counterpart of `Realizes.result`: relabel results without changing native code
+when their entire faithfully encoded register vectors are unchanged. -/
+theorem result {p : δ → Memory.Prog α} {input : δ ↪ (Fin k → ℕ)}
+    {output : α ↪ (Fin l → ℕ)} {output' : β ↪ (Fin l → ℕ)}
+    {safe : ℕ → δ → Memory.State → Prop} {work : δ → Memory.State → ℕ}
+    (h : RealizesBounded B p input output safe work) (f : δ → α → β)
+    (hf : ∀ d a, output a = output' (f d a)) :
+    RealizesBounded B (fun d => (p d).bind fun a => .pure (f d a)) input output' safe work :=
+  Realizes.With.result h f hf
+
+end RealizesBounded
 
 end Cslib.WordRAM.Realization

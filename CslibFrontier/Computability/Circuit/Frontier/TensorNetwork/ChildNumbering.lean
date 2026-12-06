@@ -168,10 +168,18 @@ from the position of its vertex among the vertices of group `g` to the number of
 plus its packet. -/
 @[expose] def childEdgeList (groups : List ℕ) (g : ℕ) (edges : List (ℕ × ℕ)) (packets : List ℕ) :
     List (ℕ × ℕ) :=
-  ((edges.zip packets).filter fun q => groups.getD q.1.1 0 = g).map
-      (fun q => ((groups.take q.1.1).count g, groups.count g + q.2)) ++
-    ((edges.zip packets).filter fun q => groups.getD q.1.2 0 = g).map
-      (fun q => ((groups.take q.1.2).count g, groups.count g + q.2))
+  ((edges.zip packets).filter fun ((u, _), _) => groups.getD u 0 = g).map
+      (fun ((u, _), q) => ((groups.take u).count g, groups.count g + q)) ++
+    ((edges.zip packets).filter fun ((_, v), _) => groups.getD v 0 = g).map
+      (fun ((_, v), q) => ((groups.take v).count g, groups.count g + q))
+
+/-- The child edge list has at most twice as many edges as the zipped parent edges and packets. -/
+theorem length_childEdgeList_le (groups : List ℕ) (g : ℕ) (edges : List (ℕ × ℕ))
+    (packets : List ℕ) :
+    (childEdgeList groups g edges packets).length ≤ 2 * (edges.zip packets).length := by
+  simp only [childEdgeList, List.length_append, List.length_map]
+  exact (Nat.add_le_add (List.length_filter_le _ _) (List.length_filter_le _ _)).trans_eq
+    (Nat.two_mul _).symm
 
 /-- **The ports of the numbered child vertex `i`**: the numbered child edges at it, in increasing
 order. -/

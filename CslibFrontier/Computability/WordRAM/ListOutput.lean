@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Function
 public import CslibFrontier.Computability.WordRAM.ListArray
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 
 /-!
 # List-valued outputs of word-RAM programs
@@ -56,7 +57,7 @@ variable {B : Basis} {r : ℕ} {α : Type*}
 
 /-- The length-prefixed array at address `v`: `[mem (v + 1), …, mem (v + mem v)]`. -/
 def outputList (mem : ℕ → ℕ) (v : ℕ) : List ℕ :=
-  (List.range (mem v)).map fun i => mem (v + 1 + i)
+  readMemSlice mem (v + 1) (mem v)
 
 @[simp] theorem length_outputList (mem : ℕ → ℕ) (v : ℕ) :
     (outputList mem v).length = mem v := by
@@ -64,7 +65,7 @@ def outputList (mem : ℕ → ℕ) (v : ℕ) : List ℕ :=
 
 theorem getElem_outputList (mem : ℕ → ℕ) (v i : ℕ) (hi : i < (outputList mem v).length) :
     (outputList mem v)[i] = mem (v + 1 + i) := by
-  simp [outputList]
+  simp [outputList, getElem_readMemSlice]
 
 /-- The array at `v` is `l` exactly when `v` holds the length of `l` and the following cells hold
 its entries. -/
