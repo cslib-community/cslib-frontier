@@ -7,7 +7,6 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
-import CslibFrontier.Crypto.Negligible.Basic
 
 /-! Clients of identity-based encryption (`Encryption/IdentityBased.lean`) under module
 encapsulation. Each of the three notions has a correct scheme that satisfies it and a correct
