@@ -29,7 +29,8 @@ univariate polynomials over an arbitrary field `F`:
    coefficient factors as `(∏ leadingCoeff) * det (vandermonde d)`.
 2. **Power-sum Wronskian divisibility and degree bounds (`pow_sub_dvd_iterate_derivative_pow`,
    `wronskian_powerOmit_dvd_wronskian_powerOmit`, `prod_pow_dvd_wronskian_powerOmit`,
-   `natDegree_wronskian_powerOmit_add_le`):** for a minimal vanishing sum
+   `natDegree_wronskian_powerOmit_add_le`):** over any commutative ring `F` (and commutative
+   semiring for `pow_sub_dvd_iterate_derivative_pow`), for a vanishing sum
    `∑ j, C (c j) * (u j) ^ d = 0`, all omitted-index Wronskians divide one another, each is
    divisible by `(∏ i, u (b.succAbove i)) ^ (d - (m - 1))`, and its degree satisfies
    `(W a).natDegree + m * (m - 1) / 2 ≤ d * ∑ i, (u (a.succAbove i)).natDegree`.
@@ -75,7 +76,7 @@ open scoped Polynomial
     (c : Fin (m + 1) → F) (u : Fin (m + 1) → F[X]) (a : Fin (m + 1)) (i : Fin m) : F[X] :=
   Polynomial.C (c (a.succAbove i)) * (u (a.succAbove i)) ^ d
 
-private lemma iterate_derivative'_eq {F : Type*} [Field F] (k : ℕ) (p : F[X]) :
+private lemma iterate_derivative'_eq {F : Type*} [CommSemiring F] (k : ℕ) (p : F[X]) :
     (Polynomial.derivative' (R := F))^[k] p = Polynomial.derivative^[k] p := by
   induction k generalizing p with
   | zero => rfl
@@ -333,7 +334,7 @@ theorem pow_sub_dvd_iterate_derivative_pow {F : Type*} [CommSemiring F] (p : F[X
       refine ⟨Polynomial.C (((d - (k + 1)) + 1 : ℕ) : F) * p.derivative * q + p * q.derivative, ?_⟩
       ring
 
-private lemma wronskian_update_neg_sum {F : Type*} [Field F] {m d : ℕ}
+private lemma wronskian_update_neg_sum {F : Type*} [CommRing F] {m d : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]}
     (hsum : ∑ j, Polynomial.C (c j) * (u j) ^ d = 0) (a : Fin (m + 1)) (k : Fin m) :
     (Polynomial.derivative' (R := F)).wronskian
@@ -409,7 +410,7 @@ private lemma exists_perm_powerOmit_update {F : Type*} [CommSemiring F] {m d : �
 
 /-- In any vanishing power sum `∑ j, C (c j) * (u j) ^ d = 0`, all omitted-index Wronskians
 divide one another (they agree up to sign). -/
-theorem wronskian_powerOmit_dvd_wronskian_powerOmit {F : Type*} [Field F] {m d : ℕ}
+theorem wronskian_powerOmit_dvd_wronskian_powerOmit {F : Type*} [CommRing F] {m d : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]}
     (hsum : ∑ j, Polynomial.C (c j) * (u j) ^ d = 0) (a b : Fin (m + 1)) :
     (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u b) ∣
@@ -443,7 +444,7 @@ theorem wronskian_powerOmit_dvd_wronskian_powerOmit {F : Type*} [Field F] {m d :
 
 /-- Column-power divisibility: `(∏ i, u (b.succAbove i)) ^ (d - (m - 1))` divides the omitted-index
 Wronskian `W b`. -/
-theorem prod_pow_dvd_wronskian_powerOmit {F : Type*} [Field F] {m d : ℕ}
+theorem prod_pow_dvd_wronskian_powerOmit {F : Type*} [CommRing F] {m d : ℕ}
     (c : Fin (m + 1) → F) (u : Fin (m + 1) → F[X]) (b : Fin (m + 1)) :
     (∏ i : Fin m, u (b.succAbove i)) ^ (d - (m - 1)) ∣
       (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u b) := by
@@ -463,7 +464,7 @@ theorem prod_pow_dvd_wronskian_powerOmit {F : Type*} [Field F] {m d : ℕ}
   change ((Polynomial.derivative' (R := F)).wronskianMatrix (powerOmit d c u b)).det = _
   rw [hmat, Matrix.det_mul, Matrix.det_diagonal, Finset.prod_pow, mul_comm]
 
-private lemma natDegree_wronskian_term_le {F : Type*} [Field F] {m d : ℕ}
+private lemma natDegree_wronskian_term_le {F : Type*} [CommRing F] {m d : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]} (a : Fin (m + 1)) (σ : Equiv.Perm (Fin m))
     (hne : (((Equiv.Perm.sign σ : ℤ) : F[X]) *
       ∏ j : Fin m, ((Polynomial.derivative' (R := F)).wronskianMatrix
@@ -510,7 +511,7 @@ private lemma natDegree_wronskian_term_le {F : Type*} [Field F] {m d : ℕ}
     _ = d * ∑ j : Fin m, (u (a.succAbove j)).natDegree := (mul_sum _ _ _).symm
 
 /-- Laplace row-degree upper bound on a nonzero omitted-index Wronskian. -/
-theorem natDegree_wronskian_powerOmit_add_le {F : Type*} [Field F] {m d : ℕ}
+theorem natDegree_wronskian_powerOmit_add_le {F : Type*} [CommRing F] {m d : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]} (a : Fin (m + 1))
     (hWne : (Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a) ≠ 0) :
     ((Polynomial.derivative' (R := F)).wronskian (powerOmit d c u a)).natDegree +
@@ -574,13 +575,24 @@ per-omission Wronskian divisibility via `normalizedFactors` multiplicity counts 
 `d`-th powers when `max 1 ((m + 1) * (m - 1)) ≤ d` and `ringChar F = 0 ∨ d * D < ringChar F`. -/
 theorem newmanSlaterWronskian_impossible {F : Type*} [Field F] {m d D : ℕ}
     {c : Fin (m + 1) → F} {u : Fin (m + 1) → F[X]} (hm : 1 ≤ m)
-    (hd : max 1 ((m + 1) * (m - 1)) ≤ d) (hu0 : ∀ j, u j ≠ 0)
+    (hd : max 1 ((m + 1) * (m - 1)) ≤ d)
     (hD : ∀ j, (u j).natDegree ≤ D) (hpos : ∃ a, 1 ≤ (u a).natDegree)
     (hcop : ∀ q : F[X], Irreducible q → ∃ b, ¬ q ∣ u b)
     (hchar : ringChar F = 0 ∨ d * D < ringChar F)
     (hsum : ∑ j, Polynomial.C (c j) * (u j) ^ d = 0)
     (hmin : ∀ a, LinearIndependent F (powerOmit d c u a)) : False := by
   classical
+  have hd1 : 1 ≤ d := (le_max_left _ _).trans hd
+  have hu0 : ∀ j : Fin (m + 1), u j ≠ 0 := by
+    intro j huj
+    have ⟨a, haj⟩ : ∃ a : Fin (m + 1), a ≠ j := by
+      by_cases hj : j = 0
+      · exact ⟨⟨1, by omega⟩, by simp [hj, Fin.ext_iff]⟩
+      · exact ⟨0, Ne.symm hj⟩
+    obtain ⟨i, hi⟩ := Fin.exists_succAbove_eq (Ne.symm haj)
+    have hzero : powerOmit d c u a i = 0 := by
+      simp [powerOmit, hi, huj, zero_pow (by omega : d ≠ 0)]
+    exact (hmin a).ne_zero i hzero
   have hmd : m - 1 ≤ d := by
     rcases eq_or_lt_of_le hm with rfl | hm2
     · exact Nat.zero_le d
