@@ -46,10 +46,13 @@ payload. The affine shift words represent the four correction coefficients in th
 as the algebraic shift. The correction bits are read from the layer index, the highest layer
 coefficient, and the last payload bit. Shifting the packed word by one position and adding
 this correction computes the packed successor directly.
+The target modulus search chooses a field with room for one additional coefficient beyond the
+packed word when the packed vertex count is a power of two.
 
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
+* `Cslib.PCP.wrappedDeBruijnTargetCode`: the binary polynomial code for the ambient field.
 * `Cslib.PCP.wrappedDeBruijnVertexWord`: the packed coefficients of a vertex.
 * `Cslib.PCP.wrappedDeBruijnShiftWord`: the coefficients of an affine shift.
 * `Cslib.PCP.wrappedDeBruijnCorrectionBits`: select the shift from a packed vertex and edge bit.
@@ -61,6 +64,10 @@ this correction computes the packed successor directly.
   least `max layers 2` layers and fewer than twice that many.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnClockCode`: the clock code can be computed in
   polynomial time from a unary layer request, with the result in unary.
+* `Cslib.PCP.wrappedDeBruijnTargetCode_spec`: the selected target has more elements than the
+  vertex count and at most twice as many.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnTargetCode`: the target code is polynomial-time
+  in the unary vertex count.
 * `Cslib.PCP.polyOfBits_wrappedDeBruijnVertexWord`: interpreting the packed word gives the
   wrapped vertex polynomial.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVertexWord`: the packing is polynomial-time
@@ -130,6 +137,46 @@ theorem computableInPolyTime_wrappedDeBruijnClockCode :
     Turing.MultiTapeTM.ComputableInPolyTime wrappedDeBruijnClockCode
       Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
   unfold wrappedDeBruijnClockCode
+  fun_prop
+
+/-- Choose the least-code irreducible modulus for the smallest binary field with strictly more
+elements than the positive vertex count. A zero count returns the code zero. -/
+def wrappedDeBruijnTargetCode (vertices : ℕ) : ℕ :=
+  leastIrreducibleCode (4 * vertices) (Nat.log 2 vertices + 1)
+
+/-- The target field has degree one more than the floor binary logarithm of the vertex count.
+In particular, for a full clock and packed width `n`, a vertex count of `2 ^ n` gives a field of
+degree `n + 1` with exactly twice as many elements. -/
+theorem wrappedDeBruijnTargetCode_spec {vertices : ℕ} (hv : vertices ≠ 0) :
+    let q := polyOfCode (wrappedDeBruijnTargetCode vertices)
+    Irreducible q ∧ q.natDegree = Nat.log 2 vertices + 1 ∧
+      Nat.card (AdjoinRoot q) = 2 ^ q.natDegree ∧
+      vertices < Nat.card (AdjoinRoot q) ∧ Nat.card (AdjoinRoot q) ≤ 2 * vertices := by
+  let d := Nat.log 2 vertices + 1
+  have hd : d ≠ 0 := Nat.succ_ne_zero _
+  have hpow := Nat.pow_log_le_self 2 hv
+  have hbound : 2 ^ (d + 1) ≤ 4 * vertices := by
+    change 2 ^ (Nat.log 2 vertices + 1 + 1) ≤ _
+    rw [pow_succ, pow_succ]
+    omega
+  have hcode : polyOfCode (wrappedDeBruijnTargetCode vertices) = leastIrreducible d :=
+    polyOfCode_leastIrreducibleCode hd hbound
+  have hcard : Nat.card (AdjoinRoot (leastIrreducible d)) = 2 ^ d := by
+    change Nat.card (BinaryField d) = _
+    rw [Nat.card_eq_fintype_card, BinaryField.card hd]
+  dsimp only
+  rw [hcode, natDegree_leastIrreducible hd, hcard]
+  refine ⟨irreducible_leastIrreducible d, rfl, rfl, Nat.lt_pow_succ_log_self one_lt_two _, ?_⟩
+  change 2 ^ (Nat.log 2 vertices + 1) ≤ _
+  rw [pow_succ]
+  omega
+
+/-- Compute the target modulus in polynomial time with a unary vertex count and unary code. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnTargetCode :
+    Turing.MultiTapeTM.ComputableInPolyTime wrappedDeBruijnTargetCode
+      Turing.MultiTapeTM.encUnary Turing.MultiTapeTM.encUnary := by
+  unfold wrappedDeBruijnTargetCode
   fun_prop
 
 private def layerCode {K : Type*} [Field K] (g : Kˣ) (i : Fin (orderOf g + 1)) : K :=

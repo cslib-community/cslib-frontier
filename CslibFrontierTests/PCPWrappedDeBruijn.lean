@@ -17,6 +17,10 @@ open Cslib.PCP
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnClockCode 0 == 3 && wrappedDeBruijnClockCode 3 == 7
 
+-- A four-vertex packed domain needs a degree-three target, even at a power-of-two count.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnTargetCode 0 == 0 && wrappedDeBruijnTargetCode 4 == 11
+
 -- In the four-layer clock, X² reduces to X + 1. The same payload follows both layer words.
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnVertexWord [true, true] 0 [false, true] == [false, false, false, true] &&
