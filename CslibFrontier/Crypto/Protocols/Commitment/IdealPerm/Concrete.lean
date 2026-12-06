@@ -206,7 +206,9 @@ theorem permComHiding_indistinguishable_of_queryBounded
       (fun A n => permComHidingWorld (spec n) (m₁ n) (A n))
       Admissible := by
   refine (permComHiding_indistinguishableWithin_family spec m₀ m₁).indistinguishable
-    PolynomiallyBounded hsched fun Q hQ => ?_
+    PolynomiallyBounded
+    (fun A hA => let ⟨Q, hQ, hW⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hW⟩)
+    fun Q hQ => ?_
   have hsum : Negligible fun n =>
       (Fintype.card (Opening n) : ℝ≥0)⁻¹ + (Fintype.card (Tail n) : ℝ≥0)⁻¹ := hopen.add htail
   simpa only [Nat.cast_mul, Nat.cast_ofNat] using
