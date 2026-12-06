@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamProg
+public import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 
 /-!
@@ -41,73 +42,7 @@ open Cslib.DataStructure Cslib.DataStructure.Memory
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
-
-private theorem runNative {δ α : Type} [WordEncoding δ] [WordEncoding α]
-    {p : δ → Memory.Prog α} {safe : ℕ → δ → Memory.State → Prop}
-    (hreal : RealizesBounded .exact p (WordEncoding.encode (α := δ))
-      (WordEncoding.encode (α := α)) safe (fun _ _ => 0))
-    {w fr : ℕ} {d : δ} {xMem : ℕ → ℕ}
-    (hfr : Fits w fr) (hmem : ∀ a, Fits w (xMem a))
-    (hd : ∀ i, Fits w (WordEncoding.encode d i))
-    (hsafe : safe w d ⟨xMem, fr⟩)
-    (hvh : (Memory.spec w).ValidHistory ⟨xMem, fr⟩
-      ((Memory.spec w).clientHistory ⟨xMem, fr⟩ (p d))) :
-    ∃ (r C : ℕ) (c : Code .exact r) (frontier : Fin r)
-      (src : Fin (WordEncoding.width δ) → Fin r)
-      (outRegs : Fin (WordEncoding.width α) → Fin r) (x y : Data r),
-      ¬c.ReadsWidth ∧
-      x.mem = xMem ∧ x.regs frontier = fr ∧ x.regs ∘ src = WordEncoding.encode d ∧
-      (∀ j, x.regs (outRegs j) = 0) ∧
-      ExecBounded w (y.regs frontier) c x y
-        (C * (memoryCost (p d) (memoryState frontier x) + 1)) ∧
-      memoryState frontier y = (Memory.spec w).clientState (memoryState frontier x) (p d) ∧
-      ∀ i, y.regs (outRegs i) =
-        WordEncoding.encode ((Memory.spec w).clientResult (memoryState frontier x) (p d)) i := by
-  obtain ⟨n, C, emit, he⟩ := hreal
-  let k := WordEncoding.width δ
-  let l := WordEncoding.width α
-  let r := 1 + k + (l + n + 1)
-  let frontier : Fin r := ⟨0, by omega⟩
-  let src : Fin k → Fin r := fun i => ⟨1 + i.val, by omega⟩
-  let tmp : Fin (l + n + 1) → Fin r := fun j => ⟨1 + k + j.val, by omega⟩
-  obtain ⟨hnw, hrun⟩ := he frontier src tmp
-    (fun a b h => Fin.ext (by
-      have hval := congrArg Fin.val h
-      dsimp only [tmp] at hval
-      omega))
-    (fun i j h => by
-      have hval := congrArg Fin.val h
-      dsimp only [src, tmp] at hval
-      omega)
-    (fun j h => by
-      have hval := congrArg Fin.val h
-      dsimp only [tmp, frontier] at hval
-      omega)
-    (fun i h => by
-      have hval := congrArg Fin.val h
-      dsimp only [src, frontier] at hval
-      omega)
-  let xRegs : Fin r → ℕ := fun idx =>
-    if idx.val = 0 then fr
-    else if hk : idx.val - 1 < k then WordEncoding.encode d ⟨idx.val - 1, hk⟩
-    else 0
-  let x : Data r := ⟨xRegs, xMem⟩
-  have hx : x.Bounded w := ⟨fun idx => by
-    dsimp only [x, xRegs]
-    split_ifs with _ hk
-    · exact hfr
-    · exact hd ⟨idx.val - 1, hk⟩
-    · exact Nat.two_pow_pos w, hmem⟩
-  have hin : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
-    dsimp only [Function.comp, x, xRegs, src]
-    rw [ite_eq_right (by omega), dite_eq_left (by omega)]
-    exact congrArg (WordEncoding.encode d) (Fin.ext (Nat.add_sub_cancel_left 1 i.val))
-  have hstX : memoryState frontier x = ⟨xMem, fr⟩ := rfl
-  obtain ⟨y, hy, hm, hout, _⟩ := hrun w d x hx hin (hstX.symm ▸ hsafe) (hstX.symm ▸ hvh)
-  refine ⟨r, C, emit frontier src tmp, frontier, src, fun i => tmp (Fin.castAdd (n + 1) i),
-    x, y, hnw, rfl, rfl, hin, fun j => ?_, by simpa only [Nat.add_zero] using hy, hm, hout⟩
-  dsimp only [x, xRegs, tmp]
-  rw [ite_eq_right (by omega), dite_eq_right (by omega)]
+open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 private theorem runNativeReadPair {cfg : PairStreamCfg} {d q v frVal : ℕ} {xMem : ℕ → ℕ}
     (hwEq : cfg.w = 8) (hwf : Memory.WellFormed 8 ⟨xMem, frVal⟩)
@@ -133,8 +68,8 @@ private theorem runNativeReadPair {cfg : PairStreamCfg} {d q v frVal : ℕ} {xMe
   have hvh : (Memory.spec 8).ValidHistory ⟨xMem, frVal⟩
       ((Memory.spec 8).clientHistory ⟨xMem, frVal⟩ (readPairGenProg (cfg, d))) :=
     hwEq ▸ (framedTriple_iff_realization.mp hft).1
-  obtain ⟨r, C, c, fr, src, out, x, y, hnw, hxmem, hxfr, hxin, hxout, hy, hm, hout⟩ :=
-    runNative realizesBounded_readPairGen (w := 8) (fr := frVal) (d := (cfg, d))
+  obtain ⟨r, C, c, fr, src, out, x, y, hnw, _, hxmem, hxfr, hxin, hxout, hy, hm, hout⟩ :=
+    runNativeBounded realizesBounded_readPairGen (w := 8) (fr := frVal) (d := (cfg, d))
       (xMem := xMem) hwf.frontier_fits hwf.mem_fits hd hpre hvh
   have hms : memoryState fr x = ⟨xMem, frVal⟩ := Memory.State.ext hxmem hxfr
   have ho0 : y.regs (out 0) = q := by
@@ -186,8 +121,8 @@ private theorem runNativeWritePair {cfg : PairStreamCfg} {n d q v frVal : ℕ} {
   have hvh : (Memory.spec 8).ValidHistory ⟨xMem, frVal⟩
       ((Memory.spec 8).clientHistory ⟨xMem, frVal⟩ (writePairGenProg ((cfg, d), (q, v)))) :=
     hwEq ▸ (framedTriple_iff_realization.mp hft).1
-  obtain ⟨r, C, c, fr, src, _, x, y, hnw, hxmem, hxfr, hxin, _, hy, hm, _⟩ :=
-    runNative realizesBounded_writePairGen (w := 8) (fr := frVal)
+  obtain ⟨r, C, c, fr, src, _, x, y, hnw, _, hxmem, hxfr, hxin, _, hy, hm, _⟩ :=
+    runNativeBounded realizesBounded_writePairGen (w := 8) (fr := frVal)
       (d := ((cfg, d), (q, v))) (xMem := xMem) hwf.frontier_fits hwf.mem_fits hd hpre hvh
   have hms : memoryState fr x = ⟨xMem, frVal⟩ := Memory.State.ext hxmem hxfr
   have hymem : y.mem = writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w xMem d q v := by

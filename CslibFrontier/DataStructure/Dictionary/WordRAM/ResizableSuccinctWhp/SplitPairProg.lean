@@ -39,10 +39,8 @@ and a worst-case memory cost bound of at most `12 * fuel` memory operations.
   separation, and frontier validity predicate.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.splitPairRead`: logical pair read
   across the low (`< s_split`) and high (`≥ s_split`) pair streams.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.slideUpStepProg`,
-  `SlideUpStepPre`, `slideUpBatchProg`: Phase 1 single-step and batched upward pair slide.
-* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.slideDownStepProg`,
-  `SlideDownStepPre`, `slideDownBatchProg`: Phase 3 single-step and batched downward pair slide.
+* `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.slideUpBatchProg`,
+  `slideDownBatchProg`: batched Phase 1 upward and Phase 3 downward pair-slide programs.
 
 ## Main results
 
@@ -77,10 +75,8 @@ private theorem writePair_apply_of_outside {itemBase q_bits v_bits w d q v addr 
       itemBase + wOffV q_bits v_bits w d + 1 < addr) :
     writePair itemBase q_bits v_bits w mem d q v addr = mem addr := by
   have hle : wOffQ q_bits v_bits w d ≤ wOffV q_bits v_bits w d := Nat.le_add_right _ _
-  unfold writePair writePairVal writePairQuot writeBitSlice
-  dsimp only
-  rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-    Function.update_of_ne (by omega), Function.update_of_ne (by omega)]
+  unfold writePair writePairVal writePairQuot
+  rw [writeBitSlice_outside (by omega) (by omega), writeBitSlice_outside (by omega) (by omega)]
 
 /-- Strict split-pair word disjointness: whenever `0 < w`, `q_lo + v_lo ≤ q_hi + v_hi`,
 `A_lo + 2 ≤ A_hi`, and `idx < idx'`, every word accessed by slot `idx` at `(A_lo, q_lo, v_lo)`
@@ -156,13 +152,11 @@ private theorem pair_eq_of_writePair_outside {b₁ q₁ v₁ b₂ q₂ v₂ w d�
   have hstep : ∀ wOff bOff k, wOffQ q₁ v₁ w d₁ ≤ wOff → wOff ≤ wOffV q₁ v₁ w d₁ →
       readBitSlice b₁ wOff bOff k w (writePair b₂ q₂ v₂ w mem d₂ q v) =
         readBitSlice b₁ wOff bOff k w mem := fun wOff bOff k hlo hhi => by
-    unfold readBitSlice
-    dsimp only
     rcases hdisj with h | h
-    · rw [writePair_apply_of_outside mem (Or.inl (by omega)),
-        writePair_apply_of_outside mem (Or.inl (by omega))]
-    · rw [writePair_apply_of_outside mem (Or.inr (by omega)),
-        writePair_apply_of_outside mem (Or.inr (by omega))]
+    · exact readBitSlice_congr (writePair_apply_of_outside mem (Or.inl (by omega)))
+        (writePair_apply_of_outside mem (Or.inl (by omega)))
+    · exact readBitSlice_congr (writePair_apply_of_outside mem (Or.inr (by omega)))
+        (writePair_apply_of_outside mem (Or.inr (by omega)))
   exact Prod.ext (hstep _ _ _ le_rfl hle₁) (hstep _ _ _ hle₁ le_rfl)
 
 private theorem splitPair_slideUpPair {cfg : SplitPairCfg} {s_split : ℕ}
@@ -255,6 +249,12 @@ private theorem valid_lo_stream_frontier {cfg : SplitPairCfg} {w n_tot frontier 
   have := hv.hfr
   omega
 
+private theorem valid_baseLo_lt {cfg : SplitPairCfg} {w n_tot frontier : ℕ}
+    (hv : cfg.Valid w n_tot frontier) : cfg.baseLo < frontier := by
+  have h1 := valid_lo_stream_frontier hv
+  have h2 : 2 ≤ packedWords n_tot (cfg.qBitsLo + cfg.vBitsLo) cfg.w := Nat.le_add_left 2 _
+  omega
+
 private theorem valid_lo_frontier {cfg : SplitPairCfg} {w n_tot frontier d : ℕ}
     (hv : cfg.Valid w n_tot frontier) (hd : d < n_tot) :
     cfg.baseLo + wOffV cfg.qBitsLo cfg.vBitsLo w d + 1 < frontier := by
@@ -275,8 +275,7 @@ private theorem valid_hi_frontier {cfg : SplitPairCfg} {w n_tot frontier d : ℕ
 
 /-! ## Section 2: Batched Phase-1 Upward Pair Slide (`slideUpBatchProg`) -/
 
-/-- Single-step upward pair slide (`s_cur ↦ s_cur - 1`, `1 ≤ memoryCost` unconditionally). -/
-def slideUpStepProg : SplitPairCfg × ℕ → Memory.Prog ℕ
+private def slideUpStepProg : SplitPairCfg × ℕ → Memory.Prog ℕ
   | (cfg, s_cur) =>
     if s_cur = 0 then do
       let _ ← Memory.read cfg.baseLo
@@ -297,9 +296,41 @@ private theorem memoryCost_slideUpStepProg_pos (x : SplitPairCfg × ℕ) (s : Me
       memoryCost_readPairGenProg, memoryCost_writePairGenProg, memoryCost_pure] <;>
     omega
 
-/-- Precondition for `slideUpStepProg`. -/
-@[expose] def SlideUpStepPre (w : ℕ) : SplitPairCfg × ℕ → Memory.State → Prop
+private def SlideUpStepPre (w : ℕ) : SplitPairCfg × ℕ → Memory.State → Prop
   | (cfg, s_cur), s => ∃ n_tot, s_cur ≤ n_tot ∧ cfg.Valid w n_tot s.frontier
+
+private theorem slideUpStep_preserves (cfg : SplitPairCfg) (s_cur : ℕ) (s : Memory.State) :
+    ((Memory.spec 0).clientState s (slideUpStepProg (cfg, s_cur))).frontier = s.frontier ∧
+    (Memory.spec 0).clientResult s (slideUpStepProg (cfg, s_cur)) ≤ s_cur := by
+  unfold slideUpStepProg
+  dsimp only
+  by_cases hs0 : s_cur = 0
+  · rw [ite_eq_left hs0]
+    refine ⟨?_, ?_⟩
+    · rw [StateTransitionSpec.clientState_bind, clientState_read,
+        StateTransitionSpec.clientState_pure]
+    · rw [StateTransitionSpec.clientResult_bind, clientState_read,
+        StateTransitionSpec.clientResult_pure]
+      exact Nat.zero_le _
+  · rw [ite_eq_right hs0]
+    refine ⟨?_, ?_⟩
+    · rw [pure_bind, StateTransitionSpec.clientState_bind, clientState_readPairGenProg,
+        clientResult_readPairGenProg, StateTransitionSpec.clientState_bind,
+        clientState_writePairGenProg, StateTransitionSpec.clientState_pure]
+    · rw [pure_bind, StateTransitionSpec.clientResult_bind, clientState_readPairGenProg,
+        clientResult_readPairGenProg, StateTransitionSpec.clientResult_bind,
+        clientState_writePairGenProg, StateTransitionSpec.clientResult_pure]
+      exact Nat.sub_le s_cur 1
+
+private theorem iterationSafe_slideUp {w : ℕ} {cfg : SplitPairCfg} (fuel : ℕ) {s_split : ℕ}
+    {s : Memory.State} (h : SlideUpStepPre w (cfg, s_split) s) :
+    iterationSafe slideUpStepProg SlideUpStepPre w cfg fuel s_split s := by
+  induction fuel generalizing s_split s with
+  | zero => trivial
+  | succ fuel ih =>
+    obtain ⟨n_tot, hle, hv⟩ := h
+    obtain ⟨hfr, hres⟩ := slideUpStep_preserves cfg s_split s
+    exact ⟨⟨n_tot, hle, hv⟩, ih ⟨n_tot, hres.trans hle, hfr ▸ hv⟩⟩
 
 private theorem realizesBounded_slideUpStep :
     RealizesBounded .exact slideUpStepProg
@@ -337,24 +368,24 @@ theorem realizesBounded_slideUpBatch :
     RealizesBounded .exact slideUpBatchProg
       (WordEncoding.encode (α := (SplitPairCfg × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      (fun w ((cfg, s_split), fuel) s =>
-        iterationSafe slideUpStepProg SlideUpStepPre w cfg fuel s_split s)
+      (fun w ((cfg, s_split), _) s => ∃ n_tot, s_split ≤ n_tot ∧ cfg.Valid w n_tot s.frontier)
       (fun _ _ => 0) :=
-  RealizesBounded.iterate₀
+  (RealizesBounded.iterate₀
     (WordEncoding.encode (α := SplitPairCfg))
     (WordEncoding.encode (α := ℕ))
     realizesBounded_slideUpStep
-    memoryCost_slideUpStepProg_pos
+    memoryCost_slideUpStepProg_pos).consequence
+    (fun _ ((_, _), fuel) _ _ _ h => iterationSafe_slideUp fuel h)
+    (fun _ _ => le_rfl)
 
-/-- `Memory.FramedTriple` specification and `iterationSafe` certificate for `slideUpBatchProg`:
-moves `min s_split fuel` items upward in at most `12 * fuel` memory operations, modifying at most
+/-- `Memory.FramedTriple` specification for `slideUpBatchProg`: moves `min s_split fuel` items
+upward in at most `12 * fuel` memory operations, modifying at most
 `[cfg.baseHi, cfg.baseHi + packedWords n_tot (cfg.qBitsHi + cfg.vBitsHi) cfg.w)`, preserving
 `s.frontier`, `Memory.WellFormed`, and `splitPairRead` at every index. -/
 theorem slideUpBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed cfg.w s)
     (hv : cfg.Valid cfg.w n_tot s.frontier) (hq_le : cfg.qBitsLo ≤ cfg.qBitsHi)
     (hv_le : cfg.vBitsLo ≤ cfg.vBitsHi) (hs : s_split ≤ n_tot) (fuel : ℕ) :
-    iterationSafe slideUpStepProg SlideUpStepPre cfg.w cfg fuel s_split s ∧
     Memory.FramedTriple cfg.w s (slideUpBatchProg ((cfg, s_split), fuel)) (12 * fuel)
       (Set.Ico cfg.baseHi (cfg.baseHi + packedWords n_tot (cfg.qBitsHi + cfg.vBitsHi) cfg.w))
       fun res t =>
@@ -364,20 +395,18 @@ theorem slideUpBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : Me
         ∀ idx, splitPairRead cfg (s_split - fuel) t.mem idx =
           splitPairRead cfg s_split s.mem idx := by
   unfold slideUpBatchProg
-  refine Memory.FramedTriple.iterate
+  dsimp only
+  exact (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
     (fun k cur t => cur = s_split - k ∧ t.frontier = s.frontier ∧ Memory.WellFormed cfg.w t ∧
       ∀ idx, splitPairRead cfg (s_split - k) t.mem idx = splitPairRead cfg s_split s.mem idx)
     ⟨(Nat.sub_zero s_split).symm, rfl, hwf, fun _ => by rw [Nat.sub_zero]⟩
     (fun k hk cur t ⟨hcur, hfr_t, hwf_t, hread_t⟩ _ => by
       subst cur
       have hvt : cfg.Valid cfg.w n_tot t.frontier := hfr_t ▸ hv
-      refine ⟨⟨n_tot, by omega, hvt⟩, ?_⟩
+      refine ⟨trivial, ?_⟩
       unfold slideUpStepProg
       by_cases hs0 : s_split - k = 0
-      · have hb_lt : cfg.baseLo < t.frontier := by
-          have h1 := valid_lo_stream_frontier hvt
-          have h2 : 2 ≤ packedWords n_tot (cfg.qBitsLo + cfg.vBitsLo) cfg.w := Nat.le_add_left 2 _
-          omega
+      · have hb_lt : cfg.baseLo < t.frontier := valid_baseLo_lt hvt
         framed_triple [hs0]
         refine ⟨by omega, hfr_t, hwf_t, fun idx => ?_⟩
         rw [show s_split - (k + 1) = s_split - k by omega]
@@ -398,13 +427,11 @@ theorem slideUpBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : Me
         rw [show s_split - (k + 1) = s_split - k - 1 by omega]
         exact (splitPair_slideUpPair hvt.hw hq_le hv_le hvt.hbase hs_pos t.mem idx).trans
           (hread_t idx))
-    fun _ _ h _ => h
+    fun _ _ h _ => h).2
 
 /-! ## Section 3: Batched Phase-3 Downward Pair Slide (`slideDownBatchProg`) -/
 
-/-- Single-step downward pair slide (`s_cur ↦ min n_tot (s_cur + 1)` when `s_cur ≤ n_tot`,
-no-op read otherwise; `1 ≤ memoryCost` unconditionally). -/
-def slideDownStepProg : (SplitPairCfg × ℕ) × ℕ → Memory.Prog ℕ
+private def slideDownStepProg : (SplitPairCfg × ℕ) × ℕ → Memory.Prog ℕ
   | ((cfg, n_tot), s_cur) =>
     if s_cur < n_tot then do
       let qv ← readPairGenProg (⟨cfg.baseHi, cfg.qBitsHi, cfg.vBitsHi, cfg.w⟩, s_cur)
@@ -424,9 +451,28 @@ private theorem memoryCost_slideDownStepProg_pos (x : (SplitPairCfg × ℕ) × �
       memoryCost_readPairGenProg, memoryCost_writePairGenProg, memoryCost_pure] <;>
     omega
 
-/-- Precondition for `slideDownStepProg`. -/
-@[expose] def SlideDownStepPre (w : ℕ) : (SplitPairCfg × ℕ) × ℕ → Memory.State → Prop
+private def SlideDownStepPre (w : ℕ) : (SplitPairCfg × ℕ) × ℕ → Memory.State → Prop
   | ((cfg, n_tot), _s_cur), s => cfg.Valid w n_tot s.frontier
+
+private theorem slideDownStep_frontier (cfg : SplitPairCfg) (n_tot s_cur : ℕ) (s : Memory.State) :
+    ((Memory.spec 0).clientState s (slideDownStepProg ((cfg, n_tot), s_cur))).frontier =
+      s.frontier := by
+  unfold slideDownStepProg
+  dsimp only
+  by_cases hlt : s_cur < n_tot
+  · rw [ite_eq_left hlt, StateTransitionSpec.clientState_bind, clientState_readPairGenProg,
+      clientResult_readPairGenProg, StateTransitionSpec.clientState_bind,
+      clientState_writePairGenProg, StateTransitionSpec.clientState_pure]
+  · rw [ite_eq_right hlt, StateTransitionSpec.clientState_bind, clientState_read,
+      StateTransitionSpec.clientState_pure]
+
+private theorem iterationSafe_slideDown {w : ℕ} {cfg : SplitPairCfg} {n_tot : ℕ} (fuel : ℕ)
+    {s_split : ℕ} {s : Memory.State} (hv : cfg.Valid w n_tot s.frontier) :
+    iterationSafe slideDownStepProg SlideDownStepPre w (cfg, n_tot) fuel s_split s := by
+  induction fuel generalizing s_split s with
+  | zero => trivial
+  | succ fuel ih =>
+    exact ⟨hv, ih (slideDownStep_frontier cfg n_tot s_split s ▸ hv)⟩
 
 private theorem realizesBounded_slideDownStep :
     RealizesBounded .exact slideDownStepProg
@@ -471,18 +517,19 @@ theorem realizesBounded_slideDownBatch :
     RealizesBounded .exact slideDownBatchProg
       (WordEncoding.encode (α := ((SplitPairCfg × ℕ) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
-      (fun w (((cfg, n_tot), s_split), fuel) s =>
-        iterationSafe slideDownStepProg SlideDownStepPre w (cfg, n_tot) fuel s_split s)
+      (fun w (((cfg, n_tot), _), _) s => cfg.Valid w n_tot s.frontier)
       (fun _ _ => 0) :=
-  RealizesBounded.iterate₀
+  (RealizesBounded.iterate₀
     (WordEncoding.encode (α := SplitPairCfg × ℕ))
     (WordEncoding.encode (α := ℕ))
     realizesBounded_slideDownStep
-    memoryCost_slideDownStepProg_pos
+    memoryCost_slideDownStepProg_pos).consequence
+    (fun _ (((_, _), _), fuel) _ _ _ hv => iterationSafe_slideDown fuel hv)
+    (fun _ _ => le_rfl)
 
-/-- `Memory.FramedTriple` specification and `iterationSafe` certificate for `slideDownBatchProg`:
-moves `min (n_tot - s_split) fuel` items downward in at most `12 * fuel` memory operations
-(leaving `s` unchanged and returning `s_split` whenever `n_tot ≤ s_split`), modifying at most
+/-- `Memory.FramedTriple` specification for `slideDownBatchProg`: moves `min (n_tot - s_split) fuel`
+items downward in at most `12 * fuel` memory operations (leaving `s` unchanged and returning
+`s_split` whenever `n_tot ≤ s_split`), modifying at most
 `[cfg.baseLo, cfg.baseLo + packedWords n_tot (cfg.qBitsLo + cfg.vBitsLo) cfg.w)`, preserving
 `s.frontier`, `Memory.WellFormed`, and `splitPairRead` at every index. -/
 theorem slideDownBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : Memory.State}
@@ -491,7 +538,6 @@ theorem slideDownBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : 
     (hfit : ∀ d, s_split ≤ d → d < min n_tot (s_split + fuel) →
       (splitPairRead cfg s_split s.mem d).1 < 2 ^ cfg.qBitsLo ∧
       (splitPairRead cfg s_split s.mem d).2 < 2 ^ cfg.vBitsLo) :
-    iterationSafe slideDownStepProg SlideDownStepPre cfg.w (cfg, n_tot) fuel s_split s ∧
     Memory.FramedTriple cfg.w s (slideDownBatchProg (((cfg, n_tot), s_split), fuel)) (12 * fuel)
       (Set.Ico cfg.baseLo (cfg.baseLo + packedWords n_tot (cfg.qBitsLo + cfg.vBitsLo) cfg.w))
       fun res t =>
@@ -502,7 +548,8 @@ theorem slideDownBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : 
         ∀ idx, splitPairRead cfg (min (max n_tot s_split) (s_split + fuel)) t.mem idx =
           splitPairRead cfg s_split s.mem idx := by
   unfold slideDownBatchProg
-  refine Memory.FramedTriple.iterate
+  dsimp only
+  exact (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
     (fun k cur t => cur = min (max n_tot s_split) (s_split + k) ∧ t.frontier = s.frontier ∧
       Memory.WellFormed cfg.w t ∧ (n_tot ≤ s_split → t = s) ∧
       ∀ idx, splitPairRead cfg (min (max n_tot s_split) (s_split + k)) t.mem idx =
@@ -512,7 +559,7 @@ theorem slideDownBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : 
     (fun k hk cur t ⟨hcur, hfr_t, hwf_t, ht_eq, hread_t⟩ _ => by
       subst cur
       have hvt : cfg.Valid cfg.w n_tot t.frontier := hfr_t ▸ hv
-      refine ⟨hvt, ?_⟩
+      refine ⟨trivial, ?_⟩
       unfold slideDownStepProg
       by_cases hlt : min (max n_tot s_split) (s_split + k) < n_tot
       · set c := min (max n_tot s_split) (s_split + k)
@@ -534,16 +581,13 @@ theorem slideDownBatchProg_spec {cfg : SplitPairCfg} {n_tot s_split : ℕ} {s : 
         rw [show min (max n_tot s_split) (s_split + (k + 1)) = c + 1 by omega]
         exact (splitPair_slideDownPair hvt.hw hvt.hsum hvt.hbase t.mem hfit_c.1 hfit_c.2 idx).trans
           (hread_t idx)
-      · have hb_lt : cfg.baseLo < t.frontier := by
-          have h1 := valid_lo_stream_frontier hvt
-          have h2 : 2 ≤ packedWords n_tot (cfg.qBitsLo + cfg.vBitsLo) cfg.w := Nat.le_add_left 2 _
-          omega
+      · have hb_lt : cfg.baseLo < t.frontier := valid_baseLo_lt hvt
         framed_triple [hlt]
         refine ⟨by omega, hfr_t, hwf_t, ht_eq, fun idx => ?_⟩
         rw [show min (max n_tot s_split) (s_split + (k + 1)) =
           min (max n_tot s_split) (s_split + k) by omega]
         exact hread_t idx)
-    fun _ _ h _ => h
+    fun _ _ h _ => h).2
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 

@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.SplitPairProg
 public import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+public import CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 
 /-!
@@ -20,8 +21,8 @@ Exercises `SplitPairProg` via plain imports:
    boundary (`¬SplitPairCfg.Valid` at `w = 0`), active batched upward and downward sliding
    (`slideUpBatchProg_spec`, `slideDownBatchProg_spec`) including overshoot into clamped no-ops,
    and dedicated no-op boundary runs (`s_split = 0`, `s_split = n_tot`, and `s_split = 3 > n_tot`
-   via `slideDownBatchProg`, confirming `SlideDownStepPre`, return value `3`, and exact state
-   invariance) with sentinel preservation (`mem 0 = 77`).
+   via `slideDownBatchProg`, confirming return value `3` and exact state invariance) with sentinel
+   preservation (`mem 0 = 77`).
 2. Stub-rejecting native compiled Word-RAM `ExecBounded 8` + `¬Code.ReadsWidth` + `y ≠ x` witnesses
    linking `KickTreeTestSupport.mkTestData` initial memory/registers, encoded inputs, `clientState`,
    and `clientResult` directly in the exported theorem statements for both
@@ -38,79 +39,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 open Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
-
-private theorem runNativeBounded {δ α : Type} [WordEncoding δ] [WordEncoding α]
-    {p : δ → Memory.Prog α} {safe : ℕ → δ → Memory.State → Prop}
-    (hreal : RealizesBounded .exact p (WordEncoding.encode (α := δ))
-      (WordEncoding.encode (α := α)) safe (fun _ _ => 0))
-    {w fr : ℕ} {d : δ} {xMem : ℕ → ℕ}
-    (hfr : Fits w fr) (hmem : ∀ a, Fits w (xMem a))
-    (hd : ∀ i, Fits w (WordEncoding.encode d i))
-    (hsafe : safe w d ⟨xMem, fr⟩)
-    (hvh : (Memory.spec w).ValidHistory ⟨xMem, fr⟩
-      ((Memory.spec w).clientHistory ⟨xMem, fr⟩ (p d))) :
-    ∃ (r C : ℕ) (c : Code .exact r) (frontier : Fin r)
-      (src : Fin (WordEncoding.width δ) → Fin r)
-      (outRegs : Fin (WordEncoding.width α) → Fin r) (x y : Data r),
-      ¬c.ReadsWidth ∧
-      x = mkTestData frontier fr (WordEncoding.encode d) xMem ∧
-      x.mem = xMem ∧ x.regs frontier = fr ∧ x.regs ∘ src = WordEncoding.encode d ∧
-      (∀ j, x.regs (outRegs j) = 0) ∧
-      ExecBounded w (y.regs frontier) c x y
-        (C * (memoryCost (p d) (memoryState frontier x) + 1)) ∧
-      memoryState frontier y = (Memory.spec w).clientState (memoryState frontier x) (p d) ∧
-      ∀ i, y.regs (outRegs i) =
-        WordEncoding.encode ((Memory.spec w).clientResult (memoryState frontier x) (p d)) i := by
-  obtain ⟨n, C, emit, he⟩ := hreal
-  let k := WordEncoding.width δ
-  let l := WordEncoding.width α
-  let r := k + (l + n + 1) + 1
-  let frontier : Fin r := ⟨k + (l + n + 1), by omega⟩
-  let src : Fin k → Fin r := fun i => ⟨i.val, by omega⟩
-  let tmp : Fin (l + n + 1) → Fin r := fun j => ⟨k + j.val, by omega⟩
-  obtain ⟨hnw, hrun⟩ := he frontier src tmp
-    (fun a b h => Fin.ext (by
-      have hval := congrArg Fin.val h
-      dsimp only [tmp] at hval
-      omega))
-    (fun i j h => by
-      have hval := congrArg Fin.val h
-      dsimp only [src, tmp] at hval
-      omega)
-    (fun j h => by
-      have hval := congrArg Fin.val h
-      dsimp only [tmp, frontier] at hval
-      omega)
-    (fun i h => by
-      have hval := congrArg Fin.val h
-      dsimp only [src, frontier] at hval
-      omega)
-  let x : Data r := mkTestData frontier fr (WordEncoding.encode d) xMem
-  have hx : x.Bounded w := ⟨fun idx => by
-    dsimp only [x, mkTestData]
-    split_ifs with h1 h2
-    · exact hd ⟨idx.val, h1⟩
-    · exact hfr
-    · exact Nat.two_pow_pos w, hmem⟩
-  have hin : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
-    dsimp only [Function.comp, x, mkTestData, src]
-    exact dite_eq_left i.isLt
-  have hfrX : x.regs frontier = fr := by
-    dsimp only [x, mkTestData, frontier]
-    rw [dite_eq_right (by omega), ite_eq_left rfl]
-  have hstX : memoryState frontier x = ⟨xMem, fr⟩ := Memory.State.ext rfl hfrX
-  obtain ⟨y, hy, hm, hout, _⟩ := hrun w d x hx hin (hstX.symm ▸ hsafe) (hstX.symm ▸ hvh)
-  refine ⟨r, C, emit frontier src tmp, frontier, src, fun i => tmp (Fin.castAdd (n + 1) i),
-    x, y, hnw, rfl, rfl, hfrX, hin, fun j => ?_,
-    by simpa only [Nat.add_zero] using hy, hm, hout⟩
-  dsimp only [x, mkTestData, tmp, frontier]
-  rw [dite_eq_right (by
-    dsimp only [Fin.castAdd]
-    omega),
-    ite_eq_right fun h => by
-      have hval := congrArg Fin.val h
-      dsimp only [Fin.castAdd] at hval
-      omega]
+open CslibFrontierTests.DataStructure.WordRAM.ResizableSuccinctWhpTestSupport
 
 /-- Concrete 8-bit `SplitPairCfg` with low base `1`, high base `3`, and `(5, 8) → (8, 8)`
 bit-widths. -/
@@ -167,13 +96,12 @@ private theorem split_up_down_bundle :
     sUp.frontier = splitFr ∧ Memory.WellFormed 8 sUp ∧
     splitPairRead splitCfg 0 sUp.mem 0 = (19, 200) ∧
     splitPairRead splitCfg 0 sUp.mem 1 = (27, 145) ∧ sUp.mem 0 = 77 ∧
-    iterationSafe slideDownStepProg SlideDownStepPre 8 (splitCfg, 2) 3 0 sUp ∧
     (Memory.spec 8).ValidHistory sUp
       ((Memory.spec 8).clientHistory sUp (slideDownBatchProg (((splitCfg, 2), 0), 3))) ∧
     (Memory.spec 0).clientResult sUp (slideDownBatchProg (((splitCfg, 2), 0), 3)) = 2 ∧
     splitPairRead splitCfg 2 sDn.mem 0 = (19, 200) ∧
     splitPairRead splitCfg 2 sDn.mem 1 = (27, 145) ∧ sDn.mem 0 = 77 := by
-  have ⟨_, hftUp⟩ := slideUpBatchProg_spec split_hwf2 split_hv0 (by decide) (by decide) le_rfl 3
+  have hftUp := slideUpBatchProg_spec split_hwf2 split_hv0 (by decide) (by decide) le_rfl 3
   obtain ⟨_, _, hmodUp, hresUp, hfrUp, hwfUp, hreadUp⟩ := framedTriple_iff_realization.mp hftUp
   set sUp := (Memory.spec 0).clientState splitS0 (slideUpBatchProg ((splitCfg, 2), 3))
   have hup0 : splitPairRead splitCfg 0 sUp.mem 0 = (19, 200) := (hreadUp 0).trans split_hr0.1
@@ -191,7 +119,7 @@ private theorem split_up_down_bundle :
       decide
     · rw [hup1]
       decide
-  have ⟨hsafeDn, hftDn⟩ :=
+  have hftDn :=
     slideDownBatchProg_spec (s_split := 0) hwfUp (hfrUp.symm ▸ split_hv0) 3 hfitDn
   obtain ⟨hvhDn, _, hmodDn, hresDn, _, _, _, hreadDn⟩ := framedTriple_iff_realization.mp hftDn
   have hsent2 := (hmodDn.mem_eq_of_not_mem (by
@@ -200,14 +128,14 @@ private theorem split_up_down_bundle :
     (by
       simp only [Set.mem_Ico]
       omega)).trans hsent1
-  exact ⟨hresUp, hfrUp, hwfUp, hup0, hup1, hsent1, hsafeDn, hvhDn, hresDn,
+  exact ⟨hresUp, hfrUp, hwfUp, hup0, hup1, hsent1, hvhDn, hresDn,
     (hreadDn 0).trans hup0, (hreadDn 1).trans hup1, hsent2⟩
 
 /-- Tight `splitPair_word_lt` separation, `w = 0` validity guard (`¬cfg.Valid 0`), active
 `slideUpBatchProg` and `slideDownBatchProg` (including overshoot into clamped no-ops), and dedicated
 no-op boundary runs (`s_split = 0`, `s_split = n_tot`, and `s_split = 3 > n_tot` via
-`slideDownBatchProg`, confirming `SlideDownStepPre`, return value `3`, and unchanged state
-`splitS0`) with external sentinel preservation (`mem 0 = 77`). -/
+`slideDownBatchProg`, confirming return value `3` and unchanged state `splitS0`) with external
+sentinel preservation (`mem 0 = 77`). -/
 theorem test_splitPair_batch_and_boundaries :
     let sUp := (Memory.spec 0).clientState splitS0 (slideUpBatchProg ((splitCfg, 2), 3))
     let sDn := (Memory.spec 0).clientState sUp (slideDownBatchProg (((splitCfg, 2), 0), 3))
@@ -227,27 +155,26 @@ theorem test_splitPair_batch_and_boundaries :
     (Memory.spec 0).clientResult splitS0 (slideDownBatchProg (((splitCfg, 2), 2), 2)) = 2 ∧
     sDn2 = splitS0 ∧
     (Memory.spec 0).clientResult splitS0 (slideDownBatchProg (((splitCfg, 2), 3), 1)) = 3 ∧
-    sDn3 = splitS0 ∧
-    SlideDownStepPre 8 ((splitCfg, 2), 3) splitS0 := by
-  obtain ⟨hresUp, _, _, hup0, hup1, hsent1, _, _, hresDn, hdn0, hdn1, hsent2⟩ :=
+    sDn3 = splitS0 := by
+  obtain ⟨hresUp, _, _, hup0, hup1, hsent1, _, hresDn, hdn0, hdn1, hsent2⟩ :=
     split_up_down_bundle
-  have ⟨_, hftUp0⟩ :=
+  have hftUp0 :=
     slideUpBatchProg_spec split_hwf2 split_hv0 (by decide) (by decide) (Nat.zero_le 2) 2
   obtain ⟨_, _, hmodUp0, hresUp0, _, _, _⟩ := framedTriple_iff_realization.mp hftUp0
   have hsentUp0 := (hmodUp0.mem_eq_of_not_mem (by decide)
     (by
       simp only [Set.mem_Ico]
       omega)).trans split_hsent0
-  have ⟨_, hftDn2⟩ :=
+  have hftDn2 :=
     slideDownBatchProg_spec (s_split := 2) split_hwf2 split_hv0 2 (fun _ h1 h2 => by omega)
   obtain ⟨_, _, _, hresDn2, _, _, hstDn2, _⟩ := framedTriple_iff_realization.mp hftDn2
-  have ⟨_, hftDn3⟩ :=
+  have hftDn3 :=
     slideDownBatchProg_spec (s_split := 3) split_hwf2 split_hv0 1 (fun _ h1 h2 => by omega)
   obtain ⟨_, _, _, hresDn3, _, _, hstDn3, _⟩ := framedTriple_iff_realization.mp hftDn3
   exact ⟨splitPair_word_lt (by decide) le_rfl (by decide) (by decide),
     fun hv => Nat.lt_irrefl 0 hv.hw,
     hresUp, hup0, hup1, hsent1, hresDn, hdn0, hdn1, hsent2, hresUp0, hsentUp0,
-    hresDn2, hstDn2 le_rfl, hresDn3, hstDn3 (by decide), split_hv0⟩
+    hresDn2, hstDn2 le_rfl, hresDn3, hstDn3 (by decide)⟩
 
 /-- Native compiled Word-RAM `ExecBounded 8` witnesses for `realizesBounded_slideUpBatch` and
 `realizesBounded_slideDownBatch` using `KickTreeTestSupport.mkTestData`:
@@ -286,13 +213,13 @@ theorem test_native_execBounded_splitSlide :
       y.regs (out 0) = 2 ∧ splitPairRead splitCfg 2 y.mem 0 = (19, 200) ∧ y.mem 0 = 77 ∧
       y ≠ x) := by
   refine ⟨?_, ?_⟩
-  · have ⟨hsafeUp, hftUp⟩ :=
+  · have hftUp :=
       slideUpBatchProg_spec split_hwf2 split_hv0 (by decide) (by decide) le_rfl 1
     obtain ⟨hvhUp, _, hmodUp, hresUp, _, _, hreadUp⟩ := framedTriple_iff_realization.mp hftUp
     obtain ⟨r, C, c, fr, src, out, x, y, hnw, hinit, hxmem, hxfr, hxin, hxout, hy, hm, hout⟩ :=
       runNativeBounded realizesBounded_slideUpBatch (w := 8) (fr := splitFr)
         (d := ((splitCfg, 2), 1)) (xMem := splitM2) split_hwf2.frontier_fits split_hwf2.mem_fits
-        (fun i => by fin_cases i <;> decide) hsafeUp hvhUp
+        (fun i => by fin_cases i <;> decide) ⟨2, le_rfl, split_hv0⟩ hvhUp
     have hms : memoryState fr x = splitS0 := Memory.State.ext hxmem hxfr
     have hymem : y.mem = ((Memory.spec 0).clientState splitS0
         (slideUpBatchProg ((splitCfg, 2), 1))).mem := by
@@ -313,7 +240,7 @@ theorem test_native_execBounded_splitSlide :
         have h := congrArg (fun st : Data r => st.regs (out 0)) heq
         rw [ho, hxout 0] at h
         exact absurd h (by decide)⟩
-  · obtain ⟨_, hfrUp, hwfUp, _, _, _, hsafeDn, hvhDn, hresDn, hdn0, _, hsent2⟩ :=
+  · obtain ⟨_, hfrUp, hwfUp, _, _, _, hvhDn, hresDn, hdn0, _, hsent2⟩ :=
       split_up_down_bundle
     set s1 := (Memory.spec 0).clientState splitS0 (slideUpBatchProg ((splitCfg, 2), 3))
     have hs1Eq : (⟨s1.mem, splitFr⟩ : Memory.State) = s1 := Memory.State.ext rfl hfrUp.symm
@@ -321,7 +248,7 @@ theorem test_native_execBounded_splitSlide :
       runNativeBounded realizesBounded_slideDownBatch (w := 8) (fr := splitFr)
         (d := (((splitCfg, 2), 0), 3)) (xMem := s1.mem)
         (by simpa only [hfrUp] using hwfUp.frontier_fits) hwfUp.mem_fits
-        (fun i => by fin_cases i <;> decide) (hs1Eq.symm ▸ hsafeDn) (hs1Eq.symm ▸ hvhDn)
+        (fun i => by fin_cases i <;> decide) split_hv0 (hs1Eq.symm ▸ hvhDn)
     have hms : memoryState fr x = s1 := (Memory.State.ext hxmem hxfr).trans hs1Eq
     have hymem : y.mem = ((Memory.spec 0).clientState s1
         (slideDownBatchProg (((splitCfg, 2), 0), 3))).mem := by
