@@ -7293,6 +7293,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.ComponentRestriction
 public import CslibFrontier.Crypto.Protocols.WesolowskiVDF
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
+public import CslibFrontier.GameTheory.Mechanism.ApproximatePaymentRepair
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedSize
 public import CslibFrontier.Foundations.Data.Polynomial.StagedJetArithmetic
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomOracle
@@ -12217,6 +12218,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingAnticom
 public import CslibFrontier.Computability.Languages.Slice
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.ClearLoop
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.NegTriangleFinding
+public import CslibFrontier.Foundations.Order.BoundedPotential.ApproximateProduct
 public import CslibFrontier.Crypto.Computational.VerifiablyEncryptedSig
 public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
