@@ -7094,6 +7094,7 @@ public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Signature
 public import CslibFrontier.Probability.DonskerVaradhan
 public import CslibFrontier.Computability.PCP.Encoded.Amplification
 public import CslibFrontier.Languages.Probabilistic.Traverse
+public import CslibFrontier.Probability.AlmostEntropicCone
 public import CslibFrontier.Computability.USTCON.Space
 public import CslibFrontier.Crypto.Protocols.Cipher.FeistelNetworks.Concrete
 public import CslibFrontier.Computability.MCSP.Partial
