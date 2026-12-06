@@ -4,132 +4,125 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Phillipp Schoppmann
 -/
 
-import CslibFrontier.Crypto.Computational.AuxiliaryInput.Concrete
+module
+
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
+import CslibFrontier.Crypto.Computational.AuxiliaryInput
+import CslibFrontier.Crypto.Game.Quantum
 import CslibFrontier.Crypto.Protocols.Quantum.Concrete
 
 /-!
-# Checked Tests for Auxiliary-Input and Quantum Concrete Security
+# Checked Boundary Witnesses for Auxiliary-Input Bounds and Sub-`2n`-Bit QOTP
 
-Exercises `CslibFrontier.Crypto.Computational.AuxiliaryInput.Concrete` and
-`CslibFrontier.Crypto.Protocols.Quantum.Concrete` on non-vacuous finite witnesses:
+This regression module checks ordinary imports and exports no test fixtures:
 
-* A polynomial-time length-stretching `AuxInputFamily` leaking a `false` head bit
-  (`zeroHeadFamily`), refuting PRG indistinguishability via both `aiPrgHeadFalseDist`
-  (`advantage = 1 / 2`) and bounded brute-force enumeration (`aiPrgBruteDist`), plus a concrete
-  TV lower bound against a zero-success inverter
-  (`not_closeTo_aiDistInverterJoint_of_succProbability_lt`).
-* Contrast on `1`-qubit states `|+⟩` vs `|-⟩`: `qotp_indistinguishableWithin` gives exact `0`
-  advantage under `2`-bit QOTP, while `advantage_pauliXOnlyAvg_hadamardBitPOVM` gives exact `1`
-  advantage under `1`-bit `X`-only QOTP, alongside a `2 < 4^1` key-support PQC refutation
-  (`not_pqc_indistinguishableWithin_of_card_lt`).
+* Non-trivial finite witness for `one_sub_le_succProbability_of_closeTo` and
+  `advantage_aiPrgBruteDist_ge` on a length-stretching `AuxInputFamily` (`zeroHeadFamily`),
+  alongside the constant-TV-gap consequence `IsAIOWF.aiDistInverterJoint_not_closeTo_const`.
+* Classical-vs-quantum separation on `1`-qubit `X`-only QOTP (`pauliXOnlyAvg`): bit-flip averaging
+  hides computational-basis states (`|0⟩`, `|1⟩`) completely (`0` distinguishing advantage under
+  every two-outcome POVM), whereas `|+⟩` vs `|-⟩` achieves exact advantage `1`
+  (`advantage_pauliXOnlyAvg_hadamardBitPOVM`).
 -/
 
-namespace Cslib.Tests.ConcreteQuantumAuxInput
+-- This regression module checks ordinary imports and exports no test fixtures.
+set_option linter.privateModule false
 
-open Cslib Cslib.Crypto Cslib.Crypto.Protocols.Quantum Cslib.Quantum Cslib.Probability Matrix
-open Turing.MultiTapeTM
+namespace CslibFrontierTests.Crypto.ConcreteQuantumAuxInput
+
+open Cslib Cslib.BitString Cslib.Crypto Cslib.Crypto.Protocols.Quantum Cslib.Quantum
+open Cslib.Probability Matrix Turing.MultiTapeTM
 open scoped ComplexOrder ENNReal NNReal
 
-/-! ### 1. Auxiliary-input concrete attacks and TV bounds -/
+/-! ### 1. Auxiliary-input finite witnesses -/
 
-/-- Minimal polynomial-time stretching family `x ↦ false :: x` (`k + 1 ↦ k + 2`). -/
-def zeroHeadFamily : AuxInputFamily where
-  inputLen := fun k => k + 1
-  outputLen := fun k => k + 2
-  eval := fun _ x => false :: x
+/-- Minimal polynomial-time stretching family `x ↦ false :: x` (`|x| ↦ |x| + 1`). -/
+private def zeroHeadFamily : AuxInputFamily where
+  inputLen n := n + 1
+  outputLen n := n + 2
+  eval _ v := false :: v
   polyTime_inputLen := by fun_prop
   polyTime_outputLen := by fun_prop
-  polyTime_eval := by fun_prop
-  length_eq := fun _ x hx => by simp [hx]
+  polyTime_eval := ComputableInPolyTime.bitsCons (ComputableInPolyTime.const false)
+    (ComputableInPolyTime.snd encBits encBits)
+  length_eq _ _ hx := by simp [hx]
 
-/-- `aiPrgHeadFalseDist` achieves exact distinguishing advantage `1 / 2` on `zeroHeadFamily`,
-refuting PRG `Game.IndistinguishableWithin` against `IsPPTOn` distinguishers at error `1 / 4`. -/
-theorem test_zeroHeadFamily_headFalse_break :
-    ¬ Game.IndistinguishableWithin
-        (aiPrgRealExp zeroHeadFamily (fun _ => []))
-        (aiPrgIdealExp zeroHeadFamily (fun _ => []))
-        (fun _ (_ : Unit) A => IsPPTOn (encProd encBits encBits) encBool (fun p => A p.1 p.2))
-        (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  refine not_aiPrg_indistinguishableWithin_of_headFalse zeroHeadFamily (fun _ => [])
-    (n := 0) (r := ()) aiPrgHeadFalseDist_isPPTOn (by simp [zeroHeadFamily])
-    (fun _ _ => rfl) (by norm_num)
-
-/-- Bounded Ladner enumeration (`Ncap _ = 4 ≥ 2^(1+1)`) breaks `zeroHeadFamily` at `z = []` with
-advantage at least `1 / 2`. -/
-theorem test_zeroHeadFamily_brute_break :
-    ¬ Game.IndistinguishableWithin
-        (aiPrgRealExp zeroHeadFamily (fun _ => []))
-        (aiPrgIdealExp zeroHeadFamily (fun _ => []))
-        (fun _ (_ : Unit) A => IsPPTOn (encProd encBits encBits) encBool (fun p => A p.1 p.2))
-        (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  refine not_aiPrg_indistinguishableWithin_of_bruteForce zeroHeadFamily (fun _ => [])
-    (fun _ => 4) (n := 0) (r := ()) ?_ (by simp [zeroHeadFamily]) (by norm_num [zeroHeadFamily])
-  exact aiPrgBruteDist_isPPTOn zeroHeadFamily (fun _ => 4) (by fun_prop)
-
-/-- The trivial length-mismatching inverter `fun _ _ => pure []` has zero inversion success on
-`zeroHeadFamily` at `z = []`, hence cannot achieve joint TV distance `1 / 2`. -/
-theorem test_zeroHeadFamily_tv_gap :
+/-- The trivial empty-string inverter has zero inversion success on `zeroHeadFamily` at `z = []`,
+hence cannot achieve joint TV distance `1 / 2`. -/
+private theorem test_zeroHeadFamily_tv_gap :
     ¬ CloseTo (aiDistInverterJoint zeroHeadFamily (fun _ _ => pure []) [])
-        (aiTrueJoint zeroHeadFamily []) (ENNReal.ofReal (1 / 2)) := by
-  refine not_closeTo_aiDistInverterJoint_of_succProbability_lt zeroHeadFamily
-    (fun _ _ => pure []) [] (by norm_num) ?_
+        (aiTrueJoint zeroHeadFamily []) ((1 / 2 : ℝ≥0) : ℝ≥0∞) := by
+  intro hclose
+  have hsub := one_sub_le_succProbability_of_closeTo zeroHeadFamily (fun _ _ => pure []) [] hclose
   have hzero : ProbComp.eval (aiInversionGame zeroHeadFamily (fun _ _ => pure []) []) true = 0 := by
     simp [aiInversionGame, zeroHeadFamily]
-  rw [Game.coe_succProbability, hzero, ENNReal.toReal_zero]
-  norm_num
+  rw [Game.coe_succProbability, hzero, ENNReal.toReal_zero] at hsub
+  norm_num at hsub
 
-/-! ### 2. Quantum concrete privacy vs. `X`-only and `< 4^n`-key breaks -/
+/-- Unbounded brute-force distinguishing gives advantage at least `1 / 2` on `zeroHeadFamily` at
+`z = []`. -/
+example :
+    (1 / 2 : ℝ) ≤
+      Game.advantage
+        (ProbComp.eval (aiPrgRealGame zeroHeadFamily (aiPrgBruteDist zeroHeadFamily) []))
+        (ProbComp.eval (aiPrgIdealGame zeroHeadFamily (aiPrgBruteDist zeroHeadFamily) [])) := by
+  have hge := advantage_aiPrgBruteDist_ge zeroHeadFamily []
+  change (1 : ℝ) - (2 : ℝ) ^ (0 + 1) / 2 ^ (0 + 2) ≤ _ at hge
+  linarith
 
-/-- `2`-bit QOTP hides `|+⟩` and `|-⟩` on one qubit with zero distinguishing advantage against
-arbitrary two-outcome POVM distinguishers. -/
-theorem test_qotp_oneQubit_zero_advantage :
-    Game.IndistinguishableWithin
-      (povmGame (fun _ => OneTimePad.averageCiphertext (pureState (plusAllVec Unit)))
-        fun _ =>
-          isDensityMatrix_averageCiphertext (isDensityMatrix_pureState (norm_plusAllVec Unit)))
-      (povmGame (fun _ =>
-          OneTimePad.averageCiphertext
-            (pureState (minusAtVec () : EuclideanSpace ℂ (Unit → Bool))))
-        fun _ => isDensityMatrix_averageCiphertext (isDensityMatrix_pureState (norm_minusAtVec ())))
-      (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  qotp_indistinguishableWithin _ _
-    (fun _ => isDensityMatrix_pureState (norm_plusAllVec Unit))
-    (fun _ => isDensityMatrix_pureState (norm_minusAtVec ()))
-    _
+/-! ### 2. Classical vs. quantum separation on `1`-qubit `X`-only encryption -/
 
-/-- `1`-bit bit-flip-only QOTP (`pauliXOnlyAvg`) leaves `|+⟩` vs `|-⟩` distinguishable with exact
-advantage `1` under `hadamardBitPOVM ()`. -/
-theorem test_pauliXOnlyAvg_advantage_one :
-    ¬ Game.IndistinguishableWithin
-        (povmGame (fun _ => pauliXOnlyAvg (pureState (plusAllVec Unit)))
-          fun _ => isDensityMatrix_pauliXOnlyAvg (isDensityMatrix_pureState (norm_plusAllVec Unit)))
-        (povmGame (fun _ =>
-            pauliXOnlyAvg (pureState (minusAtVec () : EuclideanSpace ℂ (Unit → Bool))))
-          fun _ =>
-            isDensityMatrix_pauliXOnlyAvg (isDensityMatrix_pureState (norm_minusAtVec ())))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 2 : ℝ≥0)) :=
-  not_pauliXOnlyAvg_indistinguishableWithin (α := Unit) (Resource := Unit) () (n := 0) (r := ())
-    trivial (by norm_num)
+/-- On `1` qubit (`α := Unit`), bit-flip averaging maps every computational-basis state `|b⟩⟨b|`
+to the maximally mixed qubit state `1 / 2 • 1`. -/
+private theorem pauliXOnlyAvg_ket_unit (b : Unit → Bool) :
+    pauliXOnlyAvg (pureState (ket b)) = (2 : ℂ)⁻¹ • (1 : OneTimePad.Op Unit) := by
+  ext y z
+  have hsum : (∑ a : Unit → Bool,
+      (pauliXPow a * pureState (ket b) * (pauliXPow a)ᴴ) y z) =
+      if y = z then 1 else 0 := by
+    have heq (a : Unit → Bool) :
+        (pauliXPow a * pureState (ket b) * (pauliXPow a)ᴴ) y z =
+          if z + a = b ∧ y + a = b then (1 : ℂ) else 0 := by
+      rw [show pauliXPow a = pauliString a 0 by
+            rw [pauliString, pauliZPow_zero, Matrix.mul_one],
+          pauliString_mul_mul_conjTranspose_apply]
+      simp [signVal, pureState_apply, ket_apply]
+      by_cases hy : y + a = b <;> by_cases hz : z + a = b <;> simp [hy, hz]
+    simp_rw [heq]
+    by_cases hyz : y = z
+    · subst hyz
+      rw [ite_eq_left rfl, Finset.sum_eq_single (y + b)
+        (fun a _ ha => ite_eq_right (fun h => ha (by simpa [add_assoc] using congrArg (y + ·) h.1)))
+        (by simp)]
+      simp
+    · rw [ite_eq_right hyz]
+      refine Finset.sum_eq_zero fun a _ => ite_eq_right fun h => hyz ?_
+      exact calc y = (y + a) + a := by simp
+        _ = (z + a) + a := by rw [h.1, h.2]
+        _ = z := by simp
+  rw [pauliXOnlyAvg, Matrix.smul_apply, Matrix.sum_apply]
+  change (↑(Fintype.card (Unit → Bool)))⁻¹ *
+      (∑ a : Unit → Bool, (pauliXPow a * pureState (ket b) * (pauliXPow a)ᴴ) y z) =
+    ((2 : ℂ)⁻¹ • (1 : OneTimePad.Op Unit)) y z
+  rw [hsum, Matrix.smul_apply, Matrix.one_apply]
+  simp [Fintype.card_bool]
 
-/-- Any `1`-qubit ancilla-assisted channel using only `2 < 4^1` keys fails `0`-error POVM
-indistinguishability across `unentangledPureStates Unit`. -/
-theorem test_two_key_pqc_refutation
-    (U : Fin 2 → unitaryGroup ((Unit → Bool) × Unit) ℂ) :
-    ¬ ∀ (ψ₁ : EuclideanSpace ℂ (Unit → Bool)) (h₁ : ψ₁ ∈ unentangledPureStates Unit),
-      Game.IndistinguishableWithin
-        (povmGame (fun _ =>
-            encryptAvg (PMF.uniformOfFintype (Fin 2)) U (1 : Matrix Unit Unit ℂ)
-              (pureState ψ₁))
-          fun _ => isDensityMatrix_encryptAvg U ⟨PosSemidef.one, by simp⟩
-            (isDensityMatrix_pureState (norm_eq_one_of_mem_unentangledPureStates h₁)))
-        (povmGame (fun _ =>
-            encryptAvg (PMF.uniformOfFintype (Fin 2)) U (1 : Matrix Unit Unit ℂ)
-              (pureState (plusAllVec Unit)))
-          fun _ => isDensityMatrix_encryptAvg U ⟨PosSemidef.one, by simp⟩
-            (isDensityMatrix_pureState (norm_plusAllVec Unit)))
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 0) :=
-  not_pqc_indistinguishableWithin_of_card_lt (α := Unit) (K := Fin 2) (κ := Unit) (Resource := Unit)
-    ⟨PosSemidef.one, by simp⟩ (s := Finset.univ) (fun _ _ => by simp) (by simp)
-    (norm_plusAllVec Unit) (n := 0) (r := ()) rfl (fun _ _ _ => trivial)
+/-- Consequently, `1`-qubit `X`-only encryption reveals zero information about computational-basis
+plaintexts under any two-outcome POVM, even though `advantage_pauliXOnlyAvg_hadamardBitPOVM`
+achieves advantage `1` on `|+⟩` vs `|-⟩`. -/
+example (M : POVM Bool (Unit → Bool)) (b₁ b₂ : Unit → Bool) :
+    (Game.advantage
+      (M.measureDensity (pauliXOnlyAvg (pureState (ket b₁)))
+        (isDensityMatrix_pauliXOnlyAvg (isDensityMatrix_pureState (norm_ket b₁))))
+      (M.measureDensity (pauliXOnlyAvg (pureState (ket b₂)))
+        (isDensityMatrix_pauliXOnlyAvg (isDensityMatrix_pureState (norm_ket b₂)))) : ℝ) = 0 := by
+  have hle := Game.advantage_measureDensity_le_traceDistance M
+    (isDensityMatrix_pauliXOnlyAvg (isDensityMatrix_pureState (norm_ket b₁)))
+    (isDensityMatrix_pauliXOnlyAvg (isDensityMatrix_pureState (norm_ket b₂)))
+  have htd : traceDistance (pauliXOnlyAvg (pureState (ket b₁)))
+      (pauliXOnlyAvg (pureState (ket b₂))) = 0 := by
+    rw [pauliXOnlyAvg_ket_unit b₁, pauliXOnlyAvg_ket_unit b₂,
+      (traceDistance_eq_zero_iff _ _).mpr rfl]
+  exact le_antisymm (hle.trans_eq htd) (NNReal.coe_nonneg _)
 
-end Cslib.Tests.ConcreteQuantumAuxInput
+end CslibFrontierTests.Crypto.ConcreteQuantumAuxInput

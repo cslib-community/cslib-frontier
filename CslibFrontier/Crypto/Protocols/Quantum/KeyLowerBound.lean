@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Protocols.Quantum.OneTimePad
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.Holevo
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
+import CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.PMF.ToReal
 
@@ -51,6 +52,8 @@ The proof follows Section 5 and Appendix A of
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.Quantum.isDensityMatrix_encryptAvg`: key-averaged unitary encryption
+  preserves density matrices.
 * `Cslib.Crypto.Protocols.Quantum.logb_card_le_entropy_of_basis`: AMTW Theorem 5.3
   (`log₂ |ι| ≤ H(p)`).
 * `Cslib.Crypto.Protocols.Quantum.encryptAvg_single_eq_zero_of_ne`: AMTW Lemma 4.4.
@@ -108,6 +111,13 @@ with key distribution `p`, encryption unitaries `U`, and ancilla state `ρa`
     (ρa : Matrix κ κ ℂ) (M : Matrix ι ι ℂ) : Matrix (ι × κ) (ι × κ) ℂ :=
   ∑ k, (p k).toReal •
     ((U k : Matrix (ι × κ) (ι × κ) ℂ) * (M ⊗ₖ ρa) * (U k : Matrix (ι × κ) (ι × κ) ℂ)ᴴ)
+
+/-- Key-averaged unitary encryption with a density-matrix ancilla preserves density matrices. -/
+theorem isDensityMatrix_encryptAvg {p : PMF K} (U : K → unitaryGroup (ι × κ) ℂ)
+    {ρa : Matrix κ κ ℂ} (hρa : IsDensityMatrix ρa)
+    {M : Matrix ι ι ℂ} (hM : IsDensityMatrix M) :
+    IsDensityMatrix (encryptAvg p U ρa M) :=
+  isDensityMatrix_pmf_sum p _ fun k => (hM.kronecker hρa).conj_unitary (U k).property
 
 /-- A **Private Quantum Channel** (PQC) hiding a set `S` of pure states on `ℂ^ι` using key
 distribution `p : PMF K`, encryption unitaries `U : K → unitaryGroup (ι × κ) ℂ`, ancilla density
@@ -181,10 +191,7 @@ theorem logb_card_le_entropy_of_basis [Nonempty ι]
   rw [hχ hket (h.encryptAvg_eq _ ⟨x₀, rfl⟩), vonNeumannEntropy_pureState (norm_ket x₀),
     zero_add] at hup
   let π : Matrix ι ι ℂ := (Fintype.card ι : ℂ)⁻¹ • 1
-  have hπ_dens : IsDensityMatrix π :=
-    ⟨by simpa only [π, Complex.real_smul, Complex.ofReal_inv, Complex.ofReal_natCast] using
-        PosSemidef.one.smul (inv_nonneg.mpr (Nat.cast_nonneg (Fintype.card ι))),
-     by simp [π, trace_smul, trace_one]⟩
+  have hπ_dens : IsDensityMatrix π := isDensityMatrix_maximallyMixed
   have hπ_avg : encryptAvg p U ρa π = ρ₀ := by
     rw [show π = (Fintype.card ι : ℂ)⁻¹ • ∑ x : ι, pureState (ket x) by
           simp only [π, pureState_ket_eq_single, sum_single_one],

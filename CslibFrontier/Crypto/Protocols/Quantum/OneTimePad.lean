@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Quantum.PauliTwirl
+import CslibFrontier.Foundations.Quantum.DensityMatrix.Product
 
 /-!
 # The quantum one-time pad
@@ -53,10 +54,14 @@ This file proves the sufficiency of `2n` key bits; the matching `2n`-bit key-ent
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_encrypt`: ciphertexts are states.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertext_eq`: the average ciphertext of a
   state is maximally mixed.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_averageCiphertext`: key-averaged
+  ciphertexts are density matrices.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertext_eq_averageCiphertext`: perfect
   secrecy.
 * `Cslib.Crypto.Protocols.Quantum.OneTimePad.averageCiphertextWith_eq`: secrecy against an
   eavesdropper holding a reference system.
+* `Cslib.Crypto.Protocols.Quantum.OneTimePad.isDensityMatrix_averageCiphertextWith`: key-averaged
+  joint ciphertexts are density matrices.
 
 ## References
 
@@ -195,5 +200,23 @@ theorem averageCiphertextWith_eq_of_partialTraceLeft_eq [Fintype κ] [DecidableE
     (h : partialTraceLeft ρ = partialTraceLeft ρ') :
     averageCiphertextWith ρ = averageCiphertextWith ρ' := by
   rw [averageCiphertextWith_eq, averageCiphertextWith_eq, h]
+
+private theorem isDensityMatrix_halfPow_one (ι : Type*) [Fintype ι] [DecidableEq ι] :
+    IsDensityMatrix ((2 ^ Fintype.card ι : ℂ)⁻¹ • (1 : Op ι)) := by
+  simpa [Fintype.card_fun, Fintype.card_bool] using
+    isDensityMatrix_maximallyMixed (ι := ι → Bool)
+
+/-- The key-averaged ciphertext of any density matrix is a density matrix. -/
+theorem isDensityMatrix_averageCiphertext {ρ : Op ι} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (averageCiphertext ρ) := by
+  rw [averageCiphertext_eq hρ]
+  exact isDensityMatrix_halfPow_one ι
+
+/-- The key-averaged joint ciphertext of any joint density matrix is a density matrix. -/
+theorem isDensityMatrix_averageCiphertextWith [Fintype κ] [DecidableEq κ]
+    {ρ : Matrix ((ι → Bool) × κ) ((ι → Bool) × κ) ℂ} (hρ : IsDensityMatrix ρ) :
+    IsDensityMatrix (averageCiphertextWith ρ) := by
+  rw [averageCiphertextWith_eq ρ]
+  exact (isDensityMatrix_halfPow_one ι).kronecker hρ.partialTraceLeft
 
 end Cslib.Crypto.Protocols.Quantum.OneTimePad
