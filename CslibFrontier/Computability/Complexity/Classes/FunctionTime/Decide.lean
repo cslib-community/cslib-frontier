@@ -45,7 +45,7 @@ and `rule` is a polynomial-time test of their encoded pair, then the instances w
 `rule (f a, g a)` holds form a problem in `DTIME[(t + 1) ^ e]` for some `e`. -/
 theorem setOf_mem_DTIME_of_mem_FTIME {enc₁ : β₁ ↪ List Bool} {enc₂ : β₂ ↪ List Bool}
     {f : α → β₁} {g : α → β₂} (hf : f ∈ FTIME enc enc₁ t) (hg : g ∈ FTIME enc enc₂ t)
-    {rule : β₁ × β₂ → Bool} (hrule : ComputableInPolyTime rule (encPair enc₁ enc₂) encBool) :
+    {rule : β₁ × β₂ → Bool} (hrule : ComputableInPolyTime rule (encProd enc₁ enc₂) encBool) :
     ∃ e, {a | rule (f a, g a) = true} ∈ DTIME enc fun n => (t n + 1) ^ e := by
   obtain ⟨c₁, s₁, h₁, hl₁⟩ := FTIME.exists_computableInO hf
   obtain ⟨c₂, s₂, h₂, hl₂⟩ := FTIME.exists_computableInO hg
@@ -54,15 +54,15 @@ theorem setOf_mem_DTIME_of_mem_FTIME {enc₁ : β₁ ↪ List Bool} {enc₂ : β
   set c := c₁ + c₂ + 1 with hc
   have hmem := setOf_mem_DTIME_of_computableInO h
     (t := fun n => (2 + (3 * c) ^ e) * (t n + 1) ^ (e + 1)) fun a => by
-      have hlen : (encPair enc₁ enc₂ (f a, g a)).length + 1 ≤
+      have hlen : (encProd enc₁ enc₂ (f a, g a)).length + 1 ≤
           3 * c * (t (enc a).length + 1) := by
-        rw [length_encPair]
+        rw [length_encProd]
         have := hl₁ a
         have := hl₂ a
         dsimp only
         rw [hc]
         nlinarith
-      have hpow : ((encPair enc₁ enc₂ (f a, g a)).length + 1) ^ e ≤
+      have hpow : ((encProd enc₁ enc₂ (f a, g a)).length + 1) ^ e ≤
           (3 * c) ^ e * (t (enc a).length + 1) ^ (e + 1) :=
         calc _ ≤ (3 * c * (t (enc a).length + 1)) ^ e := Nat.pow_le_pow_left hlen e
           _ = (3 * c) ^ e * (t (enc a).length + 1) ^ e := mul_pow _ _ _

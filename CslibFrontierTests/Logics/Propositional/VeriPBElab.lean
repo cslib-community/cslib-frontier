@@ -18,7 +18,8 @@ public meta import CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate
 * PHP(3, 2) with hintless `rup`, a label, relative references, `ia`, `e`, `del spec`, levels
   (`setlvl`, `wiplvl`) and `conclusion UNSAT` without a constraint;
 * the `pol` operations `n`, `c`, `m` and `-`, the cuts checked by `e`;
-* a `red` step whose goal is autoproven by RUP, and `pbc` without a subproof;
+* a `red` step whose goal is autoproven by RUP, and `pbc` without a subproof, with the numbers
+  VeriPB gives `C` and the next step;
 * `red` steps whose goals are autoproven by syntactic implication: by `¬C`, by `D` for the goal
   `D|ω`, by another constraint, and, with the propagated assignment substituted, VeriPB's
   `autoproving` instance and a checked deletion whose goal `¬C` implies, followed by a hintless
@@ -133,6 +134,25 @@ end pseudo-Boolean proof;
 "
 
 #guard checkAugmented php32 redProof == some (.unsat 11)
+
+/-- `pbc` without a subproof: `C` takes the next number, `6`, and `¬C` takes none, so the next
+step is `7`. VeriPB 3.0.2 numbers them so; it rejects the references `7` and `8` below as out of
+bounds. -/
+def pbcNumbering (c d : String) : String := s!"pseudo-Boolean proof version 3.0
+f 5;
+pbc 1 ~x1 1 ~x3 >= 1 ;
+e 1 ~x1 1 ~x3 >= 1 : {c} ;
+rup 1 ~x2 1 ~x4 >= 1 ;
+e 1 ~x2 1 ~x4 >= 1 : {d} ;
+output NONE;
+conclusion NONE;
+end pseudo-Boolean proof;
+"
+
+#guard checkAugmented php32 (pbcNumbering "6" "7") == some .noClaim
+-- With `¬C` numbered `6`, as before, `C` would be `7` and the `rup` step `8`.
+#guard checkAugmented php32 (pbcNumbering "7" "8") == none
+#guard checkAugmented php32 (pbcNumbering "6" "8") == none
 
 /-! Goals autoproven by syntactic implication (§5.5.2), as VeriPB 3.0.2 autoproves them
 (`Proofgoal::autoprove`): by the additional premise `¬C`, by `D` for the goal `D|ω`, by another

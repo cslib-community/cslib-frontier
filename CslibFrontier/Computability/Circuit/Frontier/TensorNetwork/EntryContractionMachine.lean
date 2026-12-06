@@ -136,7 +136,7 @@ private theorem numEdges_polyTime :
 /-- The network of an input with its number of rows, from `(P, fl, r, G)`. -/
 private theorem rowsNet_polyTime :
     ComputableInPolyTime (fun ((_, _, r, G) : ℕ × List ℕ × ℕ × DescribedNetwork T) => (r, G))
-      (encInput encT) (encPair encNat (DescribedNetwork.encDescribed encT)) :=
+      (encInput encT) (encProd encNat (DescribedNetwork.encDescribed encT)) :=
   (ComputableInPolyTime.snd _ _).snd'
 
 /-- **The guard is polynomial-time.** -/
@@ -161,7 +161,7 @@ theorem guard_polyTime : ComputableInPolyTime (guard (T := T)) (encInput encT) e
 /-- **Admissible inputs pass the guard** at the modulus of the number of edges: their degree is at
 most `⌈s ^ (9/10)⌉ ≤ degreeBound s ≤ degreeBound m`, for `s ≤ m`. -/
 theorem guard_of_entryAdmissible
-    {ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+    {ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
       (encList encNat)} {C s P r : ℕ} {G : DescribedNetwork T}
     (hA : EntryAdmissible ce C s (r, G)) : guard (P, modulus G.numEdges, r, G) = true := by
   obtain ⟨hrows, hsm, -, hdeg, -⟩ := hA
@@ -192,9 +192,9 @@ theorem rootCall_polyTime :
     ComputableInPolyTime (rootCall (T := T)) (encInput encT) (encCall encT) := by
   have hm := numEdges_polyTime (encT := encT)
   have hP := ComputableInPolyTime.fst encUnary
-    (encPair (encList encNat) (encPair encNat (DescribedNetwork.encDescribed encT)))
+    (encProd (encList encNat) (encProd encNat (DescribedNetwork.encDescribed encT)))
   have hfl := (ComputableInPolyTime.fst (encList encNat)
-    (encPair encNat (DescribedNetwork.encDescribed encT))).comp
+    (encProd encNat (DescribedNetwork.encDescribed encT))).comp
     (ComputableInPolyTime.snd encUnary _)
   have hr := (ComputableInPolyTime.fst encNat (DescribedNetwork.encDescribed encT)).comp
     rowsNet_polyTime
@@ -280,7 +280,7 @@ theorem val_coreValue (P r : ℕ) (G : DescribedNetwork T) :
 theorem valueTag_polyTime :
     ComputableInPolyTime
       (fun ((_, (tag, _)) : (ℕ × List ℕ × ℕ × DescribedNetwork T) × (ℕ × List ℕ)) =>
-        decide (tag = 0)) (encPair (encInput encT) encValue) encBool :=
+        decide (tag = 0)) (encProd (encInput encT) encValue) encBool :=
   ComputableInPolyTime.decide_eq' ((ComputableInPolyTime.fst encUnary (encList encNat)).comp
     (ComputableInPolyTime.snd (encInput encT) encValue)) (ComputableInPolyTime.const 0)
 
@@ -288,18 +288,18 @@ theorem valueTag_polyTime :
 theorem valueList_polyTime :
     ComputableInPolyTime
       (fun ((_, (_, coeffs)) : (ℕ × List ℕ × ℕ × DescribedNetwork T) × (ℕ × List ℕ)) => coeffs)
-      (encPair (encInput encT) encValue) (encList encNat) :=
+      (encProd (encInput encT) encValue) (encList encNat) :=
   (ComputableInPolyTime.snd encUnary (encList encNat)).comp
     (ComputableInPolyTime.snd (encInput encT) encValue)
 
-variable (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encPair encT encBits)
+variable (ce : NativeCertificate (fun q : T × List Bool => entry q.1 q.2) (encProd encT encBits)
   (encList encNat))
 
 /-- **The clocked run** from the root call, as one native machine, with direct summation through
 the entry procedure's certificate `ce` at the leaves. -/
 @[expose] noncomputable def runCore :
     NativeCertificate ((scheme entry nativeMk).run clock rootCall) (encInput encT)
-      (encOption encValue) :=
+      (encSilentOption encValue) :=
   Scheme.certificate (FastContraction.scheme_nativeMk_polyTime entry) (leafCertificate ce nativeMk)
     (NativeCertificate.ofPolyTime clock_polyTime) (NativeCertificate.ofPolyTime rootCall_polyTime)
 

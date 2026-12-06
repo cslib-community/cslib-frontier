@@ -170,166 +170,198 @@ private word_enc_structure headerDataWords : HeaderData where
 
 section Combinators
 
-variable {ε : Type} {k : ℕ} (env : ε ↪ (Fin k → ℕ))
+private abbrev RealizesRight {ε α β : Type} {k m l : ℕ}
+    (env : ε ↪ (Fin k → ℕ)) (p : ε × α → Memory.Prog β)
+    (input : α ↪ (Fin m → ℕ)) (output : β ↪ (Fin l → ℕ))
+    (safe : ℕ → ε × α → Memory.State → Prop) : Prop :=
+  Realizes .exact p (appendWords env input) output safe (fun _ _ => 0)
 
-private theorem liftRight {α β : Type} {m l : ℕ}
-    {p : α → Memory.Prog β} {input : α ↪ (Fin m → ℕ)} {output : β ↪ (Fin l → ℕ)}
-    {safe : ℕ → α → Memory.State → Prop}
+private theorem unit_realizes : Realizes .exact (fun _ : Unit => (pure () : Memory.Prog Unit))
+    (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := Unit))
+    (fun _ _ _ => True) (fun _ _ => 0) := by realize
+
+private theorem zero_realizes : Realizes .exact (fun _ : Unit => (pure 0 : Memory.Prog ℕ))
+    (WordEncoding.encode (α := Unit)) wordWords (fun _ _ _ => True) (fun _ _ => 0) := by realize
+
+private theorem addOne_realizes : Realizes .exact (fun x : ℕ => (pure (x + 1) : Memory.Prog ℕ))
+    wordWords wordWords (fun w x _ => Fits w (x + 1)) (fun _ _ => 0) := by realize; exact h
+
+private theorem subOne_realizes : Realizes .exact (fun x : ℕ => (pure (x - 1) : Memory.Prog ℕ))
+    wordWords wordWords (fun _ x _ => 1 ≤ x) (fun _ _ => 0) := by realize; exact h
+
+private theorem pairZero_realizes :
+    Realizes .exact (fun x : ℕ => (pure (0, x) : Memory.Prog (ℕ × ℕ)))
+      wordWords (WordEncoding.encode (α := ℕ × ℕ)) (fun _ _ _ => True) (fun _ _ => 0) := by realize
+
+private theorem writeSumSucc_realizes :
+    Realizes .exact (fun p : (ℕ × ℕ) × ℕ => write (p.1.1 + p.1.2) (p.2 + 1))
+      (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
+      (fun w p _ => Fits w (p.1.1 + p.1.2) ∧ Fits w (p.2 + 1)) (fun _ _ => 0) := by
+  realize; all_goals first | exact h.1 | exact h.2
+
+variable {ε α β γ : Type} {k m m' l n : ℕ} (env : ε ↪ (Fin k → ℕ))
+
+private theorem liftRight {p : α → Memory.Prog β} {input : α ↪ (Fin m → ℕ)}
+    {output : β ↪ (Fin l → ℕ)} {safe : ℕ → α → Memory.State → Prop}
     (hp : Realizes .exact p input output safe (fun _ _ => 0)) :
-    Realizes .exact (fun d : ε × α => p d.2) (appendWords env input) output
-      (fun w d s => safe w d.2 s) (fun _ _ => 0) :=
+    RealizesRight env (fun d => p d.2) input output (fun w d s => safe w d.2 s) :=
   hp.reindex Prod.snd (appendWords env input) (Fin.natAdd k)
     (fun d i => (appendWords_natAdd env input d i).symm)
 
-private theorem reindexRight {α γ β : Type} {m m' l : ℕ}
-    (input : α ↪ (Fin m → ℕ))
+private theorem reindexRight (input : α ↪ (Fin m → ℕ))
     {q : ε × γ → Memory.Prog β} {argWords : γ ↪ (Fin m' → ℕ)}
-    {output : β ↪ (Fin l → ℕ)}
-    {safe : ℕ → ε × γ → Memory.State → Prop}
-    (hq : Realizes .exact q (appendWords env argWords) output safe (fun _ _ => 0))
+    {output : β ↪ (Fin l → ℕ)} {safe : ℕ → ε × γ → Memory.State → Prop}
+    (hq : RealizesRight env q argWords output safe)
     (f : α → γ) (ix : Fin m' → Fin m)
-    (hw : ∀ a i, argWords (f a) i = input a (ix i)) :
-    Realizes .exact (fun d : ε × α => q (d.1, f d.2)) (appendWords env input) output
-      (fun w d s => safe w (d.1, f d.2) s) (fun _ _ => 0) :=
+    (hw : ∀ a i, argWords (f a) i = input a (ix i) := by intro _ i; fin_cases i <;> rfl) :
+    RealizesRight env (fun d => q (d.1, f d.2)) input output
+      (fun w d s => safe w (d.1, f d.2) s) :=
   hq.reindex (fun d => (d.1, f d.2)) (appendWords env input)
     (Fin.addCases (Fin.castAdd m) (fun i => Fin.natAdd k (ix i)))
     (fun d => Fin.addCases
-      (fun i => by simp only [Fin.addCases_left, appendWords_castAdd])
+      (fun _ => by simp only [Fin.addCases_left, appendWords_castAdd])
       (fun i => by simp only [Fin.addCases_right, appendWords_natAdd, hw d.2 i]))
+
+private theorem liftReindexRight (input : α ↪ (Fin m → ℕ))
+    {p : γ → Memory.Prog β} {argWords : γ ↪ (Fin m' → ℕ)}
+    {output : β ↪ (Fin l → ℕ)} {safe : ℕ → γ → Memory.State → Prop}
+    (hp : Realizes .exact p argWords output safe (fun _ _ => 0))
+    (f : α → γ) (ix : Fin m' → Fin m)
+    (hw : ∀ a i, argWords (f a) i = input a (ix i) := by intro _ i; fin_cases i <;> rfl) :
+    RealizesRight env (fun d => p (f d.2)) input output (fun w d s => safe w (f d.2) s) :=
+  reindexRight env input (liftRight env hp) f ix hw
+
+private theorem constRight (input : α ↪ (Fin m → ℕ)) {output : β ↪ (Fin l → ℕ)} {c : β}
+    (hc : Realizes .exact (fun _ : Unit => (pure c : Memory.Prog β))
+      (WordEncoding.encode (α := Unit)) output (fun _ _ _ => True) (fun _ _ => 0)) :
+    RealizesRight env (fun _ => pure c) input output (fun _ _ _ => True) :=
+  hc.reindex (fun _ => ()) (appendWords env input) Fin.elim0 (fun _ i => i.elim0)
 
 private def assocIx (k m l : ℕ) : Fin (k + (m + l)) → Fin ((k + m) + l) :=
   Fin.addCases (fun i => Fin.castAdd l (Fin.castAdd m i))
     (Fin.addCases (fun j => Fin.castAdd l (Fin.natAdd k j)) (Fin.natAdd (k + m)))
 
-private theorem assocIx_spec {α β : Type} {m l : ℕ}
-    (input : α ↪ (Fin m → ℕ)) (answer : β ↪ (Fin l → ℕ))
+private theorem assocIx_spec (input : α ↪ (Fin m → ℕ)) (answer : β ↪ (Fin l → ℕ))
     (x : (ε × α) × β) (idx : Fin (k + (m + l))) :
     appendWords env (appendWords input answer) (x.1.1, (x.1.2, x.2)) idx =
       appendWords (appendWords env input) answer x (assocIx k m l idx) := by
-  refine Fin.addCases (fun i => ?_) (Fin.addCases (fun j => ?_) (fun r => ?_)) idx <;>
+  refine Fin.addCases (fun _ => ?_) (Fin.addCases (fun _ => ?_) (fun _ => ?_)) idx <;>
     simp only [assocIx, Fin.addCases_right, Fin.addCases_left, appendWords_natAdd,
       appendWords_castAdd]
 
-private theorem bindRight {α β γ : Type} {m l n : ℕ}
-    {p : ε × α → Memory.Prog β} {q : ε × (α × β) → Memory.Prog γ}
+private theorem bindRight {p : ε × α → Memory.Prog β} {q : ε × (α × β) → Memory.Prog γ}
     {input : α ↪ (Fin m → ℕ)} {answer : β ↪ (Fin l → ℕ)} {output : γ ↪ (Fin n → ℕ)}
-    {safeP : ℕ → ε × α → Memory.State → Prop}
-    {safeQ : ℕ → ε × (α × β) → Memory.State → Prop}
-    (hp : Realizes .exact p (appendWords env input) answer safeP (fun _ _ => 0))
-    (hq : Realizes .exact q (appendWords env (appendWords input answer)) output safeQ
-      (fun _ _ => 0)) :
-    Realizes .exact (fun d : ε × α => (p d).bind fun b => q (d.1, (d.2, b)))
-      (appendWords env input) output
+    {safeP : ℕ → ε × α → Memory.State → Prop} {safeQ : ℕ → ε × (α × β) → Memory.State → Prop}
+    (hp : RealizesRight env p input answer safeP)
+    (hq : RealizesRight env q (appendWords input answer) output safeQ) :
+    RealizesRight env (fun d => (p d).bind fun b => q (d.1, (d.2, b))) input output
       (fun w d s => safeP w d s ∧
         safeQ w (d.1, (d.2, (Memory.spec 0).clientResult s (p d)))
-          ((Memory.spec 0).clientState s (p d)))
-      (fun _ _ => 0) :=
+          ((Memory.spec 0).clientState s (p d))) :=
   hp.bind₀ (hq.reindex (fun x : (ε × α) × β => (x.1.1, (x.1.2, x.2)))
-    (appendWords (appendWords env input) answer) (assocIx k m l)
-    (assocIx_spec env input answer))
+    (appendWords (appendWords env input) answer) (assocIx k m l) (assocIx_spec env input answer))
 
-private theorem branchRight {α β : Type} {m l : ℕ}
+private theorem seqRight {p : ε × α → Memory.Prog Unit} {q : ε × α → Memory.Prog β}
     {input : α ↪ (Fin m → ℕ)} {output : β ↪ (Fin l → ℕ)}
-    (cond : Cond (k + m)) (P : α → Prop) [DecidablePred P]
-    (hc : ∀ d : ε × α, test cond (appendWords env input d) ↔ P d.2)
-    {pos neg : ε × α → Memory.Prog β}
-    {safePos safeNeg : ℕ → ε × α → Memory.State → Prop}
-    (hp : Realizes .exact pos (appendWords env input) output safePos (fun _ _ => 0))
-    (hn : Realizes .exact neg (appendWords env input) output safeNeg (fun _ _ => 0)) :
-    Realizes .exact
-      (fun d : ε × α => if P d.2 then pos d else neg d)
-      (appendWords env input) output
-      (fun w d s => if P d.2 then safePos w d s else safeNeg w d s)
-      (fun _ _ => 0) := by
-  refine ((Realizes.branch₀ cond hp hn).congr
+    {safeP safeQ : ℕ → ε × α → Memory.State → Prop}
+    (hp : RealizesRight env p input (WordEncoding.encode (α := Unit)) safeP)
+    (hq : RealizesRight env q input output safeQ) :
+    RealizesRight env (fun d => (p d).bind fun _ => q d) input output
+      (fun w d s => safeP w d s ∧ safeQ w d ((Memory.spec 0).clientState s (p d))) :=
+  bindRight env hp (reindexRight env (appendWords input (WordEncoding.encode (α := Unit))) hq
+    Prod.fst (Fin.castAdd 0)
+    (fun a i => (appendWords_castAdd input (WordEncoding.encode (α := Unit)) a i).symm))
+
+private theorem branchRight {input : α ↪ (Fin m → ℕ)} {output : β ↪ (Fin l → ℕ)} (c : Cond m)
+    {pos neg : ε × α → Memory.Prog β} {safePos safeNeg : ℕ → ε × α → Memory.State → Prop}
+    (hp : RealizesRight env pos input output safePos)
+    (hn : RealizesRight env neg input output safeNeg) :
+    RealizesRight env (fun d => if test c (input d.2) then pos d else neg d) input output
+      (fun w d s => if test c (input d.2) then safePos w d s else safeNeg w d s) := by
+  have hc (d : ε × α) :
+      test (c.rename (Fin.natAdd k)) (appendWords env input d) ↔ test c (input d.2) :=
+    test_rename c (Fin.natAdd k) ⟨appendWords env input d, fun _ => 0⟩ (input d.2)
+      (funext (appendWords_natAdd env input d))
+  refine ((Realizes.branch₀ (c.rename (Fin.natAdd k)) hp hn).congr
     fun d => if_ctx_congr (hc d) (fun _ => rfl) (fun _ => rfl)).consequence
     (fun _ d _ _ _ h => by simpa only [hc d] using h) (fun _ _ => le_rfl)
 
-private theorem branchRightEq {α β : Type} {m l : ℕ}
-    {input : α ↪ (Fin m → ℕ)} {output : β ↪ (Fin l → ℕ)} (i j : Fin m)
-    {pos neg : ε × α → Memory.Prog β}
-    {safePos safeNeg : ℕ → ε × α → Memory.State → Prop}
-    (hp : Realizes .exact pos (appendWords env input) output safePos (fun _ _ => 0))
-    (hn : Realizes .exact neg (appendWords env input) output safeNeg (fun _ _ => 0)) :
-    Realizes .exact
-      (fun d : ε × α => if input d.2 i = input d.2 j then pos d else neg d)
-      (appendWords env input) output
-      (fun w d s => if input d.2 i = input d.2 j then safePos w d s else safeNeg w d s)
-      (fun _ _ => 0) :=
-  branchRight env (Cond.eq (Fin.natAdd k i) (Fin.natAdd k j))
-    (fun a => input a i = input a j)
-    (fun _ => by simp only [test, Cond.Holds, appendWords_natAdd]) hp hn
-
-private theorem branchRightLt {α β : Type} {m l : ℕ}
-    {input : α ↪ (Fin m → ℕ)} {output : β ↪ (Fin l → ℕ)} (i j : Fin m)
-    {pos neg : ε × α → Memory.Prog β}
-    {safePos safeNeg : ℕ → ε × α → Memory.State → Prop}
-    (hp : Realizes .exact pos (appendWords env input) output safePos (fun _ _ => 0))
-    (hn : Realizes .exact neg (appendWords env input) output safeNeg (fun _ _ => 0)) :
-    Realizes .exact
-      (fun d : ε × α => if input d.2 i < input d.2 j then pos d else neg d)
-      (appendWords env input) output
-      (fun w d s => if input d.2 i < input d.2 j then safePos w d s else safeNeg w d s)
-      (fun _ _ => 0) :=
-  branchRight env (Cond.lt (Fin.natAdd k i) (Fin.natAdd k j))
-    (fun a => input a i < input a j)
-    (fun _ => by simp only [test, Cond.Holds, appendWords_natAdd]) hp hn
-
-private theorem whileRightLt {α : Type} {m : ℕ}
-    {input : α ↪ (Fin m → ℕ)} (i j : Fin (m + 1))
-    (cutoff : α × ℕ → ℕ) {body : ε × (α × ℕ) → Memory.Prog ℕ}
-    {safe : ℕ → ε × (α × ℕ) → Memory.State → Prop}
-    (hb : Realizes .exact body (appendWords env (appendWords input wordWords)) wordWords
-      safe (fun _ _ => 0))
+private theorem whileInitRight {input : α ↪ (Fin m → ℕ)} {init : α → Memory.Prog (ℕ × ℕ)}
+    {safeInit : ℕ → α → Memory.State → Prop}
+    (hinit : Realizes .exact init input (WordEncoding.encode (α := ℕ × ℕ))
+      safeInit (fun _ _ => 0))
+    (i j : Fin ((m + 1) + 1)) (cutoff : (α × ℕ) × ℕ → ℕ)
+    {body : ε × ((α × ℕ) × ℕ) → Memory.Prog ℕ}
+    {safe : ℕ → ε × ((α × ℕ) × ℕ) → Memory.State → Prop}
+    (hb : RealizesRight env body
+      (appendWords (appendWords input wordWords) wordWords) wordWords safe)
     (hq : ∀ x s, 1 ≤ memoryCost (body x) s) :
-    Realizes .exact
-      (fun d : ε × (α × ℕ) => boundedWhile
-        (fun (p : ε × α) (a : ℕ) =>
-          appendWords input wordWords (p.2, a) i < appendWords input wordWords (p.2, a) j)
-        (fun x : (ε × α) × ℕ => body (x.1.1, (x.1.2, x.2)))
-        (d.1, d.2.1) (cutoff d.2) d.2.2)
-      (appendWords env (appendWords input wordWords)) wordWords
-      (fun w d s =>
-        whileSafe
-          (fun (p : ε × α) (a : ℕ) =>
-            appendWords input wordWords (p.2, a) i < appendWords input wordWords (p.2, a) j)
-          (fun x : (ε × α) × ℕ => body (x.1.1, (x.1.2, x.2)))
-          (fun w x s => safe w (x.1.1, (x.1.2, x.2)) s)
-          w (d.1, d.2.1) (cutoff d.2) d.2.2 s)
-      (fun _ _ => 0) := by
-  let body' : (ε × α) × ℕ → Memory.Prog ℕ := fun x => body (x.1.1, (x.1.2, x.2))
-  let mapIdx : Fin (m + 1) → Fin ((k + m) + 1) :=
-    Fin.addCases (fun r => Fin.castAdd 1 (Fin.natAdd k r)) (Fin.natAdd (k + m))
-  have hmap (p : ε × α) (a : ℕ) : ∀ u,
-      appendWords (appendWords env input) wordWords (p, a) (mapIdx u) =
-        appendWords input wordWords (p.2, a) u :=
+    let enc := appendWords (appendWords input wordWords) wordWords
+    let guard : ε × (α × ℕ) → ℕ → Prop := fun p a => enc (p.2, a) i < enc (p.2, a) j
+    let body' : (ε × (α × ℕ)) × ℕ → Memory.Prog ℕ := fun x => body (x.1.1, (x.1.2, x.2))
+    RealizesRight env
+      (fun d => (init d.2).bind fun r =>
+        (boundedWhile guard body' (d.1, (d.2, r.1)) (cutoff ((d.2, r.1), r.2)) r.2).bind
+          fun _ => pure ())
+      input (WordEncoding.encode (α := Unit))
+      (fun w d s => safeInit w d.2 s ∧
+        let r := (Memory.spec 0).clientResult s (init d.2)
+        whileSafe guard body' (fun w x s => safe w (x.1.1, (x.1.2, x.2)) s)
+          w (d.1, (d.2, r.1)) (cutoff ((d.2, r.1), r.2)) r.2
+          ((Memory.spec 0).clientState s (init d.2))) := by
+  let enc1 := appendWords input wordWords
+  let mapIdx : Fin ((m + 1) + 1) → Fin ((k + (m + 1)) + 1) :=
+    Fin.addCases (fun r => Fin.castAdd 1 (Fin.natAdd k r)) (Fin.natAdd (k + (m + 1)))
+  have hmap (p : ε × (α × ℕ)) (a : ℕ) : ∀ u,
+      appendWords (appendWords env enc1) wordWords (p, a) (mapIdx u) =
+        appendWords enc1 wordWords (p.2, a) u :=
     Fin.addCases
       (fun _ => by simp only [mapIdx, Fin.addCases_left, appendWords_castAdd, appendWords_natAdd])
       (fun _ => by simp only [mapIdx, Fin.addCases_right, appendWords_natAdd])
-  let cond : Cond ((k + m) + 1) := Cond.lt (mapIdx i) (mapIdx j)
-  have hcond (p : ε × α) (a : ℕ) :
-      test cond (appendWords (appendWords env input) wordWords (p, a)) ↔
-        appendWords input wordWords (p.2, a) i < appendWords input wordWords (p.2, a) j := by
+  let cond : Cond ((k + (m + 1)) + 1) := .lt (mapIdx i) (mapIdx j)
+  have hcond (p : ε × (α × ℕ)) (a : ℕ) :
+      test cond (appendWords (appendWords env enc1) wordWords (p, a)) ↔
+        appendWords enc1 wordWords (p.2, a) i < appendWords enc1 wordWords (p.2, a) j := by
     simp only [test, Cond.Holds, cond, hmap]
-  have hb' : Realizes .exact body' (appendWords (appendWords env input) wordWords) wordWords
-      (fun w x s => safe w (x.1.1, (x.1.2, x.2)) s) (fun _ _ => 0) :=
-    hb.reindex (fun x : (ε × α) × ℕ => (x.1.1, (x.1.2, x.2)))
-      (appendWords (appendWords env input) wordWords) (assocIx k m 1)
-      (assocIx_spec env input wordWords)
-  have hL := Realizes.while₀ (appendWords env input) wordWords cond
-    (fun x : (ε × α) × ℕ => cutoff (x.1.2, x.2)) hb' (fun x s => hq (x.1.1, (x.1.2, x.2)) s)
-  have hL' := hL.reindex (fun d : ε × (α × ℕ) => ((d.1, d.2.1), d.2.2))
-    (appendWords env (appendWords input wordWords))
-    (Fin.addCases (Fin.addCases (Fin.castAdd (m + 1))
-      (fun r : Fin m => Fin.natAdd k (Fin.castAdd 1 r)))
-      (fun r : Fin 1 => Fin.natAdd k (Fin.natAdd m r)))
-    (fun d i => by
-      refine Fin.addCases (Fin.addCases (fun r => ?_) (fun r => ?_)) (fun r => ?_) i <;>
-        simp only [Fin.addCases_right, Fin.addCases_left, appendWords_castAdd, appendWords_natAdd])
-  exact (hL'.congr fun d => boundedWhile_congr _ _ (hcond (d.1, d.2.1))
-    (fun _ => rfl) (cutoff d.2) d.2.2).consequence
-    (fun _ d _ _ _ h => whileSafe_imp _ _ (fun a => (hcond (d.1, d.2.1) a).symm)
-      (fun _ => rfl) (fun _ _ _ hs => hs) h) (fun _ _ => le_rfl)
+  have hL := Realizes.while₀ (appendWords env enc1) wordWords cond
+    (fun x : (ε × (α × ℕ)) × ℕ => cutoff (x.1.2, x.2))
+    (hb.reindex (fun x : (ε × (α × ℕ)) × ℕ => (x.1.1, (x.1.2, x.2)))
+      (appendWords (appendWords env enc1) wordWords) (assocIx k (m + 1) 1)
+      (assocIx_spec env enc1 wordWords))
+    (fun x s => hq (x.1.1, (x.1.2, x.2)) s)
+  let encProd := appendWords (appendWords env input) (appendWords wordWords wordWords)
+  have hL' := hL.reindex (fun d : (ε × α) × (ℕ × ℕ) => ((d.1.1, (d.1.2, d.2.1)), d.2.2)) encProd
+    (Fin.addCases
+      (Fin.addCases (fun r => Fin.castAdd 2 (Fin.castAdd m r))
+        (Fin.addCases (fun r => Fin.castAdd 2 (Fin.natAdd k r))
+          (fun r => Fin.natAdd (k + m) (Fin.castAdd 1 r))))
+      (fun r => Fin.natAdd (k + m) (Fin.natAdd 1 r)))
+    (fun d idx => by
+      refine Fin.addCases (Fin.addCases (fun _ => ?_) (Fin.addCases (fun _ => ?_) (fun _ => ?_)))
+        (fun _ => ?_) idx <;>
+        simp only [encProd, enc1, Fin.addCases_left, Fin.addCases_right,
+          appendWords_castAdd, appendWords_natAdd])
+  have hAll := (liftRight env hinit).bind₀ (hL'.bind₀
+    (unit_realizes.reindex (fun _ => ()) (appendWords encProd wordWords)
+      Fin.elim0 (fun _ idx => idx.elim0)))
+  refine (hAll.congr fun d => ?_).consequence (fun _ d _ _ _ h => ?_) (fun _ _ => le_rfl)
+  · exact congrArg ((init d.2).bind ·) (funext fun r =>
+      congrArg (fun p => p.bind fun _ => pure ())
+        (boundedWhile_congr _ _ (hcond (d.1, (d.2, r.1))) (fun _ => rfl)
+          (cutoff ((d.2, r.1), r.2)) r.2))
+  · exact ⟨h.1, whileSafe_imp _ _ (fun a => (hcond (d.1, (d.2, _)) a).symm)
+      (fun _ => rfl) (fun _ _ _ hs => hs) h.2, trivial⟩
+
+private theorem whileSafe_reparam {δ δ' σ : Type}
+    (guard : δ → σ → Prop) [∀ d a, Decidable (guard d a)]
+    {guard' : δ' → σ → Prop} [∀ d a, Decidable (guard' d a)]
+    {body : δ × σ → Memory.Prog σ} {body' : δ' × σ → Memory.Prog σ}
+    {safe' : ℕ → δ' × σ → Memory.State → Prop} {w n : ℕ} {d : δ} {d' : δ'} {a : σ}
+    {s : Memory.State} (hguard : ∀ a, guard d a ↔ guard' d' a)
+    (hbody : ∀ a, body (d, a) = body' (d', a))
+    (h : whileSafe guard body (fun w x s => safe' w (d', x.2) s) w d n a s) :
+    whileSafe guard' body' safe' w d' n a s :=
+  whileSafe_imp guard guard' hguard hbody (fun _ _ _ hs => hs) h
 
 end Combinators
 
@@ -419,20 +451,6 @@ distance table `T` and immutable adjacency arrays `A`. -/
           IndexedMinPQ.valid K ((M.framed hV).abs s)
             (.decreaseKey ⟨d.2.vertex, hv⟩ (d.2.dist + d.2.weight))
 
-private theorem table_write_framed {w n K v z : ℕ} {e : M.Handle} (hV : M.Valid w n K e)
-    {T : Block} {s : Memory.State} (hi : (M.framed hV).inv s)
-    (hroom : Fits w (s.frontier + (M.framed hV).room s))
-    (hv : v < T.length) (hd : Disjoint ((M.framed hV).footprint s) T.footprint) :
-    (M.framed hV).inv ⟨Function.update s.mem (T.base + v) z, s.frontier⟩ ∧
-      (M.framed hV).abs ⟨Function.update s.mem (T.base + v) z, s.frontier⟩ =
-        (M.framed hV).abs s := by
-  have ha : T.base + v ∈ T.footprint := Block.mem_footprint.mpr (Block.owns_add hv)
-  have he : ∀ a ∈ (M.framed hV).footprint s,
-      Function.update s.mem (T.base + v) z a = s.mem a := fun a h =>
-    Function.update_of_ne (fun hEq => Finset.disjoint_left.mp hd (hEq ▸ h) ha) _ _
-  exact ((M.framed hV).congr (s' := ⟨Function.update s.mem (T.base + v) z, s.frontier⟩) hi he
-    le_rfl hroom).imp_right And.left
-
 private theorem table_write_op {w n K v z : ℕ} {e : M.Handle} (hV : M.Valid w n K e)
     {T : Block} {s : Memory.State} (hi : (M.framed hV).inv s)
     (hroom : Fits w (s.frontier + (M.framed hV).room s))
@@ -445,52 +463,22 @@ private theorem table_write_op {w n K v z : ℕ} {e : M.Handle} (hV : M.Valid w 
         IndexedMinPQ.valid K'
           ((M.framed hV').abs ⟨Function.update s.mem (T.base + v) z, s.frontier⟩)
           (mkOp ⟨v, hv'⟩) := by
-  obtain ⟨hi', habs'⟩ := M.table_write_framed hV hi hroom (hlen ▸ hv) hd (z := z)
+  have ha : T.base + v ∈ T.footprint := Block.mem_footprint.mpr (Block.owns_add (hlen ▸ hv))
+  have he : ∀ a ∈ (M.framed hV).footprint s,
+      Function.update s.mem (T.base + v) z a = s.mem a := fun a h =>
+    Function.update_of_ne (fun hEq => Finset.disjoint_left.mp hd (hEq ▸ h) ha) _ _
+  obtain ⟨hi', habs', -⟩ := (M.framed hV).congr
+    (s' := ⟨Function.update s.mem (T.base + v) z, s.frontier⟩) hi he le_rfl hroom
   exact ⟨n, hv, K, hV, hi', habs'.symm ▸ hop⟩
 
-private def targetReadSum (a : TargetData) : Memory.Prog ((ℕ × ℕ) × ℕ) := do
-  let x ← read (a.table.base + a.vertex)
-  let d ← pure (a.dist + a.weight)
-  pure ((x, 0), d)
-
-private theorem targetReadSum_realizes : Realizes .exact targetReadSum
+private theorem targetReadSum_realizes : Realizes .exact
+    (fun a : TargetData => do
+      let x ← read (a.table.base + a.vertex)
+      pure ((x, 0), a.dist + a.weight))
     targetDataWords (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
     (fun w a _ => Fits w (a.table.base + a.vertex) ∧ Fits w (a.dist + a.weight))
     (fun _ _ => 0) := by
-  unfold targetReadSum
-  realize
-  all_goals first | exact h.1 | exact h.2
-
-private def targetWrite (p : TargetData × ((ℕ × ℕ) × ℕ)) : Memory.Prog Unit :=
-  write (p.1.table.base + p.1.vertex) (Prod.snd p.2 + 1)
-
-private theorem targetWrite_realizes : Realizes .exact targetWrite
-    (appendWords targetDataWords (WordEncoding.encode (α := (ℕ × ℕ) × ℕ)))
-    (WordEncoding.encode (α := Unit))
-    (fun w p _ => Fits w (p.1.table.base + p.1.vertex) ∧ Fits w (Prod.snd p.2 + 1))
-    (fun _ _ => 0) := by
-  unfold targetWrite
-  realize
-  all_goals first | exact h.1 | exact h.2
-
-private def targetSubOne (p : TargetData × ((ℕ × ℕ) × ℕ)) : Memory.Prog ℕ :=
-  pure (Prod.fst (Prod.fst p.2) - 1)
-
-private theorem targetSubOne_realizes : Realizes .exact targetSubOne
-    (appendWords targetDataWords (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))) wordWords
-    (fun _ p _ => 1 ≤ Prod.fst (Prod.fst p.2))
-    (fun _ _ => 0) := by
-  unfold targetSubOne
-  realize
-  exact h
-
-private theorem noop_realizes {α : Type} {m : ℕ} (input : α ↪ (Fin m → ℕ)) :
-    Realizes .exact (fun _ : α => (pure () : Memory.Prog Unit))
-      input (WordEncoding.encode (α := Unit)) (fun _ _ _ => True) (fun _ _ => 0) :=
-  (show Realizes .exact (fun _ : Unit => (pure () : Memory.Prog Unit))
-    (WordEncoding.encode (α := Unit)) (WordEncoding.encode (α := Unit))
-    (fun _ _ _ => True) (fun _ _ => 0) by realize).reindex
-      (fun _ => ()) input Fin.elim0 (fun _ i => i.elim0)
+  realize; all_goals first | exact h.1 | exact h.2
 
 /-- Uniform native realization of `relaxTarget` for any `NativeMethods`. -/
 theorem target_realizes : Realizes .exact
@@ -500,32 +488,26 @@ theorem target_realizes : Realizes .exact
     (appendWords M.handleWords targetDataWords) (WordEncoding.encode (α := Unit))
     M.targetSafe (fun _ _ => 0) := by
   let enc8 := appendWords targetDataWords (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
-  let enc8u := appendWords enc8 (WordEncoding.encode (α := Unit))
   let enc9 := appendWords enc8 wordWords
-  let enc9u := appendWords enc9 (WordEncoding.encode (α := Unit))
-  have hInsBranch := bindRight M.handleWords
-    (liftRight M.handleWords targetWrite_realizes)
-    (reindexRight M.handleWords enc8u M.realizes_insert
-      (fun q : (TargetData × ((ℕ × ℕ) × ℕ)) × Unit => ⟨q.1.1.vertex, Prod.snd q.1.2⟩)
-      ![2, 7] (by intro q i; fin_cases i <;> rfl))
-  have hDecWrite := targetWrite_realizes.reindex Prod.fst enc9 (Fin.castAdd 1)
-    (fun p i => (appendWords_castAdd enc8 wordWords p i).symm)
-  have hDecBranch := bindRight M.handleWords
-    (liftRight M.handleWords hDecWrite)
-    (reindexRight M.handleWords enc9u M.realizes_decreaseKey
-      (fun q : ((TargetData × ((ℕ × ℕ) × ℕ)) × ℕ) × Unit => ⟨q.1.1.1.vertex, Prod.snd q.1.1.2⟩)
-      ![2, 7] (by intro q i; fin_cases i <;> rfl))
-  have hInnerIf := branchRightLt M.handleWords (input := enc9) (7 : Fin 9) (8 : Fin 9)
-    hDecBranch (liftRight M.handleWords (noop_realizes enc9))
+  have hInsBranch := seqRight M.handleWords
+    (liftReindexRight M.handleWords enc8 writeSumSucc_realizes
+      (fun p => ((p.1.table.base, p.1.vertex), Prod.snd p.2)) ![0, 2, 7])
+    (reindexRight M.handleWords enc8 M.realizes_insert
+      (fun p => ⟨p.1.vertex, Prod.snd p.2⟩) ![2, 7])
+  have hDecBranch := seqRight M.handleWords
+    (liftReindexRight M.handleWords enc9 writeSumSucc_realizes
+      (fun p => ((p.1.1.table.base, p.1.1.vertex), Prod.snd p.1.2)) ![0, 2, 7])
+    (reindexRight M.handleWords enc9 M.realizes_decreaseKey
+      (fun p => ⟨p.1.1.vertex, Prod.snd p.1.2⟩) ![2, 7])
   have hElseBranch := bindRight M.handleWords
-    (liftRight M.handleWords targetSubOne_realizes) hInnerIf
-  have hOuterIf := branchRightEq M.handleWords (input := enc8) (5 : Fin 8) (6 : Fin 8)
-    hInsBranch hElseBranch
-  have hFull := bindRight M.handleWords
-    (liftRight M.handleWords targetReadSum_realizes) hOuterIf
+    (liftReindexRight M.handleWords enc8 subOne_realizes
+      (fun p : TargetData × ((ℕ × ℕ) × ℕ) => Prod.fst (Prod.fst p.2)) ![5])
+    (branchRight M.handleWords (input := enc9) (.lt 7 8)
+      hDecBranch (constRight M.handleWords enc9 unit_realizes))
+  have hFull := bindRight M.handleWords (liftRight M.handleWords targetReadSum_realizes)
+    (branchRight M.handleWords (input := enc8) (.eq 5 6) hInsBranch hElseBranch)
   refine (hFull.congr fun d => ?_).consequence ?_ (fun _ _ => le_rfl)
-  · dsimp only [targetReadSum, targetWrite, targetSubOne]
-    unfold relaxTarget
+  · unfold relaxTarget
     simp only [PFunctor.FreeM.bind_eq_bind, bind_assoc, pure_bind]
     congr 1 with x : 1
   · intro w d s _ hmem ⟨n, hv, K, hV, hi, hroom, hT, hlen, hd, hsum, hop⟩
@@ -570,11 +552,7 @@ private theorem relaxReadEdge_realizes : Realizes .exact relaxReadEdge
         Fits w ((a.n + 4) + (2 * (s.mem (3 + a.vertex) + a.edge) + 1)))
     (fun _ _ => 0) := by
   unfold relaxReadEdge
-  realize
-  all_goals first
-    | exact h.1
-    | exact h.2
-    | exact h.2.of_le (by omega)
+  realize; all_goals first | exact h.1 | exact h.2 | exact h.2.of_le (by omega)
 
 /-- Uniform native realization of `relaxWord` on `Memory.inputGraph` for any `NativeMethods`. -/
 theorem relax_realizes : Realizes .exact
@@ -586,24 +564,20 @@ theorem relax_realizes : Realizes .exact
   let enc10 := appendWords relaxDataWords (WordEncoding.encode (α := (ℕ × ℕ) × ℕ))
   have hTrue := reindexRight M.handleWords enc10 M.target_realizes
     (fun p : RelaxData × ((ℕ × ℕ) × ℕ) =>
-      ⟨p.1.table, Prod.fst (Prod.fst p.2), p.1.dist, Prod.snd (Prod.fst p.2)⟩)
-    ![0, 1, 7, 5, 8] (by intro p i; fin_cases i <;> rfl)
+      ⟨p.1.table, Prod.fst (Prod.fst p.2), p.1.dist, Prod.snd (Prod.fst p.2)⟩) ![0, 1, 7, 5, 8]
   have hFalse := reindexRight M.handleWords enc10 M.target_realizes
     (fun p : RelaxData × ((ℕ × ℕ) × ℕ) => ⟨p.1.table, p.1.vertex, p.1.dist, Prod.snd p.2⟩)
-    ![0, 1, 4, 5, 9] (by intro p i; fin_cases i <;> rfl)
-  have hBranch := branchRightLt M.handleWords (input := enc10) (7 : Fin 10) (2 : Fin 10)
-    hTrue hFalse
-  have hFull := bindRight M.handleWords
-    (liftRight M.handleWords relaxReadEdge_realizes) hBranch
+    ![0, 1, 4, 5, 9]
+  have hFull := bindRight M.handleWords (liftRight M.handleWords relaxReadEdge_realizes)
+    (branchRight M.handleWords (input := enc10) (.lt 7 2) hTrue hFalse)
   refine (hFull.congr fun d => ?_).consequence ?_ (fun _ _ => le_rfl)
   · dsimp only [relaxReadEdge]
     unfold relaxWord Memory.inputGraph
     simp only [PFunctor.FreeM.bind_eq_bind, bind_assoc, pure_bind]
     congr 1 with off : 1
-  · intro w d s _ hmem ⟨G, hV, hT, u, hn, hm, hu, hf, hdu, hfit, hv⟩
-    rcases d with ⟨e, ⟨T, n, m, vcur, du, idx⟩⟩
-    dsimp only at hV hT hn hm hu hf hdu hv ⊢
-    subst hn hm hu
+  · rintro w ⟨e, ⟨T, n, m, vcur, du, idx⟩⟩ s _ hmem
+      ⟨G, hV, hT, u, rfl, rfl, rfl, hf, hdu, hfit, hv⟩
+    dsimp only at hdu ⊢
     have hi : idx < (G.adj u).length := hv.1
     obtain ⟨hoff, hlast, htgt, hwt⟩ := Memory.inputGraph_edge hf.2.1.2.1 u hi
     refine ⟨⟨hmem.fits_of_lt_frontier hoff, hmem.fits_of_lt_frontier hlast⟩, ?_⟩
@@ -612,15 +586,11 @@ theorem relax_realizes : Realizes .exact
     rw [hRes]
     change if ((G.adj u)[idx]).1.val < G.n then _ else _
     rw [ite_eq_left ((G.adj u)[idx]).1.isLt]
-    have hroomApart : Fits w (s.frontier + (M.framed hV).room s) :=
-      hf.2.2.2.of_le (by omega)
+    have hroomApart : Fits w (s.frontier + (M.framed hV).room s) := hf.2.2.2.of_le (by omega)
     have hcBound : ((G.adj u)[idx]).2 ≤ G.maxWeight := G.le_maxWeight (List.getElem_mem hi)
     refine ⟨G.n, ((G.adj u)[idx]).1.isLt, G.n * G.maxWeight, hV, hf.1, hroomApart,
       hf.2.1.1, hT.length_eq, hf.2.2.1.mono_right Finset.subset_union_left,
-      hfit.of_le (by
-        dsimp only
-        have := Nat.mul_le_mul_right (G.maxWeight + 2) (by omega : G.n + 1 ≤ 8 * (G.n + G.m + 2))
-        rw [Nat.add_mul, Nat.one_mul, Nat.mul_add] at this; omega), ?_⟩
+      hfit.of_le (by dsimp only; nlinarith), ?_⟩
     exact relax_valid_queue u ((G.adj u)[idx]).1 du idx ((G.adj u)[idx]).2
       (AdjacencyList.step_edge G.adj u hi) hv
 
@@ -642,8 +612,7 @@ theorem relax_realizes : Realizes .exact
 private def scanReadDegree (a : ScanData) : Memory.Prog (ℕ × ℕ) := do
   let x ← read (3 + a.vertex)
   let y ← read (3 + (a.vertex + 1))
-  let deg ← pure (y - x)
-  pure (deg, 0)
+  pure (y - x, 0)
 
 private theorem scanReadDegree_realizes : Realizes .exact scanReadDegree
     scanDataWords (WordEncoding.encode (α := ℕ × ℕ))
@@ -652,19 +621,7 @@ private theorem scanReadDegree_realizes : Realizes .exact scanReadDegree
         s.mem (3 + a.vertex) ≤ s.mem (3 + (a.vertex + 1)))
     (fun _ _ => 0) := by
   unfold scanReadDegree
-  realize
-  all_goals first | exact h.1 | exact h.2.1 | exact h.2.2
-
-private def scanInc (x : (ScanData × ℕ) × ℕ) : Memory.Prog ℕ :=
-  pure (x.2 + 1)
-
-private theorem scanInc_realizes : Realizes .exact scanInc
-    (appendWords (appendWords scanDataWords wordWords) wordWords) wordWords
-    (fun w x _ => Fits w (x.2 + 1))
-    (fun _ _ => 0) := by
-  unfold scanInc
-  realize
-  exact h
+  realize; all_goals first | exact h.1 | exact h.2.1 | exact h.2.2
 
 /-- Uniform native realization of `scanWord` on `Memory.inputGraph` for any `NativeMethods`. -/
 theorem scan_realizes : Realizes .exact
@@ -673,73 +630,53 @@ theorem scan_realizes : Realizes .exact
         (Memory.inputGraph d.2.n d.2.m) d.2.n d.2.vertex d.2.dist)
     (appendWords M.handleWords scanDataWords) (WordEncoding.encode (α := Unit))
     M.scanSafe (fun _ _ => 0) := by
-  let enc7 := appendWords scanDataWords wordWords
-  let enc8 := appendWords enc7 wordWords
-  let enc8u := appendWords enc8 (WordEncoding.encode (α := Unit))
-  have hInc := scanInc_realizes.reindex
-    (fun y : ((ScanData × ℕ) × ℕ) × Unit => y.1) enc8u (Fin.castAdd 0)
-    (fun y i => (appendWords_castAdd enc8 (WordEncoding.encode (α := Unit)) y i).symm)
-  have hStep := bindRight M.handleWords
+  let enc8 := appendWords (appendWords scanDataWords wordWords) wordWords
+  have hStep := seqRight M.handleWords
     (reindexRight M.handleWords enc8 M.relax_realizes
-      (fun x : (ScanData × ℕ) × ℕ =>
-        ⟨x.1.1.table, x.1.1.n, x.1.1.m, x.1.1.vertex, x.1.1.dist, x.2⟩)
-      ![0, 1, 2, 3, 4, 5, 7] (by intro x i; fin_cases i <;> rfl))
-    (liftRight M.handleWords hInc)
-  have hWhile := whileRightLt M.handleWords (input := enc7) (7 : Fin 8) (6 : Fin 8)
+      (fun x => ⟨x.1.1.table, x.1.1.n, x.1.1.m, x.1.1.vertex, x.1.1.dist, x.2⟩)
+      ![0, 1, 2, 3, 4, 5, 7])
+    (liftReindexRight M.handleWords enc8 addOne_realizes Prod.snd ![7])
+  have hFull := whileInitRight M.handleWords scanReadDegree_realizes 7 6
     (fun q : (ScanData × ℕ) × ℕ => q.1.2) hStep
     (fun x s => one_le_memoryCost_liftBind (.read (3 + x.2.1.1.vertex)) _ s)
-  have hWhileReindexed := reindexRight M.handleWords
-    (appendWords scanDataWords (WordEncoding.encode (α := ℕ × ℕ)))
-    hWhile (fun q : ScanData × (ℕ × ℕ) => ((q.1, q.2.1), q.2.2))
-    ![0, 1, 2, 3, 4, 5, 6, 7] (by intro q i; fin_cases i <;> rfl)
-  have hAfterWhile := bindRight M.handleWords hWhileReindexed
-    (liftRight M.handleWords (noop_realizes
-      (appendWords (appendWords scanDataWords (WordEncoding.encode (α := ℕ × ℕ))) wordWords)))
-  have hFull := bindRight M.handleWords
-    (liftRight M.handleWords scanReadDegree_realizes) hAfterWhile
   refine (hFull.congr fun d => ?_).consequence_valid ?_
   · dsimp only [scanReadDegree]
     unfold scanWord Memory.inputGraph
     simp only [PFunctor.FreeM.bind_eq_bind, bind_assoc, pure_bind]
     congr 1 with x : 1
     congr 1 with y : 1
-    exact congrArg (fun p => p >>= fun _ => pure ())
-      (boundedWhile_congr
-        (fun (p : M.Handle × (ScanData × ℕ)) (a : ℕ) => enc8 (p.2, a) 7 < enc8 (p.2, a) 6)
-        (fun (b : ℕ) (i : ℕ) => i < b)
-        (fun _ => Iff.rfl) (fun _ => rfl) (y - x) 0)
-  · intro w d s _ hmem hvHist ⟨G, hV, hT, u, hn, hm, hu, hf, hdu, hfit, hv⟩
-    rcases d with ⟨e, ⟨T, n, m, vcur, du⟩⟩
-    dsimp only at hV hT hn hm hu hf hdu hv hvHist ⊢
-    subst hn hm hu
+    refine congrArg (fun p => p >>= fun _ => pure ())
+      (boundedWhile_congr _ _ ?_ ?_ (y - x) 0)
+    · exact fun _ => Iff.rfl
+    · exact fun _ => rfl
+  · rintro w ⟨e, ⟨T, n, m, vcur, du⟩⟩ s _ hmem hvHist
+      ⟨G, hV, hT, u, rfl, rfl, rfl, hf, hdu, hfit, hv⟩
+    dsimp only at hdu hvHist ⊢
     obtain ⟨hoff, hnext, hsucc⟩ := Memory.inputGraph_degree hf.2.1.2.1 u
     have hdegEq : s.mem (3 + (u.val + 1)) - s.mem (3 + u.val) = (G.adj u).length := by omega
-    refine ⟨⟨hmem.fits_of_lt_frontier hoff, hmem.fits_of_lt_frontier hnext, by omega⟩, ?_,
-      trivial⟩
+    refine ⟨⟨hmem.fits_of_lt_frontier hoff, hmem.fits_of_lt_frontier hnext, by omega⟩, ?_⟩
     have hDegRes : (Memory.spec 0).clientResult s (scanReadDegree ⟨T, G.n, G.m, u.val, du⟩) =
         ((G.adj u).length, 0) := Prod.ext hdegEq rfl
     rw [hDegRes]
-    have hbfit : Fits w (G.adj u).length :=
-      (hmem.mem_fits (3 + (u.val + 1))).of_le (by omega)
     let D := M.dijkstraFramed hV hT (A := Memory.inputGraph G.n G.m) ⟨rfl⟩ G.adj
-    have hws := Native.scan_while_safe D.toRefinement u du (G.adj u).length
-      (fun idx => relaxWord (M.insert e) (M.decreaseKey e) T (Memory.inputGraph G.n G.m)
-        G.n u.val du idx)
+    refine whileSafe_reparam (fun (b i : ℕ) => i < b)
+      (body := fun x => do
+        relaxWord (M.insert e) (M.decreaseKey e) T (Memory.inputGraph G.n G.m) G.n u.val du x.2
+        pure (x.2 + 1))
+      (fun _ => Iff.rfl) (fun _ => rfl) ?_
+    refine Native.scan_while_safe D.toRefinement u du (G.adj u).length _
       (fun w idx s => M.relaxSafe w (e, ⟨T, G.n, G.m, u.val, du, idx⟩) s)
       (fun idx => relaxWord_eq (M.framed hV).methods (M.insert e) (M.decreaseKey e)
         (M.insert_eq hV) (M.decreaseKey_eq hV) T (Memory.inputGraph G.n G.m) u du idx)
       (fun idx s _ hinv hvalid => ⟨G, hV, hT, u, rfl, rfl, rfl, hinv, hdu, hfit, hvalid⟩)
-      s hf hbfit (scan_valid_remainingEdges u du hv) (by
-        have hv2 := hvHist.2.2
-        change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-          (boundedWhile _ _ (s.mem (3 + (u.val + 1)) - s.mem (3 + u.val))
-            (s.mem (3 + (u.val + 1)) - s.mem (3 + u.val)) 0 >>= _)) at hv2
-        rw [hdegEq] at hv2
-        exact ((validHistory_bind' ..).mp hv2).1)
-    exact whileSafe_imp
-      (fun (b : ℕ) (i : ℕ) => i < b)
-      (fun (p : M.Handle × (ScanData × ℕ)) (a : ℕ) => enc8 (p.2, a) 7 < enc8 (p.2, a) 6)
-      (fun _ => Iff.rfl) (fun _ => rfl) (fun _ _ _ hs => hs) hws
+      s hf ((hmem.mem_fits (3 + (u.val + 1))).of_le (by omega))
+      (scan_valid_remainingEdges u du hv) ?_
+    have hv2 := hvHist.2.2
+    change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
+      (boundedWhile _ _ (s.mem (3 + (u.val + 1)) - s.mem (3 + u.val))
+        (s.mem (3 + (u.val + 1)) - s.mem (3 + u.val)) 0 >>= _)) at hv2
+    rw [hdegEq] at hv2
+    exact ((validHistory_bind' ..).mp hv2).1
 
 /-- Entry domain for `loopWord` over `M`. -/
 @[expose] def loopSafe (w : ℕ) (d : M.Handle × StepData) (s : Memory.State) : Prop :=
@@ -755,37 +692,6 @@ theorem scan_realizes : Realizes .exact
           ((M.dijkstraFramed hV hT (A := Memory.inputGraph G.n G.m) ⟨rfl⟩ G.adj).abs s)
           (loop d.2.rounds))
 
-private def stepInit (a : StepData) : Memory.Prog (ℕ × ℕ) :=
-  pure (0, a.rounds)
-
-private theorem stepInit_realizes : Realizes .exact stepInit
-    stepDataWords (WordEncoding.encode (α := ℕ × ℕ))
-    (fun _ _ _ => True) (fun _ _ => 0) := by
-  unfold stepInit
-  realize
-
-private theorem pureZero_realizes {α : Type} {m : ℕ} (input : α ↪ (Fin m → ℕ)) :
-    Realizes .exact (fun _ : α => (pure 0 : Memory.Prog ℕ))
-      input wordWords (fun _ _ _ => True) (fun _ _ => 0) :=
-  (show Realizes .exact (fun _ : Unit => (pure 0 : Memory.Prog ℕ))
-    (WordEncoding.encode (α := Unit)) wordWords (fun _ _ _ => True) (fun _ _ => 0) by realize)
-    |>.reindex (fun _ => ()) input Fin.elim0 (fun _ i => i.elim0)
-
-private def stepDec (x : (((StepData × ℕ) × ℕ) × Option (ℕ × ℕ)) × Unit) : Memory.Prog ℕ :=
-  pure (x.1.1.2 - 1)
-
-private theorem stepDec_realizes : Realizes .exact stepDec
-    (appendWords
-      (appendWords (appendWords (appendWords stepDataWords wordWords) wordWords)
-        (WordEncoding.encode (α := Option (ℕ × ℕ))))
-      (WordEncoding.encode (α := Unit)))
-    wordWords
-    (fun _ x _ => 1 ≤ x.1.1.2)
-    (fun _ _ => 0) := by
-  unfold stepDec
-  realize
-  exact h
-
 /-- Uniform native realization of `loopWord` on `Memory.inputGraph` for any `NativeMethods`. -/
 theorem loop_realizes : Realizes .exact
     (fun d : M.Handle × StepData =>
@@ -793,67 +699,50 @@ theorem loop_realizes : Realizes .exact
         (Memory.inputGraph d.2.n d.2.m) d.2.n d.2.rounds)
     (appendWords M.handleWords stepDataWords) (WordEncoding.encode (α := Unit))
     M.loopSafe (fun _ _ => 0) := by
-  let enc6 := appendWords stepDataWords wordWords
-  let enc7 := appendWords enc6 wordWords
+  let enc7 := appendWords (appendWords stepDataWords wordWords) wordWords
   let enc10 := appendWords enc7 (WordEncoding.encode (α := Option (ℕ × ℕ)))
   have hExtract := M.realizes_extractMin.reindex
     (fun x : M.Handle × ((StepData × ℕ) × ℕ) => x.1) (appendWords M.handleWords enc7)
     (Fin.castAdd 7) (fun x i => (appendWords_castAdd M.handleWords enc7 x i).symm)
-  have hScanDec := bindRight M.handleWords
+  have hScanDec := seqRight M.handleWords
     (reindexRight M.handleWords enc10 M.scan_realizes
-      (fun y : ((StepData × ℕ) × ℕ) × Option (ℕ × ℕ) =>
-        ⟨y.1.1.1.table, y.1.1.1.n, y.1.1.1.m, enc10 y 8, enc10 y 9⟩)
-      ![0, 1, 2, 3, 8, 9] (by intro y i; fin_cases i <;> rfl))
-    (liftRight M.handleWords stepDec_realizes)
-  have hInnerIf := branchRightLt M.handleWords (input := enc10) (8 : Fin 10) (2 : Fin 10)
-    hScanDec (liftRight M.handleWords (pureZero_realizes enc10))
-  have hOuterIf := branchRightEq M.handleWords (input := enc10) (7 : Fin 10) (5 : Fin 10)
-    (liftRight M.handleWords (pureZero_realizes enc10)) hInnerIf
-  have hBodyRaw := bindRight M.handleWords hExtract hOuterIf
-  have hBodyEq (x : M.Handle × ((StepData × ℕ) × ℕ)) (hzero : x.2.1.2 = 0) :
-      ((M.extractMin x.1).bind fun opt =>
-        if enc10 (x.2, opt) 7 = enc10 (x.2, opt) 5 then pure 0
-        else if enc10 (x.2, opt) 8 < enc10 (x.2, opt) 2 then
-          (scanWord (M.insert x.1) (M.decreaseKey x.1) x.2.1.1.table
-            (Memory.inputGraph x.2.1.1.n x.2.1.1.m) x.2.1.1.n
-            (enc10 (x.2, opt) 8) (enc10 (x.2, opt) 9)).bind fun _ => pure (x.2.2 - 1)
+      (fun y => ⟨y.1.1.1.table, y.1.1.1.n, y.1.1.1.m, enc10 y 8, enc10 y 9⟩) ![0, 1, 2, 3, 8, 9])
+    (liftReindexRight M.handleWords enc10 subOne_realizes (fun y => y.1.2) ![6])
+  have hBodyRaw := bindRight M.handleWords hExtract
+    (branchRight M.handleWords (input := enc10) (.eq 7 5)
+      (constRight M.handleWords enc10 zero_realizes)
+      (branchRight M.handleWords (input := enc10) (.lt 8 2)
+        hScanDec (constRight M.handleWords enc10 zero_realizes)))
+  have hBodyEq (e : M.Handle) (d : StepData) (a : ℕ) :
+      ((M.extractMin e).bind fun opt =>
+        if test (.eq 7 5) (enc10 (((d, 0), a), opt)) then pure 0
+        else if test (.lt 8 2) (enc10 (((d, 0), a), opt)) then
+          (scanWord (M.insert e) (M.decreaseKey e) d.table
+            (Memory.inputGraph d.n d.m) d.n
+            (enc10 (((d, 0), a), opt) 8) (enc10 (((d, 0), a), opt) 9)).bind fun _ => pure (a - 1)
         else pure 0) =
-      loopStepWord (M.extractMin x.1) (M.insert x.1) (M.decreaseKey x.1)
-        x.2.1.1.table (Memory.inputGraph x.2.1.1.n x.2.1.1.m) x.2.1.1.n ((), x.2.2) := by
+      loopStepWord (M.extractMin e) (M.insert e) (M.decreaseKey e) d.table
+        (Memory.inputGraph d.n d.m) d.n ((), a) := by
     unfold loopStepWord
     simp only [PFunctor.FreeM.bind_eq_bind]
-    congr 1 with opt : 1
-    rcases opt with _ | ⟨u, du⟩
-    · exact ite_eq_left hzero.symm
-    · change (if 1 = x.2.1.2 then _ else _) = _
-      rw [hzero, ite_eq_right (by decide)]; rfl
-  have hWhile := whileRightLt M.handleWords (input := enc6) (5 : Fin 7) (6 : Fin 7)
-    (fun q : (StepData × ℕ) × ℕ => q.1.1.rounds) hBodyRaw
+    congr 1 with (_ | ⟨u, du⟩) : 1
+    · exact ite_eq_left rfl
+    · exact ite_eq_right Nat.one_ne_zero
+  have hFull := whileInitRight M.handleWords
+    (pairZero_realizes.reindex StepData.rounds stepDataWords ![4]
+      (by intro _ i; fin_cases i; rfl))
+    5 6 (fun q : (StepData × ℕ) × ℕ => q.1.1.rounds) hBodyRaw
     (fun x s => by rw [memoryCost_bind]; have := M.extractMin_query x.1 s; omega)
-  have hWhileReindexed := reindexRight M.handleWords
-    (appendWords stepDataWords (WordEncoding.encode (α := ℕ × ℕ))) hWhile
-    (fun q : StepData × (ℕ × ℕ) => ((q.1, q.2.1), q.2.2))
-    ![0, 1, 2, 3, 4, 5, 6] (by intro q i; fin_cases i <;> rfl)
-  have hAfterWhile := bindRight M.handleWords hWhileReindexed
-    (liftRight M.handleWords (noop_realizes
-      (appendWords (appendWords stepDataWords (WordEncoding.encode (α := ℕ × ℕ))) wordWords)))
-  have hFull := bindRight M.handleWords
-    (liftRight M.handleWords stepInit_realizes) hAfterWhile
   refine (hFull.congr fun d => ?_).consequence_valid ?_
-  · dsimp only [stepInit]
-    unfold loopWord Memory.inputGraph
+  · unfold loopWord Memory.inputGraph
     simp only [PFunctor.FreeM.bind_eq_bind, pure_bind]
-    exact congrArg (fun p => p >>= fun _ => pure ())
-      (boundedWhile_congr
-        (fun (p : M.Handle × (StepData × ℕ)) (a : ℕ) => enc7 (p.2, a) 5 < enc7 (p.2, a) 6)
-        (fun (_ : Unit) (a : ℕ) => a ≠ 0)
-        (fun _ => Nat.pos_iff_ne_zero)
-        (fun a => hBodyEq (d.1, ((d.2, 0), a)) rfl) d.2.rounds d.2.rounds)
-  · intro w d s _ _ hvHist ⟨G, hV, hT, hn, hm, hf, hb, hfit, hv⟩
-    rcases d with ⟨e, ⟨T, n, m, a0⟩⟩
-    dsimp only at hV hT hn hm hf hb hv hvHist ⊢
-    subst hn hm
-    refine ⟨trivial, ?_, trivial⟩
+    refine congrArg (fun p => p >>= fun _ => pure ())
+      (boundedWhile_congr _ _ ?_ ?_ d.2.rounds d.2.rounds)
+    · exact fun _ => Nat.pos_iff_ne_zero
+    · exact hBodyEq d.1 d.2
+  · rintro w ⟨e, ⟨T, n, m, a0⟩⟩ s _ _ hvHist ⟨G, hV, hT, rfl, rfl, hf, hb, hfit, hv⟩
+    dsimp only at hvHist ⊢
+    refine ⟨trivial, ?_⟩
     let D := M.dijkstraFramed hV hT (A := Memory.inputGraph G.n G.m) ⟨rfl⟩ G.adj
     have heqStep (a : ℕ) : loopStepWord (M.extractMin e) (M.insert e) (M.decreaseKey e) T
         (Memory.inputGraph G.n G.m) G.n ((), a) = link D.methods (abstractLoopStep a) :=
@@ -862,38 +751,20 @@ theorem loop_realizes : Realizes .exact
         (M.insert_eq hV) (M.decreaseKey_eq hV) (M.extractMin_eq hV)
         T (Memory.inputGraph G.n G.m) ((), a)).trans (loopStep_eq_link D.methods a)
     unfold loopWord at hvHist
-    have hws := loop_while_safe D.toRefinement () (fun _ a => a ≠ 0)
-      (loopStepWord (M.extractMin e) (M.insert e) (M.decreaseKey e)
-        T (Memory.inputGraph G.n G.m) G.n)
-      (fun w x s =>
-        (∃ (n' K : ℕ) (hV' : M.Valid w n' K e), (M.framed hV').inv s) ∧
-        let opt := (Memory.spec 0).clientResult s (M.extractMin e)
-        let s' := (Memory.spec 0).clientState s (M.extractMin e)
-        let w10 := enc10 (((⟨T, G.n, G.m, a0⟩, 0), x.2), opt)
-        if w10 7 = 0 then True
-        else if w10 8 < G.n then
-          M.scanSafe w (e, ⟨T, G.n, G.m, w10 8, w10 9⟩) s' ∧ 1 ≤ x.2
-        else True)
+    refine whileSafe_reparam (fun (_ : Unit) (a : ℕ) => a ≠ 0)
+      (fun _ => Nat.pos_iff_ne_zero.symm) (fun a => (hBodyEq e ⟨T, G.n, G.m, a0⟩ a).symm) ?_
+    refine loop_while_safe D.toRefinement () (fun _ a => a ≠ 0) _ _
       (fun _ => Nat.pos_iff_ne_zero.symm) heqStep
       (fun a s => loopStepWord_result_le _ _ _ T (Memory.inputGraph G.n G.m) G.n ((), a) s)
       (fun a s ha hinv hkeys hvalid => by
         refine ⟨⟨G.n, G.n * G.maxWeight, hV, hinv.1⟩, ?_⟩
         rcases abstractLoopStep_extract D.toRefinement (M.extractMin e) (M.extractMin_eq hV)
           s hinv hkeys hvalid with hnone | ⟨u, du, hsome, hdu, hinv', hscan⟩
-        · dsimp only
-          rw [hnone]
-          exact ite_eq_left rfl ▸ trivial
-        · dsimp only
-          rw [hsome]
+        · dsimp only; rw [hnone]; exact ite_eq_left rfl ▸ trivial
+        · dsimp only; rw [hsome]
           exact (ite_eq_left u.isLt).symm ▸
             ⟨⟨G, hV, hT, u, rfl, rfl, rfl, hinv', hdu, hfit, hscan⟩, ha⟩)
       a0 s hf hb hv (((validHistory_bind' ..).mp hvHist).1)
-    exact whileSafe_imp
-      (fun (_ : Unit) (a : ℕ) => a ≠ 0)
-      (fun (p : M.Handle × (StepData × ℕ)) (a : ℕ) => enc7 (p.2, a) 5 < enc7 (p.2, a) 6)
-      (fun _ => Nat.pos_iff_ne_zero.symm)
-      (fun a => (hBodyEq (e, ((⟨T, G.n, G.m, a0⟩, 0), a)) rfl).symm)
-      (fun _ _ _ hs => hs) hws
 
 end NativeMethods
 
@@ -950,21 +821,14 @@ private theorem readGraphHeader_realizes : Realizes .exact readGraphHeader
     (fun w _ s => Fits w 1 ∧ Fits w 2 ∧ Fits w (s.mem 1 + 3))
     (fun _ _ => 0) := by
   unfold readGraphHeader Memory.allocBlockDirty
-  realize
-  all_goals first | exact h.1 | exact h.2.1 | exact h.2.2
+  realize; all_goals first | exact h.1 | exact h.2.1 | exact h.2.2
 
-private def initSourceDist (h : HeaderData) : Memory.Prog ℕ := do
-  let z ← pure 0
-  write (h.table.base + h.src) (z + 1)
-  pure z
-
-private theorem initSourceDist_realizes : Realizes .exact initSourceDist
+private theorem initSourceDist_realizes : Realizes .exact
+    (fun h : HeaderData => do write (h.table.base + h.src) 1; pure 0)
     headerDataWords wordWords
     (fun w h _ => Fits w (h.table.base + h.src) ∧ Fits w 1)
     (fun _ _ => 0) := by
-  unfold initSourceDist
-  realize
-  all_goals first | exact h.1 | exact h.2
+  realize; all_goals first | exact h.1 | exact h.2
 
 /-- Uniform native realization of `runWord A.alloc M.extractMin M.insert M.decreaseKey`. -/
 theorem realizes_runWord : Realizes .exact
@@ -975,20 +839,16 @@ theorem realizes_runWord : Realizes .exact
     (fun _ _ => 0) := by
   let enc05 := appendWords (WordEncoding.encode (α := Unit)) headerDataWords
   let hdrWithZero := appendWords headerDataWords wordWords
-  let hdrWithZeroUnit := appendWords hdrWithZero (WordEncoding.encode (α := Unit))
   have hAllocCall := A.realizes_alloc.reindex
     (fun u : Unit × HeaderData => u.2.n) enc05 ![0] (by intro u i; fin_cases i; rfl)
-  have hClientCont := bindRight M.handleWords
+  have hClientCont := seqRight M.handleWords
     (reindexRight M.handleWords hdrWithZero M.realizes_insert
-      (fun p : HeaderData × ℕ => ⟨p.1.src, p.2⟩) ![1, 5]
-      (by intro p i; fin_cases i <;> rfl))
-    (reindexRight M.handleWords hdrWithZeroUnit M.loop_realizes
-      (fun q : (HeaderData × ℕ) × Unit => ⟨q.1.1.table, q.1.1.n, q.1.1.m, q.1.1.n⟩)
-      ![3, 4, 0, 2, 0] (by intro q i; fin_cases i <;> rfl))
-  have hClient := bindRight M.handleWords
-    (liftRight M.handleWords initSourceDist_realizes) hClientCont
-  have hIfSrc := branchRightLt M.handleWords (input := headerDataWords) (1 : Fin 5) (0 : Fin 5)
-    hClient (liftRight M.handleWords (NativeMethods.noop_realizes headerDataWords))
+      (fun p => ⟨p.1.src, p.2⟩) ![1, 5])
+    (reindexRight M.handleWords hdrWithZero M.loop_realizes
+      (fun p => ⟨p.1.table, p.1.n, p.1.m, p.1.n⟩) ![3, 4, 0, 2, 0])
+  have hIfSrc := branchRight M.handleWords (input := headerDataWords) (.lt 1 0)
+    (bindRight M.handleWords (liftRight M.handleWords initSourceDist_realizes) hClientCont)
+    (constRight M.handleWords headerDataWords unit_realizes)
   have hIfSrcReindexed := hIfSrc.reindex
     (fun x : (Unit × HeaderData) × M.Handle => (x.2, x.1.2))
     (appendWords enc05 M.handleWords)
@@ -1002,23 +862,20 @@ theorem realizes_runWord : Realizes .exact
         fin_cases j <;> rfl))
   have hFull := readGraphHeader_realizes.bind₀ (hAllocCall.bind₀ hIfSrcReindexed)
   refine (hFull.congr fun _ => ?_).consequence ?_ (fun _ _ => le_rfl)
-  · dsimp only [readGraphHeader, initSourceDist]
+  · dsimp only [readGraphHeader]
     unfold runWord clientWord Memory.allocBlockDirty
     simp only [PFunctor.FreeM.bind_eq_bind, bind_assoc, pure_bind]
     congr 1 with n : 1
   · rintro w ⟨⟩ _ _ _ ⟨G, rfl, hfit⟩
     let s₀ := Memory.State.init G.encode
     let f := s₀.frontier
-    have hbase : 8 * (G.n + G.m + 2) ≤ 8 * (G.n + G.m + 2) * (G.maxWeight + 2) :=
-      Nat.le_mul_of_pos_right _ (by omega)
-    refine ⟨⟨hfit.of_le (by omega), hfit.of_le (by omega),
-      hfit.of_le (show G.n + 3 ≤ _ by omega)⟩, ?_⟩
+    refine ⟨⟨hfit.of_le (by nlinarith), hfit.of_le (by nlinarith),
+      hfit.of_le (show G.n + 3 ≤ _ by nlinarith)⟩, ?_⟩
     have hHdrRes : (Memory.spec 0).clientResult s₀ (readGraphHeader ()) =
         ⟨G.n, G.source.val, G.m, ⟨f, G.n⟩⟩ := by
-      rw [← Memory.init_mem_edgeCount G]
-      rfl
-    have hHdrSt : (Memory.spec 0).clientState s₀ (readGraphHeader ()) = ⟨s₀.mem, f + G.n⟩ := rfl
-    rw [hHdrRes, hHdrSt]
+      rw [← Memory.init_mem_edgeCount G]; rfl
+    rw [hHdrRes, show (Memory.spec 0).clientState s₀ (readGraphHeader ()) = ⟨s₀.mem, f + G.n⟩ from
+      rfl]
     refine ⟨A.fits_alloc G hfit, ?_⟩
     obtain ⟨hAllocRes, hAllocSt⟩ := A.run_alloc G.n ⟨s₀.mem, f + G.n⟩
     rw [hAllocRes, hAllocSt]
@@ -1026,22 +883,12 @@ theorem realizes_runWord : Realizes .exact
     change if G.source.val < G.n then _ else _
     rw [ite_eq_left G.source.isLt]
     refine ⟨⟨show Fits w ((Memory.State.init G.encode).frontier + G.source.val) from
-      Memory.frontier_init G ▸ hfit.of_le (by have := G.source.isLt; omega),
-      hfit.of_le (by omega)⟩, ?_⟩
+      Memory.frontier_init G ▸ hfit.of_le (by have := G.source.isLt; nlinarith),
+      hfit.of_le (by nlinarith)⟩, ?_⟩
     obtain ⟨hV, hInvEmpty, hAbsEmpty, hRoomZero, hFpAbove⟩ := A.init_empty G hfit
     let sAlloc : Memory.State := ⟨s₀.mem, f + G.n + A.span G.n⟩
-    let sWrite : Memory.State := ⟨Function.update s₀.mem (f + G.source.val) 1, f + G.n + A.span G.n⟩
-    have hFrameWrite : ∀ a ∈ (M.framed hV).footprint sAlloc, sWrite.mem a = sAlloc.mem a :=
-      fun a ha => Function.update_of_ne
-        (by have hlo : f + G.n ≤ a := hFpAbove a ha; have := G.source.isLt; omega) _ _
-    obtain ⟨hInvWrite, hAbsWrite, -⟩ := (M.framed hV).congr (s' := sWrite) hInvEmpty
-      hFrameWrite le_rfl (hRoomZero ▸ A.fits_alloc G hfit)
-    refine ⟨⟨G.n, G.source.isLt, G.n * G.maxWeight, hV, hInvWrite,
-      hAbsWrite ▸ hAbsEmpty _, Nat.zero_le _⟩, ?_⟩
     have hT : Dictionary.Memory.Valid ⟨f, G.n⟩ w G.n (G.n * G.maxWeight + 1) :=
-      ⟨rfl, hfit.of_le (by
-        have := Nat.mul_le_mul_right (G.maxWeight + 2) (by omega : G.n + 1 ≤ 8 * (G.n + G.m + 2))
-        rw [Nat.add_mul, Nat.one_mul, Nat.mul_add] at this; omega)⟩
+      ⟨rfl, hfit.of_le (by nlinarith)⟩
     let D := M.dijkstraFramed hV hT (A := Memory.inputGraph G.n G.m) ⟨rfl⟩ G.adj
     obtain ⟨hTAinv, hTAabs, hTAlt⟩ := Memory.inv_tableGraph G hT ⟨rfl⟩ (by omega)
       (A.fits_alloc G hfit)
@@ -1050,7 +897,10 @@ theorem realizes_runWord : Realizes .exact
           (AdjacencyList.Memory.framed (L := Memory.inputGraph G.n G.m)
             G.adj ⟨rfl⟩)).footprint sAlloc) :=
       Finset.disjoint_left.mpr fun a ha hb =>
-        by have := hFpAbove a ha; have := hTAlt _ a hb; omega
+        by have := hFpAbove a ha; have := hTAlt sAlloc a hb; omega
+    refine ⟨M.table_write_op hV hInvEmpty (hRoomZero ▸ A.fits_alloc G hfit) G.source.isLt rfl
+      (hDisj.mono_right Finset.subset_union_left) (fun u => .insert u 0)
+      ⟨hAbsEmpty _, Nat.zero_le _⟩, ?_⟩
     have hLoopSafe := initial_loop_safe_insert G le_rfl (by omega) D.toRefinement
       (M.insert (A.allocated G.n (f + G.n)) G.source.val 0) rfl (M.insert_eq hV G.source 0).symm
       sAlloc ⟨hInvEmpty, hTAinv, hDisj, hRoomZero ▸ A.fits_alloc G hfit⟩

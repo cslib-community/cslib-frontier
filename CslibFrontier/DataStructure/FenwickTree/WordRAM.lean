@@ -11,6 +11,7 @@ public import CslibFrontier.DataStructure.FenwickTree.Basic
 public import CslibFrontier.DataStructure.WordRAM.StateTransition
 public import CslibFrontier.Computability.WordRAM.CountingLoop
 public import CslibFrontier.Computability.WordRAM.ExactNotation
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Tactic.WramOmega
 
 /-!
@@ -1032,15 +1033,12 @@ theorem buildCode_spec {w b : ℕ} {s : List ℕ} {x : Data 12}
   have hfull : ExecWithin w buildCode x y (17 * n + 5) := by
     change ExecWithin w (.seq (.op (.const rZero 0)) (.seq (.op (.const rOne 1))
       (.seq (.op (.const rIdx 0)) _))) x y _
-    obtain ⟨k, hk, he_s⟩ := hsetup
-    cases he_s with
-    | seq h1 hrest =>
-      cases hrest with
-      | seq h2 h3 =>
-        refine (h1.within.seq (h2.within.seq (h3.within.seq hy_loop))).mono ?_
-        have hidx0 : x₀.regs rIdx = 0 := rfl
-        rw [hidx0]
-        omega
+    obtain ⟨_, _, _, h1, hrest, hsetupCost⟩ := ExecWithin.seq_iff.mp hsetup
+    obtain ⟨_, _, _, h2, h3, hrestCost⟩ := ExecWithin.seq_iff.mp hrest
+    refine (h1.seq (h2.seq (h3.seq hy_loop))).mono ?_
+    have hidx0 : x₀.regs rIdx = 0 := rfl
+    rw [hidx0]
+    omega
   obtain ⟨_, hb_y, hsz_y, hfr_y, hmod_y, hinv_n⟩ := hPn
   have hvalid_y : Valid (treeOfMem b n y.mem) s := hinv_n.to_valid
   have hrep_y : Rep b n w s y := ⟨hfull.bounded hbdd, hb_y, hsz_y, hfit_sum, hvalid_y⟩

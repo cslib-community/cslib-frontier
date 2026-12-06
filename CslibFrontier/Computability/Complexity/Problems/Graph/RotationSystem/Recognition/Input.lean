@@ -50,7 +50,7 @@ structure FixedRotationInput where
 
 /-- Framed existing binary graph, then a framed list of optional framed binary dart words. -/
 enc_structure encFixedRotationInput : FixedRotationInput where
-  graph : encGraph, orders : (encList (encOption (encList encNat)))
+  graph : encGraph, orders : (encList (encSilentOption (encList encNat)))
 
 /-- All binary dart indices at a vertex, in edge/end order. The scan uses the actual edge count. -/
 @[expose] def fiber (G : Graph) (v : ℕ) : List ℕ :=
@@ -141,6 +141,14 @@ theorem mem_fiber {G : Graph} {v d : ℕ} :
 /-- A dart's own binary index belongs to exactly its endpoint fiber. -/
 theorem index_mem_fiber {G : Graph} (d : Dart G) : d.index ∈ fiber G d.vertex :=
   mem_fiber.mpr ⟨(Dart.indexEquiv G d).isLt, Dart.vertex_index d⟩
+
+/-- A fiber entry represents a dart with that binary index and endpoint. -/
+theorem exists_dart_of_mem_fiber {G : Graph} {v i : ℕ} (hi : i ∈ fiber G v) :
+    ∃ d : Dart G, d.index = i ∧ d.vertex = v := by
+  obtain ⟨hbound, hv⟩ := mem_fiber.mp hi
+  let d := (Dart.indexEquiv G).symm ⟨i, hbound⟩
+  have hindex : d.index = i := congrArg Fin.val ((Dart.indexEquiv G).apply_symm_apply _)
+  exact ⟨d, hindex, d.vertex_index.symm.trans (hindex ▸ hv)⟩
 
 /-- Raw fibers contain no repeated dart indices, even on loops or parallel edges. -/
 theorem nodup_fiber (G : Graph) (v : ℕ) : (fiber G v).Nodup :=

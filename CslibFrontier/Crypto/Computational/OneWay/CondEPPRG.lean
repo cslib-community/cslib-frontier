@@ -7,16 +7,15 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Crypto.Computational.Basic
 public import CslibFrontier.Crypto.Computational.OneWay
-public import CslibFrontier.Crypto.Computational.OneWay.Normalize
-public import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
 public import CslibFrontier.Probability.Entropy.BitString
-public import CslibFrontier.Crypto.Computational.GeneratorReindex
-public import CslibFrontier.Foundations.Data.BitString.List.Binary
+import CslibFrontier.Crypto.Computational.OneWay.Normalize
+import CslibFrontier.Crypto.Computational.Pseudoentropy.WordReduction
+import CslibFrontier.Crypto.Computational.GeneratorReindex
 import CslibFrontier.Computability.Probabilistic.LinearHash
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Crypto.Primitives.PRG.NextBit
 import CslibFrontier.Crypto.Game.Statistical
 import CslibFrontier.Probability.PMF.Bool
@@ -27,6 +26,7 @@ import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import CslibFrontier.Tactic.PMFSwap
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Conditional Entropy-Preserving Pseudorandom Generators from One-Way Functions
@@ -42,6 +42,8 @@ in `arXiv:2009.11514v1`, `Theorem` and `Definition` share one section counter wh
 
 ## Main definitions
 
+* `Cslib.Crypto.condEPPRGRealGame`, `Cslib.Crypto.condEPPRGIdealGame`: conditional real and ideal
+  distinguishing experiments built from `Cslib.Crypto.distinguishingGame`.
 * `Cslib.Crypto.CondEPPRG`: $(\mu, \gamma)$-conditional entropy-preserving pseudorandom generator
   with entropy-loss constant $\alpha$
   ([Liu and Pass, Definition 5.1, §5.1, p. 11 of arXiv:2009.11514v1][LiuPass2020]).
@@ -75,6 +77,19 @@ open scoped NNReal ENNReal
 
 /-! ### Definition 5.1: Conditional entropy-preserving PRG -/
 
+/-- Conditional real experiment for generator `G` sampled over nonempty seed sets `E n`, built
+from `Cslib.Crypto.distinguishingGame`. -/
+@[expose] noncomputable def condEPPRGRealGame (G : List Bool → List Bool)
+    (E : ∀ n, Finset (BitString n)) (hE : ∀ n, (E n).Nonempty)
+    (adversary : Distinguisher) (n : ℕ) : Game :=
+  distinguishingGame (((PMF.uniformOfFinset (E n) (hE n)).map List.ofFn).map G) (adversary n)
+
+/-- Ideal uniform experiment for a conditional PRG with log-stretch `γ`, built from
+`Cslib.Crypto.distinguishingGame`. -/
+@[expose] noncomputable def condEPPRGIdealGame (γ : ℕ) (adversary : Distinguisher)
+    (n : ℕ) : Game :=
+  distinguishingGame (BitString.uniformList (n + γ * Nat.log 2 n)) (adversary n)
+
 /-- **[Liu and Pass, Definition 5.1, §5.1, p. 11 of arXiv:2009.11514v1][LiuPass2020]: Conditional
 entropy-preserving pseudorandom generator ($\mu$-condEP-PRG).**
 A deterministic polynomial-time function $G : \{0, 1\}^* \to \{0, 1\}^*$ is a
@@ -101,11 +116,8 @@ distinguishing bound uses `≤ μ n` instead of `< μ(n)`. -/
   ∃ (E : ∀ n, Finset (BitString n)) (hE : ∀ n, (E n).Nonempty),
     (∀ adversary : Distinguisher, IsPPT encBool adversary →
       ∀ᶠ n : ℕ in atTop,
-        (Game.advantage
-          ((((PMF.uniformOfFinset (E n) (hE n)).map List.ofFn).map G).bind
-            fun y => ProbComp.eval (adversary n y))
-          ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-            fun y => ProbComp.eval (adversary n y)) : ℝ) ≤ μ n) ∧
+        (Game.advantage (condEPPRGRealGame G E hE adversary n)
+          (condEPPRGIdealGame γ adversary n) : ℝ) ≤ μ n) ∧
     (∀ᶠ n : ℕ in atTop,
       (n : ℝ) - (α : ℝ) * (Nat.log 2 n : ℝ) ≤
         PMF.entropy ((PMF.uniformOfFinset (E n) (hE n)).map fun x =>
@@ -117,27 +129,27 @@ distinguishing bound uses `≤ μ n` instead of `< μ(n)`. -/
 $\lfloor \log_2 |\{x' : f(x') = f(x)\}| \rfloor \in \mathrm{Fin}\; (n + 1)$
 of an input $x \in \mathrm{BitString}\; n$ under $f$. -/
 @[expose] noncomputable def fiberLogIndex {n : ℕ} {Image : Type*} (f : BitString n → Image)
-    (x : BitString n) : Fin (n + 1) := by
-  classical
-  refine ⟨Nat.log 2 (Nat.card {x' : BitString n // f x' = f x}), ?_⟩
-  have hcard : Nat.card {x' : BitString n // f x' = f x} ≤ 2 ^ n := by
-    simpa only [Nat.card_eq_fintype_card, Fintype.card_fun, Fintype.card_bool,
-      Fintype.card_fin] using Fintype.card_subtype_le (fun x' : BitString n => f x' = f x)
-  exact Nat.lt_succ_of_le ((Nat.log_mono_right hcard).trans_eq (Nat.log_pow Nat.one_lt_two n))
+    (x : BitString n) : Fin (n + 1) :=
+  open Classical in
+  ⟨Nat.log 2 (Nat.card {x' : BitString n // f x' = f x}),
+    Nat.lt_succ_of_le
+      ((Nat.log_mono_right
+        (Nat.card_eq_fintype_card.trans_le
+          ((Fintype.card_subtype_le (fun x' : BitString n => f x' = f x)).trans_eq
+            (Fintype.card_fun.trans (congrArg₂ (· ^ ·) Fintype.card_bool (Fintype.card_fin n))))))
+        |>.trans_eq (Nat.log_pow Nat.one_lt_two n))⟩
 
 /-- The $r$-th regularity bucket $S_{n, r} = \{x \in \mathrm{BitString}\; n :
 \lfloor \log_2 |f^{-1}(f(x))| \rfloor = r\}$
 ([Liu and Pass, Proof of Lemma 5.2, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]). -/
 @[expose] noncomputable def regularityBucket {n : ℕ} {Image : Type*} (f : BitString n → Image)
-    (r : Fin (n + 1)) : Finset (BitString n) := by
-  classical
-  exact Finset.univ.filter fun x => fiberLogIndex f x = r
+    (r : Fin (n + 1)) : Finset (BitString n) :=
+  Finset.univ.filter fun x => fiberLogIndex f x = r
 
 @[simp]
 theorem mem_regularityBucket {n : ℕ} {Image : Type*} (f : BitString n → Image)
     (r : Fin (n + 1)) (x : BitString n) :
     x ∈ regularityBucket f r ↔ fiberLogIndex f x = r := by
-  classical
   simp only [regularityBucket, Finset.mem_filter, Finset.mem_univ, true_and]
 
 /-- Every input $x$ in `regularityBucket f r` has fiber cardinality in $[2^r, 2^{r + 1})$. -/
@@ -292,8 +304,7 @@ private theorem sum_uniformOfFinset_le_mul_uniformOfFintype {n : ℕ}
     split_ifs
     · rw [ENNReal.toReal_inv, ENNReal.toReal_natCast, inv_eq_one_div, inv_eq_one_div, mul_one_div,
         div_le_div_iff₀ (Nat.cast_pos.mpr hS.card_pos) (by positivity)]
-      have : (2 : ℝ) ^ n ≤ (n + 1 : ℝ) * S.card := by exact_mod_cast hdense
-      linarith
+      cast_linarith [hdense]
     · rw [ENNReal.toReal_zero]; positivity
 
 /-! ### Trivial inverter and regularity deficit bound -/
@@ -328,9 +339,7 @@ private theorem trivialInverter_succ_ge {g : List Bool → List Bool} {imgLen : 
   let f := finiteFn g imgLen k
   let S := regularityBucket f r
   have hfeq (x x' : BitString k) : (g (List.ofFn x') == g (List.ofFn x)) = decide (f x' = f x) := by
-    rw [beq_eq_decide]
-    refine decide_eq_decide.mpr ⟨fun h => by simp only [f, finiteFn, h], fun h => ?_⟩
-    simpa only [f, finiteFn_ofFn himgLen] using congrArg List.ofFn h
+    simp only [beq_eq_decide, ← finiteFn_ofFn himgLen, List.ofFn_inj, f]
   have heval : (Game.succProbability (ProbComp.eval (inversionGame g trivialInverter k)) : ℝ) =
       ((2 : ℝ) ^ k)⁻¹ * ((2 : ℝ) ^ k)⁻¹ *
         ∑ x : BitString k, (Nat.card {x' : BitString k // f x' = f x} : ℝ) := by
@@ -351,13 +360,16 @@ private theorem trivialInverter_succ_ge {g : List Bool → List Bool} {imgLen : 
             exact_mod_cast (card_fiber_of_mem_regularityBucket f r hx).1
       _ ≤ _ := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S) fun _ _ _ =>
           Nat.cast_nonneg _
-  have hdense_r : (2 : ℝ) ^ k ≤ (k + 1 : ℝ) * S.card := by exact_mod_cast hdense
-  have hstep : (2 : ℝ) ^ r.val / ((k + 1 : ℝ) * (2 : ℝ) ^ k) ≤
-      (2 : ℝ) ^ r.val * S.card / ((2 : ℝ) ^ k * (2 : ℝ) ^ k) := by
-    rw [div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith [show (0 : ℝ) ≤ (2 : ℝ) ^ r.val * (2 : ℝ) ^ k by positivity]
   rw [heval]
-  refine (hstep.trans_eq (by ring)).trans (mul_le_mul_of_nonneg_left hsum (by positivity))
+  refine le_trans ?_ (mul_le_mul_of_nonneg_left hsum (by positivity))
+  rw [show ((2 : ℝ) ^ k)⁻¹ * ((2 : ℝ) ^ k)⁻¹ * (S.card * (2 : ℝ) ^ r.val) =
+      ((2 : ℝ) ^ r.val * S.card) / ((2 : ℝ) ^ k * (2 : ℝ) ^ k) by ring,
+    div_le_div_iff₀ (by positivity) (by positivity)]
+  calc (2 : ℝ) ^ r.val * ((2 : ℝ) ^ k * (2 : ℝ) ^ k)
+      = (2 : ℝ) ^ r.val * (2 : ℝ) ^ k * (2 : ℝ) ^ k := by ring
+    _ ≤ (2 : ℝ) ^ r.val * (2 : ℝ) ^ k * ((k + 1 : ℝ) * S.card) := by
+        gcongr; exact_mod_cast hdense
+    _ = _ := by ring
 
 private theorem two_pow_mul_log_le_pow (A : ℕ) {k : ℕ} (hk : 0 < k) :
     2 ^ (A * Nat.log 2 k) ≤ k ^ A := by
@@ -707,37 +719,22 @@ private theorem fullGen_packSeedWords (g : List Bool → List Bool) (imgLen : �
   have hpack : packSeedWords r t = binaryWord (regWidth k) r ++
       (List.ofFn t.1 ++ (List.ofFn t.2.1 ++ (List.ofFn t.2.2.1 ++ List.ofFn t.2.2.2))) := by
     simp only [packSeedWords, k, List.append_assoc]
-  have hdrop0 : (packSeedWords r t).drop (regWidth k) =
-      List.ofFn t.1 ++ (List.ofFn t.2.1 ++ (List.ofFn t.2.2.1 ++ List.ofFn t.2.2.2)) := by
-    rw [hpack, List.drop_left' hu0]
-  have hdrop1 : (packSeedWords r t).drop (regWidth k + k) =
-      List.ofFn t.2.1 ++ (List.ofFn t.2.2.1 ++ List.ofFn t.2.2.2) := by
-    rw [← List.drop_drop, hdrop0, List.drop_left' List.length_ofFn]
-  have hdrop2 : (packSeedWords r t).drop (regWidth k + k + k * imgLen k) =
-      List.ofFn t.2.2.1 ++ List.ofFn t.2.2.2 := by
-    rw [← List.drop_drop, hdrop1, List.drop_left' List.length_ofFn]
-  have hdrop3 : (packSeedWords r t).drop (coreSeedLen imgLen d γ_core k) = List.ofFn t.2.2.2 := by
-    change (packSeedWords r t).drop (regWidth k + k + k * imgLen k + h2Rows d γ_core k * k) = _
-    rw [← List.drop_drop, hdrop2, List.drop_left' List.length_ofFn]
   rw [fullGen_eq_rawGen (by rwa [hlen]) (by rwa [hlen])]
   unfold rawGen
   dsimp only
-  rw [hlen, show (packSeedWords r t).take (regWidth k) = binaryWord (regWidth k) r by
-      rw [hpack, List.take_left' hu0],
-    boundedBinaryValue_eq, binaryValue_binaryWord, Nat.min_eq_right hr,
-    hdrop0, hdrop1, hdrop2, hdrop3,
-    List.take_left' (List.length_ofFn (f := t.1)),
-    List.take_left' (List.length_ofFn (f := t.2.1)),
-    List.take_left' (List.length_ofFn (f := t.2.2.1))]
+  rw [hlen]
+  dsimp only [k] at hu0 hpack ⊢
+  simp only [coreSeedLen, hpack, ← List.drop_drop, List.drop_left' hu0,
+    List.drop_left' List.length_ofFn, List.take_left' hu0, List.take_left' List.length_ofFn,
+    boundedBinaryValue_eq, binaryValue_binaryWord, Nat.min_eq_right hr]
 
 /-- Conditioning event $E_n \subseteq \mathrm{BitString}\; n$ at seed length $n$
 ([Liu and Pass, Proof of Theorem 5.5, §5.3, pp. 15–16 of arXiv:2009.11514v1][LiuPass2020]). -/
 private noncomputable def condSeedSet (imgLen : ℕ → ℕ) (d γ_core : ℕ)
     (S : ∀ k, Finset (BitString k)) (r : ∀ k, Fin (k + 1)) (n : ℕ) :
-    Finset (BitString n) := by
-  classical
+    Finset (BitString n) :=
   let k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
-  exact if hfits : coreSeedLen imgLen d γ_core k ≤ n then
+  if hfits : coreSeedLen imgLen d γ_core k ≤ n then
     (S k ×ˢ (Finset.univ : Finset (RestTuple imgLen d γ_core k n))).map
       (packSeedEmb (Nat.le_of_lt_succ (r k).isLt) hfits)
   else Finset.univ
@@ -851,9 +848,6 @@ private theorem wordHash_ofFn_prefix {k m count : ℕ} (hm : m ≤ count)
 private theorem l2Val_le_h2Rows (d γ_core k r : ℕ) :
     l2Val d k r ≤ h2Rows d γ_core k :=
   (l2Val_le d k r).trans (Nat.le_add_right k _)
-
-private theorem lhlPrefixLen_le_output (d γ k n : ℕ) :
-    lhlPrefixLen d k n ≤ n + γ * Nat.log 2 n := by unfold lhlPrefixLen; omega
 
 private theorem lhlPrefixLen_split (imgLen : ℕ → ℕ) (d γ_core : ℕ) {k n : ℕ} (r : ℕ)
     (hfits : coreSeedLen imgLen d γ_core k ≤ n)
@@ -985,7 +979,11 @@ private theorem dist_coreLHLDist_unifCoreDist_le_of_gap {k imgLen_k d γ_core : 
       simpa only [pow_add] using pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hl1_le
     refine div_le_div_of_nonneg_right (Real.sqrt_le_sqrt ?_) (by norm_num)
     rw [mul_div_assoc', div_le_div_iff₀ (by positivity) (by positivity)]
-    nlinarith [show (0 : ℝ) ≤ 2 * (k + 1 : ℝ) by positivity]
+    exact (by ring : (2 : ℝ) ^ (l1Val d k r.val) * (2 * (k + 1 : ℝ) * (2 : ℝ) ^ r.val) *
+        (2 : ℝ) ^ (d * Nat.log 2 k) =
+        2 * (k + 1 : ℝ) * ((2 : ℝ) ^ (l1Val d k r.val) * (2 : ℝ) ^ r.val *
+          (2 : ℝ) ^ (d * Nat.log 2 k))).trans_le
+      (mul_le_mul_of_nonneg_left hpow (by positivity))
   linarith [hbase, hterm1, hterm2]
 
 private theorem bind_uniformOfFintype_append (a b : ℕ) :
@@ -1048,26 +1046,19 @@ private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (im
   let D_lhl := ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
     (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map fun z =>
       ofList m_lhl ((fullGen g imgLen d γ_core γ z).take m_lhl)
-  let packLHL
+  let packWord
       (c : (BitString (k * imgLen k) × BitString m1) × (BitString (c2 * k) × BitString m2)) :=
     (PMF.uniformOfFintype (BitString padLen)).map fun pad =>
-      ofList m_lhl (List.ofFn pad ++ List.ofFn c.1.1 ++ List.ofFn c.1.2 ++
-        List.ofFn c.2.1 ++ List.ofFn c.2.2)
+      List.ofFn pad ++ List.ofFn c.1.1 ++ List.ofFn c.1.2 ++ List.ofFn c.2.1 ++ List.ofFn c.2.2
+  let packLHL c := (packWord c).map (ofList m_lhl)
   have hlen := lhlPrefixLen_split imgLen d γ_core (r k).val hfits hk_2d
   have hreal_lhl : D_lhl = (coreLHLDist f (r k) hS_reg (l1Val_le d k (r k).val)
       (l2Val_le_h2Rows d γ_core k (r k).val)).bind packLHL := by
-    dsimp only [D_lhl, coreLHLDist, packLHL]
+    dsimp only [D_lhl, coreLHLDist, packLHL, packWord]
     rw [uniformOfFinset_condSeedSet_map_ofFn imgLen d γ_core S hS r rfl hfits hS_reg hS_eq]
     simp only [pmf_norm]
-    congr 1
-    funext x
-    congr 1
-    funext h1
-    congr 1
-    funext h2
-    congr 1
-    funext pad
-    congr 1
+    pmf_swap with x h1 h2 pad
+    congr 2
     rw [fullGen_packSeedWords g imgLen d γ_core γ n (r k).val
       (Nat.le_of_lt_succ (r k).isLt) hfits hk_2d (x, h1, h2, pad)]
     set u := List.ofFn pad ++ List.ofFn h1 ++
@@ -1084,13 +1075,10 @@ private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (im
     rfl
   have hunif_lhl : (unifCoreDist k (imgLen k) m1 m2 c2).bind packLHL =
       PMF.uniformOfFintype (BitString m_lhl) := by
-    have h : (unifCoreDist k (imgLen k) m1 m2 c2).bind packLHL =
-        ((unifCoreDist k (imgLen k) m1 m2 c2).bind fun c =>
-          (PMF.uniformOfFintype (BitString padLen)).map fun pad =>
-            List.ofFn pad ++ List.ofFn c.1.1 ++ List.ofFn c.1.2 ++
-              List.ofFn c.2.1 ++ List.ofFn c.2.2).map (ofList m_lhl) := by
-      simp only [packLHL, pmf_norm]
-    rw [h, unifCoreDist_bind_pad_append, hlen, Cslib.BitString.uniformList_ofList]
+    rw [show (unifCoreDist k (imgLen k) m1 m2 c2).bind packLHL =
+        ((unifCoreDist k (imgLen k) m1 m2 c2).bind packWord).map (ofList m_lhl) from
+        (PMF.map_bind ..).symm,
+      unifCoreDist_bind_pad_append, hlen, Cslib.BitString.uniformList_ofList]
   refine (entropy_ge_of_dist_uniform_le D_lhl (by
     rw [hreal_lhl, ← hunif_lhl]
     exact (PMF.dist_bind_le _ _ packLHL).trans hdist)).trans ?_
@@ -1099,8 +1087,7 @@ private theorem entropy_fullGen_condSeedSet_ge (g : List Bool → List Bool) (im
         ofList (n + γ * Nat.log 2 n) (fullGen g imgLen d γ_core γ (List.ofFn x))).map
           fun y => ofList m_lhl (List.ofFn y) := by
     simp only [D_lhl, PMF.map_comp, Function.comp_def]
-    congr 1
-    funext x
+    refine congrArg (PMF.map · _) (funext fun x => ?_)
     rw [ofFn_ofList (by simp only [length_fullGen, List.length_ofFn]), BitString.ofList_take]
   rw [hmap]
   exact PMF.entropy_map_le _ _
@@ -1167,7 +1154,7 @@ private theorem computableInPolyTime_wordStepPredictor {α : Type} {encode : α 
     {pad h1 image h2 digest r_word pol_word z_tail coins query : α → List Bool}
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (hn : ComputableInPolyTime n encode encUnary)
     (hk : ComputableInPolyTime k encode encUnary)
     (hm1 : ComputableInPolyTime m1 encode encUnary)
@@ -1233,7 +1220,7 @@ private theorem isPPTOn_innerGuessInverter {α : Type} {encode : α ↪ List Boo
     (hg : ComputableInPolyTime g encBits encBits)
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (hn : ComputableInPolyTime n encode encUnary)
     (hk : ComputableInPolyTime k encode encUnary)
     (hr_val : ComputableInPolyTime r_val encode encUnary)
@@ -1278,7 +1265,7 @@ private theorem isPPTOn_stepAuxInverter {α : Type} {encode : α ↪ List Bool}
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (hk : ComputableInPolyTime k encode encUnary)
     (hr_val : ComputableInPolyTime r_val encode encUnary)
     (hn_offset : ComputableInPolyTime n_offset encode encUnary)
@@ -1306,7 +1293,7 @@ private theorem isPPT_condInverter {g : List Bool → List Bool} {imgLen : ℕ �
     (himgLen : ComputableInPolyTime imgLen encUnary encUnary)
     (hevaluate : ComputableInPolyTime
       (fun p : (ℕ × List Bool) × List Bool => evaluate p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBool)
+      (encProd (encProd encUnary encBits) encBits) encBool)
     (d γ_core γ c_eval d_eval deg : ℕ) :
     IsPPT encBits (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg) := by
   unfold condInverter
@@ -1368,47 +1355,38 @@ private theorem spliceMatrixWord_eq_ofFn_update {m k : ℕ} (rows : Fin m → Bi
     spliceMatrixWord k idx.val
         (List.ofFn ((blocksEquiv (m := m) (k := k)).symm rows)) (List.ofFn query) =
       List.ofFn ((blocksEquiv (m := m) (k := k)).symm (Function.update rows idx query)) := by
-  have hidx_le : (idx.val + 1) * k ≤ m * k := Nat.mul_le_mul_right k idx.isLt
-  have htake_len : (List.take (idx.val * k) (List.ofFn (blocksEquiv.symm rows))).length =
-      idx.val * k := by
-    simp only [List.length_take, List.length_ofFn]; rw [Nat.add_mul, one_mul] at hidx_le; omega
-  refine List.ext_getElem (by
-    simp only [spliceMatrixWord, List.length_append, List.length_take, List.length_drop,
-      List.length_ofFn]
-    rw [Nat.add_mul, one_mul] at hidx_le ⊢; omega) fun p hp₁ hp₂ => ?_
-  rw [List.length_ofFn] at hp₂
-  let q := finProdFinEquiv.symm ⟨p, hp₂⟩
-  have hp_eq : p = q.1.val * k + q.2.val := by
-    have := congrArg Fin.val (finProdFinEquiv.apply_symm_apply ⟨p, hp₂⟩)
-    simpa only [q, finProdFinEquiv_apply_val, Nat.mul_comm, Nat.add_comm] using this.symm
-  simp only [List.getElem_ofFn, blocksEquiv_symm_apply, spliceMatrixWord]
-  rcases lt_trichotomy q.1.val idx.val with hlt | heq | hgt
-  · have hlt_p : p < idx.val * k := by
-      have : (q.1.val + 1) * k ≤ idx.val * k := Nat.mul_le_mul_right k hlt
-      rw [Nat.add_mul, one_mul] at this; have := q.2.isLt; omega
-    rw [List.getElem_append_left (by simp only [List.length_append, htake_len]; omega),
-      List.getElem_append_left (by omega), List.getElem_take, List.getElem_ofFn,
-      blocksEquiv_symm_apply, Function.update_of_ne (Fin.ne_of_val_ne hlt.ne)]
-  · rw [List.getElem_append_left (by
-        simp only [List.length_append, htake_len, List.length_ofFn, hp_eq, heq]; have := q.2.isLt
-        omega),
-      List.getElem_append_right (by simp only [htake_len, hp_eq, heq]; exact Nat.le_add_right _ _),
-      List.getElem_ofFn, show Function.update rows idx query q.1 = query by
-        rw [Fin.ext heq, Function.update_self]]
-    refine congrArg query (Fin.ext ?_)
-    change p - (List.take (idx.val * k) (List.ofFn (blocksEquiv.symm rows))).length = q.2.val
-    rw [htake_len, hp_eq, heq, add_tsub_cancel_left]
-  · have hge_p : (idx.val + 1) * k ≤ p :=
-      (Nat.mul_le_mul_right k hgt).trans (by rw [hp_eq]; exact Nat.le_add_right _ _)
-    have hmid_len :
-        (List.take (idx.val * k) (List.ofFn (blocksEquiv.symm rows)) ++ List.ofFn query).length =
-          (idx.val + 1) * k := by
-      rw [List.length_append, htake_len, List.length_ofFn, Nat.add_mul, one_mul]
-    rw [List.getElem_append_right (by rw [hmid_len]; exact hge_p), List.getElem_drop,
-      List.getElem_ofFn, blocksEquiv_symm_apply, Function.update_of_ne (Fin.ne_of_val_ne hgt.ne')]
-    exact congrArg (fun x : Fin (m * k) =>
-      rows (finProdFinEquiv.symm x).1 (finProdFinEquiv.symm x).2)
-      (Fin.ext (by dsimp only; rw [hmid_len]; exact Nat.add_sub_of_le hge_p))
+  let L : List (List Bool) := List.ofFn fun i : Fin m => List.ofFn (rows i)
+  have hL_len : idx.val < L.length := by simp only [L, List.length_ofFn, idx.isLt]
+  have htake_len : (L.take idx.val).flatten.length = idx.val * k := by
+    rw [List.length_flatten,
+      show (L.take idx.val).map List.length = List.replicate idx.val k from
+        List.eq_replicate_iff.mpr ⟨by simp only [List.length_map, List.length_take, L,
+          List.length_ofFn, Nat.min_eq_left idx.isLt.le], fun n hn => by
+          obtain ⟨row, hrow, rfl⟩ := List.mem_map.mp hn
+          obtain ⟨i, rfl⟩ := List.mem_ofFn.mp (List.mem_of_mem_take hrow)
+          exact List.length_ofFn⟩,
+      List.sum_replicate, smul_eq_mul]
+  have hflat : L.flatten =
+      (L.take idx.val).flatten ++ List.ofFn (rows idx) ++ (L.drop (idx.val + 1)).flatten := by
+    conv_lhs => rw [← List.take_append_drop idx.val L, List.drop_eq_getElem_cons hL_len]
+    simp only [L, List.getElem_ofFn, List.flatten_append, List.flatten_cons, List.append_assoc]
+  have hupd_eq : (List.ofFn fun i : Fin m => List.ofFn (Function.update rows idx query i)) =
+      L.set idx.val (List.ofFn query) := by
+    refine List.ext_getElem (by simp only [L, List.length_set, List.length_ofFn]) fun i h₁ h₂ => ?_
+    simp only [L, List.getElem_set, List.getElem_ofFn]
+    split_ifs with hi
+    · rw [show (⟨i, by omega⟩ : Fin m) = idx from Fin.ext hi.symm, Function.update_self]
+    · rw [Function.update_of_ne (Fin.ne_of_val_ne (Ne.symm hi))]
+  have htake : L.flatten.take (idx.val * k) = (L.take idx.val).flatten := by
+    rw [hflat, List.append_assoc, List.take_left' htake_len]
+  have hdrop : L.flatten.drop ((idx.val + 1) * k) = (L.drop (idx.val + 1)).flatten := by
+    rw [hflat, List.drop_left' (by rw [List.length_append, htake_len, List.length_ofFn,
+      Nat.add_mul, one_mul])]
+  rw [ofFn_blocksEquiv_symm, ofFn_blocksEquiv_symm, hupd_eq,
+    List.set_eq_take_cons_drop (List.ofFn query) hL_len]
+  change spliceMatrixWord k idx.val L.flatten (List.ofFn query) = _
+  simp only [spliceMatrixWord, htake, hdrop, List.flatten_append, List.flatten_cons,
+    List.append_assoc]
 
 private theorem update_comp_castLE_of_eq {c2 m_pre : ℕ} {α : Type*}
     (rows : Fin c2 → α) (idx : Fin c2) (query : α)
@@ -1536,34 +1514,27 @@ private theorem fiber_step_diff_le {k imgLen_k : ℕ}
       (spliceMatrixWord_eq_ofFn_update rows idx query).symm,
       update_comp_castLE_of_eq rows idx query hlen rfl]
     rfl
-  have hp_real : fiberStepDist f x₀ evaluate pol n d γ_core r_val j pad h1 z_tail coins
-        hidx_lt true =
-      (PMF.uniformOfFintype (Fin c2 → BitString k)).bind fun rows =>
-        (PMF.uniformOfFintype {x : BitString k // f x = f x₀}).bind fun x =>
-          (PMF.uniformOfFintype (BitString k)).map fun query =>
-            evalBit rows x.val query (x.val ⬝ᵥ query) := by
-    dsimp only [fiberStepDist]; rw [PMF.bind_uniformOfFintype_update idx]
-    pmf_swap with rows x query
-    simp only [ite_true, hupd]
-    exact congrArg (fun v => PMF.pure (evalBit rows x.val query (x.val ⬝ᵥ v)))
-      (Function.update_self idx query rows)
-  have hp_rand : fiberStepDist f x₀ evaluate pol n d γ_core r_val j pad h1 z_tail coins
-        hidx_lt false =
+  have hdist (real : Bool) : fiberStepDist f x₀ evaluate pol n d γ_core r_val j pad h1 z_tail coins
+        hidx_lt real =
       (PMF.uniformOfFintype (Fin c2 → BitString k)).bind fun rows =>
         (PMF.uniformOfFintype {x : BitString k // f x = f x₀}).bind fun x =>
           (PMF.uniformOfFintype (BitString k)).bind fun query =>
-            (PMF.uniformOfFintype Bool).map (evalBit rows x.val query) := by
-    dsimp only [fiberStepDist]; rw [PMF.bind_uniformOfFintype_update idx]
+            if real then PMF.pure (evalBit rows x.val query (x.val ⬝ᵥ query))
+            else (PMF.uniformOfFintype Bool).map (evalBit rows x.val query) := by
+    dsimp only [fiberStepDist]
+    rw [PMF.bind_uniformOfFintype_update idx]
     pmf_swap with rows x query
-    simp only [Bool.false_eq_true, ite_false, hupd]
+    simp only [hupd, show Function.update rows idx query ⟨l2Val d k r_val + j, hidx_lt⟩ = query from
+      Function.update_self idx query rows]
   have hpred_eq (r_bit : Bool) (rows : Fin c2 → BitString k) (x : BitString k) :
       (fun query => if evalBit rows x query r_bit then r_bit else !r_bit) =
       stepPredictor evaluate n k imgLen_k d γ_core r_val j pad h1 [r_bit] [pol]
         z_tail coins (f x₀) rows (LinearHash.hash (rows ∘ Fin.castLE hlen) x) :=
     funext fun query => by
       simp only [stepPredictor, wordStepPredictor, evalBit, cond_xor_eq, List.headD_cons]
-  rw [hp_real, hp_rand, PMF.bind_apply_toReal, PMF.bind_apply_toReal, ← Finset.sum_sub_distrib,
-    Finset.mul_sum]
+  rw [hdist true, hdist false]
+  simp only [ite_true, Bool.false_eq_true, ite_false]
+  rw [PMF.bind_apply_toReal, PMF.bind_apply_toReal, ← Finset.sum_sub_distrib, Finset.mul_sum]
   refine le_trans (le_of_eq ?_) (PMF.sum_le_affine (PMF.uniformOfFintype Bool) fun r_bit =>
     Pseudoentropy.matrix_fiber_correlation_le f (f x₀) hlen
       (stepPredictor evaluate n k imgLen_k d γ_core r_val j pad h1 [r_bit] [pol] z_tail coins
@@ -1573,13 +1544,20 @@ private theorem fiber_step_diff_le {k imgLen_k : ℕ}
   rw [PMF.bind_apply_toReal, PMF.bind_apply_toReal, ← mul_sub, ← Finset.sum_sub_distrib,
     mul_left_comm, Finset.mul_sum]
   refine congrArg (_ * ·) (Finset.sum_congr rfl fun x _ => ?_)
-  rw [← mul_sub, mul_left_comm, ← sum_bool_agreement_eq (evalBit rows x.val) x.val]
+  rw [← mul_sub, mul_left_comm,
+    show ((PMF.uniformOfFintype (BitString k)).bind fun query =>
+      PMF.pure (evalBit rows x.val query (x.val ⬝ᵥ query))) =
+      (PMF.uniformOfFintype (BitString k)).map (fun query =>
+        evalBit rows x.val query (x.val ⬝ᵥ query)) from rfl,
+    ← sum_bool_agreement_eq (evalBit rows x.val) x.val]
   simp_rw [hpred_eq _ rows x.val]
 
-private theorem ofFn_hash_castLE_succ {k c2 w : ℕ} (rows : Fin c2 → BitString k) (x : BitString k)
-    (hlen : w ≤ c2) (hidx_lt : w < c2) :
-    List.ofFn (LinearHash.hash (rows ∘ Fin.castLE (Nat.succ_le_of_lt hidx_lt)) x) =
-      List.ofFn (LinearHash.hash (rows ∘ Fin.castLE hlen) x) ++ [x ⬝ᵥ rows ⟨w, hidx_lt⟩] := by
+private theorem ofFn_hash_castLE_succ {k c2 a j : ℕ} (rows : Fin c2 → BitString k)
+    (x : BitString k) (hidx_lt : a + j < c2) :
+    List.ofFn (LinearHash.hash (rows ∘ Fin.castLE (Nat.succ_le_of_lt hidx_lt : a + (j + 1) ≤ c2))
+        x) =
+      List.ofFn (LinearHash.hash (rows ∘ Fin.castLE hidx_lt.le) x) ++
+        [x ⬝ᵥ rows ⟨a + j, hidx_lt⟩] := by
   rw [List.ofFn_succ', List.concat_eq_append]
   refine congrArg₂ (· ++ ·) rfl ?_
   simp only [LinearHash.hash, Function.comp_apply, dotProduct_comm]
@@ -1670,7 +1648,6 @@ private theorem fiberHybrid_step_le (g : List Bool → List Bool) (imgLen : ℕ 
     (evaluate : (ℕ × List Bool) → List Bool → Bool) (pol : Bool)
     (d γ_core γ c_eval d_eval deg r_val n_offset j : ℕ)
     (hj : j < mActual d γ k (coreSeedLen imgLen d γ_core k + n_offset))
-    (hlen : l2Val d k r_val + j ≤ h2Rows d γ_core k)
     (hidx_lt : l2Val d k r_val + j < h2Rows d γ_core k) :
     let n := coreSeedLen imgLen d γ_core k + n_offset
     let m := mActual d γ k n
@@ -1678,10 +1655,8 @@ private theorem fiberHybrid_step_le (g : List Bool → List Bool) (imgLen : ℕ 
     2 * ((fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen (j + 1)
           (Nat.succ_le_of_lt hidx_lt) true).toReal -
         (fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen j
-          hlen true).toReal) ≤
-      1 / (GoldreichLevin.precision deg k : ℝ) +
-      (if l2Val d k r_val = 0 then 0 else
-        2 * Real.sqrt ((2 : ℝ) ^ (l2Val d k r_val) / Nat.card {x : BitString k // f x = f x₀})) +
+          hidx_lt.le true).toReal) ≤
+      fiberErr deg k (l2Val d k r_val) (Nat.card {x : BitString k // f x = f x₀}) +
       2 ^ (j + 2) *
         (((ProbComp.eval (stepAuxInverter g imgLen evaluate d γ_core γ c_eval d_eval deg
           k r_val n_offset j (List.ofFn (f x₀)))).map
@@ -1701,15 +1676,12 @@ private theorem fiberHybrid_step_le (g : List Bool → List Bool) (imgLen : ℕ 
     simp only [pmf_norm, fiberHybridAcceptDist, Aux, stepD, fiberStepDist, stepWordEval,
       ↓reduceIte, ← PMF.uniformOfFintype_prod, BitString.uniformList]
     pmf_swap with pad h1 z_tail coins rows x
+    have hhash := ofFn_hash_castLE_succ rows x.val hidx_lt
+    simp only [Function.comp_def] at hhash
+    erw [hhash]
     simp only [List.append_assoc]
-    exact congrArg (fun s => PMF.pure (evaluate (n, List.ofFn pad ++ (List.ofFn h1 ++
-      (LinearHash.wordHash (l1Val d k r_val) (List.ofFn h1) (List.ofFn (f x₀)) ++
-        (List.ofFn ((blocksEquiv (m := h2Rows d γ_core k) (k := k)).symm rows) ++ s))))
-      (List.ofFn coins) ^^ pol))
-      ((congrArg (· ++ List.ofFn z_tail)
-        (ofFn_hash_castLE_succ rows x.val hlen hidx_lt)).trans (List.append_assoc _ _ _))
   have hcurr_eq :
-      fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen j hlen =
+      fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen j hidx_lt.le =
       (PMF.uniformOfFintype Aux).bind (stepD false) := by
     have hm_sub : m - j = (m - (j + 1)) + 1 := by dsimp [m, n]; omega
     unfold fiberHybridAcceptDist
@@ -1719,34 +1691,27 @@ private theorem fiberHybrid_step_le (g : List Bool → List Bool) (imgLen : ℕ 
     pmf_swap with pad h1 z_tail coins rows x b
     simp only [List.append_assoc, List.singleton_append]
   rw [hsucc_eq, hcurr_eq]
-  let C : ℝ := fiberErr deg k (l2Val d k r_val) (Nat.card {x : BitString k // f x = f x₀})
   refine (two_mul_bind_sub_toReal_le (PMF.uniformOfFintype Aux) (stepD true) (stepD false)
-    C ((2 : ℝ) ^ (j + 2))
+    (fiberErr deg k (l2Val d k r_val) (Nat.card {x : BitString k // f x = f x₀}))
+    ((2 : ℝ) ^ (j + 2))
     (fun a => ∑ r_bit : Bool, (PMF.uniformOfFintype Bool r_bit).toReal *
       ∑ p : Bool, (PMF.uniformOfFintype Bool p).toReal * (invHit a r_bit p true).toReal)
     fun a _ => ?_).trans_eq ?_
-  · have hfib := fiber_step_diff_le f x₀ evaluate pol n d γ_core r_val j deg
-      (List.ofFn a.1) (List.ofFn a.2.1) (List.ofFn a.2.2.1) (List.ofFn a.2.2.2) hidx_lt
-    have hsum_le :
-        (∑ r_bit : Bool, (PMF.uniformOfFintype Bool r_bit).toReal *
-          (invHit a r_bit pol true).toReal) ≤
-        2 * ∑ r_bit : Bool, (PMF.uniformOfFintype Bool r_bit).toReal *
-          ∑ p : Bool, (PMF.uniformOfFintype Bool p).toReal * (invHit a r_bit p true).toReal := by
-      rw [Finset.mul_sum]
-      refine Finset.sum_le_sum fun r_bit _ => ?_
-      have hbool := le_two_mul_sum_uniformOfFintype_bool
-        (fun p => (invHit a r_bit p true).toReal) (fun _ => ENNReal.toReal_nonneg) pol
-      have := mul_le_mul_of_nonneg_left hbool
-        (ENNReal.toReal_nonneg : 0 ≤ (PMF.uniformOfFintype Bool r_bit).toReal)
-      linarith
-    have hmul := mul_le_mul_of_nonneg_left hsum_le (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (j + 1))
-    have hpow : (2 : ℝ) ^ (j + 2) = (2 : ℝ) ^ (j + 1) * 2 := by ring
-    rw [← mul_assoc, ← hpow] at hmul
-    dsimp only [stepD, C, invHit] at hfib hmul ⊢
-    linarith
+  · refine (fiber_step_diff_le f x₀ evaluate pol n d γ_core r_val j deg
+      (List.ofFn a.1) (List.ofFn a.2.1) (List.ofFn a.2.2.1) (List.ofFn a.2.2.2) hidx_lt).trans ?_
+    refine add_le_add le_rfl ?_
+    rw [show (2 : ℝ) ^ (j + 2) = (2 : ℝ) ^ (j + 1) * 2 by ring, mul_assoc]
+    refine mul_le_mul_of_nonneg_left ?_ (by positivity)
+    rw [Finset.mul_sum]
+    refine Finset.sum_le_sum fun r_bit _ => ?_
+    rw [mul_left_comm]
+    exact mul_le_mul_of_nonneg_left
+      (le_two_mul_sum_uniformOfFintype_bool (fun p => (invHit a r_bit p true).toReal)
+        (fun _ => ENNReal.toReal_nonneg) pol)
+      ENNReal.toReal_nonneg
   · rw [eval_stepAuxInverter_map_eq g imgLen f hf x₀ evaluate d γ_core γ c_eval d_eval deg
       r_val n_offset j]
-    simp only [C, fiberErr, invHit, PMF.bind_apply_toReal]
+    simp only [invHit, PMF.bind_apply_toReal]
     rfl
 
 private theorem sum_le_mul_sampleDyadicIndex {α : Type} (bound : ℕ) (s : Finset ℕ)
@@ -1800,9 +1765,7 @@ private theorem fiberHybrid_total_le (g : List Bool → List Bool) (imgLen : ℕ
           hm_le true).toReal -
         (fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen 0
           (by omega) true).toReal) ≤
-      (m : ℝ) * (1 / (GoldreichLevin.precision deg k : ℝ) +
-        (if l2Val d k r_val = 0 then 0 else
-          2 * Real.sqrt ((2 : ℝ) ^ (l2Val d k r_val) / Nat.card {x : BitString k // f x = f x₀}))) +
+      (m : ℝ) * fiberErr deg k (l2Val d k r_val) (Nat.card {x : BitString k // f x = f x₀}) +
       (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) *
         (dyadicSize (coreSeedLen imgLen d γ_core (k + 1)) : ℝ) *
         (dyadicSize (k + 1) : ℝ) *
@@ -1814,32 +1777,24 @@ private theorem fiberHybrid_total_le (g : List Bool → List Bool) (imgLen : ℕ
     if hj : l2Val d k r_val + j ≤ h2Rows d γ_core k then
       (fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r_val n_offset m coinLen j hj true).toReal
     else 0
-  let C : ℝ := 1 / (GoldreichLevin.precision deg k : ℝ) +
-    (if l2Val d k r_val = 0 then 0 else
-      2 * Real.sqrt ((2 : ℝ) ^ (l2Val d k r_val) / Nat.card {x : BitString k // f x = f x₀}))
+  let C : ℝ := fiberErr deg k (l2Val d k r_val) (Nat.card {x : BitString k // f x = f x₀})
   let stepInv (j : ℕ) : ℝ :=
     (((ProbComp.eval (stepAuxInverter g imgLen evaluate d γ_core γ c_eval d_eval deg
       k r_val n_offset j (List.ofFn (f x₀)))).map
         (fun w => decide (g w = List.ofFn (f x₀)))) true).toReal
   have hsum_step : 2 * (F m - F 0) ≤
       (m : ℝ) * C + (2 : ℝ) ^ (m + 1) * ∑ j ∈ Finset.range m, stepInv j := by
-    have hm_sum : (m : ℝ) * C + (2 : ℝ) ^ (m + 1) * ∑ j ∈ Finset.range m, stepInv j =
-        ∑ j ∈ Finset.range m, (C + (2 : ℝ) ^ (m + 1) * stepInv j) := by
-      rw [Finset.sum_add_distrib, Finset.sum_const, Finset.card_range, nsmul_eq_mul,
-        ← Finset.mul_sum]
-    rw [← Finset.sum_range_sub, Finset.mul_sum, hm_sum]
+    rw [← Finset.sum_range_sub, Finset.mul_sum, Finset.mul_sum,
+      show (m : ℝ) * C = ∑ _j ∈ Finset.range m, C by simp, ← Finset.sum_add_distrib]
     refine Finset.sum_le_sum fun j hj => ?_
     have hj_lt : j < m := Finset.mem_range.mp hj
-    have hj_lt' : j < mActual d γ k (coreSeedLen imgLen d γ_core k + n_offset) := hj_lt
-    have hidx_lt : l2Val d k r_val + j < h2Rows d γ_core k := by omega
+    have hidx_lt : l2Val d k r_val + j < h2Rows d γ_core k := by dsimp only [m, n] at hj_lt; omega
     rw [show F (j + 1) = _ from dite_eq_left (Nat.succ_le_of_lt hidx_lt),
       show F j = _ from dite_eq_left hidx_lt.le]
-    have h1 := fiberHybrid_step_le g imgLen f hf x₀ evaluate pol d γ_core γ c_eval d_eval deg
-      r_val n_offset j hj_lt' hidx_lt.le hidx_lt
-    have hmul : (2 : ℝ) ^ (j + 2) * stepInv j ≤ (2 : ℝ) ^ (m + 1) * stepInv j :=
-      mul_le_mul_of_nonneg_right
-        (pow_le_pow_right₀ (by norm_num) (by dsimp [m] at hj_lt; omega)) ENNReal.toReal_nonneg
-    dsimp only [C, stepInv] at h1 ⊢; linarith
+    refine (fiberHybrid_step_le g imgLen f hf x₀ evaluate pol d γ_core γ c_eval d_eval deg
+      r_val n_offset j hj_lt hidx_lt).trans (add_le_add le_rfl ?_)
+    exact mul_le_mul_of_nonneg_right
+      (pow_le_pow_right₀ (by norm_num) (by dsimp [m] at hj_lt; omega)) ENNReal.toReal_nonneg
   let E (w : List Bool) := decide (g w = List.ofFn (f x₀))
   let runOff r_v n_off := do
     let j ← ProbComp.sampleDyadicIndex (mActual d γ k (coreSeedLen imgLen d γ_core k + n_off))
@@ -1857,9 +1812,9 @@ private theorem fiberHybrid_total_le (g : List Bool → List Bool) (imgLen : ℕ
       (by positivity)
   rw [show F m = _ from dite_eq_left hm_le,
     show F 0 = _ from dite_eq_left (by omega)] at hsum_step
-  have hmul_inv := mul_le_mul_of_nonneg_left hdyadic (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (m + 1))
-  dsimp only [C, stepInv, condInverter, E, runOff] at hsum_step hmul_inv ⊢
-  linarith
+  refine hsum_step.trans (add_le_add le_rfl ?_)
+  simpa only [mul_assoc, condInverter, E, runOff, stepInv] using
+    mul_le_mul_of_nonneg_left hdyadic (by positivity : (0 : ℝ) ≤ (2 : ℝ) ^ (m + 1))
 
 private theorem inversionGame_succProbability_eq (g : List Bool → List Bool) {k imgLen_k : ℕ}
     (f : BitString k → BitString imgLen_k)
@@ -1919,31 +1874,21 @@ private theorem bucketHybrid_total_le (g : List Bool → List Bool) (imgLen : �
     (fun x₀ => fiberHybridAcceptDist f x₀ evaluate pol n d γ_core r.val n_offset m coinLen 0
       (by omega))
     ((m : ℝ) * (1 / (GoldreichLevin.precision deg k : ℝ) +
-      2 * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k)))) W invX fun x₀ ha => by
-    have hx₀ : x₀ ∈ regularityBucket f r := by
-      by_contra hnot
-      exact ha (by simp only [side, PMF.uniformOfFinset_apply, hnot, ↓reduceIte])
-    have htot := fiberHybrid_total_le g imgLen f hf x₀ evaluate pol d γ_core γ c_eval d_eval deg
-      r.val n_offset r.isLt.le hn_off_le hm_le
-    have hfib_err :
-        (if l2Val d k r.val = 0 then 0 else
-          2 * Real.sqrt ((2 : ℝ) ^ (l2Val d k r.val) /
-            Nat.card {x : BitString k // f x = f x₀})) ≤
-        2 * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k)) :=
-      sqrt_l2Val_fiber_le (by norm_num) hgap
-        (by exact_mod_cast (card_fiber_of_mem_regularityBucket f r hx₀).1)
-    have hm_err := mul_le_mul_of_nonneg_left
-      (add_le_add_left hfib_err (1 / (GoldreichLevin.precision deg k : ℝ)))
-      (Nat.cast_nonneg (α := ℝ) m)
-    dsimp only [W, invX, m, n, coinLen] at htot hm_err ⊢
-    linarith).trans ?_
-  have hbucket_le := sum_uniformOfFinset_le_mul_uniformOfFintype (regularityBucket f r) hS hdense
-    invX (fun _ => ENNReal.toReal_nonneg)
-  rw [← inversionGame_succProbability_eq g f hf
-    (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg)] at hbucket_le
-  have hmul_W := mul_le_mul_of_nonneg_left hbucket_le (by positivity : 0 ≤ W)
-  dsimp only [W, side] at hmul_W ⊢
-  linarith
+      2 * Real.sqrt (1 / (2 : ℝ) ^ (d * Nat.log 2 k)))) W invX fun x₀ ha => ?_).trans ?_
+  · have hx₀ : x₀ ∈ regularityBucket f r :=
+      (PMF.mem_support_uniformOfFinset_iff hS x₀).mp ha
+    refine (fiberHybrid_total_le g imgLen f hf x₀ evaluate pol d γ_core γ c_eval d_eval deg
+      r.val n_offset r.isLt.le hn_off_le hm_le).trans (add_le_add ?_ le_rfl)
+    exact mul_le_mul_of_nonneg_left
+      (add_le_add le_rfl (sqrt_l2Val_fiber_le (by norm_num) hgap
+        (by exact_mod_cast (card_fiber_of_mem_regularityBucket f r hx₀).1)))
+      (Nat.cast_nonneg _)
+  · refine add_le_add le_rfl ?_
+    have hbucket_le := sum_uniformOfFinset_le_mul_uniformOfFintype (regularityBucket f r) hS hdense
+      invX (fun _ => ENNReal.toReal_nonneg)
+    rw [← inversionGame_succProbability_eq g f hf
+      (condInverter g imgLen evaluate d γ_core γ c_eval d_eval deg)] at hbucket_le
+    simpa only [W, mul_assoc] using mul_le_mul_of_nonneg_left hbucket_le (by positivity : 0 ≤ W)
 
 private theorem bind_fiberHybridAcceptDist_eq {k imgLen_k : ℕ}
     (f : BitString k → BitString imgLen_k) (r : Fin (k + 1))
@@ -2094,9 +2039,9 @@ private theorem dist_bool_le_of_xor_sub_le (P₁ P₂ : PMF Bool) (B : ℝ)
   rw [dist_bool, abs_sub_le_iff]
   exact ⟨hfalse, by linarith⟩
 
-private theorem length_encPair_le_condCoinBudget (c_eval d_eval γ n : ℕ) {w : List Bool}
+private theorem length_encProd_le_condCoinBudget (c_eval d_eval γ n : ℕ) {w : List Bool}
     (hw : w.length = n + γ * Nat.log 2 n) :
-    c_eval * ((encPair encUnary encBits (n, w)).length + 1) ^ d_eval ≤
+    c_eval * ((encProd encUnary encBits (n, w)).length + 1) ^ d_eval ≤
       condCoinBudget c_eval d_eval γ n := by
   unfold condCoinBudget
   apply Nat.mul_le_mul_left
@@ -2114,7 +2059,7 @@ private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLe
     (evaluate : (ℕ × List Bool) → List Bool → Bool)
     (adversary : Distinguisher)
     (hlaw : ∀ (a : ℕ × List Bool) length,
-      c_eval * ((encPair encUnary encBits a).length + 1) ^ d_eval ≤ length →
+      c_eval * ((encProd encUnary encBits a).length + 1) ^ d_eval ≤ length →
       ProbComp.eval (adversary a.1 a.2) = (BitString.uniformList length).map (evaluate a))
     {n k : ℕ}
     (hk : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
@@ -2151,25 +2096,28 @@ private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLe
   let hS_reg : (regularityBucket f (r k)).Nonempty := hS_eq ▸ hS k
   let n_offset := n - coreSeedLen imgLen d γ_core k
   let coinLen := condCoinBudget c_eval d_eval γ n
-  let P₁ : PMF Bool :=
-    ((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).bind fun seed =>
-        (BitString.uniformList coinLen).map (evaluate (n, fullGen g imgLen d γ_core γ seed))
-  let P₂ : PMF Bool :=
-    (BitString.uniformList (n + γ * Nat.log 2 n)).bind fun y =>
-      (BitString.uniformList coinLen).map (evaluate (n, y))
+  let evalWith (P : PMF (List Bool)) : PMF Bool :=
+    P.bind fun y => (BitString.uniformList coinLen).map (evaluate (n, y))
+  have heval_eq {α : Type} (μ : PMF α) (g_map : α → List Bool)
+      (hg_len : ∀ a, (g_map a).length = n + γ * Nat.log 2 n) :
+      ((μ.map g_map).bind fun y => ProbComp.eval (adversary n y)) = evalWith (μ.map g_map) := by
+    simp only [evalWith, PMF.bind_map, Function.comp_def]
+    exact congrArg _ (funext fun a => hlaw _ coinLen
+      (length_encProd_le_condCoinBudget c_eval d_eval γ n (hg_len a)))
+  let P₁ := evalWith (((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
+      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
+      (fullGen g imgLen d γ_core γ))
+  let P₂ := evalWith (BitString.uniformList (n + γ * Nat.log 2 n))
   have hreal : ((((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-        (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
-          (fullGen g imgLen d γ_core γ)).bind fun y => ProbComp.eval (adversary n y)) = P₁ := by
-    simp only [P₁, PMF.bind_map, Function.comp_def]
-    exact congrArg _ (funext fun x => hlaw _ coinLen
-      (length_encPair_le_condCoinBudget c_eval d_eval γ n
-        ((length_fullGen _ _ _ _ _ _).trans (by rw [List.length_ofFn]))))
+      (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
+      (fullGen g imgLen d γ_core γ)).bind fun y => ProbComp.eval (adversary n y)) = P₁ := by
+    simpa only [P₁, PMF.map_comp] using heval_eq _
+      (fullGen g imgLen d γ_core γ ∘ (List.ofFn : BitString n → List Bool))
+      fun x => (length_fullGen ..).trans (by rw [List.length_ofFn])
   have hideal : ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-        fun y => ProbComp.eval (adversary n y)) = P₂ := by
-    simp only [P₂, BitString.uniformList, PMF.bind_map, Function.comp_def]
-    exact congrArg _ (funext fun y => hlaw _ coinLen
-      (length_encPair_le_condCoinBudget c_eval d_eval γ n List.length_ofFn))
+      fun y => ProbComp.eval (adversary n y)) = P₂ :=
+    heval_eq (PMF.uniformOfFintype (BitString (n + γ * Nat.log 2 n))) List.ofFn
+      fun _ => List.length_ofFn
   rw [hreal, hideal, Game.advantage_eq_nndist, coe_nndist]
   refine dist_bool_le_of_xor_sub_le P₁ P₂ _ fun pol => ?_
   have hP₁ : P₁.map (· ^^ pol) =
@@ -2178,31 +2126,25 @@ private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLe
           coinLen m hm_le := by
     rw [bind_fiberHybridAcceptDist_top_eq g imgLen d γ_core γ S hS r evaluate pol
       rfl hfits hk_2d hf hS_eq hm_le]
-    simp only [P₁, pmf_norm]
+    simp only [P₁, evalWith, pmf_norm]
   have hL : n_offset + k * imgLen k + l1Val d k (r k).val + h2Rows d γ_core k * k +
       l2Val d k (r k).val + m = n + γ * Nat.log 2 n := by
-    have h1 := lhlPrefixLen_split imgLen d γ_core (r k).val hfits hk_2d
-    have hcs : coreSeedLen imgLen d γ_core k =
-        (Nat.log 2 k + 1) + k + k * imgLen k + h2Rows d γ_core k * k := rfl
-    have h3 := lhlPrefixLen_add_mActual (γ := γ) (d := d) (k := k) (n := n) (by omega)
-    dsimp only [m, n_offset] at h1 h3 ⊢; omega
+    rw [lhlPrefixLen_split imgLen d γ_core (r k).val hfits hk_2d,
+      lhlPrefixLen_add_mActual (by unfold coreSeedLen regWidth at hfits; omega)]
   have hP₂ : P₂.map (· ^^ pol) =
       (unifCoreDist k (imgLen k) (l1Val d k (r k).val) (l2Val d k (r k).val)
         (h2Rows d γ_core k)).bind (evalCore evaluate pol n n_offset m coinLen) := by
     rw [unifCoreDist_bind_evalCore_eq _ _ _ _ _ _ _ _ _ _ _ _ hL]
-    simp only [P₂, pmf_norm]
-  have hlen0 : l2Val d k (r k).val + 0 ≤ h2Rows d γ_core k :=
-    (Nat.add_zero _).le.trans (l2Val_le_h2Rows d γ_core k (r k).val)
+    simp only [P₂, evalWith, pmf_norm]
   let P₀ : PMF Bool :=
     (PMF.uniformOfFinset (regularityBucket f (r k)) hS_reg).bind fun x₀ =>
-      fiberHybridAcceptDist f x₀ evaluate pol n d γ_core (r k).val n_offset m coinLen 0 hlen0
+      fiberHybridAcceptDist f x₀ evaluate pol n d γ_core (r k).val n_offset m coinLen 0
+        (l2Val_le_h2Rows d γ_core k (r k).val)
   have hdist_core : (P₀ true).toReal - ((P₂.map (· ^^ pol)) true).toReal ≤
       Real.sqrt (2 * (k + 1 : ℝ) / (2 : ℝ) ^ (d * Nat.log 2 k)) := by
     refine ((le_abs_self _).trans_eq (dist_bool P₀ _).symm).trans ?_
-    rw [show P₀ = (coreLHLDist f (r k) hS_reg (l1Val_le d k (r k).val)
-        (l2Val_le_h2Rows d γ_core k (r k).val)).bind (evalCore evaluate pol n n_offset m coinLen)
-      from bind_fiberHybridAcceptDist_zero_eq f (r k) hS_reg evaluate pol n d γ_core n_offset m
-        coinLen hlen0, hP₂]
+    dsimp only [P₀]
+    rw [bind_fiberHybridAcceptDist_zero_eq, hP₂]
     exact (PMF.dist_bind_le _ _ _).trans
       (dist_coreLHLDist_unifCoreDist_le_of_gap f (r k) hS_reg hdense hgap)
   have hbucket := bucketHybrid_total_le g imgLen f hf (r k) hS_reg hdense evaluate pol
@@ -2292,7 +2234,7 @@ private theorem gl_err_le {E δ k n m : ℕ} (hk : 8 ≤ k) (hn_pos : 1 ≤ n) (
 
 private theorem inv_term_le {E δ d γ_core k n m cs_succ : ℕ} {succProb : ℝ}
     (hk : 2 * d + γ_core + 8 ≤ k) (hn_pos : 1 ≤ n) (hn : n ≤ k ^ E)
-    (hcs : cs_succ ≤ k ^ E) (hm : m ≤ mMax d γ_core k) (hsucc_nonneg : 0 ≤ succProb)
+    (hcs : cs_succ ≤ k ^ E) (hm : m ≤ mMax d γ_core k)
     (hsucc : succProb ≤
       1 / ((k + 1 : ℝ) ^ ((2 * d + γ_core + 2) + 3 + (E + 1) + 2 + 2 + E * δ))) :
     (1 / 2) * (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) *
@@ -2312,21 +2254,19 @@ private theorem inv_term_le {E δ d γ_core k n m cs_succ : ℕ} {succProb : ℝ
     _ ≤ k * k ^ (2 * d + γ_core + 1) :=
       Nat.mul_le_mul (by omega) (two_pow_mul_log_le_pow _ (by omega))
     _ = k ^ (2 * d + γ_core + 2) := (pow_succ' k _).symm
-  have h2 : dyadicSize m ≤ k ^ 3 := by
-    have := Nat.mul_le_mul_left (2 * d + γ_core + 1) (Nat.log_le_self 2 k)
-    calc dyadicSize m ≤ 2 * (m + 1) := dyadicSize_le m
-      _ ≤ 2 * ((2 * d + γ_core + 1) * k + 2) := by omega
-      _ ≤ 4 * (k * k) := by nlinarith
-      _ ≤ k * k ^ 2 := by
-          rw [sq]
-          exact Nat.mul_le_mul_right _ (by omega)
-      _ = k ^ 3 := (pow_succ' k 2).symm
-  have h3 : dyadicSize cs_succ ≤ k ^ (E + 1) := by
-    have : 1 ≤ k ^ E := Nat.one_le_pow E k (by omega)
-    calc dyadicSize cs_succ ≤ 2 * (cs_succ + 1) := dyadicSize_le cs_succ
-      _ ≤ 4 * k ^ E := by omega
-      _ ≤ k * k ^ E := Nat.mul_le_mul_right _ (by omega)
-      _ = k ^ (E + 1) := (pow_succ' k E).symm
+  have h2 : dyadicSize m ≤ k ^ 3 := calc
+    dyadicSize m ≤ 2 * (m + 1) := dyadicSize_le m
+    _ ≤ 2 * ((2 * d + γ_core + 2) * k) := by
+        have := Nat.mul_le_mul_left (2 * d + γ_core + 1) (Nat.log_le_self 2 k)
+        have : (2 * d + γ_core + 2) * k = (2 * d + γ_core + 1) * k + k := by ring
+        omega
+    _ ≤ k * (k * k) := by gcongr <;> omega
+    _ = k ^ 3 := by ring
+  have h3 : dyadicSize cs_succ ≤ k ^ (E + 1) := calc
+    dyadicSize cs_succ ≤ 2 * (cs_succ + 1) := dyadicSize_le cs_succ
+    _ ≤ 4 * k ^ E := by have := Nat.one_le_pow E k (by omega); omega
+    _ ≤ k * k ^ E := Nat.mul_le_mul_right _ (by omega)
+    _ = k ^ (E + 1) := (pow_succ' k E).symm
   have h4 : dyadicSize (k + 1) ≤ k ^ 2 := (dyadicSize_le _).trans (by omega)
   let P_nat := 2 ^ (m + 1) * dyadicSize m * dyadicSize cs_succ * dyadicSize (k + 1) * (k + 1)
   have hprod_nat : P_nat * (4 * n ^ δ) ≤ (k + 1) ^ D_inv := calc
@@ -2340,9 +2280,10 @@ private theorem inv_term_le {E δ d γ_core k n m cs_succ : ℕ} {succProb : ℝ
   calc (1 / 2) * (2 : ℝ) ^ (m + 1) * (dyadicSize m : ℝ) * (dyadicSize cs_succ : ℝ) *
         (dyadicSize (k + 1) : ℝ) * (k + 1 : ℝ) * succProb
       = (1 / 2) * (P_nat : ℝ) * succProb := by dsimp [P_nat]; push_cast; ring
-    _ ≤ (P_nat : ℝ) * (1 / (k + 1 : ℝ) ^ D_inv) :=
-        (mul_le_mul_of_nonneg_right (by linarith) hsucc_nonneg).trans
-          (mul_le_mul_of_nonneg_left hsucc (Nat.cast_nonneg _))
+    _ ≤ (1 / 2) * (P_nat : ℝ) * (1 / (k + 1 : ℝ) ^ D_inv) :=
+        mul_le_mul_of_nonneg_left hsucc (by positivity)
+    _ ≤ (P_nat : ℝ) * (1 / (k + 1 : ℝ) ^ D_inv) := by
+        rw [mul_assoc]; exact mul_le_of_le_one_left (by positivity) (by norm_num)
     _ ≤ 1 / (4 * (n : ℝ) ^ δ) := by
         rw [mul_one_div, div_le_div_iff₀ (by positivity) (by positivity), one_mul]
         exact_mod_cast hprod_nat
@@ -2375,7 +2316,7 @@ private theorem fullGen_condSeedSet_advantage_le
     (hdense : ∀ k, 2 ^ k ≤ (k + 1) * (S k).card)
     (evaluate : (ℕ × List Bool) → List Bool → Bool) (adversary : Distinguisher)
     (hlaw : ∀ (a : ℕ × List Bool) length,
-      c_eval * ((encPair encUnary encBits a).length + 1) ^ d_eval ≤ length →
+      c_eval * ((encProd encUnary encBits a).length + 1) ^ d_eval ≤ length →
       ProbComp.eval (adversary a.1 a.2) = (BitString.uniformList length).map (evaluate a))
     {n k : ℕ} (hk_eq : k = GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n)
     (hn0 : coreSeedLen imgLen d γ_core 0 ≤ n)
@@ -2388,11 +2329,11 @@ private theorem fullGen_condSeedSet_advantage_le
         (E * (δ + 2) + 2)) k)) : ℝ) ≤
       1 / ((k + 1 : ℝ) ^ ((2 * d + γ_core + 2) + 3 + (E + 1) + 2 + 2 + E * δ))) :
     (Game.advantage
-      ((((PMF.uniformOfFinset (condSeedSet imgLen d γ_core S r n)
-        (condSeedSet_nonempty imgLen d γ_core S hS r n)).map List.ofFn).map
-          (fullGen g imgLen d γ_core γ)).bind fun y => ProbComp.eval (adversary n y))
-      ((BitString.uniformList (n + γ * Nat.log 2 n)).bind
-        fun y => ProbComp.eval (adversary n y)) : ℝ) ≤ 1 / (n : ℝ) ^ δ := by
+      (condEPPRGRealGame (fullGen g imgLen d γ_core γ) (condSeedSet imgLen d γ_core S r)
+        (condSeedSet_nonempty imgLen d γ_core S hS r) adversary n)
+      (condEPPRGIdealGame γ adversary n) : ℝ) ≤ 1 / (n : ℝ) ^ δ := by
+  simp only [condEPPRGRealGame, condEPPRGIdealGame, distinguishingGame_eq_bind,
+    PMF.monad_bind_eq_bind]
   subst hk_eq
   set k := GeneratorReindex.parameter (coreSeedLen imgLen d γ_core) n
   obtain ⟨hfits, hlt_next, hn_le_pow, hk_lt_n, hn_pos⟩ :=
@@ -2431,7 +2372,7 @@ private theorem fullGen_condSeedSet_advantage_le
     have hm_r : (mActual d γ k n : ℝ) ≤ (n : ℝ) ^ 2 := by exact_mod_cast hm_le_n2
     refine (mul_le_mul hm_r hs (by positivity) (by positivity)).trans_eq ?_
     rw [pow_add (n : ℝ) δ 2]; field_simp
-  have hterm4 := inv_term_le (by omega) hn_pos hn_le_pow hcs_pow hm_le_mMax (by positivity) hinv_le
+  have hterm4 := inv_term_le (by omega) hn_pos hn_le_pow hcs_pow hm_le_mMax hinv_le
   dsimp only [k] at hdist hterm1 hterm2 hterm3 hterm4
   linarith only [hdist, hterm1, hterm2, hterm3, hterm4,
     show 4 * (1 / (4 * (n : ℝ) ^ δ)) = 1 / (n : ℝ) ^ δ by ring]
@@ -2479,14 +2420,11 @@ private theorem fullGen_condSeedSet_entropy_ge
               n ^ (δ + 2) ≤ 4 * n ^ (δ + 2))
   have hent := entropy_fullGen_condSeedSet_ge g imgLen d γ_core γ S hS r rfl hfits hk_2d
     (fun x => by simp only [himgLen, List.length_ofFn]) (hS_eq k) hdist_core
-  have hlog_kn_r : (Nat.log 2 k : ℝ) ≤ (Nat.log 2 n : ℝ) := by
-    exact_mod_cast Nat.log_mono_right hk_lt_n.le
+  have hlog_kn := Nat.log_mono_right (b := 2) hk_lt_n.le
   refine le_trans ?_ hent
   unfold lhlPrefixLen
   rw [Nat.cast_sub (by omega : 2 * (d * Nat.log 2 k) + Nat.log 2 k + 1 ≤ n)]
-  push_cast
-  linarith [mul_le_mul_of_nonneg_left hlog_kn_r (Nat.cast_nonneg (α := ℝ) d),
-    (by exact_mod_cast hlog_n1 : (1 : ℝ) ≤ Nat.log 2 n)]
+  cast_linarith [hlog_kn, Nat.mul_le_mul_left d hlog_kn, hlog_n1]
 
 /-- **[Liu and Pass, Theorem 5.5, §5.3, p. 15 of arXiv:2009.11514v1][LiuPass2020]: Every one-way
 function yields a conditional entropy-preserving pseudorandom generator.**

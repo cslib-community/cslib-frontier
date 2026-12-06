@@ -102,7 +102,7 @@ theorem exists_expTimePolySpace_decodeOutput {gs : α → List GateCode} {X seed
     (unary_to_binary.comp hd) hr cm hd.polyBounded hm
   have hpost : ComputableInPolyTime (fun p : α × List Bool =>
       restorePositions (GateCode.targets (gs p.1)) (X p.1) p.2)
-      (encPair enc encBits) encBits :=
+      (encProd enc encBits) encBits :=
     poly_restorePositions (hS.comp (fst _ _)) (hX.comp (fst _ _)) (snd _ _)
   have hid : ComputableInPolyTime (fun a : α => a) enc enc := of_eq fun _ => rfl
   let ci := NativeCertificate.ofPolyTime hid

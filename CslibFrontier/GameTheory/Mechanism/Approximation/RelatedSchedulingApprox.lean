@@ -536,8 +536,8 @@ private theorem speedBefore_le_speedPrefix_of_lt {s : Fin m → ℝ} (hs : ∀ i
       lt_of_le_of_lt (Finset.mem_filter.mp hl).2 h⟩)
     (fun l _ _ => (hs l).le)
 
-private theorem speedBefore_succ_eq {s : Fin m → ℝ} {i : ℕ} (hi : i + 1 < m) :
-    speedBefore s ⟨i + 1, hi⟩ = speedPrefix s ⟨i, by omega⟩ := by
+private theorem speedBefore_eq_speedPrefix_of_val_eq_succ {s : Fin m → ℝ} {i₀ i₁ : Fin m}
+    (h : i₁.val = i₀.val + 1) : speedBefore s i₁ = speedPrefix s i₀ := by
   refine Finset.sum_congr ?_ fun _ _ => rfl
   ext l
   simp only [Finset.mem_filter, Finset.mem_univ, true_and, Fin.lt_def, Fin.le_def]
@@ -930,6 +930,24 @@ theorem fracJobWork_nonneg [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ) (j
     0 ≤ fracJobWork p s j i :=
   intervalOverlap_nonneg _ _ _ _
 
+private theorem fracJobWork_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j) (s : Fin m → ℝ)
+    (j : Fin n) (i : Fin m) : fracJobWork p s j i ≤ p j := by
+  simp only [fracJobWork, intervalOverlap]
+  have h1 := jobPrefix_eq_jobBefore_add p j
+  have h2 := min_le_left (jobPrefix p j) (makespanLB p s * speedPrefix s i)
+  have h3 := le_max_left (jobBefore p j) (makespanLB p s * speedBefore s i)
+  exact max_le (hp j) (by linarith)
+
+/-- Positive work of sorted job `j` on sorted machine `i` means their intervals cross: the job
+starts before the machine's capacity ends and ends after it starts. -/
+private theorem lt_of_fracJobWork_pos [NeZero m] {p : Fin n → ℝ} {s : Fin m → ℝ} {j : Fin n}
+    {i : Fin m} (h : 0 < fracJobWork p s j i) :
+    jobBefore p j < makespanLB p s * speedPrefix s i ∧
+      makespanLB p s * speedBefore s i < jobPrefix p j := by
+  simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or, sub_pos,
+    max_lt_iff, lt_min_iff] at h
+  exact ⟨h.2.1, h.1.2⟩
+
 /-- Closed-form total fractional load of sorted machine `i` ([Lavi2007], Definition 12.4, p. 306):
 `min (T_LB * s i) (max 0 (P - T_LB * speedBefore s i))`. -/
 @[expose] noncomputable def fracLoadSorted [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
@@ -1027,10 +1045,7 @@ theorem job_div_speed_le_makespanLB_of_fracJobWork_pos [NeZero m] {p : Fin n →
   set T := makespanLB p s
   have hT : 0 ≤ T := makespanLB_nonneg hp hs
   obtain ⟨ij, hij_p, hij_pref⟩ := exists_jobLB_minimizer p s j
-  have hC_lt_B : T * speedBefore s i < jobPrefix p j := by
-    simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-      sub_pos] at hpos
-    exact (le_max_right _ _).trans_lt (hpos.trans_le (min_le_left _ _))
+  have hC_lt_B : T * speedBefore s i < jobPrefix p j := (lt_of_fracJobWork_pos hpos).2
   have hB_le : jobPrefix p j ≤ T * speedPrefix s ij :=
     (div_le_iff₀ (speedPrefix_pos hs ij)).mp hij_pref
   have hi_le : i ≤ ij := by
@@ -1052,14 +1067,8 @@ theorem fracJobWork_support_adjacent [NeZero m] {p : Fin n → ℝ} (hp : ∀ j,
   push Not at hgt
   set T := makespanLB p s
   have hT : 0 ≤ T := makespanLB_nonneg hp hs
-  have hA_lt_D1 : jobBefore p j < T * speedPrefix s i₁ := by
-    simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-      sub_pos] at h₁
-    exact (le_max_left _ _).trans_lt (h₁.trans_le (min_le_right _ _))
-  have hC2_lt_B : T * speedBefore s i₂ < jobPrefix p j := by
-    simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-      sub_pos] at h₂
-    exact (le_max_right _ _).trans_lt (h₂.trans_le (min_le_left _ _))
+  have hA_lt_D1 : jobBefore p j < T * speedPrefix s i₁ := (lt_of_fracJobWork_pos h₁).1
+  have hC2_lt_B : T * speedBefore s i₂ < jobPrefix p j := (lt_of_fracJobWork_pos h₂).2
   let iMid : Fin m := ⟨i₁.val + 1, by omega⟩
   have h1mid : i₁ < iMid := by simp [iMid, Fin.lt_def]
   have hmid2 : iMid < i₂ := by simp [iMid, Fin.lt_def]; omega
@@ -1440,59 +1449,42 @@ private theorem fracJobWork_eq_zero_of_ne_pair [NeZero m] {p : Fin n → ℝ} (h
   have hle_val : (firstFracMachine p s j).val ≤ i.val := hle
   omega
 
+private theorem firstFracRatio_of_pos [NeZero m] {p : Fin n → ℝ} (s : Fin m → ℝ) {j : Fin n}
+    (hpj : 0 < p j) :
+    firstFracRatio p s j = fracJobWork p s j (firstFracMachine p s j) / p j := by
+  simp only [firstFracRatio, hpj.ne', ↓reduceIte]
+
 private theorem firstFracRatio_mem_Ioc [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0 ≤ p j)
     {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) {j : Fin n} (hpj : 0 < p j) :
     0 < firstFracRatio p s j ∧ firstFracRatio p s j ≤ 1 := by
-  obtain ⟨hpos, _⟩ := firstFracMachine_spec hp hs hpj
-  simp only [firstFracRatio, hpj.ne', ↓reduceIte]
-  refine ⟨div_pos hpos hpj, (div_le_one hpj).mpr ?_⟩
-  calc fracJobWork p s j (firstFracMachine p s j)
-    _ ≤ ∑ i : Fin m, fracJobWork p s j i :=
-        Finset.single_le_sum (fun i _ => fracJobWork_nonneg p s j i) (Finset.mem_univ _)
-    _ = p j := sum_fracJobWork_eq hp hs j
+  rw [firstFracRatio_of_pos s hpj]
+  exact ⟨div_pos (firstFracMachine_spec hp hs hpj).1 hpj,
+    (div_le_one hpj).mpr (fracJobWork_le hp s j _)⟩
 
-private theorem firstFracMachine_succ_lt_of_ratio_lt_one [NeZero m] {p : Fin n → ℝ}
+/-- A job split between its first machine `i₀` and the next machine `i₁ = i₀ + 1` (which carries
+the rest of the job) goes to `i₀` exactly when the threshold is at most the first fraction. -/
+private theorem coupledRoundSorted_eq_ite_of_split [NeZero m] {p : Fin n → ℝ}
     (hp : ∀ j, 0 ≤ p j) {s : Fin m → ℝ} (hs : ∀ i, 0 < s i) (hs_anti : Antitone s)
-    {j : Fin n} (hpj : 0 < p j) (hlt : firstFracRatio p s j < 1) :
-    ∃ h : (firstFracMachine p s j).val + 1 < m,
-      fracJobWork p s j ⟨(firstFracMachine p s j).val + 1, h⟩ =
-        p j - fracJobWork p s j (firstFracMachine p s j) := by
+    {j : Fin n} (hpj : 0 < p j) (hsplit : fracJobWork p s j (firstFracMachine p s j) < p j) :
+    ∃ i₁ : Fin m, i₁.val = (firstFracMachine p s j).val + 1 ∧
+      fracJobWork p s j i₁ = p j - fracJobWork p s j (firstFracMachine p s j) ∧
+      ∀ α, coupledRoundSorted p s α j =
+        if α ≤ firstFracRatio p s j then firstFracMachine p s j else i₁ := by
   set i₀ := firstFracMachine p s j
-  have hlt_work : fracJobWork p s j i₀ < p j := by
-    simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hlt
-    exact (div_lt_one hpj).mp hlt
-  have hex : ∃ i : Fin m, i ≠ i₀ ∧ 0 < fracJobWork p s j i := by
-    by_contra hall
-    push Not at hall
-    have hsum : ∑ i : Fin m, fracJobWork p s j i = fracJobWork p s j i₀ :=
-      Finset.sum_eq_single i₀
-        (fun i _ hi => le_antisymm (hall i hi) (fracJobWork_nonneg p s j i))
-        (fun h => (h (Finset.mem_univ i₀)).elim)
-    rw [sum_fracJobWork_eq hp hs j] at hsum
-    linarith
-  obtain ⟨i₁, hi₁_ne, hi₁_pos⟩ := hex
-  obtain ⟨hfirst_pos, hfirst_min⟩ := firstFracMachine_spec hp hs hpj
-  have hle := hfirst_min i₁ hi₁_pos
-  have hadj := fracJobWork_support_adjacent hp hs hs_anti hfirst_pos hi₁_pos
-  have hi₁_val : i₁.val = i₀.val + 1 := by
-    have hne : i₁.val ≠ i₀.val := fun hv => hi₁_ne (Fin.ext hv)
-    have hle_val : i₀.val ≤ i₁.val := hle
-    omega
-  have hlt_m : i₀.val + 1 < m := hi₁_val ▸ i₁.isLt
-  refine ⟨hlt_m, ?_⟩
-  let iNext : Fin m := ⟨i₀.val + 1, hlt_m⟩
-  have hne_pair : i₀ ≠ iNext := fun h => by
-    have := congrArg Fin.val h; simp [iNext] at this
   have hsum := sum_fracJobWork_eq hp hs j
-  have htwo : ∑ i : Fin m, fracJobWork p s j i =
-      fracJobWork p s j i₀ + fracJobWork p s j iNext := by
-    rw [← Finset.sum_subset (Finset.subset_univ ({i₀, iNext} : Finset (Fin m))),
-      Finset.sum_pair hne_pair]
-    intro i _ hi
-    simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
-    exact fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj hi.1
-      (fun hv => hi.2 (Fin.ext hv))
-  linarith
+  have hzero : ∀ i : Fin m, i ≠ i₀ → i.val ≠ i₀.val + 1 → fracJobWork p s j i = 0 :=
+    fun i h1 h2 => fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1 h2
+  by_cases hlt_m : i₀.val + 1 < m
+  · let i₁ : Fin m := ⟨i₀.val + 1, hlt_m⟩
+    have hne : i₀ ≠ i₁ := Fin.ne_of_val_ne (by simp [i₁])
+    rw [← Finset.sum_subset (Finset.subset_univ {i₀, i₁}) fun i _ hi => by
+      simp only [Finset.mem_insert, Finset.mem_singleton, not_or] at hi
+      exact hzero i hi.1 fun h => hi.2 (Fin.ext h), Finset.sum_pair hne] at hsum
+    exact ⟨i₁, rfl, by linarith, fun α => by simp only [coupledRoundSorted, hlt_m, ↓reduceDIte,
+      i₀, i₁]⟩
+  · rw [Finset.sum_eq_single i₀ (fun i _ hi => hzero i hi (by have := i.isLt; omega))
+      (by simp)] at hsum
+    linarith
 
 /-- Key ex-post bound of **Theorem 12.8** ([Lavi2007], pp. 307–308): for every threshold
 `α ∈ [0, 1]` and every sorted machine `i`, the rounded work on `i` is at most
@@ -1502,226 +1494,94 @@ theorem coupledRoundSorted_work_le [NeZero m] {p : Fin n → ℝ} (hp : ∀ j, 0
     {α : ℝ} (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (i : Fin m) :
     (∑ j : Fin n with coupledRoundSorted p s α j = i, p j) ≤ 2 * makespanLB p s * s i := by
   set T := makespanLB p s
-  have hT : 0 ≤ T := makespanLB_nonneg hp hs
-  -- Partition assigned jobs with `p j > 0` into:
-  --  (1) internal jobs: `fracJobWork p s j i = p j` (zero rounding excess)
-  --  (2) left-split jobs: `firstFracMachine p s j + 1 = i` (at most one, straddling `C i`)
-  --  (3) right-split jobs: `firstFracMachine p s j = i` and `fracJobWork < p j` (at most one)
-  let assigned : Finset (Fin n) :=
-    Finset.univ.filter fun j => coupledRoundSorted p s α j = i ∧ 0 < p j
-  let leftSplit : Finset (Fin n) :=
-    assigned.filter fun j => (firstFracMachine p s j).val + 1 = i.val
-  let rightSplit : Finset (Fin n) :=
-    assigned.filter fun j => firstFracMachine p s j = i ∧ fracJobWork p s j i < p j
-  have hsum_eq : (∑ j : Fin n with coupledRoundSorted p s α j = i, p j) =
-      ∑ j ∈ assigned, p j := by
-    refine (Finset.sum_subset ?_ ?_).symm
-    · intro j hj
-      exact Finset.mem_filter.mpr ⟨Finset.mem_univ j, (Finset.mem_filter.mp hj).2.1⟩
-    · intro j hj1 hj2
-      have hassign := (Finset.mem_filter.mp hj1).2
-      have hnot : ¬ 0 < p j := fun hpos =>
-        hj2 (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hassign, hpos⟩)
-      exact le_antisymm (not_lt.mp hnot) (hp j)
-  -- Every job `j ∈ assigned` has its rounding excess accounted for by `leftSplit` or `rightSplit`.
-  have hpoint : ∀ j ∈ assigned,
-      p j - fracJobWork p s j i ≤
-        (if j ∈ leftSplit then α * (T * s i) else 0) +
-        (if j ∈ rightSplit then (1 - α) * (T * s i) else 0) := by
-    intro j hj
-    obtain ⟨hassign, hpj⟩ := (Finset.mem_filter.mp hj).2
-    have hsub : 0 ≤ p j - fracJobWork p s j i := by
-      have := Finset.single_le_sum (fun k _ => fracJobWork_nonneg p s j k) (Finset.mem_univ i)
-      rw [sum_fracJobWork_eq hp hs j] at this
-      linarith
-    set i₀ := firstFracMachine p s j
-    by_cases hcond : α ≤ firstFracRatio p s j
-    · -- Assigned to `i₀`, so `i₀ = i`.
-      have hi₀_eq : i₀ = i := by
-        simpa only [coupledRoundSorted, hcond, ↓reduceIte, i₀] using hassign
-      by_cases hlt : fracJobWork p s j i < p j
-      · have hjR : j ∈ rightSplit :=
-          Finset.mem_filter.mpr ⟨hj, hi₀_eq, hlt⟩
-        have hnotL : j ∉ leftSplit := by
-          intro hL
-          have hv := (Finset.mem_filter.mp hL).2
-          have hi₀_val : (firstFracMachine p s j).val = i.val := congrArg Fin.val hi₀_eq
-          omega
-        simp only [hnotL, hjR, ↓reduceIte, zero_add]
-        have hf_ge : α * p j ≤ fracJobWork p s j i := by
-          simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hcond
-          rw [show firstFracMachine p s j = i from hi₀_eq] at hcond
-          exact (le_div_iff₀ hpj).mp hcond
-        have hp_le : p j ≤ T * s i := by
-          have hpos : 0 < fracJobWork p s j i := hi₀_eq ▸ (firstFracMachine_spec hp hs hpj).1
-          exact (div_le_iff₀ (hs i)).mp
-            (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hpos)
-        nlinarith
-      · have heq : fracJobWork p s j i = p j := by
-          have := Finset.single_le_sum (fun k _ => fracJobWork_nonneg p s j k) (Finset.mem_univ i)
-          rw [sum_fracJobWork_eq hp hs j] at this
-          linarith
-        rw [heq, sub_self]
-        have hTsi : 0 ≤ T * s i := mul_nonneg hT (hs i).le
-        have h1 : 0 ≤ (if j ∈ leftSplit then α * (T * s i) else 0) := by
-          split_ifs
-          · exact mul_nonneg hα0 hTsi
-          · exact le_rfl
-        have h2 : 0 ≤ (if j ∈ rightSplit then (1 - α) * (T * s i) else 0) := by
-          split_ifs
-          · exact mul_nonneg (sub_nonneg.mpr hα1) hTsi
-          · exact le_rfl
-        linarith
-    · -- Assigned to `i₀ + 1`, since `firstFracRatio p s j < α ≤ 1`.
-      have hrat_lt : firstFracRatio p s j < 1 := lt_of_lt_of_le (not_le.mp hcond) hα1
-      obtain ⟨hlt_m, hnext_work⟩ :=
-        firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hrat_lt
-      have hi_eq : (⟨i₀.val + 1, hlt_m⟩ : Fin m) = i := by
-        simpa only [coupledRoundSorted, hcond, hlt_m, ↓reduceIte, ↓reduceDIte, i₀] using hassign
-      have hi_val : i₀.val + 1 = i.val := congrArg Fin.val hi_eq
-      have hjL : j ∈ leftSplit := Finset.mem_filter.mpr ⟨hj, hi_val⟩
-      have hnotR : j ∉ rightSplit := by
-        intro hR
-        have := congrArg Fin.val (Finset.mem_filter.mp hR).2.1
-        omega
-      simp only [hjL, hnotR, ↓reduceIte, add_zero]
-      have hwork_i : fracJobWork p s j i = p j - fracJobWork p s j i₀ := hi_eq ▸ hnext_work
-      have hf_lt : fracJobWork p s j i₀ < α * p j := by
-        have hlt_a := not_le.mp hcond
-        simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hlt_a
-        exact (div_lt_iff₀ hpj).mp hlt_a
-      have hwork_i_pos : 0 < fracJobWork p s j i := by
-        rw [hwork_i]
-        have := (div_lt_one hpj).mp
-          (by simpa only [firstFracRatio, hpj.ne', ↓reduceIte] using hrat_lt)
-        linarith
-      have hp_le : p j ≤ T * s i :=
-        (div_le_iff₀ (hs i)).mp
-          (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hwork_i_pos)
-      rw [hwork_i]
-      nlinarith
-  -- At most one job's open interval `(jobBefore p j, jobPrefix p j)` can contain a point `x`.
-  have hcard_straddle : ∀ (S : Finset (Fin n)) (x : ℝ),
-      (∀ j ∈ S, jobBefore p j < x ∧ x < jobPrefix p j) → S.card ≤ 1 := by
-    intro S x hx
+  have hTs : 0 ≤ T * s i := mul_nonneg (makespanLB_nonneg hp hs) (hs i).le
+  -- The jobs whose open interval `(jobBefore p j, jobPrefix p j)` contains `x`: at most one.
+  let straddle (x : ℝ) : Finset (Fin n) :=
+    Finset.univ.filter fun j => jobBefore p j < x ∧ x < jobPrefix p j
+  have hstraddle : ∀ x, (straddle x).card ≤ 1 := fun x => by
     refine Finset.card_le_one.mpr fun j₁ hj₁ j₂ hj₂ => ?_
-    obtain ⟨hA1, hB1⟩ := hx j₁ hj₁
-    obtain ⟨hA2, hB2⟩ := hx j₂ hj₂
-    by_contra hne
+    simp only [straddle, Finset.mem_filter, Finset.mem_univ, true_and] at hj₁ hj₂
     have hstep : ∀ a b : Fin n, a < b → jobPrefix p a ≤ jobBefore p b := fun a b hab =>
       Finset.sum_le_sum_of_subset_of_nonneg
         (fun k hk => Finset.mem_filter.mpr
           ⟨Finset.mem_univ k, lt_of_le_of_lt (Finset.mem_filter.mp hk).2 hab⟩)
         (fun k _ _ => hp k)
-    rcases lt_or_gt_of_ne hne with hlt | hgt
-    · linarith [hstep j₁ j₂ hlt]
-    · linarith [hstep j₂ j₁ hgt]
-  -- At most one job lies in `leftSplit` (any such job strictly straddles `T * speedBefore s i`).
-  have hcardL : leftSplit.card ≤ 1 := by
-    refine hcard_straddle leftSplit (T * speedBefore s i) fun j hj => ?_
-    have hjA := Finset.mem_filter.mp hj
-    have hpj : 0 < p j := (Finset.mem_filter.mp hjA.1).2.2
-    have hval : (firstFracMachine p s j).val + 1 = i.val := hjA.2
-    have hfirst_pos := (firstFracMachine_spec hp hs hpj).1
-    have hD0 : T * speedPrefix s (firstFracMachine p s j) = T * speedBefore s i := by
-      congr 1
-      have hlt : (firstFracMachine p s j).val + 1 < m := hval ▸ i.isLt
-      have := speedBefore_succ_eq (s := s) hlt
-      have hi_eq : (⟨(firstFracMachine p s j).val + 1, hlt⟩ : Fin m) = i := Fin.ext hval
-      rw [hi_eq] at this
-      exact this.symm
-    have hA_lt : jobBefore p j < T * speedBefore s i := by
-      rw [← hD0]
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos] at hfirst_pos
-      exact (le_max_left _ _).trans_lt (hfirst_pos.trans_le (min_le_right _ _))
-    have hcond : ¬ α ≤ firstFracRatio p s j := by
-      intro hc
-      have hassign := (Finset.mem_filter.mp hjA.1).2.1
-      simp only [coupledRoundSorted, hc, ↓reduceIte] at hassign
-      have := congrArg Fin.val hassign; omega
-    have hrat_lt : firstFracRatio p s j < 1 := lt_of_lt_of_le (not_le.mp hcond) hα1
-    obtain ⟨hlt_m, hnext_work⟩ :=
-      firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hrat_lt
-    have hi_eq : (⟨(firstFracMachine p s j).val + 1, hlt_m⟩ : Fin m) = i := Fin.ext hval
-    have hpos_i : 0 < fracJobWork p s j i := by
-      rw [← hi_eq, hnext_work]
-      have := (div_lt_one hpj).mp
-        (by simpa only [firstFracRatio, hpj.ne', ↓reduceIte] using hrat_lt)
+    rcases lt_trichotomy j₁ j₂ with h | h | h
+    · linarith [hstep _ _ h]
+    · exact h
+    · linarith [hstep _ _ h]
+  -- The rounding excess `p j - fracJobWork p s j i` of a job sent to `i` is below `α * T * s i`
+  -- for a job moved up from `i - 1`, which straddles `T * speedBefore s i`, and below
+  -- `(1 - α) * T * s i` for a job kept on `i` but split with `i + 1`, which straddles
+  -- `T * speedPrefix s i`.
+  have hpoint : ∀ j, (if coupledRoundSorted p s α j = i then p j - fracJobWork p s j i else 0) ≤
+      (if j ∈ straddle (T * speedBefore s i) then α * (T * s i) else 0) +
+        (if j ∈ straddle (T * speedPrefix s i) then (1 - α) * (T * s i) else 0) := by
+    intro j
+    have h0 : 0 ≤ (if j ∈ straddle (T * speedBefore s i) then α * (T * s i) else 0) +
+        (if j ∈ straddle (T * speedPrefix s i) then (1 - α) * (T * s i) else 0) := by
+      split_ifs <;> nlinarith
+    by_cases hj : coupledRoundSorted p s α j = i
+    swap
+    · simpa only [hj, ↓reduceIte] using h0
+    simp only [hj, ↓reduceIte]
+    rcases (hp j).eq_or_lt with h0p | hpj
+    · linarith [fracJobWork_nonneg p s j i]
+    have hfirst := (firstFracMachine_spec hp hs hpj).1
+    have hr := firstFracRatio_of_pos s hpj
+    rcases (fracJobWork_le hp s j (firstFracMachine p s j)).eq_or_lt with hfull | hsplit
+    · -- An unsplit job sits wholly on `i`: no excess.
+      obtain rfl : firstFracMachine p s j = i := by
+        have hα : α ≤ firstFracRatio p s j := by rwa [hr, hfull, div_self hpj.ne']
+        rw [← hj, coupledRoundSorted]; simp only [hα, ↓reduceIte]
       linarith
-    have hC_lt : T * speedBefore s i < jobPrefix p j := by
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos] at hpos_i
-      exact (le_max_right _ _).trans_lt (hpos_i.trans_le (min_le_left _ _))
-    exact ⟨hA_lt, hC_lt⟩
-  -- At most one job lies in `rightSplit` (any such job strictly straddles `T * speedPrefix s i`).
-  have hcardR : rightSplit.card ≤ 1 := by
-    refine hcard_straddle rightSplit (T * speedPrefix s i) fun j hj => ?_
-    have hjA := Finset.mem_filter.mp hj
-    have hpj : 0 < p j := (Finset.mem_filter.mp hjA.1).2.2
-    have hi₀_eq : firstFracMachine p s j = i := hjA.2.1
-    have hlt_work : fracJobWork p s j i < p j := hjA.2.2
-    have hpos_i : 0 < fracJobWork p s j i := hi₀_eq ▸ (firstFracMachine_spec hp hs hpj).1
-    have hA_lt : jobBefore p j < T * speedPrefix s i := by
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos] at hpos_i
-      exact (le_max_left _ _).trans_lt (hpos_i.trans_le (min_le_right _ _))
-    have hrat_lt : firstFracRatio p s j < 1 := by
-      simp only [firstFracRatio, hpj.ne', ↓reduceIte, hi₀_eq]
-      exact (div_lt_one hpj).mpr hlt_work
-    obtain ⟨hlt_m, hnext_work⟩ :=
-      firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hrat_lt
-    have hpos_next : 0 < fracJobWork p s j ⟨i.val + 1, hi₀_eq ▸ hlt_m⟩ := by
-      have hEq : (⟨(firstFracMachine p s j).val + 1, hlt_m⟩ : Fin m) =
-          ⟨i.val + 1, hi₀_eq ▸ hlt_m⟩ := Fin.ext (by simp [hi₀_eq])
-      rw [← hEq, hnext_work, hi₀_eq]
-      linarith
-    have hD_lt : T * speedPrefix s i < jobPrefix p j := by
-      have hsb : speedBefore s ⟨i.val + 1, hi₀_eq ▸ hlt_m⟩ = speedPrefix s i :=
-        speedBefore_succ_eq (hi₀_eq ▸ hlt_m)
-      simp only [fracJobWork, intervalOverlap, lt_max_iff, lt_self_iff_false, false_or,
-        sub_pos, hsb] at hpos_next
-      exact (le_max_right _ _).trans_lt (hpos_next.trans_le (min_le_left _ _))
-    exact ⟨hA_lt, hD_lt⟩
-  -- Sum the pointwise excess inequality over `assigned`.
-  have hsum_excess :
-      (∑ j ∈ assigned, p j) - (∑ j ∈ assigned, fracJobWork p s j i) ≤ T * s i := by
-    rw [← Finset.sum_sub_distrib]
-    calc ∑ j ∈ assigned, (p j - fracJobWork p s j i)
-      _ ≤ ∑ j ∈ assigned,
-            ((if j ∈ leftSplit then α * (T * s i) else 0) +
-             (if j ∈ rightSplit then (1 - α) * (T * s i) else 0)) :=
-          Finset.sum_le_sum hpoint
-      _ = (∑ j ∈ assigned, if j ∈ leftSplit then α * (T * s i) else 0) +
-          (∑ j ∈ assigned, if j ∈ rightSplit then (1 - α) * (T * s i) else 0) :=
-          Finset.sum_add_distrib
-      _ = (leftSplit.card : ℝ) * (α * (T * s i)) +
-          (rightSplit.card : ℝ) * ((1 - α) * (T * s i)) := by
-          have hL : (∑ j ∈ assigned, if j ∈ leftSplit then α * (T * s i) else 0) =
-              (leftSplit.card : ℝ) * (α * (T * s i)) := by
-            rw [← Finset.sum_filter, Finset.filter_mem_eq_inter,
-              Finset.inter_eq_right.mpr (Finset.filter_subset _ _), Finset.sum_const, nsmul_eq_mul]
-          have hR : (∑ j ∈ assigned, if j ∈ rightSplit then (1 - α) * (T * s i) else 0) =
-              (rightSplit.card : ℝ) * ((1 - α) * (T * s i)) := by
-            rw [← Finset.sum_filter, Finset.filter_mem_eq_inter,
-              Finset.inter_eq_right.mpr (Finset.filter_subset _ _), Finset.sum_const, nsmul_eq_mul]
-          rw [hL, hR]
-      _ ≤ 1 * (α * (T * s i)) + 1 * ((1 - α) * (T * s i)) := by
-          have h1 : (leftSplit.card : ℝ) ≤ 1 := by exact_mod_cast hcardL
-          have h2 : (rightSplit.card : ℝ) ≤ 1 := by exact_mod_cast hcardR
-          have hTsi : 0 ≤ T * s i := mul_nonneg hT (hs i).le
-          exact add_le_add
-            (mul_le_mul_of_nonneg_right h1 (mul_nonneg hα0 hTsi))
-            (mul_le_mul_of_nonneg_right h2 (mul_nonneg (sub_nonneg.mpr hα1) hTsi))
-      _ = T * s i := by ring
-  have hfrac_le : ∑ j ∈ assigned, fracJobWork p s j i ≤ T * s i := by
-    calc ∑ j ∈ assigned, fracJobWork p s j i
-      _ ≤ ∑ j : Fin n, fracJobWork p s j i :=
-          Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
+    obtain ⟨i₁, hval, hwork₁, hcs⟩ := coupledRoundSorted_eq_ite_of_split hp hs hs_anti hpj hsplit
+    have hpos₁ : 0 < fracJobWork p s j i₁ := by rw [hwork₁]; linarith
+    -- `j` straddles the boundary `T * speedBefore s i₁ = T * speedPrefix s i₀` of its two machines.
+    have hSB := speedBefore_eq_speedPrefix_of_val_eq_succ (s := s) hval
+    have hmid : jobBefore p j < T * speedBefore s i₁ ∧ T * speedBefore s i₁ < jobPrefix p j :=
+      ⟨hSB ▸ (lt_of_fracJobWork_pos hfirst).1, (lt_of_fracJobWork_pos hpos₁).2⟩
+    rw [hcs α, hr] at hj
+    split_ifs at hj with hα
+    · -- Kept on `i`: excess `p j - fracJobWork p s j i ≤ (1 - α) * p j`.
+      subst hj
+      rw [le_div_iff₀ hpj] at hα
+      have hpT := (div_le_iff₀ (hs _)).mp
+        (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hfirst)
+      rw [← hSB]
+      simp only [straddle, Finset.mem_filter, Finset.mem_univ, true_and, hmid, and_self,
+        ↓reduceIte]
+      split_ifs <;> nlinarith
+    · -- Moved up to `i`: excess `fracJobWork p s j i₀ < α * p j`.
+      subst hj
+      rw [not_le, div_lt_iff₀ hpj] at hα
+      have hpT := (div_le_iff₀ (hs _)).mp
+        (job_div_speed_le_makespanLB_of_fracJobWork_pos hp hs hs_anti hpos₁)
+      simp only [straddle, Finset.mem_filter, Finset.mem_univ, true_and, hmid, and_self,
+        ↓reduceIte, hwork₁]
+      split_ifs <;> nlinarith
+  have hfrac : ∑ j : Fin n with coupledRoundSorted p s α j = i, fracJobWork p s j i ≤ T * s i :=
+    calc _ ≤ ∑ j : Fin n, fracJobWork p s j i :=
+          Finset.sum_le_sum_of_subset_of_nonneg (Finset.filter_subset _ _)
             fun j _ _ => fracJobWork_nonneg p s j i
       _ = fracLoadSorted p s i := sum_fracJobWork_jobs hp hs i
       _ ≤ T * s i := min_le_left _ _
-  rw [hsum_eq]
+  have hexcess :
+      ∑ j : Fin n with coupledRoundSorted p s α j = i, (p j - fracJobWork p s j i) ≤ T * s i :=
+    calc _ ≤ ∑ j : Fin n, ((if j ∈ straddle (T * speedBefore s i) then α * (T * s i) else 0) +
+            (if j ∈ straddle (T * speedPrefix s i) then (1 - α) * (T * s i) else 0)) := by
+          rw [Finset.sum_filter]; exact Finset.sum_le_sum fun j _ => hpoint j
+      _ = (straddle (T * speedBefore s i)).card * (α * (T * s i)) +
+            (straddle (T * speedPrefix s i)).card * ((1 - α) * (T * s i)) := by
+          simp only [Finset.sum_add_distrib, Finset.sum_ite_mem, Finset.univ_inter,
+            Finset.sum_const, nsmul_eq_mul]
+      _ ≤ 1 * (α * (T * s i)) + 1 * ((1 - α) * (T * s i)) := by
+          have hC : ((straddle (T * speedBefore s i)).card : ℝ) ≤ 1 := by exact_mod_cast hstraddle _
+          have hD : ((straddle (T * speedPrefix s i)).card : ℝ) ≤ 1 := by exact_mod_cast hstraddle _
+          exact add_le_add (mul_le_mul_of_nonneg_right hC (mul_nonneg hα0 hTs))
+            (mul_le_mul_of_nonneg_right hD (mul_nonneg (sub_nonneg.mpr hα1) hTs))
+      _ = T * s i := by ring
+  rw [Finset.sum_sub_distrib] at hexcess
   linarith
 
 /-- Coupled uniform-threshold randomized rounding allocation on arbitrary finite linearly ordered
@@ -1844,85 +1704,60 @@ theorem integral_work_coupledRoundAlloc {M J : Type*} [Fintype M] [LinearOrder M
         fracJobWork p sSorted j r := by
     intro j
     rcases (hp j).eq_or_lt with hp0 | hpj
-    · have hf0 : fracJobWork p sSorted j r = 0 := by
-        have hle := Finset.single_le_sum (fun k _ => fracJobWork_nonneg p sSorted j k)
-          (Finset.mem_univ r)
-        rw [sum_fracJobWork_eq hp hs j, ← hp0] at hle
-        exact le_antisymm hle (fracJobWork_nonneg p sSorted j r)
-      have hzero : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
+    · have hzero : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
           fun _ => 0 := funext fun _ => by simp [← hp0]
-      rw [hzero, hf0]
+      rw [hzero, le_antisymm ((fracJobWork_le hp sSorted j r).trans hp0.ge)
+        (fracJobWork_nonneg p sSorted j r)]
       exact ⟨integrableOn_zero, integral_zero _ _⟩
-    · set i₀ := firstFracMachine p sSorted j
-      set f := firstFracRatio p sSorted j
-      obtain ⟨hf0, hf1⟩ := firstFracRatio_mem_Ioc hp hs hpj
-      rcases hf1.eq_or_lt with hf_eq1 | hf_lt1
-      · have hwork_i0 : fracJobWork p sSorted j i₀ = p j := by
-          simp only [firstFracRatio, hpj.ne', ↓reduceIte] at hf_eq1
-          exact (div_eq_one_iff_eq hpj.ne').mp hf_eq1
-        have hEqOn : Set.EqOn
-            (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0)
-            (fun _ => if i₀ = r then p j else 0) (Set.Icc 0 1) := fun α hα => by
-          have hle : α ≤ firstFracRatio p sSorted j := hf_eq1.symm ▸ hα.2
-          simp only [coupledRoundSorted, hle, ↓reduceIte, i₀]
-        have hmeas : volume (Set.Icc (0 : ℝ) 1) ≠ ⊤ := by simp [Real.volume_Icc]
-        refine ⟨(integrableOn_const (C := if i₀ = r then p j else 0) (hs := hmeas)).congr_fun
-            hEqOn.symm measurableSet_Icc, ?_⟩
-        rw [setIntegral_congr_fun measurableSet_Icc hEqOn, setIntegral_const, Measure.real,
-          Real.volume_Icc]
-        simp only [sub_zero, ENNReal.toReal_ofReal zero_le_one, one_smul]
-        by_cases hir : i₀ = r
-        · rw [← hir]
-          simp only [↓reduceIte, hwork_i0]
-        · simp only [hir, ↓reduceIte]
-          have hsum := sum_fracJobWork_eq hp hs j
-          have hrest : ∑ k ∈ Finset.univ.erase i₀, fracJobWork p sSorted j k = 0 := by
-            have := Finset.add_sum_erase Finset.univ (fracJobWork p sSorted j) (Finset.mem_univ i₀)
-            linarith
-          exact (Finset.sum_eq_zero_iff_of_nonneg (fun k _ => fracJobWork_nonneg p sSorted j k)).mp
-            hrest r (Finset.mem_erase.mpr ⟨Ne.symm hir, Finset.mem_univ r⟩) |>.symm
-      · obtain ⟨hlt_m, hnext_work⟩ :=
-          firstFracMachine_succ_lt_of_ratio_lt_one hp hs hs_anti hpj hf_lt1
-        let iNext : Fin (Fintype.card M) := ⟨i₀.val + 1, hlt_m⟩
-        have hne_pair : i₀ ≠ iNext := fun h => by
-          have := congrArg Fin.val h; simp [iNext] at this
-        have hcs : ∀ α : ℝ, coupledRoundSorted p sSorted α j = if α ≤ f then i₀ else iNext :=
-          fun α => by simp only [coupledRoundSorted, hlt_m, ↓reduceDIte, i₀, f, iNext]
-        by_cases h1 : r = i₀
-        · rw [h1]
-          obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise (p j) 0 hf0.le hf_lt1.le
-            (g := fun α => if coupledRoundSorted p sSorted α j = i₀ then p j else 0)
-            (fun α hα => by
-              have hle : α ≤ f := hα.2
-              simp [hcs α, hle])
-            (fun α hα => by
-              have hgt : ¬ α ≤ f := not_le.mpr hα.1
-              simp [hcs α, hgt, hne_pair.symm])
-          refine ⟨hint, heq.trans ?_⟩
-          simp only [mul_zero, add_zero, firstFracRatio, hpj.ne', ↓reduceIte, i₀]
-          exact div_mul_cancel₀ _ hpj.ne'
-        · by_cases h2 : r = iNext
-          · rw [h2]
-            obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise 0 (p j)
-              hf0.le hf_lt1.le
-              (g := fun α => if coupledRoundSorted p sSorted α j = iNext then p j else 0)
-              (fun α hα => by
-                have hle : α ≤ f := hα.2
-                simp [hcs α, hle, hne_pair])
-              (fun α hα => by
-                have hgt : ¬ α ≤ f := not_le.mpr hα.1
-                simp [hcs α, hgt])
-            refine ⟨hint, heq.trans ?_⟩
-            rw [mul_zero, zero_add, hnext_work]
-            simp only [firstFracRatio, hpj.ne', ↓reduceIte]
-            field_simp [hpj.ne']
-          · have hfn : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
-                fun _ => 0 := funext fun α => by
-              rw [hcs α]
-              by_cases hc : α ≤ f <;> simp [hc, Ne.symm h1, Ne.symm h2]
-            rw [hfn, fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1
-              (fun hv => h2 (Fin.ext hv))]
-            exact ⟨integrableOn_zero, integral_zero _ _⟩
+    set i₀ := firstFracMachine p sSorted j with hi₀
+    obtain ⟨hf0, hf1⟩ := firstFracRatio_mem_Ioc hp hs hpj
+    rcases (fracJobWork_le hp sSorted j i₀).eq_or_lt with hfull | hsplit
+    · -- Unsplit: every `α ≤ 1` sends `j` to `i₀`, which carries all of `j`.
+      have hf : firstFracRatio p sSorted j = 1 := by
+        rw [firstFracRatio_of_pos _ hpj, hfull, div_self hpj.ne']
+      obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise
+        (if i₀ = r then p j else 0) 0 zero_le_one le_rfl
+        (g := fun α => if coupledRoundSorted p sSorted α j = r then p j else 0)
+        (fun α hα => by
+          have hle : α ≤ firstFracRatio p sSorted j := hf ▸ hα.2
+          simp only [coupledRoundSorted, hle, ↓reduceIte, i₀])
+        (fun α hα => absurd hα.2 (not_le.mpr hα.1))
+      refine ⟨hint, heq.trans ?_⟩
+      rw [one_mul, sub_self, zero_mul, add_zero]
+      split_ifs with hir
+      · rw [← hir, hfull]
+      · have := Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ {i₀, r})
+          fun k _ _ => fracJobWork_nonneg p sSorted j k
+        rw [Finset.sum_pair hir, sum_fracJobWork_eq hp hs j, hfull] at this
+        linarith [fracJobWork_nonneg p sSorted j r]
+    obtain ⟨iNext, hval, hnext_work, hcs⟩ :=
+      coupledRoundSorted_eq_ite_of_split hp hs hs_anti hpj hsplit
+    rw [← hi₀] at hval hnext_work hcs
+    have hne_pair : i₀ ≠ iNext := Fin.ne_of_val_ne (by omega)
+    by_cases h1 : r = i₀
+    · rw [h1]
+      obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise (p j) 0 hf0.le hf1
+        (g := fun α => if coupledRoundSorted p sSorted α j = i₀ then p j else 0)
+        (fun α hα => by simp [hcs α, hα.2])
+        (fun α hα => by simp [hcs α, not_le.mpr hα.1, hne_pair.symm])
+      refine ⟨hint, heq.trans ?_⟩
+      rw [mul_zero, add_zero, firstFracRatio_of_pos _ hpj, div_mul_cancel₀ _ hpj.ne']
+    by_cases h2 : r = iNext
+    · rw [h2]
+      obtain ⟨hint, heq⟩ := integrableOn_and_setIntegral_Icc_piecewise 0 (p j) hf0.le hf1
+        (g := fun α => if coupledRoundSorted p sSorted α j = iNext then p j else 0)
+        (fun α hα => by simp [hcs α, hα.2, hne_pair])
+        (fun α hα => by simp [hcs α, not_le.mpr hα.1])
+      refine ⟨hint, heq.trans ?_⟩
+      rw [mul_zero, zero_add, hnext_work, firstFracRatio_of_pos _ hpj, ← hi₀]
+      field_simp
+    have hfn : (fun α : ℝ => if coupledRoundSorted p sSorted α j = r then p j else 0) =
+        fun _ => 0 := funext fun α => by
+      rw [hcs α]
+      by_cases hc : α ≤ firstFracRatio p sSorted j <;> simp [hc, Ne.symm h1, Ne.symm h2]
+    rw [hfn, fracJobWork_eq_zero_of_ne_pair hp hs hs_anti hpj h1
+      fun hv => h2 (Fin.ext (hv.trans hval.symm))]
+    exact ⟨integrableOn_zero, integral_zero _ _⟩
   rw [integral_finsetSum Finset.univ fun j _ => (hterm j).1]
   calc ∑ j : Fin (Fintype.card J),
         ∫ α in Set.Icc (0 : ℝ) 1, if coupledRoundSorted p sSorted α j = r then p j else 0

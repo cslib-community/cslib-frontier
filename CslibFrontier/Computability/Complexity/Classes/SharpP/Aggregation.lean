@@ -47,21 +47,21 @@ variable {α : Type} {enc : α ↪ List Bool}
 
 /-- Summing a uniform #P family over all words of a polynomial-time unary length preserves #P. -/
 theorem SharpP.sum_bits_mem {f : α × List Bool → ℕ} {r : α → ℕ}
-    (hf : f ∈ SharpP (encPair enc encBits))
+    (hf : f ∈ SharpP (encProd enc encBits))
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => ∑ w : Fin (r a) → Bool, f (a, List.ofFn w)) ∈ SharpP enc := by
   rw [← SharpPWithOracle_eq_SharpP (A := ∅) empty_mem_P enc]
   exact SharpPWithOracle.sum_bits_mem
-    (SharpP_subset_SharpPWithOracle ∅ (encPair enc encBits) hf) hr
+    (SharpP_subset_SharpPWithOracle ∅ (encProd enc encBits) hf) hr
 
 /-- GapP is closed under summing over all words of a polynomial-time unary length. -/
 theorem GapP.sum_bits_mem {g : α × List Bool → ℤ} {r : α → ℕ}
-    (hg : g ∈ GapP (encPair enc encBits))
+    (hg : g ∈ GapP (encProd enc encBits))
     (hr : ComputableInPolyTime r enc encUnary) :
     (fun a => ∑ w : Fin (r a) → Bool, g (a, List.ofFn w)) ∈ GapP enc := by
   rw [← GapPWithOracle_eq_GapP (A := ∅) empty_mem_P enc]
   exact GapPWithOracle.sum_bits_mem
-    (GapP_subset_GapPWithOracle ∅ (encPair enc encBits) hg) hr
+    (GapP_subset_GapPWithOracle ∅ (encProd enc encBits) hg) hr
 
 namespace SignedProduct
 
@@ -98,13 +98,13 @@ def verifier (r k : α → ℕ) (V W : α × List Bool → Bool) (b : Bool)
 private theorem polyTime_verifier {r k : α → ℕ} {V W : α × List Bool → Bool}
     (hr : ComputableInPolyTime r enc encUnary)
     (hk : ComputableInPolyTime k enc encUnary)
-    (hV : ComputableInPolyTime V (encPair enc encBits) encBool)
-    (hW : ComputableInPolyTime W (encPair enc encBits) encBool) (b : Bool) :
-    ComputableInPolyTime (verifier r k V W b) (encPair enc encBits) encBool := by
-  let encS := encPair encBool encBool
+    (hV : ComputableInPolyTime V (encProd enc encBits) encBool)
+    (hW : ComputableInPolyTime W (encProd enc encBits) encBool) (b : Bool) :
+    ComputableInPolyTime (verifier r k V W b) (encProd enc encBits) encBool := by
+  let encS := encProd encBool encBool
   have hstep : ComputableInPolyTime
       (fun x : (α × State) × List Bool => mul x.1.2 (V (x.1.1, x.2), W (x.1.1, x.2)))
-      (encPair (encPair enc encS) encBits) encS := by dsimp [mul, encS]; fun_prop
+      (encProd (encProd enc encS) encBits) encS := by dsimp [mul, encS]; fun_prop
   have hfold := ComputableInPolyTime.foldlWith_of_bounded_growth
     (encA := encBits) (encB := encS) (par := fun x : α × List Bool => x.1)
     (list := fun x => BitString.listRows (r x.1) (k x.1) x.2)
@@ -155,8 +155,8 @@ theorem GapP.pow_mem_polyTime {g : α → ℤ} {r : α → ℕ} (hg : g ∈ GapP
   let V := padVerifier (fun a => p₁.eval (enc a).length) V₁
   let W := padVerifier (fun a => p₂.eval (enc a).length) V₂
   have hk : ComputableInPolyTime k enc encUnary := by dsimp [k]; fun_prop
-  have hV : ComputableInPolyTime V (encPair enc encBits) encBool := by dsimp [V]; fun_prop
-  have hW : ComputableInPolyTime W (encPair enc encBits) encBool := by dsimp [W]; fun_prop
+  have hV : ComputableInPolyTime V (encProd enc encBits) encBool := by dsimp [V]; fun_prop
+  have hW : ComputableInPolyTime W (encProd enc encBits) encBool := by dsimp [W]; fun_prop
   have hlength := ComputableInPolyTime.unary_mul.comp (hr.prod hk)
   refine ⟨_, mem_SharpP_of_polyTime_length
     ((SignedProduct.polyTime_verifier hr hk hV hW false)) hlength,

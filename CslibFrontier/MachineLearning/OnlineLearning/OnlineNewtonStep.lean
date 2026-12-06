@@ -14,7 +14,6 @@ public import Mathlib.Analysis.SpecialFunctions.Log.Basic
 public import Mathlib.Order.Filter.Extr
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import Mathlib.Analysis.Calculus.Deriv.Comp
-import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Convex.SpecificFunctions.Basic
@@ -161,46 +160,10 @@ theorem IsExpConcaveOn.mono {E : Type*} [AddCommMonoid E] [Module ℝ E]
 /-- Elementary exponential bound: `1 - u ≤ exp (-u - u ^ 2 / 4)` for all `u ≥ -3 / 4`. -/
 private theorem one_sub_le_exp_neg_sub_sq_div_four {u : ℝ} (hu : -(3 / 4 : ℝ) ≤ u) :
     1 - u ≤ Real.exp (-u - u ^ 2 / 4) := by
-  rcases le_or_gt 0 u with h0 | hneg
-  · -- For `u ≥ 0`, `g t = (1 - t) * exp (t + t ^ 2 / 2)` has derivative `-t ^ 2 * exp (...) ≤ 0`.
-    let g : ℝ → ℝ := fun t => (1 - t) * Real.exp (t + t ^ 2 / 2)
-    have hderiv : ∀ t : ℝ, HasDerivAt g (-(t ^ 2) * Real.exp (t + t ^ 2 / 2)) t := fun t => by
-      have h1 : HasDerivAt (fun s : ℝ => 1 - s) (-1) t := (hasDerivAt_id' t).const_sub 1
-      have h2 : HasDerivAt (fun s : ℝ => s + s ^ 2 / 2) (1 + t) t := by
-        have hsq : HasDerivAt (fun s : ℝ => s ^ 2 / 2) t t := by
-          convert (hasDerivAt_pow 2 t).div_const 2 using 1
-          ring
-        exact (hasDerivAt_id' t).add hsq
-      have h3 : HasDerivAt (fun s : ℝ => Real.exp (s + s ^ 2 / 2))
-          (Real.exp (t + t ^ 2 / 2) * (1 + t)) t := h2.exp
-      convert h1.mul h3 using 1
-      ring
-    have hanti : Antitone g := antitone_of_deriv_nonpos
-      (fun t => (hderiv t).differentiableAt)
-      (fun t => by
-        rw [(hderiv t).deriv]
-        exact mul_nonpos_of_nonpos_of_nonneg (neg_nonpos.mpr (sq_nonneg t)) (Real.exp_pos _).le)
-    have hgu : g u ≤ g 0 := hanti h0
-    simp only [g, sub_zero, zero_pow two_ne_zero, zero_div, add_zero, Real.exp_zero, mul_one] at hgu
-    have hle1 : 1 - u ≤ Real.exp (-u - u ^ 2 / 2) := by
-      have hpos := Real.exp_pos (u + u ^ 2 / 2)
-      rw [show -u - u ^ 2 / 2 = -(u + u ^ 2 / 2) by ring, Real.exp_neg]
-      calc 1 - u = (1 - u) * Real.exp (u + u ^ 2 / 2) * (Real.exp (u + u ^ 2 / 2))⁻¹ :=
-            (mul_inv_cancel_right₀ hpos.ne' (1 - u)).symm
-        _ ≤ 1 * (Real.exp (u + u ^ 2 / 2))⁻¹ :=
-            mul_le_mul_of_nonneg_right hgu (inv_nonneg.mpr hpos.le)
-        _ = (Real.exp (u + u ^ 2 / 2))⁻¹ := one_mul _
-    exact hle1.trans (Real.exp_le_exp.mpr (by nlinarith [sq_nonneg u]))
-  · set v := -u
-    have hv0 : 0 ≤ v := by linarith
-    have hv34 : v ≤ 3 / 4 := by linarith
-    have h1 := Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three hv0
-    have h2 : v - v ^ 2 / 2 + v ^ 3 / 3 ≤ v - v ^ 2 / 4 := by
-      nlinarith [sq_nonneg v]
-    have h3 : 1 + v ≤ Real.exp (v - v ^ 2 / 4) := h1.trans (Real.exp_le_exp.mpr h2)
-    calc 1 - u = 1 + v := by dsimp only [v]; ring
-      _ ≤ Real.exp (v - v ^ 2 / 4) := h3
-      _ = Real.exp (-u - u ^ 2 / 4) := by congr 1; dsimp only [v]; ring
+  have h1 := Real.one_add_le_exp_sub_sq_div_two_add_cube_div_three (-u)
+  have h2 : -u - (-u) ^ 2 / 2 + (-u) ^ 3 / 3 ≤ -u - u ^ 2 / 4 := by
+    nlinarith [sq_nonneg u]
+  simpa only [← sub_eq_add_neg] using h1.trans (Real.exp_le_exp.mpr h2)
 
 /-- **Quadratic lower bound for exp-concave functions** (compare [Hazan2022],
 [HazanAgarwalKale2007]): if `f` is `α`-exp-concave on `K`, `f` has gradient `g` at `x ∈ K` within

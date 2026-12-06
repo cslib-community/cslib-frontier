@@ -32,6 +32,8 @@ contiguous record layout is an engineering choice.
 
 ## Main results
 
+* `le_max_descent_safe`, `index_lt_span`: coordinate-splitting and key-packing bounds inside
+  `span (d + 1)`.
 * `rep_frame`: changing memory outside a represented interval preserves it.
 * `rep_writeBounds`, `rep_replace_cluster`, `rep_replace_summary`: local representation updates.
 
@@ -111,6 +113,22 @@ theorem maximum_lt_universe {d p m M : ℕ} {t : Tree d} {mem : ℕ → ℕ}
   simp only [Header, hb] at hh
   exact ⟨hh.2.1.2, (ht.extrema_of_bounds hb).2.1⟩
 
+/-- A query at most the cached maximum has valid cluster coordinates and fits within the parent
+record interval, even without constraining memory outside the represented tree. -/
+theorem le_max_descent_safe {d p m M x : ℕ} {s : Tree d}
+    {c : Fin (universeSize d) → Tree d} {mem : ℕ → ℕ}
+    (ht : (Tree.node (some (m, M)) s c).Valid)
+    (hr : Rep (Tree.node (some (m, M)) s c) p mem)
+    (hx : x ≤ mem (p + 2)) :
+    x / universeSize d < universeSize d ∧
+      x % universeSize d < universeSize d ∧
+      p + clusterOffset d (x / universeSize d) + span d ≤ p + span (d + 1) := by
+  obtain ⟨hm, hM⟩ := maximum_lt_universe ht hr rfl
+  have hi : x / universeSize d < universeSize d :=
+    (Nat.div_lt_iff_lt_mul (universeSize_pos d)).mpr ((hm ▸ hx).trans_lt hM)
+  exact ⟨hi, Nat.mod_lt _ (universeSize_pos d),
+    by simpa only [Nat.add_assoc] using Nat.add_le_add_left (cluster_end_le_span d hi) p⟩
+
 /-- The cached-maximum guard makes every computed cluster index valid, even for a query
 initially outside the universe. No hypothesis constrains memory outside the represented tree. -/
 theorem member_descent_safe {d p m M x : ℕ} {s : Tree d}
@@ -120,12 +138,16 @@ theorem member_descent_safe {d p m M x : ℕ} {s : Tree d}
     (hx : x < mem (p + 2)) :
     x / universeSize d < universeSize d ∧
       x % universeSize d < universeSize d ∧
-      p + clusterOffset d (x / universeSize d) + span d ≤ p + span (d + 1) := by
-  obtain ⟨hm, hM⟩ := maximum_lt_universe ht hr rfl
-  have hi : x / universeSize d < universeSize d :=
-    (Nat.div_lt_iff_lt_mul (universeSize_pos d)).mpr ((hm ▸ hx).trans hM)
-  exact ⟨hi, Nat.mod_lt _ (universeSize_pos d),
-    by simpa only [Nat.add_assoc] using Nat.add_le_add_left (cluster_end_le_span d hi) p⟩
+      p + clusterOffset d (x / universeSize d) + span d ≤ p + span (d + 1) :=
+  le_max_descent_safe ht hr hx.le
+
+/-- Packing a cluster index `i < universeSize d` with an in-cluster offset `y < universeSize d`
+stays strictly below `span (d + 1)`. -/
+theorem index_lt_span {d i y : ℕ} (hi : i < universeSize d) (hy : y < universeSize d) :
+    i * universeSize d + y < span (d + 1) := by
+  have hlt : i * universeSize d + y < universeSize (d + 1) := by
+    simpa only [Nat.add_zero, universeSize_succ] using Tree.index_lt_index (b := 0) hy hi
+  exact lt_of_lt_of_le hlt (universeSize_le_span (d + 1))
 
 /-- Every header word of a cluster reached through the maximum guard lies in its parent
 interval. This statement applies before reading that cluster, not only after it is represented. -/

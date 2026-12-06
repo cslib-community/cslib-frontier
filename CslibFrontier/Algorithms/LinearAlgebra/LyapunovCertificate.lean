@@ -155,7 +155,7 @@ theorem re_lt_of_check_shiftRows {σ : ℚ} (h : c.check n (shiftRows n σ A) P 
       μ.re < σ := by
   have hS := isHurwitz_of_isExponentiallyStable (isExponentiallyStable_of_check h)
   rw [ofLists_shiftRows, map_ratCast_sub_smul_one] at hS
-  exact IsHurwitz.re_lt_of_sub hS
+  exact isHurwitz_sub_smul_one_iff.1 hS
 
 /-- **Soundness and completeness.** A rational `A`, given by its rows, has an accepted Lyapunov
 certificate for some `P` exactly when it lists `n` rows of `n` entries and, read over `ℝ`, is

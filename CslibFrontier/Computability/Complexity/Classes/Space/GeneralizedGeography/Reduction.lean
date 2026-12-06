@@ -480,7 +480,7 @@ theorem computableInPolyTime_clauseNode {i : γ → ℕ}
 private theorem computableInPolyTime_diamondArcs {j : γ → ℕ}
     (hj : ComputableInPolyTime j encIn encUnary) :
     ComputableInPolyTime (fun x => diamondArcs (j x)) encIn
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
   fun_prop [diamondArcs]
 
 attribute [local fun_prop] computableInPolyTime_diamondArcs
@@ -495,9 +495,9 @@ theorem computableInPolyTime_lastIdx {xs : γ → List ℕ} {v : γ → ℕ}
 private theorem computableInPolyTime_literalArcs {xs : γ → List ℕ} {i : γ → ℕ}
     {c : γ → Clause ℕ} (hxs : ComputableInPolyTime xs encIn (encList encNat))
     (hi : ComputableInPolyTime i encIn encUnary)
-    (hc : ComputableInPolyTime c encIn (encList (encPair encNat encBool))) :
+    (hc : ComputableInPolyTime c encIn (encList (encProd encNat encBool))) :
     ComputableInPolyTime (fun x => literalArcs (xs x) (i x) (c x)) encIn
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
   unfold literalArcs
   simp only [List.decide_mem_eq_any]
   fun_prop

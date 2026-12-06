@@ -71,6 +71,8 @@ not say which of the two languages witnesses the theorem.
   `(n + 1) ^ k` gates at all large lengths.
 * `Cslib.Complexity.Kannan.language_mem_SigmaP_three`: Kannan's language is in `Σ₃`, hence in
   `PSPACE` (`Cslib.Complexity.Kannan.language_mem_PSPACE`).
+* `Cslib.Complexity.Kannan.image_SAT_notMem_SIZE_of_not_mem_PPolyOn`: if `SAT ∉ P/poly`, then
+  `encCNF '' SAT` has no circuits of size `O(n ^ k)`.
 * `Cslib.Complexity.exists_mem_SigmaP_two_inter_PiP_two_notMem_SIZE`: **Kannan's theorem**, for
   every `k` some language in `Σ₂ ∩ Π₂` has no circuits of size `O(n ^ k)`.
 * `Cslib.Complexity.exists_mem_SigmaP_two_notMem_SIZE`: its `Σ₂` form.
@@ -416,33 +418,33 @@ private theorem isAlternatingVerifier_verifier (k : ℕ) :
 open ComputableInPolyTime in
 /-- The verifier for Kannan's language is polynomial-time. -/
 private theorem computableInPolyTime_verifier (k : ℕ) :
-    ComputableInPolyTime (verifier k) (encPair encBits encBits) encBool := by
+    ComputableInPolyTime (verifier k) (encProd encBits encBits) encBool := by
   have hn := length_bits.comp (fst encBits encBits)
   have hm : ComputableInPolyTime (fun p : List Bool × List Bool => arity k p.1.length)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
     unfold arity
     fun_prop
   have htb : ComputableInPolyTime (fun p : List Bool × List Bool => tableBound k p.1.length)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
     unfold tableBound
     fun_prop
   have hcb : ComputableInPolyTime (fun p : List Bool × List Bool => certBound k p.1.length)
-      (encPair encBits encBits) encUnary := by
+      (encProd encBits encBits) encUnary := by
     unfold certBound certLength
     fun_prop
   have hs : ComputableInPolyTime (fun p : List Bool × List Bool => threshold k p.1.length)
-      (encPair encBits encBits) encNat :=
+      (encProd encBits encBits) encNat :=
     unary_to_binary.comp (by fun_prop)
   have hM := binary_to_unary_bounded (binary_two_pow.comp hm) htb fun _ => two_pow_arity_le k _
   have hT := bitsTakeWithInput (snd encBits encBits) hM
   have hT' := bitsTakeWithInput (bitsDropWithInput (snd encBits encBits) htb) hM
   have hc := bitsDropWithInput (snd encBits encBits)
     (show ComputableInPolyTime (fun p : List Bool × List Bool => 2 * tableBound k p.1.length)
-      (encPair encBits encBits) encUnary by fun_prop)
+      (encProd encBits encBits) encUnary by fun_prop)
   have hc' := bitsDropWithInput (snd encBits encBits)
     (show ComputableInPolyTime
       (fun p : List Bool × List Bool => 2 * tableBound k p.1.length + certBound k p.1.length)
-      (encPair encBits encBits) encUnary by fun_prop)
+      (encProd encBits encBits) encUnary by fun_prop)
   have hval := MCSP.computableInPolyTime_tableValue.comp
     (hT.prod (bitsTakeWithInput (fst encBits encBits) hm))
   unfold verifier
@@ -461,6 +463,14 @@ theorem language_mem_SigmaP_three (k : ℕ) :
 /-- **Kannan's language is in `PSPACE`**, since `Σ₃ ⊆ PSPACE`. -/
 theorem language_mem_PSPACE (k : ℕ) : (language k : Set (List Bool)) ∈ PSPACE encBits :=
   SigmaP_subset_PSPACE 3 (language_mem_SigmaP_three k)
+
+/-- If `SAT` has no polynomial-size circuits, then the bitstring encodings of satisfiable formulas
+have no circuits of size `O(n ^ k)` for any `k`. -/
+theorem image_SAT_notMem_SIZE_of_not_mem_PPolyOn (hSAT : SAT ∉ PPolyOn encCNF) (k c : ℕ) :
+    (encCNF '' SAT : Language Bool) ∉ SIZE fun n => c * (n + 1) ^ k := fun hc =>
+  hSAT ⟨encCNF '' SAT, mem_PPoly_iff_exists_mem_SIZE.2 ⟨max c k, SIZE_mono (fun n =>
+    Nat.mul_le_mul (le_max_left c k) (Nat.pow_le_pow_right n.succ_pos (le_max_right c k))) hc⟩,
+    fun _ => encCNF.injective.mem_set_image.symm⟩
 
 end Kannan
 
@@ -486,10 +496,8 @@ theorem exists_mem_SigmaP_two_inter_PiP_two_notMem_SIZE (k : ℕ) :
     rw [← hPH]
     exact SigmaP_subset_PH 3 h₃
   · have hNP : encCNF '' SAT ∈ SigmaP 1 encBits := SigmaP_one ▸ image_SAT_mem_NP
-    refine ⟨encCNF '' SAT, ⟨SigmaP_mono (by norm_num : 1 ≤ 2) hNP, SigmaP_subset_PiP_succ 1 hNP⟩,
-      fun c hc => hSAT ⟨encCNF '' SAT, mem_PPoly_iff_exists_mem_SIZE.2
-        ⟨max c k, SIZE_mono (fun n => ?_) hc⟩, fun φ => encCNF.injective.mem_set_image.symm⟩⟩
-    exact Nat.mul_le_mul (le_max_left c k) (Nat.pow_le_pow_right n.succ_pos (le_max_right c k))
+    exact ⟨encCNF '' SAT, ⟨SigmaP_mono (by norm_num : 1 ≤ 2) hNP, SigmaP_subset_PiP_succ 1 hNP⟩,
+      image_SAT_notMem_SIZE_of_not_mem_PPolyOn hSAT k⟩
 
 /-- **Kannan's theorem, `Σ₂` form**: for every `k`, some language in `Σ₂` has no circuits of size
 `O(n ^ k)`. This form is set as an exercise in [Arora and Barak, Chapter 6][AroraBarak09]; Kannan's

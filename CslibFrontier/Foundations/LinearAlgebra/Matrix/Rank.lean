@@ -12,6 +12,9 @@ public import Mathlib.LinearAlgebra.Dimension.LinearMap
 public import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.LinearAlgebra.Dimension.DivisionRing
 import Mathlib.LinearAlgebra.FiniteDimensional.Lemmas
+import Mathlib.LinearAlgebra.Matrix.Determinant.Basic
+import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
+import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Subadditivity of matrix rank and rank factorization
@@ -26,11 +29,16 @@ matrix of rank `r` factors through `r`-dimensional space (`Matrix.exists_eq_mul_
 ## Main results
 
 * `Matrix.rank_add_le`, `Matrix.rank_sub_le`: rank is subadditive.
+* `Matrix.rank_fromBlocks_zero_zero`: the rank of a block-diagonal rectangular matrix is the
+  sum of the ranks of its diagonal blocks.
 * `Matrix.rank_neg`: negation preserves rank.
 * `Matrix.rank_smul_le`: scaling does not increase rank.
 * `Matrix.natCast_rank_eq_rank_toLin'`: the natural matrix rank agrees with linear-map rank.
 * `Matrix.exists_eq_mul_rank`: rank factorization `A = C * D` through `Fin A.rank`.
+* `Matrix.exists_submatrix_det_ne_zero`: existence of a nonsingular `A.rank × A.rank` minor.
 * `Matrix.rank_map_of_field`: the rank over a field is invariant under a change of scalars.
+* `Matrix.rank_map_le_rank_map_of_injective`: general specialization-vs.-embedding rank
+  lower-semicontinuity.
 * `Matrix.rank_eq_zero_iff`: only the zero matrix has rank zero.
 
 ## References
@@ -75,6 +83,25 @@ theorem rank_add_le (A B : Matrix m n K) : (A + B).rank ≤ A.rank + B.rank := b
 theorem rank_sub_le (A B : Matrix m n K) : (A - B).rank ≤ A.rank + B.rank := by
   simpa [sub_eq_add_neg] using rank_add_le A (-B)
 
+/-- The rank of a block-diagonal matrix is the sum of the ranks of its two rectangular blocks. -/
+theorem rank_fromBlocks_zero_zero {i j : Type*} [Finite j] (A : Matrix m n K) (B : Matrix i j K) :
+    (fromBlocks A 0 0 B).rank = A.rank + B.rank := by
+  classical
+  let := Fintype.ofFinite n
+  let := Fintype.ofFinite j
+  let e := LinearEquiv.sumArrowLequivProdArrow m i K K
+  let f := LinearEquiv.sumArrowLequivProdArrow n j K K
+  have h : e.toLinearMap.comp (fromBlocks A 0 0 B).mulVecLin =
+      (A.mulVecLin.prodMap B.mulVecLin).comp f.toLinearMap := by
+    apply LinearMap.ext
+    intro x
+    change e (fromBlocks A 0 0 B *ᵥ x) = _
+    rw [fromBlocks_mulVec, zero_mulVec, zero_mulVec, zero_add, add_zero]
+    rfl
+  rw [← finrank_range_mulVecLin, ← e.finrank_map_eq, ← LinearMap.range_comp, h,
+    LinearEquiv.range_comp, LinearMap.range_prodMap, (Submodule.prodEquiv ..).finrank_eq,
+    Module.finrank_prod, A.finrank_range_mulVecLin, B.finrank_range_mulVecLin]
+
 /-- **Rank factorization**: a matrix with finitely many columns is the product of a matrix with
 `A.rank` columns and a matrix with `A.rank` rows. The first factor lists a basis of the column
 space; the second records the coordinates of each column in that basis. -/
@@ -113,20 +140,17 @@ theorem rank_map_of_field [Finite m] {L : Type*} [CommSemiring L] [StrongRankCon
   classical
   have := Fintype.ofFinite m
   have := Fintype.ofFinite n
-  obtain ⟨r, hr, C, D, hA⟩ : ∃ r, r = A.rank ∧ ∃ (C : Matrix m (Fin r) K)
-      (D : Matrix (Fin r) n K), A = C * D := ⟨_, rfl, A.exists_eq_mul_rank⟩
-  have hmap : A.map f = C.map f * D.map f := by rw [hA, Matrix.map_mul]
+  obtain ⟨C, D, hA⟩ := A.exists_eq_mul_rank
+  generalize hr : A.rank = r at C D hA ⊢
   have hD : D.rank = Fintype.card (Fin r) :=
     le_antisymm D.rank_le_card_height <| by
-      calc Fintype.card (Fin r) = A.rank := (Fintype.card_fin r).trans hr
-        _ = (C * D).rank := congrArg rank hA
-        _ ≤ D.rank := rank_mul_le_right C D
+      rw [Fintype.card_fin]
+      exact hr.symm.trans_le (congrArg rank hA ▸ rank_mul_le_right C D)
   have hC : Cᵀ.rank = Fintype.card (Fin r) := by
     rw [rank_transpose]
-    refine le_antisymm C.rank_le_card_width ?_
-    calc Fintype.card (Fin r) = A.rank := (Fintype.card_fin r).trans hr
-      _ = (C * D).rank := congrArg rank hA
-      _ ≤ C.rank := rank_mul_le_left C D
+    exact le_antisymm C.rank_le_card_width <| by
+      rw [Fintype.card_fin]
+      exact hr.symm.trans_le (congrArg rank hA ▸ rank_mul_le_left C D)
   obtain ⟨D', hD'⟩ := exists_mul_eq_one_of_rank_eq_card hD
   obtain ⟨E, hE⟩ := exists_mul_eq_one_of_rank_eq_card hC
   have hE' : Eᵀ * C = 1 := by rw [← transpose_transpose C, ← transpose_mul, hE, transpose_one]
@@ -134,13 +158,62 @@ theorem rank_map_of_field [Finite m] {L : Type*} [CommSemiring L] [StrongRankCon
     rw [← Matrix.map_mul, ← Matrix.map_mul, hA, ← Matrix.mul_assoc, hE', Matrix.one_mul, hD',
       Matrix.map_one _ f.map_zero f.map_one]
   refine le_antisymm ?_ ?_
-  · calc (A.map f).rank ≤ (C.map f).rank := hmap ▸ rank_mul_le_left _ _
-      _ ≤ Fintype.card (Fin r) := rank_le_card_width _
-      _ = A.rank := (Fintype.card_fin r).trans hr
-  · calc A.rank = (1 : Matrix (Fin r) (Fin r) L).rank := by rw [rank_one, Fintype.card_fin, hr]
-      _ = (Eᵀ.map f * A.map f * D'.map f).rank := by rw [hone]
-      _ ≤ (Eᵀ.map f * A.map f).rank := rank_mul_le_left _ _
-      _ ≤ (A.map f).rank := rank_mul_le_right _ _
+  · calc (A.map f).rank ≤ (C.map f).rank := by
+          rw [hA, Matrix.map_mul]; exact rank_mul_le_left _ _
+      _ ≤ r := by simpa using rank_le_card_width (C.map f)
+  · calc r = (Eᵀ.map f * A.map f * D'.map f).rank := by rw [hone, rank_one, Fintype.card_fin]
+      _ ≤ (A.map f).rank := (rank_mul_le_left _ _).trans (rank_mul_le_right _ _)
+
+/-- Every finite matrix `A` over a field contains an injective `A.rank × A.rank` submatrix with
+nonzero determinant. -/
+theorem exists_submatrix_det_ne_zero [Finite m] (A : Matrix m n K) :
+    ∃ (r : Fin A.rank → m) (c : Fin A.rank → n),
+      Function.Injective r ∧ Function.Injective c ∧ (A.submatrix r c).det ≠ 0 := by
+  classical
+  cases nonempty_fintype m
+  obtain ⟨κ, c, hc, hspan_c, hli_c⟩ := exists_linearIndependent' K A.col
+  have : Finite κ := Finite.of_injective c hc
+  let _ : Fintype κ := Fintype.ofFinite κ
+  have hcard_c : Fintype.card κ = A.rank := by
+    rw [← finrank_span_range_col, ← hspan_c, finrank_span_eq_card hli_c]
+  have hrank_sub : (A.submatrix id c).rank = Fintype.card κ := by
+    rw [← finrank_span_range_col, show (A.submatrix id c).col = A.col ∘ c from rfl,
+      finrank_span_eq_card hli_c]
+  obtain ⟨μ, r, hr, hspan_r, hli_r⟩ := exists_linearIndependent' K (A.submatrix id c).row
+  have : Finite μ := Finite.of_injective r hr
+  let _ : Fintype μ := Fintype.ofFinite μ
+  have hcard_r : Fintype.card μ = Fintype.card κ := by
+    rw [← hrank_sub, ← finrank_span_range_row, ← hspan_r, finrank_span_eq_card hli_r]
+  let ec : Fin A.rank ≃ κ := (Fintype.equivFinOfCardEq hcard_c).symm
+  let er : Fin A.rank ≃ μ := (Fintype.equivFinOfCardEq (hcard_r.trans hcard_c)).symm
+  refine ⟨r ∘ er, c ∘ ec, hr.comp er.injective, hc.comp ec.injective,
+    IsUnit.ne_zero ((Matrix.isUnit_iff_isUnit_det _).mp (Matrix.linearIndependent_row_iff_isUnit.mp
+      ((hli_r.comp er er.injective).map' (LinearEquiv.funCongrLeft K K ec).toLinearMap
+        (LinearEquiv.ker _))))⟩
+
+/-- **General matrix-rank lower-semicontinuity:** for any finite matrix `M` over a commutative
+ring `R`, any specialization `φ : R →+* K` to a field `K`, and any injective ring homomorphism
+`ψ : R →+* L` into a field `L`, the rank of `M.map φ` is at most the rank of `M.map ψ`. -/
+theorem rank_map_le_rank_map_of_injective {R L : Type*} [Finite m] [CommRing R] [Field L]
+    (M : Matrix m n R) (φ : R →+* K) (ψ : R →+* L) (hψ : Function.Injective ψ) :
+    (M.map φ).rank ≤ (M.map ψ).rank := by
+  classical
+  have := Fintype.ofFinite m
+  have := Fintype.ofFinite n
+  obtain ⟨f, g, _, _, hdet⟩ := exists_submatrix_det_ne_zero (M.map φ)
+  have hdetR : (M.submatrix f g).det ≠ 0 := by
+    intro h0
+    apply hdet
+    change (φ.mapMatrix (M.submatrix f g)).det = 0
+    rw [← RingHom.map_det, h0, map_zero]
+  have hdetL : ((M.map ψ).submatrix f g).det ≠ 0 := by
+    change (ψ.mapMatrix (M.submatrix f g)).det ≠ 0
+    rw [← RingHom.map_det]
+    intro h0
+    exact hdetR (hψ (h0.trans (map_zero ψ).symm))
+  have hsub : ((M.map ψ).submatrix f g).rank = (M.map φ).rank := by
+    rw [Matrix.rank_of_det_ne_zero hdetL, Fintype.card_fin]
+  exact hsub ▸ Matrix.rank_submatrix_le (M.map ψ) f g
 
 omit [Finite n] in
 /-- The natural rank of a finite matrix agrees with the cardinal rank of its linear map. -/
@@ -153,10 +226,8 @@ theorem natCast_rank_eq_rank_toLin' [Fintype n] [DecidableEq n] (M : Matrix m n 
 theorem rank_eq_zero_iff {C : Matrix m n K} : C.rank = 0 ↔ C = 0 := by
   classical
   have := Fintype.ofFinite n
-  refine ⟨fun h => ?_, fun h => h ▸ rank_zero⟩
-  rw [← finrank_range_mulVecLin, Submodule.finrank_eq_zero, LinearMap.range_eq_bot] at h
-  ext i j
-  have := congrFun (LinearMap.congr_fun h (Pi.single j 1)) i
-  rwa [mulVecLin_apply, mulVec_single_one, col_apply] at this
+  refine ⟨fun h => Matrix.toLin'.injective ?_, fun h => h ▸ rank_zero⟩
+  rw [map_zero, Matrix.toLin'_apply']
+  exact LinearMap.range_eq_bot.1 (Submodule.finrank_eq_zero.1 (C.finrank_range_mulVecLin.trans h))
 
 end Matrix

@@ -64,7 +64,10 @@ private theorem adapt_size : adapt.size = 59 := by decide +kernel
 private theorem setup_size : setup.size = 446 := by
   change (Code.seq sizeArgument
     (MemoryWindow.dynamicSetupBank (r := 416) sourceBank powerBank Reg.base 6166)).size = 446
-  rw [Code.size, show sizeArgument.size = 7 from rfl, MemoryWindow.size_dynamicSetupBank]
+  have ha : sizeArgument.size = 7 := rfl
+  have hb := MemoryWindow.size_dynamicSetupBank (r := 416) sourceBank powerBank Reg.base 6166
+  simp only [Code.size] at ha hb
+  simp only [Code.size, Program.Code.size, ha, hb]
 
 /-- Runtime modulus computation, translation and input adaptation never read physical width. -/
 theorem program_not_readsWidth : ¬program.ReadsWidth :=
@@ -81,7 +84,7 @@ theorem program_fixed : (program.program Reg.found).length ≤ 400000 ∧
   refine ⟨?_, Code.not_readsWidth_program program_not_readsWidth _⟩
   have hsource := StreamingFixedPrime.program_fixed.1
   have hcompile := MemoryWindow.size_compile StreamingFixedPrime.program
-  simp only [Code.length_program, program, Code.size, adapt_size, setup_size, solve,
+  simp only [Code.length_program, program, Program.Code.size, adapt_size, setup_size, solve,
     Code.size_rename, show receive.size = 5 by decide +kernel] at hsource ⊢
   omega
 

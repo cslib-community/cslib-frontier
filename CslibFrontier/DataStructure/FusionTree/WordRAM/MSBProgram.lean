@@ -247,7 +247,8 @@ def positiveCode (w : ℕ) : Code .standard (Bank.capacity 44 + 4) :=
 private theorem size_positiveCode (w : ℕ) : (positiveCode w).size ≤ 172045 := by
   have hrun := Circuit.size_run (Circuit.emit w) (Circuit.size_emit w)
     (ops (clusterSize w)) 1 43
-  simp only [positiveCode, Code.size, Transfer.size_assemble, Bank.length_regs]
+  simp only [Code.size] at hrun
+  simp only [positiveCode, Program.Code.size, Transfer.size_assemble, Bank.length_regs]
   omega
 
 /-- Execution of the actual expanded graph on a positive input. Every virtual operation is
@@ -295,7 +296,8 @@ theorem size_code (w : ℕ) : (code w).size ≤ 200000 := by
   by_cases hw : w = 2
   · simp [code, hw, twoBitCode, Code.size]
   · have hp := size_positiveCode w
-    simp only [code, ite_eq_right hw, Code.size, Bank.size_input]
+    simp only [Code.size] at hp
+    simp only [code, ite_eq_right hw, Program.Code.size, Bank.size_input]
     omega
 
 /-- Zero dispatch and positive arithmetic after the input bank entry has been established. -/
@@ -364,7 +366,8 @@ def scalarCode (w : ℕ) : Code .standard (Bank.capacity 44 + 4) :=
 /-- The scalar-entry MSB code has size at most `200000` at every word width. -/
 theorem size_scalarCode (w : ℕ) : (scalarCode w).size ≤ 200000 := by
   have hp := size_positiveCode w
-  simp only [scalarCode, finishCode, Code.size, Bank.size_clear, Transfer.size_split,
+  simp only [Code.size] at hp
+  simp only [scalarCode, finishCode, Program.Code.size, Bank.size_clear, Transfer.size_split,
     Bank.length_regs]
   omega
 

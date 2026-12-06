@@ -99,7 +99,7 @@ some function computable in polynomial time relative to the oracle language
 instance that has one and `none` on the others. -/
 @[expose] def SearchSelfReducible (enc : α ↪ List Bool) (R : α → List Bool → Prop) : Prop :=
   ∃ f : α → Option (List Bool),
-    ComputableInPolyTimeWithOracle (enc '' searchDomain R) f enc (encOption encBits) ∧
+    ComputableInPolyTimeWithOracle (enc '' searchDomain R) f enc (encSilentOption encBits) ∧
       SolvesSearch R f
 
 /-- A search problem in `FPSearch` is self-reducible, by a solver that makes no request. -/
@@ -119,7 +119,7 @@ theorem SearchSelfReducible.mem_FPSearch (hR : R ∈ FNP enc) (h : SearchSelfRed
 `S_R` is in `P`, then `R ∈ FPSearch`: `S'_R` is then in `P`, and search through prefixes solves
 `R`. -/
 theorem mem_FPSearch_of_polyTimeTuringReducible_prefixSearch (hR : R ∈ FNP enc)
-    (h : PolyTimeTuringReducible (encPair enc encBits) enc (searchDomain (prefixSearch R))
+    (h : PolyTimeTuringReducible (encProd enc encBits) enc (searchDomain (prefixSearch R))
       (searchDomain R))
     (hS : enc '' searchDomain R ∈ P encBits) : R ∈ FPSearch enc :=
   mem_FPSearch_of_prefixSearch_mem_P hR (PWithOracle_eq_P hS _ ▸ h)
@@ -188,7 +188,7 @@ private theorem length_encNat_le_of_lt {Q N : ℕ} (h : Q < N) :
 re-encoding it, and comparing it and its greatest common divisor with `N`. -/
 theorem divisorSearch_mem_FNP : divisorSearch ∈ FNP encNat := by
   have hre : ComputableInPolyTime (fun x : ℕ × List Bool => encNat (ofBits x.2))
-      (encPair encNat encBits) encBits := (bitsToNat.comp (snd encNat encBits)).encoding_comp
+      (encProd encNat encBits) encBits := (bitsToNat.comp (snd encNat encBits)).encoding_comp
   refine mem_FNP.mpr ⟨⟨.X, fun N w ⟨Q, hw, _, hQN, _⟩ => by
       simpa [← hw] using length_encNat_le_of_lt hQN⟩,
     fun x => decide (encNat (ofBits x.2) = x.2) && decide (1 < ofBits x.2) &&
@@ -258,7 +258,7 @@ theorem not_selfReducible_divisorSearch
     (hfact : ¬∃ f : ℕ → ℕ, ComputableInPolyTime f encNat encNat ∧
       ∀ N, 1 < N → ¬N.Prime → 1 < f N ∧ f N < N ∧ f N ∣ N) :
     ¬SearchSelfReducible encNat divisorSearch ∧
-      ¬PolyTimeTuringReducible (encPair encNat encBits) encNat
+      ¬PolyTimeTuringReducible (encProd encNat encBits) encNat
         (searchDomain (prefixSearch divisorSearch)) (searchDomain divisorSearch) :=
   ⟨fun h => hfact (divisorSearch_mem_FPSearch_iff.mp
       (h.mem_FPSearch divisorSearch_mem_FNP image_composite_mem_P)),

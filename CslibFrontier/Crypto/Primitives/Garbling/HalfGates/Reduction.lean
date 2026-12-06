@@ -12,19 +12,14 @@ import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.Uniform
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryLog
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
+import CslibFrontier.Tactic.EncLen
+import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # The CCR reduction for the privacy of half-gates garbling
@@ -244,16 +239,11 @@ private theorem exists_of_mem_support_reductionStep {d : GateLoopData} {st next 
     (hnext : next ∈ (reductionStep hash d st).support) :
     ∃ label block, next = ⟨st.labels ++ [label], st.blocks ++ [block]⟩ ∧
       label.length ≤ d.param + 2 ∧ block.length ≤ 2 * (d.param + 2) := by
-  unfold reductionStep at hnext
-  split at hnext
-  · obtain ⟨rG, -, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-    obtain ⟨rE, -, hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hnext
-    rw [OracleComp.eq_of_mem_supportWith_pure hnext]
-    refine ⟨_, _, rfl, length_andWord_le hash _ _ _ _ _ _, ?_⟩
+  supp_cases hnext [reductionStep]
+  · refine ⟨_, _, rfl, length_andWord_le hash _ _ _ _ _ _, ?_⟩
     simp only [List.length_append, List.length_zipWith, length_hashWord]
     omega
-  · rw [OracleComp.eq_of_mem_supportWith_pure hnext]
-    exact ⟨_, _, rfl, by simp, by simp⟩
+  · exact ⟨_, _, rfl, by simp, by simp⟩
 
 /-- The tweak budget of the first `c` gates, while `2 c ≤ 2 ^ k`: each of the `k`-bit tweaks
 `lowBits k j`, `j < 2 c`, is asked at most once. -/
@@ -268,8 +258,7 @@ private theorem isCostBounded_iterate_reductionStep (k n : ℕ)
   induction c with
   | zero =>
     refine ⟨OracleComp.IsCostBounded.pure _ _, fun st hst => ?_⟩
-    rw [OracleComp.iterate_zero] at hst
-    rw [OracleComp.eq_of_mem_supportWith_pure hst]
+    supp_cases hst [OracleComp.iterate_zero]
     exact hinit
   | succ c ih =>
     obtain ⟨hcost, hlen⟩ := ih (by omega)
@@ -298,7 +287,7 @@ private theorem isCostBounded_iterate_reductionStep (k n : ℕ)
         have h₁ : ¬BitString.lowBits k (2 * c + 1) = List.ofFn t :=
           fun h => hB ⟨2 * c + 1, by omega, h⟩
         simp only [hB, hA, h₀, h₁, ↓reduceIte, le_rfl]
-    · obtain ⟨st', hst', hnext⟩ := OracleComp.mem_supportWith_bind_iff.mp hst
+    · supp_cases hst with ⟨st', hst', hnext⟩
       obtain ⟨label, block, rfl, -, -⟩ := exists_of_mem_support_reductionStep hash hnext
       simp only [List.length_append, List.length_singleton, hlen st' hst']
       omega
@@ -583,20 +572,6 @@ private theorem reductionView_eq {x : List Bool} (hx : x.length = f.circuit.n)
     simp only [ConventionalCircuit.length_gateList, hlabel, hval, colourWord_labelBits, evaluate,
       hE, Bool.add_eq_xor]
 
-/-- Uniform coins give uniform input labels. -/
-private theorem uniformList_map_labelOfWord (k n : ℕ) :
-    (BitString.uniformList (n * (k + 2))).map
-        (fun coins (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i coins)) =
-      PMF.uniformOfFintype (Fin n → BitString (k + 1) × Bool) := by
-  have hcomp : (fun coins (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i coins)) =
-      ((Equiv.arrowCongr (Equiv.refl (Fin n)) (labelEquiv k)) : _ → _) ∘
-        fun word i => BitString.ofList (k + 2) (BitString.listRow (k + 2) (Equiv.refl (Fin n) i)
-          word) := by
-    funext coins i
-    rfl
-  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv,
-    PMF.uniformOfFintype_map_equiv]
-
 variable (hash) in
 /-- **The word reduction runs the typed reduction.** Against every fixed oracle `O`, the
 reduction for `B` at parameter `k` runs `B`'s choice of `(f, x)`. When `x` has `f.n` bits and
@@ -710,7 +685,7 @@ private theorem eval_prvView (k : ℕ) (q : Query XorAndCircuit)
     Scheme.eval_garble, ProbComp.eval_uniform, hcoins, PMF.map_comp]
   rw [hfun, ← PMF.map_comp, uniformList_map_offsetKey_inputLabels,
     ← Cslib.Probability.PMF.uniformOfFintype_prod]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [pmf_norm]
 
 /-- The real `prv.sim` experiment, when every valid query `B k` can choose has `2 q ≤ 2 ^ k`, is
 `B`'s choice followed by the typed real game of `toCircuit f`. -/
@@ -862,6 +837,7 @@ example (st : GateLoopState) :
 
 include hf in
 /-- The state after an AND gate is computed in polynomial time. -/
+@[local fun_prop]
 private theorem andState_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g : γ → ℕ}
     {a b rG rE : γ → List Bool} {st : γ → GateLoopState}
     (hk : ComputableInPolyTime k encIn encUnary) (hg : ComputableInPolyTime g encIn encUnary)
@@ -870,121 +846,55 @@ private theorem andState_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k g : 
     (hst : ComputableInPolyTime st encIn encGateLoopState) :
     ComputableInPolyTime (fun x => andState hash (k x) (g x) (a x) (b x) (rG x) (rE x) (st x))
       encIn encGateLoopState := by
-  have hTG : ComputableInPolyTime (fun x => List.zipWith xor (hashWord hash (k x) (a x)
-      (tweakWord (k x) (g x) false)) (rG x)) encIn encBits := by
-    polytime
-  have hTE : ComputableInPolyTime (fun x => List.zipWith xor (List.zipWith xor
-      (hashWord hash (k x) (b x) (tweakWord (k x) (g x) true)) (a x)) (rE x)) encIn encBits := by
-    polytime
-  have hnil : ComputableInPolyTime (fun _ : γ => ([] : List (List Bool))) encIn
-      (encList encBits) := ComputableInPolyTime.const _
-  exact encGateLoopState_mk_polyTime
-    (ComputableInPolyTime.listAppend' (encGateLoopState_labels_polyTime hst)
-      (ComputableInPolyTime.cons' (andWord_polyTime hf hk hg hTG hTE ha hb) hnil))
-    (ComputableInPolyTime.listAppend' (encGateLoopState_blocks_polyTime hst)
-      (ComputableInPolyTime.cons' (ComputableInPolyTime.bitsAppend hTG hTE) hnil))
+  polytime [andState]
+
+@[local fun_prop]
+private theorem nextGate_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → GateLoopData} {labels : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d encIn encGateLoopData)
+    (hlabels : ComputableInPolyTime labels encIn (encList encBits)) :
+    ComputableInPolyTime (fun x => nextGate (d x) (labels x)) encIn
+      (encProd encNat (encProd encNat encBits)) := by
+  polytime [nextGate]
+
+@[local fun_prop]
+private theorem leftArg_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → GateLoopData} {labels : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d encIn encGateLoopData)
+    (hlabels : ComputableInPolyTime labels encIn (encList encBits)) :
+    ComputableInPolyTime (fun x => leftArg (d x) (labels x)) encIn encUnary := by
+  polytime [leftArg]
+
+@[local fun_prop]
+private theorem rightArg_polyTime {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → GateLoopData} {labels : γ → List (List Bool)}
+    (hd : ComputableInPolyTime d encIn encGateLoopData)
+    (hlabels : ComputableInPolyTime labels encIn (encList encBits)) :
+    ComputableInPolyTime (fun x => rightArg (d x) (labels x)) encIn encUnary := by
+  polytime [rightArg]
 
 include hf in
 /-- One gate of the reduction is strict oracle PPT. -/
 private theorem isOraclePPTOn_reductionStep :
     IsOraclePPTOn (encProd encGateLoopData encGateLoopState) encGateLoopState
       (fun p : GateLoopData × GateLoopState => reductionStep hash p.1 p.2) := by
-  let E := encProd encGateLoopData encGateLoopState
-  have hd := ComputableInPolyTime.fst encGateLoopData encGateLoopState
-  have hst := ComputableInPolyTime.snd encGateLoopData encGateLoopState
-  have hk := encGateLoopData_param_polyTime hd
-  have hn := encGateLoopData_inputCount_polyTime hd
-  have hgates := encGateLoopData_gates_polyTime hd
-  have hws := encGateLoopData_wireValues_polyTime hd
-  have hlabels := encGateLoopState_labels_polyTime hst
-  have hblocks := encGateLoopState_blocks_polyTime hst
-  have hg : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      p.2.labels.length - p.1.inputCount) E encUnary :=
-    ComputableInPolyTime.unary_sub.comp
-      (((ComputableInPolyTime.length_list _).comp hlabels).prod hn)
-  have hnext : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      nextGate p.1 p.2.labels) E (encProd encNat (encProd encNat encBits)) :=
-    ComputableInPolyTime.listGetDWithInput hgates hg (0, 0, [])
-  have hcap : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      p.2.labels.length + 1) E encUnary :=
-    ComputableInPolyTime.unary_add' ((ComputableInPolyTime.length_list _).comp hlabels)
-      (ComputableInPolyTime.const 1)
-  have hi : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      leftArg p.1 p.2.labels) E encUnary := by
-    have hA := hnext.fst'
-    unfold leftArg
-    polytime
-  have hj : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      rightArg p.1 p.2.labels) E encUnary := by
-    have hB := hnext.snd'.fst'
-    unfold rightArg
-    polytime
-  have ha := ComputableInPolyTime.listGetDWithInput hlabels hi []
-  have hb := ComputableInPolyTime.listGetDWithInput hlabels hj []
-  have hva := ComputableInPolyTime.bitsGetDWithInput hws hi false
-  have hvb := ComputableInPolyTime.bitsGetDWithInput hws hj false
-  have hcond := ComputableInPolyTime.bitsGetDWithInput hnext.snd'.snd'
-    (ComputableInPolyTime.const 3) false
-  have hlim : ComputableInPolyTime (fun p : GateLoopData × GateLoopState => p.1.param + 2) E
-      encUnary := ComputableInPolyTime.unary_add' hk (ComputableInPolyTime.const 2)
-  have hcolour : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      colourWord p.1.param (p.2.labels.getD (rightArg p.1 p.2.labels) [])) E encBool :=
-    ComputableInPolyTime.bitsGetDWithInput hb
-      (ComputableInPolyTime.unary_add' hk (ComputableInPolyTime.const 1)) false
-  have hreqG := ha.bitsAppend ((tweakWord_polyTime hk hg (.const false)).bitsAppend
-    ((Eq.ndrec (motive := fun g => ComputableInPolyTime g E encBool)
-      (ComputableInPolyTime.bool_xor.comp (hcolour.prod hvb)) rfl).bitsCons (.const [])))
-  have hreqE := hb.bitsAppend ((tweakWord_polyTime hk hg (.const true)).bitsAppend
-    (hva.bitsCons (.const [])))
-  have hnil : ComputableInPolyTime (fun _ : GateLoopData × GateLoopState =>
-      ([] : List (List Bool))) E (encList encBits) := ComputableInPolyTime.const _
-  have hxorLabel : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      (List.zipWith xor (p.2.labels.getD (leftArg p.1 p.2.labels) [])
-        (p.2.labels.getD (rightArg p.1 p.2.labels) [])).take (p.1.param + 2)) E encBits := by
-    polytime
-  have hxor : ComputableInPolyTime (fun p : GateLoopData × GateLoopState =>
-      (⟨p.2.labels ++ [(List.zipWith xor (p.2.labels.getD (leftArg p.1 p.2.labels) [])
-        (p.2.labels.getD (rightArg p.1 p.2.labels) [])).take (p.1.param + 2)],
-          p.2.blocks ++ [[]]⟩ : GateLoopState)) E encGateLoopState :=
-    encGateLoopState_mk_polyTime
-      (ComputableInPolyTime.listAppend' hlabels (ComputableInPolyTime.cons' hxorLabel hnil))
-      (ComputableInPolyTime.listAppend' hblocks (ComputableInPolyTime.cons'
-        (ComputableInPolyTime.const (encIn := E) (encOut := encBits) []) hnil))
-  have hfst₁ := ComputableInPolyTime.fst E encBits
-  have hfst₂ := (ComputableInPolyTime.fst E encBits).comp
-    (ComputableInPolyTime.fst (encProd E encBits) encBits)
-  have hrG := (ComputableInPolyTime.snd E encBits).comp
-    (ComputableInPolyTime.fst (encProd E encBits) encBits)
-  have hrE := ComputableInPolyTime.snd (encProd E encBits) encBits
-  have hand := andState_polyTime hf (hk.comp hfst₂) (hg.comp hfst₂) (ha.comp hfst₂)
-    (hb.comp hfst₂) hrG hrE (hst.comp hfst₂)
-  refine IsOraclePPTOn.cond hcond ?_ hxor.isOraclePPTOn
-  refine IsOraclePPTOn.bind_with (IsOraclePPTOn.query_take () hreqG hlim) ?_
-  exact IsOraclePPTOn.bind_with (IsOraclePPTOn.query_take () (hreqE.comp hfst₁)
-    (hlim.comp hfst₁)) hand.isOraclePPTOn
-
-include hf in
-/-- One gate of the reduction is strict oracle PPT on any input from which its loop data is
-computed in polynomial time. -/
-private theorem isOraclePPTOn_reductionStep_comp {γ : Type} {encIn : γ ↪ List Bool}
-    {d : γ → GateLoopData} (hd : ComputableInPolyTime d encIn encGateLoopData) :
-    IsOraclePPTOn (encProd encIn encGateLoopState) encGateLoopState
-      (fun p : γ × GateLoopState => reductionStep hash (d p.1) p.2) := by
-  have h := (isOraclePPTOn_reductionStep hf).preprocess
-    ((hd.comp (ComputableInPolyTime.fst encIn encGateLoopState)).prod
-      (ComputableInPolyTime.snd encIn encGateLoopState))
-  exact Eq.ndrec (motive := IsOraclePPTOn _ _) h rfl
+  unfold reductionStep
+  refine IsOraclePPTOn.cond (by polytime) ?_
+    (by polytime : ComputableInPolyTime _ _ encGateLoopState).isOraclePPTOn
+  refine IsOraclePPTOn.bind_with
+    (IsOraclePPTOn.query_take () (by polytime [colourWord]) (by polytime)) ?_
+  exact IsOraclePPTOn.bind_with (IsOraclePPTOn.query_take () (by polytime) (by polytime))
+    (by polytime : ComputableInPolyTime _ _ encGateLoopState).isOraclePPTOn
 
 /-- A step of the gate loop grows its encoded state by at most `8 (k + 2) + 8` bits. -/
 private theorem length_encGateLoopState_le_of_mem_support {d : GateLoopData}
     {st next : GateLoopState} (hnext : next ∈ (reductionStep hash d st).support) :
     (encGateLoopState next).length ≤ (encGateLoopState st).length + (8 * (d.param + 2) + 8) := by
   obtain ⟨label, block, rfl, hl, hb⟩ := exists_of_mem_support_reductionStep hash hnext
-  simp only [encGateLoopState_apply, length_encProd, length_encList, List.map_append,
-    List.sum_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, encBits_apply]
-  omega
+  enc_len [encGateLoopState_apply, encList_append]
 
 /-- A row of the reduction's garbled function is computed in polynomial time. -/
+@[local fun_prop]
 private theorem ctRow_polyTime {γ : Type} {encIn : γ ↪ List Bool}
     {blocks : γ → List (List Bool)} {isAnd : γ → Bool} {g i : γ → ℕ}
     (hblocks : ComputableInPolyTime blocks encIn (encList encBits))
@@ -1005,22 +915,18 @@ private theorem reductionView_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k
     (hst : ComputableInPolyTime st encIn encGateLoopState) :
     ComputableInPolyTime (fun x => reductionView (k x) (f x) (ws x) (coins x) (st x)) encIn
       encPrvView := by
-  have hn := hd.fst'
-  have hm := hd.snd'.fst'
-  have hgates := hd.snd'.snd'
+  have hn : ComputableInPolyTime (fun x => (f x).n) encIn encUnary := hd.fst'
+  have hm : ComputableInPolyTime (fun x => (f x).m) encIn encUnary := hd.snd'.fst'
+  have hgates : ComputableInPolyTime (fun x => (f x).gateList) encIn
+      (encList (encProd encNat (encProd encNat encBits))) := hd.snd'.snd'
+  -- `polytime` rewrites `(f x).gateList.length` to `(f x).q` via `length_gateList`.
   have hq := (ComputableInPolyTime.length_list _).comp hgates
-  have hx := ComputableInPolyTime.fst encIn (encProd encUnary (encProd encBool encUnary))
-  have hrest := ComputableInPolyTime.snd encIn (encProd encUnary (encProd encBool encUnary))
+  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
   have hrow : ComputableInPolyTime (fun p : γ × ℕ × Bool × ℕ => ctRow (st p.1).blocks p.2.2.1
-      p.2.1 p.2.2.2) (encProd encIn (encProd encUnary (encProd encBool encUnary))) encBits :=
-    ctRow_polyTime ((encGateLoopState_blocks_polyTime hst).comp hx) hrest.snd'.fst' hrest.fst'
-      hrest.snd'.snd'
-  have hbody := bodyWith_gateData_polyTime hn hgates hrow
-  have henc : ComputableInPolyTime (fun z : (ℕ × ℕ × ℕ × ℕ) × List Bool => PointPermute.encFn z)
-      PointPermute.encFn encBits := .of_eq fun _ => rfl
-  have hF := Eq.ndrec (motive := fun g => ComputableInPolyTime g encIn encBits)
-    (henc.comp ((hk.prod (hn.prod (hm.prod hq))).prod hbody))
-    (funext fun _ => congrArg PointPermute.encFn rfl)
+      p.2.1 p.2.2.2) (encProd encIn (encProd encUnary (encProd encBool encUnary))) encBits := by
+    polytime
+  have hhead : ComputableInPolyTime (fun x => (k x, (f x).n, (f x).m, (f x).gateList.length))
+      encIn PointPermute.encHeader := by polytime
   have hX : ComputableInPolyTime (fun x => ((List.range (f x).n).map fun i =>
       BitString.listRow (k x + 2) i (coins x)).flatten) encIn encBits := by
     polytime [BitString.listRow]
@@ -1030,13 +936,21 @@ private theorem reductionView_polyTime {γ : Type} {encIn : γ ↪ List Bool} {k
       (encProd encUnary (encProd encUnary (encProd encUnary (encProd (encList encBits) encBits))))
       encBits := by
     polytime [colourWord]
-  have hs := ComputableInPolyTime.unary_sub.comp ((ComputableInPolyTime.unary_add' hn hq).prod hm)
-  exact encPrvView_mk_polyTime hF hX (Eq.ndrec (motive := fun g =>
-    ComputableInPolyTime g encIn encBits) (hrange.comp (hk.prod (hm.prod (hs.prod
-      ((encGateLoopState_labels_polyTime hst).prod hws))))) rfl)
+  have hdecArgs : ComputableInPolyTime (fun x => (k x, (f x).m,
+      (f x).n + (f x).gateList.length - (f x).m, (st x).labels, ws x)) encIn
+      (encProd encUnary (encProd encUnary (encProd encUnary
+        (encProd (encList encBits) encBits)))) := by
+    polytime
+  have hF : ComputableInPolyTime (fun x => (reductionView (k x) (f x) (ws x) (coins x) (st x)).fn)
+      encIn encBits :=
+    (ComputableInPolyTime.of_eq fun _ => rfl :
+        ComputableInPolyTime (fun z => PointPermute.encFn z) PointPermute.encFn encBits).comp
+      (hhead.prod (bodyWith_gateData_polyTime hn hgates hrow))
+  exact encPrvView_mk_polyTime hF hX (by simpa only [Function.comp_def] using hrange.comp hdecArgs)
 
 variable {σ : Type} {encσ : σ ↪ List Bool} {B : ℕ → PrvSimAdversary XorAndCircuit σ}
-  (hB : TwoStage.IsPPT encUnit (encQuery XorAndCircuit encXorAndCircuit) (encOption encPrvView)
+  (hB : TwoStage.IsPPT encUnit (encQuery XorAndCircuit encXorAndCircuit)
+    (encSilentOption encPrvView)
     encBool encσ B)
 
 include hf hB in
@@ -1054,56 +968,38 @@ private theorem isOraclePPTOn_prvSimGuess :
           st)))) := by
   let E := encProd (encPrvChosen encXorAndCircuit encσ) encBits
   have h₁ := ComputableInPolyTime.fst (encPrvChosen encXorAndCircuit encσ) encBits
-  have hk := ((ComputableInPolyTime.fst (encProd encUnary encBits)
-    (encProd (encQuery XorAndCircuit encXorAndCircuit) encσ)).comp h₁).fst'
-  have hqs := (ComputableInPolyTime.snd (encProd encUnary encBits)
-    (encProd (encQuery XorAndCircuit encXorAndCircuit) encσ)).comp h₁
-  have hquery := hqs.fst'
-  have hstate := hqs.snd'
+  have hk : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) ×
+      List Bool => p.1.1.1) E encUnary := h₁.fst'.fst'
   have hcoins := ComputableInPolyTime.snd (encPrvChosen encXorAndCircuit encσ) encBits
-  have hfn := encQuery_fn_polyTime _ _ hquery
-  have hx := encQuery_input_polyTime _ _ hquery
+  have hfn := encQuery_fn_polyTime _ _ h₁.snd'.fst'
+  have hx := encQuery_input_polyTime _ _ h₁.snd'.fst'
   have hd := (circuitData_polyTime.comp XorAndCircuit.val_polyTime).comp hfn
-  have hn := hd.fst'
-  have hgates := hd.snd'.snd'
-  have hq : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) ×
-      List Bool => p.1.2.1.fn.circuit.q) E encUnary := by
-    simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-      (ComputableInPolyTime.length_list _).comp hgates
+  have := hd.fst'
   have hws := wires_polyTime.comp ((XorAndCircuit.val_polyTime.comp hfn).prod hx)
-  have hrows : ComputableInPolyTime (fun p : ℕ × ℕ × List Bool =>
-      BitString.listRows p.1 (p.2.1 + 2) p.2.2) (encProd encUnary (encProd encUnary encBits))
-      (encList encBits) := by
-    polytime [BitString.listRows, BitString.listRow]
   have hinit : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) ×
       List Bool => (⟨BitString.listRows p.1.2.1.fn.circuit.n (p.1.1.1 + 2) p.2, []⟩ :
-        GateLoopState)) E encGateLoopState :=
-    encGateLoopState_mk_polyTime (hrows.comp (hn.prod (hk.prod hcoins)))
-      (ComputableInPolyTime.const (encIn := E) (encOut := encList encBits) [])
+        GateLoopState)) E encGateLoopState := by
+    polytime [BitString.listRows, BitString.listRow]
+  let d (p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) × List Bool) : GateLoopData :=
+    ⟨p.1.1.1, p.1.2.1.fn.circuit.n, p.1.2.1.fn.circuit.gateList,
+      p.1.2.1.fn.circuit.wires p.1.2.1.input p.1.2.1.fn.circuit.q⟩
+  have hdata : ComputableInPolyTime d E encGateLoopData :=
+    encGateLoopData_mk_polyTime hk hd.fst' hd.snd'.snd' hws
   have hfst := ComputableInPolyTime.fst E encGateLoopState
-  have hdata : ComputableInPolyTime (fun p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) ×
-      List Bool => (⟨p.1.1.1, p.1.2.1.fn.circuit.n, p.1.2.1.fn.circuit.gateList,
-        p.1.2.1.fn.circuit.wires p.1.2.1.input p.1.2.1.fn.circuit.q⟩ : GateLoopData)) E
-      encGateLoopData :=
-    encGateLoopData_mk_polyTime hk hn hgates hws
-  have hstep := isOraclePPTOn_reductionStep_comp hf hdata
-  have hgrowth : ComputableInPolyTime (fun k : ℕ => 8 * (k + 2) + 8) encUnary encUnary := by
-    polytime
+  have := isOraclePPTOn_reductionStep hf
+  have hstep : IsOraclePPTOn (encProd E encGateLoopState) encGateLoopState
+      (fun p => reductionStep hash (d p.1) p.2) := by
+    ppt
+  have hq := (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
+  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
   have hloop := IsOraclePPTOn.iterateWith_of_bounded_growth
+    (step := fun p => reductionStep hash (d p))
     (growth := fun p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) × List Bool =>
-      8 * (p.1.1.1 + 2) + 8) hq hinit hstep
-    ((hgrowth.comp hk).polyBounded_length.mono fun p => by simp)
-    (fun (p : ((ℕ × List Bool) × (Query XorAndCircuit × σ)) × List Bool) _ _ hnext =>
-      length_encGateLoopState_le_of_mem_support (d := ⟨p.1.1.1, p.1.2.1.fn.circuit.n,
-        p.1.2.1.fn.circuit.gateList, p.1.2.1.fn.circuit.wires p.1.2.1.input
-          p.1.2.1.fn.circuit.q⟩) hnext)
+      8 * (p.1.1.1 + 2) + 8) hq hinit hstep (by growth_poly)
+    (fun _ _ _ hnext => length_encGateLoopState_le_of_mem_support hnext)
   have hview := reductionView_polyTime (f := fun p => p.1.1.2.1.fn.circuit) (hk.comp hfst)
     (hd.comp hfst) (hws.comp hfst) (hcoins.comp hfst) (ComputableInPolyTime.snd E encGateLoopState)
-  have hprep := (hk.comp hfst).prod ((hstate.comp hfst).prod
-    ((ComputableInPolyTime.optionSome encPrvView).comp hview))
-  have hguess := (hB.guess.preprocess hprep).isOraclePPTOn (Operation := Unit)
-  exact hloop.bind_with (Eq.ndrec (motive := IsOraclePPTOn (Operation := Unit)
-    (encProd E encGateLoopState) encBool) hguess rfl)
+  exact hloop.bind_with (by ppt)
 
 include hf hB in
 /-- **Efficiency of the reduction.** For every hash family computed in polynomial time and every
@@ -1111,18 +1007,13 @@ uniform strict PPT `prv.sim` adversary `B`, `prvSimReduction hash B` is uniform 
 PPT. -/
 theorem isOraclePPT_prvSimReduction : IsOraclePPT encBool (prvSimReduction hash B) := by
   have hd := circuitData_polyTime.comp XorAndCircuit.val_polyTime
-  have hn : ComputableInPolyTime (fun f : XorAndCircuit => f.circuit.n) encXorAndCircuit
-      encUnary := hd.fst'
-  have hq : ComputableInPolyTime (fun f : XorAndCircuit => f.circuit.q) encXorAndCircuit
-      encUnary := by
-    simpa only [Function.comp_def, ConventionalCircuit.length_gateList] using
-      (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
-  have hlen : ComputableInPolyTime (fun p : ℕ × XorAndCircuit => p.2.circuit.n * (p.1 + 2))
-      (encProd encUnary encXorAndCircuit) encUnary :=
-    ComputableInPolyTime.unary_mul.comp ((hn.comp (ComputableInPolyTime.snd _ _)).prod
-      (ComputableInPolyTime.unary_add' (ComputableInPolyTime.fst _ _)
-        (ComputableInPolyTime.const 2)))
-  exact isOraclePPT_prvSimReduction_of_bounded hB 2 hn hq hlen
+  have hn := hd.fst'
+  have hq := (ComputableInPolyTime.length_list _).comp hd.snd'.snd'
+  simp only [Function.comp_def, ConventionalCircuit.length_gateList] at hq
+  have := hn.comp (ComputableInPolyTime.snd encUnary encXorAndCircuit)
+  refine isOraclePPT_prvSimReduction_of_bounded hB 2 hn hq
+    (by polytime : ComputableInPolyTime (fun p : ℕ × XorAndCircuit => p.2.circuit.n * (p.1 + 2))
+      (encProd encUnary encXorAndCircuit) encUnary)
     (fun k query state coins => do
       let st ← OracleComp.iterate query.fn.circuit.q
         (reductionStep hash ⟨k, query.fn.circuit.n, query.fn.circuit.gateList,

@@ -56,7 +56,7 @@ namespace Cslib.Quantum.UniformOracleCircuitFamily
 open Turing.MultiTapeTM
 
 /-- A uniform circuit family viewed as a zero-query oracle family. At parameter `n` and challenge
-length `ℓ`, the circuit receives the complete word `encPair encUnary encBits (n, challenge)`.
+length `ℓ`, the circuit receives the complete word `encProd encUnary encBits (n, challenge)`.
 It has no quantum input, returns its decision qubit, and embeds every ordinary gate as a
 non-phase oracle-circuit instruction. -/
 def ofCircuitFamily (F : UniformCircuitFamily) : UniformOracleCircuitFamily where
@@ -123,8 +123,8 @@ private theorem decisionLaw_ofCircuitFamily_apply_true (F : UniformCircuitFamily
       Fin ((ofCircuitFamily F).description n x.length).responseWidth → Bool) :
     (((ofCircuitFamily F).output n x H (ket fun _ => false) (norm_ket _)).map
       fun output => output.headD false) true =
-        ENNReal.ofReal (F.acceptProb (encPair encUnary encBits (n, x))) := by
-  let word := encPair encUnary encBits (n, x)
+        ENNReal.ofReal (F.acceptProb (encProd encUnary encBits (n, x))) := by
+  let word := encProd encUnary encBits (n, x)
   have hword : word.length = 2 * n + 1 + x.length := by
     simp [word, encUnary_apply]
   have hrun :
@@ -184,7 +184,7 @@ theorem decisionLaw_ofCircuitFamily (F : UniformCircuitFamily) (n : ℕ) (x : Li
     ((ofCircuitFamily F).output n x H (ket fun _ => false) (norm_ket _)).map
         (fun output => output.headD false) =
       Cslib.Probability.PMF.coin
-        ⟨F.acceptProb (encPair encUnary encBits (n, x)),
+        ⟨F.acceptProb (encProd encUnary encBits (n, x)),
           F.acceptProb_nonneg _, F.acceptProb_le_one _⟩ := by
   apply Cslib.Probability.PMF.ext_bool
   rw [decisionLaw_ofCircuitFamily_apply_true, Cslib.Probability.PMF.coin_apply]
@@ -206,7 +206,7 @@ theorem IsPPTOn.exists_uniformOracleCircuitFamily {program : List Bool → ProbC
       (∀ n x,
         (family.output n x (fun _ _ => false) (ket fun _ => false) (norm_ket _)).map
             (fun output => output.headD false) =
-          ProbComp.eval (program (encPair encUnary encBits (n, x)))) ∧
+          ProbComp.eval (program (encProd encUnary encBits (n, x)))) ∧
       (∀ n ℓ,
         OracleCircuit.Within (family.description n ℓ).instructions
           (family.description n ℓ).width
@@ -228,7 +228,7 @@ theorem IsPPTOn.exists_uniformOracleCircuitFamily {program : List Bool → ProbC
       (univ.filter fun r : Fin (p.eval word.length) → Bool =>
         evaluate word (List.ofFn r)).card / 2 ^ p.eval word.length :=
     UniformVerifierFamily.acceptProb_ofMA_zeroWitness F p word (evaluate word)
-      fun w _ => by simpa only [encPair_apply, encBits_apply] using hF (word, w)
+      fun w _ => by simpa only [encProd_apply, encBits_apply] using hF (word, w)
   refine ⟨family, certificate, fun n x => ?_, fun n ℓ => ?_⟩
   · rw [UniformOracleCircuitFamily.decisionLaw_ofCircuitFamily]
     apply Cslib.Probability.PMF.ext_bool

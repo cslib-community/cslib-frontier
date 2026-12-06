@@ -9,8 +9,7 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Notation
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
+import CslibFrontier.Computability.WordRAM.SymbolicExec.ListLoop
 import CslibFrontier.Tactic.UpdateSimp
 
 /-!
@@ -174,79 +173,6 @@ theorem program_fixed (rightSide : Bool) :
     (program rightSide).size ≤ 64 ∧ ¬(program rightSide).ReadsWidth := by
   cases rightSide <;> decide
 
-private theorem entry_of_regs {A : Args} {x y : Data 17} (hx : Entry A x)
-    (h : ∀ i : Fin 17, i.val < 8 → y.regs i = x.regs i) : Entry A y := by regs_frame
-
-private theorem exec_indices {w q : ℕ} (side : Bool) (A : Args) (x : Data 17)
-    (hx : Entry A x) (hq : x.regs idx = q) (hfit : Fits w q) :
-    ∃ y, ExecWithin w (indices side) x y 4 ∧ Entry A y ∧
-      y.regs idx = q ∧ y.regs line = (if side then q % A.n else q / A.D) ∧
-      y.regs vertex = (if side then q / A.n else q % A.D) / A.p ∧
-      y.regs label = (if side then q / A.n else q % A.D) % A.p ∧
-      y.regs one = x.regs one ∧ y.regs zero = x.regs zero ∧ y.mem = x.mem := by
-  refine WP.exists_execWithin ?_
-  cases side <;>
-    (simp only [indices, Bool.false_eq_true, ↓reduceIte]
-     wram_exec [hq, hx.size, hx.dimension, hx.modulus]
-     exact ⟨by regs_frame, by wram_simp [hq], by wram_simp, by wram_simp, by wram_simp,
-       by wram_simp, by wram_simp, rfl⟩)
-
-private theorem exec_readLabel {w row v : ℕ} (side : Bool) (A : Args) (R : ℕ → ℕ)
-    (x : Data 17) (hx : Entry A x)
-    (hrow : x.regs line = row) (hv : x.regs vertex = v)
-    (hpoint : row * A.n + A.first + v < A.n * A.n)
-    (hR : ∀ i < A.n * A.n, R i < A.p)
-    (hinput : ∀ i < A.n * A.n, x.mem (A.src + i) = R i)
-    (hs : Fits w (A.src + A.n * A.n)) (hp : Fits w (2 * A.p)) (hrho : A.rho < A.p) :
-    ∃ y, ExecWithin w (readLabel side) x y 7 ∧
-      y.regs value = (if side then (A.p - R (row * A.n + A.first + v)) % A.p
-        else (R (row * A.n + A.first + v) + A.rho) % A.p) ∧
-      (∀ i, i ≠ addr → i ≠ value → y.regs i = x.regs i) ∧ y.mem = x.mem := by
-  have hkey := hR _ hpoint
-  refine WP.exists_execWithin ?_
-  cases side <;>
-    (simp only [readLabel, Bool.false_eq_true, ↓reduceIte]
-     wram_exec [hrow, hv, hx.size, hx.first, hx.src, hx.modulus, hx.rho, hinput _ hpoint]
-     exact ⟨by wram_simp, fun i ha hval => by wram_simp [ha, hval], rfl⟩)
-
-private theorem body_preserves (side : Bool) : ∀ i : Fin 17,
-    (i.val < 8 ∨ i = area ∨ i = one ∨ i = zero) → (body side).Preserves i := by
-  cases side <;> decide
-
-private theorem exec_body {w q : ℕ} (side : Bool) (A : Args) (R : ℕ → ℕ)
-    (x : Data 17) (hx : Entry A x) (hq : x.regs idx = q)
-    (ho : x.regs one = 1) (hz : x.regs zero = 0) (hlt : q < A.n * A.D)
-    (hrho : A.rho < A.p) (hpiece : A.first + A.length ≤ A.n)
-    (hR : ∀ i < A.n * A.n, R i < A.p)
-    (hinput : ∀ i < A.n * A.n, x.mem (A.src + i) = R i)
-    (hsrc : Fits w (A.src + A.n * A.n)) (hdst : Fits w (A.dst + A.n * A.D))
-    (hmod : Fits w (2 * A.p)) :
-    ∃ y, ExecWithin w (body side) x y 18 ∧ y.regs idx = q + 1 ∧
-      y.mem = Function.update x.mem (A.dst + q) (entry side A R q) := by
-  refine WP.exists_execWithin ?_
-  wram_exec [body]
-  wram_call (exec_indices side A x hx hq (hdst.of_le (by omega))) with
-    b ⟨hba, hbi, hbl, hbv, hbb, hbo, hbz, hbm⟩
-  by_cases hv : (if side then q / A.n else q % A.D) / A.p < A.length
-  · have hrow : (if side then q % A.n else q / A.D) < A.n := by
-      cases side <;> simp only [Bool.false_eq_true, ↓reduceIte] <;> stride_omega
-    have hpoint : (if side then q % A.n else q / A.D) * A.n + A.first +
-        (if side then q / A.n else q % A.D) / A.p < A.n * A.n := by stride_omega
-    wram_exec [hbv, hba.length, hv]
-    wram_call (exec_readLabel side A R b hba hbl hbv hpoint hR
-      (by simpa only [hbm] using hinput) hsrc hmod hrho) with c ⟨hcv, hcr, hcm⟩
-    have : c.regs dst = A.dst := by regs_frame
-    have : c.regs idx = q := by regs_frame
-    have : c.regs one = 1 := by regs_frame
-    have : c.regs zero = 0 := by regs_frame
-    have : c.regs label = (if side then q / A.n else q % A.D) % A.p := by regs_frame
-    wram_exec [hcv, this, ‹c.regs dst = A.dst›, ‹c.regs idx = q›, ‹c.regs one = 1›,
-      ‹c.regs zero = 0›]
-    all_goals exact ⟨by wram_simp, by
-      simp only [entry, hv, hc, ↓reduceIte, hcm, hbm, Data.write_mem, Data.set_mem]⟩
-  · wram_exec [hbv, hba.length, hv, hbz, hz, hba.dst, hbi, hbo, ho]
-    exact ⟨by wram_simp, by simp only [entry, hv, ↓reduceIte, hbm, Data.write_mem, Data.set_mem]⟩
-
 /-- Construct every entry of a left or right instance matrix in `20nD+6` native instructions,
 excluding the halt. The source is an actual residue array below the output. All cells outside
 the output block and all eight arguments are preserved. No adjacency table is supplied. -/
@@ -260,40 +186,66 @@ theorem exec {w : ℕ} (side : Bool) (A : Args) (R : ℕ → ℕ) (x : Data 17)
       y.regs idx = A.n * A.D ∧
       (Block.mk A.dst (A.n * A.D)).Realizes y.mem (fun i => entry side A R i) ∧
       (∀ a, ¬(Block.mk A.dst (A.n * A.D)).Owns a → y.mem a = x.mem a) := by
-  let I (y : Data 17) : Prop := Entry A y ∧ y.regs area = A.n * A.D ∧
-    y.regs one = 1 ∧ y.regs zero = 0 ∧ y.regs idx ≤ A.n * A.D ∧
-    (∀ j < y.regs idx, y.mem (A.dst + j) = entry side A R j) ∧
-    (∀ a, ¬(A.dst ≤ a ∧ a < A.dst + y.regs idx) → y.mem a = x.mem a)
-  have hbody (y : Data 17) (hy : I y) (hc : (Cond.lt idx area).Holds y) :
-      ∃ z, ExecWithin w (body side) y z 18 ∧ I z ∧
-        A.n * A.D - z.regs idx < A.n * A.D - y.regs idx := by
-    obtain ⟨hyp, hya, hyo, hyz, hyi, hym, hyout⟩ := hy
-    have hlt : y.regs idx < A.n * A.D := by
-      simpa only [Cond.holds_lt, hya] using hc
-    have hyinput : ∀ i < A.n * A.n, y.mem (A.src + i) = R i := fun i hi => by
-      rw [hyout _ (by omega)]; exact hinput i hi
-    obtain ⟨z, he, hzi, hzm⟩ := exec_body side A R y hyp rfl hyo hyz hlt
-      hrho hpiece hR hyinput hsrc hdst hmod
-    have hpres (i : Fin 17) (hi : i.val < 8 ∨ i = area ∨ i = one ∨ i = zero) :
-        z.regs i = y.regs i := he.regs_eq (body_preserves side i hi)
-    refine ⟨z, he, ⟨entry_of_regs hyp (fun i hi => hpres i (Or.inl hi)),
-      (hpres area (by simp)).trans hya, (hpres one (by simp)).trans hyo,
-      (hpres zero (by simp)).trans hyz, by omega, ?_, ?_⟩, by omega⟩
-    · intro j hj; rw [hzm]
-      by_cases h : j = y.regs idx
-      · subst j; update_simp
-      · update_simp; exact hym j (by omega)
-    · intro a ha; rw [hzm]; update_simp; exact hyout a (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [program, hx.size, hx.dimension]
-  have hx₀ : I (((x.set zero 0).set one 1).set idx 0 |>.set area (A.n * A.D)) :=
-    ⟨by regs_frame, by wram_simp, by wram_simp, by wram_simp,
-      by wram_simp; exact Nat.zero_le _, fun _ hj => by wram_simp at hj, fun _ _ => rfl⟩
-  wram_call (ExecWithin.loop_invariant I (fun y => A.n * A.D - y.regs idx) hbody hx₀)
-    with y ⟨⟨hyp, hya, -, -, hyi, hym, hyout⟩, hc⟩
-  have hend : y.regs idx = A.n * A.D := by simp only [Cond.holds_lt, hya] at hc; omega
-  refine ⟨by wram_simp; omega, hyp, hend,
-    fun i => hym i (by simpa only [hend] using i.isLt),
-    fun a ha => hyout a (by simpa only [hend, Block.Owns] using ha)⟩
+  let E := entry side A R
+  rcases hside : side with _ | _ <;> (
+    refine WP.exists_execWithin ?_
+    wram_exec [program, hx.size, hx.dimension]
+    wram_fold (fun rest y =>
+        y.regs idx + rest.length = A.n * A.D ∧
+        (∀ j < y.regs idx, y.mem (A.dst + j) = E j) ∧
+        ∀ a, ¬(A.dst ≤ a ∧ a < A.dst + y.regs idx) → y.mem a = x.mem a)
+      over (List.replicate (A.n * A.D) ()) cost (fun _ => 18)
+    case init => wram_simp; exact ⟨by simp, fun _ h => h.elim, fun _ _ => trivial⟩
+    case exit => rintro v m ⟨hk, -⟩; omega
+    case step =>
+      rintro _ as v m ⟨hk, hym, hyout⟩
+      have hlt : v idx < A.n * A.D := by omega
+      refine ⟨by omega, ?_⟩
+      simp only [body, indices, Bool.false_eq_true, ↓reduceIte]
+      wram_exec [hx.dst, hx.size, hx.dimension, hx.modulus, hx.length]
+      · have hv := hc; clear hc
+        have hrow : (if side then v idx % A.n else v idx / A.D) < A.n := by
+          simp only [hside, Bool.false_eq_true, ↓reduceIte]; stride_omega
+        simp only [hside, Bool.false_eq_true, ↓reduceIte] at hrow
+        have hpoint : (if side then v idx % A.n else v idx / A.D) * A.n + A.first +
+            (if side then v idx / A.n else v idx % A.D) / A.p < A.n * A.n := by
+          simp only [hside, Bool.false_eq_true, ↓reduceIte]; stride_omega
+        have hkey := hR _ hpoint
+        have hread : m (A.src + ((if side then v idx % A.n else v idx / A.D) * A.n + A.first +
+            (if side then v idx / A.n else v idx % A.D) / A.p)) =
+            R ((if side then v idx % A.n else v idx / A.D) * A.n + A.first +
+              (if side then v idx / A.n else v idx % A.D) / A.p) := by
+          rw [hyout _ (by omega)]; exact hinput _ hpoint
+        simp only [hside, Bool.false_eq_true, ↓reduceIte] at hpoint hkey hread
+        have hfit1 : Fits w ((if side then v idx % A.n else v idx / A.D) * A.n + A.first) := by
+          simp only [hside, Bool.false_eq_true, ↓reduceIte]
+          exact hsrc.of_le ((Nat.le_add_right _ _).trans (hpoint.le.trans (Nat.le_add_left _ _)))
+        simp only [hside, Bool.false_eq_true, ↓reduceIte] at hfit1
+        rw [readLabel]
+        simp only [Bool.false_eq_true, ↓reduceIte]
+        wram_exec [hx.src, hx.dst, hx.size, hx.modulus, hx.first, hx.rho, hread]
+        all_goals
+          simp only [Data.set_regs_self, Data.set_mem, Data.write_mem, Data.havoc_mem]
+          refine ⟨by omega, fun j hj => ?_, fun a ha => ?_⟩
+          · by_cases h : j = v idx
+            · subst j; update_simp; simp [E, entry, hside, hv, hc]
+            · update_simp; exact hym j (by omega)
+          · update_simp; exact hyout a (by omega)
+      · wram_simp [Data.write_mem]
+        refine ⟨by omega, fun j hj => ?_, fun a ha => ?_⟩
+        · by_cases h : j = v idx
+          · subst j; update_simp; simp [E, entry, hside, hc]
+          · update_simp; exact hym j (by omega)
+        · update_simp; exact hyout a (by omega)
+    case post =>
+      rintro v m ⟨hk, hym, hyout⟩
+      have hend : v idx = A.n * A.D := by omega
+      refine ⟨by simp [List.sum_replicate]; omega,
+        ⟨by wram_simp [hx.src], by wram_simp [hx.dst], by wram_simp [hx.size],
+         by wram_simp [hx.dimension], by wram_simp [hx.modulus], by wram_simp [hx.first],
+         by wram_simp [hx.length], by wram_simp [hx.rho]⟩,
+        hend, fun i => by
+          simpa only [Block.read, E, hside] using hym i (by simpa only [hend] using i.isLt),
+        fun a ha => hyout a (by simpa only [hend, Block.Owns] using ha)⟩)
 
 end Cslib.Algorithms.WordRAM.ExactTriangle.WriteMatrices

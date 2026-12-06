@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Outp
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Oracle
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Sequential
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Closed
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
@@ -48,6 +49,13 @@ oracle state.
   deterministic first-step dispatch into a state-mapped submachine.
 * `Turing.MultiTapePTM.ComputesTidily.length_output_le`: any supported output of a tidy run has
   length at most the step budget.
+* `Turing.MultiTapePTM.runOracleConfigFrom_empty`: an oracle run with an `Empty` operation type
+  samples its closed run.
+* `Turing.MultiTapePTM.runsWords_closed_halted`: every supported outcome of a closed `RunsWords`
+  phase halts when its clock expires.
+* `Turing.MultiTapePTM.ComputesTidily.closed_halted`: closed halting bound from `ComputesTidily`.
+* `Turing.MultiTapePTM.ComputesTidily.eval_runClosed_sample`: closed sample law from
+  `ComputesTidily`.
 
 ## References
 
@@ -612,6 +620,15 @@ theorem computesTidily_iff_nil_output {machine : MultiTapePTM k Bool State Opera
       machine.RunsWords x (fun _ => []) [] time program (fun _ _ => []) id :=
   ⟨fun h => h [], fun h _ => h.of_nil_output⟩
 
+/-- A word run from blank tapes realizes the program whose results are the emitted words. -/
+theorem RunsWords.computesTidily_map {machine : MultiTapePTM k Bool State Operation}
+    {x : List Bool} {time : ℕ} {α : Type}
+    {program : ProbOracleComp (fun _ : Operation × List Bool => List Bool) α}
+    {emit : α → List Bool}
+    (h : machine.RunsWords x (fun _ => []) [] time program (fun _ _ => []) emit) :
+    machine.ComputesTidily x time (emit <$> program) :=
+  computesTidily_iff_nil_output.mpr (h.of_map emit (fun _ _ => []) id)
+
 /-- Over `fuel` steps of `runOracleConfigFrom`, the output tape grows by at most `fuel` symbols. -/
 theorem length_output_le_of_mem_support_runOracleConfigFrom {x : List Bool}
     (machine : MultiTapePTM k Bool State Operation)
@@ -706,5 +723,48 @@ theorem length_output_le (h : machine.ComputesTidily x time program)
   (h []).length_emit_le oracle s hw
 
 end ComputesTidily
+
+/-- Running an oracle configuration with an `Empty` operation signature samples its closed run. -/
+theorem runOracleConfigFrom_empty (M : MultiTapePTM k Symbol State) (fuel : ℕ)
+    (cfg : Config k Symbol State Empty input) :
+    M.runOracleConfigFrom fuel cfg = ProbOracleComp.sample (M.runClosedConfigFrom fuel cfg) := by
+  simp only [runOracleConfigFrom, runClosedConfigFrom, runConfigFrom, ProbOracleComp.sample,
+    OracleComp.substitute_eq_interpret, MultiTapeMachine.interpret_runConfigFrom]
+  congr 2 with op : 1
+  exact op.elim
+
+/-- Every supported outcome of a closed word phase has halted when its clock expires. -/
+theorem runsWords_closed_halted {x : List Bool} {ws₀ : Fin k → List Bool} {out₀ : List Bool}
+    {t : ℕ} {α : Type} {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) α}
+    {ws₁ : α → Fin k → List Bool} {emit : α → List Bool}
+    (M : MultiTapePTM k Bool State)
+    (h : M.RunsWords x ws₀ out₀ t prog ws₁ emit)
+    (cfg : Config k Bool State Empty x)
+    (htapes : cfg.tapes = wordsCfg x (some M.initial) ws₀ out₀) :
+    ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom t cfg)).support,
+      final.tapes.state = none := by
+  simpa only [runOracleConfigFrom_empty, ProbOracleComp.runWith_sample, PMF.support_map,
+    Set.forall_mem_image] using
+    h.halted (fun q : Empty × List Bool => q.1.elim) () cfg htapes (fun op => op.elim)
+
+/-- A closed `ComputesTidily` machine halts on every supported execution at its step bound. -/
+theorem ComputesTidily.closed_halted {x : List Bool} {time : ℕ}
+    {prog : ProbOracleComp (fun _ : Empty × List Bool => List Bool) (List Bool)}
+    {M : MultiTapePTM k Bool State} (h : M.ComputesTidily x time prog) :
+    ∀ final ∈ (ProbComp.eval (M.runClosedConfigFrom time (M.initialConfig x))).support,
+      final.tapes.state = none :=
+  M.runsWords_closed_halted (h []) (M.initialConfig x) (Cfg.init_eq_wordsCfg M.initial x)
+
+/-- A closed `ComputesTidily` machine sampling `prog` realizes `ProbComp.eval prog`. -/
+theorem ComputesTidily.eval_runClosed_sample {x : List Bool} {time : ℕ}
+    {prog : ProbComp (List Bool)} {M : MultiTapePTM k Bool State}
+    (h : M.ComputesTidily x time (ProbOracleComp.sample prog)) :
+    ProbComp.eval (M.runClosed time x) = ProbComp.eval prog := by
+  have hlaw := congrArg (PMF.map Prod.fst) (h.runOracle (fun q : Empty × List Bool => q.1.elim) ())
+  rw [runOracle_eq_sample_runClosed, ProbOracleComp.runWith_sample,
+    ProbOracleComp.runWith_sample, PMF.map_comp, PMF.map_comp] at hlaw
+  have hid : (Prod.fst ∘ fun a : List Bool => (a, ())) = id := rfl
+  rw [hid, PMF.map_id, PMF.map_id] at hlaw
+  exact hlaw
 
 end Turing.MultiTapePTM

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.BlumComplexity.Basic
 import CslibFrontier.Computability.BlumComplexity.Cancellation
+import CslibFrontier.Foundations.Computability.ComputablePred
 import Mathlib.Data.List.GetD
 import Mathlib.Order.Filter.Finite
 
@@ -274,11 +275,6 @@ private theorem computable_actAt {α : Type*} [Primcodable α] {l : α → List 
     Computable fun x => actAt (l x) (a x) :=
   (Primrec.list_getD none).to_comp.comp hl ha
 
-private theorem computablePred_eq {α σ : Type*} [Primcodable α] [Primcodable σ]
-    {f g : α → σ} (hf : Computable f) (hg : Computable g) : ComputablePred fun a => f a = g a := by
-  classical
-  exact (Primrec.eq.decide.to_comp.comp hf hg).computablePred
-
 private theorem computablePred_triggers {α : Type*} [Primcodable α] {i : α → Code}
     {e y s : α → ℕ} (hi : Computable i) (he : Computable e) (hy : Computable y)
     (hs : Computable s) : ComputablePred fun a => Triggers Φ (i a) (e a) (y a) (s a) :=
@@ -392,7 +388,7 @@ private theorem computablePred_undefBefore {α : Type*} [Primcodable α] {i : α
     actAt (l a) (Nat.pair (x a) z') = none) ?_ hz
   have hx' := hx.comp (Computable.fst (α := α) (β := ℕ))
   exact (computablePred_halts Φ (hi.comp Computable.fst) hx' Computable.snd).not.and
-    (computablePred_eq (computable_actAt (hl.comp Computable.fst)
+    (ComputablePred.eq (computable_actAt (hl.comp Computable.fst)
       (Primrec₂.natPair.to_comp.comp hx' Computable.snd)) (Computable.const none))
 
 private theorem computable_step : Computable fun q : Code × List (Option ℕ) => step Φ q.1 q.2 := by
@@ -434,9 +430,9 @@ private theorem computablePred_defd {α : Type*} [Primcodable α] {i : α → Co
     act Φ (i a) (Nat.pair (x a) z') = none) ?_ hz).and ?_
   · have hx' := hx.comp (Computable.fst (α := α) (β := ℕ))
     exact (computablePred_halts Φ (hi.comp Computable.fst) hx' Computable.snd).not.and
-      (computablePred_eq (computable_act Φ (hi.comp Computable.fst)
+      (ComputablePred.eq (computable_act Φ (hi.comp Computable.fst)
         (Primrec₂.natPair.to_comp.comp hx' Computable.snd)) (Computable.const none))
-  · exact (computablePred_eq (computable_act Φ hi (Primrec₂.natPair.to_comp.comp hx hz))
+  · exact (ComputablePred.eq (computable_act Φ hi (Primrec₂.natPair.to_comp.comp hx hz))
       (Computable.const none)).not.or (computablePred_halts Φ hi hx hz)
 
 private theorem computable_val {α : Type*} [Primcodable α] {i : α → Code} {x z : α → ℕ}
@@ -657,7 +653,7 @@ theorem computablePred_mem_name :
       Defd Φ p.1.1 p.1.2.1 p.2 ∧ val Φ p.1.1 p.1.2.1 p.2 = p.1.2.2 :=
     (computablePred_defd Φ (Computable.fst.comp Computable.fst)
       (Computable.fst.comp (Computable.snd.comp Computable.fst)) Computable.snd).and
-      (computablePred_eq (computable_val Φ (Computable.fst.comp Computable.fst)
+      (ComputablePred.eq (computable_val Φ (Computable.fst.comp Computable.fst)
         (Computable.fst.comp (Computable.snd.comp Computable.fst)) Computable.snd)
         (Computable.snd.comp (Computable.snd.comp Computable.fst)))
   refine (ComputablePred.exists_lt (p := fun (q : Code × ℕ × ℕ) z =>

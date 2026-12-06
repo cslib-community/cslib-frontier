@@ -116,9 +116,9 @@ theorem IsComputable.ite {α : Type} {encIn : α ↪ List Bool} {c t e : α → 
     (hc : IsComputable c encIn encBool) (ht : IsComputable t encIn encBool)
     (he : IsComputable e encIn encBool) :
     IsComputable (fun a => if c a then t a else e a) encIn encBool :=
-  let hte := ht.prod (enc := encPair encBool encBool) he
-  let hcte := hc.prod (enc := encPair encBool (encPair encBool encBool)) hte
-  (IsComputable.of_finite (encIn := encPair encBool (encPair encBool encBool))
+  let hte := ht.prod (enc := encProd encBool encBool) he
+  let hcte := hc.prod (enc := encProd encBool (encProd encBool encBool)) hte
+  (IsComputable.of_finite (encIn := encProd encBool (encProd encBool encBool))
     (encMid := encBool) fun q : Bool × Bool × Bool => if q.1 then q.2.1 else q.2.2).comp hcte
 
 /-! ### Decidable sets -/
@@ -178,7 +178,7 @@ theorem IsDecidable.inter {α : Type} {L L' : Set α} {enc : α ↪ List Bool} (
   let ⟨f, hf, hL⟩ := h.exists_isComputable
   let ⟨g, hg, hL'⟩ := h'.exists_isComputable
   isDecidable_iff.mpr ⟨fun a => f a && g a,
-    (IsComputable.of_finite (encIn := encPair encBool encBool) (encMid := encBool)
+    (IsComputable.of_finite (encIn := encProd encBool encBool) (encMid := encBool)
       fun p : Bool × Bool => p.1 && p.2).comp (hf.prod hg), fun a => by simp [hL a, hL' a]⟩
 
 /-- **Decidable sets are closed under union.** -/

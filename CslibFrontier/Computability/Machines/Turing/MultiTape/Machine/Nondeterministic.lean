@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Christian Reitwiessner, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Christian Reitwiessner, Samuel Schlesinger
 -/
 
 module
@@ -39,7 +39,10 @@ differ without changing their endpoints.
 * `Turing.MultiTapePTM.exists_runPath_toNTM_iff`: run paths are the replays of coin lists.
 * `Turing.MultiTapePTM.mem_support_runClosedConfigFrom_iff`: supported configurations are the last
   configurations of run paths of clock length.
-* `Turing.MultiTapePTM.runsInTime_toNTM`: halting on every supported branch is a time bound.
+* `Turing.MultiTapePTM.stepCoins_of_halted`: a halted configuration ignores its coins.
+* `Turing.MultiTapePTM.halted_stepCoins`, `Turing.MultiTapePTM.runsInTime_iff_stepCoins`: time
+  bounds through coin replay.
+* `Turing.MultiTapePTM.runsInTime_toNTM_iff`: time bounds through the support of a closed run.
 * `Turing.MultiTapePTM.exists_computationPath_toNTM_iff`: computation paths of clock length end
   in exactly the supported configurations.
 -/
@@ -63,6 +66,19 @@ def branches (machine : MultiTapePTM k Symbol State) :
 take the action selected by either coin. -/
 def toNTM (machine : MultiTapePTM k Symbol State) : MultiTapeNTM k Symbol State :=
   machine.branches.toNTM
+
+/-- The nondeterministic view of a deterministic machine run as a fair-coin machine is the
+deterministic machine itself. -/
+theorem toNTM_ofDeterministic (tm : MultiTapeTM k Bool State) :
+    (ofDeterministic tm : MultiTapePTM k Bool State).toNTM = tm.toMultiTapeNTM := by
+  cases tm with
+  | mk ntm det =>
+  simp only [toNTM, branches, MultiTapeMachine.toNTM, ofDeterministic]
+  congr with q s w a : 4
+  simp only [Set.mem_range, exists_const]
+  apply propext
+  rw [eq_comm, Equiv.symm_apply_eq]
+  exact eq_comm.trans (MultiTapeTM.tr_iff (tm := ⟨ntm, det⟩)).symm
 
 variable (machine : MultiTapePTM k Symbol State)
 
@@ -108,6 +124,13 @@ theorem stepCoins_cons (bit : Bool) (coins : List Bool) (c : Cfg k Symbol State 
 theorem stepCoins_append (coins more : List Bool) (c : Cfg k Symbol State input) :
     machine.stepCoins (coins ++ more) c = machine.stepCoins more (machine.stepCoins coins c) :=
   List.foldl_append
+
+/-- A halted configuration ignores any further coins. -/
+theorem stepCoins_of_halted {c : Cfg k Symbol State input} (h : c.Halted) (coins : List Bool) :
+    machine.stepCoins coins c = c := by
+  induction coins with
+  | nil => rfl
+  | cons bit coins ih => rw [stepCoins_cons, MultiTapeTM.step_of_halt h, ih]
 
 /-- Replaying coins acts on the tapes by upstream deterministic steps. -/
 theorem tapes_runClosedConfigFromCoins (coins : List Bool)
@@ -157,21 +180,35 @@ theorem mem_support_runClosedConfigFrom_iff {fuel : ℕ}
   simp only [BitString.mem_support_uniformList_iff, MultiTapeMachine.Config.eq_iff_tapes_eq,
     tapes_runClosedConfigFromCoins]
 
-/-- **Halting on every branch is a time bound.** If every configuration supported by the closed
-fair-coin run with clock `t` is halted, then every computation path of the nondeterministic
-machine with at least `t` steps ends halted. -/
-theorem runsInTime_toNTM {t : ℕ}
-    (h : ∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom t
-      (machine.initialConfig input))).support, final.tapes.state = none) :
-    machine.toNTM.RunsInTime input t := by
-  intro p hp
-  have ht : t < p.length + 1 := Nat.lt_succ_of_le hp
-  have hmem := (machine.mem_support_runClosedConfigFrom_iff (cfg := machine.initialConfig input)
-    (final := Config.emptyOracleEquiv.symm (p.toRunPath ⟨t, ht⟩))).mpr
-    ⟨p.toRunPath.take ⟨t, ht⟩, by rw [RelSeries.head_take]; exact p.head_eq, rfl,
-      RelSeries.last_take _ _⟩
-  have hhalt : (p.toRunPath ⟨t, ht⟩).Halted := h _ hmem
-  exact (MultiTapeNTM.RunPath.last_eq_of_halted p.toRunPath _ hhalt) ▸ hhalt
+/-- Under a time bound `t`, every replay of `t` or more coins ends halted. -/
+theorem halted_stepCoins {t : ℕ} (ht : machine.toNTM.RunsInTime input t)
+    {coins : List Bool} (hlen : t ≤ coins.length) :
+    (machine.stepCoins coins (machine.toNTM.initCfg input)).Halted := by
+  obtain ⟨p, hhead, hp, hlast⟩ := machine.exists_runPath_toNTM_iff.mpr ⟨coins, rfl, rfl⟩
+  exact hlast ▸ ht ⟨p, hhead⟩ (show t ≤ p.length from hp.symm ▸ hlen)
+
+/-- A time bound `t` holds exactly when every replay of `t` coins from the initial
+configuration ends halted. -/
+theorem runsInTime_iff_stepCoins {t : ℕ} :
+    machine.toNTM.RunsInTime input t ↔
+      ∀ coins : List Bool, coins.length = t →
+        (machine.stepCoins coins (machine.toNTM.initCfg input)).Halted := by
+  refine ⟨fun ht _ hlen => machine.halted_stepCoins ht hlen.ge, fun h p hp => ?_⟩
+  let i : Fin (p.length + 1) := ⟨t, Nat.lt_succ_of_le hp⟩
+  obtain ⟨coins, hlen, hlast⟩ := machine.exists_runPath_toNTM_iff.mp
+    ⟨p.toRunPath.take i, (RelSeries.head_take ..).trans p.head_eq, rfl, RelSeries.last_take ..⟩
+  have hhalt : (p.toRunPath i).Halted := hlast ▸ h coins hlen
+  exact MultiTapeNTM.RunPath.last_eq_of_halted p.toRunPath i hhalt ▸ hhalt
+
+/-- The nondeterministic view halts within `t` steps exactly when every configuration in the
+support of the closed fair-coin run with clock `t` is halted. -/
+theorem runsInTime_toNTM_iff {t : ℕ} :
+    machine.toNTM.RunsInTime input t ↔
+      ∀ final ∈ (ProbComp.eval (machine.runClosedConfigFrom t
+        (machine.initialConfig input))).support, final.tapes.state = none := by
+  rw [machine.runsInTime_iff_stepCoins, eval_runClosedConfigFrom_eq_map_coins, PMF.support_map,
+    Set.forall_mem_image]
+  simp only [BitString.mem_support_uniformList_iff, tapes_runClosedConfigFromCoins, initCfg_toNTM]
 
 /-- The last configurations of computation paths of length `t` are the configurations supported
 by the closed fair-coin run with clock `t`. -/

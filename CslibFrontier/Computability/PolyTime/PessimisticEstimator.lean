@@ -99,7 +99,7 @@ namespace PolyTimeGreedyInput
 abbrev encBranchInput {I R S : Type}
     (encI : I ↪ List Bool) (encS : S ↪ List Bool) (encR : R ↪ List Bool) :
     (((I × S) × R) × Bool) ↪ List Bool :=
-  encPair (encPair (encPair encI encS) encR) encBool
+  encProd (encProd (encProd encI encS) encR) encBool
 
 section Execution
 
@@ -123,16 +123,16 @@ theorem computableInPolyTime_run
       (fun (((input, state), round), choice) => G.branch input round choice state)
       (encBranchInput encI encS encR) encS)
     (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encPair encI encS) encM)
+      (encProd encI encS) encM)
     (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
-      (encPair encM encM) encBool)
+      (encProd encM encM) encBool)
     {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
     (hgrowth : ∀ x s r b, r ∈ G.rounds x →
       (encS (G.branch x r b s)).length ≤ (encS s).length + growth x) :
     ComputableInPolyTime G.run encI encS := by
-  let encStep := encPair (encPair encI encS) encR
+  let encStep := encProd (encProd encI encS) encR
   have hx : ComputableInPolyTime (fun ((input, _state), _round) => input) encStep encI :=
-    (fst (encPair encI encS) encR).fst'
+    (fst (encProd encI encS) encR).fst'
   have hbr (b : Bool) : ComputableInPolyTime
       (fun ((input, state), round) => G.branch input round b state) encStep encS :=
     hbranch.comp (id'.prod (const b))
@@ -173,7 +173,7 @@ theorem computableInPolyTime_run_nat
       (fun (((input, state), round), choice) => G.branch input round choice state)
       (encBranchInput encI encS encR) encS)
     (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encPair encI encS) encNat)
+      (encProd encI encS) encNat)
     {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
     (hgrowth : ∀ x s r b, r ∈ G.rounds x →
       (encS (G.branch x r b s)).length ≤ (encS s).length + growth x) :
@@ -199,9 +199,9 @@ theorem run_polyTime_spec
       (fun (((input, state), round), choice) => G.branch input round choice state)
       (encBranchInput encI encS encR) encS)
     (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encPair encI encS) encM)
+      (encProd encI encS) encM)
     (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
-      (encPair encM encM) encBool)
+      (encProd encM encM) encBool)
     {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
     (hgrowth : ∀ x s r b, r ∈ G.rounds x →
       (encS (G.branch x r b s)).length ≤ (encS s).length + growth x)
@@ -229,9 +229,9 @@ theorem run_polyTime_spec_of_add_le [AddCommMonoid M] [IsOrderedCancelAddMonoid 
       (fun (((input, state), round), choice) => G.branch input round choice state)
       (encBranchInput encI encS encR) encS)
     (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encPair encI encS) encM)
+      (encProd encI encS) encM)
     (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
-      (encPair encM encM) encBool)
+      (encProd encM encM) encBool)
     {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
     (hgrowth : ∀ x s r b, r ∈ G.rounds x →
       (encS (G.branch x r b s)).length ≤ (encS s).length + growth x)
@@ -274,7 +274,7 @@ nested left component with `Cslib.Encoding.delimit` followed by the unframed `en
 abbrev encChoiceInput {I R A S : Type}
     (encI : I ↪ List Bool) (encS : S ↪ List Bool) (encR : R ↪ List Bool) (encA : A ↪ List Bool) :
     (((I × S) × R) × A) ↪ List Bool :=
-  encPair (encPair (encPair encI encS) encR) encA
+  encProd (encProd (encProd encI encS) encR) encA
 
 section Execution
 
@@ -322,23 +322,23 @@ theorem computableInPolyTime_run
     {encS : S ↪ List Bool} {encM : M ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encLR)
     (hchoices : ComputableInPolyTime (fun (input, round) => G.choices input round)
-      (encPair encI encR) encLA)
+      (encProd encI encR) encLA)
     (hinit : ComputableInPolyTime G.init encI encS)
     (hbranch : ComputableInPolyTime
       (fun (((input, state), round), choice) => G.branch input round choice state)
       (encChoiceInput encI encS encR encA) encS)
     (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encPair encI encS) encM)
+      (encProd encI encS) encM)
     (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
-      (encPair encM encM) encBool)
+      (encProd encM encM) encBool)
     {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
     (hgrowth : ∀ x s r a, r ∈ G.rounds x → a ∈ G.choices x r →
       (encS (G.branch x r a s)).length ≤ (encS s).length + growth x) :
     ComputableInPolyTime G.run encI encS := by
-  let encRound := encPair (encPair encI encS) encR
-  let encAM := encPair encA encM
-  let encOpt := encOption encAM
-  let encScanIn := encPair (encPair encRound encOpt) encA
+  let encRound := encProd (encProd encI encS) encR
+  let encAM := encProd encA encM
+  let encOpt := encSilentOption encAM
+  let encScanIn := encProd (encProd encRound encOpt) encA
   have hlist_p : ComputableInPolyTime (fun p : (I × S) × R => G.choices p.1.1 p.2)
       encRound encLA := by
     fun_prop
@@ -351,8 +351,8 @@ theorem computableInPolyTime_run
       (fun q : (((I × S) × R) × Option (A × M)) × A =>
         G.estimate q.1.1.1.1 (G.branch q.1.1.1.1 q.1.1.2 q.2 q.1.1.1.2))
       encScanIn encM :=
-    hval_pa.comp (((fst (encPair encRound encOpt) encA).fst').prod
-      (snd (encPair encRound encOpt) encA))
+    hval_pa.comp (((fst (encProd encRound encOpt) encA).fst').prod
+      (snd (encProd encRound encOpt) encA))
   have hnew_some : ComputableInPolyTime
       (fun q : (((I × S) × R) × Option (A × M)) × A =>
         some (q.2, G.estimate q.1.1.1.1 (G.branch q.1.1.1.1 q.1.1.2 q.2 q.1.1.1.2)))
@@ -363,7 +363,7 @@ theorem computableInPolyTime_run
         G.scanStep q.1.1.1.1 q.1.1.1.2 q.1.1.2 q.1.2 q.2)
       encScanIn encOpt := by
     refine optionElimWithInput (by fun_prop) hnew_some ?_
-    let encBody := encPair encScanIn encAM
+    let encBody := encProd encScanIn encAM
     have hq_b : ComputableInPolyTime _ encBody encScanIn := fst encScanIn encAM
     have hbm_b : ComputableInPolyTime _ encBody encAM := snd encScanIn encAM
     have hcmp : ComputableInPolyTime
@@ -393,13 +393,13 @@ theorem computableInPolyTime_run
         hSA.length_elem_le (G.choices p.1.1 p.2) a ha
       have hpa_len : (encChoiceInput encI encS encR encA (p, a)).length ≤
           2 * (encRound p).length + 1 + (encLA (G.choices p.1.1 p.2)).length :=
-        (length_encPair (enc₁ := encRound) (enc₂ := encA) (p, a)).le.trans
+        (length_encProd (enc₁ := encRound) (enc₂ := encA) (p, a)).le.trans
           (Nat.add_le_add_left ha_len _)
       have hv_len : (encM (G.estimate p.1.1 (G.branch p.1.1 p.2 a p.1.2))).length ≤
           cV * (2 * (encRound p).length + 1 + (encLA (G.choices p.1.1 p.2)).length + 1) ^ dV :=
         (hV (p, a)).trans
           (Nat.mul_le_mul_left cV (Nat.pow_le_pow_left (Nat.add_le_add_right hpa_len 1) dV))
-      simp only [encOpt, encAM, encOption_some, List.length_cons, length_encPair, B_opt]
+      simp only [encOpt, encAM, encSilentOption_some, List.length_cons, length_encProd, B_opt]
       omega
   have hstep_round : ComputableInPolyTime
       (fun p : (I × S) × R => G.stepRound p.1.1 p.1.2 p.2) encRound encS :=
@@ -429,13 +429,13 @@ theorem computableInPolyTime_run_nat
     {encS : S ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encLR)
     (hchoices : ComputableInPolyTime (fun (input, round) => G.choices input round)
-      (encPair encI encR) encLA)
+      (encProd encI encR) encLA)
     (hinit : ComputableInPolyTime G.init encI encS)
     (hbranch : ComputableInPolyTime
       (fun (((input, state), round), choice) => G.branch input round choice state)
       (encChoiceInput encI encS encR encA) encS)
     (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encPair encI encS) encNat)
+      (encProd encI encS) encNat)
     {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
     (hgrowth : ∀ x s r a, r ∈ G.rounds x → a ∈ G.choices x r →
       (encS (G.branch x r a s)).length ≤ (encS s).length + growth x) :
@@ -529,15 +529,15 @@ theorem run_polyTime_spec
     {encS : S ↪ List Bool} {encM : M ↪ List Bool}
     (hrounds : ComputableInPolyTime G.rounds encI encLR)
     (hchoices : ComputableInPolyTime (fun (input, round) => G.choices input round)
-      (encPair encI encR) encLA)
+      (encProd encI encR) encLA)
     (hinit : ComputableInPolyTime G.init encI encS)
     (hbranch : ComputableInPolyTime
       (fun (((input, state), round), choice) => G.branch input round choice state)
       (encChoiceInput encI encS encR encA) encS)
     (hestimate : ComputableInPolyTime (fun (input, state) => G.estimate input state)
-      (encPair encI encS) encM)
+      (encProd encI encS) encM)
     (hle : ComputableInPolyTime (fun (m₁, m₂) => decide (m₁ ≤ m₂))
-      (encPair encM encM) encBool)
+      (encProd encM encM) encBool)
     {growth : I → ℕ} (hpoly : PolyBounded (fun x => (encI x).length) growth)
     (hgrowth : ∀ x s r a, r ∈ G.rounds x → a ∈ G.choices x r →
       (encS (G.branch x r a s)).length ≤ (encS s).length + growth x)

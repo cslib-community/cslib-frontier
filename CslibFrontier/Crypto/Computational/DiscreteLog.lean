@@ -80,11 +80,11 @@ namespace Cslib.Crypto
 open Probability Turing.MultiTapeTM
 
 /-- Encoding of public group parameters `d` paired with two bit-string element words `(d, x, y)`:
-the framed encoding `encDesc d` of `d` (`encPair` adds the framing outside `encDesc`), followed by
+the framed encoding `encDesc d` of `d` (`encProd` adds the framing outside `encDesc`), followed by
 framed `x` and unframed `y`. -/
 abbrev encDescBitsPair {Desc : Type} (encDesc : Desc ↪ List Bool) :
     (Desc × List Bool × List Bool) ↪ List Bool :=
-  encPair encDesc (encPair encBits encBits)
+  encProd encDesc (encProd encBits encBits)
 
 /-- A family of cyclic groups of prime order, indexed by public group parameters, with
 polynomial-time operations on encoded elements. A value `d : F.Desc` selects the group, order
@@ -132,7 +132,7 @@ structure PrimeOrderGroupFamily where
     ComputableInPolyTime add (encDescBitsPair encDesc) encBits
   /-- Multiplication by a binary natural number is computable in polynomial time. -/
   computableInPolyTime_smul :
-    ComputableInPolyTime smul (encPair encDesc (encPair encNat encBits)) encBits
+    ComputableInPolyTime smul (encProd encDesc (encProd encNat encBits)) encBits
 
 namespace PrimeOrderGroupFamily
 
@@ -232,7 +232,7 @@ polynomial in `n`. The adversary writes the exponent as a binary number, read mo
 source's adversary outputs an element of `ℤ_q`. -/
 def DiscreteLog (setup : ℕ → PMF F.Desc) : Prop :=
   ∀ adversary : ℕ → F.Desc × List Bool → ProbComp (List Bool),
-    IsPPTOn (encPair encUnary (encPair F.encDesc encBits)) encBits
+    IsPPTOn (encProd encUnary (encProd F.encDesc encBits)) encBits
       (fun input => adversary input.1 input.2) →
     Negligible fun n => Game.succProbability (F.discreteLogGame setup adversary n)
 

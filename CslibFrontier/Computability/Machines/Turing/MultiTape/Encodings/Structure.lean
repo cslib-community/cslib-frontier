@@ -116,11 +116,11 @@ private def tuple (ts : Array Term) : MacroM Term := do
     r ← `(($t, $r))
   return r
 
-/-- The encoding `encPair e₁ (encPair e₂ …)`, or just `e₁` for one slot. -/
+/-- The encoding `encProd e₁ (encProd e₂ …)`, or just `e₁` for one slot. -/
 private def tupleEncoding (es : Array Term) : MacroM Term := do
   let mut r := es.back!
   for e in es.pop.reverse do
-    r ← `(encPair $e $r)
+    r ← `(encProd $e $r)
   return r
 
 /-- `h.snd'…snd'.fst'`: component `i` of the `n`-tuple `h`, for `ns` the calculus namespace. -/
@@ -528,7 +528,7 @@ private def checkFlattenedParents (env : Environment) (s : Name)
     let applyName := app name "_apply"
     elabCommand (← `($vis:visibility theorem $lengthRule:ident $params* ($a : $S) :
       ($e ($fn $a)).length ≤ ($encRef $a).length := by
-        simp only [$applyName:ident, $fields:ident, length_encPair, encBits_apply] <;> omega))
+        simp only [$applyName:ident, $fields:ident, length_encProd, encBits_apply] <;> omega))
   for parent in parents, parentEnc in parentEncs, checked in checkedParents do
     let (path, indices) := checked
     let parentProjs := pathProjs env s path

@@ -51,6 +51,8 @@ has polynomial-size `AC⁰[m]` circuits of a single uniform depth `d` and modulu
   circuit's gate list and output wire for `circuitEvalLanguage`.
 * `Cslib.Circuits.Boolean.circuitEvalLanguage`: the polynomial-time De Morgan circuit evaluation
   language on framed circuit prefixes followed by raw input words.
+* `Cslib.Circuits.Boolean.evalCircuitWord`: its polynomial-time evaluator
+  (`computableInPolyTime_evalCircuitWord`, `eval_evalPrefix_iff`).
 
 ## Main results
 
@@ -86,7 +88,7 @@ membership in `circuitEvalLanguage` equals `C.eval interpretation x 0`. -/
   delimit (gatesOutputWord C)
 
 /-- Total polynomial-time evaluator of a word `delimit (enc (gates, o)) ++ x`. -/
-private def evalCircuitWord (w : List Bool) : Bool :=
+def evalCircuitWord (w : List Bool) : Bool :=
   let go := decGatesOutput.decode (undelimit w)
   evalOutput (dropDelimited w) go.1 go.2
 
@@ -94,13 +96,22 @@ private def evalCircuitWord (w : List Bool) : Bool :=
 def circuitEvalLanguage : Language Bool :=
   {w | evalCircuitWord w = true}
 
-/-- **`CircuitEval ∈ P`**: evaluating a framed De Morgan gate list and output wire on the trailing
-input bits is computable in polynomial time. -/
-theorem circuitEvalLanguage_mem_P : (circuitEvalLanguage : Set (List Bool)) ∈ P encBits := by
-  refine ⟨evalCircuitWord, ?_, fun _ => Iff.rfl⟩
+/-- The evaluator `evalCircuitWord` is computable in polynomial time. -/
+theorem computableInPolyTime_evalCircuitWord :
+    ComputableInPolyTime evalCircuitWord encBits encBool := by
   have hdec := decGatesOutput.computableInPolyTime
   unfold evalCircuitWord
   fun_prop
+
+/-- The evaluator `evalCircuitWord` decides the circuit evaluation language. -/
+private theorem mem_circuitEvalLanguage_iff (w : List Bool) :
+    w ∈ circuitEvalLanguage ↔ evalCircuitWord w = true :=
+  Iff.rfl
+
+/-- **`CircuitEval ∈ P`**: evaluating a framed De Morgan gate list and output wire on the trailing
+input bits is computable in polynomial time. -/
+theorem circuitEvalLanguage_mem_P : (circuitEvalLanguage : Set (List Bool)) ∈ P encBits :=
+  ⟨evalCircuitWord, computableInPolyTime_evalCircuitWord, fun _ => Iff.rfl⟩
 
 /-- On `evalPrefix C ++ List.ofFn x`, `circuitEvalLanguage` agrees with `C.eval`. -/
 theorem mem_circuitEvalLanguage_evalPrefix {n : ℕ} (C : Circuit signature n 1)
@@ -109,6 +120,16 @@ theorem mem_circuitEvalLanguage_evalPrefix {n : ℕ} (C : Circuit signature n 1)
   change evalCircuitWord (evalPrefix C ++ List.ofFn x) = true ↔ _
   rw [evalCircuitWord, evalPrefix, undelimit_delimit_append, dropDelimited_delimit_append,
     decode_gatesOutputWord, ← C.eval_eq_evalOutput x 0]
+
+/-- A circuit code followed by an input word of the circuit's width is accepted by the evaluator
+exactly when the circuit accepts that word. -/
+theorem eval_evalPrefix_iff {L : Language Bool} {m : ℕ} (C : Circuit signature m 1)
+    (hC : C.Computes interpretation (single (L.slice m))) {y : List Bool}
+    (hy : y.length = m) : evalCircuitWord (evalPrefix C ++ y) = true ↔ y ∈ L := by
+  rw [← mem_circuitEvalLanguage_iff]
+  have h := mem_circuitEvalLanguage_evalPrefix C (Cslib.BitString.ofList m y)
+  rw [Cslib.BitString.ofFn_ofList hy] at h
+  rw [h, hC, single_apply, Language.slice_eq_true_iff, Cslib.BitString.ofFn_ofList hy]
 
 /-! ### Tight `O((T + 1) log(n + T + 2))` prefix length bound -/
 

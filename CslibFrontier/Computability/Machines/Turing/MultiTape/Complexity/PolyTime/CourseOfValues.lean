@@ -46,7 +46,7 @@ open Cslib
 
 private theorem bitsSnoc :
     ComputableInPolyTime (fun p : List Bool × Bool => p.1 ++ [p.2])
-      (encPair encBits encBool) encBits :=
+      (encProd encBits encBool) encBits :=
   bitsAppend (fst encBits encBool) (bitsCons (snd encBits encBool) (const []))
 
 /-- **Course-of-values certificate for any list encoding supporting single-element append.**
@@ -59,9 +59,9 @@ theorem courseOfValuesWith_of_tableBound {γ π β : Type}
     (hpar : ComputableInPolyTime par encIn encPar)
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : π × List β => step p.1 p.2)
-      (encPair encPar encL) encElem)
+      (encProd encPar encL) encElem)
     (hsnoc : ComputableInPolyTime (fun p : List β × β => p.1 ++ [p.2])
-      (encPair encL encElem) encL)
+      (encProd encL encElem) encL)
     {bound : γ → ℕ}
     (hbound : PolyBounded (fun x => (encIn x).length) bound)
     (htables : ∀ x, ∀ i ≤ count x,
@@ -82,7 +82,7 @@ theorem courseOfValuesWith {γ π β : Type}
     (hpar : ComputableInPolyTime par encIn encPar)
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : π × List β => step p.1 p.2)
-      (encPair encPar (encList encElem)) encElem)
+      (encProd encPar (encList encElem)) encElem)
     {elemBound : γ → ℕ}
     (hbound : PolyBounded (fun x => (encIn x).length) elemBound)
     (helem : ∀ x, ∀ i < count x,
@@ -107,7 +107,7 @@ theorem courseOfValuesWithInput {γ β : Type}
     {count : γ → ℕ} {step : γ → List β → β}
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : γ × List β => step p.1 p.2)
-      (encPair encIn (encList encElem)) encElem)
+      (encProd encIn (encList encElem)) encElem)
     {elemBound : γ → ℕ}
     (hbound : PolyBounded (fun x => (encIn x).length) elemBound)
     (helem : ∀ x, ∀ i < count x,
@@ -149,7 +149,7 @@ theorem bitsCourseOfValuesWith {γ π : Type}
     (hpar : ComputableInPolyTime par encIn encPar)
     (hcount : ComputableInPolyTime count encIn encUnary)
     (hstep : ComputableInPolyTime (fun p : π × List Bool => step p.1 p.2)
-      (encPair encPar encBits) encBool) :
+      (encProd encPar encBits) encBool) :
     ComputableInPolyTime (fun x => List.courseOfValues (step (par x)) (count x)) encIn encBits :=
   courseOfValuesWith_of_tableBound hpar hcount hstep bitsSnoc hcount.polyBounded fun x i hi => by
     simpa only [encBits_apply, List.length_courseOfValues] using hi

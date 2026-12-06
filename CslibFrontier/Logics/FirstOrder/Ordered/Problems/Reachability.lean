@@ -132,14 +132,14 @@ theorem positive_reachSentence : TC.Positive reachSentence true :=
 
 theorem realize_reachSentence (M : Structure Language.graph) :
     M ∈ Reach ↔
-      reachSentence.Realize (M := M) TC.interpretation Operator.RelEnv.empty Empty.elim := by
+      reachSentence.Realize (M := M) TC.interpretation ScopedEnv.empty Empty.elim := by
   have hedge (us vs : Fin 1 → Fin M.size) :
       (Operator.Formula.ofFO (shape := TC.shape) (Γ := [])
         (Relations.formula₂
           ((LHom.sumInl : Language.graph →ᴸ language Language.graph).onRelation Language.adj)
           (Term.var (Sum.inr (0 : Fin (2 * 1))))
           (Term.var (Sum.inr (1 : Fin (2 * 1)))))).Realize
-        TC.interpretation Operator.RelEnv.empty (Sum.elim Empty.elim (TC.pair us vs)) ↔
+        TC.interpretation ScopedEnv.empty (Sum.elim Empty.elim (TC.pair us vs)) ↔
       graphAdj M (us 0) (vs 0) := by
     simp only [Operator.Formula.realize_ofFO, Formula.realize_rel₂]; rfl
   rw [reachSentence, TC.realize_tc_pair, mem_Reach]

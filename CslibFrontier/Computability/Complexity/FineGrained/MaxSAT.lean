@@ -55,13 +55,13 @@ open Cslib.Logic.PL Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 abbrev Instance := ℕ × CNF ℕ
 
 /-- Unary declared input count followed by the usual binary-indexed formula encoding. -/
-def encInstance : Instance ↪ List Bool := encPair encUnary encCNF
+def encInstance : Instance ↪ List Bool := encProd encUnary encCNF
 
 /-- A threshold query supplies the instance and a unary score cutoff. -/
 abbrev Query := Instance × ℕ
 
 /-- Encoding of a complete threshold-count query. -/
-def encQuery : Query ↪ List Bool := encPair encInstance encUnary
+def encQuery : Query ↪ List Bool := encProd encInstance encUnary
 
 /-- Read an assignment on declared variables; undeclared references default to false. -/
 def assignment (n : ℕ) (x : BitString n) (v : ℕ) : Bool :=

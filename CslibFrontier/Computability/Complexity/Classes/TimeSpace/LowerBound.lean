@@ -21,6 +21,9 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinaryComparison
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.BitLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Input
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.NthRoot
+import CslibFrontier.Foundations.Data.Rat.Approximation
+import Mathlib.Analysis.SpecialFunctions.Pow.NthRootLemmas
 
 /-!
 # A time–space lower bound for nondeterministic linear time
@@ -93,19 +96,19 @@ private theorem paddedSymbol_eq (c a : ℕ) (x : List Bool) (j : ℕ) :
 
 private theorem cutoff_inO {f : ℕ → ℕ} (hf : ComputableInPolyTime f encNat encNat) :
     ComputableInO (fun y : List Bool × ℕ => decide (y.2 < f y.1.length))
-      (encPair encBits encNat) encBool (fun y => (encPair encBits encNat y).length)
-      (fun y => (encPair encBits encNat y).length) := by
+      (encProd encBits encNat) encBool (fun y => (encProd encBits encNat y).length)
+      (fun y => (encProd encBits encNat y).length) := by
   have hlength := ComputableInO.lengthNat.comp_linear (ComputableInO.fst encBits encNat)
   have h := (ComputableInO.of_linear ComputableInDegree.natLt).comp_linear
     ((ComputableInO.snd encBits encNat).prod (hf.nat_inO.comp hlength))
   refine h.mono 4 (fun y => ?_) (fun y => ?_)
-  all_goals simp only [Function.comp_apply, length_encPair, encBits_apply]; omega
+  all_goals simp only [Function.comp_apply, length_encProd, encBits_apply]; omega
 
 private def symbolBudget (y : List Bool × ℕ) : ℕ :=
-  ((encPair encBits encNat y).length + 1) * ((encNat y.2).length + 1) ^ 2
+  ((encProd encBits encNat y).length + 1) * ((encNat y.2).length + 1) ^ 2
 
 private theorem paddedSymbol_inO (c a : ℕ) :
-    ComputableInO (paddedSymbol c a) (encPair encBits encNat) eSym symbolBudget symbolBudget := by
+    ComputableInO (paddedSymbol c a) (encProd encBits encNat) eSym symbolBudget symbolBudget := by
   have hframe := cutoff_inO (f := fun n => 2 * n + 2) (by fun_prop)
   have hpow : ComputableInPolyTime (fun n : ℕ => (n + 1) ^ a) encNat encNat :=
     ComputableInPolyTime.binary_pow' (by fun_prop) (.const a)
@@ -121,21 +124,21 @@ private theorem paddedSymbol_inO (c a : ℕ) :
     rw [length_delimit] at hprefixLen
     simp only [Function.comp_apply]
     unfold symbolBudget
-    have hB := Nat.le_mul_of_pos_right ((encPair encBits encNat y).length + 1)
+    have hB := Nat.le_mul_of_pos_right ((encProd encBits encNat y).length + 1)
       (show 0 < ((encNat y.2).length + 1) ^ 2 by positivity)
     have hreadBound := Nat.mul_le_mul_right (((encNat y.2).length + 1) ^ 2)
       (show (encList encUnary ((delimit y.1).map eBit)).length + 1 ≤
-        4 * ((encPair encBits encNat y).length + 1) by
-        simp only [length_encPair, encBits_apply]; omega)
+        4 * ((encProd encBits encNat y).length + 1) by
+        simp only [length_encProd, encBits_apply]; omega)
     rw [Nat.mul_assoc] at hreadBound
     split_ifs <;> nlinarith
   · have hprefixLen := length_encList_map_eBit_le (delimit y.1)
     rw [length_delimit] at hprefixLen
-    have hB := Nat.le_mul_of_pos_right ((encPair encBits encNat y).length + 1)
+    have hB := Nat.le_mul_of_pos_right ((encProd encBits encNat y).length + 1)
       (show 0 < ((encNat y.2).length + 1) ^ 2 by positivity)
-    simp only [Function.comp_apply, length_encPair, encBits_apply] at hB ⊢
+    simp only [Function.comp_apply, length_encProd, encBits_apply] at hB ⊢
     unfold symbolBudget
-    simp only [length_encPair, encBits_apply]
+    simp only [length_encProd, encBits_apply]
     split_ifs <;> omega
   · intro y
     simp only [paddedSymbol, decide_eq_true_eq, Function.comp_apply]
@@ -185,8 +188,8 @@ private theorem symbolBudget_le {a : ℕ} (c : ℕ) (ha : 0 < a) :
   obtain ⟨G, hG⟩ := exists_size_sq_bound (2 * c + 3) a
   refine ⟨(G + 2) * G, fun x j hj => ?_⟩
   have hs := hG x.length j (hj.trans (paddedInput_length_le ha x))
-  have hlen : (encPair encBits encNat (x, j)).length + 1 ≤ (G + 2) * (x.length + 1) := by
-    simp only [length_encPair, encBits_apply, length_encNat_eq_size]
+  have hlen : (encProd encBits encNat (x, j)).length + 1 ≤ (G + 2) * (x.length + 1) := by
+    simp only [length_encProd, encBits_apply, length_encNat_eq_size]
     nlinarith [Nat.le_self_pow two_ne_zero (j.size + 1)]
   simp only [symbolBudget, length_encNat_eq_size]
   exact (Nat.mul_le_mul hlen hs).trans_eq (by ring)
@@ -206,7 +209,7 @@ private theorem pad_and_speedup {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 
       ((ComputableInO.undelimit' (ComputableInO.fst encBits encBits)).prod
         (ComputableInO.snd encBits encBits))
     exact setOf_exists_mem_NTIME (C := 10) ComputableInO.lengthUnary hVp fun z w hw => by
-      simp only [encBits_apply, length_encPair, id_eq]
+      simp only [encBits_apply, length_encProd, id_eq]
       omega
   let input := paddedInput c a
   have hmem (x : List Bool) : x ∈ A ↔ input x ∈ B := by
@@ -321,20 +324,11 @@ private theorem natFloor_rpow_pow_le {c : ℝ} {p q : ℕ} (hq : 0 < q) (hc : c 
     have hf : ⌊((0 : ℕ) : ℝ) ^ c⌋₊ ≤ 1 :=
       Nat.floor_le_of_le (by simpa only [Nat.cast_zero, Nat.cast_one] using h0)
     simpa only [Nat.zero_add, one_pow] using Nat.pow_le_pow_left hf q
-  · have hle : (⌊(n : ℝ) ^ c⌋₊ : ℝ) ≤ ((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q) :=
-      (Nat.floor_le (Real.rpow_nonneg (Nat.cast_nonneg n) c)).trans <|
-        (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hc).trans <|
-          Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) (by positivity)
-    have hpow : ((⌊(n : ℝ) ^ c⌋₊ ^ q : ℕ) : ℝ) ≤ (((n + 1) ^ p : ℕ) : ℝ) := by
-      rw [Nat.cast_pow, Nat.cast_pow]
-      calc
-        (⌊(n : ℝ) ^ c⌋₊ : ℝ) ^ q ≤ (((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q)) ^ q :=
-          pow_le_pow_left₀ (Nat.cast_nonneg _) hle q
-        _ = ((n + 1 : ℕ) : ℝ) ^ ((p : ℝ) / q * (q : ℝ)) := by
-          rw [← Real.rpow_natCast, ← Real.rpow_mul (Nat.cast_nonneg _)]
-        _ = ((n + 1 : ℕ) : ℝ) ^ p := by
-          rw [div_mul_cancel₀ _ (Nat.cast_ne_zero.mpr hq.ne'), Real.rpow_natCast]
-    exact_mod_cast hpow
+  · apply (Nat.le_nthRoot_iff hq.ne').mp
+    rw [← Nat.floor_rpow_div_natCast_eq_nthRoot_pow p q (n + 1) hq.ne']
+    apply Nat.floor_mono
+    exact (Real.rpow_le_rpow_of_exponent_le (by exact_mod_cast hn) hc).trans
+      (Real.rpow_le_rpow (Nat.cast_nonneg n) (by exact_mod_cast Nat.le_succ n) (by positivity))
 
 /-- **Sub-`√2` time–space lower bound for nondeterministic linear time.** For every real exponent
 `c < √2`, there is a positive real exponent `d > 0` such that deterministic multitape machines
@@ -347,28 +341,16 @@ theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2
       ¬ NTIME encBits id ⊆
         TISP encBits (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
   have h1sqrt : (1 : ℝ) < Real.sqrt 2 := Real.lt_sqrt_of_sq_lt (by norm_num)
-  obtain ⟨q₀, hq₀_lo, hq₀_hi⟩ := exists_rat_btwn (max_lt h1sqrt hc)
-  have h1q₀ : (1 : ℝ) < q₀ := (le_max_left 1 c).trans_lt hq₀_lo
-  have hnum_pos : (0 : ℤ) < q₀.num :=
-    Rat.num_pos.mpr (by exact_mod_cast (zero_lt_one.trans h1q₀))
-  let p := q₀.num.toNat
-  let q := q₀.den
-  have hq : 0 < q := q₀.den_pos
-  have hpq_eq : (p : ℝ) / q = q₀ := by
-    rw [Rat.cast_def]
-    have hnum : (p : ℝ) = (q₀.num : ℝ) := by
-      exact_mod_cast Int.toNat_of_nonneg hnum_pos.le
-    rw [hnum]
+  obtain ⟨p, q, hq, hlo, hhi⟩ :=
+    exists_nat_div_nat_btwn ((zero_le_one : (0 : ℝ) ≤ 1).trans (le_max_left 1 c))
+      (max_lt h1sqrt hc)
   have hqp : q ≤ p := by
-    have : (q : ℝ) < p := by
-      rwa [← hpq_eq, one_lt_div (Nat.cast_pos.mpr hq)] at h1q₀
-    exact_mod_cast this.le
+    exact_mod_cast (one_le_div (Nat.cast_pos.mpr hq)).mp ((le_max_left 1 c).trans hlo.le)
   have hsq : p ^ 2 < 2 * q ^ 2 := by
     have h1 : ((p : ℝ) / q) ^ 2 < 2 := by
-      have hlt : (p : ℝ) / q < Real.sqrt 2 := hpq_eq.symm ▸ hq₀_hi
       calc
         ((p : ℝ) / q) ^ 2 < (Real.sqrt 2) ^ 2 :=
-          pow_lt_pow_left₀ hlt (by positivity) (by decide)
+          pow_lt_pow_left₀ hhi (by positivity) (by decide)
         _ = 2 := Real.sq_sqrt (by norm_num)
     have hq2 : (0 : ℝ) < (q : ℝ) ^ 2 := by positivity
     rw [div_pow, div_lt_iff₀ hq2] at h1
@@ -387,8 +369,8 @@ theorem exists_not_NTIME_linear_subset_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2
       dsimp [P, Q]
       push_cast
       exact mul_div_mul_right (p : ℝ) (q : ℝ) (by positivity)
-    rw [hdiv, hpq_eq]
-    exact (le_max_right 1 c).trans hq₀_lo.le
+    rw [hdiv]
+    exact (le_max_right 1 c).trans hlo.le
   refine ⟨(1 : ℝ) / Q, by positivity,
     not_NTIME_linear_subset_TISP (p := P) (q := Q) (r := 1) (Ct := 1) (Cs := 1)
       hQ hQP hgap ?_ ?_⟩

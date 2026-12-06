@@ -29,7 +29,7 @@ abbrev WindowArgs := ℕ × ℕ × ℕ × ℕ
 
 /-- Binary encoding of all window-membership inputs. -/
 @[expose] noncomputable def encWindowArgs : WindowArgs ↪ List Bool :=
-  encPair encNat (encPair encNat (encPair encNat encNat))
+  encProd encNat (encProd encNat (encProd encNat encNat))
 
 /-- Compare the positive/negative counts defining two windows, using streamed readers. -/
 @[expose] def inWindow (k c : ℕ) : WindowArgs → Bool := fun (σ, i, δ, j) =>
@@ -48,10 +48,10 @@ theorem inWindow_eq (k c σ i δ j : ℕ) :
 theorem inWindow_inSpace (k c : ℕ) :
     ComputableInSpace (inWindow k c) encWindowArgs encBool
       (fun a => (encWindowArgs a).length) := by
-  have hs := fst encNat (encPair encNat (encPair encNat encNat))
-  have ht := snd encNat (encPair encNat (encPair encNat encNat))
-  have hi := budget_comp_linear (fst encNat (encPair encNat encNat)) ht
-  have hdj := budget_comp_linear (snd encNat (encPair encNat encNat)) ht
+  have hs := fst encNat (encProd encNat (encProd encNat encNat))
+  have ht := snd encNat (encProd encNat (encProd encNat encNat))
+  have hi := budget_comp_linear (fst encNat (encProd encNat encNat)) ht
+  have hdj := budget_comp_linear (snd encNat (encProd encNat encNat)) ht
   have hd := budget_comp_linear (fst encNat encNat) hdj
   have hj := budget_comp_linear (snd encNat encNat) hdj
   have hpi := budget_comp_linear (read_inSpace k c 2) (budget_prod hs hi)

@@ -52,6 +52,20 @@ theorem size_stepF (D G p : Tree) (g : Fm) :
   simp only [stepF, app, ZE, Fm.code, Tree.size, size_num]
   omega
 
+/-- Height and node bounds on budgets of an expanded constant trie. -/
+theorem budg_expand_bounds {K : KT R} {B J : ℕ} {q : Bt × R} (hq : q ∈ (K.expand B).budg J) :
+    q.1.ht ≤ K.ht + B + J + 1 ∧ q.1.nds ≤ (K.expand B).nds * (J + 1) := by
+  have h1 := KT.ht_budg hq
+  have h2 := KT.ht_expand B K
+  exact ⟨by omega, KT.nds_budg hq⟩
+
+/-- Size bound on a postponed plain instance `zq p z t`. -/
+theorem size_zq_le (p z : Tree) (t : Bt) :
+    (zq p z t).size ≤ WF.code.size + p.size + z.size + 4 * t.nds + 3 := by
+  have := Bt.size_enc t
+  simp only [zq, Tree.size]
+  omega
+
 /-- **One round.** `τ'` bounds the time of the plain instances; `s` their size. -/
 theorem round {H u v : ℕ} {K : KT R} {B' : ℕ} {D : Tree} (hD : IsAccT θ H u (u ^ (H - 16)) K B' D)
     {p : Tree} {B τ : ℕ} (hp : IsPre θ H v τ K B p) {J : ℕ} (hJ : τ < 2 ^ J)
@@ -69,18 +83,11 @@ theorem round {H u v : ℕ} {K : KT R} {B' : ℕ} {D : Tree} (hD : IsAccT θ H u
     refine gt_ev z K [] fun q hq i hi => ⟨?_, ?_⟩
     · rfl
     · exact hq.inB (lt_of_lt_of_le hi (le_max_left _ _))
-  have hqs : ∀ q ∈ (K.expand B).budg J,
-      q.1.ht ≤ K.ht + B + J + 1 ∧ q.1.nds ≤ (K.expand B).nds * (J + 1) := by
-    intro q hq
-    have h1 := KT.ht_budg hq
-    have h2 := KT.ht_expand B K
-    exact ⟨by omega, KT.nds_budg hq⟩
   have hsz : ∀ z : Tree, z.size ≤ v ^ (H - 32) → ∀ q ∈ (K.expand B).budg J,
       (zq p z q.1).size ≤ s := by
     intro z hz q hq
-    have h1 := Bt.size_enc q.1
-    have h2 := (hqs q hq).2
-    simp only [zq, Tree.size]
+    have := size_zq_le p z q.1
+    have := (budg_expand_bounds hq).2
     omega
   have key : ∀ z : Tree, z.size ≤ v ^ (H - 32) → ∀ q ∈ (K.expand B).budg J,
       Hl θ (Fm.ofTree G) (zq p z q.1) ∧ ∀ r ∈ evl θ (Fm.ofTree G) (zq p z q.1), r.bill = [] ∧

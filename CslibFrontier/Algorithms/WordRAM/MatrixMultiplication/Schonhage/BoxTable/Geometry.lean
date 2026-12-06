@@ -37,12 +37,8 @@ theorem exec_span {w L : ℕ} (x : Data registers)
       (∀ i, i ≠ Reg.span → i ≠ Reg.level → i ≠ Reg.one → y.regs i = x.regs i) := by
   obtain ⟨y, he, hv, _, ho, hm, _, _, -⟩ :=
     Power.exec_rename powerRegisters powerRegisters_injective 10 L (by decide) x h10 hL hfit
-  refine ⟨y, he, hv, ho, hm, ?_⟩
-  intro i hv hc ho
-  apply he.regs_eq
-  simp [Power.program, Power.body, Code.rename, Code.Preserves, Op.rename, Op.dest,
-    Op.bin, powerRegisters, Power.value, Power.counter, Power.base, Power.exponent,
-    Power.one, Ne.symm hv, Ne.symm hc, Ne.symm ho]
+  exact ⟨y, he, hv, ho, hm, fun _ hv' hc ho' =>
+    he.regs_eq (Power.preserves_rename powerRegisters hv' hc ho')⟩
 
 /-- Explicit scalar initialization, also valid when every old temporary is dirty. -/
 theorem exec_constants {w : ℕ} (x : Data registers) (hfit : Fits w 10) :

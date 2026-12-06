@@ -53,7 +53,7 @@ private theorem fiberPoint_polyTime {α : Type} {enc : α ↪ List Bool}
       enc (encList encNat) := by
   have hi := unary_to_binary.comp (snd enc encUnary)
   have hread : ComputableInPolyTime (fun q : α × ℕ => (witness q.1)[q.2]?.getD 0)
-      (encPair enc encUnary) encNat := by
+      (encProd enc encUnary) encNat := by
     simpa only [List.getD_eq_getElem?_getD, Function.comp_apply] using
       listGetD_binary 0 (hw.comp (fst enc encUnary)) hi
   exact (listAppend _).comp ((mapWithInput (range.comp hn) hread).prod hz)
@@ -79,7 +79,7 @@ private theorem fiberEvaluate_mem (C : Controlled P enc a)
     (hp : ComputableInPolyTime p enc encNat)
     (hparams : ComputableInPolyTime params enc (encList encNat)) :
     (fun (w, y) => C.evaluate (w, p w, fiberPoint (n w) y (params w))) ∈
-      CountingFunction a (encPair enc (encList encNat)) encNat := by
+      CountingFunction a (encProd enc (encList encNat)) encNat := by
   have hw := fst enc (encList encNat)
   have hy := snd enc (encList encNat)
   have hpoint := fiberPoint_polyTime (hn.comp hw) hy (hparams.comp hw)
@@ -153,7 +153,7 @@ theorem relativeValue_mem (C : Controlled P enc a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) {d : α → ℕ}
     (hd : ComputableInPolyTime d enc encNat) :
     C.relativeValue d ∈ CountingFunction (a + 10) (encEvaluation enc) encNat := by
-  let fields := encPair encNat (encList encNat)
+  let fields := encProd encNat (encList encNat)
   let whole := encEvaluation enc
   have hw := fst enc fields
   have hp := (fst encNat (encList encNat)).comp (snd enc fields)

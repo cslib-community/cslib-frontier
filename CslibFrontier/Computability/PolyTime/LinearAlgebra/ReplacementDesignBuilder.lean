@@ -540,9 +540,9 @@ abbrev encVarSets : List (List ℕ) ↪ List Bool :=
 
 /-- Standard multi-tape Turing machine encoding of `ReplacementDesignTuple`. -/
 def encReplacementDesignTuple : ReplacementDesignTuple ↪ List Bool :=
-  encPair (encPair (encList encVarSets) (encPair encSchedules (encList (encPair encNat encNat))))
-    (encPair (encPair encNat (encPair encCopyPlacements encIntTable))
-      (encPair (encList (encList encIntTable)) (encPair encIntBin (encList encIntTable))))
+  encProd (encProd (encList encVarSets) (encProd encSchedules (encList (encProd encNat encNat))))
+    (encProd (encProd encNat (encProd encCopyPlacements encIntTable))
+      (encProd (encList (encList encIntTable)) (encProd encIntBin (encList encIntTable))))
 
 /-- Standard multi-tape Turing machine encoding of `ReplacementDesignData`. -/
 def encReplacementDesignData : ReplacementDesignData ↪ List Bool :=
@@ -595,7 +595,7 @@ private theorem rdb_two_mul_unary :
 /-- `withNeutralScopesList` is computable in polynomial time with `n_free` in `encUnary`. -/
 @[fun_prop] theorem computableInPolyTime_withNeutralScopesList :
     ComputableInPolyTime (fun p : List (List ℕ) × ℕ => withNeutralScopesList p.1 p.2)
-      (encPair encVarSets encUnary) encVarSets := by
+      (encProd encVarSets encUnary) encVarSets := by
   exact computableInPolyTime_withNeutralScopesListWithInput (fst _ _) (snd _ _)
 
 private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → List ℕ}
@@ -615,7 +615,7 @@ private theorem rdb_canonicalScopeVars {n_free : Input → ℕ} {s : Input → L
     (hn : ComputableInPolyTime n_free encIn encUnary)
     (hscopes : ComputableInPolyTime scopes encIn encVarSets) :
     ComputableInPolyTime (fun x => scopeIncidencesList (n_free x) (scopes x))
-      encIn (encList (encPair encNat encNat)) := by
+      encIn (encList (encProd encNat encNat)) := by
   exact flatMapWithInput (range.comp ((length_list (encList encNat)).comp hscopes)) <|
     mapWithInput (rdb_canonicalScopeVars (hn.comp (fst encIn encUnary))
       ((listGetD []).comp ((hscopes.comp (fst encIn encUnary)).prod (snd encIn encUnary))))
@@ -681,10 +681,10 @@ private theorem rdb_normalizeScheduleWord
   have hfs := computableInPolyTime_normalizeScopeSchedules hn hQ hr hscopes hschedScope
   refine mapWithInput (computableInPolyTime_scopeIncidencesList hn hscopes) ?_
   exact computableInPolyTime_encodeAuxDigits
-    (hr.comp (fst encIn (encPair encNat encNat)))
-    ((listGetD_binary [] (hvs.comp (fst encIn (encPair encNat encNat)))
+    (hr.comp (fst encIn (encProd encNat encNat)))
+    ((listGetD_binary [] (hvs.comp (fst encIn (encProd encNat encNat)))
       ((snd encNat encNat).comp (snd _ _))).prod
-      (listGetD_binary [] (hfs.comp (fst encIn (encPair encNat encNat)))
+      (listGetD_binary [] (hfs.comp (fst encIn (encProd encNat encNat)))
         ((fst encNat encNat).comp (snd _ _))))
 
 private theorem computableInPolyTime_equivTuple :
@@ -709,7 +709,7 @@ private theorem computableInPolyTime_equivTuple_symm :
   exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.fst'
 @[fun_prop] theorem computableInPolyTime_incidences {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
-    ComputableInPolyTime (fun x => (d x).incidences) encIn (encList (encPair encNat encNat)) := by
+    ComputableInPolyTime (fun x => (d x).incidences) encIn (encList (encProd encNat encNat)) := by
   exact (computableInPolyTime_equivTuple.comp hd).fst'.snd'.snd'
 @[fun_prop] theorem computableInPolyTime_copyCount {d : Input → ReplacementDesignData}
     (hd : ComputableInPolyTime d encIn encReplacementDesignData) :
@@ -770,7 +770,7 @@ private theorem computableInPolyTime_equivTuple_symm :
   have hincVars := (map (snd encNat encNat)).comp hincs
   have hlabels :=
     computableInPolyTime_incidenceLabelsList hn hQ hr_bin hscopes hschedVar hschedScope
-  have h2M_u := rdb_two_mul_unary.comp ((length_list (encPair encNat encNat)).comp hincs)
+  have h2M_u := rdb_two_mul_unary.comp ((length_list (encProd encNat encNat)).comp hincs)
   have hdiv_b := binary_div.comp ((unary_to_binary.comp h2M_u).prod
     (binary_pow' hr_bin (rdb_two_mul_unary.comp hQ)))
   have hh_unary := (binary_min_unary' h2M_u hdiv_b).of_enc_eq
@@ -797,7 +797,7 @@ private theorem computableInPolyTime_equivTuple_symm :
   have hreplRows := mapWithInput
     (f := fun x e => pullbackReplacementRow (n_free x) (R x) (plsFn x) (incVarsFn x) e
       (auxReplacementTableBounded (D_cap x) (Q x) (r x) (A₀ x) (R x)))
-    (range.comp ((length_list (encPair encNat encNat)).comp hincs)) <|
+    (range.comp ((length_list (encProd encNat encNat)).comp hincs)) <|
       computableInPolyTime_pullbackReplacementRowWithInput (hn.comp (fst _ _)) (hR.comp (fst _ _))
         (hpls.comp (fst _ _)) (hincVars.comp (fst _ _)) (unary_to_binary.comp (snd _ _))
         (hbRepl.comp (fst _ _))
@@ -817,7 +817,7 @@ private theorem computableInPolyTime_equivTuple_symm :
   have hrows := computableInPolyTime_replacementRows hdata
   unfold ReplacementDesignData.lookupReplacementRow
   exact (listGetD []).comp (hrows.prod
-    ((idxOf (encPair encNat encNat)).comp (hincs.prod (hf.prod hv))))
+    ((idxOf (encProd encNat encNat)).comp (hincs.prod (hf.prod hv))))
 
 end PolyTime
 
@@ -921,7 +921,7 @@ noncomputable def constructedReplacementDesign {n_free Q r A₀ R b : ℕ} {τ :
     evalReplacementRow_nodePoint_eq_zero_of_kernel := fun e t g hg ξ hsupp hker =>
       evalVarReplacementRow_nodePoint_eq_zero_of_kernel Q r A₀ R place (scopeVarOf scope) a
         (fun e' => congrArg Prod.fst (hplace_snd e')) e t g
-        (by rwa [congrArg Prod.snd (hplace_snd e)]) ξ hsupp hker
+        (by change g ≠ (place e).2.2 t; rwa [congrArg Prod.snd (hplace_snd e)]) ξ hsupp hker
     map_replacementRowScaledInt := map_varReplacementRowScaledInt Q r A₀ R place (scopeVarOf scope)
     sum_coeffNorm1_replacementRowScaledInt_le :=
       sum_coeffNorm1_varReplacementRowScaledInt_le hQ hinj_place (scopeVarOf scope) hI }

@@ -552,13 +552,14 @@ final-message freshness) with negligible probability. Nothing is assumed about t
 `schnorrForkingAdversary` samples the forger's tape, `2B` strict-PPT simulated transcripts and two
 answer banks, runs `schnorrForkPass` twice on spliced answers, and extracts with `extractNat`;
 `isPPTOn_schnorrForkingAdversary` certifies it from the forger's certificate. The proof chains the
-sampling transport above, the typed word bound, a `2B / 2 ^ n` step from the perfect to the
-strict-PPT simulator (`succProbability_oneWayGame_schnorrWordROMSchemeReduction_le`), and the exact
-identification `discreteLogGame_schnorrForkingAdversary` of the native adversary's discrete-log game
-with the typed one-way game. The family need not be computable, because the discrete-log game
-gives the description to the reduction; only its encoded length enters, through the saved-coin
-budget. Random group setups are not covered, because the existing game gives the forger only the
-public key ([#2568](https://github.com/cslib-community/cslib-frontier/issues/2568),
+sampling transport above, the direct sampled-simulator word bound
+(`succProbability_eufCmaGame_schnorrWordROMScheme_sampled_le`, placing the `2B / 2 ^ n` simulator
+distance outside the square root), and the exact identification
+`discreteLogGame_schnorrForkingAdversary` of the native adversary's discrete-log game with the
+typed one-way game. The family need not be computable, because the discrete-log game gives the
+description to the reduction; only its encoded length enters, through the saved-coin budget. Random
+group setups are not covered, because the existing game gives the forger only the public key
+([#2568](https://github.com/cslib-community/cslib-frontier/issues/2568),
 [#5293](https://github.com/cslib-community/cslib-frontier/issues/5293)). The `module` client
 [`Crypto/SchnorrSecurity.lean`](../../CslibFrontierTests/Crypto/SchnorrSecurity.lean) checks by
 `rfl` that `wordEufCmaGame` and `schnorrNativeROMScheme` only name the existing shared-oracle game,

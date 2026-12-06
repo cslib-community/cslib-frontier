@@ -35,7 +35,7 @@ import Mathlib.Data.Nat.Bits
 §9][AroraBarak07] is the set of instances `⟨α, x, T⟩`
 (`Cslib.Complexity.NEXPBoundedAcceptanceInstance`), with `T` encoded in **binary** (`encNat`), such
 that some certificate `c : List Bool` of length `|c| ≤ T` makes the machine described by `α` accept
-`⟨x, c⟩ = encPair encBits encBits (x, c)` within `T` steps.
+`⟨x, c⟩ = encProd encBits encBits (x, c)` within `T` steps.
 
 * **Membership in `NE` and `NEXP`** (`Cslib.Complexity.NEXPBoundedAcceptance.mem_NE`,
   `Cslib.Complexity.NEXPBoundedAcceptance.mem_NEXP`): a certificate `c` with `|c| ≤ T` is carried
@@ -133,18 +133,18 @@ def decoder : Decoder encNEXPBoundedAcceptanceInstance :=
 `a.steps` steps: run by the universal interpreter for `a.steps` steps, it has halted with the
 output `[true]`. -/
 @[expose] def Accepts (a : NEXPBoundedAcceptanceInstance) (c : List Bool) : Prop :=
-  universal (a.machine, (encPair encBits encBits (a.input, c)).map eBit, a.steps) =
+  universal (a.machine, (encProd encBits encBits (a.input, c)).map eBit, a.steps) =
     ([eBit true], true)
 
 instance (a : NEXPBoundedAcceptanceInstance) (c : List Bool) :
     Decidable (a.Accepts c) :=
   inferInstanceAs (Decidable
-    (universal (a.machine, (encPair encBits encBits (a.input, c)).map eBit, a.steps) =
+    (universal (a.machine, (encProd encBits encBits (a.input, c)).map eBit, a.steps) =
       ([eBit true], true)))
 
 theorem accepts_iff (a : NEXPBoundedAcceptanceInstance) (c : List Bool) :
     a.Accepts c ↔
-      universal (a.machine, (encPair encBits encBits (a.input, c)).map eBit, a.steps) =
+      universal (a.machine, (encProd encBits encBits (a.input, c)).map eBit, a.steps) =
         ([eBit true], true) :=
   Iff.rfl
 
@@ -153,8 +153,8 @@ has halted with output `[true]`. -/
 theorem accepts_desc_iff {k : ℕ} {State : Type} [Fintype State] (eS : State ↪ ℕ)
     (tm : MultiTapeTM k Bool State) (x : List Bool) (T : ℕ) (c : List Bool) :
     (⟨desc eS eBit tm, x, T⟩ : NEXPBoundedAcceptanceInstance).Accepts c ↔
-      (tm.runFrom (tm.initCfg (encPair encBits encBits (x, c))) T).Halted ∧
-        (tm.runFrom (tm.initCfg (encPair encBits encBits (x, c))) T).output = [true] := by
+      (tm.runFrom (tm.initCfg (encProd encBits encBits (x, c))) T).Halted ∧
+        (tm.runFrom (tm.initCfg (encProd encBits encBits (x, c))) T).output = [true] := by
   rw [Accepts, universal_desc, Prod.mk.injEq, Cfg.Halted, Option.isNone_iff_eq_none, and_comm,
     ← List.map_singleton (f := eBit), (List.map_injective_iff.mpr eBit.injective).eq_iff]
 
@@ -180,12 +180,12 @@ certificate word `w` and simulate `a.machine` on `⟨a.input, undelimit w⟩` fo
 steps. When `|w| = 2 * a.steps + 1`, `min |w| a.steps = a.steps` and `undelimit` ranges over all
 words `c` of length at most `a.steps`. -/
 def verifier (q : NEXPBoundedAcceptanceInstance × List Bool) : Bool :=
-  decide (universal (q.1.machine, (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit,
+  decide (universal (q.1.machine, (encProd encBits encBits (q.1.input, undelimit q.2)).map eBit,
     min q.2.length q.1.steps) = ([eBit true], true))
 
 theorem verifier_eq_true_iff (q : NEXPBoundedAcceptanceInstance × List Bool) :
     verifier q = true ↔
-      universal (q.1.machine, (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit,
+      universal (q.1.machine, (encProd encBits encBits (q.1.input, undelimit q.2)).map eBit,
         min q.2.length q.1.steps) = ([eBit true], true) := by
   rw [verifier, decide_eq_true_iff]
 
@@ -211,28 +211,28 @@ theorem mem_iff_exists_verifier (a : NEXPBoundedAcceptanceInstance) :
 /-- `NEXPBoundedAcceptance.verifier` is computable in polynomial time because `min |w| a.steps` is
 computed in unary in polynomial time from the unary length `|w|` and the binary bound `a.steps`. -/
 theorem computableInPolyTime_verifier :
-    ComputableInPolyTime verifier (encPair encNEXPBoundedAcceptanceInstance encBits) encBool := by
-  have hpair : ComputableInPolyTime (fun p : List Bool × List Bool => encPair encBits encBits p)
-      (encPair encBits encBits) encBits :=
+    ComputableInPolyTime verifier (encProd encNEXPBoundedAcceptanceInstance encBits) encBool := by
+  have hpair : ComputableInPolyTime (fun p : List Bool × List Bool => encProd encBits encBits p)
+      (encProd encBits encBits) encBits :=
     .of_eq fun _ => rfl
   have hinput : ComputableInPolyTime
       (fun q : NEXPBoundedAcceptanceInstance × List Bool =>
-        (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit)
-      (encPair encNEXPBoundedAcceptanceInstance encBits) (encList encUnary) :=
+        (encProd encBits encBits (q.1.input, undelimit q.2)).map eBit)
+      (encProd encNEXPBoundedAcceptanceInstance encBits) (encList encUnary) :=
     computableInPolyTime_map_eBit.comp
       (hpair.comp ((encNEXPBoundedAcceptanceInstance_input_polyTime (.fst _ _)).prod
         (ComputableInPolyTime.undelimit.comp (.snd _ _))))
   have hmin : ComputableInPolyTime
       (fun q : NEXPBoundedAcceptanceInstance × List Bool => min q.2.length q.1.steps)
-      (encPair encNEXPBoundedAcceptanceInstance encBits) encUnary :=
+      (encProd encNEXPBoundedAcceptanceInstance encBits) encUnary :=
     ComputableInPolyTime.binary_min_unary'
       (ComputableInPolyTime.length_bits.comp (.snd _ _))
       (encNEXPBoundedAcceptanceInstance_steps_polyTime (.fst _ _))
   have huniv : ComputableInPolyTime
       (fun q : NEXPBoundedAcceptanceInstance × List Bool =>
-        (q.1.machine, (encPair encBits encBits (q.1.input, undelimit q.2)).map eBit,
+        (q.1.machine, (encProd encBits encBits (q.1.input, undelimit q.2)).map eBit,
           min q.2.length q.1.steps))
-      (encPair encNEXPBoundedAcceptanceInstance encBits) eInUnary :=
+      (encProd encNEXPBoundedAcceptanceInstance encBits) eInUnary :=
     (encNEXPBoundedAcceptanceInstance_machine_polyTime (.fst _ _)).prod (hinput.prod hmin)
   exact (computableInPolyTime_universal.comp huniv).decide_eq' (.const _)
 
@@ -265,19 +265,19 @@ theorem mem_NE : NEXPBoundedAcceptance ∈ NE encNEXPBoundedAcceptanceInstance :
       _ ≤ (2 ^ n) ^ dC := Nat.pow_le_pow_left hn1 dC
       _ = 2 ^ (n * dC) := (Nat.pow_mul 2 n dC).symm
       _ ≤ 2 ^ (k * n) := Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith)
-  have hpair_le : (encPair encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1 ≤
+  have hpair_le : (encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1 ≤
       4 * 2 ^ n := by
-    simp only [length_encPair, encBits, Function.Embedding.refl_apply, hw]; omega
-  have hdV : ((encPair encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV ≤
+    simp only [length_encProd, encBits, Function.Embedding.refl_apply, hw]; omega
+  have hdV : ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV ≤
       4 ^ dV * 2 ^ (k * n) := by
-    calc ((encPair encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV
+    calc ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV
       _ ≤ (4 * 2 ^ n) ^ dV := Nat.pow_le_pow_left hpair_le dV
       _ = 4 ^ dV * (2 ^ n) ^ dV := Nat.mul_pow 4 (2 ^ n) dV
       _ = 4 ^ dV * 2 ^ (n * dV) := by rw [← Nat.pow_mul]
       _ ≤ 4 ^ dV * 2 ^ (k * n) :=
         Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by omega) (by dsimp [k]; nlinarith))
   calc n + ((n + 1) ^ dC + (2 * a.steps + 1)) +
-      ((encPair encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV
+      ((encProd encNEXPBoundedAcceptanceInstance encBits (a, w)).length + 1) ^ dV
     _ ≤ 2 ^ (k * n) + (2 ^ (k * n) + 2 * 2 ^ (k * n)) + 4 ^ dV * 2 ^ (k * n) :=
       Nat.add_le_add (by omega) hdV
     _ = (4 + 4 ^ dV) * 2 ^ (k * n) := by ring
@@ -309,7 +309,7 @@ theorem exists_instance_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {A : S
   let M := Nat.card (Turing.Action k Bool State)
   let C := (cV + 1) * (M + 1) * (c₁ + c₂ + 4)
   let stepBound (a : α) : ℕ := 2 ^ (p (enc a).length + (enc a).length + C)
-  let tV (q : List Bool × List Bool) : ℕ := cV * ((encPair encBits encBits q).length + 1)
+  let tV (q : List Bool × List Bool) : ℕ := cV * ((encProd encBits encBits q).length + 1)
   refine ⟨desc eSV eBit tm, C, fun a => ?_⟩
   rw [NEXPBoundedAcceptance.mem_iff]
   constructor
@@ -339,7 +339,7 @@ theorem exists_instance_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {A : S
         (Nat.le_mul_of_pos_left _ (Nat.succ_pos cV)).trans hCE
     have htV_step : tV (enc a, c) ≤ stepBound a := by
       refine (Nat.mul_le_mul (Nat.le_succ cV) ?_).trans hCE
-      simp only [length_encPair, encBits, Function.Embedding.refl_apply]; omega
+      simp only [length_encProd, encBits, Function.Embedding.refl_apply]; omega
     obtain ⟨hhalt, hout⟩ := (htm (enc a, c)).runFrom_of_le htV_step
     exact ⟨c, hc_step, (NEXPBoundedAcceptanceInstance.accepts_desc_iff eSV tm (enc a)
       (stepBound a) c).mpr ⟨hhalt, hout.trans (congrArg List.singleton hc_acc)⟩⟩

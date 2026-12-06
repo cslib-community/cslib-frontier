@@ -116,8 +116,8 @@ theorem evalBoolMatrix_getD_eq_sum {M : List (List ℤ)} {r d : ℕ}
 /-- One fixed native polynomial-time routine evaluates arbitrary signed rows and bit words. -/
 theorem evalBoolRow_polyTime :
     ComputableInPolyTime (fun p : List ℤ × List Bool => evalBoolRow p.1 p.2)
-      (encPair (encList encIntBin) encBits) encIntBin := by
-  let ei := encPair (encList encIntBin) encBits
+      (encProd (encList encIntBin) encBits) encIntBin := by
+  let ei := encProd (encList encIntBin) encBits
   have hr := ComputableInPolyTime.fst (encList encIntBin) encBits
   have hy := ComputableInPolyTime.snd (encList encIntBin) encBits
   have hp := ComputableInPolyTime.fst ei encUnary
@@ -133,13 +133,13 @@ theorem evalBoolRow_polyTime :
 /-- Evaluate a runtime matrix on a runtime Boolean word with polynomial native costs. -/
 theorem evalBoolMatrix_polyTime :
     ComputableInPolyTime (fun p : List (List ℤ) × List Bool => evalBoolMatrix p.1 p.2)
-      (encPair encIntTable encBits) (encList encIntBin) := by
-  let ei := encPair (encList (encList encIntBin)) encBits
+      (encProd encIntTable encBits) (encList encIntBin) := by
+  let ei := encProd (encList (encList encIntBin)) encBits
   have hM := ComputableInPolyTime.fst (encList (encList encIntBin)) encBits
   have hy := ComputableInPolyTime.snd (encList (encList encIntBin)) encBits
   have hrow : ComputableInPolyTime
       (fun p : (List (List ℤ) × List Bool) × List ℤ => evalBoolRow p.2 p.1.2)
-      (encPair ei (encList encIntBin)) encIntBin :=
+      (encProd ei (encList encIntBin)) encIntBin :=
     evalBoolRow_polyTime.comp
       (g := fun p : (List (List ℤ) × List Bool) × List ℤ => (p.2, p.1.2))
       ((ComputableInPolyTime.snd ei (encList encIntBin)).prod
@@ -167,7 +167,7 @@ theorem search_some (matOf : C → List (List ℤ)) (targetOf : C → List ℤ)
 
 /-- The raw-bit optional representative has at most the declared width plus its option tag. -/
 theorem length_search_le (matOf : C → List (List ℤ)) (targetOf : C → List ℤ) (p : C × ℕ) :
-    (encOption encBits (search matOf targetOf p)).length ≤ p.2 + 1 := by
+    (encSilentOption encBits (search matOf targetOf p)).length ≤ p.2 + 1 := by
   cases h : search matOf targetOf p with
   | none => simp
   | some y =>
@@ -189,7 +189,7 @@ theorem test_polyTime {encC : C ↪ List Bool}
     {matOf : C → List (List ℤ)} {targetOf : C → List ℤ}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
-    ComputableInPolyTime (test matOf targetOf) (encPair encC encBits) encBool := by
+    ComputableInPolyTime (test matOf targetOf) (encProd encC encBits) encBool := by
   have hc := ComputableInPolyTime.fst encC encBits
   have hy := ComputableInPolyTime.snd encC encBits
   exact (evalBoolMatrix_polyTime.comp ((hM.comp hc).prod hy)).decide_eq' (ht.comp hc)
@@ -209,9 +209,9 @@ private theorem listTest_polyTime {encC : C ↪ List Bool}
     {matOf : C → List (List ℤ)} {targetOf : C → List ℤ}
     (hM : ComputableInPolyTime matOf encC (encList (encList encIntBin)))
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
-    ComputableInPolyTime (test matOf targetOf) (encPair encC (encList encBool)) encBool := by
+    ComputableInPolyTime (test matOf targetOf) (encProd encC (encList encBool)) encBool := by
   have hi : ComputableInPolyTime (id : C × List Bool → C × List Bool)
-      (encPair encC (encList encBool)) (encPair encC encBits) :=
+      (encProd encC (encList encBool)) (encProd encC encBits) :=
     (ComputableInPolyTime.fst encC (encList encBool)).prod
       (ComputableInPolyTime.listToBits.comp
         (ComputableInPolyTime.snd encC (encList encBool)))
@@ -219,13 +219,13 @@ private theorem listTest_polyTime {encC : C ↪ List Bool}
 
 private theorem optionBits_polyTime :
     ComputableInPolyTime (id : Option (List Bool) → Option (List Bool))
-      (encOption (encList encBool)) (encOption encBits) := by
+      (encSilentOption (encList encBool)) (encSilentOption encBits) := by
   have hi : ComputableInPolyTime (id : Option (List Bool) → Option (List Bool))
-      (encOption (encList encBool)) (encOption (encList encBool)) := .id'
+      (encSilentOption (encList encBool)) (encSilentOption (encList encBool)) := .id'
   have h := hi.optionMapWithInput
     (f := fun _ y => y)
     (ComputableInPolyTime.listToBits.comp
-      (ComputableInPolyTime.snd (encOption (encList encBool)) (encList encBool)))
+      (ComputableInPolyTime.snd (encSilentOption (encList encBool)) (encList encBool)))
   convert h using 1
   funext value
   cases value <;> rfl
@@ -237,17 +237,17 @@ theorem exists_computableInO_search {encC : C ↪ List Bool}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
     ∃ overhead workspace : C × ℕ → ℕ,
-      PolyBounded (fun p => (encPair encC encUnary p).length) overhead ∧
-      PolyBounded (fun p => (encPair encC encUnary p).length) workspace ∧
-      ComputableInO (search matOf targetOf) (encPair encC encUnary) (encOption encBits)
+      PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
+      PolyBounded (fun p => (encProd encC encUnary p).length) workspace ∧
+      ComputableInO (search matOf targetOf) (encProd encC encUnary) (encSilentOption encBits)
         (fun p => (2 ^ p.2 + 1) * overhead p) workspace := by
   obtain ⟨P, Q, hP, hQ, hs⟩ := GenericRAM.BooleanSearch.exists_computableInO
     (NativeCertificate.ofPolyTime (listTest_polyTime hM ht))
     (NativeCertificate.ofPolyTime_isPolynomial _)
   let codec := NativeCertificate.ofPolyTime optionBits_polyTime
   have hc := NativeCertificate.ofPolyTime_isPolynomial optionBits_polyTime
-  have hlen : PolyBounded (fun p : C × ℕ => (encPair encC encUnary p).length)
-      (fun p => (encOption (encList encBool) (search matOf targetOf p)).length) := by
+  have hlen : PolyBounded (fun p : C × ℕ => (encProd encC encUnary p).length)
+      (fun p => (encSilentOption (encList encBool) (search matOf targetOf p)).length) := by
     unfold search GenericRAM.BooleanSearch.run
     growth_poly [fun p => GenericRAM.BooleanSearch.length_prefix_result_le
       (test matOf targetOf) p (2 ^ p.2)]
@@ -269,7 +269,7 @@ noncomputable def searchCertificate {encC : C ↪ List Bool}
     {matOf : C → List (List ℤ)} {targetOf : C → List ℤ}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
-    NativeCertificate (search matOf targetOf) (encPair encC encUnary) (encOption encBits) :=
+    NativeCertificate (search matOf targetOf) (encProd encC encUnary) (encSilentOption encBits) :=
   let h := exists_computableInO_search hM ht
   { time := fun p => (2 ^ p.2 + 1) * h.choose p
     space := h.choose_spec.choose
@@ -280,7 +280,7 @@ theorem polyBounded_searchCertificate_space {encC : C ↪ List Bool}
     {matOf : C → List (List ℤ)} {targetOf : C → List ℤ}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
-    PolyBounded (fun p => (encPair encC encUnary p).length) (searchCertificate hM ht).space :=
+    PolyBounded (fun p => (encProd encC encUnary p).length) (searchCertificate hM ht).space :=
   (exists_computableInO_search hM ht).choose_spec.choose_spec.2.1
 
 /-- The exported certificate's actual time has a fixed polynomial factor times the traversal
@@ -290,7 +290,7 @@ theorem exists_polyBounded_searchCertificate_time {encC : C ↪ List Bool}
     (hM : ComputableInPolyTime matOf encC encIntTable)
     (ht : ComputableInPolyTime targetOf encC (encList encIntBin)) :
     ∃ overhead : C × ℕ → ℕ,
-      PolyBounded (fun p => (encPair encC encUnary p).length) overhead ∧
+      PolyBounded (fun p => (encProd encC encUnary p).length) overhead ∧
       ∀ p, (searchCertificate hM ht).time p = (2 ^ p.2 + 1) * overhead p :=
   ⟨_, (exists_computableInO_search hM ht).choose_spec.choose_spec.1, fun _ => rfl⟩
 

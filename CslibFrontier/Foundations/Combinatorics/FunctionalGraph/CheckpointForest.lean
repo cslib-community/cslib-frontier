@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Checkpoints
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.Cycle
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 
@@ -206,11 +207,7 @@ theorem forestBranches_roots_le_leaves (H : Finset α) :
       if (forestChildren f H x).card = 0 then 1 else 0) fun _ _ => by split_ifs <;> lia
   simp only [Finset.sum_add_distrib, Finset.sum_const, Nat.nsmul_eq_mul,
     Nat.mul_one, Nat.cast_id, Finset.sum_boole, sum_forestChildren] at hsum
-  have hcard : (forestRoots f H).card + (forestSources f H).card = (checkpointHull f H).card :=
-    Finset.card_sdiff_add_card_eq_card (Finset.filter_subset _ _)
-  change (checkpointHull f H).card + (forestBranches f H).card ≤
-    (forestSources f H).card + (forestLeaves f H).card at hsum
-  lia
+  finset_card [forestRoots, forestSources, forestBranches, forestLeaves]
 
 /-- Every checkpoint is marked. -/
 theorem subset_forestMarks (H : Finset α) : H ⊆ forestMarks f H := by
@@ -236,12 +233,7 @@ theorem forestMarks_subset_hull (H : Finset α) : forestMarks f H ⊆ checkpoint
 /-- Refinement to a compressed forest needs at most twice as many marks. -/
 theorem forestMarks_card (H : Finset α) : (forestMarks f H).card ≤ 2 * H.card := by
   classical
-  rw [forestMarks]
-  have := (Finset.card_union_le H _).trans
-    (Nat.add_le_add_left (Finset.card_union_le (forestRoots f H) (forestBranches f H)) H.card)
-  have := forestBranches_roots_le_leaves f H
-  have := Finset.card_le_card (forestLeaves_subset f H)
-  lia
+  finset_card [forestMarks, forestBranches_roots_le_leaves f H, forestLeaves_subset f H]
 
 /-- A hull state of transient depth zero is marked. -/
 theorem forestRoot_mem_marks (H : Finset α) {x : α} (hx : x ∈ checkpointHull f H)

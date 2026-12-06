@@ -8,11 +8,16 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.KEM.FujisakiOkamoto.NotBot.Hybrids
+import CslibFrontier.Crypto.Game.CloseTo
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
-import CslibFrontier.Languages.Probabilistic.UntilBad
+import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.Product.Split
+import CslibFrontier.Tactic.ENNRealToReal
+import CslibFrontier.Tactic.GameHop
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Decoupling the implicit-rejection seed of `FO-notbot`
@@ -211,33 +216,19 @@ private noncomputable def hitSeed (S : Scheme PK SK M R CT K) (A : ROAdversary P
     (m : M) (kRand : K) : PMF Bool :=
   (S.logRunFb A b pk sk G H Hfb m kRand).map fun x => decide (s ∈ x.2)
 
-private theorem runReal_le_and_runFb_le (S : Scheme PK SK M R CT K)
+private theorem closeTo_runReal_runFb (S : Scheme PK SK M R CT K)
     (A : ROAdversary PK M R CT K) (b : Bool) (pk : PK) (sk : SK) (s : M) (G : M → R)
     (H : Bool × M × CT → K) (Hfb : CT → K) (m : M) (kRand : K) :
-    S.runReal A b pk sk s G H Hfb m kRand true ≤
-        S.runFb A b pk sk s G H Hfb m kRand true + S.hitSeed A b pk sk s G H Hfb m kRand true ∧
-      S.runFb A b pk sk s G H Hfb m kRand true ≤
-        S.runReal A b pk sk s G H Hfb m kRand true +
-          S.hitSeed A b pk sk s G H Hfb m kRand true := by
+    CloseTo (S.runReal A b pk sk s G H Hfb m kRand) (S.runFb A b pk sk s G H Hfb m kRand)
+      (S.hitSeed A b pk sk s G H Hfb m kRand true) := by
   set c := encT S.pke G pk m
   set prog := A ⟨pk, c, if b then kRand else H (false, m, c)⟩
   have h := identicalUntilBad_log S G H Hfb pk sk s c
-  have e (hd : (q : ROQuery M CT) → PMF (ROResp R K q)) :
-      OracleComp.interpret hd prog =
-        ((OracleComp.interpret (m := StateT (List M) PMF)
-          (fun q st => (hd q).map (·, logM q st)) prog).run []).bind fun x => PMF.pure x.1 := by
-    rw [← map_fst_run_interpret_log hd logM prog []]
-    rfl
-  have hY : S.hitSeed A b pk sk s G H Hfb m kRand true =
-      ((OracleComp.interpret (m := StateT (List M) PMF)
-        (fun q st => (S.eagerFbHandler G H Hfb ⟨sk, pk, s⟩ c q).map (·, logM q st))
-        prog).run []).toOuterMeasure {x | (fun st => s ∈ st) x.2} := by
-    rw [hitSeed, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
-    exact congrArg _ (Set.ext fun _ => by simp)
-  dsimp only [runReal, runFb]
-  rw [hY, e _, e _]
-  exact ⟨(h.bind_apply_le prog [] _ true).trans_eq (congrArg (_ + ·) (h.bad_eq prog [])),
-    h.symm.bind_apply_le prog [] _ true⟩
+  have hclose := (h.closeTo_run prog []).map Prod.fst
+  rw [map_fst_run_interpret_log, map_fst_run_interpret_log, h.bad_eq] at hclose
+  refine hclose.mono (le_of_eq ?_)
+  rw [hitSeed, ← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply]
+  exact congrArg _ (Set.ext fun _ => by simp)
 
 /-! ### Averaging over the randomness -/
 
@@ -256,14 +247,17 @@ private noncomputable def expect (S : Scheme PK SK M R CT K) [Fintype M] [Finite
   (ProbComp.eval S.sampleKey).bind fun kRand => F ks.1 ks.2 s G H Hfb m kRand
 
 omit [DecidableEq M] [DecidableEq CT] in
-private theorem expect_le_add [Fintype M] [Finite R] [Fintype CT] [Finite K]
+private theorem closeTo_expect [Fintype M] [Finite R] [Fintype CT] [Finite K]
     (S : Scheme PK SK M R CT K)
     (F₁ F₂ F₃ : PK → SK → M → (M → R) → (Bool × M × CT → K) → (CT → K) → M → K → PMF Bool)
-    (h : ∀ pk sk s G H Hfb m kRand, F₁ pk sk s G H Hfb m kRand true ≤
-      F₂ pk sk s G H Hfb m kRand true + F₃ pk sk s G H Hfb m kRand true) :
-    S.expect F₁ true ≤ S.expect F₂ true + S.expect F₃ true := by
+    (h : ∀ pk sk s G H Hfb m kRand,
+      CloseTo (F₁ pk sk s G H Hfb m kRand) (F₂ pk sk s G H Hfb m kRand)
+        (F₃ pk sk s G H Hfb m kRand true)) :
+    CloseTo (S.expect F₁) (S.expect F₂) (S.expect F₃ true) := by
+  simp only [expect]
   iterate 7
-    refine Probability.PMF.bind_apply_le_add_on_support _ _ fun _ _ => ?_
+    rw [PMF.bind_apply]
+    refine CloseTo.bind_right_tsum _ fun _ _ => ?_
   exact h _ _ _ _ _ _ _ _
 
 /-- The run of `eagerFbGame` queries `H` at the independent seed with probability at most
@@ -303,31 +297,25 @@ private theorem eagerFbGame_eq_expect [Fintype M] [Finite R] [Fintype CT] [Finit
     (S : Scheme PK SK M R CT K) (A : ROAdversary PK M R CT K) (b : Bool) :
     S.eagerFbGame A b = S.expect (S.runFb A b) := by
   simp only [eagerFbGame, expect, coinTable, keyTable, keyGenNotBot, encapsNotBot, encapsBot,
-    ProbComp.eval_bind, ProbComp.eval_pure, Probability.PMF.monad_bind_eq_bind, PMF.bind_bind,
-    PMF.pure_bind]
-  congr 1 with ⟨pk, sk⟩ : 1
+    pmf_norm]
+  peel_binds keys
+  rfl
 
 private theorem eagerIndCcaGame_eq_expect [Fintype M] [Finite R] [Fintype CT] [Finite K]
     (S : Scheme PK SK M R CT K) (A : ROAdversary PK M R CT K) (b : Bool) :
     S.eagerIndCcaGame A b = S.expect (S.runReal A b) := by
   simp only [eagerIndCcaGame, expect, coinTable, keyTable, keyGenNotBot, encapsNotBot, encapsBot,
-    ProbComp.eval_bind, ProbComp.eval_pure, Probability.PMF.monad_bind_eq_bind, PMF.bind_bind,
-    PMF.pure_bind]
-  congr 1 with ⟨pk, sk⟩ : 1
-  congr 1 with s : 1
-  congr 1 with G : 1
+    pmf_norm]
+  peel_binds keys s G
   -- Fix the challenge before selecting the table entries used by rejection.
-  conv_lhs => rw [PMF.bind_comm _ (ProbComp.eval S.sampleMsg)]
-  conv_rhs =>
-    enter [2, H]
-    rw [PMF.bind_comm _ (ProbComp.eval S.sampleMsg)]
-  conv_rhs => rw [PMF.bind_comm _ (ProbComp.eval S.sampleMsg)]
-  congr 1 with m : 1
-  conv_lhs => rw [pi_eq_bind_map_fbTable _ (S.usesFallback G pk sk (encT S.pke G pk m)) s,
-    PMF.bind_bind]
-  congr 1 with H : 1
+  pmf_hoist (ProbComp.eval S.sampleMsg)
+  peel_binds m
+  conv_lhs =>
+    rw [pi_eq_bind_map_fbTable _ (S.usesFallback G keys.1 keys.2 (encT S.pke G keys.1 m)) s,
+      PMF.bind_bind]
+  peel_binds H
   rw [PMF.bind_map]
-  congr 1 with Hfb : 1
+  peel_binds Hfb
   simp [runReal, fbTable, usesFallback]
 
 end DecidableMessages
@@ -344,14 +332,10 @@ theorem advantage_eagerIndCcaGame_eagerFbGame_le [Fintype M] [Finite R] [Fintype
     (Game.advantage (S.eagerIndCcaGame A b) (S.eagerFbGame A b) : ℝ) ≤ qH * (p : ℝ) := by
   classical
   rw [eagerIndCcaGame_eq_expect, eagerFbGame_eq_expect]
-  have hbad := S.expect_hitSeed_le A hq hp b
-  have hB : ((qH : ℝ≥0∞) * p) ≠ ⊤ :=
-    ENNReal.mul_ne_top (ENNReal.natCast_ne_top qH) ENNReal.coe_ne_top
-  simpa [ENNReal.toReal_mul] using Game.advantage_le_of_apply_le hB
-    ((S.expect_le_add _ _ _ fun pk sk s G H Hfb m kRand =>
-      (S.runReal_le_and_runFb_le A b pk sk s G H Hfb m kRand).1).trans (by gcongr))
-    ((S.expect_le_add _ _ _ fun pk sk s G H Hfb m kRand =>
-      (S.runReal_le_and_runFb_le A b pk sk s G H Hfb m kRand).2).trans (by gcongr))
+  have hclose := Game.closeTo_iff_coe_advantage_le.mp <|
+    (S.closeTo_expect _ _ _ (S.closeTo_runReal_runFb A b)).mono (S.expect_hitSeed_le A hq hp b)
+  ennreal_to_real at hclose
+  exact hclose
 
 end Scheme
 

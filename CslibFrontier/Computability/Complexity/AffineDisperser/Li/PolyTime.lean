@@ -78,7 +78,7 @@ theorem computableInPolyTime_primeSymDeg :
 @[fun_prop]
 theorem computableInPolyTime_primeDisperserBits :
     ComputableInPolyTime (fun p : ℕ × List Bool => primeDisperserBits p.1 p.2)
-      (encPair encUnary encBits) encBool := by
+      (encProd encUnary encBits) encBool := by
   simpa only [Function.comp_def, primeDisperserBits] using
     computableInPolyTime_traceSymCoords.comp
       ((((computableInPolyTime_powerMulTable.comp

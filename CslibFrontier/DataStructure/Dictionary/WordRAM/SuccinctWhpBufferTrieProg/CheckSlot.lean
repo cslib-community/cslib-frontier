@@ -10,39 +10,39 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Rt
+import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
+import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg.RWConfined
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Helpers
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBufferTrieProg.Tables
 import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpFastBaseProg.Frame
-import CslibFrontier.Tactic.Realize
 
 /-!
-# Parameter-Free `bufCheckSlotGenProg` Subroutine
+# In-Place `bufCheckSlotRtProg` and `bufCheckSlotGenProg` Subroutines
 
 Certified `O_c(1)` `bufCheckSlot` verification reading `itemBucket id`, `itemLoc id`, and
 `nodeActive leaf` for a log entry `id` without mutating memory.
 
 ## Main definitions
 
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufCheckSlotRtProg`
 * `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufCheckSlotGenProg`
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.bufCheckSlotGenProg_spec`
-* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufCheckSlotGen`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizesBounded_bufCheckSlotRt`,
+  `bufCheckSlotRtProg_spec`, `bufCheckSlotRtProg_framedTriple`
+* `Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp.realizes_bufCheckSlotGen`,
+  `bufCheckSlotGenProg_spec`
 -/
 
 public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 
-open Finset
-open scoped BigOperators
 open Cslib.WordRAM Cslib.WordRAM.Realization
 open Cslib.DataStructure Cslib.DataStructure.Memory
-open Cslib.DataStructure.Dictionary.FeistelQuotient
-open Cslib.DataStructure.Dictionary.SuccinctBucket
 open Cslib.DataStructure.Dictionary.SuccinctWhp
-open Cslib.DataStructure.Dictionary.Dynamic (logLogFactor one_le_logLogFactor)
 open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 
@@ -56,11 +56,11 @@ attribute [local simp] clientResult_pure_whp clientState_pure_whp
   let id ← pure d.1.2
   let leaf ← pure d.2
   let idxLI ← pure (4 * leaf + 2)
-  let li ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxLI)
+  let li ← readPackedGenProg (((rt.base, rt.offMeta), (rt.gBits, rt.w)), idxLI)
   let id1 ← pure (id + 1)
   if li = id1 then
     let idxAct ← pure (4 * leaf + 3)
-    let act ← readPackedGenProg (((brBase rt, brOffMeta rt), (brGBits rt, brW rt)), idxAct)
+    let act ← readPackedGenProg (((rt.base, rt.offMeta), (rt.gBits, rt.w)), idxAct)
     if act = 0 then
       pure (0, (0, 0))
     else
@@ -68,95 +68,247 @@ attribute [local simp] clientResult_pure_whp clientState_pure_whp
   else
     pure (0, (0, 0))
 
-private theorem realizes_bufCheckSlotLeafRt :
-    Realizes .exact bufCheckSlotLeafRtProg
+private theorem realizesBounded_bufCheckSlotLeafRt :
+    RealizesBounded .exact bufCheckSlotLeafRtProg
       (WordEncoding.encode (α := (BufRt × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (fun w d _ => BufRtEnvGen w d.1.1 ∧ d.1.2 < brQEp d.1.1 ∧ d.2 < brMaxNodes d.1.1)
+      (fun w d _ => d.1.1.Valid w ∧ d.1.2 < d.1.1.qEp ∧ d.2 < d.1.1.maxNodes)
       (fun _ _ => 0) := by
   unfold bufCheckSlotLeafRtProg
-  have hrp := realizes_readPackedGen
-  have hrip := realizes_bufReadItemPairRt
+  have hrp := realizesBounded_readPackedGen
+  have hrip := realizesBounded_bufReadItemPairRt
   have hcs : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   realize
   all_goals
     rcases d with ⟨⟨rt, id⟩, leaf⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hid, hleaf⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brQEp, brMaxNodes] at hid hleaf ⊢
-    have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
+    obtain ⟨hv, hid, hleaf⟩ := h
     simp only [hcs] at *
     first
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
-    | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
+    | exact (rt_meta_slot_safe hv (by omega)).1
+    | exact (rt_meta_slot_safe hv (by omega)).2
+    | exact (rt_items_slot_safe hv (by omega)).1
+    | exact hv
     | exact hid
+
+private theorem rwConfined_bufCheckSlotLeafRt {w id leaf : ℕ} {rt : BufRt} {s : Memory.State}
+    (hv : rt.Valid w) (hid : id < rt.qEp) (hleaf : leaf < rt.maxNodes) :
+    Memory.RWConfined (rt.metaSet ∪ rt.itemsSet) ∅ s (bufCheckSlotLeafRtProg ((rt, id), leaf)) := by
+  have hw := hv.hw_pos
+  have hmR : rt.metaSet ⊆ rt.metaSet ∪ rt.itemsSet := Set.subset_union_left
+  have hiR : rt.itemsSet ⊆ rt.metaSet ∪ rt.itemsSet := Set.subset_union_right
+  unfold bufCheckSlotLeafRtProg
+  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
+  refine Memory.RWConfined.bind_same
+    (rwConfined_readPackedGen hw (show 4 * leaf + 2 < 6 * rt.maxNodes by omega) hmR) ?_
+  rw [clientState_readPackedGen]
+  refine Memory.RWConfined.ite (fun _ => ?_) (fun _ => Memory.RWConfined.pure _)
+  refine Memory.RWConfined.bind_same
+    (rwConfined_readPackedGen hw (show 4 * leaf + 3 < 6 * rt.maxNodes by omega) hmR) ?_
+  rw [clientState_readPackedGen]
+  refine Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure _) (fun _ => ?_)
+  exact (rwConfined_bufReadItemPairRt hv hid).mono hiR Set.Subset.rfl
 
 /-- In-bounds helper for `bufCheckSlot` (`d = (rt, id)` with `id < qEp`). -/
 @[irreducible] private def bufCheckSlotInBoundsRtProg
     (d : BufRt × ℕ) : Memory.Prog (ℕ × (ℕ × ℕ)) := do
   let rt := d.1
   let id ← pure d.2
-  let leaf ← readPackedGenProg (((brBase rt, brOffItems rt), (brGBits rt, brW rt)), id)
-  let addrNA ← pure (brBase rt + brHdrNA rt)
+  let leaf ← readPackedGenProg (((rt.base, rt.offItems), (rt.gBits, rt.w)), id)
+  let addrNA ← pure (rt.base + rt.hdrNA)
   let na ← Memory.read addrNA
   if leaf < na then
     bufCheckSlotLeafRtProg ((rt, id), leaf)
   else
     pure (0, (0, 0))
 
-private theorem realizes_bufCheckSlotInBoundsRt :
-    Realizes .exact bufCheckSlotInBoundsRtProg
+private theorem realizesBounded_bufCheckSlotInBoundsRt :
+    RealizesBounded .exact bufCheckSlotInBoundsRtProg
       (WordEncoding.encode (α := BufRt × ℕ))
       (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      (fun w d s => BufRtEnvGen w d.1 ∧ d.2 < brQEp d.1 ∧
-        s.mem (brBase d.1 + brHdrNA d.1) ≤ brMaxNodes d.1)
+      (fun w d s => d.1.Valid w ∧ d.2 < d.1.qEp ∧ s.mem (d.1.base + d.1.hdrNA) ≤ d.1.maxNodes)
       (fun _ _ => 0) := by
   unfold bufCheckSlotInBoundsRtProg
-  have hrp := realizes_readPackedGen
-  have hsl := realizes_bufCheckSlotLeafRt
+  have hrp := realizesBounded_readPackedGen
+  have hsl := realizesBounded_bufCheckSlotLeafRt
   have hcs_p : ∀ x s', (Memory.spec 0).clientState s' (readPackedGenProg x) = s' := fun _ _ => rfl
   have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
   have hcr_r : ∀ a s', (Memory.spec 0).clientResult s' (Memory.read a) = s'.mem a := fun _ _ => rfl
   realize
   all_goals
     rcases d with ⟨rt, id⟩
-    obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hid, hna_le⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    dsimp only [mkBufRt, brQEp, brMaxNodes, brBase, brHdrNA] at hid hna_le ⊢
-    obtain ⟨_, _, _, _, _, hq6_le⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6q : 6 * qEpochWhp n_max + 6 ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans hq6_le
-    have hna32 : brHdrNA (mkBufRt c U V w n_max base ep) < 32 :=
-      (rt_disj_le c U V w n_max base ep hep).hdrNA_lt
+    obtain ⟨hv, hid, hna_le⟩ := h
     simp only [hcs_p, hcs_r, hcr_r] at *
     first
-    | exact henv.fits_hdr_addr hna32
-    | exact rt_items_safe henv hep (by omega)
-    | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
+    | exact hv.fits_hdrNA
+    | exact (rt_items_slot_safe hv (by omega)).2
+    | exact hv
     | exact hid
-    | (dsimp only [mkBufRt, brMaxNodes, brBase, brHdrNA] at *; omega)
+    | exact by omega
 
-/-- Parameter-free `bufCheckSlot` (`d = (((cp, base), ep), id)`), returning `(0, (0, 0))` on `none`
-and `(1, (b, loc))` on `some (b, loc)`. -/
-@[irreducible] def bufCheckSlotGenProg (d : ((WhpCoreParams × ℕ) × ℕ) × ℕ) :
-    Memory.Prog (ℕ × (ℕ × ℕ)) := do
-  let rt ← mkBufRtGenProg d.1
-  let addrIA ← pure (brBase rt + brHdrIA rt)
+private theorem rwConfined_bufCheckSlotInBoundsRt {w id : ℕ} {rt : BufRt} {s : Memory.State}
+    (hv : rt.Valid w) (hid : id < rt.qEp) (hna_le : s.mem (rt.base + rt.hdrNA) ≤ rt.maxNodes) :
+    Memory.RWConfined (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet) ∅ s
+      (bufCheckSlotInBoundsRtProg (rt, id)) := by
+  have hw := hv.hw_pos
+  have haNA : rt.base + rt.hdrNA ∈ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet :=
+    Or.inl (Or.inl (Or.inl rfl))
+  have hiR : rt.itemsSet ⊆ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet := Set.subset_union_right
+  have hmiR : rt.metaSet ∪ rt.itemsSet ⊆ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet := fun _ ha =>
+    ha.elim (fun h => Or.inl (Or.inr h)) Or.inr
+  unfold bufCheckSlotInBoundsRtProg
+  simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
+  refine Memory.RWConfined.bind_same
+    (rwConfined_readPackedGen hw (show id < 6 * rt.qEp + 6 by omega) hiR) ?_
+  rw [clientState_readPackedGen]
+  refine Memory.RWConfined.read_bind haNA (Memory.RWConfined.ite (fun hlt => ?_)
+    (fun _ => Memory.RWConfined.pure _))
+  exact (rwConfined_bufCheckSlotLeafRt hv hid (hlt.trans_le hna_le)).mono hmiR Set.Subset.rfl
+
+/-- In-place `bufCheckSlot` (`d = (rt, id)`), returning `(0, (0, 0))` on `none` and `(1, (b, loc))`
+on `some (b, loc)`. -/
+@[irreducible] def bufCheckSlotRtProg (d : BufRt × ℕ) : Memory.Prog (ℕ × (ℕ × ℕ)) := do
+  let rt := d.1
+  let addrIA ← pure (rt.base + rt.hdrIA)
   let ia ← Memory.read addrIA
   if d.2 < ia then
     bufCheckSlotInBoundsRtProg (rt, d.2)
   else
     pure (0, (0, 0))
+
+theorem realizesBounded_bufCheckSlotRt :
+    RealizesBounded .exact bufCheckSlotRtProg
+      (WordEncoding.encode (α := BufRt × ℕ))
+      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
+      BufRtCheckSlotPre
+      (fun _ _ => 0) := by
+  unfold bufCheckSlotRtProg
+  have hsib := realizesBounded_bufCheckSlotInBoundsRt
+  have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
+  have hcr_r : ∀ a s', (Memory.spec 0).clientResult s' (Memory.read a) = s'.mem a := fun _ _ => rfl
+  realize
+  all_goals
+    rcases d with ⟨rt, id⟩
+    obtain ⟨hv, hna_le, hia_le⟩ := h
+    simp only [hcs_r, hcr_r] at *
+    first
+    | exact hv.fits_hdrIA
+    | exact hv
+    | exact hna_le
+    | exact by omega
+
+theorem bufCheckSlotRtProg_spec {w id : ℕ} {rt : BufRt} {tr : BufTrie} {s : Memory.State}
+    (hv : rt.Valid w) (hrep : rt.MemRep tr s.mem)
+    (hzero : ∀ u, tr.nodeAlloc ≤ u → tr.nodeLeafItem u = 0) :
+    let prog := bufCheckSlotRtProg (rt, id)
+    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientResult s prog =
+      (match bufCheckSlot tr id with
+       | none => (0, (0, 0))
+       | some (b, loc) => (1, (b, loc))) ∧
+    memoryCost prog s ≤ 12 ∧
+    ValidProg w rt.endAddr s prog ∧
+    Memory.RWConfined (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet) ∅ s prog := by
+  have hrw : Memory.RWConfined (rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet) ∅ s
+      (bufCheckSlotRtProg (rt, id)) := by
+    have haIA : rt.base + rt.hdrIA ∈ rt.hdrSet ∪ rt.metaSet ∪ rt.itemsSet :=
+      Or.inl (Or.inl (Or.inr rfl))
+    unfold bufCheckSlotRtProg
+    simp only [pure_bind, ← PFunctor.FreeM.bind_eq_bind]
+    refine Memory.RWConfined.read_bind haIA (Memory.RWConfined.ite (fun hid => ?_)
+      (fun _ => Memory.RWConfined.pure _))
+    rw [hrep.2.2.2.1] at hid
+    exact rwConfined_bufCheckSlotInBoundsRt hv (hid.trans_le hrep.2.1) (hrep.2.2.1.symm ▸ hrep.1)
+  obtain rfl := hv.hwEq
+  have hw := hv.hw_pos
+  have hm_seg := hv.meta_seg_le_end
+  have hi_seg := rt.items_seg_le_end
+  obtain ⟨hna_max, hia_le, hmem_na, hmem_ia, -, -, hrep_meta, hrep_items⟩ := hrep
+  have hia := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrIA_lt_end hmem_ia
+  suffices hspec :
+      (Memory.spec 0).clientState s (bufCheckSlotRtProg (rt, id)) = s ∧
+      (Memory.spec 0).clientResult s (bufCheckSlotRtProg (rt, id)) =
+        (match bufCheckSlot tr id with
+         | none => (0, (0, 0))
+         | some (b, loc) => (1, (b, loc))) ∧
+      memoryCost (bufCheckSlotRtProg (rt, id)) s ≤ 12 ∧
+      ValidProg rt.w rt.endAddr s (bufCheckSlotRtProg (rt, id)) from
+    ⟨hspec.1, hspec.2.1, hspec.2.2.1, hspec.2.2.2, hrw⟩
+  unfold bufCheckSlotRtProg bufCheckSlotInBoundsRtProg bufCheckSlotLeafRtProg
+  simp only [pure_bind]
+  by_cases hid : id < tr.itemAlloc
+  · obtain ⟨hlf_r, hb_r, hloc_r⟩ := hrep_items id hid
+    have hi_lf : id < 6 * rt.qEp + 6 := by omega
+    have hlf := CostBoundedStep.readPackedGen hw hi_lf hi_seg hlf_r
+    have hna := CostBoundedStep.memRead (w := rt.w) (F := rt.endAddr) hv.hdrNA_lt_end hmem_na
+    by_cases hleaf : tr.itemLeaf id < tr.nodeAlloc
+    · obtain ⟨hli, hact⟩ := hrep_meta _ hleaf
+      have hm_li : 4 * tr.itemLeaf id + 2 < 6 * rt.maxNodes := by omega
+      have hm_act : 4 * tr.itemLeaf id + 3 < 6 * rt.maxNodes := by omega
+      have hrli := CostBoundedStep.readPackedGen hw hm_li hm_seg hli
+      by_cases hli1 : tr.nodeLeafItem (tr.itemLeaf id) = id + 1
+      · have hact_r := CostBoundedStep.readPackedGen hw hm_act hm_seg (hact (by omega))
+        refine (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_pos hleaf (hrli.bind (.if_pos hli1
+          (hact_r.bind (.ite (.mono (.pure s _))
+            (bufReadItemPairRtProg_step hv (hid.trans_le hia_le) hb_r hloc_r)))))))))).toSpec ?_
+        by_cases ha : tr.nodeActive (tr.itemLeaf id) = 0 <;>
+          simp [bufCheckSlot, hid, hli1, ha]
+      · refine (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_pos hleaf
+          (hrli.bind (.if_neg hli1 (.pure s _)))))))).toSpec ?_
+        simp [bufCheckSlot, hid, hli1]
+    · exact (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_neg hleaf (.pure s _)))))).toSpec
+        (by simp [bufCheckSlot, hid, hzero _ (Nat.not_lt.mp hleaf)])
+  · exact (hia.bind (.if_neg hid (.pure s _))).toSpec (by simp [bufCheckSlot, hid])
+
+theorem bufCheckSlotRtProg_framedTriple {w id : ℕ} {rt : BufRt}
+    {tr : BufTrie} {s : Memory.State}
+    (hv : rt.Valid w) (hfr : rt.inFrontier s.frontier) (hrep : rt.MemRep tr s.mem)
+    (hzero : ∀ u, tr.nodeAlloc ≤ u → tr.nodeLeafItem u = 0) :
+    Memory.FramedTriple w s (bufCheckSlotRtProg (rt, id)) 12 ∅ fun r t =>
+      t = s ∧ r = (match bufCheckSlot tr id with
+        | none => (0, (0, 0)) | some (b, loc) => (1, (b, loc))) := by
+  obtain ⟨hst, hres, hmc, _, hrw⟩ := bufCheckSlotRtProg_spec hv hrep hzero (id := id)
+  exact framedTriple_iff_realization.mpr
+    ⟨rwConfined_readOnly_validHistory hrw fun a ha => lt_of_lt_of_le (hv.owned_lt_end a
+      (ha.elim (fun h => Or.inl (h.elim (fun h => Or.inl (Or.inl h)) Or.inr)) Or.inr)) hfr,
+     hmc, hrw.modifies, hst, hres⟩
+
+/-- Parameter-free `bufCheckSlot` (`d = (((cp, base), ep), id)`), returning `(0, (0, 0))` on
+`none` and `(1, (b, loc))` on `some (b, loc)`. -/
+@[irreducible] def bufCheckSlotGenProg (d : ((WhpCoreParams × ℕ) × ℕ) × ℕ) :
+    Memory.Prog (ℕ × (ℕ × ℕ)) := do
+  let rt ← mkBufRtGenProg d.1
+  bufCheckSlotRtProg (rt, d.2)
+
+private theorem realizesBounded_bufCheckSlotGen :
+    RealizesBounded .exact bufCheckSlotGenProg
+      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
+      BufReadGenPre
+      (fun _ _ => 0) := by
+  unfold bufCheckSlotGenProg
+  have hmrt := realizesBounded_mkBufRtGen
+  have hcs_rt := realizesBounded_bufCheckSlotRt
+  realize
+  all_goals
+    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, id⟩
+    obtain ⟨c, U, V, w₀, n_max, tr, mapFn, henv, rfl, hep, hrep, _⟩ := h
+    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
+      (w := w₀) (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s
+    have hw_eq := henv.2.2.1
+    subst hw_eq
+    first
+    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
+    | (rw [hrt_st, hrt_res]
+       have hrep' := mkBufRt_memRep_iff.mp hrep
+       exact ⟨mkBufRt_valid henv hep, hrep'.2.2.1.symm ▸ hrep'.1, hrep'.2.2.2.1.symm ▸ hrep'.2.1⟩)
+
+theorem realizes_bufCheckSlotGen :
+    Realizes .exact bufCheckSlotGenProg
+      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
+      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
+      BufReadGenPre
+      (fun _ _ => 0) :=
+  realizesBounded_bufCheckSlotGen.toRealizes
 
 theorem bufCheckSlotGenProg_spec {c U V w n_max base ep id : ℕ}
     {tr : BufTrie} {mapFn : ℕ → Option (ℕ × ℕ)} {s : Memory.State}
@@ -171,79 +323,11 @@ theorem bufCheckSlotGenProg_spec {c U V w n_max base ep id : ℕ}
        | some (b, loc) => (1, (b, loc))) ∧
     memoryCost prog s ≤ 12 ∧
     ValidProg w (base + largeSpaceWhp c U V w n_max) s prog := by
-  have hw := henv.2.1
-  obtain ⟨hna_lt_sp, hia_lt_sp, -, hm_seg, hi_seg⟩ := rt_seg_le c U V w n_max base ep hep
-  obtain ⟨hna_max, hia_le, hmem_na, hmem_ia, -, -, hrep_meta, hrep_items⟩ :=
-    bufTrieMemRep_iff_rt.mp hrep
-  -- Every run builds the table layout and reads `itemAlloc` first.
-  have hrt := CostBoundedStep.of (mkBufRtGenProg_spec (c := c) (U := U) (V := V) (w := w)
-    (n_max := n_max) (base := base) (ep := ep) henv.2.2.2.1 s)
-  have hia := CostBoundedStep.memRead (w := w) hia_lt_sp hmem_ia
-  unfold bufCheckSlotGenProg bufCheckSlotInBoundsRtProg bufCheckSlotLeafRtProg
-  simp only [pure_bind]
-  by_cases hid : id < tr.itemAlloc
-  swap
-  · exact (hrt.bind (hia.bind (.if_neg hid (.pure s _)))).toSpec
-      (by simp [bufCheckSlot, hid]) (by norm_num)
-  obtain ⟨hlf_r, hb_r, hloc_r⟩ := hrep_items id hid
-  have hlf := CostBoundedStep.readPackedGen hw (show id < 6 * qEpochWhp n_max + 6 by omega)
-    hi_seg hlf_r
-  have hna := CostBoundedStep.memRead (w := w) hna_lt_sp hmem_na
-  by_cases hleaf : tr.itemLeaf id < tr.nodeAlloc
-  swap
-  · exact (hrt.bind (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_neg hleaf
-      (.pure s _))))))).toSpec
-      (by simp [bufCheckSlot, hid, hv.bounds.2.1 _ (Nat.not_lt.mp hleaf)]) (by norm_num)
-  obtain ⟨hli, hact⟩ := hrep_meta _ hleaf
-  -- The flag word is read raw; it is `nodeActive` once the slot check has passed.
-  refine (hrt.bind (hia.bind (.if_pos hid (hlf.bind (hna.bind (.if_pos hleaf
-    ((CostBoundedStep.readPackedGen hw (by omega) hm_seg hli).bind (.ite
-      ((CostBoundedStep.readPackedGen hw (by omega) hm_seg rfl).bind
-        (.ite ((CostBoundedStep.pure s _).mono (Nat.zero_le _))
-          (bufReadItemPairRtProg_step henv hep (by omega) hb_r hloc_r)))
-      ((CostBoundedStep.pure s _).mono (Nat.zero_le _)))))))))).toSpec ?_ (by norm_num)
-  by_cases hli1 : tr.nodeLeafItem (tr.itemLeaf id) = id + 1
-  · by_cases ha : tr.nodeActive (tr.itemLeaf id) = 0 <;>
-      simp [bufCheckSlot, hid, hli1, hact (by omega), ha]
-  · simp [bufCheckSlot, hid, hli1]
-
-theorem realizes_bufCheckSlotGen :
-    Realizes .exact bufCheckSlotGenProg
-      (WordEncoding.encode (α := ((WhpCoreParams × ℕ) × ℕ) × ℕ))
-      (WordEncoding.encode (α := ℕ × (ℕ × ℕ)))
-      BufReadGenPre
-      (fun _ _ => 0) := by
+  obtain ⟨hst, hres, hmc, hvp, -⟩ :=
+    bufCheckSlotRtProg_spec (mkBufRt_valid henv hep) (mkBufRt_memRep_iff.mp hrep) hv.bounds.2.1
+      (id := id)
   unfold bufCheckSlotGenProg
-  have hmrt := realizes_mkBufRtGen
-  have hsib := realizes_bufCheckSlotInBoundsRt
-  have hcs_r : ∀ a s', (Memory.spec 0).clientState s' (Memory.read a) = s' := fun _ _ => rfl
-  have hcr_r : ∀ a s', (Memory.spec 0).clientResult s' (Memory.read a) = s'.mem a := fun _ _ => rfl
-  realize
-  all_goals
-    rcases d with ⟨⟨⟨cp, base⟩, ep⟩, id⟩
-    obtain ⟨c, U, V, w₀, n_max, tr, mapFn, henv, rfl, hep, hrep, _⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
-    obtain ⟨hrt_st, hrt_res, _, _⟩ := mkBufRtGenProg_spec (c := c) (U := U) (V := V)
-      (w := w) (n_max := n_max) (base := base) (ep := ep) hth s
-    have hia32 : brHdrIA (mkBufRt c U V w n_max base ep) < 32 :=
-      (rt_disj_le c U V w n_max base ep hep).hdrIA_lt
-    have hmem_na : s.mem (base + brHdrNA (mkBufRt c U V w n_max base ep)) = tr.nodeAlloc := by
-      have hn := hrep.2.2.1; rcases hep with rfl | rfl <;> exact hn
-    have hmem_ia : s.mem (base + brHdrIA (mkBufRt c U V w n_max base ep)) = tr.itemAlloc := by
-      have hi := hrep.2.2.2.1; rcases hep with rfl | rfl <;> exact hi
-    simp only [hrt_st, hrt_res, hcs_r, hcr_r] at *
-    first
-    | exact ⟨c, U, V, w, n_max, henv, rfl⟩
-    | exact henv.fits_hdr_addr hia32
-    | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
-    | (dsimp only [mkBufRt, brBase, brHdrIA, brHdrNA] at hmem_ia hmem_na
-       simp only [mkBufRt, brBase, brHdrIA, brQEp, brHdrNA, brMaxNodes, hmem_na] at *
-       simp only [hmem_ia] at *
-       have := hrep.1
-       have := hrep.2.1
-       omega)
+  exact bufBindMkRt_spec henv hep hst hres hmc hvp
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

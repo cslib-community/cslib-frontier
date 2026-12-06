@@ -66,7 +66,7 @@ theorem realize_acceptanceSentence_dtc
     (hfit : ∀ v, Relation.ReflTransGen tm.toMultiTapeNTM.ViewStep (tm.toMultiTapeNTM.initView w) v →
       Fits N (registers v)) :
     (acceptanceSentence L inputFormula lengthFormula tm.toMultiTapeNTM).Realize (M := Fin N)
-        DTC.interpretation Operator.RelEnv.empty Empty.elim ↔ tm.toMultiTapeNTM.Accepts w := by
+        DTC.interpretation ScopedEnv.empty Empty.elim ↔ tm.toMultiTapeNTM.Accepts w := by
   rw [DTC.interpretation_eq_closureBy]
   exact realize_acceptanceSentence_closureBy DTC.transports_deterministicReduct hinput hlen hn
     tm.toMultiTapeNTM

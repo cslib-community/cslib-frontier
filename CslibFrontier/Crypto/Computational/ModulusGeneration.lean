@@ -379,6 +379,46 @@ theorem eval_randomPrime_some_eq {n p q : ℕ} (hp : p.Prime) (hq : q.Prime)
     ProbComp.eval (randomPrime n) (some p) = ProbComp.eval (randomPrime n) (some q) := by
   rw [eval_randomPrime_some hp_low hp_high hp, eval_randomPrime_some hq_low hq_high hq]
 
+private theorem eval_randomPrime_prime_le {n p : ℕ} (hn : 1 < n)
+    (hp_lo : 2 ^ (n - 1) ≤ p) (hp_hi : p < 2 ^ n) (hp_prime : p.Prime) :
+    ProbComp.eval (randomPrime n) (some p) ≤ (6 * n : ℝ≥0∞) * (2 ^ n : ℝ≥0∞)⁻¹ := by
+  let primesIco : Finset ℕ := (Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime
+  let c : ℝ≥0∞ := ProbComp.eval (randomPrime n) (some p)
+  have hsum_eq : ∑ q ∈ primesIco, ProbComp.eval (randomPrime n) (some q) =
+      (primesIco.card : ℝ≥0∞) * c := by
+    have hcongr : ∀ q ∈ primesIco, ProbComp.eval (randomPrime n) (some q) = c := fun q hq => by
+      simp only [primesIco, Finset.mem_filter, Finset.mem_Ico] at hq
+      exact eval_randomPrime_some_eq hq.right hp_prime hq.left.left hq.left.right hp_lo hp_hi
+    rw [Finset.sum_congr rfl hcongr, Finset.sum_const, nsmul_eq_mul]
+  have hsum_le_one : (primesIco.card : ℝ≥0∞) * c ≤ 1 := by
+    rw [← hsum_eq]
+    calc ∑ q ∈ primesIco, ProbComp.eval (randomPrime n) (some q)
+        = ∑ x ∈ primesIco.image some, ProbComp.eval (randomPrime n) x := by
+          rw [Finset.sum_image (fun _ _ _ _ h => Option.some.inj h)]
+      _ ≤ ∑' x, ProbComp.eval (randomPrime n) x :=
+          sum_le_tsum (primesIco.image some)
+      _ = 1 := PMF.tsum_coe _
+  have hdens : (2 ^ (n - 1) : ℝ≥0∞) ≤ (3 * n : ℝ≥0∞) * (primesIco.card : ℝ≥0∞) := by
+    exact_mod_cast Nat.two_pow_sub_one_le_three_mul_card_primes hn
+  have hmul_c : (2 ^ (n - 1) : ℝ≥0∞) * c ≤ 3 * n := calc
+    (2 ^ (n - 1) : ℝ≥0∞) * c ≤ (3 * n : ℝ≥0∞) * (primesIco.card : ℝ≥0∞) * c := by gcongr
+    _ = (3 * n : ℝ≥0∞) * ((primesIco.card : ℝ≥0∞) * c) := by ring
+    _ ≤ (3 * n : ℝ≥0∞) * 1 := by gcongr
+    _ = 3 * n := mul_one _
+  have hc_div : c ≤ (3 * n : ℝ≥0∞) * (2 ^ (n - 1) : ℝ≥0∞)⁻¹ := by
+    rw [← div_eq_mul_inv, ENNReal.le_div_iff_mul_le (Or.inl (pow_ne_zero _ two_ne_zero))
+      (Or.inl (ENNReal.pow_ne_top (by norm_num))), mul_comm]
+    exact hmul_c
+  have hpow : (2 ^ n : ℝ≥0∞) = 2 * (2 ^ (n - 1) : ℝ≥0∞) := by
+    conv_lhs => rw [show n = (n - 1) + 1 by omega, pow_succ']
+  refine hc_div.trans_eq ?_
+  rw [hpow, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num))]
+  have h2_inv : (2 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹ = 1 :=
+    ENNReal.mul_inv_cancel (by norm_num) (by norm_num)
+  calc (3 * n : ℝ≥0∞) * (2 ^ (n - 1) : ℝ≥0∞)⁻¹
+      = 3 * n * ((2 : ℝ≥0∞) * (2 : ℝ≥0∞)⁻¹) * (2 ^ (n - 1) : ℝ≥0∞)⁻¹ := by rw [h2_inv, mul_one]
+    _ = 6 * n * ((2 : ℝ≥0∞)⁻¹ * (2 ^ (n - 1) : ℝ≥0∞)⁻¹) := by ring
+
 /-! ### Moduli -/
 
 /-- A run of the generator returns a prime except with at most the failure probability plus the
@@ -441,6 +481,82 @@ theorem toOuterMeasure_genModulus_invalid_le_inv_two_pow {n : ℕ} (hn : 1 < n) 
   calc _ ≤ (2 : ℝ≥0∞) * ((2 ^ n)⁻¹ + 3 * (n : ℝ≥0∞) ^ 2 * (2 ^ n)⁻¹) := by gcongr
     _ = (6 * (n : ℝ≥0∞) ^ 2 + 2) * (2 ^ n)⁻¹ := by ring
 
+/-- Characterization of `some (N, p, q)` in the support of `genModulus n`. -/
+theorem mem_support_genModulus_iff {n N p q : ℕ} :
+    some (N, p, q) ∈ (ProbComp.eval (genModulus n)).support ↔
+      some p ∈ (ProbComp.eval (randomPrime n)).support ∧
+        some q ∈ (ProbComp.eval (randomPrime n)).support ∧ N = p * q := by
+  simp only [genModulus, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+    PMF.support_pure, Set.mem_singleton_iff]
+  constructor
+  · rintro ⟨_ | p', hp', _ | q', hq', heq⟩
+    · simp at heq
+    · simp at heq
+    · simp at heq
+    · simp only [Option.bind_some, Option.map_some, Option.some.injEq, Prod.mk.injEq] at heq
+      rcases heq with ⟨rfl, rfl, rfl⟩
+      exact ⟨hp', hq', rfl⟩
+  · rintro ⟨hp, hq, rfl⟩
+    exact ⟨some p, hp, some q, hq, rfl⟩
+
+/-- Every `some (N, p, q)` in the support of `genModulus n` has `n`-bit factors `p, q` and
+`N = p * q`. -/
+theorem mem_support_genModulus_bounds {n N p q : ℕ}
+    (h : some (N, p, q) ∈ (ProbComp.eval (genModulus n)).support) :
+    2 ^ (n - 1) ≤ p ∧ p < 2 ^ n ∧ 2 ^ (n - 1) ≤ q ∧ q < 2 ^ n ∧ N = p * q := by
+  obtain ⟨hp, hq, hN⟩ := mem_support_genModulus_iff.mp h
+  obtain ⟨hp_lo, hp_hi⟩ := mem_support_randomPrime hp
+  obtain ⟨hq_lo, hq_hi⟩ := mem_support_randomPrime hq
+  exact ⟨hp_lo, hp_hi, hq_lo, hq_hi, hN⟩
+
+/-- For `1 < n`, `genModulus n` outputs equal `n`-bit prime factors `(p * p, p, p)` with
+probability at most `(6 * n) * (2 ^ n)⁻¹`. -/
+theorem toOuterMeasure_genModulus_diag_le {n : ℕ} (hn : 1 < n) :
+    (ProbComp.eval (genModulus n)).toOuterMeasure
+      {out | ∃ p, out = some (p * p, p, p) ∧ p.Prime ∧ 2 ^ (n - 1) ≤ p ∧ p < 2 ^ n} ≤
+      (6 * n : ℝ≥0∞) * (2 ^ n : ℝ≥0∞)⁻¹ := by
+  let diag : Set (Option (ℕ × ℕ × ℕ)) :=
+    {out | ∃ p, out = some (p * p, p, p) ∧ p.Prime ∧ 2 ^ (n - 1) ≤ p ∧ p < 2 ^ n}
+  rw [eval_genModulus]
+  refine Probability.PMF.toOuterMeasure_bind_le _ _ diag fun a => ?_
+  cases a with
+  | none =>
+    simp only [Option.bind_none, PMF.bind_const, PMF.toOuterMeasure_pure_apply, diag,
+      Set.mem_ofPred_eq, reduceCtorEq, false_and, exists_false, ↓reduceIte, zero_le]
+  | some p =>
+    by_cases hp : p.Prime ∧ 2 ^ (n - 1) ≤ p ∧ p < 2 ^ n
+    · obtain ⟨hp_prime, hp_lo, hp_hi⟩ := hp
+      have hle : ((ProbComp.eval (randomPrime n)).bind fun b =>
+          PMF.pure ((some p).bind fun p' => b.map fun q => (p' * q, p', q))).toOuterMeasure diag ≤
+          ProbComp.eval (randomPrime n) (some p) := by
+        change ((ProbComp.eval (randomPrime n)).map fun b =>
+          (some p).bind fun p' => b.map fun q => (p' * q, p', q)).toOuterMeasure diag ≤ _
+        rw [PMF.toOuterMeasure_map_apply]
+        refine (MeasureTheory.measure_mono fun b hb => ?_).trans_eq
+          (PMF.toOuterMeasure_apply_singleton _ _)
+        cases b with
+        | none => simp [diag] at hb
+        | some q =>
+          simp only [diag, Set.mem_preimage, Set.mem_ofPred_eq, Option.bind_some, Option.map_some,
+            Option.some.injEq, Prod.mk.injEq] at hb
+          rcases hb with ⟨r, ⟨_, rfl, rfl⟩, _⟩
+          exact Set.mem_singleton _
+      exact hle.trans (eval_randomPrime_prime_le hn hp_lo hp_hi hp_prime)
+    · have h0 : ((ProbComp.eval (randomPrime n)).bind fun b =>
+          PMF.pure ((some p).bind fun p' => b.map fun q => (p' * q, p', q))).toOuterMeasure diag =
+          0 := by
+        rw [PMF.toOuterMeasure_apply_eq_zero_iff, Set.disjoint_left]
+        rintro out hout ⟨r, rfl, hr_p, hr_lo, hr_hi⟩
+        rw [PMF.mem_support_bind_iff] at hout
+        obtain ⟨_ | q, _, hq⟩ := hout
+        · simp at hq
+        · simp only [PMF.support_pure, Set.mem_singleton_iff, Option.bind_some, Option.map_some,
+            Option.some.injEq, Prod.mk.injEq] at hq
+          rcases hq with ⟨_, rfl, rfl⟩
+          exact hp ⟨hr_p, hr_lo, hr_hi⟩
+      rw [h0]
+      exact zero_le
+
 /-! ### Efficiency -/
 
 attribute [local irreducible] Probability.IsPPTOn
@@ -471,12 +587,13 @@ theorem isPPTOn_primeAttempt :
   rfl
 
 /-- **The generator is a strict PPT program** in `n`, given in unary. -/
-theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encOption encNat) randomPrime := by
+theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encSilentOption encNat)
+    randomPrime := by
   have hfst : ComputableInPolyTime (fun found : Option (ℕ × Bool) => found.map Prod.fst)
-      (encOption (encProd encNat encBool)) (encOption encNat) := by
+      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) := by
     refine (show ComputableInPolyTime (fun found : Option (ℕ × Bool) =>
         found.elim none fun a => some a.1)
-      (encOption (encProd encNat encBool)) (encOption encNat) by fun_prop).of_enc_eq
+      (encSilentOption (encProd encNat encBool)) (encSilentOption encNat) by fun_prop).of_enc_eq
       fun found => ?_
     cases found <;> rfl
   refine ((isPPTOn_primeAttempt.retry (good := fun a => a.2) (fuel := fun n => 3 * n ^ 2)
@@ -488,18 +605,18 @@ theorem isPPTOn_randomPrime : Probability.IsPPTOn encUnary (encOption encNat) ra
 private theorem computableInPolyTime_combine :
     ComputableInPolyTime
       (fun x : Option ℕ × Option ℕ => x.1.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encOption encNat) (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) := by
+      (encProd (encSilentOption encNat) (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) := by
   have htriple : ComputableInPolyTime (fun pq : ℕ × ℕ => some (pq.1 * pq.2, pq.1, pq.2))
-      (encProd encNat encNat) (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd encNat encNat) (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     (ComputableInPolyTime.optionSome _).comp
       ((ComputableInPolyTime.binary_mul' (ComputableInPolyTime.fst encNat encNat)
         (ComputableInPolyTime.snd encNat encNat)).prod
         ((ComputableInPolyTime.fst encNat encNat).prod (ComputableInPolyTime.snd encNat encNat)))
   have hinner : ComputableInPolyTime
       (fun r : (Option ℕ × Option ℕ) × ℕ => r.1.2.elim none fun q => some (r.2 * q, r.2, q))
-      (encProd (encProd (encOption encNat) (encOption encNat)) encNat)
-      (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd (encProd (encSilentOption encNat) (encSilentOption encNat)) encNat)
+      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     ComputableInPolyTime.optionElimWithInput (encB := encNat)
       (ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.const none)
       (htriple.comp ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
@@ -507,25 +624,25 @@ private theorem computableInPolyTime_combine :
   have hcombine : ComputableInPolyTime
       (fun x : Option ℕ × Option ℕ =>
         x.1.elim none fun p => x.2.elim none fun q => some (p * q, p, q))
-      (encProd (encOption encNat) (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd (encSilentOption encNat) (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     ComputableInPolyTime.optionElimWithInput (encB := encNat)
       (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.const none) hinner
   exact hcombine.of_enc_eq fun ⟨a, b⟩ => by cases a <;> cases b <;> rfl
 
 /-- **The modulus generator is a strict PPT program** in `n`, given in unary. -/
 theorem isPPTOn_genModulus :
-    Probability.IsPPTOn encUnary (encOption (encProd encNat (encProd encNat encNat)))
+    Probability.IsPPTOn encUnary (encSilentOption (encProd encNat (encProd encNat encNat)))
       genModulus := by
   have hcombine : ComputableInPolyTime
       (fun x : (ℕ × Option ℕ) × Option ℕ => x.1.2.bind fun p => x.2.map fun q => (p * q, p, q))
-      (encProd (encProd encUnary (encOption encNat)) (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) :=
+      (encProd (encProd encUnary (encSilentOption encNat)) (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) :=
     computableInPolyTime_combine.comp
       ((ComputableInPolyTime.snd' (ComputableInPolyTime.fst _ _)).prod
         (ComputableInPolyTime.snd _ _))
-  have hsecond : Probability.IsPPTOn (encProd encUnary (encOption encNat))
-      (encOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
+  have hsecond : Probability.IsPPTOn (encProd encUnary (encSilentOption encNat))
+      (encSilentOption (encProd encNat (encProd encNat encNat))) fun x : ℕ × Option ℕ =>
         (fun second => x.2.bind fun p => second.map fun q => (p * q, p, q)) <$> randomPrime x.1 :=
     (isPPTOn_randomPrime.preprocess (prepare := fun x : ℕ × Option ℕ => x.1)
       (by fun_prop)).map_with

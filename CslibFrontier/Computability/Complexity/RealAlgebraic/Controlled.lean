@@ -48,7 +48,7 @@ open Turing.MultiTapeTM MvPolynomial
 and modulus are framed; the coordinate list uses the native list encoding. -/
 abbrev encEvaluation {α : Type} (enc : α ↪ List Bool) :
     (α × (ℕ × List ℕ)) ↪ List Bool :=
-  encPair enc (encPair encNat (encList encNat))
+  encProd enc (encProd encNat (encList encNat))
 
 /-- Polynomial evaluation at the supplied coordinates, padded by zeros. -/
 @[expose] noncomputable def evaluation {n : ℕ} (P : MvPolynomial (Fin n) ℤ)
@@ -206,7 +206,7 @@ bounded by the polynomially many variables, whereas coordinate values are binary
         (fun q : α × (ℕ × List ℕ) => q.2.2)
         (encEvaluation enc) (encList encNat) :=
       (ComputableInPolyTime.snd encNat (encList encNat)).comp
-        (ComputableInPolyTime.snd enc (encPair encNat (encList encNat)))
+        (ComputableInPolyTime.snd enc (encProd encNat (encList encNat)))
     have hvalue : ComputableInPolyTime
         (fun q : α × (ℕ × List ℕ) => q.2.2[(i q.1).val]?.getD 0)
         (encEvaluation enc) encNat :=
@@ -215,7 +215,7 @@ bounded by the polynomially many variables, whereas coordinate values are binary
           (ComputableInPolyTime.const 0))
     exact ComputableInPolyTime.binary_mod' hvalue
       ((ComputableInPolyTime.fst encNat (encList encNat)).comp
-        (ComputableInPolyTime.snd enc (encPair encNat (encList encNat))))
+        (ComputableInPolyTime.snd enc (encProd encNat (encList encNat))))
   evaluate_eq w p z hp _ := by
     let : NeZero p := ⟨hp.ne_zero⟩
     simp only [evaluation, eval₂_X, ZMod.val_natCast]

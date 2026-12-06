@@ -117,7 +117,7 @@ polynomially long random strings, where `n` is the length of the encoded instanc
 `BPP_ε` of [Goldreich, Exercise 6.4][Goldreich2007Draft]. -/
 def BPPWithError (enc : α ↪ List Bool) (ε : ℕ → ℝ) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ DecidesWithErrorAtMost enc ε p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ DecidesWithErrorAtMost enc ε p V A}
 
 /-- `V` decides `A` with one-sided error and success probability at least `ρ(n)`, using random
 strings whose length is `p` evaluated at the length `n` of the encoded instance: members are
@@ -133,7 +133,7 @@ polynomial-time machines reading polynomially long random strings: the class `RP
 [Goldreich, Exercise 6.5][Goldreich2007Draft]. -/
 def RPWithSuccess (enc : α ↪ List Bool) (ρ : ℕ → ℝ) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ DecidesWithOneSidedSuccess enc ρ p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ DecidesWithOneSidedSuccess enc ρ p V A}
 
 /-- `V` decides `A` with zero error and success probability at least `ρ(n)`, using random strings
 whose length is `p` evaluated at the length `n` of the encoded instance: an answer `some b` is
@@ -151,7 +151,7 @@ polynomial-time machines reading polynomially long random strings: the class `ZP
 [Goldreich, Exercise 6.6][Goldreich2007Draft]. -/
 def ZPPWithSuccess (enc : α ↪ List Bool) (ρ : ℕ → ℝ) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Option Bool),
-    ComputableInPolyTime V (encPair enc encBits) (encOption encBool) ∧
+    ComputableInPolyTime V (encProd enc encBits) (encSilentOption encBool) ∧
       DecidesWithZeroErrorSuccess enc ρ p V A}
 
 variable {enc : α ↪ List Bool}
@@ -240,7 +240,7 @@ theorem BPPWithError_subset_BPP {ε : ℕ → ℝ} (q : Polynomial ℕ)
   obtain ⟨N, hN⟩ := eventually_atTop.1 hq
   let V' : α × List Bool → Bool := fun x =>
     if decide (N ≤ (enc x.1).length) then repeatMajority enc (q ^ 2) p V x else false
-  have hV' : ComputableInPolyTime V' (encPair enc encBits) encBool :=
+  have hV' : ComputableInPolyTime V' (encProd enc encBits) encBool :=
     ComputableInPolyTime.ite'
       (ComputableInPolyTime.unary_le' (.const N)
         ((ComputableInPolyTime.encoding_length enc).comp (.fst _ _)))

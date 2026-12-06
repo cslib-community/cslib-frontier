@@ -56,7 +56,7 @@ endpoints remain polynomially bounded in the input bit-length `(encRatPoly cs).l
 * `Cslib.Complexity.RealAlgebraic.sturmSeqList_computableInPolyTime`: `sturmSeqList` is computable
   in polynomial time from `encRatPoly` to `encSturmSeq`.
 * `Cslib.Complexity.RealAlgebraic.sturmVariationsList_computableInPolyTime`: `sturmVariationsList`
-  is computable in polynomial time from `encPair encSturmSeq encRat` to `encUnary`.
+  is computable in polynomial time from `encProd encSturmSeq encRat` to `encUnary`.
 * `Cslib.Complexity.RealAlgebraic.cauchyBoundNat_computableInPolyTime` and
   `Cslib.Complexity.RealAlgebraic.mignotteBisectionDepth_computableInPolyTime`: Cauchy root bounds
   (`encNat`) and Mignotte bisection depths (`encUnary`) are computable in polynomial time.
@@ -186,7 +186,7 @@ in polynomial time. -/
 theorem trim_computableInPolyTime :
     ComputableInPolyTime (CoeffList.trim (R := ℚ)) encRatPoly encRatPoly := by
   have hstep : ComputableInPolyTime (fun p : List ℚ × ℚ => trimStep p.1 p.2)
-      (encPair encRatPoly encRat) encRatPoly := by
+      (encProd encRatPoly encRat) encRatPoly := by
     unfold trimStep
     exact (bool_and' (rat_isZero.comp (snd _ _)) ((listIsEmpty' encRat).comp (fst _ _))).ite
       (const []) ((cons encRat).comp ((snd _ _).prod (fst _ _)))
@@ -223,11 +223,11 @@ private theorem zipWithAll_getD_eq_map_range (op : ℚ → ℚ → ℚ) (p q : L
 
 private theorem coeffList_binOp_polyTime {op : ℚ → ℚ → ℚ}
     (hop : ComputableInPolyTime (fun xy : ℚ × ℚ => op xy.1 xy.2)
-      (encPair encRat encRat) encRat) :
+      (encProd encRat encRat) encRat) :
     ComputableInPolyTime
       (fun pq : List ℚ × List ℚ =>
         CoeffList.trim (List.zipWithAll (fun x y => op (x.getD 0) (y.getD 0)) pq.1 pq.2))
-      (encPair encRatPoly encRatPoly) encRatPoly := by
+      (encProd encRatPoly encRatPoly) encRatPoly := by
   simp only [zipWithAll_getD_eq_map_range]
   refine trim_computableInPolyTime.comp (mapWithInput
     (range.comp (unary_max.comp (((length_list encRat).comp (fst _ _)).prod
@@ -238,12 +238,12 @@ private theorem coeffList_binOp_polyTime {op : ℚ → ℚ → ℚ}
 
 private theorem coeffList_add_polyTime :
     ComputableInPolyTime (fun pq : List ℚ × List ℚ => CoeffList.add pq.1 pq.2)
-      (encPair encRatPoly encRatPoly) encRatPoly :=
+      (encProd encRatPoly encRatPoly) encRatPoly :=
   coeffList_binOp_polyTime rat_add
 
 private theorem coeffList_sub_polyTime :
     ComputableInPolyTime (fun pq : List ℚ × List ℚ => CoeffList.sub pq.1 pq.2)
-      (encPair encRatPoly encRatPoly) encRatPoly :=
+      (encProd encRatPoly encRatPoly) encRatPoly :=
   coeffList_binOp_polyTime rat_sub
 
 private theorem coeffList_neg_polyTime :
@@ -254,13 +254,13 @@ private theorem coeffList_neg_polyTime :
 
 private theorem coeffList_smul_polyTime :
     ComputableInPolyTime (fun cp : ℚ × List ℚ => CoeffList.smul cp.1 cp.2)
-      (encPair encRat encRatPoly) encRatPoly := by
+      (encProd encRat encRatPoly) encRatPoly := by
   unfold CoeffList.smul
   exact trim_computableInPolyTime.comp (mapWith rat_mul (fst _ _) (snd _ _))
 
 private theorem coeffList_shift_polyTime :
     ComputableInPolyTime (fun kp : ℕ × List ℚ => CoeffList.shift kp.1 kp.2)
-      (encPair encUnary encRatPoly) encRatPoly := by
+      (encProd encUnary encRatPoly) encRatPoly := by
   unfold CoeffList.shift
   exact trim_computableInPolyTime.comp
     ((listAppend encRat).comp ((replicate (fst _ _) (const (0 : ℚ))).prod (snd _ _)))
@@ -273,7 +273,7 @@ private theorem coeffList_deriv_polyTime :
       encRatPoly encRatPoly := by
     refine mapWithInput (range.comp (unary_sub' (length_list encRat) (const 1))) ?_
     have hi1 : ComputableInPolyTime (fun q : List ℚ × ℕ => q.2 + 1)
-        (encPair encRatPoly encUnary) encUnary := unary_add' (snd _ _) (const 1)
+        (encProd encRatPoly encUnary) encUnary := unary_add' (snd _ _) (const 1)
     exact rat_mul' (listGetDWithInput (fst _ _) hi1 0)
       (rat_intCast.comp (intBin_natCast.comp (unary_to_binary.comp hi1)))
   refine (trim_computableInPolyTime.comp hmap).of_enc_eq fun p => congrArg encRatPoly ?_
@@ -370,7 +370,6 @@ private theorem CommonDenomBound.of_bitBound {B : ℕ} {l : List ℚ} (hB : HasC
     CommonDenomBound (lcmDens l) (2 ^ ((l.length + 1) * B)) l := fun q hq => by
   let D := lcmDens l
   have hdvd : q.den ∣ D := dvd_lcmDens hq
-  have hD_le : D ≤ 2 ^ (l.length * B) := lcmDens_le_of_bitBound hB
   refine ⟨q.num * ((D / q.den : ℕ) : ℤ), ?_, ?_⟩
   · have hqden0 : (q.den : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr q.den_nz
     have hD0 : (D : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by have := one_le_lcmDens l; omega)
@@ -381,11 +380,7 @@ private theorem CommonDenomBound.of_bitBound {B : ℕ} {l : List ℚ} (hB : HasC
         = (q.num : ℚ) / (q.den : ℚ) * (((D / q.den : ℕ) : ℚ) * (q.den : ℚ)) := by
             rw [Rat.num_div_den, hmul]
       _ = (q.num : ℚ) * ((D / q.den : ℕ) : ℚ) := by field_simp
-  · rw [Int.natAbs_mul, Int.natAbs_natCast]
-    calc q.num.natAbs * (D / q.den)
-        ≤ 2 ^ B * 2 ^ (l.length * B) :=
-          Nat.mul_le_mul (hB q hq).1 ((Nat.div_le_self _ _).trans hD_le)
-      _ = 2 ^ ((l.length + 1) * B) := by rw [Nat.add_one_mul, add_comm, pow_add]
+  · exact natAbs_le_of_mem_clearDenomsList hB (List.mem_map_of_mem hq)
 
 private theorem CommonDenomBound.hasCoeffBitBound {D M K : ℕ} {l : List ℚ}
     (hD1 : 1 ≤ D) (hDK : D ≤ 2 ^ K) (hMK : M ≤ 2 ^ K) (h : CommonDenomBound D M l) :
@@ -530,16 +525,16 @@ private theorem divMod_iterate_bitBound (a b : List ℚ) {B : ℕ}
 private theorem divModStep_polyTime :
     ComputableInPolyTime
       (fun p : List ℚ × (List ℚ × List ℚ) => CoeffList.divModStep p.1 p.2)
-      (encPair encRatPoly (encPair encRatPoly encRatPoly))
-      (encPair encRatPoly encRatPoly) := by
+      (encProd encRatPoly (encProd encRatPoly encRatPoly))
+      (encProd encRatPoly encRatPoly) := by
   unfold CoeffList.divModStep
-  have hb := fst encRatPoly (encPair encRatPoly encRatPoly)
-  have hq := (snd encRatPoly (encPair encRatPoly encRatPoly)).fst'
-  have hr := trim_computableInPolyTime.comp ((snd encRatPoly (encPair encRatPoly encRatPoly)).snd')
+  have hb := fst encRatPoly (encProd encRatPoly encRatPoly)
+  have hq := (snd encRatPoly (encProd encRatPoly encRatPoly)).fst'
+  have hr := trim_computableInPolyTime.comp ((snd encRatPoly (encProd encRatPoly encRatPoly)).snd')
   have hcond : ComputableInPolyTime
       (fun p : List ℚ × (List ℚ × List ℚ) =>
         decide ((CoeffList.trim p.2.2).length < p.1.length) || p.1.isEmpty)
-      (encPair encRatPoly (encPair encRatPoly encRatPoly)) encBool :=
+      (encProd encRatPoly (encProd encRatPoly encRatPoly)) encBool :=
     bool_or' (unary_lt' ((length_list encRat).comp hr) ((length_list encRat).comp hb))
       ((listIsEmpty' encRat).comp hb)
   have hthen := (trim_computableInPolyTime.comp hq).prod hr
@@ -555,7 +550,7 @@ private theorem divModStep_polyTime :
 
 private theorem divMod_polyTime :
     ComputableInPolyTime (fun ab : List ℚ × List ℚ => CoeffList.divMod ab.1 ab.2)
-      (encPair encRatPoly encRatPoly) (encPair encRatPoly encRatPoly) := by
+      (encProd encRatPoly encRatPoly) (encProd encRatPoly encRatPoly) := by
   unfold CoeffList.divMod
   refine iterateWith
     (par := fun ab : List ℚ × List ℚ => CoeffList.trim ab.2)
@@ -566,12 +561,12 @@ private theorem divMod_polyTime :
     ((length_list encRat).comp (fst _ _))
     ((const []).prod (trim_computableInPolyTime.comp (fst _ _)))
     divModStep_polyTime
-    (bound := fun ab => 94 * ((encPair encRatPoly encRatPoly ab).length + 1) ^ 4)
+    (bound := fun ab => 94 * ((encProd encRatPoly encRatPoly ab).length + 1) ^ 4)
     (PolyBounded.of_forall_le 94 4 fun _ => le_rfl)
     fun ab i hi => ?_
-  set L := (encPair encRatPoly encRatPoly ab).length
-  have hLa : (encRatPoly ab.1).length ≤ L := length_le_encPair_left _ _ ab
-  have hLb : (encRatPoly ab.2).length ≤ L := length_le_encPair_right _ _ ab
+  set L := (encProd encRatPoly encRatPoly ab).length
+  have hLa : (encRatPoly ab.1).length ≤ L := length_le_encProd_left _ _ ab
+  have hLb : (encRatPoly ab.2).length ≤ L := length_le_encProd_right _ _ ab
   have hal : ab.1.length ≤ L := (SizedListEncoding.length_le (encA := encRat) ab.1).trans hLa
   have hbl : ab.2.length ≤ L := (SizedListEncoding.length_le (encA := encRat) ab.2).trans hLb
   obtain ⟨h1_len, h2_len, _, _⟩ := CoeffList.divMod_iterate_bounds ab.1 (CoeffList.trim ab.2) i
@@ -593,13 +588,13 @@ private theorem divMod_polyTime :
   have henc1 := henc h1_len h1_bit
   have henc2 := henc h2_len h2_bit
   have := Nat.one_le_pow 4 (L + 1) (by omega)
-  rw [length_encPair]
+  rw [length_encProd]
   change 2 * _ + 1 + _ ≤ 94 * (L + 1) ^ 4
   omega
 
 private theorem negMod_polyTime :
     ComputableInPolyTime (fun ab : List ℚ × List ℚ => CoeffList.negMod ab.1 ab.2)
-      (encPair encRatPoly encRatPoly) encRatPoly :=
+      (encProd encRatPoly encRatPoly) encRatPoly :=
   ((divMod_polyTime.comp
     ((coeffList_neg_polyTime.comp (fst _ _)).prod (snd _ _))).snd').of_enc_eq fun ab =>
     congrArg encRatPoly (by dsimp only [CoeffList.negMod, CoeffList.mod, Function.comp_apply])
@@ -761,7 +756,7 @@ theorem sturmSeqList_computableInPolyTime :
         · simp only [he, ↓reduceIte, Nat.le_zero] at hi ⊢
           subst hi
           simp only [Function.iterate_zero, id_eq, encSturmIterState_apply,
-            encSturmIterStateFields, length_encPair, encList_nil, List.length_nil]
+            encSturmIterStateFields, length_encProd, encList_nil, List.length_nil]
           change 2 * 0 + 1 + (2 * 0 + 1 + 0) ≤ 431 * (L + 1) ^ 6
           have := Nat.one_le_pow 6 (L + 1) (by omega)
           omega
@@ -813,7 +808,7 @@ theorem sturmSeqList_computableInPolyTime :
           have h56 : (L + 1) ^ 5 ≤ (L + 1) ^ 6 := Nat.pow_le_pow_right (by omega) (by omega)
           rw [encSturmIterState_apply]
           dsimp only [encSturmIterStateFields]
-          rw [length_encPair, length_encPair]
+          rw [length_encProd, length_encProd]
           dsimp only
           change _ ≤ 431 * (L + 1) ^ 6
           omega
@@ -834,30 +829,30 @@ theorem sturmSeqList_computableInPolyTime :
 
 /-! ### Polynomial-time Horner evaluation and sign variations -/
 
-/-- Horner polynomial evaluation `Polynomial.evalCoeffList` on `encPair encRat encRatPoly` is
+/-- Horner polynomial evaluation `Polynomial.evalCoeffList` on `encProd encRat encRatPoly` is
 computable in polynomial time. -/
 theorem evalCoeffList_computableInPolyTime :
     ComputableInPolyTime (fun xt : ℚ × List ℚ => evalCoeffList xt.1 xt.2)
-      (encPair encRat encRatPoly) encRat := by
+      (encProd encRat encRatPoly) encRat := by
   have hfold_eq (x : ℚ) (t : List ℚ) :
       t.reverse.foldl (fun acc a => a + x * acc) 0 = evalCoeffList x t := by
     rw [evalCoeffList, ← List.foldl_reverse]
   have hstep : ComputableInPolyTime
       (fun p : (ℚ × ℚ) × ℚ => p.2 + p.1.1 * p.1.2)
-      (encPair (encPair encRat encRat) encRat) encRat :=
+      (encProd (encProd encRat encRat) encRat) encRat :=
     rat_add' (snd _ _) (rat_mul' (fst _ _).fst' (fst _ _).snd')
   have hfold := foldlWith (encA := encRat) (encB := encRat) (encL := encRatPoly) (encP := encRat)
     (par := Prod.fst) (list := fun xt : ℚ × List ℚ => xt.2.reverse) (init := fun _ => 0)
     (step := fun x acc a => a + x * acc)
     (fst _ _) ((listReverse encRat).comp (snd _ _)) (const 0) hstep
-    (B := fun xt => 15 * ((encPair encRat encRatPoly xt).length + 1) ^ 2)
+    (B := fun xt => 15 * ((encProd encRat encRatPoly xt).length + 1) ^ 2)
     (PolyBounded.of_forall_le 15 2 fun _ => le_rfl)
     fun xt i hi => by
-      set L := (encPair encRat encRatPoly xt).length
-      have hLt : (encRatPoly xt.2).length ≤ L := length_le_encPair_right _ _ xt
+      set L := (encProd encRat encRatPoly xt).length
+      have hLt : (encRatPoly xt.2).length ≤ L := length_le_encProd_right _ _ xt
       have htl : xt.2.length ≤ L := (SizedListEncoding.length_le (encA := encRat) xt.2).trans hLt
       rw [List.length_reverse] at hi
-      obtain ⟨hx_num, hx_den⟩ := num_den_le_of_length_encRat_le (length_le_encPair_left _ _ xt)
+      obtain ⟨hx_num, hx_den⟩ := num_den_le_of_length_encRat_le (length_le_encProd_left _ _ xt)
       have htB : HasCoeffBitBound L xt.2 :=
         hasCoeffBitBound_mono (hasCoeffBitBound_length_encRatPoly xt.2) hLt
       let Dt := lcmDens xt.2
@@ -956,15 +951,15 @@ private theorem signVariations_polyTime :
     mapWith (rat_lt' (const 0) (snd encBool encRat)) (const false) hnz
   have hzip := (zip encBool encBool).comp (hbs.prod ((listTail encBool).comp hbs))
   have htest : ComputableInPolyTime (fun p : Bool × (Bool × Bool) => p.2.1 != p.2.2)
-      (encPair encBool (encPair encBool encBool)) encBool := of_finite _
+      (encProd encBool (encProd encBool encBool)) encBool := of_finite _
   exact (countPWith htest (const false) hzip).of_enc_eq fun l =>
     congrArg encUnary (signVariations_rat_eq l)
 
 /-- Evaluating `Cslib.RealRoot.sturmVariationsList` at a rational point is computable in polynomial
-time from `encPair encSturmSeq encRat` to `encUnary`. -/
+time from `encProd encSturmSeq encRat` to `encUnary`. -/
 theorem sturmVariationsList_computableInPolyTime :
     ComputableInPolyTime (fun sx : List (List ℚ) × ℚ => sturmVariationsList sx.1 sx.2)
-      (encPair encSturmSeq encRat) encUnary := by
+      (encProd encSturmSeq encRat) encUnary := by
   unfold sturmVariationsList
   exact signVariations_polyTime.comp
     (mapWith evalCoeffList_computableInPolyTime (snd _ _) (fst _ _))
@@ -985,7 +980,7 @@ private theorem rat_abs_polyTime : ComputableInPolyTime (fun q : ℚ => |q|) enc
 private theorem maxAbsList_polyTime :
     ComputableInPolyTime maxAbsList encRatPoly encRat := by
   have hstep : ComputableInPolyTime (fun p : ℚ × ℚ => max p.1 |p.2|)
-      (encPair encRat encRat) encRat := by
+      (encProd encRat encRat) encRat := by
     have heq : (fun p : ℚ × ℚ => max p.1 |p.2|) =
         fun p => if p.1 ≤ |p.2| then |p.2| else p.1 :=
       funext fun p => max_def p.1 |p.2|
@@ -1039,10 +1034,6 @@ theorem cauchyBoundNat_computableInPolyTime :
     (const 1)
   exact hcond.ite_decide (const 1) helse
 
-private theorem binary_lcm_polyTime :
-    ComputableInPolyTime (fun p : ℕ × ℕ => Nat.lcm p.1 p.2) (encPair encNat encNat) encNat :=
-  binary_div' (binary_mul' (fst _ _) (snd _ _)) (binary_gcd' (fst _ _) (snd _ _))
-
 private theorem lcmDens_eq_foldl (cs : List ℚ) :
     lcmDens cs = cs.foldl (fun acc q => Nat.lcm acc q.den) 1 := by
   have haux : ∀ (qs : List ℚ) (acc : ℕ),
@@ -1057,8 +1048,8 @@ private theorem lcmDens_eq_foldl (cs : List ℚ) :
 private theorem lcmDens_polyTime :
     ComputableInPolyTime lcmDens encRatPoly encNat := by
   have hstep : ComputableInPolyTime (fun p : ℕ × ℚ => Nat.lcm p.1 p.2.den)
-      (encPair encNat encRat) encNat :=
-    binary_lcm_polyTime.comp ((fst _ _).prod (rat_den.comp (snd _ _)))
+      (encProd encNat encRat) encNat :=
+    binary_lcm' (fst _ _) (rat_den.comp (snd _ _))
   have hfold := foldl' (encA := encRat) (encB := encNat) (encL := encRatPoly)
     (list := id) (init := fun _ => 1) (step := fun acc q => Nat.lcm acc q.den)
     id' (const 1) hstep
@@ -1286,11 +1277,11 @@ private theorem refineLeftLoop_polyTime :
       encRefineArgs encRootInterval := by
   have hstep : ComputableInPolyTime
       (fun p : (List ℚ × (List (List ℚ) × ℕ)) × RefineState => refineIterStep p.1 p.2)
-      (encPair (encPair encRatPoly (encPair encSturmSeq encUnary)) encRefineState)
+      (encProd (encProd encRatPoly (encProd encSturmSeq encUnary)) encRefineState)
       encRefineState := by
     unfold refineIterStep
-    have hpar := fst (encPair encRatPoly (encPair encSturmSeq encUnary)) encRefineState
-    have hst := snd (encPair encRatPoly (encPair encSturmSeq encUnary)) encRefineState
+    have hpar := fst (encProd encRatPoly (encProd encSturmSeq encUnary)) encRefineState
+    have hst := snd (encProd encRatPoly (encProd encSturmSeq encUnary)) encRefineState
     have hm := rat_div' (rat_add' (encRefineState_u_polyTime hst) (encRefineState_v_polyTime hst))
       (const (2 : ℚ))
     have hvm := sturmVariationsList_computableInPolyTime.comp (hpar.snd'.fst'.prod hm)
@@ -1304,7 +1295,7 @@ private theorem refineLeftLoop_polyTime :
           (encRefineState_mk_polyTime (const false) (encRefineState_u_polyTime hst) hm)))
   have hpar : ComputableInPolyTime
       (fun a : RefineArgs => (a.t, (a.seq, a.vu)))
-      encRefineArgs (encPair encRatPoly (encPair encSturmSeq encUnary)) :=
+      encRefineArgs (encProd encRatPoly (encProd encSturmSeq encUnary)) :=
     (encRefineArgs_t_polyTime id').prod
       ((encRefineArgs_seq_polyTime id').prod (encRefineArgs_vu_polyTime id'))
   have hinit : ComputableInPolyTime
@@ -1346,7 +1337,7 @@ private theorem refineLeftLoop_polyTime :
       have hv_enc := (htrace i).2.length_encRat_le hD1 hD hM
       rw [encRefineState_apply]
       dsimp only [encRefineStateFields]
-      rw [length_encPair, length_encPair, encBool_apply, List.length_singleton]
+      rw [length_encProd, length_encProd, encBool_apply, List.length_singleton]
       dsimp only
       omega
   have hout := encRootInterval_mk_polyTime
@@ -1756,16 +1747,16 @@ private theorem stepFrontier_polyTime :
     ComputableInPolyTime
       (fun p : (List ℚ × (List (List ℚ) × ℕ)) × List FrontierItem =>
         stepFrontierPar p.1 p.2)
-      (encPair (encPair encRatPoly (encPair encSturmSeq encUnary)) (encList encFrontierItem))
+      (encProd (encProd encRatPoly (encProd encSturmSeq encUnary)) (encList encFrontierItem))
       (encList encFrontierItem) := by
   have hf : ComputableInPolyTime
       (fun q : (List ℚ × (List (List ℚ) × ℕ)) × FrontierItem =>
         stepFrontierItem q.1.1 q.1.2.1 q.1.2.2 q.2)
-      (encPair (encPair encRatPoly (encPair encSturmSeq encUnary)) encFrontierItem)
+      (encProd (encProd encRatPoly (encProd encSturmSeq encUnary)) encFrontierItem)
       (encList encFrontierItem) := by
     unfold stepFrontierItem
-    have hpar := fst (encPair encRatPoly (encPair encSturmSeq encUnary)) encFrontierItem
-    have hit := snd (encPair encRatPoly (encPair encSturmSeq encUnary)) encFrontierItem
+    have hpar := fst (encProd encRatPoly (encProd encSturmSeq encUnary)) encFrontierItem
+    have hit := snd (encProd encRatPoly (encProd encSturmSeq encUnary)) encFrontierItem
     have hm := rat_div'
       (rat_add' (encFrontierItem_lower_polyTime hit) (encFrontierItem_upper_polyTime hit))
       (const (2 : ℚ))
@@ -1879,7 +1870,7 @@ theorem isolateRoots_computableInPolyTime :
           have hu_enc := hrat_b _ hu
           rw [encFrontierItem_apply]
           dsimp only [encFrontierItemFields]
-          rw [length_encPair, length_encPair, length_encPair, length_encPair]
+          rw [length_encProd, length_encProd, length_encProd, length_encProd]
           simp only [encBool_apply, List.length_singleton, encUnary_apply, List.length_replicate]
           omega
         have hitems_N4 : items_k.length ≤ 17 * N ^ 4 := by
@@ -2003,13 +1994,13 @@ private theorem sepMidIterStep_dyadic {par : List (List ℚ) × ℕ}
 private theorem separateMidLoop_polyTime :
     ComputableInPolyTime
       (fun x : SepMidArgs => separateMidLoop x.seq x.fuel x.a x.m x.b x.vm)
-      encSepMidArgs (encPair encRat encRat) := by
+      encSepMidArgs (encProd encRat encRat) := by
   have hstep : ComputableInPolyTime
       (fun p : (List (List ℚ) × ℕ) × SepMidState => sepMidIterStep p.1 p.2)
-      (encPair (encPair encSturmSeq encUnary) encSepMidState) encSepMidState := by
+      (encProd (encProd encSturmSeq encUnary) encSepMidState) encSepMidState := by
     unfold sepMidIterStep
-    have hpar := fst (encPair encSturmSeq encUnary) encSepMidState
-    have hst := snd (encPair encSturmSeq encUnary) encSepMidState
+    have hpar := fst (encProd encSturmSeq encUnary) encSepMidState
+    have hst := snd (encProd encSturmSeq encUnary) encSepMidState
     have hm1 := rat_div' (rat_add' (encSepMidState_a_polyTime hst) (encSepMidState_m_polyTime hst))
       (const (2 : ℚ))
     have hm2 := rat_div' (rat_add' (encSepMidState_m_polyTime hst) (encSepMidState_b_polyTime hst))
@@ -2075,11 +2066,11 @@ private theorem separateMidLoop_polyTime :
       have hb_enc := hb.length_encRat_le hD1 hD hM
       rw [encSepMidState_apply]
       dsimp only [encSepMidStateFields]
-      rw [length_encPair, length_encPair, length_encPair, encBool_apply, List.length_singleton]
+      rw [length_encProd, length_encProd, length_encProd, encBool_apply, List.length_singleton]
       dsimp only
       omega
   have hout := (encSepMidState_a_polyTime hiter).prod (encSepMidState_b_polyTime hiter)
-  exact hout.of_enc_eq fun x => congrArg (encPair encRat encRat)
+  exact hout.of_enc_eq fun x => congrArg (encProd encRat encRat)
     (sepMidIterStep_eq_separateMidLoop x.seq x.vm x.fuel x.a x.m x.b).symm
 
 private structure SepPairArgs where
@@ -2099,7 +2090,7 @@ private enc_structure encSepPairArgs : SepPairArgs where
 private theorem separatePair_polyTime :
     ComputableInPolyTime
       (fun a : SepPairArgs => separatePair a.t a.seq a.depth a.I₁ a.I₂)
-      encSepPairArgs (encPair encRat encRat) := by
+      encSepPairArgs (encProd encRat encRat) := by
   have hl1 := encRootInterval_lower_polyTime (encSepPairArgs_I₁_polyTime id')
   have hu1 := encRootInterval_upper_polyTime (encSepPairArgs_I₁_polyTime id')
   have hl2 := encRootInterval_lower_polyTime (encSepPairArgs_I₂_polyTime id')
@@ -2182,10 +2173,10 @@ private theorem separateTouching_polyTime :
   have hpar := ht.prod (hseq.prod hdepth)
   have hzip := (zip encRootInterval encRootInterval).comp
     (hL.prod ((listTail encRootInterval).comp hL))
-  have hp := fst (encPair encRatPoly (encPair encSturmSeq encUnary))
-    (encPair encRootInterval encRootInterval)
-  have hq := snd (encPair encRatPoly (encPair encSturmSeq encUnary))
-    (encPair encRootInterval encRootInterval)
+  have hp := fst (encProd encRatPoly (encProd encSturmSeq encUnary))
+    (encProd encRootInterval encRootInterval)
+  have hq := snd (encProd encRatPoly (encProd encSturmSeq encUnary))
+    (encProd encRootInterval encRootInterval)
   have hmk := encSepPairArgs_mk_polyTime hp.fst' hp.snd'.fst' hp.snd'.snd' hq.fst' hq.snd'
   have hf := separatePair_polyTime.comp hmk
   have hpairs := mapWith hf hpar hzip
@@ -2194,16 +2185,16 @@ private theorem separateTouching_polyTime :
     ((listReverse encRootInterval).comp hL)
   have hlowers := (cons encRat).comp
     ((encRootInterval_lower_polyTime hI0).prod
-      (mapWith ((snd encRat encRat).comp (snd encBool (encPair encRat encRat)))
+      (mapWith ((snd encRat encRat).comp (snd encBool (encProd encRat encRat)))
         (const false) hpairs))
   have huppers := (listAppend encRat).comp
-    ((mapWith ((fst encRat encRat).comp (snd encBool (encPair encRat encRat)))
+    ((mapWith ((fst encRat encRat).comp (snd encBool (encProd encRat encRat)))
         (const false) hpairs).prod
       ((cons encRat).comp ((encRootInterval_upper_polyTime hIlast).prod (const []))))
   have hsep_nonempty := mapWith
     (encRootInterval_mk_polyTime
-      ((fst encRat encRat).comp (snd encBool (encPair encRat encRat)))
-      ((snd encRat encRat).comp (snd encBool (encPair encRat encRat))))
+      ((fst encRat encRat).comp (snd encBool (encProd encRat encRat)))
+      ((snd encRat encRat).comp (snd encBool (encProd encRat encRat))))
     (const false) ((zip encRat encRat).comp (hlowers.prod huppers))
   have hraw := ((listIsEmpty' encRootInterval).comp hL).ite (const []) hsep_nonempty
   refine hraw.of_enc_eq fun a => congrArg encRootIntervals ?_

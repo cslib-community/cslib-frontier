@@ -386,7 +386,7 @@ structure PrecisionInput (α : Type) where
     PrecisionInput α ↪ List Bool :=
   Function.Embedding.trans
     ⟨fun x => (x.precision, x.input), fun ⟨_, _⟩ ⟨_, _⟩ h => by cases h; rfl⟩
-    (encPair encUnary enc)
+    (encProd encUnary enc)
 
 section UniformFamily
 
@@ -516,7 +516,7 @@ end UniformFamily
 /-- Family `ETH` implies single-machine `SingleETH` (the contrapositive
 `DecidableInSingleSubexpTime.decidableInSubexpTime` is unconditional). -/
 theorem ETH.singleETH (h : ETH) : SingleETH := fun hsingle =>
-  (ETH_iff_not_decidableInSubexpTime.mp h) hsingle.decidableInSubexpTime
+  h hsingle.decidableInSubexpTime
 
 /-- Family `SharpETH` implies single-machine `SingleSharpETH`. -/
 theorem SharpETH.singleSharpETH (h : SharpETH) : SingleSharpETH := fun hsingle =>

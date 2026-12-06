@@ -99,7 +99,7 @@ typed form of the two-argument padding and read-back condition of
 injective; nothing is required of `unpad` off the range of `pad`. -/
 @[expose] def Paddable (encA : α ↪ List Bool) (A : Set α) : Prop :=
   ∃ pad : α → List Bool → α, ∃ unpad : α → List Bool,
-    ComputableInPolyTime (fun p : α × List Bool => pad p.1 p.2) (encPair encA encBits) encA ∧
+    ComputableInPolyTime (fun p : α × List Bool => pad p.1 p.2) (encProd encA encBits) encA ∧
     ComputableInPolyTime unpad encA encBits ∧
     (∀ a y, unpad (pad a y) = y) ∧
     ∀ a y, pad a y ∈ A ↔ a ∈ A

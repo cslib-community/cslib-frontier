@@ -34,13 +34,13 @@ variable {α : Type}
 output degree one. -/
 private theorem cut (keep : Bool) (enc : α ↪ List Bool) :
     ComputableInDegree (fun p : List α × ℕ => if keep then p.1.take p.2 else p.1.drop p.2)
-      (encPair (encList enc) encUnary) (encList enc) 1 1 :=
+      (encProd (encList enc) encUnary) (encList enc) 1 1 :=
   of_bounds ⟨5, fun p => by
       dsimp only
       rw [pow_one]
       omega⟩
     ⟨2, fun p => by
-      have h := length_le_encPair_right (encList enc) encUnary p
+      have h := length_le_encProd_right (encList enc) encUnary p
       rw [encUnary_apply, List.length_replicate] at h
       dsimp only
       rw [pow_one]
@@ -50,13 +50,13 @@ private theorem cut (keep : Bool) (enc : α ↪ List Bool) :
 /-- Taking the first `n` elements, with `n` in unary, in linear time. -/
 public theorem takeUnary (enc : α ↪ List Bool) :
     ComputableInDegree (fun p : List α × ℕ => p.1.take p.2)
-      (encPair (encList enc) encUnary) (encList enc) 1 1 :=
+      (encProd (encList enc) encUnary) (encList enc) 1 1 :=
   cut true enc
 
 /-- Dropping the first `n` elements, with `n` in unary, in linear time. -/
 public theorem dropUnary (enc : α ↪ List Bool) :
     ComputableInDegree (fun p : List α × ℕ => p.1.drop p.2)
-      (encPair (encList enc) encUnary) (encList enc) 1 1 :=
+      (encProd (encList enc) encUnary) (encList enc) 1 1 :=
   cut false enc
 
 end Turing.MultiTapeTM.ComputableInDegree

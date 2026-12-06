@@ -40,7 +40,7 @@ structure TraceCode where
 
 /-- Framed binary start and framed binary position pairs, followed by framed unary times. -/
 enc_structure encTraceCode : TraceCode where
-  start : encNat, steps : (encList (encPair encNat encNat)), times : (encList encUnary)
+  start : encNat, steps : (encList (encProd encNat encNat)), times : (encList encUnary)
 
 /-- Follow one actual parent through a strictly older expansion. -/
 @[expose] def traceStep (F : CSP Table ℕ) (s : TraceCode) (e : ExpansionCode × ℕ) : TraceCode :=
@@ -66,7 +66,7 @@ enc_structure encTraceCode : TraceCode where
 abbrev NodeCode := ℕ ⊕ (ℕ × ℕ)
 
 /-- A variable/copy tag precedes binary original names or unary constraint/time coordinates. -/
-abbrev encNodeCode := encSum encNat (encPair encUnary encUnary)
+abbrev encNodeCode := encSum encNat (encProd encUnary encUnary)
 
 /-- Original variables alternate with actual timestamped copied constraints. -/
 @[expose] def nodes (F : CSP Table ℕ) (p : TraceCode) : List NodeCode :=

@@ -56,7 +56,7 @@ private theorem SamplablePair.exists_generator (pair : SamplablePair) {gap : ℕ
     (hgap : ∀ᶠ n in atTop, 4 / (dyadicSize (densityBound n) : ℝ) ≤ gap n) :
     ∃ (length : ℕ → ℕ) (generator : ℕ → List Bool → List Bool),
       ComputableInPolyTime length encUnary encUnary ∧ (∀ n, n + 1 ≤ length n) ∧
-      ComputableInPolyTime (fun a => generator a.1 a.2) (encPair encUnary encBits) encBits ∧
+      ComputableInPolyTime (fun a => generator a.1 a.2) (encProd encUnary encBits) encBits ∧
       (∀ n seed, seed.length = length n → (generator n seed).length = length n + 1) ∧
       ∀ advice : ℕ → List Bool, pair.HasGapWithAdvice gap advice →
         IndistinguishableWithAdvice advice

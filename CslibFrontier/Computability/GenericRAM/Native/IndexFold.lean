@@ -87,15 +87,15 @@ variable {encB : β ↪ List Bool}
 
 /-- The binary index adds only its encoded length to the live accumulator. -/
 theorem length_run (body : ℕ × β → β) (n : ℕ) (initial : β) :
-    (encPair encNat encB (run body n initial)).length =
+    (encProd encNat encB (run body n initial)).length =
       2 * (encNat n).length + 1 + (encB (run body n initial).2).length := by
-  rw [length_encPair, run_index]
+  rw [length_encProd, run_index]
 
 /-- A common prefix accumulator bound gives a common full-state bound, without multiplying
 workspace by the number of visited indices. -/
 theorem length_run_le (body : ℕ × β → β) {n j B : ℕ} (initial : β)
     (hj : j ≤ n) (hB : (encB (run body j initial).2).length ≤ B) :
-    (encPair encNat encB (run body j initial)).length ≤
+    (encProd encNat encB (run body j initial)).length ≤
       2 * (encNat n).length + 1 + B := by
   rw [length_run]
   have : (encNat j).length ≤ (encNat n).length := by
@@ -105,16 +105,16 @@ theorem length_run_le (body : ℕ × β → β) {n j B : ℕ} (initial : β)
 /-- The native round is constructed from the existing binary successor and the actual callback
 certificate. Its input contains both the complete binary index and the complete accumulator. -/
 def roundCertificate {body : ℕ × β → β}
-    (cb : NativeCertificate body (encPair encNat encB) encB) :
-    NativeCertificate (step body) (encPair encNat encB) (encPair encNat encB) where
-  time p := (encPair encNat encB p).length + ((encNat p.1).length + 1) ^ 2 + cb.time p
-  space p := (encPair encNat encB p).length + ((encNat p.1).length + 1) + cb.space p
+    (cb : NativeCertificate body (encProd encNat encB) encB) :
+    NativeCertificate (step body) (encProd encNat encB) (encProd encNat encB) where
+  time p := (encProd encNat encB p).length + ((encNat p.1).length + 1) ^ 2 + cb.time p
+  space p := (encProd encNat encB p).length + ((encNat p.1).length + 1) + cb.space p
   computes := (ComputableInO.natSucc.comp (ComputableInO.fst encNat encB)).prod cb.computes
 
 /-- A polynomial callback gives a polynomial round: advancing the binary index costs a polynomial
 in its length. -/
 theorem roundCertificate_isPolynomial {body : ℕ × β → β}
-    (cb : NativeCertificate body (encPair encNat encB) encB) (hcb : cb.IsPolynomial) :
+    (cb : NativeCertificate body (encProd encNat encB) encB) (hcb : cb.IsPolynomial) :
     (roundCertificate cb).IsPolynomial :=
   ⟨by growth_poly, by growth_poly⟩
 
@@ -125,9 +125,9 @@ noncomputable def certificate {encIn : α ↪ List Bool} {count : α → ℕ}
     {initial : α → β} {body : ℕ × β → β}
     (cn : NativeCertificate count encIn encNat)
     (ci : NativeCertificate initial encIn encB)
-    (cb : NativeCertificate body (encPair encNat encB) encB) :
+    (cb : NativeCertificate body (encProd encNat encB) encB) :
     NativeCertificate (fun a => run body (count a) (initial a))
-      encIn (encPair encNat encB) :=
+      encIn (encProd encNat encB) :=
   NativeCertificate.iterate cn ((NativeCertificate.const (em := encNat) 0).prod ci)
     (roundCertificate cb)
 
@@ -138,12 +138,12 @@ asserting that the entire exponentially long computation is polynomial-time. -/
 theorem computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial : α → β}
     {body : ℕ × β → β} (cn : NativeCertificate count encIn encNat)
     (ci : NativeCertificate initial encIn encB)
-    (cb : NativeCertificate body (encPair encNat encB) encB)
+    (cb : NativeCertificate body (encProd encNat encB) encB)
     (R Q B : α → ℕ)
     (hR : ∀ a j, j ≤ count a → cb.time (run body j (initial a)) ≤ R a)
     (hQ : ∀ a j, j ≤ count a → cb.space (run body j (initial a)) ≤ Q a)
     (hB : ∀ a j, j ≤ count a → (encB (run body j (initial a)).2).length ≤ B a) :
-    ComputableInO (fun a => run body (count a) (initial a)) encIn (encPair encNat encB)
+    ComputableInO (fun a => run body (count a) (initial a)) encIn (encProd encNat encB)
       (fun a => cn.time a + ((encIn a).length + ci.time a) +
         (count a + 1) *
           ((2 * (encNat (count a)).length + 1 + B a +
@@ -164,7 +164,7 @@ theorem computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial :
   apply ComputableInO.iterate cn.computes
     ((NativeCertificate.const (em := encNat) 0).prod ci).computes (roundCertificate cb).computes
   · intro a j hj
-    change (encPair encNat encB (run body j (initial a))).length +
+    change (encProd encNat encB (run body j (initial a))).length +
       ((encNat (run body j (initial a)).1).length + 1) ^ 2 +
       cb.time (run body j (initial a)) ≤ _
     rw [run_index]
@@ -176,7 +176,7 @@ theorem computableInO {encIn : α ↪ List Bool} {count : α → ℕ} {initial :
     have := hR a j hj
     omega
   · intro a j hj
-    change (encPair encNat encB (run body j (initial a))).length +
+    change (encProd encNat encB (run body j (initial a))).length +
       ((encNat (run body j (initial a)).1).length + 1) +
       cb.space (run body j (initial a)) ≤ _
     rw [run_index]
@@ -200,14 +200,14 @@ open Turing.MultiTapeTM
 variable {α β : Type} {encB : β ↪ List Bool}
 
 private theorem roundCertificate_factorTimePolySpace {body : ℕ × β → β}
-    {cb : NativeCertificate body (encPair encNat encB) encB} {Kbody : ℕ × β → ℕ}
+    {cb : NativeCertificate body (encProd encNat encB) encB} {Kbody : ℕ × β → ℕ}
     (hcb : cb.FactorTimePolySpace Kbody) :
     (roundCertificate cb).FactorTimePolySpace (fun p => Kbody p + 1) := by
   obtain ⟨T, hT, ht⟩ := hcb.exists_time_polyBounded
   refine .of_polyBounded
-    (T := fun p => (encPair encNat encB p).length + ((encNat p.1).length + 1) ^ 2 + T p)
+    (T := fun p => (encProd encNat encB p).length + ((encNat p.1).length + 1) ^ 2 + T p)
     (by growth_poly) (by growth_poly [hcb.space_polyBounded]) fun p => ?_
-  change (encPair encNat encB p).length + ((encNat p.1).length + 1) ^ 2 + cb.time p ≤ _
+  change (encProd encNat encB p).length + ((encNat p.1).length + 1) ^ 2 + cb.time p ≤ _
   have := ht p; nlinarith
 
 /-- **Streaming `IndexFold` in factored time and polynomial space** for an arbitrary binary-computed
@@ -216,7 +216,7 @@ theorem certificate_factorTimePolySpace {encIn : α ↪ List Bool}
     {count : α → ℕ} {initial : α → β} {body : ℕ × β → β}
     {cn : NativeCertificate count encIn encNat}
     {ci : NativeCertificate initial encIn encB}
-    {cb : NativeCertificate body (encPair encNat encB) encB}
+    {cb : NativeCertificate body (encProd encNat encB) encB}
     {Kbody : ℕ × β → ℕ} {K B : α → ℕ}
     (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial)
     (hcb : cb.FactorTimePolySpace Kbody)
@@ -244,7 +244,7 @@ theorem certificate_factorTimePolySpace_of_polyBounded {encIn : α ↪ List Bool
     {count : α → ℕ} {initial : α → β} {body : ℕ × β → β}
     {cn : NativeCertificate count encIn encNat}
     {ci : NativeCertificate initial encIn encB}
-    {cb : NativeCertificate body (encPair encNat encB) encB}
+    {cb : NativeCertificate body (encProd encNat encB) encB}
     {Kbody : ℕ × β → ℕ} {K B : α → ℕ}
     (hcn : cn.IsPolynomial) (hci : ci.IsPolynomial)
     (hcb : cb.FactorTimePolySpace Kbody)

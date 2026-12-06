@@ -8,13 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.StateTransition.ClientMap
 -- `import all`: shares private internal helpers within the `TailSlabOps` split.
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Compacted Tail Push-Write Subroutine (`compPushBackTailWriteGenProg`)
@@ -154,51 +152,39 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
   rw [hgm_w1] at hres_app hgm_app
   set d_new := b_win + n_win
   have hd_new_cap : d_new < m_cap := by dsimp only [d_new, b_win, n_win]; omega
-  set s₃ := (Memory.spec 0).clientState s₂
-    (writeCompQuotGenProg (((mkCompParams U V w N, itemBase), d_new), q_val))
-  set s₄ := (Memory.spec 0).clientState s₃
-    (writeCompValGenProg (((mkCompParams U V w N, itemBase), d_new), v_val))
+  set s₄ := (Memory.spec 0).clientState s₂
+    (writeCompItemGenProg (((mkCompParams U V w N, itemBase), d_new), (q_val, v_val)))
   have hs'_eq : s' = s₄ := by
     dsimp only [s', d, compPushBackTailWriteGenProg, compPushBackReadWinProg,
-      compPushBackGrowGMProg, compPushBackWriteReadProg, writeCompItemGenProg]
+      compPushBackGrowGMProg, compPushBackWriteReadProg]
     simp only [bind_assoc, pure_bind, cpSlabSize_mk]
     rw [StateTransitionSpec.clientState_bind, clientResult_readCompGMGenProg h0_lt,
       clientState_readCompGMGenProg, StateTransitionSpec.clientState_bind,
       clientResult_readCompGMGenProg h1_lt, clientState_readCompGMGenProg,
       StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind, hres_app,
-      StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
+      StateTransitionSpec.clientState_bind,
       clientState_readCompGMGenProg]
   have hd_new_lt1 : d_new < b_win + n_win + 1 := Nat.lt_succ_self d_new
-  obtain ⟨hlm_q, hgm_q, htd_q, hdt_q⟩ := writeCompQuot_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (m_items := b_win + n_win + 1) (q := q_val)
-    henv.pos_w henv.meta_le_item hd_new_lt1 s₂.mem
-  obtain ⟨hlm_v, hgm_v, htd_v, hdt_v⟩ := writeCompVal_meta_frame (metaBase := metaBase)
-    (U := U) (V := V) (N := N) (m_items := b_win + n_win + 1) (v := v_val)
-    henv.pos_w henv.meta_le_item hd_new_lt1 s₃.mem
-  have hs3_mem : s₃.mem = writeCompQuot itemBase U V w N s₂.mem d_new q_val := by
-    dsimp only [s₃]; rw [clientState_writeCompQuotGenProg]
-  have hs4_mem : s₄.mem = writeCompVal itemBase U V w N s₃.mem d_new v_val := by
-    dsimp only [s₄]; rw [clientState_writeCompValGenProg]
-  have hgm4 : compGmAt metaBase U w N s₄.mem = gmAppendTail N gm₀ b := by
-    rw [hs4_mem, hgm_v, hs3_mem, hgm_q, hgm_app]
+  obtain ⟨hlm_item, hgm_item, htd_item, hdt_item, hq_item, hv_item⟩ :=
+    writeCompItemGenProg_effect henv.pos_w henv.meta_le_item hd_new_lt1 hq_lt hv_lt s₂
+  have hgm4 : compGmAt metaBase U w N s₄.mem = gmAppendTail N gm₀ b := hgm_item.trans hgm_app
   have hpres_gm := gmAppendTail_preserves_nonTail gm₀ hb hr_lt ht_cap
   have hres_eq : (Memory.spec 0).clientResult s (compPushBackTailWriteGenProg d) =
       gm₀ (gmRIdx b) + 1 := by
     dsimp only [d, compPushBackTailWriteGenProg, compPushBackReadWinProg,
-      compPushBackGrowGMProg, compPushBackWriteReadProg, writeCompItemGenProg]
+      compPushBackGrowGMProg, compPushBackWriteReadProg]
     simp only [bind_assoc, pure_bind, cpSlabSize_mk]
     rw [StateTransitionSpec.clientResult_bind, clientResult_readCompGMGenProg h0_lt,
       clientState_readCompGMGenProg, StateTransitionSpec.clientResult_bind,
       clientResult_readCompGMGenProg h1_lt, clientState_readCompGMGenProg,
       StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind, hres_app,
-      StateTransitionSpec.clientResult_bind, StateTransitionSpec.clientResult_bind,
+      StateTransitionSpec.clientResult_bind,
       hr_eq, clientResult_readCompGMGenProg hr_idx_lt, hgm4, hpres_gm.2.2.1]
   have hframe : CompOpFrame metaBase itemBase U V w N m_cap s s' := by
     rw [hs'_eq]
     exact (compOpFrame_tailWindow hf_w1 hout_w1).trans
       ((CompOpFrame.of_gmFrame hfr_app).trans
-        ((compOpFrame_writeCompQuot henv.pos_w hd_new_cap s₂).trans
-          (compOpFrame_writeCompVal henv.pos_w hd_new_cap s₃)))
+        (compOpFrame_writeCompItem henv.pos_w hd_new_cap s₂))
   obtain ⟨_, _, _, hl_fix, hgm_fix, _, _, _, _, _, _, _, _, _, _, _⟩ :=
     pushBackTailWriteProg_effect (U := U) (V := V) (w := ghostW w) (n_max := N)
       (h_space := epochHashSpace U (ghostW w) N) hwg hb_pos s_fix hslot_fix hb htot_fix hq_lt hv_lt
@@ -217,14 +203,9 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
     have hr_fa' : (Memory.spec 0).clientResult s_fix
         (appendTailItemProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)) = n_win := by
       rw [hr_fa]; exact congrFun hcpl.gm_eq.symm 1
-    obtain ⟨_, _, hq_fq, hv_fq, _, _⟩ :=
-      writeQuotProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
-        (h_space := epochHashSpace U (ghostW w) N) hwg hg_lt hq_lt
-        ((Memory.spec 0).clientState s_fix
-          (appendTailItemProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)))
-    obtain ⟨_, _, hq_fv, hv_fv, _, _⟩ :=
-      writeValProg_effect (base := 0) (U := U) (V := V) (w := ghostW w) (n_max := N)
-        (h_space := epochHashSpace U (ghostW w) N) hwg hg_lt hv_lt _
+    obtain ⟨_, _, hq_f, hv_f⟩ := writeQuotValProg_effect hwg hg_lt hq_lt hv_lt
+      ((Memory.spec 0).clientState s_fix
+        (appendTailItemProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)))
     have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState
         ((Memory.spec 0).clientState
           ((Memory.spec 0).clientState s_fix
@@ -239,7 +220,7 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
       rw [StateTransitionSpec.clientState_bind, hr_fa',
         StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
         clientState_readGMProg]
-    rw [hs_fix'_eq, hq_fv, hq_fq, hq_fa, hv_fv, hv_fq, hv_fa]
+    rw [hs_fix'_eq, hq_f, hq_fa, hv_f, hv_fa]
     exact ⟨rfl, rfl⟩
   have hwin0 : WindowInv (maxTailItems N) b_win n_win
       (compTDAt metaBase U w N s.mem) (compDTAt metaBase U w N s.mem) := by
@@ -256,11 +237,11 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
   set dt_new := Function.update (compDTAt metaBase U w N s.mem)
     ((b_win + n_win) % maxTailItems N) n_win
   have htd4' : compTDAt metaBase U w N s₄.mem = td_new := by
-    rw [hs4_mem, htd_v, hs3_mem, htd_q, hfr_app.td_eq]; exact htd_w1
+    rw [htd_item, hfr_app.td_eq]; exact htd_w1
   have hdt4' : compDTAt metaBase U w N s₄.mem = dt_new := by
-    rw [hs4_mem, hdt_v, hs3_mem, hdt_q, hfr_app.dt_eq]; exact hdt_w1
+    rw [hdt_item, hfr_app.dt_eq]; exact hdt_w1
   have hlm4 : compLmAt metaBase U w N s₄.mem = compLmAt metaBase U w N s.mem := by
-    rw [hs4_mem, hlm_v, hs3_mem, hlm_q, hfr_app.lm_eq, hlm_w1]
+    rw [hlm_item, hfr_app.lm_eq, hlm_w1]
   refine ⟨hres_eq, hframe, ?_⟩
   rw [hs'_eq]
   unfold FixedCoupled
@@ -269,11 +250,22 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
   have htot4 : epochTotalSlots N (compGmAt metaBase U w N s₄.mem) = b_win + n_win + 1 := by
     unfold epochTotalSlots; rw [ite_eq_right hb0, hgm4_0, hgm4_1]; dsimp only [b_win]; omega
   have hne_g : ∀ idx < b_win + n_win,
-      physByBase N b_win (compDTAt metaBase U w N s.mem) idx ≠ N - 1 - n_win := by
+      physByBase N b_win dt_new idx ≠ N - 1 - n_win := by
     intro idx hlt0
+    rw [hp_grow.2 idx hlt0]
     have hrng := (physByBase_range_and_inj hb_pos (by omega : b_win + n_win ≤ N)
       (by omega : n_win ≤ maxTailItems N) hwin0).1 idx hlt0
     rcases hrng with ⟨hlt_b, hp_eq⟩ | ⟨_, hlo, _⟩ <;> omega
+  -- Each field gains one entry. Old slots retain their physical addresses, and the
+  -- appended slot maps to the first unused tail address.
+  have append_field {compact fixed : ℕ → ℕ} (value : ℕ) {idx : ℕ} (hidx : idx < d_new + 1)
+      (hfield : ∀ i < d_new, compact i = fixed (physByBase N b_win dt_new i)) :
+      Function.update compact d_new value idx =
+        Function.update fixed (N - 1 - n_win) value (physByBase N b_win dt_new idx) := by
+    rcases lt_or_eq_of_le (Nat.le_of_lt_succ hidx) with h | rfl
+    · rw [Function.update_of_ne h.ne, Function.update_of_ne (hne_g idx h), hfield idx h]
+    · rw [hp_grow.1, Function.update_self, Function.update_self]
+  have htot0 : epochTotalSlots N (compGmAt metaBase U w N s.mem) = d_new := ite_eq_right hb0
   refine ⟨hgm4.trans ((congrArg (fun g => gmAppendTail N g b) hcpl.gm_eq).trans hgm_fix.symm),
     hlm4.trans (hcpl.lm_eq.trans hl_fix.symm),
     by simp only [hb0, ↓reduceIte, hgm4_0, hgm4_1, htd4', hdt4']; exact hwspec.1,
@@ -282,39 +274,17 @@ private theorem compPushBackTailWrite_effect {metaBase itemBase U V w N m_cap b 
     fun idx hidx => ?_,
     fun idx hidx => ?_⟩
   · rw [htot4] at hidx ⊢
-    rw [hgm4_0, hdt4', hs4_mem, compQuotAt_writeCompVal henv.pos_w, hs3_mem, hfix_q_v.1]
-    change compQuotAt itemBase U V w N (b_win + n_win + 1)
-        (writeCompQuot itemBase U V w N s₂.mem d_new q_val) idx =
-      Function.update (quotAt 0 U (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-        (N - 1 - n_win) q_val (physByBase N b_win dt_new idx)
-    by_cases heq : idx = d_new
-    · subst idx
-      rw [compQuotAt_writeCompQuot_self s₂.mem hd_new_lt1 hq_lt, hp_grow.1, Function.update_self]
-    · have hlt0 : idx < b_win + n_win := by dsimp only [d_new] at heq; omega
-      rw [compQuotAt_writeCompQuot_of_ne henv.pos_w s₂.mem heq,
-        compQuotAt_of_lt s₂.mem hidx hlt0, congrFun hfr_app.quot_eq idx,
-        congrFun hq_w1 idx, hp_grow.2 idx hlt0, Function.update_of_ne (hne_g idx hlt0)]
-      have hq0 := hcpl.quot_eq idx (by unfold epochTotalSlots; rw [ite_eq_right hb0]; exact hlt0)
-      unfold epochTotalSlots at hq0; rw [ite_eq_right hb0] at hq0
-      exact hq0
+    rw [hgm4_0, hdt4', hq_item, hfix_q_v.1]
+    apply append_field q_val hidx
+    intro i hi
+    rw [compQuotAt_of_lt s₂.mem (by omega) hi, hfr_app.quot_eq, hq_w1, hp_grow.2 i hi]
+    simpa only [htot0] using hcpl.quot_eq i (by rwa [htot0])
   · rw [htot4] at hidx ⊢
-    rw [hgm4_0, hdt4', hs4_mem, hs3_mem, hfix_q_v.2]
-    change compValAt itemBase U V w N (b_win + n_win + 1)
-        (writeCompVal itemBase U V w N (writeCompQuot itemBase U V w N s₂.mem d_new q_val)
-          d_new v_val) idx =
-      Function.update (valAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem)
-        (N - 1 - n_win) v_val (physByBase N b_win dt_new idx)
-    by_cases heq : idx = d_new
-    · subst idx
-      rw [compValAt_writeCompVal_self _ hd_new_lt1 hv_lt, hp_grow.1, Function.update_self]
-    · have hlt0 : idx < b_win + n_win := by dsimp only [d_new] at heq; omega
-      rw [compValAt_writeCompVal_of_ne henv.pos_w _ heq,
-        compValAt_writeCompQuot henv.pos_w s₂.mem,
-        compValAt_of_lt s₂.mem hidx hlt0, congrFun hfr_app.val_eq idx,
-        congrFun hv_w1 idx, hp_grow.2 idx hlt0, Function.update_of_ne (hne_g idx hlt0)]
-      have hv0 := hcpl.val_eq idx (by unfold epochTotalSlots; rw [ite_eq_right hb0]; exact hlt0)
-      unfold epochTotalSlots at hv0; rw [ite_eq_right hb0] at hv0
-      exact hv0
+    rw [hgm4_0, hdt4', hv_item, hfix_q_v.2]
+    apply append_field v_val hidx
+    intro i hi
+    rw [compValAt_of_lt s₂.mem (by omega) hi, hfr_app.val_eq, hv_w1, hp_grow.2 i hi]
+    simpa only [htot0] using hcpl.val_eq i (by rwa [htot0])
 
 private def CompPushBackReadWinPre (w : ℕ) : CompParams × ℕ → Memory.State → Prop
   | (cp, metaBase), s =>

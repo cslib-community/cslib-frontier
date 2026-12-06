@@ -90,7 +90,7 @@ private theorem nonnegative_twoBlock_mem (C : Controlled P enc a) (E : Decoder e
       dsimp only [d]
       omega)
   let suffix (q : α × List Bool) := q.2.drop (N q.1).size
-  have hsuffix : ComputableInPolyTime suffix (encPair enc encBits) encBits :=
+  have hsuffix : ComputableInPolyTime suffix (encProd enc encBits) encBits :=
     bitsDropWithInput (snd enc encBits)
       (binary_size.comp (sectionFamily.degree_computable.comp hinput))
   have hpositive (q : α × List Bool) : 0 < m q.1 + 1 := Nat.succ_pos _

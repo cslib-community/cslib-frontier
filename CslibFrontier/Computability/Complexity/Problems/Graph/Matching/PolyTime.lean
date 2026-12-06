@@ -47,7 +47,7 @@ attribute [local fun_prop] CSP.EdgeSolver.computableInPolyTime_optimize
 /-- The nonempty choice scope is built in polynomial time, retaining binary names. -/
 theorem computableInPolyTime_matchingScope :
     ComputableInPolyTime (fun p : Graph × ℕ => p.1.matchingScope p.2)
-      (encPair encGraph encNat) (encList encNat) := by
+      (encProd encGraph encNat) (encList encNat) := by
   unfold matchingScope incident
   fun_prop
 
@@ -68,7 +68,7 @@ attribute [local fun_prop] computableInPolyTime_matchingInstance
 theorem computableInPolyTime_selectedBit :
     ComputableInPolyTime (fun p : (CSP CSP.Table ℕ × List Bool) × ℕ =>
       selectedBit p.1.1 p.1.2 p.2)
-      (encPair CSP.EdgeAugmenting.encBuffer encNat) encBool := by
+      (encProd CSP.EdgeAugmenting.encBuffer encNat) encBool := by
   polytime [selectedBit]
 
 attribute [local fun_prop] computableInPolyTime_selectedBit
@@ -91,7 +91,7 @@ attribute [local fun_prop] computableInPolyTime_matchingPositions
 /-- Converting positions to actual original endpoint pairs is native polynomial-time. -/
 theorem computableInPolyTime_edgesAtPositions :
     ComputableInPolyTime (fun p : Graph × List ℕ => p.1.edgesAtPositions p.2)
-      (encPair encGraph (encList encNat)) encMatching := by
+      (encProd encGraph (encList encNat)) encMatching := by
   unfold edgesAtPositions encMatching
   apply ComputableInPolyTime.mapWithInput (by polytime)
   exact ComputableInPolyTime.listGetD_binary (encL := encMatching) (0, 0)
@@ -109,14 +109,14 @@ attribute [local fun_prop] computableInPolyTime_maximumMatching
 /-- Checking full vertex coverage scans the actual lists of vertices and selected edges. -/
 theorem computableInPolyTime_coversVertices :
     ComputableInPolyTime (fun p : Graph × List (ℕ × ℕ) => p.1.coversVertices p.2)
-      (encPair encGraph encMatching) encBool := by
+      (encProd encGraph encMatching) encBool := by
   polytime [coversVertices, incident, encMatching]
 
 attribute [local fun_prop] computableInPolyTime_coversVertices
 
 /-- Constructive perfect-matching search is native polynomial-time on complete raw graphs. -/
 theorem computableInPolyTime_perfectMatching :
-    ComputableInPolyTime perfectMatching encGraph (encOption encMatching) := by
+    ComputableInPolyTime perfectMatching encGraph (encSilentOption encMatching) := by
   polytime [perfectMatching]
 
 /-- Full perfect-matching decision is native polynomial-time on complete raw graphs. -/

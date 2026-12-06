@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
+public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Tactic.EncLen
+import Mathlib.Tactic.GCongr
 
 /-!
 # Bounding the complete binary encoding of a circuit
@@ -78,7 +80,20 @@ theorem length_encCode_le {n m : ℕ} (c : Circuit signature n m) :
   have houtputs : (encList encNat c.code.2).length ≤ m * (2 * (n + c.size) + 1) := by
     simpa [Circuit.code] using length_encList_encNat_wires_le (L := n + c.size) c.outputs
       fun j => (length_encNat_le_self _).trans (Wire.toNat_lt (c.outputs j)).le
-  simp only [encCode, length_encPair]
+  simp only [encCode, length_encProd]
   nlinarith
+
+/-- Circuits with polynomially bounded input width and gate count have polynomially
+bounded encoded length, including the unary width and output-wire list. -/
+theorem exists_polynomiallyBounded_length_encCircuit (m : ℕ) {q g : ℕ → ℕ}
+    (hq : PolynomiallyBounded q) (hg : PolynomiallyBounded g) :
+    ∃ E : ℕ → ℕ, PolynomiallyBounded E ∧ ∀ n (c : Σ i, Circuit signature i m),
+      c.1 ≤ q n → c.2.size ≤ g n → (encCircuit m c).length ≤ E n := by
+  refine ⟨fun n => 2 * q n + 1 +
+    (2 * g n * (23 + 8 * (q n + g n)) + 1 + m * (2 * (q n + g n) + 1)), by fun_prop, ?_⟩
+  intro n c hq' hg'
+  rw [encCircuit_apply, length_encProd]
+  simp only [encUnary_apply, List.length_replicate]
+  exact (Nat.add_le_add_left (length_encCode_le c.2) _).trans (by gcongr)
 
 end Cslib.Circuits.Boolean

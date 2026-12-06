@@ -119,7 +119,7 @@ theorem nativeCode_fixed : nativeCode.length ≤ 131584 ∧ ¬nativeCode.ReadsWi
     refine le_trans ?_ (BoxProduct.program_size_le true)
     simp only [BoxProduct.programFromSnapshot, BoxProduct.program,
       BoxProduct.frontFromSnapshot, BoxProduct.front, QueriedProduct.prepareRouting,
-      QueriedProduct.routingFromSnapshot, Code.size]
+      QueriedProduct.routingFromSnapshot, Cslib.Program.Code.size]
     omega
   have hcs := MemoryWindow.size_compile (BoxProduct.programFromSnapshot true)
   have hcp := MemoryWindow.size_compile PointerInput.setupLayout
@@ -130,7 +130,9 @@ theorem nativeCode_fixed : nativeCode.length ≤ 131584 ∧ ¬nativeCode.ReadsWi
       (.seq CallableProduct.restoreInput CallableProduct.returnOutput)).size ≤ 64 := by
     decide +kernel
   simp only [nativeCode, Code.program, List.length_append, Code.length_assemble,
-    List.length_singleton, program, core, setupLayout, Code.size, Code.size_rename] at hts ⊢
+    List.length_singleton, program, core, setupLayout, Cslib.Program.Code.size,
+    Code.size_rename] at hts ⊢
+  simp only [Code.size] at hsnap_size hcs hcp hs hps hgs hts ⊢
   omega
 
 end Cslib.Algorithms.WordRAM.MatrixMultiplication.Schonhage.PointerBoxProduct

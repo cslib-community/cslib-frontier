@@ -84,95 +84,118 @@ class CheckHygieneTests(unittest.TestCase):
                 )
                 self.assertEqual(check_hygiene.check_file(p, root=self.root, check_simp=True), [])
 
-    def heartbeat_module(self, rel: str, value: int | str) -> pathlib.Path:
+    OPTION_CASES = (
+        (check_hygiene.HEARTBEAT_LIMIT, "heartbeat_caps", 400000, 100000, 300000, 500000,
+         "400_000", "0x61A80", check_hygiene.load_heartbeat_allowlist,
+         check_hygiene.check_heartbeat_allowlist_stale),
+        (check_hygiene.REC_DEPTH_LIMIT, "rec_depth_caps", 2048, 256, 1024, 4096,
+         "2_048", "0x800", check_hygiene.load_rec_depth_allowlist,
+         check_hygiene.check_rec_depth_allowlist_stale),
+    )
+
+    def option_module(self, option: str, rel: str, value: int | str) -> pathlib.Path:
         return self.write(
             rel,
             "module\n"
             "-- upstream: candidate\n\n"
             "-- Justified: a large closed certificate.\n"
-            f"set_option maxHeartbeats {value} in\n"
+            f"set_option {option} {value} in\n"
             "theorem demo : True := trivial\n",
         )
 
-    def test_heartbeat_above_default_requires_allowlist(self) -> None:
-        p = self.heartbeat_module("CslibFrontier/Big.lean", 400000)
-        errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={})
-        self.assertEqual(len(errors), 1)
-        self.assertIn("exceeds the 200000 default", errors[0])
-        # The default itself, and smaller budgets, need no entry.
-        q = self.heartbeat_module("CslibFrontier/Default.lean", 200000)
-        self.assertEqual(check_hygiene.check_file(q, root=self.root, heartbeat_caps={}), [])
+    def test_option_above_default_requires_allowlist(self) -> None:
+        for spec, kw, above, small, *_ in self.OPTION_CASES:
+            with self.subTest(option=spec.option):
+                p = self.option_module(spec.option, "CslibFrontier/Big.lean", above)
+                errors = check_hygiene.check_file(p, root=self.root, **{kw: {}})
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"exceeds the {spec.default} default", errors[0])
+                self.assertIn(spec.allowlist_rel, errors[0])
+                # The default itself, and smaller budgets, need no entry.
+                for ok_val in (spec.default, small):
+                    q = self.option_module(spec.option, "CslibFrontier/Default.lean", ok_val)
+                    self.assertEqual(check_hygiene.check_file(q, root=self.root, **{kw: {}}), [])
 
-    def test_heartbeat_allowlist_cap_is_enforced(self) -> None:
-        p = self.heartbeat_module("CslibFrontier/Big.lean", 400000)
-        ok = {"CslibFrontier/Big.lean": 400000}
-        self.assertEqual(check_hygiene.check_file(p, root=self.root, heartbeat_caps=ok), [])
-        low = {"CslibFrontier/Big.lean": 300000}
-        errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps=low)
-        self.assertEqual(len(errors), 1)
-        self.assertIn("exceeds its allowlisted cap 300000", errors[0])
+    def test_option_allowlist_cap_is_enforced(self) -> None:
+        for spec, kw, above, _, low, *_ in self.OPTION_CASES:
+            with self.subTest(option=spec.option):
+                p = self.option_module(spec.option, "CslibFrontier/Big.lean", above)
+                # Budget check is off without caps.
+                self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
+                ok = {"CslibFrontier/Big.lean": above}
+                self.assertEqual(check_hygiene.check_file(p, root=self.root, **{kw: ok}), [])
+                errors = check_hygiene.check_file(
+                    p, root=self.root, **{kw: {"CslibFrontier/Big.lean": low}})
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"exceeds its allowlisted cap {low}", errors[0])
 
-    def test_heartbeat_check_is_off_without_caps(self) -> None:
-        p = self.heartbeat_module("CslibFrontier/Big.lean", 400000)
-        self.assertEqual(check_hygiene.check_file(p, root=self.root), [])
+    def test_option_budget_in_a_comment_is_ignored(self) -> None:
+        for spec, kw, above, *_ in self.OPTION_CASES:
+            with self.subTest(option=spec.option):
+                p = self.write(
+                    "CslibFrontier/Commented.lean",
+                    "module\n-- upstream: candidate\n\n"
+                    f"-- An earlier version used set_option {spec.option} {above * 10} here.\n"
+                    "theorem demo : True := trivial\n",
+                )
+                self.assertEqual(check_hygiene.check_file(p, root=self.root, **{kw: {}}), [])
 
-    def test_heartbeat_budget_in_a_comment_is_ignored(self) -> None:
-        p = self.write(
-            "CslibFrontier/Commented.lean",
-            "module\n-- upstream: candidate\n\n"
-            "-- An earlier version used set_option maxHeartbeats 8000000 here.\n"
-            "theorem demo : True := trivial\n",
-        )
-        self.assertEqual(check_hygiene.check_file(p, root=self.root, heartbeat_caps={}), [])
+    def test_stale_option_allowlist_entries_are_reported(self) -> None:
+        for spec, _, above, small, _, excess, _, _, _, check_stale in self.OPTION_CASES:
+            with self.subTest(option=spec.option):
+                self.option_module(spec.option, "CslibFrontier/Big.lean", above)
+                self.option_module(spec.option, "CslibFrontier/Small.lean", small)
+                caps = {"CslibFrontier/Big.lean": excess, "CslibFrontier/Small.lean": above,
+                        "CslibFrontier/Gone.lean": above}
+                errors = check_stale(caps, root=self.root)
+                self.assertEqual(len(errors), 3, errors)
+                self.assertTrue(any(f"cap {excess} exceeds its largest budget {above}" in e
+                                    for e in errors))
+                self.assertTrue(any(f"`CslibFrontier/Small.lean` has no budget above {spec.default}"
+                                    in e for e in errors))
+                self.assertTrue(any("`CslibFrontier/Gone.lean` does not exist" in e
+                                    for e in errors))
+                self.assertEqual(check_stale({"CslibFrontier/Big.lean": above}, root=self.root), [])
 
-    def test_stale_heartbeat_allowlist_entries_are_reported(self) -> None:
-        self.heartbeat_module("CslibFrontier/Big.lean", 400000)
-        self.heartbeat_module("CslibFrontier/Small.lean", 100000)
-        caps = {"CslibFrontier/Big.lean": 500000, "CslibFrontier/Small.lean": 400000,
-                "CslibFrontier/Gone.lean": 400000}
-        errors = check_hygiene.check_heartbeat_allowlist_stale(caps, root=self.root)
-        self.assertEqual(len(errors), 3)
-        self.assertTrue(any("cap 500000 exceeds its largest budget 400000" in e for e in errors))
-        self.assertTrue(any("`CslibFrontier/Small.lean` has no budget above" in e for e in errors))
-        self.assertTrue(any("`CslibFrontier/Gone.lean` does not exist" in e for e in errors))
-        exact = {"CslibFrontier/Big.lean": 400000}
-        self.assertEqual(check_hygiene.check_heartbeat_allowlist_stale(exact, root=self.root), [])
-
-    def test_heartbeat_alternate_forms_are_checked(self) -> None:
-        settings = [
-            "set_option maxHeartbeats 400_000 in\ntheorem demo : True := trivial",
-            "set_option maxHeartbeats 0x61A80 in\ntheorem demo : True := trivial",
-            "set_option maxHeartbeats\n  400000 in\ntheorem demo : True := trivial",
-            "theorem demo : True := by set_option maxHeartbeats 400000 in trivial",
-            "example : True := by\n  skip; set_option maxHeartbeats 400000 in trivial",
-        ]
-        for setting in settings:
-            with self.subTest(setting=setting):
-                p = self.write("CslibFrontier/Big.lean", "module\n-- upstream: candidate\n\n"
-                               "-- Justified: closed certificate.\n" + setting + "\n")
-                errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={})
-                self.assertTrue(any("exceeds the 200000 default" in e for e in errors), errors)
-                self.assertEqual(check_hygiene.check_file(
-                    p, root=self.root, heartbeat_caps={"CslibFrontier/Big.lean": 400000}), [])
+    def test_option_alternate_forms_are_checked(self) -> None:
+        for spec, kw, above, _, _, _, alt_under, alt_hex, *_ in self.OPTION_CASES:
+            settings = [
+                f"set_option {spec.option} {alt_under} in\ntheorem demo : True := trivial",
+                f"set_option {spec.option} {alt_hex} in\ntheorem demo : True := trivial",
+                f"set_option {spec.option}\n  {above} in\ntheorem demo : True := trivial",
+                f"theorem demo : True := by set_option {spec.option} {above} in trivial",
+                f"example : True := by\n  skip; set_option {spec.option} {above} in trivial",
+            ]
+            for setting in settings:
+                with self.subTest(option=spec.option, setting=setting):
+                    p = self.write("CslibFrontier/Big.lean", "module\n-- upstream: candidate\n\n"
+                                   "-- Justified: closed certificate.\n" + setting + "\n")
+                    errors = check_hygiene.check_file(p, root=self.root, **{kw: {}})
+                    self.assertTrue(any(f"exceeds the {spec.default} default" in e for e in errors),
+                                    errors)
+                    self.assertEqual(check_hygiene.check_file(
+                        p, root=self.root, **{kw: {"CslibFrontier/Big.lean": above}}), [])
 
     def test_zero_budget_requires_explicit_unlimited_cap(self) -> None:
-        p = self.heartbeat_module("CslibFrontier/Big.lean", 0)
-        for caps in ({}, {"CslibFrontier/Big.lean": 8000000}):
-            with self.subTest(caps=caps):
-                self.assertTrue(check_hygiene.check_file(p, root=self.root, heartbeat_caps=caps))
-        caps = {"CslibFrontier/Big.lean": 0}
-        self.assertEqual(check_hygiene.check_file(p, root=self.root, heartbeat_caps=caps), [])
-        self.assertEqual(check_hygiene.check_heartbeat_allowlist_stale(caps, self.root), [])
-        self.heartbeat_module("CslibFrontier/Big.lean", 400000)
-        self.assertTrue(check_hygiene.check_heartbeat_allowlist_stale(caps, self.root))
+        for spec, kw, above, _, _, excess, _, _, _, check_stale in self.OPTION_CASES:
+            with self.subTest(option=spec.option):
+                p = self.option_module(spec.option, "CslibFrontier/Big.lean", 0)
+                for caps in ({}, {"CslibFrontier/Big.lean": excess * 10}):
+                    self.assertTrue(check_hygiene.check_file(p, root=self.root, **{kw: caps}))
+                caps = {"CslibFrontier/Big.lean": 0}
+                self.assertEqual(check_hygiene.check_file(p, root=self.root, **{kw: caps}), [])
+                self.assertEqual(check_stale(caps, self.root), [])
+                self.option_module(spec.option, "CslibFrontier/Big.lean", above)
+                self.assertTrue(check_stale(caps, self.root))
 
-    def test_unparsed_heartbeat_budget_fails_closed(self) -> None:
-        for token in ("unlimited", "-1", "400000oops"):
-            with self.subTest(token=token):
-                p = self.heartbeat_module("CslibFrontier/Big.lean", token)
-                errors = check_hygiene.check_file(
-                    p, root=self.root, heartbeat_caps={"CslibFrontier/Big.lean": 0})
-                self.assertTrue(any("cannot parse" in e for e in errors), errors)
+    def test_unparsed_option_budget_fails_closed(self) -> None:
+        for spec, kw, above, *_ in self.OPTION_CASES:
+            for token in ("unlimited", "-1", f"{above}oops"):
+                with self.subTest(option=spec.option, token=token):
+                    p = self.option_module(spec.option, "CslibFrontier/Big.lean", token)
+                    errors = check_hygiene.check_file(
+                        p, root=self.root, **{kw: {"CslibFrontier/Big.lean": 0}})
+                    self.assertTrue(any("cannot parse" in e for e in errors), errors)
 
     def test_inline_and_multiline_options_require_justification(self) -> None:
         for setting in ("example : True := by set_option maxHeartbeats 400000 in trivial",
@@ -185,7 +208,7 @@ class CheckHygieneTests(unittest.TestCase):
 
     def test_options_in_interpolated_terms_are_checked(self) -> None:
         # Interpolation braces contain executable Lean terms, including tactic proofs.
-        for option, value in (("maxHeartbeats", 400000), ("maxRecDepth", 1000)):
+        for option, value, default in (("maxHeartbeats", 400000, 200000), ("maxRecDepth", 1000, 512)):
             with self.subTest(option=option):
                 p = self.write(
                     "CslibFrontier/Interpolation.lean",
@@ -193,23 +216,28 @@ class CheckHygieneTests(unittest.TestCase):
                     + f'def text := s!"{{(by set_option {option} {value} '
                     'in exact (0 : Nat))}"\n',
                 )
-                errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={})
-                self.assertEqual(len(errors), 2 if option == "maxHeartbeats" else 1, errors)
+                errors = check_hygiene.check_file(p, root=self.root, heartbeat_caps={},
+                                                  rec_depth_caps={})
+                self.assertEqual(len(errors), 2, errors)
                 self.assertTrue(all(e.startswith("CslibFrontier/Interpolation.lean:8:")
                                     for e in errors), errors)
                 self.assertIn("requires a justifying comment", errors[0])
-                if option == "maxHeartbeats":
-                    self.assertIn("exceeds the 200000 default", errors[1])
+                self.assertIn(f"exceeds the {default} default", errors[1])
 
-    def test_heartbeat_allowlist_parsing(self) -> None:
-        path = self.write("scripts/heartbeat_allowlist.txt",
-                          "# header\n\nCslibFrontier/Big.lean 400000  # see #1528\n")
-        self.assertEqual(check_hygiene.load_heartbeat_allowlist(path),
-                         {"CslibFrontier/Big.lean": 400000})
-        self.assertEqual(check_hygiene.load_heartbeat_allowlist(self.root / "missing.txt"), {})
-        bad = self.write("scripts/bad.txt", "CslibFrontier/Big.lean lots\n")
-        with self.assertRaises(ValueError):
-            check_hygiene.load_heartbeat_allowlist(bad)
+    def test_option_allowlist_parsing_and_defaults(self) -> None:
+        for spec, _, above, _, _, _, _, _, load_fn, check_stale in self.OPTION_CASES:
+            with self.subTest(option=spec.option):
+                path = self.write(spec.allowlist_rel,
+                                  f"# header\n\nCslibFrontier/Big.lean {above}  # note\n")
+                self.assertEqual(load_fn(path), {"CslibFrontier/Big.lean": above})
+                self.assertEqual(load_fn(self.root / "missing.txt"), {})
+                bad = self.write("scripts/bad.txt", "CslibFrontier/Big.lean lots\n")
+                with self.assertRaises(ValueError):
+                    load_fn(bad)
+                # Exercise the default-path loader and stale checker on the repository allowlist.
+                repo_caps = load_fn()
+                self.assertIsInstance(repo_caps, dict)
+                self.assertEqual(check_stale(repo_caps), [])
 
     def test_unjustified_set_option_fails(self) -> None:
         p = self.write(
@@ -276,6 +304,55 @@ class CheckHygieneTests(unittest.TestCase):
         )
         errors = check_hygiene.check_file(p, root=self.root, check_simp=True)
         self.assertEqual(sorted(int(e.split(":")[1]) for e in errors), [13, 17])
+
+    def test_simp_closed_by_lrat_tauto_variants(self) -> None:
+        # `check_hygiene.py` accepts CDCL-mode `lrat_tauto` after `simp`; note that Mathlib's
+        # `linter.flexible` still rejects bare `simp` on the goal or on a hypothesis named in
+        # `lrat_tauto [...]`, so `t2`/`t3` pass an unrelated `other` term.
+        p = self.write(
+            "CslibFrontier/FinishingLrat.lean",
+            "module\n"
+            "-- upstream: candidate\n\n"
+            "theorem t1 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto\n"
+            "theorem t2 (P : Prop) (h : P ∧ True) (other : P) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto -hyps [other]\n"
+            "theorem t3 (P : Prop) (h : P ∧ True) (other : P) : P ∨ True := by\n"
+            "  constructor\n"
+            "  · simp at h\n"
+            "    lrat_tauto [other]\n"
+            "  · trivial\n"
+            "theorem t4 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto\n"
+            "  done\n"
+            "theorem t5 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto?\n"
+            "theorem t6 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto!\n"
+            "theorem t7 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto'\n"
+            "theorem t8 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto using cert\n"
+            "theorem t9 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  lrat_tauto [h] using cert\n"
+            "theorem t10 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  finset_card\n"
+            "theorem t11 (P : Prop) (h : P ∧ True) : P := by\n"
+            "  simp at h\n"
+            "  wram_omega\n",
+        )
+        errors = check_hygiene.check_file(p, root=self.root, check_simp=True)
+        self.assertEqual(sorted(int(e.split(":")[1]) for e in errors),
+                         [16, 20, 23, 26, 29, 32, 35, 38])
 
     def test_quote_characters_do_not_hide_forbidden_theorem(self) -> None:
         for literal in ("'\"'", r"'\"'"):
@@ -743,6 +820,12 @@ class CheckHygieneCLITests(unittest.TestCase):
             cwd=self.root, capture_output=True, text=True, check=False,
         )
 
+    def test_simp_check_is_on_by_default_like_ci(self) -> None:
+        # CI runs `--check-simp`; a bare local run must report the same failures.
+        self.assertTrue(check_hygiene.parse_args([]).check_simp)
+        self.assertTrue(check_hygiene.parse_args(["--check-simp"]).check_simp)
+        self.assertFalse(check_hygiene.parse_args(["--no-check-simp"]).check_simp)
+
     def test_empty_directory_fails_without_success_message(self) -> None:
         result = self.run_checker(self.empty)
         self.assertEqual(result.returncode, 1)
@@ -775,12 +858,12 @@ class CheckHygieneCLITests(unittest.TestCase):
 
     def test_explicit_path_checks_citations_against_the_repository_bibliography(self) -> None:
         cited = self.root / "Cited.lean"
-        cited.write_text("/-- [Sipser2013], [BussHay1991] -/\ntheorem t : True := trivial\n",
+        cited.write_text("/-- [Sipser2013], [MissingBibSentinel9999] -/\ntheorem t : True := trivial\n",
                          encoding="utf-8")
         result = self.run_checker(cited)
         self.assertEqual(result.returncode, 1)
         self.assertEqual(result.stdout, "")
-        self.assertIn(f"ERROR: {cited}:1: docstring cites `BussHay1991`", result.stderr)
+        self.assertIn(f"ERROR: {cited}:1: docstring cites `MissingBibSentinel9999`", result.stderr)
         self.assertNotIn("Sipser2013", result.stderr)
 
     def test_parallel_and_sequential_jobs_produce_identical_errors(self) -> None:
@@ -791,6 +874,14 @@ class CheckHygieneCLITests(unittest.TestCase):
             if idx == 12:
                 p.write_text("module\n-- upstream: candidate\ntheorem a : True := by sorry\n",
                              encoding="utf-8")
+            elif idx == 50:
+                p.write_text("module\n-- upstream: candidate\n-- justified\n"
+                             "set_option maxHeartbeats 400000 in\ntheorem b : True := trivial\n",
+                             encoding="utf-8")
+            elif idx == 100:
+                p.write_text("module\n-- upstream: candidate\n-- justified\n"
+                             "set_option maxRecDepth 2048 in\ntheorem c : True := trivial\n",
+                             encoding="utf-8")
             elif idx == 200:
                 p.write_text("module\n-- upstream: candidate\n/-! [bad](Missing.html) -/\n",
                              encoding="utf-8")
@@ -798,10 +889,12 @@ class CheckHygieneCLITests(unittest.TestCase):
                 p.write_text("module\n-- upstream: candidate\ntheorem ok : True := trivial\n",
                              encoding="utf-8")
             files.append(p)
-        seq = check_hygiene.check_paths(files, check_simp=True, root=self.root, jobs=1)
-        par = check_hygiene.check_paths(files, check_simp=True, root=self.root, jobs=2)
+        seq = check_hygiene.check_paths(files, check_simp=True, root=self.root,
+                                        heartbeat_caps={}, rec_depth_caps={}, jobs=1)
+        par = check_hygiene.check_paths(files, check_simp=True, root=self.root,
+                                        heartbeat_caps={}, rec_depth_caps={}, jobs=2)
         self.assertEqual(par, seq)
-        self.assertEqual(len(seq), 2)
+        self.assertEqual(len(seq), 4)
 
 
 class AgentsSizeTests(unittest.TestCase):

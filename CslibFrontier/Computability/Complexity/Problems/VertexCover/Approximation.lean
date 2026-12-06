@@ -112,7 +112,7 @@ theorem length_approxCover_le_two_mul_vertexCoverNum (G : Graph) :
 @[local fun_prop]
 private theorem computableInPolyTime_coverStep :
     ComputableInPolyTime (fun p : List ℕ × (ℕ × ℕ) => coverStep p.1 p.2)
-      (encPair (encList encNat) (encPair encNat encNat)) (encList encNat) := by
+      (encProd (encList encNat) (encProd encNat encNat)) (encList encNat) := by
   unfold coverStep
   fun_prop
 
@@ -123,7 +123,7 @@ private theorem length_encList_coverStep_le {G : Graph} (C : List ℕ) {e : ℕ 
       (encList encNat C).length + (4 * (encGraph G).length + 2) := by
   obtain ⟨-, h1, h2⟩ := mem_declaredEdges.1 he
   have hV : (encList encNat G.vertices).length ≤ (encGraph G).length := by
-    rw [encGraph_apply, length_encPair]
+    rw [encGraph_apply, length_encProd]
     dsimp; omega
   have h1 := (length_le_encList_of_mem encNat h1).trans hV
   have h2 := (length_le_encList_of_mem encNat h2).trans hV
@@ -142,8 +142,8 @@ theorem computableInPolyTime_approxCover :
   have hfold : approxCover = fun G => (declaredEdges G).foldl (fun C e => coverStep C e) [] :=
     funext fun _ => matchingCover_eq_foldl_coverStep _
   rw [hfold]
-  exact foldlWithInput_of_bounded_growth (encA := encPair encNat encNat)
-    (encL := encList (encPair encNat encNat)) (step := fun _ C e => coverStep C e)
+  exact foldlWithInput_of_bounded_growth (encA := encProd encNat encNat)
+    (encL := encList (encProd encNat encNat)) (step := fun _ C e => coverStep C e)
     (const []) ⟨computableInPolyTime_declaredEdges, by fun_prop, inferInstance, inferInstance⟩
     ⟨((PolyBounded.const 4).mul .self).add (.const 2),
       fun _ C _ he => length_encList_coverStep_le C he⟩

@@ -91,15 +91,15 @@ theorem residueWindowNumerator_mem (D : Decoder enc) {Y L B : α → ℕ}
     (hY : ComputableInPolyTime Y enc encNat)
     (hL : ComputableInPolyTime L enc encNat)
     (hB : ComputableInPolyTime B enc encUnary)
-    (hresidue : residue ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hresidue : residue ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun (w, k) => residueWindowNumerator (Y w) (L w) (B w)
       (fun p => residue (w, p)) k) ∈
-        CountingFunction (max a 5 + 1) (encPair enc encNat) encNat := by
-  have hw := ComputableInPolyTime.fst (encPair enc encNat) encNat
+        CountingFunction (max a 5 + 1) (encProd enc encNat) encNat := by
+  have hw := ComputableInPolyTime.fst (encProd enc encNat) encNat
   have hY' := hY.comp (ComputableInPolyTime.fst enc encNat)
   have hY'' := hY.comp hw.fst'
   have hL'' := hL.comp hw.fst'
-  have hr := preprocess (input := encPair (encPair enc encNat) encNat) hresidue
+  have hr := preprocess (input := encProd (encProd enc encNat) encNat) hresidue
     (g := fun x : (α × ℕ) × ℕ => (x.1.1, x.2)) (by fun_prop)
   have hc := primeWindowCoefficient_mem (Decoder.pair (Decoder.pair D Decoder.nat) Decoder.nat)
     hY'' hL'' (ComputableInPolyTime.snd _ _) hw.snd' hr
@@ -118,7 +118,7 @@ theorem residueWindowSign_mem (D : Decoder enc) {Y L B K : α → ℕ}
     (hL : ComputableInPolyTime L enc encNat)
     (hB : ComputableInPolyTime B enc encUnary)
     (hK : ComputableInPolyTime K enc encNat)
-    (hresidue : residue ∈ CountingFunction a (encPair enc encNat) encNat) :
+    (hresidue : residue ∈ CountingFunction a (encProd enc encNat) encNat) :
     (fun w => residueWindowSign (Y w) (L w) (B w) (K w)
       (fun p => residue (w, p))) ∈ CountingFunction (max a 5 + 3) enc encIntBin :=
   dyadicFirstFlagSign_mem D (residueWindowNumerator_mem D hY hL hB hresidue)

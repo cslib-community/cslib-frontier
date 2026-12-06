@@ -51,7 +51,7 @@ open Turing.MultiTapeTM
 /-- Encode the public key and the complete vector of encrypted key bits, with no plaintext
 secret component. -/
 def encCircularPublicKey : (List Bool × List (List Bool)) ↪ List Bool :=
-  encPair encBits (encList encBits)
+  encProd encBits (encList encBits)
 
 /-- Sample one key pair, then independently encrypt either every secret bit or equally many
 zero bits under that same public key. The result retains their full joint distribution. -/

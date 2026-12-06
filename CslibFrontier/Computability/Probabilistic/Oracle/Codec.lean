@@ -212,17 +212,37 @@ theorem run_wordOracle_toWord (oracle : Q → ProbComp R)
     OracleComp.evalWith_eq_interpret] using congrArg (PMF.map Prod.fst) hrun
 
 /-- `toWord` preserves cost budgets whenever each encoded word request costs at most the typed
-query's cost. -/
-theorem isCostBounded_toWord {cost : Q → ℕ} {wordCost : Op × List Bool → ℕ}
+query's cost. It charges the same sampling costs in both programs. -/
+theorem isCostBounded_toWord {coinCost : ℕ → ℕ} {cost : Q → ℕ} {wordCost : Op × List Bool → ℕ}
     (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
     (hcost : ∀ q, wordCost (c.encodeQuery q) ≤ cost q)
     {program : ProbOracleComp (fun _ : Q => R) α} {n : ℕ}
-    (h : OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) program n) :
-    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) wordCost)
+    (h : OracleComp.IsCostBounded (Sum.elim coinCost cost) program n) :
+    OracleComp.IsCostBounded (Sum.elim coinCost wordCost)
       (c.toWord replyCap decodeReply program) n := by
   refine ProbOracleComp.isCostBounded_simulate (fun q => ?_) h
   simp only [queryWord, OracleComp.isCostBounded_map_iff]
-  exact (ProbOracleComp.isCostBounded_query wordCost (c.encodeQuery q)).mono (hcost q)
+  exact (OracleComp.IsCostBounded.query (cost := Sum.elim coinCost wordCost)
+    (.inr (c.encodeQuery q))).mono (hcost q)
+
+/-- `toWord` preserves predicates on private samples and transports predicates on
+external queries along the request encoding. -/
+theorem queriesSatisfy_toWord {coin : ℕ → Prop} {p : Q → Prop} {pw : Op × List Bool → Prop}
+    (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R) (hp : ∀ q, p q → pw (c.encodeQuery q))
+    {program : ProbOracleComp (fun _ : Q => R) α}
+    (h : OracleComp.QueriesSatisfy (Sum.elim coin p) program) :
+    OracleComp.QueriesSatisfy (Sum.elim coin pw) (c.toWord replyCap decodeReply program) := by
+  classical
+  have htyped : OracleComp.IsCostBounded
+      (Sum.elim (fun k => if coin k then 0 else 1) (fun q => if p q then 0 else 1)) program 0 :=
+    OracleComp.IsCostBounded.of_le h fun q => by cases q <;> rfl
+  have hword := c.isCostBounded_toWord (wordCost := fun q => if pw q then 0 else 1)
+    replyCap decodeReply (fun q => by
+      by_cases hq : p q
+      · simp [hq, hp q hq]
+      · rw [ite_eq_right hq]
+        split <;> decide) htyped
+  exact hword.of_le fun q => by cases q <;> rfl
 
 /-- `toWord` preserves external query budgets (`IsQueryBounded`). -/
 theorem isQueryBounded_toWord (replyCap : Q → ℕ) (decodeReply : Q → List Bool → R)
@@ -248,10 +268,10 @@ theorem IsOraclePPTOn.queryWord {Op Q R α : Type} [DecidableEq Op] [Finite Op]
     {input : α ↪ List Bool} {opEncoding : Op ↪ List Bool} {replyEncoding : R ↪ List Bool}
     {replyCap : α → Q → ℕ} {decodeReply : Q → List Bool → R} {q : α → Q}
     (henc : ComputableInPolyTime (fun a => c.encodeQuery (q a))
-      input (encPair opEncoding encBits))
+      input (encProd opEncoding encBits))
     (hcap : ComputableInPolyTime (fun a => replyCap a (q a)) input encUnary)
     (hdec : ComputableInPolyTime (fun p : α × List Bool => decodeReply (q p.1) p.2)
-      (encPair input encBits) replyEncoding) :
+      (encProd input encBits) replyEncoding) :
     IsOraclePPTOn input replyEncoding
       (fun a => c.queryWord (replyCap a) decodeReply (q a)) := by
   exact (IsOraclePPTOn.query_take_with henc.fst' henc.snd' hcap).map_with
@@ -269,42 +289,42 @@ theorem IsOraclePPTOn.wordOracle_state
     {stateEncoding : State ↪ List Bool}
     {typed : Caller → Q → StateT State (WordOracleComp External) R}
     (hdecode : ComputableInPolyTime c.decodeQuery
-      (encPair opEncoding encBits) (encOption queryEncoding))
+      (encProd opEncoding encBits) (encSilentOption queryEncoding))
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
-      (encPair queryEncoding replyEncoding) encBits)
+      (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
-      (encPair input (encPair queryEncoding stateEncoding))
-      (encPair replyEncoding stateEncoding)
+      (encProd input (encProd queryEncoding stateEncoding))
+      (encProd replyEncoding stateEncoding)
       (fun p => typed p.1 p.2.1 p.2.2)) :
     IsOraclePPTOn (encHandlerCall input opEncoding stateEncoding)
-      (encPair encBits stateEncoding)
+      (encProd encBits stateEncoding)
       (fun ⟨caller, request, state⟩ => c.wordOracle (typed caller) request state) := by
   have : Finite External := htyped.finite_operations
   let EIn := encHandlerCall input opEncoding stateEncoding
-  let EOut := encPair encBits stateEncoding
+  let EOut := encProd encBits stateEncoding
   have hcaller : ComputableInPolyTime
       (fun x : Caller × (Op × List Bool) × State => x.1) EIn input := by
     dsimp only [EIn, encHandlerCall]; fun_prop
   have hreq : ComputableInPolyTime
-      (fun x : Caller × (Op × List Bool) × State => x.2.1) EIn (encPair opEncoding encBits) := by
+      (fun x : Caller × (Op × List Bool) × State => x.2.1) EIn (encProd opEncoding encBits) := by
     dsimp only [EIn, encHandlerCall]; fun_prop
   have hstate : ComputableInPolyTime
       (fun x : Caller × (Op × List Bool) × State => x.2.2) EIn stateEncoding := by
     dsimp only [EIn, encHandlerCall]; fun_prop
   have hopt : ComputableInPolyTime
       (fun x : Caller × (Op × List Bool) × State => c.decodeQuery x.2.1)
-      EIn (encOption queryEncoding) := hdecode.comp hreq
+      EIn (encSilentOption queryEncoding) := hdecode.comp hreq
   have hgetQ : ComputableInPolyTime
       (fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).getD defaultQuery)
       EIn queryEncoding := by fun_prop
-  have hcall : IsOraclePPTOn EIn (encPair replyEncoding stateEncoding)
+  have hcall : IsOraclePPTOn EIn (encProd replyEncoding stateEncoding)
       (fun x : Caller × (Op × List Bool) × State =>
         typed x.1 ((c.decodeQuery x.2.1).getD defaultQuery) x.2.2) :=
     htyped.preprocess (hcaller.prod (hgetQ.prod hstate))
   have hpost : ComputableInPolyTime
       (fun p : (Caller × (Op × List Bool) × State) × (R × State) =>
         (c.encodeReply ((c.decodeQuery p.1.2.1).getD defaultQuery) p.2.1, p.2.2))
-      (encPair EIn (encPair replyEncoding stateEncoding)) EOut := by
+      (encProd EIn (encProd replyEncoding stateEncoding)) EOut := by
     fun_prop
   refine (IsOraclePPTOn.cond
     (condition := fun x : Caller × (Op × List Bool) × State => (c.decodeQuery x.2.1).isSome)
@@ -342,24 +362,24 @@ theorem IsOraclePPTOn.run_wordOracle_open
     (hprogram : IsOraclePPTOn source output program)
     (hprepare : ComputableInPolyTime prepare input source)
     (hdecode : ComputableInPolyTime c.decodeQuery
-      (encPair opEncoding encBits) (encOption queryEncoding))
+      (encProd opEncoding encBits) (encSilentOption queryEncoding))
     (hencodeReply : ComputableInPolyTime (fun p : Q × R => c.encodeReply p.1 p.2)
-      (encPair queryEncoding replyEncoding) encBits)
+      (encProd queryEncoding replyEncoding) encBits)
     (htyped : IsOraclePPTOn
-      (encPair input (encPair queryEncoding stateEncoding))
-      (encPair replyEncoding stateEncoding)
+      (encProd input (encProd queryEncoding stateEncoding))
+      (encProd replyEncoding stateEncoding)
       (fun p => typed p.1 p.2.1 p.2.2))
     (hinitial : ComputableInPolyTime initial input stateEncoding)
     (invariant : Caller → State → Prop) (hinit : ∀ a, invariant a (initial a))
     (hresources : ComputableInPolyTime (fun pair => resources pair.1 pair.2)
-      (encPair input encBits) encUnary)
+      (encProd input encBits) encUnary)
     (hpreserve : ∀ a q state, invariant a state →
       ∀ result ∈ OracleComp.support (typed a q state),
         invariant a result.2 ∧
         (c.encodeReply q result.1).length ≤ resources a (c.encodeQuery q).2 ∧
         (stateEncoding result.2).length ≤
           (stateEncoding state).length + resources a (c.encodeQuery q).2) :
-    IsOraclePPTOn input (encPair output stateEncoding) (fun a =>
+    IsOraclePPTOn input (encProd output stateEncoding) (fun a =>
       (OracleComp.interpret
         (OracleComp.sumHandler
           (fun n => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin n)))

@@ -117,8 +117,8 @@ def LogSpaceTruthTableReducible (encA : α ↪ List Bool) (encB : β ↪ List Bo
     (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β) (d : α × List Bool → Bool),
     (ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encB ∧
-      ComputableInLogSpace d (encPair encA encBits) encBool) ∧
+      ComputableInLogSpace q (encProd encA encUnary) encB ∧
+      ComputableInLogSpace d (encProd encA encBits) encBool) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' B) r a) = true
 
 /-- `A` `k`-truth-table reduces to `B` in logarithmic space: a logspace truth-table reduction
@@ -127,8 +127,8 @@ def LogSpaceKTruthTableReducible (k : ℕ) (encA : α ↪ List Bool) (encB : β 
     (A : Set α) (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β) (d : α × List Bool → Bool),
     (ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encB ∧
-      ComputableInLogSpace d (encPair encA encBits) encBool ∧
+      ComputableInLogSpace q (encProd encA encUnary) encB ∧
+      ComputableInLogSpace d (encProd encA encBits) encBool ∧
       ∀ a, r a ≤ k) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' B) r a) = true
 
@@ -143,7 +143,7 @@ def LogSpaceBTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A 
 def LogSpaceDTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A : Set α)
     (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β),
-    (ComputableInLogSpace r encA encUnary ∧ ComputableInLogSpace q (encPair encA encUnary) encB) ∧
+    (ComputableInLogSpace r encA encUnary ∧ ComputableInLogSpace q (encProd encA encUnary) encB) ∧
     ∀ a, a ∈ A ↔ ∃ i < r a, q (a, i) ∈ B
 
 /-- `A` conjunctive-truth-table reduces to `B` in logarithmic space: a logspace query generator
@@ -151,7 +151,7 @@ def LogSpaceDTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A 
 def LogSpaceCTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A : Set α)
     (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β),
-    (ComputableInLogSpace r encA encUnary ∧ ComputableInLogSpace q (encPair encA encUnary) encB) ∧
+    (ComputableInLogSpace r encA encUnary ∧ ComputableInLogSpace q (encProd encA encUnary) encB) ∧
     ∀ a, a ∈ A ↔ ∀ i < r a, q (a, i) ∈ B
 
 /-- `A` positive-truth-table reduces to `B` in logarithmic space: a logspace truth-table reduction
@@ -160,8 +160,8 @@ def LogSpacePTTReducible (encA : α ↪ List Bool) (encB : β ↪ List Bool) (A 
     (B : Set β) : Prop :=
   ∃ (r : α → ℕ) (q : α × ℕ → β) (d : α × List Bool → Bool),
     (ComputableInLogSpace r encA encUnary ∧
-      ComputableInLogSpace q (encPair encA encUnary) encB ∧
-      ComputableInLogSpace d (encPair encA encBits) encBool ∧
+      ComputableInLogSpace q (encProd encA encUnary) encB ∧
+      ComputableInLogSpace d (encProd encA encBits) encBool ∧
       ∀ a u v, List.Forall₂ (· ≤ ·) u v → d (a, u) ≤ d (a, v)) ∧
     ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' B) r a) = true
 
@@ -414,8 +414,8 @@ theorem logSpaceDTTReducible_iff_logSpaceCTTReducible_compl :
 queries of a language in `L` and combining the answers in logspace keeps the language in `L`. -/
 theorem kTruthTable_mem_L {k : ℕ} {r : α → ℕ} {q : α × ℕ → β} {d : α × List Bool → Bool}
     (hr : ComputableInLogSpace r encA encUnary)
-    (hq : ComputableInLogSpace q (encPair encA encUnary) encB)
-    (hd : ComputableInLogSpace d (encPair encA encBits) encBool)
+    (hq : ComputableInLogSpace q (encProd encA encUnary) encB)
+    (hd : ComputableInLogSpace d (encProd encA encBits) encBool)
     (hrk : ∀ a, r a ≤ k)
     (hA : ∀ a, a ∈ A ↔ d (a, truthTableAnswers (q ⁻¹' B) r a) = true)
     (hB : B ∈ L encB) : A ∈ L encA := by
@@ -464,12 +464,12 @@ theorem LogSpaceKTruthTableReducible.trans {k₁ k₂ : ℕ}
     d₁ (p.1, (List.range (r₁ p.1)).map fun i => innerAns (p, i))
   have hr : ComputableInLogSpace r encA encUnary := by
     logspace [r]
-  have hq : ComputableInLogSpace q (encPair encA encUnary) encC := by
+  have hq : ComputableInLogSpace q (encProd encA encUnary) encC := by
     logspace [q]
   have h_innerAns : ComputableInLogSpace innerAns
-      (encPair (encPair encA encBits) encUnary) encBool := by
+      (encProd (encProd encA encBits) encUnary) encBool := by
     logspace [innerAns]
-  have hd : ComputableInLogSpace d (encPair encA encBits) encBool := by
+  have hd : ComputableInLogSpace d (encProd encA encBits) encBool := by
     logspace [d]
   -- Block `i` of the composite queries lists the inner queries of `q₁ (a, i)`.
   have hQ : ∀ a, ∀ i < r₁ a, ∀ j < r₂ (q₁ (a, i)), q (a, i * k₂ + j) = q₂ (q₁ (a, i), j) := by

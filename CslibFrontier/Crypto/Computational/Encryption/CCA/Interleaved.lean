@@ -28,6 +28,7 @@ import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Computational.Encryption.DecryptionBound
 import CslibFrontier.Crypto.Game.Hybrid
+import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Languages.Probabilistic.Iteration.Chain
@@ -63,14 +64,14 @@ queries and decryption queries in arbitrary order:
   - **Encryption / challenge query** (`.challenge m₀ m₁`): if `valid n pk m₀ m₁` holds, the
     challenger encrypts `if bit then m₁ else m₀` (`ct ← encrypt n pk (if bit then m₁ else m₀)`),
     prepends `ct` to the forbidden set `S`, and returns `Sum.inl (some ct)` (encoded as
-    `encOption encBits (some ct) = true :: ct`); otherwise it returns `Sum.inl none` (`[]`) with `S`
-    unchanged.
+    `encSilentOption encBits (some ct) = true :: ct`); otherwise it returns `Sum.inl none` (`[]`)
+    with `S` unchanged.
   - **Decryption query** (`.decrypt c`): if `c ∈ S` (where `S` is the list of challenge ciphertexts
     produced *so far*), the challenger rejects with `Sum.inr none` (`[]`); otherwise it returns
-    `Sum.inr (decrypt n sk c)` (encoded as `encOption encOut (decrypt n sk c)`) with `S` unchanged.
-    Crucially, a ciphertext `c` queried to `.decrypt c` *before* `c` happens to be produced by a
-    later `.challenge` query is decrypted normally, whereas any `.decrypt c` query *after* `c` was
-    returned by `.challenge` is rejected.
+    `Sum.inr (decrypt n sk c)` (encoded as `encSilentOption encOut (decrypt n sk c)`) with `S`
+    unchanged. Crucially, a ciphertext `c` queried to `.decrypt c` *before* `c` happens to be
+    produced by a later `.challenge` query is decrypted normally, whereas any `.decrypt c` query
+    *after* `c` was returned by `.challenge` is rejected.
 * After `adversary.numRounds n` adaptive rounds, the adversary runs a final guessing stage `finish`
   (with access to the decryption oracle rejecting `S`) and outputs a bit `Bool`.
 
@@ -219,13 +220,13 @@ on `.decrypt _`. -/
     (CCAQuery.decrypt c : CCAQuery Plaintext (List Bool)).decryptCiphertext = c := rfl
 
 /-- Injective bit-string encoding of `CCAQuery Msg (List Bool)` via `CCAQuery.toOptionPair` and
-`encPair (encOption (encPair encMsg encMsg)) encBits`. -/
+`encProd (encSilentOption (encProd encMsg encMsg)) encBits`. -/
 @[expose] def encCCAQuery {Msg : Type} (encMsg : Msg ↪ List Bool) :
     CCAQuery Msg (List Bool) ↪ List Bool where
-  toFun q := encPair (encOption (encPair encMsg encMsg)) encBits q.toOptionPair
+  toFun q := encProd (encSilentOption (encProd encMsg encMsg)) encBits q.toOptionPair
   inj' := by
     intro q₁ q₂ h
-    have hinj := (encPair (encOption (encPair encMsg encMsg)) encBits).inj' h
+    have hinj := (encProd (encSilentOption (encProd encMsg encMsg)) encBits).inj' h
     cases q₁ <;> cases q₂ <;>
       simp only [CCAQuery.toOptionPair, Prod.mk.injEq, Option.some.injEq, reduceCtorEq] at hinj
     · obtain ⟨⟨rfl, rfl⟩, _⟩ := hinj
@@ -238,14 +239,15 @@ on `.decrypt _`. -/
 @[simp] theorem encCCAQuery_apply {Msg : Type} (encMsg : Msg ↪ List Bool)
     (q : CCAQuery Msg (List Bool)) :
     encCCAQuery encMsg q =
-      encPair (encOption (encPair encMsg encMsg)) encBits q.toOptionPair := rfl
+      encProd (encSilentOption (encProd encMsg encMsg)) encBits q.toOptionPair := rfl
 
 /-- Encode the payload of a `CCAResponse Out (List Bool)` as an optional bit word
-(`encOption encBits` on encryption responses and `encOption encOut` on decryption responses). -/
+(`encSilentOption encBits` on encryption responses and `encSilentOption encOut` on decryption
+responses). -/
 @[expose] def encodeCCAResponseWord {Out : Type} (encOut : Out ↪ List Bool) :
     CCAResponse Out (List Bool) → List Bool
-  | Sum.inl ctOpt => encOption encBits ctOpt
-  | Sum.inr outOpt => encOption encOut outOpt
+  | Sum.inl ctOpt => encSilentOption encBits ctOpt
+  | Sum.inr outOpt => encSilentOption encOut outOpt
 
 @[simp] theorem encodeCCAResponseWord_inl_some {Out : Type} (encOut : Out ↪ List Bool)
     (ct : List Bool) :
@@ -256,13 +258,13 @@ on `.decrypt _`. -/
 
 @[simp] theorem encodeCCAResponseWord_inr {Out : Type} (encOut : Out ↪ List Bool)
     (outOpt : Option Out) :
-    encodeCCAResponseWord encOut (Sum.inr outOpt) = encOption encOut outOpt := rfl
+    encodeCCAResponseWord encOut (Sum.inr outOpt) = encSilentOption encOut outOpt := rfl
 
 /-- `CCAQuery.toOptionPair` is computable in plain polynomial time. -/
 @[fun_prop]
 theorem computableInPolyTime_toOptionPair {Msg : Type} (encMsg : Msg ↪ List Bool) :
     ComputableInPolyTime (CCAQuery.toOptionPair (Msg := Msg))
-      (encCCAQuery encMsg) (encPair (encOption (encPair encMsg encMsg)) encBits) :=
+      (encCCAQuery encMsg) (encProd (encSilentOption (encProd encMsg encMsg)) encBits) :=
   .of_eq fun _ => rfl
 
 /-- Constructing `.challenge m₀ m₁` from `(m₀, m₁)` is computable in plain polynomial time. -/
@@ -270,8 +272,8 @@ theorem computableInPolyTime_toOptionPair {Msg : Type} (encMsg : Msg ↪ List Bo
 theorem computableInPolyTime_ccaQuery_challenge {Msg : Type} (encMsg : Msg ↪ List Bool) :
     ComputableInPolyTime
       (fun p : Msg × Msg => (CCAQuery.challenge p.1 p.2 : CCAQuery Msg (List Bool)))
-      (encPair encMsg encMsg) (encCCAQuery encMsg) :=
-  ((ComputableInPolyTime.optionSome (encPair encMsg encMsg)).prod
+      (encProd encMsg encMsg) (encCCAQuery encMsg) :=
+  ((ComputableInPolyTime.optionSome (encProd encMsg encMsg)).prod
     (ComputableInPolyTime.const ([] : List Bool))).of_enc_eq fun _ => rfl
 
 /-- Constructing `.decrypt c` from `c : List Bool` is computable in plain polynomial time. -/
@@ -297,7 +299,7 @@ theorem computableInPolyTime_challengePair {Msg : Type} [Inhabited Msg]
     (encMsg : Msg ↪ List Bool) :
     ComputableInPolyTime
       (CCAQuery.challengePair (Plaintext := Msg) (Ciphertext := List Bool))
-      (encCCAQuery encMsg) (encPair encMsg encMsg) :=
+      (encCCAQuery encMsg) (encProd encMsg encMsg) :=
   (((computableInPolyTime_toOptionPair encMsg).fst').optionGetDWithInput
     (ComputableInPolyTime.const (default, default))).of_enc_eq fun q => by cases q <;> rfl
 
@@ -451,19 +453,19 @@ structure InterleavedCCA2AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List B
   numRounds : ComputableInPolyTime adversary.numRounds encUnary encUnary
   /-- Each adaptive round `step` is uniformly strict oracle PPT. -/
   step : IsOraclePPTOn
-    (encPair encUnary (encPair encBits (encPair encBits encBits)))
-    (encPair (encCCAQuery encMsg) encBits)
+    (encProd encUnary (encProd encBits (encProd encBits encBits)))
+    (encProd (encCCAQuery encMsg) encBits)
     (fun ⟨n, pk, state, lastReply⟩ => adversary.step n pk state lastReply)
   /-- The final guessing stage `finish` is uniformly strict oracle PPT. -/
   finish : IsOraclePPTOn
-    (encPair encUnary (encPair encBits (encPair encBits encBits)))
+    (encProd encUnary (encProd encBits (encProd encBits encBits)))
     encBool
     (fun ⟨n, pk, state, lastReply⟩ => adversary.finish n pk state lastReply)
   /-- Uniform polynomial bound on the encoded `(query, nextState)` output of `step` across rounds in
   terms of `(n, pk.length)`. -/
   step_length_le : ∃ cs ds : ℕ, ∀ n pk state lastReply out,
     out ∈ OracleComp.support (adversary.step n pk state lastReply) →
-    (encPair (encCCAQuery encMsg) encBits out).length ≤ cs * (n + pk.length + 2) ^ ds
+    (encProd (encCCAQuery encMsg) encBits out).length ≤ cs * (n + pk.length + 2) ^ ds
 
 /-- Native uniform strict oracle PPT admissibility for a bit interleaved CCA adversary. -/
 abbrev InterleavedCCA2Adversary.IsPPT (adversary : InterleavedCCA2Adversary) : Prop :=
@@ -501,7 +503,7 @@ abbrev InterleavedLoopState.forbidden (st : InterleavedLoopState) : List (List B
 
 /-- Standard bit-string encoding of `InterleavedLoopState`. -/
 @[expose] def encInterleavedLoopState : InterleavedLoopState ↪ List Bool :=
-  encPair encBits (encPair encBits (encList encBits))
+  encProd encBits (encProd encBits (encList encBits))
 
 /-- Initial loop state `([], [], [])` before round `0`. -/
 @[expose] def initInterleavedLoopState : InterleavedLoopState := ([], [], [])
@@ -642,8 +644,8 @@ theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
     dsimp only [CCA2AdversaryOf.toInterleaved]
     fun_prop
   step_length_le := by
-    have hstepOn : IsOraclePPTOn (encPair encUnary encBits)
-        (encPair (encCCAQuery encMsg) encBits)
+    have hstepOn : IsOraclePPTOn (encProd encUnary encBits)
+        (encProd (encCCAQuery encMsg) encBits)
         (fun p : ℕ × List Bool => do
           let choice ← adversary.choose p.1 p.2
           return (CCAQuery.challenge choice.1.1 choice.1.2, choice.2)) := by
@@ -654,7 +656,7 @@ theorem isPPT_toInterleaved {Msg : Type} {encMsg : Msg ↪ List Bool}
     obtain ⟨State, oracle, s, s', hmem⟩ :=
       (ProbOracleComp.mem_support_iff_exists (hne := fun _ => ⟨[]⟩)).mp hout
     rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-    have hsize : (encPair encUnary encBits (n, pk)).length + 1 ≤ 2 * (n + pk.length + 2) := by
+    have hsize : (encProd encUnary encBits (n, pk)).length + 1 ≤ 2 * (n + pk.length + 2) := by
       enc_len
     have hpoly := Nat.mul_le_mul_left cs (Nat.pow_le_pow_left hsize ds)
     rw [Nat.mul_pow, ← Nat.mul_assoc] at hpoly
@@ -717,12 +719,12 @@ theorem INDCCA2InterleavedOn.indcca2MultiOn {Msg Out : Type} [Inhabited Msg]
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (h : INDCCA2InterleavedOn valid encMsg encOut keyGen encrypt decrypt) :
     INDCCA2MultiOn valid encMsg encOut keyGen encrypt decrypt :=
   h.indcca2On.indcca2MultiOn hvalid hkeyGen hencrypt hdecrypt
@@ -750,7 +752,7 @@ private enc_structure encInterleavedSingleState : InterleavedSingleState where
 
 private example (s : InterleavedSingleState) :
     encInterleavedSingleState s =
-      encPair encBool (encPair encBits (encPair encUnary (encPair encBits (encList encBits))))
+      encProd encBool (encProd encBits (encProd encUnary (encProd encBits (encList encBits))))
         (s.active, s.pk, s.remRounds, s.state, s.forbidden) := rfl
 
 /-- Total polynomial-time decoder for `encInterleavedSingleState`. -/
@@ -946,9 +948,9 @@ private theorem isOraclePPTOn_filterInterleaved {α β : Type}
     {prog : α × InterleavedLoopState → WordOracleComp Unit β}
     (hn : ComputableInPolyTime nOf Eα encUnary)
     (hdecBound : ComputableInPolyTime (fun p : ℕ × List Bool => decBound p.1 p.2)
-      (encPair encUnary encBits) encUnary)
-    (hprog : IsOraclePPTOn (encPair Eα encInterleavedLoopState) EOut prog) :
-    IsOraclePPTOn (Operation := Unit) (encPair Eα encInterleavedLoopState) EOut
+      (encProd encUnary encBits) encUnary)
+    (hprog : IsOraclePPTOn (encProd Eα encInterleavedLoopState) EOut prog) :
+    IsOraclePPTOn (Operation := Unit) (encProd Eα encInterleavedLoopState) EOut
       (fun a =>
         Prod.fst <$> (OracleComp.interpret
           (OracleComp.sumHandler
@@ -956,7 +958,7 @@ private theorem isOraclePPTOn_filterInterleaved {α β : Type}
             (multiPhase2FilterHandler (decBound (nOf a.1)) a.2.2.2))
           (prog a)).run ()) :=
   (isOraclePPTOn_run_multiPhase2FilterHandler
-    (ECaller := encPair Eα encInterleavedLoopState) (EOut := EOut)
+    (ECaller := encProd Eα encInterleavedLoopState) (EOut := EOut)
     (cap := fun a req => decBound (nOf a.1) req) (cts := fun a => a.2.2.2)
     (by fun_prop) (by dsimp only [encInterleavedLoopState]; fun_prop) hprog).map
     (ComputableInPolyTime.fst _ _)
@@ -990,10 +992,10 @@ private theorem isOraclePPTOn_interleavedInnerRound {Msg : Type} [Inhabited Msg]
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime (fun ⟨n, req⟩ => decBound n req)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (roundBit : Bool) :
     IsOraclePPTOn (Operation := Unit)
-      (encPair (encPair encUnary encBits) encInterleavedLoopState)
+      (encProd (encProd encUnary encBits) encInterleavedLoopState)
       encInterleavedLoopState
       (fun p : (ℕ × List Bool) × InterleavedLoopState =>
         interleavedInnerRound valid encrypt decBound adversary roundBit p.1.1 p.1.2 p.2) := by
@@ -1015,10 +1017,10 @@ private theorem isOraclePPTOn_interleavedOpenRoundStep {Msg : Type} [Inhabited M
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime (fun ⟨n, req⟩ => decBound n req)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (roundBit : Bool) :
     IsOraclePPTOn (Operation := Unit)
-      (encPair (encPair encUnary encBits) encInterleavedLoopState)
+      (encProd (encProd encUnary encBits) encInterleavedLoopState)
       encInterleavedLoopState
       (fun p : (ℕ × List Bool) × InterleavedLoopState =>
         interleavedOpenRoundStep valid encrypt decBound adversary roundBit p.1.1 p.1.2 p.2) :=
@@ -1028,7 +1030,7 @@ private theorem isOraclePPTOn_interleavedOpenRoundStep {Msg : Type} [Inhabited M
 /-- Input encoding for the round-iteration tuple `(count, (n, pk), initSt)`. -/
 private abbrev EInterleavedLoop :
     (ℕ × (ℕ × List Bool) × InterleavedLoopState) ↪ List Bool :=
-  encPair encUnary (encPair (encPair encUnary encBits) encInterleavedLoopState)
+  encProd encUnary (encProd (encProd encUnary encBits) encInterleavedLoopState)
 
 /-- Per-round state-length growth bound for `interleavedOpenRoundStep`. -/
 private def interleavedLoopGrowth (cs ds ce de cd dd : ℕ)
@@ -1059,7 +1061,7 @@ private theorem length_interleavedOpenRoundStep_le_aux {Msg : Type} [Inhabited M
     {roundBit : Bool} {n : ℕ} {pk : List Bool} {st : InterleavedLoopState}
     {B ctMax decMax : ℕ}
     (hlenStep : ∀ out ∈ OracleComp.support (adversary.step n pk st.1 st.2.1),
-      (encPair (encCCAQuery encMsg) encBits out).length ≤ B)
+      (encProd (encCCAQuery encMsg) encBits out).length ≤ B)
     (hlenEnc : ∀ m : Msg, (encMsg m).length ≤ B →
       ∀ ct ∈ (ProbComp.eval (encrypt n pk m)).support, ct.length ≤ ctMax)
     (hlenDec : ∀ c : List Bool, c.length ≤ B → decBound n c ≤ decMax) :
@@ -1082,7 +1084,7 @@ private theorem length_interleavedOpenRoundStep_le_aux {Msg : Type} [Inhabited M
   | challenge m₀ m₁ =>
     simp only [CCAQuery.isChallenge, ↓reduceIte, CCAQuery.challengePair] at hbranch
     have hmLen : (encMsg (if roundBit then m₁ else m₀)).length ≤ B := by
-      simp only [encCCAQuery_apply, CCAQuery.toOptionPair, length_encPair, encOption,
+      simp only [encCCAQuery_apply, CCAQuery.toOptionPair, length_encProd, encSilentOption,
         Function.Embedding.coeFn_mk, Option.elim, List.length_cons, encBits_apply,
         List.length_nil] at hqLen
       cases roundBit <;> simp only [↓reduceIte, Bool.false_eq_true] <;> omega
@@ -1099,8 +1101,8 @@ private theorem length_interleavedOpenRoundStep_le_aux {Msg : Type} [Inhabited M
       CCAQuery.decryptCiphertext] at hbranch
     supp_cases hbranch with ⟨_, ⟨rawReply, -, rfl⟩, rfl⟩
     have hcLen : c.length ≤ B := by
-      enc_len [encCCAQuery_apply, CCAQuery.toOptionPair, encOption, Function.Embedding.coeFn_mk,
-        Option.elim] at hqLen
+      enc_len [encCCAQuery_apply, CCAQuery.toOptionPair, encSilentOption,
+        Function.Embedding.coeFn_mk, Option.elim] at hqLen
     have := (List.length_take_le (decBound n c) rawReply).trans (hlenDec c hcLen)
     enc_len [encInterleavedLoopState, InterleavedLoopState.forbidden]
 
@@ -1115,25 +1117,25 @@ private theorem length_interleavedOpenRoundStep_le {Msg : Type} [Inhabited Msg]
     (roundBit : Bool) {cs ds ce de cd dd : ℕ}
     (q : ℕ × (ℕ × List Bool) × InterleavedLoopState) (st : InterleavedLoopState)
     (hlenStep : ∀ out ∈ OracleComp.support (adversary.step q.2.1.1 q.2.1.2 st.1 st.2.1),
-      (encPair (encCCAQuery encMsg) encBits out).length ≤
+      (encProd (encCCAQuery encMsg) encBits out).length ≤
         cs * (q.2.1.1 + q.2.1.2.length + 2) ^ ds)
     (hlenEnc : ∀ (a : ℕ × List Bool × Msg) (result : List Bool),
       result ∈ (ProbComp.eval (encrypt a.1 a.2.1 a.2.2)).support →
       (encBits result).length ≤
-        ce * ((encPair encUnary (encPair encBits encMsg) a).length + 1) ^ de)
+        ce * ((encProd encUnary (encProd encBits encMsg) a).length + 1) ^ de)
     (hlenDec : ∀ a : ℕ × List Bool,
       (encUnary (decBound a.1 a.2)).length ≤
-        cd * ((encPair encUnary encBits a).length + 1) ^ dd) :
+        cd * ((encProd encUnary encBits a).length + 1) ^ dd) :
     ∀ next ∈ OracleComp.support
         (interleavedOpenRoundStep valid encrypt decBound adversary roundBit q.2.1.1 q.2.1.2 st),
       (encInterleavedLoopState next).length ≤
         (encInterleavedLoopState st).length + interleavedLoopGrowth cs ds ce de cd dd q := by
   refine length_interleavedOpenRoundStep_le_aux hlenStep (fun m hm ct hct => ?_) (fun c hc => ?_)
   · have he := hlenEnc (q.2.1.1, q.2.1.2, m) ct hct
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at he
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at he
     exact he.trans (Nat.mul_le_mul_left ce (Nat.pow_le_pow_left (by omega) de))
   · have hd := hlenDec (q.2.1.1, c)
-    simp only [length_encPair, encUnary_apply, List.length_replicate, encBits_apply] at hd
+    simp only [length_encProd, encUnary_apply, List.length_replicate, encBits_apply] at hd
     exact hd.trans (Nat.mul_le_mul_left cd (Nat.pow_le_pow_left (by omega) dd))
 
 /-- Iterating `interleavedOpenRoundStep` `q.1` times from `q.2.2` is uniformly strict oracle PPT in
@@ -1150,10 +1152,10 @@ private theorem isOraclePPTOn_iterate_interleavedOpenRoundStep {Msg : Type} [Inh
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime (fun ⟨n, req⟩ => decBound n req)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (roundBit : Bool) :
     IsOraclePPTOn (Operation := Unit)
-      (encPair encUnary (encPair (encPair encUnary encBits) encInterleavedLoopState))
+      (encProd encUnary (encProd (encProd encUnary encBits) encInterleavedLoopState))
       encInterleavedLoopState
       (fun q : ℕ × (ℕ × List Bool) × InterleavedLoopState =>
         OracleComp.iterate q.1
@@ -1189,17 +1191,17 @@ private theorem isOraclePPTOn_interleavedToSingleAt_choose {Msg : Type} [Inhabit
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime (fun ⟨n, req⟩ => decBound n req)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) :
     IsOraclePPTOn (Operation := Unit)
-      (encPair (encPair encUnary encBits) encUnary)
+      (encProd (encProd encUnary encBits) encUnary)
       (encChoiceOut encMsg)
       (fun caller : (ℕ × List Bool) × ℕ =>
         (interleavedToSingleAt valid encrypt decBound adversary caller.2).choose
           caller.1.1 caller.1.2) := by
   have := hA.numRounds
-  let ECaller := encPair (encPair encUnary encBits) encUnary
-  let E2 := encPair ECaller encInterleavedLoopState
+  let ECaller := encProd (encProd encUnary encBits) encUnary
+  let E2 := encProd ECaller encInterleavedLoopState
   have hiter : IsOraclePPTOn (Operation := Unit) ECaller encInterleavedLoopState
       (fun caller : (ℕ × List Bool) × ℕ =>
         OracleComp.iterate caller.2
@@ -1209,7 +1211,7 @@ private theorem isOraclePPTOn_interleavedToSingleAt_choose {Msg : Type} [Inhabit
       (prepare := fun c : (ℕ × List Bool) × ℕ => (c.2, c.1, initInterleavedLoopState))
       (by dsimp only [ECaller]; fun_prop)
   have hstepFiltered : IsOraclePPTOn (Operation := Unit) E2
-      (encPair (encCCAQuery encMsg) encBits)
+      (encProd (encCCAQuery encMsg) encBits)
       (fun p : ((ℕ × List Bool) × ℕ) × InterleavedLoopState =>
         Prod.fst <$> (OracleComp.interpret
           (OracleComp.sumHandler
@@ -1243,7 +1245,7 @@ private theorem isOraclePPTOn_interleavedToSingleAt_guess {Msg : Type} [Inhabite
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime (fun ⟨n, req⟩ => decBound n req)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (split : ℕ) :
     IsOraclePPTOn (Operation := Unit)
       encGuessInput encBool
@@ -1267,7 +1269,7 @@ private theorem isOraclePPTOn_interleavedToSingleAt_guess {Msg : Type} [Inhabite
             p.2.2 :: (interleavedSingleStateDecoder.decode p.2.1).forbidden)))
       (by dsimp only [encInterleavedLoopState]; fun_prop)
   have hfinishFiltered : IsOraclePPTOn (Operation := Unit)
-      (encPair encGuessInput encInterleavedLoopState) encBool
+      (encProd encGuessInput encInterleavedLoopState) encBool
       (fun q : (ℕ × List Bool × List Bool) × InterleavedLoopState =>
         Prod.fst <$> (OracleComp.interpret
           (OracleComp.sumHandler
@@ -1299,11 +1301,11 @@ theorem isPPT_interleavedToSingleAt {Msg : Type} [Inhabited Msg]
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime (fun ⟨n, req⟩ => decBound n req)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hA : adversary.IsPPT encMsg) (split : ℕ) :
     (interleavedToSingleAt valid encrypt decBound adversary split).IsPPT encMsg where
   choose := ((isOraclePPTOn_interleavedToSingleAt_choose hvalid hencrypt hdecBound hA).preprocess
-    (input := encPair encUnary encBits) (prepare := fun x => (x, split)) (by fun_prop)).isOraclePPT
+    (input := encProd encUnary encBits) (prepare := fun x => (x, split)) (by fun_prop)).isOraclePPT
   guess :=
     isOraclePPTOn_interleavedToSingleAt_guess valid encrypt hvalid hencrypt hdecBound hA split
 
@@ -1320,12 +1322,12 @@ theorem isPPT_interleavedToSingle {Msg : Type} [Inhabited Msg]
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecBound : ComputableInPolyTime (fun ⟨n, req⟩ => decBound n req)
-      (encPair encUnary encBits) encUnary)
+      (encProd encUnary encBits) encUnary)
     (hQ : ComputableInPolyTime Q encUnary encUnary)
     (hA : adversary.IsPPT encMsg) :
     (interleavedToSingle valid encrypt decBound Q adversary).IsPPT encMsg where
   choose := by
-    have hsample : IsOraclePPTOn (Operation := Unit) (encPair encUnary encBits) encUnary
+    have hsample : IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) encUnary
         (fun caller : ℕ × List Bool =>
           ProbOracleComp.sample (ProbComp.sampleDyadicIndex (Q caller.1))) :=
       (isPPTOn_sampleDyadicIndex (hQ.comp (by fun_prop))).isOraclePPTOn (Operation := Unit)
@@ -1343,7 +1345,7 @@ private theorem eval_interpret_interleavedInnerRound {Msg Out : Type} [Inhabited
     (decBound : ℕ → List Bool → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (roundBit : Bool) (n : ℕ) (pk sk : List Bool) (st : InterleavedLoopState)
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound n req) :
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound n req) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2MultiPhase2Oracle encOut decrypt n sk st.2.2))
@@ -1366,7 +1368,7 @@ private theorem eval_interpret_interleavedInnerRound {Msg Out : Type} [Inhabited
     simp only [CCAQuery.isChallenge, Bool.false_eq_true, ↓reduceIte, CCAQuery.decryptCiphertext,
       cca2MultiPhase2Oracle, interleavedCcaWordOracle, interleavedCcaOracle, runWith_norm, pmf_norm]
     by_cases hmem : c ∈ st.2.2
-    · simp [hmem, ProbComp.eval_pure, encOption]
+    · simp [hmem, ProbComp.eval_pure, encSilentOption]
     · simp [hmem, ProbComp.eval_pure, List.take_of_length_le (hdecBound c)]
 
 /-- Interpreting `interleavedOpenRoundStep` against `cca2Phase1Oracle` has the same distribution as
@@ -1379,7 +1381,7 @@ private theorem eval_interpret_interleavedOpenRoundStep_phase1 {Msg Out : Type} 
     (decBound : ℕ → List Bool → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (roundBit : Bool) (n : ℕ) (pk sk : List Bool) (st : InterleavedLoopState)
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound n req) :
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound n req) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2Phase1Oracle encOut decrypt n sk))
@@ -1403,7 +1405,7 @@ private theorem eval_interpret_interleavedOpenRoundStep_phase2 {Msg Out : Type} 
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (roundBit : Bool) (n : ℕ) (pk sk ct : List Bool) (st : InterleavedLoopState)
     (hct : ct ∈ st.2.2)
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound n req) :
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound n req) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2Phase2Oracle encOut decrypt n sk ct))
@@ -1456,7 +1458,7 @@ private theorem eval_interpret_iterate_interleavedOpenRoundStep_phase1 {Msg Out 
     (decBound : ℕ → List Bool → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (roundBit : Bool) (n : ℕ) (pk sk : List Bool) (k : ℕ) (st : InterleavedLoopState)
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound n req) :
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound n req) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2Phase1Oracle encOut decrypt n sk))
@@ -1484,7 +1486,7 @@ private theorem eval_interpret_iterate_interleavedOpenRoundStep_phase2 {Msg Out 
     (adversary : InterleavedCCA2AdversaryOf Msg)
     (roundBit : Bool) (n : ℕ) (pk sk ct : List Bool) (k : ℕ) (st : InterleavedLoopState)
     (hct : ct ∈ st.2.2)
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound n req) :
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound n req) :
     ProbComp.eval ((OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
         (cca2Phase2Oracle encOut decrypt n sk ct))
@@ -1552,7 +1554,7 @@ private theorem eval_interleavedToSingleAt_guess_active {Msg Out : Type} [Inhabi
     (decBound : ℕ → List Bool → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg) (split n remRounds : ℕ)
     (pk sk state' ct : List Bool) (S : List (List Bool))
-    (hdecBound : ∀ req, (encOption encOut (decrypt n sk req)).length ≤ decBound n req) :
+    (hdecBound : ∀ req, (encSilentOption encOut (decrypt n sk req)).length ≤ decBound n req) :
     ProbComp.eval (do
       let guessOut ← (OracleComp.interpret
         (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -1617,7 +1619,7 @@ private theorem eval_cca2GameOn_interleavedToSingleAt_of_lt {Msg Out : Type} [In
     (adversary : InterleavedCCA2AdversaryOf Msg) (split : ℕ) (bit : Bool) (n : ℕ)
     (hlt : split < adversary.numRounds n)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
     ProbComp.eval
       (cca2GameOn valid encOut keyGen encrypt decrypt
         (interleavedToSingleAt valid encrypt decBound adversary split) bit n) =
@@ -1767,59 +1769,45 @@ theorem interleavedHybridGameOn_step_gap {Msg Out : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg) (split n : ℕ)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req) :
     Pr[interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary split n] -
         Pr[interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary (split + 1) n] =
       Pr[cca2GameOn valid encOut keyGen encrypt decrypt
           (interleavedToSingleAt valid encrypt decBound adversary split) false n] -
         Pr[cca2GameOn valid encOut keyGen encrypt decrypt
           (interleavedToSingleAt valid encrypt decBound adversary split) true n] := by
-  have hadd :
-      ProbComp.eval
-        (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary split n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (interleavedToSingleAt valid encrypt decBound adversary split) true n) true =
-      ProbComp.eval
-        (interleavedHybridGameOn valid encOut keyGen encrypt decrypt adversary (split + 1) n) true +
-      ProbComp.eval
-        (cca2GameOn valid encOut keyGen encrypt decrypt
-          (interleavedToSingleAt valid encrypt decBound adversary split) false n) true := by
-    by_cases hlt : split < adversary.numRounds n
-    · have hH0 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
-        adversary split false n hlt
-      have hH1 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
-        adversary split true n hlt
-      simp only [Bool.false_eq_true, ↓reduceIte] at hH0 hH1
-      rw [hH0, hH1,
-        eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
-          adversary split true n hlt hdecBound,
-        eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
-          adversary split false n hlt hdecBound]
-      refine PMF.bind_apply_add_eq_on_support fun keys _ =>
-        PMF.bind_apply_add_eq_on_support fun stMid _ =>
-        PMF.bind_apply_add_eq_on_support fun stepOut _ => ?_
-      by_cases hcond :
-          (stepOut.1.1.isChallenge &&
-            valid n keys.1 stepOut.1.1.challengePair.1 stepOut.1.1.challengePair.2) = true
-      · simp only [hcond, ↓reduceIte, add_comm]
-      · simp only [Bool.not_eq_true] at hcond
-        rw [hcond, interleavedHybridAfterStep_eq_of_not_chalValid valid encOut encrypt decrypt
-          adversary split n keys.1 keys.2 stMid stepOut.1 hcond]
-    · have hle : adversary.numRounds n ≤ split := Nat.le_of_not_lt hlt
-      have hle1 : adversary.numRounds n ≤ split + 1 := Nat.le_add_right_of_le hle
-      rw [eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
-          split n hle,
-        eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
-          (split + 1) n hle1,
-        eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
-          adversary split true n hle,
-        eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
-          adversary split false n hle]
-  have hreal := congrArg ENNReal.toReal hadd
-  rw [ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _),
-    ENNReal.toReal_add (PMF.apply_ne_top _ _) (PMF.apply_ne_top _ _)] at hreal
-  linarith
+  refine Game.succProbability_sub_eq_of_add_eq ?_
+  by_cases hlt : split < adversary.numRounds n
+  · have hH0 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
+      adversary split false n hlt
+    have hH1 := eval_interleavedHybridGameOn_split_of_lt valid encOut keyGen encrypt decrypt
+      adversary split true n hlt
+    simp only [Bool.false_eq_true, ↓reduceIte] at hH0 hH1
+    rw [hH0, hH1,
+      eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
+        adversary split true n hlt hdecBound,
+      eval_cca2GameOn_interleavedToSingleAt_of_lt valid encOut keyGen encrypt decrypt decBound
+        adversary split false n hlt hdecBound]
+    refine PMF.bind_apply_add_eq_on_support fun keys _ =>
+      PMF.bind_apply_add_eq_on_support fun stMid _ =>
+      PMF.bind_apply_add_eq_on_support fun stepOut _ => ?_
+    by_cases hcond :
+        (stepOut.1.1.isChallenge &&
+          valid n keys.1 stepOut.1.1.challengePair.1 stepOut.1.1.challengePair.2) = true
+    · simp only [hcond, ↓reduceIte, add_comm]
+    · simp only [Bool.not_eq_true] at hcond
+      rw [hcond, interleavedHybridAfterStep_eq_of_not_chalValid valid encOut encrypt decrypt
+        adversary split n keys.1 keys.2 stMid stepOut.1 hcond]
+  · have hle : adversary.numRounds n ≤ split := Nat.le_of_not_lt hlt
+    have hle1 : adversary.numRounds n ≤ split + 1 := Nat.le_add_right_of_le hle
+    rw [eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
+        split n hle,
+      eval_interleavedHybridGameOn_of_le valid encOut keyGen encrypt decrypt adversary
+        (split + 1) n hle1,
+      eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
+        adversary split true n hle,
+      eval_cca2GameOn_interleavedToSingleAt_of_le valid encOut keyGen encrypt decrypt decBound
+        adversary split false n hle]
 
 /-- Running `interleavedToSingle` in `cca2GameOn` averages `interleavedToSingleAt` uniformly over
 `Fin (dyadicSize (Q n))`. -/
@@ -1859,7 +1847,7 @@ theorem interleavedCca2GameOn_gap {Msg Out : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg) (n : ℕ)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
     (hQ : adversary.numRounds n ≤ Q n) :
     Pr[interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary false n] -
         Pr[interleavedCca2GameOn valid encOut keyGen encrypt decrypt adversary true n] =
@@ -1907,7 +1895,7 @@ theorem advantage_interleavedCca2GameOn {Msg Out : Type} [Inhabited Msg]
     (decBound : ℕ → List Bool → ℕ) (Q : ℕ → ℕ)
     (adversary : InterleavedCCA2AdversaryOf Msg) (n : ℕ)
     (hdecBound : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
-      ∀ req, (encOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
+      ∀ req, (encSilentOption encOut (decrypt n keys.2 req)).length ≤ decBound n req)
     (hQ : adversary.numRounds n ≤ Q n) :
     Game.advantage
       (ProbComp.eval
@@ -1939,12 +1927,12 @@ theorem INDCCA2On.indcca2InterleavedOn {Msg Out : Type} [Inhabited Msg]
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (h : INDCCA2On valid encMsg encOut keyGen encrypt decrypt) :
     INDCCA2InterleavedOn valid encMsg encOut keyGen encrypt decrypt := by
   intro adversary hA
@@ -1972,12 +1960,12 @@ theorem indcca2InterleavedOn_iff_indcca2On {Msg Out : Type} [Inhabited Msg]
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut)) :
+      (encKeyedInput encBits) (encSilentOption encOut)) :
     INDCCA2InterleavedOn valid encMsg encOut keyGen encrypt decrypt ↔
       INDCCA2On valid encMsg encOut keyGen encrypt decrypt :=
   ⟨INDCCA2InterleavedOn.indcca2On,
@@ -1995,12 +1983,12 @@ theorem indcca2InterleavedOn_iff_indcca2MultiOn {Msg Out : Type} [Inhabited Msg]
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut)) :
+      (encKeyedInput encBits) (encSilentOption encOut)) :
     INDCCA2InterleavedOn valid encMsg encOut keyGen encrypt decrypt ↔
       INDCCA2MultiOn valid encMsg encOut keyGen encrypt decrypt :=
   (indcca2InterleavedOn_iff_indcca2On hvalid hkeyGen hencrypt hdecrypt).trans
@@ -2013,12 +2001,12 @@ theorem INDCCA2Of.indcca2InterleavedOf {Msg Out : Type} [Inhabited Msg]
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (h : INDCCA2Of encMsg encOut keyGen encrypt decrypt) :
     INDCCA2InterleavedOf encMsg encOut keyGen encrypt decrypt :=
   INDCCA2On.indcca2InterleavedOn (ComputableInPolyTime.const true)
@@ -2030,12 +2018,12 @@ theorem INDCCA2.indcca2Interleaved
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Bool}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encBool))
+      (encKeyedInput encBits) (encSilentOption encBool))
     (h : INDCCA2 keyGen encrypt decrypt) :
     INDCCA2Interleaved keyGen encrypt decrypt :=
   INDCCA2Of.indcca2InterleavedOf hkeyGen hencrypt hdecrypt h
@@ -2046,12 +2034,12 @@ theorem WordINDCCA2.wordINDCCA2Interleaved
     {keyGen : ℕ → ProbComp (List Bool × List Bool)}
     {encrypt : ℕ → List Bool → List Bool → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option (List Bool)}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBits) encBits
       (fun ⟨n, pk, m⟩ => encrypt n pk m))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encBits))
+      (encKeyedInput encBits) (encSilentOption encBits))
     (h : WordINDCCA2 keyGen encrypt decrypt) :
     WordINDCCA2Interleaved keyGen encrypt decrypt :=
   INDCCA2On.indcca2InterleavedOn (by fun_prop) hkeyGen hencrypt hdecrypt h

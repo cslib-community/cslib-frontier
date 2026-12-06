@@ -13,19 +13,39 @@ both questions. Add a reviewer for a specific uncovered question or needed exper
 an approval count.
 
 Read the actual definitions, statements and proof arguments, and inspect representative clients.
+Review adversarially: assume the author (which may share your model family) shares your blind
+spots, never defer to fluent docstrings or PR prose over the Lean text, and be exhaustive—once you
+find one instance of a defect (a redundant hypothesis, a `def ... := by`, a missed shared helper),
+scan the whole PR and list every instance in one verdict.
+
+**Check the author's `Quality pass:` (Q1–Q5).** On library PRs opened after the
+`Quality pass:` block in
+[`.github/pull_request_template.md`](../.github/pull_request_template.md) lands, inspect the
+author's newest `Quality pass:` block (in the PR description or a later comment by the PR author)
+for completeness across `Q1`–`Q5`, currency at the current head, and consistency with the diff; a
+missing, stale, placeholder, or contradicted claim is a finding. PRs opened before this template
+change, and non-library PRs, are not blocked on a missing `Quality pass:` block.
+
 For substantive mathematics, explain briefly what is proved, its limiting hypotheses/model/resource
 conventions, and a checked instance or edge case.
-For a refactor, check declaration preservation (inspecting public signatures in the diff and
-building affected clients), imports and a client using the intended API; for a long-proof refactor
-([Targeting long proofs](workflow.md#targeting-long-proofs)), also run
-`python3 -B scripts/proof_lengths.py --file-totals REF` (with `--ref REV` if checking from another
-checkout) to verify that total proof-body lines across touched and added files actually shrink
-rather than moving into single-use helpers, inspect the diff to confirm proof blocks were not
-shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), and verify that
-unused helpers and imports are removed and elaboration cost does not regress.
-For changed APIs and reuse refactors, follow [Check the API through its callers](workflow.md#check-the-api-through-its-callers):
-inspect the actual caller and relevant sibling implementation, including generated certificates
-and any representation bridge. Compilation alone does not check placement or duplicated behavior.
+For a refactor or proof edit, check declaration preservation (inspecting public signatures in the
+diff and building affected clients), helper and import cleanup made necessary by the change
+([Review record](#review-record), *Removals*), and a client using the intended API; for a
+long-proof refactor ([Targeting long proofs](workflow.md#targeting-long-proofs)), also run
+`python3 -B scripts/proof_lengths.py --file-totals REF` (with `--ref REV` if checking from
+another checkout) to verify that total proof-body lines across touched and added files actually
+shrink rather than moving into single-use helpers, inspect the diff to confirm proof blocks were
+not shifted into `def` or `instance` bodies (which `proof_lengths.py` does not count), check that
+elaboration cost does not regress, and confirm that every refactored proof remaining over 100
+lines carries a brief rationale in the PR description.
+For changed APIs, new helpers and reuse refactors, follow
+[Check the API through its callers](workflow.md#check-the-api-through-its-callers) and
+[Placement and reuse](workflow.md#placement-and-reuse): inspect the actual caller and relevant
+sibling implementation, including generated certificates and any representation bridge, and reject
+general infrastructure buried in application leaf modules—a helper about `PMF`, `Game`, `List`,
+`WordRAM.Realization` or another shared abstraction belongs in its natural low-fan-out topic module
+with sibling callers migrated, never in a leaf construction. Compilation alone does not check
+placement or duplicated behavior.
 Check new and changed statements against
 [Structures for domain objects and records](statements.md#structures-for-domain-objects-and-records),
 [Encodings in statements](statements.md#encodings-in-statements) and
@@ -77,16 +97,23 @@ stand-in it supersedes (rule 4). In `Cslib.Crypto`, read what the advisory repor
 `scripts/check_security_premises.py` and the reduction-witness check
 `scripts/check_reduction_witnesses.py` report for the changed modules and baseline
 ([Security theorems](statements.md#security-theorems)): each item is a prompt to open a statement,
-a baseline entry does not clear one, and a clean report is not evidence.
+a baseline entry does not clear one, and a clean report is not evidence. Unfold the admitted class
+before classifying it as (ii). Check whether it contains a witness for a constructed reduction,
+whether length caps cover the actual game inputs, and what the machine witness charges.
+Use the [concrete resource checks](../manual/workflows/probabilistic-workflows.md#carry-the-certificate-into-a-security-proof)
+for pointwise time bounds. In numerical examples, identify the premises instantiated by the test
+and the ones it still assumes.
 
 **Ask what should not exist.** For each new public declaration, definition, file and test, ask
 whether the library is better with it ([taste.md](taste.md)). Is it used by a caller in this PR, by
 a stated next step or by a reader applying the cited result?
 Is it a one-line restatement of another declaration (a `.not_superset` or negated-containment
 companion, a re-export, a specialization a caller obtains with `simpa`)? Does it parallel a
-neighbouring API? In the review, name what you asked the author to delete, merge or make private,
-or say that you looked and found nothing to remove. A review without an answer to this question is
-incomplete. Do not use a zero reference count alone to remove expected mathematical API
+neighbouring API? For helper and import cleanup made necessary by the change, see
+[Review record](#review-record) (*Removals*). In the review, name what you asked the author to
+delete, merge, move or make private, or say that you looked and found nothing to remove. A review
+without an answer to this question is incomplete. Do not use a zero reference count alone to remove
+expected mathematical API
 ([Check the API through its callers](workflow.md#check-the-api-through-its-callers)).
 
 **Automation must pay for itself.** When a change to a tactic, `simp` set, `fun_prop` rule or
@@ -137,10 +164,13 @@ human one. The check is a step of its own, separate from the ordinary independen
 is still required.
 
 Before approving library changes, read the **Parallel-definition**, **Duplicate-statement**,
-**Repeated-proof-block** and **Long-proof** notices in the CI job summary or step logs for the reviewed revision. Inspect both
-declarations or proof blocks for each relevant candidate. Record its resolution by reuse or
-generalization, or the concrete mathematical or API difference that justifies keeping both; link
-an existing author explanation rather than duplicating it. Locally, after a build, use
+**Repeated-proof-block** and **Long-proof** notices in the CI job summary or step logs for the
+reviewed revision. Before accepting any new helper lemma—even `private`—check
+`scripts/parallel_defs.py --theorems` (or the **Duplicate-statement** notice) and neighbouring
+topic modules for a pre-existing helper or specialization. Inspect both declarations or proof
+blocks for each relevant candidate. Record its resolution by reuse or generalization, or the
+concrete mathematical or API difference that justifies keeping both; link an existing author
+explanation rather than duplicating it. Locally, after a build, use
 `python3 -B scripts/parallel_defs.py --base REF` and the same command with `--theorems`;
 `python3 -B scripts/proof_copies.py --base REF` compares source proof blocks. `--limit N` expands
 truncated reports. Resolve skipped or incomplete scans, or record their coverage limits and
@@ -202,21 +232,27 @@ for the whole PR and in a few lines each, with declaration names:
 1. **Callers.** Each new public declaration's library caller, the issue naming its next use, or the
    cited result it states; related declarations may be grouped. Interface lemmas count with their
    definition. Otherwise ask for it to be removed, made private or landed with its first user. The
-   declaring file, its tests and "reusable primitive" are not callers.
-2. **Nearest results.** For each headline and each hand-built object (machine, program, circuit,
-   reduction, invariant), the closest results in the library, CSLib and Mathlib and what they
-   lack. Search by meaning: the conclusion's predicate and object, weaker, stronger and
-   differently encoded forms, and private lemmas of imported and neighbouring files. For a
-   hand-built object, name the closest composition of existing results and the step where it
-   fails; if none fails, request the composition. Also ask what on `main` the PR can now replace.
-   "None found" names the searches; a scan's empty report is not a search.
+   declaring file, its tests and "reusable primitive" are not callers. Also check placement
+   ([Placement and reuse](workflow.md#placement-and-reuse)): a general helper about shared
+   abstractions (such as `PMF`, `Game`, `List` or `WordRAM.Realization`) belongs in its natural
+   shared topic module with sibling callers migrated, never buried in an application leaf module.
+2. **Nearest results.** For each headline, each hand-built object (machine, program, circuit,
+   reduction, invariant) and each new helper lemma (including `private` ones), the closest results
+   in the library, CSLib and Mathlib and what they lack. Check `scripts/parallel_defs.py --theorems`
+   (or its CI notice) and search by meaning across neighbouring topic modules and imported files:
+   the conclusion's predicate and object, weaker, stronger and differently encoded forms, and
+   private lemmas. For a hand-built object, name the closest composition of existing results and
+   the step where it fails; if none fails, request the composition. Also ask what on `main` the PR
+   can now replace. "None found" names the searches; a scan's empty report is not a search.
 3. **Strength.** What the statement adds over those results and who needs the difference. Try to
-   meet it cheaply, by a degenerate witness or a program that ignores its input, and check that
-   each hypothesis is used. Disclosing a gap does not close it.
+   meet or break it cheaply (degenerate witness, input-ignoring program, or boundary junk;
+   [taste.md](taste.md#check-lean-junk-values-at-boundaries)) and check hypotheses and generality
+   ([taste.md](taste.md#hypotheses-are-checked-one-at-a-time)). Disclosing a gap does not close it.
 4. **Proofs.** Name each proof over 60 lines that the PR adds or lengthens, as the **Long-proof**
    notice in CI or `python3 -B scripts/proof_lengths.py --base REF` lists them, and the longest new
-   proof if there is none (or, for a refactor with none listed, the longest rewritten proof). Give
-   its idea in one sentence and what you looked for to shorten it:
+   proof if there is none (or, for a refactor with none listed, the longest rewritten proof). Also
+   name every refactored proof remaining over 100 lines, even when other proofs are listed. For
+   each, give its idea in one sentence and what you looked for to shorten it:
    - *Route:* another argument, representation, coordinate system, invariant or statement;
      parallel cases merged; a higher layer (see the causes in
      [Targeting long proofs](workflow.md#targeting-long-proofs)).
@@ -233,13 +269,20 @@ for the whole PR and in a few lines each, with declaration names:
    make a proof shorter. Over 100 lines, request changes unless the answer says, for each of the
    three, why it does not help, and why no step is a lemma worth stating—or, for a shrinking
    refactor whose rewritten proof remains over 100 lines, confirms that the PR resolved its
-   diagnosed cause and names the distinct remaining cause or out-of-scope API gap left for later.
-   Cutting a proof into
+   diagnosed cause and that both the PR description and review record give a brief rationale naming
+   the distinct remaining cause or out-of-scope API gap left for later
+   ([Targeting long proofs](workflow.md#targeting-long-proofs)). Cutting a proof into
    helpers that only it uses, with no meaning of their own, is no answer: count them as one proof.
-5. **Removals.** What should not exist: the declarations, files and tests asked to be deleted, merged
-   or made private, or that none were found. Ask to delete a test that no rule requires and that
-   would still pass if the declaration it covers were removed or wrong, that only restates or instantiates a statement, or
-   that repeats what a library client or another test already exercises.
+5. **Removals.** What should not exist: the declarations, files, imports and tests asked to be
+   deleted, merged, moved or made private, or that none were found. Check helper and import cleanup
+   made necessary by the change: remove any `private` helper or import (such as an import for a
+   removed tactic or lemma) that the change adds or leaves unused, without pulling unrelated
+   pre-existing helpers in the file into the acceptance gate. Registered automation—such as a
+   `private` `[simp]`, `fun_prop`, `grind` or Aesop lemma, or a local `instance`—counts as a use
+   even when it has no direct call. Flag newly added `import all` and data-bearing `def ... := by`
+   blocks that should be terms. Ask to delete a test that no rule requires and that would still
+   pass if the declaration it covers were removed or wrong, that only restates or instantiates a
+   statement, or that repeats what a library client or another test already exercises.
 
 The verdict gives its scope and each answer on labelled lines, which may continue below the label:
 
@@ -311,6 +354,15 @@ holds and releases are lines in a PR comment or review body that agents and tool
 alone; matching is case-sensitive, and leading whitespace and a leading `**` are tolerated. Times
 are UTC, written `YYYY-MM-DDTHH:MMZ`.
 
+These lines count only when the comment or review is posted from a GitHub account with write
+access to the repository. An id in a line (` by <id>`, `by=<id>`, `owner=<id>`) is a label that
+anyone can type, so a verdict, claim, hold or release from any other account approves, blocks and
+releases nothing: before relying on a line, check which account posted it. `scripts/queue_pr.py`
+looks up the permission of each account in the discussion, prints the lines it ignored, and
+refuses while the only `**APPROVE**` at the head is one of them. Among accounts with write access
+an id is still only a label, with one exception: a hold with `owner=maintainer`, or the
+maintainer's login, is released only by a line posted from the maintainer's own GitHub account.
+
 - **Verdict.** The first non-empty line of the review or comment begins
   `**APPROVE** at <sha> by <reviewer-id>` or `**REQUEST_CHANGES** at <sha> by <reviewer-id>`,
   naming the head reviewed (its full SHA, or at least the first 7 hex digits) and the reviewer.
@@ -330,7 +382,8 @@ are UTC, written `YYYY-MM-DDTHH:MMZ`.
   if an earlier unexpired claim already exists. A claim is an exclusive lease: while it is unexpired, nobody else reviews that
   head, except a second reviewer arranged for a named uncovered question
   ([Review cycle](#review-cycle)). The same reviewer may renew it once with a fresh line, and its
-  verdict ends it.
+  verdict ends it. A reviewer stepping back or cancelling a claim before posting a verdict releases
+  it with a later line `CLAIM-RELEASED head=<40-hex sha> by=<reviewer-id> reason=<text>`.
 - **Hold.** `HOLD owner=<id> until=<time> reason=<text>`, where `owner` is the agent or GitHub login
   that can release it and `maintainer` means the repository's human maintainer. Its owner releases
   it with a later line `HOLD-RELEASED by=<id> reason=<text>`, and it lapses when `until` passes.

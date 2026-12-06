@@ -321,7 +321,7 @@ private theorem searchPadded_eq_true_iff {n : ℕ} (c : Circuit Unbounded.signat
 private abbrev RawIn : Type := (ℕ × (List (Unbounded.Op × List ℕ) × List ℕ)) × ℕ
 
 private abbrev encRaw : RawIn ↪ List Bool :=
-  encPair (encPair encUnary (Circuit.encCode Unbounded.encOp)) encNat
+  encProd (encProd encUnary (Circuit.encCode Unbounded.encOp)) encNat
 
 private theorem computableInPolyTime_searchBits_raw :
     ComputableInPolyTime (fun x : RawIn => searchBits x.1.1 x.2) encRaw encUnary := by
@@ -334,7 +334,7 @@ private theorem computableInPolyTime_searchBits_raw :
 private abbrev CandState : Type := (RawIn × ℕ) × ℕ
 
 private abbrev encCandState : CandState ↪ List Bool :=
-  encPair (encPair encRaw encUnary) encUnary
+  encProd (encProd encRaw encUnary) encUnary
 
 private theorem computableInPolyTime_checkCand_state :
     ComputableInPolyTime
@@ -381,7 +381,7 @@ private theorem computableInPolyTime_checkCand_state :
     ComputableInPolyTime.bitsCountWithInput hx_bits (ComputableInPolyTime.const true)
   have hx_some : ComputableInPolyTime
       (fun q : CandState => (candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
-      encCandState (encList (encOption encBool)) :=
+      encCandState (encList (encSilentOption encBool)) :=
     (ComputableInPolyTime.map
       (ComputableInPolyTime.optionSome encBool)).comp
       (ComputableInPolyTime.bitsToList.comp hx_bits)
@@ -390,8 +390,8 @@ private theorem computableInPolyTime_checkCand_state :
       (fun q : CandState =>
         (kleeneEval ((candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
           q.1.1.1.2.1).getD (q.1.1.1.2.2.getD 0 0) none)
-      encCandState (encOption encBool) :=
-    ComputableInPolyTime.listGetD_binary (encA := encOption encBool) none hkleene ho
+      encCandState (encSilentOption encBool) :=
+    ComputableInPolyTime.listGetD_binary (encA := encSilentOption encBool) none hkleene ho
   have hout_true : ComputableInPolyTime
       (fun q : CandState =>
         (kleeneEval ((candInput q.1.1.1.1 (min q.1.1.1.1 q.1.1.2) q.2).map some)
@@ -413,7 +413,7 @@ private theorem computableInPolyTime_checkCand_state :
 private theorem computableInPolyTime_searchPadded_raw :
     ComputableInPolyTime
       (fun p : RawIn × ℕ => searchPadded p.1.1.1 p.1.1.2.1 (p.1.1.2.2.getD 0 0) p.1.2 p.2)
-      (encPair encRaw encUnary) encBool :=
+      (encProd encRaw encUnary) encBool :=
   ComputableInPolyTime.anyWithInput
     (ComputableInPolyTime.range.comp (ComputableInPolyTime.snd encRaw encUnary))
     computableInPolyTime_checkCand_state
@@ -437,7 +437,7 @@ theorem WeightedCircuitSAT_mem_XP :
       (fun p : WeightedCircuitSATInstance × ℕ =>
         WeightedCircuitSAT.searchPadded p.1.circuit.1 p.1.circuit.2.code.1
           (p.1.circuit.2.code.2.getD 0 0) p.1.weight p.2)
-      (encPair encWeightedCircuitSAT encUnary) encBool :=
+      (encProd encWeightedCircuitSAT encUnary) encBool :=
     WeightedCircuitSAT.computableInPolyTime_searchPadded_raw.comp
       ((hpre.comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
   have hν : ComputableInPolyTime
@@ -455,7 +455,7 @@ theorem WeightedCircuitSAT_mem_XP :
       have h1 := Circuit.le_length_encCircuit (σ := Unbounded.signature) Unbounded.encOp a.circuit
       have h2 : (Unbounded.encCircuit 1 a.circuit).length ≤ L := by
         simpa only [L, encWeightedCircuitSAT_apply] using
-          length_le_encPair_left (Unbounded.encCircuit 1) encNat (a.circuit, a.weight)
+          length_le_encProd_left (Unbounded.encCircuit 1) encNat (a.circuit, a.weight)
       exact h1.trans h2
     have h2s : 2 ^ a.circuit.1.size ≤ 2 * (L + 1) :=
       (Nat.two_pow_size_le a.circuit.1).trans (by omega)

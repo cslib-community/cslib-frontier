@@ -367,23 +367,6 @@ private theorem length_le_execFlatProgramOps
     rw [List.length_cons, Nat.cast_succ, add_comm]
     exact add_le_add hstep_ge ih
 
-private theorem code_size_pos {B : Basis} {r : ℕ} (c : Code B r) : 1 ≤ c.size := by
-  induction c <;> simp only [Code.size] <;> omega
-
-private theorem code_assemble_zero_ne_halt {B : Basis} {r : ℕ} (c : Code B r) (pc : ℕ)
-    (retReg : Fin r) :
-    (c.assemble pc)[0]? ≠ some (.halt retReg) := by
-  induction c generalizing pc with
-  | seq c₁ c₂ ih₁ _ =>
-    simp only [Code.assemble, List.getElem?_append_left (c₁.length_assemble pc ▸ code_size_pos c₁)]
-    exact ih₁ pc
-  | _ => simp [Code.assemble]
-
-private theorem code_program_zero_ne_halt {B : Basis} {r : ℕ} (c : Code B r) (out retReg : Fin r) :
-    (c.program out)[0]? ≠ some (.halt retReg) := by
-  simp only [Code.program, List.getElem?_append_left (c.length_assemble 0 ▸ code_size_pos c)]
-  exact code_assemble_zero_ne_halt c 0 retReg
-
 private theorem exists_initData_of_fits {B : Basis} {r_ds k_init w base : ℕ}
     (P : SubroutineCode B r_ds k_init) {params : Fin k_init → ℕ}
     (hbase : Fits w base)
@@ -551,7 +534,7 @@ private theorem le_expectedFlatTime_mode_of_no_halt (withQueries : Bool)
     (hU : 2 * n ≤ U) (hV : 1 ≤ V)
     (hspace : space + persCount input ≤ S_max)
     (p_op : Program B r)
-    (hno : ∀ retReg, p_op[0]? ≠ some (.halt retReg))
+    (hno : 1 ≤ n → ∀ retReg, p_op[0]? ≠ some (.halt retReg))
     (encode : Dynamic.Op U → Fin r → ℕ)
     (decode : (o : Dynamic.Op U) → ℕ → (Fin r → ℕ) → Option o.Result)
     (ν₀ : PMF (Latent × Data r))
@@ -592,11 +575,14 @@ private theorem le_expectedFlatTime_mode_of_no_halt (withQueries : Bool)
       ofReal_le_tsum_seqProbes_of_toReal_le dist D_det (hlb hD)
   rw [tsum_mul_add_const_length dist bodyTime _
     fun hops => (modeDist_support_spec withQueries hU hV hops).2.1] at hraw
-  have hL_le : (L : ℝ≥0∞) ≤ ∑' ops, dist ops * bodyTime ops :=
-    Cslib.Probability.PMF.le_tsum_mul_of_support dist fun _ hops =>
-      let ⟨_, _, hT_le, _, hex⟩ := hex_hard _ hops
-      ((modeDist_support_spec withQueries hU hV hops).2.1 ▸
-        length_le_execFlatProgramOps hno hex).trans hT_le
+  have hL_le : (L : ℝ≥0∞) ≤ ∑' ops, dist ops * bodyTime ops := by
+    by_cases hn : 1 ≤ n
+    · exact Cslib.Probability.PMF.le_tsum_mul_of_support dist fun _ hops =>
+        let ⟨_, _, hT_le, _, hex⟩ := hex_hard _ hops
+        ((modeDist_support_spec withQueries hU hV hops).2.1 ▸
+          length_le_execFlatProgramOps (hno hn) hex).trans hT_le
+    · have hL : L = 0 := by simp [L, modeHorizon, show n = 0 by omega]
+      simp [hL]
   exact ofReal_div_pers_le_of_le_add_mul hL_le hraw
 
 private theorem le_expectedFlatTime_mode_of_det_indexedScheme (withQueries : Bool)
@@ -624,7 +610,7 @@ private theorem le_expectedFlatTime_mode_of_det_indexedScheme (withQueries : Boo
   have hM2 : 2 ≤ modeHorizon withQueries n + 1 := by
     cases withQueries <;> simp only [modeHorizon_false, modeHorizon_true] <;> omega
   exact le_expectedFlatTime_mode_of_no_halt withQueries hU hV hspace p_op
-    (not_halt_zero_of_execFlatProgramOps hn (by omega) hV hM2 ν₀ hex_corr)
+    (fun _ => not_halt_zero_of_execFlatProgramOps hn (by omega) hV hM2 ν₀ hex_corr)
     encode decode ν₀ hsupp₀ hex_corr hlb
 
 private theorem le_expectedTotalCost_mode_of_det_indexedScheme (withQueries : Bool)
@@ -651,10 +637,14 @@ private theorem le_expectedTotalCost_mode_of_det_indexedScheme (withQueries : Bo
   exact totalCost_ge_of_flat_fn (M := modeHorizon withQueries n + 1)
     (modeDist withQueries U V n hU hV)
     (fun _ hops => (modeDist_support_spec withQueries hU hV hops).1)
-    C hbase hparams_fit hparams_fr hparams_agree fun ν₀ hsupp₀ hex_corr =>
-      le_expectedFlatTime_mode_of_no_halt withQueries hU hV hspace (P.code.program P.output)
-        (code_program_zero_ne_halt P.code P.output) C.encode (fun o _ regs => C.decode o regs)
-        ν₀ hsupp₀ hex_corr hlb
+    C hbase hparams_fit hparams_fr hparams_agree fun ν₀ hsupp₀ hex_corr => by
+      by_cases hn : 1 ≤ n
+      · exact le_expectedFlatTime_mode_of_det_indexedScheme withQueries hn hU hV hspace
+          (P.code.program P.output) C.encode (fun o _ regs => C.decode o regs)
+          ν₀ hsupp₀ hex_corr hlb
+      · exact le_expectedFlatTime_mode_of_no_halt withQueries hU hV hspace
+          (P.code.program P.output) (fun h => (hn h).elim) C.encode
+          (fun o _ regs => C.decode o regs) ν₀ hsupp₀ hex_corr hlb
 
 /-- Transfer any deterministic step-indexed `IndexedScheme` lower bound over
 `insertQueryDeleteDist` directly to the exact intrinsic expected non-`halt` body-instruction count

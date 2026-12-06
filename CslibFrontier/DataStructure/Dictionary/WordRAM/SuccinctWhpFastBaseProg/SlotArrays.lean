@@ -532,7 +532,7 @@ private theorem coordHashPrefix_spec {c U V w n_max base b loc : ℕ}
   have hstep : CostBoundedStep w (base + largeSpaceWhp c U V w n_max) s prog s res (C + 4) :=
     .mono (.bind ⟨hps_st, hps_res, hps_mc, hps_vp⟩ <|
       .bind ⟨hrq_st, hrq_res, hrq_mc.le, hrq_vp⟩ <|
-      .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ ⟨hc_st, hc_res, hc_mc, hc_vp⟩) (by omega)
+      .bind ⟨hmh_st, hmh_res, hmh_mc.le, hmh_vp⟩ ⟨hc_st, hc_res, hc_mc, hc_vp⟩)
   exact ⟨hstep.clientState_eq, hstep.clientResult_eq, hstep.memoryCost_le, hstep.validProg⟩
 
 private theorem coordHashPre_goals {w base b loc : ℕ} {wp : WhpParams} {s : Memory.State}

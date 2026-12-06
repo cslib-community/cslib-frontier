@@ -37,7 +37,7 @@ open _root_.Turing.MultiTapeTM
 
 private abbrev EdgeInput := AndOrNCLEdge.Instance
 private abbrev WitnessInput := EdgeInput × List Bool
-private abbrev witnessEncoding := encPair encAndOrNCLEdge encBits
+private abbrev witnessEncoding := encProd encAndOrNCLEdge encBits
 
 private def edgeToConfig (q : WitnessInput) : AndOrNCL.Instance :=
   ⟨q.1.graph, q.1.initial, q.2⟩

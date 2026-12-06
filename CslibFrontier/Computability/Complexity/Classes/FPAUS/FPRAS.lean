@@ -66,34 +66,34 @@ variable {α : Type} {enc : α ↪ List Bool} {W : α → Finset (List Bool)}
 
 /-- The estimator input `(x, p, t)`, with `p` and `t` in unary. -/
 private abbrev encInput (enc : α ↪ List Bool) : α × ℕ × ℕ ↪ List Bool :=
-  encPair enc (encPair encUnary encUnary)
+  encProd enc (encProd encUnary encUnary)
 
 /-- The estimator state: the current instance, with numerator and denominator in binary. -/
 private abbrev encState (enc : α ↪ List Bool) : State α ↪ List Bool :=
-  encPair enc (encPair encNat encNat)
+  encProd enc (encProd encNat encNat)
 
 /-! ### Deterministic parts -/
 
 private theorem computableInPolyTime_len_fst {β : Type} {encB : β ↪ List Bool} :
-    ComputableInPolyTime (fun a : α × β => R.len a.1) (encPair enc encB) encUnary :=
+    ComputableInPolyTime (fun a : α × β => R.len a.1) (encProd enc encB) encUnary :=
   R.len_polytime.comp (ComputableInPolyTime.fst _ _)
 
 private theorem computableInPolyTime_tolerance :
     ComputableInPolyTime (fun a : α × ℕ × ℕ => tolerance (R.len a.1) a.2.1) (encInput enc)
       encUnary := by
-  have := R.computableInPolyTime_len_fst (encB := encPair encUnary encUnary)
+  have := R.computableInPolyTime_len_fst (encB := encProd encUnary encUnary)
   unfold tolerance
   fun_prop
 
 private theorem computableInPolyTime_sampleCount :
     ComputableInPolyTime (fun a : α × ℕ × ℕ => sampleCount (R.len a.1) a.2.1 a.2.2)
       (encInput enc) encUnary := by
-  have := R.computableInPolyTime_len_fst (encB := encPair encUnary encUnary)
+  have := R.computableInPolyTime_len_fst (encB := encProd encUnary encUnary)
   unfold sampleCount tolerance
   fun_prop
 
 private theorem computableInPolyTime_startsWith (b : Bool) :
-    ComputableInPolyTime (startsWith b) (encOption encBits) encBool := by
+    ComputableInPolyTime (startsWith b) (encSilentOption encBits) encBool := by
   cases b <;> unfold startsWith <;> fun_prop
 
 private theorem sampleCount_pos (ℓ p t : ℕ) : 0 < sampleCount ℓ p t := by
@@ -106,8 +106,9 @@ variable {S : α → ℕ → ProbComp (Option (List Bool))}
 
 /-- The sampler call of one level, on the captured input and the current state. -/
 private theorem isPPTOn_sample
-    (hS : IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry S)) (b : Bool) :
-    IsPPTOn (encPair (encInput enc) (encState enc)) encBool
+    (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) (b : Bool)
+      :
+    IsPPTOn (encProd (encInput enc) (encState enc)) encBool
       (fun r : (α × ℕ × ℕ) × State α =>
         startsWith b <$> S r.2.1 (tolerance (R.len r.1.1) r.1.2.1)) := by
   have htol := R.computableInPolyTime_tolerance.comp
@@ -116,31 +117,31 @@ private theorem isPPTOn_sample
   exact (hS.preprocess (by
     fun_prop : ComputableInPolyTime
       (fun r : (α × ℕ × ℕ) × State α => (r.2.1, tolerance (R.len r.1.1) r.1.2.1))
-      (encPair (encInput enc) (encState enc)) (encPair enc encUnary))).map
+      (encProd (encInput enc) (encState enc)) (encProd enc encUnary))).map
     (computableInPolyTime_startsWith b)
 
 /-- One level of the estimator is strict PPT on the captured input and the current state. -/
 private theorem isPPTOn_step
-    (hS : IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry S)) :
-    IsPPTOn (encPair (encInput enc) (encState enc)) (encState enc)
+    (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) :
+    IsPPTOn (encProd (encInput enc) (encState enc)) (encState enc)
       (fun r : (α × ℕ × ℕ) × State α =>
         R.step S (R.len r.1.1) r.1.2.1 r.1.2.2 r.2) := by
   have hN := R.computableInPolyTime_sampleCount.comp
     (ComputableInPolyTime.fst (encInput enc) (encState enc))
   simp only [Function.comp_def] at hN
-  have hN'' := (hN.comp (ComputableInPolyTime.fst (encPair (encInput enc) (encState enc))
+  have hN'' := (hN.comp (ComputableInPolyTime.fst (encProd (encInput enc) (encState enc))
     encUnary)).comp (ComputableInPolyTime.fst _ encUnary)
   simp only [Function.comp_def] at hN''
   have hchild : ComputableInPolyTime
       (fun u : (((α × ℕ × ℕ) × State α) × ℕ) × ℕ => R.child u.1.1.2.1 (decide (u.1.2 < u.2)))
-      (encPair (encPair (encPair (encInput enc) (encState enc)) encUnary) encUnary) enc :=
+      (encProd (encProd (encProd (encInput enc) (encState enc)) encUnary) encUnary) enc :=
     R.child_polytime.comp
       ((by fun_prop : ComputableInPolyTime _ _ enc).prod
         (by fun_prop))
   have hnext : ComputableInPolyTime
       (fun u : (((α × ℕ × ℕ) × State α) × ℕ) × ℕ =>
         R.next (sampleCount (R.len u.1.1.1.1) u.1.1.1.2.1 u.1.1.1.2.2) u.1.1.2 u.1.2 u.2)
-      (encPair (encPair (encPair (encInput enc) (encState enc)) encUnary) encUnary)
+      (encProd (encProd (encProd (encInput enc) (encState enc)) encUnary) encUnary)
       (encState enc) := by
     unfold next
     fun_prop
@@ -152,14 +153,14 @@ private theorem isPPTOn_step
 `p` and `t`, with the estimate written in binary. The state invariant: after `i` levels the
 current instance is no longer than `x`, and the numerator and denominator are at most `N ^ i`. -/
 theorem isPPTOn_estimate
-    (hS : IsPPTOn (encPair enc encUnary) (encOption encBits) (Function.uncurry S)) :
-    IsPPTOn (encPair enc (encPair encUnary encUnary)) (encPair encNat encNat)
+    (hS : IsPPTOn (encProd enc encUnary) (encSilentOption encBits) (Function.uncurry S)) :
+    IsPPTOn (encProd enc (encProd encUnary encUnary)) (encProd encNat encNat)
       (Function.uncurry fun x => Function.uncurry (R.estimate S x)) := by
   set N : α × ℕ × ℕ → ℕ := fun a => sampleCount (R.len a.1) a.2.1 a.2.2 with hN_def
   have hNc := R.computableInPolyTime_sampleCount
   have hpowc : ComputableInPolyTime (fun a : α × ℕ × ℕ => N a ^ R.len a.1) (encInput enc)
       encNat := by
-    have := R.computableInPolyTime_len_fst (encB := encPair encUnary encUnary)
+    have := R.computableInPolyTime_len_fst (encB := encProd encUnary encUnary)
     simp only [hN_def]; fun_prop
   have hloop := IsPPTOn.iterateWith_spec (input := encInput enc) (stateEncoding := encState enc)
     (step := fun a => R.step S (R.len a.1) a.2.1 a.2.2) R.computableInPolyTime_len_fst
@@ -181,10 +182,10 @@ theorem isPPTOn_estimate
         Nat.pow_le_pow_right (sampleCount_pos _ _ _) hi
       have h1 := length_encNat_mono (hnum.trans hmono)
       have h2 := length_encNat_mono (hden.trans hmono)
-      have hx : (enc a.1).length ≤ (encInput enc a).length := by rw [length_encPair]; omega
-      rw [length_encPair, length_encPair]; omega)
+      have hx : (enc a.1).length ≤ (encInput enc a).length := by rw [length_encProd]; omega
+      rw [length_encProd, length_encProd]; omega)
   refine hloop.1.map ?_
-  have hnil := R.nil_mem_polytime.comp (ComputableInPolyTime.fst enc (encPair encNat encNat))
+  have hnil := R.nil_mem_polytime.comp (ComputableInPolyTime.fst enc (encProd encNat encNat))
   simp only [Function.comp_def] at hnil
   rw [show (fun s : State α => (if [] ∈ W s.1 then s.2.1 else 0, s.2.2)) =
     fun s => (if decide ([] ∈ W s.1) = true then s.2.1 else 0, s.2.2) by simp]

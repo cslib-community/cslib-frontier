@@ -135,7 +135,7 @@ theorem avoidRel_mem_TFSigma2P {enc : α ↪ List Bool} {n m : α → ℕ}
     {F : α × List Bool → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hm : ComputableInPolyTime m enc encUnary)
-    (hF : ComputableInPolyTime F (encPair enc encBits) encBits)
+    (hF : ComputableInPolyTime F (encProd enc encBits) encBits)
     (hstretch : ∀ a, n a < m a) :
     avoidRel n m F ∈ TFSigma2P enc := by
   obtain ⟨pm, hpm⟩ := (polyBounded hm).exists_polynomial

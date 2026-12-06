@@ -57,7 +57,7 @@ namespace Cslib.Complexity
 
 open _root_.Turing (MultiTapePTM)
 open _root_.Turing.MultiTapeTM
-  (ComputableInPolyTime encBits encBits_apply encBool_apply encPair encUnary length_encPair)
+  (ComputableInPolyTime encBits encBits_apply encBool_apply encProd encUnary length_encProd)
 open _root_.Turing.MultiTapeMachine (FiniteConfig)
 open _root_.Turing.MultiTapePTM (replyStep)
 open Probability.AdaptiveWeights Finset
@@ -160,10 +160,10 @@ theorem PPWithOracle_eq_PP_of_mem_AWPP (hA : A ∈ AWPP encBits) (enc : α ↪ L
   let e : α → ℕ := fun a => r a + T a + 4
   have he : ComputableInPolyTime e enc encUnary := by dsimp [e]; fun_prop
   obtain ⟨H, hH, R, hR, hweights⟩ := exists_AWPP_queryWeights hA hT he
-  let input : α × List Bool → List Bool := encPair enc encBits
+  let input : α × List Bool → List Bool := encProd enc encBits
   let F := weightedReplay machine input (fun x => T x.1) (fun x => 2 ^ R x.1)
     (fun x => H (x.1.1, x.2))
-  have hF : F ∈ GapP (encPair enc encBits) := by
+  have hF : F ∈ GapP (encProd enc encBits) := by
     refine GapP.weightedReplay_mem machine ?_ (by fun_prop)
       (mem_GapP_of_polyTime (by fun_prop)) (GapP.comp_mem hH (by fun_prop))
     dsimp [input]; fun_prop
@@ -179,8 +179,8 @@ theorem PPWithOracle_eq_PP_of_mem_AWPP (hA : A ∈ AWPP encBits) (enc : α ↪ L
       |F (a, List.ofFn w) - E a * (if V (a, List.ofFn w) then 1 else 0)| ≤ (T a : ℤ) * E a := by
     have hw := weightedReplay_error machine input (fun x => T x.1) (fun x => R x.1)
       (fun x => H (x.1.1, x.2)) (a, List.ofFn w) (e a) (hweights a)
-    have hclock : T a = c * ((encPair enc encBits (a, List.ofFn w)).length + 1) ^ d := by
-      simp only [T, length_encPair, encBits_apply, List.length_ofFn]
+    have hclock : T a = c * ((encProd enc encBits (a, List.ofFn w)).length + 1) ^ d := by
+      simp only [T, length_encProd, encBits_apply, List.length_ofFn]
     have hout := hrun (a, List.ofFn w) (languageOracle A)
     rw [hV] at hout
     simpa only [input, F, E, e, hclock, hout, encBool_apply, List.headD_cons] using hw

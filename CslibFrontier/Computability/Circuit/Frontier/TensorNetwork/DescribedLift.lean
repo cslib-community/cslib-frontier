@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort
@@ -113,7 +112,7 @@ theorem reduction_rootO (p : ℕ) :
 /-- **Reducing a lift modulo `2 ^ p` gives the value in `A_p`.** -/
 theorem reduction_liftO (p : ℕ) (c : List ℕ) :
     reduction (monic_monicOf fl) hirr p (liftO hirr c) = val p fl c := by
-  simp only [liftO, val, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
+  simp only [liftO, val, modVal, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
 
 /-- **The class of a lift modulo `2 ^ p`** is the image of the value in `A_p`. -/
 theorem mk_liftO (p : ℕ) (c : List ℕ) :
@@ -424,23 +423,23 @@ variable {T : Type} (encT : T ↪ List Bool)
 /-- **The vertices at an edge are polynomial-time**, with the edge in unary. -/
 theorem computableInPolyTime_incident :
     ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.incident q.2)
-      (encPair (encDescribed encT) encUnary) (encList encUnary) := by
+      (encProd (encDescribed encT) encUnary) (encList encUnary) := by
   have hV : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.vertices)
-      (encPair (encDescribed encT) encUnary) (encList (encPair (encList encNat) encT)) :=
+      (encProd (encDescribed encT) encUnary) (encList (encProd (encList encNat) encT)) :=
     vertices_polyTime.comp (ComputableInPolyTime.fst _ _)
   have hP : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.vertices.map Prod.fst)
-      (encPair (encDescribed encT) encUnary) (encList (encList encNat)) :=
+      (encProd (encDescribed encT) encUnary) (encList (encList encNat)) :=
     ComputableInPolyTime.mapWithInput (f := fun _ v => v.1) hV (by fun_prop)
   have hrange : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ =>
-      List.range q.1.vertices.length) (encPair (encDescribed encT) encUnary) (encList encUnary) :=
+      List.range q.1.vertices.length) (encProd (encDescribed encT) encUnary) (encList encUnary) :=
     ComputableInPolyTime.range.comp ((ComputableInPolyTime.length_list _).comp hV)
   have hports : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ =>
       (z.1.1.vertices.map Prod.fst).getD z.2 [])
-      (encPair (encPair (encDescribed encT) encUnary) encUnary) (encList encNat) :=
+      (encProd (encProd (encDescribed encT) encUnary) encUnary) (encList encNat) :=
     ComputableInPolyTime.listGetDWithInput
       (hP.comp (ComputableInPolyTime.fst _ _)) (ComputableInPolyTime.snd _ _) []
   have hj : ComputableInPolyTime (fun z : (DescribedNetwork T × ℕ) × ℕ => z.1.2)
-      (encPair (encPair (encDescribed encT) encUnary) encUnary) encNat :=
+      (encProd (encProd (encDescribed encT) encUnary) encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp (by fun_prop)
   exact ComputableInPolyTime.filterWithInput
     (test := fun q v => decide (q.2 ∈ (q.1.vertices.map Prod.fst).getD v [])) hrange
@@ -449,12 +448,12 @@ theorem computableInPolyTime_incident :
 /-- **The ends of the edges are polynomial-time.** -/
 theorem computableInPolyTime_edgeEnds :
     ComputableInPolyTime (fun D : DescribedNetwork T => D.edgeEnds) (encDescribed encT)
-      (encList (encPair encNat encNat)) := by
+      (encList (encProd encNat encNat)) := by
   have hinc : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ => q.1.incident q.2)
-      (encPair (encDescribed encT) encUnary) (encList encUnary) :=
+      (encProd (encDescribed encT) encUnary) (encList encUnary) :=
     computableInPolyTime_incident encT
   have hget (i : ℕ) : ComputableInPolyTime (fun q : DescribedNetwork T × ℕ =>
-      (q.1.incident q.2).getD i 0) (encPair (encDescribed encT) encUnary) encNat :=
+      (q.1.incident q.2).getD i 0) (encProd (encDescribed encT) encUnary) encNat :=
     ComputableInPolyTime.unary_to_binary.comp
       (ComputableInPolyTime.listGetDWithInput hinc (ComputableInPolyTime.const i) 0)
   exact ComputableInPolyTime.mapWithInput
