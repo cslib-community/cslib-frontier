@@ -260,7 +260,7 @@ theorem length_run_le (N : ℕ) (input choices : List Bool) :
 
 /-- State with a read answer and a selector; the state and read answer are framed. -/
 abbrev encStep : (State × Option Bool × Bool) ↪ List Bool :=
-  encProd encState (encProd (encOption encBool) encBool)
+  encProd encState (encProd (encSilentOption encBool) encBool)
 
 /-- Enter the choice phase with a dimension computed within the input budget. -/
 theorem init_budget {α : Type} {encIn : α ↪ List Bool} {budget : α → ℕ}
@@ -302,8 +302,8 @@ theorem next_inSpace (N : ℕ) :
   change ComputableInSpace (fun p => advance p.1 p.2.2) encStep encState (fun p =>
     (encStep p).length)
   exact budget_comp_linear advance_inSpace
-    (budget_prod (fst encState (encProd (encOption encBool) encBool))
-      (snd' (snd encState (encProd (encOption encBool) encBool))))
+    (budget_prod (fst encState (encProd (encSilentOption encBool) encBool))
+      (snd' (snd encState (encProd (encSilentOption encBool) encBool))))
 
 /-- Detect halt using the choice state at any entry dimension. -/
 theorem halted_inSpace (N : ℕ) :

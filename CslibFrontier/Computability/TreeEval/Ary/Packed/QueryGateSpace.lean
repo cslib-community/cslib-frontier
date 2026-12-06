@@ -122,15 +122,16 @@ theorem request_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (start : State γ → τ)
     (hstart : ComputableInSpace start (encState encG) encT
       fun q => (encState encG q).length) :
-    ComputableInSpace (request start) (encState encG) (encOption encT)
+    ComputableInSpace (request start) (encState encG) (encSilentOption encT)
       (fun q => (encState encG q).length) := by
   have hid := budget_id (enc := encState encG) (.refl _)
   have hlimit := encParams_limit_budget encG (encState_params_budget encG hid)
   have hk := encState_counter_budget encG hid
   have hsome := budget_comp_linear
-    (of_inO (ComputableInDegree.optionSome (enc₁ := encT) (enc := encOption encT)).inO_one) hstart
+    (of_inO (ComputableInDegree.optionSome (enc₁ := encT) (enc := encSilentOption encT)).inO_one)
+      hstart
   refine (budget_ite (budget_natLt hk hlimit) hsome
-    (budget_const (encB := encOption encT) none)).of_enc_eq ?_
+    (budget_const (encB := encSilentOption encT) none)).of_enc_eq ?_
   intro q
   by_cases h : q.counter < q.params.limit <;> simp [request, h]
 
@@ -193,16 +194,16 @@ theorem machine_query_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool
 /-- The complete returned-table update has a native linear local-space certificate. -/
 theorem machine_next_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (q : Params γ) (N : QueryMachine τ) (start : State γ → τ) (answer : τ → ℕ)
-    (hnext : ComputableInSpace N.next (encProd encT (encOption encBool)) encT
-      fun p => (encProd encT (encOption encBool) p).length)
+    (hnext : ComputableInSpace N.next (encProd encT (encSilentOption encBool)) encT
+      fun p => (encProd encT (encSilentOption encBool) p).length)
     (hhalted : ComputableInSpace N.halted encT encBool fun t => (encT t).length)
     (hstart : ComputableInSpace start (encState encG) encT
       fun st => (encState encG st).length)
     (hanswer : ComputableInSpace answer encT encNat fun t => (encT t).length) :
     ComputableInSpace (machine q N start answer).next
-      (encProd (encMachineState encG encT) (encOption encBool))
+      (encProd (encMachineState encG encT) (encSilentOption encBool))
       (encMachineState encG encT)
-      (fun st => (encProd (encMachineState encG encT) (encOption encBool) st).length) :=
+      (fun st => (encProd (encMachineState encG encT) (encSilentOption encBool) st).length) :=
   QueryMachine.withCalls_next_inSpace _ _ _ _ _ _
     (fst _ _) hnext hhalted (request_inSpace encG encT start hstart)
     (resume_inSpace encG encT answer hanswer)
@@ -213,8 +214,8 @@ theorem machine_emit_inSpace (encG : γ ↪ List Bool) (encT : τ ↪ List Bool)
     (hstart : ComputableInSpace start (encState encG) encT
       fun st => (encState encG st).length) :
     ComputableInSpace (machine q N start answer).emit
-      (encProd (encMachineState encG encT) (encOption encBool)) encBits
-      (fun st => (encProd (encMachineState encG encT) (encOption encBool) st).length) :=
+      (encProd (encMachineState encG encT) (encSilentOption encBool)) encBits
+      (fun st => (encProd (encMachineState encG encT) (encSilentOption encBool) st).length) :=
   QueryMachine.withCalls_emit_inSpace _ _ _ _ _ _
     (budget_const []) (request_inSpace encG encT start hstart)
 

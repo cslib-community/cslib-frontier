@@ -1,10 +1,14 @@
 #!/usr/bin/env python3
-"""Catch orphaned `private` declarations and unused tactic-only imports in changed Lean files.
+"""Catch orphaned `private` declarations and unused imports in changed Lean files.
 
 Usage: python3 scripts/check_dead_code.py [--base REF [--whole-file] | --all | --report | --list [PREFIX]]
            [--root DIR]
+       python3 scripts/check_dead_code.py --pure-imports [--base REF [--whole-file] [--github] [--limit N]
+           | --report | --list [PREFIX]] [--root DIR]
 
-Two mechanical dead-code checks that read only Lean sources (no Lean installation or build outputs):
+Mechanical dead-code checks that read only Lean sources (no Lean installation or build outputs).
+Checks 1 and 2 are the default blocking gate; check 3 is opt-in and strictly advisory
+(`--pure-imports`, always exiting 0, run in CI's non-blocking `pr-notices` job):
 
 1. Orphaned `private` declarations (under `CslibFrontier/`).
    Flags top-level `private theorem`, `private lemma`, `private def` and `private abbrev`
@@ -30,21 +34,59 @@ Two mechanical dead-code checks that read only Lean sources (no Lean installatio
 
 2. Unused tactic-only imports (under `CslibFrontier/`, `CslibFrontierTests/`,
    `CslibFrontierKiCadTests/`).
-   Flags plain private `import Mathlib.Tactic.<X>` lines for single-tactic modules when none of
-   the tactics, attributes, simp sets, or implicit dischargers provided by `<X>` appears in
+   Flags plain private `import Mathlib.Tactic.<X>` and leaf pure-tactic
+   `import CslibFrontier.Tactic.<X>` lines when none of the tactics, attributes, simp sets, helper
+   lemmas, or implicit dischargers provided or publicly re-exported by `<X>` appears in
    uncommented, non-string code outside the import header. Skips `public import`, `meta import`,
    `import all`, import lines carrying `-- shake: keep`, files carrying `-- shake: keep-all`,
    and import-only re-export hub files.
 
-In the default `--base REF` mode (default `origin/main`), the check compares the working tree
+3. Unused pure-lemma leaf imports (advisory only, via `--pure-imports`; under `CslibFrontier/`,
+   `CslibFrontierTests/`, `CslibFrontierKiCadTests/`).
+   Dynamically classifies local `CslibFrontier.<M>` `module` files (no hand-maintained allowlist)
+   and flags a plain private `import CslibFrontier.<M>` in a `module` file (not imported via
+   `import all`) when all of the following hold:
+   - `CslibFrontier/<M>.lean` is a `module` with zero `@[...]` attribute annotations anywhere in
+     masked syntax, no `public meta import` / `public import all`, only pure `theorem`/`lemma`
+     declarations (no `def`, `abbrev`, `structure`, `inductive`, `class`, `instance`, `attribute`,
+     `notation`, `macro`, `syntax`, `elab`, `export`, `alias`, `deriving`, `mutual`, `universe`,
+     `where`, `#`-commands, or unknown commands), and at least one exported public `theorem` or
+     `lemma` with plain (non-guillemet) identifier segments ending at a token boundary.
+   - None of `<M>`'s exported theorem/lemma short names (nor `<M>` itself) appears in uncommented
+     code outside the import header (including dot notation `.foo` and qualified names `Bar.foo`),
+     the module is not dynamically probed via `env.contains` by a tactic invoked in the importer
+     (`growth_poly`, `negligible`, `mem_frame`, `regs_frame`, `struct_frame`, `wram_call`,
+     `cp_step`), and the importer does not use whole-environment search, suggestion
+     (`+suggestions`, `suggestions :=`), translation (`to_additive` / `to_dual`), or environment
+     inspection constructs (`getEnv`, `.contains`, `.find?`, `.constants`, `assert_not_exists`,
+     etc.).
+   - Every direct `public import` of `<M>` is covered by the transitive non-meta `public import`
+     closure of the importer's kept non-meta imports (checked via a single partition pass against
+     all other imports followed by filtering to candidates covered by `kept` alone, keeping
+     simultaneous removal sound and order-independent on diamonds and chains).
+   - Every namespace declared by `<M>` that appears in an `open`, `export`, or `scoped[...]`
+     clause of the importer is already publicly exported by another kept import.
+   - Bails out conservatively on files containing guillemet-escaped identifiers (`«...»`) or
+     unescaped `{` inside non-raw string literals (covering `s!"... {expr}"` and custom
+     `interpolatedStr` macros), and skips `public import`, `meta import`, `import all`, lines with
+     `-- shake: keep`, files with `-- shake: keep-all`, import-only hub files, non-`module`
+     importers, and modules already tracked by check #2 (`TACTIC_IMPORTS`).
+   - Note: downstream non-`module` files (e.g., tests or results modules) transitively inherit
+     private imports of `module` files in Lean 4, so removing a flagged private import from a
+     library module can occasionally require adding a direct `import` to a non-`module` client.
+
+In the default `--base REF` mode (default `origin/main`), checks 1 and 2 compare the working tree
 against the merge base of `REF` and `HEAD` (or `REF` itself in shallow CI checkouts). It fails
 (exit 1) when an added or modified file introduces a finding that was not already dead at the
-comparison base—catching both newly added dead code and existing private helpers or tactic
+comparison base—catching both newly added dead code and existing private helpers or tracked
 imports left unused after a refactor—while reporting any pre-existing findings in touched files as
 informational notes (pass `--whole-file` to fail on those too).
 
-`--all` checks every file under the checked roots and exits 1 if any findings exist. `--report`
-and `--list [PREFIX]` print all findings (whole repo or under `PREFIX`) and always exit 0.
+`--all` checks every file under the checked roots (checks 1 and 2) and exits 1 if any findings
+exist. `--report` and `--list [PREFIX]` print all findings (whole repo or under `PREFIX`) and
+always exit 0. Pass `--pure-imports` with `--base`, `--report`, or `--list` to run check #3 as an
+advisory report (always exits 0; add `--github` with `--base` for `::warning` annotations and a
+`$GITHUB_STEP_SUMMARY` table).
 """
 
 from __future__ import annotations
@@ -63,10 +105,17 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_changed_files as ccf  # noqa: E402
 from proof_lengths import (  # noqa: E402
+    CHAR_LITERAL,
     COMMAND_PREFIX,
+    COMMENT_SPECIAL,
+    escape_github,
     masks,
     scope_prefixes,
 )
+try:
+    from ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
+except ModuleNotFoundError:
+    from scripts.ci.select_guide import AmbiguousHeader, parse_header_details_text  # noqa: E402
 
 LIBRARY_ROOT = "CslibFrontier/"
 TEST_ROOTS = ("CslibFrontierTests/", "CslibFrontierKiCadTests/")
@@ -89,6 +138,12 @@ _ID_REST = ccf._ID_REST
 # full `_ID_REST` in the negative lookahead (`foo` still does not match `foo!` or `foo?`).
 _ID_LOOKBEHIND = _ID_REST.replace("!", "").replace("?", "")
 _NAME_RE = ccf.NAME
+
+# Keep the advisory scanner's identifier ranges separate from the blocking parser.
+_ADVISORY_LATIN_LETTERS = "\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u017f"
+_ADVISORY_ID_FIRST = _ID_FIRST + _ADVISORY_LATIN_LETTERS
+_ADVISORY_ID_REST = _ID_REST + _ADVISORY_LATIN_LETTERS
+_ADVISORY_ID_LOOKBEHIND = _ID_LOOKBEHIND + _ADVISORY_LATIN_LETTERS
 
 # Declaration and command modifiers (including `scoped[Namespace]` / `scoped [Namespace]`).
 _SINGLE_MODIFIER = (
@@ -220,106 +275,171 @@ def _tactic_pat(*tokens: str, extra: str | None = None) -> re.Pattern[str]:
     return re.compile(pat)
 
 
-# Single-tactic Mathlib modules mapped to (display_hint, usage_regex).
-# Each regex covers the module's tactic names (including `!`/`?` variants via boundary), attributes,
-# simp sets, implicit discharger callers (e.g. `positivity`/`field_simp`/`bound` calling `NormNum`
-# extensions, or `gcongr`/`field_simp`/`linear_combination` calling `Positivity`), `hint`/`try?`
-# where registered, and the module's meta/tactic namespace for metaprogramming code.
-TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
-    "Mathlib.Tactic.Ring": (
+def _tactic_spec(
+    hint: str, *tokens: str, extra: str | None = None
+) -> tuple[str, tuple[str, ...], str | None]:
+    """Bundle a display hint, deduplicated usage tokens, and optional extra regex."""
+    return (hint, tuple(dict.fromkeys(tokens)), extra)
+
+
+_WRAM_OMEGA_INIT_TOKENS: tuple[str, ...] = (
+    "wram_arith", "wramArith", "wramArithExt", "isPowerOfTwo",
+    "WramOmega", "Tactic.WramOmega",
+)
+_STRIDE_OMEGA_TOKENS: tuple[str, ...] = (
+    "stride_omega", "strideOmega", "runOnGoal", "prove?",
+    "mul_add_le_of_lt", "mul_trichotomy",
+    "two_mul_pow_le_of_lt", "two_pow_trichotomy",
+    "StrideOmega", "Tactic.StrideOmega",
+    *_WRAM_OMEGA_INIT_TOKENS,
+)
+
+# Single-tactic Mathlib modules and leaf pure-tactic `CslibFrontier.Tactic.*` modules mapped to
+# `(display_hint, tokens, optional_extra_regex)`.
+# Each entry covers the module's tactic names (including `!`/`?` variants via boundary),
+# attributes, simp sets, exported helper lemmas/simprocs, implicit discharger callers (e.g.
+# `positivity`/`field_simp`/`bound` calling `NormNum` extensions, or
+# `gcongr`/`field_simp`/`linear_combination` calling `Positivity`), `hint`/`try?` where
+# registered, the module's meta/tactic namespace for metaprogramming code, and every token of any
+# tracked `CslibFrontier.Tactic.*` module it publicly re-exports.
+_TACTIC_IMPORT_SPECS: dict[str, tuple[str, tuple[str, ...], str | None]] = {
+    "Mathlib.Tactic.Ring": _tactic_spec(
         "`ring` / `ring_nf`",
-        _tactic_pat(
-            "ring", "ring1", "ring_nf", "ring1_nf", "ring2",
-            "linear_combination", "linear_combination'", "polyrith",
-            "name_poly_vars", "name_power_vars", "hint", "Tactic.Ring", "Tactic.RingNF",
-        ),
+        "ring", "ring1", "ring_nf", "ring1_nf", "ring2",
+        "linear_combination", "linear_combination'", "polyrith",
+        "name_poly_vars", "name_power_vars", "hint", "Tactic.Ring", "Tactic.RingNF",
     ),
-    "Mathlib.Tactic.Ring.RingNF": (
+    "Mathlib.Tactic.Ring.RingNF": _tactic_spec(
         "`ring_nf` / `ring`",
-        _tactic_pat("ring_nf", "ring1_nf", "ring", "ring1", "hint", "Tactic.Ring", "Tactic.RingNF"),
+        "ring_nf", "ring1_nf", "ring", "ring1", "hint", "Tactic.Ring", "Tactic.RingNF",
     ),
-    "Mathlib.Tactic.Linarith": (
+    "Mathlib.Tactic.Linarith": _tactic_spec(
         "`linarith` / `nlinarith`",
-        _tactic_pat("linarith", "nlinarith", "polyrith", "hint", "Tactic.Linarith"),
+        "linarith", "nlinarith", "polyrith", "hint", "Tactic.Linarith",
     ),
-    "Mathlib.Tactic.NormNum": (
+    "Mathlib.Tactic.NormNum": _tactic_spec(
         "`norm_num` (or an implicit caller such as `positivity`/`field_simp`/`bound`/`gcongr`)",
-        _tactic_pat(
-            "norm_num", "norm_num1", "norm_cast", "push_cast",
-            "positivity", "field_simp", "field", "bound",
-            "gcongr", "gconvert", "gcongr_discharger", "grw",
-            "finiteness", "cancel_denoms", "linear_combination", "linear_combination'",
-            "hint", "try?", "Tactic.NormNum", "Meta.NormNum",
-        ),
+        "norm_num", "norm_num1", "norm_cast", "push_cast",
+        "positivity", "field_simp", "field", "bound",
+        "gcongr", "gconvert", "gcongr_discharger", "grw",
+        "finiteness", "cancel_denoms", "linear_combination", "linear_combination'",
+        "hint", "try?", "Tactic.NormNum", "Meta.NormNum",
     ),
-    "Mathlib.Tactic.Positivity": (
+    "Mathlib.Tactic.Positivity": _tactic_spec(
         "`positivity` (or a discharger caller such as `gcongr`/`field_simp`/`linarith`)",
-        _tactic_pat(
-            "positivity", "gcongr", "gconvert", "gcongr_discharger", "grw",
-            "field_simp", "field", "finiteness", "bound",
-            "linear_combination", "linear_combination'",
-            "nlinarith", "linarith", "aesop", "hint", "try?",
-            "Tactic.Positivity", "Meta.Positivity",
-        ),
+        "positivity", "gcongr", "gconvert", "gcongr_discharger", "grw",
+        "field_simp", "field", "finiteness", "bound",
+        "linear_combination", "linear_combination'",
+        "nlinarith", "linarith", "aesop", "hint", "try?",
+        "Tactic.Positivity", "Meta.Positivity",
     ),
-    "Mathlib.Tactic.FieldSimp": (
+    "Mathlib.Tactic.FieldSimp": _tactic_spec(
         "`field_simp`",
-        _tactic_pat(
-            "field_simp", "field_simp_discharge", "field_simps",
-            "fieldEq", "fieldLe", "fieldLt", "hint", "try?", "Tactic.FieldSimp",
-            extra=(
-                r"(?<![A-Za-z0-9_'])(?:d?simp(?:_all)?|simpa)[!?]?"
-                r"(?:\s+(?:[+-][A-Za-z0-9_]+|only|\((?:[^()\n]|\([^()\n]*\))*\)))*"
-                r"\s*\[[^\]]*\bfield\b"
-                r"|(?:(?<![A-Za-z0-9_'])(?:attribute|(?:builtin_)?d?simproc)\s*|@)\[[^\]]*\bfield\b"
-            ),
+        "field_simp", "field_simp_discharge", "field_simps",
+        "fieldEq", "fieldLe", "fieldLt", "hint", "try?", "Tactic.FieldSimp",
+        extra=(
+            r"(?<![A-Za-z0-9_'])(?:d?simp(?:_all)?|simpa)[!?]?"
+            r"(?:\s+(?:[+-][A-Za-z0-9_]+|only|\((?:[^()\n]|\([^()\n]*\))*\)))*"
+            r"\s*\[[^\]]*\bfield\b"
+            r"|(?:(?<![A-Za-z0-9_'])(?:attribute|(?:builtin_)?d?simproc)\s*|@)\[[^\]]*\bfield\b"
         ),
     ),
-    "Mathlib.Tactic.FinCases": (
+    "Mathlib.Tactic.FinCases": _tactic_spec(
         "`fin_cases`",
-        _tactic_pat("fin_cases", "Tactic.FinCases"),
+        "fin_cases", "Tactic.FinCases",
     ),
-    "Mathlib.Tactic.IntervalCases": (
+    "Mathlib.Tactic.IntervalCases": _tactic_spec(
         "`interval_cases`",
-        _tactic_pat("interval_cases", "Tactic.IntervalCases"),
+        "interval_cases", "Tactic.IntervalCases",
     ),
-    "Mathlib.Tactic.LinearCombination": (
+    "Mathlib.Tactic.LinearCombination": _tactic_spec(
         "`linear_combination`",
-        _tactic_pat("linear_combination", "linear_combination'", "Tactic.LinearCombination"),
+        "linear_combination", "linear_combination'", "Tactic.LinearCombination",
     ),
-    "Mathlib.Tactic.Abel": (
+    "Mathlib.Tactic.Abel": _tactic_spec(
         "`abel` / `abel_nf`",
-        _tactic_pat("abel", "abel1", "abel_nf", "hint", "Tactic.Abel"),
+        "abel", "abel1", "abel_nf", "hint", "Tactic.Abel",
     ),
-    "Mathlib.Tactic.GCongr": (
+    "Mathlib.Tactic.GCongr": _tactic_spec(
         "`gcongr` / `gconvert` / `rel`",
-        _tactic_pat(
-            "gcongr", "gconvert", "gcongr_discharger", "gcongr_forward",
-            "rel", "hint", "Tactic.GCongr",
-            extra=r"(?<![A-Za-z0-9_'])gcongrHole%",
-        ),
+        "gcongr", "gconvert", "gcongr_discharger", "gcongr_forward",
+        "rel", "hint", "Tactic.GCongr",
+        extra=r"(?<![A-Za-z0-9_'])gcongrHole%",
     ),
-    "Mathlib.Tactic.NoncommRing": (
+    "Mathlib.Tactic.NoncommRing": _tactic_spec(
         "`noncomm_ring`",
-        _tactic_pat("noncomm_ring", "hint", "try?", "Tactic.NoncommRing"),
+        "noncomm_ring", "hint", "try?", "Tactic.NoncommRing",
     ),
-    "Mathlib.Tactic.Tauto": (
+    "Mathlib.Tactic.Tauto": _tactic_spec(
         "`tauto`",
-        _tactic_pat("tauto", "hint", "Tactic.Tauto"),
+        "tauto", "hint", "Tactic.Tauto",
     ),
-    "Mathlib.Tactic.SplitIfs": (
+    "Mathlib.Tactic.SplitIfs": _tactic_spec(
         "`split_ifs`",
-        _tactic_pat("split_ifs", "Tactic.SplitIfs"),
+        "split_ifs", "Tactic.SplitIfs",
     ),
-    "Mathlib.Tactic.Group": (
+    "Mathlib.Tactic.Group": _tactic_spec(
         "`group`",
-        _tactic_pat("group", "hint", "Tactic.Group"),
+        "group", "hint", "Tactic.Group",
     ),
-    "Mathlib.Tactic.Zify": (
+    "Mathlib.Tactic.Zify": _tactic_spec(
         "`zify`",
-        _tactic_pat("zify", "zify_simps", "qify", "Tactic.Zify"),
+        "zify", "zify_simps", "qify", "Tactic.Zify",
+    ),
+    # Leaf pure-tactic `CslibFrontier.Tactic.*` modules whose transitive `public import` closure
+    # contains ONLY `CslibFrontier.Init`, `CslibFrontier.Tactic.*.Init`, and other tracked
+    # `CslibFrontier.Tactic.*` modules (with every re-exported module's tokens unioned in), with
+    # NO external `Mathlib.*` or library `public import`s and NO global `simp`, `fun_prop`, Aesop,
+    # or `positivity` extensions.
+    #
+    # Modules that `public import` library or Mathlib modules—including `LinarithCast` (whose
+    # `public import Mathlib.Tactic.Linarith` transitively re-exports `NormNum`, `Zify`, etc.),
+    # `GameHop`, `EncLen`, `LRATTauto`, `Fits`, `FinIndex`, `FinsetCard`, `CircuitBound`,
+    # `CommuteLeft`, `ENNRealToReal`, `PMFSwap`, `Realize`, `SuppCases`, `Synthesis`, and
+    # `UniformRelabel`—are intentionally excluded because clients may legitimately import them for
+    # re-exported declarations or tactics without naming this module's tactic. Internal helpers
+    # (`BindChain`, `CertificatePreparation`, `FailureNote`) and global extension/rule-bundle
+    # modules (`Degree`, `FOOperator`, `FirstOrder`, `LogSpace`, `Negligible`, `PPT`, `PolyTime`,
+    # `PositivityLemma`, `RealizePPT`, `Space`, `ValidProg`) are likewise excluded.
+    "CslibFrontier.Tactic.OptionMatch": _tactic_spec(
+        "`option_match_to_elim`",
+        "option_match_to_elim", "optionMatchToElim", "OptionMatch", "Tactic.OptionMatch",
+    ),
+    "CslibFrontier.Tactic.StrideOmega": _tactic_spec(
+        "`stride_omega` / `wram_arith`",
+        *_STRIDE_OMEGA_TOKENS,
+    ),
+    "CslibFrontier.Tactic.UpdateSimp": _tactic_spec(
+        "`update_simp` / `stride_omega` / `wram_arith`",
+        "update_simp", "updateSimp", "reduceUpdate", "reduceUpdateStep",
+        "ite_update_of_ne", "ite_update_else_same_of_ne",
+        "ite_update_then_of_ne", "ite_update_else_of_ne",
+        "ite_update_then_of_eq", "ite_update_else_of_eq",
+        "UpdateSimp", "Tactic.UpdateSimp",
+        *_STRIDE_OMEGA_TOKENS,
+    ),
+    "CslibFrontier.Tactic.WramOmega": _tactic_spec(
+        "`wram_omega` / `wram_arith`",
+        "wram_omega", "wram_omega_silent", "wramOmega", "wramOmegaSilent",
+        "unnecessaryWramOmega", "tryProve", "proveOmega?",
+        *_WRAM_OMEGA_INIT_TOKENS,
     ),
 }
+
+TACTIC_IMPORT_TOKENS: dict[str, tuple[str, ...]] = {
+    mod: tokens for mod, (_, tokens, _) in _TACTIC_IMPORT_SPECS.items()
+}
+
+TACTIC_IMPORTS: dict[str, tuple[str, re.Pattern[str]]] = {
+    mod: (hint, _tactic_pat(*tokens, extra=extra))
+    for mod, (hint, tokens, extra) in _TACTIC_IMPORT_SPECS.items()
+}
+
+_TACTIC_IMPORT_PREFIXES = ("Mathlib.Tactic.", "CslibFrontier.Tactic.")
+
+
+def _has_tracked_tactic_prefix(text: str) -> bool:
+    return any(prefix in text for prefix in _TACTIC_IMPORT_PREFIXES)
 
 
 @dataclass(frozen=True)
@@ -328,8 +448,8 @@ class Finding:
 
     path: str
     line: int
-    kind: str  # "private" or "import"
-    name: str  # full declaration name (for "private") or imported module (for "import")
+    kind: str  # "private", "import", or "pure_import"
+    name: str  # full declaration name ("private") or imported module ("import" / "pure_import")
     detail: str
 
     @property
@@ -567,8 +687,8 @@ def unused_tactic_imports(
     *,
     syntax: str | None = None,
 ) -> list[Finding]:
-    """Return clearly unused single-tactic `import Mathlib.Tactic.*` lines in a source file."""
-    if "Mathlib.Tactic." not in text:
+    """Return clearly unused single-tactic imports (`Mathlib.Tactic.*` / `CslibFrontier.Tactic.*`)."""
+    if not _has_tracked_tactic_prefix(text):
         return []
     if _SHAKE_KEEP_ALL_RE.search(text):
         return []
@@ -618,8 +738,935 @@ def unused_tactic_imports(
     return findings
 
 
+_PLAIN_IDENT_SEG = rf"[{_ADVISORY_ID_FIRST}][{_ADVISORY_ID_REST}]*"
+_PLAIN_DOTTED = rf"{_PLAIN_IDENT_SEG}(?:\.{_PLAIN_IDENT_SEG})*"
+_PLAIN_DOTTED_RE = re.compile(rf"^{_PLAIN_DOTTED}$")
+_ADVISORY_NAME_RE = re.compile(_PLAIN_DOTTED)
+_IDENT_TOKEN_RE = re.compile(_PLAIN_IDENT_SEG)
+_DECL_NAME_BOUNDARY_RE = re.compile(r"(?:\Z|[\s:(\[{⟨⦃]|\.\{)")
+_HEADER_IMPORT_FULL_RE = re.compile(
+    r"^[ \t]*(?P<pub>public\s+)?(?P<meta>meta\s+)?import\s+(?P<all>all\s+)?"
+    rf"(?P<mod>{_PLAIN_DOTTED})[ \t\r]*$"
+)
+_PURE_SCOPE_HEAD_RE = re.compile(r"(?:variable|open|set_option|include|omit)\b")
+_PURE_SECTION_RE = re.compile(rf"(?P<pub>public\s+)?section(?:\s+(?P<name>{_PLAIN_DOTTED}))?\Z")
+_PURE_NAMESPACE_RE = re.compile(rf"namespace\s+(?P<name>{_PLAIN_DOTTED})\Z")
+_PURE_END_RE = re.compile(rf"end(?:\s+(?P<name>{_PLAIN_DOTTED}))?\Z")
+_PURE_THM_HEADER_RE = re.compile(
+    r"((?:(?:public|private|protected|nonrec)\s+)*)(theorem|lemma)(?![\w'!?])"
+)
+_PURE_FORBIDDEN_CMD_RE = re.compile(
+    rf"(?<![\w'.!?`«])(?:where|deriving|local|public|private|protected|noncomputable|"
+    rf"unsafe|partial|nonrec|meta|constant|unset_option|sudo|seal|unseal|alias|prefix|"
+    rf"postfix|infix|infixl|infixr|notation|notation3|local_notation|module|prelude|"
+    rf"add_tactic_doc|add_hint_tactic|deprecate|initialize_simps_projections\?|"
+    rf"builtin_\w+|{_SHARED_COMMAND_WORDS})(?![\w'!?»])"
+    rf"|{_INDENTED_HASH_CMD}(?![A-Za-z0-9_])"
+)
+_PUB_NS_SECTION_RE = re.compile(
+    rf"(?P<mods>(?:(?:public|noncomputable|meta)\s+)*)section(?:\s+(?P<name>{_PLAIN_DOTTED}))?\Z"
+)
+_PUB_NS_SCOPE_START_RE = re.compile(
+    rf"{_EXT_MODIFIERS}(?:section|namespace|mutual|end)(?![\w'!?])"
+)
+_PUB_NS_INLINE_SCOPE_RE = re.compile(
+    r"(?<![\w'.!?`«])(?:section|namespace|mutual|end)(?![\w'!?»])"
+)
+_PUB_NS_DECL_RE = re.compile(
+    rf"({_EXT_MODIFIERS})(theorem|lemma|def|abbrev|structure|class|inductive|coinductive|"
+    rf"opaque|axiom)(?![\w'!?])"
+)
+_GROWTH_POLY_RE = _tactic_pat("growth_poly")
+_MEM_FRAME_RE = _tactic_pat("mem_frame", "struct_frame", "wram_call")
+_REGS_FRAME_RE = _tactic_pat("regs_frame", "mem_frame", "struct_frame", "wram_call")
+_CP_STEP_RE = _tactic_pat("cp_step")
+# Pure-lemma modules (and CounterProgram rule modules) whose unattributed lemmas are probed
+# dynamically via `env.contains` by repo tactics without being named at the call site. Kept when
+# a probing tactic appears in the importer. Consistency against `Automation.lean`,
+# `Negligible.lean`, and `CounterProgram/Step.lean` is checked in `test_check_dead_code.py`.
+_DYNAMICALLY_PROBED_MODULES: dict[str, re.Pattern[str]] = {
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength": _GROWTH_POLY_RE,
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts": _GROWTH_POLY_RE,
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops": _tactic_pat(
+        "growth_poly", "negligible"
+    ),
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.AllBranches": (
+        _CP_STEP_RE
+    ),
+    "CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Block": (
+        _CP_STEP_RE
+    ),
+}
+# Exact lemma short names probed dynamically by repo tactics via `J ++ `<name>`` (`MemFrame.lean:829`,
+# `Frame.lean:97`). Suffix `*_apply` is handled alongside for `Automation.lean:350`.
+_DYNAMIC_SHORT_NAME_PROBES: dict[str, re.Pattern[str]] = {
+    "mem_eq": _MEM_FRAME_RE,
+    "regs_eq": _REGS_FRAME_RE,
+}
+_ENV_SEARCH_TACTIC_RE = re.compile(
+    r"(?<![\w'.`«])(?:"
+    r"exact\?|apply\?|rw\?\??|have\?|hint|try\?|"
+    r"library_search|loogle|leansearch|set_library_suggestions|"
+    r"assert_not_exists|assert_not_imported|assert_no_sorry|"
+    r"(?:insert_)?to_(?:additive|dual)(?:_for|_translation|_name_hint|_insert_cast(?:_fun)?)?"
+    r")(?![\w'!?»])"
+    r"|(?<![\w'`«])(?:"
+    r"getEnv|getConstInfo[\w']*|findConstVal\?|"
+    r"(?:resolve|realize)GlobalConst[\w']*|containsOnBranch|findAsync\?"
+    r")(?![\w'!?»])"
+    r"|\.(?:constants|contains|find\?)(?![\w'!?»])"
+    r"|(?<![\w'!?`«])suggestions\s*:="
+    r"|(?<![\w'])\+suggestions(?![\w'!?»])"
+    r"|#find(?![\w'!?»])"
+)
+_OPEN_OR_EXPORT_RE = re.compile(r"(?<![\w'.!?`«])(?:open|export)(?![\w'!?»])")
+_SCOPED_BRACKET_RE = re.compile(r"(?<![\w'.!?`«])scoped\s*\[([^\]]+)\]")
+_OPEN_STOP_SCAN_RE = re.compile(
+    r"(?P<open>[(\[{⟨⦃])|(?P<close>[)\]}⟩⦄])"
+    r"|(?P<semi>;)|(?P<assign>:=)|(?P<nl>\n)"
+    r"|(?<![\w'.!?`«])(?P<in>in)(?![\w'!?»])"
+)
+# Strictly core-reserved Lean 4 command starters (cannot be bare namespace segments in `open` /
+# `export`; excludes non-reserved names such as `linear_rule`, `register_*`, `alias`, `lemma`, and
+# `scoped`).
+_OPEN_STOP_LINE_RE = re.compile(
+    r"^(?:@\[|#|(?:"
+    r"theorem|def|abbrev|opaque|axiom|instance|structure|class|inductive|coinductive|"
+    r"example|namespace|section|end|mutual|universe|variable|attribute|set_option|"
+    r"include|omit|open|export|syntax|macro|macro_rules|elab|elab_rules|notation|"
+    r"infixl|infixr|initialize|builtin_initialize|deriving|public|private|protected|"
+    r"noncomputable|unsafe|partial|nonrec|local|meta|run_cmd|import"
+    r")(?![\w'!?]))"
+)
+_UNSAFE_LEX_SPECIAL = re.compile(r'--|/-|«|(?<![\w\'!?.])r#+"|"|\'')
+_STR_BRACE_OR_END = re.compile(r'[\\"{]')
+_LIB_MOD_PREFIX = "CslibFrontier."
+DEFAULT_ANNOTATION_LIMIT = 20
+_SUMMARY_ROW_LIMIT = 50
+_ScopeEntry = tuple[str, str | None, bool, bool]
+
+
+@dataclass(frozen=True)
+class PureLemmaInfo:
+    """Summary of a strictly pure-lemma, zero-attribute `CslibFrontier` `module`."""
+
+    short_names: tuple[str, ...]
+    pub_imports: tuple[str, ...]
+    namespaces: frozenset[str]
+
+
+def _ns_prefixes(dotted: str) -> set[str]:
+    parts = [p for p in dotted.split(".") if p]
+    return {".".join(parts[: i + 1]) for i in range(len(parts))}
+
+
+def _has_balanced_brackets(text: str, start: int, end: int) -> bool:
+    depth = 0
+    for tok in _DEPTH_OR_NL.finditer(text, start, end):
+        ch = tok.group(0)
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in _CLOSING_DELIMS:
+            depth -= 1
+            if depth < 0:
+                return False
+    return depth == 0
+
+
+def _has_unsafe_lex_syntax(text: str) -> bool:
+    """Whether `text` contains syntax that `proof_lengths.masks` cannot safely blank for check #3:
+    guillemet-escaped identifiers (`«...»`), any unescaped `{` inside a non-raw string literal
+    (covering both `s!"... {expr}"` interpolations and custom `interpolatedStr` macros), or an
+    unterminated block comment, raw string, or string literal."""
+    if "«" not in text and ('"' not in text or "{" not in text):
+        return False
+    size = len(text)
+    depth = 0
+    i = 0
+    while i < size:
+        if depth:
+            match = COMMENT_SPECIAL.search(text, i)
+            if not match:
+                return True
+            depth += 1 if match[0] == "/-" else -1
+            i = match.end()
+            continue
+        match = _UNSAFE_LEX_SPECIAL.search(text, i)
+        if not match:
+            return False
+        j = match.start()
+        tok = match[0]
+        if tok == "--":
+            end = text.find("\n", j + 2)
+            i = size if end < 0 else end + 1
+        elif tok == "/-":
+            depth = 1
+            i = j + 2
+        elif tok == "«":
+            return True
+        elif tok == "'":
+            lit = CHAR_LITERAL.match(text, j)
+            i = lit.end() if lit else j + 1
+        elif tok != '"':
+            close = '"' + tok[1:-1]
+            end = text.find(close, match.end())
+            if end < 0:
+                return True
+            i = end + len(close)
+        else:
+            k = j + 1
+            while k < size:
+                m = _STR_BRACE_OR_END.search(text, k)
+                if not m:
+                    return True
+                ch = m[0]
+                if ch == "\\":
+                    k = m.start() + 2
+                elif ch == "{":
+                    return True
+                else:
+                    k = m.end()
+                    break
+            else:
+                return True
+            i = k
+    return depth != 0
+
+
+def _pop_scope(stack: list[_ScopeEntry], name: str | None) -> bool:
+    """Pop scope entry/entries matching `end [name]`; return False on mismatch."""
+    if name is None:
+        if not stack or stack[-1][1] is not None:
+            return False
+        stack.pop()
+        return True
+    parts = name.split(".")
+    if len(stack) < len(parts):
+        return False
+    for part in reversed(parts):
+        if stack[-1][1] != part:
+            return False
+        stack.pop()
+    return True
+
+
+def _iter_header_imports(
+    syntax: str,
+) -> tuple[bool, list[tuple[int, int, bool, bool, bool, str]], int]:
+    """Parse header import lines from comment/string-masked `syntax`.
+
+    Returns `(is_module, imports, body_off)` where each entry is
+    `(start, end, is_pub, is_meta, is_all, mod)` and `body_off` is the line-start offset of the
+    first non-header line (or `len(syntax)`). Returns `(False, [], pos)` on `prelude` files.
+    """
+    saw_module = False
+    imports: list[tuple[int, int, bool, bool, bool, str]] = []
+    pos = 0
+    size = len(syntax)
+    while pos < size:
+        nl = syntax.find("\n", pos)
+        line_end = size if nl == -1 else nl
+        next_pos = size if nl == -1 else nl + 1
+        line = syntax[pos:line_end]
+        stripped = line.strip()
+        if not stripped:
+            pos = next_pos
+            continue
+        if stripped == "prelude":
+            return False, [], pos
+        if stripped == "module":
+            if saw_module or imports:
+                break
+            saw_module = True
+            pos = next_pos
+            continue
+        match = _HEADER_IMPORT_FULL_RE.match(line)
+        if match:
+            imports.append(
+                (
+                    pos + match.start(),
+                    pos + match.end(),
+                    bool(match.group("pub")),
+                    bool(match.group("meta")),
+                    bool(match.group("all")),
+                    match.group("mod"),
+                )
+            )
+            pos = next_pos
+            continue
+        break
+    return saw_module, imports, pos
+
+
+def _extract_header_pub_imports(text: str) -> tuple[str, ...]:
+    """Deduplicated non-meta, non-`all` `public import`s from a `module` header (reusing
+    `scripts/ci/select_guide.parse_header_details_text`)."""
+    try:
+        is_mod, header_imports = parse_header_details_text(text)
+    except AmbiguousHeader:
+        return ()
+    if not is_mod:
+        return ()
+    return tuple(
+        dict.fromkeys(
+            imp.module
+            for imp in header_imports
+            if imp.is_public and not imp.is_meta and not imp.is_all
+        )
+    )
+
+
+def _full_name_in_stack(stack: list[_ScopeEntry], name: str) -> str:
+    if name.startswith("_root_."):
+        return name.removeprefix("_root_.")
+    ns_parts = [item[1] for item in stack if item[0] == "ns" and item[1] is not None]
+    return ".".join((*ns_parts, name)) if ns_parts else name
+
+
+def _advance_ns_depth(syntax: str, start: int, end: int, depth: int) -> tuple[int, bool]:
+    """Advance bracket `depth` across `syntax[start:end]`; report negative depth or any depth-0
+    inline/indented scope keyword (`section`/`namespace`/`mutual`/`end`)."""
+    seg_start = start
+    for tok in _DEPTH_OR_NL.finditer(syntax, start, end):
+        ch = tok.group(0)
+        tpos = tok.start()
+        if depth == 0 and tpos > seg_start and _PUB_NS_INLINE_SCOPE_RE.search(syntax, seg_start, tpos):
+            return depth, True
+        if ch in "([{⟨⦃":
+            depth += 1
+        elif ch in _CLOSING_DELIMS:
+            depth -= 1
+            if depth < 0:
+                return depth, True
+        seg_start = tpos + 1
+    if depth == 0 and end > seg_start and _PUB_NS_INLINE_SCOPE_RE.search(syntax, seg_start, end):
+        return depth, True
+    return depth, False
+
+
+def _extract_public_namespaces(syntax: str) -> frozenset[str]:
+    """Under-approximate namespaces guaranteed to be publicly registered by a `module` file.
+
+    Only records namespace prefixes of non-`private`, non-`meta` top-level declarations at bracket
+    depth 0 marked `public` or inside a non-`meta` `public section` (plus the type's own namespace
+    for `structure`, `class`, `inductive`, and `coinductive`). Stops conservatively on unbalanced
+    brackets, scope mismatches, or inline/indented scope commands.
+    """
+    if "«" in syntax:
+        return frozenset()
+    is_mod, _, body_off = _iter_header_imports(syntax)
+    if not is_mod:
+        return frozenset()
+    starts = [body_off + s for s in ext_command_starts(syntax[body_off:])]
+    if not starts:
+        return frozenset()
+    depth, drift = _advance_ns_depth(syntax, body_off, starts[0], 0)
+    if drift:
+        return frozenset()
+    bounds = starts + [len(syntax)]
+    stack: list[_ScopeEntry] = []
+    pub_ns: set[str] = set()
+    for start, end in zip(starts, bounds[1:]):
+        if depth != 0:
+            depth, drift = _advance_ns_depth(syntax, start, end, depth)
+            if drift:
+                break
+            continue
+        cmd = syntax[start:end].rstrip()
+        pos = _skip_space(cmd, 0)
+        while cmd.startswith("@[", pos):
+            pos = _skip_space(cmd, _skip_brackets(cmd, pos + 1))
+        if pos and not _has_balanced_brackets(cmd, 0, pos):
+            break
+        rest = cmd[pos:]
+        in_public = stack[-1][2] if stack else False
+        in_meta = stack[-1][3] if stack else False
+        sec_m = _PUB_NS_SECTION_RE.match(rest)
+        if sec_m:
+            mods = set(sec_m.group("mods").split())
+            sec_meta = in_meta or "meta" in mods
+            sec_pub = False if sec_meta else (True if "public" in mods else in_public)
+            sec_name = sec_m.group("name")
+            if sec_name is None:
+                stack.append(("sec", None, sec_pub, sec_meta))
+            else:
+                for part in sec_name.split("."):
+                    stack.append(("sec", part, sec_pub, sec_meta))
+            continue
+        ns_m = _PURE_NAMESPACE_RE.match(rest)
+        if ns_m:
+            for part in ns_m.group("name").split("."):
+                stack.append(("ns", part, in_public, in_meta))
+            continue
+        if rest == "mutual" or rest.startswith(("mutual ", "mutual\n", "mutual\t")):
+            stack.append(("mut", None, in_public, in_meta))
+            depth, drift = _advance_ns_depth(syntax, start + pos + len("mutual"), end, 0)
+            if drift:
+                break
+            continue
+        end_m = _PURE_END_RE.match(rest)
+        if end_m:
+            if not _pop_scope(stack, end_m.group("name")):
+                break
+            continue
+        if _PUB_NS_SCOPE_START_RE.match(rest):
+            break
+        decl_m = _PUB_NS_DECL_RE.match(rest)
+        if decl_m and not in_meta:
+            mods = set(decl_m.group(1).split())
+            if (
+                "private" not in mods
+                and "meta" not in mods
+                and "local" not in mods
+                and (in_public or "public" in mods)
+            ):
+                kw = decl_m.group(2)
+                name_pos = _skip_space(rest, decl_m.end())
+                name_m = _ADVISORY_NAME_RE.match(rest, name_pos)
+                if name_m and _DECL_NAME_BOUNDARY_RE.match(rest, name_m.end()):
+                    name = name_m.group(0)
+                    if "«" not in name and "_" not in name.split("."):
+                        full = _full_name_in_stack(stack, name)
+                        if "." in full:
+                            pub_ns |= _ns_prefixes(full.rsplit(".", 1)[0])
+                        if kw in ("structure", "class", "inductive", "coinductive"):
+                            pub_ns |= _ns_prefixes(full)
+        depth, drift = _advance_ns_depth(syntax, start + pos, end, 0)
+        if drift:
+            break
+    return frozenset(pub_ns)
+
+
+def _has_open_scoped_violation(text: str) -> bool:
+    """Whether `scoped` appears outside `open scoped` (handles multi-space separation)."""
+    for match in re.finditer(r"(?<![\w'.!?`«])scoped(?![\w'!?»])", text):
+        before = text[: match.start()].rstrip()
+        if not re.search(r"(?<![\w'.!?`«])open\Z", before):
+            return True
+    return False
+
+
+def classify_pure_lemma_module(
+    text: str,
+    *,
+    code: str | None = None,
+    syntax: str | None = None,
+) -> PureLemmaInfo | None:
+    """Classify `text` as a strictly pure-lemma, zero-attribute `module`, or return `None`."""
+    if ("theorem" not in text and "lemma" not in text) or _has_unsafe_lex_syntax(text):
+        return None
+    if code is None or syntax is None:
+        try:
+            code, syntax = masks(text)
+        except ValueError:
+            return None
+    if "@[" in syntax:
+        return None
+    is_mod, header_imports, body_off = _iter_header_imports(syntax)
+    if not is_mod:
+        return None
+    pub_imports: list[str] = []
+    for _start, _end, is_pub, is_meta, is_all, mod in header_imports:
+        if is_pub and (is_meta or is_all):
+            return None
+        if is_pub:
+            pub_imports.append(mod)
+    starts = [body_off + s for s in ext_command_starts(syntax[body_off:])]
+    if not starts or syntax[body_off : starts[0]].strip():
+        return None
+    bounds = starts + [len(syntax)]
+    has_public = False
+    short_names: list[str] = []
+    namespaces: set[str] = set()
+    stack: list[_ScopeEntry] = []
+
+    for start, end in zip(starts, bounds[1:]):
+        cmd = syntax[start:end].rstrip()
+        cmd_end = start + len(cmd)
+        pos = _skip_space(cmd, 0)
+        if not _has_balanced_brackets(syntax, start + pos, cmd_end):
+            return None
+        while pos < len(cmd) and _PURE_SCOPE_HEAD_RE.match(cmd, pos):
+            depth = 0
+            in_end: int | None = None
+            for tok in _PREFIX_SCAN.finditer(cmd, pos):
+                grp = tok.lastgroup
+                if grp == "open":
+                    depth += 1
+                elif grp == "close":
+                    depth = max(0, depth - 1)
+                elif depth:
+                    continue
+                elif grp == "in":
+                    in_end = tok.end()
+                    break
+                elif grp == "stop":
+                    break
+            if in_end is None:
+                break
+            head_len = len(cmd[pos:in_end].split(None, 1)[0])
+            prefix_seg = cmd[pos + head_len : in_end]
+            if (
+                _has_intervening_command(syntax, start + pos + head_len, start + in_end, code=code)
+                or _PURE_FORBIDDEN_CMD_RE.search(prefix_seg)
+                or _has_open_scoped_violation(cmd[pos:in_end])
+            ):
+                return None
+            pos = _skip_space(cmd, in_end)
+        rest = cmd[pos:]
+        in_public = stack[-1][2] if stack else False
+        sec_m = _PURE_SECTION_RE.match(rest)
+        if sec_m:
+            if pos != 0:
+                return None
+            sec_pub = True if sec_m.group("pub") else in_public
+            sec_name = sec_m.group("name")
+            if sec_name is None:
+                stack.append(("sec", None, sec_pub, False))
+            else:
+                for part in sec_name.split("."):
+                    stack.append(("sec", part, sec_pub, False))
+            continue
+        ns_m = _PURE_NAMESPACE_RE.match(rest)
+        if ns_m:
+            if pos != 0:
+                return None
+            for part in ns_m.group("name").split("."):
+                stack.append(("ns", part, in_public, False))
+            ns_parts = [item[1] for item in stack if item[0] == "ns" and item[1] is not None]
+            if ns_parts:
+                namespaces |= _ns_prefixes(".".join(ns_parts))
+            continue
+        end_m = _PURE_END_RE.match(rest)
+        if end_m:
+            if pos != 0 or not _pop_scope(stack, end_m.group("name")):
+                return None
+            continue
+        if _PURE_SCOPE_HEAD_RE.match(rest):
+            head_len = len(rest.split(None, 1)[0])
+            tail = rest[head_len:]
+            if (
+                _has_intervening_command(syntax, start + pos + head_len, cmd_end, code=code)
+                or _PURE_FORBIDDEN_CMD_RE.search(tail)
+                or _has_open_scoped_violation(rest)
+            ):
+                return None
+            continue
+        thm_m = _PURE_THM_HEADER_RE.match(rest)
+        if not thm_m:
+            return None
+        mods = set(thm_m.group(1).split())
+        name_pos = _skip_space(rest, thm_m.end())
+        name_m = _ADVISORY_NAME_RE.match(rest, name_pos)
+        if not name_m or not _DECL_NAME_BOUNDARY_RE.match(rest, name_m.end()):
+            return None
+        name = name_m.group(0)
+        if not _PLAIN_DOTTED_RE.fullmatch(name) or "_" in name.split("."):
+            return None
+        # Even `private theorem PrivNs.h` registers `PrivNs` as an openable namespace in `.olean`.
+        full = _full_name_in_stack(stack, name)
+        if "." in full:
+            namespaces |= _ns_prefixes(full.rsplit(".", 1)[0])
+        if "private" not in mods:
+            short_names.append(name.rsplit(".", 1)[-1])
+            if in_public or "public" in mods:
+                has_public = True
+        body_tail = rest[name_m.end() :]
+        if (
+            _has_intervening_command(syntax, start + pos + name_m.end(), cmd_end, code=code)
+            or _PURE_FORBIDDEN_CMD_RE.search(body_tail)
+            or _has_open_scoped_violation(body_tail)
+        ):
+            return None
+    if not has_public or not short_names:
+        return None
+    return PureLemmaInfo(
+        short_names=tuple(dict.fromkeys(short_names)),
+        pub_imports=tuple(dict.fromkeys(pub_imports)),
+        namespaces=frozenset(namespaces),
+    )
+
+
+class ModuleIndex:
+    """Cached local-source index of `CslibFrontier.*` pure-lemma summaries, public imports, and
+    guaranteed public namespaces."""
+
+    def __init__(
+        self,
+        root: Path,
+        *,
+        preloaded_pub: dict[str, tuple[str, ...]] | None = None,
+        preloaded_pure: dict[str, PureLemmaInfo | None] | None = None,
+        git_ref: str | None = None,
+        override_rels: set[str] | None = None,
+        fallback: ModuleIndex | None = None,
+    ) -> None:
+        self.root = root
+        self._git_ref = git_ref
+        self._override_rels = override_rels
+        self._fallback = fallback
+        self._pub_cache: dict[str, tuple[str, ...]] = (
+            dict(preloaded_pub) if preloaded_pub is not None else {}
+        )
+        self._pure_cache: dict[str, PureLemmaInfo | None] = (
+            dict(preloaded_pure) if preloaded_pure is not None else {}
+        )
+        self._pub_ns_cache: dict[str, frozenset[str]] = {}
+        self._closure_cache: dict[str, frozenset[str]] = {}
+        self._pattern_cache: dict[str, re.Pattern[str]] = {}
+
+    def _rel_for(self, mod: str) -> str | None:
+        if not mod.startswith(_LIB_MOD_PREFIX):
+            return None
+        return mod.replace(".", "/") + ".lean"
+
+    def _use_fallback(self, rel: str) -> bool:
+        return (
+            self._fallback is not None
+            and self._override_rels is not None
+            and rel not in self._override_rels
+        )
+
+    def _read_module(self, mod: str) -> str | None:
+        rel = self._rel_for(mod)
+        if rel is None:
+            return None
+        if self._git_ref is not None:
+            show = ccf.git(self.root, "show", f"{self._git_ref}:{rel}")
+            return show.stdout if show.returncode == 0 else None
+        path = self.root / rel
+        if not path.is_file():
+            return None
+        return path.read_text(encoding="utf-8", errors="replace")
+
+    def at_git_ref(self, ref: str) -> ModuleIndex:
+        """Return a view reading changed/added/deleted `CslibFrontier` files from git commit `ref`
+        while reusing per-file caches for untouched files (with an independent closure cache)."""
+        override: set[str] | None = set()
+        diff = ccf.git(
+            self.root,
+            "diff",
+            "--no-ext-diff",
+            "--no-renames",
+            "--name-only",
+            "-z",
+            ref,
+            "--",
+            "CslibFrontier",
+        )
+        if diff.returncode != 0:
+            override = None
+        else:
+            for rel in diff.stdout.split("\0"):
+                if rel.endswith(".lean"):
+                    override.add(rel)
+            untracked = ccf.git(
+                self.root,
+                "ls-files",
+                "--others",
+                "--exclude-standard",
+                "-z",
+                "--",
+                "CslibFrontier",
+            )
+            if untracked.returncode != 0:
+                override = None
+            else:
+                for rel in untracked.stdout.split("\0"):
+                    if rel.endswith(".lean"):
+                        override.add(rel)
+        return ModuleIndex(
+            self.root,
+            git_ref=ref,
+            override_rels=override,
+            fallback=self if override is not None else None,
+        )
+
+    def _lookup(
+        self, mod: str, cache: dict[str, object], fallback_method: str, default: object, parse: object
+    ) -> object:
+        if mod in cache:
+            return cache[mod]
+        rel = self._rel_for(mod)
+        if rel is None:
+            cache[mod] = default
+            return default
+        if self._use_fallback(rel):
+            val = getattr(self._fallback, fallback_method)(mod)
+            cache[mod] = val
+            return val
+        text = self._read_module(mod)
+        val = parse(text) if text is not None else default  # type: ignore[operator]
+        cache[mod] = val
+        return val
+
+    def pub_imports(self, mod: str) -> tuple[str, ...]:
+        return self._lookup(  # type: ignore[return-value]
+            mod, self._pub_cache, "pub_imports", (), _extract_header_pub_imports
+        )
+
+    def pure_lemma_info(self, mod: str) -> PureLemmaInfo | None:
+        val: PureLemmaInfo | None = self._lookup(  # type: ignore[assignment]
+            mod, self._pure_cache, "pure_lemma_info", None, classify_pure_lemma_module
+        )
+        if val is not None and mod not in self._pub_cache:
+            self._pub_cache[mod] = val.pub_imports
+        return val
+
+    def pub_closure(self, mod: str) -> frozenset[str]:
+        if mod in self._closure_cache:
+            return self._closure_cache[mod]
+        visited: set[str] = set()
+        stack = [mod]
+        while stack:
+            cur = stack.pop()
+            if cur in visited:
+                continue
+            visited.add(cur)
+            for dep in self.pub_imports(cur):
+                if dep not in visited:
+                    stack.append(dep)
+        result = frozenset(visited)
+        self._closure_cache[mod] = result
+        return result
+
+    @staticmethod
+    def _parse_pub_ns(text: str) -> frozenset[str]:
+        if _has_unsafe_lex_syntax(text):
+            return frozenset()
+        try:
+            _, syn = masks(text)
+        except ValueError:
+            return frozenset()
+        return _extract_public_namespaces(syn)
+
+    def public_namespaces(self, mod: str) -> frozenset[str]:
+        return self._lookup(  # type: ignore[return-value]
+            mod, self._pub_ns_cache, "public_namespaces", frozenset(), self._parse_pub_ns
+        )
+
+    def ref_pattern(self, mod: str, info: PureLemmaInfo) -> re.Pattern[str]:
+        pat = self._pattern_cache.get(mod)
+        if pat is None:
+            alts = "|".join(re.escape(n) for n in (*info.short_names, mod))
+            pat = re.compile(
+                rf"(?<![{_ADVISORY_ID_LOOKBEHIND}])(?:{alts})(?![{_ADVISORY_ID_REST}])"
+            )
+            self._pattern_cache[mod] = pat
+        return pat
+
+
+def _extract_open_tokens(body_syntax: str) -> frozenset[str]:
+    """Identifier segments referenced inside `open`, `export`, or `scoped[...]` clauses."""
+    tokens: set[str] = set()
+    for sm in _SCOPED_BRACKET_RE.finditer(body_syntax):
+        tokens.update(_IDENT_TOKEN_RE.findall(sm.group(1)))
+    size = len(body_syntax)
+    for om in _OPEN_OR_EXPORT_RE.finditer(body_syntax):
+        start = om.end()
+        end = size
+        depth = 0
+        for tok in _OPEN_STOP_SCAN_RE.finditer(body_syntax, start):
+            grp = tok.lastgroup
+            if grp == "open":
+                depth += 1
+            elif grp == "close":
+                depth = max(0, depth - 1)
+            elif depth:
+                continue
+            elif grp in ("in", "semi", "assign"):
+                end = tok.start()
+                break
+            elif grp == "nl":
+                nxt = tok.end()
+                nl2 = body_syntax.find("\n", nxt)
+                line = body_syntax[nxt:] if nl2 == -1 else body_syntax[nxt:nl2]
+                stripped = line.lstrip(" \t")
+                if not stripped:
+                    continue
+                if (om.group(0) == "open" and line[0] not in " \t") or _OPEN_STOP_LINE_RE.match(
+                    stripped
+                ):
+                    end = tok.start()
+                    break
+        tokens.update(_IDENT_TOKEN_RE.findall(body_syntax[start:end]))
+    return frozenset(tokens)
+
+
+def _is_pure_import_covered(
+    info: PureLemmaInfo,
+    base_mods: set[str],
+    index: ModuleIndex,
+    open_tokens: frozenset[str] | None,
+) -> bool:
+    """Whether `info`'s direct `public import`s and any opened namespaces are covered by `base_mods`."""
+    needed_ns = (
+        {ns for ns in info.namespaces if ns.rsplit(".", 1)[-1] in open_tokens}
+        if info.namespaces and open_tokens
+        else set()
+    )
+    if not info.pub_imports and not needed_ns:
+        return True
+    covered_mods: set[str] = set()
+    for bmod in base_mods:
+        covered_mods |= index.pub_closure(bmod)
+    if any(req not in covered_mods for req in info.pub_imports):
+        return False
+    if needed_ns:
+        # Check direct public imports first: they usually expose the same namespace immediately.
+        direct_set = set(info.pub_imports)
+        for cmod in (*info.pub_imports, *(m for m in covered_mods if m not in direct_set)):
+            needed_ns -= index.public_namespaces(cmod)
+            if not needed_ns:
+                return True
+        return False
+    return True
+
+
+def unused_pure_lemma_imports(
+    text: str,
+    rel: str,
+    module_index: ModuleIndex,
+    *,
+    code: str | None = None,
+    syntax: str | None = None,
+    exclude_mods: set[str] | frozenset[str] = frozenset(),
+) -> list[Finding]:
+    """Return unused plain private `import CslibFrontier.<M>` lines for pure-lemma leaf modules."""
+    if (
+        _LIB_MOD_PREFIX not in text
+        or _SHAKE_KEEP_ALL_RE.search(text)
+        or _has_unsafe_lex_syntax(text)
+    ):
+        return []
+    if code is None or syntax is None:
+        try:
+            code, syntax = masks(text)
+        except ValueError:
+            return []
+    if _is_import_only_hub(syntax):
+        return []
+    is_mod, header_imports, _ = _iter_header_imports(syntax)
+    if not is_mod or not header_imports:
+        return []
+
+    kept_fixed: set[str] = set()
+    keep_marked: set[str] = set()
+    cand_offsets: dict[str, int] = {}
+    cand_info: dict[str, PureLemmaInfo] = {}
+    for start, _end, is_pub, is_meta, is_all, mod in header_imports:
+        if is_meta:
+            continue
+        line_end = text.find("\n", start)
+        raw_line = text[start:] if line_end == -1 else text[start:line_end]
+        has_keep = bool(_SHAKE_KEEP_LINE_RE.search(raw_line))
+        if has_keep:
+            keep_marked.add(mod)
+            cand_offsets.pop(mod, None)
+            cand_info.pop(mod, None)
+            if mod not in exclude_mods:
+                kept_fixed.add(mod)
+            continue
+        if is_pub or is_all or mod in TACTIC_IMPORTS or mod in exclude_mods:
+            if mod not in exclude_mods:
+                kept_fixed.add(mod)
+            continue
+        info = module_index.pure_lemma_info(mod)
+        if info is None:
+            kept_fixed.add(mod)
+            continue
+        if mod not in keep_marked and mod not in cand_offsets:
+            cand_offsets[mod] = start
+            cand_info[mod] = info
+
+    if not cand_offsets:
+        return []
+
+    code_chars = list(code)
+    syn_chars = list(syntax)
+    for start, end, *_ in header_imports:
+        span_len = end - start
+        code_chars[start:end] = [" "] * span_len
+        syn_chars[start:end] = [" "] * span_len
+    body_code = "".join(code_chars)
+    body_syntax = "".join(syn_chars)
+
+    if _ENV_SEARCH_TACTIC_RE.search(body_syntax):
+        return []
+
+    probe_hits: dict[re.Pattern[str], bool] = {}
+
+    def _uses_tactic(pat: re.Pattern[str]) -> bool:
+        hit = probe_hits.get(pat)
+        if hit is None:
+            hit = pat.search(body_syntax) is not None
+            probe_hits[pat] = hit
+        return hit
+
+    remaining: set[str] = set()
+    for mod in sorted(cand_offsets):
+        info = cand_info[mod]
+        probe_pat = _DYNAMICALLY_PROBED_MODULES.get(mod)
+        if probe_pat is not None and _uses_tactic(probe_pat):
+            kept_fixed.add(mod)
+            continue
+        if any(
+            _uses_tactic(_DYNAMIC_SHORT_NAME_PROBES[n])
+            for n in info.short_names
+            if n in _DYNAMIC_SHORT_NAME_PROBES
+        ) or (
+            any(n.endswith("_apply") for n in info.short_names) and _uses_tactic(_GROWTH_POLY_RE)
+        ):
+            kept_fixed.add(mod)
+            continue
+        if module_index.ref_pattern(mod, info).search(body_code):
+            kept_fixed.add(mod)
+        else:
+            remaining.add(mod)
+    if not remaining:
+        return []
+
+    open_tokens: frozenset[str] | None = None
+    if any(cand_info[m].namespaces for m in remaining):
+        open_tokens = _extract_open_tokens(body_syntax)
+
+    # Single partition pass: `kept | remaining` is invariant across moves, so check each candidate
+    # once against every other import; any uncovered candidate must stay in `kept`. Then flag only
+    # candidates covered by `kept` alone, keeping simultaneous removal sound on diamonds and chains.
+    all_imports = kept_fixed | remaining
+    kept = set(kept_fixed)
+    droppable: list[str] = []
+    for mod in sorted(remaining, key=lambda m: (cand_offsets[m], m)):
+        others = all_imports - {mod}
+        if _is_pure_import_covered(cand_info[mod], others, module_index, open_tokens):
+            droppable.append(mod)
+        else:
+            kept.add(mod)
+
+    findings: list[Finding] = []
+    for mod in droppable:
+        if not _is_pure_import_covered(cand_info[mod], kept, module_index, open_tokens):
+            continue
+        line = text.count("\n", 0, cand_offsets[mod]) + 1
+        findings.append(
+            Finding(
+                path=rel,
+                line=line,
+                kind="pure_import",
+                name=mod,
+                detail=(
+                    f"unused pure-lemma import `{mod}` (none of its exported lemmas appears in "
+                    "this file and its public imports are already covered; remove it—adding a "
+                    "direct import to any downstream non-`module` test if needed—or add "
+                    "`-- shake: keep` if probed dynamically)"
+                ),
+            )
+        )
+    return findings
+
+
 def _extract_import_all_targets(text: str) -> set[str]:
-    """Return module names imported via uncommented `import all` in `text`."""
+    """Return module names imported via uncommented `import all` in the blocking scan."""
     if "import all" not in text:
         return set()
     try:
@@ -629,21 +1676,39 @@ def _extract_import_all_targets(text: str) -> set[str]:
     return {m.group(1) for m in _IMPORT_ALL_RE.finditer(syntax)}
 
 
-def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> set[str]:
-    """Discover module names imported via `import all` anywhere in `root`.
+def _advisory_import_all_targets(text: str) -> set[str] | None:
+    """Recognize parsed directives, or return None when coverage cannot be established."""
+    for candidate in (text, text.replace("\t", " ")) if "\t" in text else (text,):
+        try:
+            _, header_imports = parse_header_details_text(candidate, resolve_module_paths=False)
+            return {imp.module for imp in header_imports if imp.is_all}
+        except AmbiguousHeader:
+            continue
+    # Once header parsing is inconclusive, a comment-like substring in a quoted name
+    # cannot safely tell us whether a later directive is absent.
+    return None
 
-    When `candidates` is an empty set, returns immediately with zero filesystem scan. Uses `git
-    grep` plus untracked Lean files when `root` is a Git repository, falling back to `os.walk`
-    otherwise, and confirms every hit after comment masking so comments cannot spoof `import all`.
+
+def find_import_all_targets(
+    root: Path, candidates: set[str] | None = None, *, advisory: bool = False,
+) -> set[str] | None:
+    """Find exemptions for the blocking scan or the optional pure-import notice.
+
+    Both modes check tracked and untracked Lean files. The advisory also considers root-level
+    modules and parses their headers so that comments do not create exemptions. Only the
+    advisory can return None, which means its import-all coverage is incomplete.
     """
     if candidates is not None and not candidates:
         return set()
     candidate_paths: set[Path] = set()
+    if advisory:
+        candidate_paths.update(p for p in root.iterdir()
+                               if p.is_file() and not p.is_symlink() and p.suffix == ".lean")
     existing_roots = [top for top in IMPORT_ALL_SCAN_ROOTS if (root / top).is_dir()]
-    if not existing_roots:
+    if not existing_roots and not candidate_paths:
         return set()
     used_git = False
-    if (root / ".git").exists():
+    if existing_roots and (root / ".git").exists():
         grep = ccf.git(
             root,
             "grep",
@@ -651,7 +1716,12 @@ def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> s
             "-I",
             "-z",
             "-E",
-            r"^[[:space:]]*(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+all[[:space:]]+",
+            (
+                r"(^|[^[:alnum:]_'!?])import"
+                r"([[:space:]]+all([[:space:]]|«|$|--|/-)|[[:space:]]*($|--|/-))"
+                if advisory else
+                r"^[[:space:]]*(public[[:space:]]+)?(meta[[:space:]]+)?import[[:space:]]+all[[:space:]]+"
+            ),
             "--",
             *[f"{top}/*.lean" for top in existing_roots],
         )
@@ -674,20 +1744,24 @@ def find_import_all_targets(root: Path, candidates: set[str] | None = None) -> s
                 for rel in untracked.stdout.split("\0"):
                     if rel.endswith(".lean"):
                         candidate_paths.add(root / rel)
-    if not used_git:
+    if existing_roots and not used_git:
         for top in existing_roots:
             for dirpath, dirnames, filenames in os.walk(root / top):
                 dirnames[:] = [d for d in dirnames if d != ".lake"]
                 for fn in filenames:
                     if fn.endswith(".lean"):
                         candidate_paths.add(Path(dirpath) / fn)
+    extract_targets = _advisory_import_all_targets if advisory else _extract_import_all_targets
     targets: set[str] = set()
     for path in candidate_paths:
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        if "import all" in text:
-            targets |= _extract_import_all_targets(text)
+        if "import" in text and "all" in text:
+            found = extract_targets(text)
+            if found is None:
+                return None
+            targets |= found
     if candidates is not None:
         return targets & candidates
     return targets
@@ -703,16 +1777,26 @@ def scan_text(
     *,
     check_private: bool = True,
     check_imports: bool = True,
+    check_pure_imports: bool = False,
+    module_index: ModuleIndex | None = None,
 ) -> list[Finding]:
     """Run enabled dead-code checks on a single file's source text."""
     need_private = check_private and rel.startswith(LIBRARY_ROOT) and "private" in text
-    need_imports = (
+    has_keep_all = _SHAKE_KEEP_ALL_RE.search(text) is not None
+    need_tactic_imports = (
         check_imports
         and rel.startswith(CHECKED_ROOTS)
-        and "Mathlib.Tactic." in text
-        and not _SHAKE_KEEP_ALL_RE.search(text)
+        and _has_tracked_tactic_prefix(text)
+        and not has_keep_all
     )
-    if not need_private and not need_imports:
+    need_pure_imports = (
+        check_pure_imports
+        and module_index is not None
+        and rel.startswith(CHECKED_ROOTS)
+        and _LIB_MOD_PREFIX in text
+        and not has_keep_all
+    )
+    if not need_private and not need_tactic_imports and not need_pure_imports:
         return []
     try:
         code, syntax = masks(text)
@@ -721,16 +1805,63 @@ def scan_text(
     findings: list[Finding] = []
     if need_private:
         findings.extend(orphaned_private_decls(text, rel, code=code, syntax=syntax))
-    if need_imports:
-        findings.extend(unused_tactic_imports(text, rel, syntax=syntax))
+    tactic_flagged: set[str] = set()
+    if need_tactic_imports or (need_pure_imports and _has_tracked_tactic_prefix(text)):
+        tac_findings = unused_tactic_imports(text, rel, syntax=syntax)
+        if need_tactic_imports:
+            findings.extend(tac_findings)
+        tactic_flagged = {f.name for f in tac_findings}
+    if need_pure_imports:
+        assert module_index is not None
+        findings.extend(
+            unused_pure_lemma_imports(
+                text,
+                rel,
+                module_index,
+                code=code,
+                syntax=syntax,
+                exclude_mods=tactic_flagged,
+            )
+        )
     findings.sort(key=lambda f: (f.line, f.kind, f.name))
     return findings
 
 
-def _scan_worker(args: tuple[str, str, bool]) -> list[Finding]:
-    abs_path, rel, check_private = args
+_WORKER_INDEX: ModuleIndex | None = None
+
+
+def _index_lib_worker(args: tuple[str, str]) -> tuple[str, tuple[str, ...], PureLemmaInfo | None]:
+    abs_path, rel = args
     text = Path(abs_path).read_text(encoding="utf-8", errors="replace")
-    return scan_text(text, rel, check_private=check_private, check_imports=True)
+    info = classify_pure_lemma_module(text)
+    pub = info.pub_imports if info is not None else _extract_header_pub_imports(text)
+    return _module_name(rel), pub, info
+
+
+def _init_scan_worker(
+    root_str: str,
+    pub_map: dict[str, tuple[str, ...]],
+    pure_map: dict[str, PureLemmaInfo | None],
+) -> None:
+    global _WORKER_INDEX
+    _WORKER_INDEX = ModuleIndex(
+        Path(root_str),
+        preloaded_pub=pub_map,
+        preloaded_pure=pure_map,
+    )
+
+
+def _scan_worker(args: tuple[str, str, bool, bool, bool]) -> list[Finding]:
+    abs_path, rel, do_private, do_imports, do_pure = args
+    text = Path(abs_path).read_text(encoding="utf-8", errors="replace")
+    return scan_text(
+        text,
+        rel,
+        check_private=do_private,
+        check_imports=do_imports,
+        check_pure_imports=do_pure,
+        module_index=_WORKER_INDEX if do_pure else None,
+    )
 
 
 def all_checked_files(root: Path, prefix: str = "") -> list[str]:
@@ -753,47 +1884,112 @@ def all_checked_files(root: Path, prefix: str = "") -> list[str]:
     return sorted(files)
 
 
-def scan_tree(root: Path, rels: list[str], *, parallel: bool = True) -> list[Finding]:
+def _build_parallel_index(
+    root: Path, workers: int
+) -> tuple[dict[str, tuple[str, ...]], dict[str, PureLemmaInfo | None]]:
+    """Pre-index all `CslibFrontier/**/*.lean` headers and pure-lemma summaries in parallel."""
+    lib_rels = all_checked_files(root, "CslibFrontier")
+    if not lib_rels:
+        return {}, {}
+    pub_map: dict[str, tuple[str, ...]] = {}
+    pure_map: dict[str, PureLemmaInfo | None] = {}
+    lib_work = [(str(root / rel), rel) for rel in lib_rels if (root / rel).is_file()]
+    with ProcessPoolExecutor(max_workers=workers) as pool:
+        for mod, pub, info in pool.map(_index_lib_worker, lib_work, chunksize=128):
+            pub_map[mod] = pub
+            pure_map[mod] = info
+    return pub_map, pure_map
+
+
+def scan_tree(
+    root: Path,
+    rels: list[str],
+    *,
+    parallel: bool = True,
+    check_private: bool = True,
+    check_imports: bool = True,
+    check_pure_imports: bool = False,
+    module_index: ModuleIndex | None = None,
+) -> list[Finding]:
     """Scan the given repo-relative `.lean` files, filtering out `import all` targets."""
     if not rels:
         return []
     if parallel and len(rels) > 64:
-        import_all = find_import_all_targets(root)
+        private_import_all = (find_import_all_targets(root) or set()) if check_private else set()
+        pure_import_all = (
+            find_import_all_targets(root, advisory=True) if check_pure_imports else set()
+        )
+        workers = max(1, min(os.cpu_count() or 1, 8))
+        pub_map, pure_map = (
+            _build_parallel_index(root, workers) if check_pure_imports else ({}, {})
+        )
         work = [
-            (str(root / rel), rel, _module_name(rel) not in import_all)
+            (
+                str(root / rel),
+                rel,
+                check_private and _module_name(rel) not in private_import_all,
+                check_imports,
+                check_pure_imports and pure_import_all is not None
+                and _module_name(rel) not in pure_import_all,
+            )
             for rel in rels
             if (root / rel).is_file()
         ]
-        workers = max(1, min(os.cpu_count() or 1, 8))
         findings: list[Finding] = []
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        pool_kwargs: dict[str, object] = {"max_workers": workers}
+        if check_pure_imports:
+            pool_kwargs["initializer"] = _init_scan_worker
+            pool_kwargs["initargs"] = (str(root), pub_map, pure_map)
+        with ProcessPoolExecutor(**pool_kwargs) as pool:  # type: ignore[arg-type]
             for chunk in pool.map(_scan_worker, work, chunksize=64):
                 findings.extend(chunk)
         findings.sort(key=lambda f: (f.path, f.line, f.kind, f.name))
         return findings
 
+    index = (
+        (module_index if module_index is not None else ModuleIndex(root))
+        if check_pure_imports
+        else None
+    )
     raw_findings: list[Finding] = []
     for rel in rels:
         path = root / rel
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
-        raw_findings.extend(scan_text(text, rel, check_private=True, check_imports=True))
-    private_mods = {_module_name(f.path) for f in raw_findings if f.kind == "private"}
-    if private_mods:
-        import_all = find_import_all_targets(root, private_mods)
-        if import_all:
-            raw_findings = [
-                f
-                for f in raw_findings
-                if f.kind != "private" or _module_name(f.path) not in import_all
-            ]
-    raw_findings.sort(key=lambda f: (f.path, f.line, f.kind, f.name))
-    return raw_findings
+        raw_findings.extend(
+            scan_text(
+                text,
+                rel,
+                check_private=check_private,
+                check_imports=check_imports,
+                check_pure_imports=check_pure_imports,
+                module_index=index,
+            )
+        )
+    exempt_modules = {
+        kind: find_import_all_targets(
+            root, {_module_name(f.path) for f in raw_findings if f.kind == kind},
+            advisory=(kind == "pure_import"),
+        )
+        for kind in ("private", "pure_import")
+    }
+    findings: list[Finding] = []
+    for finding in raw_findings:
+        modules = exempt_modules.get(finding.kind, set())
+        if modules is not None and _module_name(finding.path) not in modules:
+            findings.append(finding)
+    findings.sort(key=lambda f: (f.path, f.line, f.kind, f.name))
+    return findings
 
 
 def check_against_base(
-    root: Path, ref: str
+    root: Path,
+    ref: str,
+    *,
+    check_private: bool = True,
+    check_imports: bool = True,
+    check_pure_imports: bool = False,
 ) -> tuple[list[Finding], list[Finding], int]:
     """Compare dead-code findings in added/modified files against the comparison base.
 
@@ -807,7 +2003,16 @@ def check_against_base(
     if not all_changed:
         return [], [], 0
 
-    current = scan_tree(root, all_changed, parallel=False)
+    current_index = ModuleIndex(root) if check_pure_imports else None
+    current = scan_tree(
+        root,
+        all_changed,
+        parallel=False,
+        check_private=check_private,
+        check_imports=check_imports,
+        check_pure_imports=check_pure_imports,
+        module_index=current_index,
+    )
     if not current:
         return [], [], len(all_changed)
 
@@ -816,6 +2021,7 @@ def check_against_base(
     for finding in current:
         by_path[finding.path].append(finding)
 
+    base_index: ModuleIndex | None = None
     new_findings: list[Finding] = []
     preexisting: list[Finding] = []
     for rel, path_findings in sorted(by_path.items()):
@@ -826,9 +2032,20 @@ def check_against_base(
         if show.returncode != 0:
             new_findings.extend(path_findings)
             continue
+        need_base_pure = check_pure_imports and any(f.kind == "pure_import" for f in path_findings)
+        if need_base_pure and base_index is None:
+            assert current_index is not None
+            base_index = current_index.at_git_ref(base)
         base_keys = {
             f.key
-            for f in scan_text(show.stdout, rel, check_private=True, check_imports=True)
+            for f in scan_text(
+                show.stdout,
+                rel,
+                check_private=check_private,
+                check_imports=check_imports,
+                check_pure_imports=need_base_pure,
+                module_index=base_index if need_base_pure else None,
+            )
         }
         for finding in path_findings:
             if finding.key in base_keys:
@@ -838,19 +2055,71 @@ def check_against_base(
     return new_findings, preexisting, len(all_changed)
 
 
-def format_summary(findings: list[Finding], checked_count: int) -> str:
+def format_summary(
+    findings: list[Finding],
+    checked_count: int,
+    *,
+    pure_only: bool = False,
+) -> str:
     """Format a compact grouped summary for `--report` / `--list`."""
     counts = Counter(f.kind for f in findings)
-    lines = [
-        f"Scanned {checked_count} file(s): "
-        f"{counts['private']} orphaned private declaration(s), "
-        f"{counts['import']} unused tactic import(s)."
-    ]
+    if pure_only:
+        header = (
+            f"Scanned {checked_count} file(s): "
+            f"{counts['pure_import']} unused pure-lemma import(s)."
+        )
+    else:
+        header = (
+            f"Scanned {checked_count} file(s): "
+            f"{counts['private']} orphaned private declaration(s), "
+            f"{counts['import']} unused tactic import(s)."
+        )
+    lines = [header]
     if findings:
         lines.append("")
         for finding in findings:
             lines.append(f"  {finding.format()}")
     return "\n".join(lines)
+
+
+def format_pure_import_markdown(
+    reported: list[Finding],
+    preexisting_count: int,
+    checked_count: int,
+    *,
+    whole_file: bool = False,
+) -> str:
+    """Format an advisory Markdown summary for `$GITHUB_STEP_SUMMARY`."""
+    scope_word = "unused" if whole_file else "newly unused"
+    lines = [
+        "### Unused pure-lemma imports (advisory)",
+        "",
+        f"Found **{len(reported)}** {scope_word} plain private pure-lemma import(s) across "
+        f"{checked_count} changed Lean file(s) (non-blocking).",
+        "",
+        "| File | Line | Unused import |",
+        "| --- | ---: | --- |",
+    ]
+    for finding in reported[:_SUMMARY_ROW_LIMIT]:
+        lines.append(f"| `{finding.path}` | {finding.line} | `{finding.name}` |")
+    if len(reported) > _SUMMARY_ROW_LIMIT:
+        lines.append(
+            f"\n*{len(reported) - _SUMMARY_ROW_LIMIT} additional finding(s) omitted; "
+            "see step log for the full list.*"
+        )
+    if preexisting_count and not whole_file:
+        lines.append(
+            f"\n*Also noted {preexisting_count} pre-existing unused pure-lemma import(s) in "
+            "modified file(s) (already unused at comparison base).*"
+        )
+    lines += [
+        "",
+        "Remove genuinely unused private imports, or add `-- shake: keep` on the import line if "
+        "probed dynamically. Note: removing a private import from a `module` file can require "
+        "adding a direct `import` to a downstream non-`module` file (such as a test) that "
+        "inherited it transitively.",
+    ]
+    return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -882,29 +2151,103 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         help="list findings under PREFIX (or the whole repository) and exit 0",
     )
     parser.add_argument(
+        "--pure-imports",
+        action="store_true",
+        help="run the strictly advisory unused pure-lemma leaf import check instead of blocking "
+        "private/tactic checks (always exits 0)",
+    )
+    parser.add_argument(
+        "--github",
+        action="store_true",
+        help="with --pure-imports --base, emit ::warning annotations and append to $GITHUB_STEP_SUMMARY",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=DEFAULT_ANNOTATION_LIMIT,
+        metavar="N",
+        help=f"maximum ::warning annotations emitted with --github (0 = unlimited, default {DEFAULT_ANNOTATION_LIMIT})",
+    )
+    parser.add_argument(
         "--whole-file",
         action="store_true",
-        help="with --base, fail on pre-existing findings in modified files too",
+        help="with --base, include pre-existing findings in modified files too",
     )
     parser.add_argument("--root", type=Path, default=root, help="repository root")
     args = parser.parse_args(argv)
-    if args.whole_file and (args.all or args.report or args.list is not None):
+    if args.limit < 0:
+        parser.error("--limit must be non-negative")
+    is_base_mode = not (args.all or args.report or args.list is not None)
+    if args.whole_file and not is_base_mode:
         parser.error("--whole-file only applies to --base mode")
+    if args.pure_imports and args.all:
+        parser.error("--pure-imports is advisory; use --report instead of --all")
+    if args.github and not (args.pure_imports and is_base_mode):
+        parser.error("--github only applies to --pure-imports with --base")
+
+    scan_flags = (
+        {"check_private": False, "check_imports": False, "check_pure_imports": True}
+        if args.pure_imports
+        else {"check_private": True, "check_imports": True, "check_pure_imports": False}
+    )
 
     if args.list is not None:
         rels = all_checked_files(args.root, args.list)
-        findings = scan_tree(args.root, rels, parallel=True)
-        print(format_summary(findings, len(rels)))
+        findings = scan_tree(args.root, rels, parallel=True, **scan_flags)
+        print(format_summary(findings, len(rels), pure_only=args.pure_imports))
         return 0
 
     if args.report or args.all:
         rels = all_checked_files(args.root)
-        findings = scan_tree(args.root, rels, parallel=True)
-        print(format_summary(findings, len(rels)))
+        findings = scan_tree(args.root, rels, parallel=True, **scan_flags)
+        print(format_summary(findings, len(rels), pure_only=args.pure_imports))
         return 1 if (args.all and findings) else 0
 
-    new_findings, preexisting, checked_count = check_against_base(args.root, args.base)
-    enforced = new_findings + preexisting if args.whole_file else new_findings
+    new_findings, preexisting, checked_count = check_against_base(
+        args.root, args.base, **scan_flags
+    )
+    reported = new_findings + preexisting if args.whole_file else new_findings
+    if args.pure_imports:
+        if preexisting and not args.whole_file:
+            print(
+                f"Note: {len(preexisting)} pre-existing unused pure-lemma import(s) in modified "
+                "file(s) (already unused at comparison base; advisory):"
+            )
+            for finding in preexisting:
+                print(f"  {finding.format()}")
+        if reported:
+            for finding in reported:
+                print(f"advisory: {finding.format()}")
+            if args.github:
+                emitted = reported if args.limit == 0 else reported[: args.limit]
+                for finding in emitted:
+                    print(
+                        f"::warning file={escape_github(finding.path, prop=True)},"
+                        f"line={finding.line},"
+                        f"title=Unused pure-lemma import (advisory)::"
+                        f"{escape_github(finding.detail)}"
+                    )
+                if args.limit and len(reported) > args.limit:
+                    print(
+                        f"Note: omitted {len(reported) - args.limit} additional ::warning "
+                        f"annotation(s) beyond --limit {args.limit}."
+                    )
+                summary = os.environ.get("GITHUB_STEP_SUMMARY")
+                if summary:
+                    with Path(summary).open("a", encoding="utf-8") as handle:
+                        handle.write(
+                            "\n"
+                            + format_pure_import_markdown(
+                                reported,
+                                len(preexisting),
+                                checked_count,
+                                whole_file=args.whole_file,
+                            )
+                        )
+        else:
+            print(f"No newly unused pure-lemma imports found ({checked_count} changed Lean file(s)).")
+        return 0
+
     if preexisting and not args.whole_file:
         print(
             f"Note: {len(preexisting)} pre-existing dead-code finding(s) in modified file(s) "
@@ -912,8 +2255,8 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
         )
         for finding in preexisting:
             print(f"  {finding.format()}")
-    if enforced:
-        for finding in enforced:
+    if reported:
+        for finding in reported:
             print(f"ERROR: {finding.format()}", file=sys.stderr)
         return 1
     print(f"Dead-code check passed ({checked_count} changed Lean file(s)).")
