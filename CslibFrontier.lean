@@ -812,6 +812,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.OracleTables
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Admission
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.ToPRG
 public import CslibFrontier.GameTheory.Mechanism.PaymentRepair
+public import CslibFrontier.GameTheory.FairDivision.Indivisible.LeximinAndCommonOrderEFX
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Flag.Para
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Delivery
 public import CslibFrontier.Computability.PolyTime.CSP.ToCNF
