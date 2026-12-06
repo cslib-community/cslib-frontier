@@ -114,14 +114,12 @@ noncomputable abbrev seedLawWhp (c U n_max : ℕ) : PMF (SeedWhp c U n_max) :=
 /-- Pure Feistel bucket hash `ℕ → ℕ` induced by `θ_bkt`, mapping quotients `q < U` into
 `< 2 ^ bWhp n_max = numBucketsWhp n_max` via salt `0`. -/
 @[expose] def bktHash (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) : ℕ :=
-  if hq : q < U then
-    (evalSalted U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
-      (bCharWhp n_max) (bWhp n_max) 1 θ₁ (⟨0, Nat.zero_lt_one⟩, ⟨q, hq⟩)).val
-  else 0
+  evalSaltedZero U (w0Whp U) (rRedWhp c n_max) (cTabWhp c) (dTabWhp c)
+    (bCharWhp n_max) (bWhp n_max) θ₁ q
 
 theorem bktHash_lt (c U n_max : ℕ) (θ₁ : BktSeed c U n_max) (q : ℕ) :
     bktHash c U n_max θ₁ q < numBucketsWhp n_max := by
-  unfold bktHash numBucketsWhp
+  unfold bktHash BitPackedDoubleTabulation.evalSaltedZero numBucketsWhp
   split_ifs with hq
   · exact (evalSalted _ _ _ _ _ _ _ _ θ₁ _).isLt
   · exact Nat.two_pow_pos _
@@ -642,37 +640,9 @@ private theorem feistelQuotScore_props {U n_max : ℕ} (W_quot : Finset (Fin U))
     exact_mod_cast hle1
   · have hg_exp : ∀ q : W_quot,
         𝔼 y : Fin (2 ^ bWhp n_max), feistelQuotScore n_max S b q.val y =
-          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := by
-      intro q
-      have hgs (y : Fin (2 ^ bWhp n_max)) :
-          feistelQuotScore n_max S b q.val y = ∑ u ∈ S_q q,
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0 := by
-        unfold feistelQuotScore
-        rw [Finset.sum_boole]
-      simp_rw [hgs]
-      rw [expect_sum_comm]
-      have hterm_u : ∀ u ∈ S_q q,
-          (𝔼 y : Fin (2 ^ bWhp n_max),
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0) =
-            1 / (numBucketsWhp n_max : ℝ) := by
-        intro u _
-        let y₀ : Fin (2 ^ bWhp n_max) :=
-          ⟨b.val ^^^ keyLow (bWhp n_max) u.val, Nat.xor_lt_two_pow b.isLt (keyLow_lt _ _)⟩
-        have hiff : ∀ y : Fin (2 ^ bWhp n_max),
-            ((y.val ^^^ keyLow (bWhp n_max) u.val) = b.val) ↔ y = y₀ := by
-          intro y
-          constructor
-          · intro hy
-            apply Fin.ext
-            dsimp only [y₀]
-            rw [← hy, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-          · rintro rfl
-            dsimp only [y₀]
-            rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-        simp_rw [hiff]
-        rw [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, Fintype.sum_ite_eq']
-        rfl
-      rw [Finset.sum_congr rfl hterm_u, sum_const, nsmul_eq_mul, mul_one_div]
+          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := fun q => by
+      simpa [feistelQuotScore, S_q, numBucketsWhp] using
+        expect_card_xor_keyLow_eq (𝕜 := ℝ) (S_q q) b
     simp_rw [hg_exp, ← sum_div]
     congr 1
     have hcS := hpart_card (fun _ => True)
@@ -754,7 +724,7 @@ theorem toOuterMeasure_feistelBucket_dev_bot_le {c U n_max mult a : ℕ}
       (fun q => evalSalted U (w0Whp U) (cTabWhp c * bCharWhp n_max) (cTabWhp c) (dTabWhp c)
         (bCharWhp n_max) (bWhp n_max) 1 (α₁, T₁, T₂) ((e_in q).1, (e_in q).2.val))
       (bktHash c U n_max (α₁, T₁, T₂)) fun q => by
-        unfold bktHash
+        unfold bktHash BitPackedDoubleTabulation.evalSaltedZero
         simp [q.val.isLt, e_in, rRedWhp]
     rwa [sum_sub_distrib, hsum_T₂, hsum_exp]
   · rw [ENNReal.ofReal_mul (Nat.cast_nonneg r), ENNReal.ofReal_natCast]

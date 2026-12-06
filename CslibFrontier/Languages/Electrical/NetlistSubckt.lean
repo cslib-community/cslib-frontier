@@ -456,7 +456,7 @@ def parseHier (files : List (List Char × String)) (s : String) : Except String 
 
 private theorem hcards_eq_map_cards (ls : List (List Char))
     (h : ∀ l ∈ ls, isHierLine l = false) : hcards ls = (cards ls).map (List.map HLine.card) :=
-  readCards_map HLine.card ls fun l hl w ws hw => by
+  readCards_map HLine.card ls fun l hl w ws hw _ _ => by
     have hl := h l hl
     simp only [isHierLine, hw, Bool.or_eq_false_iff] at hl
     obtain ⟨⟨⟨⟨h1, h2⟩, -⟩, h4⟩, -⟩ := hl

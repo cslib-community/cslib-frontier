@@ -78,158 +78,39 @@ when no cluster entry precedes `x > m`, the excluded node minimum `m` is returne
 @[simp] theorem predecessor_empty (d x : ℕ) : (empty d).predecessor x = none := by
   cases d <;> rfl
 
-private theorem minimum_any_iff {d x : ℕ} {t : Tree d} (ht : t.Valid) :
-    t.minimum.any (· < x) = true ↔ ∃ y, t.Contains y ∧ y < x := by
-  rcases hb : t.bounds with _ | ⟨m, M⟩
-  · simp [minimum, hb, not_contains_of_bounds_none hb]
-  · have he := ht.extrema_of_bounds hb
-    simp only [minimum, hb, Option.map_some, Option.any_some, decide_eq_true_eq]
-    exact ⟨fun h => ⟨m, he.2.2.1, h⟩,
-      fun ⟨y, hy, hyx⟩ => (he.2.2.2.2 y hy).1.trans_lt hyx⟩
-
-private theorem pred_of_max_lt {d m M x : ℕ} {t : Tree d} (ht : t.Valid)
-    (hb : t.bounds = some (m, M)) (hM : M < x) :
-    t.Contains M ∧ M < x ∧ ∀ z, t.Contains z → z < x → z ≤ M :=
-  have he := ht.extrema_of_bounds hb
-  ⟨he.2.2.2.1, hM, fun z hz _ => (he.2.2.2.2 z hz).2⟩
-
-private theorem pred_cluster_ans {d m M x : ℕ} {s : Tree d}
-    {c : Fin (universeSize d) → Tree d} (ht : (node (some (m, M)) s c).Valid)
-    {k : Fin (universeSize d)} {b : ℕ} (hb : (c k).Contains b)
-    (hlt : k.val * universeSize d + b < x)
-    (hle : ∀ l a, (c l).Contains a → l.val * universeSize d + a < x →
-      l.val ≤ k.val ∧ (l = k → a ≤ b)) :
-    (node (some (m, M)) s c).Contains (k.val * universeSize d + b) ∧
-      k.val * universeSize d + b < x ∧
-      ∀ z, (node (some (m, M)) s c).Contains z → z < x → z ≤ k.val * universeSize d + b := by
-  refine ⟨⟨m, M, rfl, Or.inr ⟨k, b, hb, rfl⟩⟩, hlt, fun z hz hzx => ?_⟩
-  rcases hz with ⟨_, _, ⟨⟩, rfl | ⟨l, a, ha, rfl⟩⟩
-  · exact (ht.2.2.2.2 k b hb).le
-  · obtain ⟨hlk, hab⟩ := hle l a ha hzx
-    exact index_le_index ((ht.2.2.1 l).contains_lt ha) hlk fun heq => hab (Fin.ext heq)
-
 /-- A returned key is the greatest represented key strictly below the query; failure certifies
 that every represented key is at least the query. No bound on the query is required. -/
 theorem predecessor_spec {d : ℕ} {t : Tree d} (ht : t.Valid) (x : ℕ) :
     match t.predecessor x with
     | some y => t.Contains y ∧ y < x ∧ ∀ z, t.Contains z → z < x → z ≤ y
-    | none => ∀ z, t.Contains z → x ≤ z := by
-  induction d generalizing x with
-  | zero =>
-    cases t with
-    | leaf b =>
+    | none => ∀ z, t.Contains z → x ≤ z :=
+  ht.isStrictNeighbor_rec (up := false) (fun t x => t.predecessor x)
+    (fun b x => by
+      rcases b with _ | ⟨m, M⟩ <;>
+        simp only [predecessor, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq])
+    (fun {d} b s c x => by
       rcases b with _ | ⟨m, M⟩
-      · simp [predecessor, Contains]
-      · have he := ht.extrema_of_bounds rfl
-        simp only [predecessor]
-        split_ifs with hM hm
-        · exact pred_of_max_lt ht rfl hM
-        · refine ⟨he.2.2.1, hm, fun z hz hzx => ?_⟩
-          obtain ⟨_, _, hb, rfl | rfl⟩ := hz <;> cases hb <;> omega
-        · exact fun z hz => (Nat.le_of_not_gt hm).trans (he.2.2.2.2 z hz).1
-  | succ d ih =>
-    cases t with
-    | node b s c =>
-      rcases b with _ | ⟨m, M⟩
-      · simp [predecessor, Contains]
-      · have he := ht.extrema_of_bounds rfl
-        by_cases hM : M < x
-        · rw [predecessor, ite_eq_left hM]
-          exact pred_of_max_lt ht rfl hM
-        · by_cases hm : x ≤ m
-          · rw [predecessor, ite_eq_right hM, ite_eq_left hm]
-            exact fun z hz => hm.trans (he.2.2.2.2 z hz).1
-          · have hi : x / universeSize d < universeSize d :=
-              (Nat.div_lt_iff_lt_mul (universeSize_pos d)).mpr
-                ((Nat.le_of_not_gt hM).trans_lt he.2.1)
-            let i : Fin (universeSize d) := ⟨x / universeSize d, hi⟩
-            have hx : x = i.val * universeSize d + x % universeSize d :=
-              (Nat.div_add_mod' x (universeSize d)).symm
-            have hoc : ∀ j y, (c j).Contains y → s.Contains j.val :=
-              fun j y hy => (ht.2.2.2.1 j).mpr (bounds_isSome_of_contains hy)
-            rw [predecessor, ite_eq_right hM, ite_eq_right hm, dite_eq_left hi]
-            have hv := ht.2.2.1 i
-            by_cases hc : (c i).minimum.any (· < x % universeSize d) = true
-            · rw [ite_eq_left hc]
-              have hp := ih hv (x % universeSize d)
-              cases hpred : (c i).predecessor (x % universeSize d) with
-              | none =>
-                simp only [hpred] at hp
-                obtain ⟨y, hy, hlt⟩ := (minimum_any_iff hv).mp hc
-                exact (Nat.not_lt_of_ge (hp y hy) hlt).elim
-              | some y =>
-                simp only [hpred, Option.map_some] at hp ⊢
-                refine pred_cluster_ans ht hp.1
-                  ((Nat.add_lt_add_left hp.2.1 _).trans_eq hx.symm) fun l a ha hzx => ?_
-                rcases cluster_lt_split (Nat.mod_lt _ (universeSize_pos d))
-                    (hx ▸ hzx) with hlt | ⟨rfl, hlow⟩
-                · exact ⟨hlt.le, fun h => (hlt.ne (congrArg Fin.val h)).elim⟩
-                · exact ⟨le_rfl, fun _ => hp.2.2 a ha hlow⟩
-            · rw [ite_eq_right hc]
-              have hearlier : ∀ j a, (c j).Contains a →
-                  j.val * universeSize d + a < x → j.val < i.val := by
-                intro j a ha hax
-                rcases cluster_lt_split (Nat.mod_lt _ (universeSize_pos d))
-                    (hx ▸ hax) with hlt | ⟨rfl, hlow⟩
-                · exact hlt
-                · exact (hc ((minimum_any_iff hv).mpr ⟨a, ha, hlow⟩)).elim
-              have hp := ih ht.2.1 i.val
-              cases hpred : s.predecessor i.val with
-              | none =>
-                simp only [hpred] at hp
-                refine ⟨he.2.2.1, Nat.lt_of_not_ge hm, fun z hz hzx => ?_⟩
-                rcases hz with ⟨_, _, ⟨⟩, rfl | ⟨j, a, ha, rfl⟩⟩
-                · exact le_rfl
-                · exact (Nat.not_lt_of_ge (hp j.val (hoc j a ha)) (hearlier j a ha hzx)).elim
-              | some j =>
-                simp only [hpred] at hp
-                have hj := ht.2.1.contains_lt hp.1
-                let k : Fin (universeSize d) := ⟨j, hj⟩
-                obtain ⟨⟨cm, cM⟩, hb⟩ := Option.isSome_iff_exists.mp ((ht.2.2.2.1 k).mp hp.1)
-                have hce := (ht.2.2.1 k).extrema_of_bounds hb
-                dsimp only
-                rw [dite_eq_left hj, maximum, hb]
-                simp only [Option.map_some]
-                exact pred_cluster_ans ht hce.2.2.2.1
-                  ((index_lt_index hce.2.1 hp.2.1).trans_eq hx.symm) fun l a ha hzx =>
-                  ⟨hp.2.2 l.val (hoc l a ha) (hearlier l a ha hzx),
-                    fun hlk => (hce.2.2.2.2 a (hlk ▸ ha)).2⟩
+      · rfl
+      · cases hq : s.predecessor (x / universeSize d) <;>
+          simp only [predecessor, hq, Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]) x
 
 /-- A successful result is exactly the greatest represented key strictly less than the query. -/
 theorem predecessor_eq_some_iff {d : ℕ} {t : Tree d} (ht : t.Valid) (x y : ℕ) :
     t.predecessor x = some y ↔
-      t.Contains y ∧ y < x ∧ ∀ z, t.Contains z → z < x → z ≤ y := by
-  have hp := predecessor_spec ht x
-  cases h : t.predecessor x with
-  | none =>
-    simp only [h, reduceCtorEq, false_iff] at hp ⊢
-    exact fun hy => absurd (hp y hy.1) (by omega)
-  | some z =>
-    simp only [h, Option.some.injEq] at hp ⊢
-    exact ⟨fun hzy => hzy ▸ hp, fun hy =>
-      Nat.le_antisymm (hy.2.2 z hp.1 hp.2.1) (hp.2.2 y hy.1 hy.2.1)⟩
+      t.Contains y ∧ y < x ∧ ∀ z, t.Contains z → z < x → z ≤ y :=
+  IsStrictNeighbor.eq_some_iff (up := false) (predecessor_spec ht x) y
 
 /-- Failure is exactly the absence of a represented key strictly below the query. -/
 theorem predecessor_eq_none_iff {d : ℕ} {t : Tree d} (ht : t.Valid) (x : ℕ) :
-    t.predecessor x = none ↔ ∀ z, t.Contains z → x ≤ z := by
-  have hp := predecessor_spec ht x
-  cases h : t.predecessor x with
-  | none => simp only [h] at hp; exact ⟨fun _ => hp, fun _ => rfl⟩
-  | some y =>
-    simp only [h, reduceCtorEq, false_iff] at hp ⊢
-    exact fun hn => absurd (hn y hp.1) (by omega)
+    t.predecessor x = none ↔ ∀ z, t.Contains z → x ≤ z :=
+  IsStrictNeighbor.eq_none_iff (up := false) (predecessor_spec ht x)
 
 /-- A valid node with a query strictly above its cached minimum always has a strict predecessor
 in `[0, universeSize d)`. -/
 theorem predecessor_isSome_of_gt_min {d m M query : ℕ} {tree : Tree d}
     (ht : tree.Valid) (hb : tree.bounds = some (m, M)) (hq : m < query) :
-    ∃ ans < universeSize d, tree.predecessor query = some ans := by
-  cases hp : tree.predecessor query with
-  | none =>
-    have hge := (predecessor_eq_none_iff ht query).mp hp m (ht.contains_minimum hb)
-    omega
-  | some ans =>
-    have hspec := (predecessor_eq_some_iff ht query ans).mp hp
-    exact ⟨ans, ht.contains_lt hspec.1, rfl⟩
+    ∃ ans < universeSize d, tree.predecessor query = some ans :=
+  IsStrictNeighbor.exists_lt_of_contains (up := false) (predecessor_spec ht query) ht
+    (ht.contains_minimum hb) hq
 
 end Cslib.DataStructure.VanEmdeBoas.Tree

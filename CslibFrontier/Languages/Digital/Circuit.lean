@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Languages.Digital.Netlist
 public import Cslib.Computability.Circuit.Boolean.Basic
-public import Cslib.Computability.Circuit.Synthesis
 import CslibFrontier.Computability.Circuit.Boolean.Synthesis
 import CslibFrontier.Foundations.Data.List.GetD
 import Mathlib.Data.List.GetD
-import Mathlib.Tactic.Ring
 
 /-!
 # The step map of a netlist as a Boolean circuit
@@ -38,7 +36,7 @@ as `Cslib.Digital.Netlist.step` does.
 * `Cslib.Digital.Netlist.exists_circuit_step`.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Digital.Netlist
 
@@ -90,7 +88,7 @@ private theorem synth_evalCode (gs : List (Op × List ℕ)) :
     have h' := h.comp ((synth_gate E m hlen op args).mono Set.subset_union_right subset_rfl le_rfl)
     have := ih (fun x => evalCodeStep interpretation false (E x, (op, args))) (m + 1) (c + 4)
       (fun x => by simp [evalCodeStep, hlen x]) (h'.mono subset_rfl ?_ le_rfl)
-    · rw [List.length_cons, show c + 4 * (gs.length + 1) = c + 4 + 4 * gs.length by ring]
+    · rw [List.length_cons, show c + 4 * (gs.length + 1) = c + 4 + 4 * gs.length by omega]
       exact this
     rintro _ ⟨j, rfl⟩
     by_cases h1 : j < m

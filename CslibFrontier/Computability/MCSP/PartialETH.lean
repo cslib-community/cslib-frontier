@@ -104,6 +104,9 @@ with $|V|$
 
 ## Main results
 
+* `Cslib.PartialMCSP.ilangoGamma_packXYZ_antiUnitPair`,
+  `Cslib.PartialMCSP.ilangoGamma_congr_of_forall_packXYZ_ne`: the table of $\gamma_G$ reads the
+  edge list at one word for each potential edge and nowhere else.
 * `Cslib.Circuits.Boolean.PosFormula.exists_perm_of_agreesWith_ilango`: Ilango's Lemma 12
   [ECCC TR20-183, Section 3, Lemma 12, pp. 22, 24–26].
 * `Cslib.PartialMCSP.mem_BipartitePermutationIndependentSet_iff_ilangoInstance_mem`: correctness of
@@ -478,26 +481,70 @@ private theorem ilangoGamma_half_aux (G : BipartitePermutationGraph) (x : BitStr
   · simp only [hleft, ↓reduceIte]
     exact ilangoGamma_half_aux G x rightHalfOnes (G.1 ≤ ·) fun _ => rfl
 
-/-- Clause (7): for $2 \le G.1$ and any edge $((j, k), (j', k')) \in G.2$,
-$\gamma_G(\overline{e_k}\,\overline{e_{k'}}, 0^{2n}, e_j\,e_{j'}) = 1$. -/
-private theorem ilangoGamma_edge {G : BipartitePermutationGraph} (hn : 2 ≤ G.1)
-    (j j' k k' : Fin G.1) (he : ((j.val, k.val), (j'.val, k'.val)) ∈ G.2) :
-    ilangoGamma G (packXYZ (antiUnitPair k k') zeros2n (unitPair j j')) = some true := by
-  unfold ilangoGamma
-  simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ, and_true, true_and]
-  split_ifs with hx0 hx1 hz1 hz0 hzl hzr hedge
-  · have := congrFun hx0 ⟨1 - k.val, by omega⟩
+/-- `unitPair` determines both of its indices. -/
+private theorem unitPair_inj {j j' a b : Fin n} (h : unitPair j j' = unitPair a b) :
+    j = a ∧ j' = b := by
+  have h₁ : j.val = a.val ∨ j.val = n + b.val := by
+    simpa [unitPair] using (congrFun h ⟨j.val, by omega⟩).symm
+  have h₂ : n + j'.val = a.val ∨ n + j'.val = n + b.val := by
+    simpa [unitPair] using (congrFun h ⟨n + j'.val, by omega⟩).symm
+  exact ⟨Fin.ext (by omega), Fin.ext (by omega)⟩
+
+/-- `antiUnitPair` determines both of its indices. -/
+private theorem antiUnitPair_inj {k k' a b : Fin n} (h : antiUnitPair k k' = antiUnitPair a b) :
+    k = a ∧ k' = b :=
+  unitPair_inj (funext fun i => Bool.not_inj (congrFun h i))
+
+/-- Clause (7): for $2 \le G.1$, at the word of a potential edge $((j, k), (j', k'))$ the value
+$\gamma_G(\overline{e_k}\,\overline{e_{k'}}, 0^{2n}, e_j\,e_{j'})$ is $1$ if $G$ has the edge and
+undefined if it does not. -/
+theorem ilangoGamma_packXYZ_antiUnitPair {G : BipartitePermutationGraph} (hn : 2 ≤ G.1)
+    (j j' k k' : Fin G.1) :
+    ilangoGamma G (packXYZ (antiUnitPair k k') zeros2n (unitPair j j')) =
+      if ((j.val, k.val), (j'.val, k'.val)) ∈ G.2 then some true else none := by
+  -- none of the clauses (1)–(6) applies to this word
+  have hx0 : antiUnitPair k k' ≠ zeros2n := fun h => by
+    have := congrFun h ⟨1 - k.val, by omega⟩
     simp only [antiUnitPair, zeros2n, Bool.not_eq_false', decide_eq_true_eq] at this; omega
-  · simpa [antiUnitPair, ones2n] using congrFun hx1 ⟨k.val, by omega⟩
-  · have := congrFun hz1 ⟨1 - j.val, by omega⟩
+  have hx1 : antiUnitPair k k' ≠ ones2n := fun h => by
+    simpa [antiUnitPair, ones2n] using congrFun h ⟨k.val, by omega⟩
+  have hz1 : unitPair j j' ≠ ones2n := fun h => by
+    have := congrFun h ⟨1 - j.val, by omega⟩
     simp only [unitPair, ones2n, decide_eq_true_eq] at this; omega
-  · simpa [unitPair, zeros2n] using congrFun hz0 ⟨j.val, by omega⟩
-  · simpa [unitPair, leftHalfOnes] using congrFun hzl ⟨G.1 + j'.val, by omega⟩
-  · have := congrFun hzr ⟨j.val, by omega⟩
+  have hz0 : unitPair j j' ≠ zeros2n := fun h => by
+    simpa [unitPair, zeros2n] using congrFun h ⟨j.val, by omega⟩
+  have hzl : unitPair j j' ≠ leftHalfOnes := fun h => by
+    simpa [unitPair, leftHalfOnes] using congrFun h ⟨G.1 + j'.val, by omega⟩
+  have hzr : unitPair j j' ≠ rightHalfOnes := fun h => by
+    have := congrFun h ⟨j.val, by omega⟩
     simp only [unitPair, rightHalfOnes, true_or, decide_true, eq_comm (a := true),
       decide_eq_true_eq] at this; omega
-  · rfl
-  · exact absurd (decide_eq_true ⟨j, j', k, k', he, rfl, rfl⟩) hedge
+  have hedge : (∃ a b c d : Fin G.1, ((a.val, c.val), (b.val, d.val)) ∈ G.2 ∧
+      antiUnitPair k k' = antiUnitPair c d ∧ unitPair j j' = unitPair a b) ↔
+      ((j.val, k.val), (j'.val, k'.val)) ∈ G.2 := by
+    refine ⟨fun ⟨a, b, c, d, hm, hx, hz⟩ => ?_, fun hm => ⟨j, j', k, k', hm, rfl, rfl⟩⟩
+    obtain ⟨rfl, rfl⟩ := antiUnitPair_inj hx
+    obtain ⟨rfl, rfl⟩ := unitPair_inj hz
+    exact hm
+  unfold ilangoGamma
+  simp only [unpackX_packXYZ, unpackY_packXYZ, unpackZ_packXYZ, and_true, true_and,
+    ite_eq_right hx0, ite_eq_right hx1, ite_eq_right hz1, ite_eq_right hz0, ite_eq_right hzl,
+    ite_eq_right hzr, decide_eq_true_eq]
+  exact if_congr hedge rfl rfl
+
+/-- Away from the words $(\overline{e_k}\,\overline{e_{k'}}, 0^{2n}, e_j\,e_{j'})$ of the
+potential edges, $\gamma_{(n, E)}$ does not depend on the edge list $E$. -/
+theorem ilangoGamma_congr_of_forall_packXYZ_ne (E E' : List ((ℕ × ℕ) × (ℕ × ℕ)))
+    (w : BitString (6 * n))
+    (hw : ∀ j j' k k' : Fin n, packXYZ (antiUnitPair k k') zeros2n (unitPair j j') ≠ w) :
+    ilangoGamma (n, E) w = ilangoGamma (n, E') w := by
+  have h (F : List ((ℕ × ℕ) × (ℕ × ℕ))) : ¬∃ j j' k k' : Fin n,
+      ((j.val, k.val), (j'.val, k'.val)) ∈ F ∧ unpackX w = antiUnitPair k k' ∧
+        unpackY w = zeros2n ∧ unpackZ w = unitPair j j' :=
+    fun ⟨j, j', k, k', _, hx, hy, hz⟩ => hw j j' k k' (by rw [← hx, ← hy, ← hz, packXYZ_unpack])
+  unfold ilangoGamma
+  dsimp only
+  simp only [h, decide_false]
 
 /-! ### Positive essentiality of all $6n$ variables (`Claim 13`) -/
 
@@ -1191,7 +1238,8 @@ private theorem mem_BipartitePermutationIndependentSet_of_ilangoInstance_mem_bin
       exact hF_agrees _ _ (ilangoGamma_leftHalfOnes G x)
   refine ⟨π, hblock, fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ => ?_⟩
   have h7 := hF_agrees _ _
-    (ilangoGamma_edge hG ⟨u₁, hu₁⟩ ⟨v₁, hv₁⟩ ⟨u₂, hu₂⟩ ⟨v₂, hv₂⟩ he)
+    ((ilangoGamma_packXYZ_antiUnitPair hG ⟨u₁, hu₁⟩ ⟨v₁, hv₁⟩ ⟨u₂, hu₂⟩ ⟨v₂, hv₂⟩).trans
+      (ite_eq_left he))
   rwa [hF_π, decide_eq_true_iff, eval_antiUnitPair_unitPair_of_isBlockPreserving hblock] at h7
 
 /-- **Ilango's Theorem 11 (monotone read-once equivalence for $n \ge 2$)**

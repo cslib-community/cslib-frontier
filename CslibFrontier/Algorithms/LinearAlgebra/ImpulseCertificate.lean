@@ -151,17 +151,9 @@ theorem allZero_of_ofLists_eq_zero {k l : ℕ} {rows : List (List ℚ)}
 @[expose] def rowsGram (n p : ℕ) (C : List (List ℚ)) : List (List ℚ) :=
   rowsMul n p n (ListMatrix.transpose n C) C
 
-/-- The rows of `Bᵀ * P * B` for `B` read as `n × m` and `P` as `n × n`. -/
-@[expose] def rowsCongr (n m : ℕ) (B P : List (List ℚ)) : List (List ℚ) :=
-  rowsMul m n m (ListMatrix.transpose m B) (rowsMul n n m P B)
-
 theorem ofLists_rowsGram (n p : ℕ) (C : List (List ℚ)) :
     ofLists n n (rowsGram n p C) = (ofLists p n C)ᵀ * ofLists p n C := by
   rw [rowsGram, ofLists_rowsMul, ofLists_transpose]
-
-theorem ofLists_rowsCongr (n m : ℕ) (B P : List (List ℚ)) :
-    ofLists m m (rowsCongr n m B P) = (ofLists n m B)ᵀ * ofLists n n P * ofLists n m B := by
-  rw [rowsCongr, ofLists_rowsMul, ofLists_rowsMul, ofLists_transpose, Matrix.mul_assoc]
 
 /-- The real matrix of a rational matrix given by its rows. -/
 private abbrev re {k l : ℕ} (M : Matrix (Fin k) (Fin l) ℚ) : Matrix (Fin k) (Fin l) ℝ :=

@@ -89,27 +89,26 @@ def moveOn (n p : ℕ) : SignType → ℕ
   | -1 => p - 1
   | 1 => if p = n + 1 then p else p + 1
 
-/-- Head-movement component `r.2.1` of a `StepMachine.step` result `(state, move, out)`. -/
-abbrev stepMove {σ Out : Type*} (r : σ × SignType × List Out) : SignType := r.2.1
+/-- Run one step of `f` and feed its output to the countdown. -/
+def compStepF (f : StepMachine σf Bool Bool) (s : CompState σf σg)
+    (a : Option Bool) : Action (CompState σf σg) Out :=
+  let r := f.step s.f a
+  ⟨{ s with f := r.state, cd := r.emit.foldl .push s.cd }, r.move, []⟩
 
-/-- Emitted-symbols component `r.2.2` of a `StepMachine.step` result `(state, move, out)`. -/
-abbrev stepEmit {σ Out : Type*} (r : σ × SignType × List Out) : List Out := r.2.2
+/-- Step `g` on the symbol found by the countdown, then start rewinding for `f`. -/
+def compStepG (f : StepMachine σf Bool Bool) (g : StepMachine σg Bool Out)
+    (s : CompState σf σg) : Action (CompState σf σg) Out :=
+  let r := g.step s.g.1 (s.cd.symbol s.g.2)
+  let p := moveOn s.cd.len s.g.2 r.move
+  ⟨⟨(r.state, p), .rewindStart, f.init, .start p⟩, 0, r.emit⟩
 
 /-- The step of `g.comp f` on the symbol `a` under the input head. -/
 def compStep (f : StepMachine σf Bool Bool) (g : StepMachine σg Bool Out) (s : CompState σf σg)
-    (a : Option Bool) : CompState σf σg × SignType × List Out :=
+    (a : Option Bool) : Action (CompState σf σg) Out :=
   match s.phase with
-  | .run =>
-    if f.halt s.f then
-      -- `f` has halted: the countdown has found the symbol under the head of `g`
-      let r := g.step s.g.1 (s.cd.symbol s.g.2)
-      let p := moveOn s.cd.len s.g.2 (stepMove r)
-      (⟨(r.1, p), .rewindStart, f.init, .start p⟩, 0, stepEmit r)
-    else
-      let r := f.step s.f a
-      ({ s with f := r.1, cd := (stepEmit r).foldl .push s.cd }, stepMove r, [])
-  | .rewindStart => ({ s with phase := .rewind }, -1, [])
-  | .rewind => if a.isNone then ({ s with phase := .run }, 1, []) else (s, -1, [])
+  | .run => if f.halt s.f then compStepG f g s else compStepF f s a
+  | .rewindStart => ⟨{ s with phase := .rewind }, -1, []⟩
+  | .rewind => if a.isNone then ⟨{ s with phase := .run }, 1, []⟩ else ⟨s, -1, []⟩
 
 /-- **The composition**: `g` run on the output of `f`, which is never written down. -/
 def comp (g : StepMachine σg Bool Out) (f : StepMachine σf Bool Bool) :
@@ -189,13 +188,14 @@ lemma rewind_iterate (s : CompState σf σg) (out : List Out) (r : ℕ) (hr : r 
       ⟨{ s with phase := .run }, 1, out⟩ := by
   induction r with
   | zero =>
-    simp [stepCfg, stepAt, comp, compStep, MultiTapeTM.inputSymbolAt, moveInputPos, SignType.cast]
+    simp [stepCfg, Action.apply,
+      stepAt, comp, compStep, MultiTapeTM.inputSymbolAt, moveInputPos, SignType.cast]
   | succ r ih =>
     rw [Function.iterate_succ_apply]
     convert ih (by omega) using 2
     have hsym : (MultiTapeTM.inputSymbolAt x ⟨r + 1, by omega⟩).isNone = false := by
       simp [MultiTapeTM.inputSymbolAt, List.getElem?_eq_getElem (show r < x.length by omega)]
-    simp [stepCfg, stepAt, comp, compStep, hsym, moveInputPos, SignType.cast,
+    simp [stepCfg, Action.apply, stepAt, comp, compStep, hsym, moveInputPos, SignType.cast,
       show r < x.length + 2 by omega]
 
 /-- While rewinding, the input head moves to the left and nothing else changes. -/
@@ -211,7 +211,8 @@ lemma rewind_iterate_le (s : CompState σf σg) (out : List Out) {j r : ℕ} (hj
     have hsym : (MultiTapeTM.inputSymbolAt x ⟨r - j, by omega⟩).isNone = false := by
       simp [MultiTapeTM.inputSymbolAt, show r - j ≠ 0 by omega,
         List.getElem?_eq_getElem (show r - j - 1 < x.length by omega)]
-    simp only [stepCfg, stepAt, comp, compStep, hsym, reduceCtorEq, decide_false, Bool.false_and,
+    simp only [stepCfg, Action.apply,
+      stepAt, comp, compStep, hsym, reduceCtorEq, decide_false, Bool.false_and,
       Bool.false_eq_true, ↓reduceIte, List.append_nil, Cfg.mk.injEq, true_and, and_true]
     exact Fin.ext ((val_moveInputPos _ (-1)).trans (Nat.sub_sub r j 1))
 
@@ -224,7 +225,7 @@ lemma stepCfg_rewindStart (s : CompState σf σg) (out : List Out) (p : Fin (x.l
     (g.comp f).stepCfg
         (⟨{ s with phase := .rewindStart }, p, out⟩ : Cfg (CompState σf σg) Out x) =
       ⟨{ s with phase := .rewind }, ⟨p.val - 1, by omega⟩, out⟩ := by
-  simp only [stepCfg, stepAt, comp, compStep]
+  simp only [stepCfg, Action.apply, stepAt, comp, compStep]
   exact congrArg₂ _ rfl (congrArg₂ _ (Fin.ext (val_moveInputPos p.isLt (-1))) (by simp))
 
 lemma rewindStart_iterate (s : CompState σf σg) (out : List Out) (p : Fin (x.length + 2)) :
@@ -260,7 +261,7 @@ lemma run_f_iterate {uf : ℕ} (hf : f.HaltsAt x uf) (sg : σg) (hsg : g.halt sg
   | succ r ih =>
     have hfh : f.halt (f.run x r).state = false := by simpa using hf.2 r (by omega)
     rw [Function.iterate_succ_apply', ih (by omega), f.run_succ_of_not_halt hfh]
-    simp [stepCfg, stepAt, comp, compStep, hsg, hfh]
+    simp [stepCfg, Action.apply, stepAt, comp, compStep, compStepF, hsg, hfh]
 
 /-- The configuration of `g.comp f` at the start of the round for the configuration `c` of `g`:
 the input head on the first cell, ready to run `f`. -/
@@ -279,7 +280,8 @@ lemma round_g {uf : ℕ} (hf : f.HaltsAt x uf) (c : Cfg σg Out (f.run x uf).out
   have hsym := Countdown.symbol_foldl (f.run x uf).out c.pos.val c.pos.isLt
   have hmv := fun d => (val_moveInputPos (n := (f.run x uf).out.length) c.pos.isLt d).symm
   simp only [Fin.eta] at hsym hmv
-  simp [stepCfg, stepAt, comp, compStep, hc, hfh, hsym, Countdown.len_foldl, hmv]
+  simp [stepCfg, Action.apply, stepAt, comp, compStep, compStepG, hc, hfh, hsym,
+    Countdown.len_foldl, hmv]
 
 /-- The length of a round: running `f`, the step of `g` and the rewind. -/
 def compPeriod (uf : ℕ) : ℕ := uf + 1 + rewindTime (f.run x uf).pos.val
