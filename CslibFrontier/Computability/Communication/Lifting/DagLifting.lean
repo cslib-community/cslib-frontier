@@ -16,6 +16,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.ExistentialPebble
 public import CslibFrontier.Logics.Propositional.Resolution.TseitinExpander
 public import CslibFrontier.Logics.Propositional.SemanticDerivation
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Combinatorics.Pigeonhole
@@ -1954,17 +1955,17 @@ theorem two_pow_lt_triangleDag_of_duplicatorStrategy {n w₀ d cWidth s : ℕ}
       Q := Q₀, hQsub := Subset.rfl, hQallow := by simp, hQcard := hQ₀bound
       hTri := fun x _ y _ => D.rootUniv x y }
 
-/-- GGKS DAG-like lifting from Resolution refutation width (`¬ φ.RefutableInWidth w₀` with no
-clause of width `w₀ + 1`) to `TriangleDag` size. -/
+/-- GGKS DAG-like lifting from Resolution refutation width (`¬ φ.RefutableInWidth w₀`) to
+`TriangleDag` size. -/
 theorem two_pow_lt_triangleDag_of_not_refutableInWidth {n w₀ d cWidth s : ℕ}
     {φ : CNF (Fin n)} (hwidth : ¬ φ.RefutableInWidth w₀)
-    (hne : ∀ c ∈ φ, c.width ≠ w₀ + 1)
     (hn2 : 2 ≤ n) (hd1 : 1 ≤ d) (hd : d ≤ n) (hdc : d + cWidth ≤ w₀ + 1)
     (hcw : ∀ c ∈ φ, c.width ≤ cWidth)
     (D : TriangleDag (CnfSearch φ (2 ^ (1000 * Nat.clog 2 n))) s) :
     2 ^ (Nat.clog 2 n * d) < s :=
   two_pow_lt_triangleDag_of_duplicatorStrategy
-    (CNF.DuplicatorStrategy.ofNotRefutableInWidth hne hwidth) hn2 hd1 hd hdc hcw D
+    (CNF.DuplicatorStrategy.ofNotRefutableInWidth (fun c hc => by have := hcw c hc; omega) hwidth)
+    hn2 hd1 hd hdc hcw D
 
 /-- **GGKS DAG-like lifting for `RectangleDag`**: every binary rectangle-DAG solving
 `CnfSearch φ m` has strictly more than `2 ^ (⌈log₂ n⌉ * d)` nodes. -/
@@ -2369,35 +2370,10 @@ end MonotoneCircuits
 
 section CuttingPlanesLifting
 
-private theorem testBit_val_equivFin :
-    ∀ {b : ℕ} (f : BitString b) (j : Fin b), (BitString.equivFin b f).val.testBit j.val = f j
-  | 0, _, j => Fin.elim0 j
-  | b + 1, f, j => by
-    have hval : (BitString.equivFin (b + 1) f).val =
-        (f 0).toNat + 2 * (BitString.equivFin b (Fin.tail f)).val := by
-      simpa only [Fin.cons_self_tail] using BitString.val_equivFin_cons (f 0) (Fin.tail f)
-    refine Fin.cases ?_ (fun j' => ?_) j
-    · rw [Fin.val_zero, hval, Nat.testBit_zero]
-      cases f 0 <;> simp
-    · rw [Fin.val_succ, hval, ← Nat.testBit_div_two]
-      have hdiv : ((f 0).toNat + 2 * (BitString.equivFin b (Fin.tail f)).val) / 2 =
-          (BitString.equivFin b (Fin.tail f)).val := by
-        cases f 0
-        · simp
-        · simp only [Bool.toNat_true]
-          omega
-      rw [hdiv]
-      exact testBit_val_equivFin (Fin.tail f) j'
-
 private theorem eq_of_testBit_fin_eq {b : ℕ} {a₁ a₂ : Fin (2 ^ b)}
-    (h : ∀ j : Fin b, a₁.val.testBit j.val = a₂.val.testBit j.val) : a₁ = a₂ := by
-  ext
-  refine Nat.eq_of_testBit_eq fun i => ?_
-  by_cases hi : i < b
-  · exact h ⟨i, hi⟩
-  · have hle : 2 ^ b ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) (Nat.le_of_not_lt hi)
-    rw [Nat.testBit_lt_two_pow (lt_of_lt_of_le a₁.isLt hle),
-      Nat.testBit_lt_two_pow (lt_of_lt_of_le a₂.isLt hle)]
+    (h : ∀ j : Fin b, a₁.val.testBit j.val = a₂.val.testBit j.val) : a₁ = a₂ :=
+  (BitString.equivFin b).symm.injective
+    (funext fun j => by simpa [BitString.equivFin_symm_apply] using h j)
 
 private def allMaps : (k m : ℕ) → List (Fin k → Fin m)
   | 0, _ => [Fin.elim0]
@@ -2754,7 +2730,7 @@ theorem liftedCNF_not_satisfiable {n b : ℕ} {φ : CNF (Fin n)} (hunsat : ¬ φ
   have hσeq : Sum.elim (aliceAssign x) (bobAssign y) = σ := by
     funext w
     cases w with
-    | inl p => exact testBit_val_equivFin (fun j => σ (.inl (p.1, j))) p.2
+    | inl p => exact BitString.testBit_equivFin (fun j => σ (.inl (p.1, j))) p.2
     | inr p => rfl
   have heval : (liftedCNF φ b).eval (Sum.elim (aliceAssign x) (bobAssign y)) = true := by
     rw [hσeq]
