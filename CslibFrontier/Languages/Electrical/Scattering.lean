@@ -88,7 +88,7 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
 
 ## Main results
 
-* `Cslib.Electrical.scattering_ext`.
+* `Cslib.Electrical.scattering_ext`, `Cslib.Electrical.exists_add_smul_eq_sub_smul_eq`.
 * `satisfiesScattering_scatteringOfImpedance_iff`, `satisfiesScattering_scatteringOfAdmittance_iff`,
   `eq_impedanceOfScattering_mulVec_iff` and the round trips.
 * `TwoPort.satisfiesABCD_toABCD_iff`, `TwoPort.satisfiesScattering_ofABCD_iff`.
@@ -125,26 +125,25 @@ incident waves `V + z0 I`. -/
   V - z0 • I = S *ᵥ (V + z0 • I)
 
 omit [DecidableEq n] in
+/-- **Every incident wave is realized**: for `a` and the reflected wave `S a`, the port behaviour
+`V = (a + S a) / 2`, `I = (a - S a) / (2 z0)` has incident wave `V + z0 I = a` and reflected wave
+`V - z0 I = S a`, so it satisfies `S`. -/
+theorem exists_add_smul_eq_sub_smul_eq [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
+    (S : Matrix n n K) (a : n → K) : ∃ V I : n → K, V + z0 • I = a ∧ V - z0 • I = S *ᵥ a := by
+  have h2 : (2 : K) ≠ 0 := two_ne_zero
+  refine ⟨(2⁻¹ : K) • (a + S *ᵥ a), (2 * z0)⁻¹ • (a - S *ᵥ a), ?_, ?_⟩ <;>
+    (ext j; simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]; field_simp; ring)
+
+omit [DecidableEq n] in
 /-- A port behaviour has at most one scattering matrix: every incident wave `a` is that of some
-`(V, I)` satisfying `S`, namely `V = (a + S a) / 2`, `I = (a - S a) / (2 z0)`. -/
+`(V, I)` satisfying `S` (`exists_add_smul_eq_sub_smul_eq`). -/
 theorem scattering_ext [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0) {S S' : Matrix n n K}
     (h : ∀ V I, SatisfiesScattering z0 S V I ↔ SatisfiesScattering z0 S' V I) : S = S' := by
   classical
-  have h2 : (2 : K) ≠ 0 := two_ne_zero
   refine Matrix.toLin'.injective (LinearMap.ext fun a => ?_)
   simp only [Matrix.toLin'_apply]
-  have ha : (2⁻¹ : K) • (a + S *ᵥ a) + z0 • ((2 * z0)⁻¹ • (a - S *ᵥ a)) = a := by
-    ext j
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    field_simp
-    ring
-  have hb : (2⁻¹ : K) • (a + S *ᵥ a) - z0 • ((2 * z0)⁻¹ • (a - S *ᵥ a)) = S *ᵥ a := by
-    ext j
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    field_simp
-    ring
-  have hS := (h ((2⁻¹ : K) • (a + S *ᵥ a)) ((2 * z0)⁻¹ • (a - S *ᵥ a))).1
-    (by rw [SatisfiesScattering, ha, hb])
+  obtain ⟨V, I, ha, hb⟩ := exists_add_smul_eq_sub_smul_eq hz0 S a
+  have hS := (h V I).1 (by rw [SatisfiesScattering, ha, hb])
   rw [SatisfiesScattering, ha, hb] at hS
   exact hS
 
