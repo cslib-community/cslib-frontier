@@ -8,14 +8,20 @@ module
 -- upstream: local-only (tests of native binary-field scalar certificates)
 
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.BinaryField
+meta import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
 
 /-! Ordinary-import clients for supplied-modulus multiplication and remainder, including reduction
-and padding. Native certificates are composed across scalar calls while retaining the modulus. -/
+and padding. Native certificates are composed across scalar calls while retaining the modulus.
+The primitive-modulus search is checked at the one-bit boundary. -/
 
 set_option linter.privateModule false
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 open Turing.BinaryField Cslib.BinaryField
+
+-- At degree one, X has root zero and X + 1 has root one after reduction.
+set_option linter.hashCommand false in
+#guard findPrimitiveCode 1 == none && findPrimitiveCode 2 == some 3
 
 -- X * X = X + 1 modulo X² + X + 1.
 example : fieldMulMod [true, true, true] [false, true] [false, true] =

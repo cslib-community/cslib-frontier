@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Computability.Circuit.Boolean.NonlinearCost
 public import CslibFrontier.Computability.Circuit.Boolean.SemiCircuit
 public import CslibFrontier.Computability.Circuit.Simulation
 public import Cslib.Computability.Circuit.Full
@@ -99,6 +100,52 @@ theorem binaryB2Cost_le_one (op : (fullSignature 2 Bool).Op) : binaryB2Cost op �
 theorem cost_binaryB2Cost_le_size {m : ℕ} (C : Circuit (fullSignature 2 Bool) n m) :
     C.program.cost binaryB2Cost ≤ C.size :=
   (C.program.cost_le_mul binaryB2Cost_le_one).trans_eq (one_mul _)
+
+/-- A two-variable `B₂` gate with `binaryB2Cost (.fn f) = 0` computes an affine function. -/
+theorem isAffine_of_binaryB2Cost_eq_zero {f : (Fin 2 → Bool) → Bool}
+    (hzero : binaryB2Cost (.fn f) = 0) : Cslib.BitString.IsAffine f := by
+  dsimp only [binaryB2Cost] at hzero
+  split_ifs at hzero with hdep
+  refine Cslib.BitString.isAffine_of_fin2_xor ?_
+  rcases hdep with ⟨h0, h1⟩ | ⟨h0, h1⟩
+  · rw [← h0, ← h1]; cases f ![false, false] <;> cases f ![true, false] <;> rfl
+  · rw [← h0, ← h1]; cases f ![false, false] <;> cases f ![false, true] <;> rfl
+
+/-- Affine-binary (`XOR`/`XNOR`) gate indicator in `fullSignature 2 Bool`:
+`binaryB2Cost - nonlinearCost`. -/
+@[expose] def xorB2Cost (op : (fullSignature 2 Bool).Op) : ℕ :=
+  binaryB2Cost op - Boolean.nonlinearCost fullInterpretation op
+
+/-- Every `fullSignature 2 Bool` gate has `nonlinearCost ≤ binaryB2Cost`. -/
+theorem nonlinearCost_le_binaryB2Cost (op : (fullSignature 2 Bool).Op) :
+    Boolean.nonlinearCost fullInterpretation op ≤ binaryB2Cost op := by
+  cases op with
+  | con b =>
+    have haff : Cslib.BitString.IsAffine (fullInterpretation (k := 2) (.con b)) :=
+      Cslib.BitString.isAffine_const (by decide) b
+    simp [Boolean.nonlinearCost, haff]
+  | fn f =>
+    by_cases hb : binaryB2Cost (.fn f) = 0
+    · have haff : Cslib.BitString.IsAffine (fullInterpretation (k := 2) (.fn f)) :=
+        isAffine_of_binaryB2Cost_eq_zero hb
+      simp [Boolean.nonlinearCost, haff]
+    · have hb1 : binaryB2Cost (.fn f) = 1 := by have hle := binaryB2Cost_le_one (.fn f); omega
+      rw [hb1]
+      dsimp only [Boolean.nonlinearCost]
+      split_ifs <;> omega
+
+/-- Splitting `binaryB2Cost` into `nonlinearCost` (nonaffine gates) and
+`xorB2Cost` (`XOR`/`XNOR`). -/
+theorem program_cost_nonlinear_add_xor {g : ℕ} (p : Program (fullSignature 2 Bool) n g) :
+    p.cost (Boolean.nonlinearCost fullInterpretation) + p.cost xorB2Cost =
+      p.cost binaryB2Cost := by
+  induction p with
+  | empty => rfl
+  | gate p line ih =>
+    simp only [Program.cost_gate]
+    have hop := nonlinearCost_le_binaryB2Cost line.op
+    dsimp only [xorB2Cost]
+    omega
 
 /-- Binary gate for a `fullSignature 2 Bool` line given the literals carried by earlier wires:
 negations on input literals are absorbed into the gate's operation. -/

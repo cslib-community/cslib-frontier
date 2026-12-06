@@ -45,7 +45,7 @@ def stopped : ReadMachine Unit where
 example :
     stopped.toStepMachine.init = ((), 1) ∧
     stopped.toStepMachine.halt ((), 0) = true ∧
-    stopped.toStepMachine.step ((), 0) none = (((), 0), 0, []) ∧
+    stopped.toStepMachine.step ((), 0) none = ⟨((), 0), 0, []⟩ ∧
     ReadMachine.stateT unitWord (fun _ => 0) (fun _ => 0) ((), 0) = 36 ∧
     ReadMachine.stateS unitWord (fun _ => 0) ((), 0) = 6 :=
   ⟨rfl, rfl, rfl, rfl, rfl⟩
