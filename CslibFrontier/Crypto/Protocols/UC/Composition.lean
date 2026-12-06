@@ -832,20 +832,18 @@ theorem Realizes.compose_trans {BackQ BackR GQ GR : Type} {π : Protocol n SubIn
 
 /-- Concrete modular protocol design for `RealizesWithin`, this library's novel call-bounded,
 fixed-`n`-party, port-model notion: a step after corollary (b) of Theorem 3 of Section 2.3 of
-[Canetti2020], not that corollary (#6043). If `ρ^F` realizes `G` with overhead `g'` and error `ε'`
-(monotone in the adversary's budget), and `π` realizes `F` with overhead `g` and error `ε`, then
-`ρ^π` realizes `G`. -/
+[Canetti2020], not that corollary (#6043). If `ρ^F` realizes `G` with overhead `g'` and error `ε'`,
+and `π` realizes `F` with overhead `g` and error `ε`, then `ρ^π` realizes `G`. -/
 theorem RealizesWithin.compose_trans {BackQ BackR GQ GR : Type}
     {π : Protocol n SubIn SubOut NQ NR}
     {F : IdealFunctionality n SubIn SubOut BackQ BackR} {G : IdealFunctionality n In Out GQ GR}
     {pρ g g' : Polynomial ℕ} {ε ε' : Polynomial ℕ → Polynomial ℕ → ℕ → ℝ≥0}
     (hρ : ρ.PolyBounded pρ) (hπ : RealizesWithin π F g ε)
-    (hρG : RealizesWithin (UC.compose ρ F.toProtocol) G g' ε')
-    (hmono : ∀ p p' pZ κ, (∀ κ', p.eval κ' ≤ p'.eval κ') → ε' p pZ κ ≤ ε' p' pZ κ) :
+    (hρG : RealizesWithin (UC.compose ρ F.toProtocol) G g' ε') :
     RealizesWithin (UC.compose ρ π) G
       (g'.comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
       (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) pρ) κ +
         ε' ((compSimPoly (g.comp (Polynomial.X + 1) + 1)).comp (Polynomial.X + pA)) pZ κ) :=
-  (EmulatesWithin.compose hρ hπ).trans hρG hmono
+  (EmulatesWithin.compose hρ hπ).trans hρG
 
 end Cslib.Crypto.Protocols.UC

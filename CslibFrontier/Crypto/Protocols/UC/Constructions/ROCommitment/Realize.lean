@@ -572,7 +572,8 @@ private theorem roCommit_close_dummy {sb ob : ℕ → ℕ} (hp : ROCommitParamsE
 /-- Ideal-world `Computational.Profile` for `fcom` at `fcomIdealNetPort` (#8377, #5293). -/
 @[expose] def roCommitTarget (AdvQ AdvR : Type) :
     Computational.Profile 2 CommitmentInput CommitmentOutput CommitmentBackdoor
-      (Option CommitmentOutput) AdvQ AdvR := ⟨fcomIdealNetPort, fun _ => True, fun _ _ _ => True⟩
+      (Option CommitmentOutput) AdvQ AdvR :=
+  Computational.Profile.all fcomIdealNetPort
 
 /-- The dummy adversary is unconditionally eligible under `roCommitSource`. -/
 theorem roCommitSource_eligible_dummy :
@@ -594,6 +595,22 @@ theorem roCommitSource_tests_dummy (C : Finset (Fin 2))
   simpa only [RODummy, dummyAdversary, liftAdversary, Machine.liftRight_id] using
     Machine.isReplyBounded_id (n := 2) execIface
 
+/-- Original library result (no cited source theorem): unrestricted dummy-adversary
+`Computational.Witness` pairing `dummyAdversary` with `roCommitSim` across all `C : Finset (Fin 2)`
+and all strict-PPT environments (`roCommitSource_tests_dummy`) (#8377, #5293; pull-based local
+ports, local programmable `froDyadic` rather than global setup [CanettiDPW2007], authenticated
+`0 → 1` channel; not ITM UC [Canetti2020]). -/
+theorem roCommit_dummy_witness {saltBits outBits : ℕ → ℕ}
+    (hp : ROCommitParamsEfficient saltBits outBits)
+    (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) :
+    Computational.Witness fcomPartyPort roCommitRealNetPort
+      (roCommitSource roCommitRealNetPort)
+      (roCommitTarget ROCommitRoutedQ ROCommitRoutedR)
+      (roCommitProtocol saltBits outBits) fcom.toProtocol
+      (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) (roCommitSim saltBits outBits) :=
+  ⟨⟨isPPT_roCommitSim hp, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
+    fun C _ hZ => roCommit_close_dummy hp hSalt hOut C hZ.1⟩
+
 /-- Original library result (no cited source theorem): explicit uniform strict-PPT
 `Computational.Witness` certifying `compSim (roCommitSim saltBits outBits) A` for admissible
 adversaries `A` (`SteadyAdversaryAdmissible`, excluding adversaries that retain replies across
@@ -610,36 +627,12 @@ theorem roCommit_admissible_witness {saltBits outBits : ℕ → ℕ}
       AdvQ AdvR} (hA : (roCommitSource control).Eligible control A) :
     Computational.Witness fcomPartyPort control (roCommitSource control)
       (roCommitTarget AdvQ AdvR) (roCommitProtocol saltBits outBits) fcom.toProtocol A
-      (compSim (roCommitSim saltBits outBits) A) := by
-  refine ⟨⟨isPPT_compSim_roCommitSim hp hA.2, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C Z hZ draw hdraw => ?_⟩
-  obtain ⟨L, hL, hfit⟩ := hZ.2
-  have hAZ := hZ.1.link_of_reachable (hA.1.liftAdversary (party := fcomPartyPort)) C L hL hfit
-  refine (roCommit_close_dummy hp hSalt hOut C hAZ draw hdraw).congr fun κ => ?_
-  have hs {f g : ℕ → List Bool → ProbComp Bool} (h : ∀ z, f κ z = g κ z) :
-      Computational.sampled f draw κ = Computational.sampled g draw κ := by
-    unfold Computational.sampled
-    congr 1
-    funext z
-    rw [h]
-  rw [hs (fun z => exec_eq_exec_dummy _ A C Z κ z), hs (fun z => exec_compSim _ _ A C Z κ z)]
-  rfl
-
-/-- Original library result (no cited source theorem): unrestricted dummy-adversary
-`Computational.Witness` pairing `dummyAdversary` with `roCommitSim` across all `C : Finset (Fin 2)`
-and all strict-PPT environments (`roCommitSource_tests_dummy`) (#8377, #5293; pull-based local
-ports, local programmable `froDyadic` rather than global setup [CanettiDPW2007], authenticated
-`0 → 1` channel; not ITM UC [Canetti2020]). -/
-theorem roCommit_dummy_witness {saltBits outBits : ℕ → ℕ}
-    (hp : ROCommitParamsEfficient saltBits outBits)
-    (hSalt : ∀ᶠ κ in Filter.atTop, κ ≤ saltBits κ) (hOut : ∀ᶠ κ in Filter.atTop, κ ≤ outBits κ) :
-    Computational.Witness fcomPartyPort roCommitRealNetPort
-      (roCommitSource roCommitRealNetPort)
-      (roCommitTarget ROCommitRoutedQ ROCommitRoutedR)
-      (roCommitProtocol saltBits outBits) fcom.toProtocol
-      (dummyAdversary 2 ROCommitRoutedQ ROCommitRoutedR) (roCommitSim saltBits outBits) :=
-  ⟨⟨isPPT_roCommitSim hp, trivial⟩, fun _ _ hZ => ⟨hZ.1, trivial⟩,
-    fun C _ hZ => roCommit_close_dummy hp hSalt hOut C hZ.1⟩
+      (compSim (roCommitSim saltBits outBits) A) :=
+  (roCommit_dummy_witness hp hSalt hOut).of_dummy
+    ⟨isPPT_compSim_roCommitSim hp hA.2, trivial⟩
+    (fun C _ hZ =>
+      roCommitSource_tests_dummy C (hZ.1.absorbAdversary_of_reachable hA.1 C hZ.2))
+    (fun _ _ hZ _ => ⟨hZ.1, trivial⟩)
 
 /-- Original library result (no cited source theorem): uniform strict-PPT
 `Computational.EmulatesOn` of `fcom.toProtocol` by `roCommitProtocol saltBits outBits` over
