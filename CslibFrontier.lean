@@ -3677,6 +3677,7 @@ public import CslibFrontier.Crypto.Computational.TrapdoorFunction.RSA
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.LabelingEvents
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.Switched.RotBase
 public import CslibFrontier.Computability.Circuit.Arithmetic.Border
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreePartition.Basic
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.ROCommitment.HonestIdealGame
 public import CslibFrontier.Algorithms.Lean.Query.SumQuery
 public import CslibFrontier.Computability.Complexity.Problems.TMSAT
