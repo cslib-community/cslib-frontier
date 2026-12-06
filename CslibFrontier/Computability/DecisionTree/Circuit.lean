@@ -40,41 +40,11 @@ open Circuits Circuits.Boolean
 
 variable {ι β : Type*}
 
-private theorem complexity_sharedFamily_le {n m k : ℕ}
-    (f : Fin k → BitString n → BitString m) :
-    complexity interpretation (fun x => BitString.blocksEquiv.symm (fun j => f j x)) ≤
-      ∑ j, complexity interpretation (f j) := by
-  classical
-  choose cs hcs hsize using fun j : Fin k =>
-    exists_computes_size_eq_complexity (I := interpretation) (f := f j)
-  let c : Circuit signature n (k * m) :=
-    (Circuit.parallelFamily cs).comp
-      (Circuit.wiring signature fun a => (finProdFinEquiv.symm a).2)
-  have hc : c.Computes interpretation
-      (fun x => BitString.blocksEquiv.symm (fun j => f j x)) := by
-    intro x
-    funext a
-    obtain ⟨⟨j, a⟩, rfl⟩ := finProdFinEquiv.surjective a
-    change ((Circuit.parallelFamily cs).comp _).eval interpretation x _ = _
-    rw [Circuit.eval_comp]
-    change (Circuit.parallelFamily cs).eval interpretation
-        (fun b => x (finProdFinEquiv.symm b).2) (finProdFinEquiv (j, a)) = _
-    rw [Circuit.eval_parallelFamily_apply]
-    have hblock : BitString.block
-        (fun b : Fin (k * n) => x (finProdFinEquiv.symm b).2) j = x := by
-      funext b
-      simp only [BitString.block_apply, Equiv.symm_apply_apply]
-    rw [hblock, hcs j]
-    simp only [BitString.blocksEquiv_symm_apply, Equiv.symm_apply_apply]
-  refine (complexity_le_of_computes c hc).trans_eq ?_
-  simp only [c, Circuit.size_comp, Circuit.size_wiring, Circuit.size_parallelFamily, hsize,
-    Nat.zero_add]
-
 private theorem complexity_eval_le [DecidableEq ι] {n B : ℕ}
     (t : DecisionTree ι β) (query : ι → BooleanFunction n) (out : β → BooleanFunction n)
-    (hquery : ∀ i ∈ t.allQueries, complexity interpretation (single (query i)) = 0)
-    (hout : ∀ b, complexity interpretation (single (out b)) ≤ B) :
-    complexity interpretation (single fun x => out (t.eval (fun i => query i x)) x) ≤
+    (hquery : ∀ i ∈ t.allQueries, Circuits.complexity interpretation (single (query i)) = 0)
+    (hout : ∀ b, Circuits.complexity interpretation (single (out b)) ≤ B) :
+    Circuits.complexity interpretation (single fun x => out (t.eval (fun i => query i x)) x) ≤
       B * t.leafCount + 4 * t.nodeCount := by
   revert hquery
   induction t with
@@ -110,12 +80,12 @@ The statement also covers an empty query set and zero input, address, or output 
 theorem exists_tableFactorization [DecidableEq ι] {n L p A B : ℕ}
     (t : DecisionTree ι β) (addr : ι → BitString n → BitString L)
     (out : β → BitString n → BitString p)
-    (haddr : ∀ i ∈ t.allQueries, complexity interpretation (addr i) ≤ A)
-    (hout : ∀ b j, complexity interpretation (single fun x => out b x j) ≤ B) :
+    (haddr : ∀ i ∈ t.allQueries, Circuits.complexity interpretation (addr i) ≤ A)
+    (hout : ∀ b j, Circuits.complexity interpretation (single fun x => out b x j) ≤ B) :
     ∃ (batch : BitString n → BitString (t.allQueries.card * L))
       (decode : BitString (n + t.allQueries.card) → BitString p),
-      complexity interpretation batch ≤ t.allQueries.card * A ∧
-      complexity interpretation decode ≤ p * (B * t.leafCount + 4 * t.nodeCount) ∧
+      Circuits.complexity interpretation batch ≤ t.allQueries.card * A ∧
+      Circuits.complexity interpretation decode ≤ p * (B * t.leafCount + 4 * t.nodeCount) ∧
       ∀ (F : BooleanFunction L) (x : BitString n),
         decode (Fin.append x (directProduct F t.allQueries.card (batch x))) =
           out (t.eval (fun i => F (addr i x))) x := by
@@ -127,15 +97,15 @@ theorem exists_tableFactorization [DecidableEq ι] {n L p A B : ℕ}
     if hi : i ∈ t.allQueries then z (Fin.natAdd n (e ⟨i, hi⟩)) else false
   let decode (z : BitString (n + t.allQueries.card)) : BitString p :=
     out (t.eval (fun i => query i z)) (z ∘ Fin.castAdd t.allQueries.card)
-  have hbatch : complexity interpretation batch ≤ t.allQueries.card * A := by
+  have hbatch : Circuits.complexity interpretation batch ≤ t.allQueries.card * A := by
     calc
-      complexity interpretation batch ≤
-          ∑ j, complexity interpretation (addr (e.symm j).val) :=
-        complexity_sharedFamily_le _
+      Circuits.complexity interpretation batch ≤
+          ∑ j, Circuits.complexity interpretation (addr (e.symm j).val) :=
+        complexity_sharedFamily_le (I := interpretation) _
       _ ≤ ∑ _j : Fin t.allQueries.card, A :=
         Finset.sum_le_sum fun j _ => haddr _ (e.symm j).property
       _ = t.allQueries.card * A := by simp
-  have hquery : ∀ i ∈ t.allQueries, complexity interpretation (single (query i)) = 0 := by
+  have hquery : ∀ i ∈ t.allQueries, Circuits.complexity interpretation (single (query i)) = 0 := by
     intro i hi
     have heq : query i = fun z => z (Fin.natAdd n (e ⟨i, hi⟩)) := by
       funext z
@@ -143,7 +113,7 @@ theorem exists_tableFactorization [DecidableEq ι] {n L p A B : ℕ}
     rw [heq]
     exact complexity_wiring (I := interpretation) (fun _ : Fin 1 => Fin.natAdd n (e ⟨i, hi⟩))
   have hleaf (b : β) (j : Fin p) :
-      complexity interpretation
+      Circuits.complexity interpretation
         (single fun z : BitString (n + t.allQueries.card) =>
           out b (z ∘ Fin.castAdd t.allQueries.card) j) ≤ B := by
     have h := complexity_comp_le (I := interpretation)
@@ -151,11 +121,11 @@ theorem exists_tableFactorization [DecidableEq ι] {n L p A B : ℕ}
       (single fun x => out b x j)
     rw [complexity_wiring, Nat.zero_add] at h
     exact h.trans (hout b j)
-  have hdecode : complexity interpretation decode ≤
+  have hdecode : Circuits.complexity interpretation decode ≤
       p * (B * t.leafCount + 4 * t.nodeCount) := by
     calc
-      complexity interpretation decode ≤
-          ∑ j, complexity interpretation
+      Circuits.complexity interpretation decode ≤
+          ∑ j, Circuits.complexity interpretation
             (single fun z => out (t.eval (fun i => query i z))
               (z ∘ Fin.castAdd t.allQueries.card) j) :=
         complexity_pi_le _

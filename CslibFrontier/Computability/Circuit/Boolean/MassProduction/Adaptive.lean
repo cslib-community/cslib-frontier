@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Basic
 public import CslibFrontier.Computability.DecisionTree.Circuit
+import CslibFrontier.Computability.Circuit.Simulation
 
 /-!
 # Mass production for adaptive table queries

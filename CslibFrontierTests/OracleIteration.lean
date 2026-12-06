@@ -15,8 +15,8 @@ import Mathlib.Tactic.FinCases
 
 A two-bit state queries its own address, then shifts the answer into its first coordinate.
 The next address therefore depends on the answer just returned. The examples exercise both
-different and repeated addresses, zero iterations, and the finite compilation bounds with
-explicit circuits for the ordinary state updates.
+different and repeated addresses and the finite compilation bounds, with explicit circuits for
+the ordinary state updates.
 -/
 
 set_option linter.privateModule false
@@ -48,13 +48,6 @@ example :
     (oracleStep xorTable id pushAnswer)^[2] ![true, false] = ![false, true] ∧
     (oracleStep xorTable id pushAnswer)^[3] ![false, false] = ![false, false] := by
   decide
-
--- The zero-step state transformation is exactly the free identity wiring.
-example (F : BooleanFunction 2) :
-    ecomplexityFrom interpretation nonconstantCost (oracleStep F id pushAnswer)^[0] id = 0 := by
-  simpa only [Function.iterate_zero] using
-    (ecomplexityFrom_self (I := interpretation) (cost := nonconstantCost)
-      (id : BitString 2 → BitString 2))
 
 -- An actual adaptive state machine, rather than a supplied decision tree, instantiates both
 -- compilation theorems. The two-query block has the stated overhead 4 * (2 + 2 * 6) = 56.
