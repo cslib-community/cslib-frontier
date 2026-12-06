@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
+import CslibFrontierTests.DataStructure.WordRAM.WordRAMRandTestSupport
 
 /-!
 # Concrete and Native Word-RAM Tests for `BitstreamSample`
@@ -40,81 +41,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.Bitstream
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.BitstreamSample
 open Cslib.Probability
-
-private def mkTestData {r k : ℕ} (frontier : Fin r) (fVal : ℕ) (vals : Fin k → ℕ)
-    (mem : ℕ → ℕ) : Data r where
-  regs reg := if h : reg.val < k then vals ⟨reg.val, h⟩ else if reg = frontier then fVal else 0
-  mem := mem
-
-private theorem runNativeRandShared {δ α : Type} [WordEncoding δ] [WordEncoding α]
-    {prog : δ → Cslib.ProbOracleComp Memory.Op.Result α}
-    {safe : ℕ → δ → Memory.State → Prop} {time rands : δ → Memory.State → ℕ}
-    (hreal : RealizesRand .exact prog WordEncoding.encode WordEncoding.encode safe time rands) :
-    ∃ (r C : ℕ) (f : Fin r) (src : Fin (WordEncoding.width δ) → Fin r)
-      (res : Fin (WordEncoding.width α) → Fin r) (c : Code .exact r),
-      ¬c.ReadsWidth ∧
-      ∀ (w : ℕ) (d : δ) (s₀ : Memory.State),
-        (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s₀ → safe w d s₀ →
-        (Memory.spec w).toRandomized.withCoins.toSpec.DemonicValid s₀ (prog d) →
-        ∃ x : Data r,
-          x.Bounded w ∧ x.regs ∘ src = WordEncoding.encode d ∧
-          (∀ i, x.regs (res i) = 0) ∧ memoryState f x = s₀ ∧
-          ExecRandLaw w c x (fun _ => True) (C * (time d s₀ + 1)) (rands d s₀)
-            (fun y => (fun i => y.regs (res i), memoryState f y))
-            (((Memory.spec w).toRandomized.withCoins.run (prog d) (memoryState f x)).map
-              fun (a, s) => (WordEncoding.encode a, s)) := by
-  obtain ⟨n, C, emit, hspec⟩ := hreal
-  let k := WordEncoding.width δ
-  let l := WordEncoding.width α
-  let r := k + (l + n + 1) + 1
-  let f : Fin r := ⟨k + (l + n + 1), by omega⟩
-  let src : Fin k → Fin r := fun i => ⟨i.val, by omega⟩
-  let tmp : Fin (l + n + 1) → Fin r := fun j => ⟨k + j.val, by omega⟩
-  let res : Fin l → Fin r := fun i => tmp (Fin.castAdd (n + 1) i)
-  have htmp_inj : Function.Injective tmp := by
-    intro a b h
-    have hval := congrArg Fin.val h
-    dsimp only [tmp] at hval
-    exact Fin.ext (by omega)
-  have hdisj_st : ∀ i j, src i ≠ tmp j := by
-    intro i j h
-    have hval := congrArg Fin.val h
-    dsimp only [src, tmp] at hval
-    omega
-  have hdisj_tf : ∀ j, tmp j ≠ f := by
-    intro j h
-    have hval := congrArg Fin.val h
-    dsimp only [tmp, f] at hval
-    omega
-  have hdisj_sf : ∀ i, src i ≠ f := by
-    intro i h
-    have hval := congrArg Fin.val h
-    dsimp only [src, f] at hval
-    omega
-  obtain ⟨hnw, hrun⟩ := hspec f src tmp htmp_inj hdisj_st hdisj_tf hdisj_sf
-  refine ⟨r, C, f, src, res, emit f src tmp, hnw, fun w d s₀ hfit hwf hpre hdv => ?_⟩
-  let x := mkTestData f s₀.frontier (WordEncoding.encode d) s₀.mem
-  have hms : memoryState f x = s₀ := Memory.State.ext rfl (by
-    dsimp only [memoryState, x, mkTestData, f]
-    rw [dite_eq_right (by omega), ite_eq_left rfl])
-  have hsrc : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
-    dsimp only [Function.comp_apply, x, mkTestData, src]
-    rw [dite_eq_left i.isLt]
-  have hres0 : ∀ i : Fin l, x.regs (res i) = 0 := fun i => by
-    dsimp only [x, mkTestData, res]
-    have hge : ¬ (tmp (Fin.castAdd (n + 1) i)).val < k := by
-      dsimp only [tmp]
-      omega
-    rw [dite_eq_right hge, ite_eq_right (hdisj_tf (Fin.castAdd (n + 1) i))]
-  have hxb : x.Bounded w := ⟨fun reg => by
-    dsimp only [x, mkTestData]
-    split_ifs with h1 h2
-    · exact hfit ⟨reg.val, h1⟩
-    · exact hwf.frontier_fits
-    · exact Nat.two_pow_pos w, hwf.mem_fits⟩
-  exact ⟨x, hxb, hsrc, hres0, hms,
-    (hrun w d x hxb hsrc (hms ▸ hpre) (hms ▸ hdv)).mono (fun _ _ => trivial)
-      (le_of_eq (by rw [hms])) (le_of_eq (by rw [hms]))⟩
+open CslibFrontierTests.DataStructure.WordRAM.WordRAMRandTestSupport
 
 /-- Concrete cross-word (`w = 16`) bit-level decomposition at nonzero `base = 1` and nonzero word
 offset `29 / 16 = 1`, checking independent expected words (`52173`, `21850`), multi-limb value
@@ -204,15 +131,15 @@ theorem test_native_sampleBitsLoop_execRandLaw_shared_code :
     hwf₀ (by decide) hfr₀
   have hsup₅ := sampleBitsLoop_support (w := 16) (totalBits := 48) (env := env) rfl 5 30 s₀
     hwf₀ (by decide) hfr₀
-  obtain ⟨x₀, hbd₀, hsrc₀, hres₀, hms₀, hlaw₀_raw⟩ := hrun 16 ((env, 30), 0) s₀
+  obtain ⟨x₀, _, hbd₀, hsrc₀, hres₀, hms₀, hlaw₀_raw⟩ := hrun 16 ((env, 30), 0) s₀
     (fun i => by fin_cases i <;> decide) hwf₀ ⟨48, rfl, by decide, by decide, hfr₀⟩
     ((sampleBitsLoopGenProg_apply env 30 0).symm ▸ hsup₀.1)
-  obtain ⟨x₅, hbd₅, hsrc₅, hres₅, hms₅, hlaw₅_raw⟩ := hrun 16 ((env, 30), 5) s₀
+  obtain ⟨x₅, _, hbd₅, hsrc₅, hres₅, hms₅, hlaw₅_raw⟩ := hrun 16 ((env, 30), 5) s₀
     (fun i => by fin_cases i <;> decide) hwf₀ ⟨48, rfl, by decide, by decide, hfr₀⟩
     ((sampleBitsLoopGenProg_apply env 30 5).symm ▸ hsup₅.1)
   refine ⟨r, C * (0 * 7 + 1), C * (5 * 7 + 1), f, src, res, c, x₀, x₅, hnw,
-    hbd₀, hsrc₀, hres₀ 0, hms₀, ?_, hbd₅, hsrc₅, hres₅ 0, hms₅, ?_, hlaw₅_raw⟩
-  · refine hlaw₀_raw.withSupport.mono (fun y hy => ?_) le_rfl le_rfl
+    hbd₀, hsrc₀, hres₀ 0, hms₀, ?_, hbd₅, hsrc₅, hres₅ 0, hms₅, ?_, hms₅.symm ▸ hlaw₅_raw⟩
+  · refine (hms₀.symm ▸ hlaw₀_raw).withSupport.mono (fun y hy => ?_) le_rfl le_rfl
     obtain ⟨⟨b, s'⟩, hmem, hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp hy.2
     rw [hms₀, sampleBitsLoopGenProg_apply, sampleBitsLoop_zero,
       RandomizedSpec.run_pure, PMF.mem_support_pure_iff] at hmem
@@ -222,7 +149,7 @@ theorem test_native_sampleBitsLoop_execRandLaw_shared_code :
   · refine ((hlaw₅_raw.withSupport.mono (fun y hy => ?_) le_rfl le_rfl).map
       (fun p => extractBits 1 30 5 16 p.2.mem)).congr_law ?_
     · obtain ⟨⟨b, s'⟩, hmem, hpair⟩ := (PMF.mem_support_map_iff _ _ _).mp hy.2
-      rw [hms₅, sampleBitsLoopGenProg_apply] at hmem
+      rw [sampleBitsLoopGenProg_apply] at hmem
       obtain ⟨rfl, hfr, _, hout, _⟩ := hsup₅.2 b s' hmem
       obtain ⟨hr, hs⟩ := Prod.mk.inj hpair
       have hr0 : y.regs (res 0) = 35 := (congrFun hr 0).symm
@@ -243,7 +170,7 @@ theorem test_native_sampleBitsLoop_execRandLaw_shared_code :
           have h0 := hres₅ 0
           rw [← heq, hr0] at h0
           omega⟩
-    · rw [PMF.map_comp, hms₅, sampleBitsLoopGenProg_apply]
+    · rw [PMF.map_comp, sampleBitsLoopGenProg_apply]
       exact sampleBitsLoop_law (w := 16) (env := env) (by decide) rfl 5 30 s₀
 
 end CslibFrontierTests.DataStructure.WordRAM.SubconstantBitstreamSample
