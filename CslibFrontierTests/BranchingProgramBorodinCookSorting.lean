@@ -84,7 +84,7 @@ example : ∃ P : MultiOutputBranchingProgram (Fin 2) (Fin 8) (Fin 8),
   have hcard : P.size = 10 := by
     rw [hsize]; decide
   exact ⟨P, hcard, htime, hsort,
-    borodinCook_sorting_timeSpace_lower_bound le_rfl (by decide) P htime hsort⟩
+    borodinCook_sorting_timeSpace_lower_bound (by decide) P htime hsort⟩
 
 /-- Concrete 10-node ranked graph sorting 2 elements in `Fin 8` as 3-bit little-endian words. -/
 private def sort2BitGraph :

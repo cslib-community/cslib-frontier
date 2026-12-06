@@ -66,7 +66,7 @@ output-order assumption.
    `((1 + 8 * q / n) / 4) ^ k ≤ (1 / 2) ^ k` fraction of all `n! * 4 ^ n` inputs.
 3. **Unconditional ordered write-only `R`-way sorting time–space lower bounds (`T · S = Ω(n²)`)**:
    - `borodinCook_sorting_timeSpace_lower_bound`: every
-     `MultiOutputBranchingProgram (Fin n) (Fin R) (Fin R)` (`2 ≤ n`, `4 * n ≤ R`) that outputs
+     `MultiOutputBranchingProgram (Fin n) (Fin R) (Fin R)` (`4 * n ≤ R`) that outputs
      `sortedList x = (List.ofFn x).mergeSort (· ≤ ·)` in strictly sorted order in time `T`
      satisfies `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`.
    - `borodinCook_sorting_sq_range_timeSpace_lower_bound`: specialization to canonical `R = n ^ 2`
@@ -1757,7 +1757,7 @@ private theorem sq_le_of_not_small_phases {n T M : ℕ} (hT_ge : n ≤ T) (hM_po
     _ = 32 * T * M := by ring
 
 /-- **Ordered write-only `R`-way branching-program sorting time–space lower bound
-(`T · S = Ω(n²)`)**, after [BorodinCook1982] (*SIAM J. Comput.* 11(2):287–297): for every `n ≥ 2`,
+(`T · S = Ω(n²)`)**, after [BorodinCook1982] (*SIAM J. Comput.* 11(2):287–297): for every `n`,
 `R ≥ 4 * n`, and every multi-output `R`-way deterministic branching program `P` that outputs
 `sortedList x` sequentially in strictly sorted order on every input `x : Fin n → Fin R` within `T`
 queries, `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`.
@@ -1765,10 +1765,12 @@ queries, `n ^ 2 ≤ 64 * T * Nat.clog 2 P.size`.
 Unlike Borodin and Cook's `Ω(n² / log n)` lower bound for arbitrary-order `(index, rank)` outputs,
 requiring strictly ordered write-only emission (`P.eval x = sortedList x`) yields the `Ω(n²)`
 bound directly without a `log n` factor. -/
-theorem borodinCook_sorting_timeSpace_lower_bound {n R T : ℕ} (hn2 : 2 ≤ n) (hnR : 4 * n ≤ R)
+theorem borodinCook_sorting_timeSpace_lower_bound {n R T : ℕ} (hnR : 4 * n ≤ R)
     (P : MultiOutputBranchingProgram (Fin n) (Fin R) (Fin R))
     (hT : P.RunsInTime T) (hsort : ∀ x : Fin n → Fin R, P.eval x = sortedList x) :
     n ^ 2 ≤ 64 * T * Nat.clog 2 P.size := by
+  rcases Nat.eq_zero_or_pos n with rfl | hn1
+  · simp
   have hdet : ∀ (e₁ e₂ : Equiv.Perm (Fin n) × (Fin n → Fin 4)),
       P.eval (blockOffsetInput hnR e₁) = P.eval (blockOffsetInput hnR e₂) → e₁.2 = e₂.2 := by
     intro e₁ e₂ heq
@@ -1782,12 +1784,11 @@ theorem borodinCook_sorting_timeSpace_lower_bound {n R T : ℕ} (hn2 : 2 ≤ n) 
     exact Fin.ext (by omega)
   obtain ⟨hT_ge, hP_ge⟩ := le_time_and_size_of_determines_offsets hnR P hT hdet
   set S := Nat.clog 2 P.size
-  have hS_pos : 2 ≤ S := by
-    have : 3 ≤ P.size := by omega
+  have hS_pos : 1 ≤ S := by
     have hpow : P.size ≤ 2 ^ S := Nat.le_pow_clog one_lt_two P.size
     by_contra hlt
-    have hle : S ≤ 1 := by omega
-    have : 2 ^ S ≤ 2 := Nat.pow_le_pow_right two_pos hle
+    have hS0 : S = 0 := by omega
+    rw [hS0, pow_zero] at hpow
     omega
   set k := 2 * S
   have hsq : n ^ 2 ≤ 32 * T * k :=
@@ -1841,7 +1842,7 @@ theorem borodinCook_sorting_sq_range_timeSpace_lower_bound {n T : ℕ} (hn4 : 4 
     (P : MultiOutputBranchingProgram (Fin n) (Fin (n ^ 2)) (Fin (n ^ 2)))
     (hT : P.RunsInTime T) (hsort : ∀ x : Fin n → Fin (n ^ 2), P.eval x = sortedList x) :
     n ^ 2 ≤ 64 * T * Nat.clog 2 P.size :=
-  borodinCook_sorting_timeSpace_lower_bound (by omega) (by nlinarith) P hT hsort
+  borodinCook_sorting_timeSpace_lower_bound (by nlinarith) P hT hsort
 
 private theorem length_encodeSortedList {n R : ℕ} (b : ℕ) (x : Fin n → Fin R) :
     (encodeSortedList b x).length = n * b := by
