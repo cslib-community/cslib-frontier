@@ -403,6 +403,72 @@ theorem liftMultiParty_map {m n : ℕ} {SubIn SubOut NQ NR α β : Type} (f : α
     liftMultiParty (NQ := NQ) (NR := NR) (f <$> program) = f <$> liftMultiParty program :=
   OracleComp.interpret_map _ _ _
 
+/-- Lifting a pure value through `liftMultiParty` yields the pure value. -/
+theorem liftMultiParty_pure {m n : ℕ} {SubIn SubOut NQ NR α : Type} (a : α) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (pure a) = pure a :=
+  OracleComp.interpret_pure _ a
+
+/-- Lifting a bind through `liftMultiParty` distributes over the continuation. -/
+theorem liftMultiParty_bind {m n : ℕ} {SubIn SubOut NQ NR α β : Type}
+    (program : ProbOracleComp (multiPartySpec m n SubIn SubOut) α)
+    (k : α → ProbOracleComp (multiPartySpec m n SubIn SubOut) β) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (program >>= k) = liftMultiParty program >>= fun a => liftMultiParty (k a) :=
+  OracleComp.interpret_bind _ program k
+
+/-- Lifting an embedded coin-sampling program through `liftMultiParty` leaves it unchanged. -/
+theorem liftMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR α : Type} (p : ProbComp α) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (ProbOracleComp.sample p) = ProbOracleComp.sample p := by
+  rw [liftMultiParty]
+  erw [ProbOracleComp.interpret_sample]
+  exact (OracleComp.substitute_eq_interpret _ _).symm
+
+/-- A subroutine party call `(c.session, c.party)` with `c.input` passes through `liftMultiParty`
+as a session-indexed party query. -/
+theorem liftMultiParty_query {m n : ℕ} {SubIn SubOut NQ NR : Type}
+    (c : SubSessionCall m n SubIn) :
+    liftMultiParty (NQ := NQ) (NR := NR)
+        (ProbOracleComp.query (spec := multiPartySpec m n SubIn SubOut) c) =
+      ProbOracleComp.query
+        (spec := SSP.sessionSpec m (protocolSpec n SubIn SubOut NQ NR))
+        (c.session, Sum.inl (c.party, c.input)) :=
+  OracleComp.interpret_query _ _
+
+/-- Private samples lifted through `liftMultiParty` marginalize out of closed evaluation. -/
+theorem closeEval_runFrom_liftMultiParty_sample_bind {m n : ℕ}
+    {SubIn SubOut NQ NR α β : Type}
+    (M : Machine OracleSpec.empty (SSP.sessionSpec m (protocolSpec n SubIn SubOut NQ NR)))
+    (p : ProbComp α) (k : α → ProbOracleComp (multiPartySpec m n SubIn SubOut) β)
+    (s : M.State) :
+    Machine.closeEval (M.runFrom (liftMultiParty (NQ := NQ) (NR := NR)
+        (ProbOracleComp.sample p >>= k)) s) =
+      p.eval.bind fun a =>
+        Machine.closeEval (M.runFrom (liftMultiParty (NQ := NQ) (NR := NR) (k a)) s) :=
+  closeEval_runFrom_interpret_sumHandler_sample_bind M _ p k s
+
+/-- Stepping a deterministic subroutine party query inside `sessionRouter` under `liftMultiParty`.
+-/
+theorem closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {m n : ℕ}
+    {SubIn SubOut NQ NR α : Type} (C : Finset (Fin n))
+    (σ : Fin m → Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ NR))
+    (c : SubSessionCall m n SubIn)
+    (s : (sessionRouter C σ).State) (r : Option SubOut) (s' : (σ c.session).State)
+    (cont : Option SubOut → ProbOracleComp (multiPartySpec m n SubIn SubOut) α)
+    (hstep : Machine.closeEval
+      (((corruptRouter C (σ c.session)).handle (.inl (c.party, c.input))).run (s c.session)) =
+      PMF.pure (r, s')) :
+    Machine.closeEval ((sessionRouter C σ).runFrom
+        (liftMultiParty (ProbOracleComp.query c >>= cont)) s) =
+      Machine.closeEval ((sessionRouter C σ).runFrom
+        (liftMultiParty (cont r)) (Function.update s c.session s')) := by
+  erw [liftMultiParty_bind, liftMultiParty_query]
+  refine Machine.closeEval_runFrom_query_pure (sessionRouter C σ)
+    (c.session, Sum.inl (c.party, c.input)) s r (Function.update s c.session s') _ ?_
+  erw [SSP.parFin_handle, Machine.closeEval_map, hstep, PMF.pure_map]
+  rfl
+
 private theorem liftMultiSubNet_map {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR α β : Type}
     (j : Fin m) (f : α → β)
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
@@ -416,13 +482,15 @@ private theorem liftSessionNet_map {m n : ℕ} {SubIn SubOut NQ NR α β : Type}
     liftSessionNet j (f <$> program) = f <$> liftSessionNet j program :=
   OracleComp.interpret_map _ _ _
 
-private theorem multiHybridWrap_handle_inl {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+/-- Party-port activation of `multiHybridWrap M` lifts the underlying hybrid activation. -/
+theorem multiHybridWrap_handle_inl {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (p : Fin n × In) (s : M.State) :
     ((multiHybridWrap (NQ := NQ) (NR := NR) M).handle (.inl p)).run s =
       liftMultiParty ((M.handle (.inl p)).run s) := rfl
 
-private theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
+/-- Outer network activation of `multiHybridWrap M` tags the reply with `Sum.inl`. -/
+theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (q : NetQ) (s : M.State) :
@@ -431,7 +499,8 @@ private theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
   change liftMultiParty ((Sum.inl <$> M.handle (.inr q)).run s) = _
   rw [StateT.run_map, liftMultiParty_map]
 
-private theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
+/-- Subroutine network activation of `multiHybridWrap M` forwards directly to session `j`. -/
+theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (j : Fin m) (q : NQ) (s : M.State) :

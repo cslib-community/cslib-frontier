@@ -82,20 +82,13 @@ private theorem realizes_bufCheckSlotLeafRt :
   all_goals
     rcases d with ⟨⟨rt, id⟩, leaf⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hid, hleaf⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     dsimp only [mkBufRt, brQEp, brMaxNodes] at hid hleaf ⊢
-    have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     simp only [hcs] at *
     first
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
-    | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
+    | exact (rt_meta_slot_safe henv hep (by omega)).1
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
+    | exact (rt_items_slot_safe henv hep (by omega)).1
+    | exact ⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩
     | exact hid
 
 /-- In-bounds helper for `bufCheckSlot` (`d = (rt, id)` with `id < qEp`). -/
@@ -128,20 +121,15 @@ private theorem realizes_bufCheckSlotInBoundsRt :
   all_goals
     rcases d with ⟨rt, id⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hid, hna_le⟩ := h
-    have hth := henv.2.2.2.1
     have hw_eq := henv.2.2.1
     subst hw_eq
     dsimp only [mkBufRt, brQEp, brMaxNodes, brBase, brHdrNA] at hid hna_le ⊢
-    obtain ⟨_, _, _, _, _, hq6_le⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6q : 6 * qEpochWhp n_max + 6 ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans hq6_le
     have hna32 : brHdrNA (mkBufRt c U V w n_max base ep) < 32 :=
       (rt_disj_le c U V w n_max base ep hep).hdrNA_lt
     simp only [hcs_p, hcs_r, hcr_r] at *
     first
     | exact henv.fits_hdr_addr hna32
-    | exact rt_items_safe henv hep (by omega)
+    | exact (rt_items_slot_safe henv hep (by omega)).2
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
     | exact hid
     | (dsimp only [mkBufRt, brMaxNodes, brBase, brHdrNA] at *; omega)

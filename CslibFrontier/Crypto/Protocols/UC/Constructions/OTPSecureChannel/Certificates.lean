@@ -141,8 +141,9 @@ private abbrev MatIn := (PPTParam 2 × Bool × Option (List Bool) × List Bool) 
 private noncomputable abbrev encF2 : F2 ↪ List Bool := encFinite F2
 private noncomputable abbrev encP : PPTParam 2 ↪ List Bool := encPPTParam 2
 private abbrev encOB : Option (List Bool) ↪ List Bool := encSilentOption encBits
-private abbrev padRealPort := Computational.outerNetPort smtParty padRaw keParty keBack
-private abbrev padSubPort := WordPort.sum padRaw keNet
+private abbrev padRealPort :=
+  Computational.outerNetPort smtParty authIdealNetPort keParty keBack
+private abbrev padSubPort := WordPort.sum authIdealNetPort keNet
 private abbrev smtIf := WordInterface.net smtNet
 private noncomputable abbrev encSimCtx : SimCtx ↪ List Bool :=
   encProd encP (encProd padSubPort.query encPadSimState)
@@ -157,14 +158,6 @@ private theorem length_encPadSimState (s : PadSimState) :
     encAuthSlot_apply, encAuthSlotFields, encKeState_apply, encKeStateFields, length_encProd,
     encUnary_apply, List.length_replicate, encBool_apply, List.length_cons, List.length_nil,
     length_encOption_bits]; omega
-private theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S)
-    (i : Fin n) (x : In) (s : S) : routedPure C onIn onBack (.inl (i, x)) s =
-      if i ∈ C then let (reply, next) := onIn i x s; (.inl reply, next) else (.inl none, s) := by
-  by_cases hi : i ∈ C <;> simp only [routedPure, routeNet, hi, ↓reduceIte] <;> rfl
-private theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) (b : BackQ) (s : S) :
-    routedPure C onIn onBack (.inr b) s = let (reply, next) := onBack b s; (.inr reply, next) := rfl
 private theorem poly_fin {α β : Type} [Finite β] {ea : α ↪ List Bool} {eb : β ↪ List Bool}
     (p : β → Bool) {f : α → β} (hf : PTime f ea eb) : PTime (fun x => p (f x)) ea encBool :=
   (of_finite (encIn := eb) (encOut := encBool) p).comp hf
@@ -207,7 +200,8 @@ private theorem poly_clean (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} 
 private theorem poly_authRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) :
     PTime (fun x : (F2 × AuthState) × PadNetQ => authRouted P.ctDom x.1.1 x.2 x.1.2)
-      (encProd (encProd encF2 encAuthState) padRaw.query) (encProd padRaw.reply encAuthState) := by
+      (encProd (encProd encF2 encAuthState) authIdealNetPort.query)
+      (encProd authIdealNetPort.reply encAuthState) := by
   let G := encProd encF2 encAuthState; let pIn := authPartyPort
   let fIn (g : F2 × AuthState) (q : Fin 2 × AuthInput) : PadNetR × AuthState :=
     if q.1 ∈ g.1 then
@@ -219,20 +213,20 @@ private theorem poly_authRouted (P : PadScheme) {gen : ℕ → ProbComp (List Bo
   have hInStep : PTime (fun p : (F2 × AuthState) × (Fin 2 × AuthInput) =>
       ((Sum.inl (AuthState.input P.ctDom p.2.1 p.2.2 p.1.2).1 : PadNetR),
         (AuthState.input P.ctDom p.2.1 p.2.2 p.1.2).2))
-      (encProd G pIn.query) (encProd padRaw.reply encAuthState) :=
+      (encProd G pIn.query) (encProd authIdealNetPort.reply encAuthState) :=
     let hr := (computable_authState_input h.ctDom_poly).comp
       ((snd G pIn.query).prod ((snd encF2 encAuthState).comp (fst G pIn.query)))
     ((sumInl pIn.reply authBack.reply).comp hr.fst').prod hr.snd'
   have hIn : PTime (fun p : (F2 × AuthState) × (Fin 2 × AuthInput) => fIn p.1 p.2)
-      (encProd G pIn.query) (encProd padRaw.reply encAuthState) :=
+      (encProd G pIn.query) (encProd authIdealNetPort.reply encAuthState) :=
     let hmem := poly_fin (fun q : F2 × Fin 2 => decide (q.2 ∈ q.1))
       (((fst encF2 encAuthState).comp (fst G pIn.query)).prod
         ((fst (encFinEnum (Fin 2)) authIn.query).comp (snd G pIn.query)))
     ite_decide hmem hInStep
-      ((const (encOut := padRaw.reply) (Sum.inl none)).prod
+      ((const (encOut := authIdealNetPort.reply) (Sum.inl none)).prod
         ((snd encF2 encAuthState).comp (fst G pIn.query)))
   have hBack : PTime (fun p : (F2 × AuthState) × AuthBackdoor => fBack p.1 p.2)
-      (encProd G authBack.query) (encProd padRaw.reply encAuthState) :=
+      (encProd G authBack.query) (encProd authIdealNetPort.reply encAuthState) :=
     let hr := computable_authState_backdoor.comp
       ((snd G authBack.query).prod ((snd encF2 encAuthState).comp (fst G authBack.query)))
     ((sumInr pIn.reply authBack.reply).comp hr.fst').prod hr.snd'
@@ -303,9 +297,9 @@ private theorem poly_stepP (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} 
       (encProd (encProd encF2 encPadSimState) padSubPort.query)
       (encProd padSubPort.reply encPadSimState) := by
   let G := encProd encF2 encPadSimState
-  have hstL := (snd encF2 encPadSimState).comp (fst G padRaw.query)
+  have hstL := (snd encF2 encPadSimState).comp (fst G authIdealNetPort.query)
   have hrL := (poly_authRouted P h).comp ((((fst encF2 encPadSimState).comp (fst G _)).prod
-    (encPadSimState_auth_polyTime hstL)).prod (snd G padRaw.query))
+    (encPadSimState_auth_polyTime hstL)).prod (snd G authIdealNetPort.query))
   have hstR := (snd encF2 encPadSimState).comp (fst G keNet.query)
   have hrR := (poly_keRouted P h).comp ((((fst encF2 encPadSimState).comp (fst G _)).prod
     (encPadSimState_ke_polyTime hstR)).prod (snd G keNet.query))
@@ -316,12 +310,12 @@ private theorem poly_stepP (P : PadScheme) {gen : ℕ → ProbComp (List Bool)} 
     ((Sum.inr (keRouted P.keyDom g.1 q g.2.ke).1 : PadNetR ⊕ KeR),
       ({ auth := g.2.auth, ke := (keRouted P.keyDom g.1 q g.2.ke).2 } : PadSimState))
   have hL : PTime (fun p : (F2 × PadSimState) × PadNetQ => fL p.1 p.2)
-      (encProd G padRaw.query) (encProd padSubPort.reply encPadSimState) :=
-    ((sumInl padRaw.reply keNet.reply).comp hrL.fst').prod
+      (encProd G authIdealNetPort.query) (encProd padSubPort.reply encPadSimState) :=
+    ((sumInl authIdealNetPort.reply keNet.reply).comp hrL.fst').prod
       (encPadSimState_mk_polyTime hrL.snd' (encPadSimState_ke_polyTime hstL))
   have hR : PTime (fun p : (F2 × PadSimState) × KeQ => fR p.1 p.2)
       (encProd G keNet.query) (encProd padSubPort.reply encPadSimState) :=
-    ((sumInr padRaw.reply keNet.reply).comp hrR.fst').prod
+    ((sumInr authIdealNetPort.reply keNet.reply).comp hrR.fst').prod
       (encPadSimState_mk_polyTime (encPadSimState_auth_polyTime hstR) hrR.snd')
   exact (sumElimSnd (left := fL) (right := fR) hL hR).of_enc_eq fun x => by
     rcases x with ⟨⟨_, _⟩, _ | _⟩ <;> rfl
@@ -384,7 +378,7 @@ private abbrev netCall (p : PPTParam 2) (q : RoutedNetQ 2 SmtInput SmtBackdoor) 
 private theorem isOraclePPTOn_flush (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : OPPT (encProd encP encPadSimState) encUnit (fun x =>
       ProbOracleComp.lowerWith smtIf x.1.replyBound
-        (padCallAll (x.2.flush P x.1.secParam x.1.corrupted))) := by
+        (queryNetAll (x.2.flush P x.1.secParam x.1.corrupted))) := by
   let E := encProd encP encPadSimState; have hp := fst encP encPadSimState
   have hs := snd encP encPadSimState
   have hrb : PTime (fun x : PPTParam 2 × PadSimState => x.1.replyBound) E encUnary := by
@@ -429,15 +423,15 @@ private theorem isOraclePPTOn_flush (P : PadScheme) {gen : ℕ → ProbComp (Lis
   refine ((IsOraclePPTOn.cond (bool_and' h0n (encKeState_out0_polyTime
       (encPadSimState_ke_polyTime hs))) (hcallU (const (encOut := _) (.inr .arm))) hunit).seq
     hphase2).of_eq fun ⟨p, s⟩ => ?_
-  rcases s with ⟨⟨_, ⟨am, ar⟩⟩, ⟨_, _, key, _, _, o0, o1⟩⟩; unfold PadSimState.flush padCallAll
-  rw [List.foldlM_append, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+  rcases s with ⟨⟨_, ⟨am, ar⟩⟩, ⟨_, _, key, _, _, o0, o1⟩⟩; unfold PadSimState.flush
+  rw [queryNetAll_append, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
   dsimp only [Function.comp_apply, callU, fPhase2, fSendDel, fDel, qSend, PadSimState.due]
   by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> by_cases h1 : (1 : Fin 2) ∈ p.corrupted <;>
     cases o0 <;> cases o1 <;> cases ar <;> cases key <;> cases am <;> simp only [h0, h1,
       not_true_eq_false, not_false_eq_true, decide_true, decide_false, Bool.true_and,
       Bool.false_and, false_and, ↓reduceIte, Bool.false_eq_true, Option.isSome_none,
-      Option.isSome_some, Option.getD_some, List.foldlM_nil, ProbOracleComp.simulate_pure,
-      bind_pure] <;> rfl
+      Option.isSome_some, Option.getD_some, queryNetAll, List.foldlM_nil,
+      ProbOracleComp.simulate_pure] <;> rfl
 private theorem isOraclePPTOn_fetch : OPPT (encProd encSimCtx smtBack.reply) encOB
     (fun z : SimCtx × SmtStatus => ProbOracleComp.lowerWith smtIf z.1.1.replyBound (padFetch
       ((z.1.2.2.observe z.1.1.corrupted z.2).needsCt z.1.1.corrupted z.2 &&
@@ -487,7 +481,7 @@ private theorem isOraclePPTOn_simNet (P : PadScheme) {gen : ℕ → ProbComp (Li
       c.1.corrupted c.2.1
   let fFlush (w : ((SimCtx × SmtStatus) × Option (List Bool)) × List Bool) :=
     ProbOracleComp.lowerWith smtIf w.1.1.1.1.replyBound
-      (padCallAll ((stepRes w).2.flush P w.1.1.1.1.secParam w.1.1.1.1.corrupted))
+      (queryNetAll ((stepRes w).2.flush P w.1.1.1.1.secParam w.1.1.1.1.corrupted))
   let fAfterDraw (w : ((SimCtx × SmtStatus) × Option (List Bool)) × List Bool) :=
     fFlush w >>= fun _ => (pure (Sum.inr (stepRes w).1, (stepRes w).2) :
       WordOracleComp Unit (PadRealR × PadSimState))
@@ -677,12 +671,12 @@ private theorem clean_reply_length_le {P : PadScheme} {ℓ : Polynomial ℕ}
   rcases a with (⟨i, x⟩ | b) | (⟨i, _⟩ | b)
   · cases x <;> by_cases hi : i ∈ C <;> simp only [PadSimState.stepP, authRouted, routedPure_inl,
       hi, ↓reduceIte, AuthState.input, AuthSlot.read, padRealPort, Computational.outerNetPort,
-      padRaw, WordPort.sum, WordPort.party, authIn, encSum_inr, encSum_inl, encSilentOption_none,
-      List.length_cons, List.length_nil, length_encOption_bits] <;>
+      authIdealNetPort, WordPort.sum, WordPort.party, authIn, encSum_inr, encSum_inl,
+      encSilentOption_none, List.length_cons, List.length_nil, length_encOption_bits] <;>
       first | omega | (by_cases hi1 : i = 1 <;> simp only [hi1, ↓reduceIte] <;> omega)
   · cases b <;> simp only [PadSimState.stepP, authRouted, routedPure_inr, AuthState.backdoor,
-      padRealPort, Computational.outerNetPort, padRaw, WordPort.sum, authBack, encSum_inr,
-      encSum_inl, encSilentOption_none, List.length_cons, List.length_nil,
+      padRealPort, Computational.outerNetPort, authIdealNetPort, WordPort.sum, authBack,
+      encSum_inr, encSum_inl, encSilentOption_none, List.length_cons, List.length_nil,
       length_encOption_bits] <;> omega
   · have := optWordLen_le (o := (KeState.input i s.ke).1) fun w hw => by
       dsimp only [KeState.input, KeState.setReq] at hw; split_ifs at hw <;> exact hk w hw
@@ -702,7 +696,8 @@ end Helpers
 arbitrarily long word in `auth.slot.msg` returns it verbatim. -/
 theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (List Bool)) :
     ¬ Machine.IsReplyBounded (padSimWith P gen) (WordInterface.net smtNet)
-        (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) := by
+        (WordInterface.net
+          (Computational.outerNetPort smtParty authIdealNetPort keParty keBack)) := by
   rintro ⟨bound, -, hle⟩; let p : PPTParam 2 := ⟨0, 0, ∅⟩
   let w : List Bool := List.replicate (bound p + 1) true
   let s : PadSimState := ⟨⟨0, ⟨some w, false⟩⟩, ⟨0, false, some [], false, false, false, false⟩⟩
@@ -721,15 +716,16 @@ theorem not_isReplyBounded_padSimWith (P : PadScheme) (gen : ℕ → ProbComp (L
     simp only [show (s.observe ∅ st).needsCt ∅ st = false from rfl, Bool.false_and, ↓reduceIte,
       Bool.false_eq_true, padFetch, PadSimState.materialise, PadSimState.stepP, authRouted,
       routedPure_inr, AuthState.backdoor, show (s.observe ∅ st).flush P 0 ∅ = [] from rfl,
-      padCallAll, List.foldlM_nil, ProbOracleComp.simulate_pure, pure_bind]; rfl
+      queryNetAll, List.foldlM_nil, ProbOracleComp.simulate_pure, pure_bind]; rfl
   have hlen := hle p (.inr (.inl (.inr .leak))) s _ hmem
-  simp only [WordInterface.net, Computational.outerNetPort, padRaw, WordPort.sum, authBack,
-    encSum_inr, encSum_inl, List.length_cons, length_encOption_bits, optWordLen, w,
+  simp only [WordInterface.net, Computational.outerNetPort, authIdealNetPort, WordPort.sum,
+    authBack, encSum_inr, encSum_inl, List.length_cons, length_encOption_bits, optWordLen, w,
     List.length_replicate] at hlen; omega
 /-- Uniform strict-PPT certificate for the sanitized simulator `padSimCleanWith P gen`. -/
 noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : PPTCertificate (padSimCleanWith P gen) (WordInterface.net smtNet)
-      (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) where
+      (WordInterface.net (Computational.outerNetPort smtParty authIdealNetPort keParty keBack))
+    where
   codec := fun _ _ => padSimWordCodec; init := poly_initial
   normalize := WordCodec.computable_normalize_ofDecoder decPadSimState
   handle := isOraclePPTOn_cleanHandle P h
@@ -746,7 +742,8 @@ noncomputable def padSimCleanCertificate (P : PadScheme) {gen : ℕ → ProbComp
 state. -/
 theorem padSimCleanWith_isReplyBounded (P : PadScheme) {gen : ℕ → ProbComp (List Bool)}
     (h : P.Efficient gen) : Machine.IsReplyBounded (padSimCleanWith P gen) (WordInterface.net
-      smtNet) (WordInterface.net (Computational.outerNetPort smtParty padRaw keParty keBack)) := by
+      smtNet) (WordInterface.net
+        (Computational.outerNetPort smtParty authIdealNetPort keParty keBack)) := by
   obtain ⟨ℓ, hℓ⟩ := h.dom_length
   refine ⟨fun p => ℓ.eval p.secParam + 9, (polyBounded_polyEval_secParam ℓ).add
     (PolyBounded.const 9), fun p q s y hy => ?_⟩
@@ -829,7 +826,7 @@ theorem eval_exec_padProtocol_eq_padSimClean (P : PadScheme) {Q R : Type}
 beyond the framework's PPT conditions. -/
 @[expose] def padSource (Q R : Type) : Computational.Profile 2 SmtInput (List Bool)
     (PadNetQ ⊕ RoutedNetQ 2 Unit KeBackdoor) (PadNetR ⊕ RoutedNetR (List Bool) (Bool × Bool)) Q R :=
-  Computational.Profile.all (Computational.outerNetPort smtParty padRaw keParty keBack)
+  Computational.Profile.all (Computational.outerNetPort smtParty authIdealNetPort keParty keBack)
 /-- Ideal-side profile for `(fsmt P.msgDom).toProtocol` with no extra restrictions beyond the
 framework's PPT conditions. -/
 @[expose] def padTarget (Q R : Type) :
