@@ -11135,6 +11135,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.LRAT
 public import CslibFrontier.Crypto.Computational.Factoring.WeakModuli
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Simulation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Traversal
+public import CslibFrontier.Computability.Circuit.Arithmetic.SemanticSetMultilinear
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Bounds
 public import CslibFrontier.Logics.Propositional.CSP.Table.ContractionRows
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Phases
