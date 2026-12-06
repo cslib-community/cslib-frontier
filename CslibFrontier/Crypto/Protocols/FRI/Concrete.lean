@@ -43,7 +43,6 @@ lower-bound separation (`not_friIOP_interactiveGame_succWithin_lt_half`).
   `Cslib.Crypto.Protocols.FRI.friBCS_romSoundness_prover_verifier_succWithin_of_johnson`: concrete
   `Game.SuccWithin` compiled BCS-FRI ROM soundness bounds indexed by Merkle digest length `σ`.
 * `Cslib.Crypto.Protocols.FRI.friBatchCommitGame_succWithin_of_johnson`,
-  `Cslib.Crypto.Protocols.FRI.friBatchIOP_interactiveGame_succWithin_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friBatchBCS_romSoundness_succWithin_of_johnson`,
   `Cslib.Crypto.Protocols.FRI.friBatchBCS_romSoundness_prover_verifier_succWithin_of_johnson`:
   concrete `Game.SuccWithin` bounds for batched FRI (`friBatchIOP`) and compiled batched BCS-FRI.
