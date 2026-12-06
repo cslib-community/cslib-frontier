@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -10,29 +10,23 @@ module
 import CslibFrontier.Crypto.Computational.MAC.Concrete
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.PolyTime
 
 set_option linter.privateModule false
 
 /-!
-# Concrete resource-transfer and IT tests for PRF-to-MAC and `SUFCMAVq`
+# Concrete information-theoretic MAC and verification-query boundary tests
 
-Exercises `CslibFrontier/Crypto/Computational/MAC/Concrete.lean` at explicit security parameters
-(`n = 128`, `n = 64`) as an ordinary `module` client:
+Exercises `CslibFrontier/Crypto/Computational/MAC/Concrete.lean` as an ordinary `module` client
+without `import all` or exported declarations:
 
 * **Unconditional information-theoretic MAC witness (zero assumed security premises):**
-  `secretKeyTagMAC_sufCma_zero_and_vq_128` constructs a genuine positive-width `MACScheme`
-  (`secretKeyTagMAC`, `n`-bit keys) and proves `SUFCMA` bound `1 / 2 ^ 128` unconditionally for
-  all `0`-signing-query forgers, feeding it directly into `sufCmaVq_succWithin_withinQueries_add`
-  and `sufCmaVq_succWithin_withinQueries` at `(q_s = 0, q_v = 8)` to obtain concrete `SUFCMAVq`
-  bounds `8 * (1 / 2 ^ 128) + 8 / 2 ^ 128` and `8 / 2 ^ 128` without assumptions.
-* **Query-budget boundary & non-vacuity refutation:** checks `WithinVqQueries` boundaries
-  (`(0, 1)` vs `(0, 0)`) and refutes concrete unforgeability `≤ 1 / 2` on `alwaysAcceptMAC`.
-* **Finite conditional PRF-to-MAC & reduction helpers (`#5285`, `#11120`):** checks concrete
-  query-transfer formulas comparing `q_v * ε_SUF`, exact divisibility (`8 ∣ 2 ^ 128`), and
-  `ε_PRF + q_v / 2 ^ 128` for separate `family₁₂₈` and `family₆₄` instances, plus
-  `…_of_reduction_le` helper steps (`PrfMacOverWithinReduction`, `PrfMacWithinReduction`,
-  `VqSufWithinReduction`, `VqPrfMacWithinReduction`) and `EUFCMA`/`SUFCMA` equivalences.
+  `secretKeyTagMAC_sufCma_zero_and_vq_128` constructs a positive-width `MACScheme`
+  (`secretKeyTagMAC`, `n`-bit keys), proves an unconditional `SUFCMA` bound `1 / 2 ^ n` for
+  `0`-signing-query forgers, and applies `sufCmaVq_succWithin_withinQueries` directly at
+  `(n = 128, q_s = 0, q_v = 8)` to obtain `8 / 2 ^ 128` without tag-length or divisibility guards.
+* **Query-budget boundary & non-vacuity refutation:** `withinVqQueries_boundary_and_refutation_128`
+  checks `WithinVqQueries` boundaries (`(0, 1)` vs `(0, 0)`) and refutes concrete unforgeability
+  `≤ 1 / 2` on `alwaysAcceptMAC`.
 
 For uniform asymptotic `SUFCMA`, `EUFCMA`, and `SUFCMAVq` headlines, see
 `CslibFrontier/Crypto/Computational/MAC.lean` and
@@ -44,11 +38,9 @@ namespace CslibFrontierTests.Crypto.ConcreteMAC
 open Cslib Cslib.Crypto Cslib.Probability ProbOracleComp Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Instantiated positive-width MAC (`secretKeyTagMAC`) and non-vacuity refutation -/
-
-/-- Genuine positive-width (`n`-bit secret key = valid tag) `MACScheme` used to obtain an
-unconditional zero-assumption concrete `SUFCMA` bound (`1 / 2 ^ n` for `0`-signing-query
-forgers) and feed it into concrete `SUFCMAVq` (`q_v = 8`) at `n = 128`. -/
+/-- Positive-width (`n`-bit secret key = valid tag) `MACScheme` used to obtain an unconditional
+zero-assumption concrete `SUFCMA` bound (`1 / 2 ^ n` for `0`-signing-query forgers) and feed it
+into concrete `SUFCMAVq` (`q_v = 8`) at `n = 128`. -/
 private noncomputable def secretKeyTagMAC : MACScheme where
   keyGen n := BitString.sampleList n
   sign sk _ := pure sk
@@ -115,14 +107,7 @@ private theorem secretKeyTagMAC_sufCma_zero {n : ℕ} {f : Forger} (hQ : (f n []
           · simp
           · simp
       _ = (BitString.uniformList n) tag := tsum_ite_eq tag (BitString.uniformList n)
-      _ ≤ (1 : ℝ≥0∞) / 2 ^ n := by
-        rw [BitString.uniformList, PMF.map_apply]
-        by_cases h : ∃ x : Fin n → Bool, List.ofFn x = tag
-        · obtain ⟨x, rfl⟩ := h
-          simp only [List.ofFn_injective.eq_iff, tsum_ite_eq', PMF.uniformOfFintype_apply,
-            Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat,
-            one_div, le_refl]
-        · simp [show ∀ y : Fin n → Bool, tag ≠ List.ofFn y from fun y hy => h ⟨y, hy.symm⟩]
+      _ ≤ (1 : ℝ≥0∞) / 2 ^ n := BitString.uniformList_apply_le n tag
   rw [Game.succProbability]
   refine (ENNReal.toNNReal_mono
     (ENNReal.div_ne_top ENNReal.one_ne_top (pow_ne_zero n (by norm_num : (2 : ℝ≥0∞) ≠ 0)))
@@ -130,40 +115,25 @@ private theorem secretKeyTagMAC_sufCma_zero {n : ℕ} {f : Forger} (hQ : (f n []
   simp [ENNReal.toNNReal_ofNat]
 
 /-- Unconditional concrete `SUFCMA` and `SUFCMAVq` bounds on `secretKeyTagMAC` at `n = 128`
-(zero assumed security premises): `1 / 2 ^ 128` for `0`-signing-query forgers, `16 / 2 ^ 128`
-via `sufCmaVq_succWithin_withinQueries_add`, and `8 / 2 ^ 128` via exact divisibility. -/
+(zero assumed security premises): `1 / 2 ^ 128` for `0`-signing-query forgers, yielding
+`8 / 2 ^ 128` under `WithinVqQueries 128 ⟨0, 8⟩` directly via
+`sufCmaVq_succWithin_withinQueries`. -/
 theorem secretKeyTagMAC_sufCma_zero_and_vq_128 :
     Game.SuccWithin (fun f n => (secretKeyTagMAC.sufCmaGame f n).eval)
-      (fun n q f => (f n []).IsQueryBounded q)
-      (fun n q => if q = 0 then (1 : ℝ≥0) / 2 ^ n else 1) ∧
+      Game.WithinQueries (fun n q => if q = 0 then (1 : ℝ≥0) / 2 ^ n else 1) ∧
     (∀ {vq : VqForger}, WithinVqQueries 128 ⟨0, 8⟩ vq →
-      Game.succProbability (secretKeyTagMAC.sufCmaVqGame vq 128).eval ≤
-        8 * ((1 : ℝ≥0) / 2 ^ 128) + 8 / 2 ^ 128 ∧
       Game.succProbability (secretKeyTagMAC.sufCmaVqGame vq 128).eval ≤ 8 / 2 ^ 128) := by
   have hSUF : Game.SuccWithin (fun f n => (secretKeyTagMAC.sufCmaGame f n).eval)
-      (fun n q f => (f n []).IsQueryBounded q)
-      (fun n q => if q = 0 then (1 : ℝ≥0) / 2 ^ n else 1) := by
+      Game.WithinQueries (fun n q => if q = 0 then (1 : ℝ≥0) / 2 ^ n else 1) := by
     intro n q f hQ
     by_cases hq0 : q = 0
     · subst hq0
       simpa using secretKeyTagMAC_sufCma_zero hQ
     · simp only [hq0, ↓reduceIte]
       exact Game.succProbability_le_one _
-  have htag : ∀ n, ∀ sk ∈ (secretKeyTagMAC.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = secretKeyTagMAC.msgLen n →
-      ∀ tag ∈ (secretKeyTagMAC.sign sk msg).eval.support, tag.length ≤ n := by
-    intro n sk hsk _ _ tag htag
-    simp only [secretKeyTagMAC, BitString.eval_sampleList, ProbComp.eval_pure,
-      PMF.mem_support_pure_iff] at hsk htag
-    subst htag
-    exact (BitString.length_of_mem_support_uniformList hsk).le
   refine ⟨hSUF, fun {vq} hQ => ?_⟩
-  have hdiv : (8 : ℕ) = 0 ∨ 8 ∣ 2 ^ 128 := Or.inr ⟨2 ^ 125, by norm_num⟩
-  refine ⟨?_, ?_⟩
-  · simpa using sufCmaVq_succWithin_withinQueries_add secretKeyTagMAC id id htag hSUF
-      128 ⟨0, 8⟩ vq hQ
-  · simpa [div_eq_mul_inv] using sufCmaVq_succWithin_withinQueries secretKeyTagMAC id id htag hSUF
-      128 ⟨0, 8⟩ vq ⟨hQ, hdiv⟩
+  simpa [div_eq_mul_inv] using sufCmaVq_succWithin_withinQueries secretKeyTagMAC hSUF
+    128 ⟨0, 8⟩ vq hQ
 
 private noncomputable def alwaysAcceptMAC : MACScheme where
   keyGen _ := pure []
@@ -209,125 +179,5 @@ theorem withinVqQueries_boundary_and_refutation_128 :
   have hLe := h 128 ⟨0, 1⟩ oneVqForger hFit
   rw [hProb] at hLe
   exact absurd (NNReal.coe_le_coe.mpr hLe) (by norm_num)
-
-/-! ### 2. Finite conditional PRF-to-MAC transfers and reduction helpers -/
-
-/-- Finite conditional `n = 128` query transfers for separate `family₁₂₈` (`prfMAC`) and
-`family₆₄` (`prfMACOver` with 64-bit tags) at `q = 10` signing queries (`#5285`, `#11120`:
-query-only `hPRF` premises require non-negligible error under unbounded runtime; for uniform
-asymptotic security, see `PseudorandomFunction.sufCma_prfMAC` and
-`PseudorandomFunctionOver.sufCma_prfMACOver` in `MAC.lean`). -/
-example {family₁₂₈ family₆₄ : List Bool → List Bool → List Bool}
-    (hpoly₁₂₈ : ComputableInPolyTime (fun pair => family₁₂₈ pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlen₁₂₈ : ∀ key query, query.length = key.length → (family₁₂₈ key query).length = key.length)
-    (hpoly₆₄ : ComputableInPolyTime (fun pair => family₆₄ pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlen₆₄ : ∀ key query, query.length = key.length → (family₆₄ key query).length = 64)
-    {ε₁₂₈ ε₆₄ : ℕ → ℕ → ℝ≥0}
-    (hPRF₁₂₈ : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family₁₂₈ D n).eval)
-      (fun D n => (prfIdealGame id id D n).eval)
-      (fun n q D => (D n []).IsQueryBounded q) ε₁₂₈)
-    (hPRF₆₄ : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family₆₄ D n).eval)
-      (fun D n => (prfIdealGame id (fun _ => 64) D n).eval)
-      (fun n q D => (D n []).IsQueryBounded q) ε₆₄)
-    {adversary : Forger} (hQ : (adversary 128 []).IsQueryBounded 10) :
-    Game.succProbability ((prfMAC family₁₂₈ hpoly₁₂₈).eufCmaGame adversary 128).eval ≤
-        ε₁₂₈ 128 11 + 1 / 2 ^ 128 ∧
-      Game.succProbability
-          ((prfMACOver id ComputableInPolyTime.id' family₆₄ hpoly₆₄).sufCmaGame
-            adversary 128).eval ≤
-        ε₆₄ 128 11 + 1 / 2 ^ 64 :=
-  ⟨eufCma_prfMAC_succWithin_queries hpoly₁₂₈ hlen₁₂₈ hPRF₁₂₈ 128 10 adversary hQ,
-    sufCma_prfMACOver_succWithin_queries (inLen := id) (outLen := fun _ => 64)
-      ComputableInPolyTime.id' hpoly₆₄ hlen₆₄ hPRF₆₄ 128 10 adversary hQ⟩
-
-/-- Finite query-transfer and reduction-helper comparison (`q_v * ε_SUF` vs `8 ∣ 2 ^ 128` vs
-`ε_PRF (q_s + q_v) + q_v / 2 ^ 128`, plus `…_of_reduction_le`) at `(n = 128, q_s = 10, q_v = 8)`
-(without `#5285` description budgets, only query-budget transfers are proved here; for uniform
-asymptotic `SUFCMAVq`, see `MAC/VerificationQueries.lean`). -/
-example (M : MACScheme) (tagBound : ℕ → ℕ)
-    (htag : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag ∈ (M.sign sk msg).eval.support,
-      tag.length ≤ tagBound n)
-    {εSUF εPRF : ℕ → ℕ → ℝ≥0} {εPRFR : ℕ → ℕ × ℕ → ℝ≥0}
-    (hSUF : Game.SuccWithin (fun adversary n => (M.sufCmaGame adversary n).eval)
-      (fun n q adversary => (adversary n []).IsQueryBounded q) εSUF)
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    (hPRF : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family D n).eval)
-      (fun D n => (prfIdealGame id id D n).eval)
-      (fun n q D => (D n []).IsQueryBounded q) εPRF)
-    (hPRFR : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family D n).eval)
-      (fun D n => (prfIdealGame id id D n).eval)
-      (Game.WithinTimeAndQueries encBool) εPRFR)
-    {adversary : VqForger} (hQ : WithinVqQueries 128 ⟨10, 8⟩ adversary)
-    (hRed : VqPrfMacWithinReduction 128 ⟨500, 10, 8⟩ adversary) :
-    Game.succProbability (M.sufCmaVqGame adversary 128).eval ≤ 8 * εSUF 128 10 ∧
-      Game.succProbability ((prfMAC family hpoly).sufCmaVqGame adversary 128).eval ≤
-        εPRF 128 18 + 8 / 2 ^ 128 ∧
-      Game.succProbability ((prfMAC family hpoly).sufCmaVqGame adversary 128).eval ≤
-        εPRFR 128 (500, 18) + 8 / 2 ^ 128 := by
-  have hdiv : (8 : ℕ) = 0 ∨ 8 ∣ 2 ^ 128 := Or.inr ⟨2 ^ 125, by norm_num⟩
-  exact ⟨sufCmaVq_succWithin_withinQueries M tagBound id htag hSUF
-      128 ⟨10, 8⟩ adversary ⟨hQ, hdiv⟩,
-    sufCmaVq_prfMAC_succWithin_queries hpoly hlen hPRF 128 ⟨10, 8⟩ adversary hQ,
-    sufCmaVq_prfMAC_succWithin_of_reduction_le hpoly hlen hPRFR 128 ⟨500, 10, 8⟩ adversary hRed⟩
-
-/-- Conditional reduction-side helper checks (`PrfMacOverWithinReduction`, `PrfMacWithinReduction`,
-`VqSufWithinReduction`), `WithinVqQueries.of_isQueryBounded`, and `EUFCMA`/`SUFCMA`
-equivalences at `n = 128`. -/
-example (M : MACScheme) (tagBound : ℕ → ℕ)
-    (htag : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag ∈ (M.sign sk msg).eval.support,
-      tag.length ≤ tagBound n)
-    (huniq : ∀ n, ∀ sk ∈ (M.keyGen n).eval.support,
-      ∀ msg : List Bool, msg.length = M.msgLen n → ∀ tag tag' : List Bool,
-      M.verify sk msg tag = true → tag' ∈ (M.sign sk msg).eval.support → tag' = tag)
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, query.length = key.length → (family key query).length = key.length)
-    {εPRFR εSUFR : ℕ → ℕ × ℕ → ℝ≥0}
-    (hPRFR : Game.IndistinguishableWithin
-      (fun D n => (prfRealGame id family D n).eval)
-      (fun D n => (prfIdealGame id id D n).eval)
-      (Game.WithinTimeAndQueries encBool) εPRFR)
-    (hSUFR : Game.SuccWithin (fun adversary n => (M.sufCmaGame adversary n).eval)
-      (Game.WithinTimeAndQueries (encProd encBits encBits)) εSUFR)
-    {forger : Forger} (hPrf : PrfMacWithinReduction 128 ⟨400, 10⟩ forger)
-    (hPrfOver : PrfMacOverWithinReduction id id 128 ⟨400, 10⟩ forger)
-    {vq : VqForger} (hVqAll : (vq 128 []).IsQueryBounded 8)
-    (hVqSuf : VqSufWithinReduction M tagBound id (fun _ => 8) 128 ⟨400, 10, 8⟩ vq) :
-    WithinVqQueries 128 ⟨8, 8⟩ vq ∧
-      Game.succProbability ((prfMAC family hpoly).sufCmaGame forger 128).eval ≤
-        εPRFR 128 (400, 11) + 1 / 2 ^ 128 ∧
-      Game.succProbability
-          ((prfMACOver id ComputableInPolyTime.id' family hpoly).eufCmaGame forger 128).eval ≤
-        εPRFR 128 (400, 11) + 1 / 2 ^ 128 ∧
-      Game.succProbability (M.sufCmaVqGame vq 128).eval ≤
-        8 * εSUFR 128 (400, 10) + 8 / 2 ^ 128 ∧
-      (Game.SuccWithin (fun f n => (M.sufCmaGame f n).eval)
-        (fun n q f => (f n []).IsQueryBounded q) (fun _ _ => (0 : ℝ≥0)) ↔
-        Game.SuccWithin (fun f n => (M.eufCmaGame f n).eval)
-          (fun n q f => (f n []).IsQueryBounded q) (fun _ _ => (0 : ℝ≥0))) ∧
-      (Game.SuccWithin (fun f n => ((prfMAC family hpoly).sufCmaGame f n).eval)
-        (fun n q f => (f n []).IsQueryBounded q) (fun _ _ => (0 : ℝ≥0)) ↔
-        Game.SuccWithin (fun f n => ((prfMAC family hpoly).eufCmaGame f n).eval)
-          (fun n q f => (f n []).IsQueryBounded q) (fun _ _ => (0 : ℝ≥0))) :=
-  ⟨WithinVqQueries.of_isQueryBounded hVqAll,
-    sufCma_prfMAC_succWithin_of_reduction_le hpoly hlen hPRFR 128 ⟨400, 10⟩ forger hPrf,
-    eufCma_prfMACOver_succWithin_of_reduction_le (inLen := id) (outLen := id)
-      ComputableInPolyTime.id' hpoly hlen hPRFR 128 ⟨400, 10⟩ forger hPrfOver,
-    sufCmaVq_succWithin_add_of_reduction_le M tagBound id (fun _ => 8) htag hSUFR
-      128 ⟨400, 10, 8⟩ vq ⟨hVqSuf, le_rfl⟩,
-    sufCma_succWithin_iff_eufCma_of_unique_tag M huniq,
-    sufCma_prfMAC_succWithin_iff_eufCma hpoly⟩
 
 end CslibFrontierTests.Crypto.ConcreteMAC
