@@ -1261,6 +1261,7 @@ public import CslibFrontier.MachineLearning.UniformLearning.LowDegree
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.ConfigurationReader
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.StoredBind
 public import CslibFrontier.Logics.Propositional.ClauseSet.Sparsification
+public import CslibFrontier.Computability.Communication.Asymmetric
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Run
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceEntryCorrect
 public import CslibFrontier.Computability.QueryComplexity.Quantum.ValueQuery
