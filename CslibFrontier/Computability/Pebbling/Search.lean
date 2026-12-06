@@ -19,8 +19,10 @@ import Mathlib.Data.Finset.SDiff
 For a directed graph `G` with distinguished target vertex `t`, the *pebbling search problem*
 `PebblingSearch G t` takes a Boolean labeling `z : V → Bool` and asks for a vertex witnessing a
 falsified pebbling axiom: either the sink clause (`v = t ∧ z t = true`), or a propagation/source
-clause (`z v = false ∧ ∀ u, G.Adj u v → z u = true`) [RazMcKenzie1999],
-[GoosPitassiWatson2018], [Nordstrom2015Survey].
+clause (`z v = false ∧ ∀ u, G.Adj u v → z u = true`). Falsified-clause pebbling / `DART` search
+relations serve as the query problem in deterministic query-to-communication lifting
+[RazMcKenzie1999] (Combinatorica 19(3):403–435; exact theorem/page locators unverified against the
+journal PDF) and [GoosPitassiWatson2018] (Theorem 3, Eq. (1)).
 
 When `G.Adj` is well-founded (in particular on every finite DAG such as `pyramid h`),
 `PebblingSearch G t` is total (`exists_pebblingSearch_of_wellFounded`). Conversely, every
@@ -29,7 +31,8 @@ black-pebbling run of `t` with at most `T.depth + 1` pebbles
 (`blackPebblable_of_solves_pebblingSearch`): at each queried vertex `w`, run the `false`-branch
 pebbling (stopping early if it reaches `S₀ ∪ {t}`), otherwise keep the newly placed pebble on `w`,
 erase temporary pebbles outside `S₁ ∪ {w}`, and run the `true`-branch pebbling. Combining this with
-Cook's pyramid pebbling bound (`blackPebblingPrice_pyramid_top`, [Cook1974]) yields
+Cook's pyramid pebbling bound (`blackPebblingPrice_pyramid_top`, [Cook1974], JCSS 9(3):308–316,
+locator unverified; [Nordstrom2015Survey], Definition 4.5 and Theorem 4.8) yields
 `h + 1 ≤ T.depth` for every decision tree solving `PebblingSearch (pyramid h) (PyramidVertex.top h)`
 when `h ≠ 0`.
 
@@ -40,7 +43,6 @@ when `h ≠ 0`.
 ## Main results
 
 * `Cslib.Pebbling.exists_pebblingSearch_of_wellFounded`: totality on well-founded digraphs.
-* `Cslib.Pebbling.wellFounded_pyramid`: `pyramid h` has well-founded predecessor relation.
 * `Cslib.Pebbling.blackPebblable_of_solves_pebblingSearch`: a decision tree of depth `d` solving
   `PebblingSearch G t` yields a black pebbling of `t` using at most `d + 1` pebbles.
 * `Cslib.Pebbling.blackPebblingPrice_le_of_solves_pebblingSearch`:
@@ -50,11 +52,13 @@ when `h ≠ 0`.
 
 ## References
 
-* [S. A. Cook, *An observation on time-storage trade off*][Cook1974]
-* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999]
+* [S. A. Cook, *An observation on time-storage trade off*][Cook1974] (locator unverified)
+* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999] (locator
+  unverified)
 * [M. Göös, T. Pitassi, and T. Watson, *Deterministic Communication vs. Partition
-  Number*][GoosPitassiWatson2018]
-* [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey]
+  Number*][GoosPitassiWatson2018], Theorem 3 and Eq. (1)
+* [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey], Definition 4.5 and
+  Theorem 4.8
 -/
 
 public section
@@ -91,15 +95,6 @@ theorem exists_pebblingSearch_of_wellFounded {V : Type*} {G : Digraph V}
   | false =>
     obtain ⟨w, hw, hall⟩ := exists_false_minimal_of_wellFounded hwf ht
     exact ⟨w, Or.inr ⟨hw, hall⟩⟩
-
-/-- The predecessor relation of `pyramid h` is well-founded (levels strictly increase). -/
-theorem wellFounded_pyramid (h : ℕ) : WellFounded (pyramid h).Adj :=
-  Subrelation.wf
-    (fun {u v} huv => by
-      rw [pyramid_adj] at huv
-      change u.level < v.level
-      omega)
-    (InvImage.wf PyramidVertex.level wellFounded_lt)
 
 /-! ## Decision tree to black pebbling simulation -/
 

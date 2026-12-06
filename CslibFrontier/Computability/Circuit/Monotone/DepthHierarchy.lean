@@ -10,11 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.DepthClasses
 public import CslibFrontier.Computability.Circuit.Monotone.PebblingLifting
-import CslibFrontier.Computability.Circuit.Boolean.PPoly
-import CslibFrontier.Computability.Circuit.Depth
-import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -23,8 +21,17 @@ import Mathlib.Tactic.Ring
 This module defines the non-uniform monotone polylogarithmic-depth hierarchy
 `MonotoneNC i := Boolean.PolylogDepth Monotone.interpretation i` (`mNCⁱ`), its union
 `MonotoneNCAll := ⋃ i, MonotoneNC i` (`mNC`), and non-uniform polynomial-size monotone circuits
-`MonotonePPoly` (`mP/poly`), and proves unconditional strict separations following
-[RazMcKenzie1999], [GoosPitassiWatson2018], and [ChattopadhyayFilmusKorothMeirPitassi2021]:
+`MonotonePPoly` (`mP/poly`), and proves unconditional strict separations.
+
+**Attribution and scope.** [RazMcKenzie1999] (Combinatorica 19(3):403–435; exact theorem/page
+locators unverified against the journal PDF) separates the monotone `NC` hierarchy (`i ≥ 1`) and
+`mNC ⊊ mP` via `DART`/`Gen` with an index-style gadget, and [GoosPitassiWatson2018] (Theorem 3)
+proves index-gadget deterministic lifting. This formalization instead uses the low-discrepancy
+inner-product-mod-2 lifting route of
+`CslibFrontier/Computability/Circuit/Monotone/PebblingLifting.lean` (following
+[ChattopadhyayFilmusKorothMeirPitassi2021], arXiv:1904.13056v4, Lemma 3.9 and Section 4.1; main
+theorem locator unverified) on `PebblingSearch (pyramid h)` to separate the non-uniform classes
+`MonotoneNC i` for every `i : ℕ` (including `i = 0`):
 
 1. **Strict monotone NC hierarchy (`MonotoneNC_ssubset_succ`)**: for every `i : ℕ` (including
    `i = 0`, separating constant monotone depth from `mNC¹`, and `i = 1`, separating `mNC¹` from
@@ -39,10 +46,9 @@ This module defines the non-uniform monotone polylogarithmic-depth hierarchy
    language `monotonePolyLang` places `pyramidPebbleFn (r + 1) (2048 * ⌈log₂ |V(Π_{r+1})|⌉)` at
    input lengths `polyInputLen r` (and constant `false` elsewhere). Every slice has a strictly
    linear-size monotone circuit (`≤ 3 * n + 1` gates), yet infinitely many slices satisfy
-   `n ≤ C.depth ^ 12291` (i.e., `n ^ (1 / 12291) ≤ C.depth`) for every monotone circuit `C` of
-   arbitrary size (`poly_depth_lower_monotonePolyLang`, `rpow_depth_lower_monotonePolyLang`), and
-   exponential monotone formula leaf size `2 ^ (2 ^ t - 1) < F.leafSize`
-   (`exp_formulaSize_lower_monotonePolyLang`).
+   `n ≤ C.depth ^ 12291` for every monotone circuit `C` of arbitrary size
+   (`poly_depth_lower_monotonePolyLang`), and exponential monotone formula leaf size
+   `2 ^ (2 ^ t - 1) < F.leafSize` (`exp_formulaSize_lower_monotonePolyLang`).
    Consequently `monotonePolyLang ∈ MonotonePPoly` and `monotonePolyLang ∉ MonotoneNCAll`.
 
 All classes here are **non-uniform** (matching `Cslib.Circuits.Boolean.NC` and
@@ -65,8 +71,6 @@ binary AND, binary OR).
 
 ## Main results
 
-* `Cslib.Circuits.Monotone.mem_MonotoneNC`, `Cslib.Circuits.Monotone.mem_MonotoneNCAll`,
-  `Cslib.Circuits.Monotone.mem_MonotonePPoly`: membership characterizations.
 * `Cslib.Circuits.Monotone.MonotoneNC_mono`, `Cslib.Circuits.Monotone.MonotoneNC_subset_NC`,
   `Cslib.Circuits.Monotone.MonotoneNC_subset_MonotoneNCAll`,
   `Cslib.Circuits.Monotone.MonotoneNCAll_subset_MonotonePPoly`,
@@ -82,7 +86,6 @@ binary AND, binary OR).
   `Cslib.Circuits.Monotone.monotonePolyLang_mem_MonotonePPoly`,
   `Cslib.Circuits.Monotone.polyInputLen_two_pow_sub_one_le`,
   `Cslib.Circuits.Monotone.poly_depth_lower_monotonePolyLang`,
-  `Cslib.Circuits.Monotone.rpow_depth_lower_monotonePolyLang`,
   `Cslib.Circuits.Monotone.exp_formulaSize_lower_monotonePolyLang`,
   `Cslib.Circuits.Monotone.monotonePolyLang_notMem_MonotoneNCAll`,
   `Cslib.Circuits.Monotone.MonotoneNCAll_ssubset_MonotonePPoly`: **`mNC ⊊ mP/poly`** with linear
@@ -90,11 +93,13 @@ binary AND, binary OR).
 
 ## References
 
-* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999]
+* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999] (locator
+  unverified)
 * [M. Göös, T. Pitassi, and T. Watson, *Deterministic Communication vs. Partition
-  Number*][GoosPitassiWatson2018]
+  Number*][GoosPitassiWatson2018], Theorem 3
 * [A. Chattopadhyay, Y. Filmus, S. Koroth, O. Meir, and T. Pitassi, *Query-to-Communication Lifting
-  Using Low-Discrepancy Gadgets*][ChattopadhyayFilmusKorothMeirPitassi2021]
+  Using Low-Discrepancy Gadgets*][ChattopadhyayFilmusKorothMeirPitassi2021], arXiv:1904.13056v4,
+  Lemma 3.9 and Section 4.1 (main theorem locator unverified)
 -/
 
 public section
@@ -110,19 +115,9 @@ monotone circuits of polynomially bounded size and depth at most `c * (⌊log₂
 @[expose] def MonotoneNC (i : ℕ) : Set (Language Bool) :=
   PolylogDepth interpretation i
 
-/-- Membership characterization for `MonotoneNC`. -/
-theorem mem_MonotoneNC {i : ℕ} {L : Language Bool} :
-    L ∈ MonotoneNC i ↔ L ∈ PolylogDepth interpretation i :=
-  Iff.rfl
-
 /-- **Non-uniform `mNC`**: the union `⋃ i, mNCⁱ` of all monotone polylogarithmic-depth classes. -/
 @[expose] def MonotoneNCAll : Set (Language Bool) :=
   ⋃ i : ℕ, MonotoneNC i
-
-/-- Membership characterization for `MonotoneNCAll`. -/
-theorem mem_MonotoneNCAll {L : Language Bool} :
-    L ∈ MonotoneNCAll ↔ ∃ i : ℕ, L ∈ MonotoneNC i :=
-  Set.mem_iUnion
 
 /-- **Non-uniform `mP/poly`**: languages over `Bool` decided at each input length `n` by
 fan-in-two monotone circuits of polynomially bounded size. -/
@@ -130,13 +125,6 @@ fan-in-two monotone circuits of polynomially bounded size. -/
   {L | ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
     ∀ n, ∃ C : Circuit signature n 1,
       C.Computes interpretation (single (L.slice n)) ∧ C.size ≤ s n}
-
-/-- Membership characterization for `MonotonePPoly`. -/
-theorem mem_MonotonePPoly {L : Language Bool} :
-    L ∈ MonotonePPoly ↔ ∃ s : ℕ → ℕ, PolynomiallyBounded s ∧
-      ∀ n, ∃ C : Circuit signature n 1,
-        C.Computes interpretation (single (L.slice n)) ∧ C.size ≤ s n :=
-  Iff.rfl
 
 /-- `MonotoneNC` is monotone in the depth exponent. -/
 theorem MonotoneNC_mono {i j : ℕ} (hij : i ≤ j) : MonotoneNC i ⊆ MonotoneNC j :=
@@ -170,49 +158,6 @@ theorem MonotonePPoly_subset_PPoly : MonotonePPoly ⊆ PPoly := by
 
 /-! ## Elementary arithmetic and constant-circuit helpers -/
 
-private theorem sq_le_two_pow_of_four_le : ∀ {u : ℕ}, 4 ≤ u → u ^ 2 ≤ 2 ^ u := by
-  intro u hu
-  obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le' hu
-  clear hu
-  induction d with
-  | zero => decide
-  | succ d ih =>
-    have hstep : (d + 1 + 4) ^ 2 ≤ 2 * (d + 4) ^ 2 := by
-      have hgap : (d + 1 + 4) ^ 2 + (d ^ 2 + 6 * d + 7) = 2 * (d + 4) ^ 2 := by ring
-      omega
-    calc (d + 1 + 4) ^ 2 ≤ 2 * (d + 4) ^ 2 := hstep
-      _ ≤ 2 * 2 ^ (d + 4) := Nat.mul_le_mul_left 2 ih
-      _ = 2 ^ (d + 1 + 4) := by ring
-
-private theorem exists_mul_pow_lt_two_pow (K i : ℕ) :
-    ∃ t : ℕ, 4 ≤ t ∧ K * (t + 1) ^ i < 2 ^ t := by
-  rcases eq_or_ne K 0 with rfl | hK
-  · exact ⟨4, le_rfl, by simp⟩
-  · let u := K + i + 4
-    have hu_eq : u = K + i + 4 := rfl
-    have hu4 : 4 ≤ u := by omega
-    refine ⟨2 ^ u, ?_, ?_⟩
-    · exact le_trans (by decide : 4 ≤ 2 ^ 4) (Nat.pow_le_pow_right (by omega) hu4)
-    · have ht1 : 2 ^ u + 1 ≤ 2 ^ (u + 1) := by
-        rw [pow_succ 2 u, mul_two]
-        exact Nat.add_le_add_left Nat.one_le_two_pow _
-      have hKlt : K < 2 ^ K := Nat.lt_two_pow_self
-      have hpow : (2 ^ u + 1) ^ i ≤ 2 ^ (i * (u + 1)) := by
-        calc (2 ^ u + 1) ^ i ≤ (2 ^ (u + 1)) ^ i := Nat.pow_le_pow_left ht1 i
-          _ = 2 ^ (i * (u + 1)) := by rw [← pow_mul, mul_comm]
-      have hexp : K + i * (u + 1) ≤ 2 ^ u := by
-        have hsq : u ^ 2 ≤ 2 ^ u := sq_le_two_pow_of_four_le hu4
-        have hlin : K + i * (u + 1) ≤ u ^ 2 := by
-          rw [hu_eq]
-          nlinarith
-        exact hlin.trans hsq
-      calc K * (2 ^ u + 1) ^ i
-          < 2 ^ K * (2 ^ u + 1) ^ i :=
-            Nat.mul_lt_mul_of_pos_right hKlt (Nat.pow_pos (by omega))
-        _ ≤ 2 ^ K * 2 ^ (i * (u + 1)) := Nat.mul_le_mul_left _ hpow
-        _ = 2 ^ (K + i * (u + 1)) := (pow_add 2 _ _).symm
-        _ ≤ 2 ^ (2 ^ u) := Nat.pow_le_pow_right (by omega) hexp
-
 private theorem pyramidVertexCount_mono {h₁ h₂ : ℕ} (h : h₁ ≤ h₂) :
     pyramidVertexCount h₁ ≤ pyramidVertexCount h₂ :=
   Nat.div_le_div_right (Nat.mul_le_mul (by omega) (by omega))
@@ -241,10 +186,6 @@ private theorem pow_le_two_pow_mul_clog (e n : ℕ) :
         Nat.pow_le_pow_left (Nat.le_pow_clog one_lt_two n) e
     _ = 2 ^ (e * Nat.clog 2 n) := by rw [← pow_mul, mul_comm]
 
-private theorem pow_2048_le_two_pow_mul_clog (n : ℕ) :
-    n ^ 2048 ≤ 2 ^ (2048 * Nat.clog 2 n) :=
-  pow_le_two_pow_mul_clog 2048 n
-
 private theorem cast_fn_eq {L : ℕ → ℕ} (F : ∀ r, BooleanFunction (L r))
     {r₁ r₂ : ℕ} (hr : r₁ = r₂) (hL : L r₁ = L r₂) (x : BitString (L r₂)) :
     F r₁ (x ∘ Fin.cast hL) = F r₂ x := by
@@ -267,11 +208,6 @@ private theorem exists_constFalse_monotoneCircuit (n : ℕ) :
     rw [show (0 : Fin 1) = Fin.last 0 from rfl, Program.depths_gate_last, Line.depth_le_add_one_iff]
     intro a
     exact a.elim0
-
-private theorem polynomiallyBounded_three_mul_add_one :
-    PolynomiallyBounded (fun n => 3 * n + 1) := by
-  rw [polynomiallyBounded_iff_le]
-  exact ⟨4, 1, fun n => by rw [pow_one]; omega⟩
 
 /-! ## Strict separation of the monotone NC hierarchy (`mNCⁱ ⊊ mNCⁱ⁺¹`) -/
 
@@ -347,7 +283,7 @@ theorem monotone_slice_monotoneHierarchyLang (i n : ℕ) :
 `≤ 3 * n + 1` and depth `≤ 3 * (⌊log₂ n⌋ + 1) ^ (i + 1)`). -/
 theorem monotoneHierarchyLang_mem_succ (i : ℕ) :
     monotoneHierarchyLang i ∈ MonotoneNC (i + 1) := by
-  refine ⟨3, fun n => 3 * n + 1, polynomiallyBounded_three_mul_add_one, fun n => ?_⟩
+  refine ⟨3, fun n => 3 * n + 1, by fun_prop, fun n => ?_⟩
   by_cases h : ∃ r : ℕ, hierInputLen i r = n
   · obtain ⟨r, rfl⟩ := h
     rw [slice_monotoneHierarchyLang_at]
@@ -425,8 +361,8 @@ theorem not_exists_monotoneCircuit_depth_le_monotoneHierarchyLang (i c : ℕ) :
         C.depth ≤ c * (Nat.log 2 n + 1) ^ i := by
   intro hall
   let K := max (4096 * (i + 1)) (768 * c * 8 ^ i + 1)
-  obtain ⟨t, ht4, htK⟩ := exists_mul_pow_lt_two_pow K 1
-  rw [pow_one] at htK
+  have hpoly : PolynomiallyBounded fun t => K * (t + 1) := by fun_prop
+  obtain ⟨t, htK⟩ := hpoly.eventually_lt_two_pow.exists
   have h2t_pos : 1 ≤ 2 ^ t := Nat.one_le_two_pow
   let r := 2 ^ t - 1
   have hr1 : r + 1 = 2 ^ t := Nat.sub_add_cancel h2t_pos
@@ -446,7 +382,7 @@ theorem not_exists_monotoneCircuit_depth_le_monotoneHierarchyLang (i c : ℕ) :
   rw [slice_monotoneHierarchyLang_at] at hCc
   have hH_pos : 1 ≤ hierHeight i r := Nat.one_le_pow _ _ (by omega)
   have hb_lift : pyramidVertexCount (hierHeight i r) ^ 2048 ≤ 2 ^ hierBits i r :=
-    (pow_2048_le_two_pow_mul_clog _).trans
+    (pow_le_two_pow_mul_clog 2048 _).trans
       (Nat.pow_le_pow_right (by decide) (by simp only [hierBits]; omega))
   have hlb := le_mul_depth_of_computes_pyramidPebbleFn hH_pos hb_lift C hCc
   have hub : C.depth ≤ c * 8 ^ i * 2 ^ (t * i) := by
@@ -475,7 +411,9 @@ theorem monotoneHierarchyLang_notMem (i : ℕ) :
   exact not_exists_monotoneCircuit_depth_le_monotoneHierarchyLang i c
     fun n => let ⟨C, hCc, hCd, _⟩ := hC n; ⟨C, hCc, hCd⟩
 
-/-- **Raz–McKenzie monotone NC hierarchy separation**: for every `i : ℕ`,
+/-- **Raz–McKenzie monotone NC hierarchy separation** [RazMcKenzie1999] (Combinatorica
+19(3):403–435, locator unverified; proved here for non-uniform `MonotoneNC i` for all `i : ℕ`,
+including `i = 0`, via low-discrepancy lifting on `pyramidPebbleFn`):
 `MonotoneNC i ⊂ MonotoneNC (i + 1)` (`mNCⁱ ⊊ mNCⁱ⁺¹`). -/
 theorem MonotoneNC_ssubset_succ (i : ℕ) : MonotoneNC i ⊂ MonotoneNC (i + 1) :=
   Set.ssubset_iff_subset_ne.2 ⟨MonotoneNC_mono (Nat.le_succ i), fun heq =>
@@ -557,7 +495,7 @@ theorem monotonePolyLang_linear_size (n : ℕ) :
 
 /-- `monotonePolyLang ∈ MonotonePPoly`. -/
 theorem monotonePolyLang_mem_MonotonePPoly : monotonePolyLang ∈ MonotonePPoly :=
-  ⟨fun n => 3 * n + 1, polynomiallyBounded_three_mul_add_one, monotonePolyLang_linear_size⟩
+  ⟨fun n => 3 * n + 1, by fun_prop, monotonePolyLang_linear_size⟩
 
 /-- Upper bound on the active input lengths `polyInputLen (2 ^ t - 1)`, relating the pyramid
 height `2 ^ t` to `n` (`2 ^ t = Ω(n ^ (1 / 12291))`) for callers of
@@ -604,7 +542,7 @@ private theorem two_mul_two_pow_le_depth_monotonePolyLang (t : ℕ)
   have hr1 : r + 1 = 2 ^ t := Nat.sub_add_cancel Nat.one_le_two_pow
   rw [slice_monotonePolyLang_at] at hC
   have hlb := le_mul_depth_of_computes_pyramidPebbleFn (by omega : 1 ≤ r + 1)
-    (pow_2048_le_two_pow_mul_clog (pyramidVertexCount (r + 1))) C hC
+    (pow_le_two_pow_mul_clog 2048 (pyramidVertexCount (r + 1))) C hC
   have hmul : (r + 1 + 1) * 4096 ≤ 768 * C.depth :=
     (Nat.mul_le_mul_left _ (polyBits_ge_4096 r)).trans hlb
   omega
@@ -612,7 +550,7 @@ private theorem two_mul_two_pow_le_depth_monotonePolyLang (t : ℕ)
 /-- **Polynomial monotone circuit-depth lower bound on infinitely many slices**: for every `t`,
 at input length `n = polyInputLen (2 ^ t - 1)` (which grows strictly with `t`), every monotone
 circuit `C` of arbitrary size computing `monotonePolyLang.slice n` satisfies
-`n ≤ C.depth ^ 12291` (and `(n : ℝ) ^ (1 / 12291 : ℝ) ≤ C.depth`). -/
+`n ≤ C.depth ^ 12291`. -/
 theorem poly_depth_lower_monotonePolyLang (t : ℕ)
     (C : Circuit signature (polyInputLen (2 ^ t - 1)) 1)
     (hC : C.Computes interpretation (single (monotonePolyLang.slice (polyInputLen (2 ^ t - 1))))) :
@@ -624,22 +562,6 @@ theorem poly_depth_lower_monotonePolyLang (t : ℕ)
     _ = (2 ^ (t + 1)) ^ 12291 := by rw [mul_comm, pow_mul]
     _ = (2 * 2 ^ t) ^ 12291 := by rw [pow_succ' 2 t]
     _ ≤ C.depth ^ 12291 := pow_le_pow_left₀ (Nat.zero_le _) hdepth_ge 12291
-
-/-- Real-exponent form of `poly_depth_lower_monotonePolyLang`:
-`(n : ℝ) ^ (1 / 12291 : ℝ) ≤ C.depth`. -/
-theorem rpow_depth_lower_monotonePolyLang (t : ℕ)
-    (C : Circuit signature (polyInputLen (2 ^ t - 1)) 1)
-    (hC : C.Computes interpretation (single (monotonePolyLang.slice (polyInputLen (2 ^ t - 1))))) :
-    ((polyInputLen (2 ^ t - 1) : ℕ) : ℝ) ^ ((1 : ℝ) / 12291) ≤ (C.depth : ℝ) := by
-  have hnat : ((polyInputLen (2 ^ t - 1) : ℕ) : ℝ) ≤ (C.depth : ℝ) ^ (12291 : ℕ) := by
-    exact_mod_cast poly_depth_lower_monotonePolyLang t C hC
-  have h1 : (((polyInputLen (2 ^ t - 1) : ℕ) : ℝ)) ^ ((1 : ℝ) / 12291) ≤
-      ((C.depth : ℝ) ^ (12291 : ℕ)) ^ ((1 : ℝ) / 12291) :=
-    Real.rpow_le_rpow (Nat.cast_nonneg _) hnat (by norm_num)
-  have h2 : ((C.depth : ℝ) ^ (12291 : ℕ)) ^ ((1 : ℝ) / 12291) = (C.depth : ℝ) := by
-    rw [← Real.rpow_natCast (C.depth : ℝ) 12291, ← Real.rpow_mul (Nat.cast_nonneg _)]
-    norm_num
-  exact h1.trans_eq h2
 
 /-- **Exponential monotone formula leaf-size lower bound on infinitely many slices**: at
 `n = polyInputLen (2 ^ t - 1)`, every monotone formula `F` computing `monotonePolyLang.slice n`
@@ -653,7 +575,7 @@ theorem exp_formulaSize_lower_monotonePolyLang (t : ℕ)
   have hr1 : r + 1 = 2 ^ t := Nat.sub_add_cancel Nat.one_le_two_pow
   rw [slice_monotonePolyLang_at] at hF
   have h := two_pow_lt_leafSize_pyramidPebbleFn (by omega : 1 ≤ r + 1)
-    (pow_2048_le_two_pow_mul_clog (pyramidVertexCount (r + 1))) hF
+    (pow_le_two_pow_mul_clog 2048 (pyramidVertexCount (r + 1))) hF
   have hq : 2 ^ t ≤ (r + 1 + 1) * polyBits r / 3072 := by
     have : (r + 1 + 1) * 4096 ≤ (r + 1 + 1) * polyBits r :=
       Nat.mul_le_mul_left _ (polyBits_ge_4096 r)
@@ -662,10 +584,11 @@ theorem exp_formulaSize_lower_monotonePolyLang (t : ℕ)
   exact (Nat.pow_le_pow_right (by omega) (by omega)).trans_lt h'
 
 /-- `monotonePolyLang ∉ MonotoneNC i` for every `i : ℕ`. -/
-theorem monotonePolyLang_notMem_MonotoneNC (i : ℕ) :
+private theorem monotonePolyLang_notMem_MonotoneNC (i : ℕ) :
     monotonePolyLang ∉ MonotoneNC i := by
   rintro ⟨c, _, _, hall⟩
-  obtain ⟨t, _, ht⟩ := exists_mul_pow_lt_two_pow (c * 12292 ^ i) i
+  have hpoly : PolynomiallyBounded fun t => c * 12292 ^ i * (t + 1) ^ i := by fun_prop
+  obtain ⟨t, ht⟩ := hpoly.eventually_lt_two_pow.exists
   obtain ⟨C, hCc, hCd, _⟩ := hall (polyInputLen (2 ^ t - 1))
   have hN_lt := polyInputLen_two_pow_sub_one_le t
   have hlog_le : Nat.log 2 (polyInputLen (2 ^ t - 1)) + 1 ≤ 12292 * (t + 1) := by
@@ -685,10 +608,10 @@ theorem monotonePolyLang_notMem_MonotoneNCAll : monotonePolyLang ∉ MonotoneNCA
   simp only [MonotoneNCAll, Set.mem_iUnion, not_exists]
   exact monotonePolyLang_notMem_MonotoneNC
 
-/-- **Unconditional separation `mNC ⊊ mP/poly`** (Raz–McKenzie 1999): non-uniform monotone `NC` is
-strictly contained in non-uniform monotone `P/poly` (witnessed by `monotonePolyLang`, whose slices
-have strictly linear `≤ 3 * n + 1` monotone circuits yet require polynomial monotone depth and
-exponential monotone formula leaf size). -/
+/-- **Unconditional separation `mNC ⊊ mP/poly`** [RazMcKenzie1999] (Combinatorica 19(3):403–435,
+locator unverified): non-uniform monotone `NC` is strictly contained in non-uniform monotone
+`P/poly` (witnessed by `monotonePolyLang`, whose slices have strictly linear `≤ 3 * n + 1` monotone
+circuits yet require polynomial monotone depth and exponential monotone formula leaf size). -/
 theorem MonotoneNCAll_ssubset_MonotonePPoly : MonotoneNCAll ⊂ MonotonePPoly :=
   Set.ssubset_iff_subset_ne.2 ⟨MonotoneNCAll_subset_MonotonePPoly, fun heq =>
     monotonePolyLang_notMem_MonotoneNCAll (heq ▸ monotonePolyLang_mem_MonotonePPoly)⟩

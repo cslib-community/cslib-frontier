@@ -8,22 +8,22 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
-public import CslibFrontier.Computability.Circuit.Unfolding
 public import CslibFrontier.Computability.Pebbling.Search
 public import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Computability.Circuit.Balanced
 import CslibFrontier.Computability.Circuit.Monotone.Spira
-import CslibFrontier.Computability.Circuit.Depth
-import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Circuit.Pi
+import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Communication.Discrepancy
 import CslibFrontier.Computability.Communication.Lifting.BitStringLifting
 import CslibFrontier.Computability.Communication.Operations
+import CslibFrontier.Foundations.Data.Nat.Div
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Fintype.Prod
-import Mathlib.Data.Fintype.Sigma
-import Mathlib.Data.Fintype.Sum
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -32,46 +32,49 @@ import Mathlib.Tactic.Ring
 # Lifted monotone pyramid generation: linear circuits vs. polynomial depth
 
 This module defines the monotone pyramid generation function `pyramidPebbleFn h b` on
-`pyramidInputSize h b = pyramidVertexCount h * 8 ^ b + 2 ^ b` Boolean inputs (the Raz–McKenzie
-`Gen` / Göös–Pitassi–Watson lifted-pebbling function on the height-`h` pyramid `pyramid h` with
-alphabet `BitString b` of size `2 ^ b`) [RazMcKenzie1999], [GoosPitassiWatson2018],
-[ChattopadhyayFilmusKorothMeirPitassi2021], and proves matching upper and lower bounds:
+`pyramidInputSize h b = pyramidVertexCount h * 8 ^ b + 2 ^ b` Boolean inputs (a lifted pebbling
+generation function on the height-`h` pyramid `pyramid h` with alphabet `BitString b` of size
+`2 ^ b`) and proves matching upper and lower bounds.
+
+**Proof route and attribution.** [RazMcKenzie1999] (Combinatorica 19(3):403–435; exact theorem/page
+locators unverified against the journal PDF) separates the monotone `NC` hierarchy (`i ≥ 1`) via
+`DART`/`Gen` games with an index-style gadget, and [GoosPitassiWatson2018] (Theorem 3) gives a
+clean index-gadget deterministic lifting theorem. This formalization instead lifts
+`PebblingSearch (pyramid h)` with the inner-product modulo two low-discrepancy gadget
+(`discrepancy_dotProduct_sq_mul_two_pow_le`) via `BitStringLifting`
+(`exists_decisionTree_bitString`, following the low-discrepancy lifting framework of
+[ChattopadhyayFilmusKorothMeirPitassi2021], arXiv:1904.13056v4, Lemma 3.9 and Section 4.1; exact
+main-theorem locator unverified), combined with the monotone Karchmer–Wigderson game
+[KarchmerWigderson1990] (`CslibFrontier/Computability/Circuit/Monotone/KarchmerWigderson.lean`),
+Cook's pyramid pebbling lower bound ([Cook1974], locator unverified; [Nordstrom2015Survey],
+Definition 4.5 and Theorem 4.8), and monotone Spira balancing
+(`Cslib.Circuits.Monotone.eformulaDepth_le_four_mul_clog`):
 
 1. **Monotonicity and explicit linear-size monotone circuit upper bound**
    (`monotone_pyramidPebbleFn`, `exists_monotoneCircuit_pyramidPebbleFn`): `pyramidPebbleFn h b`
-   is monotone and computed by an explicit monotone circuit over `Monotone.signature` with at most
-   `3 * pyramidInputSize h b` gates and depth at most `(2 * h + 1) * (b + 1)`.
-2. **Monotone Karchmer–Wigderson reduction to lifted pebbling search**
-   (`solves_pebblingSearch_of_kwProtocol`): for any gadget `g : BitString b → BitString b → Bool`,
-   every monotone KW protocol solving `ExceedsAt` for `pyramidPebbleFn h b` yields a deterministic
-   protocol of the same depth solving `PebblingSearch (pyramid h) (PyramidVertex.top h) ∘ g^n`.
-3. **Unconditional monotone formula- and circuit-depth lower bounds**
-   (`le_mul_eformulaDepth_pyramidPebbleFn`, `le_mul_depth_of_computes_pyramidPebbleFn`):
-   instantiating `g` with the inner product modulo two (`discrepancy_dotProduct_sq_mul_two_pow_le`)
-   and applying deterministic discrepancy lifting (`exists_decisionTree_bitString`) together with
-   `le_depth_of_solves_pebblingSearch_pyramid` proves `(h + 1) * b ≤ 768 * C.depth` for every
-   monotone circuit `C` of arbitrary size computing `pyramidPebbleFn h b` whenever `1 ≤ h` and
-   `pyramidVertexCount h ^ 2048 ≤ 2 ^ b`.
-4. **Exponential monotone formula leaf-size lower bound**
-   (`le_mul_clog_leafSize_pyramidPebbleFn`, `two_pow_lt_leafSize_pyramidPebbleFn`): combining the
-   formula-depth lower bound with monotone Spira balancing
-   (`Cslib.Circuits.Monotone.eformulaDepth_le_four_mul_clog`) gives
-   `(h + 1) * b ≤ 3072 * Nat.clog 2 F.leafSize` and
-   `2 ^ ((h + 1) * b / 3072 - 1) < F.leafSize` for every monotone formula `F` computing
-   `pyramidPebbleFn h b`.
+   is monotone and computed by an explicit monotone circuit composed from `Circuit.balanced`,
+   `Circuit.pi`, `Circuit.oneGate`, `Circuit.comp`, `Circuit.append`, and `Circuit.wiring` with at
+   most `3 * pyramidInputSize h b` gates and depth at most `(2 * h + 1) * (b + 1)`.
+2. **Unconditional monotone KW, formula-depth, and circuit-depth lower bounds**
+   (`le_mul_depth_of_solves_exceedsAt_pyramidPebbleFn`, `le_mul_eformulaDepth_pyramidPebbleFn`,
+   `le_mul_depth_of_computes_pyramidPebbleFn`): whenever `1 ≤ h` and
+   `pyramidVertexCount h ^ 2048 ≤ 2 ^ b`, every monotone circuit `C` of arbitrary size computing
+   `pyramidPebbleFn h b` satisfies `(h + 1) * b ≤ 768 * C.depth`.
+3. **Exponential monotone formula leaf-size lower bound**
+   (`two_pow_lt_leafSize_pyramidPebbleFn`): every monotone formula `F` computing
+   `pyramidPebbleFn h b` satisfies `2 ^ ((h + 1) * b / 3072 - 1) < F.leafSize`.
 
 ## Main definitions
 
 * `Cslib.Circuits.Monotone.pyramidVertexCount`: number of vertices `(h + 1) * (h + 2) / 2` in
   `pyramid h`.
-* `Cslib.Circuits.Monotone.pyramidVertexEquiv`: computable bijection between `PyramidVertex h` and
-  `Fin (pyramidVertexCount h)`.
+* `Cslib.Circuits.Monotone.pyramidVertexIndex`: closed-form top-down triangular vertex index.
 * `Cslib.Circuits.Monotone.PyramidInput`: input coordinates of the pyramid generation function.
 * `Cslib.Circuits.Monotone.pyramidInputSize`: `pyramidVertexCount h * 8 ^ b + 2 ^ b`.
+* `Cslib.Circuits.Monotone.pyramidInputEquiv`: computable bijection between `PyramidInput h b` and
+  `Fin (pyramidInputSize h b)`.
 * `Cslib.Circuits.Monotone.pyramidReachable`, `Cslib.Circuits.Monotone.pyramidEval`,
   `Cslib.Circuits.Monotone.pyramidPebbleFn`: the monotone pyramid generation Boolean function.
-* `Cslib.Circuits.Monotone.pyramidAliceInput`, `Cslib.Circuits.Monotone.pyramidBobInput`: the
-  planted yes- and no-instance embeddings for the monotone KW reduction.
 
 ## Main results
 
@@ -83,20 +86,23 @@ alphabet `BitString b` of size `2 ^ b`) [RazMcKenzie1999], [GoosPitassiWatson201
 * `Cslib.Circuits.Monotone.le_mul_eformulaDepth_pyramidPebbleFn`,
   `Cslib.Circuits.Monotone.le_mul_depth_of_computes_pyramidPebbleFn`: unconditional monotone
   formula- and circuit-depth lower bounds (valid for circuits of unbounded size).
-* `Cslib.Circuits.Monotone.le_mul_clog_leafSize_pyramidPebbleFn`,
-  `Cslib.Circuits.Monotone.two_pow_lt_leafSize_pyramidPebbleFn`: exponential monotone formula
+* `Cslib.Circuits.Monotone.two_pow_lt_leafSize_pyramidPebbleFn`: exponential monotone formula
   leaf-size lower bound for `pyramidPebbleFn h b`.
 
 ## References
 
-* [S. A. Cook, *An observation on time-storage trade off*][Cook1974]
+* [S. A. Cook, *An observation on time-storage trade off*][Cook1974] (locator unverified)
+* [J. Nordström, *New wine into old wineskins*][Nordstrom2015Survey], Definition 4.5 and
+  Theorem 4.8
 * [M. Karchmer and A. Wigderson, *Monotone circuits for connectivity require super-logarithmic
-  depth*][KarchmerWigderson1990]
-* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999]
+  depth*][KarchmerWigderson1990], SIAM J. Discrete Math. 3(2):255–265
+* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999] (locator
+  unverified)
 * [M. Göös, T. Pitassi, and T. Watson, *Deterministic Communication vs. Partition
-  Number*][GoosPitassiWatson2018]
+  Number*][GoosPitassiWatson2018], Theorem 3
 * [A. Chattopadhyay, Y. Filmus, S. Koroth, O. Meir, and T. Pitassi, *Query-to-Communication Lifting
-  Using Low-Discrepancy Gadgets*][ChattopadhyayFilmusKorothMeirPitassi2021]
+  Using Low-Discrepancy Gadgets*][ChattopadhyayFilmusKorothMeirPitassi2021], arXiv:1904.13056v4,
+  Lemma 3.9 and Section 4.1 (main theorem locator unverified)
 -/
 
 public section
@@ -181,7 +187,7 @@ private theorem pyramidVertexIndex_injective (h : ℕ) :
 
 /-- Explicit computable bijection between `PyramidVertex h` and `Fin (pyramidVertexCount h)`
 ordered top-down by `pyramidVertexIndex`. -/
-def pyramidVertexEquiv (h : ℕ) : PyramidVertex h ≃ Fin (pyramidVertexCount h) where
+private def pyramidVertexEquiv (h : ℕ) : PyramidVertex h ≃ Fin (pyramidVertexCount h) where
   toFun v := ⟨pyramidVertexIndex h v, pyramidVertexIndex_lt h v⟩
   invFun m :=
     let r := Nat.findGreatest (fun r => r * (r + 1) / 2 ≤ m.val) h
@@ -221,7 +227,7 @@ def pyramidVertexEquiv (h : ℕ) : PyramidVertex h ≃ Fin (pyramidVertexCount h
     omega
 
 /-- Underlying natural index of a pyramid vertex under `pyramidVertexEquiv`. -/
-@[simp] theorem val_pyramidVertexEquiv (h : ℕ) (v : PyramidVertex h) :
+private theorem val_pyramidVertexEquiv (h : ℕ) (v : PyramidVertex h) :
     (pyramidVertexEquiv h v).val = pyramidVertexIndex h v := by
   rw [pyramidVertexEquiv]
   rfl
@@ -235,7 +241,7 @@ inductive PyramidInput (h b : ℕ) : Type where
   deriving DecidableEq
 
 /-- The underlying vertex of `pyramid h` associated with an input coordinate. -/
-@[expose] def PyramidInput.vertex {h b : ℕ} : PyramidInput h b → PyramidVertex h
+private def PyramidInput.vertex {h b : ℕ} : PyramidInput h b → PyramidVertex h
   | .node v _ _ _ => v
   | .sink _ => PyramidVertex.top h
 
@@ -248,7 +254,7 @@ theorem pyramidInputSize_pos (h b : ℕ) : 0 < pyramidInputSize h b := by
   simp only [pyramidInputSize]
   omega
 
-instance instNeZeroPyramidInputSize (h b : ℕ) : NeZero (pyramidInputSize h b) :=
+private instance instNeZeroPyramidInputSize (h b : ℕ) : NeZero (pyramidInputSize h b) :=
   ⟨(pyramidInputSize_pos h b).ne'⟩
 
 private def pyramidInputSumEquiv (h b : ℕ) :
@@ -263,17 +269,13 @@ private def pyramidInputSumEquiv (h b : ℕ) :
   left_inv c := by cases c <;> rfl
   right_inv c := by rcases c with ⟨v, a₁, a₂, a⟩ | a <;> rfl
 
-private theorem two_pow_mul_two_pow_mul_two_pow (b : ℕ) :
-    2 ^ b * (2 ^ b * 2 ^ b) = 8 ^ b := by
-  rw [show (8 : ℕ) = 2 * (2 * 2) by norm_num, mul_pow, mul_pow]
-
 /-- Explicit computable bijection between `PyramidInput h b` and `Fin (pyramidInputSize h b)`. -/
 def pyramidInputEquiv (h b : ℕ) : PyramidInput h b ≃ Fin (pyramidInputSize h b) :=
   let eTriple : (BitString b × BitString b × BitString b) ≃ Fin (8 ^ b) :=
     ((Equiv.prodCongr (BitString.equivFin b)
       ((Equiv.prodCongr (BitString.equivFin b) (BitString.equivFin b)).trans
         finProdFinEquiv)).trans finProdFinEquiv).trans
-      (finCongr (two_pow_mul_two_pow_mul_two_pow b))
+      (finCongr (by rw [← mul_pow, ← mul_pow]; rfl))
   let eNode : (PyramidVertex h × BitString b × BitString b × BitString b) ≃
       Fin (pyramidVertexCount h * 8 ^ b) :=
     (Equiv.prodCongr (pyramidVertexEquiv h) eTriple).trans finProdFinEquiv
@@ -361,7 +363,7 @@ theorem monotone_pyramidPebbleFn (h b : ℕ) : Monotone (pyramidPebbleFn h b) :=
 /-! ## Planted yes/no instances and monotone KW reduction -/
 
 /-- Alice's planted yes-instance encoding a vertex labeling `x : PyramidVertex h → BitString b`. -/
-@[expose] def pyramidAliceInput (h b : ℕ) (x : PyramidVertex h → BitString b) :
+private def pyramidAliceInput (h b : ℕ) (x : PyramidVertex h → BitString b) :
     PyramidInput h b → Bool
   | .node v a₁ a₂ a =>
     match hv : v.level with
@@ -375,7 +377,7 @@ theorem monotone_pyramidPebbleFn (h b : ℕ) : Monotone (pyramidPebbleFn h b) :=
 /-- Bob's planted no-instance encoding `y : PyramidVertex h → BitString b` relative to a gadget
 `g : BitString b → BitString b → Bool`. A coordinate is `false` exactly when the induced local
 Boolean labeling falsifies the corresponding pebbling clause. -/
-@[expose] def pyramidBobInput (h b : ℕ) (g : BitString b → BitString b → Bool)
+private def pyramidBobInput (h b : ℕ) (g : BitString b → BitString b → Bool)
     (y : PyramidVertex h → BitString b) : PyramidInput h b → Bool
   | .node v a₁ a₂ a =>
     match hv : v.level with
@@ -398,7 +400,7 @@ private theorem pyramidReachable_aliceInput (h b : ℕ) (x : PyramidVertex h →
     simp only [pyramidAliceInput, and_self, decide_true]
 
 /-- Every Alice input evaluates to `true` under `pyramidEval h b`. -/
-theorem pyramidEval_aliceInput (h b : ℕ) (x : PyramidVertex h → BitString b) :
+private theorem pyramidEval_aliceInput (h b : ℕ) (x : PyramidVertex h → BitString b) :
     pyramidEval h b (pyramidAliceInput h b x) = true := by
   simp only [pyramidEval, decide_eq_true_eq]
   exact ⟨x (PyramidVertex.top h),
@@ -421,7 +423,7 @@ private theorem gadget_true_of_pyramidReachable_bobInput (h b : ℕ)
     exact hnode
 
 /-- Every Bob input evaluates to `false` under `pyramidEval h b`, regardless of the gadget `g`. -/
-theorem pyramidEval_bobInput (h b : ℕ) (g : BitString b → BitString b → Bool)
+private theorem pyramidEval_bobInput (h b : ℕ) (g : BitString b → BitString b → Bool)
     (y : PyramidVertex h → BitString b) :
     pyramidEval h b (pyramidBobInput h b g y) = false := by
   rw [Bool.eq_false_iff]
@@ -437,7 +439,7 @@ theorem pyramidEval_bobInput (h b : ℕ) (g : BitString b → BitString b → Bo
 /-- Any coordinate witnessing `ExceedsAt` between `pyramidAliceInput` and `pyramidBobInput` yields
 a valid answer to `PebblingSearch (pyramid h) (PyramidVertex.top h)` on the composed assignment
 `fun v => g (x v) (y v)`. -/
-theorem pebblingSearch_of_exceedsAt {h b : ℕ} {g : BitString b → BitString b → Bool}
+private theorem pebblingSearch_of_exceedsAt {h b : ℕ} {g : BitString b → BitString b → Bool}
     {x y : PyramidVertex h → BitString b} {c : PyramidInput h b}
     (ha : pyramidAliceInput h b x c = true) (hb : pyramidBobInput h b g y c = false) :
     PebblingSearch (pyramid h) (PyramidVertex.top h) (fun v => g (x v) (y v)) c.vertex := by
@@ -476,7 +478,7 @@ theorem pebblingSearch_of_exceedsAt {h b : ℕ} {g : BitString b → BitString b
 
 /-- A monotone KW protocol solving `ExceedsAt` for `pyramidPebbleFn h b` induces a deterministic
 protocol of identical depth solving `PebblingSearch (pyramid h) (PyramidVertex.top h) ∘ g^n`. -/
-theorem solves_pebblingSearch_of_kwProtocol {h b : ℕ}
+private theorem solves_pebblingSearch_of_kwProtocol {h b : ℕ}
     (g : BitString b → BitString b → Bool)
     {p : KWProtocol (Fin (pyramidInputSize h b))}
     (hp : p.Solves ExceedsAt {w | pyramidPebbleFn h b w = true}
@@ -598,7 +600,7 @@ theorem le_mul_depth_of_computes_pyramidPebbleFn {h b : ℕ}
 /-! ## Exponential monotone formula leaf-size lower bound -/
 
 /-- Logarithmic monotone formula leaf-size lower bound for `pyramidPebbleFn h b`. -/
-theorem le_mul_clog_leafSize_pyramidPebbleFn {h b : ℕ}
+private theorem le_mul_clog_leafSize_pyramidPebbleFn {h b : ℕ}
     (hh : 1 ≤ h) (hb : pyramidVertexCount h ^ 2048 ≤ 2 ^ b)
     {F : Formula signature (pyramidInputSize h b)}
     (hF : F.Computes interpretation (pyramidPebbleFn h b)) :
@@ -637,379 +639,185 @@ theorem two_pow_lt_leafSize_pyramidPebbleFn {h b : ℕ}
 
 /-! ## Explicit linear-size, low-depth monotone circuit upper bound -/
 
-private theorem exists_append_binary {N g : ℕ} (p : Program signature N g)
-    (op : Op) (w₁ w₂ : Wire N g) :
-    ∃ (p' : Program signature N (g + 1)) (emb : Wire N g → Wire N (g + 1))
-      (out : Wire N (g + 1)),
-      (∀ x w, p'.trace interpretation x (emb w) = p.trace interpretation x w) ∧
-      (∀ w, p'.wireDepths (emb w) = p.wireDepths w) ∧
-      (∀ x, p'.trace interpretation x out =
-        interpretation op (fun i =>
-          if i.val = 0 then p.trace interpretation x w₁ else p.trace interpretation x w₂)) ∧
-      p'.wireDepths out ≤ max (p.wireDepths w₁) (p.wireDepths w₂) + 1 := by
-  let line : Line signature N g := ⟨op, fun i => if i.val = 0 then w₁ else w₂⟩
-  refine ⟨p.gate line, Wire.castSucc, .gate (Fin.last g), ?_, ?_, ?_, ?_⟩
-  · intro x w
-    cases w with
-    | input i => rfl
-    | gate k => exact Program.eval_gate_castSucc p line interpretation x k
-  · intro w
-    exact Program.wireDepths_gate_castSucc p line w
-  · intro x
-    rw [Program.trace_gate_last]
-    congr 1 with i : 1
-    simp only [line]
-    split_ifs <;> rfl
-  · rw [Program.wireDepths_gateWire, Program.depths_gate_last, Line.depth_le_add_one_iff]
-    intro i
-    simp only [line]
-    split_ifs
-    · exact le_max_left _ _
-    · exact le_max_right _ _
+private def or2Circuit : Circuit signature (1 + 1) 1 :=
+  Circuit.oneGate (σ := signature) .or fun i =>
+    if i.val = 0 then Fin.castAdd 1 0 else Fin.natAdd 1 0
 
-private theorem exists_append_and {N g : ℕ} (p : Program signature N g) (w₁ w₂ : Wire N g) :
-    ∃ (p' : Program signature N (g + 1)) (emb : Wire N g → Wire N (g + 1))
-      (out : Wire N (g + 1)),
-      (∀ x w, p'.trace interpretation x (emb w) = p.trace interpretation x w) ∧
-      (∀ w, p'.wireDepths (emb w) = p.wireDepths w) ∧
-      (∀ x, p'.trace interpretation x out =
-        (p.trace interpretation x w₁ && p.trace interpretation x w₂)) ∧
-      p'.wireDepths out ≤ max (p.wireDepths w₁) (p.wireDepths w₂) + 1 := by
-  obtain ⟨p', emb, out, htr, hdp, hlast, hdl⟩ := exists_append_binary p .and w₁ w₂
-  refine ⟨p', emb, out, htr, hdp, fun x => ?_, hdl⟩
-  simpa only [interpretation_and, Fin.val_zero, ↓reduceIte, Fin.val_one, one_ne_zero] using hlast x
+private theorem eval_or2Circuit (u v : Fin 1 → Bool) :
+    or2Circuit.eval interpretation (Fin.append u v) 0 = (u 0 || v 0) := by
+  simp only [or2Circuit, Circuit.eval_oneGate, interpretation_or, Fin.val_zero, ↓reduceIte,
+    Fin.val_one, one_ne_zero, Fin.append_left, Fin.append_right]
 
-private theorem exists_append_or {N g : ℕ} (p : Program signature N g) (w₁ w₂ : Wire N g) :
-    ∃ (p' : Program signature N (g + 1)) (emb : Wire N g → Wire N (g + 1))
-      (out : Wire N (g + 1)),
-      (∀ x w, p'.trace interpretation x (emb w) = p.trace interpretation x w) ∧
-      (∀ w, p'.wireDepths (emb w) = p.wireDepths w) ∧
-      (∀ x, p'.trace interpretation x out =
-        (p.trace interpretation x w₁ || p.trace interpretation x w₂)) ∧
-      p'.wireDepths out ≤ max (p.wireDepths w₁) (p.wireDepths w₂) + 1 := by
-  obtain ⟨p', emb, out, htr, hdp, hlast, hdl⟩ := exists_append_binary p .or w₁ w₂
-  refine ⟨p', emb, out, htr, hdp, fun x => ?_, hdl⟩
-  simpa only [interpretation_or, Fin.val_zero, ↓reduceIte, Fin.val_one, one_ne_zero] using hlast x
+private def orBalanced (n : ℕ) (l : List (Circuit signature n 1)) : Circuit signature n 1 :=
+  Circuit.balanced or2Circuit (Circuit.oneGate (σ := signature) (.const false) Fin.elim0) l
 
-/-- Balanced binary OR tree over `2 ^ m` wires, adding at most `2 ^ m - 1` gates and depth `m`. -/
-private theorem exists_append_orTree {N : ℕ} :
-    ∀ (m g : ℕ) (p : Program signature N g) (ws : Fin (2 ^ m) → Wire N g) (d : ℕ),
-      (∀ i, p.wireDepths (ws i) ≤ d) →
-      ∃ (g' : ℕ) (p' : Program signature N g') (emb : Wire N g → Wire N g') (out : Wire N g'),
-        g' ≤ g + (2 ^ m - 1) ∧
-        (∀ x w, p'.trace interpretation x (emb w) = p.trace interpretation x w) ∧
-        (∀ w, p'.wireDepths (emb w) = p.wireDepths w) ∧
-        (∀ x, p'.trace interpretation x out =
-          decide (∃ i : Fin (2 ^ m), p.trace interpretation x (ws i) = true)) ∧
-        p'.wireDepths out ≤ d + m
-  | 0, g, p, ws, d, hd =>
-    ⟨g, p, id, ws 0, by omega, fun _ _ => rfl, fun _ => rfl,
-      (fun x => by
-        cases h0 : p.trace interpretation x (ws 0) with
-        | true =>
-          symm
-          exact decide_eq_true ⟨0, h0⟩
-        | false =>
-          symm
-          refine decide_eq_false fun ⟨i, hi⟩ => ?_
-          rw [Fin.eq_zero i, h0] at hi
-          cases hi),
-      hd 0⟩
-  | m + 1, g, p, ws, d, hd => by
-    have hpow : 2 ^ (m + 1) = 2 ^ m * 2 := pow_succ 2 m
-    let wsL : Fin (2 ^ m) → Wire N g := fun i => ws ⟨i.val, by omega⟩
-    let wsR : Fin (2 ^ m) → Wire N g := fun i => ws ⟨2 ^ m + i.val, by omega⟩
-    obtain ⟨g₁, p₁, emb₁, outL, hg₁, htr₁, hdp₁, hev₁, hdl₁⟩ :=
-      exists_append_orTree m g p wsL d fun i => hd _
-    obtain ⟨g₂, p₂, emb₂, outR, hg₂, htr₂, hdp₂, hev₂, hdl₂⟩ :=
-      exists_append_orTree m g₁ p₁ (fun i => emb₁ (wsR i)) d fun i => (hdp₁ _).trans_le (hd _)
-    obtain ⟨p₃, emb₃, out, htr₃, hdp₃, hev₃, hdl₃⟩ := exists_append_or p₂ (emb₂ outL) outR
-    refine ⟨g₂ + 1, p₃, emb₃ ∘ emb₂ ∘ emb₁, out, ?_, ?_, ?_, ?_, ?_⟩
-    · have hp : 1 ≤ 2 ^ m := Nat.one_le_two_pow
+private theorem eval_orBalanced {n : ℕ} (l : List (Circuit signature n 1)) (x : BitString n) :
+    (orBalanced n l).eval interpretation x 0 = l.any fun c => c.eval interpretation x 0 := by
+  rw [orBalanced, Circuit.eval_balanced]
+  exact List.balancedFold_induction
+    (op := fun u v => or2Circuit.eval interpretation (Fin.append u v))
+    (e := (Circuit.oneGate (σ := signature) (.const false) Fin.elim0).eval interpretation x)
+    (f := fun c => c.eval interpretation x)
+    (p := fun l (u : Fin 1 → Bool) => u 0 = l.any fun c => c.eval interpretation x 0)
+    rfl (fun c => by simp)
+    (fun _ _ _ _ _ _ hu hv => by rw [eval_or2Circuit, hu, hv, List.any_append]) l
+
+private theorem sum_map_size_le {n s : ℕ} :
+    ∀ {l : List (Circuit signature n 1)}, (∀ c ∈ l, c.size ≤ s) →
+      (l.map Circuit.size).sum ≤ l.length * s
+  | [], _ => Nat.zero_le _
+  | c :: cs, hs => by
+    simp only [List.map_cons, List.sum_cons, List.length_cons, Nat.succ_mul]
+    rw [add_comm (cs.length * s) s]
+    exact Nat.add_le_add (hs c (List.mem_cons_self ..))
+      (sum_map_size_le fun d hd => hs d (List.mem_cons_of_mem _ hd))
+
+private theorem size_orBalanced_le {n s : ℕ} {l : List (Circuit signature n 1)} (hl : l ≠ [])
+    (hs : ∀ c ∈ l, c.size ≤ s) :
+    (orBalanced n l).size ≤ l.length * (s + 1) := by
+  rw [orBalanced, Circuit.size_balanced or2Circuit _ hl, or2Circuit, Circuit.size_oneGate, mul_one]
+  have hsum := sum_map_size_le hs
+  have hsub : l.length - 1 ≤ l.length := Nat.sub_le _ _
+  rw [Nat.mul_add, mul_one]
+  omega
+
+private theorem depth_orBalanced_le {n D : ℕ} {l : List (Circuit signature n 1)} (hl : l ≠ [])
+    (hd : ∀ c ∈ l, c.depth ≤ D) :
+    (orBalanced n l).depth ≤ D + Nat.clog 2 l.length := by
+  simpa only [orBalanced, or2Circuit, Circuit.depth_oneGate, one_mul] using
+    Circuit.depth_balanced_le or2Circuit _ hd (fun h => absurd h hl)
+
+private def and2Circuit {n : ℕ} (a b : Fin n) : Circuit signature n 1 :=
+  Circuit.oneGate (σ := signature) .and fun i => if i.val = 0 then a else b
+
+private theorem eval_and2Circuit {n : ℕ} (a b : Fin n) (x : BitString n) :
+    (and2Circuit a b).eval interpretation x 0 = (x a && x b) := by
+  simp only [and2Circuit, Circuit.eval_oneGate, interpretation_and, Fin.val_zero, ↓reduceIte,
+    Fin.val_one, one_ne_zero]
+
+private def and3Circuit {n : ℕ} (a₁ a₂ a₃ : Fin n) : Circuit signature n 1 :=
+  (and2Circuit (n := 1 + 1) (Fin.castAdd 1 0) (Fin.natAdd 1 0)).comp
+    ((and2Circuit a₁ a₂).append (Circuit.wiring signature fun _ => a₃))
+
+private theorem eval_and3Circuit {n : ℕ} (a₁ a₂ a₃ : Fin n) (x : BitString n) :
+    (and3Circuit a₁ a₂ a₃).eval interpretation x 0 = ((x a₁ && x a₂) && x a₃) := by
+  simp only [and3Circuit, Circuit.eval_comp, eval_and2Circuit, Circuit.eval_append,
+    Fin.append_left, Fin.append_right, Circuit.eval_wiring, Function.comp_apply]
+
+private theorem depth_and3Circuit_le {n : ℕ} (a₁ a₂ a₃ : Fin n) :
+    (and3Circuit a₁ a₂ a₃).depth ≤ 2 := by
+  refine (Circuit.depth_comp_le _ _).trans ?_
+  have h1 : (and2Circuit (n := 1 + 1) (Fin.castAdd 1 0) (Fin.natAdd 1 0)).depth = 1 :=
+    Circuit.depth_oneGate _ _
+  have h2 : ((and2Circuit a₁ a₂).append (Circuit.wiring signature fun _ : Fin 1 => a₃)).depth ≤ 1 :=
+    (Circuit.depth_append_le _ _).trans
+      (max_le (Circuit.depth_oneGate _ _).le (by simp only [Circuit.depth_wiring, Nat.zero_le]))
+  omega
+
+private def levelIdx {w b : ℕ} (j : ℕ) (hj : j < w) (a : BitString b) : Fin (w * 2 ^ b) :=
+  ⟨j * 2 ^ b + (BitString.equivFin b a).val, by
+    have hlt := (BitString.equivFin b a).isLt
+    have h1 : (j + 1) * 2 ^ b ≤ w * 2 ^ b := Nat.mul_le_mul_right _ hj
+    rw [Nat.succ_mul] at h1
+    omega⟩
+
+private def pyramidLevel0Circuit (h b : ℕ) :
+    Circuit signature (pyramidInputSize h b) (pyramidInputSize h b + (h + 1) * 2 ^ b) :=
+  Circuit.wiring signature <| Fin.append id fun p =>
+    let j := p.val / 2 ^ b
+    have hj : 0 + j ≤ h := by
+      have := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos b)).2 p.isLt
       omega
-    · intro x w
-      simp only [Function.comp_apply, htr₃, htr₂, htr₁]
-    · intro w
-      simp only [Function.comp_apply, hdp₃, hdp₂, hdp₁]
-    · intro x
-      rw [hev₃, htr₂, hev₁, hev₂, Bool.eq_iff_iff]
-      simp only [Bool.or_eq_true, decide_eq_true_eq, htr₁]
-      constructor
-      · rintro (⟨i, hi⟩ | ⟨i, hi⟩)
-        · exact ⟨⟨i.val, by omega⟩, hi⟩
-        · exact ⟨⟨2 ^ m + i.val, by omega⟩, hi⟩
-      · rintro ⟨i, hi⟩
-        by_cases hilt : i.val < 2 ^ m
-        · exact Or.inl ⟨⟨i.val, hilt⟩, hi⟩
-        · refine Or.inr ⟨⟨i.val - 2 ^ m, by omega⟩, ?_⟩
-          simpa only [wsR, Nat.add_sub_cancel' (by omega : 2 ^ m ≤ i.val)] using hi
-    · refine hdl₃.trans ?_
-      rw [hdp₂]
-      have hmax : max (p₁.wireDepths outL) (p₂.wireDepths outR) ≤ d + m := max_le hdl₁ hdl₂
-      omega
+    let a := (BitString.equivFin b).symm ⟨p.val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
+    pyramidInputEquiv h b (.node ⟨0, j, hj⟩ (fun _ => false) (fun _ => false) a)
 
-private theorem exists_append_nodeTerms {h b g : ℕ}
-    (p : Program signature (pyramidInputSize h b) g)
-    (k j : ℕ) (hkj : k + 1 + j ≤ h) (a : BitString b) (d : ℕ)
-    (wL wR : BitString b → Wire (pyramidInputSize h b) g)
-    (hL_tr : ∀ x a₁, p.trace interpretation x (wL a₁) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j (by omega) a₁)
-    (hR_tr : ∀ x a₂, p.trace interpretation x (wR a₂) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) k (j + 1) (by omega) a₂)
-    (hL_dp : ∀ a₁, p.wireDepths (wL a₁) ≤ d)
-    (hR_dp : ∀ a₂, p.wireDepths (wR a₂) ≤ d)
-    (pairEquiv : Fin (2 ^ (2 * b)) ≃ BitString b × BitString b) :
-    ∀ (m : ℕ) (hm : m ≤ 2 ^ (2 * b)),
-      ∃ (g₁ : ℕ) (p₁ : Program signature (pyramidInputSize h b) g₁)
-        (emb₁ : Wire (pyramidInputSize h b) g → Wire (pyramidInputSize h b) g₁)
-        (terms : Fin m → Wire (pyramidInputSize h b) g₁),
-        g₁ ≤ g + 2 * m ∧
-        (∀ x w, p₁.trace interpretation x (emb₁ w) = p.trace interpretation x w) ∧
-        (∀ w, p₁.wireDepths (emb₁ w) = p.wireDepths w) ∧
-        (∀ x (i : Fin m),
-          let pr := pairEquiv ⟨i.val, lt_of_lt_of_le i.isLt hm⟩
-          p₁.trace interpretation x (terms i) =
-            (pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j (by omega) pr.1 &&
-             pyramidReachable h b (x ∘ pyramidInputEquiv h b) k (j + 1) (by omega) pr.2 &&
-             x (pyramidInputEquiv h b (.node ⟨k + 1, j, hkj⟩ pr.1 pr.2 a)))) ∧
-        (∀ i : Fin m, p₁.wireDepths (terms i) ≤ d + 2) := by
-  intro m
-  induction m with
-  | zero =>
-    intro _
-    exact ⟨g, p, id, Fin.elim0, by omega, fun _ _ => rfl, fun _ => rfl,
-      fun _ i => i.elim0, fun i => i.elim0⟩
-  | succ m ih =>
-    intro hm
-    obtain ⟨g₁, p₁, emb₁, terms, hg₁, htr₁, hdp₁, hev₁, htd₁⟩ := ih (by omega)
-    let pr := pairEquiv ⟨m, hm⟩
-    obtain ⟨p₂, emb₂, w12, htr₂, hdp₂, hev₂, hdl₂⟩ :=
-      exists_append_and p₁ (emb₁ (wL pr.1)) (emb₁ (wR pr.2))
-    let inW : Wire (pyramidInputSize h b) (g₁ + 1) :=
-      .input (pyramidInputEquiv h b (.node ⟨k + 1, j, hkj⟩ pr.1 pr.2 a))
-    obtain ⟨p₃, emb₃, w123, htr₃, hdp₃, hev₃, hdl₃⟩ := exists_append_and p₂ w12 inW
-    refine ⟨g₁ + 1 + 1, p₃, emb₃ ∘ emb₂ ∘ emb₁,
-      Fin.snoc (fun i => emb₃ (emb₂ (terms i))) w123, by omega, ?_, ?_, ?_, ?_⟩
-    · intro x w
-      simp only [Function.comp_apply, htr₃, htr₂, htr₁]
-    · intro w
-      simp only [Function.comp_apply, hdp₃, hdp₂, hdp₁]
-    · intro x i
-      refine Fin.lastCases ?_ (fun i' => ?_) i
-      · simp only [Fin.snoc_last, Fin.val_last]
-        rw [hev₃, hev₂, htr₁, htr₁, hL_tr, hR_tr]
-        rfl
-      · simp only [Fin.snoc_castSucc, Fin.val_castSucc, htr₃, htr₂]
-        exact hev₁ x i'
-    · intro i
-      refine Fin.lastCases ?_ (fun i' => ?_) i
-      · simp only [Fin.snoc_last]
-        refine hdl₃.trans ?_
-        have h1 : p₂.wireDepths w12 ≤ d + 1 := by
-          refine hdl₂.trans ?_
-          rw [hdp₁, hdp₁]
-          have := max_le (hL_dp pr.1) (hR_dp pr.2)
-          omega
-        have h2 : p₂.wireDepths inW = 0 := rfl
-        rw [h2]
+private def pyramidNodeTerms (h b k j : ℕ) (hkj : k + 1 + j ≤ h) (a : BitString b) :
+    List (Circuit signature (pyramidInputSize h b + (h + 1 - k) * 2 ^ b) 1) :=
+  List.ofFn fun q : Fin (2 ^ b * 2 ^ b) =>
+    let a₁ := (BitString.equivFin b).symm
+      ⟨q.val / 2 ^ b, (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos b)).2 q.isLt⟩
+    let a₂ := (BitString.equivFin b).symm ⟨q.val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
+    and3Circuit
+      (Fin.natAdd (pyramidInputSize h b) (levelIdx j (by omega) a₁))
+      (Fin.natAdd (pyramidInputSize h b) (levelIdx (j + 1) (by omega) a₂))
+      (Fin.castAdd ((h + 1 - k) * 2 ^ b)
+        (pyramidInputEquiv h b (.node ⟨k + 1, j, hkj⟩ a₁ a₂ a)))
+
+private def pyramidNodeCircuit (h b k j : ℕ) (hkj : k + 1 + j ≤ h) (a : BitString b) :
+    Circuit signature (pyramidInputSize h b + (h + 1 - k) * 2 ^ b) 1 :=
+  orBalanced _ (pyramidNodeTerms h b k j hkj a)
+
+private theorem size_pyramidNodeCircuit_le (h b k j : ℕ) (hkj : k + 1 + j ≤ h) (a : BitString b) :
+    (pyramidNodeCircuit h b k j hkj a).size ≤ 3 * 4 ^ b := by
+  have hlen : (pyramidNodeTerms h b k j hkj a).length = 4 ^ b := by
+    rw [pyramidNodeTerms, List.length_ofFn, ← mul_pow]; rfl
+  have hle := size_orBalanced_le (s := 2) (l := pyramidNodeTerms h b k j hkj a)
+    (by rw [List.ne_nil_iff_length_pos, hlen]; exact Nat.pow_pos (by decide))
+    (fun c hc => by rw [pyramidNodeTerms, List.mem_ofFn] at hc; obtain ⟨q, rfl⟩ := hc; rfl)
+  rw [hlen] at hle
+  exact hle.trans_eq (mul_comm _ _)
+
+private theorem depth_pyramidNodeCircuit_le (h b k j : ℕ) (hkj : k + 1 + j ≤ h) (a : BitString b) :
+    (pyramidNodeCircuit h b k j hkj a).depth ≤ 2 * b + 2 := by
+  have hlen : (pyramidNodeTerms h b k j hkj a).length = 2 ^ (2 * b) := by
+    rw [pyramidNodeTerms, List.length_ofFn, ← pow_add, ← two_mul]
+  have hle := depth_orBalanced_le (D := 2) (l := pyramidNodeTerms h b k j hkj a)
+    (by rw [List.ne_nil_iff_length_pos, hlen]; exact Nat.two_pow_pos _)
+    (fun c hc => by
+      rw [pyramidNodeTerms, List.mem_ofFn] at hc
+      obtain ⟨q, rfl⟩ := hc
+      exact depth_and3Circuit_le _ _ _)
+  rw [hlen, Nat.clog_pow _ _ one_lt_two] at hle
+  rw [pyramidNodeCircuit]
+  omega
+
+private theorem eval_pyramidNodeCircuit {h b k j : ℕ} (hkj : k + 1 + j ≤ h) (a : BitString b)
+    (x : BitString (pyramidInputSize h b))
+    (y : BitString (pyramidInputSize h b + (h + 1 - k) * 2 ^ b))
+    (hyL : ∀ i, y (Fin.castAdd ((h + 1 - k) * 2 ^ b) i) = x i)
+    (hyR : ∀ (j' : ℕ) (hj' : k + j' ≤ h) (a' : BitString b),
+      y (Fin.natAdd (pyramidInputSize h b) (levelIdx j' (by omega) a')) =
+        pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j' hj' a') :
+    (pyramidNodeCircuit h b k j hkj a).eval interpretation y 0 =
+      pyramidReachable h b (x ∘ pyramidInputEquiv h b) (k + 1) j hkj a := by
+  rw [pyramidNodeCircuit, eval_orBalanced, pyramidReachable, Bool.eq_iff_iff]
+  simp only [List.any_eq_true, pyramidNodeTerms, List.mem_ofFn, exists_exists_eq_and,
+    eval_and3Circuit, hyL, hyR j (by omega), hyR (j + 1) (by omega), decide_eq_true_eq,
+    Bool.and_eq_true]
+  constructor
+  · rintro ⟨q, ⟨h1, h2⟩, h3⟩
+    exact ⟨_, _, h1, h2, h3⟩
+  · rintro ⟨a₁, a₂, h1, h2, h3⟩
+    let q := levelIdx (BitString.equivFin b a₁).val (BitString.equivFin b a₁).isLt a₂
+    refine ⟨q, ?_⟩
+    have hdiv := Nat.mul_add_div_of_lt (BitString.equivFin b a₁).val (BitString.equivFin b a₂).isLt
+    have hmod := Nat.mul_add_mod_of_lt (a := (BitString.equivFin b a₁).val)
+      (BitString.equivFin b a₂).isLt
+    have ha₁ : (BitString.equivFin b).symm
+        ⟨q.val / 2 ^ b, (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos b)).2 q.isLt⟩ = a₁ := by
+      simp only [q, levelIdx, hdiv, Fin.eta, Equiv.symm_apply_apply]
+    have ha₂ : (BitString.equivFin b).symm ⟨q.val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩ =
+        a₂ := by
+      simp only [q, levelIdx, hmod, Fin.eta, Equiv.symm_apply_apply]
+    simpa only [ha₁, ha₂, Function.comp_apply] using And.intro (And.intro h1 h2) h3
+
+private def pyramidStepCircuit (h b k : ℕ) (hk : k + 1 ≤ h) :
+    Circuit signature (pyramidInputSize h b + (h + 1 - k) * 2 ^ b)
+      (pyramidInputSize h b + (h + 1 - (k + 1)) * 2 ^ b) :=
+  (Circuit.wiring signature (Fin.castAdd ((h + 1 - k) * 2 ^ b))).append <|
+    Circuit.pi fun p =>
+      let j := p.val / 2 ^ b
+      have hj : k + 1 + j ≤ h := by
+        have := (Nat.div_lt_iff_lt_mul (Nat.two_pow_pos b)).2 p.isLt
         omega
-      · simp only [Fin.snoc_castSucc, hdp₃, hdp₂]
-        exact htd₁ i'
+      let a := (BitString.equivFin b).symm ⟨p.val % 2 ^ b, Nat.mod_lt _ (Nat.two_pow_pos b)⟩
+      pyramidNodeCircuit h b k j hj a
 
-/-- Appending one triple-AND + OR-tree node for `(v, a)` at level `k + 1`, adding at most
-`3 * 4 ^ b` gates and yielding output depth at most `d + 2 * b + 2`. -/
-private theorem exists_append_node {h b g : ℕ}
-    (p : Program signature (pyramidInputSize h b) g)
-    (k j : ℕ) (hkj : k + 1 + j ≤ h) (a : BitString b) (d : ℕ)
-    (wL wR : BitString b → Wire (pyramidInputSize h b) g)
-    (hL_tr : ∀ x a₁, p.trace interpretation x (wL a₁) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j (by omega) a₁)
-    (hR_tr : ∀ x a₂, p.trace interpretation x (wR a₂) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) k (j + 1) (by omega) a₂)
-    (hL_dp : ∀ a₁, p.wireDepths (wL a₁) ≤ d)
-    (hR_dp : ∀ a₂, p.wireDepths (wR a₂) ≤ d) :
-    ∃ (g' : ℕ) (p' : Program signature (pyramidInputSize h b) g')
-      (emb : Wire (pyramidInputSize h b) g → Wire (pyramidInputSize h b) g')
-      (out : Wire (pyramidInputSize h b) g'),
-      g' ≤ g + 3 * 4 ^ b ∧
-      (∀ x w, p'.trace interpretation x (emb w) = p.trace interpretation x w) ∧
-      (∀ w, p'.wireDepths (emb w) = p.wireDepths w) ∧
-      (∀ x, p'.trace interpretation x out =
-        pyramidReachable h b (x ∘ pyramidInputEquiv h b) (k + 1) j hkj a) ∧
-      p'.wireDepths out ≤ d + 2 * b + 2 := by
-  let pairEquiv : Fin (2 ^ (2 * b)) ≃ BitString b × BitString b :=
-    (finCongr (by rw [two_mul, pow_add])).trans
-      (finProdFinEquiv.symm.trans
-        (Equiv.prodCongr (BitString.equivFin b).symm (BitString.equivFin b).symm))
-  obtain ⟨g₁, p₁, emb₁, terms, hg₁, htr₁, hdp₁, hev₁, htd₁⟩ :=
-    exists_append_nodeTerms p k j hkj a d wL wR hL_tr hR_tr hL_dp hR_dp pairEquiv
-      (2 ^ (2 * b)) le_rfl
-  obtain ⟨g₂, p₂, emb₂, out, hg₂, htr₂, hdp₂, hev₂, hdl₂⟩ :=
-    exists_append_orTree (2 * b) g₁ p₁ terms (d + 2) htd₁
-  refine ⟨g₂, p₂, emb₂ ∘ emb₁, out, ?_, ?_, ?_, ?_, by omega⟩
-  · have h4 : 2 ^ (2 * b) = 4 ^ b := by rw [pow_mul]; rfl
-    omega
-  · intro x w
-    simp only [Function.comp_apply, htr₂, htr₁]
-  · intro w
-    simp only [Function.comp_apply, hdp₂, hdp₁]
-  · intro x
-    rw [hev₂, pyramidReachable, Bool.eq_iff_iff]
-    simp only [decide_eq_true_eq]
-    constructor
-    · rintro ⟨i, hi⟩
-      rw [hev₁ x i] at hi
-      simp only [Bool.and_eq_true] at hi
-      exact ⟨(pairEquiv i).1, (pairEquiv i).2, hi.1.1, hi.1.2, hi.2⟩
-    · rintro ⟨a₁, a₂, h₁, h₂, hn⟩
-      refine ⟨pairEquiv.symm (a₁, a₂), ?_⟩
-      rw [hev₁]
-      simp only [Fin.eta, Equiv.apply_symm_apply, Bool.and_eq_true]
-      exact ⟨⟨h₁, h₂⟩, hn⟩
-
-/-- Appending all `2 ^ b` label wires for a single vertex `⟨k + 1, j, hkj⟩`. -/
-private theorem exists_append_vertex {h b g : ℕ}
-    (p : Program signature (pyramidInputSize h b) g)
-    (k j : ℕ) (hkj : k + 1 + j ≤ h) (d : ℕ)
-    (wL wR : BitString b → Wire (pyramidInputSize h b) g)
-    (hL_tr : ∀ x a₁, p.trace interpretation x (wL a₁) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j (by omega) a₁)
-    (hR_tr : ∀ x a₂, p.trace interpretation x (wR a₂) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) k (j + 1) (by omega) a₂)
-    (hL_dp : ∀ a₁, p.wireDepths (wL a₁) ≤ d)
-    (hR_dp : ∀ a₂, p.wireDepths (wR a₂) ≤ d) :
-    ∃ (g' : ℕ) (p' : Program signature (pyramidInputSize h b) g')
-      (emb : Wire (pyramidInputSize h b) g → Wire (pyramidInputSize h b) g')
-      (wOut : BitString b → Wire (pyramidInputSize h b) g'),
-      g' ≤ g + 3 * 8 ^ b ∧
-      (∀ x w, p'.trace interpretation x (emb w) = p.trace interpretation x w) ∧
-      (∀ w, p'.wireDepths (emb w) = p.wireDepths w) ∧
-      (∀ x a, p'.trace interpretation x (wOut a) =
-        pyramidReachable h b (x ∘ pyramidInputEquiv h b) (k + 1) j hkj a) ∧
-      (∀ a, p'.wireDepths (wOut a) ≤ d + 2 * b + 2) := by
-  have hloop : ∀ (m : ℕ) (hm : m ≤ 2 ^ b),
-      ∃ (g₁ : ℕ) (p₁ : Program signature (pyramidInputSize h b) g₁)
-        (emb₁ : Wire (pyramidInputSize h b) g → Wire (pyramidInputSize h b) g₁)
-        (outs : Fin m → Wire (pyramidInputSize h b) g₁),
-        g₁ ≤ g + m * (3 * 4 ^ b) ∧
-        (∀ x w, p₁.trace interpretation x (emb₁ w) = p.trace interpretation x w) ∧
-        (∀ w, p₁.wireDepths (emb₁ w) = p.wireDepths w) ∧
-        (∀ x (i : Fin m),
-          p₁.trace interpretation x (outs i) =
-            pyramidReachable h b (x ∘ pyramidInputEquiv h b) (k + 1) j hkj
-              ((BitString.equivFin b).symm ⟨i.val, lt_of_lt_of_le i.isLt hm⟩)) ∧
-        (∀ i : Fin m, p₁.wireDepths (outs i) ≤ d + 2 * b + 2) := by
-    intro m
-    induction m with
-    | zero =>
-      intro _
-      exact ⟨g, p, id, Fin.elim0, by omega, fun _ _ => rfl, fun _ => rfl,
-        fun _ i => i.elim0, fun i => i.elim0⟩
-    | succ m ih =>
-      intro hm
-      obtain ⟨g₁, p₁, emb₁, outs, hg₁, htr₁, hdp₁, hev₁, htd₁⟩ := ih (by omega)
-      let a := (BitString.equivFin b).symm ⟨m, hm⟩
-      obtain ⟨g₂, p₂, emb₂, out, hg₂, htr₂, hdp₂, hev₂, hdl₂⟩ :=
-        exists_append_node p₁ k j hkj a d (fun a₁ => emb₁ (wL a₁)) (fun a₂ => emb₁ (wR a₂))
-          (fun x a₁ => by rw [htr₁, hL_tr]) (fun x a₂ => by rw [htr₁, hR_tr])
-          (fun a₁ => by rw [hdp₁]; exact hL_dp a₁) (fun a₂ => by rw [hdp₁]; exact hR_dp a₂)
-      refine ⟨g₂, p₂, emb₂ ∘ emb₁, Fin.snoc (fun i => emb₂ (outs i)) out, ?_, ?_, ?_, ?_, ?_⟩
-      · rw [Nat.succ_mul]; omega
-      · intro x w
-        simp only [Function.comp_apply, htr₂, htr₁]
-      · intro w
-        simp only [Function.comp_apply, hdp₂, hdp₁]
-      · intro x i
-        refine Fin.lastCases ?_ (fun i' => ?_) i
-        · simp only [Fin.snoc_last, Fin.val_last]
-          exact hev₂ x
-        · simp only [Fin.snoc_castSucc, Fin.val_castSucc, htr₂]
-          exact hev₁ x i'
-      · intro i
-        refine Fin.lastCases ?_ (fun i' => ?_) i
-        · simp only [Fin.snoc_last]
-          exact hdl₂
-        · simp only [Fin.snoc_castSucc, hdp₂]
-          exact htd₁ i'
-  obtain ⟨g₁, p₁, emb₁, outs, hg₁, htr₁, hdp₁, hev₁, htd₁⟩ := hloop (2 ^ b) le_rfl
-  refine ⟨g₁, p₁, emb₁, fun a => outs (BitString.equivFin b a), ?_, htr₁, hdp₁, ?_, fun a => htd₁ _⟩
-  · have h8 : 2 ^ b * (3 * 4 ^ b) = 3 * 8 ^ b := by
-      have : 2 ^ b * 4 ^ b = 8 ^ b := by rw [← mul_pow]; rfl
-      linarith
-    omega
-  · intro x a
-    simpa only [Fin.eta, Equiv.symm_apply_apply] using hev₁ x (BitString.equivFin b a)
-
-/-- Appending an entire pyramid level `k + 1` (`h - k` vertices). -/
-private theorem exists_append_level {h b g : ℕ}
-    (p : Program signature (pyramidInputSize h b) g)
-    (k : ℕ) (hk : k + 1 ≤ h) (d : ℕ)
-    (wPrev : (j : ℕ) → k + j ≤ h → BitString b → Wire (pyramidInputSize h b) g)
-    (hPrev_tr : ∀ x j hj a, p.trace interpretation x (wPrev j hj a) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j hj a)
-    (hPrev_dp : ∀ j hj a, p.wireDepths (wPrev j hj a) ≤ d) :
-    ∃ (g' : ℕ) (p' : Program signature (pyramidInputSize h b) g')
-      (wNext : (j : ℕ) → k + 1 + j ≤ h → BitString b → Wire (pyramidInputSize h b) g'),
-      g' ≤ g + (h - k) * (3 * 8 ^ b) ∧
-      (∀ x j hj a, p'.trace interpretation x (wNext j hj a) =
-        pyramidReachable h b (x ∘ pyramidInputEquiv h b) (k + 1) j hj a) ∧
-      (∀ j hj a, p'.wireDepths (wNext j hj a) ≤ d + 2 * b + 2) := by
-  have hloop : ∀ (m : ℕ) (hm : m ≤ h - k),
-      ∃ (g₁ : ℕ) (p₁ : Program signature (pyramidInputSize h b) g₁)
-        (emb₁ : Wire (pyramidInputSize h b) g → Wire (pyramidInputSize h b) g₁)
-        (outs : (j : ℕ) → j < m → BitString b → Wire (pyramidInputSize h b) g₁),
-        g₁ ≤ g + m * (3 * 8 ^ b) ∧
-        (∀ x w, p₁.trace interpretation x (emb₁ w) = p.trace interpretation x w) ∧
-        (∀ w, p₁.wireDepths (emb₁ w) = p.wireDepths w) ∧
-        (∀ x j (hj : j < m) a,
-          p₁.trace interpretation x (outs j hj a) =
-            pyramidReachable h b (x ∘ pyramidInputEquiv h b) (k + 1) j (by omega) a) ∧
-        (∀ j (hj : j < m) a, p₁.wireDepths (outs j hj a) ≤ d + 2 * b + 2) := by
-    intro m
-    induction m with
-    | zero =>
-      intro _
-      exact ⟨g, p, id, fun _ hj _ => absurd hj (Nat.not_lt_zero _), by omega,
-        fun _ _ => rfl, fun _ => rfl,
-        fun _ _ hj _ => absurd hj (Nat.not_lt_zero _),
-        fun _ hj _ => absurd hj (Nat.not_lt_zero _)⟩
-    | succ m ih =>
-      intro hm
-      obtain ⟨g₁, p₁, emb₁, outs, hg₁, htr₁, hdp₁, hev₁, htd₁⟩ := ih (by omega)
-      obtain ⟨g₂, p₂, emb₂, wOut, hg₂, htr₂, hdp₂, hev₂, hdl₂⟩ :=
-        exists_append_vertex p₁ k m (by omega) d
-          (fun a₁ => emb₁ (wPrev m (by omega) a₁))
-          (fun a₂ => emb₁ (wPrev (m + 1) (by omega) a₂))
-          (fun x a₁ => by rw [htr₁, hPrev_tr])
-          (fun x a₂ => by rw [htr₁, hPrev_tr])
-          (fun a₁ => by rw [hdp₁]; exact hPrev_dp _ _ _)
-          (fun a₂ => by rw [hdp₁]; exact hPrev_dp _ _ _)
-      refine ⟨g₂, p₂, emb₂ ∘ emb₁,
-        fun j hj a => if hjm : j < m then emb₂ (outs j hjm a) else wOut a,
-        ?_, ?_, ?_, ?_, ?_⟩
-      · rw [Nat.succ_mul]; omega
-      · intro x w
-        simp only [Function.comp_apply, htr₂, htr₁]
-      · intro w
-        simp only [Function.comp_apply, hdp₂, hdp₁]
-      · intro x j hj a
-        by_cases hjm : j < m
-        · simp only [hjm, ↓reduceDIte, htr₂]
-          exact hev₁ x j hjm a
-        · simp only [hjm, ↓reduceDIte]
-          have hjeq : j = m := by omega
-          subst hjeq
-          exact hev₂ x a
-      · intro j hj a
-        by_cases hjm : j < m
-        · simp only [hjm, ↓reduceDIte, hdp₂]
-          exact htd₁ j hjm a
-        · simp only [hjm, ↓reduceDIte]
-          exact hdl₂ a
-  obtain ⟨g₁, p₁, -, outs, hg₁, -, -, hev₁, htd₁⟩ := hloop (h - k) le_rfl
-  exact ⟨g₁, p₁, fun j hj a => outs j (by omega) a, hg₁,
-    fun x j hj a => hev₁ x j (by omega) a,
-    fun j hj a => htd₁ j (by omega) a⟩
+private def pyramidLevelsCircuit (h b : ℕ) :
+    (k : ℕ) → k ≤ h →
+      Circuit signature (pyramidInputSize h b) (pyramidInputSize h b + (h + 1 - k) * 2 ^ b)
+  | 0, _ => pyramidLevel0Circuit h b
+  | k + 1, hk => (pyramidStepCircuit h b k hk).comp (pyramidLevelsCircuit h b k (by omega))
 
 private theorem sum_range_sub_le_pyramidVertexCount (h : ℕ) :
     ∀ k ≤ h, (∑ r ∈ Finset.range k, (h - r)) ≤ pyramidVertexCount h := by
@@ -1024,88 +832,75 @@ private theorem sum_range_sub_le_pyramidVertexCount (h : ℕ) :
     sum_sub_eq_pyramidVertexCount h] at h1
   exact h1
 
-private theorem exists_append_levels (h b : ℕ) :
-    ∀ (k : ℕ), k ≤ h →
-      ∃ (g : ℕ) (p : Program signature (pyramidInputSize h b) g)
-        (wLvl : (j : ℕ) → k + j ≤ h → BitString b → Wire (pyramidInputSize h b) g),
-        g ≤ (∑ r ∈ Finset.range k, (h - r)) * (3 * 8 ^ b) ∧
-        (∀ x j hj a, p.trace interpretation x (wLvl j hj a) =
-          pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j hj a) ∧
-        (∀ j hj a, p.wireDepths (wLvl j hj a) ≤ k * (2 * b + 2)) := by
-  intro k
-  induction k with
-  | zero =>
-    intro _
-    refine ⟨0, .empty,
-      fun j hj a =>
-        .input (pyramidInputEquiv h b (.node ⟨0, j, hj⟩ (fun _ => false) (fun _ => false) a)),
-      by simp only [Finset.range_zero, Finset.sum_empty, zero_mul, le_rfl],
-      fun _ _ _ _ => rfl,
-      fun _ _ _ => Nat.zero_le _⟩
-  | succ k ih =>
-    intro hk
-    obtain ⟨g₁, p₁, wPrev, hg₁, htr₁, hdp₁⟩ := ih (by omega)
-    obtain ⟨g₂, p₂, wNext, hg₂, htr₂, hdp₂⟩ :=
-      exists_append_level p₁ k hk (k * (2 * b + 2)) wPrev htr₁ hdp₁
-    refine ⟨g₂, p₂, wNext, ?_, htr₂, fun j hj a => ?_⟩
-    · rw [Finset.sum_range_succ, Nat.add_mul]
-      exact hg₂.trans (Nat.add_le_add_right hg₁ _)
-    · exact (hdp₂ j hj a).trans (by rw [Nat.succ_mul]; linarith)
-
-private theorem exists_append_sinkAnd {h b g : ℕ}
-    (p : Program signature (pyramidInputSize h b) g)
-    (wTop : (j : ℕ) → h + j ≤ h → BitString b → Wire (pyramidInputSize h b) g)
-    (htrTop : ∀ x j hj a, p.trace interpretation x (wTop j hj a) =
-      pyramidReachable h b (x ∘ pyramidInputEquiv h b) h j hj a)
-    (hdpTop : ∀ j hj a, p.wireDepths (wTop j hj a) ≤ h * (2 * b + 2)) :
-    ∀ (m : ℕ) (hm : m ≤ 2 ^ b),
-      ∃ (g₁ : ℕ) (p₁ : Program signature (pyramidInputSize h b) g₁)
-        (emb₁ : Wire (pyramidInputSize h b) g → Wire (pyramidInputSize h b) g₁)
-        (terms : Fin m → Wire (pyramidInputSize h b) g₁),
-        g₁ ≤ g + m ∧
-        (∀ x w, p₁.trace interpretation x (emb₁ w) = p.trace interpretation x w) ∧
-        (∀ w, p₁.wireDepths (emb₁ w) = p.wireDepths w) ∧
-        (∀ x (i : Fin m),
-          let a := (BitString.equivFin b).symm ⟨i.val, lt_of_lt_of_le i.isLt hm⟩
-          p₁.trace interpretation x (terms i) =
-            (pyramidReachable h b (x ∘ pyramidInputEquiv h b) h 0 (by omega) a &&
-             x (pyramidInputEquiv h b (.sink a)))) ∧
-        (∀ i : Fin m, p₁.wireDepths (terms i) ≤ h * (2 * b + 2) + 1) := by
-  intro m
-  induction m with
-  | zero =>
-    intro _
-    exact ⟨g, p, id, Fin.elim0, by omega, fun _ _ => rfl, fun _ => rfl,
-      fun _ i => i.elim0, fun i => i.elim0⟩
-  | succ m ih =>
-    intro hm
-    obtain ⟨g₁, p₁, emb₁, terms, hg₁, htr₁, hdp₁, hev₁, htd₁⟩ := ih (by omega)
-    let a := (BitString.equivFin b).symm ⟨m, hm⟩
-    obtain ⟨p₂, emb₂, wAnd, htr₂, hdp₂, hev₂, hdl₂⟩ :=
-      exists_append_and p₁ (emb₁ (wTop 0 (by omega) a))
-        (.input (pyramidInputEquiv h b (.sink a)))
-    refine ⟨g₁ + 1, p₂, emb₂ ∘ emb₁, Fin.snoc (fun i => emb₂ (terms i)) wAnd, by omega,
-      ?_, ?_, ?_, ?_⟩
-    · intro x w
-      simp only [Function.comp_apply, htr₂, htr₁]
-    · intro w
-      simp only [Function.comp_apply, hdp₂, hdp₁]
+private theorem pyramidLevelsCircuit_spec (h b : ℕ) :
+    ∀ (k : ℕ) (hk : k ≤ h),
+      (pyramidLevelsCircuit h b k hk).size ≤ (∑ r ∈ Finset.range k, (h - r)) * (3 * 8 ^ b) ∧
+      (pyramidLevelsCircuit h b k hk).depth ≤ k * (2 * b + 2) ∧
+      (∀ x i,
+        (pyramidLevelsCircuit h b k hk).eval interpretation x
+          (Fin.castAdd ((h + 1 - k) * 2 ^ b) i) = x i) ∧
+      (∀ x (j : ℕ) (hj : k + j ≤ h) (a : BitString b),
+        (pyramidLevelsCircuit h b k hk).eval interpretation x
+          (Fin.natAdd (pyramidInputSize h b) (levelIdx j (by omega) a)) =
+            pyramidReachable h b (x ∘ pyramidInputEquiv h b) k j hj a)
+  | 0, _ => by
+    refine ⟨by simp only [pyramidLevelsCircuit, pyramidLevel0Circuit, Circuit.size_wiring,
+        Nat.zero_le],
+      by simp only [pyramidLevelsCircuit, pyramidLevel0Circuit, Circuit.depth_wiring, Nat.zero_le],
+      fun x i => by
+        simp only [pyramidLevelsCircuit, pyramidLevel0Circuit, Circuit.eval_wiring,
+          Function.comp_apply, Nat.sub_zero, Fin.append_left, id_eq],
+      fun x j hj a => ?_⟩
+    have hdiv := Nat.mul_add_div_of_lt j (BitString.equivFin b a).isLt
+    have hmod := Nat.mul_add_mod_of_lt (a := j) (BitString.equivFin b a).isLt
+    simp only [pyramidLevelsCircuit, pyramidLevel0Circuit, Circuit.eval_wiring, Function.comp_apply,
+      Nat.sub_zero, Fin.append_right, levelIdx, hdiv, hmod, Fin.eta, Equiv.symm_apply_apply,
+      pyramidReachable]
+  | k + 1, hk => by
+    obtain ⟨hs, hd, hevL, hevR⟩ := pyramidLevelsCircuit_spec h b k (by omega)
+    have hstep_s : (pyramidStepCircuit h b k hk).size ≤ (h - k) * (3 * 8 ^ b) := by
+      simp only [pyramidStepCircuit, Circuit.size_append, Circuit.size_wiring, zero_add,
+        Circuit.size_pi]
+      calc ∑ p : Fin ((h + 1 - (k + 1)) * 2 ^ b), _
+          ≤ ∑ _p : Fin ((h + 1 - (k + 1)) * 2 ^ b), (3 * 4 ^ b) :=
+            Finset.sum_le_sum fun p _ => size_pyramidNodeCircuit_le h b k _ _ _
+        _ = (h - k) * 2 ^ b * (3 * 4 ^ b) := by simp [Nat.succ_sub_succ]
+        _ = (h - k) * (3 * 8 ^ b) := by
+            have h8 : 2 ^ b * 4 ^ b = 8 ^ b := by rw [← mul_pow]; rfl
+            nlinarith
+    have hstep_d : (pyramidStepCircuit h b k hk).depth ≤ 2 * b + 2 := by
+      refine (Circuit.depth_append_le _ _).trans
+        (max_le (by simp only [Circuit.depth_wiring, Nat.zero_le]) ?_)
+      exact Circuit.depth_pi_le _ fun p => depth_pyramidNodeCircuit_le h b k _ _ _
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [pyramidLevelsCircuit, Circuit.size_comp, Finset.sum_range_succ, Nat.add_mul]
+      exact Nat.add_le_add hs hstep_s
+    · refine (Circuit.depth_comp_le _ _).trans ?_
+      rw [Nat.succ_mul]
+      omega
     · intro x i
-      refine Fin.lastCases ?_ (fun i' => ?_) i
-      · simp only [Fin.snoc_last, Fin.val_last]
-        rw [hev₂, htr₁, htrTop]
-        rfl
-      · simp only [Fin.snoc_castSucc, Fin.val_castSucc, htr₂]
-        exact hev₁ x i'
-    · intro i
-      refine Fin.lastCases ?_ (fun i' => ?_) i
-      · simp only [Fin.snoc_last]
-        refine hdl₂.trans ?_
-        rw [hdp₁, Program.wireDepths_input]
-        have := hdpTop 0 (by omega) a
-        omega
-      · simp only [Fin.snoc_castSucc, hdp₂]
-        exact htd₁ i'
+      simp only [pyramidLevelsCircuit, Circuit.eval_comp, pyramidStepCircuit, Circuit.eval_append,
+        Fin.append_left, Circuit.eval_wiring, Function.comp_apply, hevL]
+    · intro x j hj a
+      have hdiv := Nat.mul_add_div_of_lt j (BitString.equivFin b a).isLt
+      have hmod := Nat.mul_add_mod_of_lt (a := j) (BitString.equivFin b a).isLt
+      simp only [pyramidLevelsCircuit, Circuit.eval_comp, pyramidStepCircuit, Circuit.eval_append,
+        Fin.append_right, Circuit.eval_pi]
+      dsimp only [levelIdx]
+      simp only [hdiv, hmod, Fin.eta, Equiv.symm_apply_apply]
+      exact eval_pyramidNodeCircuit hj a x _ (hevL x) (hevR x)
+
+private def pyramidSinkTerms (h b : ℕ) :
+    List (Circuit signature (pyramidInputSize h b + (h + 1 - h) * 2 ^ b) 1) :=
+  List.ofFn fun i : Fin (2 ^ b) =>
+    let a := (BitString.equivFin b).symm i
+    and2Circuit
+      (Fin.natAdd (pyramidInputSize h b) (levelIdx 0 (by omega) a))
+      (Fin.castAdd ((h + 1 - h) * 2 ^ b) (pyramidInputEquiv h b (.sink a)))
+
+private def pyramidSinkCircuit (h b : ℕ) :
+    Circuit signature (pyramidInputSize h b + (h + 1 - h) * 2 ^ b) 1 :=
+  orBalanced _ (pyramidSinkTerms h b)
 
 /-- **Explicit linear-size, low-depth monotone circuit upper bound for `pyramidPebbleFn h b`**:
 there is a monotone circuit over `Monotone.signature` computing `pyramidPebbleFn h b` with at most
@@ -1115,36 +910,42 @@ theorem exists_monotoneCircuit_pyramidPebbleFn (h b : ℕ) :
       C.Computes interpretation (single (pyramidPebbleFn h b)) ∧
       C.size ≤ 3 * pyramidInputSize h b ∧
       C.depth ≤ (2 * h + 1) * (b + 1) := by
-  obtain ⟨g, p, wTop, hg, htrTop, hdpTop⟩ := exists_append_levels h b h le_rfl
-  obtain ⟨g₁, p₁, -, terms, hg₁, -, -, hev₁, htd₁⟩ :=
-    exists_append_sinkAnd p wTop htrTop hdpTop (2 ^ b) le_rfl
-  obtain ⟨g₂, p₂, -, out, hg₂, -, -, hev₂, hdl₂⟩ :=
-    exists_append_orTree b g₁ p₁ terms (h * (2 * b + 2) + 1) htd₁
-  refine ⟨{ program := p₂, outputs := fun _ => out }, ?_, ?_, ?_⟩
+  obtain ⟨hs, hd, hevL, hevR⟩ := pyramidLevelsCircuit_spec h b h le_rfl
+  have hlen : (pyramidSinkTerms h b).length = 2 ^ b := by rw [pyramidSinkTerms, List.length_ofFn]
+  have hne : pyramidSinkTerms h b ≠ [] := by
+    rw [List.ne_nil_iff_length_pos, hlen]; exact Nat.two_pow_pos b
+  have hsink_s : (pyramidSinkCircuit h b).size ≤ 2 * 2 ^ b := by
+    have hle := size_orBalanced_le (s := 1) (l := pyramidSinkTerms h b) hne
+      (fun c hc => by rw [pyramidSinkTerms, List.mem_ofFn] at hc; obtain ⟨i, rfl⟩ := hc; rfl)
+    rw [hlen] at hle
+    exact hle.trans_eq (mul_comm _ _)
+  have hsink_d : (pyramidSinkCircuit h b).depth ≤ b + 1 := by
+    have hle := depth_orBalanced_le (D := 1) (l := pyramidSinkTerms h b) hne
+      (fun c hc => by
+        rw [pyramidSinkTerms, List.mem_ofFn] at hc
+        obtain ⟨i, rfl⟩ := hc
+        exact (Circuit.depth_oneGate _ _).le)
+    rw [hlen, Nat.clog_pow _ _ one_lt_two] at hle
+    rw [pyramidSinkCircuit]
+    omega
+  refine ⟨(pyramidSinkCircuit h b).comp (pyramidLevelsCircuit h b h le_rfl), ?_, ?_, ?_⟩
   · intro x
     funext j
     rw [Fin.eq_zero j]
-    change p₂.trace interpretation x out = pyramidPebbleFn h b x
-    rw [hev₂, pyramidPebbleFn, pyramidEval, Bool.eq_iff_iff]
-    simp only [decide_eq_true_eq]
-    constructor
-    · rintro ⟨i, hi⟩
-      rw [hev₁ x i] at hi
-      simp only [Bool.and_eq_true] at hi
-      exact ⟨(BitString.equivFin b).symm i, hi.1, hi.2⟩
-    · rintro ⟨a, hr, hs⟩
-      refine ⟨BitString.equivFin b a, ?_⟩
-      rw [hev₁]
-      simp only [Fin.eta, Equiv.symm_apply_apply, Bool.and_eq_true]
-      exact ⟨hr, hs⟩
-  · change g₂ ≤ 3 * (pyramidVertexCount h * 8 ^ b + 2 ^ b)
+    simp only [Circuit.eval_comp, pyramidSinkCircuit, eval_orBalanced, single, pyramidPebbleFn,
+      pyramidEval]
+    rw [Bool.eq_iff_iff]
+    simp only [List.any_eq_true, pyramidSinkTerms, List.mem_ofFn, exists_exists_eq_and,
+      eval_and2Circuit, hevL, hevR x 0 (by omega), decide_eq_true_eq, Bool.and_eq_true]
+    refine ⟨fun ⟨i, h1, h2⟩ => ⟨_, h1, h2⟩, fun ⟨a, h1, h2⟩ => ⟨BitString.equivFin b a, ?_⟩⟩
+    simpa only [Equiv.symm_apply_apply, Function.comp_apply] using And.intro h1 h2
+  · rw [Circuit.size_comp]
     have hsum := sum_range_sub_le_pyramidVertexCount h h le_rfl
-    have hg' : g ≤ pyramidVertexCount h * (3 * 8 ^ b) :=
-      hg.trans (Nat.mul_le_mul_right _ hsum)
-    linarith [Nat.sub_le (2 ^ b) 1]
-  · rw [Circuit.depth_le_iff]
-    intro j
-    change p₂.wireDepths out ≤ (2 * h + 1) * (b + 1)
+    have hs' : (pyramidLevelsCircuit h b h le_rfl).size ≤ pyramidVertexCount h * (3 * 8 ^ b) :=
+      hs.trans (Nat.mul_le_mul_right _ hsum)
+    simp only [pyramidInputSize]
+    linarith
+  · refine (Circuit.depth_comp_le _ _).trans ?_
     linarith
 
 end Cslib.Circuits.Monotone

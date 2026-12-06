@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Search
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
@@ -22,10 +23,16 @@ import Mathlib.Tactic.Ring
 /-!
 # Polynomial-time witness languages for the Raz–McKenzie monotone depth hierarchy
 
-This module proves that the Raz–McKenzie separating languages of
+This module proves that the separating languages of
 `CslibFrontier/Computability/Circuit/Monotone/DepthHierarchy.lean` lie in canonical polynomial time
 `Cslib.Complexity.P encBits` (decided by explicit multi-tape Turing machines with zero smuggled
-witnesses) [RazMcKenzie1999], [GoosPitassiWatson2018], [ChattopadhyayFilmusKorothMeirPitassi2021]:
+witnesses). [RazMcKenzie1999] (Combinatorica 19(3):403–435; exact theorem/page locators unverified
+against the journal PDF) separates the monotone `NC` hierarchy (`i ≥ 1`) and `mNC ⊊ mP` via
+`DART`/`Gen` with an index-style gadget, and [GoosPitassiWatson2018] (Theorem 3) proves
+index-gadget deterministic lifting; this formalization lifts `PebblingSearch (pyramid h)` with the
+inner-product-mod-2 gadget via `BitStringLifting` ([ChattopadhyayFilmusKorothMeirPitassi2021],
+arXiv:1904.13056v4, Lemma 3.9 and Section 4.1; main theorem locator unverified) and certifies
+`P encBits` membership of the resulting separating languages:
 
 1. **Polynomial-time bottom-up pyramid evaluator (`pyramidListEval`):** given unary parameters
    `(h, M)` (with `M = 2 ^ b`) and a bit string `w : List Bool` of length `pyramidInputSize h b`,
@@ -59,11 +66,13 @@ monotone circuits.
 
 ## References
 
-* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999]
+* [R. Raz and P. McKenzie, *Separation of the Monotone NC Hierarchy*][RazMcKenzie1999] (locator
+  unverified)
 * [M. Göös, T. Pitassi, and T. Watson, *Deterministic Communication vs. Partition
-  Number*][GoosPitassiWatson2018]
+  Number*][GoosPitassiWatson2018], Theorem 3
 * [A. Chattopadhyay, Y. Filmus, S. Koroth, O. Meir, and T. Pitassi, *Query-to-Communication Lifting
-  Using Low-Discrepancy Gadgets*][ChattopadhyayFilmusKorothMeirPitassi2021]
+  Using Low-Discrepancy Gadgets*][ChattopadhyayFilmusKorothMeirPitassi2021], arXiv:1904.13056v4,
+  Lemma 3.9 and Section 4.1 (main theorem locator unverified)
 -/
 
 public section
@@ -131,16 +140,6 @@ private theorem length_snd_iterate_pyramidNextLevel (h M : ℕ) (w : List Bool) 
     have hfst := fst_iterate_pyramidNextLevel h M w r
     simp only [pyramidNextLevel, hfst, List.length_map, List.length_range, Nat.succ_sub_succ]
 
-private theorem eight_pow_eq_mul_mul (b : ℕ) : 8 ^ b = 2 ^ b * (2 ^ b * 2 ^ b) := by
-  rw [show (8 : ℕ) = 2 * (2 * 2) by norm_num, mul_pow, mul_pow]
-
-private theorem mul_add_div_right {j M a : ℕ} (ha : a < M) : (j * M + a) / M = j := by
-  have hM : 0 < M := lt_of_le_of_lt (Nat.zero_le a) ha
-  rw [mul_comm j M, Nat.mul_add_div hM, Nat.div_eq_of_lt ha, add_zero]
-
-private theorem mul_add_mod_right {j M a : ℕ} (ha : a < M) : (j * M + a) % M = a := by
-  rw [mul_comm j M, Nat.mul_add_mod, Nat.mod_eq_of_lt ha]
-
 private theorem getElem?_getD_eq_getD (w : List Bool) (i : ℕ) :
     (w[i]?).getD false = w.getD i false :=
   rfl
@@ -155,14 +154,14 @@ private theorem pyramidInitLevel_spec (h b : ℕ) (w : List Bool)
       rw [← Nat.succ_mul]
       exact Nat.mul_le_mul_right (2 ^ b) (by omega)
     omega
-  have hdiv := mul_add_div_right (j := j) ha_lt
-  have hmod := mul_add_mod_right (j := j) ha_lt
+  have hdiv := Nat.mul_add_div_of_lt j ha_lt
+  have hmod := Nat.mul_add_mod_of_lt (a := j) ha_lt
   have hidx : (h * (h + 1) / 2 + j) * (2 ^ b * (2 ^ b * 2 ^ b)) +
         (BitString.equivFin b a).val =
       (pyramidInputEquiv h b (.node ⟨0, j, hj⟩ (fun _ => false) (fun _ => false) a)).val := by
+    have h8 : 8 ^ b = 2 ^ b * (2 ^ b * 2 ^ b) := by rw [← mul_pow, ← mul_pow]; rfl
     rw [val_pyramidInputEquiv_node]
-    simp only [pyramidVertexIndex, Nat.sub_zero, val_equivFin_false, zero_mul, zero_add,
-      eight_pow_eq_mul_mul]
+    simp only [pyramidVertexIndex, Nat.sub_zero, val_equivFin_false, zero_mul, zero_add, h8]
   simp only [pyramidInitLevel, List.getElem?_map, List.getElem?_range hp_lt, Option.map_some,
     Option.getD_some, hdiv, hmod, pyramidReachable, Function.comp_apply, ofList,
     getElem?_getD_eq_getD, hidx]
@@ -173,8 +172,9 @@ private theorem pyramidNextEntry_idx (h b k j : ℕ) (hj : k + 1 + j ≤ h)
       ((BitString.equivFin b a₁).val * 2 ^ b + (BitString.equivFin b a₂).val) * 2 ^ b +
       (BitString.equivFin b a).val =
     (pyramidInputEquiv h b (.node ⟨k + 1, j, hj⟩ a₁ a₂ a)).val := by
+  have h8 : 8 ^ b = 2 ^ b * (2 ^ b * 2 ^ b) := by rw [← mul_pow, ← mul_pow]; rfl
   rw [val_pyramidInputEquiv_node]
-  simp only [pyramidVertexIndex, eight_pow_eq_mul_mul]
+  simp only [pyramidVertexIndex, h8]
   ring
 
 private theorem pyramidNextLevel_step_spec (h b : ℕ) (w : List Bool) (k : ℕ) (hk : k + 1 ≤ h)
@@ -196,8 +196,8 @@ private theorem pyramidNextLevel_step_spec (h b : ℕ) (w : List Bool) (k : ℕ)
       rw [← Nat.succ_mul]
       exact Nat.mul_le_mul_right (2 ^ b) (by omega)
     omega
-  have hdiv := mul_add_div_right (j := j) ha_lt
-  have hmod := mul_add_mod_right (j := j) ha_lt
+  have hdiv := Nat.mul_add_div_of_lt j ha_lt
+  have hmod := Nat.mul_add_mod_of_lt (a := j) ha_lt
   have hfst := fst_iterate_pyramidNextLevel h (2 ^ b) w k
   rw [Function.iterate_succ_apply']
   simp only [pyramidNextLevel, hfst, List.getElem?_map, List.getElem?_range hp_lt,
@@ -236,9 +236,9 @@ private theorem pyramidNextLevel_step_spec (h b : ℕ) (w : List Bool) (k : ℕ)
         exact Nat.mul_le_mul_right (2 ^ b) (by omega)
       omega
     refine ⟨q, hq_lt, ⟨?_, ?_⟩, ?_⟩
-    · rw [mul_add_div_right (j := i₁) hi₂_lt, ih j (by omega) a₁]
+    · rw [Nat.mul_add_div_of_lt i₁ hi₂_lt, ih j (by omega) a₁]
       exact h₁
-    · rw [mul_add_mod_right (j := i₁) hi₂_lt, ih (j + 1) (by omega) a₂]
+    · rw [Nat.mul_add_mod_of_lt (a := i₁) hi₂_lt, ih (j + 1) (by omega) a₂]
       exact h₂
     · simp only [Function.comp_apply, ofList, ← getElem?_getD_eq_getD] at hnode
       rwa [← pyramidNextEntry_idx h b k j hj a₁ a₂ a] at hnode
@@ -260,13 +260,14 @@ private theorem pyramidListEval_eq_pyramidPebbleFn (h b : ℕ) (w : List Bool) :
   rw [pyramidListEval, pyramidPebbleFn_apply, pyramidEval, Bool.eq_iff_iff]
   simp only [List.any_eq_true, List.mem_range, decide_eq_true_eq, Bool.and_eq_true]
   have htop := iterate_pyramidNextLevel_spec h b w h le_rfl 0 (by omega)
+  have h8 : 8 ^ b = 2 ^ b * (2 ^ b * 2 ^ b) := by rw [← mul_pow, ← mul_pow]; rfl
   constructor
   · rintro ⟨ia, hia, hr, hs⟩
     let a : BitString b := (BitString.equivFin b).symm ⟨ia, hia⟩
     have ha : (BitString.equivFin b a).val = ia := by simp only [a, Equiv.apply_symm_apply]
     have hidx : pyramidVertexCount h * (2 ^ b * (2 ^ b * 2 ^ b)) + ia =
         (pyramidInputEquiv h b (.sink a)).val := by
-      rw [val_pyramidInputEquiv_sink, ha, eight_pow_eq_mul_mul]
+      rw [val_pyramidInputEquiv_sink, ha, h8]
     refine ⟨a, ?_, ?_⟩
     · have h0 := htop a
       simp only [zero_mul, zero_add, ha] at h0
@@ -279,7 +280,7 @@ private theorem pyramidListEval_eq_pyramidPebbleFn (h b : ℕ) (w : List Bool) :
     have hia : ia < 2 ^ b := (BitString.equivFin b a).isLt
     have hidx : pyramidVertexCount h * (2 ^ b * (2 ^ b * 2 ^ b)) + ia =
         (pyramidInputEquiv h b (.sink a)).val := by
-      rw [val_pyramidInputEquiv_sink, eight_pow_eq_mul_mul]
+      rw [val_pyramidInputEquiv_sink, h8]
     refine ⟨ia, hia, ?_, ?_⟩
     · have h0 := htop a
       simp only [zero_mul, zero_add] at h0
@@ -549,10 +550,10 @@ theorem monotonePolyLang_mem_P :
 
 /-! ## Strict separations `P ∩ mNCⁱ ⊊ P ∩ mNCⁱ⁺¹` and `P ∩ mNC ⊊ P ∩ mP/poly` -/
 
-/-- **Raz–McKenzie monotone NC hierarchy witnessed inside `P`** [RazMcKenzie1999]: for every
-`i : ℕ`, `(P encBits ∩ MonotoneNC i) ⊂ (P encBits ∩ MonotoneNC (i + 1))`, witnessed by the
-polynomial-time decidable language `monotoneHierarchyLang i` (with non-uniform `MonotoneNC (i + 1)`
-circuits). -/
+/-- **Raz–McKenzie monotone NC hierarchy witnessed inside `P`** [RazMcKenzie1999] (Combinatorica
+19(3):403–435, locator unverified): for every `i : ℕ`,
+`(P encBits ∩ MonotoneNC i) ⊂ (P encBits ∩ MonotoneNC (i + 1))`, witnessed by the polynomial-time
+decidable language `monotoneHierarchyLang i` (with non-uniform `MonotoneNC (i + 1)` circuits). -/
 theorem P_inter_MonotoneNC_ssubset_succ (i : ℕ) :
     ((P encBits : Set (Language Bool)) ∩ MonotoneNC i) ⊂
       ((P encBits : Set (Language Bool)) ∩ MonotoneNC (i + 1)) := by
@@ -564,10 +565,10 @@ theorem P_inter_MonotoneNC_ssubset_succ (i : ℕ) :
   rw [← heq] at hmem
   exact monotoneHierarchyLang_notMem i hmem.2
 
-/-- **Strict separation `P ∩ mNC ⊊ P ∩ mP/poly`** [RazMcKenzie1999]:
-`(P encBits ∩ MonotoneNCAll) ⊂ (P encBits ∩ MonotonePPoly)`, witnessed by the polynomial-time
-decidable language `monotonePolyLang` (which has non-uniform `≤ 3 * n + 1`-gate monotone circuits
-yet lies outside `MonotoneNCAll`). -/
+/-- **Strict separation `P ∩ mNC ⊊ P ∩ mP/poly`** [RazMcKenzie1999] (Combinatorica 19(3):403–435,
+locator unverified): `(P encBits ∩ MonotoneNCAll) ⊂ (P encBits ∩ MonotonePPoly)`, witnessed by the
+polynomial-time decidable language `monotonePolyLang` (which has non-uniform `≤ 3 * n + 1`-gate
+monotone circuits yet lies outside `MonotoneNCAll`). -/
 theorem P_inter_MonotoneNCAll_ssubset_MonotonePPoly :
     ((P encBits : Set (Language Bool)) ∩ MonotoneNCAll) ⊂
       ((P encBits : Set (Language Bool)) ∩ MonotonePPoly) := by
