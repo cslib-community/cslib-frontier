@@ -4,9 +4,7 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
-module
-
-public import CslibFrontier.Computability.Streaming.MisraGries.Merge
+import CslibFrontier.Computability.Streaming.MisraGries.Merge
 
 /-!
 # Mergeable Misra–Gries clients
@@ -14,8 +12,6 @@ public import CslibFrontier.Computability.Streaming.MisraGries.Merge
 These examples exercise weighted cancellation, the zero-counter boundary, different merge-tree
 shapes, and merging sequential summaries that were built with different counter budgets.
 -/
-
-public section
 
 namespace CslibFrontierTests.MisraGriesMerge
 
