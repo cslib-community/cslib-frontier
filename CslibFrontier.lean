@@ -3680,6 +3680,7 @@ public import CslibFrontier.Computability.Complexity.Fagin.Converse
 public import CslibFrontier.DataStructure.AdjacencyList.Memory
 public import CslibFrontier.Computability.Distributed.AsyncByzantine.Bracha
 public import CslibFrontier.Foundations.Probability.InnerProductResampling
+public import CslibFrontier.Computability.TreeEval.CatalyticRegisterStep
 public import CslibFrontier.Crypto.Protocols.VOLE.KOSExtractor
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Montgomery
 public import CslibFrontier.Crypto.Primitives.HQC.Correctness
@@ -3905,6 +3906,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.Gadgets.Vnoc
 public import CslibFrontier.Foundations.Combinatorics.FunctionalGraph.ForestSegments
 public import CslibFrontier.Foundations.Quantum.LinearityRounding
 public import CslibFrontier.Foundations.Quantum.Algebra.CStar
+public import CslibFrontier.Computability.TreeEval.MatchingVectorZ6
 public import CslibFrontier.Computability.WordRAM.Realization.Random
 public import CslibFrontier.Foundations.Probability.Gaussian.QuadrantMono
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.CountTriple
@@ -4408,6 +4410,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputa
 public import CslibFrontier.Algorithms.LinearAlgebra.SparseLDLRowRanges
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalExec
+public import CslibFrontier.Computability.TreeEval.MatchingVectorZ6.Codec
 public import CslibFrontier.Foundations.Data.Finset.Lowest
 public import CslibFrontier.Foundations.Quantum.Algebra.Orthogonalization
 public import CslibFrontier.Crypto.Protocols.AnonymousToken.DraftUOVBridge
@@ -11185,6 +11188,7 @@ public import CslibFrontier.Crypto.Primitives.Garbling.HalfGates.Scheme
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.DriverComputable
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.Certificate.Batch
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CycleSpaceConverse
+public import CslibFrontier.Computability.TreeEval.MatchingVectorZ6.Controls
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.LinearProbing.FiveWise
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayoutData
 public import CslibFrontier.Crypto.Protocols.HMQV
