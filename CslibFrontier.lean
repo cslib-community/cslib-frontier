@@ -2865,6 +2865,7 @@ public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.L
 public import CslibFrontier.Foundations.Combinatorics.SeparatingCoordinates
 public import CslibFrontier.Crypto.Computational.Encryption.CCA.AssociatedData
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.IncidenceNetworkAdmissible
+public import CslibFrontier.Computability.Complexity.Classes.PP.Vinodchandran
 public import CslibFrontier.Logics.Propositional.Algebraic.FunctionalPigeonhole
 public import CslibFrontier.Foundations.Analysis.ODE.Hurwitz
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.BoundedPrefix
