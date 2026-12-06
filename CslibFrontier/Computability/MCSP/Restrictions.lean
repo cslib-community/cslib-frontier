@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.MCSP.Basic
 public import Mathlib.Data.Finset.Piecewise
 import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
+import CslibFrontier.Foundations.Data.BitString.Agree
 import Mathlib.Data.Finset.Sigma
 import Mathlib.Data.Finset.Sum
 
@@ -108,18 +109,9 @@ private theorem pow_card_le_acceptingTables_of_agrees_off {f : BitString n → B
     (hAccept : ∀ t : BitString n, (∀ i ∉ free, t i = center i) → f t = true) :
     2 ^ free.card ≤ (acceptingTables f).card := by
   classical
-  let table (bits : free → Bool) : BitString n :=
-    fun i => if hi : i ∈ free then bits ⟨i, hi⟩ else center i
-  have hTable (bits : free → Bool) : table bits ∈ acceptingTables f :=
-    mem_acceptingTables.mpr (hAccept (table bits) fun i hi => by simp [table, hi])
-  let into (bits : free → Bool) : acceptingTables f := ⟨table bits, hTable bits⟩
-  have hInjective : Function.Injective into := by
-    intro a b h
-    funext i
-    have hi := congrFun (congrArg Subtype.val h) i.val
-    simpa [into, table, i.property] using hi
-  simpa only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] using
-    Fintype.card_le_of_injective into hInjective
+  rw [← Cslib.BitString.card_filter_forall_notMem_eq free center]
+  exact Finset.card_le_card fun t ht =>
+    mem_acceptingTables.mpr (hAccept t (Finset.mem_filter.mp ht).2)
 
 /-- If every table agreeing with `center` on `fixed` is accepted and at most `2 ^ B` tables
 are accepted, at most `B` coordinates lie outside `fixed`. -/
