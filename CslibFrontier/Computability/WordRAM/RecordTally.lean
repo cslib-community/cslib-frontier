@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Structured
 import CslibFrontier.Computability.WordRAM.SymbolicExec
-import Mathlib.Data.List.Count
 
 /-!
 # Native tally of counter addresses
@@ -27,7 +26,6 @@ uses the final count at each target to bound all increments at that target.
 
 * `Cslib.WordRAM.RecordTally.address_counts_exec`: each cell gains its address multiplicity,
   and execution takes exactly eight ticks per input address plus two for the exit.
-* `Cslib.WordRAM.RecordTally.code_size`: the loop occupies nine flat instructions.
 -/
 
 public section
@@ -43,11 +41,6 @@ and registers four and five hold the current address and counter value. -/
         .seq (.op (.exactBin .add 5 5 2)) <|
           .seq (.op (.store 4 5)) <|
             .seq (.op (.exactBin .add 0 0 2)) (.op (.exactBin .sub 1 1 2))
-
-/-- The tally loop has nine flat instructions, including the control transfers. -/
-theorem code_size : code.size = 9 := by
-  unfold code
-  rfl
 
 private def step (x : Data 6) :=
   let a := x.mem (x.regs 0)
@@ -71,20 +64,17 @@ theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 
     ∃ y, Exec w code x y (8 * xs.length + 2) ∧ ∀ a, y.mem a = x.mem a + xs.count a := by
   induction xs generalizing x with
   | nil =>
-    exact ⟨x, .loop_exit (by simp [Cond.Holds, hz, hlen]), by simp⟩
+    exact ⟨x, .loop_exit (by simp [Cond.holds_lt, hz, hlen]), by simp⟩
   | cons a xs ih =>
     obtain ⟨hc, hn, h1, h0, hm⟩ := fields x
-    have head : x.mem (x.regs 0) = a := by
-      have hh := hin 0 (by simp)
-      rw [Nat.add_zero] at hh
-      exact hh.trans (by rfl)
+    have head : x.mem (x.regs 0) = a := hin 0 (by simp)
     have hbound := hcap a (by simp)
-    have hcur' : Fits w (x.regs 0 + 1) := by unfold Fits at *; simp at hcur; omega
+    have hcur' : Fits w (x.regs 0 + 1) := hcur.of_le (by simp)
     have hvalue : Fits w (x.mem (x.mem (x.regs 0)) + 1) := by
       rw [head]
       simp only [List.count_cons_self] at hbound
       exact hbound.of_le (by omega)
-    have hcount : Fits w (x.regs 1 - 1) := by unfold Fits at *; simp at hlen hcur; omega
+    have hcount : Fits w (x.regs 1 - 1) := hcur.of_le (by simp [hlen]; omega)
     have hin' (i : ℕ) (hi : i < xs.length) : (step x).mem ((step x).regs 0 + i) = xs[i] := by
       have hs := hsep a (by simp)
       have hne : x.regs 0 + 1 + i ≠ a := by
@@ -92,7 +82,7 @@ theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 
         omega
       rw [hm, head, hc, Function.update_of_ne hne]
       rw [Nat.add_assoc, Nat.add_comm 1 i]
-      exact (hin (i + 1) (by simp [hi])).trans (by rfl)
+      exact hin (i + 1) (by simp [hi])
     have hs' (b : ℕ) (hb : b ∈ xs) :
         b < (step x).regs 0 ∨ (step x).regs 0 + xs.length ≤ b := by
       have h := hsep b (by simp [hb])
@@ -111,7 +101,7 @@ theorem address_counts_exec (w : ℕ) (xs : List ℕ) (x : Data 6) (ho : x.regs 
     refine ⟨y, ?_, fun j => ?_⟩
     · rw [show 8 * (a :: xs).length + 2 = 6 + (8 * xs.length + 2) + 2 by simp; omega]
       unfold code at hy ⊢
-      refine Exec.loop_iter (by simp [Cond.Holds, hz, hlen]) ?_ hy
+      refine Exec.loop_iter (by simp [Cond.holds_lt, hz, hlen]) ?_ hy
       have hle : 1 ≤ x.regs 1 := by simp [hlen]
       refine WP.Exact.exec ?_
       wram_exec [ho, hcur', hvalue, hcount, hle]
