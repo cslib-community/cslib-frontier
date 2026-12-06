@@ -90,10 +90,6 @@ namespace InstabilityCert
 
 variable {n₁ n₂ m p q : ℕ}
 
-private theorem isShape_ofMatrix {k : ℕ} (M : Matrix (Fin k) (Fin k) ℚ) :
-    isShape k k (RowTable.ofMatrix M).rows = true :=
-  (isShape_iff_wellFormed (RowTable.ofMatrix M)).2 (RowTable.wellFormed_ofMatrix M)
-
 /-- The reindexing `Fin n₁ ⊕ Fin n₂ ≃ Fin (n₁ + n₂)` of square matrices, as an algebra
 isomorphism. -/
 private abbrev reix (n₁ n₂ : ℕ) :
@@ -133,9 +129,9 @@ theorem check_padUpstream {c : InstabilityCert} {P : List (List ℚ)} {G₁ : Ra
         c.rate • (1 : Matrix (Fin n₁ ⊕ Fin n₂) (Fin n₁ ⊕ Fin n₂) ℚ) by
       rw [← fromBlocks_one, fromBlocks_smul]; simp only [smul_zero], map_smul, map_one]
   simp only [check, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq]
-  refine ⟨⟨⟨⟨⟨⟨isShape_ofMatrix _, isShape_ofMatrix _⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
+  refine ⟨⟨⟨⟨⟨⟨isShape_rows_ofMatrix _, isShape_rows_ofMatrix _⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩, ?_⟩
   · -- `diag(P₁, 0)` is symmetric
-    refine (transpose_eq_self_iff (rows := padUpstreamRows n₁ n₂ P) (isShape_ofMatrix _)).2 ?_
+    refine (transpose_eq_self_iff (rows := padUpstreamRows n₁ n₂ P) (isShape_rows_ofMatrix _)).2 ?_
     rw [hP', reix_transpose]
     simp only [Pb, fromBlocks_transpose, transpose_zero, hPs']
   · simp [padUpstream, hx]

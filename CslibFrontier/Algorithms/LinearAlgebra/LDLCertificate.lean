@@ -140,9 +140,9 @@ the dimensions, and the kernel's GMP-accelerated `Nat` operations do the arithme
 * `Cslib.LinearAlgebra.transpose_eq_self_iff`: the list symmetry check is matrix symmetry.
 * `Cslib.LinearAlgebra.exists_isShape_ofLists_eq`, `Cslib.LinearAlgebra.isShape_rowsMap₂`: every
   matrix has rows of the right shape, those of `Cslib.RowTable.ofMatrix`
-  (`Cslib.LinearAlgebra.ofLists_rows_ofMatrix`), and `rowsMap₂` returns them. The bridges
-  `Cslib.LinearAlgebra.ofLists_rows_eq_toMatrix` and `Cslib.LinearAlgebra.isShape_iff_wellFormed`
-  identify `ofLists` and `isShape` with `Cslib.RowTable.toMatrix` and `Cslib.RowTable.WellFormed`.
+  (`Cslib.LinearAlgebra.ofLists_rows_ofMatrix`, `Cslib.LinearAlgebra.isShape_rows_ofMatrix`), and
+  `rowsMap₂` returns them. The bridges `Cslib.LinearAlgebra.ofLists_rows_eq_toMatrix` and
+  `Cslib.LinearAlgebra.isShape_iff_wellFormed` identify `ofLists` and `isShape` with `Cslib.RowTable.toMatrix` and `Cslib.RowTable.WellFormed`.
 * `Cslib.LinearAlgebra.LDLCert.posDef_of_factorsLyapunovResidual`,
   `Cslib.LinearAlgebra.LDLCert.posSemidef_of_factorsLyapunovResidual`: residual soundness for a
   symmetric `P`.
@@ -323,12 +323,16 @@ theorem ofLists_rows_ofMatrix [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) 
     ofLists m n (Cslib.RowTable.ofMatrix M).rows = M :=
   (ofLists_rows_eq_toMatrix _).trans (Cslib.RowTable.toMatrix_ofMatrix M)
 
+/-- The rows of `Cslib.RowTable.ofMatrix M` are `m` rows of `n` entries. -/
+theorem isShape_rows_ofMatrix [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
+    isShape m n (Cslib.RowTable.ofMatrix M).rows = true :=
+  (isShape_iff_wellFormed (Cslib.RowTable.ofMatrix M)).2 (Cslib.RowTable.wellFormed_ofMatrix M)
+
 /-- Every matrix is read from some list of `m` rows of `n` entries, the rows of
 `Cslib.RowTable.ofMatrix M`. -/
 theorem exists_isShape_ofLists_eq [Zero α] {m n : ℕ} (M : Matrix (Fin m) (Fin n) α) :
     ∃ rows : List (List α), isShape m n rows = true ∧ ofLists m n rows = M :=
-  ⟨(Cslib.RowTable.ofMatrix M).rows,
-    (isShape_iff_wellFormed _).2 (Cslib.RowTable.wellFormed_ofMatrix M), ofLists_rows_ofMatrix M⟩
+  ⟨(Cslib.RowTable.ofMatrix M).rows, isShape_rows_ofMatrix M, ofLists_rows_ofMatrix M⟩
 
 /-- Two lists of `m` rows of `n` entries with the same matrix are equal. -/
 theorem eq_of_ofLists_eq [Zero α] {m k : ℕ} {A B : List (List α)}

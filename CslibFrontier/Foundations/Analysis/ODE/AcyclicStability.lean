@@ -526,27 +526,25 @@ theorem norm_exp_smul_mulVec_le_fromBlocks_zero₁₂ (A₁ : Matrix n₁ n₁ �
     Sum.inr)‖
   exact (sq_le_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by linarith)
 
+omit [DecidableEq n₁] [DecidableEq n₂] in
+private theorem norm_toLp_sumElim_zero_left (b : n₂ → ℝ) :
+    ‖WithLp.toLp 2 (Sum.elim (0 : n₁ → ℝ) b)‖ = ‖WithLp.toLp 2 b‖ := by
+  have h := norm_toLp_sumElim_sq (0 : n₁ → ℝ) b
+  rw [WithLp.toLp_zero, norm_zero] at h
+  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by simpa using h)
+
 /-- **The cascade from `(0, x₂)` is stage 2.** In the Euclidean norm, the trajectory of
 `[[A₁, 0], [K, A₂]]` from `(0, x₂)` has the size of that of `A₂` from `x₂`. -/
 theorem norm_exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero (A₁ : Matrix n₁ n₁ ℝ)
     (K : Matrix n₂ n₁ ℝ) (A₂ : Matrix n₂ n₂ ℝ) (t : ℝ) (x₂ : n₂ → ℝ) :
     ‖WithLp.toLp 2 (exp (t • fromBlocks A₁ 0 K A₂) *ᵥ Sum.elim (0 : n₁ → ℝ) x₂)‖ =
       ‖WithLp.toLp 2 (exp (t • A₂) *ᵥ x₂)‖ := by
-  have h := norm_toLp_sumElim_sq (0 : n₁ → ℝ) (exp (t • A₂) *ᵥ x₂)
-  rw [WithLp.toLp_zero, norm_zero, ← exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero A₁ K] at h
-  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by simpa using h)
+  rw [exp_smul_fromBlocks_zero₁₂_mulVec_sumElim_zero, norm_toLp_sumElim_zero_left]
 
 omit [DecidableEq n₁] [DecidableEq n₂] in
 private theorem norm_toLp_sumElim_zero_right (a : n₁ → ℝ) :
     ‖WithLp.toLp 2 (Sum.elim a (0 : n₂ → ℝ))‖ = ‖WithLp.toLp 2 a‖ := by
   have h := norm_toLp_sumElim_sq a (0 : n₂ → ℝ)
-  rw [WithLp.toLp_zero, norm_zero] at h
-  exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by simpa using h)
-
-omit [DecidableEq n₁] [DecidableEq n₂] in
-private theorem norm_toLp_sumElim_zero_left (b : n₂ → ℝ) :
-    ‖WithLp.toLp 2 (Sum.elim (0 : n₁ → ℝ) b)‖ = ‖WithLp.toLp 2 b‖ := by
-  have h := norm_toLp_sumElim_sq (0 : n₁ → ℝ) b
   rw [WithLp.toLp_zero, norm_zero] at h
   exact (sq_eq_sq₀ (norm_nonneg _) (norm_nonneg _)).1 (by simpa using h)
 
