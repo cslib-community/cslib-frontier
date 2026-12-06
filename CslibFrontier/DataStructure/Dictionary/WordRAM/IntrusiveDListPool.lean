@@ -108,7 +108,7 @@ theorem RegionsDisjoint.abutting {n : ℕ} (R : Fin n → ℕ × ℕ)
   · exact Or.inl (hstep i j hlt)
   · exact Or.inr (hstep j i hlt)
 
-theorem region_word_ne {n a₁ a₂ : ℕ} {R : Fin n → ℕ × ℕ} {i j : Fin n} (hne : i ≠ j)
+private theorem region_word_ne {n a₁ a₂ : ℕ} {R : Fin n → ℕ × ℕ} {i j : Fin n} (hne : i ≠ j)
     (hdisj : RegionsDisjoint R) (hi : R i = (a₁, a₁ + 1)) (hj : R j = (a₂, a₂ + 1)) :
     a₁ ≠ a₂ := by
   have hd := hdisj i j hne
@@ -139,7 +139,7 @@ private theorem wellFormed_update {w a v : ℕ} {s : Memory.State}
     · simpa only [Function.update_self] using hv
     · simpa only [Function.update_of_ne hne] using hwf.mem_fits x⟩
 
-theorem wellFormed_writePacked {w base k idx val : ℕ} {s : Memory.State}
+private theorem wellFormed_writePacked {w base k idx val : ℕ} {s : Memory.State}
     (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
     Memory.WellFormed w ⟨writePacked base k w s.mem idx val, s.frontier⟩ :=
   ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
@@ -153,7 +153,7 @@ theorem readPacked_write_update {base k w idx val x : ℕ}
     rw [readPacked_writePacked_self _ _ _ _ _ hval, Function.update_self]
   · rw [readPacked_writePacked_of_ne hw _ h _, Function.update_of_ne h, heq]
 
-theorem region_update_readPacked {n w b o₁ o₂ N k : ℕ} {R : Fin n → ℕ × ℕ}
+private theorem region_update_readPacked {n w b o₁ o₂ N k : ℕ} {R : Fin n → ℕ × ℕ}
     (hw : 0 < w) {i j : Fin n} (hne : i ≠ j) (hdisj : RegionsDisjoint R)
     (hi : R i = (b + o₁, b + o₁ + 1)) (hj : R j = (b + o₂, b + o₂ + packedWords N k w))
     (mem : ℕ → ℕ) (val : ℕ) {idx : ℕ} (hidx : idx < N) :
@@ -168,35 +168,13 @@ theorem region_update_readPacked {n w b o₁ o₂ N k : ℕ} {R : Fin n → ℕ 
   · right
     omega
 
-theorem region_update_other {n a₁ : ℕ} {R : Fin n → ℕ × ℕ} {i j : Fin n} (hne : i ≠ j)
+private theorem region_update_other {n a₁ : ℕ} {R : Fin n → ℕ × ℕ} {i j : Fin n} (hne : i ≠ j)
     (hdisj : RegionsDisjoint R) (hi : R i = (a₁, a₁ + 1)) (mem : ℕ → ℕ) (val : ℕ)
     {a : ℕ} (ha1 : (R j).1 ≤ a) (ha2 : a < (R j).2) :
     Function.update mem a₁ val a = mem a := by
   have hd := hdisj i j hne
   rw [hi] at hd
   exact Function.update_of_ne (by rcases hd with h | h <;> omega) _ _
-
-theorem region_writePacked_plain {n w b o₁ o₂ N k : ℕ} {R : Fin n → ℕ × ℕ}
-    (hw : 0 < w) {i j : Fin n} (hne : i ≠ j) (hdisj : RegionsDisjoint R)
-    (hi : R i = (b + o₁, b + o₁ + 1)) (hj : R j = (b + o₂, b + o₂ + packedWords N k w))
-    (mem : ℕ → ℕ) {idx : ℕ} (hidx : idx < N) (val : ℕ) :
-    writePacked (b + o₂) k w mem idx val (b + o₁) = mem (b + o₁) := by
-  have hd := hdisj i j hne
-  rw [hi, hj] at hd
-  refine writePacked_outside hw mem hidx val ?_
-  intro ⟨h1, h2⟩
-  rcases hd with h | h <;> omega
-
-theorem region_writePacked_readPacked {n w b o₁ o₂ N₁ k₁ N₂ k₂ : ℕ} {R : Fin n → ℕ × ℕ}
-    (hw : 0 < w) {i j : Fin n} (hne : i ≠ j) (hdisj : RegionsDisjoint R)
-    (hi : R i = (b + o₁, b + o₁ + packedWords N₁ k₁ w))
-    (hj : R j = (b + o₂, b + o₂ + packedWords N₂ k₂ w))
-    (mem : ℕ → ℕ) {idx₁ idx₂ : ℕ} (h1 : idx₁ < N₁) (h2 : idx₂ < N₂) (val : ℕ) :
-    readPacked (b + o₁) k₁ w (writePacked (b + o₂) k₂ w mem idx₂ val) idx₁ =
-      readPacked (b + o₁) k₁ w mem idx₁ := by
-  have hd := hdisj i j hne
-  rw [hi, hj] at hd
-  exact readPacked_writePacked_disjoint hw h1 h2 hd
 
 theorem region_writePacked_other {n w b o N k : ℕ} {R : Fin n → ℕ × ℕ}
     (hw : 0 < w) {i j : Fin n} (hne : i ≠ j) (hdisj : RegionsDisjoint R)
@@ -225,6 +203,39 @@ theorem region_writePacked_slot_ne {n cw b o N k : ℕ} {R : Fin n → ℕ × �
     (hv : ∀ x < N, readPacked (b + o) k cw mem x = v x) :
     ∀ x < N, readPacked (b + o) k cw mem' x = v x := fun x hx =>
   (region_readPacked_of_mem_eq hw_c (hother j hne) hj hx).trans (hv x hx)
+
+/-- Writing into packed region `i` preserves all words inside every disjoint region `j ≠ i`. -/
+theorem region_writePacked_mem_ne {n cw b o N k : ℕ} {R : Fin n → ℕ × ℕ}
+    (hw_c : 0 < cw) {i : Fin n} (hdisj : RegionsDisjoint R)
+    {mem mem' : ℕ → ℕ} {idx val : ℕ}
+    (hi : R i = (b + o, b + o + packedWords N k cw))
+    (hmem' : mem' = writePacked (b + o) k cw mem idx val) (hidx : idx < N)
+    (j : Fin n) (hne : j ≠ i) {a : ℕ} (ha1 : (R j).1 ≤ a) (ha2 : a < (R j).2) :
+    mem' a = mem a :=
+  hmem' ▸ region_writePacked_other hw_c hne.symm hdisj hi mem hidx val ha1 ha2
+
+private theorem region_writePacked_word_eq {n cw b o N k : ℕ} {R : Fin n → ℕ × ℕ}
+    (hw_c : 0 < cw) {i : Fin n} (hdisj : RegionsDisjoint R)
+    {mem mem' : ℕ → ℕ} {idx val : ℕ}
+    (hi : R i = (b + o, b + o + packedWords N k cw))
+    (hmem' : mem' = writePacked (b + o) k cw mem idx val) (hidx : idx < N)
+    (j : Fin n) (hne : j ≠ i) {a v0 : ℕ} (hj : R j = (a, a + 1)) (ha : mem a = v0) :
+    mem' a = v0 := by
+  have h := region_writePacked_mem_ne hw_c hdisj hi hmem' hidx j hne (a := a)
+  rw [hj] at h
+  exact (h le_rfl (Nat.lt_succ_self _)).trans ha
+
+/-- Writing into packed region `i` preserves a pair of single-word regions `j₀ ≠ i` and `j₁ ≠ i`. -/
+theorem region_writePacked_wordPair_eq {n cw b o N k : ℕ} {R : Fin n → ℕ × ℕ}
+    (hw_c : 0 < cw) {i : Fin n} (hdisj : RegionsDisjoint R)
+    {mem mem' : ℕ → ℕ} {idx val : ℕ}
+    (hi : R i = (b + o, b + o + packedWords N k cw))
+    (hmem' : mem' = writePacked (b + o) k cw mem idx val) (hidx : idx < N)
+    (j₀ j₁ : Fin n) (hne0 : j₀ ≠ i) (hne1 : j₁ ≠ i) {a₀ a₁ v₀ v₁ : ℕ}
+    (h0 : R j₀ = (a₀, a₀ + 1)) (h1 : R j₁ = (a₁, a₁ + 1)) (ha₀ : mem a₀ = v₀) (ha₁ : mem a₁ = v₁) :
+    mem' a₀ = v₀ ∧ mem' a₁ = v₁ :=
+  ⟨region_writePacked_word_eq hw_c hdisj hi hmem' hidx j₀ hne0 h0 ha₀,
+   region_writePacked_word_eq hw_c hdisj hi hmem' hidx j₁ hne1 h1 ha₁⟩
 
 theorem RegionsFit.wordFits {n w b o : ℕ} {R : Fin n → ℕ × ℕ} (hfit : RegionsFit w R)
     (i : Fin n) (hi : R i = (b + o, b + o + 1)) : Fits w (b + o) := by
@@ -257,7 +268,7 @@ theorem framedTriple_regionReadPacked {n w cw b o N k idx : ℕ} {R : Fin n → 
   rw [hw_eq]
   exact ⟨hr, hs'⟩
 
-theorem framedTriple_regionWriteWord {n w a val : ℕ} {R : Fin n → ℕ × ℕ} {s : Memory.State}
+private theorem framedTriple_regionWriteWord {n w a val : ℕ} {R : Fin n → ℕ × ℕ} {s : Memory.State}
     (hwf : Memory.WellFormed w s) (hall : RegionsAllocated R s) (i : Fin n)
     (hi : R i = (a, a + 1)) (hval : Fits w val) :
     Memory.FramedTriple w s (Memory.write a val) 1 (regionsFootprint R) fun _ s' =>
@@ -301,14 +312,15 @@ theorem framedTriple_regionWritePacked {n w cw b o N k idx val : ℕ} {R : Fin n
   rw [hwm] at hwf' ⊢
   exact ⟨rfl, rfl, hwf'⟩
 
-theorem ite_bind_pure_eq {β : Type} (P : Prop) [Decidable P]
+private theorem ite_bind_pure_eq {β : Type} (P : Prop) [Decidable P]
     (a : Memory.Prog Unit) (k : Unit → Memory.Prog β) :
     (if P then (a >>= k) else k ()) = (if P then a else pure ()) >>= k := by
   by_cases h : P <;> simp [h]
 
-theorem ite_bind_eq {β : Type} (P : Prop) [Decidable P]
-    (a b : Memory.Prog Unit) (k : Unit → Memory.Prog β) :
-    (if P then (a >>= k) else (b >>= k)) = (if P then a else b) >>= k := by
+/-- Distribute monadic bind across an `if-then-else` on `Memory.Prog`. -/
+theorem ite_bind {α β : Type} (P : Prop) [Decidable P]
+    (a b : Memory.Prog α) (k : α → Memory.Prog β) :
+    (if P then a else b) >>= k = if P then (a >>= k) else (b >>= k) := by
   by_cases h : P <;> simp [h]
 
 /-! ## Section 2: Pure Free-List Pool and Doubly-Linked List Chains -/
@@ -1581,15 +1593,9 @@ private theorem framedTriple_dlistWrite {w : ℕ} {c : DListPoolConfig} {v : DLi
     cases sl <;> rfl
   refine (framedTriple_regionWritePacked henv.w_eq henv.w_pos henv.ptrBits_le hwf hall
     sl.reg hi hidx).mono le_rfl fun _ s' ⟨hmem', hfr', hwf'⟩ => ?_
-  have hother (j : Fin 6) (hne : j ≠ sl.reg) {a : ℕ}
-      (ha1 : (c.region j).1 ≤ a) (ha2 : a < (c.region j).2) : s'.mem a = s.mem a :=
-    hmem' ▸ region_writePacked_other hw_c hne.symm henv.disjoint hi s.mem hidx val ha1 ha2
-  have hfh : s'.mem (c.base + c.freeHeadOff) = (sl.upd v idx val).fh := by
-    rw [show (sl.upd v idx val).fh = v.fh by cases sl <;> rfl]
-    exact (hother 0 (by cases sl <;> decide) le_rfl (Nat.lt_succ_self _)).trans hv.1
-  have hbp : s'.mem (c.base + c.bumpOff) = (sl.upd v idx val).bp := by
-    rw [show (sl.upd v idx val).bp = v.bp by cases sl <;> rfl]
-    exact (hother 1 (by cases sl <;> decide) le_rfl (Nat.lt_succ_self _)).trans hv.2.1
+  have hother := region_writePacked_mem_ne hw_c henv.disjoint hi hmem' hidx
+  obtain ⟨hfh, hbp⟩ := (region_writePacked_wordPair_eq hw_c henv.disjoint hi hmem' hidx 0 1
+    (by cases sl <;> decide) (by cases sl <;> decide) rfl rfl hv.1 hv.2.1)
   cases sl
   · exact ⟨hfr', hwf', hfh, hbp,
       fun x hx => hmem' ▸ readPacked_write_update hw_c hval v.hd s.mem (hv.2.2.1 x hx),
@@ -1866,7 +1872,7 @@ theorem framedTriple_removeProg {w : ℕ} {a : DListNodeArgs} {ls : ℕ → List
   have hv₁' : DListView.Matches a.cfg (if v.nx a.node = 0 then v else
       { v with pv := Function.update v.pv (v.nx a.node - 1) (v.pv a.node) }) s₁.mem := by
     by_cases hn0 : v.nx a.node = 0 <;> simp_all
-  rw [ite_bind_pure_eq, ite_bind_pure_eq, ite_bind_eq]
+  rw [ite_bind_pure_eq, ite_bind_pure_eq, ← ite_bind]
   refine FramedTriple.call (framedTriple_removeProg_link (l := l) (z := a.node) henv hwf₁ hall₁
       hv₁' hl hpv_le hnx_le) Set.Subset.rfl fun _ s₂ ⟨hfr₂, hwf₂, hv₂⟩ _ => ?_
   have hall₂ : a.cfg.Allocated s₂ := hall₁.mono (by rw [hfr₂])
@@ -1883,6 +1889,22 @@ theorem framedTriple_removeProg {w : ℕ} {a : DListNodeArgs} {ls : ℕ → List
     exact hv₃
 
 /-! ## Section 6: Uniform Parameter-Free `Realizes .exact` Certificates -/
+
+private theorem DListPoolEnv.cap_fits {w : ℕ} {c : DListPoolConfig}
+    (h : DListPoolEnv w c) : Fits w c.cap :=
+  h.cap_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
+
+private theorem DListPoolEnv.nextEnd_fits {w : ℕ} {c : DListPoolConfig} (h : DListPoolEnv w c) :
+    Fits w (c.base + c.nextOff + packedWords c.cap c.ptrBits w) := by
+  simpa only [h.w_eq, DListPoolConfig.region] using h.fits 5
+
+private theorem DListPoolEnv.ptrSafe {w : ℕ} {c : DListPoolConfig} (h : DListPoolEnv w c)
+    (i : Fin 6) {o N idx : ℕ}
+    (hi : c.region i = (c.base + o, c.base + o + packedWords N c.ptrBits c.w))
+    (hidx : idx < N) :
+    ∃ N', w = c.w ∧ 0 < w ∧ c.ptrBits ≤ w ∧ idx < N' ∧
+      c.base + o + packedWords N' c.ptrBits w < 2 ^ w :=
+  h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le i hi hidx
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `hasQuotaProg`. -/
 theorem realizes_hasQuotaProg :
@@ -1901,7 +1923,7 @@ theorem realizes_isEmptyProg :
   realize [realizes_readPackedGen]
   all_goals first
     | exact Nat.one_lt_two_pow h.w_pos.ne'
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 2 rfl (by omega)
+    | exact h.ptrSafe 2 rfl (by omega)
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `allocPushFrontProg`. -/
 theorem realizes_allocPushFrontProg :
@@ -1909,22 +1931,12 @@ theorem realizes_allocPushFrontProg :
       (fun w a _ => DListPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_poolPopProg, realizes_readPackedGen, realizes_writePackedGen]
   all_goals
-    have hcap_fit : Fits w d.cfg.cap :=
-      h.cap_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
-    first
-    | exact h.w_eq
-    | exact h.w_pos
-    | exact h.ptrBits_le
-    | exact h.cap_lt
-    | exact h.fits.wordFits 0 rfl
-    | exact h.fits.wordFits 1 rfl
-    | exact (by simpa only [h.w_eq, DListPoolConfig.region] using h.fits 5)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 3 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 2 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 5 rfl (by omega)
-    | fits [hcap_fit]
-    | omega
+    (first
+      | exact h.w_eq | exact h.w_pos | exact h.ptrBits_le | exact h.cap_lt
+      | exact h.fits.wordFits 0 rfl | exact h.fits.wordFits 1 rfl | exact h.nextEnd_fits
+      | exact h.ptrSafe 3 rfl (by omega) | exact h.ptrSafe 2 rfl (by omega)
+      | exact h.ptrSafe 4 rfl (by omega) | exact h.ptrSafe 5 rfl (by omega)
+      | fits [h.cap_fits] | omega)
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `popFrontProg`. -/
 theorem realizes_popFrontProg :
@@ -1932,22 +1944,15 @@ theorem realizes_popFrontProg :
       (fun w a _ => DListPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_poolPushProg, realizes_readPackedGen, realizes_writePackedGen]
   all_goals
-    have hcap_fit : Fits w d.cfg.cap :=
-      h.cap_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
-    first
-    | exact h.w_eq
-    | exact h.w_pos
-    | exact h.ptrBits_le
-    | exact ⟨d.cfg.cap, h.cap_lt, by omega,
-        by simpa only [h.w_eq, DListPoolConfig.region] using h.fits 5⟩
-    | exact h.fits.wordFits 0 rfl
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 2 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 5 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl (by omega)
-    | fits [hcap_fit]
-    | exact Nat.one_lt_two_pow h.w_pos.ne'
-    | (simp only [Nat.not_lt] at *
-       omega)
+    (first
+      | exact h.w_eq | exact h.w_pos | exact h.ptrBits_le
+      | exact ⟨d.cfg.cap, h.cap_lt, by omega, h.nextEnd_fits⟩
+      | exact h.fits.wordFits 0 rfl
+      | exact h.ptrSafe 2 rfl (by omega) | exact h.ptrSafe 5 rfl (by omega)
+      | exact h.ptrSafe 4 rfl (by omega) | fits [h.cap_fits]
+      | exact Nat.one_lt_two_pow h.w_pos.ne'
+      | (simp only [Nat.not_lt] at *
+         omega))
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `removeProg`. -/
 theorem realizes_removeProg :
@@ -1955,20 +1960,13 @@ theorem realizes_removeProg :
       (fun w a _ => DListPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_poolPushProg, realizes_readPackedGen, realizes_writePackedGen]
   all_goals
-    have hcap_fit : Fits w d.cfg.cap :=
-      h.cap_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
-    first
-    | exact h.w_eq
-    | exact h.w_pos
-    | exact h.ptrBits_le
-    | exact ⟨d.cfg.cap, h.cap_lt, by omega,
-        by simpa only [h.w_eq, DListPoolConfig.region] using h.fits 5⟩
-    | exact h.fits.wordFits 0 rfl
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 3 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 5 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 2 rfl (by omega)
-    | omega
+    (first
+      | exact h.w_eq | exact h.w_pos | exact h.ptrBits_le
+      | exact ⟨d.cfg.cap, h.cap_lt, by omega, h.nextEnd_fits⟩
+      | exact h.fits.wordFits 0 rfl
+      | exact h.ptrSafe 3 rfl (by omega) | exact h.ptrSafe 4 rfl (by omega)
+      | exact h.ptrSafe 5 rfl (by omega) | exact h.ptrSafe 2 rfl (by omega)
+      | omega)
 
 end Cslib.DataStructure.Dictionary.WordRAM.IntrusiveDListPool
 

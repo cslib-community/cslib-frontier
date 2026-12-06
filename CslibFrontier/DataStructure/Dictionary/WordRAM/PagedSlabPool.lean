@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.IntrusiveDListPool
-public import CslibFrontier.Computability.WordRAM.Realization.Loop
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Realize
@@ -215,48 +214,22 @@ structure SlabPoolConfig where
   deriving DecidableEq, Repr
 
 /-- Explicit 16-word encoding of `SlabPoolConfig`. -/
-word_enc_structure slabPoolConfigWords : SlabPoolConfig where
-  base : wordWords,
-  w : wordWords,
-  ptrBits : wordWords,
-  ownerBits : wordWords,
-  cellBits : wordWords,
-  numClasses : wordWords,
-  maxPages : wordWords,
-  pageCells : wordWords,
-  maxSlabsPerPage : wordWords,
-  freeHeadOff : wordWords,
-  bumpOff : wordWords,
-  freeNextOff : wordWords,
-  clsCountOff : wordWords,
-  clsPageOff : wordWords,
-  ownerOff : wordWords,
-  arenaOff : wordWords
-
-local macro "slabCfgVec%" : term =>
-  `((⟨fun c : SlabPoolConfig => ![c.base, c.w, c.ptrBits, c.ownerBits, c.cellBits, c.numClasses,
-      c.maxPages, c.pageCells, c.maxSlabsPerPage, c.freeHeadOff, c.bumpOff, c.freeNextOff,
-      c.clsCountOff, c.clsPageOff, c.ownerOff, c.arenaOff], fun c₁ c₂ h => by
-      cases c₁
-      cases c₂
-      simp only [SlabPoolConfig.mk.injEq]
-      refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-      · simpa using congrFun h 0
-      · simpa using congrFun h 1
-      · simpa using congrFun h 2
-      · simpa using congrFun h 3
-      · simpa using congrFun h 4
-      · simpa using congrFun h 5
-      · simpa using congrFun h 6
-      · simpa using congrFun h 7
-      · simpa using congrFun h 8
-      · simpa using congrFun h 9
-      · simpa using congrFun h 10
-      · simpa using congrFun h 11
-      · simpa using congrFun h 12
-      · simpa using congrFun h 13
-      · simpa using congrFun h 14
-      · simpa using congrFun h 15⟩ : SlabPoolConfig ↪ (Fin 16 → ℕ)))
+@[expose] def slabPoolConfigWords : SlabPoolConfig ↪ (Fin 16 → ℕ) where
+  toFun c := ![c.base, c.w, c.ptrBits, c.ownerBits, c.cellBits, c.numClasses,
+    c.maxPages, c.pageCells, c.maxSlabsPerPage, c.freeHeadOff, c.bumpOff, c.freeNextOff,
+    c.clsCountOff, c.clsPageOff, c.ownerOff, c.arenaOff]
+  inj' c₁ c₂ h := by
+    cases c₁
+    cases c₂
+    simp only [SlabPoolConfig.mk.injEq]
+    exact ⟨by simpa using congrFun h 0, by simpa using congrFun h 1,
+      by simpa using congrFun h 2, by simpa using congrFun h 3,
+      by simpa using congrFun h 4, by simpa using congrFun h 5,
+      by simpa using congrFun h 6, by simpa using congrFun h 7,
+      by simpa using congrFun h 8, by simpa using congrFun h 9,
+      by simpa using congrFun h 10, by simpa using congrFun h 11,
+      by simpa using congrFun h 12, by simpa using congrFun h 13,
+      by simpa using congrFun h 14, by simpa using congrFun h 15⟩
 
 /-- Arguments for slab owner lookup (`readOwnerProg`). -/
 structure SlabSlotArgs where
@@ -272,7 +245,7 @@ structure SlabSlotArgs where
 
 /-- Explicit 19-word encoding of `SlabSlotArgs`. -/
 word_enc_structure slabSlotArgsWords : SlabSlotArgs where
-  cfg : slabCfgVec%,
+  cfg : slabPoolConfigWords,
   cl : wordWords,
   spp : wordWords,
   k : wordWords
@@ -295,7 +268,7 @@ structure SlabCellArgs where
 
 /-- Explicit 21-word encoding of `SlabCellArgs`. -/
 word_enc_structure slabCellArgsWords : SlabCellArgs where
-  cfg : slabCfgVec%,
+  cfg : slabPoolConfigWords,
   cl : wordWords,
   spp : wordWords,
   sc : wordWords,
@@ -322,7 +295,7 @@ structure SlabWriteArgs where
 
 /-- Explicit 22-word encoding of `SlabWriteArgs`. -/
 word_enc_structure slabWriteArgsWords : SlabWriteArgs where
-  cfg : slabCfgVec%,
+  cfg : slabPoolConfigWords,
   cl : wordWords,
   spp : wordWords,
   sc : wordWords,
@@ -344,7 +317,7 @@ structure SlabAllocArgs where
 
 /-- Explicit 19-word encoding of `SlabAllocArgs`. -/
 word_enc_structure slabAllocArgsWords : SlabAllocArgs where
-  cfg : slabCfgVec%,
+  cfg : slabPoolConfigWords,
   cl : wordWords,
   spp : wordWords,
   owner : wordWords
@@ -365,7 +338,7 @@ structure SlabRemoveArgs where
 
 /-- Explicit 20-word encoding of `SlabRemoveArgs`. -/
 word_enc_structure slabRemoveArgsWords : SlabRemoveArgs where
-  cfg : slabCfgVec%,
+  cfg : slabPoolConfigWords,
   cl : wordWords,
   spp : wordWords,
   sc : wordWords,
@@ -842,15 +815,9 @@ private theorem framedTriple_slabWrite {w : ℕ} {c : SlabPoolConfig} {v : SlabV
   have hi := sl.reg_eq c
   refine (framedTriple_regionWritePacked henv.w_eq henv.w_pos (sl.bits_le henv) hwf hall
     sl.reg hi hidx).mono le_rfl fun _ s' ⟨hmem', hfr', hwf'⟩ => ?_
-  have hother (j : Fin 7) (hne : j ≠ sl.reg) {a : ℕ}
-      (ha1 : (c.region j).1 ≤ a) (ha2 : a < (c.region j).2) : s'.mem a = s.mem a :=
-    hmem' ▸ region_writePacked_other hw_c hne.symm henv.disjoint hi s.mem hidx val ha1 ha2
-  have hfh : s'.mem (c.base + c.freeHeadOff) = (sl.upd v idx val).fh := by
-    rw [show (sl.upd v idx val).fh = v.fh by cases sl <;> rfl]
-    exact (hother 0 (by cases sl <;> decide) le_rfl (Nat.lt_succ_self _)).trans hv.1
-  have hbp : s'.mem (c.base + c.bumpOff) = (sl.upd v idx val).bp := by
-    rw [show (sl.upd v idx val).bp = v.bp by cases sl <;> rfl]
-    exact (hother 1 (by cases sl <;> decide) le_rfl (Nat.lt_succ_self _)).trans hv.2.1
+  have hother := region_writePacked_mem_ne hw_c henv.disjoint hi hmem' hidx
+  obtain ⟨hfh, hbp⟩ := (region_writePacked_wordPair_eq hw_c henv.disjoint hi hmem' hidx 0 1
+    (by cases sl <;> decide) (by cases sl <;> decide) rfl rfl hv.1 hv.2.1)
   cases sl
   · exact ⟨hfr', hwf', hfh, hbp,
       fun x hx => hmem' ▸ readPacked_write_update hw_c hval v.fn s.mem (hv.2.2.1 x hx),
@@ -2001,11 +1968,6 @@ private theorem slab_cnt_lt_of_div {cnt spp maxP maxS : ℕ} (hspp_pos : 0 < spp
   rw [Nat.mul_add, Nat.mul_one] at h1
   omega
 
-private theorem prog_ite_bind {α β : Type} (c : Prop) [Decidable c] (t e : Memory.Prog α)
-    (k : α → Memory.Prog β) :
-    (if c then t else e) >>= k = if c then t >>= k else e >>= k := by
-  split_ifs <;> rfl
-
 private theorem framedTriple_allocSlabProg_tail {w : ℕ} {a : SlabAllocArgs} {g : ℕ → ℕ × ℕ}
     {sl : ℕ → List SlabEntry} {s₀ s₂ : Memory.State} {pg : ℕ}
     (henv : SlabPoolEnv w a.cfg) (hwf₂ : Memory.WellFormed w s₂) (hall₂ : a.cfg.Allocated s₂)
@@ -2128,7 +2090,7 @@ theorem framedTriple_allocSlabProg {w : ℕ} {a : SlabAllocArgs} {g : ℕ → �
       fun pg s₂ ⟨hpg_lt, hfr₂, hwf₂, hpool₂, hcc₂, hinj₂, hcp_pg, hcp_old, har₂, how₂⟩ _ =>
         framedTriple_allocSlabProg_tail henv hwf₂ (hall.mono (by rw [hfr₂])) hrep hgeom hcl hspp
           hown hcnt_lt hpg_lt hfr₂ hpool₂ hcc₂ hinj₂ hcp_pg hcp_old har₂ how₂
-  simpa only [k, prog_ite_bind, bind_assoc, pure_bind] using hcall
+  simpa only [k, ite_bind, bind_assoc, pure_bind] using hcall
 
 private theorem framedTriple_copyCellStep {w : ℕ} {c : SlabPoolConfig}
     {v : SlabView} {srcBase dstBase j : ℕ} {s : Memory.State}
@@ -2212,11 +2174,7 @@ private theorem slabPoolRep_swapRemove_act_zero {c : SlabPoolConfig} {g : ℕ �
   simp only [activePages, Finset.mem_erase, Finset.mem_biUnion, Finset.mem_range, Finset.mem_image]
   constructor
   · rintro ⟨cl', hcl', p, hp, rfl⟩
-    have hinj : ∀ c1 < c.numClasses, ∀ c2 < c.numClasses,
-        ∀ p1 < classPages (sl c1).length (g c1).1, ∀ p2 < classPages (sl c2).length (g c2).1,
-        v.cp (c1 * c.maxPages + p1) = v.cp (c2 * c.maxPages + p2) → c1 = c2 ∧ p1 = p2 :=
-      fun c1 hc1 c2 hc2 p1 hp1 p2 hp2 heq => hrep.2.2.1 c1 hc1 c2 hc2 p1 hp1 p2 hp2
-        ((hcp_eq c1 hc1 p1 hp1).trans (heq.trans (hcp_eq c2 hc2 p2 hp2).symm))
+    have hinj := SlabView.cp_inj_of_rep hrep hcp_eq
     have hp_old : p < classPages (sl cl').length (g cl').1 := by
       by_cases hc : cl' = cl
       · subst hc
@@ -2261,12 +2219,7 @@ private theorem slabPoolRep_swapRemove_pool {c : SlabPoolConfig} {g : ℕ → �
       (Finset.range (classPages (sl' cl').length (g cl').1)).image fun p =>
         v'.cp (cl' * c.maxPages + p)) v'.fh v'.bp v'.fn := by
   have hspp_pos := (hgeom cl hcl).1
-  have hcp_eq : ∀ cl' < c.numClasses, ∀ p < classPages (sl cl').length (g cl').1,
-      readPacked (c.base + c.clsPageOff) c.ptrBits c.w m (cl' * c.maxPages + p) =
-      v.cp (cl' * c.maxPages + p) := fun cl' hcl' p hp =>
-    hv.2.2.2.2.1 _ (by
-      have := lt_of_lt_of_le hp (classPages_le_maxPages hrep hcl')
-      nlinarith)
+  have hcp_eq := SlabView.cp_eq_of_rep hrep hv
   have hbp_le : v.bp ≤ c.maxPages := by
     rcases hrep.1 with ⟨_, _, _, _, hle, _⟩
     exact hv.2.1 ▸ hle
@@ -2317,9 +2270,6 @@ private theorem slabPoolRep_swapRemove_slots {c : SlabPoolConfig} {g : ℕ → �
     (hcp_eq : ∀ cl' < c.numClasses, ∀ p < classPages (sl cl').length (g cl').1,
       readPacked (c.base + c.clsPageOff) c.ptrBits c.w m (cl' * c.maxPages + p) =
       v.cp (cl' * c.maxPages + p))
-    (_hinj : ∀ c1 < c.numClasses, ∀ c2 < c.numClasses,
-      ∀ p1 < classPages (sl c1).length (g c1).1, ∀ p2 < classPages (sl c2).length (g c2).1,
-      v.cp (c1 * c.maxPages + p1) = v.cp (c2 * c.maxPages + p2) → c1 = c2 ∧ p1 = p2)
     (hslot_reloc : k + 1 < (sl cl).length →
       let kLast := (sl cl).length - 1
       let pgDst := v.cp (cl * c.maxPages + k / (g cl).1)
@@ -2452,7 +2402,7 @@ private theorem slabPoolRep_swapRemove_view {c : SlabPoolConfig} {g : ℕ → �
   refine SlabPoolRep.congr_view hgeom hm'
     (slabPoolRep_swapRemove_pool hrep hgeom hv hcl hk) (fun cl' hcl' => ?_)
     (fun c1 hc1 c2 hc2 p1 hp1 p2 hp2 => hinj c1 hc1 c2 hc2 p1 ?_ p2 ?_)
-    (slabPoolRep_swapRemove_slots (v := v) hrep hgeom hv hcl hk hcp_eq hinj
+    (slabPoolRep_swapRemove_slots (v := v) hrep hgeom hv hcl hk hcp_eq
       hslot_reloc how_keep har_keep)
   · by_cases h : cl' = cl
     · subst h
@@ -2834,7 +2784,7 @@ theorem framedTriple_swapRemoveSlabProg {w : ℕ} {a : SlabRemoveArgs} {g : ℕ 
       fun ret s₁ ⟨hret, hfr₁, hwf₁, ow', ar', hv₁, hreloc, hkeep_all⟩ _ =>
         framedTriple_swapRemoveSlabProg_tail henv hwf₁ (hall.mono (by rw [hfr₁])) hrep hgeom hv hcl
           hspp hk hspp_pos hspp_le hpLast_lt hpgLast_lt hret hfr₁ hv₁ hreloc hkeep_all
-  simpa only [copyCellLoop, k, prog_ite_bind, bind_assoc, pure_bind] using hcall
+  simpa only [copyCellLoop, k, ite_bind, bind_assoc, pure_bind] using hcall
 
 /-! ## Section 6: Uniform Parameter-Free `Realizes .exact` Certificates -/
 
@@ -2860,7 +2810,7 @@ private theorem slab_arena_idx_lt_total {pg s spp sc pageCells maxPages j : ℕ}
   exact mul_add_lt_mul_of_lt hpg h2
 
 private theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
-    (_hw : 0 < w) (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp)
+    (hpg : pg < maxPages) (hspp : 0 < spp) (hsc : sc ≤ pageCells / spp)
     (hcap : Fits w (maxPages * pageCells)) :
     Fits w (pg * pageCells + s % spp * sc) := by
   by_cases hpc : pageCells = 0
@@ -2883,6 +2833,42 @@ private theorem slab_arena_base_fits {w pg s spp sc pageCells maxPages : ℕ}
         omega
       exact lt_trans (mul_add_lt_mul_of_lt hpg h2) hcap
 
+private theorem SlabPoolEnv.maxPages_fits {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c) :
+    Fits w c.maxPages :=
+  h.maxPages_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
+
+private theorem SlabPoolEnv.maxSlabs_fits {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c) :
+    Fits w (c.maxPages * c.maxSlabsPerPage) :=
+  h.maxSlabs_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
+
+private theorem SlabPoolEnv.freeNextEnd_fits {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c) :
+    Fits w (c.base + c.freeNextOff + packedWords c.maxPages c.ptrBits w) := by
+  simpa only [h.w_eq, SlabPoolConfig.region] using h.fits 2
+
+private theorem SlabPoolEnv.clsCountSafe {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c)
+    {cl : ℕ} (hcl : cl < c.numClasses) :
+    ∃ N', w = c.w ∧ 0 < w ∧ c.ptrBits ≤ w ∧ cl < N' ∧
+      c.base + c.clsCountOff + packedWords N' c.ptrBits w < 2 ^ w :=
+  h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 3 rfl hcl
+
+private theorem SlabPoolEnv.clsPageSafe {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c)
+    {idx : ℕ} (hidx : idx < c.numClasses * c.maxPages) :
+    ∃ N', w = c.w ∧ 0 < w ∧ c.ptrBits ≤ w ∧ idx < N' ∧
+      c.base + c.clsPageOff + packedWords N' c.ptrBits w < 2 ^ w :=
+  h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl hidx
+
+private theorem SlabPoolEnv.ownerSafe {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c)
+    {idx : ℕ} (hidx : idx < c.maxPages * c.maxSlabsPerPage) :
+    ∃ N', w = c.w ∧ 0 < w ∧ c.ownerBits ≤ w ∧ idx < N' ∧
+      c.base + c.ownerOff + packedWords N' c.ownerBits w < 2 ^ w :=
+  h.fits.packedSafe h.w_eq.symm h.w_pos h.ownerBits_le 5 rfl hidx
+
+private theorem SlabPoolEnv.arenaSafe {w : ℕ} {c : SlabPoolConfig} (h : SlabPoolEnv w c)
+    {idx : ℕ} (hidx : idx < c.maxPages * c.pageCells) :
+    ∃ N', w = c.w ∧ 0 < w ∧ c.cellBits ≤ w ∧ idx < N' ∧
+      c.base + c.arenaOff + packedWords N' c.cellBits w < 2 ^ w :=
+  h.fits.packedSafe h.w_eq.symm h.w_pos h.cellBits_le 6 rfl hidx
+
 /-- Uniform parameter-free `Realizes .exact` certificate for `hasPageQuotaProg`. -/
 theorem realizes_hasPageQuotaProg :
     Realizes .exact hasPageQuotaProg slabPoolConfigWords WordEncoding.encode
@@ -2898,75 +2884,62 @@ theorem realizes_readOwnerProg :
     Realizes .exact readOwnerProg slabSlotArgsWords WordEncoding.encode
       (fun w a _ => SlabPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_readPackedGen]
-  all_goals first
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl
-        (mul_add_lt_mul_of_lt (by omega) (by omega))
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ownerBits_le 5 rfl
-        (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
-    | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
-    | exact lt_trans
-        (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
-        (h.maxSlabs_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le))
-    | omega
+  all_goals
+    (first
+      | exact h.clsPageSafe (mul_add_lt_mul_of_lt (by omega) (by omega))
+      | exact h.ownerSafe
+          (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
+      | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
+      | exact lt_trans
+          (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
+          h.maxSlabs_fits
+      | omega)
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `readCellProg`. -/
 theorem realizes_readCellProg :
     Realizes .exact readCellProg slabCellArgsWords WordEncoding.encode
       (fun w a _ => SlabPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_readPackedGen]
-  all_goals first
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl
-        (mul_add_lt_mul_of_lt (by omega) (by omega))
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.cellBits_le 6 rfl
-        (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
-    | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
-    | exact lt_trans (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
-        h.arenaCap_fits
-    | omega
+  all_goals
+    (first
+      | exact h.clsPageSafe (mul_add_lt_mul_of_lt (by omega) (by omega))
+      | exact h.arenaSafe (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
+      | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
+      | exact lt_trans (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
+          h.arenaCap_fits
+      | omega)
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `writeCellProg`. -/
 theorem realizes_writeCellProg :
     Realizes .exact writeCellProg slabWriteArgsWords WordEncoding.encode
       (fun w a _ => SlabPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_readPackedGen, realizes_writePackedGen]
-  all_goals first
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl
-        (mul_add_lt_mul_of_lt (by omega) (by omega))
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.cellBits_le 6 rfl
-        (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
-    | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
-    | exact lt_trans (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
-        h.arenaCap_fits
-    | omega
+  all_goals
+    (first
+      | exact h.clsPageSafe (mul_add_lt_mul_of_lt (by omega) (by omega))
+      | exact h.arenaSafe (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
+      | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
+      | exact lt_trans (slab_arena_idx_lt_total (by omega) (by omega) (by omega) (by omega))
+          h.arenaCap_fits
+      | omega)
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `allocSlabProg`. -/
 theorem realizes_allocSlabProg :
     Realizes .exact allocSlabProg slabAllocArgsWords WordEncoding.encode
       (fun w a _ => SlabPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_poolPopProg, realizes_readPackedGen, realizes_writePackedGen]
-  all_goals
-    have hmpw : d.cfg.maxPages < 2 ^ w :=
-      h.maxPages_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
-    have hmsw : d.cfg.maxPages * d.cfg.maxSlabsPerPage < 2 ^ w :=
-      h.maxSlabs_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
-    first
-    | exact h.w_eq
-    | exact h.w_pos
-    | exact h.ptrBits_le
-    | exact h.maxPages_lt
-    | exact h.fits.wordFits 0 rfl
-    | exact h.fits.wordFits 1 rfl
-    | exact by simpa only [h.w_eq, SlabPoolConfig.region] using h.fits 2
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 3 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl
-        (mul_add_lt_mul_of_lt (by omega) (by omega))
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ownerBits_le 5 rfl
+  all_goals first
+    | exact h.w_eq | exact h.w_pos | exact h.ptrBits_le | exact h.maxPages_lt
+    | exact h.fits.wordFits 0 rfl | exact h.fits.wordFits 1 rfl | exact h.freeNextEnd_fits
+    | exact h.clsCountSafe (by omega)
+    | exact h.clsPageSafe (mul_add_lt_mul_of_lt (by omega) (by omega))
+    | exact h.ownerSafe
         (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
     | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
     | exact lt_trans
         (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
-        hmsw
-    | fits
+        h.maxSlabs_fits
+    | fits [h.maxPages_fits, h.maxSlabs_fits]
     | omega
 
 private def copyCellStepSafe (w : ℕ)
@@ -3027,7 +3000,7 @@ private theorem copyCell_iterationSafe {w : ℕ} {c : SlabPoolConfig} {srcBase d
   omega
 
 private theorem slab_sc_fits {w spp sc pageCells maxPages : ℕ}
-    (_hspp : 0 < spp) (hsc : sc ≤ pageCells / spp) (hmp : 0 < maxPages)
+    (hsc : sc ≤ pageCells / spp) (hmp : 0 < maxPages)
     (hcap : Fits w (maxPages * pageCells)) :
     Fits w sc := by
   refine lt_of_le_of_lt ?_ hcap
@@ -3051,35 +3024,26 @@ theorem realizes_swapRemoveSlabProg :
       (fun w a _ => SlabPoolEnv w a.cfg) (fun _ _ => 0) := by
   realize [realizes_poolPushProg, realizes_readPackedGen, realizes_writePackedGen,
     realizes_copyCellLoop]
-  all_goals
-    have hmpw : d.cfg.maxPages < 2 ^ w :=
-      h.maxPages_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
-    have hmsw : d.cfg.maxPages * d.cfg.maxSlabsPerPage < 2 ^ w :=
-      h.maxSlabs_lt.trans_le (Nat.pow_le_pow_right two_pos h.ptrBits_le)
-    first
-    | exact h.w_eq
-    | exact h.w_pos
-    | exact h.ptrBits_le
-    | exact ⟨d.cfg.maxPages, h.maxPages_lt, by omega,
-        by simpa only [h.w_eq, SlabPoolConfig.region] using h.fits 2⟩
+  all_goals first
+    | exact h.w_eq | exact h.w_pos | exact h.ptrBits_le
+    | exact ⟨d.cfg.maxPages, h.maxPages_lt, by omega, h.freeNextEnd_fits⟩
     | exact h.fits.wordFits 0 rfl
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 3 rfl (by omega)
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ptrBits_le 4 rfl
-        (mul_add_lt_mul_of_lt (by omega) (by omega))
-    | exact h.fits.packedSafe h.w_eq.symm h.w_pos h.ownerBits_le 5 rfl
+    | exact h.clsCountSafe (by omega)
+    | exact h.clsPageSafe (mul_add_lt_mul_of_lt (by omega) (by omega))
+    | exact h.ownerSafe
         (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
     | exact copyCell_iterationSafe h
         (fun j hj => slab_arena_idx_lt_total (by omega) (by omega) (by omega) hj)
         (fun j hj => slab_arena_idx_lt_total (by omega) (by omega) (by omega) hj)
-        (slab_arena_base_fits h.w_pos (by omega) (by omega) (by omega) h.arenaCap_fits)
-        (slab_arena_base_fits h.w_pos (by omega) (by omega) (by omega) h.arenaCap_fits)
-        (slab_sc_fits (spp := d.spp) (by omega) (by omega) (by omega) h.arenaCap_fits)
+        (slab_arena_base_fits (by omega) (by omega) (by omega) h.arenaCap_fits)
+        (slab_arena_base_fits (by omega) (by omega) (by omega) h.arenaCap_fits)
+        (slab_sc_fits (spp := d.spp) (by omega) (by omega) h.arenaCap_fits)
     | exact lt_trans (mul_add_lt_mul_of_lt (by omega) (by omega)) h.clsPageCap_fits
     | exact lt_trans
         (mul_add_lt_mul_of_lt (by omega) (lt_of_lt_of_le (Nat.mod_lt _ (by omega)) (by omega)))
-        hmsw
-    | exact slab_arena_base_fits h.w_pos (by omega) (by omega) (by omega) h.arenaCap_fits
-    | fits
+        h.maxSlabs_fits
+    | exact slab_arena_base_fits (by omega) (by omega) (by omega) h.arenaCap_fits
+    | fits [h.maxPages_fits, h.maxSlabs_fits]
     | omega
 
 end Cslib.DataStructure.Dictionary.WordRAM.PagedSlabPool

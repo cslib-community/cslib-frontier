@@ -345,7 +345,7 @@ theorem test_dlist_pool_16bit_ops :
 /-- Native `ExecWithin 16` (`¬ReadsWidth`, `y ≠ x`) tests for `IntrusiveDListPool`
 (`allocPushFrontProg` and `removeProg`) at nonzero base `10`. -/
 theorem test_dlist_pool_16bit_native :
-    (∃ (r C : ℕ) (f : Fin r) (src : Fin 12 → Fin r) (_res : Fin 1 → Fin r)
+    (∃ (r C : ℕ) (f : Fin r) (src : Fin 12 → Fin r) (res : Fin 1 → Fin r)
         (c : Code .exact r), ¬c.ReadsWidth ∧
       ∃ x y : Data r,
         x.regs ∘ src = dListListArgsWords ⟨testDListCfg, 0⟩ ∧
@@ -354,8 +354,10 @@ theorem test_dlist_pool_16bit_native :
           (C * (memoryCost (allocPushFrontProg ⟨testDListCfg, 0⟩) testDListState0 + 1)) ∧
         memoryState f y =
           (Memory.spec 16).clientState testDListState0 (allocPushFrontProg ⟨testDListCfg, 0⟩) ∧
+        y.regs (res 0) =
+          (Memory.spec 16).clientResult testDListState0 (allocPushFrontProg ⟨testDListCfg, 0⟩) ∧
         y ≠ x) ∧
-    (∃ (r C : ℕ) (f : Fin r) (src : Fin 12 → Fin r) (_res : Fin 1 → Fin r)
+    (∃ (r C : ℕ) (f : Fin r) (src : Fin 12 → Fin r) (res : Fin 1 → Fin r)
         (c : Code .exact r), ¬c.ReadsWidth ∧
       let s1 := (Memory.spec 16).clientState testDListState0 (allocPushFrontProg ⟨testDListCfg, 0⟩)
       let s2 := (Memory.spec 16).clientState s1 (allocPushFrontProg ⟨testDListCfg, 0⟩)
@@ -366,15 +368,16 @@ theorem test_dlist_pool_16bit_native :
         memoryState f x = s3 ∧
         ExecWithin 16 c x y (C * (memoryCost (removeProg ⟨testDListCfg, z1⟩) s3 + 1)) ∧
         memoryState f y = (Memory.spec 16).clientState s3 (removeProg ⟨testDListCfg, z1⟩) ∧
+        y.regs (res 0) = (Memory.spec 16).clientResult s3 (removeProg ⟨testDListCfg, z1⟩) ∧
         y ≠ x) := by
   obtain ⟨l1, l3, l4, hok1, hl10, hok3, hl30, _, _, _, _, _, hok4, hl40, _, hv0, hv3⟩ :=
     dlist_step_trace
   constructor
   · obtain ⟨r, C, f, src, res, c, hnw, hrun⟩ :=
       runNativeExplicit dListListArgsWords realizes_allocPushFrontProg
-    obtain ⟨x, y, _, hsrc, hx, hex, hy, _⟩ := hrun 16 ⟨testDListCfg, 0⟩ testDListState0
+    obtain ⟨x, y, _, hsrc, hx, hex, hy, hres⟩ := hrun 16 ⟨testDListCfg, 0⟩ testDListState0
       (fun i => by fin_cases i <;> decide) testDListWF0 testDListEnv hv0
-    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, fun heq => ?_⟩
+    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, hres 0, fun heq => ?_⟩
     have hmem := mem_eq_of_state_eq hx hy heq
     have h0 := (testDListRep0.2.1 0 (by decide)).2.1
     have h1 := (hok1.1.2.1 0 (by decide)).2.1
@@ -393,9 +396,9 @@ theorem test_dlist_pool_16bit_native :
         rw [hl30] at h
         exact (h (by simp)).1
       exact Fin.lastCases (hz1_lt.trans (by decide)) (fun i => by fin_cases i <;> decide)
-    obtain ⟨x, y, _, hsrc, hx, hex, hy, _⟩ := hrun 16 ⟨testDListCfg, z1⟩ _ hfit hok3.2.2.1
+    obtain ⟨x, y, _, hsrc, hx, hex, hy, hres⟩ := hrun 16 ⟨testDListCfg, z1⟩ _ hfit hok3.2.2.1
       testDListEnv hv3
-    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, fun heq => ?_⟩
+    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, hres 0, fun heq => ?_⟩
     have hmem := mem_eq_of_state_eq hx hy heq
     have h3 := (hok3.1.2.1 0 (by decide)).2.1
     have h4 := (hok4.1.2.1 0 (by decide)).2.1
@@ -647,7 +650,7 @@ theorem test_slab_pool_16bit_ops :
 /-- Native `ExecWithin 16` (`¬ReadsWidth`, `y ≠ x`) tests for `PagedSlabPool`
 (`allocSlabProg` and `swapRemoveSlabProg`) at nonzero base `10`. -/
 theorem test_slab_pool_16bit_native :
-    (∃ (r C : ℕ) (f : Fin r) (src : Fin 19 → Fin r) (_res : Fin 1 → Fin r)
+    (∃ (r C : ℕ) (f : Fin r) (src : Fin 19 → Fin r) (res : Fin 1 → Fin r)
         (c : Code .exact r), ¬c.ReadsWidth ∧
       ∃ x y : Data r,
         x.regs ∘ src = slabAllocArgsWords ⟨testSlabCfg, 0, 2, 5⟩ ∧
@@ -656,8 +659,10 @@ theorem test_slab_pool_16bit_native :
           (C * (memoryCost (allocSlabProg ⟨testSlabCfg, 0, 2, 5⟩) testSlabState0 + 1)) ∧
         memoryState f y =
           (Memory.spec 16).clientState testSlabState0 (allocSlabProg ⟨testSlabCfg, 0, 2, 5⟩) ∧
+        y.regs (res 0) =
+          (Memory.spec 16).clientResult testSlabState0 (allocSlabProg ⟨testSlabCfg, 0, 2, 5⟩) ∧
         y ≠ x) ∧
-    (∃ (r C : ℕ) (f : Fin r) (src : Fin 20 → Fin r) (_res : Fin 2 → Fin r)
+    (∃ (r C : ℕ) (f : Fin r) (src : Fin 20 → Fin r) (res : Fin 2 → Fin r)
         (c : Code .exact r), ¬c.ReadsWidth ∧
       let s1 := (Memory.spec 16).clientState testSlabState0 (allocSlabProg ⟨testSlabCfg, 0, 2, 5⟩)
       let s2 := (Memory.spec 16).clientState s1 (allocSlabProg ⟨testSlabCfg, 0, 2, 7⟩)
@@ -673,15 +678,17 @@ theorem test_slab_pool_16bit_native :
           (C * (memoryCost (swapRemoveSlabProg ⟨testSlabCfg, 0, 2, 2, 0⟩) s5 + 1)) ∧
         memoryState f y =
           (Memory.spec 16).clientState s5 (swapRemoveSlabProg ⟨testSlabCfg, 0, 2, 2, 0⟩) ∧
+        (∀ i, y.regs (res i) = WordEncoding.encode
+          ((Memory.spec 16).clientResult s5 (swapRemoveSlabProg ⟨testSlabCfg, 0, 2, 2, 0⟩)) i) ∧
         y ≠ x) := by
   obtain ⟨sl1, sl5, sl6, hok1, hsl1, hok5, hlen50, _, _, _, hok6, hlen60, _, _, _, _, hv0, hv5⟩ :=
     slab_step_trace
   constructor
   · obtain ⟨r, C, f, src, res, c, hnw, hrun⟩ :=
       runNativeExplicit slabAllocArgsWords realizes_allocSlabProg
-    obtain ⟨x, y, _, hsrc, hx, hex, hy, _⟩ := hrun 16 ⟨testSlabCfg, 0, 2, 5⟩ testSlabState0
+    obtain ⟨x, y, _, hsrc, hx, hex, hy, hres⟩ := hrun 16 ⟨testSlabCfg, 0, 2, 5⟩ testSlabState0
       (fun i => by fin_cases i <;> decide) testSlabWF0 testSlabEnv hv0
-    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, fun heq => ?_⟩
+    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, hres 0, fun heq => ?_⟩
     have hmem := mem_eq_of_state_eq hx hy heq
     have h0 := testSlabRep0.2.1 0 (by decide)
     have h1 := hok1.1.2.1 0 (by decide)
@@ -693,9 +700,9 @@ theorem test_slab_pool_16bit_native :
     omega
   · obtain ⟨r, C, f, src, res, c, hnw, hrun⟩ :=
       runNativeExplicit slabRemoveArgsWords realizes_swapRemoveSlabProg
-    obtain ⟨x, y, _, hsrc, hx, hex, hy, _⟩ := hrun 16 ⟨testSlabCfg, 0, 2, 2, 0⟩ _
+    obtain ⟨x, y, _, hsrc, hx, hex, hy, hres⟩ := hrun 16 ⟨testSlabCfg, 0, 2, 2, 0⟩ _
       (fun i => by fin_cases i <;> decide) hok5.2.2.1 testSlabEnv hv5
-    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, fun heq => ?_⟩
+    refine ⟨r, C, f, src, res, c, hnw, x, y, hsrc, hx, hex, hy, hres, fun heq => ?_⟩
     have hmem := mem_eq_of_state_eq hx hy heq
     have h5 := hok5.1.2.1 0 (by decide)
     have h6 := hok6.1.2.1 0 (by decide)
