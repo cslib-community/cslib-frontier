@@ -664,14 +664,6 @@ public lemma length_eCSt_le (dg df : Desc) (w : List Bool) (y : List ℕ) (uf ug
 
 /-! ### The composition as a fold -/
 
-/-- The time of the composition, simplified. -/
-lemma compose_time (c N L E Q : ℕ) (hE : E ≤ L) (hQ : 1 ≤ Q) :
-    c * (N + E + Q * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
-      ≤ 20 * c * (Q * (N + 1) ^ 2 * (L + 1) ^ 3) := by
-  refine scan_passes_time_le _ _ _ _ _ _ ?_ le_rfl hQ
-  have hL : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by decide) _
-  lia
-
 /-- **The composition, on given descriptions.** If the machine described by `df` halts on the
 bits of every input after `uf` steps with the symbols `y`, which are bits, and the machine
 described by `dg` halts on `y` after `ug` steps with the encoded value of `h`, then `h` is
@@ -696,6 +688,10 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
         (bitTr.events (encIn a)) j)).length ≤ L a := by
     rw [bitTr_events]
     exact length_eCSt_le dg df (encIn a) (y a) (uf a) (ug a) (hhaltf a) (hy a) (hbits a) hi j
+  have hFinal (a : α) :
+      (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))
+        (ug a * (uf a + 1) - 1 + 1))).length ≤ L a :=
+    hL a (Nat.sub_add_cancel (hpos a)).le 0
   have hinit : ComputableInO (fun _ : α => cInit dg df) encIn eCSt
       (fun a => (encIn a).length) fun _ => 0 := by
     obtain ⟨c₀, hc₀⟩ := computableInTimeAndSpace_of_const (encIn := encIn) (encOut := eCSt)
@@ -758,23 +754,27 @@ public theorem computableInTimeAndSpace_compose {α γ : Type} {encIn : α ↪ L
     rintro a i hi j -
     exact hL a (show i ≤ ug a * (uf a + 1) by omega) j
   case refine_8 =>
-    intro a
-    exact hL a (show ug a * (uf a + 1) - 1 + 1 ≤ ug a * (uf a + 1) by have := hpos a; omega) 0
-  refine ⟨20 * c, hc.mono
-    (fun a => ?_) fun a => ?_⟩
+    exact hFinal
+  refine ⟨40 * c, hc.mono (fun a => ?_) fun a => ?_⟩
   all_goals
-    have hE : (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))
-        (ug a * (uf a + 1) - 1 + 1))).length ≤ L a :=
-      hL a (show ug a * (uf a + 1) - 1 + 1 ≤ ug a * (uf a + 1) by have := hpos a; omega) 0
-    have hP : ug a * (uf a + 1) - 1 + 1 = ug a * (uf a + 1) := by have := hpos a; omega
+    have hE := hFinal a
     generalize (eCSt (passState (cInit dg df) cNext cEnd (bitTr.events (encIn a))
       (ug a * (uf a + 1) - 1 + 1))).length = E at hE ⊢
-  · change _ ≤ 20 * c * (ug a * (uf a + 1) * ((encIn a).length + 1) ^ 2 * (L a + 1) ^ 3)
-    rw [hP]
-    exact compose_time c (encIn a).length (L a) E (ug a * (uf a + 1)) hE (hpos a)
-  · change _ ≤ 20 * c * (L a + 1)
-    rw [show 20 * c * (L a + 1) = c * (20 * (L a + 1)) by ring]
-    exact Nat.mul_le_mul_left c (by omega)
+  · let Q := ug a * (uf a + 1)
+    let N := (encIn a).length
+    change _ ≤ 40 * c * (Q * (N + 1) ^ 2 * (L a + 1) ^ 3)
+    have hQ : Q + 1 ≤ 2 * Q := by have : 1 ≤ Q := hpos a; lia
+    have hE' : E ≤ (E + 1) ^ 3 := (Nat.le_succ _).trans (Nat.le_self_pow (by decide) _)
+    calc
+      _ ≤ _ := Nat.mul_le_mul_left c (Nat.add_le_add_right (by lia) _)
+      _ ≤ 20 * c * ((Q + 1) * (N + 1) ^ 2 * (L a + 1) ^ 3) :=
+        final_time c N Q (L a) 0 E (Nat.zero_le _) hE
+      _ ≤ 20 * c * (2 * Q * (N + 1) ^ 2 * (L a + 1) ^ 3) :=
+        Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ (Nat.mul_le_mul_right _ hQ))
+      _ = _ := by rw [show (40 : ℕ) = 20 * 2 by rfl]; ac_rfl
+  · change _ ≤ 40 * c * (L a + 1)
+    rw [Nat.mul_assoc 40, Nat.mul_left_comm 40 c]
+    exact Nat.mul_le_mul_left c (by lia)
 
 /-! ### Machines -/
 

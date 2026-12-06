@@ -660,15 +660,10 @@ def encInState : InState ↪ List Bool :=
   ⟨fun q => encUnary q.toFin, fun a b h => by
     cases a <;> cases b <;> simp_all [InState.toFin]⟩
 
-/-- Simplify the time bound of `ComputableInTimeAndSpace.multiPassFold_translate` for input length
-`N`, state length at most `L`, and round cost at most `9 * (L + 1) ^ 3`. The one-time overhead may
-include an input traversal and two cubic state costs. A positive pass bound pays for both the
-overhead and the repeated scans. -/
-public lemma scan_passes_time_le (c N L overhead passes passBound : ℕ)
-    (hoverhead : overhead ≤ N + 2 * (L + 1) ^ 3) (hpasses : passes ≤ passBound)
-    (hbound : 1 ≤ passBound) :
-    c * (overhead + passes * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
-      ≤ 20 * c * (passBound * (N + 1) ^ 2 * (L + 1) ^ 3) := by
+/-- The time of the universal machine, simplified. -/
+public lemma final_time (c N t L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
+    c * (N + (P + 1) ^ 2 + (E + 1) ^ 3 + (t - 1 + 1) * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
+      ≤ 20 * c * ((t + 1) * (N + 1) ^ 2 * (L + 1) ^ 3) := by
   let Y := (L + 1) ^ 3
   let Z := (N + 1) ^ 2 * Y
   have hL : L + 1 ≤ Y := Nat.le_self_pow (by decide) _
@@ -682,26 +677,19 @@ public lemma scan_passes_time_le (c N L overhead passes passBound : ℕ)
       _ = 10 * ((N + 1) * Y) := Nat.mul_left_comm _ _ _
       _ ≤ _ := Nat.mul_le_mul_left _ hNZ
   have hscan : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by lia
-  have hbudget : Z ≤ passBound * Z := Nat.le_mul_of_pos_left _ hbound
+  have hP' : (P + 1) ^ 2 ≤ Y :=
+    (Nat.pow_le_pow_left (Nat.succ_le_succ hP) 2).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos L) (by decide))
+  have hE' := Nat.pow_le_pow_left (Nat.succ_le_succ hE) 3
+  have hbudget : Z ≤ (t + 1) * Z := Nat.le_mul_of_pos_left _ (Nat.succ_pos t)
   rw [Nat.mul_assoc 20, Nat.mul_left_comm 20 c]
   apply Nat.mul_le_mul_left
   calc
-    _ ≤ N + 2 * Y + passBound * (11 * Z) :=
-      Nat.add_le_add hoverhead (Nat.mul_le_mul hpasses hscan)
-    _ = N + 2 * Y + 11 * (passBound * Z) := by rw [Nat.mul_left_comm passBound 11]
-    _ ≤ 20 * (passBound * Z) := by lia
-    _ = _ := by rw [Nat.mul_assoc passBound ((N + 1) ^ 2) Y]
-
-/-- The time of the universal machine, simplified. -/
-public lemma final_time (c N t L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
-    c * (N + (P + 1) ^ 2 + (E + 1) ^ 3 + (t - 1 + 1) * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
-      ≤ 20 * c * ((t + 1) * (N + 1) ^ 2 * (L + 1) ^ 3) := by
-  refine scan_passes_time_le _ _ _ _ _ _ ?_ (Nat.succ_le_succ (Nat.sub_le t 1)) (Nat.succ_pos t)
-  have h₁ : (P + 1) ^ 2 ≤ (L + 1) ^ 3 :=
-    (Nat.pow_le_pow_left (Nat.succ_le_succ hP) 2).trans
-      (Nat.pow_le_pow_right (Nat.succ_pos L) (by decide))
-  have h₂ := Nat.pow_le_pow_left (Nat.succ_le_succ hE) 3
-  lia
+    _ ≤ N + 2 * Y + (t + 1) * (11 * Z) :=
+      Nat.add_le_add (by lia) (Nat.mul_le_mul (Nat.succ_le_succ (Nat.sub_le t 1)) hscan)
+    _ = N + 2 * Y + 11 * ((t + 1) * Z) := by rw [Nat.mul_left_comm (t + 1) 11]
+    _ ≤ 20 * ((t + 1) * Z) := by lia
+    _ = _ := by rw [Nat.mul_assoc (t + 1) ((N + 1) ^ 2) Y]
 
 /-- The space of the universal machine, simplified. -/
 lemma final_space (c L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
