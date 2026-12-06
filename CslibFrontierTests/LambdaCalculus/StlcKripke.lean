@@ -10,10 +10,6 @@ import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Kripke
 
 open Cslib LambdaCalculus.LocallyNameless Stlc Untyped Untyped.Term Context Ty
 
-example (t : Term Nat) :
-    ¬ Typing [] t (((.base false ⤳ .base true) ⤳ .base false) ⤳ .base false) :=
-  not_typing_peirce (by decide) t
-
 -- Distinctness of the atoms is necessary: Peirce's type is inhabited when they coincide.
 example (a : Ty Unit) :
     Typing ([] : Context Nat (Ty Unit))

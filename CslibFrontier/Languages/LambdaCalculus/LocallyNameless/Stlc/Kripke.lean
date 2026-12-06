@@ -21,12 +21,16 @@ derivation is valid in every such model.
 The two-world countermodel for Peirce's law gives a concrete consequence beyond Boolean
 soundness: there is no closed term of type `((p → q) → p) → p` when `p` and `q` are distinct
 base types. An everywhere false interpretation also proves that no base type has a closed
-inhabitant. The semantics is for the implicational fragment represented by `Stlc.Ty`.
-The noninhabitation of Peirce's law is the endpoint in [Selinger2013], Section 6.11,
-Exercise 32; the explicit two-world model proves it for any two distinct base types.
+inhabitant. The semantics covers the implicational fragment represented by `Stlc.Ty`, presented
+here as standard simply typed lambda calculus metatheory.
+
+## Main definitions
+
+* `Ty.kripke`: Kripke interpretation of an implicational simple type over a preorder of worlds.
 
 ## Main results
 
+* `Ty.kripke_mono`: a persistent atomic valuation makes every simple type persistent.
 * `Typing.kripke_sound`: typing is sound in every persistent Kripke valuation.
 * `not_typing_base`: no closed term inhabits a base type.
 * `not_typing_peirce`: distinct base types give an uninhabited instance of Peirce's law.
@@ -94,14 +98,8 @@ theorem not_typing_peirce {p q : Base} (different : p ≠ q) (t : Term Var) :
     ¬ Typing [] t (((.base p ⤳ .base q) ⤳ .base p) ⤳ .base p) := by
   intro h
   let valuation : Base → Bool → Prop := fun a world => a = p ∧ world = true
-  have persistent : ∀ a, Monotone (valuation a) := by
-    intro a world future hle hw
-    rcases hw with ⟨ha, hw⟩
-    refine ⟨ha, ?_⟩
-    subst world
-    cases future with
-    | false => exact False.elim ((by decide : ¬ (true : Bool) ≤ false) hle)
-    | true => rfl
+  have persistent : ∀ a, Monotone (valuation a) := fun a world future hle ⟨ha, hw⟩ =>
+    ⟨ha, by subst hw; revert hle; cases future <;> decide⟩
   have valid := h.kripke_sound valuation persistent false (by simp)
   have premise : ((.base p ⤳ .base q) ⤳ .base p).kripke valuation false := by
     intro future _ hf
@@ -110,7 +108,6 @@ theorem not_typing_peirce {p q : Base} (different : p ≠ q) (t : Term Var) :
       have bad := hf true (by decide) ⟨rfl, rfl⟩
       exact False.elim (different bad.1.symm)
     | true => exact ⟨rfl, rfl⟩
-  have impossible : false = true := (valid false le_rfl premise).2
-  cases impossible
+  exact Bool.false_ne_true (valid false le_rfl premise).2
 
 end Cslib.LambdaCalculus.LocallyNameless.Stlc
