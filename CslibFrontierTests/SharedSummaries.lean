@@ -25,7 +25,8 @@ open Cslib
 open scoped BigOperators
 
 private def parity : (Bool → ZMod 2) →ₗ[ZMod 2] ZMod 2 :=
-  LinearMap.proj false + LinearMap.proj true
+  (LinearMap.proj false : (Bool → ZMod 2) →ₗ[ZMod 2] ZMod 2) +
+    (LinearMap.proj true : (Bool → ZMod 2) →ₗ[ZMod 2] ZMod 2)
 
 private def factor (g : Bool) (x : Bool → Bool → ZMod 2) : ℕ :=
   if x g false = parity (x (!g)) then 1 else 0
@@ -34,10 +35,10 @@ private theorem factor_shift (g h : Bool) (hne : h ≠ g)
     (x : Bool → Bool → ZMod 2) (delta : Bool → ZMod 2)
     (hdelta : parity delta = 0) :
     factor g (x + Pi.single h delta) = factor g x := by
-  have hlocal : (x + Pi.single h delta) g = x g := by
+  have hlocal : (x + Pi.single h delta : Bool → Bool → ZMod 2) g = x g := by
     simp [Ne.symm hne]
   have hmeasure (i : Bool) :
-      parity ((x + Pi.single h delta) i) = parity (x i) := by
+      parity ((x + Pi.single h delta : Bool → Bool → ZMod 2) i) = parity (x i) := by
     by_cases hi : i = h
     · subst i
       simp [hdelta]
