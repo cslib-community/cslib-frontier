@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
-public import CslibFrontier.Crypto.Computational.DiscreteLog.Decodable
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Computational.Signature.WordRandomOracle
 public import CslibFrontier.Crypto.Game.CloseTo
@@ -34,10 +34,10 @@ import CslibFrontier.Tactic.SuppCases
 This module formalizes the Boneh–Lynn–Shacham (BLS) signature scheme ([BonehShoup2023],
 Section 15.5.1, pp. 627–629) in the random-oracle model, together with:
 
-* `DecodablePairingGroupFamily`: a `PairingGroupFamily` whose first source group `G₀` admits a
-  canonical polynomial-time recognizable encoding (`DecodablePrimeOrderGroupFamily`), enabling
-  native word-level verification that rejects non-canonical group encodings without stand-in
-  validity predicates.
+* `DecodablePairingGroupFamily` (defined in `CslibFrontier.Crypto.Computational.Pairing.Decodable`):
+  a `PairingGroupFamily` whose first source group `G₀` admits a canonical polynomial-time
+  recognizable encoding (`DecodablePrimeOrderGroupFamily`), enabling native word-level verification
+  that rejects non-canonical group encodings without stand-in validity predicates.
 * **Typed BLS (`PairingGroupFamily.blsTypedROMScheme`)**: keys `(α • g₁, α)` for uniform `α`,
   signing `σ := α • H(m)`, and verification `e(H(m), pk) = e(σ, g₁)`, proved correct
   (`blsTypedROMScheme_correct`), uniquely verifiable (`blsTypedROMScheme_unique`, yielding
@@ -101,75 +101,6 @@ namespace Cslib.Crypto
 
 open Probability OracleComp Protocols Protocols.ROMSignature Turing.MultiTapeTM
 open scoped ENNReal NNReal Cslib.Probability.PMF
-
-/-! ### Pairing group families with decodable `G₀` -/
-
-/-- A pairing group family whose first source group `G₀` admits a canonical polynomial-time
-recognizable decoder (`DecodablePrimeOrderGroupFamily`), so arbitrary signature bit strings can be
-tested and decoded in polynomial time without external validity stand-ins. -/
-structure DecodablePairingGroupFamily extends PairingGroupFamily where
-  /-- Decode a bit string as an element of `G₀.Carrier d`, returning `none` if the word is not
-  the canonical encoding of any element. -/
-  decode₀ : ∀ d : G₀.Desc, List Bool → Option (G₀.Carrier d)
-  /-- Decoding the encoding of any element recovers it. -/
-  decode₀_encode : ∀ (d : G₀.Desc) (x : G₀.Carrier d), decode₀ d (G₀.encode d x) = some x
-  /-- `decode₀` rejects non-canonical encodings. -/
-  encode_eq_of_decode₀_eq_some :
-    ∀ {d : G₀.Desc} {w : List Bool} {x : G₀.Carrier d}, decode₀ d w = some x → w = G₀.encode d x
-  /-- Testing membership in `Set.range (G₀.encode d)` is computable in polynomial time. -/
-  computableInPolyTime_isElem₀ :
-    ComputableInPolyTime (fun p : G₀.Desc × List Bool => (decode₀ p.1 p.2).isSome)
-      (encProd G₀.encDesc encBits) encBool
-
-namespace DecodablePairingGroupFamily
-
-variable (P : DecodablePairingGroupFamily)
-
-/-- View the first source group of `P` as a `DecodablePrimeOrderGroupFamily`. -/
-@[expose] def toDecodableG₀ : DecodablePrimeOrderGroupFamily where
-  toPrimeOrderGroupFamily := P.G₀
-  decode := P.decode₀
-  decode_encode := P.decode₀_encode
-  encode_eq_of_decode_eq_some := P.encode_eq_of_decode₀_eq_some
-  computableInPolyTime_isElem := P.computableInPolyTime_isElem₀
-
-/-- Boolean group-element membership test on `G₀`: `true` iff `P.decode₀ d w` succeeds. -/
-@[expose] def isElem₀ (p : P.G₀.Desc × List Bool) : Bool :=
-  P.toDecodableG₀.isElem p
-
-@[fun_prop] theorem computableInPolyTime_isElem₀_app {α : Type} {enc : α ↪ List Bool}
-    {d : α → P.G₀.Desc} {w : α → List Bool} (hd : ComputableInPolyTime d enc P.G₀.encDesc)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => P.isElem₀ (d a, w a)) enc encBool :=
-  DecodablePrimeOrderGroupFamily.computableInPolyTime_isElem_app hd hw
-
-/-- Build a `DecodablePairingGroupFamily` from a `DecodablePrimeOrderGroupFamily` for `G₀` and
-the remaining pairing components. -/
-abbrev ofDecodable (F₀ : DecodablePrimeOrderGroupFamily)
-    (G₁ GT : F₀.toPrimeOrderGroupFamily.Companion)
-    (pair : ∀ d,
-      F₀.Carrier d →ₗ[ZMod (F₀.order d)] G₁.Carrier d →ₗ[ZMod (F₀.order d)] GT.Carrier d)
-    (pair_generator : ∀ d, pair d (F₀.generator d) (G₁.generator d) = GT.generator d)
-    (pairEncoded : F₀.Desc × List Bool × List Bool → List Bool)
-    (pairEncoded_encode : ∀ d u v,
-      pairEncoded (d, F₀.encode d u, G₁.encode d v) = GT.encode d (pair d u v))
-    (computableInPolyTime_pairEncoded :
-      ComputableInPolyTime pairEncoded (encDescBitsPair F₀.encDesc) encBits) :
-    DecodablePairingGroupFamily where
-  G₀ := F₀.toPrimeOrderGroupFamily
-  G₁ := G₁
-  GT := GT
-  pair := pair
-  pair_generator := pair_generator
-  pairEncoded := pairEncoded
-  pairEncoded_encode := pairEncoded_encode
-  computableInPolyTime_pairEncoded := computableInPolyTime_pairEncoded
-  decode₀ := F₀.decode
-  decode₀_encode := F₀.decode_encode
-  encode_eq_of_decode₀_eq_some := F₀.encode_eq_of_decode_eq_some
-  computableInPolyTime_isElem₀ := F₀.computableInPolyTime_isElem
-
-end DecodablePairingGroupFamily
 
 /-! ### Shared unique-signature helper -/
 

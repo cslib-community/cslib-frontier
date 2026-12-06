@@ -12217,6 +12217,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation
 public import CslibFrontier.Computability.Circuit.Boolean.ModMajority
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPositionLookup
+public import CslibFrontier.Crypto.Computational.Pairing.Decodable
 public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificate
 public import CslibFrontier.Probability.PMF.Option
 public import CslibFrontier.Computability.DecisionTree.Evasive
