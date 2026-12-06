@@ -65,7 +65,7 @@ write programs over `ℕ → ℕ`.
 * `readPacked_writePacked_self`, `readPacked_writePacked_of_ne`,
   `readPacked_writePacked_bounded`, `writePacked_outside`, `readPacked_zero`: exact array laws
   for `readPacked` and `writePacked`.
-* `readPackedCode_execBounded`, `writePackedCode_execBounded`, `writePackedCode_execWithin`:
+* `readPackedCode_execBounded`, `writePackedCode_execBounded`:
   `O(1)`-step execution certificates for `readPackedCode` and `writePackedCode`.
 -/
 
@@ -742,13 +742,65 @@ theorem addrSetupCode_execWithin {base offset N k w idx : ℕ} {x : Data 10}
     wram_exec [hs14_9, hk1, hsum, Nat.one_shiftLeft, Nat.one_le_two_pow]
     all_goals wram_simp [hs14_0, hs14_1, hs14_2, hs14_3, hs14_4, hs14_5, hmem14, hc, pow_zero]
 
-private theorem execBounded_seq_exists {w L T₁ T₂ : ℕ} {c₁ c₂ : Code .exact 10}
-    {x x₁ : Data 10} {P : Data 10 → Prop}
-    (h₁ : ExecBounded w L c₁ x x₁ T₁)
-    (h₂ : ∃ x₂, ExecBounded w L c₂ x₁ x₂ T₂ ∧ P x₂) :
-    ∃ x₂, ExecBounded w L (.seq c₁ c₂) x x₂ (T₁ + T₂) ∧ P x₂ :=
-  let ⟨x₂, hx₂, hp⟩ := h₂
-  ⟨x₂, h₁.seq hx₂, hp⟩
+private def codeAddrIn {B : Basis} {r : ℕ} (P : Fin r → Prop) : Code B r → Prop
+  | .op (.load _ a) | .op (.store a _) => P a
+  | .op _ | .skip => True
+  | .seq c₁ c₂ => codeAddrIn P c₁ ∧ codeAddrIn P c₂
+  | .branch _ pos neg => codeAddrIn P pos ∧ codeAddrIn P neg
+  | .loop _ body | .loopUntil _ body => codeAddrIn P body
+  | .rand _ _ => False
+
+private instance decidableCodeAddrIn {B : Basis} {r : ℕ} (P : Fin r → Prop) [DecidablePred P] :
+    (c : Code B r) → Decidable (codeAddrIn P c)
+  | .op (.load _ a) | .op (.store a _) => inferInstanceAs (Decidable (P a))
+  | .op (.const _ _) | .op (.copy _ _) | .op (.alu _ _ _) | .skip => isTrue trivial
+  | .seq c₁ c₂ =>
+    have := decidableCodeAddrIn P c₁
+    have := decidableCodeAddrIn P c₂
+    inferInstanceAs (Decidable (_ ∧ _))
+  | .branch _ pos neg =>
+    have := decidableCodeAddrIn P pos
+    have := decidableCodeAddrIn P neg
+    inferInstanceAs (Decidable (_ ∧ _))
+  | .loop _ body | .loopUntil _ body => decidableCodeAddrIn P body
+  | .rand _ _ => isFalse id
+
+private theorem execBounded_of_exec {B : Basis} {r w L n : ℕ} {P : Fin r → Prop}
+    {c : Code B r} {x y : Data r} (h : Exec w c x y n)
+    (haddr : codeAddrIn P c) (hpres : ∀ a, P a → Code.Preserves a c)
+    (hbound : ∀ a, P a → x.regs a < L) :
+    ExecBoundedExact w L c x y n := by
+  induction h with
+  | skip => exact .skip
+  | op ho =>
+    rename_i o _ _
+    cases o with
+    | const | copy | alu => exact .op trivial ho
+    | load _ a | store a _ => exact .op (hbound a haddr) ho
+  | seq h₁ _ ih₁ ih₂ =>
+    exact .seq (ih₁ haddr.1 (fun a ha => (hpres a ha).1) hbound)
+      (ih₂ haddr.2 (fun a ha => (hpres a ha).2) fun a ha =>
+        (h₁.regs_eq (hpres a ha).1).symm ▸ hbound a ha)
+  | branch_pos hc _ ih =>
+    exact .branch_pos hc (ih haddr.1 (fun a ha => (hpres a ha).1) hbound)
+  | branch_neg hc _ ih =>
+    exact .branch_neg hc (ih haddr.2 (fun a ha => (hpres a ha).2) hbound)
+  | loop_exit hc => exact .loop_exit hc
+  | loop_iter hc hb _ ihb ihl =>
+    exact .loop_iter hc (ihb haddr hpres hbound)
+      (ihl haddr hpres fun a ha => (hb.regs_eq (hpres a ha)).symm ▸ hbound a ha)
+  | loopUntil_exit hc => exact .loopUntil_exit hc
+  | loopUntil_iter hc hb _ ihb ihl =>
+    exact .loopUntil_iter hc (ihb haddr hpres hbound)
+      (ihl haddr hpres fun a ha => (hb.regs_eq (hpres a ha)).symm ▸ hbound a ha)
+
+private theorem execBounded_of_execWithin {B : Basis} {r w L T : ℕ} {P : Fin r → Prop}
+    {c : Code B r} {x y : Data r} (h : ExecWithin w c x y T)
+    (haddr : codeAddrIn P c) (hpres : ∀ a, P a → Code.Preserves a c)
+    (hbound : ∀ a, P a → x.regs a < L) :
+    ExecBounded w L c x y T :=
+  let ⟨n, hn, he⟩ := h
+  ⟨n, hn, execBounded_of_exec he haddr hpres hbound⟩
 
 /-- `readPackedCode` executes deterministically in at most `34` instructions with every memory load
 strictly below frontier `L`, placing `readPacked (base + offset) k w x.mem idx` into `reg 2` while
@@ -767,222 +819,28 @@ theorem readPackedCode_execBounded {base offset N k w idx L : ℕ} {x : Data 10}
       x₂.regs 2 = readPacked (base + offset) k w x.mem idx := by
   obtain ⟨x₁, hex₁, hmem₁, hr0, hr1', _, hr3, hr4, hr5, hr6, hr7, hr8'⟩ :=
     addrSetupCode_execWithin hw hkw hidx hbase hr1 hr8 hr9 (hr1 ▸ hx.1 1) hfit_end
-  have hx₁ : x₁.Bounded w := hex₁.bounded hx
   have hsum := lowWidth_add_highWidth k w idx
   have hreg_addr : IsRegOnlyCode addrSetupCode := by
     simp [addrSetupCode, offsetSetupCode, maskSetupCode, IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]
-  let s₁ := x₁.set 9 (x₁.mem (x₁.regs 3))
-  have hl0 : ExecBounded w L (.op (B := .exact) (.load 9 3)) x₁ s₁ 1 :=
-    ExecBounded.load (hr3.symm ▸ Nat.lt_of_succ_lt hbound₁)
-  have hs₁ : s₁.Bounded w := hl0.bounded hx₁
-  let s₂ := s₁.set 9 (s₁.regs 9 >>> s₁.regs 5)
-  have hsr : ExecBounded w L (.op (.exactBin .shiftRight 9 9 5)) s₁ s₂ 1 :=
-    ExecBounded.op trivial (by
-      rw [Op.eval_exactBin, BinOp.evalExact]
-      exact Data.put_of_fits ((Nat.shiftRight_le _ _).trans_lt (hs₁.1 9)))
-  let s₃ := s₂.set 9 (s₂.regs 9 &&& s₂.regs 7)
-  have hand : ExecBounded w L (.op (.exactBin .and 9 9 7)) s₂ s₃ 1 :=
-    ExecBounded.op trivial (by
-      rw [Op.eval_exactBin, BinOp.evalExact]
-      exact Data.put_of_fits (Nat.and_lt_two_pow _ ((hsr.bounded hs₁).1 7)))
-  let s₄ := s₃.set 2 (s₃.mem (s₃.regs 4))
-  have hl1 : ExecBounded w L (.op (B := .exact) (.load 2 4)) s₃ s₄ 1 :=
-    ExecBounded.load <| by
-      wram_simp [s₃, s₂, s₁, hr4]
-      exact hbound₁
-  unfold readPackedCode readPackedFinishCode
-  refine execBounded_seq_exists (T₁ := 25) (T₂ := 9)
-    (ExecBounded.of_execWithin_regOnly hreg_addr hex₁) <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 8) hl0 <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 7) hsr <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 6) hand <|
-    execBounded_seq_exists (T₁ := 1) (T₂ := 5) hl1 ?_
-  have h4_0 : s₄.regs 0 = base + offset := by wram_simp [s₄, s₃, s₂, s₁, hr0]
-  have h4_1 : s₄.regs 1 = idx := by wram_simp [s₄, s₃, s₂, s₁, hr1']
-  have h4_2 : s₄.regs 2 = x.mem (base + offset + wordOffset k w idx + 1) := by
-    wram_simp [s₄, s₃, s₂, s₁, hr4, hmem₁]
-  have h4_6 : s₄.regs 6 = lowWidth k w idx := by wram_simp [s₄, s₃, s₂, s₁, hr6]
-  have h4_8 : s₄.regs 8 = 2 ^ highWidth k w idx - 1 := by wram_simp [s₄, s₃, s₂, s₁, hr8']
-  have h4_9 : s₄.regs 9 = (x.mem (base + offset + wordOffset k w idx) >>> bitOffset k w idx) &&&
-      (2 ^ lowWidth k w idx - 1) := by wram_simp [s₄, s₃, s₂, s₁, hr3, hr5, hr7, hmem₁]
-  have h4_m : s₄.mem = x.mem := by wram_simp [s₄, s₃, s₂, s₁, hmem₁]
-  refine (fun ⟨x₂, htail, hrest⟩ => ⟨x₂, ExecBounded.of_execWithin_regOnly (by
-    simp [IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]) htail, hrest⟩) (WP.exists_execWithin ?_)
-  wram_exec [h4_0, h4_1, h4_2, h4_6, h4_8, h4_9, h4_m]
-  wram_simp [h4_0, h4_1, h4_m, readPacked, readBitSlice]
-  rfl
-
-private theorem execBounded_exactBin {w L : ℕ} {op : BinOp} {d s₁ s₂ : Fin 10} {x : Data 10}
-    (hev : op.evalExact (x.regs s₁) (x.regs s₂) = some (op.eval (x.regs s₁) (x.regs s₂)))
-    (hfit : Fits w (op.eval (x.regs s₁) (x.regs s₂))) :
-    ExecBounded w L (.op (.exactBin op d s₁ s₂)) x
-      (x.set d (op.eval (x.regs s₁) (x.regs s₂))) 1 :=
-  ExecBounded.op trivial (by
-    rw [Op.eval_exactBin, hev]
-    exact Data.put_of_fits hfit)
-
-private theorem readMaskSlice_execBounded
-    {w L addr bOff len : ℕ} {reg_addr reg_mask : Fin 10} {x₀ : Data 10}
-    (hx₀ : x₀.Bounded w) (hbound : addr < L)
-    (h_mask_ne : reg_mask ≠ 9)
-    (haddr : x₀.regs reg_addr = addr) (hbOff : x₀.regs 5 = bOff)
-    (hmask : x₀.regs reg_mask = 2 ^ len - 1) :
-    ∃ s₃ : Data 10,
-      (∀ {c_rest : Code .exact 10} {T_rest : ℕ} {x₂ : Data 10},
-        ExecBounded w L c_rest s₃ x₂ T_rest →
-        ExecBounded w L
-          (.seq (.op (.load 9 reg_addr))
-          (.seq (.op (.exactBin .shiftRight 9 9 5))
-          (.seq (.op (.exactBin .and 9 9 reg_mask)) c_rest))) x₀ x₂ (3 + T_rest)) ∧
-      s₃.Bounded w ∧ s₃.mem = x₀.mem ∧
-      s₃.regs 9 = (x₀.mem addr >>> bOff) &&& (2 ^ len - 1) ∧
-      ∀ i, i ≠ 9 → s₃.regs i = x₀.regs i := by
-  let s₁ := x₀.set 9 (x₀.mem (x₀.regs reg_addr))
-  have h₁ : ExecBounded w L (.op (B := .exact) (.load 9 reg_addr)) x₀ s₁ 1 :=
-    ExecBounded.load (haddr.symm ▸ hbound)
-  let s₂ := s₁.set 9 (BinOp.shiftRight.eval (s₁.regs 9) (s₁.regs 5))
-  have h₂ := execBounded_exactBin (w := w) (L := L) (op := .shiftRight) (d := 9) (s₁ := 9)
-    (s₂ := 5) rfl ((Nat.shiftRight_le _ _).trans_lt ((h₁.bounded hx₀).1 9))
-  let s₃ := s₂.set 9 (BinOp.and.eval (s₂.regs 9) (s₂.regs reg_mask))
-  have h₃ := execBounded_exactBin (w := w) (L := L) (op := .and) (d := 9) (s₁ := 9)
-    (s₂ := reg_mask) rfl (Nat.and_lt_two_pow _ ((h₂.bounded (h₁.bounded hx₀)).1 reg_mask))
-  refine ⟨s₃, fun hrest => (h₁.seq (h₂.seq (h₃.seq hrest))).mono (by omega),
-    h₃.bounded (h₂.bounded (h₁.bounded hx₀)), rfl, ?_, fun i hi => ?_⟩
-  · wram_simp [s₃, s₂, s₁, haddr, hbOff, hmask, h_mask_ne]
-  · wram_simp [s₃, s₂, s₁, hi]
-
-private theorem writeWordSlicePrefix_execBounded
-    {w L T_val T_tail addr bOff len maskedVal : ℕ}
-    {reg_addr reg_mask : Fin 10} (wrap_val : Code .exact 10 → Code .exact 10)
-    {c_tail : Code .exact 10} {x₀ : Data 10} {P : Data 10 → Prop}
-    (hx₀ : x₀.Bounded w) (hbound : addr < L) (hlen : bOff + len ≤ w)
-    (hmv : maskedVal < 2 ^ len)
-    (h_addr_ne : reg_addr ≠ 7 ∧ reg_addr ≠ 9) (h_mask_ne : reg_mask ≠ 9)
-    (haddr : x₀.regs reg_addr = addr) (hbOff : x₀.regs 5 = bOff)
-    (hmask : x₀.regs reg_mask = 2 ^ len - 1)
-    (hc_val : ∀ {c_rest : Code .exact 10} {T_rest : ℕ} (u : Data 10),
-      u.Bounded w → (∀ i, i ≠ 9 → u.regs i = x₀.regs i) →
-      (∀ v : Data 10, v.Bounded w → v.mem = u.mem →
-        v.regs 7 = maskedVal → v.regs 9 = u.regs 9 →
-        (∀ i, i ≠ 7 → v.regs i = u.regs i) →
-        ∃ x₂, ExecBounded w L c_rest v x₂ T_rest ∧ P x₂) →
-      ∃ x₂, ExecBounded w L (wrap_val c_rest) u x₂ (T_val + T_rest) ∧ P x₂)
-    (htail : ∀ s₈ : Data 10, s₈.Bounded w → s₈.mem = x₀.mem →
-      s₈.regs reg_addr = addr →
-      s₈.regs 9 = x₀.mem addr ^^^
-        ((((x₀.mem addr >>> bOff) &&& (2 ^ len - 1)) ^^^ maskedVal) <<< bOff) →
-      (∀ i, i ≠ 7 → i ≠ 9 → s₈.regs i = x₀.regs i) →
-      ∃ x₂, ExecBounded w L c_tail s₈ x₂ T_tail ∧ P x₂) :
-    ∃ x₂, ExecBounded w L
-      (.seq (.op (.load 9 reg_addr))
-      (.seq (.op (.exactBin .shiftRight 9 9 5))
-      (.seq (.op (.exactBin .and 9 9 reg_mask))
-      (wrap_val
-      (.seq (.op (.exactBin .xor 9 9 7))
-      (.seq (.op (.exactBin .shiftLeft 9 9 5))
-      (.seq (.op (.load 7 reg_addr))
-      (.seq (.op (.exactBin .xor 9 7 9)) c_tail)))))))) x₀ x₂ (7 + T_val + T_tail) ∧ P x₂ := by
-  obtain ⟨s₃, h₃_wrap, hx₃, hmem₃, hr3_9, hs₃_other⟩ :=
-    readMaskSlice_execBounded hx₀ hbound h_mask_ne haddr hbOff hmask
-  obtain ⟨x₂, hval_rest, hp⟩ := hc_val (T_rest := 4 + T_tail) s₃ hx₃ hs₃_other
-      fun s₄ hx₄ hmem₄ hr4_7 hr4_9 hr4_other => by
-    let s₅ := s₄.set 9 (BinOp.xor.eval (s₄.regs 9) (s₄.regs 7))
-    have h₅ := execBounded_exactBin (w := w) (L := L) (op := .xor) (d := 9) (s₁ := 9) (s₂ := 7)
-      rfl (Nat.xor_lt_two_pow (hx₄.1 9) (hx₄.1 7))
-    have hs₅_9 : s₅.regs 9 = ((x₀.mem addr >>> bOff) &&& (2 ^ len - 1)) ^^^ maskedVal := by
-      wram_simp [s₅, hr4_9, hr3_9, hr4_7]
-    have hs₅_5 : s₅.regs 5 = bOff := by
-      wram_simp [s₅, hr4_other 5 (by decide), hs₃_other 5 (by decide), hbOff]
-    have hs₅_addr : s₅.regs reg_addr = addr := by
-      wram_simp [s₅, h_addr_ne.2, hr4_other reg_addr h_addr_ne.1,
-        hs₃_other reg_addr h_addr_ne.2, haddr]
-    have hs₅_mem : s₅.mem = x₀.mem := by wram_simp [s₅, hmem₄, hmem₃]
-    let s₆ := s₅.set 9 (BinOp.shiftLeft.eval (s₅.regs 9) (s₅.regs 5))
-    have h₆ := execBounded_exactBin (w := w) (L := L) (op := .shiftLeft) (d := 9) (s₁ := 9)
-      (s₂ := 5) rfl (by
-        rw [BinOp.eval, hs₅_9, hs₅_5]
-        exact shiftLeft_lt_two_pow_of_lt
-          (Nat.xor_lt_two_pow (Nat.and_two_pow_sub_one_lt _ _) hmv) (by omega))
-    let s₇ := s₆.set 7 (s₆.mem (s₆.regs reg_addr))
-    have h₇ : ExecBounded w L (.op (B := .exact) (.load 7 reg_addr)) s₆ s₇ 1 :=
-      ExecBounded.load (by
-        wram_simp [s₆, h_addr_ne.2, hs₅_addr]
-        exact hbound)
-    let s₈ := s₇.set 9 (BinOp.xor.eval (s₇.regs 7) (s₇.regs 9))
-    have h₈ := execBounded_exactBin (w := w) (L := L) (op := .xor) (d := 9) (s₁ := 7) (s₂ := 9)
-      rfl (Nat.xor_lt_two_pow ((h₇.bounded (h₆.bounded (h₅.bounded hx₄))).1 7)
-        ((h₇.bounded (h₆.bounded (h₅.bounded hx₄))).1 9))
-    have hs₈_9 : s₈.regs 9 = x₀.mem addr ^^^
-        ((((x₀.mem addr >>> bOff) &&& (2 ^ len - 1)) ^^^ maskedVal) <<< bOff) := by
-      wram_simp [s₈, s₇, s₆, hs₅_mem, hs₅_addr, hs₅_9, hs₅_5]
-    have hs₈_other : ∀ i, i ≠ 7 → i ≠ 9 → s₈.regs i = x₀.regs i := by
-      intro i hi7 hi9
-      wram_simp [s₈, s₇, s₆, s₅, hi7, hi9, hr4_other i hi7, hs₃_other i hi9]
-    obtain ⟨x₂, htail', hp⟩ := htail s₈ (h₈.bounded (h₇.bounded (h₆.bounded (h₅.bounded hx₄))))
-      (by wram_simp [s₈, s₇, s₆, hs₅_mem]) (by wram_simp [s₈, s₇, s₆, hs₅_addr, h_addr_ne.1,
-        h_addr_ne.2]) hs₈_9 hs₈_other
-    exact ⟨x₂, (h₅.seq (h₆.seq (h₇.seq (h₈.seq htail')))).mono (by omega), hp⟩
-  exact ⟨x₂, (h₃_wrap hval_rest).mono (by omega), hp⟩
-
-private theorem writePackedHigh_execBounded
-    {w L addr₁ k₀ k₁ val : ℕ} {s₉ : Data 10}
-    (hs₉ : s₉.Bounded w) (hbound₁ : addr₁ < L) (hk1 : k₁ ≤ w)
-    (hr2 : s₉.regs 2 = val) (hr4 : s₉.regs 4 = addr₁)
-    (hr6 : s₉.regs 6 = k₀) (hr8 : s₉.regs 8 = 2 ^ k₁ - 1) :
-    ∃ x₂, ExecBounded w L
-      (.seq (.op (.const 5 0))
-      (.seq (.op (.load 9 4))
-      (.seq (.op (.exactBin .shiftRight 9 9 5))
-      (.seq (.op (.exactBin .and 9 9 8))
-      (.seq (.op (.exactBin .shiftRight 7 2 6))
-      (.seq (.op (.exactBin .and 7 7 8))
-      (.seq (.op (.exactBin .xor 9 9 7))
-      (.seq (.op (.exactBin .shiftLeft 9 9 5))
-      (.seq (.op (.load 7 4))
-      (.seq (.op (.exactBin .xor 9 7 9))
-            (.op (.store 4 9)))))))))))) s₉ x₂ 11 ∧
-      x₂.mem = Function.update s₉.mem addr₁ (s₉.mem addr₁ ^^^
-        ((((s₉.mem addr₁ >>> 0) &&& (2 ^ k₁ - 1)) ^^^
-          ((val >>> k₀) &&& (2 ^ k₁ - 1))) <<< 0)) ∧
-      x₂.regs 0 = s₉.regs 0 ∧ x₂.regs 1 = s₉.regs 1 ∧ x₂.regs 2 = val := by
-  let s₁₀ := s₉.set 5 0
-  have h₁₀ : ExecBounded w L (.op (B := .exact) (.const 5 0)) s₉ s₁₀ 1 :=
-    ExecBounded.const (fits_zero w)
-  have hs₁₀_2 : s₁₀.regs 2 = val := by wram_simp [s₁₀, hr2]
-  have hs₁₀_4 : s₁₀.regs 4 = addr₁ := by wram_simp [s₁₀, hr4]
-  have hs₁₀_5 : s₁₀.regs 5 = 0 := by wram_simp [s₁₀]
-  have hs₁₀_6 : s₁₀.regs 6 = k₀ := by wram_simp [s₁₀, hr6]
-  have hs₁₀_8 : s₁₀.regs 8 = 2 ^ k₁ - 1 := by wram_simp [s₁₀, hr8]
-  refine execBounded_seq_exists (T₁ := 1) (T₂ := 10) h₁₀ ?_
-  refine writeWordSlicePrefix_execBounded
-    (fun rest => .seq (.op (.exactBin .shiftRight 7 2 6)) (.seq (.op (.exactBin .and 7 7 8)) rest))
-    (bOff := 0) (T_val := 2) (T_tail := 1) (reg_addr := 4)
-    (reg_mask := 8) (maskedVal := (val >>> k₀) &&& (2 ^ k₁ - 1))
-    (h₁₀.bounded hs₉) hbound₁ (by omega) (Nat.and_two_pow_sub_one_lt _ _)
-    (by decide) (by decide) hs₁₀_4 hs₁₀_5 hs₁₀_8 ?_ ?_
-  · intro c_rest T_rest u hu hu_other hcont
-    let v₁ := u.set 7 (BinOp.shiftRight.eval (u.regs 2) (u.regs 6))
-    have hv₁ := execBounded_exactBin (w := w) (L := L) (op := .shiftRight) (d := 7) (s₁ := 2)
-      (s₂ := 6) rfl ((Nat.shiftRight_le _ _).trans_lt (hu.1 2))
-    let v₂ := v₁.set 7 (BinOp.and.eval (v₁.regs 7) (v₁.regs 8))
-    have hv₂ := execBounded_exactBin (w := w) (L := L) (op := .and) (d := 7) (s₁ := 7) (s₂ := 8)
-      rfl (Nat.and_lt_two_pow _ ((hv₁.bounded hu).1 8))
-    have hv₂_7 : v₂.regs 7 = (val >>> k₀) &&& (2 ^ k₁ - 1) := by
-      wram_simp [v₂, v₁, BinOp.eval, (hu_other 2 (by decide)).trans hs₁₀_2,
-        (hu_other 6 (by decide)).trans hs₁₀_6, (hu_other 8 (by decide)).trans hs₁₀_8]
-    obtain ⟨x₂, hrest, hp⟩ := hcont v₂ (hv₂.bounded (hv₁.bounded hu)) rfl hv₂_7
-      (by wram_simp [v₂, v₁]) (fun i hi => by wram_simp [v₂, v₁, hi])
-    exact ⟨x₂, (hv₁.seq (hv₂.seq hrest)).mono (by omega), hp⟩
-  · intro t₈ ht₈ htmem₈ ht₈_4 ht₈_9 ht₈_other
-    let t₉ := t₈.write (t₈.regs 4) (t₈.regs 9)
-    have ht₉ : ExecBounded w L (.op (B := .exact) (.store 4 9)) t₈ t₉ 1 :=
-      ExecBounded.store (ht₈_4.symm ▸ hbound₁)
-    refine ⟨t₉, ht₉, ?_, ?_, ?_, ?_⟩
-    · rw [Data.write_mem, htmem₈, ht₈_4, ht₈_9]
-      rfl
-    · wram_simp [t₉, ht₈_other 0 (by decide) (by decide), s₁₀]
-    · wram_simp [t₉, ht₈_other 1 (by decide) (by decide), s₁₀]
-    · wram_simp [t₉, ht₈_other 2 (by decide) (by decide), hs₁₀_2]
+  obtain ⟨x₂, hex₂, hmem₂, hr0₂, hr1₂, hr2₂⟩ : ∃ x₂ : Data 10,
+      ExecWithin w readPackedFinishCode x₁ x₂ 9 ∧
+      x₂.mem = x.mem ∧ x₂.regs 0 = base + offset ∧ x₂.regs 1 = idx ∧
+      x₂.regs 2 = readPacked (base + offset) k w x.mem idx := by
+    refine WP.exists_execWithin ?_
+    unfold readPackedFinishCode
+    wram_exec [hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
+    wram_simp [hr0, hr1', hmem₁, readPacked, readBitSlice]
+    rfl
+  refine ⟨x₂, (ExecBounded.of_execWithin_regOnly hreg_addr hex₁).seq
+    (execBounded_of_execWithin (P := fun a : Fin 10 => a = 3 ∨ a = 4) hex₂
+      (by decide) (fun a ha => by rcases ha with rfl | rfl <;> decide)
+      (fun a ha => by
+        rcases ha with rfl | rfl
+        · rw [hr3]
+          omega
+        · rw [hr4]
+          exact hbound₁)),
+    hmem₂, hr0₂, hr1₂, hr2₂⟩
 
 /-- `writePackedCode` runs in `≤ 45` instructions with all loads/stores `< L`, updating `x.mem` to
 `writePacked (base + offset) k w x.mem idx val` and preserving `reg 0, 1, 2`. -/
@@ -1002,60 +860,29 @@ theorem writePackedCode_execBounded {base offset N k w idx val L : ℕ} {x : Dat
     addrSetupCode_execWithin hw hkw hidx hbase hr1 hr8 hr9 (hr1 ▸ hx.1 1) hfit_end
   have hsum := lowWidth_add_highWidth k w idx
   have hbo := bitOffset_add_lowWidth_le (k := k) (idx := idx) hw
+  have hne : base + offset + wordOffset k w idx + 1 ≠ base + offset + wordOffset k w idx := by omega
   have hreg_addr : IsRegOnlyCode addrSetupCode := by
     simp [addrSetupCode, offsetSetupCode, maskSetupCode, IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]
-  unfold writePackedCode writePackedFinishCode
-  refine execBounded_seq_exists (T₁ := 25) (T₂ := 20)
-    (ExecBounded.of_execWithin_regOnly hreg_addr hex₁) ?_
-  refine writeWordSlicePrefix_execBounded
-    (fun rest => .seq (.op (.exactBin .and 7 2 7)) rest)
-    (T_val := 1) (T_tail := 12) (reg_addr := 3)
-    (reg_mask := 7) (maskedVal := val &&& (2 ^ lowWidth k w idx - 1)) (hex₁.bounded hx)
-    (Nat.lt_of_succ_lt hbound₁) hbo (Nat.and_two_pow_sub_one_lt _ _) (by decide) (by decide)
-    hr3 hr5 hr7 ?_ ?_
-  · intro c_rest T_rest u hu hu_other hcont
-    let v := u.set 7 (BinOp.and.eval (u.regs 2) (u.regs 7))
-    have hv := execBounded_exactBin (w := w) (L := L) (op := .and) (d := 7) (s₁ := 2) (s₂ := 7)
-      rfl (Nat.and_lt_two_pow _ (hu.1 7))
-    have hv7 : v.regs 7 = val &&& (2 ^ lowWidth k w idx - 1) := by
-      wram_simp [v, BinOp.eval, (hu_other 2 (by decide)).trans (hr2'.trans hr2),
-        (hu_other 7 (by decide)).trans hr7]
-    obtain ⟨x₂, hrest, hp⟩ := hcont v (hv.bounded hu) rfl hv7 rfl (fun i hi => by wram_simp [v, hi])
-    exact ⟨x₂, (hv.seq hrest).mono (by omega), hp⟩
-  · intro s₈ hs₈ hmem₈ hs₈_3 hs₈_9 hs₈_other
-    let s₉ := s₈.write (s₈.regs 3) (s₈.regs 9)
-    have h₉ : ExecBounded w L (.op (B := .exact) (.store 3 9)) s₈ s₉ 1 :=
-      ExecBounded.store (hs₈_3.symm ▸ Nat.lt_of_succ_lt hbound₁)
-    obtain ⟨x₂, hhigh, hmem₂, hr2_0, hr2_1, hr2_2⟩ := writePackedHigh_execBounded
-      (addr₁ := base + offset + wordOffset k w idx + 1) (k₀ := lowWidth k w idx)
-      (k₁ := highWidth k w idx) (val := val) (h₉.bounded hs₈) hbound₁ (by omega)
-      (by wram_simp [s₉, hs₈_other 2 (by decide) (by decide), hr2'.trans hr2])
-      (by wram_simp [s₉, hs₈_other 4 (by decide) (by decide), hr4])
-      (by wram_simp [s₉, hs₈_other 6 (by decide) (by decide), hr6])
-      (by wram_simp [s₉, hs₈_other 8 (by decide) (by decide), hr8'])
-    refine ⟨x₂, h₉.seq hhigh, ?_, ?_, ?_, hr2_2⟩
-    · rw [hmem₂, Data.write_mem, hmem₈, hs₈_3, hs₈_9, hmem₁]
-      rfl
-    · exact hr2_0.trans (by wram_simp [s₉, hs₈_other 0 (by decide) (by decide), hr0])
-    · exact hr2_1.trans (by wram_simp [s₉, hs₈_other 1 (by decide) (by decide), hr1'])
-
-/-- `writePackedCode` executes deterministically in at most `45` instructions, updating
-`x.mem` to `writePacked (base + offset) k w x.mem idx val` while preserving `reg 0 = base + offset`,
-`reg 1 = idx`, and `reg 2 = val`. -/
-theorem writePackedCode_execWithin {base offset N k w idx val : ℕ} {x : Data 10}
-    (hw : 0 < w) (hkw : k ≤ w) (hidx : idx < N)
-    (hx : x.Bounded w)
-    (hbase : x.regs 0 = base + offset) (hr1 : x.regs 1 = idx) (hr2 : x.regs 2 = val)
-    (hr8 : x.regs 8 = w) (hr9 : x.regs 9 = k)
-    (hfit_end : Fits w (base + offset + packedWords N k w)) :
-    ∃ x₂ : Data 10,
-      ExecWithin w writePackedCode x x₂ 45 ∧
+  obtain ⟨x₂, hex₂, hmem₂, hr0₂, hr1₂, hr2₂⟩ : ∃ x₂ : Data 10,
+      ExecWithin w writePackedFinishCode x₁ x₂ 20 ∧
       x₂.mem = writePacked (base + offset) k w x.mem idx val ∧
-      x₂.regs 0 = base + offset ∧
-      x₂.regs 1 = idx ∧
-      x₂.regs 2 = val := by
-  obtain ⟨x₂, hex, hmem, hr0, hr1', hr2'⟩ :=
-    writePackedCode_execBounded hw hkw hidx hx hbase hr1 hr2 hr8 hr9 hfit_end (Nat.lt_succ_self _)
-  exact ⟨x₂, hex.toExecWithin, hmem, hr0, hr1', hr2'⟩
+      x₂.regs 0 = base + offset ∧ x₂.regs 1 = idx ∧ x₂.regs 2 = val := by
+    refine WP.exists_execWithin ?_
+    unfold writePackedFinishCode
+    wram_exec [hr2'.trans hr2, hr3, hr4, hr5, hr6, hr7, hr8', hmem₁]
+    refine ⟨?_, by wram_simp [hr0, hr1', hr2'.trans hr2]⟩
+    simp only [Data.write_mem, Data.set_mem, hmem₁, writePacked, writeBitSlice,
+      Function.update_of_ne hne]
+    rfl
+  refine ⟨x₂, (ExecBounded.of_execWithin_regOnly hreg_addr hex₁).seq
+    (execBounded_of_execWithin (P := fun a : Fin 10 => a = 3 ∨ a = 4) hex₂
+      (by decide) (fun a ha => by rcases ha with rfl | rfl <;> decide)
+      (fun a ha => by
+        rcases ha with rfl | rfl
+        · rw [hr3]
+          omega
+        · rw [hr4]
+          exact hbound₁)),
+    hmem₂, hr0₂, hr1₂, hr2₂⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray

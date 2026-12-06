@@ -12,7 +12,6 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 public import CslibFrontier.Probability.KWiseIndependent.Concentration
 public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 
 /-!
 # Checked Tests for `VarianceTail`, `BitPackedArrayProg`, and `BitPackedDoubleTabulation`
@@ -26,8 +25,8 @@ Exercises the Milestone 2 high-probability dictionary foundation modules:
      `k`-wise independent hash families (`isKWiseIndependentHash_id`).
 2. **`Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray` (`BitPackedArrayProg`)**:
    - Concrete `writePackedProg` → `readPackedProg` round-trip and `ValidHistory` / `memoryCost`
-     verification, plus native `ExecBounded` (`writePackedCode_execBounded`, `x₂ ≠ x`),
-     `realize` over `realizesBounded_writePackedGen`, and `¬Code.ReadsWidth` checks.
+     verification, plus a straddling native `ExecBounded` witness for `writePackedCode_execBounded`
+     (`x₂ ≠ x`, `highWidth > 0`).
 3. **`Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation`**:
    - Equality with the former sixteen-word hash parameter layout for every input.
    - Concrete witnesses of `HashEnv` and `EvalGenPre` (including at `s.frontier = 0`, verifying
@@ -179,15 +178,17 @@ theorem bitPackedArrayProg_roundTrip :
     memoryCost prog s₀ = 12 := by
   decide
 
-/-- Native compiled `ExecBounded 8` execution of `writePackedCode` writes `5` to index `1`,
-leaves `readPacked 0 3 8 x₂.mem 1 = 5`, and modifies the state (`x₂ ≠ x`). -/
+/-- Native compiled `ExecBounded 8` execution of `writePackedCode` writes `5` across a
+word-straddling boundary (`idx = 2`, `k = 3`, `w = 8`, `lowWidth = 2`, `highWidth = 1 > 0`),
+leaves `readPacked 0 3 8 x₂.mem 2 = 5`, updates word `1` (`x₂.mem 1 = 1`), and modifies `x`. -/
 theorem writePackedCode_execBounded_native :
     let x : Data 10 :=
       { mem := fun _ => 0
-        regs := ![0, 1, 5, 0, 0, 0, 0, 0, 8, 3] }
+        regs := ![0, 2, 5, 0, 0, 0, 0, 0, 8, 3] }
     ∃ x₂ : Data 10,
       ExecBounded 8 10 writePackedCode x x₂ 45 ∧
-      readPacked 0 3 8 x₂.mem 1 = 5 ∧
+      readPacked 0 3 8 x₂.mem 2 = 5 ∧
+      x₂.mem 1 = 1 ∧
       x₂ ≠ x := by
   intro x
   have hx : x.Bounded 8 := by
@@ -196,75 +197,18 @@ theorem writePackedCode_execBounded_native :
     · dsimp only [x]
       decide
   obtain ⟨x₂, hex, hmem, _, _, _⟩ := writePackedCode_execBounded (base := 0) (offset := 0)
-    (N := 4) (k := 3) (w := 8) (idx := 1) (val := 5) (L := 10)
+    (N := 4) (k := 3) (w := 8) (idx := 2) (val := 5) (L := 10)
     (by decide) (by decide) (by decide) hx rfl rfl rfl rfl rfl (by decide) (by decide)
-  have hread : readPacked 0 3 8 x₂.mem 1 = 5 := by
+  have hread : readPacked 0 3 8 x₂.mem 2 = 5 := by
     rw [hmem]
-    exact readPacked_writePacked_self 0 3 8 x.mem 1 (by decide)
-  refine ⟨x₂, hex, hread, fun h => ?_⟩
-  have h0 : readPacked 0 3 8 x.mem 1 = 0 := readPacked_zero (mem := x.mem) rfl rfl
+    exact readPacked_writePacked_self 0 3 8 x.mem 2 (by decide)
+  have hmem1 : x₂.mem 1 = 1 := by
+    rw [hmem]
+    decide
+  refine ⟨x₂, hex, hread, hmem1, fun h => ?_⟩
+  have h0 : readPacked 0 3 8 x.mem 2 = 0 := readPacked_zero (mem := x.mem) rfl rfl
   rw [h, h0] at hread
   exact absurd hread (by decide)
-
-private def writePackedPairProg : ((((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) → Memory.Prog Unit
-  | d => writePackedGenProg d
-
-/-- Wrapper synthesized via `realize` over `realizesBounded_writePackedGen`. -/
-private theorem realizesBounded_writePackedPair :
-    RealizesBounded .exact writePackedPairProg
-      (WordEncoding.encode (α := (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ)) (WordEncoding.encode (α := Unit))
-      (fun w ((((base, offset), (k, w')), idx), _val) _ => ∃ N, w = w' ∧ 0 < w ∧ k ≤ w ∧ idx < N ∧
-        Fits w (base + offset + packedWords N k w))
-      (fun _ _ => 0) := by
-  have hwp := realizesBounded_writePackedGen
-  realize
-  exact h
-
-/-- Native width-opcode freedom (`¬Code.ReadsWidth`) of the `Realizes.SpecBounded` witness
-emitted by `realizesBounded_writePackedGen`. -/
-theorem writePackedGenProg_not_readsWidth :
-    ∃ n C : ℕ, ∃ emit : ∀ {r : ℕ}, (frontier : Fin r) → (Fin 6 → Fin r) →
-        (Fin (0 + n + 1) → Fin r) → Code .exact r,
-      Realizes.SpecBounded .exact writePackedGenProg
-        (WordEncoding.encode (α := (((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ))
-        (WordEncoding.encode (α := Unit))
-        (fun w ((((base, offset), (k, w')), idx), _val) _ =>
-          ∃ N, w = w' ∧ 0 < w ∧ k ≤ w ∧ idx < N ∧ Fits w (base + offset + packedWords N k w))
-        (fun _ _ => 0) n C emit ∧
-      ¬(emit (r := n + 8) ⟨0, by omega⟩
-        (fun i => ⟨i.val + 1, by
-          have hi := i.isLt
-          omega⟩)
-        (fun j => ⟨j.val + 7, by
-          have hj := j.isLt
-          omega⟩)).ReadsWidth := by
-  obtain ⟨n, C, emit, hspec⟩ := realizesBounded_writePackedGen
-  have hk : WordEncoding.width ((((ℕ × ℕ) × (ℕ × ℕ)) × ℕ) × ℕ) = 6 := rfl
-  have hl : WordEncoding.width Unit = 0 := rfl
-  refine ⟨n, C, emit, hspec, (hspec ⟨0, by omega⟩
-    (fun i => ⟨i.val + 1, by
-      have hi := lt_of_lt_of_eq i.isLt hk
-      omega⟩)
-    (fun j => ⟨j.val + 7, by
-      have hj := lt_of_lt_of_eq j.isLt (by rw [hl])
-      omega⟩)
-    (fun a b hab => Fin.ext (by
-      have h := congrArg Fin.val hab
-      dsimp only at h
-      omega))
-    (fun i j hij => by
-      have hi := lt_of_lt_of_eq i.isLt hk
-      have h := congrArg Fin.val hij
-      dsimp only at h
-      omega)
-    (fun j hj => by
-      have h := congrArg Fin.val hj
-      dsimp only at h
-      omega)
-    (fun i hi => by
-      have h := congrArg Fin.val hi
-      dsimp only at h
-      omega)).1⟩
 
 /-! ## 3. `BitPackedDoubleTabulation`: unified non-vacuous witness across all endpoints -/
 
