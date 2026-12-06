@@ -152,7 +152,7 @@ theorem corner_arg_mem_reqCorner {p : Program signature n g} {root : Wire n g} {
   exact Finset.mem_image.mpr ⟨a, ha, rfl⟩
 /-! ### Cut gates and segment endpoints -/
 /-- Wire–value states requested at two or more distinct gates. -/
-noncomputable def repeatStates (p : Program signature n g) (root : Wire n g) :
+private noncomputable def repeatStates (p : Program signature n g) (root : Wire n g) :
     Finset (Wire n g × Bool) := open scoped Classical in
   (allArgs p root).filter fun key =>
     2 ≤ (Finset.univ.filter fun k : Fin g => key ∈ req p root k).card
@@ -213,7 +213,7 @@ private theorem card_repeatStates_le_shared (p : Program signature n g) (root : 
 
 open scoped Classical in
 /-- Gate `k` requests a state belonging to `repeatStates p root`. -/
-@[expose] def HasRepeat (p : Program signature n g) (root : Wire n g) (k : Fin g) : Prop :=
+def HasRepeat (p : Program signature n g) (root : Wire n g) (k : Fin g) : Prop :=
   ∃ s ∈ req p root k, s ∈ repeatStates p root
 open scoped Classical in
 /-- Clean dual gate `k` whose `dualChild` is a gate in `otherBad p root`. -/
@@ -225,7 +225,7 @@ open scoped Classical in
   gates.biUnion fun k => Finset.univ.image (p.lines k).wires
 
 /-- Direct argument wires of gates with unused request capacity. -/
-noncomputable abbrev badGatesTargets (p : Program signature n g) (root : Wire n g) :=
+private noncomputable abbrev badGatesTargets (p : Program signature n g) (root : Wire n g) :=
   gateTargets p (badGates p root)
 
 open scoped Classical in
@@ -241,7 +241,8 @@ open scoped Classical in
 /-- Stop gates: `CutGate` plus gates whose wires are targeted by `badGates`. -/
 @[expose] noncomputable def StopGate (p : Program signature n g) (root : Wire n g) :
     Finset (Fin g) :=
-  CutGate p root ∪ Finset.univ.filter fun k => (.gate k : Wire n g) ∈ badGatesTargets p root
+  CutGate p root ∪
+    Finset.univ.filter fun k => (.gate k : Wire n g) ∈ gateTargets p (badGates p root)
 open scoped Classical in
 /-- Full local cut condition blocking segment membership. -/
 @[expose] def CutNode (p : Program signature n g) (root : Wire n g) (k : Fin g) : Prop :=
@@ -258,7 +259,7 @@ open scoped Classical in
     Finset (Fin g) :=
   cornerCutNodes p root false ∩ cornerCutNodes p root true
 open scoped Classical in
-theorem cornerCutNodes_subset (p : Program signature n g) (root : Wire n g) (b : Bool) :
+private theorem cornerCutNodes_subset (p : Program signature n g) (root : Wire n g) (b : Bool) :
     cornerCutNodes p root b ⊆ Finset.univ.filter (CutNode p root) :=
   fun _ h => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp h).2.1⟩
 open scoped Classical in
