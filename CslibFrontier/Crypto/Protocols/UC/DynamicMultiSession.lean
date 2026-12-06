@@ -911,32 +911,18 @@ private theorem eval_run_parFin_congr {m : ℕ} {ιE : Type} {E : ιE → Type} 
     (prog : ProbOracleComp (SSP.sessionSpec m E) α) :
     ((SSP.parFin M₀).run prog).eval = ((SSP.parFin M₁).run prog).eval := by
   have hstep : ∀ k ≤ m,
-      ((SSP.parFin (SSP.hybridFamily M₀ M₁ 0)).run prog).eval =
-        ((SSP.parFin (SSP.hybridFamily M₀ M₁ k)).run prog).eval := by
+      ((SSP.parFin (Game.hybridFamily M₀ M₁ 0)).run prog).eval =
+        ((SSP.parFin (Game.hybridFamily M₀ M₁ k)).run prog).eval := by
     intro k hk
     induction k with
     | zero => rfl
     | succ k ih =>
       refine (ih (Nat.le_of_succ_le hk)).trans ?_
       let j₀ : Fin m := ⟨k, hk⟩
-      have hreal : Function.update (SSP.hybridFamily M₀ M₁ k) j₀ (M₀ j₀) =
-          SSP.hybridFamily M₀ M₁ k := by
-        funext j
-        rcases eq_or_ne j j₀ with rfl | hne
-        · simp [SSP.hybridFamily, j₀]
-        · rw [Function.update_of_ne hne]
-      have hideal : Function.update (SSP.hybridFamily M₀ M₁ k) j₀ (M₁ j₀) =
-          SSP.hybridFamily M₀ M₁ (k + 1) := by
-        funext j
-        rcases eq_or_ne j j₀ with rfl | hne
-        · simp [SSP.hybridFamily, j₀]
-        · have hv : j.val ≠ k := Fin.val_ne_of_ne hne
-          rw [Function.update_of_ne hne]
-          simp only [SSP.hybridFamily]
-          split_ifs <;> first | rfl | omega
-      rw [← hreal, ← SSP.eval_run_hybridReduction_comp, Machine.run_comp, h j₀ _,
-        ← Machine.run_comp, SSP.eval_run_hybridReduction_comp, hideal]
-  simpa only [SSP.hybridFamily_zero, SSP.hybridFamily_self] using hstep m le_rfl
+      rw [← Game.update_hybridFamily_real M₀ M₁ j₀, ← SSP.eval_run_hybridReduction_comp,
+        Machine.run_comp, h j₀ _, ← Machine.run_comp, SSP.eval_run_hybridReduction_comp,
+        Game.update_hybridFamily_ideal M₀ M₁ j₀]
+  simpa only [Game.hybridFamily_zero, Game.hybridFamily_self] using hstep m le_rfl
 
 /-- Running `composeDyn ρ φ` with `dynHybridSim S` against an environment whose absorbed program
 `absorbDynHybrid C ρ Z κ z` is `b`-query-bounded has the same output distribution as running

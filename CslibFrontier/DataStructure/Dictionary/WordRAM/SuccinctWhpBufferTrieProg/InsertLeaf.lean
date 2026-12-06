@@ -72,17 +72,10 @@ private theorem realizes_bufWriteItemTripleRt :
   all_goals
     rcases d with ⟨⟨⟨rt, id⟩, leaf⟩, ⟨b, loc⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hid⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     dsimp only [mkBufRt, brQEp] at hid ⊢
-    obtain ⟨_, _, _, _, _, hq6_le⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6q : 6 * qEpochWhp n_max + 6 ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans hq6_le
     first
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_items_safe henv hep (by omega)
+    | exact (rt_items_slot_safe henv hep (by omega)).1
+    | exact (rt_items_slot_safe henv hep (by omega)).2
 
 /-- `bufWriteItemTripleRtProg` writes `leaf`, `b`, `loc` at item-table entries `id`, `qEp + id` and
 `2 * qEp + id`. -/
@@ -145,23 +138,18 @@ private theorem realizes_bufInsertFreshRt :
   all_goals
     rcases d with ⟨⟨rt, leaf⟩, ⟨b, loc⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hleaf, hid_lt⟩ := h
-    have hth := henv.2.2.2.1
     have hw_eq := henv.2.2.1
     subst hw_eq
     dsimp only [mkBufRt, brMaxNodes, brQEp, brBase, brHdrIA] at hleaf hid_lt ⊢
-    have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     have hia32 : brHdrIA (mkBufRt c U V w n_max base ep) < 32 :=
       (rt_disj_le c U V w n_max base ep hep).hdrIA_lt
     simp only [hcs_r, hcr_r, hcs_w, hcs_wp] at *
     first
     | exact henv.fits_const (by decide)
     | exact henv.fits_hdr_addr hia32
-    | exact henv.fits_of_le_n_max (by dsimp [mkBufRt, brBase, brHdrIA] at *; omega)
-    | exact rt_meta_safe henv hep (by omega)
+    | exact (rt_meta_slot_safe henv hep (by omega)).1
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
+    | exact (rt_items_slot_safe henv hep (by dsimp [mkBufRt, brBase, brHdrIA] at *; omega)).1
     | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
     | (dsimp only [mkBufRt, brBase, brHdrIA, brQEp] at *; omega)
 
@@ -193,21 +181,13 @@ private theorem realizes_bufInsertUpdRt :
   all_goals
     rcases d with ⟨⟨⟨rt, leaf⟩, id⟩, ⟨b, loc⟩⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hleaf, hid⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     dsimp only [mkBufRt, brMaxNodes, brQEp] at hleaf hid ⊢
-    obtain ⟨_, _, _, _, htm_le, hq6_le⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
-    have h6q : 6 * qEpochWhp n_max + 6 ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans hq6_le
     first
     | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_meta_safe henv hep (by omega)
-    | exact rt_items_safe henv hep (by omega)
+    | exact (rt_meta_slot_safe henv hep (by omega)).1
+    | exact (rt_meta_slot_safe henv hep (by omega)).2
+    | exact (rt_items_slot_safe henv hep (by omega)).1
+    | exact (rt_items_slot_safe henv hep (by omega)).2
 
 /-- Leaf completion helper for `bufInsert` (`d = ((rt, leaf), (b, loc))`). -/
 @[irreducible] def bufInsertLeafRtProg :
@@ -248,14 +228,9 @@ theorem realizes_bufInsertLeafRt :
   all_goals
     rcases d with ⟨⟨rt, leaf⟩, ⟨b, loc⟩⟩
     obtain ⟨c, U, V, w₀, n_max, base, ep, tr, henv, hep, rfl, hrep, hleaf, hia_lt, hli_le⟩ := h
-    have hth := henv.2.2.2.1
     have hw_eq := henv.2.2.1
     subst hw_eq
     have hna_max := hrep.1
-    obtain ⟨_, _, _, _, htm_le, _⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6mt : 6 * maxTrieNodesWhp c n_max ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans htm_le
     have hrep_li : readPacked (base + brOffMeta (mkBufRt c U V w n_max base ep))
         (globalPtrBits n_max) w s.mem (4 * leaf + 2) = tr.nodeLeafItem leaf := by
       have hm := hrep.2.2.2.2.2.2.1 leaf hleaf
@@ -264,15 +239,14 @@ theorem realizes_bufInsertLeafRt :
       have hi := hrep.2.2.2.1
       rcases hep with rfl | rfl <;> exact hi
     first
-    | (dsimp only; exact rt_meta_safe henv hep (by omega))
+    | (dsimp only; exact (rt_meta_slot_safe henv hep (by omega)).1)
+    | (dsimp only; exact (rt_meta_slot_safe henv hep (by omega)).2)
     | (simp only [hcs] at *
        simp only [mkBufRt, brBase, brOffMeta, brGBits, brW, brMaxNodes, brHdrIA, brQEp,
          clientResult_readPackedGen] at *
        rw [hrep_li] at *
        rw [hmem_ia] at *
-       have hq_lt := (large_bounds_lt_n_max hth).2.2.2.2.2.2.1
        first
-       | exact henv.fits_of_le_n_max (by omega)
        | exact ⟨c, U, V, w, n_max, base, ep, henv, hep, rfl⟩
        | omega)
 

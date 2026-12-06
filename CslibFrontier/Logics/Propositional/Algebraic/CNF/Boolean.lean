@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF
 public import Mathlib.Algebra.MvPolynomial.Monad
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 
 /-!
 # Refuting CNF formulas over the Boolean cube
@@ -142,6 +143,31 @@ theorem Clause.totalDegree_toBoolPoly_le (c : Clause V) :
         (Literal.totalDegree_truthPoly_le l))
     have := totalDegree_mul (1 - l.truthPoly R) (Clause.toBoolPoly R c)
     omega
+
+/-- A literal's truth polynomial has at most two supported monomials. -/
+theorem Literal.card_support_truthPoly_le (l : Literal V) :
+    (l.truthPoly R).support.card ≤ 2 := by
+  obtain ⟨v, b⟩ := l
+  cases b
+  · rw [show Literal.truthPoly R (v, false) = 1 + -X v by simp [Literal.truthPoly, sub_eq_add_neg]]
+    refine (card_support_add_le _ _).trans (Nat.add_le_add (b := 1) (d := 1) ?_ ?_)
+    · rw [← C_1, C_apply]
+      exact card_support_monomial_le_one _ _
+    · rw [support_neg, X]
+      exact card_support_monomial_le_one _ _
+  · rw [show Literal.truthPoly R (v, true) = X v by simp [Literal.truthPoly], X]
+    exact (card_support_monomial_le_one _ _).trans (by decide)
+
+/-- A clause's Boolean polynomial has at most `2 ^ c.length` supported monomials. -/
+theorem Clause.card_support_toBoolPoly_le (c : Clause V) :
+    (c.toBoolPoly R).support.card ≤ 2 ^ c.length := by
+  induction c with
+  | nil =>
+    rw [Clause.toBoolPoly_nil, List.length_nil, pow_zero, ← C_1, C_apply]
+    exact card_support_monomial_le_one _ _
+  | cons l c ih =>
+    rw [Clause.toBoolPoly_cons, ← Literal.truthPoly_negate, List.length_cons, pow_succ']
+    exact (card_support_mul_le _ _).trans (Nat.mul_le_mul (Literal.card_support_truthPoly_le _) ih)
 
 /-- The Boolean solutions of the clause polynomials of a formula are its satisfying
 assignments. -/
