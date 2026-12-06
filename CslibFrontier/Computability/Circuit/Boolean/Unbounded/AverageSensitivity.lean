@@ -42,8 +42,8 @@ This module proves **Boppana's (1997) tight `n`-independent `O_d((log G) ^ (d - 
 influence (average sensitivity) upper bound** for bounded-depth unbounded fan-in Boolean circuits,
 together with bounded-width DNF/CNF average sensitivity, exact total influences for `parity` and
 `majority`, and the resulting `2 ^ Ω(n ^ (1 / (2 * (d - 1))))` fixed-depth `AC⁰` circuit size
-lower bounds from `Ω(√n)` total influence [Boppana1997, Sections 2–3], [Hastad1986],
-[O'Donnell, Chapter 4, Sections 4.4–4.6][ODonnell2014].
+lower bounds from `Ω(√n)` total influence [Boppana1997], [Hastad1986],
+[ODonnell2014, Proposition 4.7 and Theorem 4.30].
 
 1. **Bounded-width DNF and CNF average sensitivity**
    (`BitString.totalInfluence_signVal_eq_two_mul_expect_true`,
@@ -51,7 +51,7 @@ lower bounds from `Ω(√n)` total influence [Boppana1997, Sections 2–3], [Has
    `BitString.totalInfluence_dnf_le_two_mul`, `BitString.totalInfluence_cnf_le_two_mul`):
    hypercube boundary-edge symmetry shows that every Boolean function whose sensitivity on
    `f⁻¹(true)` is at most `w` has `I[f] ≤ 2 * w`. In particular every `w`-DNF and every `w`-CNF
-   satisfies `I[f] ≤ 2 * w` [Boppana1997, Section 2].
+   satisfies `I[f] ≤ 2 * w` [Boppana1997], [ODonnell2014, Proposition 4.7].
 2. **Exact random-restriction influence scaling and Boppana's tight `O_d((log G) ^ (d - 1))` bound**
    (`BitString.mul_expect_totalInfluence_withFree`,
    `Unbounded.totalInfluence_le_two_of_depthWith_le_one`,
@@ -113,9 +113,10 @@ lower bounds from `Ω(√n)` total influence [Boppana1997, Sections 2–3], [Has
 
 ## References
 
-* [R. B. Boppana, *The average sensitivity of bounded-depth circuits*, Sections 2–3][Boppana1997]
+* [R. B. Boppana, *The average sensitivity of bounded-depth circuits*][Boppana1997]
 * [J. Håstad, *Almost optimal lower bounds for small depth circuits*][Hastad1986]
-* [R. O'Donnell, *Analysis of Boolean Functions*, Chapter 4, Sections 4.4–4.6][ODonnell2014]
+* [R. O'Donnell, *Analysis of Boolean Functions*, Chapter 4, Proposition 4.7 and
+  Theorem 4.30][ODonnell2014]
 -/
 
 public section
@@ -226,7 +227,7 @@ theorem totalInfluence_signVal_le_two_mul_of_forall_true (f : (ι → Bool) → 
 
 /-- **Boppana (1997) `w`-DNF total influence bound**: every formula in disjunctive normal form
 whose terms each mention at most `w` distinct variables has total influence at most `2 * w`
-[Boppana1997]. -/
+[Boppana1997], [ODonnell2014, Proposition 4.7]. -/
 theorem totalInfluence_dnf_le_two_mul (φ : Logic.PL.DNF ι) {w : ℕ}
     (hw : ∀ t ∈ φ, t.width ≤ w) :
     totalInfluence (fun x : ι → Bool => signVal (φ.eval x)) ≤ 2 * (w : ℝ) := by
@@ -247,7 +248,8 @@ theorem totalInfluence_dnf_le_two_mul (φ : Logic.PL.DNF ι) {w : ℕ}
   exact (card_le_card hsub).trans (hw t htφ)
 
 /-- **Dual `w`-CNF total influence bound**: every formula in conjunctive normal form whose clauses
-each mention at most `w` distinct variables has total influence at most `2 * w` [Boppana1997]. -/
+each mention at most `w` distinct variables has total influence at most `2 * w` [Boppana1997],
+[ODonnell2014, Proposition 4.7]. -/
 theorem totalInfluence_cnf_le_two_mul (φ : Logic.PL.CNF ι) {w : ℕ}
     (hw : ∀ c ∈ φ, Logic.PL.Term.width c ≤ w) :
     totalInfluence (fun x : ι → Bool => signVal (φ.eval x)) ≤ 2 * (w : ℝ) := by
@@ -773,6 +775,101 @@ private theorem depthWith_live_le {n g m : ℕ} {p p' : Program signature n g}
     rw [← hb]
     exact Finset.le_sup (f := fun b => p.wireDepthsWith andOrCost (l.wires b)) (mem_univ b)
 
+/-- Shared constant-propagation step for any absorbing unbounded fan-in gate (`and` with absorbing
+bit `false`, or `or` with absorbing bit `true`). -/
+private theorem restrictProgram_step_absorb {n g : ℕ} (i₀ : Fin n)
+    {ρ : PartialAssignment (Fin n)} {p p' : Program signature n g} {val : Wire n g → Option Bool}
+    (h_cost : p'.cost andOrCost ≤ p.cost andOrCost)
+    (h_some : ∀ (w : Wire n g) (c : Bool), val w = some c →
+      ∀ x : BitString n, p.trace interpretation (ρ.fill x) w = c)
+    (h_none : ∀ w : Wire n g, val w = none →
+      (∀ x : BitString n, p'.trace interpretation x w = p.trace interpretation (ρ.fill x) w) ∧
+      p'.wireDepthsWith andOrCost w ≤ p.wireDepthsWith andOrCost w)
+    (op : Op) (b : Bool) (wires : Fin (signature.Arity op) → Wire n g)
+    (mkLine : List (Wire n g) → Line signature n g)
+    (hmk_cost : ∀ l, andOrCost (mkLine l).op = andOrCost op)
+    (hop_eval : ∀ x : BitString n,
+      interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a)) = b ↔
+        ∃ a, p.trace interpretation (ρ.fill x) (wires a) = b)
+    (hmk_eval : ∀ (l : List (Wire n g)) (x : BitString n),
+      interpretation (mkLine l).op (fun j => p'.trace interpretation x ((mkLine l).wires j)) = b ↔
+        ∃ w ∈ l, p'.trace interpretation x w = b)
+    (hmk_wires : ∀ (l : List (Wire n g)) j, (mkLine l).wires j ∈ l) :
+    let dummy : Line signature n g := ⟨.not, fun _ => .input i₀⟩
+    let live := (List.finRange (signature.Arity op)).filterMap fun a =>
+      match val (wires a) with | none => some (wires a) | some _ => none
+    let res : Program signature n (g + 1) × (Wire n (g + 1) → Option Bool) :=
+      if ∃ a, val (wires a) = some b then
+        (p'.gate dummy, Wire.elim ρ (Fin.snoc (fun k => val (.gate k)) (some b)))
+      else
+        match live with
+        | [] => (p'.gate dummy, Wire.elim ρ (Fin.snoc (fun k => val (.gate k)) (some (!b))))
+        | _ =>
+          (p'.gate (mkLine live), Wire.elim ρ (Fin.snoc (fun k => val (.gate k)) none))
+    let q := p.gate ⟨op, wires⟩
+    (∀ i : Fin n, res.2 (.input i) = ρ i) ∧
+    res.1.cost andOrCost ≤ q.cost andOrCost ∧
+    (∀ (w : Wire n (g + 1)) (c : Bool), res.2 w = some c →
+      ∀ x : BitString n, q.trace interpretation (ρ.fill x) w = c) ∧
+    (∀ w : Wire n (g + 1), res.2 w = none →
+      (∀ x : BitString n, res.1.trace interpretation x w = q.trace interpretation (ρ.fill x) w) ∧
+      res.1.wireDepthsWith andOrCost w ≤ q.wireDepthsWith andOrCost w) := by
+  have hstep := @restrictProgram_step_lift n g ρ p p' val h_cost h_some h_none ⟨op, wires⟩
+  dsimp only
+  split_ifs with habs
+  · refine hstep ⟨.not, fun _ => .input i₀⟩ (some b) (by simp [andOrCost])
+      (fun b' hb' x => ?_) (fun h => by cases h)
+    cases hb'
+    obtain ⟨a₀, ha₀⟩ := habs
+    exact (hop_eval x).2 ⟨a₀, h_some (wires a₀) b ha₀ x⟩
+  · push Not at habs
+    set live := (List.finRange (signature.Arity op)).filterMap fun a =>
+      match val (wires a) with | none => some (wires a) | some _ => none
+    have hex_iff (x : BitString n) :
+        (∃ a, p.trace interpretation (ρ.fill x) (wires a) = b) ↔
+          ∃ w ∈ live, p'.trace interpretation x w = b := by
+      refine ⟨fun ⟨a, ha⟩ => ?_, fun ⟨w, hw, hwx⟩ => ?_⟩
+      · cases hva : val (wires a) with
+        | some c =>
+          by_cases hcb : c = b
+          · exact absurd (hcb ▸ hva) (habs a)
+          · rw [h_some (wires a) c hva x] at ha
+            exact absurd ha hcb
+        | none =>
+          exact ⟨wires a, List.mem_filterMap.2 ⟨a, List.mem_finRange a, by rw [hva]⟩,
+            by rw [(h_none (wires a) hva).1 x]; exact ha⟩
+      · obtain ⟨a, haw, hva⟩ := mem_filterMap_live hw
+        rw [← haw, (h_none (wires a) hva).1 x] at hwx
+        exact ⟨a, hwx⟩
+    cases hlive : live with
+    | nil =>
+      refine hstep ⟨.not, fun _ => .input i₀⟩ (some (!b)) (by simp [andOrCost])
+        (fun b' hb' x => ?_) (fun h => by cases h)
+      cases hb'
+      have hne : interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a)) ≠ b := by
+        intro h
+        rw [hop_eval x, hex_iff x, hlive] at h
+        simp at h
+      cases b <;>
+        cases hres : interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a)) <;>
+        simp_all
+    | cons w₀ ws =>
+      refine hstep (mkLine (w₀ :: ws)) none (hmk_cost _).le (fun _ h => by cases h)
+        (fun _ => ⟨fun x => ?_, ?_⟩)
+      · have hiff :
+            (interpretation (mkLine (w₀ :: ws)).op
+              (fun j => p'.trace interpretation x ((mkLine (w₀ :: ws)).wires j)) = b) ↔
+            (interpretation op (fun a => p.trace interpretation (ρ.fill x) (wires a)) = b) := by
+          rw [hmk_eval, hop_eval, hex_iff x, hlive]
+        cases b <;>
+          cases h1 : interpretation (mkLine (w₀ :: ws)).op
+            (fun j => p'.trace interpretation x ((mkLine (w₀ :: ws)).wires j)) <;>
+          cases h2 : interpretation op
+            (fun a => p.trace interpretation (ρ.fill x) (wires a)) <;>
+          simp_all
+      · exact depthWith_live_le (hmk_cost _) (fun w hw => (h_none w hw).2) hlive.symm
+          (hmk_wires _) (fun a => ⟨a, rfl⟩)
+
 private theorem restrictProgram_spec {n g : ℕ} (i₀ : Fin n) (ρ : PartialAssignment (Fin n))
     (p : Program signature n g) :
     let p' := (restrictProgram i₀ ρ p).1
@@ -803,10 +900,10 @@ private theorem restrictProgram_spec {n g : ℕ} (i₀ : Fin n) (ρ : PartialAss
     obtain ⟨-, h_cost, h_some, h_none⟩ := ih
     set p' := (restrictProgram i₀ ρ p).1
     set val := (restrictProgram i₀ ρ p).2
-    have hstep := @restrictProgram_step_lift n g ρ p p' val h_cost h_some h_none line
     rcases line with ⟨op, wires⟩
     cases op with
     | not =>
+      have hstep := @restrictProgram_step_lift n g ρ p p' val h_cost h_some h_none ⟨.not, wires⟩
       dsimp only [restrictProgram]
       cases hval0 : (restrictProgram i₀ ρ p).2 (wires 0) with
       | some b =>
@@ -825,94 +922,19 @@ private theorem restrictProgram_spec {n g : ℕ} (i₀ : Fin n) (ρ : PartialAss
         exact hdep.trans (Finset.le_sup (f := fun a => p.wireDepthsWith andOrCost (wires a))
           (mem_univ 0))
     | and m =>
-      dsimp only [restrictProgram]
-      split_ifs with hfalse
-      · refine hstep ⟨.not, fun _ => .input i₀⟩ (some false) (by simp [andOrCost])
-          (fun b' hb' x => ?_) (fun h => by cases h)
-        cases hb'
-        obtain ⟨a₀, ha₀⟩ := hfalse
-        rw [interpretation_and, decide_eq_false_iff_not]
-        intro hall
-        have := hall a₀
-        rw [h_some (wires a₀) false ha₀ x] at this
-        cases this
-      · push Not at hfalse
-        set live := (List.finRange m).filterMap fun a =>
-          match val (wires a) with | none => some (wires a) | some _ => none
-        have hall_true_iff (x : BitString n) :
-            (∀ a : Fin m, p.trace interpretation (ρ.fill x) (wires a) = true) ↔
-              ∀ w ∈ live, p'.trace interpretation x w = true := by
-          refine ⟨fun hall w hw => ?_, fun hall a => ?_⟩
-          · obtain ⟨a, haw, hva⟩ := mem_filterMap_live hw
-            rw [← haw, (h_none (wires a) hva).1 x]
-            exact hall a
-          · cases hva : val (wires a) with
-            | some b =>
-              cases b with
-              | false => exact absurd hva (hfalse a)
-              | true => exact h_some (wires a) true hva x
-            | none =>
-              rw [← (h_none (wires a) hva).1 x]
-              exact hall _ (List.mem_filterMap.2 ⟨a, List.mem_finRange a, by rw [hva]⟩)
-        cases hlive : live with
-        | nil =>
-          refine hstep ⟨.not, fun _ => .input i₀⟩ (some true) (by simp [andOrCost])
-            (fun b' hb' x => ?_) (fun h => by cases h)
-          cases hb'
-          simp [interpretation_and, hall_true_iff x, hlive]
-        | cons w₀ ws =>
-          refine hstep ⟨.and (w₀ :: ws).length, fun j => (w₀ :: ws).get j⟩ none
-            (by simp [andOrCost]) (fun _ h => by cases h) (fun _ => ⟨fun x => ?_, ?_⟩)
-          · dsimp only
-            rw [interpretation_and, interpretation_and, Bool.eq_iff_iff, decide_eq_true_eq,
-              decide_eq_true_eq, hall_true_iff x, hlive]
-            exact ⟨fun h w hw => let ⟨j, hj⟩ := List.get_of_mem hw; hj ▸ h j,
-              fun h j => h _ (List.get_mem _ j)⟩
-          · exact depthWith_live_le rfl (fun w hw => (h_none w hw).2) hlive.symm
-              (fun j => List.get_mem _ j) (fun a => ⟨a, rfl⟩)
+      refine restrictProgram_step_absorb i₀ h_cost h_some h_none (.and m) false wires
+        (fun l => ⟨.and l.length, fun j => l.get j⟩) (fun _ => rfl)
+        (fun _ => by simp [interpretation_and]) (fun l _ => ?_) (fun l j => List.get_mem l j)
+      simp only [interpretation_and, decide_eq_false_iff_not, not_forall, Bool.not_eq_true]
+      exact ⟨fun ⟨j, hj⟩ => ⟨_, List.get_mem l j, hj⟩,
+        fun ⟨w, hw, hwx⟩ => let ⟨j, hj⟩ := List.get_of_mem hw; ⟨j, hj.symm ▸ hwx⟩⟩
     | or m =>
-      dsimp only [restrictProgram]
-      split_ifs with htrue
-      · refine hstep ⟨.not, fun _ => .input i₀⟩ (some true) (by simp [andOrCost])
-          (fun b' hb' x => ?_) (fun h => by cases h)
-        cases hb'
-        obtain ⟨a₀, ha₀⟩ := htrue
-        rw [interpretation_or, decide_eq_true_eq]
-        exact ⟨a₀, h_some (wires a₀) true ha₀ x⟩
-      · push Not at htrue
-        set live := (List.finRange m).filterMap fun a =>
-          match val (wires a) with | none => some (wires a) | some _ => none
-        have hex_true_iff (x : BitString n) :
-            (∃ a : Fin m, p.trace interpretation (ρ.fill x) (wires a) = true) ↔
-              ∃ w ∈ live, p'.trace interpretation x w = true := by
-          refine ⟨fun ⟨a, ha⟩ => ?_, fun ⟨w, hw, hwx⟩ => ?_⟩
-          · cases hva : val (wires a) with
-            | some b =>
-              cases b with
-              | true => exact absurd hva (htrue a)
-              | false => rw [h_some (wires a) false hva x] at ha; cases ha
-            | none =>
-              exact ⟨wires a, List.mem_filterMap.2 ⟨a, List.mem_finRange a, by rw [hva]⟩,
-                by rw [(h_none (wires a) hva).1 x]; exact ha⟩
-          · obtain ⟨a, haw, hva⟩ := mem_filterMap_live hw
-            rw [← haw, (h_none (wires a) hva).1 x] at hwx
-            exact ⟨a, hwx⟩
-        cases hlive : live with
-        | nil =>
-          refine hstep ⟨.not, fun _ => .input i₀⟩ (some false) (by simp [andOrCost])
-            (fun b' hb' x => ?_) (fun h => by cases h)
-          cases hb'
-          simp [interpretation_or, hex_true_iff x, hlive]
-        | cons w₀ ws =>
-          refine hstep ⟨.or (w₀ :: ws).length, fun j => (w₀ :: ws).get j⟩ none
-            (by simp [andOrCost]) (fun _ h => by cases h) (fun _ => ⟨fun x => ?_, ?_⟩)
-          · dsimp only
-            rw [interpretation_or, interpretation_or, Bool.eq_iff_iff, decide_eq_true_eq,
-              decide_eq_true_eq, hex_true_iff x, hlive]
-            exact ⟨fun ⟨j, hj⟩ => ⟨_, List.get_mem _ j, hj⟩,
-              fun ⟨w, hw, hwx⟩ => let ⟨j, hj⟩ := List.get_of_mem hw; ⟨j, hj.symm ▸ hwx⟩⟩
-          · exact depthWith_live_le rfl (fun w hw => (h_none w hw).2) hlive.symm
-              (fun j => List.get_mem _ j) (fun a => ⟨a, rfl⟩)
+      refine restrictProgram_step_absorb i₀ h_cost h_some h_none (.or m) true wires
+        (fun l => ⟨.or l.length, fun j => l.get j⟩) (fun _ => rfl)
+        (fun _ => by simp [interpretation_or]) (fun l _ => ?_) (fun l j => List.get_mem l j)
+      simp only [interpretation_or, decide_eq_true_eq]
+      exact ⟨fun ⟨j, hj⟩ => ⟨_, List.get_mem l j, hj⟩,
+        fun ⟨w, hw, hwx⟩ => let ⟨j, hj⟩ := List.get_of_mem hw; ⟨j, hj.symm ▸ hwx⟩⟩
 
 /-- Restricting a circuit by `ρ` either makes it constant (total influence `0`) or produces a
 circuit computing `f ∘ ρ.fill` with no larger AND/OR depth and no more AND/OR gates. -/
@@ -942,20 +964,22 @@ private theorem exists_const_or_circuit_comp_fill {n d G : ℕ} (hn : 0 < n)
       rw [Subsingleton.elim j 0]
       exact hdep.trans ((C.wireDepthsWith_outputs_le_depthWith andOrCost 0).trans hd)
 
-/-! #### Shallow-layer total influence bound (`≤ 2 * s`) and `d ≤ 1` base case -/
+/-! #### Shallow-layer total influence bound (`≤ 2 * (s - 1)`) and `d ≤ 1` base case -/
 
 /-- If every gate of AND/OR depth at most `j` is `s`-shallow under `ρ` (`s ≥ 2`), then every wire
-of AND/OR depth at most `j + 1` computes, under `ρ`, a function of total influence at most `2 * s`.
--/
+of AND/OR depth at most `j + 1` computes, under `ρ`, a function of total influence at most
+`2 * (s - 1)`. -/
 private theorem totalInfluence_fill_le_two_mul_of_shallow {n g s j : ℕ}
     {p : Program signature n g} {ρ : PartialAssignment (Fin n)} (hs : 2 ≤ s)
     (h : ∀ k, p.depthsWith andOrCost k ≤ j →
       Shallow s ρ fun x => p.eval interpretation x k)
     (w : Wire n g) (hw : p.wireDepthsWith andOrCost w ≤ j + 1) :
-    totalInfluence (fun x => signVal (p.trace interpretation (ρ.fill x) w)) ≤ 2 * (s : ℝ) := by
+    totalInfluence (fun x => signVal (p.trace interpretation (ρ.fill x) w)) ≤
+      2 * ((s - 1 : ℕ) : ℝ) := by
   refine p.wire_induction
     (P := fun w => p.wireDepthsWith andOrCost w ≤ j + 1 →
-      totalInfluence (fun x => signVal (p.trace interpretation (ρ.fill x) w)) ≤ 2 * (s : ℝ))
+      totalInfluence (fun x => signVal (p.trace interpretation (ρ.fill x) w)) ≤
+        2 * ((s - 1 : ℕ) : ℝ))
     (fun i _ => ?_) (fun k ih hk => ?_) w hw
   · obtain ⟨t, ht, htd⟩ := (shallow_proj hs ρ i).exists_tree
     have hfun : (fun x => signVal (p.trace interpretation (ρ.fill x) (.input i))) =
@@ -963,7 +987,8 @@ private theorem totalInfluence_fill_le_two_mul_of_shallow {n g s j : ℕ}
     rw [hfun]
     have hle := DecisionTree.totalInfluence_le_depth id t
     dsimp only [id] at hle
-    cast_linarith [hle, htd]
+    have htd' : t.depth ≤ s - 1 := by omega
+    cast_linarith [hle, htd']
   · by_cases hop : (p.lines k).op = .not
     · have hneg : (fun x => signVal (p.trace interpretation (ρ.fill x) (.gate k))) =
           fun x => signVal (!(p.trace interpretation (ρ.fill x)
@@ -985,18 +1010,20 @@ private theorem totalInfluence_fill_le_two_mul_of_shallow {n g s j : ℕ}
           fun x => signVal (D.eval x != b) := funext fun x => congrArg signVal <| by
         rw [p.trace_gate, heval x]
         cases b <;> simp
-      have hdnf : totalInfluence (fun x => signVal (D.eval x)) ≤ 2 * (s : ℝ) :=
-        totalInfluence_dnf_le_two_mul D fun t ht =>
+      have hdnf : totalInfluence (fun x => signVal (D.eval x)) ≤ 2 * ((s - 1 : ℕ) : ℝ) :=
+        totalInfluence_dnf_le_two_mul D (w := s - 1) fun t ht =>
           (List.toFinset_card_le _).trans <| by
             rw [List.length_map]
-            exact (hD t ht).1.le
+            have := (hD t ht).1
+            omega
       rw [hfun]
       cases b with
       | false => simpa only [Bool.bne_false] using hdnf
       | true => simpa only [Bool.bne_true, totalInfluence_signVal_not] using hdnf
 
 /-- **Depth-1 `AC⁰` average sensitivity bound**: every Boolean function computed by a circuit of
-AND/OR depth at most `1` (negations free) has total influence at most `2` [Boppana1997]. -/
+AND/OR depth at most `1` (negations free) has total influence at most `2` [Boppana1997],
+[ODonnell2014, Proposition 4.7]. -/
 theorem totalInfluence_le_two_of_depthWith_le_one {n : ℕ} {f : BooleanFunction n}
     {C : Circuit signature n 1}
     (hC : C.Computes interpretation (single f)) (hd : C.depthWith andOrCost ≤ 1) :
@@ -1004,59 +1031,14 @@ theorem totalInfluence_le_two_of_depthWith_le_one {n : ℕ} {f : BooleanFunction
   have h0 : ∀ k, C.program.depthsWith andOrCost k ≤ 0 →
       Shallow 2 PartialAssignment.empty fun x => C.program.eval interpretation x k :=
     fun k hk => shallow_two_trace_of_wireDepthsWith_eq_zero _ (.gate k) (Nat.le_zero.1 hk)
-  have htrace : ∀ w : Wire n C.size, C.program.wireDepthsWith andOrCost w ≤ 1 →
-      totalInfluence (fun x => signVal (C.program.trace interpretation x w)) ≤ 2 := by
-    intro w hw
-    refine C.program.wire_induction
-      (P := fun w => C.program.wireDepthsWith andOrCost w ≤ 1 →
-        totalInfluence (fun x => signVal (C.program.trace interpretation x w)) ≤ 2)
-      (fun i _ => ?_) (fun k ih hk => ?_) w hw
-    · have hle := DecisionTree.totalInfluence_le_depth id
-        (DecisionTree.node i (.leaf false) (.leaf true))
-      have heq : (fun x : BitString n => signVal (C.program.trace interpretation x (.input i))) =
-          fun x => signVal ((DecisionTree.node i (.leaf false) (.leaf true)).eval x) :=
-        funext fun x => by cases hxi : x i <;> simp [hxi]
-      rw [heq]
-      exact hle.trans (by simp)
-    · by_cases hop : (C.program.lines k).op = .not
-      · have hneg : (fun x => signVal (C.program.trace interpretation x (.gate k))) =
-            fun x => signVal (!(C.program.trace interpretation x
-              ((C.program.lines k).wires ⟨0, by simp [hop]⟩))) :=
-          funext fun x => congrArg signVal <|
-            (C.program.trace_gate interpretation x k).trans
-              (interpretation_of_op_eq_not hop (C.program.trace interpretation x))
-        rw [hneg, totalInfluence_signVal_not]
-        exact ih _ ((Nat.le_add_right _ _).trans
-          ((C.program.wireDepthsWith_lines_add_le andOrCost k _).trans hk))
-      · have hargs : ∀ a : Fin (C.program.lines k).op.arity,
-            Shallow 2 PartialAssignment.empty fun x =>
-              C.program.trace interpretation x ((C.program.lines k).wires a) := fun a => by
-          have hlt := C.program.wireDepthsWith_lines_add_le andOrCost k a
-          rw [andOrCost_eq_one_of_ne_not hop] at hlt
-          rw [Program.wireDepthsWith_gateWire] at hk
-          exact shallow_two_trace_of_wireDepthsWith_eq_zero _ _ (by omega)
-        obtain ⟨D, b, hD, heval⟩ := exists_dnf_of_shallow hop hargs
-        have hfun : (fun x => signVal (C.program.trace interpretation x (.gate k))) =
-            fun x => signVal (D.eval x != b) := funext fun x => congrArg signVal <| by
-          rw [C.program.trace_gate]
-          have hv := heval x
-          simp only [PartialAssignment.fill_empty] at hv
-          rw [hv]
-          cases b <;> simp
-        have hdnf : totalInfluence (fun x => signVal (D.eval x)) ≤ 2 := by
-          simpa using totalInfluence_dnf_le_two_mul D (w := 1) fun t ht =>
-            (List.toFinset_card_le _).trans <| by
-              rw [List.length_map]
-              have := (hD t ht).1
-              omega
-        rw [hfun]
-        cases b with
-        | false => simpa only [Bool.bne_false] using hdnf
-        | true => simpa only [Bool.bne_true, totalInfluence_signVal_not] using hdnf
-  have hf : f = fun x => C.program.trace interpretation x (C.outputs 0) :=
-    funext fun x => (congrFun (hC x) 0).symm
+  have hf : f = fun x => C.program.trace interpretation (PartialAssignment.empty.fill x)
+      (C.outputs 0) :=
+    funext fun x => by
+      rw [PartialAssignment.fill_empty]
+      exact (congrFun (hC x) 0).symm
   rw [hf]
-  exact htrace (C.outputs 0) ((C.wireDepthsWith_outputs_le_depthWith andOrCost 0).trans hd)
+  simpa using totalInfluence_fill_le_two_mul_of_shallow (s := 2) (j := 0) le_rfl h0
+    (C.outputs 0) ((C.wireDepthsWith_outputs_le_depthWith andOrCost 0).trans hd)
 
 /-! #### Elementary exponent lemma for Boppana's bootstrap -/
 
@@ -1119,9 +1101,9 @@ private theorem totalInfluence_signVal_le_n {n : ℕ} (f : BooleanFunction n) :
   exact_mod_cast hcard
 
 /-- **Boppana's (1997) tight `n`-independent `AC⁰` average sensitivity bound (AND/OR depth and
-AND/OR gate count, negations free)** [Boppana1997, Section 3]: every `n`-bit Boolean function
-computed by a circuit `C` over the unbounded fan-in `{¬, ∧, ∨}` basis of AND/OR depth at most `d`
-and AND/OR gate count `G = C.program.cost andOrCost` has total influence at most
+AND/OR gate count, negations free)** [Boppana1997], [ODonnell2014, Theorem 4.30]: every `n`-bit
+Boolean function computed by a circuit `C` over the unbounded fan-in `{¬, ∧, ∨}` basis of AND/OR
+depth at most `d` and AND/OR gate count `G = C.program.cost andOrCost` has total influence at most
 `8 * 34 ^ (d - 1) * (⌈log₂ (G + 4)⌉ + (d - 2) * ⌈log₂ (32 * d)⌉ + 7) ^ (d - 1)`,
 matching Boppana's optimal `O_d((log G) ^ (d - 1))` exponent with `n`-independent constants even
 when `.not` gates are unrestricted (the `d`-only term `(d - 2) * ⌈log₂ (32 * d)⌉` is from the
@@ -1251,7 +1233,8 @@ theorem totalInfluence_le_of_computes_of_depthWith_le {n d : ℕ} {f : BooleanFu
                 (d - 2 + 1) + 1 := by
               have := (C'.wireDepthsWith_outputs_le_depthWith andOrCost 0).trans hC'_dep
               omega
-            exact totalInfluence_fill_le_two_mul_of_shallow hs2 hgood (C'.outputs 0) hout_dep
+            exact (totalInfluence_fill_le_two_mul_of_shallow hs2 hgood (C'.outputs 0)
+              hout_dep).trans (by gcongr; exact Nat.sub_le s 1)
         -- Average over `withFree (Fin n) ℓ` and close the bootstrap
         have hW_ne : (PartialAssignment.withFree (Fin n) ℓ).Nonempty := by
           rw [← Finset.ne_empty_iff_nonempty]
@@ -1332,7 +1315,7 @@ private theorem cost_andOrCost_le_size {n m : ℕ} (C : Circuit signature n m) :
   exact (card_filter_le _ _).trans (by simp)
 
 /-- **Boppana's (1997) tight `n`-independent `AC⁰` average sensitivity bound (gate depth and
-total gate count, counting negations)** [Boppana1997, Section 3]. -/
+total gate count, counting negations)** [Boppana1997], [ODonnell2014, Theorem 4.30]. -/
 theorem totalInfluence_le_of_computes_of_depth_le {n d : ℕ} {f : BooleanFunction n}
     {C : Circuit signature n 1}
     (hC : C.Computes interpretation (single f)) (hd : C.depth ≤ d) :
@@ -1355,8 +1338,9 @@ theorem totalInfluence_le_of_computes_of_depth_le {n d : ℕ} {f : BooleanFuncti
 
 /-! #### Explicit `2 ^ Ω(n ^ (1 / (2 * (d - 1))))` fixed-depth `AC⁰` circuit lower bounds -/
 
-/-- **Explicit Boppana size lower bound from total influence** [Boppana1997, Section 3]: for every
-`d ≥ 2`, any circuit `C` of AND/OR depth at most `d` computing `f` satisfies
+/-- **Explicit Boppana size lower bound from total influence** [Boppana1997],
+[ODonnell2014, Theorem 4.30]: for every `d ≥ 2`, any circuit `C` of AND/OR depth at most `d`
+computing `f` satisfies
 `2 ^ ((I[f] / 8) ^ (1 / (d - 1)) / 34) ≤ 2 ^ ((d - 2) * ⌈log₂ (32 * d)⌉ + 8) * (C.size + 4)`. -/
 theorem two_rpow_le_size_of_totalInfluence {n d : ℕ} (hd2 : 2 ≤ d) {f : BooleanFunction n}
     {C : Circuit signature n 1}

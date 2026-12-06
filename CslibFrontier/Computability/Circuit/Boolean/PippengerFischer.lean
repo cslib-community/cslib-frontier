@@ -29,7 +29,7 @@ import Mathlib.Tactic.Linarith
 
 Any deterministic `k`-tape Turing machine running in time `t(n)` on inputs of length `n` is
 simulated by a De Morgan circuit—and hence also by a full binary-basis `B₂` circuit—of size
-`O((n + t n + 2) * (⌊log₂(n + t n + 2)⌋ + 1))` [PippengerFischer1979, Sections 3–4],
+`O((n + t n + 2) * (⌊log₂(n + t n + 2)⌋ + 1))` [PippengerFischer1979],
 [Wegener1987, Theorem 9.2.3], improving the `O((n + t n + 1) ^ 2)` tableau bound of
 `CslibFrontier.Computability.Circuit.Boolean.MachineSimulation` [AroraBarak09, Theorem 6.6].
 In particular, `DTIME(t) ⊆ SIZE(O((n + t) log(n + t)))`
@@ -39,8 +39,8 @@ In particular, `DTIME(t) ⊆ SIZE(O((n + t) log(n + t)))`
 
 This module directly synthesizes the `O((n + t) log(n + t))` Boolean circuit family using an
 internal 2-adic hierarchical-tape circuit staging (`SimCfg`, parameterized by input length `n` and
-step budget `T`). It does **not** formalize [PippengerFischer1979, Section 3]'s intermediate
-oblivious-`MultiTapeTM` predicate or Turing-machine-to-oblivious-Turing-machine simulation.
+step budget `T`). It does **not** formalize the intermediate oblivious-`MultiTapeTM` predicate or
+Turing-machine-to-oblivious-Turing-machine simulation of [PippengerFischer1979].
 
 ## Construction overview
 
@@ -86,7 +86,7 @@ oblivious-`MultiTapeTM` predicate or Turing-machine-to-oblivious-Turing-machine 
 
 ## References
 
-* [N. Pippenger, M. J. Fischer, *Relations Among Complexity Measures*, Sections 3–4, JACM
+* [N. Pippenger, M. J. Fischer, *Relations Among Complexity Measures*, JACM
   26(2):361–381][PippengerFischer1979]
 * [I. Wegener, *The Complexity of Boolean Functions*, Theorem 9.2.3][Wegener1987]
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, Theorem 6.6][AroraBarak09]
@@ -2281,8 +2281,8 @@ private theorem two_pow_clog_add_four_le (m : ℕ) :
   omega
 
 /-- **Pippenger–Fischer (1979) `O((n + t) log(n + t))` circuit simulation (De Morgan basis)**
-[PippengerFischer1979, Sections 3–4], [Wegener1987, Theorem 9.2.3]: for any deterministic `k`-tape
-Turing machine with finitely many states, there is a single constant `C` such that for every step
+[PippengerFischer1979], [Wegener1987, Theorem 9.2.3]: for any deterministic `k`-tape Turing
+machine with finitely many states, there is a single constant `C` such that for every step
 bound `t : ℕ → ℕ` and input length `n`, the slice `(MachineSimulation.acceptedWithin tm t).slice n`
 is simulated by a De Morgan circuit of size at most
 `C * (n + t n + 2) * (⌊log₂(n + t n + 2)⌋ + 1)`. -/
@@ -2374,9 +2374,9 @@ theorem complexity_slice_acceptedWithin_le_nlogn
         ring
 
 /-- **Pippenger–Fischer (1979) time-to-circuit bound for any encoding**
-[PippengerFischer1979, Sections 3–4]: a Boolean function computable in deterministic time `t n` on
-length-`n` encodings agrees along `enc` with a language of De Morgan circuit complexity
-`O((n + t n + 2) * (⌊log₂(n + t n + 2)⌋ + 1))`. -/
+[PippengerFischer1979], [Wegener1987, Theorem 9.2.3]: a Boolean function computable in
+deterministic time `t n` on length-`n` encodings agrees along `enc` with a language of De Morgan
+circuit complexity `O((n + t n + 2) * (⌊log₂(n + t n + 2)⌋ + 1))`. -/
 theorem exists_complexity_slice_nlogn_of_computableInTime {α : Type*} {enc : α ↪ List Bool}
     {f : α → Bool} {t s : ℕ → ℕ} (hf : ComputableInTimeAndSpaceOfLength f enc encBool t s) :
     ∃ (L : Language Bool) (C : ℕ), (∀ a, f a = true ↔ enc a ∈ L) ∧
@@ -2406,7 +2406,7 @@ private theorem log_add_one_le_mul_of_le_mul {a b K : ℕ} (hK : 1 ≤ K) (hb : 
   nlinarith
 
 /-- **Pippenger–Fischer (1979) `DTIME(t) ⊆ SIZE(O((n + t) log(n + t)))`**
-[PippengerFischer1979, Sections 3–4], [Wegener1987, Theorem 9.2.3]: every language `L` decidable in
+[PippengerFischer1979], [Wegener1987, Theorem 9.2.3]: every language `L` decidable in
 deterministic multi-tape time `O(t n)` (`L ∈ DTIME encBits t`) lies in
 `SIZE (fun n => C * (n + t n + 2) * (⌊log₂(n + t n + 2)⌋ + 1))` for a constant `C` independent of
 `n`. -/
@@ -2452,9 +2452,9 @@ theorem complexity_fullInterpretation_le_deMorgan {n m : ℕ} (f : (Fin n → Bo
   simpa [hcs] using hds
 
 /-- **Linear-time to `O(n log n)` `B₂` circuits** (`DTIME(O(n)) ⊆ SIZE_{B₂}(O(n log n))`)
-[PippengerFischer1979, Sections 3–4]: every Boolean function computable in linear time `O(|enc a|)`
-on a deterministic multi-tape Turing machine agrees along `enc` with a language of `B₂` circuit
-complexity `O((n + 2) * (⌊log₂(n + 2)⌋ + 1))`. -/
+[PippengerFischer1979], [Wegener1987, Theorem 9.2.3]: every Boolean function computable in linear
+time `O(|enc a|)` on a deterministic multi-tape Turing machine agrees along `enc` with a language
+of `B₂` circuit complexity `O((n + 2) * (⌊log₂(n + 2)⌋ + 1))`. -/
 theorem complexity_b2_slice_le_nlogn_of_computableInLinearTime
     {α : Type*} {enc : α ↪ List Bool} {f : α → Bool}
     (hf : ComputableInO f enc encBool (fun a => (enc a).length) (fun a => (enc a).length)) :

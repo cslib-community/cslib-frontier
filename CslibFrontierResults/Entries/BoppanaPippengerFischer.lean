@@ -17,8 +17,6 @@ register_result "boppana-ac0-average-sensitivity" where
   title := "Boppana: O_d((log G)^(d-1)) average sensitivity bound for AC⁰ circuits"
   topic := "circuit complexity"
   sources := [
-    { paper := Boppana1997, theorem := unverified, locator := unverified },
-    { paper := Hastad1986, theorem := unverified, locator := unverified },
     { paper := ODonnell2014, theorem := "Theorem 4.30",
       locator := "arXiv:2105.10386, Chapter 4, Section 4.5, Theorem 4.30 (p. 106) & \
         Section 4.6 Notes (p. 111)" }
@@ -39,17 +37,16 @@ register_result "boppana-ac0-average-sensitivity" where
     totalInfluence_le_of_computes_of_depth_le specializes to gate depth C.depth ≤ d and \
     C.size). Proves I[f] ≤ 8 * 34^(d-1) * (⌈log₂(G + 4)⌉ + (d - 2) * ⌈log₂(32 * d)⌉ + 7)^(d-1) \
     with n-independent constants, together with the 2^Ω_d(n^(1/(2(d-1)))) fixed-depth size lower \
-    bound and ∉ AC0 criteria from Ω(√n) total influence."
+    bound and ∉ AC0 criteria from Ω(√n) total influence (historically due to Boppana 1997 via \
+    Håstad 1986; primary PDFs paywalled, verified against O'Donnell 2014)."
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-a against \
-    ODonnell2014 arXiv:2105.10386 (SHA-256 624b3357); Boppana1997 and Hastad1986 \
-    paywalled/unverified; not human review."
+    ODonnell2014 arXiv:2105.10386 (SHA-256 624b3357); not human review."
 
 register_result "boppana-dnf-average-sensitivity" where
   title := "Boppana: bounded-width DNF and CNF average sensitivity is at most 2w"
   topic := "circuit complexity"
   sources := [
-    { paper := Boppana1997, theorem := unverified, locator := unverified },
     { paper := ODonnell2014, theorem := "Proposition 4.7",
       locator := "arXiv:2105.10386, Chapter 4, Section 4.1, Proposition 4.7 (p. 95)" }
   ]
@@ -62,17 +59,16 @@ register_result "boppana-dnf-average-sensitivity" where
   ]
   scope := "Every width-w DNF and every width-w CNF over any finite variable set ι has total \
     influence (average sensitivity) at most 2 * w, proved via hypercube boundary-edge symmetry \
-    (totalInfluence_signVal_eq_two_mul_expect_true)."
+    (totalInfluence_signVal_eq_two_mul_expect_true; historically due to Boppana 1997, primary \
+    PDF paywalled, verified against O'Donnell 2014)."
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-a against \
-    ODonnell2014 arXiv:2105.10386 (SHA-256 624b3357); Boppana1997 paywalled/unverified; \
-    not human review."
+    ODonnell2014 arXiv:2105.10386 (SHA-256 624b3357); not human review."
 
 register_result "pippenger-fischer-dtime-to-circuit-size" where
   title := "Pippenger–Fischer: DTIME(t) ⊆ SIZE(O((n + t) log(n + t)))"
   topic := "circuit complexity"
   sources := [
-    { paper := PippengerFischer1979, theorem := unverified, locator := unverified },
     { paper := Wegener1987, theorem := "Theorem 9.2.3",
       locator := "Chapter 9, Section 9.2, Theorems 2.1–2.3 (pp. 271–277; ECCC cobf.pdf)" }
   ]
@@ -87,9 +83,9 @@ register_result "pippenger-fischer-dtime-to-circuit-size" where
   scope := "Unconditional for every deterministic multi-tape Turing machine (MultiTapeTM) with \
     finitely many states and every time bound t : ℕ → ℕ. Directly synthesizes an O((n + t n + 2) \
     * (⌊log₂(n + t n + 2)⌋ + 1)) De Morgan (and full binary-basis B₂) Boolean circuit family via \
-    a 2-adic hierarchical-tape circuit schedule; does not formalize Pippenger–Fischer Section 3's \
-    intermediate oblivious-Turing-machine predicate."
+    a 2-adic hierarchical-tape circuit schedule (historically due to Pippenger and Fischer 1979, \
+    primary PDF paywalled, verified against Wegener 1987); does not formalize the intermediate \
+    oblivious-Turing-machine predicate."
   review := .agentReviewed
   reviewNote := "Independent agent primary-source check by up-srccheck-batch-a against \
-    Wegener1987 ECCC cobf.pdf (SHA-256 48b78fa4); PippengerFischer1979 paywalled/unverified; \
-    not human review."
+    Wegener1987 ECCC cobf.pdf (SHA-256 48b78fa4); not human review."
