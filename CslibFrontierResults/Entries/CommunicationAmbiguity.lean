@@ -22,12 +22,13 @@ register_result "grolmusz-tardos-bounded-ambiguity-rank" where
   theorems := [
     Cslib.Communication.Nondeterministic.IsCover.rank_le_sum_choose_of_ambiguity
   ]
-  review := .agentReviewed
-  reviewNote := "Non-author agent /root/independent_review checked the author-hosted \
-    manuscript at https://www.renyi.hu/~tardos/fewwitness.pdf, pp. 1-3, against IsCover, \
-    isCover_fun_iff, communicationMatrix, and Matrix.rank on 2026-12-06; accepted scope \
-    differences are recorded at \
-    https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454079994."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at \
+    b74c37dc9e4d4380f993ee35a8b658b03a1be3f4 against \
+    the Grolmusz–Tardos author manuscript, pp. 1–3, including Lemma 7. \
+    https://github.com/cslib-community/cslib-frontier/pull/11482#pullrequestreview-6209564446 \
+    Earlier independent agent comparison: \
+    https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454079994"
   scope := "Supplied-cover form: a finite indexed rectangle cover of the true entries of a \
     Boolean function, with arbitrary row type, finite column type, and at most a accepting \
     witnesses per input. Its communication-matrix rank is at most the sum of binomial \
@@ -46,11 +47,13 @@ register_result "knill-connection-matrix-unimodularity" where
   ]
   theorems := [Matrix.det_intersectionMatrix]
   corollaries := [Matrix.rank_intersectionMatrix]
-  review := .agentReviewed
-  reviewNote := "Non-author agent /root/independent_review checked the definitions and \
-    Theorem 1 on p. 1 of the July 7, 2019 author manuscript against intersectionMatrix \
-    and det_intersectionMatrix on 2026-12-06: \
-    https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454256806."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at \
+    b74c37dc9e4d4380f993ee35a8b658b03a1be3f4 against \
+    the July 7, 2019 Knill manuscript, p. 1, Sections 1.1–1.2 and Theorem 1. \
+    https://github.com/cslib-community/cslib-frontier/pull/11482#pullrequestreview-6209564446 \
+    Earlier independent agent comparison: \
+    https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454256806"
   scope := "A finite family of nonempty finite sets, closed under nonempty subsets, has \
     nonempty-intersection matrix determinant equal to the product of (-1)^(card(S)+1). \
     This is the source's connection matrix and its sign (-1)^(card(S)-1), since card(S) ≥ 1. \
