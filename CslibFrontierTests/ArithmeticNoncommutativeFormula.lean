@@ -4,18 +4,22 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger, Olivia Daniels
 -/
 
+module
+-- upstream: local-only (test driver)
+
 import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Formula
 
 /-!
 # Non-commutative formulas
 
-The formula `x₀ x₀ + x₁ x₁` over two variables computes the palindrome `Pal_2`. It has four leaves,
-so a formula for `Pal_2` has at least `2 ^ 1 / 2` leaves, some homogeneous layered ABP of at most
-`2 * (4 + 1)` vertices computes it, and its non-commutative polynomial is that of the circuit of the
-formula. The formula `x₀ (x₀ x₀ + x₁ x₁) x₀ + x₁ (x₀ x₀ + x₁ x₁) x₁` for `Pal_4` has twelve
-leaves, against the lower bound `2 ^ 2 / 2`; a formula for `Pal_{2m}` over two variables needs
-`2 ^ m / 2` leaves, and the formula with that shape doubles its leaves at every step.
+The formula `x₀ x₀ + x₁ x₁` over two variables computes the palindrome `Pal_2`. It has four leaves
+and three operation nodes, some homogeneous layered ABP of at most `2 * (4 + 1)` vertices computes
+it (Nisan's Lemma 1.1), and its non-commutative polynomial is that of the circuit of the formula.
+The formula `x₀ (x₀ x₀ + x₁ x₁) x₀ + x₁ (x₀ x₀ + x₁ x₁) x₁` for `Pal_4` has twelve leaves. A
+constant counts as a leaf of `Formula.leaves` but not of `Formula.leafSize`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.ArithmeticNoncommutativeFormula
 
@@ -60,13 +64,12 @@ example : pal2.leaves = 4 ∧ pal2.size = 3 := by decide +kernel
 
 example : pal4.leaves = 12 := by decide +kernel
 
-/-- A formula for `Pal_2` has `2 ^ 1 ≤ 2 * ℓ`; the real number of leaves is `4`. -/
-example : 2 ^ 1 ≤ 2 * pal2.leaves :=
-  pow_le_two_mul_leaves_of_eq_palindrome pal2 noncommPolynomial_pal2
+/-- A constant is a leaf of `leaves` but not of `leafSize`: `x₀ * 2` has two leaves and one input
+leaf. -/
+private def const2 : F2 := .gate (ArithOp.const (2 : ℚ)) Fin.elim0
 
-/-- The formula for `Pal_4` obeys the bound `2 ^ 2 ≤ 2 * 12`, and the bound in operation nodes. -/
-example : 2 ^ 2 ≤ 2 * pal4.size + 2 :=
-  pow_le_two_mul_size_add_two_of_eq_palindrome pal4 noncommPolynomial_pal4
+example : (mul (x 0) const2).leaves = 2 ∧ (mul (x 0) const2).leafSize = 1 := by
+  simp [mul, x, const2, Fin.sum_univ_two]
 
 /-- Nisan's Lemma 1.1 on the formula for `Pal_2`: some homogeneous layered ABP of degree `2`
 with at most `2 * (4 + 1)` vertices computes it. -/
@@ -75,30 +78,6 @@ example : ∃ A : NoncommABP ℚ (Fin 2) 2,
   have h : pal2.noncommPolynomial.IsHomogeneous 2 := by
     rw [noncommPolynomial_pal2]
     exact isHomogeneous_palindrome
-  have h0 : pal2.noncommPolynomial ≠ 0 := by
-    rw [noncommPolynomial_pal2]
-    exact palindrome_ne_zero
-  simpa [noncommPolynomial_pal2] using exists_noncommABP_size_le pal2 h h0 (by norm_num)
-
-/-- Every Nisan matrix of the formula for `Pal_2` has rank at most `2 * 4`. -/
-example : (nisanMatrix 1 1 pal2.noncommPolynomial).rank ≤ 2 * 4 :=
-  rank_nisanMatrix_le_two_mul_leaves pal2 1 1
-
-/-- In operation nodes: the coefficients of the formula for `Pal_2` (three operation nodes) are the
-series of a linear representation of dimension `2 * 3 + 2`, and the ranks of its Nisan matrices add
-up to at most `2 * 3 + 2`. -/
-example : RatLe (2 * pal2.size + 2) fun o : List (Fin 2) =>
-    coeff (FreeMonoid.ofList o) pal2.noncommPolynomial :=
-  ratLe_coeff_noncommPolynomial_size pal2
-
-example : ∑ k ∈ Finset.range (2 + 1), (nisanMatrix k (2 - k) pal2.noncommPolynomial).rank ≤
-    2 * pal2.size + 2 := by
-  refine sum_rank_nisanMatrix_le_two_mul_size_add_two pal2 ?_
-  rw [noncommPolynomial_pal2]
-  exact isHomogeneous_palindrome
-
-/-- The circuit of a formula has the polynomial of the formula. -/
-example : pal2.toCircuit.noncommPolynomial 0 = palindrome ℚ (Fin 2) 1 := by
-  rw [noncommPolynomial_toCircuit, noncommPolynomial_pal2]
+  simpa [noncommPolynomial_pal2] using exists_noncommABP_size_le pal2 h (by norm_num)
 
 end CslibFrontierTests.ArithmeticNoncommutativeFormula

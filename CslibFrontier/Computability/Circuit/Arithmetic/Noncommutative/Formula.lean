@@ -25,8 +25,8 @@ dimension `1`, and sums and products add the dimensions
 polynomial is a submatrix of the Hankel matrix of that series, so it has rank at most
 `2 * F.leaves`; for a polynomial homogeneous of degree `d`, the ranks of `M_0, …, M_d` add up to
 at most `2 * F.leaves`. With Nisan's theorem that the least size of a homogeneous layered ABP is
-the sum of these ranks, a formula of `ℓ` leaves for a nonzero polynomial of degree `d ≥ 1` gives an
-ABP of at most `d * (ℓ + 1)` vertices, and the palindrome needs `n ^ m / 2` leaves.
+the sum of these ranks, a formula of `ℓ` leaves for a polynomial homogeneous of degree `d ≥ 1`
+gives an ABP of at most `d * (ℓ + 1)` vertices, and the palindrome needs `n ^ m / 2` leaves.
 
 ## Main definitions
 
@@ -37,36 +37,44 @@ ABP of at most `d * (ℓ + 1)` vertices, and the palindrome needs `n ^ m / 2` le
 ## Main results
 
 * `Cslib.Circuits.Formula.ratLe_coeff_noncommPolynomial`: the coefficients of the polynomial of a
-  formula have a linear representation of dimension `2 * F.leaves`, and
-  `Cslib.Circuits.Formula.ratLe_coeff_noncommPolynomial_size` one of dimension `2 * F.size + 2`.
+  formula have a linear representation of dimension `2 * F.leaves`.
 * `Cslib.Circuits.Formula.rank_nisanMatrix_le_two_mul_leaves`: every Nisan matrix has rank at
   most `2 * F.leaves`; `Cslib.Circuits.Formula.sum_rank_nisanMatrix_le_two_mul_leaves`: the sum
-  over `k ≤ d` for a homogeneous polynomial of degree `d`.
+  over `k ≤ d` for a homogeneous polynomial of degree `d`, and
+  `Cslib.Circuits.Formula.sum_rank_nisanMatrix_le_two_mul_size_add_two` the same in the number of
+  operation nodes, `2 * F.size + 2`.
 * `Cslib.Circuits.Formula.exists_noncommABP_size_le`: Nisan's Lemma 1.1 ([Nisan1991NonCommutative],
-  §2, p. 4): a nonzero homogeneous polynomial of degree `d ≥ 1` computed by a formula with `ℓ`
-  leaves is computed by a homogeneous layered ABP with at most `d * (ℓ + 1)` vertices.
-* `Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_palindrome`,
-  `Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_doubled`: a formula computing the palindrome
-  `Pal_{2m}`, or the double `Doub_{2m}`, over `n` variables has `n ^ m ≤ 2 * ℓ` for its `ℓ`
-  leaves; the lower-bound half of [Nisan1991NonCommutative], Theorem 4 (3), whose proof goes through
-  Lemma 1.1.
+  §2, p. 4): a homogeneous polynomial of degree `d ≥ 1` computed by a formula with `ℓ` leaves is
+  computed by a homogeneous layered ABP with at most `d * (ℓ + 1)` vertices.
+* `Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_palindrome`: a formula computing the
+  palindrome `Pal_{2m}` over `n` variables has `n ^ m ≤ 2 * ℓ` for its `ℓ` leaves; the lower-bound
+  half of [Nisan1991NonCommutative], Theorem 4 (3), whose proof goes through Lemma 1.1.
+* `Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_doubled`: the same for the double
+  `Doub_{2m}` of [Saptharishi2026Survey] (§11.1.2), which [Nisan1991NonCommutative] does not
+  contain.
 
-**Scope.** [Nisan1991NonCommutative] does not say what `F(f)` counts; the proof sketch of Lemma 1.1
+**Scope.** [Nisan1991NonCommutative], §2, allows addition, subtraction and multiplication at unit
+cost, and its Definition 2 leaves the size measure `F(f)` informal. The proof sketch of Lemma 1.1
 builds a non-homogeneous ABP with at most `F(f) + 1` vertices, which holds if `F(f)` counts the
 leaves, and fails for a single variable if it counts operations (`B = 2`, `d (F + 1) = 1`). Here
-`ℓ` is `Cslib.Circuits.Formula.leaves`, which counts constants too. `arithSignature` has no
-subtraction, so `x - y` is `x + (-1) * y`, with one more leaf. The second stage of the sketch
-homogenizes the ABP with a blow-up by a factor of at most `d`; the bound here has no such blow-up,
-since the representation gives the rank bound directly
+`ℓ` is `Cslib.Circuits.Formula.leaves`, which counts constants too. It is not
+`Cslib.Circuits.Formula.leafSize`, which does not count constants: the linear representation of
+a formula has a state for each constant, so the dimension bound is in the total number of leaves,
+and a bound in `leafSize` would need the subformulas without input leaves to be folded into scalars,
+which is not done here. `arithSignature` has no subtraction, so `x - y` is `x + (-1) * y`, with one
+more leaf. The second stage of the sketch homogenizes the ABP with a blow-up by a factor of at most
+`d`; the bound here has no such blow-up, since the representation gives the rank bound directly
 (`Cslib.Circuits.Arithmetic.rank_nisanMatrix_le_card`). The statements are over every field, not the
-reals; Lemma 1.1 excludes `f = 0` and `d = 0` as in
-`Cslib.Circuits.Arithmetic.NoncommABP.isLeast_size`. Theorem 4 of the source is over two variables
-and gives `F(f_d) = 2 ^ Θ(d)`; the lower bound here is over `n` variables and explicit.
+reals; Lemma 1.1 excludes `d = 0`, as `Cslib.Circuits.Arithmetic.NoncommABP.isLeast_size` does,
+because a degree-`0` ABP computes `1`. Theorem 4 of the source is over two variables and gives
+`F(f_d) = 2 ^ Θ(d)`; the lower bound here is over `n` variables and explicit.
 
 ## References
 
 * [N. Nisan, *Lower bounds for non-commutative computation*][Nisan1991NonCommutative], §2
   (Lemma 1.1) and §4.2 (Theorem 4).
+* [R. Saptharishi, *A survey of lower bounds in arithmetic circuit
+  complexity*][Saptharishi2026Survey], §11.1.2 (the double `Doub_{2m}`).
 -/
 
 public section
@@ -79,12 +87,33 @@ variable {K : Type*} {n : ℕ}
 
 section Leaves
 
-/-- The number of leaves of an arithmetic formula: its input leaves and its constants. -/
-def leaves : Formula (arithSignature K) n → ℕ
+/-- The number of leaves of an arithmetic formula: its input leaves and its constants. (Unlike
+`Cslib.Circuits.Formula.leafSize`, which counts the input leaves only; see the module docstring.) -/
+@[expose] def leaves : Formula (arithSignature K) n → ℕ
   | .input _ => 1
   | .gate .add args => leaves (args 0) + leaves (args 1)
   | .gate .mul args => leaves (args 0) + leaves (args 1)
   | .gate (.const _) _ => 1
+
+/-- An input leaf is one leaf. -/
+@[simp] theorem leaves_input (i : Fin n) :
+    (Formula.input i : Formula (arithSignature K) n).leaves = 1 :=
+  rfl
+
+/-- The leaves of a sum are those of its arguments. -/
+@[simp] theorem leaves_add (args : Fin 2 → Formula (arithSignature K) n) :
+    (Formula.gate ArithOp.add args).leaves = (args 0).leaves + (args 1).leaves :=
+  rfl
+
+/-- The leaves of a product are those of its arguments. -/
+@[simp] theorem leaves_mul (args : Fin 2 → Formula (arithSignature K) n) :
+    (Formula.gate ArithOp.mul args).leaves = (args 0).leaves + (args 1).leaves :=
+  rfl
+
+/-- A constant is one leaf. -/
+@[simp] theorem leaves_const (c : K) (args : Fin 0 → Formula (arithSignature K) n) :
+    (Formula.gate (ArithOp.const c) args).leaves = 1 :=
+  rfl
 
 /-- A formula has at least one leaf. -/
 private theorem one_le_leaves (F : Formula (arithSignature K) n) : 1 ≤ F.leaves := by
@@ -92,8 +121,7 @@ private theorem one_le_leaves (F : Formula (arithSignature K) n) : 1 ≤ F.leave
   | input => simp [leaves]
   | gate op args ih =>
     cases op with
-    | add => have := ih 0; simp only [leaves]; omega
-    | mul => have := ih 0; simp only [leaves]; omega
+    | add | mul => have := ih 0; simp only [leaves]; omega
     | const => simp [leaves]
 
 /-- A formula has at most one more leaf than it has operation nodes. -/
@@ -102,12 +130,7 @@ theorem leaves_le_size_add_one (F : Formula (arithSignature K) n) : F.leaves ≤
   | input => simp [leaves, size]
   | gate op args ih =>
     cases op with
-    | add =>
-      have := ih 0
-      have := ih 1
-      simp only [leaves, size, Fin.sum_univ_two]
-      omega
-    | mul =>
+    | add | mul =>
       have := ih 0
       have := ih 1
       simp only [leaves, size, Fin.sum_univ_two]
@@ -224,13 +247,6 @@ theorem ratLe_coeff_noncommPolynomial (F : Formula (arithSignature K) n) :
       rw [coeff_ofList_algebraMap]
       exact (RatLe.one.smul c).mono (by simp [leaves])
 
-/-- The coefficients of the polynomial of a formula have a linear representation of dimension
-`2 * F.size + 2`. -/
-theorem ratLe_coeff_noncommPolynomial_size (F : Formula (arithSignature K) n) :
-    RatLe (2 * F.size + 2)
-      fun o : List (Fin n) => coeff (FreeMonoid.ofList o) F.noncommPolynomial :=
-  (ratLe_coeff_noncommPolynomial F).mono (by have := leaves_le_size_add_one F; omega)
-
 /-- **Every Nisan matrix of the polynomial of a formula has rank at most twice the number of
 leaves.** -/
 theorem rank_nisanMatrix_le_two_mul_leaves [StrongRankCondition K]
@@ -262,19 +278,34 @@ theorem sum_rank_nisanMatrix_le_two_mul_size_add_two (F : Formula (arithSignatur
   (sum_rank_nisanMatrix_le_two_mul_leaves F hd).trans
     (by have := leaves_le_size_add_one F; omega)
 
-/-- **From formulas to homogeneous ABPs** ([Nisan1991NonCommutative], Lemma 1.1, p. 4). A nonzero
+/-- A degree `d ≥ 1` ABP computing `0` with one vertex in each layer and zero edges. -/
+private theorem exists_noncommABP_zero {d : ℕ} (hd0 : d ≠ 0) :
+    ∃ A : NoncommABP K (Fin n) d, A.polynomial = 0 ∧ A.size = d + 1 := by
+  let A : NoncommABP K (Fin n) d :=
+    { width := fun _ => 1, width_zero := rfl, width_deg := rfl, weight := fun _ _ => 0 }
+  refine ⟨A, ?_, by simp [NoncommABP.size, A]⟩
+  obtain ⟨e, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hd0
+  simp [NoncommABP.polynomial, NoncommABP.pre_succ, NoncommABP.edge, A]
+
+/-- **From formulas to homogeneous ABPs** ([Nisan1991NonCommutative], Lemma 1.1, p. 4). A
 homogeneous polynomial of degree `d ≥ 1` computed by a formula with `ℓ` leaves, input leaves and
 constants alike, is computed by a homogeneous layered ABP with at most `d * (ℓ + 1)` vertices.
 Here `ℓ` is `Cslib.Circuits.Formula.leaves`; the bound fails for a single variable if the
 operation nodes are counted instead. -/
 theorem exists_noncommABP_size_le (F : Formula (arithSignature K) n) {d : ℕ}
-    (hd : F.noncommPolynomial.IsHomogeneous d) (hf : F.noncommPolynomial ≠ 0) (hd0 : d ≠ 0) :
+    (hd : F.noncommPolynomial.IsHomogeneous d) (hd0 : d ≠ 0) :
     ∃ A : NoncommABP K (Fin n) d,
       A.polynomial = F.noncommPolynomial ∧ A.size ≤ d * (F.leaves + 1) := by
+  have h1 := F.one_le_leaves
+  by_cases hf : F.noncommPolynomial = 0
+  · obtain ⟨A, hA, hs⟩ := exists_noncommABP_zero (K := K) (n := n) hd0
+    refine ⟨A, hA.trans hf.symm, ?_⟩
+    rw [hs]
+    calc d + 1 ≤ d * 2 := by have := Nat.pos_of_ne_zero hd0; omega
+      _ ≤ d * (F.leaves + 1) := Nat.mul_le_mul_left _ (by omega)
   obtain ⟨A, hA, hs⟩ := (NoncommABP.isLeast_size hd hf hd0).1
   refine ⟨A, hA, ?_⟩
   rw [hs]
-  have h1 := F.one_le_leaves
   rcases Nat.lt_or_ge d 2 with h | h
   · obtain rfl : d = 1 := by omega
     simp [Finset.sum_range_succ, rank_nisanMatrix_zero_left hd hf,
@@ -292,16 +323,12 @@ theorem pow_le_two_mul_leaves_of_eq_palindrome (F : Formula (arithSignature K) n
   have := rank_nisanMatrix_le_two_mul_leaves F m m
   rwa [h, rank_nisanMatrix_palindrome, Fintype.card_fin] at this
 
-/-- A formula for the double `Doub_{2m}` has `n ^ m ≤ 2 * ℓ` for `ℓ` leaves. -/
+/-- A formula for the double `Doub_{2m}` of [Saptharishi2026Survey] (§11.1.2), which
+[Nisan1991NonCommutative] does not contain, has `n ^ m ≤ 2 * ℓ` for `ℓ` leaves. -/
 theorem pow_le_two_mul_leaves_of_eq_doubled (F : Formula (arithSignature K) n) {m : ℕ}
     (h : F.noncommPolynomial = doubled K (Fin n) m) : n ^ m ≤ 2 * F.leaves := by
   have := rank_nisanMatrix_le_two_mul_leaves F m m
   rwa [h, rank_nisanMatrix_doubled, Fintype.card_fin] at this
-
-/-- A formula for the palindrome has `n ^ m ≤ 2 * F.size + 2` for `F.size` operation nodes. -/
-theorem pow_le_two_mul_size_add_two_of_eq_palindrome (F : Formula (arithSignature K) n) {m : ℕ}
-    (h : F.noncommPolynomial = palindrome K (Fin n) m) : n ^ m ≤ 2 * F.size + 2 :=
-  (pow_le_two_mul_leaves_of_eq_palindrome F h).trans (by have := leaves_le_size_add_one F; omega)
 
 end Field
 

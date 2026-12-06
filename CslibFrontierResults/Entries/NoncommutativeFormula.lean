@@ -24,10 +24,10 @@ register_result "nisan-noncommutative-formula-abp" where
   ]
   theorems := [
     Cslib.Circuits.Formula.exists_noncommABP_size_le,
-    Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_palindrome,
-    Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_doubled
+    Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_palindrome
   ]
   corollaries := [
+    Cslib.Circuits.Formula.pow_le_two_mul_leaves_of_eq_doubled,
     Cslib.Circuits.Formula.ratLe_coeff_noncommPolynomial,
     Cslib.Circuits.Formula.rank_nisanMatrix_le_two_mul_leaves,
     Cslib.Circuits.Formula.sum_rank_nisanMatrix_le_two_mul_leaves
@@ -38,11 +38,13 @@ register_result "nisan-noncommutative-formula-abp" where
     leaves and constants alike (not operation nodes, for which the bound fails on a single \
     variable): the coefficients of its polynomial are the series of a linear representation of \
     dimension 2ℓ, so every Nisan matrix has rank at most 2ℓ and, for a polynomial homogeneous of \
-    degree d, the ranks of M_0, …, M_d add up to at most 2ℓ. Hence a nonzero homogeneous \
+    degree d, the ranks of M_0, …, M_d add up to at most 2ℓ. Hence a homogeneous \
     polynomial of degree d ≥ 1 computed by a formula with ℓ leaves is computed by a homogeneous \
     layered ABP with at most d (ℓ + 1) vertices (Lemma 1.1, over every field instead of the \
-    reals, and with the least ABP size from Theorem 1), and a formula computing the palindrome or \
-    the double of degree 2m over n variables has n^m ≤ 2ℓ. Not covered: the upper bound of \
+    reals, and with the least ABP size from Theorem 1; the zero polynomial is included), and a \
+    formula computing the palindrome of degree 2m over n variables has n^m ≤ 2ℓ. The same bound \
+    for the double Doub_{2m} of Saptharishi's survey (Section 11.1.2) is a corollary; Nisan's \
+    Theorem 4 does not mention the double. Not covered: the upper bound of \
     Theorem 4 (3), the linear-size circuit and the depth statements, Lemma 1.2–1.4, and the \
     formula bounds for the determinant and the permanent (Theorem 2). Subtraction gates are \
     written x + (-1) y, with one more leaf."
