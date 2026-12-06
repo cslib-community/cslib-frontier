@@ -719,6 +719,7 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Algorithms.Lean.Assignment.Basic
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.Phase1Setup
 public import CslibFrontier.Computability.Communication.Lifting.DensityCompiler
+public import CslibFrontier.Crypto.Computational.NybergRueppelSig.ForkPass
 public import CslibFrontier.Algorithms.Lean.Karger.FastCut
 public import CslibFrontier.Crypto.Computational.MillerRabin
 public import CslibFrontier.Crypto.Computational.Encryption.IVStream
@@ -1914,6 +1915,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundan
 public import CslibFrontier.Algorithms.Lean.EditDistance.Grid
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ActiveCall
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.GameCoinTape.Runtime
+public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Security
 public import CslibFrontier.Computability.Complexity.Problems.NCL.ConstraintGraph.Refutation
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.LowerBound
 public import CslibFrontier.Computability.Complexity.Classes.Space.TQBF.Membership
@@ -4815,6 +4817,7 @@ public import CslibFrontier.Computability.Complexity.CookLevin.Quasilinear.Defin
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialMeasurement
 public import CslibFrontier.Foundations.Analysis.MarkovBrothersHigher
 public import CslibFrontier.Algorithms.Lean.TreeDecomposition.FeedbackMorse.Basic
+public import CslibFrontier.Crypto.Computational.NybergRueppelSig.Scheme
 public import CslibFrontier.Logics.FirstOrder.Trakhtenbrot.Arithmetic
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Parameters
 public import CslibFrontier.DataStructure.VanEmdeBoas.WordRAM.Program
