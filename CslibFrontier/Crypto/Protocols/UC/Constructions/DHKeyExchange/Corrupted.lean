@@ -102,14 +102,8 @@ private theorem duplexRouter_handle_inl {dom : ℕ → List Bool → Bool} {κ :
 private theorem duplexRouter_handle_inr (dom : ℕ → List Bool → Bool) (κ : ℕ) (C : Finset (Fin 2))
     (a : RoutedNetQ 2 AuthInput DuplexBackdoor) (d : DuplexState) :
     ((corruptRouter C ((fauthDuplex dom).toProtocol κ C)).handle (.inr a)).run d =
-      pure (DuplexState.routed dom C a d) := by
-  rcases a with ⟨i, x⟩ | b
-  · by_cases hi : i ∈ C
-    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
-      simp only [DuplexState.routed, routedPure, routeNet, hi, ↓reduceIte]; rfl
-    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-      simp only [DuplexState.routed, routedPure, routeNet, hi, ↓reduceIte]; rfl
-  · rw [corruptRouter_handle_inr_inr]; rfl
+      pure (DuplexState.routed dom C a d) :=
+  (fauthDuplex dom).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl) a d
 
 private theorem fkeRouter_handle_backdoor (F : DecodablePrimeOrderGroupFamily)
     (gen : ℕ → ProbComp F.Desc) (κ : ℕ) (C : Finset (Fin 2)) (b : KeBackdoor)

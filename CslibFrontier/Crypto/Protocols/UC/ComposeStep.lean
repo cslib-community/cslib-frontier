@@ -165,14 +165,13 @@ theorem queryNetAll_append {Q R : Type} (qs₁ qs₂ : List Q) :
   dsimp only [queryNetAll]
   rw [List.foldlM_append]
 
-/-- Library infrastructure (no cited result): a mapped network call against a deterministic
-protocol-port machine maps `g` over `(step q s).1`. -/
+/-- Library infrastructure (no cited result): a mapped network call against a machine whose
+network activation `(R.handle (.inr q)).run s` returns `pure res` maps `g` over `res.1`. -/
 theorem runFrom_liftNet_queryNet_map_pure {n : ℕ} {In Out NetQ NetR β : Type}
     (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (step : NetQ → R.State → NetR × R.State)
-    (hstep : ∀ q s, (R.handle (.inr q)).run s = pure (step q s))
-    (g : NetR → β) (q : NetQ) (s : R.State) :
-    R.runFrom (liftNet (g <$> queryNet q)) s = pure (g (step q s).1, (step q s).2) := by
+    (g : NetR → β) (q : NetQ) (s : R.State) (res : NetR × R.State)
+    (hstep : (R.handle (.inr q)).run s = pure res) :
+    R.runFrom (liftNet (g <$> queryNet q)) s = pure (g res.1, res.2) := by
   dsimp only [liftNet]
   erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.liftRightProgram_query,
     Machine.runFrom_query, hstep]
@@ -192,7 +191,8 @@ theorem runFrom_liftNet_queryNetAll {n : ℕ} {In Out NetQ NetR : Type}
   | cons q qs ih =>
     rw [queryNetAll, List.foldlM_cons]
     exact (runFrom_liftNet_bind_of_pure R _
-      (runFrom_liftNet_queryNet_map_pure R step hstep (fun _ => ()) q s)).trans (ih _)
+      (runFrom_liftNet_queryNet_map_pure R (fun _ => ()) q s (step q s) (hstep q s))).trans
+      (ih _)
 
 /-- Library infrastructure (no cited result): `queryNetAll qs` makes at most `qs.length` calls. -/
 theorem isQueryBounded_queryNetAll {Q R : Type} (qs : List Q) :

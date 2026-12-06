@@ -286,8 +286,8 @@ theorem authIdealMachine_handle_net (a : AuthChanNetQ ⊕ RoutedNetQ 2 SigInput 
     (s, f)).trans ?_
   rw [authChannelSim_handle_net]
   have hleak := runFrom_liftNet_queryNet_map_pure
-    (corruptRouter C ((fauth D.msg).toProtocol κ C)) (authRouted D.msg C)
-    (fauth_corruptRouter_handle_inr D.msg κ C) authLeaked (.inr .leak) f
+    (corruptRouter C ((fauth D.msg).toProtocol κ C)) authLeaked (.inr .leak) f
+    (authRouted D.msg C (.inr .leak) f) (fauth_corruptRouter_handle_inr D.msg κ C (.inr .leak) f)
   have hflush := fun y => runFrom_liftNet_queryNetAll
     (corruptRouter C ((fauth D.msg).toProtocol κ C)) (authRouted D.msg C)
     (fauth_corruptRouter_handle_inr D.msg κ C) y (authRouted D.msg C (.inr .leak) f).2
@@ -302,7 +302,8 @@ end Ideal
 /-- Unforgeability step law: with an honest receiver (`1 ∉ C`), a released key `pk` matching the
 honest signer's `fsig` key, no pending verification or accept, and an unsigned valid message `m`,
 delivering `(m, σ)`, answering `fsig` with any adversary verdict `ok`, and ticking the receiver
-clears `candidate`, leaves `latched = none`, and leaves the honest receiver returning `none`. -/
+clears `candidate`, leaves `latched = none`, leaves the honest receiver returning `none`, and
+records `verifyOut = some false`. -/
 theorem authChanStep_rejects_unsigned (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2))
     (h1 : (1 : Fin 2) ∉ C) (p : AuthChanState) (e : SigState) (pk m σ : List Bool)
     (ok : Bool) (hreg : (p.clean D κ).reg.slot.read = some pk)
@@ -312,7 +313,8 @@ theorem authChanStep_rejects_unsigned (D : AuthChanDomains) (κ : ℕ) (C : Fins
     let qs : List (AuthChanNetQ ⊕ RoutedNetQ 2 SigInput SigBackQ) :=
       [.inl (.inr (.deliver m σ)), .inr (.inr (.deliverVerify ok)), .inl (.inr .tickReceiver)]
     let s₃ := qs.foldl (fun s a => (authChanStep D κ C a s).2) (p, e)
-    s₃.1.latched = none ∧ s₃.1.candidate = none ∧ (s₃.1.clean D κ).output .recv = none := by
+    s₃.1.latched = none ∧ s₃.1.candidate = none ∧ (s₃.1.clean D κ).output .recv = none ∧
+      s₃.2.verifyOut = some false := by
   let p₀ := p.clean D κ
   have hlat₀ : p₀.latched = none := by
     simp only [p₀, AuthChanState.clean, hlat, Option.filter_none]
@@ -354,7 +356,7 @@ theorem authChanStep_rejects_unsigned (D : AuthChanDomains) (κ : ℕ) (C : Fins
   dsimp only
   dsimp only [List.foldl_cons, List.foldl_nil]
   rw [hs₁, hs₂, hs₃]
-  refine ⟨hlat₁, rfl, ?_⟩
+  refine ⟨hlat₁, rfl, ?_, he₂⟩
   simp only [AuthChanState.output, AuthChanState.clean, p₁, hlat₀, Option.filter_none]
 
 /-- Library infrastructure (no cited result): honest sender prefix reaching the wire pair `(m, σ)`
@@ -410,9 +412,9 @@ private theorem authChanStep_honest_wire (D : AuthChanDomains) (κ : ℕ) (C : F
 
 /-- Completeness along an honest run: for arbitrary domains `D`, security parameter `κ`, honest
 parties (`0 ∉ C`, `1 ∉ C`), and valid `(m, pk, σ)`, running the sender activation, key generation,
-sender ticks, key release, signature delivery, receiver delivery, and receiver tick latches `m` and
-makes the honest receiver's `recv` activation of `authRealMachine` return `some m`, even when the
-adversary proposes `ok : Bool` (`false`) to `deliverVerify`. -/
+sender ticks, key release, signature delivery, receiver delivery, and receiver tick places `(m, σ)`
+on `wire`, latches `m`, and makes the honest receiver's `recv` activation of `authRealMachine`
+return `some m`, even when the adversary proposes `ok : Bool` (`false`) to `deliverVerify`. -/
 theorem authRealMachine_honest_complete (D : AuthChanDomains) (κ : ℕ) (C : Finset (Fin 2))
     (h0 : (0 : Fin 2) ∉ C) (h1 : (1 : Fin 2) ∉ C) (m pk σ : List Bool) (ok : Bool)
     (hm : D.msg κ m = true) (hk : D.key κ pk = true) (hsig : D.sig κ σ = true) :
@@ -424,7 +426,7 @@ theorem authRealMachine_honest_complete (D : AuthChanDomains) (κ : ℕ) (C : Fi
        .inl (.inl (.inr .release)), .inl (.inr (.deliver m σ)),
        .inr (.inr (.deliverVerify ok)), .inl (.inr .tickReceiver)]
     let sEnd := qs.foldl (fun s a => (authChanStep D κ C a s).2) s₁
-    sEnd.1.latched = some m ∧
+    sEnd.1.wire = some (m, σ) ∧ sEnd.1.latched = some m ∧
       ((authRealMachine D κ C).handle (.inl (1, .recv))).run sEnd =
         pure (some m, (sEnd.1.clean D κ, sEnd.2)) := by
   dsimp only [List.foldl_cons, List.foldl_nil]
@@ -467,7 +469,7 @@ theorem authRealMachine_honest_complete (D : AuthChanDomains) (κ : ℕ) (C : Fi
       SigSlots.onVerifier, e₈, Option.map_some]
     rfl
   rw [hwire, hs₆, hs₇, hs₈, hs₉]
-  refine ⟨rfl, ?_⟩
+  refine ⟨rfl, rfl, ?_⟩
   refine (authRealMachine_handle_receiver D κ C h1 .recv p₉ e₈).trans ?_
   simp only [p₉, p₆, p₅, AuthChanState.output, AuthChanState.clean, Option.all_some, hk,
     Option.filter_some, hm, hsig, Bool.and_self, ↓reduceIte, Option.filter_none]
