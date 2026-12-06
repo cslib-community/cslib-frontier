@@ -43,23 +43,25 @@ register_result "hastad-andreev-almost-cubic-formula-lower-bound" where
   topic := "circuit complexity"
   sources := [
     { paper := Hastad1998,
-      theorem := "N^(3-o(1)) corollary (abstract and §1)",
-      locator := "author's PDF p. 1 (abstract), p. 2 (§1), and pp. 15–16 (§8, Theorem 8.1)" }
+      theorem := "Theorem 8.1",
+      locator := "§8, author's PDF pp. 15–16 (function definition and theorem)" }
   ]
   theorems := [
-    Cslib.Circuits.Boolean.pow_three_sub_le_formulaSize_andreev
+    Cslib.Circuits.Boolean.andreev_almost_cubic_formulaSize_lower_bound
   ]
   corollaries := [
-    Cslib.Circuits.Boolean.andreev_almost_cubic_formulaSize_lower_bound
+    Cslib.Circuits.Boolean.pow_three_sub_le_formulaSize_andreev
   ]
   scope := "For the native Andreev function with b parity blocks of length m = floor(2^b/b) \
     and a 2^b-bit lookup table, the total input count is N = 2^b + b*m. For every ε > 0, \
     all sufficiently large b give minimum De Morgan formula leaf size at least N^(3-ε). \
-    The explicit bound is Ω(N³ / ((log₂ N)^(9/2) (log₂ log₂ N)^2)). \
-    The source uses a sharper hard-table size estimate and obtains denominator \
-    (log N)^(7/2) (log log N)^3. Lean's native formula model permits constants and \
-    negations and counts input leaves. The sharper factor is tracked in \
-    cslib-frontier issue #10773."
-  review := .agentReviewed
-  reviewNote := "Independent agent source check of the abstract, §1, and §8 in \
-    cslib-frontier PR #10464, review comment 7414215289."
+    The explicit bound is Ω(N³ / ((log₂ N)^(7/2) (log₂ log₂ N)^3)). \
+    Direct counting of constant-free formulas in negation normal form supplies a hard lookup \
+    table. \
+    The source uses 2n inputs and assumes equal blocks of size n / log n. The native floor in the \
+    block length gives N = Θ(n) and the same asymptotic denominator. Lean's formula model permits \
+    constants and negations and counts input leaves."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet independent agent source check of the author's PDF, Theorem 8.1 \
+    (pp. 15–16) and abstract/§1 (pp. 1–2), in cslib-frontier PR #10809, issue comment 7460624733 \
+    (reusing unchanged points from PR #10464 comment 7414215289)."

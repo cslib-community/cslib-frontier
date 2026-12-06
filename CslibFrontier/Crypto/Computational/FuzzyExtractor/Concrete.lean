@@ -368,7 +368,11 @@ theorem computationallySecure_lweFuzzyExtractor_of_lweWithErrorsWithin
       (fun κ => lweFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
       sources LWEFamily.Distinguisher.IsPPT :=
   computationallySecure_lweFuzzyExtractor_of_decisionLWEWithErrors hm hk hl hw decode
-    fun source hsource => (hLWE source hsource).indistinguishable PolyLWERes hsched hneg
+    fun source hsource => (hLWE source hsource).indistinguishable PolyLWERes
+      (fun D hD =>
+        let ⟨r, hr, hw⟩ := hsched D hD
+        ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+      hneg
 
 end Constructions
 
@@ -400,7 +404,11 @@ theorem stronglyReusable_of_indistinguishableWithin {PP Key Helper : ℕ → Typ
       ∃ r : ℕ → Resource, PolyResource r ∧ ∀ κ, Within κ (r κ) A)
     (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun κ => ε κ (r κ))) :
     StronglyReusable setup fe t sources encView encHelper encKey Admissible :=
-  fun source hsource => (h source hsource).indistinguishable PolyResource hsched hneg
+  fun source hsource => (h source hsource).indistinguishable PolyResource
+    (fun A hA =>
+      let ⟨r, hr, hw⟩ := hsched A hA
+      ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+    hneg
 
 /-- Conditional algebraic reduction step (`#4088`, `#5285`) relating concrete weak reusability of
 a parameter-independent scheme `fun _ => fe₀ κ` to concrete single-enrollment
@@ -742,7 +750,11 @@ theorem stronglyReusable_lweEncrypt_of_lweWithin
       (fun κ => encBitString (l κ))
       (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded (Q κ)) :=
   stronglyReusable_lweEncryptFuzzyExtractor hm hn hl hw ht Q χ E hE decode
-    (hLWE.indistinguishable PolyLWERes hsched hneg)
+    (hLWE.indistinguishable PolyLWERes
+      (fun D hD =>
+        let ⟨r, hr, hw⟩ := hsched D hD
+        ⟨r, hr, Filter.Eventually.of_forall hw⟩)
+      hneg)
 
 end ConcreteReusability
 

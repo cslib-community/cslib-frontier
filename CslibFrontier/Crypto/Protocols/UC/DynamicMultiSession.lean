@@ -911,18 +911,18 @@ private theorem eval_run_parFin_congr {m : ℕ} {ιE : Type} {E : ιE → Type} 
     (prog : ProbOracleComp (SSP.sessionSpec m E) α) :
     ((SSP.parFin M₀).run prog).eval = ((SSP.parFin M₁).run prog).eval := by
   have hstep : ∀ k ≤ m,
-      ((SSP.parFin (SSP.hybridFamily M₀ M₁ 0)).run prog).eval =
-        ((SSP.parFin (SSP.hybridFamily M₀ M₁ k)).run prog).eval := by
+      ((SSP.parFin (Game.hybridFamily M₀ M₁ 0)).run prog).eval =
+        ((SSP.parFin (Game.hybridFamily M₀ M₁ k)).run prog).eval := by
     intro k hk
     induction k with
     | zero => rfl
     | succ k ih =>
       refine (ih (Nat.le_of_succ_le hk)).trans ?_
       let j₀ : Fin m := ⟨k, hk⟩
-      rw [← SSP.update_hybridFamily_real M₀ M₁ j₀, ← SSP.eval_run_hybridReduction_comp,
+      rw [← Game.update_hybridFamily_real M₀ M₁ j₀, ← SSP.eval_run_hybridReduction_comp,
         Machine.run_comp, h j₀ _, ← Machine.run_comp, SSP.eval_run_hybridReduction_comp,
-        SSP.update_hybridFamily_ideal M₀ M₁ j₀]
-  simpa only [SSP.hybridFamily_zero, SSP.hybridFamily_self] using hstep m le_rfl
+        Game.update_hybridFamily_ideal M₀ M₁ j₀]
+  simpa only [Game.hybridFamily_zero, Game.hybridFamily_self] using hstep m le_rfl
 
 /-- Running `composeDyn ρ φ` with `dynHybridSim S` against an environment whose absorbed program
 `absorbDynHybrid C ρ Z κ z` is `b`-query-bounded has the same output distribution as running

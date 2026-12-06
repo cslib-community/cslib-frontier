@@ -2099,6 +2099,22 @@ The constant `+0.9` is credited there to Garey, Graham, Johnson and Yao (ref.
 The absolute bound `FF ≤ 1.7 · Opt` (Theorem 3.13) and the lower bounds of Section 4 (Lemma 4.1, Theorem 4.2) were read but are not formalized.
 The small instances for `Opt ≤ 9` at the end of the proof of Theorem 4.2 (`i` items each of sizes `1/6 - 2δ`, `1/3 + δ` and `1/2 + δ`) are checked for `i = 3` and `i = 9` in [BinPackingFirstFitWeight](../CslibFrontierTests/BinPackingFirstFitWeight.lean).
 
+<a id="doughertyfreilingzeger2006"></a>
+## doughertyfreilingzeger2006
+
+Randall Dougherty, Christopher Freiling, and Kenneth Zeger.
+"Six New Non-Shannon Information Inequalities."
+*2006 IEEE International Symposium on Information Theory*, 233–236, 2006. https://doi.org/10.1109/ISIT.2006.261840 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore proceedings PDF was not inspected locally and the two-copy inequalities are consulted via [doughertyfreilingzeger2011](#doughertyfreilingzeger2011), Section V, eqs. (37) and (40), p. 8.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) alongside [doughertyfreilingzeger2011](#doughertyfreilingzeger2011).
+
+<a id="doughertyfreilingzeger2011"></a>
+## doughertyfreilingzeger2011
+
+Randall Dougherty, Christopher Freiling, and Kenneth Zeger.
+"Non-Shannon Information Inequalities in Four Random Variables."
+Preprint arXiv:1104.3602v1, 2011. https://arxiv.org/pdf/1104.3602v1 . Checked firsthand on 2026-12-06 UTC against the arXiv:1104.3602v1 PDF (39 pages, 451,575 bytes, SHA-256 `0e46a1700e59d99a6dafc6340d87ac85f9709ff91d1d539409f060ba39cd52b3`): Section II, Lemma 2 (Copy Lemma, p. 3, properties C1 and C2, mapped as `(C, A, B, A')_Lean = ((A, B), C, D, R)_DFZ` in `condCopy` and `copyTuple`); Section V, eq. (37) and eq. (40) (p. 8, `s = 2` instances of `matusFirstExpr` and `dfzRule2Expr`); Section IX, eq. (80) (p. 20, quoting [matus2007](#matus2007), Corollary 3, formula (4), matching `matusFirstExpr` under `(A, B, C, D)_DFZ = (C, D, A, B)`) and eq. (82) (p. 21); and Section XI (p. 36, iterating Rule [2] from `0 ≤ I(A; B | C)`, matching `dfzRule2Expr` under `(A, B, C, D)_DFZ = (C, D, A, B)`).
+Matúš's second infinite list (Section IX, eq. (81), p. 21) and non-polyhedrality of `AlmostEntropicCone 4` are not formalized in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean).
+
 <a id="dworklynchstockmeyer1988"></a>
 ## dworklynchstockmeyer1988
 
@@ -2885,6 +2901,15 @@ Dima Grigoriev, Edward A. Hirsch and Dmitrii V. Pasechnik.
 Moscow Mathematical Journal 2(4), 647–679, 2002; extended abstracts in STACS 2002 and ICALP 2002. https://doi.org/10.17323/1609-4514-2002-2-4-647-679 . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
 On the same date worker w96-sos consulted the author-hosted copy https://edwardahirsch.github.io/edwardahirsch/papers/02mmj.pdf for Section 2.3 (the translation of a CNF into the inequalities (2.4)–(2.6)), Section 2.5 (static `LS₊`) and Example 2.1 (p. 10 of that copy: the degree-`2` static `LS₊` refutation of `PHP^m_{m-1}`).
 The ECCC version (TR01-103) could not be retrieved, and the typeset journal pagination of Example 2.1 was not checked.
+
+<a id="grolmusztardos2003"></a>
+## grolmusztardos2003
+
+Vince Grolmusz and Gábor Tardos.
+*A Note on Non-Deterministic Communication Complexity with Few Witnesses*.
+Theory of Computing Systems 36(4), 387–391, 2003. https://doi.org/10.1007/s00224-003-1158-7 ; author-hosted manuscript https://www.renyi.hu/~tardos/fewwitness.pdf . Checked on 2026-12-06 by a non-author agent: the rank and rectangle-cover conventions on manuscript pages 1–2, and Lemma 7 with its inclusion–exclusion proof on page 3.
+The Lean statement uses a supplied indexed cover and extends complex rank to every nontrivial commutative ring, including zero ambiguity.
+The independent source comparison and accepted scope differences are recorded in [PR #11482](https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454079994).
 
 <a id="grs12"></a>
 ## grs12
@@ -4021,6 +4046,16 @@ Bronisław Knaster, Kazimierz Kuratowski and Stefan Mazurkiewicz.
 Bibliographic metadata checked via search summaries; the full text was not inspected, so internal section or theorem locators are not claimed.
 Cited by [KKMS.lean](../CslibFrontier/Foundations/Analysis/Brouwer/KKMS.lean) for the classical KKM covering lemma.
 
+<a id="knill2019energy"></a>
+## knill2019energy
+
+Oliver Knill.
+*The Energy of a Simplicial Complex*.
+Author manuscript dated July 7, 2019, arXiv:1907.03369. https://people.math.harvard.edu/~knill/graphgeometry/papers/energy.pdf . Independently checked on 2026-12-06 by a non-author agent: the finite simplicial complex and connection-matrix definitions in Section 1.1 and the exact determinant formula in Theorem 1, Section 1.2, on page 1.
+The source credits the 2016 unimodularity theorem; its 2016 PDF was not checked in this review.
+The Lean statement proves the integral identity over any commutative ring, using the equal sign exponent card(S)+1 instead of card(S)-1 for nonempty members.
+The [source comparison](https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454256806) records accepted extensions and review limits.
+
 <a id="knuth1994"></a>
 ## knuth1994
 
@@ -4664,6 +4699,22 @@ In *Parallel and Distributed Algorithms*, North-Holland, 215–226, 1989; author
 Checked against the first copy (SHA-256 `64830b6a039f0e1840e06d1e745b8abe00d2e224b17721e2fff37731116d3bae`) on 2026-11-22 UTC by worker `vector-clocks` (the North-Holland book pagination pp. 215–226 was not separately inspected): §2 "Event structures", p. 121 (internal, send, and receive events and conditions (1)–(3) for `<`); §3 "Consistent cuts", p. 123 (Definition 3 left-closed cuts, absence of unsent received messages, and Theorem 2 `∪`/`∩` sublattice closure); §7 "Vector time", pp. 126–127 (local increment `C_i[i] := C_i[i] + 1` and componentwise `sup(C_i, t)` merge — note `vcNext` merges `sup(cur, msg)` before incrementing `p`'s entry, which yields the identical vector on every valid execution because `msg[p] ≤ cur[p]` by Theorem 5, p. 127; Definition 4 vector relations `≤`, `<`, and reflexive vector concurrency `¬(u < v) ∧ ¬(v < u)`, whereas `Execution.Concurrent` follows Lamport's irreflexive event concurrency `¬(e₁ ≤ e₂) ∧ ¬(e₂ ≤ e₁)` and agrees with `¬(vc e₁ < vc e₂) ∧ ¬(vc e₂ < vc e₁)` on distinct events by `vc_injective`; Definition 5 and Theorem 6, p. 127, consistent-cut frontier criterion `t_X = (C(c_1)[1], …, C(c_n)[n])` assuming an event `frontier p` on each process); and §8 "The structure of vector time", pp. 127–128 (Theorem 10 `e < e' ↔ C(e) < C(e')` and Theorem 11 single-coordinate comparison of given timestamps `e < e' ↔ C(e)[i] ≤ C(e')[i]` for `e' ≠ e` with `e` at `P_i`).
 The non-FIFO snapshot algorithm (§11, pp. 129–131) is not formalized here.
 Cited by [VectorClock/Basic.lean](../CslibFrontier/Computability/Distributed/VectorClock/Basic.lean), [VectorClock/Clocks.lean](../CslibFrontier/Computability/Distributed/VectorClock/Clocks.lean) and [VectorClock/LowerBound.lean](../CslibFrontier/Computability/Distributed/VectorClock/LowerBound.lean) for `Execution.IsConsistentCut`, `Execution.vc`, `happensBeforeLe_iff_coord_le`, `happensBefore_iff_coord_le`, `happensBefore_iff_vc_lt`, and `isConsistentCut_cutOfFrontier_iff`.
+
+<a id="matus2007"></a>
+## matus2007
+
+František Matúš.
+"Infinitely Many Information Inequalities."
+*2007 IEEE International Symposium on Information Theory*, 41–44, 2007. https://doi.org/10.1109/ISIT.2007.4557201 . Bibliographic metadata checked against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore proceedings PDF was not inspected locally and the first infinite family (Corollary 3, formula (4)) and non-polyhedrality of $\overline{\Gamma^*_n}$ ($n \ge 4$) are consulted via [doughertyfreilingzeger2011](#doughertyfreilingzeger2011), Section IX, eq. (80), p. 20, and [matuscsirmaz2016](#matuscsirmaz2016), Section 1, p. 2.
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) for `matusFirst_ineq_entropic` and `matusFirst_ineq_almostEntropic`, and in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `exists_polymatroid_not_almostEntropic_of_finset`, `almostEntropicCone_not_polyhedral`, and `entropicRegion_not_polyhedral`.
+
+<a id="matuscsirmaz2016"></a>
+## matuscsirmaz2016
+
+František Matúš and László Csirmaz.
+"Entropy Region and Convolution."
+*IEEE Transactions on Information Theory* 62(11), 6007–6018, 2016. https://doi.org/10.1109/TIT.2016.2601598 ; open preprint arXiv:1310.5957v1, https://arxiv.org/pdf/1310.5957 . Bibliographic metadata verified via Crossref and checked firsthand on 2026-12-06 UTC against the arXiv:1310.5957v1 PDF (1,039,339 bytes, SHA-256 `55905b24a3e3ac3907de2bca09252f2f6a06ce217f1d1774c65c1d5eb7924b73`): Section 1 (p. 1, finite-alphabet `EntropicRegion` and convexity of the cone `AlmostEntropicCone`, citing [zhangyeung1997](#zhangyeung1997), Theorem 1) and Section 1 (p. 2, non-polyhedrality of `AlmostEntropicCone`, citing [matus2007](#matus2007)).
+Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean).
 
 <a id="may52"></a>
 ## may52
@@ -7282,6 +7333,22 @@ Shengyu Zhang.
 "On the power of Ambainis's lower bounds."
 *Theoretical Computer Science* 339(2–3), 241–256, 2005. https://doi.org/10.1016/j.tcs.2005.01.019 ; open version arXiv:quant-ph/0311060v2, https://arxiv.org/abs/quant-ph/0311060 . Checked in arXiv:quant-ph/0311060v2 on 2026-11-11: Section 1 Definition 1 and Theorem 3 (the general weighted adversary `Alb₃`, proved in `WeightedAdversary.lean`), Section 2 Theorem 5 (`Alb₂ ≤ Alb₃`, realized via `WeightScheme.ofUnweighted` and used to prove `one_sub_mul_sqrt_le_two_mul_mul_sqrt` in `AmbainisAdversary.lean`), The `Alb₃ ≤ ADV` mapping (`WeightScheme.le_spectralAdversary`) is an original proof; the cited Theorem 6 maps `Alb₃` to `√(N C_-(f))` instead.
 Journal pagination was not inspected directly.
+
+<a id="zhangyeung1997"></a>
+## zhangyeung1997
+
+Zhen Zhang and Raymond W. Yeung.
+"A non-Shannon-type conditional inequality of information quantities."
+*IEEE Transactions on Information Theory* 43(6), 1982–1986, 1997. https://doi.org/10.1109/18.641561 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore PDF was not inspected locally, and the convex-cone property of $\overline{\Gamma^*_n}$ is consulted via [zhangyeung1998](#zhangyeung1998), Section I, p. 1442, and Section IV, Lemma 3, p. 1448, and [matuscsirmaz2016](#matuscsirmaz2016), Section 1, p. 1 (citing [44, Theorem 1]).
+Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `entropicRegion_add_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`, and `convex_almostEntropicCone`.
+
+<a id="zhangyeung1998"></a>
+## zhangyeung1998
+
+Zhen Zhang and Raymond W. Yeung.
+"On characterization of entropy function via information inequalities."
+*IEEE Transactions on Information Theory* 44(4), 1440–1452, 1998. https://doi.org/10.1109/18.681320 ; open copy hosted at Cornell https://www.cs.cornell.edu/courses/cs783/2007fa/papers/ZYnonShannon.pdf . Checked firsthand on 2026-12-06 UTC against the Cornell PDF (13 pages, printed pp. 1440–1452, 623,000 bytes, SHA-256 `4f61aae8b12c149ba1fabebb4fe9b6bb8765e861033264ea57c0092ce934f38a`): Section I (p. 1442, citing [zhangyeung1997](#zhangyeung1997) that `closure (Γ*_n)` is a convex cone) and Section IV, Lemma 3 (p. 1448, restating closure of `closure (Γ*_n)` under addition and positive scaling), Section II, Theorem 3, eqs. (20)–(21) (p. 1442, matching `zhangYeungExpr_eq_classic`, `zhangYeung_ineq_entropic`, `zhangYeung_ineq_almostEntropic`, and `zhangYeung_ineq_pmf` under `(X, Y, Z, U) = (A, B, C, D)` for finite-alphabet `PMF`s, whereas the paper states "discrete" random variables), and Section II, Theorem 4, eq. (26) (p. 1443, proving `closure (Γ*_n) ≠ Γ_n` for all `n ≥ 4` via the 4-variable witness `vamos4Vec` with scale `a = 1`, lifted to `n ≥ 4` in `almostEntropicCone_ne_polymatroids`).
+Cited in [NonShannon.lean](../CslibFrontier/Probability/NonShannon.lean) and [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean).
 
 <a id="zimin1984"></a>
 ## zimin1984
