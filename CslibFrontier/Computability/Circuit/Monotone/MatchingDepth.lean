@@ -21,11 +21,11 @@ public import Mathlib.Combinatorics.SimpleGraph.Matching
 
 import CslibFrontier.Computability.Circuit.Monotone.BipartiteMatching
 import CslibFrontier.Computability.Circuit.Monotone.Spira
-import CslibFrontier.Computability.Circuit.Unfolding
 import CslibFrontier.Computability.Complexity.Problems.BipartitePerfectMatching.Membership
-import Mathlib.Combinatorics.SimpleGraph.DegreeSum
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Berge
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import Mathlib.Data.Nat.Log
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
@@ -53,24 +53,18 @@ unconditional language separation **`P ⊄ mNC`**.
    * `Cslib.Circuits.perfectMatching n` and `Cslib.Circuits.kMatching n k` encode general-graph
      perfect matching and `k`-matching on `BitString.Graph.graph x` (`n.choose 2` edge bits), and
      `Cslib.Circuits.bipartiteKMatching n k` encodes `k`-matching on `K_{n,n}` (`n * n` bits).
-2. **Monotone projection, circuit-depth, and Spira-balancing bridges
-   (`Monotone.eformulaDepth_le_of_projection`, `ecomplexity_kw_le_of_projection`,
-   `Monotone.eformulaDepth_le_circuit_depthWith`, `Monotone.eformulaDepth_le_circuit_depth`,
-   `Monotone.two_pow_lt_leafSize_of_eformulaDepth`):** substituting input coordinates and Boolean
-   constants into a monotone formula or monotone Karchmer–Wigderson protocol preserves depth,
-   circuit unfolding upper-bounds `eformulaDepth`, and monotone Spira balancing
-   [Spira1971], [Wegener1983] lifts linear `eformulaDepth` lower bounds to exponential formula leaf
-   and gate size. Embedding `K_{k,k}` on vertices `{0, …, 2 * k - 1}` of `Fin N` with all
-   intra-part and unused edges fixed to `false` reduces `bipartitePerfectMatching k` to
-   `kMatching N k` (for `2 * k ≤ N`) and in particular to `perfectMatching (2 * n)`.
+2. **Monotone projection, circuit-depth, and Spira-balancing reductions:** using the shared
+   projection, unfolding, and Spira-balancing bridges in `Monotone.KarchmerWigderson` and
+   `Monotone.Spira` [Spira1971], [Wegener1983], embedding `K_{k,k}` on vertices `{0, …, 2 * k - 1}`
+   of `Fin N` with all intra-part and unused edges fixed to `false` reduces
+   `bipartitePerfectMatching k` to `kMatching N k` (for `2 * k ≤ N`) and in particular to
+   `perfectMatching (2 * n)`.
 3. **Linear monotone depth and `2 ^ Ω(n)` monotone formula size lower bounds:**
-   * **General-graph perfect matching** (`perfectMatching (2 * n)` and `perfectMatching N` for
-     `Even N`): `Ω(n)` monotone Karchmer–Wigderson communication
-     (`le_mul_ecomplexity_perfectMatching_add`), `Ω(n)` monotone formula depth
-     (`Monotone.le_mul_eformulaDepth_perfectMatching_add`,
-     `Monotone.le_mul_eformulaDepth_perfectMatching_of_even`), `Ω(n)` monotone circuit depth
-     (`Monotone.le_mul_depth_circuit_perfectMatching_add`), and `2 ^ Ω(n)` monotone formula leaf
-     and gate size (`Monotone.two_pow_lt_leafSize_perfectMatching`,
+   * **General-graph perfect matching** (`perfectMatching (2 * n)`): `Ω(n)` monotone
+     Karchmer–Wigderson communication (`le_mul_ecomplexity_perfectMatching_add`), `Ω(n)` monotone
+     formula depth (`Monotone.le_mul_eformulaDepth_perfectMatching_add`), `Ω(n)` monotone circuit
+     depth (`Monotone.le_mul_depth_circuit_perfectMatching_add`), and `2 ^ Ω(n)` monotone formula
+     leaf and gate size (`Monotone.two_pow_lt_leafSize_perfectMatching`,
      `Monotone.two_pow_le_size_perfectMatching`).
    * **General-graph `k`-matching** (`kMatching N k`, `2 * k ≤ N`, covering odd `N` as well):
      `Ω(k)` monotone KW, formula depth, and circuit depth, and `2 ^ Ω(k)` monotone formula leaf
@@ -99,15 +93,8 @@ unconditional language separation **`P ⊄ mNC`**.
   characterizations of `HasMatchingOfSize`.
 * `Cslib.Circuits.monotone_perfectMatching`, `Cslib.Circuits.monotone_kMatching`,
   `Cslib.Circuits.monotone_bipartiteKMatching`: monotonicity of matching functions.
-* `Cslib.Circuits.Monotone.eformulaDepth_le_of_projection`,
-  `Cslib.Circuits.ecomplexity_kw_le_of_projection`,
-  `Cslib.Circuits.Monotone.eformulaDepth_le_circuit_depthWith`,
-  `Cslib.Circuits.Monotone.eformulaDepth_le_circuit_depth`,
-  `Cslib.Circuits.Monotone.two_pow_lt_leafSize_of_eformulaDepth`: monotone projection, circuit
-  unfolding, and Spira-balancing bridges.
 * `Cslib.Circuits.le_mul_ecomplexity_perfectMatching_add`,
   `Cslib.Circuits.Monotone.le_mul_eformulaDepth_perfectMatching_add`,
-  `Cslib.Circuits.Monotone.le_mul_eformulaDepth_perfectMatching_of_even`,
   `Cslib.Circuits.Monotone.le_mul_depth_circuit_perfectMatching_add`,
   `Cslib.Circuits.Monotone.two_pow_lt_leafSize_perfectMatching`,
   `Cslib.Circuits.Monotone.two_pow_le_size_perfectMatching`: Raz–Wigderson `Ω(n)` monotone depth
@@ -169,41 +156,6 @@ theorem HasMatchingOfSize.mono {G G' : SimpleGraph V} {k : ℕ} (h : HasMatching
 theorem hasMatchingOfSize_zero (G : SimpleGraph V) : HasMatchingOfSize G 0 :=
   ⟨⊥, fun _ hv => False.elim hv, by simp⟩
 
-/-- In a matching subgraph `M` on a finite vertex type, the number of matched vertices is twice the
-number of edges of `M`. -/
-private theorem ncard_verts_eq_two_mul_edgeSet_ncard [Finite V] {G : SimpleGraph V}
-    {M : G.Subgraph} (hM : M.IsMatching) : M.verts.ncard = 2 * M.edgeSet.ncard := by
-  classical
-  have : Fintype V := Fintype.ofFinite V
-  have hdeg : ∀ v : M.verts, M.coe.degree v = 1 := by
-    intro v
-    rw [SimpleGraph.degree_eq_one_iff_existsUnique_adj]
-    obtain ⟨w, hvw, huniq⟩ := hM v.property
-    refine ⟨⟨w, M.edge_vert hvw.symm⟩, hvw, fun u hu => Subtype.ext (huniq u.val hu)⟩
-  have hverts : M.verts.ncard = Fintype.card M.verts := by
-    rw [Set.ncard_eq_toFinset_card' M.verts, Set.toFinset_card]
-  have hedge : M.coe.edgeFinset.card = M.edgeSet.ncard := by
-    rw [Set.ncard_eq_toFinset_card' M.edgeSet]
-    refine Finset.card_bij (fun e _ => e.map Subtype.val) ?_ ?_ ?_
-    · intro e he
-      rw [SimpleGraph.mem_edgeFinset] at he
-      rw [Set.mem_toFinset]
-      induction e using Sym2.ind with
-      | _ u v => exact he
-    · intro _ _ _ _ h
-      exact Sym2.map.injective Subtype.val_injective h
-    · intro e he
-      rw [Set.mem_toFinset] at he
-      induction e using Sym2.ind with
-      | _ u v =>
-        exact ⟨s(⟨u, M.edge_vert he⟩, ⟨v, M.edge_vert he.symm⟩),
-          SimpleGraph.mem_edgeFinset.mpr he, rfl⟩
-  rw [hverts]
-  calc Fintype.card M.verts
-      = ∑ v : M.verts, M.coe.degree v := by simp [hdeg]
-    _ = 2 * M.coe.edgeFinset.card := by convert M.coe.sum_degrees_eq_twice_card_edges
-    _ = 2 * M.edgeSet.ncard := by rw [hedge]
-
 /-- On a finite vertex type, `HasMatchingOfSize G k` holds if and only if `G` contains a finset of
 `k` pairwise vertex-disjoint edges. -/
 theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
@@ -215,7 +167,7 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
   have : Fintype V := Fintype.ofFinite V
   constructor
   · rintro ⟨M, hM, hcard⟩
-    have htwo : M.verts.ncard = 2 * M.edgeSet.ncard := ncard_verts_eq_two_mul_edgeSet_ncard hM
+    have htwo : M.verts.ncard = 2 * M.edgeSet.ncard := hM.ncard_verts_eq_two_mul
     have hle : k ≤ M.edgeSet.toFinset.card := by
       rw [← Set.ncard_eq_toFinset_card' M.edgeSet]
       omega
@@ -246,7 +198,7 @@ theorem hasMatchingOfSize_iff_exists_edgeFinset [Finite V]
           exact G.loopless.irrefl v (h2 ▸ hadj)
       exact hEdisj hu he hse v (Sym2.mem_mk_left _ _) (Sym2.mem_mk_left _ _)
     refine ⟨M, hM, ?_⟩
-    rw [ncard_verts_eq_two_mul_edgeSet_ncard hM]
+    rw [hM.ncard_verts_eq_two_mul]
     have hedge : M.edgeSet = (E : Set (Sym2 V)) := by
       ext e
       induction e using Sym2.ind with
@@ -405,167 +357,6 @@ theorem bipartiteKMatching_self (n : ℕ) :
       obtain ⟨u, -, rfl⟩ := Finset.mem_image.mp he
       exact hσ u
 
-/-! ### Monotone projection, circuit-depth, and Spira-balancing bridges -/
-
-/-- Coordinate projection word: each output bit `j` reads either an input bit `x i` or a fixed
-Boolean constant `b j`. -/
-private def projWord {m N : ℕ} (π : Fin N → Option (Fin m)) (b : Fin N → Bool)
-    (x : BitString m) : BitString N :=
-  fun j => match π j with
-    | some i => x i
-    | none => b j
-
-/-- Substituting depth-zero formulas (input leaves and constants) does not increase weighted
-depth. -/
-private theorem depthWith_bind_le_of_eq_zero {σ : Signature} {m N : ℕ} {cost : σ.Op → ℕ}
-    {s : Fin N → Formula σ m} (hs : ∀ j, (s j).depthWith cost = 0) (F : Formula σ N) :
-    (F.bind s).depthWith cost ≤ F.depthWith cost := by
-  induction F with
-  | input j => simp [hs j]
-  | gate op args ih =>
-    rw [Formula.gate_bind, Formula.depthWith_gate, Formula.depthWith_gate]
-    exact Nat.add_le_add_right
-      (Finset.sup_le fun a _ => (ih a).trans (Finset.le_sup (f := fun a => (args a).depthWith cost)
-        (Finset.mem_univ a))) _
-
-/-- Pulling a monotone Karchmer–Wigderson protocol back along a coordinate projection. -/
-private def pullbackKWProtocol {m N : ℕ} [NeZero m] (π : Fin N → Option (Fin m))
-    (b : Fin N → Bool) : KWProtocol (Fin N) → KWProtocol (Fin m)
-  | .output j => .output (match π j with | some i => i | none => 0)
-  | .alice msg l r =>
-    .alice (fun x => msg (projWord π b x)) (pullbackKWProtocol π b l) (pullbackKWProtocol π b r)
-  | .bob msg l r =>
-    .bob (fun y => msg (projWord π b y)) (pullbackKWProtocol π b l) (pullbackKWProtocol π b r)
-
-private theorem depth_pullbackKWProtocol {m N : ℕ} [NeZero m] (π : Fin N → Option (Fin m))
-    (b : Fin N → Bool) (p : KWProtocol (Fin N)) :
-    (pullbackKWProtocol π b p).depth = p.depth := by
-  induction p with
-  | output _ => rfl
-  | alice _ _ _ ihl ihr => simp [pullbackKWProtocol, Protocol.depth, ihl, ihr]
-  | bob _ _ _ ihl ihr => simp [pullbackKWProtocol, Protocol.depth, ihl, ihr]
-
-private theorem run_pullbackKWProtocol {m N : ℕ} [NeZero m] (π : Fin N → Option (Fin m))
-    (b : Fin N → Bool) (p : KWProtocol (Fin N)) (x y : BitString m) :
-    (pullbackKWProtocol π b p).run x y =
-      match π (p.run (projWord π b x) (projWord π b y)) with
-      | some i => i
-      | none => 0 := by
-  induction p with
-  | output _ => rfl
-  | alice msg l r ihl ihr =>
-    simp only [pullbackKWProtocol, Protocol.run]
-    cases msg (projWord π b x) <;> [exact ihl; exact ihr]
-  | bob msg l r ihl ihr =>
-    simp only [pullbackKWProtocol, Protocol.run]
-    cases msg (projWord π b y) <;> [exact ihl; exact ihr]
-
-/-- **Monotone Karchmer–Wigderson projection transfer:** if `f` is obtained from `g` by fixing
-some input coordinates to constants and renaming/duplicating the rest, then the monotone
-Karchmer–Wigderson complexity of `f` is at most that of `g`. -/
-theorem ecomplexity_kw_le_of_projection {m N : ℕ} [NeZero m]
-    {f : BooleanFunction m} {g : BooleanFunction N}
-    (π : Fin N → Option (Fin m)) (b : Fin N → Bool)
-    (hproj : ∀ x, g (fun j => match π j with | some i => x i | none => b j) = f x) :
-    Protocol.ecomplexity ExceedsAt {x | f x = true} {y | f y = false} ≤
-      Protocol.ecomplexity ExceedsAt {x | g x = true} {y | g y = false} := by
-  cases hc : Protocol.ecomplexity ExceedsAt {x | g x = true} {y | g y = false}
-      using ENat.recTopCoe with
-  | top => exact le_top
-  | coe c =>
-    obtain ⟨p, hp, hpc⟩ := Protocol.ecomplexity_le_iff.mp hc.le
-    refine (Protocol.ecomplexity_le_depth (p := pullbackKWProtocol π b p) ?_).trans ?_
-    · intro x hx y hy
-      have hx' : g (projWord π b x) = true := (hproj x).trans hx
-      have hy' : g (projWord π b y) = false := (hproj y).trans hy
-      have hrun := hp (projWord π b x) hx' (projWord π b y) hy'
-      rw [run_pullbackKWProtocol]
-      rcases hπ : π (p.run (projWord π b x) (projWord π b y)) with _ | i
-      · rcases hrun with ⟨h1, h2⟩
-        simp only [projWord, hπ] at h1 h2
-        exact absurd (h1.symm.trans h2) (by decide)
-      · rcases hrun with ⟨h1, h2⟩
-        simp only [projWord, hπ] at h1 h2
-        exact ⟨h1, h2⟩
-    · rw [depth_pullbackKWProtocol]
-      exact_mod_cast hpc
-
-namespace Monotone
-
-/-- **Monotone formula depth projection transfer:** if `f` is a monotone projection of `g`, then
-`eformulaDepth f ≤ eformulaDepth g`. -/
-theorem eformulaDepth_le_of_projection {m N : ℕ}
-    {f : BooleanFunction m} {g : BooleanFunction N}
-    (π : Fin N → Option (Fin m)) (b : Fin N → Bool)
-    (hproj : ∀ x, g (fun j => match π j with | some i => x i | none => b j) = f x) :
-    eformulaDepth f ≤ eformulaDepth g := by
-  rw [eformulaDepth, Formula.minDepthWith]
-  refine le_iInf fun ⟨F, hFg⟩ => ?_
-  let s : Fin N → Formula signature m := fun j =>
-    match π j with
-    | some i => .input i
-    | none => Monotone.const (b j)
-  have hcomp : (F.bind s).Computes interpretation f := by
-    intro x
-    rw [Formula.eval_bind]
-    have harg : (fun j => (s j).eval interpretation x) =
-        (fun j => match π j with | some i => x i | none => b j) := by
-      funext j
-      cases hπ : π j <;> simp [s, hπ]
-    rw [harg, hFg]
-    exact hproj x
-  have hdepth : (F.bind s).depthWith binaryCost ≤ F.depthWith binaryCost :=
-    depthWith_bind_le_of_eq_zero (fun j => by cases hπ : π j <;> simp [s, hπ]) F
-  exact (Formula.minDepthWith_le hcomp).trans (by exact_mod_cast hdepth)
-
-/-- Unfolding a monotone circuit `C` gives a monotone formula of at most `C.depthWith binaryCost`
-levels. -/
-theorem eformulaDepth_le_circuit_depthWith {n : ℕ} {f : BooleanFunction n}
-    (C : Circuit signature n 1) (hC : C.Computes interpretation (single f)) :
-    eformulaDepth f ≤ (C.depthWith binaryCost : ℕ∞) :=
-  (Formula.minDepthWith_le (hC.toFormula 0)).trans
-    (by exact_mod_cast C.depthWith_toFormula_le 0 binaryCost)
-
-/-- Unfolding a monotone circuit `C` gives a monotone formula of at most `C.depth` levels. -/
-theorem eformulaDepth_le_circuit_depth {n : ℕ} {f : BooleanFunction n}
-    (C : Circuit signature n 1) (hC : C.Computes interpretation (single f)) :
-    eformulaDepth f ≤ (C.depth : ℕ∞) := by
-  refine (eformulaDepth_le_circuit_depthWith C hC).trans ?_
-  have hcost : ∀ op : Op, binaryCost op ≤ 1 := fun op => by cases op <;> simp [binaryCost]
-  exact_mod_cast Circuit.depthWith_le_depth hcost C
-
-/-- Every monotone formula has at most `F.size + 1` input leaves (since binary AND/OR gates have
-fan-in at most `2`). -/
-theorem leafSize_le_size_add_one {n : ℕ} (F : Formula signature n) :
-    F.leafSize ≤ F.size + 1 := by
-  simpa using Formula.leafSize_le arity_le_two F
-
-/-- Turning a linear monotone depth bound `(m : ℕ∞) ≤ a * eformulaDepth f + b` (with `b < m`) into
-an exponential monotone formula leaf-size lower bound via monotone Spira balancing [Spira1971],
-[Wegener1983] (`eformulaDepth_le_four_mul_clog`). -/
-theorem two_pow_lt_leafSize_of_eformulaDepth {N m a b : ℕ} {f : BooleanFunction N}
-    (hdepth : (m : ℕ∞) ≤ a * eformulaDepth f + b) (hm : b < m)
-    {F : Formula signature N} (hF : F.Computes interpretation f) :
-    2 ^ ((m - b - 1) / (4 * a)) < F.leafSize := by
-  have h1 : (m : ℕ∞) ≤ a * ((4 * Nat.clog 2 F.leafSize : ℕ) : ℕ∞) + b :=
-    hdepth.trans (add_le_add (mul_le_mul_right (eformulaDepth_le_four_mul_clog hF) a) le_rfl)
-  have hnat : m ≤ a * (4 * Nat.clog 2 F.leafSize) + b := by
-    exact_mod_cast h1
-  set t := (m - b - 1) / (4 * a)
-  have hmul : 4 * a * t ≤ m - b - 1 := Nat.mul_div_le (m - b - 1) (4 * a)
-  have ht : t < Nat.clog 2 F.leafSize := by
-    by_contra hge
-    have hle : Nat.clog 2 F.leafSize ≤ t := Nat.not_lt.mp hge
-    have h4 : 4 * a * Nat.clog 2 F.leafSize ≤ 4 * a * t := Nat.mul_le_mul_left (4 * a) hle
-    have hrew : a * (4 * Nat.clog 2 F.leafSize) = 4 * a * Nat.clog 2 F.leafSize := by ring
-    omega
-  by_contra hle
-  have hc : Nat.clog 2 F.leafSize ≤ t :=
-    (Nat.clog_mono_right 2 (Nat.not_lt.mp hle)).trans_eq (Nat.clog_pow 2 t (by decide))
-  omega
-
-end Monotone
-
 /-! ### Embedding `K_{k,k}` into general graphs and larger bipartite graphs -/
 
 /-- Coordinate map embedding `K_{k,k}` onto vertices `{0, …, k - 1}` (left) and
@@ -592,7 +383,7 @@ private noncomputable def bipartiteEmbedMap (N k : ℕ) :
 /-- Embedding of `x : BitString (k * k)` as a general simple graph on `N` vertices (`2 * k ≤ N`). -/
 private noncomputable def bipartiteEmbedK (N k : ℕ)
     (x : BitString (k * k)) : BitString (edgeCount N) :=
-  projWord (bipartiteEmbedMap N k) (fun _ => false) x
+  fun j => match bipartiteEmbedMap N k j with | some i => x i | none => false
 
 /-- Adjacency characterization of `graph (bipartiteEmbedK N k x)`. -/
 private theorem graph_bipartiteEmbedK_adj {N k : ℕ}
@@ -607,7 +398,7 @@ private theorem graph_bipartiteEmbedK_adj {N k : ℕ}
     simp only [SimpleGraph.irrefl, false_iff, not_or, not_exists]
     exact ⟨fun hu hv₁ _ _ => by omega, fun hv hu₁ _ _ => by omega⟩
   · rw [graph_adj huv]
-    simp only [bipartiteEmbedK, projWord, bipartiteEmbedMap, Equiv.symm_apply_apply, edge,
+    simp only [bipartiteEmbedK, bipartiteEmbedMap, Equiv.symm_apply_apply, edge,
       Sym2.lift_mk]
     by_cases h₁ : u.val < k ∧ k ≤ v.val ∧ v.val < 2 * k
     · rcases h₁ with ⟨hu, hv₁, hv₂⟩
@@ -744,20 +535,22 @@ private def bipartiteEmbedSquareMap (n k : ℕ) :
     some (finProdFinEquiv (⟨p.1.val, h.1⟩, ⟨p.2.val, h.2⟩))
   else none
 
+private def bipartiteEmbedSquare (n k : ℕ) (x : BitString (k * k)) : BitString (n * n) :=
+  fun j => match bipartiteEmbedSquareMap n k j with | some i => x i | none => false
+
 private theorem bipartiteEmbedSquare_eq_true_iff {n k : ℕ} (x : BitString (k * k)) (u v : Fin n) :
-    projWord (bipartiteEmbedSquareMap n k) (fun _ => false) x (finProdFinEquiv (u, v)) = true ↔
+    bipartiteEmbedSquare n k x (finProdFinEquiv (u, v)) = true ↔
       ∃ (hu : u.val < k) (hv : v.val < k),
         BipartiteMatching.graph x (⟨u.val, hu⟩, ⟨v.val, hv⟩) = true := by
-  simp only [projWord, bipartiteEmbedSquareMap, Equiv.symm_apply_apply, BipartiteMatching.graph]
+  simp only [bipartiteEmbedSquare, bipartiteEmbedSquareMap, Equiv.symm_apply_apply,
+    BipartiteMatching.graph]
   by_cases h : u.val < k ∧ v.val < k
   · simp [h]
   · simp only [h, ↓reduceDIte, Bool.false_eq_true, false_iff, not_exists]
     exact fun hu hv _ => h ⟨hu, hv⟩
 
 private theorem hasPerfectMatching_of_bipartiteKMatching_embedSquare {n k : ℕ}
-    {x : BitString (k * k)}
-    (h : bipartiteKMatching n k (projWord (bipartiteEmbedSquareMap n k) (fun _ => false) x) =
-      true) :
+    {x : BitString (k * k)} (h : bipartiteKMatching n k (bipartiteEmbedSquare n k x) = true) :
     bipartitePerfectMatching k x = true := by
   obtain ⟨E, hcard, hmatch, hcont⟩ := (bipartiteKMatching_eq_true_iff _).mp h
   have hlt : ∀ e ∈ E, e.1.val < k ∧ e.2.val < k := fun e he => by
@@ -794,8 +587,7 @@ private theorem hasPerfectMatching_of_bipartiteKMatching_embedSquare {n k : ℕ}
 `bipartitePerfectMatching k x`. -/
 private theorem bipartiteKMatching_bipartiteEmbedSquare {n k : ℕ} (hk : k ≤ n)
     (x : BitString (k * k)) :
-    bipartiteKMatching n k (projWord (bipartiteEmbedSquareMap n k) (fun _ => false) x) =
-      bipartitePerfectMatching k x := by
+    bipartiteKMatching n k (bipartiteEmbedSquare n k x) = bipartitePerfectMatching k x := by
   rw [Bool.eq_iff_iff]
   refine ⟨hasPerfectMatching_of_bipartiteKMatching_embedSquare, fun hx => ?_⟩
   rw [bipartitePerfectMatching, decide_eq_true_iff] at hx
@@ -822,6 +614,26 @@ private theorem bipartiteKMatching_bipartiteEmbedSquare {n k : ℕ} (hk : k ≤ 
 
 /-! ### Raz–Wigderson lower bounds for general-graph `k`-matching and perfect matching -/
 
+private theorem proj_false_apply {m N : ℕ} {g : BooleanFunction N} {f : BooleanFunction m}
+    (π : Fin N → Option (Fin m)) (e : BitString m → BitString N)
+    (he : ∀ x j, e x j = (π j).elim false x) (hg : ∀ x, g (e x) = f x) (x : BitString m) :
+    g (fun j => match π j with | some i => x i | none => (fun _ => false) j) = f x := by
+  have hfun : (fun j => match π j with | some i => x i | none => (fun _ => false) j) = e x := by
+    funext j
+    rw [he x j]
+    cases π j <;> rfl
+  rw [hfun]
+  exact hg x
+
+private theorem bipartitePerfectMatching_eformulaDepth_of_proj {m k : ℕ} {g : BooleanFunction m}
+    (π : Fin m → Option (Fin (k * k))) (e : BitString (k * k) → BitString m)
+    (he : ∀ x j, e x j = (π j).elim false x) (hg : ∀ x, g (e x) = bipartitePerfectMatching k x) :
+    (k : ℕ∞) ≤ 2 ^ 13 * Monotone.eformulaDepth g + 2 ^ 14 :=
+  (Monotone.le_mul_eformulaDepth_bipartitePerfectMatching_add k).trans
+    (add_le_add (mul_le_mul_right
+      (Monotone.eformulaDepth_le_of_projection π (fun _ => false) (proj_false_apply π e he hg))
+      (2 ^ 13)) le_rfl)
+
 /-- **Raz–Wigderson monotone Karchmer–Wigderson lower bound for general-graph `k`-matching**
 [RazWigderson1992]: on an `N`-vertex simple graph with `2 * k ≤ N`, the monotone Karchmer–Wigderson
 game of `kMatching N k` needs at least `(k - 2 ^ 14) / 2 ^ 13` bits. -/
@@ -831,10 +643,12 @@ theorem le_mul_ecomplexity_kMatching_add {N k : ℕ} (hk : 2 * k ≤ N) :
   rcases Nat.eq_zero_or_pos k with rfl | hkpos
   · simp
   have : NeZero (k * k) := ⟨by positivity⟩
-  refine (le_mul_ecomplexity_bipartitePerfectMatching_add k).trans ?_
-  have hle := ecomplexity_kw_le_of_projection (bipartiteEmbedMap N k) (fun _ => false)
-    (kMatching_bipartiteEmbedK hk)
-  exact add_le_add (mul_le_mul_right hle (2 ^ 13)) le_rfl
+  exact (le_mul_ecomplexity_bipartitePerfectMatching_add k).trans
+    (add_le_add (mul_le_mul_right
+      (ecomplexity_kw_le_of_projection (bipartiteEmbedMap N k) (fun _ => false)
+        (proj_false_apply (bipartiteEmbedMap N k) (bipartiteEmbedK N k)
+          (fun x j => by cases h : bipartiteEmbedMap N k j <;> simp [bipartiteEmbedK, h])
+          (kMatching_bipartiteEmbedK hk))) (2 ^ 13)) le_rfl)
 
 /-- **Raz–Wigderson monotone Karchmer–Wigderson lower bound for general-graph perfect matching**
 [RazWigderson1992]: on `2 * n` vertices, the monotone Karchmer–Wigderson game of
@@ -851,11 +665,10 @@ namespace Monotone
 [RazWigderson1992]: for `2 * k ≤ N`, every monotone formula computing `kMatching N k` has AND/OR
 depth at least `(k - 2 ^ 14) / 2 ^ 13`. -/
 theorem le_mul_eformulaDepth_kMatching_add {N k : ℕ} (hk : 2 * k ≤ N) :
-    (k : ℕ∞) ≤ 2 ^ 13 * eformulaDepth (kMatching N k) + 2 ^ 14 := by
-  refine (le_mul_eformulaDepth_bipartitePerfectMatching_add k).trans ?_
-  have hle := eformulaDepth_le_of_projection (bipartiteEmbedMap N k) (fun _ => false)
+    (k : ℕ∞) ≤ 2 ^ 13 * eformulaDepth (kMatching N k) + 2 ^ 14 :=
+  bipartitePerfectMatching_eformulaDepth_of_proj (bipartiteEmbedMap N k) (bipartiteEmbedK N k)
+    (fun x j => by cases h : bipartiteEmbedMap N k j <;> simp [bipartiteEmbedK, h])
     (kMatching_bipartiteEmbedK hk)
-  exact add_le_add (mul_le_mul_right hle (2 ^ 13)) le_rfl
 
 /-- **Raz–Wigderson monotone formula depth lower bound for general-graph perfect matching**
 [RazWigderson1992]: on `2 * n` vertices, every monotone formula computing `perfectMatching (2 * n)`
@@ -864,19 +677,6 @@ theorem le_mul_eformulaDepth_perfectMatching_add (n : ℕ) :
     (n : ℕ∞) ≤ 2 ^ 13 * eformulaDepth (perfectMatching (2 * n)) + 2 ^ 14 := by
   simpa only [kMatching_two_mul_eq_perfectMatching] using
     le_mul_eformulaDepth_kMatching_add (N := 2 * n) (k := n) le_rfl
-
-/-- **Even-vertex form of Raz–Wigderson for general-graph perfect matching:** for every even `N`,
-`N ≤ 2 ^ 14 * eformulaDepth (perfectMatching N) + 2 ^ 15`. -/
-theorem le_mul_eformulaDepth_perfectMatching_of_even {N : ℕ} (hN : Even N) :
-    (N : ℕ∞) ≤ 2 ^ 14 * eformulaDepth (perfectMatching N) + 2 ^ 15 := by
-  obtain ⟨n, rfl⟩ := hN
-  have h := le_mul_eformulaDepth_perfectMatching_add n
-  rw [← two_mul]
-  calc ((2 * n : ℕ) : ℕ∞) = 2 * (n : ℕ∞) := by
-        push_cast
-        rfl
-    _ ≤ 2 * (2 ^ 13 * eformulaDepth (perfectMatching (2 * n)) + 2 ^ 14) := mul_le_mul_right h 2
-    _ = 2 ^ 14 * eformulaDepth (perfectMatching (2 * n)) + 2 ^ 15 := by ring
 
 /-- **Raz–Wigderson monotone circuit depth lower bound for general-graph `k`-matching**
 [RazWigderson1992]: for `2 * k ≤ N`, every monotone circuit computing `kMatching N k` has depth
@@ -923,7 +723,7 @@ theorem two_pow_le_size_perfectMatching {n : ℕ} (hn : 2 ^ 14 < n)
     (hF : F.Computes interpretation (perfectMatching (2 * n))) :
     2 ^ ((n - 2 ^ 14 - 1) / 2 ^ 15) ≤ F.size := by
   have hlt := two_pow_lt_leafSize_perfectMatching hn hF
-  have hleaf := leafSize_le_size_add_one F
+  have hleaf := Formula.leafSize_le arity_le_two F
   omega
 
 /-! ### Bipartite perfect matching and `k`-matching circuit depth and formula size bounds -/
@@ -949,11 +749,11 @@ theorem two_pow_lt_leafSize_bipartitePerfectMatching {n : ℕ} (hn : 2 ^ 14 < n)
 
 /-- **Raz–Wigderson monotone formula depth lower bound for bipartite `k`-matching** (`k ≤ n`). -/
 theorem le_mul_eformulaDepth_bipartiteKMatching_add {n k : ℕ} (hk : k ≤ n) :
-    (k : ℕ∞) ≤ 2 ^ 13 * eformulaDepth (bipartiteKMatching n k) + 2 ^ 14 := by
-  refine (le_mul_eformulaDepth_bipartitePerfectMatching_add k).trans ?_
-  have hle := eformulaDepth_le_of_projection (bipartiteEmbedSquareMap n k) (fun _ => false)
+    (k : ℕ∞) ≤ 2 ^ 13 * eformulaDepth (bipartiteKMatching n k) + 2 ^ 14 :=
+  bipartitePerfectMatching_eformulaDepth_of_proj (bipartiteEmbedSquareMap n k)
+    (bipartiteEmbedSquare n k)
+    (fun x j => by cases h : bipartiteEmbedSquareMap n k j <;> simp [bipartiteEmbedSquare, h])
     (bipartiteKMatching_bipartiteEmbedSquare hk)
-  exact add_le_add (mul_le_mul_right hle (2 ^ 13)) le_rfl
 
 /-- **Raz–Wigderson monotone circuit depth lower bound for bipartite `k`-matching** (`k ≤ n`). -/
 theorem le_mul_depth_circuit_bipartiteKMatching_add {n k : ℕ} (hk : k ≤ n)
@@ -982,39 +782,6 @@ namespace Cslib.Complexity
 
 open Cslib.Circuits Cslib.Circuits.Monotone Turing.MultiTapeTM
 
-/-- For every `A` and `i`, `2 ^ t` eventually outgrows `A * (t + 1) ^ i`. -/
-private theorem exists_mul_pow_lt_two_pow (A i : ℕ) : ∃ t : ℕ, A * (t + 1) ^ i < 2 ^ t := by
-  have hsq_pow : ∀ r, 4 ≤ r → r ^ 2 ≤ 2 ^ r := by
-    intro r hr
-    induction r, hr using Nat.le_induction with
-    | base => decide
-    | succ r hr ih =>
-      have h1 : (r + 1) ^ 2 ≤ 2 * r ^ 2 := by nlinarith
-      calc (r + 1) ^ 2 ≤ 2 * r ^ 2 := h1
-        _ ≤ 2 * 2 ^ r := Nat.mul_le_mul_left 2 ih
-        _ = 2 ^ (r + 1) := by rw [pow_succ']
-  set r := max 4 (A + i + 2)
-  refine ⟨2 ^ r, ?_⟩
-  have hr4 : 4 ≤ r := le_max_left _ _
-  have hrAi : A + i + 2 ≤ r := le_max_right _ _
-  have hA : A < 2 ^ A := Nat.lt_two_pow_self
-  have hbase : 2 ^ r + 1 ≤ 2 ^ (r + 1) := by
-    have hpos : 1 ≤ 2 ^ r := Nat.one_le_two_pow
-    rw [pow_succ']
-    omega
-  have hpow : (2 ^ r + 1) ^ i ≤ 2 ^ ((r + 1) * i) := by
-    calc (2 ^ r + 1) ^ i ≤ (2 ^ (r + 1)) ^ i := Nat.pow_le_pow_left hbase i
-      _ = 2 ^ ((r + 1) * i) := (pow_mul 2 (r + 1) i).symm
-  have hexp : A + (r + 1) * i ≤ 2 ^ r := by
-    have hsq : A + (r + 1) * i ≤ r ^ 2 := by nlinarith
-    exact hsq.trans (hsq_pow r hr4)
-  calc A * (2 ^ r + 1) ^ i
-      < 2 ^ A * (2 ^ r + 1) ^ i :=
-        Nat.mul_lt_mul_of_pos_right hA (Nat.pow_pos (Nat.succ_pos _))
-    _ ≤ 2 ^ A * 2 ^ ((r + 1) * i) := Nat.mul_le_mul_left _ hpow
-    _ = 2 ^ (A + (r + 1) * i) := (pow_add 2 A _).symm
-    _ ≤ 2 ^ (2 ^ r) := Nat.pow_le_pow_right (by decide : 1 ≤ 2) hexp
-
 namespace BipartitePerfectMatching
 
 /-- **Bipartite perfect matching is outside `mNCⁱ`** for every `i : ℕ` [RazWigderson1992]: on
@@ -1022,7 +789,9 @@ input length `N = n * n`, monotone circuit depth is `Ω(n) = Ω(√N)`, dominati
 polylogarithmic bound `c * (⌊log₂ N⌋ + 1) ^ i`. -/
 theorem notMem_MonotoneNC (i : ℕ) : BipartitePerfectMatching ∉ MonotoneNC i := by
   rintro ⟨c, _, _, hall⟩
-  obtain ⟨t, ht⟩ := exists_mul_pow_lt_two_pow (2 ^ 13 * c * 2 ^ i + 2 ^ 14) i
+  have hpoly : PolynomiallyBounded fun t => (2 ^ 13 * c * 2 ^ i + 2 ^ 14) * (t + 1) ^ i := by
+    fun_prop
+  obtain ⟨t, ht⟩ := hpoly.eventually_lt_two_pow.exists
   set n := 2 ^ t
   obtain ⟨C, hCc, hCd, _⟩ := hall (n * n)
   rw [slice_mul_self] at hCc

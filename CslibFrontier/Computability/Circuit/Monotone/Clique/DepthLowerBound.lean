@@ -14,7 +14,7 @@ public import CslibFrontier.Computability.Circuit.Monotone.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
 public import CslibFrontier.Computability.Circuit.Monotone.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.Disjointness
-import CslibFrontier.Computability.Circuit.Monotone.MatchingDepth
+import CslibFrontier.Computability.Circuit.Monotone.Spira
 import CslibFrontier.Computability.Communication.Operations
 import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.GroupTheory.Perm.Basic
@@ -828,7 +828,7 @@ theorem two_pow_le_size_clique {n k : ℕ} (hk : k ≤ n) (hk' : 2 ^ 12 + 2 < mi
     {F : Formula signature (edgeCount n)} (hF : F.Computes interpretation (clique n k)) :
     2 ^ ((min k (n - k + 2) - (2 ^ 12 + 3)) / 2 ^ 13) ≤ F.size := by
   have hlt := two_pow_lt_leafSize_clique hk hk' hF
-  have hleaf := leafSize_le_size_add_one F
+  have hleaf := Formula.leafSize_le arity_le_two F
   omega
 
 end Monotone
