@@ -27,6 +27,9 @@ register_result "frank-weighted-matroid-intersection" where
     Cslib.Combinatorics.MatroidDuality.frank_maxWeight_eq_min_optSum
   ]
   review := .recorded
+  reviewNote := "Statements/definitions checked by up-srccheck-batch-b and cross-checked against \
+    Schrijver 2017 lecture notes §10.5–10.6 (SHA-256 771d9383); Frank1981/Edmonds1970/\
+    Schrijver2003 primary PDFs paywalled/unverified; not human review."
   scope := "Computable finite submodular-rank matroids FinRankMatroid E on a Fintype E with \
     DecidableEq E (bridged to Mathlib's Matroid via \
     FinRankMatroid.toMatroid_indep_and_isBase_iff), with arbitrary signed integer weights \
@@ -34,9 +37,7 @@ register_result "frank-weighted-matroid-intersection" where
     (assuming a common k-independent set exists), unconstrained integer weight splitting \
     w = w₁ + w₂ simultaneously certifying M₁- and M₂-optimality of a common independent set I, \
     and strong integer min–max duality \
-    max_{I ∈ ℐ₁ ∩ ℐ₂} w(I) = min_{w = w₁ + w₂} (M₁.maxIndepWeight w₁ + M₂.maxIndepWeight w₂). \
-    Internal theorem numbers and page locators in Frank1981 / Edmonds1970 / Schrijver2003 were \
-    not directly inspected against primary PDFs."
+    max_{I ∈ ℐ₁ ∩ ℐ₂} w(I) = min_{w = w₁ + w₂} (M₁.maxIndepWeight w₁ + M₂.maxIndepWeight w₂)."
 
 register_result "rado-transversal-duality" where
   title := "Rado's matroid transversal theorem, Rado–Ore defect min–max, and weighted potential \
@@ -54,14 +55,15 @@ register_result "rado-transversal-duality" where
     Cslib.Combinatorics.MatroidDuality.rado_weighted_transversal_duality
   ]
   review := .recorded
+  reviewNote := "Statements/definitions checked by up-srccheck-batch-b and cross-checked against \
+    Schrijver 2017 lecture notes §10.5–10.6 (SHA-256 771d9383); primary PDFs paywalled/unverified; \
+    not human review."
   scope := "Finite ground set E ([Fintype E] [DecidableEq E]), finite index type ι ([Fintype ι]), \
     submodular-rank matroid M : FinRankMatroid E, family A : ι → Finset E, and signed integer \
     incidence weights w : ι → E → ℤ. Proves the Rado–Ore partial-transversal defect min–max \
     identity max |J| = min_{K ⊆ ι} (M.rk (⋃_{i ∈ K} A i) + |ι ∖ K|), Rado's exact full \
     transversal iff (∀ J, J.card ≤ M.rk (J.biUnion A)), and weak + strong pure-ℤ weighted \
-    transversal potential duality against p ≥ 0 and u with w i e ≤ p i + u e on e ∈ A i. \
-    Internal theorem numbers and page locators in Rado1942 / Ore1955 / Frank1981 / Schrijver2003 \
-    were not directly inspected against primary PDFs."
+    transversal potential duality against p ≥ 0 and u with w i e ≤ p i + u e on e ∈ A i."
 
 register_result "nash-williams-spanning-tree-packing" where
   title := "Nash-Williams–Tutte edge-disjoint spanning-tree packing theorem and 2k-edge-connected \
@@ -70,7 +72,9 @@ register_result "nash-williams-spanning-tree-packing" where
   sources := [
     { paper := NashWilliams1961, theorem := unverified, locator := unverified },
     { paper := Tutte1961, theorem := unverified, locator := unverified },
-    { paper := Edmonds1965Lehman, theorem := unverified, locator := unverified }
+    { paper := Edmonds1965Lehman,
+      theorem := "Theorem 2",
+      locator := "J. Res. NBS 69B (1965), Section 2.2, p. 74" }
   ]
   theorems := [
     Cslib.Combinatorics.MatroidDuality.graphicRankMatroid_indep_and_isBase_iff,
@@ -80,15 +84,16 @@ register_result "nash-williams-spanning-tree-packing" where
   corollaries := [
     Cslib.Combinatorics.MatroidDuality.spanning_tree_packing_completeGraph_iff
   ]
-  review := .recorded
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source check by up-srccheck-batch-b against \
+    Edmonds1965Lehman NIST PDF (SHA-256 58a51bc6); NashWilliams1961/Tutte1961 unverified; \
+    not human review."
   scope := "Finite nonempty simple graphs G : SimpleGraph V ([Fintype V] [DecidableEq V] \
     [Nonempty V] [DecidableRel G.Adj]) and k : ℕ. Characterizes k pairwise edge-disjoint spanning \
     trees of G via partitionCrossEdges G P ≥ k * (P.parts.card - 1) over all \
     P : Finpartition (Finset.univ : Finset V), deduces k edge-disjoint spanning trees when every \
     proper nonempty cut has at least 2k edges, and evaluates the exact packing threshold k ≤ n / 2 \
-    for K_n (n ≥ 2). Multigraphs are not modeled (simple graphs only). Internal theorem numbers \
-    and page locators in NashWilliams1961 / Tutte1961 / Edmonds1965Lehman were not directly \
-    inspected against primary PDFs."
+    for K_n (n ≥ 2). Multigraphs are not modeled (simple graphs only)."
 
 register_result "nash-williams-arboricity" where
   title := "Nash-Williams exact graph arboricity theorem and closed forms for complete, complete \
@@ -107,6 +112,9 @@ register_result "nash-williams-arboricity" where
     Cslib.Combinatorics.MatroidDuality.graphArboricity_le_three_of_planar_density
   ]
   review := .recorded
+  reviewNote := "Statements/definitions checked by up-srccheck-batch-b and cross-checked against \
+    Schrijver 2017 lecture notes §10.6 (SHA-256 771d9383); NashWilliams1964 primary PDF \
+    paywalled/unverified; not human review."
   scope := "Finite simple graphs G : SimpleGraph V ([Fintype V] [DecidableEq V] \
     [DecidableRel G.Adj]). Characterizes edge-disjoint decomposition into k acyclic subgraphs \
     (forests) by (inducedEdgeFinset G S).card ≤ k * (S.card - 1) for every S : Finset V with \
@@ -114,5 +122,4 @@ register_result "nash-williams-arboricity" where
     evaluates graphArboricity K_n = (n + 1) / 2 (n ≥ 2), graphArboricity K_{m,n} = \
     (m * n + m + n - 2) / (m + n - 1) (m, n ≥ 1), and graphArboricity G ≤ 3 whenever every \
     S with |S| ≥ 3 has at most 3|S| - 6 induced edges. Multigraphs are not modeled (simple graphs \
-    only). Internal theorem number and page locator in NashWilliams1964 (p. 12) were not directly \
-    inspected against the primary PDF."
+    only)."
