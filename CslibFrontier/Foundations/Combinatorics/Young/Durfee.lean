@@ -192,17 +192,17 @@ theorem durfeeSide_ofDurfee (hrd : ∀ i < d, d ≤ r i) : (ofDurfee d r c hr hc
     rw [← mem_diag_iff, mem_ofDurfee]
     exact ⟨fun h => h.elim And.left And.left, fun h => Or.inl ⟨h, h.trans_le (hrd i h)⟩⟩
 
-theorem rowLen_ofDurfee (hrd : ∀ i < d, d ≤ r i) {i : ℕ} (hi : i < d) :
+theorem rowLen_ofDurfee {i : ℕ} (hi : i < d) (hrd : d ≤ r i) :
     (ofDurfee d r c hr hc).rowLen i = r i :=
   eq_of_forall_lt_iff fun j => by
     rw [← mem_iff_lt_rowLen, mem_ofDurfee]
-    exact ⟨fun h => h.elim And.right fun h => h.1.trans_le (hrd i hi), fun h => Or.inl ⟨hi, h⟩⟩
+    exact ⟨fun h => h.elim And.right fun h => h.1.trans_le hrd, fun h => Or.inl ⟨hi, h⟩⟩
 
-theorem colLen_ofDurfee (hcd : ∀ j < d, d ≤ c j) {j : ℕ} (hj : j < d) :
+theorem colLen_ofDurfee {j : ℕ} (hj : j < d) (hcd : d ≤ c j) :
     (ofDurfee d r c hr hc).colLen j = c j :=
   eq_of_forall_lt_iff fun i => by
     rw [← mem_iff_lt_colLen, mem_ofDurfee]
-    exact ⟨fun h => h.elim (fun h => h.1.trans_le (hcd j hj)) And.right, fun h => Or.inr ⟨hj, h⟩⟩
+    exact ⟨fun h => h.elim (fun h => h.1.trans_le hcd) And.right, fun h => Or.inr ⟨hj, h⟩⟩
 
 end ofDurfee
 

@@ -109,11 +109,11 @@ theorem durfeeSide_basisDiagram : (basisDiagram d δ).durfeeSide = d :=
 
 theorem rowLen_basisDiagram {i : ℕ} (hi : i < d) :
     (basisDiagram d δ).rowLen i = d + ∑ j ∈ Ico i d, (δ j).toNat :=
-  rowLen_ofDurfee (fun _ _ => Nat.le_add_right _ _) hi
+  rowLen_ofDurfee hi (Nat.le_add_right _ _)
 
 theorem colLen_basisDiagram {i : ℕ} (hi : i < d) :
     (basisDiagram d δ).colLen i = d + ∑ j ∈ Ico i d, (-δ j).toNat :=
-  colLen_ofDurfee (fun _ _ => Nat.le_add_right _ _) hi
+  colLen_ofDurfee hi (Nat.le_add_right _ _)
 
 theorem rowLen_sub_colLen_basisDiagram {i : ℕ} (hi : i < d) :
     ((basisDiagram d δ).rowLen i : ℤ) - (basisDiagram d δ).colLen i = ∑ j ∈ Ico i d, δ j := by

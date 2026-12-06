@@ -8,9 +8,10 @@ module
 -- upstream: candidate (Mathlib, beside `Mathlib/Combinatorics/Enumerative/Partition/Glaisher.lean`)
 
 public import CslibFrontier.Init
-public import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
+public import Mathlib.Combinatorics.Enumerative.Partition.Basic
 public import Mathlib.RingTheory.PowerSeries.Inverse
 import Mathlib.Algebra.BigOperators.NatAntidiagonal
+import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
 
 /-!
 # Counting restricted partitions by dynamic programming

@@ -8,7 +8,6 @@ module
 -- upstream: candidate (Mathlib, beside `Mathlib/Combinatorics/Enumerative/Partition/Glaisher.lean`)
 
 public import CslibFrontier.Foundations.Combinatorics.Partition.Basis
-public import Mathlib.Combinatorics.Enumerative.Partition.Glaisher
 
 /-!
 # Andrews' conjecture on 3-regular and basis partitions
@@ -52,7 +51,7 @@ Andrews does not define basis partitions; he uses only their generating function
 partitions follow the definition `Nat.Partition.IsBasis` of [NolanSavageWilf1998, §1], and
 `Nat.Partition.hasSum_basisPartitions` proves that their generating function is eq. (3.6). The
 conjecture is not proved in this library. -/
-def AndrewsConjecture : Prop :=
+@[expose] def AndrewsConjecture : Prop :=
   ∀ n : ℕ, #(basisPartitions n) ≤ #(restricted n (¬ 3 ∣ ·)) ∧
     (3 < n → #(basisPartitions n) < #(restricted n (¬ 3 ∣ ·)))
 

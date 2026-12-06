@@ -19,7 +19,6 @@ import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.Pi
 import Mathlib.Data.Int.Interval
-import Mathlib.Data.List.GetD
 
 /-!
 # Basis partitions
