@@ -246,13 +246,6 @@ private theorem computableInPolyTime_posMod {α : Type} {input : α ↪ List Boo
   unfold posMod
   polytime
 
-@[local fun_prop]
-private theorem computableInPolyTime_boolXor {α : Type} {input : α ↪ List Bool}
-    {f g : α → Bool} (hf : ComputableInPolyTime f input encBool)
-    (hg : ComputableInPolyTime g input encBool) :
-    ComputableInPolyTime (fun a => xor (f a) (g a)) input encBool :=
-  ComputableInPolyTime.bool_xor.comp (hf.prod hg)
-
 private theorem computableInPolyTime_subMod {α : Type} {encIn : α ↪ List Bool}
     {fM fa : α → ℕ} (hfM : ComputableInPolyTime fM encIn encNat)
     (hfa : ComputableInPolyTime fa encIn encNat) :
@@ -1003,7 +996,10 @@ private theorem computableInPolyTime_orTestProdMod {α : Type} {encIn : α ↪ L
     (ComputableInPolyTime.binary_mul' (by fun_prop)
       (computableInPolyTime_subMod (by fun_prop)
         (ComputableInPolyTime.unary_to_binary.comp
-          (ComputableInPolyTime.countPWithInput (by fun_prop) (by polytime)))))
+          (ComputableInPolyTime.countPWithInput (by fun_prop)
+            (ComputableInPolyTime.bool_and' (by polytime)
+              (ComputableInPolyTime.bool_xor.comp
+                (ComputableInPolyTime.prod (by fun_prop) (by polytime))))))))
     (by fun_prop)
 
 /-- Evaluate `L.lift.q t (1_{uSub}) mod M` in pure `ℕ` arithmetic, for a fixed layer
