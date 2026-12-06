@@ -6,10 +6,14 @@ Authors: Samuel Schlesinger
 module
 
 import CslibFrontier.Computability.Communication.Nondeterministic.Ambiguity
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Intersection
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Tactic.NormNum
 
 /-! Boundary and characteristic-two clients for rectangle-cover rank bounds. -/
+
+-- This test module exports no API; its anonymous examples are intentionally private.
+set_option linter.privateModule false
 
 open Finset Cslib.Communication Cslib.Communication.Nondeterministic
 
@@ -31,7 +35,7 @@ example : (Matrix.intersectionMatrix ℚ (∅ : Finset (Finset (Fin 2)))).rank =
 
 example : Matrix.intersectionMatrix ℚ ({∅} : Finset (Finset (Fin 2))) = 0 := by
   ext S T
-  have hS : S.val = ∅ := by simpa using S.prop
+  have hS : S.val = ∅ := by simpa only [Finset.mem_singleton] using S.prop
   simp [Matrix.intersectionMatrix, hS]
 
 -- Pairwise-intersecting families need not satisfy the hereditary hypothesis.
@@ -40,6 +44,17 @@ private def pairsThree : Finset (Finset (Fin 3)) := {{0, 1}, {0, 2}, {1, 2}}
 example : ∀ S T : pairsThree, (S.val ∩ T.val).Nonempty := by decide
 
 example : ¬∀ S ∈ pairsThree, ∀ U ⊆ S, U.Nonempty → U ∈ pairsThree := by decide
+
+-- Zero ambiguity and an empty witness type give the zero matrix.
+example : (communicationMatrix ℚ (fun (_ _ : Unit) => false)).rank ≤ 0 := by
+  let C : Fin 0 → Set Unit × Set Unit := fun i => Fin.elim0 i
+  have hC : IsCover true (fun (_ _ : Unit) b => false = b) Set.univ Set.univ C := by
+    refine isCover_fun_iff.mpr ⟨?_, ?_⟩
+    · intro i
+      exact Fin.elim0 i
+    · intro x hx y hy h
+      cases h
+  simpa using hC.rank_le_sum_choose_of_ambiguity (R := ℚ) (a := 0) (by intro x y; simp)
 
 -- Duplicate rectangles are counted as separate accepting witnesses.
 example : (communicationMatrix ℚ (fun (_ _ : Unit) => true)).rank ≤ 3 := by
@@ -51,15 +66,5 @@ example : (communicationMatrix ℚ (fun (_ _ : Unit) => true)).rank ≤ 3 := by
     · intro x hx y hy h
       exact ⟨0, Set.mem_univ x, Set.mem_univ y⟩
   have h := hC.rank_le_sum_choose_of_ambiguity (R := ℚ) (a := 2) (by intro x y; simp)
-  norm_num at h ⊢
-  exact h
-
--- Private witnesses may range over infinite types; only shared states count.
-example : (communicationMatrix ℚ (fun (_ _ : Unit) => true)).rank ≤ 1 := by
-  have h := rank_le_sum_choose_of_interface (R := ℚ) (κ := Unit)
-    (f := fun (_ _ : Unit) => true)
-    (fun (_ : Unit) (_ : Unit) (_ : ℕ) => True)
-    (fun (_ : Unit) (_ : Unit) (_ : ℕ) => True) (a := 1)
-    (by intro x y; simp) (by intro x y; simp)
   norm_num at h ⊢
   exact h

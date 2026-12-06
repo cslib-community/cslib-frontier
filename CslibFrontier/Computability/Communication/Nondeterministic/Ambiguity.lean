@@ -9,7 +9,8 @@ module
 
 public import CslibFrontier.Computability.Communication.Nondeterministic.Basic
 public import CslibFrontier.Computability.Communication.Rank
-public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Intersection
+import CslibFrontier.Foundations.Combinatorics.InclusionExclusion
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Intersection
 import Mathlib.Order.Interval.Finset.Nat
 
 /-!
@@ -29,16 +30,12 @@ the minimum cover size. Their rank is over the complex numbers and their `a` is 
 The integral inclusion-exclusion identity proves the same bound over every nontrivial
 commutative ring, including finite characteristic; the statement also covers `a = 0`.
 
-The structural bound is attained for every finite family closed under nonempty subsets.
+The structural bound is attained for every finite family of nonempty sets closed under
+nonempty subsets.
 Take the inputs to be its members and accept exactly when they intersect. A coordinate is a
 witness when it belongs to both inputs. The resulting overlap family is the original family,
 and `Matrix.rank_intersectionMatrix` proves full rank. Thus information beyond the overlap
 family is needed to improve this particular rank bound.
-
-The interface theorem permits arbitrary private witnesses on either side of a separator.
-Its ambiguity assumption counts feasible interface assignments, after the private witnesses
-have been existentially eliminated. It is a theorem for this explicit separated relation,
-not a compiler from unrestricted circuits to such a representation.
 
 ## Main definitions
 
@@ -51,10 +48,8 @@ not a compiler from unrestricted circuits to such a representation.
   rank bound.
 * `Cslib.Communication.Nondeterministic.IsCover.rank_le_sum_choose_of_ambiguity`: the
   bounded-ambiguity corollary.
-* `Cslib.Communication.Nondeterministic.exists_cover_with_rank_eq_card`: every family
-  closed under nonempty subsets attains the structural bound.
-* `Cslib.Communication.Nondeterministic.rank_le_sum_choose_of_interface`: the bound for
-  separated relations with private witnesses.
+* `Cslib.Communication.Nondeterministic.exists_cover_with_rank_eq_card`: every family of
+  nonempty sets closed under nonempty subsets attains the structural bound.
 
 ## References
 
@@ -105,9 +100,12 @@ theorem IsCover.rank_le_intersectionFamily [Finite Y] [CommRing R] [StrongRankCo
     if ∀ i ∈ S.val, y ∈ (C i).2 then (-1 : R) ^ (S.val.card + 1) else 0
   have hUV : communicationMatrix R f = U * V := by
     ext x y
-    simp only [communicationMatrix_apply, Matrix.mul_apply, U, V, ite_mul, one_mul,
+    rw [Matrix.mul_apply]
+    simp only [communicationMatrix_apply, U, V, ite_mul, one_mul,
       zero_mul, ← ite_and]
-    rw [Finset.sum_coe_sort]
+    rw [Finset.sum_coe_sort D (fun S =>
+      if (∀ i ∈ S, x ∈ (C i).1) ∧ ∀ i ∈ S, y ∈ (C i).2
+      then (-1 : R) ^ (S.card + 1) else 0)]
     have hfilter :
         D.filter (fun S => (∀ i ∈ S, x ∈ (C i).1) ∧ ∀ i ∈ S, y ∈ (C i).2) =
           (W x y).powerset.erase ∅ := by
@@ -121,7 +119,7 @@ theorem IsCover.rank_le_intersectionFamily [Finite Y] [CommRing R] [StrongRankCo
         have hxy : ∀ i ∈ S, x ∈ (C i).1 ∧ y ∈ (C i).2 :=
           fun i hi => (mem_filter.mp (hsub hi)).2
         exact ⟨mem_intersectionFamily.mpr
-          ⟨nonempty_iff_ne_empty.mpr hS, x, y, hxy⟩,
+          ⟨ne_empty_iff_nonempty.mp hS, x, y, hxy⟩,
           fun i hi => (hxy i hi).1, fun i hi => (hxy i hi).2⟩
     rw [← sum_filter, hfilter, sum_powerset_erase_neg_one_pow_card]
     simp only [← hf x y]
@@ -152,8 +150,9 @@ theorem IsCover.rank_le_sum_choose_of_ambiguity [Finite Y] [CommRing R] [StrongR
   exact hC.rank_le_intersectionFamily.trans ((card_le_card hsub).trans
     (card_biUnion_le.trans_eq (by simp)))
 
-/-- Every finite family closed under nonempty subsets is realized as the overlap family of
-a cover whose communication matrix has full rank. Thus the structural bound is exactly sharp. -/
+/-- Every finite family of nonempty sets closed under nonempty subsets is realized as the
+overlap family of a cover whose communication matrix has full rank.
+Thus the structural bound is exactly sharp. -/
 theorem exists_cover_with_rank_eq_card [CommRing R] [Nontrivial R]
     (D : Finset (Finset κ)) (hnonempty : ∀ S ∈ D, S.Nonempty)
     (hdown : ∀ S ∈ D, ∀ U ⊆ S, U.Nonempty → U ∈ D) :
@@ -181,27 +180,5 @@ theorem exists_cover_with_rank_eq_card [CommRing R] [Nontrivial R]
       simp [communicationMatrix_apply, f, Matrix.intersectionMatrix]
     rw [hm]
     exact Matrix.rank_intersectionMatrix D hnonempty hdown
-
-open Classical in
-/-- A separated existential relation has the same rank bound when ambiguity counts feasible
-interface assignments. The private witness types need not be finite and their multiplicity is
-unrestricted. No algorithmic cost or circuit-to-separator theorem is asserted. -/
-theorem rank_le_sum_choose_of_interface [Finite Y] [CommRing R] [StrongRankCondition R]
-    {U V : Type*} {f : X → Y → Bool} (left : X → κ → U → Prop)
-    (right : Y → κ → V → Prop) {a : ℕ}
-    (hf : ∀ x y, f x y = true ↔ ∃ z u v, left x z u ∧ right y z v)
-    (hamb : ∀ x y, (univ.filter fun z =>
-      (∃ u, left x z u) ∧ ∃ v, right y z v).card ≤ a) :
-    (communicationMatrix R f).rank ≤ ∑ j ∈ Icc 1 a, (Fintype.card κ).choose j := by
-  classical
-  let C (z : κ) : Set X × Set Y := ({x | ∃ u, left x z u}, {y | ∃ v, right y z v})
-  have hC : IsCover true (fun x y b => f x y = b) Set.univ Set.univ C := by
-    refine isCover_fun_iff.mpr ⟨?_, ?_⟩
-    · rintro z x _ ⟨u, hu⟩ y _ ⟨v, hv⟩
-      exact (hf x y).mpr ⟨z, u, v, hu, hv⟩
-    · intro x _ y _ h
-      obtain ⟨z, u, v, hu, hv⟩ := (hf x y).mp h
-      exact ⟨z, ⟨u, hu⟩, ⟨v, hv⟩⟩
-  exact hC.rank_le_sum_choose_of_ambiguity hamb
 
 end Cslib.Communication.Nondeterministic

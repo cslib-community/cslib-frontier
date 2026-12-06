@@ -2757,7 +2757,6 @@ theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : s
   dsimp only [tick]
   obtain ⟨_, hms_fp, hms_tc, hms_po, _, _⟩ := maybeStartJob_meta st.tickOne.1
   rw [hms_fp, hms_tc, hms_po]
-  have hB := hv.pageSize_pos
   have htotP : st.totalPages = st.fullPages true := by simp [totalPages, hf0]
   unfold JobValid at hj
   unfold tickOne
@@ -2814,6 +2813,59 @@ theorem tick_prefix_fixed {st : PagePairState} {k : ℕ} (hv : st.Valid) (hj : s
           fun vp hvp => ?_⟩
         simp only [commitDemoteBuildState, Function.update_self] at hvp ⊢
         exact hpref vp (by omega)
+
+private theorem iterTicks_prefix_fixed : ∀ (n : ℕ) {st : PagePairState} {k slack : ℕ},
+    st.DriftInv slack → st.fullPages false = 0 → st.tailCount false = 0 →
+    (∀ vp < min k (st.fullPages true), st.pageOf true vp = vp) →
+    let st' := (iterSwaps tick n st).1
+    st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
+    ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp
+  | 0, _, _, _, _, hf0, ht0, hpref => ⟨hf0, ht0, hpref⟩
+  | n + 1, st, k, slack, hd, hf0, ht0, hpref => by
+    obtain ⟨hf1, ht1, hpref1⟩ := tick_prefix_fixed hd.valid hd.jobValid hf0 ht0 hpref
+    exact iterTicks_prefix_fixed n (tick_driftInv.{0} hd).1 hf1 ht1 hpref1
+
+/-- Once side `false` is empty, `stepAppend true` on a `WellBalanced` state keeps side `false`
+empty and preserves any identity-mapped full-page prefix `[0, min k (fullPages true))` on side
+`true`. -/
+theorem stepAppend_prefix_fixed {st : PagePairState} {k : ℕ} (hw : st.WellBalanced)
+    (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
+    (hpref : ∀ vp < min k (st.fullPages true), st.pageOf true vp = vp) :
+    let st' := (st.stepAppend true).1
+    st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
+    ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp := by
+  obtain ⟨hd_ms, _, _, _⟩ := rawAppend_driftInv hw true
+  obtain ⟨_, hms_fp, hms_tc, hms_po, _, _⟩ := maybeStartJob_meta (st.rawAppend true)
+  refine iterTicks_prefix_fixed 16 hd_ms (hms_fp.symm ▸ hf0) ?_ ?_
+  · rw [hms_tc]
+    simp [rawAppend, ht0]
+  · intro vp hvp
+    rw [hms_po]
+    exact hpref vp (hms_fp ▸ hvp)
+
+/-- Once side `false` is empty, `stepPopBack true` on a `WellBalanced` state with
+`0 < st.virtLen true` keeps side `false` empty and preserves any identity-mapped full-page prefix
+`[0, min k (fullPages true))` on side `true`. -/
+theorem stepPopBack_prefix_fixed {st : PagePairState} {k : ℕ} (hw : st.WellBalanced)
+    (hpos : 0 < st.virtLen true) (hf0 : st.fullPages false = 0) (ht0 : st.tailCount false = 0)
+    (hpref : ∀ vp < min k (st.fullPages true), st.pageOf true vp = vp) :
+    let st' := (st.stepPopBack true).1
+    st'.fullPages false = 0 ∧ st'.tailCount false = 0 ∧
+    ∀ vp < min k (st'.fullPages true), st'.pageOf true vp = vp := by
+  obtain ⟨hd_ms, _, _, _, _, _, _, _⟩ := rawPopBack_driftInv.{0} hw hpos
+  obtain ⟨_, hfp_r, htc_r, _, hpo_r, _, _, _⟩ :=
+    swapTailSlots_meta_eq st (st.tailPhys true (st.tailCount true - 1)) (st.totalItems - 1)
+  obtain ⟨_, hms_fp, hms_tc, hms_po, _, _⟩ := maybeStartJob_meta (st.rawPopBack true).1
+  have hfp_raw : (st.rawPopBack true).1.fullPages = st.fullPages := hfp_r
+  have hpo_raw : (st.rawPopBack true).1.pageOf = st.pageOf := hpo_r
+  refine iterTicks_prefix_fixed 16 hd_ms ((hms_fp.trans hfp_raw).symm ▸ hf0) ?_ ?_
+  · rw [hms_tc]
+    dsimp only [rawPopBack]
+    rw [Function.update_of_ne (by decide), htc_r]
+    exact ht0
+  · intro vp hvp
+    rw [hms_po, hpo_raw]
+    exact hpref vp ((hms_fp.trans hfp_raw) ▸ hvp)
 
 /-- Background-job potential `16 * st.phi + (if st.job = .idle then 2 * B + 2 else st.remTicks)`,
 measuring remaining background rebalance work. -/
@@ -2965,5 +3017,16 @@ theorem tick_job_progress {st : PagePairState} {K : ℕ}
       exact ⟨rfl, Or.inl (commitDemoteBuild_pot_drop hjv hsb hK (hcur_eq ▸ hjob))⟩
 
 end PagePairState
+
+/-- Splitting `a + b` iterations of `iterSwaps` composes the resulting states sequentially. -/
+theorem iterSwaps_add_fst {σ : Type*} (step : σ → σ × List PhysSwap) :
+    ∀ (a b : ℕ) (s : σ),
+      (iterSwaps step (a + b) s).1 = (iterSwaps step b (iterSwaps step a s).1).1
+  | 0, b, s => by
+    rw [Nat.zero_add]
+    rfl
+  | a + 1, b, s => by
+    rw [Nat.succ_add]
+    exact iterSwaps_add_fst step a b (step s).1
 
 end Cslib.DataStructure.WordRAM.Resizable
