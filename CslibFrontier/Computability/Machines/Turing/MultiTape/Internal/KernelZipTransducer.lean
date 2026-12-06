@@ -138,8 +138,6 @@ public instance State.instFintype {Q : Type*} [Fintype Q] [DecidableEq Q] : Fint
 to the work tape, rewinds the work tape, and then runs `τ` on `u` from the work tape and `v`
 from the input tape. -/
 @[expose] public def toMachine : MultiTapeMachine 1 Bool (State Q) Empty Id :=
-  let haltAction : Action 1 Bool (State Q) :=
-    { inputTape := 0, workTapes := fun _ => (none, 0), output := none, state := none }
   MultiTapeMachine.ofTr .copy fun state input work =>
     match state, input, work 0 with
     | .copy, some true, _ =>
@@ -148,11 +146,11 @@ from the input tape. -/
     | .copy, some false, _ =>
       { inputTape := 1, workTapes := fun _ => (none, -1), output := none,
         state := some .rewind }
-    | .copy, none, _ => haltAction
+    | .copy, none, _ => Action.idle none
     | .copyBit, some bit, _ =>
       { inputTape := 1, workTapes := fun _ => (some (some bit), 1), output := none,
         state := some .copy }
-    | .copyBit, none, _ => haltAction
+    | .copyBit, none, _ => Action.idle none
     | .rewind, _, some _ =>
       { inputTape := 0, workTapes := fun _ => (none, -1), output := none,
         state := some .rewind }

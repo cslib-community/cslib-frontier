@@ -680,17 +680,11 @@ theorem free_liftBlock {n r m : ℕ} {ρ : PartialAssignment (Fin n)}
     rw [liftBlock_apply_emb, hij]
 
 /-- Filling `liftBlock ρ emb σ` with `y` agrees at `emb ij` with filling `σ` with `y ∘ emb`. -/
-private theorem fill_liftBlock_apply_emb {n r m : ℕ} (ρ : PartialAssignment (Fin n))
+theorem fill_liftBlock_apply_emb {n r m : ℕ} (ρ : PartialAssignment (Fin n))
     (emb : Fin r × Fin m ↪ Fin n) (σ : PartialAssignment (Fin r × Fin m))
     (y : BitString n) (ij : Fin r × Fin m) :
     (liftBlock ρ emb σ).fill y (emb ij) = σ.fill (y ∘ emb) ij := by
-  cases hσ : σ ij with
-  | none =>
-    rw [PartialAssignment.fill_of_eq_none (by rw [liftBlock_apply_emb, hσ]),
-      PartialAssignment.fill_of_eq_none hσ, Function.comp_apply]
-  | some c =>
-    rw [PartialAssignment.fill_of_eq_some (by rw [liftBlock_apply_emb, hσ]),
-      PartialAssignment.fill_of_eq_some hσ]
+  simp only [PartialAssignment.fill, liftBlock_apply_emb, Function.comp_apply]
 
 /-- Pull back a literal on `Fin n` along `emb : Fin r × Fin m ↪ Fin n`, dropping literals outside
 the range of `emb`. -/
