@@ -114,10 +114,10 @@ their expression in terms of `S` and their use for cascades as an exercise; `toT
 `ofTransfer` and `toTransfer_star` are proved here. Pozar does not treat the star product or
 de-embedding by a Möbius inverse; the de-embedding is proved here.
 
-The star product is [Redheffer 1962, §10, eq. (20), p. 10][Redheffer1962], where the blocks of
-the scattering matrix are ordered `[[S₂₁, S₂₂], [S₁₁, S₁₂]]` and are operators on a Hilbert
-space; here they are elements of a field. Redheffer calls it associative there without a proof;
-`TwoPort.star_assoc` is proved here. The proofs here do not follow a source.
+The star product is due to R. Redheffer [Redheffer1962]. No locators inside that article are
+given, since its text (not openly accessible) has not been checked for this library. Here the
+blocks are elements of a field, and associativity (`TwoPort.star_assoc`) is proved here. The
+proofs here do not follow a source.
 -/
 
 public section
@@ -447,8 +447,7 @@ theorem satisfiesScattering_ofABCD_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
   rw [← satisfiesABCD_toABCD_iff hz0 hS, toABCD_ofABCD hz0 hM]
 
 /-- **The scattering matrix of a cascade is the Redheffer star product**, when the loop factor
-`1 - A₂₂ B₁₁` is nonzero; Redheffer's star product needs the inverse of the same factor
-[Redheffer 1962, §17, p. 19][Redheffer1962]. -/
+`1 - A₂₂ B₁₁` is nonzero. -/
 theorem satisfiesScattering_star_iff [NeZero (2 : K)] (hz0 : z0 ≠ 0)
     (hd : 1 - A 1 1 * B 0 0 ≠ 0) (V I : Fin 2 → K) :
     SatisfiesScattering z0 (star A B) V I ↔
