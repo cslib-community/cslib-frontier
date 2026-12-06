@@ -5833,8 +5833,8 @@ public import CslibFrontier.Computability.Circuit.Boolean.ArithmeticRing
 public import CslibFrontier.Computability.PolyTime.Graph.RotationSystem.Recognition.Recovery
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
-public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Crypto.Protocols.MPC.DamgardNielsen
+public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 public import CslibFrontier.Computability.Complexity.Problems.CMMSA
 public import CslibFrontier.Foundations.Algebra.Polynomial.BivariateKronecker
 public import CslibFrontier.Languages.SQL.Simplify
