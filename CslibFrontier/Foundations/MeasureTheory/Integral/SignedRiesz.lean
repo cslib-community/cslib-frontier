@@ -85,8 +85,7 @@ theorem exists_measures_sub_integral [T2Space X] [MeasurableSpace X] [BorelSpace
     apply mul_le_mul_of_nonneg_left _ (norm_nonneg L)
     have he : f = (f ⊔ 0) - ((-f) ⊔ 0) := by
       ext x
-      change f x = max (f x) 0 - max (-(f x)) 0
-      grind
+      exact (posPart_sub_negPart (f x)).symm
     exact (congrArg norm he).le.trans (norm_sub_le ..)
   obtain ⟨g, he, hle⟩ := exists_extension_of_le_sublinear l N hhom hadd hdom
   have hpos (p : B × B) (hp : 0 ≤ p) : 0 ≤ g p := by
