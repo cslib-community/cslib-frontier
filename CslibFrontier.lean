@@ -6188,6 +6188,7 @@ public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.ExchangeRows
 public import CslibFrontier.Probability.EntropyConcentration
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.InsertCollision
+public import CslibFrontier.Foundations.NumberTheory.PrimeAvoidance
 public import CslibFrontier.Computability.Circuit.Rational.MatrixEval
 public import CslibFrontier.Foundations.Data.List.Blocks
 public import CslibFrontier.Computability.Circuit.Metric
