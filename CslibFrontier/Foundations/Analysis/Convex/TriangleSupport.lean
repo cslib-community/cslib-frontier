@@ -8,20 +8,20 @@ module
 -- upstream: candidate (Mathlib)
 
 public import CslibFrontier.Init
-public import Mathlib.Analysis.InnerProductSpace.PiL2
-public import Mathlib.Analysis.Normed.Lp.MeasurableSpace
+public import Mathlib.Analysis.InnerProductSpace.Basic
 public import Mathlib.MeasureTheory.Integral.Bochner.Basic
 import Mathlib.MeasureTheory.Integral.DominatedConvergence
 
 /-!
 # Hemisphere tests from triangle support functions
 
-On the Euclidean unit sphere, two finite measures with equal integrals of every triangle support
-function (`onSphere`, degenerate triangles included) have equal integrals of every linear form
-`u ↦ ⟪v, u⟫` over the intersection of the closed hemisphere `0 ≤ ⟪v, u⟫` with any other closed
-hemisphere. The proof rescales one vertex of a triangle, so that the difference of a triangle and
-a segment support converges boundedly to `(⟪w, u⟫)₊` on the closed hemisphere `⟪v, u⟫ ≤ 0` and to
-`0` off it.
+On the unit sphere of a real inner product space, two finite measures with equal integrals of
+every triangle support function (`onSphere`, degenerate triangles included) have equal integrals
+of every linear form `u ↦ ⟪v, u⟫` over the intersection of the closed hemisphere `0 ≤ ⟪v, u⟫`
+with any other closed hemisphere. The proof rescales one vertex of a triangle, so that the
+difference of a triangle and a segment support converges boundedly to `(⟪w, u⟫)₊` on the closed
+hemisphere `⟪v, u⟫ ≤ 0` and to `0` off it. Every support function is bounded on the sphere, so no
+compactness or finite dimension is needed.
 
 ## Main definitions
 
@@ -45,9 +45,8 @@ open scoped RealInnerProductSpace Topology
 
 namespace Cslib.TriangleSupport
 
-variable {k : ℕ}
+variable {E : Type*} [NormedAddCommGroup E] [InnerProductSpace ℝ E]
 
-local notation "E" => EuclideanSpace ℝ (Fin k)
 local notation "U" => sphere (0 : E) 1
 
 /-- The support function of the triangle with vertices `a, b, c`, restricted to the unit sphere.
@@ -55,10 +54,19 @@ Repeated vertices give the support functions of segments and points. -/
 @[expose] noncomputable def onSphere (a b c : E) (u : U) : ℝ :=
   max ⟪a, (u : E)⟫ (max ⟪b, (u : E)⟫ ⟪c, (u : E)⟫)
 
+variable [MeasurableSpace E] [OpensMeasurableSpace E]
+
 private theorem integrable_onSphere (μ : Measure U) [IsFiniteMeasure μ] (a b c : E) :
     Integrable (onSphere a b c) μ := by
-  have hc : Continuous (onSphere a b c) := by unfold onSphere; fun_prop
-  exact hc.integrable_of_hasCompactSupport (HasCompactSupport.of_compactSpace _)
+  refine (integrable_const (‖a‖ + ‖b‖ + ‖c‖)).mono' (by unfold onSphere; fun_prop) ?_
+  filter_upwards with u
+  have hu := mem_sphere_zero_iff_norm.mp u.property
+  have ha := abs_real_inner_le_norm a (u : E)
+  have hb := abs_real_inner_le_norm b (u : E)
+  have hc := abs_real_inner_le_norm c (u : E)
+  rw [hu, mul_one] at ha hb hc
+  rw [onSphere, Real.norm_eq_abs, abs_le]
+  grind [abs_le.mp ha, abs_le.mp hb, abs_le.mp hc, norm_nonneg a, norm_nonneg b, norm_nonneg c]
 
 private theorem tendsto_triangle_difference (x y : ℝ) :
     Tendsto (fun n : ℕ => max 0 (max ((n : ℝ) * x) y) - max 0 ((n : ℝ) * x))
