@@ -104,6 +104,8 @@ formulas to `Cslib.Crypto.Protocols.SecretSharing.BenalohLeichter`:
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.SecretSharing.massey_weight_sum_eq`: explicit-weight secret
+  reconstruction for `masseyMSP G h` from spanning party columns without `Classical.choose`.
 * `Cslib.Crypto.Protocols.SecretSharing.masseyAccessStructure_authorized_iff_exists_weights`,
   `Cslib.Crypto.Protocols.SecretSharing.massey_codeword_reconstruct`,
   `Cslib.Crypto.Protocols.SecretSharing.massey_authorized_iff_exists_dualCodeword`,
@@ -722,6 +724,30 @@ theorem shareDist_masseyMSP_eq_masseyCodewordDist (G : Matrix (Fin k) (Fin (n + 
 end MasseyDistributional
 
 end Massey
+
+section MasseyWeightReconstruction
+
+variable {F : Type*} [Field F] {k n : ℕ}
+
+/-- Any linear combination `∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G`
+reconstructs `secret` from `linearShare (masseyMSP G htarget) ρ secret` without invoking
+`Classical.choose`. -/
+theorem massey_weight_sum_eq (G : Matrix (Fin k) (Fin (n + 1)) F)
+    (htarget : masseyTargetCol G ≠ 0) {A : Finset (Fin n)} (w : A → F)
+    (hw : ∑ i : A, w i • masseyPartyCol G i.val = masseyTargetCol G)
+    (ρ : LinearKey (masseyMSP G htarget)) (secret : F) :
+    ∑ i : A, w i * linearShare (masseyMSP G htarget) ρ secret i.val ⟨0, Nat.zero_lt_one⟩ =
+      secret := by
+  obtain ⟨u, hu0, hui⟩ := masseyCodeword_of_linearShare G htarget ρ secret
+  calc
+    ∑ i : A, w i * linearShare (masseyMSP G htarget) ρ secret i.val ⟨0, Nat.zero_lt_one⟩
+      = ∑ i : A, w i * (u ᵥ* G) i.val.succ := by
+          refine Finset.sum_congr rfl fun i _ => ?_
+          rw [hui i.val]
+    _ = (u ᵥ* G) 0 := massey_codeword_reconstruct G w hw u
+    _ = secret := hu0
+
+end MasseyWeightReconstruction
 
 section MSPAccessComposition
 

@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.De
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Inductive
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
+import CslibFrontier.Tactic.RealizePPT
 public meta import Lean.Elab.Command
 
 /-!
@@ -42,6 +43,9 @@ or projection chains, together with shared codec and lowered-call certificate he
   normalization `enc ∘ decode` for `WordCodec.ofDecoder` (for `PPTCertificate.normalize`).
 * `Cslib.Crypto.Protocols.UC.WordPort.isOraclePPTOn_netCall`: uniform strict oracle PPT for a
   lowered `queryNet` call on `WordInterface.net port`.
+* `Cslib.Crypto.Protocols.UC.WordPort.lowerWith_pure`, `.lowerWith_sample`, `.lowerWith_bind`,
+  `.lowerWith_queryPure`, `.lowerWith_forwardParty`: port-parameterized `ProbOracleComp.lowerWith`
+  combinators over `WordInterface.net port`.
 -/
 
 public section
@@ -83,6 +87,88 @@ theorem WordPort.isOraclePPTOn_netCall {Q R α : Type} (port : WordPort Q R)
     port.replyDecoder.computableInPolyTime).congr fun _ _ _ _ => by
       simp only [queryNet, ProbOracleComp.lowerWith, ProbOracleComp.simulate_query,
         WordInterface.lowerQuery, WordInterface.net]
+
+/-- Lifting a deterministic polynomial-time output into `WordInterface.net port` via
+`ProbOracleComp.lowerWith` is uniform strict oracle PPT. -/
+theorem WordPort.lowerWith_pure {Q R α β : Type} (port : WordPort Q R)
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool}
+    {lim : α → ℕ} {f : α → β} (hf : ComputableInPolyTime f ea eb) :
+    IsOraclePPTOn (Operation := Unit) ea eb fun x =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim x) (pure (f x)) :=
+  hf.isOraclePPTOn.congr fun _ _ _ _ => by rw [ProbOracleComp.lowerWith_pure]; rfl
+
+/-- Lifting a uniform strict-PPT `ProbComp` sampler into `WordInterface.net port` via
+`ProbOracleComp.lowerWith` is uniform strict oracle PPT. -/
+theorem WordPort.lowerWith_sample {Q R α β : Type} (port : WordPort Q R)
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool}
+    {lim : α → ℕ} {p : α → ProbComp β} (hp : IsPPTOn ea eb p) :
+    IsOraclePPTOn (Operation := Unit) ea eb fun x =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim x)
+        (ProbOracleComp.sample (p x)) :=
+  (hp.isOraclePPTOn (Operation := Unit)).congr fun _ _ _ _ => by
+    rw [ProbOracleComp.lowerWith_sample]; rfl
+
+/-- Monadic `bind` under `WordInterface.net port` preserves uniform strict oracle PPT with
+captured input. -/
+theorem WordPort.lowerWith_bind {Q R α β γ : Type} (port : WordPort Q R)
+    {ea : α ↪ List Bool} {eb : β ↪ List Bool} {ec : γ ↪ List Bool} {lim : α → ℕ}
+    {p : α → ProbOracleComp (netSpec Q R) β}
+    {k : α → β → ProbOracleComp (netSpec Q R) γ}
+    (hp : IsOraclePPTOn ea eb fun x =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim x) (p x))
+    (hk : IsOraclePPTOn (encProd ea eb) ec fun z =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim z.1) (k z.1 z.2)) :
+    IsOraclePPTOn (Operation := Unit) ea ec fun x =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim x) (p x >>= k x) :=
+  (hp.bind_with hk).congr fun _ _ _ _ => by rw [ProbOracleComp.lowerWith_bind]
+
+/-- A lowered `queryNet` call followed by a deterministic polynomial-time output under
+`WordInterface.net port` is uniform strict oracle PPT. -/
+theorem WordPort.lowerWith_queryPure {Q R α γ : Type} (port : WordPort Q R)
+    {ea : α ↪ List Bool} {ec : γ ↪ List Bool}
+    {lim : α → ℕ} {q : α → Q} {out : α → γ}
+    (hlim : ComputableInPolyTime lim ea encUnary)
+    (hq : ComputableInPolyTime q ea port.query)
+    (hout : ComputableInPolyTime out ea ec) :
+    IsOraclePPTOn (Operation := Unit) ea ec fun x =>
+      ProbOracleComp.lowerWith (WordInterface.net port) (lim x)
+        (queryNet (q x) >>= fun _ => pure (out x)) :=
+  port.lowerWith_bind (port.isOraclePPTOn_netCall hq hlim)
+    (port.lowerWith_pure (hout.comp (ComputableInPolyTime.fst ea port.reply)))
+
+/-- Forwarding a left-injected party query over `WordPort.sum partyPort backPort`, retaining a
+party reply, mapping non-party replies to `.inl none`, and preserving the encoded state is uniform
+strict oracle PPT. -/
+theorem WordPort.lowerWith_forwardParty {PQ PO BQ BR NQ NR α S : Type}
+    (partyPort : WordPort PQ (Option PO)) (backPort : WordPort BQ BR)
+    (netPort : WordPort NQ NR)
+    {ea : α ↪ List Bool} {es : S ↪ List Bool}
+    {lim : α → ℕ} {state : α → S}
+    (hlim : ComputableInPolyTime lim ea encUnary)
+    (hstate : ComputableInPolyTime state ea es) :
+    IsOraclePPTOn (Operation := Unit) (encProd ea partyPort.query)
+      (encProd (WordPort.sum partyPort netPort).reply es)
+      fun x =>
+        ProbOracleComp.lowerWith (WordInterface.net (WordPort.sum partyPort backPort)) (lim x.1)
+          (queryNet (.inl x.2) >>= fun r =>
+            match r with
+            | .inl o => pure (.inl o, state x.1)
+            | .inr _ => pure (.inl none, state x.1)) := by
+  have hq : ComputableInPolyTime (fun x : α × PQ => (.inl x.2 : PQ ⊕ BQ))
+      (encProd ea partyPort.query) (WordPort.sum partyPort backPort).query := by
+    unfold WordPort.sum
+    realize_ppt
+  have hOut : ComputableInPolyTime
+      (fun z : (α × PQ) × (Option PO ⊕ BR) =>
+        (Sum.elim Sum.inl (fun _ => (.inl none : Option PO ⊕ NR)) z.2, state z.1.1))
+      (encProd (encProd ea partyPort.query) (WordPort.sum partyPort backPort).reply)
+      (encProd (WordPort.sum partyPort netPort).reply es) := by
+    unfold WordPort.sum
+    realize_ppt
+  exact (WordPort.sum partyPort backPort).lowerWith_bind
+    ((WordPort.sum partyPort backPort).isOraclePPTOn_netCall hq (by realize_ppt))
+    (((WordPort.sum partyPort backPort).lowerWith_pure
+      (lim := fun z => lim z.1.1) hOut).congr fun z _ _ _ => by cases z.2 <;> rfl)
 
 end Cslib.Crypto.Protocols.UC
 
