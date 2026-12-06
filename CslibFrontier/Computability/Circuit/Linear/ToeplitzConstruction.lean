@@ -112,8 +112,6 @@ theorem tracePowers_eq_kernel {k n ℓ : ℕ} [NeZero n] [NeZero ℓ]
   rw [tracePowers_eq hk]
   rfl
 
-attribute [local fun_prop] powerWord_polyTime
-
 variable {I : Type} {enc : I ↪ List Bool}
 
 private theorem rootWord_polyTime {k d : I → ℕ} (hk : ComputableInPolyTime k enc encUnary)
