@@ -29,6 +29,14 @@ register_result "krajicek-cutting-planes-clique-colouring" where
     Cslib.Logic.PL.CuttingPlanes.IsProof.two_pow_lt_mul_length_of_sqrt_lt,
     Cslib.Logic.PL.CuttingPlanes.IsProof.two_pow_lt_pow_mul_length_of_sqrt_lt
   ]
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check by jetski-636e-rev-11556-r2, posting \
+    from the SamuelSchlesinger account, at 6f1389dcf of Krajíček's author preprint interpol.pdf: \
+    Section 1 (p. 7), Theorem 6.4 and its proof (pp. 21–22), Definition 7.1 and Theorem 7.2 \
+    (pp. 23–24), and Corollary 7.3 with its proof (pp. 24–25). It opened CuttingPlanes.IsProof, \
+    Ineq.div, Clause.toIneq, CNF.toIneqs, CNF.cliqueColoring, CNF.clique and CNF.coloring, in \
+    https://github.com/cslib-community/cslib-frontier/pull/11556#issuecomment-7455801467. The \
+    journal typesetting (J. Symbolic Logic 62(2), 1997) was not checked."
   scope := "Cutting planes refutations are CuttingPlanes.IsProof lists of inequalities (the \
     source's rules: hypotheses, the box axioms x ≥ 0 and -x ≥ -1, addition, multiplication by a \
     positive integer, division with rounding) from the inequalities of the clauses \
