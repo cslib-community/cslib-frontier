@@ -631,7 +631,8 @@ input supplies the canonical binary modulus and power-basis coordinates. One
 external call reads one symbol, using the first `w` bits of its reply with zero
 padding. The proof size counts field elements at the structured proof addresses.
 For rank at least three the strict cutoff `Nat.card L / 8` corresponds to the
-paper's inclusive degree cutoff; at smaller ranks the code is the zero code. -/
+paper's inclusive degree cutoff. At smaller ranks the printed bound is nonintegral.
+Lean extends the verifier to those ranks using the zero code. -/
 theorem exists_canonicalVerifier_bounds :
     ∃ (t : ReedSolomonModulusInput → ℕ) (c d : ℕ),
       ComputesOracleInTimeAndQueriesOn enc encBool t (fun _ => 64) verify ∧
