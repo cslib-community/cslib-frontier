@@ -129,30 +129,23 @@ theorem transformsTapesAt_unaryCursorRead (pre post : List Bool) (a cap : ℕ) :
       (4 * min a cap + 4) (4 * min a cap + 5) := by
   rintro input p ws out ⟨rfl, hp, hws⟩
   let input := pre ++ false :: (List.replicate (2 * a) true ++ false :: post)
-  have hlen : input.length = pre.length + 2 * a + post.length + 2 := by simp [input]; omega
-  let pos (i : ℕ) : Fin (input.length + 2) :=
-    ⟨pre.length + 1 + min i (2 * a + 1), by have := Nat.min_le_right i (2 * a + 1); omega⟩
+  let pos := unaryCursorFramePos pre post (2 * a)
   let n := min a cap
   have hna : n ≤ a := Nat.min_le_left ..
   have hnc : n ≤ cap := Nat.min_le_right ..
-  have hfor (i : ℕ) (hi : i ≤ 2 * a) : moveInputPos (pos i) 1 = pos (i + 1) := by
-    apply Fin.ext
-    simp [pos, val_moveInputPos_pos]; omega
-  have hback (i : ℕ) (hi : i ≤ 2 * a) : moveInputPos (pos (i + 1)) (-1) = pos i := by
-    apply Fin.ext
-    simp [pos, val_moveInputPos_neg]; omega
+  have hfor := unaryCursorFramePos_move_right pre post (2 * a)
+  have hback := unaryCursorFramePos_move_left pre post (2 * a)
   have hbit (i : ℕ) (hi : i ≤ 2 * a) :
       inputSymbolAt input (pos (i + 1)) = some (decide (i < 2 * a)) := by
-    simp only [inputSymbolAt, pos, Nat.min_eq_left (show i + 1 ≤ 2 * a + 1 by omega)]
-    rw [ite_eq_right (by omega), show pre.length + 1 + (i + 1) - 1 = pre.length + (i + 1) by omega]
+    change inputAt input (pos (i + 1)).val = _
     simpa only [Nat.succ_pos, true_and, Nat.succ_le_iff] using
-      getElem?_unaryCursorFrame pre post (2 * a) (i + 1) (by omega)
-  have hpos : pos 0 = p := by apply Fin.ext; simpa [pos] using hp.symm
+      inputAt_unaryCursorFramePos pre post (2 * a) (i + 1) (Nat.succ_le_succ hi)
+  have hpos : pos 0 = p := by apply Fin.ext; simpa [pos, unaryCursorFramePos] using hp.symm
   have hraw (i : Fin 1) : ws i = List.replicate cap true := Subsingleton.elim i 0 ▸ hws
   have hfirst : unaryCursorRead.toTM.step (rcfg input (pos 0) cap (some .enter) 0 out) =
       rcfg input (pos 1) cap (some .tag) 0 out := by
     rw [step_of_state rfl]
-    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hfor 0 (by omega)]
+    tm_step [unaryCursorRead, toTM_ofTr, rcfg, pos, hfor 0 (by omega)]
   have htag : unaryCursorRead.toTM.step (rcfg input (pos 1) cap (some .tag) 0 out) =
       rcfg input (pos 1) cap (some .count) 0 (out ++ [true]) := by
     rw [step_of_state rfl, inputSymbol_eq_inputSymbolAt]
@@ -170,7 +163,7 @@ theorem transformsTapesAt_unaryCursorRead (pre post : List Bool) (a cap : ℕ) :
       · have hc : n = cap := by dsimp [n] at *; omega
         simp [hc]
     rw [step_of_state rfl, inputSymbol_eq_inputSymbolAt]
-    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hex, hback (2 * n) (by omega)]
+    tm_step [unaryCursorRead, toTM_ofTr, rcfg, hex, pos, hback (2 * n) (by omega)]
   have hreturn := run_back input pos cap n out' hnc (fun i hi => hback i (by omega))
   refine ⟨p, ws, encSilentOption encUnary (some n), ?_, ⟨rfl, rfl, rfl⟩, ?_⟩
   · have hstart : wordsCfgAt input p (some unaryCursorRead.toTM.q₀) ws out =
