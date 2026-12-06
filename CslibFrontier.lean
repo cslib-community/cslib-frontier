@@ -6055,6 +6055,7 @@ public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Bounds
 public import CslibFrontier.MachineLearning.Replicable.MoserTardos
 public import CslibFrontier.Foundations.RingTheory.CyclicIntRing.Coefficients
 public import CslibFrontier.Crypto.Computational.InaccessibleEntropy.TargetCollision
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.Landen
 public import CslibFrontier.Computability.Complexity.Problems.LongPath
 public import CslibFrontier.DataStructure.BTree.WordRAM.Lookup
 public import CslibFrontier.Computability.Complexity.Classes.Space.GeneralizedGeography.Reduction
@@ -7083,6 +7084,7 @@ public import CslibFrontier.Probability.StochasticDomination.SequentialUpper
 public import CslibFrontier.Algorithms.Lean.CDCL.Heap
 public import CslibFrontier.Computability.Complexity.Problems.Permanent.Valiant
 public import CslibFrontier.Algorithms.WordRAM.NatSqrt
+public import CslibFrontier.Foundations.Analysis.SpecialFunctions.RationalExpLog
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KEM
 public import CslibFrontier.Foundations.Data.Code.ProximityGap.Curve.AffineLift
 public import CslibFrontier.Computability.QueryComplexity.AndOrTree.Randomized
@@ -11945,6 +11947,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.DomainInterpretation
 public import CslibFrontier.Computability.Circuit.Boolean.ModMajority
 public import CslibFrontier.Computability.Complexity.Problems.XORSAT
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.DrawingPositionLookup
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.LandenCertificate
 public import CslibFrontier.Probability.PMF.Option
 public import CslibFrontier.Computability.DecisionTree.Evasive
 public import CslibFrontier.Computability.PolyTime.CSP.Boolean
