@@ -9,7 +9,6 @@ module
 
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PPT
@@ -21,9 +20,9 @@ set_option linter.privateModule false
 
 Exercises `Cslib.Crypto.GoldreichLevin` conditional hybrid and seeded Goldreich–Levin transfer
 steps (including a candidate-list `ListBackedInverter` admission boundary separating non-constant
-image-oblivious predictors from exact identity attacks), concrete-to-asymptotic recovery bridges,
-closed-form list-decoding oracle budgets and pointwise simultaneous failure bounds, and test-local
-identity attacks and essential boundary witnesses.
+image-oblivious predictors from exact identity attacks), closed-form list-decoding oracle budgets
+and pointwise simultaneous failure bounds, and test-local identity attacks and essential boundary
+witnesses.
 -/
 
 namespace Cslib.Tests.ConcreteGoldreichLevin
@@ -662,20 +661,6 @@ private theorem test_seeded_reductions_listBacked_boundary :
     have hreal := NNReal.coe_le_coe.mpr hle
     norm_num [precision] at hreal
 
-/-- Parameterized concrete-to-asymptotic recovery check combining `oneWay_of_succWithin` and
-`padded_hardCore_of_succWithin`. -/
-private theorem test_asymptotic_recovery {Resource : Type*} {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    {Within : ℕ → Resource → Inverter → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (hinv : Game.SuccWithin (fun I n => ProbComp.eval (inversionGame f I n)) Within ε)
-    (hsched : ∀ I : Inverter, IsPPT encBits I →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) I)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
-    OneWay f ∧ HardCore (paddedFunction f) paddedPredicate :=
-  ⟨oneWay_of_succWithin hf PolyResource hinv hsched hneg,
-    padded_hardCore_of_succWithin hf PolyResource hinv hsched hneg⟩
-
 /-! ### 4. Closed-form oracle budgets and pointwise simultaneous failure bounds -/
 
 /-- Closed-form polynomial query budgets and length invariants evaluated at `(n, p) = (4, 2)`:
@@ -692,16 +677,20 @@ private theorem test_oracle_budgets_concrete :
   · simpa using oracleListDecodePruned_isQueryBounded ⟨4, 2⟩
   · exact oracleListDecodePruned_queriesSatisfy ⟨4, 2⟩
 
-/-- Pointwise `1 / 4` and `1 / 2` simultaneous failure bounds instantiated on a concrete Boolean
-oracle family at `(n, precision) = (4, 2)`. -/
+/-- Pointwise `1 / 4` and `1 / 2` simultaneous failure bounds instantiated both on a constant
+schedule at `(4, 2)` and on `id` at `n = 4` (where `id 0 = 0`, exercising pointwise
+`0 < precision n` without global positivity). -/
 private theorem test_listDecodeFailure_bounds :
     Game.succProbability (listDecodeFailureGame (fun _ => 2) (fun _ _ => false) 4) ≤ 1 / 4 ∧
       Game.succProbability
-        (listDecodePrunedFailureGame (fun _ => 2) (fun _ _ => false) 4) ≤ 1 / 2 :=
-  ⟨succProbability_listDecodeFailureGame_le_quarter (fun _ => 2) (fun _ => by decide)
-      (fun _ _ => false) 4,
-    succProbability_listDecodePrunedFailureGame_le_half (fun _ => 2) (fun _ => by decide)
-      (fun _ _ => false) 4⟩
+        (listDecodePrunedFailureGame (fun _ => 2) (fun _ _ => false) 4) ≤ 1 / 2 ∧
+      Game.succProbability (listDecodeFailureGame id (fun _ _ => false) 4) ≤ 1 / 4 ∧
+      Game.succProbability (listDecodePrunedFailureGame id (fun _ _ => false) 4) ≤ 1 / 2 :=
+  ⟨succProbability_listDecodeFailureGame_le_quarter (fun _ => 2) (fun _ _ => false) 4 (by decide),
+    succProbability_listDecodePrunedFailureGame_le_half (fun _ => 2) (fun _ _ => false) 4
+      (by decide),
+    succProbability_listDecodeFailureGame_le_quarter id (fun _ _ => false) 4 (by decide),
+    succProbability_listDecodePrunedFailureGame_le_half id (fun _ _ => false) 4 (by decide)⟩
 
 /-! ### 5. Certified concrete attacks and essential boundary witnesses -/
 

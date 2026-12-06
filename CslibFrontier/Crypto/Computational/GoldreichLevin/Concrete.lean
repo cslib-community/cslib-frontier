@@ -17,8 +17,8 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 # Conditional Goldreich–Levin reduction steps and oracle list-decoding bounds
 
 Resource-parametric conditional `Game.IndistinguishableWithin` and `Game.SuccWithin` transfer
-steps, concrete-to-asymptotic recovery bridges, and closed-form oracle list-decoding query and
-simultaneous failure bounds for Goldreich–Levin.
+steps and closed-form oracle list-decoding query and simultaneous failure bounds for
+Goldreich–Levin.
 
 The concrete transfer theorems here are **conditional reduction steps**, not end-to-end concrete
 security endpoints: the hybrid lemmas assume the caller's resource class admits both constructed
@@ -38,10 +38,7 @@ concrete machine runtime and overhead budgets for those reductions remains open 
 * `indistinguishableWithin_hardCoreIdeal_of_predictor_within`,
   `indistinguishableWithin_uniform_of_predictor_within`: conditional resource-parametric hybrid
   steps from concrete prediction security to `hardCoreIdeal` / `BitString.uniformList`.
-* `hardCore_of_predictionWithin`, `pseudorandomGenerator_of_indistinguishableWithin`,
-  `oneWay_of_succWithin`, `padded_hardCore_of_succWithin`: concrete-to-asymptotic recovery bridges.
-* `parityPrediction_advantage_le_of_seeded`,
-  `parityPrediction_indistinguishableWithin_of_wordInverter_within`,
+* `parityPrediction_indistinguishableWithin_of_wordInverter_within`,
   `paddedPrediction_indistinguishableWithin_of_wordInverter_within`,
   `generator_indistinguishableWithin_of_wordInverter_within`: conditional resource-parametric
   seeded Goldreich–Levin transfer steps from inversion security.
@@ -145,49 +142,10 @@ theorem indistinguishableWithin_uniform_of_predictor_within
   have h := indistinguishableWithin_hardCoreIdeal_of_predictor_within hpred mapRes hmap
   simpa only [hardCoreIdeal_eq_uniformList huniform] using h
 
-/-- **Concrete-to-asymptotic `HardCore` bridge:** concrete `(Within, ε)` unpredictability whose
-error is negligible along `PolyResource` schedules admitting all `IsPPT encBool` predictors
-recovers `HardCore f predicate`. -/
-theorem hardCore_of_predictionWithin {Resource : Type*}
-    {f : List Bool → List Bool} {predicate : List Bool → Bool}
-    (hp : ComputableInPolyTime predicate encBits encBool)
-    {Within : ℕ → Resource → Distinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (hpred : Game.IndistinguishableWithin
-      (fun P n => ProbComp.eval (predictionGame f predicate P n))
-      (fun _ _ => PMF.uniformOfFintype Bool) Within ε)
-    (hsched : ∀ P : Distinguisher, IsPPT encBool P →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) P)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
-    HardCore f predicate :=
-  ⟨hp, hpred.indistinguishable PolyResource hsched hneg⟩
-
-/-- **Concrete-to-asymptotic PRG bridge:** concrete `(Within, ε)` distinguishability of
-`fun seed => f seed ++ [predicate seed]` from `BitString.uniformList (n + 1)` recovers a
-`PseudorandomGenerator` with one-bit stretch. -/
-theorem pseudorandomGenerator_of_indistinguishableWithin {Resource : Type*}
-    {f : List Bool → List Bool} {predicate : List Bool → Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    (hp : ComputableInPolyTime predicate encBits encBool)
-    (hlen : ∀ word, (f word).length = word.length)
-    {Within : ℕ → Resource → Distinguisher → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (hind : Game.IndistinguishableWithin
-      (fun D n => ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed]) D n))
-      (fun D n => distinguishingGame (BitString.uniformList (n + 1)) (D n)) Within ε)
-    (hsched : ∀ D : Distinguisher, IsPPT encBool D →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) D)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
-    PseudorandomGenerator (fun seed => f seed ++ [predicate seed]) (fun n => n + 1) := by
-  refine PseudorandomGenerator.of_indistinguishable (by fun_prop) (by simp [hlen])
-    Nat.lt_succ_self fun D hD => ?_
-  have hasym := (hind.indistinguishable PolyResource hsched hneg) D hD
-  simpa only [eval_prgRealGame] using hasym
-
 /-! ### 2. Conditional seeded Goldreich–Levin reduction steps -/
 
 /-- Exact nonnegative `Game.advantage` formulation of `word_prediction_advantage_le`. -/
-theorem parityPrediction_advantage_le_of_seeded (f : List Bool → List Bool)
+private theorem parityPrediction_advantage_le_of_seeded (f : List Bool → List Bool)
     (adversary : Distinguisher) (evaluate : (ℕ × List Bool) → List Bool → Bool) (c d : ℕ)
     (hrealize : ∀ n input, ProbComp.eval (adversary n input) =
       (uniformList (c * ((encProd encUnary encBits (n, input)).length + 1) ^ d)).map
@@ -336,33 +294,6 @@ theorem generator_indistinguishableWithin_of_wordInverter_within
   intro n r D hD
   exact ⟨⟨D, hD, Or.inl rfl⟩, ⟨D, hD, Or.inr rfl⟩⟩
 
-/-- **Concrete-to-asymptotic OWF recovery:** concrete `(Within, ε)` inversion security with
-negligible error along polynomial `PolyResource` schedules admitting all `IsPPT encBits` inverters
-recovers `OneWay f` (and thus `HardCore (paddedFunction f) paddedPredicate`). -/
-theorem oneWay_of_succWithin {Resource : Type*} {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    {Within : ℕ → Resource → Inverter → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (hinv : Game.SuccWithin (fun I n => ProbComp.eval (inversionGame f I n)) Within ε)
-    (hsched : ∀ I : Inverter, IsPPT encBits I →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) I)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
-    OneWay f :=
-  ⟨hf, hinv.indistinguishable_pure_false PolyResource hsched hneg⟩
-
-/-- Recover `HardCore (paddedFunction f) paddedPredicate` directly from concrete `(Within, ε)`
-inversion security of `f`. -/
-theorem padded_hardCore_of_succWithin {Resource : Type*} {f : List Bool → List Bool}
-    (hf : ComputableInPolyTime f encBits encBits)
-    {Within : ℕ → Resource → Inverter → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (hinv : Game.SuccWithin (fun I n => ProbComp.eval (inversionGame f I n)) Within ε)
-    (hsched : ∀ I : Inverter, IsPPT encBits I →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) I)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
-    HardCore (paddedFunction f) paddedPredicate :=
-  padded_hardCore (oneWay_of_succWithin hf PolyResource hinv hsched hneg)
-
 /-! ### 3. Closed-form oracle list-decoding budgets and simultaneous failure bounds -/
 
 private theorem length_listSingles (dimension : ℕ) :
@@ -455,18 +386,9 @@ private theorem queriesSatisfy_queryBatch_length_le (queries : List (List Bool))
     exact (OracleComp.queriesSatisfy_map_iff _ _).mpr <|
       (OracleComp.queriesSatisfy_map_iff _ _).mpr <|
         ProbOracleComp.QueriesSatisfy.query (hget replies.length)
-  have hstep : ∀ (t : ℕ) (replies : List Bool),
-      ProbOracleComp.QueriesSatisfy (fun req => req.2.length ≤ dimension)
-        (OracleComp.iterate t (queryBatchStep queries) replies) := by
-    intro t
-    induction t with
-    | zero => intro replies; exact OracleComp.QueriesSatisfy.pure replies
-    | succ t ih =>
-      intro replies
-      rw [OracleComp.iterate_succ]
-      exact OracleComp.QueriesSatisfy.bind (ih replies) h1
   unfold queryBatch
-  exact hstep queries.length []
+  simpa only [OracleComp.QueriesSatisfy, Nat.mul_zero] using
+    OracleComp.IsCostBounded.iterate h1 queries.length []
 
 /-- Closed-form polynomial query-count budget for the unpruned oracle list decoder
 `oracleListDecode`. This bounds external oracle calls structurally without claiming a machine-time
@@ -582,10 +504,10 @@ private theorem oracleListDecode_bitStringOracle_failure_le_quarter
 
 /-- Pointwise `1 / 4` failure bound for `listDecodeFailureGame` against any Boolean oracle `B`. -/
 theorem succProbability_listDecodeFailureGame_le_quarter (precision : ℕ → ℕ)
-    (hprec : ∀ n, 0 < precision n) (B : ∀ n, BitString n → Bool) (n : ℕ) :
+    (B : ∀ n, BitString n → Bool) (n : ℕ) (hprec : 0 < precision n) :
     Game.succProbability (listDecodeFailureGame precision B n) ≤ 1 / 4 := by
   classical
-  have hq := oracleListDecode_bitStringOracle_failure_le_quarter ⟨n, precision n⟩ (hprec n) (B n)
+  have hq := oracleListDecode_bitStringOracle_failure_le_quarter ⟨n, precision n⟩ hprec (B n)
   rw [PMF.toOuterMeasure_map_apply] at hq
   simp only [Set.preimage_ofPred_eq] at hq
   refine (succProbability_map_decide_not_le _ _ _ (by norm_num) hq).trans_eq ?_
@@ -594,7 +516,7 @@ theorem succProbability_listDecodeFailureGame_le_quarter (precision : ℕ → �
 /-- Pointwise `1 / 2` failure bound for `listDecodePrunedFailureGame` against any Boolean oracle
 `B`. -/
 theorem succProbability_listDecodePrunedFailureGame_le_half (precision : ℕ → ℕ)
-    (hprec : ∀ n, 0 < precision n) (B : ∀ n, BitString n → Bool) (n : ℕ) :
+    (B : ∀ n, BitString n → Bool) (n : ℕ) (hprec : 0 < precision n) :
     Game.succProbability (listDecodePrunedFailureGame precision B n) ≤ 1 / 2 := by
   classical
   let p := (ProbOracleComp.runWith (bitStringOracle (B n))
@@ -605,16 +527,10 @@ theorem succProbability_listDecodePrunedFailureGame_le_half (precision : ℕ →
       1 / 2 + 1 / (2 * (precision n : ℝ)) ≤ agreement (B n) x) ∧
     L.Nodup ∧ L.length ≤ (precision n) ^ 2}
   have hgood := oracleListDecodePruned_bitStringOracle_simultaneous_success_ge_half
-    ⟨n, precision n⟩ (hprec n) (B n)
+    ⟨n, precision n⟩ hprec (B n)
   have hcompl : p.toOuterMeasure Goodᶜ ≤ (1 / 2 : ℝ≥0∞) := by
-    have hsum : p.toOuterMeasure Good + p.toOuterMeasure Goodᶜ = 1 :=
-      Probability.PMF.toOuterMeasure_add_compl_ennreal p Good
-    have hle : (1 / 2 : ℝ≥0∞) + p.toOuterMeasure Goodᶜ ≤ (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) := by
-      calc (1 / 2 : ℝ≥0∞) + p.toOuterMeasure Goodᶜ
-          ≤ p.toOuterMeasure Good + p.toOuterMeasure Goodᶜ := add_le_add hgood le_rfl
-        _ = 1 := hsum
-        _ = (1 / 2 : ℝ≥0∞) + (1 / 2 : ℝ≥0∞) := (ENNReal.add_halves 1).symm
-    exact (ENNReal.add_le_add_iff_left (by simp)).mp hle
+    simpa only [one_div, ENNReal.one_sub_inv_two] using
+      Probability.PMF.toOuterMeasure_compl_le_one_sub p Good hgood
   rw [PMF.toOuterMeasure_map_apply] at hcompl
   simp only [Good, Set.compl_ofPred, Set.preimage_ofPred_eq] at hcompl
   refine (succProbability_map_decide_not_le _ _ _ (by norm_num) hcompl).trans_eq ?_
