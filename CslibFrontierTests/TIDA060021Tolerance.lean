@@ -139,9 +139,11 @@ def opTol : List (List Char × ℚ × ℚ) :=
 /-- The gain at DC of a rational model with an accepted DC check and DC gain `g ≥ 0` is `g`. -/
 theorem norm_hzGain_zero {n : ℕ} {G : RatLTI n 1 1} {g : ℚ} (hc : G.dcCheck = true)
     (hg : G.dcGain = [[g]]) (h0 : 0 ≤ g) : ‖hzGain G.toSystem 0 0‖ = (g : ℝ) := by
-  simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
-  rw [G.transferFunction_zero_eq_of_dcGain_eq hc hg, Complex.norm_ratCast,
-    abs_of_nonneg (by exact_mod_cast h0)]
+  have h : hzGain G.toSystem 0 0 = (g : ℂ) := by
+    simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
+    rw [G.transferFunction_zero_eq hc, hg]
+    norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [h, Complex.norm_ratCast, abs_of_nonneg (by exact_mod_cast h0)]
 
 /-! ### The slow corner of the BOM box, 50 Ω generator -/
 

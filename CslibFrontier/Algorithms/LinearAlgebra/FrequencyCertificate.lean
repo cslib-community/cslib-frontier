@@ -103,9 +103,7 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 `RatLTI.dcGain` is `D + c₀⁻¹ C Y₀ B`, which is `D - C A⁻¹ B` since `-A Y₀ = c₀ I`.
 `RatLTI.dcCheck` checks the resolvent and `c₀ ≠ 0`; acceptance proves that `A` is invertible, that
 `D - C A⁻¹ B` is `dcGain` exactly (`RatLTI.dcGain_eq`) and that `H 0` is its image in `ℂ`
-(`RatLTI.transferFunction_zero_eq`). For a single-input single-output model whose DC gain is the
-singleton `[[v]]`, this gives `H 0 = v`, sign included
-(`RatLTI.transferFunction_zero_eq_of_dcGain_eq`).
+(`RatLTI.transferFunction_zero_eq`).
 
 ## Main definitions
 
@@ -131,8 +129,7 @@ singleton `[[v]]`, this gives `H 0 = v`, sign included
 * `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands of a list cover the frequency axis.
 * `RatLTI.sq_norm_le_of_gainLe`, `RatLTI.norm_le_of_gainLe`, `RatLTI.le_sq_norm_of_gainGe`,
   `RatLTI.le_norm_of_gainGe`: gain bounds on a band.
-* `RatLTI.isUnit_of_gainGe`, `RatLTI.isUnit_of_gainLe`: no pole on the band of an accepted gain
-  check.
+* `RatLTI.isUnit_of_gainGe`: no pole on the band of an accepted lower gain check.
 * `RatLTI.norm_le_db_of_gainLe`, `RatLTI.rpow_le_norm_of_gainGe`, `RatLTI.db_le_of_gainGe`:
   decibel forms.
 * `Cslib.LinearAlgebra.dbLe_eq_true_iff`, `Cslib.LinearAlgebra.dbGe_eq_true_iff`: the decibel
@@ -142,8 +139,7 @@ singleton `[[v]]`, this gives `H 0 = v`, sign included
   `RatLTI.dbGeVerdict_holds`: each verdict is correct; `RatLTI.gainLeVerdict_violated`: an
   upper gain violation names an accepted point; `RatLTI.dbGeVerdict_violated`: a lower
   decibel violation has a positive gain below `10 ^ (L / 20)`.
-* `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`,
-  `RatLTI.transferFunction_zero_eq_of_dcGain_eq`: the DC gain.
+* `RatLTI.dcGain_eq`, `RatLTI.transferFunction_zero_eq`: the DC gain.
 -/
 
 public section
@@ -750,16 +746,6 @@ theorem isUnit_of_gainGe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
   obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, -⟩ := h
   exact (G.gainDen_pos_of_rootFreeOn hc hlo hQ hω).2
 
-/-- **The upper gain check excludes poles from the band**: `i ω I - A` is invertible at every
-`ω` of the band. -/
-theorem isUnit_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γsq : ℚ}
-    (h : G.gainLe i j B γsq = true) {ω : ℝ} (hω : B.Mem ω) :
-    IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
-      G.toSystem.A.map (algebraMap ℝ ℂ)) := by
-  simp only [gainLe, Bool.and_eq_true, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨hc, hlo⟩, hQ⟩, -⟩ := h
-  exact (G.gainDen_pos_of_rootFreeOn hc hlo hQ hω).2
-
 /-- **Upper gain bound** `‖H (ω * I) i j‖ ≤ γ` on the band, from `gainLe` with `γ²`. -/
 theorem norm_le_of_gainLe {i : Fin p} {j : Fin m} {B : FreqBand} {γ : ℚ} (hγ : 0 ≤ γ)
     (h : G.gainLe i j B (γ ^ 2) = true) {ω : ℝ} (hω : B.Mem ω) :
@@ -981,14 +967,6 @@ theorem transferFunction_zero_eq (h : G.dcCheck = true) :
     cplx_toSystem_D, zero_smul, zero_sub, hinv, Matrix.mul_neg, Matrix.neg_mul, add_comm,
     ← sub_eq_add_neg, cplx, cplx, cplx, map_dcGain]
   ext; simp [ratMat]
-
-/-- **The DC gain of a single-input single-output model**: if the accepted DC check returns the
-singleton `[[v]]`, then `H 0 = v`, sign included. -/
-theorem transferFunction_zero_eq_of_dcGain_eq (G : RatLTI n 1 1) {v : ℚ}
-    (hc : G.dcCheck = true) (hv : G.dcGain = [[v]]) :
-    G.toSystem.transferFunction 0 0 0 = v := by
-  rw [G.transferFunction_zero_eq hc, hv]
-  norm_num [ofLists_apply, ofList_apply]
 
 end RatLTI
 
