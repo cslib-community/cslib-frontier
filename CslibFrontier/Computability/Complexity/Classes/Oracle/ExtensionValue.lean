@@ -76,9 +76,9 @@ open BitString Turing.MultiTapeTM
 /-- The decoder of the fields of queries. -/
 def ExtensionQueryData.decoder : Decoder encExtensionQueryData :=
   (Decoder.pair .nat (.pair (.list .nat) (.pair (.list (.list .nat)) (.pair .nat .nat)))).map
-    (fun t => ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2⟩)
+    (fun ⟨p, fl, z, i, j⟩ => ⟨p, fl, z, i, j⟩)
     (fun d => (d.characteristic, d.modulus, d.point, d.coefficient, d.bit))
-    (fun _ => rfl) fun _ => rfl
+    (fun _ => rfl) fun ⟨_, _, _, _, _⟩ => rfl
 
 /-- The degree of the field read from the request `w`: the number of coefficients of its
 modulus. -/
