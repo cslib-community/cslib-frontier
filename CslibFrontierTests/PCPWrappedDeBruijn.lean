@@ -28,3 +28,10 @@ set_option linter.hashCommand false in
     [true, true, true, false, false, false] &&
   wrappedDeBruijnShiftWord [true, true] 2 [true, true, true, true] ==
   [false, true, false, false, false, true]
+
+-- The high layer and last payload bits differ on both the interior and wrap transitions.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnCorrectionBits 2 3 2 [false, true, true, false] true ==
+    [false, true, true, false] &&
+  wrappedDeBruijnCorrectionBits 2 3 3 [true, true, false, false] true ==
+    [true, true, true, false]
