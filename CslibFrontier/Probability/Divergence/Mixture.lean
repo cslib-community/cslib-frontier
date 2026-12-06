@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.InformationTheory.KullbackLeibler.Basic
+public import Mathlib.MeasureTheory.MeasurableSpace.CountablyGenerated
 public import Mathlib.Probability.Kernel.Composition.MeasureComp
 import Mathlib.InformationTheory.KullbackLeibler.DataProcessing
 import Mathlib.Probability.Kernel.Composition.AbsolutelyContinuous
@@ -17,12 +18,14 @@ import Mathlib.Probability.Kernel.Composition.RadonNikodym
 /-!
 # The Kullback–Leibler divergence of mixtures with a common mixing law
 
-Let `π` be a finite measure on a countable index type and `κ`, `η` Markov kernels. The
-divergence between the joint laws `π ⊗ₘ κ` and `π ⊗ₘ η` is the average of the conditional
-divergences, `∫⁻ a, klDiv (κ a) (η a) ∂π`
+Let `π` be a finite measure on an index space `α` and `κ`, `η` finite kernels from `α` to `β`,
+where `α` is countable or `β` is countably generated
+(`MeasurableSpace.CountableOrCountablyGenerated α β`, which covers `β = ℝ` and `β = Fin d → ℝ`
+for any `α`). The divergence between the joint laws `π ⊗ₘ κ` and `π ⊗ₘ η` is the average of the
+conditional divergences, `∫⁻ a, klDiv (κ a) (η a) ∂π`
 (`Cslib.Probability.klDiv_compProd_right_eq_lintegral`). This is the integral form of the
 conditional divergence that Mathlib's chain rule `InformationTheory.klDiv_compProd_eq_add`
-leaves as a TODO, in the case of a countable index, where measurability is automatic.
+leaves as a TODO.
 
 Forgetting the index is a measurable map, so by the data processing inequality
 `InformationTheory.klDiv_map_le` the mixtures `κ ∘ₘ π` and `η ∘ₘ π` are at most as far apart:
@@ -34,7 +37,8 @@ pair of its arguments, for mixtures with the same weights.
 
 * `Cslib.Probability.klDiv_compProd_right_eq_lintegral`: the divergence of joint laws with the
   same first marginal is the average conditional divergence.
-* `Cslib.Probability.klDiv_comp_le_lintegral`: joint convexity over a countable index.
+* `Cslib.Probability.klDiv_comp_le_lintegral`: joint convexity for mixtures with a common
+  mixing law.
 -/
 
 public section
@@ -45,12 +49,12 @@ open MeasureTheory ProbabilityTheory InformationTheory
 open scoped ENNReal
 
 variable {α β : Type*} {mα : MeasurableSpace α} {mβ : MeasurableSpace β}
-  [Countable α] [MeasurableSingletonClass α]
+  [MeasurableSpace.CountableOrCountablyGenerated α β]
 
-/-- **Conditional Kullback–Leibler divergence** over a countable index: the divergence between
-`π ⊗ₘ κ` and `π ⊗ₘ η` is `∫⁻ a, klDiv (κ a) (η a) ∂π`. -/
+/-- **Conditional Kullback–Leibler divergence**: for finite kernels `κ`, `η`, the divergence
+between `π ⊗ₘ κ` and `π ⊗ₘ η` is `∫⁻ a, klDiv (κ a) (η a) ∂π`. -/
 theorem klDiv_compProd_right_eq_lintegral (π : Measure α) [IsFiniteMeasure π]
-    (κ η : Kernel α β) [IsMarkovKernel κ] [IsMarkovKernel η] :
+    (κ η : Kernel α β) [IsFiniteKernel κ] [IsFiniteKernel η] :
     klDiv (π ⊗ₘ κ) (π ⊗ₘ η) = ∫⁻ a, klDiv (κ a) (η a) ∂π := by
   by_cases h_ac : ∀ᵐ a ∂π, κ a ≪ η a
   · have hac : π ⊗ₘ κ ≪ π ⊗ₘ η := Measure.absolutelyContinuous_compProd_right_iff.mpr h_ac
@@ -72,8 +76,10 @@ theorem klDiv_compProd_right_eq_lintegral (π : Measure α) [IsFiniteMeasure π]
   · rw [klDiv_of_not_ac (by rwa [Measure.absolutelyContinuous_compProd_right_iff]), eq_comm,
       ← top_le_iff]
     rw [ae_iff] at h_ac
+    have hmeas : MeasurableSet {a | ¬κ a ≪ η a} :=
+      (Kernel.measurableSet_absolutelyContinuous κ η).compl
     calc (⊤ : ℝ≥0∞) = ∫⁻ a, {a | ¬κ a ≪ η a}.indicator (fun _ => ⊤) a ∂π := by
-          rw [lintegral_indicator_const (Set.to_countable _).measurableSet, ENNReal.top_mul h_ac]
+          rw [lintegral_indicator_const hmeas, ENNReal.top_mul h_ac]
       _ ≤ ∫⁻ a, klDiv (κ a) (η a) ∂π := by
           refine lintegral_mono fun a => ?_
           by_cases ha : ¬κ a ≪ η a
@@ -81,10 +87,10 @@ theorem klDiv_compProd_right_eq_lintegral (π : Measure α) [IsFiniteMeasure π]
           · rw [Set.indicator_of_notMem (s := {a | ¬κ a ≪ η a}) ha]
             exact bot_le
 
-/-- **Joint convexity of the Kullback–Leibler divergence** for mixtures with a common mixing law
-over a countable index: `klDiv (κ ∘ₘ π) (η ∘ₘ π) ≤ ∫⁻ a, klDiv (κ a) (η a) ∂π`. -/
+/-- **Joint convexity of the Kullback–Leibler divergence** for mixtures of finite kernels with a
+common mixing law: `klDiv (κ ∘ₘ π) (η ∘ₘ π) ≤ ∫⁻ a, klDiv (κ a) (η a) ∂π`. -/
 theorem klDiv_comp_le_lintegral (π : Measure α) [IsFiniteMeasure π] (κ η : Kernel α β)
-    [IsMarkovKernel κ] [IsMarkovKernel η] :
+    [IsFiniteKernel κ] [IsFiniteKernel η] :
     klDiv (κ ∘ₘ π) (η ∘ₘ π) ≤ ∫⁻ a, klDiv (κ a) (η a) ∂π := by
   rw [← Measure.snd_compProd, ← Measure.snd_compProd, ← klDiv_compProd_right_eq_lintegral]
   exact klDiv_map_le _ _ measurable_snd
