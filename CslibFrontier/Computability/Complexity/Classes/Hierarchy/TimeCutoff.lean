@@ -19,7 +19,7 @@ import CslibFrontier.Foundations.Data.Nat.AffineBound
 import CslibFrontier.Tactic.EncLen
 
 /-!
-# The cutoff diagonal in time `O(T + polylog(ℓ) · J log J)`
+# The cutoff diagonal in time `O(T + poly(ℓ) · J log J)`
 
 With the universal machine running a fixed machine for `t` steps within time `O(t log t)`
 (`Turing.MultiTapeTM.Universal.computableInO_universal_nlogn`), the diagonal below a cutoff
@@ -120,7 +120,7 @@ private theorem cutoffBounds_aux (E dd e ce : ℕ) (hE : 1 ≤ E) : ∃ K, ∀ {
 end Diagonal
 
 open Diagonal in
-/-- **The diagonal below a cutoff in time `O(n + T + polylog(ℓ) · J log J)`.** There is an absolute
+/-- **The diagonal below a cutoff in time `O(n + T + poly(ℓ) · J log J)`.** There is an absolute
 constant `k` such that, for every cutoff `ℓ` and clock `J` computed in binary within time and space
 `O(T n)` from words of length `n`, the diagonal below the cutoff is computable within time and
 space `O(n + T n + (ℓ n + 1) ^ k * (J n + 1) * (log (J n + 1) + 1))` on inputs of length `n`. It

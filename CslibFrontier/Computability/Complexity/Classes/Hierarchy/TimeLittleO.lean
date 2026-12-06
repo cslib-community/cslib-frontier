@@ -10,10 +10,11 @@ module
 public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Computability.Complexity.Classes.Time
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
-import CslibFrontier.Computability.Complexity.Classes.Constructible.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.NatPolynomial
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Foundations.Data.Nat.AffineBound
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Nat.Size
@@ -170,37 +171,18 @@ private theorem eventually_two_pow_cutoff_le {f g : ℕ → ℕ} (hn : ∀ n, n 
         omega
     _ ≤ 2 * g n := Nat.mul_le_mul_left _ h2
 
-/-- An exponential eventually beats a polynomial. -/
-private theorem eventually_add_mul_pow_le_two_pow (m : ℕ) :
-    ∀ᶠ u : ℕ in atTop, 2 + 4 * (u + 3) ^ m ≤ 2 ^ u := by
-  have h := (isLittleO_pow_const_const_pow_of_one_lt (R := ℝ) m (r := 2) (by norm_num)).def
-    (show (0 : ℝ) < 1 / (6 * 2 ^ m) by positivity)
-  filter_upwards [h, eventually_ge_atTop 3] with u hu h3
-  rw [Real.norm_of_nonneg (by positivity), Real.norm_of_nonneg (by positivity)] at hu
-  have h1 : ((u : ℝ) + 3) ^ m ≤ (2 * u) ^ m :=
-    pow_le_pow_left₀ (by positivity) (by cast_linarith [h3]) m
-  have h2 : (1 : ℝ) ≤ 2 ^ m * (u : ℝ) ^ m :=
-    one_le_mul_of_one_le_of_one_le (one_le_pow₀ (by norm_num)) (one_le_pow₀ (by cast_linarith [h3]))
-  have h3' : (6 * 2 ^ m : ℝ) * (u : ℝ) ^ m ≤ 2 ^ u := by
-    have := mul_le_mul_of_nonneg_left hu (by positivity : (0 : ℝ) ≤ 6 * 2 ^ m)
-    rwa [← mul_assoc, mul_one_div_cancel (by positivity), one_mul] at this
-  have key : (2 : ℝ) + 4 * ((u : ℝ) + 3) ^ m ≤ 2 ^ u := by
-    calc (2 : ℝ) + 4 * ((u : ℝ) + 3) ^ m ≤ 2 + 4 * (2 * u) ^ m := by gcongr
-      _ = 2 + 4 * (2 ^ m * (u : ℝ) ^ m) := by rw [mul_pow]
-      _ ≤ 6 * 2 ^ m * (u : ℝ) ^ m := by nlinarith
-      _ ≤ 2 ^ u := h3'
-  exact_mod_cast key
-
 /-- The cost of the diagonal below the cutoff is eventually below `g n`, for any exponent `k`. -/
 private theorem eventually_cost_le {f g : ℕ → ℕ} (hn : ∀ n, n ≤ f n)
     (h : ∀ M : ℕ, ∀ᶠ n in atTop, M * (f n * (Nat.size (f n) + 1)) ≤ g n) (k : ℕ) :
     ∀ᶠ n in atTop, n + (cutoff f g n + 1) ^ k *
       ((clock f g n + 1) * (Nat.log 2 (clock f g n + 1) + 1)) ≤ g n := by
-  obtain ⟨U, hU⟩ := eventually_atTop.mp (eventually_add_mul_pow_le_two_pow (k + 2))
+  obtain ⟨U, hU⟩ := eventually_atTop.mp
+    ((PolynomiallyBounded.eventually_lt_two_pow
+      (f := fun u => 2 + 4 * (u + 3) ^ (k + 2)) (by fun_prop)).mono fun _ => le_of_lt)
   filter_upwards [eventually_le_cutoff hn h U, eventually_two_pow_cutoff_le hn h,
     eventually_ge_atTop 1] with n hu h2 hn1
   have ha1 : 1 ≤ f n := hn1.trans (hn n)
-  have hPoly := hU _ hu
+  have hPoly : 2 + 4 * (cutoff f g n + 3) ^ (k + 2) ≤ 2 ^ cutoff f g n := hU _ hu
   set a := f n with ha
   set u := cutoff f g n with hudef
   set S := Nat.size a + 1 with hS
@@ -252,7 +234,7 @@ open LittleO in
 [Arora and Barak, Theorem 3.1][AroraBarak09]. The hypothesis `n ≤ f n` is part of Arora and
 Barak's definition of time constructibility, which this library's `TimeConstructible` omits; the
 statement fails without it, for example for `f = g = 1`. The proof diagonalizes over descriptions
-of at most `cutoff f g n` bits, so that the polynomial overhead of the universal machine is below
+of fewer than `cutoff f g n` bits, so that the polynomial overhead of the universal machine is below
 the factor `g n / (f n * log (f n))` (`Cslib.Complexity.exists_DTIME_ssubset_DTIME_of_cutoff`). -/
 theorem DTIME_ssubset_DTIME_of_isLittleO {f g : ℕ → ℕ} (hf : TimeConstructible f)
     (hg : TimeConstructible g) (hn : ∀ n, n ≤ f n)

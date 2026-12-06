@@ -13,7 +13,6 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalBounds
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.LazyDiagonalVerifier
 import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeCutoff
-import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimePolylog
 import CslibFrontier.Computability.Complexity.Classes.Time.BoundedExists
 import CslibFrontier.Computability.Complexity.Classes.Time.Verifier
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
