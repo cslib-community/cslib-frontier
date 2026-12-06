@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.Frontend.Model
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 import CslibFrontier.Foundations.Data.Nat.Div
@@ -281,7 +282,7 @@ def Output (l : Layout) (U : ℕ) (rs : List (ℕ × ℕ)) (mem : ℕ → ℕ) :
 /-- Follow one `(length,pointer)` pair in native memory. This is output interpretation,
 not an instruction or an assumed computation by the frontend. -/
 def readArray (mem : ℕ → ℕ) (a : ℕ) : List ℕ :=
-  (List.range (mem a)).map fun i => mem (mem (a + 1) + i)
+  readMemSlice mem (mem (a + 1)) (mem a)
 
 /-- Follow all six-word descriptors in order and decode their represented sets. -/
 def readRoots (l : Layout) (mem : ℕ → ℕ) : List (Cslib.Algorithms.ThreeSum.ThreeSets (Finset ℤ)) :=
@@ -295,7 +296,7 @@ theorem Output.read_array {l : Layout} {U : ℕ} {rs : List (ℕ × ℕ)} {mem :
     readArray mem (l.descriptors + 2 * j) = Math.array U l.digits rs j := by
   obtain ⟨hl, hp, hm⟩ := h j hj
   refine List.ext_getElem (by simp [readArray, hl]) fun i _ hi' => ?_
-  simpa only [readArray, hp, List.getElem_map, List.getElem_range] using hm.get i hi'
+  simpa only [readArray, hp, getElem_readMemSlice] using hm.get i hi'
 
 /-- The descriptor table reads back as exactly the existing finite frontend list, in order. -/
 theorem Output.readback {n U : ℕ} {input : List ℤ} {rs : List (ℕ × ℕ)} {mem : ℕ → ℕ}
