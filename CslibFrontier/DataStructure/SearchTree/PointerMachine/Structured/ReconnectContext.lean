@@ -40,12 +40,12 @@ theorem reconnect_context (h : List (Record M (layout extra regs)))
     (newRep : Represents s.heap (contextParent cs) new) (newDistinct : AddressesDistinct new)
     (same : addresses new = addresses old)
     (frame : ∀ a, a ∉ addresses old → s.heap[a]? = h[a]?)
-    (oldNonempty : old ≠ .nil) (newNonempty : new ≠ .nil)
+    (_oldNonempty : old ≠ .nil) (newNonempty : new ≠ .nil)
     (cursor : s.ptr 0 = root new) (saved : s.ptr 6 = root old)
     (rootReg : s.ptr 1 = root (plug cs old)) :
     ∃ t, ExecWithin reconnect s t 8 ∧ ReconnectResult s cs new t :=
   reconnect_context_of_steps h s cs old new rep distinct newRep newDistinct same frame
-    oldNonempty newNonempty cursor saved rootReg
+    newNonempty cursor saved rootReg
     (fun node read parent =>
       let ⟨t, run, rest⟩ := reconnect_root s node read parent
       ⟨t, run.mono (by omega), rest⟩)

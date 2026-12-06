@@ -54,7 +54,7 @@ theorem reconnect_context_of_steps {P : State M (layout extra regs) → Prop}
     (newRep : Represents s.heap (contextParent cs) new) (newDistinct : AddressesDistinct new)
     (same : addresses new = addresses old)
     (frame : ∀ a, a ∉ addresses old → s.heap[a]? = h[a]?)
-    (oldNonempty : old ≠ .nil) (newNonempty : new ≠ .nil)
+    (newNonempty : new ≠ .nil)
     (cursor : s.ptr 0 = root new) (saved : s.ptr 6 = root old)
     (rootReg : s.ptr 1 = root (plug cs old))
     (onRoot : ∀ node, s.deref 0 = some node → node.ptr 2 = none →
@@ -94,12 +94,11 @@ theorem reconnect_context_of_steps {P : State M (layout extra regs) → Prop}
       let par : Record M (layout extra regs) :=
         record (if right then root sibling else root old)
           (if right then root old else root sibling) (contextParent cs) label
-      have parentRead : s.heap[label.address]? = some par := by
-        rw [frame _ no]
-        cases right <;> exact localRep.1
+      have parentRead : s.heap[label.address]? = some par :=
+        (frame _ no).trans ((represents_nodeAt_iff ..).mp localRep).1
       have oldRootNe : root sibling ≠ root old := by
         cases old with
-        | nil => exact (oldNonempty rfl).elim
+        | nil => exact (Finset.notMem_empty a.address (same.le (root_mem_addresses rfl))).elim
         | node o ol or =>
           exact fun eq =>
             Finset.disjoint_left.mp dis (root_mem_addresses rfl) (root_mem_addresses eq)
@@ -113,21 +112,17 @@ theorem reconnect_context_of_steps {P : State M (layout extra regs) → Prop}
       obtain ⟨parentRep, parentDistinct, exterior⟩ := replaceChild right h s.heap label old
         (.node a l r) sibling (contextParent cs) localRep localDistinct newRep newDistinct
         (by simpa only [same] using no) (by simpa only [same] using dis) frame
-      have complete : Represents t.heap none
-          (plug cs (nodeAt right label (.node a l r) sibling)) := by
-        rw [heap, selectedField, cursor]
-        exact rep.plug_of_frame distinct parentRep (by cases right <;> rfl) exterior
-      have wholeDistinct := distinct.plug parentDistinct (by simp only [nodeAt_addresses, same])
-      refine ⟨t, run, ⟨hplug _ ▸ complete, hplug _ ▸ wholeDistinct, ?_,
+      refine ⟨t, run, ⟨?_,
+        hplug _ ▸ distinct.plug parentDistinct (by simp only [nodeAt_addresses, same]), ?_,
         ptr 0 (by simp [layout]) (by simp [layout]) (by simp [layout]), data, by simp [heap],
         fun i _ h2 h3 h5 => ptr i h2 h3 h5, fun b f => ?_⟩⟩
+      · rw [hplug, heap, selectedField, cursor]
+        exact rep.plug_of_frame distinct parentRep (by simp) exterior
       · rw [ptr 1 (by simp [layout]) (by simp [layout]) (by simp [layout]), rootReg, hplug]
-        exact root_plug_congr cs (by cases right <;> rfl)
-      · rw [heap]
-        by_cases hb : label.address = b
-        · rw [hb, List.getElem?_modify_eq, Option.map_eq_map, Option.map_map]
-          rfl
-        · rw [List.getElem?_modify_ne _ _ hb]
+        exact root_plug_congr cs (by simp)
+      · by_cases hb : label.address = b
+        · simp [heap, hb, List.getElem?_modify_eq, Option.map_map, Function.comp_def]
+        · rw [heap, List.getElem?_modify_ne _ _ hb]
 
 /-- Reattach a nonempty replacement with the original focus's footprint. Every hypothesis
 about the changed heap is local to the focus; the whole-tree conclusion is proved by the
@@ -139,13 +134,13 @@ theorem reconnect_context (h : List (Record M (layout extra regs)))
     (newRep : Represents s.heap (contextParent cs) new) (newDistinct : AddressesDistinct new)
     (same : addresses new = addresses old)
     (frame : ∀ a, a ∉ addresses old → s.heap[a]? = h[a]?)
-    (oldNonempty : old ≠ .nil) (newNonempty : new ≠ .nil)
+    (_oldNonempty : old ≠ .nil) (newNonempty : new ≠ .nil)
     (pc : s.pc = 0) (cursor : s.ptr 0 = root new) (saved : s.ptr 6 = root old)
     (rootReg : s.ptr 1 = root (plug cs old)) :
     ∃ t time, Executes reconnect s t time ∧ time ≤ 7 ∧ ReconnectResult s cs new t := by
   obtain ⟨t, ⟨time, run, bound⟩, result⟩ := reconnect_context_of_steps
     (P := fun t => ∃ time, Executes reconnect s t time ∧ time ≤ 7)
-    h s cs old new rep distinct newRep newDistinct same frame oldNonempty newNonempty
+    h s cs old new rep distinct newRep newDistinct same frame newNonempty
     cursor saved rootReg
     (fun node read parent =>
       let ⟨t, run, rest⟩ := reconnect_root s node pc read parent
