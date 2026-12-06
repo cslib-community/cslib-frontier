@@ -8,7 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Tactic.DecideParse
-import CslibFrontier.Languages.Electrical.NetlistCertificate
+public import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 import Mathlib.Analysis.Real.Pi.Bounds
 
@@ -210,6 +210,35 @@ theorem exists_mem_of_coversFrom {a : ℚ} {T : List GainBand} (h : coversFrom a
       · exact ⟨b, by simp, hf, by simp [hb, hw]⟩
       · obtain ⟨c, hc, hcf⟩ := ih h (le_of_lt (not_le.1 hw))
         exact ⟨c, by simp [hc], hcf⟩
+
+/-- Whether a list of gain bands covers `[a, e]`: the first starts at `a`, each next one starts
+where the previous one ends, and the last one ends at `e`. -/
+@[expose] def coversTo (a e : ℚ) : List GainBand → Bool
+  | [] => false
+  | b :: bs => decide (b.flo = a) && match b.fhi with
+    | none => false
+    | some h => decide (h = e) || coversTo h e bs
+
+/-- **Covering bands of an interval**: every `f ∈ [a, e]` lies in a band of a list that covers
+`[a, e]`. -/
+theorem exists_mem_of_coversTo {a e : ℚ} {T : List GainBand} (h : coversTo a e T = true)
+    {f : ℝ} (ha : (a : ℝ) ≤ f) (he : f ≤ e) : ∃ b ∈ T, b.Mem f := by
+  induction T generalizing a with
+  | nil => simp [coversTo] at h
+  | cons b bs ih =>
+    simp only [coversTo, Bool.and_eq_true, decide_eq_true_eq] at h
+    obtain ⟨rfl, h⟩ := h
+    cases hb : b.fhi with
+    | none => rw [hb] at h; simp at h
+    | some w =>
+      rw [hb] at h
+      by_cases hw : f ≤ w
+      · exact ⟨b, by simp, ha, by simp [hb, hw]⟩
+      · simp only [Bool.or_eq_true, decide_eq_true_eq] at h
+        rcases h with rfl | h
+        · exact absurd he hw
+        · obtain ⟨c, hc, hcf⟩ := ih h (le_of_lt (not_le.1 hw))
+          exact ⟨c, by simp [hc], hcf⟩
 
 end
 
@@ -495,7 +524,7 @@ theorem stage1Text_parse : parse stage1Text = .ok stage1Parsed := by
   decide_parse
 
 /-- The certificate of `stage1Text`. -/
-def stage1Cert : NetlistCert where
+@[expose] public def stage1Cert : NetlistCert where
   dec := {
     k := 5
     r := 21
@@ -618,7 +647,7 @@ theorem stage1_guarantee : stage1Cert.Guarantee stage1Parsed :=
   guarantee_of_checkText_of_parse stage1Text_parse stage1Text_check
 
 /-- The checked realization of `stage1Text` as a rational model. -/
-def stage1LTI : RatLTI 5 1 1 where
+@[expose] public def stage1LTI : RatLTI 5 1 1 where
   A := stage1Cert.dec.A
   B := [[0], [0], [0], [(25000000000/2781 : ℚ)], [0]]
   C := [[0, (6824070000/326399767 : ℚ), (301950000/326399767 : ℚ), (14087767/326399767 : ℚ),
@@ -646,7 +675,7 @@ theorem stage1_realization :
   rfl
 
 /-- The DC-gain check of `stage1LTI` and its exact DC gain. -/
-theorem stage1_dc_check :
+public theorem stage1_dc_check :
     stage1LTI.dcCheck = true ∧ stage1LTI.dcGain = [[-412499999874/20600434717]] := by
   decide +kernel
 
@@ -659,11 +688,11 @@ theorem stage1_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 5) (m := Fin 1) (p := Fin 1)
     stage1LTI.toSystem 0 0 0 = _
-  rw [stage1LTI.transferFunction_zero_eq stage1_dc_check.1, stage1_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [stage1LTI.transferFunction_zero_eq_of_dcGain_eq stage1_dc_check.1 stage1_dc_check.2]
+  norm_num
 
 /-- The gain bands of `stage1LTI`. -/
-def stage1Bands : List GainBand := [
+@[expose] public def stage1Bands : List GainBand := [
   ⟨0, some 100000, (3983/200 : ℚ), (5007/250 : ℚ)⟩,
   ⟨100000, some 200000, (2451/125 : ℚ), (4981/250 : ℚ)⟩,
   ⟨200000, some 300000, (19107/1000 : ℚ), (19617/1000 : ℚ)⟩,
@@ -700,7 +729,7 @@ def stage1Bands : List GainBand := [
 theorem stage1Bands_cover : coversFrom 0 stage1Bands = true := by decide +kernel
 
 /-- The kernel checks of the gain bands of stage 1. -/
-theorem stage1_bands_check : stage1Bands.all (·.check stage1LTI 0) = true := by
+public theorem stage1_bands_check : stage1Bands.all (·.check stage1LTI 0) = true := by
   decide +kernel
 
 /-- **The gain bands of stage 1**: on each band `b` of `stage1Bands`, which together cover
@@ -773,7 +802,7 @@ theorem stage2Text_parse : parse stage2Text = .ok stage2Parsed := by
   decide_parse
 
 /-- The certificate of `stage2Text`. -/
-def stage2Cert : NetlistCert where
+@[expose] public def stage2Cert : NetlistCert where
   dec := {
     k := 5
     r := 21
@@ -903,7 +932,7 @@ theorem stage2_guarantee : stage2Cert.Guarantee stage2Parsed :=
   guarantee_of_checkText_of_parse stage2Text_parse stage2Text_check
 
 /-- The checked realization of `stage2Text` as a rational model. -/
-def stage2LTI : RatLTI 5 1 1 where
+@[expose] public def stage2LTI : RatLTI 5 1 1 where
   A := stage2Cert.dec.A
   B := [[0], [0], [0], [(25000000000/4941 : ℚ)], [0]]
   C := [[0, (155544175125/8946701686 : ℚ), (6882485625/8946701686 : ℚ),
@@ -931,7 +960,7 @@ theorem stage2_realization :
   rfl
 
 /-- The DC-gain check of `stage2LTI` and its exact DC gain. -/
-theorem stage2_dc_check :
+public theorem stage2_dc_check :
     stage2LTI.dcCheck = true ∧ stage2LTI.dcGain = [[-10128749993007/2031312473783]] := by
   decide +kernel
 
@@ -944,11 +973,11 @@ theorem stage2_dcGain :
   simp only [hzGain, mul_zero, Complex.ofReal_zero, zero_mul]
   change LTISystem.transferFunction (n := Fin 5) (m := Fin 1) (p := Fin 1)
     stage2LTI.toSystem 0 0 0 = _
-  rw [stage2LTI.transferFunction_zero_eq stage2_dc_check.1, stage2_dc_check.2]
-  norm_num [Mathlib.Tactic.Matrix.ofLists_apply, Mathlib.Tactic.Matrix.ofList_apply]
+  rw [stage2LTI.transferFunction_zero_eq_of_dcGain_eq stage2_dc_check.1 stage2_dc_check.2]
+  norm_num
 
 /-- The gain bands of `stage2LTI`. -/
-def stage2Bands : List GainBand := [
+@[expose] public def stage2Bands : List GainBand := [
   ⟨0, some 100000, (49853/10000 : ℚ), (24983/5000 : ℚ)⟩,
   ⟨100000, some 200000, (9989/2000 : ℚ), (12561/2500 : ℚ)⟩,
   ⟨200000, some 300000, (50223/10000 : ℚ), (25353/5000 : ℚ)⟩,
@@ -985,7 +1014,7 @@ def stage2Bands : List GainBand := [
 theorem stage2Bands_cover : coversFrom 0 stage2Bands = true := by decide +kernel
 
 /-- The kernel checks of the gain bands of stage 2. -/
-theorem stage2_bands_check : stage2Bands.all (·.check stage2LTI 0) = true := by
+public theorem stage2_bands_check : stage2Bands.all (·.check stage2LTI 0) = true := by
   decide +kernel
 
 /-- **The gain bands of stage 2**: on each band `b` of `stage2Bands`, which together cover
