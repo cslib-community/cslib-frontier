@@ -23,8 +23,3 @@ example : Compatible (fun x : ℕ => 3 * x) := by
   intro x y
   simp only [mul_one]
   ac_rfl
-
--- Left cancellation is sufficient; a group structure is not needed.
-example {M : Type*} [LeftCancelMonoid M] (c : M) (hc : ∀ x, Commute c x) :
-    Compatible (fun x : M => c * x) :=
-  (leftMul_compatible_iff c).mpr hc

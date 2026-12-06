@@ -25,22 +25,19 @@ Neither monoid is assumed commutative. The necessity proof uses only pairs of el
 `compatible_iff_pairs` makes this finite arity criterion explicit and works even when the output
 is only a monoid.
 
-`SegmentSummary.mapAffine_correct` is the cache-level client. The result classifies which
-uniform updates this particular cache can represent; it does not assert a machine running time.
+The result classifies which uniform updates this particular cache can represent; it does not
+assert a machine running time or implement a segment tree.
 This is a direct algebraic development, with no claim of priority for the characterization.
 
 ## Main definitions
 
 * `Compatible`: preservation of the information in a length-and-product cache.
-* `SegmentSummary`: the cached length and ordered product of a segment.
-* `SegmentSummary.mapAffine`: update a cache using an affine homomorphism.
 
 ## Main results
 
 * `compatible_iff_affine`: complete algebraic characterization of compatible updates.
 * `compatible_iff_pairs`: checking pairs suffices for all finite segments.
 * `leftMul_compatible_iff`: uniform left multiplication works exactly for central multipliers.
-* `SegmentSummary.mapAffine_correct`: the concrete summary update agrees with elementwise mapping.
 -/
 
 public section
@@ -105,33 +102,6 @@ theorem compatible_iff_pairs (f : M → N) :
       | nil => simp at hlen
       | cons y ys =>
         rw [hmap, hmap, hprod, Nat.succ.inj hlen]
-
-/-- The data cached for one segment. -/
-structure SegmentSummary (M : Type*) where
-  /-- Number of elements, needed even when their product is the identity. -/
-  length : ℕ
-  /-- Product in left-to-right order. -/
-  product : M
-  deriving DecidableEq, Repr
-
-namespace SegmentSummary
-
-/-- Compute the semantic cache value of a segment. -/
-@[expose] def ofList (xs : List M) : SegmentSummary M :=
-  ⟨xs.length, xs.prod⟩
-
-/-- Apply an affine homomorphism directly to the cached summary. Its correctness condition
-is stated in `mapAffine_correct`. -/
-@[expose] def mapAffine (c : N) (φ : M →* N) (s : SegmentSummary M) : SegmentSummary N :=
-  ⟨s.length, c ^ s.length * φ s.product⟩
-
-/-- The cached update equals recomputing the summary after updating every element. -/
-theorem mapAffine_correct (c : N) (φ : M →* N) (hc : ∀ x, Commute c (φ x))
-    (xs : List M) :
-    mapAffine c φ (ofList xs) = ofList (xs.map fun x => c * φ x) := by
-  simp only [mapAffine, ofList, List.length_map, prod_map_affine c φ hc]
-
-end SegmentSummary
 
 end Monoid
 
