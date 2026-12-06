@@ -21,7 +21,7 @@ private def a : P := Equiv.swap 0 1
 private def b : P := Equiv.swap 1 2
 
 -- The fixture is genuinely noncommutative.
-example : (a * b) (0 : Fin 3) ≠ (b * a) (0 : Fin 3) := by decide
+example : (a * b) (0 : Fin 3) ≠ (b * a) (0 : Fin 3) := by decide +kernel
 
 private def fixture : FenwickTree P :=
   replaceProduct (replaceProduct (replaceProduct (ones 8) 0 a) 3 b) 5 a
@@ -29,18 +29,18 @@ private def fixture : FenwickTree P :=
 -- Index 4 updates nodes 5, 6, and 8: the first two share cached prefix 4.
 example : prefixProduct (replaceProduct fixture 4 (a * b)) 8 =
     ([a, 1, 1, b, a * b, a, 1, 1] : List P).prod := by
-  decide
+  decide +kernel
 
 -- Index 6 uses cached prefixes 6 and 0; prefix 4 is present but unused.
 example : prefixProduct (replaceProduct fixture 6 b) 7 =
     ([a, 1, 1, b, 1, a, b] : List P).prod := by
-  decide
+  decide +kernel
 
-example : (replaceProduct (ones 0 : FenwickTree P) 0 a).tree = #[] := by decide
+example : (replaceProduct (ones 0 : FenwickTree P) 0 a).tree = #[] := by decide +kernel
 
-example : (replaceProduct fixture 8 a).tree = fixture.tree := by decide
+example : (replaceProduct fixture 8 a).tree = fixture.tree := by decide +kernel
 
-example : prefixProduct fixture 100 = prefixProduct fixture 8 := by decide
+example : prefixProduct fixture 100 = prefixProduct fixture 8 := by decide +kernel
 
 -- A symbolic client gets the same assignment theorem over every group.
 example {G : Type*} [Group G] (x y : G) :

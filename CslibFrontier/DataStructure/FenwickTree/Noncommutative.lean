@@ -64,14 +64,14 @@ theorem mem_downChain_iff {m i : ℕ} (hi : 0 < i) :
   induction m using Nat.strong_induction_on with
   | ind m ih =>
     by_cases hm : 0 < m
-    · rw [downChain, dif_pos hm, List.mem_cons,
+    · rw [downChain, dite_eq_left hm, List.mem_cons,
         ih _ (Nat.sub_lt hm (lowbit_pos hm))]
       rcases lt_trichotomy i m with hlt | rfl | hgt
       · have := fenwick_parent_bridge hi hlt
         have := lowbit_le m
         omega
       · have := lowbit_pos hi
-        simp only [true_or, Nat.le_refl, true_and]
+        simp only [true_or, Nat.le_refl, true_and, true_iff]
         omega
       · have := lowbit_le m
         omega
@@ -158,7 +158,7 @@ private theorem prefixCache_correct {t : FenwickTree G} {s : List G}
             t.tree[m - 1]'(by omega) = (s.take m).prod := by
         rw [hprev.1, hv.node_eq m hpos hm]
         group
-      rw [prefixCache, dif_pos hguard]
+      rw [prefixCache, dite_eq_left hguard]
       dsimp only
       refine ⟨hvalue, ?_⟩
       intro i hi
@@ -168,7 +168,7 @@ private theorem prefixCache_correct {t : FenwickTree G} {s : List G}
       · rw [Function.update_of_ne him]
         apply hprev.2 i
         rcases hi with hmem | rfl
-        · rw [downChain, dif_pos hpos, List.mem_cons] at hmem
+        · rw [downChain, dite_eq_left hpos, List.mem_cons] at hmem
           exact Or.inl (hmem.resolve_left him)
         · exact Or.inr rfl
 
@@ -277,7 +277,7 @@ hypothesis. The statement covers both valid and out-of-range positions. -/
 theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
     (hv : ProductValid t s) (p : ℕ) (value : G) :
     ProductValid (replaceProduct t p value) (s.set p value) := by
-  unfold replaceProduct
+  unfold FenwickTree.replaceProduct
   split_ifs with hp
   · have hc := prefixCache_correct hv (Nat.le_of_lt hp)
     have hstart : p + 1 ∈ upChain t.tree.size (p + 1) :=
@@ -308,11 +308,11 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
     rw [hc.1, hnext]
     by_cases hmem : m ∈ upChain t.tree.size (p + 1)
     · obtain ⟨hpm, _, hbase⟩ := (mem_upChain_iff (by omega : 0 < p + 1)).mp hmem
-      rw [if_pos hmem, hc.2 _ (ancestor_base_mem_downChain hmem),
+      rw [ite_eq_left hmem, hc.2 _ (ancestor_base_mem_downChain hmem),
         hv.node_eq m hm0 hms, hprefix _ (by omega),
         prod_take_set_of_lt s p m value (by omega) (by have := hv.size_eq; omega)]
       group
-    · rw [if_neg hmem, hv.node_eq m hm0 hms]
+    · rw [ite_eq_right hmem, hv.node_eq m hm0 hms]
       by_cases hmp : m ≤ p
       · rw [hprefix _ ((Nat.sub_le _ _).trans hmp), hprefix _ hmp]
       · have hpb : p < m - lowbit m := by
