@@ -5917,6 +5917,7 @@ public import CslibFrontier.Foundations.Probability.AzumaPi
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.Index
 public import CslibFrontier.Foundations.Data.BitString.Combination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.QueryReplayLoadCorrect
+public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoringLowerBound
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 public import CslibFrontier.Computability.PCP.TwoProverGame.PauliBraidingDiagonal
 public import CslibFrontier.Computability.Complexity.Classes.Immune.PolyTimeCore
