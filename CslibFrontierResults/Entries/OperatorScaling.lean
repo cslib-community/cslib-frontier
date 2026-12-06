@@ -19,12 +19,12 @@ register_result "ggow-operator-scaling-capacity-and-convergence" where
   topic := "algebraic complexity"
   sources := [
     { paper := GargGurvitsOliveiraWigderson2020,
-      theorem := "Proposition 2.7, Proposition 2.8, Theorem 2.12, Theorem 2.14, Lemma 2.17, \
-        Lemma 5.1, Lemma 5.2, and Theorem 5.3",
-      locator := "arXiv:1511.03730v4, Sec. 2.1–2.3, pp. 20–25; Sec. 5, pp. 45–48" },
+      theorem := "Propositions 2.7–2.8, Theorem 2.12, Lemma 2.17, Lemmas 5.1–5.2, and \
+        Theorems 2.14 & 5.3 (capacity-growth argument)",
+      locator := "arXiv:1511.03730v4, §§2.1–2.3 pp. 20–25 & §5 pp. 45–48" },
     { paper := Gurvits2004,
       theorem := "Proposition 2.4, Definition 4.2, Definition 4.4, and Theorem 4.6",
-      locator := "arXiv:quant-ph/0303055, Sec. 2, p. 5; Sec. 4, pp. 12–15" }
+      locator := "arXiv:quant-ph/0303055 v1, Prop. 2.4 p. 5 & §4 pp. 12–15" }
   ]
   theorems := [
     not_isRankDecreasing_of_dsDist_lt,
@@ -43,21 +43,28 @@ register_result "ggow-operator-scaling-capacity-and-convergence" where
     exp_mul_capacity_le_leftNorm,
     exp_mul_capacity_le_rightNorm
   ]
-  review := .agentReviewed
-  reviewNote := "Independent agent primary-source check by up-srccheck-batch-c against \
-    arXiv:1511.03730v4 (SHA-256 f840d941), arXiv:quant-ph/0303055 (SHA-256 bb294d64), and \
-    Combinatorica 20(4) Linial–Samorodnitsky–Wigderson Lemma 3.10 (SHA-256 75a3ba30; \
-    STOC 1998 unverified); not human review."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet primary-source review by coordinator-codex-edemaine (@edemaine) \
+    at 798cbdfad802628a7ba0993d35f83f38c7d63449 \
+    (https://github.com/cslib-community/cslib-frontier/pull/11547#pullrequestreview-6210210055): \
+    checked GGOW v4 §§2.1–2.3 pp. 20–25 & §5 pp. 45–48, Gurvits arXiv v1 Prop. 2.4 p. 5 & \
+    §4 pp. 12–15, and the LSW journal copy Lemma 3.10 p. 557 (noting Lean's global clipped \
+    exponential bound matches GGOW Lemma 5.1, whereas LSW Lemma 3.10 has the local expansion \
+    1 - Δ/2 + O(Δ^(3/2))); independent Codex agent source review, not human review."
   scope := "Real-analytic core of operator scaling over real n × n Kraus tuples \
-    A : Fin m → Matrix (Fin n) (Fin n) ℝ (n ≥ 1). Proves capacity multiplicativity and unit \
-    upper bounds (Propositions 2.7–2.8), matrix Cauchy–Schwarz (Lemma 2.17), Gurvits' \
-    doubly-stochastic rank non-decrease criterion under dsDist A < 1 / n for left- or \
-    right-normalized operators (Theorem 2.12), robust AM-GM ∏ i, x i ≤ exp (-min η 1 / 6) \
-    (following Linial–Samorodnitsky–Wigderson, Combinatorica 20(4) Lemma 3.10, and GGOW \
-    Lemma 5.1), per-step exponential capacity progress (Lemma 5.2), and exact alternating \
-    Algorithm G convergence to dsDist < γ within t steps when \
-    exp (-t * γ / 6) < capacity (rightNorm A) (Theorems 2.14 & 5.3). Unconditional capacity \
-    lower bounds from ¬ IsRankDecreasing A 1 (GGOW Theorems 2.18 & 2.20, requiring blow-up \
-    existence from ncRANK shrunk-subspace duality) are tracked in #11594; finite-precision \
-    bit-complexity rounding and the end-to-end polynomial-time decision algorithm are outside \
-    this entry."
+    A : Fin m → Matrix (Fin n) (Fin n) ℝ (n ≥ 1), where real transpose gives the real form of \
+    the complex-adjoint equations. Proves capacity multiplicativity and unit upper bounds (GGOW \
+    Propositions 2.7–2.8), matrix Cauchy–Schwarz (Lemma 2.17), Gurvits' doubly-stochastic rank \
+    non-decrease criterion under dsDist A < 1 / n and ≤ 1 / (n + 1) for left- or \
+    right-normalized operators (Theorem 2.12), global clipped exponential robust AM-GM \
+    ∏ i, x i ≤ exp (-min η 1 / 6) matching GGOW Lemma 5.1 (whereas Linial–Samorodnitsky–\
+    Wigderson journal Lemma 3.10, p. 557, has the local expansion 1 - Δ/2 + O(Δ^(3/2))), \
+    per-step exponential capacity progress (Lemma 5.2), and the common analytic capacity-growth \
+    step exists_exactIter_dsDist_lt: under exp (-t * γ / 6) < capacity (rightNorm A), an exact \
+    iterate j ≤ t enters dsDist < γ. GGOW v4 Theorems 2.14 and 5.3 are sources for this \
+    capacity-growth argument (Theorem 2.14 uses a lower bound in the integer-input rank decision \
+    analysis, Theorem 5.3 concludes a multiplicative approximation to capacity, and Gurvits \
+    Theorem 4.6 is the related qualitative convergence result). Unconditional capacity lower \
+    bounds from ¬ IsRankDecreasing A 1 (GGOW Theorems 2.18 & 2.20) are tracked in #11594; \
+    finite-precision bit-complexity rounding and the polynomial-time decision algorithm are \
+    outside this entry."

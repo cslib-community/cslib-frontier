@@ -56,11 +56,17 @@ Garg–Gurvits–Oliveira–Wigderson deterministic polynomial-time `ncRANK` alg
   Gurvits' doubly-stochastic rank non-decrease theorem for both left- and right-normalized
   operators ([Gurvits2004]; [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.12, pp. 22–23]).
 * `prod_le_exp_neg_min_div_six`, `exp_mul_capacity_le_leftNorm`,
-  `exp_mul_capacity_le_rightNorm`, and `exists_exactIter_dsDist_lt`: robust AM-GM, per-step
-  exponential capacity progress, and exact Algorithm G convergence
-  ([LinialSamorodnitskyWigderson1998], Combinatorica 20(4) Lemma 3.10;
-  [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24; Sec. 5, Lemmas 5.1–5.2 &
-  Theorem 5.3, pp. 45–48]).
+  `exp_mul_capacity_le_rightNorm`, and `exists_exactIter_dsDist_lt`: global clipped exponential
+  robust AM-GM matching [GargGurvitsOliveiraWigderson2020, Sec. 5, Lemma 5.1, pp. 45–46] (whereas
+  [LinialSamorodnitskyWigderson1998], Combinatorica 20(4) Lemma 3.10, p. 557, gives the local
+  expansion `1 - Δ/2 + O(Δ^(3/2))`), per-step exponential capacity progress (Lemma 5.2), and the
+  common analytic step of the capacity-growth argument in
+  [GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24; Sec. 5, Theorem 5.3,
+  pp. 47–48]: Theorem 2.14 uses a lower bound in the integer-input rank decision analysis,
+  Theorem 5.3 concludes a multiplicative approximation to capacity, and Lean derives that an exact
+  iterate enters the target distance under the stated initial-capacity inequality (unconditional
+  capacity lower bounds are tracked in #11594; [Gurvits2004, Theorem 4.6] is the related
+  qualitative convergence result).
 
 ## Conditional steps (not the cited unconditional theorems)
 
@@ -1148,10 +1154,11 @@ theorem not_isRankDecreasing_of_dsDist_le_inv_succ {m n : ℕ} (hn : 1 ≤ n)
 
 /-! ### Robust AM-GM & Quantitative Capacity Progress -/
 
-/-- **Robust AM-GM** ([LinialSamorodnitskyWigderson1998], Combinatorica 20(4) Lemma 3.10;
-[GargGurvitsOliveiraWigderson2020, Sec. 5, Lemma 5.1, pp. 45–46]):
+/-- **Robust AM-GM** ([GargGurvitsOliveiraWigderson2020, Sec. 5, Lemma 5.1, pp. 45–46]):
 for positive reals `x : Fin n → ℝ` with `∑ i, x i = n` and `η := ∑ i, (x i - 1) ^ 2`,
-`∏ i, x i ≤ Real.exp (-min η 1 / 6)`. -/
+`∏ i, x i ≤ Real.exp (-min η 1 / 6)`. This global clipped exponential bound matches GGOW Lemma 5.1
+(the precursor [LinialSamorodnitskyWigderson1998], Combinatorica 20(4) Lemma 3.10, p. 557, states
+the local expansion `1 - Δ/2 + O(Δ^(3/2))`). -/
 theorem prod_le_exp_neg_min_div_six {n : ℕ} {x : Fin n → ℝ}
     (hx : ∀ i, 0 < x i) (hsum : ∑ i : Fin n, x i = (n : ℝ)) :
     ∏ i : Fin n, x i ≤ Real.exp (-min (∑ i : Fin n, (x i - 1) ^ 2) 1 / 6) := by
@@ -1371,11 +1378,15 @@ private theorem not_isRankDecreasing_rightNorm {m n : ℕ} {A : Fin m → Matrix
   rw [heq, isRankDecreasing_scale_iff A (by simp) hSi]
   exact hnd
 
-/-- **Exact Algorithm `G` convergence** ([Gurvits2004];
-[GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24; Sec. 5, Theorem 5.3, pp. 47–48]):
-if `A` is rank non-decreasing, `γ ≤ 1`, and
-`Real.exp (-(t : ℝ) * γ / 6) < capacity (rightNorm A)` (which automatically implies `0 < γ`),
-then some exact scaling iterate `j ≤ t` satisfies `dsDist (exactIter A j) < γ`. -/
+/-- **Exact Algorithm `G` convergence (capacity-growth step)**: if `A` is rank non-decreasing,
+`γ ≤ 1`, and `Real.exp (-(t : ℝ) * γ / 6) < capacity (rightNorm A)` (which automatically implies
+`0 < γ`), then some exact scaling iterate `j ≤ t` satisfies `dsDist (exactIter A j) < γ`.
+[GargGurvitsOliveiraWigderson2020, Sec. 2.2, Theorem 2.14, p. 24; Sec. 5, Theorem 5.3, pp. 47–48]
+are sources for this capacity-growth argument: Theorem 2.14 uses a lower bound in the integer-input
+rank decision analysis, Theorem 5.3 concludes a multiplicative approximation to capacity, and this
+theorem proves the common analytic step that an exact iterate enters the target distance under the
+stated initial-capacity inequality (unconditional capacity lower bounds are tracked in #11594;
+[Gurvits2004, Sec. 4, Theorem 4.6, pp. 12–15] is the related qualitative convergence result). -/
 theorem exists_exactIter_dsDist_lt {m n : ℕ} (hn : 1 ≤ n)
     {A : Fin m → Matrix (Fin n) (Fin n) ℝ} (hnd : ¬ IsRankDecreasing A 1)
     {γ : ℝ} (hγ1 : γ ≤ 1) {t : ℕ}
