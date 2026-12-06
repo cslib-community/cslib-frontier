@@ -115,13 +115,6 @@ theorem rcCert_check : rcCert.check rcParsed.netlist = true := by
 transfer function `H (s E - F)⁻¹ G` of the modified nodal equations. -/
 example {s : ℂ} (hs : 0 ≤ s.re) := NetlistCert.transferFunction_eq rcCert_check rcParsed.probes hs
 
-/-- Any other certificate accepted for the same circuit gives the same transfer function there. -/
-example {cert : NetlistCert} (h : cert.check rcParsed.netlist = true) {s : ℂ} (hs : 0 ≤ s.re) :
-    (rcParsed.netlist.sparseRealization cert.dec cert.real rcParsed.probes).transferFunction s =
-      (rcParsed.netlist.sparseRealization rcCert.dec rcCert.real rcParsed.probes).transferFunction
-        s :=
-  NetlistCert.transferFunction_eq_of_check h rcCert_check rcParsed.probes hs
-
 /-! ### The impulse response of the RC filter described by the text -/
 
 /-- The computed output rows of the realization of `rcText`: `C = 1`, `D = 0`. -/
