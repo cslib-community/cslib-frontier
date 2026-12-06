@@ -94,9 +94,11 @@ oracle, canonical-request normalizer, and strict oracle PPT preservation certifi
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_eq_wordOracle`: agreement with
   `toOracleCodec.wordOracle` on encoded requests.
 * `Cslib.Crypto.Protocols.UC.WordInterface.encodeOracle_sum`: encoded sum-interface routing.
-* `Cslib.Crypto.Protocols.UC.WordInterface.runWith_lowerQuery` and
-  `Cslib.ProbOracleComp.runWith_lowerWith`: lowered execution agrees with typed execution when
-  every supported reply fits within `limit` bits.
+* `Cslib.Crypto.Protocols.UC.WordInterface.runWith_lowerQuery`,
+  `Cslib.ProbOracleComp.runWith_lowerWith`, and `Cslib.ProbOracleComp.lowerWith_*`: lowered
+  execution agrees with typed execution when every supported reply fits within `limit` bits, and
+  structural `lowerWith` distribution equations over `pure`, `sample`, `bind`, `Option.elim`, and
+  `ite`.
 * `Cslib.Crypto.Protocols.UC.WordPort.finDecoder`, `.party`, `.computable_partyIndex`: total
   modulo-`n` decoder for `Fin n`, party-port presentation, and polynomial-time party-index decoding.
 * `Cslib.Crypto.Protocols.UC.WordInterface.isOraclePPTOn_lowerWith_query` and
@@ -489,6 +491,40 @@ theorem runWith_lowerWith {ι : Type} {E : ι → Type} {α : Type} (I : WordInt
   congr 1
   funext q t
   exact I.runWith_lowerQuery oracle hfit q t
+
+/-- Library infrastructure (no cited result): lowering preserves deterministic `pure` outputs. -/
+@[simp] theorem lowerWith_pure {ι α : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) (a : α) :
+    lowerWith I limit (pure a) = pure a := rfl
+
+/-- Library infrastructure (no cited result): lowering preserves private coin draws. -/
+@[simp] theorem lowerWith_sample {ι α : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) (p : ProbComp α) :
+    lowerWith I limit (sample p) = sample p :=
+  simulate_sample _ _
+
+/-- Library infrastructure (no cited result): lowering distributes across sequential
+composition. -/
+@[simp] theorem lowerWith_bind {ι α β : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) (program : ProbOracleComp E α) (next : α → ProbOracleComp E β) :
+    lowerWith I limit (program >>= next) =
+      (lowerWith I limit program >>= fun a => lowerWith I limit (next a)) :=
+  simulate_bind _ _ _
+
+/-- Library infrastructure (no cited result): lowering distributes over `Option.elim`. -/
+@[simp] theorem lowerWith_option_elim {ι α β : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) (o : Option α) (n : ProbOracleComp E β)
+    (s : α → ProbOracleComp E β) :
+    lowerWith I limit (o.elim n s) =
+      o.elim (lowerWith I limit n) (fun a => lowerWith I limit (s a)) := by
+  cases o <;> rfl
+
+/-- Library infrastructure (no cited result): lowering distributes over `ite`. -/
+@[simp] theorem lowerWith_ite {ι α : Type} {E : ι → Type} (I : WordInterface E)
+    (limit : ℕ) (p : Prop) [Decidable p] (a b : ProbOracleComp E α) :
+    lowerWith I limit (if p then a else b) =
+      if p then lowerWith I limit a else lowerWith I limit b :=
+  apply_ite _ _ _ _
 
 end ProbOracleComp
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.WeightedCut
+import CslibFrontier.Foundations.Algebra.BigOperators.EraseTwo
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -94,19 +95,12 @@ theorem mergePair_isolated_right {k : ℕ} (W : Fin k → Fin k → ℕ) (u v i 
     mergePair W u v i v = 0 := by
   simp [mergePair]
 
-/-- A row sum split off at two distinct columns `u` and `v`. -/
-private theorem sum_eq_add_add_sum_erase_erase {k : ℕ} {u v : Fin k} (huv : u ≠ v)
-    (f : Fin k → ℕ) :
-    ∑ y : Fin k, f y = f u + f v + ∑ y ∈ (Finset.univ.erase u).erase v, f y := by
-  rw [← Finset.add_sum_erase _ f (Finset.mem_univ u),
-    ← Finset.add_sum_erase _ f (Finset.mem_erase.mpr ⟨huv.symm, Finset.mem_univ v⟩), add_assoc]
-
 theorem rowDeg_mergePair_other {k : ℕ} {W : Fin k → Fin k → ℕ} (hW : IsMultigraph W)
     {u v x : Fin k} (huv : u ≠ v) (hxu : x ≠ u) (hxv : x ≠ v) :
     rowDeg (mergePair W u v) x = rowDeg W x := by
   unfold rowDeg
-  rw [sum_eq_add_add_sum_erase_erase huv (mergePair W u v x),
-    sum_eq_add_add_sum_erase_erase huv (W x)]
+  rw [Fintype.sum_eq_add_add_sum_erase_erase huv (mergePair W u v x),
+    Fintype.sum_eq_add_add_sum_erase_erase huv (W x)]
   have h1 : mergePair W u v x u = W x u + W x v := by simp [mergePair, hxu, hxv, huv]
   rw [h1, mergePair_isolated_right, add_zero]
   refine congrArg (_ + ·) (Finset.sum_congr rfl fun y hy => ?_)
@@ -120,8 +114,9 @@ theorem rowDeg_mergePair_u {k : ℕ} {W : Fin k → Fin k → ℕ} (hW : IsMulti
     {u v : Fin k} (huv : u ≠ v) :
     rowDeg (mergePair W u v) u = (rowDeg W u - W u v) + (rowDeg W v - W v u) := by
   unfold rowDeg
-  rw [sum_eq_add_add_sum_erase_erase huv (mergePair W u v u),
-    sum_eq_add_add_sum_erase_erase huv (W u), sum_eq_add_add_sum_erase_erase huv (W v)]
+  rw [Fintype.sum_eq_add_add_sum_erase_erase huv (mergePair W u v u),
+    Fintype.sum_eq_add_add_sum_erase_erase huv (W u),
+    Fintype.sum_eq_add_add_sum_erase_erase huv (W v)]
   have h_uu : mergePair W u v u u = 0 := by simp [mergePair]
   have h_rest : ∑ y ∈ (Finset.univ.erase u).erase v, mergePair W u v u y =
       (∑ y ∈ (Finset.univ.erase u).erase v, W u y) +
