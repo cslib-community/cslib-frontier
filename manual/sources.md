@@ -1275,6 +1275,19 @@ SRC Research Report 124, Digital Systems Research Center, Palo Alto, 10 May 1994
 Openly hosted copy: https://www.cs.jhu.edu/~langmea/resources/burrows_wheeler.pdf . On 2026-11-08 UTC the worker checked the following against that copy: Section 2, Algorithm C (steps C1–C2, with `I` the first row equal to `S`, numbered from zero) and Algorithm D (steps D1–D3), the running example `S = abraca`, `L = caraab`, `I = 1`, `T = (4 0 5 1 2 3)`, the remark after D3 on periodic `S`, and Section 4.2 (the arrays `C` and `P`, with `T[i] = P[i] + C[L[i]]`).
 The HP Labs copy of the report could not be reached (connection failure), so it was not compared.
 
+<a id="busspitassi1998"></a>
+## busspitassi1998
+
+Samuel R. Buss and Toniann Pitassi.
+"Good Degree Bounds on Nullstellensatz Refutations of the Induction Principle."
+*Journal of Computer and System Sciences* 57(2), 162–171, October 1998; preliminary version in *Proceedings of the 11th Annual IEEE Conference on Computational Complexity (CCC 1996)*, pp. 233–242.
+DOI: [10.1006/jcss.1998.1585](https://doi.org/10.1006/jcss.1998.1585) (CCC 1996: [10.1109/ccc.1996.507685](https://doi.org/10.1109/ccc.1996.507685)); author-hosted PDF: [modusponens/paper.pdf](https://mathweb.ucsd.edu/~sbuss/ResearchWeb/modusponens/paper.pdf).
+Crossref metadata and the author-hosted PDF (§2, pp. 3–4; §3 Example 1, p. 4; §4.1 Theorem 1, pp. 5–6; §4.2 Theorem 4, p. 7) were checked directly on 2026-12-06.
+In [Induction.lean](../CslibFrontier/Logics/Propositional/Algebraic/Induction.lean), `CNF.inductionCNF n` builds the `n`-step induction principle `IND_{n+1}` on `n + 1` variables directly from `CNF.implicationChain`, whose Boolean polynomial translation `(CNF.inductionCNF n).toBoolPolys R` matches §2 equations (1)–(3) (and `++ boolAxioms (Fin (n + 1)) R` adds equation (4)).
+Because the paper defines Nullstellensatz degree as multiplier degree `maxᵢ deg(Qᵢ)` (§2, pp. 3–4) while `Cslib.Logic.PL.NS.degree` measures `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, `NS.refutableInDegree_inductionCNF` formalizes Theorem 1 directly on `(CNF.inductionCNF n).toBoolPolys R` (without Boolean axioms) over every commutative ring `R` as `NS.degree ≤ Nat.clog 2 n + 1` for `n ≥ 2` (`n = 1` / `IND₂` requires `NS.degree = 2` and multiplier degree `1`, whereas `⌈log₂(2 - 1)⌉ = 0`).
+For Theorem 4, `NS.not_refutableInDegree_inductionCNF` formalizes only the `IND_{n+1}` lower bound (not `NEARPHP_N`) over every nontrivial commutative ring `R` as `¬ NS.RefutableInDegree … (Nat.log 2 n)` for `n ≥ 1`, proved via Bennett's reversible path-pebbling lower bound (`CslibFrontier/Computability/Pebbling/ReversiblePath.lean`) and a characteristic-free Nullstellensatz design rather than Buss–Pitassi's `NEARPHP_N` / block-respecting designs (§§4.2–6); this matches or strengthens Theorem 4's `⌊log₂(n + 1)⌋ - 1` multiplier-degree bound whenever `n + 1` is not a power of `2`, and is weaker by `1` whenever `n = 2 ^ k - 1` (`k ≥ 2`), where `Nat.log 2 n = k - 1 < k = Nat.log 2 (n + 1)`.
+At powers of two `n = 2 ^ k` (`k ≥ 1`), `NS.refutableInDegree_inductionCNF_pow_two_iff` pins static NS refutability to `k + 1 ≤ d`, contrasting with the exact dynamic PC degree threshold `2 ≤ d` (`PC.refutableInDegree_inductionCNF_iff`, backed by Boolean-axiom-free `PC.refutableInDegree_inductionCNF`) for all `n ≥ 1`.
+
 <a id="cai89"></a>
 ## cai89
 
@@ -5987,7 +6000,7 @@ The notes attribute the factor `2 (2/√3)ⁿ` to Babai's algorithm and present 
 Oded Regev.
 "On lattices, learning with errors, random linear codes, and cryptography."
 *Journal of the ACM* 56(6), Article 34 (1–40), 2009. https://doi.org/10.1145/1568318.1568324 ; author PDF dated May 2, 2009 at https://cims.nyu.edu/~regev/papers/qcrypto.pdf . Consulted in the May 2, 2009 author PDF: Lemma 4.1 (pp. 30–31, non-negligible fraction of good secrets from uniform-secret advantage) and Lemma 4.2 (p. 31, efficient search from an all-secret distinguisher for prime `2 ≤ p ≤ poly(n)`).
-`SearchToDecision.lean` formalizes a finite probability step toward Regev's reduction (#3673) over arbitrary prime `q`, using a fixed-batch distinguisher's absolute averaged acceptance gap, fresh per-trial secret re-randomization over `(n * q + 1) * N * m` samples, noncomputable argmax selection, and an explicit Hoeffding bound, without an `IsPPTOn` certificate.
+[SearchToDecision.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision.lean) and [SearchToDecision/Efficient.lean](../CslibFrontier/Crypto/Computational/LWE/SearchToDecision/Efficient.lean) formalize an average-case search-to-decision step after Lemma 4.2 (#3673, #5293) over arbitrary unary polynomial-time prime `q`: `SearchToDecision.lean` proves the semantic coordinate-shift and fresh-secret re-randomization trial laws, and `SearchToDecision/Efficient.lean` certifies the uniform strict-PPT word reduction `reduceSearchToDecisionWord` (`isPPT_reduceSearchToDecisionWord`) via `ProbComp.sampleModNat` and computable `argmaxGuess`, proving the concrete Hoeffding+TV bound `searchToDecisionWord` and the asymptotic step `primeDecisionLWE_of_primeSearchLWE` under the novel uniform-secret assumption `PrimeSearchLWE`.
 
 <a id="reingold2008"></a>
 ## reingold2008

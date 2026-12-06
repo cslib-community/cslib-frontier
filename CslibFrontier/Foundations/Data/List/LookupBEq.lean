@@ -10,11 +10,12 @@ module
 public import CslibFrontier.Init
 
 /-!
-# Congruence of `List.lookup` and `List.contains` across lawful `BEq` instances
+# Association-list lookup and `List.find?` under lawful `BEq`
 
-Provides `List.lookup_beq_congr` and `List.contains_beq_congr`, allowing callers to swap between
-equivalent `BEq` instances (such as `List.instBEq`, `instBEqProd`, and `instBEqOfDecidableEq`)
-whenever both satisfy `LawfulBEq`.
+Provides congruence lemmas `List.lookup_beq_congr` and `List.contains_beq_congr` for swapping
+between equivalent lawful `BEq` instances (such as `List.instBEq`, `instBEqProd`, and
+`instBEqOfDecidableEq`), together with `List.find?_of_mem_map` and `List.pairLookup_mem` for
+extracting witnesses from `List.find?`-based lookups.
 -/
 
 public section
@@ -40,5 +41,29 @@ theorem contains_beq_congr {α : Type} (inst₁ : BEq α) [hL₁ : @LawfulBEq α
     @List.contains α inst₁ l x = @List.contains α inst₂ l x :=
   Bool.eq_iff_iff.mpr ((@List.contains_iff_mem α inst₁ _ _ _).trans
     (@List.contains_iff_mem α inst₂ _ _ _).symm)
+
+/-- If `b` occurs in `l.map f`, then `l.find? (fun x => f x == b)` returns an element `y ∈ l`
+with `f y = b`. -/
+theorem find?_of_mem_map {α β : Type*} [BEq β] [LawfulBEq β] {l : List α} {f : α → β} {b : β}
+    (hb : b ∈ l.map f) : ∃ y ∈ l, l.find? (fun x => f x == b) = some y ∧ f y = b := by
+  have ⟨x, hx, hfx⟩ := List.mem_map.1 hb
+  subst hfx
+  cases hf : l.find? (fun y => f y == f x) with
+  | none =>
+    exact absurd (List.find?_eq_none.1 hf x hx) (by simp)
+  | some y =>
+    have hy := List.find?_some hf
+    exact ⟨y, List.mem_of_find?_eq_some hf, rfl, beq_iff_eq.1 hy⟩
+
+/-- If an association list `l` contains an entry with key `x`, looking up `x` via `List.find?`
+with default `d` yields a pair in `l`. -/
+theorem pairLookup_mem {α β : Type*} [BEq α] [LawfulBEq α] {l : List (α × β)} {x : α} (d : β)
+    (h : ∃ k, (x, k) ∈ l) : (x, ((l.find? (·.1 == x)).map (·.2)).getD d) ∈ l := by
+  have ⟨k, hk⟩ := h
+  have ⟨⟨a, b⟩, hy, hf, hax⟩ :=
+    find?_of_mem_map (f := Prod.fst) (List.mem_map.2 ⟨(x, k), hk, rfl⟩)
+  cases hax
+  rw [hf]
+  exact hy
 
 end List
