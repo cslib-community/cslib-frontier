@@ -156,29 +156,24 @@ private theorem load_eq_of_fiber [Fintype ι] [DecidableEq E]
     · exact absurd ((h i₀).mpr rfl) (by simpa using hi₀)
 
 /-- Pure-Nash check when every player has nonnegative weight and all allowed links lie in
-`{(s i).val, alt i}` with `(s i).val ≠ alt i`. -/
+`{(s i).val, alt i}`. -/
 private theorem isPureNash_of_two_allowed [Fintype ι] [DecidableEq ι] [DecidableEq E]
     (s : ∀ i, G.Strategy i) (alt : ι → E)
     (hallowed : ∀ i, G.allowed i ⊆ {(s i).val, alt i})
-    (hw : ∀ i, 0 ≤ G.weight i) (hne : ∀ i, (s i).val ≠ alt i)
+    (hw : ∀ i, 0 ≤ G.weight i)
     (hdev : ∀ i,
       G.latency (s i).val (G.toWeightedCongestionGame.load s (s i).val) ≤
         G.latency (alt i) (G.toWeightedCongestionGame.load s (alt i) + G.weight i)) :
     G.toCostGame.IsPureNash s := by
   intro i a
-  have hmem := hallowed i a.property
-  simp only [Finset.mem_insert, Finset.mem_singleton] at hmem
-  rcases hmem with h | h
-  · have ha : a = s i := Subtype.ext h
-    rw [ha, Function.update_eq_self]
-  · rw [toCostGame_cost, toCostGame_cost, Function.update_self, h]
+  by_cases ha : a.val = (s i).val
+  · rw [Subtype.ext ha, Function.update_eq_self]
+  · have halt : a.val = alt i := by simpa [ha] using hallowed i a.property
+    have hne : alt i ≠ (s i).val := halt ▸ ha
+    rw [toCostGame_cost, toCostGame_cost, Function.update_self, halt]
     refine mul_le_mul_of_nonneg_left ?_ (hw i)
-    have hload : G.toWeightedCongestionGame.load (Function.update s i a) (alt i) =
-        G.toWeightedCongestionGame.load s (alt i) + G.weight i := by
-      rw [WeightedCongestionGame.load_update]
-      simp [toWeightedCongestionGame, h, (hne i).symm]
-    rw [hload]
-    exact hdev i
+    rw [WeightedCongestionGame.load_update]
+    simpa [toWeightedCongestionGame, halt, hne] using hdev i
 
 /-- **Weighted affine price of anarchy upper bound `(3 + √5) / 2`** for asymmetric parallel-link
 scheduling ([Roughgarden2007Routing], Exercise 18.3(b), p. 485). -/
@@ -493,8 +488,7 @@ private theorem weightedChainOpt_load (L : ℕ) (e : Fin (L + 2)) :
 theorem isPureNash_weightedChainNE (L : ℕ) :
     (weightedChain L).toCostGame.IsPureNash (weightedChainNE L) := by
   refine (weightedChain L).isPureNash_of_two_allowed (weightedChainNE L) Fin.succ
-    (fun _ => Finset.Subset.rfl) (fun i => (weightedChain_weight_pos L i).le)
-    (fun i h => by simpa [weightedChainNE] using congrArg Fin.val h) fun i => ?_
+    (fun _ => Finset.Subset.rfl) (fun i => (weightedChain_weight_pos L i).le) fun i => ?_
   rw [weightedChainNE_load, weightedChainNE_load]
   simp only [weightedChainNE, Fin.val_castSucc, Fin.val_succ, i.isLt, ↓reduceIte, weightedChain]
   by_cases hi : (i : ℕ) + 1 < L + 1
@@ -693,21 +687,11 @@ private theorem treeTailNE_load_inr (k L : ℕ) (v : Fin (k + 1) → Bool) (t : 
           Fin.val_castSucc, reduceCtorEq, iff_false]
         omega
 
-private theorem treeTailNELink_ne_optLink (k L : ℕ) (p : TreeTailPlayer k L) :
-    treeTailNELink k L p ≠ treeTailOptLink k L p := by
-  rcases p with ⟨ℓ, ⟨v, b⟩⟩ | ⟨v, t⟩
-  · dsimp only [treeTailNELink, treeTailOptLink]
-    split_ifs
-    · simp [Fin.ext_iff]
-    · simp
-  · simp [treeTailNELink, treeTailOptLink, Fin.ext_iff]
-
 /-- `treeTailNE k L` is a pure Nash equilibrium of `unweightedTreeTail k L` for `1 ≤ L`. -/
 theorem isPureNash_treeTailNE (k : ℕ) {L : ℕ} (hL : 1 ≤ L) :
     (unweightedTreeTail k L).toCostGame.IsPureNash (treeTailNE k L) := by
   refine (unweightedTreeTail k L).isPureNash_of_two_allowed (treeTailNE k L) (treeTailOptLink k L)
-    (fun _ => Finset.Subset.rfl) (fun _ => by norm_num [unweightedTreeTail])
-    (treeTailNELink_ne_optLink k L) fun p => ?_
+    (fun _ => Finset.Subset.rfl) (fun _ => by norm_num [unweightedTreeTail]) fun p => ?_
   change treeTailSlope k L (treeTailNELink k L p) *
       (unweightedTreeTail k L).toWeightedCongestionGame.load (treeTailNE k L)
         (treeTailNELink k L p) ≤
