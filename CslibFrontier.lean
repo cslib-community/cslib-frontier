@@ -4772,6 +4772,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct
 public import CslibFrontier.Foundations.BooleanAnalysis.Affinity
 public import CslibFrontier.DataStructure.DisjointSet.Tarjan
 public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
+public import CslibFrontier.Logics.Propositional.Resolution.FusionInterpolation
 public import CslibFrontier.Foundations.Data.List.GetD
 public import CslibFrontier.Computability.QueryComplexity.Quantum.Grover
 public import CslibFrontier.Foundations.Analysis.Calculus.ParametricIntegralExp
