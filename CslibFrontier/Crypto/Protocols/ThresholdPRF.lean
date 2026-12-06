@@ -13,7 +13,6 @@ public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Interpolation
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.PMFSwap
@@ -166,7 +165,6 @@ theorem simShareInExp_eq_share_smul (params : Shamir.Params F Party)
     (h : M) (i : Party) :
     simShareInExp params L (a • h) (fun l => Shamir.share params r a l.val • h) i =
       Shamir.share params r a i • h := by
-  classical
   have hsh := (Shamir.share_smul_eq_eval_basis_smul_add_sum params r a hL i h).symm
   rw [← Finset.sum_coe_sort L
     (fun l => (Lagrange.basis (Finset.insertNone L) params.pointOrZero (some l)).eval
@@ -178,7 +176,6 @@ theorem simShareInExp_eq_share_smul (params : Shamir.Params F Party)
 theorem simShareInExp_apply_mem (params : Shamir.Params F Party)
     (L : Finset Party) (target : M) (shareElems : L → M) (l₀ : L) :
     simShareInExp params L target shareElems l₀.val = shareElems l₀ := by
-  classical
   have hinj : Set.InjOn params.pointOrZero ↑(Finset.insertNone L) :=
     params.pointOrZero_injective.injOn
   have hmem : (some l₀.val : Option Party) ∈ Finset.insertNone L :=
@@ -198,7 +195,6 @@ on `S`. -/
 theorem combine_simShareInExp (params : Shamir.Params F Party)
     {L S : Finset Party} (hLS : L.card < S.card) (target : M) (shareElems : L → M) :
     Shamir.combine params S (simShareInExp params L target shareElems) = target := by
-  classical
   have hinjS : Set.InjOn (fun i : S => params.point i) ↑(Finset.univ : Finset S) :=
     fun a _ b _ h => Subtype.ext (params.point_injective h)
   have hinjL : Set.InjOn params.pointOrZero ↑(Finset.insertNone L) :=

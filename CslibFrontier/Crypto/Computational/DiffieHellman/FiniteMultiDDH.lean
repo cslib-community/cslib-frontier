@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -12,7 +12,8 @@ public import Mathlib.Algebra.Module.ZMod
 public import Mathlib.Data.Fintype.Pi
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.UniformRelabel
-import Mathlib.FieldTheory.Finite.Basic
+import Mathlib.Algebra.Field.ZMod
+import Mathlib.Tactic.LinearCombination
 
 /-!
 # Fixed-group finite-index Multi-DDH rerandomization
