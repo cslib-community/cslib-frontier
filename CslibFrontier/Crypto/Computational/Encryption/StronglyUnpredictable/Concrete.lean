@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.StronglyUnpredictabl
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Game.Experiment
 import CslibFrontier.Crypto.Negligible.InversePolynomial
+import CslibFrontier.Probability.PMF.UniformPoint
 
 /-!
 # Concrete ciphertext-hit and collision bounds for strongly unpredictable encryption
@@ -20,8 +21,9 @@ Packages `CiphertextHitBound`, `CiphertextHitBound.collision_le`, and `StronglyU
 establishes concrete-to-asymptotic bridges, and exhibits exact `= 1` target-hit and collision
 attacks whenever an encryption output distribution is a non-error point mass `PMF.pure (some c)`.
 Single-parameter `Game.SuccWithin` bounds fail whenever one `(n, r)` parameter admits such a
-point mass with `ε n r < 1`, whereas asymptotic `StronglyUnpredictable` fails whenever point
-masses occur at arbitrarily large parameters (`∃ᶠ n in Filter.atTop`).
+point mass with `ε n r < 1`, whereas asymptotic `StronglyUnpredictable` fails whenever some nonzero
+constant threshold `δ` is reached at arbitrarily large parameters (`∃ᶠ n in Filter.atTop`), and in
+particular for point masses (`δ = 1`).
 
 ## Main definitions
 
@@ -35,10 +37,11 @@ masses occur at arbitrarily large parameters (`∃ᶠ n in Filter.atTop`).
 
 ## Main results
 
-* `Cslib.Crypto.Encryption.succProbability_ciphertextHitGame_pure`,
+* `Cslib.Crypto.Encryption.succProbability_ciphertextHitGame_of_eval_pure`,
   `Cslib.Crypto.Encryption.succProbability_ciphertextHitGame_le`,
-  `Cslib.Crypto.Encryption.ciphertextHit_succWithin_of_bound`: point evaluation and
-  `Game.SuccWithin` bound for `ciphertextHitGame`.
+  `Cslib.Crypto.Encryption.ciphertextHit_succWithin_of_bound`: point evaluation (for any selector
+  whose evaluated law at `n` is `PMF.pure (pk, m, cStar)`) and `Game.SuccWithin` bound for
+  `ciphertextHitGame`.
 * `Cslib.Crypto.Encryption.succProbability_ciphertextCollisionGame_le`,
   `Cslib.Crypto.Encryption.ciphertextCollision_succWithin_of_bound`: `Game.SuccWithin` lifting of
   `CiphertextHitBound.collision_le`.
@@ -51,8 +54,10 @@ masses occur at arbitrarily large parameters (`∃ᶠ n in Filter.atTop`).
   `Cslib.Crypto.Encryption.not_ciphertextCollision_succWithin_of_deterministic`: exact `= 1`
   single-parameter `Game.SuccWithin` refutations when `ProbComp.eval (encrypt n (pk n) (m n))` is
   a point mass `PMF.pure (some c)`.
-* `Cslib.Crypto.Encryption.not_stronglyUnpredictable_of_frequently_pointMass`: asymptotic refutation
-  whenever `PMF.pure (some c)` point masses occur at arbitrarily large security parameters.
+* `Cslib.Crypto.Encryption.not_stronglyUnpredictable_of_frequently_ge`,
+  `Cslib.Crypto.Encryption.not_stronglyUnpredictable_of_frequently_pointMass`: asymptotic refutation
+  whenever a nonzero ciphertext hit threshold `δ` (or a `PMF.pure (some c)` point mass) occurs at
+  arbitrarily large security parameters.
 
 ## References
 
@@ -98,18 +103,13 @@ private theorem succProbability_hit_point {PK Msg C : Type} [DecidableEq C]
       let c ← encrypt pk m
       return decide (c = some cStar)) =
       ((ProbComp.eval (encrypt pk m)) (some cStar)).toNNReal := by
-  unfold Experiment.succProbability Game.succProbability
-  rw [ProbComp.eval_bind, PMF.bind_apply]
-  have hterm : ∀ c : Option C,
-      (ProbComp.eval (encrypt pk m)) c * (ProbComp.eval (pure (decide (c = some cStar)))) true =
-        if c = some cStar then (ProbComp.eval (encrypt pk m)) (some cStar) else 0 := by
-    intro c
-    by_cases hc : c = some cStar
-    · subst hc; simp [ProbComp.eval_pure, PMF.pure_apply]
-    · simp [hc, ProbComp.eval_pure, PMF.pure_apply]
-  simp_rw [hterm, tsum_ite_eq]
+  simp only [Experiment.succProbability, Game.succProbability, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.bind_pure_decide_eq_apply_true']
 
-private theorem succProbability_ciphertextHitGame_of_eval_pure {PK Msg C : ℕ → Type}
+/-- On any selector `A` whose evaluated law at `n` equals `PMF.pure (pk, m, cStar)`,
+`ciphertextHitGame` succeeds with probability
+`((ProbComp.eval (encrypt n pk m)) (some cStar)).toNNReal`. -/
+theorem succProbability_ciphertextHitGame_of_eval_pure {PK Msg C : ℕ → Type}
     [∀ n, DecidableEq (C n)]
     (encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n)))
     {A : ∀ n, ProbComp (PK n × Msg n × C n)} {n : ℕ}
@@ -121,16 +121,6 @@ private theorem succProbability_ciphertextHitGame_of_eval_pure {PK Msg C : ℕ �
   rw [ProbComp.eval_bind, hA, PMF.pure_bind]
   dsimp only
   exact succProbability_hit_point (encrypt n) pk m cStar
-
-/-- On a deterministic selector `fun n => pure (pk n, m n, cStar n)`, `ciphertextHitGame` succeeds
-with probability `((ProbComp.eval (encrypt n (pk n) (m n))) (some (cStar n))).toNNReal`. -/
-theorem succProbability_ciphertextHitGame_pure {PK Msg C : ℕ → Type} [∀ n, DecidableEq (C n)]
-    (encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n)))
-    (pk : ∀ n, PK n) (m : ∀ n, Msg n) (cStar : ∀ n, C n) (n : ℕ) :
-    Game.succProbability
-        (ciphertextHitGame encrypt (fun k => pure (pk k, m k, cStar k)) n) =
-      ((ProbComp.eval (encrypt n (pk n) (m n))) (some (cStar n))).toNNReal :=
-  succProbability_ciphertextHitGame_of_eval_pure encrypt (ProbComp.eval_pure _)
 
 /-- Every selector `A` has `ciphertextHitGame` success probability at most `ε` under
 `CiphertextHitBound (encrypt n) ε`. -/
@@ -183,8 +173,8 @@ theorem ciphertextCollision_succWithin_of_bound {PK Msg C : ℕ → Type}
 
 /-- **Concrete-to-asymptotic bridge for `StronglyUnpredictable`:** if `ciphertextHitGame encrypt`
 satisfies `Game.SuccWithin` against `Within` with error `ε`, and one resource schedule `r` gives
-negligible error while `Within n (r n)` admits an execution realizing every `(pk, m, c)` point at
-parameter `n`, then `encrypt` is `StronglyUnpredictable`. -/
+negligible error while `Within n (r n)` admits an execution whose evaluated output at parameter `n`
+is the point mass `PMF.pure (pk, m, c)`, then `encrypt` is `StronglyUnpredictable`. -/
 theorem stronglyUnpredictable_of_ciphertextHit_succWithin {PK Msg C : ℕ → Type}
     [∀ n, DecidableEq (C n)] {Resource : Type*}
     {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
@@ -194,13 +184,13 @@ theorem stronglyUnpredictable_of_ciphertextHit_succWithin {PK Msg C : ℕ → Ty
     (hsched : ∃ r : ℕ → Resource,
       Negligible (fun n => ε n (r n)) ∧
         ∀ n (pk : PK n) (m : Msg n) (c : C n),
-          ∃ A, Within n (r n) A ∧ A n = pure (pk, m, c)) :
+          ∃ A, Within n (r n) A ∧ ProbComp.eval (A n) = PMF.pure (pk, m, c)) :
     StronglyUnpredictable encrypt := by
   rcases hsched with ⟨r, hneg, hwithin⟩
   refine StronglyUnpredictable.of_bound hneg fun n pk m c => ?_
   rcases hwithin n pk m c with ⟨A, hw, hA⟩
   have hs := hsucc n (r n) A hw
-  rwa [succProbability_ciphertextHitGame_of_eval_pure encrypt (congrArg ProbComp.eval hA)] at hs
+  rwa [succProbability_ciphertextHitGame_of_eval_pure encrypt hA] at hs
 
 /-- Asymptotic `StronglyUnpredictable` implies `ciphertextCollisionGame` is indistinguishable from
 `PMF.pure false` against arbitrary selector distributions. -/
@@ -217,14 +207,14 @@ theorem stronglyUnpredictable_indistinguishable_collision {PK Msg C : ℕ → Ty
 /-! ### Exact `= 1` point-mass attacks over arbitrary `{Within}` -/
 
 /-- Target-hit attack deterministically submitting `(pk n, m n, c n)`. -/
-def deterministicHitAttack {PK Msg C : ℕ → Type}
+@[expose] def deterministicHitAttack {PK Msg C : ℕ → Type}
     (pk : ∀ n, PK n) (m : ∀ n, Msg n) (c : ∀ n, C n) :
     ∀ n, ProbComp (PK n × Msg n × C n) :=
   fun n => pure (pk n, m n, c n)
 
 /-- Collision attack deterministically submitting the identical pair `((pk n, m n), (pk n, m n))`.
 -/
-def deterministicCollisionAttack {PK Msg : ℕ → Type}
+@[expose] def deterministicCollisionAttack {PK Msg : ℕ → Type}
     (pk : ∀ n, PK n) (m : ∀ n, Msg n) :
     ∀ n, ProbComp ((PK n × Msg n) × (PK n × Msg n)) :=
   fun n => pure ((pk n, m n), (pk n, m n))
@@ -236,8 +226,9 @@ theorem succProbability_deterministicHitAttack {PK Msg C : ℕ → Type} [∀ n,
     (pk : ∀ n, PK n) (m : ∀ n, Msg n) (c : ∀ n, C n) {n : ℕ}
     (hdet : ProbComp.eval (encrypt n (pk n) (m n)) = PMF.pure (some (c n))) :
     Game.succProbability (ciphertextHitGame encrypt (deterministicHitAttack pk m c) n) = 1 := by
-  have heq := succProbability_ciphertextHitGame_pure encrypt pk m c n
-  unfold deterministicHitAttack
+  have heq := succProbability_ciphertextHitGame_of_eval_pure encrypt
+    (A := deterministicHitAttack pk m c) (n := n) (pk := pk n) (m := m n) (cStar := c n)
+    (ProbComp.eval_pure _)
   rw [heq, hdet, PMF.pure_apply]
   simp
 
@@ -293,6 +284,19 @@ theorem not_ciphertextCollision_succWithin_of_deterministic {PK Msg C : ℕ → 
   rw [succProbability_deterministicCollisionAttack pk m hdet] at hbound
   exact not_lt_of_ge hbound hlt
 
+/-- Any scheme whose non-error ciphertext hit probability reaches a nonzero constant `δ : ℝ≥0`
+at arbitrarily large parameters fails asymptotic `StronglyUnpredictable`. -/
+theorem not_stronglyUnpredictable_of_frequently_ge {PK Msg C : ℕ → Type}
+    {encrypt : ∀ n, PK n → Msg n → ProbComp (Option (C n))}
+    {δ : ℝ≥0} (hδ : δ ≠ 0)
+    (hfreq : ∃ᶠ n in Filter.atTop,
+      ∃ (pk : PK n) (m : Msg n) (c : C n),
+        δ ≤ ((ProbComp.eval (encrypt n pk m)) (some c)).toNNReal) :
+    ¬ StronglyUnpredictable encrypt := by
+  rintro ⟨ε, hneg, hbound⟩
+  exact not_negligible_of_frequently_ge hδ
+    (hfreq.mono fun n ⟨pk, m, c, hle⟩ => hle.trans (hbound n pk m c)) hneg
+
 /-- Any scheme whose evaluated ciphertext distribution equals a non-error point mass
 `PMF.pure (some c)` at arbitrarily large parameters fails asymptotic `StronglyUnpredictable`. -/
 theorem not_stronglyUnpredictable_of_frequently_pointMass {PK Msg C : ℕ → Type}
@@ -300,10 +304,8 @@ theorem not_stronglyUnpredictable_of_frequently_pointMass {PK Msg C : ℕ → Ty
     (hfreq : ∃ᶠ n in Filter.atTop,
       ∃ (pk : PK n) (m : Msg n) (c : C n),
         ProbComp.eval (encrypt n pk m) = PMF.pure (some c)) :
-    ¬ StronglyUnpredictable encrypt := by
-  rintro ⟨ε, hneg, hbound⟩
-  refine not_negligible_of_frequently_ge one_ne_zero ?_ hneg
-  refine hfreq.mono fun n ⟨pk, m, c, heval⟩ => ?_
-  simpa [heval, PMF.pure_apply] using hbound n pk m c
+    ¬ StronglyUnpredictable encrypt :=
+  not_stronglyUnpredictable_of_frequently_ge one_ne_zero
+    (hfreq.mono fun _ ⟨pk, m, c, heval⟩ => ⟨pk, m, c, by simp [heval, PMF.pure_apply]⟩)
 
 end Cslib.Crypto.Encryption
