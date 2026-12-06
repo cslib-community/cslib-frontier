@@ -7104,6 +7104,7 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.CyclicGroupFamily
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.WhiteChains
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.PolynomialEvaluationCollision
 public import CslibFrontier.Crypto.Computational.DiffieHellman.EvenOrder
+public import CslibFrontier.Computability.Machines.TagSystem.Basic
 public import CslibFrontier.DataStructure.SearchTree.PointerMachine.Structured.Seek
 public import CslibFrontier.Computability.Circuit.CriticalPath
 public import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
