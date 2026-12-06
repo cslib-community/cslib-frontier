@@ -11,6 +11,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.ImpulseCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.DescriptorCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.StepResponse
 import Mathlib.Analysis.Normed.Algebra.MatrixExponential
+import Mathlib.Data.List.GetD
 
 /-!
 # Kernel-checked step-response bands
@@ -54,11 +55,23 @@ soundness theorem `Cslib.LinearAlgebra.StepBandCert.encloses` states the band fo
 response of `G.toSystem`, and `Cslib.LinearAlgebra.StepBandCert.tendsto_stepResponse` that the
 response tends to the rational final value `C x∞`. A rejected certificate proves nothing.
 
+**Integer steps.** Exact rational Taylor sums normalize every intermediate rational. The integer
+check `Cslib.LinearAlgebra.StepBandCert.rowsOkZ` takes `A = Â / a` and `P = P̂ / p`
+(`StepBandCert.IntData`) and centers `ĉ / D` (`StepBandCert.GridPointZ`) with `Â`, `P̂`, `ĉ`
+integer, and runs the Taylor recurrence on integer vectors over the shared denominator
+`K! eᴷ D` (`Cslib.LinearAlgebra.taylorZ`, `Cslib.LinearAlgebra.tayOkZ`), so the kernel does
+integer multiply-adds. `Cslib.LinearAlgebra.StepBandCert.rowsOk_of_rowsOkZ` turns accepted
+integer rows into accepted rational rows, so `StepBandCert.encloses` applies unchanged.
+
 ## Main definitions
 
 * `Cslib.LinearAlgebra.BandRow`, `Cslib.LinearAlgebra.StepBand`, `StepBand.spans`,
   `StepBand.lo`, `StepBand.hi`, `StepBand.Encloses`, `StepBand.maxLe`, `StepBand.settles`.
 * `Cslib.LinearAlgebra.StepBandCert`, `Cslib.LinearAlgebra.StepBandCert.check`.
+* `Cslib.LinearAlgebra.taylorZ`, `Cslib.LinearAlgebra.tayOkZ`: the integer Taylor recurrence
+  and check over shared denominators, built on the integer row computations of `RowMatrix.lean`
+  (`rowsMulVec`, `quadForm` and `zLin` at `ℤ`); `Cslib.LinearAlgebra.StepBandCert.stepOkZ`,
+  `Cslib.LinearAlgebra.StepBandCert.rowsOkZ`.
 
 ## Main results
 
@@ -71,6 +84,9 @@ response tends to the rational final value `C x∞`. A rejected certificate prov
   `Cslib.LinearAlgebra.StepBand.Encloses.mem_rows`.
 * `Cslib.LinearAlgebra.StepBandCert.encloses`,
   `Cslib.LinearAlgebra.StepBandCert.tendsto_stepResponse`.
+* `Cslib.LinearAlgebra.taylorZ_spec`, `Cslib.LinearAlgebra.tayOkZ_sound`,
+  `Cslib.LinearAlgebra.StepBandCert.stepOk_of_stepOkZ`,
+  `Cslib.LinearAlgebra.StepBandCert.rowsOk_of_rowsOkZ`: soundness of the integer steps.
 -/
 
 public section
@@ -298,20 +314,6 @@ private theorem realOfList_vecLin (n : ℕ) (a b : ℚ) (v w : List ℚ) :
     realOfList n (vecLin n a b v w) = (a : ℝ) • realOfList n v + (b : ℝ) • realOfList n w := by
   funext i
   simp [realOfList, vecLin, ofList_apply, List.getD_eq_getElem?_getD]
-
-/-- The empty list reads as the zero vector. -/
-private theorem realOfList_nil (n : ℕ) : realOfList n [] = 0 := by
-  funext i
-  simp [realOfList, ofList_apply]
-
-/-- `quadForm` computes the real quadratic form `xᵀ P x`. -/
-private theorem cast_quadForm (n : ℕ) (P : List (List ℚ)) (x : List ℚ) :
-    (quadForm n P x : ℝ) = realOfList n x ⬝ᵥ realOfRows n n P *ᵥ realOfList n x := by
-  have h : (Rat.castHom ℝ) ∘ (ofLists n n P *ᵥ ofList n x) =
-      realOfRows n n P *ᵥ realOfList n x :=
-    funext fun i => (Rat.castHom ℝ).map_mulVec _ _ i
-  rw [quadForm_eq]
-  exact ((Rat.castHom ℝ).map_dotProduct _ _).trans (by rw [h]; rfl)
 
 /-- The Taylor recurrence from index `j`: with `term = (h ^ j / j!) A ^ j c` and
 `sum = ∑_{i < j} (h ^ i / i!) A ^ i c`, `K` more steps give the sum up to `j + K` and the term of
@@ -840,6 +842,265 @@ theorem tendsto_stepResponse {band : StepBand} (h : c.check G v o band = true) :
   rw [RatLTI.toSystem_D G hG, zero_mulVec, add_zero] at this
   rw [yinf, cast_getD_rowsMulVec]
   exact this
+
+end StepBandCert
+
+/-! ### Integer arithmetic over shared denominators
+
+The rational step check normalizes every intermediate rational of the Taylor sum. Over shared
+denominators the kernel does integer multiply-adds instead: with `A = Â / a`, `h = ĥ / d` and
+`c = ĉ / D` (`Â`, `ĥ`, `ĉ` integer), the integer vectors `uⱼ = ĥ ʲ Âʲ ĉ` and
+`σⱼ₊₁ = (j + 1) e (σⱼ + uⱼ)`, `σ₀ = 0`, with `e = a d`, give the Taylor sum and its first
+omitted term over the common denominator `M = K! eᴷ D` (`taylorZ`, `taylorZ_spec`). With
+`P = P̂ / p`, the check `2 (dᵀ P d + qᵀ P q) ≤ δ²` becomes one comparison of integer quadratic
+forms (`tayOkZ`, `tayOkZ_sound`). The row computations are those of `RowMatrix.lean` at `ℤ`:
+`rowsMulVec`, `quadForm`, `zLin`, and the scalings `ratOfZ`, `ratRowsOfZ`. -/
+
+/-- The integer Taylor recurrence from index `j`: `K` more steps of `u ↦ ĥ (Â u)` and
+`σ ↦ (j + 1) e (σ + u)`. -/
+@[expose] def taylorZAux (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) :
+    ℕ → ℕ → List ℤ → List ℤ → List ℤ × List ℤ
+  | _, 0, u, σ => (σ, u)
+  | j, K + 1, u, σ => taylorZAux n A e hn (j + 1) K ((rowsMulVec n n A u).map (hn * ·))
+      (zLin ((j + 1) * e) ((j + 1) * e) σ u)
+
+/-- The integer Taylor sum and first omitted term of order `K` at the integer center `c`, both
+over the common denominator `K! eᴷ D` when `c` is over `D` (`taylorZ_spec`). -/
+@[expose] def taylorZ (n : ℕ) (A : List (List ℤ)) (e hn : ℤ) (K : ℕ) (c : List ℤ) :
+    List ℤ × List ℤ :=
+  taylorZAux n A e hn 0 K c []
+
+/-- **The integer Taylor recurrence.** If `ĥ Z = h E A` on real vectors (`Z` the integer
+matrix, `A` the real one), the invariant `u = j! Eʲ D (hʲ / j!) Aʲ c` and
+`σ = j! Eʲ D ∑_{i < j} (hⁱ / i!) Aⁱ c` holds after every step. -/
+private theorem taylorZAux_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A : List (List ℤ))
+    (e hn : ℤ) (h D : ℝ) (c : Fin n → ℝ)
+    (hZA : ∀ w : Fin n → ℝ, (hn : ℝ) • (realOfZRows n A *ᵥ w) = (h * e) • (Aq *ᵥ w)) :
+    ∀ (K j : ℕ) (u σ : List ℤ),
+      realOfZ n u = (j.factorial * (e : ℝ) ^ j * D) • ((h ^ j / j.factorial) • (Aq ^ j *ᵥ c)) →
+      realOfZ n σ = (j.factorial * (e : ℝ) ^ j * D) •
+        ∑ i ∈ Finset.range j, (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) →
+      realOfZ n (taylorZAux n A e hn j K u σ).1 =
+          ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
+            ∑ i ∈ Finset.range (j + K), (h ^ i / i.factorial) • (Aq ^ i *ᵥ c) ∧
+        realOfZ n (taylorZAux n A e hn j K u σ).2 =
+          ((j + K).factorial * (e : ℝ) ^ (j + K) * D) •
+            ((h ^ (j + K) / (j + K).factorial) • (Aq ^ (j + K) *ᵥ c))
+  | 0, j, u, σ, hu, hs => by simpa [taylorZAux] using ⟨hs, hu⟩
+  | K + 1, j, u, σ, hu, hs => by
+    rw [taylorZAux, show j + (K + 1) = j + 1 + K by omega]
+    have hf : (j.factorial : ℝ) ≠ 0 := by positivity
+    refine taylorZAux_spec n Aq A e hn h D c hZA K (j + 1) _ _ ?_ ?_
+    · have key : (hn : ℝ) • (realOfZRows n A *ᵥ (Aq ^ j *ᵥ c)) =
+          (h * e) • (Aq ^ (j + 1) *ᵥ c) := by
+        rw [hZA, mulVec_mulVec, ← pow_succ']
+      rw [realOfZ_map_mul, realOfZ_rowsMulVec, hu, mulVec_smul, mulVec_smul,
+        smul_comm (hn : ℝ) (_ : ℝ), smul_comm (hn : ℝ) (_ : ℝ), key]
+      match_scalars
+      push_cast [Nat.factorial_succ]
+      field_simp
+      ring
+    · rw [realOfZ_zLin, hs, hu, Finset.sum_range_succ, smul_add]
+      match_scalars <;> push_cast [Nat.factorial_succ] <;> field_simp <;> ring
+
+/-- **Soundness of the integer Taylor sum.** If `ĥ Z = h e A` on real vectors and the real
+center is `c₀ = D c`, then `taylorZ` gives `K! eᴷ D` times the Taylor sum of order `K` of
+`exp (h A) c` and of its first omitted term. -/
+theorem taylorZ_spec (n : ℕ) (Aq : Matrix (Fin n) (Fin n) ℝ) (A : List (List ℤ)) (e hn : ℤ)
+    (h D : ℝ) (c : Fin n → ℝ) (cz : List ℤ) (K : ℕ)
+    (hZA : ∀ w : Fin n → ℝ, (hn : ℝ) • (realOfZRows n A *ᵥ w) = (h * e) • (Aq *ᵥ w))
+    (hc : realOfZ n cz = D • c) :
+    realOfZ n (taylorZ n A e hn K cz).1 = (K.factorial * (e : ℝ) ^ K * D) •
+        ∑ j ∈ Finset.range K, (h ^ j / j.factorial) • (Aq ^ j *ᵥ c) ∧
+      realOfZ n (taylorZ n A e hn K cz).2 = (K.factorial * (e : ℝ) ^ K * D) •
+        ((h ^ K / K.factorial) • (Aq ^ K *ᵥ c)) := by
+  have := taylorZAux_spec n Aq A e hn h D c hZA K 0 cz [] (by simp [hc]) (by
+    funext i; simp)
+  simpa [taylorZ] using this
+
+/-- The integer form of the Taylor check of `StepBandCert.stepOk`, for `A = Â / a`,
+`P = P̂ / p`, the step `h = ĥ / d` (`h.num / h.den`) and centers `c = ĉ / D`, `c' = ĉ' / D'`:
+with `e = a d` and `M = K! eᴷ D`, the deviation `M D' (T - c') = D' σ - M ĉ'` and the omitted
+term `M q = u` are integer vectors, and `2 (dᵀ P d + qᵀ P q) ≤ δ²` is checked with both sides
+multiplied by `p M² D'²`. -/
+@[expose] def tayOkZ (n : ℕ) (A : List (List ℤ)) (a : ℕ) (P : List (List ℤ)) (p K : ℕ) (h : ℚ)
+    (c : List ℤ) (D : ℕ) (c' : List ℤ) (D' : ℕ) (δ : ℚ) : Bool :=
+  let e : ℤ := a * h.den
+  let tz := taylorZ n A e h.num K c
+  let M : ℤ := K.factorial * e ^ K * D
+  let dz := zLin D' (-M) tz.1 c'
+  decide (2 * (((quadForm n P dz : ℤ) : ℚ) + ((quadForm n P tz.2 : ℤ) : ℚ) * D' ^ 2) ≤
+    δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2)
+
+/-- **Soundness of the integer Taylor check**: an accepted `tayOkZ` gives the Taylor check of
+`StepBandCert.stepOk` for the rational data it scales. -/
+theorem tayOkZ_sound {n a p K D D' : ℕ} {A P : List (List ℤ)} {h δ : ℚ} {c c' : List ℤ}
+    (ha : 0 < a) (hp : 0 < p) (hD : 0 < D) (hD' : 0 < D')
+    (hchk : tayOkZ n A a P p K h c D c' D' δ = true) :
+    2 * (quadForm n (ratRowsOfZ p P) (vecLin n 1 (-1)
+        (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1 (ratOfZ D' c')) +
+      quadForm n (ratRowsOfZ p P) (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).2) ≤ δ ^ 2 := by
+  simp only [tayOkZ, decide_eq_true_eq] at hchk
+  set e : ℤ := a * h.den with he
+  set M : ℤ := K.factorial * e ^ K * D with hM
+  set tz := taylorZ n A e h.num K c
+  set Aq := realOfRows n n (ratRowsOfZ a A)
+  set cq := realOfList n (ratOfZ D c)
+  have ha' : (a : ℝ) ≠ 0 := by positivity
+  have hD0 : (D : ℝ) ≠ 0 := by positivity
+  have hD'0 : (D' : ℝ) ≠ 0 := by positivity
+  have hp0 : (0 : ℝ) < p := by exact_mod_cast hp
+  have hZA : ∀ w : Fin n → ℝ, (h.num : ℝ) • (realOfZRows n A *ᵥ w) =
+      ((h : ℝ) * (e : ℝ)) • (Aq *ᵥ w) := by
+    intro w
+    have hn : (h.num : ℝ) = (h : ℝ) * h.den := by
+      have hd : (h.den : ℝ) ≠ 0 := by positivity
+      rw [Rat.cast_def]
+      field_simp
+    rw [show Aq = ((a : ℝ)⁻¹) • realOfZRows n A from realOfRows_ratRowsOfZ n a A, smul_mulVec,
+      smul_smul, hn, he]
+    congr 1
+    push_cast
+    field_simp
+  have hc : realOfZ n c = (D : ℝ) • cq := by
+    rw [show cq = _ from realOfList_ratOfZ n D c, smul_smul, mul_inv_cancel₀ hD0, one_smul]
+  obtain ⟨hT, hQ⟩ := taylorZ_spec n Aq A e h.num h D cq c K hZA hc
+  obtain ⟨hT', hQ'⟩ := realOfList_taylor n (ratRowsOfZ a A) h K (ratOfZ D c)
+  set T := realOfList n (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1
+  set Q := realOfList n (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).2
+  set Mr : ℝ := K.factorial * (e : ℝ) ^ K * D with hMr
+  have hMr' : (M : ℝ) = Mr := by rw [hM, hMr]; push_cast; ring
+  have hM0 : Mr ≠ 0 := by
+    have : (e : ℝ) ≠ 0 := by rw [he]; push_cast; positivity
+    rw [hMr]; positivity
+  rw [← hT'] at hT
+  rw [← hQ'] at hQ
+  set d := realOfList n (vecLin n 1 (-1) (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1
+    (ratOfZ D' c'))
+  have hd : d = T - ((D' : ℝ)⁻¹) • realOfZ n c' := by
+    simp only [d, realOfList_vecLin, realOfList_ratOfZ, T]
+    push_cast
+    module
+  have hdz : realOfZ n (zLin D' (-M) tz.1 c') = (Mr * D') • d := by
+    rw [realOfZ_zLin, hT, hd]
+    push_cast
+    rw [hMr']
+    match_scalars <;> field_simp
+  have hPq : realOfRows n n (ratRowsOfZ p P) = ((p : ℝ)⁻¹) • realOfZRows n P :=
+    realOfRows_ratRowsOfZ n p P
+  have q1 := cast_quadForm_int n P (zLin D' (-M) tz.1 c')
+  have q2 := cast_quadForm_int n P tz.2
+  rw [hdz, mulVec_smul, dotProduct_smul, smul_dotProduct] at q1
+  rw [hQ, mulVec_smul, dotProduct_smul, smul_dotProduct] at q2
+  have hchk' : ((2 * (((quadForm n P (zLin D' (-M) tz.1 c') : ℤ) : ℚ) +
+      ((quadForm n P tz.2 : ℤ) : ℚ) * D' ^ 2) : ℚ) : ℝ) ≤
+      ((δ ^ 2 * p * ((M * D' : ℤ) : ℚ) ^ 2 : ℚ) : ℝ) := by exact_mod_cast hchk
+  push_cast at hchk'
+  rw [q1, q2, hMr'] at hchk'
+  have e1 := cast_quadForm n (ratRowsOfZ p P) (vecLin n 1 (-1)
+    (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1 (ratOfZ D' c'))
+  have e2 := cast_quadForm n (ratRowsOfZ p P) (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).2
+  rw [hPq, smul_mulVec, dotProduct_smul] at e1 e2
+  have goal : ((2 * (quadForm n (ratRowsOfZ p P) (vecLin n 1 (-1)
+      (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).1 (ratOfZ D' c')) +
+      quadForm n (ratRowsOfZ p P) (taylor n (ratRowsOfZ a A) h K (ratOfZ D c)).2) : ℚ) : ℝ) ≤
+      ((δ ^ 2 : ℚ) : ℝ) := by
+    push_cast
+    rw [e1, e2]
+    simp only [smul_eq_mul] at hchk' ⊢
+    set X := d ⬝ᵥ realOfZRows n P *ᵥ d
+    set Y := Q ⬝ᵥ realOfZRows n P *ᵥ Q
+    have hpos : 0 < (p : ℝ) * (Mr * D') ^ 2 := by positivity
+    have key : ((p : ℝ) * (Mr * D') ^ 2) * (2 * ((p : ℝ)⁻¹ * X + (p : ℝ)⁻¹ * Y)) ≤
+        ((p : ℝ) * (Mr * D') ^ 2) * (δ : ℝ) ^ 2 := by
+      have e3 : ((p : ℝ) * (Mr * D') ^ 2) * (2 * ((p : ℝ)⁻¹ * X + (p : ℝ)⁻¹ * Y)) =
+          2 * (Mr * D' * (Mr * D' * X) + Mr * (Mr * Y) * D' ^ 2) := by
+        field_simp
+      rw [e3]
+      linarith [hchk']
+    exact le_of_mul_le_mul_left key hpos
+  exact_mod_cast goal
+
+namespace StepBandCert
+
+/-- Integer data of a certificate and its model: `A = Â / a` and `P = P̂ / p`. -/
+structure IntData where
+  /-- The integer matrix `Â`. -/
+  A : List (List ℤ)
+  /-- The denominator `a` of `A`. -/
+  a : ℕ
+  /-- The integer matrix `P̂`. -/
+  P : List (List ℤ)
+  /-- The denominator `p` of `P`. -/
+  p : ℕ
+
+/-- Grid data with an integer center `ĉ` over the denominator `D`. -/
+structure GridPointZ where
+  /-- The integer center `ĉ`. -/
+  c : List ℤ
+  /-- The denominator `D` of the center. -/
+  D : ℕ
+  /-- The radius. -/
+  r : ℚ
+  /-- The slope bound. -/
+  s : ℚ
+
+/-- The rational grid data of `q`: the center `ĉ / D`. -/
+@[expose] def GridPointZ.toGridPoint (q : GridPointZ) : GridPoint := ⟨ratOfZ q.D q.c, q.r, q.s⟩
+
+variable {n m p : ℕ} (c : StepBandCert) (G : RatLTI n m p) (v : List ℚ) (o : Fin p)
+
+/-- Whether `z` scales the matrices of `G` and `c`: `a, p > 0`, `G.A = Â / a`, `P = P̂ / p`. -/
+@[expose] def IntData.ok (z : IntData) : Bool :=
+  decide (0 < z.a) && decide (0 < z.p) && decide (G.A = ratRowsOfZ z.a z.A) &&
+    decide (c.decay.P = ratRowsOfZ z.p z.P)
+
+/-- `StepBandCert.stepOk` with the Taylor check in integer arithmetic (`tayOkZ`). -/
+@[expose] def stepOkZ (z : IntData) (b b' : BandRow) (q q' : GridPointZ) : Bool :=
+  let h := b'.t - b.t
+  let δ := q'.r - q.r
+  let y₁ := c.yinf G o + outDev G o (ratOfZ q.D q.c)
+  let y₂ := c.yinf G o + outDev G o (ratOfZ q'.D q'.c)
+  let w := q.s * h / 2
+  decide (0 < h) && decide (0 ≤ δ) && decide (0 < q.D) && decide (0 < q'.D) &&
+    tayOkZ n z.A z.a z.P z.p c.order h q.c q.D q'.c q'.D δ &&
+    decide (0 ≤ q.s) &&
+    decide (c.slopeEnergy G v ≤ q.s ^ 2 * expLower c.expTerms (2 * c.decay.α * b.t)) &&
+    decide (b.lo + w ≤ y₁ - c.g * q.r) && decide (b.lo + w ≤ y₂ - c.g * q'.r) &&
+    decide (y₁ + c.g * q.r ≤ b.hi - w) && decide (y₂ + c.g * q'.r ≤ b.hi - w)
+
+/-- `StepBandCert.rowsOk` with integer steps (`stepOkZ`). -/
+@[expose] def rowsOkZ (z : IntData) : List BandRow → List GridPointZ → Bool
+  | [b], [q] => c.tailOk G o b q.toGridPoint
+  | b :: b' :: bs, q :: q' :: qs => c.stepOkZ G v o z b b' q q' && rowsOkZ z (b' :: bs) (q' :: qs)
+  | _, _ => false
+
+variable {c G v o}
+
+/-- **An accepted integer step is an accepted step.** -/
+theorem stepOk_of_stepOkZ {z : IntData} (hz : z.ok c G = true) {b b' : BandRow}
+    {q q' : GridPointZ} (h : c.stepOkZ G v o z b b' q q' = true) :
+    c.stepOk G v o b b' q.toGridPoint q'.toGridPoint = true := by
+  simp only [IntData.ok, Bool.and_eq_true, decide_eq_true_eq] at hz
+  obtain ⟨⟨⟨ha, hp⟩, hA⟩, hP⟩ := hz
+  simp only [stepOkZ, Bool.and_eq_true, decide_eq_true_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hh, hδ⟩, hD⟩, hD'⟩, ht⟩, hs⟩, hsl⟩, hl₁⟩, hl₂⟩, hu₁⟩, hu₂⟩ := h
+  simp only [stepOk, GridPointZ.toGridPoint, Bool.and_eq_true, decide_eq_true_eq, hA, hP]
+  exact ⟨⟨⟨⟨⟨⟨⟨⟨by simpa using hh, by simpa using hδ⟩,
+    by simpa using tayOkZ_sound ha hp hD hD' ht⟩, decide_eq_true hs⟩, decide_eq_true hsl⟩,
+    decide_eq_true hl₁⟩, decide_eq_true hl₂⟩, decide_eq_true hu₁⟩, decide_eq_true hu₂⟩
+
+/-- **Accepted integer rows are accepted rows**, for the rational grid data. -/
+theorem rowsOk_of_rowsOkZ {z : IntData} (hz : z.ok c G = true) :
+    ∀ (rows : List BandRow) (pts : List GridPointZ), c.rowsOkZ G v o z rows pts = true →
+      c.rowsOk G v o rows (pts.map GridPointZ.toGridPoint) = true
+  | [_], [_], h => h
+  | _ :: _ :: _, _ :: _ :: _, h => by
+    rw [rowsOkZ, Bool.and_eq_true] at h
+    rw [List.map_cons, List.map_cons, rowsOk, stepOk_of_stepOkZ hz h.1, Bool.true_and]
+    exact rowsOk_of_rowsOkZ hz _ _ h.2
+  | [], _, h | [_], [], h | [_], _ :: _ :: _, h | _ :: _ :: _, [], h
+  | _ :: _ :: _, [_], h => by simp [rowsOkZ] at h
 
 end StepBandCert
 
