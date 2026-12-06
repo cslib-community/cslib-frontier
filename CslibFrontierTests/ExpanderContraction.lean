@@ -8,13 +8,15 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
+import CslibFrontier.Foundations.Combinatorics.Expander.QuotientPoincare
 
 /-!
 # Bounded-fiber graph contraction
 
-A five-vertex complete graph contracts to three vertices, with one unoccupied slot. The
-rotation examples exercise both branches, including return labels. Generic certificates retain
-arbitrary encodings, and option elimination also handles unbounded words and empty value types.
+A five-vertex complete graph contracts to three vertices, with one unoccupied slot. The examples
+exercise both rotation branches, crossing-dart multiplicities and the metric bound. Generic
+certificates retain arbitrary encodings, and option elimination also handles unbounded words and
+empty value types.
 -/
 
 namespace CslibFrontierTests.ExpanderContraction
@@ -35,6 +37,25 @@ example : threeVertices.rot (1, (0, 3)) = (0, (1, 1)) := by decide
 -- Slot (2, 1) would represent vertex 5 and is therefore an unused-slot self-loop.
 example : threeVertices.rot (2, (1, 4)) = (2, (1, 4)) := by decide
 example : RotationMap.finSlotDecode (m := 5) ((2, 1) : Fin 3 × Fin 2) = none := by decide
+
+-- Two original vertices over each of 0 and 1 give four directed darts from 0 to 1.
+example : (threeVertices.interedges {0} {1}).card = 4 := by decide
+
+-- In the complete graph the dart average is the independent-pair average. Two slots give 2².
+example : threeVertices.HasPoincareBound ℝ 4 := by
+  have hcap : 5 ≤ 2 * 3 := by decide
+  have hcover : Function.Surjective fun v => (RotationMap.finSlotEncode hcap v).1 := by
+    decide +revert
+  have hG : completeFive.HasPoincareBound ℝ 1 := by
+    intro f
+    rw [← Fintype.expect_prod_type (fun p : Fin 5 × Fin 5 => dist (f p.1) (f p.2) ^ 2)]
+    simp [completeFive]
+  have h := RotationMap.hasPoincareBound_contract (RotationMap.finSlotEncode hcap)
+    RotationMap.finSlotDecode (RotationMap.isPartialInv_finSlots hcap) completeFive hcover
+    (by norm_num) hG
+  change threeVertices.HasPoincareBound ℝ (1 * (Fintype.card (Fin 2) : ℝ) ^ 2) at h
+  norm_num [Fintype.card_fin] at h
+  exact h
 
 private theorem spectralExpansion_completeFive : completeFive.spectralExpansion = 0 := by
   apply le_antisymm ?_ completeFive.spectralExpansion_nonneg
