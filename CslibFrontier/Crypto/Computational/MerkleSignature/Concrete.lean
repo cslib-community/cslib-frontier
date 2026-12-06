@@ -9,12 +9,12 @@ module
 
 public import CslibFrontier.Crypto.Computational.MerkleSignature.Security
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Crypto.Computational.IndexedSignature.Concrete
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Potential
 import CslibFrontier.Probability.PMF.Bind
 
 /-!
-# Concrete query-bounded security for Merkle signatures
+# Concrete query accounting, collision breaks, and plug-and-pray sharpness for Merkle signatures
 
 This module adds concrete `Game.WithinAllQueries` query accounting, `1`-query hash-collision
 attacks, and plug-and-pray factor `2 ^ depth n` sharpness bounds over
@@ -25,8 +25,9 @@ attacks, and plug-and-pray factor `2 ^ depth n` sharpness bounds over
   external one-time signing query unconditionally (even for arbitrary unbounded `IndexedForger`s),
   and convert every `q`-query indexed forger into a `min q 1`-query one-time forger.
 * **Collision lower bound (`succProbability_indexedEufCmaGame_eq_one_of_collision`)**: for any
-  underlying scheme `S`, a single collision `(m₀, m₁)` of `H` gives a `1`-query forger winning
-  with probability `1`, proving the collision term is necessary even for `1`-query forgers.
+  underlying scheme `S`, a single key-universal collision `(m₀, m₁)` of `H` gives a `1`-query
+  forger winning with probability `1`, proving the collision term is necessary even for `1`-query
+  forgers.
 * **Factor `2 ^ depth n` optimality (`succProbability_indexedEufCmaGame_oneQueryLeafZeroPkForger`,
   `succProbability_eufOneTimeGame_oneTimeForger_leafZero_le`)**: when a one-time signature can be
   synthesized from `pk` alone and cross-key verification separates distinct public keys, a
@@ -94,7 +95,7 @@ private theorem isQueryBounded_run_plantedHandler (S : SignatureScheme)
       (OracleComp.sumHandler (fun j => StateT.lift (ProbOracleComp.sample (ProbComp.unifFin j)))
         (plantedHandler S H depth n k keys i bound)) prog).run signed).IsQueryBounded
       (plantedRem i signed) := by
-  refine IndexedSignatureScheme.isQueryBounded_run_interpret_of_potential (plantedRem i)
+  refine ProbOracleComp.isQueryBounded_run_interpret_of_potential (plantedRem i)
     (fun req signed cont hcont => ?_) prog signed
   unfold plantedHandler
   dsimp only
@@ -406,8 +407,9 @@ private theorem succProbability_eufOneTimeGame_oneTimeForgerAt_le
 `oneTimeForger` applied to `oneQueryLeafZeroPkForger` succeeds with probability at most
 `(1 + (2 ^ depth n - 1) * p_keyColl) / 2 ^ depth n`. Together with
 `succProbability_indexedEufCmaGame_oneQueryLeafZeroPkForger`, this shows the `2 ^ depth n` factor
-in `succProbability_indexedEufCmaGame_le` cannot be improved to a smaller constant when `p_keyColl`
-is small. -/
+on `oneTimeForger` in `succProbability_indexedEufCmaGame_le` (a function of `n`, specific to that
+reduction) cannot be improved to a smaller factor when `p_keyColl` and the additive
+`collisionFinder` term stay small. -/
 theorem succProbability_eufOneTimeGame_oneTimeForger_leafZero_le (S : SignatureScheme)
     (H : List Bool → List Bool → List Bool) (depth : ℕ → ℕ) (bound : ℕ → ℕ)
     {n : ℕ} {m₀ m₁ : List Bool} (otsOfVk : List Bool → List Bool → List Bool)

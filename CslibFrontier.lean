@@ -4495,6 +4495,7 @@ public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Acco
 public import CslibFrontier.Foundations.Geometry.Polygonal.Noncrossing
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordBoxProduct
 public import CslibFrontier.Languages.Probabilistic.Oracle.Norm.Init
+public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount.Potential
 public import CslibFrontier.Foundations.Data.Fin.Counting
 public import CslibFrontier.DataStructure.StateTransition.Resource
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.ReferenceRegularization

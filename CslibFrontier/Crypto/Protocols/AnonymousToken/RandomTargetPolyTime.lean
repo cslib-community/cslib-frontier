@@ -53,7 +53,7 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
   then rejects the entire claim list (`none`, mapping to `[]`, failing `Signature.oneMoreAccept`)
   if any decoded claim index satisfies `i ≥ N n`, with no modular wraparound or element filtering.
 * `reduceRedemptionsWord` preserves both `IsOraclePPT` (`isOraclePPT_reduceRedemptionsWord`) and
-  input-uniform query bounds (`withinWordQueries_reduceRedemptionsWord`), and matches
+  input-uniform query bounds (`withinAllQueries_reduceRedemptionsWord`), and matches
   `RandomTarget.reduceRedemptions` in exact `PMF` law inside `oneMoreWordGame`
   (`eval_oneMoreWordGame_reduceRedemptionsWord_eq`).
 
@@ -94,7 +94,7 @@ Word-level adversaries operate on uniform `List Bool` encodings over a typed mes
 
 ## Query-bounded transfer lemma
 
-* `Cslib.Crypto.AnonymousToken.withinWordQueries_reduceRedemptionsWord`,
+* `Cslib.Crypto.AnonymousToken.withinAllQueries_reduceRedemptionsWord`,
   `Cslib.Crypto.AnonymousToken.succWithin_extractedRedemptionWordGame_withinQueries`: query-only
   transfer (`Game.WithinAllQueries` bounds signing-oracle calls across inputs without bounding
   computational runtime).
@@ -375,7 +375,7 @@ private theorem reduceRedemptionsWord_queryBound (budget : ℕ → ℕ) (slotWor
     OracleComp.isCostBounded_map_iff] using h
 
 /-- `reduceRedemptionsWord` preserves `Game.WithinAllQueries` with the exact same query budget. -/
-theorem withinWordQueries_reduceRedemptionsWord (budget : ℕ → ℕ)
+theorem withinAllQueries_reduceRedemptionsWord (budget : ℕ → ℕ)
     (slotWord : ℕ → List Bool → ℕ) (A : WordRedemptionAdversary)
     {n q : ℕ} (h : Game.WithinAllQueries n q A) :
     Game.WithinAllQueries n q (reduceRedemptionsWord budget slotWord A) :=
@@ -473,7 +473,7 @@ theorem succWithin_extractedRedemptionWordGame_withinQueries
   have hred := Game.SuccWithin.of_reduction hOneMore
     (reduceRedemptionsWord budget slotWord)
     (fun _ q => q) (fun _ _ => 1) (fun _ _ => 0)
-    (fun _ _ _ hq => withinWordQueries_reduceRedemptionsWord budget slotWord _ hq)
+    (fun _ _ _ hq => withinAllQueries_reduceRedemptionsWord budget slotWord _ hq)
     (fun n _ A _ => by
       simpa only [one_mul, add_zero] using
         extractedRedemptionWordGame_succProbability_le S N targets Message encM dec slot budget
