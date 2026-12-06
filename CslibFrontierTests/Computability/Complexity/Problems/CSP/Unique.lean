@@ -15,7 +15,8 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.Unique
 
 Strict `module`, ordinary-`import` client checks exercising `UCSP`, `UCSP.mem_iff`,
 `UCSP.polyTimeReducible_USAT`, `UCSP.mem_US`, `UCSP.mem_DP`,
-`UCSP.polyTimeReducible_compl_SAT_of_const`, and `UCSP.mem_coNP_of_const` on concrete `Fin 3` and
+`UCSP.polyTimeReducible_compl_SAT_of_const`, and `UCSP.mem_coNP_of_const` on concrete `Fin 3`
+(including a template with an empty relation preserved by a unary constant polymorphism) and
 `Empty` domain witnesses.
 -/
 
@@ -25,23 +26,30 @@ namespace CslibFrontierTests.Computability.Complexity.Problems.CSP.Unique
 
 open Cslib.Complexity Cslib.Logic.PL Turing.MultiTapeTM
 
-/-- Concrete 3-element domain `Fin 3` with a single binary equality relation: preserved by `0`,
-so `UCSP` reduces to `USAT`, its complement reduces to `SAT`, and `UCSP` lies in `US`, `DP`, and
-`coNP`. -/
-theorem witness_fin3_eq_bounds :
-    let encUnit : Unit ↪ List Bool := ⟨fun _ => [], fun _ _ _ => rfl⟩
-    let arity : Unit → ℕ := fun _ => 2
-    let sem : Unit → List (Fin 3) → Bool
-      | (), [a, b] => a == b
-      | (), _ => false
-    PolyTimeReducible (encCSP encUnit encNat) encCNF (UCSP arity sem) USAT ∧
-      PolyTimeReducible (encCSP encUnit encNat) encCNF (UCSP arity sem)ᶜ SAT ∧
-      UCSP arity sem ∈ US (encCSP encUnit encNat) ∧
-      UCSP arity sem ∈ DP (encCSP encUnit encNat) ∧
-      UCSP arity sem ∈ coNP (encCSP encUnit encNat) :=
-  ⟨UCSP.polyTimeReducible_USAT _ _ _,
-    UCSP.polyTimeReducible_compl_SAT_of_const _ _ _ 0 fun () => rfl,
-    UCSP.mem_US _ _ _, UCSP.mem_DP _ _ _, UCSP.mem_coNP_of_const _ _ _ 0 fun () => rfl⟩
+/-- Concrete 3-element domain `Fin 3` with a binary equality relation and an empty unary relation:
+preserved by the unary constant polymorphism `0` (empty relations impose no condition), so `UCSP`
+reduces to `USAT`, its complement reduces to `SAT`, and `UCSP` lies in `US`, `DP`, and `coNP`. -/
+theorem witness_fin3_const_poly_with_empty_rel :
+    let arity : Bool → ℕ := fun b => if b then 2 else 1
+    let sem : Bool → List (Fin 3) → Bool
+      | true, [a, b] => a == b
+      | _, _ => false
+    PolyTimeReducible (encCSP encBool encNat) encCNF (UCSP arity sem) USAT ∧
+      PolyTimeReducible (encCSP encBool encNat) encCNF (UCSP arity sem)ᶜ SAT ∧
+      UCSP arity sem ∈ US (encCSP encBool encNat) ∧
+      UCSP arity sem ∈ DP (encCSP encBool encNat) ∧
+      UCSP arity sem ∈ coNP (encCSP encBool encNat) := by
+  intro arity sem
+  have hpoly : CSP.HasPolymorphism arity sem (fun _ : Fin 1 → Fin 3 => 0) :=
+    (CSP.hasPolymorphism_const_iff arity sem 0).mpr fun R hne => by
+      cases R with
+      | false =>
+        obtain ⟨a, ha⟩ := hne
+        simp [CSP.mem_relation_iff, arity, sem] at ha
+      | true => rfl
+  exact ⟨UCSP.polyTimeReducible_USAT _ _ _,
+    UCSP.polyTimeReducible_compl_SAT_of_const _ _ _ 0 hpoly,
+    UCSP.mem_US _ _ _, UCSP.mem_DP _ _ _, UCSP.mem_coNP_of_const _ _ _ 0 hpoly⟩
 
 /-- Non-vacuity of `UCSP` on a 3-element domain: a binary equality constraint has 3 solutions
 (hence not in `UCSP`), while pinning variable 0 to `1 : Fin 3` makes the solution unique. -/

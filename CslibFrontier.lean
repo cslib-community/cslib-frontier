@@ -3369,6 +3369,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.RouteParity
 public import CslibFrontier.Crypto.Computational.RabinFactoring
 public import CslibFrontier.Probability.MarkovChain.RotationOrbit
 public import CslibFrontier.Foundations.BooleanAnalysis.Tribes
+public import CslibFrontier.Computability.PolyTime.CSP.OneHot
 public import CslibFrontier.Foundations.Data.BitString.PartialAssignment
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Compression
 public import CslibFrontier.Computability.WordRAM.PointerMachine.Representation

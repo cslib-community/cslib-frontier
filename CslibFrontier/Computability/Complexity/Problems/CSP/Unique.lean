@@ -9,13 +9,14 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.US
-public import CslibFrontier.Computability.Complexity.Problems.CSP.Basic
+public import CslibFrontier.Computability.Complexity.Problems.CSP.ExactArity
 public import CslibFrontier.Computability.Complexity.Problems.USAT
 import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 import CslibFrontier.Computability.Complexity.Problems.CountingSAT
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.PolyTime.CSP.Vars
+import CslibFrontier.Computability.Complexity.Problems.SharpSAT
+import CslibFrontier.Computability.PolyTime.CSP.DistinctVars
+import CslibFrontier.Computability.PolyTime.CSP.OneHot
 import CslibFrontier.Foundations.Data.List.OfFnGetD
 import CslibFrontier.Tactic.PolyTime
 
@@ -28,13 +29,16 @@ of [Chen2006CSP]), `Cslib.Complexity.UCSP arity sem` consists of the well-formed
 variables `F.vars`, extending `Cslib.Complexity.USAT` [BlassGurevich1982] to arbitrary finite
 domains under the framed binary-variable encoding `encCSP encRel encNat`.
 
-Compiling each occurring variable `v` into `|D|` one-hot Boolean variables `|D| * v + a` and each
-constraint into its fixed forbidden-tuple clauses gives a polynomial-time parsimonious reduction
-on occurring variables from `UCSP arity sem` to `USAT`, placing `UCSP arity sem` in `US` (hence
-in `DP`). When a single constant value `d₀ : D` satisfies every relation in the language, the
-constant assignment `fun _ => d₀` always satisfies every well-formed instance, so non-uniqueness
-reduces in polynomial time to `SAT` by adjoining a single clause forbidding the all-`d₀`
-assignment, placing `UCSP arity sem` in `coNP`.
+Densely relabeling occurring variables into `{0, …, F.numVars - 1}` (`CSP.denseRelabel`) and
+applying the bounded one-hot CNF compiler (`CSP.toOneHotCNFBounded`) preserves exact model counts
+(`CSP.modelCount_toOneHotCNF`, `CSP.modelCountOn_denseRelabel`), yielding a polynomial-time
+reduction from `UCSP arity sem` to `USAT` and placing `UCSP arity sem` in `US` (hence in `DP`).
+When the language admits a unary constant polymorphism `d₀ : D`
+(`CSP.HasPolymorphism arity sem (fun _ : Fin 1 → D => d₀)`), any instance using an empty relation
+has zero solutions (hence lies outside `UCSP`), while every remaining well-formed instance is
+satisfied by the constant assignment `fun _ => d₀`; adjoining a single clause forbidding the
+all-`d₀` assignment reduces `(UCSP arity sem)ᶜ` in polynomial time to `SAT`, placing
+`UCSP arity sem` in `coNP`.
 
 ## Main definitions
 
@@ -43,14 +47,13 @@ assignment, placing `UCSP arity sem` in `coNP`.
 
 ## Main results
 
-* `Cslib.Complexity.UCSP.mem_iff`: membership characterization of `UCSP`.
 * `Cslib.Complexity.UCSP.polyTimeReducible_USAT`: polynomial-time many-one reduction from
   `UCSP arity sem` to `USAT` for any fixed finite relation alphabet and finite domain.
 * `Cslib.Complexity.UCSP.mem_US`: `UCSP arity sem ∈ US (encCSP encRel encNat)`.
 * `Cslib.Complexity.UCSP.mem_DP`: `UCSP arity sem ∈ DP (encCSP encRel encNat)`.
-* `Cslib.Complexity.UCSP.polyTimeReducible_compl_SAT_of_const`: when a constant `d₀ : D`
-  preserves every relation, `(UCSP arity sem)ᶜ` reduces in polynomial time to `SAT`.
-* `Cslib.Complexity.UCSP.mem_coNP_of_const`: under a common constant polymorphism,
+* `Cslib.Complexity.UCSP.polyTimeReducible_compl_SAT_of_const`: when a unary constant `d₀ : D`
+  is a polymorphism of `(arity, sem)`, `(UCSP arity sem)ᶜ` reduces in polynomial time to `SAT`.
+* `Cslib.Complexity.UCSP.mem_coNP_of_const`: under a common unary constant polymorphism,
   `UCSP arity sem ∈ coNP (encCSP encRel encNat)`.
 
 ## References
@@ -83,300 +86,88 @@ theorem mem_iff {Rel D : Type*} {arity : Rel → ℕ} {sem : Rel → List D → 
         ∀ τ : ℕ → D, F.eval sem τ = true → ∀ v ∈ F.vars, τ v = σ v :=
   Iff.rfl
 
-/-! ### One-hot CNF compilation for finite-domain CSP instances -/
+/-! ### Model-count characterization and one-hot compilation -/
 
-/-- Exact-one clauses forcing variable `v` to select a unique value `a ∈ Fin d` via Boolean
-variables `d * v + a`. -/
-private def oneHotVarClauses (d v : ℕ) : CNF ℕ :=
-  ((List.range d).map fun a => (d * v + a, true)) ::
-    (List.range d).flatMap fun a =>
-      ((List.range d).filter fun b => decide (a < b)).map fun b =>
-        [(d * v + a, false), (d * v + b, false)]
-
-/-- Compile a finite-domain CSP instance into a CNF combining exact-one variable clauses on
-`F.vars` with forbidden-tuple clauses for each constraint. -/
-private def oneHotCompile {Rel : Type*} (d : ℕ) (forbid : Rel → List (List ℕ))
-    (F : CSP Rel ℕ) : CNF ℕ :=
-  F.vars.flatMap (oneHotVarClauses d) ++
-    F.flatMap fun c =>
-      (forbid c.rel).map fun t =>
-        (c.scope.zip t).map fun p => (d * p.1 + p.2, false)
-
-/-- Forbidden local value tuples of relation `r` under domain enumeration `e : D ≃ Fin d`. -/
-private noncomputable def forbidTable {Rel D : Type*} {d : ℕ} (e : D ≃ Fin d)
-    (arity : Rel → ℕ) (sem : Rel → List D → Bool) (r : Rel) : List (List ℕ) :=
-  letI := Classical.decEq (Fin (arity r) → Fin d)
-  ((Finset.univ : Finset (Fin (arity r) → Fin d)).toList.filter
-    fun t => !sem r (List.ofFn fun i => e.symm (t i))).map fun t =>
-      List.ofFn fun i => (t i).val
-
-private theorem mem_forbidTable_iff {Rel D : Type*} {d : ℕ} (e : D ≃ Fin d)
-    (arity : Rel → ℕ) (sem : Rel → List D → Bool) {r : Rel} {t : List ℕ} :
-    t ∈ forbidTable e arity sem r ↔
-      ∃ tf : Fin (arity r) → Fin d,
-        sem r (List.ofFn fun i => e.symm (tf i)) = false ∧
-        List.ofFn (fun i => (tf i).val) = t := by
-  simp [forbidTable]
-
-/-- Canonical one-hot Boolean assignment encoding `α : ℕ → D` via `e : D ≃ Fin d`. -/
-private def oneHotAssign {D : Type*} {d : ℕ} (e : D ≃ Fin d) (α : ℕ → D) (w : ℕ) : Bool :=
-  decide (w % d = (e (α (w / d))).val)
-
-private theorem oneHotAssign_at {D : Type*} {d : ℕ} (hd : 0 < d) (e : D ≃ Fin d)
-    (α : ℕ → D) (v : ℕ) (a : Fin d) :
-    oneHotAssign e α (d * v + a.val) = true ↔ a = e (α v) := by
-  simp only [oneHotAssign, decide_eq_true_eq, Nat.mul_add_mod_self_left,
-    Nat.mod_eq_of_lt a.isLt, Nat.mul_add_div hd, Nat.div_eq_of_lt a.isLt, Nat.add_zero]
-  exact Fin.val_inj
-
-private theorem eval_oneHotVarClauses {d : ℕ} (v : ℕ) (σ : ℕ → Bool) :
-    (oneHotVarClauses d v).eval σ = true ↔ ∃! a : Fin d, σ (d * v + a.val) = true := by
-  unfold oneHotVarClauses
-  rw [CNF.eval_cons, Bool.and_eq_true]
-  simp only [CNF.eval, List.all_eq_true, List.mem_flatMap, List.mem_map, List.mem_filter,
-    List.mem_range, decide_eq_true_eq]
-  constructor
-  · rintro ⟨hatleast, hatmost⟩
-    simp only [Clause.eval, List.any_map, List.any_eq_true, List.mem_range,
-      Function.comp_apply, Literal.eval, beq_true] at hatleast
-    obtain ⟨a, ha, hσa⟩ := hatleast
-    refine ⟨⟨a, ha⟩, hσa, fun b hb => Fin.ext ?_⟩
-    by_contra hne
-    rcases lt_or_gt_of_ne hne with hlt | hlt
-    · have hcl := hatmost _ ⟨b.val, b.isLt, a, ⟨ha, hlt⟩, rfl⟩
-      simp [Clause.eval, Literal.eval, hb, hσa] at hcl
-    · have hcl := hatmost _ ⟨a, ha, b.val, ⟨b.isLt, hlt⟩, rfl⟩
-      simp [Clause.eval, Literal.eval, hb, hσa] at hcl
-  · rintro ⟨a, ha, huniq⟩
-    refine ⟨?_, ?_⟩
-    · simp only [Clause.eval, List.any_map, List.any_eq_true, List.mem_range,
-        Function.comp_apply, Literal.eval, beq_true]
-      exact ⟨a.val, a.isLt, ha⟩
-    · rintro _ ⟨i, hi, j, ⟨hj, hij⟩, rfl⟩
-      simp only [Clause.eval, List.any_cons, List.any_nil, Bool.or_false, Literal.eval,
-        Bool.or_eq_true, beq_false, Bool.not_eq_true']
-      by_cases h1 : σ (d * v + i) = true
-      · refine Or.inr (Bool.eq_false_iff.mpr fun h2 => ?_)
-        have hEq : i = j := congrArg Fin.val ((huniq ⟨i, hi⟩ h1).trans (huniq ⟨j, hj⟩ h2).symm)
-        omega
-      · exact Or.inl (Bool.eq_false_iff.mpr h1)
-
-private theorem mem_vars_oneHotCompile_iff {Rel D : Type*} {d : ℕ} (e : D ≃ Fin d)
-    {arity : Rel → ℕ} {sem : Rel → List D → Bool} {F : CSP Rel ℕ} {w : ℕ} :
-    w ∈ (oneHotCompile d (forbidTable e arity sem) F).vars ↔
-      ∃ v ∈ F.vars, ∃ a < d, w = d * v + a := by
-  simp only [oneHotCompile, CNF.vars, List.flatten_append, List.map_append, List.mem_append,
-    List.mem_map, List.mem_flatten, List.mem_flatMap]
-  constructor
-  · rintro (⟨l, ⟨cl, ⟨v, hv, hcl⟩, hl⟩, rfl⟩ | ⟨l, ⟨cl, ⟨c, hc, t, ht, rfl⟩, hl⟩, rfl⟩)
-    · simp only [oneHotVarClauses, List.mem_cons, List.mem_flatMap, List.mem_map,
-        List.mem_filter, List.mem_range] at hcl
-      rcases hcl with rfl | ⟨a, ha, b, ⟨hb, _⟩, rfl⟩
-      · obtain ⟨a, ha, rfl⟩ := by simpa only [List.mem_map, List.mem_range] using hl
-        exact ⟨v, hv, a, ha, rfl⟩
-      · rcases (by simpa only [List.mem_cons, List.not_mem_nil, or_false] using hl) with rfl | rfl
-        · exact ⟨v, hv, a, ha, rfl⟩
-        · exact ⟨v, hv, b, hb, rfl⟩
-    · obtain ⟨⟨v, a⟩, hva, rfl⟩ := List.mem_map.mp hl
-      obtain ⟨tf, _, rfl⟩ := (mem_forbidTable_iff e arity sem).mp ht
-      obtain ⟨i, rfl⟩ := List.mem_ofFn.mp (List.of_mem_zip hva).2
-      exact ⟨v, List.mem_flatMap.mpr ⟨c, hc, (List.of_mem_zip hva).1⟩, (tf i).val, (tf i).isLt, rfl⟩
-  · rintro ⟨v, hv, a, ha, rfl⟩
-    exact Or.inl ⟨(d * v + a, true), ⟨(List.range d).map fun x => (d * v + x, true),
-      ⟨v, hv, List.mem_cons_self⟩, List.mem_map.mpr ⟨a, List.mem_range.mpr ha, rfl⟩⟩, rfl⟩
-
-private theorem csp_eval_of_forbidClauses {Rel D : Type*} {d : ℕ} (e : D ≃ Fin d)
-    {arity : Rel → ℕ} {sem : Rel → List D → Bool} {F : CSP Rel ℕ} (hwf : F.WellFormed arity)
-    {σ : ℕ → Bool}
-    (hcons : CNF.eval σ (F.flatMap fun c => (forbidTable e arity sem c.rel).map fun t =>
-      (c.scope.zip t).map fun p => (d * p.1 + p.2, false)) = true)
-    {α : ℕ → D} (hα : ∀ v ∈ F.vars, σ (d * v + (e (α v)).val) = true) :
-    F.eval sem α = true := by
-  rw [CSP.eval, List.all_eq_true]
-  intro c hc
-  by_contra hfalse
-  have hlen := hwf c hc
-  let tf : Fin (arity c.rel) → Fin d := fun i => e (α (c.scope.getD i.val 0))
-  have hofFn : (List.ofFn fun i => e.symm (tf i)) = c.scope.map α := by
-    simpa only [tf, Equiv.symm_apply_apply] using List.ofFn_getD_eq_map_of_length α 0 hlen
-  have hmem : (List.ofFn fun i => (tf i).val) ∈ forbidTable e arity sem c.rel :=
-    (mem_forbidTable_iff e arity sem).mpr ⟨tf, hofFn.symm ▸ Bool.eq_false_iff.mpr hfalse, rfl⟩
-  simp only [CNF.eval, List.all_eq_true, List.mem_flatMap, List.mem_map] at hcons
-  have hcl := hcons _ ⟨c, hc, _, hmem, rfl⟩
-  simp only [Clause.eval, List.any_map, List.any_eq_true, Function.comp_apply,
-    Literal.eval, beq_false, Bool.not_eq_true'] at hcl
-  obtain ⟨⟨v, a⟩, hva, hfa⟩ := hcl
-  obtain ⟨j, hj, hj_eq⟩ := List.mem_iff_getElem.mp hva
-  rw [List.length_zip, List.length_ofFn, hlen, min_self] at hj
-  rw [List.getElem_zip, List.getElem_ofFn] at hj_eq
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj hj_eq
-  have hj' : j < c.scope.length := by omega
-  have hv : c.scope[j]'hj' ∈ F.vars := List.mem_flatMap.mpr ⟨c, hc, List.getElem_mem hj'⟩
-  have hget : c.scope.getD j 0 = c.scope[j]'hj' := by simp [List.getElem?_eq_getElem hj']
-  simp only [tf, hget] at hfa
-  exact Bool.false_ne_true (hfa.symm.trans (hα _ hv))
-
-private theorem forbidClauses_of_csp_eval {Rel D : Type*} {d : ℕ} (e : D ≃ Fin d)
-    {arity : Rel → ℕ} {sem : Rel → List D → Bool} {F : CSP Rel ℕ} (hwf : F.WellFormed arity)
-    {σ : ℕ → Bool} (hoh : ∀ v ∈ F.vars, ∃! a : Fin d, σ (d * v + a.val) = true)
-    {α : ℕ → D} (hα : ∀ v ∈ F.vars, σ (d * v + (e (α v)).val) = true)
-    (hF : F.eval sem α = true) :
-    CNF.eval σ (F.flatMap fun c => (forbidTable e arity sem c.rel).map fun t =>
-      (c.scope.zip t).map fun p => (d * p.1 + p.2, false)) = true := by
-  simp only [CNF.eval, List.all_eq_true, List.mem_flatMap, List.mem_map,
-    forall_exists_index, and_imp]
-  rintro _ c hc t ht rfl
-  obtain ⟨tf, htf, rfl⟩ := (mem_forbidTable_iff e arity sem).mp ht
-  have hlen := hwf c hc
-  have hceval : sem c.rel (c.scope.map α) = true := (List.all_eq_true.mp hF) c hc
-  have hex : ∃ i : Fin (arity c.rel), tf i ≠ e (α (c.scope[i.val]'(by omega))) := by
-    by_contra hall
-    push Not at hall
-    have heq : (List.ofFn fun i => e.symm (tf i)) = c.scope.map α :=
-      List.ext_getElem (by simp [hlen]) fun j hj _ => by
-        simp [hall ⟨j, by simpa using hj⟩]
-    rw [heq] at htf
-    exact Bool.false_ne_true (htf.symm.trans hceval)
-  obtain ⟨i, hi⟩ := hex
-  have hi' : i.val < c.scope.length := by omega
-  simp only [Clause.eval, List.any_map, List.any_eq_true, Function.comp_apply,
-    Literal.eval, beq_false, Bool.not_eq_true']
-  refine ⟨(c.scope[i.val], (tf i).val),
-    List.mem_iff_getElem.mpr ⟨i.val, by simp [hi', i.isLt], by simp⟩,
-    Bool.eq_false_iff.mpr fun htrue => hi ?_⟩
-  exact (hoh _ (List.mem_flatMap.mpr ⟨c, hc, List.getElem_mem hi'⟩)).unique htrue
-    (hα _ (List.mem_flatMap.mpr ⟨c, hc, List.getElem_mem hi'⟩))
-
-private theorem eval_oneHotCompile_iff {Rel D : Type*} [Nonempty D] {d : ℕ} (e : D ≃ Fin d)
-    {arity : Rel → ℕ} {sem : Rel → List D → Bool} {F : CSP Rel ℕ} (hwf : F.WellFormed arity)
-    (σ : ℕ → Bool) :
-    (oneHotCompile d (forbidTable e arity sem) F).eval σ = true ↔
-      (∀ v ∈ F.vars, ∃! a : Fin d, σ (d * v + a.val) = true) ∧
-      (∃ α : ℕ → D, (∀ v ∈ F.vars, σ (d * v + (e (α v)).val) = true) ∧
-        F.eval sem α = true) := by
+private theorem csp_modelCount_eq_one_iff {Rel D : Type*} [Fintype D] [Inhabited D]
+    {sem : Rel → List D → Bool} {F : CSP Rel ℕ} :
+    F.modelCount sem = 1 ↔
+      ∃ σ : ℕ → D, F.eval sem σ = true ∧
+        ∀ τ : ℕ → D, F.eval sem τ = true → ∀ v ∈ F.vars, τ v = σ v := by
   classical
-  rw [oneHotCompile, CNF.eval_append, Bool.and_eq_true]
-  have h1 : CNF.eval σ (F.vars.flatMap (oneHotVarClauses d)) = true ↔
-      ∀ v ∈ F.vars, ∃! a : Fin d, σ (d * v + a.val) = true := by
-    simp only [CNF.eval, List.all_flatMap, List.all_eq_true]
-    exact forall₂_congr fun v _ => by
-      simpa only [CNF.eval, List.all_eq_true] using eval_oneHotVarClauses (d := d) v σ
-  rw [h1]
+  rw [CSP.modelCount, CSP.modelCountOn, Finset.card_eq_one]
   constructor
-  · rintro ⟨hoh, hcons⟩
-    let α : ℕ → D := fun v =>
-      if hv : v ∈ F.vars then e.symm (Classical.choose (hoh v hv)) else Classical.arbitrary D
-    have hα : ∀ v ∈ F.vars, σ (d * v + (e (α v)).val) = true := fun v hv => by
-      simpa only [α, hv, ↓reduceDIte, Equiv.apply_symm_apply] using
-        (Classical.choose_spec (hoh v hv)).1
-    exact ⟨hoh, α, hα, csp_eval_of_forbidClauses e hwf hcons hα⟩
-  · rintro ⟨hoh, α, hα, hF⟩
-    exact ⟨hoh, forbidClauses_of_csp_eval e hwf hoh hα hF⟩
+  · rintro ⟨σ₀, hset⟩
+    let σ : ℕ → D := fun v => if h : v ∈ F.vars.toFinset then σ₀ ⟨v, h⟩ else default
+    have hσ₀ : σ₀ ∈ Finset.univ.filter (fun s : F.vars.toFinset → D =>
+        F.eval sem (fun v => if h : v ∈ F.vars.toFinset then s ⟨v, h⟩ else default) = true) :=
+      hset ▸ Finset.mem_singleton_self σ₀
+    refine ⟨σ, (Finset.mem_filter.mp hσ₀).2, fun τ hτ v hv => ?_⟩
+    let τ₀ : F.vars.toFinset → D := fun u => τ u.val
+    have hτ₀ : τ₀ ∈ Finset.univ.filter (fun s : F.vars.toFinset → D =>
+        F.eval sem (fun v => if h : v ∈ F.vars.toFinset then s ⟨v, h⟩ else default) = true) :=
+      Finset.mem_filter.mpr ⟨Finset.mem_univ _,
+        (CSP.eval_congr fun u hu => by simp [τ₀, List.mem_toFinset.mpr hu]).trans hτ⟩
+    have heq : τ₀ = σ₀ := Finset.mem_singleton.mp (hset ▸ hτ₀)
+    have hv' : v ∈ F.vars.toFinset := List.mem_toFinset.mpr hv
+    simpa [σ, τ₀, hv] using congrFun heq ⟨v, hv'⟩
+  · rintro ⟨σ, hσ, huniq⟩
+    refine ⟨fun u => σ u.val, Finset.ext fun s => ?_⟩
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
+    constructor
+    · intro hs
+      ext ⟨v, hv⟩
+      have h := huniq _ hs v (List.mem_toFinset.mp hv)
+      simpa [hv] using h
+    · rintro rfl
+      exact (CSP.eval_congr fun u hu => by simp [List.mem_toFinset.mpr hu]).trans hσ
 
-private theorem eval_oneHotCompile_oneHotAssign {Rel D : Type*} [Nonempty D] {d : ℕ}
-    (hd : 0 < d) (e : D ≃ Fin d) {arity : Rel → ℕ} {sem : Rel → List D → Bool}
-    {F : CSP Rel ℕ} (hwf : F.WellFormed arity) {α : ℕ → D} (hα : F.eval sem α = true) :
-    (oneHotCompile d (forbidTable e arity sem) F).eval (oneHotAssign e α) = true :=
-  (eval_oneHotCompile_iff e hwf _).mpr
-    ⟨fun v _ => ⟨e (α v), (oneHotAssign_at hd e α v _).mpr rfl,
-      fun a ha => (oneHotAssign_at hd e α v a).mp ha⟩,
-     α, fun v _ => (oneHotAssign_at hd e α v _).mpr rfl, hα⟩
+private theorem mem_iff_modelCount_fin_eq_one {Rel D : Type*} {q : ℕ} (hq : 0 < q)
+    (e : D ≃ Fin q) {arity : Rel → ℕ} {sem : Rel → List D → Bool} {F : CSP Rel ℕ} :
+    letI : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+    F ∈ UCSP arity sem ↔
+      F.WellFormed arity ∧ F.modelCount (fun r ts => sem r (ts.map e.symm)) = 1 := by
+  let _ : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+  let sem' : Rel → List (Fin q) → Bool := fun r ts => sem r (ts.map e.symm)
+  have heval (α : ℕ → Fin q) : F.eval sem' α = F.eval sem (e.symm ∘ α) := by
+    rw [CSP.eval, CSP.eval]
+    congr 1
+    funext c
+    simp only [Constraint.eval, sem', List.map_map]
+  rw [mem_iff, csp_modelCount_eq_one_iff]
+  refine and_congr_right fun _ => ⟨?_, ?_⟩
+  · rintro ⟨σ, hσ, huniq⟩
+    refine ⟨e ∘ σ, ?_, fun τ hτ v hv => ?_⟩
+    · rw [heval]
+      simpa [Function.comp_def] using hσ
+    · exact e.symm.injective ((huniq (e.symm ∘ τ) (heval τ ▸ hτ) v hv).trans
+        (e.symm_apply_apply (σ v)).symm)
+  · rintro ⟨σ, hσ, huniq⟩
+    refine ⟨e.symm ∘ σ, heval σ ▸ hσ, fun τ hτ v hv => ?_⟩
+    have h1 : F.eval sem' (e ∘ τ) = true := by
+      rw [heval]
+      simpa [Function.comp_def] using hτ
+    exact e.injective ((huniq (e ∘ τ) h1 v hv).trans (e.apply_symm_apply (σ v)).symm)
 
-/-! ### Polynomial-time computability of the one-hot compiler -/
+private theorem compile_eq_toOneHotCNF {Rel : Type*} [Fintype Rel] {q : ℕ}
+    (arity : Rel → ℕ) (sem' : Rel → List (Fin q) → Bool) {F : CSP Rel ℕ}
+    (hwf : F.WellFormed arity) :
+    CSP.toOneHotCNFBounded q (Finset.univ.sup arity) F.distinctVars.length F.denseRelabel sem' =
+      CSP.toOneHotCNF q F.numVars F.denseRelabel sem' := by
+  rw [F.length_distinctVars]
+  exact CSP.toOneHotCNFBounded_eq_toOneHotCNF sem'
+    ((CSP.all_length_le_denseRelabel F).mpr fun c hc =>
+      (hwf c hc).le.trans (Finset.le_sup (Finset.mem_univ c.rel)))
 
-private theorem computableInPolyTime_oneHotLit {α : Type} {encA : α ↪ List Bool}
-    (d : ℕ) (b : Bool) {fv fa : α → ℕ}
-    (hv : ComputableInPolyTime fv encA encNat) (ha : ComputableInPolyTime fa encA encUnary) :
-    ComputableInPolyTime (fun x => (d * fv x + fa x, b)) encA (encProd encNat encBool) := by
-  have hab : ComputableInPolyTime fa encA encNat := ComputableInPolyTime.unary_to_binary.comp ha
-  polytime
-
-private theorem computableInPolyTime_oneHotVarClauses (d : ℕ) :
-    ComputableInPolyTime (oneHotVarClauses d) encNat encCNF := by
-  let encLit := encProd encNat encBool
-  have hfirst : ComputableInPolyTime (fun v : ℕ => (List.range d).map fun a => (d * v + a, true))
-      encNat (encList encLit) :=
-    ComputableInPolyTime.mapWithInput (encA := encUnary) (by polytime)
-      (computableInPolyTime_oneHotLit d true (by polytime) (by polytime))
-  have hrest : ComputableInPolyTime
-      (fun v : ℕ => (List.range d).flatMap fun a =>
-        ((List.range d).filter fun b => decide (a < b)).map fun b =>
-          [(d * v + a, false), (d * v + b, false)])
-      encNat encCNF := by
-    let encP := encProd encNat encUnary
-    refine ComputableInPolyTime.flatMapWithInput (encA := encUnary) (by polytime) ?_
-    have hfilt : ComputableInPolyTime
-        (fun p : ℕ × ℕ => (List.range d).filter fun b => decide (p.2 < b))
-        encP (encList encUnary) :=
-      ComputableInPolyTime.filterWithInput (encA := encUnary) (by polytime) (by polytime)
-    refine ComputableInPolyTime.mapWithInput hfilt ?_
-    have hl1 : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (d * p.1.1 + p.1.2, false))
-        (encProd encP encUnary) encLit :=
-      computableInPolyTime_oneHotLit d false (by polytime) (by polytime)
-    have hl2 : ComputableInPolyTime (fun p : (ℕ × ℕ) × ℕ => (d * p.1.1 + p.2, false))
-        (encProd encP encUnary) encLit :=
-      computableInPolyTime_oneHotLit d false (by polytime) (by polytime)
-    polytime
-  polytime [oneHotVarClauses, encCNF]
-
-private theorem computableInPolyTime_oneHotCompile {Rel : Type} [Finite Rel]
-    (encRel : Rel ↪ List Bool) (d : ℕ) (forbid : Rel → List (List ℕ)) :
-    ComputableInPolyTime (oneHotCompile d forbid) (encCSP encRel encNat) encCNF := by
-  let encF := encCSP encRel encNat
-  let encC := encConstraint encRel encNat
-  have hpart1 : ComputableInPolyTime (fun F : CSP Rel ℕ => F.vars.flatMap (oneHotVarClauses d))
-      encF encCNF :=
-    ComputableInPolyTime.flatMapWithInput (CSP.computableInPolyTime_vars encRel encNat)
-      ((computableInPolyTime_oneHotVarClauses d).comp (by polytime))
-  have hpart2 : ComputableInPolyTime
-      (fun F : CSP Rel ℕ => F.flatMap fun c =>
-        (forbid c.rel).map fun t => (c.scope.zip t).map fun p => (d * p.1 + p.2, false))
-      encF encCNF := by
-    have ht : ComputableInPolyTime forbid encRel (encList (encList encUnary)) := by polytime
-    refine ComputableInPolyTime.flatMapWithInput (by polytime) ?_
-    let encP := encProd encF encC
-    have hft : ComputableInPolyTime (fun p : CSP Rel ℕ × Constraint Rel ℕ => forbid p.2.rel)
-        encP (encList (encList encUnary)) :=
-      ht.comp (encConstraint_rel_polyTime (by polytime))
-    refine ComputableInPolyTime.mapWithInput hft ?_
-    let encQ := encProd encP (encList encUnary)
-    have hscope := encConstraint_scope_polyTime
-      (by polytime : ComputableInPolyTime
-        (fun q : (CSP Rel ℕ × Constraint Rel ℕ) × List ℕ => q.1.2) encQ encC)
-    have hzip : ComputableInPolyTime
-        (fun q : (CSP Rel ℕ × Constraint Rel ℕ) × List ℕ => q.1.2.scope.zip q.2)
-        encQ (encList (encProd encNat encUnary)) := by
-      polytime
-    refine ComputableInPolyTime.mapWithInput hzip ?_
-    exact computableInPolyTime_oneHotLit d false (by polytime) (by polytime)
-  polytime [oneHotCompile, encCNF]
+private theorem computableInPolyTime_compile {Rel : Type} [Finite Rel]
+    (encRel : Rel ↪ List Bool) (q k : ℕ) (sem' : Rel → List (Fin q) → Bool) :
+    ComputableInPolyTime
+      (fun F : CSP Rel ℕ => CSP.toOneHotCNFBounded q k F.distinctVars.length F.denseRelabel sem')
+      (encCSP encRel encNat) encCNF :=
+  (CSP.computableInPolyTime_toOneHotCNFBounded_of_finite encRel q k sem').comp
+    (show ComputableInPolyTime (fun F : CSP Rel ℕ => (F.distinctVars.length, F.denseRelabel))
+      (encCSP encRel encNat) (encProd encUnary (encCSP encRel encNat)) by polytime)
 
 /-! ### Complexity upper bounds for `UCSP` -/
-
-private theorem mem_iff_oneHotCompile_mem_USAT {Rel D : Type*} [Nonempty D] {d : ℕ}
-    (hd : 0 < d) (e : D ≃ Fin d) {arity : Rel → ℕ} {sem : Rel → List D → Bool}
-    {F : CSP Rel ℕ} (hwf : F.WellFormed arity) :
-    F ∈ UCSP arity sem ↔ oneHotCompile d (forbidTable e arity sem) F ∈ USAT := by
-  simp only [mem_iff, hwf, true_and, mem_USAT]
-  constructor
-  · rintro ⟨α, hα, hα_uniq⟩
-    refine ⟨oneHotAssign e α, eval_oneHotCompile_oneHotAssign hd e hwf hα, fun σ hσ w hw => ?_⟩
-    obtain ⟨hoh, β, hβ, hFβ⟩ := (eval_oneHotCompile_iff e hwf σ).mp hσ
-    have hβ_eq : ∀ v ∈ F.vars, β v = α v := hα_uniq β hFβ
-    obtain ⟨v, hv, a, ha, rfl⟩ := (mem_vars_oneHotCompile_iff e).mp hw
-    rw [Bool.eq_iff_iff, oneHotAssign_at hd e α v ⟨a, ha⟩, ← hβ_eq v hv]
-    refine ⟨fun ht => (hoh v hv).unique (y₁ := ⟨a, ha⟩) ht (hβ v hv), fun heq => ?_⟩
-    rw [show a = (e (β v)).val from congrArg Fin.val heq]
-    exact hβ v hv
-  · rintro ⟨σ, hσ, hσ_uniq⟩
-    obtain ⟨hoh, α, hα, hFα⟩ := (eval_oneHotCompile_iff e hwf σ).mp hσ
-    refine ⟨α, hFα, fun β hβ v hv => ?_⟩
-    have hmem : d * v + (e (β v)).val ∈ (oneHotCompile d (forbidTable e arity sem) F).vars :=
-      (mem_vars_oneHotCompile_iff e).mpr ⟨v, hv, (e (β v)).val, (e (β v)).isLt, rfl⟩
-    have hbit := hσ_uniq (oneHotAssign e β) (eval_oneHotCompile_oneHotAssign hd e hwf hβ) _ hmem
-    have htrue : σ (d * v + (e (β v)).val) = true :=
-      hbit.symm.trans ((oneHotAssign_at hd e β v (e (β v))).mpr rfl)
-    exact e.injective ((hoh v hv).unique htrue (hα v hv))
 
 /-- For any fixed finite relation alphabet `Rel` and finite domain `D`, `UCSP arity sem` reduces
 in polynomial time to `USAT` under the framed binary-variable CSP encoding. -/
@@ -390,18 +181,29 @@ theorem polyTimeReducible_USAT {Rel D : Type} [Finite Rel] [Finite D]
       exact hEmpty.false (σ 0)
     have hunsat : ([[]] : CNF ℕ) ∉ USAT := fun ⟨_, h, _⟩ => by simp [CNF.eval, Clause.eval] at h
     exact iff_of_false hno hunsat
-  · let _ : Fintype D := Fintype.ofFinite D
-    let d : ℕ := Fintype.card D
-    let e : D ≃ Fin d := Fintype.equivFin D
+  · let _ : Fintype Rel := Fintype.ofFinite Rel
+    let _ : Fintype D := Fintype.ofFinite D
+    let q : ℕ := Fintype.card D
+    have hq : 0 < q := Fintype.card_pos
+    let _ : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+    let e : D ≃ Fin q := Fintype.equivFin D
+    let sem' : Rel → List (Fin q) → Bool := fun r ts => sem r (ts.map e.symm)
+    let k : ℕ := Finset.univ.sup arity
     let reduce : CSP Rel ℕ → CNF ℕ := fun F =>
-      if F.validArity arity then oneHotCompile d (forbidTable e arity sem) F else [[]]
+      if F.validArity arity then
+        CSP.toOneHotCNFBounded q k F.distinctVars.length F.denseRelabel sem'
+      else [[]]
     refine ⟨reduce, (CSP.computableInPolyTime_validArity encRel arity).ite
-      (computableInPolyTime_oneHotCompile encRel d (forbidTable e arity sem))
-      (by polytime), fun F => ?_⟩
+      (computableInPolyTime_compile encRel q k sem') (by polytime), fun F => ?_⟩
     dsimp only [reduce]
     split_ifs with hvalid
-    · exact mem_iff_oneHotCompile_mem_USAT Fintype.card_pos e
-        ((CSP.validArity_eq_true_iff arity F).mp hvalid)
+    · have hwf := (CSP.validArity_eq_true_iff arity F).mp hvalid
+      have hvars : ∀ v ∈ F.denseRelabel.vars, v < F.numVars := fun v hv =>
+        Finset.mem_range.mp (F.vars_denseRelabel_toFinset ▸ List.mem_toFinset.mpr hv)
+      rw [mem_iff_modelCount_fin_eq_one hq e, and_iff_right hwf,
+        compile_eq_toOneHotCNF arity sem' hwf, SharpSAT.mem_USAT_iff, SharpSAT,
+        CSP.modelCount_toOneHotCNF hq F.denseRelabel sem' hvars,
+        CSP.modelCountOn_denseRelabel]
     · have hnw := mt (CSP.validArity_eq_true_iff arity F).mpr hvalid
       exact iff_of_false (fun h => hnw (mem_iff.mp h).1)
         (fun ⟨_, h, _⟩ => by simp [CNF.eval, Clause.eval] at h)
@@ -418,66 +220,202 @@ theorem mem_DP {Rel D : Type} [Finite Rel] [Finite D]
     UCSP arity sem ∈ DP (encCSP encRel encNat) :=
   US_subset_DP (mem_US encRel arity sem)
 
-/-- When a constant `d₀ : D` satisfies every relation in the fixed finite-domain language,
-non-membership in `UCSP arity sem` reduces in polynomial time to `SAT`: on well-formed instances,
-`fun _ => d₀` is always satisfying, so `F ∉ UCSP arity sem` iff some satisfying assignment differs
-from `d₀` on at least one occurring variable. -/
+private theorem nonempty_relation_of_eval {Rel D : Type*} {arity : Rel → ℕ}
+    {sem : Rel → List D → Bool} {c : Constraint Rel ℕ} (hc : c.scope.length = arity c.rel)
+    {σ : ℕ → D} (hσ : c.eval sem σ = true) : (CSP.relation arity sem c.rel).Nonempty := by
+  refine ⟨fun i => σ (c.scope.getD i 0), ?_⟩
+  change sem c.rel (List.ofFn fun i : Fin (arity c.rel) => σ (c.scope.getD i 0)) = true
+  change sem c.rel (c.scope.map σ) = true at hσ
+  rwa [List.ofFn_getD_eq_map_of_length σ 0 hc]
+
+private theorem card_ne_one_iff_exists_ne {α : Type*} {S : Finset α} {x₀ : α}
+    (hx₀ : x₀ ∈ S) : S.card ≠ 1 ↔ ∃ x ∈ S, x ≠ x₀ := by
+  classical
+  rw [ne_eq, Finset.card_eq_one]
+  refine ⟨fun h => ?_, fun ⟨x, hx, hne⟩ ⟨y, hy⟩ =>
+    hne ((Finset.mem_singleton.mp (hy ▸ hx)).trans (Finset.mem_singleton.mp (hy ▸ hx₀)).symm)⟩
+  by_contra hall
+  push Not at hall
+  exact h ⟨x₀, Finset.ext fun x => ⟨fun hx => Finset.mem_singleton.mpr (hall x hx),
+    fun hx => (Finset.mem_singleton.mp hx) ▸ hx₀⟩⟩
+
+private theorem eval_toOneHotCNF_const {Rel : Type*} {q N : ℕ} (a₀ : Fin q)
+    {F : CSP Rel ℕ} {sem' : Rel → List (Fin q) → Bool}
+    (hconst : F.eval sem' (fun _ => a₀) = true) :
+    (CSP.toOneHotCNF q N F sem').eval
+      (fun x => if x ∈ Finset.range (N * q) then decide (x % q = a₀.val) else false) = true := by
+  let σ₀ : ℕ → Bool := fun x =>
+    if x ∈ Finset.range (N * q) then decide (x % q = a₀.val) else false
+  change (CSP.toOneHotCNF q N F sem').eval σ₀ = true
+  have hbit (v : ℕ) (hv : v < N) (a : ℕ) (ha : a < q) :
+      σ₀ (v * q + a) = decide (a = a₀.val) := by
+    have hlt : v * q + a < N * q := by
+      have : (v + 1) * q ≤ N * q := Nat.mul_le_mul_right q hv
+      linarith
+    have hmod : (v * q + a) % q = a := by
+      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt ha]
+    simp only [σ₀, Finset.mem_range.mpr hlt, ↓reduceIte, hmod]
+  rw [CSP.eval_toOneHotCNF]
+  refine ⟨fun v hv => ⟨⟨a₀.val, a₀.isLt, by simp [hbit v hv a₀.val a₀.isLt]⟩,
+      fun a₁ ha₁ a₂ ha₂ h1 h2 => ?_⟩, fun c hc ts hlen hfalse => ?_⟩
+  · rw [hbit v hv a₁ ha₁, decide_eq_true_eq] at h1
+    rw [hbit v hv a₂ ha₂, decide_eq_true_eq] at h2
+    exact h1.trans h2.symm
+  · by_contra hcs
+    have hfalse_cl : (CSP.forbidOneHotClause q c.scope ts).eval σ₀ = false :=
+      Bool.eq_false_iff.mpr hcs
+    have hts : ts = c.scope.map (fun _ => a₀) := by
+      refine List.ext_getElem (by simp [hlen]) fun i hi _ => ?_
+      have hzip : (c.scope[i]'(hlen ▸ hi), ts[i]) ∈ c.scope.zip ts :=
+        List.mem_iff_getElem.mpr
+          ⟨i, by rw [List.length_zip, hlen, min_self]; exact hlen ▸ hi, by simp⟩
+      have hlit : ((c.scope[i]'(hlen ▸ hi)) * q + (ts[i]).val, false) ∈
+          CSP.forbidOneHotClause q c.scope ts :=
+        List.mem_map.mpr ⟨_, hzip, rfl⟩
+      have hfl := (List.any_eq_false.mp hfalse_cl) _ hlit
+      simp only [Literal.eval, beq_false, Bool.not_eq_true', Bool.not_eq_false, σ₀] at hfl
+      split_ifs at hfl with hmem
+      rw [decide_eq_true_eq, Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt (ts[i]).isLt] at hfl
+      simpa [List.getElem_map] using Fin.ext hfl
+    have hsat : c.eval sem' (fun _ => a₀) = true := (List.all_eq_true.mp hconst) c hc
+    rw [Constraint.eval, ← hts, hfalse] at hsat
+    cases hsat
+
+private theorem eq_const_of_eval_diffClause_false {Rel : Type*} {q N : ℕ} (hq : 0 < q) (a₀ : Fin q)
+    {F : CSP Rel ℕ} {sem' : Rel → List (Fin q) → Bool} {σ : ℕ → Bool}
+    (hφ : (CSP.toOneHotCNF q N F sem').eval σ = true)
+    (hdiff : Clause.eval σ ((List.range N).map fun v => (v * q + a₀.val, false)) = false)
+    {x : ℕ} (hx : x < N * q) : σ x = decide (x % q = a₀.val) := by
+  have hblock := ((CSP.eval_toOneHotCNF sem' σ).mp hφ).1 (x / q) ((Nat.div_lt_iff_lt_mul hq).mpr hx)
+  have hmod_lt : x % q < q := Nat.mod_lt x hq
+  have hx_eq : x = x / q * q + x % q := by rw [mul_comm, Nat.div_add_mod]
+  have ha₀ : σ (x / q * q + a₀.val) = true := by
+    have hmem : (x / q * q + a₀.val, false) ∈
+        (List.range N).map fun v => (v * q + a₀.val, false) :=
+      List.mem_map.mpr ⟨x / q, List.mem_range.mpr ((Nat.div_lt_iff_lt_mul hq).mpr hx), rfl⟩
+    simpa [Literal.eval] using (List.any_eq_false.mp hdiff) _ hmem
+  by_cases h : x % q = a₀.val
+  · rw [h, decide_eq_true rfl, hx_eq, h, ha₀]
+  · simp only [h, decide_false]
+    by_contra hne
+    exact h (hblock.2 (x % q) hmod_lt a₀.val a₀.isLt
+      (hx_eq ▸ Bool.eq_true_of_not_eq_false hne) ha₀)
+
+private theorem sat_diffClause_cons_toOneHotCNF_iff {Rel : Type*} {q N : ℕ} (hq : 0 < q)
+    (a₀ : Fin q) (F : CSP Rel ℕ) (sem' : Rel → List (Fin q) → Bool)
+    (hvars : ∀ v ∈ F.vars, v < N) (hconst : F.eval sem' (fun _ => a₀) = true) :
+    letI : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+    (((List.range N).map fun v => (v * q + a₀.val, false)) :: CSP.toOneHotCNF q N F sem') ∈ SAT ↔
+      F.modelCountOn sem' (Finset.range N) ≠ 1 := by
+  classical
+  let _ : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+  let φ := CSP.toOneHotCNF q N F sem'
+  let ext (s : Finset.range (N * q) → Bool) : ℕ → Bool :=
+    fun x => if h : x ∈ Finset.range (N * q) then s ⟨x, h⟩ else false
+  let s₀ : Finset.range (N * q) → Bool := fun x => decide (x.val % q = a₀.val)
+  have hs₀ : s₀ ∈ Finset.univ.filter (fun s => φ.eval (ext s) = true) :=
+    Finset.mem_filter.mpr ⟨Finset.mem_univ _, eval_toOneHotCNF_const a₀ hconst⟩
+  rw [← CSP.modelCountOn_toOneHotCNF hq F sem' hvars, CNF.modelCountOn,
+    card_ne_one_iff_exists_ne hs₀, mem_SAT, CNF.Satisfiable]
+  constructor
+  · rintro ⟨σ, hσ⟩
+    rw [CNF.eval_cons, Bool.and_eq_true] at hσ
+    let s : Finset.range (N * q) → Bool := fun x => σ x.val
+    have hsφ : φ.eval (ext s) = true :=
+      (CNF.eval_congr fun x hx => by
+        have hx' : x ∈ Finset.range (N * q) :=
+          Finset.mem_range.mpr (CSP.vars_toOneHotCNF_subset_range sem' hvars hx)
+        simp only [ext, s, hx', ↓reduceDIte]).trans hσ.2
+    refine ⟨s, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hsφ⟩, fun heq => ?_⟩
+    simp only [Clause.eval, List.any_map, List.any_eq_true, List.mem_range,
+      Function.comp_apply, Literal.eval, beq_false, Bool.not_eq_true'] at hσ
+    obtain ⟨v, hv, hfv⟩ := hσ.1
+    have hlt : v * q + a₀.val < N * q := by
+      have : (v + 1) * q ≤ N * q := Nat.mul_le_mul_right q hv
+      linarith [a₀.isLt]
+    have hmod : (v * q + a₀.val) % q = a₀.val := by
+      rw [Nat.mul_comm, Nat.mul_add_mod, Nat.mod_eq_of_lt a₀.isLt]
+    have hval := congrFun heq ⟨v * q + a₀.val, Finset.mem_range.mpr hlt⟩
+    simp only [s, s₀, hmod, decide_true] at hval
+    exact Bool.false_ne_true (hfv.symm.trans hval)
+  · rintro ⟨s, hs, hne⟩
+    have hsφ : φ.eval (ext s) = true := (Finset.mem_filter.mp hs).2
+    refine ⟨ext s, ?_⟩
+    rw [CNF.eval_cons, Bool.and_eq_true]
+    refine ⟨?_, hsφ⟩
+    by_contra hdiff
+    have heq : s = s₀ := funext fun ⟨x, hx⟩ => by
+      have h := eq_const_of_eval_diffClause_false hq a₀ hsφ (Bool.eq_false_iff.mpr hdiff)
+        (Finset.mem_range.mp hx)
+      simpa only [ext, s₀, hx, ↓reduceDIte] using h
+    exact hne heq
+
+/-- When a unary constant `d₀ : D` is a polymorphism of the fixed finite-domain constraint
+language `(arity, sem)`, non-membership in `UCSP arity sem` reduces in polynomial time to `SAT`:
+ill-formed instances and instances containing an empty relation have zero solutions (hence lie
+outside `UCSP`), while every remaining well-formed instance is satisfied by `fun _ => d₀`, so
+non-uniqueness is equivalent to satisfiability of the one-hot CNF with a clause forbidding
+all-`d₀`. -/
 theorem polyTimeReducible_compl_SAT_of_const {Rel D : Type} [Finite Rel] [Finite D]
     (encRel : Rel ↪ List Bool) (arity : Rel → ℕ) (sem : Rel → List D → Bool)
-    (d₀ : D) (hconst : ∀ r, sem r (List.replicate (arity r) d₀) = true) :
+    (d₀ : D) (hconst : CSP.HasPolymorphism arity sem (fun _ : Fin 1 → D => d₀)) :
     PolyTimeReducible (encCSP encRel encNat) encCNF (UCSP arity sem)ᶜ SAT := by
+  classical
   have : Nonempty D := ⟨d₀⟩
+  let _ : Fintype Rel := Fintype.ofFinite Rel
   let _ : Fintype D := Fintype.ofFinite D
-  let d : ℕ := Fintype.card D
-  have hd : 0 < d := Fintype.card_pos
-  let e : D ≃ Fin d := Fintype.equivFin D
-  let forbid := forbidTable e arity sem
-  let diffClause : CSP Rel ℕ → Clause ℕ := fun F => F.vars.map fun v => (d * v + (e d₀).val, false)
+  let q : ℕ := Fintype.card D
+  have hq : 0 < q := Fintype.card_pos
+  let _ : Inhabited (Fin q) := ⟨⟨0, hq⟩⟩
+  let e : D ≃ Fin q := Fintype.equivFin D
+  let sem' : Rel → List (Fin q) → Bool := fun r ts => sem r (ts.map e.symm)
+  let k : ℕ := Finset.univ.sup arity
+  let possible : Rel → Bool := fun R => decide ((CSP.relation arity sem R).Nonempty)
+  let guard : CSP Rel ℕ → Bool := fun F => F.validArity arity && F.all fun c => possible c.rel
+  let diffClause : CSP Rel ℕ → Clause ℕ := fun F =>
+    (List.range F.distinctVars.length).map fun v => (v * q + (e d₀).val, false)
   let reduce : CSP Rel ℕ → CNF ℕ := fun F =>
-    if F.validArity arity then diffClause F :: oneHotCompile d forbid F else []
-  have hcl : ComputableInPolyTime diffClause
-      (encCSP encRel encNat) (encList (encProd encNat encBool)) :=
-    ComputableInPolyTime.mapWithInput (CSP.computableInPolyTime_vars encRel encNat)
-      (computableInPolyTime_oneHotLit d false (by polytime) (by polytime))
-  have hcomp := computableInPolyTime_oneHotCompile encRel d forbid
-  have hpoly : ComputableInPolyTime reduce (encCSP encRel encNat) encCNF :=
-    (CSP.computableInPolyTime_validArity encRel arity).ite (by polytime [encCNF]) (by polytime)
-  refine ⟨reduce, hpoly, fun F => ?_⟩
+    if guard F then
+      diffClause F :: CSP.toOneHotCNFBounded q k F.distinctVars.length F.denseRelabel sem'
+    else []
+  have hguard : ComputableInPolyTime guard (encCSP encRel encNat) encBool := by
+    have := CSP.computableInPolyTime_validArity encRel arity
+    have : ComputableInPolyTime possible encRel encBool := ComputableInPolyTime.of_finite _
+    polytime [guard]
+  have hdiff : ComputableInPolyTime diffClause (encCSP encRel encNat) (encClause encNat) := by
+    polytime [diffClause, encClause]
+  have hcomp := computableInPolyTime_compile encRel q k sem'
+  refine ⟨reduce, hguard.ite (by polytime [encCNF]) (by polytime), fun F => ?_⟩
   dsimp only [reduce]
-  split_ifs with hvalid
-  · have hwf := (CSP.validArity_eq_true_iff arity F).mp hvalid
-    have hconst_sat : F.eval sem (fun _ => d₀) = true :=
-      List.all_eq_true.mpr fun c hc => by
-        simp [Constraint.eval, List.map_const', hwf c hc, hconst c.rel]
-    simp only [Set.mem_compl_iff, mem_iff, hwf, true_and, mem_SAT, CNF.Satisfiable,
-      CNF.eval_cons, Bool.and_eq_true]
-    constructor
-    · intro hnot
-      have hex : ∃ τ : ℕ → D, F.eval sem τ = true ∧ ∃ v ∈ F.vars, τ v ≠ d₀ := by
-        by_contra hall
-        push Not at hall
-        exact hnot ⟨fun _ => d₀, hconst_sat, hall⟩
-      obtain ⟨τ, hτ, v₀, hv₀, hne⟩ := hex
-      refine ⟨oneHotAssign e τ, ?_, eval_oneHotCompile_oneHotAssign hd e hwf hτ⟩
-      simp only [diffClause, Clause.eval, List.any_map, List.any_eq_true, Function.comp_apply,
-        Literal.eval, beq_false, Bool.not_eq_true']
-      exact ⟨v₀, hv₀, Bool.eq_false_iff.mpr fun ht =>
-        hne (e.injective ((oneHotAssign_at hd e τ v₀ (e d₀)).mp ht).symm)⟩
-    · rintro ⟨σ, hdiff, hcomp⟩ ⟨σ₀, _, huniq⟩
-      obtain ⟨_, τ, hτ, hFτ⟩ := (eval_oneHotCompile_iff e hwf σ).mp hcomp
-      simp only [diffClause, Clause.eval, List.any_map, List.any_eq_true, Function.comp_apply,
-        Literal.eval, beq_false, Bool.not_eq_true'] at hdiff
-      obtain ⟨v, hv, hfv⟩ := hdiff
-      have heq : τ v = d₀ := (huniq τ hFτ v hv).trans (huniq (fun _ => d₀) hconst_sat v hv).symm
-      exact Bool.false_ne_true (hfv.symm.trans (heq ▸ hτ v hv))
-  · have hnw := mt (CSP.validArity_eq_true_iff arity F).mpr hvalid
-    exact iff_of_true (fun h => hnw (mem_iff.mp h).1) ⟨fun _ => false, rfl⟩
+  split_ifs with hgd
+  · simp only [guard, Bool.and_eq_true, CSP.validArity_eq_true_iff, List.all_eq_true] at hgd
+    have hwf := hgd.1
+    have hvars : ∀ v ∈ F.denseRelabel.vars, v < F.numVars := fun v hv =>
+      Finset.mem_range.mp (F.vars_denseRelabel_toFinset ▸ List.mem_toFinset.mpr hv)
+    have hconst_sat : F.denseRelabel.eval sem' (fun _ => e d₀) = true := by
+      rw [CSP.denseRelabel, CSP.eval_relabel, CSP.eval, List.all_eq_true]
+      intro c hc
+      have hne := of_decide_eq_true (hgd.2 c hc)
+      have hrel := (CSP.hasPolymorphism_const_iff arity sem d₀).mp hconst c.rel hne
+      change sem c.rel (List.ofFn fun _ : Fin (arity c.rel) => d₀) = true at hrel
+      simpa only [Constraint.eval, sem', Function.comp_def, List.map_const', List.map_replicate,
+        Equiv.symm_apply_apply, List.ofFn_const, hwf c hc] using hrel
+    dsimp only [diffClause]
+    rw [Set.mem_compl_iff, mem_iff_modelCount_fin_eq_one hq e, and_iff_right hwf,
+      compile_eq_toOneHotCNF arity sem' hwf, F.length_distinctVars,
+      ← CSP.modelCountOn_denseRelabel sem' F]
+    exact (sat_diffClause_cons_toOneHotCNF_iff hq (e d₀) F.denseRelabel sem' hvars hconst_sat).symm
+  · refine iff_of_true (fun hmem => hgd ?_) ⟨fun _ => false, rfl⟩
+    obtain ⟨hwf, σ, hσ, _⟩ := mem_iff.mp hmem
+    simp only [guard, Bool.and_eq_true, CSP.validArity_eq_true_iff, List.all_eq_true]
+    exact ⟨hwf, fun c hc => decide_eq_true
+      (nonempty_relation_of_eval (hwf c hc) ((List.all_eq_true.mp hσ) c hc))⟩
 
-/-- If a fixed finite-domain constraint language is preserved by a constant `d₀ : D`, then
-`UCSP arity sem ∈ coNP`. -/
+/-- If a fixed finite-domain constraint language admits a unary constant polymorphism `d₀ : D`,
+then `UCSP arity sem ∈ coNP`. -/
 theorem mem_coNP_of_const {Rel D : Type} [Finite Rel] [Finite D]
     (encRel : Rel ↪ List Bool) (arity : Rel → ℕ) (sem : Rel → List D → Bool)
-    (d₀ : D) (hconst : ∀ r, sem r (List.replicate (arity r) d₀) = true) :
+    (d₀ : D) (hconst : CSP.HasPolymorphism arity sem (fun _ : Fin 1 → D => d₀)) :
     UCSP arity sem ∈ coNP (encCSP encRel encNat) :=
   PolyTimeReducible.mem_NP (polyTimeReducible_compl_SAT_of_const encRel arity sem d₀ hconst)
     SAT.mem_NP
