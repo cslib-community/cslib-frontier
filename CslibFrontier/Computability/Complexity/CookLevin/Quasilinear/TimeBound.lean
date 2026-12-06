@@ -25,7 +25,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySize
 import CslibFrontier.Foundations.Data.Nat.BinarySize
 
 /-!
-# Quasi-linear Cook–Levin for any time bound
+# Cook–Levin formulas of quasi-linear size for any time bound
+
+The theorems here are a step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`,
+not the lemma: its reduction runs in time `n log^O(1) n`, and here the formula has quasi-linear
+size but the map that writes it is only polynomial-time.
 
 Let `H` be decided in nondeterministic time `O(t n)` on instances whose encoding has length `n`,
 and for an instance `a` with encoding `x` of length `n` let `T = t n + n + 2`. Then `H` is described
@@ -40,14 +44,14 @@ it by a polynomial in `n`, the formula is written in polynomial time, so `H` red
 by a polynomial-time map with these bounds on the size of the formula
 (`Cslib.Complexity.CookLevin.Quasilinear.exists_cnf_of_mem_NTIME`).
 
-This is [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, on the multi-tape machines of
-this library and for any time bound, where the lemma is for nondeterministic linear time. The
-lemma's machines have random access, it bounds the time of the reduction by `n log^O(1) n`, and it
-computes a bit of the formula in space `O(log n)` as well; neither of the last two bounds is proved
-here. As there, the consistency of the work tapes is checked on records sorted by a sorting
-network. The input is checked differently: the machine is first made to move its input head right
-at every step (`Turing.MultiTapeNTM.DecidableInTime.exists_sweepsInput`), so that the symbol under
-the head at time `i` is symbol `i` of the input.
+The lemma is for nondeterministic linear time on machines with random access, bounds the time of
+the reduction by `n log^O(1) n`, and computes a bit of the formula in space `O(log n)` as well.
+Here the machines are the multi-tape machines of this library and the time bound is arbitrary, and
+neither of those two resource bounds is proved. As in the lemma's proof, the consistency of the
+work tapes is checked on records sorted by a sorting network. The input is checked differently: the
+machine is first made to move its input head right at every step
+(`Turing.MultiTapeNTM.DecidableInTime.exists_sweepsInput`), so that the symbol under the head at
+time `i` is symbol `i` of the input.
 
 ## Main results
 
@@ -57,7 +61,7 @@ the head at time `i` is symbol `i` of the input.
 ## References
 
 * [D. van Melkebeek, *A Survey of Lower Bounds for Satisfiability and Related Problems*]
-  [VanMelkebeek2007], Lemma 2.2.
+  [VanMelkebeek2007], Lemma 2.2 and its proof in Section 2.3.1.
 -/
 
 namespace Cslib.Complexity.CookLevin.Quasilinear
@@ -103,10 +107,10 @@ private theorem le_mul_log_pow_of_le {k S a n K c q : ℕ}
   rw [mul_pow]
   ring
 
-/-- **Quasi-linear Cook–Levin, clause by clause** ([van Melkebeek, Lemma 2.2][VanMelkebeek2007] for
-`k = 1`; see the module docstring for the differences). For a problem `H` in nondeterministic time
-`O(t n)` there are constants `K` and `c` and polynomial-time functions `clauseBits`, `pos` and
-`clause` as follows. For an instance `a` whose encoding `x` has length `n` let `T = t n + n + 2` and
+/-- A step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma (see
+the module docstring): the formula of quasi-linear size, clause by clause. For a problem `H` in
+nondeterministic time `O(t n)` there are constants `K` and `c` and polynomial-time functions
+`clauseBits`, `pos` and `clause` as follows. For an instance `a` whose encoding `x` has length `n` let `T = t n + n + 2` and
 `κ = max (size (t n)) (size (n + 2)) + K`. The clauses `clause ((κ, i), x[pos (κ, i)]?)` for
 `i < 2 ^ clauseBits κ` form a formula with three literals in every clause, at most `c T log³ T`
 clauses and variables below `c T log³ T`, which is satisfiable exactly when `a ∈ H`. -/
@@ -173,8 +177,8 @@ public theorem exists_local_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool
     exact (Layout.lt_of_mem_formula _ _ _ hfits hd hl).trans_le
       (hsize (Nat.le_add_left _ _) (hcV κ))
 
-/-- **Quasi-linear Cook–Levin** ([van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`; see the
-module docstring for the differences): if `t n` is computable in unary in polynomial time from an
+/-- A step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma, whose
+reduction runs in time `n log^O(1) n`: if `t n` is computable in unary in polynomial time from an
 instance whose encoding has length `n`, a problem in nondeterministic time `O(t n)` reduces to
 `ThreeSAT` by a polynomial-time map whose formulas have `O(T log³ T)` clauses and variables, where
 `T = t n + n + 2`. -/
