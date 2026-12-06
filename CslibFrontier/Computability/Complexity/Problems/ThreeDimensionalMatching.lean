@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.NP.Witness
 public import CslibFrontier.Computability.Complexity.Problems.OneInThreeSAT.Reduction
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 
@@ -145,15 +146,6 @@ theorem IsThreeDM.lt_size {inst : ThreeDMInstance} {M : List ThreeDMTriple}
     List.mem_range.mp (h.perm_x.subset (List.mem_map.mpr ⟨t, ht, rfl⟩)),
     List.mem_range.mp (h.perm_y.subset (List.mem_map.mpr ⟨t, ht, rfl⟩))⟩
 
-private theorem count_range_eq (n u : ℕ) :
-    (List.range n).count u = if u < n then 1 else 0 := by
-  induction n with
-  | zero => simp
-  | succ n ih =>
-    rw [List.range_succ, List.count_append, ih]
-    simp only [List.count_cons, List.count_nil, beq_iff_eq]
-    split_ifs <;> omega
-
 private theorem perm_range_iff_nodup_length_lt {l : List ℕ} {q : ℕ} :
     l.Perm (List.range q) ↔ l.Nodup ∧ l.length = q ∧ ∀ x ∈ l, x < q := by
   constructor
@@ -175,11 +167,11 @@ private theorem perm_range_iff_count {l : List ℕ} {q : ℕ} :
   constructor
   · intro h
     refine ⟨fun x hx => List.mem_range.mp (h.subset hx), fun u hu => ?_⟩
-    rw [List.perm_iff_count.mp h u, count_range_eq]
+    rw [List.perm_iff_count.mp h u, List.count_range]
     simp [hu]
   · rintro ⟨hlt, hcnt⟩
     refine List.perm_iff_count.mpr fun u => ?_
-    rw [count_range_eq]
+    rw [List.count_range]
     split_ifs with hu
     · exact hcnt u hu
     · exact List.count_eq_zero.mpr fun hm => hu (hlt u hm)
@@ -244,17 +236,8 @@ private theorem countP_eq_card_filter_toFinset {α : Type*} [DecidableEq α] {l 
 private theorem count_map_eq_card_filter_toFinset {α : Type*} [DecidableEq α] {l : List α}
     (hl : l.Nodup) (f : α → ℕ) (u : ℕ) :
     (l.map f).count u = (l.toFinset.filter fun t => f t = u).card := by
-  have hlen : (l.map f).count u = (l.filter fun t => decide (f t = u)).length := by
-    clear hl
-    induction l with
-    | nil => simp
-    | cons a t ih =>
-      rw [List.map_cons, List.count_cons, List.filter_cons, ih]
-      simp only [beq_iff_eq]
-      by_cases h : f a = u <;> simp [h]
-  rw [hlen, ← List.toFinset_card_of_nodup (hl.filter fun t => decide (f t = u)),
-    List.toFinset_filter]
-  simp
+  rw [List.count_eq_countP, List.countP_map]
+  exact countP_eq_card_filter_toFinset hl f u
 
 private theorem check_iff (inst : ThreeDMInstance) (l : List ThreeDMTriple) (hl : l.Nodup) :
     check (inst, l) = true ↔
@@ -438,28 +421,6 @@ private theorem lt_size_of_mem_reduce {φ : CNF ℕ}
 
 /-! ### Correctness of the reduction -/
 
-private theorem countP_eval_eq {σ : ℕ → Bool} {c : Clause ℕ} (hpos : ∀ l ∈ c, l.2 = true) :
-    c.countP (Literal.eval σ) = (c.map Prod.fst).countP σ := by
-  rw [List.countP_map]
-  refine List.countP_congr fun l hl => ?_
-  simp [Literal.eval, hpos l hl]
-
-private theorem existsUnique_of_countP_eq_one {α : Type*} {l : List α} {p : α → Bool}
-    (h : l.countP p = 1) : ∃ a ∈ l, p a = true ∧ ∀ b ∈ l, p b = true → b = a := by
-  rw [List.countP_eq_length_filter] at h
-  obtain ⟨a, ha⟩ := List.length_eq_one_iff.mp h
-  have hmem : ∀ x, x ∈ l ∧ p x = true ↔ x = a := fun x => by
-    rw [← List.mem_filter, ha, List.mem_singleton]
-  exact ⟨a, ((hmem a).mpr rfl).1, ((hmem a).mpr rfl).2, fun b hb hpb => (hmem b).mp ⟨hb, hpb⟩⟩
-
-private theorem countP_eq_one_of_unique {l : List ℕ} {p : ℕ → Bool} {a : ℕ} (hl : l.Nodup)
-    (ha : a ∈ l) (hpa : p a = true) (huniq : ∀ b ∈ l, p b = true → b = a) : l.countP p = 1 := by
-  classical
-  rw [List.countP_eq_length_filter, ← List.toFinset_card_of_nodup (hl.filter p)]
-  refine Finset.card_eq_one.mpr ⟨a, Finset.ext fun b => ?_⟩
-  simp only [List.mem_toFinset, List.mem_filter, Finset.mem_singleton]
-  exact ⟨fun ⟨hb, hpb⟩ => huniq b hb hpb, fun h => h ▸ ⟨ha, hpa⟩⟩
-
 private theorem mem_varGadget_of_w_mem {φ : CNF ℕ} {t : ThreeDMTriple} {v : ℕ}
     (ht : t ∈ φ.distinctVars.flatMap (varGadget φ)) (htO : t.w ∈ varOccs φ v) :
     t ∈ varGadget φ v := by
@@ -642,7 +603,7 @@ private theorem oneSatisfiable_of_mem {φ : CNF ℕ}
   refine ⟨σ, ?_⟩
   simp only [CNF.evalOne, List.all_eq_true, Clause.evalOne, beq_iff_eq]
   intro c hc
-  rw [countP_eval_eq (hpos c hc)]
+  rw [OneSAT.countP_eval_eq (hpos c hc)]
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hc
   have hcl3 : φ[i].length = 3 := (hcl _ hc).1
   obtain ⟨t₀, ht₀M, ht₀3⟩ : ∃ t₀ ∈ M, t₀.y = i :=
@@ -659,7 +620,7 @@ private theorem oneSatisfiable_of_mem {φ : CNF ℕ}
     exact List.mem_map.mpr ⟨φ[i][o₀ % 3]'(by omega), List.getElem_mem (by omega), rfl⟩
   have hσv₀ : σ v₀ = true :=
     decide_eq_true ⟨t₀, ht₀M, by omega, by rw [ht₀_eq]; exact ho₀_var⟩
-  exact countP_eq_one_of_unique (hcl _ hc).2 hv₀_mem hσv₀ fun v hv hσv =>
+  exact List.countP_eq_one_of_unique (hcl _ hc).2 hv₀_mem hσv₀ fun v hv hσv =>
     clause_unique_true_var hs hM hi ht₀M ht₀_eq ht₀3 ho₀_var hv (of_decide_eq_true hσv)
 
 private theorem perm_cycle_succ (O : List ℕ) :
@@ -718,7 +679,7 @@ private theorem trueOccs_map_div_three_perm {φ : CNF ℕ} (σ : ℕ → Bool)
     have hlt : o < 3 * φ.length := List.mem_range.mp (List.mem_filter.mp ho).1
     omega
   · have hcl3 : φ[i].length = 3 := (hcl _ (List.getElem_mem hi)).1
-    obtain ⟨v, hv, hσv, huniq⟩ := existsUnique_of_countP_eq_one (hone i hi)
+    obtain ⟨v, ⟨hv, hσv⟩, huniq⟩ := List.existsUnique_mem_of_countP_eq_one (hone i hi)
     obtain ⟨p, hp, ho₀_lt, ho₀_var, hvp⟩ := exists_occ_of_mem_clause_vars hcl hi hv
     set o₀ := 3 * i + p
     have ho₀_T : o₀ ∈ T_occ :=
@@ -734,7 +695,7 @@ private theorem trueOccs_map_div_three_perm {φ : CNF ℕ} (σ : ℕ → Bool)
     have hv_mem : occVar φ o ∈ φ[i].map Prod.fst := by
       rw [heq]
       exact List.mem_map.mpr ⟨φ[i][o % 3]'(by omega), List.getElem_mem (by omega), rfl⟩
-    have hveq : occVar φ o = v := huniq _ hv_mem hσo
+    have hveq : occVar φ o = v := huniq _ ⟨hv_mem, hσo⟩
     have hmod_eq : o % 3 = p := by
       rw [heq, ← hvp] at hveq
       have hnd : (φ[i].map Prod.fst).Nodup := (hcl _ (List.getElem_mem hi)).2
@@ -824,7 +785,7 @@ private theorem mem_of_oneSatisfiable {φ : CNF ℕ}
   set m := φ.length with hm
   have hone : ∀ i (hi : i < m), (φ[i].map Prod.fst).countP σ = 1 := fun i hi => by
     have := List.all_eq_true.mp hσ _ (List.getElem_mem hi)
-    simpa [Clause.evalOne, countP_eval_eq (hpos _ (List.getElem_mem hi))] using this
+    simpa [Clause.evalOne, OneSAT.countP_eval_eq (hpos _ (List.getElem_mem hi))] using this
   let T_occ := (List.range (3 * m)).filter fun o => σ (occVar φ o)
   let F_occ := (List.range (3 * m)).filter fun o => !σ (occVar φ o)
   have hT_map_perm : (T_occ.map (· / 3)).Perm (List.range m) :=
