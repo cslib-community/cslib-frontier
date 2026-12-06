@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Depth
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
-import CslibFrontier.Computability.Circuit.Encoding.Evaluation
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Context
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FramePrefix
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
@@ -64,10 +63,6 @@ namespace Cslib.Circuits.Boolean
 
 open Turing.MultiTapeTM Turing.MultiTapeTM.ComputableInSpace
 
-private theorem log2_le_log2 {a b : ℕ} (h : a ≤ b) : Nat.log2 a ≤ Nat.log2 b := by
-  rw [Nat.log2_eq_log_two, Nat.log2_eq_log_two]
-  exact Nat.log_mono_right h
-
 private theorem log2_two_mul_le (n : ℕ) : Nat.log2 (2 * n) ≤ Nat.log2 n + 1 := by
   rcases Nat.eq_zero_or_pos n with rfl | hn
   · simp
@@ -97,7 +92,8 @@ private theorem bindWith_context_proj {R A A₀ B C : Type}
       fun x => (encB x.1).length + S x.2 :=
     hg.comp_logSpace_context (S := S) hpairLog
       (.of_le fun x => by
-        have := log2_le_log2 (hproj_le x.2.2)
+        have : Nat.log2 (encA₀ (proj x.2.2)).length ≤ Nat.log2 (encA x.2.2).length := by
+          simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right (hproj_le x.2.2)
         dsimp only [S]
         omega)
       fun p => log2_length_encProd_le encR encA p
@@ -678,7 +674,9 @@ private theorem readGate_inSpace :
           (encList encNat p.2.2.2.code.2).length)) := by
       simp [encEvalInput, encCircuit_apply, encCode]
     omega
-  have hlog_g := log2_le_log2 hlen_gates
+  have hlog_g : Nat.log2 (encList encGate p.2.2.2.code.1).length ≤
+      Nat.log2 (encEvalInput p.2).length := by
+    simpa only [Nat.log2_eq_log_two] using Nat.log_mono_right hlen_gates
   have hel : (p.2.2.2.code.1[p.1]?.elim 0 fun e => (encGate e).length) ≤
       19 + 4 * Nat.log2 (encEvalInput p.2).length := by
     cases h : p.2.2.2.code.1[p.1]? with
@@ -1086,18 +1084,6 @@ private theorem getElem?_circuit_code_fst {n : ℕ} (c : Circuit signature n 1) 
   rw [Circuit.code, Program.code_eq_ofFn_lines, List.getElem?_ofFn]
   simp [k.isLt]
 
-private theorem line_wire_toNat_lt {n g : ℕ} (p : Program signature n g) (k : Fin g)
-    (a : Fin (signature.Arity (p.lines k).op)) :
-    ((p.lines k).wires a).toNat < (Wire.gate k : Wire n g).toNat := by
-  cases hw : (p.lines k).wires a with
-  | input i =>
-    simp only [Wire.toNat_input, Wire.toNat_gate]
-    exact i.isLt.trans_le (Nat.le_add_right n k.val)
-  | gate j =>
-    simp only [Wire.toNat_gate]
-    have hlt := p.lt_of_lines_wires_eq_gate k a j hw
-    omega
-
 /-- Exact number of DFS loop iterations required to evaluate wire `w` of `c` (from `ret = none`
 at `w` until returning `ret = some _` at `w`). -/
 private def wireTreeSteps {n : ℕ} (c : Circuit signature n 1) (w : Wire n c.size) : ℕ :=
@@ -1107,19 +1093,16 @@ private def wireTreeSteps {n : ℕ} (c : Circuit signature n 1) (w : Wire n c.si
     match h : (c.program.lines k).op with
     | .const _ => 1
     | .not =>
-      have _ := line_wire_toNat_lt c.program k ⟨0, by simp [h]⟩
       1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1
     | .and =>
-      have _ := line_wire_toNat_lt c.program k ⟨0, by simp [h]⟩
-      have _ := line_wire_toNat_lt c.program k ⟨1, by simp [h]⟩
       1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1 +
         wireTreeSteps c ((c.program.lines k).wires ⟨1, by simp [h]⟩) + 1
     | .or =>
-      have _ := line_wire_toNat_lt c.program k ⟨0, by simp [h]⟩
-      have _ := line_wire_toNat_lt c.program k ⟨1, by simp [h]⟩
       1 + wireTreeSteps c ((c.program.lines k).wires ⟨0, by simp [h]⟩) + 1 +
         wireTreeSteps c ((c.program.lines k).wires ⟨1, by simp [h]⟩) + 1
-termination_by w.toNat
+termination_by c.program.wireDepths w
+decreasing_by
+  all_goals exact c.program.wireDepths_lines_lt k _
 
 private theorem wireTreeSteps_gate {n : ℕ} (c : Circuit signature n 1) (k : Fin c.size) :
     wireTreeSteps c (.gate k) =
