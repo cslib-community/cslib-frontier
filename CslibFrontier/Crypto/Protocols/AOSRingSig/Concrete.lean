@@ -14,9 +14,9 @@ public import CslibFrontier.Crypto.Protocols.AOSRingSig
 # Game-Level Perfect Anonymity Packaging for CDS and AOS Ring Signatures
 
 This module packages the unconditional finite-`PMF` zero-ROM signer-ambiguity equalities of
-`Cslib.Crypto.Protocols.AOSRingSig` (`signDist_eq` and `aosSignDist_eq`) into a two-stage guarded
-chosen-signer-pair experiment (`chosenSignerGame`) and its concrete zero-advantage
-`Cslib.Crypto.Game.IndistinguishableWithin` wrappers.
+`Cslib.Crypto.Protocols.AOSRingSig` (`signDist_eq` and `aosSignDist_eq`) into guarded
+chosen-signer-pair experiments (`cdsAnonymityGame` and `aosAnonymityGame`) and their concrete
+zero-advantage `Cslib.Crypto.Game.IndistinguishableWithin` wrappers.
 
 ## Scope and limitations
 
