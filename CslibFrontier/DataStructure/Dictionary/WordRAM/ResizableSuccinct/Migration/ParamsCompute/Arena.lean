@@ -96,10 +96,9 @@ theorem newItemEnd_le_oldItemNextWord {U V w N_old N_new n j : ℕ}
         wOffQ (quotientBits U N_old) (valBits V) w j := by
   set S_old := quotientBits U N_old + valBits V
   set S_new := quotientBits U N_new + valBits V
-  have hwo_eq : wOffQ (quotientBits U N_old) (valBits V) w j = (j * S_old) / w := by
-    rw [← wOffQ_mul_add_bOffQ (q_bits := quotientBits U N_old) (v_bits := valBits V) (w := w)
-      (d := j), Nat.mul_comm _ w, Nat.mul_add_div hw, Nat.div_eq_of_lt (bOffQ_lt hw), add_zero]
-  rw [hwo_eq]
+  rw [wOffQ_eq_div hw]
+  change compactedItemWords U V w N_new j ≤
+    migrateArenaWords U V w N_old N_new n - compactedItemWords U V w N_old n + (j * S_old) / w
   have hj_iw : compactedItemWords U V w N_new j ≤ (j * S_new) / w + 3 :=
     Nat.add_le_add_right (div_ceil_le_div_add_one hw) 2
   have hold_iw : compactedItemWords U V w N_old n ≤ (n * S_old) / w + 3 :=
