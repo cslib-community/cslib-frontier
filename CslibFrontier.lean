@@ -6369,6 +6369,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pr
 public import CslibFrontier.Computability.Complexity.Problems.SelfClosingDoor.RegisterEncoding
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeInitialize
 public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Serial.CompleteSender
+public import CslibFrontier.Foundations.Analysis.ExtremalLength.FilterCapacity
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Defs
 public import CslibFrontier.Logics.Propositional.CNF.Johnson.PolyTime
 public import CslibFrontier.Computability.QueryComplexity.NisanSzegedy
@@ -8087,6 +8088,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiOrder
 public import CslibFrontier.Computability.Circuit.Fusion.Graph.Canonical
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.GuessVerify
 public import CslibFrontier.Crypto.Protocols.VOLE.RingMAC
+public import CslibFrontier.Crypto.Computational.CollisionResistant.Concrete
 public import CslibFrontier.Logics.Propositional.CSP.Edge.DAGPaths.Blossom
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.Characterization
 public import CslibFrontier.Computability.PointerMachine.WordRAM.Effect
