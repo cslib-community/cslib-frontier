@@ -397,6 +397,16 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   restorations without a commit; `scripts/cache_handoff.py`
   also honors `DISABLE_BUILD_HANDOFF` in its environment (treating any value other than empty,
   `0`, `false`, or `no` as disabled) as a defence in depth.
+- **Cached dependencies required.** A merge-group run stages and uploads a handoff only when
+  *Restore .lake/packages from the Actions cache* succeeded with an exact cache hit
+  (`steps.packages-cache.outcome == 'success'` and `steps.packages-cache.outputs.cache-hit ==
+  'true'`). When `.lake/packages` misses, is disabled, or fails partway during download (such as
+  after cache eviction), `actions/cache/restore` does not set `cache-hit` to `'true'`, and the run
+  skips handoff publication rather than shipping root outputs built against locally compiled
+  dependencies whose traces mismatch the cached `.lake/packages` that pull requests and later runs
+  restore (#9983). `scripts/cache_handoff.py pack` also requires `PACKAGES_CACHE_OUTCOME=success`
+  and `PACKAGES_CACHE_HIT=true` in its environment as a defence in depth. Consumers then fall back
+  to the nearest earlier handoff, the Actions build snapshot, or the remote cache.
 - **Trace and warning retention.** The handoff archive preserves `.trace` files, which record both
   the input hashes and each module's build log. Lake replays a saved log when it treats a restored
   module as up to date, so `main` still shows the merge-group warnings and `lake build --wfail`

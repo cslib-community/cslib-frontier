@@ -23,8 +23,9 @@ The proper realization `ẋ = A x + B u`, `y = (H Q₁) x - (H Q₂ P₂ G) u` o
 (`DescriptorSystem.IndexOneDecoupling.realization`) has this transfer function wherever the
 pencil is invertible (`DescriptorSystem.IndexOneDecoupling.transferFunction_realization`): the
 decoupling only changes coordinates, so all decouplings of a system have the same transfer
-function there. Invertibility of the pencil at `s` implies that `s` is not an eigenvalue of the
-reduced state matrix `A` (`DescriptorSystem.IndexOneDecoupling.isUnit_smul_one_sub_A`).
+function there. The pencil at `s` is invertible exactly when `s` is not an eigenvalue of the
+reduced state matrix `A` (`DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`), so this holds
+at every `s` off the spectrum of `A`.
 
 ## Main definitions
 
@@ -32,8 +33,10 @@ reduced state matrix `A` (`DescriptorSystem.IndexOneDecoupling.isUnit_smul_one_s
 
 ## Main results
 
-* `DescriptorSystem.IndexOneDecoupling.isUnit_smul_one_sub_A`: an invertible pencil at `s` makes
-  `s I - A` invertible.
+* `DescriptorSystem.IndexOneDecoupling.isUnit_smul_one_sub_A`,
+  `DescriptorSystem.IndexOneDecoupling.isUnit_pencil`,
+  `DescriptorSystem.IndexOneDecoupling.isUnit_pencil_iff`: the pencil at `s` is invertible exactly
+  when `s I - A` is.
 * `DescriptorSystem.IndexOneDecoupling.transferFunction_realization`: the transfer function of
   the realization is `H (s E - F)⁻¹ G` wherever the pencil is invertible.
 -/
@@ -82,6 +85,46 @@ theorem isUnit_smul_one_sub_A {s : ℂ} (h : IsUnit (S.pencil s)) :
       Matrix.mul_nonsing_inv_cancel_right _ _ ((Matrix.isUnit_iff_isUnit_det _).1 h),
       ← Matrix.map_mul, ← Matrix.mul_assoc, D.E₁₁, Matrix.map_one _ (map_zero _) (map_one _)]
   exact ⟨⟨_, _, hR, mul_eq_one_comm.1 hR⟩, rfl⟩
+
+/-- **An invertible `s I - A` gives an invertible pencil**, the converse of
+`isUnit_smul_one_sub_A`: `Q₁ (s I - A)⁻¹ P₁ - Q₂ P₂` is a right inverse of `s E - F`, since its
+products with the differential and algebraic rows give `P₁` and `P₂`, and `P₁' P₁ + P₂' P₂ = 1`. -/
+theorem isUnit_pencil {s : ℂ} (h : IsUnit (s • (1 : Matrix κ κ ℂ) - D.A.map (algebraMap ℝ ℂ))) :
+    IsUnit (S.pencil s) := by
+  set R := (s • (1 : Matrix κ κ ℂ) - cx D.A)⁻¹
+  have hR : (s • 1 - cx D.A) * R = 1 :=
+    Matrix.mul_nonsing_inv _ ((Matrix.isUnit_iff_isUnit_det _).1 h)
+  have h₁₁ : cx D.Q₁' * cx D.Q₁ = 1 := by
+    rw [← Matrix.map_mul, D.Q₁'_Q₁, Matrix.map_one _ (map_zero _) (map_one _)]
+  have h₁₂ : cx D.Q₁' * cx D.Q₂ = 0 := by
+    rw [← Matrix.map_mul, D.Q₁'_Q₂, Matrix.map_zero _ (map_zero _)]
+  have h₂₁ : cx D.Q₂' * cx D.Q₁ = 0 := by
+    rw [← Matrix.map_mul, ← P₂_mul_F, D.F₂₁, Matrix.map_zero _ (map_zero _)]
+  have h₂₂ : cx D.Q₂' * cx D.Q₂ = 1 := by
+    rw [← Matrix.map_mul, ← P₂_mul_F, D.F₂₂, Matrix.map_one _ (map_zero _) (map_one _)]
+  set W := cx D.Q₁ * R * cx D.P₁ - cx D.Q₂ * cx D.P₂
+  have e₁ : cx D.P₁ * S.pencil s * W = cx D.P₁ := by
+    rw [P₁_mul_pencil, Matrix.mul_assoc, Matrix.mul_sub, ← Matrix.mul_assoc (cx D.Q₁'),
+      ← Matrix.mul_assoc (cx D.Q₁'), ← Matrix.mul_assoc (cx D.Q₁'), h₁₁, h₁₂, Matrix.one_mul,
+      Matrix.zero_mul, sub_zero, ← Matrix.mul_assoc, hR, Matrix.one_mul]
+  have e₂ : cx D.P₂ * S.pencil s * W = cx D.P₂ := by
+    rw [P₂_mul_pencil, Matrix.neg_mul, Matrix.mul_sub, ← Matrix.mul_assoc (cx D.Q₂'),
+      ← Matrix.mul_assoc (cx D.Q₂'), ← Matrix.mul_assoc (cx D.Q₂'), h₂₁, h₂₂, Matrix.zero_mul,
+      Matrix.zero_mul, Matrix.one_mul, zero_sub, neg_neg]
+  have hP : cx D.P₁' * cx D.P₁ + cx D.P₂' * cx D.P₂ = 1 := by
+    rw [← Matrix.map_mul, ← Matrix.map_mul, ← Matrix.map_add _ (map_add _), D.P_inv,
+      Matrix.map_one _ (map_zero _) (map_one _)]
+  have hW : S.pencil s * W = 1 := by
+    rw [← Matrix.one_mul (S.pencil s * W), ← hP, Matrix.add_mul, Matrix.mul_assoc (cx D.P₁'),
+      Matrix.mul_assoc (cx D.P₂'), ← Matrix.mul_assoc (cx D.P₁), ← Matrix.mul_assoc (cx D.P₂),
+      e₁, e₂]
+  exact ⟨⟨_, _, hW, mul_eq_one_comm.1 hW⟩, rfl⟩
+
+/-- **The pencil is invertible exactly where `s I - A` is**, for every index-one decoupling: the
+finite eigenvalues of the pencil `s E - F` are the eigenvalues of the reduced state matrix. -/
+theorem isUnit_pencil_iff {s : ℂ} :
+    IsUnit (S.pencil s) ↔ IsUnit (s • (1 : Matrix κ κ ℂ) - D.A.map (algebraMap ℝ ℂ)) :=
+  ⟨D.isUnit_smul_one_sub_A, D.isUnit_pencil⟩
 
 /-- **The transfer function of a decoupled descriptor system.** Wherever the pencil `s E - F`
 is invertible, the realization of an index-one decoupling with output map `H` has the transfer
