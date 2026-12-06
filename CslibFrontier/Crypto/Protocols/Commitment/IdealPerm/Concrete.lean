@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.Commitment.IdealPerm
-import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Languages.Probabilistic.Traverse.FindM
 import Cslib.Foundations.Control.Monad.IsMonadHom.List
 import CslibFrontier.Probability.PMF.Uniform
-import Mathlib.Data.Fintype.Perm
 
 /-!
 # Concrete query-bounded security and attacks for ideal-permutation commitments
@@ -22,7 +20,9 @@ Packages the query-bounded static hiding theorem `permComHiding_advantage_le` an
 binding theorem `permComTargetPreimage_succProbability_le` from
 `CslibFrontier.Crypto.Protocols.Commitment.IdealPerm` into `Game.IndistinguishableWithin` and
 `Game.SuccWithin`, derives resource monotonicity and asymptotic `Game.Indistinguishable` bridges,
-and exhibits sharp concrete attacks over arbitrary `{Within}` resource predicates:
+and exhibits sharp concrete attacks with explicit query-budget and advantage/success witnesses
+(from which callers directly refute `Game.IndistinguishableWithin` or `Game.SuccWithin` over
+arbitrary `{Within}`):
 
 * **Concrete hiding bounds:** `HidingWithinQueries` and `HidingFamilyWithinQueries` capture the
   per-digest uniform query count `Q` for fixed messages `m₀, m₁` in
@@ -30,22 +30,61 @@ and exhibits sharp concrete attacks over arbitrary `{Within}` resource predicate
   lifting via `Game.IndistinguishableWithin.indistinguishable` when `|Opening|⁻¹` and `|Tail|⁻¹`
   are negligible (yielding static hiding bound `2 * Q * (|Opening|⁻¹ + |Tail|⁻¹)`).
 * **Concrete hiding attacks:** `hidingZeroOpeningAttack` (`1` forward query when `Subsingleton
-  Opening`, advantage `1` under `Subsingleton Tail` and `≥ 1 - |Digest|⁻¹` in general),
-  `hidingZeroTailAttack` (`1` inverse query when `Subsingleton Tail`, advantage `1` for disjoint
-  message ranges), and `hidingExhaustOpeningAttack` (at most `rs.length` forward queries on
-  covering `rs : List Opening` via `List.findM?`, advantage `1` under `Subsingleton Tail`), each
-  refuting `Game.IndistinguishableWithin` over arbitrary `{Within}` admitting the adversary.
+  Opening`, exact advantage `1 - (|Tail| - 1) / (|State| - 1)`, `1` under `Subsingleton Tail`, and
+  at least `1 - |Digest|⁻¹` in general), `hidingZeroTailAttack` (`1` inverse query when
+  `Subsingleton Tail`, advantage `1` for disjoint message ranges), and
+  `hidingExhaustOpeningAttack` (at most `rs.length` forward queries on covering
+  `rs : List Opening` via `List.findM?`, advantage `1` under `Subsingleton Tail`).
 * **Concrete target-preimage bounds:** `TargetPreimageWithinQueries`,
   `TargetPreimageFamilyWithinQueries`, and `targetPreimageBound` package the asymmetric forward and
   inverse query counts `(Q_fwd, Q_inv)` for a fixed target digest `cStar` and valid set `Valid` into
   unconditional `Game.SuccWithin`, with asymptotic lifting to
-  `Game.Indistinguishable ... (fun _ _ => PMF.pure false)`.
-* **Concrete target-preimage attacks:** `targetPreimageInverseAttack` (`1` inverse query,
-  success probability `1` on `Valid = Finset.univ`), a fixed zero-query guess `pure x₀` (`0`
-  queries, exact success probability `|Tail| / |State|`), and `targetPreimageExhaustForwardAttack`
-  (at most `xs.length` forward queries and `0` inverse queries on covering `xs : List State`
-  via `List.findM?`, success probability `1`), each refuting `Game.SuccWithin` over arbitrary
-  `{Within}`.
+  `Game.Indistinguishable ... (fun _ _ => PMF.pure false)` when `|Tail| / |State|` and
+  `|Valid| / |State|` are negligible.
+* **Concrete target-preimage attacks:** `targetPreimageInverseAttack` (`(0, 1)` queries, exact
+  success probability `|Valid| / |State|` for arbitrary `Valid : Finset State`), the fixed
+  zero-query guess `pure x₀` (`(0, 0)` queries, exact success probability `|Tail| / |State|`), and
+  `targetPreimageExhaustForwardAttack` (at most `(xs.length, 0)` forward/inverse queries on
+  covering `xs : List State` via `List.findM?`, exact success probability `1` on `Finset.univ`).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.HidingWithinQueries`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.HidingFamilyWithinQueries`: per-digest query-count
+  predicates for static hiding.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.TargetPreimageWithinQueries`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.TargetPreimageFamilyWithinQueries`: asymmetric
+  `(Q_fwd, Q_inv)` query-count predicates for fixed-target preimage binding.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.targetPreimageBound`: nonnegative real (`ℝ≥0`)
+  fixed-target preimage upper bound clamping at `1`.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.hidingZeroOpeningAttack`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.hidingZeroTailAttack`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.hidingExhaustOpeningAttack`: exposed concrete hiding
+  distinguishers.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.targetPreimageInverseAttack`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.targetPreimageExhaustForwardAttack`: exposed concrete
+  target-preimage adversaries.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHiding_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHiding_indistinguishableWithin_family`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHiding_indistinguishable_of_queryBounded`:
+  concrete and asymptotic static hiding bounds.
+* `IdealPerm.permComTargetPreimage_succWithin`,
+  `IdealPerm.permComTargetPreimage_succWithin_family`,
+  `IdealPerm.permComTargetPreimage_indistinguishable_pure_false_of_queryBounded`:
+  concrete and asymptotic fixed-target preimage bounds.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.advantage_hidingZeroOpeningAttack`,
+  `IdealPerm.advantage_hidingZeroOpeningAttack_of_subsingleton_tail`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.hidingZeroOpeningAttack_advantage_ge`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.advantage_hidingZeroTailAttack`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.advantage_hidingExhaustOpeningAttack`: concrete
+  hiding advantage results.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.succProbability_targetPreimageInverseAttack`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.succProbability_targetPreimage_pure`,
+  `Cslib.Crypto.Protocols.Commitment.IdealPerm.succProbability_targetPreimageExhaustForwardAttack`:
+  concrete fixed-target preimage success results.
 -/
 
 public section
@@ -76,16 +115,9 @@ against fixed messages. -/
     (A : ∀ n, Digest n → ProbOracleComp (PermOracleSpec (State n)) Bool) : Prop :=
   HidingWithinQueries n Q (A n)
 
-/-- Increasing the family hiding query count preserves `HidingFamilyWithinQueries`. -/
-theorem hidingFamilyWithinQueries_mono {Digest State : ℕ → Type} {n Q Q' : ℕ}
-    {A : ∀ n, Digest n → ProbOracleComp (PermOracleSpec (State n)) Bool}
-    (hQ : HidingFamilyWithinQueries n Q A) (hle : Q ≤ Q') :
-    HidingFamilyWithinQueries n Q' A :=
-  hidingWithinQueries_mono hQ hle
-
 /-- Asymmetric forward- and inverse-query counts `(Q_fwd, Q_inv)` for fixed-target preimage
 binding. -/
-@[expose] def TargetPreimageWithinQueries (State : Type) (_n : ℕ) (r : ℕ × ℕ)
+@[expose] def TargetPreimageWithinQueries {State : Type} (_n : ℕ) (r : ℕ × ℕ)
     (A : ProbOracleComp (PermOracleSpec State) State) : Prop :=
   IsCostBounded (Sum.elim (fun _ => 0) (permFwdCost State)) A r.1 ∧
     IsCostBounded (Sum.elim (fun _ => 0) (permInvCost State)) A r.2
@@ -93,23 +125,23 @@ binding. -/
 /-- Increasing either forward or inverse query count preserves `TargetPreimageWithinQueries`. -/
 theorem targetPreimageWithinQueries_mono {State : Type} {n : ℕ} {r r' : ℕ × ℕ}
     {A : ProbOracleComp (PermOracleSpec State) State}
-    (hr : TargetPreimageWithinQueries State n r A)
+    (hr : TargetPreimageWithinQueries n r A)
     (hfwd : r.1 ≤ r'.1) (hinv : r.2 ≤ r'.2) :
-    TargetPreimageWithinQueries State n r' A :=
+    TargetPreimageWithinQueries n r' A :=
   ⟨hr.1.mono hfwd, hr.2.mono hinv⟩
 
 /-- Security-parameter-indexed forward/inverse query counts `(Q_fwd, Q_inv)` for fixed-target
 preimage adversaries. -/
-@[expose] def TargetPreimageFamilyWithinQueries (State : ℕ → Type) (n : ℕ) (r : ℕ × ℕ)
+@[expose] def TargetPreimageFamilyWithinQueries {State : ℕ → Type} (n : ℕ) (r : ℕ × ℕ)
     (A : ∀ n, ProbOracleComp (PermOracleSpec (State n)) (State n)) : Prop :=
-  TargetPreimageWithinQueries (State n) n r (A n)
+  TargetPreimageWithinQueries n r (A n)
 
 /-- Any uniform bidirectional query count `Q` satisfies any split `(qFwd, qInv)` with
 `Q ≤ qFwd` and `Q ≤ qInv`. -/
 theorem targetPreimageWithinQueries_of_isQueryBounded {State : Type} {n Q qFwd qInv : ℕ}
     {A : ProbOracleComp (PermOracleSpec State) State} (hQ : ProbOracleComp.IsQueryBounded A Q)
     (hfwd : Q ≤ qFwd) (hinv : Q ≤ qInv) :
-    TargetPreimageWithinQueries State n (qFwd, qInv) A := by
+    TargetPreimageWithinQueries n (qFwd, qInv) A := by
   have hle_fwd : ∀ req : PermQuery State, permFwdCost State req ≤ 1 := by
     rintro (x | y) <;> simp [permFwdCost]
   have hle_inv : ∀ req : PermQuery State, permInvCost State req ≤ 1 := by
@@ -124,8 +156,7 @@ theorem targetPreimageWithinQueries_of_isQueryBounded {State : Type} {n Q qFwd q
 fixed `PermCommitmentSpec` under per-digest query count `Q` (`HidingWithinQueries`). -/
 theorem permComHiding_indistinguishableWithin
     {Msg Opening Digest Tail State : Type}
-    [Fintype Opening] [Nonempty Opening] [Fintype Tail] [Nonempty Tail]
-    [Fintype State] [DecidableEq State] [Nonempty State]
+    [Fintype Opening] [Nonempty Opening] [Fintype Tail] [Fintype State] [DecidableEq State]
     (spec : PermCommitmentSpec Msg Opening Digest Tail State) (m₀ m₁ : Msg) :
     Game.IndistinguishableWithin
       (fun A _ => permComHidingWorld spec m₀ A)
@@ -133,15 +164,17 @@ theorem permComHiding_indistinguishableWithin
       HidingWithinQueries
       (fun _ Q =>
         2 * (Q : ℝ≥0) * ((Fintype.card Opening : ℝ≥0)⁻¹ + (Fintype.card Tail : ℝ≥0)⁻¹)) :=
-  fun _ _ A hQ => permComHiding_advantage_le spec m₀ m₁ A hQ
+  fun _ _ A hQ =>
+    have : Nonempty State := ⟨spec.encode m₀ (Classical.arbitrary Opening)⟩
+    have : Nonempty Tail := ⟨(spec.stateEquiv (spec.encode m₀ (Classical.arbitrary Opening))).2⟩
+    permComHiding_advantage_le spec m₀ m₁ A hQ
 
 /-- Concrete `Game.IndistinguishableWithin` static-hiding bound for fixed messages `m₀ n, m₁ n` in
 an `n`-indexed commitment family under per-digest query count `Q` (`HidingFamilyWithinQueries`). -/
 theorem permComHiding_indistinguishableWithin_family
     {Msg Opening Digest Tail State : ℕ → Type}
     [∀ n, Fintype (Opening n)] [∀ n, Nonempty (Opening n)]
-    [∀ n, Fintype (Tail n)] [∀ n, Nonempty (Tail n)]
-    [∀ n, Fintype (State n)] [∀ n, DecidableEq (State n)] [∀ n, Nonempty (State n)]
+    [∀ n, Fintype (Tail n)] [∀ n, Fintype (State n)] [∀ n, DecidableEq (State n)]
     (spec : ∀ n, PermCommitmentSpec (Msg n) (Opening n) (Digest n) (Tail n) (State n))
     (m₀ m₁ : ∀ n, Msg n) :
     Game.IndistinguishableWithin
@@ -160,8 +193,7 @@ theorem permComHiding_indistinguishableWithin_family
 theorem permComHiding_indistinguishable_of_queryBounded
     {Msg Opening Digest Tail State : ℕ → Type}
     [∀ n, Fintype (Opening n)] [∀ n, Nonempty (Opening n)]
-    [∀ n, Fintype (Tail n)] [∀ n, Nonempty (Tail n)]
-    [∀ n, Fintype (State n)] [∀ n, DecidableEq (State n)] [∀ n, Nonempty (State n)]
+    [∀ n, Fintype (Tail n)] [∀ n, Fintype (State n)] [∀ n, DecidableEq (State n)]
     (spec : ∀ n, PermCommitmentSpec (Msg n) (Opening n) (Digest n) (Tail n) (State n))
     (m₀ m₁ : ∀ n, Msg n)
     {Admissible : (∀ n, Digest n → ProbOracleComp (PermOracleSpec (State n)) Bool) → Prop}
@@ -219,17 +251,18 @@ all forward and inverse query counts `(qFwd, qInv) : ℕ × ℕ` via `targetPrei
 target digest `cStar` and valid set `Valid`. -/
 theorem permComTargetPreimage_succWithin
     {Digest Tail State : Type}
-    [Fintype Tail] [DecidableEq Digest] [Fintype State] [DecidableEq State] [Nonempty State]
+    [Fintype Tail] [DecidableEq Digest] [Fintype State] [DecidableEq State]
     (stateEquiv : State ≃ Digest × Tail) (Valid : Finset State) (cStar : Digest) :
     Game.SuccWithin
       (fun A _ => permComTargetPreimageGame stateEquiv Valid cStar A)
-      (TargetPreimageWithinQueries State)
+      TargetPreimageWithinQueries
       (fun _ r =>
         targetPreimageBound (Fintype.card Tail) Valid.card (Fintype.card State) r.1 r.2) := by
   intro _ r A ⟨hfwd, hinv⟩
   dsimp only [targetPreimageBound]
   split_ifs with hlt
-  · exact le_min (Game.succProbability_le_one _)
+  · have : Nonempty State := Fintype.card_pos_iff.mp (by omega)
+    exact le_min (Game.succProbability_le_one _)
       (succProbability_permComTargetPreimage_le_ratio stateEquiv Valid cStar A hfwd hinv hlt)
   · exact Game.succProbability_le_one _
 
@@ -239,12 +272,12 @@ targets `cStar n` and valid sets `Valid n` under forward/inverse query counts
 theorem permComTargetPreimage_succWithin_family
     {Digest Tail State : ℕ → Type}
     [∀ n, Fintype (Tail n)] [∀ n, DecidableEq (Digest n)]
-    [∀ n, Fintype (State n)] [∀ n, DecidableEq (State n)] [∀ n, Nonempty (State n)]
+    [∀ n, Fintype (State n)] [∀ n, DecidableEq (State n)]
     (stateEquiv : ∀ n, State n ≃ Digest n × Tail n)
     (Valid : ∀ n, Finset (State n)) (cStar : ∀ n, Digest n) :
     Game.SuccWithin
       (fun A n => permComTargetPreimageGame (stateEquiv n) (Valid n) (cStar n) (A n))
-      (TargetPreimageFamilyWithinQueries State)
+      TargetPreimageFamilyWithinQueries
       (fun n r =>
         targetPreimageBound (Fintype.card (Tail n)) (Valid n).card (Fintype.card (State n))
           r.1 r.2) :=
@@ -320,10 +353,10 @@ private theorem eventually_le_half_of_negligible_inv
   omega
 
 /-- Concrete-to-asymptotic fixed-target preimage binding bridge: if every adversary in `Admissible`
-obeys a polynomially bounded forward/inverse query count schedule `(qFwd, qInv)`, `|State n|⁻¹`,
-`|Tail n| / |State n|`, and `|Valid n| / |State n|` are negligible, then `permComTargetPreimageGame`
-against fixed targets `cStar n` is asymptotically indistinguishable from `PMF.pure false` against
-`Admissible`. -/
+obeys a polynomially bounded forward/inverse query count schedule `(qFwd, qInv)`, and both
+`|Tail n| / |State n|` and `|Valid n| / |State n|` are negligible on nonempty `State n`, then
+`permComTargetPreimageGame` against fixed targets `cStar n` is asymptotically indistinguishable from
+`PMF.pure false` against `Admissible`. -/
 theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
     {Digest Tail State : ℕ → Type}
     [∀ n, Fintype (Tail n)] [∀ n, DecidableEq (Digest n)]
@@ -334,13 +367,18 @@ theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
     (hsched : ∀ A, Admissible A →
       ∃ r : ℕ → ℕ × ℕ,
         (PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2)) ∧
-          ∀ n, TargetPreimageFamilyWithinQueries State n (r n) A)
-    (hstate : Negligible fun n => (Fintype.card (State n) : ℝ≥0)⁻¹)
+          ∀ n, TargetPreimageFamilyWithinQueries n (r n) A)
     (htail : Negligible fun n => (Fintype.card (Tail n) : ℝ≥0) / (Fintype.card (State n) : ℝ≥0))
     (hvalid : Negligible fun n => ((Valid n).card : ℝ≥0) / (Fintype.card (State n) : ℝ≥0)) :
     Game.Indistinguishable
       (fun A n => permComTargetPreimageGame (stateEquiv n) (Valid n) (cStar n) (A n))
       (fun _ _ => PMF.pure false) Admissible := by
+  have hstate : Negligible fun n => (Fintype.card (State n) : ℝ≥0)⁻¹ := by
+    refine negligible_of_le htail fun n => ?_
+    have : Nonempty (Tail n) := ⟨(stateEquiv n (Classical.arbitrary (State n))).2⟩
+    have h1 : (1 : ℝ≥0) ≤ (Fintype.card (Tail n) : ℝ≥0) := by exact_mod_cast Fintype.card_pos
+    rw [← one_div]
+    exact div_le_div_of_nonneg_right h1 zero_le
   refine
     (permComTargetPreimage_succWithin_family stateEquiv Valid cStar).indistinguishable_pure_false
       (fun r => PolynomiallyBounded (fun n => (r n).1) ∧ PolynomiallyBounded (fun n => (r n).2))
@@ -361,11 +399,11 @@ theorem permComTargetPreimage_indistinguishable_pure_false_of_queryBounded
   refine (targetPreimageBound_le_two_mul hn Fintype.card_pos).trans_eq ?_
   ring
 
-/-! ### Concrete hiding and target-preimage attacks over arbitrary `{Within}` -/
+/-! ### Concrete hiding and target-preimage attacks -/
 
 /-- `1`-forward-query hiding distinguisher attacking zero/unique opening randomness: probes
 `forward (spec.encode m₀ r₀)` and checks whether its digest matches the challenge `c`. -/
-def hidingZeroOpeningAttack {Msg Opening Digest Tail State : Type} [DecidableEq Digest]
+@[expose] def hidingZeroOpeningAttack {Msg Opening Digest Tail State : Type} [DecidableEq Digest]
     (spec : PermCommitmentSpec Msg Opening Digest Tail State) (m₀ : Msg) (r₀ : Opening) :
     Digest → ProbOracleComp (PermOracleSpec State) Bool := fun c => do
   let y ← ProbOracleComp.query (spec := PermOracleSpec State)
@@ -398,155 +436,95 @@ private theorem permComHidingWorld_m0_hidingZeroOpeningAttack
   have hr : ∀ r : Opening, r = r₀ := fun r => Subsingleton.elim r r₀
   simp [hr, PMF.bind_const]
 
-/-- Exact failure under `m₁` when both `Opening` and `Tail` are subsingletons and `encode m₀ r₀ ≠
-encode m₁ r₀`. -/
-private theorem permComHidingWorld_m1_hidingZeroOpeningAttack_of_subsingleton_tail
-    {Msg Opening Digest Tail State : Type} [Fintype Opening] [Nonempty Opening]
-    [Fintype State] [DecidableEq State] [DecidableEq Digest]
-    [Subsingleton Opening] [Subsingleton Tail]
-    (spec : PermCommitmentSpec Msg Opening Digest Tail State) {m₀ m₁ : Msg} (r₀ : Opening)
-    (hne : spec.encode m₀ r₀ ≠ spec.encode m₁ r₀) :
-    permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀) = PMF.pure false := by
-  unfold permComHidingWorld hidingZeroOpeningAttack
-  simp only [Probability.PMF.monad_bind_eq_bind, OracleComp.interpret_bind,
-    OracleComp.interpret_pure]
-  have hneq : ∀ (π : Equiv.Perm State) (r : Opening),
-      decide ((spec.stateEquiv (π (spec.encode m₀ r₀))).1 =
-        (spec.stateEquiv (π (spec.encode m₁ r))).1) = false := by
-    intro π r
-    rw [Subsingleton.elim r r₀, decide_eq_false_iff_not]
-    intro hd
-    have hpair : spec.stateEquiv (π (spec.encode m₀ r₀)) =
-        spec.stateEquiv (π (spec.encode m₁ r₀)) :=
-      Prod.ext hd (Subsingleton.elim _ _)
-    exact hne (π.injective (spec.stateEquiv.injective hpair))
-  simp [hneq, PMF.bind_const]
-
-/-- Helper for `perm_digest_collision_prob_le`: swapping `(π x₁)` to `(d', tail(π x₁))` is
-injective on digest-colliding permutations paired with `d' ≠ digest(π x₀)`. -/
-private theorem perm_digest_swap_injOn
-    {Digest Tail State : Type} [Fintype Digest] [DecidableEq Digest] [DecidableEq State]
-    (stateEquiv : State ≃ Digest × Tail) {x₀ x₁ : State} (hne : x₀ ≠ x₁)
-    (S : Finset (Equiv.Perm State))
-    (hS : ∀ π ∈ S, (stateEquiv (π x₀)).1 = (stateEquiv (π x₁)).1) :
-    Set.InjOn
-      (fun p : Σ _ : Equiv.Perm State, Digest =>
-        Equiv.swap (p.1 x₁) (stateEquiv.symm (p.2, (stateEquiv (p.1 x₁)).2)) * p.1)
-      ↑(S.sigma fun π => Finset.univ.erase (stateEquiv (π x₀)).1) := by
-  rintro ⟨π₁, d₁⟩ h₁ ⟨π₂, d₂⟩ h₂ heq
-  simp only [Finset.mem_coe, Finset.mem_sigma, Finset.mem_erase, Finset.mem_univ,
-    and_true] at h₁ h₂
-  have hx0 (π : Equiv.Perm State) (d : Digest) (hd : d ≠ (stateEquiv (π x₀)).1) :
-      (Equiv.swap (π x₁) (stateEquiv.symm (d, (stateEquiv (π x₁)).2))) (π x₀) = π x₀ := by
-    refine Equiv.swap_apply_of_ne_of_ne (fun h => hne (π.injective h)) fun h => ?_
-    have hs := congrArg (fun z => (stateEquiv z).1) h
-    simp only [Equiv.apply_symm_apply] at hs
-    exact hd hs.symm
-  have hd_eq : d₁ = d₂ := by
-    have hfx1 := congrArg (fun σ : Equiv.Perm State => (stateEquiv (σ x₁)).1) heq
-    simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.apply_symm_apply] at hfx1
-    exact hfx1
-  subst hd_eq
-  have hπx0 : π₁ x₀ = π₂ x₀ := by
-    have hfx0 := congrArg (fun σ : Equiv.Perm State => σ x₀) heq
-    simp only [Equiv.Perm.mul_apply, hx0 π₁ d₁ h₁.2, hx0 π₂ d₁ h₂.2] at hfx0
-    exact hfx0
-  have hπx1 : π₁ x₁ = π₂ x₁ := by
-    apply stateEquiv.injective
-    apply Prod.ext
-    · rw [← hS π₁ h₁.1, ← hS π₂ h₂.1, hπx0]
-    · have hfx1 := congrArg (fun σ : Equiv.Perm State => (stateEquiv (σ x₁)).2) heq
-      simp only [Equiv.Perm.mul_apply, Equiv.swap_apply_left, Equiv.apply_symm_apply] at hfx1
-      exact hfx1
-  have hswap :
-      Equiv.swap (π₁ x₁) (stateEquiv.symm (d₁, (stateEquiv (π₁ x₁)).2)) =
-        Equiv.swap (π₂ x₁) (stateEquiv.symm (d₁, (stateEquiv (π₂ x₁)).2)) := by
-    rw [hπx1]
-  have heq' :
-      Equiv.swap (π₂ x₁) (stateEquiv.symm (d₁, (stateEquiv (π₂ x₁)).2)) * π₁ =
-        Equiv.swap (π₂ x₁) (stateEquiv.symm (d₁, (stateEquiv (π₂ x₁)).2)) * π₂ := by
-    simpa [hswap] using heq
-  have hπ : π₁ = π₂ := mul_left_cancel heq'
-  clear h₁ h₂ hx0 hπx0 hπx1 hswap heq heq'
-  subst hπ
-  rfl
-
-/-- Counting fibers via `Equiv.swap`, a permutation collides on `(x₀, x₁)` digests with
-probability at most `|Digest|⁻¹` for arbitrary `Tail`. -/
-private theorem perm_digest_collision_prob_le
-    {Digest Tail State : Type} [Fintype Digest] [DecidableEq Digest]
-    [Fintype State] [DecidableEq State] [Nonempty State]
+/-- By `RandomPermutation.uniform_interpret_eq_lazy` on the `2`-query forward program querying
+`x₀` then `x₁ ≠ x₀`, the exact digest collision probability is `(|Tail| - 1) / (|State| - 1)`. -/
+private theorem perm_digest_collision_prob
+    {Digest Tail State : Type} [Fintype Tail] [DecidableEq Digest]
+    [Fintype State] [DecidableEq State]
     (stateEquiv : State ≃ Digest × Tail) {x₀ x₁ : State} (hne : x₀ ≠ x₁) :
     ((PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
-      PMF.pure (decide ((stateEquiv (π x₀)).1 = (stateEquiv (π x₁)).1))) true ≤
-      (Fintype.card Digest : ℝ≥0∞)⁻¹ := by
-  have : Nonempty Digest := ⟨(stateEquiv (Classical.arbitrary State)).1⟩
-  let S : Finset (Equiv.Perm State) :=
-    Finset.univ.filter fun π => (stateEquiv (π x₀)).1 = (stateEquiv (π x₁)).1
-  have hprob :
+      PMF.pure (decide ((stateEquiv (π x₀)).1 = (stateEquiv (π x₁)).1))) true =
+      ((Fintype.card Tail - 1 : ℕ) : ℝ≥0∞) * ((Fintype.card State - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+  have : Nonempty State := ⟨x₀⟩
+  let prog : OracleComp (PermOracleSpec State) Bool := do
+    let y₀ ← OracleComp.query (spec := PermOracleSpec State) (.forward x₀)
+    let y₁ ← OracleComp.query (spec := PermOracleSpec State) (.forward x₁)
+    return decide ((stateEquiv y₀).1 = (stateEquiv y₁).1)
+  have hlhs :
       ((PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
-          PMF.pure (decide ((stateEquiv (π x₀)).1 = (stateEquiv (π x₁)).1))) true =
-        (S.card : ℝ≥0∞) / (Fintype.card (Equiv.Perm State) : ℝ≥0∞) := by
-    rw [PMF.bind_apply, tsum_fintype]
-    simp only [PMF.uniformOfFintype_apply, PMF.pure_apply, eq_comm (a := true),
-      decide_eq_true_eq, mul_ite, mul_one, mul_zero, ← Finset.sum_filter, Finset.sum_const,
-      nsmul_eq_mul, S, div_eq_mul_inv]
-  let S_pair : Finset (Σ π : Equiv.Perm State, Digest) :=
-    S.sigma fun π => Finset.univ.erase (stateEquiv (π x₀)).1
-  have hS_pair : S_pair.card = S.card * (Fintype.card Digest - 1) := by
-    rw [Finset.card_sigma]
-    simp [Finset.card_erase_of_mem, Finset.card_univ, Finset.sum_const]
-  let f : (Σ π : Equiv.Perm State, Digest) → Equiv.Perm State := fun ⟨π, d'⟩ =>
-    Equiv.swap (π x₁) (stateEquiv.symm (d', (stateEquiv (π x₁)).2)) * π
-  have hf_notS : ∀ p ∈ S_pair, f p ∉ S := by
-    rintro ⟨π, d'⟩ hp hfS
-    simp only [Finset.mem_sigma, Finset.mem_filter, Finset.mem_univ, true_and,
-      Finset.mem_erase, S_pair, S] at hp hfS
-    have hx0 : f ⟨π, d'⟩ x₀ = π x₀ := by
-      refine Equiv.swap_apply_of_ne_of_ne (fun h => hne (π.injective h)) fun h => ?_
-      have hs := congrArg (fun z => (stateEquiv z).1) h
-      simp only [Equiv.apply_symm_apply] at hs
-      exact hp.2.1 hs.symm
-    have hx1 : f ⟨π, d'⟩ x₁ = stateEquiv.symm (d', (stateEquiv (π x₁)).2) :=
-      Equiv.swap_apply_left _ _
-    rw [hx0, hx1, Equiv.apply_symm_apply] at hfS
-    exact hp.2.1 hfS.symm
-  have hf_inj := perm_digest_swap_injOn stateEquiv hne S (fun π h => (Finset.mem_filter.mp h).2)
-  have hle_card :
-      S.card * (Fintype.card Digest - 1) ≤ Fintype.card (Equiv.Perm State) - S.card := by
-    rw [← hS_pair]
-    refine (Finset.card_le_card_of_injOn f
-      (fun x hx => Finset.mem_sdiff.mpr ⟨Finset.mem_univ _, hf_notS x hx⟩) hf_inj).trans_eq ?_
-    rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ]
-  have hmul : S.card * Fintype.card Digest ≤ Fintype.card (Equiv.Perm State) := by
-    have hsub : S.card ≤ Fintype.card (Equiv.Perm State) := Finset.card_le_univ S
-    have hposD : 1 ≤ Fintype.card Digest := Fintype.card_pos
-    rw [Nat.mul_sub_left_distrib, mul_one] at hle_card
+        PMF.pure (decide ((stateEquiv (π x₀)).1 = (stateEquiv (π x₁)).1))) =
+        (do
+          let π ← PMF.uniformOfFintype (Equiv.Perm State)
+          OracleComp.interpret (fun q => PMF.pure (evalPerm π q)) prog) := by
+    simp [prog, Probability.PMF.monad_bind_eq_bind, OracleComp.interpret_bind,
+      OracleComp.interpret_query, evalPerm_forward]
+  have h1lt : 1 < Fintype.card State := Fintype.one_lt_card_iff.mpr ⟨x₀, x₁, hne⟩
+  have hunused0 : unusedRange ([] : Cache State) = Finset.univ := by
+    ext y; simp [unusedRange, invLookup]
+  have hunused1 (y₀ : State) : unusedRange [(x₀, y₀)] = Finset.univ.erase y₀ := by
+    ext y; by_cases hy : y = y₀ <;> simp [unusedRange, invLookup, hy]
+  have hne0 : (freshAnswers ([] : Cache State) (.forward x₀)).Nonempty := by
+    simp [freshAnswers, hunused0]
+  have hne1 (y₀ : State) : (freshAnswers [(x₀, y₀)] (.forward x₁)).Nonempty := by
+    refine Finset.card_pos.mp ?_
+    rw [freshAnswers, hunused1, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
     omega
-  rw [hprob, ENNReal.div_le_iff_le_mul (Or.inl (Nat.cast_ne_zero.mpr Fintype.card_ne_zero))
-    (Or.inl (ENNReal.natCast_ne_top _))]
-  calc (S.card : ℝ≥0∞)
-      = (S.card * Fintype.card Digest : ℕ) * (Fintype.card Digest : ℝ≥0∞)⁻¹ := by
-          rw [Nat.cast_mul, mul_assoc, ENNReal.mul_inv_cancel
-            (Nat.cast_ne_zero.mpr Fintype.card_ne_zero) (ENNReal.natCast_ne_top _), mul_one]
-    _ ≤ (Fintype.card (Equiv.Perm State) : ℝ≥0∞) * (Fintype.card Digest : ℝ≥0∞)⁻¹ := by gcongr
-    _ = (Fintype.card Digest : ℝ≥0∞)⁻¹ * (Fintype.card (Equiv.Perm State) : ℝ≥0∞) := mul_comm _ _
+  have hstep1 (y₀ : State) :
+      ((answer (.forward x₁) [(x₀, y₀)]).bind fun res =>
+        PMF.pure (decide ((stateEquiv y₀).1 = (stateEquiv res.1).1))) true =
+        ((Fintype.card Tail - 1 : ℕ) : ℝ≥0∞) *
+          ((Fintype.card State - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
+    have hmiss : cachedAnswer [(x₀, y₀)] (.forward x₁) = none := by
+      simp [cachedAnswer, hne.symm]
+    rw [answer_of_cachedAnswer_eq_none hmiss (hne1 y₀), PMF.bind_map, Function.comp_def]
+    change ((PMF.uniformOfFinset (freshAnswers [(x₀, y₀)] (.forward x₁)) (hne1 y₀)).map
+      fun y₁ => decide ((stateEquiv y₀).1 = (stateEquiv y₁).1)) true = _
+    rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply,
+      show (fun y₁ : State => decide ((stateEquiv y₀).1 = (stateEquiv y₁).1)) ⁻¹' {true} =
+        {y₁ | decide ((stateEquiv y₀).1 = (stateEquiv y₁).1) = true} from rfl,
+      Probability.PMF.toOuterMeasure_uniformOfFinset]
+    rw [freshAnswers, hunused1, Finset.card_erase_of_mem (Finset.mem_univ _), Finset.card_univ]
+    have hfilt :
+        (Finset.univ.erase y₀).filter (· ∈ {y₁ | decide ((stateEquiv y₀).1 =
+            (stateEquiv y₁).1) = true}) =
+          (Finset.univ.filter fun y₁ : State => (stateEquiv y₁).1 = (stateEquiv y₀).1).erase
+            y₀ := by
+      ext y₁; simp [Finset.mem_erase, and_comm, eq_comm]
+    rw [hfilt, Finset.card_erase_of_mem (by simp), card_digest_fiber]
+  rw [hlhs, uniform_interpret_eq_lazy prog]
+  simp only [prog, OracleComp.run_interpret_bind, OracleComp.run_interpret_query,
+    OracleComp.run_interpret_pure, Probability.PMF.monad_pure_eq_pure,
+    Probability.PMF.monad_bind_eq_bind, PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind]
+  rw [answer_of_cachedAnswer_eq_none (by rfl : cachedAnswer ([] : Cache State) (.forward x₀) = none)
+      hne0]
+  simp only [PMF.map, PMF.bind_bind, Function.comp_def, PMF.pure_bind,
+    PermQuery.toCacheEntry_forward]
+  rw [PMF.bind_apply]
+  simp_rw [hstep1]
+  rw [ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
 
-/-- **General `1`-query hiding break under `Subsingleton Opening` (`Tail` arbitrary):**
-for `spec` with `Subsingleton Opening`, `hidingZeroOpeningAttack` achieves advantage at least
-`1 - |Digest|⁻¹` whenever `spec.encode m₀ r₀ ≠ spec.encode m₁ r₀`. -/
-theorem hidingZeroOpeningAttack_advantage_ge
+/-- Under `Subsingleton Opening`, `hidingZeroOpeningAttack` achieves exact advantage
+`1 - (|Tail| - 1) / (|State| - 1)` whenever `spec.encode m₀ r₀ ≠ spec.encode m₁ r₀`. -/
+theorem advantage_hidingZeroOpeningAttack
     {Msg Opening Digest Tail State : Type} [Fintype Opening] [Nonempty Opening]
-    [Fintype Digest] [DecidableEq Digest] [Fintype State] [DecidableEq State] [Nonempty State]
-    [Subsingleton Opening]
+    [Fintype Tail] [Fintype State] [DecidableEq State] [DecidableEq Digest] [Subsingleton Opening]
     (spec : PermCommitmentSpec Msg Opening Digest Tail State) {m₀ m₁ : Msg} (r₀ : Opening)
     (hne : spec.encode m₀ r₀ ≠ spec.encode m₁ r₀) :
-    1 - (Fintype.card Digest : ℝ≥0)⁻¹ ≤
-      Game.advantage (permComHidingWorld spec m₀ (hidingZeroOpeningAttack spec m₀ r₀))
-        (permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀)) := by
-  have : Nonempty Digest := ⟨(spec.stateEquiv (Classical.arbitrary State)).1⟩
-  have hm0 := permComHidingWorld_m0_hidingZeroOpeningAttack spec m₀ r₀
-  rw [hm0, ← NNReal.coe_le_coe, Game.coe_advantage_pure_true_left]
+    Game.advantage (permComHidingWorld spec m₀ (hidingZeroOpeningAttack spec m₀ r₀))
+      (permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀)) =
+      1 - ((Fintype.card Tail - 1 : ℕ) : ℝ≥0) / ((Fintype.card State - 1 : ℕ) : ℝ≥0) := by
+  have : Nonempty State := ⟨spec.encode m₀ r₀⟩
+  have h1lt : 1 < Fintype.card State :=
+    Fintype.one_lt_card_iff.mpr ⟨spec.encode m₀ r₀, spec.encode m₁ r₀, hne⟩
+  have hle_card : Fintype.card Tail ≤ Fintype.card State := by
+    have : Nonempty Digest := ⟨(spec.stateEquiv (spec.encode m₀ r₀)).1⟩
+    have : Fintype Digest := digestFintypeOfStateEquiv spec.stateEquiv
+    calc Fintype.card Tail ≤ Fintype.card Digest * Fintype.card Tail :=
+          Nat.le_mul_of_pos_left _ Fintype.card_pos
+      _ = Fintype.card State := (Fintype.card_congr spec.stateEquiv).trans (Fintype.card_prod _ _)
+        |>.symm
+  rw [permComHidingWorld_m0_hidingZeroOpeningAttack spec m₀ r₀, ← NNReal.coe_inj,
+    Game.coe_advantage_pure_true_left]
   have hm1_eq : permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀) =
       (PMF.uniformOfFintype (Equiv.Perm State)).bind fun π =>
         PMF.pure (decide ((spec.stateEquiv (π (spec.encode m₀ r₀))).1 =
@@ -557,68 +535,66 @@ theorem hidingZeroOpeningAttack_advantage_ge
     congr 1 with π
     have hr : ∀ r : Opening, r = r₀ := fun r => Subsingleton.elim r r₀
     simp [hr, PMF.bind_const]
-  have hle : (permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀) true).toReal ≤
-      (Fintype.card Digest : ℝ)⁻¹ := by
-    rw [hm1_eq]
-    have h := perm_digest_collision_prob_le spec.stateEquiv hne
-    simpa [ENNReal.toReal_inv] using
-      ENNReal.toReal_mono (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr Fintype.card_ne_zero)) h
-  have hsub : ((1 - (Fintype.card Digest : ℝ≥0)⁻¹ : ℝ≥0) : ℝ) =
-      1 - (Fintype.card Digest : ℝ)⁻¹ := by
-    rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (by exact_mod_cast Fintype.card_pos (α := Digest)))]
-    simp
-  rw [hsub]
-  linarith
+  have hprob : (permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀) true).toReal =
+      ((Fintype.card Tail - 1 : ℕ) : ℝ) / ((Fintype.card State - 1 : ℕ) : ℝ) := by
+    rw [hm1_eq, perm_digest_collision_prob spec.stateEquiv hne, ENNReal.toReal_mul,
+      ENNReal.toReal_inv, ENNReal.toReal_natCast, ENNReal.toReal_natCast, div_eq_mul_inv]
+  have hle_div :
+      ((Fintype.card Tail - 1 : ℕ) : ℝ≥0) / ((Fintype.card State - 1 : ℕ) : ℝ≥0) ≤ 1 := by
+    refine div_le_one_of_le₀ ?_ zero_le
+    exact_mod_cast Nat.sub_le_sub_right hle_card 1
+  rw [hprob, NNReal.coe_sub hle_div, NNReal.coe_one, NNReal.coe_div, NNReal.coe_natCast,
+    NNReal.coe_natCast]
 
-/-- Concrete hiding refutation over arbitrary `{Within}` for `Subsingleton Opening`: any bound
-`< 1 - |Digest|⁻¹` is refuted by `hidingZeroOpeningAttack`. -/
-theorem not_permComHiding_indistinguishableWithin_of_zeroOpening
-    {Msg Opening Digest Tail State Resource : Type} [Fintype Opening] [Nonempty Opening]
-    [Fintype Digest] [DecidableEq Digest] [Fintype State] [DecidableEq State] [Nonempty State]
-    [Subsingleton Opening]
-    (spec : PermCommitmentSpec Msg Opening Digest Tail State) {m₀ m₁ : Msg} (r₀ : Opening)
-    (hne : spec.encode m₀ r₀ ≠ spec.encode m₁ r₀)
-    {Within : ℕ → Resource → (Digest → ProbOracleComp (PermOracleSpec State) Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (hadm : ∃ n r, Within n r (hidingZeroOpeningAttack spec m₀ r₀) ∧
-      ε n r < 1 - (Fintype.card Digest : ℝ≥0)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-        (fun A _ => permComHidingWorld spec m₀ A)
-        (fun A _ => permComHidingWorld spec m₁ A)
-        Within ε := by
-  intro h
-  rcases hadm with ⟨n, r, hw, hlt⟩
-  have hbound := h n r (hidingZeroOpeningAttack spec m₀ r₀) hw
-  exact not_lt_of_ge ((hidingZeroOpeningAttack_advantage_ge spec r₀ hne).trans hbound) hlt
-
-/-- Exact `advantage = 1` hiding refutation over arbitrary `{Within}` when both `Opening` and
-`Tail` are subsingletons. -/
-theorem not_permComHiding_indistinguishableWithin_of_zeroOpening_zeroTail
-    {Msg Opening Digest Tail State Resource : Type} [Fintype Opening] [Nonempty Opening]
+/-- Exact `advantage = 1` for `hidingZeroOpeningAttack` when both `Opening` and `Tail` are
+subsingletons (`Fintype Tail` not required). -/
+theorem advantage_hidingZeroOpeningAttack_of_subsingleton_tail
+    {Msg Opening Digest Tail State : Type} [Fintype Opening] [Nonempty Opening]
     [Fintype State] [DecidableEq State] [DecidableEq Digest]
     [Subsingleton Opening] [Subsingleton Tail]
     (spec : PermCommitmentSpec Msg Opening Digest Tail State) {m₀ m₁ : Msg} (r₀ : Opening)
-    (hne : spec.encode m₀ r₀ ≠ spec.encode m₁ r₀)
-    {Within : ℕ → Resource → (Digest → ProbOracleComp (PermOracleSpec State) Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (hadm : ∃ n r, Within n r (hidingZeroOpeningAttack spec m₀ r₀) ∧ ε n r < 1) :
-    ¬ Game.IndistinguishableWithin
-        (fun A _ => permComHidingWorld spec m₀ A)
-        (fun A _ => permComHidingWorld spec m₁ A)
-        Within ε := by
-  intro h
-  rcases hadm with ⟨n, r, hw, hlt⟩
-  have hbound := h n r (hidingZeroOpeningAttack spec m₀ r₀) hw
-  dsimp only at hbound
-  rw [permComHidingWorld_m0_hidingZeroOpeningAttack spec m₀ r₀,
-    permComHidingWorld_m1_hidingZeroOpeningAttack_of_subsingleton_tail spec r₀ hne] at hbound
-  have hadv : Game.advantage (PMF.pure true) (PMF.pure false) = 1 := by
-    simp [Game.advantage, Game.succProbability]
-  exact not_lt_of_ge (hadv.symm.trans_le hbound) hlt
+    (hne : spec.encode m₀ r₀ ≠ spec.encode m₁ r₀) :
+    Game.advantage (permComHidingWorld spec m₀ (hidingZeroOpeningAttack spec m₀ r₀))
+      (permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀)) = 1 := by
+  have : Unique Tail := ⟨⟨(spec.stateEquiv (spec.encode m₀ r₀)).2⟩, fun _ => Subsingleton.elim _ _⟩
+  let : Fintype Tail := inferInstance
+  rw [advantage_hidingZeroOpeningAttack spec r₀ hne]
+  simp [Fintype.card_unique]
+
+/-- **General `1`-query hiding break under `Subsingleton Opening` (`Tail` arbitrary):**
+for `spec` with `Subsingleton Opening`, `hidingZeroOpeningAttack` achieves advantage at least
+`1 - |Digest|⁻¹` whenever `spec.encode m₀ r₀ ≠ spec.encode m₁ r₀`. -/
+theorem hidingZeroOpeningAttack_advantage_ge
+    {Msg Opening Digest Tail State : Type} [Fintype Opening] [Nonempty Opening]
+    [Fintype Digest] [DecidableEq Digest] [Fintype State] [DecidableEq State]
+    [Subsingleton Opening]
+    (spec : PermCommitmentSpec Msg Opening Digest Tail State) {m₀ m₁ : Msg} (r₀ : Opening)
+    (hne : spec.encode m₀ r₀ ≠ spec.encode m₁ r₀) :
+    1 - (Fintype.card Digest : ℝ≥0)⁻¹ ≤
+      Game.advantage (permComHidingWorld spec m₀ (hidingZeroOpeningAttack spec m₀ r₀))
+        (permComHidingWorld spec m₁ (hidingZeroOpeningAttack spec m₀ r₀)) := by
+  have : Nonempty State := ⟨spec.encode m₀ r₀⟩
+  let : Fintype Tail := digestFintypeOfStateEquiv (spec.stateEquiv.trans (Equiv.prodComm _ _))
+  have : Nonempty Digest := ⟨(spec.stateEquiv (spec.encode m₀ r₀)).1⟩
+  have : Nonempty Tail := ⟨(spec.stateEquiv (spec.encode m₀ r₀)).2⟩
+  have h1lt : 1 < Fintype.card State :=
+    Fintype.one_lt_card_iff.mpr ⟨spec.encode m₀ r₀, spec.encode m₁ r₀, hne⟩
+  have hcardS : Fintype.card State = Fintype.card Digest * Fintype.card Tail :=
+    (Fintype.card_congr spec.stateEquiv).trans (Fintype.card_prod _ _)
+  have hmul : (Fintype.card Tail - 1) * Fintype.card Digest ≤ Fintype.card State - 1 := by
+    have hD : 1 ≤ Fintype.card Digest := Fintype.card_pos
+    have hT : 1 ≤ Fintype.card Tail := Fintype.card_pos
+    rw [Nat.sub_mul, one_mul, mul_comm (Fintype.card Tail), ← hcardS]
+    omega
+  rw [advantage_hidingZeroOpeningAttack spec r₀ hne]
+  refine tsub_le_tsub_left ?_ 1
+  rw [div_le_iff₀ (by exact_mod_cast (by omega : 0 < Fintype.card State - 1)), mul_comm,
+    ← div_eq_mul_inv, le_div_iff₀ (by exact_mod_cast (Fintype.card_pos (α := Digest)))]
+  exact_mod_cast hmul
 
 /-- `1`-inverse-query hiding distinguisher attacking zero tail randomness (`Subsingleton Tail`):
 inverts `(c, t₀)` directly to recover the encoded state and tests membership in `encode m₀`. -/
-def hidingZeroTailAttack {Msg Opening Digest Tail State : Type}
+@[expose] def hidingZeroTailAttack {Msg Opening Digest Tail State : Type}
     [Fintype Opening] [DecidableEq State]
     (spec : PermCommitmentSpec Msg Opening Digest Tail State) (m₀ : Msg) (t₀ : Tail) :
     Digest → ProbOracleComp (PermOracleSpec State) Bool := fun c => do
@@ -664,27 +640,6 @@ theorem advantage_hidingZeroTailAttack
   rw [hm0, hm1]
   simp [Game.advantage, Game.succProbability]
 
-/-- Concrete hiding refutation over arbitrary `{Within}` for `Subsingleton Tail` via
-`hidingZeroTailAttack`. -/
-theorem not_permComHiding_indistinguishableWithin_of_zeroTail
-    {Msg Opening Digest Tail State Resource : Type} [Fintype Opening] [Nonempty Opening]
-    [Fintype State] [DecidableEq State] [Subsingleton Tail]
-    (spec : PermCommitmentSpec Msg Opening Digest Tail State) {m₀ m₁ : Msg} (t₀ : Tail)
-    (hdisj : ∀ r₀ r₁ : Opening, spec.encode m₀ r₀ ≠ spec.encode m₁ r₁)
-    {Within : ℕ → Resource → (Digest → ProbOracleComp (PermOracleSpec State) Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (hadm : ∃ n r, Within n r (hidingZeroTailAttack spec m₀ t₀) ∧ ε n r < 1) :
-    ¬ Game.IndistinguishableWithin
-        (fun A _ => permComHidingWorld spec m₀ A)
-        (fun A _ => permComHidingWorld spec m₁ A)
-        Within ε := by
-  intro h
-  rcases hadm with ⟨n, r, hw, hlt⟩
-  have hbound := h n r (hidingZeroTailAttack spec m₀ t₀) hw
-  dsimp only at hbound
-  rw [advantage_hidingZeroTailAttack spec t₀ hdisj] at hbound
-  exact not_lt_of_ge hbound hlt
-
 /-- Short-circuiting forward scan over `xs : List α`, querying `forward (f x)` until `pred y`
 succeeds. Deterministic evaluation reduces `List.findM?` to `List.find?`. -/
 private theorem interpret_findM?_forward {α State : Type} (π : Equiv.Perm State)
@@ -715,9 +670,9 @@ private theorem interpret_findM?_forward {α State : Type} (π : Equiv.Perm Stat
 under fixed message `m₀`: stops at the first `r ∈ rs` whose digest matches `c` (`true`) and
 otherwise returns `false`. May repeat entries in `rs` and makes at most `rs.length` forward
 queries. -/
-def hidingExhaustOpeningAttack {Msg Opening Digest Tail State : Type} [DecidableEq Digest]
-    (spec : PermCommitmentSpec Msg Opening Digest Tail State) (m₀ : Msg) (rs : List Opening) :
-    Digest → ProbOracleComp (PermOracleSpec State) Bool := fun c =>
+@[expose] def hidingExhaustOpeningAttack {Msg Opening Digest Tail State : Type}
+    [DecidableEq Digest] (spec : PermCommitmentSpec Msg Opening Digest Tail State) (m₀ : Msg)
+    (rs : List Opening) : Digest → ProbOracleComp (PermOracleSpec State) Bool := fun c =>
   Option.isSome <$> rs.findM? fun r =>
     (fun y => decide ((spec.stateEquiv y).1 = c)) <$>
       ProbOracleComp.query (spec := PermOracleSpec State) (PermQuery.forward (spec.encode m₀ r))
@@ -787,7 +742,7 @@ theorem advantage_hidingExhaustOpeningAttack
 /-- `targetPreimageInverseAttack` uses `(0, 1)` queries (`0` forward, `1` inverse). -/
 theorem targetPreimageWithinQueries_inverseAttack {Digest Tail State : Type}
     (stateEquiv : State ≃ Digest × Tail) (t₀ : Tail) (cStar : Digest) (n : ℕ) :
-    TargetPreimageWithinQueries State n (0, 1)
+    TargetPreimageWithinQueries n (0, 1)
       (targetPreimageInverseAttack stateEquiv t₀ cStar) := by
   refine ⟨?_, ?_⟩
   · simpa [targetPreimageInverseAttack, permFwdCost] using
@@ -797,80 +752,70 @@ theorem targetPreimageWithinQueries_inverseAttack {Digest Tail State : Type}
       ProbOracleComp.isCostBounded_query (spec := PermOracleSpec State) (permInvCost State)
         (PermQuery.inverse (stateEquiv.symm (cStar, t₀)))
 
-/-- On `Valid = Finset.univ`, `targetPreimageInverseAttack` wins `permComTargetPreimageGame` with
-exact probability `1` in `1` inverse query. -/
-theorem succProbability_targetPreimageInverseAttack
-    {Digest Tail State : Type} [DecidableEq Digest] [Fintype State] [DecidableEq State]
-    (stateEquiv : State ≃ Digest × Tail) (t₀ : Tail) (cStar : Digest) :
-    Game.succProbability (permComTargetPreimageGame stateEquiv Finset.univ cStar
-      (targetPreimageInverseAttack stateEquiv t₀ cStar)) = 1 := by
-  have heq : permComTargetPreimageGame stateEquiv Finset.univ cStar
-      (targetPreimageInverseAttack stateEquiv t₀ cStar) = PMF.pure true := by
-    unfold permComTargetPreimageGame targetPreimageInverseAttack
-    simp [Probability.PMF.monad_bind_eq_bind, evalPerm_inverse, Equiv.apply_symm_apply,
-      PMF.bind_const]
-  rw [heq]
-  simp [Game.succProbability]
-
-/-- Concrete target-preimage refutation over arbitrary `{Within}` via `targetPreimageInverseAttack`.
--/
-theorem not_permComTargetPreimage_succWithin_of_inverse
-    {Digest Tail State Resource : Type} [DecidableEq Digest] [Fintype State] [DecidableEq State]
-    (stateEquiv : State ≃ Digest × Tail) (t₀ : Tail) (cStar : Digest)
-    {Within : ℕ → Resource → ProbOracleComp (PermOracleSpec State) State → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (hadm : ∃ n r, Within n r (targetPreimageInverseAttack stateEquiv t₀ cStar) ∧ ε n r < 1) :
-    ¬ Game.SuccWithin
-        (fun A _ => permComTargetPreimageGame stateEquiv Finset.univ cStar A) Within ε := by
-  intro h
-  rcases hadm with ⟨n, r, hw, hlt⟩
-  have hbound := h n r (targetPreimageInverseAttack stateEquiv t₀ cStar) hw
-  dsimp only at hbound
-  rw [succProbability_targetPreimageInverseAttack] at hbound
-  exact not_lt_of_ge hbound hlt
-
-/-- Uniform random permutation evaluation at a fixed `x₀` is uniform on `State`, derived via
-`RandomPermutation.uniform_interpret_eq_lazy` on a single forward query from the empty cache. -/
+/-- Uniform random permutation evaluation at a fixed `x₀` is uniform on `State`. -/
 private theorem uniformPerm_map_apply_eq_uniform {State : Type}
     [Fintype State] [DecidableEq State] [Nonempty State] (x₀ : State) :
     (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π x₀) =
       PMF.uniformOfFintype State := by
-  have hlazy := RandomPermutation.uniform_interpret_eq_lazy
-    (OracleComp.query (spec := PermOracleSpec State) (.forward x₀))
-  have hlhs :
-      (do
-        let π ← PMF.uniformOfFintype (Equiv.Perm State)
-        OracleComp.interpret (fun q => PMF.pure (evalPerm π q))
-          (OracleComp.query (spec := PermOracleSpec State) (.forward x₀))) =
-        (PMF.uniformOfFintype (Equiv.Perm State)).map fun π => π x₀ := by
-    simp [Probability.PMF.monad_bind_eq_bind, PMF.map, evalPerm_forward, Function.comp_def]
-  have hunused : unusedRange ([] : Cache State) = Finset.univ := by
-    ext y
-    simp [unusedRange, invLookup]
-  have hrhs :
-      ((OracleComp.interpret (answer (α := State))
-        (OracleComp.query (spec := PermOracleSpec State) (.forward x₀))).run []).map Prod.fst =
-        PMF.uniformOfFintype State := by
-    simp only [OracleComp.run_interpret_query, answer, hunused, List.lookup]
-    split_ifs with h
-    · rw [PMF.map_comp, show Prod.fst ∘ (fun y : State => (y, [(x₀, y)])) = id from rfl,
-        PMF.map_id]
-      ext y
-      simp
-    · exact absurd Finset.univ_nonempty h
-  exact hlhs.symm.trans (hlazy.trans hrhs)
+  rw [← uniformPerm_swap_eq_uniform x₀, PMF.map_bind]
+  simp only [PMF.map_comp, Function.comp_def, Equiv.Perm.mul_apply, Equiv.swap_apply_left,
+    PMF.bind_const]
+  exact PMF.map_id _
+
+/-- Uniform random inverse-permutation evaluation at a fixed `y₀` is uniform on `State`. -/
+private theorem uniformPerm_map_symm_apply_eq_uniform {State : Type}
+    [Fintype State] [DecidableEq State] [Nonempty State] (y₀ : State) :
+    (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π.symm y₀) =
+      PMF.uniformOfFintype State := by
+  let symmEquiv : Equiv.Perm State ≃ Equiv.Perm State :=
+    ⟨Equiv.symm, Equiv.symm, Equiv.symm_symm, Equiv.symm_symm⟩
+  calc (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π.symm y₀)
+      = ((PMF.uniformOfFintype (Equiv.Perm State)).map symmEquiv).map (fun π => π y₀) := by
+          rw [PMF.map_comp]
+          rfl
+    _ = (PMF.uniformOfFintype (Equiv.Perm State)).map (fun π => π y₀) := by
+          rw [PMF.uniformOfFintype_map_equiv symmEquiv]
+    _ = PMF.uniformOfFintype State := uniformPerm_map_apply_eq_uniform y₀
+
+/-- For arbitrary `Valid : Finset State` and fixed target `cStar`, `targetPreimageInverseAttack`
+wins `permComTargetPreimageGame` with exact probability `Valid.card / |State|` in `(0, 1)`
+queries. -/
+theorem succProbability_targetPreimageInverseAttack
+    {Digest Tail State : Type} [DecidableEq Digest] [Fintype State] [DecidableEq State]
+    (stateEquiv : State ≃ Digest × Tail) (Valid : Finset State) (t₀ : Tail) (cStar : Digest) :
+    Game.succProbability (permComTargetPreimageGame stateEquiv Valid cStar
+      (targetPreimageInverseAttack stateEquiv t₀ cStar)) =
+      (Valid.card : ℝ≥0) / (Fintype.card State : ℝ≥0) := by
+  have : Nonempty State := ⟨stateEquiv.symm (cStar, t₀)⟩
+  have heq : permComTargetPreimageGame stateEquiv Valid cStar
+      (targetPreimageInverseAttack stateEquiv t₀ cStar) =
+      (PMF.uniformOfFintype State).map (fun x => decide (x ∈ Valid)) := by
+    have h0 : permComTargetPreimageGame stateEquiv Valid cStar
+        (targetPreimageInverseAttack stateEquiv t₀ cStar) =
+        ((PMF.uniformOfFintype (Equiv.Perm State)).map
+          (fun π => π.symm (stateEquiv.symm (cStar, t₀)))).map
+          (fun x => decide (x ∈ Valid)) := by
+      unfold permComTargetPreimageGame targetPreimageInverseAttack
+      simp [Probability.PMF.monad_bind_eq_bind, evalPerm_inverse, Equiv.apply_symm_apply,
+        PMF.map, Function.comp_def]
+    rw [h0, uniformPerm_map_symm_apply_eq_uniform]
+  rw [heq, Game.succProbability, ← PMF.toOuterMeasure_apply_singleton,
+    PMF.toOuterMeasure_map_apply, show (fun x : State => decide (x ∈ Valid)) ⁻¹' {true} = ↑Valid
+      from by ext x; simp, Probability.PMF.toOuterMeasure_uniformOfFintype]
+  simp [ENNReal.toNNReal_inv, div_eq_mul_inv]
 
 /-- For fixed target `cStar` and `x₀ ∈ Valid`, the zero-query guess `pure x₀` succeeds in
 `permComTargetPreimageGame` with exact probability `|Tail| / |State|`. -/
 theorem succProbability_targetPreimage_pure
     {Digest Tail State : Type} [Fintype Tail] [DecidableEq Digest]
-    [Fintype State] [DecidableEq State] [Nonempty State]
+    [Fintype State] [DecidableEq State]
     (stateEquiv : State ≃ Digest × Tail) {Valid : Finset State} {x₀ : State} (hx₀ : x₀ ∈ Valid)
     (cStar : Digest) :
     Game.succProbability (permComTargetPreimageGame stateEquiv Valid cStar (pure x₀)) =
       (Fintype.card Tail : ℝ≥0) / (Fintype.card State : ℝ≥0) := by
-  have : Nonempty Digest := ⟨(stateEquiv (Classical.arbitrary State)).1⟩
-  have : Nonempty Tail := ⟨(stateEquiv (Classical.arbitrary State)).2⟩
+  have : Nonempty State := ⟨x₀⟩
+  have : Nonempty Digest := ⟨(stateEquiv x₀).1⟩
+  have : Nonempty Tail := ⟨(stateEquiv x₀).2⟩
   let : Fintype Digest := digestFintypeOfStateEquiv stateEquiv
   have heq : permComTargetPreimageGame stateEquiv Valid cStar (pure x₀) =
       (PMF.uniformOfFintype Digest).map (fun d => decide (d = cStar)) := by
@@ -901,32 +846,11 @@ theorem succProbability_targetPreimage_pure
   simp only [ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast, hcardS, Nat.cast_mul]
   field_simp [hposD, hposT]
 
-/-- Concrete zero-query target-preimage refutation over arbitrary `{Within}` for fixed target
-`cStar`: any bound `< |Tail| / |State|` is refuted whenever `x₀ ∈ Valid` and `Within` admits
-`pure x₀`. -/
-theorem not_permComTargetPreimage_succWithin_of_zeroQuery
-    {Digest Tail State Resource : Type} [Fintype Tail] [DecidableEq Digest]
-    [Fintype State] [DecidableEq State] [Nonempty State]
-    (stateEquiv : State ≃ Digest × Tail) {Valid : Finset State} {x₀ : State} (hx₀ : x₀ ∈ Valid)
-    (cStar : Digest)
-    {Within : ℕ → Resource → ProbOracleComp (PermOracleSpec State) State → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (hadm : ∃ n r, Within n r (pure x₀) ∧
-      ε n r < (Fintype.card Tail : ℝ≥0) / (Fintype.card State : ℝ≥0)) :
-    ¬ Game.SuccWithin
-        (fun A _ => permComTargetPreimageGame stateEquiv Valid cStar A) Within ε := by
-  intro h
-  rcases hadm with ⟨n, r, hw, hlt⟩
-  have hbound := h n r (pure x₀) hw
-  dsimp only at hbound
-  rw [succProbability_targetPreimage_pure stateEquiv hx₀ cStar] at hbound
-  exact not_lt_of_ge hbound hlt
-
 /-- Forward-query exhaustion target-preimage attack scanning `xs : List State` via `List.findM?`:
 queries `forward x` along `xs`, stops at the first `x ∈ xs` hitting fixed target digest `cStar`,
 and returns `fallback` if none match. `xs` may repeat entries, so the attack issues at most
 `(xs.length, 0)` forward/inverse queries. -/
-def targetPreimageExhaustForwardAttack {Digest Tail State : Type} [DecidableEq Digest]
+@[expose] def targetPreimageExhaustForwardAttack {Digest Tail State : Type} [DecidableEq Digest]
     (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) (fallback : State)
     (xs : List State) : ProbOracleComp (PermOracleSpec State) State :=
   (·.getD fallback) <$> xs.findM? fun x =>
@@ -939,7 +863,7 @@ theorem targetPreimageWithinQueries_exhaustForwardAttack
     {Digest Tail State : Type} [DecidableEq Digest]
     (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) (fallback : State) (xs : List State)
     (n : ℕ) :
-    TargetPreimageWithinQueries State n (xs.length, 0)
+    TargetPreimageWithinQueries n (xs.length, 0)
       (targetPreimageExhaustForwardAttack stateEquiv cStar fallback xs) := by
   rw [TargetPreimageWithinQueries, targetPreimageExhaustForwardAttack,
     isCostBounded_map_iff, isCostBounded_map_iff]
@@ -958,7 +882,7 @@ theorem targetPreimageWithinQueries_exhaustForwardAttack
 with exact probability `1` using at most `xs.length` forward queries and `0` inverse queries. -/
 theorem succProbability_targetPreimageExhaustForwardAttack
     {Digest Tail State : Type} [DecidableEq Digest] [Fintype State] [DecidableEq State]
-    (stateEquiv : State ≃ Digest × Tail) (t₀ : Tail) (cStar : Digest)
+    (stateEquiv : State ≃ Digest × Tail) (cStar : Digest)
     (fallback : State) (xs : List State) (hcover : ∀ x : State, x ∈ xs) :
     Game.succProbability (permComTargetPreimageGame stateEquiv Finset.univ cStar
       (targetPreimageExhaustForwardAttack stateEquiv cStar fallback xs)) = 1 := by
@@ -979,7 +903,7 @@ theorem succProbability_targetPreimageExhaustForwardAttack
         map_pure, Probability.PMF.monad_pure_eq_pure, PMF.pure_bind]
       have hex : (xs.find? fun x => decide ((stateEquiv (π x)).1 = cStar)).isSome :=
         List.find?_isSome.mpr
-          ⟨π.symm (stateEquiv.symm (cStar, t₀)), hcover _, by simp⟩
+          ⟨π.symm (stateEquiv.symm (cStar, (stateEquiv fallback).2)), hcover _, by simp⟩
       rcases Option.isSome_iff_exists.mp hex with ⟨z, hz⟩
       have hhit := List.find?_some hz
       rw [decide_eq_true_eq] at hhit
@@ -997,26 +921,5 @@ theorem succProbability_targetPreimageExhaustForwardAttack
         PMF.pure true)
   rw [heq]
   simp [Game.succProbability]
-
-/-- Concrete forward-exhaustion refutation over arbitrary `{Within}` (`Valid = Finset.univ`,
-fixed target `cStar`) under the coverage hypothesis `∀ x : State, x ∈ xs` (with `xs.length` upper
-bounding forward queries). -/
-theorem not_permComTargetPreimage_succWithin_of_exhaustForward
-    {Digest Tail State Resource : Type} [DecidableEq Digest] [Fintype State] [DecidableEq State]
-    (stateEquiv : State ≃ Digest × Tail) (t₀ : Tail) (cStar : Digest)
-    (fallback : State) (xs : List State) (hcover : ∀ x : State, x ∈ xs)
-    {Within : ℕ → Resource → ProbOracleComp (PermOracleSpec State) State → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (hadm : ∃ n r,
-      Within n r (targetPreimageExhaustForwardAttack stateEquiv cStar fallback xs) ∧ ε n r < 1) :
-    ¬ Game.SuccWithin
-        (fun A _ => permComTargetPreimageGame stateEquiv Finset.univ cStar A) Within ε := by
-  intro h
-  rcases hadm with ⟨n, r, hw, hlt⟩
-  have hbound := h n r (targetPreimageExhaustForwardAttack stateEquiv cStar fallback xs) hw
-  dsimp only at hbound
-  rw [succProbability_targetPreimageExhaustForwardAttack stateEquiv t₀ cStar fallback xs hcover]
-    at hbound
-  exact not_lt_of_ge hbound hlt
 
 end Cslib.Crypto.Protocols.Commitment.IdealPerm

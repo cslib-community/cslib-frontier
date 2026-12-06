@@ -14,13 +14,10 @@ public import CslibFrontier.Languages.Probabilistic.RandomPermutation
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo.UntilBad
 import CslibFrontier.Languages.Probabilistic.Oracle.CoinFixing
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.BindFailure
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Probability.PMF.UniformSubset
 import CslibFrontier.Tactic.SuppCases
 import Mathlib.Data.Finset.Card
 
@@ -61,6 +58,8 @@ inverse `π⁻¹` queries), this module formalizes two information-theoretic sec
 
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.PermCommitmentSpec`: commitment encoding into
   `State` and output decomposition `State ≃ Digest × Tail`.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.digestFintypeOfStateEquiv`: `Fintype Digest`
+  induced by `State ≃ Digest × Tail` on a finite nonempty `State`.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHidingWorld`: bidirectional ideal-permutation
   hiding experiment for a fixed message.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permFwdCost`,
@@ -73,6 +72,8 @@ inverse `π⁻¹` queries), this module formalizes two information-theoretic sec
 
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComHiding_advantage_le`: static hiding bound
   `2 * Q * (|Opening|⁻¹ + |Tail|⁻¹)`.
+* `Cslib.Crypto.Protocols.Commitment.IdealPerm.card_digest_fiber`: cardinality `|Tail|` of each
+  `stateEquiv`-fiber over a digest.
 * `Cslib.Crypto.Protocols.Commitment.IdealPerm.permComTargetPreimage_succProbability_le`:
   fixed-target preimage bound
   `((Q_fwd + 1) * |Tail| + Q_inv * |Valid|) / (|State| - (Q_fwd + Q_inv + 1))`.
@@ -449,7 +450,8 @@ private def HasTargetHit (stateEquiv : State ≃ Digest × Tail) (Valid : Finset
   ∃ e ∈ cache, e.1 ∈ Valid ∧ (stateEquiv e.2).1 = cStar
 
 omit [DecidableEq State] [Nonempty State] in
-private lemma card_digest_fiber (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) :
+/-- Every `stateEquiv`-fiber over a digest `cStar` has cardinality `|Tail|`. -/
+theorem card_digest_fiber (stateEquiv : State ≃ Digest × Tail) (cStar : Digest) :
     (Finset.univ.filter fun y : State => (stateEquiv y).1 = cStar).card = Fintype.card Tail := by
   classical
   have hset : Finset.univ.filter (fun y : State => (stateEquiv y).1 = cStar) =
