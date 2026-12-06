@@ -16,25 +16,24 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# `FreeM Q` subcubic equivalence web and log-free Kleene APSP reduction
+# `FreeM Q` subroutine call-count steps for subcubic equivalences and log-free Kleene APSP
 
-This module extends the `FreeM Q` query-model subroutine reductions of `MinPlus.lean`,
-`MinPlusViaNegTriangle.lean`, and `NegTriangleSubcubic.lean` after Vassilevska Williams and
-Williams [VassilevskaWilliamsWilliams2018] over `MinTropical (WithTop ℤ)`. As in
-`MinPlusViaNegTriangle.lean` and `NegTriangleSubcubic.lean`, it formalizes only the `FreeM Q`
-subroutine call-count pattern with pure reduction overhead uncharged; it is **not** a Word-RAM
-running-time reduction (the faithful Word-RAM realization with charged data movement and
-bit-length-aware costs remains open in `#3076`).
+This module formalizes only the `FreeM Q` query-model subroutine call-count patterns extending
+`MinPlus.lean`, `MinPlusViaNegTriangle.lean`, and `NegTriangleSubcubic.lean` after Vassilevska
+Williams and Williams [VassilevskaWilliamsWilliams2018] over `MinTropical (WithTop ℤ)`, with all
+pure reduction overhead (weight shifts, threshold scans, block indexing, padding, and binary-search
+updates) uncharged. It is **not** a Word-RAM running-time reduction; the faithful Word-RAM
+realization with charged data movement and bit-length-aware costs remains open in `#3076`.
 
-* **Negative Triangle to `(min, +)` Product Verification** (after
-  [VassilevskaWilliamsWilliams2018]): `Cslib.Query.negTriViaMinPlusVerify` decides
+* **Negative Triangle to `(min, +)` Product Verification** (intermediate `FreeM Q` call-count step
+  after [VassilevskaWilliamsWilliams2018]): `Cslib.Query.negTriViaMinPlusVerify` decides
   `HasNegTriangle A B C` for arbitrary unbounded `MinTropical (WithTop ℤ)` matrices using **1 call**
   to a `2n × 2n` `(min, +)` verification subroutine. Missing edges `C i j = ⊤` are handled cleanly
   without `-∞` via the dynamic finite threshold `K = minFinite A + minFinite B - 1 < (A * B) i j`.
-* **Symmetric Metricity (`IsMetricMatrix`) & Reductions** (after
-  [VassilevskaWilliamsWilliams2018]):
+* **Symmetric Metricity (`IsMetricMatrix`) & Reductions** (intermediate `FreeM Q` call-count steps
+  after [VassilevskaWilliamsWilliams2018]):
   - `Cslib.Query.metricityViaMinPlusVerify`: decides `IsMetricMatrix D` with **1 call** to
-    `verify D D D` (plus symmetry / zero-diagonal checks).
+    `verify D D D` (plus uncharged symmetry / zero-diagonal checks).
   - `Cslib.Query.negTriViaMetricity`: decides `HasNegTriangle A B C` for arbitrary unbounded
     `MinTropical (WithTop ℤ)` matrices with **1 call** to a `3n × 3n` metricity subroutine,
     computing `M' = max (maxAbsFinite ...) 1` dynamically and setting missing `C i j = ⊤` edges
@@ -47,7 +46,7 @@ bit-length-aware costs remains open in `#3076`).
   costs grow at least as fast as `4×` per doubling (including every `n^{3 - δ}` with `δ ≤ 1`,
   `n²` entrywise addition, and `n^{2.5} √log n` comparison bounds) yield an `APSP` algorithm with
   cost at most `3 M(2n) + A(2n) = O(M(n) + A(n))`.
-* **Complete 6-Problem `FreeM Q` Call-Cost Web**: combining `MinPlus.lean`,
+* **`FreeM Q` Call-Cost Web (not Word-RAM time)**: combining `MinPlus.lean`,
   `MinPlusViaNegTriangle.lean`, `NegTriangleSubcubic.lean`, and this file establishes that an
   `O(n^{3 - δ})` call-cost subroutine (`0 ≤ δ ≤ 2`) for `MinPlusVerify` or `SymMetricity` yields:
   - an `O(n^{3 - δ / 3} log W)` call-cost `(min, +)` product for matrices whose product entries
@@ -181,7 +180,7 @@ theorem cost_minPlusVerifyViaMinPlus {I : Type} [Fintype I] {T : Type} [AddMonoi
     (minPlusVerifyViaMinPlus mp A B C).cost oracle weight = (mp A B).cost oracle weight := by
   rw [minPlusVerifyViaMinPlus, FreeM.cost_bind, FreeM.cost_pure, add_zero]
 
-/-! ### Section 2: Negative Triangle to `(min, +)` Product Verification (VWW18 Theorem 4.1) -/
+/-! ### Section 2: `FreeM Q` step for Negative Triangle to `(min, +)` Verification -/
 
 /-- Minimum finite integer entry of a matrix (capped above at `0`). -/
 private def minFiniteEntry {n : ℕ} (M : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) : ℤ :=
@@ -199,8 +198,9 @@ private lemma minFiniteEntry_le {n : ℕ} (M : Matrix (Fin n) (Fin n) (MinTropic
       match untrop (M p.1 p.2) with | ⊤ => 0 | (z : ℤ) => z) (c := x)
   exact hle.2 (Or.inr ⟨(i, j), hmem, by simp [hx]⟩)
 
-/-- Auxiliary target matrix `D(A, B, C)` for VWW18 Theorem 4.1: maps finite `C i j = c` to `-c`
-and missing `C i j = ⊤` to `K = minFiniteEntry A + minFiniteEntry B - 1 < (A * B) i j`. -/
+/-- Auxiliary target matrix `D(A, B, C)` for the `FreeM Q` reduction after
+[VassilevskaWilliamsWilliams2018]: maps finite `C i j = c` to `-c` and missing `C i j = ⊤` to
+`K = minFiniteEntry A + minFiniteEntry B - 1 < (A * B) i j`. -/
 private def negTriVerifyTarget {n : ℕ}
     (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) :
     Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ)) :=
@@ -271,9 +271,11 @@ private lemma add_negTriVerifyTarget_eq_iff {n : ℕ}
 private def twoEquiv (n : ℕ) : Fin (2 * n) ≃ Fin n ⊕ Fin n :=
   (finCongr (two_mul n)).trans finSumFinEquiv.symm
 
-/-- **VWW18 Theorem 4.1 (`NegTri ≤_3 MinPlusVerify`)**: decides `HasNegTriangle A B C` for
-arbitrary unbounded `MinTropical (WithTop ℤ)` matrices using **1 call** to a `2n × 2n` `(min, +)`
-product verification subroutine [VassilevskaWilliamsWilliams2018, Theorem 4.1]. -/
+/-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
+Word-RAM running-time reduction; pure matrix construction and threshold scans are uncharged,
+tracked in `#3076`): decides `HasNegTriangle A B C` for arbitrary unbounded
+`MinTropical (WithTop ℤ)` matrices using **1 call** to a `2n × 2n` `(min, +)` product verification
+subroutine. -/
 def negTriViaMinPlusVerify {n : ℕ}
     (verify : Matrix (Fin (2 * n)) (Fin (2 * n)) (MinTropical (WithTop ℤ)) →
       Matrix (Fin (2 * n)) (Fin (2 * n)) (MinTropical (WithTop ℤ)) →
@@ -287,7 +289,8 @@ def negTriViaMinPlusVerify {n : ℕ}
   let ok ← verify X Y Z
   return !ok
 
-/-- Correctness of VWW18 Theorem 4.1 (`negTriViaMinPlusVerify`). -/
+/-- Correctness of the `FreeM Q` step `negTriViaMinPlusVerify` after
+[VassilevskaWilliamsWilliams2018] (not a Word-RAM running-time theorem; `#3076`). -/
 theorem eval_negTriViaMinPlusVerify {n : ℕ} (oracle : {ι : Type} → Q ι → ι)
     {verify : Matrix (Fin (2 * n)) (Fin (2 * n)) (MinTropical (WithTop ℤ)) →
       Matrix (Fin (2 * n)) (Fin (2 * n)) (MinTropical (WithTop ℤ)) →
@@ -331,7 +334,9 @@ theorem eval_negTriViaMinPlusVerify {n : ℕ} (oracle : {ι : Type} → Q ι →
   rw [Bool.eq_iff_iff]
   simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq, hver, heq, not_not]
 
-/-- Cost of VWW18 Theorem 4.1: at most the cost of 1 call to `verify` on `2n × 2n` matrices. -/
+/-- `FreeM Q` subroutine call-cost bound for `negTriViaMinPlusVerify` (intermediate step after
+[VassilevskaWilliamsWilliams2018]; pure matrix setup uncharged, not Word-RAM time; `#3076`): at
+most the cost of 1 call to `verify` on `2n × 2n` matrices. -/
 theorem cost_negTriViaMinPlusVerify_le {n : ℕ} {T : Type} [AddMonoid T] [Preorder T]
     (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
     {verify : Matrix (Fin (2 * n)) (Fin (2 * n)) (MinTropical (WithTop ℤ)) →
@@ -343,9 +348,10 @@ theorem cost_negTriViaMinPlusVerify_le {n : ℕ} {T : Type} [AddMonoid T] [Preor
   rw [negTriViaMinPlusVerify, FreeM.cost_bind, FreeM.cost_pure, add_zero]
   exact hτ _ _ _
 
-/-! ### Section 3: Symmetric Metricity reductions (VWW18 §5) -/
+/-! ### Section 3: `FreeM Q` steps for Symmetric Metricity -/
 
-/-- **Metricity from `(min, +)` product verification** (`SymMetricity ≤_3 MinPlusVerify`):
+/-- Intermediate `FreeM Q` subroutine-call step for metricity from `(min, +)` product verification
+(not a Word-RAM running-time reduction; pure symmetry and diagonal checks are uncharged, `#3076`):
 1 call to `verify D D D` combined with symmetry and zero-diagonal checks. -/
 def metricityViaMinPlusVerify {I : Type} [Fintype I]
     (verify : Matrix I I (MinTropical (WithTop ℤ)) → Matrix I I (MinTropical (WithTop ℤ)) →
@@ -400,14 +406,9 @@ private lemma finiteEntriesBounded_maxAbsFinite {n : ℕ}
   have hcast : (x.natAbs : ℤ) ≤ (maxAbsFinite M : ℤ) := by exact_mod_cast hle
   rwa [Int.natCast_natAbs] at hcast
 
-private lemma finiteEntriesBounded_mono {I J : Type*}
-    {M : Matrix I J (MinTropical (WithTop ℤ))} {W₁ W₂ : ℕ}
-    (h : FiniteEntriesBounded M W₁) (hle : W₁ ≤ W₂) : FiniteEntriesBounded M W₂ :=
-  fun i j x hx => (h i j x hx).trans (by exact_mod_cast hle)
-
-/-- Symmetric `3n × 3n` metric shift matrix on `Fin 3 × Fin n` for VWW18 §5 (`NegTri ≤_3
-SymMetricity`), using positive scale `M' ≥ 1` so `M = 0` does not degenerate and `C i j = ⊤` maps
-to `17 M' < 18 M' ≤ D(i, k) + D(k, j)`. -/
+/-- Symmetric `3n × 3n` metric shift matrix on `Fin 3 × Fin n` for the `FreeM Q` reduction after
+[VassilevskaWilliamsWilliams2018], using positive scale `M' ≥ 1` so `M = 0` does not degenerate
+and `C i j = ⊤` maps to `17 M' < 18 M' ≤ D(i, k) + D(k, j)`. -/
 private def metricShiftVal {n : ℕ} (M' : ℤ)
     (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ)))
     (u v : Fin 3 × Fin n) : ℤ :=
@@ -680,9 +681,10 @@ private lemma isMetricMatrix_metricShiftMatrix_iff {n : ℕ} {M : ℕ} {M' : ℤ
     · have h1 := hbuv_non02 h02
       omega
 
-/-- **VWW18 §5 (`NegTri ≤_3 SymMetricity`)**: decides `HasNegTriangle A B C` for arbitrary
-unbounded `MinTropical (WithTop ℤ)` matrices using **1 call** to a `3n × 3n` metricity subroutine
-[VassilevskaWilliamsWilliams2018, §5]. -/
+/-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
+Word-RAM running-time reduction; pure weight shifts and scans are uncharged, tracked in `#3076`):
+decides `HasNegTriangle A B C` for arbitrary unbounded `MinTropical (WithTop ℤ)` matrices using
+**1 call** to a `3n × 3n` metricity subroutine. -/
 def negTriViaMetricity {n : ℕ}
     (metricity : Matrix (Fin (3 * n)) (Fin (3 * n)) (MinTropical (WithTop ℤ)) → FreeM Q Bool)
     (A B C : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))) : FreeM Q Bool := do
@@ -691,7 +693,8 @@ def negTriViaMetricity {n : ℕ}
   let ok ← metricity (metricShiftMatrix M' A B C)
   return !ok
 
-/-- Correctness of VWW18 §5 (`negTriViaMetricity`). -/
+/-- Correctness of the `FreeM Q` step `negTriViaMetricity` after
+[VassilevskaWilliamsWilliams2018] (not a Word-RAM running-time theorem; `#3076`). -/
 theorem eval_negTriViaMetricity {n : ℕ} (oracle : {ι : Type} → Q ι → ι)
     {metricity : Matrix (Fin (3 * n)) (Fin (3 * n)) (MinTropical (WithTop ℤ)) → FreeM Q Bool}
     (hmet : ∀ D, (metricity D).eval oracle = true ↔ IsMetricMatrix D)
@@ -701,21 +704,20 @@ theorem eval_negTriViaMetricity {n : ℕ} (oracle : {ι : Type} → Q ι → ι)
   set M : ℕ := max (maxAbsFinite A) (max (maxAbsFinite B) (maxAbsFinite C))
   set M' : ℤ := max (M : ℤ) 1
   have hA : FiniteEntriesBounded A M :=
-    finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite A) (le_max_left _ _)
+    (finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ _)
   have hB : FiniteEntriesBounded B M :=
-    finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite B)
-      ((le_max_left _ _).trans (le_max_right _ _))
+    (finiteEntriesBounded_maxAbsFinite B).mono ((le_max_left _ _).trans (le_max_right _ _))
   have hC : FiniteEntriesBounded C M :=
-    finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite C)
-      ((le_max_right _ _).trans (le_max_right _ _))
+    (finiteEntriesBounded_maxAbsFinite C).mono ((le_max_right _ _).trans (le_max_right _ _))
   have hiff : IsMetricMatrix (metricShiftMatrix M' A B C) ↔ ¬ HasNegTriangle A B C :=
     isMetricMatrix_metricShiftMatrix_iff (le_max_right (M : ℤ) 1)
       (le_max_left (M : ℤ) 1) hA hB hC
   rw [Bool.eq_iff_iff]
   simp only [Bool.not_eq_true', Bool.eq_false_iff, ne_eq, decide_eq_true_eq, hmet, hiff, not_not]
 
-/-- Cost of VWW18 §5 (`negTriViaMetricity`): at most 1 call to `metricity` on a `3n × 3n`
-matrix. -/
+/-- `FreeM Q` subroutine call-cost bound for `negTriViaMetricity` (intermediate step after
+[VassilevskaWilliamsWilliams2018]; pure weight shifts uncharged, not Word-RAM time; `#3076`): at
+most 1 call to `metricity` on a `3n × 3n` matrix. -/
 theorem cost_negTriViaMetricity_le {n : ℕ} {T : Type} [AddMonoid T] [Preorder T]
     (oracle : {ι : Type} → Q ι → ι) (weight : {ι : Type} → Q ι → T)
     {metricity : Matrix (Fin (3 * n)) (Fin (3 * n)) (MinTropical (WithTop ℤ)) → FreeM Q Bool}
@@ -1466,7 +1468,7 @@ private theorem eval_squareIter_one_add_pow {n W M : ℕ} (oracle : {ι : Type} 
     have hmul : (1 + G) ^ m * (1 + G) ^ m = (1 + G) ^ (m + m) := (pow_add _ m m).symm
     have hbd : FiniteEntriesBounded ((1 + G) ^ m * (1 + G) ^ m) W := by
       rw [hmul]
-      exact finiteEntriesBounded_mono (finiteEntriesBounded_one_add_pow hG hM (m + m)) hW
+      exact (finiteEntriesBounded_one_add_pow hG hM (m + m)).mono hW
     rw [hmp _ _ hbd, hmul, eval_squareIter_one_add_pow oracle hmp hG hM hW k (m + m),
       ← pow_mul, ← pow_mul, pow_succ']
     congr 1
@@ -1515,16 +1517,14 @@ private lemma cost_minPlusViaNegTri_of_scaled_det {k : ℕ} (hk : 1 ≤ k)
       exact_mod_cast Real.rpow_natCast (k : ℝ) 3
     have hm_nn : (0 : ℝ) ≤ (m : ℝ) ^ (3 - δ) := Real.rpow_nonneg (Nat.cast_nonneg m) (3 - δ)
     nlinarith [mul_le_mul_of_nonneg_right (hk_pow.trans_eq hk_nat) hm_nn]
-  have hA := finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite A)
-    (le_max_left _ (maxAbsFinite B))
-  have hB := finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite B)
-    (le_max_right (maxAbsFinite A) _)
+  have hA := (finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ (maxAbsFinite B))
+  have hB := (finiteEntriesBounded_maxAbsFinite B).mono (le_max_right (maxAbsFinite A) _)
   exact cost_minPlusViaNegTri_le_rpow_of_det_cost_le oracle weight W hn hA hB
     (by positivity : 0 ≤ (k : ℝ) ^ 3 * c) hδ (fun m hm X Y Z _ _ _ => hdet' m hm X Y Z)
 
-/-- Correctness of `(min, +)` product via `(min, +)` verification
-(after [VassilevskaWilliamsWilliams2018]): computes `A * B` whenever the finite entries of `A * B`
-lie in `[-W, W]`. -/
+/-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
+Word-RAM running-time theorem; `#3076`): correctness of `(min, +)` product via `(min, +)`
+verification, computing `A * B` whenever the finite entries of `A * B` lie in `[-W, W]`. -/
 theorem eval_minPlusViaVerify (oracle : {ι : Type} → Q ι → ι)
     {verify : (m : ℕ) → Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) →
       Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) →
@@ -1535,13 +1535,14 @@ theorem eval_minPlusViaVerify (oracle : {ι : Type} → Q ι → ι)
     (minPlusViaNegTri (fun m => negTriViaMinPlusVerify (verify (2 * m))) W A B).eval oracle =
       A * B :=
   eval_minPlusViaNegTri oracle
-    (finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite A) (le_max_left _ _))
-    (finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite B) (le_max_right _ _)) hAB
+    ((finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ _))
+    ((finiteEntriesBounded_maxAbsFinite B).mono (le_max_right _ _)) hAB
     (fun m X Y Z _ _ _ => eval_negTriViaMinPlusVerify oracle (hver (2 * m)) X Y Z)
 
-/-- **`FreeM Q` call-cost transfer from `MinPlusVerify` to `MinPlus`** (after
-[VassilevskaWilliamsWilliams2018]; pure reduction overhead uncharged): if `(min, +)` verification
-on `m × m` matrices costs `≤ c · m ^ (3 - δ)` (`c ≥ 0, 0 ≤ δ ≤ 2`), then `minPlusViaNegTri` costs
+/-- Intermediate `FreeM Q` subroutine call-cost transfer from `MinPlusVerify` to `MinPlus` after
+[VassilevskaWilliamsWilliams2018] (not a Word-RAM running-time theorem; pure reduction overhead is
+uncharged, `#3076`): if `(min, +)` verification on `m × m` matrices costs `≤ c · m ^ (3 - δ)`
+(`c ≥ 0, 0 ≤ δ ≤ 2`), then `minPlusViaNegTri` costs
 `≤ 4352 · c · ⌈log₂ (2 W + 2)⌉ · n ^ (3 - δ / 3)`. -/
 theorem cost_minPlusViaVerify_le_rpow (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → ℝ)
@@ -1562,9 +1563,9 @@ theorem cost_minPlusViaVerify_le_rpow (oracle : {ι : Type} → Q ι → ι)
   norm_num at hres
   linarith
 
-/-- Correctness of `(min, +)` product via symmetric metricity
-(after [VassilevskaWilliamsWilliams2018]): computes `A * B` whenever the finite entries of `A * B`
-lie in `[-W, W]`. -/
+/-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
+Word-RAM running-time theorem; `#3076`): correctness of `(min, +)` product via symmetric metricity,
+computing `A * B` whenever the finite entries of `A * B` lie in `[-W, W]`. -/
 theorem eval_minPlusViaMetricity (oracle : {ι : Type} → Q ι → ι)
     {metricity : (m : ℕ) → Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) → FreeM Q Bool}
     (hmet : ∀ m D, (metricity m D).eval oracle = true ↔ IsMetricMatrix D)
@@ -1573,13 +1574,14 @@ theorem eval_minPlusViaMetricity (oracle : {ι : Type} → Q ι → ι)
     (minPlusViaNegTri (fun m => negTriViaMetricity (metricity (3 * m))) W A B).eval oracle =
       A * B :=
   eval_minPlusViaNegTri oracle
-    (finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite A) (le_max_left _ _))
-    (finiteEntriesBounded_mono (finiteEntriesBounded_maxAbsFinite B) (le_max_right _ _)) hAB
+    ((finiteEntriesBounded_maxAbsFinite A).mono (le_max_left _ _))
+    ((finiteEntriesBounded_maxAbsFinite B).mono (le_max_right _ _)) hAB
     (fun m X Y Z _ _ _ => eval_negTriViaMetricity oracle (hmet (3 * m)) X Y Z)
 
-/-- **`FreeM Q` call-cost transfer from `SymMetricity` to `MinPlus`** (after
-[VassilevskaWilliamsWilliams2018]; pure reduction overhead uncharged): if symmetric metricity on
-`m × m` matrices costs `≤ c · m ^ (3 - δ)` (`c ≥ 0, 0 ≤ δ ≤ 2`), then `minPlusViaNegTri` costs
+/-- Intermediate `FreeM Q` subroutine call-cost transfer from `SymMetricity` to `MinPlus` after
+[VassilevskaWilliamsWilliams2018] (not a Word-RAM running-time theorem; pure reduction overhead is
+uncharged, `#3076`): if symmetric metricity on `m × m` matrices costs `≤ c · m ^ (3 - δ)`
+(`c ≥ 0, 0 ≤ δ ≤ 2`), then `minPlusViaNegTri` costs
 `≤ 14688 · c · ⌈log₂ (2 W + 2)⌉ · n ^ (3 - δ / 3)`. -/
 theorem cost_minPlusViaMetricity_le_rpow (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → ℝ)
@@ -1597,10 +1599,10 @@ theorem cost_minPlusViaMetricity_le_rpow (oracle : {ι : Type} → Q ι → ι)
   norm_num at hres
   linarith
 
-/-- Correctness of bounded-entry `APSP` via `(min, +)` verification
-(after [VassilevskaWilliamsWilliams2018]): computes shortest distances of every graph `G`
-satisfying `NoNegCycle G ∧ FiniteEntriesBounded G M`, using binary-search bound
-`W = (n - 1) * M`. -/
+/-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
+Word-RAM running-time theorem; `#3076`): correctness of bounded-entry `APSP` via `(min, +)`
+verification, computing shortest distances of every graph `G` satisfying
+`NoNegCycle G ∧ FiniteEntriesBounded G M` with binary-search bound `W = (n - 1) * M`. -/
 theorem isShortestDistances_apspViaVerify (oracle : {ι : Type} → Q ι → ι)
     {verify : (m : ℕ) → Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) →
       Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) →
@@ -1615,9 +1617,9 @@ theorem isShortestDistances_apspViaVerify (oracle : {ι : Type} → Q ι → ι)
   isShortestDistances_apspBySquaring_of_bounded oracle
     (fun _ _ hAB => eval_minPlusViaVerify oracle hver hAB) hG hM le_rfl
 
-/-- **`FreeM Q` call-cost transfer from `MinPlusVerify` to `APSP`** (via `apspBySquaring` with
-`W = (n - 1) * M`, paired with `isShortestDistances_apspViaVerify`; pure reduction overhead
-uncharged): costs
+/-- Intermediate `FreeM Q` subroutine call-cost transfer from `MinPlusVerify` to `APSP` after
+[VassilevskaWilliamsWilliams2018] (not a Word-RAM running-time theorem; pure reduction overhead is
+uncharged, `#3076`), via `apspBySquaring` with `W = (n - 1) * M`: costs
 `≤ 4352 · c · ⌈log₂ (n - 1)⌉ · ⌈log₂ (2 * ((n - 1) * M) + 2)⌉ · n ^ (3 - δ / 3)`. -/
 theorem cost_apspViaVerify_le_rpow (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → ℝ)
@@ -1637,10 +1639,10 @@ theorem cost_apspViaVerify_le_rpow (oracle : {ι : Type} → Q ι → ι)
   rw [nsmul_eq_mul] at hsq
   linarith
 
-/-- Correctness of bounded-entry `APSP` via symmetric metricity
-(after [VassilevskaWilliamsWilliams2018]): computes shortest distances of every graph `G`
-satisfying `NoNegCycle G ∧ FiniteEntriesBounded G M`, using binary-search bound
-`W = (n - 1) * M`. -/
+/-- Intermediate `FreeM Q` subroutine-call step after [VassilevskaWilliamsWilliams2018] (not a
+Word-RAM running-time theorem; `#3076`): correctness of bounded-entry `APSP` via symmetric
+metricity, computing shortest distances of every graph `G` satisfying
+`NoNegCycle G ∧ FiniteEntriesBounded G M` with binary-search bound `W = (n - 1) * M`. -/
 theorem isShortestDistances_apspViaMetricity (oracle : {ι : Type} → Q ι → ι)
     {metricity : (m : ℕ) → Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ)) → FreeM Q Bool}
     (hmet : ∀ m D, (metricity m D).eval oracle = true ↔ IsMetricMatrix D)
@@ -1653,9 +1655,9 @@ theorem isShortestDistances_apspViaMetricity (oracle : {ι : Type} → Q ι → 
   isShortestDistances_apspBySquaring_of_bounded oracle
     (fun _ _ hAB => eval_minPlusViaMetricity oracle hmet hAB) hG hM le_rfl
 
-/-- **`FreeM Q` call-cost transfer from `SymMetricity` to `APSP`** (via `apspBySquaring` with
-`W = (n - 1) * M`, paired with `isShortestDistances_apspViaMetricity`; pure reduction overhead
-uncharged): costs
+/-- Intermediate `FreeM Q` subroutine call-cost transfer from `SymMetricity` to `APSP` after
+[VassilevskaWilliamsWilliams2018] (not a Word-RAM running-time theorem; pure reduction overhead is
+uncharged, `#3076`), via `apspBySquaring` with `W = (n - 1) * M`: costs
 `≤ 14688 · c · ⌈log₂ (n - 1)⌉ · ⌈log₂ (2 * ((n - 1) * M) + 2)⌉ · n ^ (3 - δ / 3)`. -/
 theorem cost_apspViaMetricity_le_rpow (oracle : {ι : Type} → Q ι → ι)
     (weight : {ι : Type} → Q ι → ℝ)
