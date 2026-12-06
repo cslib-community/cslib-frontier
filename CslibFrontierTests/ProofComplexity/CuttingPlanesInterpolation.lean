@@ -24,6 +24,12 @@ planes refutation `l₁ = y ≥ 1`, `l₂ = x₀ - y ≥ 0`, `l₁ + l₂ = x₀
 * `CuttingPlanes.IsProof.exists_circuit_of_abs_coeff_le` applies with `M = 1`.
 * The search at `x₀ + x₁ ≥ 1` over two shared variables costs at most
   `⌈log₂ 2⌉ (⌈log₂ 5⌉ + 1) = 4` bits.
+* The mirrored example: Alice's system `Γ_A(x₀) = {x₀ ≥ 1}` has no private variable and Bob's
+  system `Γ_B(x₀, z) = {z ≥ 1, -x₀ - z ≥ -1}` has nonpositive shared coefficients, so
+  `CuttingPlanes.IsProof.exists_monotone_circuit_of_nonpos` and its `abs_coeff_le` form give a
+  monotone circuit that is true on `x₀ = 1` and false on `x₀ = 0`, that is computes `x₀`. Here the
+  refutation passes through `z`, whose cost is bounded, and `Γ_B` alone is not contradicted by
+  either of its inequalities.
 -/
 
 namespace CslibFrontierTests.CuttingPlanesInterpolation
@@ -168,5 +174,118 @@ example (A : Set ((Fin 2 → Bool) × (Unit → Bool))) (B : Set ((Fin 2 → Boo
     (by exact_mod_cast hle)
   · fin_cases i <;> simp [E₂]
   · cases hu : u i <;> cases hv : v i <;> fin_cases i <;> simp_all [E₂]
+
+/-! ### The mirrored example: nonpositive shared coefficients in `Γ_B` -/
+
+/-- `x₀ ≥ 1`. -/
+private noncomputable def NA : Ineq (Fin 1 ⊕ Empty) := ⟨Finsupp.single (.inl 0) 1, 1⟩
+
+/-- `z ≥ 1`. -/
+private noncomputable def NB₁ : Ineq (Fin 1 ⊕ Unit) := ⟨Finsupp.single (.inr ()) 1, 1⟩
+
+/-- `-x₀ - z ≥ -1`. -/
+private noncomputable def NB₂ : Ineq (Fin 1 ⊕ Unit) :=
+  ⟨Finsupp.single (.inl 0) (-1) + Finsupp.single (.inr ()) (-1), -1⟩
+
+/-- Alice's system. -/
+private noncomputable def NΓA : Set (Ineq (Fin 1 ⊕ Empty)) := {NA}
+
+/-- Bob's system. -/
+private noncomputable def NΓB : Set (Ineq (Fin 1 ⊕ Unit)) := {NB₁, NB₂}
+
+/-- The variables of both systems. -/
+private abbrev NW := Fin 1 ⊕ (Empty ⊕ Unit)
+
+private noncomputable def m₁ : Ineq NW := NB₁.relabel (Sum.map id Sum.inr)
+private noncomputable def m₂ : Ineq NW := NB₂.relabel (Sum.map id Sum.inr)
+private noncomputable def m₄ : Ineq NW := NA.relabel (Sum.map id Sum.inl)
+
+/-- The refutation, newest line first. -/
+private noncomputable def lsN : List (Ineq NW) := [m₁ + m₂ + m₄, m₄, m₁ + m₂, m₂, m₁]
+
+private theorem coeff_m₁ : m₁.coeff = Finsupp.single (.inr (.inr ())) 1 := by
+  simp only [m₁, NB₁, Ineq.coeff_relabel, Finsupp.mapDomain_single, Sum.map_inr]
+
+private theorem coeff_m₂ :
+    m₂.coeff = Finsupp.single (.inl 0) (-1) + Finsupp.single (.inr (.inr ())) (-1) := by
+  simp only [m₂, NB₂, Ineq.coeff_relabel, Finsupp.mapDomain_add, Finsupp.mapDomain_single,
+    Sum.map_inl, Sum.map_inr, id_eq]
+
+private theorem coeff_m₄ : m₄.coeff = Finsupp.single (.inl 0) 1 := by
+  simp only [m₄, NA, Ineq.coeff_relabel, Finsupp.mapDomain_single, Sum.map_inl, id_eq]
+
+/-- The last line is `0 ≥ 1`. -/
+private theorem contra_eq_N : m₁ + m₂ + m₄ = Ineq.contra := by
+  ext w
+  · simp only [Ineq.coeff_add, coeff_m₁, coeff_m₂, coeff_m₄, Finsupp.coe_add, Pi.add_apply,
+      Ineq.coeff_contra, Finsupp.coe_zero, Pi.zero_apply]
+    rcases w with i | (e | _)
+    · rw [Subsingleton.elim i 0]
+      simp
+    · exact e.elim
+    · simp
+  · simp [m₁, m₂, m₄, NB₁, NB₂, NA]
+
+private theorem isProof_lsN :
+    IsProof (Ineq.relabel (Sum.map id Sum.inl) '' NΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' NΓB) lsN := by
+  have h₁ : m₁ ∈ Ineq.relabel (Sum.map id Sum.inl) '' NΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' NΓB := Or.inr ⟨NB₁, by simp [NΓB], rfl⟩
+  have h₂ : m₂ ∈ Ineq.relabel (Sum.map id Sum.inl) '' NΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' NΓB := Or.inr ⟨NB₂, by simp [NΓB], rfl⟩
+  have h₄ : m₄ ∈ Ineq.relabel (Sum.map id Sum.inl) '' NΓA ∪
+      Ineq.relabel (Sum.map id Sum.inr) '' NΓB := Or.inl ⟨NA, rfl, rfl⟩
+  exact ((((IsProof.nil.hyp h₁).hyp h₂).add (by simp) (by simp)).hyp h₄).add (by simp) (by simp)
+
+private theorem contra_mem_lsN : Ineq.contra ∈ lsN := by
+  rw [← contra_eq_N]
+  exact List.mem_cons_self
+
+/-- Every coefficient of the refutation is at most `1` in absolute value. -/
+private theorem abs_coeff_le_N (I : Ineq NW) (hI : I ∈ lsN) (w : NW) :
+    |I.coeff w| ≤ (1 : ℕ) := by
+  simp only [lsN, List.mem_cons, List.not_mem_nil, or_false] at hI
+  rcases hI with rfl | rfl | rfl | rfl | rfl <;>
+    simp only [Ineq.coeff_add, coeff_m₁, coeff_m₂, coeff_m₄, Finsupp.coe_add, Pi.add_apply,
+      Finsupp.single_apply] <;>
+    rcases w with i | (e | _) <;>
+    first | exact e.elim | (rw [Subsingleton.elim i 0]; simp) | simp
+
+/-- `Γ_A` holds where `x₀ = 1`. -/
+private theorem holds_NΓA (u : Fin 1 → Bool) (hu : u 0 = true) (q : Empty → Bool) :
+    ∀ E ∈ NΓA, E.Holds (Sum.elim u q) := by
+  rintro E rfl
+  simp [Ineq.Holds, Ineq.lhs, NA, hu]
+
+/-- `Γ_B` holds where `x₀ = 0` and `z = 1`. -/
+private theorem holds_NΓB (v : Fin 1 → Bool) (hv : v 0 = false) :
+    ∀ E ∈ NΓB, E.Holds (Sum.elim v fun _ : Unit => true) := by
+  rintro E (rfl | rfl) <;> simp [Ineq.Holds, Ineq.lhs, NB₁, NB₂, hv]
+
+/-- The refutation through the private variable `z` of Bob gives a monotone circuit with at most
+`41088` gates computing `x₀`, although the shared coefficient in Bob's system is negative. -/
+example : ∃ C : Circuit Monotone.signature 1 1, C.size ≤ 41088 ∧
+    ∀ u, C.eval Monotone.interpretation u 0 = u 0 := by
+  obtain ⟨C, hsize, hU, hV⟩ := isProof_lsN.exists_monotone_circuit_of_nonpos contra_mem_lsN
+    (M₀ := 1) (M := 1) (t := 3)
+    (by rintro E (rfl | rfl) i <;> rw [Subsingleton.elim i 0] <;> simp [NB₁, NB₂])
+    (by rintro E (rfl | rfl) i <;> rw [Subsingleton.elim i 0] <;> simp [NB₁, NB₂])
+    (fun I hI _ => abs_coeff_le_N I hI _) ht₂ (by simp)
+  refine ⟨C, hsize.trans (by simp [lsN]), fun u => ?_⟩
+  cases hu : u 0
+  · exact hV u _ (holds_NΓB u hu)
+  · exact hU u Empty.elim (holds_NΓA u hu _)
+
+/-- Krajíček's form, with one bound `M = 1` on every coefficient of the refutation. -/
+example : ∃ C : Circuit Monotone.signature 1 1, C.size ≤ 41088 ∧
+    ∀ u, C.eval Monotone.interpretation u 0 = u 0 := by
+  obtain ⟨C, hsize, hU, hV⟩ := isProof_lsN.exists_monotone_circuit_of_nonpos_of_abs_coeff_le
+    contra_mem_lsN (M := 1) (t := 3)
+    (by rintro E (rfl | rfl) i <;> rw [Subsingleton.elim i 0] <;> simp [NB₁, NB₂])
+    abs_coeff_le_N ht₂ (by simp)
+  refine ⟨C, hsize.trans (by simp [lsN]), fun u => ?_⟩
+  cases hu : u 0
+  · exact hV u _ (holds_NΓB u hu)
+  · exact hU u Empty.elim (holds_NΓA u hu _)
 
 end CslibFrontierTests.CuttingPlanesInterpolation

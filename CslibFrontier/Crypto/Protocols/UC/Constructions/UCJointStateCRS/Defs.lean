@@ -151,6 +151,10 @@ structure JucCRSSlot : Type where
     JucCRSSlot :=
   ⟨p.1, p.2⟩
 
+/-- `JucCRSSlot.ofPair` is a left inverse to `JucCRSSlot.toPair`. -/
+@[simp] theorem JucCRSSlot.ofPair_toPair (sl : JucCRSSlot) : JucCRSSlot.ofPair sl.toPair = sl := by
+  cases sl; rfl
+
 /-- Multi-session local state across `m` commitment sessions `j : Fin m` sharing one `fcrs`. -/
 abbrev JucCRSState (m : ℕ) : Type := Fin m → JucCRSSlot
 
@@ -177,6 +181,14 @@ abbrev JucCRSRoutedQ (m : ℕ) : Type :=
 /-- Routed network replies of `jucCRSProtocol F d m` behind static-corruption routing (reusing
 `CRSCommitFullNetR`). -/
 abbrev JucCRSRoutedR : Type := RoutedNetR CommitmentOutput CRSCommitFullNetR
+
+/-- Query type of `(fcom.multiSession (Fin m)).toProtocol` behind static-corruption routing. -/
+abbrev JucIdealNetQ (m : ℕ) : Type :=
+  RoutedNetQ 2 (SubSessionInput (Fin m) CommitmentInput)
+    (SubSessionBackdoor (Fin m) CommitmentBackdoor)
+
+/-- Reply type of `(fcom.multiSession (Fin m)).toProtocol` behind static-corruption routing. -/
+abbrev JucIdealNetR : Type := RoutedNetR CommitmentOutput (Option CommitmentOutput)
 
 /-- Environment oracle specification for `jucCRSProtocol F d m` with the dummy adversary. -/
 abbrev JucCRSExecSpec (m : ℕ) :=
