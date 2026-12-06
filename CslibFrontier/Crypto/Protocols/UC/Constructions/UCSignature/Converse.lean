@@ -362,22 +362,6 @@ private theorem idealLogInv_onBackdoor (log : List (List Bool)) (q : SigBackQ) (
       · exact ⟨hc, hpend, hpairs, hvp⟩
   | deliverVerify ok => simp only [fsigOnBackdoor, hvp]; exact ⟨hc, hpend, hpairs, hvp⟩
 
-private theorem vk_onBackdoor_eq_some {pk : List Bool} (q : SigBackQ) (fs : SigState)
-    (hvk : fs.vk = some pk) : (fsigOnBackdoor q fs).2.vk = some pk := by
-  cases q with
-  | pollKeyGen | pollSign | pollVerify => exact hvk
-  | deliverKeyGen pk' =>
-    simp only [fsigOnBackdoor, SigState.acceptsKey, hvk, Option.isNone_some, Bool.false_and,
-      Bool.and_false, Bool.false_eq_true, ↓reduceIte]
-  | deliverSign sig =>
-    dsimp only [fsigOnBackdoor]
-    cases fs.pendingSign with
-    | none => exact hvk
-    | some _ => dsimp only; split_ifs <;> exact hvk
-  | deliverVerify ok =>
-    dsimp only [fsigOnBackdoor]
-    cases fs.pendingVerify <;> exact hvk
-
 /-- Phase 3 invariant of `fsig` at `C = ∅` while verifying an unqueried message `msg` under `pk`. -/
 private def IdealVerifyInv (pk msg : List Bool) (fs : SigState) : Prop :=
   fs.signerCorrupt = false ∧ fs.vk = some pk ∧ hasSignedMsg fs.signedPairs msg = false ∧
@@ -526,7 +510,8 @@ theorem eval_exec_fsig_sigForgerEnv
         · exact ⟨hvk, hc, (fun m hm => by cases hm; exact List.mem_cons_self), hp', hvp⟩
         · exact ⟨hvk, hc, (fun m hm => List.mem_cons_of_mem _ (hpend m hm)), hp', hvp⟩
       exact idealEnvStep_inr_preserves (fun fs => fs.vk = some pk ∧ IdealLogInv (req.2 :: log) fs)
-        (fun q fs ⟨hv, hl⟩ => ⟨vk_onBackdoor_eq_some q fs hv,
+        (fun q fs ⟨hv, hl⟩ => ⟨(fsigOnBackdoor_vk_eq_or q fs).elim (fun h => h.trans hv)
+            (fun ⟨_, hnone, _⟩ => absurd (hv.symm.trans hnone) (Option.some_ne_none pk)),
           idealLogInv_onBackdoor (req.2 :: log) q fs hl⟩) sim κ (.inr .tickSign) _ hpre htick
     obtain ⟨⟨⟨⟨msg, sig⟩, log⟩, st2⟩, hf, hver⟩ := (PMF.mem_support_bind_iff _ _ _).mp hsupp
     have hf' := ProbOracleComp.runWith_run_interpret (Hidden := List (List Bool))

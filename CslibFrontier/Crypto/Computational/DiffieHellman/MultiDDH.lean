@@ -14,6 +14,7 @@ import CslibFrontier.Crypto.Computational.DiffieHellman.FiniteMultiDDH
 import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.PPT.PairCapture
 import CslibFrontier.Computability.Probabilistic.Repeat
+import CslibFrontier.Crypto.Game.Repeat
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.Product
@@ -516,7 +517,7 @@ theorem SingleSecretMultiDDHDistinguisher.IsPPT.comp
 Exercise 10.11, p. 426): sample `d ← setup n`, `α ← ZMod (F.order d)`, and `count n` independent
 pairs `(β_j • g, (α * β_j) • g)` via `multiDDHRealTupleLaw d (Fin (count n)) α`, then pass the list
 `List.ofFn tuple` to `distinguisher`. -/
-noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
+@[expose] noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -527,7 +528,7 @@ noncomputable def singleSecretMultiDDHRealGame (setup : ℕ → PMF F.Desc) (cou
 Exercise 10.11, p. 426): sample `d ← setup n`, `α ← ZMod (F.order d)`, and `count n` independent
 random pairs `(β_j • g, γ_j • g)` via `multiDDHRandomTupleLaw d (Fin (count n))`, then pass the list
 `List.ofFn tuple` to `distinguisher`. -/
-noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
+@[expose] noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (distinguisher : F.SingleSecretMultiDDHDistinguisher) (n : ℕ) : Game := do
   let d ← setup n
   let α ← PMF.uniformOfFintype (ZMod (F.order d))
@@ -538,7 +539,7 @@ noncomputable def singleSecretMultiDDHRandomGame (setup : ℕ → PMF F.Desc) (c
 `count` ([BonehShoup2023], Exercise 10.11, p. 426): every PPT `SingleSecretMultiDDHDistinguisher`
 has negligible advantage between `singleSecretMultiDDHRealGame` and
 `singleSecretMultiDDHRandomGame`. -/
-def SingleSecretMultiDDH (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) : Prop :=
+@[expose] def SingleSecretMultiDDH (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) : Prop :=
   Game.Indistinguishable (F.singleSecretMultiDDHRealGame setup count)
     (F.singleSecretMultiDDHRandomGame setup count) SingleSecretMultiDDHDistinguisher.IsPPT
 
@@ -581,30 +582,6 @@ theorem isPPT_singleSecretMultiDDHToDDHDistinguisher {count : ℕ → ℕ}
     exact hWD ⟨x.secParam, x.groupParameters, x.leftPublic, pairs⟩
   unfold singleSecretMultiDDHToDDHDistinguisher
   simp [OracleComp.replicate_map, bind_map_left, hfun]
-
-private theorem advantage_replicate_iid_le {α : Type} (count : ℕ)
-    (prog : ProbComp α) (μ : PMF α) {c : ℝ≥0}
-    (hc : ∀ k : α → Game, Game.advantage ((ProbComp.eval prog).bind k) (μ.bind k) ≤ c)
-    (k : List α → Game) :
-    Game.advantage
-      ((ProbComp.eval (OracleComp.replicate count prog)).bind k)
-      ((PMF.iid μ count).bind fun tuple => k (List.ofFn tuple)) ≤
-      (count : ℝ≥0) * c := by
-  induction count generalizing k with
-  | zero =>
-      simp [OracleComp.replicate_zero, PMF.iid, List.ofFn_zero]
-  | succ m ih =>
-      simp only [OracleComp.replicate_succ, PMF.iid, ProbComp.eval_bind, ProbComp.eval_map,
-        PMF.monad_bind_eq_bind, PMF.bind_bind, PMF.bind_map, Function.comp_def, List.ofFn_succ]
-      refine (Game.advantage_triangle _
-        (μ.bind fun x =>
-          (ProbComp.eval (OracleComp.replicate m prog)).bind fun xs => k (x :: xs)) _).trans ?_
-      have hhead := hc fun x =>
-        (ProbComp.eval (OracleComp.replicate m prog)).bind fun xs => k (x :: xs)
-      have htail := Game.advantage_bind_le_nnreal μ _ _ fun x => ih (fun xs => k (x :: xs))
-      calc
-        _ ≤ c + (m : ℝ≥0) * c := add_le_add hhead htail
-        _ = ((m + 1 : ℕ) : ℝ≥0) * c := by push_cast; ring
 
 private theorem multiDDHRerandomizeLaw_fin_zero_map_ofFn (d : F.Desc) (u v w : F.Carrier d) :
     (F.multiDDHRerandomizeLaw d (Fin 0) u v w).map List.ofFn = PMF.pure [] := by
@@ -654,7 +631,7 @@ theorem advantage_replicate_ddhFixedURerandomizeComp_le (count n : ℕ) (d : F.D
       (μ.bind fun tuple => k (List.ofFn tuple)) = (μ.map List.ofFn).bind k :=
     (PMF.bind_map _ _ _).symm
   rw [hmap, multiDDHRerandomizeLaw_fin_map_ofFn, ← hmap]
-  refine (advantage_replicate_iid_le count (F.ddhFixedURerandomizeComp n d u v w)
+  refine (Game.advantage_replicate_iid_le count (F.ddhFixedURerandomizeComp n d u v w)
     (F.ddhFixedURerandomizeLaw d u v w)
     (F.advantage_bind_ddhFixedURerandomizeComp_le n d u v w) k).trans_eq ?_
   ring
@@ -1203,7 +1180,7 @@ theorem advantage_replicate_ddhShiftAndRerandomizeComp_le (secretCount pairCount
       ((PMF.iid (F.ddhShiftAndRerandomizeLaw d pairCount u v w) secretCount).bind fun blocks =>
         k (List.ofFn blocks)) ≤
       (secretCount * (1 + 2 * pairCount) : ℝ≥0) / 2 ^ n := by
-  refine (advantage_replicate_iid_le secretCount
+  refine (Game.advantage_replicate_iid_le secretCount
     (F.ddhShiftAndRerandomizeComp pairCount n d u v w)
     (F.ddhShiftAndRerandomizeLaw d pairCount u v w)
     (F.advantage_bind_ddhShiftAndRerandomizeComp_le pairCount n d u v w) k).trans_eq ?_

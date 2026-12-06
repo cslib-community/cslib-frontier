@@ -33,12 +33,14 @@ general one-round private information retrieval schemes `Cslib.Crypto.Protocols.
 ## Scope
 
 * **Information-theoretic guarantees:**
+  `indistinguishableWithin_serverPrivacyGame_of_isStatPrivateAt`,
   `indistinguishableWithin_serverPrivacyGame_of_isStatPrivate`,
   `indistinguishableWithin_serverPrivacyGame_of_isPrivate`, and
   `succWithin_correctnessFailureGame_of_isCorrect` quantify uniformly over every adversary
   admissibility predicate `Within` without machine-cost certificates, matching the unconditional
   statistical-privacy and correctness properties of `PIR.Scheme`.
-* **Sharpness refutations:** `advantage_serverPrivacyGame_predicate_eq_one` and
+* **Sharpness refutations:** `advantage_queryPredicateDistinguisher_eq_one`,
+  `advantage_serverPrivacyGame_predicate_eq_one`, and
   `not_indistinguishableWithin_serverPrivacyGame_of_sep` evaluate the deterministic distinguisher
   `queryPredicateDistinguisher p` separating the supports of `P.serverQuery s i₀` and
   `P.serverQuery s i₁`; callers refuting `Game.IndistinguishableWithin` must supply an
@@ -65,13 +67,16 @@ general one-round private information retrieval schemes `Cslib.Crypto.Protocols.
 
 * `Cslib.Crypto.Protocols.PIR.advantage_serverPrivacyGame_le_of_closeTo`: statistical closeness of
   server query distributions bounds `serverPrivacyGame` distinguishing advantage.
+* `Cslib.Crypto.Protocols.PIR.indistinguishableWithin_serverPrivacyGame_of_isStatPrivateAt`:
+  fixed-reference-index statistical concrete security `IsStatPrivateAt i₀ δ`.
 * `Cslib.Crypto.Protocols.PIR.indistinguishableWithin_serverPrivacyGame_of_isStatPrivate`:
   `δ`-statistical privacy yields concrete `(Within, δ)`-indistinguishability for arbitrary `Within`.
 * `Cslib.Crypto.Protocols.PIR.indistinguishableWithin_serverPrivacyGame_of_isPrivate`: perfect
   privacy yields concrete `0`-error indistinguishability for arbitrary `Within`.
 * `Cslib.Crypto.Protocols.PIR.succWithin_correctnessFailureGame_of_isCorrect`: perfect correctness
   yields concrete `0`-error failure probability in `correctnessFailureGame` for arbitrary `Within`.
-* `Cslib.Crypto.Protocols.PIR.advantage_serverPrivacyGame_predicate_eq_one`,
+* `Cslib.Crypto.Protocols.PIR.advantage_queryPredicateDistinguisher_eq_one`,
+  `Cslib.Crypto.Protocols.PIR.advantage_serverPrivacyGame_predicate_eq_one`,
   `Cslib.Crypto.Protocols.PIR.not_indistinguishableWithin_serverPrivacyGame_of_sep`: exact
   advantage-`1` query separation and `Game.IndistinguishableWithin` refutation from any
   support-separating predicate `p`.
@@ -119,6 +124,20 @@ theorem advantage_serverPrivacyGame_le_of_closeTo {P : Scheme ι S R Q A β} {s 
     Game.advantage (serverPrivacyGame P s i₀ adv n) (serverPrivacyGame P s i₁ adv n) ≤ δ :=
   Game.advantage_bind_le_of_closeTo hclose fun q => ProbComp.eval (adv n q)
 
+/-- **Fixed-index statistical single-server concrete security:** `IsStatPrivateAt i₀ δ` (`0 ≤ δ`)
+gives `(Within, ⟨δ, hδ⟩)`-indistinguishability between every `i` and `i₀` over arbitrary
+`Within`. -/
+theorem indistinguishableWithin_serverPrivacyGame_of_isStatPrivateAt {Resource : Type*}
+    {Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop}
+    {P : Scheme ι S R Q A β} {i₀ : ι} {δ : ℝ} (hδ : 0 ≤ δ) (hpriv : P.IsStatPrivateAt i₀ δ)
+    (s : S) (i : ι) :
+    Game.IndistinguishableWithin (serverPrivacyGame P s i) (serverPrivacyGame P s i₀) Within
+      (fun _ _ => (⟨δ, hδ⟩ : ℝ≥0)) := by
+  intro n _ adv _
+  have hclose := hpriv s i
+  rw [ENNReal.ofReal_eq_coe_nnreal hδ] at hclose
+  exact advantage_serverPrivacyGame_le_of_closeTo hclose adv n
+
 /-- Any `δ`-statistically private PIR scheme (`0 ≤ δ`) satisfies concrete
 `Game.IndistinguishableWithin` with bound `⟨δ, hδ⟩` over arbitrary `Within`. -/
 theorem indistinguishableWithin_serverPrivacyGame_of_isStatPrivate {Resource : Type*}
@@ -126,11 +145,8 @@ theorem indistinguishableWithin_serverPrivacyGame_of_isStatPrivate {Resource : T
     {P : Scheme ι S R Q A β} {δ : ℝ} (hδ : 0 ≤ δ) (hpriv : P.IsStatPrivate δ)
     (s : S) (i₀ i₁ : ι) :
     Game.IndistinguishableWithin (serverPrivacyGame P s i₀) (serverPrivacyGame P s i₁) Within
-      (fun _ _ => (⟨δ, hδ⟩ : ℝ≥0)) := by
-  intro n _ adv _
-  have hclose := hpriv s i₀ i₁
-  rw [ENNReal.ofReal_eq_coe_nnreal hδ] at hclose
-  exact advantage_serverPrivacyGame_le_of_closeTo hclose adv n
+      (fun _ _ => (⟨δ, hδ⟩ : ℝ≥0)) :=
+  indistinguishableWithin_serverPrivacyGame_of_isStatPrivateAt hδ (hpriv.isStatPrivateAt i₁) s i₀
 
 /-- Every perfectly private PIR scheme achieves `0`-error concrete server-query
 indistinguishability over arbitrary `Within`. -/
@@ -157,6 +173,20 @@ theorem succWithin_correctnessFailureGame_of_isCorrect [DecidableEq β] {Resourc
   rw [hrun xi.1 xi.2, PMF.pure_bind, ProbComp.eval_pure, PMF.pure_apply]
   simp
 
+/-- Evaluating `queryPredicateDistinguisher p` on two distributions `μ, ν` whose supports make `p`
+take values `false` and `true` respectively achieves distinguishing advantage `1`. -/
+theorem advantage_queryPredicateDistinguisher_eq_one {α : Type} (μ ν : PMF α) (p : α → Bool)
+    (h0 : ∀ q ∈ μ.support, p q = false) (h1 : ∀ q ∈ ν.support, p q = true) (n : ℕ) :
+    Game.advantage (μ.bind fun q => ProbComp.eval (queryPredicateDistinguisher p n q))
+      (ν.bind fun q => ProbComp.eval (queryPredicateDistinguisher p n q)) = 1 := by
+  have hbind (ρ : PMF α) (b : Bool) (hb : ∀ q ∈ ρ.support, p q = b) :
+      (ρ.bind fun q => ProbComp.eval (queryPredicateDistinguisher p n q)) = PMF.pure b :=
+    (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b) fun q hq => by
+      simp only [queryPredicateDistinguisher, ProbComp.eval_pure, hb q hq]).trans
+        (PMF.bind_const _ _)
+  rw [hbind μ false h0, hbind ν true h1, Game.advantage_pure_false_left]
+  simp [Game.succProbability]
+
 /-- Concrete `queryPredicateDistinguisher p` achieves advantage `1` whenever `p` separates the
 support of `P.serverQuery s i₀` (`false`) from the support of `P.serverQuery s i₁` (`true`). -/
 theorem advantage_serverPrivacyGame_predicate_eq_one {P : Scheme ι S R Q A β} {s : S}
@@ -164,16 +194,8 @@ theorem advantage_serverPrivacyGame_predicate_eq_one {P : Scheme ι S R Q A β} 
     (h0 : ∀ q ∈ (ProbComp.eval (P.serverQuery s i₀)).support, p q = false)
     (h1 : ∀ q ∈ (ProbComp.eval (P.serverQuery s i₁)).support, p q = true) (n : ℕ) :
     Game.advantage (serverPrivacyGame P s i₀ (queryPredicateDistinguisher p) n)
-      (serverPrivacyGame P s i₁ (queryPredicateDistinguisher p) n) = 1 := by
-  have hbind (i : ι) (b : Bool)
-      (hb : ∀ q ∈ (ProbComp.eval (P.serverQuery s i)).support, p q = b) :
-      serverPrivacyGame P s i (queryPredicateDistinguisher p) n = PMF.pure b := by
-    rw [serverPrivacyGame]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b)
-      fun q hq => ?_).trans (PMF.bind_const _ _)
-    rw [queryPredicateDistinguisher, ProbComp.eval_pure, hb q hq]
-  rw [hbind i₀ false h0, hbind i₁ true h1, Game.advantage_pure_false_left]
-  simp [Game.succProbability]
+      (serverPrivacyGame P s i₁ (queryPredicateDistinguisher p) n) = 1 :=
+  advantage_queryPredicateDistinguisher_eq_one _ _ p h0 h1 n
 
 /-- Concrete refutation of `Game.IndistinguishableWithin` over arbitrary `Within` from any
 support-separating query predicate `p`. -/
@@ -186,9 +208,8 @@ theorem not_indistinguishableWithin_serverPrivacyGame_of_sep {Resource : Type*}
     (hw : Within n r (queryPredicateDistinguisher p)) (hlt : ε n r < 1) :
     ¬ Game.IndistinguishableWithin (serverPrivacyGame P s i₀) (serverPrivacyGame P s i₁)
         Within ε :=
-  fun hind =>
-    not_le_of_gt (lt_of_lt_of_eq hlt (advantage_serverPrivacyGame_predicate_eq_one h0 h1 n).symm)
-      (hind n r (queryPredicateDistinguisher p) hw)
+  Game.IndistinguishableWithin.not_of_lt n r (queryPredicateDistinguisher p) hw
+    (lt_of_lt_of_eq hlt (advantage_serverPrivacyGame_predicate_eq_one h0 h1 n).symm)
 
 /-- Concrete `Game.IndistinguishableWithin` for `serverPrivacyGame` at `(n, r)` recovers
 `CloseTo (ProbComp.eval (P.serverQuery s i₀)) (ProbComp.eval (P.serverQuery s i₁)) (δ n r)`
