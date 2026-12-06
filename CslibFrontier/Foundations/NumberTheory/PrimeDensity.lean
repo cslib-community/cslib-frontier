@@ -33,6 +33,7 @@ primes in `[m, 2 m)` (`Nat.centralBinom_le_pow_card_primes_Ico`, in
 
 * `Nat.two_pow_sub_one_le_three_mul_card_primes`: for `1 < n`, the number of primes in
   `[2 ^ (n - 1), 2 ^ n)` is at least `2 ^ (n - 1) / (3 n)`.
+* `Nat.exists_two_primes_Ico`: for `1 < n`, there are two distinct primes in `[2 ^ (n - 1), 2 ^ n)`.
 
 ## References
 
@@ -157,5 +158,38 @@ theorem Nat.two_pow_sub_one_le_three_mul_card_primes {n : ℕ} (hn : 1 < n) :
   rcases lt_or_ge n 13 with h | h
   · exact two_pow_le_card_primes_small n hn h
   · exact two_pow_le_card_primes_large n h
+
+private theorem three_mul_lt_two_pow_sub_one {n : ℕ} (hn : 6 ≤ n) : 3 * n < 2 ^ (n - 1) := by
+  induction n, hn using Nat.le_induction with
+  | base => norm_num
+  | succ k hk ih =>
+    have hpow : 32 ≤ 2 ^ (k - 1) :=
+      (show 32 = 2 ^ 5 by norm_num) ▸ Nat.pow_le_pow_right (by decide) (by omega)
+    have hk1 : k + 1 - 1 = (k - 1) + 1 := by omega
+    rw [hk1, pow_succ', two_mul]
+    omega
+
+/-- For `1 < n`, there are at least two distinct `n`-bit primes in `[2 ^ (n - 1), 2 ^ n)`. -/
+theorem Nat.exists_two_primes_Ico {n : ℕ} (hn : 1 < n) :
+    ∃ p q, p ∈ Finset.Ico (2 ^ (n - 1)) (2 ^ n) ∧
+      q ∈ Finset.Ico (2 ^ (n - 1)) (2 ^ n) ∧ p.Prime ∧ q.Prime ∧ p ≠ q := by
+  rcases lt_or_ge n 6 with h6 | h6
+  · interval_cases n
+    · exact ⟨2, 3, by decide, by decide, by norm_num, by norm_num, by decide⟩
+    · exact ⟨5, 7, by decide, by decide, by norm_num, by norm_num, by decide⟩
+    · exact ⟨11, 13, by decide, by decide, by norm_num, by norm_num, by decide⟩
+    · exact ⟨17, 19, by decide, by decide, by norm_num, by norm_num, by decide⟩
+  · have hlt := three_mul_lt_two_pow_sub_one h6
+    have hdens := Nat.two_pow_sub_one_le_three_mul_card_primes hn
+    have hcard : 1 < ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card := by
+      by_contra hle
+      have hle1 : ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 1 := by omega
+      have hmul :
+          3 * n * ((Finset.Ico (2 ^ (n - 1)) (2 ^ n)).filter Nat.Prime).card ≤ 3 * n :=
+        (Nat.mul_le_mul_left (3 * n) hle1).trans_eq (mul_one _)
+      omega
+    obtain ⟨p, hp, q, hq, hpq⟩ := Finset.one_lt_card.mp hcard
+    rw [Finset.mem_filter] at hp hq
+    exact ⟨p, q, hp.left, hq.left, hp.right, hq.right, hpq⟩
 
 end

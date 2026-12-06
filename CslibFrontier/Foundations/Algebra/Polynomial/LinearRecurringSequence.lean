@@ -104,7 +104,8 @@ Hankel matrix of the sequence instead. Finite prefixes are in
 * `Cslib.LinearRecurringSeq.eq_of_forall_lt_linearComplexity_add`,
   `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul`: two sequences with nonzero minimal
   polynomials that agree on their first `L₁ + L₂` terms are equal; so a sequence of linear
-  complexity at most `k` is determined by its first `2k` terms.
+  complexity at most `k` is determined by its first `2k` terms (a step of
+  [Lidl and Niederreiter, Ch. 8, §6][LidlNiederreiter1997], not a cited result).
 * `Cslib.LinearRecurringSeq.eq_of_forall_lt_two_mul_add`,
   `Cslib.LinearRecurringSeq.eq_of_isSolution_of_forall_lt_two_mul_add`: when the minimal
   polynomials have nonzero constant term, any `2k` consecutive terms determine the sequence; an
@@ -119,10 +120,11 @@ Hankel matrix of the sequence instead. Finite prefixes are in
 * `Cslib.LinearRecurringSeq.minimalPeriod_shift_eq_orderOf`,
   `Cslib.LinearRecurringSeq.minimalPeriod_shift_pos_iff`: the least period is the order of the
   minimal polynomial, after [Lidl and Niederreiter, Theorem 8.44][LidlNiederreiter1997], for pure
-  periodicity; over a finite field it is positive exactly when the minimal polynomial is nonzero
-  with nonzero constant term.
-* `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`: for coprime minimal
-  polynomials the least period of the sum is the lcm of the least periods, after
+  periodicity; over a finite field it is positive exactly when the minimal polynomial has
+  nonzero constant term.
+* `Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`,
+  `Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime`: for pairwise coprime
+  minimal polynomials the least period of the sum is the lcm of the least periods, after
   [Lidl and Niederreiter, Theorem 8.59][LidlNiederreiter1997].
 * `Cslib.LinearRecurringSeq.aeval_shift_eq_zero_of_periodic`: on an `N`-periodic sequence, a
   polynomial that annihilates the first `N` windows annihilates the sequence.
@@ -377,7 +379,7 @@ theorem minpoly_sum_of_irreducible {ι : Type*} (s : Finset ι) (p : ι → K[X]
 /-! ### Sequences annihilated by a monic polynomial -/
 
 /-- Term `n` of `aeval shift p u` as a sum over any range that covers the coefficients of `p`. -/
-theorem aeval_shift_apply_of_natDegree_lt {p : K[X]} {N : ℕ} (hp : p.natDegree < N)
+private theorem aeval_shift_apply_of_natDegree_lt {p : K[X]} {N : ℕ} (hp : p.natDegree < N)
     (u : ℕ → K) (n : ℕ) :
     aeval shift p u n = ∑ i ∈ Finset.range N, p.coeff i * u (n + i) := by
   rw [aeval_shift_apply]
@@ -439,12 +441,14 @@ theorem eq_of_forall_lt_linearComplexity_add {u v : ℕ → K} (hu : minpoly u �
   rw [natDegree_mul hu hv] at hj
   exact sub_eq_zero.2 (h j hj)
 
-/-- **A sequence of linear complexity at most `k` is determined by its first `2k` terms**: two
-sequences with nonzero minimal polynomials of degree at most `k` that agree on the terms at
-`0, …, 2k - 1` are equal, after
-[Lidl and Niederreiter, Ch. 8, §6, pp. 439–440][LidlNiederreiter1997].
-The terms must be the first ones: over `𝔽₂` the sequence `1, 0, 0, …` (minimal polynomial `X`)
-and the zero sequence (minimal polynomial `1`) agree at indices `1` and `2`. -/
+/-- A step towards the uniqueness statements behind the Berlekamp–Massey algorithm, not one of
+them: two sequences with nonzero minimal polynomials of degree at most `k` that agree on the terms
+at `0, …, 2k - 1` are equal, so a sequence of linear complexity at most `k` is determined by its
+first `2k` terms. It is a step of the discussion in
+[Lidl and Niederreiter, Ch. 8, §6, pp. 439–440][LidlNiederreiter1997]; the cited finite-prefix
+statements stay open in #10766 (milestone 4d). The terms must be the first ones: over `𝔽₂` the
+sequence `1, 0, 0, …` (minimal polynomial `X`) and the zero sequence (minimal polynomial `1`)
+agree at indices `1` and `2`. -/
 theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0)
     {k : ℕ} (huk : linearComplexity u ≤ k) (hvk : linearComplexity v ≤ k)
     (h : ∀ j < 2 * k, u j = v j) : u = v :=
@@ -655,19 +659,18 @@ theorem minimalPeriod_shift_eq_orderOf (u : ℕ → K) :
     ← minpoly_dvd_iff, AdjoinRoot.root, ← map_pow, ← map_one (AdjoinRoot.mk (minpoly u)),
     AdjoinRoot.mk_eq_mk]
 
-/-- **Over a finite field, a sequence is periodic exactly when its minimal polynomial is nonzero
-with nonzero constant term.** -/
+/-- **Over a finite field, a sequence is periodic exactly when its minimal polynomial has nonzero
+constant term.** The minimal polynomial is then nonzero, since `(0 : K[X]).coeff 0 = 0`. -/
 theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
-    0 < Function.minimalPeriod shift u ↔ minpoly u ≠ 0 ∧ (minpoly u).coeff 0 ≠ 0 := by
+    0 < Function.minimalPeriod shift u ↔ (minpoly u).coeff 0 ≠ 0 := by
   constructor
-  · intro h
+  · intro h h0
     have hu := isPeriodicPt_shift_iff.1 (Function.isPeriodicPt_minimalPeriod shift u)
-    have hdvd := minpoly_dvd_X_pow_sub_one hu
-    refine ⟨minpoly_ne_zero_of_periodic h hu, fun h0 => ?_⟩
-    have := (X_dvd_iff.2 h0).trans hdvd
+    have := (X_dvd_iff.2 h0).trans (minpoly_dvd_X_pow_sub_one hu)
     rw [X_dvd_iff] at this
     simp [coeff_X_pow, h.ne] at this
-  · rintro ⟨h, h0⟩
+  · intro h0
+    have h : minpoly u ≠ 0 := fun hz => h0 (by rw [hz, coeff_zero])
     set f := minpoly u
     have : Module.Finite K (AdjoinRoot f) := (monic_minpoly h).finite_adjoinRoot
     have : Finite (AdjoinRoot f) := Module.finite_of_finite K
@@ -684,12 +687,12 @@ theorem minimalPeriod_shift_pos_iff [Finite K] {u : ℕ → K} :
 /-- **The least period of a sum of sequences with coprime minimal polynomials is the least
 common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,
 p. 428][LidlNiederreiter1997]. The sum is `N`-periodic exactly when both summands are, since its
-minimal polynomial is the product of theirs. This differs from the source in two ways. The
-source treats any finite number of summands with pairwise coprime minimal polynomials; this
-theorem has two. And the period here is that of pure periodicity, `0` when a summand is not purely
-periodic (for example when `X` divides its minimal polynomial), while over `𝔽_q` the source
-speaks of the least period of an ultimately periodic sequence; the two agree for purely periodic
-summands. -/
+minimal polynomial is the product of theirs. This theorem has two summands;
+`Cslib.LinearRecurringSeq.minimalPeriod_shift_sum_of_pairwise_isCoprime` has any finite number
+with pairwise coprime minimal polynomials, as in the source. The period here is that of pure
+periodicity, `0` when a summand is not purely periodic (for example when `X` divides its minimal
+polynomial), while over `𝔽_q` the source speaks of the least period of an ultimately periodic
+sequence; the two agree for purely periodic summands. -/
 theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}
     (h : IsCoprime (minpoly u) (minpoly v)) :
     Function.minimalPeriod shift (u + v) =
@@ -702,6 +705,29 @@ theorem minimalPeriod_shift_add_of_isCoprime {u v : ℕ → K}
     minpoly_add_of_isCoprime h]
   exact ⟨fun hd => ⟨(dvd_mul_right _ _).trans hd, (dvd_mul_left _ _).trans hd⟩,
     fun ⟨hu, hv⟩ => h.mul_dvd hu hv⟩
+
+/-- **The least period of a finite sum of sequences with pairwise coprime minimal polynomials is
+the least common multiple of their least periods**, after [Lidl and Niederreiter, Theorem 8.59,
+p. 428][LidlNiederreiter1997], with the period of pure periodicity as in
+`Cslib.LinearRecurringSeq.minimalPeriod_shift_add_of_isCoprime`. -/
+theorem minimalPeriod_shift_sum_of_pairwise_isCoprime {ι : Type*} (s : Finset ι)
+    (u : ι → ℕ → K)
+    (h : (s : Set ι).Pairwise fun i j => IsCoprime (minpoly (u i)) (minpoly (u j))) :
+    Function.minimalPeriod shift (∑ i ∈ s, u i) =
+      s.lcm fun i => Function.minimalPeriod shift (u i) := by
+  classical
+  induction s using Finset.induction_on with
+  | empty =>
+    rw [Finset.sum_empty, Finset.lcm_empty, Function.minimalPeriod_eq_one_iff_isFixedPt]
+    exact map_zero shift
+  | insert i s hi ih =>
+    have hc : IsCoprime (minpoly (u i)) (minpoly (∑ j ∈ s, u j)) := by
+      rw [minpoly_sum_of_pairwise_isCoprime s u (h.mono (by simp))]
+      exact IsCoprime.prod_right fun j hj =>
+        h (by simp) (by simp [hj]) fun hij => hi (hij ▸ hj)
+    rw [Finset.sum_insert hi, Finset.lcm_insert, minimalPeriod_shift_add_of_isCoprime hc,
+      ih (h.mono (by simp))]
+    rfl
 
 /-- **Periodic sequences**: on an `N`-periodic sequence, `aeval shift p u` is `N`-periodic, so it
 vanishes once its first `N` terms do. -/

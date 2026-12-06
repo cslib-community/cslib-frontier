@@ -41,14 +41,14 @@ The algorithm and the linear-complexity profile `n ↦ prefixLinearComplexity n 
 
 * `Cslib.LinearRecurringSeq.aeval_shift_eq_zero_of_generatesPrefix`: a generator of degree `d`
   of the first `linearComplexity u + d` terms annihilates the whole sequence `u`.
-* `Cslib.LinearRecurringSeq.prefixLinearComplexity_eq`: for `n ≥ 2 * linearComplexity u`, the
-  first `n` terms have the linear complexity of `u`.
+* `Cslib.LinearRecurringSeq.prefixLinearComplexity_eq`: for `2 * linearComplexity u ≤ n + 1`,
+  the first `n` terms have the linear complexity of `u`.
 * `Cslib.LinearRecurringSeq.GeneratesPrefix.eq_of_natDegree_eq`: when `n` is at least twice the
   linear complexity of the first `n` terms, the generator of least degree is unique.
 * `Cslib.LinearRecurringSeq.prefixLinearComplexity_eq_of_hankel`,
   `Cslib.LinearRecurringSeq.exists_hankel_of_prefixLinearComplexity`: a Hankel certificate for
-  the linear complexity of a prefix, and its completeness when `n` is at least twice the linear
-  complexity.
+  the linear complexity of a prefix, and its completeness when twice the linear complexity is at
+  most `n + 1`.
 
 ## References
 
@@ -150,12 +150,14 @@ theorem prefixLinearComplexity_congr {n : ℕ} {u v : ℕ → K} (huv : ∀ j < 
   · exact hpd ▸ prefixLinearComplexity_le (hp.congr huv)
 
 /-- **The linear complexity of a long enough prefix is that of the sequence**: for a sequence `u`
-with a nonzero minimal polynomial and `n ≥ 2 * linearComplexity u`, the first `n` terms have
+with a nonzero minimal polynomial and `2 * linearComplexity u ≤ n + 1`, the first `n` terms have
 linear complexity `linearComplexity u`. A generator of smaller degree would annihilate `u`. The
 bound is needed: over `𝔽₂` the first `n` terms of `0, …, 0, 1, 0, 0, …` (a `1` at index `n`) are
-zero, of linear complexity `0`, while the sequence has minimal polynomial `X ^ (n + 1)`. -/
+zero, of linear complexity `0`, while the sequence has minimal polynomial `X ^ (n + 1)`; and it
+is sharp: `1, 1, 0, 1, 1, 0, …` has linear complexity `2`, but its first two terms have linear
+complexity `1`. -/
 theorem prefixLinearComplexity_eq {u : ℕ → K} (hu : minpoly u ≠ 0) {n : ℕ}
-    (hn : 2 * linearComplexity u ≤ n) : prefixLinearComplexity n u = linearComplexity u := by
+    (hn : 2 * linearComplexity u ≤ n + 1) : prefixLinearComplexity n u = linearComplexity u := by
   refine le_antisymm (prefixLinearComplexity_le
     (generatesPrefix_of_aeval_shift (monic_minpoly hu) (aeval_minpoly u))) ?_
   obtain ⟨p, hp, hpd⟩ := exists_generatesPrefix n u
@@ -166,17 +168,17 @@ theorem prefixLinearComplexity_eq {u : ℕ → K} (hu : minpoly u ≠ 0) {n : �
     (by rw [linearComplexity] at hlt; omega)
 
 /-- The generator of least degree of the first `n` terms, extended to a whole sequence, has that
-generator as its minimal polynomial when `n` is at least twice its degree. -/
+generator as its minimal polynomial: the minimal polynomial of the extension divides it and
+generates the first `n` terms too, so it is not of lower degree. -/
 theorem GeneratesPrefix.exists_extension_minpoly {n : ℕ} {u : ℕ → K} {p : K[X]}
-    (hp : GeneratesPrefix n u p) (hpd : p.natDegree = prefixLinearComplexity n u)
-    (hn : 2 * p.natDegree ≤ n) : ∃ v : ℕ → K, minpoly v = p ∧ ∀ j < n, v j = u j := by
+    (hp : GeneratesPrefix n u p) (hpd : p.natDegree = prefixLinearComplexity n u) :
+    ∃ v : ℕ → K, minpoly v = p ∧ ∀ j < n, v j = u j := by
   obtain ⟨v, hv, hvu⟩ := hp.exists_extension
-  have hpv : minpoly v ∣ p := minpoly_dvd_iff.2 hv
   have hv0 : minpoly v ≠ 0 := minpoly_ne_zero hp.1.ne_zero hv
-  have hle : linearComplexity v ≤ p.natDegree := natDegree_le_of_dvd hpv hp.1.ne_zero
-  have heq : linearComplexity v = p.natDegree := by
-    rw [← prefixLinearComplexity_eq hv0 (n := n) (by omega), prefixLinearComplexity_congr hvu, hpd]
-  exact ⟨v, (eq_of_monic_of_dvd_of_natDegree_le (monic_minpoly hv0) hp.1 hpv heq.ge).symm, hvu⟩
+  have hle := prefixLinearComplexity_le
+    ((generatesPrefix_of_aeval_shift (n := n) (monic_minpoly hv0) (aeval_minpoly v)).congr hvu)
+  exact ⟨v, (eq_of_monic_of_dvd_of_natDegree_le (monic_minpoly hv0) hp.1 (minpoly_dvd_iff.2 hv)
+    (hpd.trans_le hle)).symm, hvu⟩
 
 /-- **Uniqueness of the generator of least degree**: when `n` is at least twice the linear
 complexity `L` of the first `n` terms, they have only one monic generator of degree `L`. Without
@@ -187,8 +189,8 @@ theorem GeneratesPrefix.eq_of_natDegree_eq {n : ℕ} {u : ℕ → K} {p q : K[X]
     (hpd : p.natDegree = prefixLinearComplexity n u)
     (hqd : q.natDegree = prefixLinearComplexity n u) (hn : 2 * prefixLinearComplexity n u ≤ n) :
     p = q := by
-  obtain ⟨v, rfl, hvu⟩ := hp.exists_extension_minpoly hpd (by omega)
-  obtain ⟨w, rfl, hwu⟩ := hq.exists_extension_minpoly hqd (by omega)
+  obtain ⟨v, rfl, hvu⟩ := hp.exists_extension_minpoly hpd
+  obtain ⟨w, rfl, hwu⟩ := hq.exists_extension_minpoly hqd
   have e : v = w := eq_of_forall_lt_linearComplexity_add hp.1.ne_zero hq.1.ne_zero fun j hj => by
     rw [linearComplexity, linearComplexity, hpd, hqd] at hj
     rw [hvu j (by omega), hwu j (by omega)]
@@ -219,15 +221,16 @@ theorem prefixLinearComplexity_eq_of_hankel {n : ℕ} {u : ℕ → K} {m : K[X]}
   rw [hmin] at this
   omega
 
-/-- **The prefix certificate is complete**: when `n` is at least twice the linear complexity `L`
-of the first `n` terms, there is a monic generator of degree `L` and a left inverse of the
-`L × L` Hankel matrix. -/
+/-- **The prefix certificate is complete**: when twice the linear complexity `L` of the first `n`
+terms is at most `n + 1`, there is a monic generator of degree `L` and a left inverse of the
+`L × L` Hankel matrix. This is the bound of the soundness theorem
+`Cslib.LinearRecurringSeq.prefixLinearComplexity_eq_of_hankel`. -/
 theorem exists_hankel_of_prefixLinearComplexity {n : ℕ} {u : ℕ → K}
-    (hn : 2 * prefixLinearComplexity n u ≤ n) :
+    (hn : 2 * prefixLinearComplexity n u ≤ n + 1) :
     ∃ m : K[X], GeneratesPrefix n u m ∧ m.natDegree = prefixLinearComplexity n u ∧
       ∃ G : Matrix (Fin m.natDegree) (Fin m.natDegree) K, G * hankel u m.natDegree = 1 := by
   obtain ⟨m, hm, hmd⟩ := exists_generatesPrefix n u
-  obtain ⟨v, hv, hvu⟩ := hm.exists_extension_minpoly hmd (by omega)
+  obtain ⟨v, hv, hvu⟩ := hm.exists_extension_minpoly hmd
   obtain ⟨-, G, hG⟩ := (minpoly_eq_iff_hankel hm.1).1 hv
   refine ⟨m, hm, hmd, G, ?_⟩
   rwa [hankel_congr (u := v) (v := u) fun j hj => hvu j (by omega)] at hG
