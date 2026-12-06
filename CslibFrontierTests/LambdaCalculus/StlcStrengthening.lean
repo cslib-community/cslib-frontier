@@ -8,11 +8,7 @@ module
 
 import CslibFrontier.Languages.LambdaCalculus.LocallyNameless.Stlc.Strengthening
 
-open Cslib LambdaCalculus.LocallyNameless Stlc Untyped Untyped.Term Context
-
-example {Base : Type} (Γ : Context Nat (Ty Base)) (x : Nat) (σ τ : Ty Base) (t : Term Nat)
-    (h : Typing (⟨x, σ⟩ :: Γ) t τ) (hx : x ∉ t.fv) : Typing Γ t τ :=
-  h.strengthen hx
+open Cslib LambdaCalculus.LocallyNameless Stlc Untyped Context
 
 -- Repeated declarations remain invalid even if the variable is unused by the term.
 example {Base : Type} (τ : Ty Base) (t : Term Nat) :
