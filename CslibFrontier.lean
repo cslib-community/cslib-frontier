@@ -4790,6 +4790,7 @@ public import CslibFrontier.Foundations.GroupTheory.SLTower.Layer
 public import CslibFrontier.Probability.PairwiseIndependentHash.Discrepancy
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeCore
 public import CslibFrontier.Algorithms.WordRAM.MinimumSpanningForest.Partition.Layout
+public import CslibFrontier.Computability.Communication.UniversalRelation
 public import CslibFrontier.Foundations.Relation.SubDiamond
 public import CslibFrontier.Crypto.Protocols.Cipher.LinearCryptanalysis
 public import CslibFrontier.Probability.HashFamily.UniformOffset
