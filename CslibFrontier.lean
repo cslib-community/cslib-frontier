@@ -2992,6 +2992,7 @@ public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelStep.Delete
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Subtract
 public import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
 public import CslibFrontier.Algorithms.WordRAM.AhoCorasick.BFSModel
+public import CslibFrontier.Computability.Circuit.Linear.Morgenstern
 public import CslibFrontier.Computability.Complexity.Reduction.Isomorphism.Conjecture
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Ports
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Problem
