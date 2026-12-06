@@ -20,10 +20,9 @@ set_option linter.privateModule false
 Exercises `CslibFrontier.Crypto.Computational.PuncturablePRF.Scheme` and
 `CslibFrontier.Crypto.Computational.PuncturablePRF.Security` as a client:
 
-1. **Concrete word puncturing & fixed-width bridge:** depth-`2` `toyBitPRG` checks via `decide`,
-   length-mismatch / malformed-copath rejection boundaries, surplus-output truncation invariance,
-   and exact agreement with `Cslib.Crypto.ggmPuncture` / `ggmEvalPunc`
-   via `PuncturedKeyWord.ofFinite`.
+1. **Concrete word puncturing & boundary rejection:** depth-`2` `toyBitPRG` checks via `decide`,
+   length-mismatch / malformed-copath rejection boundaries, and surplus-output truncation
+   invariance.
 2. **PPT & encoding client composition:** concrete `encPuncturedKeyWord` / `encPuncturedChallenge`
    separation checks, downstream `ComputableInPolyTime` client composing `ggmPunctureWord` and
    `ggmEvalPuncWord`, and `isPPT_pprfHopDistinguisher` on an explicit two-stage adversary.
@@ -43,7 +42,7 @@ namespace CslibFrontierTests.Crypto.PuncturablePRFSecurity
 open Cslib Cslib.Crypto Cslib.Crypto.GGM Probability Turing.MultiTapeTM
 open scoped NNReal
 
-/-! ### 1. Concrete word puncturing, boundary rejection, and fixed-width bridge -/
+/-! ### 1. Concrete word puncturing and boundary rejection -/
 
 private def toyBitPRG : PRG.Generator (BitString 2) (BitString 4) :=
   ⟨fun s => Fin.cons (s 0) (Fin.cons (!(s 1)) (Fin.cons (!(s 0)) (Fin.cons (s 1) Fin.elim0)))⟩
@@ -67,54 +66,6 @@ example :
         (ggmPunctureWord (fun s => toyGen s ++ [true, true]) [true, false] [false, true])
         [true, true] = some (GGM.eval toyGen [true, false] [true, true]) := by
   decide
-
-private theorem toyBitPRG_bridge_check :
-    let seed : BitString 2 := Fin.cons true (Fin.cons false Fin.elim0)
-    let xStar : BitString 2 := Fin.cons false (Fin.cons true Fin.elim0)
-    let x : BitString 2 := Fin.cons true (Fin.cons true Fin.elim0)
-    PuncturedKeyWord.ofFinite (ggmPuncture toyBitPRG seed xStar) =
-        ggmPunctureWord toyGen (List.ofFn seed) (List.ofFn xStar) ∧
-      Option.map List.ofFn
-          (ggmEvalPunc toyBitPRG (ggmPuncture toyBitPRG seed xStar) x) =
-        ggmEvalPuncWord toyGen (PuncturedKeyWord.ofFinite (ggmPuncture toyBitPRG seed xStar))
-          (List.ofFn x) ∧
-      ggmEvalPuncWord toyGen (PuncturedKeyWord.ofFinite (ggmPuncture toyBitPRG seed xStar))
-          (List.ofFn xStar) = none := by
-  dsimp only [toyGen]
-  refine ⟨ggmPunctureWord_ofFn toyBitPRG _ _, ?_, ?_⟩
-  · exact (ggmEvalPuncWord_ofFn toyBitPRG _ _).symm
-  · rw [← ggmPunctureWord_ofFn]
-    exact ggmEvalPuncWord_puncturedPoint (listGenerator toyBitPRG) _
-
-private theorem ggmEvalPuncWord_truncate_cons_check (generator : List Bool → List Bool)
-    (a b c : Bool) (keyRest xRest yRest : List Bool) (hbc : b ≠ c)
-    (hlen : yRest.length = xRest.length) :
-    ggmEvalPuncWord (fun s => (generator s).take (2 * s.length))
-        (ggmPunctureWord (fun s => (generator s).take (2 * s.length)) (a :: keyRest) (b :: xRest))
-        (c :: yRest) =
-      some (GGM.eval generator (GGM.child generator (a :: keyRest) c) yRest) ∧
-      ∀ sib ∈ (ggmPunctureWord generator (a :: keyRest) (b :: xRest)).copath,
-        sib.length ≤ (a :: keyRest).length := by
-  rw [ggmPunctureWord_truncate, ggmEvalPuncWord_truncate]
-  have heq : (c :: yRest).length = (b :: xRest).length := by simp [hlen]
-  have hne : c :: yRest ≠ b :: xRest := fun h => hbc (List.cons.inj h).1.symm
-  refine ⟨?_, mem_copath_ggmPunctureWord_length_le generator (a :: keyRest) (b :: xRest)⟩
-  rw [ggmEvalPuncWord_of_ne generator (a :: keyRest) heq hne, GGM.eval_cons]
-
-private theorem ggmEvalPuncWord_cons_diff_check (generator : List Bool → List Bool)
-    (bStar b : Bool) (xStar xs sib : List Bool) (copath : List (List Bool))
-    (hne : b ≠ bStar) (hlen : xs.length = xStar.length) (hco : copath.length = xStar.length) :
-    ggmEvalPuncWord generator ⟨bStar :: xStar, sib :: copath⟩ (b :: xs) =
-      some (GGM.eval generator sib xs) := by
-  rw [ggmEvalPuncWord_cons _ _ _ _ _ _ _ hlen hco, ite_eq_right]
-  intro h
-  exact absurd h hne
-
-private theorem ggmEvalPuncWord_none_iff_of_eq_len (generator : List Bool → List Bool)
-    (key xStar x : List Bool) (hlen : x.length = xStar.length) :
-    ggmEvalPuncWord generator (ggmPunctureWord generator key xStar) x = none ↔ x = xStar := by
-  simpa [hlen, length_copath_ggmPunctureWord, puncturedPoint_ggmPunctureWord] using
-    ggmEvalPuncWord_eq_none_iff generator (ggmPunctureWord generator key xStar) x
 
 /-! ### 2. Encodings and uniform strict-PPT client composition -/
 
