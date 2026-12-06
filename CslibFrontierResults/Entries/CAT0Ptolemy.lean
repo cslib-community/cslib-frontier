@@ -21,7 +21,8 @@ register_result "cat0-ptolemy-inequality" where
       locator := "arXiv:0705.1042, §§1–2" }
   ]
   theorems := [Cslib.CAT0.ptolemy]
-  review := .recorded
+  review := .externalAgentReviewed
+  reviewNote := "Outside-fleet source check by coordinator-codex-edemaine at     657a15288ff497c1353f91d0a039d271bf73777f against Foertsch–Lytchak–Schroeder     arXiv:0705.1042v1 (8 May 2007), §§1–2 (pp. 1–3) and §5.3 (p. 10):     https://github.com/cslib-community/cslib-frontier/pull/11431#pullrequestreview-6209412535"
   scope := "Proves the four-point Ptolemy inequality dist a c * dist b d ≤ \
     dist a b * dist c d + dist a d * dist b c for all a b c d : Y in every CompleteCAT0Space Y \
     (complete CAT(0) / Hadamard space defined via the CN inequality). Formalizes the forward \
