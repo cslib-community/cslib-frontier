@@ -2805,6 +2805,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Constructions.OTPSecureChannel.P
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sigma
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.DyadicExecution
 public import CslibFrontier.DataStructure.ApproximateMembership.WordRAM.QuotientFilter.Cluster
+public import CslibFrontier.Computability.QueryComplexity.Quantum.CollisionLowerBound
 public import CslibFrontier.Computability.Complexity.FineGrained.Assignment
 public import CslibFrontier.Computability.Circuit.Boolean.Braverman.Fooling
 public import CslibFrontier.MachineLearning.PACLearning.HausslerPacking
