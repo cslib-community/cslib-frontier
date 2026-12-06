@@ -7504,6 +7504,7 @@ public import CslibFrontier.Computability.Complexity.Classes.ArthurMerlin
 public import CslibFrontier.Foundations.Data.List.TwoBitTable
 public import CslibFrontier.Crypto.Computational.GUOAccumulator.Security
 public import CslibFrontier.Algorithms.Lean.Karger.Memory.Layout
+public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Space
 public import CslibFrontier.GameTheory.Mechanism.SmoothAuction
 public import CslibFrontier.Probability.UniformOrder
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product.Reconstruct
