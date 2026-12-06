@@ -22,7 +22,9 @@ proof conjugates Stoll's identity `WeierstrassCurve.Affine.Point.sym2x_add_sub_e
 on `W` by `Λ = diag(1, D, D²)`, which turns it into the add-sub map of `E` applied to primitive
 triples over `k[T]` (the add-sub map only involves the `b`-invariants), and then compares heights.
 If `d Q = 1`, the law forces `d (P - n • Q) = n² + S n + d P` with `S = d (P - Q) - d P - 1`, and
-since heights are nonnegative, `S² ≤ 4 d P` unless `S² = 4 d P + 1`.
+evaluating at the integers nearest the vertex gives `S² ≤ 4 d P`. If the two nearest
+integers are equally close, their corresponding points differ by `Q` and cannot both have
+height zero by the parallelogram law.
 
 Over a finite field `F` with `q` elements, the height of `P - Q` for a Frobenius point `P` is the
 height of a fraction `N / (T^q - T)²`, which `WeierstrassCurve.Manin.d_some_eq_sum_add_one` reads
@@ -45,8 +47,7 @@ identifies it with `D Y² = g(X)`, which contains the generic point `P₀ = (D T
 
 * `WeierstrassCurve.Manin.parallelogram`: `d (P + Q) + d (P - Q) = 2 d P + 2 d Q`.
 * `WeierstrassCurve.Manin.d_sub_zsmul`: if `d Q = 1`, then `d (P - n • Q) = n² + S n + d P`.
-* `WeierstrassCurve.Manin.sq_le_of_d_eq_one`: if `d Q = 1` and `S² ≠ 4 d P + 1`, then
-  `S² ≤ 4 d P`.
+* `WeierstrassCurve.Manin.sq_le_of_d_eq_one`: if `d Q = 1`, then `S² ≤ 4 d P`.
 * `WeierstrassCurve.Manin.d_some_eq_sum_add_one`: the height of a point with
   `x / D = N / (T^q - T)²`.
 * `WeierstrassCurve.Manin.isTwist_twist`, `WeierstrassCurve.Manin.d_P₀`: the quadratic twist of
@@ -265,25 +266,38 @@ theorem d_sub_zsmul (hW : IsTwist W E D) (hΔ : E.Δ ≠ 0) {P Q : W.toAffine.Po
   rw [hQ, e1, e2] at h
   omega
 
-/-- An integer quadratic `n² + S n + q` that is nonnegative on `ℤ` has `S² ≤ 4 q` unless
-`S² = 4 q + 1`. For `S = 2 k` evaluate at `-k`; for `S = 2 k + 1` evaluate at `-(k + 1)`, which
-gives `k (k + 1) ≤ q`, with equality exactly when `S² = 4 q + 1`. -/
-private lemma sq_le_of_forall_nonneg {q S : ℤ} (hS : S ^ 2 ≠ 4 * q + 1)
-    (h : ∀ n : ℤ, 0 ≤ n ^ 2 + S * n + q) : S ^ 2 ≤ 4 * q := by
-  obtain ⟨k, rfl | rfl⟩ := Int.even_or_odd' S
-  · nlinarith [h (-k)]
-  · have hlt : k * (k + 1) < q := lt_of_le_of_ne (by nlinarith [h (-(k + 1))]) fun he ↦
-      hS (by rw [← he]; ring)
-    nlinarith
-
 open scoped Classical in
 /-- **Manin's discriminant bound.** If `d Q = 1`, then `S = d (P - Q) - d P - 1` satisfies
-`S² ≤ 4 d P` unless `S² = 4 d P + 1`, since the quadratic `n² + S n + d P` of `d_sub_zsmul`
-takes only nonnegative values on `ℤ`. -/
+`S² ≤ 4 d P`. For odd `S`, the two minimizing integers correspond to points differing by `Q`.
+The parallelogram law and `d Q = 1` prevent both heights from vanishing. -/
 theorem sq_le_of_d_eq_one (hW : IsTwist W E D) (hΔ : E.Δ ≠ 0) {P Q : W.toAffine.Point}
-    (hQ : d D Q = 1) (hS : ((d D (P - Q) : ℤ) - d D P - 1) ^ 2 ≠ 4 * d D P + 1) :
-    ((d D (P - Q) : ℤ) - d D P - 1) ^ 2 ≤ 4 * d D P :=
-  sq_le_of_forall_nonneg hS fun n ↦ d_sub_zsmul hW hΔ hQ n ▸ Nat.cast_nonneg _
+    (hQ : d D Q = 1) :
+    ((d D (P - Q) : ℤ) - d D P - 1) ^ 2 ≤ 4 * d D P := by
+  set S : ℤ := (d D (P - Q) : ℤ) - d D P - 1
+  have height (n : ℤ) : (d D (P - n • Q) : ℤ) = n ^ 2 + S * n + d D P :=
+    d_sub_zsmul hW hΔ hQ n
+  obtain ⟨k, hk | hk⟩ := Int.even_or_odd' S
+  · have h := height (-k)
+    rw [hk] at h ⊢
+    nlinarith only [h, Nat.cast_nonneg (α := ℤ) (d D (P - (-k) • Q))]
+  · let U := P - (-(k + 1)) • Q
+    let V := P - (-k) • Q
+    have hU := height (-(k + 1))
+    have hV := height (-k)
+    rw [hk] at hU hV ⊢
+    change (d D U : ℤ) = _ at hU
+    change (d D V : ℤ) = _ at hV
+    have hdiff : U - V = Q := by
+      dsimp only [U, V]
+      rw [neg_zsmul, neg_zsmul, sub_neg_eq_add, sub_neg_eq_add, add_zsmul, one_zsmul]
+      abel
+    have h := parallelogram hW hΔ U V
+    rw [hdiff, hQ] at h
+    have hpos : 0 < (d D U : ℤ) + d D V := by
+      exact_mod_cast (show 0 < d D U + d D V by lia)
+    have hq : k * (k + 1) < (d D P : ℤ) := by
+      nlinarith only [hU, hV, hpos]
+    nlinarith only [hq]
 
 /-! ### Heights of fractions with denominator `(T^q - T)²` -/
 

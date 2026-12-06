@@ -23,8 +23,7 @@ Let `F` have odd characteristic, let `g = X³ + α X² + β X + γ` over `F` wit
 `S = ∑ₓ χ(g(x))` (`WeierstrassCurve.cubicCharSum`). On the twist of `Y² = g(X)` over `F(T)`
 (`WeierstrassCurve.Manin.twist`), the Frobenius point `P₁ = (D T^q, D^((q+3)/2))` has height `q`
 and `P₁ - P₀` has height `q + 1 + S`, where `D = g(T)`. Since `d P₀ = 1`, Manin's discriminant
-bound `WeierstrassCurve.Manin.sq_le_of_d_eq_one` gives `S² ≤ 4 q`: the exceptional case
-`S² = 4 q + 1` would make `q = k (k + 1)` even. Together with the point count
+bound `WeierstrassCurve.Manin.sq_le_of_d_eq_one` gives `S² ≤ 4 q`. Together with the point count
 `#E(F) = q + 1 + S` (`WeierstrassCurve.natCard_point_eq`) this is Hasse's bound. The argument is
 Manin's elementary proof [Manin1956]; the implementation notes of `ManinHeight` map its steps to
 this development.
@@ -325,17 +324,7 @@ theorem cubicCharSum_sq_le {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     (Manin.d_P₀ hΔ)
   rw [Manin.d_P₁_sub_P₀ hF hΔ, Manin.d_P₁ hF hΔ, show (Fintype.card F + 1 + cubicCharSum α β γ -
     Fintype.card F - 1 : ℤ) = cubicCharSum α β γ by ring] at h
-  refine h fun hS ↦ ?_
-  -- `S² = 4 q + 1` would make `S` odd and `q = k (k + 1)` even
-  have hodd : Odd (Fintype.card F : ℤ) :=
-    mod_cast Nat.odd_iff.2 (FiniteField.odd_card_of_char_ne_two hF)
-  generalize cubicCharSum α β γ = S at hS
-  obtain ⟨k, rfl | rfl⟩ := Int.even_or_odd' S
-  · have h4 : 4 * k ^ 2 = 4 * (Fintype.card F : ℤ) + 1 := by linear_combination hS
-    omega
-  · have h4 : 4 * (Fintype.card F : ℤ) = 4 * (k * (k + 1)) := by linear_combination -hS
-    have hq : (Fintype.card F : ℤ) = k * (k + 1) := by omega
-    exact Int.not_even_iff_odd.2 hodd (hq ▸ Int.even_mul_succ_self k)
+  exact h
 
 /-- **Hasse's bound**: an elliptic curve `E` over a finite field `F` with `q` elements has
 `(#E(F) - (q + 1))² ≤ 4 q`. -/

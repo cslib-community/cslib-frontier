@@ -22,8 +22,7 @@ Manin's height is read on `x` itself. The Frobenius point is `P₀ = (T^q, h)` w
 `1`. The group law gives `x(P₀ - Q) = N / (T^q - T)²`, and `T - x` divides the reduced
 denominator, with exponent `2`, exactly when `tr(f(x) / a²) = 0`, which is when `Y² + a Y = f(x)`
 has two solutions (Artin–Schreier). So `d (P₀ - Q) = 2 m + 1` and `#E(F) = 1 + 2 m` for the
-number `m` of such `x`, and Manin's discriminant bound gives Hasse's bound; here
-`S = 2 m - q` is even, so the exceptional case `S² = 4 q + 1` does not occur.
+number `m` of such `x`. Manin's discriminant bound then applies to `S = 2 m - q`.
 
 ## Main definitions
 
@@ -432,10 +431,12 @@ private lemma eval_numer (b c x : F) :
 
 variable [DecidableEq F]
 
-/-- The trace value `tr(f(x) / a²) ∈ {0, 1}` at `x ∈ F`. -/
+/-- The `n`-term Frobenius sum of `f(x) / a²`. It lies in `{0, 1}` when `F` has `2 ^ n`
+elements. -/
 private def trAt (n : ℕ) (a b c x : F) : F := trace n (a⁻¹ ^ 2 * (cubic b c).eval x)
 
-/-- The exponent `2` or `0` of `T - x` in the reduced denominator of `N / (T^q - T)²`. -/
+/-- The value `2` or `0` according to `trAt`. When `F` has `q = 2 ^ n` elements and `a ≠ 0`,
+this is the exponent of `T - x` in the reduced denominator of `N / (T^q - T)²`. -/
 private def expo (n : ℕ) (a b c x : F) : ℕ := if trAt n a b c x = 0 then 2 else 0
 
 omit [Fintype F] [CharP F 2] in
@@ -534,9 +535,8 @@ end Count
 
 variable {F : Type*} [Field F] [Fintype F] [CharP F 2] {a : F}
 
-/-- Hasse's bound for `Y² + a Y = X³ + b X + c`. With `d P₀ = q`, `d Q = 1` and
-`d (P₀ - Q) = 2 m + 1`, Manin's discriminant bound applies to `S = 2 m - q`, which is even, so
-`S² ≠ 4 q + 1`; and the curve has `1 + 2 m` points. -/
+/-- Hasse's bound for `Y² + a Y = X³ + b X + c`, obtained by identifying the height
+`d (P₀ - Q)` with the point count and applying Manin's discriminant bound. -/
 private lemma hasse_bound_curve (ha : a ≠ 0) (b c : F) :
     ((Nat.card (curve a b c).toAffine.Point : ℤ) - (Fintype.card F + 1)) ^ 2 ≤
       4 * Fintype.card F := by
@@ -544,21 +544,9 @@ private lemma hasse_bound_curve (ha : a ≠ 0) (b c : F) :
   obtain ⟨n, -, hq⟩ := FiniteField.card F 2
   have hΔ : (curve a b 0).Δ ≠ 0 := by rw [curve_Δ]; exact pow_ne_zero _ ha
   have h := sq_le_of_d_eq_one (isTwist_twist a b) hΔ (P := P₀ b c ha hq) (d_Q ha b)
-  rw [d_P₀_sub_Q b c ha hq, d_P₀ b c ha hq] at h
-  rw [natCard_point_curve ha hq b c]
-  generalize Nat.card {x : F // trace (n : ℕ) (a⁻¹ ^ 2 * (cubic b c).eval x) = 0} = N at h ⊢
-  have hq' : (Fintype.card F : ℤ) = 2 * 2 ^ ((n : ℕ) - 1) := by
-    rw [hq]; push_cast; rw [← pow_succ']; congr 1; have := n.pos; omega
-  have e : ((2 * N + 1 : ℕ) - Fintype.card F - 1 : ℤ) =
-      ((1 + 2 * N : ℕ) : ℤ) - (Fintype.card F + 1) := by
-    push_cast; ring
-  rw [e] at h
-  refine h fun h2 ↦ ?_
-  -- `S = 2 (N - q / 2)` is even
-  have h3 : 4 * ((N : ℤ) - 2 ^ ((n : ℕ) - 1)) ^ 2 = 4 * Fintype.card F + 1 := by
-    rw [← h2]; push_cast; rw [hq']; ring
-  generalize ((N : ℤ) - 2 ^ ((n : ℕ) - 1)) ^ 2 = A at h3
-  omega
+  rw [d_P₀_sub_Q b c ha hq, d_P₀ b c ha hq, Nat.add_comm _ 1,
+    ← natCard_point_curve ha hq b c, sub_sub] at h
+  exact h
 
 end Supersingular
 

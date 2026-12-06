@@ -24,9 +24,7 @@ The Frobenius point is `P₀ = (T^(q+2), T³ h)` with `h² + T^q h = f(T^q) + T^
 `x(P₀ - Q) / T² = T (T^(2q) + T^(q+1) + T^q + h) / (T^q - T)²`. In the reduced denominator `T`
 occurs once, and `T - c` for `c ≠ 0` occurs squared exactly when `tr(f(c) / c²) = 0`, which is
 when `Y² + c Y = f(c)` has two solutions; over `x = 0` the curve has one point. So
-`d (P₀ - Q) = #E(F)`, and Manin's discriminant bound applies to `S = #E(F) - (q + 1)`. Here `S`
-is odd and `|S| ≤ q - 1`, which excludes `S² = 4 q + 1`: that would make `q = k (k + 1)` a power
-of two, so `q = 2` and `|S| = 3`.
+`d (P₀ - Q) = #E(F)`, and Manin's discriminant bound applies to `S = #E(F) - (q + 1)`.
 
 ## Main definitions
 
@@ -357,25 +355,19 @@ private lemma eval_hSeq_card (a e : F) (hq : Fintype.card F = 2 ^ n) {c : F} (hc
 
 variable [DecidableEq F]
 
-/-- The trace value `tr(f(c) / c²) ∈ {0, 1}`. -/
+/-- The `n`-term Frobenius sum of `f(c) / c²`. It lies in `{0, 1}` when `F` has `2 ^ n`
+elements. -/
 @[expose] def traceAt (n : ℕ) (a e c : F) : F := trace n (c⁻¹ ^ 2 * (cubic e a).eval c)
 
-/-- `1` at `c = 0`, and `2` or `0` elsewhere according to `tr(f(c)/c²)`: the number of points of
-the curve over `c`, and the exponent of `T - c` in the reduced denominator of `x(P₀ - Q) / T²`. -/
+/-- `1` at `c = 0`, and `2` or `0` elsewhere according to `traceAt`. When `F` has `2 ^ n`
+elements and `e ≠ 0`, this counts the points over `c` and gives the exponent of `T - c` in
+the reduced denominator of `x(P₀ - Q) / T²`. -/
 @[expose] def expo (n : ℕ) (a e c : F) : ℕ :=
   (if c = 0 then 1 else 0) + (if c ≠ 0 ∧ traceAt n a e c = 0 then 2 else 0)
 
 omit [Fintype F] [CharP F 2] in
 private lemma expo_le_two (a e c : F) : expo n a e c ≤ 2 := by
   unfold expo; split_ifs <;> simp_all
-
-omit [CharP F 2] in
-/-- `∑_c expo(c) = 1 + 2 m`, where `m` counts the `c ≠ 0` with `tr(f(c)/c²) = 0`. -/
-private lemma sum_expo (a e : F) :
-    ∑ c, expo n a e c = 1 + 2 * Nat.card {c : F // c ≠ 0 ∧ traceAt n a e c = 0} := by
-  simp only [expo, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
-    Nat.card_eq_fintype_card, Fintype.card_subtype, mul_comm]
 
 /-- `(T - c)^(2 - expo c)` divides `numer`: `T` divides it, and `(T - c)²` does where `tr = 1`. -/
 private lemma pow_dvd_numer (a e : F) (hq : Fintype.card F = 2 ^ n) (c : F) :
@@ -520,36 +512,9 @@ theorem natCard_point_curve (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n)
 
 /-! ### Hasse's bound for `Y² + X Y = X³ + a X² + e` -/
 
-/-- An odd divisor of a power of two is `± 1`. -/
-private lemma eq_one_or_neg_one_of_odd_dvd {o : ℤ} {m : ℕ} (ho : Odd o) (hd : o ∣ 2 ^ m) :
-    o = 1 ∨ o = -1 := by
-  have h1 : o.natAbs ∣ 2 ^ m := by
-    have := Int.natAbs_dvd_natAbs.2 hd
-    simpa [Int.natAbs_pow] using this
-  have h2 : Nat.Coprime o.natAbs (2 ^ m) :=
-    Nat.Coprime.pow_right _ (Nat.coprime_two_right.2 (Int.natAbs_odd.2 ho))
-  have := Nat.Coprime.eq_one_of_dvd h2 h1
-  omega
-
-/-- `k (k + 1) = 2 ^ m` forces `2 ^ m ≤ 2`. -/
-private lemma two_pow_le_two_of_eq {k : ℤ} {m : ℕ} (h : k * (k + 1) = 2 ^ m) :
-    (2 : ℤ) ^ m ≤ 2 := by
-  rcases Int.even_or_odd k with hk | hk
-  · have hd : k + 1 ∣ 2 ^ m := ⟨k, by rw [← h]; ring⟩
-    rcases eq_one_or_neg_one_of_odd_dvd hk.add_one hd with h1 | h1
-    · have : k = 0 := by omega
-      subst this; rw [← h]; norm_num
-    · have : k = -2 := by omega
-      subst this; rw [← h]; norm_num
-  · have hd : k ∣ 2 ^ m := ⟨k + 1, h.symm⟩
-    rcases eq_one_or_neg_one_of_odd_dvd hk hd with h1 | h1
-    · subst h1; rw [← h]; norm_num
-    · subst h1; rw [← h]; norm_num
-
 omit [DecidableEq F] in
-/-- Hasse's bound for `Y² + X Y = X³ + a X² + e`. With `d P₀ = q`, `d Q = 1` and
-`d (P₀ - Q) = 1 + ∑_c expo(c) = #E(F)`, Manin's discriminant bound applies to
-`S = #E(F) - (q + 1) = 2 m + 1 - q`, which is odd with `|S| ≤ q - 1`. -/
+/-- Hasse's bound for `Y² + X Y = X³ + a X² + e`, obtained by identifying the height
+`d (P₀ - Q)` with the point count and applying Manin's discriminant bound. -/
 private lemma hasse_bound_curve (a : F) (he : e ≠ 0) :
     ((Nat.card (curve a e).toAffine.Point : ℤ) - (Fintype.card F + 1)) ^ 2 ≤
       4 * Fintype.card F := by
@@ -557,39 +522,9 @@ private lemma hasse_bound_curve (a : F) (he : e ≠ 0) :
   obtain ⟨n, -, hq⟩ := FiniteField.card F 2
   have hΔ : (curve 0 e).Δ ≠ 0 := by rw [curve_Δ]; exact he
   have h := sq_le_of_d_eq_one (isTwist_twist e) hΔ (P := P₀ a he hq) (d_Q he)
-  rw [d_P₀_sub_Q a he hq, d_P₀ a he hq] at h
-  rw [natCard_point_curve a he hq]
-  have hsum := sum_expo (n := n) a e
-  -- `m < q`: the count excludes `c = 0`
-  have hm : Nat.card {c : F // c ≠ 0 ∧ traceAt n a e c = 0} < Fintype.card F := by
-    rw [Nat.card_eq_fintype_card]
-    exact Fintype.card_subtype_lt (x := 0) (by simp)
-  generalize Nat.card {c : F // c ≠ 0 ∧ traceAt n a e c = 0} = N at hsum hm
-  rw [hsum] at h ⊢
-  have e1 : ((1 + 2 * N + 1 : ℕ) - Fintype.card F - 1 : ℤ) =
-      ((1 + (1 + 2 * N) : ℕ) : ℤ) - (Fintype.card F + 1) := by
-    push_cast; ring
-  rw [e1] at h
-  refine h fun h2 ↦ ?_
-  -- `S = 2 k + 1` with `k = N - q / 2`; `S² = 4 q + 1` would give `k (k + 1) = q`
-  have hq2 : 2 ≤ Fintype.card F := Fintype.one_lt_card
-  have hqz : (Fintype.card F : ℤ) = 2 ^ (n : ℕ) := by rw [hq]; push_cast; rfl
-  have hq' : (Fintype.card F : ℤ) = 2 * 2 ^ ((n : ℕ) - 1) := by
-    rw [hqz, ← pow_succ']; congr 1; have := n.pos; omega
-  set k : ℤ := N - 2 ^ ((n : ℕ) - 1) with hk
-  have hS : ((1 + (1 + 2 * N) : ℕ) : ℤ) - (Fintype.card F + 1) = 2 * k + 1 := by
-    push_cast; rw [hq', hk]; ring
-  rw [hS] at h2
-  have h4 : 4 * (k * (k + 1)) = 4 * (Fintype.card F : ℤ) := by linear_combination h2
-  have hkk : k * (k + 1) = 2 ^ (n : ℕ) := by
-    rw [← hqz]; exact mul_left_cancel₀ (by norm_num) h4
-  have hqle : (Fintype.card F : ℤ) ≤ 2 := hqz ▸ two_pow_le_two_of_eq hkk
-  have hNq : (N : ℤ) < Fintype.card F := by exact_mod_cast hm
-  -- so `q = 2`, `S = 2 N - 1 = ± 1`, and `S² = 1 ≠ 4 q + 1`
-  have hk' : k = -1 ∨ k = 0 := by
-    have hS' : 2 * k + 1 = 2 * (N : ℤ) + 1 - Fintype.card F := by rw [hq', hk]; ring
-    omega
-  rcases hk' with hk1 | hk1 <;> rw [hk1] at h2 <;> norm_num at h2
+  rw [d_P₀_sub_Q a he hq, d_P₀ a he hq, Nat.add_comm _ 1,
+    ← natCard_point_curve a he hq, sub_sub] at h
+  exact h
 
 end Frobenius
 

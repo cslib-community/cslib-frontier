@@ -1691,30 +1691,20 @@ affine solutions of the Weierstrass equation. The number of points is
 says that the discriminant `W.Δ` is a unit. For a concrete curve over `ZMod p`, prove `W.Δ ≠ 0`
 by `decide` and build the instance as `⟨isUnit_iff_ne_zero.2 h⟩`.
 
-- **Hasse's bound.** For every finite field `F` with `q = Fintype.card F` elements and every
-  elliptic curve `W` over `F`, `WeierstrassCurve.hasse_bound` gives `(#E(F) - (q + 1))² ≤ 4 q` in
-  `ℤ`, and `WeierstrassCurve.abs_natCard_point_sub_le` gives the real form
-  `|#E(F) - (q + 1)| ≤ 2 √q`. `WeierstrassCurve.hasse_bound_zmod` states
-  `p + 1 - 2 √p ≤ #E ≤ p + 1 + 2 √p` for every prime `p`, including `p = 2` (Theorem 9.72 of
-  [katzlindell20][katzlindell20]).
-- **Odd characteristic.** When `ringChar F ≠ 2`, `WeierstrassCurve.natCard_point_eq` gives
-  `#E(F) = q + 1 + S`, where `S` is the character sum `WeierstrassCurve.cubicCharSum` of the cubic
-  obtained by completing the square, and `WeierstrassCurve.cubicCharSum_sq_le` bounds `S² ≤ 4 q`.
-  The proof adapts Manin's elementary argument [manin56][manin56]; the implementation notes of
+- **Odd characteristic.** For a finite field `F` with `ringChar F ≠ 2` and `q = Fintype.card F`,
+  `WeierstrassCurve.natCard_point_eq` gives `#E(F) = q + 1 + S`, where `S` is the character sum
+  `WeierstrassCurve.cubicCharSum` of the cubic obtained by completing the square.
+  `WeierstrassCurve.hasse_bound` gives `(#E(F) - (q + 1))² ≤ 4 q` in `ℤ`, and
+  `WeierstrassCurve.abs_natCard_point_sub_le` gives the real form `|#E(F) - (q + 1)| ≤ 2 √q`. The
+  proof adapts Manin's elementary argument [manin56][manin56]; the implementation notes of
   [`ManinHeight.lean`](../../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/ManinHeight.lean)
   say how the Lean steps correspond to his paper.
-- **Characteristic two.** Completing the square needs `2 ≠ 0`, so this case starts from Mathlib's
-  normal forms (`WeierstrassCurve.exists_variableChange_isCharTwoNF`), and a change of variables
-  keeps the number of points. `WeierstrassCurve.hasse_bound_of_isCharTwoJEqZeroNF` in
-  [`HasseCharTwoSupersingular.lean`](../../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoSupersingular.lean)
-  (`j = 0`) and `WeierstrassCurve.hasse_bound_of_isCharTwoJNeZeroNF` in
-  [`HasseCharTwoOrdinary.lean`](../../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoOrdinary.lean)
-  (`j ≠ 0`) run Manin's argument on Artin–Schreier twists
-  ([chahalsoomrotop14][chahalsoomrotop14] extends Manin's proof to characteristic two). The
-  parallelogram law and the resulting discriminant bound
-  are stated once, in
-  [`ManinTwist.lean`](../../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/ManinTwist.lean),
-  for every twist of the shape `WeierstrassCurve.Manin.IsTwist`, and serve both characteristics.
+- **Prime fields `ZMod p`, including `p = 2`.** Completing the square needs `2 ≠ 0`, so the
+  general theorem excludes characteristic two. `WeierstrassCurve.hasse_bound_zmod` states
+  `p + 1 - 2 √p ≤ #E ≤ p + 1 + 2 √p` for every prime `p` (Theorem 9.72 of
+  [katzlindell20][katzlindell20]); for `p = 2` it uses the direct count
+  `WeierstrassCurve.natCard_point_zmod_two` (`1 ≤ #E ≤ 5`). Other fields of characteristic two are
+  not covered.
 - **Quadratic twist.** Import [`EllipticCurve/QuadraticTwist.lean`](../../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/QuadraticTwist.lean)
   (`CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.QuadraticTwist`). Over a commutative
   ring `R`, for a curve `W` in `WeierstrassCurve.IsCharNeTwoNF` form `Y² = X³ + a₂ X² + a₄ X + a₆`
@@ -1754,9 +1744,9 @@ by `decide` and build the instance as `⟨isUnit_iff_ne_zero.2 h⟩`.
 The [checked client](../../CslibFrontierTests/Foundations/AlgebraicGeometry/EllipticCurveHasse.lean)
 (using [`EllipticCurve/Decidable.lean`](../../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/Decidable.lean)
 for decidable `Equation` and `Nonsingular` checks) counts the points of `y² = x³ + 3x + 3` over
-`ZMod 7` (Example 9.69 of [katzlindell20][katzlindell20]), of two curves over `ZMod 5` and two
-over `ZMod 2` that attain both ends of the bound, and of `y² + y = x³` over `ZMod 2`, and applies
-each form of the theorem to them. It also counts the 12-point curve `y² = x³ + 1` over `ZMod 11` ([bs23][bs23], §15.2,
+`ZMod 7` (Example 9.69 of [katzlindell20][katzlindell20]), of `y² + y = x³` over `ZMod 2` and of
+two curves over `ZMod 5` that attain both ends of the bound, and applies each form of the theorem
+to them. It also counts the 12-point curve `y² = x³ + 1` over `ZMod 11` ([bs23][bs23], §15.2,
 Equation (15.4), p. 618), and checks quadratic twists over `ZMod 11`, `ZMod 7`, `ZMod 5` and
 `ZMod 3` together with counterexamples when `¬ IsSquare c`, `c ≠ 0`, `IsElliptic` or
 `IsCharNeTwoNF` is dropped (and why no `IsCharNeTwoNF` curve over `ZMod 2` is elliptic via
@@ -3677,7 +3667,6 @@ The finite query-only PRG/cipher results, semantic commitment interfaces and uni
 [bhr12]: ../sources.md#bhr12
 [bhr12b]: ../sources.md#bhr12b
 [bs23]: ../sources.md#bs23
-[chahalsoomrotop14]: ../sources.md#chahalsoomrotop14
 [complexitylib]: ../sources.md#complexitylib
 [cs03]: ../sources.md#cs03
 [cslib]: ../sources.md#cslib
