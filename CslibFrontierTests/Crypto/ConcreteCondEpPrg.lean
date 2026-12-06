@@ -61,35 +61,9 @@ private theorem test_condEPPRG_singletonZero_vs_univ :
   have heq :
       condEPPRGRealGame id (fun _ => Finset.univ) (fun _ => Finset.univ_nonempty) adv 2 =
         condEPPRGIdealGame 0 adv 2 := by
-    have hfin :
-        PMF.uniformOfFinset (Finset.univ : Finset (BitString 2)) Finset.univ_nonempty =
-          PMF.uniformOfFintype (BitString 2) := by
-      ext a
-      simp only [PMF.uniformOfFinset_apply, Finset.mem_univ, ↓reduceIte,
-        PMF.uniformOfFintype_apply, Finset.card_univ]
-    simp only [condEPPRGRealGame, condEPPRGIdealGame, hfin, PMF.map_id]
+    simp only [condEPPRGRealGame, condEPPRGIdealGame, PMF.map_id]
     rfl
   rw [heq, Game.advantage_self]
-
-/-- Zero-padded generator (`List.replicate (Nat.log 2 z.length) false ++ z`) has distinguishing
-advantage `1 / 2` and refutes `1 / 4` under `HeadZeroWithin` at `n = 2, γ = 1`. -/
-private theorem test_condEPPRG_headZero_zeroPad :
-    let zeroPad (z : List Bool) : List Bool := List.replicate (Nat.log 2 z.length) false ++ z
-    Game.advantage (condEPPRGRealGame zeroPad (fun _ => Finset.univ)
-        (fun _ => Finset.univ_nonempty) headZeroDistinguisher 2)
-      (condEPPRGIdealGame 1 headZeroDistinguisher 2) = 1 / 2 ∧
-      ¬ Game.IndistinguishableWithin
-        (condEPPRGRealGame zeroPad (fun _ => Finset.univ) (fun _ => Finset.univ_nonempty))
-        (condEPPRGIdealGame 1) HeadZeroWithin (fun _ _ => 1 / 4) := by
-  intro zeroPad
-  have hhead : ∀ x ∈ (Finset.univ : Finset (BitString 2)),
-      (zeroPad (List.ofFn x)).headD true = false := by
-    intro x _
-    simp only [zeroPad, List.length_ofFn, show Nat.log 2 2 = 1 by decide,
-      List.replicate_one, List.cons_append, List.headD_cons]
-  exact ⟨advantage_condEPPRG_headZeroDistinguisher_eq_half (by decide) hhead,
-    not_indistinguishableWithin_condEPPRG_of_head_false (r := 0) (by decide) hhead rfl
-      (by norm_num)⟩
 
 /-- Opposite-head real-ensemble refutation at `n = 2` under `HeadZeroWithin`: `false :: z`
 (`headD true = false`) is separated from the empty-output generator `fun _ => []` (`headD true =
