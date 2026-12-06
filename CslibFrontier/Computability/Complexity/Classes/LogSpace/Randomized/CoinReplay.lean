@@ -45,8 +45,11 @@ predicate is in the context form of `Turing.MultiTapeTM.ComputableInSpace.countW
 deterministic simulation of randomized logarithmic space in space `O(log² n)` [Nisan1992]. It
 makes no claim about which coins are replayed and does not derandomize anything by itself.
 
-## Main results
+## Main definitions and results
 
+* `Turing.MultiTapePTM.ConfigurationGraph.coinSuccID`: the compact configuration ID reached from
+  a given ID under one coin outcome, together with `coinSuccID_lt`, `coinSuccID_vertexID` and
+  `coinSuccID_budget`.
 * `Turing.MultiTapePTM.replayCoins_inSpace`: replaying a logspace fair-coin machine on computed
   coins, within the space of the coins plus `O(log n)`.
 * `Turing.MultiTapePTM.replayCoins_inSpace_context`: the same with a stored first component of
@@ -70,16 +73,25 @@ variable {k : ℕ} {State : Type} [Fintype State]
 the compact graph of the machine with its coin fixed to `bit` joins to `u`, on input length `n` and
 supplied input symbol `symbol`; `0` when there is none. On the ID of a view whose coin successor
 fits the radix, it is the ID of that successor (`coinSuccID_vertexID`). -/
-private noncomputable def coinSuccID (machine : MultiTapePTM k Bool State) (B n u : ℕ)
+noncomputable def coinSuccID (machine : MultiTapePTM k Bool State) (B n u : ℕ)
     (symbol : Option Bool) (bit : Bool) : ℕ :=
   (Cslib.findCode
     (fun v => edgeWithSymbol (machine.withCoin bit).toTM.toMultiTapeNTM B n u v symbol)
     0 (vertexBound (k := k) B)).getD 0
 
+/-- Every coin successor ID lies strictly below `vertexBound B` whenever `0 < B`. -/
+theorem coinSuccID_lt (machine : MultiTapePTM k Bool State) {B : ℕ} (hB : 0 < B) (n u : ℕ)
+    (symbol : Option Bool) (bit : Bool) :
+    coinSuccID machine B n u symbol bit < vertexBound (k := k) B := by
+  rw [coinSuccID, Cslib.findCode_eq]
+  cases hx : (List.range' 0 (vertexBound (k := k) B)).find? _ with
+  | none => exact pow_pos hB _
+  | some x => simpa using (List.mem_range'_1.mp (List.mem_of_find?_eq_some hx)).2
+
 /-- **The coin successor of an ID is the ID of the coin successor**: on the ID of a view `a`
 fitting the radix, reading the input bit at its `queryIndex`, the coin successor is the ID of
 `machine.viewCoinStep a bit`, when that view fits the radix too. -/
-private theorem coinSuccID_vertexID (machine : MultiTapePTM k Bool State) {B : ℕ}
+theorem coinSuccID_vertexID (machine : MultiTapePTM k Bool State) {B : ℕ}
     {a : FiniteCfg k Bool State} (bit : Bool) (hfitA : Fits B (registers a))
     (hfitB : Fits B (registers (machine.viewCoinStep a bit))) :
     coinSuccID machine B a.input.length (vertexID B a)
@@ -138,7 +150,7 @@ variable {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
 
 /-- The coin successor preserves any common space budget of its arguments: a search over the
 IDs below `vertexBound B`, testing each with `edgeWithSymbol_budget`. -/
-private theorem coinSuccID_budget (machine : MultiTapePTM k Bool State)
+theorem coinSuccID_budget (machine : MultiTapePTM k Bool State)
     (hB : ComputableInSpace B enc encNat S)
     (hn : ComputableInSpace n enc encNat S)
     (hu : ComputableInSpace u enc encNat S)

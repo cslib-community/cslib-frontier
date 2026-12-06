@@ -24,13 +24,15 @@ predicates `IsLarge` and `IsUseful (AC0Mod p)` for every prime `p`. Kept separat
 `CslibFrontier.Computability.Circuit.Boolean.Smolensky.Majority`) do not import `NaturalProof` and
 its polynomial-time Turing machine, MCSP, and PRG dependencies.
 
-**Scope and open gap.** This module proves only **largeness** (`isLarge_rankPropertyMod`) and
-**usefulness** against `AC0Mod p` (`isUseful_AC0Mod_rankPropertyMod`); it does **not** prove
-constructivity (`truthTableLanguage (rankPropertyMod p) ∈ P/poly`) or `IsNatural` for odd primes
-`p`. At `p = 2`, `Cslib.Circuits.Boolean.Razborov.isUseful_AC0Mod_two_rankProperty` specializes
+**Scope and open gap.** This module proves **largeness** (`isLarge_rankPropertyMod`) and
+**usefulness** against `AC0Mod p` (`isUseful_AC0Mod_rankPropertyMod`); `P/poly`-constructivity
+(`truthTableLanguage (rankPropertyMod p) ∈ P/poly`) and `IsNatural PPoly (rankPropertyMod p)` for
+every prime `p` are proved in
+`CslibFrontier.Computability.Circuit.Boolean.Smolensky.AllPrimeRankProperty`. At `p = 2`,
+`Cslib.Circuits.Boolean.Razborov.isUseful_AC0Mod_two_rankProperty` specializes
 `isUseful_AC0Mod_rankPropertyMod 2`, and `P/poly`-naturalness is in
-`CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime constructivity,
-naturalness, and CIKK learning remain open under
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime CIKK learning and
+machine-level running-time certification remain open under
 [#798](https://github.com/cslib-community/cslib-frontier/issues/798).
 
 ## Main results
@@ -68,8 +70,8 @@ theorem isLarge_rankPropertyMod (p : ℕ) [Fact p.Prime] : IsLarge (rankProperty
 
 /-- **Usefulness against `AC0Mod p`**: for every prime `p`, the slices of every language in
 `AC0Mod p` eventually fail `rankPropertyMod p` [Razborov1987] [Smolensky1987]
-[RazborovRudich1997] [CarmosinoImpagliazzoKabanetsKolokolova2016]. Constructivity for odd `p`
-remains open under [#798](https://github.com/cslib-community/cslib-frontier/issues/798). -/
+[RazborovRudich1997] [CarmosinoImpagliazzoKabanetsKolokolova2016]. `P/poly`-constructivity for
+every prime `p` is proved in `Smolensky.AllPrimeRankProperty`. -/
 theorem isUseful_AC0Mod_rankPropertyMod (p : ℕ) [Fact p.Prime] :
     IsUseful (AC0Mod p) (rankPropertyMod p) := by
   refine IsUseful.of_eventually_constDepth (I := Unbounded.extInterpretation (modGate p))

@@ -126,18 +126,23 @@ def change_request(pr: dict, events: list[dict], items: list[gr.Post],
     request = found[-1]
     if not gr.sha_matches(request.sha, pr["head"]["sha"]):
         return None
+    return request if request_unanswered(pr, events, items, request, marker) else None
+
+
+def request_unanswered(pr: dict, events: list[dict], items: list[gr.Post],
+                       request: gr.Verdict, marker: str = MARKER) -> bool:
+    """Whether a change request has had no subsequent push or author response."""
+    author = (pr.get("user") or {}).get("login", "")
     after = request.post.when
     for event in events:
         if event.get("event") == "committed":
             date = (event.get("committer") or {}).get("date")
             if date and gr.parse_time(date) > after:
-                return None
+                return False
         elif event.get("event") in PUSH_EVENTS and gr.parse_time(event["created_at"]) > after:
-            return None
-    if any(p.seq > request.post.seq and p.author == author and not is_notice(p, marker)
-           and not is_record(p) for p in items):
-        return None
-    return request
+            return False
+    return not any(p.seq > request.post.seq and p.author == author and not is_notice(p, marker)
+                   and not is_record(p) for p in items)
 
 
 def claimants(rest: str, keyword: str) -> list[str] | None:
