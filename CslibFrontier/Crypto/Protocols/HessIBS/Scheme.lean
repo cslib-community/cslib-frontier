@@ -116,13 +116,6 @@ theorem leftNondegenerate_toParams (P : PairingGroupFamily) (d : P.G₀.Desc) :
   · simp
   · exact absurd h0 (P.GT.generator_ne_zero d)
 
-/-- The base pairing value `pair p₁ g₂` in `toParams P d` is nonzero. -/
-theorem pair_p₁_g₂_ne_zero (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    (toParams P d).pair (toParams P d).p₁ (toParams P d).g₂ ≠ 0 := by
-  change P.pair d (P.G₀.generator d) (P.G₁.generator d) ≠ 0
-  rw [P.pair_generator d]
-  exact P.GT.generator_ne_zero d
-
 /-- In `toParams P d`, commitment `commit k` equals `k • P.GT.generator d`. -/
 @[simp] theorem toParams_commit (P : PairingGroupFamily) (d : P.G₀.Desc)
     (k : ZMod (P.G₀.order d)) :

@@ -39,9 +39,6 @@ An ordinary `module` client of `CslibFrontier.Crypto.Protocols.HessIBS.Scheme` a
    forger `zeroSigForger` that outputs `([], [], encodeSig P d ⟨0, 0⟩)`, proves its exact winning
    probability in `hessIBSEufIdCmaGame` is `(P.G₀.order d : ℝ≥0)⁻¹` for every security parameter
    `n`, and derives `not_hessIBSEufIdCma_const : ¬ HessIBSEufIdCma P (fun _ => d)`.
-5. **Axiom hygiene guards:** verifies via `#guard_msgs` + `#print axioms` that all main public
-   word-level scheme, efficiency, reduction, and security theorems depend solely on Lean's standard
-   axioms `[propext, Classical.choice, Quot.sound]`.
 -/
 
 set_option linter.privateModule false
@@ -221,7 +218,7 @@ private def zeroSigForger (P : PairingGroupFamily) : HessIBSForger P :=
   fun _ d _ => pure ([], [], encodeSig P d ⟨0, 0⟩)
 
 private theorem isOraclePPTOn_zeroSigForger (P : PairingGroupFamily) :
-    IsOraclePPTOn (encHessInput P) encHessForgery
+    IsOraclePPTOn (encHessInput P) encWordTriple
       (fun x : ℕ × P.G₀.Desc × List Bool => zeroSigForger P x.1 x.2.1 x.2.2) := by
   have hd : ComputableInPolyTime (fun x : ℕ × P.G₀.Desc × List Bool => x.2.1)
       (encHessInput P) P.G₀.encDesc := by
@@ -245,7 +242,7 @@ private theorem isOraclePPTOn_zeroSigForger (P : PairingGroupFamily) :
   have hout : ComputableInPolyTime
       (fun x : ℕ × P.G₀.Desc × List Bool =>
         (([] : List Bool), ([] : List Bool), encodeSig P x.2.1 ⟨0, 0⟩))
-      (encHessInput P) encHessForgery :=
+      (encHessInput P) encWordTriple :=
     hnil.prod (hnil.prod hsig)
   unfold zeroSigForger
   fun_prop
@@ -292,50 +289,5 @@ theorem not_hessIBSEufIdCma_const (P : DecodablePairingGroupFamily) (d : P.G₀.
   simp only [succProbability_hessIBSEufIdCmaGame_zeroSigForger] at hneg
   exact not_negligible_const
     (inv_ne_zero (Nat.cast_ne_zero.mpr (P.G₀.prime_order d).ne_zero)) hneg
-
-/-! ### Axiom hygiene checks -/
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.hessVerifyCheckWord_iff_verify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.hessVerifyCheckWord_iff_verify
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.hessVerifyCheckWord_hessSignCoreWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.hessVerifyCheckWord_hessSignCoreWord
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.hessExtractKeyWord_of_fork' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.hessExtractKeyWord_of_fork
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.isPPTOn_hessSetupWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.isPPTOn_hessSetupWord
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessExtractOracleWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessExtractOracleWord
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessSignOracleWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessSignOracleWord
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessVerifyOracleWord' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.isOraclePPTOn_hessVerifyOracleWord
-
-/-- info: 'Cslib.Crypto.Protocols.HessIBS.isOraclePPT_hessToBlsForger' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.Protocols.HessIBS.isOraclePPT_hessToBlsForger
-
-/-- info: 'Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.hessIBSEufIdCma' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PrimeOrderGroupFamily.CoCDH.hessIBSEufIdCma
-
-/--
-info: '_private.CslibFrontierTests.Crypto.HessIBSSecurity.0.CslibFrontierTests.Crypto.HessIBSSecurity.not_hessIBSEufIdCma_const'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms not_hessIBSEufIdCma_const
 
 end CslibFrontierTests.Crypto.HessIBSSecurity

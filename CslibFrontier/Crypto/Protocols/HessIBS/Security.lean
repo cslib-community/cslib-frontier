@@ -41,12 +41,12 @@ import CslibFrontier.Languages.Probabilistic.Repeat
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Product
 import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
-import CslibFrontier.Tactic.UniformRelabel
 
 /-!
 # Adaptive EUF-ID-CMA security of word-level Hess IBS under co-CDH
@@ -78,8 +78,8 @@ This module proves asymptotic adaptive chosen-identity chosen-message unforgeabi
 
 * `Cslib.Crypto.Protocols.HessIBS.HessOracleOp`, `Cslib.Crypto.Protocols.HessIBS.encHessOracleOp`:
   four-channel adaptive IBS oracle interface.
-* `Cslib.Crypto.Protocols.HessIBS.HessIBSForger`, `Cslib.Crypto.Protocols.HessIBS.encHessInput`,
-  `Cslib.Crypto.Protocols.HessIBS.encHessForgery`: adaptive word-level IBS forger interface.
+* `Cslib.Crypto.Protocols.HessIBS.HessIBSForger`, `Cslib.Crypto.Protocols.HessIBS.encHessInput`:
+  adaptive word-level IBS forger interface.
 * `Cslib.Crypto.Protocols.HessIBS.hessIBSEufIdCmaGame`,
   `Cslib.Crypto.Protocols.HessIBS.HessIBSEufIdCma`: adaptive EUF-ID-CMA game and asymptotic
   unforgeability predicate.
@@ -150,10 +150,6 @@ instance : Finite HessOracleOp :=
 abbrev encHessInput (P : PairingGroupFamily) : ℕ × P.G₀.Desc × List Bool ↪ List Bool :=
   encProd encUnary (encProd P.G₀.encDesc encBits)
 
-/-- Output encoding `(idStar, msgStar, sigStar)` of a Hess IBS forgery. -/
-abbrev encHessForgery : List Bool × List Bool × List Bool ↪ List Bool :=
-  encWordTriple
-
 /-- Adaptive word-level Hess IBS forger taking `(n, d, mpkWord)` with 4-channel oracle access
 and outputting `(idStar, msgStar, sigStar)`. -/
 abbrev HessIBSForger (P : PairingGroupFamily) : Type :=
@@ -161,7 +157,7 @@ abbrev HessIBSForger (P : PairingGroupFamily) : Type :=
 
 /-- Uniform strict oracle-PPT predicate for a `HessIBSForger`. -/
 @[expose] def HessIBSForger.IsOraclePPT {P : PairingGroupFamily} (A : HessIBSForger P) : Prop :=
-  IsOraclePPTOn (encHessInput P) encHessForgery (fun x => A x.1 x.2.1 x.2.2)
+  IsOraclePPTOn (encHessInput P) encWordTriple (fun x => A x.1 x.2.1 x.2.2)
 
 /-- Joint game state `(h1Cache, h2Cache, extractedIds, signedPairs)` of the adaptive Hess IBS
 EUF-ID-CMA game. -/
@@ -337,31 +333,6 @@ private theorem detRunOracle_congr {Query Digest α : Type} {dom : Finset Query}
       rw [hfg q hdom.1]
       exact ih (g q) (hdom.2 (g q))
 
-private theorem uniform_update_bind {ι Digest γ : Type} [DecidableEq ι] [Fintype ι]
-    [Fintype Digest] [Nonempty Digest] (i : ι) (k : (ι → Digest) → PMF γ) :
-    ((PMF.uniformOfFintype Digest).bind fun d =>
-      (PMF.uniformOfFintype (ι → Digest)).bind fun f => k (Function.update f i d)) =
-    (PMF.uniformOfFintype (ι → Digest)).bind k := by
-  conv_rhs =>
-    rw [← Probability.PMF.uniformOfFintype_prod_map_fst (α := ι → Digest) (β := Digest),
-      PMF.bind_map]
-  have hprod :
-      ((PMF.uniformOfFintype Digest).bind fun d =>
-        (PMF.uniformOfFintype (ι → Digest)).bind fun f => k (Function.update f i d)) =
-      (PMF.uniformOfFintype (Digest × (ι → Digest))).bind
-        (fun p => k (Function.update p.2 i p.1)) := by
-    rw [← Probability.PMF.uniformOfFintype_prod, PMF.bind_bind]
-    simp only [PMF.bind_map, Function.comp_def]
-  rw [hprod]
-  relabel_uniform (fun p : Digest × (ι → Digest) => (Function.update p.2 i p.1, p.2 i))
-  rintro ⟨d₁, f₁⟩ ⟨d₂, f₂⟩ h
-  have ⟨hu, hi⟩ := Prod.mk.inj h
-  have hd : d₁ = d₂ := by simpa using congrFun hu i
-  refine Prod.ext hd (funext fun j => ?_)
-  by_cases hj : j = i
-  · subst hj; exact hi
-  · simpa [Function.update_of_ne hj] using congrFun hu j
-
 private theorem map_fst_runWith_oracle_none_step {Query Digest α : Type}
     [DecidableEq Query] [Fintype Digest] [Nonempty Digest] (dom : Finset Query)
     (q : Query) (hq : q ∈ dom) (cont : Digest → OracleComp (fun _ : Query => Digest) α)
@@ -402,7 +373,7 @@ private theorem map_fst_runWith_oracle_none_step {Query Digest α : Type}
       simp only [List.lookup, hne, hx, ↓reduceDIte, Function.update_of_ne hneSub]
   rw [hstep, ← PMF.bind_pure_comp]
   dsimp only [Function.comp_def]
-  rw [← uniform_update_bind (⟨q, hq⟩ : dom) fun f : dom → Digest =>
+  rw [Probability.PMF.bind_uniformOfFintype_update (⟨q, hq⟩ : dom) fun f : dom → Digest =>
     PMF.pure (detRunOracle
       (fun x => (@List.lookup Query Digest instBEqOfDecidableEq x cache).getD
         (if hx : x ∈ dom then f ⟨x, hx⟩ else default)) (cont (f ⟨q, hq⟩)))]
@@ -4580,7 +4551,7 @@ private theorem closeTo_hessIBSEufIdCmaGame_idealGame (P : DecodablePairingGroup
       c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e ≤ savedCoinBudget c e keyC keyD n)
     (hreplayEq : ∀ pk : List Bool, pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : HessOracleOp × List Bool → StateT Store PMF (List Bool)) st,
-      ProbOracleComp.runWith oracle (encHessForgery <$> A n d pk) st =
+      ProbOracleComp.runWith oracle (encWordTriple <$> A n d pk) st =
         (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
           ProbOracleComp.runWith oracle
             (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
@@ -4616,7 +4587,7 @@ private theorem closeTo_hessIBSEufIdCmaGame_idealGame (P : DecodablePairingGroup
         ((ProbOracleComp.runWith (hessGameOracle P.toPairingGroupFamily n d (P.G₀.encScalar d s))
           (A n d mpkWord) ([], [], [], [])).bind fun out => hessGameFinish P d mpkWord out) =
         (ProbOracleComp.runWith (hessGameOracle P.toPairingGroupFamily n d (P.G₀.encScalar d s))
-          (encHessForgery <$> A n d mpkWord) ([], [], [], [])).bind fun out =>
+          (encWordTriple <$> A n d mpkWord) ([], [], [], [])).bind fun out =>
             hessGameFinish P d mpkWord (hessTripleDecoder.decode out.1, out.2) := by
       rw [ProbOracleComp.runWith_map, PMF.bind_map]
       refine PMF.bind_congr_on_support _ _ _ fun out _ => ?_
@@ -4663,7 +4634,7 @@ private theorem succProbability_hessIBSEufIdCmaGame_le_simGame (P : DecodablePai
       c * ((encProd encUnary encBits (n, pk)).length + 1) ^ e ≤ savedCoinBudget c e keyC keyD n)
     (hreplayEq : ∀ pk : List Bool, pk.length ≤ keyC * (n + 1) ^ keyD →
       ∀ (Store : Type) (oracle : HessOracleOp × List Bool → StateT Store PMF (List Bool)) st,
-      ProbOracleComp.runWith oracle (encHessForgery <$> A n d pk) st =
+      ProbOracleComp.runWith oracle (encWordTriple <$> A n d pk) st =
         (BitString.uniformList (savedCoinBudget c e keyC keyD n)).bind fun coins =>
           ProbOracleComp.runWith oracle
             (machine.runCoins (fun op w => ProbOracleComp.query (op, w))
@@ -4758,7 +4729,7 @@ theorem CoCDH.hessIBSEufIdCma (P : DecodablePairingGroupFamily)
       simpa only [encUnary_apply, List.length_replicate] using hlen₂ n
     exact (hlen₁ _ _).trans ((Nat.mul_le_mul_left c₁ (Nat.pow_le_pow_left
       (Nat.succ_le_succ h2) k₁)).trans (hkeyBound n))
-  have hA' : IsOraclePPT encHessForgery (fun n mpk => A n (description n) mpk) := by
+  have hA' : IsOraclePPT encWordTriple (fun n mpk => A n (description n) mpk) := by
     refine hA.preprocess (prepare := fun p : ℕ × List Bool => (p.1, description p.1, p.2)) ?_
     have hd : ComputableInPolyTime (fun p : ℕ × List Bool => description p.1)
         (encProd encUnary encBits) P.G₀.encDesc := hdesc.comp (by fun_prop)
