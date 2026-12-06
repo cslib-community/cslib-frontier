@@ -8,7 +8,7 @@ module
 -- upstream: local-only (test driver)
 
 public import CslibFrontier.Init
-public import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
+import CslibFrontier.Foundations.Analysis.ExtremalLength.BaseBounds
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.Complex.ExponentialBounds
 

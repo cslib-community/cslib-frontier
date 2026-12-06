@@ -1282,8 +1282,9 @@ Jin-Yi Cai.
 Ran Canetti.
 *Universally Composable Signature, Certification, and Authentication*.
 Cryptology ePrint Archive, Paper 2003/239, August 15, 2004 revision (preliminary version in CSFW 2004). https://eprint.iacr.org/2003/239 . Locators in [Protocols/UC/Constructions/UCSignature/ConverseEnv.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/ConverseEnv.lean) and [Protocols/UC/Constructions/UCSignature/Converse.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/Converse.lean) refer to the August 15, 2004 revision: Sections 2.2 and 2.3, Definition 1 and Theorem 2 (pp. 12–13).
-`eufCma_of_emulatesOn` formalizes the unforgeability case (III) of the necessity direction of Theorem 2 in this library's typed, pull-based, profile-restricted, uniform strict polynomial-time `Computational.EmulatesOn` model (`sigSource` and `sigTarget` at `sigPartyPort` and `sigRealNetPort`), with the reduction proving that `sigForgerEnv` meets the reply-length cap (`SigReplyFit`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
+`eufCma_of_emulatesOn` formalizes the unforgeability case (III) of the necessity direction of Theorem 2 in this library's typed, pull-based, profile-restricted, uniform strict polynomial-time `Computational.EmulatesOn` model (`sigSource` and `sigTarget` at `sigPartyPort` and `sigRealNetPort`), with the reduction proving that `sigForgerEnv` meets the reply-length cap (`Computational.ProtocolCap` via `Computational.Profile.execCut`) and `dummyAdversary` satisfies `Computational.AdversaryCap`.
 Whereas Canetti's Section 2.3 necessity proof also derives completeness and verification consistency from UC realization, `WordSignatureScheme` in Lean already supplies perfect completeness (`WordSignatureScheme.verify_sign`) and verification consistency (deterministic `WordSignatureScheme.verify`), and further restricts the class of schemes to stateless signing and uniform strict word-level PPT.
+[StateCodec.lean](../CslibFrontier/Crypto/Protocols/UC/Constructions/UCSignature/StateCodec.lean) provides the shared word-model `SigState` codec and transition bounds for `fsig` (Section 2.2).
 No implication to or from interactive Turing machine UC security ([canetti20](#canetti20)) is claimed.
 
 <a id="canetti20"></a>
@@ -2807,9 +2808,10 @@ Bibliographic metadata checked against the Crossref record on 2026-12-02 UTC; th
 All page locators below use the printed page numbers of the HAL copy (the PDF has an unnumbered cover page, so printed p. 5 is PDF page 6).
 Definition 0.5 (pp. 3–4) defines static Positivstellensatz (`PS_>`) refutations; equation (0.7) (p. 4) introduces the unit-weight `0/1` knapsack system `X₁² - X₁ = 0, …, Xₙ² - Xₙ = 0`, `X₁ + … + Xₙ - r = 0` (represented in the library by `[Algebraic.subsetSumPoly (fun _ => 1) r] ++ Algebraic.boolAxioms ι F`).
 On p. 5, Grigoriev gives explicit degree-2 `PS_>` refutations for `r < 0` and `r > n`, states Theorem (i) (for `k < r < n - k` with `k ∈ ℕ`, every `PS_>` refutation has degree at least `2k + 4` when `0 ≤ k ≤ (n - 3)/2` and at least `n + 1` when `k ≥ (n - 2)/2`, equivalently no refutation of degree at most `min n (2k + 3)`), rewrites this lower bound in Remark 0.8 (p. 5) as the staircase function `min{δ(r), n + 1}` with `δ(r) = 2` outside `[0, n]` and `δ(r) = 2k + 4` on `(k, k + 1)` and `(n - k - 1, n - k)` (`0 ≤ k < n / 2`), and in the paragraph immediately following Remark 0.8 asks how close these lower bounds are to upper bounds.
-In [SumOfSquares/Knapsack.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Knapsack.lean), `SOS.knapsackPseudoExpectation` (Section 1, mapping `B` and Lemmas 1.3–1.4, p. 7, with Lemma 1.4 proved in Section 2) and `SOS.not_refutableInDegree_subsetSumPoly_one` formalize Theorem (i) and Remark 0.8's staircase lower bound over any strictly ordered field `F` (generalizing the source's `ℝ`) through Grigoriev's permutation-symmetric pseudo-expectation and Johnson-scheme harmonic decomposition; `SOS.refutableInDegree_two_subsetSumPoly_one_of_lt_zero` and `SOS.refutableInDegree_two_subsetSumPoly_one_of_card_lt` formalize the p. 5 degree-2 refutations for `r < 0` and `n < r`.
-As additional results proved directly in this formalization (not proved in Remark 0.8), `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt` combines the p. 5 degree-2 refutations with degree-1 impossibility at `xᵢ = r / n`, and `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` pairs Theorem (i) with an explicit degree-`2k + 4` falling-factorial sum-of-squares refutation (using `Xᵢ ↦ 1 - Xᵢ` symmetry) and degree-`n + 1` Nullstellensatz completeness to establish the exact interior degree threshold for every non-integer `r`.
-Positivstellensatz refutations with the explicit `0/1` box inequalities `Xᵢ ≥ 0`, `1 - Xᵢ ≥ 0` (`SOS.Psatz`) and part (ii) of the theorem (dynamic Positivstellensatz calculus `PC_>`) are not formalized here.
+In [SumOfSquares/Knapsack.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Knapsack.lean), `SOS.knapsackPseudoExpectation` (Section 1, mapping `B` and Lemmas 1.3–1.4, p. 7, with Lemma 1.4 proved in Section 2) and `SOS.not_refutableInDegree_subsetSumPoly_one` formalize Theorem (i) and Remark 0.8's staircase lower bound over any strictly ordered field `F` (generalizing the source's `ℝ`) through Grigoriev's permutation-symmetric pseudo-expectation and Johnson-scheme harmonic decomposition; `SOS.refutableInDegree_two_subsetSumPoly_one_of_lt_zero` and `SOS.refutableInDegree_two_subsetSumPoly_one_of_card_lt` formalize the p. 5 degree-2 refutations for `r < 0` and `n < r`, and `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt` formalizes p. 5's exterior degree-2 statement for `[Nonempty ι]` (`n ≥ 1`), adding the explicit exclusion of degree 1 via evaluation at `xᵢ = r / n` (for `n = 0` and `r ≠ 0`, the constant equation gives a degree-0 refutation).
+The matching interior degree-`2k + 4` equations-only upper bound is due to [leeprakashdewolfyuen16](#leeprakashdewolfyuen16) (Section 4.1, Theorem 4.3 and Lemma 4.4, pp. 17:17–17:18); `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` pairs Grigoriev's Theorem (i) with that falling-factorial sum-of-squares construction, reflection (`Xᵢ ↦ 1 - Xᵢ`) for the upper half `j > n - 1 - j`, and degree-`n + 1` Nullstellensatz completeness to establish the exact interior equations-only degree threshold `min (2 * min j (n - 1 - j) + 4) (n + 1)` for `j < n` and `j < r < j + 1`.
+As library-original results for Positivstellensatz with the explicit `0/1` box inequalities `Xᵢ ≥ 0`, `1 - Xᵢ ≥ 0` (`Psatz.boxIneqs` in `SOS.Psatz`), Boolean idempotence and the squares-only positivity of `SOS.knapsackPseudoExpectation`, together with a forward-difference computation for the remaining box products, give `Psatz.knapsackPseudoExpectation` and `Psatz.not_refutableInDegree_subsetSumPoly_one` (no refutation of degree at most `k + 1` for `k < r < n - k`), matched to the exact integer by `Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_zero_or_card_lt` (`1 ≤ d` outside `[0, n]` for `[Nonempty ι]`, `n ≥ 1`) and `Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` (`min j (n - 1 - j) + 2 ≤ d` for `j < n` and `j < r < j + 1`, adapting [leeprakashdewolfyuen16](#leeprakashdewolfyuen16)'s falling-factorial construction with box factors directly in place of squares).
+Part (ii) of the theorem (dynamic Positivstellensatz calculus `PC_>`) is not formalized here.
 
 <a id="grigorievhirschpasechnik02"></a>
 ## grigorievhirschpasechnik02
@@ -4194,6 +4196,16 @@ A problem on strings of beads."
 *The Mathematical Gazette* 41(338), 277–278, 1957 (bibliography key `Leech1957`). https://doi.org/10.2307/3610126 . Bibliographic metadata verified via Crossref on 2026-11-30 UTC; the paywalled full text was not locally inspected and no internal theorem numbers are attributed here.
 Cited by [SquareFree.lean](../CslibFrontier/Foundations/Combinatorics/Words/SquareFree.lean) for the `13`-uniform cyclic ternary square-free morphism (`leechBlock`, `IsSquareFree.flatMap_leechBlock`).
 
+<a id="leeprakashdewolfyuen16"></a>
+## leeprakashdewolfyuen16
+
+Troy Lee, Anupam Prakash, Ronald de Wolf, and Henry Yuen.
+*On the Sum-of-Squares Degree of Symmetric Quadratic Functions*.
+*31st Conference on Computational Complexity (CCC 2016)*, LIPIcs vol. 50, pp. 17:1–17:31, 2016 (bibliography key `LeePrakashDeWolfYuen2016`). https://doi.org/10.4230/LIPIcs.CCC.2016.17 ; arXiv:1601.02311.
+Bibliographic metadata verified via DataCite and Section 4.1 (Theorem 4.3 and Lemma 4.4, pp. 17:17–17:18) checked directly against the LIPIcs PDF (SHA-256 `0c6a13b8096dfb5b01ffcd2ae196dbc55105e76757390adfcb75a15c8b6200c6`) on 2026-12-05 UTC.
+Theorem 4.3 proves that for `0 ≤ k ≤ n / 2` and `k < r < k + 1`, the unit-weight `0/1` knapsack system has a static equations-only Positivstellensatz (sum-of-squares) refutation of degree `2k + 4`, via Lemma 4.4's Boolean-cube decomposition of the falling factorial `A_{k+2}(x) = |x|(|x| - 1)⋯(|x| - k - 1)` into `(k + 2)! e_{k+2}(x₁², …, xₙ²)` modulo the Boolean axioms `xᵢ² - xᵢ`, divided by `-A_{k+2}(r) > 0`.
+In [SumOfSquares/Knapsack.lean](../CslibFrontier/Logics/Propositional/Algebraic/SumOfSquares/Knapsack.lean), `SOS.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` combines Theorem 4.3 / Lemma 4.4 with reflection (`Xᵢ ↦ 1 - Xᵢ`) for the upper half `j > n - 1 - j`, degree-`n + 1` Nullstellensatz completeness, and [grigoriev01-knapsack](#grigoriev01-knapsack)'s Theorem (i) to establish the exact interior equations-only degree threshold `min (2 * min j (n - 1 - j) + 4) (n + 1)`; `Psatz.refutableInDegree_subsetSumPoly_one_iff_of_lt_succ` adapts the same falling-factorial construction using the `0/1` box factors `Xᵢ` directly in place of squares `Xᵢ²`.
+
 <a id="lemkehowson64"></a>
 ## lemkehowson64
 
@@ -5432,6 +5444,11 @@ This supplies the bounded-test hypothesis of `LampChart.separation_le`.
 [Coding.lean](../CslibFrontier/Probability/LampChart/Coding.lean) bounds the entropy of the lamp arrays for a stationary walk along lamp-graph edges and holds, using the stale-report correction argument in the proof of Lemma 7.2.
 It assumes explicit description-length budgets for the reset and increment moves and gives a finite-block inequality, leaving the absolute-constant parameter choice and the placement from Lemma 7.3 open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Coding estimate for the lamp graph](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L227-L256).
+[MarkovChain/LampCode.lean](../CslibFrontier/Probability/MarkovChain/LampCode.lean) proves the schedule-data step in the proof of Theorem 5.1.
+Its fixed-horizon prefix code tags every step and records each addition’s lamp address and the per-cell counts since the preceding addition.
+The manuscript records the number of additions first and includes a final interval.
+Equal codewords imply equal translations for fixed cell histories, and a code for `t` steps and `S` additions has length at most `2t + S(⌈log₂ m⌉ + r)`.
+[Coding the physical displacement](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L393-L419).
 [Tables.lean](../CslibFrontier/Foundations/Geometry/CAT0/Tables.lean) defines allowed distance tables in a Hadamard class and power-realizable nonnegative tables whose finite powers add squared distances coordinatewise.
 Both classes of tables are closed under relabelling, positive scaling and coordinatewise sequential limits.
 The sequential limit uses the class’s natural-number ultralimit closure.
@@ -5475,6 +5492,9 @@ It is not the predicate of Section 2.2, whose class is defined with spectral poi
 [CAT0/HadamardClass.lean](../CslibFrontier/Foundations/Geometry/CAT0/HadamardClass.lean) proves the tangent cones of Section 7.4 for any class of complete CAT(0) spaces closed under positive rescaling, closed convex subsets and pointed ultralimits along the hyperfilter of `ℕ`: every point `o` of a member has a Euclidean cone in the class with a logarithm map that keeps distances to `o`, does not increase distances, and sends points with barycenter `o` to centered points.
 The cone is the closure of the directions in the ultralimit of the rescalings of the space by `k + 1` at `o` ([CAT0/TangentCone.lean](../CslibFrontier/Foundations/Geometry/CAT0/TangentCone.lean)), with the pointed ultralimits of [Topology/Ultralimit.lean](../CslibFrontier/Foundations/Topology/Ultralimit.lean), and the geodesic, angle and first-variation estimates of [CAT0/Geodesic.lean](../CslibFrontier/Foundations/Geometry/CAT0/Geodesic.lean) and [CAT0/Angle.lean](../CslibFrontier/Foundations/Geometry/CAT0/Angle.lean) derived from the CN inequality.
 [Tangent cones](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/lamps.tex#L380-L402).
+[PoincareSuperposition.lean](../CslibFrontier/Foundations/Combinatorics/Expander/PoincareSuperposition.lean) extends a scalar spectral-gap comparison to finite-dimensional Euclidean placements.
+Superposing regular graphs preserves the squared-distance comparison for a constituent with the corresponding degree-ratio factor.
+[Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/product.tex#L220-L230).
 [Graph amplification](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L54-L117).
 [Coordinate exchange](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/entropy.tex#L327-L341).
 [Sparse completeness projections](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gadgets.tex#L12-L20).
@@ -5489,6 +5509,9 @@ For fixed `Q`, a bound uniform in the target order suffices for the common-order
 Sturm's Theorem 6.3, equation (6.1) (bibliography key `Sturm2003`), bounds the mean distance.
 Weighted Cauchy–Schwarz gives the root-mean-square bound.
 [NestedBarycenter.lean](../CslibFrontier/Foundations/Geometry/CAT0/NestedBarycenter.lean) defines the successive barycenters over the layouts of a chart used in that proof, the last coordinate first, and proves that they fix constants, contract mean squared distances and commute with expectations over other coordinates.
+[Quadrilateral.lean](../CslibFrontier/Foundations/Geometry/CAT0/Quadrilateral.lean) defines the squared-distance defect of a CAT(0) quadrilateral, proves the midpoint drop of Equation (6.1), and describes the distances on opposite sides in the zero-defect case.
+It also bounds the discrepancy between opposite sides when the defect is small and the sides are bounded.
+[Pinned source, Equation (6.1) and the flat-quadrilateral case](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/product.tex#L51-L76).
 
 <a id="openai-rotation-orbit26"></a>
 ## openai-rotation-orbit26
@@ -5509,12 +5532,24 @@ AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
 [RowIndex.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/RowIndex.lean) proves the finite recurrence and a bit bound for counts of admissible suffixes.
 Ranking and decoding are inverse on admissible masks and indices below the count.
-The order theorem, machine-cost bounds, and retained-index application remain part of [issue #8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[RowIndexPolyTime.lean](../CslibFrontier/Computability/Circuit/Arithmetic/VandermondeDictionary/RowIndexPolyTime.lean) proves multitape polynomial time for counting and unranking with unary costs and budget, binary counts and rank, and bit-string output.
+The order theorem, ranking-time bound, and retained-index application remain part of [issue #8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Pinned manuscript passage](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L269-L276).
 [PowerNodes.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension/PowerNodes.lean) proves the identity behind "one binary tensor for all Vandermonde matrices": with nodes `u₀^a` and Lagrange interpolation in each variable, every value of an integral polynomial of degree at most `D` in each variable is a combination of the integers `[t^k] P(t^{a_1}, …, t^{a_N})` with coefficients that factor over the variables and the exponent.
 The interpolation is the low-degree extension of [LowDegreeExtension.lean](../CslibFrontier/Foundations/Data/Code/LowDegreeExtension.lean), which now also proves that a polynomial of degree at most `|H| - 1` in each variable is the low-degree extension of its values on the grid.
 The tensor itself, its binary encoding and the rest of Theorem 11.2 are not formalized there.
+[BinomialProduct.lean](../CslibFrontier/Foundations/Data/Polynomial/CoeffList/BinomialProduct.lean) computes the truncated coefficient table for a product of differences of monomials.
+Its entries agree with the formal coefficients through the cutoff, and their absolute values are at most two to the number of factors.
+The packed-entry computation and its machine-time bound remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Truncated multiplication of the packed-entry factors](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L277-L281).
 [Packed binary witness](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/packing.tex#L100-L292).
+[SupplierSector.lean](../CslibFrontier/Foundations/LinearAlgebra/Tensor/Party/SupplierSector.lean) constructs fixed-degree sectors from wedges on finitely many copies of each supplier space.
+Precomposing supplier maps induces tensor restrictions, and factoring through their ranges gives restriction in both directions.
+The supplier construction uses a finite-dimensional ambient space, pointwise finite copies, and an explicit volume form.
+The underlying sector form projects to the `finrank` degree, which is the top degree in that finite-dimensional setting.
+The source also uses supplier inclusions to bound the sector under restriction.
+[Pinned source, supplier monotonicity](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L120-L121).
+[Pinned source, Section 8, exterior sectors and supplier maps](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/values.tex#L14-L43).
 
 <a id="openai-sorted-memory26"></a>
 ## openai-sorted-memory26
@@ -5556,15 +5591,33 @@ The paper's lemma is over a field with `2n` variables, and its size counts binar
 In that application, `A` indexes linked-bit assignments, `P` indexes the `R` processors, `query a p` is the exponent of `∏ i, Z_{i,x_i}` at processor `p`, the sum of products of coordinates is `A_D = F_D(Y(X))`, and `ν` represents `μ`.
 The identity allows arbitrary `m` and arbitrary requested input monomials.
 Internal records cap the total degree and left split degree at `n` to match the table indices, and store the literal degrees when the total degree is at most `n`.
-The binary-guess program without private jobs, its preorder record checks, the `M^{O(1)}`-bit exponent encoding and the `T_+` time bound remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Preorder.lean](../CslibFrontier/Computability/Circuit/Arithmetic/ParseTable/Preorder.lean) verifies that a scan begun at a single root within the table's degree bound empties its pending stack exactly for the complete preorder words of that root's parse choices.
+The binary-guess program without private jobs, its machine implementation of the checks, the `M^{O(1)}`-bit exponent encoding and the `T_+` time bound remain open in [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+
+<a id="openai-job-stream26"></a>
+## openai-job-stream26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 14, wiring the smaller clock.
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[StreamWriter.lean](../CslibFrontier/Computability/WordRAM/Trace/StreamWriter.lean) gives the native begin, append and length-header routines with instruction bounds.
+Appending requires the caller to supply a binary payload and check the record and chunk capacities.
+The header encodes the length modulo `2 ^ width` and recovers the original length when it fits.
+The surrounding dispatcher must reject malformed jobs and zero-pad unused chunk space as part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+These are the writing operations of [the job stream](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/gap.tex#L131-L149).
 
 <a id="openai-random-insertion26"></a>
 ## openai-random-insertion26
 
 OpenAI.
-*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Proposition 9.3, §9.4 and §10.3.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Lemma 9.1, Proposition 9.3, §9.4 and §10.3.
 AI-authored, unrefereed preprint dated 24 November 2026.
 Bibliography key `OpenAI2026HamiltonianPermanent`.
+[OneSidedDeriv.lean](../CslibFrontier/Foundations/Analysis/Convex/OneSidedDeriv.lean) supplies the one-dimensional derivative steps for the threshold rank argument of Lemma 9.1.
+The right derivative is right-continuous, which handles the final common downward shift of the ordinary biases.
+The module also proves convergence of right secants to the right derivative, countability of convex kinks, and a directional sum inequality.
+[Threshold rank and the final bias shift](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L49-L125).
 [Random insertion](../CslibFrontier/Probability/RandomInsertion.lean) abstracts the properties of threshold flags used by the second-moment step into an insertion space and proves that step for any insertion space.
 The exchange bound keeps the paper's root-mean-square form, giving second moment at most `(√(5d) + εd)²`.
 [Completion.lean](../CslibFrontier/Foundations/Geometry/CAT0/Completion.lean) shows that a pseudometric space with CN midpoints has a complete CAT(0) metric completion.
@@ -5581,6 +5634,17 @@ It proves the evaluation rules for scalar images, intersections with scalar kern
 The dimension-calculus interface takes the laws of Proposition 9.2 as axioms for the later construction from a threshold rank in the local DimOfRank module.
 [Pinned source, Section 9.2, the subspace-expression model and Proposition 9.2](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L146-L188).
 
+<a id="openai-threshold-recovery26"></a>
+## openai-threshold-recovery26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Equation (10.1) (recovery from threshold ranks).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[RightDerivIntegral.lean](../CslibFrontier/Foundations/Analysis/Convex/RightDerivIntegral.lean) integrates the right derivative of a real convex function and proves the finite-window identity used for threshold-rank recovery.
+The infinite-bias limits and the identification of the derivative with threshold ranks remain part of [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
+[Recovering price from threshold rank](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L11-L56).
+
 <a id="openai-site-flags26"></a>
 ## openai-site-flags26
 
@@ -5591,6 +5655,18 @@ Bibliography key `OpenAI2026HamiltonianPermanent`.
 [BinomialPrice.lean](../CslibFrontier/Foundations/Analysis/SpecialFunctions/BinomialPrice.lean) proves the limit in the value of two suppliers: for `r > 0` and `n > 0`, `max_{0 ≤ p ≤ n} (r log C(n, p) + t p) / n` lies within `r log (n + 1) / n` of the logistic transport cost `r log (1 + e^{t / r})`, so it converges to that cost, which is its supremum over positive `n`.
 That the sector prices of two suppliers are those of complementary perfect pairings, and the exterior value itself, are not formalized here; they remain open under [#8623](https://github.com/cslib-community/cslib-frontier/issues/8623).
 [Site flags and the barycenter](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/exterior.tex#L60-L74).
+
+<a id="openai-flag-grid26"></a>
+## openai-flag-grid26
+
+OpenAI.
+*Circuit Lower Bounds for Hamiltonian Cycle and the Permanent*, Section 9.3 (the upper sets of a pair of flags).
+AI-authored, unrefereed preprint dated 24 November 2026.
+Bibliography key `OpenAI2026HamiltonianPermanent`.
+[TwoChains.lean](../CslibFrontier/Foundations/Order/TwoChains.lean) proves the staircase meet and supremum identities used for upper sets of a pair of flags.
+The meet identity works in a modular lattice, using a decreasing family and pointwise comparable increasing families.
+The proof uses the modular law directly, while the manuscript constructs a common adapted basis for the two filtrations.
+[Pair-law grid identities](https://github.com/openai/math/blob/3344da59991ed94f9ba711217b29c1d760badfa6/preprints/Circuit-lower-bounds-for-Hamiltonian-cycle-and-the-permanent-November-24-2026/build/flags.tex#L299-L308).
 
 <a id="openaieth26"></a>
 ## openaieth26
