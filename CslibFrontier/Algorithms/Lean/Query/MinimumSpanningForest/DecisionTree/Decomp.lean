@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
-public import Mathlib.Logic.Equiv.Fin.Basic
+import Mathlib.Logic.Equiv.Fin.Basic
 
 /-!
 # Additive Decomposition of Optimal MSF Decision-Tree Depth
@@ -65,25 +65,23 @@ theorem edgeUnion_natAdd {e₁ e₂ n : ℕ} (ends₁ : Fin e₁ → Sym2 (Fin n
     edgeUnion ends₁ ends₂ (Fin.natAdd e₁ j) = ends₂ j := by
   simp [edgeUnion]
 
+private theorem castAdd_ne_natAdd {e₁ e₂ : ℕ} (i : Fin e₁) (j : Fin e₂) :
+    Fin.castAdd e₂ i ≠ Fin.natAdd e₁ j := fun h => by
+  have hv := congrArg Fin.val h
+  simp only [Fin.val_castAdd, Fin.val_natAdd] at hv
+  omega
+
 private def blockPerm {e₁ e₂ : ℕ} (p₁ : Equiv.Perm (Fin e₁)) (p₂ : Equiv.Perm (Fin e₂)) :
     Equiv.Perm (Fin (e₁ + e₂)) :=
   (finSumFinEquiv.symm.trans (Equiv.sumCongr p₁ p₂)).trans finSumFinEquiv
 
 private theorem blockPerm_castAdd {e₁ e₂ : ℕ} (p₁ : Equiv.Perm (Fin e₁)) (p₂ : Equiv.Perm (Fin e₂))
     (i : Fin e₁) : blockPerm p₁ p₂ (Fin.castAdd e₂ i) = Fin.castAdd e₂ (p₁ i) := by
-  dsimp only [blockPerm]
-  simp only [Equiv.trans_apply]
-  have h1 : finSumFinEquiv (Sum.inl i) = Fin.castAdd e₂ i := rfl
-  rw [← h1, Equiv.symm_apply_apply]
-  rfl
+  simp [blockPerm]
 
 private theorem blockPerm_natAdd {e₁ e₂ : ℕ} (p₁ : Equiv.Perm (Fin e₁)) (p₂ : Equiv.Perm (Fin e₂))
     (j : Fin e₂) : blockPerm p₁ p₂ (Fin.natAdd e₁ j) = Fin.natAdd e₁ (p₂ j) := by
-  dsimp only [blockPerm]
-  simp only [Equiv.trans_apply]
-  have h1 : finSumFinEquiv (Sum.inr j) = Fin.natAdd e₁ j := rfl
-  rw [← h1, Equiv.symm_apply_apply]
-  rfl
+  simp [blockPerm]
 
 /-- Property 5.3 of [PettieRamachandran2002] for `(ends₁, ends₂)`: for every permutation on
 `Fin (e₁ + e₂)`, `msf (edgeUnion ends₁ ends₂)` decomposes disjointly into the two component MSFs. -/
@@ -109,8 +107,8 @@ theorem msfDecomposes_iff {e₁ e₂ n : ℕ} (ends₁ : Fin e₁ → Sym2 (Fin 
 private theorem joins_inter_eq {E V : Type*} (ends : E → Sym2 V)
     (E₁ E₂ S : Set E) (V₁ V₂ : Set V)
     (hcover : ∀ e ∈ S, e ∈ E₁ ∨ e ∈ E₂)
-    (hV₁ : ∀ e ∈ E₁, ∀ a b, ends e = s(a, b) → a ∈ V₁ ∧ b ∈ V₁)
-    (hV₂ : ∀ e ∈ E₂, ∀ a b, ends e = s(a, b) → a ∈ V₂ ∧ b ∈ V₂)
+    (hV₁ : ∀ e ∈ E₁, ∀ v ∈ ends e, v ∈ V₁)
+    (hV₂ : ∀ e ∈ E₂, ∀ v ∈ ends e, v ∈ V₂)
     (hinter : (V₁ ∩ V₂).Subsingleton)
     {u v : V} (hu : u ∈ V₁) (hv : v ∈ V₁) :
     Cslib.Multigraph.Joins ends S u v ↔ Cslib.Multigraph.Joins ends (S ∩ E₁) u v := by
@@ -118,52 +116,69 @@ private theorem joins_inter_eq {E V : Type*} (ends : E → Sym2 V)
   constructor
   · intro hc
     let z : V := if hne : (V₁ ∩ V₂).Nonempty then hne.some else u
-    have hz_all : ∀ x ∈ V₂, x ∈ V₁ → x = z := fun x hx₂ hx₁ => by
-      have hne : (V₁ ∩ V₂).Nonempty := ⟨x, hx₁, hx₂⟩
-      dsimp only [z]
-      rw [dite_eq_left_of_eq_true (eq_true hne)]
-      exact hinter ⟨hx₁, hx₂⟩ hne.some_mem
     let proj : V → V := fun x => if x ∈ V₁ then x else z
     have hp_eq : ∀ x ∈ V₂, proj x = z := fun x hx₂ => by
-      dsimp only [proj]
-      split_ifs with hx₁
-      · exact hz_all x hx₂ hx₁
+      dsimp only [proj, z]
+      split_ifs with hx₁ hne
+      · exact hinter ⟨hx₁, hx₂⟩ hne.some_mem
+      · exact absurd ⟨x, hx₁, hx₂⟩ hne
+      · rfl
       · rfl
     have hlift : Cslib.Multigraph.Joins ends (S ∩ E₁) (proj u) (proj v) := by
       refine Cslib.Multigraph.Joins.lift proj (fun e heS a b hab => ?_) hc
       rcases hcover e heS with he₁ | he₂
-      · obtain ⟨ha, hb⟩ := hV₁ e he₁ a b hab
+      · have ha : a ∈ V₁ := hV₁ e he₁ a (hab ▸ Sym2.mem_mk_left a b)
+        have hb : b ∈ V₁ := hV₁ e he₁ b (hab ▸ Sym2.mem_mk_right a b)
         simp only [proj, ha, hb, ↓reduceIte]
         exact Cslib.Multigraph.Joins.of_mem ⟨heS, he₁⟩ hab
-      · obtain ⟨ha, hb⟩ := hV₂ e he₂ a b hab
-        rw [hp_eq a ha, hp_eq b hb]
+      · rw [hp_eq a (hV₂ e he₂ a (hab ▸ Sym2.mem_mk_left a b)),
+          hp_eq b (hV₂ e he₂ b (hab ▸ Sym2.mem_mk_right a b))]
     simpa [proj, hu, hv] using hlift
   · exact Cslib.Multigraph.Joins.mono Set.inter_subset_left
 
 private theorem joins_emb_iff {E₁ E₂ V : Type*} (ends₁ : E₁ → Sym2 V) (ends₂ : E₂ → Sym2 V)
     (ι : E₁ ↪ E₂) (hEnds : ∀ i : E₁, ends₂ (ι i) = ends₁ i)
     (V₁ V₂ : Set V)
-    (hV₁ : ∀ i : E₁, ∀ a b : V, ends₁ i = s(a, b) → a ∈ V₁ ∧ b ∈ V₁)
-    (hV₂ : ∀ e : E₂, e ∉ Set.range ι → ∀ a b : V, ends₂ e = s(a, b) → a ∈ V₂ ∧ b ∈ V₂)
+    (hV₁ : ∀ i : E₁, ∀ v ∈ ends₁ i, v ∈ V₁)
+    (hV₂ : ∀ e : E₂, e ∉ Set.range ι → ∀ v ∈ ends₂ e, v ∈ V₂)
     (hinter : (V₁ ∩ V₂).Subsingleton)
     (S : Set E₂) {u v : V} (hu : u ∈ V₁) (hv : v ∈ V₁) :
     Cslib.Multigraph.Joins ends₂ S u v ↔ Cslib.Multigraph.Joins ends₁ (ι ⁻¹' S) u v := by
   have h1 := joins_inter_eq ends₂ (Set.range ι) (Set.range ι)ᶜ S V₁ V₂
     (fun e _ => em (e ∈ Set.range ι))
-    (fun e he a b hab => by
-      obtain ⟨i, rfl⟩ := he
-      exact hV₁ i a b (hEnds i ▸ hab))
-    (fun e he a b hab => hV₂ e he a b hab)
-    hinter hu hv
+    (fun _ ⟨i, hi⟩ v hv => by
+      subst hi
+      exact hV₁ i v (hEnds i ▸ hv))
+    hV₂ hinter hu hv
   rw [h1]
   constructor
-  · intro hc
-    refine Cslib.Multigraph.Joins.lift id (fun e he a b hab => ?_) hc
-    obtain ⟨heS, i, rfl⟩ := he
-    exact Cslib.Multigraph.Joins.of_mem heS (hEnds i ▸ hab)
-  · intro hc
-    refine Cslib.Multigraph.Joins.lift id (fun i hi a b hab => ?_) hc
-    exact Cslib.Multigraph.Joins.of_mem ⟨hi, i, rfl⟩ (hab ▸ hEnds i)
+  · exact Cslib.Multigraph.Joins.lift id fun _ ⟨heS, i, hi⟩ _ _ hab =>
+      Cslib.Multigraph.Joins.of_mem (hi ▸ heS) (hEnds i ▸ hi ▸ hab)
+  · exact Cslib.Multigraph.Joins.lift id fun i hi _ _ hab =>
+      Cslib.Multigraph.Joins.of_mem ⟨hi, i, rfl⟩ (hab ▸ hEnds i)
+
+private theorem mem_msf_emb_iff {E₁ E₂ V W : Type*} [Fintype E₁] [Fintype E₂] [LinearOrder W]
+    (ends₁ : E₁ → Sym2 V) (ends₂ : E₂ → Sym2 V)
+    (ι : E₁ ↪ E₂) (hEnds : ∀ i : E₁, ends₂ (ι i) = ends₁ i)
+    (V₁ V₂ : Set V)
+    (hV₁ : ∀ i : E₁, ∀ v ∈ ends₁ i, v ∈ V₁)
+    (hV₂ : ∀ e : E₂, e ∉ Set.range ι → ∀ v ∈ ends₂ e, v ∈ V₂)
+    (hinter : (V₁ ∩ V₂).Subsingleton)
+    (w : E₂ → W) (i : E₁) :
+    ι i ∈ Cslib.Multigraph.msf ends₂ w Finset.univ ↔
+      i ∈ Cslib.Multigraph.msf ends₁ (w ∘ ι) Finset.univ := by
+  induction hi : ends₁ i using Sym2.ind with
+  | _ a b =>
+    have hab : ends₂ (ι i) = s(a, b) := (hEnds i).trans hi
+    have ha : a ∈ V₁ := hV₁ i a (hi ▸ Sym2.mem_mk_left a b)
+    have hb : b ∈ V₁ := hV₁ i b (hi ▸ Sym2.mem_mk_right a b)
+    have hconn := joins_emb_iff ends₁ ends₂ ι hEnds V₁ V₂ hV₁ hV₂ hinter
+      {f | f ∈ (Finset.univ : Finset E₂) ∧ w f < w (ι i)} ha hb
+    have hpre : ι ⁻¹' {f | f ∈ (Finset.univ : Finset E₂) ∧ w f < w (ι i)} =
+        {x | x ∈ (Finset.univ : Finset E₁) ∧ (w ∘ ι) x < (w ∘ ι) i} :=
+      Set.ext fun _ => by simp
+    rw [Cslib.Multigraph.mem_msf_iff w hab, Cslib.Multigraph.mem_msf_iff (w ∘ ι) hi, hconn, hpre]
+    simp
 
 /-- Step toward Theorem 5.8 of [PettieRamachandran2002] (#8624), Property 5.3 (§5.1, p. 25):
 if vertex supports `V₁`, `V₂` share at most one vertex, then `MSFDecomposes ends₁ ends₂` holds. -/
@@ -176,82 +191,32 @@ theorem msfDecomposes_of_card_inter_le_one {e₁ e₂ n : ℕ}
     MSFDecomposes ends₁ ends₂ := by
   rw [msfDecomposes_iff]
   intro p
-  have hV₁' : ∀ i : Fin e₁, ∀ a b : Fin n, ends₁ i = s(a, b) →
-      a ∈ (V₁ : Set (Fin n)) ∧ b ∈ (V₁ : Set (Fin n)) := fun i a b hab =>
-    ⟨hV₁ i a (hab ▸ Sym2.mem_mk_left a b), hV₁ i b (hab ▸ Sym2.mem_mk_right a b)⟩
-  have hV₂' : ∀ j : Fin e₂, ∀ a b : Fin n, ends₂ j = s(a, b) →
-      a ∈ (V₂ : Set (Fin n)) ∧ b ∈ (V₂ : Set (Fin n)) := fun j a b hab =>
-    ⟨hV₂ j a (hab ▸ Sym2.mem_mk_left a b), hV₂ j b (hab ▸ Sym2.mem_mk_right a b)⟩
   have hsub12 : ((V₁ : Set (Fin n)) ∩ (V₂ : Set (Fin n))).Subsingleton := fun x hx y hy =>
     Finset.card_le_one.mp hinter x (Finset.mem_inter.mpr hx) y (Finset.mem_inter.mpr hy)
-  have hsub21 : ((V₂ : Set (Fin n)) ∩ (V₁ : Set (Fin n))).Subsingleton := by
-    rw [Set.inter_comm]; exact hsub12
   let embL : Fin e₁ ↪ Fin (e₁ + e₂) := ⟨Fin.castAdd e₂, Fin.castAdd_injective _ _⟩
   let embR : Fin e₂ ↪ Fin (e₁ + e₂) := ⟨Fin.natAdd e₁, Fin.natAdd_injective _ _⟩
-  have hnotL : ∀ e : Fin (e₁ + e₂), e ∉ Set.range embL → ∀ a b : Fin n,
-      edgeUnion ends₁ ends₂ e = s(a, b) → a ∈ (V₂ : Set (Fin n)) ∧ b ∈ (V₂ : Set (Fin n)) := by
-    intro e he a b hab
-    have hge : ¬ e.val < e₁ := fun h => he ⟨⟨e.val, h⟩, Fin.ext rfl⟩
-    exact hV₂' ⟨e.val - e₁, by omega⟩ a b ((dite_eq_right hge).symm.trans hab)
-  have hnotR : ∀ e : Fin (e₁ + e₂), e ∉ Set.range embR → ∀ a b : Fin n,
-      edgeUnion ends₁ ends₂ e = s(a, b) → a ∈ (V₁ : Set (Fin n)) ∧ b ∈ (V₁ : Set (Fin n)) := by
-    intro e he a b hab
-    have hlt : e.val < e₁ :=
-      not_le.mp fun hle => he ⟨⟨e.val - e₁, by omega⟩, Fin.ext (Nat.add_sub_of_le hle)⟩
-    exact hV₁' ⟨e.val, hlt⟩ a b ((dite_eq_left hlt).symm.trans hab)
+  have hnotL : ∀ e, e ∉ Set.range embL → ∀ v ∈ edgeUnion ends₁ ends₂ e,
+      v ∈ (V₂ : Set (Fin n)) :=
+    Fin.addCases (fun i h => absurd ⟨i, rfl⟩ h)
+      (fun j _ v hv => hV₂ j v (edgeUnion_natAdd ends₁ ends₂ j ▸ hv))
+  have hnotR : ∀ e, e ∉ Set.range embR → ∀ v ∈ edgeUnion ends₁ ends₂ e,
+      v ∈ (V₁ : Set (Fin n)) :=
+    Fin.addCases (fun i _ v hv => hV₁ i v (edgeUnion_castAdd ends₁ ends₂ i ▸ hv))
+      (fun j h => absurd ⟨j, rfl⟩ h)
   ext e
-  rw [Finset.mem_union, Finset.mem_map, Finset.mem_map]
-  by_cases he : e.val < e₁
-  · let i : Fin e₁ := ⟨e.val, he⟩
-    have hie : Fin.castAdd e₂ i = e := Fin.ext rfl
-    have he_ends : edgeUnion ends₁ ends₂ e = ends₁ i := dite_eq_left he
-    induction hi : ends₁ i using Sym2.ind with
-    | _ a b =>
-      have hab : edgeUnion ends₁ ends₂ e = s(a, b) := he_ends.trans hi
-      obtain ⟨ha, hb⟩ := hV₁' i a b hi
-      have hconn_iff := joins_emb_iff ends₁ (edgeUnion ends₁ ends₂) embL
-        (edgeUnion_castAdd ends₁ ends₂) (V₁ : Set (Fin n)) (V₂ : Set (Fin n))
-        hV₁' hnotL hsub12 {f | f ∈ (Finset.univ : Finset (Fin (e₁ + e₂))) ∧ p f < p e} ha hb
-      have hpre : embL ⁻¹' {f | f ∈ (Finset.univ : Finset (Fin (e₁ + e₂))) ∧ p f < p e} =
-          {x | x ∈ (Finset.univ : Finset (Fin e₁)) ∧
-            p (Fin.castAdd e₂ x) < p (Fin.castAdd e₂ i)} :=
-        Set.ext fun x => by simp [embL, hie]
-      rw [hpre] at hconn_iff
-      rw [Cslib.Multigraph.mem_msf_iff p hab]
-      refine ⟨fun h => .inl ⟨i, ?_, hie⟩, ?_⟩
-      · rw [Cslib.Multigraph.mem_msf_iff (fun x => p (Fin.castAdd e₂ x)) hi]
-        exact ⟨Finset.mem_univ _, fun hc => h.2 (hconn_iff.mpr hc)⟩
-      · rintro (⟨x, hx, hxe⟩ | ⟨y, _, hye⟩)
-        · obtain rfl := Fin.castAdd_injective e₁ e₂ (hxe.trans hie.symm)
-          rw [Cslib.Multigraph.mem_msf_iff (fun y => p (Fin.castAdd e₂ y)) hi] at hx
-          exact ⟨Finset.mem_univ _, fun hc => hx.2 (hconn_iff.mp hc)⟩
-        · have : e.val = e₁ + y.val := congrArg Fin.val hye.symm
-          omega
-  · let j : Fin e₂ := ⟨e.val - e₁, by omega⟩
-    have hje : Fin.natAdd e₁ j = e := Fin.ext (by simp [j]; omega)
-    have he_ends : edgeUnion ends₁ ends₂ e = ends₂ j := dite_eq_right he
-    induction hj : ends₂ j using Sym2.ind with
-    | _ a b =>
-      have hab : edgeUnion ends₁ ends₂ e = s(a, b) := he_ends.trans hj
-      obtain ⟨ha, hb⟩ := hV₂' j a b hj
-      have hconn_iff := joins_emb_iff ends₂ (edgeUnion ends₁ ends₂) embR
-        (edgeUnion_natAdd ends₁ ends₂) (V₂ : Set (Fin n)) (V₁ : Set (Fin n))
-        hV₂' hnotR hsub21 {f | f ∈ (Finset.univ : Finset (Fin (e₁ + e₂))) ∧ p f < p e} ha hb
-      have hpre : embR ⁻¹' {f | f ∈ (Finset.univ : Finset (Fin (e₁ + e₂))) ∧ p f < p e} =
-          {x | x ∈ (Finset.univ : Finset (Fin e₂)) ∧
-            p (Fin.natAdd e₁ x) < p (Fin.natAdd e₁ j)} :=
-        Set.ext fun x => by simp [embR, hje]
-      rw [hpre] at hconn_iff
-      rw [Cslib.Multigraph.mem_msf_iff p hab]
-      refine ⟨fun h => .inr ⟨j, ?_, hje⟩, ?_⟩
-      · rw [Cslib.Multigraph.mem_msf_iff (fun x => p (Fin.natAdd e₁ x)) hj]
-        exact ⟨Finset.mem_univ _, fun hc => h.2 (hconn_iff.mpr hc)⟩
-      · rintro (⟨x, _, hxe⟩ | ⟨y, hy, hye⟩)
-        · have : x.val = e.val := congrArg Fin.val hxe
-          omega
-        · obtain rfl := Fin.natAdd_injective _ _ (hye.trans hje.symm)
-          rw [Cslib.Multigraph.mem_msf_iff (fun x => p (Fin.natAdd e₁ x)) hj] at hy
-          exact ⟨Finset.mem_univ _, fun hc => hy.2 (hconn_iff.mp hc)⟩
+  refine Fin.addCases (fun i => ?_) (fun j => ?_) e
+  · have hmem : Fin.castAdd e₂ i ∈ Cslib.Multigraph.msf (edgeUnion ends₁ ends₂) p Finset.univ ↔
+        i ∈ Cslib.Multigraph.msf ends₁ (fun x => p (Fin.castAdd e₂ x)) Finset.univ :=
+      mem_msf_emb_iff ends₁ (edgeUnion ends₁ ends₂) embL (edgeUnion_castAdd ends₁ ends₂)
+        V₁ V₂ hV₁ hnotL hsub12 p i
+    rw [hmem, Finset.mem_union]
+    simp [fun j => (castAdd_ne_natAdd i j).symm]
+  · have hmem : Fin.natAdd e₁ j ∈ Cslib.Multigraph.msf (edgeUnion ends₁ ends₂) p Finset.univ ↔
+        j ∈ Cslib.Multigraph.msf ends₂ (fun x => p (Fin.natAdd e₁ x)) Finset.univ :=
+      mem_msf_emb_iff ends₂ (edgeUnion ends₁ ends₂) embR (edgeUnion_natAdd ends₁ ends₂)
+        V₂ V₁ hV₂ hnotR (Set.inter_comm (V₁ : Set (Fin n)) V₂ ▸ hsub12) p j
+    rw [hmem, Finset.mem_union]
+    simp [fun i => castAdd_ne_natAdd i j]
 
 /-! ## Intra-Block Pruning, Adversary Lower Bound, and Grafting -/
 
@@ -328,21 +293,35 @@ theorem MSFTree.IsIntraBlock.mapLeaves {e₁ e₂ : ℕ} {α β : Type} {f : α 
   | .leaf _, _ => trivial
   | .node _ _ _ _, ⟨hblk, hl, hr⟩ => ⟨hblk, hl.mapLeaves, hr.mapLeaves⟩
 
-private theorem adversary_branch {eQ : ℕ} {αQ : Type} {fQ : Equiv.Perm (Fin eQ) → αQ}
-    {Q : Finset (Equiv.Perm (Fin eQ))} (hQ : Q.Nonempty) (i' j' : Fin eQ) {other dL dR : ℕ}
-    (hL_rec : ∀ P' : Finset (Equiv.Perm (Fin eQ)), P'.Nonempty → P' ⊆ Q →
-      (∀ p ∈ P', (p i').val < (p j').val) → optDepthOn fQ P' + other ≤ dL)
-    (hR_rec : ∀ P' : Finset (Equiv.Perm (Fin eQ)), P'.Nonempty → P' ⊆ Q →
-      (∀ p ∈ P', ¬ ((p i').val < (p j').val)) → optDepthOn fQ P' + other ≤ dR) :
-    optDepthOn fQ Q + other ≤ 1 + max dL dR := by
+private theorem adversary_branch {e eQ eR : ℕ} {α αQ : Type}
+    {fQ : Equiv.Perm (Fin eQ) → αQ}
+    {combine : Equiv.Perm (Fin eQ) → Equiv.Perm (Fin eR) → Equiv.Perm (Fin e)}
+    {target : Equiv.Perm (Fin eQ) → Equiv.Perm (Fin eR) → α}
+    {Q : Finset (Equiv.Perm (Fin eQ))} {R : Finset (Equiv.Perm (Fin eR))}
+    (hQ : Q.Nonempty) {i j : Fin e} (i' j' : Fin eQ) {l r : MSFTree e α} {other : ℕ}
+    (hbr : ∀ q s, (combine q s i).val < (combine q s j).val ↔ (q i').val < (q j').val)
+    (hAg : ∀ q ∈ Q, ∀ s ∈ R, (MSFTree.node i j l r).eval (combine q s) = target q s)
+    (hL_rec : ∀ P' : Finset (Equiv.Perm (Fin eQ)), P'.Nonempty →
+      (∀ q ∈ P', ∀ s ∈ R, l.eval (combine q s) = target q s) →
+      optDepthOn fQ P' + other ≤ l.depth)
+    (hR_rec : ∀ P' : Finset (Equiv.Perm (Fin eQ)), P'.Nonempty →
+      (∀ q ∈ P', ∀ s ∈ R, r.eval (combine q s) = target q s) →
+      optDepthOn fQ P' + other ≤ r.depth) :
+    optDepthOn fQ Q + other ≤ 1 + max l.depth r.depth := by
+  have hL_eval : ∀ P' ⊆ Q, (∀ q ∈ P', (q i').val < (q j').val) →
+      ∀ q ∈ P', ∀ s ∈ R, l.eval (combine q s) = target q s := fun P' hsub hlt q hq s hs => by
+    simpa [MSFTree.eval, (hbr q s).mpr (hlt q hq)] using hAg q (hsub hq) s hs
+  have hR_eval : ∀ P' ⊆ Q, (∀ q ∈ P', ¬ (q i').val < (q j').val) →
+      ∀ q ∈ P', ∀ s ∈ R, r.eval (combine q s) = target q s := fun P' hsub hge q hq s hs => by
+    simpa [MSFTree.eval, mt (hbr q s).mp (hge q hq)] using hAg q (hsub hq) s hs
   let PL := Q.filter fun p => decide ((p i').val < (p j').val)
   let PR := Q.filter fun p => !decide ((p i').val < (p j').val)
   by_cases hL : PL.Nonempty
   · by_cases hR : PR.Nonempty
-    · have hrecL := hL_rec PL hL (Finset.filter_subset _ _) fun p hp =>
-        of_decide_eq_true (Finset.mem_filter.mp hp).2
-      have hrecR := hR_rec PR hR (Finset.filter_subset _ _) fun p hp => by
-        simpa using (Finset.mem_filter.mp hp).2
+    · have hrecL := hL_rec PL hL (hL_eval PL (Finset.filter_subset _ _) fun p hp =>
+        of_decide_eq_true (Finset.mem_filter.mp hp).2)
+      have hrecR := hR_rec PR hR (hR_eval PR (Finset.filter_subset _ _) fun p hp => by
+        simpa using (Finset.mem_filter.mp hp).2)
       obtain ⟨TL, hAgL, hdL⟩ := exists_opt_msfTree fQ PL
       obtain ⟨TR, hAgR, hdR⟩ := exists_opt_msfTree fQ PR
       rw [MSFTree.agreesOn_iff] at hAgL hAgR
@@ -358,20 +337,13 @@ private theorem adversary_branch {eQ : ℕ} {αQ : Type} {fQ : Equiv.Perm (Fin e
         rw [hdL, hdR] at this
         exact this
       omega
-    · have hsub : ∀ p ∈ Q, (p i').val < (p j').val := fun p hp => by
+    · have hrecL := hL_rec Q hQ (hL_eval Q Finset.Subset.rfl fun p hp => by
         by_contra hnot
-        exact hR ⟨p, Finset.mem_filter.mpr ⟨hp, by simp [hnot]⟩⟩
-      have hrecL := hL_rec Q hQ Finset.Subset.rfl hsub
+        exact hR ⟨p, Finset.mem_filter.mpr ⟨hp, by simp [hnot]⟩⟩)
       omega
-  · by_cases hR : PR.Nonempty
-    · have hsub : ∀ p ∈ Q, ¬ ((p i').val < (p j').val) := fun p hp hlt =>
-        hL ⟨p, Finset.mem_filter.mpr ⟨hp, decide_eq_true hlt⟩⟩
-      have hrecR := hR_rec Q hQ Finset.Subset.rfl hsub
-      omega
-    · obtain ⟨pStar, hpStar⟩ := hQ
-      by_cases hlt : (pStar i').val < (pStar j').val
-      · exact absurd ⟨pStar, Finset.mem_filter.mpr ⟨hpStar, decide_eq_true hlt⟩⟩ hL
-      · exact absurd ⟨pStar, Finset.mem_filter.mpr ⟨hpStar, by simp [hlt]⟩⟩ hR
+  · have hrecR := hR_rec Q hQ (hR_eval Q Finset.Subset.rfl fun p hp hlt =>
+      hL ⟨p, Finset.mem_filter.mpr ⟨hp, decide_eq_true hlt⟩⟩)
+    omega
 
 private theorem adversary_pair {e₁ e₂ : ℕ} {α₁ α₂ : Type}
     (f₁ : Equiv.Perm (Fin e₁) → α₁) (f₂ : Equiv.Perm (Fin e₂) → α₂)
@@ -384,67 +356,41 @@ private theorem adversary_pair {e₁ e₂ : ℕ} {α₁ α₂ : Type}
   | leaf ans =>
     obtain ⟨p₂Star, hp₂Star⟩ := hP₂
     obtain ⟨p₁Star, hp₁Star⟩ := hP₁
-    have ha₁ : (MSFTree.leaf ans.1 : MSFTree e₁ α₁).AgreesOn f₁ P₁ :=
-      (MSFTree.agreesOn_iff _ _ _).mpr fun p₁ hp₁ => by
-      have h := congrArg Prod.fst (hAg p₁ hp₁ p₂Star hp₂Star)
-      simpa [MSFTree.eval] using h
-    have ha₂ : (MSFTree.leaf ans.2 : MSFTree e₂ α₂).AgreesOn f₂ P₂ :=
-      (MSFTree.agreesOn_iff _ _ _).mpr fun p₂ hp₂ => by
-      have h := congrArg Prod.snd (hAg p₁Star hp₁Star p₂ hp₂)
-      simpa [MSFTree.eval] using h
-    have h1 : optDepthOn f₁ P₁ ≤ 0 := optDepthOn_le_of_agrees ha₁
-    have h2 : optDepthOn f₂ P₂ ≤ 0 := optDepthOn_le_of_agrees ha₂
+    have h1 : optDepthOn f₁ P₁ ≤ 0 := optDepthOn_le_of_agrees (T := .leaf ans.1)
+      ((MSFTree.agreesOn_iff _ _ _).mpr fun p₁ hp₁ => by
+        simpa [MSFTree.eval] using congrArg Prod.fst (hAg p₁ hp₁ p₂Star hp₂Star))
+    have h2 : optDepthOn f₂ P₂ ≤ 0 := optDepthOn_le_of_agrees (T := .leaf ans.2)
+      ((MSFTree.agreesOn_iff _ _ _).mpr fun p₂ hp₂ => by
+        simpa [MSFTree.eval] using congrArg Prod.snd (hAg p₁Star hp₁Star p₂ hp₂))
     dsimp only [MSFTree.depth]
     omega
   | node i j l r ihl ihr =>
     obtain ⟨hblk, hl, hr⟩ := hintra
     dsimp only [MSFTree.depth]
-    rcases hblk with ⟨hi1, hj1⟩ | ⟨hi2, hj2⟩
-    · let i' : Fin e₁ := ⟨i.val, hi1⟩
-      let j' : Fin e₁ := ⟨j.val, hj1⟩
-      have hbr : ∀ (p₁ : Equiv.Perm (Fin e₁)) (p₂ : Equiv.Perm (Fin e₂)),
-          (blockPerm p₁ p₂ i).val < (blockPerm p₁ p₂ j).val ↔ (p₁ i').val < (p₁ j').val := by
-        intro p₁ p₂
-        have hie : Fin.castAdd e₂ i' = i := Fin.ext rfl
-        have hje : Fin.castAdd e₂ j' = j := Fin.ext rfl
-        rw [← hie, ← hje, blockPerm_castAdd, blockPerm_castAdd]
-        simp
-      exact adversary_branch hP₁ i' j'
-        (fun P' hP' hsub hlt => ihl hl hP' hP₂ fun p₁ hp₁ p₂ hp₂ => by
-          have h := hAg p₁ (hsub hp₁) p₂ hp₂
-          have hcmp : (blockPerm p₁ p₂ i).val < (blockPerm p₁ p₂ j).val :=
-            (hbr p₁ p₂).mpr (hlt p₁ hp₁)
-          simpa [MSFTree.eval, hcmp] using h)
-        (fun P' hP' hsub hge => ihr hr hP' hP₂ fun p₁ hp₁ p₂ hp₂ => by
-          have h := hAg p₁ (hsub hp₁) p₂ hp₂
-          have hcmp : ¬ ((blockPerm p₁ p₂ i).val < (blockPerm p₁ p₂ j).val) :=
-            fun x => hge p₁ hp₁ ((hbr p₁ p₂).mp x)
-          simpa [MSFTree.eval, hcmp] using h)
-    · let i' : Fin e₂ := ⟨i.val - e₁, by omega⟩
-      let j' : Fin e₂ := ⟨j.val - e₁, by omega⟩
-      have hbr : ∀ (p₁ : Equiv.Perm (Fin e₁)) (p₂ : Equiv.Perm (Fin e₂)),
-          (blockPerm p₁ p₂ i).val < (blockPerm p₁ p₂ j).val ↔ (p₂ i').val < (p₂ j').val := by
-        intro p₁ p₂
-        have hie : Fin.natAdd e₁ i' = i := Fin.ext (by simp [i']; omega)
-        have hje : Fin.natAdd e₁ j' = j := Fin.ext (by simp [j']; omega)
-        rw [← hie, ← hje, blockPerm_natAdd, blockPerm_natAdd]
-        simp
-      rw [Nat.add_comm]
-      exact adversary_branch hP₂ i' j'
-        (fun P' hP' hsub hlt => by
-          rw [Nat.add_comm]
-          exact ihl hl hP₁ hP' fun p₁ hp₁ p₂ hp₂ => by
-            have h := hAg p₁ hp₁ p₂ (hsub hp₂)
-            have hcmp : (blockPerm p₁ p₂ i).val < (blockPerm p₁ p₂ j).val :=
-              (hbr p₁ p₂).mpr (hlt p₂ hp₂)
-            simpa [MSFTree.eval, hcmp] using h)
-        (fun P' hP' hsub hge => by
-          rw [Nat.add_comm]
-          exact ihr hr hP₁ hP' fun p₁ hp₁ p₂ hp₂ => by
-            have h := hAg p₁ hp₁ p₂ (hsub hp₂)
-            have hcmp : ¬ ((blockPerm p₁ p₂ i).val < (blockPerm p₁ p₂ j).val) :=
-              fun x => hge p₂ hp₂ ((hbr p₁ p₂).mp x)
-            simpa [MSFTree.eval, hcmp] using h)
+    induction i using Fin.addCases with
+    | left i₁ =>
+      induction j using Fin.addCases with
+      | left j₁ =>
+        exact adversary_branch hP₁ i₁ j₁ (fun p₁ p₂ => by simp [blockPerm_castAdd]) hAg
+          (fun _ hP' => ihl hl hP' hP₂) (fun _ hP' => ihr hr hP' hP₂)
+      | right j₂ =>
+        simp only [Fin.val_castAdd, Fin.val_natAdd] at hblk
+        omega
+    | right i₂ =>
+      induction j using Fin.addCases with
+      | left j₁ =>
+        simp only [Fin.val_castAdd, Fin.val_natAdd] at hblk
+        omega
+      | right j₂ =>
+        rw [Nat.add_comm]
+        exact adversary_branch (combine := fun p₂ p₁ => blockPerm p₁ p₂) hP₂ i₂ j₂
+          (fun p₂ p₁ => by simp [blockPerm_natAdd]) (fun p₂ hp₂ p₁ hp₁ => hAg p₁ hp₁ p₂ hp₂)
+          (fun _ hP' h => by
+            rw [Nat.add_comm]
+            exact ihl hl hP₁ hP' fun p₁ hp₁ p₂ hp₂ => h p₂ hp₂ p₁ hp₁)
+          (fun _ hP' h => by
+            rw [Nat.add_comm]
+            exact ihr hr hP₁ hP' fun p₁ hp₁ p₂ hp₂ => h p₂ hp₂ p₁ hp₁)
 
 /-- Compose sequential decision trees for two components by grafting `T₂` onto every leaf of
 `T₁`. -/
@@ -508,66 +454,38 @@ theorem optDepth_edgeUnion_eq_add {e₁ e₂ n : ℕ} (ends₁ : Fin e₁ → Sy
       intro p₁ _ p₂ _
       dsimp only [Tr]
       rw [MSFTree.mapLeaves_eval, MSFTree.restrictBlock_eval, hcorr (blockPerm p₁ p₂),
-        (msfDecomposes_iff _ _).mp h53 (blockPerm p₁ p₂)]
-      have hm₁ : Cslib.Multigraph.msf ends₁
-          (fun i => blockPerm p₁ p₂ (Fin.castAdd e₂ i)) Finset.univ =
-          Cslib.Multigraph.msf ends₁ p₁ Finset.univ :=
-        msf_congr_lt ends₁ _ p₁ Finset.univ fun a b => by
-          simp only [blockPerm_castAdd, Fin.lt_def, Fin.val_castAdd]
-      have hm₂ : Cslib.Multigraph.msf ends₂
-          (fun j => blockPerm p₁ p₂ (Fin.natAdd e₁ j)) Finset.univ =
-          Cslib.Multigraph.msf ends₂ p₂ Finset.univ :=
-        msf_congr_lt ends₂ _ p₂ Finset.univ fun a b => by
-          simp only [blockPerm_natAdd, Fin.lt_def, Fin.val_natAdd, Nat.add_lt_add_iff_left]
-      rw [hm₁, hm₂]
+        (msfDecomposes_iff _ _).mp h53 (blockPerm p₁ p₂),
+        msf_congr_lt ends₁ _ p₁ _ (fun _ _ => by
+          simp only [blockPerm_castAdd, Fin.lt_def, Fin.val_castAdd]),
+        msf_congr_lt ends₂ _ p₂ _ (fun _ _ => by
+          simp only [blockPerm_natAdd, Fin.lt_def, Fin.val_natAdd, Nat.add_lt_add_iff_left])]
       dsimp only [splitF]
-      ext1 <;> ext x <;> simp only [Finset.mem_preimage, Finset.mem_union, Finset.mem_map,
-        Function.Embedding.coeFn_mk]
-      · constructor
-        · rintro (⟨a, ha, hae⟩ | ⟨b, _, hbe⟩)
-          · rwa [Fin.castAdd_injective e₁ e₂ hae] at ha
-          · exfalso; have : (e₁ + b.val) = x.val := congrArg Fin.val hbe; omega
-        · intro hx
-          exact .inl ⟨x, hx, rfl⟩
-      · constructor
-        · rintro (⟨a, _, hae⟩ | ⟨b, hb, hbe⟩)
-          · exfalso; have : a.val = e₁ + x.val := congrArg Fin.val hae; omega
-          · have hbx : b = x := Fin.ext (by
-              have := congrArg Fin.val hbe; simp at this; omega)
-            rwa [hbx] at hb
-        · intro hx
-          exact .inr ⟨x, hx, rfl⟩
-    have hintra : Tr.IsIntraBlock e₁ e₂ := (T.restrictBlock_isIntraBlock).mapLeaves
+      ext1
+      · ext x
+        rw [Finset.mem_preimage]
+        simp [fun j => (castAdd_ne_natAdd x j).symm]
+      · ext x
+        rw [Finset.mem_preimage]
+        simp [fun i => castAdd_ne_natAdd i x]
     have hadv := adversary_pair
       (fun p => Cslib.Multigraph.msf ends₁ p Finset.univ)
-      (fun p => Cslib.Multigraph.msf ends₂ p Finset.univ) Tr hintra
-      Finset.univ_nonempty Finset.univ_nonempty hAg
+      (fun p => Cslib.Multigraph.msf ends₂ p Finset.univ) Tr
+      T.restrictBlock_isIntraBlock.mapLeaves Finset.univ_nonempty Finset.univ_nonempty hAg
     have hdepth : Tr.depth ≤ optDepth (edgeUnion ends₁ ends₂) := by
       dsimp only [Tr]
       rw [MSFTree.mapLeaves_depth]
-      exact (T.restrictBlock_depth_le).trans hd.le
+      exact T.restrictBlock_depth_le.trans hd.le
     rw [optDepth_eq_optDepthOn ends₁, optDepth_eq_optDepthOn ends₂]
     exact hadv.trans hdepth
   have hub : optDepth (edgeUnion ends₁ ends₂) ≤ optDepth ends₁ + optDepth ends₂ := by
     obtain ⟨T₁, hcorr₁, hd₁⟩ := exists_opt_msfDT ends₁
     obtain ⟨T₂, hcorr₂, hd₂⟩ := exists_opt_msfDT ends₂
     rw [MSFDT.correct_iff] at hcorr₁ hcorr₂
-    let Tg := graftTree T₁ T₂
-    have hcorr : MSFDT.Correct (edgeUnion ends₁ ends₂) Tg :=
+    have hcorr : MSFDT.Correct (edgeUnion ends₁ ends₂) (graftTree T₁ T₂) :=
         (MSFDT.correct_iff _ _).mpr fun p => by
-      dsimp only [Tg]
-      rw [graftTree_eval, hcorr₁ _, hcorr₂ _, (msfDecomposes_iff _ _).mp h53 p]
-      have hm₁ : Cslib.Multigraph.msf ends₁
-          (orderPerm (fun i => p (Fin.castAdd e₂ i))
-            (p.injective.comp (Fin.castAdd_injective _ _))) Finset.univ =
-          Cslib.Multigraph.msf ends₁ (fun i => p (Fin.castAdd e₂ i)) Finset.univ :=
-        msf_congr_lt ends₁ _ _ Finset.univ fun a b => orderPerm_lt_iff _ _ a b
-      have hm₂ : Cslib.Multigraph.msf ends₂
-          (orderPerm (fun j => p (Fin.natAdd e₁ j))
-            (p.injective.comp (Fin.natAdd_injective _ _))) Finset.univ =
-          Cslib.Multigraph.msf ends₂ (fun j => p (Fin.natAdd e₁ j)) Finset.univ :=
-        msf_congr_lt ends₂ _ _ Finset.univ fun a b => orderPerm_lt_iff _ _ a b
-      rw [hm₁, hm₂]
+      rw [graftTree_eval, hcorr₁ _, hcorr₂ _, (msfDecomposes_iff _ _).mp h53 p,
+        msf_congr_lt ends₁ _ _ _ (orderPerm_lt_iff _ _),
+        msf_congr_lt ends₂ _ _ _ (orderPerm_lt_iff _ _)]
     exact (optDepth_le_of_correct hcorr).trans ((graftTree_depth_le T₁ T₂).trans (by omega))
   exact le_antisymm hub hlb
 
@@ -611,22 +529,11 @@ theorem edgeUnionList_ends_mem_compVertsList {n : ℕ}
   | nil => exact Fin.elim0 i
   | cons c rest ih =>
     rcases c with ⟨e₁, ends₁⟩
-    intro v hv
-    dsimp only [edgeUnionList, compVertsList] at hv ⊢
-    by_cases h : i.val < e₁
-    · let j : Fin e₁ := ⟨i.val, h⟩
-      have hje : Fin.castAdd (edgeCountList rest) j = i := Fin.ext rfl
-      have he : edgeUnion ends₁ (edgeUnionList rest) i = ends₁ j := by
-        rw [← hje, edgeUnion_castAdd]
-      rw [he] at hv
-      exact Finset.mem_union_left _ (ends_mem_compVerts ends₁ j v hv)
-    · have hi_lt : i.val < e₁ + edgeCountList rest := i.isLt
-      let j : Fin (edgeCountList rest) := ⟨i.val - e₁, by omega⟩
-      have hje : Fin.natAdd e₁ j = i := Fin.ext (by simp [j]; omega)
-      have he : edgeUnion ends₁ (edgeUnionList rest) i = edgeUnionList rest j := by
-        rw [← hje, edgeUnion_natAdd]
-      rw [he] at hv
-      exact Finset.mem_union_right _ (ih j v hv)
+    refine Fin.addCases (fun j v hv => ?_) (fun j v hv => ?_) i
+    · exact Finset.mem_union_left _
+        (ends_mem_compVerts ends₁ j v (by simpa [edgeUnionList, edgeUnion_castAdd] using hv))
+    · exact Finset.mem_union_right _
+        (ih j v (by simpa [edgeUnionList, edgeUnion_natAdd] using hv))
 
 /-- Valid sequential Partition decomposition (Property 5.3 hypothesis of [PettieRamachandran2002]
 in `cons` order): every component shares at most one vertex with the union of the rest. -/
@@ -676,124 +583,85 @@ theorem sum_optDepth_le_optDepthMN {m n : ℕ} (Cs : List (Σ e, Fin e → Sym2 
   rw [← edgeCountList_eq_sum] at hm
   exact optDepth_le_optDepthMN_of_isSimple (edgeUnionList Cs) hsimp hm
 
+private theorem isSimple_map_sym2 {e n m : ℕ} {ends : Fin e → Sym2 (Fin n)}
+    (hG : IsSimple ends) (φ : Fin n ↪ Fin m) :
+    IsSimple (fun i => Sym2.map φ (ends i)) := by
+  rw [isSimple_iff] at hG ⊢
+  refine ⟨fun i hc => hG.1 i ?_, fun _ _ he => hG.2 (Sym2.map.injective φ.injective he)⟩
+  induction hGi : ends i using Sym2.ind with
+  | _ a b =>
+    rw [hGi, Sym2.map_mk, Sym2.mk_isDiag_iff] at hc
+    exact Sym2.mk_isDiag_iff.mpr (φ.injective hc)
+
+private theorem isSimple_edgeUnion {e₁ e₂ n : ℕ}
+    {ends₁ : Fin e₁ → Sym2 (Fin n)} {ends₂ : Fin e₂ → Sym2 (Fin n)}
+    (h₁ : IsSimple ends₁) (h₂ : IsSimple ends₂)
+    (hdisj : ∀ i j, ends₁ i ≠ ends₂ j) :
+    IsSimple (edgeUnion ends₁ ends₂) := by
+  rw [isSimple_iff] at h₁ h₂ ⊢
+  refine ⟨Fin.addCases (fun i => by simpa [edgeUnion_castAdd] using h₁.1 i)
+      (fun j => by simpa [edgeUnion_natAdd] using h₂.1 j), ?_⟩
+  intro i₁ i₂
+  induction i₁ using Fin.addCases with
+  | left a₁ =>
+    induction i₂ using Fin.addCases with
+    | left a₂ =>
+      simp only [edgeUnion_castAdd]
+      exact fun h => congrArg (Fin.castAdd e₂) (h₁.2 h)
+    | right b₂ =>
+      simp only [edgeUnion_castAdd, edgeUnion_natAdd]
+      exact fun h => absurd h (hdisj a₁ b₂)
+  | right b₁ =>
+    induction i₂ using Fin.addCases with
+    | left a₂ =>
+      simp only [edgeUnion_natAdd, edgeUnion_castAdd]
+      exact fun h => absurd h.symm (hdisj a₂ b₁)
+    | right b₂ =>
+      simp only [edgeUnion_natAdd]
+      exact fun h => congrArg (Fin.natAdd e₁) (h₂.2 h)
+
 /-- Step toward Theorem 5.8 of [PettieRamachandran2002] (#8624), Corollary 5.7 (§5.1, p. 26):
 `2 * optDepthMN m n ≤ optDepthMN (2 * m) (2 * n)`. -/
 theorem two_mul_optDepthMN_le (m n : ℕ) : 2 * optDepthMN m n ≤ optDepthMN (2 * m) (2 * n) := by
   obtain ⟨mask, hmask, hlen, heq⟩ := exists_endsOfMask_eq_optDepthMN m n
   let G := endsOfMask n mask
-  let e := (maskEdgePairs n mask).length
   let castN : Fin n ↪ Fin (2 * n) :=
     ⟨fun x => ⟨x.val, by omega⟩, fun _ _ h => Fin.ext (congrArg (Fin.val : Fin (2 * n) → ℕ) h)⟩
   let shiftN : Fin n ↪ Fin (2 * n) :=
-    ⟨fun x => ⟨n + x.val, by omega⟩, fun _ _ h =>
-      Fin.ext (by have := congrArg (Fin.val : Fin (2 * n) → ℕ) h; dsimp only at this; omega)⟩
-  let C₁ : Fin e → Sym2 (Fin (2 * n)) := fun i => Sym2.map castN (G i)
-  let C₂ : Fin e → Sym2 (Fin (2 * n)) := fun i => Sym2.map shiftN (G i)
-  have hG_simp := (isSimple_iff _).mp (endsOfMask_isSimple n mask)
-  have hopt₁ : optDepth G = optDepth C₁ :=
-    optDepth_reindex G C₁ (Equiv.refl _) castN fun _ => rfl
-  have hopt₂ : optDepth G = optDepth C₂ :=
-    optDepth_reindex G C₂ (Equiv.refl _) shiftN fun _ => rfl
-  let V₁ : Finset (Fin (2 * n)) := Finset.univ.map castN
-  let V₂ : Finset (Fin (2 * n)) := Finset.univ.map shiftN
-  have hV₁ : ∀ i : Fin e, ∀ v ∈ C₁ i, v ∈ V₁ := fun i v hv => by
-    dsimp only [C₁, V₁] at hv ⊢
+    ⟨fun x => ⟨n + x.val, by omega⟩, fun _ _ h => Fin.ext (by
+      have hv := congrArg (Fin.val : Fin (2 * n) → ℕ) h
+      dsimp only at hv
+      omega)⟩
+  let C₁ : Fin _ → Sym2 (Fin (2 * n)) := fun i => Sym2.map castN (G i)
+  let C₂ : Fin _ → Sym2 (Fin (2 * n)) := fun i => Sym2.map shiftN (G i)
+  have hmem : ∀ (φ : Fin n ↪ Fin (2 * n)) (i : Fin _) (v : Fin (2 * n)),
+      v ∈ Sym2.map φ (G i) → v ∈ Finset.univ.map φ := fun φ i v hv => by
     rcases Sym2.mem_map.mp hv with ⟨w, _, rfl⟩
     exact Finset.mem_map.mpr ⟨w, Finset.mem_univ _, rfl⟩
-  have hV₂ : ∀ j : Fin e, ∀ v ∈ C₂ j, v ∈ V₂ := fun j v hv => by
-    dsimp only [C₂, V₂] at hv ⊢
-    rcases Sym2.mem_map.mp hv with ⟨w, _, rfl⟩
-    exact Finset.mem_map.mpr ⟨w, Finset.mem_univ _, rfl⟩
-  have hinter : (V₁ ∩ V₂).card ≤ 1 := by
-    have hemp : V₁ ∩ V₂ = ∅ := by
-      dsimp only [V₁, V₂]
-      ext v
-      simp only [Finset.mem_inter, Finset.mem_map, Finset.mem_univ, true_and,
-        Finset.notMem_empty, iff_false, not_and]
-      rintro ⟨a, ha⟩ ⟨b, hb⟩
-      have ha' : a.val = v.val := congrArg Fin.val ha
-      have hb' : n + b.val = v.val := congrArg Fin.val hb
-      have := a.isLt
-      omega
-    rw [hemp, Finset.card_empty]
+  have hemp : Finset.univ.map castN ∩ Finset.univ.map shiftN = ∅ := by
+    ext v
+    simp only [Finset.mem_inter, Finset.mem_map, Finset.mem_univ, true_and,
+      Finset.notMem_empty, iff_false, not_and]
+    rintro ⟨a, ha⟩ ⟨b, hb⟩
+    have ha' : a.val = v.val := congrArg Fin.val ha
+    have hb' : n + b.val = v.val := congrArg Fin.val hb
     omega
   have h53 : MSFDecomposes C₁ C₂ :=
-    msfDecomposes_of_card_inter_le_one C₁ C₂ V₁ V₂ hV₁ hV₂ hinter
-  have hu_simp : IsSimple (edgeUnion C₁ C₂) := by
-    rw [isSimple_iff]
-    refine ⟨fun i => ?_, fun i₁ i₂ he => ?_⟩
-    · by_cases hi : i.val < e
-      · let j : Fin e := ⟨i.val, hi⟩
-        have hje : Fin.castAdd e j = i := Fin.ext rfl
-        rw [← hje, edgeUnion_castAdd]
-        intro hc
-        apply hG_simp.1 j
-        induction hGj : G j using Sym2.ind with
-        | _ a b =>
-          dsimp only [C₁] at hc
-          rw [hGj, Sym2.map_mk, Sym2.mk_isDiag_iff] at hc
-          change (G j).IsDiag
-          rw [hGj, Sym2.mk_isDiag_iff]
-          exact castN.injective hc
-      · let j : Fin e := ⟨i.val - e, by omega⟩
-        have hje : Fin.natAdd e j = i := Fin.ext (by simp [j]; omega)
-        rw [← hje, edgeUnion_natAdd]
-        intro hc
-        apply hG_simp.1 j
-        induction hGj : G j using Sym2.ind with
-        | _ a b =>
-          dsimp only [C₂] at hc
-          rw [hGj, Sym2.map_mk, Sym2.mk_isDiag_iff] at hc
-          change (G j).IsDiag
-          rw [hGj, Sym2.mk_isDiag_iff]
-          exact shiftN.injective hc
-    · by_cases h1 : i₁.val < e <;> by_cases h2 : i₂.val < e
-      · let j₁ : Fin e := ⟨i₁.val, h1⟩
-        let j₂ : Fin e := ⟨i₂.val, h2⟩
-        have hj1 : Fin.castAdd e j₁ = i₁ := Fin.ext rfl
-        have hj2 : Fin.castAdd e j₂ = i₂ := Fin.ext rfl
-        rw [← hj1, ← hj2, edgeUnion_castAdd, edgeUnion_castAdd] at he
-        have hGj : G j₁ = G j₂ := Sym2.map.injective castN.injective he
-        rw [← hj1, ← hj2, hG_simp.2 hGj]
-      · exfalso
-        let j₁ : Fin e := ⟨i₁.val, h1⟩
-        let j₂ : Fin e := ⟨i₂.val - e, by omega⟩
-        have hj1 : Fin.castAdd e j₁ = i₁ := Fin.ext rfl
-        have hj2 : Fin.natAdd e j₂ = i₂ := Fin.ext (by simp [j₂]; omega)
-        rw [← hj1, ← hj2, edgeUnion_castAdd, edgeUnion_natAdd] at he
-        induction hG1 : G j₁ using Sym2.ind with
-        | _ a₁ _ =>
-          have hmem : castN a₁ ∈ C₁ j₁ := by
-            simp only [C₁, hG1, Sym2.map_mk]
-            exact Sym2.mem_mk_left _ _
-          rw [he] at hmem
-          rcases Sym2.mem_map.mp hmem with ⟨b, _, hEq⟩
-          have hv1 : a₁.val = n + b.val := (congrArg Fin.val hEq).symm
-          have := a₁.isLt; omega
-      · exfalso
-        let j₁ : Fin e := ⟨i₁.val - e, by omega⟩
-        let j₂ : Fin e := ⟨i₂.val, h2⟩
-        have hj1 : Fin.natAdd e j₁ = i₁ := Fin.ext (by simp [j₁]; omega)
-        have hj2 : Fin.castAdd e j₂ = i₂ := Fin.ext rfl
-        rw [← hj1, ← hj2, edgeUnion_natAdd, edgeUnion_castAdd] at he
-        induction hG2 : G j₂ using Sym2.ind with
-        | _ a₂ _ =>
-          have hmem : castN a₂ ∈ C₁ j₂ := by
-            simp only [C₁, hG2, Sym2.map_mk]
-            exact Sym2.mem_mk_left _ _
-          rw [← he] at hmem
-          rcases Sym2.mem_map.mp hmem with ⟨b, _, hEq⟩
-          have hv1 : n + b.val = a₂.val := congrArg Fin.val hEq
-          have := a₂.isLt; omega
-      · let j₁ : Fin e := ⟨i₁.val - e, by omega⟩
-        let j₂ : Fin e := ⟨i₂.val - e, by omega⟩
-        have hj1 : Fin.natAdd e j₁ = i₁ := Fin.ext (by simp [j₁]; omega)
-        have hj2 : Fin.natAdd e j₂ = i₂ := Fin.ext (by simp [j₂]; omega)
-        rw [← hj1, ← hj2, edgeUnion_natAdd, edgeUnion_natAdd] at he
-        have hGj : G j₁ = G j₂ := Sym2.map.injective shiftN.injective he
-        rw [← hj1, ← hj2, hG_simp.2 hGj]
+    msfDecomposes_of_card_inter_le_one C₁ C₂ _ _ (hmem castN) (hmem shiftN) (by simp [hemp])
+  have hdisj : ∀ i j, C₁ i ≠ C₂ j := fun i j hij => by
+    induction hGi : G i using Sym2.ind with
+    | _ a b =>
+      have hv₁ : castN a ∈ Finset.univ.map castN := hmem castN i (castN a) (by simp [hGi])
+      have hv₂ : castN a ∈ Finset.univ.map shiftN :=
+        hmem shiftN j (castN a) (hij ▸ (by simp [C₁, hGi] : castN a ∈ C₁ i) : castN a ∈ C₂ j)
+      exact Finset.notMem_empty _ (hemp ▸ Finset.mem_inter.mpr ⟨hv₁, hv₂⟩)
+  have hu_simp : IsSimple (edgeUnion C₁ C₂) :=
+    isSimple_edgeUnion (isSimple_map_sym2 (endsOfMask_isSimple n mask) castN)
+      (isSimple_map_sym2 (endsOfMask_isSimple n mask) shiftN) hdisj
   have htot : 2 * optDepthMN m n = optDepth (edgeUnion C₁ C₂) := by
-    rw [optDepth_edgeUnion_eq_add C₁ C₂ h53, ← hopt₁, ← hopt₂, heq, Nat.two_mul]
+    rw [optDepth_edgeUnion_eq_add C₁ C₂ h53,
+      ← optDepth_reindex G C₁ (Equiv.refl _) castN (fun _ => rfl),
+      ← optDepth_reindex G C₂ (Equiv.refl _) shiftN (fun _ => rfl), heq, Nat.two_mul]
   rw [htot]
   exact optDepth_le_optDepthMN_of_isSimple (edgeUnion C₁ C₂) hu_simp (by omega)
 
