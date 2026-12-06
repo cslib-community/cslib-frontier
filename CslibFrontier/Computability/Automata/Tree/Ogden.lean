@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Automata.Tree.Basic
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Combinatorics.Pigeonhole
 import Mathlib.Data.Finset.Sort
 import Mathlib.Tactic.Linarith
 
@@ -29,7 +30,7 @@ pumping lemma):
   ranked trees and single-hole contexts carrying Boolean node markings, together with forgetful
   projections and additive marked-node counts.
 * **Interesting-node chain decomposition** (`MarkedRTree.exists_marked_chain_decomposition`;
-  [Kuhlmann2008]): for every finite ranked alphabet `A` and `k ≥ 1`, there exists `p ≥ 1`
+  [Kuhlmann2008]): for every finite ranked alphabet `A` and `k : ℕ`, there exists `p ≥ 1`
   (explicitly `∑_{i=0}^k A.maxRank ^ i` when `A.maxRank ≥ 1`, and `2` when `A.maxRank = 0`) such
   that every marked tree with at least `p` marked nodes decomposes into `c' · c₁ ⋯ c_k · t'` with
   at least one marked node in each `c_i` and at most `p` marked nodes in `c₁ ⋯ c_k · t'`.
@@ -646,10 +647,10 @@ private theorem extract_marked_chain (r : ℕ) (s : MarkedRTree A) (h : r + 1 �
         split_ifs at h <;> omega
 
 /-- **Marked-tree chain decomposition** [Kuhlmann2008]:
-For every ranked alphabet `A` and every `k ≥ 1`, there exists `p ≥ 1` such that every marked tree
+For every ranked alphabet `A` and every `k : ℕ`, there exists `p ≥ 1` such that every marked tree
 `tm` with at least `p` marked nodes decomposes as `tm = c' · c₁ ⋯ c_k · t'` where each `c_i`
 contains at least one marked node and `c₁ ⋯ c_k · t'` contains at most `p` marked nodes. -/
-theorem exists_marked_chain_decomposition (A : RankedAlphabet.{u}) (k : ℕ) (hk : 1 ≤ k) :
+theorem exists_marked_chain_decomposition (A : RankedAlphabet.{u}) (k : ℕ) :
     ∃ p : ℕ, 1 ≤ p ∧
       ∀ (tm : MarkedRTree A), p ≤ tm.markedCount →
         ∃ (c' : MarkedContext A) (cs : List (MarkedContext A)) (t' : MarkedRTree A),
@@ -695,39 +696,16 @@ private theorem exists_pigeonhole_chain {Q : Type*} [Fintype Q] (m : ℕ)
     ∃ (g : Fin (m + 1) → Fin (m * Fintype.card Q + 1)),
       StrictMono g ∧ ∀ r : Fin (m + 1), f (g r) = f (g 0) := by
   classical
-  let S : Q → Finset (Fin (m * Fintype.card Q + 1)) :=
-    fun q => Finset.univ.filter (fun a => f a = q)
-  have hsum : ∑ q : Q, (S q).card = m * Fintype.card Q + 1 := by
-    have huniv : Finset.univ.biUnion S =
-        (Finset.univ : Finset (Fin (m * Fintype.card Q + 1))) := by
-      ext a
-      simp [S]
-    have hdisj : ∀ q₁ ∈ (Finset.univ : Finset Q), ∀ q₂ ∈ (Finset.univ : Finset Q),
-        q₁ ≠ q₂ → Disjoint (S q₁) (S q₂) := by
-      intro q₁ _ q₂ _ hne
-      rw [Finset.disjoint_left]
-      intro a ha₁ ha₂
-      simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at ha₁ ha₂
-      exact hne (ha₁.symm.trans ha₂)
-    rw [← Finset.card_biUnion hdisj, huniv, Finset.card_univ, Fintype.card_fin]
-  have hex : ∃ q : Q, m + 1 ≤ (S q).card := by
-    by_contra! hle
-    have hle' : ∑ q : Q, (S q).card ≤ Fintype.card Q * m := by
-      calc ∑ q : Q, (S q).card
-          ≤ ∑ _q : Q, m := Finset.sum_le_sum fun q _ => Nat.lt_succ_iff.mp (hle q)
-        _ = Fintype.card Q * m := by simp [Finset.sum_const, Finset.card_univ]
-    nlinarith
-  obtain ⟨q, hq⟩ := hex
-  refine ⟨fun r => (S q).orderEmbOfFin rfl (Fin.castLE hq r), ?_, ?_⟩
-  · intro a b hab
-    exact ((S q).orderEmbOfFin rfl).strictMono hab
-  · intro r
-    have hr : (S q).orderEmbOfFin rfl (Fin.castLE hq r) ∈ S q :=
-      Finset.orderEmbOfFin_mem (S q) rfl _
-    have h0 : (S q).orderEmbOfFin rfl (Fin.castLE hq 0) ∈ S q :=
-      Finset.orderEmbOfFin_mem (S q) rfl _
-    simp only [S, Finset.mem_filter, Finset.mem_univ, true_and] at hr h0
-    rw [hr, h0]
+  obtain ⟨q, hq⟩ := Fintype.exists_lt_card_fiber_of_mul_lt_card (f := f) (n := m) (by
+    rw [Fintype.card_fin, Nat.mul_comm]
+    omega)
+  let S : Finset (Fin (m * Fintype.card Q + 1)) := Finset.univ.filter (fun a => f a = q)
+  have hq' : m + 1 ≤ S.card := by simpa [S] using Nat.succ_le_of_lt hq
+  refine ⟨fun r => S.orderEmbOfFin rfl (Fin.castLE hq' r),
+    fun _ _ hab => (S.orderEmbOfFin rfl).strictMono hab, fun r => ?_⟩
+  have hr := (Finset.mem_filter.mp (Finset.orderEmbOfFin_mem S rfl (Fin.castLE hq' r))).2
+  have h0 := (Finset.mem_filter.mp (Finset.orderEmbOfFin_mem S rfl (Fin.castLE hq' 0))).2
+  rw [hr, h0]
 
 private theorem split_marked_chain {A : RankedAlphabet.{u}} (M : TreeAutomaton A)
     (cs : List (MarkedContext A)) (t' : MarkedRTree A)
@@ -804,12 +782,12 @@ namespace IsRegular
 variable {A : RankedAlphabet.{u}}
 
 /-- **Generalized Ogden's lemma for regular tree languages** ([Kuhlmann2008]; cf.
-[BaderMoura1982]): For every regular tree language `L` and every `m ≥ 1`, there exists `p ≥ 1`
+[BaderMoura1982]): For every regular tree language `L` and every `m : ℕ`, there exists `p ≥ 1`
 such that every marked tree `tm` whose underlying tree lies in `L` and that has at least `p` marked
 nodes decomposes as `tm = c' · c₁ ⋯ c_m · t'` where each `c_i` contains at least one marked node,
 `c₁ ⋯ c_m · t'` contains at most `p` marked nodes, and `c' · c₁^n ⋯ c_m^n · t' ∈ L` for every
 `n : ℕ`. -/
-theorem ogden_strong {L : Set (RTree A)} (hL : IsRegular L) (m : ℕ) (hm : 1 ≤ m) :
+theorem ogden_strong {L : Set (RTree A)} (hL : IsRegular L) (m : ℕ) :
     ∃ p : ℕ, 1 ≤ p ∧
       ∀ (tm : MarkedRTree A), tm.forget ∈ L → p ≤ tm.markedCount →
         ∃ (c' : MarkedContext A) (cs : List (MarkedContext A)) (t' : MarkedRTree A),
@@ -825,10 +803,8 @@ theorem ogden_strong {L : Set (RTree A)} (hL : IsRegular L) (m : ℕ) (hm : 1 �
   · refine ⟨1, le_refl 1, fun tm _ _ => ?_⟩
     have hempty : IsEmpty M.State := Fintype.card_eq_zero_iff.mp hcard
     exact (hempty.false (M.eval tm.forget)).elim
-  · have hpos : 1 ≤ Fintype.card M.State := Nat.pos_of_ne_zero hcard
-    have hk : 1 ≤ m * Fintype.card M.State := Nat.mul_pos hm hpos
-    obtain ⟨p, hp, htech⟩ :=
-      MarkedRTree.exists_marked_chain_decomposition A (m * Fintype.card M.State) hk
+  · obtain ⟨p, hp, htech⟩ :=
+      MarkedRTree.exists_marked_chain_decomposition A (m * Fintype.card M.State)
     refine ⟨p, hp, fun tm htm hmarked => ?_⟩
     obtain ⟨c₀, cs₀, t₀, hlen, htm_eq, hcs₀_marked, hsub_le⟩ := htech tm hmarked
     obtain ⟨g, hg_mono, hg_eq⟩ := exists_pigeonhole_chain m
@@ -873,7 +849,7 @@ theorem ogden {L : Set (RTree A)} (hL : IsRegular L) :
           1 ≤ c.markedCount ∧
           (c.subst t').markedCount ≤ p ∧
           (∀ n : ℕ, c'.forget.subst (c.forget.iter n t'.forget) ∈ L) := by
-  obtain ⟨p, hp, h⟩ := hL.ogden_strong 1 le_rfl
+  obtain ⟨p, hp, h⟩ := hL.ogden_strong 1
   refine ⟨p, hp, fun tm htm hcnt => ?_⟩
   obtain ⟨c', cs, t', hlen, htm_eq, hcs_cnt, hsub_cnt, hL_iter⟩ := h tm htm hcnt
   rcases cs with _ | ⟨c, _ | _⟩
