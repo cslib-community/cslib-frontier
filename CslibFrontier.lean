@@ -10658,6 +10658,7 @@ public import CslibFrontier.Crypto.Protocols.OT.TetrahedralChosen
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.MultiGaussian
 public import CslibFrontier.Foundations.Combinatorics.Expander.Perm
 public import CslibFrontier.Languages.Probabilistic.Clocked
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.IntervalDecomposition
 public import CslibFrontier.Computability.Complexity.AffineDisperser.Li.ShoupPolyTime
 public import CslibFrontier.Foundations.Data.List.ArgMin
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
