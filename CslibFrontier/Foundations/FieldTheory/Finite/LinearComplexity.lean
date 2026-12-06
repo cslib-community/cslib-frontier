@@ -40,13 +40,17 @@ A certificate `Cslib.LinearRecurringSeq.PrefixLinearComplexityCert` does the sam
 `n` terms of a binary sequence (the bits of a word): a generator `m` of degree `d` with
 `2d ≤ n + 1` and a left inverse of the `d × d` Hankel matrix show that the first `n` terms have
 linear complexity `d` (`PrefixLinearComplexityCert.prefixLinearComplexity_eq`). A certificate
-exists whenever `n` is at least twice that linear complexity
-(`PrefixLinearComplexityCert.check_complete`).
+exists whenever twice that linear complexity is at most `n + 1`
+(`PrefixLinearComplexityCert.check_complete`), the same bound.
 
 ## Main definitions
 
 * `Cslib.LinearRecurringSeq.periodicSeq`: the periodic binary sequence with a given period word.
 * `Cslib.LinearRecurringSeq.dotCode`: the inner product over `𝔽₂` of the low bits of two codes.
+* `Cslib.LinearRecurringSeq.bitSeq`: the binary sequence of the bits of a word.
+* `Cslib.LinearRecurringSeq.windowsCheck`, `Cslib.LinearRecurringSeq.hankelCheck`: the two bit
+  checks, that a polynomial code annihilates the first windows of `bitSeq w` and that rows of
+  codes are a left inverse of its Hankel matrix.
 * `Cslib.LinearRecurringSeq.PeriodicMinpolyCert`: a minimal-polynomial certificate, and its
   check.
 * `Cslib.LinearRecurringSeq.PrefixLinearComplexityCert`: a certificate for the linear complexity
@@ -67,7 +71,7 @@ exists whenever `n` is at least twice that linear complexity
 * [R. Lidl, H. Niederreiter, *Finite Fields*][LidlNiederreiter1997], 2nd ed., Ch. 8.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.LinearRecurringSeq
 
@@ -76,7 +80,7 @@ open Cslib.BitString (bitEquiv)
 
 /-- The periodic binary sequence with period `N` and period word `w`: term `n` is bit `n % N` of
 `w`. For `N = 0`, `n % 0 = n`, so term `n` is bit `n` of `w`. -/
-def periodicSeq (N w : ℕ) : ℕ → ZMod 2 := fun n => bitEquiv.symm (w.testBit (n % N))
+@[expose] def periodicSeq (N w : ℕ) : ℕ → ZMod 2 := fun n => bitEquiv.symm (w.testBit (n % N))
 
 theorem periodicSeq_periodic (N w : ℕ) : Function.Periodic (periodicSeq N w) N := fun n => by
   rw [periodicSeq, periodicSeq, Nat.add_mod_right]
@@ -89,7 +93,7 @@ theorem periodicSeq_add (N a b : ℕ) :
 
 /-- The inner product over `𝔽₂` of the low `d` bits of `a` and `b`, by structural recursion so
 that the kernel evaluates it. -/
-def dotCode : ℕ → ℕ → ℕ → Bool
+@[expose] def dotCode : ℕ → ℕ → ℕ → Bool
   | 0, _, _ => false
   | d + 1, a, b => (a.testBit 0 && b.testBit 0) ^^ dotCode d (a / 2) (b / 2)
 
@@ -123,16 +127,16 @@ theorem natDegree_polyOfCode_eq_log2 {m : ℕ} (hm : m ≠ 0) : (polyOfCode m).n
 /-! ### Checks on the bits of a word -/
 
 /-- The binary sequence whose term `n` is bit `n` of `w`. -/
-def bitSeq (w : ℕ) : ℕ → ZMod 2 := fun n => bitEquiv.symm (w.testBit n)
+@[expose] def bitSeq (w : ℕ) : ℕ → ZMod 2 := fun n => bitEquiv.symm (w.testBit n)
 
 /-- The periodic sequence agrees with the bits of two copies of its word on the first `2N`
 terms. -/
-theorem periodicSeq_eq_bitSeq {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 * N) :
+private theorem periodicSeq_eq_bitSeq {N w i : ℕ} (hw : w < 2 ^ N) (hi : i < 2 * N) :
     periodicSeq N w i = bitSeq (w ||| w <<< N) i := by
   rw [periodicSeq, bitSeq, testBit_or_shiftLeft hw hi]
 
 /-- Term `j` of `aeval shift (polyOfCode m) (bitSeq w)` is an inner product of bits. -/
-theorem aeval_polyOfCode_bitSeq {m : ℕ} (hm : m ≠ 0) (w j : ℕ) :
+private theorem aeval_polyOfCode_bitSeq {m : ℕ} (hm : m ≠ 0) (w j : ℕ) :
     aeval shift (polyOfCode m) (bitSeq w) j =
       bitEquiv.symm (dotCode (m.log2 + 1) m (w >>> j)) := by
   rw [aeval_shift_apply, natDegree_polyOfCode_eq_log2 hm, bitEquiv_symm_dotCode]
@@ -142,7 +146,7 @@ theorem aeval_polyOfCode_bitSeq {m : ℕ} (hm : m ≠ 0) (w j : ℕ) :
 
 /-- The windows check: the polynomial with code `m` annihilates the windows of `bitSeq w` at
 `0, …, k - 1`. -/
-def windowsCheck (m w k : ℕ) : Bool :=
+@[expose] def windowsCheck (m w k : ℕ) : Bool :=
   (List.range k).all fun j => !dotCode (m.log2 + 1) m (w >>> j)
 
 theorem windowsCheck_iff {m w k : ℕ} (hm : m ≠ 0) :
@@ -154,11 +158,11 @@ theorem windowsCheck_iff {m w k : ℕ} (hm : m ≠ 0) :
 
 /-- The `d × d` matrix over `𝔽₂` whose row `i` has the bits of `rows[i]` (or `0` past the end of
 the list). -/
-def rowsMatrix (d : ℕ) (rows : List ℕ) : Matrix (Fin d) (Fin d) (ZMod 2) :=
+private def rowsMatrix (d : ℕ) (rows : List ℕ) : Matrix (Fin d) (Fin d) (ZMod 2) :=
   Matrix.of fun i j => bitEquiv.symm ((rows.getD i 0).testBit j)
 
 /-- Every matrix over `𝔽₂` is given by rows of codes. -/
-theorem exists_rowsMatrix_eq {d : ℕ} (G : Matrix (Fin d) (Fin d) (ZMod 2)) :
+private theorem exists_rowsMatrix_eq {d : ℕ} (G : Matrix (Fin d) (Fin d) (ZMod 2)) :
     ∃ rows, rowsMatrix d rows = G := by
   choose r hr using fun i : Fin d => polyOfCode_surjective (∑ j : Fin d, C (G i j) * X ^ (j : ℕ))
   refine ⟨List.ofFn r, ?_⟩
@@ -167,7 +171,7 @@ theorem exists_rowsMatrix_eq {d : ℕ} (G : Matrix (Fin d) (Fin d) (ZMod 2)) :
   simpa [rowsMatrix, coeff_polyOfCode, finsetSum_coeff, coeff_C_mul_X_pow,
     Fin.val_inj] using this
 
-theorem rowsMatrix_mul_hankel_apply (d : ℕ) (rows : List ℕ) (w : ℕ) (i k : Fin d) :
+private theorem rowsMatrix_mul_hankel_apply (d : ℕ) (rows : List ℕ) (w : ℕ) (i k : Fin d) :
     (rowsMatrix d rows * hankel (bitSeq w) d) i k =
       bitEquiv.symm (dotCode d (rows.getD i 0) (w >>> (k : ℕ))) := by
   rw [Matrix.mul_apply, bitEquiv_symm_dotCode, ← Fin.sum_univ_eq_sum_range
@@ -178,11 +182,11 @@ theorem rowsMatrix_mul_hankel_apply (d : ℕ) (rows : List ℕ) (w : ℕ) (i k :
   rfl
 
 /-- The Hankel check: the rows are a left inverse of the `d × d` Hankel matrix of `bitSeq w`. -/
-def hankelCheck (d : ℕ) (rows : List ℕ) (w : ℕ) : Bool :=
+@[expose] def hankelCheck (d : ℕ) (rows : List ℕ) (w : ℕ) : Bool :=
   (List.range d).all fun i => (List.range d).all fun k =>
     dotCode d (rows.getD i 0) (w >>> k) == decide (i = k)
 
-theorem hankelCheck_iff {d : ℕ} {rows : List ℕ} {w : ℕ} :
+private theorem hankelCheck_iff {d : ℕ} {rows : List ℕ} {w : ℕ} :
     hankelCheck d rows w = true ↔ rowsMatrix d rows * hankel (bitSeq w) d = 1 := by
   simp only [hankelCheck, List.all_eq_true, List.mem_range, beq_iff_eq]
   rw [← Matrix.ext_iff]
@@ -224,7 +228,7 @@ abbrev seq (c : PeriodicMinpolyCert) : ℕ → ZMod 2 := periodicSeq c.period c.
 degree `d ≤ N`, it annihilates the windows at `0, …, N - 1`, and the rows are a left inverse of
 the `d × d` Hankel matrix. Both tests read the first `2N` terms of the sequence from the bits
 of the doubled word `w₂ = w ||| w <<< N`. -/
-def check (c : PeriodicMinpolyCert) : Bool :=
+@[expose] def check (c : PeriodicMinpolyCert) : Bool :=
   let w₂ := c.word ||| c.word <<< c.period
   decide (0 < c.period) && decide (c.word < 2 ^ c.period) && decide (c.poly ≠ 0) &&
     decide (c.poly.log2 ≤ c.period) && windowsCheck c.poly w₂ c.period &&
@@ -315,7 +319,7 @@ namespace PrefixLinearComplexityCert
 /-- **The check**: the polynomial is nonzero of degree `d` with `2d ≤ n + 1`, it generates the
 first `n` terms (it annihilates the windows at `0, …, n - d - 1`), and the rows are a left
 inverse of the `d × d` Hankel matrix, which uses the terms before `2d - 1`. -/
-def check (c : PrefixLinearComplexityCert) : Bool :=
+@[expose] def check (c : PrefixLinearComplexityCert) : Bool :=
   decide (c.poly ≠ 0) && decide (2 * c.poly.log2 ≤ c.length + 1) &&
     windowsCheck c.poly c.word (c.length - c.poly.log2) && hankelCheck c.poly.log2 c.rows c.word
 
@@ -332,9 +336,9 @@ theorem prefixLinearComplexity_eq {c : PrefixLinearComplexityCert} (h : c.check 
     ⟨monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree hp).1, fun j hj => hrec j (by omega)⟩
     (by omega) hhank
 
-/-- **Completeness of the check**: when `n` is at least twice the linear complexity of the first
-`n` terms of `bitSeq w`, a certificate for them exists. -/
-theorem check_complete {n w : ℕ} (hn : 2 * prefixLinearComplexity n (bitSeq w) ≤ n) :
+/-- **Completeness of the check**: when twice the linear complexity of the first `n` terms of
+`bitSeq w` is at most `n + 1`, the bound that the check tests, a certificate for them exists. -/
+theorem check_complete {n w : ℕ} (hn : 2 * prefixLinearComplexity n (bitSeq w) ≤ n + 1) :
     ∃ poly rows, (⟨n, w, poly, rows⟩ : PrefixLinearComplexityCert).check = true := by
   obtain ⟨m, hm, hmd, hG⟩ := exists_hankel_of_prefixLinearComplexity hn
   obtain ⟨poly, rfl⟩ := polyOfCode_surjective m
