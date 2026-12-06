@@ -67,7 +67,7 @@ excluding `public`, `meta`, `import all` and unlisted modules; honoring `-- shak
 thresholds; `#5163`) and uploads `lean-advisory-notices` right after linting, `pr-notices` posts
 early source and PR-description advisory notices (`scripts/proof_copies.py`,
 `scripts/proof_lengths.py`, `scripts/check_tactic_adoption.py`, `scripts/check_hub_impact.py`,
-`scripts/check_pr_names.py`), including
+`scripts/check_pr_names.py`, `scripts/check_quality_pass.py`), including
 when a PR modifies an existing module with `>= 500` transitive importers, and the `Guide` workflow
 (`scripts/ci/select_guide.py`) skips `.lake` restoration and compilation when a PR touches nothing
 in `CslibFrontierGuide`'s transitive import closure. Merge groups and pushes to `main` run no
