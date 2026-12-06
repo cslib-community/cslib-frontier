@@ -11,6 +11,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunLog
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -160,16 +161,10 @@ theorem SelectiveIBEAdversaryOf.isQueryBounded_toAdaptive_choose {Msg : Type}
     (A : SelectiveIBEAdversaryOf Msg) {n q : ℕ} {mpk : List Bool}
     (h : ∀ tState, (A.choose n tState mpk).IsQueryBounded q) :
     (A.toAdaptive.choose n mpk).IsQueryBounded q := by
-  have hsample : ProbOracleComp.IsQueryBounded
-      (ProbOracleComp.sample (spec := fun _ : Unit × List Bool => List Bool) (A.target n)) 0 :=
-    ProbOracleComp.isCostBounded_sample (spec := fun _ : Unit × List Bool => List Bool)
-      (fun _ => 1) (A.target n)
-  have hcont : ∀ t : List Bool × List Bool,
-      ProbOracleComp.IsQueryBounded
-        (do let c ← A.choose n t.2 mpk; return ((t.1, c.1), c.2)) q :=
-    fun t => (h t.2).bind fun c => OracleComp.IsCostBounded.pure ((t.1, c.1), c.2) 0
-  simpa [SelectiveIBEAdversaryOf.toAdaptive, ProbOracleComp.IsQueryBounded] using
-    hsample.bind hcont
+  simpa only [SelectiveIBEAdversaryOf.toAdaptive, Nat.zero_add] using
+    (ProbOracleComp.IsQueryBounded.sample (A.target n)).bind fun t => by
+      simpa only [bind_pure_comp, ProbOracleComp.IsQueryBounded,
+        OracleComp.isCostBounded_map_iff] using h t.2
 
 /-! ### Certified strict-PPT and query-bounded IBE attacks -/
 
@@ -382,14 +377,9 @@ theorem isQueryBounded_keyQuerySemanticAdv {Msg : Type} (targetId queryId : ℕ 
       ((keyQuerySemanticAdv targetId queryId m₀ m₁ keyLen pred).guess n state ct).IsQueryBounded
         0 := by
   refine ⟨?_, OracleComp.IsCostBounded.pure _ 0⟩
-  have hq : ProbOracleComp.IsQueryBounded
-      (ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), queryId n)) 1 :=
-    ProbOracleComp.isCostBounded_query (fun _ => 1) ((), queryId n)
-  have htake : ProbOracleComp.IsQueryBounded
-      (List.take (keyLen n) <$>
-        ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), queryId n)) 1 :=
-    (OracleComp.isCostBounded_map_iff _ _ _).mpr hq
-  exact htake.bind fun sk => OracleComp.IsCostBounded.pure ((targetId n, m₀ n, m₁ n), sk) 0
+  simpa only [keyQuerySemanticAdv, bind_map_left] using
+    ProbOracleComp.IsQueryBounded.query_bind_pure ((), queryId n)
+      fun (sk : List Bool) => ((targetId n, m₀ n, m₁ n), sk.take (keyLen n))
 
 /-- `keyQuerySemanticAdv` is uniform strict oracle PPT whenever `targetId`, `queryId`, `m₀`, `m₁`,
 `keyLen`, and `pred` are `ComputableInPolyTime`. -/
