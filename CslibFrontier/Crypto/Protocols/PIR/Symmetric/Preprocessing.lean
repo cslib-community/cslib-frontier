@@ -340,7 +340,8 @@ theorem privacyAdvantage_eq_distAdvantage (D : Fin n → Bool) (Q₀ Q₁ : Fin 
   simp only [privacyAdvantage, ← eval_privacyExperiment_eq_privacyGame,
     privacyExperiment_eq_serverView_bind, distAdvantage, Experiment.advantage]
 
-/-- `δ`-privacy against every server distinguisher `adv`. -/
+/-- `δ`-privacy against every server distinguisher `adv`
+[Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
 @[expose] def IsPrivateWith (δ : ℝ≥0) : Prop :=
   ∀ (D : Fin n → Bool) (Q₀ Q₁ : Fin k → Fin n) (adv : (R × Toff × Tu × Td) → Experiment),
     P.privacyAdvantage D Q₀ Q₁ adv ≤ δ
@@ -406,7 +407,8 @@ theorem dataPrivacyAdvantage_eq_distAdvantage (D₀ D₁ : Fin n → Bool) (Q : 
   simp only [dataPrivacyAdvantage, ← eval_dataPrivacyExperiment_eq_dataPrivacyGame,
     dataPrivacyExperiment_eq_clientView_bind, distAdvantage, Experiment.advantage]
 
-/-- `γ`-data privacy against every client distinguisher `adv` on databases agreeing at `Q`. -/
+/-- `γ`-data privacy against every client distinguisher `adv` on databases agreeing at `Q`
+[Hoover, Persiano and Yeo, Definition 6.1, p. 51][HooverPersianoYeo2026]. -/
 @[expose] def IsDataPrivateWith (γ : ℝ≥0) : Prop :=
   ∀ (D₀ D₁ : Fin n → Bool) (Q : Fin k → Fin n),
     D₀ ∘ Q = D₁ ∘ Q →

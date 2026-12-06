@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.UniformPoint
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Probability.ProbabilityMassFunction.Basic
 
@@ -40,6 +41,8 @@ generalizes the disjoint case to events that overlap at most `Q` times.
   finitely many predicates, their probabilities add up to at most `Q`.
 * `Cslib.Probability.PMF.toOuterMeasure_lookup_isSome_le`: the union bound for finding a random
   key in an association list.
+* `Cslib.Probability.PMF.sum_exists_eq_true_bind_le`: finite union bound for Boolean predicates
+  implied pointwise by a family of finite existential witnesses.
 -/
 
 public section
@@ -194,5 +197,20 @@ theorem toOuterMeasure_lookup_isSome_le {κ V : Type*} [BEq κ] [LawfulBEq κ] (
       (by rw [List.length_map]))
   obtain ⟨e, he, hit⟩ := List.lookup_isSome_iff.mp ha
   exact List.mem_map.mpr ⟨e, he, (eq_of_beq hit).symm⟩
+
+/-- Finite union bound for Boolean predicates: if `f a = true` implies `P a b = true` for some
+witness `b : β`, then `Pr[f a = true] ≤ ∑ b, Pr[P a b = true]`. -/
+theorem sum_exists_eq_true_bind_le {β : Type*} [Fintype β]
+    (μ : PMF α) (P : α → β → Bool) (f : α → Bool)
+    (hf : ∀ a, f a = true → ∃ b, P a b = true) :
+    (μ.bind fun a => _root_.PMF.pure (f a)) true ≤
+      ∑ b : β, (μ.bind fun a => _root_.PMF.pure (P a b)) true := by
+  have hcov : {a | f a = true} ⊆ ⋃ b ∈ (Finset.univ : Finset β), {a | P a b = true} :=
+    fun a ha => let ⟨b, hb⟩ := hf a ha; Set.mem_iUnion₂.mpr ⟨b, Finset.mem_univ b, hb⟩
+  have hle : μ.toOuterMeasure {a | f a = true} ≤
+      ∑ b : β, μ.toOuterMeasure {a | P a b = true} :=
+    (MeasureTheory.measure_mono hcov).trans
+      (MeasureTheory.measure_biUnion_finset_le Finset.univ fun b => {a | P a b = true})
+  simpa only [← bind_pure_decide_apply_true, Bool.decide_eq_true] using hle
 
 end Cslib.Probability.PMF

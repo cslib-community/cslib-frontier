@@ -7,350 +7,103 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Concrete
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Matrix.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Probability.HashFamily.Matrix
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PolyTime
+import CslibFrontier.Probability.PMF.BindCompare
+import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Tactic.PPT
 
 /-!
-# Concrete security bounds and leakage breaks for reusable fuzzy extractors
+# Concrete uniform-source bounds and leakage attacks for reusable fuzzy extractors
 
-This module lifts the word-level weak- and strong-reusability theorems of
-`CslibFrontier/Crypto/Computational/FuzzyExtractor/Reusable.lean`,
-`CslibFrontier/Crypto/Computational/FuzzyExtractor/Reusable/Security.lean`, and
-`CslibFrontier/Crypto/Computational/FuzzyExtractor/Reusable/Encrypt.lean` into resource-indexed
-`Game.IndistinguishableWithin` transfers and PPT bridges, and pairs them with concrete
-reusability and noise-threshold refutations:
+This module records concrete uniform-source and attack-advantage results complementing the
+computational weak- and strong-reusability transfers in
+`CslibFrontier/Crypto/Computational/FuzzyExtractor/Concrete.lean`:
 
-* **Common-matrix weak reusability**:
-  * `commonMatrixWordWeakReuse_indistinguishableWithin_of_lwe`: conditional concrete
-    `2 * εLWE` transfer (`#5285` / `#11120` finite-transfer scope) for word-level
-    `commonMatrixFuzzyExtractor` weak reusability.
-  * `weaklyReusable_commonMatrix_of_indistinguishableWithin`: concrete-to-asymptotic PPT bridge to
-    `WeaklyReusable` via `weaklyReusable_commonMatrixFuzzyExtractor` and
-    `CslibFrontier/Crypto/Computational/FuzzyExtractor/DecodeThenExtract/Concrete.lean`.
-  * `commonMatrixWordWeakReuse_indistinguishableWithin_uniform`: exact `0`-error weak reusability
-    on the uniform source for every decoder and resource class.
-* **Section 5 `lweEncryptFuzzyExtractor` strong reusability**:
-  * `lweEncryptWordStrongReuse_indistinguishableWithin_of_lwe` and
-    `lweEncryptWordStrongReuse_pi_indistinguishableWithin_of_lwe`: conditional `2 * εLWE`
-    concrete transfers over arbitrary query-bounded `WordReuseAdversary` classes.
-  * `stronglyReusable_lweEncrypt_of_indistinguishableWithin`: concrete-to-asymptotic PPT bridge
-    to `StronglyReusable`.
-* **Common-matrix `1`-query strong-reuse leakage break** (valid for **all** sources and decoders):
-  * `commonMatrixWordStrongAttack`, `strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true`,
+* **Common-matrix uniform-source boundary**:
+  * `weakReuse_indistinguishableWithin_commonMatrix_uniform`: exact `0`-error concrete weak
+    reusability of `commonMatrixFuzzyExtractor` on the uniform source over any resource class
+    `Within`, for arbitrary `[∀ κ, NeZero (q κ)]`.
+* **Common-matrix `1`-query strong-reuse leakage attack** (valid for **all** sources and decoders):
+  * `commonMatrixWordQuery`, `isQueryBounded_commonMatrixWordQuery`,
+    `commonMatrixWordStrongAttack`, `strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true`,
     `strongReuseIdealGame_commonMatrixWordStrongAttack_le`, and
-    `not_commonMatrix_wordStrongReuse_indistinguishableWithin`.
+    `strongReuseAdvantage_commonMatrixWordStrongAttack_ge`.
   * `commonMatrixWordZeroLeftoverAttack`, `isPPT_commonMatrixWordZeroLeftoverAttack`, and
     `not_stronglyReusable_commonMatrix_zero_leftover`: uniform strict PPT `1`-query break at `l = 0`
-    refuting `StronglyReusable` even on the uniform source.
-* **Section 5 threshold-decoding and deterministic/zero-noise boundaries**:
-  * `symDecrypt_false_ne_at_half`: sharpness of the `[3q/8, 5q/8]` error threshold in
-    `symDecrypt_symEncrypt_eq`.
+    refuting `StronglyReusable` even on the uniform source whenever eventually `1 ≤ w κ`,
+    `1 ≤ k κ`, and `2 ≤ m κ`.
+* **Section 5 deterministic/zero-noise boundary**:
   * `lweEncryptZeroNoiseAttack`, `strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true`,
     `strongReuseIdealGame_lweEncryptZeroNoiseAttack_le`, and
-    `not_lweEncrypt_zeroNoise_indistinguishableWithin`: `0`-query strong-reuse break against
-    constant/zero-noise `lweEncryptFuzzyExtractor` whenever `n * w < l`.
+    `strongReuseAdvantage_lweEncryptZeroNoiseAttack_ge`: `0`-query strong-reuse attack and
+    advantage lower bound against constant/zero-noise `lweEncryptFuzzyExtractor`, nontrivial
+    whenever `1 ≤ w κ` and `1 + (2 ^ w κ) ^ n κ < 2 ^ l κ`.
+
+## Main definitions
+
+* `Cslib.Crypto.FuzzyExtractor.commonMatrixWordQuery`
+* `Cslib.Crypto.FuzzyExtractor.commonMatrixWordStrongAttack`
+* `Cslib.Crypto.FuzzyExtractor.commonMatrixWordZeroLeftoverAttack`
+* `Cslib.Crypto.FuzzyExtractor.lweEncryptZeroNoiseAttack`
+
+## Main results
+
+* `Cslib.Crypto.FuzzyExtractor.weakReuse_indistinguishableWithin_commonMatrix_uniform`
+* `Cslib.Crypto.FuzzyExtractor.isQueryBounded_commonMatrixWordQuery`
+* `Cslib.Crypto.FuzzyExtractor.strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true`
+* `Cslib.Crypto.FuzzyExtractor.strongReuseIdealGame_commonMatrixWordStrongAttack_le`
+* `Cslib.Crypto.FuzzyExtractor.strongReuseAdvantage_commonMatrixWordStrongAttack_ge`
+* `Cslib.Crypto.FuzzyExtractor.isPPT_commonMatrixWordZeroLeftoverAttack`
+* `Cslib.Crypto.FuzzyExtractor.not_stronglyReusable_commonMatrix_zero_leftover`
+* `Cslib.Crypto.FuzzyExtractor.strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true`
+* `Cslib.Crypto.FuzzyExtractor.strongReuseIdealGame_lweEncryptZeroNoiseAttack_le`
+* `Cslib.Crypto.FuzzyExtractor.strongReuseAdvantage_lweEncryptZeroNoiseAttack_ge`
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.FuzzyExtractor
 
 open Cslib Cslib.Probability Turing.MultiTapeTM
 open scoped _root_.Matrix ENNReal NNReal
 
-/-! ### Common-matrix word-level weak reusability and uniform boundary -/
+/-! ### Common-matrix uniform-source weak-reusability boundary -/
 
-section WeakReuseBounds
-
-/-- Conditional concrete reduction step helper (`#5285` / `#11120` finite-transfer scope): lifts
-a caller-supplied concrete `Game.IndistinguishableWithin` bound on `LWE.Distinguisher l m w` at
-modulus `2 ^ w κ` into a concrete `2 * εLWE` bound for word-level `commonMatrixFuzzyExtractor` weak
-reusability via `weakReuseAdvantage_commonMatrixFuzzyExtractor_le` and
-`LWEFamily.commonMatrixSimulator`. -/
-theorem commonMatrixWordWeakReuse_indistinguishableWithin_of_lwe
-    {m k l w : ℕ → ℕ} {Resource : Type*}
-    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
-    (t : ℕ → ℕ) (source : ∀ κ, PMF (Fin (m κ) → ZMod (2 ^ w κ)))
-    (Within : ℕ → Resource → WordReuseAdversary → Prop)
-    {LWEWithin : ℕ → Resource → LWE.Distinguisher l m w → Prop}
-    (mapRes : ℕ → Resource → Resource)
-    {εLWE : ℕ → Resource → ℝ≥0}
-    (hLWE : Game.IndistinguishableWithin
-      (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (l κ) → ZMod (2 ^ w κ)))
-        (source κ) (D κ))
-      (fun D κ => LWE.randomGame (D κ)) LWEWithin εLWE)
-    (hMap : ∀ κ r A, Within κ r A →
-      LWEWithin κ (mapRes κ r)
-        (fun i => hardcoreKeyReduction
-          (LWEFamily.commonMatrixSimulator (m := m) (k := k) (l := l) (w := w) t A i)) ∧
-      LWEWithin κ (mapRes κ r)
-        (fun i => hardcoreUniformReduction
-          (LWEFamily.commonMatrixSimulator (m := m) (k := k) (l := l) (w := w) t A i))) :
-    Game.IndistinguishableWithin
-      (fun A κ => weakReuseRealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-        (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
-        (source κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ) (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-          (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)) κ))
-      (fun A κ => weakReuseIdealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-        (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
-        (source κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ) (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-          (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)) κ))
-      Within (fun κ r => 2 * εLWE κ (mapRes κ r)) := by
-  intro κ r A hW
-  obtain ⟨hKey, hUni⟩ := hMap κ r A hW
-  have h1 := hLWE κ (mapRes κ r)
-    (fun i => hardcoreKeyReduction
-      (LWEFamily.commonMatrixSimulator (m := m) (k := k) (l := l) (w := w) t A i)) hKey
-  have h2 := hLWE κ (mapRes κ r)
-    (fun i => hardcoreUniformReduction
-      (LWEFamily.commonMatrixSimulator (m := m) (k := k) (l := l) (w := w) t A i)) hUni
-  have hle := weakReuseAdvantage_commonMatrixFuzzyExtractor_le (decode κ) (source κ) (t κ)
-    (A.toReuseAdversary (m κ) (w κ) (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-      (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)) κ)
-  change weakReuseAdvantage (ProbComp.uniform
-      (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-    (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
-    (source κ) (t κ) _ ≤ 2 * εLWE κ (mapRes κ r)
-  simpa only [two_mul, LWE.advantage, LWEFamily.commonMatrixSimulator,
-    hardcoreKeyReduction, hardcoreUniformReduction] using hle.trans (add_le_add h1 h2)
-
-/-- Concrete-to-asymptotic PPT bridge for word-level weak reusability of
-`commonMatrixFuzzyExtractor`, reusing `weaklyReusable_commonMatrixFuzzyExtractor` and
-`computationallySecure_lweFuzzyExtractor_of_indistinguishableWithin`. -/
-theorem weaklyReusable_commonMatrix_of_indistinguishableWithin
-    {m k l w t : ℕ → ℕ} {Resource : Type*}
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hl : ComputableInPolyTime l encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
-    {sources : Set (∀ κ, PMF (Fin (m κ) → ZMod (2 ^ w κ)))}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (LWEWithin : ℕ → Resource → LWE.Distinguisher l m w → Prop)
-    (εLWE : ℕ → Resource → ℝ≥0)
-    (hLWE : ∀ source ∈ sources, Game.IndistinguishableWithin
-      (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (l κ) → ZMod (2 ^ w κ)))
-        (source κ) (D κ))
-      (fun D κ => LWE.randomGame (D κ)) LWEWithin εLWE)
-    (hsched : ∀ D : LWE.Distinguisher l m w, D.IsPPT →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ κ, LWEWithin κ (r κ) D)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun κ => εLWE κ (r κ))) :
-    WeaklyReusable
-      (fun κ => ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-      (fun κ => commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) t sources
-      (fun κ => LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-      (fun κ => LWEFamily.encVector (m κ) (w κ))
-      (fun κ => LWEFamily.encVector (k κ) (w κ))
-      WordReuseAdversary.IsPPT :=
-  weaklyReusable_commonMatrixFuzzyExtractor hm hk hl hw ht decode
-    (computationallySecure_lweFuzzyExtractor_of_indistinguishableWithin
-      hm hk hl hw decode PolyResource LWEWithin εLWE hLWE hsched hneg)
+section WeakReuseBoundary
 
 /-- Unconditional `0`-error concrete weak reusability of `commonMatrixFuzzyExtractor` on the
-uniform source `PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ w κ))` over any resource class
-`Within`. -/
-theorem commonMatrixWordWeakReuse_indistinguishableWithin_uniform
-    {m k l w : ℕ → ℕ} {Resource : Type*}
-    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
+uniform source `PMF.uniformOfFintype (Fin (m κ) → ZMod (q κ))` over any resource class
+`Within` and modulus family `[∀ κ, NeZero (q κ)]`. -/
+theorem weakReuse_indistinguishableWithin_commonMatrix_uniform
+    {m k l q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {σ : ℕ → Type} {Resource : Type*}
+    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ)) →
+      (Fin (m κ) → ZMod (q κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (q κ))))
     (t : ℕ → ℕ)
-    (Within : ℕ → Resource → WordReuseAdversary → Prop) :
+    (Within : ℕ → Resource →
+      (∀ κ, WeakReuseAdversary (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ)))
+        (m κ) (q κ) (Fin (k κ) → ZMod (q κ)) (Fin (m κ) → ZMod (q κ)) (σ κ)) → Prop) :
     Game.IndistinguishableWithin
-      (fun A κ => weakReuseRealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-        (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
-        (PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ w κ))) (t κ)
-        (A.toReuseAdversary (m κ) (w κ) (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-          (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)) κ))
-      (fun A κ => weakReuseIdealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-        (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
-        (PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ w κ))) (t κ)
-        (A.toReuseAdversary (m κ) (w κ) (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
-          (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)) κ))
-      Within (fun _ _ => 0) := by
-  intro κ _ A _
-  change weakReuseAdvantage (ProbComp.uniform
-      (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
-    (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
-    (PMF.uniformOfFintype (Fin (m κ) → ZMod (2 ^ w κ))) (t κ) _ ≤ 0
-  rw [weakReuseAdvantage_commonMatrixFuzzyExtractor_eq]
-  exact le_of_eq (securityAdvantage_eq_zero_of_realDistribution_eq
-    (realDistribution_lweFuzzyExtractor_uniform (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) _)
+      (fun adv κ => weakReuseRealGame
+        (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ))))
+        (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ))
+        (PMF.uniformOfFintype (Fin (m κ) → ZMod (q κ))) (t κ) (adv κ))
+      (fun adv κ => weakReuseIdealGame
+        (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ))))
+        (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ))
+        (PMF.uniformOfFintype (Fin (m κ) → ZMod (q κ))) (t κ) (adv κ))
+      Within (fun _ _ => 0) := fun κ _ adv _ =>
+  le_of_eq (weakReuseAdvantage_commonMatrixFuzzyExtractor_uniform_eq_zero (decode κ) (t κ) (adv κ))
 
-end WeakReuseBounds
+end WeakReuseBoundary
 
-/-! ### Section 5 `lweEncryptFuzzyExtractor` strong-reusability transfers and PPT bridge -/
-
-section StrongReuseBounds
-
-/-- Convert a `WordReuseAdversary` to the typed strong-reuse adversary matching `StronglyReusable`
-for `lweEncryptFuzzyExtractor`. -/
-def lweEncryptTypedAdversary (m n l w : ℕ → ℕ) (A : WordReuseAdversary) (κ : ℕ) :
-    StrongReuseAdversary (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))
-      (m κ) (2 ^ w κ) (Fin (l κ) → Bool) (EncryptHelper (m κ) (n κ) (l κ) (2 ^ w κ))
-      (List Bool) :=
-  A.toReuseAdversary (m κ) (w κ)
-    (Encoding.encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-      (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-    (Encoding.encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ))
-      (encBitString (l κ)))
-    (encBitString (l κ)) κ
-
-/-- Conditional concrete reduction step helper (`#5285` / `#11120` finite-transfer scope): lifts
-a caller-supplied concrete `Game.IndistinguishableWithin` LWE bound against
-`encryptLWEErrorLaw (source κ) (E κ).eval (Q κ)` into a concrete `2 * εLWE` strong-reusability
-bound for `lweEncryptFuzzyExtractor` across any query-bounded class `Within`. -/
-theorem lweEncryptWordStrongReuse_indistinguishableWithin_of_lwe
-    {m n l w : ℕ → ℕ} {Resource : Type*}
-    (t Q : ℕ → ℕ) (E : ∀ κ, ProbComp (Fin (l κ) → ZMod (2 ^ w κ)))
-    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ))))
-    (source : ∀ κ, PMF (Fin (m κ) → ZMod (2 ^ w κ)))
-    (Within : ℕ → Resource → WordReuseAdversary → Prop)
-    {LWEWithin : ℕ → Resource →
-      LWE.Distinguisher n (fun κ => m κ + (Q κ + 1) * l κ) w → Prop}
-    (mapRes : ℕ → Resource → Resource)
-    {εLWE : ℕ → Resource → ℝ≥0}
-    (hQ : ∀ κ r A, Within κ r A → ∀ view, (A.query κ view).IsQueryBounded (Q κ))
-    (hLWE : Game.IndistinguishableWithin
-      (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (encryptLWEErrorLaw (source κ) (E κ).eval (Q κ)) (D κ))
-      (fun D κ => LWE.randomGame (D κ)) LWEWithin εLWE)
-    (hMap : ∀ κ r A, Within κ r A →
-      LWEWithin κ (mapRes κ r)
-        (fun i => encryptRealReduction (t i) (Q i) (lweEncryptTypedAdversary m n l w A i)) ∧
-      LWEWithin κ (mapRes κ r)
-        (fun i => encryptIdealReduction (t i) (Q i) (lweEncryptTypedAdversary m n l w A i))) :
-    Game.IndistinguishableWithin
-      (fun A κ => strongReuseRealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-        (fun A' => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ) A')
-        (source κ) (t κ) (lweEncryptTypedAdversary m n l w A κ))
-      (fun A κ => strongReuseIdealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-        (fun A' => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ) A')
-        (source κ) (t κ) (lweEncryptTypedAdversary m n l w A κ))
-      Within (fun κ r => 2 * εLWE κ (mapRes κ r)) := by
-  intro κ r A hW
-  obtain ⟨hReal, hIdeal⟩ := hMap κ r A hW
-  have hqb : ∀ pp helper,
-      ((lweEncryptTypedAdversary m n l w A κ).query pp helper).IsQueryBounded (Q κ) :=
-    fun pp helper => OracleCodec.isQueryBounded_adapt _ (hQ κ r A hW _)
-  have h1 := hLWE κ (mapRes κ r)
-    (fun i => encryptRealReduction (t i) (Q i) (lweEncryptTypedAdversary m n l w A i)) hReal
-  have h2 := hLWE κ (mapRes κ r)
-    (fun i => encryptIdealReduction (t i) (Q i) (lweEncryptTypedAdversary m n l w A i)) hIdeal
-  have hle := strongReuseAdvantage_lweEncryptFuzzyExtractor_le (E κ) (decode κ) (source κ)
-    (t κ) (Q κ) (lweEncryptTypedAdversary m n l w A κ) hqb
-  change strongReuseAdvantage (ProbComp.uniform
-      (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-    (lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
-    (source κ) (t κ) (lweEncryptTypedAdversary m n l w A κ) ≤ 2 * εLWE κ (mapRes κ r)
-  simpa only [two_mul, LWE.advantage] using hle.trans (add_le_add h1 h2)
-
-/-- Product-source specialization of `lweEncryptWordStrongReuse_indistinguishableWithin_of_lwe`:
-when both the source and `E κ` have product distribution `PMF.pi fun _ => χ κ`, `encryptLWEErrorLaw`
-simplifies via `encryptLWEErrorLaw_pi` to standard decisional LWE with error `χ`. -/
-theorem lweEncryptWordStrongReuse_pi_indistinguishableWithin_of_lwe
-    {m n l w : ℕ → ℕ} {Resource : Type*}
-    (t Q : ℕ → ℕ) (χ : ∀ κ, PMF (ZMod (2 ^ w κ)))
-    (E : ∀ κ, ProbComp (Fin (l κ) → ZMod (2 ^ w κ)))
-    (hE : ∀ κ, (E κ).eval = Probability.PMF.pi fun _ => χ κ)
-    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ))))
-    (Within : ℕ → Resource → WordReuseAdversary → Prop)
-    {LWEWithin : ℕ → Resource →
-      LWE.Distinguisher n (fun κ => m κ + (Q κ + 1) * l κ) w → Prop}
-    (mapRes : ℕ → Resource → Resource)
-    {εLWE : ℕ → Resource → ℝ≥0}
-    (hQ : ∀ κ r A, Within κ r A → ∀ view, (A.query κ view).IsQueryBounded (Q κ))
-    (hLWE : Game.IndistinguishableWithin
-      (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (Probability.PMF.pi fun _ => χ κ) (D κ))
-      (fun D κ => LWE.randomGame (D κ)) LWEWithin εLWE)
-    (hMap : ∀ κ r A, Within κ r A →
-      LWEWithin κ (mapRes κ r)
-        (fun i => encryptRealReduction (t i) (Q i) (lweEncryptTypedAdversary m n l w A i)) ∧
-      LWEWithin κ (mapRes κ r)
-        (fun i => encryptIdealReduction (t i) (Q i) (lweEncryptTypedAdversary m n l w A i))) :
-    Game.IndistinguishableWithin
-      (fun A κ => strongReuseRealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-        (fun A' => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ) A')
-        (Probability.PMF.pi fun _ => χ κ) (t κ) (lweEncryptTypedAdversary m n l w A κ))
-      (fun A κ => strongReuseIdealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-        (fun A' => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ) A')
-        (Probability.PMF.pi fun _ => χ κ) (t κ) (lweEncryptTypedAdversary m n l w A κ))
-      Within (fun κ r => 2 * εLWE κ (mapRes κ r)) := by
-  refine lweEncryptWordStrongReuse_indistinguishableWithin_of_lwe t Q E decode
-    (fun κ => Probability.PMF.pi fun _ => χ κ) Within mapRes hQ ?_ hMap
-  intro κ r D hW
-  simpa only [hE κ, encryptLWEErrorLaw_pi] using hLWE κ r D hW
-
-/-- Concrete-to-asymptotic PPT bridge for Section 5 `lweEncryptFuzzyExtractor` strong reusability,
-lifting concrete `DecisionLWE` `Game.IndistinguishableWithin` through
-`stronglyReusable_lweEncryptFuzzyExtractor`. -/
-theorem stronglyReusable_lweEncrypt_of_indistinguishableWithin
-    {m n l w t : ℕ → ℕ} {Resource : Type*}
-    (hm : ComputableInPolyTime m encUnary encUnary)
-    (hn : ComputableInPolyTime n encUnary encUnary)
-    (hl : ComputableInPolyTime l encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    (ht : ComputableInPolyTime t encUnary encUnary)
-    (Q : ℕ → ℕ) (χ : ∀ κ, PMF (ZMod (2 ^ w κ)))
-    (E : ∀ κ, ProbComp (Fin (l κ) → ZMod (2 ^ w κ)))
-    (hE : ∀ κ, (E κ).eval = Probability.PMF.pi fun _ => χ κ)
-    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ))))
-    (PolyResource : (ℕ → Resource) → Prop)
-    (LWEWithin : ℕ → Resource →
-      LWE.Distinguisher n (fun κ => m κ + (Q κ + 1) * l κ) w → Prop)
-    (εLWE : ℕ → Resource → ℝ≥0)
-    (hLWE : Game.IndistinguishableWithin
-      (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (Probability.PMF.pi fun _ => χ κ) (D κ))
-      (fun D κ => LWE.randomGame (D κ)) LWEWithin εLWE)
-    (hsched : ∀ D : LWE.Distinguisher n (fun κ => m κ + (Q κ + 1) * l κ) w, D.IsPPT →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ κ, LWEWithin κ (r κ) D)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun κ => εLWE κ (r κ))) :
-    StronglyReusable
-      (fun κ => ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-      (fun κ => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
-      t {fun κ => Probability.PMF.pi fun _ => χ κ}
-      (fun κ => Encoding.encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-        (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-      (fun κ => encEncryptHelper (m κ) (n κ) (l κ) (w κ))
-      (fun κ => encBitString (l κ))
-      (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded (Q κ)) :=
-  stronglyReusable_lweEncryptFuzzyExtractor hm hn hl hw ht Q χ E hE decode
-    (hLWE.indistinguishable PolyResource hsched hneg)
-
-end StrongReuseBounds
-
-/-! ### Shared game-refutation and matrix-cancellation helpers -/
-
-section RefutationHelpers
+/-! ### Shared `ENNReal`-to-`NNReal` probability bound helper -/
 
 private theorem succProbability_le_toNNReal_add {G : Game} {a b : ℝ≥0∞}
     (hcoe : G true ≤ a + b) (ha : a ≠ ⊤) (hb : b ≠ ⊤) :
@@ -358,34 +111,14 @@ private theorem succProbability_le_toNNReal_add {G : Game} {a b : ℝ≥0∞}
   (ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨ha, hb⟩) hcoe).trans_eq
     (ENNReal.toNNReal_add ha hb)
 
-private theorem not_indistinguishableWithin_of_pure_true_le
-    {Resource Adv : Type*} {G₀ G₁ : Adv → ℕ → Game}
-    {Within : ℕ → Resource → Adv → Prop} {ε : ℕ → Resource → ℝ≥0}
-    {κ : ℕ} {r : Resource} {A : Adv} {δ : ℝ≥0}
-    (hA : Within κ r A) (hreal : G₀ A κ = PMF.pure true)
-    (hideal : Game.succProbability (G₁ A κ) ≤ δ)
-    (hlt : (ε κ r : ℝ) < 1 - (δ : ℝ)) :
-    ¬ Game.IndistinguishableWithin G₀ G₁ Within ε := by
-  intro h
-  have hbound : (Game.advantage (G₀ A κ) (G₁ A κ) : ℝ) ≤ ε κ r := by
-    exact_mod_cast h κ r A hA
-  have hsucc : Game.succProbability (G₀ A κ) = 1 := by
-    rw [hreal]
-    simp [Game.succProbability]
-  have hidealR : (Game.succProbability (G₁ A κ) : ℝ) ≤ δ := NNReal.coe_le_coe.mpr hideal
-  rw [Game.coe_advantage, hsucc, NNReal.coe_one] at hbound
-  have hpos := le_abs_self (1 - (Game.succProbability (G₁ A κ) : ℝ))
-  linarith
-
-end RefutationHelpers
-
 /-! ### Common-matrix `1`-query strong-reuse attack for any source and decoder -/
 
 section CommonMatrixWordStrongAttack
 
 /-- Shared `1`-query word-level oracle program for `commonMatrixFuzzyExtractor`: submits the
 zero-shift codeword `List.replicate (m κ * w κ) false` and pairs `(view, leak)`. -/
-def commonMatrixWordQuery (m k w : ℕ → ℕ) : ℕ → List Bool → WordOracleComp Unit (List Bool) :=
+@[expose] def commonMatrixWordQuery (m k w : ℕ → ℕ) :
+    ℕ → List Bool → WordOracleComp Unit (List Bool) :=
   fun κ view => do
     let leak ← List.take (2 * (m κ * w κ) + 1 + k κ * w κ) <$>
       ProbOracleComp.query ((), List.replicate (m κ * w κ) false)
@@ -407,7 +140,8 @@ theorem isQueryBounded_commonMatrixWordQuery (m k w : ℕ → ℕ) (κ : ℕ) (v
 /-- Word-level `1`-query strong-reuse adversary against `commonMatrixFuzzyExtractor` (valid for
 every source `W` and every decoder): cancels the enrolled witness `w` between the challenge cipher
 `c*` and the `0`-shift oracle cipher `c₁` and checks linear consistency in `A`. -/
-noncomputable def commonMatrixWordStrongAttack (m k l w : ℕ → ℕ) : WordReuseAdversary where
+@[expose] noncomputable def commonMatrixWordStrongAttack (m k l w : ℕ → ℕ) :
+    WordReuseAdversary where
   query := commonMatrixWordQuery m k w
   guess κ state keyWord :=
     let view := Encoding.undelimit state
@@ -604,7 +338,7 @@ private theorem ideal_commonMatrixStrong_fixed_s
       ((PMF.uniformOfFintype (_root_.Matrix (Fin m) (Fin (k + l)) (ZMod (2 ^ w)))).bind fun A =>
         PMF.pure (decide (A.mulVec (Fin.append (s₁ - u) Δx') = 0))) true ≤
         ((2 : ℝ≥0∞) ^ m)⁻¹ := by
-    refine prob_uniform_matrix_mulVec_eq_le ?_ 0
+    refine Probability.prob_uniform_matrix_mulVec_eq_le ?_ 0
     intro hzero
     exact hne (funext fun i => by
       simpa [sub_eq_zero, s₁, eq_comm] using congrFun hzero (Fin.castAdd l i))
@@ -624,7 +358,7 @@ private theorem ideal_commonMatrixStrong_fixed_s
       · intro i; simp only [Fin.append_left, Pi.sub_apply, s₁, s'₁]; abel
       · intro j; simp only [Fin.append_right, Pi.sub_apply]
     rw [hlin, _root_.Matrix.mulVec_sub, hΔx, sub_self]
-  refine (sum_exists_eq_true_bind_le _ _ _ hf).trans ?_
+  refine (Probability.PMF.sum_exists_eq_true_bind_le _ _ _ hf).trans ?_
   refine (Finset.sum_le_sum fun Δx' _ => hstep Δx').trans_eq ?_
   rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, ZMod.card,
     nsmul_eq_mul, Nat.cast_pow]
@@ -656,7 +390,6 @@ private theorem strongReuseIdealGame_commonMatrixWordQuery_le
           (LWEFamily.encVector (k κ) (w κ)) κ)) ≤
       ((2 ^ w κ : ℝ≥0) ^ k κ)⁻¹ + (2 ^ w κ : ℝ≥0) ^ l κ * ((2 : ℝ≥0) ^ m κ)⁻¹ := by
   have hne0 : (2 ^ w κ : ℝ≥0∞) ^ k κ ≠ 0 := pow_ne_zero _ (pow_ne_zero _ two_ne_zero)
-  have hnetop : (2 ^ w κ : ℝ≥0∞) ^ k κ ≠ ⊤ := ENNReal.pow_ne_top (ENNReal.pow_ne_top (by simp))
   have hcoe :
       (strongReuseIdealGame
         (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
@@ -680,26 +413,18 @@ private theorem strongReuseIdealGame_commonMatrixWordQuery_le
     rw [PMF.bind_comm]
     refine Probability.PMF.bind_apply_le_on_support _ fun s' _ => ?_
     simp_rw [hG, ProbComp.eval_pure, add_sub_add_right_eq_sub, ← _root_.Matrix.mulVec_sub]
-    rw [PMF.bind_comm, PMF.bind_apply, tsum_fintype]
+    rw [PMF.bind_comm]
     let s₁ : Fin (k κ) → ZMod (2 ^ w κ) := fun i => s (Fin.castAdd (l κ) i)
-    rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ s₁)]
-    refine add_le_add ?_ ?_
-    · calc (PMF.uniformOfFintype (Fin (k κ) → ZMod (2 ^ w κ))) s₁ * _
-          ≤ (PMF.uniformOfFintype (Fin (k κ) → ZMod (2 ^ w κ))) s₁ * 1 :=
-            mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-        _ = ((2 ^ w κ : ℝ≥0∞) ^ k κ)⁻¹ := by simp [PMF.uniformOfFintype_apply, ZMod.card]
-    · calc ∑ u ∈ Finset.univ.erase s₁,
-            (PMF.uniformOfFintype (Fin (k κ) → ZMod (2 ^ w κ))) u * _
-          ≤ ∑ _u ∈ Finset.univ, ((2 ^ w κ : ℝ≥0∞) ^ k κ)⁻¹ *
-              ((2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹) := by
-            refine (Finset.sum_le_sum fun u hu => ?_).trans
-              (Finset.sum_le_sum_of_subset (Finset.erase_subset s₁ Finset.univ))
-            have hne : u ≠ s₁ := (Finset.mem_erase.mp hu).1
-            simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin, ZMod.card,
-              Nat.cast_pow, Nat.cast_ofNat]
-            exact mul_le_mul_of_nonneg_left (ideal_commonMatrixStrong_fixed_s s s' u hne) zero_le
-        _ = (2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ := by
-            simp [Finset.sum_const, ZMod.card, ← mul_assoc, ENNReal.mul_inv_cancel hne0 hnetop]
+    let μ := PMF.uniformOfFintype (Fin (k κ) → ZMod (2 ^ w κ))
+    have hbind := Probability.PMF.bind_apply_le_add_of_ne μ
+      (fun u => (PMF.uniformOfFintype (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ))
+        (ZMod (2 ^ w κ)))).bind fun A => PMF.pure (decide (∃ Δx : Fin (l κ) → ZMod (2 ^ w κ),
+          A.mulVec (s - s') = A.mulVec (Fin.append (u - fun i => s' (Fin.castAdd (l κ) i)) Δx))))
+      (fun _ => PMF.pure false) true s₁
+      (ε := (2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹)
+      (fun u hu => by simpa using ideal_commonMatrixStrong_fixed_s s s' u hu)
+    simpa [μ, s₁, PMF.bind_const, PMF.uniformOfFintype_apply, Fintype.card_fun,
+      Fintype.card_fin, ZMod.card, Nat.cast_pow, Nat.cast_ofNat, add_comm] using hbind
   have htop1 : ((2 ^ w κ : ℝ≥0∞) ^ k κ)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hne0
   have htop2 : (2 ^ w κ : ℝ≥0∞) ^ l κ * ((2 : ℝ≥0∞) ^ m κ)⁻¹ ≠ ⊤ :=
     ENNReal.mul_ne_top (ENNReal.pow_ne_top (ENNReal.pow_ne_top (by simp)))
@@ -728,47 +453,97 @@ theorem strongReuseIdealGame_commonMatrixWordStrongAttack_le
     (fun _ A cStar c₁ r r₁ => commonMatrixWordStrongAttack_guess_eval A cStar c₁ r r₁)
     κ W decode
 
-/-- Unconditional concrete strong-reuse refutation of `commonMatrixFuzzyExtractor` (including on
-the uniform source): for any source `W`, shift bound `t`, decoder `decode`, and resource class
-`Within` admitting `commonMatrixWordStrongAttack m k l w` at `(κ, r)`,
-`Game.IndistinguishableWithin` fails below
-`1 - ((2 ^ w κ) ^ k κ)⁻¹ - (2 ^ w κ) ^ l κ / 2 ^ m κ`. -/
-theorem not_commonMatrix_wordStrongReuse_indistinguishableWithin
-    {m k l w : ℕ → ℕ} {Resource : Type*} (t : ℕ → ℕ)
-    (W : ∀ κ, PMF (Fin (m κ) → ZMod (2 ^ w κ)))
+private theorem strongReuseAdvantage_commonMatrixWordQuery_ge
+    {m k l w : ℕ → ℕ} (t : ℕ → ℕ)
+    (G : ℕ → List Bool → List Bool → ProbComp Bool)
+    (hG : ∀ (κ : ℕ) (A : _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)))
+      (cStar c₁ : Fin (m κ) → ZMod (2 ^ w κ)) (r r₁ : Fin (k κ) → ZMod (2 ^ w κ)),
+      G κ (Encoding.encProd encBits encBits
+          (LWEFamily.encView (m κ) (k κ + l κ) (w κ) (A, cStar),
+            Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ))
+              (c₁, r₁)))
+        (LWEFamily.encVector (k κ) (w κ) r) =
+      pure (decide (∃ Δx : Fin (l κ) → ZMod (2 ^ w κ),
+        cStar - c₁ = A.mulVec (Fin.append (r - r₁) Δx))))
+    (κ : ℕ) (W : PMF (Fin (m κ) → ZMod (2 ^ w κ)))
     (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
-    (Within : ℕ → Resource → WordReuseAdversary → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
-    (hA : Within κ r (commonMatrixWordStrongAttack m k l w))
-    (hlt : (ε κ r : ℝ) <
-      1 - ((2 ^ w κ : ℝ) ^ k κ)⁻¹ - (2 ^ w κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (fun A i => strongReuseRealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m i)) (Fin (k i + l i)) (ZMod (2 ^ w i))))
-        (commonMatrixFuzzyExtractor (m i) (k i) (l i) (2 ^ w i) (decode i))
-        (W i) (t i)
-        (A.toReuseAdversary (m i) (w i) (LWEFamily.encView (m i) (k i + l i) (w i))
-          (Encoding.encProd (LWEFamily.encVector (m i) (w i)) (LWEFamily.encVector (k i) (w i)))
-          (LWEFamily.encVector (k i) (w i)) i))
-      (fun A i => strongReuseIdealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m i)) (Fin (k i + l i)) (ZMod (2 ^ w i))))
-        (commonMatrixFuzzyExtractor (m i) (k i) (l i) (2 ^ w i) (decode i))
-        (W i) (t i)
-        (A.toReuseAdversary (m i) (w i) (LWEFamily.encView (m i) (k i + l i) (w i))
-          (Encoding.encProd (LWEFamily.encVector (m i) (w i)) (LWEFamily.encVector (k i) (w i)))
-          (LWEFamily.encVector (k i) (w i)) i))
-      Within ε :=
-  not_indistinguishableWithin_of_pure_true_le hA
-    (strongReuseRealGame_commonMatrixWordStrongAttack_eq_pure_true t κ (W κ) decode)
-    (strongReuseIdealGame_commonMatrixWordStrongAttack_le t κ (W κ) decode)
-    (by simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_pow,
-      NNReal.coe_ofNat]; linarith)
+      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ)))) :
+    1 - ((2 ^ w κ : ℝ) ^ k κ)⁻¹ - (2 ^ w κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ ≤
+      (Game.advantage
+        (strongReuseRealGame
+          (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
+          (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
+          (({ query := commonMatrixWordQuery m k w, guess := G } :
+            WordReuseAdversary).toReuseAdversary (m κ) (w κ)
+            (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
+            (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
+            (LWEFamily.encVector (k κ) (w κ)) κ))
+        (strongReuseIdealGame
+          (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
+          (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
+          (({ query := commonMatrixWordQuery m k w, guess := G } :
+            WordReuseAdversary).toReuseAdversary (m κ) (w κ)
+            (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
+            (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
+            (LWEFamily.encVector (k κ) (w κ)) κ)) : ℝ) := by
+  have hreal : Game.succProbability (strongReuseRealGame
+      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
+      (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
+      (({ query := commonMatrixWordQuery m k w, guess := G } :
+        WordReuseAdversary).toReuseAdversary (m κ) (w κ)
+        (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
+        (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
+        (LWEFamily.encVector (k κ) (w κ)) κ)) = 1 := by
+    rw [strongReuseRealGame_commonMatrixWordQuery_eq_pure_true t G hG κ W decode]
+    simp [Game.succProbability]
+  have hideal : (Game.succProbability (strongReuseIdealGame
+      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
+      (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
+      (({ query := commonMatrixWordQuery m k w, guess := G } :
+        WordReuseAdversary).toReuseAdversary (m κ) (w κ)
+        (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
+        (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
+        (LWEFamily.encVector (k κ) (w κ)) κ)) : ℝ) ≤
+      ((2 ^ w κ : ℝ) ^ k κ)⁻¹ + (2 ^ w κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ := by
+    exact_mod_cast strongReuseIdealGame_commonMatrixWordQuery_le t G hG κ W decode
+  rw [Game.coe_advantage, hreal, NNReal.coe_one]
+  exact ((sub_le_sub_left hideal 1).trans (le_abs_self _)).trans' (by ring_nf; rfl)
+
+/-- Concrete strong-reuse distinguishing advantage lower bound for
+`commonMatrixWordStrongAttack`. Combine with `Game.IndistinguishableWithin.not_of_lt` to refute
+concrete strong reusability for any source `W`, shift bound `t`, and decoder `decode`. -/
+theorem strongReuseAdvantage_commonMatrixWordStrongAttack_ge
+    {m k l w : ℕ → ℕ} (t : ℕ → ℕ) (κ : ℕ)
+    (W : PMF (Fin (m κ) → ZMod (2 ^ w κ)))
+    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
+      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ)))) :
+    1 - ((2 ^ w κ : ℝ) ^ k κ)⁻¹ - (2 ^ w κ : ℝ) ^ l κ * ((2 : ℝ) ^ m κ)⁻¹ ≤
+      (Game.advantage
+        (strongReuseRealGame
+          (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
+          (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
+          ((commonMatrixWordStrongAttack m k l w).toReuseAdversary (m κ) (w κ)
+            (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
+            (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
+            (LWEFamily.encVector (k κ) (w κ)) κ))
+        (strongReuseIdealGame
+          (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ))))
+          (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ)) W (t κ)
+          ((commonMatrixWordStrongAttack m k l w).toReuseAdversary (m κ) (w κ)
+            (LWEFamily.encView (m κ) (k κ + l κ) (w κ))
+            (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
+            (LWEFamily.encVector (k κ) (w κ)) κ)) : ℝ) :=
+  strongReuseAdvantage_commonMatrixWordQuery_ge t _
+    (fun _ A cStar c₁ r r₁ => commonMatrixWordStrongAttack_guess_eval A cStar c₁ r r₁)
+    κ W decode
+
+end CommonMatrixWordStrongAttack
 
 /-! ### Uniform strict PPT `1`-query strong-reuse attack at `l = 0` -/
 
-/-- Polynomial-time computable `l = 0` word-level consistency check `c* + A r₁ = c₁ + A r`. -/
-def commonMatrixWordZeroCheck (m k w : ℕ) (state keyWord : List Bool) : Bool :=
+section CommonMatrixWordZeroLeftover
+
+private def commonMatrixWordZeroCheck (m k w : ℕ) (state keyWord : List Bool) : Bool :=
   let view := Encoding.undelimit state
   let leak := Encoding.dropDelimited state
   let c₁Word := Encoding.undelimit leak
@@ -822,42 +597,6 @@ private theorem isOraclePPT_commonMatrixWordQuery {m k w : ℕ → ℕ}
   change IsOraclePPTOn encIn encBits (fun p => commonMatrixWordQuery m k w p.1 p.2)
   ppt [commonMatrixWordQuery]
 
-private theorem isPolyTime_commonMatrixDot {k w : ℕ → ℕ}
-    (hk : ComputableInPolyTime k encUnary encUnary)
-    (hw : ComputableInPolyTime w encUnary encUnary)
-    {getVec : (ℕ × List Bool × List Bool) → List Bool}
-    (hvec : ComputableInPolyTime getVec (encProd encUnary (encProd encBits encBits)) encBits) :
-    ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
-        ((List.range (k q.1.1)).map fun j =>
-          Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1)
-            (Encoding.undelimit q.1.2.1) q.2 (j + 1) *
-            Cslib.Matrix.binaryEntry (k q.1.1) (w q.1.1) (getVec q.1) 0 j).sum)
-      (encProd (encProd encUnary (encProd encBits encBits)) encUnary) encNat := by
-  let encIn := encProd encUnary (encProd encBits encBits)
-  have hA : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool × List Bool) × ℕ) × ℕ =>
-        Cslib.Matrix.binaryEntry (k r.1.1.1 + 1) (w r.1.1.1)
-          (Encoding.undelimit r.1.1.2.1) r.1.2 (r.2 + 1))
-      (encProd (encProd encIn encUnary) encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_ <;> polytime
-  have hV : ComputableInPolyTime
-      (fun r : ((ℕ × List Bool × List Bool) × ℕ) × ℕ =>
-        Cslib.Matrix.binaryEntry (k r.1.1.1) (w r.1.1.1) (getVec r.1.1) 0 r.2)
-      (encProd (encProd encIn encUnary) encUnary) encNat := by
-    refine ComputableInPolyTime.matrixBinaryEntry ?_ ?_ ?_ ?_ ?_
-    · polytime
-    · polytime
-    · exact hvec.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _))
-    · polytime
-    · polytime
-  have hrange : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × ℕ => List.range (k q.1.1))
-      (encProd encIn encUnary) (encList encUnary) := ComputableInPolyTime.range.comp (by polytime)
-  exact ComputableInPolyTime.binary_sum.comp
-    (ComputableInPolyTime.mapWithInput (encA := encUnary) hrange
-      (ComputableInPolyTime.binary_mul' hA hV))
-
 private theorem isPPT_commonMatrixWordZeroGuess {m k w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
@@ -866,13 +605,23 @@ private theorem isPPT_commonMatrixWordZeroGuess {m k w : ℕ → ℕ}
       (fun x : ℕ × List Bool × List Bool =>
         pure (commonMatrixWordZeroCheck (m x.1) (k x.1) (w x.1) x.2.1 x.2.2)) := by
   let encIn := encProd encUnary (encProd encBits encBits)
-  have hr₁ : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool =>
-        Encoding.dropDelimited (Encoding.dropDelimited x.2.1)) encIn encBits := by polytime
-  have hkey : ComputableInPolyTime
-      (fun x : ℕ × List Bool × List Bool => x.2.2) encIn encBits := by polytime
-  have hdot₁ := isPolyTime_commonMatrixDot hk hw hr₁
-  have hdot₂ := isPolyTime_commonMatrixDot hk hw hkey
+  have hdot₁ : ComputableInPolyTime
+      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
+        ((List.range (k q.1.1)).map fun j =>
+          Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1)
+            (Encoding.undelimit q.1.2.1) q.2 (j + 1) *
+            Cslib.Matrix.binaryEntry (k q.1.1) (w q.1.1)
+              (Encoding.dropDelimited (Encoding.dropDelimited q.1.2.1)) 0 j).sum)
+      (encProd encIn encUnary) encNat := by
+    refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
+  have hdot₂ : ComputableInPolyTime
+      (fun q : (ℕ × List Bool × List Bool) × ℕ =>
+        ((List.range (k q.1.1)).map fun j =>
+          Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1)
+            (Encoding.undelimit q.1.2.1) q.2 (j + 1) *
+            Cslib.Matrix.binaryEntry (k q.1.1) (w q.1.1) q.1.2.2 0 j).sum)
+      (encProd encIn encUnary) encNat := by
+    refine ComputableInPolyTime.matrixBinaryRowDot ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_ <;> polytime
   have hc : ComputableInPolyTime
       (fun q : (ℕ × List Bool × List Bool) × ℕ =>
         Cslib.Matrix.binaryEntry (k q.1.1 + 1) (w q.1.1) (Encoding.undelimit q.1.2.1) q.2 0)
@@ -908,13 +657,6 @@ theorem isPPT_commonMatrixWordZeroLeftoverAttack {m k w : ℕ → ℕ}
     (hw : ComputableInPolyTime w encUnary encUnary) :
     (commonMatrixWordZeroLeftoverAttack m k w).IsPPT :=
   ⟨isOraclePPT_commonMatrixWordQuery hm hk hw, isPPT_commonMatrixWordZeroGuess hm hk hw⟩
-
-private theorem listRange_map_sum_zmod {α : Type*} [AddCommMonoid α] (n : ℕ) (f : ℕ → α) :
-    ((List.range n).map f).sum = ∑ j : Fin n, f j.val := by
-  have hmap : (List.range n).map f = List.ofFn fun j : Fin n => f j.val := by
-    rw [List.ofFn_eq_map, ← List.map_coe_finRange_eq_range, List.map_map]
-    rfl
-  rw [hmap, List.sum_ofFn]
 
 private theorem binaryEntry_encVector {k w : ℕ} (v : Fin k → ZMod (2 ^ w)) (j : Fin k) :
     (Cslib.Matrix.binaryEntry k w (LWEFamily.encVector k w v) 0 j.val : ZMod (2 ^ w)) = v j := by
@@ -952,7 +694,7 @@ private theorem commonMatrixWordZeroCheck_row_iff
           ZMod (2 ^ w κ)) = A i j :=
     LWE.binaryEntry_toBinary_augmentedMatrix_succ A cStar i j
   rw [← ZMod.natCast_eq_natCast_iff' _ _ (2 ^ w κ)]
-  simp only [Nat.cast_add, Nat.cast_sum, Nat.cast_mul, listRange_map_sum_zmod, hc, hA,
+  simp only [Nat.cast_add, Nat.cast_sum, Nat.cast_mul, List.sum_map_range, hc, hA,
     binaryEntry_encVector, _root_.Matrix.mulVec, dotProduct, Pi.sub_apply, mul_sub,
     Finset.sum_sub_distrib, sub_eq_sub_iff_add_eq_add]
   rw [add_comm (c₁ i)]
@@ -988,81 +730,18 @@ private theorem commonMatrixWordZeroCheck_eq
   exact ⟨fun h x hx => (commonMatrixWordZeroCheck_row_iff A cStar c₁ r r₁ ⟨x, hx⟩).mpr (h ⟨x, hx⟩),
     fun h i => (commonMatrixWordZeroCheck_row_iff A cStar c₁ r r₁ i).mp (h i.val i.isLt)⟩
 
-private theorem commonMatrixWordZero_advantage_ge_quarter
-    {m k w : ℕ → ℕ}
-    (hwpos : ∀ κ, 1 ≤ w κ) (hkpos : ∀ κ, 1 ≤ k κ) (hm2 : ∀ κ, 2 ≤ m κ)
-    (t : ℕ → ℕ) (W : ∀ κ, PMF (Fin (m κ) → ZMod (2 ^ w κ)))
-    (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + 0) → ZMod (2 ^ w κ))))
-    (κ : ℕ) :
-    (1 / 4 : ℝ≥0) ≤
-      Game.advantage
-        (strongReuseRealGame (ProbComp.uniform
-            (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-          (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ)
-          ((commonMatrixWordZeroLeftoverAttack m k w).toReuseAdversary (m κ) (w κ)
-            (LWEFamily.encView (m κ) (k κ + 0) (w κ))
-            (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
-            (LWEFamily.encVector (k κ) (w κ)) κ))
-        (strongReuseIdealGame (ProbComp.uniform
-            (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-          (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ)
-          ((commonMatrixWordZeroLeftoverAttack m k w).toReuseAdversary (m κ) (w κ)
-            (LWEFamily.encView (m κ) (k κ + 0) (w κ))
-            (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
-            (LWEFamily.encVector (k κ) (w κ)) κ)) := by
-  let adv := (commonMatrixWordZeroLeftoverAttack m k w).toReuseAdversary (m κ) (w κ)
-    (LWEFamily.encView (m κ) (k κ + 0) (w κ))
-    (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
-    (LWEFamily.encVector (k κ) (w κ)) κ
-  have hmatchReal :
-      strongReuseRealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-        (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ) adv =
-        PMF.pure true :=
-    strongReuseRealGame_commonMatrixWordQuery_eq_pure_true t
-      (commonMatrixWordZeroLeftoverAttack m k w).guess
-      (fun _ A cStar c₁ r r₁ => by
-        simp only [commonMatrixWordZeroLeftoverAttack, commonMatrixWordZeroCheck_eq])
-      κ (W κ) decode
-  have hideal : (Game.succProbability (strongReuseIdealGame (ProbComp.uniform
-      (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-      (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ) adv) : ℝ) ≤
-      3 / 4 := by
-    have hid : Game.succProbability (strongReuseIdealGame (ProbComp.uniform
-        (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-        (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ) adv) ≤
-        ((2 ^ w κ : ℝ≥0) ^ k κ)⁻¹ + (2 ^ w κ : ℝ≥0) ^ 0 * ((2 : ℝ≥0) ^ m κ)⁻¹ :=
-      strongReuseIdealGame_commonMatrixWordQuery_le t
-        (commonMatrixWordZeroLeftoverAttack m k w).guess
-        (fun _ A cStar c₁ r r₁ => by
-          simp only [commonMatrixWordZeroLeftoverAttack, commonMatrixWordZeroCheck_eq])
-        κ (W κ) decode
-    have hidr : (Game.succProbability (strongReuseIdealGame (ProbComp.uniform
-        (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-        (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ) adv) : ℝ) ≤
-        (((2 ^ w κ : ℕ) : ℝ) ^ k κ)⁻¹ + ((2 : ℝ) ^ m κ)⁻¹ := by
-      simpa using NNReal.coe_le_coe.mpr hid
-    exact hidr.trans (inv_two_pow_pow_add_inv_two_pow_le_three_fourths
-      (hwpos κ) (hkpos κ) (hm2 κ))
-  rw [← NNReal.coe_le_coe, Game.coe_advantage, hmatchReal]
-  have hsucc : (Game.succProbability (PMF.pure true) : ℝ) = 1 := by simp [Game.succProbability]
-  rw [hsucc]
-  have hpos := le_abs_self (1 - (Game.succProbability (strongReuseIdealGame (ProbComp.uniform
-      (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ))))
-    (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ) adv) : ℝ))
-  norm_num at *
-  linarith
-
 /-- Unconditional asymptotic PPT `1`-query refutation of `StronglyReusable` for
 `commonMatrixFuzzyExtractor` at `l = 0`, valid for **every** source `W` (including the uniform
-source), **every** shift bound `t`, and **every** decoder `decode`. -/
+source), **every** shift bound `t`, and **every** decoder `decode`, whenever eventually `1 ≤ w κ`,
+`1 ≤ k κ`, and `2 ≤ m κ`. -/
 theorem not_stronglyReusable_commonMatrix_zero_leftover
     {m k w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
     (hk : ComputableInPolyTime k encUnary encUnary)
     (hw : ComputableInPolyTime w encUnary encUnary)
-    (hwpos : ∀ κ, 1 ≤ w κ) (hkpos : ∀ κ, 1 ≤ k κ) (hm2 : ∀ κ, 2 ≤ m κ)
+    (hwpos : ∀ᶠ κ in Filter.atTop, 1 ≤ w κ)
+    (hkpos : ∀ᶠ κ in Filter.atTop, 1 ≤ k κ)
+    (hm2 : ∀ᶠ κ in Filter.atTop, 2 ≤ m κ)
     (t : ℕ → ℕ) (W : ∀ κ, PMF (Fin (m κ) → ZMod (2 ^ w κ)))
     (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ)) →
       (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + 0) → ZMod (2 ^ w κ)))) :
@@ -1075,37 +754,59 @@ theorem not_stronglyReusable_commonMatrix_zero_leftover
       (fun κ => LWEFamily.encVector (k κ) (w κ))
       (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded 1) := by
   intro hsec
-  have hneg := hsec W rfl (commonMatrixWordZeroLeftoverAttack m k w)
+  let A := commonMatrixWordZeroLeftoverAttack m k w
+  have hneg := hsec W rfl A
     ⟨isPPT_commonMatrixWordZeroLeftoverAttack hm hk hw,
       isQueryBounded_commonMatrixWordQuery m k w⟩
-  exact absurd (negligible_of_le hneg
-      (commonMatrixWordZero_advantage_ge_quarter hwpos hkpos hm2 t W decode))
+  let adv (κ : ℕ) := A.toReuseAdversary (m κ) (w κ) (LWEFamily.encView (m κ) (k κ + 0) (w κ))
+    (Encoding.encProd (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)))
+    (LWEFamily.encVector (k κ) (w κ)) κ
+  let gm (κ : ℕ) := ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (k κ + 0)) (ZMod (2 ^ w κ)))
+  have hge : ∀ᶠ κ in Filter.atTop, (1 / 4 : ℝ≥0) ≤
+      Game.advantage
+        (strongReuseRealGame (gm κ) (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ))
+          (W κ) (t κ) (adv κ))
+        (strongReuseIdealGame (gm κ) (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ))
+          (W κ) (t κ) (adv κ)) := by
+    refine (hwpos.and (hkpos.and hm2)).mono fun κ ⟨hwκ, hkκ, hmκ⟩ => ?_
+    have hadv : 1 - (((2 ^ w κ : ℕ) : ℝ) ^ k κ)⁻¹ - ((2 : ℝ) ^ m κ)⁻¹ ≤
+        (Game.advantage
+          (strongReuseRealGame (gm κ)
+            (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ)) (W κ) (t κ) (adv κ))
+          (strongReuseIdealGame (gm κ)
+            (commonMatrixFuzzyExtractor (m κ) (k κ) 0 (2 ^ w κ) (decode κ))
+            (W κ) (t κ) (adv κ)) : ℝ) := by
+      have h0 :
+          ({ query := commonMatrixWordQuery m k w, guess := A.guess } : WordReuseAdversary) = A :=
+        rfl
+      simpa only [pow_zero, one_mul, Nat.cast_pow, Nat.cast_ofNat, h0] using
+        strongReuseAdvantage_commonMatrixWordQuery_ge (l := fun _ => 0) t A.guess
+          (fun _ B cStar c₁ r r₁ => by simp only [A, commonMatrixWordZeroLeftoverAttack,
+            commonMatrixWordZeroCheck_eq])
+          κ (W κ) decode
+    have hpow : (2 : ℝ) ≤ ((2 ^ w κ : ℕ) : ℝ) ^ k κ := by
+      simpa using (Nat.cast_le (α := ℝ)).mpr
+        ((Nat.pow_le_pow_right (by decide : 0 < 2) hwκ).trans
+          (Nat.le_self_pow (Nat.ne_of_gt hkκ) _))
+    have hm4 : (4 : ℝ) ≤ (2 : ℝ) ^ m κ :=
+      (by norm_num : (4 : ℝ) = 2 ^ 2) ▸ pow_le_pow_right₀ (by norm_num : (1 : ℝ) ≤ 2) hmκ
+    have hq : ((1 / 4 : ℝ≥0) : ℝ) = 1 / 4 := by norm_num
+    exact NNReal.coe_le_coe.mp (by
+      linarith [inv_anti₀ (by positivity : (0 : ℝ) < 2) hpow,
+        inv_anti₀ (by positivity : (0 : ℝ) < 4) hm4])
+  exact absurd (negligible_of_eventually_le hneg hge)
     (not_negligible_const (by positivity : (1 / 4 : ℝ≥0) ≠ 0))
 
-end CommonMatrixWordStrongAttack
+end CommonMatrixWordZeroLeftover
 
-/-! ### Section 5 threshold-decoding and deterministic/zero-noise boundaries -/
+/-! ### Section 5 deterministic/zero-noise boundary -/
 
 section EncryptBoundary
-
-/-- Threshold decoding sharpness against `symDecrypt_symEncrypt_eq`: whenever `4 ≤ q` and
-`1 ≤ l`, an additive error vector of `q / 2` flips every coordinate of `encodeHalfBits q false`
-past the `[3q/8, 5q/8]` window, causing `symDecrypt` to return `true ≠ false`. -/
-theorem symDecrypt_false_ne_at_half {n l q : ℕ} (hq : 4 ≤ q) (hl : 1 ≤ l)
-    (s : Fin n → ZMod q) (B : _root_.Matrix (Fin l) (Fin n) (ZMod q)) :
-    symDecrypt s B (B.mulVec s + (fun _ => ((q / 2 : ℕ) : ZMod q)) +
-        encodeHalfBits q (fun _ => false)) ≠ fun _ => false := by
-  intro heq
-  have hcoord := congrFun heq ⟨0, hl⟩
-  have hval : (((q / 2 : ℕ) : ZMod q)).val = q / 2 := ZMod.val_natCast_of_lt (by omega)
-  have hwin : 3 * q ≤ 8 * (q / 2) ∧ 8 * (q / 2) ≤ 5 * q := by omega
-  simp [symDecrypt, decodeThresholdBits, decodeThresholdBit, encodeHalfBits, encodeHalfBit,
-    hval, hwin] at hcoord
 
 /-- Concrete `0`-query strong-reuse distinguisher against deterministic/constant-noise
 `lweEncryptFuzzyExtractor` (`E = fun κ => pure (e₀ κ)`): extracts `(B, h*)` from `view` and checks
 whether `B s + e₀ κ + encodeHalfBits (2 ^ w κ) r = h*` admits a secret `s`. -/
-noncomputable def lweEncryptZeroNoiseAttack (_m n l w : ℕ → ℕ)
+@[expose] noncomputable def lweEncryptZeroNoiseAttack (n l w : ℕ → ℕ)
     (e₀ : ∀ κ, Fin (l κ) → ZMod (2 ^ w κ)) : WordReuseAdversary where
   query _ view := pure view
   guess κ view keyWord :=
@@ -1117,12 +818,6 @@ noncomputable def lweEncryptZeroNoiseAttack (_m n l w : ℕ → ℕ)
     let r : Fin (l κ) → Bool := fun j => keyWord.getD j.val false
     pure (decide (∃ s : Fin (n κ) → ZMod (2 ^ w κ),
       B.mulVec s + e₀ κ + encodeHalfBits (2 ^ w κ) r = hStar))
-
-/-- `lweEncryptZeroNoiseAttack` makes zero external oracle queries. -/
-theorem isQueryBounded_lweEncryptZeroNoiseAttack (m n l w : ℕ → ℕ)
-    (e₀ : ∀ κ, Fin (l κ) → ZMod (2 ^ w κ)) (κ : ℕ) (view : List Bool) :
-    ((lweEncryptZeroNoiseAttack m n l w e₀).query κ view).IsQueryBounded 0 :=
-  OracleComp.IsCostBounded.pure _ 0
 
 private theorem ofBinary_encBinary {m n w : ℕ}
     (B : _root_.Matrix (Fin m) (Fin n) (ZMod (2 ^ w))) :
@@ -1137,7 +832,7 @@ private theorem lweEncryptZeroNoiseAttack_guess_eval
     (B : _root_.Matrix (Fin (l κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))
     (hStar : Fin (l κ) → ZMod (2 ^ w κ))
     (r : Fin (l κ) → Bool) :
-    (lweEncryptZeroNoiseAttack m n l w e₀).guess κ
+    (lweEncryptZeroNoiseAttack n l w e₀).guess κ
         (Encoding.encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
             (encEncryptHelper (m κ) (n κ) (l κ) (w κ))
           (A, ⟨codeOffset, B, hStar⟩))
@@ -1182,11 +877,11 @@ theorem strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true
     strongReuseRealGame
         (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
         (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ)) (decode κ) A)
-        W (t κ) (lweEncryptTypedAdversary m n l w (lweEncryptZeroNoiseAttack m n l w e₀) κ) =
+        W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ) =
       PMF.pure true := by
-  have hq : ∀ v, (lweEncryptZeroNoiseAttack m n l w e₀).query κ v = pure v := fun _ => rfl
+  have hq : ∀ v, (lweEncryptZeroNoiseAttack n l w e₀).query κ v = pure v := fun _ => rfl
   simp only [strongReuseRealGame, Game.withSetup, strongReuseRealExperiment,
-    lweEncryptTypedAdversary, WordReuseAdversary.toReuseAdversary, hq,
+    LWEFamily.typedAdversary, WordReuseAdversary.toReuseAdversary, hq,
     OracleCodec.run_adapt, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
     pure_bind]
   refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun A _ => ?_).trans
@@ -1242,7 +937,7 @@ private theorem ideal_lweEncryptZeroNoise_fixed {n l w : ℕ} (hw : 1 ≤ w)
         ((2 : ℝ≥0∞) ^ l)⁻¹ := by
     by_cases hs0 : s' = 0
     · simp [hs0, hdiff_ne.symm]
-    · exact prob_uniform_matrix_mulVec_eq_le hs0 _
+    · exact Probability.prob_uniform_matrix_mulVec_eq_le hs0 _
   have hf (B : _root_.Matrix (Fin l) (Fin n) (ZMod (2 ^ w)))
       (h : decide (∃ s : Fin n → ZMod (2 ^ w),
         B.mulVec s + e₀ + encodeHalfBits (2 ^ w) u =
@@ -1258,7 +953,7 @@ private theorem ideal_lweEncryptZeroNoise_fixed {n l w : ℕ} (hw : 1 ≤ w)
         B.mulVec sTrue + encodeHalfBits (2 ^ w) rTrue := by
       simpa [add_assoc, add_left_comm, add_comm] using hs
     linear_combination hs'
-  refine (sum_exists_eq_true_bind_le _ _ _ hf).trans ?_
+  refine (Probability.PMF.sum_exists_eq_true_bind_le _ _ _ hf).trans ?_
   refine (Finset.sum_le_sum fun s' _ => hstep s').trans_eq ?_
   simp [Finset.sum_const, nsmul_eq_mul]
 
@@ -1270,13 +965,11 @@ private theorem strongReuseIdealGame_lweEncryptZeroNoise_coe_le
     (strongReuseIdealGame
       (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
       (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ)) (decode κ) A)
-      W (t κ) (lweEncryptTypedAdversary m n l w (lweEncryptZeroNoiseAttack m n l w e₀) κ)) true ≤
+      W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) true ≤
       ((2 : ℝ≥0∞) ^ l κ)⁻¹ + (2 ^ w κ : ℝ≥0∞) ^ n κ * ((2 : ℝ≥0∞) ^ l κ)⁻¹ := by
-  have hne0 : (2 : ℝ≥0∞) ^ l κ ≠ 0 := pow_ne_zero _ two_ne_zero
-  have hnetop : (2 : ℝ≥0∞) ^ l κ ≠ ⊤ := ENNReal.pow_ne_top ENNReal.ofNat_ne_top
-  have hq : ∀ v, (lweEncryptZeroNoiseAttack m n l w e₀).query κ v = pure v := fun _ => rfl
+  have hq : ∀ v, (lweEncryptZeroNoiseAttack n l w e₀).query κ v = pure v := fun _ => rfl
   simp only [strongReuseIdealGame, Game.withSetup, strongReuseIdealExperiment,
-    lweEncryptTypedAdversary, WordReuseAdversary.toReuseAdversary, hq,
+    LWEFamily.typedAdversary, WordReuseAdversary.toReuseAdversary, hq,
     OracleCodec.run_adapt, ProbOracleComp.run_pure, ProbComp.eval_bind, ProbComp.eval_uniform,
     pure_bind]
   refine Probability.PMF.bind_apply_le_on_support _ fun A _ => ?_
@@ -1288,7 +981,7 @@ private theorem strongReuseIdealGame_lweEncryptZeroNoise_coe_le
   rw [_root_.PMF.bind_bind]
   have hguess (B : _root_.Matrix (Fin (l κ)) (Fin (n κ)) (ZMod (2 ^ w κ)))
       (u : Fin (l κ) → Bool) :
-      ProbComp.eval ((lweEncryptZeroNoiseAttack m n l w e₀).guess κ
+      ProbComp.eval ((lweEncryptZeroNoiseAttack n l w e₀).guess κ
         (Encoding.encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
             (encEncryptHelper (m κ) (n κ) (l κ) (w κ))
           (A, ⟨A.mulVec sTrue + w₀, B, B.mulVec sTrue + e₀ κ + encodeHalfBits (2 ^ w κ) rTrue⟩))
@@ -1298,25 +991,18 @@ private theorem strongReuseIdealGame_lweEncryptZeroNoise_coe_le
             B.mulVec sTrue + e₀ κ + encodeHalfBits (2 ^ w κ) rTrue)) := by
     rw [lweEncryptZeroNoiseAttack_guess_eval, ProbComp.eval_pure]
   simp_rw [_root_.PMF.pure_bind, hguess]
-  rw [PMF.bind_comm, PMF.bind_apply, tsum_fintype, ← Finset.add_sum_erase Finset.univ _
-    (Finset.mem_univ rTrue)]
-  refine add_le_add ?_ ?_
-  · calc (PMF.uniformOfFintype (Fin (l κ) → Bool)) rTrue * _
-        ≤ (PMF.uniformOfFintype (Fin (l κ) → Bool)) rTrue * 1 :=
-          mul_le_mul_of_nonneg_left (PMF.coe_le_one _ _) zero_le
-      _ = ((2 : ℝ≥0∞) ^ l κ)⁻¹ := by simp [PMF.uniformOfFintype_apply]
-  · calc ∑ u ∈ Finset.univ.erase rTrue, (PMF.uniformOfFintype (Fin (l κ) → Bool)) u * _
-        ≤ ∑ _u ∈ Finset.univ, ((2 : ℝ≥0∞) ^ l κ)⁻¹ *
-            ((2 ^ w κ : ℝ≥0∞) ^ n κ * ((2 : ℝ≥0∞) ^ l κ)⁻¹) := by
-          refine (Finset.sum_le_sum fun u hu => ?_).trans
-            (Finset.sum_le_sum_of_subset (Finset.erase_subset rTrue Finset.univ))
-          have hne : u ≠ rTrue := (Finset.mem_erase.mp hu).1
-          simp only [PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin,
-            Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat]
-          exact mul_le_mul_of_nonneg_left
-            (ideal_lweEncryptZeroNoise_fixed hw (e₀ κ) sTrue rTrue u hne) zero_le
-      _ = (2 ^ w κ : ℝ≥0∞) ^ n κ * ((2 : ℝ≥0∞) ^ l κ)⁻¹ := by
-          simp [Finset.sum_const, ← mul_assoc, ENNReal.mul_inv_cancel hne0 hnetop]
+  rw [PMF.bind_comm]
+  let μ := PMF.uniformOfFintype (Fin (l κ) → Bool)
+  have hbind := Probability.PMF.bind_apply_le_add_of_ne μ
+    (fun u => (PMF.uniformOfFintype (_root_.Matrix (Fin (l κ)) (Fin (n κ))
+      (ZMod (2 ^ w κ)))).bind fun B => PMF.pure (decide (∃ s : Fin (n κ) → ZMod (2 ^ w κ),
+        B.mulVec s + e₀ κ + encodeHalfBits (2 ^ w κ) u =
+          B.mulVec sTrue + e₀ κ + encodeHalfBits (2 ^ w κ) rTrue)))
+    (fun _ => PMF.pure false) true rTrue
+    (ε := (2 ^ w κ : ℝ≥0∞) ^ n κ * ((2 : ℝ≥0∞) ^ l κ)⁻¹)
+    (fun u hu => by simpa using ideal_lweEncryptZeroNoise_fixed hw (e₀ κ) sTrue rTrue u hu)
+  simpa [μ, PMF.bind_const, PMF.uniformOfFintype_apply, Fintype.card_fun, Fintype.card_fin,
+    Fintype.card_bool, Nat.cast_pow, Nat.cast_ofNat, add_comm] using hbind
 
 /-- In the strong-reusability ideal game on any source `W`, shift bound `t`, and decoder `decode`,
 `lweEncryptZeroNoiseAttack` outputs `true` with probability at most
@@ -1330,7 +1016,7 @@ theorem strongReuseIdealGame_lweEncryptZeroNoiseAttack_le
       (strongReuseIdealGame
         (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
         (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ)) (decode κ) A)
-        W (t κ) (lweEncryptTypedAdversary m n l w (lweEncryptZeroNoiseAttack m n l w e₀) κ)) ≤
+        W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) ≤
       ((2 : ℝ≥0) ^ l κ)⁻¹ + (2 ^ w κ : ℝ≥0) ^ n κ * ((2 : ℝ≥0) ^ l κ)⁻¹ := by
   have hne0 : (2 : ℝ≥0∞) ^ l κ ≠ 0 := pow_ne_zero _ two_ne_zero
   have htop1 : ((2 : ℝ≥0∞) ^ l κ)⁻¹ ≠ ⊤ := ENNReal.inv_ne_top.mpr hne0
@@ -1341,38 +1027,42 @@ theorem strongReuseIdealGame_lweEncryptZeroNoiseAttack_le
     (strongReuseIdealGame_lweEncryptZeroNoise_coe_le κ hw e₀ t W decode) htop1 htop2).trans_eq ?_
   simp [ENNReal.toNNReal_ofNat]
 
-/-- Unconditional concrete `0`-query strong-reuse refutation of deterministic/constant-noise
-`lweEncryptFuzzyExtractor` (`E = fun κ => pure (e₀ κ)`): for any source `W`, shift bound `t`,
-decoder `decode`, and resource class `Within` admitting `lweEncryptZeroNoiseAttack m n l w e₀`
-at `(κ, r)`, `Game.IndistinguishableWithin` fails below
-`1 - (2 ^ l κ)⁻¹ - (2 ^ w κ) ^ n κ / 2 ^ l κ` whenever `1 ≤ w κ`. -/
-theorem not_lweEncrypt_zeroNoise_indistinguishableWithin
-    {m n l w : ℕ → ℕ} {Resource : Type*}
-    (e₀ : ∀ κ, Fin (l κ) → ZMod (2 ^ w κ)) (t : ℕ → ℕ)
-    (W : ∀ κ, PMF (Fin (m κ) → ZMod (2 ^ w κ)))
+/-- Concrete strong-reuse distinguishing advantage lower bound for `lweEncryptZeroNoiseAttack`
+against constant/zero-noise `lweEncryptFuzzyExtractor` when `1 ≤ w κ` (nontrivial whenever
+`1 + (2 ^ w κ) ^ n κ < 2 ^ l κ`). Combine with `Game.IndistinguishableWithin.not_of_lt` to refute
+concrete strong reusability. -/
+theorem strongReuseAdvantage_lweEncryptZeroNoiseAttack_ge
+    {m n l w : ℕ → ℕ} (κ : ℕ) (hw : 1 ≤ w κ) (e₀ : ∀ κ, Fin (l κ) → ZMod (2 ^ w κ))
+    (t : ℕ → ℕ) (W : PMF (Fin (m κ) → ZMod (2 ^ w κ)))
     (decode : ∀ κ, _root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ))))
-    (Within : ℕ → Resource → WordReuseAdversary → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {κ : ℕ} {r : Resource}
-    (hw : 1 ≤ w κ)
-    (hA : Within κ r (lweEncryptZeroNoiseAttack m n l w e₀))
-    (hlt : (ε κ r : ℝ) <
-      1 - ((2 : ℝ) ^ l κ)⁻¹ - (2 ^ w κ : ℝ) ^ n κ * ((2 : ℝ) ^ l κ)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (fun A i => strongReuseRealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m i)) (Fin (n i)) (ZMod (2 ^ w i))))
-        (fun A' => lweEncryptFuzzyExtractor (m i) (n i) (l i) (2 ^ w i) (pure (e₀ i)) (decode i) A')
-        (W i) (t i) (lweEncryptTypedAdversary m n l w A i))
-      (fun A i => strongReuseIdealGame (ProbComp.uniform
-          (_root_.Matrix (Fin (m i)) (Fin (n i)) (ZMod (2 ^ w i))))
-        (fun A' => lweEncryptFuzzyExtractor (m i) (n i) (l i) (2 ^ w i) (pure (e₀ i)) (decode i) A')
-        (W i) (t i) (lweEncryptTypedAdversary m n l w A i))
-      Within ε :=
-  not_indistinguishableWithin_of_pure_true_le hA
-    (strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true e₀ t κ (W κ) decode)
-    (strongReuseIdealGame_lweEncryptZeroNoiseAttack_le κ hw e₀ t (W κ) decode)
-    (by simp only [NNReal.coe_add, NNReal.coe_mul, NNReal.coe_inv, NNReal.coe_pow,
-      NNReal.coe_ofNat]; linarith)
+      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ)))) :
+    1 - ((2 : ℝ) ^ l κ)⁻¹ - (2 ^ w κ : ℝ) ^ n κ * ((2 : ℝ) ^ l κ)⁻¹ ≤
+      (Game.advantage
+        (strongReuseRealGame
+          (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+          (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ))
+            (decode κ) A)
+          W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ))
+        (strongReuseIdealGame
+          (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+          (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ))
+            (decode κ) A)
+          W (t κ)
+            (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) : ℝ) := by
+  have hreal : Game.succProbability (strongReuseRealGame
+      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+      (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ)) (decode κ) A)
+      W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) = 1 := by
+    rw [strongReuseRealGame_lweEncryptZeroNoiseAttack_eq_pure_true e₀ t κ W decode]
+    simp [Game.succProbability]
+  have hideal : (Game.succProbability (strongReuseIdealGame
+      (ProbComp.uniform (_root_.Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+      (fun A => lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (pure (e₀ κ)) (decode κ) A)
+      W (t κ) (LWEFamily.typedAdversary m n l w (lweEncryptZeroNoiseAttack n l w e₀) κ)) : ℝ) ≤
+      ((2 : ℝ) ^ l κ)⁻¹ + (2 ^ w κ : ℝ) ^ n κ * ((2 : ℝ) ^ l κ)⁻¹ := by
+    exact_mod_cast strongReuseIdealGame_lweEncryptZeroNoiseAttack_le κ hw e₀ t W decode
+  rw [Game.coe_advantage, hreal, NNReal.coe_one]
+  exact ((sub_le_sub_left hideal 1).trans (le_abs_self _)).trans' (by ring_nf; rfl)
 
 end EncryptBoundary
 
