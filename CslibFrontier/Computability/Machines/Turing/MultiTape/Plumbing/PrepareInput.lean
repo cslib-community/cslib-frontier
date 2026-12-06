@@ -11,6 +11,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Mar
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapes
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RewindWork
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
 
 /-!
 # Preparing a buffered word for use as input
@@ -65,8 +66,7 @@ theorem runFrom_prepareInput (mark : Symbol) (cfg : Cfg (k + 2) Symbol State inp
       workTapes := Function.update cfg.workTapes (Fin.natAdd k 1)
         (Function.update (cfg.workTapes (Fin.natAdd k 1)) (-1) (some mark)) }
   have hmark : marker.runFrom (cfg.withState (some marker.q₀)) 2 = mid := by
-    simp only [marker, runFrom_tapeEmb, oneTapeCfg, Cfg.withState, extendTapes_q₀,
-      runFrom_markWork, embed_tapeEmb]
+    rw [runFrom_markWork_tapeEmb _ _ _ rfl]
     simp [mid, Cfg.withState, hflag]
   have hrewind : rewind.runFrom (mid.withState (some rewind.q₀)) (word.length + 2) =
       { mid.withState (none : Option RewindWorkState) with

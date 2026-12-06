@@ -6,6 +6,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 
 module
 -- upstream: submitted #1111 @3441fa81
+-- `exists_runPath_markFlag` uses the local selected-tape run theorem.
 -- `transformsTapes_inputFromWord_of_runFrom` is from crei:crei/tidy-universal @7f7c0696
 -- (unsubmitted).
 
@@ -15,6 +16,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Mar
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Sequential
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.TransformsTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.Tidy.Defs
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.MarkWork.ExtendTapes
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import CslibFrontier.Foundations.Data.Fin.Tuple
@@ -83,17 +85,6 @@ public lemma update_append_flag {α : Type*} (ws₀ : Fin k → α) (a b c : α)
   congr 1
   simp [funext_iff, Fin.forall_fin_two]
 
-/-- The flag tape of a configuration whose tapes are `Fin.append WS ![vip, flag]`, as a one-tape
-configuration of `markWork`. -/
-private lemma oneTapeCfg_flag {input : List Symbol} (write : Option Symbol)
-    (WS : Fin k → ℤ → Option Symbol) (vip flag : ℤ → Option Symbol) (out : List Symbol)
-    (ip : Fin (input.length + 2)) :
-    oneTapeCfg (Fin.natAdd k 1)
-        (⟨some (markWork Symbol write).q₀, ip, Fin.append WS ![vip, flag], fun _ => 0, out⟩ :
-          Cfg (k + 2) Symbol MarkWorkState input) =
-      ⟨some (markWork Symbol write).q₀, ip, fun _ => flag, fun _ => 0, out⟩ := by
-  tm_step [oneTapeCfg]
-
 /-- In two steps, `markFlag k write` writes `write` to cell `-1` of the flag tape and changes
 nothing else: it runs `markWork write` on the flag tape. -/
 private lemma exists_runPath_markFlag {input : List Symbol} (write : Option Symbol)
@@ -110,10 +101,9 @@ private lemma exists_runPath_markFlag {input : List Symbol} (write : Option Symb
   refine ⟨r.map (embedHom _ (tapeEmb (Fin.natAdd k 1)) cfg.workTapes cfg.workTapePos),
     embed_oneTapeCfg _ cfg, ?_, rfl, ?_⟩
   · change embed _ ((markWork Symbol write).runFrom (oneTapeCfg _ cfg) 2) _ _ = _
-    rw [oneTapeCfg_flag, runFrom_markWork, embed_tapeEmb]
-    refine Cfg.ext rfl rfl ?_ ?_ rfl
-    · simpa [cfg] using update_append_flag WS vip flag (Function.update flag (-1) write)
-    · funext l; simp [cfg, Function.update_apply]
+    rw [← runFrom_tapeEmb, runFrom_markWork_tapeEmb _ _ _ rfl]
+    congr 1
+    simpa [cfg] using update_append_flag WS vip flag (Function.update flag (-1) write)
   · -- `markWork` takes two steps on one tape, every other tape stays where it is
     have : r.space ≤ 1 * (2 + 1) := r.space_le_mul_time_add_one
     exact (space_map_embedHom_le ..).trans (by omega)
