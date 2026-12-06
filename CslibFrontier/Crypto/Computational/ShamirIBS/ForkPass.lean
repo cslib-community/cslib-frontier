@@ -17,6 +17,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Lists
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.Substitution
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
@@ -768,11 +769,6 @@ theorem computableInPolyTime_shamirForkStep :
         (poly_shamirStepExtract hpk hb hw hst)
         (poly_shamirStepSign hpk hb hw hst)))
 
-private theorem nat_encLength_le_of_le {x y : ℕ} (h : x ≤ y) :
-    (encNat x).length ≤ (encNat y).length := by
-  rw [encNat_apply, encNat_apply, Nat.size_eq_bits_len, Nat.size_eq_bits_len]
-  exact Nat.size_le_size h
-
 private theorem idVal_encLength_le (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (st : ShamirForkState) (id : List Bool) :
     (encNat (shamirEnsureId pk banks st id).2.1).length ≤ (encNat pk.N).length := by
@@ -783,7 +779,7 @@ private theorem idVal_encLength_le (pk : RSAPublicKey) (banks : ShamirForkBanks)
     by_cases h0 : pk.N = 0
     · simp [h0]
     · simp only [h0, ↓reduceIte]
-      exact nat_encLength_le_of_le (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
+      exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
   | none =>
     simp only [Option.elim_none]
     by_cases hlt : st.used < banks.uSlots.length
@@ -793,14 +789,14 @@ private theorem idVal_encLength_le (pk : RSAPublicKey) (banks : ShamirForkBanks)
       · simp only [h0, ↓reduceIte]
         by_cases hslot : st.used == banks.targetIdx
         · simp only [hslot, ↓reduceIte]
-          exact nat_encLength_le_of_le (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
+          exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
         · simp only [hslot, Bool.false_eq_true, ↓reduceIte]
-          exact nat_encLength_le_of_le (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
+          exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
     · simp only [hlt, ↓reduceIte]
       by_cases h0 : pk.N = 0
       · simp [h0]
       · simp only [h0, ↓reduceIte]
-        exact nat_encLength_le_of_le (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
+        exact length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
 
 private theorem shamirForkInvariant_step (pk : RSAPublicKey) (banks : ShamirForkBanks)
     (request : ShamirOracleOp × List Bool) (st : ShamirForkState)
@@ -912,7 +908,7 @@ private theorem shamirEnsureId_growth (pk : RSAPublicKey) (banks : ShamirForkBan
         by_cases h0 : pk.N = 0
         · simp [h0]
         · simp only [h0, ↓reduceIte]
-          refine (nat_encLength_le_of_le ?_).trans hNcap
+          refine (length_encNat_mono ?_).trans hNcap
           split_ifs <;> exact (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le
       have hslot_le : st.used ≤ stepCap := hlt.le.trans huSlots_cap
       refine ⟨?_, trivial, trivial, trivial, trivial, trivial⟩
@@ -1016,7 +1012,7 @@ private theorem shamirStepExtract_bounds (pk : RSAPublicKey) (banks : ShamirFork
       by_cases h0 : pk.N = 0
       · simp [h0]
       · simp only [h0, ↓reduceIte]
-        exact (nat_encLength_le_of_le (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le).trans hNcap
+        exact (length_encNat_mono (Nat.mod_lt _ (Nat.pos_of_ne_zero h0)).le).trans hNcap
     refine ⟨hsk_cap.trans (by omega),
       (encShamirForkState_length_add st (ShamirForkState.mk st₁.h1Table st₁.h2Table
           (word :: st₁.extractLog) st₁.signLog st₁.aborted st₁.count (st₁.used + 1))
@@ -1058,12 +1054,12 @@ private theorem shamirStepSign_bounds (pk : RSAPublicKey) (banks : ShamirForkBan
   have hsig_len : sig.length ≤ 4 * stepCap + 8 := by
     have hsig_eq : sig = encodeSig ((decodeSig sig).1, (decodeSig sig).2) := by
       by_cases h0 : pk.N = 0 <;> simp [sig, h0, simSignCoreWord]
-    have hb1 := (nat_encLength_le_of_le ht_len).trans hNcap
-    have hb2 := (nat_encLength_le_of_le hs_len).trans hNcap
+    have hb1 := (length_encNat_mono ht_len).trans hNcap
+    have hb2 := (length_encNat_mono hs_len).trans hNcap
     rw [hsig_eq]
     enc_len [encodeSig] at hb1 hb2 ⊢
   have hpt_len : (hashPoint im.1 (decodeSig sig).1 im.2).length ≤ 6 * stepCap + 8 := by
-    have hb1 := (nat_encLength_le_of_le ht_len).trans hNcap
+    have hb1 := (length_encNat_mono ht_len).trans hNcap
     enc_len [hashPoint] at him1_len him2_len hb1 ⊢
   have hch_len : (banks.signChals.getD st₁.used []).length ≤ stepCap := by
     rw [List.getD_eq_getElem?_getD]

@@ -12,8 +12,10 @@ public import CslibFrontier.Crypto.Computational.RSAUnitInversion
 public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Foundations.Control.Monad.Memoize
 public import CslibFrontier.Languages.Probabilistic.Repeat
+import CslibFrontier.Computability.Interactive.Security.Repeat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling.BitString
@@ -24,6 +26,7 @@ import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Presample
 import CslibFrontier.Languages.Probabilistic.RandomOracle.Programming
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.Negligible
 
 /-!
@@ -1949,15 +1952,6 @@ private theorem withSampleList_simPresampled_support {w B m : ℕ} (desc : RSADe
     obtain ⟨hle, hrem', hv'⟩ := ih res st₁' (by omega) hv₁ hcont
     exact ⟨by omega, hrem', hv'⟩
 
-private theorem pmf_bind_congr_support {α β : Type} (m : PMF α) {f g : α → PMF β}
-    (h : ∀ a ∈ m.support, f a = g a) : m.bind f = m.bind g := by
-  refine PMF.ext fun b => ?_
-  simp only [PMF.bind_apply]
-  refine tsum_congr fun a => ?_
-  by_cases ha : m a = 0
-  · simp [ha]
-  · rw [h a ((PMF.mem_support_iff m a).mpr ha)]
-
 private theorem run_withSampleList_simPresampled_eq_typed {w B m : ℕ} (desc : RSADesc)
     (uVec rVec : Fin (B + 1) → (ZMod desc.modulus)ˣ)
     (cVec : Fin (B + 1) → BitString w) (answers : List (List Bool))
@@ -1987,7 +1981,7 @@ private theorem run_withSampleList_simPresampled_eq_typed {w B m : ℕ} (desc : 
     rw [← hstep]
     simp only [OracleComp.withSampleList, hdrop, List.headD_cons, List.tail_cons,
       PMF.monad_map_eq_map, PMF.bind_map]
-    refine pmf_bind_congr_support _ fun p hp => ?_
+    refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
     obtain ⟨hu₁, hv₁⟩ := simPresampledSlotOracle_preserves desc uVec rVec cVec st hlt hv q hp
     dsimp only [Function.comp_def]
     rw [← hu₁]
@@ -2254,7 +2248,7 @@ private theorem hop5_fixed_vals_branch_eq {w B : ℕ} (desc : RSADesc) (answers 
     fallback prog hprog st0 (by simp [st0]) hv0
   have hmap := interpret_countingUniform_typedStep (w := w) desc.publicKey banks prog fst0 0
   rw [PMF.bind_map]
-  refine pmf_bind_congr_support _ fun p hp => ?_
+  refine Probability.PMF.bind_congr_on_support _ _ _ fun p hp => ?_
   obtain ⟨hused, hrem, hv⟩ := withSampleList_simPresampled_support desc uVec rVec cVec fallback
     prog hprog st0 (by simp [st0]) hv0 (by simpa [st0] using hp)
   have hp' : (p.1, slotToForkState desc p.2.1, p.2.1.count) ∈
@@ -3934,27 +3928,13 @@ private theorem shamirFork_verify_modEq (desc : RSADesc) {idVal : ℕ}
   push_cast
   exact hc
 
-private theorem shamir_ofBits_inj {u v : List Bool} (hlen : u.length = v.length)
-    (heq : ofBits u = ofBits v) : u = v := by
-  induction u generalizing v with
-  | nil => cases v <;> simp_all
-  | cons a u ih =>
-    cases v with
-    | nil => simp at hlen
-    | cons b v =>
-      simp only [_root_.Turing.MultiTapeTM.ofBits, List.foldr_cons] at heq
-      have hb : a = b := by simpa [Nat.bodd_bit] using congrArg Nat.bodd heq
-      have ht : _root_.Turing.MultiTapeTM.ofBits u = _root_.Turing.MultiTapeTM.ofBits v := by
-        simpa [_root_.Turing.MultiTapeTM.ofBits, Nat.div2_bit] using congrArg Nat.div2 heq
-      exact congrArg₂ List.cons hb (ih (by simpa using hlen) ht)
-
 private theorem shamirFork_challengeVal_ne {k w : ℕ} {c₁ c₂ : List Bool} {j : Fin k}
     {h h' : Fin k → BitString w} (hne : h j ≠ h' j)
     (hc₁ : c₁ = List.ofFn (h j)) (hc₂ : c₂ = List.ofFn (h' j)) :
     ofBits c₁ ≠ ofBits c₂ ∧ challengeVal c₁ ≠ challengeVal c₂ := by
   have hof : ofBits c₁ ≠ ofBits c₂ := by
     intro heq
-    have hbits := shamir_ofBits_inj (by rw [hc₁, hc₂]; simp) heq
+    have hbits := ofBits_injective_of_length_eq (by rw [hc₁, hc₂]; simp) heq
     rw [hc₁, hc₂] at hbits
     apply hne
     funext m
@@ -4148,24 +4128,6 @@ private theorem shamirForkExtract_eq_of_onTapes {k w : ℕ} {Control : Type}
   exact shamirForkExtractOut_eq_of_results desc hw banks targetIdx x (uVec ⟨targetIdx, hslot_lt⟩)
     hu_eq rfl _ _ j hne h1_tag h1_slot h1_ch h2_tag h2_slot h2_ch hver1 hver2 rfl ht_eq
 
-private theorem closeTo_eval_replicate {α : Type} {first second : ProbComp α} {ε : ℝ≥0∞}
-    (h : CloseTo (ProbComp.eval first) (ProbComp.eval second) ε) :
-    ∀ m : ℕ, CloseTo (ProbComp.eval (OracleComp.replicate m first))
-      (ProbComp.eval (OracleComp.replicate m second)) ((m : ℝ≥0∞) * ε)
-  | 0 => by simp [OracleComp.replicate_zero, CloseTo.refl]
-  | m + 1 => by
-    simp only [OracleComp.replicate_succ, ProbComp.eval_bind]
-    have ih := closeTo_eval_replicate h m
-    have h2 : ∀ a : α, CloseTo
-        (ProbComp.eval (List.cons a <$> OracleComp.replicate m first))
-        (ProbComp.eval (List.cons a <$> OracleComp.replicate m second))
-        ((m : ℝ≥0∞) * ε) := by
-      intro a
-      simp only [ProbComp.eval_map, ← PMF.bind_pure_comp, Function.comp_def]
-      exact (ih.bind fun _ _ => CloseTo.refl _).mono (by simp)
-    refine (h.bind fun a _ => h2 a).mono ?_
-    rw [Nat.cast_add, Nat.cast_one, add_mul, one_mul, add_comm]
-
 private structure ShamirFirstState (c d keyC keyD n w : ℕ) where
   desc : RSADesc
   x : (ZMod desc.modulus)ˣ
@@ -4308,7 +4270,7 @@ private theorem closeTo_idealRSAUnitGame_real {k : ℕ} {Control : Type}
         (ProbComp.eval (sampleNonceWord n desc.modulus)) (5 / 2 ^ n : ℝ≥0∞) := by
       simpa only [ProbComp.eval_map, ProbComp.eval_uniform, ENNReal.coe_ofNat, ENNReal.coe_pow]
         using h5
-    have hrep := closeTo_eval_replicate h1 (B + 1)
+    have hrep := CloseTo.eval_replicate h1 (B + 1)
     refine (CloseTo.bind_right _ fun _ _ => CloseTo.bind_right _ fun _ _ =>
       CloseTo.bind_right _ fun _ _ => hrep.bind fun _ _ => hrep.bind fun _ _ =>
         CloseTo.refl _).mono ?_
@@ -4447,14 +4409,6 @@ private theorem fork_onTapes_idealShamirUnitInversion {k : ℕ} {Control : Type}
         (List.replicate (savedCoinBudget c d keyC keyD n + 1) [])) rfl rfl _ _)).trans ?_
     exact hsp.2.2
 
-private theorem pmf_bind_apply_le {α β : Type} (p : PMF α) {f g : α → PMF β} (b : β)
-    (h : ∀ a ∈ p.support, f a b ≤ g a b) : (p.bind f) b ≤ (p.bind g) b := by
-  simp only [PMF.bind_apply]
-  refine tsum_le_tsum fun a => ?_
-  by_cases ha : p a = 0
-  · simp [ha]
-  · exact mul_le_mul_of_nonneg_left (h a ((PMF.mem_support_iff p a).mpr ha)) zero_le
-
 private theorem fork_le_idealUnitInversion {k : ℕ} {Control : Type}
     (gen : RSAGen) (machine : _root_.Turing.MultiTapePTM k Bool Control ShamirOracleOp)
     (c d keyC keyD n : ℕ) (challengeWidth : ℕ → ℕ)
@@ -4478,11 +4432,11 @@ private theorem fork_le_idealUnitInversion {k : ℕ} {Control : Type}
         (shamirIdealRSAUnitGame gen machine c d keyC keyD n challengeWidth) true := by
     dsimp only [Probability.Forking.fork, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure]
     rw [PMF.map_bind, shamirIdealRSAUnitGame]
-    refine pmf_bind_apply_le _ true fun s hs => ?_
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun s hs => ?_
     rw [PMF.map_bind]
-    refine pmf_bind_apply_le _ true fun h _ => ?_
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun h _ => ?_
     rw [PMF.map_bind]
-    refine pmf_bind_apply_le _ true fun h' _ => ?_
+    refine Probability.PMF.bind_apply_mono_on_support _ true fun h' _ => ?_
     dsimp only [Function.comp_def, PMF.monad_pure_eq_pure]
     rw [PMF.pure_map, PMF.pure_apply]
     by_cases hsome : (Probability.Forking.onTapes (OracleComp.forkingAlgorithm default (B + 1) prog)
@@ -4516,7 +4470,7 @@ private theorem hop7_countingUniform_le_validIndex {k : ℕ} {Control : Type}
         true := by
   intro first
   let default : BitString (challengeWidth n) := fun _ => false
-  refine pmf_bind_apply_le first true fun s _ => ?_
+  refine Probability.PMF.bind_apply_mono_on_support first true fun s _ => ?_
   set banks := s.banks (List.replicate (savedCoinBudget c d keyC keyD n + 1) [])
   have hbd1 : OracleComp.IsQueryBounded
       (shamirTypedProgram (w := challengeWidth n) machine c d keyC keyD n s.desc.publicKey banks
@@ -4534,7 +4488,7 @@ private theorem hop7_countingUniform_le_validIndex {k : ℕ} {Control : Type}
       (isQueryBounded_shamirTargetForkProgram machine c d keyC keyD n _ _ _) 0]
   rw [PMF.map_comp, ← PMF.bind_pure_comp, PMF.bind_map]
   simp only [Function.comp_def, zero_add]
-  refine pmf_bind_apply_le _ true fun ans _ => ?_
+  refine Probability.PMF.bind_apply_mono_on_support _ true fun ans _ => ?_
   by_cases hpos : (0 < (OracleComp.runWithAnswers default
       (shamirTypedProgram (w := challengeWidth n) machine c d keyC keyD n s.desc.publicKey banks
         s.tape) (List.ofFn ans)).1.2.forkTag ∧
