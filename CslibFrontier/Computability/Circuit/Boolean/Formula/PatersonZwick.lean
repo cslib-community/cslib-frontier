@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick.OneStep
+import CslibFrontier.Foundations.Data.Nat.Power
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
@@ -19,21 +20,22 @@ import Mathlib.Tactic.Ring
 /-!
 # Weighted-twig formula shrinkage (`Γ = 25/16`) and Andreev's `Ω(N^{41/16} / polylog N)` bound
 
-Paterson and Zwick [Paterson and Zwick, Sections 2–3, Theorem 3.1][PatersonZwick1993] solved a
-multi-weight linear program over small subformula configurations to improve De Morgan formula
-random-restriction shrinkage from Subbotovskaya's exponent `Γ = 3 / 2`
+Paterson and Zwick [Paterson and Zwick, Section 2, Theorem 2.1 and Corollary 2.3][PatersonZwick1993]
+introduced the weighted-twig potential `L(F) + α * tw(F)` with single twig weight `α = √3 - 1` to
+improve De Morgan formula random-restriction shrinkage from Subbotovskaya's exponent `Γ = 3 / 2`
 [Subbotovskaya, pp. 110–112][Subbotovskaya1961]
 (`CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya`) and Impagliazzo and
 Nisan's twig-counting bound `Γ ≥ (21 - √73) / 8 ≈ 1.554` (1993) to `Γ ≥ (5 - √3) / 2 ≈ 1.634`
-(yielding `Ω(N ^ ((7 - √3) / 2 - o(1)))` for Andreev's function
-[Andreev, pp. 24–29][Andreev1987], [Jukna, Section 6.5][Jukna2012]), later pushed to the optimal
-asymptotic exponent `Γ = 2` by Håstad (1998).
+(with multi-weight extensions to larger subtrees in Section 5, yielding
+`Ω(N ^ ((7 - √3) / 2 - o(1)))` for Andreev's function [Andreev, pp. 24–29][Andreev1987],
+[Jukna, Section 6.5][Jukna2012]), later pushed to the optimal asymptotic exponent `Γ = 2` by
+Håstad (1998).
 
 As a purely combinatorial fixed-`k` counterpart to asymptotic independent `p`-restriction
 analyses, this module formalizes a
 **clean-room rational two-weight twig potential** `μ(F) = 7 * L(F) + 2 * tw(F)` (satisfying
 `7 * L(F) ≤ μ(F) ≤ 8 * L(F)`, where `tw(F)` counts twigs—binary gates whose children are both
-literals), *after* [Paterson and Zwick, Sections 2–3][PatersonZwick1993], yielding rational
+literals), *after* [Paterson and Zwick, Section 2][PatersonZwick1993], yielding rational
 shrinkage exponent `Γ = 25 / 16 = 1.5625` (strictly improving `3 / 2` and `(21 - √73) / 8`) with:
 * **Uniform fixed-`k` restrictions** over `PartialAssignment.extensions k` and
   `PartialAssignment.withFree (Fin n) k`, directly strengthening `Subbotovskaya.lean`'s `Γ = 3 / 2`
@@ -441,7 +443,7 @@ private theorem sum_extensions_formulaPotential_sub_pow_sixteen_le (f : BooleanF
 
 /-- **Weighted-twig average formula shrinkage (`Γ = 25 / 16`)** over all extensions of `ρ₀` with
 `k` free inputs (clean-room rational two-weight potential `μ = 7 * L + 2 * tw`, after
-[Paterson and Zwick, Sections 2–3][PatersonZwick1993]): for `1 ≤ k ≤ |ρ₀.free|`, letting
+[Paterson and Zwick, Section 2][PatersonZwick1993]): for `1 ≤ k ≤ |ρ₀.free|`, letting
 `S_k = ∑ ρ ∈ ρ₀.extensions k, L(f↾ρ)` and `N_k = |ρ₀.extensions k|`,
 `(175 * S_k - 63 * N_k) ^ 16 * |ρ₀.free| ^ 25 ≤ (200 * L(f↾ρ₀)) ^ 16 * k ^ 25 * N_k ^ 16`. -/
 theorem sum_extensions_formulaSize_sub_pow_sixteen_le (f : BooleanFunction n)
@@ -471,7 +473,7 @@ theorem sum_extensions_formulaSize_sub_pow_sixteen_le (f : BooleanFunction n)
     _ ≤ (200 * formulaSize (f ∘ ρ₀.fill)) ^ 16 * k ^ 25 * #(ρ₀.extensions k) ^ 16 := by gcongr
 
 /-- **Weighted-twig formula shrinkage (`Γ = 25 / 16`) on a dense subset** (after
-[Paterson and Zwick, Sections 2–3][PatersonZwick1993]): if `A ⊆ ρ₀.extensions k` contains at least
+[Paterson and Zwick, Section 2][PatersonZwick1993]): if `A ⊆ ρ₀.extensions k` contains at least
 half of all extensions (`|ρ₀.extensions k| ≤ 2 * |A|`), then some `ρ ∈ A` satisfies
 `(175 * L(f↾ρ) - 126) ^ 16 * |ρ₀.free| ^ 25 ≤ (400 * L(f↾ρ₀)) ^ 16 * k ^ 25`. -/
 theorem exists_mem_formulaSize_sub_pow_sixteen_le (f : BooleanFunction n)
@@ -514,7 +516,7 @@ theorem exists_mem_formulaSize_sub_pow_sixteen_le (f : BooleanFunction n)
     _ = (400 * formulaSize (f ∘ ρ₀.fill)) ^ 16 * k ^ 25 * N_k ^ 16 := by ring
 
 /-- **Deterministic weighted-twig formula shrinkage (`Γ = 25 / 16`)** (clean-room rational
-two-weight bound, after [Paterson and Zwick, Sections 2–3][PatersonZwick1993]): for every Boolean
+two-weight bound, after [Paterson and Zwick, Section 2][PatersonZwick1993]): for every Boolean
 function `f` on `n` bits and every `1 ≤ k ≤ n`, some partial assignment `ρ` leaving `k` inputs
 free satisfies `(175 * L(f↾ρ) - 63) ^ 16 * n ^ 25 ≤ (200 * L(f)) ^ 16 * k ^ 25`. -/
 theorem exists_withFree_formulaSize_sub_pow_sixteen_le (f : BooleanFunction n) {k : ℕ}
@@ -557,7 +559,7 @@ theorem exists_withFree_formulaSize_sub_pow_sixteen_le (f : BooleanFunction n) {
 
 /-- **Weighted-twig Andreev reduction (`Γ = 25 / 16`)** (combining
 `exists_mem_formulaSize_sub_pow_sixteen_le`, after
-[Paterson and Zwick, Sections 2–3][PatersonZwick1993], with Andreev's block-survival reduction
+[Paterson and Zwick, Section 2][PatersonZwick1993], with Andreev's block-survival reduction
 [Andreev, pp. 24–29][Andreev1987], [Jukna, Theorem 6.14][Jukna2012]): for every `b`-bit Boolean
 function `h`, `1 ≤ b`, `1 ≤ r ≤ m`, and `2 * b ≤ 2 ^ r`, the formula size of `andreev b m`
 satisfies `(175 * L(h) - 126) ^ 16 * m ^ 25 ≤ (400 * L(andreev b m)) ^ 16 * r ^ 25`. -/
@@ -565,37 +567,12 @@ theorem formulaSize_sub_pow_sixteen_mul_pow_twentyFive_le_andreev (h : BooleanFu
     (hb : 1 ≤ b) {m r : ℕ} (hr1 : 1 ≤ r) (hrm : r ≤ m) (hbr : 2 * b ≤ 2 ^ r) :
     (175 * formulaSize h - 126) ^ 16 * m ^ 25 ≤
       (400 * formulaSize (andreev b m)) ^ 16 * r ^ 25 := by
-  set ρ₀ := andreevFixTable b m h
-  set k := b * r
-  have hk1 : 1 ≤ k := Nat.mul_pos hb hr1
-  have hfree₀ : #ρ₀.free = b * m := card_free_andreevFixTable b m h
-  have hk : k ≤ #ρ₀.free := hfree₀.symm ▸ (Nat.mul_le_mul_left b hrm : k ≤ b * m)
-  set A := {ρ ∈ ρ₀.extensions k | ∀ j : Fin b, (ρ.free ∩ andreevBlock b m j).Nonempty}
-  have hAcard : #(ρ₀.extensions k) ≤ 2 * #A :=
-    PartialAssignment.card_extensions_le_two_mul_card_filter_forall_nonempty ρ₀ hb hfree₀
-      (andreevBlock_subset_free_andreevFixTable b m h) (card_andreevBlock b m) hbr
-  obtain ⟨ρ, hρA, hshrink⟩ := exists_mem_formulaSize_sub_pow_sixteen_le (andreev b m) ρ₀ hk1 hk
-    (filter_subset _ _) hAcard
-  obtain ⟨hρ_ext, hblocks⟩ := mem_filter.1 hρA
-  have hproj : formulaSize h ≤ formulaSize (andreev b m ∘ ρ.fill) :=
-    formulaSize_le_of_andreevBlock_nonempty (PartialAssignment.mem_extensions.1 hρ_ext).1 hblocks
-  have hle₀ : formulaSize (andreev b m ∘ ρ₀.fill) ≤ formulaSize (andreev b m) :=
-    formulaSize_comp_fill_le (andreev b m) ρ₀
-  have hsub_le :
-      (175 * formulaSize h - 126) ^ 16 ≤
-        (175 * formulaSize (andreev b m ∘ ρ.fill) - 126) ^ 16 :=
-    Nat.pow_le_pow_left (Nat.sub_le_sub_right (Nat.mul_le_mul_left 175 hproj) 126) 16
-  refine Nat.le_of_mul_le_mul_right ?_ (pow_pos hb 25)
-  calc (175 * formulaSize h - 126) ^ 16 * m ^ 25 * b ^ 25
-      = (175 * formulaSize h - 126) ^ 16 * (#ρ₀.free) ^ 25 := by
-          rw [hfree₀]
-          ring
-    _ ≤ (175 * formulaSize (andreev b m ∘ ρ.fill) - 126) ^ 16 * (#ρ₀.free) ^ 25 := by gcongr
-    _ ≤ (400 * formulaSize (andreev b m ∘ ρ₀.fill)) ^ 16 * k ^ 25 := hshrink
-    _ ≤ (400 * formulaSize (andreev b m)) ^ 16 * k ^ 25 := by gcongr
-    _ = (400 * formulaSize (andreev b m)) ^ 16 * r ^ 25 * b ^ 25 := by
-          dsimp only [k]
-          ring
+  simpa only [mul_pow] using
+    formulaSize_sub_pow_mul_pow_le_andreev h hb hr1 hrm hbr 175 (400 ^ 16) 126 16 25
+      fun hk1 hk hAsub hAcard => by
+        simpa only [mul_pow] using
+          exists_mem_formulaSize_sub_pow_sixteen_le (andreev b m) (andreevFixTable b m h)
+            hk1 hk hAsub hAcard
 
 private theorem threeHundredSeventyEight_mul_le_two_pow {b : ℕ} (hb : 13 ≤ b) :
     378 * b ≤ 2 ^ b := by
@@ -612,7 +589,7 @@ private theorem threeHundredSeventyEight_mul_le_two_pow {b : ℕ} (hb : 13 ≤ b
 
 /-- **Explicit weighted-twig Andreev formula lower bound** for general block sizes
 `m ≥ ⌊log₂ b⌋ + 2` (from the clean-room rational `Γ = 25 / 16` two-weight twig potential after
-[Paterson and Zwick, Sections 2–3][PatersonZwick1993] and Andreev's universal parity-block
+[Paterson and Zwick, Section 2][PatersonZwick1993] and Andreev's universal parity-block
 construction [Andreev, pp. 24–29][Andreev1987], [Jukna, Section 6.5, Theorem 6.14][Jukna2012]):
 for all sufficiently large `b` and all `m ≥ ⌊log₂ b⌋ + 2`,
 `29 ^ 16 * 2 ^ (16 * b) * m ^ 25 ≤ 200 ^ 16 * b ^ 16 * (⌊log₂ b⌋ + 2) ^ 25 * L(andreev b m) ^ 16`.
@@ -659,7 +636,7 @@ theorem two_pow_mul_pow_twentyFive_le_formulaSize_andreev_pow_sixteen :
 /-- **Explicit `Ω(N ^ (41 / 16) / polylog N)` Andreev formula lower bound** at block size
 `m = 2 ^ b` (input length `N = (b + 1) * 2 ^ b`), directly strengthening
 `Boolean.two_pow_five_mul_le_formulaSize_andreev_sq` (after
-[Paterson and Zwick, Sections 2–3][PatersonZwick1993], [Andreev, pp. 24–29][Andreev1987],
+[Paterson and Zwick, Section 2][PatersonZwick1993], [Andreev, pp. 24–29][Andreev1987],
 [Jukna, Theorem 6.14][Jukna2012]): for all sufficiently large `b`,
 `29 ^ 16 * 2 ^ (41 * b) ≤ 200 ^ 16 * b ^ 16 * (⌊log₂ b⌋ + 2) ^ 25 * L(andreev b (2 ^ b)) ^ 16`. -/
 theorem two_pow_fortyOne_mul_le_formulaSize_andreev_pow_sixteen :
@@ -674,18 +651,6 @@ theorem two_pow_fortyOne_mul_le_formulaSize_andreev_pow_sixteen :
   simpa only [mul_assoc, ← pow_mul, ← pow_add, h41] using
     hB b ((le_max_left B 13).trans hb) (2 ^ b) (by omega)
 
-private theorem sq_le_two_pow {m : ℕ} (hm : 4 ≤ m) : m ^ 2 ≤ 2 ^ m := by
-  obtain ⟨d, rfl⟩ : ∃ d, m = d + 4 := ⟨m - 4, by omega⟩
-  clear hm
-  induction d with
-  | zero => decide
-  | succ d ih =>
-    calc (d + 1 + 4) ^ 2
-        = (d + 4) ^ 2 + 2 * (d + 4) + 1 := by ring
-      _ ≤ 2 * (d + 4) ^ 2 := by nlinarith
-      _ ≤ 2 * 2 ^ (d + 4) := Nat.mul_le_mul_left 2 ih
-      _ = 2 ^ (d + 1 + 4) := by ring
-
 private theorem exists_mul_pow_lt_two_pow (K d : ℕ) :
     ∃ B : ℕ, ∀ b ≥ B, K * b ^ d < 2 ^ b := by
   set M := max 4 (2 * (K + d) + 2)
@@ -697,7 +662,7 @@ private theorem exists_mul_pow_lt_two_pow (K d : ℕ) :
   have hmKd : 2 * (K + d) + 2 ≤ m := (le_max_right _ _).trans hMm
   have hpow_le : 2 ^ m ≤ b := Nat.pow_log_le_self 2 hb_pos.ne'
   have hlt_pow : b < 2 ^ (m + 1) := Nat.lt_pow_succ_log_self one_lt_two b
-  have hsq : m ^ 2 ≤ 2 ^ m := sq_le_two_pow hm4
+  have hsq : m ^ 2 ≤ 2 ^ m := Nat.sq_le_two_pow hm4
   have hexp_le : K + d * (m + 1) ≤ b := by
     have h1 : K + d * (m + 1) ≤ m ^ 2 := by nlinarith
     omega
@@ -728,7 +693,7 @@ for every constant `C : ℕ`, there exists `B : ℕ` such that for all `b ≥ B`
 with `2 ^ b / b ≤ m ≤ 2 ^ b` (covering both the balanced input length `N = Θ(2 ^ b)` at
 `m = 2 ^ b / b` and `m = 2 ^ b`), the De Morgan formula size of `andreev b m` on `N = 2 ^ b + b * m`
 bits satisfies `C * N ^ 5 < L(andreev b m) ^ 2` (after
-[Paterson and Zwick, Sections 2–3][PatersonZwick1993], [Andreev, pp. 24–29][Andreev1987],
+[Paterson and Zwick, Section 2][PatersonZwick1993], [Andreev, pp. 24–29][Andreev1987],
 [Jukna, Section 6.5][Jukna2012]). -/
 theorem exists_const_mul_pow_five_lt_formulaSize_andreev_sq (C : ℕ) :
     ∃ B : ℕ, ∀ b ≥ B, ∀ m, 2 ^ b / b ≤ m → m ≤ 2 ^ b →

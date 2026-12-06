@@ -44,6 +44,7 @@ register_result "paterson-zwick-weighted-twig-shrinkage" where
     (strictly exceeding Subbotovskaya's 3/2 and Impagliazzo-Nisan's (21 - √73)/8 with zero o(1) \
     exponent loss) and the resulting Andreev lower bounds: Ω(N^(41/16) / polylog N) at m = 2^b \
     and uniform ω(N^(5/2)) across 2^b / b ≤ m ≤ 2^b on N = 2^b + b * m bits. Formula leaf size \
-    only; no general-circuit lower bound. Does not claim Paterson and Zwick's full multi-weight \
-    LP exponent (5 - √3)/2 ≈ 1.634. Warwick CS-RR-171 (1991) Sec. 2 locators checked by \
-    up-srccheck-batch-c; RSA 1993 pagination, Andreev1987, and Jukna2012 are unverified."
+    only; no general-circuit lower bound. Does not claim Paterson and Zwick's irrational \
+    twig-weight exponent (5 - √3)/2 ≈ 1.634 (α = √3 - 1, Sec. 2) or their Sec. 5 multi-weight \
+    extensions. Warwick CS-RR-171 (1991) Sec. 2 locators checked by up-srccheck-batch-c; RSA 1993 \
+    pagination, Andreev1987, and Jukna2012 are unverified."

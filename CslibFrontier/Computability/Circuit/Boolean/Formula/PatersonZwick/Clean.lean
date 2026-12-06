@@ -18,7 +18,7 @@ sibling-variable cleanliness (`IsClean`, `SibOK`), single-pass structural cleane
 `cleanRestrict1`), and exact semantic/leaf-size conversions (`ofFormula`, `toFormula`) with
 canonical `Cslib.Circuits.Formula signature n`, supporting the clean-room rational two-weight twig
 potential `μ(F) = 7 * L(F) + 2 * tw(F)` (`Γ = 25 / 16`), after
-[Paterson and Zwick, Sections 2–3][PatersonZwick1993].
+[Paterson and Zwick, Section 2][PatersonZwick1993].
 
 Unlike the predicate `Cslib.Circuits.Formula.IsNNF`
 (`CslibFrontier.Computability.Circuit.Boolean.NegationNormalForm`), `PatersonZwick` keeps a
@@ -32,6 +32,9 @@ the 2-, 3-, and 4-leaf weighted-twig case split without threading `IsConstFree` 
 * `Cslib.Circuits.Boolean.PatersonZwick.NnfFormula`,
   `Cslib.Circuits.Boolean.PatersonZwick.ExtFormula`: internal constant-free NNF trees and
   constant-extended trees.
+* `Cslib.Circuits.Boolean.PatersonZwick.nnfDual`,
+  `Cslib.Circuits.Boolean.PatersonZwick.extDual`: De Morgan duality involutions on NNF and
+  extended formulas.
 * `Cslib.Circuits.Boolean.PatersonZwick.IsClean`,
   `Cslib.Circuits.Boolean.PatersonZwick.IsCleanExt`: sibling-variable cleanliness predicates.
 * `Cslib.Circuits.Boolean.PatersonZwick.cleanExt`,
@@ -161,7 +164,74 @@ def ExtFormula.eval {n : Nat} : ExtFormula n → BitString n → Bool
   | .core l, .const false => .core l
   | .core l, .core r => .core (.or l r)
 
-theorem mkAnd_eval {n : Nat} (a b : ExtFormula n) (x : BitString n) :
+/-- De Morgan dual of an NNF formula: swaps `.var ↔ .nvar` and `.and ↔ .or`. -/
+@[expose] def nnfDual {n : Nat} : NnfFormula n → NnfFormula n
+  | .var i => .nvar i
+  | .nvar i => .var i
+  | .and l r => .or (nnfDual l) (nnfDual r)
+  | .or l r => .and (nnfDual l) (nnfDual r)
+
+/-- De Morgan dual of an extended formula: negates constants and dualizes cores. -/
+@[expose] def extDual {n : Nat} : ExtFormula n → ExtFormula n
+  | .const b => .const (!b)
+  | .core F => .core (nnfDual F)
+
+theorem nnfDual_involutive {n : Nat} (F : NnfFormula n) : nnfDual (nnfDual F) = F := by
+  induction F with
+  | var _ | nvar _ => rfl
+  | and _ _ ihl ihr | or _ _ ihl ihr => simp [nnfDual, ihl, ihr]
+
+theorem extDual_involutive {n : Nat} (E : ExtFormula n) : extDual (extDual E) = E := by
+  cases E <;> simp [extDual, nnfDual_involutive]
+
+private theorem eval_nnfDual {n : Nat} (F : NnfFormula n) (x : BitString n) :
+    (nnfDual F).eval x = !(F.eval x) := by
+  induction F with
+  | var _ => rfl
+  | nvar _ => simp [nnfDual, NnfFormula.eval]
+  | and _ _ ihl ihr => simp [nnfDual, NnfFormula.eval, ihl, ihr, Bool.not_and]
+  | or _ _ ihl ihr => simp [nnfDual, NnfFormula.eval, ihl, ihr, Bool.not_or]
+
+private theorem eval_extDual {n : Nat} (E : ExtFormula n) (x : BitString n) :
+    (extDual E).eval x = !(E.eval x) := by
+  cases E with
+  | const _ => rfl
+  | core F => exact eval_nnfDual F x
+
+theorem leafCount_nnfDual {n : Nat} (F : NnfFormula n) : (nnfDual F).leafCount = F.leafCount := by
+  induction F with
+  | var _ | nvar _ => rfl
+  | and _ _ ihl ihr | or _ _ ihl ihr => simp [nnfDual, NnfFormula.leafCount, ihl, ihr]
+
+theorem leafCount_extDual {n : Nat} (E : ExtFormula n) : (extDual E).leafCount = E.leafCount := by
+  cases E <;> simp [extDual, ExtFormula.leafCount, leafCount_nnfDual]
+
+theorem occurs_nnfDual {n : Nat} (i : Fin n) (F : NnfFormula n) :
+    occurs i (nnfDual F) = occurs i F := by
+  induction F with
+  | var _ | nvar _ => rfl
+  | and _ _ ihl ihr | or _ _ ihl ihr => simp [nnfDual, occurs, ihl, ihr]
+
+private theorem extOccurs_extDual {n : Nat} (i : Fin n) (E : ExtFormula n) :
+    extOccurs i (extDual E) = extOccurs i E := by
+  cases E with
+  | const _ => rfl
+  | core F => exact occurs_nnfDual i F
+
+theorem mkOr_extDual {n : Nat} (El Er : ExtFormula n) :
+    mkOr (extDual El) (extDual Er) = extDual (mkAnd El Er) := by
+  cases El with
+  | const ca => cases ca <;> cases Er <;> rfl
+  | core l =>
+    cases Er with
+    | const cb => cases cb <;> rfl
+    | core r => rfl
+
+private theorem mkAnd_extDual {n : Nat} (El Er : ExtFormula n) :
+    mkAnd (extDual El) (extDual Er) = extDual (mkOr El Er) := by
+  rw [← extDual_involutive (mkAnd ..), ← mkOr_extDual, extDual_involutive, extDual_involutive]
+
+private theorem mkAnd_eval {n : Nat} (a b : ExtFormula n) (x : BitString n) :
     (mkAnd a b).eval x = (a.eval x && b.eval x) := by
   cases a with
   | const ca => cases ca <;> simp [mkAnd, ExtFormula.eval]
@@ -170,14 +240,10 @@ theorem mkAnd_eval {n : Nat} (a b : ExtFormula n) (x : BitString n) :
     | const cb => cases cb <;> simp [mkAnd, ExtFormula.eval]
     | core r => simp [mkAnd, ExtFormula.eval, NnfFormula.eval]
 
-theorem mkOr_eval {n : Nat} (a b : ExtFormula n) (x : BitString n) :
+private theorem mkOr_eval {n : Nat} (a b : ExtFormula n) (x : BitString n) :
     (mkOr a b).eval x = (a.eval x || b.eval x) := by
-  cases a with
-  | const ca => cases ca <;> simp [mkOr, ExtFormula.eval]
-  | core l =>
-    cases b with
-    | const cb => cases cb <;> simp [mkOr, ExtFormula.eval]
-    | core r => simp [mkOr, ExtFormula.eval, NnfFormula.eval]
+  have h := congrArg Bool.not (mkAnd_eval (extDual a) (extDual b) x)
+  simpa only [mkAnd_extDual, eval_extDual, Bool.not_not, Bool.not_and] using h
 
 theorem mkAnd_leafCount_le {n : Nat} (a b : ExtFormula n) :
     (mkAnd a b).leafCount ≤ a.leafCount + b.leafCount := by
@@ -190,12 +256,8 @@ theorem mkAnd_leafCount_le {n : Nat} (a b : ExtFormula n) :
 
 theorem mkOr_leafCount_le {n : Nat} (a b : ExtFormula n) :
     (mkOr a b).leafCount ≤ a.leafCount + b.leafCount := by
-  cases a with
-  | const ca => cases ca <;> simp [mkOr, ExtFormula.leafCount]
-  | core l =>
-    cases b with
-    | const cb => cases cb <;> simp [mkOr, ExtFormula.leafCount]
-    | core r => simp [mkOr, ExtFormula.leafCount, NnfFormula.leafCount]
+  rw [← extDual_involutive a, ← extDual_involutive b, mkOr_extDual]
+  simpa only [leafCount_extDual] using mkAnd_leafCount_le (extDual a) (extDual b)
 
 private theorem mkAnd_occurs {n : Nat} (a b : ExtFormula n) (j : Fin n) :
     extOccurs j (mkAnd a b) = true → extOccurs j a = true ∨ extOccurs j b = true := by
@@ -208,12 +270,8 @@ private theorem mkAnd_occurs {n : Nat} (a b : ExtFormula n) (j : Fin n) :
 
 private theorem mkOr_occurs {n : Nat} (a b : ExtFormula n) (j : Fin n) :
     extOccurs j (mkOr a b) = true → extOccurs j a = true ∨ extOccurs j b = true := by
-  cases a with
-  | const ca => cases ca <;> simp [mkOr, extOccurs]
-  | core l =>
-    cases b with
-    | const cb => cases cb <;> simp [mkOr, extOccurs]
-    | core r => simp [mkOr, extOccurs, occurs]
+  rw [← extDual_involutive a, ← extDual_involutive b, mkOr_extDual]
+  simpa only [extOccurs_extDual] using mkAnd_occurs (extDual a) (extDual b) j
 
 private theorem mkAnd_core_core {n : Nat} (l r : NnfFormula n) :
     mkAnd (.core l) (.core r) = .core (.and l r) := rfl
@@ -390,6 +448,40 @@ theorem restrict1_of_not_occurs {n : Nat} (i : Fin n) (b : Bool) :
     unfold restrict1 at hl hr ⊢
     simp only [substF, hl, hr, mkOr_core_core]
 
+theorem restrict1_and {n : Nat} (i : Fin n) (b : Bool) (l r : NnfFormula n) :
+    restrict1 i b (.and l r) = mkAnd (restrict1 i b l) (restrict1 i b r) := by rfl
+
+theorem restrict1_or {n : Nat} (i : Fin n) (b : Bool) (l r : NnfFormula n) :
+    restrict1 i b (.or l r) = mkOr (restrict1 i b l) (restrict1 i b r) := by rfl
+
+theorem restrict1_var_self {n : Nat} (i : Fin n) (b : Bool) :
+    restrict1 i b (.var i : NnfFormula n) = .const b := by
+  simp [restrict1, substF, restrictLit, Lit.toExt]
+
+theorem restrict1_nvar_self {n : Nat} (i : Fin n) (b : Bool) :
+    restrict1 i b (.nvar i : NnfFormula n) = .const (!b) := by
+  simp [restrict1, substF, restrictLit, Lit.toExt, Lit.negate]
+
+private theorem restrict1_nnfDual {n : Nat} (i : Fin n) (b : Bool) (F : NnfFormula n) :
+    restrict1 i b (nnfDual F) = extDual (restrict1 i b F) := by
+  induction F with
+  | var j =>
+    by_cases h : j = i
+    · subst h; simp [nnfDual, restrict1_var_self, restrict1_nvar_self, extDual]
+    · have h1 : occurs i (.var j) = false := by simp [occurs, h]
+      have h2 : occurs i (.nvar j) = false := by simp [occurs, h]
+      simp [nnfDual, restrict1_of_not_occurs _ _ _ h1, restrict1_of_not_occurs _ _ _ h2, extDual]
+  | nvar j =>
+    by_cases h : j = i
+    · subst h; simp [nnfDual, restrict1_var_self, restrict1_nvar_self, extDual]
+    · have h1 : occurs i (.nvar j) = false := by simp [occurs, h]
+      have h2 : occurs i (.var j) = false := by simp [occurs, h]
+      simp [nnfDual, restrict1_of_not_occurs _ _ _ h1, restrict1_of_not_occurs _ _ _ h2, extDual]
+  | and l r ihl ihr =>
+    simp [nnfDual, restrict1_and, restrict1_or, mkOr_extDual, ihl, ihr]
+  | or l r ihl ihr =>
+    simp [nnfDual, restrict1_and, restrict1_or, mkAnd_extDual, ihl, ihr]
+
 /-! ## Sibling-variable cleanliness and the single-pass structural-fuel cleaner -/
 
 /-- `leafSat? F = some (a, v)` iff `F` is a literal on variable `a` that is true exactly when `x a =
@@ -470,18 +562,47 @@ theorem isClean_of_leafVar? {n : Nat} {F : NnfFormula n} {a : Fin n} (h : leafVa
     IsClean F := by
   rcases leafVar?_some h with rfl | rfl <;> trivial
 
+theorem leafVar?_nnfDual {n : Nat} (F : NnfFormula n) : leafVar? (nnfDual F) = leafVar? F := by
+  cases F <;> rfl
+
+theorem leafSat?_nnfDual {n : Nat} (F : NnfFormula n) :
+    leafSat? (nnfDual F) = (leafSat? F).map fun p => (p.1, !p.2) := by
+  cases F <;> rfl
+
+theorem isClean_nnfDual {n : Nat} (F : NnfFormula n) : IsClean (nnfDual F) ↔ IsClean F := by
+  induction F with
+  | var _ | nvar _ => simp [nnfDual, IsClean]
+  | and l r ihl ihr | or l r ihl ihr =>
+    simp [nnfDual, IsClean, SibOK, ihl, ihr, leafVar?_nnfDual, occurs_nnfDual]
+
+private theorem isCleanExt_extDual {n : Nat} (E : ExtFormula n) :
+    IsCleanExt (extDual E) ↔ IsCleanExt E := by
+  cases E with
+  | const _ => simp [extDual, IsCleanExt]
+  | core F => exact isClean_nnfDual F
+
 /-- `E'` is a semantically equivalent, no larger, variable-monotone refinement of `E`. -/
 private def Refines {n : Nat} (E E' : ExtFormula n) : Prop :=
   (∀ x, E'.eval x = E.eval x) ∧ E'.leafCount ≤ E.leafCount ∧
     (∀ j, extOccurs j E' = true → extOccurs j E = true)
 
 /-- `E'` is a clean, semantically equivalent, non-expanding, support-monotone refinement of `E`. -/
-@[expose] def CleanSpec {n : Nat} (E E' : ExtFormula n) : Prop :=
+private def CleanSpec {n : Nat} (E E' : ExtFormula n) : Prop :=
   ((∀ x, E'.eval x = E.eval x) ∧ E'.leafCount ≤ E.leafCount ∧
     (∀ j, extOccurs j E' = true → extOccurs j E = true)) ∧ IsCleanExt E'
 
 private theorem Refines.refl {n : Nat} (E : ExtFormula n) : Refines E E :=
   ⟨fun _ => rfl, Nat.le_refl _, fun _ h => h⟩
+
+private theorem refines_extDual {n : Nat} {E E' : ExtFormula n} (h : Refines E E') :
+    Refines (extDual E) (extDual E') :=
+  ⟨fun x => by rw [eval_extDual, eval_extDual, h.1 x],
+    by simpa only [leafCount_extDual] using h.2.1,
+    fun j hj => by simpa only [extOccurs_extDual] using h.2.2 j (by rwa [extOccurs_extDual] at hj)⟩
+
+private theorem cleanSpec_extDual {n : Nat} {E E' : ExtFormula n} (h : CleanSpec E E') :
+    CleanSpec (extDual E) (extDual E') :=
+  ⟨refines_extDual h.1, (isCleanExt_extDual E').2 h.2⟩
 
 /-- Apply a cleaner to the core part of an extended formula. -/
 @[expose] def extApply {n : Nat} (cl : NnfFormula n → ExtFormula n) : ExtFormula n → ExtFormula n
@@ -541,6 +662,82 @@ private theorem extApply_spec {n : Nat} (cl : NnfFormula n → ExtFormula n) (f 
   | f + 1, .and l r => fixAnd (cleanFuel f) (cleanFuel f l) (cleanFuel f r)
   | f + 1, .or l r => fixOr (cleanFuel f) (cleanFuel f l) (cleanFuel f r)
 
+/-- Conjugate a core cleaner by De Morgan duality. -/
+@[expose] def dualCl {n : Nat} (cl : NnfFormula n → ExtFormula n) (G : NnfFormula n) :
+    ExtFormula n :=
+  extDual (cl (nnfDual G))
+
+private theorem extApply_dualCl {n : Nat} (cl : NnfFormula n → ExtFormula n) (E : ExtFormula n) :
+    extApply (dualCl cl) (extDual E) = extDual (extApply cl E) := by
+  cases E with
+  | const _ => rfl
+  | core G => simp [extApply, dualCl, extDual, nnfDual_involutive]
+
+theorem fixOrCore_eq_extDual_fixAndCore {n : Nat} (cl : NnfFormula n → ExtFormula n)
+    (l r : NnfFormula n) :
+    fixOrCore cl l r = extDual (fixAndCore (dualCl cl) (nnfDual l) (nnfDual r)) := by
+  simp only [fixOrCore, fixAndCore, leafSat?_nnfDual, occurs_nnfDual]
+  cases leafSat? l with
+  | some p =>
+    simp only [Option.map_some]
+    split
+    · rw [restrict1_nnfDual, extApply_dualCl]
+      change _ = extDual (mkAnd (extDual (.core l)) _)
+      rw [mkAnd_extDual, extDual_involutive]
+    · simp [extDual, nnfDual, nnfDual_involutive]
+  | none =>
+    simp only [Option.map_none]
+    cases leafSat? r with
+    | some p =>
+      simp only [Option.map_some]
+      split
+      · rw [restrict1_nnfDual, extApply_dualCl]
+        change _ = extDual (mkAnd _ (extDual (.core r)))
+        rw [mkAnd_extDual, extDual_involutive]
+      · simp [extDual, nnfDual, nnfDual_involutive]
+    | none => simp [extDual, nnfDual, nnfDual_involutive]
+
+theorem fixOr_eq_extDual_fixAnd {n : Nat} (cl : NnfFormula n → ExtFormula n)
+    (el er : ExtFormula n) :
+    fixOr cl el er = extDual (fixAnd (dualCl cl) (extDual el) (extDual er)) := by
+  cases el with
+  | const ca =>
+    cases ca <;> cases er <;> simp [fixOr, fixAnd, mkOr, mkAnd, extDual, nnfDual_involutive]
+  | core l =>
+    cases er with
+    | const cb => cases cb <;> simp [fixOr, fixAnd, mkOr, mkAnd, extDual, nnfDual_involutive]
+    | core r => exact fixOrCore_eq_extDual_fixAndCore cl l r
+
+private theorem dualCl_eq_of_comm {n : Nat} {cl : NnfFormula n → ExtFormula n}
+    (hcl : ∀ G, cl (nnfDual G) = extDual (cl G)) : dualCl cl = cl := by
+  funext G
+  simp [dualCl, hcl, extDual_involutive]
+
+private theorem fixOr_extDual {n : Nat} {cl : NnfFormula n → ExtFormula n}
+    (hcl : ∀ G, cl (nnfDual G) = extDual (cl G)) (el er : ExtFormula n) :
+    fixOr cl (extDual el) (extDual er) = extDual (fixAnd cl el er) := by
+  rw [fixOr_eq_extDual_fixAnd, dualCl_eq_of_comm hcl, extDual_involutive, extDual_involutive]
+
+private theorem fixAnd_extDual {n : Nat} {cl : NnfFormula n → ExtFormula n}
+    (hcl : ∀ G, cl (nnfDual G) = extDual (cl G)) (el er : ExtFormula n) :
+    fixAnd cl (extDual el) (extDual er) = extDual (fixOr cl el er) := by
+  rw [← extDual_involutive (fixAnd cl ..), ← fixOr_extDual hcl,
+    extDual_involutive, extDual_involutive]
+
+private theorem cleanFuel_nnfDual {n : Nat} (f : Nat) (F : NnfFormula n) :
+    cleanFuel f (nnfDual F) = extDual (cleanFuel f F) := by
+  induction f generalizing F with
+  | zero => rfl
+  | succ f ih =>
+    cases F with
+    | var _ | nvar _ => rfl
+    | and l r =>
+      simp only [nnfDual, cleanFuel, ih]
+      exact fixOr_extDual ih _ _
+    | or l r =>
+      simp only [nnfDual, cleanFuel, ih]
+      exact fixAnd_extDual ih _ _
+
 private theorem and_lit_update {n : Nat} {l : NnfFormula n} {a : Fin n} {v : Bool}
     (hl : leafSat? l = some (a, v)) (g : BitString n → Bool) (x : BitString n) :
     (l.eval x && g (Function.update x a v)) = (l.eval x && g x) := by
@@ -550,21 +747,8 @@ private theorem and_lit_update {n : Nat} {l : NnfFormula n} {a : Fin n} {v : Boo
     have hxa : x a = v := (leafSat?_eval hl x).mp hx
     rw [← hxa, Function.update_eq_self]
 
-private theorem or_lit_update {n : Nat} {l : NnfFormula n} {a : Fin n} {v : Bool}
-    (hl : leafSat? l = some (a, v)) (g : BitString n → Bool) (x : BitString n) :
-    (l.eval x || g (Function.update x a (!v))) = (l.eval x || g x) := by
-  cases hx : l.eval x with
-  | true => rfl
-  | false =>
-    have hxa : x a = !v := by
-      have h1 : ¬ (x a = v) := fun h => by
-        have := (leafSat?_eval hl x).mpr h
-        rw [hx] at this; exact Bool.noConfusion this
-      cases hxa' : x a <;> cases v <;> simp_all
-    rw [← hxa, Function.update_eq_self]
-
-private theorem isCleanExt_mkAnd_litL {n : Nat} {l : NnfFormula n} {a : Fin n} (hl : leafVar? l =
-  some a)
+private theorem isCleanExt_mkAnd_litL {n : Nat} {l : NnfFormula n} {a : Fin n}
+    (hl : leafVar? l = some a)
     (R : ExtFormula n) (hR : IsCleanExt R) (hno : ∀ j, extOccurs j R = true → j ≠ a) :
     IsCleanExt (mkAnd (.core l) R) := by
   cases R with
@@ -585,58 +769,14 @@ private theorem isCleanExt_mkAnd_litL {n : Nat} {l : NnfFormula n} {a : Fin n} (
       simp only [decide_eq_false_iff_not]
       exact fun h => hca h.symm
 
-private theorem isCleanExt_mkOr_litL {n : Nat} {l : NnfFormula n} {a : Fin n} (hl : leafVar? l =
-  some a)
-    (R : ExtFormula n) (hR : IsCleanExt R) (hno : ∀ j, extOccurs j R = true → j ≠ a) :
-    IsCleanExt (mkOr (.core l) R) := by
-  cases R with
-  | const c => cases c <;> simp [mkOr, IsCleanExt, isClean_of_leafVar? hl]
-  | core G =>
-    simp only [mkOr_core_core, IsCleanExt, IsClean]
-    refine ⟨isClean_of_leafVar? hl, hR, ?_, ?_⟩
-    · intro a' ha'
-      rw [hl] at ha'
-      cases ha'
-      cases hGa : occurs a G with
-      | false => rfl
-      | true => exact absurd rfl (hno a hGa)
-    · intro c hc
-      have hcG : occurs c G = true := by rw [leafVar?_occurs hc c]; simp
-      have hca : c ≠ a := hno c hcG
-      rw [leafVar?_occurs hl c]
-      simp only [decide_eq_false_iff_not]
-      exact fun h => hca h.symm
-
-private theorem isCleanExt_mkAnd_litR {n : Nat} {r : NnfFormula n} {a : Fin n} (hr : leafVar? r =
-  some a)
+private theorem isCleanExt_mkAnd_litR {n : Nat} {r : NnfFormula n} {a : Fin n}
+    (hr : leafVar? r = some a)
     (L : ExtFormula n) (hL : IsCleanExt L) (hno : ∀ j, extOccurs j L = true → j ≠ a) :
     IsCleanExt (mkAnd L (.core r)) := by
   cases L with
   | const c => cases c <;> simp [mkAnd, IsCleanExt, isClean_of_leafVar? hr]
   | core G =>
     simp only [mkAnd_core_core, IsCleanExt, IsClean]
-    refine ⟨hL, isClean_of_leafVar? hr, ?_, ?_⟩
-    · intro c hc
-      have hcG : occurs c G = true := by rw [leafVar?_occurs hc c]; simp
-      have hca : c ≠ a := hno c hcG
-      rw [leafVar?_occurs hr c]
-      simp only [decide_eq_false_iff_not]
-      exact fun h => hca h.symm
-    · intro a' ha'
-      rw [hr] at ha'
-      cases ha'
-      cases hGa : occurs a G with
-      | false => rfl
-      | true => exact absurd rfl (hno a hGa)
-
-private theorem isCleanExt_mkOr_litR {n : Nat} {r : NnfFormula n} {a : Fin n} (hr : leafVar? r =
-  some a)
-    (L : ExtFormula n) (hL : IsCleanExt L) (hno : ∀ j, extOccurs j L = true → j ≠ a) :
-    IsCleanExt (mkOr L (.core r)) := by
-  cases L with
-  | const c => cases c <;> simp [mkOr, IsCleanExt, isClean_of_leafVar? hr]
-  | core G =>
-    simp only [mkOr_core_core, IsCleanExt, IsClean]
     refine ⟨hL, isClean_of_leafVar? hr, ?_, ?_⟩
     · intro c hc
       have hcG : occurs c G = true := by rw [leafVar?_occurs hc c]; simp
@@ -760,80 +900,8 @@ private theorem fixAndCore_spec {n : Nat} (cl : NnfFormula n → ExtFormula n) (
       exact ⟨Refines.refl _, hlc, hrc,
         sibOK_of_none hlnone (leafVar?_eq_none_of_leafSat? hsr)⟩
 
-private theorem fixOrCore_spec {n : Nat} (cl : NnfFormula n → ExtFormula n) (f : Nat)
-    (hcl : ∀ G : NnfFormula n, G.leafCount ≤ f → CleanSpec (.core G) (cl G))
-    (l r : NnfFormula n) (hlc : IsClean l) (hrc : IsClean r)
-    (hlf : l.leafCount ≤ f) (hrf : r.leafCount ≤ f) :
-    CleanSpec (.core (.or l r)) (fixOrCore cl l r) := by
-  unfold fixOrCore
-  cases hsl : leafSat? l with
-  | some p =>
-    obtain ⟨a, v⟩ := p
-    have hlv : leafVar? l = some a := leafVar?_of_leafSat? hsl
-    dsimp only
-    cases hocc : occurs a r with
-    | true =>
-      simp only [ite_true]
-      obtain ⟨⟨hRe, hRl, hRo⟩, hRc⟩ := extApply_spec cl f hcl (restrict1 a (!v) r)
-        (Nat.le_trans (restrict1_leafCount_le a (!v) r) hrf)
-      refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
-      · intro x
-        rw [mkOr_eval, hRe x, restrict1_eval]
-        simp only [ExtFormula.eval, NnfFormula.eval]
-        exact or_lit_update hsl (fun y => r.eval y) x
-      · refine Nat.le_trans (mkOr_leafCount_le _ _) ?_
-        change l.leafCount + _ ≤ l.leafCount + r.leafCount
-        have := restrict1_leafCount_le a (!v) r
-        omega
-      · intro j hj
-        simp only [extOccurs, occurs, Bool.or_eq_true]
-        cases mkOr_occurs _ _ _ hj with
-        | inl h => exact Or.inl h
-        | inr h => exact Or.inr (restrict1_occurs a (!v) r j (hRo j h)).2
-      · exact isCleanExt_mkOr_litL hlv _ hRc
-          (fun j hj => (restrict1_occurs a (!v) r j (hRo j hj)).1)
-    | false =>
-      simp only [Bool.false_eq_true, ite_false]
-      exact ⟨Refines.refl _, hlc, hrc, sibOK_of_litL_not_occurs hlv hocc⟩
-  | none =>
-    have hlnone : leafVar? l = none := leafVar?_eq_none_of_leafSat? hsl
-    dsimp only
-    cases hsr : leafSat? r with
-    | some p =>
-      obtain ⟨a, v⟩ := p
-      have hrv : leafVar? r = some a := leafVar?_of_leafSat? hsr
-      dsimp only
-      cases hocc : occurs a l with
-      | true =>
-        simp only [ite_true]
-        obtain ⟨⟨hRe, hRl, hRo⟩, hRc⟩ := extApply_spec cl f hcl (restrict1 a (!v) l)
-          (Nat.le_trans (restrict1_leafCount_le a (!v) l) hlf)
-        refine ⟨⟨?_, ?_, ?_⟩, ?_⟩
-        · intro x
-          rw [mkOr_eval, hRe x, restrict1_eval]
-          simp only [ExtFormula.eval, NnfFormula.eval]
-          rw [Bool.or_comm, or_lit_update hsr (fun y => l.eval y) x, Bool.or_comm]
-        · refine Nat.le_trans (mkOr_leafCount_le _ _) ?_
-          change _ + r.leafCount ≤ l.leafCount + r.leafCount
-          have := restrict1_leafCount_le a (!v) l
-          omega
-        · intro j hj
-          simp only [extOccurs, occurs, Bool.or_eq_true]
-          cases mkOr_occurs _ _ _ hj with
-          | inl h => exact Or.inl (restrict1_occurs a (!v) l j (hRo j h)).2
-          | inr h => exact Or.inr h
-        · exact isCleanExt_mkOr_litR hrv _ hRc
-            (fun j hj => (restrict1_occurs a (!v) l j (hRo j hj)).1)
-      | false =>
-        simp only [Bool.false_eq_true, ite_false]
-        exact ⟨Refines.refl _, hlc, hrc, sibOK_of_litR_not_occurs hlnone hrv hocc⟩
-    | none =>
-      dsimp only
-      exact ⟨Refines.refl _, hlc, hrc,
-        sibOK_of_none hlnone (leafVar?_eq_none_of_leafSat? hsr)⟩
-
-private theorem Refines.trans {n : Nat} {A B C : ExtFormula n} (h1 : Refines A B) (h2 : Refines B C)
-  :
+private theorem Refines.trans {n : Nat} {A B C : ExtFormula n}
+    (h1 : Refines A B) (h2 : Refines B C) :
     Refines A C :=
   ⟨fun x => (h2.1 x).trans (h1.1 x), Nat.le_trans h2.2.1 h1.2.1,
     fun j hj => h1.2.2 j (h2.2.2 j hj)⟩
@@ -854,25 +922,6 @@ private theorem refines_mkAnd {n : Nat} {l r : NnfFormula n} {el er : ExtFormula
     change (occurs j l || occurs j r) = true
     simp only [Bool.or_eq_true]
     cases mkAnd_occurs _ _ _ hj with
-    | inl h => exact Or.inl (hl.2.2 j h)
-    | inr h => exact Or.inr (hr.2.2 j h)
-
-private theorem refines_mkOr {n : Nat} {l r : NnfFormula n} {el er : ExtFormula n}
-    (hl : Refines (.core l) el) (hr : Refines (.core r) er) :
-    Refines (.core (.or l r)) (mkOr el er) := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro x
-    rw [mkOr_eval, hl.1 x, hr.1 x]
-    rfl
-  · refine Nat.le_trans (mkOr_leafCount_le _ _) ?_
-    have h1 := hl.2.1
-    have h2 := hr.2.1
-    change _ ≤ l.leafCount + r.leafCount
-    exact Nat.add_le_add h1 h2
-  · intro j hj
-    change (occurs j l || occurs j r) = true
-    simp only [Bool.or_eq_true]
-    cases mkOr_occurs _ _ _ hj with
     | inl h => exact Or.inl (hl.2.2 j h)
     | inr h => exact Or.inr (hr.2.2 j h)
 
@@ -905,27 +954,20 @@ private theorem fixOr_spec {n : Nat} (cl : NnfFormula n → ExtFormula n) (f : N
     (l r : NnfFormula n) (hlf : l.leafCount ≤ f) (hrf : r.leafCount ≤ f)
     (el er : ExtFormula n) (hel : CleanSpec (.core l) el) (her : CleanSpec (.core r) er) :
     CleanSpec (.core (.or l r)) (fixOr cl el er) := by
-  cases el with
-  | const b =>
-    refine ⟨refines_mkOr hel.1 her.1, ?_⟩
-    cases b
-    · exact her.2
-    · trivial
-  | core l' =>
-    cases er with
-    | const b =>
-      refine ⟨refines_mkOr hel.1 her.1, ?_⟩
-      cases b
-      · exact hel.2
-      · trivial
-    | core r' =>
-      have hl' : l'.leafCount ≤ f := Nat.le_trans hel.1.2.1 hlf
-      have hr' : r'.leafCount ≤ f := Nat.le_trans her.1.2.1 hrf
-      have hspec := fixOrCore_spec cl f hcl l' r' hel.2 her.2 hl' hr'
-      exact ⟨Refines.trans (refines_mkOr hel.1 her.1) hspec.1, hspec.2⟩
+  have hcl' : ∀ G : NnfFormula n, G.leafCount ≤ f → CleanSpec (.core G) (dualCl cl G) :=
+    fun G hG => by
+      have h1 := cleanSpec_extDual (hcl (nnfDual G) (by rwa [leafCount_nnfDual]))
+      rwa [show extDual (.core (nnfDual G)) = .core G by simp [extDual, nnfDual_involutive]] at h1
+  have h := fixAnd_spec (dualCl cl) f hcl' (nnfDual l) (nnfDual r)
+    (by rwa [leafCount_nnfDual]) (by rwa [leafCount_nnfDual]) (extDual el) (extDual er)
+    (cleanSpec_extDual hel) (cleanSpec_extDual her)
+  rw [fixOr_eq_extDual_fixAnd]
+  have h2 := cleanSpec_extDual h
+  rwa [show extDual (.core (.and (nnfDual l) (nnfDual r))) = .core (.or l r) by
+    simp [extDual, nnfDual, nnfDual_involutive]] at h2
 
 /-- The single-pass cleaner is sound: same semantics, no more leaves, no new variables, clean. -/
-theorem cleanFuel_spec {n : Nat} :
+private theorem cleanFuel_spec {n : Nat} :
     ∀ (f : Nat) (G : NnfFormula n), G.leafCount ≤ f → CleanSpec (.core G) (cleanFuel f G) := by
   intro f
   induction f with
@@ -951,13 +993,26 @@ theorem cleanFuel_spec {n : Nat} :
       exact fixOr_spec (cleanFuel f) f ih l r (by omega) (by omega) _ _
         (ih l (by omega)) (ih r (by omega))
 
+/-- Cleaning with sufficient structural fuel does not increase leaf count. -/
+theorem cleanFuel_leafCount_le {n : Nat} (f : Nat) (G : NnfFormula n) (hf : G.leafCount ≤ f) :
+    (cleanFuel f G).leafCount ≤ G.leafCount :=
+  (cleanFuel_spec f G hf).1.2.1
+
 /-- Clean an extended formula (fuel = its own leaf count). -/
 @[expose] def cleanExt {n : Nat} : ExtFormula n → ExtFormula n
   | .const b => .const b
   | .core G => cleanFuel G.leafCount G
 
+theorem cleanExt_extDual {n : Nat} (E : ExtFormula n) :
+    cleanExt (extDual E) = extDual (cleanExt E) := by
+  cases E with
+  | const _ => rfl
+  | core G => simp [extDual, cleanExt, leafCount_nnfDual, cleanFuel_nnfDual]
+
 /-- Soundness of `cleanExt`: equivalence, non-increasing leaves/support, and cleanliness. -/
-theorem cleanExt_spec {n : Nat} (E : ExtFormula n) : CleanSpec E (cleanExt E) := by
+theorem cleanExt_spec {n : Nat} (E : ExtFormula n) :
+    ((∀ x, (cleanExt E).eval x = E.eval x) ∧ (cleanExt E).leafCount ≤ E.leafCount ∧
+      (∀ j, extOccurs j (cleanExt E) = true → extOccurs j E = true)) ∧ IsCleanExt (cleanExt E) := by
   cases E with
   | const b => exact ⟨Refines.refl _, trivial⟩
   | core G => exact cleanFuel_spec G.leafCount G (Nat.le_refl _)
@@ -970,6 +1025,16 @@ theorem cleanExt_spec {n : Nat} (E : ExtFormula n) : CleanSpec E (cleanExt E) :=
 /-- Restrict `x_i := b`, then clean (the Subbotovskaya restriction step). -/
 @[expose] def cleanRestrict1 {n : Nat} (i : Fin n) (b : Bool) (E : ExtFormula n) : ExtFormula n :=
   cleanExt (restrictExt i b E)
+
+theorem cleanRestrict1_extDual {n : Nat} (i : Fin n) (b : Bool) (E : ExtFormula n) :
+    cleanRestrict1 i b (extDual E) = extDual (cleanRestrict1 i b E) := by
+  cases E with
+  | const _ => rfl
+  | core G =>
+    unfold cleanRestrict1 restrictExt
+    dsimp only [extDual]
+    rw [restrict1_nnfDual, cleanExt_extDual]
+    rfl
 
 private theorem restrictExt_eval {n : Nat} (i : Fin n) (b : Bool) (E : ExtFormula n)
     (x : BitString n) :
@@ -1005,20 +1070,6 @@ theorem cleanRestrict1_occurs {n : Nat} (i : Fin n) (b : Bool) (E : ExtFormula n
 theorem cleanRestrict1_clean {n : Nat} (i : Fin n) (b : Bool) (E : ExtFormula n) :
     IsCleanExt (cleanRestrict1 i b E) :=
   (cleanExt_spec _).2
-
-theorem restrict1_and {n : Nat} (i : Fin n) (b : Bool) (l r : NnfFormula n) :
-    restrict1 i b (.and l r) = mkAnd (restrict1 i b l) (restrict1 i b r) := by rfl
-
-theorem restrict1_or {n : Nat} (i : Fin n) (b : Bool) (l r : NnfFormula n) :
-    restrict1 i b (.or l r) = mkOr (restrict1 i b l) (restrict1 i b r) := by rfl
-
-theorem restrict1_var_self {n : Nat} (i : Fin n) (b : Bool) :
-    restrict1 i b (.var i : NnfFormula n) = .const b := by
-  simp [restrict1, substF, restrictLit, Lit.toExt]
-
-theorem restrict1_nvar_self {n : Nat} (i : Fin n) (b : Bool) :
-    restrict1 i b (.nvar i : NnfFormula n) = .const (!b) := by
-  simp [restrict1, substF, restrictLit, Lit.toExt, Lit.negate]
 
 /-! ### Bridge to canonical `Cslib.Circuits.Formula` -/
 
