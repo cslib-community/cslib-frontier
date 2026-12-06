@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Static
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Computability.Complexity.Classes.AverageCase.Ensemble
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
@@ -24,30 +25,75 @@ import CslibFrontier.Tactic.PPT
 Packages `Cslib.Crypto.AKE` (`Protocol.run`, `Protocol.staticAdvantage`,
 `Protocol.StaticallySecure`) into `Game.IndistinguishableWithin` bounds, concrete-to-asymptotic
 bridges, guard-isolation and query-threshold theorems, and parametric `3`-query `IsOraclePPT`
-bounded-message word model ([BonehShoup2023], §21.9, pp. 885–888; remaining a milestone toward
-Definition 21.1 since §18.1.1 round bounds and unguarded security remain open, #5670):
+attacks in the guarded, bounded-message word model ([BonehShoup2023], §21.9, pp. 885–888; remaining
+a milestone toward Definition 21.1 since §18.1.1 round bounds and unguarded security remain open,
+#5670):
 
 * **Concrete predicates and asymptotic bridges:** `Protocol.idealAdvantage`,
   `Protocol.IdealSecureWithin`, `Protocol.StaticallySecureWithin`, and zero-loss recovery of
-  `Protocol.StaticallySecureWith` / `Protocol.StaticallySecure` from arbitrary `{Within}`,
-  `Game.WithinQueries`, `Game.WithinOracleTime`, and `Game.WithinTimeAndQueries`.
+  `Protocol.StaticallySecureWith` / `Protocol.StaticallySecure` from `Game.WithinQueries`. While
+  `Protocol.IdealSecureWithin` and `Protocol.StaticallySecureWithin` quantify over arbitrary
+  `{Within}`, the positive theorems here are purely query-bounded or hold uniformly for all
+  `{Within}`; callers instantiating `{Within}` with time-based predicates such as
+  `Game.WithinOracleTime` or `Game.WithinTimeAndQueries` inherit `ComputesOracleInTime`'s
+  unbounded control-state, work-tape, and description-size caveat (#5285) and empty-auxiliary
+  restriction (`aux = []`, #11287).
 * **Guard isolation (`Protocol.TooLong`):** `challenger_preserves_boundedLengths` proves that
   `Protocol.run` only queries protocol algorithms on `Protocol.AdmissibleStepInput` inputs, so
   concrete security transfers across arbitrary changes on `TooLong` words
-  (`eval_run_eq_of_step_eq_admissible`), and `tooLongLeakProtocol` gets `0` advantage behind
-  the guard despite leaking on `TooLong` inputs.
+  (`eval_run_eq_of_step_eq_admissible`), and `idealSecureWithin_zero_of_no_finished_admissible`
+  gives `0` advantage whenever no admissible step finishes, even if the unguarded step leaks on
+  `TooLong` inputs.
 * **Sharp `q ≤ 2` vs `q = 3` query threshold:** `idealSecureWithin_two_queries` proves exact
-  `0` advantage for every protocol, idealization, and `2`-query adversary (`WithinQueries`),
+  `0` advantage for every protocol, idealization, and `2`-query adversary (`Game.WithinQueries`),
   contrasted with `3`-query `IsOraclePPT` attacks achieving exact `1` and `1 - 2 ^ (-m)`.
-* **Session-finishing security and singleton key spaces:**
-  `idealAdvantage_fresh_eq_zero_of_freshUserKey` gives `0` advantage over arbitrary `{Within}` for
-  `Protocol.OutputsFreshUserKey` protocols (yielding a session-finishing witness
-  `freshSelfProtocol.StaticallySecure`), and `staticAdvantage_fresh_eq_zero_of_keyLength_zero`
-  extends P2 to arbitrary registered-partner steps at `keyLength n = 0`.
+* **Self-partner finishing security and singleton key spaces:**
+  `staticAdvantage_fresh_eq_zero_of_freshUserKey` and
+  `staticallySecureWithin_zero_of_freshUserKey` give `0` advantage over arbitrary `{Within}` for
+  `Protocol.OutputsFreshUserKey` protocols (a degenerate self-partner class where finishing steps
+  name `input.user`, rather than a distinct registered peer), and
+  `staticAdvantage_fresh_eq_zero_of_keyLength_zero` extends P2 to arbitrary self-partner
+  (`out.partner = input.user`) steps at `keyLength n = 0`.
 * **Parametric `3`-query attacks and `Idealization.exposed` separation:** `singleDeliverAdv`
   yields exact `= 1` unregistered-partner refutations, exact
   `= 1 - (2 ^ (P.keyLength n) : ℝ≥0)⁻¹` predictable-key breaks, and an exact `1` vs `0`
   separation for `Idealization.exposed`.
+
+## Main definitions
+
+* `Cslib.Crypto.AKE.Protocol.idealAdvantage`: distinguishing advantage against arbitrary
+  `Idealization` schedules.
+* `Cslib.Crypto.AKE.Protocol.realExperiment`, `Cslib.Crypto.AKE.Protocol.idealExperiment`: game
+  views passed to `Game.IndistinguishableWithin`.
+* `Cslib.Crypto.AKE.Protocol.IdealSecureWithin`, `Cslib.Crypto.AKE.Protocol.StaticallySecureWithin`:
+  resource-indexed concrete security predicates over arbitrary `{Within}`.
+* `Cslib.Crypto.AKE.Protocol.AdmissibleStepInput`, `Cslib.Crypto.AKE.Challenger.BoundedLengths`:
+  `Protocol.TooLong` input admissibility and challenger reachability invariant.
+* `Cslib.Crypto.AKE.Protocol.OutputsFreshUserKey`: self-partnered uniform-key protocol property.
+* `Cslib.Crypto.AKE.singleDeliverAdv`: parametric `3`-query active AKE distinguisher.
+
+## Main results
+
+* `Cslib.Crypto.AKE.Protocol.staticallySecureWith_of_queryBounded`,
+  `Cslib.Crypto.AKE.Protocol.staticallySecure_of_queryBounded`: concrete-to-asymptotic bridges.
+* `Cslib.Crypto.AKE.challenger_preserves_boundedLengths`,
+  `Cslib.Crypto.AKE.eval_run_eq_of_step_eq_admissible`,
+  `Cslib.Crypto.AKE.idealSecureWithin_zero_of_no_finished_admissible`: guard-isolation invariance.
+* `Cslib.Crypto.AKE.idealSecureWithin_two_queries`: unconditional `q ≤ 2` zero advantage.
+* `Cslib.Crypto.AKE.staticAdvantage_fresh_eq_zero_of_freshUserKey`,
+  `Cslib.Crypto.AKE.staticallySecureWithin_zero_of_freshUserKey`,
+  `Cslib.Crypto.AKE.staticAdvantage_fresh_eq_zero_of_keyLength_zero`: zero advantage for
+  self-partnered fresh or `0`-bit-key steps.
+* `Cslib.Crypto.AKE.staticAdvantage_singleDeliver_unregistered_eq_one`,
+  `Cslib.Crypto.AKE.not_staticallySecureWithin_of_unregisteredPartner`,
+  `Cslib.Crypto.AKE.not_staticallySecure_of_unregisteredPartner`,
+  `Cslib.Crypto.AKE.staticAdvantage_singleDeliver_predictableKey_fresh_eq`,
+  `Cslib.Crypto.AKE.staticAdvantage_singleDeliver_predictableKey_ge`,
+  `Cslib.Crypto.AKE.not_staticallySecureWithin_of_predictableKey`,
+  `Cslib.Crypto.AKE.not_staticallySecure_of_predictableKey`: concrete and asymptotic refutations.
+* `Cslib.Crypto.AKE.idealSecureWithin_vulnerable_exposed`,
+  `Cslib.Crypto.AKE.idealAdvantage_vulnerable_unexposed_eq_one`: `Idealization.exposed`
+  separation.
 
 ## References
 
@@ -61,9 +107,6 @@ namespace Cslib.Crypto.AKE
 
 open Cslib.Probability Cslib.Crypto Turing.MultiTapeTM
 open scoped ENNReal NNReal
-
-private theorem not_negligible_const_one : ¬ Negligible (fun _ : ℕ => (1 : ℝ≥0)) :=
-  not_negligible_const one_ne_zero
 
 /-! ### Concrete advantage and resource-indexed security predicates -/
 
@@ -106,63 +149,7 @@ abbrev Protocol.StaticallySecureWithin (P : Protocol) (pf : PartnerFunction)
   Game.IndistinguishableWithin P.realExperiment
     (P.idealExperiment fun k => { partner := pf k }) Within ε
 
-/-- Relaxing the error bound preserves `Protocol.IdealSecureWithin`. -/
-theorem Protocol.IdealSecureWithin.mono {P : Protocol} {idl : ℕ → Idealization}
-    {Resource : Type*} {Within : ℕ → Resource → Adversary → Prop} {ε₁ ε₂ : ℕ → Resource → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment (P.idealExperiment idl) Within ε₁)
-    (hle : ∀ n r, ε₁ n r ≤ ε₂ n r) :
-    P.IdealSecureWithin idl Within ε₂ :=
-  Game.IndistinguishableWithin.mono h hle
-
-/-- Contravariantly refines the resource predicate of `Protocol.IdealSecureWithin`. -/
-theorem Protocol.IdealSecureWithin.of_within {P : Protocol} {idl : ℕ → Idealization}
-    {SourceResource TargetResource : Type*}
-    {SourceWithin : ℕ → SourceResource → Adversary → Prop}
-    {TargetWithin : ℕ → TargetResource → Adversary → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment (P.idealExperiment idl) SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hsub : ∀ n r adversary, TargetWithin n r adversary → SourceWithin n (mapRes n r) adversary) :
-    P.IdealSecureWithin idl TargetWithin (fun n r => ε n (mapRes n r)) :=
-  Game.IndistinguishableWithin.of_within h mapRes hsub
-
-/-- Relaxing the error bound preserves `Protocol.StaticallySecureWithin`. -/
-theorem Protocol.StaticallySecureWithin.mono {P : Protocol} {pf : PartnerFunction}
-    {Resource : Type*} {Within : ℕ → Resource → Adversary → Prop} {ε₁ ε₂ : ℕ → Resource → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment
-      (P.idealExperiment fun k => { partner := pf k }) Within ε₁)
-    (hle : ∀ n r, ε₁ n r ≤ ε₂ n r) :
-    P.StaticallySecureWithin pf Within ε₂ :=
-  Game.IndistinguishableWithin.mono h hle
-
-/-- Contravariantly refines the resource predicate of `Protocol.StaticallySecureWithin`. -/
-theorem Protocol.StaticallySecureWithin.of_within {P : Protocol} {pf : PartnerFunction}
-    {SourceResource TargetResource : Type*}
-    {SourceWithin : ℕ → SourceResource → Adversary → Prop}
-    {TargetWithin : ℕ → TargetResource → Adversary → Prop}
-    {ε : ℕ → SourceResource → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment
-      (P.idealExperiment fun k => { partner := pf k }) SourceWithin ε)
-    (mapRes : ℕ → TargetResource → SourceResource)
-    (hsub : ∀ n r adversary, TargetWithin n r adversary → SourceWithin n (mapRes n r) adversary) :
-    P.StaticallySecureWithin pf TargetWithin (fun n r => ε n (mapRes n r)) :=
-  Game.IndistinguishableWithin.of_within h mapRes hsub
-
 /-! ### Concrete-to-asymptotic recovery (`StaticallySecureWith` and `StaticallySecure`) -/
-
-/-- General concrete-to-asymptotic recovery of `Protocol.StaticallySecureWith pf` over arbitrary
-resource predicates `{Within}`. -/
-theorem Protocol.staticallySecureWith_of_indistinguishableWithin {P : Protocol}
-    {pf : PartnerFunction} {Resource : Type*}
-    {Within : ℕ → Resource → Adversary → Prop} {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (h : Game.IndistinguishableWithin P.realExperiment
-      (P.idealExperiment fun k => { partner := pf k }) Within ε)
-    (hsched : ∀ adversary, IsOraclePPT encBool adversary →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) adversary)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun n => ε n (r n))) :
-    P.StaticallySecureWith pf :=
-  Game.IndistinguishableWithin.indistinguishable PolyResource h hsched hneg
 
 /-- Query-bounded concrete security recovers `Protocol.StaticallySecureWith pf`. -/
 theorem Protocol.staticallySecureWith_of_queryBounded {P : Protocol} {pf : PartnerFunction}
@@ -172,36 +159,6 @@ theorem Protocol.staticallySecureWith_of_queryBounded {P : Protocol} {pf : Partn
     (hneg : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible (fun n => ε n (Q n))) :
     P.StaticallySecureWith pf :=
   Game.Indistinguishable.of_queryBounded ε h hneg
-
-/-- Concrete halting-step security (`Game.WithinOracleTime encBool`) recovers
-`Protocol.StaticallySecureWith pf`. -/
-theorem Protocol.staticallySecureWith_of_oracleTimeBounded {P : Protocol} {pf : PartnerFunction}
-    {ε : ℕ → ℕ → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment
-      (P.idealExperiment fun k => { partner := pf k }) (Game.WithinOracleTime encBool) ε)
-    (hneg : ∀ T : ℕ → ℕ, PolynomiallyBounded T → Negligible (fun n => ε n (T n))) :
-    P.StaticallySecureWith pf := by
-  refine P.staticallySecureWith_of_indistinguishableWithin PolynomiallyBounded h
-    (fun adversary hadv => ?_) hneg
-  obtain ⟨T₀, _, hT₀, _, hcomp, _⟩ :=
-    isOraclePPT_iff_exists_polyBounded_computesOracleInTimeAndQueries.mp hadv
-  obtain ⟨ct, dt, hlet⟩ := hT₀.exists_le
-  let T : ℕ → ℕ := fun n => ct * (n + 1) ^ dt
-  have hT : PolynomiallyBounded T :=
-    (PolynomiallyBounded.const ct).mul ((PolynomiallyBounded.id.add (.const 1)).pow dt)
-  refine ⟨T, hT, fun n => Game.withinOracleTime_iff.mpr ⟨T₀, ?_, hcomp⟩⟩
-  simpa [T] using hlet (n, 0)
-
-/-- Joint `(t, q)` concrete security (`Game.WithinTimeAndQueries encBool`) recovers
-`Protocol.StaticallySecureWith pf`. -/
-theorem Protocol.staticallySecureWith_of_timeAndQueryBounded {P : Protocol} {pf : PartnerFunction}
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment
-      (P.idealExperiment fun k => { partner := pf k }) (Game.WithinTimeAndQueries encBool) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
-    P.StaticallySecureWith pf :=
-  Game.Indistinguishable.of_timeAndQueryBounded ε h hneg
 
 /-- Query-bounded concrete security with a polynomial-time partner function recovers
 `Protocol.StaticallySecure`. -/
@@ -214,19 +171,6 @@ theorem Protocol.staticallySecure_of_queryBounded {P : Protocol} (pf : PartnerFu
     (hneg : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible (fun n => ε n (Q n))) :
     P.StaticallySecure :=
   ⟨pf, hpf, P.staticallySecureWith_of_queryBounded h hneg⟩
-
-/-- Joint `(t, q)` concrete security with a polynomial-time partner function recovers
-`Protocol.StaticallySecure`. -/
-theorem Protocol.staticallySecure_of_timeAndQueryBounded {P : Protocol} (pf : PartnerFunction)
-    (hpf : ComputableInPolyTime (fun input : ℕ × List LogEntry => pf input.1 input.2)
-      (encProd encUnary encLog) encClassification)
-    {ε : ℕ → ℕ × ℕ → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment
-      (P.idealExperiment fun k => { partner := pf k }) (Game.WithinTimeAndQueries encBool) ε)
-    (hneg : ∀ T Q : ℕ → ℕ, PolynomiallyBounded T → PolynomiallyBounded Q →
-      Negligible (fun n => ε n (T n, Q n))) :
-    P.StaticallySecure :=
-  ⟨pf, hpf, P.staticallySecureWith_of_timeAndQueryBounded h hneg⟩
 
 /-! ### Stateful run bridge and challenger invariant helpers -/
 
@@ -302,164 +246,53 @@ every instance belongs to a registered user. -/
       inst.longTermKey.length ≤ P.sizeBound n ∧ inst.state.length ≤ P.sizeBound n ∧
       s.isRegistered inst.user = true)
 
-private theorem isRegistered_of_findHonest {s : Challenger} {user : List Bool} {u : HonestUser}
-    (h : s.findHonest user = some u) : s.isRegistered user = true := by
-  simp [Challenger.isRegistered, Challenger.isHonest, h]
-
-private theorem isRegistered_mono_honest_append (s : Challenger) (x y : List Bool) (u : HonestUser)
-    (h : s.isRegistered x = true) :
-    ({ s with ttp := y, honest := s.honest ++ [u] } : Challenger).isRegistered x = true := by
-  simp only [Challenger.isRegistered, Challenger.isHonest, Challenger.findHonest,
-    Bool.or_eq_true] at h ⊢
-  rcases h with hh | hc
-  · left
-    rw [Option.isSome_iff_exists] at hh ⊢
-    obtain ⟨v, hv⟩ := hh
-    cases hfind : (s.honest.find? (·.id == x)) with
-    | none => simp [hfind] at hv
-    | some w =>
-      refine ⟨w, ?_⟩
-      simp only [List.find?_append, hfind, Option.some_or]
-  · right; exact hc
-
-private theorem isRegistered_mono_corrupt_append (s : Challenger) (x ttp' c : List Bool)
-    (l : List LogEntry) (h : s.isRegistered x = true) :
-    (⟨ttp', s.honest, s.corrupt ++ [c], s.instances, l⟩ : Challenger).isRegistered x = true := by
-  simp only [Challenger.isRegistered, Challenger.isCorrupt, Challenger.isHonest,
-    Challenger.findHonest, Bool.or_eq_true, List.contains_iff_mem, List.mem_append] at h ⊢
-  rcases h with hh | hc
-  · exact Or.inl hh
-  · exact Or.inr (Or.inl hc)
-
-private theorem boundedLengths_deliver_aux {P : Protocol} {n : ℕ} {s : Challenger}
-    (hs : Challenger.BoundedLengths P n s) {i : ℕ} {inst : Instance}
-    (hget : s.instances[i]? = some inst) {msg : List Bool}
-    {out : StepOutput} (hout : out ∈ (ProbComp.eval (P.step
-      ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, msg⟩)).support)
-    (c : Option Classification) (esk : Option (List Bool)) (l : List LogEntry) :
-    Challenger.BoundedLengths P n
-      ⟨s.ttp, s.honest, s.corrupt,
-        s.instances.set i ⟨inst.user, inst.longTermKey, inst.role, out.state, out.phase,
-          out.partner, out.key, c, esk⟩, l⟩ := by
-  have hinst := hs.2 inst (List.mem_of_getElem? hget)
-  have hstate := P.step_state_length _ out hout
+private theorem Challenger.BoundedLengths.set_instance {P : Protocol} {n : ℕ} {s : Challenger}
+    (hs : Challenger.BoundedLengths P n s) {i : ℕ} {inst inst' : Instance} {l : List LogEntry}
+    (hget : s.instances[i]? = some inst) (hu : inst'.user = inst.user)
+    (hk : inst'.longTermKey = inst.longTermKey) (hst : inst'.state.length ≤ P.sizeBound n) :
+    Challenger.BoundedLengths P n ⟨s.ttp, s.honest, s.corrupt, s.instances.set i inst', l⟩ := by
+  have hi := hs.2 inst (List.mem_of_getElem? hget)
   refine ⟨hs.1, fun j hj => ?_⟩
-  obtain ⟨k, hk, rfl⟩ := List.mem_iff_getElem.mp hj
-  have hk' : k < s.instances.length := by simpa using hk
+  obtain ⟨k, hklt, rfl⟩ := List.mem_iff_getElem.mp hj
+  have hk' : k < s.instances.length := by simpa using hklt
   by_cases hki : k = i
-  · subst hki
-    simpa [hk'] using ⟨hinst.1, hinst.2.1, hstate, hinst.2.2.2⟩
-  · rw [List.getElem_set_ne (by omega)]
-    exact hs.2 s.instances[k] (List.getElem_mem hk')
+  · subst hki; simpa [hk', hu, hk] using ⟨hi.1, hi.2.1, hst, hi.2.2.2⟩
+  · rw [List.getElem_set_ne (by omega)]; exact hs.2 s.instances[k] (List.getElem_mem hk')
 
-private theorem boundedLengths_registerHonest_step {P : Protocol} {n : ℕ}
-    {ideal : Option Idealization} {s : Challenger} (hs : Challenger.BoundedLengths P n s)
-    {req ans : List Bool} {s' : Challenger}
-    (hmem : (ans, s') ∈ (ProbComp.eval (challenger P n ideal (.registerHonest, req) s)).support) :
-    Challenger.BoundedLengths P n s' := by
-  rw [challenger_registerHonest] at hmem
-  by_cases hbad : s.isRegistered req ∨ P.TooLong n req
-  · simp only [hbad, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hmem
-    exact hmem.2 ▸ hs
-  · simp only [hbad, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨out, hout, _, rfl⟩
-    have hnot : ¬ P.TooLong n req := fun hl => hbad (Or.inr hl)
-    have houtLen := P.registerHonest_output_length ⟨n, s.ttp, req, []⟩ out hout
-    refine ⟨fun u hu => ?_, fun inst hinst => ?_⟩
-    · rcases List.mem_append.mp hu with h0 | hnew
-      · exact hs.1 u h0
-      · rw [List.mem_singleton.mp hnew]; exact ⟨hnot, houtLen⟩
-    · have hi := hs.2 inst hinst
-      exact ⟨hi.1, hi.2.1, hi.2.2.1, isRegistered_mono_honest_append _ _ _ _ hi.2.2.2⟩
-
-private theorem boundedLengths_registerCorrupt_step {P : Protocol} {n : ℕ}
-    {ideal : Option Idealization} {s : Challenger} (hs : Challenger.BoundedLengths P n s)
-    {req ans : List Bool} {s' : Challenger}
-    (hmem :
-      (ans, s') ∈ (ProbComp.eval (challenger P n ideal (.registerCorrupt, req) s)).support) :
-    Challenger.BoundedLengths P n s' := by
-  rw [challenger_registerCorrupt] at hmem
-  by_cases hbad : s.isHonest (undelimit req) ∨ P.TooLong n (undelimit req) ∨
-      P.TooLong n (dropDelimited req)
-  · simp only [hbad, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-      Prod.mk.injEq] at hmem
-    exact hmem.2 ▸ hs
-  · simp only [hbad, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨out, _, _, rfl⟩
-    refine ⟨hs.1, fun inst hinst => ?_⟩
-    have hi := hs.2 inst hinst
-    exact ⟨hi.1, hi.2.1, hi.2.2.1, isRegistered_mono_corrupt_append _ _ _ _ _ hi.2.2.2⟩
-
-private theorem boundedLengths_init_step {P : Protocol} {n : ℕ} {ideal : Option Idealization}
-    {s : Challenger} (hs : Challenger.BoundedLengths P n s) {role : Role} {req ans : List Bool}
-    {s' : Challenger}
-    (hmem : (ans, s') ∈ (ProbComp.eval (challenger P n ideal (.init role, req) s)).support) :
-    Challenger.BoundedLengths P n s' := by
-  rw [challenger_init] at hmem
-  cases hfind : s.findHonest req with
-  | none =>
-    simp only [hfind, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact hmem.2 ▸ hs
-  | some u =>
-    simp only [hfind, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    rcases hmem with ⟨_, rfl⟩
-    have huB := hs.1 u (List.mem_of_find?_eq_some hfind)
-    refine ⟨hs.1, fun inst hinst => ?_⟩
-    rcases List.mem_append.mp hinst with h0 | hnew
-    · exact hs.2 inst h0
-    · rw [List.mem_singleton.mp hnew]
-      refine ⟨huB.1, huB.2, by simp, ?_⟩
-      have heqId : u.id = req := by simpa [Challenger.findHonest] using List.find?_some hfind
-      rw [heqId]; exact isRegistered_of_findHonest hfind
-
-private theorem boundedLengths_deliver_step {P : Protocol} {n : ℕ} {ideal : Option Idealization}
-    {s : Challenger} (hs : Challenger.BoundedLengths P n s) {req ans : List Bool}
-    {s' : Challenger}
+private theorem challenger_preserves_boundedLengths_deliver (P : Protocol) (n : ℕ)
+    (ideal : Option Idealization) (req : List Bool) (s : Challenger)
+    (hs : Challenger.BoundedLengths P n s) (ans : List Bool) (s' : Challenger)
     (hmem : (ans, s') ∈ (ProbComp.eval (challenger P n ideal (.deliver, req) s)).support) :
     Challenger.BoundedLengths P n s' := by
   cases hget : s.instances[(undelimit req).length]? with
   | none =>
     rw [challenger_deliver_of_getElem?_eq_none _ _ _ _ _ hget] at hmem
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-    exact hmem.2 ▸ hs
+    exact (by simpa [ProbComp.eval_pure] using hmem : ans = [] ∧ s' = s).2 ▸ hs
   | some inst =>
     by_cases hlong : P.TooLong n (dropDelimited req)
     · rw [challenger_deliver_of_tooLong _ _ _ _ _ hlong] at hmem
-      simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-      exact hmem.2 ▸ hs
+      exact (by simpa [ProbComp.eval_pure] using hmem : ans = [] ∧ s' = s).2 ▸ hs
     · by_cases hrun : inst.phase = .running
       · rw [challenger_deliver_of_running _ _ _ _ _ inst hget hrun hlong] at hmem
         simp only [ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
         rcases hmem with ⟨out, hout, hmem'⟩
-        by_cases hfin : out.phase = .finished
+        have hst : out.state.length ≤ P.sizeBound n := by simpa using P.step_state_length _ out hout
+        split_ifs at hmem'
         · cases ideal with
           | none =>
-            simp only [hfin, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-              Prod.mk.injEq] at hmem'
+            simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
             rcases hmem' with ⟨_, rfl⟩
-            have hb := boundedLengths_deliver_aux hs hget hout inst.classification
-              inst.effectiveKey (s.log ++ [.deliver (undelimit req).length (dropDelimited req)
-                out.message .finished])
-            simpa [hfin] using hb
+            exact hs.set_instance hget rfl rfl hst
           | some idl =>
-            simp only [hfin, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-              PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
-            rcases hmem' with ⟨esk, _, _, rfl⟩
-            simp only [List.set_set]
-            let log' : List LogEntry :=
-              s.log ++ [.deliver (undelimit req).length (dropDelimited req) out.message .finished]
-            have hb := boundedLengths_deliver_aux hs hget hout (some (idl.partner log')) esk log'
-            simpa [hfin] using hb
-        · simp only [hfin, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-            Prod.mk.injEq] at hmem'
+            simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+              PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
+            rcases hmem' with ⟨_, _, _, rfl⟩
+            rw [List.set_set]; exact hs.set_instance hget rfl rfl hst
+        · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem'
           rcases hmem' with ⟨_, rfl⟩
-          exact boundedLengths_deliver_aux hs hget hout inst.classification inst.effectiveKey _
+          exact hs.set_instance hget rfl rfl hst
       · rw [challenger_deliver_of_not_running _ _ _ _ _ inst hget hrun] at hmem
-        simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
-        exact hmem.2 ▸ hs
+        exact (by simpa [ProbComp.eval_pure] using hmem : ans = [] ∧ s' = s).2 ▸ hs
 
 /-- `challenger P n ideal` preserves `Challenger.BoundedLengths P n` on every transition. -/
 theorem challenger_preserves_boundedLengths (P : Protocol) (n : ℕ) (ideal : Option Idealization)
@@ -469,27 +302,60 @@ theorem challenger_preserves_boundedLengths (P : Protocol) (n : ℕ) (ideal : Op
     Challenger.BoundedLengths P n s' := by
   rcases q with ⟨op, req⟩
   cases op with
-  | registerHonest => exact boundedLengths_registerHonest_step hs hmem
-  | registerCorrupt => exact boundedLengths_registerCorrupt_step hs hmem
-  | init role => exact boundedLengths_init_step hs hmem
+  | registerHonest =>
+    rw [challenger_registerHonest] at hmem; split_ifs at hmem with hbad
+    · exact (by simpa [ProbComp.eval_pure] using hmem : ans = [] ∧ s' = s).2 ▸ hs
+    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨out, hout, _, rfl⟩
+      refine ⟨fun u hu => (List.mem_append.mp hu).elim (hs.1 u) fun hnew => ?_, fun inst hi => ?_⟩
+      · rw [List.mem_singleton.mp hnew]
+        exact ⟨fun hl => hbad (Or.inr hl),
+          P.registerHonest_output_length ⟨n, s.ttp, req, []⟩ _ hout⟩
+      · have h2 := hs.2 inst hi
+        have hreg := h2.2.2.2
+        simp only [Challenger.isRegistered, Challenger.isHonest, Challenger.findHonest,
+          List.find?_append, Bool.or_eq_true] at hreg ⊢
+        rcases hreg with hh | hc
+        · refine ⟨h2.1, h2.2.1, h2.2.2.1, Or.inl ?_⟩
+          cases hf : s.honest.find? (·.id == inst.user) <;> simp_all
+        · exact ⟨h2.1, h2.2.1, h2.2.2.1, Or.inr hc⟩
+  | registerCorrupt =>
+    rw [challenger_registerCorrupt] at hmem; split_ifs at hmem
+    · exact (by simpa [ProbComp.eval_pure] using hmem : ans = [] ∧ s' = s).2 ▸ hs
+    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨out, _, _, rfl⟩
+      refine ⟨hs.1, fun inst hi => have h2 := hs.2 inst hi; ⟨h2.1, h2.2.1, h2.2.2.1, ?_⟩⟩
+      have hreg := h2.2.2.2
+      simp only [Challenger.isRegistered, Challenger.isCorrupt, Challenger.isHonest,
+        Challenger.findHonest, Bool.or_eq_true, List.contains_iff_mem, List.mem_append] at hreg ⊢
+      exact hreg.imp_right Or.inl
+  | init role =>
+    rw [challenger_init] at hmem
+    cases hfind : s.findHonest req with
+    | none => exact (by simpa [hfind, ProbComp.eval_pure] using hmem : ans = [] ∧ s' = s).2 ▸ hs
+    | some u =>
+      simp only [hfind, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+      rcases hmem with ⟨_, rfl⟩
+      have huB := hs.1 u (List.mem_of_find?_eq_some hfind)
+      refine ⟨hs.1, fun inst hi => (List.mem_append.mp hi).elim (hs.2 inst) fun hnew => ?_⟩
+      rw [List.mem_singleton.mp hnew]
+      have heqId : u.id = req := by simpa [Challenger.findHonest] using List.find?_some hfind
+      refine ⟨huB.1, huB.2, by simp, ?_⟩
+      rw [heqId]; simp only [Challenger.isRegistered, Challenger.isHonest, Bool.or_eq_true]
+      exact Or.inl (by change (s.findHonest req).isSome = true; simp [hfind])
   | deliverTTP =>
-    rw [challenger_deliverTTP] at hmem
-    by_cases hlong : P.TooLong n req
-    · simp only [hlong, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
-        Prod.mk.injEq] at hmem
-      exact hmem.2 ▸ hs
-    · simp only [hlong, ↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
+    rw [challenger_deliverTTP] at hmem; split_ifs at hmem
+    · exact (by simpa [ProbComp.eval_pure] using hmem : ans = [] ∧ s' = s).2 ▸ hs
+    · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+        PMF.mem_support_pure_iff, Prod.mk.injEq] at hmem
       rcases hmem with ⟨_, _, _, rfl⟩
       exact hs
-  | deliver => exact boundedLengths_deliver_step hs hmem
-
-private theorem boundedLengths_nil (P : Protocol) (n : ℕ) (ttp : List Bool) :
-    Challenger.BoundedLengths P n { ttp } := by
-  simp [Challenger.BoundedLengths]
+  | deliver => exact challenger_preserves_boundedLengths_deliver P n ideal req s hs ans s' hmem
 
 private theorem step_eq_admissible_deliver {P₁ P₂ : Protocol} {ideal : Option Idealization}
-    {n : ℕ} (hkl : P₁.keyLength n = P₂.keyLength n) (hsb : P₁.sizeBound n = P₂.sizeBound n)
+    {n : ℕ} (hsb : P₁.sizeBound n = P₂.sizeBound n)
     (hstep : ∀ input : StepInput, P₁.AdmissibleStepInput n input →
       ProbComp.eval (P₁.step input) = ProbComp.eval (P₂.step input))
     {s : Challenger} (hs : Challenger.BoundedLengths P₁ n s) (req : List Bool) :
@@ -502,9 +368,8 @@ private theorem step_eq_admissible_deliver {P₁ P₂ : Protocol} {ideal : Optio
       challenger_deliver_of_getElem?_eq_none _ _ _ _ _ hget]
   | some inst =>
     by_cases hlong : P₁.TooLong n (dropDelimited req)
-    · have hlong2 : P₂.TooLong n (dropDelimited req) := (htl _).mp hlong
-      rw [challenger_deliver_of_tooLong _ _ _ _ _ hlong,
-        challenger_deliver_of_tooLong _ _ _ _ _ hlong2]
+    · rw [challenger_deliver_of_tooLong _ _ _ _ _ hlong,
+        challenger_deliver_of_tooLong _ _ _ _ _ ((htl _).mp hlong)]
     · by_cases hrun : inst.phase = .running
       · have hlong2 : ¬ P₂.TooLong n (dropDelimited req) := fun h => hlong ((htl _).mpr h)
         rw [challenger_deliver_of_running _ _ _ _ _ inst hget hrun hlong,
@@ -513,35 +378,42 @@ private theorem step_eq_admissible_deliver {P₁ P₂ : Protocol} {ideal : Optio
         have hadm : P₁.AdmissibleStepInput n
             ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, dropDelimited req⟩ :=
           ⟨rfl, hinst.1, hinst.2.1, hinst.2.2.1, hlong⟩
-        simp only [ProbComp.eval_bind, hstep _ hadm]
-        refine congrArg (PMF.bind _) (funext fun out => ?_)
-        split_ifs
-        · cases ideal <;> simp [effectiveKey, hkl]
-        · rfl
+        have hseq := hstep _ hadm
+        simp only [ProbComp.eval_bind, hseq]
+        refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out hout2 => ?_
+        have hout1 : out ∈ (ProbComp.eval (P₁.step
+            ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, dropDelimited req⟩)).support :=
+          hseq.symm ▸ hout2
+        by_cases hfin : out.phase = .finished
+        · have hkl : P₁.keyLength n = P₂.keyLength n :=
+            (P₁.key_length _ out hout1 hfin).symm.trans (P₂.key_length _ out hout2 hfin)
+          cases ideal <;> simp [hfin, effectiveKey, hkl]
+        · simp [hfin]
       · rw [challenger_deliver_of_not_running _ _ _ _ _ inst hget hrun,
           challenger_deliver_of_not_running _ _ _ _ _ inst hget hrun]
 
-/-- **Guard-isolation equivalence:** two protocols whose `ttpInit`, `keyLength`, `sizeBound`, and
-guarded oracle algorithms (`¬ TooLong` / `AdmissibleStepInput`) agree induce identical
-`Protocol.run` distributions for every adversary, regardless of arbitrary divergence on
-`Protocol.TooLong` inputs. -/
+/-- **Guard-isolation equivalence:** two protocols whose `ttpInit`, `sizeBound`, and guarded
+oracle algorithms (`¬ TooLong` / `AdmissibleStepInput`, on the active `TTPInput` fields) agree
+induce identical `Protocol.run` distributions for every adversary, regardless of arbitrary
+divergence on `Protocol.TooLong` inputs or `keyLength` when no admissible step finishes. -/
 theorem eval_run_eq_of_step_eq_admissible (P₁ P₂ : Protocol) (ideal : Option Idealization)
-    (n : ℕ) (hkl : P₁.keyLength n = P₂.keyLength n)
-    (hsb : P₁.sizeBound n = P₂.sizeBound n)
+    (n : ℕ) (hsb : P₁.sizeBound n = P₂.sizeBound n)
     (htp : ProbComp.eval (P₁.ttpInit n) = ProbComp.eval (P₂.ttpInit n))
     (hregH : ∀ input : TTPInput, input.parameter = n → ¬ P₁.TooLong n input.user →
+      input.message = [] →
       ProbComp.eval (P₁.registerHonest input) = ProbComp.eval (P₂.registerHonest input))
     (hregC : ∀ input : TTPInput, input.parameter = n →
       ¬ P₁.TooLong n input.user → ¬ P₁.TooLong n input.message →
       ProbComp.eval (P₁.registerCorrupt input) = ProbComp.eval (P₂.registerCorrupt input))
-    (http : ∀ input : TTPInput, input.parameter = n → ¬ P₁.TooLong n input.message →
+    (http : ∀ input : TTPInput, input.parameter = n → input.user = [] →
+      ¬ P₁.TooLong n input.message →
       ProbComp.eval (P₁.ttpStep input) = ProbComp.eval (P₂.ttpStep input))
     (hstep : ∀ input : StepInput, P₁.AdmissibleStepInput n input →
       ProbComp.eval (P₁.step input) = ProbComp.eval (P₂.step input))
     (adversary : Adversary) :
     ProbComp.eval (P₁.run ideal adversary n) = ProbComp.eval (P₂.run ideal adversary n) := by
   refine eval_run_eq_of_challenger_invariant htp id (fun _ => rfl)
-    (Challenger.BoundedLengths P₁ n) (fun ttp _ => boundedLengths_nil P₁ n ttp)
+    (Challenger.BoundedLengths P₁ n) (fun ttp _ => by simp [Challenger.BoundedLengths])
     (challenger_preserves_boundedLengths P₁ n ideal) (fun q s hs => ?_) adversary
   rw [show (fun x : List Bool × Challenger => (x.1, id x.2)) = id from rfl, PMF.map_id]
   dsimp only [id_eq]
@@ -550,19 +422,15 @@ theorem eval_run_eq_of_step_eq_admissible (P₁ P₂ : Protocol) (ideal : Option
   cases op with
   | registerHonest =>
     by_cases hbad : s.isRegistered req ∨ P₁.TooLong n req
-    · have hbad2 : s.isRegistered req ∨ P₂.TooLong n req := hbad.imp_right (htl req).mp
-      simp [challenger_registerHonest, hbad, hbad2]
+    · simp [challenger_registerHonest, hbad, hbad.imp_right (htl req).mp]
     · have hnot1 : ¬ P₁.TooLong n req := fun hl => hbad (Or.inr hl)
       have hbad2 : ¬ (s.isRegistered req ∨ P₂.TooLong n req) := by simpa [htl req] using hbad
       simp only [challenger_registerHonest, hbad, hbad2, ite_false, ProbComp.eval_bind]
-      rw [hregH ⟨n, s.ttp, req, []⟩ rfl hnot1]
+      rw [hregH ⟨n, s.ttp, req, []⟩ rfl hnot1 rfl]
   | registerCorrupt =>
     by_cases hbad : s.isHonest (undelimit req) ∨ P₁.TooLong n (undelimit req) ∨
         P₁.TooLong n (dropDelimited req)
-    · have hbad2 : s.isHonest (undelimit req) ∨ P₂.TooLong n (undelimit req) ∨
-          P₂.TooLong n (dropDelimited req) :=
-        hbad.imp_right fun h => h.imp (htl _).mp (htl _).mp
-      simp [challenger_registerCorrupt, hbad, hbad2]
+    · simp [challenger_registerCorrupt, hbad, hbad.imp_right fun h => h.imp (htl _).mp (htl _).mp]
     · have hu : ¬ P₁.TooLong n (undelimit req) := fun hl => hbad (Or.inr (Or.inl hl))
       have hm : ¬ P₁.TooLong n (dropDelimited req) := fun hl => hbad (Or.inr (Or.inr hl))
       have hbad2 : ¬ (s.isHonest (undelimit req) ∨ P₂.TooLong n (undelimit req) ∨
@@ -573,81 +441,23 @@ theorem eval_run_eq_of_step_eq_admissible (P₁ P₂ : Protocol) (ideal : Option
   | init role => simp [challenger_init]
   | deliverTTP =>
     by_cases hbad : P₁.TooLong n req
-    · have hbad2 : P₂.TooLong n req := (htl req).mp hbad
-      simp [challenger_deliverTTP, hbad, hbad2]
+    · simp [challenger_deliverTTP, hbad, (htl req).mp hbad]
     · have hbad2 : ¬ P₂.TooLong n req := fun h => hbad ((htl req).mpr h)
       simp only [challenger_deliverTTP, hbad, hbad2, ite_false, ProbComp.eval_bind]
-      rw [http ⟨n, s.ttp, [], req⟩ rfl hbad]
-  | deliver => exact step_eq_admissible_deliver hkl hsb hstep hs req
-
-/-- If `P.step` never outputs `.finished` on admissible bounded inputs
-(`Protocol.AdmissibleStepInput`), then `P` achieves exact `0` advantage for every idealization and
-resource predicate `{Within}`, even if `P.step` finishes or leaks on `Protocol.TooLong` inputs. -/
-theorem idealSecureWithin_zero_of_no_finished_admissible (P : Protocol) (idl : ℕ → Idealization)
-    (hnofin : ∀ n input, P.AdmissibleStepInput n input →
-      ∀ out ∈ (ProbComp.eval (P.step input)).support, out.phase ≠ .finished)
-    {Resource : Type*} (Within : ℕ → Resource → Adversary → Prop) :
-    P.IdealSecureWithin idl Within (fun _ _ => 0) := by
-  intro n r adversary _
-  have heq : ProbComp.eval (P.run none adversary n) =
-      ProbComp.eval (P.run (some (idl n)) adversary n) := by
-    refine eval_run_eq_of_challenger_invariant rfl id (fun _ => rfl)
-      (Challenger.BoundedLengths P n) (fun ttp _ => boundedLengths_nil P n ttp)
-      (challenger_preserves_boundedLengths P n none) (fun q s hs => ?_) adversary
-    rw [show (fun x : List Bool × Challenger => (x.1, id x.2)) = id from rfl, PMF.map_id]
-    dsimp only [id_eq]
-    rcases q with ⟨op, req⟩
-    cases op with
-    | registerHonest => simp [challenger_registerHonest]
-    | registerCorrupt => simp [challenger_registerCorrupt]
-    | init role => simp [challenger_init]
-    | deliverTTP => simp [challenger_deliverTTP]
-    | deliver =>
-      cases hget : s.instances[(undelimit req).length]? with
-      | none =>
-        rw [challenger_deliver_of_getElem?_eq_none _ _ _ _ _ hget,
-          challenger_deliver_of_getElem?_eq_none _ _ _ _ _ hget]
-      | some inst =>
-        by_cases hlong : P.TooLong n (dropDelimited req)
-        · rw [challenger_deliver_of_tooLong _ _ _ _ _ hlong,
-            challenger_deliver_of_tooLong _ _ _ _ _ hlong]
-        · by_cases hrun : inst.phase = .running
-          · rw [challenger_deliver_of_running _ _ _ _ _ inst hget hrun hlong,
-              challenger_deliver_of_running _ _ _ _ _ inst hget hrun hlong]
-            have hinst := hs.2 inst (List.mem_of_getElem? hget)
-            have hadm : P.AdmissibleStepInput n
-                ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, dropDelimited req⟩ :=
-              ⟨rfl, hinst.1, hinst.2.1, hinst.2.2.1, hlong⟩
-            simp only [ProbComp.eval_bind]
-            refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out hout => ?_
-            simp [hnofin n _ hadm out hout]
-          · rw [challenger_deliver_of_not_running _ _ _ _ _ inst hget hrun,
-              challenger_deliver_of_not_running _ _ _ _ _ inst hget hrun]
-  dsimp only
-  rw [Protocol.realExperiment, Protocol.idealExperiment, heq, Game.advantage_self]
+      rw [http ⟨n, s.ttp, [], req⟩ rfl rfl hbad]
+  | deliver => exact step_eq_admissible_deliver hsb hstep hs req
 
 /-! ### Sharp `q ≤ 2` unconditional zero-advantage query threshold -/
 
 private def twoQueryInv (rem : ℕ) (s : Challenger) : Prop :=
   rem ≤ 2 ∧ (2 ≤ rem → s.honest = [] ∧ s.instances = []) ∧ (1 ≤ rem → s.instances = [])
 
-private theorem twoQueryInv_weaken (r : ℕ) (s : Challenger)
-    (h : twoQueryInv (r + 1) s) : twoQueryInv r s :=
-  ⟨Nat.le_of_succ_le h.1, fun h2 => h.2.1 (by omega), fun h1 => h.2.2 (by omega)⟩
-
-private theorem twoQueryInv_of_instances_eq {rem : ℕ} {s s' : Challenger}
-    (h : twoQueryInv (rem + 1) s) (hi : s'.instances = s.instances) :
-    twoQueryInv rem s' := by
-  have hrem_le : rem + 1 ≤ 2 := h.1
-  exact ⟨by omega, fun hge => by omega, fun h1 => hi.trans (h.2.2 (by omega))⟩
-
 private theorem challenger_twoQueryInv_step (P : Protocol) (n : ℕ) (idl : Idealization)
     (rem : ℕ) (q : Op × List Bool) (s : Challenger) (h : twoQueryInv (rem + 1) s) :
     challenger P n none q s = challenger P n (some idl) q s ∧
       ∀ ans s', (ans, s') ∈ (ProbComp.eval (challenger P n none q s)).support →
         twoQueryInv rem s' := by
-  have hnone : ∀ i : ℕ, s.instances[i]? = none := by
-    intro i; simp [h.2.2 (by omega)]
+  have hnone : ∀ i : ℕ, s.instances[i]? = none := fun i => by simp [h.2.2 (by omega)]
   have heq : challenger P n none q s = challenger P n (some idl) q s := by
     rcases q with ⟨op, req⟩
     cases op with
@@ -659,39 +469,32 @@ private theorem challenger_twoQueryInv_step (P : Protocol) (n : ℕ) (idl : Idea
       rw [challenger_deliver_of_getElem?_eq_none _ _ _ _ _ (hnone _),
         challenger_deliver_of_getElem?_eq_none _ _ _ _ _ (hnone _)]
   refine ⟨heq, fun ans s' hm => ?_⟩
+  have hrem_le : rem + 1 ≤ 2 := h.1
   by_cases hrem : 1 ≤ rem
-  · refine twoQueryInv_of_instances_eq h ?_
-    have hrem_le : rem + 1 ≤ 2 := h.1
+  · refine ⟨by omega, fun hge => by omega, fun _ => ?_⟩
+    have hinst : ∀ inst, s'.instances = inst → inst = s.instances → s'.instances = [] :=
+      fun _ h1 h2 => h1.trans (h2.trans (h.2.2 (by omega)))
     have h2 := h.2.1 (by omega)
     rcases q with ⟨op, req⟩
     cases op with
-    | registerHonest =>
-      rw [challenger_registerHonest] at hm
-      split_ifs at hm <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      · exact hm.2.symm ▸ rfl
-      · rcases hm with ⟨_, _, _, rfl⟩; rfl
-    | registerCorrupt =>
-      rw [challenger_registerCorrupt] at hm
-      split_ifs at hm <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      · exact hm.2.symm ▸ rfl
-      · rcases hm with ⟨_, _, _, rfl⟩; rfl
+    | registerHonest | registerCorrupt | deliverTTP =>
+      simp only [challenger_registerHonest, challenger_registerCorrupt, challenger_deliverTTP] at hm
+      split_ifs at hm
+      · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+        exact hm.2 ▸ h.2.2 (by omega)
+      · simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+          PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
+        rcases hm with ⟨_, _, _, rfl⟩
+        exact h.2.2 (by omega)
     | init role =>
       rw [challenger_init] at hm
       simp only [Challenger.findHonest, h2.1, List.find?_nil, ProbComp.eval_pure,
         PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      exact congrArg Challenger.instances hm.2
-    | deliverTTP =>
-      rw [challenger_deliverTTP] at hm
-      split_ifs at hm <;> simp only [ProbComp.eval_bind, ProbComp.eval_pure,
-        PMF.mem_support_bind_iff, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      · exact hm.2.symm ▸ rfl
-      · rcases hm with ⟨_, _, _, rfl⟩; rfl
+      exact hinst _ (congrArg Challenger.instances hm.2) rfl
     | deliver =>
       rw [challenger_deliver_of_getElem?_eq_none _ _ _ _ _ (hnone _)] at hm
       simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hm
-      exact congrArg Challenger.instances hm.2
+      exact hinst _ (congrArg Challenger.instances hm.2) rfl
   · exact ⟨by omega, fun hge => by omega, fun hge => by omega⟩
 
 /-- Every adversary making at most `2` oracle queries induces identical distributions in
@@ -706,7 +509,8 @@ theorem eval_run_eq_of_isQueryBounded_two (P : Protocol) (idl : Idealization)
   have hsim := hq.run_interpret_bind_comm_of_invariant
     (fun q s => ProbComp.eval (challenger P n none q s))
     (fun _ q s => ProbComp.eval (challenger P n (some idl) q s))
-    (fun _ => PMF.pure ()) id twoQueryInv twoQueryInv_weaken
+    (fun _ => PMF.pure ()) id twoQueryInv
+    (fun _ _ h => ⟨Nat.le_of_succ_le h.1, fun h2 => h.2.1 (by omega), fun h1 => h.2.2 (by omega)⟩)
     (fun rem q s hs => by
       have hst := challenger_twoQueryInv_step P n idl rem q s hs
       refine ⟨?_, hst.2⟩
@@ -738,20 +542,6 @@ private def stripIdeal (I : Instance) : Instance :=
 
 private def Challenger.stripIdeal (s : Challenger) : Challenger :=
   { s with instances := s.instances.map AKE.stripIdeal }
-
-private theorem stripIdeal_isRegistered (s : Challenger) (u : List Bool) :
-    s.stripIdeal.isRegistered u = s.isRegistered u := rfl
-
-private theorem stripIdeal_isHonest (s : Challenger) (u : List Bool) :
-    s.stripIdeal.isHonest u = s.isHonest u := rfl
-
-private theorem stripIdeal_findHonest (s : Challenger) (u : List Bool) :
-    s.stripIdeal.findHonest u = s.findHonest u := rfl
-
-private theorem isRegistered_with_fields (s : Challenger) (ttp' : List Bool)
-    (insts : List Instance) (l : List LogEntry) (u : List Bool) :
-    (⟨ttp', s.honest, s.corrupt, insts, l⟩ : Challenger).isRegistered u = s.isRegistered u :=
-  rfl
 
 private noncomputable def strippedChallenger (P : Protocol) (n : ℕ) (q : Op × List Bool)
     (s : Challenger) : ProbComp (List Bool × Challenger) :=
@@ -787,17 +577,20 @@ private theorem stripIdeal_nonDeliver_step (P : Protocol) (n : ℕ) (ideal : Opt
   cases op with
   | registerHonest =>
     simp only [strippedChallenger]
-    rw [challenger_registerHonest, challenger_registerHonest, stripIdeal_isRegistered]
+    rw [challenger_registerHonest, challenger_registerHonest,
+      show s.stripIdeal.isRegistered req = s.isRegistered req from rfl]
     split_ifs <;> simp [Challenger.stripIdeal, ProbComp.eval_pure, PMF.map_comp, PMF.pure_map,
       Function.comp_def]
   | registerCorrupt =>
     simp only [strippedChallenger]
-    rw [challenger_registerCorrupt, challenger_registerCorrupt, stripIdeal_isHonest]
+    rw [challenger_registerCorrupt, challenger_registerCorrupt,
+      show s.stripIdeal.isHonest (undelimit req) = s.isHonest (undelimit req) from rfl]
     split_ifs <;> simp [Challenger.stripIdeal, ProbComp.eval_pure, PMF.map_comp, PMF.pure_map,
       Function.comp_def]
   | init role =>
     simp only [strippedChallenger]
-    rw [challenger_init, challenger_init, stripIdeal_findHonest]
+    rw [challenger_init, challenger_init,
+      show s.stripIdeal.findHonest req = s.findHonest req from rfl]
     cases s.findHonest req <;> simp [Challenger.stripIdeal, AKE.stripIdeal,
       ProbComp.eval_pure, PMF.pure_map]
   | deliverTTP =>
@@ -929,22 +722,45 @@ private theorem eval_run_stripIdeal_eq_none (P : Protocol) (n : ℕ) (idl : Idea
         simp [hfin_out, ProbComp.eval_pure, Challenger.stripIdeal]
   | _ => exact stripIdeal_nonDeliver_step P n (some idl) _ (fun h => by cases h) req s
 
-/-- Protocol property: on every admissible input (`Protocol.AdmissibleStepInput P n`), `P.step`
-either never finishes or samples a uniform `P.keyLength n`-bit session key while naming
-`input.user` as partner. -/
+/-- If `P.step` never outputs `.finished` on admissible bounded inputs
+(`Protocol.AdmissibleStepInput`), then `P` achieves exact `0` advantage for every idealization and
+resource predicate `{Within}`, even if `P.step` finishes or leaks on `Protocol.TooLong` inputs. -/
+theorem idealSecureWithin_zero_of_no_finished_admissible (P : Protocol) (idl : ℕ → Idealization)
+    (hnofin : ∀ n input, P.AdmissibleStepInput n input →
+      ∀ out ∈ (ProbComp.eval (P.step input)).support, out.phase ≠ .finished)
+    {Resource : Type*} (Within : ℕ → Resource → Adversary → Prop) :
+    P.IdealSecureWithin idl Within (fun _ _ => 0) := by
+  intro n _ adv _
+  have heq := eval_run_stripIdeal_eq_none P n (idl n)
+    (Challenger.BoundedLengths P n) (fun ttp _ => by simp [Challenger.BoundedLengths])
+    (challenger_preserves_boundedLengths P n (some (idl n)))
+    (fun s inst i msg hs hget _ hlong => by
+      refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out hout => ?_
+      have hinst := hs.2 inst (List.mem_of_getElem? hget)
+      have hadm : P.AdmissibleStepInput n
+          ⟨n, inst.user, inst.longTermKey, inst.role, inst.state, msg⟩ :=
+        ⟨rfl, hinst.1, hinst.2.1, hinst.2.2.1, hlong⟩
+      simp [hnofin n _ hadm out hout]) adv
+  dsimp only
+  rw [Protocol.realExperiment, Protocol.idealExperiment, heq, Game.advantage_self]
+
+/-- Degenerate self-partner protocol property: on every admissible input
+(`Protocol.AdmissibleStepInput P n`), `P.step` either never finishes or samples a uniform
+`P.keyLength n`-bit session key while naming `input.user` (itself) as partner rather than a
+distinct registered peer. -/
 @[expose] def Protocol.OutputsFreshUserKey (P : Protocol) (n : ℕ) : Prop :=
   ∀ input : StepInput, P.AdmissibleStepInput n input →
     (∀ out ∈ (ProbComp.eval (P.step input)).support, out.phase ≠ .finished) ∨
       ∃ st msg, ProbComp.eval (P.step input) =
         (BitString.uniformList (P.keyLength n)).map fun k => ⟨st, msg, .finished, input.user, k⟩
 
-/-- Any `OutputsFreshUserKey` protocol achieves `0` advantage under the constant `.fresh`
-partner function against arbitrary adversaries at parameter `n`. -/
-theorem idealAdvantage_fresh_eq_zero_of_freshUserKey (P : Protocol) (n : ℕ)
+/-- Any self-partnered `OutputsFreshUserKey` protocol achieves `0` static advantage under the
+constant `.fresh` partner function against arbitrary adversaries at parameter `n`. -/
+theorem staticAdvantage_fresh_eq_zero_of_freshUserKey (P : Protocol) (n : ℕ)
     (hf : P.OutputsFreshUserKey n) (adversary : Adversary) :
     P.staticAdvantage (fun _ _ => .fresh) adversary n = 0 := by
   have heq := eval_run_stripIdeal_eq_none P n { partner := fun _ => .fresh }
-    (Challenger.BoundedLengths P n) (fun ttp _ => boundedLengths_nil P n ttp)
+    (Challenger.BoundedLengths P n) (fun ttp _ => by simp [Challenger.BoundedLengths])
     (challenger_preserves_boundedLengths P n (some { partner := fun _ => .fresh }))
     (fun s inst i msg hs hget _ hlong => by
       have hinst := hs.2 inst (List.mem_of_getElem? hget)
@@ -955,23 +771,26 @@ theorem idealAdvantage_fresh_eq_zero_of_freshUserKey (P : Protocol) (n : ℕ)
       · refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out hout => ?_
         simp [hnofin out hout]
       · rw [hstep]
-        simp only [PMF.bind_map, Function.comp_def, ↓reduceIte]
-        simp only [effectiveKey, isRegistered_with_fields, hinst.2.2.2, ↓reduceIte,
-          ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_map, Function.comp_def,
-          PMF.bind_const]) adversary
+        have hreg : ∀ k : List Bool, (⟨s.ttp, s.honest, s.corrupt, s.instances.set i
+            ⟨inst.user, inst.longTermKey, inst.role, st, .finished, inst.user, k,
+              inst.classification, inst.effectiveKey⟩,
+            s.log ++ [.deliver i msg msgOut .finished]⟩ : Challenger).isRegistered
+            inst.user = true := fun _ => hinst.2.2.2
+        simp only [PMF.bind_map, Function.comp_def, ↓reduceIte, effectiveKey, hreg,
+          ProbComp.eval_map, BitString.eval_sampleList, PMF.bind_const]) adversary
   rw [Protocol.staticAdvantage, heq, Game.advantage_self]
 
-/-- Any `OutputsFreshUserKey` protocol satisfies concrete `0`-error static security under the
-constant `.fresh` partner function over arbitrary `{Within}`. -/
-theorem StaticallySecureWithin_zero_of_freshUserKey (P : Protocol)
+/-- Any self-partnered `OutputsFreshUserKey` protocol satisfies concrete `0`-error static security
+under the constant `.fresh` partner function over arbitrary `{Within}`. -/
+theorem staticallySecureWithin_zero_of_freshUserKey (P : Protocol)
     (hf : ∀ n, P.OutputsFreshUserKey n)
     {Resource : Type*} (Within : ℕ → Resource → Adversary → Prop) :
     P.StaticallySecureWithin (fun _ _ => .fresh) Within (fun _ _ => 0) :=
-  fun n _ adv _ => (idealAdvantage_fresh_eq_zero_of_freshUserKey P n (hf n) adv).le
+  fun n _ adv _ => (staticAdvantage_fresh_eq_zero_of_freshUserKey P n (hf n) adv).le
 
-/-- When `P.keyLength n = 0` (singleton key space `{0, 1}⁰ = {[]}`) and every finishing step names
-`input.user` as partner, `P.staticAdvantage (fun _ _ => .fresh) adversary n = 0` for every
-`adversary`, generalizing `P2` beyond constant keys. -/
+/-- When `P.keyLength n = 0` (singleton key space `{0, 1}⁰ = {[]}`) and every finishing step is
+self-partnered (`out.partner = input.user`), `P.staticAdvantage (fun _ _ => .fresh) adversary n = 0`
+for every `adversary`, generalizing P2 beyond constant keys. -/
 theorem staticAdvantage_fresh_eq_zero_of_keyLength_zero (P : Protocol) (n : ℕ)
     (hzero : P.keyLength n = 0)
     (hpartner : ∀ input : StepInput, P.AdmissibleStepInput n input →
@@ -980,7 +799,7 @@ theorem staticAdvantage_fresh_eq_zero_of_keyLength_zero (P : Protocol) (n : ℕ)
     (adversary : Adversary) :
     P.staticAdvantage (fun _ _ => .fresh) adversary n = 0 := by
   have heq := eval_run_stripIdeal_eq_none P n { partner := fun _ => .fresh }
-    (Challenger.BoundedLengths P n) (fun ttp _ => boundedLengths_nil P n ttp)
+    (Challenger.BoundedLengths P n) (fun ttp _ => by simp [Challenger.BoundedLengths])
     (challenger_preserves_boundedLengths P n (some { partner := fun _ => .fresh }))
     (fun s inst i msg hs hget _ hlong => by
       refine Cslib.Probability.PMF.bind_congr_on_support _ _ _ fun out hout => ?_
@@ -992,109 +811,15 @@ theorem staticAdvantage_fresh_eq_zero_of_keyLength_zero (P : Protocol) (n : ℕ)
       · have hp := hpartner _ hadm out hout hfin
         have hk : out.key = [] :=
           List.eq_nil_of_length_eq_zero ((P.key_length _ out hout hfin).trans hzero)
-        simp [hfin, effectiveKey, isRegistered_with_fields, hp, hinst.2.2.2, hzero, hk]
+        rw [hfin, hk]
+        have hreg : (⟨s.ttp, s.honest, s.corrupt, s.instances.set i
+            ⟨inst.user, inst.longTermKey, inst.role, out.state, .finished, out.partner, [],
+              inst.classification, inst.effectiveKey⟩,
+            s.log ++ [.deliver i msg out.message .finished]⟩ : Challenger).isRegistered
+            out.partner = true := by rw [hp]; exact hinst.2.2.2
+        simp [effectiveKey, hreg, hzero, PMF.map, Function.comp_def]
       · simp [hfin]) adversary
   rw [Protocol.staticAdvantage, heq, Game.advantage_self]
-
-/-! ### Witness protocols: `freshSelfProtocol` and `tooLongLeakProtocol` -/
-
-/-- A minimal `Protocol` whose session steps genuinely finish with fresh uniform `n`-bit keys
-and partner `input.user`, serving as a non-aborting witness of `Protocol.StaticallySecure`. -/
-@[expose] noncomputable def freshSelfProtocol : Protocol where
-  keyLength := id
-  ttpInit := fun _ => pure []
-  registerHonest := fun input => pure ⟨input.ttp, []⟩
-  registerCorrupt := fun input => pure ⟨input.ttp, []⟩
-  ttpStep := fun input => pure ⟨input.ttp, []⟩
-  step := fun input => do
-    let key ← BitString.sampleList input.parameter
-    pure ⟨[], [], .finished, input.user, key⟩
-  keyLength_polyTime := by ppt
-  ttpInit_ppt := by ppt
-  registerHonest_ppt := by ppt
-  registerCorrupt_ppt := by ppt
-  ttpStep_ppt := by ppt
-  step_ppt := by ppt
-  key_length := fun input out hout _ => by
-    simp only [ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hout
-    obtain ⟨k, hk, rfl⟩ := hout
-    exact BitString.length_of_mem_support_uniformList hk
-  sizeBound := fun _ => 1
-  sizeBound_polyTime := by ppt
-  registerHonest_ttp_length := fun _ _ hout => by simp_all
-  registerHonest_output_length := fun _ _ hout => by simp_all
-  registerCorrupt_ttp_length := fun _ _ hout => by simp_all
-  ttpStep_ttp_length := fun _ _ hout => by simp_all
-  step_state_length := fun _ out hout => by
-    simp only [ProbComp.eval_bind, BitString.eval_sampleList, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hout
-    obtain ⟨_, _, rfl⟩ := hout
-    simp
-
-theorem outputsFreshUserKey_freshSelfProtocol (n : ℕ) :
-    freshSelfProtocol.OutputsFreshUserKey n := by
-  intro input hadm
-  right
-  refine ⟨[], [], ?_⟩
-  simp [freshSelfProtocol, hadm.1, BitString.eval_sampleList]
-
-theorem freshSelfProtocol_staticallySecureWithin {Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop) :
-    freshSelfProtocol.StaticallySecureWithin (fun _ _ => .fresh) Within (fun _ _ => 0) :=
-  StaticallySecureWithin_zero_of_freshUserKey freshSelfProtocol
-    outputsFreshUserKey_freshSelfProtocol Within
-
-theorem freshSelfProtocol_staticallySecure : freshSelfProtocol.StaticallySecure :=
-  freshSelfProtocol.staticallySecure_of_queryBounded (fun _ _ => .fresh)
-    (ComputableInPolyTime.const _)
-    (freshSelfProtocol_staticallySecureWithin Game.WithinQueries)
-    (fun _ _ => negligible_zero)
-
-/-- Guard-demonstrating protocol (`sizeBound _ := 0`): aborts on all empty/admissible words,
-while leaking a constant key `[false]` whenever an unguarded input is `TooLong`. Behind the
-challenger guard it satisfies `IdealSecureWithin _ _ Within (fun _ _ => 0)`. -/
-@[expose] def tooLongLeakProtocol : Protocol where
-  keyLength := fun _ => 1
-  ttpInit := fun _ => pure []
-  registerHonest := fun input => pure ⟨input.ttp, []⟩
-  registerCorrupt := fun input => pure ⟨input.ttp, []⟩
-  ttpStep := fun input => pure ⟨input.ttp, []⟩
-  step := fun input =>
-    if 0 < input.message.length then pure ⟨[], [], .finished, input.user, [false]⟩
-    else pure ⟨[], [], .aborted, [], []⟩
-  keyLength_polyTime := by ppt
-  ttpInit_ppt := by ppt
-  registerHonest_ppt := by ppt
-  registerCorrupt_ppt := by ppt
-  ttpStep_ppt := by ppt
-  step_ppt := by ppt
-  key_length := fun input out hout hfin => by
-    split_ifs at hout with hlen
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hout
-      subst hout; rfl
-    · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hout
-      subst hout; cases hfin
-  sizeBound := fun _ => 0
-  sizeBound_polyTime := by ppt
-  registerHonest_ttp_length := fun _ _ hout => by simp_all
-  registerHonest_output_length := fun _ _ hout => by simp_all
-  registerCorrupt_ttp_length := fun _ _ hout => by simp_all
-  ttpStep_ttp_length := fun _ _ hout => by simp_all
-  step_state_length := fun _ out hout => by
-    split_ifs at hout <;> simp_all
-
-theorem tooLongLeakProtocol_idealSecureWithin (idl : ℕ → Idealization) {Resource : Type*}
-    (Within : ℕ → Resource → Adversary → Prop) :
-    tooLongLeakProtocol.IdealSecureWithin idl Within (fun _ _ => 0) := by
-  refine idealSecureWithin_zero_of_no_finished_admissible tooLongLeakProtocol idl ?_ Within
-  intro n input hadm out hout
-  have hlen : ¬ (0 < input.message.length) := by
-    simpa [tooLongLeakProtocol, Protocol.TooLong] using hadm.2.2.2.2
-  simp only [tooLongLeakProtocol, hlen, ↓reduceIte, ProbComp.eval_pure,
-    PMF.mem_support_pure_iff] at hout
-  subst hout
-  decide
 
 /-! ### Parametric `3`-query `IsOraclePPT` attacks and exact advantages -/
 
@@ -1203,41 +928,60 @@ private theorem take_some_bne_errPrefix (msgOut partner key : List Bool) :
   simp only [List.length_take, List.length_append, List.length_cons] at hlen
   omega
 
-private theorem effectiveKey_unregistered_none (P : Protocol) (n : ℕ) (c : Classification)
-    (user ltk : List Bool) (st msgIn msgOut partner key : List Bool) (ttp' : List Bool)
-    (hne : partner ≠ user) :
+private theorem effectiveKey_singleDeliver_eq_pure_none (P : Protocol) (n : ℕ)
+    (c : Classification) (user ltk st msgIn msgOut partner key ttp' : List Bool)
+    (hc : c ≠ .fresh ∨ partner ≠ user) :
     ProbComp.eval (effectiveKey P n c false
       ⟨user, ltk, .left, st, .finished, partner, key, none, none⟩
       ⟨ttp', [⟨user, ltk⟩], [],
         [⟨user, ltk, .left, st, .finished, partner, key, none, none⟩],
         [.init 0 .left, .deliver 0 msgIn msgOut .finished]⟩) = PMF.pure none := by
-  have hne' : (user == partner) = false := beq_false_of_ne hne.symm
   cases c with
   | vulnerable => simp [effectiveKey, Challenger.isCorrupt, ProbComp.eval_pure]
   | fresh =>
+    have hne : partner ≠ user := hc.resolve_left (fun h => (h rfl).elim)
+    have hbeq : (user == partner) = false := beq_false_of_ne hne.symm
     simp [effectiveKey, Challenger.isRegistered, Challenger.isHonest, Challenger.findHonest,
-      Challenger.isCorrupt, hne', ProbComp.eval_pure]
+      Challenger.isCorrupt, hbeq, ProbComp.eval_pure]
   | connected peer =>
     cases peer <;> simp [effectiveKey, ProbComp.eval_pure]
 
-private theorem eval_singleDeliver_real_some (P : Protocol) {n : ℕ}
-    (user partner msg msgOut : List Bool) (huser : ¬ P.TooLong n user) (hmsg : ¬ P.TooLong n msg)
+private theorem idealAdvantage_singleDeliver_error_eq_one (P : Protocol) (n : ℕ)
+    (idl : Idealization) (user partner msg msgOut : List Bool)
+    (huser : ¬ P.TooLong n user) (hmsg : ¬ P.TooLong n msg)
+    (hexp : ∀ s i, idl.exposed s i = false)
+    (hcf : idl.partner [.init 0 .left, .deliver 0 msg msgOut .finished] ≠ .fresh ∨
+      partner ≠ user)
     (hstep : ∀ ttp ∈ (ProbComp.eval (P.ttpInit n)).support,
       ∀ rh ∈ (ProbComp.eval (P.registerHonest ⟨n, ttp, user, []⟩)).support,
       ∀ out ∈ (ProbComp.eval (P.step ⟨n, user, rh.output, .left, [], msg⟩)).support,
         out.phase = .finished ∧ out.message = msgOut ∧ out.partner = partner) :
     let errPrefix := encDeliverReply ⟨msgOut, .finished, partner, none⟩
     let adv := singleDeliverAdv user msg (fun _ => errPrefix.length + 1) (fun _ r => r != errPrefix)
-    ProbComp.eval (P.run none adv n) = PMF.pure true := by
+    P.idealAdvantage (fun _ => idl) adv n = 1 := by
   intro errPrefix adv
-  rw [eval_singleDeliverAdv P user msg huser hmsg]
-  refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun ttp htt =>
-    Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun rh hrh =>
-    Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
-  obtain ⟨hfin, rfl, rfl⟩ := hstep ttp htt rh hrh out hout
-  dsimp only [adv]
-  simp only [hfin]
-  exact congrArg PMF.pure (take_some_bne_errPrefix out.message out.partner out.key)
+  have h0 : ProbComp.eval (P.run none adv n) = PMF.pure true := by
+    rw [eval_singleDeliverAdv P user msg huser hmsg]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun ttp htt =>
+      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun rh hrh =>
+      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
+    obtain ⟨hfin, rfl, rfl⟩ := hstep ttp htt rh hrh out hout
+    dsimp only [adv]
+    simp only [hfin]
+    exact congrArg PMF.pure (take_some_bne_errPrefix out.message out.partner out.key)
+  have h1 : ProbComp.eval (P.run (some idl) adv n) = PMF.pure false := by
+    rw [eval_singleDeliverAdv P user msg huser hmsg]
+    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun ttp htt =>
+      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun rh hrh =>
+      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
+    obtain ⟨hfin, hmsgOut, hpart⟩ := hstep ttp htt rh hrh out hout
+    simp only [hfin, hmsgOut, hpart, ↓reduceIte, hexp]
+    rw [effectiveKey_singleDeliver_eq_pure_none P n _ user rh.output out.state msg msgOut partner
+      out.key rh.ttp hcf]
+    dsimp only [adv, errPrefix]
+    simp [List.take_of_length_le]
+  rw [Protocol.idealAdvantage, h0, h1, Game.advantage_pure_false, Game.succProbability]
+  simp
 
 /-- Exact `= 1` distinguishing advantage achieved by `singleDeliverAdv` whenever a bounded
 `(user, msg)` execution always finishes with an unregistered partner (`partner ≠ user`) and reply
@@ -1251,22 +995,9 @@ theorem staticAdvantage_singleDeliver_unregistered_eq_one (P : Protocol) (n : �
         out.phase = .finished ∧ out.message = msgOut ∧ out.partner = partner) :
     let errPrefix := encDeliverReply ⟨msgOut, .finished, partner, none⟩
     let adv := singleDeliverAdv user msg (fun _ => errPrefix.length + 1) (fun _ r => r != errPrefix)
-    P.staticAdvantage pf adv n = 1 := by
-  intro errPrefix adv
-  have h0 := eval_singleDeliver_real_some P user partner msg msgOut huser hmsg hstep
-  have h1 : ProbComp.eval (P.run (some { partner := pf n }) adv n) = PMF.pure false := by
-    rw [eval_singleDeliverAdv P user msg huser hmsg]
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun ttp htt =>
-      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun rh hrh =>
-      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
-    obtain ⟨hfin, hmsgOut, hpart⟩ := hstep ttp htt rh hrh out hout
-    simp only [hfin, hmsgOut, hpart, ↓reduceIte]
-    rw [effectiveKey_unregistered_none P n _ user rh.output out.state msg msgOut partner out.key
-      rh.ttp hne]
-    dsimp only [adv, errPrefix]
-    simp [List.take_of_length_le]
-  rw [Protocol.staticAdvantage, h0, h1, Game.advantage_pure_false, Game.succProbability]
-  simp
+    P.staticAdvantage pf adv n = 1 :=
+  idealAdvantage_singleDeliver_error_eq_one P n { partner := pf n } user partner msg msgOut huser
+    hmsg (fun _ _ => rfl) (Or.inr hne) hstep
 
 /-- Any protocol satisfying `staticAdvantage_singleDeliver_unregistered_eq_one` at an admitted
 `(n, r)` with `ε n r < 1` refutes `P.StaticallySecureWithin pf Within ε` over arbitrary
@@ -1285,18 +1016,18 @@ theorem not_staticallySecureWithin_of_unregisteredPartner (P : Protocol) (pf : P
         (fun _ r => r != encDeliverReply ⟨msgOut, .finished, partner, none⟩)) ∧
       ε n r < 1) :
     ¬ P.StaticallySecureWithin pf Within ε := by
-  intro hsec
   rcases hadm with ⟨n, r, huser, hmsg, hne, hstep, hw, hlt⟩
-  have hb := hsec n r _ hw
-  change P.staticAdvantage pf _ n ≤ ε n r at hb
-  rw [staticAdvantage_singleDeliver_unregistered_eq_one P n pf user partner msg msgOut
-    huser hmsg hne hstep] at hb
-  exact not_lt_of_ge hb hlt
+  exact Game.IndistinguishableWithin.not_of_lt n r _ hw (by
+    change ε n r < P.staticAdvantage pf _ n
+    rw [staticAdvantage_singleDeliver_unregistered_eq_one P n pf user partner msg msgOut
+      huser hmsg hne hstep]
+    exact hlt)
 
-/-- Asymptotic `¬ P.StaticallySecure` from an unregistered-partner witness across all `n`. -/
+/-- Asymptotic `¬ P.StaticallySecure` from an unregistered-partner witness occurring infinitely
+often (`∃ᶠ n in Filter.atTop`). -/
 theorem not_staticallySecure_of_unregisteredPartner (P : Protocol)
     (user partner msg msgOut : List Bool) (hne : partner ≠ user)
-    (hbound : ∀ n, ¬ P.TooLong n user ∧ ¬ P.TooLong n msg ∧
+    (hbound : ∃ᶠ n in Filter.atTop, ¬ P.TooLong n user ∧ ¬ P.TooLong n msg ∧
       ∀ ttp ∈ (ProbComp.eval (P.ttpInit n)).support,
         ∀ rh ∈ (ProbComp.eval (P.registerHonest ⟨n, ttp, user, []⟩)).support,
         ∀ out ∈ (ProbComp.eval (P.step ⟨n, user, rh.output, .left, [], msg⟩)).support,
@@ -1306,37 +1037,14 @@ theorem not_staticallySecure_of_unregisteredPartner (P : Protocol)
   let errPrefix := encDeliverReply ⟨msgOut, .finished, partner, none⟩
   let adv := singleDeliverAdv user msg (fun _ => errPrefix.length + 1) (fun _ r => r != errPrefix)
   have hppt : IsOraclePPT encBool adv := by ppt [adv, singleDeliverAdv, errPrefix]
-  have hneg := hsec adv hppt
-  change Negligible (fun n => P.staticAdvantage pf adv n) at hneg
-  have heq : (fun n => P.staticAdvantage pf adv n) = fun _ => 1 := funext fun n => by
-    obtain ⟨huser, hmsg, hstep⟩ := hbound n
-    exact staticAdvantage_singleDeliver_unregistered_eq_one P n pf user partner msg msgOut
-      huser hmsg hne hstep
-  rw [heq] at hneg
-  exact not_negligible_const_one hneg
+  have hev := ((hsec adv hppt) 0).eventually (Iio_mem_nhds (by norm_num : (0 : ℝ≥0) < 1))
+  obtain ⟨n, hlt, huser, hmsg, hstep⟩ := (hev.and_frequently hbound).exists
+  simp only [pow_zero, one_mul] at hlt
+  have hadv := staticAdvantage_singleDeliver_unregistered_eq_one P n pf user partner msg msgOut
+    huser hmsg hne hstep
+  exact not_lt_of_ge hadv.ge hlt
 
 /-! ### Exact `1 - 2 ^ (-keyLength n)` predictable-key separations over arbitrary `{Within}` -/
-
-private theorem uniformList_apply_of_length {m : ℕ} {k : List Bool} (hk : k.length = m) :
-    BitString.uniformList m k = (2 ^ m : ENNReal)⁻¹ := by
-  have h1 := BitString.uniformList_map_apply id m k
-  simp only [id_eq, PMF.map_id] at h1
-  rw [h1]
-  have hcard : (Finset.univ.filter fun r : Fin m → Bool => List.ofFn r = k).card = 1 := by
-    refine Finset.card_eq_one.mpr ⟨fun i => k[i.val]'(hk ▸ i.isLt), ?_⟩
-    ext r
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_singleton]
-    constructor
-    · intro hr
-      ext i
-      have hi : (List.ofFn r)[i.val]'(by simp) = k[i.val]'(hk ▸ i.isLt) := by simp [hr]
-      simpa using hi
-    · intro hr
-      subst hr
-      refine List.ext_getElem (by simp [hk]) fun i h1 h2 => ?_
-      simp
-  rw [hcard]
-  simp
 
 private theorem eval_fresh_eq_inv_pow {m : ℕ} {msgOut partner k₀ : List Bool}
     (hk₀ : k₀.length = m) :
@@ -1368,7 +1076,8 @@ private theorem eval_fresh_eq_inv_pow {m : ℕ} {msgOut partner k₀ : List Bool
         exact hkeq (Option.some.inj ho)
       rw [beq_false_of_ne hneq]
       simp [hkeq]
-  rw [hmap, Cslib.Probability.PMF.map_decide_eq_apply_true, uniformList_apply_of_length hk₀]
+  rw [hmap, Cslib.Probability.PMF.map_decide_eq_apply_true]
+  simpa [hk₀] using Cslib.Complexity.Ensemble.uniform_apply k₀
 
 private theorem predict_step_key_length (P : Protocol) (n : ℕ)
     (user msg msgOut partner k₀ : List Bool)
@@ -1456,22 +1165,8 @@ private theorem eval_predictable_ideal_other (P : Protocol) (n : ℕ) (pf : Part
     Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
   obtain ⟨hfin, hmsgOut, hpart, _⟩ := hstep ttp htt rh hrh out hout
   simp only [hfin, hmsgOut, hpart, ↓reduceIte]
-  have heff : ProbComp.eval (effectiveKey P n
-      (pf n [.init 0 .left, .deliver 0 msg msgOut .finished]) false
-      ⟨user, rh.output, .left, out.state, .finished, partner, out.key, none, none⟩
-      ⟨rh.ttp, [⟨user, rh.output⟩], [],
-        [⟨user, rh.output, .left, out.state, .finished, partner, out.key, none, none⟩],
-        [.init 0 .left, .deliver 0 msg msgOut .finished]⟩) = PMF.pure none := by
-    cases hc : pf n [.init 0 .left, .deliver 0 msg msgOut .finished] with
-    | vulnerable => simp [effectiveKey, Challenger.isCorrupt, ProbComp.eval_pure]
-    | connected peer => cases peer <;> simp [effectiveKey, ProbComp.eval_pure]
-    | fresh =>
-      rcases hne with hnf | hnp
-      · exact (hnf hc).elim
-      · have hbeq : (user == partner) = false := beq_false_of_ne hnp.symm
-        simp [effectiveKey, Challenger.isRegistered, Challenger.isHonest, Challenger.findHonest,
-          Challenger.isCorrupt, hbeq, ProbComp.eval_pure]
-  rw [heff, PMF.pure_bind]
+  rw [effectiveKey_singleDeliver_eq_pure_none P n _ user rh.output out.state msg msgOut partner
+    out.key rh.ttp hne, PMF.pure_bind]
   dsimp only [adv, expected]
   exact congrArg PMF.pure take_err_bne_some
 
@@ -1571,26 +1266,23 @@ theorem not_staticallySecureWithin_of_predictableKey (P : Protocol) (pf : Partne
         (fun m r => r == encDeliverReply ⟨msgOut, .finished, partner, some (k₀ m)⟩)) ∧
       ε n r < 1 - (2 ^ (P.keyLength n) : ℝ≥0)⁻¹) :
     ¬ P.StaticallySecureWithin pf Within ε := by
-  intro hsec
   rcases hadm with ⟨n, r, huser, hmsg, hstep, hw, hlt⟩
-  have hb := hsec n r _ hw
-  change P.staticAdvantage pf _ n ≤ ε n r at hb
-  have hge := staticAdvantage_singleDeliver_predictableKey_ge P n pf user partner msg msgOut (k₀ n)
-    huser hmsg hstep
-  exact not_lt_of_ge (hge.trans hb) hlt
+  exact Game.IndistinguishableWithin.not_of_lt n r _ hw (by
+    change ε n r < P.staticAdvantage pf _ n
+    exact lt_of_lt_of_le hlt (staticAdvantage_singleDeliver_predictableKey_ge P n pf user partner
+      msg msgOut (k₀ n) huser hmsg hstep))
 
 /-- Asymptotic `¬ P.StaticallySecure` from a polynomial-time predictable key family `k₀` with
-`1 ≤ P.keyLength n` at all large `n` (yielding advantage `≥ 1 / 2` across all `pf`). -/
+`1 ≤ P.keyLength n` holding infinitely often (`∃ᶠ n in Filter.atTop`), yielding advantage
+`≥ 1 / 2` across all `pf`. -/
 theorem not_staticallySecure_of_predictableKey (P : Protocol)
     (user partner msg msgOut : List Bool) (k₀ : ℕ → List Bool)
     (hk₀_ppt : ComputableInPolyTime k₀ encUnary encBits)
-    (hbound : ∀ n, 1 ≤ P.keyLength n →
-      ¬ P.TooLong n user ∧ ¬ P.TooLong n msg ∧
+    (hbound : ∃ᶠ n in Filter.atTop, 1 ≤ P.keyLength n ∧ ¬ P.TooLong n user ∧ ¬ P.TooLong n msg ∧
       ∀ ttp ∈ (ProbComp.eval (P.ttpInit n)).support,
         ∀ rh ∈ (ProbComp.eval (P.registerHonest ⟨n, ttp, user, []⟩)).support,
         ∀ out ∈ (ProbComp.eval (P.step ⟨n, user, rh.output, .left, [], msg⟩)).support,
-          out.phase = .finished ∧ out.message = msgOut ∧ out.partner = partner ∧ out.key = k₀ n)
-    (hkl_pos : ∀ᶠ n in Filter.atTop, 1 ≤ P.keyLength n) :
+          out.phase = .finished ∧ out.message = msgOut ∧ out.partner = partner ∧ out.key = k₀ n) :
     ¬ P.StaticallySecure := by
   rintro ⟨pf, _, hsec⟩
   let expected : ℕ → List Bool := fun m => encDeliverReply ⟨msgOut, .finished, partner, some (k₀ m)⟩
@@ -1599,11 +1291,9 @@ theorem not_staticallySecure_of_predictableKey (P : Protocol)
   have hexp : ComputableInPolyTime expected encUnary encBits := by
     unfold expected; fun_prop
   have hppt : IsOraclePPT encBool adv := by ppt [adv, singleDeliverAdv, expected]
-  have hneg := hsec adv hppt
-  have hev := (hneg 0).eventually (Iio_mem_nhds (by norm_num : (0 : ℝ≥0) < 1 / 2))
-  obtain ⟨n, hlt, hn⟩ := (hev.and hkl_pos).exists
+  have hev := ((hsec adv hppt) 0).eventually (Iio_mem_nhds (by norm_num : (0 : ℝ≥0) < 1 / 2))
+  obtain ⟨n, hlt, hn, huser, hmsg, hstep⟩ := (hev.and_frequently hbound).exists
   simp only [pow_zero, one_mul] at hlt
-  obtain ⟨huser, hmsg, hstep⟩ := hbound n hn
   have hge := staticAdvantage_singleDeliver_predictableKey_ge P n pf user partner msg msgOut (k₀ n)
     huser hmsg hstep
   have hpow : (2 : ℝ≥0) ≤ 2 ^ P.keyLength n := by
@@ -1650,21 +1340,9 @@ theorem idealAdvantage_vulnerable_unexposed_eq_one (P : Protocol) (n : ℕ)
     let errPrefix := encDeliverReply ⟨msgOut, .finished, partner, none⟩
     let adv := singleDeliverAdv user msg (fun _ => errPrefix.length + 1) (fun _ r => r != errPrefix)
     P.idealAdvantage (fun _ => { partner := fun _ => .vulnerable, exposed := fun _ _ => false })
-      adv n = 1 := by
-  intro errPrefix adv
-  have h0 := eval_singleDeliver_real_some P user partner msg msgOut huser hmsg hstep
-  have h1 : ProbComp.eval (P.run
-      (some { partner := fun _ => .vulnerable, exposed := fun _ _ => false }) adv n) =
-      PMF.pure false := by
-    rw [eval_singleDeliverAdv P user msg huser hmsg]
-    refine Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun ttp htt =>
-      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun rh hrh =>
-      Cslib.Probability.PMF.bind_eq_pure_of_forall_mem_support fun out hout => ?_
-    obtain ⟨hfin, hmsgOut, hpart⟩ := hstep ttp htt rh hrh out hout
-    dsimp only [adv, errPrefix]
-    simp [hfin, hmsgOut, hpart, effectiveKey, Challenger.isCorrupt, ProbComp.eval_pure,
-      List.take_of_length_le]
-  rw [Protocol.idealAdvantage, h0, h1, Game.advantage_pure_false, Game.succProbability]
-  simp
+      adv n = 1 :=
+  idealAdvantage_singleDeliver_error_eq_one P n
+    { partner := fun _ => .vulnerable, exposed := fun _ _ => false }
+    user partner msg msgOut huser hmsg (fun _ _ => rfl) (Or.inl (by simp)) hstep
 
 end Cslib.Crypto.AKE
