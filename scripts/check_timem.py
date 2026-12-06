@@ -41,13 +41,34 @@ SOURCE_ROOTS = (
     "tools",
 )
 # `TimeM` itself, tick notation `✓`, upstream `MergeSort` over `TimeM`, and `TimeM` tactic/simp tags.
+CANDIDATES = (
+    "TimeM",
+    "✓",
+    "Cslib.Algorithms.Lean.MergeSort.MergeSort",
+    "time_simps",
+    "time_spec",
+)
+CANDIDATE_BYTES = tuple(token.encode("utf-8") for token in CANDIDATES)
 USE = re.compile(
     r"\bTimeM\b|✓|\bCslib\.Algorithms\.Lean\.MergeSort\.MergeSort\b|\btime_simps\b|\btime_spec\b"
 )
 
 
 def count_uses(text: str) -> int:
+    # Fast pre-filter: C-level substring checks skip almost every file before regex/masking.
+    # Masking replaces comments and literals with spaces/newlines; every masked span starts either
+    # with a non-word character or (`r#*"`) after a non-word character and ends with a non-word
+    # character or newline, so masking cannot create a new `USE` match.
+    if not any(token in text for token in CANDIDATES) or not USE.search(text):
+        return 0
     return len(USE.findall(masks(text)[1]))
+
+
+def scan_file(path: Path) -> int:
+    raw = path.read_bytes()
+    if not any(needle in raw for needle in CANDIDATE_BYTES):
+        return 0
+    return count_uses(raw.decode("utf-8"))
 
 
 def scan(root: Path) -> dict[str, int]:
@@ -62,13 +83,13 @@ def scan(root: Path) -> dict[str, int]:
                 if not name.endswith(".lean"):
                     continue
                 path = Path(dirpath) / name
-                n = count_uses(path.read_text(encoding="utf-8"))
+                n = scan_file(path)
                 if n:
                     counts[path.relative_to(root).as_posix()] = n
     top_level = [root / f"{top}.lean" for top in SOURCE_ROOTS]
     for path in top_level:
         if path.is_file():
-            n = count_uses(path.read_text(encoding="utf-8"))
+            n = scan_file(path)
             if n:
                 counts[path.relative_to(root).as_posix()] = n
     return counts

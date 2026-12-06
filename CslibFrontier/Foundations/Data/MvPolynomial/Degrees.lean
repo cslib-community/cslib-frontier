@@ -16,11 +16,12 @@ import Mathlib.Algebra.MvPolynomial.CommRing
 # Total-degree bounds without nontriviality assumptions, and the degree vector
 
 A formal variable has total degree at most one, even over the trivial coefficient semiring, and its
-`n`-th power has total degree at most `n` (`totalDegree_X_le`, `totalDegree_X_pow_le`). Mapping
-coefficients or multiplying by a constant cannot increase total degree (`totalDegree_map_le`,
-`totalDegree_C_mul_le`). Structural combinators propagate explicit bounds through sums,
-differences, products, powers, and finite products (`totalDegree_add_le`, `totalDegree_sub_le`,
-`totalDegree_mul_le`, `totalDegree_pow_le`, `totalDegree_finsetProd_le`,
+`n`-th power has total degree at most `n` (`totalDegree_X_le`, `totalDegree_X_pow_le`), with the
+same bound and exact value for `1 - X i` (`totalDegree_one_sub_X_le`, `totalDegree_one_sub_X`).
+Mapping coefficients or multiplying by a constant cannot increase total degree
+(`totalDegree_map_le`, `totalDegree_C_mul_le`). Structural combinators propagate explicit bounds
+through sums, differences, products, powers, and finite products (`totalDegree_add_le`,
+`totalDegree_sub_le`, `totalDegree_mul_le`, `totalDegree_pow_le`, `totalDegree_finsetProd_le`,
 `totalDegree_finsetProd_le_card_mul`). These bounds support divided differences and residue
 specialization without importing an application of the degree calculus.
 
@@ -38,6 +39,17 @@ theorem totalDegree_X_le {ι R : Type*} [CommSemiring R] (i : ι) :
     (X i : MvPolynomial ι R).totalDegree ≤ 1 := by
   change (monomial (Finsupp.single i 1) (1 : R)).totalDegree ≤ 1
   exact (totalDegree_monomial_le _ _).trans (by simp)
+
+/-- `1 - X i` has total degree at most `1`, without requiring `Nontrivial R`. -/
+theorem totalDegree_one_sub_X_le {ι R : Type*} [CommRing R] (i : ι) :
+    (1 - X i : MvPolynomial ι R).totalDegree ≤ 1 :=
+  (totalDegree_sub _ _).trans (max_le (by simp) (totalDegree_X_le i))
+
+/-- Over a nontrivial commutative ring, `1 - X i` has total degree `1`. -/
+theorem totalDegree_one_sub_X {ι R : Type*} [CommRing R] [Nontrivial R] (i : ι) :
+    (1 - X i : MvPolynomial ι R).totalDegree = 1 := by
+  rw [sub_eq_add_neg, totalDegree_add_eq_right_of_totalDegree_lt] <;>
+    simp [totalDegree_neg, totalDegree_X]
 
 /-- Every power `X i ^ n` of a variable has total degree at most `n`, without requiring
 `Nontrivial R`. -/

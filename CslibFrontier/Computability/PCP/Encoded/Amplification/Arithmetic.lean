@@ -126,7 +126,7 @@ theorem wellFormed_arithmeticAmplify {g : Graph Constraint} (hg : g.WellFormed) 
 arithmetic constants use the structural instance, so they are transferred by `convert` and
 `Nat.card`; both instances give the same values. -/
 
-private noncomputable abbrev arithmeticSpectralBound : ℝ := 1 - 9 / (400 * 257 ^ 16)
+private noncomputable abbrev arithmeticSpectralBound : ℝ := 1 - 3 / (10 * 257 ^ 8)
 
 private theorem arithmeticRounds_spectralBound (labels : Fintype Label) :
     letI := labels

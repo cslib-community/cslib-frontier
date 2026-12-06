@@ -19,6 +19,11 @@ construction or transcribed algorithm has subtle model boundaries—such as self
 edges in a multigraph model, an asymmetric matrix where transpose conventions differ, or repeated
 and malformed oracle queries—include a concrete checked witness in the tests exercising that
 boundary so an off-by-one guard, transposed convention or unintended restriction fails elaboration.
+Likewise, for a new or changed admitted class bounding runtime, space or input length, include a
+checked witness showing it admits a non-trivial program or adversary appropriate to the declared
+model across parameters (not only a zero- or constant-time dummy), in a test only if the library
+has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
+empty-input query-only class), make that witness read its input across parameters.
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.
@@ -84,8 +89,9 @@ author:
 
 - **Word-RAM** (`Computability/WordRAM/`, `RAMTIME`): instruction counts at a stated word width
   and basis. This is the default for algorithm running times. Dijkstra
-  (`Algorithms/Lean/Dijkstra/`) and Karger (`Algorithms/Lean/Karger/Memory*`) are worked examples;
-  [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
+  (`Algorithms/Lean/Dijkstra/Native/`, exported in `Algorithms/WordRAM/Dijkstra/`) and Karger
+  (`Algorithms/WordRAM/KargerMinCut.lean`, `Algorithms/WordRAM/KargerStein.lean`) are worked
+  examples; [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
 - **Multi-tape Turing machines** (`ComputableInO`, `ComputableInPolyTime`): polynomial-time and
   complexity-class claims, and bounds the source states on Turing machines.
 

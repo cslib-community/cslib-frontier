@@ -110,13 +110,13 @@ noncomputable def toPlacedGate? (m : ℕ) : GateCode → Option (PlacedGate m)
     else none
   | (false, t, [c]) =>
     if h : c < m ∧ t < m ∧ c ≠ t then
-      some ⟨2, Gate.cnot, ⟨![⟨c, h.1⟩, ⟨t, h.2.1⟩], by
+      some ⟨2, Gate.cnot, ⟨![⟨c, by omega⟩, ⟨t, by omega⟩], by
         intro i j hij
         fin_cases i <;> fin_cases j <;> first | rfl | (simp [Fin.ext_iff] at hij; omega)⟩⟩
     else none
   | (false, t, [c₁, c₂]) =>
     if h : c₁ < m ∧ c₂ < m ∧ t < m ∧ c₁ ≠ c₂ ∧ c₁ ≠ t ∧ c₂ ≠ t then
-      some ⟨3, Gate.toffoli, ⟨![⟨c₁, h.1⟩, ⟨c₂, h.2.1⟩, ⟨t, h.2.2.1⟩], by
+      some ⟨3, Gate.toffoli, ⟨![⟨c₁, by omega⟩, ⟨c₂, by omega⟩, ⟨t, by omega⟩], by
         intro i j hij
         fin_cases i <;> fin_cases j <;> first | rfl | (simp [Fin.ext_iff] at hij; omega)⟩⟩
     else none

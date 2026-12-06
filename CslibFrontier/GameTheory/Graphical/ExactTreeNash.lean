@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.Graphical.TreeNash
+import CslibFrontier.Foundations.Analysis.Convex.BoxVertices
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.Ring.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -17,11 +18,13 @@ import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
-# Exact rectangular-union `TreeNash` (`ExactTreeNash`)
+# Rectangular tables and equilibrium selection for `ExactTreeNash`
 
-This module formalizes the geometric representation and exact dynamic-programming algorithm
-**`ExactTreeNash`** for binary-action tree graphical games from [Kearns2007], §7.3.2 and
-Theorem 7.6 (p. 168).
+This module proves the finite table representation and equilibrium correctness steps for
+**`ExactTreeNash`** on binary-action tree graphical games ([Kearns2007], §7.3.2, pp. 167–168,
+and Theorem 7.6, p. 168). The construction uses noncomputable operations on real-valued payoffs
+and probabilities. An executable realization and the exponential machine running-time claim
+remain open under #7789.
 
 ## Rectangular representation of `TreeNash` tables
 
@@ -32,7 +35,7 @@ mixed strategy by `p ∈ [0, 1]` via `boolMixed p : Bool → ℝ` (`boolMixed p 
 
 For each non-root vertex `v ≠ r`, the exact downstream table `treePassTable` of [Kearns2007], §7.3
 is proved equal to a finite union of nonempty axis-aligned closed rectangles
-`[wLo, wHi] × [vLo, vHi] ⊆ [0, 1]²` (`UnitClosedRect`), computed bottom-up by
+`[wLo, wHi] × [vLo, vHi] ⊆ [0, 1]²` (`UnitClosedRect`) given by the bottom-up recurrence
 `exactTreeNashTable`:
 
 * **Multiaffine box principle (`IsMultiaffine`):** player `v`'s payoff difference
@@ -47,15 +50,10 @@ is proved equal to a finite union of nonempty axis-aligned closed rectangles
   most `2 + 2 + 4 = 8` axis-aligned rectangles regardless of the number of upstream neighbors.
   Induction on subtree size yields
   `(exactTreeNashTable M hT r v).length ≤ 8 ^ subtreeCard hT r v ≤ 8 ^ Fintype.card ι`.
-* **Exact upstream witness extraction and rationality:** given the finite downstream rectangle
-  tables, the upstream pass (`exactTreeNash`) extracts an exact mixed Nash equilibrium via finite
-  list search and `edgeWalkZero`. When all local payoffs are rational, every rectangle endpoint and
-  every equilibrium coordinate of `exactTreeNash` is rational (`exactTreeNash_rational`).
-
-Machine-model (Word-RAM / Turing-machine) exponential running-time bounds for Theorem 7.6 remain
-separate under `#7789`; this module establishes the exact rectangular-union representation,
-exponential rectangle-count bound `≤ 8 ^ n`, exact equilibrium computation, completeness over all
-mixed Nash equilibria, and rationality over rational payoffs.
+* **Exact upstream witness selection and rationality:** the noncomputable upstream pass
+  (`exactTreeNash`) selects a mixed Nash equilibrium via finite list search and `edgeWalkZero`
+  over the reals. When all local payoffs are rational, the rectangle endpoints and the selected
+  equilibrium coordinates are rational (`exactTreeNash_rational` for the latter).
 
 ## Main definitions
 
@@ -65,8 +63,8 @@ mixed Nash equilibria, and rationality over rational payoffs.
 * `Cslib.GameTheory.GraphicalGame.exactTreeNashTable`,
   `Cslib.GameTheory.GraphicalGame.exactTreeNashRootTable`: bottom-up rectangular-union tables of
   `ExactTreeNash` ([Kearns2007], §7.3.2, p. 168).
-* `Cslib.GameTheory.GraphicalGame.exactTreeNash`: exact mixed Nash equilibrium computed by the
-  two-pass rectangular `ExactTreeNash` algorithm.
+* `Cslib.GameTheory.GraphicalGame.exactTreeNash`: noncomputable mixed strategy profile selected
+  using the two-pass rectangular tables.
 
 ## Main results
 
@@ -78,10 +76,10 @@ mixed Nash equilibria, and rationality over rational payoffs.
   `≤ 8 ^ Fintype.card ι` on the number of rectangles in every table.
 * `Cslib.GameTheory.GraphicalGame.exactTreeNash_isMixedNash`,
   `Cslib.GameTheory.GraphicalGame.isMixedNash_iff_exactTreeNash`: exact Nash soundness and
-  representation of all mixed Nash equilibria (equilibrium and representation claims of
-  [Kearns2007], Theorem 7.6, p. 168).
+  representation of all mixed Nash equilibria via table membership and local best responses
+  (steps underlying [Kearns2007], Theorem 7.6, p. 168).
 * `Cslib.GameTheory.GraphicalGame.exactTreeNash_rational`: every binary tree graphical game with
-  rational payoffs admits a rational exact mixed Nash equilibrium computed by `exactTreeNash`.
+  rational payoffs has rational coordinates in the equilibrium selected by `exactTreeNash`.
 
 ## References
 
@@ -269,33 +267,14 @@ end UnitClosedRect
 
 /-! ### Multiaffine functions on hypercube boxes and edge-walk zero extraction -/
 
-/-- A function `g : (α → ℝ) → ℝ` is *multiaffine* if it is affine in each coordinate separately:
-`g (update q i t) = (1 - t) * g (update q i 0) + t * g (update q i 1)`. -/
-private def IsMultiaffine {α : Type*} [DecidableEq α] (g : (α → ℝ) → ℝ) : Prop :=
-  ∀ (q : α → ℝ) (i : α) (t : ℝ),
-    g (update q i t) = (1 - t) * g (update q i 0) + t * g (update q i 1)
-
-private theorem IsMultiaffine.update_convex {α : Type*} [DecidableEq α] {g : (α → ℝ) → ℝ}
-    (hg : IsMultiaffine g) (q : α → ℝ) (i : α) (a b s : ℝ) :
-    g (update q i ((1 - s) * a + s * b)) =
-      (1 - s) * g (update q i a) + s * g (update q i b) := by
-  rw [hg q i ((1 - s) * a + s * b), hg q i a, hg q i b]
-  ring
-
-private theorem IsMultiaffine.neg {α : Type*} [DecidableEq α] {g : (α → ℝ) → ℝ}
-    (hg : IsMultiaffine g) : IsMultiaffine (fun q => -g q) := fun q i t => by
-  dsimp only
-  rw [hg q i t]
-  ring
-
-private theorem IsMultiaffine.sub {α : Type*} [DecidableEq α] {g₁ g₂ : (α → ℝ) → ℝ}
+private theorem _root_.IsMultiaffine.sub {α : Type*} [DecidableEq α] {g₁ g₂ : (α → ℝ) → ℝ}
     (h₁ : IsMultiaffine g₁) (h₂ : IsMultiaffine g₂) :
     IsMultiaffine (fun q => g₁ q - g₂ q) := fun q i t => by
   dsimp only
   rw [h₁ q i t, h₂ q i t]
   ring
 
-private theorem IsMultiaffine.sum {α β : Type*} [DecidableEq α] (s : Finset β)
+private theorem _root_.IsMultiaffine.sum {α β : Type*} [DecidableEq α] (s : Finset β)
     (f : β → (α → ℝ) → ℝ) (hf : ∀ b ∈ s, IsMultiaffine (f b)) :
     IsMultiaffine (fun q => ∑ b ∈ s, f b q) := fun q i t => by
   dsimp only
@@ -304,7 +283,7 @@ private theorem IsMultiaffine.sum {α β : Type*} [DecidableEq α] (s : Finset �
     Finset.sum_congr rfl fun b hb => hf b hb q i t
   rw [h, Finset.sum_add_distrib, ← Finset.mul_sum, ← Finset.mul_sum]
 
-private theorem IsMultiaffine.mul_const {α : Type*} [DecidableEq α] {g : (α → ℝ) → ℝ}
+private theorem _root_.IsMultiaffine.mul_const {α : Type*} [DecidableEq α] {g : (α → ℝ) → ℝ}
     (hg : IsMultiaffine g) (c : ℝ) : IsMultiaffine (fun q => g q * c) := fun q i t => by
   dsimp only
   rw [hg q i t]
@@ -325,91 +304,18 @@ private theorem isMultiaffine_prod_boolMixed {α : Type*} [Fintype α] [Decidabl
   rw [hsplit t, hsplit 0, hsplit 1]
   cases u i <;> simp only [boolMixed_false, boolMixed_true] <;> ring
 
-/-- Corner of a hypercube box `∏ i, [lo i, hi i]` indexed by `e : α → Bool`. -/
-private def boxCorner {α : Type*} (lo hi : α → ℝ) (e : α → Bool) : α → ℝ :=
-  fun i => if e i then hi i else lo i
-
-private theorem boxCorner_mem {α : Type*} {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i)
-    (e : α → Bool) (i : α) : lo i ≤ boxCorner lo hi e i ∧ boxCorner lo hi e i ≤ hi i := by
-  unfold boxCorner
-  split_ifs
-  · exact ⟨hle i, le_rfl⟩
-  · exact ⟨le_rfl, hle i⟩
-
-/-- On a closed hypercube box, a multiaffine function attains its maximum at some corner. -/
-private theorem IsMultiaffine.exists_corner_ge {α : Type*} [Finite α] [DecidableEq α]
-    {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i)
-    {u : α → ℝ} (hu : ∀ i, lo i ≤ u i ∧ u i ≤ hi i) :
-    ∃ e : α → Bool, g u ≤ g (boxCorner lo hi e) := by
-  let _ : Fintype α := Fintype.ofFinite α
-  suffices h : ∀ (S : Finset α) (x : α → ℝ),
-      (∀ i, lo i ≤ x i ∧ x i ≤ hi i) →
-      (∀ i ∉ S, x i = lo i ∨ x i = hi i) →
-      ∃ e : α → Bool, g x ≤ g (boxCorner lo hi e) by
-    exact h Finset.univ u hu (fun i hi => absurd (Finset.mem_univ i) hi)
-  intro S
-  induction S using Finset.induction_on with
-  | empty =>
-    intro x _ hsnap
-    classical
-    refine ⟨fun i => decide (x i = hi i), ?_⟩
-    have hxeq : x = boxCorner lo hi (fun i => decide (x i = hi i)) := by
-      funext i
-      unfold boxCorner
-      by_cases hhi : x i = hi i
-      · simp [hhi]
-      · simp [(hsnap i (Finset.notMem_empty i)).resolve_right hhi]
-    exact hxeq ▸ le_rfl
-  | insert a s has ih =>
-    intro x hx hsnap
-    have hge_endpoint : g x ≤ g (update x a (lo a)) ∨ g x ≤ g (update x a (hi a)) := by
-      rcases eq_or_lt_of_le (hle a) with heq | hlt
-      · have hxa : x a = lo a := le_antisymm ((hx a).2.trans heq.symm.le) (hx a).1
-        left
-        rw [← hxa, update_eq_self]
-      · let θ : ℝ := (x a - lo a) / (hi a - lo a)
-        have hθ0 : 0 ≤ θ := div_nonneg (sub_nonneg.mpr (hx a).1) (sub_pos.mpr hlt).le
-        have hθ1 : θ ≤ 1 := (div_le_one (sub_pos.mpr hlt)).mpr (sub_le_sub_right (hx a).2 _)
-        have hcomb : (1 - θ) * lo a + θ * hi a = x a := by
-          dsimp only [θ]; field_simp [(sub_pos.mpr hlt).ne']; ring
-        have hgx : g x = (1 - θ) * g (update x a (lo a)) + θ * g (update x a (hi a)) := by
-          have := hg.update_convex x a (lo a) (hi a) θ
-          rwa [hcomb, update_eq_self] at this
-        rcases le_total (g (update x a (lo a))) (g (update x a (hi a))) with hle_g | hle_g
-        · right; rw [hgx]; nlinarith
-        · left; rw [hgx]; nlinarith
-    rcases hge_endpoint with hlo_ge | hhi_ge
-    · obtain ⟨e, he⟩ := ih (update x a (lo a))
-        (fun i => by
-          rcases eq_or_ne i a with rfl | hia
-          · simp [hle i]
-          · simpa [update_of_ne hia] using hx i)
-        (fun i his => by
-          rcases eq_or_ne i a with rfl | hia
-          · left; simp
-          · simpa [update_of_ne hia] using hsnap i (by simp [hia, his]))
-      exact ⟨e, hlo_ge.trans he⟩
-    · obtain ⟨e, he⟩ := ih (update x a (hi a))
-        (fun i => by
-          rcases eq_or_ne i a with rfl | hia
-          · simp [hle i]
-          · simpa [update_of_ne hia] using hx i)
-        (fun i his => by
-          rcases eq_or_ne i a with rfl | hia
-          · right; simp
-          · simpa [update_of_ne hia] using hsnap i (by simp [hia, his]))
-      exact ⟨e, hhi_ge.trans he⟩
-
-private theorem IsMultiaffine.exists_nonneg_iff_corner {α : Type*} [Finite α] [DecidableEq α]
+private theorem _root_.IsMultiaffine.exists_nonneg_iff_corner
+    {α : Type*} [Finite α] [DecidableEq α]
     {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i) :
     (∃ u : α → ℝ, (∀ i, lo i ≤ u i ∧ u i ≤ hi i) ∧ 0 ≤ g u) ↔
       ∃ e : α → Bool, 0 ≤ g (boxCorner lo hi e) :=
   ⟨fun ⟨_, hu, hgu⟩ =>
-    let ⟨e, he⟩ := hg.exists_corner_ge hle hu
+    let ⟨e, he⟩ := hg.exists_corner_ge hu
     ⟨e, hgu.trans he⟩,
    fun ⟨e, he⟩ => ⟨boxCorner lo hi e, boxCorner_mem hle e, he⟩⟩
 
-private theorem IsMultiaffine.exists_nonpos_iff_corner {α : Type*} [Finite α] [DecidableEq α]
+private theorem _root_.IsMultiaffine.exists_nonpos_iff_corner
+    {α : Type*} [Finite α] [DecidableEq α]
     {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i) :
     (∃ u : α → ℝ, (∀ i, lo i ≤ u i ∧ u i ≤ hi i) ∧ g u ≤ 0) ↔
       ∃ e : α → Bool, g (boxCorner lo hi e) ≤ 0 := by
@@ -496,7 +402,8 @@ private theorem edgeWalkZero_spec {α : Type*} [Fintype α] [DecidableEq α] {g 
   edgeWalkZeroAux_spec hg Finset.univ.toList (boxCorner_mem hle e₁) (boxCorner_mem hle e₂)
     (fun j hj => absurd (Finset.mem_toList.mpr (Finset.mem_univ j)) hj) h₁ h₂
 
-private theorem IsMultiaffine.exists_eq_zero_iff_corners {α : Type*} [Finite α] [DecidableEq α]
+private theorem _root_.IsMultiaffine.exists_eq_zero_iff_corners
+    {α : Type*} [Finite α] [DecidableEq α]
     {g : (α → ℝ) → ℝ} (hg : IsMultiaffine g) {lo hi : α → ℝ} (hle : ∀ i, lo i ≤ hi i) :
     (∃ u : α → ℝ, (∀ i, lo i ≤ u i ∧ u i ≤ hi i) ∧ g u = 0) ↔
       (∃ e₁ : α → Bool, g (boxCorner lo hi e₁) ≤ 0) ∧
@@ -1102,8 +1009,8 @@ private theorem mem_stepRectsForTuple_iff (M : GraphicalGame ι (fun _ => Bool))
         rw [List.mem_append]; right
         exact List.mem_map.mpr ⟨W, hW, rfl⟩
 
-/-- **Downstream rectangular table of `ExactTreeNash`** ([Kearns2007], §7.3.2, p. 168):
-recursively computes a finite list of axis-aligned closed rectangles in `[0, 1]²` representing the
+/-- **Downstream rectangular table of `ExactTreeNash`** ([Kearns2007], §7.3.2, pp. 167–168):
+a recursively defined list of axis-aligned closed rectangles in `[0, 1]²` representing the
 exact `TreeNash` table `T(w, v)` passed from non-root vertex `v ≠ r` to `hT.parent r v`. -/
 noncomputable def exactTreeNashTable (M : GraphicalGame ι (fun _ => Bool)) (hT : M.graph.IsTree)
     (r v : ι) : List UnitClosedRect :=
@@ -1370,7 +1277,7 @@ private theorem mem_rootIntervalsForTuple_iff (M : GraphicalGame ι (fun _ => Bo
         · exact absurd heq h
 
 /-- **Root interval table of `ExactTreeNash`** ([Kearns2007], §7.3.2, p. 168):
-computes a finite list of closed subintervals of `[0, 1]` whose union equals the set of all exact
+a finite list of closed subintervals of `[0, 1]` whose union equals the set of all exact
 mixed Nash equilibrium probabilities for the root `r`. -/
 noncomputable def exactTreeNashRootTable (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) : List UnitClosedInterval :=
@@ -1553,7 +1460,7 @@ private theorem extractBoxWitness_spec {α : Type*} [Fintype α] [DecidableEq α
       (by simpa using List.find?_some he₁) (by simpa using List.find?_some he₂)
     exact ⟨hspec.1, Or.inr (Or.inr hspec.2)⟩
 
-/-- Node state carried during the constructive upstream pass of `ExactTreeNash`. -/
+/-- Node state carried during the upstream pass of `ExactTreeNash`. -/
 private structure ExactNodeChoice (M : GraphicalGame ι (fun _ => Bool)) (hT : M.graph.IsTree)
     (r : ι) (i : ι) where
   prob : ℝ
@@ -1689,14 +1596,15 @@ private noncomputable def exactTreeNashProb (M : GraphicalGame ι (fun _ => Bool
     (hT : M.graph.IsTree) (r i : ι) : ℝ :=
   (exactTreeNashNode M hT r i).prob
 
-/-- Exact mixed strategy profile computed by **`ExactTreeNash`**
-([Kearns2007], §7.3.2 & Theorem 7.6, p. 168). -/
+/-- Mixed strategy profile selected noncomputably using the finite rectangular tables of
+**`ExactTreeNash`** ([Kearns2007], §7.3.2, pp. 167–168). -/
 noncomputable def exactTreeNash (M : GraphicalGame ι (fun _ => Bool)) (hT : M.graph.IsTree)
     (r : ι) : ι → Bool → ℝ :=
   fun i => boolMixed (exactTreeNashProb M hT r i)
 
-/-- **Soundness of `ExactTreeNash`** ([Kearns2007], Theorem 7.6, p. 168): `exactTreeNash` computes
-an exact mixed Nash equilibrium of any finite binary tree graphical game. -/
+/-- Equilibrium correctness step underlying [Kearns2007], Theorem 7.6 (p. 168).
+The profile selected by `exactTreeNash` is a mixed Nash equilibrium of the finite binary tree
+graphical game. -/
 theorem exactTreeNash_isMixedNash (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) :
     M.toCostGame.IsMixedNash (M.exactTreeNash hT r) := by
@@ -1740,10 +1648,11 @@ theorem exactTreeNash_isMixedNash (M : GraphicalGame ι (fun _ => Bool))
     rw [hnbr, exactTreeNash, hprob]
     exact ch.property.2
 
-/-- **Completeness and exact representation of all Nash equilibria** ([Kearns2007], Theorem 7.6,
-p. 168): a binary mixed strategy profile `p` is an exact mixed Nash equilibrium of `M.toCostGame`
-if and only if `p r false` lies in `exactTreeNashRootTable`, every edge `(hT.parent r v, v)` lies
-in `exactTreeNashTable`, and every vertex plays a local best response to its neighbors. -/
+/-- Representation step underlying [Kearns2007], Theorem 7.6 (p. 168). A profile `p` is a mixed
+Nash equilibrium of `M.toCostGame` if and only if it consists of valid mixed strategies,
+`p r false` lies in `exactTreeNashRootTable`, the pair of probabilities assigned to `false` on
+each edge `(hT.parent r v, v)` lies in `exactTreeNashTable`, and every vertex plays a local best
+response to its neighbors. -/
 theorem isMixedNash_iff_exactTreeNash (M : GraphicalGame ι (fun _ => Bool))
     (hT : M.graph.IsTree) (r : ι) (p : ι → Bool → ℝ) :
     M.toCostGame.IsMixedNash p ↔
