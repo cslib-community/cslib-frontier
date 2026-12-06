@@ -12070,6 +12070,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.CycleCove
 public import CslibFrontier.Foundations.Data.List.Flatten
 public import CslibFrontier.MachineLearning.Boosting.AdaBoost
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxTable.CatalogueState
+public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.TimeLittleO
 public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 public import CslibFrontier.Foundations.Data.List.IsChain
 public import CslibFrontier.Crypto.Protocols.SecretSharing.Shamir.Proactive
