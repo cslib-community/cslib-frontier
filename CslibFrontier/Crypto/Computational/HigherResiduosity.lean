@@ -7,17 +7,15 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Crypto.Computational.Factoring
 public import CslibFrontier.Crypto.Computational.NaccacheStern
 public import CslibFrontier.Crypto.Game.Experiment
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.PowMod
 import CslibFrontier.Crypto.Computational.Factoring.ResiduosityReduction
 import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.PPT
 import Mathlib.Data.ZMod.Units
 
@@ -33,7 +31,8 @@ implies integer factoring hardness (`ModulusFactoringHard`).
 
 * `Cslib.Crypto.NaccacheStern.KeyDesc`: bundled valid Naccache–Stern key parameters
   `(p, q, s, gVal)` with `gVal < p * q` coprime to `p * q`.
-* `Cslib.Crypto.encHigherResiduosityInput`: canonical binary input `(1^n, ((N, σ, gVal), y))`.
+* `Cslib.Crypto.NaccacheStern.encPK`: binary encoding of the public key `(N, σ, gVal)`.
+* `Cslib.Crypto.encHigherResiduosityInput`: input encoding `(1^n, ((N, σ, gVal), y))`.
 * `Cslib.Crypto.higherResiduosityRealGame`, `Cslib.Crypto.higherResiduosityRandomGame`,
   `Cslib.Crypto.HigherResiduosityHard`: the decisional higher-residuosity games and assumption.
 * `Cslib.Crypto.factorToHigherResiduosity`: explicit PPT reduction from higher-residuosity
@@ -130,15 +129,17 @@ end KeyDesc
 @[expose] def encKeyDesc : KeyDesc ↪ List Bool :=
   KeyDesc.toTuple.trans (encProd encNat (encProd encNat (encProd (encList encNat) encNat)))
 
+/-- Binary encoding of a Naccache–Stern public key triple `(N, σ, gVal)` (`N`, `σ`, `gVal` in
+binary, with `N` and `σ` framed). -/
+abbrev encPK : (ℕ × ℕ × ℕ) ↪ List Bool :=
+  encProd encNat (encProd encNat encNat)
+
 end NaccacheStern
 
 open NaccacheStern
 
-/-- Encoding of the public key triple `(N, σ, gVal)`. -/
-abbrev encPK : (ℕ × ℕ × ℕ) ↪ List Bool :=
-  encProd encNat (encProd encNat encNat)
-
-/-- Canonical input encoding `(1^n, ((N, σ, gVal), y))` for the higher-residuosity game. -/
+/-- Higher-residuosity input `(1^n, ((N, σ, gVal), y))`: `n` in unary, `N`, `σ`, `gVal`, `y` in
+binary, with `n`, the public-key triple, `N`, and `σ` framed. -/
 abbrev encHigherResiduosityInput : (ℕ × (ℕ × ℕ × ℕ) × ℕ) ↪ List Bool :=
   encProd encUnary (encProd encPK encNat)
 
