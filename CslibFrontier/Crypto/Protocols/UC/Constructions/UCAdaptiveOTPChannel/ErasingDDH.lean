@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.DiffieHellman
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingMid
+import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingFlags
 import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.ErasingPre
 import CslibFrontier.Crypto.Protocols.UC.KernelIntertwine
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: DDH hybrid hop

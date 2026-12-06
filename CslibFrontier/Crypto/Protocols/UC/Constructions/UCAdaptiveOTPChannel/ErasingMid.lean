@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCAdaptiveOTPChannel.Core
-import CslibFrontier.Probability.PMF.Bind
 
 /-!
 # Beaver–Haber erasing adaptive DH-OTP channel: real/mid hybrid machine

@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Probability.PMF
 public import Mathlib.Data.ZMod.Defs
-import CslibFrontier.Probability.PMF.Uniform
 import Mathlib.Data.ZMod.Basic
 
 /-!
