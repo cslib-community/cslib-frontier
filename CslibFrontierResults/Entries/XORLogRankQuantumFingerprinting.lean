@@ -77,26 +77,3 @@ register_result "quantum-fingerprinting-equality" where
     completeness 1 on equal n-bit strings and three-copy independent SWAP-test acceptance \
     probability p³ < 125 / 512 < 1 / 4 on distinct strings, using \
     6 * ⌈log₂ p⌉ ≤ 6 * ⌈log₂ n⌉ + 12 qubits per party."
-
-register_result "babai-kimmel-smp-equality-lower-bound" where
-  title := "Babai–Kimmel Ω(√n) classical private-coin SMP lower bound for equality"
-  topic := "communication complexity"
-  sources := [
-    { paper := BabaiKimmel1997, theorem := unverified, locator := unverified }
-  ]
-  theorems := [
-    Cslib.Communication.PrivateCoinSMP.card_image_le_two_pow_mul,
-    Cslib.Communication.PrivateCoinSMP.sqrt_lower_bound_equality,
-    Cslib.Communication.PrivateCoinSMP.sqrt_div_sub_one_le_of_computes_equality
-  ]
-  corollaries := [
-    Cslib.Communication.PrivateCoinSMP.le_mul_of_computes_equality
-  ]
-  review := .recorded
-  reviewNote := "Statement/definitions checked by up-srccheck-batch-c; BabaiKimmel1997 primary \
-    PDF paywalled/unverified; not human review."
-  scope := "Classical private-coin SMP protocols PrivateCoinSMP X Y c with independent c-bit \
-    message distributions and [0, 1]-valued referee acceptance probability computing a Boolean \
-    function with two-sided error ε < 1 / 2. Proves the general distinct-row bound \
-    |im(f)| ≤ 2 ^ (t * c) under the Hoeffding union bound, and explicit equality lower bounds \
-    (1 - 2ε)² * n ≤ 2 * log 2 * (c + 1)² and (1 - 2ε) * √(n / (2 * log 2)) - 1 ≤ c for all n."
