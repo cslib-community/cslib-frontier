@@ -10,55 +10,48 @@ module
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.HardCore
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordListDecoder
 public import CslibFrontier.Crypto.Game.Concrete
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
-import CslibFrontier.Crypto.Negligible.Basic
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Tactic.PPT
 
 /-!
-# Concrete security for Goldreich–Levin hard-core predicates and list decoding
+# Conditional Goldreich–Levin reduction steps and oracle list-decoding bounds
 
-Resource-indexed concrete `Game.IndistinguishableWithin` and `Game.SuccWithin` transfers,
-concrete-to-asymptotic recovery bridges, closed-form oracle query budgets, and adversary-executing
-concrete tightness and boundary separations for Goldreich–Levin:
+Resource-parametric conditional `Game.IndistinguishableWithin` and `Game.SuccWithin` transfer
+steps, concrete-to-asymptotic recovery bridges, and closed-form oracle list-decoding query and
+simultaneous failure bounds for Goldreich–Levin.
 
-1. **Concrete hard-core ideal hybrid and PRG transfers:**
-   * `indistinguishableWithin_hardCoreIdeal_of_prediction`: transfer concrete unpredictability
-     against `{SourceWithin}` (when `TargetWithin` preserves both fixed-trial predictors
-     `hardCorePredictor`) to `Game.IndistinguishableWithin` against `hardCoreIdeal`.
-   * `indistinguishableWithin_uniform_of_prediction`: specialization to uniform-preserving `f`
-     against `BitString.uniformList (n + 1)`.
-   * `hardCore_of_predictionWithin`, `pseudorandomGenerator_of_indistinguishableWithin`:
-     concrete-to-asymptotic bridges via `Game.IndistinguishableWithin.indistinguishable`.
-2. **Concrete uniform seeded Goldreich–Levin reductions:**
-   * `parityPrediction_indistinguishableWithin_of_inversion`: transfer concrete `Game.SuccWithin`
-     inversion bounds to parity prediction error `8 * ε + 1 / precision`, via explicit seeded
-     realizations of `wordInverter`.
-   * `paddedPrediction_indistinguishableWithin_of_inversion`,
-     `generator_indistinguishableWithin_of_inversion`: end-to-end concrete bounds for
-     `paddedFunction f` / `paddedPredicate` and one-bit stretch `generator f` across both even and
-     odd seed lengths, plus `oneWay_of_succWithin` / `padded_hardCore_of_succWithin`.
-3. **Closed-form oracle list-decoding budgets and simultaneous `Game.SuccWithin` failure bounds:**
-   * `oracleListDecode_isQueryBounded`, `oracleListDecode_queriesSatisfy`,
-     `oracleListDecodePruned_isQueryBounded`, `oracleListDecodePruned_queriesSatisfy`: explicit
-     polynomial query-count and query-length budgets for `oracleListDecode` and
-     `oracleListDecodePruned`.
-   * `listDecodeFailureGame`, `listDecodePrunedFailureGame`: failure games against
-     arbitrary Boolean oracles `B`, proving `1 / 4` (`listDecodeFailure_succWithin`) and
-     `1 / 2` (`listDecodePrunedFailure_succWithin`) concrete `Game.SuccWithin` bounds.
-4. **Sharpness, concrete attacks, and essential boundary witnesses:**
-   * `trivialInverter`, `idParityPredictor`, `paddedIdDistinguisher`: certified `IsPPT`
-     adversaries achieving `= 1` inversion success and `= 1 / 2` prediction / distinguishing
-     advantage against `id` and `generator id`.
-   * `decode_parity_zero_masks_failure`,
-     `succProbability_listDecodePrunedFailureGame_precision_zero`: concrete witnesses showing
-     `0 < k` in `decode_failure_le` and `0 < precision n` in pruned simultaneous list decoding
-     are non-removable.
+The concrete transfer theorems here are **conditional reduction steps**, not end-to-end concrete
+security endpoints: the hybrid lemmas assume the caller's resource class admits both constructed
+`hardCorePredictor` programs, and the seeded Goldreich–Levin steps assume the caller supplies a
+seeded evaluator whose `wordInverter` is admitted to the source inversion budget. Deriving explicit
+concrete machine runtime and overhead budgets for those reductions remains open in `#4088`.
 
-All concrete bounds restrict to query-count, seeded-evaluator, and `ComputableInPolyTime` / `IsPPT`
-certificates; no wall-clock or unproved runtime claims are made.
+## Main definitions
+
+* `listDecodeFailureGame`: unpruned simultaneous list-decoding failure `Game` against a Boolean
+  oracle.
+* `listDecodePrunedFailureGame`: pruned simultaneous list-decoding failure `Game` against a
+  Boolean oracle.
+
+## Main results
+
+* `indistinguishableWithin_hardCoreIdeal_of_predictor_within`,
+  `indistinguishableWithin_uniform_of_predictor_within`: conditional resource-parametric hybrid
+  steps from concrete prediction security to `hardCoreIdeal` / `BitString.uniformList`.
+* `hardCore_of_predictionWithin`, `pseudorandomGenerator_of_indistinguishableWithin`,
+  `oneWay_of_succWithin`, `padded_hardCore_of_succWithin`: concrete-to-asymptotic recovery bridges.
+* `parityPrediction_advantage_le_of_seeded`,
+  `parityPrediction_indistinguishableWithin_of_wordInverter_within`,
+  `paddedPrediction_indistinguishableWithin_of_wordInverter_within`,
+  `generator_indistinguishableWithin_of_wordInverter_within`: conditional resource-parametric
+  seeded Goldreich–Levin transfer steps from inversion security.
+* `oracleListDecode_isQueryBounded`, `oracleListDecode_queriesSatisfy`,
+  `oracleListDecodePruned_isQueryBounded`, `oracleListDecodePruned_queriesSatisfy`: closed-form
+  polynomial query-count and query-length budgets for `oracleListDecode` and
+  `oracleListDecodePruned`.
+* `succProbability_listDecodeFailureGame_le_quarter`,
+  `succProbability_listDecodePrunedFailureGame_le_half`: pointwise `1 / 4` and `1 / 2` simultaneous
+  failure bounds.
 
 ## References
 
@@ -69,20 +62,22 @@ certificates; no wall-clock or unproved runtime claims are made.
 * [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09], Chapter 9.
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.GoldreichLevin
 
 open Probability BitString Turing.MultiTapeTM
 open scoped NNReal ENNReal
 
-/-! ### 1. Concrete hard-core ideal hybrid and PRG transfers -/
+/-! ### 1. Conditional hard-core ideal hybrid and PRG transfer steps -/
 
-/-- **Concrete hard-core ideal-hybrid transfer:** `(SourceWithin, ε)` unpredictability of
-`predictionGame f predicate` yields `(TargetWithin, n r ↦ ε n (mapRes n r))` distinguishability
-against `hardCoreIdeal f` whenever `TargetWithin n r D` admits both fixed-trial predictors
-`hardCorePredictor D false` and `hardCorePredictor D true` under `SourceWithin n (mapRes n r)`. -/
-theorem indistinguishableWithin_hardCoreIdeal_of_prediction
+/-- **Conditional hard-core ideal-hybrid step:** given `(SourceWithin, ε)` unpredictability of
+`predictionGame f predicate`, this step transfers the concrete bound `n r ↦ ε n (mapRes n r)` to
+`Game.IndistinguishableWithin` against `hardCoreIdeal f` under the explicit premise `hmap` that
+`TargetWithin n r D` admits both constructed fixed-trial predictors `hardCorePredictor D false` and
+`hardCorePredictor D true` in `SourceWithin n (mapRes n r)`. Concrete machine-overhead accounting
+for `hardCorePredictor` is not proved here and remains open in `#4088`. -/
+theorem indistinguishableWithin_hardCoreIdeal_of_predictor_within
     {SourceResource TargetResource : Type*}
     {f : List Bool → List Bool} {predicate : List Bool → Bool}
     {SourceWithin : ℕ → SourceResource → Distinguisher → Prop}
@@ -125,10 +120,11 @@ private theorem hardCoreIdeal_eq_uniformList {f : List Bool → List Bool}
   rw [← PMF.bind_map, huniform]
   exact (BitString.uniformList_snoc n).symm
 
-/-- **Concrete PRG transfer from unpredictability:** when `f` preserves the uniform distribution at
-every seed length, concrete `(SourceWithin, ε)` unpredictability of `predicate` gives concrete
-indistinguishability of `fun seed => f seed ++ [predicate seed]` from `BitString.uniformList`. -/
-theorem indistinguishableWithin_uniform_of_prediction
+/-- **Conditional PRG step from unpredictability:** when `f` preserves the uniform distribution at
+every seed length, this step specializes `indistinguishableWithin_hardCoreIdeal_of_predictor_within`
+against `BitString.uniformList (n + 1)` under the same `hmap` admission premise for both
+constructed `hardCorePredictor` programs. Concrete overhead accounting remains open in `#4088`. -/
+theorem indistinguishableWithin_uniform_of_predictor_within
     {SourceResource TargetResource : Type*}
     {f : List Bool → List Bool} {predicate : List Bool → Bool}
     (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n)
@@ -146,7 +142,7 @@ theorem indistinguishableWithin_uniform_of_prediction
       (fun D n => ProbComp.eval (prgRealGame (fun seed => f seed ++ [predicate seed]) D n))
       (fun D n => distinguishingGame (BitString.uniformList (n + 1)) (D n))
       TargetWithin (fun n r => ε n (mapRes n r)) := by
-  have h := indistinguishableWithin_hardCoreIdeal_of_prediction hpred mapRes hmap
+  have h := indistinguishableWithin_hardCoreIdeal_of_predictor_within hpred mapRes hmap
   simpa only [hardCoreIdeal_eq_uniformList huniform] using h
 
 /-- **Concrete-to-asymptotic `HardCore` bridge:** concrete `(Within, ε)` unpredictability whose
@@ -188,7 +184,7 @@ theorem pseudorandomGenerator_of_indistinguishableWithin {Resource : Type*}
   have hasym := (hind.indistinguishable PolyResource hsched hneg) D hD
   simpa only [eval_prgRealGame] using hasym
 
-/-! ### 2. Concrete uniform seeded Goldreich–Levin reductions -/
+/-! ### 2. Conditional seeded Goldreich–Levin reduction steps -/
 
 /-- Exact nonnegative `Game.advantage` formulation of `word_prediction_advantage_le`. -/
 theorem parityPrediction_advantage_le_of_seeded (f : List Bool → List Bool)
@@ -210,12 +206,14 @@ theorem parityPrediction_advantage_le_of_seeded (f : List Bool → List Bool)
   rw [Game.coe_guessingAdvantage]
   exact hword.trans (by linarith)
 
-/-- **Concrete Goldreich–Levin parity-prediction bound:** if every inverter in `SourceWithin` has
-inversion probability at most `ε n s`, and every predictor `A` in `TargetWithin n r` admits a
-seeded polynomial evaluator `evaluate` whose `wordInverter f evaluate c d (deg n r)` satisfies
-`SourceWithin n (mapRes n r)`, then `parityPredictionGame f` has advantage at most
-`8 * ε n (mapRes n r) + 1 / precision (deg n r) n`. -/
-theorem parityPrediction_indistinguishableWithin_of_inversion
+/-- **Conditional Goldreich–Levin parity-prediction step:** given `(SourceWithin, ε)` inversion
+security of `f`, this step transfers the concrete bound
+`8 * ε n (mapRes n r) + 1 / precision (deg n r) n` to `parityPredictionGame f` under the explicit
+premise `hrealize` that each `A` in `TargetWithin n r` admits a seeded evaluator `evaluate` (fixing
+its output law and polynomial tape length, without constraining machine runtime) whose constructed
+`wordInverter f evaluate c d (deg n r)` belongs to `SourceWithin n (mapRes n r)`. Deriving concrete
+machine overhead budgets for `wordInverter` remains open in `#4088`. -/
+theorem parityPrediction_indistinguishableWithin_of_wordInverter_within
     {SourceResource TargetResource : Type*} {f : List Bool → List Bool}
     {SourceWithin : ℕ → SourceResource → Inverter → Prop}
     {TargetWithin : ℕ → TargetResource → Distinguisher → Prop}
@@ -258,10 +256,14 @@ private theorem paddedPrediction_advantage_le_of_seeded (f : List Bool → List 
   exact parityPrediction_advantage_le_of_seeded f (paddedPredictor A (n % 2)) evaluate c d
     hseed degree (n / 2)
 
-/-- **End-to-end concrete Goldreich–Levin hard-core predicate bound:** concrete `(SourceWithin, ε)`
-inversion security of `f` bounds concrete prediction advantage of `paddedPredicate` on
-`paddedFunction f` at all seed lengths `n` (even and odd) via `wordInverter` at `n / 2`. -/
-theorem paddedPrediction_indistinguishableWithin_of_inversion
+/-- **Conditional padded hard-core prediction step:** given `(SourceWithin, ε)` inversion security
+of `f`, this step transfers the concrete bound
+`8 * ε (n / 2) (mapRes n r) + 1 / precision (deg n r) (n / 2)` to
+`predictionGame (paddedFunction f) paddedPredicate` at both even and odd seed lengths `n`, under
+the explicit premise `hrealize` supplying a seeded evaluator for `paddedPredictor A (n % 2)` whose
+`wordInverter` belongs to `SourceWithin (n / 2) (mapRes n r)`. Concrete machine-overhead accounting
+for `paddedPredictor` and `wordInverter` remains open in `#4088`. -/
+theorem paddedPrediction_indistinguishableWithin_of_wordInverter_within
     {SourceResource TargetResource : Type*} {f : List Bool → List Bool}
     {SourceWithin : ℕ → SourceResource → Inverter → Prop}
     {TargetWithin : ℕ → TargetResource → Distinguisher → Prop}
@@ -286,11 +288,17 @@ theorem paddedPrediction_indistinguishableWithin_of_inversion
   exact (paddedPrediction_advantage_le_of_seeded f A evaluate c d n hseed (deg n r)).trans
     (add_le_add (mul_le_mul_of_nonneg_left hle zero_le) le_rfl)
 
-/-- **End-to-end concrete one-bit PRG bound from inversion security:** when `f` preserves uniform
+/-- **Conditional one-bit PRG step from inversion security:** when `f` preserves uniform
 distributions (for instance any length-preserving permutation via
-`BitString.uniformList_map_of_bijective`), concrete `(SourceWithin, ε)` inversion security of `f`
-bounds distinguishing advantage against `generator f` vs `BitString.uniformList (n + 1)`. -/
-theorem generator_indistinguishableWithin_of_inversion
+`BitString.uniformList_map_of_bijective`), this step composes
+`paddedPrediction_indistinguishableWithin_of_wordInverter_within` with
+`indistinguishableWithin_uniform_of_predictor_within` to bound distinguishing advantage against
+`generator f` vs `BitString.uniformList (n + 1)` under the explicit premise `hrealize` supplying,
+for both fixed trials `trial : Bool`, a seeded evaluator for
+`paddedPredictor (hardCorePredictor D trial) (n % 2)` whose `wordInverter` is admitted to
+`SourceWithin (n / 2) (mapRes n r)`. Concrete runtime/overhead accounting remains open in
+`#4088`. -/
+theorem generator_indistinguishableWithin_of_wordInverter_within
     {SourceResource TargetResource : Type*} {f : List Bool → List Bool}
     (huniform : ∀ n, (BitString.uniformList n).map f = BitString.uniformList n)
     {SourceWithin : ℕ → SourceResource → Inverter → Prop}
@@ -320,11 +328,11 @@ theorem generator_indistinguishableWithin_of_inversion
       (fun _ _ => PMF.uniformOfFintype Bool)
       PredWithin
       (fun n r => 8 * ε (n / 2) (mapRes n r) + 1 / (precision (deg n r) (n / 2) : ℝ≥0)) := by
-    refine paddedPrediction_indistinguishableWithin_of_inversion hinv mapRes deg ?_
+    refine paddedPrediction_indistinguishableWithin_of_wordInverter_within hinv mapRes deg ?_
     rintro n r P ⟨D, hD, rfl | rfl⟩
     · exact hrealize n r D false hD
     · exact hrealize n r D true hD
-  refine indistinguishableWithin_uniform_of_prediction hunif hpred (fun _ r => r) ?_
+  refine indistinguishableWithin_uniform_of_predictor_within hunif hpred (fun _ r => r) ?_
   intro n r D hD
   exact ⟨⟨D, hD, Or.inl rfl⟩, ⟨D, hD, Or.inr rfl⟩⟩
 
@@ -355,7 +363,7 @@ theorem padded_hardCore_of_succWithin {Resource : Type*} {f : List Bool → List
     HardCore (paddedFunction f) paddedPredicate :=
   padded_hardCore (oneWay_of_succWithin hf PolyResource hinv hsched hneg)
 
-/-! ### 3. Closed-form oracle list-decoding budgets and simultaneous `Game.SuccWithin` bounds -/
+/-! ### 3. Closed-form oracle list-decoding budgets and simultaneous failure bounds -/
 
 private theorem length_listSingles (dimension : ℕ) :
     (listSingles dimension).length = dimension := by
@@ -367,23 +375,15 @@ private theorem length_of_mem_listSingles {dimension : ℕ} {c : List Bool}
   obtain ⟨i, rfl⟩ := List.mem_ofFn.mp hc
   simp
 
-private theorem length_zipWith_xor_le_left (a b : List Bool) :
-    (a.zipWith Bool.xor b).length ≤ a.length := by
-  simp
-
 private theorem length_nonzeroSelectors_le (k : ℕ) : (nonzeroSelectors k).length ≤ 2 ^ k := by
   unfold nonzeroSelectors
   exact (List.length_filter_le _ _).trans_eq (length_enumList k)
 
 private theorem length_candidateQueries_eq (dimension : ℕ) (rows selectors : List (List Bool)) :
     (candidateQueries dimension rows selectors).length = dimension * selectors.length := by
-  have hconst : (listSingles dimension).map (fun c =>
-      (selectors.map fun s => c.zipWith Bool.xor (listXorSelected dimension s rows)).length) =
-      List.replicate dimension selectors.length := by
-    refine List.ext_getElem (by rw [List.length_map, length_listSingles, List.length_replicate])
-      fun i hi _ => ?_
-    rw [List.getElem_map, List.length_map, List.getElem_replicate]
-  rw [candidateQueries, List.length_flatMap, hconst, List.sum_replicate, smul_eq_mul]
+  rw [candidateQueries,
+    List.length_flatMap_of_forall_length_eq fun _ _ => List.length_map _,
+    length_listSingles]
 
 private theorem length_listDecodeQueries_le (dimension precision : ℕ) (masks : List Bool) :
     (listDecodeQueries dimension precision masks).length ≤
@@ -410,7 +410,8 @@ private theorem mem_candidateQueries_length_le {dimension : ℕ}
   rcases hq with ⟨c, hc, hmem⟩
   rw [List.mem_map] at hmem
   rcases hmem with ⟨s, _, rfl⟩
-  exact (length_zipWith_xor_le_left c _).trans_eq (length_of_mem_listSingles hc)
+  exact (List.length_zipWith.trans_le (Nat.min_le_left _ _)).trans_eq
+    (length_of_mem_listSingles hc)
 
 private theorem mem_listDecodeQueries_length_le {dimension precision : ℕ} {masks q : List Bool}
     (hq : q ∈ listDecodeQueries dimension precision masks) :
@@ -520,8 +521,8 @@ theorem oracleListDecodePruned_queriesSatisfy (p : ListDecodeParams) :
 /-- Unpruned simultaneous list-decoding failure `Game` for `oracleListDecode` against Boolean
 oracle `B`: succeeds (`true`) when the output list fails completeness at correlation
 `1 / 2 + 1 / precision n`, `Nodup`, or size `≤ 16 * n * (precision n) ^ 4 + 2`. -/
-noncomputable def listDecodeFailureGame (precision : ℕ → ℕ) (B : ∀ n, BitString n → Bool)
-    (n : ℕ) : Game :=
+@[expose] noncomputable def listDecodeFailureGame (precision : ℕ → ℕ)
+    (B : ∀ n, BitString n → Bool) (n : ℕ) : Game :=
   letI := Classical.propDecidable
   (ProbOracleComp.runWith (bitStringOracle (B n)) (oracleListDecode ⟨n, precision n⟩) ()).map
     fun res => decide (¬ ((∀ x : BitString n,
@@ -531,7 +532,7 @@ noncomputable def listDecodeFailureGame (precision : ℕ → ℕ) (B : ∀ n, Bi
 /-- Pruned simultaneous list-decoding failure `Game` for `oracleListDecodePruned` against Boolean
 oracle `B`: succeeds (`true`) when the output list fails Goldreich Theorem 7.8 completeness,
 soundness (`1 / 2 + 1 / (2 * precision n)`), `Nodup`, or size `≤ (precision n) ^ 2`. -/
-noncomputable def listDecodePrunedFailureGame (precision : ℕ → ℕ)
+@[expose] noncomputable def listDecodePrunedFailureGame (precision : ℕ → ℕ)
     (B : ∀ n, BitString n → Bool) (n : ℕ) : Game :=
   letI := Classical.propDecidable
   (ProbOracleComp.runWith (bitStringOracle (B n))
@@ -590,14 +591,6 @@ theorem succProbability_listDecodeFailureGame_le_quarter (precision : ℕ → �
   refine (succProbability_map_decide_not_le _ _ _ (by norm_num) hq).trans_eq ?_
   rw [one_div, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, ← one_div]
 
-/-- Concrete `Game.SuccWithin` `1 / 4` bound for `listDecodeFailureGame` over any oracle class
-`Within` whenever `0 < precision n` for all `n`. -/
-theorem listDecodeFailure_succWithin {Resource : Type*} (precision : ℕ → ℕ)
-    (hprec : ∀ n, 0 < precision n)
-    (Within : ℕ → Resource → (∀ n, BitString n → Bool) → Prop) :
-    Game.SuccWithin (listDecodeFailureGame precision) Within (fun _ _ => 1 / 4) :=
-  fun n _ B _ => succProbability_listDecodeFailureGame_le_quarter precision hprec B n
-
 /-- Pointwise `1 / 2` failure bound for `listDecodePrunedFailureGame` against any Boolean oracle
 `B`. -/
 theorem succProbability_listDecodePrunedFailureGame_le_half (precision : ℕ → ℕ)
@@ -626,237 +619,5 @@ theorem succProbability_listDecodePrunedFailureGame_le_half (precision : ℕ →
   simp only [Good, Set.compl_ofPred, Set.preimage_ofPred_eq] at hcompl
   refine (succProbability_map_decide_not_le _ _ _ (by norm_num) hcompl).trans_eq ?_
   rw [one_div, ENNReal.toNNReal_inv, ENNReal.toNNReal_ofNat, ← one_div]
-
-/-- Concrete `Game.SuccWithin` `1 / 2` bound for `listDecodePrunedFailureGame` over any oracle
-class `Within` whenever `0 < precision n` for all `n`. -/
-theorem listDecodePrunedFailure_succWithin {Resource : Type*} (precision : ℕ → ℕ)
-    (hprec : ∀ n, 0 < precision n)
-    (Within : ℕ → Resource → (∀ n, BitString n → Bool) → Prop) :
-    Game.SuccWithin (listDecodePrunedFailureGame precision) Within (fun _ _ => 1 / 2) :=
-  fun n _ B _ => succProbability_listDecodePrunedFailureGame_le_half precision hprec B n
-
-/-! ### 4. Sharpness, concrete attacks, and essential boundary witnesses -/
-
-/-- Certified trivial identity inverter returning its image word unchanged. -/
-def trivialInverter : Inverter := fun _ y => pure y
-
-/-- `trivialInverter` is uniformly strict PPT. -/
-@[program_certificate]
-theorem isPPT_trivialInverter : IsPPT encBits trivialInverter := by
-  unfold trivialInverter
-  ppt
-
-/-- Against `id`, `trivialInverter` wins `inversionGame` with probability `1` at every `n`. -/
-theorem succProbability_inversionGame_id_trivialInverter (n : ℕ) :
-    Game.succProbability (ProbComp.eval (inversionGame id trivialInverter n)) = 1 := by
-  have heval := eval_inversionGame_of_rightInverse id (fun _ y => y) (fun _ => rfl) n
-  unfold trivialInverter
-  rw [heval]
-  simp [Game.succProbability]
-
-/-- Concrete security break: `inversionGame id` cannot satisfy `Game.SuccWithin` below `1` for
-any resource predicate admitting `trivialInverter`. -/
-theorem not_succWithin_inversionGame_id {Resource : Type*}
-    (Within : ℕ → Resource → Inverter → Prop) (ε : ℕ → Resource → ℝ≥0)
-    (n : ℕ) (r : Resource) (hadm : Within n r trivialInverter) (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin (fun I m => ProbComp.eval (inversionGame id I m)) Within ε := by
-  intro h
-  have hle := h n r trivialInverter hadm
-  rw [succProbability_inversionGame_id_trivialInverter] at hle
-  exact hlt.not_ge hle
-
-/-- Explicit parity predictor for the identity function `id`: take the inner product of the first
-`n` bits (the image `id x`) with the remaining bits (`query`). -/
-def idParityPredictor : Distinguisher :=
-  fun n y => pure (listDot (y.take n) (y.drop n))
-
-/-- `idParityPredictor` is uniformly strict PPT. -/
-@[program_certificate]
-theorem isPPT_idParityPredictor : IsPPT encBool idParityPredictor := by
-  unfold idParityPredictor
-  ppt
-
-/-- Against `id`, `idParityPredictor` guesses `listDot x query` correctly with probability `1`. -/
-theorem eval_parityPredictionGame_id_idParityPredictor (n : ℕ) :
-    ProbComp.eval (parityPredictionGame id idParityPredictor n) = PMF.pure true := by
-  simp only [parityPredictionGame, idParityPredictor, id_eq, ProbComp.eval_bind,
-    ProbComp.eval_pure, BitString.eval_sampleList]
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun x hx => ?_).trans
-    (PMF.bind_const _ _)
-  have hlen : x.length = n := BitString.length_of_mem_support_uniformList hx
-  refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun q _ => ?_).trans
-    (PMF.bind_const _ _)
-  simp [hlen]
-
-/-- `idParityPredictor` achieves exact advantage `1 / 2` in `parityPredictionGame id`. -/
-theorem advantage_parityPredictionGame_id_idParityPredictor (n : ℕ) :
-    Game.advantage (ProbComp.eval (parityPredictionGame id idParityPredictor n))
-      (PMF.uniformOfFintype Bool) = 1 / 2 := by
-  apply NNReal.coe_injective
-  rw [eval_parityPredictionGame_id_idParityPredictor, Game.coe_advantage,
-    Game.coe_succProbability, Game.coe_succProbability, PMF.pure_apply_self,
-    PMF.uniformOfFintype_apply, Fintype.card_bool]
-  norm_num
-
-/-- Concrete parity-unpredictability break: `parityPredictionGame id` cannot satisfy
-`Game.IndistinguishableWithin` below `1 / 2` for any resource predicate admitting
-`idParityPredictor`. -/
-theorem not_indistinguishableWithin_parityPrediction_id {Resource : Type*}
-    (Within : ℕ → Resource → Distinguisher → Prop) (ε : ℕ → Resource → ℝ≥0)
-    (n : ℕ) (r : Resource) (hadm : Within n r idParityPredictor) (hlt : ε n r < 1 / 2) :
-    ¬ Game.IndistinguishableWithin
-        (fun P m => ProbComp.eval (parityPredictionGame id P m))
-        (fun _ _ => PMF.uniformOfFintype Bool) Within ε := by
-  intro h
-  have hle := h n r idParityPredictor hadm
-  rw [advantage_parityPredictionGame_id_idParityPredictor] at hle
-  exact hlt.not_ge hle
-
-/-- Explicit distinguisher for `generator id`: verify that the trailing bit matches
-`paddedPredicate` evaluated on the `n`-bit prefix. -/
-def paddedIdDistinguisher : Distinguisher :=
-  fun n y => pure (decide (y.drop n == [paddedPredicate (y.take n)]))
-
-/-- `paddedIdDistinguisher` is uniformly strict PPT. -/
-@[program_certificate]
-theorem isPPT_paddedIdDistinguisher : IsPPT encBool paddedIdDistinguisher := by
-  unfold paddedIdDistinguisher paddedPredicate
-  ppt
-
-private theorem paddedFunction_id (seed : List Bool) : paddedFunction id seed = seed := by
-  simp [paddedFunction]
-
-/-- `paddedIdDistinguisher` accepts `generator id` with probability `1` and uniform `(n + 1)`-bit
-words with probability `1 / 2`, achieving exact distinguishing advantage `1 / 2`. -/
-theorem advantage_generator_id_paddedIdDistinguisher (n : ℕ) :
-    Game.advantage (ProbComp.eval (prgRealGame (generator id) paddedIdDistinguisher n))
-      (distinguishingGame (BitString.uniformList (n + 1)) (paddedIdDistinguisher n)) = 1 / 2 := by
-  have hreal :
-      ProbComp.eval (prgRealGame (generator id) paddedIdDistinguisher n) = PMF.pure true := by
-    rw [eval_prgRealGame, distinguishingGame_eq_bind, generatorEnsemble,
-      Probability.PMF.monad_bind_eq_bind, PMF.bind_map]
-    refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun s hs => ?_).trans
-      (PMF.bind_const _ _)
-    have hlen : s.length = n := BitString.length_of_mem_support_uniformList hs
-    simp [generator, paddedFunction_id, paddedIdDistinguisher, ProbComp.eval_pure, hlen]
-  have hideal : Game.succProbability
-      (distinguishingGame (BitString.uniformList (n + 1)) (paddedIdDistinguisher n)) = 1 / 2 := by
-    rw [distinguishingGame_eq_bind, BitString.uniformList_snoc n,
-      Probability.PMF.monad_bind_eq_bind, PMF.bind_bind]
-    have hstep : ∀ s ∈ (BitString.uniformList n).support,
-        ((PMF.map (fun bit => s ++ [bit]) (PMF.uniformOfFintype Bool)).bind fun word =>
-          ProbComp.eval (paddedIdDistinguisher n word)) = PMF.uniformOfFintype Bool := by
-      intro s hs
-      have hlen : s.length = n := BitString.length_of_mem_support_uniformList hs
-      rw [PMF.bind_map]
-      ext c
-      simp only [Function.comp_def, paddedIdDistinguisher, ProbComp.eval_pure, PMF.bind_apply,
-        PMF.pure_apply, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat, tsum_bool]
-      rw [← hlen, List.take_left, List.drop_left]
-      rcases hp : paddedPredicate s with _ | _ <;> cases c <;> simp [hp]
-    rw [PMF.bind_congr_on_support _ _ (fun _ => PMF.uniformOfFintype Bool) hstep,
-      PMF.bind_const]
-    apply NNReal.coe_injective
-    rw [Game.coe_succProbability, PMF.uniformOfFintype_apply, Fintype.card_bool]
-    norm_num
-  apply NNReal.coe_injective
-  rw [Game.coe_advantage, hreal, hideal, Game.coe_succProbability, PMF.pure_apply_self]
-  simp
-  norm_num
-
-/-- Concrete PRG separation: `generator id` cannot satisfy `Game.IndistinguishableWithin` below
-`1 / 2` for any resource predicate admitting `paddedIdDistinguisher`. -/
-theorem not_indistinguishableWithin_generator_id {Resource : Type*}
-    (Within : ℕ → Resource → Distinguisher → Prop) (ε : ℕ → Resource → ℝ≥0)
-    (n : ℕ) (r : Resource) (hadm : Within n r paddedIdDistinguisher) (hlt : ε n r < 1 / 2) :
-    ¬ Game.IndistinguishableWithin
-        (fun D m => ProbComp.eval (prgRealGame (generator id) D m))
-        (fun D m => distinguishingGame (BitString.uniformList (m + 1)) (D m)) Within ε := by
-  intro h
-  have hle := h n r paddedIdDistinguisher hadm
-  rw [advantage_generator_id_paddedIdDistinguisher] at hle
-  exact hlt.not_ge hle
-
-/-- **Essential `0 < k` boundary witness for finite decoding:** for `n > 0` and the all-ones
-string `x = fun _ => true`, a perfect parity predictor `fun r => x ⬝ᵥ r` has agreement `1`, yet
-with `k = 0` base masks `decode (fun r => x ⬝ᵥ r) 0` misses `x` with probability `1` (proving
-`hk : 0 < k` in `decode_failure_le` cannot be removed). -/
-theorem decode_parity_zero_masks_failure {n : ℕ} (hn : 0 < n) :
-    let x : BitString n := fun _ => true
-    agreement (fun r => x ⬝ᵥ r) x = 1 ∧
-      (decode (fun r => x ⬝ᵥ r) 0).toOuterMeasure
-        {list : Finset (BitString n) | x ∉ list} = 1 := by
-  intro x
-  refine ⟨?_, ?_⟩
-  · rw [agreement_eq_probability]
-    have hmap : (PMF.uniformOfFintype (BitString n)).map (fun r => (x ⬝ᵥ r) == (x ⬝ᵥ r)) =
-        PMF.pure true := by
-      rw [show (fun r : BitString n => (x ⬝ᵥ r) == (x ⬝ᵥ r)) = Function.const _ true from
-        funext fun _ => by simp]
-      exact PMF.map_const (PMF.uniformOfFintype (BitString n)) true
-    rw [hmap, PMF.pure_apply_self, ENNReal.toReal_one]
-  · rw [decode, PMF.toOuterMeasure_map_apply]
-    have hsub : ∀ masks : Fin 0 → BitString n,
-        x ∉ candidates (fun r => x ⬝ᵥ r) masks := by
-      intro masks hmem
-      rw [candidates, Finset.mem_image] at hmem
-      rcases hmem with ⟨g, _, hg⟩
-      have hcoord : candidate (fun r => x ⬝ᵥ r) masks g ⟨0, hn⟩ = x ⟨0, hn⟩ :=
-        congrFun hg ⟨0, hn⟩
-      have hempty : nonemptySubsets 0 = ∅ := by
-        ext s
-        simp [nonemptySubsets, Subsingleton.elim s ∅]
-      have hfalse : candidate (fun r => x ⬝ᵥ r) masks g ⟨0, hn⟩ = false := by
-        simp [candidate, hempty, strictMajorityOn]
-      rw [hfalse] at hcoord
-      simp [x] at hcoord
-    have heq : (candidates fun r => x ⬝ᵥ r) ⁻¹' {list : Finset (BitString n) | x ∉ list} =
-        Set.univ := Set.eq_univ_of_forall hsub
-    rw [heq, PMF.toOuterMeasure_apply]
-    simp
-
-/-- **Essential `0 < precision` boundary witness for pruned list decoding:** at `precision = 0`
-and `n = 1` against the constant-`false` oracle, `listDecodePrunedFailureGame` fails with
-probability `1` (refuting `Game.SuccWithin` below `1`, showing `0 < precision n` in
-`listDecodePrunedFailure_succWithin` is non-removable). -/
-theorem succProbability_listDecodePrunedFailureGame_precision_zero :
-    Game.succProbability
-      (listDecodePrunedFailureGame (fun _ => 0) (fun _ _ => false) 1) = 1 := by
-  classical
-  let B : ∀ n, BitString n → Bool := fun _ _ => false
-  have hagree : agreement (B 1) (fun _ => false) = 1 := by
-    rw [agreement_eq_probability]
-    have hconst : (fun r : BitString 1 => (B 1 r) == ((fun _ => false) ⬝ᵥ r)) =
-        Function.const _ true := by
-      ext r
-      simp only [B, dotProduct]
-      cases r 0 <;> rfl
-    have hmap : (PMF.uniformOfFintype (BitString 1)).map
-        (fun r => (B 1 r) == ((fun _ => false) ⬝ᵥ r)) = PMF.pure true := by
-      rw [hconst]
-      exact PMF.map_const (PMF.uniformOfFintype (BitString 1)) true
-    rw [hmap, PMF.pure_apply_self, ENNReal.toReal_one]
-  have hfail : ∀ res : List (List Bool) × Unit,
-      ¬ ((∀ x : BitString 1,
-          1 / 2 + 1 / ((0 : ℕ) : ℝ) ≤ agreement (B 1) x → List.ofFn x ∈ res.1) ∧
-        (∀ x : BitString 1, List.ofFn x ∈ res.1 →
-          1 / 2 + 1 / (2 * ((0 : ℕ) : ℝ)) ≤ agreement (B 1) x) ∧
-        res.1.Nodup ∧ res.1.length ≤ (0 : ℕ) ^ 2) := by
-    rintro res ⟨hcomp, _, _, hlen⟩
-    have hmem : List.ofFn (fun _ : Fin 1 => false) ∈ res.1 :=
-      hcomp (fun _ => false) (by rw [hagree]; norm_num)
-    have hnil : res.1 = [] := List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (by simpa using hlen))
-    rw [hnil] at hmem
-    simp at hmem
-  have hmap : listDecodePrunedFailureGame (fun _ => 0) B 1 = PMF.pure true := by
-    refine Eq.trans ?_ (PMF.map_const
-      (ProbOracleComp.runWith (bitStringOracle (B 1)) (oracleListDecodePruned ⟨1, 0⟩) ()) true)
-    unfold listDecodePrunedFailureGame
-    dsimp only
-    congr 1
-    exact funext fun res => @decide_eq_true _ (Classical.propDecidable _) (hfail res)
-  change Game.succProbability (listDecodePrunedFailureGame (fun _ => 0) B 1) = 1
-  rw [hmap]
-  simp [Game.succProbability]
 
 end Cslib.Crypto.GoldreichLevin
