@@ -37,6 +37,8 @@ nested binds, the shape their clients use.
 * `Cslib.Crypto.PrimeOrderGroupFamily.advantage_bind_sampleExp_of_eq_of_ne`: two `ZMod q`-indexed
   game families agreeing off a single bad point have advantage at most `q⁻¹ + 1 / 2 ^ n` under
   `sampleExp`.
+* `Cslib.Crypto.PrimeOrderGroupFamily.lt_order_of_mem_support_sampleExp`: every exponent in the
+  support of `sampleExp n d` is strictly less than `F.order d`.
 -/
 
 public section
@@ -168,5 +170,14 @@ theorem advantage_bind_sampleExp_of_eq_of_ne (n : ℕ) (d : F.Desc) (x₀ : ZMod
   rw [Game.coe_advantage, hunif] at hcoe
   rw [← NNReal.coe_le_coe, NNReal.coe_add]
   exact sub_le_iff_le_add'.mp (abs_le.mp hcoe).2
+
+/-- Every exponent in the support of `F.sampleExp n d` is strictly less than `F.order d`. -/
+theorem lt_order_of_mem_support_sampleExp {n : ℕ} {d : F.Desc} {a : ℕ}
+    (ha : a ∈ (ProbComp.eval (F.sampleExp n d)).support) :
+    a < F.order d := by
+  simp only [sampleExp, ProbComp.sampleModNat, ProbComp.eval_map,
+    PMF.mem_support_map_iff] at ha
+  obtain ⟨b, _, rfl⟩ := ha
+  exact Nat.mod_lt b (F.prime_order d).pos
 
 end Cslib.Crypto.PrimeOrderGroupFamily

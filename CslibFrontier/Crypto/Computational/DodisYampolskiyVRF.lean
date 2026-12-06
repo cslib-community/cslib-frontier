@@ -46,11 +46,18 @@ Given `P : Params q G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, 
   `P.eval s x` over `P.nonzeroTargetSpan` (`⟨P.target⟩ \ {0}` when `q` is prime and
   `P.target ≠ 0`, and `GT \ {0}` when `Fintype.card GT = q`) under uniform valid `x` or uniform
   valid `s` (`map_eval_validInputs`, `map_eval_validSecrets`).
-* **Out of scope:** Computational pseudorandomness under the `q`-Decisional Bilinear
-  Diffie–Hellman Inversion (`q`-DBDHI) assumption and word-level PPT pairing machines are not
-  formalized here.
-* **Reference:** Y. Dodis and A. Yampolskiy, *A Verifiable Random Function with Short Proofs and
-  Keys*, Public Key Cryptography (PKC 2005).
+* **Companion modules:** The asymmetric `q`-DBDHI assumption (`PairingGroupFamily.QDBDHI`) is
+  defined in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI`, shifted polynomial
+  exponent arithmetic (`shiftedLinearPoly`, `evalPowers₀`) lives in
+  `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly`, and the word-level
+  algorithms (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
+  reduction without post-challenge oracle queries (`PairingGroupFamily.QDBDHI.dyVrfSecure`) are
+  formalized in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`.
+* **Out of scope:** Post-challenge evaluation oracle queries (`VRFAdversary.guess` receives no
+  oracle; unlike [DodisYampolskiy2005], Definition 1(3)) and a reduction using a fixed base `g₀` in
+  `pk` rather than a fresh randomized base `δ • g₀` are not formalized.
+* **Reference:** [Y. Dodis and A. Yampolskiy, *A Verifiable Random Function with Short Proofs and
+  Keys*][DodisYampolskiy2005], PKC 2005, pp. 416–431.
 
 ## Main definitions
 

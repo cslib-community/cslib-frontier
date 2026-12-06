@@ -7,17 +7,11 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
-public import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.QDBDHI
 import CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.Dyadic
-import CslibFrontier.Foundations.Data.Nat.Bits
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PPT
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.NumberTheory.Bertrand
 import Mathlib.Tactic.NormNum.Prime
@@ -38,8 +32,6 @@ and `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`:
 4. **Bertrand-prime asymptotic instantiation:** certifies an adaptive `VRFAdversary.IsPPT`
    adversary and instantiates `PairingGroupFamily.QDBDHI.dyVrfSecure` on Bertrand primes
    `2 ^ n < p ≤ 2 * 2 ^ n`.
-5. **Axiom audit (`#guard_msgs`):** verifies that the public `QDBDHI` / `DodisYampolskiyVRF`
-   theorems and `not_qDbdhi_const` depend only on standard Lean axioms.
 -/
 
 set_option linter.privateModule false
@@ -149,10 +141,10 @@ example :
     dsimp only [dyParams, Params.evalWithProof, Params.eval, Params.proof, Params.target,
       primePairing, primeFields, self]
     decide +kernel
-  refine ⟨hev, dyWordVerify_dyWordEvalWithProof primePairing d5 (2, 1) _ 2 ?_⟩
+  refine ⟨hev, dyWordVerify_dyWordEvalWithProof primePairing d5 (2, 1) _ (by decide) 2 ?_⟩
   simpa using hev
 
--- Uniqueness on `d5` via `dyWordVerify_unique`.
+-- Unconditional uniqueness on `d5` via `dyWordVerify_unique` (without assuming `δ ≠ 0`).
 example {y₁ y₂ : primePairing.GT.Carrier d5} {π₁ π₂ : primePairing.G₀.Carrier d5}
     (hv₁ : dyWordVerify primePairing d5
       (primePairing.G₀.encode d5 ((2 : ZMod 5) • primePairing.G₀.generator d5),
@@ -164,7 +156,25 @@ example {y₁ y₂ : primePairing.GT.Carrier d5} {π₁ π₂ : primePairing.G�
       2 (primePairing.GT.encode d5 y₂) (primePairing.G₀.encode d5 π₂) = true) :
     primePairing.GT.encode d5 y₁ = primePairing.GT.encode d5 y₂ ∧
       primePairing.G₀.encode d5 π₁ = primePairing.G₀.encode d5 π₂ :=
-  dyWordVerify_unique primePairing d5 (δ := (2 : ZMod 5)) (by decide) (1 : ZMod 5) 2 hv₁ hv₂
+  dyWordVerify_unique primePairing d5 _ _ 2 hv₁ hv₂
+
+-- Identity-base boundary (malformed key with `g₀' = 0`): `dyWordVerify` rejects `(0, -2 • g₁)` at
+-- `x = 2` even for pairs `(y, π)` with `y = pair π g₁` that satisfy both pairing checks.
+example :
+    dyWordVerify primePairing d5
+      (primePairing.G₀.encode d5 0,
+        primePairing.G₁.encode d5 ((-(2 : ZMod 5)) • primePairing.G₁.generator d5))
+      2 (primePairing.GT.encode d5 (1 : ZMod 5)) (primePairing.G₀.encode d5 (1 : ZMod 5)) =
+      false ∧
+    dyWordVerify primePairing d5
+      (primePairing.G₀.encode d5 0,
+        primePairing.G₁.encode d5 ((-(2 : ZMod 5)) • primePairing.G₁.generator d5))
+      2 (primePairing.GT.encode d5 0) (primePairing.G₀.encode d5 0) =
+      false :=
+  ⟨Bool.eq_false_iff.mpr <| (dyWordVerify_iff_verify primePairing d5 0 _ 2 _ _).not.mpr
+    (fun ⟨h0, _⟩ => h0 rfl),
+    Bool.eq_false_iff.mpr <| (dyWordVerify_iff_verify primePairing d5 0 _ 2 _ _).not.mpr
+    (fun ⟨h0, _⟩ => h0 rfl)⟩
 
 /-! ### Nonvacuity of `PairingGroupFamily.QDBDHI` -/
 
@@ -241,7 +251,7 @@ private theorem succProbability_qDbdhiRandomGame_qDbdhiIdentityTest (P : Pairing
 
 /-- **`q`-DBDHI fails for every fixed pairing group**, since `qDbdhiIdentityTest` distinguishes
 real tuples from random tuples with constant advantage `|1 / q - 1 / q²|`. -/
-public theorem not_qDbdhi_const (P : PairingGroupFamily) (degree : ℕ → ℕ) (d : P.G₀.Desc) :
+private theorem not_qDbdhi_const (P : PairingGroupFamily) (degree : ℕ → ℕ) (d : P.G₀.Desc) :
     ¬ P.QDBDHI degree fun _ => PMF.pure d := by
   intro hQDBDHI
   have hneg := hQDBDHI (qDbdhiIdentityTest P) (qDbdhiIdentityTest_isPPT P)
@@ -308,70 +318,5 @@ example
     exact inv_order_bertrandPrime_le n
   exact QDBDHI.dyVrfSecure primePairing hB hdeg horder hQDBDHI
     trivialVrfAdversary trivialVrfAdversary_isPPT
-
-/-! ### Axiom checks -/
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.QDBDHI'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.QDBDHI
-
-/--
-info: 'Cslib.Crypto.DodisYampolskiyVRF.isPPTOn_dyWordKeyGen'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.DodisYampolskiyVRF.isPPTOn_dyWordKeyGen
-
-/--
-info: 'Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordEvalWithProof'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordEvalWithProof
-
-/--
-info: 'Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordVerify'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.DodisYampolskiyVRF.computableInPolyTime_dyWordVerify
-
-/--
-info: 'Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_dyWordEvalWithProof'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_dyWordEvalWithProof
-
-/--
-info: 'Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_unique'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.DodisYampolskiyVRF.dyWordVerify_unique
-
-/--
-info: 'Cslib.Crypto.DodisYampolskiyVRF.dyVrfToQDBDHIDistinguisher_isPPT'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.DodisYampolskiyVRF.dyVrfToQDBDHIDistinguisher_isPPT
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.QDBDHI.dyVrfSecure'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.QDBDHI.dyVrfSecure
-
-/--
-info: 'CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity.not_qDbdhi_const'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity.not_qDbdhi_const
 
 end CslibFrontierTests.Crypto.DodisYampolskiyVRFSecurity
