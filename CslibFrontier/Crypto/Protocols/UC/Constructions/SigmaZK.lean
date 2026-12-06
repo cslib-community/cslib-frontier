@@ -22,7 +22,6 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
 
 /-!
 # Language-Membership UC Zero-Knowledge from Sigma Protocols
@@ -90,7 +89,6 @@ In the ideal world, `sigmaZKSim` emulates `fcomVal 1 E` internally:
   `Cslib.Crypto.Protocols.UC.listRepetitionSim`,
   `Cslib.Crypto.Protocols.UC.listRepetitionParams`,
   `Cslib.Crypto.Protocols.UC.sigmaZKSecurity_listRepetition`,
-  `Cslib.Crypto.Protocols.UC.negligible_inv_card_pow_succ`,
   `Cslib.Crypto.Protocols.UC.realizes_sigmaZK_listRepetition`, and
   `Cslib.Crypto.Protocols.UC.eval_exec_sigmaZKHonestEnv_listRepetition`: `(κ + 1)`-fold parallel
   repetition over fixed `List` carrier types amplifying any single Sigma protocol with
@@ -553,15 +551,6 @@ theorem sigmaZKSecurity_listRepetition {W X T E Z : Type} [Nonempty W] [Fintype 
     simpa only [listRepetitionParams, ENNReal.coe_pow] using
       eval_replicate_apply_le hatom (κ + 1) es
 
-/-- For any finite type `E` of cardinality at least `2`, the `(κ + 1)`-fold uniform-atom
-decay `(Fintype.card E : ℝ≥0)⁻¹ ^ (κ + 1)` is negligible. -/
-theorem negligible_inv_card_pow_succ (E : Type) [Fintype E] (hcard : 2 ≤ Fintype.card E) :
-    Negligible (fun κ => (Fintype.card E : ℝ≥0)⁻¹ ^ (κ + 1)) := by
-  have hlt : (Fintype.card E : ℝ≥0)⁻¹ < 1 :=
-    inv_lt_one_of_one_lt₀ (by exact_mod_cast (by omega : 1 < Fintype.card E))
-  exact negligible_of_le (negligible_geometric hlt) fun κ =>
-    pow_le_pow_of_le_one zero_le hlt.le (Nat.le_succ κ)
-
 /-- Asymptotic UC realization (`Realizes`) of the language-membership functionality
 `fzkMembership R` via `(κ + 1)`-fold parallel repetition of any single fixed 2-special-sound,
 perfect-special-HVZK Sigma protocol `P` with `2 ≤ Fintype.card E`. -/
@@ -588,7 +577,8 @@ theorem realizes_sigmaZK_listRepetition {W X T E Z : Type} [Nonempty W] [Fintype
     simpa [Polynomial.eval_mul, Polynomial.eval_add] using
       listRepetitionSim_isQueryBounded e₀ hsimB κ x es
   exact realizes_sigmaZK (listRepetitionParams R P sampleCommit) hsec hCh hSim negligible_zero
-    (negligible_inv_card_pow_succ E hcard)
+    ((negligible_geometric
+      (inv_lt_one_of_one_lt₀ (by exact_mod_cast (by omega : 1 < Fintype.card E)))).shift 1)
 
 /-- Honest-run completeness for `listRepetitionParams`, derived from `SigmaProtocol.SpecialHVZK`
 and the challenge length invariant of `OracleComp.replicate`. -/

@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Traverse
+import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
 
 /-!
@@ -48,22 +49,6 @@ namespace Cslib.Crypto.Protocols.UC
 open Cslib.Crypto Cslib.Crypto.Protocols Cslib.Probability Turing.MultiTapeTM
 open scoped NNReal
 
-private theorem all_zip_map_verify {W X T E Z : Type} (P : SigmaProtocol W X T E Z)
-    {encX : X ↪ List Bool} {encT : T ↪ List Bool}
-    {encE : E ↪ List Bool} {encZ : Z ↪ List Bool}
-    {f : ℕ × List Bool × List Bool × List Bool × List Bool → Bool}
-    (hreal : ∀ κ x t e z, f (κ, encX x, encT t, encE e, encZ z) = P.verify x t e z)
-    (κ : ℕ) (x : X) :
-    ∀ (ts : List T) (es : List E) (zs : List Z),
-      ((ts.map encT).zip ((es.map encE).zip (zs.map encZ))).all
-        (fun p => f (κ, encX x, p.1, p.2.1, p.2.2)) =
-      (ts.zip (es.zip zs)).all fun (t, e, z) => P.verify x t e z
-  | [], _, _ => rfl
-  | _ :: _, [], _ => rfl
-  | _ :: _, _ :: _, [] => rfl
-  | t :: ts, e :: es, z :: zs => by
-    simp [all_zip_map_verify P hreal κ x ts es zs, hreal]
-
 private theorem eval_mapM_map_eq {α β γ : Type} (f : α → ProbComp β) (g : β → γ)
     (f' : α → ProbComp γ) (hfg : ∀ a, (ProbComp.eval (f a)).map g = ProbComp.eval (f' a)) :
     ∀ xs : List α,
@@ -92,6 +77,7 @@ private theorem listRepetition_efficientVerifier {W X T E Z : Type} (P : SigmaPr
     SigmaProtocol.EfficientVerifier (fun κ => listRepetition P (κ + 1))
       (sigmaZKEncoding encX (encList encT) (encList encE) (encList encZ)) := by
   obtain ⟨f, hf, hreal⟩ := hver
+  simp only [SigmaProtocol.VerifierRealizedBy] at hreal
   let eV := encProd encUnary (encProd encBits (encProd encBits (encProd encBits encBits)))
   let fList : ℕ × List Bool × List Bool × List Bool × List Bool → Bool := fun p =>
     let ts := frames p.2.2.1
@@ -114,10 +100,9 @@ private theorem listRepetition_efficientVerifier {W X T E Z : Type} (P : SigmaPr
         (q.1.1, q.1.2.1, q.2.1, q.2.2.1, q.2.2.2))
       (encProd eV (encProd encBits (encProd encBits encBits))) eV := by unfold eV; fun_prop
   have hall := ComputableInPolyTime.allWith (hf.comp hprep) .id' hzip
-  refine ⟨fList, (ComputableInPolyTime.of_finite (encOut := encBool)
-    fun b : Bool × Bool => b.1 && b.2).comp (hlens.prod hall), fun κ x ts es zs => ?_⟩
-  simp only [fList, listRepetition, frames_encList, List.length_map,
-    all_zip_map_verify P hreal κ x ts es zs]
+  refine ⟨fList, ComputableInPolyTime.bool_and.comp (hlens.prod hall), fun κ x ts es zs => ?_⟩
+  simp only [fList, listRepetition, frames_encList, List.length_map, List.zip_map, List.all_map,
+    Function.comp_def, Prod.map_fst, Prod.map_snd, hreal]
 
 private theorem listRepetition_simulator_isPPT {X T E Z : Type} (e₀ : E)
     (simComp : X → E → ProbComp (T × Z))
@@ -235,7 +220,9 @@ theorem sigmaZK_listRepetition_emulatesOn_admissible {W X T E Z AdvQ AdvR : Type
   exact sigmaZK_emulatesOn_admissible (listRepetitionParams R P sampleCommit)
     decX decW (Decoder.list decT) (Decoder.list decE) (Decoder.list decZ) control
     (listRepetitionParams_isPPT P e₀ sampleCommit simComp hver hch hsimPPT)
-    hsec negligible_zero (negligible_inv_card_pow_succ E hcard)
+    hsec negligible_zero
+    ((negligible_geometric
+      (inv_lt_one_of_one_lt₀ (by exact_mod_cast (by omega : 1 < Fintype.card E)))).shift 1)
 
 end Cslib.Crypto.Protocols.UC
 
