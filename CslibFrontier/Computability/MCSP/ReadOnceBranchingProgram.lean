@@ -59,6 +59,12 @@ The bounds are stated for arities `6 n`, the arities the reduction produces.
   `Cslib.BranchingPrograms.NBP.factorial_le_four_mul_size_of_forall_accepts_iff_total_binaryGate`,
   `Cslib.BranchingPrograms.NBP.factorial_le_four_mul_size_of_forall_accepts_sumElim_iff_mcsp`:
   the lower bounds for total truth tables.
+* `Cslib.BranchingPrograms.NBP.factorial_le_six_mul_contactNodes_of_forall_accepts_iff_partialMCSP`,
+  `Cslib.BranchingPrograms.NBP.factorial_le_eight_mul_contactNodes_of_forall_accepts_iff_mcsp`:
+  the lower bounds in the source's measure, the number of nodes with contacts of a querying
+  program.
+* `Cslib.BranchingPrograms.NBP.exists_isReadOnce_independentSet_of_forall_accepts_iff`: a program
+  for partial MCSP gives one for Bipartite Permutation Independent Set.
 * `Cslib.BranchingPrograms.NBP.accepts_toPartial_iff_mem_partialMCSP`,
   `Cslib.BranchingPrograms.NBP.accepts_toPartial_iff_mem_binaryGate`,
   `Cslib.BranchingPrograms.NBP.accepts_toTotal_iff_mem_mcsp`: total and partial tables.

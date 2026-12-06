@@ -66,12 +66,13 @@ namespace BipartiteEdge
 
 variable {n : ℕ}
 
-/-- An edge is its left end and its right end. -/
-def equivProd : BipartiteEdge n ≃ (Fin n × Fin n) × (Fin n × Fin n) where
-  toFun e := (e.left, e.right)
-  invFun p := ⟨p.1, p.2⟩
-
-instance : Fintype (BipartiteEdge n) := Fintype.ofEquiv _ equivProd.symm
+/-- An edge is its left end and its right end, so there are finitely many. -/
+instance : Fintype (BipartiteEdge n) :=
+  Fintype.ofEquiv ((Fin n × Fin n) × (Fin n × Fin n))
+    { toFun := fun p => ⟨p.1, p.2⟩
+      invFun := fun e => (e.left, e.right)
+      left_inv := fun _ => rfl
+      right_inv := fun _ => rfl }
 
 end BipartiteEdge
 

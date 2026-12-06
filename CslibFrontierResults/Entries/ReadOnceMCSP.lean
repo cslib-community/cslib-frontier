@@ -18,8 +18,8 @@ register_result "glinskih-riazanov-read-once-mcsp" where
   topic := "meta-complexity"
   sources := [
     { paper := Glinskih2024, theorem := "Theorems 15, 18, 21 and 23, Lemmas 17 and 25",
-      locator := "Chapter 3; https://hdl.handle.net/2144/53086" },
-    { paper := GlinskihRiazanov2022, theorem := unverified, locator := unverified }
+      locator := "Chapter 2, Sections 2.1-2.3 (pp. 16-19), Chapter 3, Sections 3.1-3.4 \
+        (pp. 20-38); https://hdl.handle.net/2144/53086" }
   ]
   theorems := [
     Cslib.BranchingPrograms.NBP.factorial_le_two_mul_size_of_forall_accepts_iff_partialMCSP,
@@ -41,10 +41,14 @@ register_result "glinskih-riazanov-read-once-mcsp" where
     Cslib.BranchingPrograms.NBP.exists_isReadOnce_accepts_iff_mcsp,
     Cslib.BranchingPrograms.NBP.exists_isReadOnce_accepts_iff_partialMCSP
   ]
-  review := .recorded
-  reviewNote := "Chapter 3 of the dissertation was read by the authoring side only, with the \
-    authors' conference talk slides; the proceedings paper was not read. Awaiting a non-author \
-    source check."
+  review := .externalAgentReviewed
+  reviewNote := "Outside-authoring-fleet agent source check (not human review) by \
+    jetski-636e-rev-11541-r2, posting from the SamuelSchlesinger account, on 2026-12-06 at \
+    a55146a46 of the dissertation Glinskih2024 (OpenBU, Chapter 2, Sections 2.1-2.3, pp. 16-19, \
+    and Chapter 3, Sections 3.1-3.4, pp. 20-38), in \
+    https://github.com/cslib-community/cslib-frontier/pull/11541#issuecomment-7456072563. The \
+    LATIN 2022 proceedings paper (GlinskihRiazanov2022) was not read; it stays in the \
+    bibliography and the module references but not among the sources."
   scope := "For every n at least 2 and syntactically read-once nondeterministic branching \
     programs (on every path each input is tested at most once) in the switching-network model, \
     whose size is the number of contacts: a program deciding partial MCSP on partial truth tables \
