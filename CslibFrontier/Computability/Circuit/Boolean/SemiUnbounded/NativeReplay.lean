@@ -216,7 +216,7 @@ private theorem popGateRegister_runBranch (tape : Fin k) (cfg : AuxPDA.Cfg k Boo
   simp only [mid, Function.update_idem,
     show Function.update cfg.tapes.workTapePos tape 0 = cfg.tapes.workTapePos by
       rw [← hhead, Function.update_eq_self],
-    Sequential.right, Cfg.withState, Cfg.mapState, Option.map_none] at hfull
+    Sequential.right, Cfg.withState] at hfull
   refine ⟨hc.mono (by simp only [List.length_replicate]; omega), _, hfull, fun _ hr =>
     huniq _ _ hr rfl⟩
 
@@ -444,7 +444,7 @@ private theorem orTransfer_accepted {State : Type} (tapes : GateVisitTapes k)
     rfl
   · have he : out.tapes.state = none := hh
     change (Dispatch.embed (State := fun _ : Bool => Unit) true out).tapes.state = none
-    simp [Dispatch.embed, Cfg.mapState, he]
+    simp [Dispatch.embed, AuxPDA.Cfg.mapState, he]
   · change out.tapes.workTapes tapes.status (out.tapes.workTapePos tapes.status) = some true
     rw [hwork, hheads, Function.update_of_ne hdisjoint.symm]
     exact h
@@ -5345,7 +5345,7 @@ theorem exists_compiledReplayRoot {A : Type} {encA : A ↪ List Bool}
     readyOut
   have hentry : Sequential.left loop (Sequential.left (rewindAuxWorkWord layout.gate.frame) cfg) =
       start := by
-    simp only [start, machine, startReplayStack, Sequential.left, seq_q₀, Cfg.mapState,
+    simp only [start, machine, startReplayStack, Sequential.left, seq_q₀, Turing.Cfg.mapState,
       Cfg.withState, hstate, Option.elim_some]
   rw [hentry] at hwholeClock hwholeSpace hwholeReady htrace
   refine ⟨hwholeClock.mono (Nat.add_le_add_right (by

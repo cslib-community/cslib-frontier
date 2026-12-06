@@ -297,6 +297,131 @@ theorem mem_liveStates_iff {State Choice : Type*} [DecidableEq State] [Nonempty 
         ⟨hstep hil hm (hc i le_rfl hil), c, fun j hj hhi => hc j (by omega) hhi, ?_⟩⟩
       exact (hfirst c hil state) ▸ ha
 
+/-- Backward filtering from layer `i < n` retains the states of layer `i` having an allowed
+transition into the live states of layer `i + 1`. -/
+theorem liveStates_sub_of_lt {State Choice : Type*} [DecidableEq State] (layer : ℕ → List State)
+    (choices : ℕ → List Choice) (step : ℕ → State → Choice → State) (accept : State → Bool)
+    {i n : ℕ} (hi : i < n) :
+    liveStates layer choices step accept (n - i) i =
+      (layer i).filter fun state =>
+        (choices i).any fun choice =>
+          step i state choice ∈ liveStates layer choices step accept (n - (i + 1)) (i + 1) := by
+  rw [show n - i = (n - (i + 1)) + 1 by omega]
+  rfl
+
+private theorem stateOf_congr {State Choice : Type*} {step : ℕ → State → Choice → State}
+    {init : State} {stateOf : (ℕ → Choice) → ℕ → State}
+    (hs0 : ∀ c, stateOf c 0 = init)
+    (hss : ∀ c i, stateOf c (i + 1) = step i (stateOf c i) (c i))
+    {c d : ℕ → Choice} {i : ℕ} (h : ∀ j < i, c j = d j) : stateOf c i = stateOf d i := by
+  induction i with
+  | zero => rw [hs0, hs0]
+  | succ i ih =>
+    rw [hss, hss, ih fun j hj => h j (Nat.lt_succ_of_lt hj), h i (Nat.lt_succ_self i)]
+
+/-- On exact layers generated from `init` by `step` over `choices`, the states of layer `i` are
+exactly those reached by allowed choices on `[0, i)`. -/
+theorem mem_exactLayer_iff {State Choice : Type*} [Nonempty Choice]
+    {layer : ℕ → List State} {choices : ℕ → List Choice}
+    {step : ℕ → State → Choice → State} {init : State} {stateOf : (ℕ → Choice) → ℕ → State}
+    (h0 : layer 0 = [init])
+    (hsucc : ∀ i st, st ∈ layer (i + 1) ↔
+      ∃ st₀ ∈ layer i, ∃ b ∈ choices i, step i st₀ b = st)
+    (hs0 : ∀ c, stateOf c 0 = init)
+    (hss : ∀ c i, stateOf c (i + 1) = step i (stateOf c i) (c i))
+    {i : ℕ} {st : State} :
+    st ∈ layer i ↔ ∃ c, (∀ j < i, c j ∈ choices j) ∧ stateOf c i = st := by
+  induction i generalizing st with
+  | zero =>
+    rw [h0, List.mem_singleton]
+    exact ⟨fun h => ⟨fun _ => Classical.choice inferInstance,
+      fun _ hj => absurd hj (Nat.not_lt_zero _), by rw [hs0, h]⟩,
+      fun ⟨_, _, h⟩ => by rw [← h, hs0]⟩
+  | succ i ih =>
+    rw [hsucc]
+    constructor
+    · rintro ⟨st₀, h₀, b, hb, rfl⟩
+      obtain ⟨c, hc, rfl⟩ := ih.1 h₀
+      refine ⟨Function.update c i b, fun j hj => ?_, ?_⟩
+      · rcases eq_or_ne j i with rfl | hne
+        · rwa [Function.update_self]
+        · rw [Function.update_of_ne hne]; exact hc j (by omega)
+      · rw [hss, Function.update_self,
+          stateOf_congr hs0 hss fun j hj => Function.update_of_ne (Nat.ne_of_lt hj) _ _]
+    · rintro ⟨c, hc, rfl⟩
+      exact ⟨stateOf c i, ih.2 ⟨c, fun j hj => hc j (Nat.lt_succ_of_lt hj), rfl⟩,
+        c i, hc i (Nat.lt_succ_self i), (hss c i).symm⟩
+
+private def runFrom {State Choice : Type*} (step : ℕ → State → Choice → State)
+    (c : ℕ → Choice) : ℕ → ℕ → State → State
+  | 0, _, st => st
+  | k + 1, i, st => runFrom step c k (i + 1) (step i st (c i))
+
+private theorem runFrom_stateOf {State Choice : Type*} {step : ℕ → State → Choice → State}
+    {stateOf : (ℕ → Choice) → ℕ → State}
+    (hss : ∀ c i, stateOf c (i + 1) = step i (stateOf c i) (c i))
+    {c : ℕ → Choice} {n : ℕ} :
+    ∀ {k i : ℕ}, i + k = n → runFrom step c k i (stateOf c i) = stateOf c n
+  | 0, i, hi => by simp only [Nat.add_zero] at hi; subst hi; rfl
+  | k + 1, i, hi => by
+    simp only [runFrom, ← hss]
+    exact runFrom_stateOf hss (by omega)
+
+private theorem runFrom_congr {State Choice : Type*} {step : ℕ → State → Choice → State}
+    {c d : ℕ → Choice} :
+    ∀ {k i : ℕ} {st : State}, (∀ x, i ≤ x → x < i + k → c x = d x) →
+      runFrom step c k i st = runFrom step d k i st
+  | 0, _, _, _ => rfl
+  | k + 1, i, st, h => by
+    simp only [runFrom, h i le_rfl (by omega)]
+    exact runFrom_congr fun x h1 h2 => h x (by omega) (by omega)
+
+/-- On exact layers generated from `init` by `step` over `choices`, no transition by `b` out of
+layer `j < n` reaches a live state of layer `j + 1` if and only if no allowed choice sequence
+with `c j = b` reaches an accepting state at layer `n`. -/
+theorem forall_not_liveStates_iff {State Choice : Type*} [DecidableEq State]
+    {layer : ℕ → List State} {choices : ℕ → List Choice} {step : ℕ → State → Choice → State}
+    {accept : State → Bool} {n : ℕ} {init : State} {stateOf : (ℕ → Choice) → ℕ → State}
+    (h0 : layer 0 = [init])
+    (hsucc : ∀ i st, st ∈ layer (i + 1) ↔
+      ∃ st₀ ∈ layer i, ∃ b ∈ choices i, step i st₀ b = st)
+    (hs0 : ∀ c, stateOf c 0 = init)
+    (hss : ∀ c i, stateOf c (i + 1) = step i (stateOf c i) (c i))
+    {j : ℕ} (hj : j < n) {b : Choice} (hb : b ∈ choices j) :
+    (∀ st ∈ layer j, step j st b ∉ liveStates layer choices step accept (n - (j + 1)) (j + 1)) ↔
+      ¬ ∃ c, (∀ x < n, c x ∈ choices x) ∧ c j = b ∧ accept (stateOf c n) = true := by
+  have : Nonempty Choice := ⟨b⟩
+  have hmem := fun {i st} => mem_exactLayer_iff h0 hsucc hs0 hss (i := i) (st := st)
+  have hlive := fun {st} => mem_liveStates_iff (layer := layer) (choices := choices) (step := step)
+    (accept := accept) (n := n) (finish := fun c i s => runFrom step c (n - i) i s)
+    (fun _ hs hc => (hsucc _ _).2 ⟨_, hs, _, hc, rfl⟩)
+    (fun _ _ => by simp [runFrom])
+    (fun c i hil s => by rw [show n - i = (n - (i + 1)) + 1 by omega]; rfl)
+    (n - (j + 1)) (i := j + 1) (by omega) (state := st)
+  constructor
+  · rintro hall ⟨c, hc, hcj, hfin⟩
+    have hst : stateOf c j ∈ layer j := hmem.2 ⟨c, fun x hx => hc x (by omega), rfl⟩
+    refine hall (stateOf c j) hst (hlive.2 ⟨(hsucc _ _).2 ⟨_, hst, b, hb, rfl⟩,
+      c, fun x _ hx => hc x hx, ?_⟩)
+    rwa [← hcj, ← hss, runFrom_stateOf hss (n := n) (i := j + 1) (k := n - (j + 1)) (by omega)]
+  · rintro hns st hst hA
+    obtain ⟨c₁, hc₁, rfl⟩ := hmem.1 hst
+    obtain ⟨-, c₂, hc₂, hfin⟩ := hlive.1 hA
+    let c : ℕ → Choice := fun x => if x < j then c₁ x else if x = j then b else c₂ x
+    have h1 : ∀ x < j, c x = c₁ x := fun x hx => by simp [c, hx]
+    have h2 : ∀ x, j + 1 ≤ x → x < n → c x = c₂ x := fun x hx _ => by
+      simp [c, show ¬ x < j by omega, show x ≠ j by omega]
+    have hcj : c j = b := by simp [c]
+    refine hns ⟨c, fun x hx => ?_, hcj, ?_⟩
+    · by_cases h : x < j
+      · rw [h1 x h]; exact hc₁ x h
+      · by_cases h' : x = j
+        · subst h'; rw [hcj]; exact hb
+        · rw [h2 x (by omega) hx]; exact hc₂ x (by omega) hx
+    · rw [← runFrom_stateOf hss (i := j + 1) (k := n - (j + 1)) (by omega), hss, hcj,
+        stateOf_congr hs0 hss h1, runFrom_congr fun x hlo hhi => h2 x hlo (by omega)]
+      exact hfin
+
 end DynamicProgramming
 
 end Cslib.Logic.PL.VeriPB
