@@ -22,6 +22,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
@@ -31,8 +32,9 @@ import CslibFrontier.Tactic.PolyTime
 /-!
 # The Decision Linear (DLIN) assumption over prime-order group families
 
-This module defines the Decision Linear (`DLIN`) assumption (Boneh, Boyen, and Shacham 2004) over
-a `PrimeOrderGroupFamily`, proves its equivalence to the word-level encoded distinguisher
+This module defines the Decision Linear (`DLIN`) assumption ([BonehBoyenShacham2004], Section 3.2,
+Definition 3.2, pp. 3–4 of the authors' copy) over a `PrimeOrderGroupFamily`, proves its
+equivalence to the word-level encoded distinguisher
 formulation (`dlin_iff_encoded`), proves that `DDH` implies `DLIN` (`DDH.dlin`), and proves that
 `DLIN` implies `DiscreteLog` (`DLIN.discreteLog`) and forces `1 / F.order (d n)` to be negligible on
 deterministic schedules (`DLIN.negligible_inv_order_pure`).
@@ -179,10 +181,12 @@ noncomputable def dlinRandomGame (setup : ℕ → PMF F.Desc) (D : DLINDistingui
     (n : ℕ) : Game :=
   Game.withSetup (setup n) fun d => dlinRandomExperiment F d (D n d)
 
-/-- The Decision Linear assumption for a prime-order group family and setup law, novel to this
-library (after Boneh, Boyen, and Shacham 2004, Section 3): every uniform strict PPT distinguisher
-has negligible advantage between `dlinRealGame` and `dlinRandomGame`. As for `DDH`, `setup` is an
-arbitrary `ℕ → PMF F.Desc` without requiring an efficient parameter sampler. -/
+/-- The Decision Linear assumption ([BonehBoyenShacham2004], Section 3.2, Definition 3.2, pp. 3–4
+of the authors' copy) for a prime-order group family and setup law: every uniform strict PPT
+distinguisher has negligible advantage between `dlinRealGame` and `dlinRandomGame`. As for `DDH`,
+`setup` is an arbitrary `ℕ → PMF F.Desc` without requiring an efficient parameter sampler, and
+`dlinRandomExperiment` samples `c • h` rather than uniform `η ∈ G` (differing by at most `1 / q`
+when `h = 0`). -/
 def DLIN (setup : ℕ → PMF F.Desc) : Prop :=
   Game.Indistinguishable (dlinRealGame F setup) (dlinRandomGame F setup)
     DLINDistinguisher.IsPPT
@@ -390,12 +394,6 @@ theorem isPPT_ddhToDLINDistinguisher {D : DLINDistinguisher F} (hD : D.IsPPT) :
       (((b : ZMod (F.order inp.groupParameters)) * (y : ZMod (F.order inp.groupParameters))) • g)
       t₃) (isPPTOn_ddhToDLIN_s1 F hD)
 
-private theorem pmf_swap_3 {α : Type*} (μ : PMF α) (f : α → α → α → Game) :
-    (μ.bind fun x => μ.bind fun y => μ.bind fun z => f x y z) =
-      μ.bind fun z => μ.bind fun x => μ.bind fun y => f x y z := by
-  simp_rw [PMF.bind_comm μ μ (fun y z => f _ y z)]
-  exact PMF.bind_comm μ μ fun x z => μ.bind fun y => f x y z
-
 private theorem advantage_dlinReal_ddhReal_le (setup : ℕ → PMF F.Desc)
     (D : DLINDistinguisher F) (n : ℕ) :
     Game.advantage
@@ -428,7 +426,7 @@ private theorem advantage_dlinReal_ddhReal_le (setup : ℕ → PMF F.Desc)
                 k xh a xu xv b := by
     simp only [dlinRealExperiment, g, k, ProbComp.eval_uniform, pmf_norm]
     congr 1; funext xu; congr 1; funext xv
-    rw [pmf_swap_3]
+    pmf_hoist (occ := 3) (PMF.uniformOfFintype (ZMod (F.order d)))
     congr 1; funext b; congr 1; funext xh; congr 1; funext a
     simp only [smul_smul, mul_comm a xu]
     split_ifs with h0
@@ -506,10 +504,7 @@ private theorem advantage_dlinRandom_ddhRandom_le (setup : ℕ → PMF F.Desc)
                     ((c * α) • g)) := by
     simp only [dlinRandomExperiment, g, ProbComp.eval_uniform, pmf_norm]
     congr 1; funext xu; congr 1; funext xv
-    exact pmf_swap_3 _ fun xh a b =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun c =>
-        ProbComp.eval (D n d (xu • g) (xv • g) (xh • g) ((a * xu) • g) ((b * xv) • g)
-          ((c * xh) • g))
+    pmf_swap
   rw [h1, h2]
   dsimp only [k, g]
   simp_rw [ddhRandom_bind_gamma_eq F D n d]
@@ -887,31 +882,6 @@ private theorem advantage_bind_sampleExp_quad_le (n : ℕ) (d : F.Desc)
     fun α => F.advantage_bind_sampleExp_triple_le n d (k α)
   calc _ ≤ (1 : ℝ≥0) / 2 ^ n + 3 / 2 ^ n := add_le_add h1 h2
     _ = 4 / 2 ^ n := by rw [← add_div]; norm_num
-
-private theorem sq_tsum_pmf_le {α : Type*} (μ : PMF α) (f : α → ℝ≥0) (hle : ∀ x, f x ≤ 1) :
-    (∑' x, (μ x).toReal * (f x : ℝ)) ^ 2 ≤ ∑' x, (μ x).toReal * ((f x : ℝ) ^ 2) := by
-  have hμ : Summable fun x => (μ x).toReal := Cslib.Probability.PMF.summable_toReal μ
-  have hf1 : Summable fun x => (μ x).toReal * (f x : ℝ) :=
-    hμ.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (f x).coe_nonneg)
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg (by exact_mod_cast hle x)
-  have hf2 : Summable fun x => (μ x).toReal * ((f x : ℝ) ^ 2) :=
-    hμ.of_nonneg_of_le (fun x => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _))
-      fun x => mul_le_of_le_one_right ENNReal.toReal_nonneg
-        (pow_le_one₀ (f x).coe_nonneg (by exact_mod_cast hle x))
-  set m : ℝ := ∑' x, (μ x).toReal * (f x : ℝ)
-  have hvar : 0 ≤ ∑' x, (μ x).toReal * ((f x : ℝ) - m) ^ 2 :=
-    tsum_nonneg fun x => mul_nonneg ENNReal.toReal_nonneg (sq_nonneg _)
-  have hexp : (∑' x, (μ x).toReal * ((f x : ℝ) - m) ^ 2) =
-      (∑' x, (μ x).toReal * ((f x : ℝ) ^ 2)) - m ^ 2 := by
-    have hs : (fun x => (μ x).toReal * ((f x : ℝ) - m) ^ 2) =
-        fun x => (μ x).toReal * ((f x : ℝ) ^ 2) - 2 * m * ((μ x).toReal * (f x : ℝ)) +
-          m ^ 2 * (μ x).toReal := by
-      funext x; ring
-    rw [hs, Summable.tsum_add (hf2.sub (hf1.mul_left _)) (hμ.mul_left _),
-      Summable.tsum_sub hf2 (hf1.mul_left _), tsum_mul_left, tsum_mul_left,
-      Cslib.Probability.PMF.tsum_toReal]
-    ring
-  linarith
 
 private noncomputable def dlPerGroupGame (F : PrimeOrderGroupFamily)
     (A : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) (d : F.Desc) : Game :=
@@ -1499,13 +1469,32 @@ private theorem dlinIdeal_prob_diff (A : ℕ → F.Desc × List Bool → ProbCom
   rw [hcast, hdiff]
   nlinarith
 
-private theorem advantage_dlinReal_ideal_le (setup : ℕ → PMF F.Desc)
-    (A : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) :
-    Game.advantage (dlinRealGame F setup (dlinToDiscreteLogDistinguisher F A) n)
-      ((setup n).bind (dlinIdealRealExp F A n)) ≤ 4 / 2 ^ n := by
-  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+private theorem advantage_dlinToDiscreteLog_ideal_le
+    (A : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) (d : F.Desc)
+    (xu xv xh a b z : ZMod (F.order d)) :
+    let g := F.generator d
+    Game.advantage
+      (ProbComp.eval (dlinToDiscreteLogDistinguisher F A n d
+        (xu • g) (xv • g) (xh • g) ((a * xu) • g) ((b * xv) • g) ((z * xh) • g)))
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun s₀ =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun s₁ =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun s₂ =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun s₃ =>
+              (ProbComp.eval (A n (d, F.encode d (xu • g + s₀ • g)))).bind fun r₁ =>
+                (ProbComp.eval (A n (d, F.encode d ((a * xu) • g + s₁ • g)))).bind fun r₂ =>
+                  (ProbComp.eval (A n (d, F.encode d (xv • g + s₂ • g)))).bind fun r₃ =>
+                    (ProbComp.eval (A n (d, F.encode d ((b * xv) • g + s₃ • g)))).bind fun r₄ =>
+                      let x := (ofBits r₁ : ZMod (F.order d)) - s₀
+                      let w₁ := (ofBits r₂ : ZMod (F.order d)) - s₁
+                      let y := (ofBits r₃ : ZMod (F.order d)) - s₂
+                      let w₂ := (ofBits r₄ : ZMod (F.order d)) - s₃
+                      PMF.pure (decide (x ≠ 0 ∧ y ≠ 0 ∧ x • g = xu • g ∧
+                        w₁ • g = (a * xu) • g ∧ y • g = xv • g ∧ w₂ • g = (b * xv) • g ∧
+                        (w₁ * y + w₂ * x) • (xh • g) = (x * y) • ((z * xh) • g)))) ≤
+      4 / 2 ^ n := by
+  dsimp only
   let q := F.order d; let g := F.generator d
-  let kL (xu xv xh a b : ZMod q) (s₀ s₁ s₂ s₃ : ZMod q) : Game :=
+  let kL (s₀ s₁ s₂ s₃ : ZMod q) : Game :=
     (ProbComp.eval (A n (d, F.encode d (xu • g + s₀ • g)))).bind fun r₁ =>
       (ProbComp.eval (A n (d, F.encode d ((a * xu) • g + s₁ • g)))).bind fun r₂ =>
         (ProbComp.eval (A n (d, F.encode d (xv • g + s₂ • g)))).bind fun r₃ =>
@@ -1514,93 +1503,43 @@ private theorem advantage_dlinReal_ideal_le (setup : ℕ → PMF F.Desc)
             let y := (ofBits r₃ : ZMod q) - s₂; let w₂ := (ofBits r₄ : ZMod q) - s₃
             PMF.pure (decide (x ≠ 0 ∧ y ≠ 0 ∧ x • g = xu • g ∧ w₁ • g = (a * xu) • g ∧
               y • g = xv • g ∧ w₂ • g = (b * xv) • g ∧
-              (w₁ * y + w₂ * x) • (xh • g) = (x * y) • (((a + b) * xh) • g)))
-  have h1 : ProbComp.eval (dlinRealExperiment F d (dlinToDiscreteLogDistinguisher F A n d)) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun xu =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun xv =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun xh =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun b =>
-                (ProbComp.eval (F.sampleExp n d)).bind fun s₀ =>
-                  (ProbComp.eval (F.sampleExp n d)).bind fun s₁ =>
-                    (ProbComp.eval (F.sampleExp n d)).bind fun s₂ =>
-                      (ProbComp.eval (F.sampleExp n d)).bind fun s₃ =>
-                        kL xu xv xh a b s₀ s₁ s₂ s₃ := by
-    simp only [dlinRealExperiment, dlinToDiscreteLogDistinguisher, q, g, kL,
-      ProbComp.eval_uniform, pmf_norm]
-  have h2 : dlinIdealRealExp F A n d =
-      (PMF.uniformOfFintype (ZMod q)).bind fun xu =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun xv =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun xh =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun b =>
-                (PMF.uniformOfFintype (ZMod q)).bind fun s₀ =>
-                  (PMF.uniformOfFintype (ZMod q)).bind fun s₁ =>
-                    (PMF.uniformOfFintype (ZMod q)).bind fun s₂ =>
-                      (PMF.uniformOfFintype (ZMod q)).bind fun s₃ =>
-                        kL xu xv xh a b s₀ s₁ s₂ s₃ := by
-    simp only [dlinIdealRealExp, q, g, kL, pmf_norm]
-  dsimp only [dlinRealGame, Game.withSetup]
-  rw [h1, h2]
+              (w₁ * y + w₂ * x) • (xh • g) = (x * y) • ((z * xh) • g)))
+  have h1 : ProbComp.eval (dlinToDiscreteLogDistinguisher F A n d
+      (xu • g) (xv • g) (xh • g) ((a * xu) • g) ((b * xv) • g) ((z * xh) • g)) =
+      (ProbComp.eval (F.sampleExp n d)).bind fun s₀ =>
+        (ProbComp.eval (F.sampleExp n d)).bind fun s₁ =>
+          (ProbComp.eval (F.sampleExp n d)).bind fun s₂ =>
+            (ProbComp.eval (F.sampleExp n d)).bind fun s₃ => kL s₀ s₁ s₂ s₃ := by
+    simp only [dlinToDiscreteLogDistinguisher, q, g, kL, pmf_norm]
+  rw [h1]
+  exact advantage_bind_sampleExp_quad_le F n d kL
+
+private theorem advantage_dlinReal_ideal_le (setup : ℕ → PMF F.Desc)
+    (A : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) :
+    Game.advantage (dlinRealGame F setup (dlinToDiscreteLogDistinguisher F A) n)
+      ((setup n).bind (dlinIdealRealExp F A n)) ≤ 4 / 2 ^ n := by
+  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  simp only [dlinRealExperiment, dlinIdealRealExp, ProbComp.eval_uniform, pmf_norm]
   refine Game.advantage_bind_le_nnreal _ _ _ fun xu =>
     Game.advantage_bind_le_nnreal _ _ _ fun xv =>
       Game.advantage_bind_le_nnreal _ _ _ fun xh =>
         Game.advantage_bind_le_nnreal _ _ _ fun a =>
           Game.advantage_bind_le_nnreal _ _ _ fun b =>
-            advantage_bind_sampleExp_quad_le F n d (kL xu xv xh a b)
+            advantage_dlinToDiscreteLog_ideal_le F A n d xu xv xh a b (a + b)
 
 private theorem advantage_dlinRandom_ideal_le (setup : ℕ → PMF F.Desc)
     (A : ℕ → F.Desc × List Bool → ProbComp (List Bool)) (n : ℕ) :
     Game.advantage (dlinRandomGame F setup (dlinToDiscreteLogDistinguisher F A) n)
       ((setup n).bind (dlinIdealRandomExp F A n)) ≤ 4 / 2 ^ n := by
   refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  let q := F.order d; let g := F.generator d
-  let kL (xu xv xh a b c : ZMod q) (s₀ s₁ s₂ s₃ : ZMod q) : Game :=
-    (ProbComp.eval (A n (d, F.encode d (xu • g + s₀ • g)))).bind fun r₁ =>
-      (ProbComp.eval (A n (d, F.encode d ((a * xu) • g + s₁ • g)))).bind fun r₂ =>
-        (ProbComp.eval (A n (d, F.encode d (xv • g + s₂ • g)))).bind fun r₃ =>
-          (ProbComp.eval (A n (d, F.encode d ((b * xv) • g + s₃ • g)))).bind fun r₄ =>
-            let x := (ofBits r₁ : ZMod q) - s₀; let w₁ := (ofBits r₂ : ZMod q) - s₁
-            let y := (ofBits r₃ : ZMod q) - s₂; let w₂ := (ofBits r₄ : ZMod q) - s₃
-            PMF.pure (decide (x ≠ 0 ∧ y ≠ 0 ∧ x • g = xu • g ∧ w₁ • g = (a * xu) • g ∧
-              y • g = xv • g ∧ w₂ • g = (b * xv) • g ∧
-              (w₁ * y + w₂ * x) • (xh • g) = (x * y) • ((c * xh) • g)))
-  have h1 : ProbComp.eval (dlinRandomExperiment F d (dlinToDiscreteLogDistinguisher F A n d)) =
-      (PMF.uniformOfFintype (ZMod q)).bind fun xu =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun xv =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun xh =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun b =>
-                (PMF.uniformOfFintype (ZMod q)).bind fun c =>
-                  (ProbComp.eval (F.sampleExp n d)).bind fun s₀ =>
-                    (ProbComp.eval (F.sampleExp n d)).bind fun s₁ =>
-                      (ProbComp.eval (F.sampleExp n d)).bind fun s₂ =>
-                        (ProbComp.eval (F.sampleExp n d)).bind fun s₃ =>
-                          kL xu xv xh a b c s₀ s₁ s₂ s₃ := by
-    simp only [dlinRandomExperiment, dlinToDiscreteLogDistinguisher, q, g, kL,
-      ProbComp.eval_uniform, pmf_norm]
-  have h2 : dlinIdealRandomExp F A n d =
-      (PMF.uniformOfFintype (ZMod q)).bind fun xu =>
-        (PMF.uniformOfFintype (ZMod q)).bind fun xv =>
-          (PMF.uniformOfFintype (ZMod q)).bind fun xh =>
-            (PMF.uniformOfFintype (ZMod q)).bind fun a =>
-              (PMF.uniformOfFintype (ZMod q)).bind fun b =>
-                (PMF.uniformOfFintype (ZMod q)).bind fun c =>
-                  (PMF.uniformOfFintype (ZMod q)).bind fun s₀ =>
-                    (PMF.uniformOfFintype (ZMod q)).bind fun s₁ =>
-                      (PMF.uniformOfFintype (ZMod q)).bind fun s₂ =>
-                        (PMF.uniformOfFintype (ZMod q)).bind fun s₃ =>
-                          kL xu xv xh a b c s₀ s₁ s₂ s₃ := by
-    simp only [dlinIdealRandomExp, q, g, kL, pmf_norm]
-  dsimp only [dlinRandomGame, Game.withSetup]
-  rw [h1, h2]
+  simp only [dlinRandomExperiment, dlinIdealRandomExp, ProbComp.eval_uniform, pmf_norm]
   refine Game.advantage_bind_le_nnreal _ _ _ fun xu =>
     Game.advantage_bind_le_nnreal _ _ _ fun xv =>
       Game.advantage_bind_le_nnreal _ _ _ fun xh =>
         Game.advantage_bind_le_nnreal _ _ _ fun a =>
           Game.advantage_bind_le_nnreal _ _ _ fun b =>
             Game.advantage_bind_le_nnreal _ _ _ fun c =>
-              advantage_bind_sampleExp_quad_le F n d (kL xu xv xh a b c)
+              advantage_dlinToDiscreteLog_ideal_le F A n d xu xv xh a b c
 
 private theorem succProbability_bind_toReal (μ : PMF F.Desc) (k : F.Desc → Game) :
     (Game.succProbability (μ.bind k) : ℝ) =
@@ -1615,10 +1554,13 @@ private theorem pow4_succProbability_le_tsum (setup : ℕ → PMF F.Desc)
       ∑' d, (setup n d).toReal * (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 4 := by
   have hp : ∀ d, Game.succProbability (dlPerGroupGame F A n d) ≤ 1 := fun d =>
     Game.succProbability_le_one _
-  have hj1 := sq_tsum_pmf_le (setup n) (fun d => Game.succProbability (dlPerGroupGame F A n d)) hp
-  have hj2 := sq_tsum_pmf_le (setup n)
-    (fun d => Game.succProbability (dlPerGroupGame F A n d) ^ 2)
-    fun d => pow_le_one₀ (by positivity) (hp d)
+  have hj1 := Cslib.Probability.PMF.sq_tsum_le_tsum_sq (setup n)
+    (g := fun d => (Game.succProbability (dlPerGroupGame F A n d) : ℝ))
+    (fun d => (Game.succProbability _).coe_nonneg) (fun d => by exact_mod_cast hp d)
+  have hj2 := Cslib.Probability.PMF.sq_tsum_le_tsum_sq (setup n)
+    (g := fun d => (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 2)
+    (fun d => sq_nonneg _)
+    (fun d => pow_le_one₀ (Game.succProbability _).coe_nonneg (by exact_mod_cast hp d))
   rw [show Game.succProbability (F.discreteLogGame setup A n) =
       Game.succProbability ((setup n).bind (dlPerGroupGame F A n)) from rfl,
     succProbability_bind_toReal]
@@ -1629,8 +1571,7 @@ private theorem pow4_succProbability_le_tsum (setup : ℕ → PMF F.Desc)
           (Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 2) ^ 2 :=
         pow_le_pow_left₀ (by positivity) hj1 2
     _ ≤ ∑' d, (setup n d).toReal *
-          ((Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 2) ^ 2 := by
-        simpa [NNReal.coe_pow] using hj2
+          ((Game.succProbability (dlPerGroupGame F A n d) : ℝ) ^ 2) ^ 2 := hj2
     _ = _ := by congr 1; funext d; ring
 
 private theorem lower_ideal_advantage_le (setup : ℕ → PMF F.Desc)
@@ -1728,8 +1669,8 @@ theorem succProbability_discreteLogGame_pow_four_le (setup : ℕ → PMF F.Desc)
     linarith [hlower, hhopR]
   exact_mod_cast hgoal
 
-/-- Step relating `DLIN` to `DiscreteLog` (for any prime-order group family and arbitrary setup
-law): if `DLIN F setup` holds, then `F.DiscreteLog setup` holds. -/
+/-- **`DLIN → DiscreteLog`**: for any prime-order group family and arbitrary setup law, if
+`DLIN F setup` holds, then `F.DiscreteLog setup` holds. -/
 theorem DLIN.discreteLog {F : PrimeOrderGroupFamily} {setup : ℕ → PMF F.Desc}
     (hDLIN : DLIN F setup) : F.DiscreteLog setup := by
   intro A hA
@@ -1776,11 +1717,16 @@ theorem isPPT_dlinZeroTest : (dlinZeroTest F).IsPPT := by
   simp only [dlinZeroTest, test, Bool.and_assoc, (F.encode_injective _).eq_iff, ne_eq,
     decide_not, Bool.decide_and]
 
-private theorem succProbability_dlinRealExperiment_dlinZeroTest (n : ℕ) (d : F.Desc) :
-    Game.succProbability (ProbComp.eval (dlinRealExperiment F d (dlinZeroTest F n d))) =
-      ((F.order d : ℝ≥0) - 1) ^ 3 / (F.order d : ℝ≥0) ^ 5 := by
-  have hsmul (c : ZMod (F.order d)) : c • F.generator d = 0 ↔ c = 0 :=
-    ⟨fun h => (F.smul_generator_injective d) (by simpa using h), fun h => by simp [h]⟩
+private theorem succProbability_dlinZeroTest_prefix (d : F.Desc) (tail : Game) :
+    Game.succProbability
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun xu =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xv =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xh =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+                tail.bind fun r =>
+                  PMF.pure (decide (xu ≠ 0 ∧ xv ≠ 0 ∧ xh ≠ 0 ∧ a = 0 ∧ b = 0) && r)) =
+      ((F.order d : ℝ≥0) - 1) ^ 3 / (F.order d : ℝ≥0) ^ 5 * Game.succProbability tail := by
   let nzGame : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
     PMF.pure (decide (x ≠ 0))
   let zGame : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
@@ -1790,7 +1736,8 @@ private theorem succProbability_dlinRealExperiment_dlinZeroTest (n : ℕ) (d : F
     simp [PMF.uniformOfFintype_apply, PMF.pure_apply, ZMod.card]
   have hnz : (nzGame true).toNNReal = ((F.order d : ℝ≥0) - 1) / F.order d :=
     uniform_zmod_ne_zero_nnreal (F.order d)
-  let g5 : Game := zGame
+  let g5 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+    tail.bind fun r => PMF.pure (decide (b = 0) && r)
   let g4 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
     g5.bind fun r => PMF.pure (decide (a = 0) && r)
   let g3 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xh =>
@@ -1799,71 +1746,74 @@ private theorem succProbability_dlinRealExperiment_dlinZeroTest (n : ℕ) (d : F
     g3.bind fun r => PMF.pure (decide (xv ≠ 0) && r)
   let g1 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xu =>
     g2.bind fun r => PMF.pure (decide (xu ≠ 0) && r)
-  have heq : ProbComp.eval (dlinRealExperiment F d (dlinZeroTest F n d)) = g1 := by
-    simp only [g1, g2, g3, g4, g5, zGame, dlinRealExperiment, dlinZeroTest,
-      ProbComp.eval_uniform, pmf_norm]
-    congr 1; funext xu; congr 1; funext xv; congr 1; funext xh
-    congr 1; funext a; congr 1; funext b
-    congr 1
-    simp only [← Bool.decide_and]
-    refine decide_eq_decide.mpr ?_
-    simp only [ne_eq, hsmul, mul_eq_zero]
-    constructor
-    · rintro ⟨hxu, hxv, hxh, ha, hb, _⟩
-      exact ⟨hxu, hxv, hxh, ha.resolve_right hxu, hb.resolve_right hxv⟩
-    · rintro ⟨hxu, hxv, hxh, rfl, rfl⟩
-      simp [hxu, hxv, hxh]
+  have heq :
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun xu =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xv =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xh =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+                tail.bind fun r =>
+                  PMF.pure (decide (xu ≠ 0 ∧ xv ≠ 0 ∧ xh ≠ 0 ∧ a = 0 ∧ b = 0) && r)) = g1 := by
+    simp only [g1, g2, g3, g4, g5, pmf_norm, Bool.decide_and, Bool.and_assoc]
   rw [Game.succProbability, heq]
   simp only [g1, g2, g3, g4, g5, succProbability_bind_and_right]
-  change (nzGame true).toNNReal * ((nzGame true).toNNReal *
-    ((nzGame true).toNNReal * ((zGame true).toNNReal * (zGame true).toNNReal))) = _
+  change (nzGame true).toNNReal * ((nzGame true).toNNReal * ((nzGame true).toNNReal *
+    ((zGame true).toNNReal * ((zGame true).toNNReal * Game.succProbability tail)))) = _
   rw [hnz, hz]
   ring
+
+private theorem succProbability_dlinRealExperiment_dlinZeroTest (n : ℕ) (d : F.Desc) :
+    Game.succProbability (ProbComp.eval (dlinRealExperiment F d (dlinZeroTest F n d))) =
+      ((F.order d : ℝ≥0) - 1) ^ 3 / (F.order d : ℝ≥0) ^ 5 := by
+  have hsmul (c : ZMod (F.order d)) : c • F.generator d = 0 ↔ c = 0 :=
+    ⟨fun h => (F.smul_generator_injective d) (by simpa using h), fun h => by simp [h]⟩
+  have heq : ProbComp.eval (dlinRealExperiment F d (dlinZeroTest F n d)) =
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xu =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xv =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xh =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+                (PMF.pure true).bind fun r =>
+                  PMF.pure (decide (xu ≠ 0 ∧ xv ≠ 0 ∧ xh ≠ 0 ∧ a = 0 ∧ b = 0) && r) := by
+    simp only [dlinRealExperiment, dlinZeroTest, ProbComp.eval_uniform, pmf_norm, Bool.and_true]
+    congr 1; funext xu; congr 1; funext xv; congr 1; funext xh
+    congr 1; funext a; congr 1; funext b; congr 1
+    refine decide_eq_decide.mpr ?_
+    simp only [ne_eq, hsmul, mul_eq_zero]
+    exact ⟨fun ⟨hxu, hxv, hxh, ha, hb, _⟩ =>
+      ⟨hxu, hxv, hxh, ha.resolve_right hxu, hb.resolve_right hxv⟩,
+      fun ⟨hxu, hxv, hxh, ha, hb⟩ => by simp [hxu, hxv, hxh, ha, hb]⟩
+  rw [heq, succProbability_dlinZeroTest_prefix]
+  simp [Game.succProbability]
 
 private theorem succProbability_dlinRandomExperiment_dlinZeroTest (n : ℕ) (d : F.Desc) :
     Game.succProbability (ProbComp.eval (dlinRandomExperiment F d (dlinZeroTest F n d))) =
       ((F.order d : ℝ≥0) - 1) ^ 3 / (F.order d : ℝ≥0) ^ 6 := by
   have hsmul (c : ZMod (F.order d)) : c • F.generator d = 0 ↔ c = 0 :=
     ⟨fun h => (F.smul_generator_injective d) (by simpa using h), fun h => by simp [h]⟩
-  let nzGame : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
-    PMF.pure (decide (x ≠ 0))
   let zGame : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun x =>
     PMF.pure (decide (x = 0))
-  have hz : (zGame true).toNNReal = (F.order d : ℝ≥0)⁻¹ := by
-    rw [PMF.bind_apply, tsum_fintype]
+  have hz : Game.succProbability zGame = (F.order d : ℝ≥0)⁻¹ := by
+    rw [Game.succProbability, PMF.bind_apply, tsum_fintype]
     simp [PMF.uniformOfFintype_apply, PMF.pure_apply, ZMod.card]
-  have hnz : (nzGame true).toNNReal = ((F.order d : ℝ≥0) - 1) / F.order d :=
-    uniform_zmod_ne_zero_nnreal (F.order d)
-  let g6 : Game := zGame
-  let g5 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-    g6.bind fun r => PMF.pure (decide (b = 0) && r)
-  let g4 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-    g5.bind fun r => PMF.pure (decide (a = 0) && r)
-  let g3 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xh =>
-    g4.bind fun r => PMF.pure (decide (xh ≠ 0) && r)
-  let g2 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xv =>
-    g3.bind fun r => PMF.pure (decide (xv ≠ 0) && r)
-  let g1 : Game := (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xu =>
-    g2.bind fun r => PMF.pure (decide (xu ≠ 0) && r)
-  have heq : ProbComp.eval (dlinRandomExperiment F d (dlinZeroTest F n d)) = g1 := by
-    simp only [g1, g2, g3, g4, g5, g6, zGame, dlinRandomExperiment, dlinZeroTest,
-      ProbComp.eval_uniform, pmf_norm]
+  have heq : ProbComp.eval (dlinRandomExperiment F d (dlinZeroTest F n d)) =
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xu =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xv =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun xh =>
+            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+              (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
+                zGame.bind fun r =>
+                  PMF.pure (decide (xu ≠ 0 ∧ xv ≠ 0 ∧ xh ≠ 0 ∧ a = 0 ∧ b = 0) && r) := by
+    simp only [zGame, dlinRandomExperiment, dlinZeroTest, ProbComp.eval_uniform, pmf_norm]
     congr 1; funext xu; congr 1; funext xv; congr 1; funext xh
-    congr 1; funext a; congr 1; funext b; congr 1; funext c
-    congr 1
+    congr 1; funext a; congr 1; funext b; congr 1; funext c; congr 1
     simp only [← Bool.decide_and]
     refine decide_eq_decide.mpr ?_
     simp only [ne_eq, hsmul, mul_eq_zero]
-    constructor
-    · rintro ⟨hxu, hxv, hxh, ha, hb, hc⟩
-      exact ⟨hxu, hxv, hxh, ha.resolve_right hxu, hb.resolve_right hxv, hc.resolve_right hxh⟩
-    · rintro ⟨hxu, hxv, hxh, rfl, rfl, rfl⟩
-      simp [hxu, hxv, hxh]
-  rw [Game.succProbability, heq]
-  simp only [g1, g2, g3, g4, g5, g6, succProbability_bind_and_right]
-  change (nzGame true).toNNReal * ((nzGame true).toNNReal * ((nzGame true).toNNReal *
-    ((zGame true).toNNReal * ((zGame true).toNNReal * (zGame true).toNNReal)))) = _
-  rw [hnz, hz]
+    exact ⟨fun ⟨hxu, hxv, hxh, ha, hb, hc⟩ =>
+      ⟨⟨hxu, hxv, hxh, ha.resolve_right hxu, hb.resolve_right hxv⟩, hc.resolve_right hxh⟩,
+      fun ⟨⟨hxu, hxv, hxh, ha, hb⟩, hc⟩ => by simp [hxu, hxv, hxh, ha, hb, hc]⟩
+  rw [heq, succProbability_dlinZeroTest_prefix, hz]
   ring
 
 /-- Advantage of `dlinZeroTest` on a fixed group `d`. -/

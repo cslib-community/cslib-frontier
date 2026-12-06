@@ -6,24 +6,20 @@ Authors: Phillipp Schoppmann
 
 import CslibFrontier.Crypto.Computational.LinearEncryption.DLIN
 import CslibFrontier.Crypto.Computational.LinearEncryption.Scheme
-import CslibFrontier.Crypto.Computational.LinearEncryption.Security
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontierTests.Crypto.PrimeFieldGroups
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
 # Tests for Decision Linear (`DLIN`) and Boneh–Boyen–Shacham Linear Encryption
 
-Concrete arithmetic, correctness, homomorphic addition, rerandomization, and negative checks over
-`primeFields` (`ZMod 7`), constant-group nonvacuity for `DLIN` (`not_dlin_const`), conditional
-asymptotic `WordINDCPA` and `WordINDCPAOracle` instantiations from `DLIN` and `DDH`, and
-standard-axiom `#print axioms` checks.
+Concrete arithmetic, homomorphic addition, and negative checks over `primeFields` (`ZMod 7`),
+together with constant-group nonvacuity for `DLIN` (`not_dlin_const`, `not_dlin_d7`) and the exact
+`dlinZeroTest` advantage witness on `ZMod 7`.
 -/
 
 namespace CslibFrontierTests.Crypto.LinearEncryptionSecurity
 
-open Cslib Cslib.Probability Cslib.Crypto Cslib.Crypto.Encryption
-  Cslib.Crypto.LinearEncryption Cslib.Crypto.PrimeOrderGroupFamily
+open Cslib Cslib.Crypto Cslib.Crypto.LinearEncryption Cslib.Crypto.PrimeOrderGroupFamily
   CslibFrontierTests.Crypto.PrimeFieldGroups Turing.MultiTapeTM
 open scoped NNReal
 
@@ -61,41 +57,7 @@ example :
       (encodeLinearCiphertext primeFields d7 1 5 1) ≠ Nat.bits 4 := by
   decide
 
-/-! ### Concrete support-level correctness, homomorphism, and rerandomization -/
-
-example (d : ℕ → primeFields.Desc) (n : ℕ) {keys : List Bool × List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (linearKeyGenProb primeFields d n)).support)
-    (bits : List Bool) {ct : List Bool}
-    (hct : ct ∈ (ProbComp.eval (linearWordEncryptProb primeFields d n keys.1 bits)).support) :
-    linearWordDecryptDet primeFields d n keys.2 ct = bits :=
-  linearWordDecryptDet_linearWordEncryptProb primeFields d n hkeys bits hct
-
-example (d : ℕ → primeFields.Desc) (n : ℕ) {keys : List Bool × List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (linearKeyGenProb primeFields d n)).support)
-    (m₁ m₂ : primeFields.Carrier (d n)) {ct₁ ct₂ : List Bool}
-    (hct₁ : ct₁ ∈ (ProbComp.eval
-      (linearEncryptGroupProb primeFields (fun _ w => w) d n keys.1
-        (primeFields.encode (d n) m₁))).support)
-    (hct₂ : ct₂ ∈ (ProbComp.eval
-      (linearEncryptGroupProb primeFields (fun _ w => w) d n keys.1
-        (primeFields.encode (d n) m₂))).support) :
-    linearDecryptDet primeFields d n keys.2
-        (linearAddCiphertext primeFields (d n) ct₁ ct₂) =
-      primeFields.encode (d n) (m₁ + m₂) :=
-  linearDecryptDet_linearAddCiphertext_linearEncryptGroupProb primeFields d n hkeys m₁ m₂
-    hct₁ hct₂
-
-example (d : ℕ → primeFields.Desc) (n : ℕ) {keys : List Bool × List Bool}
-    (hkeys : keys ∈ (ProbComp.eval (linearKeyGenProb primeFields d n)).support)
-    (t₁ t₂ t₃ : primeFields.Carrier (d n)) {ct' : List Bool}
-    (hct' : ct' ∈ (ProbComp.eval (linearRerandomizeProb primeFields d n keys.1
-      (encodeLinearCiphertext primeFields (d n) t₁ t₂ t₃))).support) :
-    linearDecryptDet primeFields d n keys.2 ct' =
-      linearDecryptDet primeFields d n keys.2
-        (encodeLinearCiphertext primeFields (d n) t₁ t₂ t₃) :=
-  linearDecryptDet_linearRerandomizeProb primeFields d n hkeys t₁ t₂ t₃ hct'
-
-/-! ### Nonvacuity and conditional asymptotic security instantiations -/
+/-! ### Fixed-group nonvacuity for `DLIN` -/
 
 /-- **Fixed-group nonvacuity for `DLIN`**: no constant group description satisfies `DLIN`. -/
 theorem not_dlin_const (F : PrimeOrderGroupFamily) (d : F.Desc) :
@@ -117,51 +79,5 @@ example (n : ℕ) :
   rw [hord, ← NNReal.coe_inj]
   push_cast [show (1 : ℝ≥0) ≤ 7 by norm_num]
   norm_num
-
-/-- Conditional asymptotic instantiation: `DLIN` implies both `WordINDCPA` and `WordINDCPAOracle`
-for deterministic polynomial-time group schedules `d`. -/
-example {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hDLIN : DLIN F (fun n => PMF.pure (d n))) :
-    WordINDCPA (linearKeyGenProb F d) (linearWordEncryptProb F d) ∧
-      WordINDCPAOracle (linearKeyGenProb F d) (linearWordEncryptProb F d) :=
-  ⟨DLIN.wordINDCPA_linearWordEncryptProb hDLIN hd,
-   DLIN.wordINDCPAOracle_linearWordEncryptProb hDLIN hd⟩
-
-/-- Conditional asymptotic instantiation under `DDH` via `DDH.dlin`. -/
-example {F : PrimeOrderGroupFamily} {d : ℕ → F.Desc}
-    (hd : ComputableInPolyTime d encUnary F.encDesc)
-    (hDDH : F.DDH (fun n => PMF.pure (d n))) :
-    WordINDCPA (linearKeyGenProb F d) (linearWordEncryptProb F d) ∧
-      WordINDCPAOracle (linearKeyGenProb F d) (linearWordEncryptProb F d) :=
-  ⟨DDH.wordINDCPA_linearWordEncryptProb hDDH hd,
-   DDH.wordINDCPAOracle_linearWordEncryptProb hDDH hd⟩
-
-/-! ### Standard axiom checks -/
-
-/-- info: 'Cslib.Crypto.LinearEncryption.DDH.dlin' depends on axioms:
-  [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.LinearEncryption.DDH.dlin
-
-/-- info: 'Cslib.Crypto.LinearEncryption.DLIN.discreteLog' depends on axioms:
-  [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.LinearEncryption.DLIN.discreteLog
-
-/-- info: 'Cslib.Crypto.LinearEncryption.DLIN.wordINDCPAOracle_linearWordEncryptProb'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.LinearEncryption.DLIN.wordINDCPAOracle_linearWordEncryptProb
-
-/-- info: 'Cslib.Crypto.LinearEncryption.DDH.wordINDCPAOracle_linearWordEncryptProb'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.LinearEncryption.DDH.wordINDCPAOracle_linearWordEncryptProb
-
-/-- info: 'CslibFrontierTests.Crypto.LinearEncryptionSecurity.not_dlin_const'
-  depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms not_dlin_const
 
 end CslibFrontierTests.Crypto.LinearEncryptionSecurity

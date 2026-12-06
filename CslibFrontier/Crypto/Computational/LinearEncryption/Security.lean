@@ -19,6 +19,7 @@ import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PMFSwap
@@ -28,9 +29,9 @@ import CslibFrontier.Tactic.PMFSwap
 
 This module proves word-level IND-CPA, bitwise word-IND-CPA (`Encryption.WordINDCPA`), and
 chosen-plaintext oracle security (`Encryption.WordINDCPAOracle`) for Boneh–Boyen–Shacham Linear
-Encryption (`linearKeyGenProb`, `linearEncryptGroupProb`, `linearBitEncryptProb`,
-`linearWordEncryptProb`) under Decision Linear (`DLIN`) and, by composition with `DDH.dlin`,
-under Decisional Diffie–Hellman (`DDH`).
+Encryption ([BonehBoyenShacham2004], Section 3.2.1, p. 4 of the authors' copy; `linearKeyGenProb`,
+`linearEncryptGroupProb`, `linearBitEncryptProb`, `linearWordEncryptProb`) under Decision Linear
+(`DLIN`) and, by composition with `DDH.dlin`, under Decisional Diffie–Hellman (`DDH`).
 
 ## Main definitions
 
@@ -203,20 +204,14 @@ private theorem badTriple_sum_keyExp_eq (q : ℕ) [Fact q.Prime] :
     Finset.univ.filter fun p => p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0
   let good : Finset (ZMod q × ZMod q × ZMod q) :=
     Finset.univ.filter fun p => ¬(p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0)
-  have h1 : (∑ p ∈ bad, (keyExpTriplePMF q p).toReal) +
-      (∑ p ∈ good, (keyExpTriplePMF q p).toReal) = 1 := by
+  have hsum (μ : PMF (ZMod q × ZMod q × ZMod q)) :
+      (∑ p ∈ bad, (μ p).toReal) + (∑ p ∈ good, (μ p).toReal) = 1 := by
     simpa [bad, good] using
       (Finset.sum_filter_add_sum_filter_not Finset.univ
         (fun p : ZMod q × ZMod q × ZMod q => p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0)
-        fun p => (keyExpTriplePMF q p).toReal).trans
-        (Cslib.Probability.PMF.sum_toReal (keyExpTriplePMF q))
-  have h2 : (∑ p ∈ bad, (unifTriplePMF q p).toReal) +
-      (∑ p ∈ good, (unifTriplePMF q p).toReal) = 1 := by
-    simpa [bad, good] using
-      (Finset.sum_filter_add_sum_filter_not Finset.univ
-        (fun p : ZMod q × ZMod q × ZMod q => p.1 = 0 ∨ p.2.1 = 0 ∨ p.2.2 = 0)
-        fun p => (unifTriplePMF q p).toReal).trans
-        (Cslib.Probability.PMF.sum_toReal (unifTriplePMF q))
+        fun p => (μ p).toReal).trans (Cslib.Probability.PMF.sum_toReal μ)
+  have h1 := hsum (keyExpTriplePMF q)
+  have h2 := hsum (unifTriplePMF q)
   have hgood : (∑ p ∈ good, (keyExpTriplePMF q p).toReal) =
       ∑ p ∈ good, (unifTriplePMF q p).toReal := by
     refine Finset.sum_congr rfl fun ⟨u, v, h⟩ hp => ?_
@@ -258,9 +253,7 @@ private theorem advantage_keyExpTriple_unifTriple_le (q : ℕ) [Fact q.Prime]
       have hka : 0 ≤ (keyExpTriplePMF q p).toReal := ENNReal.toReal_nonneg
       have hua : 0 ≤ (unifTriplePMF q p).toReal := ENNReal.toReal_nonneg
       have h0 : 0 ≤ (K p true).toReal := ENNReal.toReal_nonneg
-      have h1' : (K p true).toReal ≤ 1 :=
-        (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one (K p) true)).trans_eq
-          ENNReal.toReal_one
+      have h1' : (K p true).toReal ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one (K p) true
       nlinarith
     exact (Finset.sum_le_sum h1).trans
       ((badTriple_sum_keyExp_eq q).le.trans (badTriple_sum_unif_le q))
@@ -272,9 +265,7 @@ private theorem advantage_keyExpTriple_unifTriple_le (q : ℕ) [Fact q.Prime]
       have hka : 0 ≤ (keyExpTriplePMF q p).toReal := ENNReal.toReal_nonneg
       have hua : 0 ≤ (unifTriplePMF q p).toReal := ENNReal.toReal_nonneg
       have h0 : 0 ≤ (K p true).toReal := ENNReal.toReal_nonneg
-      have h1' : (K p true).toReal ≤ 1 :=
-        (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one (K p) true)).trans_eq
-          ENNReal.toReal_one
+      have h1' : (K p true).toReal ≤ 1 := Cslib.Probability.PMF.toReal_apply_le_one (K p) true
       nlinarith
     have hsum := Finset.sum_le_sum h1
     rw [Finset.sum_neg_distrib] at hsum
@@ -651,12 +642,10 @@ private theorem advantage_dlinRandom_false_true_le {Msg : Type}
   rw [hsingle, abs_mul, abs_of_nonneg (by positivity)]
   have hb0 : 0 ≤ ((branch 0 false) true).toReal := ENNReal.toReal_nonneg
   have hb1 : ((branch 0 false) true).toReal ≤ 1 :=
-    (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one (branch 0 false) true)).trans_eq
-      ENNReal.toReal_one
+    Cslib.Probability.PMF.toReal_apply_le_one (branch 0 false) true
   have ht0 : 0 ≤ ((branch 0 true) true).toReal := ENNReal.toReal_nonneg
   have ht1 : ((branch 0 true) true).toReal ≤ 1 :=
-    (ENNReal.toReal_mono ENNReal.one_ne_top (PMF.coe_le_one (branch 0 true) true)).trans_eq
-      ENNReal.toReal_one
+    Cslib.Probability.PMF.toReal_apply_le_one (branch 0 true) true
   have hq0 : (0 : ℝ) ≤ (q : ℝ)⁻¹ := by positivity
   have habs : |((branch 0 false) true).toReal - ((branch 0 true) true).toReal| ≤ 1 :=
     abs_le.mpr ⟨by linarith, by linarith⟩
@@ -730,9 +719,11 @@ theorem advantage_cpa_dlin_le {Msg : Type}
     _ = D0.advantage R0 + D1.advantage R1 + 10 / 2 ^ n + 7 / (F.order (d n) : ℝ≥0) := by
         ring
 
-/-- Uniform strict-PPT reduction from `DLIN` to `Encryption.INDCPAOn` for group-element
-Boneh–Boyen–Shacham Linear Encryption `(linearKeyGenProb F d, linearEncryptGroupProb F encodeMsg d)`
-over deterministic group schedule `d : ℕ → F.Desc`. -/
+/-- **Semantic security of Boneh–Boyen–Shacham Linear Encryption under `DLIN`**
+([BonehBoyenShacham2004], Section 3.2.1, p. 4 of the authors' copy): uniform strict-PPT reduction
+from `DLIN` to `Encryption.INDCPAOn` for group-element Linear Encryption
+`(linearKeyGenProb F d, linearEncryptGroupProb F encodeMsg d)` over deterministic group schedule
+`d : ℕ → F.Desc`. -/
 theorem DLIN.indcpaOn_linearEncryptGroupProb {F : PrimeOrderGroupFamily}
     {Msg : Type} {encMsg : Msg ↪ List Bool}
     {valid : ℕ → List Bool → Msg → Msg → Bool}
