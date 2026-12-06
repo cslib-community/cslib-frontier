@@ -1011,6 +1011,7 @@ public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ProbeRestr
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.Oracle
 public import CslibFrontier.Computability.PolyTime.CSP.BoundaryHiding
 public import CslibFrontier.Computability.LogSpaceDerandomization.Estimator.Bins
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.DeterminantBounds
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased
 public import CslibFrontier.Computability.Complexity.Classes.IP.TQBF.ValueInstance
 public import CslibFrontier.Foundations.BooleanAnalysis.DeterministicEstimation
@@ -10955,6 +10956,7 @@ public import CslibFrontier.Computability.CostedIR.Core
 public import CslibFrontier.Foundations.Data.Nat.Log
 public import CslibFrontier.Computability.BlumComplexity.Cancellation
 public import CslibFrontier.Algorithms.WordRAM.OddCycleTransversal.CompressProg
+public import CslibFrontier.Computability.Circuit.Arithmetic.Noncommutative.Determinant
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.TruncatedEntry
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.LayeredReachability
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.TraversalEmission

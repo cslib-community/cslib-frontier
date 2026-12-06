@@ -98,6 +98,23 @@ noncomputable def nisanMatrix {K : Type*} [CommSemiring K] {X : Type*} (k m : �
     nisanMatrix k m f u v = coeff (FreeMonoid.ofFn u * FreeMonoid.ofFn v) f := by
   simp [nisanMatrix]
 
+/-- Renaming the variables along an equivalence does not change the rank of a Nisan matrix. -/
+theorem rank_nisanMatrix_lift_ι_equiv {K : Type*} [Field K] {X Y : Type*}
+    (e : X ≃ Y) (k m : ℕ) (f : FreeAlgebra K X) :
+    (nisanMatrix k m (FreeAlgebra.lift K (fun x => ι K (e x)) f)).rank =
+      (nisanMatrix k m f).rank := by
+  rw [← Matrix.rank_submatrix (nisanMatrix k m (FreeAlgebra.lift K (fun x => ι K (e x)) f))
+    (Equiv.piCongrRight fun _ : Fin k => e) (Equiv.piCongrRight fun _ : Fin m => e)]
+  congr 1
+  ext u v
+  have h : FreeMonoid.ofFn (Equiv.piCongrRight (fun _ : Fin k => e) u) *
+      FreeMonoid.ofFn (Equiv.piCongrRight (fun _ : Fin m => e) v) =
+        FreeMonoid.map e (FreeMonoid.ofFn u * FreeMonoid.ofFn v) := by
+    rw [map_mul, FreeMonoid.map_ofFn, FreeMonoid.map_ofFn]
+    rfl
+  rw [Matrix.submatrix_apply, nisanMatrix_apply, nisanMatrix_apply, h,
+    FreeAlgebra.coeff_lift_ι_equiv]
+
 namespace NoncommABP
 
 variable {K : Type*} [CommSemiring K] {X : Type*} [Fintype X] {d : ℕ}
