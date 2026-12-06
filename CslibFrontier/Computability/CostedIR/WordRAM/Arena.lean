@@ -87,19 +87,6 @@ private theorem storeRecord_isRandFree {k : ℕ} [NeZero k] (addr cursor one : F
     (fields : Fin k → Fin r) : (storeRecord addr cursor one fields).IsRandFree :=
   ⟨trivial, storeCursor_isRandFree cursor one fields⟩
 
-private theorem loadCursor_isRandFree {k : ℕ} [inst : NeZero k] (cursor one : Fin r)
-    (fields : Fin k → Fin r) : (loadCursor cursor one fields).IsRandFree :=
-  match k, inst, fields with
-  | 0, h, _ => absurd rfl h.out
-  | 1, _, _ => trivial
-  | k + 2, _, fields =>
-    ⟨trivial, trivial, loadCursor_isRandFree cursor one (k := k + 1) (fun i => fields i.succ)⟩
-
-/-- `loadRecord` is deterministic (`rand`-free). -/
-theorem loadRecord_isRandFree {k : ℕ} [NeZero k] (addr cursor one : Fin r)
-    (fields : Fin k → Fin r) : (loadRecord addr cursor one fields).IsRandFree :=
-  ⟨trivial, loadCursor_isRandFree cursor one fields⟩
-
 /-- Bump-allocate and initialize a `k`-word record (`k ≥ 1`) at frontier `hp`, storing `fields`
 via `Cslib.WordRAM.storeRecord`, writing the allocated pointer into `dst`, and advancing `hp` by
 `k` (`2 * k + 3` exact instructions). Because `storeRecord` runs before `dst ← hp`, `dst` may

@@ -443,7 +443,6 @@ example :
   obtain ⟨y, hy, hy0, hext, hrep⟩ := balanceCode_execWithin (BRep := BRep)
     (k := .nat) (v := .nat) (k₀ := 20) (v₀ := 200) (l := lTree) (rT := .nil)
     x₀ (by decide) rfl rfl (by decide) (by decide)
-    (by simp [lTree, leaf, AVLTree.HeightConsistent]) trivial
     ⟨rfl, by decide⟩ ⟨rfl, by decide⟩ hlRep .nil
   have hrot : AVLTree.balance (20, 200) lTree .nil =
       .node (10, 100) 2 leaf (.node (20, 200) 1 .nil .nil) := rfl

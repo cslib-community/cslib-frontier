@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.CostedIR.WordRAM.Repr
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
+import CslibFrontier.Computability.WordRAM.Width
 
 /-!
 # Persistent AVL map ordering, lookups, and comparator realizations for `CostedIR`
@@ -16,20 +17,24 @@ import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 Layers `CostedIR`-specific `(eqE, ltE)` BST ordering (`MapAVL.Ordered`, `MapAVL.Valid`), pure
 BST lookup (`MapAVL.get`), the capacity-indexed logarithmic height bound
 (`MapAVL.height_le_two_mul_bitLength`), and the compiled comparator code/certificate contracts
-(`OrdCode`, `OrdRealization`) onto
+(`OrdCode`, `OrdCode.callBank`, `OrdRealization`) onto
 the shared `MapAVL` model and `MapAVL.Rep` 6-word arena layout defined in
 `CslibFrontier/Computability/CostedIR/WordRAM/Repr.lean`, reusing `AVLTree.HeightConsistent`,
 `AVLTree.Balanced`, and `AVLTree.fib_height_le_numNodes_add_one` from
-`CslibFrontier/DataStructure/AVLTree/Basic.lean`. Balanced path-copying `mSet` lives in
-`PersistentMap.{Balance, Set}`; follow-up `Expr` compilation is tracked under #2205.
+`CslibFrontier/DataStructure/AVLTree/Basic.lean`. Balanced path-copying rebalancing lives in
+`PersistentMap.Balance`, with full persistent `Set` left to a follow-up PR; `Expr` compilation
+is tracked under #2205.
 
 ## Main definitions
 
 - `MapAVL.Ordered`, `MapAVL.Valid`: BST ordering with respect to `ltE`, and combined validity with
   `AVLTree.HeightConsistent` and `AVLTree.Balanced`.
 - `MapAVL.get`: pure BST lookup on `MapAVL` using `(eqE, ltE)`.
-- `OrdCode`: width-independent comparator register indices and compiled `(eqCode, ltCode)`.
-- `OrdRealization`: certified Word-RAM comparator contract extending `OrdCode` for `(eqE, ltE)`.
+- `OrdCode`, `OrdCode.callBank`: comparator register indices (`eqCode`, `ltCode`, unindexed by
+  physical width `w`; width-insensitivity `¬ReadsWidth` belongs to `OrdRealization`) and the
+  shared offset-bank call sequence.
+- `OrdRealization`: certified Word-RAM comparator contract extending `OrdCode` for `(eqE, ltE)`
+  with frontier-growth upper bounds `(eqSpace, ltSpace)` and `¬ReadsWidth` proofs.
 
 ## Main results
 
@@ -202,6 +207,57 @@ structure OrdCode (r : ℕ) where
   /-- Compiled strict-order routine. -/
   ltCode : Code .standard r
 
+/-- Compiled comparator call sequence at register offset `base`: copy caller `(hp, one, lhsR, rhsR)`
+into the comparator bank `Fin.natAdd base`, invoke `eqCode` (`isEq = true`) or `ltCode`
+(`isEq = false`), and copy `hp` and the Boolean result out to `(hp, cmp)`. -/
+def OrdCode.callBank {base rOrd : ℕ} (C : OrdCode rOrd) (isEq : Bool)
+    (hp one lhsR rhsR cmp : Fin (base + rOrd)) : Code .standard (base + rOrd) :=
+  let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
+  let rHp := f C.hpReg; let rOne := f C.oneReg; let rLhs := f C.lhsReg
+  let rRhs := f C.rhsReg; let rRes := f C.resReg
+  ram[
+    rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR;
+    ⟪(cond isEq C.eqCode C.ltCode).rename f⟫;
+    hp ← rHp; cmp ← rRes ]
+
+/-- `C.callBank isEq hp one lhsR rhsR cmp` preserves every low register `< base` other than `hp`
+and `cmp`. -/
+theorem OrdCode.callBank_preserves {base rOrd : ℕ} (C : OrdCode rOrd) (isEq : Bool)
+    (hp one lhsR rhsR cmp : Fin (base + rOrd)) {j : Fin (base + rOrd)}
+    (hlow : j.val < base ∨ base + rOrd ≤ j.val) (hhp : j ≠ hp) (hcmp : j ≠ cmp) :
+    (C.callBank isEq hp one lhsR rhsR cmp).Preserves j := by
+  have hf : ∀ u : Fin rOrd, Fin.natAdd base u ≠ j := fun u h => by
+    have := congrArg Fin.val h; simp only [Fin.val_natAdd] at this; omega
+  have hc : ∀ x : Code .standard rOrd, (x.rename (Fin.natAdd base)).Preserves j := fun x =>
+    Code.preserves_rename_of_offset x (Fin.natAdd base) (fun _ => rfl) j hlow
+  dsimp only [OrdCode.callBank]
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [Code.Preserves, Op.dest, hf C.hpReg]
+  · simp [Code.Preserves, Op.dest, hf C.oneReg]
+  · simp [Code.Preserves, Op.dest, hf C.lhsReg]
+  · simp [Code.Preserves, Op.dest, hf C.rhsReg]
+  · cases isEq <;> exact hc _
+  · simp [Code.Preserves, Op.dest, hhp.symm]
+  · simp [Code.Preserves, Op.dest, hcmp.symm]
+
+/-- `C.callBank` never inspects the physical word width `w` when the selected comparator does
+not. -/
+theorem OrdCode.callBank_not_readsWidth {base rOrd : ℕ} (C : OrdCode rOrd) (isEq : Bool)
+    (hp one lhsR rhsR cmp : Fin (base + rOrd))
+    (h : ¬(cond isEq C.eqCode C.ltCode).ReadsWidth) :
+    ¬(C.callBank isEq hp one lhsR rhsR cmp).ReadsWidth := by
+  have hrw : ¬((cond isEq C.eqCode C.ltCode).rename (Fin.natAdd base)).ReadsWidth :=
+    mt (Code.readsWidth_rename _ _).mp h
+  simp only [OrdCode.callBank, Code.ReadsWidth, Op.ReadsWidth, false_or, or_false]
+  exact hrw
+
+/-- `C.callBank` is deterministic (`rand`-free) when the selected comparator is. -/
+theorem OrdCode.callBank_isRandFree {base rOrd : ℕ} (C : OrdCode rOrd) (isEq : Bool)
+    (hp one lhsR rhsR cmp : Fin (base + rOrd))
+    (h : (cond isEq C.eqCode C.ltCode).IsRandFree) :
+    (C.callBank isEq hp one lhsR rhsR cmp).IsRandFree :=
+  ⟨trivial, trivial, trivial, trivial, Code.isRandFree_rename _ h, trivial, trivial⟩
+
 /-- Certified Word-RAM realization of a map key comparator `(eqE, ltE : Expr O [k, k] .bool)`
 under `OI : OpsInterp S O` and `BRep : BaseRepr S w`.
 
@@ -276,21 +332,16 @@ theorem OrdRealization.callBank_execWithin {B : Type} {S : SortInterp B} {O : Op
     (hSpace : Fits w (x.regs hp + cond isEq R.eqSpace R.ltSpace))
     (haRep : ValRep BRep (x.regs hp) x.mem k a (x.regs lhsR))
     (hbRep : ValRep BRep (x.regs hp) x.mem k b (x.regs rhsR)) :
-    let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
-    let rHp := f R.hpReg; let rOne := f R.oneReg; let rLhs := f R.lhsReg
-    let rRhs := f R.rhsReg; let rRes := f R.resReg
-    let seg : Code .standard (base + rOrd) := ram[
-      rHp ← hp; rOne ← one; rLhs ← lhsR; rRhs ← rhsR;
-      ⟪(cond isEq R.eqCode R.ltCode).rename f⟫;
-      hp ← rHp; cmp ← rRes ]
     let bVal := cond isEq (eqE.eval OI (.cons a (.cons b .nil)))
       (ltE.eval OI (.cons a (.cons b .nil)))
-    ∃ y, ExecWithin w seg x y (cond isEq R.eqTime R.ltTime + 6) ∧
+    ∃ y, ExecWithin w (R.toOrdCode.callBank isEq hp one lhsR rhsR cmp) x y
+        (cond isEq R.eqTime R.ltTime + 6) ∧
       PrefixFrame (x.regs hp) (x.regs hp) (y.regs hp) x.mem y.mem ∧
       y.regs hp ≤ x.regs hp + cond isEq R.eqSpace R.ltSpace ∧
       y.regs cmp = (if bVal then 1 else 0) ∧
       ∀ j : Fin (base + rOrd), j.val < base → j ≠ hp → j ≠ cmp → y.regs j = x.regs j := by
-  intro f rHp rOne rLhs rRhs rRes seg bVal
+  intro bVal
+  let f : Fin rOrd → Fin (base + rOrd) := Fin.natAdd base
   have hf : Function.Injective f := Fin.natAdd_injective rOrd base
   have hlow (u : Fin rOrd) {j : Fin (base + rOrd)} (hj : j.val < base) : f u ≠ j := fun h => by
     have := congrArg Fin.val h; simp [f] at this; omega
@@ -317,7 +368,7 @@ theorem OrdRealization.callBank_execWithin {B : Type} {S : SortInterp B} {O : Op
     · exact fun z h1 h2 h3 h4 h5 => R.lt_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
     · exact fun z h1 h2 h3 h4 h5 => R.eq_exec z a b W h1 h2 haFits hbFits hW h3 h4 h5
   apply WP.exists_execWithin
-  dsimp only [seg]
+  dsimp only [OrdCode.callBank]
   wram_exec
   wram_call (hspec _) renamed hf with y ⟨⟨hext, hsp, hres⟩, hframe⟩
   · wram_exec

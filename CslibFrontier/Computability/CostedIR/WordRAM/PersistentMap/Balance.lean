@@ -1111,7 +1111,6 @@ theorem balanceCode_execWithin {B : Type} {S : SortInterp B} {w : ℕ}
     {l rT : MapAVL (k.denote S) (v.denote S)} (x : Data 24)
     (hpos : 1 ≤ x.regs 0) (hzero : x.regs 2 = 0) (hone : x.regs 3 = 1)
     (hfitHp : Fits w (x.regs 0 + 18)) (hfitSz : Fits w (l.numNodes + 1 + rT.numNodes))
-    (hlHC : l.HeightConsistent) (hrHC : rT.HeightConsistent)
     (hk : ValRep BRep (x.regs 0) x.mem k k₀ (x.regs 4))
     (hv : ValRep BRep (x.regs 0) x.mem v v₀ (x.regs 5))
     (hl : MapAVL.Rep w (x.regs 0) x.mem (ValRep BRep (x.regs 0) x.mem k)
@@ -1122,6 +1121,7 @@ theorem balanceCode_execWithin {B : Type} {S : SortInterp B} {w : ℕ}
       PrefixFrame (x.regs 0) (x.regs 0) (y.regs 0) x.mem y.mem ∧
       MapAVL.Rep w (y.regs 0) y.mem (ValRep BRep (y.regs 0) y.mem k)
         (ValRep BRep (y.regs 0) y.mem v) (AVLTree.balance (k₀, v₀) l rT) (y.regs 1) := by
+  have hlHC := hl.heightConsistent; have hrHC := hr.heightConsistent
   have hlN := MapAVL.height_le_numNodes hlHC; have hrN := MapAVL.height_le_numNodes hrHC
   have hfit0 : Fits w (x.regs 0) := hfitHp.of_le (by omega)
   apply WP.exists_execWithin; dsimp only [balanceCode]

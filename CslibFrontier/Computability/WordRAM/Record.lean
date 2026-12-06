@@ -51,9 +51,12 @@ frames as `k` consecutive words at an address `addr`. This module provides:
   composition along `appendCode`.
 * `Cslib.WordRAM.storeCursor_exec`, `Cslib.WordRAM.storeRecord_exec`,
   `Cslib.WordRAM.RecordSpec.store_exec`: exact-step execution of sequential record stores.
-* `Cslib.WordRAM.loadCursor_exec`, `Cslib.WordRAM.loadRecord_exec`,
-  `Cslib.WordRAM.RecordSpec.load_exec`, `Cslib.WordRAM.loadRecord_exec_self`: exact-step
-  execution of sequential record loads, including idempotent reload of already-resident registers.
+* `Cslib.WordRAM.loadRecord_preserves`, `Cslib.WordRAM.loadRecord_not_readsWidth`,
+  `Cslib.WordRAM.loadRecord_isRandFree`, `Cslib.WordRAM.loadCursor_exec`,
+  `Cslib.WordRAM.loadRecord_exec`, `Cslib.WordRAM.RecordSpec.load_exec`,
+  `Cslib.WordRAM.loadRecord_exec_self`: preservation, width-independence, determinism, and
+  exact-step execution of sequential record loads, including idempotent reload of
+  already-resident registers.
 -/
 
 public section
@@ -224,6 +227,13 @@ theorem Code.not_readsWidth_appendCode {B : Basis} {r : ℕ} {c d : Code B r}
   | seq c₁ c₂ _ ih => exact not_or.mpr ⟨(not_or.mp hc).1, ih (not_or.mp hc).2⟩
   | _ => exact not_or.mpr ⟨hc, hd⟩
 
+/-- `appendCode` is `rand`-free when both parts are. -/
+theorem Code.isRandFree_appendCode {B : Basis} {r : ℕ} {c d : Code B r}
+    (hc : c.IsRandFree) (hd : d.IsRandFree) : (appendCode c d).IsRandFree := by
+  induction c with
+  | seq c₁ c₂ _ ih => exact ⟨hc.1, ih hc.2⟩
+  | _ => exact ⟨hc, hd⟩
+
 /-- Continue symbolic `WP` execution from an exact-count routine contract. -/
 theorem WP.of_exec_spec {B : Basis} {r w T : ℕ} {c : Code B r} {x : Data r}
     {P : Data r → Prop} {Q : Data r → ℕ → Prop}
@@ -378,6 +388,19 @@ theorem loadCursor_not_readsWidth {k : ℕ} [inst : NeZero k] (cursor one : Fin 
 theorem loadRecord_not_readsWidth {k : ℕ} [NeZero k] (addr cursor one : Fin r)
     (fields : Fin k → Fin r) : ¬(loadRecord addr cursor one fields).ReadsWidth :=
   not_or.mpr ⟨not_false, loadCursor_not_readsWidth cursor one fields⟩
+
+private theorem loadCursor_isRandFree {k : ℕ} [inst : NeZero k] (cursor one : Fin r)
+    (fields : Fin k → Fin r) : (loadCursor cursor one fields).IsRandFree :=
+  match k, inst, fields with
+  | 0, h, _ => absurd rfl h.out
+  | 1, _, _ => trivial
+  | k + 2, _, fields =>
+    ⟨trivial, trivial, loadCursor_isRandFree cursor one (k := k + 1) (fun i => fields i.succ)⟩
+
+/-- `loadRecord` is deterministic (`rand`-free). -/
+theorem loadRecord_isRandFree {k : ℕ} [NeZero k] (addr cursor one : Fin r)
+    (fields : Fin k → Fin r) : (loadRecord addr cursor one fields).IsRandFree :=
+  ⟨trivial, loadCursor_isRandFree cursor one fields⟩
 
 /-- Execute `storeCursor` in `2 * k - 1` instructions from an initialized cursor register. -/
 theorem storeCursor_exec {k w : ℕ} [inst : NeZero k] (cursor one : Fin r) (fields : Fin k → Fin r)
