@@ -618,6 +618,7 @@ public import CslibFrontier.Computability.Circuit.Arithmetic.ComputedWithin
 public import CslibFrontier.Algorithms.Lean.Query.MinimumSpanningForest.DecisionTree.Canonical
 public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Fast
+public import CslibFrontier.Computability.Complexity.Classes.PP.SumCheck
 public import CslibFrontier.Foundations.Data.List.RadixSort
 public import CslibFrontier.Logics.Propositional.CNF.DenseRenaming
 public import CslibFrontier.Foundations.Geometry.CAT0.Ultralimit
