@@ -4658,6 +4658,7 @@ public import CslibFrontier.Logics.FirstOrder.Ordered.Projection.Reduction
 public import CslibFrontier.Computability.Communication.Nondeterministic.ExtensionComplexity
 public import CslibFrontier.Computability.Complexity.Classes.ApproximationSchemes
 public import CslibFrontier.Crypto.Computational.UndeniableSig
+public import CslibFrontier.Computability.Circuit.Arithmetic.Parameterized.VFPT
 public import CslibFrontier.Computability.Probabilistic.Sampling.BitString
 public import CslibFrontier.Computability.Complexity.Problems.CSP.PlanarSAT.Hardness
 public import CslibFrontier.Computability.Streaming.Distinctness
@@ -5561,6 +5562,7 @@ public import CslibFrontier.Foundations.Data.List.BalancedFold
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Pieces.Program
 public import CslibFrontier.GameTheory.UtilityGame.Basic
 public import CslibFrontier.Computability.Communication.TopDown.Parity
+public import CslibFrontier.Computability.Circuit.Arithmetic.Parameterized.Collapse
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Uni.EvalCompound
 public import CslibFrontier.Computability.Complexity.Problems.BalancedFormula
 public import CslibFrontier.Crypto.Computational.Pseudoentropy.ThreeSource.Combined
