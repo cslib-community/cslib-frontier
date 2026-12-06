@@ -473,16 +473,17 @@ example (S : WordSignatureScheme) (hS : S.EUFCMA) (Q R : Type)
 ```
 
 Inspecting {name}`sigSource` shows that its restriction sits on the _tester_ via
-{name}`Computational.AdversaryCap` and {name}`SigReplyFit` (a computable cap on encoded protocol
-replies to `absorbAdversary C A Z`): the reduction builds a strict-PPT EUF-CMA forger
-(`sigCutForger`) that intercepts `Z`'s session at a polynomial reply cut, and `SigReplyFit`
-ensures the cut does not alter `Z`'s real-world view even when `S` emits long signatures. Unlike
+{name}`Computational.AdversaryCap` and {name}`Computational.ProtocolCap` (bundled by
+{name}`Computational.Profile.execCut` as a computable cap on encoded protocol replies to
+`absorbAdversary C A Z`): the reduction builds a strict-PPT EUF-CMA forger (`sigCutForger`) that
+intercepts `Z`'s session at a polynomial reply cut, and {name}`Computational.ProtocolCap` ensures
+the cut does not alter `Z`'s real-world view even when `S` emits long signatures. Unlike
 `ROCommitment`, this tester restriction still applies with the dummy adversary
-({name}`sig_dummy_witness` assumes `SigReplyFit` for `Z`, with no unrestricted "every PPT `Z`"
-companion), and the converse direction (`UCSignature.Converse`) is proved under the exact same
-profiles. Note also the corrupted-signer scope documented in `UCSignature`: when signer `0 ∈ C`,
-the signing key pair lives inside `sigResource`, so a corrupted signer neither learns the secret key
-nor chooses the public key.
+({name}`sig_dummy_witness` still imposes {name}`Computational.ProtocolCap` via `sigSource`, with
+no unrestricted "every PPT `Z`" companion), and the converse direction (`UCSignature.Converse`) is
+proved under the exact same profiles. Note also the corrupted-signer scope documented in
+`UCSignature`: when signer `0 ∈ C`, the signing key pair lives inside `sigResource`, so a
+corrupted signer neither learns the secret key nor chooses the public key.
 
 # Beyond Static Stand-Alone Setup
 %%%
@@ -593,8 +594,8 @@ one—walk through the six-point audit checklist below, summarized from the
    ({name}`Computational.EmulatesOn`)?
 2. *Unfold every profile* ({name}`Computational.Profile`): Inspect both `adversary` eligibility and
    `tester` admissibility (`SteadyAdversaryAdmissible`, `Computational.AdversaryCap`,
-   `SigReplyFit`, etc.). Confirm that {name}`dummyAdversary` and standard honest/PPT environments
-   are actually admitted so the quantification is non-vacuous.
+   {name}`Computational.ProtocolCap`, etc.). Confirm that {name}`dummyAdversary` and standard
+   honest/PPT environments are actually admitted so the quantification is non-vacuous.
 3. *Check corruption and party isolation:* Verify what `C` can corrupt and inspect. For instance,
    does a corrupted party choose its own secret state arbitrarily, or does a setup resource hold
    sealed keys (`UCSignature`)? Are corruptions static, snapshot-adaptive, or global?

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (test)
 
+public import CslibFrontier.Crypto.Computational.Pairing.Assumptions
 import CslibFrontier.Crypto.Computational.Pairing.BLSSecurity
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
@@ -411,7 +412,7 @@ private theorem succProbability_dbdhRandomGame_dbdhIdentityTest (P : PairingGrou
 
 /-- **Decision BDH fails for every fixed pairing group**, since `dbdhIdentityTest` distinguishes
 real tuples from random tuples with constant advantage `1 / q - 1 / q²`. -/
-theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
+public theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
     ¬ P.DecisionBDH fun _ => PMF.pure d := by
   intro hDBDH
   have hneg := hDBDH (dbdhIdentityTest P) (dbdhIdentityTest_isPPT P)
