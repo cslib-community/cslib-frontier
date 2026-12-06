@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.Primitive
 public import CslibFrontier.Computability.WordRAM.Realization.Witness
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray
 public import CslibFrontier.DataStructure.Memory.TripleFrame
+import CslibFrontier.Computability.WordRAM.BoundedExecRename
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
@@ -19,13 +20,13 @@ import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.ValidProg
 
 /-!
-# `Memory.Prog` Bit-Packed Array Primitives and Uniform `Realizes` Certificates
+# `Memory.Prog` Bit-Packed Array Primitives and Uniform `RealizesBounded` / `Realizes` Certificates
 
 This module wraps the overflow-free bit-packed array operations (`readPacked`, `writePacked`) from
 `CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArray` as `Memory.Prog` operations
 (`readPackedProg`, `writePackedProg`) together with their `Memory.spec` functional, admissibility,
-and cost lemmas and uniform parameter-free `Realizes .exact` certificates (`realizes_readPackedGen`,
-`realizes_writePackedGen`).
+and cost lemmas and uniform parameter-free `RealizesBounded .exact` / `Realizes .exact`
+certificates (`realizesBounded_readPackedGen`, `realizes_writePackedGen`).
 
 ## Main definitions
 
@@ -34,7 +35,7 @@ and cost lemmas and uniform parameter-free `Realizes .exact` certificates (`real
   for bit-packed array reads and writes at `base + offset`.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.readPackedGenProg`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.writePackedGenProg`: parameter-free
-  `Memory.Prog` wrappers for `Realizes .exact`.
+  `Memory.Prog` wrappers for `RealizesBounded .exact` and `Realizes .exact`.
 
 ## Main results
 
@@ -53,9 +54,11 @@ and cost lemmas and uniform parameter-free `Realizes .exact` certificates (`real
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.readPackedCode_not_readsWidth`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.writePackedCode_not_readsWidth`:
   width-opcode freedom (`¬ReadsWidth`) of `readPackedCode` and `writePackedCode`.
-* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_readPackedGen`,
+* `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizesBounded_readPackedGen`,
+  `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_readPackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.realizes_writePackedGen`: uniform
-  parameter-free `Realizes .exact` certificates for `readPackedGenProg` and `writePackedGenProg`.
+  parameter-free `RealizesBounded .exact` / `Realizes .exact` certificates for `readPackedGenProg`
+  and `writePackedGenProg`.
 * `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_readPackedGen`,
   `Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray.framedTriple_writePackedGen`: framed
   correctness-and-cost triples for `readPackedGenProg` and `writePackedGenProg` at arbitrary
@@ -152,13 +155,13 @@ theorem validHistory_writePackedProg {w base offset N k idx val : ℕ} {s : Memo
   all_goals first | ((try dsimp only); omega) | fits
 
 /-- `writePackedProg` preserves `Memory.WellFormed w` at every interpreter width `w'` whenever
-`0 < w` and `k ≤ w`. -/
+`k ≤ w`. -/
 theorem wellFormed_clientState_writePackedProg {w w' base offset k idx val : ℕ}
-    {s : Memory.State} (hw : 0 < w) (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
+    {s : Memory.State} (hkw : k ≤ w) (hwf : Memory.WellFormed w s) :
     Memory.WellFormed w
       ((Memory.spec w').clientState s (writePackedProg base offset k w idx val)) := by
   rw [clientState_width, clientState_writePackedProg]
-  exact ⟨hwf.frontier_fits, writePacked_lt_two_pow hw hkw hwf.mem_fits idx val⟩
+  exact ⟨hwf.frontier_fits, writePacked_lt_two_pow hkw hwf.mem_fits idx val⟩
 
 /-- `readPackedCode` does not invoke `Op.width`. -/
 theorem readPackedCode_not_readsWidth :
@@ -211,61 +214,81 @@ theorem framedTriple_writePackedGen {w base offset N k idx val : ℕ} {S : Set �
       writePacked_outside hw s.mem hidx val (by simpa [Set.mem_Ico] using haS)⟩,
     rfl, clientState_writePackedProg base offset k w idx val s⟩).frame_mono hsub
 
-/-- Uniform parameter-free `Realizes .exact` certificate for `readPackedGenProg`. -/
-theorem realizes_readPackedGen :
-    Realizes .exact readPackedGenProg
+/-- Uniform parameter-free frontier-bounded `RealizesBounded .exact` certificate for
+`readPackedGenProg`. -/
+theorem realizesBounded_readPackedGen :
+    RealizesBounded .exact readPackedGenProg
       (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w (((base, offset), (k, w')), idx) _ => ∃ N, w = w' ∧ 0 < w ∧ k ≤ w ∧ idx < N ∧
         Fits w (base + offset + packedWords N k w))
       (fun _ _ => 0) := by
   let perm : Fin 10 ≃ Fin 10 := Equiv.swap 0 2
-  refine ⟨8, 38, fun _ src tmp =>
+  let prep : {r : ℕ} → (Fin 5 → Fin r) → (Fin 10 → Fin r) → Code .exact r := fun src tmp =>
     .seq (.op (.exactBin .add (tmp 2) (src 0) (src 1)))
       (.seq (.op (.copy (tmp 1) (src 4)))
-        (.seq (.op (.copy (tmp 8) (src 3)))
-          (.seq (.op (.copy (tmp 9) (src 2)))
-            (readPackedCode.rename (tmp ∘ perm))))), ?_⟩
+        (.seq (.op (.copy (tmp 8) (src 3))) (.op (.copy (tmp 9) (src 2)))))
+  refine ⟨8, 38, fun _ src tmp => .seq (prep src tmp) (readPackedCode.rename (tmp ∘ perm)), ?_⟩
   intro r frontier src tmp hi hd hf hs
   have hperm_inj : Function.Injective (tmp ∘ perm) := hi.comp perm.injective
   refine ⟨?_, ?_⟩
-  · simp [Code.ReadsWidth, Op.ReadsWidth, Op.exactBin, Code.readsWidth_rename,
+  · simp [prep, Code.ReadsWidth, Op.ReadsWidth, Op.exactBin, Code.readsWidth_rename,
       readPackedCode_not_readsWidth]
-  · intro w ⟨⟨⟨base, offset⟩, ⟨k, w'⟩⟩, idx⟩ x hx hin ⟨N, heq, hw, hkw, hidx, hfit⟩ _
+  · intro w ⟨⟨⟨base, offset⟩, ⟨k, w'⟩⟩, idx⟩ x hx hin ⟨N, heq, hw, hkw, hidx, hfit⟩ hv
     have hsrc0 : x.regs (src 0) = base := congrFun hin 0
     have hsrc1 : x.regs (src 1) = offset := congrFun hin 1
     have hsrc2 : x.regs (src 2) = k := congrFun hin 2
     have hsrc3 : x.regs (src 3) = w' := congrFun hin 3
     have hsrc4 : x.regs (src 4) = idx := congrFun hin 4
-    refine WP.exists_execWithin ?_
-    wram_exec [hsrc0, hsrc1]
-    · refine WP.name fun x₄ hx₄ => ?_
-      have hx₄b : x₄.Bounded w := by rw [hx₄]; wram_bounded; exact hfit.of_le (by omega)
-      have hreg (a : Fin 10) (b : Fin 10) (h : perm a = b) :
-          (x₄.comap (tmp ∘ perm)).regs a = x₄.regs (tmp b) := by rw [← h]; rfl
-      obtain ⟨y_core, hex_core, hymem, _, _, hy2⟩ := readPackedCode_execWithin hw hkw hidx
-        (hx₄b.comap (tmp ∘ perm)) (by rw [hreg 0 2 (by decide), hx₄]; wram_simp)
-        (by rw [hreg 1 1 (by decide), hx₄]; wram_simp [hsrc4])
-        (by rw [hreg 8 8 (by decide), hx₄]; wram_simp [hsrc3, heq])
-        (by rw [hreg 9 9 (by decide), hx₄]; wram_simp [hsrc2]) hfit
-      refine WP.of_execWithin (hex_core.rename hperm_inj) ⟨?_, ?_, ?_, ?_⟩
-      · change 34 + 1 + 1 + 1 + 1 ≤ 38 * (2 + 0 + 1); omega
-      · apply Memory.State.ext
-        · change y_core.mem = x.mem
-          rw [hymem, hx₄]; rfl
-        · change Function.extend (tmp ∘ perm) y_core.regs x₄.regs frontier = x.regs frontier
-          rw [Function.extend_apply' (f := tmp ∘ perm) _ _ _ fun ⟨j, hj⟩ => hf (perm j) hj, hx₄]
-          wram_simp
-      · intro i
-        obtain rfl : i = 0 := Fin.eq_zero i
-        rw [clientResult_width]
-        change (y_core.extend (tmp ∘ perm) x₄).regs ((tmp ∘ perm) 2) =
-          readPacked (base + offset) k w' x.mem idx
-        change ((y_core.extend (tmp ∘ perm) x₄).comap (tmp ∘ perm)).regs 2 = _
-        rw [Data.comap_extend hperm_inj, hy2, ← heq, hx₄]; rfl
-      · intro i _ htmp
-        change Function.extend (tmp ∘ perm) y_core.regs x₄.regs i = x.regs i
-        rw [Function.extend_apply' (f := tmp ∘ perm) _ _ _ fun ⟨j, hj⟩ => htmp (perm j) hj, hx₄]
-        wram_simp
+    have ⟨_, hbound₁, _⟩ :
+        base + offset + wordOffset k w idx < x.regs frontier ∧
+        base + offset + wordOffset k w idx + 1 < x.regs frontier ∧ True := by
+      simpa [readPackedGenProg, readPackedProg, ← heq, StateTransitionSpec.ValidHistory,
+        StateTransitionSpec.clientHistory, StateTransitionSpec.runClient,
+        StateTransitionSpec.snd_snd_runClient_map, Memory.spec, Memory.valid, Memory.read,
+        memoryState] using hv
+    have hprep_w : ∃ x₄, ExecWithin w (prep src tmp) x x₄ 4 ∧ x₄.mem = x.mem ∧
+        x₄.regs (tmp 2) = base + offset ∧ x₄.regs (tmp 1) = idx ∧ x₄.regs (tmp 8) = w' ∧
+        x₄.regs (tmp 9) = k ∧ ∀ i, (∀ j, tmp j ≠ i) → x₄.regs i = x.regs i := by
+      refine WP.exists_execWithin ?_
+      dsimp only [prep]
+      wram_exec [hsrc0, hsrc1]
+      refine ⟨rfl, by wram_simp, by wram_simp [hsrc4], by wram_simp [hsrc3], by wram_simp [hsrc2],
+        fun i hne => by wram_simp⟩
+    obtain ⟨x₄, hprep, hmem₄, hr2₄, hr1₄, hr8₄, hr9₄, hfr₄⟩ := hprep_w
+    have hreg_prep : IsRegOnlyCode (prep src tmp) := by
+      simp [prep, IsRegOnlyCode, IsRegOnlyOp, Op.exactBin]
+    obtain ⟨y_core, hex_core, hymem, _, _, hy2⟩ := readPackedCode_execBounded hw hkw hidx
+      ((hprep.bounded hx).comap (tmp ∘ perm)) hr2₄ hr1₄ (heq ▸ hr8₄) hr9₄ hfit hbound₁
+    have hpres (i : Fin r) (htmp : ∀ j, tmp j ≠ i) :
+        (y_core.extend (tmp ∘ perm) x₄).regs i = x.regs i := by
+      change Function.extend (tmp ∘ perm) y_core.regs x₄.regs i = x.regs i
+      rw [Function.extend_apply' (f := tmp ∘ perm) _ _ _ fun ⟨j, hj⟩ => htmp (perm j) hj]
+      exact hfr₄ i htmp
+    have hfr_eq := hpres frontier hf
+    refine ⟨y_core.extend (tmp ∘ perm) x₄, ?_, Memory.State.ext (hymem.trans hmem₄) hfr_eq,
+      fun i => ?_, fun i _ htmp => hpres i htmp⟩
+    · dsimp only [Realizes.execBounded]
+      rw [hfr_eq]
+      exact ((ExecBounded.of_execWithin_regOnly hreg_prep hprep).seq
+        (hex_core.rename hperm_inj)).mono (by
+          change 4 + 34 ≤ 38 * (2 + 0 + 1)
+          omega)
+    · obtain rfl : i = 0 := Fin.eq_zero i
+      rw [clientResult_width]
+      change ((y_core.extend (tmp ∘ perm) x₄).comap (tmp ∘ perm)).regs 2 =
+        readPacked (base + offset) k w' x.mem idx
+      rw [Data.comap_extend hperm_inj, hy2]
+      dsimp only [Data.comap]
+      rw [hmem₄, ← heq]
+
+/-- Uniform exact packed reader for callers that use the ordinary realization calculus. -/
+theorem realizes_readPackedGen :
+    Realizes .exact readPackedGenProg
+      (WordEncoding.encode (α := ((ℕ × ℕ) × (ℕ × ℕ)) × ℕ)) (WordEncoding.encode (α := ℕ))
+      (fun w (((base, offset), (k, w')), idx) _ => ∃ N, w = w' ∧ 0 < w ∧ k ≤ w ∧ idx < N ∧
+        Fits w (base + offset + packedWords N k w))
+      (fun _ _ => 0) :=
+  realizesBounded_readPackedGen.toRealizes
 
 /-- Uniform parameter-free `Realizes .exact` certificate for `writePackedGenProg`. -/
 theorem realizes_writePackedGen :

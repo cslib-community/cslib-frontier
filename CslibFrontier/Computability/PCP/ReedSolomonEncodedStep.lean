@@ -238,15 +238,13 @@ basis and returns the ordered basis words for that row. -/
 theorem reedSolomonPathStep_row_of_basis (B : Basis (Fin n) (ZMod 2) F)
     (table : List (List (List Bool))) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 5 ≤ k) (mask : BitString (Finset.Ici (⟨k / 2, by omega⟩ : Fin k)).card) :
-    let split := reedSolomonSplitOfBasis v hk
     let labels := AdditiveReedSolomonPath.basisSpanIndices hv
       (Finset.Ici (⟨k / 2, by omega⟩ : Fin k))
     let label := (BinaryField.basisEquivBits labels).symm mask
     let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
     let step := reedSolomonPathStep n table (List.ofFn (encode ∘ v)) true (List.ofFn mask)
     step.frame.choice = encode label.val ∧
-      ∃ b : Basis (Fin (k / 2 + 3)) (ZMod 2) (split.rowSpace label.val),
-        step.child = List.ofFn fun i => encode (b i).val := by
+      step.child = List.ofFn fun i => encode (reedSolomonRowBasis v hv hk label.val i).val := by
   dsimp only
   simp only [reedSolomonPathStep, ite_true, List.length_ofFn]
   rw [← ofFn_orderEmbOfFin_Ici (⟨k / 2, by omega⟩ : Fin k)]
@@ -256,19 +254,17 @@ theorem reedSolomonPathStep_row_of_basis (B : Basis (Fin n) (ZMod 2) F)
 
 /-- The column transition records the label obtained by decoding the mask in the typed
 prefix basis and returns the ordered basis words for that column. -/
-theorem reedSolomonPathStep_column_of_basis [FiniteDimensional (ZMod 2) F]
+theorem reedSolomonPathStep_column_of_basis
     (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable B table) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 5 ≤ k) (mask : BitString (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k)).card) :
-    let split := reedSolomonSplitOfBasis v hk
     let labels := AdditiveReedSolomonPath.basisSpanIndices hv
       (Finset.Iio (⟨k / 2 + 2, by omega⟩ : Fin k))
     let label := (BinaryField.basisEquivBits labels).symm mask
     let encode := fun x : F => List.ofFn (BinaryField.basisEquivBits B x)
     let step := reedSolomonPathStep n table (List.ofFn (encode ∘ v)) false (List.ofFn mask)
     step.frame.choice = encode label.val ∧
-      ∃ b : Basis (Fin (k - k / 2)) (ZMod 2) split.columnSpace,
-        step.child = List.ofFn fun i => encode (b i).val := by
+      step.child = List.ofFn fun i => encode (reedSolomonColumnBasis v hv hk i).val := by
   dsimp only
   simp only [reedSolomonPathStep, Bool.false_eq_true, ite_false, List.length_ofFn]
   rw [← ofFn_orderEmbOfFin_Iio (⟨k / 2 + 2, by omega⟩ : Fin k)]
@@ -278,7 +274,7 @@ theorem reedSolomonPathStep_column_of_basis [FiniteDimensional (ZMod 2) F]
 
 /-- One encoded descent has the law of drawing the branch and its typed label, then
 recording that label and computing the corresponding ordered child basis words. -/
-theorem eval_sampleReedSolomonPathStep_of_basis [FiniteDimensional (ZMod 2) F]
+theorem eval_sampleReedSolomonPathStep_of_basis
     (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable B table) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 7 ≤ k) :
@@ -334,7 +330,7 @@ theorem eval_sampleReedSolomonPathStep_of_basis [FiniteDimensional (ZMod 2) F]
 
 /-- The encoded sampler has the same joint law of branch and label as the typed sampler
 at an internal node. The label is represented in the ambient bit basis. -/
-theorem eval_sampleReedSolomonPathStep_choice [FiniteDimensional (ZMod 2) F]
+theorem eval_sampleReedSolomonPathStep_choice
     (B : Basis (Fin n) (ZMod 2) F) {table : List (List (List Bool))}
     (htable : BinaryField.IsMulTable B table) (v : Fin k → F) (hv : LinearIndependent (ZMod 2) v)
     (hk : 7 ≤ k) :

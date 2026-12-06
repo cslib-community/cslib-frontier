@@ -37,7 +37,7 @@ environment reads a bounded prefix of every reply. No bound on the lengths of th
 `S` is needed for the running time.
 
 The module does not compare the two forgers. The comparison of their success probabilities under
-a cap on the replies of the protocol to the environment (`SigReplyFit`) is
+a cap on the replies of the protocol to the environment (`Computational.ProtocolCap`) is
 `Cslib.Crypto.Protocols.UC.eval_eufCmaGame_sigCutForger`, and the statement that the signature
 protocol realizes `fsig` for an unforgeable scheme in the sense of
 `Cslib.Crypto.Protocols.UC.Computational.EmulatesOn` is `Cslib.Crypto.Protocols.UC.sig_emulatesOn`;

@@ -261,16 +261,6 @@ oracle returning uniform elements of `G₀`. -/
   verify u msg σ :=
     (fun h => decide (P.pair d h u = P.pair d σ (P.G₁.generator d))) <$> OracleComp.query msg
 
-/-- **Non-degeneracy / unique-pairing rule**: pairing with `g₁` is injective on `G₀`
-(`e(σ₁, g₁) = e(σ₂, g₁) ↔ σ₁ = σ₂`). -/
-theorem pair_right_generator_injective (d : P.G₀.Desc) :
-    Function.Injective (fun σ : P.G₀.Carrier d => P.pair d σ (P.G₁.generator d)) := by
-  intro σ₁ σ₂ h
-  obtain ⟨a₁, rfl⟩ := P.G₀.smul_generator_surjective d σ₁
-  obtain ⟨a₂, rfl⟩ := P.G₀.smul_generator_surjective d σ₂
-  simp only [map_smul, LinearMap.smul_apply, P.pair_generator] at h
-  rw [P.GT.toFamily.smul_generator_injective d h]
-
 /-- **Correctness** of the typed BLS signature scheme: every honest signature verifies. -/
 theorem blsTypedROMScheme_correct (d : P.G₀.Desc) [Fintype (P.G₀.Carrier d)] :
     (P.blsTypedROMScheme d).Correct := by

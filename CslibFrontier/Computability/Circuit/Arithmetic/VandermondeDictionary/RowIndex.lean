@@ -17,8 +17,8 @@ The packed row alphabet in the proof of [OpenAI2026HamiltonianPermanent, Theorem
 is a family of bit strings under a sum-of-costs constraint. Its suffix counts give
 indices and recover the corresponding masks without enumerating the admissible strings.
 This step establishes the finite recurrence, the count bit bound, and the correctness
-of ranking and decoding. The order theorem, machine-cost bounds and retained-index
-application remain part of #8623.
+of ranking and decoding. `RowIndexPolyTime` proves machine bounds for counting and decoding.
+The order theorem, ranking-time bound, and retained-index application remain part of #8623.
 
 ## Main definitions
 
@@ -57,6 +57,10 @@ The machine-cost certificate uses this transition as the step of its bounded fol
 /-- Counts at each budget through `A`, computed by one update per item. -/
 @[expose] def table (A : ℕ) (cs : List ℕ) : List ℕ :=
   cs.foldr (update A) (List.replicate (A + 1) 1)
+
+/-- There is one count for each budget from zero through the requested capacity. -/
+@[simp] theorem length_table (A : ℕ) (cs : List ℕ) : (table A cs).length = A + 1 := by
+  cases cs <;> simp [table, update]
 
 /-- The number of admissible masks, read from the final table. -/
 @[expose] def count (cs : List ℕ) (A : ℕ) : ℕ := (table A cs).getD A 0
@@ -97,8 +101,7 @@ theorem table_entry_le (cs : List ℕ) (A i : ℕ) : (table A cs).getD i 0 ≤ 2
   by_cases h : i ≤ A
   · rw [table_getD _ h, ← table_getD _ (le_rfl : i ≤ i)]
     exact count_le_two_pow_length cs i
-  · have hlen : (table A cs).length = A + 1 := by cases cs <;> simp [table, update]
-    rw [List.getD_eq_default _ _ (by omega)]
+  · rw [List.getD_eq_default _ _ (by simp; omega)]
     exact Nat.zero_le _
 
 /-- The raw rank, using the suffix count to skip the block of unselected prefixes.

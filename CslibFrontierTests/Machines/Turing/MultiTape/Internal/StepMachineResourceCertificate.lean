@@ -27,6 +27,18 @@ run_elab do
 
 namespace CslibFrontierTests.Internal.StepMachineResourceCertificate
 
+open StepMachine
+
+example (c : Countdown) :
+    encCountdown c = encProd encNat (encProd encBool encNat) (c.k, c.found, c.len) := rfl
+
+example {σf σg : Type} (encF : σf ↪ List Bool) (encG : σg ↪ List Bool)
+    (s : CompState σf σg) :
+    encCompState encF encG s =
+      encProd (encProd encG encNat)
+        (encProd encPhase (encProd encF (encProd encNat (encProd encBool encNat))))
+        (s.g, s.phase, s.f, s.cd.k, s.cd.found, s.cd.len) := rfl
+
 /-- Copy the input in one rightward pass and stop on its final blank. -/
 def emitter : StepMachine Bool Bool Bool where
   init := false
