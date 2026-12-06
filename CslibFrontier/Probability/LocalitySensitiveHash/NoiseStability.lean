@@ -13,8 +13,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import CslibFrontier.Probability.LocalitySensitiveHash
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
-import CslibFrontier.Foundations.Analysis.LpNorm
-import CslibFrontier.Foundations.BooleanAnalysis.Hypercontractivity
+import CslibFrontier.Foundations.BooleanAnalysis.SmallSetExpansion
 import CslibFrontier.Probability.PMF
 import Mathlib.Analysis.Convex.SpecificFunctions.Pow
 import Mathlib.Analysis.MeanInequalities
@@ -51,7 +50,7 @@ locality-sensitive hashing over the Boolean hypercube `ι → Bool`:
    [ODonnellWuZhou2014].
 3. **Hypercontractive bound at `ρ₂ = 0` (`correlatedCollisionProb_le_zero_rpow`,
    `avgCorrelatedCollisionProb_le_zero_rpow`):**
-   Applying `(1 + ρ, 2)`-hypercontractivity (`Cslib.BitString.noiseStability_le_lpNorm_sq`) to each
+   Applying `(1 + ρ, 2)`-hypercontractivity (`Cslib.BitString.noiseStability_indicator_le`) to each
    bucket indicator `1_{h = b}` gives `Stab_ρ[1_{h = b}] ≤ μ_b ^ (2 / (1 + ρ))`, and concavity of
    `t ↦ t ^ θ` yields
    `avgCorrelatedCollisionProb seed hash ρ ≤ (avgCorrelatedCollisionProb seed hash 0) ^ θ`
@@ -73,7 +72,7 @@ locality-sensitive hashing over the Boolean hypercube `ι → Bool`:
   `Cslib.Probability.correlatedCollisionProb_zero`: bucket and Fourier formulas.
 * `Cslib.Probability.avgCorrelatedCollisionProb_eq_tsum`: exact expectation decomposition over any
   seed `PMF`.
-* `Cslib.Probability.log_div_log_mem_Icc`, `Cslib.Probability.correlatedCollisionProb_le_rpow`,
+* `Cslib.Probability.correlatedCollisionProb_le_rpow`,
   `Cslib.Probability.avgCorrelatedCollisionProb_le_rpow`: log-convexity of multi-bucket noise
   stability [ODonnellWuZhou2014].
 * `Cslib.Probability.correlatedCollisionProb_le_zero_rpow`,
@@ -228,10 +227,7 @@ theorem correlatedCollisionProb_eq_sum_fourier {ι Y : Type*} [Fintype ι] [Deci
 /-- At `ρ = 1`, `correlatedCollisionProb 1 h = 1`. -/
 theorem correlatedCollisionProb_one {ι Y : Type*} [Fintype ι] [DecidableEq ι] [DecidableEq Y]
     (h : (ι → Bool) → Y) : correlatedCollisionProb 1 h = 1 := by
-  have hadd (x : ι → Bool) : x + (fun _ => false) = x := by
-    funext i
-    change x i + false = x i
-    cases x i <;> decide
+  have hadd (x : ι → Bool) : x + (fun _ => false) = x := add_zero x
   simp [correlatedCollisionProb, bernoulliAverage_zero, hadd]
 
 /-- At `ρ = 0`, `correlatedCollisionProb 0 h` is the sum of squared bucket measures. -/
@@ -326,6 +322,16 @@ theorem avgCorrelatedCollisionProb_eq_tsum {κ ι Y : Type*} [Fintype ι] [Decid
 
 /-! ### Section 3: O'Donnell–Wu–Zhou log-convexity of multi-bucket noise stability -/
 
+/-- For `0 < ρ₂ < 1` and `ρ₂ ≤ ρ₁ ≤ 1`, the ratio `log ρ₁ / log ρ₂` lies in `[0, 1]`. -/
+private theorem log_div_log_mem_Icc {ρ₁ ρ₂ : ℝ} (hρ₂_pos : 0 < ρ₂) (hρ₂_lt : ρ₂ < 1)
+    (hρ₁₂ : ρ₂ ≤ ρ₁) (hρ₁_le : ρ₁ ≤ 1) :
+    0 ≤ Real.log ρ₁ / Real.log ρ₂ ∧ Real.log ρ₁ / Real.log ρ₂ ≤ 1 := by
+  have hρ₁_pos : 0 < ρ₁ := lt_of_lt_of_le hρ₂_pos hρ₁₂
+  have hlog2_neg : Real.log ρ₂ < 0 := Real.log_neg hρ₂_pos hρ₂_lt
+  have hlog1_nonpos : Real.log ρ₁ ≤ 0 := Real.log_nonpos hρ₁_pos.le hρ₁_le
+  exact ⟨div_nonneg_of_nonpos hlog1_nonpos hlog2_neg.le,
+    (div_le_one_of_neg hlog2_neg).mpr (Real.log_le_log hρ₂_pos hρ₁₂)⟩
+
 /-- **Log-convexity of multi-bucket noise stability (deterministic hash)** [ODonnellWuZhou2014]:
 for `0 < ρ₂ < 1` and `ρ₂ ≤ ρ₁ ≤ 1`, writing `θ = log ρ₁ / log ρ₂ ∈ [0, 1]`,
 `correlatedCollisionProb ρ₁ h ≤ (correlatedCollisionProb ρ₂ h) ^ θ`. -/
@@ -336,13 +342,8 @@ theorem correlatedCollisionProb_le_rpow {ι Y : Type*} [Fintype ι] [DecidableEq
       (correlatedCollisionProb ρ₂ h) ^ (Real.log ρ₁ / Real.log ρ₂) := by
   have hρ₁_pos : 0 < ρ₁ := lt_of_lt_of_le hρ₂_pos hρ₁₂
   have hlog2_neg : Real.log ρ₂ < 0 := Real.log_neg hρ₂_pos hρ₂_lt
-  have hlog1_nonpos : Real.log ρ₁ ≤ 0 := Real.log_nonpos hρ₁_pos.le hρ₁_le
-  have hlog_le : Real.log ρ₂ ≤ Real.log ρ₁ := Real.log_le_log hρ₂_pos hρ₁₂
   set θ : ℝ := Real.log ρ₁ / Real.log ρ₂ with hθ_def
-  have hθ0 : 0 ≤ θ := div_nonneg_of_nonpos hlog1_nonpos hlog2_neg.le
-  have hθ1 : θ ≤ 1 := by
-    rw [hθ_def, div_le_one_of_neg hlog2_neg]
-    exact hlog_le
+  obtain ⟨hθ0, hθ1⟩ := log_div_log_mem_Icc hρ₂_pos hρ₂_lt hρ₁₂ hρ₁_le
   have hpow_eq : ∀ n : ℕ, ρ₁ ^ n = (ρ₂ ^ n) ^ θ := by
     intro n
     rw [← Real.rpow_natCast ρ₂ n, ← Real.rpow_mul hρ₂_pos.le, mul_comm (n : ℝ) θ,
@@ -403,16 +404,6 @@ private theorem avgCorrelatedCollisionProb_le_rpow_of_pointwise {κ ι Y : Type*
     _ ≤ (∑' k, (seed k).toReal * correlatedCollisionProb ρ₂ (hash k)) ^ θ :=
         tsum_pmf_mul_rpow_le_rpow_tsum seed hθ0 hθ1 hf0 hf1
 
-/-- For `0 < ρ₂ < 1` and `ρ₂ ≤ ρ₁ ≤ 1`, the ratio `log ρ₁ / log ρ₂` lies in `[0, 1]`. -/
-theorem log_div_log_mem_Icc {ρ₁ ρ₂ : ℝ} (hρ₂_pos : 0 < ρ₂) (hρ₂_lt : ρ₂ < 1)
-    (hρ₁₂ : ρ₂ ≤ ρ₁) (hρ₁_le : ρ₁ ≤ 1) :
-    0 ≤ Real.log ρ₁ / Real.log ρ₂ ∧ Real.log ρ₁ / Real.log ρ₂ ≤ 1 := by
-  have hρ₁_pos : 0 < ρ₁ := lt_of_lt_of_le hρ₂_pos hρ₁₂
-  have hlog2_neg : Real.log ρ₂ < 0 := Real.log_neg hρ₂_pos hρ₂_lt
-  have hlog1_nonpos : Real.log ρ₁ ≤ 0 := Real.log_nonpos hρ₁_pos.le hρ₁_le
-  exact ⟨div_nonneg_of_nonpos hlog1_nonpos hlog2_neg.le,
-    (div_le_one_of_neg hlog2_neg).mpr (Real.log_le_log hρ₂_pos hρ₁₂)⟩
-
 /-- **Log-convexity of multi-bucket noise stability (randomized keyed hash family)**
 [ODonnellWuZhou2014]: for any seed distribution `seed : PMF κ`, any hash family
 `hash : κ → (ι → Bool) → Y`, and `0 < ρ₂ < 1`, `ρ₂ ≤ ρ₁ ≤ 1`,
@@ -462,16 +453,14 @@ theorem correlatedCollisionProb_le_zero_rpow {ι Y : Type*} [Fintype ι] [Decida
     let A : Set (ι → Bool) := {x | h x = b}
     have hA : A.indicator (1 : (ι → Bool) → ℝ) = fun x => if h x = b then 1 else 0 :=
       funext fun x => by simp [A, Set.indicator_apply]
-    have hhc := noiseStability_le_lpNorm_sq hρ0 hρ1 (fun x => if h x = b then 1 else 0)
+    have hhc := noiseStability_indicator_le hρ0 hρ1 A
+    rw [hA] at hhc
     have hμ0 : 0 ≤ μ b := Finset.expect_nonneg fun x _ => by split_ifs <;> norm_num
-    rw [← hA, Cslib.lpNorm_indicator_one h1ρ.ne' A, hA,
-      ← Real.rpow_natCast _ 2, ← Real.rpow_mul hμ0] at hhc
-    have hexp : (1 + ρ)⁻¹ * (2 : ℕ) = 1 + θ := by
+    have hexp : 2 / (1 + ρ) = 1 + θ := by
       rw [hθ_def]
-      push_cast
       field_simp
       ring
-    have hpow : (μ b) ^ ((1 + ρ)⁻¹ * (2 : ℕ)) = μ b * (μ b) ^ θ := by
+    have hpow : (μ b) ^ (2 / (1 + ρ)) = μ b * (μ b) ^ θ := by
       rcases hμ0.eq_or_lt with hzero | hpos
       · rw [← hzero, Real.zero_rpow (by positivity), zero_mul]
       · rw [hexp, Real.rpow_add hpos, Real.rpow_one]

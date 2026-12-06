@@ -21,8 +21,7 @@ Concrete tightness and non-vacuity witnesses for
 * Constant hash on `Fin 2 → Bool`: exact equality witness `1 ≤ 1 ^ θ` for both deterministic
   bounds.
 * Randomized bit-sampling family on `Fin 2 → Bool`: non-vacuity witnesses for
-  `avgCorrelatedCollisionProb_le_rpow`, `avgCorrelatedCollisionProb_le_zero_rpow`, and
-  `avgCorrelatedCollisionProb_eq_tsum`.
+  `avgCorrelatedCollisionProb_le_rpow` and `avgCorrelatedCollisionProb_le_zero_rpow`.
 -/
 
 namespace Cslib.Tests.LSHNoiseStability
