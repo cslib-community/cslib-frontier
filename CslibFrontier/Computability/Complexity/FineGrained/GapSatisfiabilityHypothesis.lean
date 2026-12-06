@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Complexity.FineGrained.RandomizedSatisfiabilityHypothesis
 public import CslibFrontier.Computability.PCP.Approximation.MaxThreeSAT
+import CslibFrontier.Computability.Complexity.FineGrained.Bounds
 import CslibFrontier.Foundations.Data.Nat.LogRpow
 
 /-!
@@ -101,15 +102,8 @@ theorem gapThreeSAT_power_lower_bounds_of_nearLinear_reduction
     (rSH → ¬SolvesWithErrorInPowerExpTime (GapThreeSAT gap)
       encCNF ErrorModel.bounded List.length p) := by
   let μ (φ : CNF ℕ) := φ.numVars + φ.length + φ.vars.length
-  let δ := (1 - p) / (2 * p)
-  have hδ : 0 < δ := div_pos (sub_pos.mpr hp') (by positivity)
-  have hpower : (1 + δ) * p = (1 + p) / 2 := by
-    dsimp only [δ]
-    field_simp [hp.ne']
-    ring
-  have hsmall : (1 + δ) * p < 1 := by
-    rw [hpower]
-    linarith
+  obtain ⟨δ, hδ, hsmall⟩ :=
+    exists_pos_add_mul_lt_one (b := 1) hp (by simpa only [one_mul] using hp')
   obtain ⟨D, -, hlog⟩ := Nat.exists_size_add_one_pow_le_mul_rpow d hδ
   obtain ⟨K, hK⟩ := exists_nat_ge ((C + 1 : ℝ) * D)
   have hsize (φ : CNF ℕ) :
