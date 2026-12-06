@@ -110,10 +110,11 @@ private theorem le_mul_log_pow_of_le {k S a n K c q : ℕ}
 /-- A step towards [van Melkebeek, Lemma 2.2][VanMelkebeek2007] for `k = 1`, not the lemma (see
 the module docstring): the formula of quasi-linear size, clause by clause. For a problem `H` in
 nondeterministic time `O(t n)` there are constants `K` and `c` and polynomial-time functions
-`clauseBits`, `pos` and `clause` as follows. For an instance `a` whose encoding `x` has length `n` let `T = t n + n + 2` and
-`κ = max (size (t n)) (size (n + 2)) + K`. The clauses `clause ((κ, i), x[pos (κ, i)]?)` for
-`i < 2 ^ clauseBits κ` form a formula with three literals in every clause, at most `c T log³ T`
-clauses and variables below `c T log³ T`, which is satisfiable exactly when `a ∈ H`. -/
+`clauseBits`, `pos` and `clause` as follows. For an instance `a` whose encoding `x` has length `n`
+let `T = t n + n + 2` and `κ = max (size (t n)) (size (n + 2)) + K`. The clauses
+`clause ((κ, i), x[pos (κ, i)]?)` for `i < 2 ^ clauseBits κ` form a formula with three literals in
+every clause, at most `c T log³ T` clauses and variables below `c T log³ T`, which is satisfiable
+exactly when `a ∈ H`. -/
 public theorem exists_local_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool} {t : ℕ → ℕ}
     {H : Set α} (hH : H ∈ Complexity.NTIME enc t) :
     ∃ (K c : ℕ) (clauseBits : ℕ → ℕ) (pos : ℕ × ℕ → ℕ)
