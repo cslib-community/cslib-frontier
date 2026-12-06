@@ -14,6 +14,7 @@ import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackTrick
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.List.GetD
 
@@ -994,7 +995,7 @@ theorem trSteps_spec {i k : ℕ} (hi : i < I.n) (hk : k < I.len i) {e : ProofLog
 
 theorem tgt_spec {L : List Node} {st : St} (h : ∃ t ∈ L, t.st = st) :
     tgt L st ∈ L ∧ (tgt L st).st = st := by
-  obtain ⟨y, hy, hf, hst⟩ := DynamicProgramming.find?_of_mem_map (List.mem_map.2 h)
+  obtain ⟨y, hy, hf, hst⟩ := List.find?_of_mem_map (List.mem_map.2 h)
   simpa [tgt, hf] using ⟨hy, hst⟩
 
 theorem mem_livePos {D : Dom} {k : ℕ} : k ∈ livePos D ↔ k < D.length ∧ dlive D k = true := by
@@ -1644,7 +1645,7 @@ private theorem deadFinal_spec {sl : List ((ℕ × Bool × ℕ) × ℕ)} (ts : L
         rup_dead_clause (D := I.antecedent) (lit := (t.S, false)) (xs := I.others s t)
           (fun k => plook sl (t.S, s, k)) (fun k => I.sBase s + k)
           (fun k hk => by
-            have hm := DynamicProgramming.pairLookup_mem (hct s k hk)
+            have hm := List.pairLookup_mem 0 (hct s k hk)
             refine ⟨_, hsl' _ hm, fun σ hσ hc => ?_⟩
             rw [holds_normalize, holds_clause] at hc
             have hS := lit_of hσ (v := t.S) (b := true) (by simp [Std.Sat.Literal.negate])
@@ -1702,7 +1703,7 @@ theorem deadLayer_spec {i : ℕ} (hi : i < I.n) {A : List St} {dl : List (ℕ ×
       simp only [Bool.not_eq_true', List.any_eq_false, decide_eq_true_eq] at hany
       have hdead : ∀ x ∈ o.tr, (x.tgt.S, plook dl x.tgt.S) ∈ dl := fun x hx => by
         obtain ⟨htm, hts, -, -⟩ := ho.tr x hx
-        exact DynamicProgramming.pairLookup_mem
+        exact List.pairLookup_mem 0
           (hL' _ htm fun hA => hany _ (ho.pos ▸ List.mem_map_of_mem hx) (hts ▸ hA))
       have hrup : rup db' (I.deadClause o.u.S)
           (.neg :: o.tr.map (fun x => .id (plook dl x.tgt.S)) ++ [.id o.succ]) = true :=
@@ -1765,7 +1766,7 @@ theorem backAll_spec (rs : List Layer) (e : ProofLog) (A : List St) (dl : List (
 
 theorem tgt_tau {o : Out} {k : ℕ} (hk : k ∈ o.tr.map (·.pos)) :
     ∃ x ∈ o.tr, x.pos = k ∧ o.tgtOf k = x.tgt ∧ o.tau k = x.id := by
-  obtain ⟨y, hy, hf, hpos⟩ := DynamicProgramming.find?_of_mem_map hk
+  obtain ⟨y, hy, hf, hpos⟩ := List.find?_of_mem_map hk
   exact ⟨y, hy, hpos, by simp [Out.tgtOf, hf], by simp [Out.tau, hf]⟩
 
 theorem remClause_eq_clause (i k : ℕ) :
@@ -1787,7 +1788,7 @@ theorem rup_rem {db : List (ℕ × PBConstr)} {V : ℕ} {next : List Node} {r : 
       obtain ⟨y, hy, rfl, ht, -⟩ := htr o ho
       obtain ⟨hym, hys, -, -⟩ := (hx.out o ho).tr y hy
       rw [ht]
-      exact hx.dead _ (DynamicProgramming.pairLookup_mem (hx.cover _ hym (hys ▸ hall o ho))))
+      exact hx.dead _ (List.pairLookup_mem 0 (hx.cover _ hym (hys ▸ hall o ho))))
     (fun o ho => by
       obtain ⟨z, hz, rfl, ht, hτ⟩ := htr o ho
       obtain ⟨-, -, -, hzl⟩ := (hx.out o ho).tr z hz
@@ -1910,7 +1911,7 @@ private theorem remSum_spec (s : Bool) {L : List Node} {sl : List ((ℕ × Bool 
             have := List.all_eq_true.1 hall t ht
             simp only [hf, Bool.true_and, Bool.not_eq_true', beq_eq_false_iff_ne] at this
             exact Ne.symm this
-          have hm := DynamicProgramming.pairLookup_mem (hcov t ht s k (I.mem_others.2 ⟨hk, hne⟩))
+          have hm := List.pairLookup_mem 0 (hcov t ht s k (I.mem_others.2 ⟨hk, hne⟩))
           refine ⟨_, hsl' _ hm, fun σ hσ hc => ?_⟩
           rw [holds_normalize, holds_clause] at hc
           have hS := lit_of hσ (v := I.sBase s + k) (b := true) (by simp [Std.Sat.Literal.negate])
@@ -1921,7 +1922,7 @@ private theorem remSum_spec (s : Bool) {L : List Node} {sl : List ((ℕ × Bool 
           · simp [hS] at hev
         · have hfF : I.feasible t.st = false := by simpa using hf
           simp only [hfF, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨_, hdl' _ (DynamicProgramming.pairLookup_mem (hdc t ht hfF)), fun _ hσ hc =>
+          exact ⟨_, hdl' _ (List.pairLookup_mem 0 (hdc t ht hfF)), fun _ hσ hc =>
             holds_clause_negD_false (consistent_append.1 hσ).1 hc⟩
       obtain ⟨h₁, s₁⟩ := Run.rup I hr hrup (fun _ hv => vars_clause_append
         (fun _ hl => by have := I.vars_antecedent hl; have := hr.2.2.2.1; omega)
@@ -1972,7 +1973,7 @@ private theorem emit_spec : ∃ db, I.Run I.emit.acc db ∧
     (fun t ht => by rw [hv₃]; exact (hrn.nodes t ht).mono I s₃ le_rfl) hsl₃ hcov₃
   set dp := I.deadFinal sp.2 sp.1 rn.nodes with hdp
   have hA : (rn.nodes.map (·.st)).filter I.feasible = I.alive I.n := by
-    simp only [alive, Nat.sub_self, DynamicProgramming.liveStates_zero, hrn.lay]
+    simp only [alive, Nat.sub_self, DynamicProgramming.liveStates, hrn.lay]
   obtain ⟨db₅, h₅, s₅, hall₅, hmap₅, hv₅⟩ := I.backAll_spec rs dp.1
     ((rn.nodes.map (·.st)).filter I.feasible) dp.2 I.n rn.nodes db₄ h₄
     (by rw [hv₄, hv₃]; exact hc.mono I (s₃.trans s₄) le_rfl) le_rfl hA hd₄

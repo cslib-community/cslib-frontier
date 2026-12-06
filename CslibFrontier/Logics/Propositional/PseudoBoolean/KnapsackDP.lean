@@ -571,7 +571,7 @@ private theorem slack_bwd {z : ℕ} {c : PBConstr} (hz : z ∉ c.vars)
 /-- **The transition by addition** over a block of variables: the forward half of
 `Z ⇔ ∑_{x<m} A x ℓₓ ≥ d` plus the backward half of `Z' ⇔ ∑_{x<m'} A x ℓₓ ≥ d'` gives `Z ⇒ Z'` at
 every assignment adding at least `d' - d` on `[m, m')`. -/
-private theorem trans_gen {A : ℕ → ℕ} {pol : Bool} {m m' d dt zu zt δ : ℕ} (hzu : m ≤ zu)
+theorem trans_gen {A : ℕ → ℕ} {pol : Bool} {m m' d dt zu zt δ : ℕ} (hzu : m ≤ zu)
     (hzt : m' ≤ zt) {σ : ℕ → Bool} (hδ : part σ A pol m' = part σ A pol m + δ)
     (hdt : dt ≤ d + δ) (hd' : dt ≤ tot A m')
     (hA : ((impl [(zu, true)] (dimC A pol m d)).normalize.add
@@ -1232,7 +1232,7 @@ private theorem rup_rem_clause {α β : Type*} {db : List (ℕ × PBConstr)}
     halo
 
 /-- One RUP step unfolding `S ⇒ W ∧ P` from `lookup db sf`. -/
-private theorem rupOk_cS_fwd {db : List (ℕ × PBConstr)} {neg : PBConstr} {sf S W P : ℕ}
+theorem rupOk_cS_fwd {db : List (ℕ × PBConstr)} {neg : PBConstr} {sf S W P : ℕ}
     {hs : List Hint} {K : List (Literal ℕ)}
     (hsf : lookup db sf = some (impl [(S, true)] (cS W P)).normalize)
     (hS : (S, true) ∈ K) (hrest : RupOk db neg hs ([(W, true), (P, true)] ++ K)) :
@@ -1258,7 +1258,7 @@ private theorem rupOk_cS_bwd_conflict {db : List (ℕ × PBConstr)} {neg : PBCon
 /-! ### Generic list-emitter specifications -/
 
 /-- Generic specification for a conditional list-emitting pass that preserves `ProofLog.var`. -/
-private theorem emitFilter_spec {α γ : Type*}
+theorem emitFilter_spec {α γ : Type*}
     {Run : ProofLog → List (ℕ × PBConstr) → Prop}
     {f : ProofLog → List α → ProofLog × List γ}
     {cond : α → Bool} {nextLog : ProofLog → α → ProofLog} {mkOut : α → ProofLog → γ}
@@ -1312,7 +1312,7 @@ private theorem emitFilter_spec {α γ : Type*}
         · exact hcov b hb hcb
 
 /-- Generic specification for a sequential list-mapping pass that preserves `ProofLog.var`. -/
-private theorem emitMap_spec {α β κ : Type*}
+theorem emitMap_spec {α β κ : Type*}
     {Run : ProofLog → List (ℕ × PBConstr) → Prop}
     {f : ProofLog → List α → ProofLog × List β}
     {step : ProofLog → α → ProofLog × β}
@@ -1348,7 +1348,7 @@ private theorem emitMap_spec {α β κ : Type*}
     · exact hall y hy
 
 /-- Generic specification for a sequential list-appending pass that preserves `ProofLog.var`. -/
-private theorem emitFlatMap_spec {α β : Type*}
+theorem emitFlatMap_spec {α β : Type*}
     {Run : ProofLog → List (ℕ × PBConstr) → Prop}
     {f : ProofLog → List α → ProofLog × List β}
     {step : ProofLog → α → ProofLog × List β}
@@ -1388,7 +1388,7 @@ private theorem emitFlatMap_spec {α β : Type*}
 
 /-- Generic specification for the backward pass over a chain of layers: propagates live states
 and dead-state refutations backwards while preserving `ProofLog.var`. -/
-private theorem emitBack_spec {Choice Layer Node Out Back : Type*}
+theorem emitBack_spec {Choice Layer Node Out Back : Type*}
     {Run : ProofLog → List (ℕ × PBConstr) → Prop}
     {DeadOk : List (ℕ × PBConstr) → List (ℕ × ℕ) → Prop}
     {LayOk : ℕ → List (ℕ × PBConstr) → ℕ → Layer → Prop}

@@ -297,30 +297,6 @@ theorem mem_liveStates_iff {State Choice : Type*} [DecidableEq State] [Nonempty 
         ⟨hstep hil hm (hc i le_rfl hil), c, fun j hj hhi => hc j (by omega) hhi, ?_⟩⟩
       exact (hfirst c hil state) ▸ ha
 
-/-- If `b` occurs in `l.map f`, then `l.find? (fun x => f x == b)` returns an element `y ∈ l`
-with `f y = b`. -/
-theorem find?_of_mem_map {α β : Type*} [BEq β] [LawfulBEq β] {l : List α} {f : α → β} {b : β}
-    (hb : b ∈ l.map f) : ∃ y ∈ l, l.find? (fun x => f x == b) = some y ∧ f y = b := by
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.1 hb
-  rcases hf : l.find? (fun y => f y == f x) with _ | y
-  · exact absurd (List.find?_eq_none.1 hf x hx) (by simp)
-  · exact ⟨y, List.mem_of_find?_eq_some hf, rfl, by simpa using List.find?_some hf⟩
-
-/-- If an association list `l` contains an entry with key `x`, looking up `x` via `List.find?`
-with default `0` yields a pair in `l`. -/
-theorem pairLookup_mem {α : Type*} [BEq α] [LawfulBEq α] {l : List (α × ℕ)} {x : α}
-    (h : ∃ k, (x, k) ∈ l) : (x, ((l.find? (·.1 == x)).map (·.2)).getD 0) ∈ l := by
-  obtain ⟨k, hk⟩ := h
-  obtain ⟨⟨a, b⟩, hy, hf, rfl⟩ :=
-    find?_of_mem_map (f := Prod.fst) (List.mem_map.2 ⟨(x, k), hk, rfl⟩)
-  simpa [hf] using hy
-
-/-- Backward filtering at zero remaining steps keeps the accepting states of the layer. -/
-theorem liveStates_zero {State Choice : Type*} [DecidableEq State] (layer : ℕ → List State)
-    (choices : ℕ → List Choice) (step : ℕ → State → Choice → State) (accept : State → Bool)
-    (i : ℕ) :
-    liveStates layer choices step accept 0 i = (layer i).filter accept := rfl
-
 /-- Backward filtering from layer `i < n` retains the states of layer `i` having an allowed
 transition into the live states of layer `i + 1`. -/
 theorem liveStates_sub_of_lt {State Choice : Type*} [DecidableEq State] (layer : ℕ → List State)
@@ -403,7 +379,7 @@ private theorem runFrom_congr {State Choice : Type*} {step : ℕ → State → C
 /-- On exact layers generated from `init` by `step` over `choices`, no transition by `b` out of
 layer `j < n` reaches a live state of layer `j + 1` if and only if no allowed choice sequence
 with `c j = b` reaches an accepting state at layer `n`. -/
-theorem forall_not_liveStates_iff {State Choice : Type*} [DecidableEq State] [Nonempty Choice]
+theorem forall_not_liveStates_iff {State Choice : Type*} [DecidableEq State]
     {layer : ℕ → List State} {choices : ℕ → List Choice} {step : ℕ → State → Choice → State}
     {accept : State → Bool} {n : ℕ} {init : State} {stateOf : (ℕ → Choice) → ℕ → State}
     (h0 : layer 0 = [init])
@@ -414,6 +390,7 @@ theorem forall_not_liveStates_iff {State Choice : Type*} [DecidableEq State] [No
     {j : ℕ} (hj : j < n) {b : Choice} (hb : b ∈ choices j) :
     (∀ st ∈ layer j, step j st b ∉ liveStates layer choices step accept (n - (j + 1)) (j + 1)) ↔
       ¬ ∃ c, (∀ x < n, c x ∈ choices x) ∧ c j = b ∧ accept (stateOf c n) = true := by
+  have : Nonempty Choice := ⟨b⟩
   have hmem := fun {i st} => mem_exactLayer_iff h0 hsucc hs0 hss (i := i) (st := st)
   have hlive := fun {st} => mem_liveStates_iff (layer := layer) (choices := choices) (step := step)
     (accept := accept) (n := n) (finish := fun c i s => runFrom step c (n - i) i s)

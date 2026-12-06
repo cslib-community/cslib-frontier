@@ -13,6 +13,7 @@ public import CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Reification
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
+import CslibFrontier.Foundations.Data.List.LookupBEq
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
 import Mathlib.Algebra.BigOperators.Fin
 
@@ -384,7 +385,7 @@ private theorem deadLayer_spec {i : ℕ} (hi : i < I.n) {A : List St} {dl : List
         obtain ⟨htm, -, -, hex, -⟩ := ho.tr x hx
         have hb : x.val ∈ vals (I.dom i) :=
           (List.mem_filter.1 (ho.vals ▸ List.mem_map_of_mem hx)).1
-        exact DynamicProgramming.pairLookup_mem (hL' _ htm fun hA => hany _ hb (hex rfl ▸ hA))
+        exact List.pairLookup_mem 0 (hL' _ htm fun hA => hany _ hb (hex rfl ▸ hA))
       have hrup : rup db' (I.deadClause o.u.S)
           (.neg :: o.tr.map (fun x => .id (dlook dl x.tgt.S)) ++ [.id o.succ]) = true :=
         rup_dead_succ_clause _ _ (fun x hx => hdl' _ (hdead x hx))
@@ -441,7 +442,7 @@ private theorem backAll_spec (rs : List LayerRec) (e : ProofLog) (A : List St)
 
 private theorem tgt_tau {o : Out} {b : Bool} (hb : b ∈ o.tr.map (·.val)) :
     ∃ x ∈ o.tr, x.val = b ∧ o.tgt b = x.tgt ∧ o.tau b = x.id := by
-  obtain ⟨y, hy, hf, hval⟩ := DynamicProgramming.find?_of_mem_map hb
+  obtain ⟨y, hy, hf, hval⟩ := List.find?_of_mem_map hb
   exact ⟨y, hy, hval, by simp [Out.tgt, hf], by simp [Out.tau, hf]⟩
 
 /-- **A removal runs**: if every transition by `b` out of layer `r` leads to a refuted state, the
@@ -460,7 +461,7 @@ private theorem rup_rem {db : List (ℕ × PBConstr)} {V : ℕ} {next : List Nod
       obtain ⟨y, hy, rfl, ht, -⟩ := htr o ho
       obtain ⟨hym, -, -, hyx, -⟩ := (hx.out o ho).tr y hy
       rw [ht]
-      exact hx.dead _ (DynamicProgramming.pairLookup_mem (hx.cover _ hym (hyx rfl ▸ hall o ho))))
+      exact hx.dead _ (List.pairLookup_mem 0 (hx.cover _ hym (hyx rfl ▸ hall o ho))))
     (fun o ho => by
       obtain ⟨z, hz, rfl, ht, hτ⟩ := htr o ho
       obtain ⟨-, -, -, -, hzl⟩ := (hx.out o ho).tr z hz
@@ -549,7 +550,7 @@ private theorem emit_spec : ∃ db, I.Run I.X₀ I.emit.1 db ∧
   -- The backward pass.
   obtain ⟨db₃, h₃, s₃, hd₃, hall₃, hv₃⟩ := I.deadFinal_spec rn.nodes f.1 db₂ h₂ hrn.nodes
   have hA : (rn.nodes.map (·.st)).filter I.finalOk = I.alive I.n := by
-    simp only [alive, Nat.sub_self, DynamicProgramming.liveStates_zero, hrn.lay]; rfl
+    simp only [alive, Nat.sub_self, DynamicProgramming.liveStates, hrn.lay]; rfl
   obtain ⟨db₄, h₄, s₄, hall₄, hmap₄, hv₄⟩ := I.backAll_spec rs (I.deadFinal f.1 rn.nodes).1
     ((rn.nodes.map (·.st)).filter I.finalOk) (I.deadFinal f.1 rn.nodes).2 I.n rn.nodes db₃ h₃
     (by rw [hv₃]; exact hc.mono I s₃ le_rfl) le_rfl hA hd₃ (fun t ht hn => hall₃ t ht (by
