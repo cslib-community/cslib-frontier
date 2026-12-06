@@ -9,13 +9,13 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Analysis.Calculus.ContDiff.Defs
 public import Mathlib.MeasureTheory.Measure.Lebesgue.Complex
-public import Mathlib.Algebra.Polynomial.AlgebraMap
+public import Mathlib.Algebra.Polynomial.Degree.Defs
+public import Mathlib.Algebra.Polynomial.Eval.Defs
 import CslibFrontier.Foundations.Analysis.Complex.AreaMultiplicity
 import Mathlib.Analysis.Calculus.ContDiff.Polynomial
 import Mathlib.Analysis.Calculus.Deriv.Inv
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Analysis.Normed.Module.RCLike.Real
 
 /-!
 # Condenser capacity and the pull-back lemma
@@ -63,7 +63,8 @@ plates. He notes (pp. 6–7, and Exercise 1.2(2), p. 12) that test functions tha
 the field, or constant on neighbourhoods of the plates, give the same value. This file uses `C¹`
 test functions that are constant on neighbourhoods of the plates, over arbitrary sets; that
 equivalence is not used or proved here, and every result in this file is proved for this
-definition directly. Monotonicity in the plates is Dubinin's Theorem 1.8, p. 7. [Ahlfors2010]
+definition directly. Enlarging the plates shrinks the class of test functions, so capacity
+cannot decrease (cf. [Dubinin2014], Theorem 1.8, p. 7). [Ahlfors2010]
 (Definition 4-1, p. 51) defines the extremal length of a curve family; it does not identify the
 modulus of the curves joining the plates with this Dirichlet infimum, and that identification is
 not needed here.
@@ -115,8 +116,8 @@ theorem CapAdmissible.mono {E F E₂ F₂ : Set ℂ} {v : ℂ → ℝ} (hv : Cap
   ⟨hv.contDiff, hv.zero_near.filter_mono (nhdsSet_mono hE),
     hv.one_near.filter_mono (sup_le_sup_right (nhdsSet_mono hF) _)⟩
 
-/-- **Monotonicity of the capacity.** Larger plates have larger capacity ([Dubinin2014],
-Theorem 1.8, p. 7). -/
+/-- Capacity is monotone in both plates for test functions constant near the plates
+(cf. [Dubinin2014], Theorem 1.8, p. 7). -/
 theorem condenserCap_mono {E F E₂ F₂ : Set ℂ} (hE : E ⊆ E₂) (hF : F ⊆ F₂) :
     condenserCap E F ≤ condenserCap E₂ F₂ :=
   le_iInf₂ fun _ hv => condenserCap_le_lintegral (hv.mono hE hF)
