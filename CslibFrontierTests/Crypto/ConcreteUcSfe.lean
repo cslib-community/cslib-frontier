@@ -35,15 +35,15 @@ open scoped NNReal
 
 /-- Concrete `0`-error SFE privacy on 2-party AND (`fun x _ => and (x 0) (x 1)`) when party `0`
 is corrupted (`C = {0}`) and corrupted outputs agree (`false = false`) even with distinct
-corrupted inputs (`![false, false] 0 ≠ ![true, false] 0`), vs. direct `not_of_lt` distinguishing
-break at budget `q = 3` via `sfeOutputDistNetProg_isQueryBounded` and
-`advantage_sfeNetworkGame_outputDist` when corrupted outputs differ (`false ≠ true`). -/
+corrupted inputs (`![false, true] 0 ≠ ![true, false] 0`) and honest inputs (`true ≠ false`), vs.
+direct `not_of_lt` distinguishing break at budget `q = 3` via `sfeOutputDistNetProg_isQueryBounded`
+and `advantage_sfeNetworkGame_outputDist` when corrupted outputs differ (`false ≠ true`). -/
 private theorem fsfe_and_privacy_and_break_test (z : ℕ → List Bool) (κ : ℕ) :
     let andFn : (Fin 2 → Bool) → Fin 2 → Bool := fun x _ => and (x 0) (x 1)
     let qWithin := fun κ' q' (P : ℕ → List Bool → _) => (P κ' (z κ')).IsQueryBounded q'
     Game.IndistinguishableWithin
         (sfeNetworkGame {0} andFn
-          { inputs := fun i => some (![false, false] i), delivered := fun _ => false,
+          { inputs := fun i => some (![false, true] i), delivered := fun _ => false,
             aborted := false } z)
         (sfeNetworkGame {0} andFn
           { inputs := fun i => some (![true, false] i), delivered := fun _ => false,

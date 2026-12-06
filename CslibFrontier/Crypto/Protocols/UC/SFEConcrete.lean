@@ -125,49 +125,8 @@ theorem fsfe_corrupt_inputs_indistinguishableWithin {n : ℕ} {In Out : Type}
       Within (fun _ _ => 0) := by
   intro κ r P _
   dsimp only [sfeNetworkGame]
-  let s0₁ : SFEState n In := { inputs := fun i => some (x₁ i), delivered, aborted }
-  let s0₂ : SFEState n In := { inputs := fun i => some (x₂ i), delivered, aborted }
-  have heq := eval_runFrom_fsfe_corrupt_invariant C f κ (fun _ => True)
-    (fun s₁ s₂ => s₁.inputs = (fun i => some (x₁ i)) ∧ s₂.inputs = (fun i => some (x₂ i)) ∧
-      s₁.delivered = s₂.delivered ∧ s₁.aborted = s₂.aborted)
-    (fun q s₁ s₂ _ ⟨hs1, hs2, hdel, hab⟩ => by
-      rcases q with ⟨i, x⟩ | b
-      · by_cases hi : i ∈ C
-        · have hfst : (SFEState.input f i x s₁).fst = (SFEState.input f i x s₂).fst := by
-            cases x with
-            | input _ => simp [SFEState.input, hs1, hs2]
-            | query =>
-              have h1 : s₁.eval? f = some (f x₁) := by simp [SFEState.eval?, hs1]
-              have h2 : s₂.eval? f = some (f x₂) := by simp [SFEState.eval?, hs2]
-              simp [SFEState.input, SFEState.partyOutput, h1, h2, hdel, hab, hfC i hi]
-          refine ⟨_, _, (SFEState.input f i x s₂).snd,
-            corruptRouter_fsfe_handle_inl_run f κ hi x s₁, ?_, ?_⟩
-          · rw [hfst]
-            exact corruptRouter_fsfe_handle_inl_run f κ hi x s₂
-          · cases x <;> simp [SFEState.input, hs1, hs2, hdel, hab]
-        · refine ⟨.inl none, s₁, s₂, ?_, ?_, hs1, hs2, hdel, hab⟩ <;>
-            · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
-              rfl
-      · have ⟨hfst, hsnd⟩ :
-            (SFEState.backdoor b s₁).fst = (SFEState.backdoor b s₂).fst ∧
-            (SFEState.backdoor b s₁).snd.inputs = (fun i => some (x₁ i)) ∧
-            (SFEState.backdoor b s₂).snd.inputs = (fun i => some (x₂ i)) ∧
-            (SFEState.backdoor b s₁).snd.delivered = (SFEState.backdoor b s₂).snd.delivered ∧
-            (SFEState.backdoor b s₁).snd.aborted = (SFEState.backdoor b s₂).snd.aborted := by
-          cases b with
-          | query => simp [SFEState.backdoor, SFEState.status, hs1, hs2, hdel, hab]
-          | deliver _ =>
-            cases ha : s₂.aborted <;>
-              simp [SFEState.backdoor, SFEState.allSubmitted, hs1, hs2, hdel, hab, ha]
-          | abort => simp [SFEState.backdoor, hs1, hs2, hdel]
-        refine ⟨_, _, (SFEState.backdoor b s₂).snd,
-          corruptRouter_fsfe_handle_inr_run C f κ b s₁, ?_, hsnd⟩
-        rw [hfst]
-        exact corruptRouter_fsfe_handle_inr_run C f κ b s₂)
-    (P κ (z κ))
-    (OracleComp.QueriesSatisfy.of_forall (fun q => by cases q <;> trivial) (P κ (z κ)))
-    (s₁ := s0₁) (s₂ := s0₂) ⟨rfl, rfl, rfl, rfl⟩
-  rw [heq, Game.advantage_self]
+  rw [eval_runFrom_fsfe_corrupt_inputs_eq C f κ hfC delivered aborted (P κ (z κ)),
+    Game.advantage_self]
 
 /-- **Concrete honest-input privacy (pre-all-submitted):** before all honest inputs arrive
 (`∃ j ∉ C, s₁.inputs j = none`), `SFEPreOutputEquiv C s₁ s₂` yields `0`-error
