@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -19,17 +19,18 @@ set_option linter.privateModule false
 Direct checked witnesses over `ZMod 7` exercising:
 * honest deterministic consistency (`verifyDelegation_delegate`,
   `deriveProxySk_smul_eq_proxyPubKey`, and `verifyAuthorizedProxySig_sign`),
-* paired cross-proxy distinct-key reuse: fixed-hash collision break (`proxyHijackCollisionGame`),
-  explicit same-key zero success probability (`sub.skE • g = p.pkP`), and hash-separated rejection
-  (`proxyHijackGame`),
-* paired retained-warrant replay: dropped-check break (`proxyWarrantDropGame`) and
-  retained-warrant rejection (`proxyWarrantBindGame`) on the exact same `WarrantReplayInstance` and
-  attacker,
+* paired cross-proxy distinct-key reuse: fixed-hash collision break (`proxyHijackCollisionGame`,
+  `succProbability_proxyHijackCollision_eq_one`), explicit same-key zero success probability
+  (`sub.skE • g = p.pkP`), hash-separated rejection (`proxyHijackGame`), and `proxyHijackGame_eq` /
+  `proxyHijackCollisionGame_eq` unfolding,
+* paired retained-warrant replay: dropped-check break (`proxyWarrantDropGame`,
+  `succProbability_proxyWarrantDrop_eq_one`), retained-warrant rejection (`proxyWarrantBindGame`),
+  and `proxyWarrantBindGame_eq` / `proxyWarrantDropGame_eq` unfolding,
 * `proxyAcceptGame` acceptance witnesses for `origSignerRogueAttacker` (without `skP`) and leaked
   `(del, skP)` signing,
-* concrete supplied-fork boundaries on `delegationForkGame` (`g ≠ 0` extraction `= 1`, `g = 0`
+* concrete supplied-fork boundaries on `delegationForkGame` (`delegationForkGame_eq`, `g = 0`
   rejection `= 0`, and unconditional `succWithin_suppliedDelegationFork_of_dlog` transfer) and
-  `proxySigForkGame` (`= 1` extraction of `skP`).
+  `proxySigForkGame` (`proxySigForkGame_eq`, `= 1` extraction of `skP`).
 -/
 
 namespace CslibFrontierTests.Crypto.ConcreteProxySignature
@@ -101,20 +102,71 @@ private theorem honest7_consistent :
   exact ⟨hdel, hkey, hsig⟩
 
 private theorem proxyHijackCollision7_breaks :
-    ¬ Game.SuccWithin (proxyHijackCollisionGame (fun _ => proxySetupColliding7)
-        (fun _ => PMF.pure ⟨3, 1, 10, 5⟩))
-      (fun (_ : ℕ) (_ : Unit) A => A = hijackCollisionAttacker
-        (fun _ => proxySetupColliding7) (fun _ => 2) (fun _ => 7) (fun _ => 4))
-      (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine not_proxyHijackCollision_succWithin_of_admits (fun _ => proxySetupColliding7)
-    (fun _ => PMF.pure ⟨3, 1, 10, 5⟩) (fun _ => 2) (fun _ => 7) (fun _ => 4)
-    (Within := fun (_ : ℕ) (_ : Unit) A => A = hijackCollisionAttacker
-      (fun _ => proxySetupColliding7) (fun _ => 2) (fun _ => 7) (fun _ => 4))
-    (n := 0) (r := ()) ?_ rfl (by norm_num)
-  intro p hmem
-  rw [PMF.mem_support_pure_iff] at hmem
-  subst hmem
-  exact ⟨by decide, by decide, rfl⟩
+    Game.succProbability (proxyHijackCollisionGame (fun _ => proxySetupColliding7)
+        (fun _ => PMF.pure ⟨3, 1, 10, 5⟩)
+        (hijackCollisionAttacker (fun _ => proxySetupColliding7)
+          (fun _ => 2) (fun _ => 7) (fun _ => 4)) 0) = 1 ∧
+      ¬ Game.SuccWithin (proxyHijackCollisionGame (fun _ => proxySetupColliding7)
+          (fun _ => PMF.pure ⟨3, 1, 10, 5⟩))
+        (fun (_ : ℕ) (_ : Unit) A => A = hijackCollisionAttacker
+          (fun _ => proxySetupColliding7) (fun _ => 2) (fun _ => 7) (fun _ => 4))
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have heq : Game.succProbability (proxyHijackCollisionGame (fun _ => proxySetupColliding7)
+      (fun _ => PMF.pure ⟨3, 1, 10, 5⟩)
+      (hijackCollisionAttacker (fun _ => proxySetupColliding7)
+        (fun _ => 2) (fun _ => 7) (fun _ => 4)) 0) = 1 := by
+    refine succProbability_proxyHijackCollision_eq_one (fun _ => proxySetupColliding7)
+      (fun _ => PMF.pure ⟨3, 1, 10, 5⟩) (fun _ => 2) (fun _ => 7) (fun _ => 4) 0 fun p hmem => ?_
+    rw [PMF.mem_support_pure_iff] at hmem
+    subst hmem
+    exact ⟨by decide, by decide, rfl⟩
+  refine ⟨heq, fun hsucc => ?_⟩
+  have hle := hsucc 0 () _ rfl
+  rw [heq] at hle
+  exact absurd hle (by norm_num)
+
+/-- External `module` test unfolding `proxyHijackGame_eq` and `proxyHijackCollisionGame_eq` directly
+via `Game.withSetup`. -/
+private theorem proxyHijack_unfolding_checks :
+    (proxyHijackGame (fun _ => proxySetup7) (fun _ => PMF.pure ⟨3, 1, 10, 5⟩)
+        (hijackCollisionAttacker (fun _ => proxySetup7) (fun _ => 2) (fun _ => 7) (fun _ => 4))
+        0 =
+      Game.withSetup (PMF.pure ⟨3, 1, 10, 5⟩) fun (p : DelegationParams proxySetup7) => do
+        let pkO := p.skO • proxySetup7.g
+        let del := delegate proxySetup7.g proxySetup7.Hw p.skO p.warrant p.pkP p.nonceK
+        let sub ← hijackCollisionAttacker (fun _ => proxySetup7) (fun _ => 2) (fun _ => 7)
+          (fun _ => 4) 0 pkO p.pkP del
+        let pkE := sub.skE • proxySetup7.g
+        return decide
+          (proxySetup7.Hw del.warrant pkE del.commitK ≠
+              proxySetup7.Hw del.warrant p.pkP del.commitK ∧
+            pkO ≠ 0 ∧ pkE ≠ p.pkP ∧
+            (verifyDelegation proxySetup7.g proxySetup7.Hw pkO pkE del = true ∨
+              (proxySetup7.Hm del.warrant del.commitK sub.message (sub.nonceR • proxySetup7.g) ≠ 0 ∧
+                verifyProxySig proxySetup7.g proxySetup7.Hw proxySetup7.Hm pkO pkE sub.message
+                  (Protocols.ProxySignature.sign proxySetup7.g proxySetup7.Hm
+                    (deriveProxySk sub.skE del) del sub.message sub.nonceR) = true)))) ∧
+    (proxyHijackCollisionGame (fun _ => proxySetupColliding7) (fun _ => PMF.pure ⟨3, 1, 10, 5⟩)
+        (hijackCollisionAttacker (fun _ => proxySetupColliding7)
+          (fun _ => 2) (fun _ => 7) (fun _ => 4)) 0 =
+      Game.withSetup (PMF.pure ⟨3, 1, 10, 5⟩)
+        fun (p : DelegationParams proxySetupColliding7) => do
+        let pkO := p.skO • proxySetupColliding7.g
+        let del := delegate proxySetupColliding7.g proxySetupColliding7.Hw p.skO p.warrant p.pkP
+          p.nonceK
+        let sub ← hijackCollisionAttacker (fun _ => proxySetupColliding7)
+          (fun _ => 2) (fun _ => 7) (fun _ => 4) 0 pkO p.pkP del
+        let pkE := sub.skE • proxySetupColliding7.g
+        return decide
+          (pkO ≠ 0 ∧ pkE ≠ p.pkP ∧
+            (verifyDelegation proxySetupColliding7.g proxySetupColliding7.Hw pkO pkE del = true ∨
+              (proxySetupColliding7.Hm del.warrant del.commitK sub.message
+                  (sub.nonceR • proxySetupColliding7.g) ≠ 0 ∧
+                verifyProxySig proxySetupColliding7.g proxySetupColliding7.Hw
+                  proxySetupColliding7.Hm pkO pkE sub.message
+                  (Protocols.ProxySignature.sign proxySetupColliding7.g proxySetupColliding7.Hm
+                    (deriveProxySk sub.skE del) del sub.message sub.nonceR) = true)))) :=
+  ⟨proxyHijackGame_eq _ _ _ _, proxyHijackCollisionGame_eq _ _ _ _⟩
 
 private theorem proxyHijackCollision7_sameKey_zero :
     Game.succProbability (proxyHijackCollisionGame (fun _ => proxySetupColliding7)
@@ -140,28 +192,58 @@ private theorem proxyHijack7_distinctKey_rejected :
   exact le_antisymm hle zero_le
 
 private theorem proxyWarrantDrop7_breaks :
-    ¬ Game.SuccWithin (proxyWarrantDropGame (fun _ => proxySetup7)
-        (fun _ => PMF.pure honestReplayInst7))
-      (fun (_ : ℕ) (_ : Unit) A => A = warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11))
-      (fun _ _ => (1 / 2 : ℝ≥0)) := by
-  refine not_proxyWarrantDrop_succWithin_of_admits (fun _ => proxySetup7)
-    (fun _ => PMF.pure honestReplayInst7) (fun _ => 11)
-    (Within := fun (_ : ℕ) (_ : Unit) A =>
-      A = warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11))
-    (n := 0) (r := ()) ?_ rfl (by norm_num)
-  intro inst hmem
-  rw [PMF.mem_support_pure_iff] at hmem
-  subst hmem
-  refine ⟨rfl, by norm_num, ?_⟩
-  have hdel : verifyDelegation proxySetup7.g proxySetup7.Hw 6 (4 • proxySetup7.g) honestDel7 =
-      true :=
-    verifyDelegation_delegate proxySetup7.g proxySetup7.Hw (by decide : (6 : ZMod 7) = 3 • 2)
-      10 (4 • proxySetup7.g) 5
-  have hsig := verifyProxySig_sign proxySetup7.g proxySetup7.Hw proxySetup7.Hm (skP := (4 : ZMod 7))
-    (rfl : 4 • proxySetup7.g = (4 : ZMod 7) • proxySetup7.g) hdel 20 6
-  dsimp only [honestReplayInst7]
-  rw [← show (4 : ZMod 7) • (2 : ZMod 7) = 1 from by decide]
-  exact hsig
+    Game.succProbability (proxyWarrantDropGame (fun _ => proxySetup7)
+        (fun _ => PMF.pure honestReplayInst7)
+        (warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11)) 0) = 1 ∧
+      ¬ Game.SuccWithin (proxyWarrantDropGame (fun _ => proxySetup7)
+          (fun _ => PMF.pure honestReplayInst7))
+        (fun (_ : ℕ) (_ : Unit) A => A = warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11))
+        (fun _ _ => (1 / 2 : ℝ≥0)) := by
+  have heq : Game.succProbability (proxyWarrantDropGame (fun _ => proxySetup7)
+      (fun _ => PMF.pure honestReplayInst7)
+      (warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11)) 0) = 1 := by
+    refine succProbability_proxyWarrantDrop_eq_one (fun _ => proxySetup7)
+      (fun _ => PMF.pure honestReplayInst7) (fun _ => 11) 0 fun inst hmem => ?_
+    rw [PMF.mem_support_pure_iff] at hmem
+    subst hmem
+    refine ⟨rfl, by norm_num, ?_⟩
+    have hdel : verifyDelegation proxySetup7.g proxySetup7.Hw 6 (4 • proxySetup7.g) honestDel7 =
+        true :=
+      verifyDelegation_delegate proxySetup7.g proxySetup7.Hw (by decide : (6 : ZMod 7) = 3 • 2)
+        10 (4 • proxySetup7.g) 5
+    have hsig := verifyProxySig_sign proxySetup7.g proxySetup7.Hw proxySetup7.Hm
+      (skP := (4 : ZMod 7)) (rfl : 4 • proxySetup7.g = (4 : ZMod 7) • proxySetup7.g) hdel 20 6
+    dsimp only [honestReplayInst7]
+    rw [← show (4 : ZMod 7) • (2 : ZMod 7) = 1 from by decide]
+    exact hsig
+  refine ⟨heq, fun hsucc => ?_⟩
+  have hle := hsucc 0 () _ rfl
+  rw [heq] at hle
+  exact absurd hle (by norm_num)
+
+/-- External `module` test unfolding `proxyWarrantBindGame_eq` and `proxyWarrantDropGame_eq`. -/
+private theorem proxyWarrant_unfolding_checks :
+    (proxyWarrantBindGame (fun _ => proxySetup7) (fun _ => PMF.pure honestReplayInst7)
+        (warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11)) 0 =
+      Game.withSetup (PMF.pure honestReplayInst7) fun inst => do
+        let sub ← warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11) 0 inst
+        let replayed : ProxySig (ZMod 7) ℕ 7 :=
+          ⟨inst.sig.warrant, inst.sig.commitK, sub.sigR', sub.sigS'⟩
+        return decide
+          (inst.sig.warrant = inst.wIssued ∧ sub.wTarget ≠ inst.wIssued ∧
+            verifyAuthorizedProxySig proxySetup7 inst.pkO inst.pkP sub.wTarget sub.mStar
+              replayed = true)) ∧
+    (proxyWarrantDropGame (fun _ => proxySetup7) (fun _ => PMF.pure honestReplayInst7)
+        (warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11)) 0 =
+      Game.withSetup (PMF.pure honestReplayInst7) fun inst => do
+        let sub ← warrantDropAttacker (fun _ => proxySetup7) (fun _ => 11) 0 inst
+        let replayed : ProxySig (ZMod 7) ℕ 7 :=
+          ⟨inst.sig.warrant, inst.sig.commitK, sub.sigR', sub.sigS'⟩
+        return decide
+          (inst.sig.warrant = inst.wIssued ∧ sub.wTarget ≠ inst.wIssued ∧
+            verifyProxySig proxySetup7.g proxySetup7.Hw proxySetup7.Hm inst.pkO inst.pkP
+              sub.mStar replayed = true)) :=
+  ⟨proxyWarrantBindGame_eq _ _ _ _, proxyWarrantDropGame_eq _ _ _ _⟩
 
 private theorem proxyWarrantBind7_replayed_rejected :
     Game.succProbability (proxyWarrantBindGame (fun _ => proxySetup7)
@@ -223,14 +305,12 @@ private theorem delegationFork7_extracts_skO :
       ((3 : ZMod 7) • 2) (5 • 2) 2 ((5 : ZMod 7) + 2 * 3)
     rw [SigmaProtocol.schnorr_accepts_iff]
     decide
-  have hfork : Game.succProbability (delegationForkGame (fun _ => proxySetup7)
-      (fun _ => PMF.pure 3) delegationForkAdv7 0) = 1 := by
-    refine succProbability_delegationForkGame_eq_one_of_support (fun _ => proxySetup7)
-      (fun _ => PMF.pure 3) delegationForkAdv7 0 (by decide) fun skO hskO tr htr => ?_
-    rw [PMF.mem_support_pure_iff] at hskO
-    simp only [delegationForkAdv7, ProbComp.eval_pure, PMF.mem_support_pure_iff] at htr
-    subst hskO htr
-    exact ⟨by decide, rfl, h1, h2⟩
+  have hfork : delegationForkGame (fun _ => proxySetup7) (fun _ => PMF.pure 3)
+      delegationForkAdv7 0 = PMF.pure true := by
+    rw [delegationForkGame_eq]
+    simp only [Game.withSetup, delegationForkAdv7, PMF.pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure]
+    exact congrArg PMF.pure (decide_eq_true ⟨by decide, by decide, trivial, h1, h2⟩)
   have hdlog : dlogRecoveryGame (fun _ => proxySetup7) (fun _ => PMF.pure 3)
       (delegationForkToDlog (fun _ => proxySetup7) delegationForkAdv7) 0 = PMF.pure true := by
     have hex : extractOriginalSk (q := 7) (G := ZMod 7) (W := ℕ) 1 2
@@ -241,13 +321,13 @@ private theorem delegationFork7_extracts_skO :
     simp only [dlogRecoveryGame, Game.withSetup, delegationForkToDlog, delegationForkAdv7,
       PMF.pure_bind, ProbComp.eval_bind, ProbComp.eval_pure]
     exact congrArg PMF.pure (decide_eq_true ⟨by decide, hex⟩)
-  exact ⟨hfork, by simp [hdlog, Game.succProbability]⟩
+  exact ⟨by simp [hfork, Game.succProbability], by simp [hdlog, Game.succProbability]⟩
 
 private theorem delegationFork7_zeroGen_loses :
     Game.succProbability (delegationForkGame (fun _ => proxySetupZero7) (fun _ => PMF.pure 3)
-      (fun _ _ => pure ⟨1, ⟨10, 0, 5⟩, 2, ⟨10, 0, 5⟩⟩) 0) = 0 :=
-  succProbability_delegationForkGame_eq_zero_of_g_eq_zero (fun _ => proxySetupZero7)
-    (fun _ => PMF.pure 3) _ 0 rfl
+      (fun _ _ => pure ⟨1, ⟨10, 0, 5⟩, 2, ⟨10, 0, 5⟩⟩) 0) = 0 := by
+  rw [delegationForkGame_eq]
+  simp [Game.withSetup, Game.succProbability, proxySetupZero7]
 
 private theorem delegationFork7_conditional_transfer_zero :
     Game.SuccWithin (delegationForkGame (fun _ => proxySetup7) (fun _ => PMF.pure 3))
@@ -261,12 +341,13 @@ private theorem delegationFork7_conditional_transfer_zero :
         ∀ n pk, ∀ sk' ∈ (ProbComp.eval (B n pk)).support, sk' ≠ 3)
       (fun _ _ => 0) := by
     intro n _ B hB
-    have hzero := succProbability_dlogRecoveryGame_eq_zero_of_forall (fun _ => proxySetup7)
-      (fun _ => PMF.pure 3) B n fun sk hsk sk' hsk' ⟨_, heq⟩ => by
-        rw [PMF.mem_support_pure_iff] at hsk
-        subst hsk
-        exact hB n (3 • _) sk' hsk' heq
-    exact le_of_eq hzero
+    have hpure : dlogRecoveryGame (fun _ => proxySetup7) (fun _ => PMF.pure 3) B n =
+        PMF.pure false := by
+      simp only [dlogRecoveryGame, Game.withSetup, PMF.pure_bind, ProbComp.eval_bind,
+        ProbComp.eval_pure]
+      refine PMF.bind_eq_pure_of_forall_mem_support fun sk' hsk' => ?_
+      simp [decide_eq_false (hB n (3 • 2) sk' hsk')]
+    simp [hpure, Game.succProbability]
   exact succWithin_suppliedDelegationFork_of_dlog (fun _ => proxySetup7) (fun _ => PMF.pure 3)
     hDlog (fun _ r => r) fun _ _ _ hA => hA
 
@@ -302,16 +383,13 @@ private theorem proxySigFork7_extracts_skP :
     exact congrArg (6 • (2 : ZMod 7) + e • ·) hkey
   have h1 := hs 1
   have h2 := hs 2
-  have hfork : Game.succProbability (proxySigForkGame (fun _ => proxySetup7)
-      (fun _ _ => pure ⟨6, honestDel7⟩) (fun _ => PMF.pure 4) proxySigForkAdv7 0) = 1 := by
-    refine succProbability_proxySigForkGame_eq_one_of_support (fun _ => proxySetup7)
-      (fun _ _ => pure ⟨6, honestDel7⟩) (fun _ => PMF.pure 4) proxySigForkAdv7 0 (by decide)
-      fun skP hskP sup hsup tr htr => ?_
-    rw [PMF.mem_support_pure_iff] at hskP
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hsup
-    simp only [proxySigForkAdv7, ProbComp.eval_pure, PMF.mem_support_pure_iff] at htr
-    subst hskP hsup htr
-    exact ⟨hdel, by decide, rfl, rfl, rfl, rfl, rfl, h1, h2⟩
+  have hfork : proxySigForkGame (fun _ => proxySetup7) (fun _ _ => pure ⟨6, honestDel7⟩)
+      (fun _ => PMF.pure 4) proxySigForkAdv7 0 = PMF.pure true := by
+    rw [proxySigForkGame_eq]
+    simp only [Game.withSetup, proxySigForkAdv7, PMF.pure_bind, ProbComp.eval_bind,
+      ProbComp.eval_pure]
+    exact congrArg PMF.pure (decide_eq_true ⟨by decide, hdel, by decide, trivial, trivial,
+      trivial, trivial, trivial, h1, h2⟩)
   have hdlog : dlogRecoveryGame (fun _ => proxySetup7) (fun _ => PMF.pure 4)
       (sigForkToDlog (fun _ => proxySetup7) (fun _ _ => pure ⟨6, honestDel7⟩) proxySigForkAdv7) 0 =
       PMF.pure true := by
@@ -326,6 +404,6 @@ private theorem proxySigFork7_extracts_skP :
     simp only [dlogRecoveryGame, Game.withSetup, sigForkToDlog, proxySigForkAdv7, PMF.pure_bind,
       ProbComp.eval_bind, ProbComp.eval_pure]
     exact congrArg PMF.pure (decide_eq_true ⟨by decide, hex⟩)
-  exact ⟨hfork, by simp [hdlog, Game.succProbability]⟩
+  exact ⟨by simp [hfork, Game.succProbability], by simp [hdlog, Game.succProbability]⟩
 
 end CslibFrontierTests.Crypto.ConcreteProxySignature

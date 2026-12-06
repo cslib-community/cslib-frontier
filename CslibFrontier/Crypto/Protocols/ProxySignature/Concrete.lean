@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -44,10 +44,13 @@ Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP` bound inside `Hw w pkP commitK`
   oracle program, `delegationForkGame` and `proxySigForkGame` take adversary-supplied transcript
   pairs (`DelegationForkTranscript`, `ProxySigForkTranscript`), and `proxySigForkGame` takes an
   arbitrary delegation generator `delGen`. The conditional transfers
-  `succWithin_suppliedDelegationFork_of_dlog` and `succWithin_suppliedProxySigFork_of_dlog` expose
-  the algebraic `Game.SuccWithin` half of a random-oracle reduction ready to compose downstream with
-  a forking lemma (`#4088`, `#11072`); they assume a resource-admission premise `hwithin` for the
-  direct extractor and do **not** rewind a forger or prove admissibility, time, or query bounds.
+  `succWithin_suppliedDelegationFork_of_dlog` and `succWithin_suppliedProxySigFork_of_dlog` are
+  original fixed-group algebraic steps under `#4088` (with no current in-repo consumer); they
+  assume a resource-admission premise `hwithin` for the direct extractor and do **not** rewind a
+  forger or prove admissibility, time, or query bounds. Public `*_eq` equation lemmas unfold every
+  game wrapper directly to `Game.withSetup`, and `succProbability_delegationForkGame_le` /
+  `succProbability_proxySigForkGame_le` expose pointwise advantage bounds for probabilistic
+  rewinding callers (`p ∈ (0, 1)`).
 * **Full adaptive proxy unforgeability left open:** adaptive registration, designation, signing,
   freshness, warrant-scope enforcement, and ROM/time/query proofs for modified Triple Schnorr
   (Boldyreva–Palacio–Warinschi, IACR ePrint 2003/096 / *Journal of Cryptology* 25 (2012),
@@ -93,16 +96,18 @@ Mambo–Usuda–Okamoto ACM CCS 1996, with `pkP` bound inside `Hw w pkP commitK`
   key derivation, and `verifyAuthorizedProxySig` completeness.
 * `Cslib.Crypto.Protocols.ProxySignature.proxyHijack_succWithin`,
   `Cslib.Crypto.Protocols.ProxySignature.succProbability_proxyHijackCollision_sameKey_eq_zero`,
-  `Cslib.Crypto.Protocols.ProxySignature.not_proxyHijackCollision_succWithin_of_admits`: paired
+  `Cslib.Crypto.Protocols.ProxySignature.succProbability_proxyHijackCollision_eq_one`: paired
   cross-proxy distinct-key reuse rejection under hash separation vs. exact `= 1` hijacking under
   an explicit `Hw` collision on the same `S.Hw` (plus same-key zero success probability).
 * `Cslib.Crypto.Protocols.ProxySignature.proxyWarrantBind_succWithin`,
-  `Cslib.Crypto.Protocols.ProxySignature.not_proxyWarrantDrop_succWithin_of_admits`: paired
+  `Cslib.Crypto.Protocols.ProxySignature.succProbability_proxyWarrantDrop_eq_one`: paired
   retained-warrant replay rejection under `verifyAuthorizedProxySig` (for consistent instances
   `inst.sig.warrant = inst.wIssued`) vs. exact `= 1` replay when the warrant check is dropped.
-* `Cslib.Crypto.Protocols.ProxySignature.succWithin_suppliedDelegationFork_of_dlog`,
-  `Cslib.Crypto.Protocols.ProxySignature.succWithin_suppliedProxySigFork_of_dlog`: conditional
-  supplied-fork transfers to `dlogRecoveryGame`.
+* `Cslib.Crypto.Protocols.ProxySignature.succProbability_delegationForkGame_le`,
+  `Cslib.Crypto.Protocols.ProxySignature.succProbability_proxySigForkGame_le`,
+  `Cslib.Crypto.Protocols.ProxySignature.succWithin_suppliedDelegationFork_of_dlog`,
+  `Cslib.Crypto.Protocols.ProxySignature.succWithin_suppliedProxySigFork_of_dlog`: pointwise
+  supplied-fork bounds and conditional transfers to `dlogRecoveryGame`.
 * `Cslib.Crypto.Protocols.ProxySignature.succProbability_origSignerRogue_eq_one`: exact
   probability-`1` acceptance witness showing original-signer `pkP`-cancellation without `skP`.
 
@@ -321,6 +326,45 @@ noncomputable def proxyHijackCollisionGame {q : ℕ → ℕ} [∀ n, NeZero (q n
     HijackAdversary S → ℕ → Game :=
   proxyHijackGameWith S paramDist false
 
+/-- Explicit `Game.withSetup` unfolding equation for `proxyHijackGame`. -/
+theorem proxyHijackGame_eq {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+    (S : ∀ n, Setup (q n)) (paramDist : ∀ n, PMF (DelegationParams (S n)))
+    (A : HijackAdversary S) (n : ℕ) :
+    proxyHijackGame S paramDist A n =
+      Game.withSetup (paramDist n) fun p => do
+        let pkO := p.skO • (S n).g
+        let del := delegate (S n).g (S n).Hw p.skO p.warrant p.pkP p.nonceK
+        let sub ← A n pkO p.pkP del
+        let pkE := sub.skE • (S n).g
+        return decide
+          ((S n).Hw del.warrant pkE del.commitK ≠ (S n).Hw del.warrant p.pkP del.commitK ∧
+            pkO ≠ 0 ∧ pkE ≠ p.pkP ∧
+            (verifyDelegation (S n).g (S n).Hw pkO pkE del = true ∨
+              ((S n).Hm del.warrant del.commitK sub.message (sub.nonceR • (S n).g) ≠ 0 ∧
+                verifyProxySig (S n).g (S n).Hw (S n).Hm pkO pkE sub.message
+                  (sign (S n).g (S n).Hm (deriveProxySk sub.skE del) del
+                    sub.message sub.nonceR) = true))) := by
+  simp [proxyHijackGame, proxyHijackGameWith]
+
+/-- Explicit `Game.withSetup` unfolding equation for `proxyHijackCollisionGame`. -/
+theorem proxyHijackCollisionGame_eq {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+    (S : ∀ n, Setup (q n)) (paramDist : ∀ n, PMF (DelegationParams (S n)))
+    (A : HijackAdversary S) (n : ℕ) :
+    proxyHijackCollisionGame S paramDist A n =
+      Game.withSetup (paramDist n) fun p => do
+        let pkO := p.skO • (S n).g
+        let del := delegate (S n).g (S n).Hw p.skO p.warrant p.pkP p.nonceK
+        let sub ← A n pkO p.pkP del
+        let pkE := sub.skE • (S n).g
+        return decide
+          (pkO ≠ 0 ∧ pkE ≠ p.pkP ∧
+            (verifyDelegation (S n).g (S n).Hw pkO pkE del = true ∨
+              ((S n).Hm del.warrant del.commitK sub.message (sub.nonceR • (S n).g) ≠ 0 ∧
+                verifyProxySig (S n).g (S n).Hw (S n).Hm pkO pkE sub.message
+                  (sign (S n).g (S n).Hm (deriveProxySk sub.skE del) del
+                    sub.message sub.nonceR) = true))) := by
+  simp [proxyHijackCollisionGame, proxyHijackGameWith]
+
 /-- Exact `0`-error rejection (`Game.SuccWithin`, `[Fact (q n).Prime]`) of reusing a fixed honest
 delegation under a distinct target key `pkE ≠ pkP` when `pkO ≠ 0`, the delegation hashes
 `Hw del.warrant pkE del.commitK` and `Hw del.warrant pkP del.commitK` differ, and the signature
@@ -381,22 +425,17 @@ theorem succProbability_proxyHijackCollision_sameKey_eq_zero {q : ℕ → ℕ} [
   simp [hpure, Game.succProbability]
 
 /-- When `pkO ≠ 0`, `skEChoice n • g ≠ p.pkP`, and `Hw` collides on `(skEChoice n • g, p.pkP)` at
-parameter `n`, `hijackCollisionAttacker` wins `proxyHijackCollisionGame` with probability `1`
-(satisfying `verifyDelegation` under the distinct key `skEChoice n • g`), refuting sub-`1`
-`Game.SuccWithin` over arbitrary admitting `{Within}`. -/
-theorem not_proxyHijackCollision_succWithin_of_admits {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+parameter `n`, `hijackCollisionAttacker` wins `proxyHijackCollisionGame` with exact probability `1`
+(satisfying `verifyDelegation` under the distinct key `skEChoice n • g`). -/
+theorem succProbability_proxyHijackCollision_eq_one {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (S : ∀ n, Setup (q n)) (paramDist : ∀ n, PMF (DelegationParams (S n)))
-    (skEChoice : ∀ n, ZMod (q n)) (mChoice : ∀ n, (S n).M) (rChoice : ∀ n, ZMod (q n))
-    {Resource : Type*} (Within : ℕ → Resource → HijackAdversary S → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
+    (skEChoice : ∀ n, ZMod (q n)) (mChoice : ∀ n, (S n).M) (rChoice : ∀ n, ZMod (q n)) (n : ℕ)
     (hsupp : ∀ p ∈ (paramDist n).support,
       p.skO • (S n).g ≠ 0 ∧ skEChoice n • (S n).g ≠ p.pkP ∧
         (S n).Hw p.warrant (skEChoice n • (S n).g) (p.nonceK • (S n).g) =
-          (S n).Hw p.warrant p.pkP (p.nonceK • (S n).g))
-    (hA : Within n r (hijackCollisionAttacker S skEChoice mChoice rChoice))
-    (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin (proxyHijackCollisionGame S paramDist) Within ε := by
-  intro hsucc
+          (S n).Hw p.warrant p.pkP (p.nonceK • (S n).g)) :
+    Game.succProbability (proxyHijackCollisionGame S paramDist
+      (hijackCollisionAttacker S skEChoice mChoice rChoice) n) = 1 := by
   have hpure : proxyHijackCollisionGame S paramDist
       (hijackCollisionAttacker S skEChoice mChoice rChoice) n = PMF.pure true := by
     unfold proxyHijackCollisionGame proxyHijackGameWith Game.withSetup
@@ -415,12 +454,7 @@ theorem not_proxyHijackCollision_succWithin_of_admits {q : ℕ → ℕ} [∀ n, 
         (rfl : p.skO • (S n).g = p.skO • (S n).g) p.warrant p.pkP p.nonceK
       simpa only [verifyDelegation, delegate, hcoll] using hbase
     exact decide_eq_true ⟨by simp, hpkO, hne, Or.inl hdel⟩
-  have heq : Game.succProbability (proxyHijackCollisionGame S paramDist
-      (hijackCollisionAttacker S skEChoice mChoice rChoice) n) = 1 := by
-    simp [hpure, Game.succProbability]
-  have hle := hsucc n r (hijackCollisionAttacker S skEChoice mChoice rChoice) hA
-  rw [heq] at hle
-  exact absurd hle hlt.not_ge
+  simp [hpure, Game.succProbability]
 
 /-- Adversary family attempting to replay an issued `ProxySig` (retaining `inst.sig.warrant`) under
 a different expected warrant `sub.wTarget ≠ inst.wIssued`. -/
@@ -462,6 +496,36 @@ noncomputable def proxyWarrantDropGame {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     WarrantReuseAdversary S → ℕ → Game :=
   proxyWarrantReplayGameWith S instDist false
 
+/-- Explicit `Game.withSetup` unfolding equation for `proxyWarrantBindGame`. -/
+theorem proxyWarrantBindGame_eq {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+    (S : ∀ n, Setup (q n)) (instDist : ∀ n, PMF (WarrantReplayInstance (S n)))
+    (A : WarrantReuseAdversary S) (n : ℕ) :
+    proxyWarrantBindGame S instDist A n =
+      Game.withSetup (instDist n) fun inst => do
+        let sub ← A n inst
+        let replayed : ProxySig (S n).G (S n).W (q n) :=
+          ⟨inst.sig.warrant, inst.sig.commitK, sub.sigR', sub.sigS'⟩
+        return decide
+          (inst.sig.warrant = inst.wIssued ∧ sub.wTarget ≠ inst.wIssued ∧
+            verifyAuthorizedProxySig (S n) inst.pkO inst.pkP sub.wTarget sub.mStar replayed =
+              true) := by
+  simp [proxyWarrantBindGame, proxyWarrantReplayGameWith]
+
+/-- Explicit `Game.withSetup` unfolding equation for `proxyWarrantDropGame`. -/
+theorem proxyWarrantDropGame_eq {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+    (S : ∀ n, Setup (q n)) (instDist : ∀ n, PMF (WarrantReplayInstance (S n)))
+    (A : WarrantReuseAdversary S) (n : ℕ) :
+    proxyWarrantDropGame S instDist A n =
+      Game.withSetup (instDist n) fun inst => do
+        let sub ← A n inst
+        let replayed : ProxySig (S n).G (S n).W (q n) :=
+          ⟨inst.sig.warrant, inst.sig.commitK, sub.sigR', sub.sigS'⟩
+        return decide
+          (inst.sig.warrant = inst.wIssued ∧ sub.wTarget ≠ inst.wIssued ∧
+            verifyProxySig (S n).g (S n).Hw (S n).Hm inst.pkO inst.pkP sub.mStar replayed =
+              true) := by
+  simp [proxyWarrantDropGame, proxyWarrantReplayGameWith]
+
 /-- Exact `0`-error **retained-warrant replay rejection** (`Game.SuccWithin`) over arbitrary
 resource predicates `Within`: whenever the winning event enforces instance consistency
 `inst.sig.warrant = inst.wIssued` alongside retained `inst.sig.warrant` and
@@ -489,21 +553,17 @@ theorem proxyWarrantBind_succWithin {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (wTargetChoice : ∀ n, (S n).W) : WarrantReuseAdversary S :=
   fun n inst => pure ⟨wTargetChoice n, inst.mIssued, inst.sig.sigR, inst.sig.sigS⟩
 
-/-- Dropping the warrant equality check lets `warrantDropAttacker` succeed with probability `1`
-at parameter `n` on the exact same sampler and adversary inputs rejected by
-`proxyWarrantBind_succWithin`, refuting sub-`1` `Game.SuccWithin` over arbitrary admitting
-`{Within}`. -/
-theorem not_proxyWarrantDrop_succWithin_of_admits {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+/-- Dropping the warrant equality check lets `warrantDropAttacker` succeed with exact probability
+`1` at parameter `n` on the exact same sampler and adversary inputs rejected by
+`proxyWarrantBind_succWithin`. -/
+theorem succProbability_proxyWarrantDrop_eq_one {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (S : ∀ n, Setup (q n)) (instDist : ∀ n, PMF (WarrantReplayInstance (S n)))
-    (wTargetChoice : ∀ n, (S n).W)
-    {Resource : Type*} (Within : ℕ → Resource → WarrantReuseAdversary S → Prop)
-    {ε : ℕ → Resource → ℝ≥0} {n : ℕ} {r : Resource}
+    (wTargetChoice : ∀ n, (S n).W) (n : ℕ)
     (hsupp : ∀ inst ∈ (instDist n).support,
       inst.sig.warrant = inst.wIssued ∧ wTargetChoice n ≠ inst.wIssued ∧
-        verifyProxySig (S n).g (S n).Hw (S n).Hm inst.pkO inst.pkP inst.mIssued inst.sig = true)
-    (hA : Within n r (warrantDropAttacker S wTargetChoice)) (hlt : ε n r < 1) :
-    ¬ Game.SuccWithin (proxyWarrantDropGame S instDist) Within ε := by
-  intro hsucc
+        verifyProxySig (S n).g (S n).Hw (S n).Hm inst.pkO inst.pkP inst.mIssued inst.sig = true) :
+    Game.succProbability
+      (proxyWarrantDropGame S instDist (warrantDropAttacker S wTargetChoice) n) = 1 := by
   have hpure : proxyWarrantDropGame S instDist (warrantDropAttacker S wTargetChoice) n =
       PMF.pure true := by
     unfold proxyWarrantDropGame proxyWarrantReplayGameWith Game.withSetup
@@ -514,12 +574,7 @@ theorem not_proxyWarrantDrop_succWithin_of_admits {q : ℕ → ℕ} [∀ n, NeZe
     subst hsub
     obtain ⟨hw, hne, hsig⟩ := hsupp inst hmem
     exact decide_eq_true ⟨hw, hne, by simp [hsig]⟩
-  have heq : Game.succProbability
-      (proxyWarrantDropGame S instDist (warrantDropAttacker S wTargetChoice) n) = 1 := by
-    simp [hpure, Game.succProbability]
-  have hle := hsucc n r (warrantDropAttacker S wTargetChoice) hA
-  rw [heq] at hle
-  exact absurd hle hlt.not_ge
+  simp [hpure, Game.succProbability]
 
 /-! ### Supplied-fork conditional transfers (`Game.SuccWithin.of_reduction`) -/
 
@@ -541,20 +596,6 @@ sk`. -/
   Game.withSetup (keyDist n) fun sk => do
     let sk' ← B n (sk • (S n).g)
     return decide ((S n).g ≠ 0 ∧ sk' = sk)
-
-/-- Convenience boundary lemma for `dlogRecoveryGame`: whenever every `sk'` in the support of
-`B n (sk • (S n).g)` fails `((S n).g ≠ 0 ∧ sk' = sk)`, the success probability is `0`. -/
-theorem succProbability_dlogRecoveryGame_eq_zero_of_forall {q : ℕ → ℕ} [∀ n, NeZero (q n)]
-    (S : ∀ n, Setup (q n)) (keyDist : ∀ n, PMF (ZMod (q n)))
-    (B : DlogRecoveryAdversary S) (n : ℕ)
-    (hfail : ∀ sk ∈ (keyDist n).support,
-      ∀ sk' ∈ (ProbComp.eval (B n (sk • (S n).g))).support, ¬ ((S n).g ≠ 0 ∧ sk' = sk)) :
-    Game.succProbability (dlogRecoveryGame S keyDist B n) = 0 := by
-  have hpure : dlogRecoveryGame S keyDist B n = PMF.pure false := by
-    unfold dlogRecoveryGame Game.withSetup
-    exact bind_eval_eq_pure (keyDist n) (fun sk => B n (sk • (S n).g)) _ false
-      fun sk hsk sk' hsk' => decide_eq_false (hfail sk hsk sk' hsk')
-  simp [hpure, Game.succProbability]
 
 /-- Supplied-fork delegation adversary receiving `pkO` and outputting two explicit challenges and
 delegations in a `DelegationForkTranscript`. -/
@@ -578,44 +619,30 @@ noncomputable def delegationForkGame {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     let tr ← A n (skO • (S n).g)
     return delegationForkWins (S n) (skO • (S n).g) tr
 
-/-- Behavioral boundary lemma for `delegationForkGame`: any setup with `(S n).g = 0` yields
-success probability `0`. -/
-theorem succProbability_delegationForkGame_eq_zero_of_g_eq_zero {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+/-- Explicit `Game.withSetup` unfolding equation for `delegationForkGame`. -/
+theorem delegationForkGame_eq {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (S : ∀ n, Setup (q n)) (keyDist : ∀ n, PMF (ZMod (q n)))
-    (A : DelegationForkAdversary S) (n : ℕ) (hg : (S n).g = 0) :
-    Game.succProbability (delegationForkGame S keyDist A n) = 0 := by
-  have hpure : delegationForkGame S keyDist A n = PMF.pure false := by
-    unfold delegationForkGame Game.withSetup
-    exact bind_eval_eq_pure (keyDist n) (fun skO => A n (skO • (S n).g)) _ false
-      fun skO _ tr _ => by simp [delegationForkWins, hg]
-  simp [hpure, Game.succProbability]
-
-/-- Behavioral success characterization for `delegationForkGame`: when `(S n).g ≠ 0` and every
-supported transcript pair `tr` forms an accepting delegation fork, success probability is `1`. -/
-theorem succProbability_delegationForkGame_eq_one_of_support {q : ℕ → ℕ} [∀ n, NeZero (q n)]
-    (S : ∀ n, Setup (q n)) (keyDist : ∀ n, PMF (ZMod (q n)))
-    (A : DelegationForkAdversary S) (n : ℕ) (hg : (S n).g ≠ 0)
-    (hwin : ∀ skO ∈ (keyDist n).support,
-      ∀ tr ∈ (ProbComp.eval (A n (skO • (S n).g))).support,
-        tr.c₁ ≠ tr.c₂ ∧ tr.del₁.commitK = tr.del₂.commitK ∧
-          verifyDelegationWith (S n).g (skO • (S n).g) tr.c₁ tr.del₁ = true ∧
-          verifyDelegationWith (S n).g (skO • (S n).g) tr.c₂ tr.del₂ = true) :
-    Game.succProbability (delegationForkGame S keyDist A n) = 1 := by
-  have hpure : delegationForkGame S keyDist A n = PMF.pure true := by
-    unfold delegationForkGame Game.withSetup
-    exact bind_eval_eq_pure (keyDist n) (fun skO => A n (skO • (S n).g)) _ true
-      fun skO hskO tr htr => decide_eq_true ⟨hg, hwin skO hskO tr htr⟩
-  simp [hpure, Game.succProbability]
+    (A : DelegationForkAdversary S) (n : ℕ) :
+    delegationForkGame S keyDist A n =
+      Game.withSetup (keyDist n) fun skO => do
+        let tr ← A n (skO • (S n).g)
+        return decide
+          ((S n).g ≠ 0 ∧ tr.c₁ ≠ tr.c₂ ∧ tr.del₁.commitK = tr.del₂.commitK ∧
+            verifyDelegationWith (S n).g (skO • (S n).g) tr.c₁ tr.del₁ = true ∧
+            verifyDelegationWith (S n).g (skO • (S n).g) tr.c₂ tr.del₂ = true) := by
+  simp [delegationForkGame, delegationForkWins]
 
 /-- Explicit extractor mapping a supplied delegation-fork transcript pair directly to a candidate
 original-signer secret key via `extractOriginalSk` (no rewinding). -/
-@[expose] noncomputable def delegationForkToDlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
+@[expose] def delegationForkToDlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
     (S : ∀ n, Setup (q n)) (A : DelegationForkAdversary S) : DlogRecoveryAdversary S :=
   fun n pkO => do
     let tr ← A n pkO
     return extractOriginalSk tr.c₁ tr.c₂ tr.del₁ tr.del₂
 
-private theorem succProbability_delegationForkGame_le {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
+/-- Pointwise supplied-fork bound: `delegationForkGame` success probability is at most
+`dlogRecoveryGame` success probability for `delegationForkToDlog`. -/
+theorem succProbability_delegationForkGame_le {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
     (S : ∀ n, Setup (q n)) (keyDist : ∀ n, PMF (ZMod (q n)))
     (A : DelegationForkAdversary S) (n : ℕ) :
     Game.succProbability (delegationForkGame S keyDist A n) ≤
@@ -689,41 +716,30 @@ noncomputable def proxySigForkGame {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     let tr ← A n sup.pkO pkP sup.del
     return proxySigForkWins (S n) sup.pkO pkP sup.del tr
 
-/-- Behavioral success characterization for `proxySigForkGame`: when `(S n).g ≠ 0` and every
-supported delegation and transcript pair satisfies the proxy-signature fork checks, success
-probability is `1`. -/
-theorem succProbability_proxySigForkGame_eq_one_of_support {q : ℕ → ℕ} [∀ n, NeZero (q n)]
+/-- Explicit `Game.withSetup` unfolding equation for `proxySigForkGame`. -/
+theorem proxySigForkGame_eq {q : ℕ → ℕ} [∀ n, NeZero (q n)]
     (S : ∀ n, Setup (q n))
     (delGen : ∀ n, (S n).G → ProbComp (SuppliedDelegation (S n)))
-    (keyDist : ∀ n, PMF (ZMod (q n))) (A : ProxySigForkAdversary S) (n : ℕ) (hg : (S n).g ≠ 0)
-    (hwin : ∀ skP ∈ (keyDist n).support,
-      ∀ sup ∈ (ProbComp.eval (delGen n (skP • (S n).g))).support,
-        ∀ tr ∈ (ProbComp.eval (A n sup.pkO (skP • (S n).g) sup.del)).support,
-          verifyDelegation (S n).g (S n).Hw sup.pkO (skP • (S n).g) sup.del = true ∧
+    (keyDist : ∀ n, PMF (ZMod (q n)))
+    (A : ProxySigForkAdversary S) (n : ℕ) :
+    proxySigForkGame S delGen keyDist A n =
+      Game.withSetup (keyDist n) fun skP => do
+        let pkP := skP • (S n).g
+        let sup ← delGen n pkP
+        let tr ← A n sup.pkO pkP sup.del
+        return decide
+          ((S n).g ≠ 0 ∧ verifyDelegation (S n).g (S n).Hw sup.pkO pkP sup.del = true ∧
             tr.e₁ ≠ tr.e₂ ∧ tr.sig₁.warrant = sup.del.warrant ∧
             tr.sig₁.commitK = sup.del.commitK ∧ tr.sig₁.warrant = tr.sig₂.warrant ∧
             tr.sig₁.commitK = tr.sig₂.commitK ∧ tr.sig₁.sigR = tr.sig₂.sigR ∧
-            verifyProxySigWith (S n).g (S n).Hw sup.pkO (skP • (S n).g) tr.e₁ tr.sig₁ = true ∧
-            verifyProxySigWith (S n).g (S n).Hw sup.pkO (skP • (S n).g) tr.e₂ tr.sig₂ = true) :
-    Game.succProbability (proxySigForkGame S delGen keyDist A n) = 1 := by
-  have hpure : proxySigForkGame S delGen keyDist A n = PMF.pure true := by
-    unfold proxySigForkGame Game.withSetup
-    dsimp only
-    refine PMF.bind_eq_pure_of_forall_mem_support fun skP hskP => ?_
-    rw [ProbComp.eval_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun sup hsup => ?_
-    rw [ProbComp.eval_bind]
-    refine PMF.bind_eq_pure_of_forall_mem_support fun tr htr => ?_
-    simp only [ProbComp.eval_pure]
-    congr 1
-    rw [proxySigForkWins, decide_eq_true_eq]
-    exact ⟨hg, hwin skP hskP sup hsup tr htr⟩
-  simp [hpure, Game.succProbability]
+            verifyProxySigWith (S n).g (S n).Hw sup.pkO pkP tr.e₁ tr.sig₁ = true ∧
+            verifyProxySigWith (S n).g (S n).Hw sup.pkO pkP tr.e₂ tr.sig₂ = true) := by
+  simp [proxySigForkGame, proxySigForkWins]
 
 /-- Explicit extractor mapping a supplied delegation `sup : SuppliedDelegation (S n)` from `delGen`
 and a supplied proxy-signature fork transcript pair directly to a candidate proxy-signer secret key
 via `extractProxySignerSk` (no rewinding). -/
-@[expose] noncomputable def sigForkToDlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
+@[expose] def sigForkToDlog {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
     (S : ∀ n, Setup (q n))
     (delGen : ∀ n, (S n).G → ProbComp (SuppliedDelegation (S n)))
     (A : ProxySigForkAdversary S) : DlogRecoveryAdversary S :=
@@ -732,7 +748,9 @@ via `extractProxySignerSk` (no rewinding). -/
     let tr ← A n sup.pkO pkP sup.del
     return extractProxySignerSk sup.del.respSigma tr.e₁ tr.e₂ tr.sig₁ tr.sig₂
 
-private theorem succProbability_proxySigForkGame_le {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
+/-- Pointwise supplied-fork bound: `proxySigForkGame` success probability is at most
+`dlogRecoveryGame` success probability for `sigForkToDlog`. -/
+theorem succProbability_proxySigForkGame_le {q : ℕ → ℕ} [∀ n, Fact (q n).Prime]
     (S : ∀ n, Setup (q n))
     (delGen : ∀ n, (S n).G → ProbComp (SuppliedDelegation (S n)))
     (keyDist : ∀ n, PMF (ZMod (q n))) (A : ProxySigForkAdversary S) (n : ℕ) :
