@@ -9968,6 +9968,7 @@ public import CslibFrontier.Probability.MarkovChain.MetricSmoothing
 public import CslibFrontier.Foundations.Data.Matrix.Permanent.Perturbation
 public import CslibFrontier.Computability.Complexity.Classes.AverageCase.Collapse
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.UnaryMachines
+public import CslibFrontier.Logics.Propositional.Frege.PHPSwitching
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.Universal.FirstOrder
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ScopeJoin
 public import CslibFrontier.Foundations.Algebra.Order.SemiringSpectrum.Multiplicative
