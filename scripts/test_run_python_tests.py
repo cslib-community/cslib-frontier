@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import io
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 
@@ -133,6 +134,91 @@ class RunSuiteTests(unittest.TestCase):
             runner.main(["--workers", "0"])
         self.assertEqual(ctx.exception.code, 2)
         self.assertIn("--workers must be at least 1", stderr.getvalue())
+
+    def test_non_utf8_output_does_not_crash_runner(self) -> None:
+        self.write(
+            "scripts/test_binary_ok.py",
+            "import sys, unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_bytes(self):\n"
+            "        sys.stdout.buffer.write(b'\\xff\\xfe\\n')\n"
+            "        sys.stdout.buffer.flush()\n"
+            "        sys.stderr.buffer.write(b'\\xff\\xfe\\n')\n"
+            "        sys.stderr.buffer.flush()\n",
+        )
+        self.write(
+            "scripts/test_binary_fail.py",
+            "import sys, unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_fail_bytes(self):\n"
+            "        sys.stdout.buffer.write(b'out-\\xff\\xfe\\n')\n"
+            "        sys.stdout.buffer.flush()\n"
+            "        sys.stderr.buffer.write(b'err-\\xff\\xfe\\n')\n"
+            "        sys.stderr.buffer.flush()\n"
+            "        self.fail('still-reported')\n",
+        )
+
+        code, out, err = self.run_suite(workers=2)
+        self.assertEqual(code, 1)
+        self.assertIn("test_binary_ok (1 test)", out)
+        self.assertIn("1 ok, 1 failed", out)
+        self.assertIn("=== FAIL: test_binary_fail", err)
+        self.assertIn("out-\ufffd\ufffd", err)
+        self.assertIn("err-\ufffd\ufffd", err)
+        self.assertIn("still-reported", err)
+
+    def test_nested_ran_summary_uses_final_unittest_summary(self) -> None:
+        self.assertEqual(
+            runner.parse_unittest_counts(
+                "Ran 99 tests in 0.010s\n\nOK (skipped=7)\n"
+                "----------------------------------------------------------------------\n"
+                "Ran 2 tests in 0.001s\n\nOK\n"
+            ),
+            (2, 0),
+        )
+        self.assertEqual(
+            runner.parse_unittest_counts(
+                "Ran 99 tests in 0.010s\n\nOK (skipped=7)\n"
+                "----------------------------------------------------------------------\n"
+                "Ran 3 tests in 0.001s\n\nOK (skipped=1)\n"
+            ),
+            (3, 1),
+        )
+
+        self.write(
+            "scripts/test_nested_output.py",
+            "import sys, unittest\n"
+            "class T(unittest.TestCase):\n"
+            "    def test_emits_nested_summary(self):\n"
+            "        sys.stderr.write('Ran 99 tests in 0.010s\\n\\nOK (skipped=7)\\n')\n"
+            "        sys.stderr.flush()\n",
+        )
+        code, out, err = self.run_suite(workers=1)
+        self.assertEqual(code, 0, out + err)
+        self.assertIn("test_nested_output (1 test)\n", out)
+        self.assertIn("Ran 1 modules (1 tests) in", out)
+        self.assertNotIn("99", out)
+        self.assertNotIn("skipped", out)
+
+    def test_import_error_exits_nonzero_with_traceback(self) -> None:
+        self.write("scripts/test_broken.py", "import nonexistent_module_xyz_12345\n")
+        code, out, err = self.run_suite(workers=1)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL", out)
+        self.assertIn("test_broken", out)
+        self.assertIn("=== FAIL: test_broken", err)
+        self.assertIn("ModuleNotFoundError", err)
+        self.assertIn("nonexistent_module_xyz_12345", err)
+
+    @unittest.skipUnless(sys.version_info >= (3, 12), "unittest exit code 5 added in Python 3.12")
+    def test_zero_test_module_exits_nonzero_on_python_312_plus(self) -> None:
+        self.write("scripts/test_empty.py", "VALUE = 1\n")
+        code, out, err = self.run_suite(workers=1)
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL", out)
+        self.assertIn("test_empty (exit 5)", out)
+        self.assertIn("=== FAIL: test_empty (exit 5,", err)
+        self.assertIn("Ran 0 tests", err)
 
 
 if __name__ == "__main__":

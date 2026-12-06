@@ -70,9 +70,11 @@ def discover_modules(start_dir: Path, pattern: str = "test_*.py") -> list[tuple[
 
 
 def parse_unittest_counts(stderr: str) -> tuple[int | None, int]:
-    """Extract `(tests_run, skipped)` from standard `unittest` stderr output."""
-    ran = RAN_RE.search(stderr)
-    if not ran:
+    """Extract `(tests_run, skipped)` from the final `unittest` summary in `stderr`."""
+    ran = None
+    for ran in RAN_RE.finditer(stderr):
+        pass
+    if ran is None:
         return None, 0
     tail = stderr[ran.end():]
     skipped = SKIPPED_RE.search(tail)
@@ -90,7 +92,8 @@ def run_module(module: str, start_dir: Path, root: Path) -> ModuleResult:
         cwd=root,
         env=env,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     duration = time.monotonic() - started
     tests, skipped = parse_unittest_counts(completed.stderr)
