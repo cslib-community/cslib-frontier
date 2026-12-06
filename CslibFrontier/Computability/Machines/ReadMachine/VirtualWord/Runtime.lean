@@ -148,16 +148,25 @@ theorem run_initialized (h x : List Bool) :
     Option.isSome_none, Bool.false_eq_true, ↓reduceIte, getElem?_delimit_append_length,
     Option.getD_some]
 
+/-- The runtime state after loading the header and fetching the first bit. -/
+@[expose] def loaded (p : Input) : State :=
+  { header := (encData p.data).reverse, cursor := 2 * (encData p.data).length + 1,
+    payload := false, ready := true, bit := some (p.original.getD p.data.address false) }
+
+/-- An optional read at an offset from the loaded cursor reads the original word. -/
+theorem getElem?_loaded (p : Input) (i : ℕ) :
+    (encInput p)[(loaded p).cursor + i]? = p.original[i]? :=
+  getElem?_delimit_append_boundary (encData p.data) p.original i
+
 /-- One further step reads the original input at the runtime address. -/
-theorem run_halted (d : Data) (x : List Bool) :
-    machine.run (encInput ⟨d, x⟩) (2 * (encData d).length + 2) =
-      { header := (encData d).reverse, cursor := 2 * (encData d).length + 1,
-        payload := false, ready := true, bit := some (x.getD d.address false) } := by
+theorem run_halted (p : Input) :
+    machine.run (encInput p) (2 * (encData p.data).length + 2) = loaded p := by
+  rcases p with ⟨d, x⟩
   change machine.run (delimit (encData d) ++ x) _ = _
   rw [show 2 * (encData d).length + 2 = (2 * (encData d).length + 1) + 1 by omega,
     QueryMachine.run_succ, run_initialized]
-  simp only [QueryMachine.step, QueryMachine.read, machine, Option.isSome_none, Bool.false_eq_true,
-    ↓reduceIte, List.reverse_reverse, decode_encData,
+  simp only [QueryMachine.step, QueryMachine.read, machine, loaded, Option.isSome_none,
+    Bool.false_eq_true, ↓reduceIte, List.reverse_reverse, decode_encData,
     getElem?_delimit_append_boundary (encData d) x d.address, List.getD_eq_getElem?_getD]
 
 /-- Every runtime parameter is an input to this one fixed machine, rather than part of its code. -/
@@ -168,8 +177,8 @@ theorem output (d : Data) (x : List Bool) :
   simp only [show machine.emit = fun _ => [] from rfl, ite_self, List.map_const',
     List.flatten_replicate_nil, List.nil_append]
   rw [run_halted]
-  simp only [machine, Option.isSome_some, ↓reduceIte, List.reverse_reverse, decode_encData,
-    Option.getD_some]
+  simp only [machine, loaded, Option.isSome_some, ↓reduceIte, List.reverse_reverse,
+    decode_encData, Option.getD_some]
 
 /-- Header decoding has native space linear in the actual header, even for noncanonical bits. -/
 theorem decode_inSpace : ComputableInSpace decode encBits encData (fun w => w.length) := by
@@ -278,6 +287,20 @@ theorem first_halt (p : Input) :
     rw [run_initialized]
     rfl
 
+/-- A machine that follows the accessor while it is running reaches the same embedded
+states throughout loading, including the final fetched bit. -/
+theorem run_initializing {σ : Type*} (M : QueryMachine σ) (p : Input) (lift : State → σ)
+    (hinit : M.init = lift machine.init)
+    (hstep : ∀ s, machine.halted s = false →
+      M.step (encInput p) (lift s) = lift (machine.step (encInput p) s))
+    {t : ℕ} (ht : t ≤ 2 * (encData p.data).length + 2) :
+    M.run (encInput p) t = lift (machine.run (encInput p) t) := by
+  induction t with
+  | zero => exact hinit
+  | succ t ih =>
+    rw [M.run_succ, ih (Nat.le_of_succ_le ht),
+      hstep _ ((first_halt p).2 t ht), machine.run_succ]
+
 /-- Every live and halted state retains at most the supplied header and its binary scan offset. -/
 theorem run_storage (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).length + 2) :
     (machine.run (encInput p) t).header.length ≤ (encData p.data).length ∧
@@ -293,7 +316,7 @@ theorem run_storage (p : Input) {t : ℕ} (ht : t ≤ 2 * (encData p.data).lengt
       rw [run_initialized]
       simp only [List.length_reverse, le_refl, and_self]
     · rw [run_halted]
-      simp only [List.length_reverse, le_refl, and_self]
+      simp only [loaded, List.length_reverse, le_refl, and_self]
 
 /-- Finite flags contribute at most eleven bits beyond the header and binary cursor. -/
 theorem length_encState_le (s : State) :
