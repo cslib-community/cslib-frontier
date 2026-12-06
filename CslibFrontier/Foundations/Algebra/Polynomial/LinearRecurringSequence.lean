@@ -444,8 +444,9 @@ them: two sequences with nonzero minimal polynomials of degree at most `k` that 
 at `0, …, 2k - 1` are equal, so a sequence of linear complexity at most `k` is determined by its
 first `2k` terms. It is a step of the discussion in
 [Lidl and Niederreiter, Ch. 8, §6, pp. 439–440][LidlNiederreiter1997]; the cited finite-prefix
-statements stay open in #10766 (milestone 4d). The terms must be the first ones: over `𝔽₂` the sequence `1, 0, 0, …` (minimal polynomial `X`)
-and the zero sequence (minimal polynomial `1`) agree at indices `1` and `2`. -/
+statements stay open in #10766 (milestone 4d). The terms must be the first ones: over `𝔽₂` the
+sequence `1, 0, 0, …` (minimal polynomial `X`) and the zero sequence (minimal polynomial `1`)
+agree at indices `1` and `2`. -/
 theorem eq_of_forall_lt_two_mul {u v : ℕ → K} (hu : minpoly u ≠ 0) (hv : minpoly v ≠ 0)
     {k : ℕ} (huk : linearComplexity u ≤ k) (hvk : linearComplexity v ≤ k)
     (h : ∀ j < 2 * k, u j = v j) : u = v :=
