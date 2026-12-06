@@ -237,6 +237,7 @@ theorem exactOrder_polyTime {I : Type} {enc : I ↪ List Bool} {n d : I → ℕ}
 attribute [local fun_prop] computableInPolyTime_bits_unary exactOrder_polyTime in
 /-- Finding a primitive modulus is polynomial in the unary cardinality. The result is an optional
 unary code, bounded by twice the cardinality. -/
+@[fun_prop]
 theorem computableInPolyTime_findPrimitiveCode :
     ComputableInPolyTime findPrimitiveCode encUnary (encOption encUnary) := by
   unfold findPrimitiveCode
