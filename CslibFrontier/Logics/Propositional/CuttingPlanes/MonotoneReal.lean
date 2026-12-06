@@ -50,8 +50,6 @@ binary-gate lower bound on Clique vs. Coloring [Pudlak1997], [Razborov1985]:
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.binCount`,
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.evalWire`,
   `Cslib.Logic.PL.CuttingPlanes.MonRealDAG.eval`: polymorphic monotone ordered-value circuits.
-* `Cslib.Logic.PL.CuttingPlanes.MonRealPrefix`: incremental prefix builder for constructing
-  `MonRealDAG` interpolants from line derivations.
 * `Cslib.Logic.PL.CuttingPlanes.rpR`, `Cslib.Logic.PL.CuttingPlanes.rpK`,
   `Cslib.Logic.PL.CuttingPlanes.rpN`: explicit Razborov–Pudlák parameter family.
 
@@ -213,99 +211,6 @@ public theorem MonRealDAG.eval_mono {n : ℕ} {V : Type*} [Preorder V] (D : MonR
       | unary i f hf => exact hf (ih i.val i.isLt _)
       | bin i j g hgm => exact hgm (ih i.val i.isLt _) (ih j.val j.isLt _)
   exact hwire _ _
-
-/-! ### Incremental Prefix Builder (`MonRealPrefix`) -/
-
-/-- Possibly empty gate prefix used to construct a `MonRealDAG` line-by-line from a derivation. -/
-public structure MonRealPrefix (n : ℕ) (V : Type*) [Preorder V] where
-  /-- Current number of gates in the prefix. -/
-  size : ℕ
-  /-- Gate at each wire index `t : Fin size`. -/
-  gates : (t : Fin size) → MonRealGate n V t.val
-
-/-- Value of wire `t < P.size` in `P : MonRealPrefix n V` on input `x`. -/
-public def MonRealPrefix.evalWire {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (x : Fin n → Bool) (t : ℕ) (ht : t < P.size) : V :=
-  evalGatesAux P.gates x t ht
-
-/-- Append a new gate `g` at wire index `P.size`. -/
-@[expose] public def MonRealPrefix.snoc {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : MonRealGate n V P.size) : MonRealPrefix n V where
-  size := P.size + 1
-  gates k :=
-    if hk : k.val < P.size then P.gates ⟨k.val, hk⟩
-    else (show P.size = k.val by omega) ▸ g
-
-private theorem evalGatesAux_congr {n : ℕ} {V : Type*} [Preorder V] {s₁ s₂ : ℕ}
-    {g₁ : (t : Fin s₁) → MonRealGate n V t.val}
-    {g₂ : (t : Fin s₂) → MonRealGate n V t.val}
-    (x : Fin n → Bool) {m : ℕ} (hm₁ : m ≤ s₁) (hm₂ : m ≤ s₂)
-    (heq : ∀ (t : ℕ) (ht : t < m),
-      g₁ ⟨t, Nat.lt_of_lt_of_le ht hm₁⟩ = g₂ ⟨t, Nat.lt_of_lt_of_le ht hm₂⟩) :
-    ∀ (t : ℕ) (ht : t < m),
-      evalGatesAux g₁ x t (Nat.lt_of_lt_of_le ht hm₁) =
-        evalGatesAux g₂ x t (Nat.lt_of_lt_of_le ht hm₂) := by
-  intro t
-  induction t using Nat.strongRecOn with
-  | ind t ih =>
-    intro ht
-    rw [evalGatesAux.eq_1, evalGatesAux.eq_1, heq t ht]
-    cases g₂ ⟨t, Nat.lt_of_lt_of_le ht hm₂⟩ with
-    | const _ => rfl
-    | var _ _ _ _ => rfl
-    | unary i f _ => exact congrArg f (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
-    | bin i j fn _ =>
-      exact congrArg₂ fn (ih i.val i.isLt (Nat.lt_trans i.isLt ht))
-        (ih j.val j.isLt (Nat.lt_trans j.isLt ht))
-
-/-- Appending a gate preserves the evaluation of all earlier wires `t < P.size`. -/
-public theorem MonRealPrefix.evalWire_snoc_lt {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : MonRealGate n V P.size) (x : Fin n → Bool) :
-    ∀ (t : ℕ) (ht : t < P.size),
-      (P.snoc g).evalWire x t (Nat.lt_succ_of_lt ht) = P.evalWire x t ht :=
-  evalGatesAux_congr x (Nat.le_succ P.size) le_rfl fun _ ht => by
-    dsimp only [MonRealPrefix.snoc]
-    exact dite_eq_left ht
-
-/-- Evaluation of the newly appended gate at wire `P.size`. -/
-public theorem MonRealPrefix.evalWire_snoc_last {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (g : MonRealGate n V P.size) (x : Fin n → Bool) :
-    (P.snoc g).evalWire x P.size (Nat.lt_succ_self P.size) =
-      match g with
-      | .const c => c
-      | .var e v₀ v₁ _ => if x e then v₁ else v₀
-      | .unary i f _ => f (P.evalWire x i.val i.isLt)
-      | .bin i j fn _ => fn (P.evalWire x i.val i.isLt) (P.evalWire x j.val j.isLt) := by
-  have hlt : P.size < (P.snoc g).size := Nat.lt_succ_self P.size
-  change evalGatesAux (P.snoc g).gates x P.size hlt = _
-  rw [evalGatesAux.eq_1]
-  have hdg : (P.snoc g).gates ⟨P.size, hlt⟩ = g := by
-    dsimp only [MonRealPrefix.snoc]
-    exact dite_eq_right (Nat.lt_irrefl _)
-  rw [hdg]
-  cases g with
-  | const _ => rfl
-  | var _ _ _ _ => rfl
-  | unary i f hf =>
-    exact congrArg f (P.evalWire_snoc_lt (.unary i f hf) x i.val i.isLt)
-  | bin i j fn hfn =>
-    exact congrArg₂ fn (P.evalWire_snoc_lt (.bin i j fn hfn) x i.val i.isLt)
-      (P.evalWire_snoc_lt (.bin i j fn hfn) x j.val j.isLt)
-
-/-- Truncate `P : MonRealPrefix n V` at wire `k < P.size` to obtain a `MonRealDAG` of size
-`k + 1` with output wire `k`. -/
-@[expose] public def MonRealPrefix.toDAG {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (k : ℕ) (hk : k < P.size) : MonRealDAG n V where
-  size := k + 1
-  hPos := Nat.zero_lt_succ k
-  gates t := P.gates ⟨t.val, Nat.lt_of_lt_of_le t.isLt hk⟩
-
-/-- The output of `P.toDAG k hk` equals wire `k` of `P`. -/
-public theorem MonRealPrefix.eval_toDAG {n : ℕ} {V : Type*} [Preorder V]
-    (P : MonRealPrefix n V) (k : ℕ) (hk : k < P.size) (x : Fin n → Bool) :
-    (P.toDAG k hk).eval x = P.evalWire x k hk :=
-  evalGatesAux_congr (g₁ := (P.toDAG k hk).gates) (g₂ := P.gates) x le_rfl hk
-    (fun _ _ => rfl) k (Nat.lt_succ_self k)
 
 /-! ### Step-Function Method of Approximations over `[LinearOrder V]` -/
 
@@ -730,7 +635,7 @@ private theorem sum_card_binRawApprox_le {cmin w p cap : ℕ} {α Val : Type*} [
     _ = w * cap ^ 2 := Nat.mul_comm _ _
 
 private theorem card_binPosEx_le {m : ℕ} {α ιU ιV Val : Type*} [DecidableEq α] [DecidableEq ιU]
-    [LinearOrder Val] (SP : StepSpec m α ιU ιV) [∀ a s, Decidable (SP.PosSat a s)]
+    (SP : StepSpec m α ιU ιV) [∀ a s, Decidable (SP.PosSat a s)]
     {A₁ A₂ : StepApprox α Val} (hA₁ : A₁.Wf SP.cmin SP.w SP.p) (hA₂ : A₂.Wf SP.cmin SP.w SP.p) :
     ((binBigPairs SP.w A₁ A₂).biUnion fun st =>
         SP.U.filter fun a => SP.PosSat a (st.1 ∪ st.2)).card ≤ SP.cap ^ 2 * SP.capU := by
@@ -1168,13 +1073,6 @@ private theorem neg_budget_lt_pow {b n k w p : ℕ} (hw : 1 ≤ w) (hpn : p ≤ 
     _ = (k - 1) ^ p * (k - 1) ^ (n - p) := by rw [hk1_eq]
     _ = (k - 1) ^ n := by rw [← pow_add, Nat.add_sub_of_le hpn]
 
-private theorem add_two_le_two_pow_succ (t : ℕ) : t + 2 ≤ 2 ^ (t + 1) := by
-  induction t with
-  | zero => decide
-  | succ t ih =>
-    rw [pow_succ]
-    omega
-
 private theorem exp_lb_neg_core_lt {t b : ℕ} (ht : 1 ≤ t) (hb_lt : b < 4 ^ rpR t) :
     2 * (b * (rpR t * termCap (rpP t) (rpR t) ^ 2)) < 4 ^ rpP t := by
   let w := rpR t
@@ -1198,7 +1096,7 @@ private theorem exp_lb_neg_core_lt {t b : ℕ} (ht : 1 ≤ t) (hb_lt : b < 4 ^ r
   have hp_pow : p ≤ 2 ^ (2 * t + 4) := by
     calc p = 8 * (t + 2) * 2 ^ t := rfl
       _ ≤ 8 * 2 ^ (t + 1) * 2 ^ t :=
-          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8 (add_two_le_two_pow_succ t))
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 8 Nat.lt_two_pow_self)
       _ = 2 ^ (2 * t + 4) := by
           rw [show (8 : ℕ) = 2 ^ 3 from rfl, ← pow_add, ← pow_add]
           congr 1
@@ -1301,9 +1199,7 @@ public theorem monRealDAG_clique_coloring_exp_lb {t : ℕ} (ht : 1 ≤ t)
   · exact absurd hneg_case (not_le.2
       (neg_budget_lt_pow (by omega) hpn rfl (exp_lb_neg_core_lt ht hb_lt)))
 
-/-- Upper bound on the number of edges in the Razborov-Pudlák instance graph `rpN t` in terms
-of `rpR t`. -/
-public theorem edgeCount_rpN_le {t : ℕ} (ht : 1 ≤ t) :
+private theorem edgeCount_rpN_le {t : ℕ} (ht : 1 ≤ t) :
     edgeCount (rpN t) ≤ (5120 * (2 * rpR t) ^ 10) ^ 2 := by
   let r := rpR t
   have hr2 : 2 ≤ r := by
@@ -1332,9 +1228,7 @@ public theorem edgeCount_rpN_le {t : ℕ} (ht : 1 ≤ t) :
     _ = (rpN t) ^ 2 := (sq _).symm
     _ ≤ (5120 * (2 * r) ^ 10) ^ 2 := Nat.pow_le_pow_left hn_le 2
 
-/-- Every `PolynomiallyBounded` function of `edgeCount (rpN t)` eventually falls strictly below
-`2 ^ (2 * rpR t)`. -/
-public theorem exists_lt_two_pow_two_mul_rpR {f : ℕ → ℕ}
+private theorem exists_lt_two_pow_two_mul_rpR {f : ℕ → ℕ}
     (hf : PolynomiallyBounded f) :
     ∃ t ≥ 1, f (edgeCount (rpN t)) < 2 ^ (2 * rpR t) := by
   obtain ⟨c, d, hcd⟩ := polynomiallyBounded_iff_le.1 hf
@@ -1406,6 +1300,19 @@ private theorem log_lb_neg_core_lt {m b : ℕ} (hm : 11 ≤ m) (hb_lt : b < 2 ^ 
         rw [pow_mul]
         norm_num
 
+private theorem termCap_log_sq_le {m : ℕ} (hm : 1 ≤ m) :
+    termCap (m ^ 3) m ^ 2 ≤ 2 ^ (10 * m ^ 2) := by
+  have h1 := termCap_sq_le (m ^ 3) m hm
+  have hbase : (m ^ 3) ^ 2 * m ^ 4 = m ^ 10 := by ring
+  rw [hbase, ← pow_mul] at h1
+  calc termCap (m ^ 3) m ^ 2
+      ≤ m ^ (10 * m) := h1
+    _ ≤ (2 ^ m) ^ (10 * m) := Nat.pow_le_pow_left Nat.lt_two_pow_self.le (10 * m)
+    _ = 2 ^ (10 * m ^ 2) := by
+        rw [← pow_mul]
+        congr 1
+        ring
+
 /-- **Logarithmic-clique `MonRealDAG` superpolynomial lower bound** (after [Pudlak1997],
 re-instantiating the dichotomy at `w = m`, `p = m ^ 3`): for every `m ≥ 11`, at clique size
 `k = 4 * m ^ 2 + 1` and vertex count `n = 2 ^ k`, every `MonRealDAG` on `edgeCount n` inputs over
@@ -1432,18 +1339,7 @@ public theorem monRealDAG_clique_coloring_log_lb {m : ℕ} (hm : 11 ≤ m)
   have hr : 2 * m ^ 2 ≤ k - 1 := by
     dsimp only [k]
     omega
-  have hm_pow : m ≤ 2 ^ m := Nat.lt_two_pow_self.le
-  have htc : termCap (m ^ 3) m ^ 2 ≤ 2 ^ (10 * m ^ 2) := by
-    have h1 := termCap_sq_le (m ^ 3) m (by omega)
-    have hbase : (m ^ 3) ^ 2 * m ^ 4 = m ^ 10 := by ring
-    rw [hbase, ← pow_mul] at h1
-    calc termCap (m ^ 3) m ^ 2
-        ≤ m ^ (10 * m) := h1
-      _ ≤ (2 ^ m) ^ (10 * m) := Nat.pow_le_pow_left hm_pow (10 * m)
-      _ = 2 ^ (10 * m ^ 2) := by
-          rw [← pow_mul]
-          congr 1
-          ring
+  have htc : termCap (m ^ 3) m ^ 2 ≤ 2 ^ (10 * m ^ 2) := termCap_log_sq_le (by omega)
   let q := 2 ^ (3 * m ^ 2)
   have hqn : q * k ≤ n := by
     have h4k : k ≤ 2 ^ (m ^ 2 + 1) := four_mul_add_one_le_two_pow_succ (by nlinarith)
@@ -1456,7 +1352,7 @@ public theorem monRealDAG_clique_coloring_log_lb {m : ℕ} (hm : 11 ≤ m)
   have hq_pos : 0 < q := by positivity
   have hkn : k ≤ n := (Nat.le_mul_of_pos_left k hq_pos).trans hqn
   have hpn : m ^ 3 ≤ n := by
-    calc m ^ 3 ≤ (2 ^ m) ^ 3 := Nat.pow_le_pow_left hm_pow 3
+    calc m ^ 3 ≤ (2 ^ m) ^ 3 := Nat.pow_le_pow_left Nat.lt_two_pow_self.le 3
       _ = 2 ^ (3 * m) := by
           rw [← pow_mul]
           congr 1
@@ -1484,18 +1380,5 @@ public theorem monRealDAG_clique_coloring_log_lb {m : ℕ} (hm : 11 ≤ m)
     exact absurd hpos_case (not_le.2 (pos_budget_lt_choose hq_pos hwk hkn hqn hcore))
   · exact absurd hneg_case (not_le.2
       (neg_budget_lt_pow (by omega) hpn hk1_eq (log_lb_neg_core_lt hm hlt htc)))
-
-/-- For every `t : ℕ`, the clique size `rpK t` does not exceed the vertex count `rpN t`. -/
-public theorem rpK_le_rpN (t : ℕ) : rpK t ≤ rpN t := by
-  have hp : 1 ≤ rpP t := by
-    change 1 ≤ 8 * (t + 2) * 2 ^ t
-    have : 1 ≤ 2 ^ t := Nat.one_le_two_pow
-    nlinarith
-  have hr : 1 ≤ rpR t := Nat.one_le_two_pow
-  have h1 : 1 ≤ 4 * (rpP t) ^ 2 * (rpR t) ^ 4 := by
-    have : 1 ≤ (rpP t) ^ 2 := one_le_pow₀ hp
-    have : 1 ≤ (rpR t) ^ 4 := one_le_pow₀ hr
-    nlinarith
-  exact Nat.le_mul_of_pos_left (rpK t) h1
 
 end Cslib.Logic.PL.CuttingPlanes
