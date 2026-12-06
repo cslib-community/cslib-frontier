@@ -95,13 +95,14 @@ private theorem initAuction_spec {w : ℕ} (ws : AuctionWS) {C : Fin ws.n × Fin
     · refine ⟨?_, ?_, ?_⟩ <;>
         simp (disch := omega) only [Function.update_of_ne, Function.update_self]
   · refine ⟨hfr', fun i j => ?_, fun j => (hprev j.val j.isLt).1,
-      fun j => (hprev j.val j.isLt).2.1, fun k hk => ?_⟩
+      fun j => (hprev j.val j.isLt).2.1, fun k => ?_⟩
     · have hlt : i.val * ws.n + j.val < ws.n * ws.n := Cslib.Matrix.pairIndex_lt (i, j)
       exact (hmod.2 _ (by omega) (by region_omega)).trans (hC_mem i j)
-    · simp only [auctionInit, List.length_finRange] at hk ⊢
-      rw [(hprev k hk).2.2, List.getElem_finRange]
-      dsimp only [Fin.cast]
-      omega
+    · have hk : k.val < ws.n := by simpa [auctionInit] using k.isLt
+      change t.mem (ws.bStack + k.val) = ((List.finRange ws.n).reverse.map Fin.val)[k.val]
+      simp only [List.getElem_map, List.getElem_reverse, List.getElem_finRange, Fin.val_cast,
+        List.length_finRange]
+      rw [(hprev k.val hk).2.2]; omega
 
 /-! ### Bounded-while outer loop -/
 
@@ -145,11 +146,12 @@ private theorem boundedWhile_auctionLoop_spec {w W : ℕ} (ws : AuctionWS)
       simp only [hs_free, List.length_nil, lt_self_iff_false, ↓reduceIte]
       exact ⟨fun _ => by simp [whileSafe], Memory.FramedTriple.pure ⟨rfl, ham⟩⟩
     · have hpos : 0 < st.free.length := by simp [hs_free]
-      obtain ⟨hsafe_step, hv_step, hmc_step, hfr_step, hres_step, ham_step⟩ :=
+      obtain ⟨hsafe_step, hstep⟩ :=
         bidStepProg_spec ws hs_free hε hinv hp_nn hC_le s hws ham hfit1 hfit_ws hfit_p
       let cZ : Fin ws.n × Fin ws.n → ℤ := fun e => (C e : ℤ)
       let st₁ := bidStep cZ (ws.eps : ℤ) st
       let s₁ := (Memory.spec 0).clientState s (bidStepProg (ws, st.free.length))
+      obtain ⟨-, -, -, hres_step, hfr_step, ham_step⟩ := framedTriple_iff_realization.mp hstep
       have hinv₁ : AuctionInv cZ (ws.eps : ℤ) st₁ := hinv.bidStep (by positivity)
       have hp_nn₁ : ∀ j, 0 ≤ st₁.price j := price_nonneg_bidStep (by positivity) hp_nn
       have hws₁ : ValidWS ws s₁ := hws.of_frontier_eq hfr_step
@@ -168,8 +170,7 @@ private theorem boundedWhile_auctionLoop_spec {w W : ℕ} (ws : AuctionWS)
       · have hsub : (auctionLoop cZ (ws.eps : ℤ) fuel st₁).bids - st.bids =
             1 + ((auctionLoop cZ (ws.eps : ℤ) fuel st₁).bids - st₁.bids) := by omega
         rw [hsub, Nat.add_mul, one_mul]
-        refine Memory.FramedTriple.call_eq ((Memory.FramedTriple.of_realization hv_step hfr_step
-          fun _ _ => trivial).mono hmc_step fun _ _ => id) subset_rfl ?_
+        refine Memory.FramedTriple.seq hstep subset_rfl ?_
         rw [hres_step]
         exact hft_ih.mono le_rfl fun _ _ h => ⟨h.1.trans hfr_step, h.2⟩
 

@@ -148,6 +148,20 @@ jobs:
       - name: "Projection chain report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_projection_chains.py --report
+      # Orphaned `private` declarations (under `CslibFrontier/`) and unused single-tactic imports
+      # (`import Mathlib.Tactic.*`) newly introduced or orphaned by a pull request's edits.
+      # Pre-existing dead code in touched files is noted without failing; merge groups and pushes
+      # skip the step so already-approved queued PRs are not ejected. Sources only: no Lean.
+      - name: "Dead code (changed files)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates
@@ -331,6 +345,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
         run: |
           status=0
           python3 -B scripts/cache_handoff.py restore --ancestor || status=$?
@@ -341,6 +356,8 @@ jobs:
         run: |
           echo "::error title=Unconfirmed cache process shutdown::The ancestor handoff's history fetch may still be running; rerun the job."
           exit 125
+      # The three handoff reads download the artifact with parallel range requests and fall back
+      # to `gh run download` (scripts/cache/README.md); HANDOFF_DOWNLOAD=gh skips the former.
       # PR, merge-group and `main`-push handoff reads precede the remote-cache top-up because a
       # handoff replaces `.lake/build` as a unit. A PR uses only its merge commit's main parent.
       - name: Restore PR base merge-group build outputs
@@ -355,6 +372,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
           RESTORED_LAKE_KEY: ${{ steps.lake-cache.outputs.cache-matched-key }}
         run: python3 -B scripts/cache_handoff.py restore --pr-base
@@ -373,6 +391,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
         run: python3 -B scripts/cache_handoff.py restore
       # A job that tried its handoff first and got no build from it restores the build snapshot
       # now. It runs after the handoff steps, never over a build that one of them installed.
@@ -613,15 +632,22 @@ jobs:
           lake exe checkInitImports
       # Stage after every required Lean-side check. Source validation runs independently; the
       # required `ci-checks` aggregator below keeps a source-failing merge group from landing.
+      # Skip publishing when `.lake/packages` did not come from the Actions cache: a run that
+      # compiled dependencies locally produces outputs whose traces mismatch the cached
+      # `.lake/packages` that pull requests and later runs restore (#9983).
       - name: Stage merge-group build outputs
         id: cache-handoff
         if: >-
           github.event_name == 'merge_group' &&
-          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true'
+          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true' &&
+          steps.packages-cache.outcome == 'success' &&
+          steps.packages-cache.outputs.cache-hit == 'true'
         continue-on-error: true
         timeout-minutes: 10
         env:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          PACKAGES_CACHE_OUTCOME: ${{ steps.packages-cache.outcome }}
+          PACKAGES_CACHE_HIT: ${{ steps.packages-cache.outputs.cache-hit }}
         run: python3 -B scripts/cache_handoff.py pack --output "$RUNNER_TEMP/lean-handoff"
       - name: Upload merge-group build outputs
         if: github.event_name == 'merge_group' && steps.cache-handoff.outputs.artifact-name != ''
@@ -839,6 +865,18 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_lengths.py --base "$BASE" --github
+      # Advisory only: pre-landing tactic adoption and proof-hygiene anti-patterns on added or
+      # modified lines in `CslibFrontier/`.
+      - name: "Tactic adoption and hygiene notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_tactic_adoption.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"
@@ -864,3 +902,31 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
+      # Advisory only: checks post-#10911 library PR descriptions for the template's standalone
+      # `Quality pass:` block (`-`/`*` `Q1`–`Q5` list lines and wrapped answers; other layouts get
+      # a format advisory). Only inspects `pull_request.body` at run time; a later author comment
+      # or description edit also satisfies `policy/review.md`, whose author-review requirement
+      # still applies to every accepted format.
+      - name: "Quality pass notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Advisory only: plain private `import CslibFrontier.<M>` lines whose target is a strictly
+      # pure-lemma, zero-attribute leaf `module` with no referenced lemma names and covered public
+      # imports/namespaces. Source-only and always exits 0 (never blocks `ci-checks`).
+      - name: "Unused pure-lemma imports (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --pure-imports --base "$BASE" --github

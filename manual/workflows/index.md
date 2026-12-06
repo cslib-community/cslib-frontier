@@ -8,10 +8,11 @@ This manual assumes basic Lean familiarity. Its workflows use the current checko
 2. [Choose a model and state a contract](choosing-models.md): encodings, resource measures, uniformity and the bridge needed to move between models.
 3. [Prove deterministic resource bounds](deterministic-workflows.md): plain polynomial-time proofs, composition, loops and an NP-completeness client.
 4. [Work with randomized and oracle programs](probabilistic-workflows.md): free syntax, semantics, native efficiency and oracle costs.
-5. [Find and apply a result](finding-results.md): source search, the results inventory, hypotheses and model-specific theorem routes.
-6. [Diagnose proof and build failures](troubleshooting.md): failed automation, missing imports, stale outputs, exhausted file handles and semantic mismatches.
-7. [Contribute and review](contributing.md): placement, source credit, validation, review and upstream coordination.
-8. [Coordinate implementation and review](agent-operations.md): participant ownership, isolated work, evidence and review handoffs.
+5. [Audit a UC security claim](uc-tcb-audit.md): the UC Trusted Computing Base, deviation ledger from Canetti (2020), merged construction map and deployment checklist.
+6. [Find and apply a result](finding-results.md): source search, the results inventory, hypotheses and model-specific theorem routes.
+7. [Diagnose proof and build failures](troubleshooting.md): failed automation, missing imports, stale outputs, exhausted file handles and semantic mismatches.
+8. [Contribute and review](contributing.md): placement, source credit, validation, review and upstream coordination.
+9. [Coordinate implementation and review](agent-operations.md): participant ownership, isolated work, evidence and review handoffs.
 
 For human direction of agents, use the separate [Agent Operator’s Manual](../AGENT_OPERATORS.md).
 

@@ -404,36 +404,24 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
           outputList y.mem (T + 4 * N) = answerLog N a (log ++ logOut φ (Trail.lits t)) := by
   obtain ⟨hz, h1, h2, htb, hce, hsb, hob, hnv, hgo, htp, hmem⟩ := id hs
   obtain ⟨hlg, hlog⟩ := id hl
-  set π := Trail.lits t with hπdef
   have hT := hmem.hT
-  have hcl := hmem.clauses
-  have hvars := hmem.vars
-  have hlits := hmem.lits
   have hfit' : Fits w (T + 5 * N + 2) := hfit.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  unfold stepBodyLog
-  refine WP.seq ?_
-  wram_call (scan_spec (w := w) π φ _ N ..) framed [hz, h1, h2, htb, hce]
-    with v m ⟨rfl, hconf, halls, huf, hunit, hopf, hov⟩
-  have hs' : StateAt φ N T (x.havoc scan v x.mem) t := by wram_simp [*]
-  have hl' : LogAt N T (x.havoc scan v x.mem) log := by wram_simp [*]
-  unfold stepTimeLog stepTime
-  by_cases hc : φ.any (Falsifies π) = true
-  · have hstat := status_eq_conflict hc
-    have hstep := Trail.step_of_status_eq_conflict hstat
-    rw [hc, Bool.toNat_true] at hconf
-    wram_exec [hconf, h1]
+  refine stepDispatch_spec φ N T t x _ _ (stepTimeLog φ N t) _ hs hfit'
+    (by unfold stepTimeLog stepTime; omega) ?_ ?_ ?_
+  · intro x' hstat hs' hmem' hregs'
+    have hl' : LogAt N T x' log := ⟨(hregs' lg (by decide)).trans hlg, hmem' ▸ hlog⟩
+    have hz' : x'.regs zero = 0 := hs'.1
+    refine WP.exists_execWithin (WP.seq ?_)
     wram_call (logConflict_spec (w := w) φ N T t log _ hs' hl' hstat hfit) framed with v₁ m₁
       ⟨⟨-, -, -, -, -, -, -, -, -, -, hmem₁⟩, hlg₁, hlog₁⟩
-    have hs₁ : StateAt φ N T (Data.havoc logConflict (x.havoc scan v x.mem) v₁ m₁) t := by
-      wram_simp [*]
+    have hs₁ : StateAt φ N T (Data.havoc logConflict x' v₁ m₁) t := by wram_simp [*]
     refine WP.seq ?_
     wram_call (backtrack_spec (w := w) φ N T t _ hs₁ hfit') framed with v₂ m₂ ⟨h₂, hfr₂⟩
-    rw [hstep]
+    rw [Trail.step_of_status_eq_conflict hstat]
     have hlog₂ : HoldsList (T + 4 * N + 2) (log ++ logOut φ (Trail.lits t)) m₂ :=
       hlog₁.frame fun a ha _ => by simpa using hfr₂ a ha
     have hlen' : (log ++ logOut φ (Trail.lits t)).length = log.length + 1 := by
-      simp [logOut, ← hπdef, hstat]
+      simp [logOut, hstat]
     have e₁ : T + 4 * N + 2 + (log.length + 1) - (T + 4 * N) = log.length + 3 := by omega
     have hfa : Fits w (log.length + 3) := hfit.of_le (by omega)
     have hfa' : Fits w (log.length + 3 - 1) := hfit.of_le (by omega)
@@ -441,9 +429,9 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
     · obtain ⟨hgo₂, hout₂, hl₂⟩ := h₂
       obtain ⟨hh₂, hz₂⟩ := outputList_eq_iff.1 hl₂
       have hz₂' : m₂ (T + 4 * N + 1) = 0 := (holdsList_cons_iff.1 hz₂).1
-      wram_exec [hgo₂, hz]
+      wram_exec [hgo₂, hz']
       wram_exec [fixHeader, *, hlen', e₁]
-      refine ⟨by wram_simp [*], by wram_simp [*], ?_⟩
+      refine ⟨by unfold stepTimeLog stepTime; omega, by wram_simp [*], ?_⟩
       rw [outputList_eq_iff]
       wram_simp [*]
       refine ⟨by simp [answerLog, hlen'], ?_⟩
@@ -451,39 +439,28 @@ theorem stepBodyLog_spec (φ : CNF ℕ) (N T : ℕ) (t : Trail) (log : List ℕ)
       exact ⟨by rw [Function.update_of_ne (by omega)]; exact hz₂',
         hlog₂.frame fun a ha _ => Function.update_of_ne (by omega) _ _⟩
     · obtain ⟨-, -, -, -, -, -, -, -, hgo₂, htp₂, hmem₂⟩ := h₂
-      wram_exec [hgo₂, hz]
+      wram_exec [hgo₂, hz']
+      refine ⟨by unfold stepTimeLog stepTime; omega, by wram_simp [*]⟩
+  · intro hstat
+    unfold stepTimeLog stepTime
+    rw [Trail.step_of_status_eq_sat hstat]
+    exact ⟨by simp only; omega, fun _ h => h⟩
+  · intro x' hstat hs' hmem' hregs' hv hun hcode
+    have hout : logOut φ (Trail.lits t) = [T + litCode (nextLiteral φ (Trail.lits t))] := by
+      simp [logOut, hstat, ← hT]
+    have hlg' : x'.regs lg = T + 4 * N + 2 + log.length := (hregs' lg (by decide)).trans hlg
+    refine WP.exists_execWithin (WP.seq ?_)
+    wram_call (push_spec (w := w) φ N T _ t _ hs' hcode hv hun hfit')
+      framed with v₂ m₂ ⟨⟨-, -, -, -, -, -, -, -, -, htp₂, hmem₂⟩, hfr₂⟩
+    have hl₂ : LogAt N T (Data.havoc push x' v₂ m₂) log := by
       wram_simp [*]
-  · rw [Bool.not_eq_true] at hc
-    rw [hc, Bool.toNat_false] at hconf
-    by_cases ha : (φ.all fun c => c.any (Holds π)) = true
-    · have hstep := Trail.step_of_status_eq_sat (status_eq_sat hc ha)
-      rw [ha, Bool.toNat_true] at halls
-      wram_exec [hconf, halls, h1]
-      wram_call (outSat_spec (w := w) φ N T t _ hs' hfit') framed with v₂ m₂ hz₂
-      rw [hstep]
-      exact ⟨by simp only; omega, hz₂⟩
-    · rw [Bool.not_eq_true] at ha
-      rw [ha, Bool.toNat_false] at halls
-      have hstat := status_eq_branch hc ha
-      have hstep := Trail.step_of_status_eq_branch hstat
-      obtain ⟨hv, hun⟩ := assigned_of_status_eq_branch hstat
-      have hcode := branchCode_eq φ π huf hunit hov
-      have hout : logOut φ (Trail.lits t) = [T + litCode (nextLiteral φ π)] := by
-        simp [logOut, ← hπdef, hstat, ← hT]
-      wram_exec [hconf, halls, h1]
-      wram_call (push_spec (w := w) φ N T _ t _ hs' (by wram_simp; exact hcode) hv hun hfit')
-        framed with v₂ m₂ ⟨⟨-, -, -, -, -, -, -, -, -, htp₂, hmem₂⟩, hfr₂⟩
-      have hl₂ : LogAt N T (Data.havoc push (x.havoc scan v x.mem) v₂ m₂) log := by
-        wram_simp [*]
-        exact hlog.frame fun a ha _ => by simpa using hfr₂ a (by omega)
-      have hs₂' : StateAt φ N T (Data.havoc push (x.havoc scan v x.mem) v₂ m₂)
-          (⟨nextLiteral φ π, false⟩ :: t) := by
-        wram_simp [*]
-        exact hmem₂
-      wram_call (logBranch_spec (w := w) φ N T _ t log _ hs₂' hl₂ hfit) framed
-        with v₃ m₃ ⟨hs₃, hl₃⟩
-      rw [hstep, hout]
-      exact ⟨by simp only; omega, hs₃, hl₃⟩
+      exact hlog.frame fun a ha _ => by simpa [hmem'] using hfr₂ a (by omega)
+    have hs₂' : StateAt φ N T (Data.havoc push x' v₂ m₂)
+        (⟨nextLiteral φ (Trail.lits t), false⟩ :: t) := by wram_simp [*]
+    wram_call (logBranch_spec (w := w) φ N T _ t log _ hs₂' hl₂ hfit) framed
+      with v₃ m₃ ⟨hs₃, hl₃⟩
+    rw [Trail.step_of_status_eq_branch hstat, hout]
+    exact ⟨by unfold stepTimeLog stepTime; omega, hs₃, hl₃⟩
 
 /-- **The logged main loop runs the search**: from the state of the trail `t` and the log `log`,
 if the run of `k` steps from `t` ends with the answer `a`, the loop writes at `T + 4 N` the output

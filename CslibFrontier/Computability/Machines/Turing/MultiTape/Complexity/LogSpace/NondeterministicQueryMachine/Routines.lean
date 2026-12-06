@@ -7,14 +7,12 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpaceLib
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.SpaceNormalForm
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordSpace
 import CslibFrontier.Foundations.Data.Fin.Embedding
 import Mathlib.Data.List.GetD
-
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.TidyZeroSpace
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Comp
 
 /-!
 # Framed native routines for nondeterministic query machines
@@ -23,8 +21,8 @@ The abstract state is framed on a work tape. Initialization writes the input-dep
 and runs the same continuation evaluator used after each pass. The initial transformation time
 is the sum of these two phases; dispatch adds one deterministic check. An initially halted state
 therefore takes no binary choice. Each deterministic pass reads the input in place, performs one
-selected transition, and writes the continuation flag. Only the finalizer emits. State framing
-and the existing common space coefficient are unchanged.
+selected transition, and writes the continuation flag. Only the finalizer emits. On input `enc a`,
+initialization and every reachable pass and finalization use at most `c * S a` workspace.
 
 ## Main definitions
 
@@ -44,28 +42,7 @@ namespace Turing.NondeterministicQueryMachine
 open MultiTapeTM QueryMachine.Simulation
 
 /-- Encode the framed optional read bit followed by the unframed binary selector. -/
-abbrev encReadChoice := encProd (encOption encBool) encBool
-
-private theorem le_of_add_le8 {a₁ a₂ a₃ a₄ a₅ a₆ a₇ : ℕ} {m : ℕ}
-    (h : a₁ + a₂ + a₃ + a₄ + a₅ + a₆ + a₇ ≤ m) :
-    a₁ ≤ m ∧ a₂ ≤ m ∧ a₃ ≤ m ∧ a₄ ≤ m ∧ a₅ ≤ m ∧ a₆ ≤ m ∧ a₇ ≤ m := by
-  omega
-
-private theorem mul_le_of_add_le14
-    {c₁ c₂ c₃ c₄ c₅ c₆ c₇ c₈ c₉ c₁₀ c₁₁ c₁₂ c₁₃ c₁₄ D L U n : ℕ}
-    (hD : c₁ + c₂ + c₃ + c₄ + c₅ + c₆ + c₇ + c₈ + c₉ + c₁₀ + c₁₁ + c₁₂ + c₁₃ + c₁₄ ≤ D)
-    (hU : D * (L + 1) ≤ U) (hn : n ≤ L) :
-    c₁ * (n + 1) ≤ U ∧ c₂ * (2 * n + 1 + 1) ≤ 2 * U ∧ c₃ * (n + 1) ≤ U ∧
-    c₄ * (n + 1) ≤ U ∧ c₅ * (n + 1) ≤ U ∧ c₆ * (n + 1) ≤ U ∧
-    c₇ * (n + 1) ≤ U ∧ c₈ * (n + 1) ≤ U ∧ c₉ * (n + 1) ≤ U ∧
-    c₁₀ * (n + 1) ≤ U ∧ c₁₁ * (n + 1) ≤ U ∧ c₁₂ * (n + 1) ≤ U ∧
-    c₁₃ * (n + 1) ≤ U ∧ c₁₄ * (n + 1) ≤ U := by
-  have hm {c : ℕ} (hc : c ≤ D) : c * (n + 1) ≤ U :=
-    (Nat.mul_le_mul hc (Nat.add_le_add_right hn 1)).trans hU
-  have h₂ := hm (c := c₂) (by omega)
-  exact ⟨hm (by omega), by linarith, hm (by omega), hm (by omega), hm (by omega), hm (by omega),
-    hm (by omega), hm (by omega), hm (by omega), hm (by omega), hm (by omega), hm (by omega),
-    hm (by omega), hm (by omega)⟩
+abbrev encReadChoice := encProd (encSilentOption encBool) encBool
 
 /-- Concrete finite routines, sharing tape origins and a common linear space budget. On the input
 `enc a` the abstract run starts in `start a`; the passes and the finalizer do not depend on `a`. -/
@@ -133,83 +110,38 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   have hstart' : ComputableInSpace (fun a => ((start a, 0, none) : PassState σ)) enc
       (encPass encS) S :=
     (hstart.prod ((ComputableInSpace.constZero 0).prod (.constZero none))).mono_le fun _ => le_rfl
-  obtain ⟨TI, cI, hI, -⟩ := Internal.NormalForm.space hstart'
-  obtain ⟨cE, hE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encProd (encPass encS) encBool) (encOut := encBits) ([] : List Bool)
-  obtain ⟨cPE, hPE⟩ := computableInTimeAndSpace_of_const
-    (encIn := encPass encS) (encOut := encBits) ([] : List Bool)
-  obtain ⟨TN, cN, hN, -⟩ := Internal.NormalForm.space (passNext_inSpace hquery false)
-  choose TPN cPN hPN _ using fun b => Internal.NormalForm.space (passEnd_inSpace hnext hhalted b)
-  obtain ⟨TC, cC, hC, -⟩ := Internal.NormalForm.space (passCont_inSpace hhalted false)
-  obtain ⟨TF, cF, hF, -⟩ := Internal.NormalForm.space (passFinish_inSpace haccept false)
-  obtain ⟨cfr, hfr⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_delimit (f := id)
-    (encIn := encPass encS) (encMid := encDelimited (encPass encS)) fun _ => rfl
-  obtain ⟨cuf, huf⟩ := Internal.NormalForm.linear <| ComputableInDegree.of_undelimit (f := id)
-    (encIn := encDelimited (encPass encS)) (encMid := encPass encS) fun s => by simp
-  obtain ⟨cfl, hfl⟩ := Internal.NormalForm.linear linear_flagWord
-  obtain ⟨cI', hI'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hI
-  obtain ⟨cN', hN'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfr hN
-  obtain ⟨cF', hF'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hF huf
-  obtain ⟨cPE', hPE'⟩ := ComputableTidilyInTimeAndSpace.comp_linear
-    (ComputableInTimeAndSpace.computableTidilyInTimeAndSpace hPE) huf
-  choose cPN₁ hPN₁ using fun b => ComputableTidilyInTimeAndSpace.comp_linear (hPN b) huf
-  choose cPN' hPN' using fun b => ComputableTidilyInTimeAndSpace.comp_linear hfr (hPN₁ b)
-  obtain ⟨cC₁, hC₁⟩ := ComputableTidilyInTimeAndSpace.comp_linear hC huf
-  obtain ⟨cC', hC'⟩ := ComputableTidilyInTimeAndSpace.comp_linear hfl hC₁
-  obtain ⟨kI, SI, _, tmI, htmI⟩ := hI'
-  obtain ⟨kE, SE, _, tmE, htmE⟩ := (ComputableInTimeAndSpace.computableTidilyInTimeAndSpace hE)
-  obtain ⟨kN, SN, _, tmN, htmN⟩ := hN'
-  obtain ⟨kF, SF, _, tmF, htmF⟩ := hF'
-  obtain ⟨kPE, SPE, _, tmPE, htmPE⟩ := hPE'
-  choose kPN SPN finitePN tmPN htmPN using hPN'
-  let : ∀ b, Finite (SPN b) := finitePN
-  obtain ⟨kC, SC, _, tmC, htmC⟩ := hC'
-  obtain ⟨m, hm⟩ : ∃ m, m = kI + kE + kN + kF + kPE + kPN false + kPN true + kC + 8 := ⟨_, rfl⟩
+  have frame : ComputableInSpace id (encPass encS) (encDelimited (encPass encS))
+      (fun s => (encPass encS s).length) :=
+    .of_inO (.of_linear (.of_delimit fun _ => rfl))
+  have unframe : ComputableInSpace id (encDelimited (encPass encS)) (encPass encS)
+      (fun s => (encDelimited (encPass encS) s).length) :=
+    .of_inO (.of_linear (.of_undelimit fun _ => by simp))
+  -- The initializer reads the physical input. Each later callback reads the designated state tape.
+  obtain ⟨TI, cI, ⟨kI, SI, _, tmI, hI⟩, -⟩ := Internal.NormalForm.space
+    (frame.budget_comp_linear hstart')
+  obtain ⟨kN, makeN⟩ := (frame.budget_comp_linear (passNext_inSpace hquery false)).exists_writeWork
+  choose kPN makePN using fun b => (frame.budget_comp_linear
+    ((passEnd_inSpace hnext hhalted b).budget_comp_linear unframe)).exists_writeWork
+  obtain ⟨kC, makeC⟩ := ((ComputableInSpace.of_inO (.of_linear linear_flagWord)).budget_comp_linear
+    ((passCont_inSpace hhalted false).budget_comp_linear unframe)).exists_writeWork
+  obtain ⟨kF, makeF⟩ :=
+    ((passFinish_inSpace haccept false).budget_comp_linear unframe).exists_emitWork
+  obtain ⟨m, hm⟩ : ∃ m, m = kI + kN + kPN false + kPN true + kC + kF + 1 := ⟨_, rfl⟩
   let V : Fin (m + 4) := ⟨m, by omega⟩
   let N : Fin (m + 4) := ⟨m + 1, by omega⟩
   let W : Fin (m + 4) := ⟨m + 2, by omega⟩
   let C : Fin (m + 4) := ⟨m + 3, by omega⟩
   have ⟨hVN, hVW, hNW, hVC⟩ : V ≠ N ∧ V ≠ W ∧ N ≠ W ∧ V ≠ C := by simp [V, N, W, C, Fin.ext_iff]
   obtain ⟨eI, heI⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega) (Fin.last kI) V
-  obtain ⟨eE, heE⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega)
-    (Fin.natAdd kE (0 : Fin 2)) V
-  obtain ⟨eN, heN, heN'⟩ := Fin.exists_embedding_eq₂ (K := m + 4) (by omega)
-    (i := Fin.natAdd (kN + 1) (0 : Fin 2)) (o := (Fin.last kN).castAdd 2)
-    (by simp [Fin.ext_iff]) hVN
-  obtain ⟨eF, heF⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega)
-    (Fin.natAdd kF (0 : Fin 2)) V
-  obtain ⟨ePE, hePE⟩ := Fin.exists_embedding_eq (K := m + 4) (by omega)
-    (Fin.natAdd kPE (0 : Fin 2)) V
-  choose ePN hePN hePN' using fun b => Fin.exists_embedding_eq₂ (K := m + 4)
-    (i := Fin.natAdd (kPN b + 1) (0 : Fin 2)) (o := (Fin.last (kPN b)).castAdd 2)
-    (by cases b <;> omega)
-    (by simp [Fin.ext_iff]) hVN
-  obtain ⟨eC, heC, heC'⟩ := Fin.exists_embedding_eq₂ (K := m + 4) (by omega)
-    (i := Fin.natAdd (kC + 1) (0 : Fin 2)) (o := (Fin.last kC).castAdd 2)
-    (by simp [Fin.ext_iff]) hVC
-  have hk (b : Bool) :=
-    le_of_add_le8 (by cases b <;> omega : kI + kE + kN + kF + kPE + kPN b + kC ≤ m)
-  clear hm
-  have hI₀ := fun a => (htmI a).outputToWord_onTape heI
-  have hE₀ := fun a => (htmE a).inputFromWord_extendTapes true heE
-  have hN₀ := fun a => (htmN a).onWords_extendTapes true heN heN'
-  have hF₀ := fun a => (htmF a).inputFromWord_extendTapes true heF
-  have hPE₀ := fun a => (htmPE a).inputFromWord_extendTapes true hePE
-  have hPN₀ := fun b a => (htmPN b a).onWords_extendTapes true (hePN b) (hePN' b)
-  have hC₀ := fun a => (htmC a).onWords_extendTapes true heC heC'
-  clear hquery hnext hhalted haccept hI hE hPE hN hPN hC hF hfr huf hfl
-    hPN₁ hC₁ htmI htmE htmN htmF htmPE htmPN htmC
-    heI heE heN heN' heF hePE hePN hePN' heC heC'
-  obtain ⟨D, hD_eq⟩ : ∃ D, D = cfr + cuf + cfl + cI + cE + cPE + cN + cF + cC + cI' + cN' +
-    cF' + cPE' + cPN false + cPN true + cPN₁ false + cPN₁ true + cPN' false + cPN' true +
-    cC₁ + cC' + m + 100 := ⟨_, rfl⟩
-  have hcN : cN ≤ D := by omega
-  have hcI : cI ≤ D := by omega
-  have hD : m + 100 ≤ D := by omega
-  have hcD (b : Bool) :
-      cfr + cuf + cfl + cF + cC + cI' + cN' + cF' + cPE' + cPN b + cPN₁ b + cPN' b + cC₁ + cC' ≤
-        D := by cases b <;> omega
-  clear hD_eq
+  obtain ⟨SN, _, tmN, tN, cN, hN⟩ := makeN _ (by omega) V N hVN
+  choose SPN finitePN tmPN tPN cPN hPN using fun b =>
+    makePN b (m + 4) (by cases b <;> omega) V N hVN
+  let : ∀ b, Finite (SPN b) := finitePN
+  obtain ⟨SC, _, tmC, tC, cC, hC⟩ := makeC _ (by omega) V C hVC
+  obtain ⟨SF, _, tmF, tF, cF, hF⟩ := makeF _ (by omega) V
+  have hI₀ := fun a => (hI a).outputToWord_onTape heI
+  obtain ⟨D, hD⟩ : ∃ D, D = cI + cN + cC + cF + cPN true + cPN false + m + 100 := ⟨_, rfl⟩
+  -- Reachability bounds the encoded state throughout a scan, including its input index.
   obtain ⟨L, hL_eq⟩ : ∃ L : α → ℕ, ∀ a, L a = (2 * cS + 7) * S a := ⟨_, fun _ => rfl⟩
   have hL1 (a : α) : 1 ≤ L a := by rw [hL_eq]; exact Nat.mul_pos (by omega) (hS1 a)
   have hSL (a : α) : S a ≤ L a := by rw [hL_eq]; exact Nat.le_mul_of_pos_left _ (by omega)
@@ -220,24 +152,23 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
     rw [hL_eq, QueryMachine.Simulation.streamState_passNext _ _ _ hj]
     exact (length_passState_le (enc a) (hreach a s hs) (hlog a) hj _).trans
       (Nat.mul_le_mul_right _ (by omega))
+  -- One workspace envelope covers all framed callback arguments and all scratch tapes.
   obtain ⟨U, hU_eq⟩ : ∃ U : α → ℕ, ∀ a, U a = D * (L a + 1) := ⟨_, fun _ => rfl⟩
-  have hU_bounds {a : α} {n : ℕ} (hn : n ≤ L a) (b : Bool) :=
-    mul_le_of_add_le14 (hcD b) (le_of_eq (hU_eq a).symm) hn
-  have hcIU (a : α) : cI * (S a + 1) ≤ U a :=
-    (Nat.mul_le_mul hcI (Nat.add_le_add_right (hSL a) 1)).trans (le_of_eq (hU_eq a).symm)
-  have hm₄ {a : α} {n : ℕ} (hn : n + 1 ≤ 4 * (L a + 1)) : cN * (n + 1) ≤ 4 * U a :=
-    (Nat.mul_le_mul hcN hn).trans (le_of_eq (by rw [hU_eq]; ring))
-  have hlarge (a : α) : 100 * (L a + 1) + m ≤ U a := by
+  have hcallback {a : α} {c n : ℕ} (hc : c ≤ D) (hn : n + 1 ≤ 4 * (L a + 1)) :
+      c * (n + 1) ≤ 4 * U a :=
+    (Nat.mul_le_mul hc hn).trans_eq (by rw [hU_eq]; ring)
+  have hframed {a : α} {c n : ℕ} (hc : c ≤ D) (hn : n ≤ L a) :
+      c * (2 * n + 1 + 1) ≤ 4 * U a := hcallback hc (by omega)
+  have hsmall (a : α) : m + 100 + L a ≤ U a := by
     rw [hU_eq]
-    linarith [Nat.mul_le_mul_right (L a + 1) hD, Nat.le_mul_of_pos_right m (Nat.succ_pos (L a))]
-  have hsmall (a : α) : m + 100 + L a ≤ U a := by have := hlarge a; omega
+    have := Nat.mul_le_mul_right (L a + 1) (show m + 100 ≤ D by omega)
+    nlinarith only [this]
   obtain ⟨G, hG_eq⟩ : ∃ G, G = 1000 * (m + 5) * D * (2 * cS + 8) := ⟨_, rfl⟩
   have hG (a : α) {k : ℕ} (hk_le : k ≤ 1000 * (m + 5)) : k * U a ≤ G * S a := by
     have hLin : L a + 1 ≤ (2 * cS + 8) * S a := by rw [hL_eq]; linarith [hS1 a]
     rw [hU_eq, hG_eq]
     calc k * (D * (L a + 1)) ≤ 1000 * (m + 5) * (D * ((2 * cS + 8) * S a)) := by gcongr
       _ = 1000 * (m + 5) * D * (2 * cS + 8) * S a := by ring
-  clear hcN hcI hD hcD hL_eq hU_eq hG_eq hSL
   have hflag (x : Bool) : (flagWord x).length ≤ 1 := by cases x <;> simp [flagWord]
   let B (s : σ) (flag : Bool) := passTapes V C
     (delimit (encPass encS ((s, 0, none) : PassState σ))) (flagWord flag)
@@ -246,19 +177,12 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
             SP := fun b => _
             SF := _
             finiteI := inferInstance
-            finiteP := fun b => by
-              set_option synthInstance.maxSize 1024 in infer_instance
+            finiteP := fun _ => inferInstance
             finiteF := inferInstance
-            I := (tmI.outputToWord.extendTapes eI).seq
-              ((tmC.onWords true).extendTapes eC)
-            P := fun b => passTM
-              (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
-              ((tmE.inputFromWord true).extendTapes eE) ((tmN.onWords true).extendTapes eN)
-              ((tmPE.inputFromWord true).extendTapes ePE)
-              (((tmPN b).onWords true).extendTapes (ePN b))
-              ((tmC.onWords true).extendTapes eC) V N W C hVN hVW hNW
-            F := ((clearWork Bool).extendTapes (tapeEmb C)).seq
-              ((tmF.inputFromWord true).extendTapes eF)
+            I := (tmI.outputToWord.extendTapes eI).seq tmC
+            P := fun b => passTM (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
+              (nop (m + 4) Bool) tmN (nop (m + 4) Bool) (tmPN b) tmC V N W C hVN hVW hNW
+            F := ((clearWork Bool).extendTapes (tapeEmb C)).seq tmF
             C := C
             boundary := B
             boundary_flag := fun s b => by simp [B, passTapes]
@@ -274,21 +198,17 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
   · intro a
     have hlen := hscan a (start a) ((M.withInit (start a)).reachable_init _) false 0 (by omega)
     simp only [streamState_zero] at hlen
-    have hcont := (hC₀ ((start a, 0, none) : PassState σ)).imp
+    have hcont := (hC ((start a, 0, none) : PassState σ)).imp
       (Q' := fun _ _ ws' e => ws' = B (start a) (!M.halted (start a)) ∧ e = [])
       (fun _ _ h => h)
       (fun _ _ _ _ hw ⟨hw', he⟩ => ⟨by rw [hw', hw]; rfl, he⟩) le_rfl le_rfl
     refine ⟨_, ((hI₀ a).seq_eq hcont).imp (fun _ _ h => h)
       (fun _ _ _ _ _ h => by simpa [B, passTapes] using h)
       le_rfl (le_trans ?_ (hG a (k := 50) (by omega)))⟩
-    have := hU_bounds hlen false
-    have := hU_bounds (hL1 a) false
-    have := hflag (passCont (M.withChoice false) (start a, 0, none))
+    have hi := hcallback (a := a) (c := cI) (n := S a) (by omega) (by have := hSL a; omega)
+    have hc := hframed (c := cC) (by omega) hlen
     have := hsmall a
-    have := hk false
-    have := hcIU a
-    simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-      encBool_apply, encBits_apply, List.length_singleton]
+    simp only [id_eq, encDelimited_apply, length_delimit]
     omega
   · intro a s hs b flag
     let q (j : ℕ) := streamState ((s, 0, none) : PassState σ)
@@ -303,78 +223,46 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
       hscan a s' (Reachable.step _ (enc a) hs b) false 0 (Nat.zero_le _)
     have hqn := hq (enc a).length le_rfl
     have hsm := hsmall a
-    have hlg := hlarge a
-    have hkb := hk b
-    obtain ⟨T, hT_eq⟩ : ∃ T, T = (∑ j ∈ Finset.range (enc a).length,
-        (cN * (TN (q j, (enc a).getD j false) + 1) + (2 * cE + 2))) +
-      (2 * cPE + 2) + cPN b * (TPN b (q (enc a).length) + 1) + cC * (TC q' + 1) := ⟨_, rfl⟩
-    have hT (j : ℕ) (hj : j < (enc a).length) :
-        cN * (TN (q j, (enc a)[j]) + 1) + (2 * cE + 2) ≤ T := by
-      rw [hT_eq, ← List.getD_eq_getElem _ false hj]
-      exact (Finset.single_le_sum
-        (f := fun j => cN * (TN (q j, (enc a).getD j false) + 1) + (2 * cE + 2))
-        (fun _ _ => Nat.zero_le _) (Finset.mem_range.mpr hj)).trans (by omega)
-    clear hT_eq
+    have hspace {j : ℕ} (hj : j ≤ (enc a).length) (bit : Bool) :
+        cN * ((encProd (encPass encS) encBool (q j, bit)).length + 1) ≤ 4 * U a := by
+      apply hcallback (by omega)
+      rw [length_encProd]
+      change 2 * (encPass encS (q j)).length + 1 + 1 + 1 ≤ _
+      have := hq j hj
+      omega
     have hloop := transformsTapesAt_streamLoop_encoded
       (⟨(), fun _ bit => (none, some bit)⟩ : InputReader Bool Unit)
       (fun bit => [bit]) (fun _ => List.cons_ne_nil _ _)
       (fun bit rest => by simp [InputReader.read]) hVN hVW hNW
       ((s, 0, none) : PassState σ) (enc a) (passNext (M.withChoice false))
-      (fun _ => ([] : List Bool)) hE₀ hN₀
-      (roundCost := fun _ => 2 * T + 4 * U a)
-      (sMax := 10 * U a + 3 * U a + 16 * L a + 7 * (m + 4) + 40) (lMax := L a)
-      (fun j hj => by
-        have ht := hT j hj
-        have h₀ := hq j hj.le
-        have h₁ := hq (j + 1) hj
-        have hu := hU_bounds h₁ false
-        dsimp only [q] at ht h₀ h₁ hu
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-          ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj,
-          encBool_apply, List.length_singleton]
-        omega)
-      (fun j hj => by
-        have h₀ := hq j hj.le
-        have h₁ := hq (j + 1) hj
-        have hu := hU_bounds h₁ false
-        have hn := hm₄ (a := a) (n := 2 * (encPass encS (q j)).length + 1 + 1) (by omega)
-        dsimp only [q] at h₀ h₁ hu hn
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-          ← streamState_succ ((s, 0, none) : PassState σ) _ _ hj,
-          length_encProd, encBool_apply, List.length_singleton] at h₀ h₁ hu hn ⊢
-        omega)
-      hq (fun _ _ => by simp only [encBool_apply, List.length_singleton]; exact hL1 a)
-    simp only [Finset.sum_const, Finset.card_range, smul_eq_mul, List.flatMap_singleton'] at hloop
+      (fun _ => ([] : List Bool))
+      (fun _ inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hN
+      (roundCost := fun j => 1 + tN (q j, (enc a).getD j false) +
+        12 * ((encPass encS (q j)).length + (encPass encS (q (j + 1))).length + 1) + 32)
+      (sMax := m + 4 + 4 * U a) (lMax := L a)
+      (fun j hj => by rw [List.getD_eq_getElem _ false hj]; exact le_rfl)
+      (fun j hj => Nat.add_le_add_left (hspace hj.le _) _) hq
+      (fun _ _ => by simp only [encBool_apply, List.length_singleton]; exact hL1 a)
+    simp only [List.flatMap_singleton'] at hloop
     have hloop' := hloop.imp (fun _ _ _ h => h) (fun _ _ _ _ _ _ _ h => h) le_rfl
       (Nat.add_le_add_right (Nat.mul_le_mul_left (2 * (m + 4)) (by omega : _ ≤ 100 * U a)) _)
-    have hEe := (hPE₀ (q (enc a).length)).imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl
-      (show _ ≤ 10 * U a + 4 * L a + 3 * (m + 4) + 12 by
-        have := hU_bounds hqn b
-        simp only [id_eq, encDelimited_apply, length_delimit]; omega)
-    have hNe := (hPN₀ b (q (enc a).length)).imp (fun _ _ h => h)
-      (fun _ _ _ _ _ h => by
-        simpa only [Function.comp_apply, id_eq, encDelimited_apply, hend] using h) le_rfl
-      (show _ ≤ 30 * U a + 4 * (m + 4) + 20 by
-        have := hU_bounds hqn b; have := hU_bounds hq' b
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit, hend]; omega)
-    have hCm := (hC₀ q').imp (fun _ _ h => h) (fun _ _ _ _ _ h => h) le_rfl
-      (show _ ≤ 30 * U a + 4 * (m + 4) + 20 by
-        have := hU_bounds hq' b; have := hU_bounds (hL1 a) b
-        have : (encBits (flagWord (passCont (M.withChoice false) q'))).length ≤ 1 := hflag _
-        simp only [Function.comp_apply, id_eq, encDelimited_apply, length_delimit,
-          encBool_apply, List.length_singleton]; omega)
+    have hNe := hPN b (q (enc a).length)
+    simp only [id_eq, hend] at hNe
     have h := transformsTapes_passTM hVN hVW hNW hVC (enc a)
       (delimit (encPass encS ((s, 0, none) : PassState σ)))
       (delimit (encPass encS (q (enc a).length))) [] []
       (delimit (encPass encS q')) (flagWord flag) (flagWord (!M.halted s'))
-      (by simpa only [streamEmit_const_nil] using hloop') hEe hNe hCm
+      (by simpa only [streamEmit_const_nil] using hloop')
+      (fun inp ws out _ => transformsTapes_nop _ Bool inp ws out trivial) hNe (hC q')
     refine ⟨_, h.imp (fun _ _ h => h) (fun _ _ _ _ _ h => by simpa only [List.nil_append] using h)
       le_rfl (le_trans ?_ (hG a le_rfl))⟩
     have := hflag flag
+    have hne := hframed (c := cPN b) (by cases b <;> omega) hqn
+    have hc := hframed (c := cC) (by omega) hq'
     have hMU : 2 * (m + 4) * (100 * U a) + 200 * U a ≤ 1000 * (m + 5) * U a := by
-      have heq : 2 * (m + 4) * (100 * U a) + 200 * U a = (200 * m + 1000) * U a := by ring
-      exact heq ▸ Nat.mul_le_mul_right _ (by omega)
-    simp only [length_delimit]
+      calc _ = (200 * m + 1000) * U a := by ring
+           _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
+    simp only [encDelimited_apply, length_delimit]
     omega
   · intro a s hs flag
     let v := delimit (encPass encS ((s, 0, none) : PassState σ))
@@ -387,17 +275,16 @@ theorem exists_routines {α σ : Type} {enc : α ↪ List Bool} {encS : σ ↪ L
         ⟨by simpa only [hw', hw, B, passTapes, Function.update_idem, v] using passTapes_nil hVC v,
           he⟩)
       le_rfl le_rfl
-    have hfinish := (hF₀ ((s, 0, none) : PassState σ)).imp
+    have hfinish := (hF ((s, 0, none) : PassState σ)).imp
       (Q' := fun _ _ ws' e => ws' = Function.update (fun _ => []) V v ∧ e = [M.accept s])
       (fun _ _ h => h) (fun _ _ _ _ hw ⟨hw', he⟩ => ⟨hw'.trans hw, he⟩) le_rfl le_rfl
     refine ⟨_, (hclear.seq_eq hfinish).imp (fun _ _ h => h)
       (fun _ _ _ _ _ h => by simpa using h.2) le_rfl
       (le_trans ?_ (hG a (k := 20) (by omega)))⟩
-    have := hU_bounds hlen false
+    have hf := hframed (c := cF) (by omega) hlen
     have := hflag flag
     have := hsmall a
-    have := hk false
-    simp only [id_eq, encDelimited_apply, length_delimit]
+    simp only [encDelimited_apply, length_delimit]
     omega
 
 end Turing.NondeterministicQueryMachine

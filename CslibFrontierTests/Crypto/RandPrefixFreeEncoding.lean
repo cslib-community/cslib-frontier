@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Crypto.Primitives.PRF.RandPrefixFreeEncoding
+import CslibFrontier.Crypto.Computational.CMAC
 import CslibFrontier.Foundations.Data.List.ModifyLast
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.RandomizedPrefixFree
 import Mathlib.Probability.ProbabilityMassFunction.Basic
@@ -69,6 +70,13 @@ example {K X : Type} {seed : PMF K} {rpf : K → Bool → List X} {ε : ℝ≥0�
     zero_mul] using hzero) zero_le
 
 /-! ### Concrete values -/
+
+/-- With masks `01` and `10`, a full block uses the first mask and an empty message uses the
+second mask after padding. A partial final block is padded while the earlier block is kept. -/
+example : cmacRpfWord 2 [false, true, true, false] [true, false] = [true, true] ∧
+    cmacRpfWord 2 [false, true, true, false] [] = [false, false] ∧
+    cmacRpfWord 2 [false, true, true, false] [true, false, true] = [true, false, false, true] :=
+  ⟨rfl, rfl, rfl⟩
 
 /-- `+` on `BitString 2` is bitwise XOR: `01 + 11 = 10`. -/
 example : (![false, true] + ![true, true] : BitString 2) = ![true, false] := by decide

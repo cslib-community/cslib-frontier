@@ -7,11 +7,10 @@ Authors: Matthew Doty
 module
 -- upstream: candidate (Mathlib, a new file `Mathlib/Analysis/ODE/BoundedReal.lean`)
 
+public import CslibFrontier.Foundations.Analysis.ODE.Dissipation
 public import CslibFrontier.Foundations.Analysis.ODE.Feedback
-public import CslibFrontier.Foundations.Analysis.ODE.StateSpace
 public import Mathlib.Analysis.CStarAlgebra.Matrix
 import Mathlib.MeasureTheory.Integral.IntegralEqImproper
-import Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 
 /-!
 # The bounded-real lemma (soundness), on the imaginary axis
@@ -36,8 +35,9 @@ does not impose symmetry. Its quadratic form at `(x, u)` is
 
 At `s = i ω` with `i ω I - A` invertible, let `x = (s I - A)⁻¹ B v` for a complex input phasor
 `v`, so that `s x = A x + B v` and `H(s) v = C x + D v`. The real and imaginary parts `(a, c)` and
-`(b, d)` of `(x, v)` satisfy `A a + B c = -ω b` and `A b + B d = ω a`; adding the dissipation
-inequality at both, the storage terms cancel and `‖H(i ω) v‖² ≤ γ² ‖v‖²`
+`(b, d)` of `(x, v)` satisfy `A a + B c = -ω b` and `A b + B d = ω a`
+(`LTISystem.exists_re_im_of_isUnit`); adding the dissipation inequality at both, the storage
+terms cancel (`LTISystem.storage_rate_add_storage_rate`) and `‖H(i ω) v‖² ≤ γ² ‖v‖²`
 (`LTISystem.sq_norm_transferFunction_mulVec_le`). In the `ℓ²` operator (spectral) norm of the
 scoped instance `Matrix.Norms.L2Operator` this is `‖H(i ω)‖ ≤ γ`
 (`LTISystem.norm_transferFunction_le_of_isUnit`), and for a Hurwitz `A` it holds at every real
@@ -54,7 +54,8 @@ is not proved.
 ## Time domain
 
 With `P ⪰ 0` and zero initial state, integrating the dissipation inequality along a solution on
-`[0, T]` driven by a continuous input gives the truncated `L²` gain bound
+`[0, T]` driven by a continuous input (`LTISystem.integral_nonneg_of_storage_rate_le`) gives the
+truncated `L²` gain bound
 `∫₀ᵀ ‖y‖² ≤ γ² ∫₀ᵀ ‖u‖²` (`LTISystem.integral_output_le`), with no stability hypothesis. On
 `[0, ∞)`, a square-integrable input then has a square-integrable output with
 `∫₀^∞ ‖y‖² ≤ γ² ∫₀^∞ ‖u‖²`, i.e. `‖y‖₂ ≤ γ ‖u‖₂`
@@ -149,16 +150,6 @@ theorem dissipation_le (hM : (-S.boundedRealMatrix P γsq).PosSemidef) (x : n �
 /-! ### Frequency domain -/
 
 omit [DecidableEq n] in
-private theorem re_map_mulVec {k l : Type*} [Fintype l] (M : Matrix k l ℝ) (z : l → ℂ) (i : k) :
-    ((M.map (algebraMap ℝ ℂ) *ᵥ z) i).re = (M *ᵥ fun j => (z j).re) i := by
-  simp [mulVec, dotProduct, Complex.re_sum]
-
-omit [DecidableEq n] in
-private theorem im_map_mulVec {k l : Type*} [Fintype l] (M : Matrix k l ℝ) (z : l → ℂ) (i : k) :
-    ((M.map (algebraMap ℝ ℂ) *ᵥ z) i).im = (M *ᵥ fun j => (z j).im) i := by
-  simp [mulVec, dotProduct, Complex.im_sum]
-
-omit [DecidableEq n] in
 /-- The squared Euclidean norm of a complex vector is that of its real part plus that of its
 imaginary part. -/
 private theorem sq_norm_toLp {k : Type*} [Fintype k] (z : k → ℂ) :
@@ -175,49 +166,10 @@ theorem sq_norm_transferFunction_mulVec_le (hM : (-S.boundedRealMatrix P γsq).P
     {ω : ℝ} (hω : IsUnit (((ω : ℂ) * I) • (1 : Matrix n n ℂ) - S.A.map (algebraMap ℝ ℂ)))
     (v : m → ℂ) :
     ‖WithLp.toLp 2 (S.transferFunction (ω * I) *ᵥ v)‖ ^ 2 ≤ γsq * ‖WithLp.toLp 2 v‖ ^ 2 := by
-  set K := ((ω : ℂ) * I) • (1 : Matrix n n ℂ) - S.A.map (algebraMap ℝ ℂ)
-  set z := K⁻¹ *ᵥ (S.B.map (algebraMap ℝ ℂ) *ᵥ v)
-  have hKz : K *ᵥ z = S.B.map (algebraMap ℝ ℂ) *ᵥ v := by
-    rw [mulVec_mulVec, mul_nonsing_inv K ((isUnit_iff_isUnit_det K).1 hω), one_mulVec]
-  have hH : S.transferFunction (ω * I) *ᵥ v =
-      S.C.map (algebraMap ℝ ℂ) *ᵥ z + S.D.map (algebraMap ℝ ℂ) *ᵥ v := by
-    rw [transferFunction, add_mulVec, ← mulVec_mulVec, ← mulVec_mulVec]
-  set a : n → ℝ := fun j => (z j).re
-  set b : n → ℝ := fun j => (z j).im
-  set c : m → ℝ := fun j => (v j).re
-  set d : m → ℝ := fun j => (v j).im
-  -- the state equation `i ω z = A z + B v`, split into real and imaginary parts
-  have hz : ∀ i, (ω : ℂ) * I * z i =
-      (S.A.map (algebraMap ℝ ℂ) *ᵥ z) i + (S.B.map (algebraMap ℝ ℂ) *ᵥ v) i := by
-    intro i
-    have := congrFun hKz i
-    simp only [K, sub_mulVec, smul_mulVec, one_mulVec, Pi.sub_apply, Pi.smul_apply,
-      smul_eq_mul] at this
-    rw [← this]
-    ring
-  have h₁ : S.A *ᵥ a + S.B *ᵥ c = -ω • b := by
-    ext i
-    have := congrArg Complex.re (hz i)
-    simp only [mul_re, ofReal_re, I_re, mul_zero, ofReal_im, I_im, mul_one, sub_zero, mul_im,
-      zero_mul, add_zero, zero_sub, add_re, re_map_mulVec] at this
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, b]
-    linarith
-  have h₂ : S.A *ᵥ b + S.B *ᵥ d = ω • a := by
-    ext i
-    have := congrArg Complex.im (hz i)
-    simp only [mul_im, mul_re, ofReal_re, I_re, mul_zero, ofReal_im, I_im, mul_one, sub_zero,
-      zero_mul, add_zero, zero_add, add_im, im_map_mulVec] at this
-    simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, a]
-    linarith
-  have hre : (fun j => ((S.transferFunction (ω * I) *ᵥ v) j).re) = S.C *ᵥ a + S.D *ᵥ c := by
-    ext i; rw [hH]; simp only [Pi.add_apply, add_re, re_map_mulVec]; rfl
-  have him : (fun j => ((S.transferFunction (ω * I) *ᵥ v) j).im) = S.C *ᵥ b + S.D *ᵥ d := by
-    ext i; rw [hH]; simp only [Pi.add_apply, add_im, im_map_mulVec]; rfl
-  have e₁ := dissipation_le hM a c
-  have e₂ := dissipation_le hM b d
-  rw [h₁] at e₁
-  rw [h₂] at e₂
-  simp only [smul_dotProduct, mulVec_smul, dotProduct_smul, smul_eq_mul] at e₁ e₂
+  obtain ⟨a, b, h₁, h₂, hre, him⟩ := S.exists_re_im_of_isUnit hω v
+  have e₁ := dissipation_le hM a (fun j => (v j).re)
+  have e₂ := dissipation_le hM b (fun j => (v j).im)
+  have h₀ := storage_rate_add_storage_rate (P := P) h₁ h₂
   rw [sq_norm_toLp, sq_norm_toLp, hre, him]
   linarith
 
@@ -254,16 +206,6 @@ theorem norm_transferFunction_le (hA : S.A.IsHurwitz) {γ : ℝ}
 /-! ### Time domain -/
 
 omit [DecidableEq n] in
-private theorem continuousOn_dotProduct {k : Type*} [Fintype k] {f g : ℝ → k → ℝ} {s : Set ℝ}
-    (hf : ContinuousOn f s) (hg : ContinuousOn g s) : ContinuousOn (fun t => f t ⬝ᵥ g t) s :=
-  (continuous_fst.dotProduct continuous_snd).comp_continuousOn (hf.prodMk hg)
-
-omit [DecidableEq n] in
-private theorem continuousOn_mulVec {k l : Type*} [Fintype l] (M : Matrix k l ℝ)
-    {f : ℝ → l → ℝ} {s : Set ℝ} (hf : ContinuousOn f s) : ContinuousOn (fun t => M *ᵥ f t) s :=
-  ((continuous_const (y := M)).matrix_mulVec continuous_id).comp_continuousOn hf
-
-omit [DecidableEq n] in
 /-- **Truncated `L²` gain.** If `P ⪰ 0` and the bounded-real matrix is negative semidefinite,
 then every solution on `[0, T]` from the zero initial state, driven by an input continuous on
 `[0, T]`, satisfies `∫₀ᵀ ‖y‖² ≤ γ² ∫₀ᵀ ‖u‖²` for the output `y = C x + D u`, with Euclidean
@@ -273,36 +215,18 @@ theorem integral_output_le (hP : P.PosSemidef) (hM : (-S.boundedRealMatrix P γs
     (hu : ContinuousOn u (Icc 0 T)) (hx₀ : x 0 = 0) :
     ∫ t in 0..T, (S.C *ᵥ x t + S.D *ᵥ u t) ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ u t) ≤
       γsq * ∫ t in 0..T, u t ⬝ᵥ u t := by
-  set w : ℝ → n → ℝ := fun t => S.A *ᵥ x t + S.B *ᵥ u t
-  set V' : ℝ → ℝ := fun t => w t ⬝ᵥ (P *ᵥ x t) + x t ⬝ᵥ (P *ᵥ w t)
   have hxc : ContinuousOn x (Icc 0 T) := fun t ht => (hx t ht).continuousWithinAt
-  have hwc : ContinuousOn w (Icc 0 T) :=
-    (continuousOn_mulVec _ hxc).add (continuousOn_mulVec _ hu)
   have hyc : ContinuousOn (fun t => S.C *ᵥ x t + S.D *ᵥ u t) (Icc 0 T) :=
-    (continuousOn_mulVec _ hxc).add (continuousOn_mulVec _ hu)
-  have hV'c : ContinuousOn V' (Icc 0 T) :=
-    (continuousOn_dotProduct hwc (continuousOn_mulVec _ hxc)).add
-      (continuousOn_dotProduct hxc (continuousOn_mulVec _ hwc))
-  -- the storage `xᵀ P x` has derivative `V'`
-  have hV : ∀ t ∈ Icc 0 T, HasDerivWithinAt (fun τ => x τ ⬝ᵥ (P *ᵥ x τ)) (V' t) (Icc 0 T) t :=
-    fun t ht => hasDerivWithinAt_dotProduct_mulVec_of_hasDerivWithinAt (hx t ht)
-  have hftc : ∫ t in 0..T, V' t = x T ⬝ᵥ (P *ᵥ x T) - x 0 ⬝ᵥ (P *ᵥ x 0) :=
-    intervalIntegral.integral_eq_sub_of_hasDeriv_right_of_le hT
-      (fun t ht => (hV t ht).continuousWithinAt)
-      (fun t ht => ((hV t (Ioo_subset_Icc_self ht)).hasDerivAt
-        (Icc_mem_nhds ht.1 ht.2)).hasDerivWithinAt)
-      (hV'c.intervalIntegrable_of_Icc (μ := volume) hT)
-  have hyy := (continuousOn_dotProduct hyc hyc).intervalIntegrable_of_Icc (μ := volume) hT
-  have huu := (continuousOn_dotProduct hu hu).intervalIntegrable_of_Icc (μ := volume) hT
-  have hmono : ∫ t in 0..T, ((S.C *ᵥ x t + S.D *ᵥ u t) ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ u t) -
-      γsq * (u t ⬝ᵥ u t)) ≤ ∫ t in 0..T, -V' t :=
-    intervalIntegral.integral_mono_on hT (hyy.sub (huu.const_mul γsq))
-      (hV'c.intervalIntegrable_of_Icc (μ := volume) hT).neg
-      fun t _ => by linarith [dissipation_le hM (x t) (u t)]
-  rw [intervalIntegral.integral_sub hyy (huu.const_mul γsq), intervalIntegral.integral_const_mul,
-    intervalIntegral.integral_neg, hftc, hx₀, mulVec_zero, dotProduct_zero] at hmono
-  have hPT := hP.dotProduct_mulVec_nonneg (x T)
-  rw [star_trivial] at hPT
+    (continuousOn_const.matrix_mulVec hxc).add (continuousOn_const.matrix_mulVec hu)
+  have hyy := (hyc.dotProduct hyc).intervalIntegrable_of_Icc (μ := volume) hT
+  have huu := (hu.dotProduct hu).intervalIntegrable_of_Icc (μ := volume) hT
+  have h := integral_nonneg_of_storage_rate_le hP hT hx hu hx₀
+    (s := fun t => γsq * (u t ⬝ᵥ u t) -
+      (S.C *ᵥ x t + S.D *ᵥ u t) ⬝ᵥ (S.C *ᵥ x t + S.D *ᵥ u t))
+    (((hu.dotProduct hu).const_smul γsq).sub (hyc.dotProduct hyc))
+    fun t _ => by linarith [dissipation_le hM (x t) (u t)]
+  rw [intervalIntegral.integral_sub (huu.const_mul γsq) hyy, intervalIntegral.integral_const_mul]
+    at h
   linarith
 
 omit [DecidableEq n] in
@@ -323,9 +247,9 @@ theorem integrableOn_Ioi_and_integral_output_le (hP : P.PosSemidef)
   have hu0 : ∀ t, 0 ≤ u t ⬝ᵥ u t := fun t => by
     simpa [star_trivial] using dotProduct_star_self_nonneg (u t)
   have hxc : ContinuousOn x (Ici 0) := fun t ht => (hx t ht).continuousWithinAt
-  have hfc : ContinuousOn f (Ici 0) :=
-    continuousOn_dotProduct ((continuousOn_mulVec _ hxc).add (continuousOn_mulVec _ hu))
-      ((continuousOn_mulVec _ hxc).add (continuousOn_mulVec _ hu))
+  have hyc : ContinuousOn (fun t => S.C *ᵥ x t + S.D *ᵥ u t) (Ici 0) :=
+    (continuousOn_const.matrix_mulVec hxc).add (continuousOn_const.matrix_mulVec hu)
+  have hfc : ContinuousOn f (Ici 0) := hyc.dotProduct hyc
   -- the truncated bound, against the whole input energy
   have hT : ∀ T, 0 ≤ T → ∫ t in 0..T, f t ≤ γsq * ∫ t in Ioi 0, u t ⬝ᵥ u t := fun T hT0 => by
     refine (integral_output_le hP hM hT0 (hx.mono Icc_subset_Ici_self)

@@ -139,11 +139,6 @@ end Lengths
 private theorem mul_pow_le_of_le {c y d W : ℕ} (hy : y + 1 ≤ W) : c * (y + 1) ^ d ≤ c * W ^ d :=
   Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hy _)
 
-/-- Raising the exponent of `W ≥ 1`. -/
-private theorem mul_pow_le_mul_pow {c W d E : ℕ} (hW : 1 ≤ W) (hd : d ≤ E) :
-    c * W ^ d ≤ c * W ^ E :=
-  Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW hd)
-
 /-- The reduced coefficient lists against `W`. -/
 private theorem rv_le {n W cf df cp dp : ℕ} (hnW : n + 1 ≤ W) :
     n * (2 * n + 3) + cf * (n + 1) ^ df * (2 * (cp * (n + 1) ^ dp) + 3) ≤
@@ -163,16 +158,17 @@ private theorem rv_le {n W cf df cp dp : ℕ} (hnW : n + 1 ≤ W) :
         ≤ cf * W ^ df * ((2 * cp + 3) * W ^ dp) :=
           Nat.mul_le_mul (Nat.mul_le_mul_left _ hb1) this
       _ = cf * (2 * cp + 3) * W ^ (df + dp) := by rw [pow_add]; ring
-  have l1 : 5 * W ^ 2 ≤ 5 * W ^ (2 + df + dp) := mul_pow_le_mul_pow hW1 (by omega)
+  have l1 : 5 * W ^ 2 ≤ 5 * W ^ (2 + df + dp) :=
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega))
   have l2 : cf * (2 * cp + 3) * W ^ (df + dp) ≤ cf * (2 * cp + 3) * W ^ (2 + df + dp) :=
-    mul_pow_le_mul_pow hW1 (by omega)
+    Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW1 (by omega))
   rw [add_mul]
   omega
 
 /-- The input of direct summation against `W`. -/
 private theorem sum_le_of_le {W a b c₀ d₀ cR E₀ : ℕ} (hW : 1 ≤ W) (ha : a ≤ c₀ * W ^ d₀)
     (hd : d₀ ≤ E₀) (hb : b ≤ cR * W ^ E₀) : a + b + b + 1 ≤ (c₀ + 2 * cR + 1) * W ^ E₀ := by
-  have h1 : c₀ * W ^ d₀ ≤ c₀ * W ^ E₀ := mul_pow_le_mul_pow hW hd
+  have h1 : c₀ * W ^ d₀ ≤ c₀ * W ^ E₀ := Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW hd)
   have h2 : 1 ≤ W ^ E₀ := Nat.one_le_pow _ _ (by omega)
   rw [add_mul, add_mul, Nat.mul_assoc 2]
   omega
@@ -235,11 +231,11 @@ private theorem time_assemble {Td Ti Ts cd dd ci di P X E k W A Zb c₁ c₂ E�
             (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega))))
   have hPY : 1 ≤ P * Y := Nat.one_le_iff_ne_zero.mpr (by positivity)
   have hd' : Td ≤ cd * S * P * Y :=
-    calc Td ≤ cd * S := hd.trans (mul_pow_le_mul_pow hW (by omega))
+    calc Td ≤ cd * S := hd.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
       _ ≤ cd * S * (P * Y) := Nat.le_mul_of_pos_right _ hPY
       _ = cd * S * P * Y := by ring
   have hi' : Ti ≤ ci * S * P * Y :=
-    calc Ti ≤ ci * S := hi.trans (mul_pow_le_mul_pow hW (by omega))
+    calc Ti ≤ ci * S := hi.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
       _ ≤ ci * S * (P * Y) := Nat.le_mul_of_pos_right _ hPY
       _ = ci * S * P * Y := by ring
   have e : (2 * (K₁ * c₁ ^ K₁ + 2 * (K₂ * c₂ ^ K₂) + 2) + cd + ci) * S * P * Y =
@@ -272,8 +268,8 @@ private theorem space_assemble {Sd Si Ss cd dd ci di W A Zb c₁ c₂ E₀ K₁ 
       _ ≤ K₂ * c₂ ^ K₂ * S := Nat.mul_le_mul_left _ hWF2
   have hWS : ES ≤ S :=
     hESW.trans ((pow_one W).symm.le.trans (Nat.pow_le_pow_right hW (by omega)))
-  have hd' : Sd ≤ cd * S := hd.trans (mul_pow_le_mul_pow hW (by omega))
-  have hi' : Si ≤ ci * S := hi.trans (mul_pow_le_mul_pow hW (by omega))
+  have hd' : Sd ≤ cd * S := hd.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
+  have hi' : Si ≤ ci * S := hi.trans (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right hW (by omega)))
   have e : (K₁ * c₁ ^ K₁ + K₂ * c₂ ^ K₂ + cd + ci + 1) * S =
       K₁ * c₁ ^ K₁ * S + K₂ * c₂ ^ K₂ * S + cd * S + ci * S + S := by ring
   omega
@@ -469,8 +465,9 @@ and at most `2 ^ (⌊log₂ s⌋ / 32768)` row ports (`modes_le_of_packetShape`,
 `rowPorts_le_of_packetShape`). -/
 def PacketShape (x : Call T) : Prop :=
   ∀ v ∈ x.net.vertices, ∀ d : PacketDesc, v.2 = .inr d →
-    d.1.i < d.1.a ∧ d.1.a ≤ Nat.log 2 x.scale / 32768 ∧ d.1.tiles = 2 ^ (d.1.i + 1) ∧
-      d.1.nb ≤ x.prec ∧ (∀ y ∈ d.2.1, y.2 < 2 ^ d.1.a) ∧ ((d.2.1.filter (·.1)).map (·.2)).Nodup
+    d.ctx.i < d.ctx.a ∧ d.ctx.a ≤ Nat.log 2 x.scale / 32768 ∧
+      d.ctx.tiles = 2 ^ (d.ctx.i + 1) ∧ d.ctx.nb ≤ x.prec ∧
+      (∀ y ∈ d.ports, y.2 < 2 ^ d.ctx.a) ∧ ((d.ports.filter (·.1)).map (·.2)).Nodup
 
 /-- **A call on a root network has no packets**: its descriptors are those of a network
 `G`, by `rootNet G`. -/
@@ -492,28 +489,29 @@ vertex keeps its descriptor, at a precision that only grows, and a new packet ha
 as its number of exponents per tile, and the slots of the packing, distinct within a packet. -/
 theorem packetShape_child {x : Call T} (hx : WF x) (ha : active x = true) (hs : PacketShape x)
     {c : State} (hc : c ∈ children x) : PacketShape (child x nativeMk c) := by
+  rcases c with ⟨j, i, β, g⟩
   -- The builder at a cursor state of a well-formed active call: the uncapped native child.
-  have hmk : (nativeMk x c).2 = nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0))
-      (nodePrec x c.1) (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) x.rows
-      x.net (nativeParentPacking x.rows (slots x) x.net) c.2.2.1 c.2.2.2 := by
+  have hmk : (nativeMk x (j, i, β, g)).2 = nativeChild x.fl (slots x) (level x ((nodes x).getD j 0))
+      (nodePrec x j) (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows
+      x.net (nativeParentPacking x.rows (slots x) x.net) β g := by
     rw [nativeMk_eq hx ha hc]
   obtain ⟨-, hD⟩ := hx
   obtain ⟨hj, -, hg⟩ := lt_of_mem_children hc
   have ha' := ha
   simp only [active, decide_eq_true_eq] at ha'
   obtain ⟨-, -, -, hua, -, -, -⟩ := ha'
-  have hkmem : (nodes x).getD c.1 0 ∈ nodes x := by
+  have hkmem : (nodes x).getD j 0 ∈ nodes x := by
     rw [List.getD_eq_getElem _ _ hj]; exact List.getElem_mem hj
   obtain ⟨hk, -, hq⟩ := mem_nodes.mp hkmem
-  have hia : level x ((nodes x).getD c.1 0) < slots x := by
+  have hia : level x ((nodes x).getD j 0) < slots x := by
     rw [level_eq hk]
     exact padicValInt_lt_of_taperMult_pos (by rwa [← mult_eq _ _ hk]) hua
-  have hp : x.prec ≤ nodePrec x c.1 := by unfold nodePrec nodePrecision; omega
+  have hp : x.prec ≤ nodePrec x j := by unfold nodePrec nodePrecision; omega
   intro v hv d hd
-  have hv' : v ∈ (nativeChild x.fl (slots x) (level x ((nodes x).getD c.1 0)) (nodePrec x c.1)
-      (node (slots x) ((nodes x).getD c.1 0)) ((points x).getD c.2.1 []) x.rows x.net
-      (nativeParentPacking x.rows (slots x) x.net) c.2.2.1 (⟨c.2.2.2, hg⟩ : Fin 64)).vertices := by
-    change v ∈ (nativeMk x c).2.vertices at hv
+  have hv' : v ∈ (nativeChild x.fl (slots x) (level x ((nodes x).getD j 0)) (nodePrec x j)
+      (node (slots x) ((nodes x).getD j 0)) ((points x).getD i []) x.rows x.net
+      (nativeParentPacking x.rows (slots x) x.net) β (⟨g, hg⟩ : Fin 64)).vertices := by
+    change v ∈ (nativeMk x (j, i, β, g)).2.vertices at hv
     rwa [hmk] at hv
   rcases NativeChild.desc_of_mem_nativeChild hD (pow_slots_le_edges_of_active ha) hia _ _ _ _ _
       hv' with ⟨w, hw, hvw⟩ | ⟨q, tags, hvq, hslot, hnodup⟩

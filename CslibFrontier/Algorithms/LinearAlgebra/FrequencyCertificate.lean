@@ -114,9 +114,10 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 * `Cslib.LinearAlgebra.FreqBand`, `Cslib.LinearAlgebra.coverBands`, `RatLTI.gainLe`,
   `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`, `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`,
   `RatLTI.dcCheck`.
-* `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.Holds`, `RatLTI.sqGainAt`, `RatLTI.pointOk`,
-  `RatLTI.gainLeVerdict`, `RatLTI.gainGeVerdict`, `RatLTI.dbLeVerdict`, `RatLTI.dbGeVerdict`, and
-  the untrusted search `Cslib.LinearAlgebra.witnessCandidates`.
+* `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.HoldsWhere`, `GainVerdict.Holds`,
+  `RatLTI.sqGainAt`, `RatLTI.pointOk`, `RatLTI.gainLeVerdict`, `RatLTI.gainGeVerdict`,
+  `RatLTI.dbLeVerdict`, `RatLTI.dbGeVerdict`, and the untrusted search
+  `Cslib.LinearAlgebra.witnessCandidates`.
 
 ## Main results
 
@@ -380,13 +381,38 @@ end Resolvent
 
 /-! ### Squared modulus on the imaginary axis -/
 
+/-- The coefficient list of `u ↦ E (-u)` for `f (s) = E (s²) + s O (s²)`, by a two-step
+recursion that the kernel evaluates in linear time (the first component of `evenOdd`). -/
+@[expose] def evenPart : List ℚ → List ℚ
+  | [] => []
+  | [a] => CoeffList.sub [a] (CoeffList.shift 1 [])
+  | a :: _ :: l => CoeffList.sub [a] (CoeffList.shift 1 (evenPart l))
+
+/-- The coefficient list of `u ↦ O (-u)` for `f (s) = E (s²) + s O (s²)` (the second component
+of `evenOdd`). -/
+@[expose] def oddPart : List ℚ → List ℚ
+  | [] => []
+  | [_] => []
+  | _ :: b :: l => CoeffList.sub [b] (CoeffList.shift 1 (oddPart l))
+
 /-- The coefficient lists of `u ↦ E (-u)` and `u ↦ O (-u)` for `f (s) = E (s²) + s O (s²)`, so
-that `f (i ω) = E' (ω²) + i ω O' (ω²)` (`Cslib.LinearAlgebra.aeval_evenOdd`). -/
-@[expose] def evenOdd : List ℚ → List ℚ × List ℚ
-  | [] => ([], [])
-  | a :: l =>
-    let eo := evenOdd l
-    (CoeffList.sub [a] (CoeffList.shift 1 eo.2), eo.1)
+that `f (i ω) = E' (ω²) + i ω O' (ω²)` (`Cslib.LinearAlgebra.aeval_evenOdd`). The two components
+are computed by separate recursions (`evenPart`, `oddPart`), so that the kernel does not unfold
+a shared recursive call twice per step. -/
+@[expose] def evenOdd (f : List ℚ) : List ℚ × List ℚ := (evenPart f, oddPart f)
+
+private theorem oddPart_cons : ∀ (c : ℚ) (l : List ℚ), oddPart (c :: l) = evenPart l
+  | _, [] => rfl
+  | _, [_] => rfl
+  | _, b :: d :: l => by rw [oddPart, oddPart_cons d l, evenPart]
+
+/-- The recursion step of `evenOdd`. -/
+theorem evenOdd_cons (a : ℚ) (l : List ℚ) :
+    evenOdd (a :: l) = (CoeffList.sub [a] (CoeffList.shift 1 (evenOdd l).2), (evenOdd l).1) := by
+  simp only [evenOdd, oddPart_cons, Prod.mk.injEq, and_true]
+  cases l with
+  | nil => rfl
+  | cons b l => rw [evenPart, oddPart_cons]
 
 /-- The coefficient lists, in `u = ω²`, of the real polynomials `R` and `I` with
 `f (i ω) * conj (g (i ω)) = R (ω²) + i ω I (ω²)` for real polynomials `f` and `g`
@@ -407,9 +433,9 @@ theorem aeval_evenOdd (f : List ℚ) (ω : ℝ) :
       ((aeval (ω ^ 2) (ofCoeffList (evenOdd f).1) : ℝ) : ℂ) +
         (ω : ℂ) * I * ((aeval (ω ^ 2) (ofCoeffList (evenOdd f).2) : ℝ) : ℂ) := by
   induction f with
-  | nil => simp [evenOdd]
+  | nil => simp [evenOdd, evenPart, oddPart]
   | cons a l ih =>
-    simp only [evenOdd, ofCoeffList_cons, map_add, aeval_C, map_mul, aeval_X, ih,
+    simp only [evenOdd_cons, ofCoeffList_cons, map_add, aeval_C, map_mul, aeval_X, ih,
       CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_shift, map_sub, map_pow, eq_ratCast]
     simp only [ofCoeffList_nil, mul_zero, add_zero, pow_one, map_zero]
     push_cast
@@ -592,6 +618,13 @@ theorem sq_mem_bandSet {B : FreqBand} (hlo : 0 ≤ B.lo) {ω : ℝ} (hω : B.Mem
   · obtain ⟨b, hb', rfl⟩ := Option.mem_map.1 hb
     have := h2 b hb'
     rw [← sq_abs ω]; push_cast; nlinarith [abs_nonneg ω]
+
+/-- A frequency `ω ≥ 0` of the band lies in the set `[B.lo, B.hi]` that `nonnegOn` sees. -/
+theorem mem_bandSet {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
+    ω ∈ Cslib.RealRoot.bandSet B.lo B.hi := by
+  obtain ⟨h1, h2⟩ := hω
+  rw [abs_of_nonneg h0] at h1 h2
+  exact ⟨h1, h2⟩
 
 end FreqBand
 
@@ -813,15 +846,16 @@ theorem dbGe_eq_true_iff {x L : ℚ} :
     rw [decide_eq_true_iff, inv_le_iff_one_le_mul₀ hpos]
     constructor <;> intro h <;> exact_mod_cast h
 
-namespace RatLTI
-
-variable {n m p : ℕ} (G : RatLTI n m p)
-
-private theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
+/-- The amplitude level `10 ^ (L / 20)` squared is the power level `10 ^ (L / 10)`. -/
+theorem sq_ten_rpow (L : ℝ) : ((10 : ℝ) ^ (L / 20)) ^ 2 = (10 : ℝ) ^ (L / 10) := by
   rw [← Real.rpow_natCast, ← Real.rpow_mul (by norm_num)]
   congr 1
   push_cast
   ring
+
+namespace RatLTI
+
+variable {n m p : ℕ} (G : RatLTI n m p)
 
 /-- **Upper gain bound in decibels**: `‖H (ω * I) i j‖ ≤ 10 ^ (L / 20)`, that is
 `20 log₁₀ ‖H (ω * I) i j‖ ≤ L` where the gain is nonzero, on the band, from `gainLe` with a
@@ -944,7 +978,8 @@ namespace FreqBand
 @[expose] def memRat (B : FreqBand) (ω : ℚ) : Bool :=
   decide (B.lo ≤ |ω|) && B.hi.all fun b => decide (|ω| ≤ b)
 
-private theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
+/-- **Soundness of `memRat`**: an accepted rational frequency lies in the band. -/
+theorem mem_of_memRat {B : FreqBand} {ω : ℚ} (h : B.memRat ω = true) :
     B.Mem (ω : ℝ) := by
   simp only [memRat, Bool.and_eq_true, decide_eq_true_eq, Option.all_eq_true] at h
   obtain ⟨h1, h2⟩ := h
@@ -970,18 +1005,25 @@ namespace GainVerdict
 
 variable {n m p : ℕ}
 
-/-- What a verdict asserts about a specification `spec ω` of the frequency response of `G` on the
-band `B`. `proved`: `spec` holds on the whole band. `violated ω`: `ω` is in the band,
-`i ω I - A` is invertible (so `H (ω * I)` is the value of the transfer function, not a junk value
-of the matrix inverse), and `spec` fails at `ω`. `inconclusive`: nothing. -/
-@[expose] def Holds (v : GainVerdict) (G : RatLTI n m p) (B : FreqBand) (spec : ℝ → Prop) :
-    Prop :=
+/-- What a verdict asserts about a specification `spec ω` of a frequency response on the band
+`B`, where `defined ω` says that the response at `ω` is a value of the function and not a junk
+value (of a matrix inverse or a division by zero). `proved`: `spec` holds on the whole band.
+`violated ω`: `ω` is in the band, the response is defined there, and `spec` fails at `ω`.
+`inconclusive`: nothing. -/
+@[expose] def HoldsWhere (v : GainVerdict) (B : FreqBand) (defined spec : ℝ → Prop) : Prop :=
   match v with
   | proved => ∀ ω, B.Mem ω → spec ω
-  | violated ω => B.Mem ω ∧
-      IsUnit ((((ω : ℝ) : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
-        G.toSystem.A.map (algebraMap ℝ ℂ)) ∧ ¬ spec ω
+  | violated ω => B.Mem ω ∧ defined ω ∧ ¬ spec ω
   | inconclusive => True
+
+/-- What a verdict asserts about a specification `spec ω` of the frequency response of `G` on the
+band `B` (`HoldsWhere`): for `violated ω`, the response is defined because `i ω I - A` is
+invertible, so `H (ω * I)` is the value of the transfer function, not a junk value of the matrix
+inverse. -/
+@[expose] def Holds (v : GainVerdict) (G : RatLTI n m p) (B : FreqBand) (spec : ℝ → Prop) :
+    Prop :=
+  v.HoldsWhere B (fun ω => IsUnit (((ω : ℂ) * I) • (1 : Matrix (Fin n) (Fin n) ℂ) -
+    G.toSystem.A.map (algebraMap ℝ ℂ))) spec
 
 /-- `proved` if the check `ok` accepts, otherwise `violated ω` for a witness `ω` returned by the
 search `w`, otherwise `inconclusive`. The search is a thunk, run only when `ok` is `false`. -/
@@ -996,6 +1038,16 @@ end GainVerdict
 @[expose] def spreadSq : List ℚ → List ℚ
   | [] => []
   | a :: l => a :: 0 :: spreadSq l
+
+/-- The value at `ω` of `P (ω²)`, from the coefficient list `spreadSq P`. -/
+theorem aeval_spreadSq (P : List ℚ) (ω : ℝ) :
+    aeval ω (ofCoeffList (spreadSq P)) = aeval (ω ^ 2) (ofCoeffList P) := by
+  induction P with
+  | nil => simp [spreadSq]
+  | cons a l ih =>
+    simp only [spreadSq, ofCoeffList_cons, map_add, map_mul, aeval_C, aeval_X, ih, map_zero,
+      zero_add]
+    ring
 
 /-- Sign bisection of `[a, b]` for the polynomial with coefficient list `P`: while the values at the
 ends have strictly opposite signs, keep the half on which they still do, for at most `fuel`

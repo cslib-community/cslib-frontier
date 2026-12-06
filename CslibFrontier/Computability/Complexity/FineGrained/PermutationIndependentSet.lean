@@ -160,8 +160,9 @@ TR20-183, Section 3, Theorem 10, p. 20]: two permutations $\pi_1, \pi_2 \in S_n$
 for no edge $((u_1, u_2), (v_1, v_2)) \in G.2$ with coordinates below $n = G.1$ do we have both
 $\pi_1(u_1) = u_2$ and $\pi_2(v_1) = v_2$. -/
 @[expose] def Satisfies (G : BipartitePermutationGraph) (π₁ π₂ : Equiv.Perm (Fin G.1)) : Prop :=
-  ∀ e ∈ G.2, ∀ (hu₁ : e.1.1 < G.1) (hu₂ : e.1.2 < G.1) (hv₁ : e.2.1 < G.1) (hv₂ : e.2.2 < G.1),
-    π₁ ⟨e.1.1, hu₁⟩ = ⟨e.1.2, hu₂⟩ → π₂ ⟨e.2.1, hv₁⟩ ≠ ⟨e.2.2, hv₂⟩
+  ∀ u₁ u₂ v₁ v₂, ((u₁, u₂), (v₁, v₂)) ∈ G.2 →
+    ∀ (hu₁ : u₁ < G.1) (hu₂ : u₂ < G.1) (hv₁ : v₁ < G.1) (hv₂ : v₂ < G.1),
+      π₁ ⟨u₁, hu₁⟩ = ⟨u₂, hu₂⟩ → π₂ ⟨v₁, hv₁⟩ ≠ ⟨v₂, hv₂⟩
 
 /-- A permutation of $\mathrm{Fin}\,(2n)$ is **block-preserving** when it maps the first half
 $[0, n)$ to $[0, n)$ (and hence the second half $[n, 2n)$ to $[n, 2n)$)
@@ -177,8 +178,9 @@ $\pi(n + v_1) = n + v_2$. -/
 @[expose] def SatisfiesUndirected (G : BipartitePermutationGraph)
     (π : Equiv.Perm (Fin (2 * G.1))) : Prop :=
   IsBlockPreserving π ∧
-    ∀ e ∈ G.2, ∀ (hu₁ : e.1.1 < G.1) (_hu₂ : e.1.2 < G.1) (hv₁ : e.2.1 < G.1) (_hv₂ : e.2.2 < G.1),
-      (π ⟨e.1.1, by omega⟩).val = e.1.2 → (π ⟨G.1 + e.2.1, by omega⟩).val ≠ G.1 + e.2.2
+    ∀ u₁ u₂ v₁ v₂, ((u₁, u₂), (v₁, v₂)) ∈ G.2 →
+      ∀ (hu₁ : u₁ < G.1) (_hu₂ : u₂ < G.1) (hv₁ : v₁ < G.1) (_hv₂ : v₂ < G.1),
+        (π ⟨u₁, by omega⟩).val = u₂ → (π ⟨G.1 + v₁, by omega⟩).val ≠ G.1 + v₂
 
 theorem IsBlockPreserving.symm {n : ℕ} {π : Equiv.Perm (Fin (2 * n))}
     (hπ : IsBlockPreserving π) : IsBlockPreserving π.symm := by
@@ -269,18 +271,19 @@ theorem exists_satisfies_iff_exists_satisfiesUndirected (G : BipartitePermutatio
   constructor
   · rintro ⟨π₁, π₂, hG⟩
     refine ⟨combinePerm π₁ π₂, isBlockPreserving_combinePerm π₁ π₂,
-      fun e he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
-    rw [combinePerm_inl π₁ π₂ ⟨e.1.1, hu₁⟩] at h1
-    rw [combinePerm_inr π₁ π₂ ⟨e.2.1, hv₁⟩] at h2
-    exact hG e he hu₁ hu₂ hv₁ hv₂ (Fin.ext h1) (Fin.ext (Nat.add_left_cancel h2))
+      fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
+    rw [combinePerm_inl π₁ π₂ ⟨u₁, hu₁⟩] at h1
+    rw [combinePerm_inr π₁ π₂ ⟨v₁, hv₁⟩] at h2
+    exact hG u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ (Fin.ext h1) (Fin.ext (Nat.add_left_cancel h2))
   · rintro ⟨π, hblock, hG⟩
-    refine ⟨fstPerm π hblock, sndPerm π hblock, fun e he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
-    have h1' : (π ⟨e.1.1, by omega⟩).val = e.1.2 := congrArg Fin.val h1
-    have h2' : (π ⟨G.1 + e.2.1, by omega⟩).val - G.1 = e.2.2 := congrArg Fin.val h2
-    have hnot : ¬(⟨G.1 + e.2.1, by omega⟩ : Fin (2 * G.1)).val < G.1 := by simp
-    have hge : G.1 ≤ (π ⟨G.1 + e.2.1, by omega⟩).val :=
-      Nat.le_of_not_lt (mt (hblock ⟨G.1 + e.2.1, by omega⟩).mpr hnot)
-    exact hG e he hu₁ hu₂ hv₁ hv₂ h1' (by omega)
+    refine ⟨fstPerm π hblock, sndPerm π hblock,
+      fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
+    have h1' : (π ⟨u₁, by omega⟩).val = u₂ := congrArg Fin.val h1
+    have h2' : (π ⟨G.1 + v₁, by omega⟩).val - G.1 = v₂ := congrArg Fin.val h2
+    have hnot : ¬(⟨G.1 + v₁, by omega⟩ : Fin (2 * G.1)).val < G.1 := by simp
+    have hge : G.1 ≤ (π ⟨G.1 + v₁, by omega⟩).val :=
+      Nat.le_of_not_lt (mt (hblock ⟨G.1 + v₁, by omega⟩).mpr hnot)
+    exact hG u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1' (by omega)
 
 end BipartitePermutationGraph
 
@@ -723,20 +726,20 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
     have hbucket_pi (i : Fin n) : bucketOf B n L r (π i).val = (a i).val := by
       rw [hr_bucket (π i)]
       simp [π, σ]
-    refine ⟨r, hr_lt, π, π, fun e he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
+    refine ⟨r, hr_lt, π, π, fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ h1 h2 => ?_⟩
     simp only [bpisOfColoring, List.mem_append] at he
     rcases he with (he | he) | he
     · -- consistencyEdges
       simp only [consistencyEdges, List.mem_flatMap, List.mem_range, List.mem_map,
-        List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not] at he
-      obtain ⟨i, _hi, j₁, _hj₁, j₂, ⟨_hj₂, hne⟩, rfl⟩ := he
+        List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not, Prod.mk.injEq] at he
+      obtain ⟨i, _hi, j₁, _hj₁, j₂, ⟨_hj₂, hne⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := he
       have h1' : (π ⟨i, hu₁⟩).val = j₁ := congrArg Fin.val h1
       have h2' : (π ⟨i, hv₁⟩).val = j₂ := congrArg Fin.val h2
       exact hne (h1'.symm.trans h2')
     · -- invalidBucketEdges
       simp only [invalidBucketEdges, List.mem_flatMap, List.mem_range, List.mem_map,
-        List.mem_filter, Bool.not_eq_true'] at he
-      obtain ⟨i, _hi, j, ⟨_hj, hinv⟩, rfl⟩ := he
+        List.mem_filter, Bool.not_eq_true', Prod.mk.injEq] at he
+      obtain ⟨i, _hi, j, ⟨_hj, hinv⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := he
       have h1' : (π ⟨i, hu₁⟩).val = j := congrArg Fin.val h1
       rw [← h1', hbucket_pi ⟨i, hu₁⟩] at hinv
       have hval := ha_valid ⟨i, hu₁⟩
@@ -745,9 +748,8 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
       simp only [conflictEdges, vertexConflictEdges, pairConflictEdges, innerConflictEdges,
         innerConflictBuckets, innerConflictTest,
         List.mem_flatMap, List.mem_range, List.mem_map, List.mem_filter,
-        Bool.and_eq_true, decide_eq_true_eq] at he
-      obtain ⟨p, hp, q, ⟨hq, hadj⟩, j₁, _hj₁, j₂, ⟨_hj₂, _, hcol_eq⟩, rfl⟩ := he
-      dsimp only at hu₁ hv₁ h1 h2
+        Bool.and_eq_true, decide_eq_true_eq, Prod.mk.injEq] at he
+      obtain ⟨p, hp, q, ⟨hq, hadj⟩, j₁, _hj₁, j₂, ⟨_hj₂, _, hcol_eq⟩, ⟨rfl, rfl⟩, ⟨rfl, rfl⟩⟩ := he
       have h1' : (π ⟨p / b, hu₁⟩).val = j₁ := congrArg Fin.val h1
       have h2' : (π ⟨q / b, hv₁⟩).val = j₂ := congrArg Fin.val h2
       unfold colorAt at hcol_eq
@@ -772,7 +774,7 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
           List.mem_filter, Bool.not_eq_true', decide_eq_false_iff_not]
         exact ⟨i.val, i.isLt, (π₁ i).val, (π₁ i).isLt, (π₂ i).val,
           ⟨(π₂ i).isLt, hne_val⟩, rfl⟩
-      exact hG _ he i.isLt (π₁ i).isLt i.isLt (π₂ i).isLt rfl rfl
+      exact hG _ _ _ _ he i.isLt (π₁ i).isLt i.isLt (π₂ i).isLt rfl rfl
     have hvalid (i : Fin n) :
         validAssignment b (bucketOf B n L r (π₁ i).val) = true := by
       by_contra hinv
@@ -784,7 +786,7 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
         simp only [invalidBucketEdges, List.mem_flatMap, List.mem_range, List.mem_map,
           List.mem_filter, Bool.not_eq_true']
         exact ⟨i.val, i.isLt, (π₁ i).val, ⟨(π₁ i).isLt, hinv⟩, rfl⟩
-      exact hG _ he i.isLt (π₁ i).isLt i.isLt (π₁ i).isLt rfl (hπ_eq i).symm
+      exact hG _ _ _ _ he i.isLt (π₁ i).isLt i.isLt (π₁ i).isLt rfl (hπ_eq i).symm
     let c (p : Fin N) : ℕ :=
       extractColor (bucketOf B n L r (π₁ ⟨p.val / b, div_blockSize_lt_numBlocks p.isLt⟩).val)
         (p.val % b)
@@ -812,24 +814,9 @@ theorem mem_ThreeColoring_iff_exists_bpisOfColoring (H : Graph) :
       · by_cases hi : i₁.val = i₂.val
         · right; exact congrArg (fun k : Fin n => (π₁ k).val) (Fin.ext hi)
         · left; exact hi
-    exact hG _ he i₁.isLt (π₁ i₁).isLt i₂.isLt (π₁ i₂).isLt rfl (hπ_eq i₂).symm
+    exact hG _ _ _ _ he i₁.isLt (π₁ i₁).isLt i₂.isLt (π₁ i₂).isLt rfl (hπ_eq i₂).symm
 
 /-! ### Polynomial-time computability of the reduction -/
-
-@[local fun_prop]
-private theorem computableInPolyTime_unary_log_two :
-    ComputableInPolyTime (Nat.log 2) encUnary encUnary :=
-  binary_log_two.comp unary_to_binary
-
-@[local fun_prop]
-private theorem computableInPolyTime_bool_toUnary :
-    ComputableInPolyTime Bool.toNat encBool encUnary :=
-  of_finite _
-
-@[local fun_prop]
-private theorem computableInPolyTime_nat_bits :
-    ComputableInPolyTime Nat.bits encNat encBits :=
-  of_eq fun _ => rfl
 
 @[local fun_prop]
 private theorem computableInPolyTime_blockSize :

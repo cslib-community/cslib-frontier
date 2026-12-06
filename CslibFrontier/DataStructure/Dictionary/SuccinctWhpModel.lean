@@ -271,6 +271,32 @@ theorem FastState.oldEp_or {fs : FastState} (h : fs.curEp = 0 ∨ fs.curEp = 1) 
 @[expose] def fpOfSalt (c U n_max : ℕ) (θ₂ : FpSeed c U n_max) (salt : ℕ) (u : Fin U) : ℕ :=
   if hs : salt < sMaxWhp c n_max then fpHash c U n_max θ₂ ⟨salt, hs⟩ u else 0
 
+/-- The fingerprint with zero for an out-of-range salt or key fits the fingerprint lane. -/
+theorem fpOfSaltOpt_lt (c U n_max salt kv : ℕ) (θ₂ : FpSeed c U n_max) :
+    (if hs : salt < sMaxWhp c n_max then
+      if hu : kv < U then fpHash c U n_max θ₂ ⟨salt, hs⟩ ⟨kv, hu⟩ else 0
+     else 0) < 2 ^ fpBitsWhp n_max := by
+  split_ifs with hs hu
+  exacts [fpHash_lt c U n_max θ₂ ⟨salt, hs⟩ ⟨kv, hu⟩, Nat.two_pow_pos _, Nat.two_pow_pos _]
+
+/-- The fingerprint at any candidate salt fits the fingerprint lane. -/
+theorem fpOfSalt_lt {c U n_max : ℕ} (θ₂ : FpSeed c U n_max) (salt : ℕ) (u : Fin U) :
+    fpOfSalt c U n_max θ₂ salt u < 2 ^ fpBitsWhp n_max := by
+  simpa only [fpOfSalt, u.isLt, ↓reduceDIte] using fpOfSaltOpt_lt c U n_max salt u.val θ₂
+
+/-- The fingerprint at any bucket coordinate fits the fingerprint lane. -/
+theorem fpAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
+    (salt b loc : ℕ) : fs.fpAt c U n_max θ salt b loc < 2 ^ fpBitsWhp n_max :=
+  fpOfSaltOpt_lt c U n_max salt (fs.keyValAt c U n_max θ.1 b loc) θ.2
+
+/-- The reduced key at a bucket coordinate fits the buffer trie. -/
+theorem rKeyAt_lt {c U n_max : ℕ} (θ : SeedWhp c U n_max) (fs : FastState)
+    (b loc : ℕ) : fs.rKeyAt c U n_max θ b loc < 2 ^ (cTabWhp c * bCharWhp n_max) := by
+  dsimp only [FastState.rKeyAt]
+  split_ifs with h
+  · exact fpReducedKey_lt c U n_max θ.2 ⟨_, h⟩
+  · exact Nat.two_pow_pos _
+
 /-- Whether an active coordinate with tag `st = locState b loc` currently resides in `liveSlice[b]`:
 either `st = 1`, or `st = 2 + oldEp` after bucket `b` has already swapped in its rebuilt slice in
 Stage `2` (`rebStage = 2 ∧ rebDoneB = 1`) or during Stage `3` (`rebStage = 3`). -/
@@ -778,22 +804,17 @@ maintain dense coordinates `0 .. bktCount b - 1`, followed by `overmarsStep` on 
 /-- Backyard pool allocation substep of `fastInsert` at coordinate `(b, X)`. -/
 @[expose] def fastInsertAlloc (n_max b X : ℕ) (fs : FastState) : FastState :=
   let cf := capFrontWhp n_max
-  let allocTriple :=
-    if cf ≤ X then
-      let k := X - cf
-      let top' := fs.poolFreeTop - 1
-      let pSlot := fs.poolFreeStack top'
-      (Function.update fs.backPtr b (Function.update (fs.backPtr b) k pSlot),
-       (top',
-        Function.update fs.poolOwner pSlot (b * capBackWhp n_max + k)))
-    else
-      (fs.backPtr, (fs.poolFreeTop, fs.poolOwner))
-  let bp' := allocTriple.1
-  let rest := allocTriple.2
+  let k := X - cf
+  let top' := fs.poolFreeTop - 1
+  let pSlot := fs.poolFreeStack top'
   { fs with
-    backPtr := bp'
-    poolFreeTop := rest.1
-    poolOwner := rest.2 }
+    backPtr := if cf ≤ X then
+      Function.update fs.backPtr b (Function.update (fs.backPtr b) k pSlot)
+      else fs.backPtr
+    poolFreeTop := if cf ≤ X then top' else fs.poolFreeTop
+    poolOwner := if cf ≤ X then
+      Function.update fs.poolOwner pSlot (b * capBackWhp n_max + k)
+      else fs.poolOwner }
 
 /-- Fresh-key insertion substep of `fastInsert` prior to `overmarsStep`. -/
 @[expose] def fastInsertFresh (c n_max b X q_val v rKey fp lIdx : ℕ)
@@ -1377,8 +1398,7 @@ theorem ValidFastState.fastFindLoc_spec {c U V n_max : ℕ} {θ : SeedWhp c U n_
   have hb_lt : b < numBucketsWhp n_max := feistelBucket_lt (bWhp n_max) h1 u.val
   have hrk_lt : rKey < 2 ^ (cTabWhp c * bCharWhp n_max) := fpReducedKey_lt c U n_max θ.2 u
   have hs_lt : fs.bktSalt b < sMaxWhp c n_max := hv.bktSalt_lt b hb_lt
-  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := by
-    dsimp only [fp, fpOfSalt]; simp [hs_lt, fpHash_lt]
+  have hfp_lt : fp < 2 ^ fpBitsWhp n_max := fpOfSalt_lt θ.2 _ u
   obtain ⟨_, _, curMap, hcurV, hcurRel⟩ := hv.bufCur_valid
   obtain ⟨liveMap, hliveV, hliveRel⟩ := hv.live_valid b hb_lt
   have hcur_eq := hcurV.lookup_eq hrk_lt
@@ -1752,15 +1772,7 @@ private theorem buildBucketSlice_spec {c U n_max : ℕ} (hth : whpThreshold c �
   | succ k ih =>
     obtain ⟨m, hvm, hrel⟩ := ih (Nat.le_of_succ_le hk)
     have hk_ins : k ≤ 8 * (slabScale n_max) ^ 12 := by omega
-    have hfp_lt : fpFn k < 2 ^ fpBitsWhp n_max := by
-      dsimp only [fpFn]
-      set pk := if k < capFrontWhp n_max then b * capFrontWhp n_max + k
-        else numBucketsWhp n_max * capFrontWhp n_max + backPtr b (k - capFrontWhp n_max)
-      set kvk := feistelReconstruct (bWhp n_max) (bktHash c U n_max θ.1) b (quotArr pk)
-      split_ifs with hs hu
-      · exact fpHash_lt c U n_max θ.2 ⟨salt, hs⟩ ⟨kvk, hu⟩
-      · exact Nat.two_pow_pos _
-      · exact Nat.two_pow_pos _
+    have hfp_lt : fpFn k < 2 ^ fpBitsWhp n_max := fpOfSaltOpt_lt c U n_max salt _ θ.2
     have hk_val : k < 2 ^ valLaneBitsWhp n_max := by
       rw [two_pow_valLaneBitsWhp]; omega
     have hins := hvm.insert_spec hth hk_ins hfp_lt hk_val

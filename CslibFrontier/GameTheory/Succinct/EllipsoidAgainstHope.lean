@@ -152,9 +152,7 @@ abbrev Deviation (ι : Type*) (S : ι → Type*) : Type _ :=
 
 theorem card_deviation [Fintype ι] [∀ i, Fintype (S i)] :
     Fintype.card (Deviation ι S) = ∑ i : ι, (Fintype.card (S i)) ^ 2 := by
-  rw [Fintype.card_sigma]
-  refine sum_congr rfl fun i _ => ?_
-  rw [Fintype.card_prod, sq]
+  simp [Deviation, sq]
 
 /-- The **correlated-equilibrium incentive matrix** of a cost game `G`: row `⟨i, (a, b)⟩` and column
 `s` record player `i`'s regret `cost i s - cost i (update s i b)` on the event `s i = a`. -/
@@ -168,8 +166,7 @@ theorem ceMatrix_apply [DecidableEq ι] [∀ i, DecidableEq (S i)] (G : CostGame
     (i : ι) (a b : S i) (s : ∀ i, S i) :
     ceMatrix G ⟨i, (a, b)⟩ s =
       if s i = a then G.cost i s - G.cost i (update s i b) else 0 := by
-  rw [ceMatrix]
-  rfl
+  rw [ceMatrix]; rfl
 
 variable [Fintype ι] [DecidableEq ι] [∀ i, Fintype (S i)] [∀ i, DecidableEq (S i)]
 
@@ -182,10 +179,8 @@ private theorem ceMatrix_mulVec_weights_apply (G : CostGame ι S)
         σ.weights.sum (fun s w => w * if s i = a then G.cost i (update s i b) else 0) := by
   rw [Finsupp.sum_fintype _ _ (fun _ => zero_mul _),
     Finsupp.sum_fintype _ _ (fun _ => zero_mul _)]
-  simp only [mulVec, dotProduct, ← sum_sub_distrib]
-  refine sum_congr rfl fun s _ => ?_
-  simp only [ceMatrix_apply]
-  split_ifs <;> ring
+  simp only [mulVec, dotProduct, ceMatrix_apply, ← sum_sub_distrib]
+  exact sum_congr rfl fun s _ => by split_ifs <;> ring
 
 /-- **Matrix form of correlated equilibrium** ([Papadimitriou2007], Section 2.7, eq. (CE), p. 46):
 a distribution `σ` is a correlated equilibrium of `G` iff `ceMatrix G *ᵥ σ.weights ≤ 0`. -/
@@ -215,14 +210,11 @@ theorem exists_isCorrelatedEquilibrium_iff_not_exists_dual (G : CostGame ι S) :
     (∃ σ : Convexity.StdSimplex ℝ (∀ i, S i), G.IsCorrelatedEquilibrium σ) ↔
       ¬ ∃ y : Deviation ι S → ℝ, 0 ≤ y ∧ ∀ s : ∀ i, S i, 1 ≤ (y ᵥ* ceMatrix G) s := by
   rw [← Matrix.exists_prob_mulVec_le_zero_iff (ceMatrix G)]
-  constructor
-  · rintro ⟨σ, hσ⟩
-    exact ⟨fun s => σ.weights s, fun s => σ.weights_nonneg s, σ.total_of_fintype,
-      (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ).1 hσ⟩
-  · rintro ⟨x, hx0, hx1, hAx⟩
-    refine ⟨Convexity.StdSimplex.ofFintype x hx0 hx1,
-      (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G _).2 ?_⟩
-    simpa [Convexity.StdSimplex.weights_ofFintype] using hAx
+  refine ⟨fun ⟨σ, hσ⟩ => ⟨_, σ.weights_nonneg, σ.total_of_fintype,
+      (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ).1 hσ⟩,
+    fun ⟨x, hx0, hx1, hAx⟩ => ⟨Convexity.StdSimplex.ofFintype x hx0 hx1,
+      (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G _).2
+        (by simpa [Convexity.StdSimplex.weights_ofFintype] using hAx)⟩⟩
 
 omit [∀ i, DecidableEq (S i)] in
 /-- **Basic-solution support sparsification for correlated equilibria**: any correlated equilibrium
@@ -248,45 +240,26 @@ theorem exists_isCorrelatedEquilibrium_support_subset_and_card_le (G : CostGame 
   have hAx₀ := (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ₀).1 hσ₀
   let z₀ : (∀ i, S i) ⊕ Deviation ι S → ℝ :=
     Sum.elim (fun s => σ₀.weights s) (-(ceMatrix G *ᵥ fun s => σ₀.weights s))
-  have hz₀_nn : 0 ≤ z₀ := fun k => by
-    rcases k with s | d
-    · exact σ₀.weights_nonneg s
-    · exact neg_nonneg.2 (hAx₀ d)
-  have hMz₀ : M *ᵥ z₀ = b := by
-    ext (d | ⟨⟩)
-    · rw [hMz_inl]
-      simp [z₀, b]
-    · rw [hMz_inr]
-      simp [z₀, b]
   obtain ⟨z, hz_nn, hMz, hz_supp, hz_basic⟩ :=
-    Matrix.exists_nonneg_mulVec_eq_forall_mulVec_eq_zero hz₀_nn hMz₀
-  have hx_nn : 0 ≤ fun s => z (Sum.inl s) := fun s => hz_nn (Sum.inl s)
-  have hx_sum : ∑ s, z (Sum.inl s) = 1 := by
-    have h1 := congrFun hMz (Sum.inr ())
-    rw [hMz_inr] at h1
-    simpa [b] using h1
-  have hAx : ceMatrix G *ᵥ (fun s => z (Sum.inl s)) ≤ 0 := fun d => by
-    have h0 := congrFun hMz (Sum.inl d)
-    rw [hMz_inl] at h0
-    have hslack : 0 ≤ z (Sum.inr d) := hz_nn (Sum.inr d)
-    simp only [b, Sum.elim_inl, Pi.zero_apply] at h0
-    change (ceMatrix G *ᵥ fun s => z (Sum.inl s)) d ≤ 0
-    linarith
+    Matrix.exists_nonneg_mulVec_eq_forall_mulVec_eq_zero
+      (x := z₀) (b := b) (A := M)
+      (fun | .inl s => σ₀.weights_nonneg s | .inr d => neg_nonneg.2 (hAx₀ d))
+      (by ext (d | ⟨⟩) <;> simp [hMz_inl, hMz_inr, z₀, b])
+  have hx_sum : ∑ s, z (Sum.inl s) = 1 := by simpa [hMz_inr, b] using congrFun hMz (Sum.inr ())
   let σ : Convexity.StdSimplex ℝ (∀ i, S i) :=
-    Convexity.StdSimplex.ofFintype (fun s => z (Sum.inl s)) hx_nn hx_sum
-  have hσ_ce : G.IsCorrelatedEquilibrium σ :=
-    (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ).2 (by simpa [σ] using hAx)
-  have hsupp_sub : σ.weights.support ⊆ σ₀.weights.support := fun s hs => by
-    rw [Finsupp.mem_support_iff] at hs ⊢
-    intro h0
-    exact hs (by simpa [σ] using hz_supp (Sum.inl s) (by simpa [z₀] using h0))
-  -- A basic solution has at most `|Deviation| + 1` nonzero entries.
-  have hcard : σ.weights.support.card ≤ Fintype.card (Deviation ι S) + 1 := by
-    have h := Matrix.card_support_le_of_forall_mulVec_eq_zero hz_basic
+    Convexity.StdSimplex.ofFintype (fun s => z (Sum.inl s)) (fun s => hz_nn (Sum.inl s)) hx_sum
+  refine ⟨σ, (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ).2 fun d => ?_,
+    fun s hs => Finsupp.mem_support_iff.2 fun h0 =>
+      Finsupp.mem_support_iff.1 hs
+        (by simpa [σ] using hz_supp (Sum.inl s) (by simpa [z₀] using h0)), ?_⟩
+  · have h0 := congrFun hMz (Sum.inl d)
+    rw [hMz_inl] at h0
+    simp only [σ, Convexity.StdSimplex.weights_ofFintype, Pi.zero_apply]
+    linarith [show 0 ≤ z (Sum.inr d) from hz_nn (Sum.inr d), show b (Sum.inl d) = 0 from rfl]
+  · have h := Matrix.card_support_le_of_forall_mulVec_eq_zero hz_basic
     rw [Fintype.card_sum, Fintype.card_unit] at h
-    refine (card_le_card_of_injOn Sum.inl (fun s hs => ?_) Sum.inl_injective.injOn).trans h
-    simpa [σ] using hs
-  exact ⟨σ, hσ_ce, hsupp_sub, hcard⟩
+    exact (card_le_card_of_injOn Sum.inl (fun s hs => by simpa [σ] using hs)
+      Sum.inl_injective.injOn).trans h
 
 end MatrixCharacterization
 
@@ -301,16 +274,9 @@ nonnegative dual vector `y` into a row-stochastic matrix. -/
 private def dualScale (y : Deviation ι S → ℝ) (i : ι) : ℝ :=
   1 + ∑ a : S i, ∑ b : S i, y ⟨i, (a, b)⟩
 
-private theorem one_le_dualScale {y : Deviation ι S → ℝ} (hy : 0 ≤ y) (i : ι) :
-    1 ≤ dualScale y i := by
-  have hnn : 0 ≤ ∑ a : S i, ∑ b : S i, y ⟨i, (a, b)⟩ :=
-    sum_nonneg fun a _ => sum_nonneg fun b _ => hy ⟨i, (a, b)⟩
-  unfold dualScale
-  linarith
-
 private theorem dualScale_pos {y : Deviation ι S → ℝ} (hy : 0 ≤ y) (i : ι) :
     0 < dualScale y i :=
-  lt_of_lt_of_le zero_lt_one (one_le_dualScale hy i)
+  add_pos_of_pos_of_nonneg one_pos (sum_nonneg fun _ _ => sum_nonneg fun _ _ => hy _)
 
 variable [∀ i, DecidableEq (S i)]
 
@@ -330,27 +296,18 @@ theorem dualTransitionMatrix_mem_rowStochastic {y : Deviation ι S → ℝ} (hy 
   rw [mem_rowStochastic_iff_sum]
   refine ⟨fun a b => ?_, fun a => ?_⟩
   · simp only [dualTransitionMatrix, of_apply]
-    split_ifs with hab
-    · have hle : ∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩ ≤ dualScale y i := by
-        have h1 : ∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩ ≤ ∑ c : S i, y ⟨i, (a, c)⟩ :=
-          sum_le_univ_sum_of_nonneg fun c => hy ⟨i, (a, c)⟩
-        have h2 : ∑ c : S i, y ⟨i, (a, c)⟩ ≤ ∑ a' : S i, ∑ c : S i, y ⟨i, (a', c)⟩ :=
-          single_le_sum (fun a' _ => sum_nonneg fun c _ => hy ⟨i, (a', c)⟩) (mem_univ a)
-        unfold dualScale
-        linarith
-      rw [sub_nonneg, div_le_one hK]
-      exact hle
-    · exact div_nonneg (hy ⟨i, (a, b)⟩) hK.le
-  · rw [← add_sum_erase univ _ (mem_univ a)]
-    simp only [dualTransitionMatrix, of_apply, ↓reduceIte]
-    have hrest : ∑ b ∈ univ.erase a,
-        (if a = b then 1 - (∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩) / dualScale y i
-         else y ⟨i, (a, b)⟩ / dualScale y i) =
-        (∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩) / dualScale y i := by
-      rw [sum_div]
-      refine sum_congr rfl fun b hb => ?_
-      rw [ite_eq_right (ne_of_mem_erase hb).symm]
-    rw [hrest, sub_add_cancel]
+    split_ifs
+    · rw [sub_nonneg, div_le_one hK]
+      have h1 : ∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩ ≤ ∑ c : S i, y ⟨i, (a, c)⟩ :=
+        sum_le_univ_sum_of_nonneg fun c => hy _
+      have h2 : ∑ c : S i, y ⟨i, (a, c)⟩ ≤ ∑ a' : S i, ∑ c : S i, y ⟨i, (a', c)⟩ :=
+        single_le_sum (fun a' _ => sum_nonneg fun c _ => hy ⟨i, (a', c)⟩) (mem_univ a)
+      linarith [show dualScale y i = 1 + ∑ a' : S i, ∑ c : S i, y ⟨i, (a', c)⟩ from rfl]
+    · exact div_nonneg (hy _) hK.le
+  · rw [← add_sum_erase univ _ (mem_univ a),
+      sum_congr rfl (g := fun b => y ⟨i, (a, b)⟩ / dualScale y i) fun b hb => by
+        simp [dualTransitionMatrix, (ne_of_mem_erase hb).symm], ← sum_div]
+    simp [dualTransitionMatrix]
 
 /-- The **stationary mixed strategy profile** induced by a dual vector `y`: each player `i` plays
 the stationary distribution `Matrix.stationaryVec (dualTransitionMatrix y i)`. -/
@@ -369,32 +326,22 @@ theorem stationaryProfile_flow_balance [∀ i, Nonempty (S i)] {y : Deviation ι
     (hy : 0 ≤ y) (i : ι) (b : S i) :
     ∑ a : S i, stationaryProfile y i a * y ⟨i, (a, b)⟩ =
       ∑ c : S i, stationaryProfile y i b * y ⟨i, (b, c)⟩ := by
-  have hM := dualTransitionMatrix_mem_rowStochastic hy i
   have hK : 0 < dualScale y i := dualScale_pos hy i
-  have hstat := congrFun (Matrix.stationaryVec_vecMul hM) b
+  have hstat :=
+    congrFun (Matrix.stationaryVec_vecMul (dualTransitionMatrix_mem_rowStochastic hy i)) b
   change ∑ a : S i, stationaryProfile y i a * dualTransitionMatrix y i a b =
     stationaryProfile y i b at hstat
-  rw [← add_sum_erase univ _ (mem_univ b)] at hstat
+  rw [← add_sum_erase univ _ (mem_univ b),
+    sum_congr rfl (g := fun a => stationaryProfile y i a * y ⟨i, (a, b)⟩ / dualScale y i)
+      fun a ha => by simp [dualTransitionMatrix, ne_of_mem_erase ha, mul_div_assoc],
+    ← sum_div] at hstat
   simp only [dualTransitionMatrix, of_apply, ↓reduceIte] at hstat
-  have herase : ∑ a ∈ univ.erase b,
-      stationaryProfile y i a *
-        (if a = b then 1 - (∑ c ∈ univ.erase a, y ⟨i, (a, c)⟩) / dualScale y i
-         else y ⟨i, (a, b)⟩ / dualScale y i) =
-      (∑ a ∈ univ.erase b, stationaryProfile y i a * y ⟨i, (a, b)⟩) / dualScale y i := by
-    rw [sum_div]
-    refine sum_congr rfl fun a ha => ?_
-    rw [ite_eq_right (ne_of_mem_erase ha), mul_div_assoc]
-  rw [herase] at hstat
   have hsub : (∑ a ∈ univ.erase b, stationaryProfile y i a * y ⟨i, (a, b)⟩) / dualScale y i =
       (stationaryProfile y i b * ∑ c ∈ univ.erase b, y ⟨i, (b, c)⟩) / dualScale y i := by
-    rw [mul_div_assoc]
-    linarith
-  have heq_erase : ∑ a ∈ univ.erase b, stationaryProfile y i a * y ⟨i, (a, b)⟩ =
-      stationaryProfile y i b * ∑ c ∈ univ.erase b, y ⟨i, (b, c)⟩ :=
-    (div_left_inj₀ hK.ne').1 hsub
+    rw [mul_div_assoc]; linarith
   rw [← add_sum_erase univ (fun a => stationaryProfile y i a * y ⟨i, (a, b)⟩) (mem_univ b),
     ← add_sum_erase univ (fun c => stationaryProfile y i b * y ⟨i, (b, c)⟩) (mem_univ b),
-    ← mul_sum, heq_erase]
+    ← mul_sum, (div_left_inj₀ hK.ne').1 hsub]
 
 variable [Fintype ι] [DecidableEq ι]
 
@@ -418,25 +365,13 @@ theorem ceMatrix_mulVec_productWeight (G : CostGame ι S) {p : ∀ i, S i → �
     (hp : ∀ i, ∑ a, p i a = 1) :
     ceMatrix G *ᵥ productWeight p = productDeviationVec G p := by
   funext ⟨i, a, b⟩
-  change ∑ s, ceMatrix G ⟨i, (a, b)⟩ s * productWeight p s =
-    p i a * (G.deviationCost p i a - G.deviationCost p i b)
-  have h1 : ∑ s, productWeight p s * (if s i = a then G.cost i s else 0) =
-      p i a * G.deviationCost p i a := by
-    rw [← CostGame.sum_ite_productWeight G p (hp i) a a]
-    refine sum_congr rfl fun s _ => ?_
-    split_ifs with hs
-    · rw [← hs, update_eq_self]
-    · rfl
-  have h2 := CostGame.sum_ite_productWeight G p (hp i) a b
-  have hsplit : ∑ s, ceMatrix G ⟨i, (a, b)⟩ s * productWeight p s =
-      (∑ s, productWeight p s * if s i = a then G.cost i s else 0) -
-        ∑ s, productWeight p s * if s i = a then G.cost i (update s i b) else 0 := by
-    rw [← sum_sub_distrib]
-    refine sum_congr rfl fun s _ => ?_
-    simp only [ceMatrix_apply]
-    split_ifs <;> ring
-  rw [hsplit, h1, h2]
-  ring
+  rw [productDeviationVec_apply, mul_sub, ← CostGame.sum_ite_productWeight G p (hp i) a a,
+    ← CostGame.sum_ite_productWeight G p (hp i) a b, ← sum_sub_distrib]
+  refine sum_congr rfl fun s _ => ?_
+  simp only [ceMatrix_apply]
+  split_ifs with hs
+  · rw [← hs, update_eq_self]; ring
+  · ring
 
 /-- **Papadimitriou's orthogonality identity** (Papadimitriou, 2005; [Papadimitriou2007],
 Section 2.7.2): for every nonnegative dual vector `y`, the expected-deviation vector of
@@ -458,12 +393,9 @@ theorem dotProduct_productDeviationVec_stationaryProfile [∀ i, Nonempty (S i)]
     rw [sum_comm (f := fun b a =>
       stationaryProfile y i a * y ⟨i, (a, b)⟩ * G.deviationCost (stationaryProfile y) i b),
       ← sum_sub_distrib]
-    refine sum_congr rfl fun a _ => ?_
-    rw [← sum_sub_distrib]
-    exact sum_congr rfl fun b _ => by ring
+    exact sum_congr rfl fun _ _ => by rw [← sum_sub_distrib]; exact sum_congr rfl fun _ _ => by ring
   rw [hsplit, sub_eq_zero]
-  refine sum_congr rfl fun b _ => ?_
-  rw [stationaryProfile_flow_balance hy i b]
+  exact sum_congr rfl fun b _ => by rw [stationaryProfile_flow_balance hy i b]
 
 /-- **Unconditional dual infeasibility** ("Against Hope", Papadimitriou, 2005; Hart and Schmeidler,
 1989): for every finite game `G` with nonempty strategy sets, the correlated-equilibrium dual LP
@@ -477,15 +409,9 @@ theorem not_exists_dual_ceMatrix [∀ i, Nonempty (S i)] (G : CostGame ι S) :
   have horth := dotProduct_productDeviationVec_stationaryProfile G hy0
   rw [← ceMatrix_mulVec_productWeight G (fun i => (hmix i).sum_eq_one),
     dotProduct_comm, dotProduct_mulVec] at horth
-  have hge : (1 : ℝ) ≤ (y ᵥ* ceMatrix G) ⬝ᵥ productWeight (stationaryProfile y) := by
-    calc (1 : ℝ) = ∑ s, productWeight (stationaryProfile y) s * 1 := by
-          simp [sum_productWeight (fun i => (hmix i).sum_eq_one)]
-      _ ≤ ∑ s, productWeight (stationaryProfile y) s * (y ᵥ* ceMatrix G) s :=
-          sum_le_sum fun s _ => mul_le_mul_of_nonneg_left (hy1 s)
-            (productWeight_nonneg (fun i => (hmix i).nonneg) s)
-      _ = (y ᵥ* ceMatrix G) ⬝ᵥ productWeight (stationaryProfile y) := by
-          simp only [dotProduct]
-          exact sum_congr rfl fun _ _ => mul_comm _ _
+  have hge := dotProduct_le_dotProduct_of_nonneg_right (u := 1) (v := y ᵥ* ceMatrix G)
+    hy1 (fun s => productWeight_nonneg (fun i => (hmix i).nonneg) s)
+  rw [one_dotProduct, sum_productWeight fun i => (hmix i).sum_eq_one, horth] at hge
   linarith
 
 end StationaryOracle
@@ -504,18 +430,11 @@ private theorem sum_mul_productWeight_update_single (p : ∀ i, S i → ℝ) (i 
   have hterm (a : S i) :
       p i a * productWeight (update p i (Pi.single a 1)) s =
         if a = s i then productWeight p s else 0 := by
-    rw [productWeight_def, ← mul_prod_erase univ (fun j => update p i (Pi.single a 1) j (s j))
-      (mem_univ i), update_self, productWeight_def,
-      ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i)]
-    have herase : ∏ j ∈ univ.erase i, update p i (Pi.single a 1) j (s j) =
-        ∏ j ∈ univ.erase i, p j (s j) :=
-      prod_congr rfl fun j hj => by rw [update_of_ne (ne_of_mem_erase hj)]
-    rw [herase]
-    by_cases h : a = s i
-    · subst h; simp
-    · simp [h]
-  simp_rw [hterm]
-  simp
+    rw [productWeight_def, ← mul_prod_erase univ _ (mem_univ i), update_self,
+      prod_congr rfl fun j hj => by rw [update_of_ne (ne_of_mem_erase hj)],
+      productWeight_def, ← mul_prod_erase univ (fun j => p j (s j)) (mem_univ i)]
+    by_cases h : a = s i <;> simp [h]
+  simp [hterm]
 
 /-- Averaging `productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y` over `a : S i` weighted by
 `p i a` equals `productDeviationVec G p ⬝ᵥ y`. -/
@@ -524,9 +443,7 @@ theorem sum_mul_dotProduct_productDeviationVec_update_single (G : CostGame ι S)
     ∑ a : S i, p i a * (productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y) =
       productDeviationVec G p ⬝ᵥ y := by
   have hupd_sum (a : S i) (j : ι) : ∑ b, update p i (Pi.single a 1) j b = 1 := by
-    rcases eq_or_ne j i with rfl | hji
-    · simp
-    · simp [hji, hp j]
+    rcases eq_or_ne j i with rfl | hji <;> simp [*, hp j]
   have hdot (q : ∀ j, S j → ℝ) (hq : ∀ j, ∑ b, q j b = 1) :
       productDeviationVec G q ⬝ᵥ y = (y ᵥ* ceMatrix G) ⬝ᵥ productWeight q := by
     rw [← ceMatrix_mulVec_productWeight G hq, dotProduct_comm, dotProduct_mulVec]
@@ -534,11 +451,8 @@ theorem sum_mul_dotProduct_productDeviationVec_update_single (G : CostGame ι S)
   simp_rw [hdot _ (hupd_sum _), dotProduct, mul_sum]
   rw [sum_comm]
   refine sum_congr rfl fun s _ => ?_
-  have : ∑ a : S i, p i a * ((y ᵥ* ceMatrix G) s * productWeight (update p i (Pi.single a 1)) s) =
-      (y ᵥ* ceMatrix G) s * ∑ a : S i, p i a * productWeight (update p i (Pi.single a 1)) s := by
-    rw [mul_sum]
-    exact sum_congr rfl fun a _ => by ring
-  rw [this, sum_mul_productWeight_update_single]
+  rw [← sum_mul_productWeight_update_single p i s, mul_sum]
+  exact sum_congr rfl fun _ _ => by ring
 
 /-- One player-fixing step of conditional-expectation derandomization: picks a pure strategy
 `a : S i` minimizing `productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y`. -/
@@ -552,21 +466,15 @@ private theorem chooseBestPure_le [∀ i, Nonempty (S i)] (G : CostGame ι S)
     (y : Deviation ι S → ℝ) {p : ∀ i, S i → ℝ} (hp : ∀ j, IsMixedStrategy (p j)) (i : ι) :
     productDeviationVec G (update p i (Pi.single (chooseBestPure G y p i) 1)) ⬝ᵥ y ≤
       productDeviationVec G p ⬝ᵥ y := by
-  set astar := chooseBestPure G y p i
-  have hmin : ∀ a : S i,
-      productDeviationVec G (update p i (Pi.single astar 1)) ⬝ᵥ y ≤
-        productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y := fun a =>
+  have hmin (a : S i) :
+      productDeviationVec G (update p i (Pi.single (chooseBestPure G y p i) 1)) ⬝ᵥ y ≤
+        productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y :=
     (Classical.choose_spec <| Finset.exists_min_image (univ : Finset (S i))
       (fun a => productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y) univ_nonempty).2
       a (mem_univ a)
-  calc productDeviationVec G (update p i (Pi.single astar 1)) ⬝ᵥ y
-      = ∑ a : S i, p i a * (productDeviationVec G (update p i (Pi.single astar 1)) ⬝ᵥ y) := by
-        rw [← sum_mul, (hp i).sum_eq_one, one_mul]
-    _ ≤ ∑ a : S i, p i a * (productDeviationVec G (update p i (Pi.single a 1)) ⬝ᵥ y) :=
-        sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hmin a) ((hp i).nonneg a)
-    _ = productDeviationVec G p ⬝ᵥ y :=
-        sum_mul_dotProduct_productDeviationVec_update_single G
-          (fun j => (hp j).sum_eq_one) y i
+  rw [← sum_mul_dotProduct_productDeviationVec_update_single G (fun j => (hp j).sum_eq_one) y i]
+  calc _ = ∑ a : S i, p i a * _ := by rw [← sum_mul, (hp i).sum_eq_one, one_mul]
+    _ ≤ _ := sum_le_sum fun a _ => mul_le_mul_of_nonneg_left (hmin a) ((hp i).nonneg a)
 
 /-- Recursive player-by-player derandomization along `e : Fin n ≃ ι`, fixing players
 `e 0, …, e (k - 1)` in order. -/
@@ -591,26 +499,18 @@ private theorem derandomizeStep_spec [∀ i, Nonempty (S i)] (G : CostGame ι S)
           Pi.single ((derandomizeStep G y e k hk p).2 (e j)) 1) ∧
       productDeviationVec G (derandomizeStep G y e k hk p).1 ⬝ᵥ y ≤
         productDeviationVec G p ⬝ᵥ y
-  | 0, _ => ⟨hp, fun j hj => (Nat.not_lt_zero _ hj).elim, le_rfl⟩
+  | 0, _ => ⟨hp, fun _ hj => (Nat.not_lt_zero _ hj).elim, le_rfl⟩
   | k + 1, hk => by
       obtain ⟨ih_mix, ih_eq, ih_le⟩ := derandomizeStep_spec G y e hp k (Nat.le_of_succ_le hk)
-      set prev := derandomizeStep G y e k (Nat.le_of_succ_le hk) p
-      set i := e ⟨k, hk⟩
-      set a := chooseBestPure G y prev.1 i
-      refine ⟨fun j => ?_, fun j hj => ?_, ?_⟩
-      · rcases eq_or_ne j i with rfl | hji
-        · simpa [derandomizeStep, prev, i, a] using isMixedStrategy_single a
-        · simpa [derandomizeStep, prev, i, a, update_of_ne hji] using ih_mix j
+      refine ⟨fun j => ?_, fun j hj => ?_, (chooseBestPure_le G y ih_mix _).trans ih_le⟩
+      · rcases eq_or_ne j (e ⟨k, hk⟩) with rfl | hji
+        · simpa [derandomizeStep] using isMixedStrategy_single _
+        · simpa [derandomizeStep, update_of_ne hji] using ih_mix j
       · rcases Nat.lt_succ_iff_lt_or_eq.1 hj with hlt | heq
-        · have hne : e j ≠ i := fun h => by
-            have := congrArg Fin.val (e.injective h)
-            simp only at this
-            omega
-          simpa [derandomizeStep, prev, i, a, update_of_ne hne] using ih_eq j hlt
-        · have hj' : j = ⟨k, hk⟩ := Fin.ext heq
-          subst hj'
-          simp [derandomizeStep]
-      · exact (chooseBestPure_le G y ih_mix i).trans ih_le
+        · have hne : e j ≠ e ⟨k, hk⟩ := fun h => by
+            have := congrArg Fin.val (e.injective h); simp only at this; omega
+          simpa [derandomizeStep, update_of_ne hne] using ih_eq j hlt
+        · have hj' : j = ⟨k, hk⟩ := Fin.ext heq; subst hj'; simp [derandomizeStep]
 
 /-- **Conditional-expectation derandomization** (Jiang and Leyton-Brown, 2015): given a dual vector
 `y` and mixed profile `p`, deterministically fixes players one by one using only
@@ -625,20 +525,17 @@ theorem derandomizeProfile_le [∀ i, Nonempty (S i)] (G : CostGame ι S)
     (y : Deviation ι S → ℝ) {p : ∀ i, S i → ℝ} (hp : ∀ j, IsMixedStrategy (p j)) :
     (y ᵥ* ceMatrix G) (derandomizeProfile G y p) ≤ productDeviationVec G p ⬝ᵥ y := by
   set e := (Fintype.equivFin ι).symm
-  obtain ⟨h_mix, h_eq, h_le⟩ :=
-    derandomizeStep_spec G y e hp (Fintype.card ι) le_rfl
-  set res := derandomizeStep G y e (Fintype.card ι) le_rfl p
-  have hsingle : res.1 = fun i => Pi.single (res.2 i) 1 := by
-    funext i
+  obtain ⟨h_mix, h_eq, h_le⟩ := derandomizeStep_spec G y e hp (Fintype.card ι) le_rfl
+  have hsingle : (derandomizeStep G y e (Fintype.card ι) le_rfl p).1 =
+      fun i => Pi.single (derandomizeProfile G y p i) 1 := funext fun i => by
     have hi := h_eq (e.symm i) (e.symm i).isLt
     rwa [e.apply_symm_apply] at hi
-  have hprod : productDeviationVec G res.1 ⬝ᵥ y = (y ᵥ* ceMatrix G) res.2 := by
-    rw [← ceMatrix_mulVec_productWeight G (fun i => (h_mix i).sum_eq_one),
-      dotProduct_comm, dotProduct_mulVec, hsingle]
-    simp only [dotProduct, productWeight_single, mul_ite, mul_one, mul_zero,
-      sum_ite_eq', mem_univ, ↓reduceIte]
-  rw [derandomizeProfile]
-  exact hprod ▸ h_le
+  rwa [← ceMatrix_mulVec_productWeight G (fun i => (h_mix i).sum_eq_one),
+    dotProduct_comm, dotProduct_mulVec, hsingle,
+    show (y ᵥ* ceMatrix G) ⬝ᵥ
+        productWeight (fun i => Pi.single (derandomizeProfile G y p i) 1) =
+      (y ᵥ* ceMatrix G) (derandomizeProfile G y p) by simp [dotProduct, productWeight_single]] at
+      h_le
 
 /-- For every nonnegative dual vector `y`, derandomizing `stationaryProfile y` yields a pure profile
 `s` with `(y ᵥ* ceMatrix G) s ≤ 0`. -/
@@ -667,10 +564,6 @@ private theorem not_ball_subset_of_ellipsoid_cuts {α : Type*} [Fintype α] [Dec
     (hN : 2 * (Fintype.card α : ℝ) * ((Fintype.card α : ℝ) + 1) * Real.log (R / r) < N) :
     False := by
   let A₀ : Matrix α α ℝ := (R ^ 2) • (1 : Matrix α α ℝ)
-  have hA₀ : A₀.PosDef := PosDef.sq_smul_one hR.ne'
-  have hP0 : P ⊆ ellipsoid A₀ 0 := by
-    rw [ellipsoid_sq_smul_one hR.ne']
-    simpa only [sub_zero] using hPR
   have hinv : ∀ t ≤ N,
       (Cslib.Algorithms.Ellipsoid.run cut A₀ 0 t).shape.PosDef ∧
       P ⊆ ellipsoid (Cslib.Algorithms.Ellipsoid.run cut A₀ 0 t).shape
@@ -683,27 +576,24 @@ private theorem not_ball_subset_of_ellipsoid_cuts {α : Type*} [Fintype α] [Dec
     induction t with
     | zero =>
       intro _
-      simp only [Cslib.Algorithms.Ellipsoid.run_zero]
-      exact ⟨hA₀, hP0, by simp⟩
+      rw [Cslib.Algorithms.Ellipsoid.run_zero]
+      refine ⟨PosDef.sq_smul_one hR.ne', ?_, by simp⟩
+      rw [ellipsoid_sq_smul_one hR.ne']
+      simpa only [sub_zero] using hPR
     | succ t ih =>
       intro ht
       obtain ⟨hpd, hsub, hvol⟩ := ih (Nat.le_of_succ_le ht)
       obtain ⟨a, hcut, ha0, hsep⟩ := hcuts t (Nat.lt_of_succ_le ht)
       rw [Cslib.Algorithms.Ellipsoid.run_succ, Cslib.Algorithms.Ellipsoid.step_of_eq_some hcut]
       refine ⟨hpd.centralCutShape ha0,
-        fun x hx => ellipsoid_inter_halfspace_subset hpd ha0 _ ⟨hsub hx, hsep x hx⟩, ?_⟩
-      refine (volume_ellipsoid_centralCut_lt hpd ha0 _).le.trans ?_
-      refine (mul_le_mul_right hvol _).trans_eq ?_
+        fun x hx => ellipsoid_inter_halfspace_subset hpd ha0 _ ⟨hsub hx, hsep x hx⟩,
+        (volume_ellipsoid_centralCut_lt hpd ha0 _).le.trans <|
+          (mul_le_mul_right hvol _).trans_eq ?_⟩
       rw [← mul_assoc, ← ENNReal.ofReal_mul (Real.exp_pos _).le, ← Real.exp_add]
-      congr 3
-      push_cast
-      ring
+      congr 3; push_cast; ring
   obtain ⟨_, hsubN, hvolN⟩ := hinv N le_rfl
   rw [← ellipsoid_sq_smul_one hr.ne'] at hzP
-  have h1 : volume (ellipsoid ((r ^ 2) • (1 : Matrix α α ℝ)) z) ≤
-      ENNReal.ofReal (Real.exp (-(N : ℝ) / (2 * ((Fintype.card α : ℝ) + 1)))) *
-        volume (ellipsoid A₀ 0) :=
-    (measure_mono (hzP.trans hsubN)).trans hvolN
+  have h1 := (measure_mono (hzP.trans hsubN)).trans hvolN
   rw [volume_ellipsoid_sq_smul_one hr, volume_ellipsoid_sq_smul_one hR, ← mul_assoc,
     ← ENNReal.ofReal_mul (Real.exp_pos _).le] at h1
   have h2 := Real.log_le_log (by positivity) <| (ENNReal.ofReal_le_ofReal_iff (by positivity)).mp <|
@@ -715,100 +605,106 @@ private theorem not_ball_subset_of_ellipsoid_cuts {α : Type*} [Fintype α] [Dec
   rw [Real.log_div hR.ne' hr.ne'] at hN
   linarith
 
-/-- Every nonempty polyhedron `{y ≥ 0 | U *ᵥ y ≥ 1}` admits a vertex (`Matrix.IsVertex`) of the
-combined inequality system `[-I; -U] *ᵥ y ≤ [0; -1]`. -/
-private theorem exists_vertex_nonneg_ge_one {κ α : Type*} [Fintype κ] [Fintype α]
-    [DecidableEq α] (U : Matrix κ α ℝ)
-    {y₀ : α → ℝ} (hy₀_nn : 0 ≤ y₀) (hy₀_ge : ∀ j, 1 ≤ (U *ᵥ y₀) j) :
-    let M : Matrix (α ⊕ κ) α ℝ := Matrix.fromRows (-1) (-U)
-    let b : α ⊕ κ → ℝ := Sum.elim 0 (fun _ => -1)
-    ∃ y : α → ℝ, Matrix.IsVertex M b y := by
+/-- **Shifted-ball ellipsoid exclusion for nonnegative dual polyhedra**: if `w ≥ 0` satisfies
+`∑ d, w d + 3 m r ≤ R` and `2 δ ≤ u t ⬝ᵥ w` on all valid steps `t`, where `|u t d| ≤ K` and
+`m * (K * (3 r)) ≤ δ`, then `B(w + 2r•1, r)` lies inside
+`Q = {y ≥ 0 | ∑ d, y d ≤ R ∧ ∀ t, valid t → δ ≤ u t ⬝ᵥ y} ⊆ B(0, R)`, so `N` steps of
+`Ellipsoid.run cut (R² • 1) 0` cannot all return valid nonzero cuts separating `Q` when
+`N > 2 m (m + 1) ln (R / r)`. -/
+private theorem not_exists_dual_of_ellipsoid_cuts {α : Type*} [Fintype α] [DecidableEq α]
+    {N : ℕ} {cut : (α → ℝ) → Option (α → ℝ)} {valid : Fin N → Prop} {u : Fin N → α → ℝ}
+    {r R δ K : ℝ} (hr : 0 < r) (hR : 0 < R)
+    {w : α → ℝ} (hw_nn : 0 ≤ w)
+    (hw_sum : ∑ d, w d + 3 * (Fintype.card α : ℝ) * r ≤ R)
+    (hw_ge : ∀ t : Fin N, valid t → 2 * δ ≤ u t ⬝ᵥ w)
+    (hu_bd : ∀ t : Fin N, valid t → ∀ d, |u t d| ≤ K)
+    (hpert : (Fintype.card α : ℝ) * (K * (3 * r)) ≤ δ)
+    (hcuts : ∀ t < N, ∃ a,
+      cut (Cslib.Algorithms.Ellipsoid.run cut ((R ^ 2) • 1) 0 t).center = some a ∧ a ≠ 0 ∧
+      ∀ y : α → ℝ, 0 ≤ y → (∑ d, y d ≤ R) → (∀ s : Fin N, valid s → δ ≤ u s ⬝ᵥ y) →
+        a ⬝ᵥ y ≤ a ⬝ᵥ (Cslib.Algorithms.Ellipsoid.run cut ((R ^ 2) • 1) 0 t).center)
+    (hN : 2 * (Fintype.card α : ℝ) * ((Fintype.card α : ℝ) + 1) * Real.log (R / r) < N) :
+    False := by
+  let Q : Set (α → ℝ) :=
+    {y | 0 ≤ y ∧ (∑ d, y d ≤ R) ∧ ∀ t : Fin N, valid t → δ ≤ u t ⬝ᵥ y}
+  refine not_ball_subset_of_ellipsoid_cuts hr hR (P := Q) (z := w + (2 * r) • fun _ => (1 : ℝ))
+    (fun y hy_ball => ?_) (fun y ⟨hy_nn, hy_sum, _⟩ => ?_)
+    (fun t ht => let ⟨a, h1, h2, h3⟩ := hcuts t ht
+      ⟨a, h1, h2, fun y hy => h3 y hy.1 hy.2.1 hy.2.2⟩) hN
+  · have hcoord (d : α) : w d + r ≤ y d ∧ |y d - w d| ≤ 3 * r := by
+      set v := y - (w + (2 * r) • fun _ => (1 : ℝ))
+      have hsq : v d ^ 2 ≤ r ^ 2 := by
+        rw [sq]
+        exact (single_le_sum (f := fun d' => v d' * v d') (fun _ _ => mul_self_nonneg _)
+          (mem_univ d)).trans hy_ball
+      have hv := abs_le.1 ((sq_le_sq.1 hsq).trans_eq (abs_of_pos hr))
+      simp only [v, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_one] at hv
+      exact ⟨by linarith [hv.1], abs_le.2 ⟨by linarith [hv.1], by linarith [hv.2]⟩⟩
+    refine ⟨fun d => show 0 ≤ y d by linarith [(hcoord d).1, show 0 ≤ w d from hw_nn d], ?_,
+      fun t ht => ?_⟩
+    · calc ∑ d, y d ≤ ∑ d, (w d + 3 * r) :=
+            sum_le_sum fun d _ => by linarith [(abs_le.1 (hcoord d).2).2]
+        _ = ∑ d, w d + 3 * (Fintype.card α : ℝ) * r := by
+            rw [sum_add_distrib, sum_const, card_univ, nsmul_eq_mul]; ring
+        _ ≤ R := hw_sum
+    · have hdiff : |u t ⬝ᵥ (y - w)| ≤ (Fintype.card α : ℝ) * (K * (3 * r)) := calc
+        |u t ⬝ᵥ (y - w)| ≤ ∑ d, |u t d * (y d - w d)| := abs_sum_le_sum_abs _ _
+        _ ≤ ∑ _d : α, K * (3 * r) := sum_le_sum fun d _ => by
+            rw [abs_mul]
+            exact mul_le_mul (hu_bd t ht d) (hcoord d).2 (abs_nonneg _)
+              ((abs_nonneg _).trans (hu_bd t ht d))
+        _ = (Fintype.card α : ℝ) * (K * (3 * r)) := by rw [sum_const, card_univ, nsmul_eq_mul]
+      rw [dotProduct_sub] at hdiff
+      linarith [(abs_le.1 hdiff).1, hw_ge t ht]
+  · have hsq : y ⬝ᵥ y ≤ (∑ d, y d) ^ 2 := by
+      rw [dotProduct, sq, sum_mul]
+      exact sum_le_sum fun d _ => by
+        rw [mul_sum]
+        exact single_le_sum (fun d' _ => mul_nonneg (hy_nn d) (hy_nn d')) (mem_univ d)
+    exact hsq.trans (pow_le_pow_left₀ (sum_nonneg fun d _ => hy_nn d) hy_sum 2)
+
+/-- The negated basis vector `-Pi.single d₀ 1` is nonzero and separates any point with negative
+`d₀`-coordinate from the nonnegative orthant. -/
+private theorem neg_single_cut {α : Type*} [Fintype α] [DecidableEq α] {c : α → ℝ} {d₀ : α}
+    (hc : c d₀ < 0) :
+    -(Pi.single d₀ (1 : ℝ) : α → ℝ) ≠ 0 ∧
+      ∀ y : α → ℝ, 0 ≤ y → (-Pi.single d₀ (1 : ℝ)) ⬝ᵥ y ≤ (-Pi.single d₀ (1 : ℝ)) ⬝ᵥ c := by
+  refine ⟨fun h0 => by simpa using congrFun h0 d₀, fun y hy => ?_⟩
+  rw [neg_dotProduct, neg_dotProduct, neg_le_neg_iff]
+  simpa [dotProduct, Pi.single_apply] using hc.le.trans (hy d₀)
+
+/-- Every nonempty line-free polyhedron `{y | M *ᵥ y ≤ b}` (`ker M = 0`) admits a vertex. -/
+private theorem exists_vertex_of_mulVec_eq_zero {ρ α : Type*} [Fintype ρ] [Fintype α]
+    {M : Matrix ρ α ℝ} {b : ρ → ℝ} (hker : ∀ v, M *ᵥ v = 0 → v = 0)
+    {y : α → ℝ} (hy : M *ᵥ y ≤ b) :
+    ∃ yStar : α → ℝ, Matrix.IsVertex M b yStar := by
   classical
-  intro M b
-  have hmem_iff (y : α → ℝ) : M *ᵥ y ≤ b ↔ 0 ≤ y ∧ ∀ j, 1 ≤ (U *ᵥ y) j := by
-    rw [Matrix.fromRows_mulVec, Sum.elim_le_elim_iff, neg_mulVec, one_mulVec, neg_mulVec]
-    constructor
-    · rintro ⟨h1, h2⟩
-      exact ⟨fun d => by
-          have := h1 d
-          simp only [Pi.neg_apply, Pi.zero_apply] at this
-          change 0 ≤ y d; linarith,
-        fun j => by
-          have := h2 j
-          simp only [Pi.neg_apply] at this
-          linarith⟩
-    · rintro ⟨h1, h2⟩
-      exact ⟨fun d => by
-          have : (0 : ℝ) ≤ y d := h1 d
-          simp only [Pi.neg_apply, Pi.zero_apply]; linarith,
-        fun j => by
-          simp only [Pi.neg_apply]; linarith [h2 j]⟩
-  let tightKer (y : α → ℝ) : Submodule ℝ (α → ℝ) :=
-    { carrier := {v | ∀ r ∈ Matrix.tightRows M b y, (M *ᵥ v) r = 0}
-      zero_mem' := fun r _ => by simp
-      add_mem' := fun {u v} hu hv r hr => by
-        rw [mulVec_add, Pi.add_apply, hu r hr, hv r hr, add_zero]
-      smul_mem' := fun c {v} hv r hr => by rw [mulVec_smul, Pi.smul_apply, hv r hr, smul_zero] }
-  -- Descend on `Module.finrank ℝ (tightKer y)` until `tightKer y = ⊥`.
-  suffices hrec : ∀ (k : ℕ) (y : α → ℝ), M *ᵥ y ≤ b → Module.finrank ℝ (tightKer y) ≤ k →
-      ∃ yStar : α → ℝ, Matrix.IsVertex M b yStar by
-    exact hrec (Fintype.card α) y₀ ((hmem_iff y₀).2 ⟨hy₀_nn, hy₀_ge⟩)
-      ((Submodule.finrank_le (tightKer y₀)).trans_eq (Module.finrank_pi ℝ))
-  intro k
-  induction k with
-  | zero =>
-    intro y hy hdim
-    refine ⟨y, Matrix.isVertex_iff.2 ⟨hy, fun v hv => ?_⟩⟩
-    have hbot : tightKer y = ⊥ := Submodule.finrank_eq_zero.1 (Nat.le_zero.1 hdim)
-    have hvmem : v ∈ tightKer y := hv
-    rw [hbot, Submodule.mem_bot] at hvmem
-    exact hvmem
-  | succ k ih =>
-    intro y hy hdim
-    by_cases hbot : tightKer y = ⊥
-    · refine ⟨y, Matrix.isVertex_iff.2 ⟨hy, fun v hv => ?_⟩⟩
-      have hvmem : v ∈ tightKer y := hv
-      rw [hbot, Submodule.mem_bot] at hvmem
-      exact hvmem
-    · obtain ⟨v₀, hv₀_mem, hv₀_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hbot
-      obtain ⟨d₀, hd₀⟩ := Function.ne_iff.1 hv₀_ne
-      obtain ⟨v, hv_mem, hv_pos⟩ : ∃ v ∈ tightKer y, ∃ r : α ⊕ κ, 0 < (M *ᵥ v) r := by
-        rcases lt_or_gt_of_ne hd₀ with hlt | hgt
-        · refine ⟨v₀, hv₀_mem, Sum.inl d₀, ?_⟩
-          simpa [M, fromRows_mulVec, neg_mulVec, one_mulVec] using neg_pos.2 hlt
-        · refine ⟨-v₀, (tightKer y).neg_mem hv₀_mem, Sum.inl d₀, ?_⟩
-          simpa [M, fromRows_mulVec, neg_mulVec, one_mulVec] using hgt
-      let Spos : Finset (α ⊕ κ) := univ.filter fun r => 0 < (M *ᵥ v) r
-      obtain ⟨r₀, hr₀⟩ := hv_pos
-      obtain ⟨r₁, hr₁S, hr₁_min⟩ := exists_min_image Spos
-        (fun r => (b r - (M *ᵥ y) r) / (M *ᵥ v) r) ⟨r₀, mem_filter.2 ⟨mem_univ _, hr₀⟩⟩
-      have hr₁_pos : 0 < (M *ᵥ v) r₁ := (mem_filter.1 hr₁S).2
-      set t : ℝ := (b r₁ - (M *ᵥ y) r₁) / (M *ᵥ v) r₁
-      have ht_nn : 0 ≤ t := div_nonneg (sub_nonneg.2 (hy r₁)) hr₁_pos.le
-      let y' : α → ℝ := y + t • v
-      have hy' : M *ᵥ y' ≤ b := fun r => by
-        rw [mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-        rcases lt_or_ge 0 ((M *ᵥ v) r) with hpos | hle
-        · have hle_t := (le_div_iff₀ hpos).1 (hr₁_min r (mem_filter.2 ⟨mem_univ _, hpos⟩))
-          linarith
-        · linarith [hy r, mul_nonpos_of_nonneg_of_nonpos ht_nn hle]
-      have htight_sub : Matrix.tightRows M b y ⊆ Matrix.tightRows M b y' := fun r hr => by
-        have hmv : (M *ᵥ v) r = 0 := hv_mem r hr
-        rw [Matrix.mem_tightRows] at hr ⊢
-        rw [mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul, hmv,
-          mul_zero, add_zero, hr]
-      have hr₁_tight : r₁ ∈ Matrix.tightRows M b y' := by
-        rw [Matrix.mem_tightRows, mulVec_add, mulVec_smul, Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-        dsimp only [t]
-        rw [div_mul_cancel₀ _ hr₁_pos.ne']
-        ring
-      have hker_lt : tightKer y' < tightKer y := by
-        refine lt_of_le_of_ne (fun w hw r hr => hw r (htight_sub hr)) fun heq => ?_
-        have hv' : v ∈ tightKer y' := heq.symm ▸ hv_mem
-        linarith [hv' r₁ hr₁_tight]
-      have hdim_lt : Module.finrank ℝ (tightKer y') < Module.finrank ℝ (tightKer y) :=
-        Submodule.finrank_lt_finrank_of_lt hker_lt
-      exact ih y' hy' (by omega)
+  let tightKer (z : α → ℝ) : Submodule ℝ (α → ℝ) :=
+    LinearMap.ker (M.submatrix (Subtype.val : Matrix.tightRows M b z → ρ) id).mulVecLin
+  have hmem (z v : α → ℝ) : v ∈ tightKer z ↔ ∀ r ∈ Matrix.tightRows M b z, (M *ᵥ v) r = 0 := by
+    simp [tightKer, funext_iff, mulVec, dotProduct]
+  by_cases hbot : tightKer y = ⊥
+  · exact ⟨y, Matrix.isVertex_iff.2 ⟨hy, fun v hv => by simpa [hbot] using (hmem y v).2 hv⟩⟩
+  · obtain ⟨v₀, hv₀, hv₀_ne⟩ := Submodule.exists_mem_ne_zero_of_ne_bot hbot
+    obtain ⟨r₀, hr₀⟩ := Function.ne_iff.1 (mt (hker v₀) hv₀_ne)
+    obtain ⟨v, hv, hr⟩ : ∃ v ∈ tightKer y, 0 < (M *ᵥ v) r₀ :=
+      (lt_or_gt_of_ne hr₀).elim
+        (fun h => ⟨-v₀, (tightKer y).neg_mem hv₀, by simpa [mulVec_neg] using h⟩)
+        (fun h => ⟨v₀, hv₀, h⟩)
+    obtain ⟨t, r₁, hr₁_pos, hy', hr₁_tight⟩ := Matrix.exists_tight_add_smul hy hr
+    have hlt : tightKer (y + t • v) < tightKer y := by
+      refine lt_of_le_of_ne
+        (fun w hw => (hmem _ _).2 fun r hrt => (hmem _ _).1 hw r ?_) fun heq => ?_
+      · simp [Matrix.mem_tightRows, mulVec_add, mulVec_smul, (hmem y v).1 hv r hrt,
+          Matrix.mem_tightRows.1 hrt]
+      · linarith [(hmem _ _).1 (heq.symm ▸ hv) r₁ (Matrix.mem_tightRows.2 hr₁_tight)]
+    exact exists_vertex_of_mulVec_eq_zero hker hy'
+termination_by
+  open Classical in
+  Module.finrank ℝ
+    (LinearMap.ker (M.submatrix (Subtype.val : Matrix.tightRows M b y → ρ) id).mulVecLin)
+decreasing_by
+  exact Submodule.finrank_lt_finrank_of_lt hlt
 
 /-- **Cramer bound for integer-coefficient dual polyhedra**: if `U : Matrix κ α ℤ` has entries
 bounded by `H ≥ 1` and `{y ≥ 0 | U *ᵥ y ≥ 1}` is nonempty, then it contains a point `y*` with
@@ -825,156 +721,70 @@ private theorem exists_bounded_solution_of_int_ge_one {κ α : Type*} [Finite κ
   let b : α ⊕ κ → ℤ := Sum.elim 0 (fun _ => -1)
   let Mℝ : Matrix (α ⊕ κ) α ℝ := M.map (Int.cast : ℤ → ℝ)
   let bℝ : α ⊕ κ → ℝ := fun r => (b r : ℝ)
-  have hMℝ_eq : Mℝ = Matrix.fromRows (-1 : Matrix α α ℝ) (-(U.map (Int.cast : ℤ → ℝ))) := by
-    ext (d | j) d'
-    · by_cases h : d = d' <;> simp [Mℝ, M, h]
-    · simp [Mℝ, M]
-  have hbℝ_eq : bℝ = Sum.elim (0 : α → ℝ) (fun _ : κ => (-1 : ℝ)) := by
-    ext (d | j) <;> simp [bℝ, b]
-  obtain ⟨y, hy_vert⟩ := exists_vertex_nonneg_ge_one (U.map (Int.cast : ℤ → ℝ)) hy₀_nn hy₀_ge
-  rw [← hMℝ_eq, ← hbℝ_eq] at hy_vert
+  have hMℝ_inl (v : α → ℝ) (d : α) : (Mℝ *ᵥ v) (.inl d) = -v d := by
+    simp [Mℝ, M, mulVec, dotProduct, Matrix.one_apply]
+  have hMℝ_inr (v : α → ℝ) (j : κ) : (Mℝ *ᵥ v) (.inr j) = -(U.map (Int.cast : ℤ → ℝ) *ᵥ v) j := by
+    simp [Mℝ, M, mulVec, dotProduct]
+  obtain ⟨y, hy_vert⟩ := exists_vertex_of_mulVec_eq_zero (M := Mℝ) (b := bℝ)
+    (fun v hv => funext fun d => by simpa [hMℝ_inl] using congrFun hv (.inl d))
+    (fun | .inl d => by simpa [hMℝ_inl, bℝ, b] using hy₀_nn d
+         | .inr j => by
+             simp only [hMℝ_inr, bℝ, b, Sum.elim_inr, Int.cast_neg, Int.cast_one]
+             linarith [hy₀_ge j])
   obtain ⟨hy_feas, hy_ker⟩ := Matrix.isVertex_iff.1 hy_vert
-  have hy_nn : 0 ≤ y := fun d => by
-    have h := hy_feas (Sum.inl d)
-    rw [hMℝ_eq, hbℝ_eq, fromRows_mulVec] at h
-    simpa [neg_mulVec, one_mulVec] using h
-  have hy_ge : ∀ j, 1 ≤ (U.map (Int.cast : ℤ → ℝ) *ᵥ y) j := fun j => by
-    have h := hy_feas (Sum.inr j)
-    rw [hMℝ_eq, hbℝ_eq, fromRows_mulVec] at h
-    simp only [Sum.elim_inr, neg_mulVec, Pi.neg_apply] at h
-    linarith
-  -- The tight rows of `Mℝ` span `α → ℝ`.
+  -- Extract a nonsingular `α × α` submatrix `A` from the tight rows of `y`.
   let T := Matrix.tightRows Mℝ bℝ y
   let B : Matrix T α ℝ := Mℝ.submatrix Subtype.val id
-  have hB_inj : Function.Injective B.mulVecLin := by
-    rw [injective_iff_map_eq_zero]
-    intro v hv
-    refine hy_ker v fun r hr => ?_
-    have hv' := congrFun hv ⟨r, hr⟩
-    simpa [B, Matrix.mulVecLin_apply, mulVec, dotProduct] using hv'
-  have hB_rank : B.rank = Fintype.card α := by
-    rw [← Matrix.finrank_range_mulVecLin, LinearMap.finrank_range_of_inj hB_inj, Module.finrank_pi]
+  have hB_inj : Function.Injective B.mulVecLin :=
+    LinearMap.ker_eq_bot.1 <| LinearMap.ker_eq_bot'.2 fun v hv =>
+      hy_ker v fun r hr => congrFun hv ⟨r, hr⟩
   have hspan_top : Submodule.span ℝ (Set.range fun r : T => Mℝ r.val) = ⊤ :=
     Submodule.eq_top_of_finrank_eq <| by
-      have hrow : Module.finrank ℝ (Submodule.span ℝ (Set.range fun r : T => Mℝ r.val)) = B.rank :=
-        Matrix.finrank_span_range_row B
-      rw [hrow, hB_rank, Module.finrank_pi]
-  -- Extract a basis of `α → ℝ` from the tight rows.
+      rw [show (fun r : T => Mℝ r.val) = B.row from rfl, Matrix.finrank_span_range_row B,
+        ← Matrix.finrank_range_mulVecLin, LinearMap.finrank_range_of_inj hB_inj, Module.finrank_pi]
   obtain ⟨t, ht_sub, hspan_t, hlin_t⟩ :=
     exists_linearIndependent ℝ (Set.range fun r : T => Mℝ r.val)
-  rw [hspan_top] at hspan_t
-  have hfin_t : Finite t := Set.finite_coe_iff.2 ((Set.finite_range _).subset ht_sub)
+  have : Finite t := Set.finite_coe_iff.2 ((Set.finite_range _).subset ht_sub)
   have : Fintype t := Fintype.ofFinite t
-  let bas : Module.Basis t ℝ (α → ℝ) :=
-    Module.Basis.mk hlin_t (by simpa [Subtype.range_coe_subtype] using le_of_eq hspan_t.symm)
   have hcard_t : Fintype.card t = Fintype.card α := by
-    have := Module.finrank_eq_card_basis bas
+    have := Module.finrank_eq_card_basis
+      (Module.Basis.mk hlin_t (by simpa [Subtype.range_coe_subtype, hspan_top] using hspan_t.ge))
     rw [Module.finrank_pi] at this
     exact this.symm
   let e : α ≃ t := (Fintype.equivOfCardEq hcard_t).symm
-  have hrow_ex (a : α) : ∃ r : T, Mℝ r.val = (e a).val := ht_sub (e a).property
-  choose rowIdx hrowIdx using hrow_ex
+  choose rowIdx hrowIdx using fun a => ht_sub (e a).property
   let A : Matrix α α ℤ := M.submatrix (fun a => (rowIdx a).val) id
   let rhs : α → ℤ := fun a => b (rowIdx a).val
-  have hAℝ_eq : A.map (Int.cast : ℤ → ℝ) = Matrix.of (fun a => (e a).val) := by
-    ext a d
-    simpa [A, Mℝ] using congrFun (hrowIdx a) d
-  have hAℝ_lin : LinearIndependent ℝ (A.map (Int.cast : ℤ → ℝ)) := by
-    rw [hAℝ_eq]
-    exact hlin_t.comp e e.injective
-  have hAℝ_det : (A.map (Int.cast : ℤ → ℝ)).det ≠ 0 :=
-    ((Matrix.isUnit_iff_isUnit_det _).1 (Matrix.linearIndependent_row_iff_isUnit.1 hAℝ_lin)).ne_zero
-  have hA_det : A.det ≠ 0 := fun h0 => hAℝ_det <| by
-    have hmap : ((Int.castRingHom ℝ).mapMatrix A).det = (Int.castRingHom ℝ) A.det :=
-      ((Int.castRingHom ℝ).map_det A).symm
-    simpa [h0] using hmap
-  have hAy : A.map (Int.cast : ℤ → ℝ) *ᵥ y = fun a => (rhs a : ℝ) := by
-    ext a
-    have ht := Matrix.mem_tightRows.1 (rowIdx a).property
-    simpa [A, rhs, Mℝ, bℝ, mulVec, dotProduct] using ht
-  have hcramer := Matrix.map_cramer_eq_det_smul (Int.castRingHom ℝ) hAy
-  have hM_bound : ∀ r d, |M r d| ≤ (H : ℤ) := by
-    rintro (d₀ | j) d
-    · by_cases h : d₀ = d
-      · subst h
-        have hval : M (Sum.inl d₀) d₀ = -1 := by simp [M]
-        rw [hval, abs_neg, abs_one]
-        exact_mod_cast hH
-      · have hval : M (Sum.inl d₀) d = 0 := by simp [M, h]
-        rw [hval, abs_zero]
-        exact Nat.cast_nonneg H
-    · simpa [M] using hU j d
-  have hb_bound : ∀ r, |b r| ≤ (H : ℤ) := by
-    rintro (d₀ | j)
-    · simp [b]
-    · simp only [b, Sum.elim_inr, abs_neg, abs_one]; exact_mod_cast hH
-  have hA_bound : ∀ a d, |A a d| ≤ (H : ℤ) := fun a d => hM_bound (rowIdx a).val d
-  have hrhs_bound : ∀ a, |rhs a| ≤ (H : ℤ) := fun a => hb_bound (rowIdx a).val
-  refine ⟨y, hy_nn, hy_ge, fun d => ?_⟩
-  have hdet_ge : (1 : ℝ) ≤ |(A.det : ℝ)| := by
-    have : (1 : ℤ) ≤ |A.det| := Int.one_le_abs hA_det
-    exact_mod_cast this
-  have hcram_d := congrFun hcramer d
-  simp only [eq_intCast, Pi.smul_apply, smul_eq_mul] at hcram_d
-  have habs_le : |(Matrix.cramer A rhs d : ℝ)| ≤ ((Fintype.card α)! * H ^ Fintype.card α : ℕ) := by
-    exact_mod_cast Matrix.abs_cramer_le hA_bound hrhs_bound d
+  have hAℝ_eq : A.map (Int.cast : ℤ → ℝ) = Matrix.of (fun a => (e a).val) :=
+    Matrix.ext fun a d => by simpa [A, Mℝ] using congrFun (hrowIdx a) d
+  have hA_det : A.det ≠ 0 := by
+    have hAℝ_lin : LinearIndependent ℝ (A.map (Int.cast : ℤ → ℝ)) := by
+      rw [hAℝ_eq]; exact hlin_t.comp e e.injective
+    have hdetℝ : (A.map (Int.cast : ℤ → ℝ)).det ≠ 0 :=
+      ((Matrix.isUnit_iff_isUnit_det _).1
+        (Matrix.linearIndependent_row_iff_isUnit.1 hAℝ_lin)).ne_zero
+    exact fun h => hdetℝ <| by simpa [h] using ((Int.castRingHom ℝ).map_det A).symm
+  have hcramer := Matrix.map_cramer_eq_det_smul (Int.castRingHom ℝ) (A := A) (b := rhs) (y := y) <|
+    funext fun a => by
+      simpa [A, rhs, Mℝ, bℝ, mulVec, dotProduct] using Matrix.mem_tightRows.1 (rowIdx a).property
+  have hA_bound (a d : α) : |A a d| ≤ (H : ℤ) := by
+    rcases h : (rowIdx a).val with d₀ | j <;> simp only [A, submatrix_apply, id_eq, h, M]
+    · by_cases hdd : d₀ = d <;> simp [hdd, hH]
+    · simpa using hU j d
+  have hrhs_bound (a : α) : |rhs a| ≤ (H : ℤ) := by
+    rcases h : (rowIdx a).val with d₀ | j <;> simp [rhs, h, b, hH]
+  refine ⟨y, fun d => by simpa [hMℝ_inl, bℝ, b] using hy_feas (.inl d), fun j => by
+      have h := hy_feas (.inr j)
+      simp only [hMℝ_inr, bℝ, b, Sum.elim_inr, Int.cast_neg, Int.cast_one] at h; linarith,
+    fun d => ?_⟩
+  have hdet_ge : (1 : ℝ) ≤ |(A.det : ℝ)| := by exact_mod_cast Int.one_le_abs hA_det
+  have hcram_d : (Matrix.cramer A rhs d : ℝ) = (A.det : ℝ) * y d := by
+    simpa only [eq_intCast, Pi.smul_apply, smul_eq_mul] using congrFun hcramer d
   calc y d ≤ |y d| := le_abs_self _
     _ ≤ |(A.det : ℝ)| * |y d| := le_mul_of_one_le_left (abs_nonneg _) hdet_ge
-    _ = |(A.det : ℝ) * y d| := (abs_mul _ _).symm
-    _ = |(Matrix.cramer A rhs d : ℝ)| := by rw [← hcram_d]
-    _ ≤ ((Fintype.card α)! * H ^ Fintype.card α : ℕ) := habs_le
-
-/-- A point `y` of the Euclidean ball of radius `r > 0` around `w + 2 r • 1` satisfies
-`w d + r ≤ y d` and `|y d - w d| ≤ 3 r` in every coordinate `d`. -/
-private theorem coord_bounds_of_mem_shiftedBall {α : Type*} [Fintype α] {w y : α → ℝ} {r : ℝ}
-    (hr : 0 < r)
-    (hball : (y - (w + (2 * r) • fun _ => 1)) ⬝ᵥ (y - (w + (2 * r) • fun _ => 1)) ≤ r ^ 2)
-    (d : α) : w d + r ≤ y d ∧ |y d - w d| ≤ 3 * r := by
-  set v := y - (w + (2 * r) • fun _ => (1 : ℝ))
-  have hsq : v d ^ 2 ≤ r ^ 2 := by
-    rw [sq]
-    exact (single_le_sum (f := fun d' => v d' * v d') (fun d' _ => mul_self_nonneg _)
-      (mem_univ d)).trans hball
-  have hv := abs_le.1 ((sq_le_sq.1 hsq).trans_eq (abs_of_pos hr))
-  simp only [v, Pi.sub_apply, Pi.add_apply, Pi.smul_apply, smul_eq_mul, mul_one] at hv
-  exact ⟨by linarith [hv.1], abs_le.2 ⟨by linarith [hv.1], by linarith [hv.2]⟩⟩
-
-/-- If `|u d| ≤ K` and `|v d - w d| ≤ L` in every coordinate, then `u ⬝ᵥ v` falls short of
-`u ⬝ᵥ w` by at most `Fintype.card α * (K * L)`. -/
-private theorem dotProduct_sub_card_mul_le {α : Type*} [Fintype α] {u v w : α → ℝ} {K L : ℝ}
-    (hu : ∀ d, |u d| ≤ K) (hv : ∀ d, |v d - w d| ≤ L) :
-    u ⬝ᵥ w - Fintype.card α * (K * L) ≤ u ⬝ᵥ v := by
-  have h : |u ⬝ᵥ (v - w)| ≤ Fintype.card α * (K * L) := by
-    calc |u ⬝ᵥ (v - w)| ≤ ∑ d, |u d * (v d - w d)| := abs_sum_le_sum_abs _ _
-      _ ≤ ∑ _d : α, K * L := sum_le_sum fun d _ => by
-          rw [abs_mul]
-          exact mul_le_mul (hu d) (hv d) (abs_nonneg _) ((abs_nonneg _).trans (hu d))
-      _ = Fintype.card α * (K * L) := by rw [sum_const, card_univ, nsmul_eq_mul]
-  rw [dotProduct_sub] at h
-  linarith [(abs_le.1 h).1]
-
-/-- For a nonnegative vector `y`, `y ⬝ᵥ y ≤ (∑ d, y d) ^ 2`. -/
-private theorem dotProduct_self_le_sq_sum_of_nonneg {α : Type*} [Fintype α] {y : α → ℝ}
-    (hy : 0 ≤ y) : y ⬝ᵥ y ≤ (∑ d, y d) ^ 2 := by
-  rw [dotProduct, sq, sum_mul]
-  refine sum_le_sum fun d _ => ?_
-  rw [mul_sum]
-  exact single_le_sum (fun d' _ => mul_nonneg (hy d) (hy d')) (mem_univ d)
-
-/-- The negated basis vector `-Pi.single d₀ 1` is nonzero and separates any point with negative
-`d₀`-coordinate from the nonnegative orthant. -/
-private theorem neg_single_ne_zero {α : Type*} [DecidableEq α] (d₀ : α) :
-    -(Pi.single d₀ (1 : ℝ) : α → ℝ) ≠ 0 := fun h0 => by
-  have := congrFun h0 d₀
-  simp at this
-
-private theorem neg_single_dotProduct_le {α : Type*} [Fintype α] [DecidableEq α]
-    {c y : α → ℝ} {d₀ : α} (hc : c d₀ < 0) (hy : 0 ≤ y) :
-    (-Pi.single d₀ (1 : ℝ)) ⬝ᵥ y ≤ (-Pi.single d₀ (1 : ℝ)) ⬝ᵥ c := by
-  rw [neg_dotProduct, neg_dotProduct, neg_le_neg_iff]
-  simp only [dotProduct, Pi.single_apply, ite_mul, one_mul, zero_mul, sum_ite_eq',
-    mem_univ, ↓reduceIte]
-  exact hc.le.trans (hy d₀)
+    _ = |(Matrix.cramer A rhs d : ℝ)| := by rw [← abs_mul, ← hcram_d]
+    _ ≤ ((Fintype.card α)! * H ^ Fintype.card α : ℕ) := by
+        exact_mod_cast Matrix.abs_cramer_le hA_bound hrhs_bound d
 
 end EllipsoidHelpers
 
@@ -1043,171 +853,107 @@ theorem ellipsoidAgainstHope_approx (G : CostGame ι S) {B ε : ℝ}
         G.IsApproxCorrelatedEquilibrium (fun i => 4 * (Fintype.card (S i) : ℝ) * ε) σ := by
   classical
   intro runState visitedProfile
-  have hvp_mix : ∀ t : Fin N, ∀ i, IsMixedStrategy (visitedProfile t i) := fun t i => by
-    dsimp only [visitedProfile]
-    split_ifs with h
-    · exact stationaryProfile_isMixedStrategy h i
-    · exact stationaryProfile_isMixedStrategy le_rfl i
-  -- Helper: turning a convex combination `α` with bounded expected deviations into an `ε'`-CE.
-  have hmk_approx : ∀ (α : Fin N → ℝ), IsMixedStrategy α →
-      (∀ d : Deviation ι S, ∑ t : Fin N, α t * productDeviationVec G (visitedProfile t) d ≤ 4 * ε) →
-      ∃ σ : Convexity.StdSimplex ℝ (∀ i, S i),
-        (∀ s, σ.weights s = ∑ t : Fin N, α t * productWeight (visitedProfile t) s) ∧
-        G.IsApproxCorrelatedEquilibrium (fun i => 4 * (Fintype.card (S i) : ℝ) * ε) σ := by
-    intro α hα hbound
-    have hsum1 (t : Fin N) := sum_productWeight fun i => (hvp_mix t i).sum_eq_one
+  have hvp_mix (t : Fin N) (i : ι) : IsMixedStrategy (visitedProfile t i) := by
+    dsimp only [visitedProfile]; split_ifs with h
+    exacts [stationaryProfile_isMixedStrategy h i, stationaryProfile_isMixedStrategy le_rfl i]
+  suffices ∃ α : Fin N → ℝ, IsMixedStrategy α ∧
+      ∀ d, ∑ t : Fin N, α t * productDeviationVec G (visitedProfile t) d ≤ 4 * ε by
+    obtain ⟨α, hα, hbound⟩ := this
     let σ := Convexity.StdSimplex.ofFintype
       (fun s => ∑ t : Fin N, α t * productWeight (visitedProfile t) s)
       (fun s => sum_nonneg fun t _ => mul_nonneg (hα.nonneg t)
         (productWeight_nonneg (fun i => (hvp_mix t i).nonneg) s))
-      (by rw [sum_comm]; simp only [← mul_sum, hsum1, mul_one, hα.sum_eq_one])
-    refine ⟨σ, fun s => Convexity.StdSimplex.weights_ofFintype _ _ _ s, ?_⟩
+      (by rw [sum_comm]; simp [← mul_sum, sum_productWeight fun i => (hvp_mix _ i).sum_eq_one,
+          hα.sum_eq_one])
+    refine ⟨α, hα, hvp_mix, σ, fun _ => rfl, ?_⟩
     convert isApproxCorrelatedEquilibrium_of_ceMatrix_mulVec_le (σ := σ) fun d =>
       (le_of_eq ?_).trans (hbound d) using 2 with i
     · ring
-    simp only [σ, Convexity.StdSimplex.weights_ofFintype, mulVec, dotProduct, mul_sum]
-    rw [sum_comm]
-    refine sum_congr rfl fun t _ => ?_
-    rw [← ceMatrix_mulVec_productWeight G (fun j => (hvp_mix t j).sum_eq_one), mulVec, dotProduct,
-      mul_sum]
-    exact sum_congr rfl fun s _ => by ring
-  -- Handle empty player set (`m = 0`).
+    rw [show (fun s => σ.weights s) = ∑ t : Fin N, α t • productWeight (visitedProfile t) from
+        funext fun s => by simp [σ], mulVec_sum, Finset.sum_apply]
+    exact sum_congr rfl fun t _ => by
+      rw [mulVec_smul, Pi.smul_apply, smul_eq_mul,
+        ceMatrix_mulVec_productWeight G fun j => (hvp_mix t j).sum_eq_one]
   by_cases hι : IsEmpty ι
-  · have hN_pos : 0 < N := by simpa using hN
-    exact ⟨Pi.single ⟨0, hN_pos⟩ 1, isMixedStrategy_single _, hvp_mix,
-      hmk_approx _ (isMixedStrategy_single _) fun d => isEmptyElim d.1⟩
+  · exact ⟨Pi.single ⟨0, by simpa using hN⟩ 1, isMixedStrategy_single _, fun d => isEmptyElim d.1⟩
   obtain ⟨i₀⟩ := not_isEmpty_iff.1 hι
   have : Nonempty (Deviation ι S) := ⟨⟨i₀, Classical.arbitrary _, Classical.arbitrary _⟩⟩
-  set m : ℕ := Fintype.card (Deviation ι S) with hm_def
+  set m : ℕ := Fintype.card (Deviation ι S)
   have hm_pos : 0 < m := Fintype.card_pos
-  -- Case 1: early termination (`productCutOracle G (runState t).center = none` for some `t < N`).
   by_cases hearly : ∃ t : Fin N, productCutOracle G (runState t.val).center = none
   · obtain ⟨t₀, ht₀⟩ := hearly
-    unfold productCutOracle at ht₀
-    dsimp only at ht₀
+    unfold productCutOracle at ht₀; dsimp only at ht₀
     split_ifs at ht₀ with hneg _ hv0
-    have hnn_c : 0 ≤ (runState t₀.val).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
-    refine ⟨Pi.single t₀ 1, isMixedStrategy_single t₀, hvp_mix,
-      hmk_approx _ (isMixedStrategy_single t₀) fun d => ?_⟩
-    simp only [Pi.single_apply, ite_mul, one_mul, zero_mul, sum_ite_eq', mem_univ, ↓reduceIte,
-      visitedProfile, hnn_c, hv0, Pi.zero_apply]
-    linarith
-  -- Case 2: every step `t < N` returns a nonzero cut. Prove the restricted dual `Q_N(4ε)` is empty.
+    have hnn : 0 ≤ (runState t₀.val).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
+    refine ⟨Pi.single t₀ 1, isMixedStrategy_single t₀, fun d => ?_⟩
+    simpa [Pi.single_apply, visitedProfile, hnn, hv0] using (by positivity : (0 : ℝ) ≤ 4 * ε)
   push Not at hearly
-  have hQ_empty : ¬ ∃ y : Deviation ι S → ℝ,
-      0 ≤ y ∧ (∑ d, y d ≤ 1) ∧
-      ∀ t : Fin N, 0 ≤ (runState t.val).center → (∑ d, (runState t.val).center d ≤ 1) →
-        4 * ε ≤ productDeviationVec G (stationaryProfile (runState t.val).center) ⬝ᵥ y := by
-    rintro ⟨y₀, hy₀_nn, hy₀_sum, hy₀_cuts⟩
-    let Qε : Set (Deviation ι S → ℝ) :=
-      {y | 0 ≤ y ∧ (∑ d, y d ≤ 1) ∧
-        ∀ t : Fin N, 0 ≤ (runState t.val).center → (∑ d, (runState t.val).center d ≤ 1) →
-          ε ≤ productDeviationVec G (stationaryProfile (runState t.val).center) ⬝ᵥ y}
-    set a₁ : ℝ := 6 * (m : ℝ)
-    set a₂ : ℝ := 3 * (m : ℝ) * (2 * B + 1) / ε
-    set r : ℝ := 1 / max a₁ a₂ with hr_def
-    have hr_pos : 0 < r := by positivity
-    have hr_max : r * max a₁ a₂ = 1 := by rw [hr_def, one_div, inv_mul_cancel₀ (by positivity)]
-    have h3mr : 3 * (m : ℝ) * r ≤ 1 / 2 := by
-      nlinarith [mul_le_mul_of_nonneg_left (le_max_left a₁ a₂) hr_pos.le]
-    have h3mBr : (m : ℝ) * (2 * B * (3 * r)) ≤ ε := by
-      have h := mul_le_mul_of_nonneg_left (le_max_right a₁ a₂) hr_pos.le
-      rw [hr_max, mul_div_assoc', div_le_one hε] at h
-      nlinarith
-    have hv_bound : ∀ (p : ∀ i, S i → ℝ), (∀ i, IsMixedStrategy (p i)) →
-        ∀ d, |productDeviationVec G p d| ≤ 2 * B := fun p hp ⟨i, a, b⟩ => by
-      have hp_le : p i a ≤ 1 := (single_le_sum (fun c _ => (hp i).nonneg c) (mem_univ a)).trans_eq
-        (hp i).sum_eq_one
-      have h1 := G.abs_deviationCost_le (fun j => (hp j).nonneg) (fun j => (hp j).sum_eq_one)
-        (hcost i) a
-      have h2 := G.abs_deviationCost_le (fun j => (hp j).nonneg) (fun j => (hp j).sum_eq_one)
-        (hcost i) b
-      rw [productDeviationVec_apply, abs_mul, abs_of_nonneg ((hp i).nonneg a)]
-      calc p i a * |G.deviationCost p i a - G.deviationCost p i b|
-          ≤ 1 * (|G.deviationCost p i a| + |G.deviationCost p i b|) :=
-            mul_le_mul hp_le (abs_sub _ _) (abs_nonneg _) zero_le_one
-        _ ≤ 2 * B := by linarith
-    -- Fit a ball of radius `r` around `(1/2) • y₀ + (2*r) • 1` inside `Qε`.
-    have hz_ball : {y | (y - ((1 / 2 : ℝ) • y₀ + (2 * r) • fun _ => 1)) ⬝ᵥ
-        (y - ((1 / 2 : ℝ) • y₀ + (2 * r) • fun _ => 1)) ≤ r ^ 2} ⊆ Qε := by
-      intro y hy_ball
-      have hy := coord_bounds_of_mem_shiftedBall hr_pos hy_ball
-      simp only [Pi.smul_apply, smul_eq_mul] at hy
-      refine ⟨fun d => show 0 ≤ y d by linarith [(hy d).1, show 0 ≤ y₀ d from hy₀_nn d], ?_,
-        fun t ht_nn ht_sum => ?_⟩
-      · calc ∑ d, y d ≤ ∑ d, (1 / 2 * y₀ d + 3 * r) :=
-              sum_le_sum fun d _ => by linarith [(abs_le.1 (hy d).2).2]
-          _ = 1 / 2 * ∑ d, y₀ d + 3 * m * r := by
-              rw [sum_add_distrib, ← mul_sum, sum_const, card_univ, nsmul_eq_mul, hm_def]; ring
-          _ ≤ 1 := by linarith
-      · have hpert := dotProduct_sub_card_mul_le (w := (1 / 2 : ℝ) • y₀)
-          (hv_bound _ (stationaryProfile_isMixedStrategy ht_nn)) fun d => (hy d).2
-        rw [← hm_def, dotProduct_smul, smul_eq_mul] at hpert
-        linarith [hy₀_cuts t ht_nn ht_sum]
-    have hQ_ball : Qε ⊆ {y | y ⬝ᵥ y ≤ 1 ^ 2} := by
-      intro y ⟨hy_nn, hy_sum, _⟩
-      have hle := dotProduct_self_le_sq_sum_of_nonneg hy_nn
-      have hsum_nn : 0 ≤ ∑ d, y d := sum_nonneg fun d _ => hy_nn d
-      change y ⬝ᵥ y ≤ 1 ^ 2
-      nlinarith
-    -- Every step `t < N` issues a valid separating cut for `Qε`.
-    have hcuts : ∀ t < N, ∃ a,
-        productCutOracle G (runState t).center = some a ∧ a ≠ 0 ∧
-        ∀ y ∈ Qε, a ⬝ᵥ y ≤ a ⬝ᵥ (runState t).center := by
-      intro t ht
-      have hne := hearly ⟨t, ht⟩
-      unfold productCutOracle at hne ⊢
-      dsimp only at hne ⊢
-      split_ifs at hne ⊢ with hneg hsum hv0
-      · exact ⟨_, rfl, neg_single_ne_zero _,
-          fun y hy => neg_single_dotProduct_le (Classical.choose_spec hneg) hy.1⟩
-      · refine ⟨_, rfl, fun h0 => by simpa using congrFun h0 (Classical.arbitrary _),
-          fun y hy => ?_⟩
-        simp only [dotProduct, one_mul]
-        exact hy.2.1.trans hsum.le
-      · exact absurd rfl hne
-      · have hc_nn : 0 ≤ (runState t).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
-        refine ⟨_, rfl, neg_ne_zero.2 hv0, fun y hy => ?_⟩
-        rw [neg_dotProduct, neg_dotProduct,
-          dotProduct_productDeviationVec_stationaryProfile G hc_nn]
-        linarith [hy.2.2 ⟨t, ht⟩ hc_nn (not_lt.1 hsum)]
-    have hN' : 2 * (m : ℝ) * ((m : ℝ) + 1) * Real.log (1 / r) < N := by
-      rwa [hr_def, one_div_one_div]
-    exact not_ball_subset_of_ellipsoid_cuts (r := r) (R := 1) hr_pos zero_lt_one hz_ball hQ_ball
-      (by simpa only [one_pow, one_smul] using hcuts) hN'
-  -- Extract the convex combination `α` from `hQ_empty` via Farkas' lemma.
   let validSteps : Finset (Fin N) :=
     univ.filter fun t => 0 ≤ (runState t.val).center ∧ ∑ d, (runState t.val).center d ≤ 1
   let V : Matrix (Deviation ι S) validSteps ℝ :=
     Matrix.of fun d t => productDeviationVec G (visitedProfile t.val) d - 4 * ε
   obtain ⟨x, hx0, hx1, hVx⟩ := (exists_prob_mulVec_le_zero_iff V).2 fun ⟨y, hy0, hy1⟩ => by
     have hs : 0 ≤ ∑ d, y d := sum_nonneg fun d _ => hy0 d
-    refine hQ_empty ⟨(4 * ε / (1 + 4 * ε * ∑ d, y d)) • y, smul_nonneg (by positivity) hy0, ?_,
-      fun t ht_nn ht_sum => ?_⟩
+    set a₁ : ℝ := 6 * (m : ℝ); set a₂ : ℝ := 3 * (m : ℝ) * (2 * B + 1) / ε
+    set r : ℝ := 1 / max a₁ a₂ with hr_def
+    have hr_pos : 0 < r := by positivity
+    have hr_max : r * max a₁ a₂ = 1 := one_div_mul_cancel (by positivity)
+    set denom : ℝ := 1 + 4 * ε * ∑ d, y d
+    have hdenom : 0 < denom := by positivity
+    refine not_exists_dual_of_ellipsoid_cuts (cut := productCutOracle G)
+      (valid := fun t => 0 ≤ (runState t.val).center ∧ ∑ d, (runState t.val).center d ≤ 1)
+      (u := fun t => productDeviationVec G (stationaryProfile (runState t.val).center))
+      (w := (2 * ε / denom) • y) (δ := ε) (K := 2 * B) hr_pos zero_lt_one
+      (smul_nonneg (by positivity) hy0) ?_ ?_ ?_ ?_ ?_ (by rwa [hr_def, one_div_one_div])
     · simp only [Pi.smul_apply, smul_eq_mul, ← mul_sum]
-      rw [div_mul_eq_mul_div, div_le_one (by positivity)]
-      linarith
-    · have h := hy1 ⟨t, mem_filter.2 ⟨mem_univ _, ht_nn, ht_sum⟩⟩
-      simp only [vecMul, dotProduct, V, of_apply, visitedProfile, ht_nn, ↓reduceIte, mul_sub,
+      linarith [mul_le_mul_of_nonneg_left (le_max_left a₁ a₂) hr_pos.le,
+        show 2 * ε / denom * ∑ d, y d ≤ 1 / 2 by
+          rw [div_mul_eq_mul_div, div_le_iff₀ hdenom]; linarith]
+    · intro t ht
+      have h := hy1 ⟨t, mem_filter.2 ⟨mem_univ _, ht⟩⟩
+      simp only [vecMul, dotProduct, V, of_apply, visitedProfile, ht.1, ↓reduceIte, mul_sub,
         sum_sub_distrib, ← sum_mul] at h
-      rw [dotProduct_smul, smul_eq_mul, div_mul_eq_mul_div, le_div_iff₀ (by positivity),
-        dotProduct, mul_comm (4 * ε)]
-      simp only [mul_comm (productDeviationVec _ _ _)] at h ⊢
-      nlinarith
+      rw [dotProduct_smul, dotProduct_comm, smul_eq_mul, div_mul_eq_mul_div,
+        le_div_iff₀ hdenom, dotProduct]
+      exact mul_le_mul_of_nonneg_left (by linarith) (by positivity)
+    · rintro t ht ⟨i, a, b⟩
+      have hp := stationaryProfile_isMixedStrategy (S := S) ht.1
+      have hdev (c) := G.abs_deviationCost_le (fun j => (hp j).nonneg)
+        (fun j => (hp j).sum_eq_one) (hcost i) c
+      rw [productDeviationVec_apply, abs_mul, abs_of_nonneg ((hp i).nonneg a)]
+      exact (mul_le_mul ((single_le_sum (fun c _ => (hp i).nonneg c) (mem_univ a)).trans_eq
+        (hp i).sum_eq_one) (abs_sub _ _) (abs_nonneg _) zero_le_one).trans
+        (by linarith [hdev a, hdev b])
+    · have h := mul_le_mul_of_nonneg_left (le_max_right a₁ a₂) hr_pos.le
+      rw [hr_max, mul_div_assoc', div_le_one hε] at h
+      linarith [show 0 ≤ 3 * (m : ℝ) * r by positivity]
+    · intro t ht
+      have hne := hearly ⟨t, ht⟩
+      simp only [one_pow, one_smul]
+      set c := (runState t).center
+      change ∃ a, productCutOracle G c = some a ∧ a ≠ 0 ∧ _
+      unfold productCutOracle at hne ⊢; dsimp only at hne ⊢
+      split_ifs at hne ⊢ with hneg hsum hv0
+      · exact ⟨_, rfl, (neg_single_cut (Classical.choose_spec hneg)).1,
+          fun y hy _ _ => (neg_single_cut (Classical.choose_spec hneg)).2 y hy⟩
+      · exact ⟨_, rfl, fun h0 => by simpa using congrFun h0 (Classical.arbitrary _),
+          fun y _ hy_sum _ => by simpa [dotProduct] using hy_sum.trans hsum.le⟩
+      · exact absurd rfl hne
+      · have hc_nn : 0 ≤ c := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
+        refine ⟨_, rfl, neg_ne_zero.2 hv0, fun y _ _ hy_u => ?_⟩
+        rw [neg_dotProduct, neg_dotProduct,
+          dotProduct_productDeviationVec_stationaryProfile G hc_nn]
+        linarith [hy_u ⟨t, ht⟩ ⟨hc_nn, not_lt.1 hsum⟩]
   let α : Fin N → ℝ := fun t => if ht : t ∈ validSteps then x ⟨t, ht⟩ else 0
   have hα_sum (g : Fin N → ℝ) : ∑ t, α t * g t = ∑ t : validSteps, x t * g t := by
-    rw [← sum_subset (subset_univ validSteps) fun t _ ht => by simp [α, ht], ← sum_coe_sort]
+    rw [← sum_subset (subset_univ validSteps) fun _ _ ht => by simp [α, ht], ← sum_coe_sort]
     exact sum_congr rfl fun t _ => by simp [α, t.property]
-  have hα_mix : IsMixedStrategy α :=
-    isMixedStrategy_iff.2 ⟨fun t => by dsimp only [α]; split_ifs; exacts [hx0 _, le_rfl],
-      by simpa only [Pi.one_apply, mul_one, hx1] using hα_sum 1⟩
-  refine ⟨α, hα_mix, hvp_mix, hmk_approx α hα_mix fun d => ?_⟩
+  refine ⟨α, isMixedStrategy_iff.2 ⟨fun t => by dsimp only [α]; split_ifs; exacts [hx0 _, le_rfl],
+      by simpa only [Pi.one_apply, mul_one, hx1] using hα_sum 1⟩, fun d => ?_⟩
   have h := hVx d
   simp only [mulVec, dotProduct, V, of_apply, sub_mul, sum_sub_distrib, ← mul_sum, hx1, mul_one,
     Pi.zero_apply] at h
-  rw [hα_sum fun t => productDeviationVec G (visitedProfile t) d]
-  simp only [mul_comm (x _)]
-  linarith
+  rw [hα_sum]; simp only [mul_comm (x _)]; linarith
 
 /-- Initial Cramer ball radius for exact derandomized Ellipsoid Against Hope on a game with
 `m = Fintype.card (Deviation ι S)` deviations and integer costs bounded by `B`. -/
@@ -1254,28 +1000,21 @@ theorem ellipsoidAgainstHope_exact (G : CostGame ι S) {B : ℕ}
   classical
   intro m R runState visitedPure
   obtain ⟨costInt, hcost_eq, hcost_le⟩ := hcost
-  -- Helper: sparsifying a CE supported on `visitedPure` to size `≤ min N (m + 1)`.
-  have hfinish : ∀ σ₀ : Convexity.StdSimplex ℝ (∀ i, S i),
-      G.IsCorrelatedEquilibrium σ₀ →
-      (∀ s ∈ σ₀.weights.support, ∃ t : Fin N, s = visitedPure t) →
-      ∃ σ : Convexity.StdSimplex ℝ (∀ i, S i),
-        G.IsCorrelatedEquilibrium σ ∧
-        (∀ s ∈ σ.weights.support, ∃ t : Fin N, s = visitedPure t) ∧
-        σ.weights.support.card ≤ min N (m + 1) := by
-    intro σ₀ hσ₀ hsupp₀
+  suffices ∃ σ₀ : Convexity.StdSimplex ℝ (∀ i, S i), G.IsCorrelatedEquilibrium σ₀ ∧
+      ∀ s ∈ σ₀.weights.support, ∃ t : Fin N, s = visitedPure t by
+    obtain ⟨σ₀, hσ₀, hsupp₀⟩ := this
     obtain ⟨σ, hσ, hsub, hcard_m⟩ :=
       exists_isCorrelatedEquilibrium_support_subset_and_card_le G hσ₀
     refine ⟨σ, hσ, fun s hs => hsupp₀ s (hsub hs), le_min ?_ hcard_m⟩
-    refine (card_le_card (t := univ.image visitedPure) fun s hs => ?_).trans
+    exact (card_le_card (t := univ.image visitedPure) fun s hs =>
+      let ⟨t, ht⟩ := hsupp₀ s (hsub hs); ht ▸ mem_image_of_mem _ (mem_univ t)).trans
       (card_image_le.trans_eq (card_fin N))
-    obtain ⟨t, rfl⟩ := hsupp₀ s (hsub hs)
-    exact mem_image_of_mem _ (mem_univ t)
-  -- A visited pure Nash equilibrium is already the required correlated equilibrium.
-  have hsingle (t : Fin N) (ht : G.IsPureNash (visitedPure t)) := hfinish _
-    ht.isCorrelatedEquilibrium fun s hs => ⟨t, by
+  have hsingle (t : Fin N) (ht : G.IsPureNash (visitedPure t)) :
+      ∃ σ₀ : Convexity.StdSimplex ℝ (∀ i, S i), G.IsCorrelatedEquilibrium σ₀ ∧
+        ∀ s ∈ σ₀.weights.support, ∃ t : Fin N, s = visitedPure t :=
+    ⟨Convexity.StdSimplex.single (visitedPure t), ht.isCorrelatedEquilibrium, fun s hs => ⟨t, by
       rwa [Convexity.StdSimplex.weights_single, Finsupp.support_single _ one_ne_zero,
-        mem_singleton] at hs⟩
-  -- Handle empty player set (`m = 0`).
+        mem_singleton] at hs⟩⟩
   by_cases hι : IsEmpty ι
   · exact hsingle ⟨0, by simpa using hN⟩ fun i => isEmptyElim i
   obtain ⟨i₀⟩ := not_isEmpty_iff.1 hι
@@ -1283,141 +1022,79 @@ theorem ellipsoidAgainstHope_exact (G : CostGame ι S) {B : ℕ}
   have hm_pos : 0 < m := Fintype.card_pos
   set H : ℕ := max 1 (2 * B)
   have hH_ge : 1 ≤ H := le_max_left 1 (2 * B)
-  have hH_pos : (0 : ℝ) < H := by exact_mod_cast hH_ge
-  set r : ℝ := exactInnerRadius m B
-  have hr_eq : r = 1 / (3 * (m : ℝ) * (H : ℝ)) := rfl
-  have hr_pos : 0 < r := hr_eq ▸ by positivity
-  have hR_eq : R = 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) + 1 := rfl
-  have hR_pos : 0 < R := hR_eq ▸ by positivity
-  -- Case 1: early termination (`derandomizedCutOracle G (runState t).center = none`).
+  have hr_pos : 0 < exactInnerRadius m B := by unfold exactInnerRadius; positivity
+  have hR_pos : 0 < R := by unfold R exactCramerRadius; positivity
   by_cases hearly : ∃ t : Fin N, derandomizedCutOracle G (runState t.val).center = none
   · obtain ⟨t₀, ht₀⟩ := hearly
-    unfold derandomizedCutOracle at ht₀
-    dsimp only at ht₀
+    unfold derandomizedCutOracle at ht₀; dsimp only at ht₀
     split_ifs at ht₀ with hneg hu0
-    have hnn_c : 0 ≤ (runState t₀.val).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
+    have hnn : 0 ≤ (runState t₀.val).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
     refine hsingle t₀ fun i b => ?_
     have h := congrFun hu0 ⟨i, (visitedPure t₀ i, b)⟩
-    simp only [visitedPure, hnn_c, ↓reduceIte, ceMatrix_apply, Pi.zero_apply, sub_eq_zero] at h
-    simp only [visitedPure, hnn_c, ↓reduceIte, h, le_refl]
-  -- Case 2: every step `t < N` returns a nonzero cut. Prove the integer dual polyhedron is empty.
+    simp only [visitedPure, hnn, ↓reduceIte, ceMatrix_apply, Pi.zero_apply, sub_eq_zero] at h
+    simp only [visitedPure, hnn, ↓reduceIte, h, le_refl]
   push Not at hearly
   let validSteps : Finset (Fin N) := univ.filter fun t => 0 ≤ (runState t.val).center
   let ceInt : Deviation ι S → (∀ i, S i) → ℤ := fun ⟨i, a, b⟩ s =>
     if s i = a then costInt i s - costInt i (update s i b) else 0
   have hceInt_cast (d : Deviation ι S) (s : ∀ i, S i) : (ceInt d s : ℝ) = ceMatrix G d s := by
-    rcases d with ⟨i, a, b⟩
-    simp only [ceInt, ceMatrix_apply]
-    split_ifs <;> simp [hcost_eq]
+    rcases d with ⟨i, a, b⟩; simp only [ceInt, ceMatrix_apply]; split_ifs <;> simp [hcost_eq]
   have hceInt_le (d : Deviation ι S) (s : ∀ i, S i) : |ceInt d s| ≤ (H : ℤ) := by
-    rcases d with ⟨i, a, b⟩
-    simp only [ceInt]
-    split_ifs
-    · calc |costInt i s - costInt i (update s i b)|
-          ≤ |costInt i s| + |costInt i (update s i b)| := abs_sub _ _
-        _ ≤ (B : ℤ) + B := add_le_add (hcost_le _ _) (hcost_le _ _)
-        _ = (2 * B : ℕ) := by push_cast; ring
-        _ ≤ (H : ℤ) := by exact_mod_cast le_max_right 1 (2 * B)
+    rcases d with ⟨i, a, b⟩; simp only [ceInt]; split_ifs
+    · exact (abs_sub _ _).trans <| (add_le_add (hcost_le _ _) (hcost_le _ _)).trans
+        (by exact_mod_cast (show B + B ≤ H by omega))
     · simp
-  let U : Matrix validSteps (Deviation ι S) ℤ :=
-    Matrix.of fun t d => ceInt d (visitedPure t.val)
-  have hQ_empty : ¬ ∃ y : Deviation ι S → ℝ,
-      0 ≤ y ∧ ∀ t : validSteps, 1 ≤ (U.map (Int.cast : ℤ → ℝ) *ᵥ y) t := by
-    rintro ⟨y₀, hy₀_nn, hy₀_ge⟩
-    -- Pass to a Cramer-bounded vertex `y*` with `y* d ≤ m! * H^m`.
-    obtain ⟨yStar, hyStar_nn, hyStar_ge, hyStar_le⟩ :=
-      exists_bounded_solution_of_int_ge_one hH_ge (fun t d => hceInt_le d _) hy₀_nn hy₀_ge
-    let Q : Set (Deviation ι S → ℝ) :=
-      {y | 0 ≤ y ∧ (∀ t : validSteps, 1 ≤ (U.map (Int.cast : ℤ → ℝ) *ᵥ y) t) ∧ y ⬝ᵥ y ≤ R ^ 2}
-    have h3mHr : (m : ℝ) * (H * (3 * r)) = 1 := by
-      rw [hr_eq]
-      field_simp
-    have hz_ball : {y | (y - ((2 : ℝ) • yStar + (2 * r) • fun _ => 1)) ⬝ᵥ
-        (y - ((2 : ℝ) • yStar + (2 * r) • fun _ => 1)) ≤ r ^ 2} ⊆ Q := by
-      intro y hy_ball
-      have hy := coord_bounds_of_mem_shiftedBall hr_pos hy_ball
-      simp only [Pi.smul_apply, smul_eq_mul] at hy
-      have hy_nn : 0 ≤ y := fun d => show 0 ≤ y d by
-        linarith [(hy d).1, show 0 ≤ yStar d from hyStar_nn d]
-      refine ⟨hy_nn, fun t => ?_, ?_⟩
-      · have hpert := dotProduct_sub_card_mul_le (u := fun d => (U t d : ℝ))
-          (w := (2 : ℝ) • yStar) (K := H) (fun d => by exact_mod_cast hceInt_le d _)
-          fun d => (hy d).2
-        rw [dotProduct_smul, smul_eq_mul, h3mHr] at hpert
-        have hyStar_t : 1 ≤ (U.map (Int.cast : ℤ → ℝ) *ᵥ yStar) t := hyStar_ge t
-        change 1 ≤ (fun d => (U t d : ℝ)) ⬝ᵥ y
-        change 1 ≤ (fun d => (U t d : ℝ)) ⬝ᵥ yStar at hyStar_t
-        linarith
-      · -- Bound `y ⬝ᵥ y ≤ R ^ 2`.
-        set R₀ : ℝ := (m ! : ℝ) * (H : ℝ) ^ m
-        have h3mr_le : 3 * (m : ℝ) * r ≤ 1 := by
-          have hH1 : (1 : ℝ) ≤ (H : ℝ) := by exact_mod_cast hH_ge
-          nlinarith [mul_nonneg (Nat.cast_nonneg m) hr_pos.le]
-        have hsum_y : ∑ d, y d ≤ R := by
-          calc ∑ d, y d ≤ ∑ _d : Deviation ι S, (2 * R₀ + 3 * r) :=
-                sum_le_sum fun d _ => by
-                  have h2 : yStar d ≤ R₀ := by
-                    simpa only [Nat.cast_mul, Nat.cast_pow, R₀] using hyStar_le d
-                  linarith [(abs_le.1 (hy d).2).2]
-            _ = 2 * (m : ℝ) * R₀ + 3 * (m : ℝ) * r := by
-                rw [sum_const, card_univ, nsmul_eq_mul]; ring
-            _ ≤ R := by rw [hR_eq]; linarith
-        have hsq_le := dotProduct_self_le_sq_sum_of_nonneg hy_nn
-        have hsum_nn : 0 ≤ ∑ d, y d := sum_nonneg fun d _ => hy_nn d
-        nlinarith
-    have hcuts : ∀ t < N, ∃ a,
-        derandomizedCutOracle G (runState t).center = some a ∧ a ≠ 0 ∧
-        ∀ y ∈ Q, a ⬝ᵥ y ≤ a ⬝ᵥ (runState t).center := by
-      intro t ht
-      have hne := hearly ⟨t, ht⟩
-      unfold derandomizedCutOracle at hne ⊢
-      dsimp only at hne ⊢
-      split_ifs at hne ⊢ with hneg hu0
-      · exact ⟨_, rfl, neg_single_ne_zero _,
-          fun y hy => neg_single_dotProduct_le (Classical.choose_spec hneg) hy.1⟩
-      · exact absurd rfl hne
-      · have hc_nn : 0 ≤ (runState t).center := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
-        refine ⟨_, rfl, neg_ne_zero.2 hu0, fun y hy => ?_⟩
-        have hderand := derandomizeProfile_stationaryProfile_nonpos G hc_nn
-        have hrow := hy.2.1 ⟨⟨t, ht⟩, mem_filter.2 ⟨mem_univ _, hc_nn⟩⟩
-        simp only [U, map_apply, of_apply, mulVec, dotProduct, hceInt_cast, visitedPure, hc_nn,
-          ↓reduceIte] at hrow
-        rw [neg_dotProduct, neg_dotProduct, neg_le_neg_iff, dotProduct_comm _ (runState t).center]
-        exact hderand.trans (zero_le_one.trans hrow)
-    exact not_ball_subset_of_ellipsoid_cuts hr_pos hR_pos hz_ball (fun y hy => hy.2.2) hcuts hN
-  -- Dual infeasibility on `validSteps` yields an exact CE supported on `validSteps` via Farkas.
-  have hprimal : ∃ x : validSteps → ℝ, 0 ≤ x ∧ ∑ t, x t = 1 ∧
-      (U.map (Int.cast : ℤ → ℝ))ᵀ *ᵥ x ≤ 0 := by
-    rw [Matrix.exists_prob_mulVec_le_zero_iff]
-    rintro ⟨y, hy0, hy1⟩
-    refine hQ_empty ⟨y, hy0, fun t => ?_⟩
-    simpa [vecMul_transpose] using hy1 t
-  obtain ⟨x, hx0, hx1, hUx⟩ := hprimal
-  -- Push the distribution `x` forward along `visitedPure` onto pure profiles `∀ i, S i`.
-  let w : (∀ i, S i) → ℝ := fun s =>
-    ∑ t : validSteps, if visitedPure t.val = s then x t else 0
-  have hw_nn : 0 ≤ w := fun s =>
-    sum_nonneg fun t _ => by split_ifs <;> [exact hx0 t; exact le_rfl]
-  have hw_sum : ∑ s : (∀ i, S i), w s = 1 := by
+  let U : Matrix validSteps (Deviation ι S) ℤ := Matrix.of fun t d => ceInt d (visitedPure t.val)
+  obtain ⟨x, hx0, hx1, hUx⟩ :=
+    (exists_prob_mulVec_le_zero_iff (U.map (Int.cast : ℤ → ℝ))ᵀ).2 fun ⟨y₀, hy₀_nn, hy₀_ge⟩ => by
+      obtain ⟨yStar, hyStar_nn, hyStar_ge, hyStar_le⟩ :=
+        exists_bounded_solution_of_int_ge_one (U := U) hH_ge (fun t d => hceInt_le d _) hy₀_nn
+          (fun t => by simpa [vecMul_transpose] using hy₀_ge t)
+      refine not_exists_dual_of_ellipsoid_cuts (cut := derandomizedCutOracle G)
+        (valid := fun t => 0 ≤ (runState t.val).center)
+        (u := fun t d => ceMatrix G d (visitedPure t))
+        (w := (2 : ℝ) • yStar) (δ := 1) (K := H) hr_pos hR_pos
+        (smul_nonneg zero_le_two hyStar_nn) ?_ ?_
+        (fun t _ d => by rw [← hceInt_cast]; exact_mod_cast hceInt_le d _)
+        (le_of_eq (by unfold exactInnerRadius; dsimp only [m, H]; field_simp)) ?_ hN
+      · have h3mr : 3 * (m : ℝ) * exactInnerRadius m B ≤ 1 := by
+          rw [exactInnerRadius, mul_one_div, div_le_one (by positivity)]
+          exact le_mul_of_one_le_right (by positivity) (by exact_mod_cast hH_ge)
+        have hw_le : ∑ d, ((2 : ℝ) • yStar) d ≤ 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) :=
+          (sum_le_sum fun d _ => mul_le_mul_of_nonneg_left (by simpa using hyStar_le d)
+            zero_le_two).trans_eq (by simp [m]; ring)
+        linarith [show R = 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) + 1 from rfl]
+      · intro t ht
+        have h := hyStar_ge ⟨t, mem_filter.2 ⟨mem_univ _, ht⟩⟩
+        simp only [U, map_apply, of_apply, mulVec, dotProduct, hceInt_cast] at h
+        rw [dotProduct_smul, smul_eq_mul, dotProduct]; linarith
+      · intro t ht
+        have hne := hearly ⟨t, ht⟩
+        set c := (runState t).center
+        change ∃ a, derandomizedCutOracle G c = some a ∧ a ≠ 0 ∧ _
+        unfold derandomizedCutOracle at hne ⊢; dsimp only at hne ⊢
+        split_ifs at hne ⊢ with hneg hu0
+        · exact ⟨_, rfl, (neg_single_cut (Classical.choose_spec hneg)).1,
+            fun y hy _ _ => (neg_single_cut (Classical.choose_spec hneg)).2 y hy⟩
+        · exact absurd rfl hne
+        · have hc_nn : 0 ≤ c := fun d => not_lt.1 fun h => hneg ⟨d, h⟩
+          refine ⟨_, rfl, neg_ne_zero.2 hu0, fun y _ _ hy_u => ?_⟩
+          rw [neg_dotProduct, neg_dotProduct, neg_le_neg_iff, dotProduct_comm _ c]
+          exact (derandomizeProfile_stationaryProfile_nonpos G hc_nn).trans
+            (zero_le_one.trans (by simpa [visitedPure, c, hc_nn] using hy_u ⟨t, ht⟩ hc_nn))
+  let w : (∀ i, S i) → ℝ := fun s => ∑ t : validSteps, if visitedPure t.val = s then x t else 0
+  let σ₀ := Convexity.StdSimplex.ofFintype w
+    (fun _ => sum_nonneg fun t _ => by split_ifs <;> [exact hx0 t; exact le_rfl])
+    (by simp only [w]; rw [sum_comm]; simpa using hx1)
+  refine ⟨σ₀, (isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero G σ₀).2 fun d =>
+      (le_of_eq ?_).trans (hUx d), fun s hs => ?_⟩
+  · simp only [σ₀, Convexity.StdSimplex.weights_ofFintype, w, mulVec, dotProduct, mul_sum,
+      mul_ite, mul_zero]
     rw [sum_comm]
-    simpa using hx1
-  let σ₀ := Convexity.StdSimplex.ofFintype w hw_nn hw_sum
-  have hσ₀_ce : G.IsCorrelatedEquilibrium σ₀ := by
-    rw [isCorrelatedEquilibrium_iff_ceMatrix_mulVec_le_zero]
-    intro d
-    have hmul : (ceMatrix G *ᵥ fun s => σ₀.weights s) d =
-        ((U.map (Int.cast : ℤ → ℝ))ᵀ *ᵥ x) d := by
-      simp only [σ₀, Convexity.StdSimplex.weights_ofFintype, w, mulVec, dotProduct, mul_sum,
-        mul_ite, mul_zero]
-      rw [sum_comm]
-      refine sum_congr rfl fun t _ => ?_
-      simp [U, hceInt_cast]
-    rw [hmul]
-    exact hUx d
-  refine hfinish σ₀ hσ₀_ce fun s hs => ?_
-  rw [Finsupp.mem_support_iff, Convexity.StdSimplex.weights_ofFintype] at hs
-  obtain ⟨t, -, ht⟩ := exists_ne_zero_of_sum_ne_zero hs
-  exact ⟨t.val, by_contra fun h => ht (ite_eq_right fun h' => h h'.symm)⟩
+    exact sum_congr rfl fun t _ => by simp [U, hceInt_cast]
+  · rw [Finsupp.mem_support_iff, Convexity.StdSimplex.weights_ofFintype] at hs
+    obtain ⟨t, -, ht⟩ := exists_ne_zero_of_sum_ne_zero hs
+    exact ⟨t.val, by_contra fun h => ht (ite_eq_right fun h' => h h'.symm)⟩
 
 /-- **Polynomial iteration-count upper bound**: for `m ≥ 1` deviations and integer costs bounded by
 `B`, the exact-arithmetic iteration threshold `2 m (m + 1) ln (R / r)` is bounded by
@@ -1426,45 +1103,28 @@ theorem exactCramerRadius_div_exactInnerRadius_log_le {m B : ℕ} (hm : 1 ≤ m)
     Real.log (exactCramerRadius m B / exactInnerRadius m B) ≤
       ((m : ℝ) + 2) * Real.log ((m : ℝ) * ((max 1 (2 * B) : ℕ) : ℝ) + 1) + Real.log 9 := by
   set H : ℕ := max 1 (2 * B) with hH_def
-  have hH1 : 1 ≤ H := le_max_left 1 (2 * B)
-  have hm_pos : (0 : ℝ) < m := by exact_mod_cast hm
-  have hH_pos : (0 : ℝ) < H := by exact_mod_cast hH1
-  set M : ℝ := (m : ℝ) * (H : ℝ) + 1 with hM_def
-  have hM_ge : (2 : ℝ) ≤ M := by
-    have : (1 : ℝ) ≤ (m : ℝ) * (H : ℝ) := by exact_mod_cast Nat.mul_le_mul hm hH1
-    linarith
-  have hM_pos : 0 < M := by linarith
-  have hfac : (m ! : ℝ) ≤ (m : ℝ) ^ m := by exact_mod_cast Nat.factorial_le_pow m
-  have hpow : (m ! : ℝ) * (H : ℝ) ^ m ≤ M ^ m := by
-    calc (m ! : ℝ) * (H : ℝ) ^ m ≤ (m : ℝ) ^ m * (H : ℝ) ^ m :=
-          mul_le_mul_of_nonneg_right hfac (by positivity)
-      _ = ((m : ℝ) * (H : ℝ)) ^ m := (mul_pow _ _ _).symm
-      _ ≤ M ^ m := pow_le_pow_left₀ (by positivity) (by linarith) m
+  have hH1 : (1 : ℝ) ≤ H := by exact_mod_cast le_max_left 1 (2 * B)
+  have hm1 : (1 : ℝ) ≤ m := by exact_mod_cast hm
+  set M : ℝ := (m : ℝ) * (H : ℝ) + 1
+  have hM1 : 1 ≤ M := by linarith [one_le_mul_of_one_le_of_one_le hm1 hH1]
+  have hpow : (m ! : ℝ) * (H : ℝ) ^ m ≤ M ^ m :=
+    (mul_le_mul_of_nonneg_right (show (m ! : ℝ) ≤ (m : ℝ) ^ m by
+        exact_mod_cast Nat.factorial_le_pow m) (by positivity)).trans <|
+      by rw [← mul_pow]; exact pow_le_pow_left₀ (by positivity) (by linarith) m
   have hR_le : exactCramerRadius m B ≤ 3 * M ^ (m + 1) := by
+    have hm_le : (m : ℝ) ≤ M := (le_mul_of_one_le_right (by positivity) hH1).trans (by linarith)
     rw [exactCramerRadius, ← hH_def]
-    have h1 : (1 : ℝ) ≤ M ^ (m + 1) := one_le_pow₀ (by linarith)
-    have h2 : (m : ℝ) ≤ M := by
-      have : (m : ℝ) ≤ (m : ℝ) * (H : ℝ) := le_mul_of_one_le_right hm_pos.le (by exact_mod_cast hH1)
-      linarith
-    calc 2 * (m : ℝ) * ((m ! : ℝ) * (H : ℝ) ^ m) + 1
-        ≤ 2 * M * M ^ m + M ^ (m + 1) := by
-          have := mul_le_mul h2 hpow (by positivity) hM_pos.le
-          linarith
-      _ = 3 * M ^ (m + 1) := by rw [pow_succ']; ring
+    linarith [mul_le_mul hm_le hpow (by positivity) (by positivity),
+      one_le_pow₀ (n := m + 1) hM1, show M * M ^ m = M ^ (m + 1) by rw [pow_succ']]
   have hratio : exactCramerRadius m B / exactInnerRadius m B ≤ 9 * M ^ (m + 2) := by
-    have hr_eq : exactCramerRadius m B / exactInnerRadius m B =
-        exactCramerRadius m B * (3 * (m : ℝ) * (H : ℝ)) := by
-      rw [exactInnerRadius, ← hH_def]
-      field_simp [hm_pos.ne', hH_pos.ne']
-    rw [hr_eq]
+    rw [exactInnerRadius, ← hH_def, one_div, div_inv_eq_mul]
     calc exactCramerRadius m B * (3 * (m : ℝ) * (H : ℝ))
-        ≤ (3 * M ^ (m + 1)) * (3 * M) := by
-          refine mul_le_mul hR_le (by linarith) (by positivity) (by positivity)
+        ≤ (3 * M ^ (m + 1)) * (3 * M) :=
+          mul_le_mul hR_le (by linarith) (by positivity) (by positivity)
       _ = 9 * M ^ (m + 2) := by rw [pow_succ]; ring
-  have hpos_ratio : 0 < exactCramerRadius m B / exactInnerRadius m B := by
-    rw [exactCramerRadius, exactInnerRadius, ← hH_def]; positivity
   calc Real.log (exactCramerRadius m B / exactInnerRadius m B)
-      ≤ Real.log (9 * M ^ (m + 2)) := Real.log_le_log hpos_ratio hratio
+      ≤ Real.log (9 * M ^ (m + 2)) :=
+        Real.log_le_log (by rw [exactCramerRadius, exactInnerRadius, ← hH_def]; positivity) hratio
     _ = Real.log 9 + ((m + 2 : ℕ) : ℝ) * Real.log M := by
         rw [Real.log_mul (by norm_num) (by positivity), Real.log_pow]
     _ = ((m : ℝ) + 2) * Real.log M + Real.log 9 := by push_cast; ring

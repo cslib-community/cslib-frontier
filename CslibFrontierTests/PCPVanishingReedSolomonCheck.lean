@@ -7,6 +7,10 @@ Authors: Erik Demaine
 module
 
 import CslibFrontier.Computability.PCP.BinaryEvaluationDomain
+-- The executable examples unfold `BinaryEvaluationInput.productCheck` and its private helpers.
+import all CslibFrontier.Computability.PCP.BinaryEvaluationRuntime
+import CslibFrontier.Languages.Probabilistic.Oracle.Run
+import CslibFrontier.Languages.Probabilistic.Oracle.RunState
 import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
 import Mathlib.Algebra.Field.Rat
 
@@ -42,5 +46,32 @@ example :
   intro h
   have hcoeff := congrArg (fun p : (ZMod 2)[X] => p.coeff 1) (sub_eq_zero.mp h)
   simp [BitString.bitEquiv_symm_true] at hcoeff
+
+-- At X the quotient is X, and X² equals X+1 modulo X²+X+1.
+-- The tape prefix X²+1 reduces to X. The final tape and reply bits are ignored.
+example (correct : Bool) :
+    (BinaryEvaluationInput.productCheck false true
+      { modulusTail := [true, true], width := 3, roots := [[false, false]],
+        tape := [true, false, true, true] }).run
+      (fun call => pure (if call.2 = [false, true] then
+        if call.1 then [false, true, true] else [correct, true, true]
+        else if call.1 then [] else [true])) = pure correct := by
+  cases correct <;> rfl
+
+-- At X the root X+1 contributes a factor of one. A short word and a
+-- zero-extended quotient both represent one.
+example :
+    (BinaryEvaluationInput.productCheck false true
+      { modulusTail := [true, true], width := 2, roots := [[true, true]],
+        tape := [false, true] }).run
+      (fun call => pure (if call.1 then [true, false] else [true])) = pure true := by
+  rfl
+
+-- A rejecting quotient verifier leaves both product channels untouched.
+example :
+    (binaryVanishingRandomCheck false true (fun _ : Unit => [true]) (fun _ => [])
+      (fun _ => 0) (fun _ => 0) (fun _ => pure false) ()).runLog
+      (fun _ => pure [true]) = pure (false, []) := by
+  rfl
 
 end CslibFrontierTests.PCPVanishingReedSolomonCheck

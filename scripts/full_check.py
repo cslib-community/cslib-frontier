@@ -71,6 +71,8 @@ STEPS = (
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
     Step("Projection chain ratchet (changed modules)",
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
+    Step("Dead code (changed files)",
+         ('python3 -B scripts/check_dead_code.py --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
     Step("Playground Lean declaration links",
          ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
@@ -141,6 +143,8 @@ CI_ONLY = {
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
     "Long-proof notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
+    "Tactic adoption and hygiene notice (advisory)":
+        "advisory; never fails the job. Run `scripts/check_tactic_adoption.py --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":
@@ -179,6 +183,10 @@ CI_ONLY = {
         "pull requests only; uploads the advisory parallel/duplicate summary before tail checks",
     "PR description names (advisory)":
         "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_pr_names.py --pr N`",
+    "Quality pass notice (advisory)":
+        "advisory; reads the pull request event in `pr-notices`. Run `scripts/check_quality_pass.py --pr N`",
+    "Unused pure-lemma imports (advisory)":
+        "advisory; never fails the job. Run `scripts/check_dead_code.py --pure-imports --base REF` to see it",
     "Stage merge-group build outputs":
         "merge groups only; build handoff to main and to later merge groups",
     "Upload merge-group build outputs":

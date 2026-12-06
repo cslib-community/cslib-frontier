@@ -7,10 +7,10 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
-import CslibFrontier.Languages.Electrical.NetlistCertificate
-import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-import CslibFrontierTests.TIDA060021
+import CslibFrontier.Tactic.DecideParse
+public import CslibFrontier.Languages.Electrical.NetlistCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
+public import CslibFrontierTests.TIDA060021
 import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # TIDA-060021: the frequency specification of the flattened fourth-order board
@@ -89,6 +89,10 @@ the characteristic polynomial of degree 10, both with rational coefficients, fro
 check of #8974), exponential stability with its realization (`_guarantee`), and gain bounds on 36
 bands covering `[0, ∞)` (`_gain_bands`), with the band edges of the stage certificates plus the
 edges named above.
+
+The step band of `boardText` (overshoot and settling) is in
+`CslibFrontierTests.TIDA060021BoardStep`, which uses the public `boardLTI` and
+`board_realization` of this file.
 
 The bands are checked in rad/s on rational bands slightly wider than the hertz bands
 (`GainBand.toFreqBand`), and stated in hertz.
@@ -180,7 +184,7 @@ theorem db_le_of_le_sq {y : ℝ} {s g₀ L : ℚ} (hy : 0 ≤ y) (hs : (s : ℝ)
 variable {n m : ℕ} {G : RatLTI n m 1} {j : Fin m} {T : List GainBand}
 
 /-- A common upper bound `c` of the checked bands of a section bounds the gain on it. -/
-theorem norm_le_of_cover {c : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
+public theorem norm_le_of_cover {c : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, decide (b.hi ≤ c) = true) {f : ℝ} (hf : ∃ b ∈ T, b.Mem f) :
     ‖hzGain G.toSystem j f‖ ≤ c := by
   obtain ⟨b, hb, hm⟩ := hf
@@ -189,7 +193,7 @@ theorem norm_le_of_cover {c : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
 
 /-- If every checked band of a section has `hi² / g₀² ≤ 10 ^ (L / 10)`, the gain on the section
 is at most `10 ^ (L / 20) g₀`. -/
-theorem norm_le_db_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
+public theorem norm_le_db_of_cover {g₀ L : ℚ} (hT : ∀ b ∈ T, b.check G j = true)
     (hc : ∀ b ∈ T, dbLe (b.hi ^ 2 / g₀ ^ 2) L = true) (hg : 0 < g₀) {f : ℝ}
     (hf : ∃ b ∈ T, b.Mem f) : ‖hzGain G.toSystem j f‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ := by
   obtain ⟨b, hb, hm⟩ := hf
@@ -227,8 +231,14 @@ theorem norm_le_db_of_pointOk {B : FreqBand} {ω g₀ L : ℚ} (hω : G.pointOk 
     ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ ≤ (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ :=
   le_db_of_sq_le (norm_nonneg _) (sq_norm_hzGain_of_pointOk hω).le hg h
 
+/-- A lower decibel level at a witness point. -/
+public theorem db_le_norm_of_pointOk {B : FreqBand} {ω g₀ L : ℚ} (hω : G.pointOk B ω = true)
+    (hg : 0 < g₀) (h : dbGe (G.sqGainAt 0 j ω / g₀ ^ 2) L = true) :
+    (10 : ℝ) ^ ((L : ℝ) / 20) * g₀ ≤ ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ :=
+  db_le_of_le_sq (norm_nonneg _) (sq_norm_hzGain_of_pointOk hω).ge hg h
+
 /-- A strict lower bound at a witness point. -/
-theorem lt_norm_of_pointOk {B : FreqBand} {ω c : ℚ} (hω : G.pointOk B ω = true) (hc : 0 ≤ c)
+public theorem lt_norm_of_pointOk {B : FreqBand} {ω c : ℚ} (hω : G.pointOk B ω = true) (hc : 0 ≤ c)
     (h : c ^ 2 < G.sqGainAt 0 j ω) : (c : ℝ) < ‖hzGain G.toSystem j ((ω : ℝ) / (2 * π))‖ := by
   have hsq := sq_norm_hzGain_of_pointOk (j := j) hω
   have hc' : (0 : ℝ) ≤ c := by exact_mod_cast hc
@@ -242,7 +252,7 @@ theorem witness_le_1040000 : 6534320 / (2 * π) ≤ 1040000 := by
   nlinarith [Real.pi_gt_d4]
 
 /-- The stopband witness frequency `28462896 / (2π) Hz` is at least `4.53 MHz`. -/
-theorem le_stop_witness : 4530000 ≤ 28462896 / (2 * π) := by
+public theorem le_stop_witness : 4530000 ≤ 28462896 / (2 * π) := by
   rw [le_div_iff₀ (by positivity)]
   nlinarith [Real.pi_lt_d4]
 
@@ -290,7 +300,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `boardText` describes (nodes numbered in order of appearance). -/
-abbrev boardParsed : ParsedNetlist where
+public abbrev boardParsed : ParsedNetlist where
   netlist := { nodes := 19, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
@@ -338,11 +348,11 @@ abbrev boardParsed : ParsedNetlist where
     "EXB".toList, "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList,
     "RLB".toList, "R9".toList, "RLOAD".toList]
 /-- **The reading of `boardText`.** -/
-theorem boardText_parse : parse boardText = .ok boardParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem boardText_parse : parse boardText = .ok boardParsed := by
+  decide_parse
 
 /-- The certificate of `boardText`. -/
-def boardCert : NetlistCert where
+@[expose] public def boardCert : NetlistCert where
   dec := {
     k := 10
     r := 43
@@ -754,7 +764,7 @@ theorem board_guarantee : boardCert.Guarantee boardParsed :=
   guarantee_of_checkText_of_parse boardText_parse boardText_check
 
 /-- The checked realization of `boardText` as a rational model. -/
-def boardLTI : RatLTI 10 1 1 where
+@[expose] public def boardLTI : RatLTI 10 1 1 where
   A := boardCert.dec.A
   B := [[0], [0], [0], [0], [0], [0], [(50000000000/6237 : ℚ)], [0], [0], [0]]
   C := [[0, 0, 0, (38924968750/4473350843 : ℚ), 0, (1722343750/4473350843 : ℚ), 0,
@@ -773,7 +783,7 @@ theorem board_rows :
   decide +kernel
 
 /-- **The checked realization of `boardText` is the rational model `boardLTI`.** -/
-theorem board_realization :
+public theorem board_realization :
     boardParsed.netlist.sparseRealization boardCert.dec boardCert.real
       boardParsed.probes = boardLTI.toSystem := by
   simp only [Netlist.sparseRealization, RatLTI.toSystem,
@@ -1122,7 +1132,7 @@ RLOAD out 0 50
 "
 
 /-- The netlist that `idealText` describes (nodes numbered in order of appearance). -/
-abbrev idealParsed : ParsedNetlist where
+public abbrev idealParsed : ParsedNetlist where
   netlist := { nodes := 18, inputs := 1
                branches := [
                  ⟨1, 0, .voltageSource 0 (some 0)⟩,
@@ -1169,8 +1179,8 @@ abbrev idealParsed : ParsedNetlist where
     "RXB".toList, "CXB".toList, "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList,
     "R9".toList, "RLOAD".toList]
 /-- **The reading of `idealText`.** -/
-theorem idealText_parse : parse idealText = .ok idealParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem idealText_parse : parse idealText = .ok idealParsed := by
+  decide_parse
 
 /-- The certificate of `idealText`. -/
 def idealCert : NetlistCert where

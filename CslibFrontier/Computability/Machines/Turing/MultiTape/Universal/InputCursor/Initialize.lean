@@ -20,6 +20,11 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 Only the initial description frame is decoded. The input head then backs up to the separator
 representing simulated position one. Frozen native word computations initialize the cache and
 its continuation flag while preserving that position and the empty output.
+
+## Main results
+
+* `exists_initialize`: a native initializer with a description-dependent step bound
+  and linear visited work space in the description length, uniformly over input suffixes.
 -/
 
 @[expose] public section
@@ -55,9 +60,9 @@ private theorem physical_one_eq (d : Desc) (x : List ℕ) :
   rfl
 
 private theorem read_description {K : ℕ} (V : Fin K) (d : Desc) (x : List ℕ) :
-    ∃ t, TransformsWordsAt ((appendRead frameValueReader V).seq (backOne K)) (eCursorInput (d, x))
+    TransformsWordsAt ((appendRead frameValueReader V).seq (backOne K)) (eCursorInput (d, x))
       1 (physicalInputPos d x 1) (fun _ => []) (Function.update (fun _ => []) V (eDesc d))
-      [] t ((eDesc d).length + 2 + (K - 1) + K) := by
+      [] (3 * descLen d + 6) ((eDesc d).length + 2 + (K - 1) + K) := by
   let u := eDesc d
   let rest := encList encUnary x
   let xs := delimit u ++ rest
@@ -70,19 +75,27 @@ private theorem read_description {K : ℕ} (V : Fin K) (d : Desc) (x : List ℕ)
       intro p p' ws e _ hq
       simpa only [Nat.sub_self, List.drop_zero, hr, List.nil_append, Nat.add_comm 1] using hq)
   simp only [Nat.sub_self, List.drop_zero, hr, List.nil_append] at h
-  exact ⟨_, (h.seq (backOne_words xs (delimit u).length _)).congr rfl
-    (physical_one_eq d x).symm rfl rfl rfl⟩
+  have htime : 0 + 1 + (((delimit u).length + 1) + (u.length + 2)) + 1 =
+      3 * descLen d + 6 := by
+    rw [length_delimit]
+    change _ = 3 * u.length + 6
+    omega
+  rw [← htime]
+  exact (h.seq (backOne_words xs (delimit u).length _)).congr rfl
+    (physical_one_eq d x).symm rfl rfl rfl
 
-/-- One finite native initializer works for all descriptions and inputs. It leaves the simulated
-input at position one, stores the initial cache and flag, and charges only the description length
-in its workspace bound. The remaining registers and physical output are untouched. -/
+/-- One finite native initializer reaches the initial cache and flag with the input head at
+simulated position one. The same step bound `time d` works for every input suffix of `d`, with
+visited work space bounded at that observation by a constant times `descLen d + 1`. Reading the
+description and positioning the head takes at most `3 * descLen d + 6` steps. The remaining
+steps execute the cache and flag computations with the input head frozen. -/
 theorem exists_initialize :
     ∃ k, ∀ K ≥ k, ∀ V N F : Fin K, V ≠ N → V ≠ F → N ≠ F →
-      ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (c : ℕ),
-        ∀ d x, ∃ t, TransformsWordsAt tm (eCursorInput (d, x)) 1 (physicalInputPos d x 1)
+      ∃ (S : Type) (_ : Finite S) (tm : MultiTapeTM K Bool S) (time : Desc → ℕ) (c : ℕ),
+        ∀ d x, TransformsWordsAt tm (eCursorInput (d, x)) 1 (physicalInputPos d x 1)
           (fun _ => []) (Function.update
             (Function.update (fun _ => []) V (eStored (snapshot d x 0)))
-            N (encBool (run d x 0).state.isSome)) [] t (c * (descLen d + 1)) := by
+            N (encBool (run d x 0).state.isSome)) [] (time d) (c * (descLen d + 1)) := by
   obtain ⟨kU, hU⟩ := ComputableInSpace.exists_replaceWork initCache_space
     (ComputableInSpace.budget_const ([] : List Bool))
   obtain ⟨kF, hF⟩ := continue_space.exists_writeWork
@@ -92,15 +105,16 @@ theorem exists_initialize :
   obtain ⟨SF, _, flag, tF, f, hf⟩ := hF K (by omega) V N hVN
   let read := (appendRead frameValueReader V).seq (backOne K)
   let tm := read.seq (upd.freezeInput.seq flag.freezeInput)
-  refine ⟨_, inferInstance, tm, u + f * (b + 1) + 2 * K + 3, fun d x => ?_⟩
+  refine ⟨_, inferInstance, tm, fun d => 3 * descLen d + 6 + (tU d + tF (initCache d)),
+    u + f * (b + 1) + 2 * K + 3, fun d x => ?_⟩
   let input := eCursorInput (d, x)
   let p := physicalInputPos d x 1
   let c := initCache d
-  obtain ⟨tr, hr⟩ := read_description V d x
+  have hr := read_description V d x
   have hi := (hu d).freezeInput input p
   have hflag := ((hf c).words (fun _ => rfl) (fun _ _ _ h => h)).freezeInput input p
   have h := hr.seq (hi.seq hflag)
-  refine ⟨_, h.mono le_rfl ?_⟩
+  refine h.mono le_rfl ?_
   have hsize : (eStored c).length ≤ b * (descLen d + 1) := hb d
   have hmul := Nat.mul_le_mul_left f (Nat.succ_le_succ hsize)
   change descLen d + 2 + (K - 1) + K + (u * (descLen d + 1) +

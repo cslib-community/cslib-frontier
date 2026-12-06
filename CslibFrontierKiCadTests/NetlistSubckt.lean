@@ -7,7 +7,7 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistSubckt
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 
@@ -78,8 +78,8 @@ abbrev rc2Parsed : ParsedNetlist where
     "C.XU2.C1".toList]
 
 /-- **The reading of the exported text**, with its subcircuits flattened. -/
-theorem rc2Text_parse : parseHier rc2Files rc2Text = .ok rc2Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem rc2Text_parse : parseHier rc2Files rc2Text = .ok rc2Parsed := by
+  decide_parse
 
 /-- The certificate of the flattened `rc2Text` (from an untrusted exact generator). -/
 def rc2Cert : NetlistCert where

@@ -126,12 +126,7 @@ lemma getD_applyTapes (ts : List Tape) (as : List TapeAct) {i : ℕ} (hi : i < t
       · simp [applyTapes]
       · simpa [applyTapes] using ih as (by simpa using hi)
 
-lemma length_step_workTapes (d : Desc) (x : List ℕ) (c : SCfg) :
-    (step d x c).1.workTapes.length = c.workTapes.length := by
-  rw [step_eq_stepWith, stepWith]
-  repeat' split
-  all_goals first | rfl | exact length_applyTapes_eq _ _
-
+-- vendored: `length_step_workTapes` is `length_workTapes_step` in `Universal/Bound.lean`
 -- vendored: added for the descriptions of nondeterministic machines
 -- (`Universal/Nondeterministic.lean`)
 /-- An action applies a tape action to every work tape. -/
@@ -157,9 +152,8 @@ public lemma step_tape (d : Desc) (x : List ℕ) (c : SCfg) (i : ℕ) :
 /-- Applying a tape action shifts the head by `-1`, `0`, or `1`. -/
 public lemma head_apply (t : Tape) (a : TapeAct) :
     (t.apply a).head = t.head - 1 ∨ (t.apply a).head = t.head ∨ (t.apply a).head = t.head + 1 := by
-  obtain ⟨w, m⟩ := a
-  have : (w.elim t t.write).head = t.head := by cases w <;> rfl
-  rcases m with _ | _ | _ <;> simp [Tape.apply, Tape.move, this]
+  rw [Tape.head_apply]
+  rcases a.2 with _ | _ | _ <;> simp [SignType.cast, sub_eq_add_neg]
 
 /-! ### Visited positions -/
 
@@ -265,7 +259,7 @@ lemma length_encList_eq_sum {α : Type} [Inhabited α] (enc : α ↪ List Bool) 
 public lemma length_run_workTapes (j : ℕ) : (run d x j).workTapes.length = d.tapes := by
   induction j with
   | zero => simp [run, init]
-  | succ j ih => rw [run_succ, length_step_workTapes, ih]
+  | succ j ih => rw [run_succ, length_workTapes_step, ih]
 
 -- vendored: `cfgSpaceBound` and `length_eCfg_le_of_covered` are extracted from
 -- `length_eCfg_le_space` for the descriptions of nondeterministic machines

@@ -8,7 +8,9 @@ module
 -- upstream: local-only (test)
 
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
+public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChooseCode
 public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedMaskCode
+public meta import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedChooseCode
 
 /-!
 # Tests for the step choice of the packed `4n - 9d` refuter
@@ -34,6 +36,15 @@ the masks of `PackedChoose`: the five mask registers, the instruction bound `mas
 kept registers and every memory cell below `90` (the image ends below `50`). States with no name,
 with no gate and with no equation word (`E = 0`, so that the scans of the equation words inside
 the pair fold are empty) are included.
+
+`chooseCode` is run the same way on every state of the second sweep and compared with
+`pChooseStep?`: the tag and argument registers (`ChoiceRegs`), the limit register, the
+instruction bound `chooseTime`, the four kept registers and every memory cell below `90`. Guards
+check that every tag from `0` to `10` and the tag `11` occur, that `(D4)` occurs with a name
+different from its equation name, and that Case 5a occurs with its left and with its right
+argument as the paired one. The tag `11` is reached in each of its five ways: a constant output,
+a parameter output, the output gate as the gate of Case 5a and as the minimal gate (in the
+sweep), and a state without gates whose output is an auxiliary variable.
 -/
 
 set_option linter.privateModule false
@@ -301,5 +312,61 @@ def codeStates : List PackedState :=
 #guard okMask 3 0 1 (pack 3 0 fxNoGate)
 #guard okMask 3 0 1 (pack 3 0 { fxNoGate with pairs := [(0, false, 1, true)] })
 #guard okMask 0 0 0 ⟨0, 0, 0, [], [], 0, [], []⟩
+
+/-! ### The choice code -/
+
+/-- The registers hold the choice `o` as `ChoiceRegs` states it: the tag, the first argument of a
+step, and the second argument of a step with two arguments. -/
+def regsOK (regs : Fin 32 → ℕ) (o : Option StepChoice) : Bool :=
+  let t := tagOf o
+  regs Reg.argA == t.1 && (t.1 == 11 || regs Reg.passVar == t.2.1) &&
+    (!(t.1 == 3 || t.1 == 8) || regs Reg.argQ == t.2.2)
+
+/-- Run `chooseCode` at width `16` (each loop at most `60` iterations per entry) on the image of
+`P` and check the choice `pChooseStep? N E P` in the registers, the limit `11`, the instruction
+bound `chooseTime`, the registers `Reg.base`, `Reg.argN`, `Reg.numE`, `Reg.numIn` and every
+memory cell below `90`. -/
+def okCode (N E n : ℕ) (P : PackedState) : Bool :=
+  let x₀ := start N E n P
+  match chooseCode.eval 16 60 x₀ with
+  | some (y, t) => t ≤ chooseTime N E P.pairs.length && regsOK y.regs (pChooseStep? N E P) &&
+      y.regs chooseLimit == 11 &&
+      [Reg.base, Reg.argN, Reg.numE, Reg.numIn].all (fun i => y.regs i == x₀.regs i) &&
+      (List.range 90).all fun a => y.mem a == x₀.mem a
+  | none => false
+
+-- the choice program on the image of every state of the sweep (`6400` states)
+#guard codeStates.all (okCode 5 3 1)
+-- every tag from `0` to `10` and the tag `11` occur
+#guard (List.range 12).all fun t => codeStates.any fun P => (tagOf (pChooseStep? 5 3 P)).1 == t
+-- the tag `11` in four of its five ways: a constant output, a parameter output, and the output
+-- gate as the gate of Case 5a and as the minimal gate
+#guard (sweep codeGate3s).any fun fx => fx.out.1 == 1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone
+#guard (sweep codeGate3s).any fun fx => fx.out.1 == 2 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone
+#guard (sweep codeGate3s).any fun fx => 5 ≤ fx.out.1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone &&
+  (pFindAndOnPair 5 (pack 5 3 fx) (pPairMasks 5 3 (pack 5 3 fx)).1).isSome &&
+  (pChooseInSystem 5 3 (pack 5 3 fx) (fx.out.1 - 2)).isNone
+#guard (sweep codeGate3s).any fun fx => 5 ≤ fx.out.1 && (pChooseStep? 5 3 (pack 5 3 fx)).isNone &&
+  (pFindAndOnPair 5 (pack 5 3 fx) (pPairMasks 5 3 (pack 5 3 fx)).1).isNone
+-- `(D4)` with a name different from its equation name
+#guard codeStates.any fun P => (tagOf (pChooseStep? 5 3 P)).1 == 3 &&
+  (tagOf (pChooseStep? 5 3 P)).2.1 != (tagOf (pChooseStep? 5 3 P)).2.2
+-- Case 5a with the left argument paired, and with only the right argument paired
+#guard [true, false].all fun l => codeStates.any fun P =>
+  match pChooseStep? 5 3 P with
+  | some (.andOnPair G _) =>
+    (pPairMasks 5 3 P).1.testBit ((P.gateRows.getD G ⟨0, 0, 0⟩).left - 2) == l
+  | _ => false
+-- `(D4)` with a nonzero equation name, and the state without gates (the fifth way to `11`),
+-- also with `N = 3` names, no equation word, and a pair record
+#guard okCode 5 3 1 (pack 5 3 fxD4)
+#guard okCode 5 3 1 (pack 5 3 fxNoGate)
+#guard okCode 3 0 1 (pack 3 0 fxNoGate)
+#guard okCode 3 0 1 (pack 3 0 { fxNoGate with pairs := [(0, false, 1, true)] })
+-- no name and no equation word, with a constant output (the choice ends before the searches)
+#guard okCode 0 0 0 ⟨0, 0, 0, [], [], 1, [], []⟩ && okCode 0 0 0 ⟨0, 0, 0, [], [], 2, [], []⟩
+-- two parameters, no gate: the output is a parameter (without and with a pair record)
+#guard okCode 2 0 1 ⟨0b11, 0, 0, [⟨0, 0, 0⟩, ⟨0, 0, 0⟩], [], 4, [], [0]⟩
+#guard okCode 2 1 1 ⟨0b11, 0, 0, [⟨0, 0, 0⟩, ⟨0, 0, 0⟩], [0b1011], 5, [(0, 3)], [0]⟩
 
 end CslibFrontierTests.Refuter4nPackedChoose
