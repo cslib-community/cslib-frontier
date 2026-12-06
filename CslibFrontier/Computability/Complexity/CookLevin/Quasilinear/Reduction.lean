@@ -71,18 +71,8 @@ public theorem exists_polySuccinctReduction {H : Set (List Bool)}
   obtain ⟨c, hc⟩ := Layout.exists_addressBits_le k (stWidth State) κ D.pairs.length
   obtain ⟨c', hc'⟩ := Layout.exists_variableBits_le k (stWidth State) κ D.pairs.length
   have hfits : ∀ n, D.Fits (layoutOf k State (n + κ)) := fun n => machineData_fits ntm (n + κ)
-  have htime : ∀ n, 2 * n + 2 + (c₁ * 2 ^ n + c₂) < (layoutOf k State (n + κ)).N := by
-    intro n
-    change _ < 2 ^ (n + κ + 1)
-    have h1 : κ < 2 ^ (κ + 1) := (Nat.lt_succ_self κ).trans Nat.lt_two_pow_self
-    have h2 : n + 1 ≤ 2 ^ n := Nat.lt_two_pow_self
-    have h3 : c₂ ≤ c₂ * 2 ^ n := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
-    have h4 : 2 * n + 2 + (c₁ * 2 ^ n + c₂) ≤ κ * 2 ^ n := by
-      rw [hκ, Nat.add_mul, Nat.add_mul]
-      omega
-    calc 2 * n + 2 + (c₁ * 2 ^ n + c₂) ≤ κ * 2 ^ n := h4
-      _ < 2 ^ (κ + 1) * 2 ^ n := Nat.mul_lt_mul_of_pos_right h1 (Nat.two_pow_pos _)
-      _ = 2 ^ (n + κ + 1) := by rw [← Nat.pow_add]; congr 1; omega
+  have htime : ∀ n, 2 * n + 2 + (c₁ * 2 ^ n + c₂) < (layoutOf k State (n + κ)).N :=
+    fun _ => sweptTime_lt_layoutOf_N Nat.lt_two_pow_self le_rfl hκ.ge
   have hlen : ComputableInPolyTime (fun x : List Bool => x.length + κ) encBits encUnary := by
     fun_prop
   exact ⟨{

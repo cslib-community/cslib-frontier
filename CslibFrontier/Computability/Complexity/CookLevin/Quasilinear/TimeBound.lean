@@ -150,17 +150,9 @@ public theorem exists_local_cnf_of_mem_NTIME {α : Type} {enc : α ↪ List Bool
     List.map_congr_left fun i _ => (Layout.clauseAt_eq_const _ D ((enc a)[·]?) i).symm
   have hfits : D.Fits (layoutOf k State κ) := machineData_fits ntm κ
   obtain ⟨h0, h1, -, -⟩ := scale_bounds (t n) n K
-  have htime : 2 * n + 2 + (c₁ * t n + c₂) < (layoutOf k State κ).N := by
-    set M := max (t n).size (n + 2).size with hM
-    change _ < 2 ^ (M + K + 1)
-    have hK' : c₁ + c₂ + 2 < 2 ^ (K + 1) :=
-      lt_of_lt_of_le (b := K + 1) (by omega) Nat.lt_two_pow_self.le
-    have ha : c₁ * t n ≤ c₁ * 2 ^ M := Nat.mul_le_mul_left _ h0.le
-    have hb : c₂ ≤ c₂ * 2 ^ M := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
-    calc 2 * n + 2 + (c₁ * t n + c₂) ≤ (c₁ + c₂ + 2) * 2 ^ M := by
-          rw [Nat.add_mul, Nat.add_mul]; omega
-      _ < 2 ^ (K + 1) * 2 ^ M := Nat.mul_lt_mul_of_pos_right hK' (Nat.two_pow_pos _)
-      _ = 2 ^ (M + K + 1) := by rw [← pow_add]; congr 1; omega
+  have htime : 2 * n + 2 + (c₁ * t n + c₂) < (layoutOf k State κ).N :=
+    sweptTime_lt_layoutOf_N (M := max (t n).size (n + 2).size) (K := K) (by omega) h0.le
+      (by omega)
   have hsize : ∀ {c q : ℕ}, c ≤ cA + cV →
       q ≤ c * (layoutOf k State κ).N * (layoutOf k State κ).τ ^ 3 →
         q ≤ (cA + cV) * 2 ^ (K + 2) * (K + 3) ^ 3 * T * Nat.log 2 T ^ 3 := fun hc hq =>

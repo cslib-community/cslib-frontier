@@ -100,6 +100,21 @@ def layoutOf (k : ℕ) (State : Type) [Fintype State] (κ : ℕ) : Layout :=
 @[simp] theorem layoutOf_offTape {κ : ℕ} (j : ℕ) :
     (layoutOf k State κ).offTape j = tapeOff State j := rfl
 
+/-- A swept run fits in the records: if `n + 1` and `a` are at most `2 ^ M` and `c₁ + c₂ + 2 ≤ K`,
+the `2 n + 2` steps of sweeping an input of length `n` and `c₁ a + c₂` further steps are fewer than
+the records of the layout with times of `M + K + 1` bits. -/
+theorem sweptTime_lt_layoutOf_N {n a M K c₁ c₂ : ℕ} (hn : n + 1 ≤ 2 ^ M) (ha : a ≤ 2 ^ M)
+    (hK : c₁ + c₂ + 2 ≤ K) : 2 * n + 2 + (c₁ * a + c₂) < (layoutOf k State (M + K)).N := by
+  change _ < 2 ^ (M + K + 1)
+  have hK' : c₁ + c₂ + 2 < 2 ^ (K + 1) :=
+    hK.trans_lt ((Nat.lt_succ_self K).trans Nat.lt_two_pow_self)
+  have h1 : c₁ * a ≤ c₁ * 2 ^ M := Nat.mul_le_mul_left _ ha
+  have h2 : c₂ ≤ c₂ * 2 ^ M := Nat.le_mul_of_pos_right _ (Nat.two_pow_pos _)
+  calc 2 * n + 2 + (c₁ * a + c₂) ≤ (c₁ + c₂ + 2) * 2 ^ M := by
+        rw [Nat.add_mul, Nat.add_mul]; omega
+    _ < 2 ^ (K + 1) * 2 ^ M := Nat.mul_lt_mul_of_pos_right hK' (Nat.two_pow_pos _)
+    _ = 2 ^ (M + K + 1) := by rw [← Nat.pow_add]; congr 1; omega
+
 /-! ### Arithmetic of the layout -/
 
 namespace Layout

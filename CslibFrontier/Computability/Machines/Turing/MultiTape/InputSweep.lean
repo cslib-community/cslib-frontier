@@ -8,6 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
+import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.InputFromTape
 
 /-!
 # Nondeterministic machines that sweep their input
@@ -20,11 +22,12 @@ the length of the input, not on the run.
 Every problem decided in nondeterministic time `t` is decided by a sweeping machine within time
 `t` plus `2 n + 2` steps, for inputs of length `n`
 (`Turing.MultiTapeNTM.DecidableInTime.exists_sweepsInput`). The new machine has two more work
-tapes. In its first `n + 1` steps it copies the input to the first of them and marks the cell
-after the input on the second; in the next `n + 1` steps it returns both heads to the first cell
-and marks the cell before the input. It then simulates the old machine, which reads its input from
-the first of the new tapes, the marks on the second telling the two ends apart. The input head of
-the new machine has long reached the right end of the input.
+tapes. In its first `n + 1` steps it copies the input to the first of them; in the next `n + 1`
+steps it returns both heads to the first cell and marks the cell before the input on the second.
+It then simulates the old machine on the copy, laid out as `Turing.MultiTapeTM.inCfg` lays out a
+virtual input tape: the mark tells the left end of the copy from the right one. Unlike
+`Turing.MultiTapeTM.inputFromTape`, which leaves the real input head at rest, the new machine keeps
+moving it right, so that head has long reached the right end of the input.
 
 This is the usual first step of making a computation's access to its input oblivious.
 
@@ -57,7 +60,7 @@ variable {k : ℕ} {State : Type} {x : List Bool}
 /-- The tape that holds the copy of the input. -/
 private abbrev tapeA : Fin (k + 2) := Fin.natAdd k 0
 
-/-- The tape that holds the marks of the two ends of the copy. -/
+/-- The flag tape, which marks the cell before the copy. -/
 private abbrev tapeB : Fin (k + 2) := Fin.natAdd k 1
 
 /-- The states: `inl false` copies the input, `inl true` returns to its start, and `inr q`
@@ -74,11 +77,6 @@ private def act (old : Fin k → Option (Option Bool) × SignType)
 /-- Nothing happens on the old tapes. -/
 private def idle : Fin k → Option (Option Bool) × SignType := fun _ => (none, 0)
 
-/-- A move of the simulated input head, stopped at the marked ends: `true` marks the cell before
-the input and `false` the cell after it. -/
-private def clamp (mark : Option Bool) (d : SignType) : SignType :=
-  if mark = some true ∧ d = .neg ∨ mark = some false ∧ d = .pos then 0 else d
-
 /-- The sweeping machine that simulates `ntm` on a copy of its input. -/
 private def sweep (ntm : MultiTapeNTM k Bool State) : MultiTapeNTM (k + 2) Bool (St State) where
   q₀ := .inl false
@@ -87,7 +85,7 @@ private def sweep (ntm : MultiTapeNTM k Bool State) : MultiTapeNTM (k + 2) Bool 
     | .inl false =>
       match s with
       | some b => a = act idle (some (some b), .pos) (none, .pos) none (some (.inl false))
-      | none => a = act idle (none, .neg) (some (some false), .neg) none (some (.inl true))
+      | none => a = act idle (none, .neg) (none, .neg) none (some (.inl true))
     | .inl true =>
       match w tapeA with
       | some _ => a = act idle (none, .neg) (none, .neg) none (some (.inl true))
@@ -95,8 +93,9 @@ private def sweep (ntm : MultiTapeNTM k Bool State) : MultiTapeNTM (k + 2) Bool 
     | .inr q =>
       ∃ b : Action k Bool State, ntm.Tr q (w tapeA) (fun j => w (Fin.castAdd 2 j)) b ∧
         (b.state = none → s = none) ∧
-        a = act b.workTapes (none, clamp (w tapeB) b.inputTape)
-          (none, clamp (w tapeB) b.inputTape) b.output (b.state.map .inr)
+        a = act b.workTapes (none, MultiTapeTM.clampMove (w tapeA) (w tapeB) b.inputTape)
+          (none, MultiTapeTM.clampMove (w tapeA) (w tapeB) b.inputTape) b.output
+          (b.state.map .inr)
 
 private theorem sweepsInput_sweep (ntm : MultiTapeNTM k Bool State) : (sweep ntm).SweepsInput := by
   rintro (b | q) s w a h
@@ -109,17 +108,6 @@ private theorem sweepsInput_sweep (ntm : MultiTapeNTM k Bool State) : (sweep ntm
 
 /-! ### The configurations of the copying phase -/
 
-/-- The copy of the first `t` bits of the input. -/
-private def copied (x : List Bool) (t : ℕ) : ℤ → Option Bool :=
-  fun z => if 0 ≤ z ∧ z.toNat < t then x[z.toNat]? else none
-
-/-- The mark after the input. -/
-private def rightMark (n : ℕ) : ℤ → Option Bool := fun z => if z = n then some false else none
-
-/-- The marks at both ends of the input. -/
-private def marks (n : ℕ) : ℤ → Option Bool :=
-  fun z => if z = -1 then some true else if z = n then some false else none
-
 /-- A configuration of the new machine with blank old tapes: the heads of both new tapes stand on
 cell `p`. -/
 private def prepCfg (x : List Bool) (s : St State) (i : Fin (x.length + 2))
@@ -128,19 +116,18 @@ private def prepCfg (x : List Bool) (s : St State) (i : Fin (x.length + 2))
 
 /-- The configuration after `t ≤ n` steps: `t` bits are copied. -/
 private def copyCfg (x : List Bool) (t : ℕ) (h : t ≤ x.length) : Cfg (k + 2) Bool (St State) x :=
-  prepCfg x (.inl false) ⟨t + 1, by omega⟩ (copied x t) (fun _ => none) t
+  prepCfg x (.inl false) ⟨t + 1, by omega⟩ (tapeOfList (x.take t)) (fun _ => none) t
 
 /-- The configuration after `n + 1 + j` steps, for `j ≤ n`: the heads have come back `j` cells. -/
 private def backCfg (x : List Bool) (j : ℕ) : Cfg (k + 2) Bool (St State) x :=
-  prepCfg x (.inl true) ⟨x.length + 1, by omega⟩ (copied x x.length) (rightMark x.length)
+  prepCfg x (.inl true) ⟨x.length + 1, by omega⟩ (tapeOfList x) (fun _ => none)
     (x.length - 1 - j)
 
-/-- A configuration of the simulating phase: a configuration `c` of `ntm`, with the input head of
-`c` kept on the two new tapes. -/
+/-- A configuration of the simulating phase: the work tapes hold a configuration `c` of `ntm` as
+`MultiTapeTM.inCfg` lays it out, and the real input head stands at the right end. -/
 private def lift (c : Cfg k Bool State x) : Cfg (k + 2) Bool (St State) x :=
-  ⟨c.state.map .inr, ⟨x.length + 1, by omega⟩,
-    Fin.append c.workTapes ![copied x x.length, marks x.length],
-    Fin.append c.workTapePos ![(c.inputPos.val : ℤ) - 1, (c.inputPos.val : ℤ) - 1], c.output⟩
+  ⟨c.state.map .inr, ⟨x.length + 1, by omega⟩, (MultiTapeTM.inCfg true c x).workTapes,
+    (MultiTapeTM.inCfg true c x).workTapePos, c.output⟩
 
 /-- The configuration of the new machine after `t ≤ 2 n + 2` steps. -/
 private def pre (ntm : MultiTapeNTM k Bool State) (x : List Bool) (t : ℕ) :
@@ -193,17 +180,6 @@ private theorem apply_prepCfg {s s' : St State} {i i' : Fin (x.length + 2)}
     Fin.append_left, append_tapeA, append_tapeB, SignType.coe_zero, add_zero]
   exacts [by cases wa <;> exact ha, by cases wb <;> exact hb, hp, hp]
 
-/-- Copying one more bit. -/
-private theorem copied_succ {t : ℕ} (h : t < x.length) :
-    Function.update (copied x t) t (some x[t]) = copied x (t + 1) := by
-  funext z
-  by_cases hz : z = t
-  · subst hz
-    simp [copied, h]
-  · rw [Function.update_of_ne hz]
-    refine if_congr ?_ rfl rfl
-    omega
-
 private theorem moveInputPos_pos_of_lt {t : ℕ} (h : t < x.length) :
     moveInputPos (⟨t + 1, by omega⟩ : Fin (x.length + 2)) .pos = ⟨t + 1 + 1, by omega⟩ :=
   moveInputPos_pos_of_ne_right _ (by change t + 1 ≠ x.length + 1; omega)
@@ -232,7 +208,8 @@ private theorem step_copyCfg {ntm : MultiTapeNTM k Bool State} {t : ℕ} (h : t 
     (fun b => by rw [hin]; rfl)]
   rw [show (act idle (some (some x[t]), .pos) (none, .pos) none (some (.inl false))).apply
       (copyCfg x t h.le) = copyCfg (k := k) (State := State) x (t + 1) h from
-    apply_prepCfg (moveInputPos_pos_of_lt h) (copied_succ h) rfl (by simp [SignType.cast])]
+    apply_prepCfg (moveInputPos_pos_of_lt h) (update_tapeOfList_take x h) rfl
+      (by simp [SignType.cast])]
 
 private theorem step_copyCfg_length {ntm : MultiTapeNTM k Bool State}
     (d : Cfg (k + 2) Bool (St State) x) :
@@ -240,12 +217,12 @@ private theorem step_copyCfg_length {ntm : MultiTapeNTM k Bool State}
   have hin : (copyCfg (k := k) (State := State) x x.length le_rfl).inputSymbol = none :=
     inputSymbol_eq_none_of_boundary (.inr rfl)
   rw [step_iff_of_forall (q := .inl false)
-    (a := act idle (none, .neg) (some (some false), .neg) none (some (.inl true))) rfl
+    (a := act idle (none, .neg) (none, .neg) none (some (.inl true))) rfl
     (fun b => by rw [hin]; rfl)]
-  rw [show (act idle (none, .neg) (some (some false), .neg) none (some (.inl true))).apply
+  rw [show (act idle (none, .neg) (none, .neg) none (some (.inl true))).apply
       (copyCfg x x.length le_rfl) = backCfg (k := k) (State := State) x 0 from
-    apply_prepCfg moveInputPos_rightBoundary rfl
-      (by funext z; simp [Function.update_apply, rightMark]) (by simp [SignType.cast]; ring)]
+    apply_prepCfg moveInputPos_rightBoundary (congrArg tapeOfList List.take_length) rfl
+      (by simp [SignType.cast]; ring)]
 
 private theorem step_backCfg {ntm : MultiTapeNTM k Bool State} {j : ℕ} (h : j < x.length)
     (d : Cfg (k + 2) Bool (St State) x) :
@@ -253,9 +230,8 @@ private theorem step_backCfg {ntm : MultiTapeNTM k Bool State} {j : ℕ} (h : j 
   have hA : (backCfg (k := k) (State := State) x j).workTapeSymbols tapeA =
       some (x[x.length - 1 - j]'(by omega)) := by
     refine (workTapeSymbols_prepCfg_tapeA ..).trans ?_
-    have h0 : (0 : ℤ) ≤ (x.length : ℤ) - 1 - j := by omega
-    have h1 : ((x.length : ℤ) - 1 - j).toNat = x.length - 1 - j := by omega
-    rw [copied, ite_eq_left ⟨h0, by omega⟩, h1, List.getElem?_eq_getElem]
+    rw [show (x.length : ℤ) - 1 - j = (x.length - 1 - j : ℕ) by omega, tapeOfList_ofNat,
+      List.getElem?_eq_getElem (show x.length - 1 - j < x.length by omega)]
   rw [step_iff_of_forall (q := .inl true)
     (a := act idle (none, .neg) (none, .neg) none (some (.inl true))) rfl
     (fun b => by simp only [sweep]; rw [hA])]
@@ -269,26 +245,26 @@ private theorem step_backCfg_length {ntm : MultiTapeNTM k Bool State}
   have hp : (x.length : ℤ) - 1 - x.length = -1 := by ring
   have hA : (backCfg (k := k) (State := State) x x.length).workTapeSymbols tapeA = none := by
     refine (workTapeSymbols_prepCfg_tapeA ..).trans ?_
-    rw [hp, copied, ite_eq_right (by omega)]
+    rw [hp]
+    exact tapeOfList_negSucc x 0
   rw [step_iff_of_forall (q := .inl true)
     (a := act idle (none, .pos) (some (some true), .pos) none (some (.inr ntm.q₀))) rfl
     (fun b => by simp only [sweep]; rw [hA])]
   suffices (act idle (none, .pos) (some (some true), .pos) none (some (.inr ntm.q₀))).apply
       (backCfg x x.length) = lift (ntm.initCfg x) by rw [this]
-  have hmarks : Function.update (rightMark x.length) (-1) (some true) = marks x.length := by
-    funext z
-    simp [Function.update_apply, rightMark, marks]
   have h1 : (((1 : Fin (x.length + 2)).val : ℕ) : ℤ) - 1 = 0 := by simp
   refine (apply_prepCfg (i' := ⟨x.length + 1, by omega⟩) (p' := 0) moveInputPos_rightBoundary
-    (a' := copied x x.length) rfl (b' := marks x.length) (by rw [hp]; exact hmarks)
-    (by rw [hp]; simp [SignType.cast])).trans ?_
+    (a' := tapeOfList x) rfl (b' := Function.update (fun _ => none) (-1) (some true))
+    (by rw [hp]) (by rw [hp]; simp [SignType.cast])).trans ?_
   apply cfg_ext
   case hs => rfl
   case hi => rfl
   case ho => rfl
   all_goals intros
-  all_goals simp only [lift, prepCfg, initCfg, Cfg.init, Fin.append_left, append_tapeA,
-    append_tapeB, h1]
+  all_goals simp only [lift, prepCfg, initCfg, Cfg.init, MultiTapeTM.inCfg_workTapes_castAdd,
+    MultiTapeTM.inCfg_workTapes_vip, MultiTapeTM.inCfg_workTapes_flag,
+    MultiTapeTM.inCfg_workTapePos_castAdd, MultiTapeTM.inCfg_workTapePos_natAdd, Fin.append_left,
+    append_tapeA, append_tapeB, h1]
 
 /-- **The copying phase is deterministic.** -/
 private theorem step_pre {ntm : MultiTapeNTM k Bool State} {t : ℕ} (h : t < 2 * x.length + 2)
@@ -321,8 +297,7 @@ private theorem pre_zero (ntm : MultiTapeNTM k Bool State) :
   all_goals intros
   all_goals simp only [copyCfg, prepCfg, initCfg, Cfg.init, Fin.append_left, append_tapeA,
     append_tapeB, Nat.cast_zero]
-  funext z
-  simp [copied]
+  exact tapeOfList_nil
 
 private theorem pre_end (ntm : MultiTapeNTM k Bool State) :
     pre ntm x (2 * x.length + 2) = lift (ntm.initCfg x) := by
@@ -342,41 +317,30 @@ private theorem inputSymbol_lift (c : Cfg k Bool State x) : (lift c).inputSymbol
   inputSymbol_eq_none_of_boundary (.inr rfl)
 
 private theorem workTapeSymbols_lift_old (c : Cfg k Bool State x) :
-    (fun j => (lift c).workTapeSymbols (Fin.castAdd 2 j)) = c.workTapeSymbols := by
-  funext j
-  simp only [Cfg.workTapeSymbols, lift, Fin.append_left]
+    (fun j => (lift c).workTapeSymbols (Fin.castAdd 2 j)) = c.workTapeSymbols :=
+  funext fun j => MultiTapeTM.inCfg_workTapeSymbols_castAdd (mark := true) (outerInput := x) c j
 
 /-- The copy shows the symbol under the input head of the simulated configuration. -/
 private theorem workTapeSymbols_lift_tapeA (c : Cfg k Bool State x) :
-    (lift c).workTapeSymbols tapeA = c.inputSymbol := by
-  have hlt := c.inputPos.isLt
-  simp only [Cfg.workTapeSymbols, lift, append_tapeA]
-  by_cases h0 : c.inputPos.val = 0
-  · rw [inputSymbol_eq_none_of_boundary (.inl h0), copied, ite_eq_right (by omega)]
-  by_cases hn : c.inputPos.val = x.length + 1
-  · rw [inputSymbol_eq_none_of_boundary (.inr hn), copied, ite_eq_right (by omega)]
-  have hp : c.inputPos.val - 1 < x.length := by omega
-  have h1 : ((c.inputPos.val : ℤ) - 1).toNat = c.inputPos.val - 1 := by omega
-  rw [inputSymbolInner (c.inputPos.val - 1) (by omega) hp, copied,
-    ite_eq_left ⟨by omega, by omega⟩, h1, List.getElem?_eq_getElem hp]
+    (lift c).workTapeSymbols tapeA = c.inputSymbol :=
+  MultiTapeTM.inCfg_workTapeSymbols_vip (mark := true) (outerInput := x) c
 
-/-- The marks stop the heads of the new tapes exactly where the input head stops. -/
-private theorem add_clamp (c : Cfg k Bool State x) (d : SignType) :
-    (c.inputPos.val : ℤ) - 1 + (clamp ((lift c).workTapeSymbols tapeB) d : ℤ) =
+/-- The clamped move of the two new heads follows the input head. -/
+private theorem add_clampMove (c : Cfg k Bool State x) (d : SignType) :
+    (c.inputPos.val : ℤ) - 1 + (MultiTapeTM.clampMove ((lift c).workTapeSymbols tapeA)
+        ((lift c).workTapeSymbols tapeB) d : ℤ) =
       ((moveInputPos c.inputPos d).val : ℤ) - 1 := by
-  have hlt := c.inputPos.isLt
-  have hm : (lift c).workTapeSymbols tapeB = marks x.length ((c.inputPos.val : ℤ) - 1) := by
-    simp only [Cfg.workTapeSymbols, lift, append_tapeB]
-  rw [val_moveInputPos_eq, hm]
-  generalize c.inputPos.val = p at hlt ⊢
-  unfold clamp marks
-  rcases d with _ | _ | _ <;> split_ifs <;> simp_all [SignType.cast] <;> omega
+  rw [workTapeSymbols_lift_tapeA, show (lift c).workTapeSymbols tapeB =
+      if c.inputPos.val = 0 then some true else none from
+    MultiTapeTM.inCfg_workTapeSymbols_flag (mark := true) (outerInput := x) c]
+  exact (MultiTapeTM.val_moveInputPos_sub_one_eq_clampMove true c d).symm
 
 /-- The action of the new machine that performs the action `b` of `ntm`. -/
 private def simAct (c : Cfg k Bool State x) (b : Action k Bool State) :
     Action (k + 2) Bool (St State) :=
-  act b.workTapes (none, clamp ((lift c).workTapeSymbols tapeB) b.inputTape)
-    (none, clamp ((lift c).workTapeSymbols tapeB) b.inputTape) b.output (b.state.map .inr)
+  let m := MultiTapeTM.clampMove ((lift c).workTapeSymbols tapeA)
+    ((lift c).workTapeSymbols tapeB) b.inputTape
+  act b.workTapes (none, m) (none, m) b.output (b.state.map .inr)
 
 private theorem apply_simAct (c : Cfg k Bool State x) (b : Action k Bool State) :
     (simAct c b).apply (lift c) = lift (b.apply c) := by
@@ -386,8 +350,10 @@ private theorem apply_simAct (c : Cfg k Bool State x) (b : Action k Bool State) 
   case ho => rfl
   all_goals intros
   all_goals simp only [Action.apply_workTapes, Action.apply_workTapePos, simAct, act, lift,
-    Fin.append_left, append_tapeA, append_tapeB]
-  exacts [add_clamp c b.inputTape, add_clamp c b.inputTape]
+    MultiTapeTM.inCfg_workTapes_castAdd, MultiTapeTM.inCfg_workTapes_vip,
+    MultiTapeTM.inCfg_workTapes_flag, MultiTapeTM.inCfg_workTapePos_castAdd,
+    MultiTapeTM.inCfg_workTapePos_natAdd, Fin.append_left, append_tapeA, append_tapeB]
+  exacts [add_clampMove c b.inputTape, add_clampMove c b.inputTape]
 
 private theorem tr_sim {ntm : MultiTapeNTM k Bool State} (c : Cfg k Bool State x) (q : State)
     (a : Action (k + 2) Bool (St State)) :
