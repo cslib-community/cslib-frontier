@@ -20,6 +20,9 @@ import CslibFrontier.Computability.WordRAM.Oracle
   overflow (`w = 2, base = 3, len = 2`); `WordOracleCodec.packed` tests malformed request
   truncation (`[3, 1]` and `[1]`) and `3`-bit replies at `w = 2`; successful calls charge
   `1 + reqLen + repLen` ticks (`1` atomic step plus `reqLen + repLen` idle `.marshalling` ticks).
+* **T3 (Stateful packed `runOracle` query):** exercises `runOracle` with `ProbOracleComp.runWith`
+  on a stateful handler, checking the observed operation and non-empty encoded request, handler
+  state update, reply words written in RAM, and halted output.
 -/
 
 set_option linter.privateModule false
@@ -114,9 +117,7 @@ private theorem packed_req_boundaries_at_width_two :
     (WordOracleCodec.packed 2).encodeReq [] = [] ∧
       (WordOracleCodec.packed 2).encodeReq [1] = [] ∧
       (WordOracleCodec.packed 2).encodeReq [3, 1] = [true, false] := by
-  exact ⟨WordOracleCodec.packed_encodeReq_nil 2,
-    WordOracleCodec.packed_encodeReq_singleton 2 1,
-    packed_encodeReq_truncated_two⟩
+  exact ⟨WordOracleCodec.packed_encodeReq_nil 2, by simp, packed_encodeReq_truncated_two⟩
 
 private theorem packed_three_bit_reply_at_width_two :
     ∃ next,
@@ -173,5 +174,96 @@ private theorem runOracleWith_charges_one_tick_empty :
     (op := ()) (reqPtr := 0) (reqLen := 1) (repPtr := 0) (repLenDst := 1) (rep := [])
     rfl (by simp [s, SliceInBounds, State.init, Data.init]) rfl hval
   simpa [hlen, s, State.init] using hr
+
+/-! ### T3: Packed oracle call through `runOracle` and a stateful handler -/
+
+private inductive OracleTestOp | alpha | beta
+  deriving DecidableEq
+
+private noncomputable def packedEchoHandler :
+    OracleTestOp × List Bool → StateT (List (OracleTestOp × List Bool)) PMF (List Bool)
+  | (op, req), log =>
+    let rep := match op with
+      | .beta => [true, false, true]
+      | .alpha => []
+    PMF.pure (rep, (op, req) :: log)
+
+private def packedStatefulProg : OracleProgram .standard 5 OracleTestOp :=
+  [ .base (.op (.const 0 1))
+  , .base (.op (.const 1 2))
+  , .base (.op (.const 2 4))
+  , .oracle .beta 0 1 2 3
+  , .base (.op (.load 4 2))
+  , .base (.halt 4) ]
+
+private theorem packedStateful_observes_request_state_and_reply :
+    ∃ d,
+      ProbOracleComp.runWith packedEchoHandler
+          (runOracle 3 packedStatefulProg 10 (.running (.init [2, 5]))) [] =
+        PMF.pure (.halted 3 d, [(.beta, [true, false])]) ∧
+      d.mem 4 = 3 ∧ d.mem 5 = 5 ∧ d.regs 3 = 2 := by
+  let d0 : Data 5 := Data.init [2, 5]
+  let d1 : Data 5 := d0.set 0 1
+  let d2 : Data 5 := d1.set 1 2
+  let d3 : Data 5 := d2.set 2 4
+  let d4 : Data 5 := (writeSlice d3 4 [3, 5]).set 3 2
+  let d5 : Data 5 := d4.set 4 3
+  have h1 : Op.eval (B := .standard) 3 (.const 0 1) d0 = some d1 :=
+    Data.put_of_fits (by decide : Fits 3 1)
+  have h2 : Op.eval (B := .standard) 3 (.const 1 2) d1 = some d2 :=
+    Data.put_of_fits (by decide : Fits 3 2)
+  have h3 : Op.eval (B := .standard) 3 (.const 2 4) d2 = some d3 :=
+    Data.put_of_fits (by decide : Fits 3 4)
+  have hreq : SliceInBounds 3 (d3.regs 0) (d3.regs 1) := by
+    simp [SliceInBounds, d3, d2, d1, Data.set_regs]
+  have hread : readSlice d3 (d3.regs 0) (d3.regs 1) = [2, 5] := by
+    have hrange : List.range 2 = [0, 1] := by decide
+    simp [readSlice, readMemSlice, d3, d2, d1, d0, Data.set_regs, Data.set_mem, Data.init, hrange]
+  have henc : (WordOracleCodec.packed 3).encodeReq [2, 5] = [true, false] := by
+    rw [WordOracleCodec.packed_encodeReq_cons]
+    decide
+  have hdec : (WordOracleCodec.packed 3).decodeRep [true, false, true] = some [3, 5] := by
+    have hpack : packBits 3 [true, false, true] = [5] := by
+      rw [packBits_cons (by decide)]
+      simp [BitString.lsbValue]
+    rw [WordOracleCodec.packed_decodeRep_eq (by decide), hpack]
+    rfl
+  have hval : OracleReplyValid 3 ⟨3, d3⟩ 2 [3, 5] := by
+    refine ⟨by decide, fun v hv => ?_, ?_⟩
+    · simp only [List.mem_cons, List.not_mem_nil, or_false] at hv
+      rcases hv with rfl | rfl <;> decide
+    · simp [SliceInBounds, d3, d2, d1, Data.set_regs]
+  have hpref :
+      runOracle 3 packedStatefulProg 10 (.running (.init [2, 5])) = (do
+        let rep ← ProbOracleComp.query (OracleTestOp.beta, [true, false])
+        runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 6
+          (finishOracleStep 3 ⟨3, d3⟩ 2 2 3 ((WordOracleCodec.packed 3).decodeRep rep))) := by
+    change runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 10 (.running ⟨0, d0⟩) = _
+    rw [show (10 : ℕ) = 1 + (1 + (1 + (1 + 6))) by omega]
+    rw [runOracleWith_succ, stepOracleWith_op (x := d1) rfl h1, pure_bind]
+    rw [runOracleWith_succ, stepOracleWith_op (x := d2) rfl h2, pure_bind]
+    rw [runOracleWith_succ, stepOracleWith_op (x := d3) rfl h3, pure_bind]
+    rw [runOracleWith_succ,
+      stepOracleWith_oracle (op := .beta) (reqPtr := 0) (reqLen := 1) (repPtr := 2)
+        (repLenDst := 3) rfl hreq, hread]
+    simp only [queryWithCodec, henc, ← bind_pure_comp, bind_assoc, pure_bind]
+    rfl
+  have hmem4 : d4.mem 4 = 3 := by simp [d4, writeSlice]
+  have hmem5 : d4.mem 5 = 5 := by simp [d4, writeSlice]
+  have hreg2 : d4.regs 2 = 4 := by simp [d4, d3, d2, d1, Data.set_regs]
+  have hload : Op.eval (B := .standard) 3 (.load 4 2) d4 = some d5 := by
+    simp [Op.eval_load, hreg2, hmem4, d5]
+  have hreg4 : d5.regs 4 = 3 := by simp [d5, Data.set_regs]
+  refine ⟨d5, ?_, by simp [d5, hmem4], by simp [d5, hmem5], by simp [d5, d4, Data.set_regs]⟩
+  rw [hpref, ProbOracleComp.runWith_bind, ProbOracleComp.runWith_query]
+  change (PMF.pure ([true, false, true], [(OracleTestOp.beta, [true, false])])).bind _ = _
+  rw [PMF.pure_bind, hdec, show (6 : ℕ) = (2 + [3, 5].length) + 2 by decide,
+    runOracleWith_add, runOracleWith_finishOracleStep hval, pure_bind]
+  change ProbOracleComp.runWith packedEchoHandler
+      (runOracleWith 3 packedStatefulProg (queryWithCodec (.packed 3)) 2 (.running ⟨4, d4⟩))
+      [(OracleTestOp.beta, [true, false])] = _
+  rw [runOracleWith_succ, stepOracleWith_op (x := d5) rfl hload, pure_bind,
+    runOracleWith_succ, stepOracleWith_halt rfl, pure_bind, runOracleWith_zero,
+    ProbOracleComp.runWith_pure, hreg4]
 
 end CslibFrontierTests.WordRAMOracle

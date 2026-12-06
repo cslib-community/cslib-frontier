@@ -203,7 +203,7 @@ noncomputable def parkedOutputCertificate (L : ℕ)
       (parkedRegisterCertificate L c (List.finRange r)))
     (readInitCertificate L c) readRoundCertificate))) fun a => by
       rw [iterate_readRound]
-      simp [parkedOutput, outputList]
+      simp [parkedOutput, outputList, readMemSlice]
 
 /-- The reader is polynomial when its input state is, its states hold `W`-bit words with `W`
 polynomially bounded, and the output length is polynomially bounded. -/

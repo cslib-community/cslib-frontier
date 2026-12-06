@@ -7217,6 +7217,7 @@ public import CslibFrontier.Algorithms.WordRAM.Quicksort.LocalModel
 public import CslibFrontier.MachineLearning.UniformLearning.CIKK.Circuit
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Pruned.ScanSet
 public import CslibFrontier.Foundations.Data.List.FixedWidth
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.BatchPrice
 public import CslibFrontier.DataStructure.DisjointSet.WordRAM.CellProbe
 public import CslibFrontier.Crypto.Computational.Encryption.Bitwise

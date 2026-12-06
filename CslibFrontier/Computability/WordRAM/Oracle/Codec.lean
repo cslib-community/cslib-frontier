@@ -9,16 +9,19 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
+public import CslibFrontier.Computability.WordRAM.MemorySlice
 public import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.ToChunks
 
 /-!
 # Memory slice and word-array codecs for oracle Word-RAM
 
-Provides contiguous RAM slice reads/writes (`readSlice`, `writeSlice`) and address-space guards
-(`SliceInBounds`) preserving word bounds (`Data.Bounded`), together with bitstring codecs built on
-`Cslib.BitString.lowBits` and `Cslib.BitString.lsbValue` (`packBits`, `unpackBitsRaw`,
-`PackedRepFits`, `WordOracleCodec.packed`) used by `WordRAM.Oracle`
-to mediate between RAM word slices and `List Bool`-valued oracle channels (`WordOracleComp`).
+Provides contiguous RAM slice reads/writes (`readSlice` backed by `WordRAM.readMemSlice`, and
+`writeSlice`) and address-space guards (`SliceInBounds`) preserving word bounds (`Data.Bounded`),
+together with bitstring codecs built on `List.toChunks`, `Cslib.BitString.lowBits`, and
+`Cslib.BitString.lsbValue` (`packBits`, `unpackBitsRaw`, `PackedRepFits`,
+`WordOracleCodec.packed`) used by `WordRAM.Oracle` to mediate between RAM word slices and
+`List Bool`-valued oracle channels (`WordOracleComp`).
 
 ## Request and reply boundary conventions
 
@@ -59,7 +62,7 @@ namespace Cslib.WordRAM
 
 /-- Read `len` contiguous memory words starting at `base`. -/
 @[expose] def readSlice {r : ℕ} (data : Data r) (base len : ℕ) : List ℕ :=
-  (List.range len).map fun i => data.mem (base + i)
+  readMemSlice data.mem base len
 
 @[simp]
 theorem length_readSlice {r : ℕ} (data : Data r) (base len : ℕ) :
@@ -69,8 +72,7 @@ theorem length_readSlice {r : ℕ} (data : Data r) (base len : ℕ) :
 theorem mem_readSlice_fits {w r : ℕ} {data : Data r} (h : data.Bounded w) (base len : ℕ) :
     ∀ v ∈ readSlice data base len, Fits w v := by
   intro v hv
-  simp only [readSlice, List.mem_map, List.mem_range] at hv
-  obtain ⟨_, _, rfl⟩ := hv
+  obtain ⟨_, _, rfl⟩ := mem_readMemSlice_iff.mp hv
   exact h.2 _
 
 /-- Write a list of words sequentially starting at address `base`. -/
@@ -125,7 +127,8 @@ theorem writeSlice_mem_add {r : ℕ} (data : Data r) (base : ℕ) (vals : List �
 theorem readSlice_writeSlice {r : ℕ} (data : Data r) (base : ℕ) (vals : List ℕ) :
     readSlice (writeSlice data base vals) base vals.length = vals := by
   refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [readSlice, List.getElem_map, List.getElem_range]
+  simp only [readSlice] at hi ⊢
+  rw [getElem_readMemSlice]
   exact writeSlice_mem_add data base vals (by simpa using hi)
 
 theorem Data.Bounded.writeSlice {w r : ℕ} {data : Data r} (h : data.Bounded w) (base : ℕ)
@@ -165,14 +168,9 @@ private theorem take_lowBits_lsbValue {w : ℕ} (bs : List Bool) (hle : bs.lengt
   have hi' : i < bs.length := by simpa [BitString.length_lowBits, hle] using hi
   simp [BitString.lowBits, BitString.testBit_lsbValue, hi']
 
-private def packBitsAux : ℕ → ℕ → List Bool → List ℕ
-  | 0, _, _ => []
-  | _ + 1, _, [] => []
-  | fuel + 1, w, bs => BitString.lsbValue (bs.take w) :: packBitsAux fuel w (bs.drop w)
-
 /-- Pack a bitstring into a list of `w`-bit words (returning `[]` when `w = 0`). -/
 def packBits (w : ℕ) (bs : List Bool) : List ℕ :=
-  if w = 0 then [] else packBitsAux bs.length w bs
+  if w = 0 then [] else (bs.toChunks w).map BitString.lsbValue
 
 /-- Unpack a list of `w`-bit words by concatenating their `w`-bit `BitString.lowBits`
 expansions. -/
@@ -191,142 +189,70 @@ theorem packBits_nil (w : ℕ) : packBits w [] = [] := by
   unfold packBits
   split_ifs with hw
   · rfl
-  · rfl
-
-private theorem packBitsAux_eq_of_le {fuel₁ fuel₂ w : ℕ} (hw : 0 < w) {bs : List Bool}
-    (h₁ : bs.length ≤ fuel₁) (h₂ : bs.length ≤ fuel₂) :
-    packBitsAux fuel₁ w bs = packBitsAux fuel₂ w bs := by
-  induction fuel₁ generalizing fuel₂ bs with
-  | zero =>
-    have hnil : bs = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero h₁)
-    subst hnil
-    cases fuel₂ <;> rfl
-  | succ fuel₁ ih =>
-    cases fuel₂ with
-    | zero =>
-      have hnil : bs = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero h₂)
-      subst hnil
-      rfl
-    | succ fuel₂ =>
-      cases bs with
-      | nil => rfl
-      | cons b bs =>
-        have hdrop₁ : ((b :: bs).drop w).length ≤ fuel₁ := by simp at h₁ ⊢; omega
-        have hdrop₂ : ((b :: bs).drop w).length ≤ fuel₂ := by simp at h₂ ⊢; omega
-        simp only [packBitsAux, ih hdrop₁ hdrop₂]
+  · have hwpos : 0 < w := Nat.pos_of_ne_zero hw
+    have hlen : (List.toChunks w ([] : List Bool)).length = 0 := by
+      simpa [Nat.zero_add, Nat.div_eq_of_lt (by omega : w - 1 < w)] using
+        List.length_toChunks hwpos ([] : List Bool)
+    rw [List.eq_nil_of_length_eq_zero hlen, List.map_nil]
 
 /-- One-step recursion equation for `packBits` on non-empty bitstrings when `0 < w`. -/
 theorem packBits_cons {w : ℕ} (hw : 0 < w) (b : Bool) (bs : List Bool) :
     packBits w (b :: bs) =
       BitString.lsbValue ((b :: bs).take w) :: packBits w ((b :: bs).drop w) := by
-  simp only [packBits, hw.ne', ↓reduceIte, List.length_cons, packBitsAux]
-  exact congrArg (_ :: ·) (packBitsAux_eq_of_le hw (by simp; omega) le_rfl)
+  simp only [packBits, hw.ne', ↓reduceIte, List.toChunks_of_ne_nil hw (List.cons_ne_nil b bs),
+    List.map_cons]
 
 @[simp]
 theorem packBits_singleton {w : ℕ} (hw : 0 < w) (b : Bool) :
     packBits w [b] = [b.toNat] := by
-  simp only [packBits, hw.ne', ↓reduceIte, List.length_singleton, packBitsAux,
-    List.take_cons hw, List.take_nil, BitString.lsbValue_singleton]
-
-private theorem packBitsAux_fits {fuel w : ℕ} {bs : List Bool} :
-    ∀ v ∈ packBitsAux fuel w bs, Fits w v := by
-  induction fuel generalizing bs with
-  | zero => simp [packBitsAux]
-  | succ fuel ih =>
-    cases bs with
-    | nil => simp [packBitsAux]
-    | cons b bs =>
-      intro v hv
-      simp only [packBitsAux, List.mem_cons] at hv
-      rcases hv with rfl | hv
-      · exact (BitString.lsbValue_lt _).trans_le (Nat.pow_le_pow_right (by decide) (by simp))
-      · exact ih v hv
+  have h1 : ([b] : List Bool).length ≤ w := Nat.succ_le_of_lt hw
+  rw [packBits_cons hw, List.take_of_length_le h1, List.drop_eq_nil_of_le h1,
+    packBits_nil, BitString.lsbValue_singleton]
 
 /-- Every word emitted by `packBits w bs` fits in `w` bits. -/
 theorem packBits_fits (w : ℕ) (bs : List Bool) : ∀ v ∈ packBits w bs, Fits w v := by
   intro v hv
-  unfold packBits at hv
-  split_ifs at hv with hw
-  · cases hv
-  · exact packBitsAux_fits v hv
-
-private theorem length_packBitsAux {fuel w : ℕ} (hw : 0 < w) {bs : List Bool}
-    (hfuel : bs.length ≤ fuel) :
-    (packBitsAux fuel w bs).length = (bs.length + w - 1) / w := by
-  induction fuel generalizing bs with
-  | zero =>
-    have hnil : bs = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hfuel)
-    subst hnil
-    simp [packBitsAux, Nat.div_eq_of_lt (by omega : w - 1 < w)]
-  | succ fuel ih =>
-    cases bs with
-    | nil => simp [packBitsAux, Nat.div_eq_of_lt (by omega : w - 1 < w)]
-    | cons b bs =>
-      have hdrop : ((b :: bs).drop w).length ≤ fuel := by simp at hfuel ⊢; omega
-      change (BitString.lsbValue ((b :: bs).take w) ::
-        packBitsAux fuel w ((b :: bs).drop w)).length = ((b :: bs).length + w - 1) / w
-      rw [List.length_cons, ih hdrop, List.length_drop, List.length_cons]
-      by_cases hlen : bs.length + 1 ≤ w
-      · have hz : bs.length + 1 - w = 0 := Nat.sub_eq_zero_of_le hlen
-        rw [hz, Nat.zero_add, Nat.div_eq_of_lt (by omega : w - 1 < w)]
-        symm
-        exact Nat.div_eq_of_lt_le (by omega) (by omega)
-      · have hgt : w ≤ bs.length := by omega
-        have hsub : bs.length + 1 - w + w - 1 = bs.length := by omega
-        rw [hsub]
-        have hnum : bs.length + 1 + w - 1 = bs.length + w := by omega
-        rw [hnum, Nat.add_div_right _ hw]
+  by_cases hw : w = 0
+  · subst hw; simp at hv
+  · have hwpos : 0 < w := Nat.pos_of_ne_zero hw
+    simp only [packBits, hw, ↓reduceIte, List.mem_map] at hv
+    obtain ⟨c, hc, rfl⟩ := hv
+    have hcle := (List.length_pos_and_le_of_mem_toChunks hwpos hc).2
+    exact (BitString.lsbValue_lt c).trans_le (Nat.pow_le_pow_right (by decide) hcle)
 
 /-- Exact packed word count `⌈bs.length / w⌉` when `0 < w`. -/
 theorem length_packBits {w : ℕ} (hw : 0 < w) (bs : List Bool) :
     (packBits w bs).length = (bs.length + w - 1) / w := by
-  simp only [packBits, hw.ne', ↓reduceIte]
-  exact length_packBitsAux hw le_rfl
+  simp [packBits, hw.ne', List.length_toChunks hw]
 
 /-- Packed word count never exceeds the bit length. -/
 theorem length_packBits_le (w : ℕ) (bs : List Bool) : (packBits w bs).length ≤ bs.length := by
   by_cases hw : w = 0
   · subst hw; simp
-  · cases bs with
+  · simpa [packBits, hw] using List.length_toChunks_le (Nat.pos_of_ne_zero hw) bs
+
+/-- Unpacking `packBits w bs` and taking `bs.length` bits recovers `bs` whenever `0 < w`. -/
+theorem unpackBitsRaw_packBits {w : ℕ} (hw : 0 < w) (bs : List Bool) :
+    (unpackBitsRaw w (packBits w bs)).take bs.length = bs := by
+  induction hlen : bs.length using Nat.strong_induction_on generalizing bs with
+  | _ n ih =>
+    cases bs with
     | nil => simp
     | cons b bs =>
-      rw [length_packBits (Nat.pos_of_ne_zero hw), List.length_cons]
-      have hpos := Nat.pos_of_ne_zero hw
-      have hmul : bs.length ≤ w * bs.length := Nat.le_mul_of_pos_left bs.length hpos
-      have hsucc : w * (bs.length + 1) = w * bs.length + w := Nat.mul_succ w bs.length
-      exact Nat.div_le_of_le_mul (by omega)
-
-private theorem packBitsAux_eq_nil_iff {fuel w : ℕ} {bs : List Bool}
-    (hfuel : bs.length ≤ fuel) : packBitsAux fuel w bs = [] ↔ bs = [] := by
-  cases fuel with
-  | zero => cases h : bs <;> simp_all [packBitsAux]
-  | succ fuel =>
-    cases bs with
-    | nil => simp [packBitsAux]
-    | cons b bs => simp [packBitsAux]
-
-private theorem unpackBitsRaw_packBitsAux {fuel w : ℕ} (hw : 0 < w) {bs : List Bool}
-    (hfuel : bs.length ≤ fuel) :
-    (unpackBitsRaw w (packBitsAux fuel w bs)).take bs.length = bs := by
-  induction fuel generalizing bs with
-  | zero =>
-    have hnil : bs = [] := List.eq_nil_of_length_eq_zero (Nat.eq_zero_of_le_zero hfuel)
-    subst hnil; rfl
-  | succ fuel ih =>
-    cases bs with
-    | nil => rfl
-    | cons b bs =>
-      have hdrop : ((b :: bs).drop w).length ≤ fuel := by simp at hfuel ⊢; omega
-      have hih := ih hdrop
-      change (BitString.lowBits w (BitString.lsbValue ((b :: bs).take w)) ++
-        unpackBitsRaw w (packBitsAux fuel w ((b :: bs).drop w))).take (b :: bs).length = b :: bs
+      subst hlen
+      rw [packBits_cons hw]
+      have hcat :
+          unpackBitsRaw w (BitString.lsbValue ((b :: bs).take w) :: packBits w ((b :: bs).drop w)) =
+            BitString.lowBits w (BitString.lsbValue ((b :: bs).take w)) ++
+              unpackBitsRaw w (packBits w ((b :: bs).drop w)) := rfl
+      rw [hcat]
       by_cases hxw : (b :: bs).length ≤ w
       · have hnil : (b :: bs).drop w = [] := List.drop_eq_nil_of_le hxw
-        have hpack : packBitsAux fuel w ((b :: bs).drop w) = [] :=
-          (packBitsAux_eq_nil_iff hdrop).mpr hnil
-        rw [hpack, unpackBitsRaw, List.flatMap_nil, List.append_nil, List.take_of_length_le hxw]
+        rw [hnil, packBits_nil, unpackBitsRaw_nil, List.append_nil, List.take_of_length_le hxw]
         exact take_lowBits_lsbValue (b :: bs) hxw
       · have hwle : w ≤ (b :: bs).length := by omega
+        have hdrop_lt : ((b :: bs).drop w).length < (b :: bs).length := by simp; omega
+        have htail := ih ((b :: bs).drop w).length hdrop_lt ((b :: bs).drop w) rfl
         have hhead :
             BitString.lowBits w (BitString.lsbValue ((b :: bs).take w)) = (b :: bs).take w := by
           have htake := take_lowBits_lsbValue ((b :: bs).take w) (List.length_take_le _ _)
@@ -334,13 +260,7 @@ private theorem unpackBitsRaw_packBitsAux {fuel w : ℕ} (hw : 0 < w) {bs : List
         rw [hhead, List.take_append, List.take_of_length_le (by simp),
           List.length_take_of_le hwle,
           show (b :: bs).length - w = ((b :: bs).drop w).length by simp,
-          hih, List.take_append_drop]
-
-/-- Unpacking `packBits w bs` and taking `bs.length` bits recovers `bs` whenever `0 < w`. -/
-theorem unpackBitsRaw_packBits {w : ℕ} (hw : 0 < w) (bs : List Bool) :
-    (unpackBitsRaw w (packBits w bs)).take bs.length = bs := by
-  simp only [packBits, hw.ne', ↓reduceIte]
-  exact unpackBitsRaw_packBitsAux hw le_rfl
+          htail, List.take_append_drop]
 
 /-- Exact reply-length envelope accepted by `WordOracleCodec.packed w`: positive width `w`,
 fitting length header `len < 2 ^ w`, and fitting encoded slice length
@@ -376,9 +296,6 @@ theorem packed_encodeReq_nil (w : ℕ) : (packed w).encodeReq [] = [] := by
 theorem packed_encodeReq_cons (w bitLen : ℕ) (words : List ℕ) :
     (packed w).encodeReq (bitLen :: words) = (unpackBitsRaw w words).take bitLen := by
   simp [packed]
-
-theorem packed_encodeReq_singleton (w bitLen : ℕ) : (packed w).encodeReq [bitLen] = [] := by
-  simp [packed, unpackBitsRaw]
 
 @[simp]
 theorem packed_decodeRep_zero (bs : List Bool) : (packed 0).decodeRep bs = none := by

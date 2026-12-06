@@ -29,9 +29,11 @@ or via a `WordOracleCodec` in `WordOracleComp`), and write reply words and reply
 * **Atomic effects with successful-call latency:** When `p[s.pc]? = some (.oracle op ...)` and the
   request slice `[regs reqPtr, regs reqPtr + regs reqLen)` satisfies `SliceInBounds w`, the call
   reads `reqWords`, runs `doQuery op reqWords`, and atomically evaluates `finishOracleStep` in tick
-  `1`. If `rep? = some rep` satisfies `OracleReplyValid w s repPtr rep`, the external transition,
-  reply write (`writeSlice`), reply-length register update, and `pc + 1` take effect atomically and
-  the machine spends `reqLen + rep.length` idle `.marshalling` ticks before resuming
+  `1`. The generic `doQuery` clock treats the entire evaluator computation as one atomic action,
+  even though `doQuery`'s `ProbOracleComp spec` type permits multiple external queries inside that
+  action. If `rep? = some rep` satisfies `OracleReplyValid w s repPtr rep`, the external
+  transition, reply write (`writeSlice`), reply-length register update, and `pc + 1` take effect
+  atomically and the machine spends `reqLen + rep.length` idle `.marshalling` ticks before resuming
   (`.running`), for `1 + reqLen + rep.length` ticks total on every successful call.
 * **Immediate 1-tick faults:** Out-of-bounds request slices (`¬ SliceInBounds`), missing replies
   (none), non-fitting reply lengths or words, and out-of-bounds reply slices (`¬ OracleReplyValid`)
@@ -55,6 +57,8 @@ or via a `WordOracleCodec` in `WordOracleComp`), and write reply words and reply
 ## Main results
 
 * `Cslib.WordRAM.runOracleWith_add`: additive clocked composition via `OracleComp.iterate_add`.
+* `Cslib.WordRAM.runOracleWith_finishOracleStep`, `Cslib.WordRAM.runOracleWith_oracle`: exact
+  `1 + reqLen + rep.length` marshalling latency for every accepted oracle call.
 * `Cslib.WordRAM.runOracleWith_bounded_init`: word-boundedness invariant from fitting inputs.
 * `Cslib.WordRAM.runOracleWith_eq_sample_runRand`: exact two-way embedding with `WordRAM.runRand`
   on oracle-free programs (`IsOracleFree`).
@@ -287,7 +291,9 @@ def queryWithCodec {Op : Type} (codec : WordOracleCodec) (op : Op) (req : List �
 
 /-- Single 1-tick step of an Oracle Word-RAM parameterized by a query evaluator `doQuery`. Base
 instructions delegate to `WordRAM.stepRand` on `p.toBaseProgram`; out-of-bounds request slices fault
-immediately without issuing a query. -/
+immediately without issuing a query. The generic clock treats the entire `doQuery` evaluation as one
+atomic action, even though its `ProbOracleComp spec` type permits multiple external queries within
+that action. -/
 def stepOracleWith {Op Query : Type} {spec : Query → Type}
     (w : ℕ) (p : OracleProgram B r Op)
     (doQuery : Op → List ℕ → ProbOracleComp spec (Option (List ℕ))) :
