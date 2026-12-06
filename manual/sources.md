@@ -688,6 +688,15 @@ ASIACRYPT 2018, Lecture Notes in Computer Science 11274, 222–249. https://doi.
 The primary text was not inspected, and no theorem number is claimed.
 The manual attributes to this paper only the package calculus: packages composed sequentially and side by side, and the reduction and hybrid steps built from them.
 
+<a id="beamecookhoover1986"></a>
+## beamecookhoover1986
+
+Paul W. Beame, Stephen A. Cook and H. James Hoover.
+"Log Depth Circuits for Division and Related Problems."
+*SIAM Journal on Computing* 15(4), 994–1003, November 1986 (bibliography key `BeameCookHoover1986`).
+DOI: https://doi.org/10.1137/0215070 ; author-hosted journal PDF https://www.cs.washington.edu/homes/beame/papers/division.pdf . Checked firsthand on 2026-12-01 UTC against the author-hosted journal PDF (10 pages, printed pp. 994–1003, SHA-256 `ea9036f748229d44ffa54844d0dd3c6b6d39f94f71410cbdfe0e15a01cf31a06`): Section 4 Lemma 4.1 (p. 996, modular reduction via hardwired powers of two and parallel multiple subtraction) and Theorem 4.2 (pp. 996–997, iterated modular product via discrete-logarithm tables and iterated addition); Section 5 Lemma 5.1 (pp. 997–998, Chinese remaindering via orthogonal idempotents), Theorem 5.2 (pp. 998–999, `NC¹`-reducibility of `ITERATED PRODUCT` to computing a good modulus sequence), and Theorem 5.3 (p. 999, `ITERATED PRODUCT` via hardwired small primes whose product exceeds `2^(n^2)`, stated for P-uniform `O(log n)`-depth fan-in-two circuits).
+Cited by [TC0/IteratedProduct.lean](../CslibFrontier/Computability/Circuit/Boolean/TC0/IteratedProduct.lean) for the Section 4–5 CRT and discrete-logarithm construction that its non-uniform `TC⁰` circuit follows; Theorem 5.3 itself (P-uniform `NC¹`) is not proved there and remains open ([#10992](https://github.com/cslib-community/cslib-frontier/issues/10992)).
+
 <a id="beameriis1998"></a>
 ## beameriis1998
 
@@ -3125,6 +3134,16 @@ Maurice P. Herlihy and Jeannette M. Wing.
 *ACM Transactions on Programming Languages and Systems* 12(3), 463-492, July 1990 (bibliography key `HerlihyWing1990`). https://doi.org/10.1145/78969.78972 . Inspected the author-hosted scan of the published journal article https://www.cs.cmu.edu/~wing/publications/HerlihyWing90.pdf (30 pages, printed pp. 463-492; SHA-256 `79e2ff81a15c55de870492231e81e36c50366389c118a7317b5877f603cfa2a0`) on 2026-11-22 UTC: Section 2.1 (pp. 467-468, invocation and response events, process and object subhistories `H | P` and `H | x`, sequential and well-formed histories, equivalence, `complete(H)`, prefix-closed sequential specifications, and total operations); Section 2.2 (pp. 468-469, irreflexive real-time precedence `<_H` and conditions L1-L2 defining linearizability via response-append extensions `H'`; note that the literal printed L2 restricts `<_H` to operations completed in `H`, which fails locality and nonblocking until amended to operations completed in `H'` as shown in [selaherlihypetrank2021](#selaherlihypetrank2021)); Section 3.1 (pp. 470-471, Theorem 1 proving locality: `H` is linearizable iff `H | x` is linearizable for every object `x`); Section 3.2 (pp. 471-472, Theorem 2 proving the nonblocking property for pending invocations of total operations); and Section 3.3 (p. 472, sequential consistency, proof that linearizability implies sequential consistency, single-queue history `H_7` separating sequential consistency from linearizability, and two-queue history `H_8` showing sequential consistency is not local).
 Cited by [ConcurrentObjects/Linearizability.lean](../CslibFrontier/Computability/Distributed/ConcurrentObjects/Linearizability.lean) (`IsLinearizable`, where `History.prec H e_0 e_1` sees invocations pending in `H` and `IsLinearizable` applies it to operations completed in the extension `H'` as justified by `History.prec_append_resp_iff`, matching Definition 4.1 and Theorems 5.1-5.2 of [selaherlihypetrank2021](#selaherlihypetrank2021); `IsSequentiallyConsistent`, extending Section 3.3's p. 472 complete-history formulation to incomplete histories via `History.IsExtension` and `History.complete` in parallel with `IsLinearizable` and coinciding on complete histories such as `H_7` and `H_8`; `IsLinearizable.isSequentiallyConsistent`; `isLinearizable_iff_forall_obj`; `exists_linearizable_append_resp_of_total`; and original atomic-register counterparts of `H_7` and `H_8` in `exists_sequentiallyConsistent_not_linearizable` and `exists_obj_sequentiallyConsistent_not_global`).
 
+<a id="hesseallenderbarrington2002"></a>
+## hesseallenderbarrington2002
+
+William Hesse, Eric Allender and David A. Mix Barrington.
+"Uniform Constant-Depth Threshold Circuits for Division and Iterated Multiplication."
+*Journal of Computer and System Sciences* 65(4), 695–716, 2002 (bibliography key `HesseAllenderBarrington2002`).
+DOI: https://doi.org/10.1016/S0022-0000(02)00025-9 ; author-hosted preprint PDF https://people.cs.rutgers.edu/~allender/papers/division.pdf . Checked firsthand on 2026-12-01 UTC against the author-hosted preprint PDF (23 pages, SHA-256 `7bd549e8a9ab34a436047dced6e809332a113f4bbe3905bea4792b60b15b25e9`): Section 1 (preprint p. 2) and Section 3 (preprint p. 7) reviewing the [beamecookhoover1986](#beamecookhoover1986) and Reif constant-depth `TC⁰` upper bound for iterated multiplication (with Section 3 also reviewing the power-series reduction from division to powering and iterated multiplication); Section 2 (preprint p. 4, defining `Iterated Multiplication` and the bit predicate `Imult`), Section 2.1 (preprint pp. 4–5, defining non-uniform `TC⁰`), and Section 2.2 (preprint p. 5, noting iterated addition in `TC⁰` under its DLOGTIME-uniform convention); Section 4 (preprint pp. 8–9, reviewing the Chinese Remainder Representation and discrete-logarithm pipeline); and Section 6.2 Corollary 6.3 (preprint p. 16, strengthening `Division` and `Imult` to DLOGTIME-uniform `TC⁰` = `FOM`).
+Cited by [TC0/IteratedProduct.lean](../CslibFrontier/Computability/Circuit/Boolean/TC0/IteratedProduct.lean) (`tc0-iterated-multiplication`: Section 1, p. 2, read with Section 2 and the non-uniform `TC⁰` of Section 2.1, is the cited statement) and [TC0/IteratedAddition.lean](../CslibFrontier/Computability/Circuit/Boolean/TC0/IteratedAddition.lean) (unregistered non-uniform step; the Section 2.2 iterated-addition remark is DLOGTIME-uniform).
+DLOGTIME-uniformity, integer division and Corollary 6.3 remain open ([#10992](https://github.com/cslib-community/cslib-frontier/issues/10992)).
+
 <a id="hhk17"></a>
 ## hhk17
 
@@ -3403,6 +3422,15 @@ Graduate Texts in Computer Science, Springer, 1999. https://doi.org/10.1007/978-
 Checked firsthand on 2026-11-29 UTC against the author-hosted open chapter PDFs and table of contents: `tableOfContents.pdf` (https://people.cs.umass.edu/~immerman/book/tableOfContents.pdf , 8 pages, SHA-256 `bdf1eeeb40d2caaba833b2b616a1335f803c1fdd89d4908637f8f063743cf01b`), `ch0_1_2.pdf` (https://people.cs.umass.edu/~immerman/book/ch0_1_2.pdf , February 25, 2015 author recompile of Chapters 0–2 and bibliography, 86 pages, SHA-256 `f59c173a8b126df3fdae71a1384ddc96a536bf3e1d12f8ccc8a7105a4f1ec4d6`), `ch3.pdf` (https://people.cs.umass.edu/~immerman/book/ch3.pdf , 14 pages, printed pp. 57–70, SHA-256 `df1b08946e1cf0b6507ebd482c4440934725881af7b288f2d6ff7673f363ce4e`), `ch5.pdf` (https://people.cs.umass.edu/~immerman/book/ch5.pdf , 30 pages, printed pp. 89–118, SHA-256 `a694f037034368891e46ef8145f62705525f3cd00e7c08d761feedee5a718e15`), `ch6.pdf` (https://people.cs.umass.edu/~immerman/book/ch6.pdf , 28 pages, printed pp. 117–144, SHA-256 `c9c8150378d60cc559ec73526f94f3735e352fc2862192786b9bc9793fd215ef`), `ch7.pdf` (https://people.cs.umass.edu/~immerman/book/ch7.pdf , 14 pages, printed pp. 143–156, SHA-256 `7cd62b24789fa73893a0e80d22263eaa15b5c8cd3dcde1ff77ede7402cd6a4de`), and `ch13.pdf` (https://people.cs.umass.edu/~immerman/book/ch13.pdf , 24 pages, printed pp. 257–280, SHA-256 `357c04577ec87b3de0382e32f7f4f1ee6079fba4a4035c51112bc94ce2f0e570`).
 Chapters 4, 8, 9, 10, 11, 12, 14, and 15 are not available as open chapter PDFs and remain unverified at the item level.
 Statement-level coverage audit of the eight verified chapters (Chapters 0, 1, 2, 3, 5, 6, 7, and 13): [results/immerman-1999.md](../results/immerman-1999.md).
+
+<a id="immermanlandau1995"></a>
+## immermanlandau1995
+
+Neil Immerman and Susan Landau.
+"The Complexity of Iterated Multiplication."
+*Information and Computation* 116(1), 103–116, 1995 (bibliography key `ImmermanLandau1995`).
+Author-hosted preprint PDF https://people.cs.umass.edu/~immerman/pub/mult.pdf . Checked firsthand on 2026-12-01 UTC against the author-hosted preprint PDF (27 pages, SHA-256 `60996f68383eb8fd9a66e01d57b4ebad762cd8b107ff7a51ce3d7145127ce656`): Section 2 Definition 2.1 (preprint p. 2, threshold circuit classes `ThC^i`), Theorem 2.2 (preprint p. 2, citing [beamecookhoover1986](#beamecookhoover1986)), Theorem 2.3 (preprint p. 3, iterated integer multiplication in polynomial-time uniform `ThC⁰`, attributing the depth compression of the CRT + discrete-log pipeline to Reif), and Definition 2.5 (preprint p. 3, bit-predicate formulation of iterated multiplication).
+Cited by [TC0/IteratedProduct.lean](../CslibFrontier/Computability/Circuit/Boolean/TC0/IteratedProduct.lean) as context: its non-uniform `TC⁰` circuit family does not prove Theorem 2.3's P-uniform `ThC⁰` statement, which remains open ([#10992](https://github.com/cslib-community/cslib-frontier/issues/10992)).
 
 <a id="impagliazzo01"></a>
 ## impagliazzo01

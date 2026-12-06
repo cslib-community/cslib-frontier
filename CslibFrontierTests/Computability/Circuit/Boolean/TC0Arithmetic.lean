@@ -1,0 +1,89 @@
+/-
+Copyright (c) 2026 Edward Lockhart, Samuel Schlesinger. All rights reserved.
+Released under Apache 2.0 license as described in the file LICENSE.
+Authors: Edward Lockhart, Samuel Schlesinger
+-/
+
+module
+-- upstream: local-only (test driver)
+
+import CslibFrontier.Init
+import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedAddition
+import CslibFrontier.Computability.Circuit.Boolean.TC0.IteratedProduct
+
+/-!
+# Tests for constant-depth `TC⁰` iterated addition and multiplication circuits
+
+Checked boundary instances (`m = 0`, `L = 0`, zero factors, and multi-bit variable inputs) for
+`iteratedAddCircuit` and `iteratedProdCircuit`.
+-/
+
+set_option linter.privateModule false
+
+namespace CslibFrontierTests.Computability.Circuit.Boolean.TC0Arithmetic
+
+open Cslib Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Circuits.Boolean.TC0
+
+/-! ### Empty-count and zero-width boundaries -/
+
+example (x : BitString (0 * 3)) :
+    (BitString.equivFin (iterAddOutW 0 3)
+      ((iteratedAddCircuit 0 3).eval Threshold.interpretation x) : ℕ) = 0 := by
+  rw [val_eval_iteratedAddCircuit]
+  simp
+
+example (x : BitString (0 * 3)) :
+    (BitString.equivFin (0 * 3 + 1)
+      ((iteratedProdCircuit 0 3).eval Threshold.interpretation x) : ℕ) = 1 := by
+  rw [val_eval_iteratedProdCircuit]
+  simp
+
+example (x : BitString (3 * 0)) :
+    (BitString.equivFin (iterAddOutW 3 0)
+      ((iteratedAddCircuit 3 0).eval Threshold.interpretation x) : ℕ) = 0 := by
+  rw [val_eval_iteratedAddCircuit]
+  refine Finset.sum_eq_zero fun i _ => ?_
+  have hlt := (BitString.equivFin 0 fun j => x (finProdFinEquiv (i, j))).isLt
+  omega
+
+example (x : BitString (3 * 0)) :
+    (BitString.equivFin (3 * 0 + 1)
+      ((iteratedProdCircuit 3 0).eval Threshold.interpretation x) : ℕ) = 0 := by
+  rw [val_eval_iteratedProdCircuit]
+  refine Finset.prod_eq_zero (Finset.mem_univ (0 : Fin 3)) ?_
+  have hlt := (BitString.equivFin 0 fun j => x (finProdFinEquiv (0, j))).isLt
+  omega
+
+/-! ### Multi-bit variable inputs (`m = 3, L = 2`) -/
+
+/-- Three 2-bit LSB-first numbers `[3, 2, 3]` packed in row-major order (`true, true, false, true,
+true, true`). -/
+private def sample323 : BitString (3 * 2) :=
+  ![true, true, false, true, true, true]
+
+/-- Three 2-bit LSB-first numbers `[3, 0, 2]` including a zero factor. -/
+private def sample302 : BitString (3 * 2) :=
+  ![true, true, false, false, false, true]
+
+example :
+    (BitString.equivFin (iterAddOutW 3 2)
+      ((iteratedAddCircuit 3 2).eval Threshold.interpretation sample323) : ℕ) = 8 := by
+  rw [val_eval_iteratedAddCircuit]
+  simp only [Fin.sum_univ_three, BitString.val_equivFin_eq_sum, Fin.sum_univ_two, sample323]
+  decide
+
+example :
+    (BitString.equivFin (3 * 2 + 1)
+      ((iteratedProdCircuit 3 2).eval Threshold.interpretation sample323) : ℕ) = 18 := by
+  rw [val_eval_iteratedProdCircuit]
+  simp only [Fin.prod_univ_three, BitString.val_equivFin_eq_sum, Fin.sum_univ_two, sample323]
+  decide
+
+example :
+    (BitString.equivFin (3 * 2 + 1)
+      ((iteratedProdCircuit 3 2).eval Threshold.interpretation sample302) : ℕ) = 0 := by
+  rw [val_eval_iteratedProdCircuit]
+  simp only [Fin.prod_univ_three, BitString.val_equivFin_eq_sum, Fin.sum_univ_two, sample302]
+  decide
+
+end CslibFrontierTests.Computability.Circuit.Boolean.TC0Arithmetic
