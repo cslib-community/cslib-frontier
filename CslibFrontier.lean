@@ -12184,6 +12184,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.SubSatProg
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Bundle
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordProduct.Header
 public import CslibFrontier.Algorithms.Lean.Submodular.MatroidGreedy
+public import CslibFrontier.Languages.Electrical.NetlistLines
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CountPrime.Layout
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.SeedBounds
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.UnaryArithmetic
