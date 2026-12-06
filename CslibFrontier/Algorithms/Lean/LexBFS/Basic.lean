@@ -78,6 +78,9 @@ in visiting order. Labels are compared lexicographically with `false < true`. -/
 @[expose] def label (adj : α → α → Bool) (vis : List α) (u : α) : List Bool :=
   vis.map fun w => adj w u
 
+-- Use the linear order's decision procedure so the selection matches `List.le_of_mem_argmax`.
+attribute [local instance 2000] LinearOrder.toDecidableLT
+
 /-- The first vertex of largest label in the nonempty list `best :: rest`. -/
 @[expose] def select (adj : α → α → Bool) (vis : List α) (best : α) (rest : List α) : α :=
   ((best :: rest).argmax (label adj vis)).get (by simp [Option.isSome_iff_ne_none])
@@ -91,14 +94,14 @@ theorem label_le_select (adj : α → α → Bool) (vis : List α) (best : α) (
     ∀ u ∈ best :: rest, label adj vis u ≤ label adj vis (select adj vis best rest) := by
   have hsel : select adj vis best rest ∈ (best :: rest).argmax (label adj vis) :=
     Option.get_mem _
-  exact fun _ hu => le_of_not_gt (List.not_lt_of_mem_argmax hu hsel)
+  exact fun _ hu => List.le_of_mem_argmax hu hsel
 
 variable [DecidableEq α]
 
 /-- LexBFS from the visited vertices `vis` (in visiting order) on the unvisited vertices `rem`,
 for at most `fuel` steps: visit the first unvisited vertex of largest label and continue. With
 `rem.length ≤ fuel` the search visits every vertex of `rem`. -/
-@[expose] def lexBFSAux (adj : α → α → Bool) : ℕ → List α → List α → List α
+private def lexBFSAux (adj : α → α → Bool) : ℕ → List α → List α → List α
   | 0, vis, _ => vis
   | _ + 1, vis, [] => vis
   | fuel + 1, vis, r :: rs =>
@@ -106,11 +109,11 @@ for at most `fuel` steps: visit the first unvisited vertex of largest label and 
 
 /-- **Lexicographic breadth-first search** on the vertices `vs`, with adjacency `adj`: the
 vertices in visiting order. -/
-@[expose] def lexBFS (adj : α → α → Bool) (vs : List α) : List α :=
+def lexBFS (adj : α → α → Bool) (vs : List α) : List α :=
   lexBFSAux adj vs.length [] vs
 
 /-- The search extends the visited list by a permutation of the unvisited vertices. -/
-theorem exists_lexBFSAux_eq (adj : α → α → Bool) (fuel : ℕ) (vis rem : List α)
+private theorem exists_lexBFSAux_eq (adj : α → α → Bool) (fuel : ℕ) (vis rem : List α)
     (hfuel : rem.length ≤ fuel) :
     ∃ ext, lexBFSAux adj fuel vis rem = vis ++ ext ∧ ext.Perm rem := by
   induction fuel generalizing vis rem with
@@ -196,32 +199,40 @@ theorem label_le_lexBFS (adj : α → α → Bool) (vs : List α) (i j : ℕ)
 
 /-! ### The four-point property -/
 
-/-- The *four-point property* of a vertex order `σ` of `G`, which characterizes the orders that
-LexBFS can produce [BrandstadtDraganNicolai1997, Lemma 2.1, pp. 29–30]: if `σ[i]` is adjacent to
-`σ[k]` but
-not to `σ[j]`, where `i < j < k`, then some `σ[l]` with `l < i` is adjacent to `σ[j]` but not to
-`σ[k]`. -/
+/-- The *four-point property* on positions in a list `σ`: if `σ[i]` is adjacent to `σ[k]`
+but not to `σ[j]`, where `i < j < k`, then some `σ[l]` with `l < i` is adjacent to `σ[j]`
+but not to `σ[k]`. This predicate requires neither distinctness nor coverage of the vertex set.
+
+LexBFS implies this property [BrandstadtDraganNicolai1997, Lemma 2.1(1), pp. 29–30]. The converse
+in part (2) concerns orderings of the entire vertex set and allows ties to be chosen freely;
+it is not proved here for the deterministic input-order tie rule. -/
 @[expose] def IsLexBFSOrder (G : SimpleGraph α) (σ : List α) : Prop :=
   ∀ i j k (hk : k < σ.length) (hij : i < j) (hjk : j < k),
     G.Adj σ[i] σ[k] → ¬G.Adj σ[i] σ[j] →
       ∃ l, ∃ hli : l < i, G.Adj σ[l] σ[j] ∧ ¬G.Adj σ[l] σ[k]
 
-/-- **LexBFS orders have the four-point property.** -/
+/-- **LexBFS orders have the four-point property.** Boolean adjacency need agree with the graph
+only on pairs of input vertices [BrandstadtDraganNicolai1997, Lemma 2.1(1), pp. 29–30]. -/
 theorem isLexBFSOrder_lexBFS {G : SimpleGraph α} {adj : α → α → Bool}
-    (hadj : ∀ u v, adj u v = true ↔ G.Adj u v) (vs : List α) :
+    (vs : List α) (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) :
     IsLexBFSOrder G (lexBFS adj vs) := by
-  have hadj' (u v : α) : adj u v = false ↔ ¬G.Adj u v := by
-    rw [← hadj, Bool.not_eq_true]
   intro i j k hk hij hjk hac hab
   set σ := lexBFS adj vs
+  have hmem (t : ℕ) (ht : t < σ.length) : σ[t] ∈ vs :=
+    (lexBFS_perm adj vs).mem_iff.mp (List.getElem_mem ht)
+  have hadj' (t r : ℕ) (ht : t < σ.length) (hr : r < σ.length) :
+      adj σ[t] σ[r] = true ↔ G.Adj σ[t] σ[r] := hadj _ (hmem t ht) _ (hmem r hr)
+  have hfalse (t r : ℕ) (ht : t < σ.length) (hr : r < σ.length) :
+      adj σ[t] σ[r] = false ↔ ¬G.Adj σ[t] σ[r] := by
+    rw [← hadj' t r ht hr, Bool.not_eq_true]
   have hle := label_le_lexBFS adj vs j k hk hjk
   change ((σ.take j).map fun w => adj w σ[k]) ≤
     ((σ.take j).map fun w => adj w σ[j]) at hle
   have hi : i < ((σ.take j).map fun w => adj w σ[j]).length := by
     simp only [List.length_map, List.length_take]
     omega
-  have hib : adj σ[i] σ[j] = false := (hadj' _ _).mpr hab
-  have hic : adj σ[i] σ[k] = true := (hadj _ _).mpr hac
+  have hib : adj σ[i] σ[j] = false := (hfalse i j (by omega) (by omega)).mpr hab
+  have hic : adj σ[i] σ[k] = true := (hadj' i k (by omega) hk).mpr hac
   have hne : (σ.take j).map (fun w => adj w σ[k]) ≠
       (σ.take j).map (fun w => adj w σ[j]) := by
     intro h
@@ -236,7 +247,9 @@ theorem isLexBFSOrder_lexBFS {G : SimpleGraph α} {adj : α → α → Bool}
     · have := heq i hil
       simp [List.getElem_take, hib, hic] at this
   refine ⟨l, hli, ?_, ?_⟩
-  · simpa [List.getElem_take, hadj] using (Bool.lt_iff.mp hlt).2
-  · simpa [List.getElem_take, hadj'] using (Bool.lt_iff.mp hlt).1
+  · apply (hadj' l j (by omega) (by omega)).mp
+    simpa only [List.getElem_map, List.getElem_take] using (Bool.lt_iff.mp hlt).2
+  · apply (hfalse l k (by omega) hk).mp
+    simpa only [List.getElem_map, List.getElem_take] using (Bool.lt_iff.mp hlt).1
 
 end Cslib.Algorithms.Lean.LexBFS

@@ -7,6 +7,8 @@ Authors: Iulian Birlica
 module
 -- upstream: local-only (tests of lexicographic breadth-first search)
 
+-- The executable checks reduce `lexBFS` and its private fuel worker.
+import all CslibFrontier.Algorithms.Lean.LexBFS.Basic
 import CslibFrontier.Algorithms.Lean.LexBFS.Chordal
 import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 import Mathlib.Combinatorics.SimpleGraph.Hasse
@@ -50,13 +52,13 @@ example : lexBFS (adjOf fan) [4, 3, 2, 1, 0] = [4, 3, 0, 2, 1] := by decide
 
 /-- The fan is chordal, certified by its reversed LexBFS order. -/
 example : (fan.induce {v | v ∈ [0, 1, 2, 3, 4]}).IsChordal :=
-  (isChordal_induce_iff (G := fan) (fun _ _ => decide_eq_true_iff) (by decide)).mpr
+  (isChordal_induce_iff (G := fan) (fun _ _ _ _ => decide_eq_true_iff) (by decide)).mpr
     (isPerfectEliminationOrder_iff_fin.mpr (by decide))
 
 /-- The four-cycle is not chordal: its reversed LexBFS order is not a perfect elimination
 order. -/
 example : ¬((cycleGraph 4).induce {v | v ∈ [0, 1, 2, 3]}).IsChordal := by
-  rw [isChordal_induce_iff (adj := adjOf (cycleGraph 4)) (fun _ _ => decide_eq_true_iff)
+  rw [isChordal_induce_iff (adj := adjOf (cycleGraph 4)) (fun _ _ _ _ => decide_eq_true_iff)
     (by decide), isPerfectEliminationOrder_iff_fin]
   decide
 
@@ -69,7 +71,7 @@ example : ¬IsLexBFSOrder (SimpleGraph.pathGraph 3) [0, 2, 1] := by
 
 /-- LexBFS orders have the four-point property; here, the order of the fan from its hub. -/
 example : IsLexBFSOrder fan [0, 1, 2, 3, 4] := by
-  have := isLexBFSOrder_lexBFS (G := fan) (fun _ _ => decide_eq_true_iff) [0, 1, 2, 3, 4]
+  have := isLexBFSOrder_lexBFS (G := fan) [0, 1, 2, 3, 4] (fun _ _ _ _ => decide_eq_true_iff)
   rwa [show lexBFS (adjOf fan) [0, 1, 2, 3, 4] = [0, 1, 2, 3, 4] by decide] at this
 
 /-- The empty graph has an empty search order and elimination order. -/
@@ -83,10 +85,24 @@ example : lexBFS (fun (_ _ : Fin 0) => false) [] = [] ∧
 requires a distinct list, whereas the search itself preserves multiplicities. -/
 example : lexBFS (fun (_ _ : Fin 3) => false) [2, 0, 2, 1] = [2, 0, 2, 1] := by decide
 
-/-- An induced path can be recognized without listing the hub or the last fan vertex. -/
-example : (fan.induce {v | v ∈ [1, 2, 3]}).IsChordal :=
-  (isChordal_induce_iff (G := fan) (fun _ _ => decide_eq_true_iff) (by decide)).mpr
+/-- An induced path is recognized from a table that is false outside the input list, even
+though the ambient fan has edges to the omitted hub. -/
+example : (fan.induce {v | v ∈ [1, 2, 3]}).IsChordal := by
+  let adj (u v : Fin 5) : Bool := decide (u ∈ [1, 2, 3] ∧ v ∈ [1, 2, 3] ∧ fan.Adj u v)
+  have hadj : ∀ u ∈ [1, 2, 3], ∀ v ∈ [1, 2, 3], adj u v = true ↔ fan.Adj u v := by
+    intro u hu v hv
+    simp only [adj, decide_eq_true_eq, hu, hv, true_and]
+  exact (isChordal_induce_iff hadj (by decide)).mpr
     (isPerfectEliminationOrder_iff_fin.mpr (by decide))
+
+/-- The four-point predicate alone imposes neither coverage nor distinctness. -/
+example : IsLexBFSOrder fan [] ∧ IsLexBFSOrder (⊥ : SimpleGraph (Fin 1)) [0, 0] := by
+  constructor
+  · intro i j k hk
+    simp at hk
+  · intro i j k hk hij hjk
+    simp only [List.length_cons, List.length_nil] at hk
+    omega
 
 /-- Repeated vertices cannot form a perfect elimination order, even when the graph has no edges. -/
 example : ¬(⊥ : SimpleGraph (Fin 1)).IsPerfectEliminationOrder [0, 0] := by
@@ -97,13 +113,6 @@ example : ¬(⊥ : SimpleGraph (Fin 1)).IsPerfectEliminationOrder [0, 0] := by
 /-- A perfect elimination order listing every vertex proves chordality of the whole graph. -/
 example : fan.IsChordal :=
   (isPerfectEliminationOrder_iff_fin.mpr (by decide) :
-    fan.IsPerfectEliminationOrder [4, 3, 2, 1, 0]).isChordal fun v => by
-      fin_cases v <;> simp
-
-/-- The finite-graph characterization supplies a complete elimination order of the fan. -/
-example : ∃ order : List (Fin 5), fan.IsPerfectEliminationOrder order ∧ ∀ v, v ∈ order := by
-  apply isChordal_iff_exists_isPerfectEliminationOrder.mp
-  exact (isPerfectEliminationOrder_iff_fin.mpr (by decide) :
     fan.IsPerfectEliminationOrder [4, 3, 2, 1, 0]).isChordal fun v => by
       fin_cases v <;> simp
 

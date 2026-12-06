@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Chordal
 public import Mathlib.Combinatorics.SimpleGraph.CycleGraph
 public import Mathlib.Combinatorics.SimpleGraph.Clique
-public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Walk.Chord
 
 /-!
 # Perfect elimination orders
@@ -71,20 +70,24 @@ adjacent. -/
 private theorem cycleGraph_exists_not_adj {n : ℕ} (hn : 4 ≤ n) (i : Fin n) :
     ∃ a b : Fin n, (cycleGraph n).Adj i a ∧ (cycleGraph n).Adj i b ∧ a ≠ b ∧
       ¬(cycleGraph n).Adj a b := by
+  obtain ⟨k, hk⟩ := Nat.exists_eq_add_of_le (show 2 ≤ n by omega)
+  obtain rfl : n = k + 2 := by omega
+  have hone : (1 : Fin (k + 2)).val = 1 := by simp
+  have hpred := Fin.intCast_val_sub_eq_sub_add_ite i (1 : Fin (k + 2))
+  have hsucc := Fin.val_add_eq_ite i (1 : Fin (k + 2))
+  simp only [Fin.le_iff_val_le_val, hone] at hpred hsucc
   have hi := i.isLt
-  have key : ∀ a b : Fin n, (i.val + 1 = a.val ∨ (i.val + 1 = n ∧ a.val = 0)) →
-      (b.val + 1 = i.val ∨ (i.val = 0 ∧ b.val + 1 = n)) →
-      (cycleGraph n).Adj i a ∧ (cycleGraph n).Adj i b ∧ a ≠ b ∧ ¬(cycleGraph n).Adj a b := by
-    intro a b ha hb
-    have := a.isLt
-    have := b.isLt
-    simp only [cycleGraph_adj_iff_val (show 2 ≤ n by omega), ne_eq, Fin.ext_iff]
-    omega
-  by_cases h1 : i.val + 1 < n <;> by_cases h2 : 0 < i.val
-  · exact ⟨⟨i.val + 1, h1⟩, ⟨i.val - 1, by omega⟩, key _ _ (by simp) (by simp; omega)⟩
-  · exact ⟨⟨i.val + 1, h1⟩, ⟨n - 1, by omega⟩, key _ _ (by simp) (by simp; omega)⟩
-  · exact ⟨⟨0, by omega⟩, ⟨i.val - 1, by omega⟩, key _ _ (by simp; omega) (by simp; omega)⟩
-  · omega
+  refine ⟨i - 1, i + 1, ?_, ?_, ?_, ?_⟩
+  · change i - 1 ∈ (cycleGraph (k + 2)).neighborSet i
+    rw [cycleGraph_neighborSet]
+    simp
+  · change i + 1 ∈ (cycleGraph (k + 2)).neighborSet i
+    rw [cycleGraph_neighborSet]
+    simp
+  · simp only [ne_eq, Fin.ext_iff]
+    split_ifs at hpred hsucc <;> omega
+  · rw [cycleGraph_adj_iff_val (by omega)]
+    split_ifs at hpred hsucc <;> omega
 
 /-! ### Chordal graphs -/
 
@@ -258,8 +261,8 @@ theorem IsPerfectEliminationOrder.adj {σ : List V} (h : G.IsPerfectEliminationO
   h.clique ⟨i, hij.trans hj⟩ ⟨⟨j, hj⟩, hij, rfl, hij'⟩ ⟨⟨k, hk⟩, hik, rfl, hik'⟩
     (fun he => hjk (h.nodup.getElem_inj_iff.mp he))
 
-/-- Perfect elimination orders with positions in `Fin σ.length`; for decidable adjacency, this
-is a decidable proposition. -/
+/-- Perfect elimination orders with positions in `Fin σ.length`; with decidable vertex equality
+and decidable adjacency, this is a decidable proposition. -/
 theorem isPerfectEliminationOrder_iff_fin {σ : List V} :
     G.IsPerfectEliminationOrder σ ↔ σ.Nodup ∧ ∀ i j k : Fin σ.length, i < j → i < k → j ≠ k →
       G.Adj σ[i] σ[j] → G.Adj σ[i] σ[k] → G.Adj σ[j] σ[k] := by
@@ -282,7 +285,8 @@ theorem IsPerfectEliminationOrder.of_cons {v : V} {σ : List V}
     (Nat.succ_lt_succ k.isLt) (by omega) (by omega)
     (by have := Fin.val_ne_of_ne hjk; omega)
 
-/-- The neighbors of the first vertex of a perfect elimination order are pairwise adjacent. -/
+/-- The later listed neighbors of the first vertex of a perfect elimination order are pairwise
+adjacent. -/
 theorem IsPerfectEliminationOrder.adj_of_cons {v : V} {σ : List V}
     (h : G.IsPerfectEliminationOrder (v :: σ)) {a b : V} (ha : a ∈ σ) (hb : b ∈ σ) (hab : a ≠ b)
     (hva : G.Adj v a) (hvb : G.Adj v b) : G.Adj a b := by

@@ -11,13 +11,15 @@ public import CslibFrontier.Algorithms.Lean.LexBFS.Basic
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.PerfectElimination
 public import Mathlib.Data.Fintype.Card
 
+import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Walk.Chord
+
 /-!
 # LexBFS recognizes chordal graphs
 
 Rose, Tarjan and Lueker proved that reversing a LexBFS order of a chordal graph gives a perfect
-elimination order (see [BrandstadtDraganNicolai1997, p. 29]). The proof here uses only
+elimination order [RoseTarjanLueker1976, §4.2, pp. 275–276]. The proof here uses only
 the four-point property of the order (`Cslib.Algorithms.Lean.LexBFS.IsLexBFSOrder`), so it applies
-to every order with that property.
+to every list of distinct vertices with that property, assuming the induced graph is chordal.
 
 Suppose `c` has two nonadjacent neighbors `a` and `b` before it, with `a` before `b`. Then `a, c, b`
 is an induced path. The four-point property applied to `a, b, c` gives a vertex `d` before `a`,
@@ -27,20 +29,22 @@ interior of the path, so in a chordal graph `d` is not adjacent to `a`, and `d` 
 reversed path is again an induced path of the same shape, starting at an earlier vertex. Since
 there is no infinite descent, there is no such `c`.
 
-Consequently, a finite graph is chordal exactly when it has a perfect elimination order
-(the characterization recalled on p. 29 of [BrandstadtDraganNicolai1997]). Running LexBFS and
-checking its reversed order recognizes chordal graphs.
+Consequently, a finite graph is chordal exactly when it has a perfect elimination order listing
+every vertex [RoseTarjanLueker1976, Theorem A, p. 268, attributed to Rose and Dirac]. Running LexBFS
+on distinct input vertices and checking its reversed order recognizes chordal graphs.
 
 ## Main results
 
 * `Cslib.Algorithms.Lean.LexBFS.IsLexBFSOrder.isPerfectEliminationOrder_reverse`: on a chordal
-  graph, the reverse of an order with the four-point property is a perfect elimination order.
+  induced graph, the reverse of a distinct list with the four-point property is a perfect
+  elimination order.
 * `Cslib.Algorithms.Lean.LexBFS.isPerfectEliminationOrder_reverse_lexBFS`: **Rose–Tarjan–Lueker**,
-  the reverse of a LexBFS order of a chordal graph is a perfect elimination order.
-* `Cslib.Algorithms.Lean.LexBFS.isChordal_induce_iff`: the subgraph induced by `vs` is chordal
-  exactly when the reversed LexBFS order of `vs` is a perfect elimination order.
+  the reverse of a LexBFS order on distinct vertices of a chordal induced graph is a perfect
+  elimination order.
+* `Cslib.Algorithms.Lean.LexBFS.isChordal_induce_iff`: the subgraph induced by distinct vertices
+  `vs` is chordal exactly when the reversed LexBFS order of `vs` is a perfect elimination order.
 * `Cslib.Algorithms.Lean.LexBFS.isChordal_iff_exists_isPerfectEliminationOrder`:
-  a finite graph is chordal exactly when it has a perfect elimination order.
+  a finite graph is chordal exactly when it has a perfect elimination order listing every vertex.
 
 ## References
 
@@ -165,7 +169,7 @@ omit [DecidableEq α] in
 /-- In a chordal graph whose vertex order has the four-point property, the neighbors of a vertex
 that come before it are pairwise adjacent. -/
 private theorem IsLexBFSOrder.adj_of_lt (h : IsLexBFSOrder G σ) (hnd : σ.Nodup)
-    (hG : (G.induce {v | v ∈ σ}).IsChordal) {a b c : ℕ} (hc : c < σ.length) (hac : a < c)
+    (hG : (G.induce {v | v ∈ σ}).IsChordal) {a b c : ℕ} (hc : c < σ.length)
     (hbc : b < c) (hab : a < b) (hca : G.Adj σ[c] (σ[a]'(by omega)))
     (hcb : G.Adj σ[c] (σ[b]'(by omega))) : G.Adj (σ[a]'(by omega)) (σ[b]'(by omega)) := by
   classical
@@ -213,8 +217,8 @@ theorem IsLexBFSOrder.isPerfectEliminationOrder_reverse (h : IsLexBFSOrder G σ)
   simp only [List.length_reverse] at hj hk
   simp only [Fin.getElem_fin, List.getElem_reverse] at hcj hck ⊢
   rcases Nat.lt_or_gt_of_ne (show σ.length - 1 - j ≠ σ.length - 1 - k by omega) with hlt | hlt
-  · exact h.adj_of_lt hnd hG (by omega) (by omega) (by omega) hlt hcj hck
-  · exact (h.adj_of_lt hnd hG (by omega) (by omega) (by omega) hlt hck hcj).symm
+  · exact h.adj_of_lt hnd hG (by omega) (by omega) hlt hcj hck
+  · exact (h.adj_of_lt hnd hG (by omega) (by omega) hlt hck hcj).symm
 
 private theorem setOf_mem_lexBFS (adj : α → α → Bool) (vs : List α) :
     {v | v ∈ lexBFS adj vs} = {v | v ∈ vs} :=
@@ -222,18 +226,21 @@ private theorem setOf_mem_lexBFS (adj : α → α → Bool) (vs : List α) :
 
 /-- **Rose–Tarjan–Lueker.** The reverse of a LexBFS order of a chordal graph is a perfect
 elimination order. Here LexBFS runs on the distinct vertices `vs`, and the graph they induce is
-chordal. -/
+chordal; `adj` need agree with `G` only between vertices in `vs`
+[RoseTarjanLueker1976, §4.2, pp. 275–276]. -/
 theorem isPerfectEliminationOrder_reverse_lexBFS {adj : α → α → Bool}
-    (hadj : ∀ u v, adj u v = true ↔ G.Adj u v) {vs : List α} (hvs : vs.Nodup)
+    {vs : List α} (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) (hvs : vs.Nodup)
     (hG : (G.induce {v | v ∈ vs}).IsChordal) :
     G.IsPerfectEliminationOrder (lexBFS adj vs).reverse :=
-  (isLexBFSOrder_lexBFS hadj vs).isPerfectEliminationOrder_reverse (nodup_lexBFS hvs)
+  (isLexBFSOrder_lexBFS vs hadj).isPerfectEliminationOrder_reverse (nodup_lexBFS hvs)
     (by rwa [setOf_mem_lexBFS])
 
 /-- **LexBFS recognizes chordal graphs.** The subgraph induced by the distinct vertices `vs` is
-chordal exactly when the reverse of the LexBFS order of `vs` is a perfect elimination order. -/
-theorem isChordal_induce_iff {adj : α → α → Bool} (hadj : ∀ u v, adj u v = true ↔ G.Adj u v)
-    {vs : List α} (hvs : vs.Nodup) :
+chordal exactly when the reverse of the LexBFS order of `vs` is a perfect elimination order.
+Adjacency agreement is needed only on pairs from `vs`
+[RoseTarjanLueker1976, §5.2, p. 280]. -/
+theorem isChordal_induce_iff {adj : α → α → Bool} {vs : List α}
+    (hadj : ∀ u ∈ vs, ∀ v ∈ vs, adj u v = true ↔ G.Adj u v) (hvs : vs.Nodup) :
     (G.induce {v | v ∈ vs}).IsChordal ↔ G.IsPerfectEliminationOrder (lexBFS adj vs).reverse :=
   ⟨isPerfectEliminationOrder_reverse_lexBFS hadj hvs, fun h => by
     have hset : {v | v ∈ (lexBFS adj vs).reverse} = {v | v ∈ vs} :=
@@ -241,14 +248,14 @@ theorem isChordal_induce_iff {adj : α → α → Bool} (hadj : ∀ u v, adj u v
     exact hset ▸ h.isChordal_induce⟩
 
 omit [DecidableEq α] in
-/-- A finite graph is chordal exactly when it has a perfect elimination order
-[BrandstadtDraganNicolai1997, p. 29]. -/
+/-- A finite graph is chordal exactly when it has a perfect elimination order listing every
+vertex [RoseTarjanLueker1976, Theorem A, p. 268, attributed to Rose and Dirac]. -/
 theorem isChordal_iff_exists_isPerfectEliminationOrder [Finite α] :
     G.IsChordal ↔ ∃ σ : List α, G.IsPerfectEliminationOrder σ ∧ ∀ v, v ∈ σ := by
   classical
   have := Fintype.ofFinite α
   refine ⟨fun hG => ⟨(lexBFS (fun u v => decide (G.Adj u v)) Finset.univ.toList).reverse,
-    isPerfectEliminationOrder_reverse_lexBFS (fun _ _ => decide_eq_true_iff)
+    isPerfectEliminationOrder_reverse_lexBFS (fun _ _ _ _ => decide_eq_true_iff)
       (Finset.nodup_toList _) (hG.induce _), fun v => by simp [mem_lexBFS]⟩,
     fun ⟨σ, h, hσ⟩ => h.isChordal hσ⟩
 
