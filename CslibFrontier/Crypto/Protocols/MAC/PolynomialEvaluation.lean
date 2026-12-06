@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Probability.HashFamily
 public import Mathlib.Algebra.Polynomial.Eval.Defs
+import CslibFrontier.Foundations.Algebra.Polynomial.OfCoeffs
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!
@@ -140,53 +141,39 @@ theorem isDeltaUniversalHash_of_polynomial [Fintype F] {X : Type*}
 
 /-! ### The coefficient polynomial -/
 
-/-- The polynomial `c₁ X + c₂ X ^ 2 + ⋯ + c_t X ^ t` evaluated by `ascendingEval`. -/
-private noncomputable def ascendingPoly : List F → F[X]
-  | [] => 0
-  | c :: cs => X * (C c + ascendingPoly cs)
+/-- The polynomial `c₁ X + c₂ X ^ 2 + ⋯ + c_t X ^ t` evaluated by `ascendingEval`: the coefficient
+list `0, c₁, …, c_t`. -/
+private noncomputable def ascendingPoly (cs : List F) : F[X] := ofCoeffs (0 :: cs)
 
 private theorem eval_ascendingPoly (k : F) (cs : List F) :
     (ascendingPoly cs).eval k = ascendingEval k cs := by
   induction cs with
-  | nil => simp [ascendingPoly, ascendingEval]
-  | cons c cs ih => simp [ascendingPoly, ascendingEval, ih]
+  | nil => simp [ascendingPoly, ascendingEval, ofCoeffs_singleton]
+  | cons c cs ih =>
+    simp only [ascendingPoly, ofCoeffs_cons, map_zero, zero_add, eval_mul, eval_X] at ih ⊢
+    simp [ascendingEval, ← ih]
 
 private theorem coeff_zero_ascendingPoly (cs : List F) : (ascendingPoly cs).coeff 0 = 0 := by
-  cases cs <;> simp [ascendingPoly]
+  rw [ascendingPoly, coeff_ofCoeffs, List.getD_cons_zero]
 
 private theorem coeff_one_ascendingPoly (cs : List F) :
     (ascendingPoly cs).coeff 1 = cs.headD 0 := by
-  cases cs <;> simp [ascendingPoly, coeff_zero_ascendingPoly]
+  rw [ascendingPoly, coeff_ofCoeffs, List.getD_cons_succ]
+  cases cs <;> rfl
 
 private theorem natDegree_ascendingPoly_le (cs : List F) :
-    (ascendingPoly cs).natDegree ≤ cs.length := by
-  induction cs with
-  | nil => simp [ascendingPoly]
-  | cons c cs ih =>
-    have hsum := (natDegree_add_le (C c) (ascendingPoly cs)).trans
-      (max_le (by rw [natDegree_C]; exact Nat.zero_le _) ih)
-    have hX := natDegree_X_le (R := F)
-    exact (natDegree_mul_le (p := X)).trans (by simp only [List.length_cons]; omega)
+    (ascendingPoly cs).natDegree ≤ cs.length :=
+  natDegree_ofCoeffs_le (0 :: cs)
 
 private theorem ascendingPoly_append_singleton (cs : List F) (a : F) :
     ascendingPoly (cs ++ [a]) = ascendingPoly cs + C a * X ^ (cs.length + 1) := by
-  induction cs with
-  | nil => simp [ascendingPoly]
-  | cons c cs ih =>
-    simp only [List.cons_append, ascendingPoly, ih, List.length_cons]
-    ring
+  rw [ascendingPoly, ascendingPoly, ← List.cons_append, ofCoeffs_append_singleton,
+    List.length_cons]
 
 /-- Coefficient lists of equal length with equal polynomials are equal. -/
 private theorem ascendingPoly_inj {cs cs' : List F} (hlen : cs.length = cs'.length)
-    (h : ascendingPoly cs = ascendingPoly cs') : cs = cs' := by
-  induction cs generalizing cs' with
-  | nil => exact (List.length_eq_zero_iff.mp hlen.symm).symm
-  | cons c cs ih =>
-    obtain _ | ⟨c', cs'⟩ := cs'
-    · simp at hlen
-    have hsum := mul_left_cancel₀ X_ne_zero h
-    obtain rfl : c = c' := by simpa [coeff_zero_ascendingPoly] using congrArg (·.coeff 0) hsum
-    rw [ih (by simpa using hlen) (add_left_cancel hsum)]
+    (h : ascendingPoly cs = ascendingPoly cs') : cs = cs' :=
+  List.cons_injective (ofCoeffs_injective_of_length_eq (by simp [hlen]) h)
 
 omit [Field F] in
 private theorem reverse_coefficients (encodeLength : Fin ℓ → F) (m : Message F ℓ) :

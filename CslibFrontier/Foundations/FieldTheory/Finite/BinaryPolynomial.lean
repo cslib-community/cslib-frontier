@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.List.Binary
 public import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
+public import CslibFrontier.Foundations.Algebra.Polynomial.OfCoeffs
 public import Mathlib.RingTheory.AdjoinRoot
 import Mathlib.Data.List.GetD
 
@@ -17,7 +18,8 @@ import Mathlib.Data.List.GetD
 # Binary polynomials as bit lists
 
 The executable side of the explicit binary fields. A binary polynomial is represented by its list
-of coefficients, constant term first (`Cslib.polyOfBits`); the binary digits of a code `m` are the
+of coefficients, constant term first (`Cslib.polyOfBits`, which is `Polynomial.ofCoeffs` of the
+bits read in `𝔽₂`); the binary digits of a code `m` are the
 coefficients of `polyOfCode m` (`Cslib.polyOfBits_bits`).
 
 Reduction modulo a polynomial `g` of degree `m` uses one primitive, multiplication by `X` modulo
@@ -62,10 +64,9 @@ namespace Cslib
 
 open BitString Polynomial
 
-/-- The binary polynomial with coefficient list `l`, constant term first. -/
-noncomputable def polyOfBits : List Bool → (ZMod 2)[X]
-  | [] => 0
-  | b :: l => C (bitEquiv.symm b) + X * polyOfBits l
+/-- The binary polynomial with coefficient list `l`, constant term first: `Polynomial.ofCoeffs` of
+the bits read in `𝔽₂`. -/
+noncomputable def polyOfBits (l : List Bool) : (ZMod 2)[X] := ofCoeffs (l.map bitEquiv.symm)
 
 @[simp]
 theorem polyOfBits_nil : polyOfBits [] = 0 := rfl
@@ -77,28 +78,17 @@ theorem polyOfBits_cons (b : Bool) (l : List Bool) :
 /-- Coefficient `i` of `polyOfBits l` is the `i`-th supplied bit, or zero past the list. -/
 theorem coeff_polyOfBits (l : List Bool) (i : ℕ) :
     (polyOfBits l).coeff i = bitEquiv.symm (l.getD i false) := by
-  induction l generalizing i with
-  | nil => simp
-  | cons b l ih =>
-    rw [polyOfBits_cons, coeff_add, coeff_C]
-    cases i with
-    | zero => simp
-    | succ k => simp [coeff_X_mul, ih k]
+  rw [polyOfBits, coeff_ofCoeffs, ← bitEquiv_symm_false, List.getD_map]
 
 /-- Concatenating coefficient lists shifts the upper polynomial by `X ^ l.length`. -/
 theorem polyOfBits_append (l l' : List Bool) :
     polyOfBits (l ++ l') = polyOfBits l + X ^ l.length * polyOfBits l' := by
-  induction l with
-  | nil => simp
-  | cons b l ih =>
-    rw [List.cons_append, polyOfBits_cons, polyOfBits_cons, ih, List.length_cons, pow_succ]
-    ring
+  rw [polyOfBits, List.map_append, ofCoeffs_append, List.length_map]
+  rfl
 
 @[simp]
 theorem polyOfBits_replicate_false (k : ℕ) : polyOfBits (List.replicate k false) = 0 := by
-  induction k with
-  | zero => rfl
-  | succ k ih => simp [List.replicate_succ, ih, bitEquiv_symm_false]
+  rw [polyOfBits, List.map_replicate, bitEquiv_symm_false, ofCoeffs_replicate_zero]
 
 /-- The coefficient list of the monomial `X ^ k`. -/
 theorem polyOfBits_replicate_append_true (k : ℕ) :
@@ -137,18 +127,8 @@ theorem polyOfBits_ne_zero_of_mem {l : List Bool} (h : true ∈ l) : polyOfBits 
 
 /-- The degree of `polyOfBits l` is strictly less than `l.length`. -/
 theorem degree_polyOfBits_lt (l : List Bool) : (polyOfBits l).degree < l.length := by
-  induction l with
-  | nil => simp
-  | cons b l ih =>
-    rw [polyOfBits_cons, List.length_cons]
-    refine (degree_add_le _ _).trans_lt (max_lt ?_ ?_)
-    · exact (degree_C_le).trans_lt (by exact_mod_cast Nat.succ_pos _)
-    · rcases eq_or_ne (polyOfBits l) 0 with h | h
-      · rw [h, mul_zero, degree_zero]
-        exact WithBot.bot_lt_coe _
-      · rw [degree_mul, degree_X, degree_eq_natDegree h, add_comm 1]
-        rw [degree_eq_natDegree h] at ih
-        exact_mod_cast Nat.succ_lt_succ (WithBot.coe_lt_coe.1 ih)
+  have h := degree_ofCoeffs_lt (l.map bitEquiv.symm)
+  rwa [List.length_map] at h
 
 /-- Dropping a top coefficient that is zero does not change the polynomial. -/
 private theorem polyOfBits_take_of_getD {l : List Bool} {m : ℕ} (hl : l.length = m + 1)

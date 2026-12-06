@@ -8,6 +8,7 @@ module
 -- upstream: candidate (Mathlib, next to `Mathlib/Algebra/LinearRecurrence.lean`)
 
 public import CslibFrontier.Foundations.Algebra.Polynomial.LinearRecurringPrefix
+public import CslibFrontier.Foundations.Algebra.Polynomial.OfCoeffs
 public import Mathlib.Order.Filter.AtTopBot.Basic
 
 /-!
@@ -35,7 +36,7 @@ The proofs are written for this file. Massey credits the algorithm to Berlekamp;
 
 `Cslib.LinearRecurringSeq.berlekampMassey` takes a finite sequence, a list `s`, over a field with
 decidable equality and returns a coefficient list (constant term first) and a length `L`: the list
-is the coefficient list of a monic polynomial of degree `L` (`Cslib.LinearRecurringSeq.ofCoeffs`)
+is the coefficient list of a monic polynomial of degree `L` (`Polynomial.ofCoeffs`)
 that generates `s`, and `L` is the linear complexity of `s`
 (`Cslib.LinearRecurringSeq.berlekampMassey_correct`). Polynomials are characteristic polynomials,
 as in `Cslib.LinearRecurringSeq.GeneratesPrefix`: `X ^ L + ∑ cᵢ X ^ i` generates `s` when
@@ -61,7 +62,6 @@ cover the case where a certificate is already at hand.
 
 ## Main definitions
 
-* `Cslib.LinearRecurringSeq.ofCoeffs`: the polynomial with a given coefficient list.
 * `Cslib.LinearRecurringSeq.seqOfList`: the sequence of the terms of a list, then zeros.
 * `Cslib.LinearRecurringSeq.berlekampMassey`: the Berlekamp–Massey algorithm.
 * `Cslib.LinearRecurringSeq.linearComplexityProfile`: the profile of a list, computed by the
@@ -166,63 +166,13 @@ theorem eventually_prefixLinearComplexity_eq {u : ℕ → K} (hu : minpoly u ≠
   Filter.eventually_atTop.2 ⟨2 * linearComplexity u, fun _ hn =>
     prefixLinearComplexity_eq hu (Nat.le_succ_of_le hn)⟩
 
-/-! ### Coefficient lists -/
+/-! ### Coefficient lists
 
-/-- The polynomial `∑ lᵢ X ^ i` with coefficient list `l`, constant term first. -/
-noncomputable def ofCoeffs : List K → K[X]
-  | [] => 0
-  | a :: l => C a + X * ofCoeffs l
-
-@[simp] theorem ofCoeffs_nil : ofCoeffs ([] : List K) = 0 := rfl
-
-theorem ofCoeffs_cons (a : K) (l : List K) : ofCoeffs (a :: l) = C a + X * ofCoeffs l := rfl
-
-/-- Coefficient `i` of `ofCoeffs l` is entry `i` of `l`, or `0` past its end. -/
-theorem coeff_ofCoeffs (l : List K) (i : ℕ) : (ofCoeffs l).coeff i = l.getD i 0 := by
-  induction l generalizing i with
-  | nil => simp
-  | cons a l ih =>
-    cases i with
-    | zero => simp [ofCoeffs_cons]
-    | succ i => simp [ofCoeffs_cons, ih]
-
-theorem ofCoeffs_replicate_append (k : ℕ) (l : List K) :
-    ofCoeffs (List.replicate k 0 ++ l) = X ^ k * ofCoeffs l := by
-  induction k with
-  | zero => simp
-  | succ k ih => rw [List.replicate_succ, List.cons_append, ofCoeffs_cons, ih, map_zero,
-      zero_add, pow_succ', mul_assoc]
-
-theorem ofCoeffs_map_mul (c : K) (l : List K) :
-    ofCoeffs (l.map (c * ·)) = C c * ofCoeffs l := by
-  induction l with
-  | nil => simp
-  | cons a l ih => rw [List.map_cons, ofCoeffs_cons, ofCoeffs_cons, ih, C_mul]; ring
-
-/-- The difference of two coefficient lists, entry by entry, padding the shorter with zeros. -/
-def subCoeffs : List K → List K → List K
-  | [], m => m.map (-·)
-  | a :: l, [] => a :: l
-  | a :: l, b :: m => (a - b) :: subCoeffs l m
-
-theorem ofCoeffs_map_neg (l : List K) : ofCoeffs (l.map (-·)) = -ofCoeffs l := by
-  induction l with
-  | nil => simp
-  | cons a l ih => rw [List.map_cons, ofCoeffs_cons, ofCoeffs_cons, ih, map_neg]; ring
-
-theorem ofCoeffs_subCoeffs (l m : List K) :
-    ofCoeffs (subCoeffs l m) = ofCoeffs l - ofCoeffs m := by
-  induction l generalizing m with
-  | nil => rw [subCoeffs, ofCoeffs_map_neg, ofCoeffs_nil, zero_sub]
-  | cons a l ih =>
-    cases m with
-    | nil => simp [subCoeffs]
-    | cons b m => rw [subCoeffs, ofCoeffs_cons, ih, ofCoeffs_cons, ofCoeffs_cons, map_sub]; ring
+The polynomial of a coefficient list is `Polynomial.ofCoeffs`, with its list arithmetic
+(`Polynomial.ofCoeffs_subCoeffs`). -/
 
 /-- The sum `∑ lᵢ sᵢ` over the common length of two lists. -/
-def dotCoeffs [Mul K] [Add K] [Zero K] : List K → List K → K
-  | a :: l, b :: s => a * b + dotCoeffs l s
-  | _, _ => 0
+def dotCoeffs (l s : List K) : K := (List.zipWith (· * ·) l s).sum
 
 /-- The sequence of the terms of a list, followed by zeros. -/
 def seqOfList (s : List K) : ℕ → K := fun j => s.getD j 0
@@ -248,11 +198,12 @@ theorem dotCoeffs_drop (l s : List K) (j : ℕ) :
   | cons a l ih =>
     rw [aeval_shift_ofCoeffs_cons, ← ih]
     by_cases hj : j < s.length
-    · rw [List.drop_eq_getElem_cons hj, dotCoeffs, seqOfList, List.getD_eq_getElem?_getD,
-        List.getElem?_eq_getElem hj, Option.getD_some]
+    · rw [List.drop_eq_getElem_cons hj, dotCoeffs, dotCoeffs, List.zipWith_cons_cons,
+        List.sum_cons, seqOfList, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hj,
+        Option.getD_some]
     · rw [List.drop_eq_nil_of_le (by omega), List.drop_eq_nil_of_le (by omega), seqOfList,
         List.getD_eq_getElem?_getD, List.getElem?_eq_none (by omega), Option.getD_none]
-      cases l <;> simp [dotCoeffs]
+      simp [dotCoeffs]
 
 /-! ### The Berlekamp–Massey algorithm -/
 
@@ -545,19 +496,6 @@ theorem prefixLinearComplexity_succ_of_not_generatesPrefix {n : ℕ} {u : ℕ �
     (prefixLinearComplexity_mono u (Nat.le_succ n)) ?_)
   rw [← hpd]
   exact le_prefixLinearComplexity_succ hp hp'
-
-open Classical in
-/-- **The length-change rule**, both cases [Massey 1969, Theorem 2, p. 124][Massey1969]: for a
-generator `p` of least degree of the first `n` terms, `L (n + 1)` is `L n` if `p` generates the
-first `n + 1` terms and `max (L n) (n + 1 - L n)` otherwise. -/
-theorem prefixLinearComplexity_succ {n : ℕ} {u : ℕ → K} {p : K[X]}
-    (hp : GeneratesPrefix n u p) (hpd : p.natDegree = prefixLinearComplexity n u) :
-    prefixLinearComplexity (n + 1) u = if GeneratesPrefix (n + 1) u p then
-      prefixLinearComplexity n u
-    else max (prefixLinearComplexity n u) (n + 1 - prefixLinearComplexity n u) := by
-  split_ifs with h
-  · exact prefixLinearComplexity_succ_of_generatesPrefix hpd h
-  · exact prefixLinearComplexity_succ_of_not_generatesPrefix hp hpd h
 
 /-! ### The minimal polynomial from enough terms -/
 

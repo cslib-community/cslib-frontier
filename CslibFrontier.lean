@@ -7180,6 +7180,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.
 public import CslibFrontier.Computability.Circuit.Arithmetic.Permanent.VNPComplete
 public import CslibFrontier.Logics.SecondOrder.Encoding
 public import CslibFrontier.GameTheory.Reputation.WhitewashingWelfare
+public import CslibFrontier.Foundations.Algebra.Polynomial.OfCoeffs
 public import CslibFrontier.Algorithms.Lean.AhoCorasick.Basic
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth
 public import CslibFrontier.Algorithms.WordRAM.CSP.BinaryCSP

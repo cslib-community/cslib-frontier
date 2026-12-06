@@ -88,7 +88,7 @@ theorem val_eq_mk (c : List ℕ) : val p fl c = AdjoinRoot.mk _
 @[simp] theorem val_singleton (c : ℕ) : val p fl [c] = (c : Ring p fl) := by
   rcases Nat.eq_zero_or_pos fl.length with he | he
   · -- The defining polynomial is `1`, so the ring is trivial.
-    have h1 : (monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))) = 1 := by simp [monicOf, he]
+    have h1 : (monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))) = 1 := by simp [monicOf_eq_sum, he]
     have h : (1 : Ring p fl) = 0 := by
       rw [← map_one (AdjoinRoot.mk ((monicOf fl).map (Int.castRingHom (ZMod (2 ^ p))))),
         AdjoinRoot.mk_eq_zero, h1]
