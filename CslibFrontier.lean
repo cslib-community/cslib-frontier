@@ -163,6 +163,7 @@ public import CslibFrontier.Computability.TreeEval.Ary.Packed.GateInterpolation
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.Nonuniform
 public import CslibFrontier.Computability.WordRAM.Realization.Absorb
 public import CslibFrontier.Tactic.PPT
+public import CslibFrontier.Probability.Divergence.Mixture
 public import CslibFrontier.Foundations.Data.Code.ExpanderCode
 public import CslibFrontier.Computability.WordRAM.Turing.Overhead
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
