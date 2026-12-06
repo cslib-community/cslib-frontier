@@ -161,7 +161,9 @@ theorem roPrependKey_indistinguishable_of_queryBounded
       (fun A n => ProbComp.eval (roIdealExperiment (A n)))
       Admissible := by
   refine (roPrependKey_indistinguishableWithin_family hencode).indistinguishable
-    PolynomiallyBounded hsched fun Q hQ => ?_
+    PolynomiallyBounded
+    (fun A hA => let ⟨Q, hQ, hw⟩ := hsched A hA; ⟨Q, hQ, Filter.Eventually.of_forall hw⟩)
+    fun Q hQ => ?_
   have hmul : Negligible fun n => (Q n : ℝ≥0) * (Fintype.card (Key n) : ℝ≥0)⁻¹ :=
     hkey.polynomiallyBounded_mul hQ
   exact negligible_of_le hmul fun n => (min_le_right _ _).trans_eq (div_eq_mul_inv _ _)
