@@ -23,8 +23,8 @@ last node is the source (`LabelledBP.source`). Its size is its number of edges
 
 Two pieces of data on the labels give the notions shared by branching programs of different kinds:
 
-* a *weight* `w l` in a commutative semiring for each label: the *path sum* of a node is the sum,
-  over the paths from it to the target, of the products of the weights (`LabelledBP.sums`), and the
+* a *weight* `w l` in a semiring for each label: the *path sum* of a node is the sum, over the paths
+  from it to the target, of the products of the weights in path order (`LabelledBP.sums`), and the
   value of the program is the path sum of its source (`LabelledBP.value`);
 * the coordinate `var l` tested by each label, if any: `LabelledBP.tests` lists the coordinates
   tested along each path from a node to the target, and a program is *syntactically read-once*
@@ -38,6 +38,7 @@ syntactically multilinear circuits by one construction
 ## Main definitions
 
 * `Cslib.BranchingPrograms.LabelledBP`: labelled branching programs.
+* `Cslib.BranchingPrograms.LabelledBP.addLayer`: add several nodes with edges to the old ones.
 * `Cslib.BranchingPrograms.LabelledBP.sums`, `Cslib.BranchingPrograms.LabelledBP.value`: path sums.
 * `Cslib.BranchingPrograms.LabelledBP.tests`, `Cslib.BranchingPrograms.LabelledBP.IsReadOnce`: the
   tested coordinates and the syntactic read-once condition.
@@ -75,14 +76,23 @@ def edgeCount : {n : ℕ} → LabelledBP L n → ℕ
   | _, target => 0
   | _, node P edges => P.edgeCount + edges.length
 
+/-- `P.addLayer edges` is `P` followed by `m` new nodes, the `i`-th with the edges `edges i`. All
+heads are nodes of `P`, so no edge joins two new nodes. -/
+@[no_expose]
+def addLayer (P : LabelledBP L n) : {m : ℕ} → (Fin m → List (L × Fin n)) → LabelledBP L (n + m)
+  | 0, _ => P
+  | m + 1, edges =>
+    (P.addLayer (edges ∘ Fin.castSucc)).node
+      ((edges (Fin.last m)).map (Prod.map id (Fin.castAdd m)))
+
 /-! ### Path sums -/
 
 section Sums
 
-variable {A : Type*} [CommSemiring A] (w : L → A)
+variable {A : Type*} [Semiring A] (w : L → A)
 
 /-- The *path sum* of each node: the sum, over the paths from it to the target, of the products of
-the weights of the labels. -/
+the weights of the labels, the first edge of a path giving the leftmost factor. -/
 def sums : {n : ℕ} → LabelledBP L n → Fin n → A
   | _, target, _ => 1
   | _, node P edges, v => Fin.lastCases ((edges.map fun e => w e.1 * P.sums e.2).sum) P.sums v
@@ -100,6 +110,28 @@ def sums : {n : ℕ} → LabelledBP L n → Fin n → A
 @[simp] theorem sums_node_last (P : LabelledBP L n) (edges : List (L × Fin n)) :
     (P.node edges).sums w (Fin.last n) = (edges.map fun e => w e.1 * P.sums w e.2).sum := by
   simp [sums]
+
+/-- A node keeps its path sum when a layer is added. -/
+@[simp] theorem sums_addLayer_castAdd (P : LabelledBP L n) {m : ℕ}
+    (edges : Fin m → List (L × Fin n)) (v : Fin n) :
+    (P.addLayer edges).sums w (Fin.castAdd m v) = P.sums w v := by
+  induction m with
+  | zero => rfl
+  | succ m ih => exact (sums_node_castSucc w _ _ (Fin.castAdd m v)).trans (ih _)
+
+/-- The path sum of a node of an added layer is over its edges. -/
+@[simp] theorem sums_addLayer_natAdd (P : LabelledBP L n) {m : ℕ}
+    (edges : Fin m → List (L × Fin n)) (i : Fin m) :
+    (P.addLayer edges).sums w (Fin.natAdd n i) =
+      ((edges i).map fun e => w e.1 * P.sums w e.2).sum := by
+  induction m with
+  | zero => exact i.elim0
+  | succ m ih =>
+    induction i using Fin.lastCases with
+    | last =>
+      refine (sums_node_last w _ _).trans ?_
+      simp [Function.comp_def]
+    | cast i => exact (sums_node_castSucc w _ _ (Fin.natAdd n i)).trans (ih _ i)
 
 /-- The *value* of a program: the path sum of its source. -/
 def value (P : LabelledBP L n) : A :=
@@ -145,7 +177,7 @@ def IsReadOnce (P : LabelledBP L n) : Prop :=
   ∀ l ∈ P.routes var, l.Nodup
 
 /-- A node from which no path leads to the target has path sum zero, whatever the weights. -/
-theorem sums_eq_zero_of_tests_eq_nil {A : Type*} [CommSemiring A] (w : L → A) :
+theorem sums_eq_zero_of_tests_eq_nil {A : Type*} [Semiring A] (w : L → A) :
     ∀ {n : ℕ} (P : LabelledBP L n) (v : Fin n), P.tests var v = [] → P.sums w v = 0
   | _, target, _, h => by simp at h
   | _, node P edges, v, h => by

@@ -513,8 +513,8 @@ private theorem beaver_priv0 :
           let out : (i : Fin 2) → beaverOut i :=
             Fin.cases s (fun _ j => (c j, otSelect (s j) (c j)))
           (v0, out) := by
-    rw [eval_idealJoint, eval_rotFunctionality]
-    dsimp only [idealROT, beaverSim]
+    rw [eval_idealJoint, eval_rotFunctionality, idealROT_eq_map]
+    dsimp only [beaverSim]
     simp only [Finset.mem_singleton, one_ne_zero, ↓reduceDIte,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_map,
       PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def, Finset.restrict, Fin.cases_zero]
@@ -720,8 +720,8 @@ private theorem beaver_priv1 :
           let out : (i : Fin 2) → beaverOut i :=
             Fin.cases s (fun _ j => (c j, otSelect (s j) (c j)))
           (v1, out) := by
-    rw [eval_idealJoint, eval_rotFunctionality]
-    dsimp only [idealROT, beaverSim, Finset.restrict]
+    rw [eval_idealJoint, eval_rotFunctionality, idealROT_eq_map]
+    dsimp only [beaverSim, Finset.restrict]
     simp only [Finset.mem_singleton, zero_ne_one, ↓reduceDIte,
       ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_map,
       PMF.bind_map, PMF.map_bind, PMF.map_comp, Function.comp_def]
@@ -893,7 +893,7 @@ example :
   rw [hpi, PMF.map_bind, PMF.bind_map]
   simp only [proto, Steps.evalWith_message, Steps.evalWith_done, PMF.pure_map, Function.comp_def]
   change (PMF.uniformOfFintype Msg).map _ = _
-  dsimp only [idealROT]
+  rw [idealROT_eq_map]
   congr 1 with x : 1
   funext i
   fin_cases i <;> rfl
