@@ -15,7 +15,6 @@ public import CslibFrontier.Crypto.Protocols.PIR.Shamir
 public import CslibFrontier.Crypto.Protocols.PIR.SmoothConverse
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Support
 
 /-!
 # Concrete Coalition Privacy, Scheme Bounds, and CGKS Refutations for Non-Interactive PIR
@@ -201,11 +200,10 @@ theorem advantage_coalitionPrivacyGame_predicate_eq_one {P : Scheme ι S R Q A �
       (coalitionPrivacyGame P T i₁ (queryPredicateDistinguisher p) n) = 1 := by
   have hbind (i : ι) (b : Bool)
       (hb : ∀ qs ∈ (ProbComp.eval (P.coalitionQuery T i)).support, p qs = b) :
-      coalitionPrivacyGame P T i (queryPredicateDistinguisher p) n = PMF.pure b := by
-    rw [coalitionPrivacyGame]
-    refine (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b)
-      fun qs hqs => ?_).trans (PMF.bind_const _ _)
-    rw [queryPredicateDistinguisher, ProbComp.eval_pure, hb qs hqs]
+      coalitionPrivacyGame P T i (queryPredicateDistinguisher p) n = PMF.pure b :=
+    (Probability.PMF.bind_congr_on_support _ _ (fun _ => PMF.pure b) fun qs hqs => by
+      simp only [queryPredicateDistinguisher, ProbComp.eval_pure, hb qs hqs]).trans
+        (PMF.bind_const _ _)
   rw [hbind i₀ false h0, hbind i₁ true h1, Game.advantage_pure_false_left]
   simp [Game.succProbability]
 
