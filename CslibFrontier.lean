@@ -3073,6 +3073,7 @@ public import CslibFrontier.Computability.Communication.ViewProtocol.TwoParty
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Components
 public import CslibFrontier.Logics.FirstOrder.Raw.BoundedFormula
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.Word.Geometric
+public import CslibFrontier.Algorithms.Lean.Freivalds.Powering
 public import CslibFrontier.Logics.Propositional.DepthThree.KLimit
 public import CslibFrontier.Computability.WordRAM.OfTuring.Space
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Capacity
@@ -10397,6 +10398,7 @@ public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Walk
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordReduction
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.ParameterBounds
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Diagram.TreeJunction
+public import CslibFrontier.Probability.Freivalds.SmallBias
 public import CslibFrontier.Logics.FirstOrder.Ordered.FullTuple.DomainInterpretation
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Strassen.Quadrant
 public import CslibFrontier.Computability.Distributed.OrientedCycle.LCL.Basic
@@ -11409,6 +11411,7 @@ public import CslibFrontier.Crypto.Protocols.McEliece
 public import CslibFrontier.Computability.Complexity.Problems.SAT.ExactOne.GeometryData
 public import CslibFrontier.Algorithms.WordRAM.KargerMinCut
 public import CslibFrontier.Foundations.LinearAlgebra.Matrix.PowersStormer
+public import CslibFrontier.Algorithms.Lean.Freivalds.SmallBias
 public import CslibFrontier.Crypto.Computational.DiscreteLog.SchnorrGroup
 public import CslibFrontier.Computability.Distributed.ByzantineQuorum.QuorumSystems
 public import CslibFrontier.Foundations.Geometry.Polygonal.LineEnds
