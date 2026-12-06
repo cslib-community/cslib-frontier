@@ -4,6 +4,8 @@ Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Samuel Schlesinger
 -/
 
+module
+
 import CslibFrontier.Computability.Streaming.MisraGries.Merge
 
 /-!
@@ -12,6 +14,8 @@ import CslibFrontier.Computability.Streaming.MisraGries.Merge
 These examples exercise weighted cancellation, the zero-counter boundary, different merge-tree
 shapes, and merging sequential summaries that were built with different counter budgets.
 -/
+
+public section
 
 namespace CslibFrontierTests.MisraGriesMerge
 
@@ -37,12 +41,10 @@ example :
       merge 1 {0} (merge 1 {1} {2}) := by
   decide +kernel
 
-/-- Nine weighted items distributed across three batches; item zero occurs five times. -/
-private def weightedBatches : FreeMagma (Multiset ℕ) :=
-  .mul (.mul (.of {0, 0, 1}) (.of {0, 0, 2})) (.of {3, 3, 0})
-
--- Compression at the leaves and both internal merges retains the majority item.
-example : mergeTree 1 weightedBatches = {0} := by
+-- Nine weighted items across three batches; the majority survives every compression and merge.
+example :
+    mergeTree 1 (.mul (.mul (.of ({0, 0, 1} : Multiset ℕ)) (.of {0, 0, 2}))
+      (.of {3, 3, 0})) = {0} := by
   decide +kernel
 
 -- Existing sequential summaries can be merged directly, with a smaller output budget.
