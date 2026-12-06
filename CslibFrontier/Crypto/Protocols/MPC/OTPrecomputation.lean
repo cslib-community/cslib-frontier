@@ -88,12 +88,12 @@ open Cslib.Probability Cslib.ProbComp
   fun j => c j ^^ b j
 
 /-- Sender's round-2 masked message pairs `u j bit = m j bit + r j (bit ^^ d j)`. -/
-@[expose] def otPrecompMaskPayload {k : ℕ} {R : Type} [AddGroup R]
+@[expose] def otPrecompMaskPayload {k : ℕ} {R : Type} [Add R]
     (m r : Fin k → Bool → R) (d : Fin k → Bool) : Fin k → Bool → R :=
   fun j bit => m j bit + r j (bit ^^ d j)
 
 /-- Receiver's local output recovery `u j (c j) - rb j`. -/
-@[expose] def otPrecompRecover {k : ℕ} {R : Type} [AddGroup R]
+@[expose] def otPrecompRecover {k : ℕ} {R : Type} [Sub R]
     (u : Fin k → Bool → R) (c : Fin k → Bool) (rb : Fin k → R) : Fin k → R :=
   fun j => u j (c j) - rb j
 

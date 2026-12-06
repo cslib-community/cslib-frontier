@@ -73,7 +73,7 @@ and selected values `(Fin k → Bool) × (Fin k → R)`. -/
 
 /-- Memoryless ideal world for `randomOTSpec k R`: draws independent uniform sender pairs
 `r : Fin k → Bool → R` and receiver bits `b : Fin k → Bool` and answers `randomOTAnswer r b`. -/
-@[expose] noncomputable def randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
+noncomputable def randomOTWorld (k : ℕ) (R : Type) [Fintype R] [Nonempty R] :
     MultiOracleWorld (randomOTSpec k R) :=
   fun _ _ => do
     let r ← ProbComp.uniform (Fin k → Bool → R)

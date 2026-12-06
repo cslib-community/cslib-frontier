@@ -11,7 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Crypto.Protocols.OT.CorrelatedBound.Information
 public import CslibFrontier.Crypto.Protocols.MPC.Basic
 public import CslibFrontier.Crypto.Protocols.MPC.BatchOT
-public import CslibFrontier.Crypto.Protocols.MPC.RandomOT
+import CslibFrontier.Crypto.Protocols.MPC.RandomOT
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
