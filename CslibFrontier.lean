@@ -313,6 +313,7 @@ public import CslibFrontier.DataStructure.BTree.Lookup
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.Metadata.Basic
 public import CslibFrontier.Foundations.Combinatorics.Expander.Basic
 public import CslibFrontier.Computability.Complexity.Classes.IP.Shamir
+public import CslibFrontier.Computability.DecisionTree.Circuit
 public import CslibFrontier.Crypto.Computational.PseudorandomPermutation.BirthdayAttack
 public import CslibFrontier.Foundations.BooleanAnalysis.SignApproximation
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.PairedCorrectness
@@ -6207,6 +6208,7 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Lyubashevsky.Signatur
 public import CslibFrontier.Computability.TreeEval.Ary.Packed.RawController
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.CoeffNormBound
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.SliceSelfImprovement
+public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.AdaptiveFine
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Composition
 public import CslibFrontier.Computability.WordRAM.Trace.PairSweep
 public import CslibFrontier.Crypto.Protocols.SSP.Hybrid
@@ -7530,6 +7532,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Wo
 public import CslibFrontier.Computability.Complexity.Problems.IntegerProgramming
 public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Logics.FirstOrder.EhrenfeuchtFraisse.Connectivity
+public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.OracleIteration
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.CoinTape.QueryBounds
 public import CslibFrontier.Computability.Complexity.FineGrained.ContractionCircuitCounting
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ChainedHash
@@ -9395,6 +9398,7 @@ public import CslibFrontier.Foundations.Order.Mirsky
 public import CslibFrontier.Tactic.ENNRealToReal.Init
 public import CslibFrontier.Probability.SmallBias.Pointwise
 public import CslibFrontier.Languages.Probabilistic.Notation
+public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Adaptive
 public import CslibFrontier.Foundations.Combinatorics.BrownMatrix
 public import CslibFrontier.Computability.Circuit.Frontier.Layouts.General
 public import CslibFrontier.Computability.WordRAM.Realization.Backend
