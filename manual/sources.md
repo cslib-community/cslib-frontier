@@ -4080,6 +4080,13 @@ Peter Kairouz, Sewoong Oh and Pramod Viswanath.
 IEEE Transactions on Information Theory 63(6), 4037–4049, 2017. https://doi.org/10.1109/TIT.2017.2685505 ; theorem numbering cited from arXiv:1311.0776v4, 2015.
 Theorem 3.4 (equation (7)) was checked against the arXiv v4 PDF on 2026-11-07; the journal metadata was checked against Crossref.
 
+<a id="krivulin2014"></a>
+## krivulin2014
+
+Nikolai Krivulin.
+*Complete Solution of a Constrained Tropical Optimization Problem with Application to Location Analysis*.
+RAMiCS 2014, LNCS 8428, pp. 362–378. https://doi.org/10.1007/978-3-319-06251-8_22 . Equation (4), p. 367, and Corollary 4.5, p. 371, were checked in the published proceedings at https://www.cs.cornell.edu/courses/cs6861/2024sp/Papers/ramics14.pdf . Setting both input vectors equal gives the finite-dimensional antecedent of the repair-radius formula; `BoundedPotential/Repair.lean` instead proves its statements using real path suprema on arbitrary types.
+
 <a id="ks08"></a>
 ## ks08
 

@@ -23,6 +23,10 @@ over `p`. These statements use pointwise bounds and therefore apply to arbitrary
 without choosing a normed space of bounded functions. The potentials themselves may be unbounded;
 only their differences from the proposed potential are uniformly bounded.
 
+For finite nonempty vertex sets, the radius formula specializes the max-plus optimization result in
+[Krivulin2014], Corollary 4.5 (p. 371), with its two input vectors equal. The arguments here
+use real path suprema on arbitrary types.
+
 The broader geometry of nonexpansive retractions in the uniform norm is studied in
 [AkianGaubertVannucci2023], Introduction. The midpoint formula and its guarantees below are
 derived directly from the bounded-potential API, rather than presented as a transcription of
@@ -46,6 +50,8 @@ one of that paper's theorems.
 
 * [M. Akian, S. Gaubert and S. Vannucci, *Ambitropical geometry, hyperconvexity and zero-sum
   games*][AkianGaubertVannucci2023]
+* [N. Krivulin, *Complete Solution of a Constrained Tropical Optimization Problem with
+  Application to Location Analysis*][Krivulin2014]
 -/
 
 public section

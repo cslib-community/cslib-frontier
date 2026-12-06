@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import Mathlib.Algebra.BigOperators.Fin
 public import Mathlib.Algebra.Order.Archimedean.Real.Basic
+import CslibFrontier.Foundations.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Tactic.Linarith
 
@@ -64,10 +65,9 @@ theorem pathWeight_le {w : α → α → ℝ} {p : α → ℝ}
   have hs : pathWeight w v ≤
       ∑ i : Fin n, (p (v i.succ) - p (v i.castSucc)) :=
     Finset.sum_le_sum fun i _ => hp (v i.castSucc) (v i.succ)
-  have hfirst := Fin.sum_univ_succ fun i : Fin (n + 1) => p (v i)
-  have hlast := Fin.sum_univ_castSucc fun i : Fin (n + 1) => p (v i)
-  rw [Finset.sum_sub_distrib] at hs
-  linarith
+  have htel := Fin.sum_univ_adjacent_differences (fun i => p (v i)) (fun i => p (v i))
+  simp only [sub_self, Finset.sum_const_zero, zero_add] at htel
+  exact hs.trans_eq htel
 
 private def pathValues (w : α → α → ℝ) (lower : α → ℝ) (a : α) : Set ℝ :=
   {r | ∃ (n : ℕ) (v : Fin (n + 1) → α),

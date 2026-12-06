@@ -94,11 +94,8 @@ theorem exists_bounded_payment_iff [DecidableEq ι] {f : (ι → Ω → ℝ) →
         (fun v => upper (Function.update b i v) i) := by
   classical
   have hvalid (i : ι) (b : ι → Ω → ℝ) (hb : ∀ j, j ≠ i → b j ∈ V j)
-      (v : V i) : ∀ j, Function.update b i v j ∈ V j := by
-    intro j
-    rcases eq_or_ne j i with rfl | hji
-    · simpa only [Function.update_self] using v.property
-    · simpa only [Function.update_of_ne hji] using hb j hji
+      (v : V i) : ∀ j, Function.update b i v j ∈ V j :=
+    (Function.forall_update_iff b (fun j r => r ∈ V j)).2 ⟨v.property, hb⟩
   constructor
   · rintro ⟨p, hic, hbounds⟩ i b hb
     apply exists_potential_iff_pathBound.mp
