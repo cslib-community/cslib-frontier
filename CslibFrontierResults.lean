@@ -85,6 +85,7 @@ import CslibFrontierResults.Entries.CommunicationAmbiguity
 import CslibFrontierResults.Entries.DistributedVectorClock
 import CslibFrontierResults.Entries.MACVerificationQueries
 import CslibFrontierResults.Entries.ODonnellStableInfluenceBound
+import CslibFrontierResults.Entries.AlmostEntropicCone
 import CslibFrontierResults.Entries.PlanarBooleanCSP
 import CslibFrontierResults.Entries.LowBasis
 import CslibFrontierResults.Entries.UniversalRelation
@@ -115,6 +116,7 @@ import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.WordsAvoidability
 import CslibFrontierResults.Entries.Original
 import CslibFrontierResults.Entries.FractionalBlockSensitivity
+import CslibFrontierResults.Entries.QAC0Depth2Parity
 import CslibFrontierResults.Entries.InductiveInference
 import CslibFrontierResults.Entries.SergeevUniqueDisjointness
 import CslibFrontierResults.Entries.AgnosticMistakeLowerBound

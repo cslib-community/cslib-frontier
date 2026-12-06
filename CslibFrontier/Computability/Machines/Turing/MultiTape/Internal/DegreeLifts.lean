@@ -7,8 +7,7 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Bounds
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace
+public import CslibFrontier.Init
 public meta import Lean.Elab.Command
 
 /-!
@@ -29,9 +28,15 @@ open Lean
 certificate with cost degree one. Its output degree is unrestricted. The certificate term may
 include explicit parameters; generated declarations retain their caller's binders. -/
 def linearDegreeViews (degree : Term) : MacroM (Term × Term × Term) := do
-  let linear ← `(ComputableInDegree.inO_one $degree)
-  let space ← `(ComputableInSpace.of_inO $linear)
-  let polynomial ← `(ComputableInDegree.computableInPolyTime $degree)
+  -- Resolve the view lemmas by global name so `public meta import` of this module does not pull
+  -- `Degree.Bounds` and `InSpace` (and their private closures) into every generator caller's
+  -- meta/IR trace; each generator's own `public import`s supply these constants at expansion time.
+  let inOOne := mkCIdent `Turing.MultiTapeTM.ComputableInDegree.inO_one
+  let ofInO := mkCIdent `Turing.MultiTapeTM.ComputableInSpace.of_inO
+  let polyTime := mkCIdent `Turing.MultiTapeTM.ComputableInDegree.computableInPolyTime
+  let linear ← `($inOOne $degree)
+  let space ← `($ofInO $linear)
+  let polynomial ← `($polyTime $degree)
   return (linear, space, polynomial)
 
 end Turing.MultiTapeTM.Internal
