@@ -151,7 +151,7 @@ polynomial-time machines reading polynomially long random strings: the class `ZP
 [Goldreich, Exercise 6.6][Goldreich2007Draft]. -/
 def ZPPWithSuccess (enc : α ↪ List Bool) (ρ : ℕ → ℝ) : Set (Set α) :=
   {A | ∃ (p : Polynomial ℕ) (V : α × List Bool → Option Bool),
-    ComputableInPolyTime V (encProd enc encBits) (encOption encBool) ∧
+    ComputableInPolyTime V (encProd enc encBits) (encSilentOption encBool) ∧
       DecidesWithZeroErrorSuccess enc ρ p V A}
 
 variable {enc : α ↪ List Bool}

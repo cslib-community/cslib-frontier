@@ -48,13 +48,13 @@ open scoped Cslib.Complexity.CSP.EdgeAugmenting.PolyTime
 
 /-- The actual semantic optimizer is implemented by the certified native finite stack. -/
 @[scoped fun_prop] theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
-    (encCSP encTable encNat) (encOption (encList encBool)) :=
+    (encCSP encTable encNat) (encSilentOption (encList encBool)) :=
   Program.computableInPolyTime_optimize.of_enc_eq fun F => by rw [Program.optimize_eq]
 
 /-- The actual solver, including every model and consistency guard, is ordinary native
 polynomial-time on every complete raw framed input. -/
 @[scoped fun_prop] theorem computableInPolyTime_solve : ComputableInPolyTime solve
-    (encCSP encTable encNat) (encOption (encList encBool)) := by
+    (encCSP encTable encNat) (encSilentOption (encList encBool)) := by
   unfold solve
   option_match_to_elim
   fun_prop

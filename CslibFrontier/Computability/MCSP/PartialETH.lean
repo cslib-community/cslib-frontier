@@ -1128,7 +1128,7 @@ theorem agreesWith_ilangoPosFormula_of_satisfiesUndirected {G : BipartitePermuta
     obtain ⟨j, j', k, k', he, rfl, rfl, rfl⟩ := hedge
     rw [← Option.some.inj hwb, decide_eq_true_iff,
       eval_antiUnitPair_unitPair_of_isBlockPreserving hπ.1]
-    exact hπ.2 ((j.val, k.val), (j'.val, k'.val)) he j.isLt k.isLt j'.isLt k'.isLt
+    exact hπ.2 j.val k.val j'.val k'.val he j.isLt k.isLt j'.isLt k'.isLt
 
 /-- **Backward direction of Ilango's Theorem 11**: if $1 \le G.1$ and
 `G ∈ BipartitePermutationIndependentSet`, then `ilangoInstance G ∈ PartialMCSP.MonotoneReadOnce`. -/
@@ -1189,9 +1189,9 @@ private theorem mem_BipartitePermutationIndependentSet_of_ilangoInstance_mem_bin
     isBlockPreserving_of_agreesWith_leftHalfOnes fun x => by
       rw [← hF_π]
       exact hF_agrees _ _ (ilangoGamma_leftHalfOnes G x)
-  refine ⟨π, hblock, fun e he hu₁ hu₂ hv₁ hv₂ => ?_⟩
+  refine ⟨π, hblock, fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ => ?_⟩
   have h7 := hF_agrees _ _
-    (ilangoGamma_edge hG ⟨e.1.1, hu₁⟩ ⟨e.2.1, hv₁⟩ ⟨e.1.2, hu₂⟩ ⟨e.2.2, hv₂⟩ he)
+    (ilangoGamma_edge hG ⟨u₁, hu₁⟩ ⟨v₁, hv₁⟩ ⟨u₂, hu₂⟩ ⟨v₂, hv₂⟩ he)
   rwa [hF_π, decide_eq_true_iff, eval_antiUnitPair_unitPair_of_isBlockPreserving hblock] at h7
 
 /-- **Ilango's Theorem 11 (monotone read-once equivalence for $n \ge 2$)**
@@ -1284,13 +1284,16 @@ private theorem decideSmallBPIS_eq_true_iff {G : BipartitePermutationGraph} (hG 
   dsimp at hG
   rcases (by omega : n = 0 ∨ n = 1) with rfl | rfl
   · simp only [decideSmallBPIS, beq_self_eq_true, ↓reduceIte, true_iff]
-    exact ⟨1, 1, fun e _ hu₁ => absurd hu₁ (Nat.not_lt_zero _)⟩
+    exact ⟨1, 1, fun _ _ _ _ _ hu₁ => absurd hu₁ (Nat.not_lt_zero _)⟩
   · simp only [decideSmallBPIS, show (1 == 0) = false by rfl, Bool.false_eq_true, ↓reduceIte,
       Bool.not_eq_true', List.any_eq_false, Bool.and_eq_true, beq_iff_eq]
-    refine ⟨fun h => ⟨1, 1, fun e he hu₁ hu₂ hv₁ hv₂ _ _ =>
-      absurd ⟨⟨⟨by omega, by omega⟩, by omega⟩, by omega⟩ (h e he)⟩, ?_⟩
-    rintro ⟨π₁, π₂, hSat⟩ e he ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
-    exact hSat e he (by omega) (by omega) (by omega) (by omega)
+    refine ⟨fun h => ⟨1, 1, fun u₁ u₂ v₁ v₂ he hu₁ hu₂ hv₁ hv₂ _ _ => ?_⟩, ?_⟩
+    · have h0 := h ((u₁, u₂), (v₁, v₂)) he
+      dsimp only at h0
+      exact absurd ⟨⟨⟨by omega, by omega⟩, by omega⟩, by omega⟩ h0
+    rintro ⟨π₁, π₂, hSat⟩ ⟨⟨u₁, u₂⟩, ⟨v₁, v₂⟩⟩ he ⟨⟨⟨h1, h2⟩, h3⟩, h4⟩
+    dsimp only at h1 h2 h3 h4
+    exact hSat u₁ u₂ v₁ v₂ he (by omega) (by omega) (by omega) (by omega)
       (Subsingleton.elim _ _) (Subsingleton.elim _ _)
 
 /-- **Total reduction from `BipartitePermutationIndependentSet` to `PartialMCSP`**
@@ -1508,7 +1511,7 @@ open ComputableInPolyTime in
 open ComputableInPolyTime in
 @[local fun_prop] private theorem computableInPolyTime_ilangoEntry :
     ComputableInPolyTime (fun p : BipartitePermutationGraph × ℕ => ilangoEntry p.1 p.2)
-      (encProd encBipartitePermutationGraph encUnary) (encOption encBool) := by
+      (encProd encBipartitePermutationGraph encUnary) (encSilentOption encBool) := by
   unfold ilangoEntry BipartitePermutationGraph encBipartitePermutationGraph
   simp only [List.all_eq_not_any_not]
   repeat' refine ite' (encC := encBool) (by fun_prop) (by fun_prop) ?_
@@ -1518,7 +1521,7 @@ open ComputableInPolyTime in
 private theorem computableInPolyTime_ilangoRawFromFuel :
     ComputableInPolyTime ilangoRawFromFuel
       (encProd encBipartitePermutationGraph encUnary)
-      (encProd (encList (encOption encBool)) encUnary) := by
+      (encProd (encList (encSilentOption encBool)) encUnary) := by
   have h1 := computableInPolyTime_decideSmallBPIS
   have h2 := computableInPolyTime_ilangoEntry
   unfold ilangoRawFromFuel BipartitePermutationGraph encBipartitePermutationGraph at *

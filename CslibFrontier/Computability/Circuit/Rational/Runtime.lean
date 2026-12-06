@@ -244,7 +244,7 @@ private theorem bits_decide_eq {a b : α → List Bool}
 @[local fun_prop]
 private theorem optionSome' {β : Type} {encB : β ↪ List Bool} {f : α → β}
     (hf : ComputableInPolyTime f encIn encB) :
-    ComputableInPolyTime (fun x => some (f x)) encIn (encOption encB) :=
+    ComputableInPolyTime (fun x => some (f x)) encIn (encSilentOption encB) :=
   (optionSome encB).comp hf
 
 
@@ -323,7 +323,7 @@ theorem computableInPolyTime_inputWord {n s : α → ℕ}
 /-- Parsing a unary input word with `parseInput` is polynomial-time. -/
 @[fun_prop]
 theorem parseInput_polytime :
-    ComputableInPolyTime parseInput encBits (encOption (encProd encUnary encUnary)) := by
+    ComputableInPolyTime parseInput encBits (encSilentOption (encProd encUnary encUnary)) := by
   unfold parseInput inputWord
   fun_prop
 
@@ -332,7 +332,7 @@ theorem parseInput_polytime :
 theorem computableInPolyTime_parseInput {w : α → List Bool}
     (hw : ComputableInPolyTime w encIn encBits) :
     ComputableInPolyTime (fun x => parseInput (w x))
-      encIn (encOption (encProd encUnary encUnary)) :=
+      encIn (encSilentOption (encProd encUnary encUnary)) :=
   parseInput_polytime.comp hw
 
 /-- The standalone rational hitting-list generator `hittingGenerator` is computable in

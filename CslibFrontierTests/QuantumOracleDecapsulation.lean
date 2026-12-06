@@ -162,29 +162,31 @@ noncomputable def service (H : Hash) (request : List Bool) : PMF (List Bool) :=
 theorem runWith_caller (H : Hash) (w : List Bool) :
     ProbOracleComp.runWith (handler H) (caller w) () = PMF.pure
       ((if w = requestWord .challenge then [false, false]
-        else padReply (encOption encBool (decrypt H 0 [] w))), ()) := by
+        else padReply (encSilentOption encBool (decrypt H 0 [] w))), ()) := by
   simp only [caller, ProbOracleComp.runWith_map, ProbOracleComp.runWith_query, handler,
     cca2Phase2Oracle]
   by_cases hw : w = requestWord .challenge
   · simp [hw, padReply]
-  · cases decrypt H 0 [] w <;> simp [hw, padReply, encOption, encBool_apply]
+  · cases decrypt H 0 [] w <;> simp [hw, padReply, encSilentOption, encBool_apply]
 
 theorem service_eq (H : Hash) (w : List Bool) : service H w = PMF.pure
     (if w = requestWord .challenge then [false, false]
-      else padReply (encOption encBool (decrypt H 0 [] w))) := by
+      else padReply (encSilentOption encBool (decrypt H 0 [] w))) := by
   simp [service, runWith_caller]
 
 /-- Accepted decapsulation and coherent access can inspect the same table cell. -/
 theorem service_honest (H : Hash) :
     service H (requestWord .honest) = PMF.pure [true, H (fun _ => false) 0] := by
   rw [service_eq]
-  simp [requestWord, decrypt, decodeRequest, decaps_honest, padReply, encOption, encBool_apply]
+  simp
+    [requestWord, decrypt, decodeRequest, decaps_honest, padReply, encSilentOption, encBool_apply]
 
 /-- An allowed tampered ciphertext returns the implicit-rejection key, tagged as a key. -/
 theorem service_tampered (H : Hash) :
     service H (requestWord .tampered) = PMF.pure [true, H (fun _ => true) 0] := by
   rw [service_eq]
-  simp [requestWord, decrypt, decodeRequest, decaps_tampered, padReply, encOption, encBool_apply]
+  simp
+    [requestWord, decrypt, decodeRequest, decaps_tampered, padReply, encSilentOption, encBool_apply]
 
 /-- Forbidden challenges are rejected before the transform is called. -/
 theorem service_challenge (H : Hash) :

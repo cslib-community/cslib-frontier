@@ -13,28 +13,6 @@ import CslibFrontier.GameTheory.Graphical.TreeNash
 # Collected results: graphical games and `TreeNash`
 -/
 
-register_result "kearns-graphical-games-tree-nash" where
-  title := "Two-pass TreeNash computes a Nash equilibrium and represents all Nash equilibria \
-    of a tree graphical game"
-  topic := "game theory"
-  sources := [
-    { paper := Kearns2007,
-      theorem := "Theorem 7.3",
-      locator := "Chapter 7, Section 7.3, Figure 7.1, pp. 165–166" }
-  ]
-  theorems := [
-    Cslib.GameTheory.GraphicalGame.treeNash_isMixedNash,
-    Cslib.GameTheory.GraphicalGame.isTreeNashOutput_iff_isMixedNash
-  ]
-  scope := "For any finite graphical game M : GraphicalGame ι S whose interaction graph M.graph \
-    is a tree (M.graph.IsTree) rooted at r : ι, the abstract two-pass dynamic program TreeNash \
-    over mixed strategy simplices computes a mixed Nash equilibrium M.treeNash hT r when all \
-    strategy sets S i are nonempty (treeNash_isMixedNash), and its downstream tables and witness \
-    predicates represent every mixed Nash equilibrium of M.toCostGame \
-    (isTreeNashOutput_iff_isMixedNash). As in Kearns Section 7.3 before the discretized and \
-    rectangular instantiations of Sections 7.3.1–7.3.2, tables are indexed over exact mixed \
-    strategies without finite table encoding or machine running-time claims."
-
 register_result "kearns-graphical-games-grid-perturbation" where
   title := "Rounding a Nash equilibrium of a degree-d graphical game to the nearest L1 tau-grid \
     strategy yields a (d * tau)-Nash equilibrium"
