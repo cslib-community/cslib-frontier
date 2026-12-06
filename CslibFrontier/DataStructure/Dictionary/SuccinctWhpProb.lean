@@ -640,37 +640,9 @@ private theorem feistelQuotScore_props {U n_max : ℕ} (W_quot : Finset (Fin U))
     exact_mod_cast hle1
   · have hg_exp : ∀ q : W_quot,
         𝔼 y : Fin (2 ^ bWhp n_max), feistelQuotScore n_max S b q.val y =
-          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := by
-      intro q
-      have hgs (y : Fin (2 ^ bWhp n_max)) :
-          feistelQuotScore n_max S b q.val y = ∑ u ∈ S_q q,
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0 := by
-        unfold feistelQuotScore
-        rw [Finset.sum_boole]
-      simp_rw [hgs]
-      rw [expect_sum_comm]
-      have hterm_u : ∀ u ∈ S_q q,
-          (𝔼 y : Fin (2 ^ bWhp n_max),
-            if (y.val ^^^ keyLow (bWhp n_max) u.val) = b.val then (1 : ℝ) else 0) =
-            1 / (numBucketsWhp n_max : ℝ) := by
-        intro u _
-        let y₀ : Fin (2 ^ bWhp n_max) :=
-          ⟨b.val ^^^ keyLow (bWhp n_max) u.val, Nat.xor_lt_two_pow b.isLt (keyLow_lt _ _)⟩
-        have hiff : ∀ y : Fin (2 ^ bWhp n_max),
-            ((y.val ^^^ keyLow (bWhp n_max) u.val) = b.val) ↔ y = y₀ := by
-          intro y
-          constructor
-          · intro hy
-            apply Fin.ext
-            dsimp only [y₀]
-            rw [← hy, Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-          · rintro rfl
-            dsimp only [y₀]
-            rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
-        simp_rw [hiff]
-        rw [Finset.expect_eq_sum_div_card, card_univ, Fintype.card_fin, Fintype.sum_ite_eq']
-        rfl
-      rw [Finset.sum_congr rfl hterm_u, sum_const, nsmul_eq_mul, mul_one_div]
+          (#(S_q q) : ℝ) / (numBucketsWhp n_max : ℝ) := fun q => by
+      simpa [feistelQuotScore, S_q, numBucketsWhp] using
+        expect_card_xor_keyLow_eq (𝕜 := ℝ) (S_q q) b
     simp_rw [hg_exp, ← sum_div]
     congr 1
     have hcS := hpart_card (fun _ => True)

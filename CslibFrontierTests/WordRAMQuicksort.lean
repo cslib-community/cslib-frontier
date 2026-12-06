@@ -62,7 +62,7 @@ theorem quicksort_dup4 :
     (hperm.trans (by decide : ([3, 1, 2, 1] : List ℕ).Perm [1, 1, 2, 3])).eq_of_pairwise'
       hsorted (by decide)
   have hlist : [y.mem 1, y.mem 2, y.mem 3, y.mem 4] = [1, 1, 2, 3] := by
-    simpa [Quicksort.memSlice, List.range_succ] using hslice
+    simpa [Quicksort.memSlice, readMemSlice, List.range_succ] using hslice
   simp only [List.cons.injEq, and_true] at hlist
   rcases hlist with ⟨h1, h2, h3, h4⟩
   refine ⟨y, hcfg_eq, hbnd, h1, h2, h3, h4, fun a ha => hmod a ?_⟩
