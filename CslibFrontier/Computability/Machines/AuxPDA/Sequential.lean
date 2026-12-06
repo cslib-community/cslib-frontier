@@ -444,20 +444,15 @@ theorem branches_of_unique_first {cfg middle : AuxPDA.Cfg k Symbol StackSym Firs
   simp only [Finset.mem_image, mem_branches_iff]
   constructor
   · rintro ⟨hlen, out, hfull, hhalt⟩
-    let final : AuxPDA.Cfg k Symbol StackSym Second input := ⟨out.tapes.withState none, out.stack⟩
-    have hout : right final = out := by
-      have hs : out.tapes.state = none := hhalt
-      exact AuxPDA.Cfg.ext (Cfg.ext hs.symm rfl rfl rfl rfl) rfl
-    rw [← hout] at hfull
-    obtain ⟨before', ⟨mid, after, rfl, hprefix, hmid, hafter⟩, _⟩ :=
-      (runBranch_eq_some_iff_unique_prefix first second cfg final rfl indices).mp hfull
+    obtain ⟨before', mid, after, final, rfl, hprefix, hmid, hafter, hfinal, _⟩ :=
+      exists_runBranch_split first second hfull hhalt
     have hp := hunique before' mid hprefix hmid
     subst before'
     rw [hrun, Option.some.injEq] at hprefix
     subst mid
     have hafterLen : after.length ≤ fuel := by
       simpa only [List.length_append, Nat.add_le_add_iff_left] using hlen
-    exact ⟨after, ⟨hafterLen, final, hafter, rfl⟩, rfl⟩
+    exact ⟨after, ⟨hafterLen, final, hafter, hfinal⟩, rfl⟩
   · rintro ⟨after, ⟨hlen, out, hafter, hhalt⟩, rfl⟩
     have hs : out.tapes.state = none := hhalt
     exact ⟨by simpa only [List.length_append, Nat.add_le_add_iff_left] using hlen,
@@ -542,19 +537,14 @@ theorem branches_equiv_of_deterministic_second (cfg : AuxPDA.Cfg k Symbol StackS
   have hsurjective : Function.Surjective lift := by
     intro whole
     obtain ⟨_, out, hr, hh⟩ := (mem_branches_iff _ _ _ _).mp whole.property
-    let dest : AuxPDA.Cfg k Symbol StackSym Second input :=
-      ⟨out.tapes.withState none, out.stack⟩
-    have hdest : right (First := First) dest = out := by
-      exact AuxPDA.Cfg.ext (Cfg.ext hh.symm rfl rfl rfl rfl) rfl
-    rw [← hdest] at hr
-    obtain ⟨before, ⟨mid, suffix, hs, ht, hm, hu⟩, _⟩ :=
-      (runBranch_eq_some_iff_unique_prefix first second cfg dest rfl whole.val).mp hr
+    obtain ⟨before, mid, suffix, dest, hs, ht, hm, hu, hhaltDest, _⟩ :=
+      exists_runBranch_split first second hr hh
     let original : ↥(first.branches fuel cfg) :=
       ⟨before, (mem_branches_iff _ _ _ _).mpr ⟨hfirst.length_le ht, mid, ht, hm⟩⟩
     have he : mid = middle original := Option.some.inj (ht.symm.trans (hrun original))
     have hu' : second.runBranch (start second (middle original)) suffix = some dest := he ▸ hu
     have htrail := runBranch_unique_of_actions_length_le_one second hdet
-      (hafter original) hu' (hdone original) (show dest.Halted from rfl)
+      (hafter original) hu' (hdone original) hhaltDest
     refine ⟨original, Subtype.ext ?_⟩
     exact (congrArg (before ++ ·) htrail).trans hs.symm
   exact ⟨Equiv.ofBijective lift ⟨hinjective, hsurjective⟩, fun before =>
