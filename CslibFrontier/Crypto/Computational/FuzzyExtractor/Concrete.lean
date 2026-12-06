@@ -9,10 +9,10 @@ module
 
 public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Encrypt
 public import CslibFrontier.Crypto.Game.Concrete
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
-import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Tactic.Linarith
 
 /-!
@@ -20,97 +20,119 @@ import Mathlib.Tactic.Linarith
 
 `FuzzyExtractor.ComputationallySecure`, `FuzzyExtractor.WeaklyReusable`, and
 `FuzzyExtractor.StronglyReusable` quantify asymptotically over uniform PPT distinguishers and
-oracle adversaries. This module supplies their concrete resource-indexed counterparts using
+oracle adversaries. This module supplies concrete resource-indexed counterparts using
 `Game.IndistinguishableWithin` and `Game.SuccWithin`, together with:
 
-* **Concrete decision-LWE and single-enrollment bridges:** direct `Game.IndistinguishableWithin`
-  bridges to `DecisionLWEWithErrors`, `DecisionLWE`, `FuzzyExtractor.ComputationallySecure`, and
-  fixed-parameter `ComputationallySecureFor`.
+* **Concrete-to-asymptotic bridges:** `Game.IndistinguishableWithin` bridges to
+  `FuzzyExtractor.ComputationallySecure`, `ComputationallySecureFor`, `WeaklyReusable`, and
+  `StronglyReusable`.
 * **Reproduction correctness as concrete one-sided `Game.SuccWithin` (`reproduceFailureGame`,
   `setupReproduceFailureGame`)** for general fuzzy extractors, `SecureSketch.sketchAndExtract`,
   `decodeThenExtract`, `commonMatrixFuzzyExtractor`, and `lweEncryptFuzzyExtractor`.
-* **Concrete `SketchAndExtract`, uniform-additive, and LWE FMR reductions:** concrete security of
-  `SecureSketch.sketchAndExtract` from concrete extractor security on `(extractorRealLaw,
-  extractorIdealLaw)`, exact zero distinguishing error for uniform-additive `decodeThenExtract`,
-  and concrete decision-LWE indistinguishability transferring to `lweFuzzyExtractor` and bridging
-  back to asymptotic `ComputationallySecure`.
-* **Concrete weak and strong reusability:** concrete-to-asymptotic bridges to `WeaklyReusable` and
-  `StronglyReusable`, single-enrollment security extraction, concrete weak reusability of
-  `commonMatrixFuzzyExtractor` (both FMR-relative and LWE-relative), and concrete strong
-  reusability of the Section 5 scheme `lweEncryptFuzzyExtractor` (both at a query schedule `Q` and
-  for a per-budget query projection).
-* **Concrete adversary-executing separations**: refutations of `Game.SuccWithin` /
+* **Concrete `SketchAndExtract`, uniform-additive, and conditional LWE FMR reduction steps:**
+  concrete security of `SecureSketch.sketchAndExtract` from concrete extractor security on
+  `(extractorRealLaw, extractorIdealLaw)`, exact zero distinguishing error for uniform-additive
+  `decodeThenExtract`, conditional reduction step transferring concrete decisional LWE to
+  `lweFuzzyExtractor`, and recovery back to `ComputationallySecure`.
+* **Conditional weak and strong reusability steps:** concrete single-enrollment transfer from weak
+  reusability, conditional concrete weak reusability steps for `commonMatrixFuzzyExtractor` (both
+  FMR-relative and LWE-relative), conditional concrete strong reusability steps for
+  `lweEncryptFuzzyExtractor` (both at a query schedule `Q` and via direct reduction-advantage
+  bounds), and recovery back to `StronglyReusable`.
+* **Concrete adversary-executing separations:** refutations of `Game.SuccWithin` /
   `Game.IndistinguishableWithin` for any resource class containing an explicit concrete attacker
   (non-strong-reusability of `commonMatrixFuzzyExtractor` via `commonMatrixStrongAttack`, key
-  leakage in `decodeThenExtract` with `ext _ s := s`, and the trivial-decoder correctness barrier).
+  leakage in `decodeThenExtract` with `ext _ s := s`, and the none-decoder correctness barrier).
 
 ## Main definitions
 
-* `Cslib.Crypto.FuzzyExtractor.reproduceFailureGame`,
-  `Cslib.Crypto.FuzzyExtractor.setupReproduceFailureGame`: Boolean failure games (`true` iff key
+* `reproduceFailureGame`, `setupReproduceFailureGame`: Boolean failure games (`true` iff key
   reproduction mismatches), matching `Game.SuccWithin`.
-* `Cslib.Crypto.FuzzyExtractor.keyLeakageDistinguisher`: explicit key-comparison distinguisher
-  against `decodeThenExtract` when the seed directly exposes the key.
+* `keyLeakageDistinguisher`: explicit key-comparison distinguisher against `decodeThenExtract` when
+  the seed directly exposes the key.
+
+## Main results
+
+* `computationallySecure_of_indistinguishableWithin`,
+  `computationallySecureFor_of_indistinguishableWithin`,
+  `weaklyReusable_of_indistinguishableWithin`,
+  `stronglyReusable_of_indistinguishableWithin`: concrete-to-asymptotic and fixed-parameter
+  extraction bridges.
+* `succWithin_reproduceFailureGame_of_correctWithError`,
+  `succWithin_reproduceFailureGame_sketchAndExtract`,
+  `succWithin_reproduceFailureGame_decodeThenExtract`,
+  `succWithin_setupReproduceFailureGame_of_setupCorrect`,
+  `succWithin_setupReproduceFailureGame_commonMatrix`,
+  `succWithin_setupReproduceFailureGame_lweEncrypt`: concrete `Game.SuccWithin` reproduction
+  failure bounds.
+* `indistinguishableWithin_sketchAndExtract`,
+  `indistinguishableWithin_decodeThenExtract_add_uniform`: exact concrete `sketchAndExtract` and
+  uniform-additive security transfers.
+* `indistinguishableWithin_lweFuzzyExtractor_of_reduction_within`,
+  `indistinguishableWithin_of_weakReuse_of_reduction_within`,
+  `weakReuse_indistinguishableWithin_commonMatrix_of_fmr_of_reduction_within`,
+  `weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors_of_reduction_within`,
+  `strongReuse_indistinguishableWithin_lweEncrypt_of_lwe_of_reduction_within`,
+  `strongReuse_indistinguishableWithin_lweEncrypt_of_reduction_le`: conditional Rule-2 concrete
+  reduction steps and algebraic helper.
+* `computationallySecure_lweFuzzyExtractor_of_lweWithErrorsWithin`,
+  `stronglyReusable_lweEncrypt_of_lweWithin`: asymptotic recovery theorems routed through
+  `DecodeThenExtract.Security` and `Reusable.Encrypt`.
+* `not_strongReuseWithin_commonMatrix_of_attack`, `securityAdvantage_decodeThenExtract_id_eq`,
+  `not_indistinguishableWithin_decodeThenExtract_id`,
+  `succProbability_reproduceFailureGame_lwe_noneDecoder`,
+  `not_succWithin_reproduceFailureGame_lwe_noneDecoder`: exact key leakage, non-strong-reusability,
+  and none-decoder correctness separations.
+
+## Scope
+
+* **Conditional Rule-2 reduction steps (`#4088`, `#5285`):**
+  `indistinguishableWithin_lweFuzzyExtractor_of_reduction_within`,
+  `indistinguishableWithin_of_weakReuse_of_reduction_within`,
+  `weakReuse_indistinguishableWithin_commonMatrix_of_fmr_of_reduction_within`,
+  `weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors_of_reduction_within`, and
+  `strongReuse_indistinguishableWithin_lweEncrypt_of_lwe_of_reduction_within` take caller-supplied
+  reduction-admissibility witnesses (`hKey`, `hUniform`, `hEmbed`, `hSim`, `hReal`, `hIdeal`),
+  and `strongReuse_indistinguishableWithin_lweEncrypt_of_reduction_le` takes direct concrete
+  reduction-advantage bounds (`hRealBound`, `hIdealBound`). None certifies TM/Word-RAM step counts
+  or `#5285` description sizes across abstract `{Within}` predicates, and none stands as a
+  standalone `[FullerMengReyzin2020]` Theorem 4.11 or `[AponChoEldefrawyKatz2017]` Theorem 1 /
+  Section 5 endpoint.
+* **`#5285` description-size caveat:** under pointwise `Game.IndistinguishableWithin` and
+  `Game.SuccWithin`, do not instantiate `{Within}` predicates with unbounded-description
+  computational classes (`IsPPT`, `IsOraclePPT`, `IsPPTOn`, `Game.WithinTime`,
+  `Game.WithinOracleTime`, `Game.WithinTimeAndQueries`).
+* **LWE modulus and Section 5 deviations (`#5293`):** asymptotic and concrete LWE results here
+  use modulus `2 ^ w κ` (prime only when `w κ = 1`), use novel `DecisionLWEWithErrors` for joint
+  error laws (`computationallySecure_lweFuzzyExtractor_of_lweWithErrorsWithin`), and inherit
+  Section 5 `clampShift` and `2 ^ w κ` deviations (`stronglyReusable_lweEncrypt_of_lweWithin`).
+* **Decoder-relative correctness (`#6040`):**
+  `succWithin_reproduceFailureGame_decodeThenExtract`,
+  `succWithin_setupReproduceFailureGame_commonMatrix`,
+  `succWithin_setupReproduceFailureGame_lweEncrypt`, and
+  `not_strongReuseWithin_commonMatrix_of_attack`
+  take a caller-supplied `DecoderCorrectWithError` hypothesis; no concrete random-subset LWE
+  decoder ([FullerMengReyzin2020], Construction 4.9 / Lemma 4.10) is formalized yet.
 
 ## References
 
 * [Y. Dodis, R. Ostrovsky, L. Reyzin, and A. Smith, *Fuzzy Extractors: How to Generate Strong Keys
-  from Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008], Section 2.
+  from Biometrics and Other Noisy Data*][DodisOstrovskyReyzinSmith2008] (Section 8 cited in
+  `CslibFrontier/Crypto/Computational/FuzzyExtractor/Basic.lean`; locator not verified against
+  primary PDF).
 * [B. Fuller, X. Meng, and L. Reyzin, *Computational Fuzzy Extractors*][FullerMengReyzin2020],
-  Section 4.
+  Sections 2.1–2.2 (Definitions 2.1–2.4, Lemma 2.5) and Section 4 (Construction 4.1, Definition 4.5,
+  Lemma 4.7, Construction 4.9, Lemma 4.10, Theorem 4.11).
 * [D. Apon, C. Cho, K. Eldefrawy, and J. Katz, *Efficient, Reusable Fuzzy Extractors from
-  LWE*][AponChoEldefrawyKatz2017], Sections 2.1–2.2, 3.3, and 5.
+  LWE*][AponChoEldefrawyKatz2017], Sections 2.1–2.2 (Definitions 1–3), 3.3 (Theorem 1), and 5.
 -/
 
 public section
 
-namespace Cslib.Crypto
+namespace Cslib.Crypto.FuzzyExtractor
 
 open Probability Turing.MultiTapeTM
 open scoped ENNReal NNReal
-
-section DecisionLWEWithin
-
-/-- General concrete-to-asymptotic bridge from concrete `Game.IndistinguishableWithin` on
-`LWE.realGame` / `LWE.randomGame` to `DecisionLWEWithErrors` along any family `PolyResource` of
-resource schedules with negligible concrete error. -/
-theorem decisionLWEWithErrors_of_indistinguishableWithin {n m w : ℕ → ℕ}
-    {errors : (κ : ℕ) → PMF (Fin (m κ) → ZMod (2 ^ w κ))}
-    {Resource : Type*}
-    {Within : ℕ → Resource → LWE.Distinguisher n m w → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (h : Game.IndistinguishableWithin
-      (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (errors κ) (D κ))
-      (fun D κ => LWE.randomGame (D κ)) Within ε)
-    (hsched : ∀ D, LWE.Distinguisher.IsPPT D →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ κ, Within κ (r κ) D)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun κ => ε κ (r κ))) :
-    DecisionLWEWithErrors n m w errors :=
-  Game.IndistinguishableWithin.indistinguishable PolyResource h hsched hneg
-
-/-- General concrete-to-asymptotic bridge from concrete `Game.IndistinguishableWithin` with
-independent coordinate noise `noise κ` to `DecisionLWE`. -/
-theorem decisionLWE_of_indistinguishableWithin {n m w : ℕ → ℕ}
-    {noise : (κ : ℕ) → PMF (ZMod (2 ^ w κ))}
-    {Resource : Type*}
-    {Within : ℕ → Resource → LWE.Distinguisher n m w → Prop}
-    {ε : ℕ → Resource → ℝ≥0}
-    (PolyResource : (ℕ → Resource) → Prop)
-    (h : Game.IndistinguishableWithin
-      (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (PMF.pi fun _ : Fin (m κ) => noise κ) (D κ))
-      (fun D κ => LWE.randomGame (D κ)) Within ε)
-    (hsched : ∀ D, LWE.Distinguisher.IsPPT D →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ κ, Within κ (r κ) D)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible (fun κ => ε κ (r κ))) :
-    DecisionLWE n m w noise :=
-  decisionLWEWithErrors_of_indistinguishableWithin PolyResource h hsched hneg
-
-end DecisionLWEWithin
-
-namespace FuzzyExtractor
 
 /-! ### Single-enrollment concrete security and reproduction correctness -/
 
@@ -176,8 +198,8 @@ reproduction fails. -/
 @[simp] theorem succProbability_reproduceFailureGame {M Key Helper : Type} [DecidableEq Key]
     (fe : FuzzyExtractor M Key Helper) (w w' : M) :
     Game.succProbability (reproduceFailureGame fe w w') =
-      Game.failProbability (fe.reproduceGame w w') := by
-  simp [reproduceFailureGame, Game.succProbability, Game.failProbability, PMF.map_apply]
+      Game.failProbability (fe.reproduceGame w w') :=
+  Game.succProbability_not (fe.reproduceGame w w')
 
 /-- Any fuzzy extractor family with `CorrectWithError` at threshold `t κ` and error `δ κ`
 satisfies `Game.SuccWithin` with error `δ κ` on `reproduceFailureGame` against every
@@ -198,7 +220,7 @@ theorem succWithin_reproduceFailureGame_of_correctWithError
   exact hcorr κ (select adv κ).1 (select adv κ).2 (hWithin κ r adv hw)
 
 /-- Concrete `Game.SuccWithin` reproduction failure bound for `SecureSketch.sketchAndExtract`
-from an error-`δ κ` sketch correctness bound. -/
+from an error-`δ κ` sketch correctness bound (`SecureSketch.CorrectWithError.sketchAndExtract`). -/
 theorem succWithin_reproduceFailureGame_sketchAndExtract
     {M Key Sketch Seed : ℕ → Type} [∀ κ, DecidableEq (M κ)] [∀ κ, DecidableEq (Key κ)]
     [∀ κ, Fintype (Seed κ)] [∀ κ, Nonempty (Seed κ)]
@@ -206,23 +228,19 @@ theorem succWithin_reproduceFailureGame_sketchAndExtract
     (ss : (κ : ℕ) → SecureSketch (M κ) (Sketch κ))
     (ext : (κ : ℕ) → M κ → Seed κ → Key κ)
     (dis : ∀ κ, M κ → M κ → ℕ) (t : ℕ → ℕ) (δ : ℕ → ℝ≥0)
-    (hsketch : ∀ κ w w', dis κ w w' ≤ t κ →
-      Game.failProbability ((ss κ).recoverGame w w') ≤ δ κ)
+    (hsketch : ∀ κ, (ss κ).CorrectWithError (dis κ) (t κ) (δ κ))
     (select : Adversary → ∀ κ, M κ × M κ)
     (Within : ℕ → Resource → Adversary → Prop)
     (hWithin : ∀ κ r adv, Within κ r adv → dis κ (select adv κ).1 (select adv κ).2 ≤ t κ) :
     Game.SuccWithin
       (fun adv κ => reproduceFailureGame ((ss κ).sketchAndExtract (ext κ))
         (select adv κ).1 (select adv κ).2)
-      Within (fun κ _ => δ κ) := by
-  intro κ r adv hw
-  rw [succProbability_reproduceFailureGame]
-  exact ((ss κ).failProbability_reproduceGame_sketchAndExtract_le (ext κ)
-    (select adv κ).1 (select adv κ).2).trans
-    (hsketch κ (select adv κ).1 (select adv κ).2 (hWithin κ r adv hw))
+      Within (fun κ _ => δ κ) :=
+  succWithin_reproduceFailureGame_of_correctWithError dis t δ
+    (fun κ => (hsketch κ).sketchAndExtract (ext κ)) select Within hWithin
 
-/-- Concrete `Game.SuccWithin` reproduction failure bound for `decodeThenExtract` from
-decoder correctness `DecoderCorrectWithError`. -/
+/-- Concrete `Game.SuccWithin` reproduction failure bound for `decodeThenExtract` relative to a
+caller-supplied decoder satisfying `DecoderCorrectWithError` (#6040). -/
 theorem succWithin_reproduceFailureGame_decodeThenExtract
     {m n q : ℕ → ℕ} [∀ κ, NeZero (q κ)]
     {Seed Key : ℕ → Type} [∀ κ, Fintype (Seed κ)] [∀ κ, Nonempty (Seed κ)]
@@ -249,14 +267,15 @@ theorem succWithin_reproduceFailureGame_decodeThenExtract
 
 end ReproductionGames
 
-/-! ### Concrete `SketchAndExtract`, uniform-additive, and LWE FMR reductions -/
+/-! ### Concrete `SketchAndExtract`, uniform-additive, and LWE FMR reduction steps -/
 
 section Constructions
 
-/-- Concrete security transfer for `SecureSketch.sketchAndExtract`: if the extractor's real and
-ideal helper/key distributions `(extractorRealLaw, extractorIdealLaw)` are concretely
-`(Within, ε)`-indistinguishable for every `source ∈ sources`, then `sketchAndExtract` satisfies
-`Game.IndistinguishableWithin` with the same `(Within, ε)`. -/
+/-- Concrete security transfer for `SecureSketch.sketchAndExtract` ([FullerMengReyzin2020],
+Lemma 2.5): if the extractor's real and ideal helper/key distributions
+`(extractorRealLaw, extractorIdealLaw)` are concretely `(Within, ε)`-indistinguishable for every
+`source ∈ sources`, then `sketchAndExtract` satisfies `Game.IndistinguishableWithin` with the same
+`(Within, ε)`. -/
 theorem indistinguishableWithin_sketchAndExtract
     {M Key Sketch Seed : ℕ → Type} [∀ κ, Fintype (Key κ)] [∀ κ, Nonempty (Key κ)]
     [∀ κ, Fintype (Seed κ)] [∀ κ, Nonempty (Seed κ)] {Resource : Type*}
@@ -304,13 +323,13 @@ theorem indistinguishableWithin_decodeThenExtract_add_uniform
     (PMF.uniformOfFintype (Fin (m κ) → ZMod (q κ))) (D κ) ≤ 0
   rw [securityAdvantage_decodeThenExtract_add_uniform_eq_zero]
 
-/-- **Concrete security of `lweFuzzyExtractor` from concrete decisional LWE:** if concrete
-`Game.IndistinguishableWithin` holds for `LWE.realGame` / `LWE.randomGame` with error distribution
-`source`, resource predicate `LWEWithin`, and error surface `εLWE`, and `mapKey`, `mapUniform` map
-every `Within κ r D` to `LWEWithin` certificates for `LWEFamily.keyReduction D` and
-`LWEFamily.uniformReduction D`, then `lweFuzzyExtractor` is concretely
-`(Within, εLWE κ (mapKey κ r) + εLWE κ (mapUniform κ r))`-indistinguishable. -/
-theorem indistinguishableWithin_lweFuzzyExtractor_of_lweWithErrors
+/-- Conditional algebraic reduction step for `lweFuzzyExtractor` (`#4088`, `#5285`, `#5293`), and
+not the cited `[FullerMengReyzin2020]` Theorem 4.11 endpoint: leaves TM/Word-RAM step-count and
+`#5285` description-size preservation for `LWEFamily.keyReduction D` and
+`LWEFamily.uniformReduction D` to caller-supplied hypotheses `hKey` and `hUniform` over abstract
+predicates `LWEWithin` and `Within`. Uses novel `DecisionLWEWithErrors`-form concrete LWE at
+modulus `2 ^ w κ` (`#5293`). -/
+theorem indistinguishableWithin_lweFuzzyExtractor_of_reduction_within
     {m k l w : ℕ → ℕ}
     (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
       (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
@@ -346,9 +365,12 @@ theorem indistinguishableWithin_lweFuzzyExtractor_of_lweWithErrors
     securityAdvantage_lweFuzzyExtractor_le (decode κ) (source κ) (D κ)
   exact hle.trans (add_le_add h1 h2)
 
-/-- Concrete-to-asymptotic recovery for `lweFuzzyExtractor`: if concrete decisional LWE holds along
-resource schedules `PolyLWERes` with negligible concrete error, then `lweFuzzyExtractor` is
-asymptotically `ComputationallySecure` against `LWEFamily.Distinguisher.IsPPT`. -/
+/-- Concrete-to-asymptotic recovery for `lweFuzzyExtractor` via
+`computationallySecure_lweFuzzyExtractor_of_decisionLWEWithErrors`: recovers asymptotic
+`ComputationallySecure` over `sources` against `LWEFamily.Distinguisher.IsPPT` from concrete
+decisional LWE indistinguishability along `PolyLWERes` schedules. Inherits `#5293` caveats (novel
+`DecisionLWEWithErrors` at power-of-two modulus `2 ^ w κ`, prime only when `w κ = 1`, and
+unformalized Construction 4.9 / Lemma 4.10 decoder `#6040`). -/
 theorem computationallySecure_lweFuzzyExtractor_of_lweWithErrorsWithin
     {m k l w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
@@ -357,12 +379,12 @@ theorem computationallySecure_lweFuzzyExtractor_of_lweWithErrorsWithin
     (hw : ComputableInPolyTime w encUnary encUnary)
     (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
       (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
-    (source : (κ : ℕ) → PMF (Fin (m κ) → ZMod (2 ^ w κ)))
+    (sources : Set ((κ : ℕ) → PMF (Fin (m κ) → ZMod (2 ^ w κ))))
     {LWERes : Type*}
     {LWEWithin : ℕ → LWERes → LWE.Distinguisher l m w → Prop}
     {εLWE : ℕ → LWERes → ℝ≥0}
     (PolyLWERes : (ℕ → LWERes) → Prop)
-    (hLWE : Game.IndistinguishableWithin
+    (hLWE : ∀ source ∈ sources, Game.IndistinguishableWithin
       (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (l κ) → ZMod (2 ^ w κ)))
         (source κ) (D κ))
       (fun D κ => LWE.randomGame (D κ)) LWEWithin εLWE)
@@ -371,16 +393,9 @@ theorem computationallySecure_lweFuzzyExtractor_of_lweWithErrorsWithin
     (hneg : ∀ r : ℕ → LWERes, PolyLWERes r → Negligible (fun κ => εLWE κ (r κ))) :
     ComputationallySecure
       (fun κ => lweFuzzyExtractor (m κ) (k κ) (l κ) (2 ^ w κ) (decode κ))
-      {source} LWEFamily.Distinguisher.IsPPT := by
-  rintro s hs D hD
-  rw [Set.mem_singleton_iff] at hs
-  subst hs
-  have h1 := decisionLWEWithErrors_of_indistinguishableWithin PolyLWERes hLWE hsched hneg _
-    (LWEFamily.isPPT_keyReduction hm hk hl hw hD)
-  have h2 := decisionLWEWithErrors_of_indistinguishableWithin PolyLWERes hLWE hsched hneg _
-    (LWEFamily.isPPT_uniformReduction hm hk hl hw hD)
-  refine negligible_of_le (h1.add h2) fun κ => ?_
-  exact securityAdvantage_lweFuzzyExtractor_le (decode κ) (s κ) (D κ)
+      sources LWEFamily.Distinguisher.IsPPT :=
+  computationallySecure_lweFuzzyExtractor_of_decisionLWEWithErrors hm hk hl hw decode
+    fun source hsource => (hLWE source hsource).indistinguishable PolyLWERes hsched hneg
 
 end Constructions
 
@@ -438,34 +453,36 @@ theorem stronglyReusable_of_indistinguishableWithin {PP Key Helper : ℕ → Typ
     StronglyReusable setup fe t sources encView encHelper encKey Admissible :=
   fun source hsource => (h source hsource).indistinguishable PolyResource hsched hneg
 
-/-- Concrete weak reusability of a parameter-independent scheme `fun _ => fe₀ κ` implies concrete
-single-enrollment `Game.IndistinguishableWithin` via the no-query embedding
-`WeakReuseAdversary.ofDistinguisher`. -/
-theorem indistinguishableWithin_of_weakReuse
+/-- Conditional algebraic reduction step (`#4088`, `#5285`) relating concrete weak reusability of
+a parameter-independent scheme `fun _ => fe₀ κ` to concrete single-enrollment
+`Game.IndistinguishableWithin`: leaves admissibility preservation of the embedding
+`WeakReuseAdversary.ofDistinguisher` to `hEmbed` over `mapRes : ℕ → SingleRes → ReuseRes`. -/
+theorem indistinguishableWithin_of_weakReuse_of_reduction_within
     {PP Key Helper : ℕ → Type} [∀ κ, Fintype (Key κ)] [∀ κ, Nonempty (Key κ)]
-    {m q : ℕ → ℕ} {Resource : Type*}
+    {m q : ℕ → ℕ} {ReuseRes SingleRes : Type*}
     (setup : (κ : ℕ) → ProbComp (PP κ))
     (fe₀ : (κ : ℕ) → FuzzyExtractor (Fin (m κ) → ZMod (q κ)) (Key κ) (Helper κ))
     (t : ℕ → ℕ) (sources : Set ((κ : ℕ) → PMF (Fin (m κ) → ZMod (q κ))))
-    (ReuseWithin : ℕ → Resource →
+    (ReuseWithin : ℕ → ReuseRes →
       ((κ : ℕ) → WeakReuseAdversary (PP κ) (m κ) (q κ) (Key κ) (Helper κ) (Helper κ)) → Prop)
-    (ε : ℕ → Resource → ℝ≥0)
+    (ε : ℕ → ReuseRes → ℝ≥0)
     (hReuse : ∀ source ∈ sources, Game.IndistinguishableWithin
       (fun adv κ => weakReuseRealGame (setup κ) (fun _ => fe₀ κ) (source κ) (t κ) (adv κ))
       (fun adv κ => weakReuseIdealGame (setup κ) (fun _ => fe₀ κ) (source κ) (t κ) (adv κ))
       ReuseWithin ε)
-    {SingleWithin : ℕ → Resource → ((κ : ℕ) → Key κ → Helper κ → Experiment) → Prop}
+    {SingleWithin : ℕ → SingleRes → ((κ : ℕ) → Key κ → Helper κ → Experiment) → Prop}
+    (mapRes : ℕ → SingleRes → ReuseRes)
     (hEmbed : ∀ κ r D, SingleWithin κ r D →
-      ReuseWithin κ r fun κ => WeakReuseAdversary.ofDistinguisher (D κ)) :
+      ReuseWithin κ (mapRes κ r) fun κ => WeakReuseAdversary.ofDistinguisher (D κ)) :
     ∀ source ∈ sources, Game.IndistinguishableWithin
       (fun D κ => (fe₀ κ).realGame (source κ) (D κ))
       (fun D κ => (fe₀ κ).idealGame (source κ) (D κ))
-      SingleWithin ε := by
+      SingleWithin (fun κ r => ε κ (mapRes κ r)) := by
   intro source hsource κ r D hw
   rw [← FuzzyExtractor.securityAdvantage,
     ← weakReuseAdvantage_ofDistinguisher_eq_securityAdvantage (setup κ) (fe₀ κ) (source κ) (t κ)
       (D κ)]
-  exact hReuse source hsource κ r (fun κ => WeakReuseAdversary.ofDistinguisher (D κ))
+  exact hReuse source hsource κ (mapRes κ r) (fun κ => WeakReuseAdversary.ofDistinguisher (D κ))
     (hEmbed κ r D hw)
 
 /-- Complemented setup-averaged reproduction game matching `Game.SuccWithin`. -/
@@ -480,8 +497,8 @@ theorem indistinguishableWithin_of_weakReuse
     {Key Helper : Type} [DecidableEq Key] (setup : ProbComp PP)
     (fe : PP → FuzzyExtractor (Fin m → ZMod q) Key Helper) (w w' : Fin m → ZMod q) :
     Game.succProbability (setupReproduceFailureGame setup fe w w') =
-      Game.failProbability (setupReproduceGame setup fe w w') := by
-  simp [setupReproduceFailureGame, Game.succProbability, Game.failProbability, PMF.map_apply]
+      Game.failProbability (setupReproduceGame setup fe w w') :=
+  Game.succProbability_not (setupReproduceGame setup fe w w')
 
 /-- Any family satisfying `SetupCorrectHammingWithError` at threshold `t κ` and error `δ κ`
 satisfies `Game.SuccWithin` on `setupReproduceFailureGame` for all reading pairs within Hamming
@@ -504,7 +521,7 @@ theorem succWithin_setupReproduceFailureGame_of_setupCorrect
   exact hcorr κ (select adv κ).1 (select adv κ).2 (hWithin κ r adv hw)
 
 /-- Concrete `Game.SuccWithin` setup correctness of `commonMatrixFuzzyExtractor` relative to a
-caller-supplied decoder satisfying `DecoderCorrectWithError`. -/
+caller-supplied decoder satisfying `DecoderCorrectWithError` (#6040). -/
 theorem succWithin_setupReproduceFailureGame_commonMatrix
     {m k l q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {Adversary Resource : Type*}
     (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ)) →
@@ -525,8 +542,8 @@ theorem succWithin_setupReproduceFailureGame_commonMatrix
     select Within hWithin
 
 /-- Concrete `Game.SuccWithin` setup correctness of `lweEncryptFuzzyExtractor` relative to a
-caller-supplied decoder satisfying `DecoderCorrectWithError`, when the encryption error support
-stays strictly inside the `[3q / 8, 5q / 8]` threshold margin. -/
+caller-supplied decoder satisfying `DecoderCorrectWithError` (#6040), when every encryption error
+vector coordinate satisfies `8 * (e i).valMinAbs.natAbs + 4 ≤ q κ`. -/
 theorem succWithin_setupReproduceFailureGame_lweEncrypt
     {m n l q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {Adversary Resource : Type*}
     (E : (κ : ℕ) → ProbComp (Fin (l κ) → ZMod (q κ)))
@@ -549,12 +566,14 @@ theorem succWithin_setupReproduceFailureGame_lweEncrypt
     (fun κ => setupCorrect_lweEncryptFuzzyExtractor_of_decoderCorrectWithError (hdec κ) (herr κ))
     select Within hWithin
 
-/-! ### Concrete common-matrix weak reusability and Section 5 strong reusability -/
+/-! ### Conditional common-matrix weak reusability and Section 5 strong reusability steps -/
 
-/-- **Concrete weak reusability of `commonMatrixFuzzyExtractor` from concrete FMR security:**
-transfer concrete security of `lweFuzzyExtractor` via `LWEFamily.commonMatrixSimulator` with exact
-error preservation (`weakReuseAdvantage_commonMatrixFuzzyExtractor_eq`). -/
-theorem weakReuse_indistinguishableWithin_commonMatrix_of_fmr
+/-- Conditional algebraic reduction step for `commonMatrixFuzzyExtractor` weak reusability from
+concrete FMR security (`#4088`, `#5285`), and not the cited `[AponChoEldefrawyKatz2017]` Theorem 1
+endpoint: transfers concrete security of `lweFuzzyExtractor` via `LWEFamily.commonMatrixSimulator`
+with exact error preservation (`weakReuseAdvantage_commonMatrixFuzzyExtractor_eq`), leaving
+step-count and `#5285` description-size admissibility transfer `hSim` to the caller. -/
+theorem weakReuse_indistinguishableWithin_commonMatrix_of_fmr_of_reduction_within
     {m k l w : ℕ → ℕ} {t : ℕ → ℕ}
     (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
       (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
@@ -591,10 +610,12 @@ theorem weakReuse_indistinguishableWithin_commonMatrix_of_fmr
     weakReuseAdvantage_commonMatrixFuzzyExtractor_eq (decode κ) (source κ) (t κ) _]
   exact hFMR source hsource κ (mapSim κ r) (LWEFamily.commonMatrixSimulator t A) (hSim κ r A hw)
 
-/-- **Concrete weak reusability of `commonMatrixFuzzyExtractor` directly from concrete LWE:**
-combines `weakReuseAdvantage_commonMatrixFuzzyExtractor_le` with concrete decisional LWE
-indistinguishability. -/
-theorem weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors
+/-- Conditional algebraic reduction step for `commonMatrixFuzzyExtractor` weak reusability from
+concrete decisional LWE (`#4088`, `#5285`, `#5293`), and not the cited `[AponChoEldefrawyKatz2017]`
+Theorem 1 endpoint: combines `weakReuseAdvantage_commonMatrixFuzzyExtractor_le` with concrete
+decisional LWE indistinguishability at modulus `2 ^ w κ`, leaving step-count and `#5285`
+description-size certificates `hKey` / `hUniform` on the composed reductions to the caller. -/
+theorem weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors_of_reduction_within
     {m k l w : ℕ → ℕ} {t : ℕ → ℕ}
     (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (2 ^ w κ)) →
       (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (k κ + l κ) → ZMod (2 ^ w κ))))
@@ -636,13 +657,58 @@ theorem weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors
       (LWEFamily.encVector (m κ) (w κ)) (LWEFamily.encVector (k κ) (w κ)) κ)
   exact hle.trans (add_le_add h1 h2)
 
-/-- **Concrete strong reusability of `lweEncryptFuzzyExtractor` at a query schedule `Q`:**
-given concrete decisional LWE on `m κ + (Q κ + 1) * l κ` samples, `E κ` distributed as
-`χ κ ^ l κ`, a query-count guarantee `(A.query κ view).IsQueryBounded (Q κ)` from `Within κ r A`,
-and resource maps `mapReal, mapIdeal` preserving `LWEWithin` for the real and ideal reductions,
-`lweEncryptFuzzyExtractor` satisfies concrete strong-reusability `Game.IndistinguishableWithin`
-with error `εLWE κ (mapReal κ r) + εLWE κ (mapIdeal κ r)`. -/
-theorem strongReuse_indistinguishableWithin_lweEncrypt_of_lwe
+/-- Algebraic helper for `lweEncryptFuzzyExtractor` (`#4088`, `#5285`, `#5293`), and not the
+cited `[AponChoEldefrawyKatz2017]` Section 5 result: bounds strong-reusability advantage at
+`(κ, r)` directly from caller-supplied LWE reduction-advantage bounds `hRealBound` and
+`hIdealBound` on `encryptRealReduction` and `encryptIdealReduction` over `m κ + (queries κ r + 1)
+* l κ` samples at modulus `2 ^ w κ`. -/
+theorem strongReuse_indistinguishableWithin_lweEncrypt_of_reduction_le
+    {m n l w : ℕ → ℕ} {t : ℕ → ℕ}
+    (χ : (κ : ℕ) → PMF (ZMod (2 ^ w κ)))
+    (E : (κ : ℕ) → ProbComp (Fin (l κ) → ZMod (2 ^ w κ)))
+    (hE : ∀ κ, ProbComp.eval (E κ) = PMF.pi fun _ => χ κ)
+    (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) →
+      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ))))
+    {Resource : Type*}
+    (Within : ℕ → Resource → WordReuseAdversary → Prop)
+    (queries : ℕ → Resource → ℕ)
+    (hQueryBound : ∀ κ r A, Within κ r A →
+      ∀ view, (A.query κ view).IsQueryBounded (queries κ r))
+    (εReal εIdeal : ℕ → Resource → ℝ≥0)
+    (hRealBound : ∀ κ r A, Within κ r A →
+      LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+        (PMF.pi fun _ : Fin (m κ + (queries κ r + 1) * l κ) => χ κ)
+        (encryptRealReduction (t κ) (queries κ r) (LWEFamily.typedAdversary m n l w A κ)) ≤
+        εReal κ r)
+    (hIdealBound : ∀ κ r A, Within κ r A →
+      LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
+        (PMF.pi fun _ : Fin (m κ + (queries κ r + 1) * l κ) => χ κ)
+        (encryptIdealReduction (t κ) (queries κ r) (LWEFamily.typedAdversary m n l w A κ)) ≤
+        εIdeal κ r) :
+    Game.IndistinguishableWithin
+      (fun A κ => strongReuseRealGame
+        (ProbComp.uniform (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+        (lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
+        (PMF.pi fun _ => χ κ) (t κ) (LWEFamily.typedAdversary m n l w A κ))
+      (fun A κ => strongReuseIdealGame
+        (ProbComp.uniform (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
+        (lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
+        (PMF.pi fun _ => χ κ) (t κ) (LWEFamily.typedAdversary m n l w A κ))
+      Within (fun κ r => εReal κ r + εIdeal κ r) := by
+  intro κ r A hw
+  have hle := strongReuseAdvantage_lweEncryptFuzzyExtractor_le (E κ) (decode κ)
+    (PMF.pi fun _ => χ κ) (t κ) (queries κ r) (LWEFamily.typedAdversary m n l w A κ)
+    (fun _ _ => OracleCodec.isQueryBounded_adapt _ (hQueryBound κ r A hw _))
+  rw [hE, encryptLWEErrorLaw_pi] at hle
+  exact hle.trans (add_le_add (hRealBound κ r A hw) (hIdealBound κ r A hw))
+
+/-- Conditional algebraic reduction step for `lweEncryptFuzzyExtractor` at a query schedule `Q`
+(`#4088`, `#5285`, `#5293`), and not the cited `[AponChoEldefrawyKatz2017]` Section 5 endpoint:
+leaves step-count and `#5285` description-size admissibility transfer for
+`LWEFamily.encryptRealReduction` and `LWEFamily.encryptIdealReduction` to caller-supplied
+hypotheses `hReal` and `hIdeal`. Uses modulus `2 ^ w κ` and `clampShift`. Derived from
+`strongReuse_indistinguishableWithin_lweEncrypt_of_reduction_le`. -/
+theorem strongReuse_indistinguishableWithin_lweEncrypt_of_lwe_of_reduction_within
     {m n l w : ℕ → ℕ} {t Q : ℕ → ℕ}
     (χ : (κ : ℕ) → PMF (ZMod (2 ^ w κ)))
     (E : (κ : ℕ) → ProbComp (Fin (l κ) → ZMod (2 ^ w κ)))
@@ -660,123 +726,40 @@ theorem strongReuse_indistinguishableWithin_lweEncrypt_of_lwe
     (hQueryBound : ∀ κ r A, Within κ r A → ∀ view, (A.query κ view).IsQueryBounded (Q κ))
     (mapReal mapIdeal : ℕ → Resource → LWERes)
     (hReal : ∀ κ r A, Within κ r A →
-      LWEWithin κ (mapReal κ r) fun κ' => encryptRealReduction (t κ') (Q κ')
-        (A.toReuseAdversary (m κ') (w κ')
-          (encProd (Cslib.Matrix.encBinary (m κ') (n κ') (w κ'))
-            (encEncryptHelper (m κ') (n κ') (l κ') (w κ')))
-          (encProd (encEncryptHelper (m κ') (n κ') (l κ') (w κ')) (encBitString (l κ')))
-          (encBitString (l κ')) κ'))
+      LWEWithin κ (mapReal κ r)
+        (LWEFamily.encryptRealReduction (m := m) (n := n) (l := l) (w := w) t Q A))
     (hIdeal : ∀ κ r A, Within κ r A →
-      LWEWithin κ (mapIdeal κ r) fun κ' => encryptIdealReduction (t κ') (Q κ')
-        (A.toReuseAdversary (m κ') (w κ')
-          (encProd (Cslib.Matrix.encBinary (m κ') (n κ') (w κ'))
-            (encEncryptHelper (m κ') (n κ') (l κ') (w κ')))
-          (encProd (encEncryptHelper (m κ') (n κ') (l κ') (w κ')) (encBitString (l κ')))
-          (encBitString (l κ')) κ')) :
+      LWEWithin κ (mapIdeal κ r)
+        (LWEFamily.encryptIdealReduction (m := m) (n := n) (l := l) (w := w) t Q A)) :
     Game.IndistinguishableWithin
       (fun A κ => strongReuseRealGame
         (ProbComp.uniform (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
         (lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
-        (PMF.pi fun _ => χ κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ)
-          (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-            (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-          (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-          (encBitString (l κ)) κ))
+        (PMF.pi fun _ => χ κ) (t κ) (LWEFamily.typedAdversary m n l w A κ))
       (fun A κ => strongReuseIdealGame
         (ProbComp.uniform (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
         (lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
-        (PMF.pi fun _ => χ κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ)
-          (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-            (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-          (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-          (encBitString (l κ)) κ))
-      Within (fun κ r => εLWE κ (mapReal κ r) + εLWE κ (mapIdeal κ r)) := by
-  intro κ r A hw
-  have h1 := hLWE κ (mapReal κ r) _ (hReal κ r A hw)
-  have h2 := hLWE κ (mapIdeal κ r) _ (hIdeal κ r A hw)
-  have hle := strongReuseAdvantage_lweEncryptFuzzyExtractor_le (E κ) (decode κ)
-    (PMF.pi fun _ => χ κ) (t κ) (Q κ)
-    (A.toReuseAdversary (m κ) (w κ)
-      (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-        (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-      (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-      (encBitString (l κ)) κ)
-    (fun _ _ => OracleCodec.isQueryBounded_adapt _ (hQueryBound κ r A hw _))
-  rw [hE, encryptLWEErrorLaw_pi] at hle
-  exact hle.trans (add_le_add h1 h2)
+        (PMF.pi fun _ => χ κ) (t κ) (LWEFamily.typedAdversary m n l w A κ))
+      Within (fun κ r => εLWE κ (mapReal κ r) + εLWE κ (mapIdeal κ r)) :=
+  strongReuse_indistinguishableWithin_lweEncrypt_of_reduction_le χ E hE decode Within
+    (fun κ _ => Q κ) hQueryBound (fun κ r => εLWE κ (mapReal κ r))
+    (fun κ r => εLWE κ (mapIdeal κ r))
+    (fun κ r A hw => by
+      simpa only [LWE.advantage, LWEFamily.encryptRealReduction] using
+        hLWE κ (mapReal κ r)
+          (LWEFamily.encryptRealReduction (m := m) (n := n) (l := l) (w := w) t Q A)
+          (hReal κ r A hw))
+    (fun κ r A hw => by
+      simpa only [LWE.advantage, LWEFamily.encryptIdealReduction] using
+        hLWE κ (mapIdeal κ r)
+          (LWEFamily.encryptIdealReduction (m := m) (n := n) (l := l) (w := w) t Q A)
+          (hIdeal κ r A hw))
 
-/-- **Budget-indexed strong reusability of `lweEncryptFuzzyExtractor`:** when the adversary budget
-`r : Resource` itself determines the query cap `queries κ r`, the strong-reusability advantage at
-`(κ, r)` is bounded by the concrete `(m κ + (queries κ r + 1) * l κ)`-sample LWE advantages of the
-typed real and ideal reductions. -/
-theorem strongReuse_indistinguishableWithin_lweEncrypt_of_queryBudget
-    {m n l w : ℕ → ℕ} {t : ℕ → ℕ}
-    (χ : (κ : ℕ) → PMF (ZMod (2 ^ w κ)))
-    (E : (κ : ℕ) → ProbComp (Fin (l κ) → ZMod (2 ^ w κ)))
-    (hE : ∀ κ, ProbComp.eval (E κ) = PMF.pi fun _ => χ κ)
-    (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ)) →
-      (Fin (m κ) → ZMod (2 ^ w κ)) → ProbComp (Option (Fin (n κ) → ZMod (2 ^ w κ))))
-    {Resource : Type*}
-    (Within : ℕ → Resource → WordReuseAdversary → Prop)
-    (queries : ℕ → Resource → ℕ)
-    (hQueryBound : ∀ κ r A, Within κ r A →
-      ∀ view, (A.query κ view).IsQueryBounded (queries κ r))
-    (εReal εIdeal : ℕ → Resource → ℝ≥0)
-    (hRealBound : ∀ κ r A, Within κ r A →
-      LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (PMF.pi fun _ : Fin (m κ + (queries κ r + 1) * l κ) => χ κ)
-        (encryptRealReduction (t κ) (queries κ r)
-          (A.toReuseAdversary (m κ) (w κ)
-            (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-              (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-            (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-            (encBitString (l κ)) κ)) ≤ εReal κ r)
-    (hIdealBound : ∀ κ r A, Within κ r A →
-      LWE.advantage (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
-        (PMF.pi fun _ : Fin (m κ + (queries κ r + 1) * l κ) => χ κ)
-        (encryptIdealReduction (t κ) (queries κ r)
-          (A.toReuseAdversary (m κ) (w κ)
-            (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-              (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-            (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-            (encBitString (l κ)) κ)) ≤ εIdeal κ r) :
-    Game.IndistinguishableWithin
-      (fun A κ => strongReuseRealGame
-        (ProbComp.uniform (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-        (lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
-        (PMF.pi fun _ => χ κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ)
-          (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-            (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-          (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-          (encBitString (l κ)) κ))
-      (fun A κ => strongReuseIdealGame
-        (ProbComp.uniform (Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (2 ^ w κ))))
-        (lweEncryptFuzzyExtractor (m κ) (n κ) (l κ) (2 ^ w κ) (E κ) (decode κ))
-        (PMF.pi fun _ => χ κ) (t κ)
-        (A.toReuseAdversary (m κ) (w κ)
-          (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-            (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-          (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-          (encBitString (l κ)) κ))
-      Within (fun κ r => εReal κ r + εIdeal κ r) := by
-  intro κ r A hw
-  have hle := strongReuseAdvantage_lweEncryptFuzzyExtractor_le (E κ) (decode κ)
-    (PMF.pi fun _ => χ κ) (t κ) (queries κ r)
-    (A.toReuseAdversary (m κ) (w κ)
-      (encProd (Cslib.Matrix.encBinary (m κ) (n κ) (w κ))
-        (encEncryptHelper (m κ) (n κ) (l κ) (w κ)))
-      (encProd (encEncryptHelper (m κ) (n κ) (l κ) (w κ)) (encBitString (l κ)))
-      (encBitString (l κ)) κ)
-    (fun _ _ => OracleCodec.isQueryBounded_adapt _ (hQueryBound κ r A hw _))
-  rw [hE, encryptLWEErrorLaw_pi] at hle
-  exact hle.trans (add_le_add (hRealBound κ r A hw) (hIdealBound κ r A hw))
-
-/-- Concrete-to-asymptotic bridge for `lweEncryptFuzzyExtractor` from concrete decisional LWE:
-recovers `stronglyReusable_lweEncryptFuzzyExtractor` from a concrete LWE indistinguishability bound
-along a negligible polynomial schedule `PolyLWERes`. -/
+/-- Concrete-to-asymptotic recovery for `lweEncryptFuzzyExtractor` via
+`stronglyReusable_lweEncryptFuzzyExtractor`: recovers asymptotic `StronglyReusable` from concrete
+decisional LWE indistinguishability along a negligible polynomial schedule `PolyLWERes`. Inherits
+Section 5 `#5293` caveats (modulus `2 ^ w κ`, `clampShift`, and unformalized Construction 4.9 /
+Lemma 4.10 decoder `#6040`). -/
 theorem stronglyReusable_lweEncrypt_of_lweWithin
     {m n l w : ℕ → ℕ}
     (hm : ComputableInPolyTime m encUnary encUnary)
@@ -810,7 +793,7 @@ theorem stronglyReusable_lweEncrypt_of_lweWithin
       (fun κ => encBitString (l κ))
       (fun A => A.IsPPT ∧ ∀ κ view, (A.query κ view).IsQueryBounded (Q κ)) :=
   stronglyReusable_lweEncryptFuzzyExtractor hm hn hl hw ht Q χ E hE decode
-    (decisionLWE_of_indistinguishableWithin PolyLWERes hLWE hsched hneg)
+    (hLWE.indistinguishable PolyLWERes hsched hneg)
 
 end ConcreteReusability
 
@@ -818,10 +801,11 @@ end ConcreteReusability
 
 section Separations
 
-/-- **Non-strong-reusability separation for `commonMatrixFuzzyExtractor`:** for any resource
-class `Within` that admits the 1-query attacker `commonMatrixStrongAttack (decode κ)` at `(κ, r)`
-with decoder error `hdec : DecoderCorrectWithError (decode κ) 0 δ`, concrete strong
-reusability cannot hold with advantage bound strictly below `1 - δ - 1 / (q κ) ^ k κ`. -/
+/-- Non-strong-reusability separation for `commonMatrixFuzzyExtractor` relative to a caller-supplied
+decoder (`#6040`): for any resource class `Within` admitting the 1-query attacker
+`commonMatrixStrongAttack (decode κ)` at `(κ, r)` with decoder error
+`hdec : DecoderCorrectWithError (decode κ) 0 δ`, concrete strong reusability cannot hold with
+advantage bound strictly below `1 - δ - 1 / (q κ) ^ k κ`. -/
 theorem not_strongReuseWithin_commonMatrix_of_attack
     {m k l q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {Resource : Type*}
     (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ)) →
@@ -845,15 +829,10 @@ theorem not_strongReuseWithin_commonMatrix_of_attack
         (ProbComp.uniform (Matrix (Fin (m κ')) (Fin (k κ' + l κ')) (ZMod (q κ'))))
         (commonMatrixFuzzyExtractor (m κ') (k κ') (l κ') (q κ') (decode κ'))
         (W κ') (t κ') (adv κ'))
-      Within ε := by
-  intro hInd
-  have hle : (strongReuseAdvantage
-      (ProbComp.uniform (Matrix (Fin (m κ)) (Fin (k κ + l κ)) (ZMod (q κ))))
-      (commonMatrixFuzzyExtractor (m κ) (k κ) (l κ) (q κ) (decode κ))
-      (W κ) (t κ) (commonMatrixStrongAttack (decode κ)) : ℝ) ≤ ε κ r :=
-    NNReal.coe_le_coe.mpr (hInd κ r (fun κ' => commonMatrixStrongAttack (decode κ')) hw)
-  have hge := strongReuseAdvantage_commonMatrixStrongAttack_ge hdec (W κ) (t κ)
-  linarith
+      Within ε :=
+  Game.IndistinguishableWithin.not_of_lt κ r (fun κ' => commonMatrixStrongAttack (decode κ')) hw
+    (NNReal.coe_lt_coe.mp (hlt.trans_le (strongReuseAdvantage_commonMatrixStrongAttack_ge hdec
+      (W κ) (t κ))))
 
 /-- Explicit key-comparison distinguisher against a `decodeThenExtract` construction whose seed
 is directly a `Key` element (`Seed = Key`): ignores the matrix and ciphertext and tests `r = s`. -/
@@ -862,17 +841,16 @@ is directly a `Key` element (`Seed = Key`): ignores the matrix and ciphertext an
   return decide (r = h.seed)
 
 /-- For `ext _ s := s` on `Seed = Key`, `keyLeakageDistinguisher` achieves distinguishing advantage
-at least `1 - 1 / |Key|` on every source `W`, because it accepts with probability `1` in `realGame`
+exactly `1 - 1 / |Key|` on every source `W`, because it accepts with probability `1` in `realGame`
 and `1 / |Key|` in `idealGame`. -/
-theorem securityAdvantage_decodeThenExtract_id_ge
-    (m n q : ℕ) [NeZero q] (Key : Type) [Fintype Key] [Nonempty Key] [Inhabited Key]
-    [DecidableEq Key]
+theorem securityAdvantage_decodeThenExtract_id_eq
+    (m n q : ℕ) [NeZero q] (Key : Type) [Fintype Key] [Inhabited Key] [DecidableEq Key]
     (decode : Matrix (Fin m) (Fin n) (ZMod q) → (Fin m → ZMod q) →
       ProbComp (Option (Fin n → ZMod q)))
     (W : PMF (Fin m → ZMod q)) :
-    1 - 1 / (Fintype.card Key : ℝ) ≤
-      (decodeThenExtract m n q decode (fun _ (s : Key) => s)).securityAdvantage W
-        (keyLeakageDistinguisher (m := m) (n := n) (q := q)) := by
+    ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).securityAdvantage W
+        (keyLeakageDistinguisher (m := m) (n := n) (q := q)) : ℝ) =
+      1 - 1 / (Fintype.card Key : ℝ) := by
   have hreal : (decodeThenExtract m n q decode (fun _ (s : Key) => s)).realGame W
       keyLeakageDistinguisher true = 1 := by
     simp [pmf_norm, FuzzyExtractor.realGame, Game.withSetup, FuzzyExtractor.realExperiment,
@@ -883,8 +861,10 @@ theorem securityAdvantage_decodeThenExtract_id_ge
       keyLeakageDistinguisher true = ((Fintype.card Key : ℝ≥0∞))⁻¹ := by
     simp only [pmf_norm, FuzzyExtractor.idealGame, Game.withSetup, FuzzyExtractor.idealExperiment,
       decodeThenExtract, keyLeakageDistinguisher, ProbComp.eval_uniform]
-    refine PMF.bind_apply_of_forall _ fun _ => PMF.bind_apply_of_forall _ fun _ =>
-      PMF.bind_apply_of_forall _ fun _ => PMF.bind_apply_of_forall _ fun _ => ?_
+    refine Probability.PMF.bind_apply_of_forall _ fun _ =>
+      Probability.PMF.bind_apply_of_forall _ fun _ =>
+        Probability.PMF.bind_apply_of_forall _ fun _ =>
+          Probability.PMF.bind_apply_of_forall _ fun _ => ?_
     rw [Probability.PMF.bind_pure_decide_eq_apply_true', PMF.uniformOfFintype_apply]
   have hr : (Game.succProbability
       ((decodeThenExtract m n q decode (fun _ (s : Key) => s)).realGame W
@@ -896,16 +876,17 @@ theorem securityAdvantage_decodeThenExtract_id_ge
         keyLeakageDistinguisher) : ℝ) = 1 / (Fintype.card Key : ℝ) := by
     rw [Game.coe_succProbability, hideal]
     simp [ENNReal.toReal_inv]
-  rw [FuzzyExtractor.securityAdvantage, Game.coe_advantage, hr, hi]
-  exact le_abs_self _
+  have hnonneg : (0 : ℝ) ≤ 1 - 1 / (Fintype.card Key : ℝ) := by
+    have hcard : (1 : ℝ) ≤ Fintype.card Key := by exact_mod_cast Fintype.card_pos (α := Key)
+    exact sub_nonneg.mpr (div_le_self zero_le_one hcard)
+  rw [FuzzyExtractor.securityAdvantage, Game.coe_advantage, hr, hi, abs_of_nonneg hnonneg]
 
 /-- **Key-leakage separation:** if `ext _ s := s` exposes the key in the public seed of
 `decodeThenExtract`, then no concrete resource predicate admitting `keyLeakageDistinguisher` can
 certify `Game.IndistinguishableWithin` with error `< 1 - 1 / |Key κ|`. -/
 theorem not_indistinguishableWithin_decodeThenExtract_id
     {m n q : ℕ → ℕ} [∀ κ, NeZero (q κ)] {Key : ℕ → Type}
-    [∀ κ, Fintype (Key κ)] [∀ κ, Nonempty (Key κ)] [∀ κ, Inhabited (Key κ)]
-    [∀ κ, DecidableEq (Key κ)]
+    [∀ κ, Fintype (Key κ)] [∀ κ, Inhabited (Key κ)] [∀ κ, DecidableEq (Key κ)]
     {Resource : Type*}
     (decode : (κ : ℕ) → Matrix (Fin (m κ)) (Fin (n κ)) (ZMod (q κ)) →
       (Fin (m κ) → ZMod (q κ)) → ProbComp (Option (Fin (n κ) → ZMod (q κ))))
@@ -921,80 +902,40 @@ theorem not_indistinguishableWithin_decodeThenExtract_id
         (fun _ (s : Key κ') => s)).realGame (source κ') (D κ'))
       (fun D κ' => (decodeThenExtract (m κ') (n κ') (q κ') (decode κ')
         (fun _ (s : Key κ') => s)).idealGame (source κ') (D κ'))
-      Within ε := by
-  intro hSec
-  have hle : ((decodeThenExtract (m κ) (n κ) (q κ) (decode κ)
-      (fun _ (s : Key κ) => s)).securityAdvantage (source κ) keyLeakageDistinguisher : ℝ) ≤
-      ε κ r :=
-    NNReal.coe_le_coe.mpr (hSec κ r (fun _ => keyLeakageDistinguisher) hw)
-  have hge := securityAdvantage_decodeThenExtract_id_ge (m κ) (n κ) (q κ) (Key κ)
-    (decode κ) (source κ)
-  linarith
+      Within ε :=
+  Game.IndistinguishableWithin.not_of_lt κ r (fun _ => keyLeakageDistinguisher) hw
+    (NNReal.coe_lt_coe.mp (by
+      simpa only [securityAdvantage_decodeThenExtract_id_eq] using hlt))
 
 private theorem reproduceGame_lwe_noneDecoder_apply_true
     (m k l q : ℕ) [NeZero q] (w w' : Fin m → ZMod q) :
     (lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w' true =
       ((q : ℝ≥0∞) ^ k)⁻¹ := by
   simp only [pmf_norm, FuzzyExtractor.reproduceGame, FuzzyExtractor.reproduceCheck,
-    lweFuzzyExtractor, decodeThenExtract, ProbComp.eval_uniform]
-  refine PMF.bind_apply_of_forall _ fun _ => ?_
-  let e : (Fin k → ZMod q) × (Fin l → ZMod q) ≃ (Fin (k + l) → ZMod q) :=
-    { toFun := fun p => Fin.addCases p.1 p.2
-      invFun := fun s => (fun i => s (Fin.castAdd l i), fun j => s (Fin.natAdd k j))
-      left_inv := fun p => Prod.ext (funext fun _ => by simp) (funext fun _ => by simp)
-      right_inv := fun s => funext fun t =>
-        Fin.addCases (fun _ => by simp) (fun _ => by simp) t }
-  have hfun (s : Fin (k + l) → ZMod q) :
-      ((PMF.uniformOfFintype Unit).bind fun _ =>
-        PMF.pure (decide ((default : Fin k → ZMod q) =
-          fun i => s (Fin.castAdd l i)))) true =
-      if (fun i => s (Fin.castAdd l i)) = default then (1 : ℝ≥0∞) else 0 := by
-    rw [PMF.bind_const, PMF.pure_apply]
-    split_ifs with h1 h2 <;> simp_all [eq_comm]
-  rw [PMF.bind_apply, tsum_fintype]
-  simp_rw [hfun, PMF.uniformOfFintype_apply]
-  rw [← e.sum_comp]
-  have hq0 : (q : ℝ≥0∞) ≠ 0 := Nat.cast_ne_zero.mpr (NeZero.ne q)
-  have hterm : ∀ p : (Fin k → ZMod q) × (Fin l → ZMod q),
-      (Fintype.card (Fin (k + l) → ZMod q) : ℝ≥0∞)⁻¹ *
-        (if (fun i => e p (Fin.castAdd l i)) = default then (1 : ℝ≥0∞) else 0) =
-      if p.1 = default then ((q : ℝ≥0∞) ^ (k + l))⁻¹ else 0 := by
-    rintro ⟨s₁, s₂⟩
-    have hL : (fun i => e (s₁, s₂) (Fin.castAdd l i)) = s₁ := funext fun _ => by simp [e]
-    rw [hL]
-    split_ifs <;> simp [ZMod.card]
-  simp_rw [hterm]
-  rw [Fintype.sum_prod_type]
-  have hin (s₁ : Fin k → ZMod q) :
-      (∑ _ : Fin l → ZMod q, if s₁ = default then ((q : ℝ≥0∞) ^ (k + l))⁻¹ else 0) =
-      (Fintype.card (Fin l → ZMod q) : ℝ≥0∞) *
-        if s₁ = default then ((q : ℝ≥0∞) ^ (k + l))⁻¹ else 0 := by
-    simp [nsmul_eq_mul]
-  simp_rw [hin]
-  rw [← Finset.mul_sum, Finset.sum_ite_eq']
-  simp only [Finset.mem_univ, ↓reduceIte, Fintype.card_fun, Fintype.card_fin, ZMod.card,
-    Nat.cast_pow, pow_add]
-  have hqnt : (q : ℝ≥0∞) ≠ ⊤ := ENNReal.natCast_ne_top q
-  rw [ENNReal.mul_inv (a := (q : ℝ≥0∞) ^ k) (b := (q : ℝ≥0∞) ^ l)
-      (Or.inl (pow_ne_zero _ hq0)) (Or.inr (pow_ne_zero l hq0)),
-    mul_comm (((q : ℝ≥0∞) ^ k)⁻¹), ← mul_assoc,
-    ENNReal.mul_inv_cancel (pow_ne_zero l hq0) (ENNReal.pow_ne_top hqnt), one_mul]
+    lweFuzzyExtractor, decodeThenExtract, ProbComp.eval_uniform,
+    Probability.PMF.uniformOfFintype_unit, PMF.pure_bind]
+  refine Probability.PMF.bind_apply_of_forall _ fun _ => ?_
+  change (((PMF.uniformOfFintype (Fin (k + l) → ZMod q)).bind
+      ((fun s₁ => PMF.pure (decide ((default : Fin k → ZMod q) = s₁))) ∘
+        fun s (i : Fin k) => s (Fin.castAddEmb l i))) true) = _
+  rw [← PMF.bind_map, Probability.PMF.uniformOfFintype_pi_map_comp_embedding (Fin.castAddEmb l),
+    Probability.PMF.uniformOfFintype_bind_decide_eq_apply_true]
+  simp [ZMod.card]
 
 /-- For a failing decoder `fun _ _ => pure none`, `lweFuzzyExtractor` reproduces `default` on
-every input, so `reproduceFailureGame` succeeds (reproduction fails) with probability
+every input, so `reproduceFailureGame` succeeds (reproduction fails) with exact probability
 `1 - 1 / q ^ k` even when `w' = w`. -/
 theorem succProbability_reproduceFailureGame_lwe_noneDecoder
     (m k l q : ℕ) [NeZero q] (w w' : Fin m → ZMod q) :
-    1 - 1 / (q : ℝ) ^ k ≤
-      (Game.succProbability
-        (reproduceFailureGame (lweFuzzyExtractor m k l q fun _ _ => pure none) w w') : ℝ) := by
+    (Game.succProbability
+        (reproduceFailureGame (lweFuzzyExtractor m k l q fun _ _ => pure none) w w') : ℝ) =
+      1 - 1 / (q : ℝ) ^ k := by
   have hsum : (Game.succProbability
       ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w') : ℝ) +
       (Game.failProbability
         ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w') : ℝ) = 1 := by
-    have hs := Game.succProbability_add_failProbability
+    exact_mod_cast Game.succProbability_add_failProbability
       ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w')
-    exact congrArg ((↑) : ℝ≥0 → ℝ) hs
   have hsucc : (Game.succProbability
       ((lweFuzzyExtractor m k l q fun _ _ => pure none).reproduceGame w w') : ℝ) =
       1 / (q : ℝ) ^ k := by
@@ -1025,12 +966,9 @@ theorem not_succWithin_reproduceFailureGame_lwe_noneDecoder
       (lweFuzzyExtractor (m κ) (k κ) (l κ) (q κ) fun _ _ => pure none)
       (select adv κ).1 (select adv κ).2) : ℝ) ≤ bound κ r :=
     NNReal.coe_le_coe.mpr (hSucc κ r adv hw)
-  have hge := succProbability_reproduceFailureGame_lwe_noneDecoder
-    (m κ) (k κ) (l κ) (q κ) (select adv κ).1 (select adv κ).2
+  rw [succProbability_reproduceFailureGame_lwe_noneDecoder] at hle
   linarith
 
 end Separations
 
-end FuzzyExtractor
-
-end Cslib.Crypto
+end Cslib.Crypto.FuzzyExtractor

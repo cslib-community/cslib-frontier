@@ -7,47 +7,40 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete
 import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for concrete fuzzy extractor security, correctness, and reusability
 
-Non-vacuity witnesses and concrete instantiations for
-`CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete`:
+Behavioral tests and concrete instantiations for
+`CslibFrontier.Crypto.Computational.FuzzyExtractor.Concrete`, with zero exported user test
+definitions:
 
 * Exact uniform-additive `decodeThenExtract` concrete security (`ε = 0`) and fixed-parameter
   `ComputationallySecureFor` extraction.
 * Axiom-free concrete LWE instantiations with uniform noise (`ε = 0`) transferred through
-  `indistinguishableWithin_lweFuzzyExtractor_of_lweWithErrors`,
-  `weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors`, and
-  `strongReuse_indistinguishableWithin_lweEncrypt_of_lwe`, plus asymptotic recovery.
+  `indistinguishableWithin_lweFuzzyExtractor_of_reduction_within`,
+  `weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors_of_reduction_within`, and
+  `strongReuse_indistinguishableWithin_lweEncrypt_of_lwe_of_reduction_within`, plus asymptotic
+  recovery.
 * Exact `DecoderCorrectWithError (toyBinaryDecoder 3) 0 (1 / 8)` over `Fin 3 → ZMod 2`, giving
   concrete `Game.SuccWithin` setup correctness for `commonMatrixFuzzyExtractor`.
 * Non-vacuous concrete adversary-executing separations over `ZMod 2`:
-  non-strong-reusability (`not_strongReuseWithin_commonMatrix_of_attack` at `1 / 4 < 3 / 8`),
-  seed key leakage (`not_indistinguishableWithin_decodeThenExtract_id` at `1 / 4 < 1 / 2`), and
-  none-decoder correctness failure (`not_succWithin_reproduceFailureGame_lwe_noneDecoder` at
-  `1 / 4 < 1 / 2`).
+  non-strong-reusability (`not_strongReuseWithin_commonMatrix_of_attack` at `1 / 4 < 3 / 8` under
+  an explicit 1-query behavioral `IsQueryBounded` predicate with both acceptance and rejection
+  witnesses), seed key leakage (`not_indistinguishableWithin_decodeThenExtract_id` at
+  `1 / 4 < 1 / 2` under a behavioral equality predicate), and none-decoder correctness failure
+  (`not_succWithin_reproduceFailureGame_lwe_noneDecoder` at `1 / 4 < 1 / 2`).
 -/
 
-public section
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.Crypto.ConcreteFuzzyExtractor
 
 open Cslib Cslib.Crypto Cslib.Crypto.FuzzyExtractor Cslib.Probability
 open Turing.MultiTapeTM
 open scoped ENNReal NNReal
-
-private instance : NeZero (2 : ℕ) := ⟨by decide⟩
-
-private theorem uniformOfFintype_pi_eq {m : ℕ} {α : Type} [Fintype α] [Nonempty α] :
-    PMF.pi (fun _ : Fin m => PMF.uniformOfFintype α) = PMF.uniformOfFintype (Fin m → α) := by
-  ext f
-  simp [PMF.pi_apply, PMF.uniformOfFintype_apply, Finset.prod_const,
-    Nat.cast_pow, ENNReal.inv_pow]
 
 /-- Uniform `ZMod` LWE noise has zero concrete distinguishing error for any resource predicate. -/
 private theorem lweWithErrors_indistinguishableWithin_uniform {n m w : ℕ → ℕ} {Resource : Type*}
@@ -66,12 +59,12 @@ private theorem lwe_indistinguishableWithin_uniform {n m w : ℕ → ℕ} {Resou
       (fun D κ => LWE.realGame (PMF.uniformOfFintype (Fin (n κ) → ZMod (2 ^ w κ)))
         (PMF.pi fun _ : Fin (m κ) => PMF.uniformOfFintype (ZMod (2 ^ w κ))) (D κ))
       (fun D κ => LWE.randomGame (D κ)) Within (fun _ _ => 0) := by
-  simp only [uniformOfFintype_pi_eq]
+  simp only [Probability.PMF.pi_uniformOfFintype]
   exact lweWithErrors_indistinguishableWithin_uniform (n := n) (m := m) (w := w) Within
 
 /-- Concrete uniform-additive `decodeThenExtract` security with error `0`, plus fixed-parameter
 extraction via `computationallySecureFor_of_indistinguishableWithin`. -/
-theorem decodeThenExtract_add_uniform_concrete :
+private theorem decodeThenExtract_add_uniform_concrete :
     ComputationallySecureFor
       (decodeThenExtract 2 1 2 (fun _ _ => pure none)
         (fun (s x : Fin 1 → ZMod 2) => s + x))
@@ -94,7 +87,7 @@ theorem decodeThenExtract_add_uniform_concrete :
     (fun D _ => ⟨fun _ => D, trivial, rfl⟩)
 
 /-- Concrete `lweFuzzyExtractor` security transferred from uniform-noise concrete LWE. -/
-theorem lweFuzzyExtractor_uniformNoise_concrete
+private theorem lweFuzzyExtractor_uniformNoise_concrete
     (decode : (κ : ℕ) → Matrix (Fin 2) (Fin (1 + 1)) (ZMod (2 ^ 1)) →
       (Fin 2 → ZMod (2 ^ 1)) → ProbComp (Option (Fin (1 + 1) → ZMod (2 ^ 1)))) :
     Game.IndistinguishableWithin
@@ -104,7 +97,7 @@ theorem lweFuzzyExtractor_uniformNoise_concrete
       (fun D κ => (lweFuzzyExtractor 2 1 1 (2 ^ 1) (decode κ)).idealGame
         (PMF.uniformOfFintype (Fin 2 → ZMod (2 ^ 1))) (D κ))
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
-  simpa using indistinguishableWithin_lweFuzzyExtractor_of_lweWithErrors
+  simpa using indistinguishableWithin_lweFuzzyExtractor_of_reduction_within
     (m := fun _ => 2) (k := fun _ => 1) (l := fun _ => 1) (w := fun _ => 1)
     decode (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod (2 ^ 1)))
     (lweWithErrors_indistinguishableWithin_uniform (fun _ (_ : Unit) _ => True))
@@ -192,7 +185,7 @@ private theorem commonMatrix_setupCorrect_concrete :
 
 /-- Concrete weak-reusability instantiation for `commonMatrixFuzzyExtractor` under
 uniform-noise concrete LWE. -/
-theorem commonMatrix_weaklyReusable_uniformNoise_concrete
+private theorem commonMatrix_weaklyReusable_uniformNoise_concrete
     (decode : (κ : ℕ) → Matrix (Fin 2) (Fin (1 + 1)) (ZMod (2 ^ 1)) →
       (Fin 2 → ZMod (2 ^ 1)) → ProbComp (Option (Fin (1 + 1) → ZMod (2 ^ 1)))) :
     Game.IndistinguishableWithin
@@ -209,7 +202,7 @@ theorem commonMatrix_weaklyReusable_uniformNoise_concrete
         (A.toReuseAdversary 2 1 (LWEFamily.encView 2 (1 + 1) 1)
           (LWEFamily.encVector 2 1) (LWEFamily.encVector 1 1) κ))
       (fun _ (_ : Unit) _ => True) (fun _ _ => 0) := by
-  simpa using weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors
+  simpa using weakReuse_indistinguishableWithin_commonMatrix_of_lweWithErrors_of_reduction_within
     (m := fun _ => 2) (k := fun _ => 1) (l := fun _ => 1) (w := fun _ => 1)
     decode (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod (2 ^ 1)))
     (lweWithErrors_indistinguishableWithin_uniform (fun _ (_ : Unit) _ => True))
@@ -217,7 +210,7 @@ theorem commonMatrix_weaklyReusable_uniformNoise_concrete
 
 /-- Concrete strong-reusability instantiation for the Section 5 scheme
 `lweEncryptFuzzyExtractor` with `Q = fun _ => 1` and uniform noise. -/
-theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
+private theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
     (decode : (κ : ℕ) → Matrix (Fin 2) (Fin 1) (ZMod (2 ^ 1)) →
       (Fin 2 → ZMod (2 ^ 1)) → ProbComp (Option (Fin 1 → ZMod (2 ^ 1)))) :
     Game.IndistinguishableWithin
@@ -226,23 +219,19 @@ theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
         (lweEncryptFuzzyExtractor 2 1 1 (2 ^ 1)
           (ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) (decode κ))
         (PMF.pi fun _ : Fin 2 => PMF.uniformOfFintype (ZMod (2 ^ 1))) 0
-        (A.toReuseAdversary 2 1
-          (encProd (Cslib.Matrix.encBinary 2 1 1) (encEncryptHelper 2 1 1 1))
-          (encProd (encEncryptHelper 2 1 1 1) (encBitString 1)) (encBitString 1) κ))
+        (LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ))
       (fun A κ => strongReuseIdealGame
         (ProbComp.uniform (Matrix (Fin 2) (Fin 1) (ZMod (2 ^ 1))))
         (lweEncryptFuzzyExtractor 2 1 1 (2 ^ 1)
           (ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) (decode κ))
         (PMF.pi fun _ : Fin 2 => PMF.uniformOfFintype (ZMod (2 ^ 1))) 0
-        (A.toReuseAdversary 2 1
-          (encProd (Cslib.Matrix.encBinary 2 1 1) (encEncryptHelper 2 1 1 1))
-          (encProd (encEncryptHelper 2 1 1 1) (encBitString 1)) (encBitString 1) κ))
+        (LWEFamily.typedAdversary (fun _ => 2) (fun _ => 1) (fun _ => 1) (fun _ => 1) A κ))
       (fun κ (_ : Unit) A => ∀ view, (A.query κ view).IsQueryBounded 1)
       (fun _ _ => 0) := by
   have hE : ∀ κ : ℕ, ProbComp.eval (ProbComp.uniform (Fin 1 → ZMod (2 ^ 1))) =
       PMF.pi fun _ : Fin 1 => PMF.uniformOfFintype (ZMod (2 ^ 1)) := fun _ => by
-    rw [ProbComp.eval_uniform, uniformOfFintype_pi_eq]
-  simpa using strongReuse_indistinguishableWithin_lweEncrypt_of_lwe
+    rw [ProbComp.eval_uniform, Probability.PMF.pi_uniformOfFintype]
+  simpa using strongReuse_indistinguishableWithin_lweEncrypt_of_lwe_of_reduction_within
     (m := fun _ => 2) (n := fun _ => 1) (l := fun _ => 1) (w := fun _ => 1)
     (t := fun _ => 0) (Q := fun _ => 1)
     (fun _ => PMF.uniformOfFintype (ZMod (2 ^ 1)))
@@ -253,7 +242,7 @@ theorem lweEncrypt_stronglyReusable_uniformNoise_concrete
 
 /-- Concrete-to-asymptotic recovery for `lweEncryptFuzzyExtractor` via
 `stronglyReusable_of_indistinguishableWithin` on `WordReuseAdversary.IsPPT ∧ IsQueryBounded 1`. -/
-theorem lweEncrypt_stronglyReusable_uniformNoise_asymptotic
+private theorem lweEncrypt_stronglyReusable_uniformNoise_asymptotic
     (decode : (κ : ℕ) → Matrix (Fin 2) (Fin 1) (ZMod (2 ^ 1)) →
       (Fin 2 → ZMod (2 ^ 1)) → ProbComp (Option (Fin 1 → ZMod (2 ^ 1)))) :
     StronglyReusable
@@ -272,10 +261,27 @@ theorem lweEncrypt_stronglyReusable_uniformNoise_asymptotic
     (fun _ hA => ⟨fun _ => (), trivial, fun κ => hA.2 κ⟩)
     (fun _ _ => negligible_zero)
 
+private def WithinStrongQueryBound (κ q : ℕ)
+    (adv : ℕ → StrongReuseAdversary (Matrix (Fin 3) (Fin (1 + 0)) (ZMod 2)) 3 2
+      (Fin 1 → ZMod 2) (Fin 3 → ZMod 2) (Fin 1 → ZMod 2)) : Prop :=
+  ∀ A cStar, ((adv κ).query A cStar).IsQueryBounded q
+
+private noncomputable def twoQueryRejectStrongAttacker :
+    StrongReuseAdversary (Matrix (Fin 3) (Fin (1 + 0)) (ZMod 2)) 3 2
+      (Fin 1 → ZMod 2) (Fin 3 → ZMod 2) (Fin 1 → ZMod 2) where
+  query _ _ := do
+    let _ ← ProbOracleComp.query 0
+    let _ ← ProbOracleComp.query 0
+    return 0
+  guess _ _ := pure false
+
 /-- Non-vacuous strong-reusability separation on `commonMatrixFuzzyExtractor` (`m = 3, k = 1,
-l = 0, q = 2`, decoder error `1 / 8`): the attacker `commonMatrixStrongAttack (toyBinaryDecoder 3)`
-witnesses a refutation of concrete strong reusability at bound `1 / 4 < 3 / 8`. -/
+l = 0, q = 2`, decoder error `1 / 8`): exercises `WithinStrongQueryBound` with both a 1-query
+acceptance witness for `commonMatrixStrongAttack (toyBinaryDecoder 3)` and a 2-query rejection
+witness, refuting concrete strong reusability at bound `1 / 4 < 3 / 8`. -/
 private theorem commonMatrix_not_strongReuseWithin_concrete :
+    WithinStrongQueryBound 0 1 (fun _ => commonMatrixStrongAttack (toyBinaryDecoder 3)) ∧
+    ¬ WithinStrongQueryBound 0 1 (fun _ => twoQueryRejectStrongAttacker) ∧
     ¬ Game.IndistinguishableWithin
       (fun (adv : ℕ → StrongReuseAdversary (Matrix (Fin 3) (Fin (1 + 0)) (ZMod 2)) 3 2
           (Fin 1 → ZMod 2) (Fin 3 → ZMod 2) (Fin 1 → ZMod 2)) κ =>
@@ -286,21 +292,37 @@ private theorem commonMatrix_not_strongReuseWithin_concrete :
         strongReuseIdealGame (ProbComp.uniform (Matrix (Fin 3) (Fin (1 + 0)) (ZMod 2)))
           (commonMatrixFuzzyExtractor 3 1 0 2 (toyBinaryDecoder 3))
           (PMF.uniformOfFintype (Fin 3 → ZMod 2)) 0 (adv κ))
-      (fun κ (_ : Unit) adv => adv κ = commonMatrixStrongAttack (toyBinaryDecoder 3))
+      WithinStrongQueryBound
       (fun _ _ => (1 / 4 : ℝ≥0)) := by
+  have hadm : WithinStrongQueryBound 0 1 (fun _ => commonMatrixStrongAttack (toyBinaryDecoder 3)) :=
+    fun A cStar => isQueryBounded_commonMatrixStrongAttack (toyBinaryDecoder 3) A cStar
+  have hrej : ¬ WithinStrongQueryBound 0 1 (fun _ => twoQueryRejectStrongAttacker) := by
+    intro h
+    have hq := h 0 0
+    simp only [twoQueryRejectStrongAttacker, ProbOracleComp.IsQueryBounded] at hq
+    rcases OracleComp.IsCostBounded.liftBind_iff.mp hq with ⟨_, hcont⟩
+    rcases OracleComp.IsCostBounded.liftBind_iff.mp (hcont (0, 0)) with ⟨hle, _⟩
+    simp only [Sum.elim_inr] at hle
+    omega
   have hdec : DecoderCorrectWithError (toyBinaryDecoder 3) 0 (1 / 8 : ℝ≥0) := by
     rw [show (1 / 8 : ℝ≥0) = (2 ^ 3 : ℝ≥0)⁻¹ by norm_num]
     exact toyBinaryDecoder_correct 3
-  exact not_strongReuseWithin_commonMatrix_of_attack
+  exact ⟨hadm, hrej, not_strongReuseWithin_commonMatrix_of_attack
     (m := fun _ => 3) (k := fun _ => 1) (l := fun _ => 0) (q := fun _ => 2)
     (fun _ => toyBinaryDecoder 3)
     (fun _ => PMF.uniformOfFintype (Fin 3 → ZMod 2)) (fun _ => 0)
-    (fun κ (_ : Unit) adv => adv κ = commonMatrixStrongAttack (toyBinaryDecoder 3))
-    (fun _ _ => (1 / 4 : ℝ≥0)) 0 () hdec rfl (by norm_num)
+    WithinStrongQueryBound (fun _ _ => (1 / 4 : ℝ≥0)) 0 1 hdec hadm (by norm_num)⟩
+
+private def WithinKeyCmp (_κ _q : ℕ)
+    (D : ℕ → (Fin 1 → ZMod 2) → DecodeHelper 2 1 2 (Fin 1 → ZMod 2) → Experiment) : Prop :=
+  ∀ r h, ProbComp.eval (D 0 r h) = PMF.pure (decide (r = h.seed))
 
 /-- Non-vacuous key-leakage separation for `decodeThenExtract` with `ext _ s := s` on `ZMod 2`:
+checks acceptance of `keyLeakageDistinguisher`, rejection of `fun _ _ _ => pure false`, and
 refutes concrete `Game.IndistinguishableWithin` at error `1 / 4 < 1 / 2`. -/
-theorem decodeThenExtract_id_not_secureWithin_concrete :
+private theorem decodeThenExtract_id_not_secureWithin_concrete :
+    WithinKeyCmp 0 1 (fun _ => keyLeakageDistinguisher) ∧
+    ¬ WithinKeyCmp 0 1 (fun _ _ _ => pure false) ∧
     ¬ Game.IndistinguishableWithin
       (fun (D : ℕ → (Fin 1 → ZMod 2) → DecodeHelper 2 1 2 (Fin 1 → ZMod 2) → Experiment) κ =>
         (decodeThenExtract 2 1 2 (fun _ _ => pure none)
@@ -309,28 +331,33 @@ theorem decodeThenExtract_id_not_secureWithin_concrete :
       (fun D κ => (decodeThenExtract 2 1 2 (fun _ _ => pure none)
         (fun _ (s : Fin 1 → ZMod 2) => s)).idealGame
           (PMF.uniformOfFintype (Fin 2 → ZMod 2)) (D κ))
-      (fun _ (_ : Unit) D => D 0 = keyLeakageDistinguisher)
+      WithinKeyCmp
       (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  refine not_indistinguishableWithin_decodeThenExtract_id
+  have hadm : WithinKeyCmp 0 1 (fun _ => keyLeakageDistinguisher) := fun r h => by
+    simp [keyLeakageDistinguisher]
+  have hrej : ¬ WithinKeyCmp 0 1 (fun _ _ _ => pure false) := by
+    intro h
+    have h0 := congrFun (congrArg DFunLike.coe (h 0 ⟨0, 0, 0⟩)) true
+    simp at h0
+  refine ⟨hadm, hrej, not_indistinguishableWithin_decodeThenExtract_id
     (m := fun _ => 2) (n := fun _ => 1) (q := fun _ => 2) (Key := fun _ => Fin 1 → ZMod 2)
     (fun _ _ _ => pure none) (fun _ => PMF.uniformOfFintype (Fin 2 → ZMod 2))
-    (fun _ (_ : Unit) D => D 0 = keyLeakageDistinguisher)
-    (fun _ _ => (1 / 4 : ℝ≥0)) 0 () rfl ?_
+    WithinKeyCmp (fun _ _ => (1 / 4 : ℝ≥0)) 0 1 hadm ?_⟩
   have hcard : Fintype.card (Fin 1 → ZMod 2) = 2 := by
     simp [ZMod.card]
   rw [hcard]
   norm_num
 
 /-- Non-vacuous correctness barrier: with the failing decoder `fun _ _ => pure none`,
-`reproduceFailureGame` succeeds with probability at least `1 / 2` even at `w = w' = 0`, refuting
+`reproduceFailureGame` succeeds with probability `1 / 2` even at `w = w' = 0`, refuting
 `Game.SuccWithin` at error `1 / 4`. -/
-theorem lwe_noneDecoder_not_correctWithin_concrete :
+private theorem lwe_noneDecoder_not_correctWithin_concrete :
     ¬ Game.SuccWithin
       (fun (_ : Unit) _ => reproduceFailureGame
         (lweFuzzyExtractor 1 1 0 2 fun _ _ => pure none) 0 0)
       (fun _ (_ : Unit) _ => True)
-      (fun _ _ => (1 / 4 : ℝ≥0)) := by
-  refine not_succWithin_reproduceFailureGame_lwe_noneDecoder
+      (fun _ _ => (1 / 4 : ℝ≥0)) :=
+  not_succWithin_reproduceFailureGame_lwe_noneDecoder
     (m := fun _ => 1) (k := fun _ => 1) (l := fun _ => 0) (q := fun _ => 2)
     (fun _ _ => (0, 0)) (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0))
     0 () () trivial (by norm_num)
