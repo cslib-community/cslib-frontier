@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.NybergRueppelSig
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
@@ -28,7 +27,7 @@ This module connects `Cslib.Crypto.Protocols.NybergRueppelSig` to
    within advantage `(Q : ℝ≥0) * (δ₀ n + δ₁ n)` (`0` over arbitrary `Within` for exact uniform
    nonces, `nrPartRMultiGame_uniform_indistinguishableWithin`, and `Game.Indistinguishable` when
    `δ₀, δ₁` are negligible, `nrPartRMultiGame_indistinguishable`).
-2. **Multi-query `s`-component nonce privacy under uniform messages
+2. **Multi-query `s`-component nonce privacy under close-to-uniform messages
    (`nrPartSMultiGame_indistinguishableWithin`):** for prime `q` and `sk ≠ 0`, an oracle returning
    `(sign g f sk m k).s` under `δ₀`/`δ₁`-close message laws keeps `Q`-query nonce distinguishers
    within `(Q : ℝ≥0) * (δ₀ n + δ₁ n)`.
@@ -187,8 +186,8 @@ theorem nrPartRMultiGame_indistinguishable [Fact q.Prime] {g : G} (hg : g ≠ 0)
   OracleComp.evalWith
     (OracleComp.sumHandler ProbComp.unifOracle (nrPartSOracle μ g f sk b n)) (adversary n [])
 
-/-- **Concrete `Q`-query `s`-component nonce privacy under uniform messages:** for prime `q` and
-`sk ≠ 0`, `s` hides the nonce `(k₀, k₁)` within `(Q : ℝ≥0) * (δ₀ n + δ₁ n)`. -/
+/-- **Concrete `Q`-query `s`-component nonce privacy under close-to-uniform messages:** for prime
+`q` and `sk ≠ 0`, `s` hides the nonce `(k₀, k₁)` within `(Q : ℝ≥0) * (δ₀ n + δ₁ n)`. -/
 theorem nrPartSMultiGame_indistinguishableWithin [Fact q.Prime] (g : G) (f : G → ZMod q)
     (μ₀ μ₁ : ℕ → PMF (ZMod q)) {sk : ZMod q} (hsk : sk ≠ 0) (δ₀ δ₁ : ℕ → ℝ≥0)
     (h₀ : ∀ n, CloseTo (μ₀ n) (PMF.uniformOfFintype (ZMod q)) (δ₀ n : ℝ≥0∞))
@@ -233,8 +232,8 @@ nonce law `ν n`. -/
 
 /-- Evaluating `nrFullSigGame` with `nrRecoverDistinguisher` recovers `decide (m = m₀)` for every
 nonce distribution `ν`. -/
-theorem nrFullSigGame_recoverDistinguisher_eq (g : G) (f : G → ZMod q) (ν : ℕ → PMF (ZMod q))
-    (sk m m₀ : ZMod q) (n : ℕ) :
+private theorem nrFullSigGame_recoverDistinguisher_eq (g : G) (f : G → ZMod q)
+    (ν : ℕ → PMF (ZMod q)) (sk m m₀ : ZMod q) (n : ℕ) :
     nrFullSigGame g f ν sk m (nrRecoverDistinguisher g f (sk • g) m₀) n =
       PMF.pure (decide (m = m₀)) := by
   simp [nrFullSigGame, nrRecoverDistinguisher, recover_sign, PMF.bind_const]

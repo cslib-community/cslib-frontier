@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Crypto.Protocols.AdaptorSig
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Languages.Probabilistic.Oracle.Run
 public import CslibFrontier.Probability.StatisticalDistance.CloseTo
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Languages.Probabilistic.Oracle.Lipschitz
@@ -202,7 +201,7 @@ adapted signature `adapt g ps t`, with nonce sampled from `ν n`. -/
 
 /-- Evaluating `jointPreAndAdaptGame` with `jointExtractDistinguisher t₀` returns `true` iff
 `t = t₀`, for every nonce distribution `ν`. -/
-theorem jointPreAndAdaptGame_distinguisher_eq (g : G) (H : G → G → M → ZMod q)
+private theorem jointPreAndAdaptGame_distinguisher_eq (g : G) (H : G → G → M → ZMod q)
     (ν : ℕ → PMF (ZMod q)) (sk : ZMod q) (m : M) (t t₀ : ZMod q) (n : ℕ) :
     jointPreAndAdaptGame g H ν sk m t (jointExtractDistinguisher t₀) n =
       PMF.pure (decide (t = t₀)) := by

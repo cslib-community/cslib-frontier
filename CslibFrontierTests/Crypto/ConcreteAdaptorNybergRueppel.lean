@@ -1,7 +1,7 @@
 /-
 Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -54,7 +54,7 @@ private noncomputable def dyadicBiasedUniform7 (k : ℕ) : PMF (ZMod 7) :=
   (PMF.coin (dyadicBiasProb k)).bind fun b =>
     if b then PMF.pure 0 else PMF.uniformOfFintype (ZMod 7)
 
-/-- Exact `CloseTo` bound `((2 : ℝ≥0) ^ (k + 1))⁻¹` between `dyadicBiasedUniform7 k` and
+/-- Upper `CloseTo` bound `((2 : ℝ≥0) ^ (k + 1))⁻¹` between `dyadicBiasedUniform7 k` and
 `PMF.uniformOfFintype (ZMod 7)`. -/
 private theorem closeTo_dyadicBiasedUniform7 (k : ℕ) :
     CloseTo (dyadicBiasedUniform7 k) (PMF.uniformOfFintype (ZMod 7))
@@ -130,7 +130,7 @@ private theorem check_adaptorSig_asymptotic :
     dyadicBiasedUniform7 (fun _ => PMF.uniformOfFintype (ZMod 7)) (1 : ZMod 7) testHash7 3
     (fun k => ((2 : ℝ≥0) ^ (k + 1))⁻¹) (fun _ => 0)
     closeTo_dyadicBiasedUniform7 (fun _ => by simp)
-    negligible_dyadicBias (negligible_of_le negligible_dyadicBias fun _ => zero_le)
+    negligible_dyadicBias negligible_zero
   exact hind twoQueryAdaptorAdv ⟨fun _ => 2, Cslib.PolynomiallyBounded.const 2,
     isQueryBounded_twoQueryAdaptorAdv⟩
 
@@ -207,7 +207,7 @@ private theorem check_nr_asymptotic :
     (fun _ => PMF.uniformOfFintype (ZMod 7)) 3
     (fun k => ((2 : ℝ≥0) ^ (k + 1))⁻¹) (fun _ => 0)
     closeTo_dyadicBiasedUniform7 (fun _ => by simp)
-    negligible_dyadicBias (negligible_of_le negligible_dyadicBias fun _ => zero_le)
+    negligible_dyadicBias negligible_zero
   exact hind twoQueryNRAdv ⟨fun _ => 2, Cslib.PolynomiallyBounded.const 2,
     isQueryBounded_twoQueryNRAdv⟩
 
