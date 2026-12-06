@@ -9,7 +9,7 @@ module
 
 import CslibFrontier.Languages.Electrical.ReactiveOrder
 
-/-! # Tests for the reactive-element bound on the order of a linear circuit
+/-! # Tests for the reactive-element bound on the transfer degree of an index-one circuit
 
 The decouplings below were produced by an untrusted exact generator (row reduction of `E`, then
 the index-one completion) and are checked by the kernel (`decide +kernel`).
@@ -19,9 +19,10 @@ the index-one completion) and are checked by the kernel (`decide +kernel`).
   and its degree is exactly `2 = #C`: the bound of `Netlist.exists_transferFunction_eq_div` is
   attained, and no representation `P / Q` has `max (deg P) (deg Q) < 2`.
 * **A capacitor-only loop** (`loop`): a source and `R = 1 Ω` feeding two `1 F` capacitors in
-  parallel. The accepted decoupling has one state (`k = rank E = 1`), so the transfer function
-  has degree at most `1`, below `#C = 2`: the plain bound `#C + #L` is not tight, and the state
-  dimension `rank E` is the sharper count.
+  parallel. The accepted decoupling has one state (`k = rank E = 1`), so every transfer function
+  has degree **at most** `1`, below `#C = 2`: the plain bound `#C + #L` is not tight, and the state
+  dimension `rank E` is the sharper count. The degree can be lower still: the probe from ground to
+  ground has the zero transfer function.
 -/
 
 set_option linter.privateModule false
@@ -162,8 +163,9 @@ theorem loop_reactiveCount : loop.reactiveCount = 2 := rfl
 /-- `rank E = 1` for the capacitor-only loop, below its two capacitors. -/
 theorem loop_rank : loop.mna.E.rank = 1 := (loop.k_eq_rank loopDec_check).symm
 
-/-- **The capacitor-only loop has order one.** Every transfer function of the loop, from the
-source to any probe, has degree at most `1 < 2 = #C`. -/
+/-- **The capacitor-only loop has one state.** Every transfer function of the loop, from the
+source to any probe, has degree at most `1 < 2 = #C` (at most: a probe can see the zero transfer
+function). -/
 example (probes : List Probe) (o : Fin probes.length) :
     ∃ P Q : ℝ[X], max P.natDegree Q.natDegree ≤ 1 ∧ 1 < loop.reactiveCount ∧
       ∀ s : ℂ, aeval s Q ≠ 0 →
@@ -172,5 +174,25 @@ example (probes : List Probe) (o : Fin probes.length) :
     loop.exists_transferFunction_eq_div_of_check loopDec_check probes o 0
   rw [loop_rank] at hP hQ
   exact ⟨P, Q, by omega, by decide, h⟩
+
+/-- The probe from ground to ground. -/
+def groundProbes : List Probe := [.voltage 0 0]
+
+/-- **The bound is only an upper bound.** With the same certificate, the probe from ground to
+ground has the zero transfer function. -/
+theorem loop_ground_transferFunction (s : ℂ) :
+    (loop.realization loopDec groundProbes).transferFunction s ⟨0, by decide⟩ 0 = 0 := by
+  have hrows :
+      loopDec.outputC loop.size groundProbes.length (loop.probeRows groundProbes) = [[0]] ∧
+      loopDec.feedthroughD loop.size groundProbes.length loop.inputs
+        (loop.probeRows groundProbes) loop.gRows = [[0]] := by
+    decide +kernel
+  have hC : (loop.realization loopDec groundProbes).C = 0 := by
+    ext i j; fin_cases i; fin_cases j
+    simp [Netlist.realization, hrows.1, ofLists_apply, ofList_apply]
+  have hD : (loop.realization loopDec groundProbes).D = 0 := by
+    ext i j; fin_cases i; fin_cases j
+    simp [Netlist.realization, hrows.2, ofLists_apply, ofList_apply]
+  simp [LTISystem.transferFunction, hC, hD]
 
 end CslibFrontierTests.ReactiveOrder

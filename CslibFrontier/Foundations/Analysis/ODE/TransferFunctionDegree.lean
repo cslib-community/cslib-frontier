@@ -69,7 +69,7 @@ theorem natDegree_numerator_le (i : p) (j : m) :
   · exact (natDegree_C_mul_le _ _).trans (charpoly_natDegree_eq_dim _).le
 
 /-- A real characteristic polynomial evaluated at a complex `s` is `det (s I - A)`. -/
-theorem aeval_charpoly (A : Matrix n n ℝ) (s : ℂ) :
+private theorem aeval_charpoly (A : Matrix n n ℝ) (s : ℂ) :
     aeval s A.charpoly = det (s • (1 : Matrix n n ℂ) - A.map (algebraMap ℝ ℂ)) := by
   rw [aeval_def, eval₂_eq_eval_map, ← charpoly_map, eval_charpoly, scalar_apply,
     smul_one_eq_diagonal]

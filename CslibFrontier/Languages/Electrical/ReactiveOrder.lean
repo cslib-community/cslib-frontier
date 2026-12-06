@@ -11,7 +11,7 @@ public import CslibFrontier.Languages.Electrical.LinearCircuit
 public import CslibFrontier.Foundations.Analysis.ODE.TransferFunctionDegree
 
 /-!
-# The order of a linear circuit is at most its number of capacitors and inductors
+# Index-one linear circuits: transfer-function degree at most the number of capacitors and inductors
 
 For a well-formed linear netlist whose modified nodal equations `E ż = F z + G u + b`
 (`Cslib.Electrical.Netlist.mna`) have an accepted index-one decoupling `d`, every entry of the
@@ -20,7 +20,12 @@ to any probe, is a real-rational function `P(s) / Q(s)` whose degree `max (deg P
 most the number of capacitors and inductors (`Netlist.exists_transferFunction_eq_div`). `Q` is
 the characteristic polynomial of the reduced state matrix, so its roots are the eigenvalues of
 `A`. The degree of the reduced fraction (the McMillan degree of the entry) is at most that of any
-representation, so it obeys the same bound.
+representation, so it obeys the same bound. The bound is for one entry and can be far from
+attained: cancellation can lower an entry's degree (a probe from ground to ground has the zero
+transfer function), and `Q` is not reduced, so it can vanish where the entry does not.
+
+Only index-one circuits are covered: the hypothesis is an accepted `DecouplingCert`, the
+checked certificate of an index-one decoupling of `E ż = F z + G u + b`.
 
 The proof has two steps.
 
@@ -34,11 +39,12 @@ The degree bound for a system with `d.k` states is `LTISystem.transferFunction_e
 `d.k = rank E` is the sharp count, and it can be smaller than `#C + #L`: two capacitors in parallel
 give one state (the tests check this). For RLC networks the classical count is the number of
 reactive elements less the number of independent capacitor-only loops and inductor-only cut-sets
-([Bryant1959], eq. (21), p. 179); [DesoerKuh1969], Ch. 14, §3, pp. 602–603, states the bound
-`≤ #C + #L` on the number of natural frequencies with a physical argument. The identification of
-`rank E` with that graph-theoretic count is not proved here. The theorem here covers controlled
-sources as well, which neither source treats; for them the order can be below the count of either
-source.
+([Bryant1959], §2.7, eq. (21), p. 179). [DesoerKuh1969], Ch. 14, §3, pp. 602–603, bounds the
+number of natural frequencies by the number of energy-storing elements. That is a bound on natural
+frequencies, not on the degree of one transfer entry. The identification of `rank E` with Bryant's
+graph-theoretic count is not proved here. The theorem here also covers circuits with controlled
+sources, whose `E` has the same capacitor and inductor stamps; Bryant's formula is stated for RLC
+networks.
 
 ## Main definitions
 
@@ -55,7 +61,7 @@ source.
 
 ## References
 
-* [Bryant1959], eq. (21), p. 179.
+* [Bryant1959], §2.7, eq. (21), p. 179.
 * [DesoerKuh1969], Ch. 14, §3, pp. 602–603.
 -/
 
@@ -103,7 +109,7 @@ theorem rank_E_le_reactiveCount : c.mna.E.rank ≤ c.reactiveCount := by
       have := r.is_lt; change (r : ℕ) < c.nodes + c.branches.length at this; omega
     refine Finset.mem_map.2 ⟨⟨_, hlt⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, ?_⟩,
       Fin.ext (by simp only [Fin.natAddEmb_apply, Fin.val_natAdd]; omega)⟩
-    simpa [branch, List.getD_eq_getElem?_getD, hlt] using hb
+    rwa [← branch_eq]
   · rw [Finset.card_map]
     exact (List.Vector.countP_toList (fun br : Branch => br.elem.isReactive)
       ⟨c.branches, rfl⟩).ge
@@ -131,7 +137,7 @@ theorem exists_transferFunction_eq_div_of_check {d : DecouplingCert}
   · simpa [k_eq_rank hd] using (c.realization d probes).natDegree_numerator_le o q
   · simp [k_eq_rank hd]
 
-/-- **The order of a linear circuit is at most its number of capacitors and inductors.** For an
+/-- **Each transfer entry of an index-one linear circuit has degree at most `#C + #L`.** For an
 accepted index-one decoupling `d` of a netlist's modified nodal equations, each entry of the
 transfer function of the checked realization, from input port `q` to probe `o`, is `P(s) / Q(s)`
 off the roots of `Q`, with `Q` the characteristic polynomial of the reduced state matrix and
