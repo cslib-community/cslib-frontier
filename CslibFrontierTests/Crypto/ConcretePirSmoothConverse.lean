@@ -44,12 +44,13 @@ private theorem not_echoQueryPIR_indistinguishableWithin_lt {ι : Type} [Decidab
   have h0 : serverPrivacyGame (echoQueryPIR ι) () i₀ (finsetQueryDistinguisher {i₀}) n =
       PMF.pure true := by
     rw [serverPrivacyGame, Scheme.eval_serverQuery]
-    simp [echoQueryPIR, finsetQueryDistinguisher, ProbComp.eval_pure, PMF.map]
+    simp [echoQueryPIR, finsetQueryDistinguisher, queryPredicateDistinguisher,
+      ProbComp.eval_pure, PMF.map]
   have h1 : serverPrivacyGame (echoQueryPIR ι) () i₁ (finsetQueryDistinguisher {i₀}) n =
       PMF.pure false := by
     rw [serverPrivacyGame, Scheme.eval_serverQuery]
-    simp [echoQueryPIR, finsetQueryDistinguisher, ProbComp.eval_pure, PMF.map,
-      decide_eq_false hne.symm]
+    simp [echoQueryPIR, finsetQueryDistinguisher, queryPredicateDistinguisher,
+      ProbComp.eval_pure, PMF.map, decide_eq_false hne.symm]
   have hadv : Game.advantage
       (serverPrivacyGame (echoQueryPIR ι) () i₀ (finsetQueryDistinguisher {i₀}) n)
       (serverPrivacyGame (echoQueryPIR ι) () i₁ (finsetQueryDistinguisher {i₀}) n) = 1 := by
@@ -64,8 +65,8 @@ private theorem pir_twoServer_smooth_concrete_fin4 (x : Fin 4 → Bool) (i₀ i 
     Game.IndistinguishableWithin (smoothDecodeDistGame (twoServer (Fin 4)) i₀ x i)
       (pirIdealBitGame x i)
       (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => 0) :=
-  ⟨indistinguishableWithin_serverPrivacyGame_of_isPrivate (twoServer (Fin 4))
-    isPrivate_twoServer false i₀ i (fun _ _ _ => True),
+  ⟨indistinguishableWithin_serverPrivacyGame_of_isPrivate (P := twoServer (Fin 4))
+    isPrivate_twoServer false i₀ i,
    indistinguishableWithin_smoothDecoder_vs_ideal_of_isCorrect (twoServer (Fin 4))
     isCorrect_twoServer isPrivate_twoServer i₀ x i (fun _ _ _ => True)⟩
 

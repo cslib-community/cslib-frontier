@@ -7,7 +7,7 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Crypto.Protocols.PIR.Concrete
 public import CslibFrontier.Crypto.Protocols.PIR.SmoothConverse
 import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Probability.PMF.Event
@@ -15,20 +15,13 @@ import CslibFrontier.Probability.PMF.Event
 /-!
 # Concrete Privacy, Smooth-Converse Bounds, and Threshold Attacks for PIR
 
-This module lifts the PIR-to-smooth-code converse of
-`CslibFrontier/Crypto/Protocols/PIR/SmoothConverse.lean` into concrete
-`Game.IndistinguishableWithin` statements, bidirectional `IsSmoothDecoder` transfers, and concrete
-server-query threshold refutations:
+This module expresses the PIR-to-smooth-code converse in terms of the shared
+`serverPrivacyGame` from `CslibFrontier.Crypto.Protocols.PIR.Concrete`.
 
-* **Concrete PIR server-query privacy (`serverPrivacyGame`,
-  `indistinguishableWithin_serverPrivacyGame_of_isStatPrivate`,
-  `indistinguishableWithin_serverPrivacyGame_of_isPrivate`,
-  `isStatPrivate_of_indistinguishableWithin`, `isSmoothDecoder_of_indistinguishableWithin`):**
-  `P.IsStatPrivate δ` (`0 ≤ δ`) yields concrete `(Within, fun _ _ => Real.toNNReal δ)`-
-  indistinguishability for parameter-dependent query distinguishers `adv : ℕ → Q → ProbComp Bool`
-  over arbitrary `{Within}` (`0` error under `P.IsPrivate`). Conversely, concrete
-  `Game.IndistinguishableWithin` against `Finset Q` event indicators (`finsetQueryDistinguisher`)
-  implies `P.IsStatPrivate δ` and constructs the `Code.IsSmoothDecoder (smoothCode P i₀)`.
+* `isStatPrivate_of_indistinguishableWithin` recovers statistical privacy from a pairwise
+  game bound whenever all finite-set event indicators are admitted.
+  `isSmoothDecoder_of_indistinguishableWithin` uses the game bound against the fixed reference
+  index `i₀` to obtain a smooth decoder for `smoothCode P i₀`.
 * **Concrete smooth-decoder correctness and output indistinguishability (`pirRunDistGame`,
   `smoothDecodeDistGame`, `pirIdealBitGame`, `indistinguishableWithin_pirRun_vs_smoothDecoder`,
   `indistinguishableWithin_smoothDecoder_vs_ideal_of_isCorrect`,
@@ -52,49 +45,38 @@ namespace Cslib.Crypto.Protocols.PIR
 open Cslib.Crypto Cslib.Code Cslib.Probability
 open scoped ENNReal NNReal
 
-/-! ### 1. Concrete PIR server-query privacy and bidirectional smooth-code converse -/
+/-! ### 1. Concrete PIR server-query privacy and smooth-code converse -/
 
 section ConcreteBounds
 
 variable {ι S R Q A β : Type}
 
-/-- Concrete parameter-dependent server-query distinguishing game for server `s : S`, queried
-index `i : ι`, and distinguisher `adv : ℕ → Q → ProbComp Bool`. -/
-@[expose] noncomputable def serverPrivacyGame (P : Scheme ι S R Q A β) (s : S) (i : ι)
-    (adv : ℕ → Q → ProbComp Bool) (n : ℕ) : Game :=
-  (ProbComp.eval (P.serverQuery s i)).bind fun q => ProbComp.eval (adv n q)
-
-/-- `δ`-statistical privacy of `P` (`0 ≤ δ`) yields concrete `Game.IndistinguishableWithin` for
-`serverPrivacyGame` with error `Real.toNNReal δ` over arbitrary `{Within}`. -/
-theorem indistinguishableWithin_serverPrivacyGame_of_isStatPrivate (P : Scheme ι S R Q A β)
-    {δ : ℝ} (hpriv : P.IsStatPrivate δ) (s : S) (i₀ i₁ : ι)
-    {Resource : Type*} (Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop) :
-    Game.IndistinguishableWithin (serverPrivacyGame P s i₀) (serverPrivacyGame P s i₁)
-      Within (fun _ _ => Real.toNNReal δ) := by
-  intro n _ adv _
-  have hclose : CloseTo (ProbComp.eval (P.serverQuery s i₀))
-      (ProbComp.eval (P.serverQuery s i₁)) ((Real.toNNReal δ : ℝ≥0) : ℝ≥0∞) :=
-    hpriv s i₀ i₁
-  simpa only [serverPrivacyGame] using
-    Game.closeTo_iff_forall_advantage_bind_le.mp hclose (fun q => ProbComp.eval (adv n q))
-
-/-- Perfect privacy of `P` yields `0`-error concrete `Game.IndistinguishableWithin` for
-`serverPrivacyGame` over arbitrary `{Within}`. -/
-theorem indistinguishableWithin_serverPrivacyGame_of_isPrivate (P : Scheme ι S R Q A β)
-    (hpriv : P.IsPrivate) (s : S) (i₀ i₁ : ι)
-    {Resource : Type*} (Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop) :
-    Game.IndistinguishableWithin (serverPrivacyGame P s i₀) (serverPrivacyGame P s i₁)
-      Within (fun _ _ => 0) := by
-  simpa using indistinguishableWithin_serverPrivacyGame_of_isStatPrivate P
-    hpriv.isStatPrivate_zero s i₀ i₁ Within
-
 /-- Deterministic indicator distinguisher testing membership in `E : Finset Q`. -/
-@[expose] def finsetQueryDistinguisher [DecidableEq Q] (E : Finset Q) (_n : ℕ) (q : Q) :
-    ProbComp Bool :=
-  pure (decide (q ∈ E))
+@[expose] def finsetQueryDistinguisher [DecidableEq Q] (E : Finset Q) :
+    ℕ → Q → ProbComp Bool :=
+  queryPredicateDistinguisher fun q => decide (q ∈ E)
 
-/-- Concrete `Game.IndistinguishableWithin` for `serverPrivacyGame` at bound `Real.toNNReal δ`
-against `finsetQueryDistinguisher` implies `P.IsStatPrivate δ`. -/
+private theorem closeTo_serverQuery_of_indistinguishableWithin [Finite Q] [DecidableEq Q]
+    (P : Scheme ι S R Q A β) (s : S) (i₀ i₁ : ι) {δ : ℝ}
+    {Resource : Type*} (Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop)
+    (n : ℕ) (r : Resource)
+    (hadm : ∀ E : Finset Q, Within n r (finsetQueryDistinguisher E))
+    (hsec : Game.IndistinguishableWithin (serverPrivacyGame P s i₀)
+      (serverPrivacyGame P s i₁) Within (fun _ _ => Real.toNNReal δ)) :
+    CloseTo (ProbComp.eval (P.serverQuery s i₀)) (ProbComp.eval (P.serverQuery s i₁))
+      (ENNReal.ofReal δ) := by
+  cases nonempty_fintype Q
+  rw [ENNReal.ofReal]
+  refine (Game.closeTo_iff_forall_advantage_map_le (ε := Real.toNNReal δ)).mpr fun f => ?_
+  let E : Finset Q := Finset.univ.filter fun q => f q = true
+  have hf : f = fun q => decide (q ∈ E) := funext fun q => by simp [E]
+  rw [hf]
+  simpa only [serverPrivacyGame, finsetQueryDistinguisher, queryPredicateDistinguisher,
+    ProbComp.eval_pure, PMF.map, Function.comp_def] using
+    hsec n r (finsetQueryDistinguisher E) (hadm E)
+
+/-- Pairwise `Game.IndistinguishableWithin` for `serverPrivacyGame` at bound
+`Real.toNNReal δ` implies `P.IsStatPrivate δ` when all finite-set indicators are admitted. -/
 theorem isStatPrivate_of_indistinguishableWithin [Finite Q] [DecidableEq Q]
     (P : Scheme ι S R Q A β) {δ : ℝ}
     {Resource : Type*} (Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop)
@@ -102,36 +84,26 @@ theorem isStatPrivate_of_indistinguishableWithin [Finite Q] [DecidableEq Q]
     (hadm : ∀ E : Finset Q, Within n r (finsetQueryDistinguisher E))
     (hsec : ∀ s i₀ i₁, Game.IndistinguishableWithin (serverPrivacyGame P s i₀)
       (serverPrivacyGame P s i₁) Within (fun _ _ => Real.toNNReal δ)) :
-    P.IsStatPrivate δ := by
-  cases nonempty_fintype Q
-  intro s i₀ i₁
-  rw [ENNReal.ofReal]
-  refine (Game.closeTo_iff_forall_advantage_map_le (ε := Real.toNNReal δ)).mpr fun f => ?_
-  let E : Finset Q := Finset.univ.filter fun q => f q = true
-  have hf : f = fun q => decide (q ∈ E) := funext fun q => by simp [E]
-  rw [hf]
-  have hadv : Game.advantage ((ProbComp.eval (P.serverQuery s i₀)).map fun q => decide (q ∈ E))
-      ((ProbComp.eval (P.serverQuery s i₁)).map fun q => decide (q ∈ E)) ≤ Real.toNNReal δ := by
-    have hraw := hsec s i₀ i₁ n r (finsetQueryDistinguisher E) (hadm E)
-    simpa only [serverPrivacyGame, finsetQueryDistinguisher, ProbComp.eval_pure, PMF.map,
-      Function.comp_def] using hraw
-  exact hadv
+    P.IsStatPrivate δ :=
+  fun s i₀ i₁ =>
+    closeTo_serverQuery_of_indistinguishableWithin P s i₀ i₁ Within n r hadm (hsec s i₀ i₁)
 
-/-- From concrete `Game.IndistinguishableWithin` on `serverPrivacyGame` and `P.Recovers ε`,
-`smoothDecoder P i₀` is a `(|S|, |S| + 1, ε - |S| * δ / 2)`-smooth decoder for `smoothCode P i₀`.
--/
+/-- Concrete `Game.IndistinguishableWithin` against the reference index `i₀` and `P.Recovers ε`
+make `smoothDecoder P i₀` a smooth decoder for `smoothCode P i₀` with parameters
+`(|S|, |S| + 1, ε - |S| * δ / 2)`. -/
 theorem isSmoothDecoder_of_indistinguishableWithin [Fintype S] [DecidableEq S]
     [Fintype Q] [DecidableEq Q] (P : Scheme ι S R Q A) (i₀ : ι) {δ ε : ℝ} (hδ : 0 ≤ δ)
     {Resource : Type*} (Within : ℕ → Resource → (ℕ → Q → ProbComp Bool) → Prop)
     (n : ℕ) (r : Resource)
     (hadm : ∀ E : Finset Q, Within n r (finsetQueryDistinguisher E))
-    (hsec : ∀ s i₁ i₂, Game.IndistinguishableWithin (serverPrivacyGame P s i₁)
-      (serverPrivacyGame P s i₂) Within (fun _ _ => Real.toNNReal δ))
+    (hsec : ∀ s i, Game.IndistinguishableWithin (serverPrivacyGame P s i)
+      (serverPrivacyGame P s i₀) Within (fun _ _ => Real.toNNReal δ))
     (hrec : P.Recovers ε) :
     IsSmoothDecoder (smoothCode P i₀) (Fintype.card S) (Fintype.card S + 1)
       (ε - Fintype.card S * δ / 2) (smoothDecoder P i₀) :=
   isSmoothDecoder_smoothDecoder P i₀ hδ
-    ((isStatPrivate_of_indistinguishableWithin P Within n r hadm hsec).isStatPrivateAt i₀) hrec
+    (fun s i => closeTo_serverQuery_of_indistinguishableWithin P s i i₀ Within n r hadm (hsec s i))
+    hrec
 
 /-- Concrete PIR execution output game (`Bool` database) tested by
 `adv : ℕ → Bool → ProbComp Bool`. -/
