@@ -8,26 +8,21 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Languages.Digital.Circuit
-import CslibFrontier.Languages.Digital.Linear
-import CslibFrontier.Languages.Digital.Matrix
 import CslibFrontier.Languages.Digital.NetlistPrint
 import CslibFrontier.Computability.Circuit.Boolean.Iteration
 import CslibFrontier.Tactic.DecideParse
 
-/-! # Tests for digital netlist text, step maps and linearity by structure
+/-! # Tests for digital netlist text and step maps
 
 * **A 7-bit Fibonacci LFSR** with feedback polynomial `x^7 + x^6 + 1` (`lfsrText`): the text is
   read as the explicit netlist `lfsrParsed`, which is in the printable normal form, so it is
-  also read back from its printed text (the other texts are not printed). Its next-state logic
-  is one `XOR` gate, so its step map is `𝔽₂`-linear by `Cslib.Digital.Netlist.isLinearMap_step`,
-  with no evaluation on any state.
+  also read back from its printed text (the other texts are not printed).
   The step map is computed on a few states by `decide +kernel`, and its state returns after
   `127 = 2^7 - 1` cycles from a unit state.
 * **An affine variant** with an `XNOR` tap (`xnorText`, gates written before the flip-flops
-  they feed): affine by `Cslib.Digital.Netlist.isAffine_step`, not linear by structure, and it
-  maps `0` to a nonzero state, with the all-ones state fixed.
+  they feed): it maps `0` to a nonzero state, with the all-ones state fixed.
 * **An LFSR with an input** XORed into the feedback (`inputText`, its two dependent gates
-  written in reverse order, which the reader sorts): linear in the input and the state together.
+  written in reverse order, which the reader sorts).
 * **A malformed netlist**, built directly (`rawNetlist`): a missing operand, a read of a gate
   not yet evaluated and a read of a nonexistent signal all give `false`.
 * **Rejections**: a combinational loop, with the nets of the loop in the message; a net with two
@@ -42,7 +37,6 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.DigitalNetlist
 
 open Cslib Cslib.Digital Cslib.Digital.Text
-open scoped Matrix
 
 /-! ### A 7-bit Fibonacci LFSR, `x^7 + x^6 + 1` -/
 
@@ -85,11 +79,6 @@ theorem lfsrText_parse : parse lfsrText = .ok lfsrParsed := by
 theorem lfsr_print : parse (print lfsrParsed) = .ok lfsrParsed :=
   parse_print (by decide +kernel)
 
-/-- **The LFSR's step map is `𝔽₂`-linear**, by structure. -/
-theorem lfsr_isLinearMap :
-    IsLinearMap Bool fun z : BitString lfsr.inputs × BitString lfsr.regs => lfsr.step z.1 z.2 :=
-  lfsr.isLinearMap_step (by decide +kernel)
-
 /-- The unit state `1 0 0 0 0 0 0` steps to `0 0 0 0 0 0 1`, and that to `0 0 0 0 0 1 1`. -/
 theorem lfsr_step :
     lfsr.step 0 (![true, false, false, false, false, false, false] : BitString 7) =
@@ -103,25 +92,6 @@ theorem lfsr_iterate_127 :
     (lfsr.step 0)^[127] (![true, false, false, false, false, false, false] : BitString 7) =
       ![true, false, false, false, false, false, false] := by
   decide +kernel
-
-/-- **The matrix of the LFSR**, read off from the steps from the unit states: the companion
-matrix of `x^7 + x^6 + 1` (ones above the diagonal, and the last row `1 0 0 0 0 0 1`). -/
-theorem lfsr_stateMatrix :
-    lfsr.stateMatrix = Matrix.of ![![false, true, false, false, false, false, false],
-      ![false, false, true, false, false, false, false],
-      ![false, false, false, true, false, false, false],
-      ![false, false, false, false, true, false, false],
-      ![false, false, false, false, false, true, false],
-      ![false, false, false, false, false, false, true],
-      ![true, false, false, false, false, false, true]] := by
-  decide +kernel
-
-/-- So the step map is `x ↦ C x` with this matrix. -/
-theorem lfsr_step_eq_mulVec (x : BitString 7) :
-    lfsr.step 0 x = lfsr.stateMatrix *ᵥ x := by
-  have h := lfsr.step_eq_mulVec (by decide +kernel) 0 x
-  have h0 : lfsr.step 0 0 = 0 := by decide +kernel
-  rw [h, h0, Matrix.mulVec_zero, zero_add, add_zero]
 
 /-- **The iteration library applies**: every iterate of the LFSR's step map has a De Morgan
 circuit within the budget of `Cslib.Circuits.Boolean.Iteration.fixed_power`, for a step circuit
@@ -138,7 +108,7 @@ example (T L : ℕ) (hL : 0 < L) (hLN : L ≤ 2 ^ 7) :
   have : c.size ≤ 6 := hsize
   gcongr
 
-/-! ### An affine variant with an `XNOR` tap -/
+/-! ### A variant with an `XNOR` tap -/
 
 /-- The LFSR with an `XNOR` tap, its gate written before the flip-flops. -/
 def xnorText : String := ".title 7-bit LFSR with an XNOR tap
@@ -164,16 +134,9 @@ abbrev xnorLfsr : Netlist := xnorParsed.netlist
 theorem xnorText_parse : parse xnorText = .ok xnorParsed := by
   decide_parse
 
-/-- **The `XNOR` variant's step map is affine**, by structure. -/
-theorem xnor_isAffine :
-    BitString.IsAffine fun z : BitString xnorLfsr.inputs × BitString xnorLfsr.regs =>
-      xnorLfsr.step z.1 z.2 :=
-  xnorLfsr.isAffine_step (by decide +kernel)
-
-/-- The structure is not linear: the step map sends `0` to the state `0 0 0 0 0 0 1`. -/
+/-- The step map sends `0` to the state `0 0 0 0 0 0 1`. -/
 theorem xnor_step_zero :
-    xnorLfsr.isLinear = false ∧
-      xnorLfsr.step 0 0 = (![false, false, false, false, false, false, true] : BitString 7) := by
+    xnorLfsr.step 0 0 = (![false, false, false, false, false, false, true] : BitString 7) := by
   decide +kernel
 
 /-- The all-ones state is fixed. -/
@@ -213,12 +176,6 @@ abbrev inputParsed : ParsedNetlist where
 /-- The reading of the text, with `U1` sorted before `U2`, which reads its output. -/
 theorem inputText_parse : parse inputText = .ok inputParsed := by
   decide_parse
-
-/-- **Linear in the input and the state together.** -/
-theorem input_isLinearMap :
-    IsLinearMap Bool fun z : BitString inputParsed.netlist.inputs ×
-        BitString inputParsed.netlist.regs => inputParsed.netlist.step z.1 z.2 :=
-  inputParsed.netlist.isLinearMap_step (by decide +kernel)
 
 /-! ### A malformed netlist: reads that default to `false` -/
 

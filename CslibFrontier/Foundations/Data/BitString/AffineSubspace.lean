@@ -31,8 +31,6 @@ affine subspace whose direction has the dimension of `V`
 
 ## Main results
 
-* `Cslib.BitString.isLinearMap_of_add`: an additive map between `𝔽₂`-vector spaces is
-  `𝔽₂`-linear.
 * `Cslib.BitString.isAffine_iff_exists_affineMap`: a map between `𝔽₂`-vector spaces is `IsAffine`
   if and only if it is a Mathlib affine map over `Bool`.
 * `Cslib.BitString.IsAffine.finrank_direction_map_top`: the image of an injective affine map
@@ -56,34 +54,20 @@ variable {V W : Type*} [AddCommGroup V] [Module Bool V] [AddCommGroup W] [Module
 private theorem add_self_eq_zero_of_module_bool (w : W) : w + w = 0 := by
   rw [← one_smul Bool w, ← add_smul, show (1 + 1 : Bool) = 0 from rfl, zero_smul]
 
-/-- **An additive map between `𝔽₂`-vector spaces is `𝔽₂`-linear**, since the only scalars
-are `0` and `1`. -/
-theorem isLinearMap_of_add (f : V → W) (h : ∀ x y, f (x + y) = f x + f y) :
-    IsLinearMap Bool f := by
-  refine ⟨h, fun c x => ?_⟩
-  cases c
-  · have h0 := h 0 0
-    rw [add_zero, left_eq_add] at h0
-    change f ((0 : Bool) • x) = (0 : Bool) • f x
-    rw [zero_smul, zero_smul, h0]
-  · change f ((1 : Bool) • x) = (1 : Bool) • f x
-    rw [one_smul, one_smul]
-
-omit [Module Bool V] [Module Bool W] in
-/-- The map `x ↦ g x + g 0` of a map `g` that is affine over `𝔽₂` is additive. -/
-private theorem add_zero_add_of_isAffine {g : V → W} (hg : IsAffine g) (x y : V) :
-    g (x + y) + g 0 = (g x + g 0) + (g y + g 0) := by
-  have h := hg x y 0
-  rw [add_zero] at h
-  rw [h]
-  abel
-
 /-- The linear part `x ↦ g x + g 0` of a map `g` that is affine over `𝔽₂`. -/
 def IsAffine.linearMap {g : V → W} (hg : IsAffine g) : V →ₗ[Bool] W where
   toFun x := g x + g 0
-  map_add' x y := by exact add_zero_add_of_isAffine hg x y
+  map_add' x y := by
+    have h := hg x y 0
+    rw [add_zero] at h
+    rw [h]
+    abel
   map_smul' c x := by
-    exact (isLinearMap_of_add (fun x => g x + g 0) (add_zero_add_of_isAffine hg)).map_smul c x
+    cases c
+    · change g ((0 : Bool) • x) + g 0 = (0 : Bool) • (g x + g 0)
+      rw [zero_smul, zero_smul, add_self_eq_zero_of_module_bool]
+    · change g ((1 : Bool) • x) + g 0 = (1 : Bool) • (g x + g 0)
+      rw [one_smul, one_smul]
 
 /-- The linear part of `g` sends `x` to `g x + g 0`. -/
 @[simp]

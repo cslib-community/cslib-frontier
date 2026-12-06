@@ -6975,7 +6975,6 @@ public import CslibFrontier.Crypto.Primitives.Garbling.PointPermute.Simulator
 public import CslibFrontier.Computability.Interactive.GameArithmetization
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Recognition.Frame
 public import CslibFrontier.Computability.Circuit.Arithmetic.Separation.Curvature.States
-public import CslibFrontier.Languages.Digital.Matrix
 public import CslibFrontier.MachineLearning.OnlineLearning.Greedy
 public import CslibFrontier.Probability.Extractor.TwoSource
 public import CslibFrontier.Computability.Circuit.Boolean.MassProduction.Uhlig.Code
@@ -8983,7 +8982,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Subbotovskaya
 public import CslibFrontier.Foundations.MeasureTheory.Function.L2Space
 public import CslibFrontier.Computability.DecisionTree.CanonicalTree
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Closure
-public import CslibFrontier.Languages.Digital.Linear
 public import CslibFrontier.DataStructure.Rope.WordRAM.Get
 public import CslibFrontier.Crypto.Computational.Encryption.CTRMode
 public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.Basic

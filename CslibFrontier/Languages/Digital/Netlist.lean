@@ -21,8 +21,8 @@ one common clock, and gates `AND`, `OR`, `XOR`, `XNOR` (two operands) and `NOT` 
 the operations of the signature `Cslib.Digital.signature`. Every gate computes a Boolean function
 of at most two operands, so the same circuits could be written over
 `Cslib.Circuits.fullSignature 2 Bool`; the netlist keeps its own signature with named operations
-because the netlist text names the cell types and the linearity analysis
-(`Cslib.Digital.Netlist.signalKinds`) reads the operations by name.
+because the netlist text names the cell types, and an analysis of the gates can then read the
+operations by name.
 
 The signals of a netlist are numbered:
 
