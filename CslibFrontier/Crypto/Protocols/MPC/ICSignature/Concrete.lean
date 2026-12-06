@@ -10,9 +10,7 @@ module
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.ICSignature
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.UniformPoint
-import Mathlib.Algebra.Field.ZMod
 
 /-!
 # Concrete Security for Information-Checking Signature Games
@@ -28,9 +26,9 @@ separations for the standalone `(D, I, R)` information-checking (IC) signature g
   attack whenever `s₁ n ≠ s₂ n`.
 * **Unit-key unforgeability (`icForgeUnitsConcreteGame`, `icBatchForgeUnitsGame`):** For prime
   `q n`, single-vector unforgeability satisfies `Game.SuccWithin` with exact bound
-  `(q n - 1 : ℝ≥0)⁻¹`, sharply matched by `icForgeConstShiftAdv` (`⟨sig.val + 1, sig.mask + 1⟩`)
-  over arbitrary `{Within}`, and `k`-fold batch unforgeability satisfies
-  `(((q n - 1) ^ k n : ℕ) : ℝ≥0)⁻¹` over arbitrary `{Within}`.
+  `(q n - 1 : ℝ≥0)⁻¹`, sharply matched by `icForgeConstShiftAdv` (`⟨sig.val + 1, sig.mask + 1⟩`),
+  and `k`-fold batch unforgeability satisfies `(((q n - 1) ^ k n : ℕ) : ℝ≥0)⁻¹` over arbitrary
+  `{Within}`.
 * **Dealer consistency check (`dealerCheckCheatGame`, `dealerCheckTranscriptRealGame`):**
   When `¬ (check n).Verify (sig n)`, any dishonest dealer strategy `(aux, auxTag)` passes
   `dealerCheckGame` with probability at most `(q n : ℝ≥0)⁻¹`, and constant `(⟨0, 0⟩, 0)` attains
@@ -38,9 +36,46 @@ separations for the standalone `(D, I, R)` information-checking (IC) signature g
   `(check n).Verify (sig n)`, `R`'s consistency-check transcript has `0`-error
   `Game.IndistinguishableWithin` zero-knowledge; when verification fails, the invariant-checking
   distinguisher achieves exact advantage `1 - (q n : ℝ≥0)⁻¹`.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.ICSignature.icGenViewGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icBatchGenViewGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icUnblindedCheckGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icUnblindedTagDistinguisher`: concrete single/batched
+  receiver-view games and unblinded baseline attack.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.icForgeUnitsConcreteGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icForgeConstShiftAdv`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icBatchForgeUnitsGame`: concrete single-vector and
+  `k`-fold unit-key unforgeability games and shift adversary.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckCheatGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckConstCheatAdv`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckZeroChallengeGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckTranscriptRealGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckTranscriptSimGame`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckTranscriptDistinguisher`: concrete
+  dishonest-dealer soundness and transcript zero-knowledge games/adversaries.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.MPC.ICSignature.icGen_receiverPrivacy_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icBatchGen_receiverPrivacy_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.advantage_icUnblindedCheckGame_eq_one`: exact `0`-error
+  receiver privacy and `1`-advantage unblinded separation.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.icForgeUnits_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.succProbability_icForgeUnitsConcreteGame_const`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.icBatchForgeUnits_succWithin`: single/batched unit-key
+  `Game.SuccWithin` bounds and exact sharpness.
+* `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckCheat_succWithin`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.succProbability_dealerCheckCheatGame_const`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.succProbability_dealerCheckZeroChallengeGame_const`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.dealerCheckTranscript_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.ICSignature.advantage_dealerCheckTranscript_cheat`: dealer-check
+  soundness, predictable-challenge break (`1`), transcript zero-knowledge (`0`), and transcript
+  attack (`1 - (q n)⁻¹`).
 -/
 
-@[expose] public section
+public section
 
 namespace Cslib.Crypto.Protocols.MPC.ICSignature
 
@@ -56,13 +91,10 @@ noncomputable def icGenViewGame (q : ℕ → ℕ) [∀ n, NeZero (q n)] (s : ∀
     let pair ← icGen (q n) (s n)
     D n pair.snd
 
-/-- Receiver-view game distribution factorizes through
-`(ProbComp.eval (icGen _ _)).map Prod.snd`. -/
-theorem eval_icGenViewGame (q : ℕ → ℕ) [∀ n, NeZero (q n)] (s : ∀ n, ZMod (q n))
-    (D : ∀ n, CheckVec (q n) → ProbComp Bool) (n : ℕ) :
-    icGenViewGame q s D n = ((ProbComp.eval (icGen (q n) (s n))).map Prod.snd).bind
-      fun cv => ProbComp.eval (D n cv) := by
-  simp only [icGenViewGame, ProbComp.eval_bind]
+private theorem eval_bind_snd {α β : Type} (p : ProbComp (α × β)) (f : β → ProbComp Bool) :
+    ProbComp.eval (do let pair ← p; f pair.snd) =
+      ((ProbComp.eval p).map Prod.snd).bind fun y => ProbComp.eval (f y) := by
+  simp only [ProbComp.eval_bind]
   rw [PMF.bind_map]
   rfl
 
@@ -74,7 +106,7 @@ theorem icGen_receiverPrivacy_indistinguishableWithin {Resource : Type*}
     Game.IndistinguishableWithin (icGenViewGame q s₁) (icGenViewGame q s₂) Within
       (fun _ _ => 0) := by
   intro n _ D _
-  rw [eval_icGenViewGame, eval_icGenViewGame, icGen_receiverView_indep (s₁ n) (s₂ n)]
+  simp only [icGenViewGame, eval_bind_snd, icGen_receiverView_indep (s₁ n) (s₂ n)]
   exact (Game.advantage_self _).le
 
 /-- Concrete receiver-view distinguishing game for `k`-fold batched `icBatchGen q k s`. -/
@@ -91,19 +123,7 @@ theorem icBatchGen_receiverPrivacy_indistinguishableWithin {Resource : Type*}
     Game.IndistinguishableWithin (icBatchGenViewGame q k s₁) (icBatchGenViewGame q k s₂)
       Within (fun _ _ => 0) := by
   intro n _ D _
-  have h1 : icBatchGenViewGame q k s₁ D n =
-      ((ProbComp.eval (icBatchGen (q n) (k n) (s₁ n))).map Prod.snd).bind
-        fun cvs => ProbComp.eval (D n cvs) := by
-    simp only [icBatchGenViewGame, ProbComp.eval_bind]
-    rw [PMF.bind_map]
-    rfl
-  have h2 : icBatchGenViewGame q k s₂ D n =
-      ((ProbComp.eval (icBatchGen (q n) (k n) (s₂ n))).map Prod.snd).bind
-        fun cvs => ProbComp.eval (D n cvs) := by
-    simp only [icBatchGenViewGame, ProbComp.eval_bind]
-    rw [PMF.bind_map]
-    rfl
-  rw [h1, h2, icBatchGen_receiverView_indep (s₁ n) (s₂ n)]
+  simp only [icBatchGenViewGame, eval_bind_snd, icBatchGen_receiverView_indep (s₁ n) (s₂ n)]
   exact (Game.advantage_self _).le
 
 /-- Unblinded check-vector baseline (`y = 0`, leaking `c = s`) used to witness the privacy break
@@ -115,7 +135,7 @@ noncomputable def icUnblindedCheckGame (q : ℕ → ℕ) [∀ n, NeZero (q n)] (
     D n ⟨b.val, s n⟩
 
 /-- Distinguisher checking whether an unblinded check tag equals `s₁ n`. -/
-def icUnblindedTagDistinguisher (q : ℕ → ℕ) (s₁ : ∀ n, ZMod (q n)) :
+@[expose] def icUnblindedTagDistinguisher (q : ℕ → ℕ) (s₁ : ∀ n, ZMod (q n)) :
     ∀ n, CheckVec (q n) → ProbComp Bool :=
   fun n cv => pure (decide (cv.tag = s₁ n))
 
@@ -134,19 +154,6 @@ theorem advantage_icUnblindedCheckGame_eq_one (q : ℕ → ℕ) [∀ n, NeZero (
       ProbComp.eval_uniform, ProbComp.eval_pure, decide_eq_false hne.symm, PMF.bind_const]
   rw [h1, h2, Game.advantage_comm, Game.advantage_pure_false_left]
   simp only [Game.succProbability, PMF.pure_apply, ↓reduceIte, ENNReal.toNNReal_one]
-
-/-- Refutes any concrete `Game.IndistinguishableWithin` bound `< 1` for `icUnblindedCheckGame`
-over arbitrary `{Within}` admitting `icUnblindedTagDistinguisher`. -/
-theorem not_icUnblindedCheckGame_indistinguishableWithin_lt {Resource : Type*}
-    (q : ℕ → ℕ) [∀ n, NeZero (q n)] {s₁ s₂ : ∀ n, ZMod (q n)}
-    {Within : ℕ → Resource → (∀ n, CheckVec (q n) → ProbComp Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (hne : s₁ n ≠ s₂ n)
-    (hw : Within n r (icUnblindedTagDistinguisher q s₁)) (hε : ε n r < 1) :
-    ¬ Game.IndistinguishableWithin (icUnblindedCheckGame q s₁) (icUnblindedCheckGame q s₂)
-      Within ε := by
-  intro hsec
-  have h1 := advantage_icUnblindedCheckGame_eq_one q hne
-  exact absurd (h1.ge.trans (hsec n r _ hw)) (not_le_of_gt hε)
 
 /-! ### 2. Single-vector and batched unit-key unforgeability (`Game.SuccWithin`) -/
 
@@ -182,37 +189,26 @@ theorem icForgeUnits_succWithin {Resource : Type*}
 
 /-- Shift adversary for `icForgeUnitsConcreteGame` returning `⟨(sig n).val + 1, (sig n).mask + 1⟩`.
 -/
-def icForgeConstShiftAdv (q : ℕ → ℕ) (sig : ∀ n, Signature (q n)) :
+@[expose] def icForgeConstShiftAdv (q : ℕ → ℕ) (sig : ∀ n, Signature (q n)) :
     ∀ n, ProbComp (Signature (q n)) :=
   fun n => pure ⟨(sig n).val + 1, (sig n).mask + 1⟩
 
-/-- `icForgeConstShiftAdv` achieves exact success probability `((q n - 1 : ℕ) : ℝ≥0)⁻¹`, refuting
-any strictly smaller `Game.SuccWithin` bound over arbitrary `{Within}`. -/
-theorem not_icForgeUnits_succWithin_lt {Resource : Type*}
-    (q : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))] (sig : ∀ n, Signature (q n))
-    {Within : ℕ → Resource → (∀ n, ProbComp (Signature (q n))) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hw : Within n r (icForgeConstShiftAdv q sig))
-    (hε : ε n r < ((q n - 1 : ℕ) : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin (icForgeUnitsConcreteGame q sig) Within ε := by
-  intro hsec
-  have hs : (sig n).val + 1 ≠ (sig n).val := by
-    intro h
-    have h1 : (1 : ZMod (q n)) = 0 := by linear_combination h
-    exact one_ne_zero h1
-  have hm : (sig n).mask + 1 ≠ (sig n).mask := by
-    intro h
-    have h1 : (1 : ZMod (q n)) = 0 := by linear_combination h
-    exact one_ne_zero h1
+/-- `icForgeConstShiftAdv` achieves exact success probability `((q n - 1 : ℕ) : ℝ≥0)⁻¹` on
+`icForgeUnitsConcreteGame` when `q n` is prime. -/
+theorem succProbability_icForgeUnitsConcreteGame_const {q : ℕ → ℕ} [∀ n, Fact (Nat.Prime (q n))]
+    (sig : ∀ n, Signature (q n)) (n : ℕ) :
+    Game.succProbability (icForgeUnitsConcreteGame q sig (icForgeConstShiftAdv q sig) n) =
+      ((q n - 1 : ℕ) : ℝ≥0)⁻¹ := by
+  have hs : (sig n).val + 1 ≠ (sig n).val := fun h =>
+    one_ne_zero (by linear_combination h : (1 : ZMod (q n)) = 0)
+  have hm : (sig n).mask + 1 ≠ (sig n).mask := fun h =>
+    one_ne_zero (by linear_combination h : (1 : ZMod (q n)) = 0)
   have heval : (icForgeUnitsConcreteGame q sig (icForgeConstShiftAdv q sig) n) true =
       ((q n - 1 : ℕ) : ℝ≥0∞)⁻¹ := by
     simp only [icForgeUnitsConcreteGame, icForgeConstShiftAdv, ProbComp.eval_bind,
       ProbComp.eval_pure, PMF.pure_bind, hs, ↓reduceIte]
     rw [eval_icForgeUnitsGame_eq hs, ite_eq_right hm]
-  have h1 : Game.succProbability (icForgeUnitsConcreteGame q sig (icForgeConstShiftAdv q sig) n) =
-      ((q n - 1 : ℕ) : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
-  exact absurd (h1.ge.trans (hsec n r _ hw)) (not_le_of_gt hε)
+  rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
 /-- Concrete `k`-fold batch unit-key forging game lifting `icBatchForgeUnitsAdvGame`. -/
 noncomputable def icBatchForgeUnitsGame (q k : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -269,7 +265,7 @@ theorem dealerCheckCheat_succWithin {Resource : Type*}
     ENNReal.toNNReal_mono htop hle
 
 /-- Constant dishonest-dealer adversary choosing `(⟨0, 0⟩, 0)`. -/
-def dealerCheckConstCheatAdv (q : ℕ → ℕ) :
+@[expose] def dealerCheckConstCheatAdv (q : ℕ → ℕ) :
     ∀ n, ProbComp (Signature (q n) × ZMod (q n)) :=
   fun _ => pure (⟨0, 0⟩, 0)
 
@@ -287,20 +283,6 @@ theorem succProbability_dealerCheckCheatGame_const (q : ℕ → ℕ) [∀ n, Fac
     exact eval_dealerCheckGame_cheat_eq (sig n) ⟨0, 0⟩ (check n) 0 hcheat
   rw [Game.succProbability, heval, ENNReal.toNNReal_inv, ENNReal.toNNReal_natCast]
 
-/-- Sharpness refutation for `dealerCheckCheatGame`: refutes any `Game.SuccWithin` bound strictly
-below `(q n : ℝ≥0)⁻¹` over arbitrary `{Within}`. -/
-theorem not_dealerCheckCheat_succWithin_lt {Resource : Type*}
-    (q : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
-    (sig : ∀ n, Signature (q n)) (check : ∀ n, CheckVec (q n))
-    {Within : ℕ → Resource → (∀ n, ProbComp (Signature (q n) × ZMod (q n))) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hcheat : ¬ (check n).Verify (sig n))
-    (hw : Within n r (dealerCheckConstCheatAdv q)) (hε : ε n r < (q n : ℝ≥0)⁻¹) :
-    ¬ Game.SuccWithin (dealerCheckCheatGame q sig check) Within ε := by
-  intro hsec
-  have h1 := succProbability_dealerCheckCheatGame_const q sig check hcheat
-  exact absurd (h1.ge.trans (hsec n r _ hw)) (not_le_of_gt hε)
-
 /-- Predictable-challenge (`d = 0`) dealer-check baseline showing why `d` must be random. -/
 noncomputable def dealerCheckZeroChallengeGame (q : ℕ → ℕ)
     (sig : ∀ n, Signature (q n)) (check : ∀ n, CheckVec (q n))
@@ -310,22 +292,16 @@ noncomputable def dealerCheckZeroChallengeGame (q : ℕ → ℕ)
     return dealerCheckAccept (sig n) auxPair.1 (check n) auxPair.2 0
 
 /-- Under predictable challenge `d = 0`, `dealerCheckConstCheatAdv` passes unconditionally with
-probability `1`, refuting any `Game.SuccWithin` bound `< 1` over arbitrary `{Within}`. -/
-theorem not_dealerCheckZeroChallenge_succWithin_lt {Resource : Type*}
-    (q : ℕ → ℕ) (sig : ∀ n, Signature (q n)) (check : ∀ n, CheckVec (q n))
-    {Within : ℕ → Resource → (∀ n, ProbComp (Signature (q n) × ZMod (q n))) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hw : Within n r (dealerCheckConstCheatAdv q)) (hε : ε n r < 1) :
-    ¬ Game.SuccWithin (dealerCheckZeroChallengeGame q sig check) Within ε := by
-  intro hsec
-  have h1 : Game.succProbability
-      (dealerCheckZeroChallengeGame q sig check (dealerCheckConstCheatAdv q) n) = 1 := by
-    have hok : dealerCheckAccept (sig n) (⟨0, 0⟩ : Signature (q n)) (check n) 0 0 = true := by
-      simp only [dealerCheckAccept, CheckVec.Verify, zero_mul, add_zero, decide_true]
-    simp only [dealerCheckZeroChallengeGame, dealerCheckConstCheatAdv, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.pure_bind, hok, Game.succProbability, PMF.pure_apply, ↓reduceIte,
-      ENNReal.toNNReal_one]
-  exact absurd (h1.ge.trans (hsec n r _ hw)) (not_le_of_gt hε)
+probability `1`. -/
+theorem succProbability_dealerCheckZeroChallengeGame_const (q : ℕ → ℕ)
+    (sig : ∀ n, Signature (q n)) (check : ∀ n, CheckVec (q n)) (n : ℕ) :
+    Game.succProbability
+        (dealerCheckZeroChallengeGame q sig check (dealerCheckConstCheatAdv q) n) = 1 := by
+  have hok : dealerCheckAccept (sig n) (⟨0, 0⟩ : Signature (q n)) (check n) 0 0 = true := by
+    simp only [dealerCheckAccept, CheckVec.Verify, zero_mul, add_zero, decide_true]
+  simp only [dealerCheckZeroChallengeGame, dealerCheckConstCheatAdv, ProbComp.eval_bind,
+    ProbComp.eval_pure, PMF.pure_bind, hok, Game.succProbability, PMF.pure_apply, ↓reduceIte,
+    ENNReal.toNNReal_one]
 
 /-- Real transcript distinguishing game for the dealer consistency check. -/
 noncomputable def dealerCheckTranscriptRealGame (q : ℕ → ℕ) [∀ n, NeZero (q n)]
@@ -359,54 +335,16 @@ theorem dealerCheckTranscript_indistinguishableWithin {Resource : Type*}
     Game.IndistinguishableWithin (dealerCheckTranscriptRealGame q sig check)
       (dealerCheckTranscriptSimGame q check) Within (fun _ _ => 0) := by
   intro n _ D _
-  have hrc : (do
-      let s₀ ← $ᵗ ZMod (q n)
-      let y₀ ← $ᵗ ZMod (q n)
-      let d ← $ᵗ ZMod (q n)
-      let sig₁ : Signature (q n) := ⟨s₀ + d * (sig n).val, y₀ + d * (sig n).mask⟩
-      D n (s₀ + y₀ * (check n).key, d, sig₁)) =
-      (do
-        let s₀ ← $ᵗ ZMod (q n)
-        let y₀ ← $ᵗ ZMod (q n)
-        let d ← $ᵗ ZMod (q n)
-        let sig₁ : Signature (q n) := ⟨s₀ + d * (sig n).val, y₀ + d * (sig n).mask⟩
-        return (s₀ + y₀ * (check n).key, d, sig₁)) >>= D n := by
-    simp only [bind_assoc, pure_bind]
-  have hsc : (do
-      let d ← $ᵗ ZMod (q n)
-      let s₁ ← $ᵗ ZMod (q n)
-      let y₁ ← $ᵗ ZMod (q n)
-      D n (s₁ + y₁ * (check n).key - d * (check n).tag, d,
-        (⟨s₁, y₁⟩ : Signature (q n)))) =
-      (do
-        let d ← $ᵗ ZMod (q n)
-        let s₁ ← $ᵗ ZMod (q n)
-        let y₁ ← $ᵗ ZMod (q n)
-        return (s₁ + y₁ * (check n).key - d * (check n).tag, d,
-          (⟨s₁, y₁⟩ : Signature (q n)))) >>= D n := by
-    simp only [bind_assoc, pure_bind]
-  have hr : dealerCheckTranscriptRealGame q sig check D n =
-      (ProbComp.eval do
-        let s₀ ← $ᵗ ZMod (q n)
-        let y₀ ← $ᵗ ZMod (q n)
-        let d ← $ᵗ ZMod (q n)
-        let sig₁ : Signature (q n) := ⟨s₀ + d * (sig n).val, y₀ + d * (sig n).mask⟩
-        return (s₀ + y₀ * (check n).key, d, sig₁)).bind (fun tr => ProbComp.eval (D n tr)) := by
-    rw [dealerCheckTranscriptRealGame, hrc, ProbComp.eval_bind]
-  have hs : dealerCheckTranscriptSimGame q check D n =
-      (ProbComp.eval do
-        let d ← $ᵗ ZMod (q n)
-        let s₁ ← $ᵗ ZMod (q n)
-        let y₁ ← $ᵗ ZMod (q n)
-        return (s₁ + y₁ * (check n).key - d * (check n).tag, d,
-          (⟨s₁, y₁⟩ : Signature (q n)))).bind (fun tr => ProbComp.eval (D n tr)) := by
-    rw [dealerCheckTranscriptSimGame, hsc, ProbComp.eval_bind]
-  rw [hr, hs, eval_dealerCheckTranscript_eq (sig n) (check n) (hprim n)]
+  have heq := congrArg (·.bind fun tr => ProbComp.eval (D n tr))
+    (eval_dealerCheckTranscript_eq (sig n) (check n) (hprim n))
+  simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind] at heq
+  simp only [dealerCheckTranscriptRealGame, dealerCheckTranscriptSimGame, ProbComp.eval_bind]
+  rw [heq]
   exact (Game.advantage_self _).le
 
 /-- Distinguisher checking the simulator transcript relation
 `auxTag = sig₁.val + sig₁.mask * check.key - d * check.tag`. -/
-def dealerCheckTranscriptDistinguisher (q : ℕ → ℕ) (check : ∀ n, CheckVec (q n)) :
+@[expose] def dealerCheckTranscriptDistinguisher (q : ℕ → ℕ) (check : ∀ n, CheckVec (q n)) :
     ∀ n, (ZMod (q n) × ZMod (q n) × Signature (q n)) → ProbComp Bool :=
   fun n (auxTag, d, sig₁) =>
     pure (decide (auxTag = sig₁.val + sig₁.mask * (check n).key - d * (check n).tag))
@@ -452,22 +390,5 @@ theorem advantage_dealerCheckTranscript_cheat (q : ℕ → ℕ) [∀ n, Fact (Na
   rw [hsim, Game.advantage_comm, Game.advantage_pure_true_left]
   rw [Game.failProbability_eq, Game.succProbability, hreal_true, ENNReal.toNNReal_inv,
     ENNReal.toNNReal_natCast]
-
-/-- Refutes any `Game.IndistinguishableWithin` bound `< 1 - (q n : ℝ≥0)⁻¹` when
-`¬ (check n).Verify (sig n)`. -/
-theorem not_dealerCheckTranscript_indistinguishableWithin_lt {Resource : Type*}
-    (q : ℕ → ℕ) [∀ n, Fact (Nat.Prime (q n))]
-    (sig : ∀ n, Signature (q n)) (check : ∀ n, CheckVec (q n))
-    {Within : ℕ → Resource →
-      (∀ n, (ZMod (q n) × ZMod (q n) × Signature (q n)) → ProbComp Bool) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hcheat : ¬ (check n).Verify (sig n))
-    (hw : Within n r (dealerCheckTranscriptDistinguisher q check))
-    (hε : ε n r < 1 - (q n : ℝ≥0)⁻¹) :
-    ¬ Game.IndistinguishableWithin (dealerCheckTranscriptRealGame q sig check)
-      (dealerCheckTranscriptSimGame q check) Within ε := by
-  intro hsec
-  have h1 := advantage_dealerCheckTranscript_cheat q sig check hcheat
-  exact absurd (h1.ge.trans (hsec n r _ hw)) (not_le_of_gt hε)
 
 end Cslib.Crypto.Protocols.MPC.ICSignature
