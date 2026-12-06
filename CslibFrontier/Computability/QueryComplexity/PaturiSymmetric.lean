@@ -16,6 +16,7 @@ public import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 public import Mathlib.Analysis.SpecialFunctions.Sqrt
 public import Mathlib.Order.Interval.Set.Defs
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Data.BitString.Weight
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
@@ -371,12 +372,6 @@ private theorem crNode_le_mul_sq {q c j : ℕ} (hq : 1 ≤ q) (hc : 1 ≤ c) (hj
     rw [div_le_iff₀ (by exact_mod_cast (by omega : 0 < q))]
     cast_nlinarith
 
-private theorem prod_Ico_one_eq_factorial (m : ℕ) :
-    ∏ j ∈ Ico 1 (m + 1), j = m.factorial := by
-  induction m with
-  | zero => simp only [Nat.reduceAdd, Ico_self, prod_empty, Nat.factorial_zero]
-  | succ k ih => rw [prod_Ico_succ_top (by omega : 1 ≤ k + 1), ih, Nat.factorial_succ, mul_comm]
-
 private theorem prod_Ico_sub_eq_factorial (r m : ℕ) :
     ∏ j ∈ Ico (r + 1) m, (j - r) = (m - 1 - r).factorial := by
   induction m with
@@ -389,11 +384,10 @@ private theorem prod_Ico_sub_eq_factorial (r m : ℕ) :
 
 private theorem prod_range_sub_eq_factorial (r : ℕ) :
     ∏ j ∈ range r, (r - j) = r.factorial := by
-  induction r with
-  | zero => simp only [range_zero, prod_empty, Nat.factorial_zero]
-  | succ k ih =>
-    rw [prod_range_succ']
-    simp only [Nat.sub_zero, Nat.succ_sub_succ_eq_sub, ih, Nat.factorial_succ, mul_comm]
+  rw [← Finset.prod_range_add_one_eq_factorial, ← Finset.prod_range_reflect]
+  exact prod_congr rfl fun j hj => by
+    have := mem_range.mp hj
+    omega
 
 private theorem prod_abs_sub_range_eq_factorial {m r : ℕ} (hr : r < m) :
     ∏ j ∈ (range m).erase r, |(r : ℝ) - (j : ℝ)| =
@@ -438,10 +432,6 @@ private theorem factorial_div_mul_le {m r : ℕ} (hr : r < m) :
 
 private theorem two_le_exp_one : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.add_one_le_exp (1 : ℝ)]
 
-private theorem two_pow_le_exp (k : ℕ) : (2 : ℝ) ^ k ≤ Real.exp (k : ℝ) := by
-  simpa only [← Real.exp_natCast_mul, mul_one] using
-    pow_le_pow_left₀ (by norm_num) two_le_exp_one k
-
 private theorem pow_le_exp_nat_mul {x : ℝ} (hx : 0 ≤ x) (k : ℕ) :
     x ^ k ≤ Real.exp ((k : ℝ) * x) := by
   simpa only [← Real.exp_natCast_mul] using
@@ -479,7 +469,8 @@ private theorem cr_case1_head_comb {m r : ℕ} (hrm : r < m) :
       rw [mul_pow, show (30 : ℝ) = 15 * 2 by norm_num, mul_pow]; ring
     rw [← h30, mul_assoc]
     exact mul_le_mul_of_nonneg_left (factorial_div_mul_le hrm) (by positivity)
-  have h30_exp : (30 : ℝ) ≤ Real.exp 5 := by have h := two_pow_le_exp 5; norm_num at h; linarith
+  have h30_exp : (30 : ℝ) ≤ Real.exp 5 := by
+    have h := Real.two_pow_le_exp 5; norm_num at h; linarith
   have h30_pow : (30 : ℝ) ^ m ≤ Real.exp (5 * (m : ℝ)) := by
     rw [show Real.exp (5 * (m : ℝ)) = (Real.exp 5) ^ m by rw [← Real.exp_natCast_mul]; ring_nf]
     exact pow_le_pow_left₀ (by norm_num) h30_exp m
@@ -576,7 +567,7 @@ private theorem mul_pow_le_exp_of_le_256 {q k : ℕ} {c : ℝ} (hq : 1 ≤ q)
     (hc : c ≤ 256) : c * (q : ℝ) ^ k ≤ Real.exp (((8 + k : ℕ) : ℝ) * (q : ℝ)) := by
   have h8 : c ≤ Real.exp (8 * (q : ℝ)) :=
     hc.trans ((by norm_num : (256 : ℝ) ≤ (2 : ℝ) ^ 8).trans
-      ((two_pow_le_exp 8).trans (Real.exp_le_exp.mpr (by cast_linarith))))
+      ((Real.two_pow_le_exp 8).trans (Real.exp_le_exp.mpr (by cast_linarith))))
   have hqk : (q : ℝ) ^ k ≤ Real.exp ((k : ℝ) * (q : ℝ)) :=
     pow_le_exp_nat_mul (Nat.cast_nonneg q) k
   have hm := mul_le_mul h8 hqk (by positivity) (Real.exp_pos _).le
@@ -635,7 +626,7 @@ private theorem prod_Ico_add_eq_factorial {d r : ℕ} (hr1 : 1 ≤ r) (hrd : r �
     rw [prod_Ico_add_shift, show r + 1 + r = 2 * r + 1 by omega,
       show d + 1 + r = d + r + 1 by omega]
   rw [h1, h2, show (r.factorial : ℝ) = ∏ k ∈ Ico 1 (r + 1), (k : ℝ) by
-      rw [← Nat.cast_prod, prod_Ico_one_eq_factorial],
+      rw [← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial],
     show (∏ k ∈ Ico 1 (r + 1), (k : ℝ)) * (2 * (r : ℝ)) *
         (∏ k ∈ Ico (r + 1) (2 * r), (k : ℝ)) =
         (∏ k ∈ Ico 1 (r + 1), (k : ℝ)) * (∏ k ∈ Ico (r + 1) (2 * r), (k : ℝ)) *
@@ -644,7 +635,7 @@ private theorem prod_Ico_add_eq_factorial {d r : ℕ} (hr1 : 1 ≤ r) (hrd : r �
     show (∏ k ∈ Ico 1 (2 * r), (k : ℝ)) * (2 * (r : ℝ)) = ∏ k ∈ Ico 1 (2 * r + 1), (k : ℝ) by
       rw [prod_Ico_succ_top (by omega)]; push_cast; ring,
     prod_Ico_consecutive (fun k => (k : ℝ)) (by omega) (by omega),
-    ← Nat.cast_prod, prod_Ico_one_eq_factorial]
+    ← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial]
 
 private theorem prod_abs_sq_sub_eq_factorial {d r : ℕ} (hr1 : 1 ≤ r) (hrd : r ≤ d) :
     2 * (r : ℝ) ^ 2 * ∏ j ∈ (Ico 1 (d + 1)).erase r, |(r : ℝ) ^ 2 - (j : ℝ) ^ 2| =
@@ -686,7 +677,7 @@ private theorem prod_sq_div_abs_sq_sub_le_two {d r : ℕ} (hr1 : 1 ≤ r) (hrd :
     ∏ j ∈ (Ico 1 (d + 1)).erase r, (j : ℝ) ^ 2 / |(r : ℝ) ^ 2 - (j : ℝ) ^ 2| ≤ 2 := by
   have hnum : (r : ℝ) ^ 2 * ∏ j ∈ (Ico 1 (d + 1)).erase r, (j : ℝ) ^ 2 = (d.factorial : ℝ) ^ 2 := by
     rw [mul_prod_erase (Ico 1 (d + 1)) (fun j => (j : ℝ) ^ 2) (mem_Ico.mpr ⟨hr1, by omega⟩),
-      prod_pow, ← Nat.cast_prod, prod_Ico_one_eq_factorial]
+      prod_pow, ← Nat.cast_prod, Finset.prod_Ico_id_eq_factorial]
   have hden := prod_abs_sq_sub_eq_factorial hr1 hrd
   have hfac_le : (d.factorial : ℝ) ^ 2 ≤ ((d - r).factorial : ℝ) * ((d + r).factorial : ℝ) := by
     rw [sq]; exact_mod_cast factorial_sq_le_sub_mul_add hrd
@@ -828,7 +819,7 @@ private theorem cr_case2_head_prod {q : ℕ} (hq : 1 ≤ q) :
   have hq1 : (1 : ℝ) ≤ (q : ℝ) := by exact_mod_cast hq
   have hprod_j : ∏ j ∈ Ico 1 m, (j : ℝ) = ((m - 1).factorial : ℝ) := by
     rw [← Nat.cast_prod, show Ico 1 m = Ico 1 ((m - 1) + 1) by congr 1; omega,
-      prod_Ico_one_eq_factorial]
+      Finset.prod_Ico_id_eq_factorial]
   have hfac : (m : ℝ) * ((m - 1).factorial : ℝ) = (m.factorial : ℝ) := by
     rw [← Nat.cast_mul]; congr 1
     obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero (by omega : m ≠ 0)
@@ -849,7 +840,7 @@ private theorem cr_case2_head_prod {q : ℕ} (hq : 1 ≤ q) :
           (pow_le_pow_right₀ (by nlinarith) (Nat.sub_le m 1)) (by positivity)
     _ = (m : ℝ) ^ 2 * (2 : ℝ) ^ m * ((m : ℝ) ^ m / (m.factorial : ℝ)) ^ 2 := hrew
     _ ≤ (m : ℝ) ^ 2 * Real.exp (m : ℝ) * Real.exp (2 * (m : ℝ)) :=
-      mul_le_mul (mul_le_mul_of_nonneg_left (two_pow_le_exp m) (by positivity)) hexp_sq
+      mul_le_mul (mul_le_mul_of_nonneg_left (Real.two_pow_le_exp m) (by positivity)) hexp_sq
         (by positivity) (by positivity)
     _ = 25 * (q : ℝ) ^ 2 * Real.exp (15 * (q : ℝ)) := by
       rw [mul_assoc, ← Real.exp_add]; dsimp only [m]; push_cast; ring_nf
@@ -1757,37 +1748,41 @@ private theorem abs_eval_fejer_damped_max_le {n k d : ℕ} {p : ℝ[X]}
     nlinarith [mul_le_mul_of_nonneg_right
       (exp_mul_inv_25_pow_le_one (interior_ez_forty_q_le hk hkn hd2_lo hd2_hi)) hB0]
 
-/-- Generalized interior Ehlich–Zeller boundedness: if `p` has degree at most `d`,
-`2_000_000 ≤ k`, `2 * k ≤ n + 1`, `n < 2 * d ^ 2`, `1_000_000 * d ^ 2 ≤ n * k`, and
+/-- Generalized interior Ehlich–Zeller boundedness [EhlichZeller1964], [CoppersmithRivlin1992]:
+if `p` has degree at most `d`, `2_000_000 ≤ k`, `2 * k ≤ n + 1`, `1_000_000 * d ^ 2 ≤ n * k`, and
 `|p(j)| ≤ B` on `{0, …, n}`, then `|p(x₀)| ≤ (8 / 3) * B` for every `x₀ ∈ [k / 2, n - k / 2]`. -/
 public theorem abs_eval_le_eight_thirds_of_interior {n k d : ℕ} {p : ℝ[X]}
     (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k) (hkn : 2 * k ≤ n + 1)
-    (hd2_lo : n < 2 * d ^ 2) (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) {B : ℝ}
+    (hd2_hi : 1_000_000 * d ^ 2 ≤ n * k) {B : ℝ}
     (hB : ∀ j ≤ n, |p.eval (j : ℝ)| ≤ B)
     {x₀ : ℝ} (hx₀ : x₀ ∈ Set.Icc ((k : ℝ) / 2) ((n : ℝ) - (k : ℝ) / 2)) :
     |p.eval x₀| ≤ (8 / 3 : ℝ) * B := by
   have hn : 0 < n := by omega
-  obtain ⟨hr1, _, _, _, _, _, _, _, _⟩ := interior_ez_rq_bounds hk hkn hd2_lo hd2_hi
-  set r : ℕ := Nat.ceil (10 * Real.sqrt ((n : ℝ) / (k : ℝ)))
-  set θ₀ : ℝ := Real.arccos (1 - 2 * x₀ / (n : ℝ))
-  set aff : ℝ[X] := C (1 : ℝ) - C (2 / (n : ℝ)) * X
-  set P : ℝ[X] := (fejerPowPoly r (d / r) θ₀).comp aff
-  obtain ⟨xStar, hxStar, hmax⟩ := exists_max_abs_eval_Icc (p * P) (Nat.cast_nonneg n)
-  have hQ_max := abs_eval_fejer_damped_max_le hp hk hkn hd2_lo hd2_hi hB hx₀ hxStar hmax
   have hx₀Icc : x₀ ∈ Set.Icc (0 : ℝ) (n : ℝ) :=
     ⟨by linarith [hx₀.left, Nat.cast_nonneg (α := ℝ) k],
       by linarith [hx₀.right, Nat.cast_nonneg (α := ℝ) k]⟩
-  have ht₀ := affine_mem_Icc_neg_one_one hn hx₀Icc
-  have haff_x₀ : aff.eval x₀ = 1 - 2 * x₀ / (n : ℝ) := by
-    simp only [aff, eval_sub, eval_mul, eval_C, eval_X]; ring
-  have hQ_x₀ : |(p * P).eval x₀| ≤ (4 / 3 : ℝ) * B := le_trans (hmax x₀ hx₀Icc) hQ_max
-  have hP_x₀ : (1 / 2 : ℝ) ≤ (fejerPowPoly r (d / r) θ₀).eval (1 - 2 * x₀ / (n : ℝ)) := by
-    rw [← Real.cos_arccos ht₀.left ht₀.right]
-    exact half_le_eval_fejerPowPoly_cos hr1 (d / r) θ₀
-  rw [eval_mul, eval_comp, haff_x₀, abs_mul,
-    abs_of_nonneg (eval_fejerPowPoly_nonneg hr1 (d / r) θ₀ ht₀)] at hQ_x₀
-  have hhalf := mul_le_mul_of_nonneg_left hP_x₀ (abs_nonneg (p.eval x₀))
-  linarith
+  by_cases hd2_lo : 2 * d ^ 2 ≤ n
+  · have hEZ := Polynomial.sub_mul_abs_eval_le_of_forall_nat hp hn hB hx₀Icc
+    cast_nlinarith [abs_nonneg (p.eval x₀)]
+  · push Not at hd2_lo
+    obtain ⟨hr1, _, _, _, _, _, _, _, _⟩ := interior_ez_rq_bounds hk hkn hd2_lo hd2_hi
+    set r : ℕ := Nat.ceil (10 * Real.sqrt ((n : ℝ) / (k : ℝ)))
+    set θ₀ : ℝ := Real.arccos (1 - 2 * x₀ / (n : ℝ))
+    set aff : ℝ[X] := C (1 : ℝ) - C (2 / (n : ℝ)) * X
+    set P : ℝ[X] := (fejerPowPoly r (d / r) θ₀).comp aff
+    obtain ⟨xStar, hxStar, hmax⟩ := exists_max_abs_eval_Icc (p * P) (Nat.cast_nonneg n)
+    have hQ_max := abs_eval_fejer_damped_max_le hp hk hkn hd2_lo hd2_hi hB hx₀ hxStar hmax
+    have ht₀ := affine_mem_Icc_neg_one_one hn hx₀Icc
+    have haff_x₀ : aff.eval x₀ = 1 - 2 * x₀ / (n : ℝ) := by
+      simp only [aff, eval_sub, eval_mul, eval_C, eval_X]; ring
+    have hQ_x₀ : |(p * P).eval x₀| ≤ (4 / 3 : ℝ) * B := le_trans (hmax x₀ hx₀Icc) hQ_max
+    have hP_x₀ : (1 / 2 : ℝ) ≤ (fejerPowPoly r (d / r) θ₀).eval (1 - 2 * x₀ / (n : ℝ)) := by
+      rw [← Real.cos_arccos ht₀.left ht₀.right]
+      exact half_le_eval_fejerPowPoly_cos hr1 (d / r) θ₀
+    rw [eval_mul, eval_comp, haff_x₀, abs_mul,
+      abs_of_nonneg (eval_fejerPowPoly_nonneg hr1 (d / r) θ₀ ht₀)] at hQ_x₀
+    have hhalf := mul_le_mul_of_nonneg_left hP_x₀ (abs_nonneg (p.eval x₀))
+    linarith
 
 private theorem mul_mul_sq_le_of_deriv_large_k {n k d : ℕ} {p : ℝ[X]}
     (hp : p.natDegree ≤ d) (hk : 2_000_000 ≤ k) (hkn : 2 * k ≤ n + 1)
@@ -1796,37 +1791,21 @@ private theorem mul_mul_sq_le_of_deriv_large_k {n k d : ℕ} {p : ℝ[X]}
     (hξ : ξ ∈ Set.Icc ((k : ℝ) - 1) ((n : ℝ) - (k : ℝ) + 1))
     (hderiv : δ ≤ |p.derivative.eval ξ|) :
     (n : ℝ) * (k : ℝ) * δ ^ 2 ≤ 6_000_000 * B ^ 2 * (d : ℝ) ^ 2 := by
-  have hnpos : 0 < n := by omega
-  have hkr : (2_000_000 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-  have hnr : 2 * (k : ℝ) ≤ (n : ℝ) + 1 := by exact_mod_cast hkn
-  by_cases hdeg_lo : 2 * d ^ 2 ≤ n
-  · have hM : ∀ x ∈ Set.Icc (0 : ℝ) (n : ℝ), |p.eval x| ≤ 2 * B := fun x hx => by
-      have := Polynomial.sub_mul_abs_eval_le_of_forall_nat hp hnpos hB hx
-      cast_nlinarith [abs_nonneg (p.eval x)]
-    have hbern := sqrt_mul_abs_eval_derivative_le_Icc hp (by exact_mod_cast hnpos) hM
-      (x := ξ) ⟨by linarith [hξ.left], by linarith [hξ.right]⟩
-    rw [sub_zero] at hbern
-    have hprod : (n : ℝ) * (k : ℝ) / 4 ≤ ξ * ((n : ℝ) - ξ) := by
-      rcases le_total ξ ((n : ℝ) / 2) with _ | _ <;> nlinarith [hξ.left, hξ.right]
+  by_cases hdeg_hi : 1_000_000 * d ^ 2 ≤ n * k
+  · have hbern := sqrt_mul_abs_eval_derivative_le_Icc hp (by cast_linarith)
+      (fun x hx => abs_eval_le_eight_thirds_of_interior hp hk hkn hdeg_hi hB hx)
+      (x := ξ) ⟨by cast_linarith [hξ.left], by cast_linarith [hξ.right]⟩
+    have hprod : (n : ℝ) * (k : ℝ) / 32 ≤
+        (ξ - (k : ℝ) / 2) * (((n : ℝ) - (k : ℝ) / 2) - ξ) := by
+      rcases le_total (ξ - (k : ℝ) / 2) ((n : ℝ) / 8) with _ | _ <;>
+        cast_nlinarith [hξ.left, hξ.right]
     have hsq := pow_le_pow_left₀ (by positivity)
       (le_trans (mul_le_mul (Real.sqrt_le_sqrt hprod) hderiv (le_of_lt hδ0) (Real.sqrt_nonneg _))
         hbern) 2
-    rw [mul_pow, Real.sq_sqrt (by positivity)] at hsq; nlinarith
-  · by_cases hdeg_hi : 1_000_000 * d ^ 2 ≤ n * k
-    · have hbern := sqrt_mul_abs_eval_derivative_le_Icc hp (by linarith)
-        (fun x hx => abs_eval_le_eight_thirds_of_interior hp hk hkn
-          (Nat.lt_of_not_le hdeg_lo) hdeg_hi hB hx)
-        (x := ξ) ⟨by linarith [hξ.left], by linarith [hξ.right]⟩
-      have hprod : (n : ℝ) * (k : ℝ) / 32 ≤
-          (ξ - (k : ℝ) / 2) * (((n : ℝ) - (k : ℝ) / 2) - ξ) := by
-        rcases le_total (ξ - (k : ℝ) / 2) ((n : ℝ) / 8) with _ | _ <;>
-          nlinarith [hξ.left, hξ.right]
-      have hsq := pow_le_pow_left₀ (by positivity)
-        (le_trans (mul_le_mul (Real.sqrt_le_sqrt hprod) hderiv (le_of_lt hδ0) (Real.sqrt_nonneg _))
-          hbern) 2
-      rw [mul_pow, Real.sq_sqrt (by positivity)] at hsq; nlinarith
-    · have hlt := Nat.lt_of_not_le hdeg_hi
-      cast_nlinarith [show δ ^ 2 ≤ B ^ 2 by nlinarith]
+    rw [mul_pow, Real.sq_sqrt (by positivity)] at hsq
+    nlinarith
+  · have hlt := Nat.lt_of_not_le hdeg_hi
+    cast_nlinarith [show δ ^ 2 ≤ B ^ 2 by nlinarith]
 
 /-- Univariate Paturi lower-bound core: if `p` has degree at most `d`, `|p(j)| ≤ B` on `{0, …, n}`,
 and `|p'(ξ)| ≥ δ` at some `ξ ∈ [k - 1, n - k + 1]` with `1 ≤ k`, `2 * k ≤ n + 1`, and

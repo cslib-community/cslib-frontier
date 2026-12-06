@@ -56,8 +56,16 @@ example : |(X : ℝ[X]).eval 100| ≤ Real.exp (120 * (1 : ℝ)) * 225 := by
 
 example : |(C (1 : ℝ)).eval 2_000_000| ≤ (8 / 3 : ℝ) * 1 :=
   abs_eval_le_eight_thirds_of_interior (n := 4_000_000) (k := 2_000_000) (d := 2_000) (p := C 1)
-    (by simp only [natDegree_C]; norm_num) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
+    (by simp only [natDegree_C]; norm_num) (by norm_num) (by norm_num) (by norm_num)
     (B := 1) (fun _ _ => by simp only [eval_C]; norm_num)
+    (x₀ := 2_000_000) ⟨by norm_num, by norm_num⟩
+
+example : |(X : ℝ[X]).eval 2_000_000| ≤ (8 / 3 : ℝ) * 4_000_000 :=
+  abs_eval_le_eight_thirds_of_interior (n := 4_000_000) (k := 2_000_000) (d := 1_000) (p := X)
+    (natDegree_X_le.trans (by norm_num)) (by norm_num) (by norm_num) (by norm_num)
+    (B := 4_000_000) (fun j hj => by
+      rw [eval_X, abs_of_nonneg (Nat.cast_nonneg j)]
+      exact_mod_cast hj)
     (x₀ := 2_000_000) ⟨by norm_num, by norm_num⟩
 
 example : (4 : ℝ) * (2 : ℝ) * (1 : ℝ) ^ 2 ≤ 6_000_000 * (4 : ℝ) ^ 2 * (1 : ℝ) ^ 2 := by
