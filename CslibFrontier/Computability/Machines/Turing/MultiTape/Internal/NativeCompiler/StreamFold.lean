@@ -124,8 +124,6 @@ selected work tapes in a `K`-tape stream machine. -/
   let emitSource := Fin.natAdd emitCompiler.tapeCount (0 : Fin 2)
   let nextSource := Fin.natAdd (framedNext.tapeCount + 1) (0 : Fin 2)
   let nextTarget := (Fin.last framedNext.tapeCount).castAdd 2
-  have hNextSourceTarget : nextSource ≠ nextTarget := by
-    simp [nextSource, nextTarget, Fin.ext_iff]
   let finishSource := Fin.natAdd unframedFinish.tapeCount (0 : Fin 2)
   have hEmit : emitCompiler.tapeCount + 2 ≤ K := by
     simp only [K, streamFoldPairTapeCount]; omega
@@ -134,7 +132,7 @@ selected work tapes in a `K`-tape stream machine. -/
   have hFinish : unframedFinish.tapeCount + 2 ≤ K := by
     simp only [K, streamFoldPairTapeCount, unframedFinish]; omega
   let emitEmbedding := Fin.embeddingAt hEmit emitSource V
-  let nextEmbedding := Fin.embeddingAt₂ hNext hNextSourceTarget hVN
+  let nextEmbedding := Fin.embeddingAt₂ hNext nextSource nextTarget V N
   let finishEmbedding := Fin.embeddingAt hFinish finishSource V
   MultiTapeMachine.stream frameValueReader (rawFrameReader.appendReadTable V)
     ((emitCompiler.table.inputFromWord true).extendTapes emitEmbedding)
@@ -251,7 +249,7 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
   have hFinish : unframedFinish.tapeCount + 2 ≤ K := by
     simp only [K, streamFoldPairTapeCount, unframedFinish]; omega
   let emitEmbedding := Fin.embeddingAt hEmit emitSource V
-  let nextEmbedding := Fin.embeddingAt₂ hNext hNextSourceTarget hVN
+  let nextEmbedding := Fin.embeddingAt₂ hNext nextSource nextTarget V N
   let finishEmbedding := Fin.embeddingAt hFinish finishSource V
   have emitInput : emitEmbedding (Fin.natAdd emitCompiler.tapeCount (0 : Fin 2)) = V := by
     simpa only [emitEmbedding, emitSource, K] using
@@ -262,7 +260,7 @@ callback workspaces in each round; `lMax` bounds every encoded stream state and 
       Fin.embeddingAt₂_first hNext hNextSourceTarget hVN
   have nextOutput : nextEmbedding ((Fin.last framedNext.tapeCount).castAdd 2) = N := by
     simpa only [nextEmbedding, nextTarget, framedNext, K] using
-      Fin.embeddingAt₂_second hNext hNextSourceTarget hVN
+      Fin.embeddingAt₂_second hNext nextSource nextTarget V N
   have finishInput :
       finishEmbedding (Fin.natAdd unframedFinish.tapeCount (0 : Fin 2)) = V := by
     simpa only [finishEmbedding, finishSource, unframedFinish, K] using

@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Spa
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ExtendTapes
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.ExtendTapesView
 public import Cslib.Foundations.Semantics.LTS.Basic
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 
 /-!
 # Counting auxiliary pushdown automata
@@ -115,11 +116,8 @@ def lts (M : CountingAuxPDA k Symbol StackSym State) (input : List Symbol) :
 /-- Replay a list of occurrence indices from `cfg`, stopping without padding after halting. -/
 def runBranch (M : CountingAuxPDA k Symbol StackSym State) :
     AuxPDA.Cfg k Symbol StackSym State input → List ℕ →
-      Option (AuxPDA.Cfg k Symbol StackSym State input)
-  | cfg, [] => some cfg
-  | cfg, index :: rest => do
-      let next ← M.step? cfg index
-      M.runBranch next rest
+      Option (AuxPDA.Cfg k Symbol StackSym State input) :=
+  fun cfg choices => choices.foldlM M.step? cfg
 
 @[simp]
 theorem runBranch_nil (M : CountingAuxPDA k Symbol StackSym State)
@@ -149,20 +147,13 @@ theorem runBranch_of_halted (M : CountingAuxPDA k Symbol StackSym State)
 theorem runBranch_append (M : CountingAuxPDA k Symbol StackSym State)
     (cfg : AuxPDA.Cfg k Symbol StackSym State input) (first second : List ℕ) :
     M.runBranch cfg (first ++ second) =
-      (M.runBranch cfg first).bind (fun next => M.runBranch next second) := by
-  induction first generalizing cfg with
-  | nil => rfl
-  | cons index rest ih =>
-    simp only [List.cons_append, runBranch_cons, ih, Option.bind_assoc]
+      (M.runBranch cfg first).bind (fun next => M.runBranch next second) :=
+  List.foldlM_append
 
 theorem runBranch_eq_some_iff (M : CountingAuxPDA k Symbol StackSym State)
     (cfg final : AuxPDA.Cfg k Symbol StackSym State input) (choices : List ℕ) :
-    M.runBranch cfg choices = some final ↔ (M.lts input).MTr cfg choices final := by
-  induction choices generalizing cfg with
-  | nil => simp [runBranch, Cslib.LTS.MTr.nil_iff]
-  | cons index rest ih =>
-    simp only [runBranch_cons, Option.bind_eq_some_iff, Cslib.LTS.MTr.cons_iff, lts]
-    exact exists_congr fun next => and_congr_right fun _ => ih next
+    M.runBranch cfg choices = some final ↔ (M.lts input).MTr cfg choices final :=
+  Cslib.LTS.foldlM_eq_some_iff_mTr M.step? cfg final choices
 
 theorem step?_eq_some_iff (M : CountingAuxPDA k Symbol StackSym State)
     (cfg final : AuxPDA.Cfg k Symbol StackSym State input) (index : ℕ) :
