@@ -4935,6 +4935,7 @@ public import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 public import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 public import CslibFrontier.Algorithms.Lean.SuffixArray.Search
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateVector
+public import CslibFrontier.DataStructure.FenwickTree.Noncommutative
 public import CslibFrontier.Algorithms.PlantedClique.IntegerPower
 public import CslibFrontier.Algorithms.Lean.CDCL.Watch
 public import CslibFrontier.Foundations.Analysis.Lattice.Fourier
