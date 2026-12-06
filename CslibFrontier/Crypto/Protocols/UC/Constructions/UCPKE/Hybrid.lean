@@ -30,12 +30,17 @@ under static corruptions ([Canetti2020], Section 7.2, p. 28:74).
 `pkeSourceProfile` imposes no extra predicate on the adversary: every strict-PPT adversary `A` is
 eligible. For each `(A, C)`, when the decryptor is corrupted (`(0 : Fin 2) ∈ C`, i.e., `C = {0}` or
 `C = {0, 1}`), every strict-PPT environment `Z` is admitted unconditionally
-(`eval_exec_pkeProtocol_of_mem` gives exact zero advantage without extra reply bounds). When the
-decryptor is honest (`(0 : Fin 2) ∉ C`, i.e., `C = ∅` or `C = {1}`), `pkeSourceProfile` restricts
-to strict-PPT testers `Z` satisfying both `Computational.AdversaryCap` (for absorbing `A` into `Z`)
-and `PKEReplyFit` (polynomial-time computable `Computational.ReplyCap` bounds on both the real
-protocol `pkeProtocol E` and the ideal execution with `fpke` and `pkeSim E`, independent of any
-proof-internal hybrid machine), tracked for lifting in #5293. No implication to or from
+(`eval_exec_pkeProtocol_of_mem` gives exact zero advantage without extra reply bounds); this uses
+`pkeProtocol`'s sealed-key corruption model, where `pkeProtocol E` ignores `C`, seals `(pk, sk)`
+inside `RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards
+key-generation coins without exposing them on any port, so a corrupted decryptor `0 ∈ C` only
+drives party `0`'s port interface via `corruptRouter C` and neither learns `sk`/coins nor chooses
+`pk` (strictly weaker than Canetti–Herzog Byzantine decryptor corruption with key exposure). When
+the decryptor is honest (`(0 : Fin 2) ∉ C`, i.e., `C = ∅` or `C = {1}`), `pkeSourceProfile`
+restricts to strict-PPT testers `Z` satisfying both `Computational.AdversaryCap` (for absorbing `A`
+into `Z`) and `PKEReplyFit` (polynomial-time computable `Computational.ReplyCap` bounds on both the
+real protocol `pkeProtocol E` and the ideal execution with `fpke` and `pkeSim E`, independent of
+any proof-internal hybrid machine), tracked for lifting in #5293. No implication to or from
 [Canetti2020]'s cumulative-import ITM runtime model (Definition 6) is claimed.
 
 The admissible-tester UC emulation theorems over `PKEReplyFit` and `pkeSourceProfile` live in
@@ -230,7 +235,11 @@ its reachable activations. -/
 
 /-- Library construction (no cited definition): real-world computational UC profile for
 `pkeProtocol E`. Every strict-PPT adversary `A` is eligible (no extra restriction on `A`). When
-`(0 : Fin 2) ∈ C`, every strict-PPT environment `Z` is admitted unconditionally. When
+`(0 : Fin 2) ∈ C`, every strict-PPT environment `Z` is admitted unconditionally under
+`pkeProtocol`'s sealed-key corruption model (`pkeProtocol E` ignores `C`, seals `(pk, sk)` inside
+`RealPKEState` (`pending0` before `.deliver0`, `keys` thereafter), and discards key-generation
+coins without exposing them on any port, so a corrupted decryptor only controls party `0`'s port
+interface via `corruptRouter C` and neither learns `sk`/coins nor chooses `pk`). When
 `(0 : Fin 2) ∉ C`, `Z` is restricted to strict-PPT testers satisfying both
 `Computational.AdversaryCap` (for absorbing `A` into `Z`) and `PKEReplyFit` (real and ideal
 endpoint `Computational.ReplyCap`s; tracked in #5293). -/

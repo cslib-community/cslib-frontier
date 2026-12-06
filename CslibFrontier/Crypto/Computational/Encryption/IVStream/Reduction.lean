@@ -399,6 +399,25 @@ noncomputable def ivStreamToPrfDistinguisher
     (adversary : OracleDistinguisher) (bit : Bool) : OracleDistinguisher :=
   ivModeToPrfDistinguisher (ivStreamBodyQueries keystreamQueries) adversary bit
 
+/-- Strict-oracle-PPT certificate for the keystream-XOR body program of
+`ivStreamToPrfDistinguisher`. -/
+theorem isOraclePPTOn_ivStreamBodyQueries
+    {keystreamQueries : ℕ → List Bool → ℕ → WordOracleComp Unit (List Bool)}
+    (hks : IsOraclePPTOn (encProd encUnary (encProd encBits encUnary)) encBits
+      (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks)) :
+    IsOraclePPTOn (encKeyedInput encBits) encBits
+      (fun ((n, iv, msg) : ℕ × List Bool × List Bool) =>
+        (fun ks => List.zipWith xor ks msg) <$> keystreamQueries n iv (msg.length / n)) := by
+  let EIn := encKeyedInput encBits
+  have hargs : ComputableInPolyTime
+      (fun a : ℕ × List Bool × List Bool => (a.1, a.2.1, a.2.2.length / a.1)) EIn
+      (encProd encUnary (encProd encBits encUnary)) := by
+    dsimp only [EIn]; fun_prop
+  exact (hks.preprocess hargs).map_with
+    (f := fun a ks => List.zipWith xor ks a.2.2)
+    (ComputableInPolyTime.bitsZipWithInput xor (ComputableInPolyTime.snd _ _)
+      (by dsimp only [EIn]; fun_prop))
+
 /-- **Efficiency of the reduction.** If the keystream queries are strict oracle PPT on
 `(1ⁿ, iv, 1^blocks)`, then for every uniform strict oracle-PPT adversary,
 `ivStreamToPrfDistinguisher keystreamQueries adversary bit` is uniform strict oracle PPT. -/
@@ -408,15 +427,8 @@ theorem isOraclePPT_ivStreamToPrfDistinguisher
       (fun ((n, iv, blocks) : ℕ × List Bool × ℕ) => keystreamQueries n iv blocks))
     {adversary : OracleDistinguisher} (hadversary : IsOraclePPT encBool adversary) (bit : Bool) :
     IsOraclePPT encBool (ivStreamToPrfDistinguisher keystreamQueries adversary bit) := by
-  let EIn := encProd encUnary (encProd encBits encBits)
-  have hargs : ComputableInPolyTime
-      (fun a : ℕ × List Bool × List Bool => (a.1, a.2.1, a.2.2.length / a.1)) EIn
-      (encProd encUnary (encProd encBits encUnary)) := by
-    dsimp only [EIn]; fun_prop
-  refine isOraclePPT_ivModeToPrfDistinguisher ((hks.preprocess hargs).map_with
-    (f := fun a ks => List.zipWith xor ks a.2.2)
-    (ComputableInPolyTime.bitsZipWithInput xor (ComputableInPolyTime.snd _ _)
-      (by dsimp only [EIn]; fun_prop))) (fun _ _ _ _ hreply => ?_) hadversary bit
+  refine isOraclePPT_ivModeToPrfDistinguisher (isOraclePPTOn_ivStreamBodyQueries hks)
+    (fun _ _ _ _ hreply => ?_) hadversary bit
   obtain ⟨ks, -, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hreply
   simp
 

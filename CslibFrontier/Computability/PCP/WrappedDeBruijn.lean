@@ -24,7 +24,8 @@ Represent a vertex by a binary payload and a cyclic layer. Pack the layer into t
 coefficients of a polynomial and the payload into the high coefficients. For a primitive
 binary polynomial of degree `s`, there are `2^s - 1` nonzero powers of its root. Inserting
 zero completes the `2^s` layers. The two transitions involving zero can be represented by
-an extra constant term in the affine shifts.
+an extra constant term in the affine shifts. The binary-field result
+`Cslib.exists_primitive_binary_modulus` supplies such a clock modulus for every positive degree.
 
 The resulting injective representation sends both wrapped de Bruijn neighbors into a
 family of at most sixteen affine shifts in a larger polynomial quotient. This is the
