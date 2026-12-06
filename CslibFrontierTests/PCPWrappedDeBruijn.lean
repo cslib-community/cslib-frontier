@@ -26,6 +26,11 @@ set_option linter.hashCommand false in
 #guard wrappedDeBruijnVertexWord [true, true] 0 [false, true] == [false, false, false, true] &&
   wrappedDeBruijnVertexWord [true, true] 3 [false, true] == [true, true, false, true]
 
+-- The prefix selects the last layer regardless of the payload. A short prefix cannot match.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnLayerIndex? [true, true] 3 [true, true, false, true] == some 3 &&
+  wrappedDeBruijnLayerIndex? [true, true] 3 [true] == none
+
 -- The second bit alone selects the modulus. All four bits exercise the two cancellations.
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnShiftWord [true, true] 2 [false, true, false, false] ==
