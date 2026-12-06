@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -392,14 +392,15 @@ private theorem polyBounded_polyArgs_q :
     PolyBounded (fun p : (ℕ × ℕ) × List ℕ =>
         (encProd (encProd encNat encNat) (encList encNat) p).length)
       (fun p => (encNat p.1.1).length) :=
-  (ComputableInPolyTime.fst encNat encNat |>.comp
-    (ComputableInPolyTime.fst (encProd encNat encNat) (encList encNat))).polyBounded_length
+  (by fun_prop : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.1.1)
+    encModPolyArg encNat).polyBounded_length
 
 private theorem polyBounded_polyArgs_cs :
     PolyBounded (fun p : (ℕ × ℕ) × List ℕ =>
         (encProd (encProd encNat encNat) (encList encNat) p).length)
       (fun p => p.2.length) :=
-  (ComputableInPolyTime.snd (encProd encNat encNat) (encList encNat)).polyBounded_length.mono
+  (by fun_prop : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ => p.2)
+    encModPolyArg (encList encNat)).polyBounded_length.mono
     (fun p => length_le_length_encList encNat p.2)
 
 @[fun_prop]
@@ -416,13 +417,12 @@ theorem computableInPolyTime_polyMulLinear :
   have hfold := ComputableInPolyTime.foldlWith (encIn := encIn)
     (encA := encNat) (encB := encProd encNat (encList encNat)) (encL := encList encNat)
     (encP := encProd encNat encNat)
-    (ComputableInPolyTime.fst _ _) (ComputableInPolyTime.snd _ _)
-    ((ComputableInPolyTime.const 0).prod (ComputableInPolyTime.const ([] : List ℕ)))
+    (by fun_prop) (by fun_prop) (by fun_prop)
     computableInPolyTime_polyMulLinearStep hB polyMulLinear_state_bound
   have hrev : ComputableInPolyTime (fun p : (ℕ × ℕ) × List ℕ =>
       let res := p.2.foldl (polyMulLinearStep p.1) (0, [])
-      (res.1 :: res.2).reverse) encIn (encList encNat) :=
-    (ComputableInPolyTime.listReverse encNat).comp ((ComputableInPolyTime.cons encNat).comp hfold)
+      (res.1 :: res.2).reverse) encIn (encList encNat) := by
+    fun_prop
   unfold polyMulLinear
   fun_prop
 
@@ -488,8 +488,7 @@ theorem computableInPolyTime_polyProd :
   exact ComputableInPolyTime.foldlWith (encIn := encIn)
     (encA := encNat) (encB := encList encNat) (encL := encList encNat) (encP := encNat)
     (step := fun q acc m => polyMulLinear q m acc)
-    ((ComputableInPolyTime.fst encNat encNat).comp (ComputableInPolyTime.fst _ _))
-    (ComputableInPolyTime.snd _ _) hinit hstep hB polyProd_state_bound
+    (by fun_prop) (by fun_prop) hinit hstep hB polyProd_state_bound
 
 private theorem polyDivLinear_state_bound (p : (ℕ × ℕ) × List ℕ) (i : ℕ)
     (_hi : i ≤ p.2.reverse.length) :
@@ -582,9 +581,7 @@ theorem computableInPolyTime_polyDivLinear :
   exact ComputableInPolyTime.foldlWith (encIn := encIn)
     (encA := encNat) (encB := encProd (encList encNat) encNat) (encL := encList encNat)
     (encP := encProd encNat encNat)
-    (ComputableInPolyTime.fst _ _)
-    ((ComputableInPolyTime.listReverse encNat).comp (ComputableInPolyTime.snd _ _))
-    ((ComputableInPolyTime.const ([] : List ℕ)).prod (ComputableInPolyTime.const 0))
+    (by fun_prop) (by fun_prop) (by fun_prop)
     computableInPolyTime_polyDivLinearStep hB polyDivLinear_state_bound
 
 /-! ### Polynomial evaluation in `G₀` from encoded power tables -/
@@ -654,11 +651,8 @@ private theorem computableInPolyTime_polyEvalG₀Step (F : PrimeOrderGroupFamily
   dsimp [polyEvalG₀Step]
   have hle : ComputableInPolyTime
       (fun w : List Bool × ℕ => decide (w.1.length ≤ w.2))
-      (encProd encBits encUnary) encBool :=
-    ComputableInPolyTime.unary_le.comp
-      ((ComputableInPolyTime.length encBool (encL := encBits)).comp
-        (ComputableInPolyTime.fst encBits encUnary) |>.prod
-        (ComputableInPolyTime.snd encBits encUnary))
+      (encProd encBits encUnary) encBool := by
+    fun_prop
   fun_prop
 
 private theorem polyEvalG₀_foldl_length_le (F : PrimeOrderGroupFamily)
@@ -694,9 +688,9 @@ theorem computableInPolyTime_polyEvalG₀ (F : PrimeOrderGroupFamily) :
       (encProd F.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat))))
       encBits := by
   let encIn := encProd F.encDesc (encProd encUnary (encProd (encList encBits) (encList encNat)))
-  have hzero := F.computableInPolyTime_encode_zero
-    (ComputableInPolyTime.fst F.encDesc
-      (encProd encUnary (encProd (encList encBits) (encList encNat))))
+  have hzero : ComputableInPolyTime
+      (fun p : F.Desc × (ℕ × (List (List Bool) × List ℕ)) => F.encode p.1 0) encIn encBits := by
+    fun_prop
   have hB : PolyBounded
       (fun p : F.Desc × (ℕ × (List (List Bool) × List ℕ)) => (encIn p).length)
       (fun p => max (F.encode p.1 0).length p.2.1) := by
@@ -707,9 +701,9 @@ theorem computableInPolyTime_polyEvalG₀ (F : PrimeOrderGroupFamily) :
     have hcap : PolyBounded
         (fun p : F.Desc × (ℕ × (List (List Bool) × List ℕ)) => (encIn p).length)
         (fun p => p.2.1) :=
-      ((ComputableInPolyTime.fst encUnary (encProd (encList encBits) (encList encNat))).comp
-        (ComputableInPolyTime.snd F.encDesc
-          (encProd encUnary (encProd (encList encBits) (encList encNat))))).polyBounded_length.mono
+      (by fun_prop : ComputableInPolyTime
+        (fun p : F.Desc × (ℕ × (List (List Bool) × List ℕ)) => p.2.1)
+        encIn encUnary).polyBounded_length.mono
         (fun p => by simp only [encUnary_apply, List.length_replicate]; exact le_rfl)
     exact (h0.add hcap).mono (fun p => Nat.max_le.mpr ⟨Nat.le_add_right _ _, Nat.le_add_left _ _⟩)
   exact ComputableInPolyTime.foldlWith (encIn := encIn)

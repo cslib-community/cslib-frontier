@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Phillipp Schoppmann. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Phillipp Schoppmann. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Phillipp Schoppmann
+Authors: Samuel Schlesinger, Phillipp Schoppmann
 -/
 
 module
@@ -117,14 +117,17 @@ private theorem computableInPolyTime_weakKeyGenPair (P : PairingGroupFamily) :
 theorem isPPTOn_weakKeyGen (P : PairingGroupFamily) :
     IsPPTOn (encProd encUnary P.G₀.encDesc) (encProd (encPublicKey P) (encSecretKey P))
       (fun input => weakKeyGen P input.1 input.2) := by
+  let encIn := encProd encUnary P.G₀.encDesc
   have hunit := P.G₀.isPPTOn_sampleNonzeroExp
-    (ComputableInPolyTime.fst encUnary P.G₀.encDesc)
-    (ComputableInPolyTime.snd encUnary P.G₀.encDesc)
-  have hexp : IsPPTOn (encProd (encProd encUnary P.G₀.encDesc) encNat) encNat
+    (by fun_prop : ComputableInPolyTime (fun input : ℕ × P.G₀.Desc => input.1) encIn encUnary)
+    (by fun_prop : ComputableInPolyTime (fun input : ℕ × P.G₀.Desc => input.2) encIn P.G₀.encDesc)
+  have hexp : IsPPTOn (encProd encIn encNat) encNat
       (fun p => P.G₀.sampleExp p.1.1 p.1.2) :=
     P.G₀.isPPTOn_sampleExp
-      ((ComputableInPolyTime.fst encUnary P.G₀.encDesc).comp (ComputableInPolyTime.fst _ _))
-      ((ComputableInPolyTime.snd encUnary P.G₀.encDesc).comp (ComputableInPolyTime.fst _ _))
+      (by fun_prop : ComputableInPolyTime (fun p : (ℕ × P.G₀.Desc) × ℕ => p.1.1)
+        (encProd encIn encNat) encUnary)
+      (by fun_prop : ComputableInPolyTime (fun p : (ℕ × P.G₀.Desc) × ℕ => p.1.2)
+        (encProd encIn encNat) P.G₀.encDesc)
   unfold weakKeyGen
   exact hunit.bind_with (hexp.bind_with (computableInPolyTime_weakKeyGenPair P).isPPTOn)
 
@@ -377,12 +380,10 @@ private theorem computableInPolyTime_qsdhFindZero (P : PairingGroupFamily) :
   have hzero := P.G₀.computableInPolyTime_encode_zero hid.fst'.fst'
   have hg₀ : ComputableInPolyTime (fun x : P.G₀.Desc × List (List Bool) => x.2.getD 0 [])
       (encProd P.G₀.encDesc (encList encBits)) encBits :=
-    ComputableInPolyTime.listGetDWithInput (ComputableInPolyTime.snd _ _)
-      (ComputableInPolyTime.const 0) []
+    ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 0) []
   have hu₀ : ComputableInPolyTime (fun x : P.G₀.Desc × List (List Bool) => x.2.getD 1 [])
       (encProd P.G₀.encDesc (encList encBits)) encBits :=
-    ComputableInPolyTime.listGetDWithInput (ComputableInPolyTime.snd _ _)
-      (ComputableInPolyTime.const 1) []
+    ComputableInPolyTime.listGetDWithInput (by fun_prop) (ComputableInPolyTime.const 1) []
   have hpar : ComputableInPolyTime
       (fun x : (P.G₀.Desc × List (List Bool)) × List ℕ =>
         (x.1.1, (x.1.2.getD 0 [], (x.1.2.getD 1 [], P.G₀.encode x.1.1 0))))
@@ -422,8 +423,7 @@ private theorem computableInPolyTime_qsdhSimSignatures (P : PairingGroupFamily) 
         ht.fst'.snd'.snd'.snd')
     exact (computableInPolyTime_polyEvalG₀ P.G₀).comp
       (ht.fst'.fst'.prod (ht.fst'.snd'.fst'.prod (ht.fst'.snd'.snd'.fst'.prod hdiv.fst')))
-  exact ComputableInPolyTime.mapWith hmap (ComputableInPolyTime.fst encP (encList encNat))
-    (ComputableInPolyTime.snd encP (encList encNat))
+  exact ComputableInPolyTime.mapWith hmap (by fun_prop) (by fun_prop)
 
 private theorem computableInPolyTime_qsdhFinish (P : PairingGroupFamily) :
     ComputableInPolyTime
@@ -572,8 +572,9 @@ theorem isPPT_qsdhAdversary (P : PairingGroupFamily) {deg : ℕ → ℕ}
   let encIn := encProd encUnary (encQSDHInput P)
   have hcommit : IsPPTOn encIn (encProd (encList encNat) A.encState)
       (fun input => A.commit input.1 input.2.desc) :=
-    IsPPTOn.preprocess hA.1 ((ComputableInPolyTime.fst encUnary (encQSDHInput P)).prod
-      (encQSDHInput_desc_polyTime P (ComputableInPolyTime.snd encUnary (encQSDHInput P))))
+    IsPPTOn.preprocess hA.1
+      (by fun_prop : ComputableInPolyTime (fun input : ℕ × QSDHInput P => (input.1, input.2.desc))
+        encIn (encProd encUnary P.G₀.encDesc))
   let encCtx := encProd encIn (encProd (encList encNat) A.encState)
   have hctx := ComputableInPolyTime.id' (encIn := encCtx)
   have hdegC : ComputableInPolyTime (fun p : (ℕ × QSDHInput P) × (List ℕ × A.State) => deg p.1.1)
