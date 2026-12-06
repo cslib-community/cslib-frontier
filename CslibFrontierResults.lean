@@ -192,6 +192,7 @@ import CslibFrontierResults.Entries.LogspaceUniformNC
 import CslibFrontierResults.Entries.PartialSynthesis
 import CslibFrontierResults.Entries.GapMKtPLocality
 import CslibFrontierResults.Entries.ODonnellHammingBall
+import CslibFrontierResults.Entries.BernoulliSubset
 import CslibFrontierResults.Entries.AlmostSynchronous
 import CslibFrontierResults.Entries.LearningDistinguishers
 import CslibFrontierResults.Entries.StringTableConversions
