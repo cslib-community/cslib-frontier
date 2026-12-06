@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Static
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Complexity.Classes.AverageCase.Ensemble
-import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryBoundedSimulation
 import CslibFrontier.Languages.Probabilistic.Oracle.Simulation
@@ -31,7 +30,8 @@ a milestone toward Definition 21.1 since §18.1.1 round bounds and unguarded sec
 
 * **Concrete predicates and asymptotic bridges:** `Protocol.idealAdvantage`,
   `Protocol.IdealSecureWithin`, `Protocol.StaticallySecureWithin`, and zero-loss recovery of
-  `Protocol.StaticallySecureWith` / `Protocol.StaticallySecure` from `Game.WithinQueries`. While
+  `Protocol.StaticallySecure` from `Game.WithinQueries` (`Protocol.StaticallySecureWith` follows
+  directly from `Game.Indistinguishable.of_queryBounded`). While
   `Protocol.IdealSecureWithin` and `Protocol.StaticallySecureWithin` quantify over arbitrary
   `{Within}`, the positive theorems here are purely query-bounded or hold uniformly for all
   `{Within}`; callers instantiating `{Within}` with time-based predicates such as
@@ -52,7 +52,7 @@ a milestone toward Definition 21.1 since §18.1.1 round bounds and unguarded sec
   `staticallySecureWithin_zero_of_freshUserKey` give `0` advantage over arbitrary `{Within}` for
   `Protocol.OutputsFreshUserKey` protocols (a degenerate self-partner class where finishing steps
   name `input.user`, rather than a distinct registered peer), and
-  `staticAdvantage_fresh_eq_zero_of_keyLength_zero` extends P2 to arbitrary self-partner
+  `staticAdvantage_fresh_eq_zero_of_keyLength_zero` handles arbitrary self-partner
   (`out.partner = input.user`) steps at `keyLength n = 0`.
 * **Parametric `3`-query attacks and `Idealization.exposed` separation:** `singleDeliverAdv`
   yields exact `= 1` unregistered-partner refutations, exact
@@ -74,8 +74,7 @@ a milestone toward Definition 21.1 since §18.1.1 round bounds and unguarded sec
 
 ## Main results
 
-* `Cslib.Crypto.AKE.Protocol.staticallySecureWith_of_queryBounded`,
-  `Cslib.Crypto.AKE.Protocol.staticallySecure_of_queryBounded`: concrete-to-asymptotic bridges.
+* `Cslib.Crypto.AKE.Protocol.staticallySecure_of_queryBounded`: concrete-to-asymptotic bridge.
 * `Cslib.Crypto.AKE.challenger_preserves_boundedLengths`,
   `Cslib.Crypto.AKE.eval_run_eq_of_step_eq_admissible`,
   `Cslib.Crypto.AKE.idealSecureWithin_zero_of_no_finished_admissible`: guard-isolation invariance.
@@ -149,16 +148,7 @@ abbrev Protocol.StaticallySecureWithin (P : Protocol) (pf : PartnerFunction)
   Game.IndistinguishableWithin P.realExperiment
     (P.idealExperiment fun k => { partner := pf k }) Within ε
 
-/-! ### Concrete-to-asymptotic recovery (`StaticallySecureWith` and `StaticallySecure`) -/
-
-/-- Query-bounded concrete security recovers `Protocol.StaticallySecureWith pf`. -/
-theorem Protocol.staticallySecureWith_of_queryBounded {P : Protocol} {pf : PartnerFunction}
-    {ε : ℕ → ℕ → ℝ≥0}
-    (h : Game.IndistinguishableWithin P.realExperiment
-      (P.idealExperiment fun k => { partner := pf k }) Game.WithinQueries ε)
-    (hneg : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible (fun n => ε n (Q n))) :
-    P.StaticallySecureWith pf :=
-  Game.Indistinguishable.of_queryBounded ε h hneg
+/-! ### Concrete-to-asymptotic recovery (`StaticallySecure`) -/
 
 /-- Query-bounded concrete security with a polynomial-time partner function recovers
 `Protocol.StaticallySecure`. -/
@@ -170,7 +160,7 @@ theorem Protocol.staticallySecure_of_queryBounded {P : Protocol} (pf : PartnerFu
       (P.idealExperiment fun k => { partner := pf k }) Game.WithinQueries ε)
     (hneg : ∀ Q : ℕ → ℕ, PolynomiallyBounded Q → Negligible (fun n => ε n (Q n))) :
     P.StaticallySecure :=
-  ⟨pf, hpf, P.staticallySecureWith_of_queryBounded h hneg⟩
+  ⟨pf, hpf, Game.Indistinguishable.of_queryBounded ε h hneg⟩
 
 /-! ### Stateful run bridge and challenger invariant helpers -/
 
@@ -790,7 +780,8 @@ theorem staticallySecureWithin_zero_of_freshUserKey (P : Protocol)
 
 /-- When `P.keyLength n = 0` (singleton key space `{0, 1}⁰ = {[]}`) and every finishing step is
 self-partnered (`out.partner = input.user`), `P.staticAdvantage (fun _ _ => .fresh) adversary n = 0`
-for every `adversary`, generalizing P2 beyond constant keys. -/
+for every `adversary`, handling arbitrary self-partner steps with `0`-bit keys beyond
+constant-key protocols. -/
 theorem staticAdvantage_fresh_eq_zero_of_keyLength_zero (P : Protocol) (n : ℕ)
     (hzero : P.keyLength n = 0)
     (hpartner : ∀ input : StepInput, P.AdmissibleStepInput n input →
