@@ -4385,6 +4385,7 @@ public import CslibFrontier.MachineLearning.StatisticalQuery.DistributionalLower
 public import CslibFrontier.DataStructure.Dictionary.UniformProbing
 public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Time
 public import CslibFrontier.Computability.LogSpaceDerandomization.ConditionalProductMean
+public import CslibFrontier.Computability.MCSP.FormulaMagnification.ShrinkageBarrier
 public import CslibFrontier.Probability.MarkovChain.Spectral
 public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Nullary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.QueryMachine.FirstHalt
