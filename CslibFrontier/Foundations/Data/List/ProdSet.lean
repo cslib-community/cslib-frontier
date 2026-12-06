@@ -18,7 +18,8 @@ import Mathlib.Tactic.Group
 
 * `List.prod_take_set_of_lt`: replacing an element inside a prefix left-multiplies its product
   by a correction expressed using the two original prefixes around that element. The result
-  holds in an arbitrary group, with multiplication in its original order.
+  holds in an arbitrary group, with multiplication in its original order, including prefixes
+  longer than the list.
 -/
 
 public section
@@ -28,14 +29,14 @@ namespace List
 variable {G : Type*} [Group G]
 
 /-- Replacing an element inside a prefix corrects its product using the two prefixes around
-that element. No commutativity hypothesis is needed. -/
+that element. The prefix length may exceed the list length. No commutativity hypothesis is
+needed. -/
 theorem prod_take_set_of_lt (s : List G) (p m : ℕ) (value : G)
-    (hp : p < m) (hm : m ≤ s.length) :
+    (hp : p < m) (hs : p < s.length) :
     ((s.set p value).take m).prod =
       (s.take p).prod * value * (s.take (p + 1)).prod⁻¹ * (s.take m).prod := by
   have hpm : p < (s.take m).length := by
-    simp only [List.length_take, Nat.min_eq_left hm]
-    exact hp
+    simpa only [List.length_take, lt_min_iff] using And.intro hp hs
   simp only [List.take_set, List.prod_set, hpm, ↓reduceIte, List.take_take,
     Nat.min_eq_left hp.le]
   have hsplit :

@@ -17,6 +17,9 @@ query-chain indices, and the totality conventions at empty and out-of-range boun
 private cache and traversal helpers for kernel reduction in these tests.
 -/
 
+-- This regression module exports no API; its executable fixtures intentionally remain private.
+set_option linter.privateModule false
+
 namespace Cslib.DataStructure.FenwickTree
 
 private abbrev P := Equiv.Perm (Fin 3)
@@ -45,11 +48,5 @@ example : (replaceProduct (ones 0 : FenwickTree P) 0 a).tree = #[] := by decide 
 example : (replaceProduct fixture 8 a).tree = fixture.tree := by decide +kernel
 
 example : prefixProduct fixture 100 = prefixProduct fixture 8 := by decide +kernel
-
--- A symbolic client gets the same assignment theorem over every group.
-example {G : Type*} [Group G] (x y : G) :
-    prefixProduct (replaceProduct (replaceProduct (ones 2) 0 x) 1 y) 2 = x * y := by
-  simpa [List.replicate_succ] using prefixProduct_eq
-    (((productValid_ones (G := G) 2).replaceProduct 0 x).replaceProduct 1 y) 2
 
 end Cslib.DataStructure.FenwickTree

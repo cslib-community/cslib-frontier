@@ -27,8 +27,7 @@ the entire upward update chain.
 `replaceProduct` implements this construction in the existing `FenwickTree` array type.
 It computes each cached prefix product once; the same cache and node `p + 1` supply `P (p + 1)`.
 The cache is a functional map built by `Function.update`; its lookup may traverse several cached
-indices. The imported `replacement_chain_length_le` bound counts indices, not machine instructions.
-In particular this module states no logarithmic running-time or native-memory bound.
+indices. This module states no machine running-time or native-memory bound.
 
 This is a noncommutative extension of the storage layout in [Fenwick1994], pp. 328–329.
 The cached conjugation proof is given directly, without asserting a research-priority claim.
@@ -214,7 +213,8 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
     ProductValid (replaceProduct t p value) (s.set p value) := by
   unfold FenwickTree.replaceProduct
   split_ifs with hp
-  · have hc := prefixCache_correct hv (Nat.le_of_lt hp)
+  · have hps : p < s.length := hv.size_eq ▸ hp
+    have hc := prefixCache_correct hv (Nat.le_of_lt hp)
     have hstart : p + 1 ∈ upChain t.tree.size (p + 1) :=
       (mem_upChain_iff (Nat.zero_lt_succ p)).mpr
         ⟨le_rfl, Nat.succ_le_of_lt hp,
@@ -245,7 +245,7 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
     · obtain ⟨hpm, _, hbase⟩ := (mem_upChain_iff (by omega : 0 < p + 1)).mp hmem
       rw [ite_eq_left hmem, hc.2 _ (ancestor_base_mem_downChain hmem),
         hv.node_eq m hm0 hms, hprefix _ (by omega),
-        List.prod_take_set_of_lt s p m value (by omega) (by have := hv.size_eq; omega)]
+        List.prod_take_set_of_lt s p m value (by omega) hps]
       group
     · rw [ite_eq_right hmem, hv.node_eq m hm0 hms]
       by_cases hmp : m ≤ p
@@ -254,9 +254,8 @@ theorem ProductValid.replaceProduct {t : FenwickTree G} {s : List G}
           by_contra h
           apply hmem
           exact (mem_upChain_iff (by omega : 0 < p + 1)).mpr ⟨by omega, hms, by omega⟩
-        rw [List.prod_take_set_of_lt s p (m - lowbit m) value hpb
-            (by have := hv.size_eq; omega),
-          List.prod_take_set_of_lt s p m value (by omega) (by have := hv.size_eq; omega)]
+        rw [List.prod_take_set_of_lt s p (m - lowbit m) value hpb hps,
+          List.prod_take_set_of_lt s p m value (by omega) hps]
         group
   · have hge : s.length ≤ p := by have := hv.size_eq; omega
     simpa only [List.set_eq_of_length_le hge] using hv
