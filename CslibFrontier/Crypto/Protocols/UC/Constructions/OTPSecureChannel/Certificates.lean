@@ -423,15 +423,15 @@ private theorem isOraclePPTOn_flush (P : PadScheme) {gen : ℕ → ProbComp (Lis
   refine ((IsOraclePPTOn.cond (bool_and' h0n (encKeState_out0_polyTime
       (encPadSimState_ke_polyTime hs))) (hcallU (const (encOut := _) (.inr .arm))) hunit).seq
     hphase2).of_eq fun ⟨p, s⟩ => ?_
-  rcases s with ⟨⟨_, ⟨am, ar⟩⟩, ⟨_, _, key, _, _, o0, o1⟩⟩; unfold PadSimState.flush queryNetAll
-  rw [List.foldlM_append, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
+  rcases s with ⟨⟨_, ⟨am, ar⟩⟩, ⟨_, _, key, _, _, o0, o1⟩⟩; unfold PadSimState.flush
+  rw [queryNetAll_append, ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
   dsimp only [Function.comp_apply, callU, fPhase2, fSendDel, fDel, qSend, PadSimState.due]
   by_cases h0 : (0 : Fin 2) ∈ p.corrupted <;> by_cases h1 : (1 : Fin 2) ∈ p.corrupted <;>
     cases o0 <;> cases o1 <;> cases ar <;> cases key <;> cases am <;> simp only [h0, h1,
       not_true_eq_false, not_false_eq_true, decide_true, decide_false, Bool.true_and,
       Bool.false_and, false_and, ↓reduceIte, Bool.false_eq_true, Option.isSome_none,
-      Option.isSome_some, Option.getD_some, List.foldlM_nil, ProbOracleComp.simulate_pure,
-      bind_pure] <;> rfl
+      Option.isSome_some, Option.getD_some, queryNetAll, List.foldlM_nil,
+      ProbOracleComp.simulate_pure] <;> rfl
 private theorem isOraclePPTOn_fetch : OPPT (encProd encSimCtx smtBack.reply) encOB
     (fun z : SimCtx × SmtStatus => ProbOracleComp.lowerWith smtIf z.1.1.replyBound (padFetch
       ((z.1.2.2.observe z.1.1.corrupted z.2).needsCt z.1.1.corrupted z.2 &&

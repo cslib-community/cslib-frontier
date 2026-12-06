@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
-public import CslibFrontier.Crypto.Protocols.UC.RoutedStep
+public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 
 /-!
 # Static-corruption routed step laws for `fsig`

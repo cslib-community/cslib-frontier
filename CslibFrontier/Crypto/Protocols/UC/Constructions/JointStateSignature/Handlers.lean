@@ -88,12 +88,12 @@ private theorem multi_router_net (m κ : ℕ) (C : Finset (Fin 2)) (q : JucIdeal
     (t : MultiSessionState 2 (Fin m) SigState) :
     ((corruptRouter C ((fsig.multiSession (Fin m)).toProtocol κ C)).handle (.inr q)).run t =
       pure (jucMultiNet C q t) := by
+  refine ((fsig.multiSession (Fin m)).corruptRouter_handle_inr_run_pure κ C
+    (multi_onInput_run m) (multi_onBackdoor_run m) q t).trans ?_
   rcases q with ⟨i, req⟩ | req
-  · refine ((fsig.multiSession (Fin m)).corruptRouter_handle_inr_inl_run_pure κ C
-      (multi_onInput_run m) i req t).trans ?_
+  · erw [routedPure_inl]
     by_cases hi : i ∈ C <;> simp only [jucMultiNet, routeNet_inl, hi, ↓reduceIte] <;> rfl
-  · exact (fsig.multiSession (Fin m)).corruptRouter_handle_inr_inr_run_pure κ C
-      (multi_onBackdoor_run m) req t
+  · erw [routedPure_inr]; rfl
 
 private theorem sigRoutedCall_sigPoll (C : Finset (Fin 2)) (i : Fin 2) (e : SigState) :
     sigRoutedCall C i (sigPoll i) e = (sigPolled C i e, e) := by

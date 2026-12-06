@@ -7,11 +7,10 @@ Authors: Karn Seth
 module
 -- upstream: candidate
 
-public import CslibFrontier.Crypto.Protocols.UC.Composition
+public import CslibFrontier.Crypto.Protocols.UC.ComposeStep
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.Routed
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.KeyExchange
-public import CslibFrontier.Crypto.Protocols.UC.RoutedStep
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Probability.BitString.List
 public import CslibFrontier.Probability.PMF.Bind

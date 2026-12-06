@@ -8,17 +8,34 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Composition
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 
 /-!
-# Single-step closed-evaluation wiring for composed UC protocols
+# Single-step routing, network batching, and closed evaluation for UC protocols
 
-Generic one-step `Machine.closeEval` and `Machine.runFrom` lemmas for a statically corrupted
-composed protocol `corruptRouter C (compose ρ σ κ C)`, factored out so hybrid protocol
-constructions (`DolevStrong`, `ROCommitment`, `UCVSS`) do not duplicate `hybridWrap` /
-`corruptRouter` / `comp` plumbing.
+Generic one-step routing, deterministic `corruptRouter` step equations, sequential network-call
+batching (`queryNetAll`), and closed-evaluation wiring lemmas for composed UC protocols
+(`corruptRouter C (compose ρ σ κ C)`).
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.UC.IdealFunctionality.routedStep`: one step of a functionality seen
+  through static-corruption routing.
+* `Cslib.Crypto.Protocols.UC.queryNetAll`: issue a list of network queries in order and ignore the
+  replies.
 
 ## Main results
 
+* `Cslib.Crypto.Protocols.UC.IdealFunctionality.routedStep_eq_corruptRouter`,
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.routedStep_run_pure`,
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.corruptRouter_handle_inl_run_pure`,
+  `Cslib.Crypto.Protocols.UC.IdealFunctionality.corruptRouter_handle_inr_run_pure`: routed step
+  equivalences and deterministic `corruptRouter` single-step laws.
+* `Cslib.Crypto.Protocols.UC.queryNetAll_append`,
+  `Cslib.Crypto.Protocols.UC.runFrom_liftNet_queryNet_map_pure`,
+  `Cslib.Crypto.Protocols.UC.runFrom_liftNet_queryNetAll`,
+  `Cslib.Crypto.Protocols.UC.isQueryBounded_queryNetAll`: network-call batching, append splitting,
+  deterministic evaluation, and query budgets.
 * `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inl`,
   `Cslib.Crypto.Protocols.UC.closeEval_toProtocol_inr`: closed single-step evaluation of
   `IdealFunctionality.toProtocol` on party inputs and backdoor queries.
@@ -26,20 +43,20 @@ constructions (`DolevStrong`, `ROCommitment`, `UCVSS`) do not duplicate `hybridW
   `Cslib.Crypto.Protocols.UC.runFrom_corruptRouter_toProtocol_queryParty_pure`: an honest party
   query `queryParty i x` (`i ∉ C`) against `corruptRouter C P` evaluates `P`'s party handler
   (and specializes for pure `F.toProtocol`).
-* `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_party_pure`: closed evaluation of a
-  party input `.inl (i, x)` when `ρ`'s party handler returns `pure (r, sρ')` on honest inputs.
-* `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_routed_party`: adversary-routed
-  party queries `.inr (.inl (i, x))` return `.inl none` unchanged when corrupted party inputs on
-  `ρ` return `pure (none, sρ)`.
+* `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_party_pure`,
+  `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_routed_party`: closed evaluation of
+  party and adversary-routed party activations of `corruptRouter C (compose ρ σ κ C)`.
 * `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_hybridNet`,
   `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_hybridNet_pure`,
   `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_hybridNet_sample_bind`: closed
-  evaluation of hybrid-network scheduling queries `.inr (.inr (.inl q))` (general, pure
-  `runFrom`, and `ProbOracleComp.sample`-prefixed).
+  evaluation of hybrid-network scheduling queries `.inr (.inr (.inl q))`.
 * `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_subNet`,
   `Cslib.Crypto.Protocols.UC.closeEval_corruptRouter_compose_subNet_routedPure`: closed
-  evaluation of direct subroutine-network queries `.inr (.inr (.inr subQ))` (general and
-  routed-pure `IdealFunctionality`).
+  evaluation of direct subroutine-network queries `.inr (.inr (.inr subQ))`.
+
+## References
+
+* [R. Canetti, *Universally Composable Security*][Canetti2020]: the UC framework.
 -/
 
 public section
@@ -47,6 +64,145 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 variable {n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+
+/-! ### Routed steps and deterministic `corruptRouter` handlers -/
+
+/-- One step of the functionality `G` as it is seen through static-corruption routing with
+corrupted parties `C`: an input to a corrupted party runs the party's step, an input to an honest
+party is refused, and a backdoor query runs the backdoor step. A protocol that keeps the state of
+`G` and answers its network port with this step embeds `G`
+(`IdealFunctionality.routedStep_eq_corruptRouter`). -/
+@[expose] def IdealFunctionality.routedStep {n : ℕ} {In Out BackQ BackR : Type}
+    (G : IdealFunctionality n In Out BackQ BackR) (C : Finset (Fin n)) :
+    RoutedNetQ n In BackQ → StateT G.State ProbComp (RoutedNetR Out BackR) :=
+  routeNet C G.onInput G.onBackdoor
+
+/-- Library infrastructure (no cited result): the routed step of a functionality is the network
+port of its ideal protocol behind `corruptRouter`, as a private sample of the caller. -/
+theorem IdealFunctionality.routedStep_eq_corruptRouter {n : ℕ} {In Out BackQ BackR : Type}
+    (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    (q : RoutedNetQ n In BackQ) (s : G.State) :
+    ((corruptRouter C (G.toProtocol κ C)).handle (.inr q)).run s =
+      ProbOracleComp.sample ((G.routedStep C q).run s) := by
+  rcases q with ⟨i, x⟩ | q
+  · by_cases hi : i ∈ C
+    · rw [corruptRouter_handle_inr_inl_of_mem C _ hi]
+      simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte, StateT.run_map,
+        ProbOracleComp.sample_map]
+      exact StateT.run_map _ _ _
+    · rw [corruptRouter_handle_inr_inl_of_notMem C _ hi]
+      simp only [IdealFunctionality.routedStep, routeNet, hi, ↓reduceIte]
+      rfl
+  · rw [corruptRouter_handle_inr_inr]
+    simp only [IdealFunctionality.routedStep, routeNet, StateT.run_map, ProbOracleComp.sample_map]
+    exact StateT.run_map _ _ _
+
+/-- Library infrastructure (no cited result): if the handlers of a functionality return the step
+functions `onIn` and `onBack`, its routed step returns `routedPure`. -/
+theorem IdealFunctionality.routedStep_run_pure {n : ℕ} {In Out BackQ BackR : Type}
+    (G : IdealFunctionality n In Out BackQ BackR) (C : Finset (Fin n))
+    {onIn : Fin n → In → G.State → Option Out × G.State}
+    {onBack : BackQ → G.State → BackR × G.State}
+    (hIn : ∀ i x s, (G.onInput i x).run s = pure (onIn i x s))
+    (hBack : ∀ q s, (G.onBackdoor q).run s = pure (onBack q s))
+    (q : RoutedNetQ n In BackQ) (s : G.State) :
+    (G.routedStep C q).run s = pure (routedPure C onIn onBack q s) := by
+  rcases q with ⟨i, x⟩ | q
+  · by_cases hi : i ∈ C
+    · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
+      rw [StateT.run_map, hIn, map_pure]
+      rfl
+    · simp only [IdealFunctionality.routedStep, routedPure, routeNet, hi, ↓reduceIte]
+      rfl
+  · simp only [IdealFunctionality.routedStep, routedPure, routeNet]
+    rw [StateT.run_map, hBack, map_pure]
+    rfl
+
+/-- Library infrastructure (no cited result): a party activation of a deterministic functionality
+behind `corruptRouter` runs `onIn` only for honest parties. -/
+theorem IdealFunctionality.corruptRouter_handle_inl_run_pure {n : ℕ} {In Out BackQ BackR : Type}
+    (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    {onIn : Fin n → In → G.State → Option Out × G.State}
+    (hIn : ∀ i x s, (G.onInput i x).run s = pure (onIn i x s)) (i : Fin n) (x : In)
+    (s : G.State) :
+    ((corruptRouter C (G.toProtocol κ C)).handle (.inl (i, x))).run s =
+      pure (if i ∈ C then (none, s) else onIn i x s) := by
+  by_cases hi : i ∈ C
+  · rw [corruptRouter_handle_inl_of_mem C _ hi]
+    simp only [hi, ↓reduceIte]
+    rfl
+  · rw [corruptRouter_handle_inl_of_notMem C _ hi]
+    simp only [hi, ↓reduceIte]
+    change ProbOracleComp.sample ((G.onInput i x).run s) = _
+    rw [hIn]
+    rfl
+
+/-- Library infrastructure (no cited result): any network activation of a deterministic
+functionality behind `corruptRouter` evaluates to `routedPure`. -/
+theorem IdealFunctionality.corruptRouter_handle_inr_run_pure {n : ℕ} {In Out BackQ BackR : Type}
+    (G : IdealFunctionality n In Out BackQ BackR) (κ : ℕ) (C : Finset (Fin n))
+    {onIn : Fin n → In → G.State → Option Out × G.State}
+    {onBack : BackQ → G.State → BackR × G.State}
+    (hIn : ∀ i x s, (G.onInput i x).run s = pure (onIn i x s))
+    (hBack : ∀ q s, (G.onBackdoor q).run s = pure (onBack q s))
+    (q : RoutedNetQ n In BackQ) (s : G.State) :
+    ((corruptRouter C (G.toProtocol κ C)).handle (.inr q)).run s =
+      pure (routedPure C onIn onBack q s) := by
+  rw [G.routedStep_eq_corruptRouter κ C q s, G.routedStep_run_pure C hIn hBack]
+  rfl
+
+/-! ### Batching network calls -/
+
+/-- Issue the network calls of a list in order and ignore the replies. -/
+@[expose] def queryNetAll {Q R : Type} (qs : List Q) : ProbOracleComp (netSpec Q R) Unit :=
+  qs.foldlM (fun _ q => (fun _ => ()) <$> queryNet q) ()
+
+/-- Library infrastructure (no cited result): `queryNetAll` over `qs₁ ++ qs₂` sequences
+`queryNetAll qs₁` and `queryNetAll qs₂`. -/
+theorem queryNetAll_append {Q R : Type} (qs₁ qs₂ : List Q) :
+    queryNetAll (R := R) (qs₁ ++ qs₂) =
+      (queryNetAll (R := R) qs₁ >>= fun _ => queryNetAll (R := R) qs₂) := by
+  dsimp only [queryNetAll]
+  rw [List.foldlM_append]
+
+/-- Library infrastructure (no cited result): a mapped network call against a deterministic
+protocol-port machine maps `g` over `(step q s).1`. -/
+theorem runFrom_liftNet_queryNet_map_pure {n : ℕ} {In Out NetQ NetR β : Type}
+    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (step : NetQ → R.State → NetR × R.State)
+    (hstep : ∀ q s, (R.handle (.inr q)).run s = pure (step q s))
+    (g : NetR → β) (q : NetQ) (s : R.State) :
+    R.runFrom (liftNet (g <$> queryNet q)) s = pure (g (step q s).1, (step q s).2) := by
+  dsimp only [liftNet]
+  erw [Machine.liftRightProgram_map, Machine.runFrom_map, Machine.liftRightProgram_query,
+    Machine.runFrom_query, hstep]
+  rfl
+
+/-- Library infrastructure (no cited result): running `queryNetAll qs` against a deterministic
+protocol-port machine folds `(step q s).2` over `qs`. -/
+theorem runFrom_liftNet_queryNetAll {n : ℕ} {In Out NetQ NetR : Type}
+    (R : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
+    (step : NetQ → R.State → NetR × R.State)
+    (hstep : ∀ q s, (R.handle (.inr q)).run s = pure (step q s))
+    (qs : List NetQ) (s : R.State) :
+    R.runFrom (liftNet (queryNetAll (R := NetR) qs)) s =
+      pure ((), qs.foldl (fun s q => (step q s).2) s) := by
+  induction qs generalizing s with
+  | nil => rfl
+  | cons q qs ih =>
+    rw [queryNetAll, List.foldlM_cons]
+    exact (runFrom_liftNet_bind_of_pure R _
+      (runFrom_liftNet_queryNet_map_pure R step hstep (fun _ => ()) q s)).trans (ih _)
+
+/-- Library infrastructure (no cited result): `queryNetAll qs` makes at most `qs.length` calls. -/
+theorem isQueryBounded_queryNetAll {Q R : Type} (qs : List Q) :
+    (queryNetAll (R := R) qs).IsQueryBounded qs.length := by
+  have hf : ∀ (_ : Unit) (q : Q),
+      ((fun _ => ()) <$> queryNet (NetR := R) q).IsQueryBounded 1 := fun _ q =>
+    (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query _)
+  simpa only [queryNetAll, Nat.mul_one] using OracleComp.IsCostBounded.foldlM hf () qs
+
+/-! ### Composed protocol closed-evaluation wiring -/
 
 /-- Evaluating one activation of `IdealFunctionality.toProtocol` on a party input reduces to
 `onInput`. -/

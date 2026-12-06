@@ -134,23 +134,15 @@ private theorem runFrom_dhCallBackdoors (F : DecodablePrimeOrderGroupFamily)
     (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
         (liftNet (dhCallBackdoors F qs)) ke =
       pure ((), qs.foldl (fun st b => (KeGroupState.backdoor F b st).2) ke) := by
-  induction qs generalizing ke with
-  | nil => rfl
-  | cons b rest ih =>
-    change (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-      (liftNet (((fun _ => ()) <$>
-        queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr b)) >>=
-        fun _ => dhCallBackdoors F rest)) ke = _
-    have hstep :
-        (corruptRouter C ((fkeGroup F gen).toProtocol κ C)).runFrom
-          (liftNet ((fun _ => ()) <$>
-            queryNet (NetQ := KeGroupNetQ) (NetR := KeGroupNetR F) (.inr b))) ke =
-          pure ((), (KeGroupState.backdoor F b ke).2) := by
-      dsimp only [liftNet]
-      erw [Machine.liftRightProgram_map, Machine.liftRightProgram_query, Machine.runFrom_map,
-        Machine.runFrom_query, fkeRouter_handle_backdoor]
-      rfl
-    exact (runFrom_liftNet_bind_of_pure _ _ hstep).trans (ih _)
+  have hstep : ∀ (q : KeGroupNetQ) (s : KeGroupState F),
+      ((corruptRouter C ((fkeGroup F gen).toProtocol κ C)).handle (.inr q)).run s =
+        pure (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F) q s) :=
+    (fkeGroup F gen).corruptRouter_handle_inr_run_pure κ C (fun _ _ _ => rfl) (fun _ _ => rfl)
+  refine (runFrom_liftNet_queryNetAll (corruptRouter C ((fkeGroup F gen).toProtocol κ C))
+    (routedPure C (KeGroupState.input (F := F)) (KeGroupState.backdoor F)) hstep
+    (qs.map Sum.inr) ke).trans ?_
+  erw [List.foldl_map]
+  rfl
 
 /-- One activation of `dhRealMachine` on an honest party's `params` query returns `some (.inl d)`
 without changing state. -/
