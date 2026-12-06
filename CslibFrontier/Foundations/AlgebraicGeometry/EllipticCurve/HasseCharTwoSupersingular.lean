@@ -82,14 +82,12 @@ variable {k : Type*} [Field k]
 variable [CharP k 2]
 
 private lemma curve_Δ (a b c : k) : (curve a b c).Δ = a ^ 4 := by
-  simp only [Δ, b₂, b₄, b₆, b₈, curve]
-  linear_combination (-32 * b ^ 3 - 14 * a ^ 4 - 108 * a ^ 2 * c - 216 * c ^ 2) *
-    CharTwo.two_eq_zero (R := k)
+  let _ : (curve a b c).IsCharTwoJEqZeroNF := ⟨rfl, rfl⟩
+  exact Δ_of_isCharTwoJEqZeroNF_of_char_two (curve a b c)
 
 private lemma twistPoly_Δ (a b : k) : (twistPoly a b).Δ = C a ^ 4 := by
-  simp only [Δ, b₂, b₄, b₆, b₈, twistPoly]
-  linear_combination (-32 * C b ^ 3 - 14 * C a ^ 4 - 108 * C a ^ 2 * (X ^ 3 + C b * X) -
-    216 * (X ^ 3 + C b * X) ^ 2) * CharTwo.two_eq_zero (R := k[X])
+  let _ : (twistPoly a b).IsCharTwoJEqZeroNF := ⟨rfl, rfl⟩
+  exact Δ_of_isCharTwoJEqZeroNF_of_char_two (twistPoly a b)
 
 variable {a : k}
 

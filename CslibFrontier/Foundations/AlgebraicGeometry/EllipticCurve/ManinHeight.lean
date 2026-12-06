@@ -64,7 +64,7 @@ development follows this plan but is not a literal transcription:
   (`j ≠ 0`) run the same argument on Artin–Schreier twists; Chahal, Soomro and Top
   [ChahalSoomroTop2014] extend Manin's proof to this case. The parallelogram law and the closed
   form are stated once, for any twist whose `b`-invariants are those of a curve over `k` scaled by
-  powers of `D` (`WeierstrassCurve.Manin.IsTwist`).
+  powers of `D` (`WeierstrassCurve.Manin.HasScaledBInvariants`).
 
 ## References
 
