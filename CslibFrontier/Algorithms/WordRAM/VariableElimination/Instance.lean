@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.CSP.VariableElimination
-public import CslibFrontier.Computability.WordRAM.Function
 
 /-!
 # Public `ElimInstance` Bundle and Serialization

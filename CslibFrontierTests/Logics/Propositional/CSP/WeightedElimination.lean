@@ -290,11 +290,14 @@ theorem satCSP_wordram_partitionFunction_exec_at_32 :
   have hfit : Fits 32 inst.wordBound := by decide
   have hin : InputFits 32 inst.encode := by decide
   refine ⟨hfit, hin, ?_⟩
-  obtain ⟨r, C, prog, hcomp⟩ := exists_program_csp_partitionFunctionOn_of_ofCSP_singleWord
-  obtain ⟨n, hexec, hn⟩ := hcomp 2 finTwoEquiv.symm orWt satCSP [0, 1] [0, 1]
-    (by simp [satCSP_vars]) Finset.Subset.rfl 32 hfit hin
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp inst 32 hfit hin
   have hset : ([0, 1] : List ℕ).toFinset = ({0, 1} : Finset ℕ) := by decide
-  rw [hset] at hexec
+  have hres : inst.result = satCSP.partitionFunctionOn orWt ({0, 1} : Finset ℕ) := by
+    rw [← hset]
+    exact ElimInstance.result_ofCSP 2 finTwoEquiv.symm orWt (by simp [satCSP_vars])
+      Finset.Subset.rfl
+  rw [hres] at hexec
   exact ⟨r, C, prog, n, hexec, hn⟩
 
 private def emptyElimInst : ElimInstance :=
@@ -323,13 +326,15 @@ private def wideWordBoundaryInst : ElimInstance :=
 intermediate joint scope width `maxJointScopeLen = 0`, small serialized length `68`, and input
 words fitting in `8` bits (`InputFits 8`), yet `¬ Fits 32 inst.wordBound` because `wordBound`
 includes `2 ^ 32` for single-word exact storage of the partition function `2 ^ 32`; `w = 33`
-suffices for `exists_program_csp_partitionFunctionOn_of_ofCSP_singleWord`. -/
+suffices for `exists_program_variableElimination_singleWord` (with `ElimInstance.result_ofCSP`
+identifying `wideWordBoundaryInst.result` with `CSP.partitionFunctionOn`). -/
 theorem wideWordBoundaryInst_requires_width_33 :
     maxJointScopeLen 2 wideWordBoundaryInst.order wideWordBoundaryInst.initState = 0 ∧
     wideWordBoundaryInst.encode.length = 68 ∧
     InputFits 8 wideWordBoundaryInst.encode ∧
     ¬ Fits 32 wideWordBoundaryInst.wordBound ∧
     Fits 33 wideWordBoundaryInst.wordBound ∧
+    CSP.partitionFunctionOn orWt ([] : CSP Bool ℕ) (List.range 32).toFinset = 2 ^ 32 ∧
     wideWordBoundaryInst.result = 2 ^ 32 ∧
     ∃ r C : ℕ, ∃ prog : Program .exact r,
       ∃ n, Executes 33 prog (.init wideWordBoundaryInst.encode) (2 ^ 32) n ∧
@@ -341,16 +346,15 @@ theorem wideWordBoundaryInst_requires_width_33 :
   have hnofit : ¬ Fits 32 wideWordBoundaryInst.wordBound := by decide
   have hfit33 : Fits 33 wideWordBoundaryInst.wordBound := by decide
   have hres : wideWordBoundaryInst.result = 2 ^ 32 := by decide
-  have hin33 : InputFits 33 wideWordBoundaryInst.encode := by decide
-  refine ⟨hW, hlen, hin8, hnofit, hfit33, hres, ?_⟩
-  obtain ⟨r, C, prog, hcomp⟩ := exists_program_csp_partitionFunctionOn_of_ofCSP_singleWord
-  obtain ⟨n, hexec, hn⟩ := hcomp 2 finTwoEquiv.symm orWt ([] : CSP Bool ℕ)
-    (List.range 32) (List.range 32) (by decide) Finset.Subset.rfl 33 hfit33 hin33
   have hpart :
       CSP.partitionFunctionOn orWt ([] : CSP Bool ℕ) (List.range 32).toFinset = 2 ^ 32 := by
     rw [← ElimInstance.result_ofCSP 2 finTwoEquiv.symm orWt (by decide) Finset.Subset.rfl]
     exact hres
-  rw [hpart] at hexec
+  have hin33 : InputFits 33 wideWordBoundaryInst.encode := by decide
+  refine ⟨hW, hlen, hin8, hnofit, hfit33, hpart, hres, ?_⟩
+  obtain ⟨r, C, prog, hcomp⟩ := exists_program_variableElimination_singleWord
+  obtain ⟨n, hexec, hn⟩ := hcomp wideWordBoundaryInst 33 hfit33 hin33
+  rw [hres] at hexec
   exact ⟨r, C, prog, n, hexec, hn⟩
 
 end OrderSensitivity
