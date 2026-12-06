@@ -16,12 +16,11 @@ import CslibFrontier.Foundations.Data.List.ToChunks
 /-!
 # Memory slice and word-array codecs for oracle Word-RAM
 
-Provides contiguous RAM slice reads/writes (`readSlice` backed by `WordRAM.readMemSlice`, and
-`writeSlice`) and address-space guards (`SliceInBounds`) preserving word bounds (`Data.Bounded`),
-together with bitstring codecs built on `List.toChunks`, `Cslib.BitString.lowBits`, and
-`Cslib.BitString.lsbValue` (`packBits`, `unpackBitsRaw`, `PackedRepFits`,
-`WordOracleCodec.packed`) used by `WordRAM.Oracle` to mediate between RAM word slices and
-`List Bool`-valued oracle channels (`WordOracleComp`).
+Provides contiguous RAM slice writes (`writeSlice`) and address-space guards (`SliceInBounds`)
+over `WordRAM.readMemSlice` preserving word bounds (`Data.Bounded`), together with bitstring codecs
+built on `List.toChunks`, `Cslib.BitString.lowBits`, and `Cslib.BitString.lsbValue` (`packBits`,
+`unpackBitsRaw`, `PackedRepFits`, `WordOracleCodec.packed`) used by `WordRAM.Oracle` to mediate
+between RAM word slices and `List Bool`-valued oracle channels (`WordOracleComp`).
 
 ## Request and reply boundary conventions
 
@@ -37,8 +36,8 @@ together with bitstring codecs built on `List.toChunks`, `Cslib.BitString.lowBit
 
 ## Main definitions
 
-* `Cslib.WordRAM.readSlice`, `Cslib.WordRAM.writeSlice`, `Cslib.WordRAM.SliceInBounds`:
-  contiguous memory slice access in `Data r` and `w`-bit address-space bounds.
+* `Cslib.WordRAM.writeSlice`, `Cslib.WordRAM.SliceInBounds`: contiguous memory slice updates in
+  `Data r` and `w`-bit address-space bounds.
 * `Cslib.WordRAM.packBits`, `Cslib.WordRAM.unpackBitsRaw`, `Cslib.WordRAM.PackedRepFits`: packing
   bitstrings into `w`-bit words and exact encoded reply bounds.
 * `Cslib.WordRAM.WordOracleCodec`: configurable codec translating RAM word slices to/from
@@ -60,17 +59,8 @@ namespace Cslib.WordRAM
 
 /-! ## Memory slices -/
 
-/-- Read `len` contiguous memory words starting at `base`. -/
-@[expose] def readSlice {r : ℕ} (data : Data r) (base len : ℕ) : List ℕ :=
-  readMemSlice data.mem base len
-
-@[simp]
-theorem length_readSlice {r : ℕ} (data : Data r) (base len : ℕ) :
-    (readSlice data base len).length = len := by
-  simp [readSlice]
-
-theorem mem_readSlice_fits {w r : ℕ} {data : Data r} (h : data.Bounded w) (base len : ℕ) :
-    ∀ v ∈ readSlice data base len, Fits w v := by
+theorem mem_readMemSlice_fits {w r : ℕ} {data : Data r} (h : data.Bounded w) (base len : ℕ) :
+    ∀ v ∈ readMemSlice data.mem base len, Fits w v := by
   intro v hv
   obtain ⟨_, _, rfl⟩ := mem_readMemSlice_iff.mp hv
   exact h.2 _
@@ -124,10 +114,9 @@ theorem writeSlice_mem_add {r : ℕ} (data : Data r) (base : ℕ) (vals : List �
       rw [writeSlice_cons, show base + (i + 1) = (base + 1) + i by omega, ih _ _ hi]
       rfl
 
-theorem readSlice_writeSlice {r : ℕ} (data : Data r) (base : ℕ) (vals : List ℕ) :
-    readSlice (writeSlice data base vals) base vals.length = vals := by
+theorem readMemSlice_writeSlice {r : ℕ} (data : Data r) (base : ℕ) (vals : List ℕ) :
+    readMemSlice (writeSlice data base vals).mem base vals.length = vals := by
   refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [readSlice] at hi ⊢
   rw [getElem_readMemSlice]
   exact writeSlice_mem_add data base vals (by simpa using hi)
 
@@ -164,9 +153,8 @@ theorem sliceInBounds_zero {w base : ℕ} (hb : Fits w base) : SliceInBounds w b
 
 private theorem take_lowBits_lsbValue {w : ℕ} (bs : List Bool) (hle : bs.length ≤ w) :
     (BitString.lowBits w (BitString.lsbValue bs)).take bs.length = bs := by
-  refine List.ext_getElem (by simp [BitString.length_lowBits, hle]) fun i hi _ => ?_
-  have hi' : i < bs.length := by simpa [BitString.length_lowBits, hle] using hi
-  simp [BitString.lowBits, BitString.testBit_lsbValue, hi']
+  rw [BitString.lowBits, ← List.map_take, List.take_range, min_eq_left hle]
+  exact BitString.lowBits_lsbValue bs
 
 /-- Pack a bitstring into a list of `w`-bit words (returning `[]` when `w = 0`). -/
 def packBits (w : ℕ) (bs : List Bool) : List ℕ :=

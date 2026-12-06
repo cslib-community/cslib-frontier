@@ -149,8 +149,8 @@ private theorem runOracleWith_charges_three_ticks :
     runOracleWith 4 p okQuery 3 (.running s) =
       pure (.running ⟨1, (writeSlice s.data (s.data.regs 0) [3]).set 1 1⟩) := by
   intro p s okQuery
-  have hlen : (readSlice s.data (s.data.regs 0) (s.data.regs 1)).length = 1 := by
-    simp [s, readSlice, Data.set_regs]
+  have hlen : (readMemSlice s.data.mem (s.data.regs 0) (s.data.regs 1)).length = 1 := by
+    simp [s, Data.set_regs]
   have hval : OracleReplyValid 4 s 0 [3] := by
     simp [s, OracleReplyValid, SliceInBounds, Fits, Data.set_regs]
   have hr := runOracleWith_oracle (w := 4) (p := p) (s := s) (doQuery := okQuery)
@@ -166,8 +166,8 @@ private theorem runOracleWith_charges_one_tick_empty :
     runOracleWith 4 p emptyQuery 1 (.running s) =
       pure (.running ⟨1, (writeSlice s.data (s.data.regs 0) []).set 1 0⟩) := by
   intro p s emptyQuery
-  have hlen : (readSlice s.data (s.data.regs 0) (s.data.regs 1)).length = 0 := by
-    simp [s, readSlice, State.init, Data.init]
+  have hlen : (readMemSlice s.data.mem (s.data.regs 0) (s.data.regs 1)).length = 0 := by
+    simp [s, State.init, Data.init]
   have hval : OracleReplyValid 4 s 0 [] := by
     simp [s, OracleReplyValid, SliceInBounds, Fits, State.init, Data.init]
   have hr := runOracleWith_oracle (w := 4) (p := p) (s := s) (doQuery := emptyQuery)
@@ -216,9 +216,9 @@ private theorem packedStateful_observes_request_state_and_reply :
     Data.put_of_fits (by decide : Fits 3 4)
   have hreq : SliceInBounds 3 (d3.regs 0) (d3.regs 1) := by
     simp [SliceInBounds, d3, d2, d1, Data.set_regs]
-  have hread : readSlice d3 (d3.regs 0) (d3.regs 1) = [2, 5] := by
+  have hread : readMemSlice d3.mem (d3.regs 0) (d3.regs 1) = [2, 5] := by
     have hrange : List.range 2 = [0, 1] := by decide
-    simp [readSlice, readMemSlice, d3, d2, d1, d0, Data.set_regs, Data.set_mem, Data.init, hrange]
+    simp [readMemSlice, d3, d2, d1, d0, Data.set_regs, Data.set_mem, Data.init, hrange]
   have henc : (WordOracleCodec.packed 3).encodeReq [2, 5] = [true, false] := by
     rw [WordOracleCodec.packed_encodeReq_cons]
     decide
