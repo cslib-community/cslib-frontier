@@ -10292,6 +10292,7 @@ public import CslibFrontier.Foundations.RingTheory.Derivation.Determinant
 public import CslibFrontier.Computability.Circuit.Boolean.ElementDistinctness.RoutingNetwork
 public import CslibFrontier.Computability.Circuit.Boolean.Oracle.FixedQueries
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.TranscriptTree
+public import CslibFrontier.Logics.Propositional.ExtendedFrege.Pigeonhole
 public import CslibFrontier.Computability.Complexity.Classes.EasyWitness.QuasiPoly.HardDiagonal
 public import CslibFrontier.Logics.Propositional.Resolution.Tseitin
 public import CslibFrontier.Computability.Complexity.CookLevin.Reduction
