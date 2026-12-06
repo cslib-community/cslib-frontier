@@ -12370,6 +12370,7 @@ public import CslibFrontier.Computability.Complexity.Classes.GameShape
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.ConverseEnv
 public import CslibFrontier.GameTheory.PredictionMarket.BayesianNetworkMarket
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.ImageCollision
+public import CslibFrontier.Foundations.BooleanAnalysis.GrobnerShattering
 public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.Internal.ParameterBounds
 public import CslibFrontier.GameTheory.Strategic.Dominance
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.PlaneWord.PSPACE
