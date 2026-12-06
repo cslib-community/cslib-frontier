@@ -12197,6 +12197,7 @@ public import CslibFrontier.Crypto.Game.CloseTo
 public import CslibFrontier.Computability.Complexity.Problems.CSP.FiniteDomain.Basic
 public import CslibFrontier.Computability.Complexity.Classes.QMA.Amplification
 public import CslibFrontier.Algorithms.WordRAM.Manacher
+public import CslibFrontier.Languages.Probabilistic.QueryCount.StateT
 public import CslibFrontier.Computability.Circuit.Arithmetic.SigmaPi
 public import CslibFrontier.Computability.Circuit.Arithmetic.VNPFormula.Comb
 public import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.CycleCover
