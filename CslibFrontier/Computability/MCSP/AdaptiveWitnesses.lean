@@ -187,8 +187,6 @@ private theorem pointIndicatorComplexity_le (hm : 0 < m) (hCover : m ≤ (b + 1)
     ((hs.trans hv').mono (by intro f hf; exact Or.inr hf) Set.Subset.rfl le_rfl)).complexity_le
   simpa only [Finset.sum_const, smul_eq_mul, Nat.mul_comm D.card (b + 1), Nat.add_assoc] using hb
 
-private theorem boolAdd_eq_xor (a b : Bool) : a + b = (a ^^ b) := rfl
-
 private def probe {m : ℕ} (p : BitString m × Bool) (z : BitString m) : Bool :=
   p.2 + z ⬝ᵥ p.1
 
@@ -219,7 +217,7 @@ private theorem repair_accepted (P : Finset (Fin (2 ^ 32))) (x : BitString (2 ^ 
   have hMask := pointIndicatorComplexity_le (m := 32) (b := 7) (w := 3) (by decide) (by decide) D
   have hProbe : complexity interpretation (single (probe p)) ≤ 129 := by
     have hEq : probe p = (fun z => p.2 ^^ (p.1 ⬝ᵥ z)) := funext fun z => by
-      simp only [probe, dotProduct_comm, boolAdd_eq_xor]
+      simp only [probe, dotProduct_comm, Bool.add_eq_xor]
     rw [hEq]
     exact SuperTwoN.complexity_affine_dot_le p.1 p.2
   have hSum := complexity_xor_le (probe p) mask
@@ -236,13 +234,8 @@ private theorem probeTable_add {m : ℕ} (p q : BitString m × Bool) (i : Fin (2
     probeTable (p + q) i = probeTable p i + probeTable q i := by
   simp only [probeTable, MCSP.truthTable_apply, probe_add]
 
-private theorem add_ne_zero_of_ne {m : ℕ} {x y : BitString m} (h : x ≠ y) : x + y ≠ 0 := by
-  intro hzero
-  apply h
-  funext k
-  have hk : x k + y k = 0 := congrFun hzero k
-  calc x k = (x k + y k) + y k := by rw [add_assoc, BooleanRing.add_self, add_zero]
-       _ = y k := by rw [hk, zero_add]
+private theorem add_ne_zero_of_ne {m : ℕ} {x y : BitString m} (h : x ≠ y) : x + y ≠ 0 :=
+  fun h0 => h (funext fun j => (BooleanRing.add_eq_zero' _ _).1 (congrFun h0 j))
 
 private theorem exists_probe_values {m : ℕ} (u v w : BitString m) (a b c : Bool)
     (huv : u ≠ v) (huw : u ≠ w) (hvw : v = w → b = c) :
@@ -263,12 +256,12 @@ private theorem exists_probe_values {m : ℕ} (u v w : BitString m) (a b c : Boo
   refine ⟨(weights, a + parityOn S u), ?_, ?_, ?_⟩
   · simp [probe, hdot, add_assoc, BooleanRing.add_self]
   · have hs : parityOn S v + parityOn S u = b + a := by
-      simpa only [parityOn_add, ← boolAdd_eq_xor] using h₁
+      simpa only [parityOn_add, ← Bool.add_eq_xor] using h₁
     simp only [probe, hdot]
     rw [add_assoc, add_comm (parityOn S u), hs, add_comm b, ← add_assoc,
       BooleanRing.add_self, zero_add]
   · have hs : parityOn S w + parityOn S u = c + a := by
-      simpa only [parityOn_add, ← boolAdd_eq_xor] using h₂
+      simpa only [parityOn_add, ← Bool.add_eq_xor] using h₂
     simp only [probe, hdot]
     rw [add_assoc, add_comm (parityOn S u), hs, add_comm c, ← add_assoc,
       BooleanRing.add_self, zero_add]

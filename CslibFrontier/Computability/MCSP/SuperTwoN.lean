@@ -58,12 +58,9 @@ private def dot : {m : ℕ} → BitString m → BitString m → Bool
 private def affine {m : ℕ} (a : BitString m) (b0 : Bool) (z : BitString m) : Bool :=
   b0 ^^ dot a z
 
-private theorem bool_xor_left_comm (x y z : Bool) : (x ^^ (y ^^ z)) = (y ^^ (x ^^ z)) := by
-  cases x <;> cases y <;> cases z <;> rfl
-
 private theorem affine_succ {m : ℕ} (a : BitString (m + 1)) (b0 : Bool) (z : BitString (m + 1)) :
     affine a b0 z = ((a 0 && z 0) ^^ affine (Fin.tail a) b0 (Fin.tail z)) :=
-  bool_xor_left_comm b0 (a 0 && z 0) (dot (Fin.tail a) (Fin.tail z))
+  Bool.xor_left_comm b0 (a 0 && z 0) (dot (Fin.tail a) (Fin.tail z))
 
 private theorem synthesis_affine_comp {n : ℕ} {s : Set (BooleanFunction n)} :
     ∀ {m : ℕ} (a : BitString m) (b0 : Bool) (vars : Fin m → BooleanFunction n),
