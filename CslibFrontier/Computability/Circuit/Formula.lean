@@ -48,7 +48,8 @@ for monotone formulas. A formula is a circuit with one gate for each operation n
 its depth (`Formula.toCircuit`). Counting only the leaves labelled by inputs of a set `Y`
 (`Formula.leafSizeIn`) splits the leaf size among disjoint blocks of inputs
 (`Formula.sum_leafSizeIn_le_leafSize`), and a formula with no leaf in `Y` depends only on the
-inputs outside `Y` (`Formula.dependsOn_eval_of_leafSizeIn_eq_zero`). An operation of arity two
+inputs outside `Y` (`Formula.dependsOn_eval_of_leafSizeIn_eq_zero`), so a formula with one leaf
+depends on one input (`Formula.exists_dependsOn_eval_of_leafSize_eq_one`). An operation of arity two
 folds a list of `k` formulas into a balanced tree (`Formula.balanced`, by `List.balancedFold`) of
 depth `⌈log₂ k⌉` above them, the usual way to replace a gate of unbounded fan-in.
 
@@ -401,6 +402,17 @@ theorem eval_eq_of_leafSize_eq_zero {F : Formula σ n} (hF : F.leafSize = 0) (I 
     (x y : Fin n → U) : F.eval I x = F.eval I y :=
   DependsOn.empty (by
     simpa using dependsOn_eval_of_leafSizeIn_eq_zero (Y := Finset.univ) (by simpa using hF) I) x y
+
+/-- A formula with exactly one input leaf depends on a single input. -/
+theorem exists_dependsOn_eval_of_leafSize_eq_one {F : Formula σ n} (hF : F.leafSize = 1)
+    (I : Interpretation σ U) : ∃ i, DependsOn (F.eval I) {i} := by
+  obtain ⟨i, -, hi⟩ := Finset.exists_ne_zero_of_sum_ne_zero (s := Finset.univ)
+    (f := fun i => F.leafSizeIn {i})
+    (by rw [sum_leafSizeIn_singleton, leafSizeIn_univ, hF]; exact one_ne_zero)
+  have hrest : F.leafSizeIn {i}ᶜ = 0 := by
+    have := F.leafSizeIn_add_leafSizeIn_compl {i}
+    omega
+  exact ⟨i, by simpa using dependsOn_eval_of_leafSizeIn_eq_zero hrest I⟩
 
 /-- The depth when an operation node costs `cost op` levels instead of one: `depthWith 1` is the
 depth, and charging nothing for negations gives the depth of formulas with free negations. -/
