@@ -115,8 +115,11 @@ invariants, hierarchy, and passive bridge without claiming those external protoc
   `Cslib.Crypto.Protocols.MPC.Malicious.PerfectMaliciousSecure.honestOut_eq_of_deterministic`:
   honest-party delivery, all-or-nothing fairness, and deterministic output-correctness invariants.
 * `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.blame_mem_of_aborted`,
-  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.toFairSecure`: cheater
-  identifiability and forgetting-blame projection for detectable-abort fair MPC.
+  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.statisticallySecure`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.PerfectDetectableFairSecure.toFairSecure`,
+  `Cslib.Crypto.Protocols.MPC.Malicious.StatisticallyDetectableFairSecure.toFairSecure`: cheater
+  identifiability, statistical bridge, and forgetting-blame projections for detectable-abort fair
+  MPC.
 * `Cslib.Crypto.Protocols.MPC.Malicious.PerfectSemiHonestPrivateLe.toPerfectMaliciousSecure`:
   passive-coalition bridge from `MPC.Basic.PerfectSemiHonestPrivateLe`.
 
@@ -867,6 +870,15 @@ theorem PerfectDetectableFairSecure.blame_mem_of_aborted {ι : Type u} {In Out :
   · have hsome := hdeliv i hi
     simp [hnone] at hsome
   · exact hblame
+
+/-- Perfect detectable-abort fair security implies `0`-statistical detectable-abort fair
+security. -/
+theorem PerfectDetectableFairSecure.statisticallySecure {ι : Type u} {In Out : ι → Type u}
+    [DecidableEq ι] {k : ℕ} {real : DetectableFairModel ι In Out} {f : OptFunctionality ι In Out}
+    (h : PerfectDetectableFairSecure k real f) :
+    StatisticallyDetectableFairSecure k 0 real f := fun C hC A =>
+  let ⟨S, hS⟩ := h C hC A
+  ⟨S, fun t => by rw [hS t]; exact CloseTo.refl _⟩
 
 /-- Forgetting `blame` turns perfect detectable-abort fair security into ordinary perfect fair
 security. -/
