@@ -2376,6 +2376,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.FanInTwo
 public import CslibFrontier.Algorithms.Lean.MaxFlow.Decomposition
 public import CslibFrontier.Computability.Complexity.Classes.Time.Polynomial
 public import CslibFrontier.Logics.Propositional.CNF.ParitySearch.PolyTime
+public import CslibFrontier.Computability.Complexity.Classes.ParityP.Lowness
 public import CslibFrontier.Foundations.Data.BitString.Neg
 public import CslibFrontier.Crypto.Protocols.SecretSharing.ThresholdElGamal
 public import CslibFrontier.Logics.FirstOrder.Reduction.Nontrivial
