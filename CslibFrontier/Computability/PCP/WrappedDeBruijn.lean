@@ -41,12 +41,15 @@ algebraic step toward the short PCP construction in [BenSassonSudan2008], §5.2.
 The source's count of distinct nonzero clock powers is off by one. Inserting zero
 uses sixteen shifts in place of eight. The remaining construction is tracked in #8457.
 The vertex encoding computes the layer coefficients by polynomial reduction and appends the
-payload. The encoded neighbor maps remain part of that construction.
+payload. The affine shift words represent the four correction coefficients in the same order
+as the algebraic shift. Computing the correction bits from the packed vertices remains part
+of that construction.
 
 ## Main definitions
 
 * `Cslib.PCP.wrappedDeBruijnClockCode`: the binary polynomial code for the selected clock.
 * `Cslib.PCP.wrappedDeBruijnVertexWord`: the packed coefficients of a vertex.
+* `Cslib.PCP.wrappedDeBruijnShiftWord`: the coefficients of an affine shift.
 
 ## Main results
 
@@ -58,6 +61,9 @@ payload. The encoded neighbor maps remain part of that construction.
   wrapped vertex polynomial.
 * `Cslib.PCP.computableInPolyTime_wrappedDeBruijnVertexWord`: the packing is polynomial-time
   in the modulus and payload words and the unary layer index.
+* `Cslib.PCP.mk_polyOfBits_wrappedDeBruijnShiftWord`: the decoded word gives the affine shift.
+* `Cslib.PCP.computableInPolyTime_wrappedDeBruijnShiftWord`: computing the shift is polynomial
+  in the word lengths and unary payload-width parameter.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_injective`: injectivity of the packed vertices.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_step`: the two neighbors use explicitly indexed shifts.
 * `Cslib.PCP.wrappedDeBruijnEmbedding_evaluationDomain`: the packed vertices and their disjoint
@@ -370,6 +376,77 @@ noncomputable def wrappedDeBruijnShift (p q : (ZMod 2)[X]) (k : ℕ)
   AdjoinRoot.mk q
     (C (c 0) - p * C (c 1) + C (c 2) * X ^ p.natDegree -
       C (c 3) * X ^ (p.natDegree + k + 1))
+
+/-- The coefficients of the affine shift for a monic modulus whose leading one is implicit.
+The payload has width `k + 1`. The word uses the first four correction bits, with missing
+bits read as zero, and keeps coefficients through degree `modulusTail.length + k + 1`. -/
+def wrappedDeBruijnShiftWord (modulusTail : List Bool) (k : ℕ)
+    (correction : List Bool) : List Bool :=
+  let useModulus := correction.getD 1 false
+  let low := if useModulus then modulusTail else List.replicate modulusTail.length false
+  let high := (useModulus ^^ correction.getD 2 false) ::
+    (List.replicate k false ++ [correction.getD 3 false])
+  (correction.getD 0 false :: List.replicate (modulusTail.length + k + 1) false).zipWith xor
+    (low ++ high)
+
+/-- The word includes the full coefficient range of the affine shift, even for a zero shift. -/
+@[simp]
+theorem length_wrappedDeBruijnShiftWord (modulusTail : List Bool) (k : ℕ)
+    (correction : List Bool) :
+    (wrappedDeBruijnShiftWord modulusTail k correction).length = modulusTail.length + k + 2 := by
+  have hlow : (if correction.getD 1 false then modulusTail else
+      List.replicate modulusTail.length false).length = modulusTail.length := by
+    split <;> simp
+  simp only [wrappedDeBruijnShiftWord, List.length_zipWith, List.length_append, List.length_cons,
+    List.length_nil, List.length_replicate, hlow]
+  omega
+
+private theorem polyOfBits_wrappedDeBruijnShiftWord_four (l : List Bool) (k : ℕ)
+    (a b c d : Bool) :
+    polyOfBits (wrappedDeBruijnShiftWord l k [a, b, c, d]) =
+      C (BitString.bitEquiv.symm a) - polyOfBits (l ++ [true]) * C (BitString.bitEquiv.symm b) +
+        C (BitString.bitEquiv.symm c) * X ^ l.length -
+        C (BitString.bitEquiv.symm d) * X ^ (l.length + k + 1) := by
+  unfold wrappedDeBruijnShiftWord
+  simp only [List.getD_cons_zero, List.getD_cons_succ]
+  rw [polyOfBits_zipWith_xor (by split <;> simp <;> omega)]
+  cases b <;> simp [polyOfBits_append, CharTwo.sub_eq_add, ← Bool.add_eq_xor, pow_add] <;> ring
+
+/-- The shift word represents the same affine correction as the algebraic shift in the
+target quotient. -/
+theorem mk_polyOfBits_wrappedDeBruijnShiftWord (l : List Bool) (q : (ZMod 2)[X]) (k : ℕ)
+    (c : Fin 4 → ZMod 2) :
+    AdjoinRoot.mk q
+      (polyOfBits (wrappedDeBruijnShiftWord l k (List.ofFn fun i => BitString.bitEquiv (c i)))) =
+        wrappedDeBruijnShift (polyOfBits (l ++ [true])) q k c := by
+  have hword : (List.ofFn fun i => BitString.bitEquiv (c i)) =
+      [BitString.bitEquiv (c 0), BitString.bitEquiv (c 1), BitString.bitEquiv (c 2),
+        BitString.bitEquiv (c 3)] := rfl
+  rw [hword, polyOfBits_wrappedDeBruijnShiftWord_four, wrappedDeBruijnShift,
+    natDegree_polyOfBits_append_true]
+  simp only [RingEquiv.symm_apply_apply]
+
+open Turing.MultiTapeTM ComputableInPolyTime in
+/-- The shift word is polynomial-time in the modulus and correction words and unary `k`. -/
+@[fun_prop]
+theorem computableInPolyTime_wrappedDeBruijnShiftWord {I : Type} {enc : I ↪ List Bool}
+    {modulusTail correction : I → List Bool} {k : I → ℕ}
+    (hmod : ComputableInPolyTime modulusTail enc encBits)
+    (hk : ComputableInPolyTime k enc encUnary) (hc : ComputableInPolyTime correction enc encBits) :
+    ComputableInPolyTime (fun x => wrappedDeBruijnShiftWord (modulusTail x) (k x) (correction x))
+      enc encBits := by
+  have hbit (i : ℕ) := bitsGetDWithInput hc (const i) false
+  have hsingleton := of_finite (fun b : Bool => [b]) (encIn := encBool) (encOut := encBits)
+  have hxor := of_finite (fun p : Bool × Bool => [p.1 ^^ p.2])
+    (encIn := encProd encBool encBool) (encOut := encBits)
+  have hlen := length_bits_comp hmod
+  unfold wrappedDeBruijnShiftWord
+  exact bitsZipWithInput xor
+    (bitsAppend (hsingleton.comp (hbit 0))
+      ((bitsReplicate false).comp (unary_add' (unary_add' hlen hk) (const 1))))
+    (bitsAppend ((hbit 1).ite' hmod ((bitsReplicate false).comp hlen))
+      (bitsAppend (hxor.comp ((hbit 1).prod (hbit 2)))
+        (bitsAppend ((bitsReplicate false).comp hk) (hsingleton.comp (hbit 3)))))
 
 /-- Select the four correction bits from the layer and the last payload bit. -/
 noncomputable def wrappedDeBruijnShiftIndex {p : (ZMod 2)[X]} [Fact (Irreducible p)]
