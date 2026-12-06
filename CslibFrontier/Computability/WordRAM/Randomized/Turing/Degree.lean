@@ -37,6 +37,7 @@ import CslibFrontier.Languages.Probabilistic.QueryCount.Iterate
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
+import CslibFrontier.Languages.Probabilistic.UniformNat.Support
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.EncLen
@@ -451,10 +452,10 @@ private theorem stepRandSim_boundedIn {w prec E : ℕ} {p : Program B r}
         have hk' :
             k ∈ (ProbComp.sampleModNat ((fs.regs src).size + prec) (fs.regs src + 1)).support :=
           hk
-        rw [← ProbComp.support_eval, ProbComp.eval_sampleModNat, PMF.mem_support_map_iff] at hk'
-        obtain ⟨x, _, rfl⟩ := hk'
-        have hklt : x.val % (fs.regs src + 1) < 2 ^ w :=
-          (Nat.mod_lt _ (Nat.succ_pos _)).trans_le (Nat.succ_le_of_lt (fits_iff.mp hfit))
+        rw [← ProbComp.support_eval] at hk'
+        have hklt : k < 2 ^ w :=
+          (ProbComp.lt_of_mem_support_sampleModNat (Nat.succ_pos _) hk').trans_le
+            (Nat.succ_le_of_lt (fits_iff.mp hfit))
         have hpc_lt : fs.pc < p.length :=
           (List.getElem?_eq_some_iff.mp (randAt_eq_some_iff.mp hr)).1
         have hpc' : fs.pc + 1 ≤ labelBound p.toGeneric := by

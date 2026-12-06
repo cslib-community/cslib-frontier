@@ -21,11 +21,11 @@ import CslibFrontier.Tactic.EncLen
 /-!
 # Randomized word-RAM time gives probabilistic Turing-machine time
 
-An original uniform simulation bridge turning a fixed randomized word-RAM program
-`p : WordRAM.Program B r` running within `steps` instructions at word size `width` into an
-explicit fair-coin multi-tape Turing machine simulator (`Cslib.Probability.ComputesInTimeOn`,
-`IsPPTOn`, `Cslib.Crypto.Game.WithinTime`, and `Cslib.Crypto.Game.WithinTimeUpTo`) with
-explicit polynomial simulation overhead:
+An original uniform simulation of a fixed randomized word-RAM program `p : WordRAM.Program B r`
+at word size `width`, clocked for `steps` instructions. The resulting configuration can be
+faulted, halted, or still running. The fair-coin multi-tape Turing implementation supplies
+`Cslib.Probability.ComputesInTimeOn`, `IsPPTOn`, `Cslib.Crypto.Game.WithinTime`, and
+`Cslib.Crypto.Game.WithinTimeUpTo` certificates with explicit polynomial overhead:
 
 `O(|encIn a| + Tw a + Te a + Ts a + Tp a + (steps a + 1) * ((|words a| + ...) * (w a + 1) +`
 `prec a + 1) ^ max 3 d)`.
