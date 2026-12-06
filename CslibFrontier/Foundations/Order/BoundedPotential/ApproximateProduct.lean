@@ -7,8 +7,10 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate (Mathlib, Mathlib/Order/BoundedPotential/ApproximateProduct.lean)
 
-public import CslibFrontier.Foundations.Order.BoundedPotential.Repair
+public import CslibFrontier.Init
+public import Mathlib.Basic.Real.Basic
 import CslibFrontier.Foundations.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Order.BoundedPotential.Repair
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
