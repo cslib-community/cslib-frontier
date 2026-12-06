@@ -317,10 +317,7 @@ private theorem expectedCost_runIdealTruncSteps_succ_of_cost_zero {cost : P.Good
       exact sum_eq_zero fun _ _ =>
         (expectedCost_singleNodeStep_congr h _ _ _ (c₂ := 0) hc).trans (expectedCost_zero h _)
     · rw [pure_bind, pure_bind]
-      have hres : (res.seeds.extend row).restrict = res.seeds := by
-        ext j hj hjd u
-        exact res.seeds.extend_seed_lt row hj hjd u
-      simpa only [hres] using
+      simpa only [res.seeds.restrict_extend row] using
         expectedCost_runIdealTruncSteps_succ_of_cost_zero hm1 hc sts (res.seeds.extend row)
 
 private theorem expectedCost_level_execIdealTrunc_desc {ℓ : ℕ} (hℓ : ℓ ≤ P.depth)
@@ -345,10 +342,7 @@ private theorem expectedCost_level_execIdealTrunc_desc {ℓ : ℕ} (hℓ : ℓ �
         exact sum_eq_zero fun _ _ =>
           (expectedCost_queryGoodOrArb_congr h _ _ (c₂ := 0) hne).trans (expectedCost_zero h _)
       · rw [pure_bind]
-        have hres : (anc.extend row).restrict = anc := by
-          ext j hj hjd u
-          exact anc.extend_seed_lt row hj hjd u
-        simpa only [hres] using
+        simpa only [anc.restrict_extend row] using
           expectedCost_runIdealTruncSteps_succ_of_cost_zero h hk1 hne sts (anc.extend row)
     · obtain rfl : k = ℓ := by omega
       rfl
@@ -513,10 +507,7 @@ private theorem expectedCost_execIdealTruncHistory_eq_trace_cond {ℓ : ℕ} (h�
       simp [runIdealTruncSteps, ancTrace, runPiChain]
     | cons st ss ih =>
       intro anc row
-      have hres : (anc.extend row).restrict = anc := by
-        ext j hj hjd u
-        exact anc.extend_seed_lt row hj hjd u
-      rw [runIdealTruncSteps_cons, stepIdealTrunc_seeds_succ, hres, bind_assoc]
+      rw [runIdealTruncSteps_cons, stepIdealTrunc_seeds_succ, anc.restrict_extend row, bind_assoc]
       dsimp only [ancTrace]
       rw [bind_assoc]
       refine expectedCost_bind_congr h c _ fun res _ => ?_
@@ -585,8 +576,10 @@ theorem expectedCost_execIdealTruncHistory_zero_le (hcr : P.ConcentrationReady)
         (P.execIdealTruncHistory 1 (Nat.succ_le_succ (Nat.zero_le _)) S₀ sts) ≤
       ENNReal.ofReal (1 + 20 * (sts.length : ℝ) / (P.nFloor 0 : ℝ) ^ 2) := by
   let B (n : ℕ) : ℝ≥0∞ := ENNReal.ofReal (1 + 20 * (n : ℝ) / (P.nFloor 0 : ℝ) ^ 2)
-  have hB_succ (n : ℕ) : B n ≤ B (n + 1) :=
-    ENNReal.ofReal_le_ofReal (by gcongr; exact_mod_cast Nat.le_succ n)
+  have hB_succ (n : ℕ) : B n ≤ B (n + 1) := by
+    refine ENNReal.ofReal_le_ofReal ?_
+    gcongr
+    exact_mod_cast Nat.le_succ n
   have hfresh (s : Finset (P.PrimId 0)) (hs : P.validPrimBounds 0 s)
       (evs : List (ResetStep (Finset (P.PrimId 0))))
       (hevs : ∀ p ∈ evs, P.validPrimBounds 0 p.val ∧ p.reset = false) :

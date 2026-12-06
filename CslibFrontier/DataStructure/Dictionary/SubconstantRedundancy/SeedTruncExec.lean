@@ -147,6 +147,13 @@ theorem TruncSeeds.extend_seed_eq {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncS
     (anc.extend row).seed ℓ (Nat.lt_succ_self ℓ) hℓ v = row v := by
   dsimp only [extend]; rw [dite_eq_right (Nat.lt_irrefl ℓ)]
 
+/-- Restricting `anc.extend row` back to levels `j < ℓ` recovers `anc`. -/
+theorem TruncSeeds.restrict_extend {P : TreeSchedule} {ℓ : ℕ} (anc : P.TruncSeeds ℓ)
+    (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) :
+    (anc.extend row).restrict = anc := by
+  ext j hj hjd u
+  exact anc.extend_seed_lt row hj hjd u
+
 private theorem TruncSeeds.primSetAt_extend_eq {P : TreeSchedule} {ℓ j : ℕ} (anc : P.TruncSeeds ℓ)
     (row : Fin (P.numNodes ℓ) → P.NodeSeed ℓ) (S : Finset (Fin P.paddedUniv))
     (hjℓ : j ≤ ℓ) (hjd : j ≤ P.depth) (u : Fin (P.numNodes j)) :

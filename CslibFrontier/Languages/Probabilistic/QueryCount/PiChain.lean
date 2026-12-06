@@ -17,11 +17,9 @@ import CslibFrontier.Probability.PMF.SupportTsum
 /-!
 # Expected-Cost Decoupling for Independent `OracleComp.pi` Chains
 
-This module collects general `OracleComp` expected-cost laws for commuting independent oracle
-programs and decomposing coordinatewise `OracleComp.pi` chains:
+This module collects `OracleComp` expected-cost decomposition laws for coordinatewise
+`OracleComp.pi` chains:
 
-* `Cslib.OracleComp.expectedCost_comm_independent`: swapping two independent oracle computations
-  preserves `OracleComp.expectedCost`.
 * `Cslib.OracleComp.runPiChain`, `Cslib.OracleComp.expectedCost_runPiChain`, and
   `Cslib.OracleComp.expectedCost_pi_bind_runPiChain`: folding a list of steps coordinatewise via
   `OracleComp.pi` and decomposing its expected cost as a sum of per-coordinate `List.foldlM`
@@ -33,8 +31,6 @@ programs and decomposing coordinatewise `OracleComp.pi` chains:
 
 ## Main results
 
-* `Cslib.OracleComp.expectedCost_comm_independent`: commutativity of independent oracle
-  computations under `OracleComp.expectedCost`.
 * `Cslib.OracleComp.expectedCost_runPiChain`, `Cslib.OracleComp.expectedCost_pi_bind_runPiChain`:
   coordinatewise expected-cost decomposition for `runPiChain`.
 -/
@@ -72,19 +68,6 @@ private theorem tsum_evalWith_pi_coord {ι : Type u} {spec : OracleSpec.{u, v} �
         simpa only [Fin.cons_succ] using ih (fun k => programs k.succ) j f
       simp_rw [hinner]
       exact PMF.tsum_mul_const _ _
-
-/-- Swapping two independent oracle computations `pB` and `pT` preserves `expectedCost`. -/
-theorem expectedCost_comm_independent {ι : Type u} {τ β δ : Type v} {spec : OracleSpec.{u, v} ι}
-    (h : (q : ι) → PMF (spec q)) (cost : ι → ℝ≥0∞)
-    (pB : OracleComp spec β) (pT : OracleComp spec τ) (cont : τ → β → OracleComp spec δ) :
-    expectedCost h cost (pB >>= fun b' => pT >>= fun tr => cont tr b') =
-      expectedCost h cost (pT >>= fun tr => pB >>= cont tr) := by
-  simp only [expectedCost_bind, mul_add, tsum_add, PMF.tsum_mul_const]
-  rw [add_left_comm]
-  congr 2
-  simp only [← ENNReal.tsum_mul_left]
-  rw [tsum_comm]
-  exact tsum_congr fun _ => tsum_congr fun _ => mul_left_comm _ _ _
 
 private theorem expectedCost_pi_bind_sum {ι : Type u} {spec : OracleSpec.{u, v} ι}
     (h : (q : ι) → PMF (spec q)) (cost : ι → ℝ≥0∞) {m : ℕ} {β δ : Fin m → Type v} {γ : Type v}

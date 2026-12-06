@@ -46,8 +46,9 @@ randomized data structure whose answers depend on its state, with its own Wald i
 ## Main results
 
 * `Cslib.OracleComp.expectedCost_bind`, `Cslib.OracleComp.expectedCost_bind_congr`,
-  `Cslib.OracleComp.expectedCost_bind_of_zero`: Wald's identity, support-guarded continuation
-  congruence, and zero-cost prefix elimination.
+  `Cslib.OracleComp.expectedCost_bind_of_zero`, `Cslib.OracleComp.expectedCost_comm_independent`:
+  Wald's identity, support-guarded continuation congruence, zero-cost prefix elimination, and
+  commutativity of independent oracle computations.
 * `Cslib.OracleComp.expectedCost_le_of_isCostBounded`: a budget bounds the expected cost.
 * `Cslib.OracleComp.expectedCost_sum`, `Cslib.OracleComp.expectedCost_mono`,
   `Cslib.OracleComp.expectedCost_foldlM_congr`: linearity, monotonicity, and `List.foldlM`
@@ -128,6 +129,18 @@ theorem expectedCost_bind_of_zero (program : OracleComp spec α) (next : α → 
     expectedCost h cost (program >>= next) = c := by
   rw [expectedCost_bind, hp, zero_add]
   exact Probability.PMF.tsum_mul_eq_const_of_support _ hnext
+
+/-- Swapping two independent oracle computations `pB` and `pT` preserves `expectedCost`. -/
+theorem expectedCost_comm_independent {τ δ : Type v}
+    (pB : OracleComp spec β) (pT : OracleComp spec τ) (cont : τ → β → OracleComp spec δ) :
+    expectedCost h cost (pB >>= fun b' => pT >>= fun tr => cont tr b') =
+      expectedCost h cost (pT >>= fun tr => pB >>= cont tr) := by
+  simp only [expectedCost_bind, mul_add, tsum_add, Probability.PMF.tsum_mul_const]
+  rw [add_left_comm]
+  congr 2
+  simp only [← ENNReal.tsum_mul_left]
+  rw [tsum_comm]
+  exact tsum_congr fun _ => tsum_congr fun _ => mul_left_comm _ _ _
 
 /-- Postprocessing the result makes no call. -/
 @[simp] theorem expectedCost_map (f : α → β) (program : OracleComp spec α) :
