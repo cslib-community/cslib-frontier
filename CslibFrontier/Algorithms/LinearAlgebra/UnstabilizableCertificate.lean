@@ -83,9 +83,11 @@ annihilator of the controllability matrix `[B, A B, …, Aⁿ⁻¹ B]`, which sa
 and `W B = 0` for a rational `A_u` by the Cayley–Hamilton theorem; the eigenvalues of `A_u` are
 the uncontrollable modes, because every complex row annihilating every `Aᵏ B` is a complex
 combination of the rational rows of `W`. The instability certificate for `A_u` comes from
-`InstabilityCert.exists_check_iff_exists_re_pos`. Uncontrollable modes on the imaginary axis,
-such as an uncontrollable integrator, are the boundary case: there no certificate with positive
-rate exists, as for `InstabilityCert`.
+`InstabilityCert.exists_check_iff_exists_re_pos`. The boundary case is a system whose
+uncontrollable modes all have `re μ ≤ 0` with at least one on the imaginary axis, such as an
+uncontrollable integrator and no other uncontrollable mode: then no certificate with positive
+rate exists, as for `InstabilityCert`. An uncontrollable mode on the imaginary axis next to one
+with `re μ > 0` does not prevent a certificate, which exists by the theorem.
 
 ## Main definitions
 
@@ -144,18 +146,33 @@ an accepted instability certificate for `A_u` and `P`. The products are recomput
 
 variable {c : UnstabilizableCert} {n m : ℕ} {A B : List (List ℚ)}
 
-/-- The real facts behind an accepted certificate: `W A = A_u W`, `W B = 0`, `W x₀ = z₀`, and
-the instability certificate is accepted. -/
+/-- The rational facts behind an accepted certificate: the shapes of `A` and `B`, `W A = A_u W`,
+`W B = 0`, `W x₀ = z₀`, and the instability certificate is accepted. -/
+private theorem ratFacts_of_check (h : c.check n m A B = true) :
+    isShape n n A = true ∧ isShape n m B = true ∧
+      ofLists c.dim n c.W * ofLists n n A = ofLists c.dim c.dim c.Au * ofLists c.dim n c.W ∧
+      ofLists c.dim n c.W * ofLists n m B = 0 ∧
+      ofLists c.dim n c.W *ᵥ ofList n c.x₀ = ofList c.dim c.inst.x₀ ∧
+      c.inst.check c.dim c.Au c.P = true := by
+  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, hA⟩, hB⟩, -⟩, hWA⟩, hWB⟩, hz⟩, -⟩, hinst⟩ := h
+  exact ⟨hA, hB, by rw [← ofLists_rowsMul, ← ofLists_rowsMul, hWA], by
+    rw [← ofLists_rowsMul, isZeroRows_iff.1 hWB], by rw [← ofList_rowsMulVec, hz], hinst⟩
+
+/-- The real facts behind an accepted certificate, the casts of `ratFacts_of_check`. -/
 private theorem facts_of_check (h : c.check n m A B = true) :
     realOfRows c.dim n c.W * realOfRows n n A =
         realOfRows c.dim c.dim c.Au * realOfRows c.dim n c.W ∧
       realOfRows c.dim n c.W * realOfRows n m B = 0 ∧
       realOfRows c.dim n c.W *ᵥ realOfList n c.x₀ = realOfList c.dim c.inst.x₀ ∧
       c.inst.check c.dim c.Au c.P = true := by
-  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨-, hWA⟩, hWB⟩, hz⟩, -⟩, hinst⟩ := h
-  exact ⟨by rw [realOfRows_mul, realOfRows_mul, hWA], by
-    rw [realOfRows_mul, realOfRows_eq_zero hWB], by rw [realOfRows_mulVec, hz], hinst⟩
+  obtain ⟨-, -, hWA, hWB, hz, hinst⟩ := ratFacts_of_check h
+  simp only [realOfRows]
+  refine ⟨by rw [← map_mul_ratCast, ← map_mul_ratCast, hWA], by
+    rw [← map_mul_ratCast, hWB, Matrix.map_zero _ Rat.cast_zero], ?_, hinst⟩
+  ext i
+  rw [realOfList, ← hz]
+  exact (RingHom.map_mulVec (Rat.castHom ℝ) _ _ i).symm
 
 /-- An accepted certificate has a nonnegative rate `ε`. -/
 theorem rate_nonneg_of_check (h : c.check n m A B = true) : 0 ≤ c.inst.rate := by
@@ -193,6 +210,28 @@ theorem exists_forall_le_norm_of_check (h : c.check n m A B = true) :
   rw [div_mul_eq_mul_div]
   exact hWx _ _ (hW S hA hB u x hx hx₀ t ht)
 
+/-- **Pullback of an instability witness.** If `M X = Y M` and `P` is an instability witness
+for `Y` with rate `ε` and the vector `M z`, then `Mᵀ P M` is one for `X` with the vector `z`. -/
+private theorem pullback_witness {p r : ℕ} {M : Matrix (Fin p) (Fin r) ℝ}
+    {X : Matrix (Fin r) (Fin r) ℝ} {Y : Matrix (Fin p) (Fin p) ℝ} (hM : M * X = Y * M)
+    {P : Matrix (Fin p) (Fin p) ℝ} {ε : ℝ} (hQ : (-((Y - ε • 1)ᵀ * P + P * (Y - ε • 1))).PosSemidef)
+    {z : Fin r → ℝ} (hz : M *ᵥ z ⬝ᵥ P *ᵥ (M *ᵥ z) < 0) :
+    z ⬝ᵥ (Mᵀ * P * M) *ᵥ z < 0 ∧
+      (-((X - ε • 1)ᵀ * (Mᵀ * P * M) + (Mᵀ * P * M) * (X - ε • 1))).PosSemidef := by
+  refine ⟨by rwa [← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose], ?_⟩
+  have hshift : M * (X - ε • 1) = (Y - ε • 1) * M := by
+    rw [Matrix.mul_sub, Matrix.sub_mul, hM, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one,
+      Matrix.one_mul]
+  have hQ' := hQ.conjTranspose_mul_mul_same M
+  rw [conjTranspose_eq_transpose_of_trivial] at hQ'
+  convert hQ' using 1
+  rw [Matrix.mul_neg, Matrix.neg_mul, Matrix.mul_add, Matrix.add_mul]
+  congr 2
+  · rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, ← transpose_mul, hshift, transpose_mul]
+    simp only [Matrix.mul_assoc]
+  · rw [Matrix.mul_assoc, hshift]
+    simp only [Matrix.mul_assoc]
+
 /-- **The certificate lifts to every static gain.** If the kernel accepts `c` for `A` and `B`,
 then for every real `m × n` matrix `K` the matrix `Wᵀ P W` satisfies the instability inequality
 for `A + B K` with the certified rate `ε` and initial state `x₀`: `x₀ᵀ (Wᵀ P W) x₀ < 0` and
@@ -207,29 +246,8 @@ theorem sound_add_mul_of_check (h : c.check n m A B = true) (K : Matrix (Fin m) 
           (realOfRows n n A + realOfRows n m B * K - (c.inst.rate : ℝ) • 1))).PosSemidef := by
   obtain ⟨hWA, hWB, hz, hinst⟩ := facts_of_check h
   obtain ⟨hneg, hQ⟩ := InstabilityCert.sound_of_check hinst
-  set W := realOfRows c.dim n c.W
-  set P := realOfRows c.dim c.dim c.P
-  set Au := realOfRows c.dim c.dim c.Au
-  set ε : ℝ := (c.inst.rate : ℝ)
-  refine ⟨?_, ?_⟩
-  · rwa [← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose, hz]
-  · replace hQ : (-((Au - ε • 1)ᵀ * P + P * (Au - ε • 1))).PosSemidef := hQ
-    set A' := realOfRows n n A + realOfRows n m B * K - ε • 1
-    have hshift : W * A' = (Au - ε • 1) * W := by
-      rw [Matrix.mul_sub, Matrix.mul_add, ← Matrix.mul_assoc, hWB, Matrix.zero_mul, add_zero,
-        hWA, Matrix.sub_mul, Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, Matrix.one_mul]
-    have hT : A'ᵀ * Wᵀ = Wᵀ * (Au - ε • 1)ᵀ := by rw [← transpose_mul, hshift, transpose_mul]
-    have hW := hQ.conjTranspose_mul_mul_same W
-    rw [conjTranspose_eq_transpose_of_trivial] at hW
-    convert hW using 1
-    simp only [Matrix.mul_neg, Matrix.neg_mul, Matrix.mul_add, Matrix.add_mul, neg_inj]
-    have e1 : A'ᵀ * (Wᵀ * P * W) = Wᵀ * ((Au - ε • 1)ᵀ * P) * W := by
-      simp only [← Matrix.mul_assoc]
-      rw [hT]
-    have e2 : Wᵀ * P * W * A' = Wᵀ * (P * (Au - ε • 1)) * W := by
-      simp only [Matrix.mul_assoc]
-      rw [hshift]
-    rw [e1, e2]
+  refine pullback_witness ?_ hQ (by rwa [hz])
+  rw [Matrix.mul_add, ← Matrix.mul_assoc, hWB, Matrix.zero_mul, add_zero, hWA]
 
 /-- **No static gain stabilizes.** If the kernel accepts `c` for `A` and `B`, then for every
 real `m × n` matrix `K` the closed-loop matrix `A + B K` has a complex eigenvalue `μ` with
@@ -299,13 +317,6 @@ private theorem cpx_mul {p q s : ℕ} (X : Matrix (Fin p) (Fin q) ℚ) (Y : Matr
     cpx (X * Y) = cpx X * cpx Y :=
   Matrix.map_mul
 
-/-- Rows independent over a field `K` can be cancelled on the right. -/
-private theorem eq_of_vecMul_eq {K : Type*} [Field K] {r : ℕ} {W : Matrix (Fin r) (Fin n) K}
-    (hW : LinearIndependent K fun i => W i) {x y : Fin r → K} (h : x ᵥ* W = y ᵥ* W) : x = y := by
-  rw [← sub_eq_zero]
-  refine funext (Fintype.linearIndependent_iff.1 hW _ ?_)
-  rw [← vecMul_eq_sum, sub_vecMul, h, sub_self]
-
 /-- `μ` is an eigenvalue of a complex matrix exactly when it has a left eigenvector. -/
 private theorem mem_spectrum_iff_exists_vecMul {r : ℕ} {X : Matrix (Fin r) (Fin r) ℂ} {μ : ℂ} :
     μ ∈ spectrum ℂ X ↔ ∃ v ≠ 0, v ᵥ* X = μ • v := by
@@ -367,8 +378,7 @@ every complex row annihilating every `Aᵏ B` is a complex combination of them. 
 private theorem exists_uncontrollable (A : Matrix (Fin n) (Fin n) ℚ)
     (B : Matrix (Fin n) (Fin m) ℚ) :
     ∃ (r : ℕ) (W : Matrix (Fin r) (Fin n) ℚ) (Au : Matrix (Fin r) (Fin r) ℚ),
-      W * A = Au * W ∧ W * B = 0 ∧ LinearIndependent ℚ (fun i => W i) ∧
-      LinearIndependent ℂ (fun i => cpx W i) ∧
+      W * A = Au * W ∧ W * B = 0 ∧ LinearIndependent ℚ W.row ∧ LinearIndependent ℂ (cpx W).row ∧
       (∀ v : Fin n → ℚ, (∀ k : ℕ, v ᵥ* (A ^ k * B) = 0) → ∃ c, v = c ᵥ* W) ∧
       ∀ w : Fin n → ℂ, (∀ k : ℕ, w ᵥ* cpx (A ^ k * B) = 0) → ∃ c, w = c ᵥ* cpx W := by
   set L := LinearMap.ker (ctrb A B).vecMulLinear
@@ -411,63 +421,11 @@ private theorem isShape_rowsMul {l k : ℕ} {X Y : List (List ℚ)} (hX : X.leng
     isShape l n (rowsMul l k n X Y) = true := by
   simp [isShape, rowsMul, hX, ListMatrix.length_transpose]
 
-/-- A list of `r` rows of entries all `0` in the first `r × m` block passes `isZeroRows`. -/
-private theorem isZeroRows_of_eq_zero {r : ℕ} {rows : List (List ℚ)} (h : ofLists r m rows = 0) :
-    isZeroRows r m rows = true := by
-  simp only [isZeroRows, List.all_eq_true, List.mem_range, beq_iff_eq]
-  intro i hi j hj
-  simpa [ofLists_apply, ofList_apply] using congrFun (congrFun h ⟨i, hi⟩) ⟨j, hj⟩
-
 end Completeness
 
 namespace UnstabilizableCert
 
 variable {n m : ℕ} {A B : List (List ℚ)}
-
-/-- The rational facts behind an accepted certificate. -/
-private theorem ratFacts_of_check {c : UnstabilizableCert} (h : c.check n m A B = true) :
-    isShape n n A = true ∧ isShape n m B = true ∧
-      ofLists c.dim n c.W * ofLists n n A = ofLists c.dim c.dim c.Au * ofLists c.dim n c.W ∧
-      ofLists c.dim n c.W * ofLists n m B = 0 ∧
-      ofLists c.dim n c.W *ᵥ ofList n c.x₀ = ofList c.dim c.inst.x₀ := by
-  have h0 : (ofLists c.dim m (rowsMul c.dim n m c.W B)).map ((↑) : ℚ → ℝ) = 0 :=
-    (realOfRows_mul _ _ _ _ _).symm.trans (facts_of_check h).2.1
-  rw [ofLists_rowsMul] at h0
-  simp only [check, Bool.and_eq_true, beq_iff_eq] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨-, hA⟩, hBs⟩, -⟩, hWA⟩, -⟩, hz⟩, -⟩, -⟩ := h
-  refine ⟨hA, hBs, by rw [← ofLists_rowsMul, ← ofLists_rowsMul, hWA], ?_, by
-    rw [← ofList_rowsMulVec, hz]⟩
-  exact Matrix.map_injective Rat.cast_injective (h0.trans (Matrix.map_zero _ Rat.cast_zero).symm)
-
-/-- **Transfer of an instability witness.** If `M A_u = A_u' M` for rational matrices and
-`P` is an instability witness for `A_u'` with rate `ε` and a vector `M z`, then `Mᵀ P M` is one
-for `A_u` with the vector `z`, so `A_u` has an eigenvalue `μ` with `ε ≤ re μ`. -/
-private theorem exists_mem_spectrum_of_mul_eq {p r : ℕ} {M : Matrix (Fin p) (Fin r) ℚ}
-    {Au : Matrix (Fin r) (Fin r) ℚ} {Au' : Matrix (Fin p) (Fin p) ℚ} (hM : M * Au = Au' * M)
-    {P : Matrix (Fin p) (Fin p) ℝ} {ε : ℝ}
-    (hQ : (-((Au'.map ((↑) : ℚ → ℝ) - ε • 1)ᵀ * P +
-      P * (Au'.map ((↑) : ℚ → ℝ) - ε • 1))).PosSemidef)
-    {z : Fin r → ℝ} (hz : M.map ((↑) : ℚ → ℝ) *ᵥ z ⬝ᵥ P *ᵥ (M.map ((↑) : ℚ → ℝ) *ᵥ z) < 0) :
-    ∃ μ ∈ spectrum ℂ (cpx Au), ε ≤ μ.re := by
-  set Mr := M.map ((↑) : ℚ → ℝ) with hMr
-  have hshift : Mr * (Au.map ((↑) : ℚ → ℝ) - ε • 1) = (Au'.map ((↑) : ℚ → ℝ) - ε • 1) * Mr := by
-    rw [Matrix.mul_sub, Matrix.sub_mul, hMr, ← map_mul_ratCast, hM, map_mul_ratCast,
-      Matrix.mul_smul, Matrix.smul_mul, Matrix.mul_one, Matrix.one_mul]
-  have hQ' := hQ.conjTranspose_mul_mul_same Mr
-  rw [conjTranspose_eq_transpose_of_trivial] at hQ'
-  have hQM : (-((Au.map ((↑) : ℚ → ℝ) - ε • 1)ᵀ * (Mrᵀ * P * Mr) +
-      (Mrᵀ * P * Mr) * (Au.map ((↑) : ℚ → ℝ) - ε • 1))).PosSemidef := by
-    convert hQ' using 1
-    rw [Matrix.mul_neg, Matrix.neg_mul, Matrix.mul_add, Matrix.add_mul]
-    congr 2
-    · rw [← Matrix.mul_assoc, ← Matrix.mul_assoc, ← transpose_mul, hshift, transpose_mul]
-      simp only [Matrix.mul_assoc]
-    · rw [Matrix.mul_assoc, hshift]
-      simp only [Matrix.mul_assoc]
-  have hx : z ⬝ᵥ (Mrᵀ * P * Mr) *ᵥ z < 0 := by
-    rwa [← mulVec_mulVec, ← mulVec_mulVec, dotProduct_mulVec, vecMul_transpose]
-  rw [← cpx_eq]
-  exact exists_mem_spectrum_le_re_of_posSemidef hQM hx
 
 /-- **Soundness, as an uncontrollable mode.** An accepted certificate with positive rate gives
 an eigenvalue `μ` of `A` with `re μ > 0` and a left eigenvector `w ≠ 0` with `wᵀ B = 0`. -/
@@ -477,7 +435,7 @@ private theorem exists_mode_of_check {c : UnstabilizableCert} (hc : c.check n m 
       w ᵥ* cpx (ofLists n m B) = 0 := by
   obtain ⟨r, W, Au, hWA, hWB, hind, hindC, hratW, -⟩ :=
     exists_uncontrollable (ofLists n n A) (ofLists n m B)
-  obtain ⟨-, -, hWA', hWB', hz⟩ := ratFacts_of_check hc
+  obtain ⟨-, -, hWA', hWB', hz, hinst⟩ := ratFacts_of_check hc
   set W' := ofLists c.dim n c.W
   set Au' := ofLists c.dim c.dim c.Au
   -- The rows of the certificate's `W` lie in the left annihilator, so `W' = M W`.
@@ -491,19 +449,23 @@ private theorem exists_mode_of_check {c : UnstabilizableCert} (hc : c.check n m 
       rw [← Matrix.mul_assoc, hpow, Matrix.mul_assoc, hWB', Matrix.mul_zero]
     exact congrFun this i
   have hW' : W' = Matrix.of M * W := funext fun i => hM i
-  have hMAu : Matrix.of M * Au = Au' * Matrix.of M := funext fun i => eq_of_vecMul_eq hind <| by
-    change ((Matrix.of M * Au) * W) i = ((Au' * Matrix.of M) * W) i
-    rw [Matrix.mul_assoc, ← hWA, ← Matrix.mul_assoc, ← hW', hWA', Matrix.mul_assoc, ← hW']
-  obtain ⟨hneg, hQ⟩ := InstabilityCert.sound_of_check (facts_of_check hc).2.2.2
+  have hMAu : Matrix.of M * Au = Au' * Matrix.of M := funext fun i =>
+    vecMul_injective_iff.2 hind <| by
+      change ((Matrix.of M * Au) * W) i = ((Au' * Matrix.of M) * W) i
+      rw [Matrix.mul_assoc, ← hWA, ← Matrix.mul_assoc, ← hW', hWA', Matrix.mul_assoc, ← hW']
+  obtain ⟨hneg, hQ⟩ := InstabilityCert.sound_of_check hinst
   have hMx : (Matrix.of M).map ((↑) : ℚ → ℝ) *ᵥ (fun i => (((W *ᵥ ofList n c.x₀) i : ℚ) : ℝ)) =
       fun i => ((ofList c.dim c.inst.x₀ i : ℚ) : ℝ) := funext fun i => by
     have := RingHom.map_mulVec (Rat.castHom ℝ) (Matrix.of M) (W *ᵥ ofList n c.x₀) i
     rw [mulVec_mulVec, ← hW', hz] at this
     exact this.symm
-  obtain ⟨μ, hμ, hle⟩ := exists_mem_spectrum_of_mul_eq hMAu hQ (by rwa [hMx])
+  obtain ⟨hx, hQM⟩ := pullback_witness (M := (Matrix.of M).map ((↑) : ℚ → ℝ))
+    (X := Au.map ((↑) : ℚ → ℝ)) (by rw [← map_mul_ratCast, hMAu, map_mul_ratCast]) hQ (by rwa [hMx])
+  obtain ⟨μ, hμ, hle⟩ := exists_mem_spectrum_le_re_of_posSemidef hQM hx
+  rw [cpx_eq] at hμ
   obtain ⟨v, hv0, hv⟩ := mem_spectrum_iff_exists_vecMul.1 hμ
   refine ⟨μ, (Rat.cast_pos.2 hr).trans_le hle, v ᵥ* cpx W,
-    fun h0 => hv0 (eq_of_vecMul_eq hindC (by rw [h0, zero_vecMul])), ?_, ?_⟩
+    fun h0 => hv0 (vecMul_injective_iff.2 hindC (by beta_reduce; rw [h0, zero_vecMul])), ?_, ?_⟩
   · rw [vecMul_vecMul, ← cpx_mul, hWA, cpx_mul, ← vecMul_vecMul, hv, smul_vecMul]
   · rw [vecMul_vecMul, ← cpx_mul, hWB]
     simp [cpx]
@@ -531,7 +493,7 @@ private theorem exists_check_of_mul_eq (hA : isShape n n A = true) (hB : isShape
   refine ⟨⟨⟨⟨⟨⟨⟨⟨hWR, hA⟩, hB⟩, trivial⟩, ?_⟩, ?_⟩, ?_⟩, hrate.le⟩, hinst⟩
   · exact eq_of_ofLists_eq (isShape_rowsMul (hrows hWR)) (isShape_rowsMul (hrows hAu))
       (by rw [ofLists_rowsMul, ofLists_rowsMul, hWA])
-  · exact isZeroRows_of_eq_zero (by rw [ofLists_rowsMul, hWB])
+  · exact isZeroRows_iff.2 (by rw [ofLists_rowsMul, hWB])
   · refine List.ext_getElem (by simp [rowsMulVec, hlen]) fun i h1 h2 => ?_
     have h1' : i < r := by simpa [rowsMulVec] using h1
     have := congrFun (ofList_rowsMulVec r n WR (List.ofFn x)) ⟨i, h1'⟩
@@ -557,16 +519,13 @@ private theorem exists_check_of_mode (hA : isShape n n A = true) (hB : isShape n
   have hc0 : c ≠ 0 := by
     rintro rfl
     exact hw0 (zero_vecMul _)
-  have heig : c ᵥ* cpx Au = μ • c := eq_of_vecMul_eq hindC <| by
+  have heig : c ᵥ* cpx Au = μ • c := vecMul_injective_iff.2 hindC <| by
+    beta_reduce
     rw [vecMul_vecMul, ← cpx_mul, ← hWA, cpx_mul, ← vecMul_vecMul, hwA, smul_vecMul]
-  have hsurj : LinearMap.range W.mulVecLin = ⊤ := by
-    apply Submodule.eq_top_of_finrank_eq
-    rw [Module.finrank_fin_fun, finrank_range_mulVecLin, ← finrank_span_range_row]
-    exact (finrank_span_eq_card hind).trans (Fintype.card_fin r)
   obtain ⟨AuR, hAuR, rfl⟩ := exists_isShape_ofLists_eq Au
   obtain ⟨P, inst, hinst, hrate⟩ := InstabilityCert.exists_check_iff_exists_re_pos.2
     ⟨hAuR, μ, by rw [cpx_eq]; exact mem_spectrum_iff_exists_vecMul.2 ⟨c, hc0, heig⟩, hμ⟩
-  obtain ⟨x, hx⟩ := hsurj.ge (Submodule.mem_top (x := ofList r inst.x₀))
+  obtain ⟨x, hx⟩ := hind.mulVec_surjective (ofList r inst.x₀)
   exact exists_check_of_mul_eq hA hB hAuR hWA hWB hinst hrate hx
 
 /-- **Completeness off the boundary.** For rational `A` (`n × n`) and `B` (`n × m`) given by
@@ -577,9 +536,10 @@ right shapes and `A` has an *uncontrollable mode with positive real part*: a com
 The certificate is built from a rational basis `W` of the left annihilator of the
 controllability matrix `[B, A B, …, Aⁿ⁻¹ B]`, the matrix `A_u` with `W A = A_u W`, and the
 instability certificate for `A_u` given by `InstabilityCert.exists_check_iff_exists_re_pos`.
-Completeness is a statement of existence: no solver is formalized. An uncontrollable mode on the
-imaginary axis, as an uncontrollable integrator, is not covered: no certificate with a positive
-rate exists then. -/
+Completeness is a statement of existence: no solver is formalized. When every uncontrollable
+mode has `re μ ≤ 0`, for instance when the only one is an uncontrollable integrator, no
+certificate with a positive rate exists. An uncontrollable integrator next to an uncontrollable
+mode with `re μ > 0` still has one. -/
 theorem exists_check_iff_exists_re_pos :
     (∃ c : UnstabilizableCert, c.check n m A B = true ∧ 0 < c.inst.rate) ↔
       isShape n n A = true ∧ isShape n m B = true ∧ ∃ μ : ℂ, 0 < μ.re ∧ ∃ w : Fin n → ℂ, w ≠ 0 ∧
