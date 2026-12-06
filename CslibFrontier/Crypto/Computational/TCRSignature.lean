@@ -797,18 +797,16 @@ noncomputable def tcrAdversary {k : ℕ} {Control : Type}
     let r0 := simRun machine word [] coins
     return (r0.2.getD [], encProd (encProd encBits encBits) encBits (keys, coins))
   find n stateWord hashKey := do
-    let saved := stateDecoder.decode stateWord
-    let keys := saved.1
-    let coins := saved.2
-    let word := simWordOf n keys.1
-    let fuel := simFuelOf c d n keys.1
+    let ((pk, sk), coins) := stateDecoder.decode stateWord
+    let word := simWordOf n pk
+    let fuel := simFuelOf c d n pk
     let r0 := simRun machine word [] coins
     match r0.2 with
     | none =>
       let (_, m₁, _) := outDecoder.decode r0.1
       return m₁
     | some m₀ =>
-      let ots ← S.sign keys.2 (otsMsg H n hashKey (H.eval n hashKey m₀))
+      let ots ← S.sign sk (otsMsg H n hashKey (H.eval n hashKey m₀))
       let reply := (encProd encBits encBits (hashKey, ots)).take fuel
       let r1 := simRun machine word reply coins
       let (_, m₁, _) := outDecoder.decode r1.1
