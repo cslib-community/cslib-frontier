@@ -17,6 +17,7 @@ import CslibFrontierResults.Entries.LocallyDecodable
 import CslibFrontierResults.Entries.ListDecodingCertificateBound
 import CslibFrontierResults.Entries.CombinatorialAuction
 import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
+import CslibFrontierResults.Entries.QueryDegreeSeparation
 import CslibFrontierResults.Entries.PermanentXorGadget
 import CslibFrontierResults.Entries.ODonnellCorrelationImmunity
 import CslibFrontierResults.Entries.GraphicalMarkovCE

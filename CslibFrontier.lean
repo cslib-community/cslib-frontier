@@ -536,6 +536,7 @@ public import CslibFrontier.Foundations.Data.List.EraseDups
 public import CslibFrontier.Foundations.Algebra.DFT
 public import CslibFrontier.Logics.Propositional.CNF.ExactOne.FromSAT
 public import CslibFrontier.Foundations.Quantum.Algebra.Consistency
+public import CslibFrontier.Computability.QueryComplexity.DegreeSeparation
 public import CslibFrontier.Computability.PolyTime.SparseMonomialJet
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.PolyClock
 public import CslibFrontier.Computability.Circuit.Boolean.Word.Rewire
