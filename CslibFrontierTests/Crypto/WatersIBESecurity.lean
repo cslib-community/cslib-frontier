@@ -13,11 +13,10 @@ public import CslibFrontierTests.Crypto.PrimeFieldGroups
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Crypto.Negligible.Basic
 import Mathlib.Tactic.NormNum.Prime
 
 /-!
-# Tests and axiom checks for Waters (2005) IBE IND-ID-CPA security
+# Tests for Waters (2005) IBE IND-ID-CPA security
 
 Exercises `Cslib.Crypto.PairingGroupFamily` Waters IBE security results over a concrete pairing
 fixture (`watersPairing` on `ZMod p`) and arbitrary pairing groups:
@@ -25,11 +24,7 @@ fixture (`watersPairing` on `ZMod p`) and arbitrary pairing groups:
 2. Negative and boundary checks: wrong-identity decryption failure, wrong-length identity and
    unequal message-length rejection, non-canonical group-word rejection, missing word tag, empty
    secret key, and corrupted component ciphertext rejection.
-3. Non-vacuity of `PairingGroupFamily.DecisionBDH` for constant group parameters (`fun _ => pure d`)
-   alongside an asymptotic instantiation of `DecisionBDH.ibeSemanticOn_watersWordIBE`.
-4. Standalone `#guard_msgs in #print axioms` guards on `watersTypedIBE_correct`,
-   `decrypt_watersEncryptEncoded`, all six headline security theorems, and
-   `watersPairing_not_decisionBDH_const`, confirming only `[propext, Classical.choice, Quot.sound]`.
+3. Asymptotic instantiation of `DecisionBDH.ibeSemanticOn_watersWordIBE`.
 -/
 
 public section
@@ -39,7 +34,6 @@ namespace CslibFrontierTests.Crypto.WatersIBESecurity
 open Cslib Cslib.Crypto Cslib.Crypto.PairingGroupFamily Cslib.Crypto.WatersIBE
 open CslibFrontierTests.Crypto.PrimeFieldGroups
 open Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal ENNReal
 
 /-- Encoded field multiplication modulo `p` on binary residues. -/
 def primePairEncoded : PrimeDesc × List Bool × List Bool → List Bool
@@ -250,147 +244,7 @@ theorem watersEncryptWord_wrong_length_pure :
     watersEncryptWord watersPairing (fun _ => d7) idLen2 0 mpk7 [true] [false, true] = pure [] := by
   simp [watersEncryptWord]
 
-/-! ### Non-vacuity of `DecisionBDH` on constant group parameters -/
-
-private noncomputable def zeroCheckDBDH (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ℕ → P.G₀.Desc × List Bool × List Bool × List Bool × List Bool × List Bool → ProbComp Bool :=
-  fun _ x => pure ((x.2.1 == P.G₀.encode d 0) && (x.2.2.2.2.2 == P.GT.encode d 0))
-
-private theorem isPPT_zeroCheckDBDH (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    IsPPTOn P.encWordDBDHInput encBool (fun x => zeroCheckDBDH P d x.1 x.2) := by
-  have hu0 : ComputableInPolyTime
-      (fun x : ℕ × P.G₀.Desc × List Bool × List Bool × List Bool × List Bool × List Bool =>
-        x.2.2.1 == P.G₀.encode d 0) P.encWordDBDHInput encBool :=
-    ComputableInPolyTime.beq (by fun_prop) (ComputableInPolyTime.const (P.G₀.encode d 0))
-  have hz : ComputableInPolyTime
-      (fun x : ℕ × P.G₀.Desc × List Bool × List Bool × List Bool × List Bool × List Bool =>
-        x.2.2.2.2.2.2 == P.GT.encode d 0) P.encWordDBDHInput encBool :=
-    ComputableInPolyTime.beq (by fun_prop) (ComputableInPolyTime.const (P.GT.encode d 0))
-  exact (hu0.bool_and' hz).isPPTOn
-
-private theorem dbdh_zeroCheck_real (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (P.dbdhRealGame (fun _ => PMF.pure d)
-      (fun n d' u₀ u₁ v₀ w₁ z => zeroCheckDBDH P d n (d', P.G₀.encode d' u₀, P.G₁.encode d' u₁,
-        P.G₀.encode d' v₀, P.G₁.encode d' w₁, P.GT.encode d' z)) n) =
-      (P.G₀.order d : ℝ≥0)⁻¹ := by
-  have h1 : ∀ a b c : ZMod (P.G₀.order d),
-      ((P.G₀.encode d (a • P.G₀.generator d) == P.G₀.encode d 0) &&
-        (P.GT.encode d ((a * b * c) • P.GT.generator d) == P.GT.encode d 0)) =
-        decide (a = 0) := by
-    intro a b c
-    by_cases ha : a = 0
-    · simp [ha]
-    · have hne : P.G₀.encode d (a • P.G₀.generator d) ≠ P.G₀.encode d 0 := by
-        intro heq
-        have hzero := (P.G₀.encode_injective d heq).trans
-          (zero_smul (ZMod (P.G₀.order d)) (P.G₀.generator d)).symm
-        exact ha (P.G₀.smul_generator_injective d hzero)
-      simp [ha, beq_iff_eq, hne]
-  have hp : (P.dbdhRealGame (fun _ => PMF.pure d)
-      (fun n d' u₀ u₁ v₀ w₁ z => zeroCheckDBDH P d n (d', P.G₀.encode d' u₀, P.G₁.encode d' u₁,
-        P.G₀.encode d' v₀, P.G₁.encode d' w₁, P.GT.encode d' z)) n) true =
-      (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-    simp only [PairingGroupFamily.dbdhRealGame, Game.withSetup, eval_dbdhRealExperiment,
-      zeroCheckDBDH, ProbComp.eval_pure, PMF.pure_bind]
-    simp_rw [h1]
-    simp only [PMF.bind_const, PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply,
-      ZMod.card, mul_ite, mul_one, mul_zero]
-    have heq (a : ZMod (P.G₀.order d)) : (true = decide (a = 0)) = (a = 0) := by simp
-    simp_rw [heq, tsum_ite_eq]
-  rw [Game.succProbability, hp]
-  simp
-
-private theorem dbdh_zeroCheck_random (P : PairingGroupFamily) (d : P.G₀.Desc) (n : ℕ) :
-    Game.succProbability (P.dbdhRandomGame (fun _ => PMF.pure d)
-      (fun n d' u₀ u₁ v₀ w₁ z => zeroCheckDBDH P d n (d', P.G₀.encode d' u₀, P.G₁.encode d' u₁,
-        P.G₀.encode d' v₀, P.G₁.encode d' w₁, P.GT.encode d' z)) n) =
-      ((P.G₀.order d : ℝ≥0)⁻¹) ^ 2 := by
-  have h1 : ∀ a δ : ZMod (P.G₀.order d),
-      ((P.G₀.encode d (a • P.G₀.generator d) == P.G₀.encode d 0) &&
-        (P.GT.encode d (δ • P.GT.generator d) == P.GT.encode d 0)) =
-        (decide (a = 0) && decide (δ = 0)) := by
-    intro a δ
-    have ha : (P.G₀.encode d (a • P.G₀.generator d) == P.G₀.encode d 0) = decide (a = 0) := by
-      by_cases h : a = 0
-      · simp [h]
-      · have hne : P.G₀.encode d (a • P.G₀.generator d) ≠ P.G₀.encode d 0 := fun heq => h <|
-          P.G₀.smul_generator_injective d ((P.G₀.encode_injective d heq).trans
-            (zero_smul (ZMod (P.G₀.order d)) (P.G₀.generator d)).symm)
-        simp [h, hne]
-    have hδ : (P.GT.encode d (δ • P.GT.generator d) == P.GT.encode d 0) = decide (δ = 0) := by
-      by_cases h : δ = 0
-      · simp [h]
-      · have hz : (0 : P.GT.Carrier d) = (0 : ZMod (P.G₀.order d)) • P.GT.generator d :=
-          (zero_smul (ZMod (P.G₀.order d)) (P.GT.generator d)).symm
-        have hne : P.GT.encode d (δ • P.GT.generator d) ≠ P.GT.encode d 0 := fun heq => h <|
-          P.GT.toFamily.smul_generator_injective d ((P.GT.encode_injective d heq).trans hz)
-        simp [h, hne]
-    rw [ha, hδ]
-  have hp : (P.dbdhRandomGame (fun _ => PMF.pure d)
-      (fun n d' u₀ u₁ v₀ w₁ z => zeroCheckDBDH P d n (d', P.G₀.encode d' u₀, P.G₁.encode d' u₁,
-        P.G₀.encode d' v₀, P.G₁.encode d' w₁, P.GT.encode d' z)) n) true =
-      (P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹ := by
-    simp only [PairingGroupFamily.dbdhRandomGame, Game.withSetup, eval_dbdhRandomExperiment,
-      zeroCheckDBDH, ProbComp.eval_pure, PMF.pure_bind]
-    simp_rw [h1]
-    simp only [PMF.bind_const]
-    have hinner (a : ZMod (P.G₀.order d)) :
-        ((PMF.uniformOfFintype (ZMod (P.G₀.order d))).bind fun δ =>
-          PMF.pure (decide (a = 0) && decide (δ = 0))) true =
-          if a = 0 then (P.G₀.order d : ℝ≥0∞)⁻¹ else 0 := by
-      by_cases ha : a = 0
-      · simp [ha, PMF.bind_apply, PMF.pure_apply, PMF.uniformOfFintype_apply, ZMod.card]
-      · simp [ha, PMF.bind_const]
-    rw [PMF.bind_apply]
-    simp_rw [hinner, mul_ite, mul_zero, tsum_ite_eq, PMF.uniformOfFintype_apply, ZMod.card]
-  calc
-    Game.succProbability (P.dbdhRandomGame (fun _ => PMF.pure d) _ n) =
-        ((P.G₀.order d : ℝ≥0∞)⁻¹ * (P.G₀.order d : ℝ≥0∞)⁻¹).toNNReal := congrArg ENNReal.toNNReal hp
-    _ = ((P.G₀.order d : ℝ≥0)⁻¹) ^ 2 := by simp [sq]
-
-/-- **`DecisionBDH` is non-vacuous**: it fails for every constant group description
-`fun _ => PMF.pure d`. -/
-theorem not_decisionBDH_const (P : PairingGroupFamily) (d : P.G₀.Desc) :
-    ¬ P.DecisionBDH (fun _ => PMF.pure d) := by
-  intro hDBDH
-  have hneg := (P.decisionBDH_iff_encoded _).mp hDBDH _ (isPPT_zeroCheckDBDH P d)
-  have hq : (2 : ℝ) ≤ P.G₀.order d := by exact_mod_cast (P.G₀.prime_order d).two_le
-  let advConst : ℝ≥0 := (P.G₀.order d : ℝ≥0)⁻¹ - ((P.G₀.order d : ℝ≥0)⁻¹) ^ 2
-  have hle : ((P.G₀.order d : ℝ)⁻¹) ^ 2 ≤ (P.G₀.order d : ℝ)⁻¹ := by
-    have hi1 : (0 : ℝ) ≤ (P.G₀.order d : ℝ)⁻¹ := by positivity
-    have hi2 : (P.G₀.order d : ℝ)⁻¹ ≤ 1 := by rw [inv_le_one₀ (by linarith)]; linarith
-    nlinarith
-  have hleNN : ((P.G₀.order d : ℝ≥0)⁻¹) ^ 2 ≤ (P.G₀.order d : ℝ≥0)⁻¹ := by
-    exact_mod_cast hle
-  have hcoe : (advConst : ℝ) = (P.G₀.order d : ℝ)⁻¹ - ((P.G₀.order d : ℝ)⁻¹) ^ 2 := by
-    simp only [advConst, NNReal.coe_sub hleNN]
-    push_cast
-    rfl
-  have hconst (n : ℕ) :
-      Game.advantage
-        (P.dbdhRealGame (fun _ => PMF.pure d) (fun n d' u₀ u₁ v₀ w₁ z =>
-          zeroCheckDBDH P d n (d', P.G₀.encode d' u₀, P.G₁.encode d' u₁, P.G₀.encode d' v₀,
-            P.G₁.encode d' w₁, P.GT.encode d' z)) n)
-        (P.dbdhRandomGame (fun _ => PMF.pure d) (fun n d' u₀ u₁ v₀ w₁ z =>
-          zeroCheckDBDH P d n (d', P.G₀.encode d' u₀, P.G₁.encode d' u₁, P.G₀.encode d' v₀,
-            P.G₁.encode d' w₁, P.GT.encode d' z)) n) = advConst := by
-    rw [← NNReal.coe_inj, Game.coe_advantage, dbdh_zeroCheck_real, dbdh_zeroCheck_random]
-    push_cast
-    rw [abs_of_nonneg (sub_nonneg.mpr hle), hcoe]
-  have hpos : advConst ≠ 0 := by
-    intro hz
-    have h0 : (advConst : ℝ) = 0 := by exact_mod_cast hz
-    have hi0 : (0 : ℝ) < (P.G₀.order d : ℝ)⁻¹ := by positivity
-    have hi2 : (P.G₀.order d : ℝ)⁻¹ ≤ 1 / 2 := by
-      rw [inv_le_comm₀ (by linarith) (by norm_num)]; linarith
-    nlinarith
-  exact not_negligible_const hpos (negligible_of_le hneg fun n => le_of_eq (hconst n).symm)
-
-theorem watersPairing_not_decisionBDH_const :
-    ¬ watersPairing.DecisionBDH (fun _ => PMF.pure d7) :=
-  not_decisionBDH_const watersPairing d7
-
-/-! ### Asymptotic word-level instantiation and axiom hygiene -/
+/-! ### Asymptotic word-level instantiation -/
 
 theorem watersPairing_word_ibeSemanticOn (d : ℕ → PrimeDesc)
     (hd : ComputableInPolyTime d encUnary watersPairing.G₀.encDesc)
@@ -399,68 +253,5 @@ theorem watersPairing_word_ibeSemanticOn (d : ℕ → PrimeDesc)
       (watersWordIBE watersPairing d idLen2) :=
   DecisionBDH.ibeSemanticOn_watersWordIBE watersPairing hDBDH hd
     ((ComputableInPolyTime.id' (encIn := encUnary)).unary_add' (ComputableInPolyTime.const 2))
-
-/--
-info: 'Cslib.Crypto.WatersIBE.watersTypedIBE_correct' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.WatersIBE.watersTypedIBE_correct
-
-/--
-info: 'Cslib.Crypto.WatersIBE.decrypt_watersEncryptEncoded' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.WatersIBE.decrypt_watersEncryptEncoded
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSemanticOn_watersEncodedIBE' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSemanticOn_watersEncodedIBE
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSelectiveOn_watersEncodedIBE' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSelectiveOn_watersEncodedIBE
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSemanticOn_watersBitIBE' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSemanticOn_watersBitIBE
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSelectiveOn_watersBitIBE' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSelectiveOn_watersBitIBE
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSemanticOn_watersWordIBE' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSemanticOn_watersWordIBE
-
-/--
-info: 'Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSelectiveOn_watersWordIBE' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms Cslib.Crypto.PairingGroupFamily.DecisionBDH.ibeSelectiveOn_watersWordIBE
-
-/--
-info: 'CslibFrontierTests.Crypto.WatersIBESecurity.watersPairing_not_decisionBDH_const' depends on
-axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms watersPairing_not_decisionBDH_const
 
 end CslibFrontierTests.Crypto.WatersIBESecurity

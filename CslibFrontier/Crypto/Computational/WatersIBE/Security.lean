@@ -35,14 +35,17 @@ import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Negligible.InversePolynomial
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
+import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
 import CslibFrontier.Languages.Probabilistic.Simulation
 import CslibFrontier.Languages.Probabilistic.Simulation.CloseTo
 import CslibFrontier.Languages.Probabilistic.Traverse
 import CslibFrontier.Languages.Probabilistic.UniformNat
 import CslibFrontier.Languages.Probabilistic.UntilBad
+import CslibFrontier.Probability.IID
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Uniform.ZModSMul
@@ -2036,15 +2039,6 @@ private theorem watersAdvBounds_exists (P : PairingGroupFamily) {d : ℕ → P.G
         _ = (cq2 * kc2 ^ dq2) * (n + 1) ^ (d2 * dq2) := by rw [mul_pow, ← pow_mul]; ring
     exact (hq2 (n, state, ct)).1.mono hbd
 
-private theorem pmf_toOuterMeasure_ne_top {α : Type*} (μ : PMF α) (s : Set α) :
-    μ.toOuterMeasure s ≠ ⊤ := by
-  refine ne_top_of_le_ne_top ENNReal.one_ne_top ?_
-  rw [← PMF.tsum_coe μ, PMF.toOuterMeasure_apply]
-  refine tsum_le_tsum fun x => ?_
-  by_cases hx : x ∈ s
-  · simp only [Set.indicator_of_mem hx, le_refl]
-  · simp only [Set.indicator_of_notMem hx, zero_le]
-
 private theorem game_succProb_eq_toOuterMeasure (g : Game) :
     (g.succProbability : ℝ) = (g.toOuterMeasure {true}).toReal := by
   have htop : g true ≠ ⊤ := ne_top_of_le_ne_top ENNReal.one_ne_top (PMF.coe_le_one g true)
@@ -2081,9 +2075,9 @@ private theorem closeTo_map_of_advantage_le {α β : Type} (μ : PMF α) (ν : P
   have hle : ((μ.map f).toOuterMeasure event).toReal ≤
       (ν.toOuterMeasure event).toReal + (ε : ℝ) := by linarith [(abs_le.mp hdiff).2]
   have hofReal := ENNReal.ofReal_le_ofReal hle
-  rw [ENNReal.ofReal_toReal (pmf_toOuterMeasure_ne_top _ _),
+  rw [ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _),
     ENNReal.ofReal_add ENNReal.toReal_nonneg (NNReal.coe_nonneg ε),
-    ENNReal.ofReal_toReal (pmf_toOuterMeasure_ne_top _ _)] at hofReal
+    ENNReal.ofReal_toReal (PMF.toOuterMeasure_ne_top _ _)] at hofReal
   simpa only [ENNReal.ofReal_coe_nnreal] using hofReal
 
 private theorem closeTo_map_sampleExp (F : PrimeOrderGroupFamily) (n : ℕ) (d : F.Desc) :
@@ -2297,12 +2291,6 @@ private noncomputable def watersEncryptUnif (P : PairingGroupFamily) (dn : P.G�
     (PMF.uniformOfFintype (ZMod (P.G₀.order dn))).map (watersEncryptDet P dn len mpk ident mWord)
   else PMF.pure []
 
-private theorem iid_uniformOfFintype {α : Type*} [Fintype α] [Nonempty α] (m : ℕ) :
-    PMF.iid (PMF.uniformOfFintype α) m = PMF.uniformOfFintype (Fin m → α) := by
-  ext f
-  simp only [PMF.iid_apply, PMF.uniformOfFintype_apply, Finset.prod_const, Finset.card_univ,
-    Fintype.card_fin, Fintype.card_fun, ENNReal.inv_pow, Nat.cast_pow]
-
 private theorem closeTo_watersSetup_unif (P : PairingGroupFamily) (d : ℕ → P.G₀.Desc)
     (ℓ : ℕ → ℕ) (n : ℕ) :
     CloseTo (ProbComp.eval (watersSetup P d ℓ n)) (watersSetupUnif P (d n) (ℓ n))
@@ -2336,7 +2324,7 @@ private theorem closeTo_watersSetup_unif (P : PairingGroupFamily) (d : ℕ → P
         uL.map fun zT => watersSetupDet P dn (ℓ n) a b zH zT := rfl
   have ha := closeTo_map_sampleExp P.G₀ n dn
   have hb := closeTo_iid_sampleExp P.G₀ n dn (ℓ n)
-  rw [iid_uniformOfFintype] at hb
+  rw [PMF.iid_uniformOfFintype] at hb
   have hc4 (a b zH : ZMod q) := hb.map (watersSetupDet P dn (ℓ n) a b zH)
   have hc3 (a b : ZMod q) := ha.bind fun zH _ => hc4 a b zH
   have hc2 (a : ZMod q) := ha.bind fun b _ => hc3 a b
@@ -3151,7 +3139,7 @@ private theorem closeTo_watersSim_afterSeedX (P : PairingGroupFamily)
     simp only [PMF.bind_map, Function.comp_def]
   have ha := closeTo_map_sampleExp P.G₀ n dn
   have hb := closeTo_iid_sampleExp P.G₀ n dn (ℓ n)
-  rw [iid_uniformOfFintype] at hb
+  rw [PMF.iid_uniformOfFintype] at hb
   have h3 : CloseTo (((P.G₀.sampleExp n dn).eval.map (↑· : ℕ → ZMod q)).bind fun yH' =>
         (PMF.map (fun (f : Fin (ℓ n) → ℕ) i => (f i : ZMod q))
           (PMF.iid (P.G₀.sampleExp n dn).eval (ℓ n))).bind fun yT' => fUnif yH' yT')
@@ -3183,22 +3171,13 @@ private theorem advantage_dbdhRealGame_watersDBDHDistinguisherUnifGame_le (P : P
     CloseTo.bind_right _ fun c _ => ?_
   simp only [watersDBDHDistinguisher, watersSimSetup, watersSimPack, ProbComp.eval_bind,
     ProbComp.eval_pure, ProbComp.eval_replicate_iid, ProbComp.eval_sampleDyadicIndex,
-    PMF.bind_bind, PMF.bind_map, PMF.pure_bind, iid_uniformOfFintype, PMF.iid_map,
+    PMF.bind_bind, PMF.bind_map, PMF.pure_bind, PMF.iid_uniformOfFintype, PMF.iid_map,
     Function.comp_def, eval_run_interpret_sumHandler]
   refine CloseTo.bind_right _ fun kIdx _ =>
     CloseTo.bind_right _ fun xH _ =>
     CloseTo.bind_right _ fun xT _ => ?_
   exact closeTo_watersSim_afterSeedX P M_bound hisElem_sound B bit n a b c kIdx.val xH.val
     (fun i => (xT i).val)
-
-private theorem zmod_neg_mod (q u : ℕ) [NeZero q] :
-    (((q - u % q : ℕ) : ZMod q)) = -(u : ZMod q) := by
-  have hlt : u % q < q := Nat.mod_lt u (NeZero.pos q)
-  have hsum : (q - u % q) + u % q = q := Nat.sub_add_cancel hlt.le
-  have hcast : (((q - u % q : ℕ) : ZMod q) + ((u % q : ℕ) : ZMod q)) = 0 := by
-    rw [← Nat.cast_add, hsum, ZMod.natCast_self]
-  rw [eq_neg_iff_add_eq_zero]
-  simpa only [ZMod.natCast_mod] using hcast
 
 private theorem watersSimCallerUnifM_eq_watersSetupDet (P : PairingGroupFamily) (dn : P.G₀.Desc)
     (len n m kIdx xH : ℕ) (xT : Fin len → ℕ) (a b yH : ZMod (P.G₀.order dn))
@@ -3249,7 +3228,7 @@ private theorem zmod_watersSimFMod (q kIdx m xH : ℕ) [NeZero q] (xT : List ℕ
       (((xH + (q - (kIdx * m) % q)) % q : ℕ) : ZMod q) +
         (watersSumXT xT ident : ZMod q) := by
   dsimp only [watersSimFMod]
-  simp only [ZMod.natCast_mod, Nat.cast_add, zmod_neg_mod]
+  simp only [ZMod.natCast_mod, Nat.cast_add, ZMod.natCast_sub_mod_eq_neg]
   ring
 
 private theorem list_foldl_waters_linear_zmod (q : ℕ) [NeZero q] (a : ZMod q) (l : List Bool)
@@ -3389,10 +3368,10 @@ private theorem watersSimKeyWord_eq_keyGenDet (P : PairingGroupFamily) (dn : P.G
       BinaryGcd.modInv (watersSimFMod q kIdx m xH (List.ofFn xT) ident) q) % q) % q : ℕ) :
       ZMod q) =
       -((yH + (watersSumXT (List.ofFn fun i => (yT i).val) ident : ZMod q)) * fZ⁻¹) := by
-    rw [ZMod.natCast_mod, zmod_neg_mod, Nat.cast_mul, hjMod, hinvF]
+    rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg, Nat.cast_mul, hjMod, hinvF]
   have hcoeff2 : (((q - BinaryGcd.modInv (watersSimFMod q kIdx m xH (List.ofFn xT) ident) q % q) %
       q : ℕ) : ZMod q) = -fZ⁻¹ := by
-    rw [ZMod.natCast_mod, zmod_neg_mod, hinvF]
+    rw [ZMod.natCast_mod, ZMod.natCast_sub_mod_eq_neg, hinvF]
   dsimp only [q] at hfmod hcoeff1 hcoeff2
   dsimp only [watersSimKeyWord, watersKeyGenDet]
   rw [hdc]
@@ -4317,7 +4296,8 @@ private theorem watersSimFMod_eq_zero_iff_seedZero {L m len q : ℕ} (hq : (L + 
     rw [show ((xH.val + watersSumXT (List.ofFn fun i => (xT i).val) ident : ZMod q) -
         ((kIdx.val * m : ℕ) : ZMod q)) =
         ((watersSimFMod q kIdx.val m xH.val (List.ofFn fun i => (xT i).val) ident : ℕ) : ZMod q)
-      from by rw [zmod_watersSimFMod, ZMod.natCast_mod, Nat.cast_add, zmod_neg_mod]; ring]
+      from by rw [zmod_watersSimFMod, ZMod.natCast_mod, Nat.cast_add,
+        ZMod.natCast_sub_mod_eq_neg]; ring]
     constructor
     · intro h; rw [h, Nat.cast_zero]
     · intro h; exact Nat.eq_zero_of_dvd_of_lt ((ZMod.natCast_eq_zero_iff _ q).mp h) hlt
@@ -4583,39 +4563,24 @@ private theorem waters_decouple_bit_bound (P : PairingGroupFamily)
     rw [watersIBEUnifGame_eq_watersOutcome, watersDBDHDistinguisherUnifGame_eq_watersOutcome]
     dsimp only [PMF.map]
     simp only [PMF.bind_apply, PMF.pure_apply, Function.comp_def, ← ENNReal.tsum_mul_left]
-    refine ⟨tsum_le_tsum fun r => ?_, tsum_le_tsum fun r => ?_⟩
-    · by_cases hsupp : r ∈ (watersOutcomePMF P d ℓ isElemT adv b n).support
-      · by_cases hr1 : r.1 = true
-        · obtain ⟨hident, hnq, hqlen⟩ :=
-            watersOutcomePMF_support_spec P hisElem_sound B b n hsupp hr1
-          have : NeZero L := ⟨(lt_of_le_of_lt (Nat.zero_le _) hL).ne'⟩
-          have : NeZero m := ⟨hm.ne'⟩
-          have hw := goodWatersSeed_prob_window hq hm hL hqm hident hnq hqlen
-          simp only [hr1, ↓reduceIte, mul_one]
-          rw [mul_comm _ ((watersOutcomePMF P d ℓ isElemT adv b n) r)]
-          gcongr; exact hw.1
-        · have hrf : r.1 = false := Bool.eq_false_iff.mpr hr1
-          simp only [hrf, Bool.false_eq_true, eq_comm (a := true), ↓reduceIte, PMF.pure_apply,
-            mul_zero, le_refl]
-      · have hz : watersOutcomePMF P d ℓ isElemT adv b n r = 0 :=
-          (PMF.apply_eq_zero_iff _ _).mpr hsupp
-        simp only [hz, zero_mul, mul_zero, le_refl]
-    · by_cases hsupp : r ∈ (watersOutcomePMF P d ℓ isElemT adv b n).support
-      · by_cases hr1 : r.1 = true
-        · obtain ⟨hident, hnq, hqlen⟩ :=
-            watersOutcomePMF_support_spec P hisElem_sound B b n hsupp hr1
-          have : NeZero L := ⟨(lt_of_le_of_lt (Nat.zero_le _) hL).ne'⟩
-          have : NeZero m := ⟨hm.ne'⟩
-          have hw := goodWatersSeed_prob_window hq hm hL hqm hident hnq hqlen
-          simp only [hr1, ↓reduceIte, mul_one]
-          rw [mul_comm _ ((watersOutcomePMF P d ℓ isElemT adv b n) r)]
-          gcongr; exact hw.2
-        · have hrf : r.1 = false := Bool.eq_false_iff.mpr hr1
-          simp only [hrf, Bool.false_eq_true, eq_comm (a := true), ↓reduceIte, PMF.pure_apply,
-            mul_zero, le_refl]
-      · have hz : watersOutcomePMF P d ℓ isElemT adv b n r = 0 :=
-          (PMF.apply_eq_zero_iff _ _).mpr hsupp
-        simp only [hz, zero_mul, mul_zero, le_refl]
+    refine (fun h : ∀ r, _ ∧ _ =>
+      ⟨tsum_le_tsum fun r => (h r).1, tsum_le_tsum fun r => (h r).2⟩) fun r => ?_
+    by_cases hsupp : r ∈ (watersOutcomePMF P d ℓ isElemT adv b n).support
+    · by_cases hr1 : r.1 = true
+      · obtain ⟨hident, hnq, hqlen⟩ :=
+          watersOutcomePMF_support_spec P hisElem_sound B b n hsupp hr1
+        have : NeZero L := ⟨(lt_of_le_of_lt (Nat.zero_le _) hL).ne'⟩
+        have : NeZero m := ⟨hm.ne'⟩
+        have hw := goodWatersSeed_prob_window hq hm hL hqm hident hnq hqlen
+        simp only [hr1, ↓reduceIte, mul_one]
+        rw [mul_comm ((γ - δ : ℝ≥0) : ℝ≥0∞), mul_comm (γ : ℝ≥0∞)]
+        exact ⟨by gcongr; exact hw.1, by gcongr; exact hw.2⟩
+      · have hrf : r.1 = false := Bool.eq_false_iff.mpr hr1
+        simp only [hrf, Bool.false_eq_true, eq_comm (a := true), ↓reduceIte, PMF.pure_apply,
+          mul_zero, le_refl, and_self]
+    · have hz : watersOutcomePMF P d ℓ isElemT adv b n r = 0 :=
+        (PMF.apply_eq_zero_iff _ _).mpr hsupp
+      simp only [hz, zero_mul, mul_zero, le_refl, and_self]
   have ht1 := ENNReal.toReal_mono (PMF.apply_ne_top _ _) hbit.1
   have ht2 := ENNReal.toReal_mono (ENNReal.mul_ne_top ENNReal.coe_ne_top (PMF.apply_ne_top _ _))
     hbit.2
