@@ -453,7 +453,8 @@ oracle `B`: succeeds (`true`) when the output list fails completeness at correla
 
 /-- Pruned simultaneous list-decoding failure `Game` for `oracleListDecodePruned` against Boolean
 oracle `B`: succeeds (`true`) when the output list fails Goldreich Theorem 7.8 completeness,
-soundness (`1 / 2 + 1 / (2 * precision n)`), `Nodup`, or size `≤ (precision n) ^ 2`. -/
+soundness (`1 / 2 + 1 / (2 * precision n)`), element length (`w.length = n`), `Nodup`, or
+size `≤ (precision n) ^ 2`. -/
 @[expose] noncomputable def listDecodePrunedFailureGame (precision : ℕ → ℕ)
     (B : ∀ n, BitString n → Bool) (n : ℕ) : Game :=
   letI := Classical.propDecidable
@@ -463,6 +464,7 @@ soundness (`1 / 2 + 1 / (2 * precision n)`), `Nodup`, or size `≤ (precision n)
       1 / 2 + 1 / (precision n : ℝ) ≤ agreement (B n) x → List.ofFn x ∈ res.1) ∧
       (∀ x : BitString n, List.ofFn x ∈ res.1 →
         1 / 2 + 1 / (2 * (precision n : ℝ)) ≤ agreement (B n) x) ∧
+      (∀ w ∈ res.1, w.length = n) ∧
       res.1.Nodup ∧ res.1.length ≤ (precision n) ^ 2))
 
 private theorem succProbability_map_decide_not_le {α : Type*} (p : PMF α) (P : α → Prop)
@@ -525,6 +527,7 @@ theorem succProbability_listDecodePrunedFailureGame_le_half (precision : ℕ →
     (∀ x : BitString n, 1 / 2 + 1 / (precision n : ℝ) ≤ agreement (B n) x → List.ofFn x ∈ L) ∧
     (∀ x : BitString n, List.ofFn x ∈ L →
       1 / 2 + 1 / (2 * (precision n : ℝ)) ≤ agreement (B n) x) ∧
+    (∀ w ∈ L, w.length = n) ∧
     L.Nodup ∧ L.length ≤ (precision n) ^ 2}
   have hgood := oracleListDecodePruned_bitStringOracle_simultaneous_success_ge_half
     ⟨n, precision n⟩ hprec (B n)
