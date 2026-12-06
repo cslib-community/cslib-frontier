@@ -71,8 +71,8 @@ adaptation (`trinomialPolyHash` below `FeistelPerm.childRouterThreshold`) under
   Lines 2–5.
 * `TreeSchedule.GoodSeedQuery`, `TreeSchedule.goodSeedSpec`, `TreeSchedule.goodSeedLaw`,
   `TreeSchedule.queryGoodOrArb`: good-seed dominance oracle for `sampleGoodNodeSeed`.
-* `TreeSchedule.singleNodeFresh`: single-node `OracleComp` resampling chain with forced
-  parent-reset flags.
+* `TreeSchedule.singleNodeStep`, `TreeSchedule.singleNodeFresh`: single-node `OracleComp`
+  resampling step and full trace chain with forced parent-reset flags.
 
 ## Main results
 
@@ -335,7 +335,11 @@ theorem evalWith_sampleGoodNodeSeed_some_le (hcr : P.ConcentrationReady)
 variable (P)
 
 open Classical in
-private noncomputable def singleNodeStep (L : ℕ) (hL : L ≤ P.depth)
+/-- Single-step transition of the idealized single-node resampling process: resamples via
+`queryGoodOrArb` on a forced parent reset or when the current seed `g` fails `IsGoodNodeSeed` on
+`ev.val`, and keeps `g` otherwise. -/
+@[expose]
+noncomputable def singleNodeStep (L : ℕ) (hL : L ≤ P.depth)
     (ev : ResetStep (Finset (P.PrimId L))) (g : P.NodeSeed L) :
     OracleComp P.goodSeedSpec (P.NodeSeed L) :=
   if ev.reset then
@@ -373,6 +377,15 @@ noncomputable def singleNodeFresh (L : ℕ) (hL : L ≤ P.depth)
     OracleComp P.goodSeedSpec (P.NodeSeed L) := do
   let g ← P.queryGoodOrArb L hL s₀
   P.singleNodeRem L hL evs g
+
+/-- Unfolding of `singleNodeFresh` as an initial `queryGoodOrArb` draw followed by folding
+`singleNodeStep` across `evs`. -/
+theorem singleNodeFresh_eq_foldlM (L : ℕ) (hL : L ≤ P.depth)
+    (s₀ : Finset (P.PrimId L)) (evs : List (ResetStep (Finset (P.PrimId L)))) :
+    P.singleNodeFresh L hL s₀ evs =
+      (P.queryGoodOrArb L hL s₀ >>= fun g =>
+        evs.foldlM (fun cur ev => P.singleNodeStep L hL ev cur) g) := by
+  rfl
 
 /-- On an empty trace `[]`, `singleNodeFresh` performs a single `queryGoodOrArb` draw on `s₀`. -/
 theorem singleNodeFresh_nil (L : ℕ) (hL : L ≤ P.depth) (s₀ : Finset (P.PrimId L)) :

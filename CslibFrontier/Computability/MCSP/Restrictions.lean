@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.MCSP.Basic
 public import Mathlib.Data.Finset.Piecewise
 import CslibFrontier.Computability.Circuit.Boolean.BinaryCost
 import CslibFrontier.Computability.Circuit.Boolean.Hierarchy
+import CslibFrontier.Foundations.Data.BitString.Agree
 import Mathlib.Data.Finset.Sigma
 import Mathlib.Data.Finset.Sum
 
@@ -51,6 +52,8 @@ the unconditional De Morgan circuit lower bound
 
 ## Main results
 
+* `Cslib.MCSP.Restrictions.card_univ_sdiff_le_of_accepts_agreeing`: a sparse accepting
+  subcube has at most as many free coordinates as the logarithmic bound on accepted tables.
 * `Cslib.MCSP.Restrictions.pow_card_inessential_le`: inessential free positions in an accepting
   restriction generate an accepting subcube.
 * `Cslib.MCSP.Restrictions.card_accepting_mcspSquare_le`: upper bound on accepted tables of
@@ -100,6 +103,26 @@ noncomputable def acceptingTables (f : BitString n → Bool) : Finset (BitString
     t ∈ acceptingTables f ↔ f t = true := by
   simp [acceptingTables]
 
+/-- Each assignment to the free coordinates extends to a different accepting table. -/
+private theorem pow_card_le_acceptingTables_of_agrees_off {f : BitString n → Bool}
+    (center : BitString n) (free : Finset (Fin n))
+    (hAccept : ∀ t : BitString n, (∀ i ∉ free, t i = center i) → f t = true) :
+    2 ^ free.card ≤ (acceptingTables f).card := by
+  classical
+  rw [← Cslib.BitString.card_filter_forall_notMem_eq free center]
+  exact Finset.card_le_card fun t ht =>
+    mem_acceptingTables.mpr (hAccept t (Finset.mem_filter.mp ht).2)
+
+/-- If every table agreeing with `center` on `fixed` is accepted and at most `2 ^ B` tables
+are accepted, at most `B` coordinates lie outside `fixed`. -/
+theorem card_univ_sdiff_le_of_accepts_agreeing {f : BitString n → Bool} {B : ℕ}
+    (hSparse : (acceptingTables f).card ≤ 2 ^ B) (center : BitString n) (fixed : Finset (Fin n))
+    (hAccept : ∀ t : BitString n, (∀ i ∈ fixed, t i = center i) → f t = true) :
+    (Finset.univ \ fixed).card ≤ B := by
+  have hCount := pow_card_le_acceptingTables_of_agrees_off center (Finset.univ \ fixed)
+    (fun t ht => hAccept t fun i hi => ht i fun hFree => (Finset.mem_sdiff.mp hFree).2 hi)
+  exact (Nat.pow_le_pow_iff_right (by decide : 1 < (2 : ℕ))).mp (hCount.trans hSparse)
+
 /-- Inessential coordinates can be changed together without changing the result. -/
 private theorem eq_of_agree_off {f : BitString n → Bool} (ignored : Finset (Fin n))
     (h : ∀ i ∈ ignored, ¬ EssentialAt f i) {x y : BitString n}
@@ -135,32 +158,18 @@ theorem pow_card_inessential_le (f : BitString n → Bool) (center : BitString n
   have hInessential : ∀ i ∈ ignored, ¬EssentialAt restricted i := by
     intro i hi he
     exact (Finset.mem_sdiff.mp hi).2 (Finset.mem_filter.mpr ⟨hFree hi, he⟩)
-  let table (bits : (i : ignored) → Bool) : BitString n :=
-    fun i => if h : i ∈ ignored then bits ⟨i, h⟩ else center i
-  have hAccept (bits : (i : ignored) → Bool) : table bits ∈ acceptingTables f := by
-    have hAgree : ∀ i ∉ ignored, table bits i = center i := by
-      intro i hi
-      simp [table, hi]
-    have hRestricted := eq_of_agree_off ignored hInessential hAgree
-    have hTable : free.piecewise (table bits) center = table bits := by
-      funext i
-      by_cases hi : i ∈ free
-      · simp [Finset.piecewise_eq_of_mem _ _ _ hi]
-      · simp [Finset.piecewise_eq_of_notMem _ _ _ hi, table,
-          show i ∉ ignored from fun h => hi (hFree h)]
-    have hSelf : free.piecewise center center = center := by
-      funext i
-      simp [Finset.piecewise]
-    simpa [restricted, hTable, hSelf, acceptingTables, hCenter] using hRestricted
-  let into (bits : (i : ignored) → Bool) : acceptingTables f := ⟨table bits, hAccept bits⟩
-  have hInjective : Function.Injective into := by
-    intro a b h
+  refine pow_card_le_acceptingTables_of_agrees_off center ignored (fun t hAgree => ?_)
+  have hRestricted := eq_of_agree_off ignored hInessential hAgree
+  have hTable : free.piecewise t center = t := by
     funext i
-    have hi := congrFun (congrArg Subtype.val h) i.val
-    simpa [into, table, i.property] using hi
-  change 2 ^ ignored.card ≤ (acceptingTables f).card
-  simpa only [Fintype.card_fun, Fintype.card_coe, Fintype.card_bool] using
-    Fintype.card_le_of_injective into hInjective
+    by_cases hi : i ∈ free
+    · simp [Finset.piecewise_eq_of_mem _ _ _ hi]
+    · exact (Finset.piecewise_eq_of_notMem _ _ _ hi).trans
+        (hAgree i (fun h => hi (hFree h))).symm
+  have hSelf : free.piecewise center center = center := by
+    funext i
+    simp [Finset.piecewise]
+  simpa [restricted, hTable, hSelf, hCenter] using hRestricted
 
 end Restrictions
 
@@ -538,32 +547,15 @@ open CornerCertificates
 private theorem mcspSquare_cornerInputs_bound (m : ℕ) (hm : 1 ≤ m)
     (c : Circuit signature (2 ^ m) 1) (hc : c.Computes interpretation (single (mcspSquare m)))
     (b : Bool) : 2 ^ m ≤ (cornerInputs c.program (c.outputs 0) b).card + descriptionBitBound m := by
-  classical
-  let fixed := cornerInputs c.program (c.outputs 0) b
-  let free := Finset.univ \ fixed
-  let center : BitString (2 ^ m) := fun _ => b
-  have hCenter : mcspSquare m center = true := mcspSquare_constant_table m hm b
-  have hRoot : cornerValue c.program b (c.outputs 0) = true := by
-    change c.eval interpretation center 0 = true
-    exact (congrFun (hc center) 0).trans hCenter
-  have hAll (x : BitString (2 ^ m)) : mcspSquare m (free.piecewise x center) = true := by
-    have hTrace := agrees_on_cornerInputs c.program (c.outputs 0) b hRoot
-      (free.piecewise x center) (fun i hi => by
-        have hNot : i ∉ free := fun h => (Finset.mem_sdiff.mp h).2 hi
-        simp [Finset.piecewise_eq_of_notMem _ _ _ hNot, center])
-    change c.eval interpretation (free.piecewise x center) 0 = true at hTrace
-    rw [hc] at hTrace
-    exact hTrace
-  have hEmpty :
-      essentialPositions (fun x => mcspSquare m (free.piecewise x center)) free = ∅ := by
-    ext i
-    simp [essentialPositions, EssentialAt, hAll]
-  have hLoss := mcspSquare_restriction_loss m center free hCenter
-  rw [hEmpty, Finset.card_empty, Nat.zero_add] at hLoss
-  have hSplit := Finset.card_sdiff_add_card_eq_card (Finset.subset_univ fixed)
-  simp only [Finset.card_univ, Fintype.card_fin] at hSplit
-  change free.card + fixed.card = 2 ^ m at hSplit
-  change 2 ^ m ≤ fixed.card + descriptionBitBound m
+  have hRoot : cornerValue c.program b (c.outputs 0) = true :=
+    (congrFun (hc (fun _ => b)) 0).trans (mcspSquare_constant_table m hm b)
+  have hFree := card_univ_sdiff_le_of_accepts_agreeing (card_accepting_mcspSquare_le m)
+    (fun _ => b) (cornerInputs c.program (c.outputs 0) b) (fun x hx => by
+      have hTrace := agrees_on_cornerInputs c.program (c.outputs 0) b hRoot x hx
+      change c.eval interpretation x 0 = true at hTrace
+      rwa [hc] at hTrace)
+  rw [Finset.card_sdiff_of_subset (Finset.subset_univ _), Finset.card_univ,
+    Fintype.card_fin] at hFree
   omega
 
 /-- Near twice the truth-table length, with an explicit loss of order `m^2 log m`. -/
