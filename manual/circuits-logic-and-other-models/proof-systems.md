@@ -1202,9 +1202,14 @@ over a field. If every input has total degree at most `D` in `n = card σ` varia
 no Boolean solution, then `NS.refutableInDegree_of_forall_not_isBoolSolution` gives a
 Nullstellensatz refutation of degree at most `n + D`, and `PC.RefutableInDegree.of_ns` transfers
 it to polynomial calculus (`NS.refutableInDegree_iff`, `PC.refutableInDegree_iff`). The proof uses
-Mathlib's Combinatorial Nullstellensatz. The bound `n + D` comes from that argument; the sharper
-polynomial calculus bound `max(D, n + 1)` of Impagliazzo, Pudlák and Sgall (Lemma 4.1) is not
-formalized. Two helpers support these results:
+Mathlib's Combinatorial Nullstellensatz, and the bound `n + D` is sharp for static Nullstellensatz
+(witnessed by `1 + X₀ X₁` over `ℚ` in
+[`CslibFrontierTests/ProofComplexity/Algebraic.lean`](../../CslibFrontierTests/ProofComplexity/Algebraic.lean)).
+For polynomial calculus, `PC.refutableInDegree_of_forall_not_isBoolSolution_max` and
+`PC.refutableInDegree_max_iff` formalize the sharper completeness bound `max D (n + 1)` of
+Impagliazzo, Pudlák and Sgall (Lemma 4.1) by deriving each Boolean-cube indicator polynomial one
+coordinate factor at a time while reducing modulo `boolAxioms` to `multilinearExtension` after each
+step. Two helpers support these results:
 [`NS.exists_isProof_of_sum`](../../CslibFrontier/Logics/Propositional/Algebraic/Nullstellensatz/Combination.lean)
 turns a finite combination of inputs into a certificate with the same degree bound, and
 [`PC.IsProof.mono`](../../CslibFrontier/Logics/Propositional/Algebraic/PolynomialCalculus/Invariant.lean)

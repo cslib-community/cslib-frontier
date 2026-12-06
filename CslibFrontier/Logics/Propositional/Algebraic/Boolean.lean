@@ -35,18 +35,20 @@ proofs `Cslib.Logic.PL.NS.IsProof` and `Cslib.Logic.PL.PC.IsProof` of
 * **Completeness**, over a field: if every `f ∈ F` has total degree at most `D` in the `n`
   variables of a finite type `σ`, and `F` has no Boolean solution, then `F ++ boolAxioms σ R` has
   a Nullstellensatz refutation of degree at most `n + D`
-  (`Cslib.Logic.PL.NS.refutableInDegree_of_forall_not_isBoolSolution`). Polynomial calculus then
-  has one too, by the simulation `Cslib.Logic.PL.PC.RefutableInDegree.of_ns`.
+  (`Cslib.Logic.PL.NS.refutableInDegree_of_forall_not_isBoolSolution`), and a polynomial calculus
+  refutation of degree at most `max D (n + 1)`
+  (`Cslib.Logic.PL.PC.refutableInDegree_of_forall_not_isBoolSolution_max`,
+  Lemma 4.1 of [ImpagliazzoPudlakSgall1999]).
 
-The proof of completeness picks, for every point `x` of the cube, an input `f x` that does not
-vanish at `x`, and scales the indicator polynomial of `x` so that `∑ₓ gₓ f x` is `1` on the cube.
-The Combinatorial Nullstellensatz (`combinatorial_nullstellensatz_exists_linearCombination`)
-writes `1 - ∑ₓ gₓ f x` as a combination of the Boolean axioms, with every product of degree at
-most `n + D`. The source states the existence of refutations: Impagliazzo, Pudlák and Sgall note
-in Section 2 that polynomial calculus refutes exactly the systems without `0/1` solutions
-[ImpagliazzoPudlakSgall1999]. The bound `n + D` comes from this argument and is not optimized.
-For polynomial calculus, Lemma 4.1 of the same paper gives `max(D, n + 1)`, which is not
-formalized here.
+The proof of Nullstellensatz completeness picks, for every point `x` of the cube, an input `f x`
+that does not vanish at `x`, and scales the indicator polynomial of `x` so that `∑ₓ gₓ f x` is `1`
+on the cube. The Combinatorial Nullstellensatz
+(`combinatorial_nullstellensatz_exists_linearCombination`) writes `1 - ∑ₓ gₓ f x` as a combination
+of the Boolean axioms, with every product of degree at most `n + D`. For polynomial calculus,
+reducing each line modulo `boolAxioms` to its multilinear extension after multiplying by one
+coordinate factor `X i` or `1 - X i` at a time derives every `indicatorPoly x` within degree
+`max D (n + 1)` without forming products of degree `n + D`, and summing the indicators yields `1`
+(Lemma 4.1 of [ImpagliazzoPudlakSgall1999]).
 
 ## Main definitions
 
@@ -62,8 +64,11 @@ formalized here.
   soundness.
 * `Cslib.Logic.PL.NS.refutableInDegree_of_forall_not_isBoolSolution`: completeness of
   Nullstellensatz in degree `card σ + D`.
-* `Cslib.Logic.PL.NS.refutableInDegree_iff`, `Cslib.Logic.PL.PC.refutableInDegree_iff`:
-  refutability in degree `card σ + D` exactly when there is no Boolean solution.
+* `Cslib.Logic.PL.PC.refutableInDegree_of_forall_not_isBoolSolution_max`: completeness of
+  polynomial calculus in degree `max D (card σ + 1)` (Lemma 4.1 of [ImpagliazzoPudlakSgall1999]).
+* `Cslib.Logic.PL.NS.refutableInDegree_iff`, `Cslib.Logic.PL.PC.refutableInDegree_iff`,
+  `Cslib.Logic.PL.PC.refutableInDegree_max_iff`: refutability in degrees `card σ + D` and
+  `max D (card σ + 1)` exactly when there is no Boolean solution.
 * `Cslib.Logic.PL.NS.exists_refutableInDegree_iff`,
   `Cslib.Logic.PL.PC.exists_refutableInDegree_iff`: refutability in some degree exactly when
   there is no Boolean solution.
@@ -255,6 +260,162 @@ theorem NS.refutableInDegree_iff {F : List (MvPolynomial σ K)} {D : ℕ}
     NS.RefutableInDegree (F ++ boolAxioms σ K) (Fintype.card σ + D) ↔
       ∀ x, ¬ IsBoolSolution F x :=
   ⟨fun h x => h.not_isBoolSolution x, refutableInDegree_of_forall_not_isBoolSolution hF⟩
+
+private theorem sum_indicatorPoly [DecidableEq σ] :
+    (∑ a : σ → Bool, (indicatorPoly a : MvPolynomial σ K)) = 1 := by
+  have h := Fintype.prod_sum (fun (i : σ) (b : Bool) =>
+    if b then (X i : MvPolynomial σ K) else 1 - X i)
+  simpa [indicatorPoly, Fintype.sum_bool] using h.symm
+
+/-- Reducing a derived polynomial modulo `boolAxioms` to its multilinear extension stays within
+degree `d` whenever `card σ ≤ d`. -/
+private theorem pc_multilinear_reduce [DecidableEq σ] {F ls : List (MvPolynomial σ K)}
+    {d : ℕ} (hd : Fintype.card σ ≤ d) (hls : PC.IsProof (F ++ boolAxioms σ K) ls)
+    {p : MvPolynomial σ K} (hp : p ∈ ls) (hdeg : PC.degree ls ≤ d) :
+    ∃ ls', PC.IsProof (F ++ boolAxioms σ K) ls' ∧
+      multilinearExtension (fun x => eval (bitPoint x) p) ∈ ls' ∧ PC.degree ls' ≤ d := by
+  classical
+  set m := multilinearExtension (fun x => eval (bitPoint x) p)
+  by_cases hq : p - m = 0
+  · exact ⟨ls, hls, sub_eq_zero.1 hq ▸ hp, hdeg⟩
+  have hvanish : ∀ z : σ → K, (∀ i, z i ∈ ({0, 1} : Finset K)) → eval z (p - m) = 0 := by
+    intro z hz
+    obtain ⟨x, rfl⟩ := exists_bitPoint_eq hz
+    simp [m, eval_multilinearExtension]
+  obtain ⟨b, hb, hbeq⟩ := combinatorial_nullstellensatz_exists_linearCombination
+    (fun _ => ({0, 1} : Finset K)) (fun _ => Finset.insert_nonempty _ _) (p - m) hvanish
+  simp only [prod_bool_eq_boolAxiom] at hb hbeq
+  rw [Finsupp.linearCombination_apply, Finsupp.sum_fintype _ _ (by simp)] at hbeq
+  have hqdeg : (p - m).totalDegree ≤ d :=
+    (totalDegree_sub _ _).trans (max_le (PC.degree_le_iff.1 hdeg p hp)
+      ((totalDegree_multilinearExtension_le _).trans hd))
+  have hsum : ∑ i : σ, boolAxiom i * b i = p - m := by
+    rw [hbeq]; exact Finset.sum_congr rfl fun i _ => mul_comm _ _
+  obtain ⟨P, hP, hPd⟩ := NS.exists_isProof_of_sum Finset.univ
+    (fun i => (boolAxiom i : MvPolynomial σ K)) b
+    (fun i _ => List.mem_append_right _ (boolAxiom_mem_boolAxioms i)) (fun i _ hbi => by
+      rw [← totalDegree_mul_of_isDomain (boolAxiom_ne_zero i) hbi]
+      exact (hb i).trans hqdeg)
+  obtain ⟨lsq, hlsq, hqmem, -, hqdeg'⟩ := PC.exists_isProof_of_ns (hsum ▸ hP) hq le_rfl hPd
+  have hcomb : C (1 : K) * p + C (-1 : K) * (p - m) = m := by simp
+  refine ⟨m :: (ls ++ lsq), hcomb ▸ (hls.append hlsq).linear 1 (-1)
+    (List.mem_append_left _ hp) (List.mem_append_right _ hqmem), List.mem_cons_self, ?_⟩
+  rw [PC.degree_cons, max_le_iff, PC.degree_le_iff]
+  exact ⟨(totalDegree_multilinearExtension_le _).trans hd,
+    List.forall_mem_append.2 ⟨PC.degree_le_iff.1 hdeg, PC.degree_le_iff.1 hqdeg'⟩⟩
+
+/-- Multiplying a derived polynomial `p` of degree at most `n` by `X i` or `1 - X i` stays within
+degree `d` whenever `n + 1 ≤ d`. -/
+private theorem pc_mul_coord {F ls : List (MvPolynomial σ K)} {d : ℕ}
+    (hls : PC.IsProof (F ++ boolAxioms σ K) ls) {p : MvPolynomial σ K} (hp : p ∈ ls)
+    (hdeg : PC.degree ls ≤ d) (hpdeg : p.totalDegree + 1 ≤ d) (i : σ) (b : Bool) :
+    ∃ ls', PC.IsProof (F ++ boolAxioms σ K) ls' ∧
+      (if b then X i * p else (1 - X i) * p) ∈ ls' ∧ PC.degree ls' ≤ d := by
+  have hXpdeg : (X i * p).totalDegree ≤ d :=
+    (totalDegree_mul _ _).trans (by rw [totalDegree_X]; omega)
+  cases b
+  · have hsub : C (1 : K) * p + C (-1 : K) * (X i * p) = (1 - X i) * p := by
+      simp only [map_one, one_mul, map_neg, neg_mul]; ring
+    refine ⟨((1 - X i) * p) :: (X i * p) :: ls, ?_, List.mem_cons_self, ?_⟩
+    · rw [← hsub]
+      exact (hls.mulVar i hp).linear 1 (-1) (List.mem_cons_of_mem _ hp) List.mem_cons_self
+    · rw [PC.degree_cons, PC.degree_cons, max_le_iff, max_le_iff]
+      refine ⟨?_, hXpdeg, hdeg⟩
+      rw [← hsub]
+      exact (totalDegree_add _ _).trans (max_le
+        ((totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; omega))
+        ((totalDegree_mul _ _).trans (by rw [totalDegree_C, zero_add]; exact hXpdeg)))
+  · exact ⟨(X i * p) :: ls, hls.mulVar i hp, List.mem_cons_self,
+      by rw [PC.degree_cons]; exact max_le hXpdeg hdeg⟩
+
+/-- From an input `f ∈ F` of degree at most `D` that does not vanish at `a`, polynomial calculus
+derives `indicatorPoly a` in degree at most `max D (card σ + 1)`. -/
+private theorem pc_derive_indicator {F : List (MvPolynomial σ K)} {D : ℕ}
+    {f : MvPolynomial σ K} (hf : f ∈ F) (hfdeg : f.totalDegree ≤ D) (a : σ → Bool)
+    (hfa : eval (bitPoint a) f ≠ 0) :
+    ∃ ls, PC.IsProof (F ++ boolAxioms σ K) ls ∧
+      (indicatorPoly a : MvPolynomial σ K) ∈ ls ∧
+      PC.degree ls ≤ max D (Fintype.card σ + 1) := by
+  classical
+  set d := max D (Fintype.card σ + 1)
+  have hd : Fintype.card σ ≤ d := by omega
+  have hstep : ∀ T : Finset σ, ∃ ls, PC.IsProof (F ++ boolAxioms σ K) ls ∧
+      multilinearExtension (fun x =>
+        eval (bitPoint x) f * ∏ i ∈ T, if a i then bitVal K (x i) else 1 - bitVal K (x i)) ∈ ls ∧
+      PC.degree ls ≤ d := by
+    intro T
+    induction T using Finset.induction with
+    | empty =>
+      simpa using pc_multilinear_reduce hd
+        (PC.IsProof.nil.mem (List.mem_append_left _ hf)) List.mem_cons_self
+        (by
+          simp only [PC.degree_cons, PC.degree_nil, Nat.zero_le, sup_of_le_left]
+          exact hfdeg.trans (le_max_left _ _))
+    | @insert i T hi ih =>
+      obtain ⟨ls, hls, hmem, hdeg⟩ := ih
+      have hpdeg := totalDegree_multilinearExtension_le (R := K) (fun x =>
+        eval (bitPoint x) f * ∏ j ∈ T, if a j then bitVal K (x j) else 1 - bitVal K (x j))
+      obtain ⟨ls', hls', hmem', hdeg'⟩ := pc_mul_coord hls hmem hdeg (by omega) i (a i)
+      obtain ⟨ls'', hls'', hmem'', hdeg''⟩ := pc_multilinear_reduce hd hls' hmem' hdeg'
+      refine ⟨ls'', hls'', ?_, hdeg''⟩
+      convert hmem'' using 2
+      ext x
+      rw [Finset.prod_insert hi]
+      cases a i <;> simp [eval_multilinearExtension] <;> ring
+  obtain ⟨ls, hls, hmem, hdeg⟩ := hstep Finset.univ
+  have heq : multilinearExtension (fun x =>
+      eval (bitPoint x) f * ∏ i : σ, if a i then bitVal K (x i) else 1 - bitVal K (x i)) =
+      C (eval (bitPoint a) f) * indicatorPoly a := by
+    rw [multilinearExtension]
+    refine (Finset.sum_eq_single a (fun b _ hba => ?_)
+      (fun ha => absurd (Finset.mem_univ a) ha)).trans ?_
+    · have h0 : (∏ i : σ, if a i then bitVal K (b i) else 1 - bitVal K (b i)) = 0 := by
+        simpa [eval_indicatorPoly_apply, hba.symm] using eval_indicatorPoly (R := K) a b
+      simp [h0]
+    · have h1 : (∏ i : σ, if a i then bitVal K (a i) else 1 - bitVal K (a i)) = 1 := by
+        simpa [eval_indicatorPoly_apply] using eval_indicatorPoly (R := K) a a
+      simp [h1]
+  rw [heq] at hmem
+  have hscale : C (eval (bitPoint a) f)⁻¹ * (C (eval (bitPoint a) f) * indicatorPoly a) +
+      C (0 : K) * (C (eval (bitPoint a) f) * indicatorPoly a) = indicatorPoly a := by
+    simp [← mul_assoc, ← map_mul, inv_mul_cancel₀ hfa]
+  refine ⟨indicatorPoly a :: ls, hscale ▸ hls.linear (eval (bitPoint a) f)⁻¹ 0 hmem hmem,
+    List.mem_cons_self, ?_⟩
+  rw [PC.degree_cons]
+  exact max_le ((totalDegree_indicatorPoly_le a).trans hd) hdeg
+
+/-- **Completeness of polynomial calculus in degree `max D (n + 1)`**
+(Lemma 4.1 of [ImpagliazzoPudlakSgall1999]): over a field, if every
+input in `F` has total degree at most `D` in the finitely many variables `σ` and there is no Boolean
+solution, then `F ++ boolAxioms σ K` has a polynomial calculus refutation of degree at most
+`max D (card σ + 1)`. -/
+theorem PC.refutableInDegree_of_forall_not_isBoolSolution_max {F : List (MvPolynomial σ K)} {D : ℕ}
+    (hF : ∀ f ∈ F, f.totalDegree ≤ D) (h : ∀ x, ¬ IsBoolSolution F x) :
+    PC.RefutableInDegree (F ++ boolAxioms σ K) (max D (Fintype.card σ + 1)) := by
+  classical
+  have hk : ∀ a : σ → Bool, ∃ f ∈ F, eval (bitPoint a) f ≠ 0 := fun a => by
+    simpa [IsBoolSolution] using h a
+  choose f hfF hfa using hk
+  choose ls hls hmem hdeg using fun a => pc_derive_indicator (hfF a) (hF _ (hfF a)) a (hfa a)
+  have hsum : (∑ a : σ → Bool, C (1 : K) * (indicatorPoly a : MvPolynomial σ K)) = 1 := by
+    simpa using sum_indicatorPoly (σ := σ) (K := K)
+  obtain ⟨ls', hls', h1, -, hdeg'⟩ := PC.exists_isProof_sum Finset.univ
+    (fun a : σ → Bool => (indicatorPoly a : MvPolynomial σ K)) (fun _ => (1 : K))
+    (fun a => (indicatorPoly a : MvPolynomial σ K).support.card) (fun a => PC.size (ls a))
+    (max D (Fintype.card σ + 1)) (fun _ _ => le_rfl)
+    (fun a _ _ => ⟨ls a, hls a, hmem a, le_rfl, hdeg a⟩)
+    (by rw [hsum]; exact one_ne_zero)
+  exact ⟨ls', hls', hsum ▸ h1, hdeg'⟩
+
+/-- **Completeness of polynomial calculus in degree `max D (card σ + 1)`**
+(Lemma 4.1 of [ImpagliazzoPudlakSgall1999]): over a field, inputs of total degree at most `D` in the
+variables `σ`, together with the Boolean axioms, have a polynomial calculus refutation of degree at
+most `max D (card σ + 1)` exactly when they have no Boolean solution. -/
+theorem PC.refutableInDegree_max_iff {F : List (MvPolynomial σ K)} {D : ℕ}
+    (hF : ∀ f ∈ F, f.totalDegree ≤ D) :
+    PC.RefutableInDegree (F ++ boolAxioms σ K) (max D (Fintype.card σ + 1)) ↔
+      ∀ x, ¬ IsBoolSolution F x :=
+  ⟨fun h x => h.not_isBoolSolution x, refutableInDegree_of_forall_not_isBoolSolution_max hF⟩
 
 /-- **Completeness of polynomial calculus**, through the simulation of Nullstellensatz: over a
 field, inputs of total degree at most `D` in the variables `σ`, together with the Boolean axioms,
