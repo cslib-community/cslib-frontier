@@ -5,6 +5,7 @@ Authors: Phillipp Schoppmann
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.DecodeThenExtract.Concrete
 import CslibFrontier.Crypto.Computational.FuzzyExtractor.Reusable.Concrete
