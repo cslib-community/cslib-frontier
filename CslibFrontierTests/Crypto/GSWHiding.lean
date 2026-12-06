@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Hiding
+import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Security
 
 /-!
 GSW statistical-hiding regressions: composite moduli, retained adaptive state, nontrivial concrete
@@ -125,6 +126,20 @@ example : |(uniformPublicGame choose guess false true).toReal -
   have h := uniformPublicGame_advantage_le choose guess
   norm_num [Real.sqrt_div, sqrt_sixtyFour] at h
   exact h
+
+-- The `ℝ≥0` `Game.advantage` hiding bound yields `1 / 4` directly on `choose`/`guess`.
+example :
+    Cslib.Crypto.Game.advantage
+      (uniformPublicGame choose guess false) (uniformPublicGame choose guess true) ≤
+        (1 / 4 : NNReal) := by
+  have h := advantage_uniformPublicGame_le (n := 0) (m := 8) (w := 2) choose guess
+  have hsqrt : NNReal.sqrt ((2 : NNReal) ^ ((0 + 1) * 2) / 2 ^ 8) = 1 / 8 := by
+    rw [show ((2 : NNReal) ^ ((0 + 1) * 2) / 2 ^ 8) = (1 / 8) ^ 2 by norm_num, NNReal.sqrt_sq]
+  have h' : Cslib.Crypto.Game.advantage
+      (uniformPublicGame choose guess false) (uniformPublicGame choose guess true) ≤
+        (((0 + 1) * 2 : ℕ) : NNReal) * (1 / 8) := by
+    simpa only [hidingError, hsqrt] using h
+  exact h'.trans (by norm_num)
 
 private abbrev SmallPublic := Matrix (Fin 1) (Fin 1) (ZMod (2 ^ 1))
 private abbrev SmallCoins := Matrix (Fin 1 × Fin 1) (Fin 1) Bool

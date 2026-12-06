@@ -57,6 +57,8 @@ are tracked in #2205.
 ## Main results
 
 - `LawfulMapOrd.nat`: the built-in comparator on `.nat` is lawful.
+- `mapLookup_append`, `LawfulMapOrd.lt_not_eq`, `mapLookup_eq_none_of_lt`,
+  `mapLookup_eq_none_of_gt`: append distribution and ordered-list lookup helpers.
 - `MapWellFormed.mSetVal`, `mapLookup_mSetVal`, `MapEquiv.length_eq`, `MapEquiv.mSetVal`: the
   dictionary laws.
 - `Ty.fits_mono`, `Env.fits_mono`, `Env.fits_get`: monotonicity and projection of size bounds;
@@ -198,6 +200,14 @@ theorem mapLookup_cons (OI : OpsInterp S O) (eqE : Expr O [k, k] .bool)
   rw [List.find?_cons]
   cases eqE.eval OI (.cons p.1 (.cons key .nil)) <;> rfl
 
+/-- `mapLookup` distributes over list append via `Option.or`. -/
+theorem mapLookup_append (OI : OpsInterp S O) (eqE : Expr O [k, k] .bool)
+    (l₁ l₂ : List (k.denote S × v.denote S)) (key : k.denote S) :
+    mapLookup OI eqE (l₁ ++ l₂) key =
+      (mapLookup OI eqE l₁ key).or (mapLookup OI eqE l₂ key) := by
+  simp only [mapLookup, List.find?_append]
+  cases l₁.find? _ <;> rfl
+
 /-- A lookup succeeds exactly when some entry of the list has a matching key. -/
 theorem isSome_mapLookup (OI : OpsInterp S O) (eqE : Expr O [k, k] .bool)
     (l : List (k.denote S × v.denote S)) (key : k.denote S) :
@@ -252,6 +262,35 @@ theorem mapLookup_congr (heq : LawfulMapEq OI eqE) {key key' : k.denote S}
     fun a => Bool.eq_iff_iff.2 ⟨fun ha => heq.eq_trans _ _ _ ha h,
       fun ha => heq.eq_trans _ _ _ ha ((heq.eq_symm _ _).trans h)⟩
   simp only [mapLookup, hp]
+
+/-- Strict order implies comparator non-equality under `LawfulMapOrd`. -/
+theorem LawfulMapOrd.lt_not_eq {ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
+    {x y : k.denote S} (hlt : ltE.eval OI (.cons x (.cons y .nil)) = true) :
+    eqE.eval OI (.cons x (.cons y .nil)) = false := by
+  by_contra h
+  have heq : eqE.eval OI (.cons x (.cons y .nil)) = true := Bool.eq_true_of_not_eq_false h
+  have hirr := hord.lt_irrefl y
+  rw [← hord.lt_congr_left x y y heq] at hirr
+  exact Bool.false_ne_true (hirr.symm.trans hlt)
+
+/-- If every key in `l` is strictly less than `key`, `mapLookup` returns `none`. -/
+theorem mapLookup_eq_none_of_lt {ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
+    {l : List (k.denote S × v.denote S)} {key : k.denote S}
+    (hlt : ∀ p ∈ l, ltE.eval OI (.cons p.1 (.cons key .nil)) = true) :
+    mapLookup OI eqE l key = none :=
+  Option.not_isSome_iff_eq_none.1 fun h => by
+    obtain ⟨p, hp, heq⟩ := (isSome_mapLookup OI eqE l key).1 h
+    exact Bool.false_ne_true ((hord.lt_not_eq (hlt p hp)).symm.trans heq)
+
+/-- If `key` is strictly less than every key in `l`, `mapLookup` returns `none`. -/
+theorem mapLookup_eq_none_of_gt {ltE : Expr O [k, k] .bool} (hord : LawfulMapOrd OI eqE ltE)
+    {l : List (k.denote S × v.denote S)} {key : k.denote S}
+    (hgt : ∀ p ∈ l, ltE.eval OI (.cons key (.cons p.1 .nil)) = true) :
+    mapLookup OI eqE l key = none :=
+  Option.not_isSome_iff_eq_none.1 fun h => by
+    obtain ⟨p, hp, heq⟩ := (isSome_mapLookup OI eqE l key).1 h
+    exact Bool.false_ne_true
+      ((hord.lt_not_eq (hgt p hp)).symm.trans ((hord.eq_symm _ _).trans heq))
 
 /-- Removing the entries that match `key` does not change the lookup of a key that does not
 match `key`. -/

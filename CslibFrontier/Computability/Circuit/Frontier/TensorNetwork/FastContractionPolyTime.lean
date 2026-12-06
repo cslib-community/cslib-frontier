@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.NativeC
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionStep
 import CslibFrontier.Computability.PolyTime.BudgetTuples
 import CslibFrontier.Computability.PolyTime.GaloisRingArithmetic
-import CslibFrontier.Computability.PolyTime.GaloisRingSeries
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
