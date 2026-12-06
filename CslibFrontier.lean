@@ -11903,6 +11903,7 @@ public import CslibFrontier.Computability.Circuit.MapOp
 public import CslibFrontier.Crypto.Computational.CorrelationRobust
 public import CslibFrontier.DataStructure.PriorityQueue.WordRAM.Basic
 public import CslibFrontier.Computability.WordRAM.Blocks
+public import CslibFrontier.Computability.Circuit.Arithmetic.NaturalProof
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackPropagator
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.ZeroKnowledge
 public import CslibFrontier.Logics.FirstOrder.Ordered.Successor
