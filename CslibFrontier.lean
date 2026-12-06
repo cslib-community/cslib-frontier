@@ -3869,6 +3869,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.ACC0.Simulation
 public import CslibFrontier.GameTheory.FairDivision.Proportional
 public import CslibFrontier.Crypto.Protocols.MPC.Composition.HybridChallenge
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.OrElse
+public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Spencer
 public import CslibFrontier.Computability.Automata.Weighted.Rep
 public import CslibFrontier.Computability.Machines.Turing.TM2.Reverse.Input
 public import CslibFrontier.Computability.WordRAM.Realization.FramedLoop.Init
@@ -7378,6 +7379,7 @@ public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Exists
 public import CslibFrontier.Computability.Complexity.Classes.Sparse.Mahaney
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.BandwidthPSPACE
 public import CslibFrontier.Tactic.LinarithCast
+public import CslibFrontier.Foundations.Combinatorics.Discrepancy.Basic
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Bounds
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.NodeSpec
 public import CslibFrontier.Computability.Circuit.Boolean.Zhegalkin.Decomposition
@@ -7701,6 +7703,7 @@ public import CslibFrontier.Foundations.Combinatorics.Expander.SlotGraph
 public import CslibFrontier.Foundations.MeasureTheory.Constructions.SimpleGraph
 public import CslibFrontier.MachineLearning.PACLearning.NoFreeLunch
 public import CslibFrontier.Foundations.Data.Rat.Rounding
+public import CslibFrontier.Foundations.Combinatorics.Discrepancy.LowerBounds
 public import CslibFrontier.Computability.Circuit.Boolean.HardnessAmplification.Samples
 public import CslibFrontier.Computability.Machines.Turing.SingleTape.NLogNGap
 public import CslibFrontier.Computability.LogSpaceDerandomization.PolynomialAtomFalseOverflow
