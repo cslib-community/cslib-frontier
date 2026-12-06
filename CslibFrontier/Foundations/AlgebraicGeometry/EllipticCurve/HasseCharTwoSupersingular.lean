@@ -28,20 +28,17 @@ number `m` of such `x`. Manin's discriminant bound then applies to `S = 2 m - q`
 ## Main definitions
 
 * `WeierstrassCurve.Manin.CharTwo.Supersingular.curve`: the curve `Y² + a Y = X³ + b X + c`.
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.twistPoly`,
-  `WeierstrassCurve.Manin.CharTwo.Supersingular.twist`: the Artin–Schreier twist over `k[T]` and
-  over `k(T)`.
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.P₀`,
-  `WeierstrassCurve.Manin.CharTwo.Supersingular.Q`: the Frobenius point and the point `(T, 0)`.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.hasScaledBInvariants_twist`: the twist has the
-  `b`-invariants of `Y² + a Y = X³ + b X`.
 * `WeierstrassCurve.Manin.CharTwo.Supersingular.natCard_point_curve`: `#E(F) = 1 + 2 m`.
-* `WeierstrassCurve.Manin.CharTwo.Supersingular.d_P₀_sub_Q`: `d (P₀ - Q) = 2 m + 1`.
 * `WeierstrassCurve.hasse_bound_of_isCharTwoJEqZeroNF`: Hasse's bound for the normal form with
   `j = 0`.
+
+## Implementation notes
+
+The twist, its points `P₀` and `Q`, its `b`-invariants and the height `d (P₀ - Q) = 2 m + 1` are
+private: they serve only the bound.
 
 ## References
 
@@ -70,10 +67,10 @@ variable {k : Type*} [Field k]
 @[expose] def curve (a b c : k) : WeierstrassCurve k := ⟨0, 0, a, b, c⟩
 
 /-- The twist `Y² + a Y = X³ + b X + (T³ + b T)` over `k[T]`. -/
-@[expose] def twistPoly (a b : k) : WeierstrassCurve k[X] := ⟨0, 0, C a, C b, X ^ 3 + C b * X⟩
+private def twistPoly (a b : k) : WeierstrassCurve k[X] := ⟨0, 0, C a, C b, X ^ 3 + C b * X⟩
 
 /-- The twist over `k(T) = RatFunc k`. -/
-@[expose] def twist (a b : k) : WeierstrassCurve (RatFunc k) :=
+private def twist (a b : k) : WeierstrassCurve (RatFunc k) :=
   (twistPoly a b).map (algebraMap k[X] (RatFunc k))
 
 variable [CharP k 2]
@@ -102,13 +99,14 @@ private lemma equation_Q (a b : k) : (twistPoly a b).toAffine.Equation X 0 := by
   linear_combination (-(X ^ 3 + C b * X)) * CharTwo.two_eq_zero (R := k[X])
 
 /-- The point `Q = (T, 0)` of the twist. -/
-def Q (ha : a ≠ 0) (b : k) : (twist a b).toAffine.Point :=
+private def Q (ha : a ≠ 0) (b : k) : (twist a b).toAffine.Point :=
   .some _ _ (nonsingular_of_equation ha (equation_Q a b))
 
 variable (a) in
 /-- In characteristic two the twist has the `b`-invariants of `Y² + a Y = X³ + b X`: it is a twist
 with `D = 1`. -/
-theorem hasScaledBInvariants_twist (b : k) : HasScaledBInvariants (twist a b) (curve a b 0) 1 where
+private theorem hasScaledBInvariants_twist (b : k) :
+    HasScaledBInvariants (twist a b) (curve a b 0) 1 where
   ne_zero := one_ne_zero
   b₂_eq := by
     rw [twist, map_b₂, one_mul]
@@ -170,7 +168,8 @@ private lemma equation_P₀ (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ 
     C c * CharTwo.two_eq_zero (R := F[X])
 
 /-- The Frobenius point `P₀ = (T^q, h)` of the twist. -/
-def P₀ (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) : (twist a b).toAffine.Point :=
+private def P₀ (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
+    (twist a b).toAffine.Point :=
   .some _ _ (nonsingular_of_equation ha (equation_P₀ b c ha hq))
 
 /-- `d P₀ = q`. -/
@@ -299,7 +298,7 @@ open scoped Classical in
 /-- Manin's value `d (P₀ - Q) = 2 m + 1`, where `m` counts the `x ∈ F` with `tr(f(x)/a²) = 0`:
 the group law gives `x(P₀ - Q) = N / (T^q - T)²`, and `T - x` occurs in the reduced denominator,
 squared, exactly for these `x`. -/
-theorem d_P₀_sub_Q (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
+private theorem d_P₀_sub_Q (b c : F) (ha : a ≠ 0) (hq : Fintype.card F = 2 ^ n) :
     d 1 (P₀ b c ha hq - Q ha b) =
       2 * Nat.card {x : F // frobeniusSum n (a⁻¹ ^ 2 * (cubicPoly 0 b c).eval x) = 0} + 1 := by
   have hQ : (X ^ Fintype.card F - X : F[X]) ≠ 0 := X_pow_sub_X_ne_zero Fintype.one_lt_card

@@ -30,21 +30,18 @@ when `Y² + c Y = f(c)` has two solutions; over `x = 0` the curve has one point.
 ## Main definitions
 
 * `WeierstrassCurve.Manin.CharTwo.Ordinary.curve`: the curve `Y² + X Y = X³ + a X² + e`.
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.twistPoly`,
-  `WeierstrassCurve.Manin.CharTwo.Ordinary.twist`: the scaled twist over `k[T]` and over `k(T)`.
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.P₀`, `WeierstrassCurve.Manin.CharTwo.Ordinary.Q`: the
-  Frobenius point and the point `(T³, 0)`.
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.expo`: the number of points of the curve over `c`,
-  which is the exponent of `T - c` in the reduced denominator of `x(P₀ - Q) / T²`.
 
 ## Main results
 
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.hasScaledBInvariants_twist`: the scaled model has
-  the required `b`-invariants with `D = T²`.
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.natCard_point_curve`: `#E(F) = 1 + ∑_c expo c`.
-* `WeierstrassCurve.Manin.CharTwo.Ordinary.d_P₀_sub_Q`: `d (P₀ - Q) = ∑_c expo c + 1`.
+* `WeierstrassCurve.Manin.CharTwo.Ordinary.natCard_point_curve`: `#E(F) = 2 + 2 m`, where `m`
+  counts the `c ≠ 0` with `tr(f(c) / c²) = 0`.
 * `WeierstrassCurve.hasse_bound_of_isCharTwoJNeZeroNF`: Hasse's bound for the normal form with
   `j ≠ 0`.
+
+## Implementation notes
+
+The twist, its points `P₀` and `Q`, its `b`-invariants, the exponents `expo` and the height
+`d (P₀ - Q) = ∑_c expo c + 1` are private: they serve only the bound.
 
 ## References
 
@@ -68,10 +65,10 @@ variable {k : Type*} [Field k]
 @[expose] def curve (a e : k) : WeierstrassCurve k := ⟨1, a, 0, 0, e⟩
 
 /-- The scaled twist `Y² + T X Y = X³ + (T³ + e) X² + e T⁶` over `k[T]`. -/
-@[expose] def twistPoly (e : k) : WeierstrassCurve k[X] := ⟨X, X ^ 3 + C e, 0, 0, C e * X ^ 6⟩
+private def twistPoly (e : k) : WeierstrassCurve k[X] := ⟨X, X ^ 3 + C e, 0, 0, C e * X ^ 6⟩
 
 /-- The twist over `k(T) = RatFunc k`. -/
-@[expose] def twist (e : k) : WeierstrassCurve (RatFunc k) :=
+private def twist (e : k) : WeierstrassCurve (RatFunc k) :=
   (twistPoly e).map (algebraMap k[X] (RatFunc k))
 
 variable [CharP k 2]
@@ -105,13 +102,14 @@ private lemma equation_Q : (twistPoly e).toAffine.Equation (X ^ 3) 0 := by
   linear_combination ((-1) * X ^ 6 * C e + (-1) * X ^ 9) * CharTwo.two_eq_zero (R := k[X])
 
 /-- The point `Q = (T³, 0)` of the twist. -/
-def Q (he : e ≠ 0) : (twist e).toAffine.Point :=
+private def Q (he : e ≠ 0) : (twist e).toAffine.Point :=
   .some _ _ (nonsingular_of_equation he (equation_Q e))
 
 variable (e) in
 /-- In characteristic two the scaled twist has the `b`-invariants of `Y² + X Y = X³ + e` times
 `T²`, `T⁴`, `T⁶` and `T⁸`: it is a twist with `D = T²`. -/
-theorem hasScaledBInvariants_twist : HasScaledBInvariants (twist e) (curve 0 e) (X ^ 2) where
+private theorem hasScaledBInvariants_twist :
+    HasScaledBInvariants (twist e) (curve 0 e) (X ^ 2) where
   ne_zero := pow_ne_zero 2 X_ne_zero
   b₂_eq := by
     rw [twist, map_b₂]
@@ -213,7 +211,8 @@ private lemma equation_P₀ (a : F) (hq : Fintype.card F = 2 ^ n) :
     (C a * (X ^ Fintype.card F) ^ 2 * X ^ 6) * CharTwo.two_eq_zero (R := F[X])
 
 /-- The Frobenius point `P₀ = (T^(q+2), T³ h)` of the twist. -/
-def P₀ (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n) : (twist e).toAffine.Point :=
+private def P₀ (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n) :
+    (twist e).toAffine.Point :=
   .some _ _ (nonsingular_of_equation he (equation_P₀ a hq))
 
 /-- `d P₀ = q`. -/
@@ -342,17 +341,25 @@ variable [DecidableEq F]
 
 /-- The `n`-term Frobenius sum of `f(c) / c²`. It lies in `{0, 1}` when `F` has `2 ^ n`
 elements. -/
-@[expose] def traceAt (n : ℕ) (a e c : F) : F := frobeniusSum n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c)
+private def traceAt (n : ℕ) (a e c : F) : F := frobeniusSum n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c)
 
 /-- `1` at `c = 0`, and `2` or `0` elsewhere according to `traceAt`. When `F` has `2 ^ n`
 elements and `e ≠ 0`, this counts the points over `c` and gives the exponent of `T - c` in
 the reduced denominator of `x(P₀ - Q) / T²`. -/
-@[expose] def expo (n : ℕ) (a e c : F) : ℕ :=
+private def expo (n : ℕ) (a e c : F) : ℕ :=
   (if c = 0 then 1 else 0) + (if c ≠ 0 ∧ traceAt n a e c = 0 then 2 else 0)
 
 omit [Fintype F] [CharP F 2] in
 private lemma expo_le_two (a e c : F) : expo n a e c ≤ 2 := by
   unfold expo; split_ifs <;> simp_all
+
+omit [CharP F 2] in
+/-- `∑_c expo(c) = 1 + 2 m`, where `m` counts the `c ≠ 0` with `traceAt n a e c = 0`. -/
+private lemma sum_expo (a e : F) :
+    ∑ c, expo n a e c = 1 + 2 * Nat.card {c : F // c ≠ 0 ∧ traceAt n a e c = 0} := by
+  simp only [expo, Finset.sum_add_distrib, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+  rw [Finset.sum_ite, Finset.sum_const_zero, add_zero, Finset.sum_const, smul_eq_mul,
+    Nat.card_eq_fintype_card, Fintype.card_subtype, mul_comm]
 
 /-- `(T - c)^(2 - expo c)` divides `numer`: `T` divides it, and `(T - c)²` does where `tr = 1`. -/
 private lemma pow_dvd_numer (a e : F) (hq : Fintype.card F = 2 ^ n) (c : F) :
@@ -420,7 +427,7 @@ private lemma not_pow_dvd_numer (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 
 open scoped Classical in
 /-- Manin's value `d (P₀ - Q) = ∑_c expo(c) + 1`: the group law gives
 `x(P₀ - Q) / T² = numer / (T^q - T)²`. -/
-theorem d_P₀_sub_Q (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n) :
+private theorem d_P₀_sub_Q (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n) :
     d (X ^ 2) (P₀ a he hq - Q he) = ∑ c, expo n a e c + 1 := by
   have hq1 : 1 < Fintype.card F := Fintype.one_lt_card
   have hQ : (X ^ Fintype.card F - X : F[X]) ≠ 0 := X_pow_sub_X_ne_zero hq1
@@ -471,8 +478,9 @@ private lemma natCard_sqrt [Finite F] (v : F) : Nat.card {y : F // y ^ 2 = v} = 
   obtain ⟨y, hy⟩ := hsurj v
   exact ⟨⟨y, hy⟩⟩
 
-/-- **Point count** for `Y² + X Y = X³ + a X² + e`: `1 + ∑_c expo(c)` points. -/
-theorem natCard_point_curve (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n) :
+/-- The point count `1 + ∑_c expo(c)` for `Y² + X Y = X³ + a X² + e`. -/
+private theorem natCard_point_eq_one_add_sum_expo (a : F) (he : e ≠ 0)
+    (hq : Fintype.card F = 2 ^ n) :
     Nat.card (curve a e).toAffine.Point = 1 + ∑ c, expo n a e c := by
   rw [(curve a e).toAffine.natCard_point_eq_one_add_equation (by rw [curve_Δ]; exact he)]
   congr 1
@@ -496,6 +504,19 @@ theorem natCard_point_curve (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n)
   · rw [natCard_sq_add_mul_eq hc hq]
     simp [expo, hc, traceAt]
 
+omit [DecidableEq F] in
+/-- **Point count** for `Y² + X Y = X³ + a X² + e` over a field with `2 ^ n` elements: `2 + 2 m`
+points, where `m` counts the `c ≠ 0` with `tr(f(c) / c²) = 0` for the Frobenius sum
+`tr = Cslib.frobeniusSum n`. The point at infinity and the one point over `x = 0` give the `2`. -/
+theorem natCard_point_curve (a : F) (he : e ≠ 0) (hq : Fintype.card F = 2 ^ n) :
+    Nat.card (curve a e).toAffine.Point =
+      2 + 2 * Nat.card {c : F // c ≠ 0 ∧
+        frobeniusSum n (c⁻¹ ^ 2 * (cubicPoly a 0 e).eval c) = 0} := by
+  classical
+  rw [natCard_point_eq_one_add_sum_expo a he hq, sum_expo]
+  simp only [traceAt]
+  ring
+
 /-! ### Hasse's bound for `Y² + X Y = X³ + a X² + e` -/
 
 omit [DecidableEq F] in
@@ -509,7 +530,7 @@ private lemma hasse_bound_curve (a : F) (he : e ≠ 0) :
   have hΔ : (curve 0 e).Δ ≠ 0 := by rw [curve_Δ]; exact he
   have h := sq_le_of_d_eq_one (hasScaledBInvariants_twist e) hΔ (P := P₀ a he hq) (d_Q he)
   rw [d_P₀_sub_Q a he hq, d_P₀ a he hq, Nat.add_comm _ 1,
-    ← natCard_point_curve a he hq, sub_sub] at h
+    ← natCard_point_eq_one_add_sum_expo a he hq, sub_sub] at h
   exact h
 
 end Frobenius
