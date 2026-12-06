@@ -3,6 +3,10 @@ Copyright (c) 2026 Josh Liebow-Feeser. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
 Authors: Josh Liebow-Feeser
 -/
+
+module
+-- upstream: local-only (tests)
+
 import CslibFrontier.Probability.AlmostEntropicCone
 
 /-!
@@ -16,6 +20,8 @@ of `AlmostEntropicCone n`:
   (two Zhang–Yeung functionals) produces a polymatroid satisfying both inequalities yet outside
   `AlmostEntropicCone 4`.
 -/
+
+set_option linter.privateModule false
 
 namespace CslibFrontierTests.AlmostEntropicCone
 
@@ -62,11 +68,7 @@ example : (fun S : Finset (Fin 4) => if S = ∅ then (0 : ℝ) else 1 / 2) ∈
     funext S
     by_cases hS : S = ∅
     · subst hS
-      have h0 : entVec P ∅ = 0 := by
-        unfold entVec
-        exact entropy_eq_zero_of_subsingleton_support _ fun x _ y _ =>
-          funext fun ⟨_, hi⟩ => (Finset.notMem_empty _ hi).elim
-      simp [h0]
+      simp [(entVec_isPolymatroid P).empty_eq]
     · simp only [Pi.smul_apply, smul_eq_mul, hS, ↓reduceIte]
       obtain ⟨i₀, hi₀⟩ := Finset.ne_empty_iff_nonempty.mp hS
       have h1 : entVec P S = 1 := by

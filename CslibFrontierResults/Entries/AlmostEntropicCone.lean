@@ -17,9 +17,10 @@ register_result "almost-entropic-cone-convex" where
   sources := [
     { paper := ZhangYeung1997, theorem := unverified, locator := unverified },
     { paper := ZhangYeung1998,
-      theorem := "Section I (p. 1442, citing [39] that closure(Γ*_n) is a convex cone)",
+      theorem := "Section I (p. 1442) and Section IV, Lemma 3 (p. 1448, restating [39] that \
+        closure(Γ*_n) is closed under addition and positive scaling)",
       locator := "IEEE Trans. Inform. Theory 44(4), 1998, 1440–1452 (Cornell PDF, \
-        SHA-256 4f61aae8), p. 1442" },
+        SHA-256 4f61aae8), §I p. 1442 and §IV Lemma 3 p. 1448" },
     { paper := MatusCsirmaz2016,
       theorem := "Section 1 (cl(H^N_ent) is a convex cone, citing [44, Theorem 1])",
       locator := "arXiv:1310.5957v1 (SHA-256 55905b24), §1, p. 1" }
@@ -35,10 +36,12 @@ register_result "almost-entropic-cone-convex" where
     entropicRegion_nsmul_mem,
     almostEntropicCone_zero_mem
   ]
-  review := .recorded
-  reviewNote := "Author-recorded locators checked against the open Cornell ZhangYeung1998 PDF \
-    (SHA-256 4f61aae8) and MatusCsirmaz2016 arXiv:1310.5957v1 (SHA-256 55905b24); paywalled \
-    ZhangYeung1997 IEEE TIT PDF remains unverified directly; awaiting independent source check."
+  review := .externalAgentReviewed
+  reviewNote := "Independent primary-source statement check posted at \
+    https://github.com/cslib-community/cslib-frontier/pull/11746#issuecomment-7461415554 \
+    verified mathematical faithfulness against ZhangYeung1998 (Cornell PDF, SHA-256 4f61aae8, \
+    §I p. 1442 and §IV Lemma 3 p. 1448) and MatusCsirmaz2016 (arXiv:1310.5957v1, SHA-256 \
+    55905b24, §1 p. 1); paywalled ZhangYeung1997 IEEE TIT PDF remains unverified directly."
   scope := "Finite-alphabet random variables modeled as PMF (∀ i : Fin n, α i), matching \
     MatusCsirmaz2016 §1 p. 1 verbatim. Proves EntropicRegion n contains 0 and is closed under \
     addition and ℕ-scaling, and AlmostEntropicCone n = closure (EntropicRegion n) is closed \
@@ -63,11 +66,12 @@ register_result "almost-entropic-cone-non-polyhedral" where
     almostEntropicCone_not_polyhedral,
     entropicRegion_not_polyhedral
   ]
-  review := .recorded
-  reviewNote := "Author-recorded locators checked against DoughertyFreilingZeger2011 \
-    arXiv:1104.3602v1 (SHA-256 0e46a170) and MatusCsirmaz2016 arXiv:1310.5957v1 \
-    (SHA-256 55905b24); paywalled Matus2007 IEEE ISIT PDF remains unverified directly; awaiting \
-    independent source check."
+  review := .externalAgentReviewed
+  reviewNote := "Independent primary-source statement check posted at \
+    https://github.com/cslib-community/cslib-frontier/pull/11746#issuecomment-7461415554 \
+    verified mathematical faithfulness against DoughertyFreilingZeger2011 (arXiv:1104.3602v1, \
+    SHA-256 0e46a170, §IX p. 20) and MatusCsirmaz2016 (arXiv:1310.5957v1, SHA-256 55905b24, \
+    §1 p. 2); paywalled Matus2007 IEEE ISIT PDF remains unverified directly."
   scope := "Finite-alphabet random variables over Cslib.Probability.PMF for all n ≥ 4. Proves \
     that for every finite family of valid linear information inequalities on AlmostEntropicCone n \
     there exists a Shannon polymatroid satisfying all of them yet outside AlmostEntropicCone n \

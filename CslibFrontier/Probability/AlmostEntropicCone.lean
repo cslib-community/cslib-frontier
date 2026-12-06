@@ -9,10 +9,10 @@ module
 public import CslibFrontier.Probability.NonShannon
 public import Mathlib.Algebra.Module.LinearMap.Defs
 public import Mathlib.Analysis.Convex.Basic
+import CslibFrontier.Probability.Entropy.Fano
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
-import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
-import Mathlib.Topology.Algebra.Module.Basic
+import Mathlib.Topology.Algebra.Module.FiniteDimension
 
 /-!
 # Closed Convex Cone Structure and Non-Polyhedrality of the Almost-Entropic Cone
@@ -20,19 +20,23 @@ import Mathlib.Topology.Algebra.Module.Basic
 This module builds directly on `CslibFrontier/Probability/NonShannon.lean` in namespace
 `Cslib.Probability.PMF` to establish two structural theorems about the entropic region
 `EntropicRegion n` ($\Gamma^*_n$) and the almost-entropic cone `AlmostEntropicCone n`
-($\overline{\Gamma^*_n}$) for finite-alphabet random variables:
+($\overline{\Gamma^*_n}$) for finite-alphabet random variables.
 
-1. **Closed convex cone structure** (Zhang & Yeung 1997, Theorem 1, recalled in
-   `ZhangYeung1998`, p. 1442, and `MatusCsirmaz2016`, `arXiv:1310.5957v1`, §1, p. 1):
-   - `EntropicRegion n` contains `0` and is closed under vector addition (independent product of
-     tuples) and `ℕ`-scalar multiplication (`zero_mem_entropicRegion`, `entropicRegion_add_mem`,
-     `entropicRegion_nsmul_mem`).
-   - `AlmostEntropicCone n` is closed under vector addition and nonnegative real scalar
-     multiplication (`almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`), and is
-     therefore a closed convex cone (`convex_almostEntropicCone`).
+## Main results
 
-2. **Non-polyhedrality for all `n ≥ 4`** (Matúš 2007, recalled in `DoughertyFreilingZeger2011`,
-   `arXiv:1104.3602v1`, §IX, p. 20, and `MatusCsirmaz2016`, `arXiv:1310.5957v1`, §1, p. 2):
+1. **Closed convex cone structure** ([ZhangYeung1997], paywalled; cited as `[44, Theorem 1]` in
+   [MatusCsirmaz2016], `arXiv:1310.5957v1`, §1, p. 1, and restated in [ZhangYeung1998], §I,
+   p. 1442, and §IV, Lemma 3, p. 1448):
+   - `zero_mem_entropicRegion`, `entropicRegion_add_mem`, `entropicRegion_nsmul_mem`:
+     `EntropicRegion n` contains `0` and is closed under vector addition (independent product of
+     tuples) and `ℕ`-scalar multiplication.
+   - `almostEntropicCone_zero_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`,
+     `convex_almostEntropicCone`: `AlmostEntropicCone n` contains `0` and is closed under vector
+     addition and nonnegative real scalar multiplication, and is therefore a closed convex cone.
+
+2. **Non-polyhedrality for all `n ≥ 4`** ([Matus2007], paywalled; consulted via
+   [DoughertyFreilingZeger2011], `arXiv:1104.3602v1`, §IX, p. 20, and [MatusCsirmaz2016],
+   `arXiv:1310.5957v1`, §1, p. 2):
    - `exists_polymatroid_not_almostEntropic_of_finset`: for every `n ≥ 4` and every finite family
      of linear information inequalities `w : Fin m → (Finset (Fin n) → ℝ) →ₗ[ℝ] ℝ` valid on
      `AlmostEntropicCone n`, there exists a Shannon polymatroid `h` (`IsPolymatroid h`)
@@ -62,11 +66,12 @@ $n \ge 4$.
 
 - [ZhangYeung1997] Z. Zhang and R. W. Yeung, *A non-Shannon-type conditional inequality of
   information quantities*, IEEE Trans. Inform. Theory 43(6):1982–1986, 1997 (paywalled; consulted
-  via `ZhangYeung1998`, p. 1442, and `MatusCsirmaz2016`, `arXiv:1310.5957v1`, §1, p. 1).
+  via [ZhangYeung1998], §I p. 1442 and §IV Lemma 3 p. 1448, and [MatusCsirmaz2016],
+  `arXiv:1310.5957v1`, §1, p. 1).
 - [ZhangYeung1998] Z. Zhang and R. W. Yeung, *On characterization of entropy function via
   information inequalities*, IEEE Trans. Inform. Theory 44(4):1440–1452, 1998.
 - [Matus2007] F. Matúš, *Infinitely many information inequalities*, IEEE ISIT 2007, pp. 41–44
-  (paywalled; consulted via `DoughertyFreilingZeger2011`, §IX, p. 20, and `MatusCsirmaz2016`,
+  (paywalled; consulted via [DoughertyFreilingZeger2011], §IX, p. 20, and [MatusCsirmaz2016],
   §1, p. 2).
 - [DoughertyFreilingZeger2011] R. Dougherty, C. Freiling, and K. Zeger, *Non-Shannon information
   inequalities in four random variables*, `arXiv:1104.3602v1`, 2011.
@@ -77,7 +82,7 @@ $n \ge 4$.
 namespace Cslib.Probability.PMF
 
 open Filter Topology
-open scoped ENNReal
+open scoped ENNReal unitInterval
 
 public section
 
@@ -149,29 +154,14 @@ theorem almostEntropicCone_add_mem {n : ℕ} {h₁ h₂ : Finset (Fin n) → ℝ
   rintro _ ⟨⟨a, b⟩, ⟨ha, hb⟩, rfl⟩
   exact entropicRegion_add_mem ha hb
 
-/-- Binary entropy in bits, `h₂(p) = (-p log p - (1 - p) log(1 - p)) / log 2`. -/
-private noncomputable def binEnt (p : ℝ) : ℝ :=
-  (Real.negMulLog p + Real.negMulLog (1 - p)) / Real.log 2
-
-/-- Bernoulli `PMF` on `Bool` assigning mass `p` to `true` and `1 - p` to `false`. -/
-private noncomputable def bernoulliPMF (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF Bool :=
-  PMF.ofFintype (fun b : Bool => if b then ENNReal.ofReal p else ENNReal.ofReal (1 - p)) <| by
-    simp only [Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true,
-      ← ENNReal.ofReal_add hp0 (sub_nonneg.mpr hp1), add_sub_cancel, ENNReal.ofReal_one]
-
-private theorem entropy_bernoulliPMF {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    entropy (bernoulliPMF p hp0 hp1) = binEnt p := by
-  simp only [entropy_eq_sum, bernoulliPMF, PMF.ofFintype_apply, Fintype.sum_bool, ↓reduceIte,
-    Bool.false_eq_true, ENNReal.toReal_ofReal hp0, ENNReal.toReal_ofReal (sub_nonneg.mpr hp1),
-    binEnt]
-
 private theorem entVec_bernoulliMask {n : ℕ} {β : Fin n → Type} [∀ i, Finite (β i)]
-    (Q : PMF (∀ i, β i)) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
+    (Q : PMF (∀ i, β i)) (p : I) :
     let Y : PMF (∀ i, Option (β i)) :=
-      (bernoulliPMF p hp0 hp1).bind fun b =>
+      (coin p).bind fun b =>
         if b then Q.map (fun x i => some (x i)) else PMF.pure (fun _ => none)
     ∀ S : Finset (Fin n),
-      entVec Y S = if S.Nonempty then binEnt p + p * entVec Q S else 0 := by
+      entVec Y S =
+        if S.Nonempty then Real.binEntropy p / Real.log 2 + (p : ℝ) * entVec Q S else 0 := by
   intro Y S
   by_cases hS : S.Nonempty
   · simp only [hS, ↓reduceIte]
@@ -182,7 +172,7 @@ private theorem entVec_bernoulliMask {n : ℕ} {β : Fin n → Type} [∀ i, Fin
     let kernel : Bool → PMF (∀ i : ↥S, Option (β i)) := fun b =>
       if b then (Q.map S.restrict).map (fun x i => some (x i)) else PMF.pure (fun _ => none)
     have hlaw : (Y.map S.restrict).map e =
-        (bernoulliPMF p hp0 hp1).bind fun b => (kernel b).map (b, ·) := by
+        (coin p).bind fun b => (kernel b).map (b, ·) := by
       simp only [Y, PMF.map_comp, PMF.map_bind]
       congr 1
       funext b
@@ -201,23 +191,22 @@ private theorem entVec_bernoulliMask {n : ℕ} {β : Fin n → Type} [∀ i, Fin
       exact entropy_map_of_injective _ fun x₁ x₂ h => funext fun i => Option.some.inj (congrFun h i)
     have hfalse : entropy (kernel false) = 0 := by
       simp only [kernel, Bool.false_eq_true, ↓reduceIte, entropy_pure]
-    change entropy (Y.map S.restrict) = binEnt p + p * entVec Q S
-    rw [← entropy_map_of_injective _ he, hlaw, entropy_bind_pair, entropy_bernoulliPMF,
-      Fintype.sum_bool, htrue, hfalse, mul_zero, add_zero]
-    simp only [bernoulliPMF, PMF.ofFintype_apply, ↓reduceIte, ENNReal.toReal_ofReal hp0]
+    change entropy (Y.map S.restrict) = Real.binEntropy p / Real.log 2 + (p : ℝ) * entVec Q S
+    rw [← entropy_map_of_injective _ he, hlaw, entropy_bind_pair, entropy_coin,
+      Fintype.sum_bool, htrue, hfalse, mul_zero, add_zero, coin_apply_toReal, ite_eq_left rfl]
   · simp only [hS, ↓reduceIte]
     rw [Finset.not_nonempty_iff_eq_empty.mp hS]
     exact entVec_empty Y
 
-private theorem tendsto_binEnt_zero {u : ℕ → ℝ} (hu : Tendsto u atTop (nhds 0)) :
-    Tendsto (fun k => binEnt (u k)) atTop (nhds 0) := by
+private theorem tendsto_binEntropy_div_log2_zero {u : ℕ → ℝ} (hu : Tendsto u atTop (nhds 0)) :
+    Tendsto (fun k => Real.binEntropy (u k) / Real.log 2) atTop (nhds 0) := by
   have h1 : Tendsto (fun k => Real.negMulLog (u k)) atTop (nhds (Real.negMulLog 0)) :=
     Real.continuous_negMulLog.continuousAt.tendsto.comp hu
   have h2 : Tendsto (fun k => Real.negMulLog (1 - u k)) atTop (nhds (Real.negMulLog (1 - 0))) :=
     Real.continuous_negMulLog.continuousAt.tendsto.comp (tendsto_const_nhds.sub hu)
   have hsum := (h1.add h2).div_const (Real.log 2)
-  simpa only [binEnt, Real.negMulLog_zero, sub_zero, Real.negMulLog_one, add_zero, zero_div]
-    using hsum
+  simpa only [← Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_zero,
+    sub_zero, Real.negMulLog_one, add_zero, zero_div] using hsum
 
 private theorem entropicRegion_smul_mem_closure {n : ℕ} {h : Finset (Fin n) → ℝ}
     (hh : h ∈ EntropicRegion n) {c : ℝ} (hc : 0 ≤ c) :
@@ -235,16 +224,18 @@ private theorem entropicRegion_smul_mem_closure {n : ℕ} {h : Finset (Fin n) �
         cast_linarith
       exact (div_le_one (hm_pos k)).mpr hcm
     have hseq : ∀ k, ∃ g ∈ EntropicRegion n,
-        ∀ S : Finset (Fin n), g S = if S.Nonempty then binEnt (p k) + c * h S else 0 := by
+        ∀ S : Finset (Fin n),
+          g S = if S.Nonempty then Real.binEntropy (p k) / Real.log 2 + c * h S else 0 := by
       intro k
       obtain ⟨β, hfin, Q, hQ⟩ := entropicRegion_nsmul_mem hh (m k)
+      let pk : I := ⟨p k, hp0 k, hp1 k⟩
       let Y : PMF (∀ i, Option (β i)) :=
-        (bernoulliPMF (p k) (hp0 k) (hp1 k)).bind fun b =>
+        (coin pk).bind fun b =>
           if b then Q.map (fun x i => some (x i)) else PMF.pure (fun _ => none)
       refine ⟨entVec Y, ⟨fun i => Option (β i), inferInstance, Y, rfl⟩, fun S => ?_⟩
-      rw [entVec_bernoulliMask Q (hp0 k) (hp1 k) S, hQ]
+      rw [entVec_bernoulliMask Q pk S, hQ]
       by_cases hS : S.Nonempty
-      · simp only [hS, ↓reduceIte, Pi.smul_apply, smul_eq_mul]
+      · simp only [hS, ↓reduceIte, Pi.smul_apply, smul_eq_mul, pk]
         have hcancel : p k * ((m k : ℝ) * h S) = c * h S := by
           dsimp [p]
           field_simp [(hm_pos k).ne']
@@ -263,7 +254,8 @@ private theorem entropicRegion_smul_mem_closure {n : ℕ} {h : Finset (Fin n) �
       simp only [hg_eq _ S, Pi.smul_apply, smul_eq_mul]
       by_cases hS : S.Nonempty
       · simp only [hS, ↓reduceIte]
-        simpa only [zero_add] using (tendsto_binEnt_zero hp_zero).add tendsto_const_nhds
+        simpa only [zero_add] using
+          (tendsto_binEntropy_div_log2_zero hp_zero).add tendsto_const_nhds
       · have hS0 : S = ∅ := Finset.not_nonempty_iff_eq_empty.mp hS
         rcases hh with ⟨α, _, P, rfl⟩
         simp only [hS, ↓reduceIte]
@@ -272,8 +264,9 @@ private theorem entropicRegion_smul_mem_closure {n : ℕ} {h : Finset (Fin n) �
     exact mem_closure_of_tendsto hlim (Eventually.of_forall hg_mem)
 
 /-- `AlmostEntropicCone n` is closed under multiplication by nonnegative real scalars
-(Zhang & Yeung 1997, Theorem 1; recalled in `ZhangYeung1998`, p. 1442, and
-`MatusCsirmaz2016`, `arXiv:1310.5957v1`, §1, p. 1). -/
+([ZhangYeung1997], paywalled; cited as `[44, Theorem 1]` in [MatusCsirmaz2016],
+`arXiv:1310.5957v1`, §1, p. 1, and restated in [ZhangYeung1998], §I, p. 1442, and
+§IV, Lemma 3, p. 1448). -/
 theorem almostEntropicCone_smul_mem {n : ℕ} {c : ℝ} (hc : 0 ≤ c)
     {h : Finset (Fin n) → ℝ} (hh : h ∈ AlmostEntropicCone n) :
     c • h ∈ AlmostEntropicCone n := by
@@ -281,8 +274,11 @@ theorem almostEntropicCone_smul_mem {n : ℕ} {c : ℝ} (hc : 0 ≤ c)
     isClosed_closure.preimage (continuous_const_smul c)
   exact closure_minimal (fun v hv => entropicRegion_smul_mem_closure hv hc) hclosed hh
 
-/-- `AlmostEntropicCone n` is a convex cone (Zhang & Yeung 1997, Theorem 1; recalled in
-`ZhangYeung1998`, p. 1442, and `MatusCsirmaz2016`, `arXiv:1310.5957v1`, §1, p. 1). -/
+/-- `AlmostEntropicCone n` is convex (together with `almostEntropicCone_zero_mem`,
+`almostEntropicCone_add_mem`, and `almostEntropicCone_smul_mem`, it is a closed convex cone;
+[ZhangYeung1997], paywalled; cited as `[44, Theorem 1]` in [MatusCsirmaz2016],
+`arXiv:1310.5957v1`, §1, p. 1, and restated in [ZhangYeung1998], §I, p. 1442, and
+§IV, Lemma 3, p. 1448). -/
 theorem convex_almostEntropicCone (n : ℕ) : Convex ℝ (AlmostEntropicCone n) :=
   fun _ hx _ hy _ _ ha hb _ =>
     almostEntropicCone_add_mem (almostEntropicCone_smul_mem ha hx)
@@ -362,45 +358,26 @@ private theorem uniform_pair_entropy_of_bool_balanced {β : Type} [Finite β]
     {b : Bool × Bool → Bool} (hfg : ∀ xy, f xy = g (b xy))
     (hcard : (Finset.univ.filter fun xy : Bool × Bool => b xy = true).card = 2) :
     entropy ((PMF.uniformOfFintype (Bool × Bool)).map f) = 1 := by
-  have hmap : (PMF.uniformOfFintype (Bool × Bool)).map b = PMF.uniformOfFintype Bool := by
-    ext t
-    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype]
-    have hcount : ∀ t : Bool, (Finset.univ.filter fun xy : Bool × Bool => t = b xy).card = 2 := by
-      intro t
-      cases t
-      · have htot := Finset.card_filter_add_card_filter_not
-          (s := (Finset.univ : Finset (Bool × Bool))) (p := fun xy => b xy = true)
-        simp only [Bool.not_eq_true, Finset.card_univ] at htot
-        have h4 : Fintype.card (Bool × Bool) = 4 := by decide
-        have heq : (Finset.univ.filter fun xy : Bool × Bool => false = b xy) =
-            (Finset.univ.filter fun xy : Bool × Bool => b xy = false) := by
-          ext xy
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-          exact eq_comm
-        rw [heq]
-        omega
-      · simpa only [eq_comm (a := true)] using hcard
-    have hsum :
-        (∑ xy : Bool × Bool, if t = b xy then ((Fintype.card (Bool × Bool) : ℝ≥0∞))⁻¹ else 0) =
-        ((Finset.univ.filter fun xy : Bool × Bool => t = b xy).card : ℝ≥0∞) *
-          ((Fintype.card (Bool × Bool) : ℝ≥0∞))⁻¹ := by
-      rw [← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul]
-    rw [hsum, hcount t]
-    have h4 : (Fintype.card (Bool × Bool) : ℝ≥0∞) = 4 := by norm_num
-    have h2 : (Fintype.card Bool : ℝ≥0∞) = 2 := by norm_num
-    rw [h4, h2, Nat.cast_ofNat]
-    rw [show (4 : ℝ≥0∞) = 2 * 2 by norm_num, ENNReal.mul_inv (Or.inl (by norm_num))
-      (Or.inl ENNReal.ofNat_ne_top), ← mul_assoc,
-      ENNReal.mul_inv_cancel (by norm_num) ENNReal.ofNat_ne_top, one_mul]
   have hcomp : (PMF.uniformOfFintype (Bool × Bool)).map f =
       ((PMF.uniformOfFintype (Bool × Bool)).map b).map g := by
     rw [PMF.map_comp]
     congr 1
     funext xy
     exact hfg xy
-  rw [hcomp, hmap, entropy_map_of_injective _ hg, entropy_uniform]
-  have h2 : (Fintype.card Bool : ℝ) = 2 := by norm_num
-  rw [h2, Real.logb_self_eq_one (by norm_num : (1 : ℝ) < 2)]
+  have htrue : (((PMF.uniformOfFintype (Bool × Bool)).map b) true).toReal = 1 / 2 := by
+    simp only [PMF.map_apply, PMF.uniformOfFintype_apply, tsum_fintype,
+      eq_comm (a := true), ← Finset.sum_filter, Finset.sum_const, nsmul_eq_mul, hcard]
+    have h4 : (Fintype.card (Bool × Bool) : ℝ≥0∞) = 4 := by norm_num
+    rw [h4, Nat.cast_ofNat, ENNReal.toReal_mul, ENNReal.toReal_inv, ENNReal.toReal_ofNat,
+      ENNReal.toReal_ofNat]
+    norm_num
+  rw [hcomp, entropy_map_of_injective _ hg, entropy_bool, htrue,
+    Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
+  have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos (by norm_num)).ne'
+  rw [show (1 : ℝ) - 1 / 2 = 1 / 2 by norm_num]
+  simp only [Real.negMulLog, one_div, Real.log_inv]
+  field_simp [hlog2]
+  ring
 
 private theorem uniform_tuple_entropy_one {α : Type} [Finite α] (enc : Bool × Bool → Fin 4 → α)
     (c0 : α) (hconst : ∀ xy, enc xy 2 = c0) {S : Finset (Fin 4)} (k : Fin 4)
@@ -587,106 +564,74 @@ private theorem convex_combo_not_mem_almostEntropic {n : ℕ} (hn : 4 ≤ n) {t 
   rw [matusFirstExpr_convex_combo hn s t] at hge
   linarith
 
-private theorem isPolymatroid_lift4Vec {n : ℕ} (hn : 4 ≤ n) {h : Finset (Fin 4) → ℝ}
-    (hh : IsPolymatroid h) : IsPolymatroid (lift4Vec hn h) where
-  empty_eq := by
-    have h0 : restrict4 hn (∅ : Finset (Fin n)) = ∅ := by ext j; simp [restrict4]
-    change h (restrict4 hn ∅) = 0
-    rw [h0]
-    exact hh.empty_eq
-  mono := fun {S T} hST => hh.mono fun j hj =>
-    Finset.mem_filter.mpr ⟨Finset.mem_univ j, hST (Finset.mem_filter.mp hj).2⟩
-  submod := fun S T => by
-    have hu : restrict4 hn (S ∪ T) = restrict4 hn S ∪ restrict4 hn T := by
-      ext j; simp [restrict4]
-    have hi : restrict4 hn (S ∩ T) = restrict4 hn S ∩ restrict4 hn T := by
-      ext j; simp [restrict4]
-    change h (restrict4 hn (S ∪ T)) + h (restrict4 hn (S ∩ T)) ≤
-      h (restrict4 hn S) + h (restrict4 hn T)
-    rw [hu, hi]
-    exact hh.submod _ _
-
 /-! ### Section 3: Exact Entropies and Asymptotics of `(X, Y, X ∧ Y, X ∨ Y)` -/
 
-private noncomputable def bernPairPMF (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF (Bool × Bool) :=
-  (bernoulliPMF p hp0 hp1).bind fun x => (bernoulliPMF p hp0 hp1).map (x, ·)
+private noncomputable def bernPairPMF (p : I) : PMF (Bool × Bool) :=
+  (coin p).bind fun x => (coin p).map (x, ·)
 
 private def pairWeight (p : ℝ) (xy : Bool × Bool) : ℝ :=
   (if xy.1 then p else 1 - p) * (if xy.2 then p else 1 - p)
 
-private theorem pairWeight_nonneg {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (xy : Bool × Bool) :
-    0 ≤ pairWeight p xy := by
+private theorem pairWeight_nonneg (p : I) (xy : Bool × Bool) : 0 ≤ pairWeight p xy := by
   rcases xy with ⟨x, y⟩
+  have hp0 : 0 ≤ (p : ℝ) := p.property.1
+  have hp1 : (p : ℝ) ≤ 1 := p.property.2
   cases x <;> cases y <;> simp only [pairWeight, ↓reduceIte, Bool.false_eq_true] <;> nlinarith
 
-private theorem bernPairPMF_apply {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (xy : Bool × Bool) :
-    bernPairPMF p hp0 hp1 xy = ENNReal.ofReal (pairWeight p xy) := by
+private theorem bernPairPMF_apply (p : I) (xy : Bool × Bool) :
+    bernPairPMF p xy = ENNReal.ofReal (pairWeight p xy) := by
   rcases xy with ⟨x, y⟩
-  simp only [bernPairPMF, pairWeight, PMF.bind_apply, PMF.map_apply, bernoulliPMF,
-    PMF.ofFintype_apply, tsum_fintype, Fintype.sum_bool, Prod.mk.injEq]
-  cases x <;> cases y <;> simp [ENNReal.ofReal_mul, hp0, sub_nonneg.mpr hp1]
+  simp only [bernPairPMF, pairWeight, PMF.bind_apply, PMF.map_apply, coin_apply,
+    tsum_fintype, Fintype.sum_bool, Prod.mk.injEq]
+  cases x <;> cases y <;> simp [ENNReal.ofReal_mul, p.property.1, sub_nonneg.mpr p.property.2]
 
 private def andOrTuple (xy : Bool × Bool) : Fin 4 → Bool :=
   ![xy.1, xy.2, xy.1 && xy.2, xy.1 || xy.2]
 
-private noncomputable def bernAndOrPMF (p : ℝ) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) : PMF (Fin 4 → Bool) :=
-  (bernPairPMF p hp0 hp1).map andOrTuple
+private noncomputable def bernAndOrPMF (p : I) : PMF (Fin 4 → Bool) :=
+  (bernPairPMF p).map andOrTuple
 
-private theorem entropy_bernPair_map_bool {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+private theorem entropy_bernPair_map_bool (p : I)
     {β : Type} [Finite β] {f : Bool × Bool → β} {g : Bool → β} (hg : Function.Injective g)
-    {b : Bool × Bool → Bool} (hfg : ∀ xy, f xy = g (b xy)) {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1)
+    {b : Bool × Bool → Bool} (hfg : ∀ xy, f xy = g (b xy)) {q : ℝ}
     (htrue : (∑ xy : Bool × Bool, if b xy = true then pairWeight p xy else 0) = q) :
-    entropy ((bernPairPMF p hp0 hp1).map f) = binEnt q := by
-  have hcomp : (bernPairPMF p hp0 hp1).map f = ((bernPairPMF p hp0 hp1).map b).map g := by
+    entropy ((bernPairPMF p).map f) = Real.binEntropy q / Real.log 2 := by
+  have hcomp : (bernPairPMF p).map f = ((bernPairPMF p).map b).map g := by
     rw [PMF.map_comp]
     congr 1
     funext xy
     exact hfg xy
-  have hsum_all : (∑ xy : Bool × Bool, pairWeight p xy) = 1 := by
-    simp only [pairWeight, Fintype.sum_prod_type, Fintype.sum_bool, ↓reduceIte, Bool.false_eq_true]
-    ring
-  have hmap : (bernPairPMF p hp0 hp1).map b = bernoulliPMF q hq0 hq1 := by
-    ext t
-    simp only [PMF.map_apply, bernPairPMF_apply, bernoulliPMF, PMF.ofFintype_apply, tsum_fintype]
+  have hmass : (((bernPairPMF p).map b) true).toReal = q := by
+    simp only [PMF.map_apply, bernPairPMF_apply, tsum_fintype, eq_comm (a := true)]
     have hterm : ∀ xy : Bool × Bool,
-        (if t = b xy then ENNReal.ofReal (pairWeight p xy) else 0) =
-        ENNReal.ofReal (if t = b xy then pairWeight p xy else 0) := fun xy => by
-      by_cases h : t = b xy <;> simp [h]
+        (if b xy = true then ENNReal.ofReal (pairWeight p xy) else 0) =
+        ENNReal.ofReal (if b xy = true then pairWeight p xy else 0) := fun xy => by
+      by_cases h : b xy = true <;> simp [h]
+    have hnn : ∀ xy : Bool × Bool, 0 ≤ if b xy = true then pairWeight p xy else 0 := fun xy => by
+      by_cases h : b xy = true
+      · simp [h, pairWeight_nonneg p]
+      · simp [h]
     simp_rw [hterm]
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun xy _ => by
-      by_cases h : t = b xy
-      · simp [h, pairWeight_nonneg hp0 hp1]
-      · simp [h])]
-    cases t
-    · simp only [Bool.false_eq_true, ↓reduceIte]
-      congr 1
-      have hpart : (∑ xy : Bool × Bool, if b xy = true then pairWeight p xy else 0) +
-          (∑ xy : Bool × Bool, if false = b xy then pairWeight p xy else 0) = 1 := by
-        rw [← Finset.sum_add_distrib, ← hsum_all]
-        refine Finset.sum_congr rfl fun xy _ => ?_
-        cases b xy <;> simp
-      linarith
-    · simp only [↓reduceIte]
-      congr 1
-      simpa only [eq_comm (a := true)] using htrue
-  rw [hcomp, hmap, entropy_map_of_injective _ hg, entropy_bernoulliPMF]
+    rw [← ENNReal.ofReal_sum_of_nonneg (fun xy _ => hnn xy),
+      ENNReal.toReal_ofReal (Finset.sum_nonneg fun xy _ => hnn xy), htrue]
+  rw [hcomp, entropy_map_of_injective _ hg, entropy_bool, hmass]
 
-private theorem entropy_bernPair_map_fin3 {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+private theorem entropy_bernPair_map_fin3 (p : I)
     {β : Type} [Finite β] {f : Bool × Bool → β} {g : Fin 3 → β} (hg : Function.Injective g)
     {c : Bool × Bool → Fin 3} (hfg : ∀ xy, f xy = g (c xy))
     (w0 w1 w2 : ℝ)
     (h0 : (∑ xy : Bool × Bool, if c xy = 0 then pairWeight p xy else 0) = w0)
     (h1 : (∑ xy : Bool × Bool, if c xy = 1 then pairWeight p xy else 0) = w1)
     (h2 : (∑ xy : Bool × Bool, if c xy = 2 then pairWeight p xy else 0) = w2) :
-    entropy ((bernPairPMF p hp0 hp1).map f) =
+    entropy ((bernPairPMF p).map f) =
       (Real.negMulLog w0 + Real.negMulLog w1 + Real.negMulLog w2) / Real.log 2 := by
-  have hcomp : (bernPairPMF p hp0 hp1).map f = ((bernPairPMF p hp0 hp1).map c).map g := by
+  have hcomp : (bernPairPMF p).map f = ((bernPairPMF p).map c).map g := by
     rw [PMF.map_comp]
     congr 1
     funext xy
     exact hfg xy
   have happly : ∀ k : Fin 3,
-      ((bernPairPMF p hp0 hp1).map c k).toReal =
+      ((bernPairPMF p).map c k).toReal =
         ∑ xy : Bool × Bool, if c xy = k then pairWeight p xy else 0 := by
     intro k
     simp only [PMF.map_apply, bernPairPMF_apply, tsum_fintype]
@@ -699,7 +644,7 @@ private theorem entropy_bernPair_map_fin3 {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤
     simp_rw [hterm]
     have hnn : ∀ xy : Bool × Bool, 0 ≤ if c xy = k then pairWeight p xy else 0 := fun xy => by
       by_cases hck : c xy = k
-      · simp [hck, pairWeight_nonneg hp0 hp1]
+      · simp [hck, pairWeight_nonneg p]
       · simp [hck]
     rw [← ENNReal.ofReal_sum_of_nonneg (fun xy _ => hnn xy),
       ENNReal.toReal_ofReal (Finset.sum_nonneg fun xy _ => hnn xy)]
@@ -719,68 +664,76 @@ private def bernAndOrTag (S : Finset (Fin 4)) : Fin 8 :=
 private noncomputable def bernAndOrEnt (p : ℝ) (S : Finset (Fin 4)) : ℝ :=
   match bernAndOrTag S with
   | 0 => 0
-  | 1 => binEnt p
-  | 2 => binEnt (p ^ 2)
-  | 3 => binEnt (2 * p - p ^ 2)
-  | 4 => (1 + p) * binEnt p
-  | 5 => (2 - p) * binEnt p
-  | 6 => 2 * binEnt p - 2 * p * (1 - p)
-  | 7 => 2 * binEnt p
+  | 1 => Real.binEntropy p / Real.log 2
+  | 2 => Real.binEntropy (p ^ 2) / Real.log 2
+  | 3 => Real.binEntropy (2 * p - p ^ 2) / Real.log 2
+  | 4 => (1 + p) * (Real.binEntropy p / Real.log 2)
+  | 5 => (2 - p) * (Real.binEntropy p / Real.log 2)
+  | 6 => 2 * (Real.binEntropy p / Real.log 2) - 2 * p * (1 - p)
+  | 7 => 2 * (Real.binEntropy p / Real.log 2)
 
-private theorem entVec_bernAndOr_singletons {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+private theorem entVec_bernAndOr_singletons (p : I)
     {S : Finset (Fin 4)} (hS : S = {0} ∨ S = {1} ∨ S = {2} ∨ S = {3}) :
-    entVec (bernAndOrPMF p hp0 hp1) S = bernAndOrEnt p S := by
-  have hcomp : entVec (bernAndOrPMF p hp0 hp1) S =
-      entropy ((bernPairPMF p hp0 hp1).map (S.restrict ∘ andOrTuple)) := by
+    entVec (bernAndOrPMF p) S = bernAndOrEnt p S := by
+  have hcomp : entVec (bernAndOrPMF p) S =
+      entropy ((bernPairPMF p).map (S.restrict ∘ andOrTuple)) := by
     unfold entVec bernAndOrPMF
     rw [PMF.map_comp]
   rw [hcomp]
-  have hsingle : ∀ (k : Fin 4) (b : Bool × Bool → Bool) (q : ℝ) (hq0 : 0 ≤ q) (hq1 : q ≤ 1),
+  have hsingle : ∀ (k : Fin 4) (b : Bool × Bool → Bool) (q : ℝ),
       (∀ xy, andOrTuple xy k = b xy) →
       (∑ xy : Bool × Bool, if b xy = true then pairWeight p xy else 0) = q →
-      entropy ((bernPairPMF p hp0 hp1).map (({k} : Finset (Fin 4)).restrict ∘ andOrTuple)) =
-        binEnt q := by
-    intro k b q hq0 hq1 hbk hq
-    exact entropy_bernPair_map_bool hp0 hp1
+      entropy ((bernPairPMF p).map (({k} : Finset (Fin 4)).restrict ∘ andOrTuple)) =
+        Real.binEntropy q / Real.log 2 := by
+    intro k b q hbk hq
+    exact entropy_bernPair_map_bool p
       (g := fun t _ => t) (fun _ _ h => congrFun h ⟨k, Finset.mem_singleton_self k⟩)
       (b := b) (fun xy => funext fun ⟨i, hi⟩ => by
         have hik : i = k := Finset.mem_singleton.mp hi
         subst hik
-        exact hbk xy) hq0 hq1 hq
+        exact hbk xy) hq
   rcases hS with rfl | rfl | rfl | rfl
-  · rw [show bernAndOrEnt p {0} = binEnt p by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {0} = 1 by decide]]
-    exact hsingle 0 Prod.fst p hp0 hp1 (fun _ => rfl) (by
+  · rw [show bernAndOrEnt p {0} = Real.binEntropy p / Real.log 2 by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {0} = 1 by decide]]
+    exact hsingle 0 Prod.fst p (fun _ => rfl) (by
       simp only [pairWeight, Fintype.sum_prod_type, Fintype.sum_bool, ↓reduceIte,
-        Bool.false_eq_true]; ring)
-  · rw [show bernAndOrEnt p {1} = binEnt p by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {1} = 1 by decide]]
-    exact hsingle 1 Prod.snd p hp0 hp1 (fun _ => rfl) (by
+        Bool.false_eq_true]
+      ring)
+  · rw [show bernAndOrEnt p {1} = Real.binEntropy p / Real.log 2 by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {1} = 1 by decide]]
+    exact hsingle 1 Prod.snd p (fun _ => rfl) (by
       simp only [pairWeight, Fintype.sum_prod_type, Fintype.sum_bool, ↓reduceIte,
-        Bool.false_eq_true]; ring)
-  · rw [show bernAndOrEnt p {2} = binEnt (p ^ 2) by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {2} = 2 by decide]]
-    exact hsingle 2 (fun xy => xy.1 && xy.2) (p ^ 2) (sq_nonneg p) (by nlinarith) (fun _ => rfl)
-      (by simp only [pairWeight, Fintype.sum_prod_type, Fintype.sum_bool, Bool.true_and,
-        Bool.false_and, ↓reduceIte, Bool.false_eq_true]; ring)
-  · rw [show bernAndOrEnt p {3} = binEnt (2 * p - p ^ 2) by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {3} = 3 by decide]]
-    exact hsingle 3 (fun xy => xy.1 || xy.2) (2 * p - p ^ 2) (by nlinarith) (by nlinarith)
-      (fun _ => rfl) (by simp only [pairWeight, Fintype.sum_prod_type, Fintype.sum_bool,
-        Bool.true_or, Bool.false_or, ↓reduceIte, Bool.false_eq_true]; ring)
+        Bool.false_eq_true]
+      ring)
+  · rw [show bernAndOrEnt p {2} = Real.binEntropy ((p : ℝ) ^ 2) / Real.log 2 by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {2} = 2 by decide]]
+    exact hsingle 2 (fun xy => xy.1 && xy.2) ((p : ℝ) ^ 2) (fun _ => rfl) (by
+      simp only [pairWeight, Fintype.sum_prod_type, Fintype.sum_bool, Bool.true_and,
+        Bool.false_and, ↓reduceIte, Bool.false_eq_true]
+      ring)
+  · rw [show bernAndOrEnt p {3} = Real.binEntropy (2 * (p : ℝ) - (p : ℝ) ^ 2) / Real.log 2 by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {3} = 3 by decide]]
+    exact hsingle 3 (fun xy => xy.1 || xy.2) (2 * (p : ℝ) - (p : ℝ) ^ 2) (fun _ => rfl) (by
+      simp only [pairWeight, Fintype.sum_prod_type, Fintype.sum_bool, Bool.true_or,
+        Bool.false_or, ↓reduceIte, Bool.false_eq_true]
+      ring)
 
-private theorem entropy_bernPair_pair_fin3 {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
+private theorem entropy_bernPair_pair_fin3 (p : I)
     (a b : Fin 4) (hab : a ≠ b) (c : Bool × Bool → Fin 3) (g0 g1 : Fin 3 → Bool)
     (hfg : ∀ xy, andOrTuple xy a = g0 (c xy) ∧ andOrTuple xy b = g1 (c xy))
     (hg : Function.Injective fun k => (g0 k, g1 k)) (w0 w1 w2 : ℝ)
     (h0 : (∑ xy : Bool × Bool, if c xy = 0 then pairWeight p xy else 0) = w0)
     (h1 : (∑ xy : Bool × Bool, if c xy = 1 then pairWeight p xy else 0) = w1)
     (h2 : (∑ xy : Bool × Bool, if c xy = 2 then pairWeight p xy else 0) = w2) :
-    entVec (bernAndOrPMF p hp0 hp1) {a, b} =
+    entVec (bernAndOrPMF p) {a, b} =
       (Real.negMulLog w0 + Real.negMulLog w1 + Real.negMulLog w2) / Real.log 2 := by
   unfold entVec bernAndOrPMF
   rw [PMF.map_comp]
-  exact entropy_bernPair_map_fin3 hp0 hp1
+  exact entropy_bernPair_map_fin3 p
     (f := ({a, b} : Finset (Fin 4)).restrict ∘ andOrTuple)
     (g := fun k ⟨i, _⟩ => if i = a then g0 k else g1 k)
     (fun k₁ k₂ heq => hg (Prod.ext
@@ -794,81 +747,106 @@ private theorem entropy_bernPair_pair_fin3 {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p �
         subst hib
         simp [hab.symm, (hfg xy).2]) w0 w1 w2 h0 h1 h2
 
-private theorem entVec_bernAndOr_pairs {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    {S : Finset (Fin 4)} (hS : S = {0, 2} ∨ S = {1, 2} ∨ S = {0, 3} ∨ S = {1, 3} ∨ S = {2, 3}) :
-    entVec (bernAndOrPMF p hp0 hp1) S = bernAndOrEnt p S := by
-  have hpair_id1 : (Real.negMulLog (1 - p) + Real.negMulLog (p * (1 - p)) +
-      Real.negMulLog (p * p)) / Real.log 2 = (1 + p) * binEnt p := by
-    unfold binEnt; rw [Real.negMulLog_mul, Real.negMulLog_mul]; ring
-  have hpair_id2 : (Real.negMulLog p + Real.negMulLog ((1 - p) * p) +
-      Real.negMulLog ((1 - p) * (1 - p))) / Real.log 2 = (2 - p) * binEnt p := by
-    unfold binEnt; rw [Real.negMulLog_mul, Real.negMulLog_mul]; ring
-  have hpair_id3 : (Real.negMulLog ((1 - p) * (1 - p)) + Real.negMulLog (2 * (p * (1 - p))) +
-      Real.negMulLog (p * p)) / Real.log 2 = 2 * binEnt p - 2 * p * (1 - p) := by
-    unfold binEnt
-    rw [Real.negMulLog_mul, Real.negMulLog_mul, Real.negMulLog_mul, Real.negMulLog_mul]
-    have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos (by norm_num)).ne'
-    rw [show Real.negMulLog 2 = -(2 * Real.log 2) by simp [Real.negMulLog]]
-    field_simp [hlog2]; ring
-  rcases hS with rfl | rfl | rfl | rfl | rfl
-  · rw [show bernAndOrEnt p {0, 2} = (1 + p) * binEnt p by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {0, 2} = 4 by decide]]
-    rw [entropy_bernPair_pair_fin3 hp0 hp1 0 2 (by decide)
+private theorem entVec_bernAndOr_pair_and (p : I) {k : Fin 4} (hk : k = 0 ∨ k = 1) :
+    entVec (bernAndOrPMF p) {k, 2} = (1 + (p : ℝ)) * (Real.binEntropy p / Real.log 2) := by
+  have hid : (Real.negMulLog (1 - (p : ℝ)) + Real.negMulLog ((p : ℝ) * (1 - p)) +
+      Real.negMulLog ((p : ℝ) * p)) / Real.log 2 =
+      (1 + (p : ℝ)) * (Real.binEntropy p / Real.log 2) := by
+    rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_mul, Real.negMulLog_mul]
+    ring
+  rcases hk with rfl | rfl
+  · rw [entropy_bernPair_pair_fin3 p 0 2 (by decide)
       (fun xy => if !xy.1 then 0 else if !xy.2 then 1 else 2)
       ![false, true, true] ![false, false, true] (by decide) (by decide)
-      (1 - p) (p * (1 - p)) (p * p)
+      (1 - (p : ℝ)) ((p : ℝ) * (1 - p)) ((p : ℝ) * p)
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type])
-      (by simp [pairWeight, Fintype.sum_prod_type]), hpair_id1]
-  · rw [show bernAndOrEnt p {1, 2} = (1 + p) * binEnt p by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {1, 2} = 4 by decide]]
-    rw [entropy_bernPair_pair_fin3 hp0 hp1 1 2 (by decide)
+      (by simp [pairWeight, Fintype.sum_prod_type]), hid]
+  · rw [entropy_bernPair_pair_fin3 p 1 2 (by decide)
       (fun xy => if !xy.2 then 0 else if !xy.1 then 1 else 2)
       ![false, true, true] ![false, false, true] (by decide) (by decide)
-      (1 - p) (p * (1 - p)) (p * p)
+      (1 - (p : ℝ)) ((p : ℝ) * (1 - p)) ((p : ℝ) * p)
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
-      (by simp [pairWeight, Fintype.sum_prod_type]), hpair_id1]
-  · rw [show bernAndOrEnt p {0, 3} = (2 - p) * binEnt p by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {0, 3} = 5 by decide]]
-    rw [entropy_bernPair_pair_fin3 hp0 hp1 0 3 (by decide)
+      (by simp [pairWeight, Fintype.sum_prod_type]), hid]
+
+private theorem entVec_bernAndOr_pair_or (p : I) {k : Fin 4} (hk : k = 0 ∨ k = 1) :
+    entVec (bernAndOrPMF p) {k, 3} = (2 - (p : ℝ)) * (Real.binEntropy p / Real.log 2) := by
+  have hid : (Real.negMulLog (p : ℝ) + Real.negMulLog ((1 - (p : ℝ)) * p) +
+      Real.negMulLog ((1 - (p : ℝ)) * (1 - p))) / Real.log 2 =
+      (2 - (p : ℝ)) * (Real.binEntropy p / Real.log 2) := by
+    rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_mul, Real.negMulLog_mul]
+    ring
+  rcases hk with rfl | rfl
+  · rw [entropy_bernPair_pair_fin3 p 0 3 (by decide)
       (fun xy => if xy.1 then 0 else if xy.2 then 1 else 2)
       ![true, false, false] ![true, true, false] (by decide) (by decide)
-      p ((1 - p) * p) ((1 - p) * (1 - p))
+      (p : ℝ) ((1 - (p : ℝ)) * p) ((1 - (p : ℝ)) * (1 - p))
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type])
-      (by simp [pairWeight, Fintype.sum_prod_type]), hpair_id2]
-  · rw [show bernAndOrEnt p {1, 3} = (2 - p) * binEnt p by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {1, 3} = 5 by decide]]
-    rw [entropy_bernPair_pair_fin3 hp0 hp1 1 3 (by decide)
+      (by simp [pairWeight, Fintype.sum_prod_type]), hid]
+  · rw [entropy_bernPair_pair_fin3 p 1 3 (by decide)
       (fun xy => if xy.2 then 0 else if xy.1 then 1 else 2)
       ![true, false, false] ![true, true, false] (by decide) (by decide)
-      p ((1 - p) * p) ((1 - p) * (1 - p))
+      (p : ℝ) ((1 - (p : ℝ)) * p) ((1 - (p : ℝ)) * (1 - p))
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
-      (by simp [pairWeight, Fintype.sum_prod_type]), hpair_id2]
-  · rw [show bernAndOrEnt p {2, 3} = 2 * binEnt p - 2 * p * (1 - p) by
-      unfold bernAndOrEnt; rw [show bernAndOrTag {2, 3} = 6 by decide]]
-    rw [entropy_bernPair_pair_fin3 hp0 hp1 2 3 (by decide)
+      (by simp [pairWeight, Fintype.sum_prod_type]), hid]
+
+private theorem entVec_bernAndOr_pairs (p : I)
+    {S : Finset (Fin 4)} (hS : S = {0, 2} ∨ S = {1, 2} ∨ S = {0, 3} ∨ S = {1, 3} ∨ S = {2, 3}) :
+    entVec (bernAndOrPMF p) S = bernAndOrEnt p S := by
+  rcases hS with rfl | rfl | rfl | rfl | rfl
+  · rw [show bernAndOrEnt p {0, 2} = (1 + (p : ℝ)) * (Real.binEntropy p / Real.log 2) by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {0, 2} = 4 by decide]]
+    exact entVec_bernAndOr_pair_and p (Or.inl rfl)
+  · rw [show bernAndOrEnt p {1, 2} = (1 + (p : ℝ)) * (Real.binEntropy p / Real.log 2) by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {1, 2} = 4 by decide]]
+    exact entVec_bernAndOr_pair_and p (Or.inr rfl)
+  · rw [show bernAndOrEnt p {0, 3} = (2 - (p : ℝ)) * (Real.binEntropy p / Real.log 2) by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {0, 3} = 5 by decide]]
+    exact entVec_bernAndOr_pair_or p (Or.inl rfl)
+  · rw [show bernAndOrEnt p {1, 3} = (2 - (p : ℝ)) * (Real.binEntropy p / Real.log 2) by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {1, 3} = 5 by decide]]
+    exact entVec_bernAndOr_pair_or p (Or.inr rfl)
+  · have hid : (Real.negMulLog ((1 - (p : ℝ)) * (1 - p)) +
+        Real.negMulLog (2 * ((p : ℝ) * (1 - p))) + Real.negMulLog ((p : ℝ) * p)) / Real.log 2 =
+        2 * (Real.binEntropy p / Real.log 2) - 2 * (p : ℝ) * (1 - p) := by
+      rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub, Real.negMulLog_mul,
+        Real.negMulLog_mul, Real.negMulLog_mul, Real.negMulLog_mul]
+      have hlog2 : Real.log 2 ≠ 0 := (Real.log_pos (by norm_num)).ne'
+      rw [show Real.negMulLog 2 = -(2 * Real.log 2) by simp [Real.negMulLog]]
+      field_simp [hlog2]
+      ring
+    rw [show bernAndOrEnt p {2, 3} =
+        2 * (Real.binEntropy p / Real.log 2) - 2 * (p : ℝ) * (1 - p) by
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag {2, 3} = 6 by decide]]
+    rw [entropy_bernPair_pair_fin3 p 2 3 (by decide)
       (fun xy => if !(xy.1 || xy.2) then 0 else if !(xy.1 && xy.2) then 1 else 2)
       ![false, false, true] ![false, true, true] (by decide) (by decide)
-      ((1 - p) * (1 - p)) (2 * (p * (1 - p))) (p * p)
+      ((1 - (p : ℝ)) * (1 - p)) (2 * ((p : ℝ) * (1 - p))) ((p : ℝ) * p)
       (by simp [pairWeight, Fintype.sum_prod_type])
       (by simp [pairWeight, Fintype.sum_prod_type]; ring)
-      (by simp [pairWeight, Fintype.sum_prod_type]), hpair_id3]
+      (by simp [pairWeight, Fintype.sum_prod_type]), hid]
 
-private theorem entVec_bernAndOrPMF {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    entVec (bernAndOrPMF p hp0 hp1) = bernAndOrEnt p := by
+private theorem entVec_bernAndOrPMF (p : I) :
+    entVec (bernAndOrPMF p) = bernAndOrEnt p := by
   funext S
   by_cases hE : S = ∅
   · subst hE
     rw [show bernAndOrEnt p ∅ = 0 by
-      unfold bernAndOrEnt; rw [show bernAndOrTag ∅ = 0 by decide]]
+      unfold bernAndOrEnt
+      rw [show bernAndOrTag ∅ = 0 by decide]]
     exact entVec_empty _
   · by_cases h1 : S = {0} ∨ S = {1} ∨ S = {2} ∨ S = {3}
-    · exact entVec_bernAndOr_singletons hp0 hp1 h1
+    · exact entVec_bernAndOr_singletons p h1
     · by_cases h2 : S = {0, 2} ∨ S = {1, 2} ∨ S = {0, 3} ∨ S = {1, 3} ∨ S = {2, 3}
-      · exact entVec_bernAndOr_pairs hp0 hp1 h2
+      · exact entVec_bernAndOr_pairs p h2
       · have hinj : Function.Injective (S.restrict ∘ andOrTuple) := by
           clear * - hE h1 h2
           revert S
@@ -877,21 +855,22 @@ private theorem entVec_bernAndOrPMF {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
           clear * - hE h1 h2
           revert S
           decide
-        have hval : bernAndOrEnt p S = 2 * binEnt p := by
+        have hval : bernAndOrEnt p S = 2 * (Real.binEntropy p / Real.log 2) := by
           unfold bernAndOrEnt
           rw [htag]
         rw [hval, entVec, bernAndOrPMF, PMF.map_comp, entropy_map_of_injective _ hinj,
-          bernPairPMF, entropy_prod, entropy_bernoulliPMF]
+          bernPairPMF, entropy_prod, entropy_coin]
         ring
 
-private theorem bernAndOrEnt_mem_entropicRegion {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
+private theorem bernAndOrEnt_mem_entropicRegion (p : I) :
     bernAndOrEnt p ∈ EntropicRegion 4 :=
-  ⟨fun _ => Bool, inferInstance, bernAndOrPMF p hp0 hp1, entVec_bernAndOrPMF hp0 hp1⟩
+  ⟨fun _ => Bool, inferInstance, bernAndOrPMF p, entVec_bernAndOrPMF p⟩
 
 /-! ### Section 4: Asymptotic Convergence of the Residual to `vamos4Vec - h0Vec4` -/
 
 private noncomputable def residual4 (p : ℝ) : Finset (Fin 4) → ℝ :=
-  bernAndOrEnt p - ((binEnt p - 2 * p * (1 - p)) • e1Vec4 + (2 * p * (1 - p)) • e2Vec4)
+  bernAndOrEnt p -
+    ((Real.binEntropy p / Real.log 2 - 2 * p * (1 - p)) • e1Vec4 + (2 * p * (1 - p)) • e2Vec4)
 
 private noncomputable def pSeq (k : ℕ) : ℝ := ((k : ℝ) + 3)⁻¹
 
@@ -929,7 +908,8 @@ private theorem tendsto_log_one_sub_div {u : ℕ → ℝ} (hu0 : Tendsto u atTop
   simp only [Function.comp_def, smul_eq_mul, zero_add, sub_zero, Real.log_one, div_eq_inv_mul]
 
 private theorem tendsto_binEnt_pow_div_scale (d : ℕ) (hd : d ≠ 0) :
-    Tendsto (fun k => binEnt (pSeq k ^ d) / (pSeq k ^ d * Real.logb 2 (1 / pSeq k)))
+    Tendsto (fun k => (Real.binEntropy (pSeq k ^ d) / Real.log 2) /
+        (pSeq k ^ d * Real.logb 2 (1 / pSeq k)))
       atTop (nhds (d : ℝ)) := by
   have hpd_zero : Tendsto (fun k => pSeq k ^ d) atTop (nhds 0) := by
     simpa only [zero_pow hd] using tendsto_pSeq_zero.pow d
@@ -950,24 +930,28 @@ private theorem tendsto_binEnt_pow_div_scale (d : ℕ) (hd : d ≠ 0) :
   have hlogp : Real.log (1 / pSeq k) ≠ 0 :=
     (Real.log_pos ((one_lt_div (pSeq_pos k)).mpr (pSeq_lt_one k))).ne'
   have hneg : -Real.log (pSeq k) = Real.log (1 / pSeq k) := by rw [one_div, Real.log_inv]
-  unfold binEnt Real.negMulLog Real.logb
+  rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
+  unfold Real.negMulLog Real.logb
   rw [Real.log_pow]
   field_simp [hpk, hlog2, hlogp]
   rw [← hneg]
   ring
 
 private theorem tendsto_binEnt_div_plog :
-    Tendsto (fun k => binEnt (pSeq k) / (pSeq k * Real.logb 2 (1 / pSeq k))) atTop (nhds 1) := by
+    Tendsto (fun k => (Real.binEntropy (pSeq k) / Real.log 2) /
+        (pSeq k * Real.logb 2 (1 / pSeq k))) atTop (nhds 1) := by
   simpa only [pow_one, Nat.cast_one] using tendsto_binEnt_pow_div_scale 1 one_ne_zero
 
 private theorem tendsto_binEnt_sq_div_scale :
-    Tendsto (fun k => binEnt (pSeq k ^ 2) / (pSeq k ^ 2 * Real.logb 2 (1 / pSeq k)))
+    Tendsto (fun k => (Real.binEntropy (pSeq k ^ 2) / Real.log 2) /
+        (pSeq k ^ 2 * Real.logb 2 (1 / pSeq k)))
       atTop (nhds 2) := by
   simpa only [Nat.cast_ofNat] using tendsto_binEnt_pow_div_scale 2 two_ne_zero
 
 private theorem tendsto_rD_div_scale :
     Tendsto (fun k =>
-      (binEnt (2 * pSeq k - pSeq k ^ 2) - (2 * binEnt (pSeq k) - 2 * pSeq k * (1 - pSeq k))) /
+      (Real.binEntropy (2 * pSeq k - pSeq k ^ 2) / Real.log 2 -
+          (2 * (Real.binEntropy (pSeq k) / Real.log 2) - 2 * pSeq k * (1 - pSeq k))) /
         (pSeq k ^ 2 * Real.logb 2 (1 / pSeq k))) atTop (nhds (-1)) := by
   have hhalf_zero : Tendsto (fun k => pSeq k / 2) atTop (nhds 0) := by
     simpa only [zero_div] using tendsto_pSeq_zero.div_const 2
@@ -1002,7 +986,9 @@ private theorem tendsto_rD_div_scale :
     rw [hfac, Real.log_pow]
     norm_num
   have hneg : -Real.log (pSeq k) = Real.log (1 / pSeq k) := by rw [one_div, Real.log_inv]
-  unfold binEnt Real.negMulLog Real.logb
+  rw [Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub,
+    Real.binEntropy_eq_negMulLog_add_negMulLog_one_sub]
+  unfold Real.negMulLog Real.logb
   rw [hlog_prod, hlog_sq]
   field_simp [hpk.ne', hlog2, hlogp]
   rw [← hneg]
@@ -1040,34 +1026,38 @@ private theorem residual4_zero_of_other {S : Finset (Fin 4)}
     ring
 
 private theorem residual4_pair2 {S : Finset (Fin 4)} (hS : S = {0, 2} ∨ S = {1, 2}) :
-    vVec4 S = 1 ∧ ∀ p, residual4 p S = p * binEnt p := by
+    vVec4 S = 1 ∧ ∀ p, residual4 p S = p * (Real.binEntropy p / Real.log 2) := by
   constructor
   · rcases hS with rfl | rfl <;>
       (change vamos4Vec _ - ((e1Nat4 _ : ℝ) + (e2Nat4 _ : ℝ)) = 1
        rw [vamos4Vec_eq_nat, show vamos4Nat _ = 3 by decide,
-         show e1Nat4 _ = 1 by decide, show e2Nat4 _ = 1 by decide]; norm_num)
+         show e1Nat4 _ = 1 by decide, show e2Nat4 _ = 1 by decide]
+       norm_num)
   · intro p
     rcases hS with rfl | rfl <;>
       (dsimp only [residual4, bernAndOrEnt, e1Vec4, e2Vec4, Pi.sub_apply, Pi.add_apply,
          Pi.smul_apply, smul_eq_mul]
        rw [show bernAndOrTag _ = 4 by decide,
          show e1Nat4 _ = 1 by decide, show e2Nat4 _ = 1 by decide]
-       push_cast; ring)
+       push_cast
+       ring)
 
 private theorem residual4_pair3 {S : Finset (Fin 4)} (hS : S = {0, 3} ∨ S = {1, 3}) :
-    vVec4 S = -1 ∧ ∀ p, residual4 p S = -(p * binEnt p) := by
+    vVec4 S = -1 ∧ ∀ p, residual4 p S = -(p * (Real.binEntropy p / Real.log 2)) := by
   constructor
   · rcases hS with rfl | rfl <;>
       (change vamos4Vec _ - ((e1Nat4 _ : ℝ) + (e2Nat4 _ : ℝ)) = -1
        rw [vamos4Vec_eq_nat, show vamos4Nat _ = 3 by decide,
-         show e1Nat4 _ = 2 by decide, show e2Nat4 _ = 2 by decide]; norm_num)
+         show e1Nat4 _ = 2 by decide, show e2Nat4 _ = 2 by decide]
+       norm_num)
   · intro p
     rcases hS with rfl | rfl <;>
       (dsimp only [residual4, bernAndOrEnt, e1Vec4, e2Vec4, Pi.sub_apply, Pi.add_apply,
          Pi.smul_apply, smul_eq_mul]
        rw [show bernAndOrTag _ = 5 by decide,
          show e1Nat4 _ = 2 by decide, show e2Nat4 _ = 2 by decide]
-       push_cast; ring)
+       push_cast
+       ring)
 
 private theorem tendsto_residual4_div_scale (S : Finset (Fin 4)) :
     Tendsto (fun k => residual4 (pSeq k) S / (pSeq k ^ 2 * Real.logb 2 (1 / pSeq k)))
@@ -1117,33 +1107,6 @@ private theorem tendsto_residual4_div_scale (S : Finset (Fin 4)) :
 
 /-! ### Section 5: Non-Polyhedrality Theorems for All `n ≥ 4` -/
 
-private theorem linearMap_eq_sum_single {n : ℕ} (L : (Finset (Fin n) → ℝ) →ₗ[ℝ] ℝ)
-    (f : Finset (Fin n) → ℝ) :
-    L f = ∑ S : Finset (Fin n), f S * L (Pi.single S 1) := by
-  have hf : f = ∑ S : Finset (Fin n), f S • Pi.single S (1 : ℝ) := by
-    funext T
-    simp only [Finset.sum_apply, Pi.smul_apply, smul_eq_mul, Pi.single_apply, mul_ite, mul_one,
-      mul_zero, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
-  conv_lhs => rw [hf]
-  rw [map_sum]
-  exact Finset.sum_congr rfl fun S _ => by rw [map_smul, smul_eq_mul]
-
-private theorem linearMap_continuous {n : ℕ} (L : (Finset (Fin n) → ℝ) →ₗ[ℝ] ℝ) :
-    Continuous L := by
-  have hfun : (L : (Finset (Fin n) → ℝ) → ℝ) =
-      fun f => ∑ S : Finset (Fin n), f S * L (Pi.single S 1) :=
-    funext (linearMap_eq_sum_single L)
-  rw [hfun]
-  have hsum : ∀ s : Finset (Finset (Fin n)),
-      Continuous fun f : Finset (Fin n) → ℝ => ∑ S ∈ s, f S * L (Pi.single S 1) := by
-    intro s
-    induction s using Finset.cons_induction with
-    | empty => simpa only [Finset.sum_empty] using continuous_const
-    | cons a s ha ih =>
-      simp only [Finset.sum_cons]
-      exact Continuous.add (Continuous.mul (continuous_apply a) continuous_const) ih
-  exact hsum Finset.univ
-
 private theorem linear_nonneg_on_vamos_sub_h0 {n : ℕ} (hn : 4 ≤ n)
     (L : (Finset (Fin n) → ℝ) →ₗ[ℝ] ℝ)
     (hL : ∀ h ∈ EntropicRegion n, 0 ≤ L h)
@@ -1168,37 +1131,26 @@ private theorem linear_nonneg_on_vamos_sub_h0 {n : ℕ} (hn : 4 ≤ n)
     refine mul_nonneg (inv_nonneg.mpr (hscale_pos k).le) ?_
     have hres : lift4Vec hn (residual4 (pSeq k)) =
         lift4Vec hn (bernAndOrEnt (pSeq k)) -
-          ((binEnt (pSeq k) - 2 * pSeq k * (1 - pSeq k)) • lift4Vec hn e1Vec4 +
+          ((Real.binEntropy (pSeq k) / Real.log 2 - 2 * pSeq k * (1 - pSeq k)) •
+              lift4Vec hn e1Vec4 +
             (2 * pSeq k * (1 - pSeq k)) • lift4Vec hn e2Vec4) := rfl
     rw [hres, map_sub, map_add, map_smul, map_smul, he1_0, he2_0]
     simp only [smul_eq_mul, mul_zero, add_zero, sub_zero]
     exact hL _ (lift4Vec_mem_entropicRegion hn
-      (bernAndOrEnt_mem_entropicRegion (pSeq_pos k).le (pSeq_lt_one k).le))
-  have hL_lim : Tendsto (fun k => L ((scale k)⁻¹ • lift4Vec hn (residual4 (pSeq k))))
-      atTop (nhds (L (lift4Vec hn vVec4))) := by
-    rw [linearMap_eq_sum_single L (lift4Vec hn vVec4)]
-    have hsum : ∀ s : Finset (Finset (Fin n)), Tendsto (fun k =>
-        ∑ S ∈ s, ((scale k)⁻¹ • lift4Vec hn (residual4 (pSeq k))) S * L (Pi.single S 1))
-        atTop (nhds (∑ S ∈ s, lift4Vec hn vVec4 S * L (Pi.single S 1))) := by
-      intro s
-      induction s using Finset.cons_induction with
-      | empty => simpa only [Finset.sum_empty] using tendsto_const_nhds
-      | cons S s hS ih =>
-        simp only [Finset.sum_cons]
-        have hterm : Tendsto (fun k =>
-            ((scale k)⁻¹ • lift4Vec hn (residual4 (pSeq k))) S * L (Pi.single S 1))
-            atTop (nhds (lift4Vec hn vVec4 S * L (Pi.single S 1))) := by
-          refine ((tendsto_residual4_div_scale (restrict4 hn S)).mul_const
-            (L (Pi.single S 1))).congr fun k => ?_
-          simp only [Pi.smul_apply, smul_eq_mul, lift4Vec, scale, div_eq_inv_mul]
-        exact hterm.add ih
-    exact (hsum Finset.univ).congr fun k => (linearMap_eq_sum_single L _).symm
-  exact ge_of_tendsto' hL_lim hL_nn
+      (bernAndOrEnt_mem_entropicRegion ⟨pSeq k, (pSeq_pos k).le, (pSeq_lt_one k).le⟩))
+  have hvec_lim : Tendsto (fun k => (scale k)⁻¹ • lift4Vec hn (residual4 (pSeq k)))
+      atTop (nhds (lift4Vec hn vVec4)) := by
+    rw [tendsto_pi_nhds]
+    intro S
+    refine (tendsto_residual4_div_scale (restrict4 hn S)).congr fun k => ?_
+    simp only [Pi.smul_apply, smul_eq_mul, lift4Vec, scale, div_eq_inv_mul]
+  exact ge_of_tendsto' ((L.continuous_of_finiteDimensional.tendsto _).comp hvec_lim) hL_nn
 
-/-- **Matúš's (2007) finite-family incompleteness theorem for all `n ≥ 4`** (recalled in
-`DoughertyFreilingZeger2011`, `arXiv:1104.3602v1`, §IX, p. 20, and `MatusCsirmaz2016`,
-`arXiv:1310.5957v1`, §1, p. 2): no finite family of valid linear information inequalities
-cuts out `AlmostEntropicCone n` inside the Shannon polymatroid cone `{h | IsPolymatroid h}`. -/
+/-- **Matúš's (2007) finite-family incompleteness theorem for all `n ≥ 4`** ([Matus2007],
+paywalled; consulted via [DoughertyFreilingZeger2011], `arXiv:1104.3602v1`, §IX, p. 20, and
+[MatusCsirmaz2016], `arXiv:1310.5957v1`, §1, p. 2): no finite family of valid linear information
+inequalities cuts out `AlmostEntropicCone n` inside the Shannon polymatroid cone
+`{h | IsPolymatroid h}`. -/
 theorem exists_polymatroid_not_almostEntropic_of_finset {n : ℕ} (hn : 4 ≤ n)
     {m : ℕ} (w : Fin m → (Finset (Fin n) → ℝ) →ₗ[ℝ] ℝ)
     (hw : ∀ i, ∀ h ∈ AlmostEntropicCone n, 0 ≤ w i h) :
@@ -1239,8 +1191,7 @@ theorem exists_polymatroid_not_almostEntropic_of_finset {n : ℕ} (hn : 4 ≤ n)
       dsimp only [h0]
       rw [← hP]
       exact entVec_isPolymatroid P
-    have hv_pm : IsPolymatroid (vamosVec hn) := isPolymatroid_lift4Vec hn vamos4Vec_isPolymatroid
-    exact (hh0_pm.smul (sub_nonneg.mpr ht_le1)).add (hv_pm.smul ht_pos.le)
+    exact (hh0_pm.smul (sub_nonneg.mpr ht_le1)).add ((vamosVec_isPolymatroid hn).smul ht_pos.le)
   · intro i
     rw [hg_eq, map_add, map_smul, smul_eq_mul]
     have h0_nn : 0 ≤ w i h0 := hw i h0 (subset_closure (lift4Vec_mem_entropicRegion hn
@@ -1277,10 +1228,10 @@ private theorem linear_nonneg_of_affine_cone {n : ℕ}
   rw [map_smul, smul_eq_mul] at hge
   linarith
 
-/-- **Matúš's (2007) Non-Polyhedrality Theorem for all `n ≥ 4`** (recalled in
-`DoughertyFreilingZeger2011`, `arXiv:1104.3602v1`, §IX, p. 20, and `MatusCsirmaz2016`,
-`arXiv:1310.5957v1`, §1, p. 2): `AlmostEntropicCone n` is not a finite intersection of closed
-affine half-spaces. -/
+/-- **Matúš's (2007) Non-Polyhedrality Theorem for all `n ≥ 4`** ([Matus2007], paywalled;
+consulted via [DoughertyFreilingZeger2011], `arXiv:1104.3602v1`, §IX, p. 20, and
+[MatusCsirmaz2016], `arXiv:1310.5957v1`, §1, p. 2): `AlmostEntropicCone n` is not a finite
+intersection of closed affine half-spaces. -/
 theorem almostEntropicCone_not_polyhedral {n : ℕ} (hn : 4 ≤ n) :
     ¬ ∃ (m : ℕ) (w : Fin m → (Finset (Fin n) → ℝ) →ₗ[ℝ] ℝ) (c : Fin m → ℝ),
       AlmostEntropicCone n = {h | ∀ i, c i ≤ w i h} := by
@@ -1293,7 +1244,7 @@ theorem almostEntropicCone_not_polyhedral {n : ℕ} (hn : 4 ≤ n) :
     closure_minimal (s := EntropicRegion n) (t := {v | 0 ≤ w i v})
       (fun v hv => linear_nonneg_of_affine_cone (S := AlmostEntropicCone n) subset_closure
         (w i) (c i) (fun u hu => by rw [hEq] at hu; exact hu i) hv)
-      (isClosed_le continuous_const (linearMap_continuous (w i))) hh
+      (isClosed_le continuous_const (w i).continuous_of_finiteDimensional) hh
   obtain ⟨h, _, hwh, hnot⟩ := exists_polymatroid_not_almostEntropic_of_finset hn w hw_nn
   apply hnot
   rw [hEq]
@@ -1311,7 +1262,8 @@ theorem entropicRegion_not_polyhedral {n : ℕ} (hn : 4 ≤ n) :
     have hset : {h : Finset (Fin n) → ℝ | ∀ i, c i ≤ w i h} =
         ⋂ i : Fin m, {h | c i ≤ w i h} := by ext h; simp
     rw [hset]
-    exact isClosed_iInter fun i => isClosed_le continuous_const (linearMap_continuous (w i))
+    exact isClosed_iInter fun i =>
+      isClosed_le continuous_const (w i).continuous_of_finiteDimensional
   exact almostEntropicCone_not_polyhedral hn ⟨m, w, c, by
     rw [AlmostEntropicCone, hclosed.closure_eq, hEq]⟩
 
