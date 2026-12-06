@@ -517,20 +517,6 @@ theorem mvHasseDeriv_homogeneous_eq_C {D : ℕ} {P : MvPolynomial σ R}
       exact hsum_ne hw
     rw [hzero, mul_zero]
 
-private theorem coeff_mul_of_natDegree_le (p q : Polynomial R) {m n : ℕ}
-    (hp : p.natDegree ≤ m) (hq : q.natDegree ≤ n) :
-    (p * q).coeff (m + n) = p.coeff m * q.coeff n := by
-  rw [Polynomial.coeff_mul, Finset.sum_eq_single (m, n)]
-  · intro x hx hne
-    rw [Finset.mem_antidiagonal] at hx
-    by_cases h1 : m < x.fst
-    · rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hp.trans_lt h1), zero_mul]
-    · have h2 : n < x.snd := by
-        by_contra hle
-        exact hne (Prod.ext (by omega) (by omega))
-      rw [Polynomial.coeff_eq_zero_of_natDegree_lt (hq.trans_lt h2), mul_zero]
-  · exact fun hnot => absurd (Finset.mem_antidiagonal.mpr (rfl : m + n = m + n)) hnot
-
 private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
     (β : σ →₀ ℕ) (r : R) (hβ : β.sum (fun _ c => c) ≤ k) :
     ((MvPolynomial.monomial β r).restrictAffineLine a v).coeff k =
@@ -560,7 +546,7 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
             d :=
           Polynomial.natDegree_pow_le.trans
             (by simpa only [mul_one] using Nat.mul_le_mul_left d (hlin_deg i))
-        rw [pow_succ, coeff_mul_of_natDegree_le _ _ hdeg_d (hlin_deg i), ih, pow_succ]
+        rw [pow_succ, Polynomial.coeff_mul_add_eq_of_natDegree_le hdeg_d (hlin_deg i), ih, pow_succ]
         congr 1
         rw [Polynomial.coeff_add, Polynomial.coeff_C, ite_eq_right (by omega : 1 ≠ 0),
           zero_add, Polynomial.coeff_C_mul, Polynomial.coeff_X_one, mul_one]
@@ -582,7 +568,7 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
           (Polynomial.natDegree_prod_le s _).trans (Finset.sum_le_sum fun j _ =>
             Polynomial.natDegree_pow_le.trans
               (by simpa only [mul_one] using Nat.mul_le_mul_left (β j) (hlin_deg j)))
-        rw [coeff_mul_of_natDegree_le _ _ hle_i hle_s, ihs, Finset.prod_insert hi]
+        rw [Polynomial.coeff_mul_add_eq_of_natDegree_le hle_i hle_s, ihs, Finset.prod_insert hi]
     rw [← heq]
     change (∏ i ∈ β.support, (Polynomial.C (a i) + Polynomial.C (v i) * Polynomial.X) ^
       β i).coeff (∑ i ∈ β.support, β i) = ∏ i ∈ β.support, v i ^ β i
@@ -593,32 +579,6 @@ private theorem coeff_restrictAffineLine_monomial_top (a v : σ → R) {k : ℕ}
       ((MvPolynomial.natDegree_restrictAffineLine_le _ _ _).trans_lt
         ((MvPolynomial.totalDegree_monomial_le β r).trans_lt (Nat.lt_of_le_of_ne hβ heq)))
 
-private theorem homogeneousComponent_eq_sum_ite (P : MvPolynomial σ R) (k : ℕ) :
-    MvPolynomial.homogeneousComponent k P =
-      ∑ β ∈ P.support,
-        if β.sum (fun _ c => c) = k then MvPolynomial.monomial β (P.coeff β) else 0 := by
-  classical
-  ext γ
-  rw [MvPolynomial.coeff_homogeneousComponent, MvPolynomial.coeff_sum]
-  change (if γ.sum (fun _ c => c) = k then P.coeff γ else 0) = _
-  by_cases hγ : γ ∈ P.support
-  · rw [Finset.sum_eq_single γ]
-    · by_cases hdeg : γ.sum (fun _ c => c) = k
-      · rw [ite_eq_left hdeg, ite_eq_left hdeg, MvPolynomial.coeff_monomial, ite_eq_left rfl]
-      · rw [ite_eq_right hdeg, ite_eq_right hdeg, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
-    · intro β _ hne
-      by_cases hdeg : β.sum (fun _ c => c) = k
-      · rw [ite_eq_left hdeg, MvPolynomial.coeff_monomial, ite_eq_right hne]
-      · rw [ite_eq_right hdeg, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
-    · exact fun hnot => absurd hγ hnot
-  · rw [MvPolynomial.notMem_support_iff.mp hγ, ite_self]
-    symm
-    refine Finset.sum_eq_zero fun β hβ => ?_
-    have hne : β ≠ γ := fun h => hγ (h ▸ hβ)
-    by_cases hdeg : β.sum (fun _ c => c) = k
-    · rw [ite_eq_left hdeg, MvPolynomial.coeff_monomial, ite_eq_right hne]
-    · rw [ite_eq_right hdeg, AddMonoidAlgebra.coeff_zero, Finsupp.zero_apply]
-
 private theorem coeff_restrictAffineLine_eq_eval_homogeneousComponent
     (P : MvPolynomial σ R) (a v : σ → R) {k : ℕ} (hP : P.totalDegree ≤ k) :
     (P.restrictAffineLine a v).coeff k =
@@ -626,11 +586,12 @@ private theorem coeff_restrictAffineLine_eq_eval_homogeneousComponent
   classical
   conv_lhs => rw [P.as_sum]
   rw [MvPolynomial.restrictAffineLine, map_sum, Polynomial.finsetSum_coeff,
-    homogeneousComponent_eq_sum_ite P k, map_sum]
+    MvPolynomial.homogeneousComponent_apply, Finset.sum_filter, map_sum]
   refine Finset.sum_congr rfl fun β hβ => ?_
   have hβk : β.sum (fun _ c => c) ≤ k := (MvPolynomial.le_totalDegree hβ).trans hP
   change ((MvPolynomial.monomial β (P.coeff β)).restrictAffineLine a v).coeff k = _
   rw [coeff_restrictAffineLine_monomial_top a v β (P.coeff β) hβk]
+  change (if β.degree = k then _ else _) = _
   split_ifs <;> simp
 
 end HasseDeriv
@@ -805,52 +766,19 @@ private theorem sum_rootMultiplicity_le_natDegree {R : Type*} [CommRing R] [IsDo
     (p : Polynomial R) (S : Finset R) :
     ∑ t ∈ S, p.rootMultiplicity t ≤ p.natDegree := by
   classical
-  have hcount : ∀ t ∈ S, p.rootMultiplicity t = p.roots.count t := fun t _ =>
-    (Polynomial.count_roots p).symm
-  rw [Finset.sum_congr rfl hcount]
-  have hsub : S.val.bind (fun t => Multiset.replicate (Multiset.count t p.roots) t) ≤ p.roots := by
-    rw [Multiset.le_iff_count]
-    intro a
-    rw [Multiset.count_bind]
-    change ∑ t ∈ S, Multiset.count a (Multiset.replicate (Multiset.count t p.roots) t) ≤ _
-    by_cases ha : a ∈ S
-    · rw [Finset.sum_eq_single a
-        (fun b _ hne => by rw [Multiset.count_replicate, ite_eq_right hne])
-        (fun hnot => absurd ha hnot), Multiset.count_replicate_self]
-    · rw [Finset.sum_eq_zero fun b hb => by
-        rw [Multiset.count_replicate, ite_eq_right (fun h : b = a => ha (h ▸ hb))]]
-      exact Nat.zero_le _
-  have hcard := Multiset.card_le_card hsub
-  rw [Multiset.card_bind] at hcard
-  have hmap : (S.val.map (Multiset.card ∘ fun t =>
-      Multiset.replicate (Multiset.count t p.roots) t)).sum =
-      ∑ t ∈ S, Multiset.count t p.roots := by
-    simp only [Function.comp_def, Multiset.card_replicate]
-    rfl
-  exact (hmap ▸ hcard).trans (Polynomial.card_roots' p)
+  simp only [← Polynomial.count_roots]
+  calc
+    ∑ t ∈ S, p.roots.count t ≤ ∑ t ∈ S ∪ p.roots.toFinset, p.roots.count t :=
+      Finset.sum_le_sum_of_subset Finset.subset_union_left
+    _ = p.roots.card := Multiset.sum_count_eq_card fun t ht =>
+      Finset.mem_union_right _ (Multiset.mem_toFinset.mpr ht)
+    _ ≤ p.natDegree := Polynomial.card_roots' p
 
 end VanishingMult
 
 /-! ### 3. Extended Schwartz–Zippel with multiplicities -/
 
 section ExtendedSchwartzZippel
-
-private theorem fin_last_notMem_range_castSucc (n : ℕ) :
-    Fin.last n ∉ Set.range (Fin.castSucc : Fin n → Fin (n + 1)) := by
-  rintro ⟨k, hk⟩
-  exact Fin.castSucc_ne_last k hk
-
-private theorem mapDomain_castSucc_support {n : ℕ} (α' : Fin n →₀ ℕ) :
-    (α'.mapDomain Fin.castSucc).support = α'.support.image Fin.castSucc := by
-  ext x
-  rw [Finsupp.mem_support_iff, Finset.mem_image]
-  refine Fin.lastCases ?_ (fun k => ?_) x
-  · rw [Finsupp.mapDomain_of_notMem_range _ (Fin.last n) (fin_last_notMem_range_castSucc n)]
-    simp only [ne_eq, not_true_eq_false, false_iff, not_exists, not_and]
-    exact fun k _ hk => Fin.castSucc_ne_last k hk
-  · rw [Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n)]
-    exact ⟨fun hk => ⟨k, Finsupp.mem_support_iff.mpr hk, rfl⟩,
-      fun ⟨k', hk', heq⟩ => Finsupp.mem_support_iff.mp (Fin.castSucc_injective n heq ▸ hk')⟩
 
 private theorem lastVariableEquiv_monomial_castSucc {R : Type*} [CommSemiring R] {n : ℕ}
     (β' : Fin n →₀ ℕ) (r : R) :
@@ -860,9 +788,11 @@ private theorem lastVariableEquiv_monomial_castSucc {R : Type*} [CommSemiring R]
   rw [MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod, MvPolynomial.lastVariableEquiv_C,
     MvPolynomial.monomial_eq, Finsupp.prod, map_mul, map_prod]
   congr 1
-  rw [mapDomain_castSucc_support,
-    Finset.prod_image (fun _ _ _ _ h => Fin.castSucc_injective n h)]
+  rw [show (β'.mapDomain Fin.castSucc).support = β'.support.map Fin.castSuccEmb from
+      Finsupp.support_mapDomain_embedding Fin.castSuccEmb β', Finset.prod_map]
   refine Finset.prod_congr rfl fun k _ => ?_
+  change MvPolynomial.lastVariableEquiv R n
+    (MvPolynomial.X k.castSucc ^ (β'.mapDomain Fin.castSucc) k.castSucc) = _
   rw [Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n), map_pow,
     MvPolynomial.lastVariableEquiv_X_castSucc, map_pow]
 
@@ -882,8 +812,8 @@ private theorem lastVariableEquiv_coeff_coeff {R : Type*} [CommSemiring R] {n : 
       ext i
       refine Fin.lastCases ?_ (fun k => ?_) i
       · rw [Finsupp.add_apply, Finsupp.single_eq_same,
-          Finsupp.mapDomain_of_notMem_range _ (Fin.last n) (fin_last_notMem_range_castSucc n),
-          zero_add]
+          Finsupp.mapDomain_of_notMem_range _ (Fin.last n)
+            (by rw [Fin.range_castSucc]; simp), zero_add]
       · rw [Finsupp.add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
           Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n)]
         rfl
@@ -894,8 +824,8 @@ private theorem lastVariableEquiv_coeff_coeff {R : Type*} [CommSemiring R] {n : 
         rw [h]
         refine ⟨?_, ?_⟩
         · rw [Finsupp.add_apply, Finsupp.single_eq_same,
-            Finsupp.mapDomain_of_notMem_range _ (Fin.last n) (fin_last_notMem_range_castSucc n),
-            zero_add]
+            Finsupp.mapDomain_of_notMem_range _ (Fin.last n)
+              (by rw [Fin.range_castSucc]; simp), zero_add]
         · ext k
           change (δ'.mapDomain Fin.castSucc + Finsupp.single (Fin.last n) j) k.castSucc = δ' k
           rw [Finsupp.add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
@@ -904,8 +834,8 @@ private theorem lastVariableEquiv_coeff_coeff {R : Type*} [CommSemiring R] {n : 
         ext i
         refine Fin.lastCases ?_ (fun k => ?_) i
         · rw [Finsupp.add_apply, Finsupp.single_eq_same,
-            Finsupp.mapDomain_of_notMem_range _ (Fin.last n) (fin_last_notMem_range_castSucc n),
-            zero_add, hj]
+            Finsupp.mapDomain_of_notMem_range _ (Fin.last n)
+              (by rw [Fin.range_castSucc]; simp), zero_add, hj]
         · rw [Finsupp.add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last k), add_zero,
             Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n), ← hinit]
           rfl
@@ -934,11 +864,11 @@ private theorem lastVariableEquiv_mvHasseDeriv_castSucc {R : Type*} [CommSemirin
   rw [coeff_mvHasseDeriv, lastVariableEquiv_coeff_coeff, lastVariableEquiv_coeff_coeff,
     coeff_mvHasseDeriv, Finsupp.mapDomain_add, add_right_comm]
   congr 2
-  rw [mapDomain_castSucc_support,
-    Finset.prod_image (fun _ _ _ _ h => Fin.castSucc_injective n h)]
+  rw [show (α'.mapDomain Fin.castSucc).support = α'.support.map Fin.castSuccEmb from
+      Finsupp.support_mapDomain_embedding Fin.castSuccEmb α', Finset.prod_map]
   refine Finset.prod_congr rfl fun i _ => ?_
-  rw [Finsupp.add_apply, Finsupp.single_eq_of_ne (Fin.castSucc_ne_last i), add_zero,
-    Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n),
+  simp only [Fin.castSuccEmb_apply, Finsupp.add_apply,
+    Finsupp.single_eq_of_ne (Fin.castSucc_ne_last i), add_zero,
     Finsupp.mapDomain_apply_of_injective (Fin.castSucc_injective n)]
 
 private theorem totalDegree_leadingCoeff_lastVariableEquiv_add_le {R : Type*} [CommSemiring R]
@@ -1205,14 +1135,6 @@ private theorem mem_expsLe {n d : ℕ} {α : Fin n →₀ ℕ} :
       exact Nat.zero_le _
   omega
 
-private theorem sum_range_choose_add (n d : ℕ) :
-    ∑ k ∈ Finset.range (d + 1), Nat.choose (k + n) n = Nat.choose (d + n + 1) (n + 1) := by
-  induction d with
-  | zero => simp
-  | succ d ih =>
-    rw [Finset.sum_range_succ, ih, Nat.choose_succ_succ (d + 1 + n) n,
-      show d + 1 + n = d + n + 1 by omega, add_comm]
-
 private theorem card_expsLe_succ_eq_sum (n d : ℕ) :
     (expsLe (n + 1) d).card = ∑ k ∈ Finset.range (d + 1), (expsLe n (d - k)).card := by
   rw [← Finset.card_sigma]
@@ -1267,7 +1189,7 @@ private theorem card_expsLe (n d : ℕ) : (expsLe n d).card = Nat.choose (d + n)
         ∑ k ∈ Finset.range (d + 1), Nat.choose (k + n) n := by
       rw [Finset.sum_congr rfl fun k _ => ih (d - k)]
       exact Finset.sum_range_reflect (fun k => Nat.choose (k + n) n) (d + 1)
-    rw [hrew, sum_range_choose_add, show d + n + 1 = d + (n + 1) by omega]
+    rw [hrew, Nat.sum_range_add_choose, show d + n + 1 = d + (n + 1) by omega]
 
 private noncomputable def expsLt (n m : ℕ) : Finset (Fin n →₀ ℕ) :=
   match m with
@@ -1370,15 +1292,6 @@ private theorem homogeneousComponent_totalDegree_ne_zero {σ R : Type*} [CommSem
     Finsupp.zero_apply] at hc
   exact MvPolynomial.mem_support_iff.mp hβ_mem hc
 
-private theorem totalDegree_le_of_isHomogeneous {σ R : Type*} [CommSemiring R]
-    {P : MvPolynomial σ R} {D : ℕ} (hP : P.IsHomogeneous D) : P.totalDegree ≤ D := by
-  rw [MvPolynomial.totalDegree, Finset.sup_le_iff]
-  intro β hβ
-  have hw := hP (MvPolynomial.mem_support_iff.mp hβ)
-  rw [Finsupp.weight_apply] at hw
-  simp only [Pi.one_apply, smul_eq_mul, mul_one] at hw
-  exact hw.le
-
 private theorem kakeya_restrictAffineLine_eq_zero {F : Type*} [Field F] [Fintype F] {n d m ℓ : ℕ}
     {K : Finset (Fin n → F)} (hK : IsKakeyaSet K) {P : MvPolynomial (Fin n) F}
     (hP_deg : P.totalDegree ≤ d) (hP_van : ∀ a ∈ K, VanishesToOrder P a m)
@@ -1428,7 +1341,7 @@ private theorem kakeya_deg_ge_contradiction {F : Type*} [Field F] [Fintype F] {n
   set PD := MvPolynomial.homogeneousComponent D P
   have hPD_ne : PD ≠ 0 := homogeneousComponent_totalDegree_ne_zero hP_ne
   have hPD_deg : PD.totalDegree ≤ D :=
-    totalDegree_le_of_isHomogeneous (MvPolynomial.homogeneousComponent_isHomogeneous D P)
+    (MvPolynomial.homogeneousComponent_isHomogeneous D P).totalDegree_le
   have hPD_van : ∀ v : Fin n → F, VanishesToOrder PD v ℓ := by
     intro v α hα
     by_cases hv : v = 0
@@ -2090,7 +2003,7 @@ section LagrangeCurveMerger
 nodes `α` [DvirWigderson2011]. -/
 @[expose] noncomputable def lagrangeCurvePoly {F : Type*} [Field F] {n r : ℕ}
     (α : Fin r ↪ F) (x : Fin r → Fin n → F) (j : Fin n) : Polynomial F :=
-  ∑ i : Fin r, Polynomial.C (x i j) * Lagrange.basis Finset.univ α i
+  Lagrange.interpolate Finset.univ α (fun i => x i j)
 
 /-- Lagrange curve merger through `r` blocks at distinct nodes `α` [DvirWigderson2011]. -/
 @[expose] noncomputable def lagrangeCurveMerger {F : Type*} [Field F] {n r : ℕ}
@@ -2102,26 +2015,20 @@ theorem eval_lagrangeCurveMerger_node {F : Type*} [Field F] {n r : ℕ}
     (α : Fin r ↪ F) (x : Fin r → Fin n → F) (i₀ : Fin r) :
     lagrangeCurveMerger α x (α i₀) = x i₀ := by
   funext j
-  simp only [lagrangeCurveMerger, lagrangeCurvePoly, Polynomial.eval_finsetSum,
-    Polynomial.eval_mul, Polynomial.eval_C]
-  rw [Finset.sum_eq_single i₀
-    (fun i _ hne => by rw [Lagrange.eval_basis_of_ne hne (Finset.mem_univ i₀), mul_zero])
-    (fun hnot => absurd (Finset.mem_univ i₀) hnot),
-    Lagrange.eval_basis_self (Set.injOn_of_injective α.injective) (Finset.mem_univ i₀), mul_one]
+  exact Lagrange.eval_interpolate_at_node (fun i => x i j)
+    (Set.injOn_of_injective α.injective) (Finset.mem_univ i₀)
 
 /-- Each coordinate polynomial of `lagrangeCurvePoly` has degree at most `r - 1`. -/
 theorem natDegree_lagrangeCurvePoly_le {F : Type*} [Field F] {n r : ℕ}
     (α : Fin r ↪ F) (x : Fin r → Fin n → F) (j : Fin n) :
     (lagrangeCurvePoly α x j).natDegree ≤ r - 1 := by
-  refine (Polynomial.natDegree_sum_le _ _).trans ?_
-  rw [Finset.fold_max_le]
-  refine ⟨Nat.zero_le _, fun i _ => ?_⟩
-  refine Polynomial.natDegree_mul_le.trans ?_
-  rw [Polynomial.natDegree_C, zero_add]
-  have hdeg := Lagrange.degree_basis (s := (Finset.univ : Finset (Fin r)))
-    (Set.injOn_of_injective α.injective) (Finset.mem_univ i)
-  rw [Finset.card_univ, Fintype.card_fin] at hdeg
-  exact Polynomial.natDegree_le_of_degree_le (by rw [hdeg])
+  by_cases h0 : lagrangeCurvePoly α x j = 0
+  · simp [h0]
+  · have hlt := Lagrange.degree_interpolate_lt (s := (Finset.univ : Finset (Fin r)))
+      (fun i => x i j) (Set.injOn_of_injective α.injective)
+    rw [Finset.card_univ, Fintype.card_fin] at hlt
+    have := (Polynomial.natDegree_lt_iff_degree_lt h0).mpr hlt
+    omega
 
 private theorem curveKakeya_vanishes_on_U {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {n r m ℓ d : ℕ} (hr : 2 ≤ r) (α : Fin r ↪ F) (i₀ : Fin r)

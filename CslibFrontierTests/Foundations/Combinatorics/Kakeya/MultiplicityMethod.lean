@@ -397,11 +397,11 @@ example :
     intro y
     have herase0 : (Finset.univ : Finset (Fin 2)).erase 0 = {1} := by decide
     have herase1 : (Finset.univ : Finset (Fin 2)).erase 1 = {0} := by decide
-    simp only [lagrangeCurveMerger, lagrangeCurvePoly, Fin.sum_univ_two, Polynomial.eval_add,
-      Polynomial.eval_mul, Polynomial.eval_C, Matrix.cons_val_zero, Matrix.cons_val_one,
-      Pi.add_apply, Lagrange.basis, Lagrange.basisDivisor, herase0, herase1, Finset.prod_singleton,
-      nodesF5, Function.Embedding.coeFn_mk, Polynomial.eval_sub, Polynomial.eval_X,
-      zero_sub, sub_zero, inv_neg, inv_one]
+    simp only [lagrangeCurveMerger, lagrangeCurvePoly, Lagrange.interpolate_apply, Fin.sum_univ_two,
+      Polynomial.eval_add, Polynomial.eval_mul, Polynomial.eval_C, Matrix.cons_val_zero,
+      Matrix.cons_val_one, Pi.add_apply, Lagrange.basis, Lagrange.basisDivisor, herase0, herase1,
+      Finset.prod_singleton, nodesF5, Function.Embedding.coeFn_mk, Polynomial.eval_sub,
+      Polynomial.eval_X, zero_sub, sub_zero, inv_neg, inv_one]
     ring
   have hfilter :
       Finset.univ.filter (fun y : ZMod 5 =>
