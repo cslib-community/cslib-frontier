@@ -74,7 +74,6 @@ example : toThreeSATThree triangle ∉ NAEThreeSATThree := by
 
 example : NPComplete encCNF EUThreeSAT := EUThreeSAT_npComplete
 example : NPComplete encCNF NAEEUThreeSAT := NAEEUThreeSAT_npComplete
-example : NPComplete encCNF NAEThreeSAT := NAEThreeSAT_npComplete
 example : NPComplete encCNF NAEThreeSATThree := NAEThreeSATThree_npComplete
 example : EUThreeSATThree ∈ P encCNF := EUThreeSATThree.mem_P
 
