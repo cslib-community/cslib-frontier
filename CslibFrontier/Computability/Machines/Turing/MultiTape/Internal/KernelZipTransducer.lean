@@ -12,6 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.Equi
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Frame.Lookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OneWorkTape
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Plumbing.WordsCfg
 public import Mathlib.Data.Fintype.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
 import Mathlib.Data.Fintype.Prod
@@ -228,14 +229,10 @@ private lemma seg_copy {i : ℕ} (hi : i ≤ u.length) :
       rw [step_cfgAt tr_toTM]
       have hp : min (2 * i + 2) ((delimit u ++ v).length + 1) = 2 * i + 2 := by omega
       have hx : inputAt (delimit u ++ v) (2 * i + 2) = some u[i] := by simpa [inputAt] using h₂
-      have ht : Function.update (tapeOfList (u.take i)) (i : ℤ) (some u[i]) =
-          tapeOfList (u.take (i + 1)) := by
-        rw [List.take_add_one, List.getElem?_eq_getElem hi', Option.toList_some,
-          tapeOfList_append_single, List.length_take, min_eq_left hi'.le]
       simp only [hp, hx, tr, toMachine, MultiTapeMachine.ofTr_tr,
         MultiTapeMachine.Action.emptyOracleEquiv_step,
         moveInputPosNat_one (by omega : 2 * i + 2 ≤ (delimit u ++ v).length),
-        SignType.coe_one, List.append_nil, Option.toList_none, ht]
+        SignType.coe_one, List.append_nil, Option.toList_none, update_tapeOfList_take u hi']
       exact cfgAt_congr (by omega) (by push_cast; rfl)
     refine ((Seg.single (cfgAt_mem_cells (by omega) (by omega)) s₁
       (cfgAt_mem_cells (by omega) (by omega))).trans

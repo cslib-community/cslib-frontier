@@ -86,9 +86,9 @@ theorem valid_budget (hB : ComputableInSpace B enc encNat S)
 private theorem inputSymbol_budget {p : α → ℕ}
     (hn : ComputableInSpace n enc encNat S)
     (hp : ComputableInSpace p enc encNat S)
-    (hs : ComputableInSpace symbol enc (encOption encBool) S) :
+    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace (fun a => inputSymbol (n a) (p a) (symbol a))
-      enc (encOption encBool) S := by
+      enc (encSilentOption encBool) S := by
   have hc := budget_boolOr (budget_natIsZero hp) (budget_natEq hp (budget_natSucc hn))
   simpa only [inputSymbol, Bool.or_eq_true, decide_eq_true_eq] using
     budget_ite hc (budget_const none) hs
@@ -143,7 +143,7 @@ theorem nextRegisters_budget {r : α → Register k → ℕ}
 theorem matchesEntry_budget {r : α → Register k → ℕ}
     (hn : ComputableInSpace n enc encNat S)
     (hr : ∀ i, ComputableInSpace (fun a => r a i) enc encNat S)
-    (hs : ComputableInSpace symbol enc (encOption encBool) S)
+    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S)
     (t : Instruction k State) :
     ComputableInSpace (fun a => matchesEntry (n a) (r a) (symbol a) t) enc encBool S := by
   have hc := budget_natEq (hr .control) (budget_const (stateCode (some t.1)))
@@ -172,7 +172,7 @@ theorem edgeWithSymbol_budget (ntm : MultiTapeNTM k Bool State)
     (hn : ComputableInSpace n enc encNat S)
     (hu : ComputableInSpace u enc encNat S)
     (hv : ComputableInSpace v enc encNat S)
-    (hs : ComputableInSpace symbol enc (encOption encBool) S) :
+    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace (fun a => edgeWithSymbol ntm (B a) (n a) (u a) (v a) (symbol a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu
@@ -191,7 +191,7 @@ theorem overflow_budget (ntm : MultiTapeNTM k Bool State)
     (hB : ComputableInSpace B enc encNat S)
     (hn : ComputableInSpace n enc encNat S)
     (hu : ComputableInSpace u enc encNat S)
-    (hs : ComputableInSpace symbol enc (encOption encBool) S) :
+    (hs : ComputableInSpace symbol enc (encSilentOption encBool) S) :
     ComputableInSpace (fun a => overflow ntm (B a) (n a) (u a) (symbol a))
       enc encBool S := by
   have hr := readRegisters_budget (k := k) hB hu

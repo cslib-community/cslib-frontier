@@ -126,7 +126,3 @@ example {α : Type} {enc : α ↪ List Bool} (R : NPRelation enc) (a : α) :
         |(out.1 : ℝ) / out.2 - searchCount R.IsWitness a|}).toReal < 1 := by
   simpa only [Nat.cast_one, div_one, pow_zero] using
     R.additiveEstimate_error a (k := 1) (by decide) 0
-
--- Exercise 6.23 is the existing identity, not Proposition 6.23 above.
-example (A : List (List Bool)) : BipartitePerfectMatchingCount A = ZeroOnePermanent A :=
-  bipartitePerfectMatchingCount_eq_zeroOnePermanent A

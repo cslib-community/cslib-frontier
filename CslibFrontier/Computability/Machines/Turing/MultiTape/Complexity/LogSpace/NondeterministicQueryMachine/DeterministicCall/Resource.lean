@@ -34,14 +34,14 @@ theorem withRejectingChoice_parts_inSpace {τ : Type} (M : QueryMachine τ)
     (hn : ComputableInSpace M.next (encStateRead encS) encS fun p => (encStateRead encS p).length)
     (hh : ComputableInSpace M.halted encS encBool fun s => (encS s).length) :
     let B := M.withRejectingChoice
-    let enc := encOption encS
+    let enc := encSilentOption encS
     let encNext := encProd enc encReadChoice
     ComputableInSpace B.query enc encNat (fun s => (enc s).length) ∧
     ComputableInSpace B.next encNext enc (fun p => (encNext p).length) ∧
     ComputableInSpace B.halted enc encBool (fun s => (enc s).length) := by
   intro B enc encNext
   refine ⟨optionElim 0 hq, ?_, optionElim true hh⟩
-  let encAnswer := encOption encBool
+  let encAnswer := encSilentOption encBool
   have hstate := fst enc encReadChoice
   have htail := snd enc encReadChoice
   have hnext := budget_optionSome

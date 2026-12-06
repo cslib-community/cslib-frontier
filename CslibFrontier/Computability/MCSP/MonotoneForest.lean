@@ -111,7 +111,8 @@ private theorem pureStep_det {p : Program signature n g} {root u v₁ v₂ : Wir
 private theorem segment_side_value {p : Program signature n g} {root : Wire n g} {b : Bool}
     (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
     {k : Fin g} (hk : k ∈ bypassStarts p root b) : cornerValue p b (sideChild p k) = b := by
-  exact goodDual_sideChild_cornerValue h0 h1 (mem_topsAt.mp (Finset.mem_sdiff.mp hk).1).1
+  exact goodDual_sideChild_cornerValue (b := b) (by cases b <;> assumption)
+    (mem_topsAt.mp (Finset.mem_sdiff.mp hk).1).1
 
 private theorem alt_gate_op_of_not_needed {p : Program signature n g} {root : Wire n g}
     {b : Bool} (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
@@ -357,7 +358,7 @@ private theorem cleanAt_props {p : Program signature n g} {root : Wire n g} {b :
       fun he => op_not_segment_and_branch b (hOp.symm.trans he)
     have hDual := (dual_gate_of_segment_op h0 h1 hbf hk.1 hNe).1
     have hGood := goodDual_iff.mpr ⟨hDual, cutGate_not_otherBad hkNotC⟩
-    have hReq := dualChild_req_at (b := b) h0 h1 hGood
+    have hReq := dualChild_req_at (b := b) (by cases b <;> assumption) hGood
     have hMem : dualChild p k ∈ cleanChildren p root b k :=
       Finset.mem_image.mpr ⟨(dualChild p k, b), hReq, rfl⟩
     obtain ⟨_, hSingleton, _⟩ := req_one hb hOp hk.1
@@ -504,7 +505,7 @@ private theorem card_segment_graph {p : Program signature n g} {root : Wire n g}
     refine Finset.card_image_of_injOn fun k hk j hj he => ?_
     have hK := segmentHit_shape hk
     have hJ := segmentHit_shape hj
-    exact hUnique hK.2.1 (dualChild_req_at h0 h1 hK.1) (he.symm ▸ dualChild_req_at h0 h1 hJ.1)
+    exact hUnique hK.2.1 (dualChild_req_at hb hK.1) (he.symm ▸ dualChild_req_at hb hJ.1)
   have hDisjoint : Disjoint (edges.image fun e => e.2) hitWires := by
     refine Finset.disjoint_left.mpr fun w hE hH => ?_
     obtain ⟨⟨k, v⟩, he, rfl⟩ := Finset.mem_image.mp hE
@@ -512,7 +513,7 @@ private theorem card_segment_graph {p : Program signature n g} {root : Wire n g}
     obtain ⟨t, ht, hEq⟩ := Finset.mem_image.mp hH
     have hc := clean_of_mem_source_nodes hk
     have hT := segmentHit_shape ht
-    have hkt := hUnique hc.2.2 (cleanChild_req_at hb hc hv) (hEq ▸ dualChild_req_at h0 h1 hT.1)
+    have hkt := hUnique hc.2.2 (cleanChild_req_at hb hc hv) (hEq ▸ dualChild_req_at hb hT.1)
     subst t
     exact hc.2.1 hT.2.2
   have hCover : edges.image (fun e => e.2) ∪ hitWires ⊆ target := by
@@ -527,7 +528,7 @@ private theorem card_segment_graph {p : Program signature n g} {root : Wire n g}
       have hT := segmentHit_shape ht
       have htStart := (Finset.mem_filter.mp ht).1
       exact segment_wire_mem_union
-        (requested_segment_wire hb hT.2.1 (dualChild_req_at h0 h1 hT.1) fun hAlt =>
+        (requested_segment_wire hb hT.2.1 (dualChild_req_at hb hT.1) fun hAlt =>
           (altNeed_avoids_chain h0 h1 hAlt (BelowDualChain.direct htStart)).elim)
   have hSum := Finset.card_le_card hCover
   rw [Finset.card_union_of_disjoint hDisjoint, Finset.card_image_of_injOn hEdgeInj,
@@ -576,7 +577,7 @@ private theorem exists_segment_bottom {p : Program signature n g} {root : Wire n
       · exact htG.2.2.1
       · exact hkClean.2.2
     have hwReq : (dualChild p k, b) ∈ reqCorner p root b k :=
-      dualChild_req_at (b := b) (hCorners false) (hCorners true) hkG
+      dualChild_req_at (hCorners b) hkG
     have hNotCleanIfAlt (hAlt : AltNeed p root S1 b (dualChild p k)) : cleanAt p root b k := by
       rcases hkState with rfl | hkClean
       · exfalso
@@ -625,8 +626,8 @@ private theorem card_segment_starts {p : Program signature n g} {root : Wire n g
     congrArg Subtype.val he
   obtain ⟨hAnc1, hkG1, hkNotC1, _, _⟩ := hBotProp t1 ht1
   obtain ⟨hAnc2, hkG2, _, _, _⟩ := hBotProp t2 ht2
-  have hReq1 := dualChild_req_at (b := b) (hCorners false) (hCorners true) hkG1
-  have hReq2 := dualChild_req_at (b := b) (hCorners false) (hCorners true) hkG2
+  have hReq1 := dualChild_req_at (hCorners b) hkG1
+  have hReq2 := dualChild_req_at (hCorners b) hkG2
   rw [hEq'] at hReq1
   have hBotEq : botOf t1 ht1 = botOf t2 ht2 :=
     req_unique_parent (cutGate_not_hasRepeat (not_cutGate_of_not_cutNode hkNotC1))
@@ -966,9 +967,11 @@ private theorem interior_parent {p : Program signature n g} {root : Wire n g} {b
       obtain ⟨huGood, _, huNotCut, _, _, hDualChild⟩ := hEdge
       have huNoRep := cutGate_not_hasRepeat (not_cutGate_of_not_cutNode huNotCut)
       have huReq : ((.gate j : Wire n g), b) ∈ req p root u :=
-        hDualChild ▸ reqCorner_subset_req (dualChild_req_at (b := b) h0 h1 huGood)
+        hDualChild ▸ reqCorner_subset_req
+          (dualChild_req_at (b := b) (by cases b <;> assumption) huGood)
       have huOpp : ((.gate j : Wire n g), !b) ∈ req p root u :=
-        hDualChild ▸ reqCorner_subset_req (dualChild_req_at (b := !b) h0 h1 huGood)
+        hDualChild ▸ reqCorner_subset_req
+          (dualChild_req_at (b := !b) (by cases b <;> assumption) huGood)
       have hEqParent : parent = u := req_unique_parent hParentNoRep hParentReq huReq
       have hEqOther : u = k := req_unique_parent huNoRep huOpp hReq
       rwa [← hEqOther, ← hEqParent]
@@ -1028,8 +1031,9 @@ private theorem forest_root_of_segment_parent {p : Program signature n g} {root 
     (hjReq : (.gate k, b) ∈ reqCorner p root b j)
     (hjCount : (reqCorner p root b j).card ≤ 1) : False := by
   have he : (.gate k : Wire n g) = dualChild p j :=
-    congrArg Prod.fst (Finset.card_le_one.mp hjCount _ hjReq _ (dualChild_req_at h0 h1 hjG))
-  have hOppReq := dualChild_req_at (b := !b) h0 h1 hjG
+    congrArg Prod.fst (Finset.card_le_one.mp hjCount _ hjReq _
+      (dualChild_req_at (b := b) (by cases b <;> assumption) hjG))
+  have hOppReq := dualChild_req_at (b := !b) (by cases b <;> assumption) hjG
   rw [← he] at hOppReq
   have hOpp := needCorner_child_of_reqCorner hOppReq
   have hkGood : k ∈ goodDual p root := by
@@ -1042,7 +1046,7 @@ private theorem forest_root_of_segment_parent {p : Program signature n g} {root 
   refine forest_root_of_dual_top hk hkGood (forest_nonroot_not_cut hk hRoot) ?_
   rintro ⟨u, hEdge⟩
   have huNoRep := cutGate_not_hasRepeat (not_cutGate_of_not_cutNode hEdge.2.2.1)
-  have huReq := dualChild_req_at (b := b) h0 h1 hEdge.1
+  have huReq := dualChild_req_at (b := b) (by cases b <;> assumption) hEdge.1
   rw [hEdge.2.2.2.2.2] at huReq
   have hEq := req_unique_parent huNoRep (reqCorner_subset_req huReq)
     (reqCorner_subset_req hjReq)

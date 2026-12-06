@@ -11,7 +11,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.MultilinearExtension
 public import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.Combination
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Invariant
 public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
-public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.CNF
+public import CslibFrontier.Logics.Propositional.Algebraic.SumOfSquares.Positivstellensatz
 public import Mathlib.Data.Fintype.Pi
 import Mathlib.Algebra.MvPolynomial.NoZeroDivisors
 import Mathlib.Combinatorics.Nullstellensatz
@@ -58,6 +58,9 @@ formalized here.
 * `Cslib.Logic.PL.Algebraic.setOf_mem_boolAxioms`: the members of `boolAxioms σ R` are exactly
   the Boolean axioms `Cslib.Logic.PL.SOS.Psatz.booleanAxioms σ R` of Positivstellensatz
   refutations.
+* `Cslib.Logic.PL.Algebraic.exists_sum_mul_boolAxiom_eq_of_forall_eval_bitPoint`: every polynomial
+  vanishing on `{0, 1}^σ` is a Boolean-axiom combination with summands of degree at most its
+  degree.
 * `Cslib.Logic.PL.NS.IsProof.not_isBoolSolution`, `Cslib.Logic.PL.PC.IsProof.not_isBoolSolution`:
   soundness.
 * `Cslib.Logic.PL.NS.refutableInDegree_of_forall_not_isBoolSolution`: completeness of
@@ -193,6 +196,24 @@ private theorem exists_bitPoint_eq [DecidableEq K] {z : σ → K}
   refine ⟨fun i => decide (z i = 1), funext fun i => ?_⟩
   rcases (by simpa using hz i : z i = 0 ∨ z i = 1) with h | h <;> simp [bitVal, h]
 
+/-- **Boolean Combinatorial Nullstellensatz.** Over a field, every polynomial `p` that vanishes on
+the Boolean cube `{0, 1}^σ` is a linear combination `∑ i, q i * boolAxiom i` of the Boolean axioms
+whose summands each have total degree at most `p.totalDegree`. -/
+theorem Algebraic.exists_sum_mul_boolAxiom_eq_of_forall_eval_bitPoint {p : MvPolynomial σ K}
+    (hp : ∀ x : σ → Bool, eval (bitPoint x) p = 0) :
+    ∃ q : σ → MvPolynomial σ K,
+      (∀ i, (boolAxiom i * q i).totalDegree ≤ p.totalDegree) ∧
+      p = ∑ i, q i * boolAxiom i := by
+  classical
+  have hG : ∀ z : σ → K, (∀ i, z i ∈ ({0, 1} : Finset K)) → eval z p = 0 := fun z hz => by
+    obtain ⟨y, rfl⟩ := exists_bitPoint_eq hz
+    exact hp y
+  obtain ⟨b, hb, hbeq⟩ := combinatorial_nullstellensatz_exists_linearCombination
+    (fun _ => ({0, 1} : Finset K)) (fun _ => Finset.insert_nonempty _ _) p hG
+  simp only [prod_bool_eq_boolAxiom] at hb hbeq
+  rw [Finsupp.linearCombination_apply, Finsupp.sum_fintype _ _ (by simp)] at hbeq
+  exact ⟨b, hb, by simpa only [smul_eq_mul] using hbeq⟩
+
 /-- **Completeness of Nullstellensatz.** Over a field, if every input has total degree at most `D`
 in the finitely many variables `σ` and there is no Boolean solution, then the inputs together
 with the Boolean axioms have a Nullstellensatz refutation of degree at most `card σ + D`. -/
@@ -206,17 +227,11 @@ theorem NS.refutableInDegree_of_forall_not_isBoolSolution {F : List (MvPolynomia
   -- `g x * f x` is `1` at `x` and `0` at the other points of the cube
   let g : (σ → Bool) → MvPolynomial σ K :=
     fun x => C (eval (bitPoint x) (f x))⁻¹ * indicatorPoly x
-  have hG : ∀ z : σ → K, (∀ i, z i ∈ ({0, 1} : Finset K)) →
-      eval z (1 - ∑ x, f x * g x) = 0 := by
-    intro z hz
-    obtain ⟨y, rfl⟩ := exists_bitPoint_eq hz
-    simp only [g, map_sub, map_one, map_sum, map_mul, eval_C, eval_indicatorPoly, mul_ite,
-      mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
-    rw [mul_inv_cancel₀ (hf y), sub_self]
-  obtain ⟨b, hb, hbeq⟩ := combinatorial_nullstellensatz_exists_linearCombination
-    (fun _ => ({0, 1} : Finset K)) (fun _ => Finset.insert_nonempty _ _) _ hG
-  simp only [prod_bool_eq_boolAxiom] at hb hbeq
-  rw [Finsupp.linearCombination_apply, Finsupp.sum_fintype _ _ (by simp)] at hbeq
+  obtain ⟨b, hb, hbeq⟩ := Algebraic.exists_sum_mul_boolAxiom_eq_of_forall_eval_bitPoint
+    (p := 1 - ∑ x, f x * g x) fun y => by
+      simp only [g, map_sub, map_one, map_sum, map_mul, eval_C, eval_indicatorPoly, mul_ite,
+        mul_one, mul_zero, Finset.sum_ite_eq', Finset.mem_univ, ite_true]
+      rw [mul_inv_cancel₀ (hf y), sub_self]
   have hgdeg : ∀ x, (g x).totalDegree ≤ Fintype.card σ := fun x =>
     (totalDegree_mul _ _).trans (by
       rw [totalDegree_C, zero_add]; exact totalDegree_indicatorPoly_le x)
@@ -226,7 +241,7 @@ theorem NS.refutableInDegree_of_forall_not_isBoolSolution {F : List (MvPolynomia
         (totalDegree_mul _ _).trans (by have := hF _ (hfF x); have := hgdeg x; omega))))
   have hsum : ∑ t : (σ → Bool) ⊕ σ, Sum.elim f boolAxiom t * Sum.elim g b t = 1 := by
     rw [Fintype.sum_sum_type]
-    simp only [Sum.elim_inl, Sum.elim_inr, smul_eq_mul] at hbeq ⊢
+    simp only [Sum.elim_inl, Sum.elim_inr] at hbeq ⊢
     rw [show ∑ i, boolAxiom i * b i = ∑ i, b i * boolAxiom i from
       Finset.sum_congr rfl fun i _ => mul_comm _ _, ← hbeq]
     ring

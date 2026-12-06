@@ -195,39 +195,6 @@ section RtSafety
 
 variable {c U V w₀ n_max w base ep : ℕ}
 
-theorem rt_child_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < trieChildEntriesWhp c n_max) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-theorem rt_meta_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffMeta rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-
-theorem rt_items_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
-    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * qEpochWhp n_max + 6) :
-    let rt := mkBufRt c U V w₀ n_max base ep
-    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
-      Fits w (brBase rt + brOffItems rt + packedWords N (brGBits rt) w) := by
-  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
-  have hseg := WhpLargeEnv.seg_end_le c U V w₀ n_max
-  rcases hep with rfl | rfl
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  · exact henv.packed_safe_of_le hgk hidx hseg.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
-
 /-- The two header words and the three packed tables of `rt` lie inside the large-space segment
 starting at `base`. -/
 structure BufRtSegLe (c U V w n_max base : ℕ) (rt : BufRt) : Prop where
@@ -259,6 +226,69 @@ theorem rt_seg_le (c U V w n_max base ep : ℕ) (hep : ep = 0 ∨ ep = 1) :
        hdrBuf0NodeAlloc, hdrBuf0ItemAlloc, hdrBuf1NodeAlloc, hdrBuf1ItemAlloc]
      simp only [↓reduceIte, Nat.one_ne_zero]
      omega)
+
+private theorem rt_slot_safe (henv : WhpLargeEnv c U V w₀ n_max w base) {off N idx : ℕ}
+    (hbits : N * globalPtrBits n_max ≤ n_max) (hidx : idx < N)
+    (hseg : base + off + packedWords N (globalPtrBits n_max) w₀ ≤
+      base + largeSpaceWhp c U V w₀ n_max) :
+    Fits w idx ∧
+    ∃ N', w = w₀ ∧ 0 < w ∧ globalPtrBits n_max ≤ w ∧ idx < N' ∧
+      Fits w (base + off + packedWords N' (globalPtrBits n_max) w) := by
+  have hN : N ≤ n_max :=
+    (Nat.le_mul_of_pos_right _ (globalPtrBits_pos_of_large henv.2.2.2.1)).trans hbits
+  have hgk := globalPtrBits_le_w henv.2.2.2.2.1 henv.2.2.2.2.2.1
+  exact ⟨henv.fits_of_le_n_max (hidx.le.trans hN), henv.packed_safe_of_le hgk hidx (by omega)⟩
+
+/-- For any child-table slot `idx < trieChildEntriesWhp c n_max`, `idx` fits in `w` bits and
+accessing `idx` in `rt`'s child table is packed-array safe. -/
+theorem rt_child_slot_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < trieChildEntriesWhp c n_max) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    Fits w idx ∧
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) :=
+  rt_slot_safe henv (sublinear_table_bits_le henv.2.2.2.1).2.2.2.1 hidx
+    (rt_seg_le c U V w₀ n_max base ep hep).child_le
+
+/-- For a node `cur < maxTrieNodesWhp c n_max` and masked character
+`ch = r_cur &&& brMaskBChar rt`, the character is below `brPowBChar rt`, the flat child-table
+index `cur * brPowBChar rt + ch` fits in `w` bits, and accessing that index in `rt`'s child table
+is packed-array safe. -/
+theorem rt_child_step_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {cur : ℕ} (hcur : cur < maxTrieNodesWhp c n_max) (r_cur : ℕ) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    let ch := r_cur &&& brMaskBChar rt
+    let idx := cur * brPowBChar rt + ch
+    ch < brPowBChar rt ∧
+    Fits w idx ∧
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffChild rt + packedWords N (brGBits rt) w) := by
+  have hch_lt : r_cur &&& (2 ^ bCharWhp n_max - 1) < 2 ^ bCharWhp n_max := by
+    rw [Nat.and_two_pow_sub_one_eq_mod]
+    exact Nat.mod_lt _ (Nat.two_pow_pos _)
+  exact ⟨hch_lt, rt_child_slot_safe henv hep (child_idx_lt hcur hch_lt)⟩
+
+/-- For any metadata-table slot `idx < 6 * maxTrieNodesWhp c n_max`, `idx` fits in `w` bits and
+accessing `idx` in `rt`'s metadata table is packed-array safe. -/
+theorem rt_meta_slot_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * maxTrieNodesWhp c n_max) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    Fits w idx ∧
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffMeta rt + packedWords N (brGBits rt) w) :=
+  rt_slot_safe henv (sublinear_table_bits_le henv.2.2.2.1).2.2.2.2.1 hidx
+    (rt_seg_le c U V w₀ n_max base ep hep).meta_le
+
+/-- For any item-table slot `idx < 6 * qEpochWhp n_max + 6`, `idx` fits in `w` bits and accessing
+`idx` in `rt`'s item table is packed-array safe. -/
+theorem rt_items_slot_safe (henv : WhpLargeEnv c U V w₀ n_max w base)
+    (hep : ep = 0 ∨ ep = 1) {idx : ℕ} (hidx : idx < 6 * qEpochWhp n_max + 6) :
+    let rt := mkBufRt c U V w₀ n_max base ep
+    Fits w idx ∧
+    ∃ N, w = brW rt ∧ 0 < w ∧ brGBits rt ≤ w ∧ idx < N ∧
+      Fits w (brBase rt + brOffItems rt + packedWords N (brGBits rt) w) :=
+  rt_slot_safe henv (sublinear_table_bits_le henv.2.2.2.1).2.2.2.2.2 hidx
+    (rt_seg_le c U V w₀ n_max base ep hep).items_le
 
 end RtSafety
 
@@ -416,19 +446,12 @@ theorem realizes_bufReadItemPairRt :
   all_goals
     rcases d with ⟨rt, id⟩
     obtain ⟨⟨c, U, V, w₀, n_max, base, ep, henv, hep, rfl⟩, hid⟩ := h
-    have hth := henv.2.2.2.1
-    have hw_eq := henv.2.2.1
-    subst hw_eq
     dsimp only [mkBufRt, brQEp] at hid ⊢
-    obtain ⟨_, _, _, _, _, hq6_le⟩ := sublinear_table_bits_le hth
-    have hg_pos := globalPtrBits_pos_of_large hth
-    have h6q : 6 * qEpochWhp n_max + 6 ≤ n_max :=
-      (Nat.le_mul_of_pos_right _ hg_pos).trans hq6_le
     simp only [hcs] at *
     first
     | exact henv.fits_const (by decide)
-    | exact henv.fits_of_le_n_max (by omega)
-    | exact rt_items_safe henv hep (by omega)
+    | exact (rt_items_slot_safe henv hep (by omega)).1
+    | exact (rt_items_slot_safe henv hep (by omega)).2
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

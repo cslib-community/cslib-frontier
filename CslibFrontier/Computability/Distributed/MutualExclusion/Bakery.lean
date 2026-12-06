@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Cslib.Foundations.Semantics.LTS.OmegaExecution
 public import Mathlib.Data.Finset.Max
 public import Mathlib.Order.Prod.Lex.Basic
+import CslibFrontier.Foundations.Semantics.LTS.PartialStep
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Fintype.Card
 
@@ -411,9 +412,8 @@ def bakeryStep? {P : Type*} [Fintype P] [LinearOrder P]
 /-- Computable multi-step trace evaluator for `bakeryStep?`. -/
 @[expose]
 def bakeryStepTrace? {P : Type*} [Fintype P] [LinearOrder P]
-    (s : BakeryState P) : List (BakeryAction P) → Option (BakeryState P)
-  | [] => some s
-  | μ :: μs => (bakeryStep? s μ).bind (fun s' => bakeryStepTrace? s' μs)
+    (s : BakeryState P) (μs : List (BakeryAction P)) : Option (BakeryState P) :=
+  μs.foldlM bakeryStep? s
 
 /-- Labelled transition system of Lamport's `P`-process Bakery algorithm ([Lamport1974]). -/
 @[expose]
@@ -422,12 +422,8 @@ def bakeryLTS (P : Type*) [Fintype P] [LinearOrder P] : LTS (BakeryState P) (Bak
 
 theorem bakeryStepTrace?_eq_some_iff {P : Type*} [Fintype P] [LinearOrder P]
     {s s' : BakeryState P} {μs : List (BakeryAction P)} :
-    bakeryStepTrace? s μs = some s' ↔ (bakeryLTS P).MTr s μs s' := by
-  induction μs generalizing s with
-  | nil => simp [bakeryStepTrace?]
-  | cons μ μs ih =>
-    simp only [bakeryStepTrace?, Option.bind_eq_some_iff, LTS.MTr.cons_iff]
-    exact exists_congr fun s₁ => and_congr_right fun _ => ih
+    bakeryStepTrace? s μs = some s' ↔ (bakeryLTS P).MTr s μs s' :=
+  LTS.foldlM_eq_some_iff_mTr bakeryStep? s s' μs
 
 namespace BakeryState
 

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.Ports
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Channel.PPT
 public import CslibFrontier.Crypto.Protocols.UC.PPT
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
@@ -33,10 +34,12 @@ and plain polynomial-time / strict-PPT certificates for each pure and sampling s
 
 ## Main definitions
 
-* `Cslib.Crypto.Protocols.UC.encDhExps`, `Cslib.Crypto.Protocols.UC.encAuthSlot`,
+* `Cslib.Crypto.Protocols.UC.encDhExps`,
   `Cslib.Crypto.Protocols.UC.encDuplexState`, `Cslib.Crypto.Protocols.UC.encDhSimState`,
   `Cslib.Crypto.Protocols.UC.dhSimStateDecoder`, `Cslib.Crypto.Protocols.UC.dhSimWordCodec`:
-  `enc_structure` binary encodings, total decoder, and `WordCodec` for `DhSimState`.
+  `enc_structure` binary encodings (reusing `encAuthSlot` and `authSlotDecoder` from
+  `CslibFrontier/Crypto/Protocols/UC/Functionality/Channel/PPT.lean`), total decoder, and
+  `WordCodec` for `DhSimState`.
 * `Cslib.Crypto.Protocols.UC.dhFlushSlots`, `Cslib.Crypto.Protocols.UC.optQueryBackdoor`:
   two-slot representation of `dhFlushBackdoor` and optional single lowered backdoor query.
 
@@ -74,19 +77,6 @@ private def dhExpsDecoder : Decoder encDhExps :=
     (fun p => { exp0 := p.1, exp1 := p.2 }) (fun e => (e.exp0, e.exp1))
     (fun _ => rfl) (fun _ => rfl)
 
-/-- Binary encoding of `AuthSlot` in declaration field order `(msg, released)` via
-`encProd (encOption encBits) encBool`: framed optional raw bit-string `encOption encBits t.msg`
-(`none ↦ []`, `some w ↦ true :: w`, framed via `delimit`) followed by the unframed one-bit flag
-`encBool t.released = [t.released]`. Because `(encBool b).length = 1` for both `b`, toggling
-`released` preserves encoded length `2 * (encOption encBits t.msg).length + 2`. -/
-enc_structure encAuthSlot : AuthSlot where
-  msg : (encOption encBits), released : encBool
-
-private def authSlotDecoder : Decoder encAuthSlot :=
-  (Decoder.pair (Decoder.option Decoder.bits) Decoder.bool).map
-    (fun p => { msg := p.1, released := p.2 }) (fun t => (t.msg, t.released))
-    (fun _ => rfl) (fun _ => rfl)
-
 /-- Binary encoding of `DuplexState` in declaration field order `(secParam, slot0, slot1)` via
 `encProd encNat (encProd encAuthSlot encAuthSlot)`: framed **binary** `encNat d.secParam` (not
 unary `encUnary`), framed `encAuthSlot d.slot0`, and unframed `encAuthSlot d.slot1`. -/
@@ -100,10 +90,10 @@ private def duplexStateDecoder : Decoder encDuplexState :=
     (fun _ => rfl) (fun _ => rfl)
 
 /-- Binary encoding of `DhSimState` in declaration field order `(exps, auth)` via
-`encProd (encOption encDhExps) encDuplexState`: framed `encOption encDhExps s.exps`
+`encProd (encSilentOption encDhExps) encDuplexState`: framed `encSilentOption encDhExps s.exps`
 (`none ↦ []`, `some e ↦ true :: encDhExps e`) followed by unframed `encDuplexState s.auth`. -/
 enc_structure encDhSimState : DhSimState where
-  exps : (encOption encDhExps), auth : encDuplexState
+  exps : (encSilentOption encDhExps), auth : encDuplexState
 
 /-- Total polynomial-time decoder for `encDhSimState`. -/
 def dhSimStateDecoder : Decoder encDhSimState :=
@@ -218,9 +208,8 @@ theorem lowerWith_dhCallBackdoors_eq (F : DecodablePrimeOrderGroupFamily)
         let slots := dhFlushSlots F C d e auth
         optQueryBackdoor F descDecoder limit slots.1
         optQueryBackdoor F descDecoder limit slots.2) := by
-  rw [dhFlushBackdoor_eq_slots]
-  simp only [dhCallBackdoors, List.foldlM_append, ProbOracleComp.lowerWith,
-    ProbOracleComp.simulate_bind]
+  rw [dhFlushBackdoor_eq_slots, dhCallBackdoors, List.map_append, queryNetAll_append,
+    ProbOracleComp.lowerWith, ProbOracleComp.simulate_bind]
   exact congrArg₂ (· >>= ·)
     (lowerWith_dhCallBackdoors_toList F descDecoder limit _)
     (funext fun _ => lowerWith_dhCallBackdoors_toList F descDecoder limit _)
@@ -237,7 +226,7 @@ private theorem computable_shareWord (F : DecodablePrimeOrderGroupFamily) :
 
 private theorem computable_deriveKey (F : DecodablePrimeOrderGroupFamily) :
     ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool => deriveKey F p.1 p.2.1 p.2.2)
-      (encProd F.encDesc (encProd encNat encBits)) (encOption encBits) := by
+      (encProd F.encDesc (encProd encNat encBits)) (encSilentOption encBits) := by
   let enc := encProd F.encDesc (encProd encNat encBits)
   have hd : ComputableInPolyTime (fun p : F.Desc × ℕ × List Bool => p.1) enc F.encDesc := by
     unfold enc; fun_prop
@@ -251,28 +240,10 @@ private theorem computable_deriveKey (F : DecodablePrimeOrderGroupFamily) :
 
 private theorem computable_submitSlot :
     ComputableInPolyTime (fun p : AuthSlot × List Bool => p.1.submit (fun _ => true) p.2)
-      (encProd encAuthSlot encBits) encAuthSlot := by
-  let enc := encProd encAuthSlot encBits
-  have hs := ComputableInPolyTime.fst encAuthSlot encBits
-  have hw := ComputableInPolyTime.snd encAuthSlot encBits
-  have hnone := (encAuthSlot_msg_polyTime hs).optionIsNone
-  have hnew : ComputableInPolyTime
-      (fun p : AuthSlot × List Bool => ({ msg := some p.2, released := p.1.released } : AuthSlot))
-      enc encAuthSlot :=
-    encAuthSlot_mk_polyTime ((ComputableInPolyTime.optionSome encBits).comp hw)
-      (encAuthSlot_released_polyTime hs)
-  exact (hnone.ite' hnew hs).of_enc_eq fun p => by
-    simp only [AuthSlot.submit, Bool.and_true]
-
-private theorem computable_releaseSlot :
-    ComputableInPolyTime AuthSlot.release encAuthSlot encAuthSlot :=
-  ((encAuthSlot_msg_polyTime .id').optionIsSome.ite'
-    (encAuthSlot_mk_polyTime (encAuthSlot_msg_polyTime .id') (.const true))
-    .id').of_enc_eq fun ⟨m, r⟩ => by cases m <;> rfl
-
-private theorem computable_readSlot :
-    ComputableInPolyTime AuthSlot.read encAuthSlot (encOption encBits) :=
-  (encAuthSlot_released_polyTime .id').ite' (encAuthSlot_msg_polyTime .id') (.const none)
+      (encProd encAuthSlot encBits) encAuthSlot :=
+  (computable_authSlot_submit (dom := fun _ _ => true) (ComputableInPolyTime.const true)).comp
+    (((ComputableInPolyTime.const 0).prod (.snd encAuthSlot encBits)).prod
+      (.fst encAuthSlot encBits))
 
 /-- `dhSyncAuth` is computable in polynomial time. -/
 theorem computable_dhSyncAuth (F : DecodablePrimeOrderGroupFamily)
@@ -332,7 +303,7 @@ theorem computable_duplexRouted :
       (fun p : (Finset (Fin 2) × DuplexState) × (Fin 2 × AuthInput) =>
         DuplexState.routed (fun _ _ => true) p.1.1 (.inl p.2) p.1.2)
       (encProd ctxEnc duplexPartyPort.query) resEnc := by
-    let pEnc := encProd ctxEnc (encProd (encFinEnum (Fin 2)) (encOption encBits))
+    let pEnc := encProd ctxEnc (encProd (encFinEnum (Fin 2)) (encSilentOption encBits))
     let P := (Finset (Fin 2) × DuplexState) × (Fin 2 × Option (List Bool))
     have hC : ComputableInPolyTime (fun p : P => p.1.1) pEnc (encFinite (Finset (Fin 2))) := by
       unfold pEnc ctxEnc P; fun_prop
@@ -340,7 +311,7 @@ theorem computable_duplexRouted :
       unfold pEnc ctxEnc P; fun_prop
     have hi : ComputableInPolyTime (fun p : P => p.2.1) pEnc (encFinEnum (Fin 2)) := by
       unfold pEnc ctxEnc P; fun_prop
-    have ho : ComputableInPolyTime (fun p : P => p.2.2) pEnc (encOption encBits) := by
+    have ho : ComputableInPolyTime (fun p : P => p.2.2) pEnc (encSilentOption encBits) := by
       unfold pEnc ctxEnc P; fun_prop
     have hmem : ComputableInPolyTime (fun p : Finset (Fin 2) × Fin 2 => decide (p.2 ∈ p.1))
         (encProd (encFinite (Finset (Fin 2))) (encFinEnum (Fin 2))) encBool :=
@@ -356,8 +327,8 @@ theorem computable_duplexRouted :
     have hrecvOpt : ComputableInPolyTime
         (fun p : P => if p.2.1 = 0 then p.1.2.slot1.read else p.1.2.slot0.read)
         pEnc duplexPartyPort.reply :=
-      ((his0.comp hi).ite' (computable_readSlot.comp hs1)
-        (computable_readSlot.comp hs0)).of_enc_eq fun p => by
+      ((his0.comp hi).ite' (computable_authSlot_read.comp hs1)
+        (computable_authSlot_read.comp hs0)).of_enc_eq fun p => by
         by_cases h : p.2.1 = 0 <;> simp [h]
     have hrecvRep : ComputableInPolyTime
         (fun p : P => (Sum.inl (if p.2.1 = 0 then p.1.2.slot1.read else p.1.2.slot0.read) :
@@ -426,8 +397,8 @@ theorem computable_duplexRouted :
           RoutedNetR (List Bool) (Option (List Bool)))) bEnc duplexNetPort.reply :=
       (ComputableInPolyTime.sumInr duplexPartyPort.reply duplexBackdoorPort.reply).comp hleakOpt
     have hrelSt := encDuplexState_mk_polyTime (encDuplexState_secParam_polyTime ha)
-      (his1.ite' hs0 (computable_releaseSlot.comp hs0))
-      (his1.ite' (computable_releaseSlot.comp hs1) hs1)
+      (his1.ite' hs0 (computable_authSlot_release.comp hs0))
+      (his1.ite' (computable_authSlot_release.comp hs1) hs1)
     let inrNone : RoutedNetR (List Bool) (Option (List Bool)) := Sum.inr none
     have hfull := hisRel.ite' ((ComputableInPolyTime.const inrNone).prod hrelSt)
       (hleakRep.prod ha)
@@ -461,11 +432,11 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
         dhFlushSlots F p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encProd (encFinite (Finset (Fin 2)))
         (encProd F.encDesc (encProd encDhExps encDuplexState)))
-      (encProd (encOption (keBackdoorPort F descDecoder).query)
-        (encOption (keBackdoorPort F descDecoder).query)) := by
+      (encProd (encSilentOption (keBackdoorPort F descDecoder).query)
+        (encSilentOption (keBackdoorPort F descDecoder).query)) := by
   let enc := encProd (encFinite (Finset (Fin 2)))
     (encProd F.encDesc (encProd encDhExps encDuplexState))
-  let optEnc := encOption (keBackdoorPort F descDecoder).query
+  let optEnc := encSilentOption (keBackdoorPort F descDecoder).query
   let outEnc := encProd optEnc optEnc
   let P := Finset (Fin 2) × F.Desc × DhExps × DuplexState
   have hC : ComputableInPolyTime (fun p : P => p.1) enc (encFinite (Finset (Fin 2))) := by
@@ -493,10 +464,11 @@ theorem computable_dhFlushSlots (F : DecodablePrimeOrderGroupFamily)
             | none => emptyPair
           else emptyPair) enc outEnc := by
     have hdk : ComputableInPolyTime
-        (fun p : P => (slotF p).msg.bind (deriveKey F p.2.1 (expF p))) enc (encOption encBits) := by
+        (fun p : P => (slotF p).msg.bind (deriveKey F p.2.1 (expF p))) enc
+          (encSilentOption encBits) := by
       have hbody : ComputableInPolyTime
           (fun q : P × List Bool => deriveKey F q.1.2.1 (expF q.1) q.2)
-          (encProd enc encBits) (encOption encBits) :=
+          (encProd enc encBits) (encSilentOption encBits) :=
         (computable_deriveKey F).comp
           ((hd.comp (ComputableInPolyTime.fst enc encBits)).prod
             ((hexp.comp (ComputableInPolyTime.fst enc encBits)).prod
@@ -594,13 +566,13 @@ private theorem isPPTOn_dhSampleExps (F : DecodablePrimeOrderGroupFamily) :
 
 /-- `dhResolveExps` is uniform strict PPT. -/
 theorem isPPTOn_dhResolveExps (F : DecodablePrimeOrderGroupFamily) :
-    IsPPTOn (encProd (encProd encUnary F.encDesc) (encOption encDhExps)) encDhExps
+    IsPPTOn (encProd (encProd encUnary F.encDesc) (encSilentOption encDhExps)) encDhExps
       (fun p : (ℕ × F.Desc) × Option DhExps => dhResolveExps F p.1.1 p.1.2 p.2) := by
   let encKD := encProd encUnary F.encDesc
-  let enc := encProd encKD (encOption encDhExps)
+  let enc := encProd encKD (encSilentOption encDhExps)
   let zeroExps : DhExps := ⟨0, 0⟩
-  have hkd := ComputableInPolyTime.fst encKD (encOption encDhExps)
-  have hox := ComputableInPolyTime.snd encKD (encOption encDhExps)
+  have hkd := ComputableInPolyTime.fst encKD (encSilentOption encDhExps)
+  have hox := ComputableInPolyTime.snd encKD (encSilentOption encDhExps)
   have hord := F.computableInPolyTime_order_comp
     ((ComputableInPolyTime.snd encUnary F.encDesc).comp hkd)
   have hprev := (ComputableInPolyTime.optionGetD encDhExps).comp (hox.prod (.const zeroExps))

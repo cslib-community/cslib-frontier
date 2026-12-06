@@ -161,7 +161,7 @@ private meta def coreFoldedEncodings : Array Name := #[
   `Cslib.Encoding.encNat, `Cslib.Encoding.encFin, `Cslib.Encoding.encFintype,
   `Cslib.Encoding.encSubsingleton, `Cslib.Encoding.encProd, `Cslib.Encoding.encSigma,
   `Cslib.Encoding.encSum, `Cslib.Encoding.encOption, `Cslib.Encoding.encList,
-  `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encOption, `Turing.MultiTapeTM.encBits,
+  `Turing.MultiTapeTM.encUnary, `Turing.MultiTapeTM.encSilentOption, `Turing.MultiTapeTM.encBits,
   `Turing.MultiTapeTM.encFinEnum, `Turing.MultiTapeTM.encFinite,
   `Turing.MultiTapeTM.encPi, `Turing.MultiTapeTM.encDPi, `Turing.MultiTapeTM.encOfEquiv,
   `Turing.MultiTapeTM.encBitString, `Turing.MultiTapeTM.encIntBin, `Turing.MultiTapeTM.encRat,
@@ -187,7 +187,8 @@ private meta def coreFoldedEncodingSimpLemmas : Array Name := #[
   `Turing.MultiTapeTM.encUnit_apply, `Turing.MultiTapeTM.encBits_apply,
   `Turing.MultiTapeTM.encNat_apply, `Turing.MultiTapeTM.encProd_apply,
   `Turing.MultiTapeTM.encSigma_apply, `Turing.MultiTapeTM.encUnary_apply,
-  `Turing.MultiTapeTM.encOption_none, `Turing.MultiTapeTM.encOption_some,
+  `Turing.MultiTapeTM.encSilentOption_none,
+  `Turing.MultiTapeTM.encSilentOption_some,
   `Turing.MultiTapeTM.encPi_apply, `Turing.MultiTapeTM.encDPi_apply,
   `Turing.MultiTapeTM.encFinFn_apply, `Turing.MultiTapeTM.encOfEquiv_apply,
   `Turing.MultiTapeTM.encBitString_apply, `Turing.MultiTapeTM.encIntBin_apply,
@@ -467,15 +468,17 @@ meta def withFunPropFastPath (eligible : MVarId → MetaM Bool)
 open Lean Meta Elab Tactic in
 /-- Prepare a certificate goal: unfold the hinted definitions in order (as `unfold` does, so an
 outer definition precedes any inner one it exposes and a name not occurring at its turn fails),
-inline literal `let`s in the goal, unfold local encoding `let`s, and expose certificates stored in
-fields of local structures. Inlining does not unfold named programs or change their certificate
-lookup. -/
-meta def prepareCertificateGoal (hints : Array Ident) : TacticM Unit := do
+optionally inline literal `let`s in the goal when `zetaReduceGoal` is `true`, unfold local
+encoding `let`s, and expose certificates stored in fields of local structures. Inlining does not
+unfold named programs or change their certificate lookup. -/
+meta def prepareCertificateGoal (hints : Array Ident) (zetaReduceGoal : Bool := true) :
+    TacticM Unit := do
   unless hints.isEmpty do
     evalTactic (← `(tactic| unfold $hints*))
-  liftMetaTactic1 fun goal => do
-    goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
-      (zetaDelta := !hints.isEmpty))
+  if zetaReduceGoal then
+    liftMetaTactic1 fun goal => do
+      goal.replaceTargetDefEq (← zetaReduce (← instantiateMVars (← goal.getType))
+        (zetaDelta := !hints.isEmpty))
   unfoldEncodingLets
   exposeFieldCertificates
 

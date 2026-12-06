@@ -144,9 +144,10 @@ private lemma zipFold_pasteOne (r : ℕ) (outer rest : List Tape) :
 
 attribute [local fun_prop] paste_inO in
 private lemma pasteOne_inO : ComputableInO (fun q : ℕ × Tape × Option Tape =>
-    pasteOne q.1 q.2.1 q.2.2) (encProd encUnary (encProd eTape (encOption eTape)))
-    (encOption eTape) (fun q => (encProd encUnary (encProd eTape (encOption eTape)) q).length)
-    fun q => (encProd encUnary (encProd eTape (encOption eTape)) q).length := by
+    pasteOne q.1 q.2.1 q.2.2) (encProd encUnary (encProd eTape (encSilentOption eTape)))
+    (encSilentOption eTape)
+    (fun q => (encProd encUnary (encProd eTape (encSilentOption eTape)) q).length)
+    fun q => (encProd encUnary (encProd eTape (encSilentOption eTape)) q).length := by
   have e : (fun q : ℕ × Tape × Option Tape => pasteOne q.1 q.2.1 q.2.2) = fun q =>
       if q.2.2.isSome then some (paste q.1 q.2.1 (q.2.2.getD default)) else none := by
     funext ⟨r, t, b⟩
@@ -158,8 +159,8 @@ private lemma pasteOne_inO : ComputableInO (fun q : ℕ × Tape × Option Tape =
     · simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte, length_encProd]
       omega
     have hpaste := length_eTape_paste_le r t i
-    simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, length_encProd, encOption_some,
-      List.length_cons] at *
+    simp only [Option.isSome_some, ↓reduceIte, Option.getD_some, length_encProd,
+      encSilentOption_some, List.length_cons] at *
     omega
 
 /-- **Pasting windows back**, in time linear in the encoded windows for each window. -/
@@ -220,7 +221,7 @@ private lemma isEnd_inO : ComputableInO (fun c : Option ℕ => decide (c = some 
   refine ((ComputableInO.eq eSym).comp ((of_linear (.of_eq fun _ => rfl) :
     ComputableInO (fun c : Option ℕ => c) eSym eSym _ _).prod
       (const (some 0)))).mono 8 (fun c => ?_) fun c => ?_ <;>
-  · simp only [length_encProd, encOption_some, encUnary_apply, List.length_cons,
+  · simp only [length_encProd, encSilentOption_some, encUnary_apply, List.length_cons,
       List.length_replicate]
     nlinarith
 
@@ -242,7 +243,7 @@ private lemma inSym_inO : ComputableInO inSym eSym eSym
     hsome (const none))).of_enc_eq (g := inSym) fun c => by rw [inSym_eq]; rfl).mono 4
     (fun c => ?_) fun c => ?_ <;>
   · have : (eSym c).length ≤ ((eSym c).length + 1) ^ 2 := by nlinarith
-    have : (encOption encUnary c).length = (eSym c).length := rfl
+    have : (encSilentOption encUnary c).length = (eSym c).length := rfl
     split_ifs <;> omega
 
 /-! #### The step -/

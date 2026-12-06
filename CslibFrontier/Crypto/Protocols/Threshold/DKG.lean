@@ -62,6 +62,21 @@ DKG core `Π_sdkg` (Theorem 22.12), tracked in `#5684`:
    (`sdkgStaticRealExec_eq_idealExecution`), yielding `PerfectlySecure` when `Q = Finset.univ`
    (`sdkgStatic_perfectlySecure`).
 
+4. **Malicious non-rushing dealers with complaint-based disqualification (`DealerMessages`,
+   `DealerMessages.Accepted`, `qualified`, `sdkgNonRushingDisqualRealExec`,
+   `sdkgNonRushingDisqualSimulator`, `sdkgNonRushingDisqualRealExec_eq_idealExecution`,
+   `sdkgNonRushingDisqual_perfectlySecure`):**
+   Corrupt dealers send arbitrary broadcasts and shares, fixed before the honest dealers' messages.
+   Each honest party checks its shares from every dealer against the Phase-1 Pedersen and the
+   Phase-2 Feldman commitments, and a dealer about whom some honest party complains is
+   disqualified. The qualified set `QUAL` is therefore computed from the messages instead of being
+   fixed. For `g ≠ 0` and honest parties forming an authorized set, a dealer that every honest
+   party accepts is bound to one polynomial (`Feldman.existsUnique_poly_of_verified`), and
+   `sdkgNonRushingDisqualSimulator` reproduces the exact joint distribution from `out.corruptView C`
+   (`sdkgNonRushingDisqualRealExec_eq_idealExecution`). Under an honest majority
+   `2 * params.threshold < Fintype.card Party` this gives `PerfectlySecure`
+   (`sdkgNonRushingDisqual_perfectlySecure`).
+
 ## Scope
 
 This module targets the open Chapter 22 DKG items tracked in `#5684`:
@@ -80,6 +95,14 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
   hold unconditionally (even for `g = 0, h = 0`) without Pedersen hiding or discrete-log binding.
   Adaptive selection of `Q` after Phase 1, interactive complaint/recovery rounds, and
   discrete-log binding reductions for Theorem 22.12 remain open in `#5684`.
+* **Complaint step vs. full `Π_sdkg`:** `sdkgNonRushingDisqualRealExec` lets corrupt dealers
+  deviate arbitrarily but not rush: their messages are fixed before the honest dealers'. A dealer
+  is disqualified as soon as one honest party's Pedersen or Feldman check fails. `Π_sdkg` instead
+  lets the dealer answer a complaint by broadcasting the disputed share, and reconstructs a
+  qualified dealer whose Phase-2 commitments fail. Those response and recovery rounds, rushing
+  adversaries, and dishonest majorities stay open in `#5684`. The result needs no hardness
+  assumption: binding comes from the Feldman checks of at least `params.threshold + 1` honest
+  parties and `g ≠ 0`.
 
 ## Main definitions
 
@@ -105,6 +128,14 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
   `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticRealExec`,
   `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticSimulator`: two-phase `Π_sdkg` non-rushing
   core model, real execution, and simulator.
+* `Cslib.Crypto.Protocols.Threshold.DKG.DealerMessages`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.DealerMessages.Accepted`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.qualified`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.SDKGNonRushingDisqualFullView`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqualRealExec`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqualSimulator`: dealer messages, share
+  checks, qualified set, adversary view, real execution with malicious non-rushing dealers and
+  complaint-based disqualification, and simulator.
 
 ## Main results
 
@@ -119,6 +150,10 @@ This module targets the open Chapter 22 DKG items tracked in `#5684`:
 * `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStaticRealExec_eq_idealExecution`,
   `Cslib.Crypto.Protocols.Threshold.DKG.sdkgStatic_perfectlySecure`: non-rushing,
   fixed-qualified-set, consistent-input intermediate simulation step toward Theorem 22.12.
+* `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqualRealExec_eq_idealExecution`,
+  `Cslib.Crypto.Protocols.Threshold.DKG.sdkgNonRushingDisqual_perfectlySecure`: exact simulation
+  and perfect security with malicious non-rushing dealers and complaint-based disqualification, for
+  `g ≠ 0` and an honest majority.
 
 ## References
 
@@ -219,6 +254,13 @@ the simulated view with `out.honestOutputs C`. -/
     (sim : Simulator Party PK VK SK View C) :
     PMF (JointOutcome Party PK VK SK View C) :=
   keyGen.bind fun out => (sim (out.corruptView C)).map fun v => ⟨v, out.honestOutputs C⟩
+
+private theorem idealExecution_map_view {Party PK VK SK V W : Type*}
+    (keyGen : IdealKeyGen Party PK VK SK) (C : Finset Party)
+    (sim : Simulator Party PK VK SK V C) (f : V → W) :
+    idealExecution keyGen C (fun target => (sim target).map f) =
+      (idealExecution keyGen C sim).map fun o => ⟨f o.view, o.honest⟩ := by
+  simp only [idealExecution, PMF.map_bind, PMF.map_comp, Function.comp_def]
 
 /-- Real-world DKG Boolean experiment (Experiment 0): run `realExec C adv` and feed the joint
 outcome to `dist`. -/
@@ -405,6 +447,12 @@ end DLKeyGen
 /-! ### Two-Phase `Π_sdkg` Static-Dealer Core -/
 
 section SDKG
+
+private theorem threshold_le_card_univ {F Party : Type*} [Field F] [Fintype Party]
+    (params : Params F Party) :
+    params.threshold ≤ (Finset.univ : Finset Party).card := by
+  rw [Finset.card_univ]
+  exact le_of_lt params.threshold_lt_card
 
 variable {F Party G : Type*} [Field F] [Fintype Party]
 
@@ -597,14 +645,6 @@ private def piFinsetInsertEquiv {α : Type*} (S : Finset Party) (a : Party) (ha 
       have hne : x.val ≠ a := (Finset.mem_erase.mp x.property).left
       simp only [hne, ↓reduceDIte]
 
-omit [DecidableEq Party] in
-private theorem share_sub_eq (params : Params F Party) (r₁ r₂ : Randomness params) (s₁ s₂ : F)
-    (i : Party) :
-    share params (r₁ - r₂) (s₁ - s₂) i = share params r₁ s₁ i - share params r₂ s₂ i := by
-  have h := share_add params (r₁ - r₂) r₂ (s₁ - s₂) s₂ i
-  rw [sub_add_cancel, sub_add_cancel] at h
-  exact eq_sub_of_add_eq h.symm
-
 private theorem mergeDealerCoins_at_hStar {params : Params F Party} (Q C : Finset Party)
     {hStar : Party} (hhStarQ : hStar ∈ Q) (hhStarC : hStar ∉ C)
     (corruptCoins : {j : Party // j ∈ Q ∩ C} → DealerCoins params)
@@ -726,7 +766,7 @@ private theorem sdkgStaticOutcome_shifted_eq (params : Params F Party) (g h : G)
     have hvk : (fun p => share params total.snd total.fst p • g -
         ∑ j : Q.erase hStar, share params (others j).secretTail (others j).secret p • g) =
         fun p => share params rStar sStar p • g := by
-      funext p; rw [← sum_smul, ← sub_smul, ← share_sum, ← share_sub_eq]
+      funext p; rw [← sum_smul, ← sub_smul, ← share_sum, ← share_sub]
     rw [hpk, hvk, interpCoeffCommit_eq_coeff_smul params hL g sStar rStar k]
   refine JointOutcome.ext ?_ ?_
   · refine SDKGView.ext ?_ ?_
@@ -747,7 +787,7 @@ private theorem sdkgStaticOutcome_shifted_eq (params : Params F Party) (g h : G)
         refine DealerCorruptShares.ext ?_ rfl
         funext c
         dsimp only [starCoins, rStar, sStar]
-        rw [← share_sum, ← share_sub_eq]
+        rw [← share_sum, ← share_sub]
       · simp only [sdkgStaticOutcome, simSDKGView, hj, ↓reduceDIte, hne j hj]
         rfl
   · rw [sdkgStaticOutcome_honest_eq_dlKeyGenOf,
@@ -799,10 +839,7 @@ theorem sdkgStatic_perfectlySecure [Fintype F] (params : Params F Party) (g h : 
     rw [Finset.card_univ]
     exact lt_of_le_of_lt hC params.threshold_lt_card
   obtain ⟨hStar, hhStarUniv, hhStarC⟩ := Finset.exists_mem_notMem_of_card_lt_card hlt
-  have hLle : params.threshold ≤ (Finset.univ : Finset Party).card := by
-    rw [Finset.card_univ]
-    exact le_of_lt params.threshold_lt_card
-  obtain ⟨L, -, hLcard⟩ := Finset.exists_subset_card_eq hLle
+  obtain ⟨L, -, hLcard⟩ := Finset.exists_subset_card_eq (threshold_le_card_univ params)
   exact ⟨sdkgStaticSimulator params g h Finset.univ hStar L corruptCoins,
     (dkgAdvantage_eq_zero_iff (dlKeyGen params g) (sdkgStaticRealExec params g h Finset.univ)
       C corruptCoins (sdkgStaticSimulator params g h Finset.univ hStar L corruptCoins)).mpr
@@ -810,6 +847,309 @@ theorem sdkgStatic_perfectlySecure [Fintype F] (params : Params F Party) (g h : 
         (le_of_eq hLcard.symm) corruptCoins)⟩
 
 end StaticSimulation
+
+/-! ### Malicious Static Dealers and Complaint-Based Disqualification -/
+
+section Complaints
+
+/-- Everything one dealer sends in `Π_sdkg`: its two-phase broadcast and, to every party `i`, a
+secret share and a blinding share. A corrupt dealer may send arbitrary values. -/
+@[ext] structure DealerMessages (params : Params F Party) (G : Type*) where
+  /-- Public two-phase broadcast. -/
+  broadcast : DealerBroadcast params G
+  /-- Secret share sent to each party. -/
+  secretShare : Party → F
+  /-- Blinding share sent to each party. -/
+  blindShare : Party → F
+
+/-- Complete adversary view in the non-rushing, disqualify-on-complaint `Π_sdkg` step: the
+broadcast of every dealer and the shares every dealer sends to the corrupt coalition `C`. Unlike
+`SDKGView`, which indexes only a fixed qualified set `Q`, here `Q` depends on the adversary's
+messages and the view covers every dealer in `Party`, including disqualified ones. -/
+@[ext] structure SDKGNonRushingDisqualFullView (params : Params F Party) (G : Type*)
+    (C : Finset Party) where
+  /-- Public two-phase broadcast of every dealer. -/
+  broadcast : Party → DealerBroadcast params G
+  /-- Secret and blinding shares sent by every dealer to `C`. -/
+  corruptShares : Party → DealerCorruptShares C F
+
+/-- The shares that the coalition `C` receives in the messages `m`. -/
+private def DealerMessages.corruptShares (params : Params F Party) (C : Finset Party)
+    (m : DealerMessages params G) : DealerCorruptShares C F where
+  secretShare c := m.secretShare c.val
+  blindShare c := m.blindShare c.val
+
+variable [AddCommGroup G] [Module F G]
+
+/-- The messages of an honest dealer with coins `coins`. -/
+@[expose] noncomputable def DealerCoins.messages (params : Params F Party) (g h : G)
+    (coins : DealerCoins params) : DealerMessages params G where
+  broadcast := coins.broadcast params g h
+  secretShare := share params coins.secretTail coins.secret
+  blindShare := share params coins.blindTail coins.blind
+
+/-- Party `i` accepts the messages `m` of a dealer when its shares pass the Phase-1 Pedersen check
+and the Phase-2 Feldman check; otherwise it complains about the dealer. -/
+@[expose] def DealerMessages.Accepted (params : Params F Party) (g h : G)
+    (m : DealerMessages params G) (i : Party) : Prop :=
+  Pedersen.verifyShare params g h m.broadcast.phase1 i (m.secretShare i) (m.blindShare i) ∧
+    Feldman.verifyShare params g m.broadcast.phase2 i (m.secretShare i)
+
+/-- Every party accepts the messages of an honest dealer. -/
+theorem DealerCoins.accepted_messages (params : Params F Party) (g h : G)
+    (coins : DealerCoins params) (i : Party) :
+    (coins.messages params g h).Accepted params g h i :=
+  ⟨Pedersen.verifyShare_commit params g h _ _ _ _ i, Feldman.verifyShare_commit params g _ _ i⟩
+
+/-- The qualified dealer set: the dealers about whom no honest party `i ∉ C` complains. -/
+@[expose] noncomputable def qualified (params : Params F Party) (g h : G) (C : Finset Party)
+    (msgs : Party → DealerMessages params G) : Finset Party :=
+  open scoped Classical in
+  Finset.univ.filter fun j => ∀ i ∉ C, (msgs j).Accepted params g h i
+
+variable [DecidableEq Party]
+
+/-- The messages of all dealers when the corrupt dealers send `corruptMsgs` and the honest
+dealers follow the protocol with `honestCoins`. -/
+private noncomputable def allMessages (params : Params F Party) (g h : G) (C : Finset Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    (honestCoins : {j : Party // j ∉ C} → DealerCoins params) :
+    Party → DealerMessages params G :=
+  fun j => if hj : j ∈ C then corruptMsgs ⟨j, hj⟩ else (honestCoins ⟨j, hj⟩).messages params g h
+
+/-- The joint outcome of the non-rushing, disqualify-on-complaint `Π_sdkg` step for the messages
+`msgs` of all dealers: the adversary sees all broadcasts and its shares, and every honest party sums
+the contributions of the qualified dealers. -/
+private noncomputable def sdkgNonRushingDisqualOutcome (params : Params F Party) (g h : G)
+    (C : Finset Party) (msgs : Party → DealerMessages params G) :
+    JointOutcome Party G (Party → G) F (SDKGNonRushingDisqualFullView params G C) C where
+  view :=
+    { broadcast := fun j => (msgs j).broadcast
+      corruptShares := fun j => (msgs j).corruptShares params C }
+  honest i :=
+    { pk := ∑ j ∈ qualified params g h C msgs, (msgs j).broadcast.phase2 0
+      vk := fun p => ∑ j ∈ qualified params g h C msgs,
+        Feldman.evalCommit (msgs j).broadcast.phase2 (params.point p)
+      sk := ∑ j ∈ qualified params g h C msgs, (msgs j).secretShare i.val }
+
+/-- Non-rushing, disqualify-on-complaint `Π_sdkg` real execution with malicious dealers. The corrupt
+dealers send arbitrary messages `corruptMsgs`, fixed before the honest dealers' messages
+(non-rushing). The honest dealers in `Finset.univ \ C` sample uniform `DealerCoins`. A dealer is
+disqualified as soon as one honest party complains about it (`qualified`). -/
+noncomputable def sdkgNonRushingDisqualRealExec [Fintype F] (params : Params F Party) (g h : G) :
+    RealExecution Party G (Party → G) F
+      (fun C => {j : Party // j ∈ C} → DealerMessages params G)
+      (fun C => SDKGNonRushingDisqualFullView params G C) :=
+  fun C corruptMsgs =>
+    (uniformOfFintype ({j : Party // j ∉ C} → DealerCoins params)).map fun honestCoins =>
+      sdkgNonRushingDisqualOutcome params g h C
+        (allMessages params g h C corruptMsgs honestCoins)
+
+/-- The qualified set as a function of the corrupt dealers' messages alone. -/
+private noncomputable def qualOf (params : Params F Party) (g h : G) (C : Finset Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G) : Finset Party :=
+  open scoped Classical in
+  Finset.univ.filter fun j =>
+    ∀ hj : j ∈ C, ∀ i ∉ C, (corruptMsgs ⟨j, hj⟩).Accepted params g h i
+
+private theorem mem_qualOf {params : Params F Party} {g h : G} {C : Finset Party}
+    {corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G} {j : Party} :
+    j ∈ qualOf params g h C corruptMsgs ↔
+      ∀ hj : j ∈ C, ∀ i ∉ C, (corruptMsgs ⟨j, hj⟩).Accepted params g h i := by
+  simp only [qualOf, Finset.mem_filter, Finset.mem_univ, true_and]
+
+private theorem mem_qualOf_of_notMem {params : Params F Party} {g h : G} {C : Finset Party}
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G) (j : Party) (hj : j ∉ C) :
+    j ∈ qualOf params g h C corruptMsgs :=
+  mem_qualOf.mpr fun hjC => absurd hjC hj
+
+private theorem qualified_allMessages (params : Params F Party) (g h : G) (C : Finset Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    (honestCoins : {j : Party // j ∉ C} → DealerCoins params) :
+    qualified params g h C (allMessages params g h C corruptMsgs honestCoins) =
+      qualOf params g h C corruptMsgs := by
+  ext j
+  rw [mem_qualOf]
+  simp only [qualified, Finset.mem_filter, Finset.mem_univ, true_and]
+  refine ⟨fun hacc hj i hi => ?_, fun hacc i hi => ?_⟩
+  · simpa only [allMessages, hj, ↓reduceDIte] using hacc i hi
+  · by_cases hj : j ∈ C
+    · simpa only [allMessages, hj, ↓reduceDIte] using hacc hj i hi
+    · simpa only [allMessages, hj, ↓reduceDIte] using
+        DealerCoins.accepted_messages params g h (honestCoins ⟨j, hj⟩) i
+
+/-- Coins explaining the messages `m` of a dealer to the honest parties `i ∉ C`: a secret
+polynomial whose Feldman commitment is the Phase-2 broadcast and whose shares are the secret
+shares sent to the honest parties (arbitrary if no such polynomial exists). -/
+private noncomputable def extractCoins (params : Params F Party) (g : G) (C : Finset Party)
+    (m : DealerMessages params G) : DealerCoins params :=
+  open scoped Classical in
+  if hc : ∃ c : F × Randomness params, Feldman.commit params g c.snd c.fst = m.broadcast.phase2 ∧
+      ∀ i ∉ C, share params c.snd c.fst i = m.secretShare i then
+    ⟨hc.choose.fst, hc.choose.snd, 0, 0⟩
+  else
+    ⟨0, 0, 0, 0⟩
+
+private theorem extractCoins_spec (params : Params F Party) {g : G} (hg : g ≠ 0) (h : G)
+    {C : Finset Party} (hC : authorized params (Finset.univ \ C)) (m : DealerMessages params G)
+    (hacc : ∀ i ∉ C, m.Accepted params g h i) :
+    Feldman.commit params g (extractCoins params g C m).secretTail
+        (extractCoins params g C m).secret = m.broadcast.phase2 ∧
+      ∀ i ∉ C, share params (extractCoins params g C m).secretTail
+        (extractCoins params g C m).secret i = m.secretShare i := by
+  have hex : ∃ c : F × Randomness params,
+      Feldman.commit params g c.snd c.fst = m.broadcast.phase2 ∧
+        ∀ i ∉ C, share params c.snd c.fst i = m.secretShare i := by
+    obtain ⟨c, hcA, hcσ⟩ :=
+      Feldman.exists_coins_of_verified params hg m.broadcast.phase2 hC m.secretShare
+        fun i hi => (hacc i (Finset.mem_sdiff.mp hi).right).right
+    exact ⟨c, hcA, fun i hi => hcσ i (Finset.mem_sdiff.mpr ⟨Finset.mem_univ i, hi⟩)⟩
+  rw [extractCoins, dite_eq_left hex]
+  exact hex.choose_spec
+
+/-- The coins of the qualified corrupt dealers, extracted from their messages. -/
+private noncomputable def corruptCoinsOf (params : Params F Party) (g h : G) (C : Finset Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G) :
+    {j : Party // j ∈ qualOf params g h C corruptMsgs ∩ C} → DealerCoins params :=
+  fun j => extractCoins params g C (corruptMsgs ⟨j.val, (Finset.mem_inter.mp j.property).right⟩)
+
+/-- Replace the parts of a static view that belong to corrupt dealers by the corrupt dealers' own
+messages. -/
+private def patchView {params : Params F Party} (Q C : Finset Party)
+    (hQ : ∀ j, j ∉ C → j ∈ Q) (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    (v : SDKGView params G Q C) : SDKGNonRushingDisqualFullView params G C where
+  broadcast j :=
+    if hj : j ∈ C then (corruptMsgs ⟨j, hj⟩).broadcast else v.broadcast ⟨j, hQ j hj⟩
+  corruptShares j :=
+    if hj : j ∈ C then (corruptMsgs ⟨j, hj⟩).corruptShares params C
+    else v.corruptShares ⟨j, hQ j hj⟩
+
+/-- **Simulator for the non-rushing, disqualify-on-complaint `Π_sdkg` step**: from
+`target : CorruptKeyView` alone, compute the qualified set and the coins of the qualified corrupt
+dealers from the corrupt dealers' messages, run `sdkgStaticSimulator` for them, and put the
+corrupt dealers' own messages into the view. -/
+noncomputable def sdkgNonRushingDisqualSimulator [Fintype F] (params : Params F Party) (g h : G)
+    {C : Finset Party} (hStar : Party)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G) :
+    Simulator Party G (Party → G) F (SDKGNonRushingDisqualFullView params G C) C :=
+  fun target =>
+    (sdkgStaticSimulator params g h (qualOf params g h C corruptMsgs) hStar Finset.univ
+      (corruptCoinsOf params g h C corruptMsgs) target).map
+      (patchView _ C (mem_qualOf_of_notMem corruptMsgs) corruptMsgs)
+
+private theorem sdkgNonRushingDisqualOutcome_allMessages_eq (params : Params F Party) (g h : G)
+    {C Q : Finset Party} (hQ : ∀ j, j ∉ C → j ∈ Q)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G)
+    (corruptCoins : {j : Party // j ∈ Q ∩ C} → DealerCoins params)
+    (honestCoins : {j : Party // j ∈ Q \ C} → DealerCoins params)
+    (hqual : qualified params g h C (allMessages params g h C corruptMsgs fun j =>
+      honestCoins ⟨j.val, Finset.mem_sdiff.mpr ⟨hQ j.val j.property, j.property⟩⟩) = Q)
+    (hcoins : ∀ j (hj : j ∈ Q ∩ C),
+      Feldman.commit params g (corruptCoins ⟨j, hj⟩).secretTail (corruptCoins ⟨j, hj⟩).secret =
+          (corruptMsgs ⟨j, (Finset.mem_inter.mp hj).right⟩).broadcast.phase2 ∧
+        ∀ i ∉ C, share params (corruptCoins ⟨j, hj⟩).secretTail (corruptCoins ⟨j, hj⟩).secret i =
+          (corruptMsgs ⟨j, (Finset.mem_inter.mp hj).right⟩).secretShare i) :
+    sdkgNonRushingDisqualOutcome params g h C (allMessages params g h C corruptMsgs fun j =>
+        honestCoins ⟨j.val, Finset.mem_sdiff.mpr ⟨hQ j.val j.property, j.property⟩⟩) =
+      ⟨patchView Q C hQ corruptMsgs
+          (sdkgStaticOutcome params g h Q C (mergeDealerCoins Q C corruptCoins honestCoins)).view,
+        (sdkgStaticOutcome params g h Q C
+          (mergeDealerCoins Q C corruptCoins honestCoins)).honest⟩ := by
+  set msgs := allMessages params g h C corruptMsgs fun j =>
+    honestCoins ⟨j.val, Finset.mem_sdiff.mpr ⟨hQ j.val j.property, j.property⟩⟩
+  have hagree : ∀ j : Q,
+      Feldman.commit params g (mergeDealerCoins Q C corruptCoins honestCoins j).secretTail
+          (mergeDealerCoins Q C corruptCoins honestCoins j).secret =
+        (msgs j.val).broadcast.phase2 ∧
+      ∀ i ∉ C, share params (mergeDealerCoins Q C corruptCoins honestCoins j).secretTail
+          (mergeDealerCoins Q C corruptCoins honestCoins j).secret i =
+        (msgs j.val).secretShare i := by
+    intro j
+    by_cases hjC : j.val ∈ C
+    · simp only [msgs, mergeDealerCoins, allMessages, hjC, ↓reduceDIte]
+      exact hcoins j.val (Finset.mem_inter.mpr ⟨j.property, hjC⟩)
+    · simp only [msgs, mergeDealerCoins, allMessages, hjC, ↓reduceDIte]
+      exact ⟨rfl, fun _ _ => rfl⟩
+  refine JointOutcome.ext ?_ ?_
+  · refine SDKGNonRushingDisqualFullView.ext ?_ ?_ <;> funext j <;> by_cases hj : j ∈ C <;>
+      simp only [sdkgNonRushingDisqualOutcome, sdkgStaticOutcome, patchView, msgs, allMessages,
+        mergeDealerCoins, DealerCoins.messages, DealerMessages.corruptShares,
+        DealerCoins.corruptShares, hj, ↓reduceDIte]
+  · funext i
+    simp only [sdkgNonRushingDisqualOutcome, sdkgStaticOutcome, hqual]
+    congr 1
+    · rw [← Finset.sum_coe_sort Q]
+      exact Finset.sum_congr rfl fun j _ => by
+        simp only [DealerCoins.broadcast, (hagree j).left]
+    · funext p
+      rw [← Finset.sum_coe_sort Q]
+      exact Finset.sum_congr rfl fun j _ => by
+        simp only [DealerCoins.broadcast, (hagree j).left]
+    · rw [← Finset.sum_coe_sort Q]
+      exact Finset.sum_congr rfl fun j _ => ((hagree j).right i.val i.property).symm
+
+/-- **Malicious non-rushing static dealers with complaint-based disqualification**, an
+intermediate step toward [BonehShoup2023], Theorem 22.12 (`Π_sdkg`, tracked in `#5684`; **not**
+full `Π_sdkg`). Let `g ≠ 0`, let the honest parties `Finset.univ \ C` form an authorized set, and
+let `hStar ∉ C`. The corrupt dealers may send arbitrary broadcasts and shares `corruptMsgs`, fixed
+before the honest dealers' messages. Every dealer that some honest party complains about is
+disqualified. Then `sdkgNonRushingDisqualRealExec` is identically equal to
+`idealExecution (dlKeyGen params g) C (sdkgNonRushingDisqualSimulator ...)`. No hardness assumption
+is needed: a dealer that every honest party accepts is bound to one polynomial by the Feldman
+checks, because `g ≠ 0` and the honest parties are authorized. -/
+theorem sdkgNonRushingDisqualRealExec_eq_idealExecution [Fintype F] (params : Params F Party)
+    {g : G} (hg : g ≠ 0) (h : G) (C : Finset Party) (hC : authorized params (Finset.univ \ C))
+    {hStar : Party} (hhStarC : hStar ∉ C)
+    (corruptMsgs : {j : Party // j ∈ C} → DealerMessages params G) :
+    sdkgNonRushingDisqualRealExec params g h C corruptMsgs =
+      idealExecution (dlKeyGen params g) C
+        (sdkgNonRushingDisqualSimulator params g h hStar corruptMsgs) := by
+  have hmem : ∀ j, j ∈ qualOf params g h C corruptMsgs \ C ↔ j ∉ C := fun j =>
+    ⟨fun hj => (Finset.mem_sdiff.mp hj).right,
+      fun hj => Finset.mem_sdiff.mpr ⟨mem_qualOf_of_notMem corruptMsgs j hj, hj⟩⟩
+  let e : ({j : Party // j ∈ qualOf params g h C corruptMsgs \ C} → DealerCoins params) ≃
+      ({j : Party // j ∉ C} → DealerCoins params) :=
+    Equiv.arrowCongr (Equiv.subtypeEquivRight hmem) (Equiv.refl _)
+  have hstatic := sdkgStaticRealExec_eq_idealExecution params g h
+    (qualOf params g h C corruptMsgs) C
+    (mem_qualOf_of_notMem corruptMsgs hStar hhStarC) hhStarC (threshold_le_card_univ params)
+    (corruptCoinsOf params g h C corruptMsgs)
+  unfold sdkgNonRushingDisqualSimulator
+  rw [idealExecution_map_view, ← hstatic]
+  unfold sdkgNonRushingDisqualRealExec sdkgStaticRealExec
+  rw [← uniformOfFintype_map_equiv e, PMF.map_comp, PMF.map_comp]
+  congr 1
+  funext honestCoins
+  exact sdkgNonRushingDisqualOutcome_allMessages_eq params g h (mem_qualOf_of_notMem corruptMsgs)
+    corruptMsgs (corruptCoinsOf params g h C corruptMsgs) honestCoins
+    (qualified_allMessages params g h C corruptMsgs _)
+    fun j hj => extractCoins_spec params hg h hC _
+      (mem_qualOf.mp (Finset.mem_inter.mp hj).left (Finset.mem_inter.mp hj).right)
+
+/-- **Malicious non-rushing static dealers with complaint-based disqualification**, an
+intermediate step toward [BonehShoup2023], Theorem 22.12 (`Π_sdkg`, tracked in `#5684`; **not**
+full `Π_sdkg`): for `g ≠ 0` and an honest majority `2 * params.threshold < Fintype.card Party`,
+`sdkgNonRushingDisqualRealExec params g h` satisfies
+`PerfectlySecure params.threshold (dlKeyGen params g)`. -/
+theorem sdkgNonRushingDisqual_perfectlySecure [Fintype F] (params : Params F Party) {g : G}
+    (hg : g ≠ 0) (h : G) (hn : 2 * params.threshold < Fintype.card Party) :
+    PerfectlySecure params.threshold (dlKeyGen params g)
+      (sdkgNonRushingDisqualRealExec params g h) := by
+  intro C hC corruptMsgs
+  have hcard : (Finset.univ \ C).card = Fintype.card Party - C.card := by
+    rw [Finset.card_sdiff_of_subset (Finset.subset_univ C), Finset.card_univ]
+  have hauth : authorized params (Finset.univ \ C) := by
+    rw [authorized, hcard]
+    omega
+  obtain ⟨hStar, hhStar⟩ : (Finset.univ \ C).Nonempty :=
+    Finset.card_pos.mp (lt_of_lt_of_le (Nat.succ_pos _) hauth)
+  exact ⟨sdkgNonRushingDisqualSimulator params g h hStar corruptMsgs,
+    (dkgAdvantage_eq_zero_iff (dlKeyGen params g) (sdkgNonRushingDisqualRealExec params g h) C
+      corruptMsgs (sdkgNonRushingDisqualSimulator params g h hStar corruptMsgs)).mpr
+      (sdkgNonRushingDisqualRealExec_eq_idealExecution params hg h C hauth
+        (Finset.mem_sdiff.mp hhStar).right corruptMsgs)⟩
+
+end Complaints
 
 end SDKG
 
