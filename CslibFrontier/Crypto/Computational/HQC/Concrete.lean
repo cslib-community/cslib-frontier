@@ -98,8 +98,6 @@ theorem length_encPKECiphertext_eq (P : PKEParams) (ct : PKECiphertext P) :
   simp only [encPKECiphertext_apply, encProd_apply, List.length_append, length_delimit,
     encBitString_apply, List.length_ofFn]
 
-
-
 /-! ### Concrete HQC-PKE IND-CPA Composition (`Game.IndistinguishableWithin`) -/
 
 section INDCPAConcrete

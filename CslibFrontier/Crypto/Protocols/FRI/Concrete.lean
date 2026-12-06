@@ -78,15 +78,44 @@ private theorem succWithin_of_apply_true_le_coe {Adversary Resource : Type*}
   intro n r adversary hw
   simpa using ENNReal.toNNReal_mono ENNReal.coe_ne_top (h n r adversary hw)
 
-private theorem card_friChal_pos {F : Type} [Field F] [Fintype F] (d q : ℕ) :
-    0 < Fintype.card (FRIChal F d q) := by
-  rw [Fintype.card_pos_iff]
-  exact ⟨⟨0, fun _ => ⟨0, by positivity⟩⟩⟩
+private theorem succWithin_fri_coe {Adversary Resource : Type*} {F : Type} [Field F] [Fintype F]
+    {game : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
+    (num₁ d num₂ q : ℕ)
+    (h : ∀ n r adversary, Within n r adversary →
+      game adversary n true ≤
+        (num₁ : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
+          ((num₂ : ℝ≥0∞) / ((2 : ℝ≥0∞) ^ d)) ^ q) :
+    Game.SuccWithin game Within
+      (fun _ _ => (num₁ : ℝ≥0) / Fintype.card F + ((num₂ : ℝ≥0) / (2 : ℝ≥0) ^ d) ^ q) := by
+  refine succWithin_of_apply_true_le_coe fun n r adv hw => ?_
+  have hc0 : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hd0 : ((2 : ℝ≥0) ^ d) ≠ 0 := by positivity
+  simpa only [ENNReal.coe_add, ENNReal.coe_pow, ENNReal.coe_div hc0, ENNReal.coe_div hd0,
+    ENNReal.coe_natCast, ENNReal.coe_ofNat] using h n r adv hw
 
-private theorem card_friBatchChal_pos {F : Type} [Field F] [Fintype F] (d q t : ℕ) :
-    0 < Fintype.card (FRIBatchChal F d q t) := by
-  rw [Fintype.card_pos_iff]
-  exact ⟨⟨fun _ => 0, 0, fun _ => ⟨0, by positivity⟩⟩⟩
+private theorem succWithin_deepALI_coe {F : Type} [Field F] [Fintype F] [DecidableEq F]
+    {w M c_num q_extra : ℕ} (sys : DeepALISystem F w M c_num q_extra) {Resource : Type*}
+    {Within : ℕ → Resource → DeepALIProver sys → Prop}
+    (a b : ℕ) {c_nn : ℝ≥0} {c_enn : ℝ≥0∞}
+    (h : ∀ n r adv, Within n r adv →
+      deepALIGame sys adv true ≤
+        (a : ℝ≥0∞) / (Fintype.card F : ℝ≥0∞) +
+          (b : ℝ≥0∞) / (sys.oodDom.card : ℝ≥0∞) + c_enn)
+    (hc : (c_nn : ℝ≥0∞) = c_enn) :
+    Game.SuccWithin (fun adv _ => deepALIGame sys adv) Within
+      (fun _ _ => (a : ℝ≥0) / Fintype.card F + (b : ℝ≥0) / sys.oodDom.card + c_nn) := by
+  refine succWithin_of_apply_true_le_coe fun n r adv hw => ?_
+  have hc0 : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
+  have hood0 : (sys.oodDom.card : ℝ≥0) ≠ 0 :=
+    Nat.cast_ne_zero.mpr sys.hood_nonempty.card_ne_zero
+  simpa only [ENNReal.coe_add, ENNReal.coe_div hc0, ENNReal.coe_div hood0,
+    ENNReal.coe_natCast, hc] using h n r adv hw
+
+private instance {F : Type} [Field F] (d q : ℕ) : Nonempty (FRIChal F d q) :=
+  ⟨0, fun _ => ⟨0, Nat.two_pow_pos _⟩⟩
+
+private instance {F : Type} [Field F] (d q t : ℕ) : Nonempty (FRIBatchChal F d q t) :=
+  ⟨fun _ => 0, 0, fun _ => ⟨0, Nat.two_pow_pos _⟩⟩
 
 private theorem friRBRError_ne_top {F : Type} [Field F] [Fintype F]
     (params : FRIParams F) (e B : ℕ) :
@@ -166,12 +195,8 @@ theorem friIOP_interactiveGame_succWithin_of_unique {Resource : Type*}
     Game.SuccWithin (fun P _ => iopInteractiveGame (friIOP params) stmt P) Within
       (fun _ _ =>
         ((2 ^ params.d - 2 ^ (params.d - params.m) : ℕ) : ℝ≥0) / Fintype.card F +
-          (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / 2 ^ params.d) ^ params.q) := by
-  refine succWithin_of_apply_true_le_coe fun _ _ P _ => ?_
-  have hc0 : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hd0 : ((2 : ℝ≥0) ^ params.d) ≠ 0 := by positivity
-  simpa only [ENNReal.coe_add, ENNReal.coe_pow, ENNReal.coe_div hc0, ENNReal.coe_div hd0,
-    ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat] using
+          (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / 2 ^ params.d) ^ params.q) :=
+  succWithin_fri_coe _ params.d _ params.q fun _ _ P _ =>
     friIOP_interactiveGame_le_of_unique params huniq hfar P
 
 /-- Explicit Guruswami–Sudan concrete `Game.SuccWithin` interactive soundness of `friIOP`. -/
@@ -195,12 +220,8 @@ theorem friIOP_interactiveGame_succWithin_of_johnson_discrete {Resource : Type*}
           ProximityGap.johnsonCurveBound (2 ^ (params.d - (i.val + 1))) (mRound i)
             (params.dim (i.val + 1) - 1) (DRound i) 1 (2 ^ params.d) : ℕ) : ℝ≥0) /
           Fintype.card F +
-        (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / 2 ^ params.d) ^ params.q) := by
-  refine succWithin_of_apply_true_le_coe fun _ _ P _ => ?_
-  have hc0 : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hd0 : ((2 : ℝ≥0) ^ params.d) ≠ 0 := by positivity
-  simpa only [ENNReal.coe_add, ENNReal.coe_pow, ENNReal.coe_div hc0, ENNReal.coe_div hd0,
-    ENNReal.coe_natCast, ENNReal.coe_pow, ENNReal.coe_ofNat] using
+        (((2 ^ params.d - e - 1 : ℕ) : ℝ≥0) / 2 ^ params.d) ^ params.q) :=
+  succWithin_fri_coe _ params.d _ params.q fun _ _ P _ =>
     friIOP_interactiveGame_le_of_johnson_discrete params he mRound DRound hm hk_le hinterp hroot
       hfar P
 
@@ -234,11 +255,9 @@ theorem friBCS_romSoundness_succWithin_of_unique
       (BCSWithinCost (friIOP params) encSym (params.proximityLang e))
       (fun σ r => bcsROMErrorNN (params.m + 1)
         ((friRBRError params e (2 ^ (params.d - 1))).toNNReal)
-        (Fintype.card (FRIChal F params.d params.q)) r.1 r.2 σ) := by
-  refine succWithin_of_apply_true_le_coe fun σ r P ⟨hFS, hMT⟩ => ?_
-  rw [bcsROMErrorNN_coe (card_friChal_pos params.d params.q),
-    ENNReal.coe_toNNReal (friRBRError_ne_top params e _)]
-  exact friBCS_romSoundness_bound_of_unique params huniq hdec σ hFS hMT
+        (Fintype.card (FRIChal F params.d params.q)) r.1 r.2 σ) :=
+  bcsROMSoundness_succWithin (friIOP_rbrSound_of_unique params huniq).1
+    (friRBRError_ne_top params e _) (friIOP_rbrSound_of_unique params huniq).2 hdec 0
 
 /-- Concrete `Game.SuccWithin` compiled BCS-FRI ROM soundness in the Johnson-bound regime,
 indexed by Merkle digest length `σ` and `(t_FS, Q_MT)` budget. -/
@@ -255,11 +274,9 @@ theorem friBCS_romSoundness_succWithin_of_johnson
       (BCSWithinCost (friIOP params) encSym (params.proximityLang e))
       (fun σ r => bcsROMErrorNN (params.m + 1)
         ((friRBRError params e (friJohnsonCommitBound params mJ)).toNNReal)
-        (Fintype.card (FRIChal F params.d params.q)) r.1 r.2 σ) := by
-  refine succWithin_of_apply_true_le_coe fun σ r P ⟨hFS, hMT⟩ => ?_
-  rw [bcsROMErrorNN_coe (card_friChal_pos params.d params.q),
-    ENNReal.coe_toNNReal (friRBRError_ne_top params e _)]
-  exact friBCS_romSoundness_bound_of_johnson params hmJ he hdec σ hFS hMT
+        (Fintype.card (FRIChal F params.d params.q)) r.1 r.2 σ) :=
+  bcsROMSoundness_succWithin (friIOP_rbrSound_of_johnson params hmJ he).1
+    (friRBRError_ne_top params e _) (friIOP_rbrSound_of_johnson params hmJ he).2 hdec 0
 
 /-- Concrete `Game.SuccWithin` compiled BCS-FRI ROM soundness in the Johnson-bound regime with
 separate prover/verifier Merkle budgets `(t_MT, t_FS, L_path)`. -/
@@ -277,12 +294,10 @@ theorem friBCS_romSoundness_prover_verifier_succWithin_of_johnson
       (fun σ (t_MT, t_FS, L_path) => bcsROMErrorNN (params.m + 1)
         ((friRBRError params e (friJohnsonCommitBound params mJ)).toNNReal)
         (Fintype.card (FRIChal F params.d params.q))
-        t_FS (t_MT + params.proofOracleQueries * (L_path + 1)) σ) := by
-  refine succWithin_of_apply_true_le_coe ?_
-  rintro σ ⟨t_MT, t_FS, L_path⟩ P ⟨hMT, hFS, hops⟩
-  rw [bcsROMErrorNN_coe (card_friChal_pos params.d params.q),
-    ENNReal.coe_toNNReal (friRBRError_ne_top params e _)]
-  exact friBCS_romSoundness_bound_of_prover_verifier_of_johnson params hmJ he hdec σ hMT hFS hops
+        t_FS (t_MT + params.proofOracleQueries * (L_path + 1)) σ) :=
+  bcsROMSoundness_prover_verifier_succWithin (friIOP_rbrSound_of_johnson params hmJ he).1
+    (friRBRError_ne_top params e _) (friIOP_rbrSound_of_johnson params hmJ he).2 hdec 0
+    fun x chals => (length_friIOP_queries params x chals).le
 
 end SingleWord
 
@@ -316,6 +331,22 @@ section Batched
 
 variable {F : Type} [Field F] [Fintype F] [DecidableEq F]
 
+private theorem friBatchRBREscape_of_johnson
+    (params : FRIParams F) (t : ℕ) {e mJ : ℕ} (hmJ : 1 ≤ mJ)
+    (he : (e : ℝ) / (2 ^ params.d : ℝ) ≤
+      1 - Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) -
+        Real.sqrt ((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) / (2 * (mJ : ℝ))) :
+    ∀ stmt ∉ params.batchProximityLang t e, ∀ pref π,
+      friBatchDoomed params t (2 ^ params.d - e - 1) stmt pref →
+      (PMF.uniformOfFintype (FRIBatchChal F params.d params.q t)).toOuterMeasure
+        {c | ¬ friBatchGoodStep params t (2 ^ params.d - e - 1) stmt pref π c} ≤
+      friBatchRBRError params
+        (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
+          (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
+        e (friJohnsonCommitBound params mJ) :=
+  friBatchRBREscape_of_escape params t (batchRound0Escape_of_johnson params t hmJ he)
+    (weightedLineGapBound_of_johnson params hmJ he)
+
 /-- Concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness in the Johnson-bound regime,
 indexed by Merkle digest length `σ` and `(t_FS, Q_MT)` budget. -/
 theorem friBatchBCS_romSoundness_succWithin_of_johnson
@@ -335,11 +366,9 @@ theorem friBatchBCS_romSoundness_succWithin_of_johnson
           (ENNReal.ofReal (1800 * ((mJ + 1 : ℝ) ^ 6) * ((2 ^ params.d : ℝ) ^ 2) /
             (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
           e (friJohnsonCommitBound params mJ)).toNNReal)
-        (Fintype.card (FRIBatchChal F params.d params.q t)) r.1 r.2 σ) := by
-  refine succWithin_of_apply_true_le_coe fun σ r P ⟨hFS, hMT⟩ => ?_
-  rw [bcsROMErrorNN_coe (card_friBatchChal_pos params.d params.q t),
-    ENNReal.coe_toNNReal (friBatchRBRError_ne_top params _ _ _)]
-  exact friBatchBCS_romSoundness_bound_of_johnson params t hmJ he hdec σ hFS hMT
+        (Fintype.card (FRIBatchChal F params.d params.q t)) r.1 r.2 σ) :=
+  bcsROMSoundness_succWithin (friBatchIOP_rbrSound params t e)
+    (friBatchRBRError_ne_top params _ _ _) (friBatchRBREscape_of_johnson params t hmJ he) hdec 0
 
 /-- Concrete `Game.SuccWithin` compiled batched BCS-FRI ROM soundness in the Johnson-bound regime
 with separate prover/verifier Merkle budgets `(t_MT, t_FS, L_path)`. -/
@@ -361,13 +390,10 @@ theorem friBatchBCS_romSoundness_prover_verifier_succWithin_of_johnson
             (((params.dim 0 : ℝ) / (2 ^ params.d : ℝ)) * (Fintype.card F : ℝ))))
           e (friJohnsonCommitBound params mJ)).toNNReal)
         (Fintype.card (FRIBatchChal F params.d params.q t))
-        t_FS (t_MT + params.proofOracleQueries * (L_path + 1)) σ) := by
-  refine succWithin_of_apply_true_le_coe ?_
-  rintro σ ⟨t_MT, t_FS, L_path⟩ P ⟨hMT, hFS, hops⟩
-  rw [bcsROMErrorNN_coe (card_friBatchChal_pos params.d params.q t),
-    ENNReal.coe_toNNReal (friBatchRBRError_ne_top params _ _ _)]
-  exact friBatchBCS_romSoundness_bound_of_prover_verifier_of_johnson params t hmJ he hdec σ
-    hMT hFS hops
+        t_FS (t_MT + params.proofOracleQueries * (L_path + 1)) σ) :=
+  bcsROMSoundness_prover_verifier_succWithin (friBatchIOP_rbrSound params t e)
+    (friBatchRBRError_ne_top params _ _ _) (friBatchRBREscape_of_johnson params t hmJ he)
+    hdec 0 fun x chals => (length_friBatchIOP_queries params t x chals).le
 
 end Batched
 
@@ -388,14 +414,13 @@ theorem deepALIGame_succWithin_of_unique {F : Type} [Field F] [Fintype F] [Decid
           (((2 * 2 ^ sys.params.d - 2 ^ (sys.params.d - sys.params.totalLog) : ℕ) : ℝ≥0) /
               Fintype.card F +
             (((2 ^ sys.params.d - e - 1 : ℕ) : ℝ≥0) / 2 ^ sys.params.d) ^ sys.params.q)) := by
-  refine succWithin_of_apply_true_le_coe fun _ _ adv _ => ?_
   have hc0 : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hood0 : (sys.oodDom.card : ℝ≥0) ≠ 0 :=
-    Nat.cast_ne_zero.mpr sys.hood_nonempty.card_ne_zero
   have hd0 : ((2 : ℝ≥0) ^ sys.params.d) ≠ 0 := by positivity
-  simpa only [ENNReal.coe_add, ENNReal.coe_pow, ENNReal.coe_div hc0, ENNReal.coe_div hood0,
-    ENNReal.coe_div hd0, ENNReal.coe_natCast, ENNReal.coe_one, ENNReal.coe_pow,
-    ENNReal.coe_ofNat] using deepALIGame_le_of_unique sys hunsat huniq adv
+  simpa only [Nat.cast_one] using succWithin_deepALI_coe sys 1 sys.linkDegBound
+    (fun _ _ adv _ => by
+      simpa only [Nat.cast_one] using deepALIGame_le_of_unique sys hunsat huniq adv)
+    (by simp only [ENNReal.coe_add, ENNReal.coe_pow, ENNReal.coe_div hc0, ENNReal.coe_div hd0,
+      ENNReal.coe_natCast, ENNReal.coe_ofNat])
 
 /-- Concrete `Game.SuccWithin` soundness of `deepALIGame` in the `η`-gap Johnson regime for any
 unsatisfiable DEEP-ALI system `sys`. -/
@@ -412,15 +437,11 @@ theorem deepALIGame_succWithin_of_johnson_eta {F : Type} [Field F] [Fintype F] [
       (fun _ _ =>
         ((L ^ w : ℕ) : ℝ≥0) / Fintype.card F +
           ((L ^ (w + (q_extra + 1)) * sys.linkDegBound : ℕ) : ℝ≥0) / sys.oodDom.card +
-          Real.toNNReal (friSmoothBatchJohnsonEtaCommitError sys.params η + α ^ sys.params.q)) := by
-  intro L
-  refine succWithin_of_apply_true_le_coe fun _ _ adv _ => ?_
-  have hc0 : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hood0 : (sys.oodDom.card : ℝ≥0) ≠ 0 :=
-    Nat.cast_ne_zero.mpr sys.hood_nonempty.card_ne_zero
-  simpa only [ENNReal.coe_add, ENNReal.coe_div hc0, ENNReal.coe_div hood0,
-    ENNReal.coe_natCast, ENNReal.ofNNReal_toNNReal] using
-    deepALIGame_le_of_johnson_eta sys hunsat hη hα_ge hα_le hinterp_card hjohnson adv
+          Real.toNNReal (friSmoothBatchJohnsonEtaCommitError sys.params η + α ^ sys.params.q)) :=
+  succWithin_deepALI_coe sys _ _
+    (fun _ _ adv _ => deepALIGame_le_of_johnson_eta sys hunsat hη hα_ge hα_le hinterp_card
+      hjohnson adv)
+    (ENNReal.ofNNReal_toNNReal _)
 
 /-- Binary 2-to-1 `FRIParams` specialization of `deepALIGame_succWithin_of_johnson_eta`. -/
 theorem deepALIGame_ofBinary_succWithin_of_johnson_eta
@@ -438,16 +459,11 @@ theorem deepALIGame_ofBinary_succWithin_of_johnson_eta
       (fun _ _ =>
         ((L ^ w : ℕ) : ℝ≥0) / Fintype.card F +
           ((L ^ (w + (q_extra + 1)) * sys.linkDegBound : ℕ) : ℝ≥0) / sys.oodDom.card +
-          Real.toNNReal (friBatchJohnsonEtaCommitError binParams η + α ^ binParams.q)) := by
-  intro L
-  refine succWithin_of_apply_true_le_coe fun _ _ adv _ => ?_
-  have hc0 : (Fintype.card F : ℝ≥0) ≠ 0 := Nat.cast_ne_zero.mpr Fintype.card_ne_zero
-  have hood0 : (sys.oodDom.card : ℝ≥0) ≠ 0 :=
-    Nat.cast_ne_zero.mpr sys.hood_nonempty.card_ne_zero
-  simpa only [ENNReal.coe_add, ENNReal.coe_div hc0, ENNReal.coe_div hood0,
-    ENNReal.coe_natCast, ENNReal.ofNNReal_toNNReal] using
-    deepALIGame_ofBinary_le_of_johnson_eta binParams sys hsys hunsat hη hα_ge hα_le
-      hinterp_card hjohnson adv
+          Real.toNNReal (friBatchJohnsonEtaCommitError binParams η + α ^ binParams.q)) :=
+  succWithin_deepALI_coe sys _ _
+    (fun _ _ adv _ => deepALIGame_ofBinary_le_of_johnson_eta binParams sys hsys hunsat hη hα_ge
+      hα_le hinterp_card hjohnson adv)
+    (ENNReal.ofNNReal_toNNReal _)
 
 end DeepALI
 

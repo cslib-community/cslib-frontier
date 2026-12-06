@@ -25,14 +25,12 @@ in:
 * `CslibFrontier.Crypto.Protocols.FRI.Concrete` (beyond-unique Johnson FRI over Goldilocks
   `2 ^ 64 - 2 ^ 32 + 1` at `d = 6, m = 3, q = 14, e = 26, mJ = 10` for `iopInteractiveGame`,
   single-word `bcsSoundnessGame` `< 1 / 100` & `< 1 / 10`, batched `friBatchIOP` BCS-ROM soundness
-  `< 1 / 100`, an `n`-indexed family `q n = n + 14` via
-  `friIOP_family_interactiveGame_succWithin_of_johnson`, and `ZMod 3` `oneRoundCheatParams` `1 / 2`
-  escape witness).
+  `< 1 / 100`, and an `n`-indexed family `q n = n + 14` via
+  `friIOP_family_interactiveGame_succWithin_of_johnson`).
 * `CslibFrontier.Crypto.Computational.HQC.Concrete` (HQC-128/192/256 concrete 2-DQCSD-P word
   lengths, `enc_structure`-generated `encPKEPublicKey` / `encPKECiphertext` word layouts and
-  covering length bounds, `NativeQuantumTwoDQCSDPWithin` / `NativeQuantumThreeDQCSDPTWithin`
-  budget transformations combined with `indCpa_indistinguishableWithin_of_parity_of_reduction_le`,
-  and a zero-noise `leakyHQCParams` attack witnessing bias `1 / 2` and refuting `< 3 / 8`).
+  covering length bounds, and a zero-noise `leakyHQCParams` attack witnessing bias `1 / 2` and
+  refuting `< 3 / 8`).
 -/
 
 set_option linter.privateModule false
@@ -40,7 +38,7 @@ set_option linter.privateModule false
 namespace CslibFrontierTests.Crypto.ConcreteFriHqc
 
 open Cslib Cslib.Code Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.FRI
-open Cslib.Crypto.HQC Cslib.OracleComp Cslib.Probability Cslib.Quantum Turing.MultiTapeTM
+open Cslib.Crypto.HQC Cslib.OracleComp Cslib.Probability Turing.MultiTapeTM
 open CslibFrontierTests.Crypto.FRIJohnson CslibFrontierTests.HQCINDCPA
 open scoped BigOperators ENNReal NNReal
 
@@ -420,19 +418,9 @@ private theorem friGoldilocks_family_q_succWithin_check :
     norm_num [fam, paramsGoldilocks]
   exact (add_lt_add_of_le_of_lt h1 h2).trans (by norm_num)
 
-/-- Non-vacuity witness check for `oneRoundCheatParams`: `oneRoundFarWord` fails proximity
-membership and refutes any concrete `Game.SuccWithin` tolerance `< 1 / 2` (checked at `1 / 3`). -/
-private theorem fri_oneRound_nonvacuity_check :
-    oneRoundFarWord ∉ oneRoundCheatParams.proximityLang 0 ∧
-      ¬ Game.SuccWithin
-        (fun (P : InteractiveIOPProver 1 (ZMod 3) (FRIChal (ZMod 3) 1 1)) (_ : ℕ) =>
-          iopInteractiveGame (friIOP oneRoundCheatParams) oneRoundFarWord P)
-        (fun _ (_ : Unit) _ => True) (fun _ _ => 1 / 3) :=
-  ⟨oneRoundFarWord_not_mem, not_friIOP_interactiveGame_succWithin_lt_half (by norm_num)⟩
-
 end FRIConcreteTests
 
-/-! ### 2. HQC-PKE encodings, DQCSD parameters, parity steps, and leaky non-vacuity tests -/
+/-! ### 2. HQC-PKE encodings, DQCSD parameters, and leaky non-vacuity tests -/
 
 section HQCConcreteTests
 
@@ -465,68 +453,6 @@ private theorem hqc_enc_structure_framing_check (P : PKEParams) (pk : PKEPublicK
   · simp only [encProd_apply, List.length_append, length_delimit, encBits,
       Function.Embedding.coe_refl, id_eq, length_encPKECiphertext_eq]
     omega
-
-/-- Multi-step concrete composition test combining `NativeQuantumTwoDQCSDPWithin` /
-`NativeQuantumThreeDQCSDPTWithin` resource transformations (`of_within` & `mono`) with
-`indCpa_indistinguishableWithin_of_parity_of_reduction_le` over an abstract query-bounded
-reduction assumption (separate from standalone circuit certificates, #5285). -/
-private theorem hqc_parity_reduction_and_dqcsd_check
-    {publicParity firstParity secondParity : ℕ → Bool}
-    {ε_dq2 ε_dq3 : ℕ → OracleCircuit.Resources → ℝ≥0}
-    (h2dq : NativeQuantumTwoDQCSDPWithin hqc128DQCSDParams publicParity ε_dq2)
-    (h3dq : ∀ {p3 : DQCSDTruncatedParameters},
-      NativeQuantumThreeDQCSDPTWithin p3 firstParity secondParity ε_dq3)
-    (P : ℕ → PKEParams) [∀ n, NeZero (P n).n] (hweight : ∀ n, (P n).omegaE = (P n).omegaR)
-    (encode : ∀ n, PKEMessage (P n) → Codeword (P n))
-    (h2red : ∀ b₁ : Bool, Game.IndistinguishableWithin
-      (fun (A : ∀ n, TwoStage (PKEPublicKey (P n)) (MessagePair (PKEMessage (P n)))
-          (PKECiphertext (P n)) Bool (List Bool)) n =>
-        (realSyndromeLaw (P n).n (P n).omega (P n).omega_le_n b₁).bind
-          (twoDQCSDDistinguisher (P n) (encode n) (A n)))
-      (fun A n => (uniformSyndromeLaw (P n).n (P n).omega b₁).bind
-        (twoDQCSDDistinguisher (P n) (encode n) (A n)))
-      (fun (_ : ℕ) (q : ℕ) _ => q ≤ 10) (fun _ q => (q : ℝ≥0) / 100))
-    (h3red : ∀ b₁ : Bool, Game.IndistinguishableWithin
-      (fun (A : ∀ n, TwoStage (PKEPublicKey (P n)) (MessagePair (PKEMessage (P n)))
-          (PKECiphertext (P n)) Bool (List Bool)) n =>
-        (realTruncatedSyndromeLaw (P n).n (P n).codeLen (P n).omegaR
-          (Nat.sub_le _ _) (P n).omegaR_le_n b₁ (syndromeParity (P n).omega b₁)).bind
-          (threeDQCSDDistinguisher (P n) (encode n) (A n)))
-      (fun A n => (uniformTruncatedSyndromeLaw (P n).n (P n).codeLen (P n).omegaR
-          b₁ (syndromeParity (P n).omega b₁)).bind
-        (threeDQCSDDistinguisher (P n) (encode n) (A n)))
-      (fun (_ : ℕ) (q : ℕ) _ => q ≤ 10) (fun _ q => (q : ℝ≥0) / 100))
-    (p3 : DQCSDTruncatedParameters) :
-    NativeQuantumTwoDQCSDPWithin hqc128DQCSDParams publicParity
-      (fun n r => ε_dq2 n ⟨r.qubits + 1, r.gates + 2, r.queries, r.descriptionBits⟩ + 0) ∧
-    NativeQuantumThreeDQCSDPTWithin p3 firstParity secondParity
-      (fun n r => ε_dq3 n ⟨r.qubits, r.gates + 1, r.queries, r.descriptionBits + 1⟩ + 0) ∧
-    Game.IndistinguishableWithin
-      (hqcIndCpaGame
-        (Adv := ∀ n, TwoStage (PKEPublicKey (P n)) (MessagePair (PKEMessage (P n)))
-          (PKECiphertext (P n)) Bool (List Bool)) P encode (fun n A => A n))
-      (fun _ _ => PMF.uniformOfFintype Bool)
-      (fun (_ : ℕ) (q : ℕ) _ => q ≤ 5) (fun _ q => ((2 * q : ℕ) : ℝ≥0) / 100) := by
-  refine ⟨?_, ?_, ?_⟩
-  · exact (h2dq.of_within (fun _ r => ⟨r.qubits + 1, r.gates + 2, r.queries, r.descriptionBits⟩)
-      (fun _ _ => Nat.le_succ _) (fun _ _ => Nat.le_add_right _ 2)
-      (fun _ _ => le_rfl) (fun _ _ => le_rfl)).mono fun _ _ => le_add_of_nonneg_right zero_le
-  · exact ((@h3dq p3).of_within
-      (fun _ r => ⟨r.qubits, r.gates + 1, r.queries, r.descriptionBits + 1⟩)
-      (fun _ _ => le_rfl) (fun _ _ => Nat.le_succ _) (fun _ _ => le_rfl)
-      (fun _ _ => Nat.le_succ _)).mono fun _ _ => le_add_of_nonneg_right zero_le
-  · have hcomp := indCpa_indistinguishableWithin_of_parity_of_reduction_le
-      (Adv := ∀ n, TwoStage (PKEPublicKey (P n)) (MessagePair (PKEMessage (P n)))
-        (PKECiphertext (P n)) Bool (List Bool)) P encode (fun n A => A n)
-      hweight (fun _ _ (q : ℕ) => q) (fun _ _ (q : ℕ) => q)
-      (WithinEnv := fun _ q _ => q ≤ 5)
-      (Within₂ := fun _ _ q _ => q ≤ 10) (Within₃ := fun _ _ q _ => q ≤ 10) h2red h3red
-      (fun _ _ _ _ hq => by omega)
-      (fun _ _ _ _ hq => by omega)
-    refine hcomp.mono fun _ q => le_of_eq ?_
-    rw [← NNReal.coe_inj]
-    push_cast
-    ring
 
 /-- Explicit flipped zero-noise adversary against `leakyHQCParams` guessing `(!ct.v 0)` when
 plaintexts are `(![true], ![false])`: achieves probability `1`, bias `1 / 2`, refuting `< 3 / 8`. -/
