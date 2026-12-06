@@ -9,12 +9,10 @@ module
 
 public import CslibFrontier.Computability.WordRAM.Oracle.Codec
 public import CslibFrontier.Computability.WordRAM.Oracle.Defs
-public import CslibFrontier.Computability.WordRAM.Oracle.Resources
 
 /-!
 # Oracle Word-RAM
 
-Facade re-exporting the Oracle Word-RAM codecs (`WordRAM.Oracle.Codec`), canonical operational
-semantics and embeddings (`WordRAM.Oracle.Defs`), and componentwise concrete resource predicates and
-realization contracts (`WordRAM.Oracle.Resources`).
+Facade re-exporting the Oracle Word-RAM codecs (`WordRAM.Oracle.Codec`) and canonical operational
+semantics and embeddings (`WordRAM.Oracle.Defs`).
 -/
