@@ -9287,6 +9287,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.Noise
 public import CslibFrontier.Computability.QueryComplexity.AdjacentPair.Blocks
 public import CslibFrontier.Foundations.Combinatorics.CoveringTower.Chamber
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.Explicit
+public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.AllPrimeRankProperty
 public import CslibFrontier.Logics.Propositional.CSP.PrimitivePositive.Composition
 public import CslibFrontier.MachineLearning.Rademacher.Chaining
 public import CslibFrontier.Computability.Distributed.LocalGraph.Coloring
@@ -9952,6 +9953,7 @@ public import CslibFrontier.Foundations.LinearAlgebra.Matrix.Farkas
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.Controlled
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Function
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Defs
+public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.MajorityCorrelation
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.BlockComputation.GateInterpolationCorrect
 public import CslibFrontier.Algorithms.WordRAM.VariableElimination
 public import CslibFrontier.Computability.Circuit.Frontier.Basis.U2.BranchingProgram
@@ -10657,6 +10659,7 @@ public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.Sampling.Random
 public import CslibFrontier.Computability.Circuit.Prefix.Basic
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepRealize
 public import CslibFrontier.Crypto.Computational.NaorReingold
+public import CslibFrontier.Computability.Circuit.Boolean.ZModRank
 public import CslibFrontier.Logics.Propositional.Tseitin
 public import CslibFrontier.MachineLearning.PACLearning.VCUpperBound
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Migration.Exec.MigrateSetupShift

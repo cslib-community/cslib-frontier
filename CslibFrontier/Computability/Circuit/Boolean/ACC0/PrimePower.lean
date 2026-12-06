@@ -19,7 +19,9 @@ import Mathlib.Data.Finset.Powerset
 For a prime `p`, [BeigelTarui1994, Fact 2.2] tests divisibility by `p ^ k`
 using the binomial coefficients at `p ^ j` for `j < k`. One conjunction per
 subset computes each coefficient as a Hamming weight. This gives a depth-three
-gate simulation and a nonuniform class equality.
+gate simulation (`primePowerGateCircuit`), a circuit-level simulation of `MOD_{p^k}` circuits
+by `MOD_p` circuits (`exists_modGate_prime_simulation_primePow`), and nonuniform class equalities
+`ACⁱ[p^k] = ACⁱ[p]` and `AC⁰[p^k] = AC⁰[p]` [Smolensky1987].
 
 ## Main definitions
 
@@ -29,12 +31,19 @@ gate simulation and a nonuniform class equality.
 
 * `computes_primePowerGateCircuit`, `depth_primePowerGateCircuit_le` and
   `size_primePowerGateCircuit_le` give the semantics and resource bounds.
-* `AC0Mod_prime_power_subset` gives the inclusion for every exponent.
-* `AC0Mod_prime_power_eq` gives equality for positive exponents.
+* `exists_modGate_prime_simulation_primePow` simulates an arbitrary `MOD_{p^k}` circuit over `MOD_p`
+  in depth `≤ 3 * C.depth` and polynomial size.
+* `ACMod_primePow_subset`, `ACMod_subset_ACMod_of_dvd`, and `ACMod_primePow_eq` give the
+  polylogarithmic-depth inclusions and collapse `ACⁱ[p^k] = ACⁱ[p]` for positive exponents.
+* `AC0Mod_prime_power_subset` gives the constant-depth inclusion for every exponent.
+* `AC0Mod_prime_power_eq` gives constant-depth equality for positive exponents.
+* `modGate_mem_AC0Mod_of_dvd` reduces `MOD_q` to `MOD_r` when `q ∣ r` and `0 < r`.
 
 ## References
 
-* [BeigelTarui1994, Fact 2.2] supplies the divisibility criterion.
+* [R. Beigel, J. Tarui, *On ACC*, Fact 2.2][BeigelTarui1994] supplies the divisibility criterion.
+* [R. Smolensky, *Algebraic methods in the theory of lower bounds for Boolean circuit
+  complexity*][Smolensky1987]
 -/
 
 public section
@@ -217,43 +226,104 @@ private theorem implPrimePower_depth (p k : ℕ) (op : MultOp) :
     unfold implPrimePower
     exact (Circuit.depth_comp_le _ _).trans (by simpa using depth_primePowerGateCircuit_le p k _)
 
-/-- A prime-power MOD basis is simulated by its prime MOD basis, including exponent zero. -/
-theorem AC0Mod_prime_power_subset (p : ℕ) [Fact p.Prime] (k : ℕ) :
-    AC0Mod (p ^ k) ⊆ AC0Mod p := by
-  intro L h
-  obtain ⟨d, size, hb, hs⟩ := ConstDepth.mem_iff.mp h
-  have hpoly : PolynomiallyBounded (fun n => simCost p k (n + size n) * size n) := by
-    unfold simCost
-    fun_prop
-  refine ConstDepth.mem_iff.mpr ⟨3 * d, _, hpoly, fun n => ?_⟩
-  obtain ⟨C, hC, hdepth, hsize⟩ := hs n
+/-- **Circuit-level simulation of `MOD_{p^k}` gates by `MOD_p` gates** [Smolensky1987],
+[BeigelTarui1994, Fact 2.2]: any `Unbounded.extSignature` circuit `C` of size `s` and depth `d`
+over `MOD_{p^k}` gates (even with unbounded repeated-wire fan-in) is simulated over `MOD_p` gates
+in depth `≤ 3 * d` and size `≤ s * (1 + k + k * (p ^ k * (n + s) + 1) ^ (p ^ k))`. -/
+theorem exists_modGate_prime_simulation_primePow (p : ℕ) [Fact p.Prime] (k : ℕ) {n m : ℕ}
+    (C : Circuit extSignature n m) :
+    ∃ D : Circuit extSignature n m,
+      D.eval (extInterpretation (modGate p)) =
+        C.eval (extInterpretation (modGate (p ^ k))) ∧
+      D.size ≤ C.size * (1 + k + k * (p ^ k * (n + C.size) + 1) ^ (p ^ k)) ∧
+      D.depth ≤ 3 * C.depth := by
   let D := multCircuit C
   have he := eval_multCircuit (G := modCount (p ^ k)) (modGate_eq_modCount (p ^ k)) C
   obtain ⟨E, hE, hEs, hEd⟩ := D.exists_simulation_depth_le
     (fun op => simCost p k (multSignature.Arity op)) (fun _ => 3)
     (fun op => ⟨implPrimePower p k op, implPrimePower_correct p k op,
       implPrimePower_size p k (Fact.out : p.Prime).pos op, implPrimePower_depth p k op⟩)
-  refine ⟨E, fun x => congrFun (hE.trans he) x |>.trans (hC x), ?_, ?_⟩
-  · exact hEd.trans ((D.depthWith_le_mul_depth (fun _ => le_rfl)).trans
-      (Nat.mul_le_mul_left _ ((depth_multCircuit_le C).trans hdepth)))
-  · apply hEs.trans
+  refine ⟨E, hE.trans he, ?_, ?_⟩
+  · refine hEs.trans ?_
     rw [Program.cost_eq_sum]
-    have bounds (i : Fin C.size) :
-        simCost p k (multSignature.Arity (D.program.lines i).op) ≤ simCost p k (n + size n) := by
-      have hh := (arity_lines_multCircuit_le C i).trans (Nat.add_le_add_left hsize _)
-      unfold simCost
-      gcongr
-    exact (by
-      have hsum := Finset.sum_le_sum (s := Finset.univ) (fun i _ => bounds i)
-      simp only [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul] at hsum
-      exact hsum.trans (by rw [Nat.mul_comm]; exact Nat.mul_le_mul_left _ hsize))
+    have hsum : ∑ i : Fin C.size, simCost p k (multSignature.Arity (D.program.lines i).op) ≤
+        C.size * simCost p k (n + C.size) := by
+      have bounds (i : Fin C.size) :
+          simCost p k (multSignature.Arity (D.program.lines i).op) ≤ simCost p k (n + C.size) := by
+        have hh := arity_lines_multCircuit_le C i
+        unfold simCost
+        gcongr
+      simpa using Finset.sum_le_sum (s := Finset.univ) fun i _ => bounds i
+    refine hsum.trans_eq (congrArg (C.size * ·) ?_)
+    unfold simCost
+    rw [Nat.mul_comm (n + C.size) (p ^ k), Nat.mul_add, Nat.mul_one]
+    omega
+  · exact hEd.trans ((D.depthWith_le_mul_depth (fun _ => le_rfl)).trans
+      (Nat.mul_le_mul_left _ (depth_multCircuit_le C)))
+
+/-- **Polylogarithmic-depth prime-power collapse (`ACⁱ[p^k] ⊆ ACⁱ[p]`)** for any prime `p`,
+any `k : ℕ`, and any depth exponent `i : ℕ`. -/
+theorem ACMod_primePow_subset (p : ℕ) [Fact p.Prime] (k i : ℕ) :
+    ACMod (p ^ k) i ⊆ ACMod p i := by
+  rintro L ⟨c, s, hs, hC⟩
+  refine ⟨3 * c, fun n => s n * (1 + k + k * (p ^ k * (n + s n) + 1) ^ (p ^ k)), by fun_prop,
+    fun n => ?_⟩
+  obtain ⟨C, hCc, hCd, hCs⟩ := hC n
+  obtain ⟨D, hDe, hDs, hDd⟩ := exists_modGate_prime_simulation_primePow p k C
+  refine ⟨D, fun x => (congrFun hDe x).trans (hCc x), ?_, ?_⟩
+  · calc D.depth ≤ 3 * C.depth := hDd
+      _ ≤ 3 * (c * (Nat.log 2 n + 1) ^ i) := Nat.mul_le_mul_left 3 hCd
+      _ = 3 * c * (Nat.log 2 n + 1) ^ i := (Nat.mul_assoc _ _ _).symm
+  · refine hDs.trans (Nat.mul_le_mul hCs ?_)
+    gcongr
+
+/-- **Divisibility monotonicity for `ACⁱ[q]`**: if `q ∣ q'` and `0 < q'`, then
+`ACⁱ[q] ⊆ ACⁱ[q']` for every depth exponent `i`. -/
+theorem ACMod_subset_ACMod_of_dvd {q q' : ℕ} (hq' : 0 < q') (h : q ∣ q') (i : ℕ) :
+    ACMod q i ⊆ ACMod q' i := by
+  obtain ⟨t, rfl⟩ := h
+  have ht : 0 < t := Nat.pos_of_mul_pos_left hq'
+  refine DepthClass.subset_of_simulation (b := 1) (c := 1) fun op =>
+    ⟨modMulCircuit t op, computes_modMulCircuit q ht op, ?_, ?_⟩
+  · cases op <;> simp only [modMulCircuit, Circuit.size_oneGate, le_refl]
+  · cases op <;> simp only [modMulCircuit, Circuit.depth_oneGate, le_refl]
+
+/-- **Smolensky's prime-power collapse for all polylogarithmic depths (`ACⁱ[p^k] = ACⁱ[p]`)**
+[Smolensky1987], [BeigelTarui1994, Fact 2.2]: for every prime `p`, positive exponent `k`, and
+depth exponent `i`, `MOD_{p^k}` gates add no power to `ACⁱ[p]`. -/
+theorem ACMod_primePow_eq (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : 0 < k) (i : ℕ) :
+    ACMod (p ^ k) i = ACMod p i := by
+  have hp : p.Prime := Fact.out
+  exact Set.Subset.antisymm (ACMod_primePow_subset p k i)
+    (ACMod_subset_ACMod_of_dvd (pow_pos hp.pos k) (dvd_pow_self p hk.ne') i)
+
+/-- A prime-power MOD basis is simulated by its prime MOD basis, including exponent zero. -/
+theorem AC0Mod_prime_power_subset (p : ℕ) [Fact p.Prime] (k : ℕ) :
+    AC0Mod (p ^ k) ⊆ AC0Mod p := by
+  simpa only [ACMod_zero] using ACMod_primePow_subset p k 0
 
 /-- A fixed positive power of a prime gives the same nonuniform class as that prime. -/
 theorem AC0Mod_prime_power_eq (p : ℕ) [Fact p.Prime] {k : ℕ} (hk : 0 < k) :
     AC0Mod (p ^ k) = AC0Mod p := by
-  apply (AC0Mod_prime_power_subset p k).antisymm
-  obtain ⟨k, rfl⟩ := Nat.exists_eq_succ_of_ne_zero hk.ne'
-  rw [pow_succ']
-  exact AC0Mod_subset_AC0Mod_mul_right p (Nat.pow_pos (Fact.out : p.Prime).pos)
+  simpa only [ACMod_zero] using ACMod_primePow_eq p hk 0
+
+/-- **Wire-repetition reduction between modular counting languages**: if `q ∣ r` with `0 < r` and
+`Language.ofSlices (modGate r) ∈ AC0Mod m`, then `Language.ofSlices (modGate q) ∈ AC0Mod m`. -/
+theorem modGate_mem_AC0Mod_of_dvd {m q r : ℕ} (hr : 0 < r) (hqr : q ∣ r)
+    (h : Language.ofSlices (modGate r) ∈ AC0Mod m) :
+    Language.ofSlices (modGate q) ∈ AC0Mod m := by
+  obtain ⟨t, rfl⟩ := hqr
+  have ht : 0 < t := Nat.pos_of_mul_pos_left hr
+  obtain ⟨d, s, hs, hC⟩ := ConstDepth.mem_iff.1 h
+  refine ConstDepth.mem_iff.2 ⟨d, fun n => s (n * t), by fun_prop, fun n => ?_⟩
+  obtain ⟨C, hCc, hCd, hCs⟩ := hC (n * t)
+  refine ⟨C.comp (Circuit.wiring extSignature fun j : Fin (n * t) =>
+    (finProdFinEquiv.symm j).1), fun x => ?_, ?_, ?_⟩
+  · funext o
+    rw [Subsingleton.elim o 0, Circuit.eval_comp, Circuit.eval_wiring,
+      congrFun (hCc _) 0, Language.slice_ofSlices, Language.slice_ofSlices]
+    exact modGate_mul_right q n ht x
+  · exact (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, add_zero]; exact hCd)
+  · simpa only [Circuit.size_comp, Circuit.size_wiring, zero_add] using hCs
 
 end Cslib.Circuits.Boolean
