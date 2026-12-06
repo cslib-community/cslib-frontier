@@ -17,6 +17,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.Dot
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.FoldBounds
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
@@ -81,12 +82,6 @@ private theorem polyTime_listEncBitsLength {α : Type} {enc : α ↪ List Bool}
     {l : α → List (List Bool)} (hl : ComputableInPolyTime l enc (encList encBits)) :
     ComputableInPolyTime (fun x => (encList encBits (l x)).length) enc encUnary :=
   length_bits.comp (encoding_comp hl)
-
-private theorem length_encList_bits_le {L : List (List Bool)} {n m : ℕ}
-    (hl : L.length ≤ n) (hb : ∀ v ∈ L, v.length ≤ m) :
-    (encList encBits L).length ≤ n * (2 * m + 1) :=
-  (length_encList_le encBits L (b := m) (fun v hv => by
-    simpa only [encBits_apply] using hb v hv)).trans (Nat.mul_le_mul_right _ hl)
 
 private theorem isEmpty_polyTrim_false_of_lt_ite {f : List Bool} {k n : ℕ}
     (hk : k < if (polyTrim f).isEmpty then 0 else n) :
@@ -414,7 +409,7 @@ private theorem polyTime_kernelBasisBits :
     fun p i _ => ?_
   obtain ⟨hlen, hrows⟩ := length_kernelBasisBits p.1 (p.2.take i)
   unfold kernelBasisBits at hlen hrows
-  exact length_encList_bits_le (n := p.1) (m := p.1) hlen.le
+  exact length_encList_le_mul encBits (n := p.1) (b := p.1) hlen.le
     fun v hv => (hrows v hv).le
 
 /-- `kernelVecBits` is computable in polynomial time. -/
@@ -695,7 +690,7 @@ private theorem polyTime_shoupLFrobQBounded :
       (fun p : (ℕ × List Bool) × List (List Bool) =>
         (p.1.1 + p.2.length) * (2 * (p.1.2.length + (encList encBits p.2).length) + 1))
       (encProd (encProd encUnary encBits) (encList encBits)) encUnary).polyBounded
-    fun _ _ _ _ hx => length_encList_bits_le hx.1 hx.2).1
+    fun _ _ _ _ hx => length_encList_le_mul encBits hx.1 hx.2).1
 
 end ShoupFrobSection
 
@@ -765,8 +760,8 @@ private theorem polyTime_shoupBetaBounded :
       (fun p : ℕ × List Bool => 3 * (p.1 * (2 * (p.2.length + 1) + 1)) + 1)
       (encProd encUnary encBits) encUnary).polyBounded
     fun p _ st _ hinv => by
-      have h1 := length_encList_bits_le hinv.1 hinv.2.2.1
-      have h2 := length_encList_bits_le hinv.2.1 hinv.2.2.2
+      have h1 := length_encList_le_mul encBits hinv.1 hinv.2.2.1
+      have h2 := length_encList_le_mul encBits hinv.2.1 hinv.2.2.2
       rw [length_encProd]; omega).1
 
 end ShoupBetaSection
@@ -834,11 +829,10 @@ private theorem polyTime_shoupPowersBounded :
     hbound.polyBounded
     fun p k st hk hinv => by
       have hk_len : st.1.length ≤ p.1.1 + 1 := by rw [hinv.1]; split_ifs at hk <;> omega
-      have hl1 := (length_encList_le (encList encBits) st.1
+      have hl1 := length_encList_le_mul (encList encBits) hk_len
         (b := p.1.1 * (2 * (p.1.2.length + 1) + 1)) fun u hu =>
-          length_encList_bits_le (hinv.2.2.1 u hu).1 (hinv.2.2.1 u hu).2).trans
-        (Nat.mul_le_mul_right _ hk_len)
-      have hl2 := length_encList_bits_le hinv.2.1 hinv.2.2.2
+          length_encList_le_mul encBits (hinv.2.2.1 u hu).1 (hinv.2.2.1 u hu).2
+      have hl2 := length_encList_le_mul encBits hinv.2.1 hinv.2.2.2
       rw [length_encProd]; omega).1
 
 end ShoupPowersSection
