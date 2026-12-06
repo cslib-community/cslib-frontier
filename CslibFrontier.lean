@@ -4,6 +4,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Circuit.Prefix.OptimalDepth.Recurrence
 public import CslibFrontier.Crypto.Computational.DiscreteLog.GroupHash
 public import CslibFrontier.Algorithms.WordRAM.ThreeSum.ChanHe.PreprocessingWidth
+public import CslibFrontier.Crypto.Protocols.UC.Constructions.SigmaZK.Repetition
 public import CslibFrontier.Algorithms.Reachability.DoubleCounting.ControllerReplay
 public import CslibFrontier.Computability.Complexity.Problems.NCL.QBF.Planarized
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
