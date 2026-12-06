@@ -49,8 +49,8 @@ register_result "reed-muller-agreement-boosting-lipton" where
     (lagrangeDecode; historical credit: Lipton1991, paywalled/unverified) to boost agreement \
     1/2 + (d + 1)/(2q) + eps (3(d + 1) <= q * eps^2) to error <= q^N / (3(d + 1)) and worst-case \
     2/3-majority recovery at every x. Also composes Sudan-Trevisan-Vadhan local list decoding \
-    (lineListDecode) with a single non-uniform advice point (z, p z) to boost agreement \
-    alpha >= 2D/q (with 2dq < (D + 1)(D + 2), D < q, and \
+    (lineListDecode) with a single non-uniform advice point (z, p z) to boost agreement at least \
+    alpha >= 2D/q (with 2dq < (D + 1)(D + 2) and \
     1/q^N + 4/(q*alpha) + D/(q - 1) <= 1/(3(d + 1))) to the same Lipton worst-case \
     self-correction regime. Bit-level Turing-machine running time for linear-system solving and \
     bivariate root-finding is outside this module."

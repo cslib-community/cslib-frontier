@@ -39,7 +39,8 @@ Composes the library's Berlekamp–Welch unique decoder (`Cslib.Code.berlekampWe
 2. **Sudan–Trevisan–Vadhan `O(√(d / q))` advice boosting (`exists_advice_stvBoost_to_lipton`):**
    After [SudanTrevisanVadhan2001] (and matching the `1 / poly` permanent regime of
    [CaiPavanSivakumar1999] up to the single non-uniform advice point `(z, p z)`), for any oracle
-   with agreement `α` satisfying `2 * D ≤ q * α`, `2 * d * q < (D + 1) * (D + 2)`, `D < q`, and
+   with agreement fraction at least `α` satisfying `2 * D ≤ q * α`,
+   `2 * d * q < (D + 1) * (D + 2)`, and
    `1 / q ^ N + 4 / (q * α) + D / (q - 1) ≤ 1 / (3 * (d + 1))`, a single advice point `(z, p z)`
    boosts `g` via `lineListDecode` to error `≤ q ^ N / (3 * (d + 1))`, again feeding directly into
    Lipton's worst-case line self-correction [Lipton1991].
@@ -216,16 +217,16 @@ private theorem lipton_of_card_ne_mul_le {F : Type*} [Field F] [Fintype F] [Deci
 `exists_dir_card_bwLineDecode_ne_le` [GemmellSudan1992; GemmellLiptonRubinfeldSudanWigderson1991]
 with Lipton's line self-correction `card_lagrangeDecode_ne_le` [Lipton1991]):
 for any degree-`≤ d` Reed–Muller codeword `p` in `N ≥ 1` variables over a finite field `F` of size
-`q ≥ d + 2`, and any oracle `g : (Fin N → F) → F` agreeing with `p` on at least a
-`1 / 2 + (d + 1) / (2 * q) + ε` fraction of `F ^ N` (where `ε > 0` and `3 * (d + 1) ≤ q * ε ^ 2`),
-there exists a single fixed nonzero direction `u₀ ≠ 0` such that the Berlekamp–Welch line decoder
-`g' := bwLineDecode g d ((q - (d + 1)) / 2) u₀` satisfies:
+`q` and any oracle `g : (Fin N → F) → F` agreeing with `p` on at least a
+`1 / 2 + (d + 1) / (2 * q) + ε` fraction of `F ^ N` (where `ε > 0` and `3 * (d + 1) ≤ q * ε ^ 2`,
+which implies `d + 2 ≤ q`), there exists a single fixed nonzero direction `u₀ ≠ 0` such that the
+Berlekamp–Welch line decoder `g' := bwLineDecode g d ((q - (d + 1)) / 2) u₀` satisfies:
 1. `#{x | g' x ≠ p x} ≤ q ^ N / (3 * (d + 1))`, and
 2. for **every** `x : Fin N → F` and any `d + 1` distinct nonzero nodes `ν : Fin (d + 1) ↪ F`,
    Lipton line interpolation `lagrangeDecode ν g' x v` recovers `p x` for at least `2 / 3` of all
    directions `v : Fin N → F` (`3 * #{v | lagrangeDecode ν g' x v ≠ p x} ≤ q ^ N`). -/
 theorem exists_dir_bwBoost_to_lipton {F : Type*} [Field F] [Fintype F] [DecidableEq F]
-    {N d : ℕ} (hN : 1 ≤ N) (hqd : d + 2 ≤ Fintype.card F)
+    {N d : ℕ} (hN : 1 ≤ N)
     {p : (Fin N → F) → F} (hp : p ∈ reedMuller F N d) (g : (Fin N → F) → F)
     {ε : ℝ} (hε : 0 < ε) (hqε : 3 * ((d + 1 : ℕ) : ℝ) ≤ (Fintype.card F : ℝ) * ε ^ 2)
     (hagree : (1 / 2 + ((d + 1 : ℕ) : ℝ) / (2 * (Fintype.card F : ℝ)) + ε) *
@@ -241,6 +242,21 @@ theorem exists_dir_bwBoost_to_lipton {F : Type*} [Field F] [Fintype F] [Decidabl
   set a : ℕ := #{y | g y = p y}
   have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hQ_pos : (0 : ℝ) < (q : ℝ) ^ N := by positivity
+  have ha_le_Q : (a : ℝ) ≤ (q : ℝ) ^ N := by
+    have : a ≤ Q := (Finset.card_le_univ _).trans_eq (by simp [Q, q])
+    exact_mod_cast this
+  have hqd : d + 2 ≤ q := by
+    have hfrac : 1 / 2 + ((d + 1 : ℕ) : ℝ) / (2 * (q : ℝ)) + ε ≤ 1 := by
+      have h1 : (1 / 2 + ((d + 1 : ℕ) : ℝ) / (2 * (q : ℝ)) + ε) * (q : ℝ) ^ N ≤
+          1 * (q : ℝ) ^ N := by linarith
+      exact le_of_mul_le_mul_right h1 hQ_pos
+    have hlt : ((d + 1 : ℕ) : ℝ) / (2 * (q : ℝ)) < 1 / 2 := by linarith
+    have hdq_real : ((d + 1 : ℕ) : ℝ) < (q : ℝ) := by
+      have h2q : (0 : ℝ) < 2 * (q : ℝ) := by positivity
+      have hmul := (div_lt_iff₀ h2q).mp hlt
+      linarith
+    have hdq : d + 1 < q := by exact_mod_cast hdq_real
+    omega
   have hn : 2 * e + (d + 1) ≤ q := by omega
   have hD_le : ((q - e - 1 : ℕ) : ℝ) ≤ ((q : ℝ) + ((d + 1 : ℕ) : ℝ)) / 2 := by
     have hnat : 2 * (q - e - 1) ≤ q + (d + 1) := by omega
@@ -258,9 +274,6 @@ theorem exists_dir_bwBoost_to_lipton {F : Type*} [Field F] [Fintype F] [Decidabl
     have : 0 < (q : ℝ) * ε := mul_pos hq_pos hε
     linarith
   obtain ⟨u₀, hu₀, hcard_le⟩ := exists_dir_card_bwLineDecode_ne_le hN hn hp g hμ_gt
-  have ha_le_Q : (a : ℝ) ≤ (q : ℝ) ^ N := by
-    have : a ≤ Q := (Finset.card_le_univ _).trans_eq (by simp [Q, q])
-    exact_mod_cast this
   have hgap_sq : ((q : ℝ) * ε) ^ 2 ≤
       ((q : ℝ) * (a : ℝ) / (q : ℝ) ^ N - ((q - e - 1 : ℕ) : ℝ)) ^ 2 :=
     pow_le_pow_left₀ (by positivity) hgap 2
@@ -284,20 +297,19 @@ theorem exists_dir_bwBoost_to_lipton {F : Type*} [Field F] [Fintype F] [Decidabl
 (combining `exists_card_lineListDecode_ne_le` [SudanTrevisanVadhan2001] with Lipton's line
 self-correction [Lipton1991]; compare the `1 / poly` permanent regime of [CaiPavanSivakumar1999]):
 for any degree-`≤ d` Reed–Muller codeword `p` (`1 ≤ d`) over a finite field `F` of size `q` and
-any oracle `g : (Fin N → F) → F` with agreement fraction `α = #{y | g y = p y} / q ^ N` satisfying
-`2 * D ≤ q * α`, `2 * d * q < (D + 1) * (D + 2)`, `D < q`, and
-`1 / q ^ N + 4 / (q * α) + D / (q - 1) ≤ 1 / (3 * (d + 1))`, there exists a single advice point
-`z : Fin N → F` such that `g' := lineListDecode g d D z (p z)` satisfies:
+any oracle `g : (Fin N → F) → F` with agreement fraction at least `α`
+(`α ≤ #{y | g y = p y} / q ^ N`) satisfying `2 * D ≤ q * α`, `2 * d * q < (D + 1) * (D + 2)`, and
+`1 / q ^ N + 4 / (q * α) + D / (q - 1) ≤ 1 / (3 * (d + 1))` (which imply `0 < α` and `D < q`),
+there exists a single advice point `z : Fin N → F` such that `g' := lineListDecode g d D z (p z)`
+satisfies:
 1. `#{x | g' x ≠ p x} ≤ q ^ N / (3 * (d + 1))`, and
 2. for **every** `x : Fin N → F` and any `d + 1` distinct nonzero nodes `ν : Fin (d + 1) ↪ F`,
    Lipton line interpolation `lagrangeDecode ν g' x v` recovers `p x` for at least `2 / 3` of all
    directions `v : Fin N → F`. -/
 theorem exists_advice_stvBoost_to_lipton {F : Type*} [Field F] [Fintype F] [DecidableEq F]
     {N d D : ℕ} (hd : 1 ≤ d) (hmon : 2 * d * Fintype.card F < (D + 1) * (D + 2))
-    (hDq : D < Fintype.card F)
     {p : (Fin N → F) → F} (hp : p ∈ reedMuller F N d) (g : (Fin N → F) → F)
-    {α : ℝ} (hα_pos : 0 < α)
-    (hα_eq : α = (#{y | g y = p y} : ℝ) / (Fintype.card F : ℝ) ^ N)
+    {α : ℝ} (hα_le : α ≤ (#{y | g y = p y} : ℝ) / (Fintype.card F : ℝ) ^ N)
     (h2D : 2 * (D : ℝ) ≤ (Fintype.card F : ℝ) * α)
     (herr_sum : 1 / (Fintype.card F : ℝ) ^ N + 4 / ((Fintype.card F : ℝ) * α) +
         (D : ℝ) / ((Fintype.card F : ℝ) - 1) ≤ 1 / (3 * ((d + 1 : ℕ) : ℝ))) :
@@ -307,44 +319,74 @@ theorem exists_advice_stvBoost_to_lipton {F : Type*} [Field F] [Fintype F] [Deci
         3 * #{v | lagrangeDecode ν (lineListDecode g d D z (p z)) x v ≠ p x} ≤
           Fintype.card F ^ N := by
   set q : ℕ := Fintype.card F
-  set Q : ℕ := q ^ N
   set a : ℕ := #{y | g y = p y}
+  obtain ⟨α', hα'_eq⟩ : ∃ x : ℝ, x = (a : ℝ) / (q : ℝ) ^ N := ⟨_, rfl⟩
+  have hα_le' : α ≤ α' := hα'_eq.symm ▸ hα_le
   have hq2 : 2 ≤ q := Fintype.one_lt_card
   have hq_pos : (0 : ℝ) < (q : ℝ) := Nat.cast_pos.mpr Fintype.card_pos
   have hqm1_pos : (0 : ℝ) < (q : ℝ) - 1 := by cast_linarith only [hq2]
   have hQ_pos : (0 : ℝ) < (q : ℝ) ^ N := by positivity
+  have hD_pos : 1 ≤ D := by
+    by_contra hD0
+    have : D = 0 := by omega
+    subst this
+    nlinarith
+  have hα_pos : 0 < α := by
+    have hqα_ge : (2 : ℝ) ≤ (q : ℝ) * α := by cast_linarith only [hD_pos, h2D]
+    nlinarith
+  have hα'_pos : 0 < α' := lt_of_lt_of_le hα_pos hα_le'
+  have h2D' : 2 * (D : ℝ) ≤ (q : ℝ) * α' :=
+    h2D.trans (mul_le_mul_of_nonneg_left hα_le' hq_pos.le)
+  have hDq : D < q := by
+    have hpos1 : (0 : ℝ) < 1 / (q : ℝ) ^ N := by positivity
+    have hpos2 : (0 : ℝ) < 4 / ((q : ℝ) * α) := by positivity
+    have hd6 : (6 : ℝ) ≤ 3 * ((d + 1 : ℕ) : ℝ) := by cast_linarith only [hd]
+    have hrhs : 1 / (3 * ((d + 1 : ℕ) : ℝ)) ≤ 1 / 6 := by
+      rw [div_le_div_iff₀ (by positivity) (by norm_num)]
+      linarith
+    have hDlt : (D : ℝ) / ((q : ℝ) - 1) < 1 / 6 := by linarith
+    have hDmul : (D : ℝ) < ((q : ℝ) - 1) / 6 := by
+      have hmul := (div_lt_iff₀ hqm1_pos).mp hDlt
+      linarith
+    have hDq_real : (D : ℝ) < (q : ℝ) := by linarith
+    exact_mod_cast hDq_real
   have hn : q < #(Sudan.monomials d D) := by
     have := Sudan.add_one_mul_add_two_le_two_mul_mul_card_monomials (w := d) hd D
     exact Nat.lt_of_mul_lt_mul_left (hmon.trans_le this)
-  have hμ_eq : (q : ℝ) * (a : ℝ) / (q : ℝ) ^ N = (q : ℝ) * α := by rw [hα_eq]; ring
+  have hμ_eq : (q : ℝ) * (a : ℝ) / (q : ℝ) ^ N = (q : ℝ) * α' := by
+    rw [hα'_eq]
+    ring
   have hμ_gt : (D : ℝ) < (q : ℝ) * (a : ℝ) / (q : ℝ) ^ N := by
     rw [hμ_eq]
-    have hqα_pos : 0 < (q : ℝ) * α := mul_pos hq_pos hα_pos
+    have hqα'_pos : 0 < (q : ℝ) * α' := mul_pos hq_pos hα'_pos
     linarith
   obtain ⟨z, hz⟩ := exists_card_lineListDecode_ne_le hd hn hDq hp g hμ_gt
-  have hgap : (q : ℝ) * α / 2 ≤ (q : ℝ) * (a : ℝ) / (q : ℝ) ^ N - (D : ℝ) := by
-    rw [hμ_eq]; linarith
-  have hgap_sq : ((q : ℝ) * α / 2) ^ 2 ≤ ((q : ℝ) * (a : ℝ) / (q : ℝ) ^ N - (D : ℝ)) ^ 2 :=
+  have hgap : (q : ℝ) * α' / 2 ≤ (q : ℝ) * (a : ℝ) / (q : ℝ) ^ N - (D : ℝ) := by
+    rw [hμ_eq]
+    linarith
+  have hgap_sq : ((q : ℝ) * α' / 2) ^ 2 ≤ ((q : ℝ) * (a : ℝ) / (q : ℝ) ^ N - (D : ℝ)) ^ 2 :=
     pow_le_pow_left₀ (by positivity) hgap 2
-  have ha_eq : (a : ℝ) = α * (q : ℝ) ^ N := by
-    rw [hα_eq]
+  have ha_eq : (a : ℝ) = α' * (q : ℝ) ^ N := by
+    rw [hα'_eq]
     field_simp [hQ_pos.ne']
   have hterm1 :
       (q : ℝ) * (a : ℝ) * ((q : ℝ) ^ N - 1) /
           ((q : ℝ) * (a : ℝ) / (q : ℝ) ^ N - (D : ℝ)) ^ 2 ≤
         4 / ((q : ℝ) * α) * ((q : ℝ) ^ N) ^ 2 := by
     have hnum :
-        (q : ℝ) * (a : ℝ) * ((q : ℝ) ^ N - 1) ≤ (q : ℝ) * (α * (q : ℝ) ^ N) * (q : ℝ) ^ N := by
+        (q : ℝ) * (a : ℝ) * ((q : ℝ) ^ N - 1) ≤ (q : ℝ) * (α' * (q : ℝ) ^ N) * (q : ℝ) ^ N := by
       rw [ha_eq]
       gcongr
       linarith
     calc (q : ℝ) * (a : ℝ) * ((q : ℝ) ^ N - 1) /
             ((q : ℝ) * (a : ℝ) / (q : ℝ) ^ N - (D : ℝ)) ^ 2
-        ≤ (q : ℝ) * (α * (q : ℝ) ^ N) * (q : ℝ) ^ N / ((q : ℝ) * α / 2) ^ 2 :=
+        ≤ (q : ℝ) * (α' * (q : ℝ) ^ N) * (q : ℝ) ^ N / ((q : ℝ) * α' / 2) ^ 2 :=
           div_le_div₀ (by positivity) hnum (by positivity) hgap_sq
-      _ = 4 / ((q : ℝ) * α) * ((q : ℝ) ^ N) ^ 2 := by
-          field_simp [hq_pos.ne', hα_pos.ne']
+      _ = 4 / ((q : ℝ) * α') * ((q : ℝ) ^ N) ^ 2 := by
+          field_simp [hq_pos.ne', hα'_pos.ne']
           ring
+      _ ≤ 4 / ((q : ℝ) * α) * ((q : ℝ) ^ N) ^ 2 := by
+          gcongr
   have hterm2 :
       (q : ℝ) ^ N * ((q : ℝ) ^ N - 1) * ((D - d : ℕ) : ℝ) / ((q : ℝ) - 1) ≤
         (D : ℝ) / ((q : ℝ) - 1) * ((q : ℝ) ^ N) ^ 2 := by
