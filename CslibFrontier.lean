@@ -4289,6 +4289,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalRep
 public import CslibFrontier.Foundations.Data.List.MaskSelect
 public import CslibFrontier.Crypto.Protocols.PerfectSecrecy.ShannonCiphers
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Characterization
+public import CslibFrontier.Foundations.BooleanAnalysis.CorrelationImmunity
 public import CslibFrontier.MachineLearning.PACLearning.Halfspaces
 public import CslibFrontier.Computability.TreeEval.Reader.Cert.Offset
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.Det
@@ -5943,6 +5944,7 @@ public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.
 public import CslibFrontier.Computability.Complexity.FineGrained.SingleSubexp
 public import CslibFrontier.Computability.Circuit.Fusion.Basic
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.WeisfeilerLeman
+public import CslibFrontier.Foundations.BooleanAnalysis.ZModTwoDegree
 public import CslibFrontier.Foundations.Data.List.Lex
 public import CslibFrontier.Computability.PCP.Encoded.Verifier.Reduction
 public import CslibFrontier.DataStructure.Paging.Marking
