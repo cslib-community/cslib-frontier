@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Decidable
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.Hasse
 public import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.QuadraticTwist
+import CslibFrontier.Foundations.AlgebraicGeometry.EllipticCurve.HasseCharTwoOrdinary
 import Mathlib.Tactic.NormNum.Prime
 
 /-! Point counts, Hasse's bound, and quadratic twists for small elliptic curves over `ZMod p`,
@@ -67,11 +68,11 @@ example : cubicCharSum (0 : ZMod 7) 3 3 ^ 2 ≤ 4 * 7 := by
 
 -- Hasse's bound for `E7` in integer form: `(6 - 8)² ≤ 28`.
 example : ((Nat.card E7.toAffine.Point : ℤ) - (7 + 1)) ^ 2 ≤ 4 * 7 := by
-  simpa only [ZMod.card, Nat.cast_ofNat] using hasse_bound ringChar_zmod_seven E7
+  simpa only [ZMod.card, Nat.cast_ofNat] using hasse_bound E7
 
 -- The real form for `E7`: `|6 - 8| ≤ 2 √7`.
 example : |(6 : ℝ) - (7 + 1)| ≤ 2 * Real.sqrt 7 := by
-  have h := abs_natCard_point_sub_le ringChar_zmod_seven E7
+  have h := abs_natCard_point_sub_le E7
   rw [natCard_E7, ZMod.card] at h
   exact_mod_cast h
 
@@ -85,10 +86,6 @@ example : (2 : ℝ) + 1 - 2 * Real.sqrt 2 ≤ Nat.card E2.toAffine.Point ∧
   exact_mod_cast hasse_bound_zmod E2
 
 instance : Fact (Nat.Prime 5) := ⟨by norm_num⟩
-
-theorem ringChar_zmod_five : ringChar (ZMod 5) ≠ 2 := by
-  rw [ZMod.ringChar_zmod_n]
-  decide
 
 /-- The curve `y² = x³ + 3x` over `ZMod 5`. -/
 abbrev E5 : WeierstrassCurve (ZMod 5) := ofCubic 0 3 0
@@ -118,7 +115,7 @@ theorem natCard_E5' : Nat.card E5'.toAffine.Point = 2 := by
 -- show that both ends are attained.
 example (W : WeierstrassCurve (ZMod 5)) [W.IsElliptic] :
     2 ≤ Nat.card W.toAffine.Point ∧ Nat.card W.toAffine.Point ≤ 10 := by
-  have h := hasse_bound ringChar_zmod_five W
+  have h := hasse_bound W
   simp only [ZMod.card, Nat.cast_ofNat] at h
   constructor
   · have : (2 : ℤ) ≤ Nat.card W.toAffine.Point := by nlinarith
@@ -129,6 +126,55 @@ example (W : WeierstrassCurve (ZMod 5)) [W.IsElliptic] :
 example : (2 : ℤ) = Nat.card E5'.toAffine.Point ∧ (Nat.card E5.toAffine.Point : ℤ) = 10 := by
   rw [natCard_E5', natCard_E5]
   norm_num
+
+/-! ### Characteristic two -/
+
+/-- The curve `y² + y = x³ + x` over `ZMod 2` (`j = 0`). -/
+abbrev E2s : WeierstrassCurve (ZMod 2) := ⟨0, 0, 1, 1, 0⟩
+
+/-- The curve `y² + y = x³ + x + 1` over `ZMod 2` (`j = 0`). -/
+abbrev E2s' : WeierstrassCurve (ZMod 2) := ⟨0, 0, 1, 1, 1⟩
+
+theorem Δ_E2s : E2s.Δ ≠ 0 := by decide
+
+theorem Δ_E2s' : E2s'.Δ ≠ 0 := by decide
+
+instance : E2s.IsElliptic := ⟨isUnit_iff_ne_zero.2 Δ_E2s⟩
+
+instance : E2s'.IsElliptic := ⟨isUnit_iff_ne_zero.2 Δ_E2s'⟩
+
+/-- `E2s` has 5 points, the most that Hasse's bound allows over `ZMod 2`. -/
+theorem natCard_E2s : Nat.card E2s.toAffine.Point = 5 := by
+  rw [E2s.toAffine.natCard_point_eq_one_add_equation Δ_E2s, Nat.card_eq_fintype_card]
+  decide
+
+/-- `E2s'` has only the point at infinity, the fewest that Hasse's bound allows over `ZMod 2`. -/
+theorem natCard_E2s' : Nat.card E2s'.toAffine.Point = 1 := by
+  rw [E2s'.toAffine.natCard_point_eq_one_add_equation Δ_E2s', Nat.card_eq_fintype_card]
+  decide
+
+-- Over `ZMod 2`, Hasse's bound gives `1 ≤ #E ≤ 5` for every elliptic curve, and `E2s'` and `E2s`
+-- show that both ends are attained.
+example (W : WeierstrassCurve (ZMod 2)) [W.IsElliptic] :
+    1 ≤ Nat.card W.toAffine.Point ∧ Nat.card W.toAffine.Point ≤ 5 := by
+  have h := hasse_bound W
+  simp only [ZMod.card, Nat.cast_ofNat] at h
+  constructor
+  · have : (1 : ℤ) ≤ Nat.card W.toAffine.Point := by nlinarith
+    exact_mod_cast this
+  · have : (Nat.card W.toAffine.Point : ℤ) ≤ 5 := by nlinarith
+    exact_mod_cast this
+
+open Manin.CharTwo.Ordinary in
+-- At x = 1 the fibre requires y² + y = 1, leaving only the x = 0 point and infinity.
+example : Nat.card (curve (1 : ZMod 2) 1).toAffine.Point = 2 := by
+  rw [natCard_point_curve (n := 1) 1 one_ne_zero (by rw [ZMod.card]; decide)]
+  rw [show (Finset.univ : Finset (ZMod 2)) = {0, 1} by decide, Finset.sum_pair (by decide)]
+  have htrace : traceAt 1 1 1 (1 : ZMod 2) = 1 := by
+    simp only [traceAt, Cslib.frobeniusSum, Finset.sum_range_one, pow_zero, pow_one, inv_one,
+      one_mul, eval_cubicPoly]
+    decide
+  simp [expo, htrace]
 
 /-! ### Boneh–Shoup §15.2, Equation (15.4) (p. 618): `y² = x³ + 1` over `ZMod 11` -/
 

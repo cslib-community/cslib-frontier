@@ -1379,6 +1379,18 @@ Neither polynomial-time computation (§2.4, p. 6; §3.3 Remark, p. 10) nor fair-
 In the interactive form, the user's output may depend on its coins, so the source's step that the same communication forces the same output is replaced by the rectangle property of protocols.
 The typeset JACM PDF was not consulted; locators follow the authors' version.
 
+<a id="chahalsoomrotop14"></a>
+## chahalsoomrotop14
+
+Jasbir S. Chahal, Afzal Soomro and Jaap Top.
+"A supplement to Manin's proof of the Hasse inequality."
+*Rocky Mountain Journal of Mathematics* 44(5), 1457–1470, 2014. https://doi.org/10.1216/RMJ-2014-44-5-1457 . Section 1, p. 1457 states the Hasse bound over finite fields.
+Section 2 and Proposition 2.7 (pp. 1460, 1465–1466) treat the ordinary characteristic-two form.
+Section 3 and Proposition 3.3 (pp. 1466–1469) treat the supersingular form.
+Locators checked in the [version of record](https://pure.rug.nl/ws/files/72166279/euclid.rmjm.1420071550.pdf).
+The Lean modules [`HasseCharTwoOrdinary.lean`](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoOrdinary.lean) and [`HasseCharTwoSupersingular.lean`](../CslibFrontier/Foundations/AlgebraicGeometry/EllipticCurve/HasseCharTwoSupersingular.lean) use the respective normal forms and identify `d(P₀) = q` and `d(P₀ − Q) = #E(F_q)`.
+Lean computes with polynomial Frobenius sums, using scaled coordinates in the ordinary case, and derives the height recurrence from a common parallelogram law.
+
 <a id="chaitin74"></a>
 ## chaitin74
 
