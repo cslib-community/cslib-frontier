@@ -10,14 +10,15 @@ module
 public import CslibFrontier.Crypto.Computational.OneWay.Repeated
 public import CslibFrontier.Crypto.Computational.OneWay.Iterate
 public import CslibFrontier.Crypto.Computational.OneWay.WeakNotStrong
-public import CslibFrontier.Crypto.Computational.OneWay.Collision
 public import CslibFrontier.Crypto.Game.Concrete
+public import CslibFrontier.Probability.Collision
+import CslibFrontier.Crypto.Computational.OneWay.Collision
 
 /-!
 # Concrete Game-Based Bounds and Refutations for One-Way Functions
 
-Concrete `Game.SuccWithin` resource-transfer step helpers and quantitative separation/collision
-barriers for the one-way function constructions in `OneWay/`:
+Concrete `Game.SuccWithin` resource-transfer helper steps (`#4088`, `#5285`) and quantitative
+separation/collision barriers for the one-way function constructions in `OneWay/`:
 
 * **Repeated inversion (`OneWay.Repeated`, Attack Game 13.3 / Lemma 13.5):**
   `succWithin_repeatedInversionGameOn_of_reduction_le` transfers `Game.SuccWithin` bounds from
@@ -33,16 +34,30 @@ barriers for the one-way function constructions in `OneWay/`:
   `not_succWithin_inversionGame_of_collision_ge` refutes `Game.SuccWithin` below
   `PMF.collisionProbability ((BitString.uniformList n).map f)` against blind uniform guessing.
 
-Asymptotic hardness statements (`OneWay`, `OneWayOn`, `WeakOneWay`) are not recovered over
-transition-only time bounds because explicit halting schedules omit description-size budgets.
-Private bounds in `OneWay.Amplification` are left untouched (`0` edits to existing files).
+The conditional `*_of_reduction_le` theorems are helper steps rather than standalone concrete or
+asymptotic security reductions: they quantify over a caller-supplied reduction admissibility premise
+and do not recover asymptotic `OneWay` / `OneWayOn` / `WeakOneWay` over transition-only time bounds
+because explicit halting schedules omit machine description-size budgets (`#4088`, `#5285`).
+
+## Main results
+
+* `Cslib.Crypto.succWithin_repeatedInversionGameOn_of_reduction_le`: conditional repeated-inversion
+  helper step with factor `dyadicSize (t n)`.
+* `Cslib.Crypto.succWithin_inversionGame_iterateByLength_of_reduction_le`: conditional
+  iterated-permutation helper step.
+* `Cslib.Crypto.succWithin_inversionGame_easyHalf_of_reduction_le`: conditional weak-to-strong
+  `easyHalf` helper step (`2⁻¹ + 2⁻¹ * ε`).
+* `Cslib.Crypto.not_succWithin_inversionGame_easyHalf`: unconditional `2⁻¹` barrier against
+  `easyHalf`.
+* `Cslib.Crypto.not_succWithin_inversionGame_of_collision_ge`: unconditional collision-probability
+  inversion barrier.
 
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*][BonehShoup2023],
   Section 13.4.1, Attack Game 13.3 and Lemma 13.5, pp. 539–540.
-* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*][AroraBarak09],
-  Chapter 10, Exercise 3.
+* [S. Arora, B. Barak, *Computational Complexity: A Modern Approach*, web draft
+  2007-01-08][AroraBarak07], Chapter 10, Exercise 3, printed p. 204.
 * [O. Goldreich, *Computational Complexity: A Conceptual Perspective*][Goldreich2007DraftR4],
   Exercise 7.3.
 -/
@@ -56,11 +71,11 @@ open scoped NNReal ENNReal
 
 section RepeatedInversion
 
-/-- Conditional concrete reduction step helper: transfer `Game.SuccWithin` security of
-`inversionGameOn f valid` along caller-supplied `(SourceWithin, mapRes)` to
-`repeatedInversionGameOn f valid t` with loss factor `dyadicSize (t n)` via `repeatedInverter`.
-Requires `hvalid` on all `n`-bit inputs; does not recover asymptotic `OneWay` from transition-only
-schedules. -/
+/-- **Conditional concrete repeated-inversion helper step** (this helper step is not the cited
+result; machine/circuit description-size accounting remains open in `#4088`, `#5285`): transfer
+`Game.SuccWithin` security of `inversionGameOn f valid` along caller-supplied `(SourceWithin,
+mapRes)` to `repeatedInversionGameOn f valid t` with loss factor `dyadicSize (t n)` via
+`repeatedInverter`. Requires `hvalid` on all `n`-bit inputs. -/
 theorem succWithin_repeatedInversionGameOn_of_reduction_le
     {SourceResource TargetResource : Type*}
     (f : List Bool → List Bool) (valid : ℕ → List Bool → Bool) (t : ℕ → ℕ)
@@ -83,9 +98,10 @@ end RepeatedInversion
 
 section IterateAndWeakNotStrong
 
-/-- Conditional concrete reduction step helper: transfer `Game.SuccWithin` of `inversionGame f`
-to `inversionGame (iterateByLength f k)` via `iterateInverter f k` whenever `k n ≠ 0` and `f` is a
-length-preserving bijection. -/
+/-- **Conditional concrete iterated-permutation helper step** (this helper step is not the cited
+result; machine/circuit description-size accounting remains open in `#4088`, `#5285`): transfer
+`Game.SuccWithin` of `inversionGame f` to `inversionGame (iterateByLength f k)` via
+`iterateInverter` whenever `k n ≠ 0` and `f` is a length-preserving bijection. -/
 theorem succWithin_inversionGame_iterateByLength_of_reduction_le
     {SourceResource TargetResource : Type*}
     {f : List Bool → List Bool} {k : ℕ → ℕ}
@@ -106,8 +122,10 @@ theorem succWithin_inversionGame_iterateByLength_of_reduction_le
       simpa only [one_mul, add_zero] using by
         rw [eval_inversionGame_iterateByLength hlen hf adv (hk n)]
 
-/-- Conditional concrete reduction step helper: transfer `Game.SuccWithin` of `inversionGame f` at
-parameter `n` to `inversionGame (OneWayEasyHalf.easyHalf f)` at length `n + 1` with bound
+/-- **Conditional concrete weak-to-strong helper step** (this helper step is not the cited result;
+machine/circuit description-size accounting remains open in `#4088`, `#5285`): transfer
+`Game.SuccWithin` of `inversionGame f` at parameter `n` to
+`inversionGame (OneWayEasyHalf.easyHalf f)` at length `n + 1` with bound
 `2⁻¹ + 2⁻¹ * ε n (mapRes n r)` via `OneWayEasyHalf.tailInverter`. -/
 theorem succWithin_inversionGame_easyHalf_of_reduction_le
     {SourceResource TargetResource : Type*}
@@ -157,23 +175,19 @@ end IterateAndWeakNotStrong
 
 section CollisionBarrier
 
-/-- Output-collision lower-bound refutation: if `f`'s `n`-bit image distribution has collision
-probability at least `(c : ℝ)` and `Within n r₀` admits blind uniform guessing
-`fun m _ => BitString.sampleList m`, then `Game.SuccWithin` fails for every `ε n r₀ < c`. -/
+/-- Output-collision lower-bound refutation: if `ε n r₀` lies strictly below the `n`-bit output
+collision probability of `f` and `Within n r₀` admits blind uniform guessing
+`fun m _ => BitString.sampleList m`, then `Game.SuccWithin` fails for `ε`. -/
 theorem not_succWithin_inversionGame_of_collision_ge {Resource : Type*}
     (f : List Bool → List Bool) (Within : ℕ → Resource → Inverter → Prop)
-    (ε : ℕ → Resource → ℝ≥0) {n : ℕ} {r₀ : Resource} {c : ℝ≥0}
-    (hcoll : (c : ℝ) ≤ Probability.PMF.collisionProbability ((BitString.uniformList n).map f))
-    (hWithin : Within n r₀ (fun m _ => BitString.sampleList m)) (hε : ε n r₀ < c) :
+    (ε : ℕ → Resource → ℝ≥0) {n : ℕ} {r₀ : Resource}
+    (hWithin : Within n r₀ (fun m _ => BitString.sampleList m))
+    (hε : (ε n r₀ : ℝ) < Probability.PMF.collisionProbability ((BitString.uniformList n).map f)) :
     ¬ Game.SuccWithin (fun adv m => ProbComp.eval (inversionGame f adv m)) Within ε := by
   intro hsucc
-  have hle := hsucc n r₀ (fun m _ => BitString.sampleList m) hWithin
-  dsimp only at hle
-  have hge : c ≤ Game.succProbability
-      (ProbComp.eval (inversionGame f (fun m _ => BitString.sampleList m) n)) :=
-    NNReal.coe_le_coe.mp <| by
-      simpa only [output_collision_eq_inversion] using hcoll
-  exact not_lt_of_ge (hge.trans hle) hε
+  have hle := NNReal.coe_le_coe.mpr (hsucc n r₀ (fun m _ => BitString.sampleList m) hWithin)
+  rw [← output_collision_eq_inversion] at hle
+  exact not_lt_of_ge hle hε
 
 end CollisionBarrier
 
