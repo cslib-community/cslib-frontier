@@ -138,9 +138,9 @@ example : ¬ Game.SuccWithin (sisEll2ConcreteGame mr07ToyParams)
   exact not_sisEll2Concrete_succWithin_of_pigeonhole mr07ToyParams 2 () (by decide) hmr rfl
     (by norm_num)
 
-/-- Concrete `ℓ_∞`/`ℓ₂` norm-gap witness on `n = 1, m = 2, q = 3, β = √2` against `ε = 1 / 4 <
-1 / 3`: `![1, 1]` solves `A` whenever `A 0 0 + A 0 1 = 0` (`3` of `9` matrices), while failing at
-`β = 1`. -/
+/-- Concrete `ℓ₂`-SIS witness on `n = 1, m = 2, q = 3, β = √2` against `ε = 1 / 4 < 1 / 3`:
+`![1, 1]` has `‖![1, 1]‖_∞ = 1` (hence `‖![1, 1]‖₂ ≤ √2`) and solves `A` whenever
+`A 0 0 + A 0 1 = 0` (`3` of `9` matrices). -/
 example : ¬ Game.SuccWithin (sisEll2FixedGame 3 1 2 (Real.sqrt 2))
     (fun _ (_ : Unit) _ => True) (fun _ _ => (1 / 4 : ℝ≥0)) := by
   intro h

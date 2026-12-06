@@ -129,9 +129,8 @@ theorem exists_compressing_ajtaiWordCollision {q n m : ℕ} [NeZero q]
 returns two distinct length-`m` bitstrings colliding under `ajtaiHash x.matrix`. -/
 @[expose] noncomputable def compressingAjtaiCollider (P : SISParams) :
     CollisionFinderFor P.Input :=
-  fun _ x => by
-    classical
-    exact pure <|
+  fun _ x =>
+    pure <|
       if h : P.q x.secParam ^ P.n x.secParam < 2 ^ P.m x.secParam then
         Classical.choose (exists_compressing_ajtaiWordCollision x.matrix h)
       else

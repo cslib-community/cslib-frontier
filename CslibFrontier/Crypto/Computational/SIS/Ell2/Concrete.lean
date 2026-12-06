@@ -77,9 +77,8 @@ section ConcreteEll2
 `0 < m` and `√m · q^{n/m} ≤ β`, and `0` otherwise. -/
 @[expose] noncomputable def pigeonholeEll2FixedSolver (q n m : ℕ) [NeZero q] (β : ℝ) :
     Matrix (Fin n) (Fin m) (ZMod q) → ProbComp (Fin m → ℤ) :=
-  fun A => by
-    classical
-    exact pure <|
+  fun A =>
+    pure <|
       if h : 0 < m ∧ Real.sqrt m * (q : ℝ) ^ ((n : ℝ) / m) ≤ β then
         Classical.choose (SIS.exists_isEll2Solution h.1 A h.2)
       else
