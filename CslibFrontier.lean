@@ -7855,6 +7855,7 @@ public import CslibFrontier.Computability.PointerMachine.WordRAM.Natural
 public import CslibFrontier.Computability.Complexity.Problems.Graph.CountingCNF
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpModelTick.Stage01
 public import CslibFrontier.Computability.Complexity.RealAlgebraic.CriticalJacobianEvaluation
+public import CslibFrontier.Foundations.RingTheory.AffinePointHeight
 public import CslibFrontier.DataStructure.Queue.WordRAM.RegisterExecution
 public import CslibFrontier.Computability.Machines.AuxPDA.Surface
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.TailRemove
