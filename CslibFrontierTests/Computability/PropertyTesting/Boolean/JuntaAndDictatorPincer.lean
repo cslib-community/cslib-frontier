@@ -175,8 +175,16 @@ theorem chocklerGutfreund_witness (μ : RandomizedDecisionTree (BitString 8) Boo
     (hsound : ∀ f : BitString 8 → Bool,
       (∀ g, IsJunta 7 g → (1 / 6 : ℝ) ≤ (hammingDist f g : ℝ) / 2 ^ 8) →
       μ.errorProb (fun _ => false) f ≤ 1 / 3) : False := by
-  have hlb := (chocklerGutfreund_adaptive_lower (n := 8) (k := 7) (by decide) μ).2
-    (by decide) hcomp hsound
+  have hlb := (chocklerGutfreund_adaptive_lower (n := 8) (k := 7) (by decide) μ).2 hcomp hsound
   omega
+
+/-- Concrete `k = 0` boundary instantiation of `chocklerGutfreund_adaptive_lower` at `(1, 0)`
+showing any valid two-sided `0`-junta (constant-function) tester satisfies `0 + 1 ≤ 7 * μ.depth`. -/
+theorem chocklerGutfreund_zero_witness (μ : RandomizedDecisionTree (BitString 1) Bool)
+    (hcomp : ∀ g : BitString 1 → Bool, IsJunta 0 g → μ.errorProb (fun _ => true) g ≤ 1 / 3)
+    (hsound : ∀ f : BitString 1 → Bool,
+      (∀ g, IsJunta 0 g → (1 / 6 : ℝ) ≤ (hammingDist f g : ℝ) / 2 ^ 1) →
+      μ.errorProb (fun _ => false) f ≤ 1 / 3) : 0 + 1 ≤ 7 * μ.depth :=
+  (chocklerGutfreund_adaptive_lower (n := 1) (k := 0) (by decide) μ).2 hcomp hsound
 
 end CslibFrontierTests.JuntaAndDictatorPincer

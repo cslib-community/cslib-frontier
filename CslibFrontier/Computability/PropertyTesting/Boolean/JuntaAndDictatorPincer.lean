@@ -1525,7 +1525,7 @@ private theorem cg_avg_double_count_le {n k d : ℕ} (hkn : k + 1 ≤ n)
         expect_le_expect fun i _ => cg_double_count_expect_le hkn t i
 
 private theorem chocklerGutfreund_two_sided_lower {n k : ℕ} (hkn : k + 1 ≤ n)
-    (μ : RandomizedDecisionTree (BitString n) Bool) (hk1 : 1 ≤ k)
+    (μ : RandomizedDecisionTree (BitString n) Bool)
     (hcomp : ∀ g : BitString n → Bool, IsJunta k g → μ.errorProb (fun _ => true) g ≤ 1 / 3)
     (hsound : ∀ f : BitString n → Bool,
       (∀ g, IsJunta k g → (1 / 6 : ℝ) ≤ (hammingDist f g : ℝ) / 2 ^ n) →
@@ -1568,8 +1568,7 @@ theorem chocklerGutfreund_adaptive_lower {n k : ℕ} (hkn : k + 1 ≤ n)
         (∀ g, IsJunta k g → (1 / 2 : ℝ) ≤ (hammingDist f g : ℝ) / 2 ^ n) →
         0 < μ.errorProb (fun _ => true) f) →
       k + 1 ≤ μ.depth) ∧
-    (1 ≤ k →
-      (∀ g : BitString n → Bool, IsJunta k g → μ.errorProb (fun _ => true) g ≤ 1 / 3) →
+    ((∀ g : BitString n → Bool, IsJunta k g → μ.errorProb (fun _ => true) g ≤ 1 / 3) →
       (∀ f : BitString n → Bool,
         (∀ g, IsJunta k g → (1 / 6 : ℝ) ≤ (hammingDist f g : ℝ) / 2 ^ n) →
         μ.errorProb (fun _ => false) f ≤ 1 / 3) →
