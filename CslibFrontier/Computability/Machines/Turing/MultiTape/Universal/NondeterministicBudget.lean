@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Quantitative
+import CslibFrontier.Foundations.Data.List.Extract
 
 /-!
 # The nondeterministic universal machine within a space budget
@@ -222,7 +223,7 @@ lemma NUInv.step {s : NUState} (h : NUInv d x b s) (choice : Bool) :
       o ++ e.2.output.toList, hreach.tail ⟨⟨q, hq, e, hmem, hkey, rfl⟩, ?_⟩, ?_⟩
     · exact hbud ▸ decide_eq_true_iff.mp h₄
     · simp only [hout]
-      exact take_two_append_take_two o e.2.output.toList
+      exact List.take_two_append_take_two o e.2.output.toList
   · exact .inl rfl
   · exact .inl rfl
 
@@ -285,7 +286,7 @@ lemma exists_replay {c : SCfg} {o : List ℕ}
     rw [NondeterministicQueryMachine.replay_append, NondeterministicQueryMachine.replay_append,
       hch, replay_skip hq i hi.le, List.drop_eq_getElem_cons hi,
       NondeterministicQueryMachine.replay_cons, NondeterministicQueryMachine.replay_nil,
-      step_fire hq hkey hb, take_two_append_take_two]
+      step_fire hq hkey hb, List.take_two_append_take_two]
 
 end Correct
 
@@ -320,7 +321,7 @@ variable {γ : Type} {encIn : γ ↪ List Bool} {Bs : γ → ℕ}
 
 public lemma nuSym_budget {p : γ → ℕ} {a : γ → Option Bool}
     (hp : ComputableInSpace p encIn encNat Bs)
-    (ha : ComputableInSpace a encIn (encOption encBool) Bs) :
+    (ha : ComputableInSpace a encIn (encSilentOption encBool) Bs) :
     ComputableInSpace (fun x => nuSym (p x) (a x)) encIn eSym Bs :=
   (budget_finite (encC := eSym) (fun q : Bool × Option Bool => if q.1 then none else q.2.map eBit)
     (budget_prod (budget_natIsZero hp) ha)).of_enc_eq fun x => by
@@ -363,7 +364,7 @@ private lemma keepTwo_budget {o : γ → List ℕ} {a : γ → Option ℕ}
   exact budget_comp_linear (f := fun x => (o x, a x)) hk (budget_prod ho ha)
 
 private lemma nuNext_budget {p : γ → NUState × Option Bool × Bool}
-    (hp : ComputableInSpace p encIn (encProd eNU (encProd (encOption encBool) encBool)) Bs) :
+    (hp : ComputableInSpace p encIn (encProd eNU (encProd (encSilentOption encBool) encBool)) Bs) :
     ComputableInSpace (fun x => nuNext (p x)) encIn eNU Bs := by
   have hs := hp.fst'
   have hans := hp.snd'.fst'
@@ -403,8 +404,9 @@ public theorem budgetedNUniversal_query_inSpace :
   budget_natPred (eCfg_inputPos_budget (eNU_cfg_budget nu_id))
 
 public theorem budgetedNUniversal_next_inSpace :
-    ComputableInSpace budgetedNUniversal.next (encProd eNU (encProd (encOption encBool) encBool))
-      eNU fun p => (encProd eNU (encProd (encOption encBool) encBool) p).length :=
+    ComputableInSpace budgetedNUniversal.next
+      (encProd eNU (encProd (encSilentOption encBool) encBool))
+      eNU fun p => (encProd eNU (encProd (encSilentOption encBool) encBool) p).length :=
   nuNext_budget (of_inO (ComputableInO.of_eq fun _ => rfl))
 
 public theorem budgetedNUniversal_halted_inSpace :

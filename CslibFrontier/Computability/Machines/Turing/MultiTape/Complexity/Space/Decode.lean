@@ -7,26 +7,18 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Configuration
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Tape
-public import CslibFrontier.Foundations.Data.StackTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Max
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Pi
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Configuration
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 
 /-!
-# Decoding finite configurations in polynomial time
+# Decoding finite configurations
 
 `Turing.MultiTapeTM.decodeFiniteCfg` reads a finite configuration from any word, inverting
-`Turing.MultiTapeTM.encFiniteCfg`, in polynomial time; a malformed word decodes to some
-configuration. The fields are read off the frames of the encoding by `undelimit` and
-`dropDelimited`, counts are clamped into range, and the cells of a stack tape are read by a finite
-transducer and folded into a canonical tape by `StackTape.cons`, last cell first.
+`Turing.MultiTapeTM.encFiniteCfg`. A malformed word still decodes to a configuration. The
+fields are read off the frames of the encoding by `undelimit` and `dropDelimited`, counts are
+clamped into range, and the cells of a stack tape are read by a finite transducer and folded into
+a canonical tape by `StackTape.cons`, last cell first. For quadratic time and space certificates,
+see `CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Decode`.
 
 ## Main definitions
 
@@ -37,9 +29,6 @@ transducer and folded into a canonical tape by `StackTape.cons`, last cell first
 ## Main results
 
 * `Turing.MultiTapeTM.decodeFiniteCfg_encFiniteCfg`: decoding inverts the encoding.
-* `Turing.MultiTapeTM.ComputableInPolyTime.decodeTapes`: decoding a fixed finite family of
-  tapes is polynomial-time.
-* `Turing.MultiTapeTM.ComputableInPolyTime.decodeFiniteCfg`: decoding is polynomial-time.
 
 ## Implementation notes
 
@@ -92,13 +81,13 @@ def cellsTransducer : Transducer Bool (Option (Option Bool) × Bool) where
 
 /-- The transducer emits the bits of a framed cell and continues after its frame. -/
 theorem cellsTransducer_run_delimit (cell : Option Bool) (rest : List Bool) :
-    cellsTransducer.run (none, false) (delimit (encOption encBool cell) ++ rest) =
+    cellsTransducer.run (none, false) (delimit (encSilentOption encBool cell) ++ rest) =
       cellBits cell ++ cellsTransducer.run (none, false) rest := by
   rcases cell with _ | _ | _ <;> rfl
 
 /-- On an encoded list of cells, the transducer emits the bits of every cell. -/
 theorem cellsTransducer_run_encList (cells : List (Option Bool)) :
-    cellsTransducer.run cellsTransducer.q₀ (encList (encOption encBool) cells) =
+    cellsTransducer.run cellsTransducer.q₀ (encList (encSilentOption encBool) cells) =
       cells.flatMap cellBits := by
   change cellsTransducer.run (none, false) _ = _
   induction cells with
@@ -142,7 +131,8 @@ theorem _root_.Cslib.Turing.StackTape.foldr_cons_toList {Symbol : Type*}
 /-- A word encoding a list of cells decodes to the tape of the cells, without the blank cells
 at its end. -/
 theorem decodeStackTape_encList (cells : List (Option Bool)) :
-    decodeStackTape (encList (encOption encBool) cells) = cells.foldr StackTape.cons .nil := by
+    decodeStackTape (encList (encSilentOption encBool) cells) =
+      cells.foldr StackTape.cons .nil := by
   rw [decodeStackTape, cellsTransducer_run_encList, foldl_stackStep]
 
 /-- Decoding inverts the encoding of stack tapes. -/
@@ -152,23 +142,24 @@ theorem decodeStackTape_encStackTape (tape : StackTape Bool) :
 
 /-- A step of `Turing.MultiTapeTM.stackStep` lengthens the encoded state by at most four bits. -/
 theorem length_stackStep_le (state : Option Bool × StackTape Bool) (bit : Bool) :
-    (encProd (encOption encBool) (encStackTape encBool) (stackStep state bit)).length ≤
-      (encProd (encOption encBool) (encStackTape encBool) state).length + 4 := by
+    (encProd (encSilentOption encBool) (encStackTape encBool) (stackStep state bit)).length ≤
+      (encProd (encSilentOption encBool) (encStackTape encBool) state).length + 4 := by
   rcases state with ⟨_ | symbol, tape⟩
-  · simp [stackStep, encOption_some, encBool_apply]
+  · simp [stackStep, encSilentOption_some, encBool_apply]
   · simp only [stackStep, length_encProd, encStackTape_apply, StackTape.cons_toList]
     split_ifs <;> cases bit <;>
-      simp [encOption_some, encBool_apply, encList_cons] <;> omega
+      simp [encSilentOption_some, encBool_apply, encList_cons] <;> omega
 
 /-! ### Two-sided tapes and configurations -/
 
-/-- Decode a cell encoded by `encOption encBool`. -/
+/-- Decode a cell encoded by `encSilentOption encBool`. -/
 def decodeCell (word : List Bool) : Option Bool :=
   if word.isEmpty then none else some (word.tail.headD false)
 
 /-- Decoding inverts the encoding of cells. -/
 @[simp]
-theorem decodeCell_encOption (cell : Option Bool) : decodeCell (encOption encBool cell) = cell := by
+theorem decodeCell_encOption (cell : Option Bool) :
+    decodeCell (encSilentOption encBool cell) = cell := by
   rcases cell with _ | _ | _ <;> rfl
 
 /-- **Decode a two-sided tape** from any word, inverting `encBiTape encBool`. -/
@@ -263,93 +254,5 @@ theorem decodeFiniteCfg_encFiniteCfg (finite : FiniteCfg k Bool State) :
   exact Nat.min_eq_left (by omega)
 
 end Configuration
-
-/-! ### Decoding in polynomial time -/
-
-namespace ComputableInPolyTime
-
-/-- Emitting the bits of the framed cells is linear-time. -/
-private theorem cellsTransducer_run : ComputableInPolyTime
-    (cellsTransducer.run cellsTransducer.q₀) encBits encBits :=
-  (ComputableInDegree.of_transducer cellsTransducer fun _ => rfl).computableInPolyTime
-
-private theorem stackStep_eq (state : Option Bool × StackTape Bool) (bit : Bool) :
-    stackStep state bit = (match state.1, bit with
-      | none, symbol => fun tape => (some symbol, tape)
-      | some symbol, occupied => fun tape =>
-        (none, StackTape.cons (if occupied then some symbol else none) tape)) state.2 := by
-  rcases state with ⟨_ | _, _⟩ <;> rfl
-
-/-- A step of the stack-tape fold is polynomial-time: it branches on its finite part. -/
-private theorem stackStep :
-    ComputableInPolyTime (fun p : (Option Bool × StackTape Bool) × Bool =>
-      Turing.MultiTapeTM.stackStep p.1 p.2)
-    (encProd (encProd (encOption encBool) (encStackTape encBool)) encBool)
-    (encProd (encOption encBool) (encStackTape encBool)) := by
-  simp only [stackStep_eq]
-  have htape := (snd (encOption encBool) (encStackTape encBool)).comp
-    (fst (encProd (encOption encBool) (encStackTape encBool)) encBool)
-  refine finite_cases (tag := fun p : (Option Bool × StackTape Bool) × Bool => (p.1.1, p.2))
-    (branch := fun tag p => (match tag.1, tag.2 with
-      | none, symbol => fun tape => (some symbol, tape)
-      | some symbol, occupied => fun tape =>
-        (none, StackTape.cons (if occupied then some symbol else none) tape)) p.1.2)
-    (tagEncoding := encProd (encOption encBool) encBool)
-    (((fst _ _).comp (fst _ _)).prod (snd _ _)) fun tag => ?_
-  rcases tag with ⟨_ | symbol, bit⟩
-  · exact (const _).prod htape
-  · exact (const _).prod (stackTape_cons (const _) htape)
-
-/-- **Decoding a stack tape is polynomial-time.** -/
-theorem decodeStackTape :
-    ComputableInPolyTime MultiTapeTM.decodeStackTape encBits (encStackTape encBool) := by
-  have hfold := foldl_of_bounded_growth (encA := encBool) (encL := encBits)
-    (bitsReverse.comp cellsTransducer_run) (const (none, StackTape.nil)) stackStep
-    (growth := 4) length_stackStep_le
-  exact (snd (encOption encBool) (encStackTape encBool)).comp hfold
-
-/-- Decoding a cell is polynomial-time. -/
-private theorem decodeCell :
-    ComputableInPolyTime MultiTapeTM.decodeCell encBits (encOption encBool) := by
-  unfold Turing.MultiTapeTM.decodeCell
-  exact ite' (listIsEmpty (encA := encBool)) (const none)
-    ((optionSome encBool).comp ((headD false).comp (tail (encA := encBool))))
-
-/-- **Decoding a two-sided tape is polynomial-time.** -/
-theorem decodeBiTape :
-    ComputableInPolyTime MultiTapeTM.decodeBiTape encBits (encBiTape encBool) :=
-  biTape_mk (decodeCell.comp undelimit) (decodeStackTape.comp (undelimit.comp dropDelimited))
-    (decodeStackTape.comp (dropDelimited.comp dropDelimited))
-
-/-- Dropping a fixed number of frames is polynomial-time. -/
-private theorem dropDelimited_iterate (n : ℕ) :
-    ComputableInPolyTime (Cslib.Encoding.dropDelimited^[n]) encBits encBits := by
-  induction n with
-  | zero => exact id'
-  | succ n ih => simpa only [Function.iterate_succ'] using dropDelimited.comp ih
-
-/-- Decoding a fixed finite family of tapes is polynomial-time. -/
-theorem decodeTapes (k : ℕ) :
-    ComputableInPolyTime (MultiTapeTM.decodeTapes k) encBits (encPi (encBiTape encBool)) :=
-  pi fun _ => decodeBiTape.comp (undelimit.comp (dropDelimited_iterate _))
-
-variable {k : ℕ} {State : Type} [Finite State]
-
-/-- **Decoding a finite configuration is polynomial-time.** -/
-theorem decodeFiniteCfg : ComputableInPolyTime
-    (MultiTapeTM.decodeFiniteCfg (k := k) (State := State)) encBits encFiniteCfg := by
-  have hstate : ComputableInPolyTime (fun word =>
-      decodeState (State := State) (Cslib.Encoding.undelimit (Cslib.Encoding.dropDelimited
-        word)).length)
-      encBits (encFinite (Option State)) :=
-    (unary_min' (length_bits.comp (undelimit.comp dropDelimited)) (const _)).of_enc_eq
-      fun _ => encFinite_decodeState _
-  exact finiteCfg_mk undelimit hstate
-    (unary_min' (length_bits.comp (undelimit.comp (dropDelimited.comp dropDelimited)))
-      (unary_add' (length_bits.comp undelimit) (const 1)))
-    ((decodeTapes k).comp (undelimit.comp (dropDelimited.comp (dropDelimited.comp dropDelimited))))
-    (dropDelimited.comp (dropDelimited.comp (dropDelimited.comp dropDelimited)))
-
-end ComputableInPolyTime
 
 end Turing.MultiTapeTM

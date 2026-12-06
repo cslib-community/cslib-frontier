@@ -59,12 +59,13 @@ example (radius : ℕ) :
     norm_num [intervalFailure, dyadicSize, show Nat.log 2 3 = 1 by decide]
 
 -- Radius, dimension and attempts are all runtime parameters, not fixed Lean constants.
-example : IsPPTOn (encProd encUnary (encProd encUnary encUnary)) (encOption (encList encIntUnary))
+example : IsPPTOn (encProd encUnary (encProd encUnary encUnary))
+  (encSilentOption (encList encIntUnary))
     (fun p : ℕ × ℕ × ℕ => sampleIntegerBox p.1 p.2.1 p.2.2) := by
   apply isPPTOn_sampleIntegerBox <;> polytime
 
 -- The same sampler supports an exponentially large binary bound; no unary 2^width is charged.
-example : IsPPTOn (encProd encUnary encUnary) (encOption encNat)
+example : IsPPTOn (encProd encUnary encUnary) (encSilentOption encNat)
     (fun p : ℕ × ℕ => sampleUniformInterval (2 ^ p.1) p.2) := by
   apply isPPTOn_sampleUniformInterval_binary
   · exact ComputableInPolyTime.binary_two_pow.comp (by fun_prop)
@@ -73,7 +74,7 @@ example : IsPPTOn (encProd encUnary encUnary) (encOption encNat)
 -- Every supported outcome of `sampleIntegerBox 1 2 1` has encoded length at most `2 * 5 + 1 = 11`.
 example {out : Option (List ℤ)}
     (h : out ∈ (ProbComp.eval (sampleIntegerBox 1 2 1)).support) :
-    (encOption (encList encIntUnary) out).length ≤ 11 := by
+    (encSilentOption (encList encIntUnary) out).length ≤ 11 := by
   have := length_enc_sampleIntegerBox h
   omega
 

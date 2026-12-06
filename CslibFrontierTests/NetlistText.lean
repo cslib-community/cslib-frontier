@@ -9,13 +9,16 @@ module
 
 import CslibFrontier.Foundations.Control.Except
 import CslibFrontier.Languages.Electrical.NetlistCertificate
+import CslibFrontier.Tactic.DecideParse
 import Mathlib.Analysis.Calculus.Deriv.Prod
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 
 /-! # Tests for netlist text and the end-to-end circuit checker
 
 Every certificate below was produced by an untrusted exact generator and is checked by the
-kernel (`decide +kernel`), together with the reading of the text.
+kernel (`decide +kernel`), together with the reading of the text. A reading is checked with
+`decide_parse`, which reports the reader's message if the text is rejected
+(`CslibFrontierTests.DecideParse`).
 
 * **RC low-pass filter** (`rcText`): the text, with node names of the form a schematic editor
   writes, is read as the explicit netlist `rcParsed`; the certificate is accepted end to end, so
@@ -70,8 +73,8 @@ abbrev rcParsed : ParsedNetlist where
   branchNames := ["V1".toList, "R1".toList, "C1".toList]
 
 /-- **The reading of the text.** -/
-theorem rcText_parse : parse rcText = .ok rcParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem rcText_parse : parse rcText = .ok rcParsed := by
+  decide_parse
 
 /-- The certificate of `rcText`. -/
 def rcCert : NetlistCert where

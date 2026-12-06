@@ -20,8 +20,8 @@ classifying non-anomalous gates into dual `.or` / `.and` and pure single-corner 
 
 To our knowledge, the separate-corner demand accounting (`NeedCorner`, `req`, `slack`), slack
 bounds on anomalous gates (`badGates`, `badFlip`, `otherBad`, `dualOtherBad`), and clean gate
-classification (`not_otherBad_decomp`, `goodDual_sideChild_val`) are original to this development,
-building on `CornerCertificates` in `CslibFrontier.Computability.MCSP.Restrictions`.
+classification (`not_otherBad_decomp`, `goodDual_sideChild_cornerValue`) are original to this
+development, building on `CornerCertificates` in `CslibFrontier.Computability.MCSP.Restrictions`.
 
 ## Main definitions
 
@@ -51,8 +51,16 @@ building on `CornerCertificates` in `CslibFrontier.Computability.MCSP.Restrictio
   `Cslib.MCSP.TwoCornerStructure.card_dualOtherBad_le_tight`: linear slack bounds on all
   non-dual / anomalous gate sets.
 * `Cslib.MCSP.TwoCornerStructure.not_otherBad_decomp`,
-  `Cslib.MCSP.TwoCornerStructure.goodDual_sideChild_val`: four-way gate classification and
+  `Cslib.MCSP.TwoCornerStructure.goodDual_sideChild_cornerValue`: four-way gate classification and
   side-child behavior outside `otherBad`.
+* `Cslib.MCSP.TwoCornerStructure.reqCorner_subset_req`,
+  `Cslib.MCSP.TwoCornerStructure.reqCorner_mem_of_noncontrolling`,
+  `Cslib.MCSP.TwoCornerStructure.req_one`,
+  `Cslib.MCSP.TwoCornerStructure.needCorner_child_of_reqCorner`,
+  `Cslib.MCSP.TwoCornerStructure.needCorner_parent_of_ne`,
+  `Cslib.MCSP.TwoCornerStructure.dual_children_requests`,
+  `Cslib.MCSP.TwoCornerStructure.dualChild_req_at`: the request laws of one corner at a single
+  gate, stated once for either corner so that clients do not re-derive them.
 -/
 
 public section
@@ -778,8 +786,8 @@ theorem req_one {p : Program signature n g} {root : Wire n g} {b v : Bool}
     op_eq_self_one hOp (p.lines k).wires (cornerValue p b) hVal
 /-- Every requested wire and value belongs to the corresponding corner demand. -/
 theorem needCorner_child_of_reqCorner {p : Program signature n g} {root : Wire n g}
-    {b : Bool} {k : Fin g} {w : Wire n g} {v : Bool}
-    (hMem : (w, v) ∈ reqCorner p root b k) : NeedCorner p root b (w, v) := by
+    {b : Bool} {k : Fin g} {key : Wire n g × Bool}
+    (hMem : key ∈ reqCorner p root b k) : NeedCorner p root b key := by
   obtain ⟨hg, ha⟩ := mem_reqCorner_iff.mp hMem
   exact NeedCorner.argument hg ha
 /-- A demand other than the output demand comes from a gate requesting that state. -/
@@ -837,9 +845,7 @@ private theorem flip_many_req (p : Program signature n g) (root : Wire n g) {b :
   obtain ⟨hMem, hCard⟩ := op_eval_all_req_both hb hnb hOp hNeed
   refine ⟨?_, hCard⟩
   intro key hKey
-  have hReqMem : key ∈ req p root k := by
-    cases b <;> [exact Finset.mem_union_left _ hKey; exact Finset.mem_union_right _ hKey]
-  refine Finset.mem_inter.mpr ⟨hReqMem, ?_⟩
+  refine Finset.mem_inter.mpr ⟨reqCorner_subset_req hKey, ?_⟩
   obtain ⟨a, _, rfl⟩ := Finset.mem_image.mp (mem_reqCorner_iff.mp hKey).2
   have hChild := needCorner_child_of_reqCorner (hMem a)
   obtain ⟨j, hj⟩ := gate_of_needCorner_ne hb hChild
@@ -1076,6 +1082,34 @@ theorem dualChild_precedes {p : Program signature n g} {k : Fin g}
     (dualChild p k).toNat < (Wire.gate k : Wire n g).toNat := by
   obtain ⟨a, ha⟩ := dualChild_is_wire hOp
   exact ha ▸ argument_toNat_lt p k a
+/-- At its noncontrolling corner a dual gate requests its dual child. -/
+private theorem dualChild_mem_reqCorner_of_noncontrolling {p : Program signature n g}
+    {root : Wire n g} {b : Bool} (hb : cornerValue p b root = true) {k : Fin g}
+    (hOp : (p.lines k).op = (bif b then .and else .or))
+    (hN : NeedCorner p root b (.gate k, b)) : (dualChild p k, b) ∈ reqCorner p root b k := by
+  obtain ⟨a, ha⟩ := dualChild_is_wire
+    (by cases b <;> [exact Or.inr hOp; exact Or.inl hOp] : _ ∨ _)
+  exact ha ▸ reqCorner_mem_of_noncontrolling hb hOp hN a
+
+/-- At its noncontrolling corner a dual gate requests its side child. -/
+private theorem sideChild_mem_reqCorner_of_noncontrolling {p : Program signature n g}
+    {root : Wire n g} {b : Bool} (hb : cornerValue p b root = true) {k : Fin g}
+    (hOp : (p.lines k).op = (bif b then .and else .or))
+    (hN : NeedCorner p root b (.gate k, b)) : (sideChild p k, b) ∈ reqCorner p root b k := by
+  obtain ⟨a, ha⟩ := sideChild_is_wire
+    (by cases b <;> [exact Or.inr hOp; exact Or.inl hOp] : _ ∨ _)
+  exact ha ▸ reqCorner_mem_of_noncontrolling hb hOp hN a
+
+/-- At its controlling corner a dual gate requests exactly its dual child. -/
+private theorem reqCorner_eq_dualChild {p : Program signature n g} {root : Wire n g} {b : Bool}
+    (hb : cornerValue p b root = true) {k : Fin g}
+    (hOp : (p.lines k).op = (bif b then .or else .and))
+    (hN : NeedCorner p root b (.gate k, b)) : reqCorner p root b k = {(dualChild p k, b)} := by
+  obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hb hN
+  rw [cornerValue_gate] at hVal
+  rw [hReq, cornerArguments]
+  exact op_dual_singleton hOp (.gate k) (p.lines k).wires hVal
+
 /-- A dual gate requests the dual child at both corners and the side child at
 its noncontrolling corner. At the controlling corner the request is a singleton. -/
 theorem dual_children_requests {p : Program signature n g} {root : Wire n g} {v : Bool}
@@ -1086,22 +1120,11 @@ theorem dual_children_requests {p : Program signature n g} {root : Wire n g} {v 
       (dualChild p k, !v) ∈ reqCorner p root (!v) k ∧
       (dualChild p k, v) ∈ reqCorner p root v k ∧
       (sideChild p k, v) ∈ reqCorner p root v k := by
-  have hBin : (p.lines k).op = .and ∨ (p.lines k).op = .or := by
-    cases v <;> [exact Or.inr hOp; exact Or.inl hOp]
-  have hMemV := reqCorner_mem_of_noncontrolling hv hOp hNv
-  have hMemDV : (dualChild p k, v) ∈ reqCorner p root v k := by
-    obtain ⟨a, ha⟩ := dualChild_is_wire hBin; exact ha ▸ hMemV a
-  have hMemSV : (sideChild p k, v) ∈ reqCorner p root v k := by
-    obtain ⟨a, ha⟩ := sideChild_is_wire hBin; exact ha ▸ hMemV a
-  have hEqDV : reqCorner p root (!v) k = {(dualChild p k, !v)} := by
-    obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hdv hNdv
-    rw [cornerValue_gate] at hVal
-    have hOp' : (p.lines k).op = (bif (!v) then .or else .and) := by cases v <;> simpa using hOp
-    rw [hReq, cornerArguments]
-    exact op_dual_singleton hOp' (.gate k) (p.lines k).wires hVal
-  have hMemD : (dualChild p k, !v) ∈ reqCorner p root (!v) k := by
-    rw [hEqDV]; exact Finset.mem_singleton_self _
-  exact ⟨hEqDV, hMemD, hMemDV, hMemSV⟩
+  have hEqDV : reqCorner p root (!v) k = {(dualChild p k, !v)} :=
+    reqCorner_eq_dualChild hdv (by cases v <;> simpa using hOp) hNdv
+  exact ⟨hEqDV, hEqDV ▸ Finset.mem_singleton_self _,
+    dualChild_mem_reqCorner_of_noncontrolling hv hOp hNv,
+    sideChild_mem_reqCorner_of_noncontrolling hv hOp hNv⟩
 
 private theorem dual_children_aux {p : Program signature n g} {root : Wire n g} {v : Bool}
     (hv : cornerValue p v root = true) (hdv : cornerValue p (!v) root = true)
@@ -1511,7 +1534,7 @@ private theorem side_z_diff_req (p : Program signature n g) (root : Wire n g) {b
     cases b <;> [exact Or.inl hOp; exact Or.inr hOp]
   refine two_le_card_of_argument_mem (v := !b) hnb hBin fun a => ?_
   refine Finset.mem_inter.mpr ⟨?_, ?_⟩
-  · cases b <;> [exact Finset.mem_union_right _ (hMem a); exact Finset.mem_union_left _ (hMem a)]
+  · exact reqCorner_subset_req (hMem a)
   · have hVba := hVbInputs a
     cases hw : (p.lines k).wires a with
     | input i => rw [hw, cornerValue_input] at hVba; cases b <;> cases hVba
@@ -1533,11 +1556,9 @@ private theorem side_bad_req (p : Program signature n g) (root : Wire n g) {b : 
   have hBin : (p.lines k).op = .and ∨ (p.lines k).op = .or := by
     cases b <;> [exact Or.inl hOp; exact Or.inr hOp]
   obtain ⟨a, ha⟩ := sideChild_is_wire hBin
-  have hMemS : (sideChild p k, !b) ∈ req p root k := by
-    cases b
-    · exact Finset.mem_union_right _ (ha ▸ hMem a)
-    · exact Finset.mem_union_left _ (ha ▸ hMem a)
-  have hNeedS := needCorner_child_of_reqCorner (ha ▸ hMem a)
+  have hMemC : (sideChild p k, !b) ∈ reqCorner p root (!b) k := ha ▸ hMem a
+  have hMemS : (sideChild p k, !b) ∈ req p root k := reqCorner_subset_req hMemC
+  have hNeedS := needCorner_child_of_reqCorner hMemC
   cases hs : sideChild p k with
   | input i => rw [hs, cornerValue_input] at hVs; cases b <;> cases hVs
   | gate j =>
@@ -1879,32 +1900,6 @@ theorem not_otherBad_decomp {p : Program signature n g} {root : Wire n g}
   · exact Or.inl ⟨Or.inr hD, goodDual_iff.mpr ⟨Or.inr hD, hk⟩⟩
   · exact Or.inr (Or.inl hP)
   · exact Or.inr (Or.inr hP)
-/-- At every `goodDual` gate, `sideChild` evaluates to `false`/`true` on corners `false`/`true`. -/
-theorem goodDual_sideChild_val {p : Program signature n g} {root : Wire n g}
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {k : Fin g} (hk : k ∈ goodDual p root) :
-    (IsDualOR p root k → cornerValue p false (sideChild p k) = false ∧
-        cornerValue p true (sideChild p k) = true) ∧
-      (IsDualAND p root k → cornerValue p false (sideChild p k) = false ∧
-        cornerValue p true (sideChild p k) = true) := by
-  classical
-  obtain ⟨_, hno⟩ := goodDual_iff.mp hk
-  have hnbF := not_badFlip_of_not_otherBad hno
-  have hnb := (not_s0_s1_of_not_badFlip hnbF).1
-  refine ⟨fun hOR => ?_, fun hAND => ?_⟩
-  · have hF := (dualOR_children h0 h1 hnb hOR).2.2.2.2.2.2.2.2.2.2
-    have hT : cornerValue p true (sideChild p k) = true := by
-      by_contra hNot
-      exact hno (Finset.mem_union_left _ (Finset.mem_union_right _
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hOR, hnbF, Bool.eq_false_iff.mpr hNot⟩)))
-    exact ⟨hF, hT⟩
-  · have hT := (dualAND_children h0 h1 hnb hAND).2.2.2.2.2.2.2.2.2.2
-    have hF : cornerValue p false (sideChild p k) = false := by
-      by_contra hNot
-      exact hno (Finset.mem_union_right _
-        (Finset.mem_filter.mpr ⟨Finset.mem_univ _, hAND, hnbF, Bool.eq_true_of_not_eq_false hNot⟩))
-    exact ⟨hF, hT⟩
-
 /-- A clean dual gate is demanded with the corner value at each corner. -/
 theorem goodDual_needed {p : Program signature n g} {root : Wire n g} {b : Bool}
     {k : Fin g} (hk : k ∈ goodDual p root) : NeedCorner p root b (.gate k, b) := by
@@ -1916,32 +1911,33 @@ theorem goodDual_needed {p : Program signature n g} {root : Wire n g} {b : Bool}
 
 /-- The side child of a clean dual gate carries the usual value at each corner. -/
 theorem goodDual_sideChild_cornerValue {p : Program signature n g} {root : Wire n g}
-    {b : Bool} (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {k : Fin g} (hk : k ∈ goodDual p root) : cornerValue p b (sideChild p k) = b := by
-  obtain hAnd | hOr := (goodDual_iff.mp hk).1
-  · have h := (goodDual_sideChild_val h0 h1 hk).2 hAnd
-    cases b
-    · exact h.1
-    · exact h.2
-  · have h := (goodDual_sideChild_val h0 h1 hk).1 hOr
-    cases b
-    · exact h.1
-    · exact h.2
+    {b : Bool} (hb : cornerValue p b root = true) {k : Fin g} (hk : k ∈ goodDual p root) :
+    cornerValue p b (sideChild p k) = b := by
+  classical
+  obtain ⟨hDual, hno⟩ := goodDual_iff.mp hk
+  have hnbF := not_badFlip_of_not_otherBad hno
+  have hN : NeedCorner p root b (.gate k, b) := goodDual_needed hk
+  rcases hDual with hAnd | hOr <;> cases b
+  · by_contra hNot
+    exact hno (Finset.mem_union_right _ (Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, hAnd, hnbF, Bool.eq_true_of_not_eq_false hNot⟩))
+  · exact (needCorner_eq_cornerValue hb (needCorner_child_of_reqCorner
+      (sideChild_mem_reqCorner_of_noncontrolling hb hAnd.1 hN))).symm
+  · exact (needCorner_eq_cornerValue hb (needCorner_child_of_reqCorner
+      (sideChild_mem_reqCorner_of_noncontrolling hb hOr.1 hN))).symm
+  · by_contra hNot
+    exact hno (Finset.mem_union_left _ (Finset.mem_union_right _ (Finset.mem_filter.mpr
+      ⟨Finset.mem_univ _, hOr, hnbF, Bool.eq_false_iff.mpr hNot⟩)))
 
 /-- A clean dual gate requests its selected dual child at each corner. -/
 theorem dualChild_req_at {p : Program signature n g} {root : Wire n g} {b : Bool}
-    (h0 : cornerValue p false root = true) (h1 : cornerValue p true root = true)
-    {k : Fin g} (hk : k ∈ goodDual p root) : (dualChild p k, b) ∈ reqCorner p root b k := by
-  rcases (goodDual_iff.mp hk).1 with hAnd | hOr
-  · obtain ⟨_, hFalse, hTrue, _⟩ :=
-      dual_children_requests (v := true) h1 h0 hAnd.1 hAnd.2.2 hAnd.2.1
-    cases b
-    · exact hFalse
-    · exact hTrue
-  · obtain ⟨_, hTrue, hFalse, _⟩ :=
-      dual_children_requests (v := false) h0 h1 hOr.1 hOr.2.1 hOr.2.2
-    cases b
-    · exact hFalse
-    · exact hTrue
+    (hb : cornerValue p b root = true) {k : Fin g} (hk : k ∈ goodDual p root) :
+    (dualChild p k, b) ∈ reqCorner p root b k := by
+  have hN : NeedCorner p root b (.gate k, b) := goodDual_needed hk
+  rcases (goodDual_iff.mp hk).1 with hAnd | hOr <;> cases b
+  · exact (reqCorner_eq_dualChild hb hAnd.1 hN).symm ▸ Finset.mem_singleton_self _
+  · exact dualChild_mem_reqCorner_of_noncontrolling hb hAnd.1 hN
+  · exact dualChild_mem_reqCorner_of_noncontrolling hb hOr.1 hN
+  · exact (reqCorner_eq_dualChild hb hOr.1 hN).symm ▸ Finset.mem_singleton_self _
 
 end Cslib.MCSP.TwoCornerStructure

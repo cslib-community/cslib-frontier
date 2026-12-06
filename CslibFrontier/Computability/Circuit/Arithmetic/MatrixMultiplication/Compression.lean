@@ -30,12 +30,6 @@ namespace Cslib.Circuits.Arithmetic.MatrixMultiplication
 
 open Filter Frontier Frontier.OpenBitNetwork Boolean Boolean.ElementDistinctness
 
-private abbrev listBits (w : ℕ) := 2 ^ w * (2 * w)
-
-private theorem tendsto_listBits : Tendsto listBits atTop atTop :=
-  tendsto_atTop_mono (fun w => (show w ≤ 2 * w by lia).trans
-    (Nat.le_mul_of_pos_left _ (Nat.two_pow_pos w))) tendsto_id
-
 /-- Flatten two independently indexed batch coordinates into one. The output graph may have
 arbitrary edges between the copies. -/
 private theorem batchVolume_le_of_power {K V E V' E' : Type} [CommSemiring K]
@@ -163,7 +157,7 @@ theorem constructs the sorting seed and verifies every compression in a fixed nu
 public theorem nine_quarters_le_omega_of_network_bounds (K : Type) [Field K]
     (compress : omega K < 9 / 4 → HasTensorPowerCompression K)
     (hard : ∃ σ : ℝ, 0 < σ ∧ ∀ᶠ w : ℕ in atTop, ∀ t : ℕ, 0 < t → t ≤ 2 ^ w →
-      (t * (2 ^ w * (2 * w)) : ℕ) * (w : ℝ) ^ σ < batchVolume K w t) :
+      (t * listBits w : ℕ) * (w : ℝ) ^ σ < batchVolume K w t) :
     9 / 4 ≤ omega K := by
   by_contra! hω
   obtain ⟨σ, hs, lower⟩ := hard

@@ -59,8 +59,7 @@ strict-PPT word model (`CslibFrontier/Crypto/Protocols/UC/PPT.lean`); no equival
 * `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_commitMsg`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_crsCommitNetR_openMsg`: polynomial-time
   constructors for commitment-channel replies.
-* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampWord`,
-  `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
+* `Cslib.Crypto.Protocols.UC.computableInPolyTime_clampCRS`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_elemLenBound`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeCommit`,
   `Cslib.Crypto.Protocols.UC.computableInPolyTime_dualModeVerify`,
@@ -121,9 +120,10 @@ enc_structure encCRSOpenMsg : CRSOpenMsg where
 `encSum encBool (encSum encCRSCommitMsg encCRSOpenMsg)`: `readCommit ↦ [false, false]`,
 `readOpen ↦ [false, true]`, `deliverCommit c ↦ true :: false :: encCRSCommitMsg c` and
 `deliverOpen o ↦ true :: true :: encCRSOpenMsg o`. Replies are encoded by
-`encOption (encSum (encOption encCRSCommitMsg) (encOption encCRSOpenMsg))`: `ack ↦ []`,
-`commitMsg none ↦ [true, false]`, `commitMsg (some c) ↦ true :: false :: true :: encCRSCommitMsg c`,
-`openMsg none ↦ [true, true]` and `openMsg (some o) ↦ true :: true :: true :: encCRSOpenMsg o`. -/
+`encSilentOption (encSum (encSilentOption encCRSCommitMsg) (encSilentOption encCRSOpenMsg))`:
+`ack ↦ []`, `commitMsg none ↦ [true, false]`,
+`commitMsg (some c) ↦ true :: false :: true :: encCRSCommitMsg c`, `openMsg none ↦ [true, true]` and
+`openMsg (some o) ↦ true :: true :: true :: encCRSOpenMsg o`. -/
 @[expose] def crsCommitRawNetPort : WordPort CRSCommitNetQ CRSCommitNetR :=
   let eqQ : CRSCommitNetQ ≃ Bool ⊕ (CRSCommitMsg ⊕ CRSOpenMsg) := {
     toFun := fun
@@ -155,7 +155,7 @@ enc_structure encCRSOpenMsg : CRSOpenMsg where
     queryDecoder :=
       (Decoder.sum Decoder.bool (Decoder.sum crsCommitMsgDecoder crsOpenMsgDecoder)).mapEquiv eqQ
     reply := eqR.toEmbedding.trans
-      (encOption (encSum (encOption encCRSCommitMsg) (encOption encCRSOpenMsg)))
+      (encSilentOption (encSum (encSilentOption encCRSCommitMsg) (encSilentOption encCRSOpenMsg)))
     replyDecoder :=
       (Decoder.option (Decoder.sum (Decoder.option crsCommitMsgDecoder)
         (Decoder.option crsOpenMsgDecoder))).mapEquiv eqR }
@@ -166,8 +166,8 @@ nested `WordPort.sum` layout of `Computational.outerNetPort`. Successive tag bit
 for requests and replies alike: `false :: _` the routed `fcom`-typed party port `fcomPartyPort`,
 `true :: false :: _` the commitment channel `crsCommitRawNetPort`, `true :: true :: false :: _` the
 routed party port of `fcrs` (request `(i, ())`: the framed unary party index; reply:
-`encOption encCRSTriple`), and `true :: true :: true :: _` the backdoor of `fcrs` (request `()`:
-the empty word; reply: `encCRSTriple`). -/
+`encSilentOption encCRSTriple`), and `true :: true :: true :: _` the backdoor of `fcrs` (request
+`()`: the empty word; reply: `encCRSTriple`). -/
 @[expose] def crsCommitRealNetPort :
     WordPort (RoutedNetQ 2 CommitmentInput CRSCommitFullNetQ)
       (RoutedNetR CommitmentOutput CRSCommitFullNetR) :=
@@ -178,7 +178,7 @@ the empty word; reply: `encCRSTriple`). -/
 
 private theorem crsCommitRawNetPort_reply (r : CRSCommitNetR) :
     crsCommitRawNetPort.reply r =
-      encOption (encSum (encOption encCRSCommitMsg) (encOption encCRSOpenMsg))
+      encSilentOption (encSum (encSilentOption encCRSCommitMsg) (encSilentOption encCRSOpenMsg))
         (match r with
           | .ack => none
           | .commitMsg c => some (.inl c)
@@ -188,7 +188,7 @@ private theorem crsCommitRawNetPort_reply (r : CRSCommitNetR) :
 private theorem crsCommitRealNetPort_reply (r : RoutedNetR CommitmentOutput CRSCommitFullNetR) :
     crsCommitRealNetPort.reply r =
       encSum fcomPartyPort.reply (encSum crsCommitRawNetPort.reply
-        (encSum (encOption encCRSTriple) encCRSTriple)) r :=
+        (encSum (encSilentOption encCRSTriple) encCRSTriple)) r :=
   rfl
 
 /-! ### Polynomial-time case analysis on requests and reply constructors -/
@@ -240,21 +240,23 @@ theorem computableInPolyTime_crsCommitRealNetPort_query_elim {β : Type} {out : 
 time into `crsCommitRawNetPort.reply`. -/
 @[fun_prop] theorem computableInPolyTime_crsCommitNetR_commitMsg {α : Type}
     {enc : α ↪ List Bool} {c : α → Option CRSCommitMsg}
-    (hc : ComputableInPolyTime c enc (encOption encCRSCommitMsg)) :
+    (hc : ComputableInPolyTime c enc (encSilentOption encCRSCommitMsg)) :
     ComputableInPolyTime (fun a => (PlainNetR.commitMsg (c a) : CRSCommitNetR)) enc
       crsCommitRawNetPort.reply :=
   ((ComputableInPolyTime.optionSome _).comp
-    ((ComputableInPolyTime.sumInl _ (encOption encCRSOpenMsg)).comp hc)).of_enc_eq fun _ => rfl
+    ((ComputableInPolyTime.sumInl _ (encSilentOption encCRSOpenMsg)).comp hc)).of_enc_eq
+      fun _ => rfl
 
 /-- Wrapping a computed optional opening as `PlainNetR.openMsg` is computable in polynomial time
 into `crsCommitRawNetPort.reply`. -/
 @[fun_prop] theorem computableInPolyTime_crsCommitNetR_openMsg {α : Type}
     {enc : α ↪ List Bool} {o : α → Option CRSOpenMsg}
-    (ho : ComputableInPolyTime o enc (encOption encCRSOpenMsg)) :
+    (ho : ComputableInPolyTime o enc (encSilentOption encCRSOpenMsg)) :
     ComputableInPolyTime (fun a => (PlainNetR.openMsg (o a) : CRSCommitNetR)) enc
       crsCommitRawNetPort.reply :=
   ((ComputableInPolyTime.optionSome _).comp
-    ((ComputableInPolyTime.sumInr (encOption encCRSCommitMsg) _).comp ho)).of_enc_eq fun _ => rfl
+    ((ComputableInPolyTime.sumInr (encSilentOption encCRSCommitMsg) _).comp ho)).of_enc_eq
+      fun _ => rfl
 
 /-! ### Lengths of encoded records and replies -/
 
@@ -302,8 +304,8 @@ theorem length_crsCommitRealNetPort_reply_le {B L : ℕ}
   all_goals
     simp only [CRSCommitReplyFits] at h
     simp only [crsCommitRealNetPort_reply, crsCommitRawNetPort_reply, encSum_inl, encSum_inr,
-      encOption_some, encOption_none, List.length_cons, List.length_nil, length_encCRSTriple,
-      length_encCRSCommitMsg, length_encCRSOpenMsg]
+      encSilentOption_some, encSilentOption_none, List.length_cons, List.length_nil,
+      length_encCRSTriple, length_encCRSCommitMsg, length_encCRSOpenMsg]
     omega
 
 /-- Decoding an arbitrary word as a `CRSCommitMsg` and encoding the result again adds at most one
@@ -332,13 +334,6 @@ theorem length_deliverCommit_le_of_decode_crsCommitRealNetPort (req : List Bool)
 
 /-! ### Sizes of the dual-mode primitives -/
 
-/-- A clamped word has at most `bound` bits. -/
-theorem length_clampWord_le (bound : ℕ) (w : List Bool) : (clampWord bound w).length ≤ bound := by
-  unfold clampWord
-  split_ifs with h
-  · exact h
-  · exact Nat.zero_le _
-
 /-- Every word of a clamped CRS triple has at most `bound` bits. -/
 theorem length_clampCRS_le (bound : ℕ) (crs : CRSTriple) :
     (clampCRS bound crs).h.length ≤ bound ∧ (clampCRS bound crs).u.length ≤ bound ∧
@@ -352,14 +347,6 @@ theorem length_smul_encode_le (F : PrimeOrderGroupFamily) (desc : F.Desc) (a : �
   exact length_encode_le_elemLenBound F desc _
 
 /-! ### Polynomial-time certificates for the dual-mode primitives -/
-
-/-- Clamping a computed word to a computed unary bound is computable in polynomial time. -/
-@[fun_prop] theorem computableInPolyTime_clampWord {α : Type} {enc : α ↪ List Bool}
-    {bound : α → ℕ} {w : α → List Bool} (hb : ComputableInPolyTime bound enc encUnary)
-    (hw : ComputableInPolyTime w enc encBits) :
-    ComputableInPolyTime (fun a => clampWord (bound a) (w a)) enc encBits :=
-  ComputableInPolyTime.ite_decide ((ComputableInPolyTime.length_bits_comp hw).unary_le' hb) hw
-    (.const [])
 
 /-- Clamping a computed CRS triple to a computed unary bound is computable in polynomial time. -/
 @[fun_prop] theorem computableInPolyTime_clampCRS {α : Type} {enc : α ↪ List Bool}
@@ -420,7 +407,7 @@ and commitment is computable in polynomial time. -/
     (hx : ComputableInPolyTime x enc encNat) (hw : ComputableInPolyTime wDelta enc encBits)
     (hc : ComputableInPolyTime c enc encCRSCommitMsg) :
     ComputableInPolyTime (fun a => dualModeExtract F (d a) (x a) (wDelta a) (c a)) enc
-      (encOption encBool) := by
+      (encSilentOption encBool) := by
   have hc₂ := encCRSCommitMsg_c₂_polyTime hc
   have hxC := PrimeOrderGroupFamily.computableInPolyTime_smul_comp hd hx
     (encCRSCommitMsg_c₁_polyTime hc)

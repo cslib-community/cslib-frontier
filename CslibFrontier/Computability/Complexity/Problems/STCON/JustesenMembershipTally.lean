@@ -89,7 +89,7 @@ theorem justesenSourceMembershipMachine_parts_inSpace
     ComputableInSpace M.query E encNat (fun s => (E s).length) ∧
       ComputableInSpace M.next encStep E (fun p => (encStep p).length) ∧
       ComputableInSpace M.halted E encBool (fun s => (E s).length) ∧
-      ComputableInSpace MembershipTally.retainedReply E (encOption encBool)
+      ComputableInSpace MembershipTally.retainedReply E (encSilentOption encBool)
         (fun s => (E s).length) := by
   intro M E encStep
   let edge := justesenWeightedSubdivisionCallback ntm

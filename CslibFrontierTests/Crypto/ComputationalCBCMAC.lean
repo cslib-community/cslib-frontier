@@ -117,7 +117,7 @@ example : lpBlockValid (fun _ => 2) 2 [true] = false := by decide
 example :
     macSigningOracleOn (lpBlockValid (fun _ => 2)) (lengthPrependedCbcMacFamily xnorFamily)
       2 [true, false] ((), [true]) [] = pure ([], []) := by
-  simp [macSigningOracleOn, lpBlockValid]
+  simp [macSigningOracleOn, macChannelSigningOracleOn, lpBlockValid]
 
 example : cbcMacQuery (fun _ => 2) 2 ((), []) = pure [] := by
   simp [cbcMacQuery, cbcBlockValid]

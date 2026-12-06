@@ -403,6 +403,72 @@ theorem liftMultiParty_map {m n : ℕ} {SubIn SubOut NQ NR α β : Type} (f : α
     liftMultiParty (NQ := NQ) (NR := NR) (f <$> program) = f <$> liftMultiParty program :=
   OracleComp.interpret_map _ _ _
 
+/-- Lifting a pure value through `liftMultiParty` yields the pure value. -/
+theorem liftMultiParty_pure {m n : ℕ} {SubIn SubOut NQ NR α : Type} (a : α) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (pure a) = pure a :=
+  OracleComp.interpret_pure _ a
+
+/-- Lifting a bind through `liftMultiParty` distributes over the continuation. -/
+theorem liftMultiParty_bind {m n : ℕ} {SubIn SubOut NQ NR α β : Type}
+    (program : ProbOracleComp (multiPartySpec m n SubIn SubOut) α)
+    (k : α → ProbOracleComp (multiPartySpec m n SubIn SubOut) β) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (program >>= k) = liftMultiParty program >>= fun a => liftMultiParty (k a) :=
+  OracleComp.interpret_bind _ program k
+
+/-- Lifting an embedded coin-sampling program through `liftMultiParty` leaves it unchanged. -/
+theorem liftMultiParty_sample {m n : ℕ} {SubIn SubOut NQ NR α : Type} (p : ProbComp α) :
+    liftMultiParty (m := m) (n := n) (SubIn := SubIn) (SubOut := SubOut) (NQ := NQ) (NR := NR)
+      (ProbOracleComp.sample p) = ProbOracleComp.sample p := by
+  rw [liftMultiParty]
+  erw [ProbOracleComp.interpret_sample]
+  exact (OracleComp.substitute_eq_interpret _ _).symm
+
+/-- A subroutine party call `(c.session, c.party)` with `c.input` passes through `liftMultiParty`
+as a session-indexed party query. -/
+theorem liftMultiParty_query {m n : ℕ} {SubIn SubOut NQ NR : Type}
+    (c : SubSessionCall m n SubIn) :
+    liftMultiParty (NQ := NQ) (NR := NR)
+        (ProbOracleComp.query (spec := multiPartySpec m n SubIn SubOut) c) =
+      ProbOracleComp.query
+        (spec := SSP.sessionSpec m (protocolSpec n SubIn SubOut NQ NR))
+        (c.session, Sum.inl (c.party, c.input)) :=
+  OracleComp.interpret_query _ _
+
+/-- Private samples lifted through `liftMultiParty` marginalize out of closed evaluation. -/
+theorem closeEval_runFrom_liftMultiParty_sample_bind {m n : ℕ}
+    {SubIn SubOut NQ NR α β : Type}
+    (M : Machine OracleSpec.empty (SSP.sessionSpec m (protocolSpec n SubIn SubOut NQ NR)))
+    (p : ProbComp α) (k : α → ProbOracleComp (multiPartySpec m n SubIn SubOut) β)
+    (s : M.State) :
+    Machine.closeEval (M.runFrom (liftMultiParty (NQ := NQ) (NR := NR)
+        (ProbOracleComp.sample p >>= k)) s) =
+      p.eval.bind fun a =>
+        Machine.closeEval (M.runFrom (liftMultiParty (NQ := NQ) (NR := NR) (k a)) s) :=
+  closeEval_runFrom_interpret_sumHandler_sample_bind M _ p k s
+
+/-- Stepping a deterministic subroutine party query inside `sessionRouter` under `liftMultiParty`.
+-/
+theorem closeEval_runFrom_sessionRouter_liftMultiParty_query_pure {m n : ℕ}
+    {SubIn SubOut NQ NR α : Type} (C : Finset (Fin n))
+    (σ : Fin m → Machine OracleSpec.empty (protocolSpec n SubIn SubOut NQ NR))
+    (c : SubSessionCall m n SubIn)
+    (s : (sessionRouter C σ).State) (r : Option SubOut) (s' : (σ c.session).State)
+    (cont : Option SubOut → ProbOracleComp (multiPartySpec m n SubIn SubOut) α)
+    (hstep : Machine.closeEval
+      (((corruptRouter C (σ c.session)).handle (.inl (c.party, c.input))).run (s c.session)) =
+      PMF.pure (r, s')) :
+    Machine.closeEval ((sessionRouter C σ).runFrom
+        (liftMultiParty (ProbOracleComp.query c >>= cont)) s) =
+      Machine.closeEval ((sessionRouter C σ).runFrom
+        (liftMultiParty (cont r)) (Function.update s c.session s')) := by
+  erw [liftMultiParty_bind, liftMultiParty_query]
+  refine Machine.closeEval_runFrom_query_pure (sessionRouter C σ)
+    (c.session, Sum.inl (c.party, c.input)) s r (Function.update s c.session s') _ ?_
+  erw [SSP.parFin_handle, Machine.closeEval_map, hstep, PMF.pure_map]
+  rfl
+
 private theorem liftMultiSubNet_map {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR α β : Type}
     (j : Fin m) (f : α → β)
     (program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α) :
@@ -416,13 +482,15 @@ private theorem liftSessionNet_map {m n : ℕ} {SubIn SubOut NQ NR α β : Type}
     liftSessionNet j (f <$> program) = f <$> liftSessionNet j program :=
   OracleComp.interpret_map _ _ _
 
-private theorem multiHybridWrap_handle_inl {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
+/-- Party-port activation of `multiHybridWrap M` lifts the underlying hybrid activation. -/
+theorem multiHybridWrap_handle_inl {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (p : Fin n × In) (s : M.State) :
     ((multiHybridWrap (NQ := NQ) (NR := NR) M).handle (.inl p)).run s =
       liftMultiParty ((M.handle (.inl p)).run s) := rfl
 
-private theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
+/-- Outer network activation of `multiHybridWrap M` tags the reply with `Sum.inl`. -/
+theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (q : NetQ) (s : M.State) :
@@ -431,7 +499,8 @@ private theorem multiHybridWrap_handle_inr_outer {m n : ℕ}
   change liftMultiParty ((Sum.inl <$> M.handle (.inr q)).run s) = _
   rw [StateT.run_map, liftMultiParty_map]
 
-private theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
+/-- Subroutine network activation of `multiHybridWrap M` forwards directly to session `j`. -/
+theorem multiHybridWrap_handle_inr_sub {m n : ℕ}
     {In Out NetQ NetR SubIn SubOut NQ NR : Type}
     (M : Machine (multiPartySpec m n SubIn SubOut) (protocolSpec n In Out NetQ NetR))
     (j : Fin m) (q : NQ) (s : M.State) :
@@ -575,47 +644,18 @@ private theorem runFrom_sessionRouter_liftSessionNet {m n : ℕ} {SubIn SubOut N
     (sessionRouter C φ).runFrom (liftSessionNet j program) s =
       (fun x => (x.1, Function.update s j x.2)) <$>
         (corruptRouter C (φ j)).runFrom (liftNet program) (s j) := by
-  induction program using OracleComp.induction generalizing s with
-  | pure a =>
-    simp only [liftSessionNet, Machine.liftRightProgram_pure, OracleComp.interpret_pure,
-      Machine.runFrom_pure, map_pure]
-    erw [Function.update_eq_self]
-    rfl
-  | query_bind q cont ih =>
-    cases q with
-    | inl k =>
-      have h₁ : liftSessionNet (NQ := NQ) (NR := NR) j
-          (OracleComp.query (spec := probOracleSpec (netSpec (RoutedNetQ n SubIn NQ)
-            (RoutedNetR SubOut NR))) (Sum.inl k)) =
-          ProbOracleComp.sample (ProbComp.unifFin k) := by
-        simp only [liftSessionNet, OracleComp.interpret_query, sumHandler, ProbOracleComp.sample,
-          ProbComp.unifFin, OracleComp.substitute_query]
-      have h₂ : liftNet (n := n) (In := SubIn) (Out := SubOut)
-          (OracleComp.query (spec := probOracleSpec (netSpec (RoutedNetQ n SubIn NQ)
-            (RoutedNetR SubOut NR))) (Sum.inl k)) =
-          ProbOracleComp.sample (ProbComp.unifFin k) := by
-        rw [liftNet, ← Machine.liftRightProgram_sample (partySpec n SubIn SubOut)]; rfl
-      simp only [liftSessionNet, liftNet]
-      change (sessionRouter C φ).runFrom
-          (liftSessionNet j (OracleComp.query (.inl k)) >>= fun a =>
-            liftSessionNet j (cont a)) s =
-        (fun x => (x.1, Function.update s j x.2)) <$> (corruptRouter C (φ j)).runFrom
-          (liftNet (OracleComp.query (.inl k)) >>= fun a => liftNet (cont a)) (s j)
-      rw [h₁, h₂, Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_sample,
-        Machine.runFrom_sample, bind_map_left, bind_map_left, map_bind]
-      exact bind_congr fun a => ih a s
-    | inr e =>
-      simp only [liftSessionNet, liftNet]
-      change (sessionRouter C φ).runFrom
-          (ProbOracleComp.query (j, Sum.inr e) >>= fun a => liftSessionNet j (cont a)) s =
-        (fun x => (x.1, Function.update s j x.2)) <$> (corruptRouter C (φ j)).runFrom
-          (ProbOracleComp.query (Sum.inr e) >>= fun a => liftNet (cont a)) (s j)
-      rw [Machine.runFrom_bind, Machine.runFrom_bind, Machine.runFrom_query, Machine.runFrom_query]
-      erw [SSP.parFin_handle, bind_map_left, map_bind]
-      refine bind_congr fun x => ?_
-      rw [ih x.1 (Function.update s j x.2)]
-      erw [Function.update_self]
-      exact congrArg (· <$> _) (funext fun y => by erw [Function.update_idem])
+  -- Both runs make the same calls; the router's state is the frame `s` with session `j` replaced.
+  refine (bind_pure _).symm.trans ((Machine.runFrom_interpret_intertwine (sessionRouter C φ)
+    (corruptRouter C (φ j)) (fun q => ProbOracleComp.query (j, Sum.inr q))
+    (fun q => ProbOracleComp.query (Sum.inr q)) (fun _ => True)
+    (fun s₁ s₂ => s₁ = Function.update s j s₂) program
+    (.of_forall (fun q => by cases q <;> trivial) _) s (s j) (Function.update_eq_self j s).symm
+    pure (fun (a, t) => pure (a, Function.update s j t)) (fun a _ _ h => by rw [h])
+    fun q s₁ s₂ k₁ k₂ _ hR hk => ?_).trans (bind_pure_comp _ _))
+  subst hR
+  erw [Machine.runFrom_query, Machine.runFrom_query, SSP.parFin_handle, bind_map_left,
+    Function.update_self]
+  exact bind_congr fun (r, t) => hk r _ t (Function.update_idem ..)
 
 private theorem eval_run_parLiftAdversary_comp_sessionRouter {m n : ℕ}
     {SubIn SubOut NQ₁ NR₁ NQ₂ NR₂ α : Type}
@@ -638,7 +678,8 @@ private theorem eval_run_parLiftAdversary_comp_sessionRouter {m n : ℕ}
       (ProbComp.eval_pi_pair (fun j => (φ j).init) (fun j => (S j).init))
     rw [← ProbComp.eval_pi_map] at hpair
     simp only [map_bind, map_pure, Prod.swap_prod_mk, PMF.map_bind, PMF.map_comp] at hpair
-    dsimp only [Machine.comp, parLiftAdversary, sessionRouter, SSP.parFin]
+    dsimp only [Machine.comp, parLiftAdversary, sessionRouter, SSP.parFin, SSP.prodOfDep,
+      SSP.parFinDep]
     simp only [ProbComp.eval_bind, ProbComp.eval_pure, PMF.map_bind, PMF.pure_map]
     exact hpair.symm
   · rintro ⟨j, q⟩ ⟨sS, sφ⟩
@@ -662,8 +703,8 @@ private theorem eval_run_parLiftAdversary_comp_sessionRouter {m n : ℕ}
       repeat erw [ProbComp.eval_map]
       repeat erw [PMF.map_comp]
       refine congrArg (PMF.map · _) (funext fun ⟨r, sφ'⟩ => ?_)
-      dsimp only [sessionRouter, parLiftAdversary, SSP.parFin, Function.comp_apply,
-        Prod.map_apply, id_eq] at r sφ' sS sφ ⊢
+      dsimp only [sessionRouter, parLiftAdversary, SSP.parFin, SSP.prodOfDep, SSP.parFinDep,
+        Function.comp_apply, Prod.map_apply, id_eq] at r sφ' sS sφ ⊢
       erw [Equiv.prodAssoc_apply]
       refine Prod.ext rfl (funext fun i => ?_)
       obtain rfl | hi := eq_or_ne i j <;> simp [*]
@@ -740,11 +781,18 @@ theorem advantage_composeFamily_le_sum {m n : ℕ}
 private theorem isQueryBounded_liftMultiParty {m n : ℕ} {SubIn SubOut NQ NR α : Type}
     {program : ProbOracleComp (multiPartySpec m n SubIn SubOut) α} {t : ℕ}
     (h : OracleComp.IsQueryBounded program t) :
-    OracleComp.IsQueryBounded (liftMultiParty (NQ := NQ) (NR := NR) program) t := by
-  refine OracleComp.IsCostBounded.interpret (fun q => ?_) h
-  cases q with
-  | inl k => exact OracleComp.IsCostBounded.query (Sum.inl k)
-  | inr c => exact OracleComp.IsCostBounded.query (Sum.inr (c.session, Sum.inl (c.party, c.input)))
+    OracleComp.IsQueryBounded (liftMultiParty (NQ := NQ) (NR := NR) program) t :=
+  h.interpret fun | .inl _ => .query _ | .inr _ => .query _
+
+private theorem isQueryBounded_liftMultiSubNet {m n : ℕ}
+    {In Out NetQ NetR SubIn SubOut NQ NR α : Type} (j : Fin m)
+    {program : ProbOracleComp (netSpec (RoutedNetQ n SubIn NQ) (RoutedNetR SubOut NR)) α}
+    {t : ℕ} (h : OracleComp.IsQueryBounded program t) :
+    OracleComp.IsQueryBounded
+      (liftMultiSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) j program) t :=
+  h.interpret fun
+    | .inl _ => .query _
+    | .inr _ => (OracleComp.isCostBounded_map_iff _ _ _).mpr (.query _)
 
 /-- Wrapping a `t`-bounded multi-session hybrid machine yields a `(t + 1)`-bounded machine
 (accounting for `1`-query forwarding of `.inr (.sub j q)`). -/
@@ -755,18 +803,12 @@ theorem isBounded_multiHybridWrap {m n : ℕ} {In Out NetQ NetR SubIn SubOut NQ 
   refine ⟨h.1.mono (Nat.le_succ t), fun q s => ?_⟩
   rcases q with p | outer | ⟨j, q⟩
   · exact (isQueryBounded_liftMultiParty (h.2 (.inl p) s)).mono (Nat.le_succ t)
-  · dsimp only [multiHybridWrap] at s ⊢
-    change OracleComp.IsQueryBounded
-      (liftMultiParty ((Sum.inl <$> M.handle (.inr outer)).run s)) (t + 1)
-    rw [StateT.run_map, liftMultiParty_map, ← bind_pure_comp]
-    refine ((isQueryBounded_liftMultiParty (h.2 (.inr outer) s)).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_succ t)
-  · change OracleComp.IsQueryBounded ((StateT.lift (Sum.inr <$>
-      ProbOracleComp.query (spec := SSP.sessionSpec m (protocolSpec n SubIn SubOut NQ NR))
-        (j, Sum.inr q))).run s) (t + 1)
-    rw [StateT.run_lift, bind_pure_comp, Functor.map_map, ← bind_pure_comp]
-    exact ((OracleComp.IsCostBounded.query (Sum.inr (j, Sum.inr q))).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (Nat.le_add_left 1 t)
+  · erw [multiHybridWrap_handle_inr_outer]
+    exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr
+      (isQueryBounded_liftMultiParty (h.2 (.inr outer) s))).mono (Nat.le_succ t)
+  · erw [multiHybridWrap_handle_inr_sub]
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((OracleComp.IsCostBounded.query _).mono (Nat.le_add_left 1 t))
 
 /-- Absorbing a `pρ`-bounded multi-session hybrid protocol into a `pZ`-bounded environment gives
 query bound `(absorbPoly pZ pρ).eval κ`. -/
@@ -811,24 +853,15 @@ theorem multiHybridSim_polyBounded {m n : ℕ}
       (OracleComp.isCostBounded_pi fun j => (hS j κ C).1).mono (Nat.le_succ (m * pS.eval κ))
   · rcases q with p | outer | ⟨j, q⟩
     -- outer and environment-facing queries are forwarded with one call
-    iterate 2
-      dsimp only [multiHybridSim, multiHybridSimMachine] at s ⊢
-      rw [StateT.run_lift, bind_pure_comp, Functor.map_map, ← bind_pure_comp]
-      exact ((OracleComp.IsCostBounded.query _).bind fun _ =>
-        OracleComp.IsCostBounded.pure _ 0).mono (by simp)
-    dsimp only [multiHybridSim, multiHybridSimMachine, StateT.run] at s ⊢
-    rw [liftMultiSubNet_map, ← bind_pure_comp]
-    have hsub : OracleComp.IsQueryBounded
-        (liftMultiSubNet (In := In) (Out := Out) (NetQ := NetQ) (NetR := NetR) j
-          (((S j κ C).handle q).run (s j))) (pS.eval κ) := by
-      refine OracleComp.IsCostBounded.interpret (fun r => ?_) ((hS j κ C).2 q (s j))
-      cases r with
-      | inl k => exact OracleComp.IsCostBounded.query (Sum.inl k)
-      | inr q' =>
-        dsimp only [sumHandler]
-        rw [← bind_pure_comp]
-        exact (OracleComp.IsCostBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-    refine (hsub.bind fun _ => OracleComp.IsCostBounded.pure _ 0).mono ?_
+    · erw [multiHybridSimMachine_handle_inl]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query _).mono (by simp))
+    · erw [multiHybridSimMachine_handle_inr_outer]
+      exact (OracleComp.isCostBounded_map_iff _ _ _).mpr
+        ((OracleComp.IsCostBounded.query _).mono (by simp))
+    erw [multiHybridSimMachine_handle_inr_sub]
+    refine (OracleComp.isCostBounded_map_iff _ _ _).mpr
+      ((isQueryBounded_liftMultiSubNet j ((hS j κ C).2 q (s j))).mono ?_)
     simpa using (Nat.le_mul_of_pos_left (pS.eval κ) j.pos).trans (Nat.le_succ _)
 
 /-- Pointwise monotonicity of `sessionHopPoly` in the simulator polynomial bound `pD`. -/

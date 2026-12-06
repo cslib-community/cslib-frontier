@@ -119,7 +119,7 @@ end Data
 theorem computableInPolyTime_lastOcc {qs : α → List ℕ} {j p : α → ℕ}
     (hqs : ComputableInPolyTime qs inp (encList encUnary))
     (hj : ComputableInPolyTime j inp encUnary) (hp : ComputableInPolyTime p inp encUnary) :
-    ComputableInPolyTime (fun a => lastOcc (qs a) (j a) (p a)) inp (encOption encUnary) := by
+    ComputableInPolyTime (fun a => lastOcc (qs a) (j a) (p a)) inp (encSilentOption encUnary) := by
   unfold lastOcc
   exact findWithInput (listReverseWithInput (range.comp hp))
     (decide_eq' (listGetDWithInput (hqs.comp (fst _ _)) (snd _ _) 0) (hj.comp (fst _ _)))
@@ -143,7 +143,7 @@ theorem computableInPolyTime_gatePorts {c i : α → ℕ} (hc : ComputableInPoly
     (unary_mul' (const 2) (unary_add' (unary_add' (unary_mul' (hc.comp (fst _ _))
       (hN.comp (fst _ _))) (hb.comp (fst _ _))) (snd _ _)))) ?_
   have hl : ComputableInPolyTime (fun p : α × ℕ => lastOcc (occurrences (gs p.1)) p.2
-      (base (gs p.1) (i p.1))) (encProd inp encUnary) (encOption encUnary) :=
+      (base (gs p.1) (i p.1))) (encProd inp encUnary) (encSilentOption encUnary) :=
     computableInPolyTime_lastOcc (computableInPolyTime_occurrences (hgs.comp (fst _ _)))
       (snd _ _) (hb.comp (fst _ _))
   exact mapWithInput (filterWithInput hq (optionIsSome hl))

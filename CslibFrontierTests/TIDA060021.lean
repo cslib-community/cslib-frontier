@@ -7,10 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Control.Except
+import CslibFrontier.Tactic.DecideParse
 import CslibFrontier.Languages.Electrical.NetlistCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
-import Mathlib.Analysis.Real.Pi.Bounds
 
 /-! # TIDA-060021: the two stages of a fourth-order active low-pass, certified from netlist text
 
@@ -159,21 +158,12 @@ the lower and upper gain checks on the widened band. -/
 /-- A frequency of the band, in rad/s, lies in the widened band. -/
 theorem mem_toFreqBand {b : GainBand} (h₀ : 0 ≤ b.flo) {f : ℝ} (hf : b.Mem f) :
     b.toFreqBand.Mem (2 * π * f) := by
-  have := Real.pi_lt_d4
-  have := Real.pi_gt_d4
-  have h₀' : (0 : ℝ) ≤ b.flo := by exact_mod_cast h₀
-  have hf₀ : 0 ≤ f := h₀'.trans hf.1
-  refine ⟨?_, fun w hw => ?_⟩
-  · rw [abs_of_nonneg (by positivity)]
-    simp only [toFreqBand]
-    push_cast
-    nlinarith [hf.1]
-  · simp only [toFreqBand, Option.mem_def, Option.map_eq_some_iff] at hw
-    obtain ⟨h, hh, rfl⟩ := hw
-    have := hf.2 h hh
-    rw [abs_of_nonneg (by positivity)]
-    push_cast
-    nlinarith
+  have hf₀ : 0 ≤ f := (by exact_mod_cast h₀ : (0 : ℝ) ≤ b.flo).trans hf.1
+  refine FreqBand.mem_two_pi_mul (B := ⟨b.flo, b.fhi⟩) (by simp only [toFreqBand]; nlinarith)
+    (fun w hw => ?_) (FreqBand.mem_of_nonneg hf₀ hf.1 hf.2)
+  obtain ⟨h, hh, rfl⟩ := Option.mem_map.1 hw
+  have : (0 : ℝ) ≤ h := hf₀.trans (hf.2 h hh)
+  exact ⟨h, hh, by nlinarith [(by exact_mod_cast this : (0 : ℚ) ≤ h)]⟩
 
 /-- **A checked gain band bounds the gain**: `lo ≤ ‖H (2π f i) 0 j‖ ≤ hi` on the band. -/
 theorem bounds_of_check {n m : ℕ} {G : RatLTI n m 1} {j : Fin m} {b : GainBand}
@@ -257,8 +247,8 @@ abbrev opaParsed : ParsedNetlist where
   branchNames := ["V1".toList, "I1".toList, "GA".toList, "RPA".toList, "CPA".toList,
     "EXA".toList, "RXA".toList, "CXA".toList, "EA".toList, "ROA".toList, "LOA".toList, "RLA".toList]
 /-- **The reading of the macromodel text.** -/
-theorem opaText_parse : parse opaText = .ok opaParsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem opaText_parse : parse opaText = .ok opaParsed := by
+  decide_parse
 
 /-- The certificate of `opaText`. -/
 def opaCert : NetlistCert where
@@ -491,8 +481,8 @@ abbrev stage1Parsed : ParsedNetlist where
     "GA".toList, "RPA".toList, "CPA".toList, "EXA".toList, "RXA".toList, "CXA".toList,
     "EA".toList, "ROA".toList, "LOA".toList, "RLA".toList, "RLOAD".toList]
 /-- **The reading of the stage 1 text.** -/
-theorem stage1Text_parse : parse stage1Text = .ok stage1Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem stage1Text_parse : parse stage1Text = .ok stage1Parsed := by
+  decide_parse
 
 /-- The certificate of `stage1Text`. -/
 def stage1Cert : NetlistCert where
@@ -769,8 +759,8 @@ abbrev stage2Parsed : ParsedNetlist where
     "GB".toList, "RPB".toList, "CPB".toList, "EXB".toList, "RXB".toList, "CXB".toList,
     "EB".toList, "ROB".toList, "LOB".toList, "RLB".toList, "RLOAD".toList]
 /-- **The reading of the stage 2 text.** -/
-theorem stage2Text_parse : parse stage2Text = .ok stage2Parsed :=
-  Except.toOption_eq_some_iff.mp (by decide +kernel)
+theorem stage2Text_parse : parse stage2Text = .ok stage2Parsed := by
+  decide_parse
 
 /-- The certificate of `stage2Text`. -/
 def stage2Cert : NetlistCert where
