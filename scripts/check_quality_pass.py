@@ -2,25 +2,31 @@
 """Advisory check for `Quality pass:` (`Q1`–`Q5`) in post-#10911 library PR descriptions.
 
 Usage: python3 scripts/check_quality_pass.py (--pr N | --file PATH | --event PATH)
-           [--base REF] [--root DIR] [--created-at ISO] [--cutoff ISO]
-           [--github] [--strict]
+           [--base REF] [--root DIR] [--created-at ISO] [--cutoff ISO] [--github] [--strict]
 
-Under `policy/review.md` (`#review-cycle`), library pull requests (touching at least one `.lean`
-module under `CslibFrontier/`, excluding `CslibFrontier.lean`-only aggregate edits) opened after
-PR #10911 landed `.github/pull_request_template.md`'s `Quality pass:` block carry answers for
-`Q1`–`Q5`, with optional template status words (`changed`, `checked`, `declined`, or `n/a`).
+Recognized PR template grammar (linear `O(n)` scan; general Markdown is out of scope):
+- Preprocessing strips fenced code blocks (``` / ~~~, 0–3 leading spaces) and closed `<!-- -->`.
+- Header: column-0 standalone line (case-insensitive, optional trailing spaces/tabs): plain
+  `Quality pass:` (or wrapped in `**` / `` ` ``; `:` required outside headings), or ATX heading
+  (`#`–`######` + space/tab) with optional trailing `:`. The last recognized header wins.
+- Items: column-0 `-` or `*` list lines for `Q1`–`Q5` (case-insensitive, optional `**` / `` ` ``),
+  skipping range lines (`- Q1–Q5: ...`). Optional template labels (`Reuse (...):`, `Proofs —`,
+  `(Reuse):`) are stripped. If a tag repeats, the last occurrence wins.
+- Wrapped answers: indented non-blank lines (`  ` / `\\t`) attach across blank lines (including
+  sub-bullets and indented headings like `  #### Details`); unindented non-bullet lines attach
+  without a blank line. Blocks end at a column-0 ATX heading, thematic break (`---`/`***`/`___`),
+  or unindented prose after a blank line once any `Q1`–`Q5` list line has been seen.
+- Placeholders: empty text, ellipses/punctuation, stripped comments, bare labels, `<...>` (except
+  `http(s)://`), `TODO`/`TBD`/etc., and status tags with empty/placeholder payloads.
+- Other layouts (mentions of `Quality pass` or >=2 distinct `Q1`–`Q5` tags outside this form:
+  `Quality pass: Q1–Q5`, inline prose, tables, `### Q1` headings, non-list blocks) get a
+  non-blocking format advisory. `policy/review.md`'s author-review requirement still applies to
+  every accepted format.
 
-Only `pull_request.body` at workflow run time is inspected (`pull_request` triggers default to
-`opened`, `synchronize`, and `reopened`, not description edits or comments). A newer `Quality pass:`
-edit in the PR description or a later comment by the PR author also satisfies `policy/review.md`.
-
-Pre-cutoff PRs and non-library PRs emit nothing and exit 0. Otherwise the tool is strictly advisory
-and exits 0 by default; `--strict` exits 1 on a missing `Quality pass:` block, missing `Q1`–`Q5`
-items, or empty/placeholder items (missing template status words remain a gentle advisory note).
-With `--github`, non-clean runs append a Markdown section to `$GITHUB_STEP_SUMMARY` and print a
-`::notice` annotation.
+Inspects only `pull_request.body` at run time (`opened`/`synchronize`/`reopened`); a newer edit or
+author comment satisfies `policy/review.md`. Pre-cutoff (`#10911`) and non-library PRs emit nothing
+and exit 0. Default exit is 0; `--strict` exits 1 only on missing block/item or placeholder.
 """
-
 from __future__ import annotations
 
 import argparse
@@ -37,61 +43,42 @@ ROOT = Path(__file__).resolve().parents[1]
 TITLE = "Quality pass notice"
 ITEMS = ("Q1", "Q2", "Q3", "Q4", "Q5")
 STATUS_TAGS = ("changed", "checked", "declined", "n/a")
-
-# PR #10911 (`b7b7fcefdb9d5fc858ca3af7f61165fb152d33ea`) introduced `Quality pass:` in
-# `.github/pull_request_template.md`. Its merge-queue commit timestamp (`%cI`) is
-# `2026-12-04T14:46:17Z`, and GitHub merged it to `main` (`mergedAt`) at `2026-12-04T14:55:22Z`.
-# Use `mergedAt` (strictly-after `>`) so PRs opened while #10911 was still building in the merge
-# queue (e.g. #11001 at `2026-12-04T14:54:55Z`) are treated as pre-cutoff per `policy/review.md`.
+# PR #10911 (`b7b7fcefdb9d5fc858ca3af7f61165fb152d33ea`) GitHub `mergedAt` (strict `>`).
 TEMPLATE_CUTOFF = "2026-12-04T14:55:22Z"
 
-_MASK_RE = re.compile(
-    r"^ {0,3}(?P<bt>`{3,})[^`\n]*\n.*?(?:^ {0,3}(?P=bt)`*[ \t]*(?:\n|\Z)|\Z)"
-    r"|^ {0,3}(?P<tl>~{3,})[^\n]*\n.*?(?:^ {0,3}(?P=tl)~*[ \t]*(?:\n|\Z)|\Z)"
-    r"|(?P<code>(?<!`)(?P<ct>`+)(?!`)[^\n]*?(?<!`)(?P=ct)(?!`))"
-    r"|<!--.*?-->",
-    re.M | re.S,
+_PLAIN_HDRS = frozenset({
+    "quality pass:", "**quality pass:**", "**quality pass**:", "`quality pass:`", "`quality pass`:",
+})
+_ATX_HDRS = _PLAIN_HDRS | frozenset({"quality pass", "**quality pass**", "`quality pass`"})
+_ATX_RE = re.compile(r"#{1,6}(?:[ \t]+|$)")
+_BULLET_RE = re.compile(r"[-*][ \t]+")
+_ITEM_RE = re.compile(r"[-*][ \t]+(?:\*\*|`)?(?P<tag>Q[1-5])\b(?:\*\*|`)?(?P<rest>.*)", re.I)
+_RANGE_RE = re.compile(r"[ \t]*[–—\-][ \t]*(?:\*\*|`)?Q[2-5]\b", re.I)
+_DELIM_RE = re.compile(
+    r"[()\n]|:(?!=|//)(?:[*_`]+(?=[ \t\n]|\Z))?"
+    r"|(?<=[ \t])[—–-][*_`]*(?=[ \t\n]|\Z)|\.[*_`]*(?=[ \t\n])"
 )
-_HEADER_LEAD_RE = re.compile(r"^quality[ \t]+pass", re.I)
-_HEADER_RANGE_RE = re.compile(r"^q1[*_`]*[ \t]*[–—\-][ \t]*[*_`]*q5", re.I)
-_HEADING_RE = re.compile(r"^ {0,3}(#{1,6})(?:[ \t]+|$)")
-_HR_RE = re.compile(r"^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")
-_SETEXT_RE = re.compile(r"^ {0,3}(?:=+|-+)[ \t]*$")
-_ANY_BULLET_RE = re.compile(r"^(?P<bullet> {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)")
-_ITEM_RE = re.compile(
-    r"^(?:"
-    r"(?P<bullet> {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+)(?:\[[ xX]\][ \t]+)?"
-    r"| {0,3}(?P<hashes>#{1,6})[ \t]+"
-    r"|"
-    r")[*_`]*(?P<tag>Q[1-5])\b[*_`]*(?P<rest>.*)$",
-    re.I,
-)
-_RANGE_INTRO_RE = re.compile(r"^[ \t]*[–—\-][ \t]*[*_`]*q[2-5]\b", re.I)
-_CLOSING_EMPH_RE = re.compile(r"^[*_`]+(?=\s|\Z)")
-_SPACED_DASH_RE = re.compile(r"[ \t]+[—–-][*_`]*(?:[ \t]+|(?=\n|\Z))")
-_LEAD_BULLET_RE = re.compile(r"^(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
-_STATUS_BOUNDARY = r"(?:(?=\s|[/.,:;!?—–\-)\]}>\"'`*]|_+(?!\w))|\Z)"
-_STATUS_RE = re.compile(rf"^(?:changed|checked|declined|n/a){_STATUS_BOUNDARY}", re.I)
-_STATUS_JOIN_RE = re.compile(
-    r"^[ \t*_`\])}>\"']*(?:/|,|&|\band\b)[ \t*_`\[(<\"']*",
-    re.I,
-)
-_STATUS_TAIL_SEP_RE = re.compile(r"^[\s*_`\])}>\"'.,:;!?—–\-/]*")
-_INFORMAL_STATUS_RE = re.compile(
-    rf"^(?:pass|passed|cleaned|clean|done|skipped|ok){_STATUS_BOUNDARY}",
-    re.I,
-)
-_ANGLE_PLACEHOLDER_RE = re.compile(r"^<(?!https?://)[^<>\n]+>$", re.I)
-_DECOR_CHARS = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…/"
-_STATUS_LEAD_CHARS = " \t\r\n*_`[(<\"'…."
-_PLACEHOLDER_WORDS = frozenset({
+_LABEL_TOK_RE = re.compile(r"[()]|[^\s&/,.;:!?`—–\-…()]+")
+_OTHER_QP_RE = re.compile(r"\bquality[ \t]+pass\b", re.I)
+_Q_TAG_RE = re.compile(r"\bQ[1-5]\b")
+_BOUND = r"(?:(?=\s|[/.,:;!?—–\-)\]}>\"'`*]|_+(?!\w))|\Z)"
+_STATUS_RE = re.compile(rf"(?:changed|checked|declined|n/a){_BOUND}", re.I)
+_INFORMAL_RE = re.compile(rf"(?:pass|passed|cleaned|clean|done|skipped|ok){_BOUND}", re.I)
+_JOIN_RE = re.compile(r"[ \t*_`\])}>\"']*(?:/|,|&|\band\b)[ \t*_`\[(<\"']*", re.I)
+_TAIL_RE = re.compile(r"[\s*_`\])}>\"'.,:;!?—–\-/]*")
+_LEAD_BULLET_RE = re.compile(r"(?:[-*+]|\d{1,9}[.)])[ \t]+(?:\[[ xX]\][ \t]+)?")
+_LEAD_PUNCT_RE = re.compile(r"[:—–\-.](?:[*_`]+(?=[ \t\n]|\Z))?")
+_ANGLE_RE = re.compile(r"<(?!https?://)[^<>\n]+>\Z", re.I)
+_DECOR = " \t\r\n*_`[]()<>\"'.,:;!?~—–-…/"
+_STATUS_LEAD = " \t\r\n*_`[(<\"'…."
+_PLACEHOLDERS = frozenset({
     "todo", "tbd", "tba", "fixme", "xxx", "pending", "placeholder", "wip",
     "fill in", "fill-in", "none yet",
 })
-_LABEL_WORDS = frozenset({
+_LABELS = frozenset({
     "reuse", "shipped", "tactics", "tactic", "combinators", "combinator",
     "hypotheses", "hypothesis", "generality", "boundary", "boundaries", "values", "checks",
-    "proof", "structure", "symmetry", "length", "imports", "import",
+    "proof", "proofs", "structure", "symmetry", "length", "imports", "import",
     "public", "surface", "interface", "api", "callers", "caller", "faithfulness", "assumptions",
     "and", "or", "scope", "placement", "hygiene", "status",
 })
@@ -102,6 +89,7 @@ class Report:
     """Result of checking one PR description's `Quality pass:` block."""
 
     missing_block: bool
+    format_advisory: bool
     missing_items: tuple[str, ...]
     placeholder_items: tuple[str, ...]
     missing_status_items: tuple[str, ...]
@@ -112,520 +100,283 @@ class Report:
 
     @property
     def needs_notice(self) -> bool:
-        return self.has_findings or bool(self.missing_status_items)
+        return self.has_findings or self.format_advisory or bool(self.missing_status_items)
 
 
 def parse_timestamp(raw: str) -> datetime:
-    """Parse an ISO-8601 timestamp (accepting trailing `Z` or offset) into aware UTC `datetime`."""
-    text = raw.strip()
-    if text.endswith(("Z", "z")):
-        text = text[:-1] + "+00:00"
-    dt = datetime.fromisoformat(text)
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
+    t = raw.strip()
+    dt = datetime.fromisoformat(t[:-1] + "+00:00" if t.endswith(("Z", "z")) else t)
+    return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
 
 
 def is_post_cutoff(created_at: str, cutoff: str = TEMPLATE_CUTOFF) -> bool:
-    """True when `created_at` is strictly after `cutoff` (`#10911` landing time)."""
     return parse_timestamp(created_at) > parse_timestamp(cutoff)
 
 
 def is_library_path(path: str) -> bool:
-    """True when `path` is a `.lean` module under `CslibFrontier/` (excludes root aggregate)."""
     return path.startswith("CslibFrontier/") and path.endswith(".lean")
 
 
 def changed_library_files(root: Path, base: str) -> list[str]:
-    """Return sorted `CslibFrontier/**/*.lean` paths added, modified, or deleted vs `base`."""
-    resolved = subprocess.run(
-        ["git", "merge-base", base, "HEAD"],
-        cwd=root, text=True, capture_output=True, check=False,
-    )
-    cmp_base = resolved.stdout.strip() if resolved.returncode == 0 and resolved.stdout.strip() else base
+    mb = subprocess.run(["git", "merge-base", base, "HEAD"],
+                        cwd=root, text=True, capture_output=True, check=False)
+    ref = mb.stdout.strip() if mb.returncode == 0 and mb.stdout.strip() else base
     diff = subprocess.run(
-        ["git", "diff", "--no-renames", "--name-only", "-z", cmp_base, "HEAD", "--",
-         "CslibFrontier/"],
+        ["git", "diff", "--no-renames", "--name-only", "-z", ref, "HEAD", "--", "CslibFrontier/"],
         cwd=root, text=True, capture_output=True, check=True,
     )
     return sorted(p for p in diff.stdout.split("\0") if is_library_path(p))
 
 
 def strip_fences_and_comments(text: str) -> str:
-    """Remove fenced code blocks and HTML comments outside fences/inline code spans."""
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-
-    def _replace(match: re.Match[str]) -> str:
-        if match.group("code") is not None:
-            return match.group(0)
-        if match.group("bt") or match.group("tl") or "\n" in match.group(0):
-            return "\n"
-        return ""
-
-    return _MASK_RE.sub(_replace, normalized)
-
-
-def _skip_code_span(text: str, start: int, *, multiline: bool = True) -> int | None:
-    """If `text[start]` opens a CommonMark backtick code span, return its end index."""
-    limit = len(text)
-    if not multiline:
-        nl = text.find("\n", start)
-        if nl != -1:
-            limit = nl
-    end_open = start
-    while end_open < limit and text[end_open] == "`":
-        end_open += 1
-    width = end_open - start
-    if width == 0:
-        return None
-    pos = end_open
-    while pos < limit:
-        idx = text.find("`", pos, limit)
-        if idx == -1:
-            return None
-        end_close = idx
-        while end_close < limit and text[end_close] == "`":
-            end_close += 1
-        if end_close - idx == width:
-            return end_close
-        pos = end_close
-    return None
-
-
-def _strip_balanced_parens(text: str) -> str:
-    """Strip parenthesized substrings, respecting backtick spans and nested parentheses."""
+    """Strip fenced code blocks and closed HTML comments in strictly linear `O(n)` time."""
     out: list[str] = []
-    depth = 0
-    i, n = 0, len(text)
-    while i < n:
-        if text[i] == "`":
-            end = _skip_code_span(text, i)
-            if end is not None:
-                if depth == 0:
-                    out.append(text[i:end])
-                i = end
+    fence: tuple[str, int] | None = None
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        s = line.lstrip(" ")
+        ok = len(line) - len(s) <= 3
+        if fence is not None:
+            ch, width = fence
+            tail = s.lstrip(ch) if ok and s[:1] == ch else None
+            if tail is not None and len(s) - len(tail) >= width and not tail.strip(" \t"):
+                fence = None
+            out.append("")
+        elif ok and s[:1] in ("`", "~"):
+            ch, tail = s[0], s.lstrip(s[0])
+            w = len(s) - len(tail)
+            if w >= 3 and (ch == "~" or "`" not in tail):
+                fence = (ch, w)
+                out.append("")
                 continue
-            start = i
-            while i < n and text[i] == "`":
-                i += 1
-            if depth == 0:
-                out.append(text[start:i])
-            continue
-        if text[i] == "(":
-            depth += 1
-        elif text[i] == ")" and depth > 0:
-            depth -= 1
-        elif depth == 0:
-            out.append(text[i])
-        i += 1
-    return "".join(out)
+            out.append(line)
+        else:
+            out.append(line)
+    joined = "\n".join(out)
+    last_close = joined.rfind("-->")
+    if last_close == -1:
+        return joined
+    parts, pos = [], 0
+    while (start := joined.find("<!--", pos)) != -1 and start + 4 <= last_close:
+        end = joined.find("-->", start + 4)
+        parts.append(joined[pos:start])
+        if joined.find("\n", start, end) != -1:
+            parts.append("\n")
+        pos = end + 3
+    parts.append(joined[pos:])
+    return "".join(parts)
+
+
+def _is_header(line: str) -> bool:
+    if not line or line[0] in " \t":
+        return False
+    s = line.rstrip(" \t")
+    if (atx := _ATX_RE.match(s)) is not None:
+        tail = s[atx.end():]
+        return len(tail) <= 24 and tail.lower() in _ATX_HDRS
+    return len(s) <= 24 and s.lower() in _PLAIN_HDRS
+
+
+def _is_hr(line: str) -> bool:
+    return (bool(line) and line[0] in "-*_" and line.count(line[0]) >= 3
+            and not line.strip(line[0] + " \t"))
 
 
 def _is_bare_label(text: str, *, allow_paren_only: bool = False) -> bool:
-    """True when `text` contains only template-style heading words (no answer body)."""
-    core = _strip_balanced_parens(text)
-    words = [t for w in re.split(r"[\s&/,.;:!?`—–\-…]+", core.lower()) if (t := w.strip("*_"))]
-    if not words:
-        if allow_paren_only:
-            return True
-        inner = [
-            t for w in re.split(r"[\s&/,.;:!?`()—–\-…]+", text.lower()) if (t := w.strip("*_"))
-        ]
-        return not inner or all(w in _LABEL_WORDS for w in inner)
-    return all(w in _LABEL_WORDS for w in words)
-
-
-def _scan_label_split(text: str) -> str:
-    """Strip a leading bare prompt label, following labels/parentheticals wrapped across lines."""
-    start = depth = i = 0
-    after_label_line = False
-    n = len(text)
-    while i < n:
-        ch = text[i]
-        if ch == "`":
-            end = _skip_code_span(text, i, multiline=(depth > 0))
-            if end is not None:
-                i = end
-            else:
-                while i < n and text[i] == "`":
-                    i += 1
-            continue
-        if ch == "\n" and depth == 0:
-            if not _is_bare_label(text[start:i]):
-                return text[start:]
-            start = i + 1
-            eol = text.find("\n", start)
-            next_line = text[start:] if eol == -1 else text[start:eol]
-            if _STATUS_RE.match(next_line.lstrip(_STATUS_LEAD_CHARS)):
-                return text[start:]
-            after_label_line = True
-        elif ch == "(":
+    depth, saw_outer, inner_ok = 0, False, True
+    for m in _LABEL_TOK_RE.finditer(text):
+        tok = m.group(0)
+        if tok == "(":
             depth += 1
-        elif ch == ")" and depth > 0:
-            depth -= 1
-        elif depth == 0:
-            if ch == ":" and text[i + 1:i + 2] != "=" and text[i + 1:i + 3] != "//":
-                if _is_bare_label(text[start:i], allow_paren_only=after_label_line):
-                    return _CLOSING_EMPH_RE.sub("", text[i + 1:]).lstrip(" \t\n")
+        elif tok == ")":
+            depth = max(0, depth - 1)
+        elif word := tok.strip("*_").lower():
+            if not depth:
+                if word not in _LABELS:
+                    return False
+                saw_outer = True
+            elif inner_ok:
+                inner_ok = word in _LABELS
+    return saw_outer or allow_paren_only or inner_ok
+
+
+def _strip_label(text: str, *, allow_paren_colon: bool) -> str:
+    start = depth = 0
+    for m in _DELIM_RE.finditer(text):
+        tok, pos = m.group(0), m.start()
+        if tok == "(":
+            depth += 1
+        elif tok == ")":
+            depth = max(0, depth - 1)
+        elif depth:
+            continue
+        elif tok == "\n":
+            if not _is_bare_label(text[start:pos]):
                 return text[start:]
-            if ch in " \t" and (i == start or text[i - 1] not in " \t"):
-                dash = _SPACED_DASH_RE.match(text, i)
-                if dash:
-                    if _is_bare_label(text[start:i]):
-                        return _CLOSING_EMPH_RE.sub("", text[dash.end():]).lstrip(" \t\n")
-                    return text[start:]
-            if ch == ".":
-                after = _CLOSING_EMPH_RE.sub("", text[i + 1:])
-                if after and after[0] in " \t\n" and after.strip():
-                    return after.lstrip(" \t\n") if _is_bare_label(text[start:i]) else text[start:]
-        i += 1
+            start = pos + 1
+            eol = text.find("\n", start)
+            nxt = text[start:] if eol == -1 else text[start:eol]
+            if _STATUS_RE.match(nxt.lstrip(_STATUS_LEAD)):
+                return text[start:]
+            allow_paren_colon = True
+        else:
+            after = text[m.end():].lstrip(" \t\n")
+            if tok[0] == "." and not after:
+                break
+            allow_paren = tok[0] == ":" and allow_paren_colon
+            if _is_bare_label(text[start:pos], allow_paren_only=allow_paren):
+                return after
+            return text[start:]
     tail = text[start:]
     return "" if depth == 0 and _is_bare_label(tail) else tail
 
 
-def _column_width(text: str) -> int:
-    """Return column width of `text` with tabs expanded to 4-column stops."""
-    width = 0
-    for ch in text:
-        width += 4 - (width % 4) if ch == "\t" else 1
-    return width
+def _combine_answer(rest: str, continuation: list[str]) -> str:
+    cont = [ln.strip() for ln in continuation if ln.strip()]
+    s = rest.lstrip(" \t")
+    lead = _LEAD_PUNCT_RE.match(s)
+    if lead:
+        s = s[lead.end():].lstrip(" \t")
+    full = "\n".join((s, *cont)) if s and cont else (s or "\n".join(cont))
+    if _is_bare_placeholder(full):
+        return ""
+    if _STATUS_RE.match((s or cont[0]).lstrip(_STATUS_LEAD)):
+        return full
+    return _strip_label(full, allow_paren_colon=lead is None)
 
 
-def _indent_width(line: str) -> int:
-    """Return leading indentation width of `line` (tabs expanded to 4-column stops)."""
-    end = 0
-    while end < len(line) and line[end] in " \t":
-        end += 1
-    return _column_width(line[:end])
-
-
-def _bullet_content_indent(bullet: str) -> int:
-    """Return CommonMark content column for a list item marker and its trailing whitespace."""
-    marker_end = _column_width(bullet.rstrip(" \t"))
-    total = _column_width(bullet)
-    return marker_end + 1 if total - marker_end >= 5 else total
-
-
-def _strip_leading_status(answer: str, pattern: re.Pattern[str]) -> str | None:
-    """If `answer` starts with status tag(s) matching `pattern`, return the trailing payload."""
-    text = _LEAD_BULLET_RE.sub("", answer.lstrip()).lstrip(_STATUS_LEAD_CHARS)
-    match = pattern.match(text)
-    if match is None:
+def _strip_status(answer: str, pattern: re.Pattern[str]) -> str | None:
+    text = _LEAD_BULLET_RE.sub("", answer.lstrip(), count=1).lstrip(_STATUS_LEAD)
+    if (m := pattern.match(text, 0)) is None:
         return None
-    rest = text[match.end():]
-    while True:
-        join = _STATUS_JOIN_RE.match(rest)
-        if join is None:
-            break
-        tail = rest[join.end():]
-        nxt = pattern.match(tail)
-        if nxt is None:
-            break
-        rest = tail[nxt.end():]
-    return _STATUS_TAIL_SEP_RE.sub("", rest)
+    pos = m.end()
+    while (j := _JOIN_RE.match(text, pos)) and (nxt := pattern.match(text, j.end())):
+        pos = nxt.end()
+    sep = _TAIL_RE.match(text, pos)
+    return text[sep.end():] if sep else text[pos:]
 
 
 def _is_bare_placeholder(text: str) -> bool:
-    """True when `text` is empty, punctuation/angle-bracket only, or a bare placeholder token."""
-    trimmed = text.strip().strip("*_`")
-    if _ANGLE_PLACEHOLDER_RE.match(trimmed):
+    trimmed = _LEAD_BULLET_RE.sub("", text.strip(), count=1).strip().strip("*_`")
+    if _ANGLE_RE.match(trimmed.strip("().,:;!?")):
         return True
-    stripped = text.strip().strip(_DECOR_CHARS)
-    if not stripped:
-        return True
-    normalized = re.sub(r"\s+", " ", stripped).lower()
-    return normalized in _PLACEHOLDER_WORDS
+    s = trimmed.strip(_DECOR)
+    return not s or (len(s) <= 32 and " ".join(s.split()).lower() in _PLACEHOLDERS)
 
 
 def is_placeholder(answer: str) -> bool:
-    """True when `answer` (or the payload after a leading status tag) is empty or placeholder."""
+    """True when `answer` (or payload after a leading status tag) is empty or placeholder."""
     if _is_bare_placeholder(answer):
         return True
-    for pattern in (_STATUS_RE, _INFORMAL_STATUS_RE):
-        payload = _strip_leading_status(answer, pattern)
-        if payload is not None:
+    for pat in (_STATUS_RE, _INFORMAL_RE):
+        if (payload := _strip_status(answer, pat)) is not None:
             return _is_bare_placeholder(payload)
     return False
 
 
 def has_status_tag(answer: str) -> bool:
-    """True when `answer` starts with one of the template status words (`STATUS_TAGS`)."""
-    return _strip_leading_status(answer, _STATUS_RE) is not None
+    """True when `answer` starts with a template status word (`STATUS_TAGS`)."""
+    return _strip_status(answer, _STATUS_RE) is not None
 
 
-def _header_kind(line: str) -> str | None:
-    """Return `'atx'`, `'colon'`, or `'bare'` for a standalone `Quality pass` header (linear)."""
-    s = line.rstrip(" \t")
-    lead = len(s) - len(s.lstrip(" "))
-    if lead > 3 or (lead < len(s) and s[lead] == "\t"):
-        return None
-    s = s[lead:]
-    atx = _HEADING_RE.match(s)
-    if atx:
-        s = s[atx.end():]
-    body = s.lstrip("*_`")
-    head = _HEADER_LEAD_RE.match(body)
-    if head is None:
-        return None
-    rest = body[head.end():].lstrip("*_`")
-    has_colon = rest.startswith(":")
-    if has_colon:
-        rest = rest[1:].lstrip("*_`")
-    if rest:
-        ws = rest.lstrip(" \t")
-        if ws.startswith("("):
-            close = ws.find(")", 1, 42)
-            if close < 2 or "\n" in ws[1:close]:
-                return None
-            rest = ws[close + 1:].lstrip("*_`")
-        else:
-            if not has_colon and ws[0] in ":—–-":
-                has_colon = ws[0] == ":"
-                ws = ws[1:].lstrip("*_`").lstrip(" \t")
-            elif not has_colon and len(ws) == len(rest):
-                return None
-            ws = ws.lstrip("*_`")
-            rng = _HEADER_RANGE_RE.match(ws)
-            if rng is None:
-                return None
-            rest = ws[rng.end():].lstrip("*_`")
-        if rest.startswith(":"):
-            has_colon = True
-            rest = rest[1:].lstrip("*_`")
-        if rest:
-            return None
-    return "atx" if atx else ("colon" if has_colon else "bare")
-
-
-def _is_header_at(lines: list[str], idx: int, *, at_block_start: bool) -> bool:
-    """True when `lines[idx]` is a standalone `Quality pass` header (not mid-paragraph prose)."""
-    kind = _header_kind(lines[idx])
-    if kind in ("atx", "colon"):
-        return True
-    if kind != "bare" or not at_block_start:
-        return False
-    nxt = lines[idx + 1] if idx + 1 < len(lines) else ""
-    return not nxt.strip() or bool(
-        _SETEXT_RE.match(nxt) or _ITEM_RE.match(nxt) or _ANY_BULLET_RE.match(nxt)
-        or _HR_RE.match(nxt)
-    )
-
-
-def _find_header_indices(lines: list[str]) -> list[int]:
-    """Return line indices of top-level `Quality pass:` headers (skipping nested list content)."""
-    headers: list[int] = []
-    list_cont_indent: int | None = None
-    saw_blank = False
-    at_block_start = True
-
-    for idx, line in enumerate(lines):
-        if not line.strip():
-            saw_blank = at_block_start = True
-            continue
-        is_atx = bool(_HEADING_RE.match(line))
-        is_hr = bool(_HR_RE.match(line))
-        is_setext = bool(_SETEXT_RE.match(line))
-        if list_cont_indent is not None:
-            if _indent_width(line) >= list_cont_indent:
-                saw_blank = False
-                at_block_start = is_atx or is_hr or is_setext
-                continue
-            ends_list = saw_blank or (
-                _header_kind(line) in ("atx", "colon") or is_atx or is_hr or is_setext
-                or bool(_ANY_BULLET_RE.match(line))
-            )
-            if not ends_list:
-                at_block_start = False
-                continue
-            list_cont_indent = None
-        if _is_header_at(lines, idx, at_block_start=at_block_start):
-            headers.append(idx)
-            at_block_start = True
-        elif not is_hr and (bullet := _ANY_BULLET_RE.match(line)):
-            list_cont_indent = _bullet_content_indent(bullet.group("bullet"))
-            at_block_start = False
-        else:
-            at_block_start = is_atx or is_hr or is_setext
-        saw_blank = False
-    return headers
-
-
-def _extract_block_items(
-    lines: list[str], start: int, *, header_level: int | None = None
-) -> dict[str, tuple[str, list[str]]]:
-    """Collect raw `(first_line_rest, continuation_lines)` per `Q1`–`Q5` in one block."""
+def _extract_items(lines: list[str], start: int) -> tuple[dict[str, tuple[str, list[str]]], bool]:
     raw: dict[str, tuple[str, list[str]]] = {}
-    current_tag: str | None = None
-    list_cont_indent: int | None = None
-    item_heading_level: int | None = None
-    saw_blank = False
-    saw_prose = False
-
-    for offset, line in enumerate(lines[start:]):
+    cur: list[str] | None = None
+    saw_blank = other = False
+    for line in lines[start:]:
         if not line.strip():
             saw_blank = True
-            saw_prose = False
-            continue
-        if offset == 0 and header_level is None and _SETEXT_RE.match(line):
-            continue
-        item_match = _ITEM_RE.match(line)
-        if item_match and _RANGE_INTRO_RE.match(item_match.group("rest")):
-            hashes = item_match.group("hashes")
-            not_nested = list_cont_indent is None or _indent_width(line) < list_cont_indent
-            if not_nested and (
-                (hashes and (header_level is None or len(hashes) > header_level))
-                or item_match.group("bullet")
-            ):
-                current_tag = list_cont_indent = item_heading_level = None
-                saw_blank = saw_prose = False
-                continue
-            item_match = None
-        if item_match:
-            tag = item_match.group("tag").upper()
-            rest = item_match.group("rest")
-            if tag not in raw:
-                raw[tag] = (rest, [])
+        elif _is_header(line) or _is_hr(line):
+            break
+        elif _ATX_RE.match(line):
+            other = other or (not raw and bool(_Q_TAG_RE.search(line.upper())))
+            break
+        elif (item := _ITEM_RE.match(line)) and not _RANGE_RE.match(item.group("rest")):
+            cur, saw_blank = [], False
+            raw[item.group("tag").upper()] = (item.group("rest"), cur)
+        elif line.startswith(("  ", "\t")):
+            if cur is not None:
+                cur.append(line)
             else:
-                prev_rest, prev_cont = raw[tag]
-                if is_placeholder(_combine_answer(prev_rest, prev_cont)):
-                    raw[tag] = (rest, [])
-                else:
-                    raw[tag] = (prev_rest, [*prev_cont, rest])
-            current_tag = tag
-            bullet = item_match.group("bullet")
-            hashes = item_match.group("hashes")
-            list_cont_indent = _bullet_content_indent(bullet) if bullet else None
-            item_heading_level = len(hashes) if hashes else None
+                other = other or not _is_bare_placeholder(line)
             saw_blank = False
-            saw_prose = False
-            continue
-        indent = _indent_width(line)
-        is_hdr = _is_header_at(lines, start + offset, at_block_start=saw_blank)
-        is_list_cont = (
-            current_tag is not None
-            and list_cont_indent is not None
-            and indent >= list_cont_indent
-        )
-        if is_list_cont and (
-            is_hdr
-            or _HEADING_RE.match(line)
-            or _HR_RE.match(line)
-            or _SETEXT_RE.match(line)
-        ):
-            raw[current_tag][1].append(line)
-            saw_blank = False
-            saw_prose = False
-            continue
-        if saw_prose and _SETEXT_RE.match(line):
-            if item_heading_level is not None and current_tag is not None and raw[current_tag][1]:
-                raw[current_tag][1].pop()
+        elif _BULLET_RE.match(line):
+            cur, saw_blank = None, False
+            other = other or (not raw and not _is_bare_placeholder(line))
+        elif cur is not None and not saw_blank:
+            cur.append(line)
+        elif raw:
             break
-        if is_hdr or _HR_RE.match(line):
-            break
-        heading = _HEADING_RE.match(line)
-        if heading:
-            if item_heading_level is not None and len(heading.group(1)) > item_heading_level:
-                if current_tag is not None:
-                    raw[current_tag][1].append(line)
-                saw_blank = False
-                saw_prose = False
-                continue
-            break
-        if current_tag is not None:
-            indented = is_list_cont if list_cont_indent is not None else indent >= 2
-            if not saw_blank or indented or item_heading_level is not None:
-                raw[current_tag][1].append(line)
-                saw_blank = False
-                saw_prose = (
-                    item_heading_level is not None
-                    and indent < 4
-                    and not _ANY_BULLET_RE.match(line)
-                )
-            else:
-                current_tag = None
-                list_cont_indent = None
-                saw_blank = False
-                saw_prose = indent < 4
         else:
-            saw_blank = False
-            saw_prose = indent < 4
-    return raw
+            other, saw_blank = other or not _is_bare_placeholder(line), False
+    return raw, other
 
 
-def _combine_answer(rest: str, continuation: list[str]) -> str:
-    """Extract and join the answer body after a `Q1`–`Q5` tag's prompt label."""
-    cont_lines = [ln.strip() for ln in continuation if ln.strip()]
-    s = rest.lstrip(" \t")
-    if s and s[0] in ":—–-.":
-        s = _CLOSING_EMPH_RE.sub("", s[1:]).lstrip(" \t")
-    full = "\n".join((s, *cont_lines)) if s and cont_lines else (s or "\n".join(cont_lines))
-    if not full:
-        return ""
-    first = s or cont_lines[0]
-    if _STATUS_RE.match(first.lstrip(_STATUS_LEAD_CHARS)):
-        return full
-    return _scan_label_split(full)
+def _has_other_layout(cleaned: str) -> bool:
+    if _OTHER_QP_RE.search(cleaned):
+        return True
+    seen: set[str] = set()
+    for m in _Q_TAG_RE.finditer(cleaned):
+        seen.add(m.group(0))
+        if len(seen) >= 2:
+            return True
+    return False
 
 
 def check_body(body: str) -> Report:
-    """Inspect a Markdown PR description for its newest `Quality pass:` (`Q1`–`Q5`) block."""
+    """Inspect a Markdown PR description for its newest standalone `Quality pass:` block."""
     cleaned = strip_fences_and_comments(body)
     lines = cleaned.splitlines()
-    headers = _find_header_indices(lines)
-    if not headers:
-        return Report(True, ITEMS, (), ())
-
-    header_idx = headers[-1]
-    hdr_heading = _HEADING_RE.match(lines[header_idx])
-    raw_items = _extract_block_items(
-        lines, header_idx + 1, header_level=len(hdr_heading.group(1)) if hdr_heading else None
-    )
-    missing: list[str] = []
-    placeholders: list[str] = []
-    missing_status: list[str] = []
-
+    last_hdr = next((i for i in range(len(lines) - 1, -1, -1) if _is_header(lines[i])), None)
+    if last_hdr is None:
+        return (Report(False, True, (), (), ()) if _has_other_layout(cleaned)
+                else Report(True, False, ITEMS, (), ()))
+    raw, other = _extract_items(lines, last_hdr + 1)
+    if not raw and other:
+        return Report(False, True, (), (), ())
+    missing, placeholders, missing_status = [], [], []
     for tag in ITEMS:
-        if tag not in raw_items:
+        if tag not in raw:
             missing.append(tag)
-            continue
-        answer = _combine_answer(*raw_items[tag])
-        if is_placeholder(answer):
+        elif is_placeholder(ans := _combine_answer(*raw[tag])):
             placeholders.append(tag)
-        elif not has_status_tag(answer):
+        elif not has_status_tag(ans):
             missing_status.append(tag)
-
-    return Report(False, tuple(missing), tuple(placeholders), tuple(missing_status))
+    return Report(False, False, tuple(missing), tuple(placeholders), tuple(missing_status))
 
 
 def format_markdown(report: Report) -> str:
     """Render an advisory Markdown summary for a non-clean `Report`."""
+    tags = "`, `".join(STATUS_TAGS)
     lines = [f"### {TITLE} (advisory)", ""]
     if report.missing_block:
-        lines.append(
-            "No `Quality pass:` (`Q1`–`Q5`) block was found in the PR description "
-            "for this post-`#10911` library PR."
-        )
+        lines.append("No `Quality pass:` (`Q1`–`Q5`) block was found in the PR description "
+                     "for this post-`#10911` library PR.")
+    elif report.format_advisory:
+        lines += [
+            "Format advisory: this PR description mentions `Quality pass` / `Q1`–`Q5` in a layout "
+            "outside the recognized PR template form, so item-level checks were skipped (review "
+            "manually).", "",
+            "Recognized form: a column-0 standalone `Quality pass:` line (or ATX `#`–`######` "
+            "`Quality pass[:]` heading, optionally wrapped in `**` or `` ` ``), followed by "
+            "column-0 `- Q1`–`- Q5` (or `* Q1`–`* Q5`) list lines, wrapped continuation lines, "
+            f"and leading status tags (`{tags}`).",
+        ]
     else:
-        if report.missing_items:
-            joined = ", ".join(f"`{t}`" for t in report.missing_items)
-            lines.append(f"- Missing items: {joined}.")
-        if report.placeholder_items:
-            joined = ", ".join(f"`{t}`" for t in report.placeholder_items)
-            lines.append(f"- Empty or placeholder items: {joined}.")
+        for label, items in (("Missing items", report.missing_items),
+                             ("Empty or placeholder items", report.placeholder_items)):
+            if items:
+                lines.append(f"- {label}: " + ", ".join(f"`{t}`" for t in items) + ".")
         if report.missing_status_items:
             joined = ", ".join(f"`{t}`" for t in report.missing_status_items)
-            tags = "`, `".join(STATUS_TAGS)
-            lines.append(
-                f"- Template status tag (`{tags}`) not found at the start of: {joined} "
-                "(gentle reminder per `.github/pull_request_template.md`)."
-            )
+            lines.append(f"- Template status tag (`{tags}`) not found at the start of: {joined} "
+                         "(gentle reminder per `.github/pull_request_template.md`).")
     lines += [
-        "",
-        "Only the PR description (`pull_request.body`) at this workflow run was checked "
-        "(`pull_request` triggers default to `opened`, `synchronize`, and `reopened`, not "
-        "description edits or comments). A newer `Quality pass:` edit in the description or "
-        "a later `Quality pass:` comment by the PR author satisfies `policy/review.md` "
-        "(`#review-cycle`). See `.github/pull_request_template.md` and "
+        "", "The repository's author-review requirement (`policy/review.md`, `#review-cycle`) "
+        "still applies to every accepted format (reviewers judge non-template layouts directly). "
+        "Only `pull_request.body` at this workflow run was checked (`pull_request` triggers "
+        "default to `opened`, `synchronize`, and `reopened`, not description edits or comments); "
+        "a newer edit or later `Quality pass:` comment by the PR author satisfies "
+        "`policy/review.md`. See `.github/pull_request_template.md` and "
         "`scripts/check_quality_pass.py`.",
     ]
     return "\n".join(lines) + "\n"
@@ -633,21 +384,21 @@ def format_markdown(report: Report) -> str:
 
 def format_notice_line(report: Report) -> str:
     """Format a single-line GitHub Actions `::notice` message."""
-    parts: list[str] = []
     if report.missing_block:
-        parts.append("No `Quality pass:` (Q1–Q5) block found in PR description")
+        detail = "No `Quality pass:` (Q1–Q5) block found in PR description"
+    elif report.format_advisory:
+        detail = ("Non-template `Quality pass` layout detected (item checks skipped; "
+                  "use standalone `Quality pass:` with `- Q1`..`- Q5` list lines)")
     else:
-        if report.missing_items:
-            parts.append("missing " + ", ".join(report.missing_items))
-        if report.placeholder_items:
-            parts.append("empty/placeholder " + ", ".join(report.placeholder_items))
-        if report.missing_status_items:
-            parts.append("no leading template status tag on "
-                         + ", ".join(report.missing_status_items))
-    detail = "; ".join(parts)
-    caveat = ("Advisory only (checked PR description only; a newer description edit or author "
-              "comment satisfies policy/review.md). See the job summary.")
-    return f"{detail}. {caveat}"
+        parts = [f"{lbl} {', '.join(xs)}" for lbl, xs in (
+            ("missing", report.missing_items),
+            ("empty/placeholder", report.placeholder_items),
+            ("no leading template status tag on", report.missing_status_items),
+        ) if xs]
+        detail = "; ".join(parts)
+    return (f"{detail}. Advisory only (author-review requirement in policy/review.md applies to "
+            "every accepted format; checked PR description only — a newer edit or author comment "
+            "also satisfies policy/review.md). See the job summary.")
 
 
 def escape(text: str) -> str:
@@ -655,88 +406,58 @@ def escape(text: str) -> str:
 
 
 def _load_input(args: argparse.Namespace, root: Path) -> tuple[str, str | None, bool]:
-    """Return `(body, created_at, is_library)` for the selected CLI source."""
     if args.pr is not None:
-        result = subprocess.run(
-            ["gh", "pr", "view", str(args.pr), "--json", "createdAt,body,files"],
-            cwd=root, capture_output=True, text=True,
-        )
-        if result.returncode != 0:
-            raise SystemExit(f"gh pr view {args.pr} failed: {result.stderr.strip()}")
-        data = json.loads(result.stdout)
-        body = data.get("body") or ""
-        created_at = args.created_at if args.created_at is not None else data.get("createdAt")
+        res = subprocess.run(["gh", "pr", "view", str(args.pr), "--json", "createdAt,body,files"],
+                             cwd=root, capture_output=True, text=True, check=True)
+        data = json.loads(res.stdout)
         files = [f.get("path", "") for f in (data.get("files") or []) if isinstance(f, dict)]
-        return body, created_at, any(is_library_path(p) for p in files)
-
+        return (data.get("body") or "",
+                args.created_at if args.created_at is not None else data.get("createdAt"),
+                any(is_library_path(p) for p in files))
     if args.event is not None:
-        event = json.loads(Path(args.event).read_text(encoding="utf-8"))
-        pr = event.get("pull_request") or {}
-        body = pr.get("body") or ""
-        created_at = args.created_at if args.created_at is not None else pr.get("created_at")
-        base = args.base or "origin/main"
-        is_lib = bool(changed_library_files(root, base))
-        return body, created_at, is_lib
-
+        pr = json.loads(Path(args.event).read_text(encoding="utf-8")).get("pull_request") or {}
+        return (pr.get("body") or "",
+                args.created_at if args.created_at is not None else pr.get("created_at"),
+                bool(changed_library_files(root, args.base or "origin/main")))
     body = sys.stdin.read() if args.file == "-" else Path(args.file).read_text(encoding="utf-8")
-    is_lib = bool(changed_library_files(root, args.base)) if args.base else True
-    return body, args.created_at, is_lib
+    return body, args.created_at, (bool(changed_library_files(root, args.base))
+                                   if args.base else True)
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
-    parser = argparse.ArgumentParser(description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
-    source = parser.add_mutually_exclusive_group(required=True)
-    source.add_argument("--pr", type=int, help="check this pull request (uses `gh`)")
-    source.add_argument("--file", help="check this Markdown file (`-` for standard input)")
-    source.add_argument("--event",
-                        help="check the GitHub `pull_request` event payload at this path")
-    parser.add_argument("--base", help="base ref for library diff (`--event` defaults to "
-                        "origin/main; omitted with `--file` skips the diff gate)")
-    parser.add_argument("--root", type=Path, default=root,
-                        help="repository root (default: this script's checkout)")
-    parser.add_argument("--created-at", help="override PR creation timestamp (ISO-8601 UTC)")
-    parser.add_argument("--cutoff", default=TEMPLATE_CUTOFF,
-                        help=f"ISO-8601 UTC cutoff for #10911 (default: {TEMPLATE_CUTOFF})")
-    parser.add_argument("--github", action="store_true",
-                        help="write Markdown summary to $GITHUB_STEP_SUMMARY and emit ::notice")
-    parser.add_argument("--strict", action="store_true",
-                        help="exit 1 when the block or any Q1–Q5 item is missing or placeholder")
-    args = parser.parse_args(argv)
-    resolved_root = args.root.resolve()
-
+    p = argparse.ArgumentParser(description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
+    src = p.add_mutually_exclusive_group(required=True)
+    src.add_argument("--pr", type=int, help="check this pull request (uses `gh`)")
+    src.add_argument("--file", help="check this Markdown file (`-` for standard input)")
+    src.add_argument("--event", help="check the GitHub `pull_request` event JSON at this path")
+    p.add_argument("--base", help="base ref for library diff (`--event` defaults to origin/main)")
+    p.add_argument("--root", type=Path, default=root, help="repository root")
+    p.add_argument("--created-at", help="override PR creation timestamp (ISO-8601 UTC)")
+    p.add_argument("--cutoff", default=TEMPLATE_CUTOFF, help=f"cutoff (default: {TEMPLATE_CUTOFF})")
+    p.add_argument("--github", action="store_true", help="emit ::notice and $GITHUB_STEP_SUMMARY")
+    p.add_argument("--strict", action="store_true",
+                   help="exit 1 only on missing block/item or placeholder "
+                        "(format advisories and missing status tags exit 0)")
+    args = p.parse_args(argv)
     try:
-        body, created_at, is_lib = _load_input(args, resolved_root)
-    except (subprocess.SubprocessError, OSError, json.JSONDecodeError) as error:
-        if args.strict:
-            raise SystemExit(f"Quality pass check failed to load input: {error}") from error
-        print(f"Quality pass check skipped: {error}")
-        return 0
-
-    if not is_lib:
-        return 0
-
-    if created_at:
-        try:
-            if not is_post_cutoff(created_at, args.cutoff):
-                return 0
-        except ValueError as error:
-            if args.strict:
-                raise SystemExit(f"Invalid timestamp: {error}") from error
-            print(f"Quality pass check skipped: invalid timestamp ({error})")
+        body, created_at, is_lib = _load_input(args, args.root.resolve())
+        if not is_lib or (created_at and not is_post_cutoff(created_at, args.cutoff)):
             return 0
-
+    except (subprocess.SubprocessError, OSError, UnicodeDecodeError, ValueError) as err:
+        if args.strict:
+            raise SystemExit(f"Quality pass check failed: {err}") from err
+        print(f"Quality pass check skipped: {err}")
+        return 0
     report = check_body(body)
     if not report.needs_notice:
         print("Quality pass: Q1–Q5 present with template status tags.")
         return 0
-
     text = format_markdown(report)
     print(text, end="")
     if args.github:
         print(f"::notice title={TITLE}::{escape(format_notice_line(report))}")
-        summary = os.environ.get("GITHUB_STEP_SUMMARY")
-        if summary:
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
             with Path(summary).open("a", encoding="utf-8") as handle:
                 handle.write("\n" + text)
     return 1 if args.strict and report.has_findings else 0
