@@ -7555,6 +7555,7 @@ public import CslibFrontier.Algorithms.Lean.Knapsack.FPTAS
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Standard
 public import CslibFrontier.Foundations.Data.Finset.NatGap
 public import CslibFrontier.DataStructure.PrefixSums.WordRAM.Dynamic
+public import CslibFrontier.Computability.Complexity.Classes.PP.AllenderTC0
 public import CslibFrontier.Computability.Complexity.Classes.BQP.OutputGap
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.ModeExpansion
 public import CslibFrontier.Algorithms.Lean.TSP.Shortcut
