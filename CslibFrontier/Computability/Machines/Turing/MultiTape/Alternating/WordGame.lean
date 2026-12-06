@@ -307,41 +307,6 @@ private theorem next_move (b u : Bool) {w : List Bool} (hw : 1 < w.length) :
   rw [wordGame, next_ofTMs]
   tm_step [tm, tr, act, cfg, tapeOfList_set w hw]
 
-/-! ### Phases -/
-
-private theorem iterate_next_liftCfg {S : Type} {M : MultiTapeTM k Bool S}
-    (f : S → State S₁ S₂)
-    (hstep : ∀ b (c : Cfg k Bool S input), c.state ≠ none →
-      (wordGame P R N).next b (liftCfg f c) = liftCfg f (M.step c))
-    (c : Cfg k Bool S input) : ∀ j, (∀ i < j, (M.runFrom c i).state ≠ none) →
-      ((wordGame P R N).next false)^[j] (liftCfg f c) = liftCfg f (M.runFrom c j)
-  | 0, _ => rfl
-  | j + 1, h => by
-    rw [Function.iterate_succ_apply',
-      iterate_next_liftCfg f hstep c j (fun i hi => h i (by omega)),
-      hstep false _ (h j (by omega))]
-    simp only [MultiTapeTM.runFrom, Function.iterate_succ_apply']
-
-private theorem exists_phase {S : Type} {M : MultiTapeTM k Bool S} (f : S → State S₁ S₂)
-    (hstep : ∀ b (c : Cfg k Bool S input), c.state ≠ none →
-      (wordGame P R N).next b (liftCfg f c) = liftCfg f (M.step c))
-    {c : Cfg k Bool S input} {t : ℕ} (ht : (M.runFrom c t).state = none) :
-    ∃ τ ≤ t, (∀ j < τ, ∀ b, (wordGame P R N).next b
-        (((wordGame P R N).next false)^[j] (liftCfg f c)) =
-        ((wordGame P R N).next false)^[j + 1] (liftCfg f c)) ∧
-      (∀ j ≤ τ, (((wordGame P R N).next false)^[j] (liftCfg f c)).state ≠ none) ∧
-      ((wordGame P R N).next false)^[τ] (liftCfg f c) = liftCfg f (M.runFrom c t) := by
-  classical
-  have hex : ∃ τ, (M.runFrom c τ).state = none := ⟨t, ht⟩
-  refine ⟨Nat.find hex, Nat.find_min' hex ht, fun j hj b => ?_, fun j hj => ?_, ?_⟩
-  · have hrun : ∀ i < j, (M.runFrom c i).state ≠ none := fun i hi => Nat.find_min hex (by omega)
-    rw [Function.iterate_succ_apply', iterate_next_liftCfg f hstep c j hrun,
-      hstep b _ (Nat.find_min hex hj), hstep false _ (Nat.find_min hex hj)]
-  · rw [iterate_next_liftCfg f hstep c j fun i hi => Nat.find_min hex (by omega)]
-    simp [liftCfg]
-  · rw [iterate_next_liftCfg f hstep c _ fun i hi => Nat.find_min hex hi,
-      MultiTapeTM.runFrom_eq_of_halt M c (Nat.find_min' hex ht) (Nat.find_spec hex)]
-
 /-! ### Acceptance and halting -/
 
 /-- `R` performs the update `U` after every move from a position reachable from `w₀`: started on
@@ -378,12 +343,12 @@ private theorem exists_round {v v' : List Bool}
     ∃ τ ≤ tR, (∀ j < τ, ∀ b, (wordGame P R N).next b (((wordGame P R N).next false)^[j]
         (cfg (input := input) N (some (.round R.q₀)) v 0 [])) =
         ((wordGame P R N).next false)^[j + 1] (cfg N (some (.round R.q₀)) v 0 [])) ∧
-      (∀ j ≤ τ, (((wordGame P R N).next false)^[j]
+      (∀ j < τ, (((wordGame P R N).next false)^[j]
         (cfg (input := input) N (some (.round R.q₀)) v 0 [])).state ≠ none) ∧
       ((wordGame P R N).next false)^[τ] (cfg (input := input) N (some (.round R.q₀)) v 0 []) =
         cfg N (some .disp0) v' 0 [] := by
-  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase .round (fun b _ => next_liftCfg_round b)
-    (by rw [hrun]; rfl)
+  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase_of_lift (liftCfg .round)
+    (fun b _ => next_liftCfg_round b) (fun _ _ => by simp [liftCfg]) (by rw [hrun]; rfl)
   have hc : liftCfg (S₁ := S₁) .round
       (wordsCfg input (some R.q₀) (Function.update (fun _ => []) N v) []) =
       cfg N (some (.round R.q₀)) v 0 [] := (cfg_zero _ _ _).symm
@@ -670,11 +635,12 @@ private theorem exists_prep
     ∃ τ ≤ tP, (∀ j < τ, ∀ b, (wordGame P R N).next b (((wordGame P R N).next false)^[j]
         ((wordGame P R N).toPTM.toNTM.initCfg input)) =
         ((wordGame P R N).next false)^[j + 1] ((wordGame P R N).toPTM.toNTM.initCfg input)) ∧
-      (∀ j ≤ τ, (((wordGame P R N).next false)^[j]
+      (∀ j < τ, (((wordGame P R N).next false)^[j]
         ((wordGame P R N).toPTM.toNTM.initCfg input)).state ≠ none) ∧
       ((wordGame P R N).next false)^[τ] ((wordGame P R N).toPTM.toNTM.initCfg input) =
         dcfg N w₀ := by
-  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase .prep (fun b _ => next_liftCfg_prep b)
+  obtain ⟨τ, hτ, h1, h2, h3⟩ := exists_phase_of_lift (liftCfg .prep)
+    (fun b _ => next_liftCfg_prep b) (fun _ _ => by simp [liftCfg])
     (hP ▸ rfl : (P.runFrom (Cfg.init P.q₀ input) tP).state = none)
   rw [hP] at h3
   exact ⟨τ, hτ, h1, h2, h3.trans (cfg_zero _ _ _).symm⟩

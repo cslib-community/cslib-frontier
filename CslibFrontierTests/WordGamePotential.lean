@@ -7,17 +7,45 @@ Authors: Sam
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.WordGame
 
 /-!
-# Tests for potential bounds on alternating word games
+# Tests for alternating phases and word-game potentials
 
-A finite-state preparation writes a two-bit position. The round machine erases its second
-cell and returns its head to the origin. Depending on the move bit it takes three or four
-steps. The potential pays for the slower move as well as the three dispatch steps, on both
+A one-step phase ends at a halted configuration, accepting and halting as soon as its clock
+allows one move. A finite-state preparation writes a two-bit position. The round machine
+erases its second cell and returns its head to the origin. Depending on the move bit it takes
+three or four steps. The potential pays for the slower move and the three dispatch steps on both
 existential and universal positions. The identity update is a negative termination example.
 -/
 
 namespace CslibFrontierTests.WordGamePotential
 
 open Turing Turing.MultiTapeTM Turing.MultiTapeATM Turing.MultiTapeATM.WordGame
+
+/-- A deterministic move that accepts may end a phase at a halted configuration. -/
+example (n : ℕ) :
+    let tm : MultiTapeTM 0 Bool Unit :=
+      .ofTr () fun _ _ _ => ⟨0, Fin.elim0, some true, none⟩
+    let atm := ofTMs (fun _ => tm) (fun _ => true)
+    let c := Cfg.init tm.q₀ []
+    (atm.AcceptsWithin n c ↔ 1 ≤ n) ∧ (atm.HaltsWithin n c ↔ 1 ≤ n) := by
+  intro tm atm c
+  have hnext : ∀ j < 1, ∀ b, atm.next b (tm.step^[j] c) = tm.step^[j + 1] c := by
+    intro j hj b
+    obtain rfl : j = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hj)
+    simpa only [Function.iterate_zero_apply, zero_add, Function.iterate_one] using
+      next_ofTMs (fun _ => tm) (fun _ => true) b c
+  have hrun : ∀ j < 1, (tm.step^[j] c).state ≠ none := by
+    intro j hj
+    obtain rfl : j = 0 := Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ hj)
+    simp [c]
+  have ⟨hhalt, hout⟩ : (tm.step c).state = none ∧ (tm.step c).output = [true] := by
+    rw [MultiTapeTM.step_of_state (q := ()) rfl]
+    simp [tm, c, Action.apply, Cfg.init]
+  have hend : tm.step^[1] c = tm.step c := by rw [Function.iterate_one]
+  constructor
+  · rw [acceptsWithin_iff_of_phase hnext hrun hend, atm.acceptsWithin_of_halted hhalt, hout]
+    simp
+  · rw [haltsWithin_iff_of_phase hnext hrun hend]
+    exact and_iff_left_of_imp fun _ => haltsWithin_of_halted hhalt
 
 private def prepare (u : Bool) : MultiTapeTM 1 Bool (Fin 3) :=
   .ofTr 0 fun q _ _ => match q.val with
