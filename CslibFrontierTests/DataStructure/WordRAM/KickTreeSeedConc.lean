@@ -61,10 +61,6 @@ open scoped BigOperators ENNReal
 @[expose] def zeroTheta : KickSeedPrefix 0 testU testN 32 :=
   fun _ => zeroSeed
 
-private theorem testN_le_testU : testN ≤ testU := by
-  unfold testU
-  omega
-
 /-- The concrete universe `testU` contains at least two keys (`0` and `1`). -/
 theorem one_lt_testU : 1 < testU := by
   have hbm := le_bMinKick 0
@@ -270,7 +266,7 @@ theorem test_sum_cubbySpillover_concrete_witness :
   have hsumF : ∑ f : Fin F, loadF f = n := by
     rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   have hCf_lt_2δ : C_f < 2 * deltaFac testN := by
-    have h := cubbiesPerFac_lt (c := 0) (n_max := testN) le_rfl
+    have h := cubbiesPerFac_lt testN
     rw [Nat.pow_succ, Nat.mul_comm, ← cubbySize, cubbySize_eq_slabScale_pow] at h
     exact lt_of_lt_of_le h (Nat.mul_le_mul_left 2 slabScale_pow6_le_deltaFac_testN)
   have hnot_case3 : ¬ (C_f * K + 2 * deltaFac testN ≤ n / F) := by
@@ -355,25 +351,15 @@ theorem test_sum_cubbySpillover_high_load_witness :
   have hK_le_q : K ≤ M / C_f := (Nat.le_div_iff_mul_le hcf_pos).mpr (by
     rw [Nat.mul_comm]
     omega)
-  have hper_eq (f : Fin F) : (∑ cl : Fin C_f, (loadC f cl - K)) + C_f * K = M := by
-    have hall : ∀ cl : Fin C_f, K ≤ loadC f cl := fun cl => by
-      dsimp only [loadC]
-      omega
-    have h1 := (Finset.sum_add_distrib (s := Finset.univ)
-      (f := fun cl : Fin C_f => loadC f cl - K) (g := fun _ => K)).symm
-    rw [Finset.sum_congr rfl fun cl _ => Nat.sub_add_cancel (hall cl), hsumC f,
-      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul] at h1
-    exact h1
-  have htot_eq : (∑ f : Fin F, ∑ cl : Fin C_f, (loadC f cl - K)) + F * C_f * K = testN := by
-    have h1 := (Finset.sum_add_distrib (s := Finset.univ)
-      (f := fun f : Fin F => ∑ cl : Fin C_f, (loadC f cl - K)) (g := fun _ => C_f * K)).symm
-    rw [Finset.sum_congr rfl fun f _ => hper_eq f, hsumF,
-      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, ← Nat.mul_assoc] at h1
-    exact h1
+  have hper_eq (f : Fin F) : (∑ cl : Fin C_f, (loadC f cl - K)) = M - C_f * K := by
+    rw [Finset.sum_tsub_distrib Finset.univ fun _ _ => hK_le_q.trans (Nat.le_add_right _ _),
+      hsumC f, Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul]
   have hspill_eq : (∑ f : Fin F, ∑ cl : Fin C_f, (loadC f cl - K)) = zone2Slots testN := by
-    unfold zone2Slots
-    change (∑ f : Fin F, ∑ cl : Fin C_f, (loadC f cl - K)) = testN - F * C_f * K
-    omega
+    simp_rw [hper_eq]
+    rw [Finset.sum_tsub_distrib Finset.univ fun _ _ => (by omega : C_f * K ≤ M),
+      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, hFM_eq,
+      Finset.sum_const, Finset.card_univ, Fintype.card_fin, smul_eq_mul, ← Nat.mul_assoc]
+    rfl
   have hz2_pos : 0 < zone2Slots testN := by
     have hlt : F * (C_f * K) < F * M := Nat.mul_lt_mul_of_pos_left (by omega) hF_pos
     unfold zone2Slots
@@ -416,7 +402,7 @@ theorem test_tail_bounds_concrete :
     rw [one_div, ENNReal.inv_lt_one]
     exact hden_gt
   exact ⟨toOuterMeasure_not_facConc_le (c := 0) le_rfl S hS,
-    toOuterMeasure_facConc_and_not_cubbyConc_le (c := 0) le_rfl testN_le_testU S hS, hlt1⟩
+    toOuterMeasure_facConc_and_not_cubbyConc_le (c := 0) le_rfl S hS, hlt1⟩
 
 end CslibFrontierTests.DataStructure.WordRAM.KickTreeSeedConc
 

@@ -78,8 +78,8 @@ ready for downstream Word-RAM compilation.
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbySize_eq_slabScale_pow`,
   `log_ge_of_kickThreshold`, `mul_logLogFactor_le_bCharWhp`, `numFac_mul_scale_pow12_le`,
-  `cubbiesPerFac_bounds`, `evalFacSeed_lt`: large-regime scale, threshold, cubby-count lower
-  bound, and `evalFacSeed` range bounds shared with downstream modules.
+  `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `evalFacSeed_lt`: large-regime scale, threshold,
+  cubby-count bounds, and `evalFacSeed` range bounds shared with downstream modules.
 
 ## References
 
@@ -233,6 +233,45 @@ theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     (Nat.mul_lt_mul_of_pos_right (by omega : 4 < L) (by positivity)).trans_eq (by ring)
   change L ^ 6 / 2 < (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6
   omega
+
+/-- The number of cubbies per facility is strictly less than `2 ^ (cubbyExp n_max + 1)`. -/
+theorem cubbiesPerFac_lt (n_max : ℕ) : cubbiesPerFac n_max < 2 ^ (cubbyExp n_max + 1) := by
+  set F := SuccinctWhp.numBucketsWhp n_max
+  set L := slabScale n_max
+  have hF_pos : 0 < F := Nat.two_pow_pos _
+  have hpow := Nat.lt_pow_succ_log_self Nat.one_lt_two n_max
+  have hle : 2 ^ Nat.log 2 n_max ≤ F * L ^ 12 := by
+    have hlog : Nat.log 2 n_max ≤ SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max :=
+      le_tsub_add
+    calc 2 ^ Nat.log 2 n_max ≤ 2 ^ (SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max) :=
+          Nat.pow_le_pow_right two_pos hlog
+      _ = F * L ^ 12 := by
+          rw [Nat.pow_add, Nat.mul_comm 12, Nat.pow_mul]
+          rfl
+  have hn_lt : n_max < 2 * F * L ^ 12 := by
+    change n_max < 2 ^ (Nat.log 2 n_max + 1) at hpow
+    rw [Nat.pow_succ, Nat.mul_comm _ 2] at hpow
+    calc n_max < 2 * 2 ^ Nat.log 2 n_max := hpow
+      _ ≤ 2 * (F * L ^ 12) := Nat.mul_le_mul_left 2 hle
+      _ = 2 * F * L ^ 12 := by ring
+  have hdiv_lt : n_max / F < 2 * L ^ 12 :=
+    (Nat.div_lt_iff_lt_mul hF_pos).mpr (hn_lt.trans_eq (by ring))
+  unfold cubbiesPerFac
+  dsimp only
+  change (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / cubbySize n_max <
+    2 ^ (cubbyExp n_max + 1)
+  rw [show cubbySize n_max = L ^ 6 from cubbySize_eq_slabScale_pow n_max]
+  have hlt_mul : n_max / F - 4 * (n_max / (F * (8 * L ^ 2))) < L ^ 6 * (2 * L ^ 6) :=
+    calc n_max / F - 4 * (n_max / (F * (8 * L ^ 2))) ≤ n_max / F := Nat.sub_le _ _
+      _ < 2 * L ^ 12 := hdiv_lt
+      _ = L ^ 6 * (2 * L ^ 6) := by ring
+  have hcf_lt : (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6 < 2 * L ^ 6 :=
+    Nat.div_lt_of_lt_mul hlt_mul
+  calc (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6 < 2 * L ^ 6 := hcf_lt
+    _ = 2 * cubbySize n_max := by rw [cubbySize_eq_slabScale_pow]
+    _ = 2 ^ (cubbyExp n_max + 1) := by
+        unfold cubbySize
+        rw [Nat.pow_succ, Nat.mul_comm]
 
 /-- Pure evaluation of seed `idx : Fin 32` at `(salt, xWord)` masked to `sOut` bits. -/
 @[expose] def evalSingleSeed (c U n_max : ℕ) (idx : Fin 32)
