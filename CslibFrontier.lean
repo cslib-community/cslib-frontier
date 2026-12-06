@@ -8013,6 +8013,7 @@ public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.G
 public import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 public import CslibFrontier.Algorithms.WordRAM.MatroidIntersection.SolveInput
 public import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
+public import CslibFrontier.Computability.Circuit.Arithmetic.DepthThreeFiniteField
 public import CslibFrontier.Foundations.Data.MvPolynomial.InitialMonomial
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Time
 public import CslibFrontier.Computability.Streaming.Frequency
