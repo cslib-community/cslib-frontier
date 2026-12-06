@@ -26,7 +26,8 @@ sub-table layout (`MinimapReplaceLayout`, `MinimapTransRep`, `MinimapReplaceCtx`
 slot-relocation loop (`minimapRelocStepProg`, `minimapRelocLoopProg`), and atomic fixed-capacity
 leaf key replacement (`minimapReplaceGenProg`, realizing `Minimap.replace`) as parameter-free
 (`¬ReadsWidth`) `Memory.Prog` subroutines certified via `Memory.FramedTriple` and `Realizes .exact`.
-The full dynamic dictionary tree combining routing layers with leaf minimaps remains open under
+The full dynamic dictionary tree combining routing layers with leaf minimaps, together with table
+initialization for `MinimapTransRep` from a sampled `DynamicMatching.Scheme`, remains open under
 `#5349`.
 
 The transition-table layout, digit-splicing arithmetic, relocation micro-instruction loop, register
@@ -36,7 +37,7 @@ records, and Word-RAM realizations are original formalization infrastructure ove
 ## Main definitions
 
 * `evalRelocStep`, `evalRelocOps`: pure relocation micro-instruction interpreter.
-* `MinimapReplaceLayout`, `mmTransSubOff`, `mmTransMetaOff`, `mmRelocOff`, `mmTablesEndOff`,
+* `MinimapReplaceLayout`, `mmTransMetaOff`, `mmRelocOff`, `mmTablesEndOff`,
   `MinimapTransRep`, `MinimapReplaceCtx`: transition/relocation table layout, offsets, invariant,
   and bundled leaf-replacement context.
 * `RelocArgs`, `RelocState`, `RelocValid`: register records and validity bundle for the
@@ -114,13 +115,9 @@ word_enc_structure encMinimapReplaceLayout : MinimapReplaceLayout where
 
 instance : WordEncoding MinimapReplaceLayout := ⟨5, encMinimapReplaceLayout⟩
 
-/-- Starting bit offset of the `transSub` sub-table immediately following the lookup tables. -/
-@[expose] def mmTransSubOff (e : MinimapEnv) : ℕ :=
-  mmLookupEndOff e
-
 /-- Starting bit offset of the `transMeta` sub-table. -/
 @[expose] def mmTransMetaOff (e : MinimapEnv) (l : MinimapReplaceLayout) : ℕ :=
-  mmTransSubOff e + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * l.subBits
+  mmLookupEndOff e + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * l.subBits
 
 /-- Starting bit offset of the `relocTab` sub-table. -/
 @[expose] def mmRelocOff (e : MinimapEnv) (l : MinimapReplaceLayout) : ℕ :=
@@ -143,8 +140,8 @@ structure MinimapTransRep (e : MinimapEnv) (l : MinimapReplaceLayout)
   subBits_le_w : l.subBits ≤ e.w
   /-- Packed triple metadata width `3 * slotBits` fits in a machine word. -/
   three_slotBits_le_w : 3 * l.slotBits ≤ e.w
-  /-- Cached `transSubOff` matches `mmTransSubOff e`. -/
-  transSubOff_eq : l.transSubOff = mmTransSubOff e
+  /-- Cached `transSubOff` matches `mmLookupEndOff e`. -/
+  transSubOff_eq : l.transSubOff = mmLookupEndOff e
   /-- Cached `transMetaOff` matches `mmTransMetaOff e l`. -/
   transMetaOff_eq : l.transMetaOff = mmTransMetaOff e l
   /-- Cached `relocOff` matches `mmRelocOff e l`. -/
@@ -190,21 +187,21 @@ private theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ
     exact evalRelocOps_congr_code k (idx + 1) _ fun t ht => by
       simpa only [show idx + (t + 1) = (idx + 1) + t by omega] using h (t + 1) (Nat.succ_lt_succ ht)
 
-/-- `MinimapTransRep` depends only on bits inside `[mmTransSubOff e, mmTablesEndOff e l)`. -/
+/-- `MinimapTransRep` depends only on bits inside `[mmLookupEndOff e, mmTablesEndOff e l)`. -/
 theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
     {scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf} {mem mem' : ℕ → ℕ}
     (h : MinimapTransRep e l scheme mem)
-    (heq : ∀ off width, mmTransSubOff e ≤ off → off + width ≤ mmTablesEndOff e l →
+    (heq : ∀ off width, mmLookupEndOff e ≤ off → off + width ≤ mmTablesEndOff e l →
       readBitsAt e.streamBase off width e.w mem' = readBitsAt e.streamBase off width e.w mem) :
     MinimapTransRep e l scheme mem' := by
-  have htab : mmTransSubOff e + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * l.subBits =
+  have htab : mmLookupEndOff e + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * l.subBits =
         mmTransMetaOff e l ∧
       mmTransMetaOff e l + e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * (3 * l.slotBits) =
         mmRelocOff e l ∧
       mmRelocOff e l +
           e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf * (2 * e.nLeaf) * (2 + 2 * l.slotBits) =
         mmTablesEndOff e l := ⟨rfl, rfl, rfl⟩
-  have hrd {off₀ idx count width : ℕ} (h1 : mmTransSubOff e ≤ off₀) (h2 : idx < count)
+  have hrd {off₀ idx count width : ℕ} (h1 : mmLookupEndOff e ≤ off₀) (h2 : idx < count)
       (h3 : off₀ + count * width ≤ mmTablesEndOff e l) :
       readBitsAt e.streamBase (off₀ + idx * width) width e.w mem' =
         readBitsAt e.streamBase (off₀ + idx * width) width e.w mem := by
@@ -1090,7 +1087,7 @@ private def MinimapReadTransPre (w : ℕ) (q : TransQuery) (s : Memory.State) : 
     q.env.w = w ∧ 1 ≤ q.layout.subBits ∧ q.layout.subBits ≤ w ∧
     1 ≤ q.layout.slotBits ∧ 3 * q.layout.slotBits ≤ w ∧ 2 * q.env.nLeaf + 1 < 2 ^ w ∧
     q.subIdx < q.env.uLeaf.choose q.env.nLeaf ∧ q.rOld < q.env.nLeaf ∧ q.xNew < q.env.uLeaf ∧
-    q.layout.transSubOff = mmTransSubOff q.env ∧
+    q.layout.transSubOff = mmLookupEndOff q.env ∧
     q.layout.transMetaOff = mmTransMetaOff q.env q.layout ∧
     mmTablesEndOff q.env q.layout ≤ totalBits ∧ Fits w totalBits ∧
     q.env.streamBase + packedWords totalBits 1 w ≤ s.frontier
@@ -1098,7 +1095,7 @@ private def MinimapReadTransPre (w : ℕ) (q : TransQuery) (s : Memory.State) : 
 private theorem trans_row_offs_lt {totalBits subIdx rOld xNew : ℕ} {e : MinimapEnv}
     {l : MinimapReplaceLayout} (hsub : subIdx < e.uLeaf.choose e.nLeaf) (hrOld : rOld < e.nLeaf)
     (hxNew : xNew < e.uLeaf) (hsb1 : 1 ≤ l.subBits) (hslb1 : 1 ≤ l.slotBits)
-    (htso : l.transSubOff = mmTransSubOff e) (htmo : l.transMetaOff = mmTransMetaOff e l)
+    (htso : l.transSubOff = mmLookupEndOff e) (htmo : l.transMetaOff = mmTransMetaOff e l)
     (htab_bd : mmTablesEndOff e l ≤ totalBits) :
     let row := (subIdx * e.nLeaf + rOld) * e.uLeaf + xNew
     row < e.uLeaf.choose e.nLeaf * e.nLeaf * e.uLeaf ∧
@@ -1123,7 +1120,7 @@ private theorem minimapReadTrans_framedTriple {w totalBits : ℕ} {q : TransQuer
     (hew : q.env.w = w) (hsb1 : 1 ≤ q.layout.subBits) (hsub_w : q.layout.subBits ≤ w)
     (hslb1 : 1 ≤ q.layout.slotBits) (hsub_lt : q.subIdx < q.env.uLeaf.choose q.env.nLeaf)
     (hrOld_lt : q.rOld < q.env.nLeaf) (hxNew_lt : q.xNew < q.env.uLeaf)
-    (htso : q.layout.transSubOff = mmTransSubOff q.env)
+    (htso : q.layout.transSubOff = mmLookupEndOff q.env)
     (htmo : q.layout.transMetaOff = mmTransMetaOff q.env q.layout)
     (htab_bd : mmTablesEndOff q.env q.layout ≤ totalBits)
     (hfr : q.env.streamBase + packedWords totalBits 1 w ≤ s.frontier) :
@@ -1902,7 +1899,7 @@ private structure ReplaceAux (w totalBits Q V : ℕ) (ctx : MinimapReplaceCtx)
 
 private theorem minimapReadTrans_of_eq {w totalBits : ℕ} {e : MinimapEnv}
     {l : MinimapReplaceLayout} {s : Memory.State} (hew : e.w = w) (hsb1 : 1 ≤ l.subBits)
-    (hsub_w : l.subBits ≤ w) (hslb1 : 1 ≤ l.slotBits) (htso : l.transSubOff = mmTransSubOff e)
+    (hsub_w : l.subBits ≤ w) (hslb1 : 1 ≤ l.slotBits) (htso : l.transSubOff = mmLookupEndOff e)
     (htmo : l.transMetaOff = mmTransMetaOff e l) (htab_bd : mmTablesEndOff e l ≤ totalBits)
     (hfr : e.streamBase + packedWords totalBits 1 w ≤ s.frontier)
     {sI rO xN sub' rN bN : ℕ} (hsI : sI < e.uLeaf.choose e.nLeaf) (hrO : rO < e.nLeaf)
@@ -2122,8 +2119,8 @@ theorem minimapReplace_framedTriple_of_notMem {w totalBits X : ℕ} {ctx : Minim
     (hxOld : xOld ∉ ((Minimap.headerEquiv ctx.leaf.env.uLeaf ctx.leaf.env.nLeaf
       (Spillover.spillUniv X ctx.leaf.env.nLeaf)).symm hdr).1.val) (newEntry : LeafEntry) :
     Memory.FramedTriple w s (minimapReplaceGenProg (ctx, (xOld.val, newEntry))) 8 ∅ fun _ t =>
-      t = s := by
-  exact minimapGuard_framedTriple_of_notMem hew hhdr_bd htab_bd hfr htab hdr hhdr xOld hxOld _
+      t = s :=
+  minimapGuard_framedTriple_of_notMem hew hhdr_bd htab_bd hfr htab hdr hhdr xOld hxOld _
 
 private theorem replace_sub_pres {w totalBits Q V : ℕ} {ctx : MinimapReplaceCtx}
     {scheme : DynamicMatching.Scheme ctx.leaf.env.uLeaf ctx.leaf.env.nLeaf}

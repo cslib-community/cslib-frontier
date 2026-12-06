@@ -9,18 +9,20 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 import CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
+import CslibFrontierTests.DataStructure.WordRAM.SubconstantLeafMinimap
 
 /-!
 # Native Word-RAM Tests for `LeafMinimapReplace`
 
 Verifies stub-rejecting native Word-RAM execution (`¬ReadsWidth`) for `LeafMinimapReplace` toward
-`#5349` ([LiLiangYuZhou2024]; [Patrascu2008]) via plain `public import` only:
+`#5349` ([LiLiangYuZhou2024]; [Patrascu2008]) via plain `public import` only, reusing the shared
+`U' = 3, n' = 2, Q = 2, V = 7, w = 24` fixture from `SubconstantLeafMinimap`:
 * `test_native_minimap_replace_shared_code`: hoists ONE compiled `c : Code .exact r`
-  (`¬c.ReadsWidth`) for `minimapReplaceGenProg` and ONE compiled `cQ` for `minimapQueryGenProg`
-  at `U' = 3, n' = 2, Q = 2, V = 7, w = 24`, verifying active replacement `1 → 2 ↦ (1, 4)` with
-  post-replace native queries (`2 ↦ (1, 1, 4)`, `1 ↦ (0, 0, 0)`, `0 ↦ (1, 1, 6)`), zero-relocation
-  boundary `0 → 0 ↦ (0, 6)`, absent-key `2` no-op, `y.mem ≠ x.mem`, `y ≠ x`, and sentinel
-  `y.mem 120 = 42` preservation.
+  (`¬c.ReadsWidth`) for `minimapReplaceGenProg` and ONE compiled `cQ` for `minimapQueryGenProg`,
+  exercising active replacement `0 → 2 ↦ (1, 4)` (`rOld = 0 < rNew = 1`, non-empty relocation of
+  surviving key `1`) with post-replace native queries (`2 ↦ (1, 1, 4)`, `0 ↦ (0, 0, 0)`,
+  `1 ↦ (1, 0, 5)`), zero-relocation boundary `0 → 0 ↦ (0, 6)`, absent-key `2` no-op,
+  `y.mem ≠ x.mem`, `y ≠ x`, and sentinel `y.mem 120 = 42` preservation.
 * `test_native_minimap_relocLoop_two_word_slot`: boundary `memBits = 2 * w = 32` native 3-op
   2-cycle slot swap (`op ∈ {0, 1, 2}`) on `minimapRelocLoopProg` at `w = 16`, verifying pinned
   pre- and post-swap 32-bit slots, `y.mem ≠ x.mem`, `y ≠ x`, and external sentinel `y.mem 20 = 42`.
@@ -37,21 +39,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafSpillover
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimap
 open Cslib.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.LeafMinimapReplace
 open CslibFrontierTests.DataStructure.WordRAM.KickTreeTestSupport
-
-private theorem mem_ne_of_enc_ne {e : MinimapEnv} {mSp X : ℕ}
-    {scheme : DynamicMatching.Scheme e.uLeaf e.nLeaf} {loc : LeafLoc}
-    {enc₁ enc₂ : Minimap.FixedEncoded e.uLeaf e.nLeaf X} {mem₁ mem₂ : ℕ → ℕ}
-    (h1 : LeafMinimapRep e mSp X scheme loc enc₁ mem₁)
-    (h2 : LeafMinimapRep e mSp X scheme loc enc₂ mem₂)
-    (hne : enc₁ ≠ enc₂) : mem₂ ≠ mem₁ := fun heq => hne <| by
-  rw [heq] at h2
-  have hh : enc₁.header = enc₂.header := Fin.ext (h1.hdr_eq.symm.trans h2.hdr_eq)
-  have hs : enc₁.slots = enc₂.slots :=
-    funext fun b => Fin.ext ((h1.slots_eq b).symm.trans (h2.slots_eq b))
-  exact (show ∀ a b : Minimap.FixedEncoded e.uLeaf e.nLeaf X,
-    a.header = b.header → a.slots = b.slots → a = b from fun ⟨_, _⟩ ⟨_, _⟩ ha hb => by
-      dsimp only at ha hb
-      rw [ha, hb]) enc₁ enc₂ hh hs
+open CslibFrontierTests.DataStructure.WordRAM.SubconstantLeafMinimap
 
 private def writeFieldArr (base startBit width w : ℕ) (f : ℕ → ℕ) : ℕ → (ℕ → ℕ) → (ℕ → ℕ)
   | 0, mem => mem
@@ -104,109 +92,12 @@ private theorem writeFieldArr_outside {base startBit width w n totalBits a : ℕ
     rw [writeBitsAt_outside hw (by omega : startBit + m * width < totalBits) _ _ ha]
     exact ih (by omega)
 
-private theorem readBitsAt_aligned {base k width w : ℕ} (hw : 0 < w) (hkw : width ≤ w)
-    {mem : ℕ → ℕ} (hlt : mem (base + k) < 2 ^ width) :
-    readBitsAt base (k * w) width w mem = mem (base + k) := by
-  dsimp only [readBitsAt, readBitSlice]
-  rw [Nat.mul_div_cancel _ hw, Nat.mul_mod_left, Nat.sub_zero, min_eq_left hkw, Nat.sub_self,
-    pow_zero, Nat.sub_self, Nat.and_zero, Nat.zero_shiftLeft, Nat.xor_zero,
-    Nat.shiftRight_zero, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt hlt]
-
-private abbrev testMmEnv : MinimapEnv :=
-  { w := 24, streamBase := 5, uLeaf := 3, nLeaf := 2, spillRadix := 4, hdrBits := 24,
-    subEntryBits := 24, mmTabBitOff := 72, subTabOff := 144 }
-
-private abbrev testMmCtx : MinimapLeafCtx :=
-  ⟨testMmEnv, ⟨24, 7, barrettMuLo 24 7, barrettMuHi 24 7, 2⟩, ⟨24, 48⟩⟩
-
 private abbrev testRepLayout : MinimapReplaceLayout := ⟨24, 8, 360, 792, 1224⟩
 private abbrev testRepCtx : MinimapReplaceCtx := ⟨testMmCtx, testRepLayout⟩
-private def testScheme : DynamicMatching.Scheme 3 2 := fun _ => Equiv.refl (Fin 5)
-
-private def pairOf : Fin 3 → Fin 3 × Fin 3
-  | 0 => (1, 2)
-  | 1 => (0, 2)
-  | 2 => (0, 1)
 
 private def pairIdxOf (a b : Fin 3) : Fin 3 :=
   if (a = 1 ∧ b = 2) ∨ (a = 2 ∧ b = 1) then 0
   else if (a = 0 ∧ b = 2) ∨ (a = 2 ∧ b = 0) then 1 else 2
-
-private def subSetOf (i : Fin 3) : Finset (Fin 3) := {(pairOf i).1, (pairOf i).2}
-
-private theorem subSetOf_card (i : Fin 3) : (subSetOf i).card = 2 := by
-  fin_cases i <;> decide
-
-private theorem subsetEquiv_subSetOf (i : Fin 3) :
-    Cslib.BitString.subsetEquiv 3 2 ⟨subSetOf i, subSetOf_card i⟩ = ⟨i.val, i.isLt⟩ := by
-  fin_cases i
-  all_goals
-    apply Fin.ext
-    rw [Cslib.BitString.val_subsetEquiv]
-    decide
-
-private theorem subsetEquiv_symm_eq (i : Fin (Nat.choose 3 2)) :
-    ((Cslib.BitString.subsetEquiv 3 2).symm i).val = subSetOf ⟨i.val, i.isLt⟩ :=
-  congrArg Subtype.val ((Equiv.symm_apply_eq _).mpr (subsetEquiv_subSetOf ⟨i.val, i.isLt⟩).symm)
-
-private theorem orderEmbOfFin_subSetOf (i : Fin 3) (hc : (subSetOf i).card = 2) :
-    (subSetOf i).orderEmbOfFin hc ⟨0, by decide⟩ = (pairOf i).1 ∧
-    (subSetOf i).orderEmbOfFin hc ⟨1, by decide⟩ = (pairOf i).2 := by
-  have hab : (pairOf i).1 < (pairOf i).2 := by fin_cases i <;> decide
-  have hlt := (Finset.orderEmbOfFin (subSetOf i) hc).strictMono
-    (show (⟨0, by decide⟩ : Fin 2) < ⟨1, by decide⟩ by decide)
-  have hm0 := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem (subSetOf i) hc ⟨0, by decide⟩)
-  have hm1 := Finset.mem_insert.mp (Finset.orderEmbOfFin_mem (subSetOf i) hc ⟨1, by decide⟩)
-  simp only [Finset.mem_singleton] at hm0 hm1
-  rcases hm0 with h0 | h0 <;> rcases hm1 with h1 | h1
-  · exact absurd (h0 ▸ h1 ▸ hlt) (lt_irrefl _)
-  · exact ⟨h0, h1⟩
-  · exact absurd (hab.trans (h0 ▸ h1 ▸ hlt)) (lt_irrefl _)
-  · exact absurd (h0 ▸ h1 ▸ hlt) (lt_irrefl _)
-
-private theorem orderEmbOfFin_eq {S : Finset (Fin 3)} (hS : S.card = 2) {i : Fin 3}
-    (heq : S = subSetOf i) (r : Fin 2) :
-    S.orderEmbOfFin hS r = if r.val = 0 then (pairOf i).1 else (pairOf i).2 := by
-  subst heq
-  obtain ⟨h0, h1⟩ := orderEmbOfFin_subSetOf i hS
-  rcases r with ⟨r, hr⟩
-  rcases show r = 0 ∨ r = 1 by omega with rfl | rfl <;> assumption
-
-private theorem pair_orderIso_symm {S : Finset (Fin 3)} (hS : S.card = 2) {i : Fin 3}
-    (heq : S = subSetOf i) {u : Fin 3} (hu : u ∈ S) :
-    ((S.orderIsoOfFin hS).symm ⟨u, hu⟩).val = if u = (pairOf i).1 then 0 else 1 := by
-  subst heq
-  obtain ⟨he0, he1⟩ := orderEmbOfFin_subSetOf i hS
-  rcases Finset.mem_insert.mp hu with rfl | h2
-  · rw [ite_eq_left rfl, show (⟨(pairOf i).1, hu⟩ : subSetOf i) =
-      (subSetOf i).orderIsoOfFin hS ⟨0, by decide⟩ from Subtype.ext he0.symm,
-      OrderIso.symm_apply_apply]
-  · obtain rfl : u = (pairOf i).2 := Finset.mem_singleton.mp h2
-    have hne : (pairOf i).2 ≠ (pairOf i).1 := by fin_cases i <;> decide
-    rw [ite_eq_right hne, show (⟨(pairOf i).2, hu⟩ : subSetOf i) =
-      (subSetOf i).orderIsoOfFin hS ⟨1, by decide⟩ from Subtype.ext he1.symm,
-      OrderIso.symm_apply_apply]
-
-private noncomputable def testSlot (i u : Fin 3) : ℕ :=
-  if hu : u ∈ subSetOf i then
-    (DynamicMatching.matching testScheme (subSetOf i) (subSetOf_card i).le ⟨u, hu⟩).val else 0
-
-private theorem testSlot_lt (i u : Fin 3) : testSlot i u < 2 := by
-  dsimp only [testSlot]
-  split_ifs with hu
-  · exact (DynamicMatching.matching testScheme (subSetOf i) (subSetOf_card i).le ⟨u, hu⟩).isLt
-  · omega
-
-private theorem testSlot_eq {S : Finset (Fin 3)} (hS : S.card ≤ 2) {i : Fin 3}
-    (heq : S = subSetOf i) {u : Fin 3} (hu : u ∈ S) :
-    (DynamicMatching.matching testScheme S hS ⟨u, hu⟩).val = testSlot i u := by
-  subst heq
-  simp only [testSlot, dite_eq_left hu]
-
-private noncomputable def expSub (j : ℕ) : ℕ :=
-  let i : Fin 3 := ⟨(j / 3) % 3, Nat.mod_lt _ (by decide)⟩
-  let u : Fin 3 := ⟨j % 3, Nat.mod_lt _ (by decide)⟩
-  if u ∈ subSetOf i then 1 + (if u = (pairOf i).1 then 0 else 1) + 2 * testSlot i u else 0
 
 private noncomputable def expTransRow (row : ℕ) : Fin 3 × ℕ × ℕ :=
   let i : Fin 3 := ⟨(row / 6) % 3, Nat.mod_lt _ (by decide)⟩
@@ -268,45 +159,16 @@ private theorem readTab24 {k : ℕ} (hk : k < 51) :
     readBitsAt_aligned (by decide) le_rfl (baseTabMem_lt (5 + k))]
 
 private theorem testRepTabMem_lookupRep :
-    MinimapTablesRep testMmEnv (2 * 7) testScheme testRepTabMem where
-  nLeaf_pos := by decide
-  nLeaf_le_uLeaf := by decide
-  spillRadix_eq := by decide
-  spillRadix_pos := by decide
-  hdrUniv_le_pow := by decide
-  hdrBits_le_w := by decide
-  subEntryBits_le_w := by decide
-  subTabOff_eq := by decide
-  powK_eq r hr := by
-    dsimp only [testMmEnv] at hr ⊢
-    rw [show 72 + r * 24 = (3 + r) * 24 by omega, readTab24 (by omega)]
-    dsimp only [baseTabMem]
-    rw [ite_eq_left (by omega), show 5 + (3 + r) - 8 = r by omega]
-  subTab_eq subIdx u := by
-    dsimp only [testMmEnv] at subIdx u ⊢
-    have hsub_lt : subIdx.val < 3 := subIdx.isLt
-    let i : Fin 3 := ⟨subIdx.val, hsub_lt⟩
-    have hS_eq := subsetEquiv_symm_eq subIdx
-    have hu_lt := u.isLt
-    have hi_lt : i.val < 3 := hsub_lt
-    rw [show 144 + (subIdx.val * 3 + u.val) * 24 = (6 + (i.val * 3 + u.val)) * 24 by
-        dsimp only [i]
-        omega,
-      readTab24 (by omega)]
-    dsimp only [baseTabMem, expSub]
-    rw [ite_eq_right (by omega), ite_eq_left (by omega),
-      show (⟨((5 + (6 + (i.val * 3 + u.val)) - 11) / 3) % 3, _⟩ : Fin 3) = i from
-        Fin.ext (by
-          dsimp only [i]
-          omega),
-      show (⟨(5 + (6 + (i.val * 3 + u.val)) - 11) % 3, _⟩ : Fin 3) = u from
-        Fin.ext (by
-          dsimp only [i]
-          omega)]
-    by_cases hu : u ∈ ((Cslib.BitString.subsetEquiv 3 2).symm subIdx).val
-    · rw [dite_eq_left hu, ite_eq_left (hS_eq ▸ hu), pair_orderIso_symm _ hS_eq hu,
-        testSlot_eq _ hS_eq hu]
-    · rw [dite_eq_right hu, ite_eq_right (hS_eq ▸ hu)]
+    MinimapTablesRep testMmEnv (2 * 7) testScheme testRepTabMem :=
+  lookupTables_rep_of_reads
+    (fun r hr => by
+      rw [show 72 + r * 24 = (3 + r) * 24 by omega, readTab24 (by omega)]
+      dsimp only [baseTabMem]
+      rw [ite_eq_left (by omega), show 5 + (3 + r) - 8 = r by omega])
+    (fun j hj => by
+      rw [show 144 + j * 24 = (6 + j) * 24 by omega, readTab24 (by omega)]
+      dsimp only [baseTabMem]
+      rw [ite_eq_right (by omega), ite_eq_left (by omega), show 5 + (6 + j) - 11 = j by omega])
 
 private theorem testRepTabMem_trans_reads {row : ℕ} (hrow : row < 18) :
     readBitsAt 5 (360 + row * 24) 24 24 testRepTabMem = (expTransRow row).1.val ∧
@@ -337,7 +199,7 @@ private theorem trans_row_set_eq (subIdx : Fin 3) (rOld : Fin 2) (xNew : Fin 3)
     insert xNew (S.val.erase (S.val.orderEmbOfFin S.property rOld)) =
       subSetOf (pairIdxOf surv xNew) := by
   intro S surv
-  have hS_eq := subsetEquiv_symm_eq subIdx
+  have hS_eq := subsetEquiv_three_two_symm subIdx
   have her : S.val.erase (S.val.orderEmbOfFin S.property rOld) = {surv} := by
     rw [orderEmbOfFin_eq S.property hS_eq rOld, hS_eq]
     dsimp only [surv]
@@ -348,6 +210,15 @@ private theorem trans_row_set_eq (subIdx : Fin 3) (rOld : Fin 2) (xNew : Fin 3)
   dsimp only [surv]
   revert hx_ne
   fin_cases subIdx <;> fin_cases rOld <;> fin_cases xNew <;> decide
+
+private theorem metaVal_digits_eq (xNew i' : Fin 3) (s1 s2 : ℕ) :
+    let v := (if xNew = (pairOf i').1 then 0 else 1) +
+      5 * (testSlot i' xNew + 5 * if s1 = s2 then 0 else 1)
+    v % 5 = (if xNew = (pairOf i').1 then 0 else 1) ∧
+    (v / 5) % 5 = testSlot i' xNew ∧
+    v / 25 = (if s1 = s2 then 0 else 1) := by
+  have h1 := testSlot_lt i' xNew
+  refine ⟨?_, ?_, ?_⟩ <;> split_ifs <;> omega
 
 private theorem trans_row_reloc_ok (subIdx : Fin 3) (rOld : Fin 2) (xNew : Fin 3)
     (S : { T : Finset (Fin 3) // T.card = 2 })
@@ -442,7 +313,6 @@ private theorem testRepTabMem_trans_row (subIdx : Fin 3) (rOld : Fin 2) (xNew : 
   intro S row S' hS' metaVal
   let surv := if rOld.val = 0 then (pairOf subIdx).2 else (pairOf subIdx).1
   let i' := pairIdxOf surv xNew
-  have hS_eq := subsetEquiv_symm_eq subIdx
   obtain ⟨her, hS'_eq⟩ := trans_row_set_eq subIdx rOld xNew hxNew
   have hr_lt := rOld.isLt
   have hx_lt := xNew.isLt
@@ -472,40 +342,14 @@ private theorem testRepTabMem_trans_row (subIdx : Fin 3) (rOld : Fin 2) (xNew : 
       from Subtype.ext hS'_eq, subsetEquiv_subSetOf i']
   rw [hexp] at hread1 hread2 hread3
   dsimp only at hread1 hread2 hread3
-  have h1 := testSlot_lt i' xNew
-  have h2 := testSlot_lt subIdx surv
-  have h3 := testSlot_lt i' surv
-  have hnum : metaVal / 25 = if testSlot subIdx surv = testSlot i' surv then 0 else 1 := by
-    rw [show metaVal = _ from hread2]
-    split_ifs <;> omega
-  obtain ⟨hrel1, hrel2⟩ := trans_row_reloc_ok subIdx rOld xNew S hS' hS_eq hS'_eq her row hread3
-  dsimp only [surv, i'] at h1 h2 h3 hread2
-  have hts_lt := testSlot_lt
-  rw [hread1, hsub', pair_orderIso_symm _ hS'_eq (Finset.mem_insert_self xNew _),
-    testSlot_eq _ hS'_eq (Finset.mem_insert_self xNew _)]
-  refine ⟨rfl, ?_, ?_, ?_, ?_, fun t ht => hrel1 t (hnum ▸ ht), fun slots₀ reg₀ a ha_er => ?_⟩
-  · rw [show metaVal = _ from hread2]
-    split_ifs <;> omega
-  · rw [show metaVal = _ from hread2]
-    split_ifs
-    all_goals
-      have ha := hts_lt (pairIdxOf (pairOf subIdx).2 xNew) xNew
-      have hb := hts_lt (pairIdxOf (pairOf subIdx).1 xNew) xNew
-      omega
-  · rw [show metaVal = _ from hread2]
-    split_ifs
-    all_goals
-      have ha := hts_lt (pairIdxOf (pairOf subIdx).2 xNew) xNew
-      have hb := hts_lt (pairIdxOf (pairOf subIdx).1 xNew) xNew
-      omega
-  · rw [show metaVal = _ from hread2]
-    split_ifs
-    all_goals
-      have ha := hts_lt (pairIdxOf (pairOf subIdx).2 xNew) xNew
-      have hb := hts_lt (pairIdxOf (pairOf subIdx).1 xNew) xNew
-      omega
-  · rw [hnum]
-    exact hrel2 slots₀ reg₀ a ha_er
+  obtain ⟨hdig1, hdig2, hdig3⟩ := metaVal_digits_eq xNew i' (testSlot subIdx surv)
+    (testSlot i' surv)
+  have hm_eq : metaVal = _ := hread2
+  obtain ⟨hrel1, hrel2⟩ := trans_row_reloc_ok subIdx rOld xNew S hS'
+    (subsetEquiv_three_two_symm subIdx) hS'_eq her row hread3
+  rw [hread1, hm_eq, hsub', pair_orderIso_symm _ hS'_eq (Finset.mem_insert_self xNew _),
+    testSlot_eq _ hS'_eq (Finset.mem_insert_self xNew _), hdig1, hdig2, hdig3]
+  refine ⟨rfl, rfl, rfl, by split_ifs <;> omega, by split_ifs <;> omega, hrel1, hrel2⟩
 
 private theorem testRepTabMem_transRep :
     MinimapTransRep testMmEnv testRepLayout testScheme testRepTabMem where
@@ -519,85 +363,33 @@ private theorem testRepTabMem_transRep :
   trans_eq subIdx rOld xNew hxNew := by
     simpa [testMmEnv, testRepLayout] using testRepTabMem_trans_row subIdx rOld xNew hxNew
 
-private def testDict0 : Dictionary.State 3 :=
-  fun u => if u = 0 then some 13 else if u = 1 then some 5 else none
-
-private theorem testDict0_dom : Dictionary.dom testDict0 = subSetOf 2 := by
-  ext u
-  simp only [Dictionary.dom, testDict0, subSetOf, pairOf, Finset.mem_insert, Finset.mem_singleton]
-  fin_cases u <;> decide
-
-private theorem testDict0_vb : Dictionary.ValuesBounded (2 * 7) testDict0 :=
-  fun u _ hu => by fin_cases u <;> simp [testDict0] at hu <;> omega
-
-private theorem testDict0_card : (Dictionary.dom testDict0).card = 2 := by
-  rw [testDict0_dom]
-  decide
-
-private noncomputable def testEnc0 : Minimap.FixedEncoded 3 2 (2 * 7) :=
-  Minimap.encode le_rfl testScheme testDict0 testDict0_vb testDict0_card
-
-private noncomputable def testRepMem0 : ℕ → ℕ :=
-  writeBitsAt 5 24 24 24 (writeLeafSlot 5 50 2 24
-    (writeLeafSlot 5 48 2 24 testRepTabMem (testEnc0.slots 0).val 0) (testEnc0.slots 1).val 0)
-    testEnc0.header.val
-
+private noncomputable def testRepMem0 : ℕ → ℕ := writeTestLeaf0 testRepTabMem
 private noncomputable def testRepState0 : Memory.State := ⟨testRepMem0, 121⟩
 
-private theorem testRepState0_wf : Memory.WellFormed 24 testRepState0 := by
-  refine ⟨by decide, fun a => ?_⟩
-  dsimp only [testRepState0, testRepMem0, Fits]
-  exact writeBitsAt_lt_two_pow le_rfl
-    (writeLeafSlot_lt_two_pow (by decide) (writeLeafSlot_lt_two_pow (by decide) testRepTabMem_lt))
-    _ a
-
-private theorem testRepMem0_of_ge {off width : ℕ} (h : 72 ≤ off) :
-    readBitsAt 5 off width 24 testRepMem0 = readBitsAt 5 off width 24 testRepTabMem := by
-  dsimp only [testRepMem0]
-  rw [readBitsAt_writeBitsAt_of_disjoint (by decide) (Or.inl (by omega)),
-    readBitsAt_writeLeafSlot_of_disjoint (by decide) (Or.inl (by omega)),
-    readBitsAt_writeLeafSlot_of_disjoint (by decide) (Or.inl (by omega))]
+private theorem testRepState0_wf : Memory.WellFormed 24 testRepState0 :=
+  ⟨by decide, writeTestLeaf0_lt_two_pow testRepTabMem_lt⟩
 
 private theorem testRepState0_tabRep :
     MinimapTablesRep testMmEnv (2 * 7) testScheme testRepMem0 :=
-  testRepTabMem_lookupRep.congr fun _ _ h _ => testRepMem0_of_ge h
+  writeTestLeaf0_tabRep testRepTabMem_lookupRep
 
 private theorem testRepState0_transRep :
     MinimapTransRep testMmEnv testRepLayout testScheme testRepMem0 :=
   testRepTabMem_transRep.congr fun _ _ h _ =>
-    testRepMem0_of_ge (by
-      dsimp only [mmTransSubOff, mmLookupEndOff, mmSubTabOff, testMmEnv] at h
+    readBitsAt_writeTestLeaf0_of_ge (by
+      dsimp only [mmLookupEndOff, mmSubTabOff, testMmEnv] at h
       omega)
 
 private theorem testRepState0_sentinel : testRepState0.mem 120 = 42 := by
   dsimp only [testRepState0, testRepMem0]
-  rw [writeBitsAt_outside (totalBits := 2520) (by decide) (by decide) _ _ (by decide)]
-  dsimp only [writeLeafSlot]
-  rw [ite_eq_right (by decide), ite_eq_left (by decide),
-    writeBitsAt_outside (totalBits := 2520) (by decide) (by decide) _ _ (by decide),
-    ite_eq_right (by decide), ite_eq_left (by decide),
-    writeBitsAt_outside (totalBits := 2520) (by decide) (by decide) _ _ (by decide)]
+  rw [writeTestLeaf0_outside (totalBits := 2520) (by decide) (by decide)]
   dsimp only [testRepTabMem]
   rw [writeFieldArr_outside (totalBits := 2520) (by decide) (by decide) (by decide) (by decide)]
   decide
 
 private theorem testRepState0_leafRep :
-    LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ testEnc0 testRepMem0 where
-  wf := Minimap.wellFormed_encode le_rfl testScheme testDict0 testDict0_vb testDict0_card
-  hdr_eq := readBitsAt_writeBitsAt_self 5 24 24 24 _ (testEnc0.header.isLt.trans_le (by decide))
-  slots_eq b := by
-    dsimp only [testRepMem0, readLeafSlotVal] at b ⊢
-    rw [readLeafSlot_writeBitsAt_of_disjoint (by decide) (Or.inl (by
-      have := b.isLt
-      omega))]
-    fin_cases b
-    · rw [show (48 : ℕ) + 0 * 2 = 48 by decide,
-        readLeafSlot_writeLeafSlot_of_disjoint (by decide) (Or.inr (by decide)),
-        readLeafSlot_writeLeafSlot_self (by decide) (testEnc0.slots 0).isLt (by decide)]
-      simp
-    · rw [show (48 : ℕ) + 1 * 2 = 50 by decide,
-        readLeafSlot_writeLeafSlot_self (by decide) (testEnc0.slots 1).isLt (by decide)]
-      simp
+    LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ testEnc0 testRepMem0 :=
+  writeTestLeaf0_leafRep testRepTabMem
 
 private theorem testRepCtxValid :
     LeafCtxValid 24 2520 2 7 testMmCtx testScheme testEnc0 testRepState0 :=
@@ -621,15 +413,83 @@ private theorem replace_tables_congr {mem : ℕ → ℕ}
    testRepState0_transRep.congr fun off wd h1 _ =>
     hbits off wd
       (Or.inr (by
-        dsimp only [mmTransSubOff, mmLookupEndOff, mmSubTabOff, testMmEnv] at h1 ⊢
+        dsimp only [mmLookupEndOff, mmSubTabOff, testMmEnv] at h1 ⊢
         omega))
       (Or.inr (by
-        dsimp only [mmTransSubOff, mmLookupEndOff, mmSubTabOff, testMmEnv] at h1 ⊢
+        dsimp only [mmLookupEndOff, mmSubTabOff, testMmEnv] at h1 ⊢
         omega))⟩
+
+private theorem run_query_bank :
+    ∃ (r C : ℕ) (frontier : Fin r)
+      (src : Fin (WordEncoding.width (MinimapLeafCtx × ℕ)) → Fin r)
+      (res : Fin (WordEncoding.width MinimapQueryResult) → Fin r) (c : Code .exact r),
+      ¬c.ReadsWidth ∧
+      (∀ i, res i ≠ frontier ∧ WordEncoding.width (MinimapLeafCtx × ℕ) ≤ (res i).val) ∧
+      ∀ (w rInit : ℕ) (d : MinimapLeafCtx × ℕ) (s : Memory.State), Fits w rInit →
+        (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s →
+        MinimapQueryPre w d s →
+        (Memory.spec w).ValidHistory s
+          ((Memory.spec w).clientHistory s (minimapQueryGenProg d)) →
+        ∃ x y : Data r,
+          x = mkTestDataWith frontier s.frontier rInit (WordEncoding.encode d) s.mem ∧
+          x.regs ∘ src = WordEncoding.encode d ∧ memoryState frontier x = s ∧
+          ExecWithin w c x y (C * (memoryCost (minimapQueryGenProg d) s + 1)) ∧
+          memoryState frontier y = (Memory.spec w).clientState s (minimapQueryGenProg d) ∧
+          ∀ i, y.regs (res i) =
+            WordEncoding.encode ((Memory.spec w).clientResult s (minimapQueryGenProg d)) i := by
+  let k := WordEncoding.width (MinimapLeafCtx × ℕ)
+  let l := WordEncoding.width MinimapQueryResult
+  obtain ⟨n, C, emit, hspec⟩ := realizes_minimapQueryGen
+  let r := k + (l + n + 1) + 1
+  let frontier : Fin r := ⟨k + (l + n + 1), by omega⟩
+  let src : Fin k → Fin r := fun i => ⟨i.val, by omega⟩
+  let tmp : Fin (l + n + 1) → Fin r := fun j => ⟨k + j.val, by omega⟩
+  have hinj : Function.Injective tmp := fun j₁ j₂ heq => by
+    have hv := congrArg Fin.val heq
+    dsimp only [tmp] at hv
+    exact Fin.ext (by omega)
+  have hdisj : ∀ i j, src i ≠ tmp j := fun i j heq => by
+    have hv := congrArg Fin.val heq
+    dsimp only [src, tmp] at hv
+    omega
+  have htf : ∀ j, tmp j ≠ frontier := fun j heq => by
+    have hv := congrArg Fin.val heq
+    dsimp only [tmp, frontier] at hv
+    omega
+  have hsf : ∀ i, src i ≠ frontier := fun i heq => by
+    have hv := congrArg Fin.val heq
+    dsimp only [src, frontier] at hv
+    omega
+  obtain ⟨hnw, hrun⟩ := hspec frontier src tmp hinj hdisj htf hsf
+  have hresk : ∀ i, k ≤ (tmp (Fin.castAdd (n + 1) i)).val := fun i => by
+    dsimp only [tmp, k]
+    omega
+  have hkf : ¬frontier.val < k := by
+    dsimp only [frontier, k]
+    omega
+  refine ⟨r, C, frontier, src, fun i => tmp (Fin.castAdd (n + 1) i), emit frontier src tmp, hnw,
+    fun i => ⟨htf _, hresk i⟩, fun w rInit d s hri hfit hwf hsafe hhist => ?_⟩
+  let x := mkTestDataWith frontier s.frontier rInit (WordEncoding.encode d) s.mem
+  have hstate : memoryState frontier x = s := Memory.State.ext rfl (by
+    dsimp only [memoryState, x, mkTestDataWith]
+    rw [dite_eq_right hkf, ite_eq_left rfl])
+  have hsrc : x.regs ∘ src = WordEncoding.encode d := funext fun i => by
+    dsimp only [Function.comp_apply, x, mkTestDataWith, src]
+    rw [dite_eq_left i.isLt]
+  have hx : x.Bounded w := ⟨fun reg => by
+    dsimp only [x, mkTestDataWith]
+    split_ifs with hi hf
+    · exact hfit ⟨reg.val, hi⟩
+    · exact hwf.frontier_fits
+    · exact hri, hwf.mem_fits⟩
+  obtain ⟨y, hex, hm, hout, _⟩ := hrun w d x hx hsrc (hstate ▸ hsafe) (hstate ▸ hhist)
+  rw [hstate] at hex hm hout
+  exact ⟨x, y, rfl, hsrc, hstate, by simpa only [add_zero] using hex, hm, hout⟩
 
 private theorem query_check_one {rQ CQ : ℕ} {fQ : Fin rQ}
     {srcQ : Fin (WordEncoding.width (MinimapLeafCtx × ℕ)) → Fin rQ}
     {resQ : Fin (WordEncoding.width MinimapQueryResult) → Fin rQ} {cQ : Code .exact rQ}
+    (hdisj : ∀ i, resQ i ≠ fQ ∧ WordEncoding.width (MinimapLeafCtx × ℕ) ≤ (resQ i).val)
     (hrunQ : ∀ (w rInit : ℕ) (d : MinimapLeafCtx × ℕ) (s : Memory.State), Fits w rInit →
       (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s →
       MinimapQueryPre w d s →
@@ -644,9 +504,7 @@ private theorem query_check_one {rQ CQ : ℕ} {fQ : Fin rQ}
     {s : Memory.State} {enc : Minimap.FixedEncoded 3 2 (2 * 7)}
     (hctx : LeafCtxValid 24 2520 2 7 testMmCtx testScheme enc s)
     (hwf : Memory.WellFormed 24 s) (u : Fin 3) (rInit fExp qExp vExp : ℕ)
-    (hr : Fits 24 rInit) (hfne : fExp ≠ rInit) (hfne' : fExp ≠ s.frontier)
-    (hfne_in : ∀ j : Fin (WordEncoding.width (MinimapLeafCtx × ℕ)),
-      WordEncoding.encode (testMmCtx, u.val) j ≠ fExp)
+    (hr : Fits 24 rInit) (hfne : fExp ≠ rInit)
     (hexp : (match (Minimap.queryFin testScheme enc u).map finProdFinEquiv.symm with
       | none => MinimapQueryResult.mk 0 0 0
       | some (q, v) => MinimapQueryResult.mk 1 q.val v.val) =
@@ -672,8 +530,14 @@ private theorem query_check_one {rQ CQ : ℕ} {fQ : Fin rQ}
     | some qv =>
       rw [hm] at hp hexp
       exact congrArg (fun r => WordEncoding.encode r i) (hp ▸ hexp)
-  exact ⟨xq, yq, hsrcQ, hmsQ, hexQ, hres 0, hres 1, hres 2,
-    ne_of_reg_fresh hinitQ (show yq.regs (resQ 0) = fExp from hres 0) hfne hfne' hfne_in⟩
+  refine ⟨xq, yq, hsrcQ, hmsQ, hexQ, hres 0, hres 1, hres 2, fun heq => ?_⟩
+  have hx0 : xq.regs (resQ 0) = rInit := by
+    rw [hinitQ]
+    dsimp only [mkTestDataWith]
+    rw [dite_eq_right (Nat.not_lt_of_ge (hdisj 0).2), ite_eq_right (hdisj 0).1]
+  have hy0 := congrArg (fun d => d.regs (resQ 0)) heq
+  rw [show yq.regs (resQ 0) = fExp from hres 0, hx0] at hy0
+  exact hfne hy0
 
 private theorem queryFin_eq_of_query {enc : Minimap.FixedEncoded 3 2 (2 * 7)} {u : Fin 3} {v : ℕ}
     (hv : v < 2 * 7) (h : Minimap.query testScheme enc u = some v) :
@@ -694,11 +558,85 @@ private theorem word120_not_in_frame :
   unfold packedWords at h
   omega
 
+private theorem run_replace_ok {r C : ℕ} {frontier : Fin r}
+    {src : Fin (WordEncoding.width (MinimapReplaceCtx × (ℕ × LeafEntry))) → Fin r}
+    {res : Fin (WordEncoding.width Unit) → Fin r} {c : Code .exact r}
+    (hrun : ∀ (w : ℕ) (d : MinimapReplaceCtx × (ℕ × LeafEntry)) (s : Memory.State),
+      (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s → MinimapReplacePre w d s →
+      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (minimapReplaceGenProg d)) →
+      ∃ x y : Data r, x = mkTestData frontier s.frontier (WordEncoding.encode d) s.mem ∧
+        x.regs ∘ src = WordEncoding.encode d ∧ memoryState frontier x = s ∧
+        ExecWithin w c x y (C * (memoryCost (minimapReplaceGenProg d) s + 1)) ∧
+        memoryState frontier y = (Memory.spec w).clientState s (minimapReplaceGenProg d) ∧
+        ∀ i, y.regs (res i) =
+          WordEncoding.encode ((Memory.spec w).clientResult s (minimapReplaceGenProg d)) i)
+    (xOld xNew : Fin 3) (hxOld : xOld ∈ Minimap.activeSet testEnc0)
+    (hxNew : xNew ∉ (Minimap.activeSet testEnc0).erase xOld) (q : Fin 2) (v : Fin 7)
+    (hfit : ∀ i,
+      Fits 24 (WordEncoding.encode (testRepCtx, (xOld.val, LeafEntry.mk xNew.val q.val v.val)) i))
+    (hne : testEnc0 ≠ Minimap.replace testScheme testEnc0 xOld xNew (q.val * 7 + v.val)
+      (Nat.mul_comm q.val 7 ▸ Nat.mul_add_lt_mul_of_lt_of_lt q.isLt v.isLt) hxOld hxNew) :
+    let hv := Nat.mul_comm q.val 7 ▸ Nat.mul_add_lt_mul_of_lt_of_lt q.isLt v.isLt
+    let enc' := Minimap.replace testScheme testEnc0 xOld xNew (q.val * 7 + v.val) hv hxOld hxNew
+    ∃ x y : Data r,
+      x.regs ∘ src =
+        WordEncoding.encode (testRepCtx, (xOld.val, LeafEntry.mk xNew.val q.val v.val)) ∧
+      memoryState frontier x = testRepState0 ∧
+      ExecWithin 24 c x y (C * (memoryCost
+        (minimapReplaceGenProg (testRepCtx, (xOld.val, ⟨xNew.val, q.val, v.val⟩)))
+        testRepState0 + 1)) ∧
+      LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ enc' y.mem ∧
+      MinimapTablesRep testMmEnv (2 * 7) testScheme y.mem ∧
+      MinimapTransRep testMmEnv testRepLayout testScheme y.mem ∧
+      LeafCtxValid 24 2520 2 7 testMmCtx testScheme enc' (memoryState frontier y) ∧
+      Memory.WellFormed 24 (memoryState frontier y) ∧
+      (memoryState frontier y).frontier = 121 ∧
+      y.mem 120 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
+  intro hv enc'
+  have hft := minimapReplace_framedTriple (ctx := testRepCtx) testRepCtxValid
+    testRepState0_transRep (by decide) (Or.inl (by decide)) (Or.inl (by decide))
+    testRepState0_wf xOld xNew hxOld hxNew q v
+  have hpre : MinimapReplacePre 24
+      (testRepCtx, (xOld.val, ⟨xNew.val, q.val, v.val⟩)) testRepState0 :=
+    ⟨2520, 2, testScheme, testEnc0, testRepCtxValid, testRepState0_transRep, by decide,
+      Or.inl (by decide), q.isLt, v.isLt, xOld.isLt, xNew.isLt, by decide, fun _ _ _ => hxNew⟩
+  obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 24
+    (testRepCtx, (xOld.val, ⟨xNew.val, q.val, v.val⟩)) testRepState0 hfit testRepState0_wf hpre
+    hft.validHistory
+  obtain ⟨hfr', hleaf', hbits'⟩ := hft.post
+  have hmy : y.mem = ((Memory.spec 24).clientState testRepState0
+      (minimapReplaceGenProg (testRepCtx, (xOld.val, ⟨xNew.val, q.val, v.val⟩)))).mem :=
+    congrArg Memory.State.mem hm
+  obtain ⟨htab', htr'⟩ := replace_tables_congr (fun off wd h1 h2 => hmy ▸ hbits' off wd h1 h2)
+  have hwf' : Memory.WellFormed 24 (memoryState frontier y) := by
+    rw [hm]
+    have h := testRepState0_wf.run hft.validHistory
+    rwa [StateTransitionSpec.run_runClient] at h
+  have hfr_y : (memoryState frontier y).frontier = 121 := by
+    rw [hm, hfr']
+    rfl
+  have hctx' : LeafCtxValid 24 2520 2 7 testMmCtx testScheme enc' (memoryState frontier y) :=
+    ⟨rfl, rfl, by decide, rfl, by decide, by decide, by decide, by decide, by decide, by decide,
+      by
+        rw [hm, hfr']
+        decide,
+      htab', show LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ enc' y.mem from
+        hmy.symm ▸ hleaf'⟩
+  have hmn : y.mem ≠ x.mem :=
+    mem_ne_of_enc_ne
+      ((show x.mem = testRepMem0 from congrArg Memory.State.mem hms).symm ▸ testRepState0_leafRep)
+      (hmy.symm ▸ hleaf') hne
+  exact ⟨x, y, hsrc, hms, hex, hmy.symm ▸ hleaf', htab', htr', hctx', hwf', hfr_y,
+    (congrFun hmy 120).trans
+      ((hft.modifies.2 120 (by decide) word120_not_in_frame).trans testRepState0_sentinel),
+    hmn, fun heq => hmn (congrArg Data.mem heq)⟩
+
 private theorem replace_active_case {r C rQ CQ : ℕ} {frontier : Fin r}
     {src : Fin (WordEncoding.width (MinimapReplaceCtx × (ℕ × LeafEntry))) → Fin r}
     {res : Fin (WordEncoding.width Unit) → Fin r} {c : Code .exact r} {fQ : Fin rQ}
     {srcQ : Fin (WordEncoding.width (MinimapLeafCtx × ℕ)) → Fin rQ}
     {resQ : Fin (WordEncoding.width MinimapQueryResult) → Fin rQ} {cQ : Code .exact rQ}
+    (hdisjQ : ∀ i, resQ i ≠ fQ ∧ WordEncoding.width (MinimapLeafCtx × ℕ) ≤ (resQ i).val)
     (hrun : ∀ (w : ℕ) (d : MinimapReplaceCtx × (ℕ × LeafEntry)) (s : Memory.State),
       (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s → MinimapReplacePre w d s →
       (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (minimapReplaceGenProg d)) →
@@ -718,13 +656,13 @@ private theorem replace_active_case {r C rQ CQ : ℕ} {frontier : Fin r}
         memoryState fQ y = (Memory.spec w).clientState s (minimapQueryGenProg d) ∧
         ∀ i, y.regs (resQ i) =
           WordEncoding.encode ((Memory.spec w).clientResult s (minimapQueryGenProg d)) i)
-    (h1 : (1 : Fin 3) ∈ Minimap.activeSet testEnc0)
-    (h2 : (2 : Fin 3) ∉ (Minimap.activeSet testEnc0).erase 1) :
-    let enc₁ := Minimap.replace testScheme testEnc0 1 2 11 (by decide) h1 h2
-    ∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (testRepCtx, (1, LeafEntry.mk 2 1 4)) ∧
+    (h0 : (0 : Fin 3) ∈ Minimap.activeSet testEnc0)
+    (h2_er0 : (2 : Fin 3) ∉ (Minimap.activeSet testEnc0).erase 0) :
+    let enc₁ := Minimap.replace testScheme testEnc0 0 2 11 (by decide) h0 h2_er0
+    ∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (testRepCtx, (0, LeafEntry.mk 2 1 4)) ∧
       memoryState frontier x = testRepState0 ∧
       ExecWithin 24 c x y
-        (C * (memoryCost (minimapReplaceGenProg (testRepCtx, (1, ⟨2, 1, 4⟩))) testRepState0 + 1)) ∧
+        (C * (memoryCost (minimapReplaceGenProg (testRepCtx, (0, ⟨2, 1, 4⟩))) testRepState0 + 1)) ∧
       LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ enc₁ y.mem ∧
       MinimapTablesRep testMmEnv (2 * 7) testScheme y.mem ∧
       MinimapTransRep testMmEnv testRepLayout testScheme y.mem ∧
@@ -734,160 +672,76 @@ private theorem replace_active_case {r C rQ CQ : ℕ} {frontier : Fin r}
         ExecWithin 24 cQ xq yq
           (CQ * (memoryCost (minimapQueryGenProg (testMmCtx, 2)) (memoryState frontier y) + 1)) ∧
         yq.regs (resQ 0) = 1 ∧ yq.regs (resQ 1) = 1 ∧ yq.regs (resQ 2) = 4 ∧ yq ≠ xq) ∧
-      (∃ xq yq : Data rQ, xq.regs ∘ srcQ = WordEncoding.encode (testMmCtx, 1) ∧
-        memoryState fQ xq = memoryState frontier y ∧
-        ExecWithin 24 cQ xq yq
-          (CQ * (memoryCost (minimapQueryGenProg (testMmCtx, 1)) (memoryState frontier y) + 1)) ∧
-        yq.regs (resQ 0) = 0 ∧ yq.regs (resQ 1) = 0 ∧ yq.regs (resQ 2) = 0 ∧ yq ≠ xq) ∧
       (∃ xq yq : Data rQ, xq.regs ∘ srcQ = WordEncoding.encode (testMmCtx, 0) ∧
         memoryState fQ xq = memoryState frontier y ∧
         ExecWithin 24 cQ xq yq
           (CQ * (memoryCost (minimapQueryGenProg (testMmCtx, 0)) (memoryState frontier y) + 1)) ∧
-        yq.regs (resQ 0) = 1 ∧ yq.regs (resQ 1) = 1 ∧ yq.regs (resQ 2) = 6 ∧ yq ≠ xq) := by
+        yq.regs (resQ 0) = 0 ∧ yq.regs (resQ 1) = 0 ∧ yq.regs (resQ 2) = 0 ∧ yq ≠ xq) ∧
+      (∃ xq yq : Data rQ, xq.regs ∘ srcQ = WordEncoding.encode (testMmCtx, 1) ∧
+        memoryState fQ xq = memoryState frontier y ∧
+        ExecWithin 24 cQ xq yq
+          (CQ * (memoryCost (minimapQueryGenProg (testMmCtx, 1)) (memoryState frontier y) + 1)) ∧
+        yq.regs (resQ 0) = 1 ∧ yq.regs (resQ 1) = 0 ∧ yq.regs (resQ 2) = 5 ∧ yq ≠ xq) := by
   intro enc₁
-  have hft := minimapReplace_framedTriple (ctx := testRepCtx) testRepCtxValid
-    testRepState0_transRep (by decide) (Or.inl (by decide)) (Or.inl (by decide))
-    testRepState0_wf ⟨1, by decide⟩ ⟨2, by decide⟩ h1 h2 ⟨1, by decide⟩ ⟨4, by decide⟩
-  have hpre : MinimapReplacePre 24 (testRepCtx, (1, ⟨2, 1, 4⟩)) testRepState0 :=
-    ⟨2520, 2, testScheme, testEnc0, testRepCtxValid, testRepState0_transRep, by decide,
-      Or.inl (by decide), by decide, by decide, by decide, by decide, by decide, fun _ _ _ => h2⟩
-  obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 24 (testRepCtx, (1, ⟨2, 1, 4⟩)) testRepState0
-    (fun i => by fin_cases i <;> decide) testRepState0_wf hpre hft.validHistory
-  obtain ⟨hfr₁, hleaf₁, hbits₁⟩ := hft.post
-  have hmy : y.mem = ((Memory.spec 24).clientState testRepState0
-      (minimapReplaceGenProg (testRepCtx, (1, ⟨2, 1, 4⟩)))).mem := congrArg Memory.State.mem hm
-  obtain ⟨htab₁, htr₁⟩ := replace_tables_congr (fun off wd h1 h2 => hmy ▸ hbits₁ off wd h1 h2)
-  have hwf₁ : Memory.WellFormed 24 (memoryState frontier y) := by
-    rw [hm]
-    have h := testRepState0_wf.run hft.validHistory
-    rwa [StateTransitionSpec.run_runClient] at h
-  have hfr_y : (memoryState frontier y).frontier = 121 := by
-    rw [hm, hfr₁]
-    rfl
-  have hctx₁ : LeafCtxValid 24 2520 2 7 testMmCtx testScheme enc₁ (memoryState frontier y) :=
-    ⟨rfl, rfl, by decide, rfl, by decide, by decide, by decide, by decide, by decide, by decide,
-      by
-        rw [hm, hfr₁]
-        decide,
-      htab₁, show LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ enc₁ y.mem from
-        hmy.symm ▸ hleaf₁⟩
   have hq2 : Minimap.query testScheme enc₁ 2 = some 11 := by
     dsimp only [enc₁]
     rw [Minimap.query_replace]
     simp
-  have hq1 : Minimap.query testScheme enc₁ 1 = none := by
+  have hq0 : Minimap.query testScheme enc₁ 0 = none := by
     dsimp only [enc₁]
     rw [Minimap.query_replace]
     simp
-  have hq0 : Minimap.query testScheme enc₁ 0 = some 13 := by
+  have hq1 : Minimap.query testScheme enc₁ 1 = some 5 := by
     dsimp only [enc₁]
     rw [Minimap.query_replace, Function.update_of_ne (by decide),
-      Function.update_of_ne (by decide), testEnc0_query 0]
+      Function.update_of_ne (by decide), testEnc0_query 1]
     rfl
   have hne₁ : testEnc0 ≠ enc₁ := fun h => by
     have := congrArg (fun e => Minimap.query testScheme e 2) h
     rw [testEnc0_query 2, hq2] at this
     cases this
-  have hmn₁ : y.mem ≠ x.mem :=
-    mem_ne_of_enc_ne
-      ((show x.mem = testRepMem0 from congrArg Memory.State.mem hms).symm ▸ testRepState0_leafRep)
-      (hmy.symm ▸ hleaf₁) hne₁
-  refine ⟨x, y, hsrc, hms, hex, hmy.symm ▸ hleaf₁, htab₁, htr₁,
-    (congrFun hmy 120).trans
-      ((hft.modifies.2 120 (by decide) word120_not_in_frame).trans testRepState0_sentinel),
-    hmn₁, fun heq => hmn₁ (congrArg Data.mem heq), ?_, ?_, ?_⟩
-  · exact query_check_one hrunQ hctx₁ hwf₁ 2 0 1 1 4 (by decide) (by decide)
+  obtain ⟨x, y, hsrc, hms, hex, hleaf₁, htab₁, htr₁, hctx₁, hwf₁, _, hsent₁, hmn₁, hne_xy⟩ :=
+    run_replace_ok hrun ⟨0, by decide⟩ ⟨2, by decide⟩ h0 h2_er0 ⟨1, by decide⟩ ⟨4, by decide⟩
+      (fun i => by fin_cases i <;> decide) hne₁
+  refine ⟨x, y, hsrc, hms, hex, hleaf₁, htab₁, htr₁, hsent₁, hmn₁, hne_xy, ?_, ?_, ?_⟩
+  · exact query_check_one hdisjQ hrunQ hctx₁ hwf₁ 2 0 1 1 4 (by decide) (by decide)
       (by
-        rw [hfr_y]
-        decide)
-      (fun j => by fin_cases j <;> decide)
-      (by
+        change (match (Minimap.queryFin testScheme enc₁ 2).map finProdFinEquiv.symm with
+          | none => MinimapQueryResult.mk 0 0 0
+          | some (q, v) => MinimapQueryResult.mk 1 q.val v.val) = _
         rw [queryFin_eq_of_query (by decide) hq2, Option.map_some,
           show finProdFinEquiv.symm (⟨11, by decide⟩ : Fin (2 * 7)) =
               (⟨1, by decide⟩, ⟨4, by decide⟩) by
             apply finProdFinEquiv.injective
             rw [Equiv.apply_symm_apply]
             decide])
-  · have hnone : Minimap.queryFin testScheme enc₁ 1 = none := by
-      cases hq : Minimap.queryFin testScheme enc₁ 1 with
+  · have hnone : Minimap.queryFin testScheme enc₁ 0 = none := by
+      cases hq : Minimap.queryFin testScheme enc₁ 0 with
       | none => rfl
-      | some w => simp [Minimap.query, hq] at hq1
-    exact query_check_one hrunQ hctx₁ hwf₁ 1 1 0 0 0 (by decide) (by decide)
+      | some w => simp [Minimap.query, hq] at hq0
+    exact query_check_one hdisjQ hrunQ hctx₁ hwf₁ 0 1 0 0 0 (by decide) (by decide)
       (by
-        rw [hfr_y]
-        decide)
-      (fun j => by fin_cases j <;> decide)
-      (by
+        change (match (Minimap.queryFin testScheme enc₁ 0).map finProdFinEquiv.symm with
+          | none => MinimapQueryResult.mk 0 0 0
+          | some (q, v) => MinimapQueryResult.mk 1 q.val v.val) = _
         rw [hnone]
         rfl)
-  · exact query_check_one hrunQ hctx₁ hwf₁ 0 0 1 1 6 (by decide) (by decide)
+  · exact query_check_one hdisjQ hrunQ hctx₁ hwf₁ 1 0 1 0 5 (by decide) (by decide)
       (by
-        rw [hfr_y]
-        decide)
-      (fun j => by fin_cases j <;> decide)
-      (by
-        rw [queryFin_eq_of_query (by decide) hq0, Option.map_some,
-          show finProdFinEquiv.symm (⟨13, by decide⟩ : Fin (2 * 7)) =
-              (⟨1, by decide⟩, ⟨6, by decide⟩) by
+        change (match (Minimap.queryFin testScheme enc₁ 1).map finProdFinEquiv.symm with
+          | none => MinimapQueryResult.mk 0 0 0
+          | some (q, v) => MinimapQueryResult.mk 1 q.val v.val) = _
+        rw [queryFin_eq_of_query (by decide) hq1, Option.map_some,
+          show finProdFinEquiv.symm (⟨5, by decide⟩ : Fin (2 * 7)) =
+              (⟨0, by decide⟩, ⟨5, by decide⟩) by
             apply finProdFinEquiv.injective
             rw [Equiv.apply_symm_apply]
             decide])
 
-private theorem replace_inplace_case {r C : ℕ} {frontier : Fin r}
-    {src : Fin (WordEncoding.width (MinimapReplaceCtx × (ℕ × LeafEntry))) → Fin r}
-    {res : Fin (WordEncoding.width Unit) → Fin r} {c : Code .exact r}
-    (hrun : ∀ (w : ℕ) (d : MinimapReplaceCtx × (ℕ × LeafEntry)) (s : Memory.State),
-      (∀ i, Fits w (WordEncoding.encode d i)) → Memory.WellFormed w s → MinimapReplacePre w d s →
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (minimapReplaceGenProg d)) →
-      ∃ x y : Data r, x = mkTestData frontier s.frontier (WordEncoding.encode d) s.mem ∧
-        x.regs ∘ src = WordEncoding.encode d ∧ memoryState frontier x = s ∧
-        ExecWithin w c x y (C * (memoryCost (minimapReplaceGenProg d) s + 1)) ∧
-        memoryState frontier y = (Memory.spec w).clientState s (minimapReplaceGenProg d) ∧
-        ∀ i, y.regs (res i) =
-          WordEncoding.encode ((Memory.spec w).clientResult s (minimapReplaceGenProg d)) i)
-    (h0 : (0 : Fin 3) ∈ Minimap.activeSet testEnc0)
-    (h0e : (0 : Fin 3) ∉ (Minimap.activeSet testEnc0).erase 0) :
-    let enc₂ := Minimap.replace testScheme testEnc0 0 0 6 (by decide) h0 h0e
-    ∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (testRepCtx, (0, LeafEntry.mk 0 0 6)) ∧
-      memoryState frontier x = testRepState0 ∧
-      ExecWithin 24 c x y
-        (C * (memoryCost (minimapReplaceGenProg (testRepCtx, (0, ⟨0, 0, 6⟩))) testRepState0 + 1)) ∧
-      LeafMinimapRep testMmEnv 2 (2 * 7) testScheme ⟨24, 48⟩ enc₂ y.mem ∧
-      MinimapTablesRep testMmEnv (2 * 7) testScheme y.mem ∧
-      MinimapTransRep testMmEnv testRepLayout testScheme y.mem ∧
-      y.mem 120 = 42 ∧ y.mem ≠ x.mem ∧ y ≠ x := by
-  intro enc₂
-  have hft := minimapReplace_framedTriple (ctx := testRepCtx) testRepCtxValid
-    testRepState0_transRep (by decide) (Or.inl (by decide)) (Or.inl (by decide))
-    testRepState0_wf ⟨0, by decide⟩ ⟨0, by decide⟩ h0 h0e ⟨0, by decide⟩ ⟨6, by decide⟩
-  have hpre : MinimapReplacePre 24 (testRepCtx, (0, ⟨0, 0, 6⟩)) testRepState0 :=
-    ⟨2520, 2, testScheme, testEnc0, testRepCtxValid, testRepState0_transRep, by decide,
-      Or.inl (by decide), by decide, by decide, by decide, by decide, by decide, fun _ _ _ => h0e⟩
-  obtain ⟨x, y, _, hsrc, hms, hex, hm, _⟩ := hrun 24 (testRepCtx, (0, ⟨0, 0, 6⟩)) testRepState0
-    (fun i => by fin_cases i <;> decide) testRepState0_wf hpre hft.validHistory
-  have hmy : y.mem = ((Memory.spec 24).clientState testRepState0
-      (minimapReplaceGenProg (testRepCtx, (0, ⟨0, 0, 6⟩)))).mem := congrArg Memory.State.mem hm
-  obtain ⟨htab₂, htr₂⟩ := replace_tables_congr (fun off wd h1 h2 => hmy ▸ hft.post.2.2 off wd h1 h2)
-  have hq0 : Minimap.query testScheme enc₂ 0 = some 6 := by
-    dsimp only [enc₂]
-    rw [Minimap.query_replace]
-    simp
-  have hne₂ : testEnc0 ≠ enc₂ := fun h => by
-    have := congrArg (fun e => Minimap.query testScheme e 0) h
-    rw [testEnc0_query 0, hq0] at this
-    exact absurd this (by decide)
-  have hmn₂ : y.mem ≠ x.mem :=
-    mem_ne_of_enc_ne
-      ((show x.mem = testRepMem0 from congrArg Memory.State.mem hms).symm ▸ testRepState0_leafRep)
-      (hmy.symm ▸ hft.post.2.1) hne₂
-  exact ⟨x, y, hsrc, hms, hex, hmy.symm ▸ hft.post.2.1, htab₂, htr₂,
-    (congrFun hmy 120).trans
-      ((hft.modifies.2 120 (by decide) word120_not_in_frame).trans testRepState0_sentinel),
-    hmn₂, fun heq => hmn₂ (congrArg Data.mem heq)⟩
-
 /-- Shared-code native `ExecWithin 24` (`¬ReadsWidth`) for `minimapReplaceGenProg` and post-replace
 `minimapQueryGenProg` at `U' = 3, n' = 2, Q = 2, V = 7`, exercising active replacement
-`1 → 2 ↦ (1, 4)`, zero-relocation boundary `0 → 0 ↦ (0, 6)`, and absent-key `2` no-op. -/
+`0 → 2 ↦ (1, 4)` (`rOld = 0 < rNew = 1` with slot relocation of surviving key `1`),
+zero-relocation boundary `0 → 0 ↦ (0, 6)`, and absent-key `2` no-op. -/
 theorem test_native_minimap_replace_shared_code :
     ∃ (ctx : MinimapReplaceCtx) (s₀ : Memory.State)
       (scheme : DynamicMatching.Scheme ctx.leaf.env.uLeaf ctx.leaf.env.nLeaf)
@@ -896,10 +750,10 @@ theorem test_native_minimap_replace_shared_code :
       (fQ : Fin rQ) (srcQ : Fin 17 → Fin rQ) (resQ : Fin 3 → Fin rQ) (cQ : Code .exact rQ),
       ctx.leaf.env.uLeaf = 3 ∧ ctx.leaf.env.nLeaf = 2 ∧ ¬c.ReadsWidth ∧ ¬cQ.ReadsWidth ∧
       LeafMinimapRep ctx.leaf.env 2 (2 * 7) scheme ctx.leaf.loc enc₀ s₀.mem ∧ s₀.mem 120 = 42 ∧
-      (∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (ctx, (1, LeafEntry.mk 2 1 4)) ∧
+      (∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (ctx, (0, LeafEntry.mk 2 1 4)) ∧
         memoryState frontier x = s₀ ∧
         ExecWithin 24 c x y
-          (C * (memoryCost (minimapReplaceGenProg (ctx, (1, ⟨2, 1, 4⟩))) s₀ + 1)) ∧
+          (C * (memoryCost (minimapReplaceGenProg (ctx, (0, ⟨2, 1, 4⟩))) s₀ + 1)) ∧
         LeafMinimapRep ctx.leaf.env 2 (2 * 7) scheme ctx.leaf.loc enc₁ y.mem ∧
         MinimapTablesRep ctx.leaf.env (2 * 7) scheme y.mem ∧
         MinimapTransRep ctx.leaf.env ctx.layout scheme y.mem ∧
@@ -909,16 +763,16 @@ theorem test_native_minimap_replace_shared_code :
           ExecWithin 24 cQ xq yq
             (CQ * (memoryCost (minimapQueryGenProg (ctx.leaf, 2)) (memoryState frontier y) + 1)) ∧
           yq.regs (resQ 0) = 1 ∧ yq.regs (resQ 1) = 1 ∧ yq.regs (resQ 2) = 4 ∧ yq ≠ xq) ∧
-        (∃ xq yq : Data rQ, xq.regs ∘ srcQ = WordEncoding.encode (ctx.leaf, 1) ∧
-          memoryState fQ xq = memoryState frontier y ∧
-          ExecWithin 24 cQ xq yq
-            (CQ * (memoryCost (minimapQueryGenProg (ctx.leaf, 1)) (memoryState frontier y) + 1)) ∧
-          yq.regs (resQ 0) = 0 ∧ yq.regs (resQ 1) = 0 ∧ yq.regs (resQ 2) = 0 ∧ yq ≠ xq) ∧
         (∃ xq yq : Data rQ, xq.regs ∘ srcQ = WordEncoding.encode (ctx.leaf, 0) ∧
           memoryState fQ xq = memoryState frontier y ∧
           ExecWithin 24 cQ xq yq
             (CQ * (memoryCost (minimapQueryGenProg (ctx.leaf, 0)) (memoryState frontier y) + 1)) ∧
-          yq.regs (resQ 0) = 1 ∧ yq.regs (resQ 1) = 1 ∧ yq.regs (resQ 2) = 6 ∧ yq ≠ xq)) ∧
+          yq.regs (resQ 0) = 0 ∧ yq.regs (resQ 1) = 0 ∧ yq.regs (resQ 2) = 0 ∧ yq ≠ xq) ∧
+        (∃ xq yq : Data rQ, xq.regs ∘ srcQ = WordEncoding.encode (ctx.leaf, 1) ∧
+          memoryState fQ xq = memoryState frontier y ∧
+          ExecWithin 24 cQ xq yq
+            (CQ * (memoryCost (minimapQueryGenProg (ctx.leaf, 1)) (memoryState frontier y) + 1)) ∧
+          yq.regs (resQ 0) = 1 ∧ yq.regs (resQ 1) = 0 ∧ yq.regs (resQ 2) = 5 ∧ yq ≠ xq)) ∧
       (∃ x y : Data r, x.regs ∘ src = WordEncoding.encode (ctx, (0, LeafEntry.mk 0 0 6)) ∧
         memoryState frontier x = s₀ ∧
         ExecWithin 24 c x y
@@ -935,13 +789,10 @@ theorem test_native_minimap_replace_shared_code :
   have hact : Minimap.activeSet testEnc0 = subSetOf 2 := by
     rw [testEnc0, Minimap.activeSet_encode]
     exact testDict0_dom
-  have h1_mem : (1 : Fin 3) ∈ Minimap.activeSet testEnc0 := by
-    rw [hact]
-    decide
-  have h2_er1 : (2 : Fin 3) ∉ (Minimap.activeSet testEnc0).erase 1 := by
-    rw [hact]
-    decide
   have h0_mem : (0 : Fin 3) ∈ Minimap.activeSet testEnc0 := by
+    rw [hact]
+    decide
+  have h2_er0 : (2 : Fin 3) ∉ (Minimap.activeSet testEnc0).erase 0 := by
     rw [hact]
     decide
   have h0_er0 : (0 : Fin 3) ∉ (Minimap.activeSet testEnc0).erase 0 := by
@@ -951,8 +802,19 @@ theorem test_native_minimap_replace_shared_code :
     rw [hact]
     decide
   obtain ⟨r, C, frontier, src, res, c, hnw, hrun⟩ := runNativeShared realizes_minimapReplaceGen
-  obtain ⟨rQ, CQ, fQ, srcQ, resQ, cQ, hnwQ, hrunQ⟩ :=
-    runNativeSharedWith realizes_minimapQueryGen
+  obtain ⟨rQ, CQ, fQ, srcQ, resQ, cQ, hnwQ, hdisjQ, hrunQ⟩ := run_query_bank
+  have hne₂ : testEnc0 ≠ Minimap.replace testScheme testEnc0 0 0 6 (by decide) h0_mem h0_er0 :=
+    fun h => by
+      have hq := congrArg (fun e => Minimap.query testScheme e 0) h
+      have hq_new : Minimap.query testScheme
+          (Minimap.replace testScheme testEnc0 0 0 6 (by decide) h0_mem h0_er0) 0 = some 6 := by
+        rw [Minimap.query_replace]
+        simp
+      rw [testEnc0_query 0, hq_new] at hq
+      exact absurd hq (by decide)
+  obtain ⟨x₂, y₂, hsrc₂, hms₂, hex₂, hleaf₂, htab₂, htr₂, _, _, _, hsent₂, hmn₂, hne₂_xy⟩ :=
+    run_replace_ok hrun ⟨0, by decide⟩ ⟨0, by decide⟩ h0_mem h0_er0 ⟨0, by decide⟩ ⟨6, by decide⟩
+      (fun i => by fin_cases i <;> decide) hne₂
   have hft_nm := minimapReplace_framedTriple_of_notMem (w := 24) (totalBits := 2520) (X := 2 * 7)
     (ctx := testRepCtx) (s := testRepState0) rfl (by decide) (by decide) (by decide)
     testRepState0_tabRep testEnc0.header testRepState0_leafRep.hdr_eq ⟨2, by decide⟩
@@ -965,7 +827,8 @@ theorem test_native_minimap_replace_shared_code :
     testRepState0 (fun i => by fin_cases i <;> decide) testRepState0_wf hpre_nm hft_nm.validHistory
   exact ⟨testRepCtx, testRepState0, testScheme, testEnc0, _, _, r, C, rQ, CQ, frontier, src, c, fQ,
     srcQ, resQ, cQ, rfl, rfl, hnw, hnwQ, testRepState0_leafRep, testRepState0_sentinel,
-    replace_active_case hrun hrunQ h1_mem h2_er1, replace_inplace_case hrun h0_mem h0_er0,
+    replace_active_case hdisjQ hrun hrunQ h0_mem h2_er0,
+    ⟨x₂, y₂, hsrc₂, hms₂, hex₂, hleaf₂, htab₂, htr₂, hsent₂, hmn₂, hne₂_xy⟩,
     xnm, ynm, hsrc_nm, hms_nm, hex_nm, hm_nm.trans hft_nm.post,
     (congrArg (fun st => st.mem 120) (hm_nm.trans hft_nm.post)).trans testRepState0_sentinel⟩
 
