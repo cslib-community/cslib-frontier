@@ -28,11 +28,12 @@ Exercises `CslibFrontier.Crypto.Computational.SchnorrGuessing`,
   `m = 0` boundary, and `m = 3`), plus `IsPPT` certification of `schnorrGuessingEavesdropper` at
   `m n = 2 * n`.
 * **Leaked-nonce (`1` query) and affine related-nonce (`2` queries) attacks:** `7 / 8`
-  recovery bounds on `d23` with `3`-bit challenges (`2 ^ 3 ≤ 11`), valid query-only
-  `Game.SuccWithin` impossibility refutations below `7 / 8`, external `module` unfolding of
-  `encSchnorrRelatedNonceInput` and `schnorrRelatedNonceWordAdversary`, `chalLen = 0` boundary, and
-  a real equal-message nonce-reuse (`msg₀ = msg₁`, `a = 1`, `b = 0`) failure probe on
-  `schnorrRelatedNonceWordGame` showing `succProbability < 7 / 8`.
+  recovery bounds on `d23` with `3`-bit challenges (`2 ^ 3 ≤ 11`) for `(a = 2, b = 5)` and
+  `(a = 1, b = 0)` (`msg₀ ≠ msg₁`), valid query-only `Game.SuccWithin` impossibility refutations
+  below `7 / 8`, `encSchnorrRelatedNonceInput` injectivity, external `module` unfolding of
+  `schnorrRelatedNonceWordGame`, `schnorrRelatedNonceWordAdversary`, and
+  `schnorrRelatedNonceExtractWord`, and a real equal-message nonce-reuse (`msg₀ = msg₁`, `a = 1`,
+  `b = 0`) failure probe showing `succProbability < 7 / 8`.
 -/
 
 set_option linter.privateModule false
@@ -80,14 +81,16 @@ private theorem schnorr_d23_native_guessing_bounds :
   · exact schnorrGroups.isPPT_schnorrGuessingEavesdropper (by fun_prop)
 
 /-- Leaked-nonce (`1` query) and affine related-nonce (`2` queries) recovery on `d23`: `7 / 8`
-lower bounds (`(a = 2, b = 5)` and `(a = 1, b = 0)`), valid query-only `Game.SuccWithin`
-refutations (`(3 / 4 : ℝ≥0)`), `m = 0` boundary (`0 ≤ succProbability`), and external `module`
-unfolding of `encSchnorrRelatedNonceInput` and `schnorrRelatedNonceWordAdversary`. -/
-private theorem schnorr_d23_related_nonce_and_unfolding (n : ℕ) :
+lower bounds for `(a = 2, b = 5)` and `(a = 1, b = 0)` with distinct messages `[false] ≠ [true]`,
+valid query-only `Game.SuccWithin` refutations (`(3 / 4 : ℝ≥0)`), and `encSchnorrRelatedNonceInput`
+injectivity (external `module` unfolding and the `msg₀ = msg₁` failure contrast are checked in
+`schnorrRelatedNonceWordGame_same_message_lt`). -/
+private theorem schnorr_d23_related_nonce_bounds (n : ℕ) :
     (7 / 8 : ℝ≥0) ≤
         Game.succProbability (schnorrGroups.schnorrRelatedNonceWordGame n d23 3 2 5
           [false] [true] schnorrGroups.schnorrRelatedNonceWordAdversary) ∧
-      0 ≤ Game.succProbability (schnorrGroups.schnorrRelatedNonceWordGame n d23 0 1 0
+      (7 / 8 : ℝ≥0) ≤
+        Game.succProbability (schnorrGroups.schnorrRelatedNonceWordGame n d23 3 1 0
           [false] [true] schnorrGroups.schnorrRelatedNonceWordAdversary) ∧
       ¬ Game.SuccWithin
           (fun A n => schnorrGroups.schnorrLeakedNonceWordGame n d23 3 [false] A)
@@ -96,17 +99,14 @@ private theorem schnorr_d23_related_nonce_and_unfolding (n : ℕ) :
           (fun A n => schnorrGroups.schnorrRelatedNonceWordGame n d23 3 2 5 [false] [true] A)
           (fun _ q A => ∀ x, (A x).IsQueryBounded q) (fun _ _ => (3 / 4 : ℝ≥0)) ∧
       (schnorrGroups.encSchnorrRelatedNonceInput ⟨d23, 3, [], [], [false], [], [true], []⟩ ≠
-          schnorrGroups.encSchnorrRelatedNonceInput ⟨d23, 3, [], [], [true], [], [true], []⟩) ∧
-      (schnorrGroups.schnorrRelatedNonceWordAdversary
-          ⟨d23, 3, [], [], [false], [], [true], []⟩).IsQueryBounded 2 := by
-  have hrel := schnorrGroups.one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame
-    n d23 three_pow_le_d23 2 5 (msg₀ := [false]) (msg₁ := [true]) (by decide)
+          schnorrGroups.encSchnorrRelatedNonceInput ⟨d23, 3, [], [], [true], [], [true], []⟩) := by
   have hsub : (7 / 8 : ℝ≥0) + (2 ^ 3 : ℝ≥0)⁻¹ ≤ 1 := by norm_num
-  have h78 : (7 / 8 : ℝ≥0) ≤
-      Game.succProbability (schnorrGroups.schnorrRelatedNonceWordGame n d23 3 2 5
-        [false] [true] schnorrGroups.schnorrRelatedNonceWordAdversary) :=
-    le_of_add_le_add_right (hsub.trans (tsub_le_iff_right.mp hrel))
-  refine ⟨h78, bot_le, ?_, ?_, ?_, ?_⟩
+  have hrel25 := schnorrGroups.one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame
+    n d23 three_pow_le_d23 2 5 (msg₀ := [false]) (msg₁ := [true]) (by decide)
+  have hrel10 := schnorrGroups.one_sub_inv_two_pow_le_succProbability_schnorrRelatedNonceWordGame
+    n d23 three_pow_le_d23 1 0 (msg₀ := [false]) (msg₁ := [true]) (by decide)
+  refine ⟨le_of_add_le_add_right (hsub.trans (tsub_le_iff_right.mp hrel25)),
+    le_of_add_le_add_right (hsub.trans (tsub_le_iff_right.mp hrel10)), ?_, ?_, ?_⟩
   · intro hs
     have hl := schnorrGroups.one_sub_inv_two_pow_le_succProbability_schnorrLeakedNonceWordGame
       0 d23 three_pow_le_d23 [false]
@@ -122,7 +122,6 @@ private theorem schnorr_d23_related_nonce_and_unfolding (n : ℕ) :
   · intro heq
     have hinj := schnorrGroups.encSchnorrRelatedNonceInput.injective heq
     simp at hinj
-  · exact schnorrGroups.isQueryBounded_schnorrRelatedNonceWordAdversary _
 
 /-- Equal-message nonce-reuse failure probe on `schnorrRelatedNonceWordGame`: when `msg₀ = msg₁`
 with `a = 1`, `b = 0` on `d23` (`order = 11`), both signing queries share the same oracle key and
