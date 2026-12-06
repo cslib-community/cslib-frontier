@@ -893,15 +893,35 @@ private theorem transMat_nil {N : ℕ} (step : Fin N → Bool → Fin N) {b : �
     simp only [hF, hT, ↓reduceIte] <;>
     (congr 1; congr 1; exact hc _; exact hc _)
 
-/-- Cast of `Nat.dist` to `ℝ` equals the absolute value of the difference. -/
-private theorem nat_cast_dist (a b : ℕ) : (Nat.dist a b : ℝ) = |(a : ℝ) - (b : ℝ)| := by
-  rw [Nat.dist]
-  rcases le_total a b with h | h
-  · have hr : (a : ℝ) ≤ (b : ℝ) := by exact_mod_cast h
-    rw [Nat.sub_eq_zero_of_le h, zero_add, abs_of_nonpos (sub_nonpos.mpr hr), neg_sub,
-      Nat.cast_sub h]
-  · have hr : (b : ℝ) ≤ (a : ℝ) := by exact_mod_cast h
-    rw [Nat.sub_eq_zero_of_le h, add_zero, abs_of_nonneg (sub_nonneg.mpr hr), Nat.cast_sub h]
+/-- Normalized integer squaring discrepancy equals the sum of entrywise matrix differences. -/
+private theorem squaringErrNat_div_eq {N b : ℕ} (step : Fin N → Bool → Fin N)
+    (hs : List ℕ) (h : ℕ) :
+    (squaringErrNat step b hs h : ℝ) / ((2 : ℝ) ^ b) ^ 2 =
+      ∑ u : Fin N, ∑ v : Fin N,
+        |transMat step b (h :: hs) u v -
+          ∑ w, transMat step b hs u w * transMat step b hs w v| := by
+  have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
+  unfold squaringErrNat
+  simp only [Nat.cast_sum]
+  rw [Finset.sum_div]
+  refine Finset.sum_congr rfl fun u _ => ?_
+  rw [Finset.sum_div]
+  refine Finset.sum_congr rfl fun v _ => ?_
+  have hdist (x y : ℕ) : (Nat.dist x y : ℝ) = |(x : ℝ) - (y : ℝ)| := by
+    rcases le_total x y with hxy | hxy
+    · rw [Nat.dist_eq_sub_of_le hxy, Nat.cast_sub hxy,
+        abs_of_nonpos (sub_nonpos.mpr (by exact_mod_cast hxy)), neg_sub]
+    · rw [Nat.dist_eq_sub_of_le_right hxy, Nat.cast_sub hxy,
+        abs_of_nonneg (sub_nonneg.mpr (by exact_mod_cast hxy))]
+  rw [hdist, ← abs_of_pos (pow_pos h2b_pos 2), ← abs_div]
+  congr 1
+  simp only [transMat, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum]
+  rw [sub_div, sq]
+  congr 1
+  · field_simp
+  · rw [Finset.sum_div]
+    refine Finset.sum_congr rfl fun w _ => ?_
+    field_simp
 
 /-- Expected row-`ℓ¹` squaring discrepancy over uniform Toeplitz seeds for a fixed row `u`. -/
 private theorem expect_squaring_err_row_le {N b : ℕ} (A : Fin N → Fin N → Finset (BitString b))
@@ -950,20 +970,6 @@ private theorem expect_squaring_err_row_le {N b : ℕ} (A : Fin N → Fin N → 
     _ ≤ (√(N : ℝ) * √(N : ℝ)) / √(Fintype.card (BitString b)) := by
         rw [← Finset.sum_mul]; gcongr; exact hcs_row u
     _ = (N : ℝ) / √(Fintype.card (BitString b)) := by rw [Real.mul_self_sqrt (Nat.cast_nonneg _)]
-
-/-- On a nonempty finite type, some element attains at most the uniform expectation. -/
-private theorem exists_le_expect {ι : Type*} [Fintype ι] [Nonempty ι] (f : ι → ℝ) :
-    ∃ x : ι, f x ≤ 𝔼 y, f y := by
-  by_contra h
-  push Not at h
-  have hlt : 𝔼 _ : ι, 𝔼 y, f y < 𝔼 x : ι, f x := by
-    rw [Finset.expect_eq_sum_div_card, Finset.expect_eq_sum_div_card]
-    exact div_lt_div_of_pos_right
-      (Finset.sum_lt_sum_of_nonempty Finset.univ_nonempty fun x _ => by
-        simpa only [Finset.expect_eq_sum_div_card] using h x)
-      (Nat.cast_pos.mpr Finset.univ_nonempty.card_pos)
-  rw [Fintype.expect_const] at hlt
-  exact lt_irrefl _ hlt
 
 /-- `walkOfSeeds` at `(h :: hs)` splits through `toeplitzHash s x` when
 `hashSeedOfNat b h 0 = s`. -/
@@ -1052,9 +1058,9 @@ private theorem exists_lt_two_pow_squaringErrNat_le {N : ℕ} (step : Fin N → 
       _ = (N : ℝ) ^ 2 / (2 : ℝ) ^ half := by
           rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul, hsqrt, sq,
             mul_div_assoc]
-  obtain ⟨s, hs_le⟩ := exists_le_expect errOfSeed
+  obtain ⟨s, -, hs_le⟩ := Finset.exists_le_of_expect_le Finset.univ_nonempty hexp_tot
   obtain ⟨h, hh_lt, hh_eq⟩ := exists_nat_hashSeedOfNat hb s
-  refine ⟨h, hh_lt, (le_of_eq ?_).trans (hs_le.trans hexp_tot)⟩
+  refine ⟨h, hh_lt, (le_of_eq ?_).trans hs_le⟩
   have hcons_dens (u v : Fin N) :
       transMat step b (h :: hs) u v =
         ∑ w : Fin N, ((Finset.univ.filter fun x : BitString b =>
@@ -1066,22 +1072,10 @@ private theorem exists_lt_two_pow_squaringErrNat_le {N : ℕ} (step : Fin N → 
     rw [walkOfSeeds_cons_natOfBits hb step hs hh_eq x u]
     simp only [A, Finset.mem_filter, Finset.mem_univ, true_and, ite_and, Finset.sum_ite_eq,
       Finset.mem_univ, ↓reduceIte]
-  unfold squaringErrNat errOfSeed
-  simp only [Nat.cast_sum]
-  rw [Finset.sum_div]
-  refine Finset.sum_congr rfl fun u _ => ?_
-  rw [Finset.sum_div]
-  refine Finset.sum_congr rfl fun v _ => ?_
-  have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
-  rw [← hcons_dens u v]
+  rw [squaringErrNat_div_eq]
+  refine Finset.sum_congr rfl fun u _ => Finset.sum_congr rfl fun v _ => ?_
+  rw [hcons_dens u v]
   simp_rw [hAdens]
-  rw [nat_cast_dist, ← abs_of_pos (pow_pos h2b_pos 2), ← abs_div]
-  congr 1
-  simp only [transMat, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum]
-  rw [sub_div, sq]
-  congr 1
-  · field_simp
-  · rw [Finset.sum_div]; refine Finset.sum_congr rfl fun w _ => ?_; field_simp
 
 /-- Row-`ℓ¹` telescoping for stochastic matrices: squaring doubles the row-`ℓ¹` error. -/
 private theorem rowL1_sq_sub_le {N : ℕ} (A B : Fin N → Fin N → ℝ)
@@ -1176,25 +1170,9 @@ private theorem rowL1_transMat_sub_stepMatPow_le {N : ℕ} (step : Fin N → Boo
     have hhead : (squaringErrNat step b hs h : ℝ) / ((2 : ℝ) ^ b) ^ 2 ≤ ε := by
       simpa only [List.drop_succ_cons, List.drop_zero, List.getElem_cons_zero] using
         hgood 0 (Nat.succ_pos _)
-    have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ b := by positivity
     have hhead_row : ∑ v : Fin N,
         |transMat step b (h :: hs) u v -
           ∑ w, transMat step b hs u w * transMat step b hs w v| ≤ ε := by
-      have hterm (u' v' : Fin N) :
-          |transMat step b (h :: hs) u' v' -
-            ∑ w, transMat step b hs u' w * transMat step b hs w v'| =
-          ((Nat.dist (2 ^ b * transCount step b (h :: hs) u' v')
-            (∑ w, transCount step b hs u' w * transCount step b hs w v') : ℕ) : ℝ) /
-              ((2 : ℝ) ^ b) ^ 2 := by
-        rw [nat_cast_dist, ← abs_of_pos (pow_pos h2b_pos 2), ← abs_div]
-        congr 1
-        simp only [transMat, Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_sum]
-        rw [sub_div, sq]
-        congr 1
-        · field_simp
-        · rw [Finset.sum_div]
-          refine Finset.sum_congr rfl fun w _ => ?_
-          field_simp
       calc ∑ v, |transMat step b (h :: hs) u v -
               ∑ w, transMat step b hs u w * transMat step b hs w v|
           ≤ ∑ u', ∑ v, |transMat step b (h :: hs) u' v -
@@ -1203,9 +1181,8 @@ private theorem rowL1_transMat_sub_stepMatPow_le {N : ℕ} (step : Fin N → Boo
               (f := fun u' => ∑ v, |transMat step b (h :: hs) u' v -
                 ∑ w, transMat step b hs u' w * transMat step b hs w v|)
               (fun _ _ => Finset.sum_nonneg fun _ _ => abs_nonneg _) (Finset.mem_univ u)
-        _ = (squaringErrNat step b hs h : ℝ) / ((2 : ℝ) ^ b) ^ 2 := by
-            unfold squaringErrNat; push_cast
-            simp_rw [Finset.sum_div, hterm]
+        _ = (squaringErrNat step b hs h : ℝ) / ((2 : ℝ) ^ b) ^ 2 :=
+            (squaringErrNat_div_eq step hs h).symm
         _ ≤ ε := hhead
     have hsq := rowL1_sq_sub_le (transMat step b hs) (stepMatPow step (2 ^ hs.length))
       (transMat_nonneg step b hs) (sum_transMat step hb hs)
@@ -4052,14 +4029,6 @@ private theorem length_filter_comp_eq_sum {V : Type*} [Fintype V] [DecidableEq V
       simp only [hswap, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte]
     rw [← hsingle, ← hadd]
 
-private theorem polyClock_le_two_pow_dLvl (d n : ℕ) :
-    polyClock d n ≤ 2 ^ (d * (Nat.log2 n + 2) + 1) := by
-  rw [polyClock, pow_succ', mul_comm d, pow_mul]
-  refine Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left ?_ d)
-  have := Nat.lt_log2_self (n := n)
-  rw [pow_succ]
-  omega
-
 /-- The pseudorandom acceptance fraction at halting is within `1 / 8` of the exact `2 ^ dLvl`-step
 acceptance probability of `M`. -/
 private theorem nisan_acc_approx_exact {k : ℕ} {State : Type} [Fintype State]
@@ -4143,8 +4112,13 @@ private theorem nisan_decideFn_iff {k : ℕ} {State : Type} [Fintype State]
           (2 : ℝ) ^ (2 ^ (pOf M (radixExponent State c_sp) d w).dLvl)| ≤ (1 : ℝ) / 8) :
     decide ((pOf M (radixExponent State c_sp) d w).twoPowB < acc + acc) = true ↔ P_mem := by
   let P := pOf M (radixExponent State c_sp) d w
-  have ht_2d : M.toNTM.RunsInTime w (2 ^ P.dLvl) :=
-    ht_clk.mono (polyClock_le_two_pow_dLvl d w.length)
+  have ht_2d : M.toNTM.RunsInTime w (2 ^ P.dLvl) := ht_clk.mono <| by
+    change polyClock d w.length ≤ 2 ^ (d * (Nat.log2 w.length + 2) + 1)
+    rw [polyClock, pow_succ', mul_comm d, pow_mul]
+    refine Nat.mul_le_mul_left 2 (Nat.pow_le_pow_left ?_ d)
+    have := Nat.lt_log2_self (n := w.length)
+    rw [pow_succ]
+    omega
   have h2b_pos : (0 : ℝ) < (2 : ℝ) ^ P.b := by positivity
   have h2pos_t : (0 : ℝ) < (2 : ℝ) ^ (2 ^ P.dLvl) := by positivity
   have habs := abs_le.mp hdiff
