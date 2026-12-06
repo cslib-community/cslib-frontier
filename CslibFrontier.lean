@@ -5252,6 +5252,7 @@ public import CslibFrontier.Computability.Complexity.Classes.FPAUS.OfFPRAS
 public import CslibFrontier.Computability.Circuit.Boolean.Modular.Multiply
 public import CslibFrontier.GameTheory.Mechanism.MyersonSatterthwaite
 public import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.QueryCount
+public import CslibFrontier.Computability.Circuit.Monotone.MatchingDepth
 public import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Normalization.Cap
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.CyclicConvolution.Program
@@ -10529,6 +10530,7 @@ public import CslibFrontier.Computability.Complexity.Classes.IP.Guessing
 public import CslibFrontier.Foundations.Data.BitString.Agree
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Alternating.Marking
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.BitsComputable
+public import CslibFrontier.Computability.Circuit.Monotone.Clique.DepthLowerBound
 public import CslibFrontier.Computability.Complexity.Parameterized.Clique
 public import CslibFrontier.Foundations.Combinatorics.Janson
 public import CslibFrontier.Foundations.BooleanAnalysis.Bernoulli
