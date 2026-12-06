@@ -32,12 +32,12 @@ selector encoding. -/
 theorem dispatch_next_inSpace {σ τ : Type}
     (left : NondeterministicQueryMachine σ) (right : NondeterministicQueryMachine τ)
     (encL : σ ↪ List Bool) (encR : τ ↪ List Bool)
-    (hleft : ComputableInSpace left.next (encPair encL encReadChoice) encL
-      fun p => (encPair encL encReadChoice p).length)
-    (hright : ComputableInSpace right.next (encPair encR encReadChoice) encR
-      fun p => (encPair encR encReadChoice p).length) :
-    ComputableInSpace (left.dispatch right).next (encPair (encSum encL encR) encReadChoice)
-      (encSum encL encR) fun p => (encPair (encSum encL encR) encReadChoice p).length := by
+    (hleft : ComputableInSpace left.next (encProd encL encReadChoice) encL
+      fun p => (encProd encL encReadChoice p).length)
+    (hright : ComputableInSpace right.next (encProd encR encReadChoice) encR
+      fun p => (encProd encR encReadChoice p).length) :
+    ComputableInSpace (left.dispatch right).next (encProd (encSum encL encR) encReadChoice)
+      (encSum encL encR) fun p => (encProd (encSum encL encR) encReadChoice p).length := by
   have hinl := of_inO (ComputableInO.inl encL encR)
   have hinr := of_inO (ComputableInO.inr encL encR)
   refine (sumElimFst (budget_comp_linear hinl hleft) (budget_comp_linear hinr hright)).of_enc_eq ?_

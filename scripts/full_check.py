@@ -71,6 +71,8 @@ STEPS = (
          ('python3 -B scripts/check_encoding_readability.py --base "$BASE"',)),
     Step("Projection chain ratchet (changed modules)",
          ('python3 -B scripts/check_projection_chains.py --base "$BASE"',)),
+    Step("Dead code (changed files)",
+         ('python3 -B scripts/check_dead_code.py --base "$BASE"',)),
     Step("Documentation pins", ("python3 -B scripts/check_docs.py --config-only",)),
     Step("Playground Lean declaration links",
          ("python3 -B -m unittest discover -s tools/playground -p 'test_*.py'",)),
@@ -137,15 +139,12 @@ CI_ONLY = {
         "merge groups and main pushes only; reports and always succeeds",
     "Projection chain report":
         "merge groups and main pushes only; reports and always succeeds",
-    "Security premise report":
-        "main pushes only; reports and always succeeds",
-    "Reduction witness report":
-        "main pushes only; reports and always succeeds",
-    "Named assumptions report": "main pushes only; reports and always succeeds",
     "Repeated-proof-block notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_copies.py --base REF` to see it",
     "Long-proof notice (advisory)":
         "advisory; never fails the job. Run `scripts/proof_lengths.py --base REF` to see it",
+    "Tactic adoption and hygiene notice (advisory)":
+        "advisory; never fails the job. Run `scripts/check_tactic_adoption.py --base REF` to see it",
     "High-fan-in module impact (advisory)":
         "advisory; never fails the job. Run `scripts/check_hub_impact.py --base REF` to see it",
     "lake lint (affected modules)":

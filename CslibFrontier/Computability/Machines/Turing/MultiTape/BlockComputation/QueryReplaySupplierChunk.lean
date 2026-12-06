@@ -34,7 +34,7 @@ abbrev Context := ℕ × ℕ
 abbrev State (k : ℕ) (Q : Type) := Context × CheckedGate.State k Q
 
 /-- Binary metadata has its actual encoded storage charge. -/
-@[expose] noncomputable def encContext : Context ↪ List Bool := encPair encNat encNat
+@[expose] noncomputable def encContext : Context ↪ List Bool := encProd encNat encNat
 
 /-- Replay on the same original input, retaining packed-answer metadata without an output
 stream. Actual input-dependent initial states are supplied by the caller. -/
@@ -58,7 +58,7 @@ variable [Finite Q]
 
 /-- Retained numeric metadata and checked replay storage are both charged explicitly. -/
 @[expose] noncomputable def encState : State k Q ↪ List Bool :=
-  encPair encContext (CheckedGate.encState (k := k) (Q := Q))
+  encProd encContext (CheckedGate.encState (k := k) (Q := Q))
 
 /-- Queries are delegated to the checked original-input replay. -/
 theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
@@ -69,20 +69,20 @@ theorem machine_query_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
 
 /-- Transitions retain chunk metadata and charge the complete active state. -/
 theorem machine_next_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).next (encPair encState (encOption encBool)) encState
-      (fun a => (encPair encState (encOption encBool) a).length) := by
-  have hs := fst (encState (k := k) (Q := Q)) (encOption encBool)
+    ComputableInSpace (machine M e).next (encProd encState (encSilentOption encBool)) encState
+      (fun a => (encProd encState (encSilentOption encBool) a).length) := by
+  have hs := fst (encState (k := k) (Q := Q)) (encSilentOption encBool)
   have hcontext := hs.fst'
   have hq := hs.snd'
-  have hsymbol := snd (encState (k := k) (Q := Q)) (encOption encBool)
+  have hsymbol := snd (encState (k := k) (Q := Q)) (encSilentOption encBool)
   have hnext := budget_comp_linear (CheckedGate.machine_next_inSpace M e)
     (budget_prod hq hsymbol)
   exact (budget_prod hcontext hnext).of_enc_eq fun _ => rfl
 
 /-- Intermediate output is empty; numeric answers are read from returned states. -/
 theorem machine_emit_inSpace (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) :
-    ComputableInSpace (machine M e).emit (encPair encState (encOption encBool)) encBits
-      (fun a => (encPair encState (encOption encBool) a).length) :=
+    ComputableInSpace (machine M e).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun a => (encProd encState (encSilentOption encBool) a).length) :=
   budget_const []
 
 /-- Stopping is exactly that of the checked replay. -/

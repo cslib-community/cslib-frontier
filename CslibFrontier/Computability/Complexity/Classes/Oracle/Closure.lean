@@ -76,7 +76,7 @@ theorem preprocess {f : β → γ} {g : α → β} (hf : ComputableInPolyTimeWit
 theorem map_with {f : α → β} {g : α → β → γ}
     (hf : ComputableInPolyTimeWithOracle A f input middle)
     (hg : Turing.MultiTapeTM.ComputableInPolyTime (fun pair => g pair.1 pair.2)
-      (encPair input middle) output) :
+      (encProd input middle) output) :
     ComputableInPolyTimeWithOracle A (fun a => g a (f a)) input output := by
   obtain ⟨program, hprogram, heq⟩ := hf
   refine ⟨fun a => g a <$> program a, ?_, fun a => ?_⟩
@@ -98,7 +98,7 @@ theorem map {f : α → β} {g : β → γ} (hf : ComputableInPolyTimeWithOracle
 theorem prod {f : α → β} {g : α → γ}
     (hf : ComputableInPolyTimeWithOracle A f input middle)
     (hg : ComputableInPolyTimeWithOracle A g input output) :
-    ComputableInPolyTimeWithOracle A (fun a => (f a, g a)) input (encPair middle output) := by
+    ComputableInPolyTimeWithOracle A (fun a => (f a, g a)) input (encProd middle output) := by
   obtain ⟨first, hfirst, hfirst_eq⟩ := hf
   obtain ⟨second, hsecond, hsecond_eq⟩ := hg
   refine ⟨fun a => do

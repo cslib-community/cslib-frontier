@@ -69,6 +69,12 @@ namespace MultiTapeCTM
 
 variable {k : ℕ} {Symbol State : Type*} {input : List Symbol}
 
+/-- The ordered transition occurrences at a running local view. -/
+def localActions (machine : MultiTapeCTM k Symbol State) (state : State)
+    (symbol : Option Symbol) (work : Fin k → Option Symbol) :
+    List (Turing.Action k Symbol State) :=
+  (machine.tr state symbol work Empty.elim).map MultiTapeMachine.Action.emptyOracleEquiv
+
 /-- The live transition occurrences, in their specified order. A halted state has no choices. -/
 def actions (machine : MultiTapeCTM k Symbol State) (cfg : Cfg k Symbol State input) :
     List (Turing.Action k Symbol State) :=
@@ -223,8 +229,10 @@ theorem cons_mem_branches (machine : MultiTapeCTM k Symbol State)
   cases hs : cfg.state with
   | none => simp [machine.branches_of_halted hs, machine.step?_of_halted hs]
   | some state =>
-    simp [branches, hs, Finset.mem_biUnion, Finset.mem_image, step?_eq_some_iff,
-      Fin.exists_iff]
+    simp only [branches, hs, Finset.mem_biUnion, Finset.mem_univ, Finset.mem_image, true_and,
+      List.cons.injEq, step?_eq_some_iff, Fin.exists_iff]
+    exact ⟨by rintro ⟨i, hi, r, hr, rfl, rfl⟩; exact ⟨_, ⟨hi, rfl⟩, hr⟩,
+      fun ⟨_, ⟨hi, rfl⟩, hr⟩ => ⟨index, hi, rest, hr, rfl, rfl⟩⟩
 
 /-- A path containing only running steps can be replayed by occurrence indices. -/
 theorem exists_runBranch_of_runningPath (M : MultiTapeCTM k Symbol State)
@@ -488,8 +496,8 @@ theorem exists_branchBound (machine : MultiTapeCTM k Symbol State)
   classical
   let := Fintype.ofFinite State
   let := Fintype.ofFinite Symbol
-  let size (view : State × Option Symbol × (Fin k → Option Symbol)) :=
-    (machine.tr view.1 view.2.1 view.2.2 Empty.elim).length
+  let size : State × Option Symbol × (Fin k → Option Symbol) → ℕ
+    | (state, symbol, work) => (machine.tr state symbol work Empty.elim).length
   refine ⟨Finset.univ.sup size, fun input cfg => ?_⟩
   cases hs : cfg.state with
   | none => simp [actions, hs]

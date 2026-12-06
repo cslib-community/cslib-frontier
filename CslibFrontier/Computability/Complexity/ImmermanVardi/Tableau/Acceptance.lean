@@ -30,7 +30,7 @@ namespace Cslib.Complexity.ImmermanVardi.Tableau
 
 open Turing Turing.MultiTapeTM
 open FirstOrder Language
-open Cslib.Logic.FO
+open Cslib.Logic Cslib.Logic.FO
 open Cslib.Logic.FO.Operator
 
 variable {L : Language} {ι : Type} {size : ι → ℕ}
@@ -47,7 +47,7 @@ private theorem trace_lfp_definable_terms (tm : MultiTapeTM m Bool State)
       (inputFormula s).Realize ![a] ↔ inputAt (input i) a.val = s)
     {α : Type} (args : Fin 3 → (Ordered.language L).Term α) :
     Operator.Definable (L := Ordered.language L) LFP.policy
-      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => RelEnv.empty)
+      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
       (fun i v => (fun j => (args j).realize v) ∈ (traceStep tm (input i)).lfp) := by
   apply LFP.definable_lfp (fun i _ => traceStep tm (input i)) args
   exact traceStep_polarityDefinable tm input inputFormula hinput Sum.inr
@@ -60,11 +60,11 @@ private theorem row_at_maximum_definable (tm : MultiTapeTM m Bool State)
     (hn : ∀ i, (input i).length + 1 < size i)
     (hB : ∀ i, Fintype.card (Tag m State) ≤ size i) (q : Tag m State) :
     Operator.Definable (L := Ordered.language L) LFP.policy
-      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => RelEnv.empty)
+      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
       (fun i (_ : Empty → Fin (size i)) =>
         row (tm.runFrom (tm.initCfg (input i)) (size i - 1)) q (maximum (size := size) i)) := by
   have hf : Operator.Definable (L := Ordered.language L) LFP.policy
-      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => RelEnv.empty)
+      (fun i => Fin (size i)) (fun _ => LFP.interpretation) (fun _ => ScopedEnv.empty)
       (fun i (_ : Empty → Fin (size i)) =>
         traceRow (traceStep tm (input i)).lfp (maximum (size := size) i) q
           (maximum (size := size) i)) := by
@@ -92,7 +92,7 @@ theorem exists_acceptance_sentence (tm : MultiTapeTM m Bool State)
     (hn : ∀ i, (input i).length + 1 < size i)
     (hB : ∀ i, Fintype.card (Tag m State) ≤ size i) :
     ∃ φ : LFP.Formula (Ordered.language L) [] Empty, ∀ i,
-      φ.Realize (M := Fin (size i)) RelEnv.empty (fun e => nomatch e) ↔
+      φ.Realize (M := Fin (size i)) ScopedEnv.empty (fun e => nomatch e) ↔
         (tm.runFrom (tm.initCfg (input i)) (size i - 1)).Halted ∧
           (tm.runFrom (tm.initCfg (input i)) (size i - 1)).output = [true] := by
   have hs := row_at_maximum_definable tm input inputFormula hinput hn hB (.state none)

@@ -159,19 +159,16 @@ theorem entry_eq_sum_outPort {V R : Type*} [DecidableEq V] [AddCommMonoid R]
       | some (w, _) => if w = v then hp.outWeight u p else 0 := by
   by_cases hex : ∃ p q, hp.outPort u p = some (v, q)
   · obtain ⟨p₀, q₀, hp₀⟩ := hex
-    rw [eq_comm, Finset.sum_eq_single p₀]
+    rw [eq_comm, Fintype.sum_eq_single p₀ fun p hp_ne => ?_]
     · simp [hp₀, hp.outWeight_eq_entry hp₀]
-    · intro p _ hp_ne
-      rcases h : hp.outPort u p with _ | ⟨w, q⟩
+    · rcases h : hp.outPort u p with _ | ⟨w, q⟩
       · rfl
-      · exact ite_eq_right_iff.mpr fun hw =>
-          absurd (hp.outPort_target_injective u (hw ▸ h) hp₀) hp_ne
-    · exact fun h => absurd (Finset.mem_univ _) h
-  · rw [Classical.not_not.mp (mt hp.exists_outPort_of_ne_zero hex)]
-    refine (Finset.sum_eq_zero fun p _ => ?_).symm
+      · exact ite_eq_right fun (hw : w = v) => hp_ne (hp.outPort_target_injective u (hw ▸ h) hp₀)
+  · rw [not_ne_iff.mp (mt hp.exists_outPort_of_ne_zero hex), eq_comm]
+    refine Finset.sum_eq_zero fun p _ => ?_
     rcases h : hp.outPort u p with _ | ⟨w, q⟩
     · rfl
-    · exact ite_eq_right_iff.mpr fun hw => (hex ⟨p, q, hw ▸ h⟩).elim
+    · exact ite_eq_right fun (hw : w = v) => hex ⟨p, q, hw ▸ h⟩
 
 /-- Every matrix entry `M u v` is the sum of `inWeight v q` over incoming ports originating at
 `u`. -/
@@ -195,10 +192,7 @@ theorem mulVec_apply_eq_sum_outPort {V R : Type*} [Fintype V] [NonAssocSemiring 
   simp_rw [hp.entry_eq_sum_outPort u, Finset.sum_mul]
   rw [Finset.sum_comm]
   refine Finset.sum_congr rfl fun p _ => ?_
-  rcases hp.outPort u p with _ | ⟨v, q⟩
-  · simp
-  · rw [Finset.sum_eq_single v (fun w _ hw => by simp [hw.symm]) (by simp)]
-    simp
+  rcases hp.outPort u p with _ | ⟨v, q⟩ <;> simp [ite_mul]
 
 /-- Local incoming-port formula for `(Mᵀ *ᵥ x) v` in terms of `inWeight`. -/
 theorem transpose_mulVec_apply_eq_sum_inPort {V R : Type*} [Fintype V] [NonAssocSemiring R]
@@ -220,9 +214,7 @@ theorem transpose_mulVec_apply_eq_sum_inPort_outWeight {V R : Type*} [Fintype V]
       | some (u, p) => hp.outWeight u p * x u := by
   rw [hp.transpose_mulVec_apply_eq_sum_inPort]
   refine Finset.sum_congr rfl fun q _ => ?_
-  rcases h : hp.inPort v q with _ | ⟨u, p⟩
-  · rfl
-  · rw [hp.inWeight_eq_outWeight h]
+  rcases h : hp.inPort v q with _ | ⟨u, p⟩ <;> simp [inWeight, h]
 
 end Algebra
 
@@ -242,46 +234,46 @@ variable {V R : Type*} [DecidableEq V] [Zero R]
     else
       none
 
-private theorem listPortLookup_eq_some_iff {dOther : ℕ}
-    {targets other : V → List V}
+private theorem listPortLookup_eq_some_iff {dOther : ℕ} {targets other : V → List V}
     (hother_len : ∀ v, (other v).length ≤ dOther)
     (hmem : ∀ u v, v ∈ targets u → u ∈ other v)
     (u : V) (idx : ℕ) (v : V) (q : Fin dOther) :
     listPortLookup targets other u idx = some (v, q) ↔
       (targets u)[idx]? = some v ∧ q.val = (other v).idxOf u := by
   unfold listPortLookup
-  cases hg : (targets u)[idx]? with
-  | none => simp
-  | some w =>
-    have hq_lt := (List.idxOf_lt_length_of_mem
-      (hmem u w (List.mem_of_getElem? hg))).trans_le (hother_len w)
-    simp only [dite_eq_left hq_lt, Option.some.injEq, Prod.mk.injEq, Fin.ext_iff]
-    exact ⟨fun ⟨rfl, h⟩ => ⟨rfl, h.symm⟩, fun ⟨rfl, h⟩ => ⟨rfl, h.symm⟩⟩
+  rcases hg : (targets u)[idx]? with _ | w
+  · simp
+  · have hq := (List.idxOf_lt_length_of_mem (hmem u w (List.mem_of_getElem? hg))).trans_le
+      (hother_len w)
+    simp only [dite_eq_left hq, Option.some.injEq, Prod.mk.injEq, Fin.ext_iff]
+    grind
 
-private theorem listPortLookup_eq_none_iff {dOther : ℕ}
-    {targets other : V → List V}
+private theorem listPortLookup_eq_none_iff {dOther : ℕ} {targets other : V → List V}
     (hother_len : ∀ v, (other v).length ≤ dOther)
     (hmem : ∀ u v, v ∈ targets u → u ∈ other v)
     (u : V) (idx : ℕ) :
     listPortLookup (dOther := dOther) targets other u idx = none ↔ (targets u)[idx]? = none := by
   unfold listPortLookup
-  cases hg : (targets u)[idx]? with
-  | none => simp
-  | some w =>
-    simp [dite_eq_left ((List.idxOf_lt_length_of_mem
-      (hmem u w (List.mem_of_getElem? hg))).trans_le (hother_len w))]
+  rcases hg : (targets u)[idx]? with _ | w
+  · simp
+  · have hq := (List.idxOf_lt_length_of_mem (hmem u w (List.mem_of_getElem? hg))).trans_le
+      (hother_len w)
+    simp [dite_eq_left hq]
+
+section OfListsAPI
+
+variable (M : Matrix V V R) (dOut dIn : ℕ)
+  (outTargets : V → List V) (inSources : V → List V)
+  (hout_nodup : ∀ u, (outTargets u).Nodup)
+  (hin_nodup : ∀ v, (inSources v).Nodup)
+  (hout_len : ∀ u, (outTargets u).length ≤ dOut)
+  (hin_len : ∀ v, (inSources v).length ≤ dIn)
+  (hmem_iff : ∀ u v, v ∈ outTargets u ↔ u ∈ inSources v)
+  (hne_zero : ∀ {u v}, M u v ≠ 0 → v ∈ outTargets u)
 
 /-- Construct a `PairedPorts` structure from duplicate-free bounded outgoing and incoming neighbor
 lists satisfying `v ∈ outTargets u ↔ u ∈ inSources v` and covering all nonzero entries of `M`. -/
-@[expose] def ofLists (M : Matrix V V R) (dOut dIn : ℕ)
-    (outTargets : V → List V) (inSources : V → List V)
-    (hout_nodup : ∀ u, (outTargets u).Nodup)
-    (hin_nodup : ∀ v, (inSources v).Nodup)
-    (hout_len : ∀ u, (outTargets u).length ≤ dOut)
-    (hin_len : ∀ v, (inSources v).length ≤ dIn)
-    (hmem_iff : ∀ u v, v ∈ outTargets u ↔ u ∈ inSources v)
-    (hne_zero : ∀ {u v}, M u v ≠ 0 → v ∈ outTargets u) :
-    PairedPorts M dOut dIn where
+@[expose] def ofLists : PairedPorts M dOut dIn where
   outPort u p := listPortLookup outTargets inSources u p.val
   inPort v q := listPortLookup inSources outTargets v q.val
   outWeight u p :=
@@ -289,126 +281,67 @@ lists satisfying `v ∈ outTargets u ↔ u ∈ inSources v` and covering all non
     | none => 0
     | some v => M u v
   outPort_eq_some_iff u p v q := by
-    rw [listPortLookup_eq_some_iff hin_len (fun a b h => (hmem_iff a b).mp h),
-      listPortLookup_eq_some_iff hout_len (fun a b h => (hmem_iff b a).mpr h)]
-    constructor
-    · rintro ⟨hout, hq⟩
-      have hv_mem : v ∈ outTargets u := List.mem_of_getElem? hout
-      have hu_mem : u ∈ inSources v := (hmem_iff u v).mp hv_mem
-      obtain ⟨hp_lt, hp_eq⟩ := List.getElem?_eq_some_iff.mp hout
-      refine ⟨?_, ?_⟩
-      · rw [hq, List.getElem?_idxOf hu_mem]
-      · rw [← hp_eq]
-        exact ((hout_nodup u).idxOf_getElem p.val hp_lt).symm
-    · rintro ⟨hin, hp⟩
-      have hu_mem : u ∈ inSources v := List.mem_of_getElem? hin
-      have hv_mem : v ∈ outTargets u := (hmem_iff u v).mpr hu_mem
-      obtain ⟨hq_lt, hq_eq⟩ := List.getElem?_eq_some_iff.mp hin
-      refine ⟨?_, ?_⟩
-      · rw [hp, List.getElem?_idxOf hv_mem]
-      · rw [← hq_eq]
-        exact ((hin_nodup v).idxOf_getElem q.val hq_lt).symm
+    rw [listPortLookup_eq_some_iff hin_len (fun a b => (hmem_iff a b).mp),
+      listPortLookup_eq_some_iff hout_len (fun a b => (hmem_iff b a).mpr)]
+    refine ⟨fun ⟨h, hq⟩ => ?_, fun ⟨h, hp⟩ => ?_⟩
+    · obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp h
+      exact ⟨hq ▸ List.getElem?_idxOf ((hmem_iff ..).mp (List.getElem_mem hlt)),
+        ((hout_nodup u).idxOf_getElem p.val hlt).symm⟩
+    · obtain ⟨hlt, rfl⟩ := List.getElem?_eq_some_iff.mp h
+      exact ⟨hp ▸ List.getElem?_idxOf ((hmem_iff ..).mpr (List.getElem_mem hlt)),
+        ((hin_nodup v).idxOf_getElem q.val hlt).symm⟩
   outPort_target_injective u {p₁ p₂ v q₁ q₂} h₁ h₂ := by
-    obtain ⟨hg₁, -⟩ :=
-      (listPortLookup_eq_some_iff hin_len (fun a b h => (hmem_iff a b).mp h) u p₁.val v q₁).mp h₁
-    obtain ⟨hg₂, -⟩ :=
-      (listPortLookup_eq_some_iff hin_len (fun a b h => (hmem_iff a b).mp h) u p₂.val v q₂).mp h₂
-    obtain ⟨hp₁, he₁⟩ := List.getElem?_eq_some_iff.mp hg₁
-    obtain ⟨hp₂, he₂⟩ := List.getElem?_eq_some_iff.mp hg₂
-    apply Fin.ext
-    exact (List.Nodup.getElem_inj_iff (hout_nodup u)).mp (he₁.trans he₂.symm)
+    have hout := listPortLookup_eq_some_iff hin_len fun a b => (hmem_iff a b).mp
+    obtain ⟨_, he₁⟩ := List.getElem?_eq_some_iff.mp ((hout u p₁.val v q₁).mp h₁).1
+    obtain ⟨_, he₂⟩ := List.getElem?_eq_some_iff.mp ((hout u p₂.val v q₂).mp h₂).1
+    exact Fin.ext ((hout_nodup u).getElem_inj_iff.mp (he₁.trans he₂.symm))
   outWeight_eq_zero_of_none u p h := by
-    have hg :=
-      (listPortLookup_eq_none_iff hin_len (fun a b h => (hmem_iff a b).mp h) u p.val).mp h
-    rw [hg]
+    rw [(listPortLookup_eq_none_iff hin_len (fun a b => (hmem_iff a b).mp) u p.val).mp h]
   outWeight_eq_entry {u p v q} h := by
-    obtain ⟨hg, -⟩ :=
-      (listPortLookup_eq_some_iff hin_len (fun a b h => (hmem_iff a b).mp h) u p.val v q).mp h
-    rw [hg]
+    rw [((listPortLookup_eq_some_iff hin_len (fun a b => (hmem_iff a b).mp) u p.val v q).mp h).1]
   exists_outPort_of_ne_zero {u v} hne := by
-    have hv : v ∈ outTargets u := hne_zero hne
-    have hp_lt : (outTargets u).idxOf v < (outTargets u).length := List.idxOf_lt_length_of_mem hv
-    let p : Fin dOut := ⟨(outTargets u).idxOf v, hp_lt.trans_le (hout_len u)⟩
-    let q : Fin dIn := ⟨(inSources v).idxOf u,
-      (List.idxOf_lt_length_of_mem ((hmem_iff u v).mp hv)).trans_le (hin_len v)⟩
-    refine ⟨p, q,
-      (listPortLookup_eq_some_iff hin_len (fun a b h => (hmem_iff a b).mp h) u p.val v q).mpr
-        ⟨?_, rfl⟩⟩
-    exact List.getElem?_idxOf hv
+    have hv := hne_zero hne
+    refine ⟨⟨(outTargets u).idxOf v, (List.idxOf_lt_length_of_mem hv).trans_le (hout_len u)⟩,
+      ⟨(inSources v).idxOf u,
+        (List.idxOf_lt_length_of_mem ((hmem_iff u v).mp hv)).trans_le (hin_len v)⟩,
+      (listPortLookup_eq_some_iff hin_len (fun a b => (hmem_iff a b).mp) ..).mpr
+        ⟨List.getElem?_idxOf hv, rfl⟩⟩
 
 /-- Characterization of `(ofLists ...).outPort u p = some (v, q)`. -/
-theorem ofLists_outPort_eq_some_iff (M : Matrix V V R) (dOut dIn : ℕ)
-    (outTargets : V → List V) (inSources : V → List V)
-    (hout_nodup : ∀ u, (outTargets u).Nodup)
-    (hin_nodup : ∀ v, (inSources v).Nodup)
-    (hout_len : ∀ u, (outTargets u).length ≤ dOut)
-    (hin_len : ∀ v, (inSources v).length ≤ dIn)
-    (hmem_iff : ∀ u v, v ∈ outTargets u ↔ u ∈ inSources v)
-    (hne_zero : ∀ {u v}, M u v ≠ 0 → v ∈ outTargets u)
-    (u : V) (p : Fin dOut) (v : V) (q : Fin dIn) :
+theorem ofLists_outPort_eq_some_iff (u : V) (p : Fin dOut) (v : V) (q : Fin dIn) :
     (ofLists M dOut dIn outTargets inSources hout_nodup hin_nodup hout_len hin_len hmem_iff
       hne_zero).outPort u p = some (v, q) ↔
       (outTargets u)[p.val]? = some v ∧ q.val = (inSources v).idxOf u :=
-  listPortLookup_eq_some_iff hin_len (fun a b h => (hmem_iff a b).mp h) u p.val v q
+  listPortLookup_eq_some_iff hin_len (fun a b => (hmem_iff a b).mp) u p.val v q
 
 /-- Characterization of `(ofLists ...).outPort u p = none`. -/
-theorem ofLists_outPort_eq_none_iff (M : Matrix V V R) (dOut dIn : ℕ)
-    (outTargets : V → List V) (inSources : V → List V)
-    (hout_nodup : ∀ u, (outTargets u).Nodup)
-    (hin_nodup : ∀ v, (inSources v).Nodup)
-    (hout_len : ∀ u, (outTargets u).length ≤ dOut)
-    (hin_len : ∀ v, (inSources v).length ≤ dIn)
-    (hmem_iff : ∀ u v, v ∈ outTargets u ↔ u ∈ inSources v)
-    (hne_zero : ∀ {u v}, M u v ≠ 0 → v ∈ outTargets u)
-    (u : V) (p : Fin dOut) :
+theorem ofLists_outPort_eq_none_iff (u : V) (p : Fin dOut) :
     (ofLists M dOut dIn outTargets inSources hout_nodup hin_nodup hout_len hin_len hmem_iff
       hne_zero).outPort u p = none ↔ (outTargets u)[p.val]? = none :=
-  listPortLookup_eq_none_iff hin_len (fun a b h => (hmem_iff a b).mp h) u p.val
+  listPortLookup_eq_none_iff hin_len (fun a b => (hmem_iff a b).mp) u p.val
 
 /-- Characterization of `(ofLists ...).inPort v q = some (u, p)`. -/
-theorem ofLists_inPort_eq_some_iff (M : Matrix V V R) (dOut dIn : ℕ)
-    (outTargets : V → List V) (inSources : V → List V)
-    (hout_nodup : ∀ u, (outTargets u).Nodup)
-    (hin_nodup : ∀ v, (inSources v).Nodup)
-    (hout_len : ∀ u, (outTargets u).length ≤ dOut)
-    (hin_len : ∀ v, (inSources v).length ≤ dIn)
-    (hmem_iff : ∀ u v, v ∈ outTargets u ↔ u ∈ inSources v)
-    (hne_zero : ∀ {u v}, M u v ≠ 0 → v ∈ outTargets u)
-    (v : V) (q : Fin dIn) (u : V) (p : Fin dOut) :
+theorem ofLists_inPort_eq_some_iff (v : V) (q : Fin dIn) (u : V) (p : Fin dOut) :
     (ofLists M dOut dIn outTargets inSources hout_nodup hin_nodup hout_len hin_len hmem_iff
       hne_zero).inPort v q = some (u, p) ↔
       (inSources v)[q.val]? = some u ∧ p.val = (outTargets u).idxOf v :=
-  listPortLookup_eq_some_iff hout_len (fun a b h => (hmem_iff b a).mpr h) v q.val u p
+  listPortLookup_eq_some_iff hout_len (fun a b => (hmem_iff b a).mpr) v q.val u p
 
 /-- Characterization of `(ofLists ...).inPort v q = none`. -/
-theorem ofLists_inPort_eq_none_iff (M : Matrix V V R) (dOut dIn : ℕ)
-    (outTargets : V → List V) (inSources : V → List V)
-    (hout_nodup : ∀ u, (outTargets u).Nodup)
-    (hin_nodup : ∀ v, (inSources v).Nodup)
-    (hout_len : ∀ u, (outTargets u).length ≤ dOut)
-    (hin_len : ∀ v, (inSources v).length ≤ dIn)
-    (hmem_iff : ∀ u v, v ∈ outTargets u ↔ u ∈ inSources v)
-    (hne_zero : ∀ {u v}, M u v ≠ 0 → v ∈ outTargets u)
-    (v : V) (q : Fin dIn) :
+theorem ofLists_inPort_eq_none_iff (v : V) (q : Fin dIn) :
     (ofLists M dOut dIn outTargets inSources hout_nodup hin_nodup hout_len hin_len hmem_iff
       hne_zero).inPort v q = none ↔ (inSources v)[q.val]? = none :=
-  listPortLookup_eq_none_iff hout_len (fun a b h => (hmem_iff b a).mpr h) v q.val
+  listPortLookup_eq_none_iff hout_len (fun a b => (hmem_iff b a).mpr) v q.val
 
 /-- Explicit value of `(ofLists ...).outWeight u p`. -/
-theorem ofLists_outWeight_apply (M : Matrix V V R) (dOut dIn : ℕ)
-    (outTargets : V → List V) (inSources : V → List V)
-    (hout_nodup : ∀ u, (outTargets u).Nodup)
-    (hin_nodup : ∀ v, (inSources v).Nodup)
-    (hout_len : ∀ u, (outTargets u).length ≤ dOut)
-    (hin_len : ∀ v, (inSources v).length ≤ dIn)
-    (hmem_iff : ∀ u v, v ∈ outTargets u ↔ u ∈ inSources v)
-    (hne_zero : ∀ {u v}, M u v ≠ 0 → v ∈ outTargets u)
-    (u : V) (p : Fin dOut) :
+theorem ofLists_outWeight_apply (u : V) (p : Fin dOut) :
     (ofLists M dOut dIn outTargets inSources hout_nodup hin_nodup hout_len hin_len hmem_iff
       hne_zero).outWeight u p =
       match (outTargets u)[p.val]? with
       | none => 0
       | some v => M u v := rfl
+
+end OfListsAPI
 
 end OfLists
 
@@ -416,28 +349,42 @@ section FinTimeLayer
 
 variable {n : ℕ} {R : Type*} [Zero R] {P : Matrix (Fin n) (Fin n) R} {dOut dIn : ℕ}
 
-private theorem divNat_symm_toLex (T n : ℕ) (i : Fin (T + 1)) (v : Fin n) :
-    (((timeLayerEquiv T n).symm (toLex (i, v))).divNat) = i :=
-  (Prod.mk.inj (toLex.injective ((timeLayerEquiv_apply T n _).symm.trans
-    (Equiv.apply_symm_apply _ _)))).1
+private theorem eq_symm_toLex_iff {T n : ℕ} {b : Fin ((T + 1) * n)}
+    {i : Fin (T + 1)} {v : Fin n} :
+    b = (timeLayerEquiv T n).symm (toLex (i, v)) ↔ b.val / n = i.val ∧ b.modNat = v := by
+  rw [Equiv.eq_symm_apply, timeLayerEquiv_apply, toLex.injective.eq_iff, Prod.mk.injEq, Fin.ext_iff]
+  rfl
 
-private theorem modNat_symm_toLex (T n : ℕ) (i : Fin (T + 1)) (v : Fin n) :
-    (((timeLayerEquiv T n).symm (toLex (i, v))).modNat) = v :=
-  (Prod.mk.inj (toLex.injective ((timeLayerEquiv_apply T n _).symm.trans
-    (Equiv.apply_symm_apply _ _)))).2
+private theorem shiftPort_eq_some_iff {T n d : ℕ} {Q : Prop} [Decidable Q]
+    {k : ℕ} {hk : Q → k < T + 1} {opt : Option (Fin n × Fin d)}
+    {b : Fin ((T + 1) * n)} {q : Fin d} :
+    (if h : Q then
+      opt.map fun vq => ((timeLayerEquiv T n).symm (toLex (⟨k, hk h⟩, vq.1)), vq.2)
+    else none) = some (b, q) ↔
+      Q ∧ b.val / n = k ∧ opt = some (b.modNat, q) := by
+  split_ifs with h
+  · rcases opt with _ | ⟨v, q'⟩
+    · simp [h]
+    · simp only [h, true_and, Option.map_some, Option.some.injEq, Prod.mk.injEq,
+        eq_comm (b := b), eq_symm_toLex_iff]
+      tauto
+  · simp [h]
 
-private theorem val_symm_toLex (T n : ℕ) (i : Fin (T + 1)) (v : Fin n) :
-    ((timeLayerEquiv T n).symm (toLex (i, v))).val = i.val * n + v.val := by
-  have h := timeLayerEquiv_val T n ((timeLayerEquiv T n).symm (toLex (i, v)))
-  rw [Equiv.apply_symm_apply] at h
-  dsimp only [ofLex_toLex] at h
-  calc
-    ((timeLayerEquiv T n).symm (toLex (i, v))).val = v.val + n * i.val := h
-    _ = i.val * n + v.val := by ring
-
-private theorem val_div_symm_toLex (T n : ℕ) (i : Fin (T + 1)) (v : Fin n) :
-    ((timeLayerEquiv T n).symm (toLex (i, v))).val / n = i.val :=
-  congrArg Fin.val (divNat_symm_toLex T n i v)
+private theorem shiftPort_map_val {T n d : ℕ} {Q : Prop} [Decidable Q]
+    {k : ℕ} {hk : Q → k < T + 1} {opt : Option (Fin n × Fin d)} :
+    (if h : Q then
+      opt.map fun vq => ((timeLayerEquiv T n).symm (toLex (⟨k, hk h⟩, vq.1)), vq.2)
+    else none).map (fun bq => (bq.1.val, bq.2)) =
+      if Q then
+        match opt with
+        | none => none
+        | some (v, q) => some (k * n + v.val, q)
+      else none := by
+  split_ifs with h
+  · rcases opt with _ | ⟨v, q⟩
+    · rfl
+    · simp [timeLayerEquiv, Nat.mul_comm, Nat.add_comm]
+  · rfl
 
 /-- Lift a paired-port structure on `P : Matrix (Fin n) (Fin n) R` to the consecutive-index
 time-layered matrix `Matrix.finTimeLayer T P` on `Fin ((T + 1) * n)`, preserving port degrees
@@ -446,156 +393,42 @@ time-layered matrix `Matrix.finTimeLayer T P` on `Fin ((T + 1) * n)`, preserving
     PairedPorts (Matrix.finTimeLayer T P) dOut dIn where
   outPort a p :=
     if h : a.val / n < T then
-      match hp.outPort a.modNat p with
-      | none => none
-      | some (v, q) =>
-        some ((timeLayerEquiv T n).symm (toLex (⟨a.val / n + 1, Nat.succ_lt_succ h⟩, v)), q)
+      (hp.outPort a.modNat p).map fun vq =>
+        ((timeLayerEquiv T n).symm (toLex (⟨a.val / n + 1, Nat.succ_lt_succ h⟩, vq.1)), vq.2)
     else none
   inPort b q :=
     if _ : 0 < b.val / n then
-      match hp.inPort b.modNat q with
-      | none => none
-      | some (u, p) =>
-        some ((timeLayerEquiv T n).symm
-          (toLex (⟨b.val / n - 1, lt_of_le_of_lt (Nat.pred_le _) b.divNat.isLt⟩, u)), p)
+      (hp.inPort b.modNat q).map fun up =>
+        ((timeLayerEquiv T n).symm
+          (toLex (⟨b.val / n - 1, (Nat.sub_le _ _).trans_lt b.divNat.isLt⟩, up.1)), up.2)
     else none
   outWeight a p :=
     if a.val / n < T then hp.outWeight a.modNat p else 0
   outPort_eq_some_iff a p b q := by
-    constructor
-    · intro hout
-      by_cases ha : a.val / n < T
-      · rw [dite_eq_left ha] at hout
-        cases hg : hp.outPort a.modNat p with
-        | none =>
-          rw [hg] at hout
-          cases hout
-        | some vq =>
-          obtain ⟨v, q'⟩ := vq
-          rw [hg] at hout
-          obtain ⟨hb_eq, hq_eq⟩ := Prod.mk.inj (Option.some.inj hout)
-          subst hb_eq
-          subst q'
-          let iNext : Fin (T + 1) := ⟨a.val / n + 1, Nat.succ_lt_succ ha⟩
-          have hdiv_val : ((timeLayerEquiv T n).symm (toLex (iNext, v))).val / n =
-              a.val / n + 1 := val_div_symm_toLex T n iNext v
-          have hmod : ((timeLayerEquiv T n).symm (toLex (iNext, v))).modNat = v :=
-            modNat_symm_toLex T n iNext v
-          have hpos : 0 < ((timeLayerEquiv T n).symm (toLex (iNext, v))).val / n := by
-            rw [hdiv_val]; exact Nat.succ_pos _
-          have hin_base : hp.inPort v q = some (a.modNat, p) :=
-            (hp.outPort_eq_some_iff a.modNat p v q).mp hg
-          rw [dite_eq_left hpos, hmod, hin_base]
-          simp only [Option.some.injEq, Prod.mk.injEq, and_true]
-          have hidx : (⟨((timeLayerEquiv T n).symm (toLex (iNext, v))).val / n - 1,
-              lt_of_le_of_lt (Nat.pred_le _)
-                (((timeLayerEquiv T n).symm (toLex (iNext, v))).divNat).isLt⟩ : Fin (T + 1)) =
-              a.divNat := by
-            apply Fin.ext
-            change ((timeLayerEquiv T n).symm (toLex (iNext, v))).val / n - 1 = a.val / n
-            rw [hdiv_val]
-            omega
-          rw [hidx, ← timeLayerEquiv_apply T n a, Equiv.symm_apply_apply]
-      · rw [dite_eq_right ha] at hout
-        cases hout
-    · intro hin
-      by_cases hb : 0 < b.val / n
-      · rw [dite_eq_left hb] at hin
-        cases hg : hp.inPort b.modNat q with
-        | none =>
-          rw [hg] at hin
-          cases hin
-        | some up =>
-          obtain ⟨u, p'⟩ := up
-          rw [hg] at hin
-          obtain ⟨ha_eq, hp_eq⟩ := Prod.mk.inj (Option.some.inj hin)
-          subst ha_eq
-          subst p'
-          let iPred : Fin (T + 1) :=
-            ⟨b.val / n - 1, lt_of_le_of_lt (Nat.pred_le _) b.divNat.isLt⟩
-          have hdiv_val : ((timeLayerEquiv T n).symm (toLex (iPred, u))).val / n =
-              b.val / n - 1 := val_div_symm_toLex T n iPred u
-          have hmod : ((timeLayerEquiv T n).symm (toLex (iPred, u))).modNat = u :=
-            modNat_symm_toLex T n iPred u
-          have hb_lt : b.val / n < T + 1 := b.divNat.isLt
-          have hlt : ((timeLayerEquiv T n).symm (toLex (iPred, u))).val / n < T := by
-            rw [hdiv_val]; omega
-          have hout_base : hp.outPort u p = some (b.modNat, q) :=
-            (hp.outPort_eq_some_iff u p b.modNat q).mpr hg
-          rw [dite_eq_left hlt, hmod, hout_base]
-          simp only [Option.some.injEq, Prod.mk.injEq, and_true]
-          have hidx : (⟨((timeLayerEquiv T n).symm (toLex (iPred, u))).val / n + 1,
-              Nat.succ_lt_succ hlt⟩ : Fin (T + 1)) = b.divNat := by
-            apply Fin.ext
-            change ((timeLayerEquiv T n).symm (toLex (iPred, u))).val / n + 1 = b.val / n
-            rw [hdiv_val]
-            omega
-          rw [hidx, ← timeLayerEquiv_apply T n b, Equiv.symm_apply_apply]
-      · rw [dite_eq_right hb] at hin
-        cases hin
+    rw [shiftPort_eq_some_iff, shiftPort_eq_some_iff]
+    have : b.val / n < T + 1 := b.divNat.isLt
+    exact ⟨fun ⟨_, hdiv, hbase⟩ =>
+      ⟨hdiv ▸ Nat.succ_pos _, hdiv ▸ (Nat.add_sub_cancel _ 1).symm,
+        (hp.outPort_eq_some_iff ..).mp hbase⟩,
+      fun ⟨hb, hdiv, hbase⟩ => ⟨by omega, by omega, (hp.outPort_eq_some_iff ..).mpr hbase⟩⟩
   outPort_target_injective a {p₁ p₂ b q₁ q₂} h₁ h₂ := by
-    by_cases ha : a.val / n < T
-    · rw [dite_eq_left ha] at h₁ h₂
-      cases hg₁ : hp.outPort a.modNat p₁ with
-      | none => rw [hg₁] at h₁; cases h₁
-      | some vq₁ =>
-        cases hg₂ : hp.outPort a.modNat p₂ with
-        | none => rw [hg₂] at h₂; cases h₂
-        | some vq₂ =>
-          obtain ⟨v₁, q₁'⟩ := vq₁
-          obtain ⟨v₂, q₂'⟩ := vq₂
-          rw [hg₁] at h₁
-          rw [hg₂] at h₂
-          have hsymm_eq :=
-            (Prod.mk.inj (Option.some.inj h₁)).1.trans (Prod.mk.inj (Option.some.inj h₂)).1.symm
-          have hv : v₁ = v₂ :=
-            (Prod.mk.inj (toLex.injective ((timeLayerEquiv T n).symm.injective hsymm_eq))).2
-          subst hv
-          exact hp.outPort_target_injective a.modNat hg₁ hg₂
-    · rw [dite_eq_right ha] at h₁
-      cases h₁
+    rw [shiftPort_eq_some_iff] at h₁ h₂
+    exact hp.outPort_target_injective a.modNat h₁.2.2 h₂.2.2
   outWeight_eq_zero_of_none a p h := by
-    by_cases ha : a.val / n < T
-    · rw [dite_eq_left ha] at h
-      rw [ite_eq_left ha]
-      cases hg : hp.outPort a.modNat p with
-      | none => exact hp.outWeight_eq_zero_of_none a.modNat p hg
-      | some vq => rw [hg] at h; cases h
-    · exact ite_eq_right ha
+    split_ifs with ha
+    · rw [dite_eq_left ha, Option.map_eq_none_iff] at h
+      exact hp.outWeight_eq_zero_of_none a.modNat p h
+    · rfl
   outWeight_eq_entry {a p b q} h := by
-    by_cases ha : a.val / n < T
-    · rw [dite_eq_left ha] at h
-      rw [ite_eq_left ha]
-      cases hg : hp.outPort a.modNat p with
-      | none => rw [hg] at h; cases h
-      | some vq =>
-        obtain ⟨v, q'⟩ := vq
-        rw [hg] at h
-        obtain ⟨hb_eq, -⟩ := Prod.mk.inj (Option.some.inj h)
-        subst hb_eq
-        let iNext : Fin (T + 1) := ⟨a.val / n + 1, Nat.succ_lt_succ ha⟩
-        have hclock : a.val / n + 1 =
-            ((timeLayerEquiv T n).symm (toLex (iNext, v))).val / n :=
-          (val_div_symm_toLex T n iNext v).symm
-        have hmod : ((timeLayerEquiv T n).symm (toLex (iNext, v))).modNat = v :=
-          modNat_symm_toLex T n iNext v
-        rw [Matrix.finTimeLayer_apply, ite_eq_left hclock, hmod]
-        exact hp.outWeight_eq_entry hg
-    · rw [dite_eq_right ha] at h
-      cases h
+    obtain ⟨ha, hdiv, hbase⟩ := shiftPort_eq_some_iff.mp h
+    rw [ite_eq_left ha, Matrix.finTimeLayer_apply, ite_eq_left hdiv.symm]
+    exact hp.outWeight_eq_entry hbase
   exists_outPort_of_ne_zero {a b} hne := by
     rw [Matrix.finTimeLayer_apply] at hne
     split_ifs at hne with hclock
-    · have hb_lt : b.val / n < T + 1 := b.divNat.isLt
-      have ha : a.val / n < T := by omega
-      obtain ⟨p, q, hpq⟩ := hp.exists_outPort_of_ne_zero hne
-      refine ⟨p, q, ?_⟩
-      rw [dite_eq_left ha, hpq]
-      simp only [Option.some.injEq, Prod.mk.injEq, and_true]
-      have hdiv : (⟨a.val / n + 1, Nat.succ_lt_succ ha⟩ : Fin (T + 1)) = b.divNat := by
-        apply Fin.ext
-        exact hclock
-      rw [hdiv, ← timeLayerEquiv_apply T n b, Equiv.symm_apply_apply]
+    · obtain ⟨p, q, hpq⟩ := hp.exists_outPort_of_ne_zero hne
+      have : b.val / n < T + 1 := b.divNat.isLt
+      exact ⟨p, q, shiftPort_eq_some_iff.mpr ⟨by omega, hclock.symm, hpq⟩⟩
     · exact absurd rfl hne
 
 /-- Explicit arithmetic value of `(hp.finTimeLayer T).outPort a p` on natural-number components. -/
@@ -606,13 +439,8 @@ theorem finTimeLayer_outPort_val (hp : PairedPorts P dOut dIn) (T : ℕ)
         match hp.outPort a.modNat p with
         | none => none
         | some (v, q) => some ((a.val / n + 1) * n + v.val, q)
-      else none := by
-  dsimp only [finTimeLayer]
-  split_ifs with ha
-  · rcases hp.outPort a.modNat p with _ | ⟨v, q⟩
-    · rfl
-    · simp [val_symm_toLex T n ⟨a.val / n + 1, Nat.succ_lt_succ ha⟩ v]
-  · rfl
+      else none :=
+  shiftPort_map_val
 
 /-- Explicit arithmetic value of `(hp.finTimeLayer T).inPort b q` on natural-number components. -/
 theorem finTimeLayer_inPort_val (hp : PairedPorts P dOut dIn) (T : ℕ)
@@ -622,13 +450,8 @@ theorem finTimeLayer_inPort_val (hp : PairedPorts P dOut dIn) (T : ℕ)
         match hp.inPort b.modNat q with
         | none => none
         | some (u, p) => some ((b.val / n - 1) * n + u.val, p)
-      else none := by
-  dsimp only [finTimeLayer]
-  split_ifs with hb
-  · rcases hp.inPort b.modNat q with _ | ⟨u, p⟩
-    · rfl
-    · simp [val_symm_toLex T n ⟨b.val / n - 1, lt_of_le_of_lt (Nat.pred_le _) b.divNat.isLt⟩ u]
-  · rfl
+      else none :=
+  shiftPort_map_val
 
 /-- Explicit value of `(hp.finTimeLayer T).outWeight a p`. -/
 theorem finTimeLayer_outWeight_apply (hp : PairedPorts P dOut dIn) (T : ℕ)

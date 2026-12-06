@@ -122,7 +122,7 @@ theorem length_runFrom_load_le (M : MultiTapeTM k Bool Q) (e : Q ≃ Fin s) (w :
         1024 * (k + 1) * (b + Nat.log2 w.length + Nat.card (Option Q) +
           Nat.card OutputTrack + 1) := by
   have h := Load.length_runFrom_load_le M w b positive negative raw hcanonical J hinput t
-  rw [runFrom_eq, encState, length_encPair]
+  rw [runFrom_eq, encState, length_encProd]
   dsimp only [Prod.fst, Prod.snd]
   omega
 

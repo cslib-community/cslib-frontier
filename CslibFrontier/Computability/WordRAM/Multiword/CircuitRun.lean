@@ -92,9 +92,11 @@ theorem size_run (emit : Fin n → Operation n → Code .standard (Bank.capacity
   | zero => simp [run, nop, Code.size]
   | succ fuel ih =>
     by_cases hk : k < n
-    · have := hsize ⟨k, hk⟩ (ops ⟨k, hk⟩)
-      have := ih (k + 1)
-      simp only [run, dite_eq_left hk, Code.size]; omega
+    · have hnode := hsize ⟨k, hk⟩ (ops ⟨k, hk⟩)
+      have hrest := ih (k + 1)
+      simp only [Code.size] at hnode hrest
+      simp only [run, dite_eq_left hk, Program.Code.size]
+      omega
     · simp [run, hk, nop, Code.size]
 
 /-- Sequential composition of checked node executions reconstructs the prescribed graph

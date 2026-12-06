@@ -22,7 +22,7 @@ A problem `A` in `Σₖ₊₁` is the projection of a problem `B` in `Πₖ` on 
 first certificate (`Cslib.Complexity.exists_mem_PiP_of_mem_SigmaP_succ`), the first step of the
 collapse of the hierarchy [Arora and Barak, Theorem 5.4][AroraBarak09]. `B` contains the pairs
 `(a, w₁)` from which the remaining `k` alternating quantifiers accept, with respect to the encoding
-`encPair enc encBits` of pairs. Its blocks of certificates have lengths given by polynomials in the
+`encProd enc encBits` of pairs. Its blocks of certificates have lengths given by polynomials in the
 length of `enc a`, while `Πₖ` asks for polynomials in the length of the encoded pair. The verifier
 of `B` therefore reads longer blocks and cuts each to its first bits
 (`Cslib.Complexity.truncateBlocks`, an instance of `Cslib.Complexity.takeBlocks`), which does not
@@ -177,11 +177,11 @@ single polynomial `p` for all `k` certificate blocks (`List.replicate k p`), mat
 [Arora and Barak, Definition 5.3][AroraBarak09]. -/
 theorem exists_replicate_of_mem_SigmaP {k : ℕ} {A : Set α} (hA : A ∈ SigmaP k enc) :
     ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTime V (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V (encProd enc encBits) encBool ∧
         IsAlternatingVerifier enc true (List.replicate k p) V A := by
   obtain ⟨ps, V, hps, hV, hAV⟩ := hA
   have hlen : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-      (encPair enc encBits) encUnary :=
+      (encProd enc encBits) encUnary :=
     (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
   refine ⟨ps.sum, fun x =>
     V (x.1, trimUniformBlocks ps (enc x.1).length (ps.sum.eval (enc x.1).length) x.2),
@@ -200,17 +200,17 @@ both ordinary and oracle verifiers since it only transforms the input of the fin
 theorem IsAlternatingVerifier.peel {q : Bool} {p : Polynomial ℕ} {ps : List (Polynomial ℕ)}
     {V : α × List Bool → Bool} {A : Set α} (hA : IsAlternatingVerifier enc q (p :: ps) V A) :
     ∃ (B : Set (α × List Bool)) (g : (α × List Bool) × List Bool → α × List Bool),
-      ComputableInPolyTime g (encPair (encPair enc encBits) encBits) (encPair enc encBits) ∧
-      IsAlternatingVerifier (encPair enc encBits) (!q) ps (V ∘ g) B ∧
+      ComputableInPolyTime g (encProd (encProd enc encBits) encBits) (encProd enc encBits) ∧
+      IsAlternatingVerifier (encProd enc encBits) (!q) ps (V ∘ g) B ∧
       ∀ a, a ∈ A ↔ if q then
         ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B
       else
         ∀ w : List Bool, w.length = p.eval (enc a).length → (a, w) ∈ B := by
-  have hfst := ComputableInPolyTime.fst (encPair enc encBits) encBits
+  have hfst := ComputableInPolyTime.fst (encProd enc encBits) encBits
   refine ⟨{y | Alternation (!q) (ps.map fun r => r.eval (enc y.1).length)
       fun w => V (y.1, y.2 ++ w) = true},
     fun z => (z.1.1, z.1.2 ++ truncateBlocks ps (enc z.1.1).length
-      (encPair enc encBits z.1).length z.2),
+      (encProd enc encBits z.1).length z.2),
     ((ComputableInPolyTime.fst _ _).comp hfst).prod
       (ComputableInPolyTime.bitsAppend ((ComputableInPolyTime.snd _ _).comp hfst)
         (computableInPolyTime_truncateBlocks ps
@@ -223,10 +223,10 @@ theorem IsAlternatingVerifier.peel {q : Bool} {p : Polynomial ℕ} {ps : List (P
 
 /-- **A problem in `Σₖ₊₁` is the projection of a problem in `Πₖ`**, as in the proof of
 [Arora and Barak, Theorem 5.4][AroraBarak09]: there are a polynomial `p` and a problem `B` in `Πₖ`
-on pairs of an instance and a word, encoded by `encPair enc encBits`, such that `a ∈ A` iff some
+on pairs of an instance and a word, encoded by `encProd enc encBits`, such that `a ∈ A` iff some
 word `w` of length `p (enc a).length` has `(a, w) ∈ B`. -/
 theorem exists_mem_PiP_of_mem_SigmaP_succ {k : ℕ} {A : Set α} (hA : A ∈ SigmaP (k + 1) enc) :
-    ∃ (p : Polynomial ℕ) (B : Set (α × List Bool)), B ∈ PiP k (encPair enc encBits) ∧
+    ∃ (p : Polynomial ℕ) (B : Set (α × List Bool)), B ∈ PiP k (encProd enc encBits) ∧
       ∀ a, a ∈ A ↔ ∃ w : List Bool, w.length = p.eval (enc a).length ∧ (a, w) ∈ B := by
   obtain ⟨ps, V, hlen, hV, hA⟩ := hA
   obtain ⟨p, ps, rfl⟩ := List.exists_cons_of_length_eq_add_one hlen

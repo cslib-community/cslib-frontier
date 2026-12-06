@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.Quantum.Bell
 public import CslibFrontier.Foundations.Quantum.Pauli
 public import Mathlib.Analysis.SpecialFunctions.Trigonometric.Basic
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Trigonometric.Basic
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Foundations.Quantum.Algebra.Involution
 
 /-!
@@ -91,16 +92,6 @@ variable {X Y ι κ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [Decidab
 where `A_x` and `B_y` are the observables `E_false - E_true` of the two measurements. -/
 noncomputable def correlation (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y) : ℝ :=
   (star S.state.ofLp ⬝ᵥ (((S.alice x).observable ⊗ₖ (S.bob y).observable) *ᵥ S.state.ofLp)).re
-
-private theorem sub_kronecker {l m n p : Type*} (A₁ A₂ : Matrix l m ℂ) (B : Matrix n p ℂ) :
-    (A₁ - A₂) ⊗ₖ B = A₁ ⊗ₖ B - A₂ ⊗ₖ B := by
-  ext ⟨i, k⟩ ⟨j, l⟩
-  exact sub_mul _ _ _
-
-private theorem kronecker_sub {l m n p : Type*} (A : Matrix l m ℂ) (B₁ B₂ : Matrix n p ℂ) :
-    A ⊗ₖ (B₁ - B₂) = A ⊗ₖ B₁ - A ⊗ₖ B₂ := by
-  ext ⟨i, k⟩ ⟨j, l⟩
-  exact mul_sub _ _ _
 
 /-- The correlation is `Pr[a = b] - Pr[a ≠ b]`. -/
 theorem correlation_eq (S : QuantumStrategy X Y Bool Bool ι κ) (x : X) (y : Y) :

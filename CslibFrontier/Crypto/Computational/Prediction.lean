@@ -94,7 +94,7 @@ theorem bitPredictor_bias (test : Bool → ProbComp Bool) (truth : Bool) :
 @[program_certificate]
 theorem isPPTOn_trialPredictor {α : Type} {input : α ↪ List Bool}
     {test : α → Bool → ProbComp Bool} {trial : α → Bool}
-    (htest : IsPPTOn (encPair input encBool) encBool (fun pair => test pair.1 pair.2))
+    (htest : IsPPTOn (encProd input encBool) encBool (fun pair => test pair.1 pair.2))
     (htrial : ComputableInPolyTime trial input encBool) :
     IsPPTOn input encBool (fun a => trialPredictor (test a) (trial a)) := by
   unfold trialPredictor
@@ -104,7 +104,7 @@ theorem isPPTOn_trialPredictor {α : Type} {input : α ↪ List Bool}
 @[program_certificate]
 theorem isPPTOn_bitPredictor {α : Type} {input : α ↪ List Bool}
     {test : α → Bool → ProbComp Bool}
-    (htest : IsPPTOn (encPair input encBool) encBool (fun pair => test pair.1 pair.2)) :
+    (htest : IsPPTOn (encProd input encBool) encBool (fun pair => test pair.1 pair.2)) :
     IsPPTOn input encBool (fun a => bitPredictor (test a)) := by
   unfold bitPredictor
   ppt

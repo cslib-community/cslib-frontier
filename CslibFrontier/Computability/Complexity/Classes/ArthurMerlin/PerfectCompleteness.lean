@@ -103,10 +103,10 @@ def IsMerlinArthurZeroVerifier (enc : α ↪ List Bool) (q p : Polynomial ℕ)
 soundness error `0` (`MA^{(1)}` in [Goldreich, Exercise 6.12(1)][Goldreich2007Draft]). -/
 def MAZero (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsMerlinArthurZeroVerifier enc q p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsMerlinArthurZeroVerifier enc q p V A}
 
 theorem mem_MAZero : A ∈ MAZero enc ↔ ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsMerlinArthurZeroVerifier enc q p V A :=
   Iff.rfl
 
@@ -169,10 +169,10 @@ def IsMerlinArthurOneVerifier (enc : α ↪ List Bool) (q p : Polynomial ℕ)
 soundness error `1 / 2` (`MA` in [Goldreich, Chapter 6, Footnote 7][Goldreich2007Draft]). -/
 def MAOne (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsMerlinArthurOneVerifier enc q p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsMerlinArthurOneVerifier enc q p V A}
 
 theorem mem_MAOne : A ∈ MAOne enc ↔ ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsMerlinArthurOneVerifier enc q p V A :=
   Iff.rfl
 
@@ -194,10 +194,10 @@ soundness error `1 / 2` ([Goldreich, Exercise 9.8(2)][Goldreich2007DraftR5]; Fü
 Mansour, Sipser and Zachos). -/
 def AMOne (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsArthurMerlinOneVerifier enc p q V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsArthurMerlinOneVerifier enc p q V A}
 
 theorem mem_AMOne : A ∈ AMOne enc ↔ ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsArthurMerlinOneVerifier enc p q V A :=
   Iff.rfl
 

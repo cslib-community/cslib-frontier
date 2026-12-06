@@ -31,9 +31,10 @@ On every run, just before enqueueing, it reads the PR's comments and submitted r
 records, each a whole line outside fenced code blocks:
 - `HOLD owner=ID until=YYYY-MM-DDTHH:MMZ reason=TEXT`, in force until `until` passes or its owner
   posts a later `HOLD-RELEASED by=ID reason=TEXT` (for `owner=maintainer`, `by=maintainer` or
-  `by=SamuelSchlesinger`);
+  `by=SamuelSchlesinger`, posted from the maintainer's own GitHub account);
 - `CLAIM review head=SHA by=ID until=YYYY-MM-DDTHH:MMZ`, a review lease of at most 45 minutes after
-  it is posted, which the same reviewer's verdict at SHA ends;
+  it is posted, which the same reviewer's verdict at SHA or a later
+  `CLAIM-RELEASED head=SHA by=ID reason=TEXT` ends;
 - verdicts: posts whose first non-empty line begins `**APPROVE** at SHA` or
   `**REQUEST_CHANGES** at SHA`, naming the reviewer as ` by ID`.
 It refuses while a hold is in force, while another reviewer's claim on the head is unexpired, or
@@ -42,6 +43,12 @@ same reviewer or containing an unfenced `Supersedes: <reviewer-id> — <reason>`
 separators also accepted, or `Supersedes: <reason>` when the `**REQUEST_CHANGES**` has no
 ` by <id>`).
 `--reviewer ID` exempts your own claim.
+A record or verdict counts only when the GitHub account that posted it has write access to the
+repository (one permission lookup for each account in the discussion; a lookup that cannot be
+read, a 404 included, stops the run). An id in a record is a label that anyone can type, so other
+accounts' lines hold, release, claim, approve and block nothing; they are printed as an advisory.
+While the only `**APPROVE**` at the head is one of them, it refuses, since whoever is queueing
+may be relying on it.
 When the PR changes modules under `CslibFrontier/`, it also refuses unless an `**APPROVE**` at the
 head has a `Scope:` line that leads, through verdicts with `Scope: delta from SHA` or
 `Scope: restack of SHA` (an approved head), to one with `Scope: whole` and all `RECORD_LABELS` filled in
@@ -486,11 +493,21 @@ HOLD_LINE = re.compile(rf"HOLD owner=(\S+) until=({RECORD_TIME}) reason=(.*)")
 RELEASE_LINE = re.compile(r"HOLD-RELEASED by=(\S+) reason=(.*)")
 CLAIM_LINE = re.compile(rf"CLAIM review head=([0-9a-f]{{40}}) by=(\S+) until=({RECORD_TIME})"
                         r"(?:\*\*)?")
+CLAIM_RELEASE_LINE = re.compile(r"CLAIM-RELEASED head=([0-9a-f]{40}) by=(\S+) reason=(.*)")
 VERDICT_LINE = re.compile(r"\*\*(APPROVE|REQUEST_CHANGES)\*\* at `?([0-9a-f]{7,40})`?"
                           r"(?: by `?([^\s`]+)`?)?")
 CLAIM_LEASE = datetime.timedelta(minutes=45)  # the longest lease a claim line can hold
-# `owner=maintainer` names Samuel, whose GitHub login may release it as well; so may `maintainer`.
-MAINTAINER_IDS = frozenset({"maintainer", "SamuelSchlesinger"})
+RECORD_LINES = (("HOLD", HOLD_LINE), ("HOLD-RELEASED", RELEASE_LINE), ("CLAIM", CLAIM_LINE),
+                ("CLAIM-RELEASED", CLAIM_RELEASE_LINE))
+# `owner=maintainer` names Samuel, and so does his GitHub login. Either word releases his hold, but
+# only in a post from his own account: any account can type the word.
+MAINTAINER_LOGIN = "SamuelSchlesinger"
+MAINTAINER_IDS = frozenset({"maintainer", MAINTAINER_LOGIN})
+# GitHub's base roles for an account on a repository (it reports `maintain` as `write` and
+# `triage` as `read`), and those that can push.
+PERMISSIONS = frozenset({"admin", "write", "read", "none"})
+WRITE_PERMISSIONS = frozenset({"admin", "write"})
+IGNORED_SHOWN = 10  # how many ignored records the advisory prints, newest last
 LEGACY_HOLD = re.compile(r"\bhold(?:ing)?\b", re.IGNORECASE)
 SUPERSEDES_LINE = re.compile(
     r"\s*(?:[-*]\s+|\d+\.\s+)?(?:\*\*)?Supersedes(?::\*\*|\*\*:|:)(.*)")
@@ -498,10 +515,13 @@ SUPERSEDES_SEP = re.compile(r"\s*[—–]\s*|\s*:(?=\s|$)\s*|\s+--?(?=\s|$)\s*")
 
 
 class ReviewPost(NamedTuple):
-    """A PR comment or submitted review: where it is, when it was posted and its text."""
+    """A PR comment or submitted review: where it is, when it was posted, its text, and who
+    posted it."""
     url: str
     posted: str  # GitHub's `YYYY-MM-DDTHH:MM:SSZ`; equal-width strings sort chronologically
     body: str
+    author: str  # the posting account's GitHub login; empty when GitHub names no account
+    writer: bool  # whether that account has write access; only then do its records count
 
 
 def gh_rest_items(endpoint: str) -> list:
@@ -529,9 +549,37 @@ def gh_rest_items(endpoint: str) -> list:
     return [item for page in pages for item in page]
 
 
+def has_write_access(owner: str, name: str, login: str) -> bool:
+    """Whether GitHub reports that the account `login` can push to the repository.
+
+    GitHub answers only a caller that has write access itself, which queueing needs anyway. Any
+    failure is an error, a 404 included: GitHub answers 404 to a token that may not read the
+    permission as well as for a name it does not know, and reading either as "no" would silently
+    drop that account's holds and requests for changes. (The posts of a deleted account belong
+    to `ghost`, which GitHub answers for like any other account.)
+    """
+    result = subprocess.run(
+        ["gh", "api", f"repos/{owner}/{name}/collaborators/{quote(login, safe='')}/permission"],
+        capture_output=True, text=True)
+    if result.returncode != 0:
+        raise GhError(f"cannot read the repository permission of `{login}`: "
+                      f"{result.stderr.strip() or result.stdout.strip()}")
+    try:
+        data = json.loads(result.stdout)
+    except ValueError as error:
+        raise GhError("GitHub returned invalid JSON") from error
+    permission = data.get("permission") if isinstance(data, dict) else None
+    if permission not in PERMISSIONS:
+        raise GhError(f"GitHub returned no repository permission for `{login}`")
+    return permission in WRITE_PERMISSIONS
+
+
 def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
-    """The PR's comments and submitted reviews, oldest first, read over REST."""
-    posts = []
+    """The PR's comments and submitted reviews, oldest first, read over REST.
+
+    Each is marked with whether its account has write access, looked up once per account.
+    """
+    found = []
     for kind, endpoint, time_key in (
             ("comment", f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
              "created_at"),
@@ -546,9 +594,14 @@ def fetch_review_posts(owner: str, name: str, number: int) -> list[ReviewPost]:
             if not isinstance(posted, str) or not re.fullmatch(
                     r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", posted) or not isinstance(body, str):
                 raise GhError(f"GitHub returned a {kind} without its time or text")
-            posts.append(ReviewPost(str(item.get("html_url") or f"{kind} {item.get('id')}"),
-                                    posted, body))
-    return sorted(posts, key=lambda post: post.posted)
+            user = item.get("user")
+            login = user.get("login") if isinstance(user, dict) else None
+            found.append((str(item.get("html_url") or f"{kind} {item.get('id')}"), posted, body,
+                          login if isinstance(login, str) else ""))
+    writers = {login: has_write_access(owner, name, login)
+               for login in sorted({login for *_, login in found if login})}
+    return sorted((ReviewPost(url, posted, body, login, writers.get(login, False))
+                   for url, posted, body, login in found), key=lambda post: post.posted)
 
 
 def utc_now() -> datetime.datetime:
@@ -585,8 +638,25 @@ def _unfenced_lines(body: str) -> list[str]:
     return lines
 
 
-def _releases(owner: str, by: str) -> bool:
-    return by == owner or (owner in MAINTAINER_IDS and by in MAINTAINER_IDS)
+def _record(raw: str) -> tuple[str, re.Match[str]] | None:
+    """The record that the whole line `raw` of a post is, as `(kind, match)`."""
+    line = _record_line(raw)
+    for kind, pattern in RECORD_LINES:
+        if match := pattern.fullmatch(line):
+            return kind, match
+    return None
+
+
+def _releases(owner: str, by: str, author: str) -> bool:
+    """Whether `HOLD-RELEASED by=<by>`, posted from the account `author`, releases the hold of
+    `owner`."""
+    if owner in MAINTAINER_IDS:
+        return by in MAINTAINER_IDS and author.lower() == MAINTAINER_LOGIN.lower()
+    return by == owner
+
+
+def _excerpt(line: str) -> str:
+    return line if len(line) <= 100 else line[:97] + "..."
 
 
 def _verdict(post: ReviewPost) -> tuple[str, str, str | None] | None:
@@ -602,7 +672,7 @@ def _has_reason(text: str) -> bool:
     return any(ch.isalnum() for ch in text)
 
 
-def _supersedes(body: str, req_by: str | None) -> bool:
+def supersedes(body: str, req_by: str | None) -> bool:
     """Whether an unfenced `Supersedes:` line in `body` clears `req_by` with a non-empty reason."""
     token = (re.compile(rf"(?<![\w.-]){re.escape(req_by)}(?![\w-]|\.\w)")
              if req_by is not None else None)
@@ -627,23 +697,38 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
 
     Refuses while a hold is in force (no later `HOLD-RELEASED` by its owner, `until` not passed);
     while another reviewer's claim on `sha` is unexpired (at most `CLAIM_LEASE` after it was
-    posted) and that reviewer has posted no verdict at `sha` since; and when a `**REQUEST_CHANGES**`
+    posted) and that reviewer has posted no verdict at `sha` or `CLAIM-RELEASED` for `sha` since;
+    and when a `**REQUEST_CHANGES**`
     at `sha` is not cleared by a strictly later `**APPROVE**` at `sha` from the same labelled
     reviewer or containing an unfenced `Supersedes:` line naming that reviewer with a non-empty
     reason (or any non-empty `Supersedes: <reason>` when unlabelled). A verdict names its reviewer
     by ` by <id>` on its line or, for ending a claim, anywhere in its post. Free-text holds cannot
     be parsed: posts since the newest approval at `sha` (else since `since`) whose other lines
     mention a hold are listed as advisories.
+
+    Records and verdicts count only in posts from accounts with write access (`ReviewPost.writer`);
+    `ignored_records` lists the others. The maintainer's hold is released only from the
+    maintainer's own account. Refuses when the only `**APPROVE**` at `sha` is one that does not
+    count.
     """
     def at_head(prefix: str) -> bool:
         return sha.startswith(prefix)
 
     verdicts = [(index, post, verdict) for index, post in enumerate(posts)
-                if (verdict := _verdict(post)) is not None and at_head(verdict[1])]
+                if post.writer and (verdict := _verdict(post)) is not None
+                and at_head(verdict[1])]
     approvals = [(index, post, verdict[2]) for index, post, verdict in verdicts
                  if verdict[0] == "APPROVE"]
     newest_approval = approvals[-1][0] if approvals else None
     refusals: list[str] = []
+    uncounted = [post for post in posts
+                 if not post.writer and (verdict := _verdict(post)) is not None
+                 and verdict[0] == "APPROVE" and at_head(verdict[1])]
+    if uncounted and not approvals:
+        refusals.append(
+            f"the only **APPROVE** at {sha[:12]} is from `{uncounted[-1].author or 'no account'}`, "
+            f"an account without write access ({uncounted[-1].url}); an approval counts only "
+            "from an account with write access")
     for _, post, (kind, _, req_by) in verdicts:
         if kind != "REQUEST_CHANGES":
             continue
@@ -653,7 +738,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             refusals.append(f"a **REQUEST_CHANGES** at {sha[:12]} ({post.url}) is not followed by "
                             "a later **APPROVE** at that head")
         elif not any((req_by is not None and app_by == req_by)
-                     or _supersedes(app_post.body, req_by)
+                     or supersedes(app_post.body, req_by)
                      for app_post, app_by in later):
             if req_by is not None:
                 refusals.append(
@@ -666,39 +751,53 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
                     "by a later **APPROVE** with `Supersedes: <reason>`")
 
     holds: list[tuple[tuple[int, int], str, str, str, ReviewPost]] = []
-    releases: list[tuple[tuple[int, int], str]] = []
-    claims: list[tuple[int, str, str, ReviewPost]] = []
+    releases: list[tuple[tuple[int, int], str, str]] = []
+    claims: list[tuple[tuple[int, int], str, str, ReviewPost]] = []
+    claim_releases: list[tuple[tuple[int, int], str]] = []
     advisories: list[str] = []
     for index, post in enumerate(posts):
         free_text = []
         for number, raw in enumerate(_unfenced_lines(post.body)):
-            line = _record_line(raw)
-            if hold := HOLD_LINE.fullmatch(line):
-                holds.append(((index, number), hold[1], hold[2], hold[3].strip(), post))
-            elif release := RELEASE_LINE.fullmatch(line):
-                releases.append(((index, number), release[1]))
-            elif claim := CLAIM_LINE.fullmatch(line):
-                if claim[1] == sha:
-                    claims.append((index, claim[2], claim[3], post))
-            elif LEGACY_HOLD.search(raw):
-                free_text.append(raw.strip())
+            record = _record(raw)
+            if record is None:
+                if LEGACY_HOLD.search(raw):
+                    free_text.append(raw.strip())
+                continue
+            kind, match = record
+            if not post.writer:
+                continue
+            if kind == "HOLD":
+                holds.append(((index, number), match[1], match[2], match[3].strip(), post))
+            elif kind == "HOLD-RELEASED":
+                releases.append(((index, number), match[1], post.author))
+            elif match[1] == sha:
+                if kind == "CLAIM":
+                    claims.append(((index, number), match[2], match[3], post))
+                else:
+                    claim_releases.append(((index, number), match[2]))
         start = posts[newest_approval].posted if newest_approval is not None else since
         if free_text and post.posted >= start:
-            excerpt = free_text[0] if len(free_text[0]) <= 100 else free_text[0][:97] + "..."
-            advisories.append(f"{post.url}: {excerpt}")
+            advisories.append(f"{post.url}: {_excerpt(free_text[0])}")
 
     for position, owner, until, reason, post in holds:
-        released = any(_releases(owner, by) and later > position for later, by in releases)
+        released = any(_releases(owner, by, author) and later > position
+                       for later, by, author in releases)
         if not released and _record_time(until) > now:
+            where = (f", posted from the `{MAINTAINER_LOGIN}` account"
+                     if owner in MAINTAINER_IDS else "")
             refusals.append(f"HOLD owner={owner} until={until} is in force ({post.url}): {reason}; "
-                            f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`")
+                            f"its owner releases it with `HOLD-RELEASED by={owner} reason=...`"
+                            f"{where}")
 
-    for index, by, until, post in claims:
+    for position, by, until, post in claims:
         if by == reviewer:
+            continue
+        if any(release_by == by and later > position for later, release_by in claim_releases):
             continue
         expires = min(_record_time(until), _posted_time(post) + CLAIM_LEASE)
         if expires <= now:
             continue
+        index = position[0]
         mention = re.compile(rf"(?<![\w-]){re.escape(by)}(?![\w-])")
         if any(later >= index and (verdict[2] == by if verdict[2] else
                                    bool(mention.search(verdict_post.body)))
@@ -707,8 +806,26 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
         hint = "" if reviewer else " (pass --reviewer ID if the claim is yours)"
         refusals.append(f"`{by}` claims review of {sha[:12]} until "
                         f"{expires.strftime('%Y-%m-%dT%H:%MZ')} with no verdict yet ({post.url}); "
-                        f"wait for its verdict or for the claim to expire{hint}")
+                        f"wait for its verdict, for `CLAIM-RELEASED head={sha} by={by} reason=...`, "
+                        f"or for the claim to expire{hint}")
     return refusals, advisories
+
+
+def ignored_records(posts: list[ReviewPost]) -> list[str]:
+    """The verdicts and record lines in posts from accounts without write access, oldest first.
+
+    `review_record_check` and `read_record` count none of them, so `main` prints them for the
+    reader to judge."""
+    ignored = []
+    for post in posts:
+        if post.writer:
+            continue
+        lines = [raw.strip() for raw in _unfenced_lines(post.body) if _record(raw) is not None]
+        if _verdict(post) is not None:
+            lines.insert(0, next(line.strip() for line in post.body.splitlines() if line.strip()))
+        ignored += [f"{post.url} (`{post.author or 'no account'}`): {_excerpt(line)}"
+                    for line in lines]
+    return ignored
 
 
 # The review record (policy/review.md): labelled lines of a verdict on a library change.
@@ -745,8 +862,10 @@ def read_record(posts: list[ReviewPost], sha: str) -> tuple[str | None, list[str
     chain of verdicts from an approval of `sha` to a complete whole verdict, newest approval first.
 
     The answers are `None` if a chain ends in a verdict that need not name the long proofs. Only the
-    verdicts of a chain contribute to its answers, not others at the same heads."""
-    verdicts = [(post, verdict) for post in posts if (verdict := _verdict(post)) is not None]
+    verdicts of a chain contribute to its answers, not others at the same heads. Only verdicts from
+    accounts with write access (`ReviewPost.writer`) are read."""
+    verdicts = [(post, verdict) for post in posts
+                if post.writer and (verdict := _verdict(post)) is not None]
 
     def follow(head: str, seen: frozenset[str],
                approval: bool) -> tuple[str, list[list[ReviewPost] | None]]:
@@ -1285,6 +1404,13 @@ def main(argv: list[str] | None = None) -> int:
                   "that is not a HOLD line; check that none is still in force:")
             for advisory in advisories:
                 print(f"  {advisory}")
+        if ignored := ignored_records(posts):
+            print("Advisory: review records count only from accounts with write access "
+                  "(policy/review.md#verdicts-claims-and-holds); these were ignored:")
+            for line in ignored[-IGNORED_SHOWN:]:
+                print(f"  {line}")
+            if len(ignored) > IGNORED_SHOWN:
+                print(f"  ... and {len(ignored) - IGNORED_SHOWN} earlier")
         if refusals:
             print(f"#{args.pr} not queued: " + "; ".join(refusals) + ".")
             return 1

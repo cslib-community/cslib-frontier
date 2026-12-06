@@ -181,21 +181,9 @@ private theorem toJetTable_evalEquationParityFactorJet_eq {n' J ℓ k' : ℕ} (d
     map_formalEqParityFactor]
   refine congrArg (fun P : Polynomial (Polynomial ℤ) => (P.coeff u.val).coeff j.val)
     (congrArg (parityFactorCleared ℓ (Polynomial.C (dDen ^ k'))) ?_)
-  have himg (m) (hm : m ∈ eq) :
-      Finset.image Fin.val ({i : Fin n' | i.val ∈ m} : Finset (Fin n')) = m.toFinset := by
-    ext w
-    simp only [Finset.mem_image, Finset.mem_filter, Finset.mem_univ, true_and,
-      List.mem_toFinset]
-    exact ⟨fun ⟨_, hi, h⟩ => h ▸ hi, fun hw => ⟨⟨w, hvars m hm w hw⟩, hw, rfl⟩⟩
-  have heq_img : (eq.map List.toFinset).toFinset =
-      (HeavyBranchFold.toFinsetEquation n' eq).image (Finset.image Fin.val) := by
-    ext S
-    simp only [HeavyBranchFold.toFinsetEquation, Finset.mem_image, List.mem_toFinset,
-      List.mem_map]
-    exact ⟨fun ⟨m, hm, h⟩ => ⟨_, ⟨m, hm, rfl⟩, (himg m hm).trans h⟩,
-      fun ⟨_, ⟨m, hm, rfl⟩, h⟩ => ⟨m, hm, (himg m hm).symm.trans h⟩⟩
   unfold clearedMonomialSumPoly clearedMonomialPoly
-  rw [heq_img, Finset.sum_image fun _ _ _ _ h => Finset.image_injective Fin.val_injective h]
+  rw [← HeavyBranchFold.image_toFinsetEquation_val hvars,
+    Finset.sum_image fun _ _ _ _ h => Finset.image_injective Fin.val_injective h]
   exact Finset.sum_congr rfl fun M _ => by
     rw [Finset.card_image_of_injective M Fin.val_injective,
       Finset.prod_image fun _ _ _ _ h => Fin.ext h]

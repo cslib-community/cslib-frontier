@@ -14,8 +14,7 @@ import CslibFrontier.Foundations.Data.List.Counting
 import CslibFrontier.Computability.PCP.Encoded.Count
 import CslibFrontier.Foundations.Data.List.Filter
 import CslibFrontier.Foundations.Data.BitString.Enumeration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Finite
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Incidence projections from binary CSP to Label Cover
@@ -254,50 +253,6 @@ section Runtime
 variable [Fintype α]
 
 omit [DecidableEq α] in
-private theorem isPolyTime_block (pairs : List (α × α)) (fallback : α × α)
-    (encA : α ↪ List Bool) :
-    ComputableInPolyTime
-      (fun p : Edge (α → α → Bool) × ℕ => block pairs fallback p.1 p.2)
-      (encProd (Edge.encoding encConstraintTable) encUnary)
-      (encList (Edge.encoding (encPi encA))) := by
-  have hproj₁ : ComputableInPolyTime
-      (fun R : α → α → Bool => fun p : α × α => (repair pairs fallback R p).1)
-      (encPi (encPi encBool)) (encPi encA) := .of_finite _
-  have hproj₂ : ComputableInPolyTime
-      (fun R : α → α → Bool => fun p : α × α => (repair pairs fallback R p).2)
-      (encPi (encPi encBool)) (encPi encA) := .of_finite _
-  unfold block encConstraintTable
-  exact (Edge.isPolyTime_mk (by fun_prop) (by fun_prop) (hproj₁.comp (by fun_prop))).cons'
-    ((Edge.isPolyTime_mk (by fun_prop) (by fun_prop) (hproj₂.comp (by fun_prop))).cons' (.const []))
-
-omit [DecidableEq α] [Fintype α] in
-private theorem zipIdx_edges_eq (g : Graph (α → α → Bool)) : g.edges.zipIdx =
-    (List.range g.edges.length).map fun i =>
-      (g.edges.getD i ⟨0, 0, fun _ _ => false⟩, i) := by
-  refine List.ext_getElem (by simp) fun i hi _ => ?_
-  simp only [List.length_zipIdx] at hi
-  simp [List.getD_eq_getElem?_getD, hi]
-
-omit [DecidableEq α] in
-private theorem isPolyTime_incidence (pairs : List (α × α)) (fallback : α × α)
-    (encA : α ↪ List Bool) :
-    ComputableInPolyTime (incidence pairs fallback)
-      (Graph.encoding encConstraintTable) (Graph.encoding (encPi encA)) := by
-  have hcall : ComputableInPolyTime
-      (fun p : Graph (α → α → Bool) × ℕ =>
-        block pairs fallback (p.1.edges.getD p.2 ⟨0, 0, fun _ _ => false⟩) p.2)
-      (encProd (Graph.encoding (encPi (encPi encBool))) encUnary)
-      (encList (Edge.encoding (encPi encA))) := by
-    simpa only [Function.comp_def, Graph.edgeAt, encConstraintTable] using
-      (isPolyTime_block pairs fallback encA).comp
-        ((Graph.isPolyTime_edgeAt (.fst _ _) (.snd _ _) (fun _ _ => false)).prod (.snd _ _))
-  unfold incidence encConstraintTable
-  simp_rw [zipIdx_edges_eq, List.flatMap_map]
-  exact Graph.isPolyTime_mk (by fun_prop)
-    (ComputableInPolyTime.flatMapWithInput
-      (list := fun g : Graph (α → α → Bool) => List.range g.edges.length) (by fun_prop) hcall)
-
-omit [DecidableEq α] in
 /-- The incidence reduction is polynomial-time for every fixed finite alphabet and fixed pair
 list. Unary endpoints, the input edge list and the complete finite projection tables are
 charged under the existing graph encodings. -/
@@ -305,12 +260,24 @@ charged under the existing graph encodings. -/
 theorem isPolyTime_reduce (pairs : List (α × α)) (a b : α) (encA : α ↪ List Bool) :
     ComputableInPolyTime (reduce pairs a b)
       (Graph.encoding encConstraintTable) (Graph.encoding (encPi encA)) := by
+  have hproj₁ : ComputableInPolyTime
+      (fun R : α → α → Bool => fun p : α × α => (repair pairs (a, a) R p).1)
+      (encPi (encPi encBool)) (encPi encA) := .of_finite _
+  have hproj₂ : ComputableInPolyTime
+      (fun R : α → α → Bool => fun p : α × α => (repair pairs (a, a) R p).2)
+      (encPi (encPi encBool)) (encPi encA) := .of_finite _
   have htest : ComputableInPolyTime
       (fun R : α → α → Bool => !(pairs.any fun p => R p.1 p.2))
       (encPi (encPi encBool)) encBool := .of_finite _
-  have hinc := isPolyTime_incidence pairs (a, a) encA
-  unfold reduce
-  fun_prop
+  have hblock : ComputableInPolyTime
+      (fun p : Edge (α → α → Bool) × ℕ => block pairs (a, a) p.1 p.2)
+      (encProd (Edge.encoding encConstraintTable) encUnary)
+      (encList (Edge.encoding (encPi encA))) := by
+    unfold block encConstraintTable
+    exact (Edge.isPolyTime_mk (by polytime) (by polytime) (hproj₁.comp (by polytime))).cons'
+      ((Edge.isPolyTime_mk (by polytime) (by polytime) (hproj₂.comp (by polytime))).cons'
+        (.const []))
+  polytime [reduce, incidence, encConstraintTable]
 
 end Runtime
 

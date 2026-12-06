@@ -22,6 +22,7 @@ import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Markov
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.GameHop
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.LinearAlgebra.Matrix.GeneralLinearGroup.Card
 import Mathlib.LinearAlgebra.Matrix.NonsingularInverse
@@ -1075,19 +1076,12 @@ theorem advantage_psExperiment_retry_shift_le [Fintype Target] [Nonempty Target]
         (psExperimentSim (retryTrapdoorSystem base K₂) D) ≤
       Experiment.advantage (psExperimentReal (retryTrapdoorSystem base K₁) D)
         (psExperimentSim (retryTrapdoorSystem base K₁) D) + (Q : ℝ≥0) * q ^ min K₁ K₂ := by
-  have htri := Game.advantage_triangle
-    (ProbComp.eval (psExperimentReal (retryTrapdoorSystem base K₂) D))
-    (ProbComp.eval (psExperimentReal (retryTrapdoorSystem base K₁) D))
-    (ProbComp.eval (psExperimentSim (retryTrapdoorSystem base K₁) D))
   have hcap := advantage_psExperimentReal_retry_cap_le base D hQ hfail K₂ K₁
   rw [min_comm] at hcap
-  have hsim :
-      psExperimentSim (retryTrapdoorSystem base K₂) D =
-        psExperimentSim (retryTrapdoorSystem base K₁) D := rfl
-  rw [hsim]
-  refine htri.trans ?_
-  rw [add_comm]
-  exact add_le_add le_rfl hcap
+  rw [show psExperimentSim (retryTrapdoorSystem base K₂) D =
+      psExperimentSim (retryTrapdoorSystem base K₁) D from rfl]
+  game_trans [ProbComp.eval (psExperimentReal (retryTrapdoorSystem base K₁) D)]
+    using [hcap, le_rfl]
 
 private theorem closeTo_blockKeyGen_retry_of_markov {𝔽 : Type} [Field 𝔽] [Fintype 𝔽]
     [DecidableEq 𝔽] {v m : ℕ}
@@ -1273,38 +1267,15 @@ theorem eufCmaGame_saltedScheme_retryTrapdoorSystem_le
       ((q_S * q_H + q_S.choose 2 : ℕ) : ℝ≥0) * (Fintype.card Salt : ℝ≥0)⁻¹ := by
   have heuf := eufCmaGame_saltedScheme_succProbability_le
     (retryTrapdoorSystem base K₂) A coinSampler hcoins hA
-  have hforger : ProbForgerCallBounded (liftForger A coinSampler) q_S q_H :=
-    probForgerCallBounded_liftForger coinSampler hA
-  have hQ : ∀ pk, (saltedPSDistinguisher (retryTrapdoorSystem base K₂) Salt
-      (liftForger A coinSampler) pk).IsQueryBounded q_S :=
-    saltedPSDistinguisher_queryBound (retryTrapdoorSystem base K₂) (liftForger A coinSampler)
-      hforger
   have hshift := advantage_psExperiment_retry_shift_le base
     (saltedPSDistinguisher (retryTrapdoorSystem base K₂) Salt (liftForger A coinSampler))
-    hQ hfail K₁ K₂
-  have hD_eq :
-      saltedPSDistinguisher (retryTrapdoorSystem base K₂) Salt (liftForger A coinSampler) =
-        saltedPSDistinguisher (retryTrapdoorSystem base K₁) Salt (liftForger A coinSampler) := rfl
-  rw [hD_eq] at hshift
-  refine heuf.trans ?_
-  calc
-    _ ≤ (q_H + 1 : ℝ≥0) *
-          Experiment.succProbability
-            (Signature.targetExperiment (retryTrapdoorSystem base K₂).toRawScheme
-              (fun _ => ProbComp.uniform Target)
-              (saltedInverter (retryTrapdoorSystem base K₂) Salt q_H
-                (liftForger A coinSampler))) +
-        (Experiment.advantage
-          (psExperimentReal (retryTrapdoorSystem base K₁)
-            (saltedPSDistinguisher (retryTrapdoorSystem base K₁) Salt
-              (liftForger A coinSampler)))
-          (psExperimentSim (retryTrapdoorSystem base K₁)
-            (saltedPSDistinguisher (retryTrapdoorSystem base K₁) Salt
-              (liftForger A coinSampler))) +
-          (q_S : ℝ≥0) * q ^ min K₁ K₂) +
-        ((q_S * q_H + q_S.choose 2 : ℕ) : ℝ≥0) * (Fintype.card Salt : ℝ≥0)⁻¹ :=
-      add_le_add (add_le_add le_rfl hshift) le_rfl
-    _ = _ := by ring
+    (saltedPSDistinguisher_queryBound (retryTrapdoorSystem base K₂) (liftForger A coinSampler)
+      (probForgerCallBounded_liftForger coinSampler hA))
+    hfail K₁ K₂
+  rw [show saltedPSDistinguisher (retryTrapdoorSystem base K₂) Salt (liftForger A coinSampler) =
+      saltedPSDistinguisher (retryTrapdoorSystem base K₁) Salt (liftForger A coinSampler) from rfl]
+    at hshift
+  refine heuf.trans ((add_le_add (add_le_add le_rfl hshift) le_rfl).trans_eq (by ring))
 
 end RetryComposition
 

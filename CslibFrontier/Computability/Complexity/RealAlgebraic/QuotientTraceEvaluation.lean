@@ -47,9 +47,9 @@ theorem quotientTraceValue_mem {α : Type} {enc : α ↪ List Bool} {a : ℕ}
     (hell : ComputableInPolyTime ell enc encNat)
     (hB : ComputableInPolyTime B enc encNat)
     (hk : ComputableInPolyTime k enc encNat)
-    (hv : v ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hJ : J ∈ CountingFunction a (encPair enc (encList encNat)) encNat)
-    (hr : r ∈ CountingFunction a (encPair enc (encPair encNat (encList encNat))) encNat) :
+    (hv : v ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hJ : J ∈ CountingFunction a (encProd enc (encList encNat)) encNat)
+    (hr : r ∈ CountingFunction a (encProd enc (encProd encNat (encList encNat))) encNat) :
     (fun w => quotientTraceValue (p w) (n w) (ell w) (B w) (k w)
       (fun z => v (w, z)) (fun z => J (w, z)) (fun i z => r (w, i, z))) ∈
         CountingFunction (a + 5) enc encNat := by

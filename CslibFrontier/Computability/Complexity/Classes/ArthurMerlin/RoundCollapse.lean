@@ -265,12 +265,12 @@ theorem AMGameClass_swap {enc : α ↪ List Bool} (σ τ : List GamePlayer) :
     repeatShapePoly (2 * K) (repeatShapePoly M₀ Gτ), V₃, ?_, ?_, ?_⟩
   · simp [map_fst_repeatShapePoly, hσ, hτ]
   · have hlen : ComputableInPolyTime (fun x : α × List Bool => (enc x.1).length)
-        (encPair enc encBits) encUnary :=
+        (encProd enc encBits) encUnary :=
       (ComputableInPolyTime.encoding_length enc).comp (.fst _ _)
     have hev (P : Polynomial ℕ) : ComputableInPolyTime
-        (fun x : α × List Bool => P.eval (enc x.1).length) (encPair enc encBits) encUnary :=
+        (fun x : α × List Bool => P.eval (enc x.1).length) (encProd enc encBits) encUnary :=
       (ComputableInPolyTime.unary_eval P).comp hlen
-    have hx2 : ComputableInPolyTime (fun x : α × List Bool => x.2) (encPair enc encBits)
+    have hx2 : ComputableInPolyTime (fun x : α × List Bool => x.2) (encProd enc encBits)
         encBits := .snd _ _
     have hL := hev (transcriptLengthPoly (repeatShapePoly M₀ Gσ))
     have hP := hev (2 * K * (M₀ * pA))
@@ -283,9 +283,9 @@ theorem AMGameClass_swap {enc : α ↪ List Bool} (σ τ : List GamePlayer) :
           ((p.1.2.drop ((transcriptLengthPoly (repeatShapePoly M₀ Gσ)).eval (enc p.1.1).length +
               (2 * K * (M₀ * pA)).eval (enc p.1.1).length)).take
             ((M₀ * qM).eval (enc p.1.1).length) ++ p.2)))
-        (encPair (encPair enc encBits) encBits) encBool := by
+        (encProd (encProd enc encBits) encBits) encBool := by
       have hf : ComputableInPolyTime (fun p : (α × List Bool) × List Bool => p.1)
-          (encPair (encPair enc encBits) encBits) (encPair enc encBits) := .fst _ _
+          (encProd (encProd enc encBits) encBits) (encProd enc encBits) := .fst _ _
       refine (computableInPolyTime_amplifiedVerifier _ _ hV).comp
         (((ComputableInPolyTime.fst _ _).comp hf).prod ?_)
       exact .bitsAppend (.bitsTakeWithInput (hx2.comp hf) (hL.comp hf))

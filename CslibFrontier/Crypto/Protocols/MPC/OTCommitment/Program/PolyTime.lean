@@ -11,7 +11,7 @@ public import CslibFrontier.Crypto.Protocols.MPC.OTCommitment.Program
 public import CslibFrontier.Computability.Probabilistic.Fold
 public import CslibFrontier.Computability.Probabilistic.PPT.Capture
 public import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 import CslibFrontier.Tactic.EncLen
 
 /-!
@@ -152,7 +152,7 @@ theorem receiverClosedProgram_isPPT {Later Output : Type}
     (hfinish : IsPPTOn
       (encProd (encList encReceiverReceipt)
         (encProd stateEncoding (encProd laterEncoding
-          (encProd (encFinite Phased.Observation) (encOption encOpeningPairs)))))
+          (encProd (encFinite Phased.Observation) (encSilentOption encOpeningPairs)))))
       outputEncoding (fun p => finish p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2))
     (chooseGrowth receiveGrowth : ℕ)
     (hchooseGrowth : ∀ k st j next, (j, next) ∈ (ProbComp.eval (choose k st)).support →
@@ -168,10 +168,7 @@ theorem receiverClosedProgram_isPPT {Later Output : Type}
   have hview := receiverViewProgram_isPPT stateEncoding choose receive hchoose hreceive
     chooseGrowth receiveGrowth hchooseGrowth hreceiveGrowth
   have hopen := equivocatePairs_polyTime
-  have hobs : ComputableInPolyTime
-      (fun p : Bool × Bool => if p.1 then Phased.Observation.opened p.2 else .aborted)
-      (encProd encBool encBool) (encFinite Phased.Observation) := .of_finite _
   simp only [receiverClosedProgram_eq]
-  ppt
+  realize_ppt
 
 end Cslib.Crypto.Protocols.MPC.OTCommitment

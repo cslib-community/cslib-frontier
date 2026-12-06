@@ -289,23 +289,34 @@ theorem gilboaZemelAssignmentStrategy_cl {N : ℕ} (M : ℕ) (α : Fin N → Boo
 theorem gilboaZemelAssignmentStrategy_default {N : ℕ} (M : ℕ) (α : Fin N → Bool) :
     gilboaZemelAssignmentStrategy M α .default = 0 := by simp [gilboaZemelAssignmentStrategy]
 
+/-- Probability mass a mixed strategy places on the two literals of variable `v`. -/
+private def varMass {N M : ℕ} (y : GilboaZemelStrategy N M → ℝ) (v : Fin N) : ℝ :=
+  y (.lit v true) + y (.lit v false)
+
+/-- Total probability mass a mixed strategy places on literal strategies. -/
+private def litMass {N M : ℕ} (y : GilboaZemelStrategy N M → ℝ) : ℝ :=
+  ∑ v : Fin N, varMass y v
+
+private theorem varMass_assignment {N M : ℕ} (α : Fin N → Bool) (v : Fin N) :
+    varMass (gilboaZemelAssignmentStrategy M α) v = 1 / (N : ℝ) := by
+  cases h : α v <;> simp [varMass, h]
+
+private theorem litMass_assignment {N M : ℕ} (hN : 0 < N) (α : Fin N → Bool) :
+    litMass (gilboaZemelAssignmentStrategy M α) = 1 := by
+  simp [litMass, varMass_assignment, nsmul_eq_mul, hN.ne']
+
 /-- For `0 < N`, `gilboaZemelAssignmentStrategy M α` is a valid mixed strategy. -/
 theorem isMixedStrategy_gilboaZemelAssignmentStrategy {N : ℕ} (hN : 0 < N) (M : ℕ)
     (α : Fin N → Bool) :
     IsMixedStrategy (gilboaZemelAssignmentStrategy M α) := by
-  have hNne : (N : ℝ) ≠ 0 := Nat.cast_ne_zero.2 hN.ne'
   refine isMixedStrategy_iff.2 ⟨fun s => ?_, ?_⟩
   · cases s with
     | lit v b => simp only [gilboaZemelAssignmentStrategy_lit]; split_ifs <;> positivity
     | _ => simp
-  · rw [sum_gilboaZemelStrategy]
-    have hpair (v : Fin N) :
-        gilboaZemelAssignmentStrategy M α (.lit v true) +
-          gilboaZemelAssignmentStrategy M α (.lit v false) = 1 / (N : ℝ) := by
-      cases h : α v <;> simp [h]
-    simp only [hpair, gilboaZemelAssignmentStrategy_var, gilboaZemelAssignmentStrategy_cl,
-      gilboaZemelAssignmentStrategy_default, sum_const_zero, add_zero, sum_const, card_univ,
-      Fintype.card_fin, nsmul_eq_mul, mul_one_div_cancel hNne]
+  · simp only [sum_gilboaZemelStrategy, gilboaZemelAssignmentStrategy_var,
+      gilboaZemelAssignmentStrategy_cl, gilboaZemelAssignmentStrategy_default, sum_const_zero,
+      add_zero]
+    exact litMass_assignment hN α
 
 /-- The support of `gilboaZemelAssignmentStrategy M α` has cardinality `N` whenever `0 < N`. -/
 theorem ncard_support_gilboaZemelAssignmentStrategy {N : ℕ} (hN : 0 < N) (M : ℕ)
@@ -333,23 +344,12 @@ theorem ncard_support_gilboaZemelAssignmentStrategy {N : ℕ} (hN : 0 < N) (M : 
 
 /-! #### Expected row-payoff formulas for `gilboaZemelGame` -/
 
-/-- Total probability mass a mixed strategy places on literal strategies. -/
-private def litMass {N M : ℕ} (y : GilboaZemelStrategy N M → ℝ) : ℝ :=
-  ∑ v : Fin N, (y (.lit v true) + y (.lit v false))
-
-/-- Probability mass a mixed strategy places on the two literals of variable `v`. -/
-private def varMass {N M : ℕ} (y : GilboaZemelStrategy N M → ℝ) (v : Fin N) : ℝ :=
-  y (.lit v true) + y (.lit v false)
-
-private theorem litMass_eq_sum_varMass {N M : ℕ} (y : GilboaZemelStrategy N M → ℝ) :
-    litMass y = ∑ v : Fin N, varMass y v := rfl
-
 private theorem nonLitMass_eq {N M : ℕ} {y : GilboaZemelStrategy N M → ℝ}
     (hy : IsMixedStrategy y) :
     (∑ v : Fin N, y (.var v)) + (∑ c : Fin M, y (.cl c)) + y .default = 1 - litMass y := by
   have hsum := hy.sum_eq_one
   rw [sum_gilboaZemelStrategy] at hsum
-  dsimp only [litMass]
+  dsimp only [litMass, varMass]
   linarith
 
 private theorem litMass_nonneg {N M : ℕ} {y : GilboaZemelStrategy N M → ℝ}
@@ -432,6 +432,25 @@ private theorem mulVec_cl {N : ℕ} (φ : CNF (Fin N))
   have hnon := nonLitMass_eq hy
   linarith
 
+/-- A clause deviation against a uniform assignment earns one point for each variable whose
+selected literal is absent. Its payoff is at most `N - 1` exactly when the clause holds. -/
+private theorem mulVec_cl_assignment_le_iff {N : ℕ} (hN : 0 < N) (φ : CNF (Fin N))
+    (α : Fin N → Bool) (c : Fin φ.length) :
+    ((gilboaZemelGame N φ).A *ᵥ gilboaZemelAssignmentStrategy φ.length α) (.cl c) ≤ (N : ℝ) - 1 ↔
+      φ[c.val].eval α = true := by
+  let satisfiedVars := univ.filter fun v : Fin N => (v, α v) ∈ φ[c.val]
+  have hpay : ((gilboaZemelGame N φ).A *ᵥ gilboaZemelAssignmentStrategy φ.length α) (.cl c) =
+      (N : ℝ) - satisfiedVars.card := calc
+    _ = ∑ v : Fin N, (1 - if (v, α v) ∈ φ[c.val] then (1 : ℝ) else 0) := by
+      rw [mulVec_cl φ (isMixedStrategy_gilboaZemelAssignmentStrategy hN _ α), litMass_assignment hN,
+        sub_self, sub_zero]
+      refine Finset.sum_congr rfl fun v _ => ?_
+      cases h : α v <;> simp [h, ite_mul, sub_ite, hN.ne']
+    _ = _ := by simp [satisfiedVars, Finset.sum_sub_distrib]
+  rw [hpay, sub_le_sub_iff_left, ← Nat.cast_one (R := ℝ), Nat.cast_le, Nat.succ_le_iff,
+    Finset.card_pos, Clause.eval_eq_true_iff]
+  simp [satisfiedVars, Finset.Nonempty, Prod.exists]
+
 /-- Player 1's payoff at the default pure profile `(default, default)` is `1`. -/
 theorem payoff₁_gilboaZemelGame_default (N : ℕ) (φ : CNF (Fin N)) :
     (gilboaZemelGame N φ).payoff₁ (Pi.single .default 1) (Pi.single .default 1) = 1 := by
@@ -445,11 +464,7 @@ theorem payoff₁_gilboaZemelGame_assignment {N : ℕ} (hN : 0 < N) (φ : CNF (F
         (gilboaZemelAssignmentStrategy φ.length α) = (N : ℝ) - 1 := by
   set x := gilboaZemelAssignmentStrategy φ.length α
   have hx : IsMixedStrategy x := isMixedStrategy_gilboaZemelAssignmentStrategy hN φ.length α
-  have hxL : litMass x = 1 := by
-    have hnon := nonLitMass_eq hx
-    simp only [x, gilboaZemelAssignmentStrategy_var, gilboaZemelAssignmentStrategy_cl,
-      gilboaZemelAssignmentStrategy_default, sum_const_zero, add_zero] at hnon
-    linarith
+  have hxL : litMass x = 1 := litMass_assignment hN α
   rw [payoff₁_eq_dotProduct]
   refine hx.dotProduct_eq_of_forall_pos fun s hs => ?_
   cases s with
@@ -538,11 +553,9 @@ private theorem eq_default_of_litMass_lt_one {N : ℕ} (hN : 1 ≤ N) (φ : CNF 
     have hopt :=
       isPureBestResponse₁_iff.1 ((isBestResponse₁_iff.1 hbr₁).2 (.lit v b) hpos) (.var v₀)
     linarith [hlit_lt v b]
-  have hxL0 : litMass x = 0 := Finset.sum_eq_zero fun v _ => by simp [hxLit0]
+  have hxL0 : litMass x = 0 := by simp [litMass, varMass, hxLit0]
   have hy_eq : y = Pi.single .default 1 := eq_pure_default_of_litMass_eq_zero φ hx hxL0 hbr₂
-  have hyL0 : litMass y = 0 := by
-    rw [hy_eq]
-    exact Finset.sum_eq_zero fun v _ => by simp
+  have hyL0 : litMass y = 0 := by simp [hy_eq, litMass, varMass]
   have hx_eq : x = Pi.single .default 1 := eq_pure_default_of_litMass_eq_zero φ hy hyL0 hbr₁
   exact ⟨hx_eq, hy_eq⟩
 
@@ -564,10 +577,8 @@ private theorem varMass_eq_and_opp_zero {N : ℕ} (hN : 2 ≤ N) (φ : CNF (Fin 
   have hexLit : ∃ v : Fin N, ∃ b : Bool, 0 < x (.lit v b) := by
     by_contra hall
     push Not at hall
-    have h0 : litMass x = 0 := Finset.sum_eq_zero fun v _ => by
-      have ht : x (.lit v true) = 0 := le_antisymm (hall v true) (hx.nonneg _)
-      have hf : x (.lit v false) = 0 := le_antisymm (hall v false) (hx.nonneg _)
-      linarith
+    have hzero (v : Fin N) (b : Bool) := le_antisymm (hall v b) (hx.nonneg _)
+    have h0 : litMass x = 0 := by simp [litMass, varMass, hzero]
     linarith
   obtain ⟨v₀, b₀, hv₀pos⟩ := hexLit
   have hpay_le : (gilboaZemelGame N φ).payoff₁ x y ≤ (N : ℝ) - 1 := by
@@ -580,7 +591,7 @@ private theorem varMass_eq_and_opp_zero {N : ℕ} (hN : 2 ≤ N) (φ : CNF (Fin 
     linarith
   have hvar_eq (v : Fin N) : (N : ℝ) * varMass y v = 1 := by
     have hsum_eq : ∑ u : Fin N, ((N : ℝ) * varMass y u - 1) = 0 := by
-      rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← litMass_eq_sum_varMass, hyL,
+      rw [Finset.sum_sub_distrib, ← Finset.mul_sum, ← litMass, hyL,
         Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       ring
     have hall0 := (Finset.sum_eq_zero_iff_of_nonneg fun u _ => sub_nonneg.2 (hvar_ge u)).1 hsum_eq
@@ -612,7 +623,8 @@ theorem isNash_gilboaZemelGame_iff {N : ℕ} (hN : 2 ≤ N) (φ : CNF (Fin N))
           x = gilboaZemelAssignmentStrategy φ.length α ∧
           y = gilboaZemelAssignmentStrategy φ.length α := by
   have hsym := isSymmetric_gilboaZemelGame N φ
-  have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast (by omega : 0 < N)
+  have hNpos : 0 < N := by omega
+  have hNreal : (2 : ℝ) ≤ N := by exact_mod_cast hN
   constructor
   · intro hNash
     have hbr₁ : (gilboaZemelGame N φ).IsBestResponse₁ x y := (isNash_iff.1 hNash).1
@@ -645,151 +657,67 @@ theorem isNash_gilboaZemelGame_iff {N : ℕ} (hN : 2 ≤ N) (φ : CNF (Fin N))
             by linarith⟩
         obtain ⟨hxVar0, hxCl0, hxDef0⟩ := hnonZero hx hxL1
         obtain ⟨hyVar0, hyCl0, hyDef0⟩ := hnonZero hy hyL1
-        let α : Fin N → Bool := fun v => decide (0 < x (.lit v true))
+        have hinv : (0 : ℝ) < 1 / N := by positivity
+        have hpos (v : Fin N) : ∃ b, 0 < x (.lit v b) := by
+          by_contra! hall
+          have h := hxVar v
+          dsimp only [varMass] at h
+          linarith [hall true, hall false]
+        choose α hα using hpos
         have hxyLit (v : Fin N) (b : Bool) :
             x (.lit v b) = gilboaZemelAssignmentStrategy φ.length α (.lit v b) ∧
               y (.lit v b) = gilboaZemelAssignmentStrategy φ.length α (.lit v b) := by
-          have hxV : x (.lit v true) + x (.lit v false) = 1 / (N : ℝ) := hxVar v
-          have hyV : y (.lit v true) + y (.lit v false) = 1 / (N : ℝ) := hyVar v
-          have hinvPos : (0 : ℝ) < 1 / (N : ℝ) := by positivity
-          by_cases hxt : 0 < x (.lit v true)
-          · have hαv : α v = true := decide_eq_true hxt
-            have hyf0 : y (.lit v false) = 0 := hyOpp v true hxt
-            have hyt : y (.lit v true) = 1 / (N : ℝ) := by linarith
-            have hxf0 : x (.lit v false) = 0 := hxOpp v true (by linarith)
-            have hxtEq : x (.lit v true) = 1 / (N : ℝ) := by linarith
-            cases b
-            · simp only [gilboaZemelAssignmentStrategy_lit, hαv, Bool.true_eq_false, ↓reduceIte,
-                hxf0, hyf0, and_self]
-            · simp only [gilboaZemelAssignmentStrategy_lit, hαv, ↓reduceIte, hxtEq, hyt, and_self]
-          · have hαv : α v = false := decide_eq_false hxt
-            have hxt0 : x (.lit v true) = 0 := le_antisymm (not_lt.1 hxt) (hx.nonneg _)
-            have hxfEq : x (.lit v false) = 1 / (N : ℝ) := by linarith
-            have hyt0 : y (.lit v true) = 0 := hyOpp v false (by linarith)
-            have hyfEq : y (.lit v false) = 1 / (N : ℝ) := by linarith
-            cases b
-            · simp only [gilboaZemelAssignmentStrategy_lit, hαv, ↓reduceIte, hxfEq, hyfEq, and_self]
-            · simp only [gilboaZemelAssignmentStrategy_lit, hαv, Bool.false_eq_true, ↓reduceIte,
-                hxt0, hyt0, and_self]
-        have hxEq : x = gilboaZemelAssignmentStrategy φ.length α := funext fun s => by
+          have selected {z : GilboaZemelStrategy N φ.length → ℝ} (hm : varMass z v = 1 / N)
+              (hz : z (.lit v (!(α v))) = 0) : z (.lit v (α v)) = 1 / N := by
+            have hsum : varMass z v = z (.lit v (α v)) + z (.lit v (!(α v))) := by
+              cases α v <;> simp [varMass, add_comm]
+            simpa only [hsum, hz, add_zero] using hm
+          have hy0 := hyOpp v (α v) (hα v)
+          have hy1 := selected (hyVar v) hy0
+          have hx0 := hxOpp v (α v) (hy1.symm ▸ hinv)
+          rcases Bool.eq_or_eq_not b (α v) with rfl | rfl
+          · simp [selected (hxVar v) hx0, hy1]
+          · simp [hx0, hy0]
+        have hxy (s) : x s = gilboaZemelAssignmentStrategy φ.length α s ∧
+            y s = gilboaZemelAssignmentStrategy φ.length α s := by
           cases s with
-          | lit v b => exact (hxyLit v b).1
-          | var v => exact hxVar0 v
-          | cl c => exact hxCl0 c
-          | default => exact hxDef0
-        have hyEq : y = gilboaZemelAssignmentStrategy φ.length α := funext fun s => by
-          cases s with
-          | lit v b => exact (hxyLit v b).2
-          | var v => exact hyVar0 v
-          | cl c => exact hyCl0 c
-          | default => exact hyDef0
+          | lit v b => exact hxyLit v b
+          | var v => exact ⟨hxVar0 v, hyVar0 v⟩
+          | cl c => exact ⟨hxCl0 c, hyCl0 c⟩
+          | default => exact ⟨hxDef0, hyDef0⟩
+        have hxEq := funext fun s => (hxy s).1
+        have hyEq := funext fun s => (hxy s).2
         refine Or.inr ⟨α, ?_, hxEq, hyEq⟩
         rw [CNF.eval_eq_true_iff]
         intro cl hcl
         obtain ⟨c, rfl⟩ := List.mem_iff_get.1 hcl
-        by_contra hfalse
-        have hnotMem : ∀ v : Fin N, (v, α v) ∉ φ[c.val] := fun v hv =>
-          hfalse (Clause.eval_eq_true_iff α φ[c.val] |>.2 ⟨(v, α v), hv, rfl⟩)
-        have hcl_le : ((gilboaZemelGame N φ).A *ᵥ y) (.cl c) ≤ (N : ℝ) - 1 := by
-          rw [← hpay₁]; exact hbr₁.le_payoff₁ (.cl c)
-        rw [mulVec_cl φ hy c, hyL1, sub_self, sub_zero, hyEq] at hcl_le
-        have hterm (v : Fin N) :
-            (if (v, true) ∈ φ[c.val] then (0 : ℝ) else (N : ℝ)) *
-                gilboaZemelAssignmentStrategy φ.length α (.lit v true) +
-              (if (v, false) ∈ φ[c.val] then (0 : ℝ) else (N : ℝ)) *
-                gilboaZemelAssignmentStrategy φ.length α (.lit v false) = 1 := by
-          cases hα : α v
-          · have hnm : (v, false) ∉ φ[c.val] := by simpa [hα] using hnotMem v
-            simp only [gilboaZemelAssignmentStrategy_lit, hα, Bool.false_eq_true, ↓reduceIte,
-              mul_zero, zero_add, hnm, mul_one_div_cancel hNpos.ne']
-          · have hnm : (v, true) ∉ φ[c.val] := by simpa [hα] using hnotMem v
-            simp only [gilboaZemelAssignmentStrategy_lit, hα, Bool.true_eq_false, ↓reduceIte,
-              mul_zero, add_zero, hnm, mul_one_div_cancel hNpos.ne']
-        simp only [hterm, Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul,
-          mul_one] at hcl_le
-        linarith
+        apply (mulVec_cl_assignment_le_iff hNpos φ α c).1
+        simpa only [← hyEq, ← hpay₁] using hbr₁.le_payoff₁ (.cl c)
   · rintro (⟨rfl, rfl⟩ | ⟨α, hα, rfl, rfl⟩)
     · rw [← IsSymmetricNash, hsym.isSymmetricNash_iff]
-      have hd : IsMixedStrategy (Pi.single (.default : GilboaZemelStrategy N φ.length) (1 : ℝ)) :=
-        isMixedStrategy_single (.default : GilboaZemelStrategy N φ.length)
-      have hdL : litMass (Pi.single (.default : GilboaZemelStrategy N φ.length) (1 : ℝ)) = 0 :=
-        Finset.sum_eq_zero fun v _ => by simp
-      refine ⟨hd, fun s => ?_⟩
-      rw [payoff₁_gilboaZemelGame_default]
-      cases s with
-      | lit v b => rw [mulVec_lit φ hd v b, hdL]; simp; norm_num
-      | var v => rw [mulVec_var φ hd v, hdL]; simp [varMass]
-      | cl c => rw [mulVec_cl φ hd c, hdL]; simp
-      | default => rw [mulVec_default φ hd]
+      refine ⟨isMixedStrategy_single _, fun s => ?_⟩
+      rw [payoff₁_gilboaZemelGame_default, mulVec_single_one, col_apply]
+      cases s <;> norm_num
     · rw [← IsSymmetricNash, hsym.isSymmetricNash_iff]
       set x := gilboaZemelAssignmentStrategy φ.length α
       have hx : IsMixedStrategy x :=
-        isMixedStrategy_gilboaZemelAssignmentStrategy (by omega) φ.length α
-      have hxL : litMass x = 1 := by
-        have hnon := nonLitMass_eq hx
-        simp only [x, gilboaZemelAssignmentStrategy_var, gilboaZemelAssignmentStrategy_cl,
-          gilboaZemelAssignmentStrategy_default, sum_const_zero, add_zero] at hnon
-        linarith
+        isMixedStrategy_gilboaZemelAssignmentStrategy hNpos φ.length α
+      have hxL : litMass x = 1 := litMass_assignment hNpos α
       refine ⟨hx, fun s => ?_⟩
-      rw [payoff₁_gilboaZemelGame_assignment (by omega) φ α]
+      rw [payoff₁_gilboaZemelGame_assignment hNpos φ α]
       cases s with
       | lit v b =>
         rw [mulVec_lit φ hx v b, hxL]
-        have hN1 : (0 : ℝ) ≤ (N : ℝ) - 1 := by
-          have : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
-          linarith
-        have hprod : 0 ≤ ((N : ℝ) - 1) * x (.lit v (!b)) := mul_nonneg hN1 (hx.nonneg _)
-        linarith
+        simpa using mul_le_of_le_one_right (show 0 ≤ (N : ℝ) - 1 by linarith)
+          (sub_le_self 1 (hx.nonneg (.lit v (!b))))
       | var v =>
-        rw [mulVec_var φ hx v, hxL]
-        have hv : varMass x v = 1 / (N : ℝ) := by
-          dsimp only [varMass, x]
-          cases h : α v <;> simp [h]
-        rw [hv, mul_sub, mul_one, mul_one_div_cancel hNpos.ne']
-        linarith
+        rw [mulVec_var φ hx v, hxL, varMass_assignment]
+        simp [mul_sub, hNpos.ne']
       | cl c =>
-        rw [mulVec_cl φ hx c, hxL, sub_self, sub_zero]
-        have hcSat : φ[c.val].eval α = true :=
-          (CNF.eval_eq_true_iff α φ).1 hα _ (List.getElem_mem c.isLt)
-        obtain ⟨⟨v₀, b₀⟩, hv₀mem, hv₀eq⟩ := (Clause.eval_eq_true_iff α φ[c.val]).1 hcSat
-        have hv₀mem' : (v₀, α v₀) ∈ φ[c.val] := hv₀eq ▸ hv₀mem
-        have hle_term (v : Fin N) :
-            (if (v, true) ∈ φ[c.val] then (0 : ℝ) else (N : ℝ)) * x (.lit v true) +
-              (if (v, false) ∈ φ[c.val] then (0 : ℝ) else (N : ℝ)) * x (.lit v false) ≤
-              if v = v₀ then 0 else 1 := by
-          by_cases hvv : v = v₀
-          · subst hvv
-            cases hαv : α v
-            · have hm : (v, false) ∈ φ[c.val] := by simpa [hαv] using hv₀mem'
-              simp only [x, gilboaZemelAssignmentStrategy_lit, hαv, Bool.false_eq_true, ↓reduceIte,
-                mul_zero, zero_add, hm, zero_mul, le_refl]
-            · have hm : (v, true) ∈ φ[c.val] := by simpa [hαv] using hv₀mem'
-              simp only [x, gilboaZemelAssignmentStrategy_lit, hαv, Bool.true_eq_false, ↓reduceIte,
-                mul_zero, add_zero, hm, zero_mul, le_refl]
-          · simp only [hvv, ↓reduceIte]
-            cases hαv : α v
-            · simp only [x, gilboaZemelAssignmentStrategy_lit, hαv, Bool.false_eq_true, ↓reduceIte,
-                mul_zero, zero_add]
-              split_ifs
-              · norm_num
-              · rw [mul_one_div_cancel hNpos.ne']
-            · simp only [x, gilboaZemelAssignmentStrategy_lit, hαv, Bool.true_eq_false, ↓reduceIte,
-                mul_zero, add_zero]
-              split_ifs
-              · norm_num
-              · rw [mul_one_div_cancel hNpos.ne']
-        have hsum_le := Finset.sum_le_sum fun v (_ : v ∈ Finset.univ) => hle_term v
-        have hrhs : ∑ v : Fin N, (if v = v₀ then (0 : ℝ) else 1) = (N : ℝ) - 1 := by
-          have hrew (v : Fin N) :
-              (if v = v₀ then (0 : ℝ) else 1) = 1 - if v = v₀ then 1 else 0 := by
-            split_ifs <;> ring
-          simp only [hrew, Finset.sum_sub_distrib, Finset.sum_const, Finset.card_univ,
-            Fintype.card_fin, nsmul_eq_mul, mul_one, Finset.sum_ite_eq', Finset.mem_univ,
-            ↓reduceIte]
-        linarith
+        exact (mulVec_cl_assignment_le_iff hNpos φ α c).2
+          ((CNF.eval_eq_true_iff α φ).1 hα _ (List.getElem_mem c.isLt))
       | default =>
         rw [mulVec_default φ hx]
-        have : (2 : ℝ) ≤ (N : ℝ) := by exact_mod_cast hN
         linarith
 
 end GilboaZemelGame

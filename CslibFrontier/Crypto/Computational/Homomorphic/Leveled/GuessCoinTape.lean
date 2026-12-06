@@ -9,11 +9,9 @@ module
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.Leveled.ExactSecurity
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Reduction.CoinTape
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Probability.BitString.UniformSplit
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Tactic.SuppCases
 
 /-!
 # Concrete guessing-stage tapes for leveled encryption
@@ -49,13 +47,15 @@ The original saved state and the `false` ciphertext tag are passed to the guessi
     (evaluateGuess : (ℕ × List Bool × List Bool) → List Bool → Bool)
     (bit : Bool) (chooseCoins encCoins : ℕ)
     (input : ℕ × List (List Bool) × List (List (List Bool))) (tape : List Bool) : Bool :=
-  let artifact := input.2
-  let choice := evaluateChoose (input.1, encPublicKey artifact) (tape.take chooseCoins)
+  let (n, artifact) := input
+  let (pks, _) := artifact
+  let choice := evaluateChoose (n, encPublicKey artifact) (tape.take chooseCoins)
   let remaining := tape.drop chooseCoins
-  let ciphertext := evaluateEncrypt (input.1, artifact.1.getD 0 [],
+  let ciphertext := evaluateEncrypt (n, pks.getD 0 [],
     if bit then Encryption.ChoiceOut.msg₁ choice else Encryption.ChoiceOut.msg₀ choice)
     (remaining.take encCoins)
-  evaluateGuess (input.1, choice.2, false :: ciphertext) (remaining.drop encCoins)
+  evaluateGuess (n, Encryption.ChoiceOut.state choice, false :: ciphertext)
+    (remaining.drop encCoins)
 
 /-- Component laws realize the original adaptive game exactly. No correctness or security
 assumption is needed, and the saved state may depend on the sampled messages. The guessing
@@ -99,9 +99,9 @@ parameter, tape, and unary component budgets. -/
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       encChooseCoinsInput (Encryption.encChoiceOut encBool))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hguess : ComputableInPolyTime (fun (input, tape) => evaluateGuess input tape)
-      (encPair Encryption.encGuessInput encBits) encBool)
+      (encProd Encryption.encGuessInput encBits) encBool)
     (bit : Bool) {α : Type} {input : α ↪ List Bool} {n chooseCoins encCoins : α → ℕ}
     {artifact : α → List (List Bool) × List (List (List Bool))} {tape : α → List Bool}
     (hn : ComputableInPolyTime n input encUnary)
@@ -132,17 +132,14 @@ theorem modLinkAdversary_choose_support (E : Scheme) (coins depth capacity : ℕ
       cut < capacity n ∧ cut < predecessor.2.length ∧
       choice = ((predecessor.2.getD cut false, false),
         activeLinkState before predecessor challengePk after cut) := by
-  simp only [modLinkAdversary, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hchoice
-  obtain ⟨_, _, cut, _, hchoice⟩ := hchoice
-  split at hchoice
-  · split at hchoice
-    · rename_i hcut
-      rcases E.chooseLinkAt_support n _ _ cut challengePk choice hchoice with h |
-        ⟨before, predecessor, after, _, _, hkeys, hbit, hchoice⟩
-      · exact Or.inl h
-      · exact Or.inr ⟨before, predecessor, after, cut, by omega, hkeys, hcut, hbit, hchoice⟩
-    · simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using Or.inl hchoice
-  · simpa only [ProbComp.eval_pure, PMF.mem_support_pure_iff] using Or.inl hchoice
+  supp_cases hchoice [modLinkAdversary, apply_ite ProbComp.eval] with
+    ⟨_, _, cut, _, ⟨_, ⟨hcut, hchoice⟩ | ⟨_, rfl⟩⟩ | ⟨_, rfl⟩⟩
+  · rcases E.chooseLinkAt_support n _ _ cut challengePk choice hchoice with h |
+      ⟨before, predecessor, after, _, _, hkeys, hbit, hchoice⟩
+    · exact Or.inl h
+    · exact Or.inr ⟨before, predecessor, after, cut, by omega, hkeys, hcut, hbit, hchoice⟩
+  · exact Or.inl rfl
+  · exact Or.inl rfl
 
 /-- The original modular reduction's guess is realized with the existing concrete budget,
 for every supported choice and every supplied challenge ciphertext. Validity and chain length
@@ -177,18 +174,15 @@ theorem eval_modLinkAdversary_guess_eq_map_coins (E : Scheme)
   · simp [modLinkAdversary, rejectLinkChoice, ProbComp.eval_pure,
       PMF.map, Function.comp_def, guessLinkCoins]
   have hpred := hwidth predecessor (hkeys predecessor (by simp))
-  have hd : 1 ≤ depth n := by omega
-  have hc : 1 ≤ capacity n := by omega
-  have hpos : 1 ≤ depth n * capacity n := Nat.mul_le_mul hd hc
   have hsize : ((before.length + after.length + 1) * capacity n - 1) * encCoins +
       (chooseCoins + (encCoins + guessCoins)) =
       Leveled.leveledGuessCoinBudget (depth n) (capacity n) encCoins chooseCoins guessCoins := by
-    rw [hlength]
-    calc
-      _ = ((depth n * capacity n - 1) + 1) * encCoins + chooseCoins + guessCoins := by ring
-      _ = _ := by
-        rw [Nat.sub_add_cancel hpos]
-        rfl
+    rw [hlength, Leveled.leveledGuessCoinBudget]
+    cases h : depth n * capacity n with
+    | zero => nlinarith
+    | succ k =>
+      simp only [Nat.add_sub_cancel]
+      ring
   simpa only [modLinkAdversary, hsize] using
     E.eval_guessLink_active_eq_map_coins (Leveled.publicKeyGame E adversary bit)
       evaluateEncrypt
@@ -211,9 +205,9 @@ and tape; no validity restriction is needed for this total computational certifi
     (hchoose : ComputableInPolyTime (fun (input, tape) => evaluateChoose input tape)
       Leveled.encChooseCoinsInput (Encryption.encChoiceOut encBool))
     (hencrypt : ComputableInPolyTime (fun (input, tape) => evaluateEncrypt input tape)
-      (encPair (encKeyedInput encBool) encBits) encBits)
+      (encProd (encKeyedInput encBool) encBits) encBits)
     (hguess : ComputableInPolyTime (fun (input, tape) => evaluateGuess input tape)
-      (encPair Encryption.encGuessInput encBits) encBool)
+      (encProd Encryption.encGuessInput encBits) encBool)
     (bit : Bool) {chooseCoins encCoins capacity : ℕ → ℕ}
     (hchooseCoins : ComputableInPolyTime chooseCoins encUnary encUnary)
     (hencCoins : ComputableInPolyTime encCoins encUnary encUnary)

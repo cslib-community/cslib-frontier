@@ -91,8 +91,8 @@ def Code.StoreFree : Code B r → Prop
   | .op o => o.StoreFree
   | .seq c₁ c₂ => c₁.StoreFree ∧ c₂.StoreFree
   | .branch _ pos neg => pos.StoreFree ∧ neg.StoreFree
-  | .loop _ body => body.StoreFree
-  | .rand _ _ => True
+  | .loop _ body | .loopUntil _ body => body.StoreFree
+  | .skip | .rand _ _ => True
 
 /-- Decidability of whether a structured program is store-free. -/
 instance Code.decidableStoreFree : (c : Code B r) → Decidable c.StoreFree
@@ -105,8 +105,8 @@ instance Code.decidableStoreFree : (c : Code B r) → Decidable c.StoreFree
     have := pos.decidableStoreFree
     have := neg.decidableStoreFree
     inferInstanceAs (Decidable (_ ∧ _))
-  | .loop _ body => body.decidableStoreFree
-  | .rand _ _ => isTrue trivial
+  | .loop _ body | .loopUntil _ body => body.decidableStoreFree
+  | .skip | .rand _ _ => isTrue trivial
 
 /-- Register renaming preserves store-freeness of a structured program. -/
 @[simp]
@@ -116,8 +116,8 @@ theorem Code.storeFree_rename (f : Fin r → Fin r') (c : Code B r) :
   | op o => exact Op.storeFree_rename f o
   | seq _ _ ih₁ ih₂ => exact and_congr ih₁ ih₂
   | branch _ _ _ ihp ihn => exact and_congr ihp ihn
-  | loop _ _ ih => exact ih
-  | rand _ _ => rfl
+  | loop _ _ ih | loopUntil _ _ ih => exact ih
+  | skip | rand _ _ => rfl
 
 /-- A renamed store-free program is store-free. -/
 theorem Code.StoreFree.rename {f : Fin r → Fin r'} {c : Code B r} (h : c.StoreFree) :
@@ -144,14 +144,14 @@ theorem Exec.mem_eq {w : ℕ} {c : Code B r} {x y : Data r} {n : ℕ}
   | seq _ _ ih₁ ih₂ => exact (ih₂ hc.2).trans (ih₁ hc.1)
   | branch_pos _ _ ih => exact ih hc.1
   | branch_neg _ _ ih => exact ih hc.2
-  | loop_exit _ => rfl
-  | loop_iter _ _ _ ihb ihl => exact (ihl hc).trans (ihb hc)
+  | skip | loop_exit _ | loopUntil_exit _ => rfl
+  | loop_iter _ _ _ ihb ihl | loopUntil_iter _ _ _ ihb ihl => exact (ihl hc).trans (ihb hc)
 
 /-- Any store-free structured program leaves memory unchanged across a bounded execution. -/
 theorem ExecWithin.mem_eq {w T : ℕ} {c : Code B r} {x y : Data r}
     (h : ExecWithin w c x y T) (hc : c.StoreFree) : y.mem = x.mem :=
   let ⟨_, _, he⟩ := h
-  he.mem_eq hc
+  Exec.mem_eq he hc
 
 end Cslib.WordRAM
 
@@ -444,29 +444,35 @@ private meta partial def proveStoreFree? (c : Expr) : MetaM (Option Expr) := do
     if let some h ← decideKernel? goal then
       return some h
     return none
-  let c' ← withAtLeastTransparency .default <| whnf c
+  let c' ← if c.isAppOf ``Code.rename then pure c else whnfD c
   match_expr c' with
-  | Code.op _ _ o =>
+  | Cslib.Program.Code.skip _ _ => return some (← mkExpectedTypeHint (mkConst ``True.intro) goal)
+  | Cslib.Program.Code.op _ _ primitive =>
+    let primitive ← whnfD primitive
+    if primitive.isAppOfArity ``Sum.inr 3 then
+      return some (← mkExpectedTypeHint (mkConst ``True.intro) goal)
+    let some o ← WP.Exec.dataOp? primitive | return none
     let some h ← proveOpStoreFree? o | return none
     return some (← mkExpectedTypeHint h goal)
-  | Code.seq _ _ c₁ c₂ =>
+  | Cslib.Program.Code.seq _ _ c₁ c₂ =>
     let some h₁ ← proveStoreFree? c₁ | return none
     let some h₂ ← proveStoreFree? c₂ | return none
     let pf ← mkAppM ``And.intro #[h₁, h₂]
     return some (← mkExpectedTypeHint pf goal)
-  | Code.branch _ _ _ pos neg =>
+  | Cslib.Program.Code.branch _ _ _ pos neg =>
     let some h₁ ← proveStoreFree? pos | return none
     let some h₂ ← proveStoreFree? neg | return none
     let pf ← mkAppM ``And.intro #[h₁, h₂]
     return some (← mkExpectedTypeHint pf goal)
-  | Code.loop _ _ _ body =>
+  | Cslib.Program.Code.loop _ _ _ body =>
     let some h ← proveStoreFree? body | return none
     return some (← mkExpectedTypeHint h goal)
-  | Code.rand _ _ _ _ =>
-    return some (← mkExpectedTypeHint (mkConst ``True.intro) goal)
+  | Cslib.Program.Code.loopUntil _ _ _ body =>
+    let some h ← proveStoreFree? body | return none
+    return some (← mkExpectedTypeHint h goal)
   | Code.rename _ _ _ f body =>
     let some h ← proveStoreFree? body | return none
-    let pf ← mkAppM ``Code.StoreFree.rename #[f, h]
+    let pf ← mkAppOptM ``Code.StoreFree.rename #[none, none, none, some f, some body, some h]
     return some (← mkExpectedTypeHint pf goal)
   | _ => return none
 
@@ -820,7 +826,7 @@ private meta partial def discharge (F : Facts) (cache : IO.Ref Cache) (p : Expr)
 /-- The frame `J.mem_eq he` of an execution hypothesis `he : J ...`, such as `Exec` or
 `ExecWithin`, when the lemma `J.mem_eq` exists in the environment. -/
 private meta def execFrame? (he ty : Expr) (J : Name) : MetaM (Option (Expr × ExecFrame)) := do
-  let lemmaName := J ++ `mem_eq
+  let lemmaName := if J == ``Cslib.Program.Exec then ``Exec.mem_eq else J ++ `mem_eq
   unless (← getEnv).contains lemmaName do return none
   withNewMCtxDepth do
     let c ← mkConstWithFreshMVarLevels lemmaName

@@ -200,7 +200,7 @@ theorem allowance_schedule_mono (k s : ℕ) (Q : Type) (N b q σ τ : ℕ) (hσ�
     ConcreteSupplier.replySpace, ConcreteSupplier.gateSpace, ConcreteSupplier.metadataSpace,
     QueryGate.encParams_apply, QueryGate.encParamsFields,
     QueryGate.encGridParams_apply, QueryGate.encGridParamsFields,
-    Interpolation.encContext_apply, Interpolation.encContextFields, length_encPair]
+    Interpolation.encContext_apply, Interpolation.encContextFields, length_encProd]
   omega
 
 /-- One candidate allowance, uniformly enlarged to the first excluded schedule metadata. -/

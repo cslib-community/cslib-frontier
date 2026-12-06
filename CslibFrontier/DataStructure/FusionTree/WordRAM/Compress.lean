@@ -138,7 +138,7 @@ def code : Code .standard 21 :=
 
 /-- The compression program consists of `94` primitive instructions. -/
 theorem size_code : code.size = 94 := by
-  simp only [code, Code.size, Code.size_rename, Schoolbook.size_fixedProgram_eq]
+  simp only [code, Program.Code.size, Code.size_rename, Schoolbook.size_fixedProgram_eq]
   rfl
 
 private theorem three_digits_value {β a : ℕ} (hβ : 0 < β) (ha : a < β ^ 3) :

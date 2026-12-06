@@ -34,7 +34,7 @@ variable {α : Type} {n : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
 /-- Sum the polynomials with indices below a binary bound at one extra counting level.
 The degree, coefficient norm and prime cutoff need only be bounded on those indices. -/
 noncomputable def boundedSum
-    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encPair enc encNat) a) (E : Decoder enc)
+    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encProd enc encNat) a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (N D b cutoff : α → ℕ)
     (hN : ComputableInPolyTime N enc encNat) (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) (hcut : ComputableInPolyTime cutoff enc encNat)
@@ -61,13 +61,13 @@ noncomputable def boundedSum
   evaluate := fun (w, p, z) => (∑ i ∈ Finset.range (N w), C.evaluate ((w, i), p, z)) % p
   evaluate_mem := by
     have hterms : (fun ((w, p, z), i) => C.evaluate ((w, i), p, z)) ∈
-        CountingFunction a (encPair (encEvaluation enc) encNat) encNat :=
+        CountingFunction a (encProd (encEvaluation enc) encNat) encNat :=
       CountingFunction.preprocess C.evaluate_mem (by fun_prop)
-    have hN' := hN.comp (fst enc (encPair encNat (encList encNat)))
+    have hN' := hN.comp (fst enc (encProd encNat (encList encNat)))
     have hsum := CountingFunction.sum_range
       (Decoder.pair E (Decoder.pair Decoder.nat (Decoder.list Decoder.nat))) hterms hN'
     have hp : ComputableInPolyTime (fun (_, p, _) => p) (encEvaluation enc) encNat :=
-      (fst encNat (encList encNat)).comp (snd enc (encPair encNat (encList encNat)))
+      (fst encNat (encList encNat)).comp (snd enc (encProd encNat (encList encNat)))
     exact CountingFunction.nat_mod hsum (CountingFunction.of_polyTime hp)
   evaluate_eq w p z hp hc := by
     let : NeZero p := ⟨hp.ne_zero⟩
@@ -83,7 +83,7 @@ noncomputable def boundedSum
 
 /-- Aggregate squared equations with the same one-level cost as a bounded sum. -/
 noncomputable def sumSquares
-    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encPair enc encNat) a) (E : Decoder enc)
+    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encProd enc encNat) a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (N D b cutoff : α → ℕ)
     (hN : ComputableInPolyTime N enc encNat) (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) (hcut : ComputableInPolyTime cutoff enc encNat)
@@ -102,7 +102,7 @@ noncomputable def sumSquares
 
 /-- Squaring the summands uses the supplied prime cutoff. -/
 @[simp] theorem cutoff_sumSquares
-    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encPair enc encNat) a) (E : Decoder enc)
+    (C : Controlled (fun q : α × ℕ => P q.1 q.2) (encProd enc encNat) a) (E : Decoder enc)
     (hn : ComputableInPolyTime n enc encUnary) (N D b cutoff : α → ℕ)
     (hN : ComputableInPolyTime N enc encNat) (hD : ComputableInPolyTime D enc encNat)
     (hb : ComputableInPolyTime b enc encNat) (hcut : ComputableInPolyTime cutoff enc encNat)

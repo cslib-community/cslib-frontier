@@ -62,19 +62,19 @@ private def answerGap {α : Type} (g f : α × ℕ → ℤ) (r : α → ℕ)
 
 private theorem answerGap_mem {α : Type} {enc : α ↪ List Bool}
     {g f : α × ℕ → ℤ} {r : α → ℕ} {d : α × List Bool → Bool}
-    (hg : g ∈ GapP (encPair enc encUnary)) (hf : f ∈ GapP (encPair enc encUnary))
+    (hg : g ∈ GapP (encProd enc encUnary)) (hf : f ∈ GapP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary)
-    (hd : ComputableInPolyTime d (encPair enc encBits) encBool) :
+    (hd : ComputableInPolyTime d (encProd enc encBits) encBool) :
     answerGap g f r d ∈ GapP enc := by
   have hq : ComputableInPolyTime (fun x : (α × List Bool) × ℕ => (x.1.1, x.2))
-      (encPair (encPair enc encBits) encUnary) (encPair enc encUnary) := by fun_prop
+      (encProd (encProd enc encBits) encUnary) (encProd enc encUnary) := by fun_prop
   have hs : (fun x : (α × List Bool) × ℕ =>
       if x.1.2.getD x.2 false then g (x.1.1, x.2) else
         f (x.1.1, x.2) - g (x.1.1, x.2)) ∈
-      GapP (encPair (encPair enc encBits) encUnary) :=
+      GapP (encProd (encProd enc encBits) encUnary) :=
     GapP.ite_mem (by fun_prop) (GapP.comp_mem hg hq) (GapP.comp_mem (GapP.sub_mem' hf hg) hq)
   have hw : ComputableInPolyTime
-      (fun x => if d x then (1 : ℤ) else 0) (encPair enc encBits) encIntBin := by fun_prop
+      (fun x => if d x then (1 : ℤ) else 0) (encProd enc encBits) encIntBin := by fun_prop
   exact GapP.sum_bits_mem
     (GapP.mul_mem (mem_GapP_of_polyTime hw) (GapP.prod_range_mem hs (hr.comp (.fst enc encBits))))
     hr
@@ -112,9 +112,9 @@ variable {α : Type} {enc : α ↪ List Bool} {A : Set (α × ℕ)}
   {r : α → ℕ} {d : α × List Bool → Bool}
 
 /-- A jointly WPP family supports any polynomial-time Boolean combination of a computed batch. -/
-theorem truthTable_mem_WPP (hA : A ∈ WPP (encPair enc encUnary))
+theorem truthTable_mem_WPP (hA : A ∈ WPP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary)
-    (hd : ComputableInPolyTime d (encPair enc encBits) encBool) :
+    (hd : ComputableInPolyTime d (encProd enc encBits) encBool) :
     {a | d (a, truthTableAnswers A r a) = true} ∈ WPP enc := by
   rw [mem_WPP] at hA ⊢
   obtain ⟨g, hg, f, hf, hn, hR, hA⟩ := hA
@@ -130,18 +130,18 @@ theorem truthTable_mem_WPP (hA : A ∈ WPP (encPair enc encUnary))
 
 /-- A jointly LWPP family supports any polynomial-time Boolean combination of a computed batch.
 Polynomial-family robustness normalizes the prefix target for the input-dependent batch size. -/
-theorem truthTable_mem_LWPP (hA : A ∈ LWPP (encPair enc encUnary))
+theorem truthTable_mem_LWPP (hA : A ∈ LWPP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary)
-    (hd : ComputableInPolyTime d (encPair enc encBits) encBool) :
+    (hd : ComputableInPolyTime d (encProd enc encBits) encBool) :
     {a | d (a, truthTableAnswers A r a) = true} ∈ LWPP enc := by
   obtain ⟨g, hg, f, hf, hn, hR, hA⟩ := mem_LWPP.mp hA
-  let F (x : α × ℕ) := f ((encPair enc encUnary x).length)
-  have hF : ComputableInPolyTime F (encPair enc encUnary) encIntBin :=
+  let F (x : α × ℕ) := f ((encProd enc encUnary x).length)
+  have hF : ComputableInPolyTime F (encProd enc encUnary) encIntBin :=
     hf.comp (.encoding_length _)
   have he := answerGap_eq (f := F) (r := r) (d := d) hR hA
   obtain ⟨p, hb⟩ := hr.polyBounded.exists_polynomial
   let T (x : ℕ × ℕ) := ∏ i ∈ range x.2, f (2 * x.1 + 1 + i)
-  have hT : ComputableInPolyTime T (encPair encUnary encUnary) encIntBin :=
+  have hT : ComputableInPolyTime T (encProd encUnary encUnary) encIntBin :=
     ComputableInPolyTime.intBin_prod_range
       (f := fun x : (ℕ × ℕ) × ℕ => f (2 * x.1.1 + 1 + x.2)) (by fun_prop) (by fun_prop)
   refine mem_LWPP_of_indexed_targets (answerGap_mem hg (mem_GapP_of_polyTime hF) hr hd) hT
@@ -178,7 +178,7 @@ theorem PolyTimeTruthTableReducible.mem_LWPP {β : Type} {encB : β ↪ List Boo
 /-! ### Bounded quantifiers -/
 
 /-- A jointly WPP family is closed under conjunction over a polynomial-time unary bound. -/
-theorem forall_lt_mem_WPP (hA : A ∈ WPP (encPair enc encUnary))
+theorem forall_lt_mem_WPP (hA : A ∈ WPP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     {a | ∀ i < r a, (a, i) ∈ A} ∈ WPP enc := by
   convert truthTable_mem_WPP (d := fun x => x.2.all id) hA hr (by fun_prop) using 1
@@ -186,7 +186,7 @@ theorem forall_lt_mem_WPP (hA : A ∈ WPP (encPair enc encUnary))
   simp [truthTableAnswers, List.all_eq_true, Fin.forall_iff]
 
 /-- A jointly WPP family is closed under disjunction over a polynomial-time unary bound. -/
-theorem exists_lt_mem_WPP (hA : A ∈ WPP (encPair enc encUnary))
+theorem exists_lt_mem_WPP (hA : A ∈ WPP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     {a | ∃ i < r a, (a, i) ∈ A} ∈ WPP enc := by
   convert compl_mem_WPP (forall_lt_mem_WPP (compl_mem_WPP hA) hr) using 1
@@ -195,7 +195,7 @@ theorem exists_lt_mem_WPP (hA : A ∈ WPP (encPair enc encUnary))
 
 /-- A jointly LWPP family is closed under conjunction over a polynomial-time unary bound, which
 may vary between inputs of the same length. -/
-theorem forall_lt_mem_LWPP (hA : A ∈ LWPP (encPair enc encUnary))
+theorem forall_lt_mem_LWPP (hA : A ∈ LWPP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     {a | ∀ i < r a, (a, i) ∈ A} ∈ LWPP enc := by
   convert truthTable_mem_LWPP (d := fun x => x.2.all id) hA hr (by fun_prop) using 1
@@ -204,7 +204,7 @@ theorem forall_lt_mem_LWPP (hA : A ∈ LWPP (encPair enc encUnary))
 
 /-- A jointly LWPP family is closed under disjunction over a polynomial-time unary bound, which
 may vary between inputs of the same length. -/
-theorem exists_lt_mem_LWPP (hA : A ∈ LWPP (encPair enc encUnary))
+theorem exists_lt_mem_LWPP (hA : A ∈ LWPP (encProd enc encUnary))
     (hr : ComputableInPolyTime r enc encUnary) :
     {a | ∃ i < r a, (a, i) ∈ A} ∈ LWPP enc := by
   convert compl_mem_LWPP (forall_lt_mem_LWPP (compl_mem_LWPP hA) hr) using 1

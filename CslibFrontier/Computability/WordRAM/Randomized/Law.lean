@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Randomized.Structured
+import CslibFrontier.Computability.WordRAM.Sequence
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Tactic.SuppCases
@@ -46,9 +47,10 @@ with `f` (`Cslib.WordRAM.ExecRandLaw.program`).
   `Cslib.WordRAM.ExecRandLaw.loop_iter`: composition rules.
 * `Cslib.WordRAM.ExecRandLaw.rename`: renaming registers.
 * `Cslib.WordRAM.ExecRandLaw.execRandWithin`: forgetting the law.
-* `Cslib.WordRAM.ExecRandLaw.map`, `Cslib.WordRAM.ExecRandLaw.withBounded`,
-  `Cslib.WordRAM.ExecRandLaw.withSupport`: mapping the observation, and the boundedness and the
-  support of every final observation.
+* `Cslib.WordRAM.ExecRandLaw.map`, `Cslib.WordRAM.ExecRandLaw.congr_obs`,
+  `Cslib.WordRAM.ExecRandLaw.withBounded`, `Cslib.WordRAM.ExecRandLaw.withSupport`: mapping or
+  rewriting the observation on the postcondition, and the boundedness and support of every final
+  observation.
 * `Cslib.WordRAM.ExecRandLaw.program`: the compiled program halts within the bound, respects the
   call budget and the postcondition, and has the law `μ`.
 -/
@@ -87,6 +89,17 @@ theorem mono (h : ExecRandLaw w c x P T R f μ) (hPQ : ∀ y, P y → Q y) (hT :
 theorem congr_law {μ' : PMF α} (h : ExecRandLaw w c x P T R f μ) (hμ : μ = μ') :
     ExecRandLaw w c x P T R f μ' :=
   hμ ▸ h
+
+/-- Rewriting the observation to any function agreeing with it on the postcondition. -/
+theorem congr_obs {f' : Data r → α} (h : ExecRandLaw w c x P T R f μ)
+    (heq : ∀ y, P y → f y = f' y) :
+    ExecRandLaw w c x P T R f' μ := by
+  obtain ⟨m, hm, hq, hsup, hlaw⟩ := h
+  refine ⟨m, hm, hq, hsup, ?_⟩
+  rw [← hlaw, ProbComp.eval_map, ProbComp.eval_map]
+  refine Probability.PMF.map_congr_on_support _ _ _ fun z hz => ?_
+  rw [ProbComp.support_eval] at hz
+  exact (heq z.1 (hsup z hz).1).symm
 
 /-- Post-composing the observation with `g` maps the law by `g`. -/
 theorem map (h : ExecRandLaw w c x P T R f μ) (g : α → β) :
@@ -204,10 +217,8 @@ theorem foldr_seq_det {y : Data r} (cs : List (Code B r)) {last : Code B r}
   induction cs generalizing x T₁ with
   | nil => exact seq_det h₁ h₂
   | cons hd tl ih =>
-    obtain ⟨_, hn, he⟩ := h₁
-    cases he with
-    | seq ha hb =>
-      exact (seq_det ha.within (ih hb.within)).mono (fun _ h => h) (by omega) le_rfl
+    obtain ⟨_, _, _, ha, hb, hT⟩ := ExecWithin.seq_iff.mp h₁
+    exact (seq_det ha (ih hb)).mono (fun _ h => h) (by omega) le_rfl
 
 /-- A deterministic suffix that keeps the observation does not change the law. -/
 theorem seq_det_right (h₁ : ExecRandLaw w c₁ x P T₁ R f μ)

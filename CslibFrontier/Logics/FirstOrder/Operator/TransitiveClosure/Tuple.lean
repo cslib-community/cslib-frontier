@@ -121,7 +121,7 @@ deterministic reduct gives deterministic closure. -/
 @[expose] def closureBy (T : ∀ {β : Type}, (β → β → Prop) → β → β → Prop) {M : Type} :
     Interpretation shape M :=
   fun _ bodies args =>
-    Relation.ReflTransGen (T fun xs ys => bodies (0 : Fin 1) RelEnv.empty (pair xs ys))
+    Relation.ReflTransGen (T fun xs ys => bodies (0 : Fin 1) ScopedEnv.empty (pair xs ys))
       (left args) (right args)
 
 /-- A relation transform `T` commutes with relabelling the vertices along a bijection. -/

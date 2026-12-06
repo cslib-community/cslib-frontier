@@ -126,12 +126,12 @@ theorem isPPTOn_prefixHybridOracle {α : Type} {input : α ↪ List Bool}
     {n cut : α → ℕ} {query : α → List Bool} {cache : α → List (List Bool × List Bool)}
     (hValid : ComputableInPolyTime (fun a => valid a (query a)) input encBool)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hN : ComputableInPolyTime n input encUnary)
     (hCut : ComputableInPolyTime cut input encUnary)
     (hQuery : ComputableInPolyTime query input encBits)
     (hCache : ComputableInPolyTime cache input (encMemoCache encBits encBits)) :
-    IsPPTOn input (encPair encBits (encMemoCache encBits encBits)) (fun a =>
+    IsPPTOn input (encProd encBits (encMemoCache encBits encBits)) (fun a =>
       prefixHybridOracle (valid a) family (n a) (cut a) (query a) (cache a)) := by
   unfold prefixHybridOracle
   refine IsPPTOn.cond hValid ?_ (((ComputableInPolyTime.const []).prod hCache).isPPTOn)
@@ -147,15 +147,15 @@ The output-length bound accounts for all oracle replies and for each stored pref
 theorem isPPTOn_prefixHybridGame {valid : ℕ → List Bool → Bool}
     {family : List Bool → List Bool → List Bool} {adversary : OracleDistinguisher}
     (hValid : ComputableInPolyTime (fun p : ℕ × List Bool => valid p.1 p.2)
-      (encPair encUnary encBits) encBool)
+      (encProd encUnary encBits) encBool)
     (hEval : ComputableInPolyTime (fun p : List Bool × List Bool => family p.1 p.2)
-      (encPair encBits encBits) encBits)
+      (encProd encBits encBits) encBits)
     (hLength : ∀ seed suffix, (family seed suffix).length ≤ seed.length)
     (hAdversary : IsOraclePPT encBool adversary) :
-    IsPPTOn (encPair encUnary encUnary) encBool
+    IsPPTOn (encProd encUnary encUnary) encBool
       (fun p => prefixHybridGame valid family adversary p.1 p.2) := by
   let cacheEncoding := encMemoCache encBits encBits
-  have hRun : IsPPTOn (encPair encUnary encUnary) (encPair encBool cacheEncoding)
+  have hRun : IsPPTOn (encProd encUnary encUnary) (encProd encBool cacheEncoding)
       (fun p : ℕ × ℕ => (OracleComp.interpret
         (OracleComp.sumHandler (fun k => StateT.lift (ProbComp.unifFin k))
           (fun request => prefixHybridOracle (valid p.1) family p.1 p.2 request.2))

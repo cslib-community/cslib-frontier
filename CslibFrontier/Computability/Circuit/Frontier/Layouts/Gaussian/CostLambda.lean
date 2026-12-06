@@ -14,7 +14,8 @@ import CslibFrontier.Foundations.Algebra.BigOperators.IteMem
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Arccos
 import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Cap
 import CslibFrontier.Foundations.Probability.Gaussian.Sheppard
-import Mathlib.Analysis.Calculus.Deriv.MeanValue
+import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Analysis.Real.Pi.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.Bounds
 import Mathlib.Analysis.SpecialFunctions.Trigonometric.InverseDeriv
@@ -114,42 +115,19 @@ private theorem costOne_le_starCost_add (a b c d m : Bool) :
 private theorem arccos_le_tangent {x x₀ s₀ : ℝ} (hx : x ∈ Icc 0 1)
     (hx₀_pos : 0 < x₀) (hx₀_lt : x₀ < 1) (hs₀_pos : 0 < s₀) (hpyth : x₀ ^ 2 + s₀ ^ 2 = 1) :
     arccos x ≤ arccos x₀ - (x - x₀) / s₀ := by
-  have hs_eq : √(1 - x₀ ^ 2) = s₀ := by
-    have : 1 - x₀ ^ 2 = s₀ ^ 2 := by linarith
-    rw [this, sqrt_sq hs₀_pos.le]
+  have hd : HasDerivAt arccos (-(1 / s₀)) x₀ := by
+    have hs : √(1 - x₀ ^ 2) = s₀ := by
+      rw [show 1 - x₀ ^ 2 = s₀ ^ 2 by linarith, sqrt_sq hs₀_pos.le]
+    simpa only [hs, neg_div] using Real.hasDerivAt_arccos (by linarith) hx₀_lt.ne
+  have hx₀ : x₀ ∈ Icc 0 1 := ⟨hx₀_pos.le, hx₀_lt.le⟩
   rcases lt_trichotomy x x₀ with hlt | rfl | hgt
-  · have hdiff : DifferentiableOn ℝ arccos (Ioo x x₀) :=
-      differentiableOn_arccos.mono fun z hz => by
-        simp only [mem_compl_iff, mem_insert_iff, mem_singleton_iff, not_or]
-        exact ⟨by linarith [hx.1, hz.1], by linarith [hz.2, hx₀_lt]⟩
-    obtain ⟨c, ⟨hxc, hcx₀⟩, hc⟩ :=
-      exists_deriv_eq_slope arccos hlt continuous_arccos.continuousOn hdiff
-    rw [deriv_arccos] at hc
-    have hc0 : 0 ≤ c := hx.1.trans hxc.le
-    have h1x₀ : 0 ≤ 1 - x₀ ^ 2 := by nlinarith
-    have hsqrt_lt : s₀ < √(1 - c ^ 2) := hs_eq ▸ sqrt_lt_sqrt h1x₀ (by nlinarith)
-    have hinv := one_div_le_one_div_of_le hs₀_pos hsqrt_lt.le
-    have hmul := (le_div_iff₀ (sub_pos.mpr hlt)).mp
-      (show -(1 / s₀) ≤ (arccos x₀ - arccos x) / (x₀ - x) by linarith)
-    rw [neg_mul, one_div_mul_eq_div] at hmul
-    have hrew : -((x₀ - x) / s₀) = (x - x₀) / s₀ := by ring
-    linarith
+  · have h := strictConcaveOn_arccos_Icc.concaveOn.le_slope_of_hasDerivAt hx hx₀ hlt hd
+    rw [slope_def_field, le_div_iff₀ (sub_pos.mpr hlt)] at h
+    linarith [show -(1 / s₀) * (x₀ - x) = (x - x₀) / s₀ by ring]
   · simp
-  · have hdiff : DifferentiableOn ℝ arccos (Ioo x₀ x) :=
-      differentiableOn_arccos.mono fun z hz => by
-        simp only [mem_compl_iff, mem_insert_iff, mem_singleton_iff, not_or]
-        exact ⟨by linarith [hx₀_pos, hz.1], by linarith [hz.2, hx.2]⟩
-    obtain ⟨c, ⟨hx₀c, hcx⟩, hc⟩ :=
-      exists_deriv_eq_slope arccos hgt continuous_arccos.continuousOn hdiff
-    rw [deriv_arccos] at hc
-    have hc1 : c < 1 := hcx.trans_le hx.2
-    have h1c : 0 < 1 - c ^ 2 := by nlinarith
-    have hsqrt_lt : √(1 - c ^ 2) < s₀ := hs_eq ▸ sqrt_lt_sqrt h1c.le (by nlinarith)
-    have hinv := one_div_le_one_div_of_le (sqrt_pos.mpr h1c) hsqrt_lt.le
-    have hmul := (div_le_iff₀ (sub_pos.mpr hgt)).mp
-      (show (arccos x - arccos x₀) / (x - x₀) ≤ -(1 / s₀) by linarith)
-    rw [neg_mul, one_div_mul_eq_div] at hmul
-    linarith
+  · have h := strictConcaveOn_arccos_Icc.concaveOn.slope_le_of_hasDerivAt hx₀ hx hgt hd
+    rw [slope_def_field, div_le_iff₀ (sub_pos.mpr hgt)] at h
+    linarith [show -(1 / s₀) * (x - x₀) = -((x - x₀) / s₀) by ring]
 
 /-- Cross-cap inner product positivity: when `‖u‖ = ‖v‖ = ‖y₁‖ = ‖y₂‖ = 1` and all three chain
 inner products `⟪y₁, u⟫`, `⟪u, v⟫`, `⟪y₂, v⟫` are at least `9 / 10`, each chain angle is at most
@@ -196,40 +174,23 @@ private theorem hilbert_two_cap_sos {F : Type*} [NormedAddCommGroup F] [InnerPro
   set sm : ℝ := μ / (2 * (A - B))
   have hsos_nonneg : 0 ≤ ((A + B) / 2) * ‖(L + R) - sp • (u + v)‖ ^ 2 +
       ((A - B) / 2) * ‖(L - R) - sm • (u - v)‖ ^ 2 := by positivity
-  have hnorm_uv_p : ‖u + v‖ ^ 2 = 2 + 2 * ⟪u, v⟫ := by
-    rw [norm_add_sq_real, hu, hv]; ring
-  have hnorm_uv_m : ‖u - v‖ ^ 2 = 2 - 2 * ⟪u, v⟫ := by
-    rw [norm_sub_sq_real, hu, hv]; ring
-  have hnorm_LR_p : ‖L + R‖ ^ 2 = ‖L‖ ^ 2 + 2 * ⟪L, R⟫ + ‖R‖ ^ 2 := norm_add_sq_real L R
-  have hnorm_LR_m : ‖L - R‖ ^ 2 = ‖L‖ ^ 2 - 2 * ⟪L, R⟫ + ‖R‖ ^ 2 := norm_sub_sq_real L R
-  have hexp_p : ‖(L + R) - sp • (u + v)‖ ^ 2 =
-      ‖L + R‖ ^ 2 - 2 * sp * ⟪L + R, u + v⟫ + sp ^ 2 * ‖u + v‖ ^ 2 := by
+  have hexp (a b : F) (s : ℝ) : ‖a - s • b‖ ^ 2 = ‖a‖ ^ 2 - 2 * s * ⟪a, b⟫ + s ^ 2 * ‖b‖ ^ 2 := by
     rw [norm_sub_sq_real, real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
-    ring
-  have hexp_m : ‖(L - R) - sm • (u - v)‖ ^ 2 =
-      ‖L - R‖ ^ 2 - 2 * sm * ⟪L - R, u - v⟫ + sm ^ 2 * ‖u - v‖ ^ 2 := by
-    rw [norm_sub_sq_real, real_inner_smul_right, norm_smul, Real.norm_eq_abs, mul_pow, sq_abs]
-    ring
-  have hinner_cancel : ⟪L + R, u + v⟫ + ⟪L - R, u - v⟫ = 2 * (⟪L, u⟫ + ⟪R, v⟫) := by
-    simp only [inner_add_left, inner_add_right, inner_sub_left, inner_sub_right]
     ring
   have hsos_eq : ((A + B) / 2) * ‖(L + R) - sp • (u + v)‖ ^ 2 +
       ((A - B) / 2) * ‖(L - R) - sm • (u - v)‖ ^ 2 =
-      A * (‖L‖ ^ 2 + ‖R‖ ^ 2) + 2 * B * ⟪L, R⟫ -
-        (μ / 2) * (⟪L + R, u + v⟫ + ⟪L - R, u - v⟫) +
+      A * (‖L‖ ^ 2 + ‖R‖ ^ 2) + 2 * B * ⟪L, R⟫ - μ * (⟪L, u⟫ + ⟪R, v⟫) +
         μ ^ 2 * (A - B * ⟪u, v⟫) / (2 * (A ^ 2 - B ^ 2)) := by
-    rw [hexp_p, hexp_m, hnorm_LR_p, hnorm_LR_m, hnorm_uv_p, hnorm_uv_m]
+    rw [hexp, hexp, norm_add_sq_real L R, norm_sub_sq_real L R, norm_add_sq_real u v,
+      norm_sub_sq_real u v, hu, hv]
+    simp only [inner_add_left, inner_add_right, inner_sub_left, inner_sub_right]
     dsimp only [sp, sm]
     field_simp
     ring
-  rw [hinner_cancel] at hsos_eq
-  have h1 : 4 * μ * κ ≤ (μ / 2) * (2 * (⟪L, u⟫ + ⟪R, v⟫)) := by
-    have := mul_le_mul_of_nonneg_left hcap hμ
-    linarith
+  have h1 : 4 * μ * κ ≤ μ * (⟪L, u⟫ + ⟪R, v⟫) := by nlinarith
   have h2 : μ ^ 2 * (A - B * ⟪u, v⟫) / (2 * (A ^ 2 - B ^ 2)) ≤
       μ ^ 2 * (A - B * ρ₀) / (2 * (A ^ 2 - B ^ 2)) := by
-    refine div_le_div_of_nonneg_right ?_ (by positivity)
-    exact mul_le_mul_of_nonneg_left (by nlinarith) (sq_nonneg μ)
+    gcongr
   linarith
 
 /-- Rational upper bound `arccos (672 / 697) ≤ 268643 / 1000000` via `cos_bound` and six
@@ -297,36 +258,34 @@ private theorem two_cap_six_angle_bound {F : Type*} [NormedAddCommGroup F] [Inne
       ⟪z₁, z₂⟫ ∈ Icc 0 1 :=
     ⟨inner_nonneg_of_two_caps hu hv hz₁ hz₂ h910_uv (h910_κ.trans hc₁) (h910_κ.trans hc₂),
       (real_inner_le_norm _ _).trans_eq (by rw [hz₁, hz₂, one_mul])⟩
+  have ht_same {z₁ z₂ w : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1) (hw : ‖w‖ = 1)
+      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, w⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, w⟫) :
+      arccos ⟪z₁, z₂⟫ ≤ arccos (672 / 697) - (⟪z₁, z₂⟫ - 672 / 697) / (185 / 697) :=
+    arccos_le_tangent (hmem_same hz₁ hz₂ hw hc₁ hc₂) (by norm_num) (by norm_num) (by norm_num)
+      (by norm_num)
+  have ht_opp {z₁ z₂ : F} (hz₁ : ‖z₁‖ = 1) (hz₂ : ‖z₂‖ = 1)
+      (hc₁ : √((1 + ρ₀) / 2) ≤ ⟪z₁, u⟫) (hc₂ : √((1 + ρ₀) / 2) ≤ ⟪z₂, v⟫) :
+      arccos ⟪z₁, z₂⟫ ≤ arccos (624 / 745) - (⟪z₁, z₂⟫ - 624 / 745) / (407 / 745) :=
+    arccos_le_tangent (hmem_opp hz₁ hz₂ hc₁ hc₂) (by norm_num) (by norm_num) (by norm_num)
+      (by norm_num)
   rw [InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyb,
     InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyc hyd,
     InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyc,
     InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hya hyd,
     InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyc,
     InnerProductGeometry.angle_eq_arccos_inner_of_norm_eq_one hyb hyd]
-  have h_ab := arccos_le_tangent (hmem_same hya hyb hu hc_a hc_b) (x₀ := 672 / 697)
-    (s₀ := 185 / 697) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  have h_cd := arccos_le_tangent (hmem_same hyc hyd hv hc_c hc_d) (x₀ := 672 / 697)
-    (s₀ := 185 / 697) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  have h_ac := arccos_le_tangent (hmem_opp hya hyc hc_a hc_c) (x₀ := 624 / 745)
-    (s₀ := 407 / 745) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  have h_ad := arccos_le_tangent (hmem_opp hya hyd hc_a hc_d) (x₀ := 624 / 745)
-    (s₀ := 407 / 745) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  have h_bc := arccos_le_tangent (hmem_opp hyb hyc hc_b hc_c) (x₀ := 624 / 745)
-    (s₀ := 407 / 745) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  have h_bd := arccos_le_tangent (hmem_opp hyb hyd hc_b hc_d) (x₀ := 624 / 745)
-    (s₀ := 407 / 745) (by norm_num) (by norm_num) (by norm_num) (by norm_num)
-  set L : F := ya + yb
-  set R : F := yc + yd
-  have hL_sq : ‖L‖ ^ 2 = 2 + 2 * ⟪ya, yb⟫ := by
-    dsimp only [L]; rw [norm_add_sq_real, hya, hyb]; ring
-  have hR_sq : ‖R‖ ^ 2 = 2 + 2 * ⟪yc, yd⟫ := by
-    dsimp only [R]; rw [norm_add_sq_real, hyc, hyd]; ring
-  have hLR_in : ⟪L, R⟫ = ⟪ya, yc⟫ + ⟪ya, yd⟫ + ⟪yb, yc⟫ + ⟪yb, yd⟫ := by
-    dsimp only [L, R]; simp only [inner_add_left, inner_add_right]; ring
-  have hcap4 : 4 * (985598559 / 1000000000 : ℝ) ≤ ⟪L, u⟫ + ⟪R, v⟫ := by
-    dsimp only [L, R]
-    simp only [inner_add_left]
-    linarith
+  have h_ab := ht_same hya hyb hu hc_a hc_b
+  have h_cd := ht_same hyc hyd hv hc_c hc_d
+  have h_ac := ht_opp hya hyc hc_a hc_c
+  have h_ad := ht_opp hya hyd hc_a hc_d
+  have h_bc := ht_opp hyb hyc hc_b hc_c
+  have h_bd := ht_opp hyb hyd hc_b hc_d
+  have hL_sq : ‖ya + yb‖ ^ 2 = 2 + 2 * ⟪ya, yb⟫ := by rw [norm_add_sq_real, hya, hyb]; ring
+  have hR_sq : ‖yc + yd‖ ^ 2 = 2 + 2 * ⟪yc, yd⟫ := by rw [norm_add_sq_real, hyc, hyd]; ring
+  have hLR_in : ⟪ya + yb, yc + yd⟫ = ⟪ya, yc⟫ + ⟪ya, yd⟫ + ⟪yb, yc⟫ + ⟪yb, yd⟫ := by
+    simp only [inner_add_left, inner_add_right]; ring
+  have hcap4 : 4 * (985598559 / 1000000000 : ℝ) ≤ ⟪ya + yb, u⟫ + ⟪yc + yd, v⟫ := by
+    simp only [inner_add_left]; linarith
   have hsos := hilbert_two_cap_sos hu hv (A := 697 / 740) (B := 745 / 3256) (μ := 1133 / 250)
     (ρ₀ := 94280904 / 100000000) (κ := 985598559 / 1000000000)
     (by norm_num) (by norm_num) (by norm_num) (hρ_lo.trans huv) hcap4
@@ -372,6 +331,31 @@ private theorem indicator_pairAnyEvent_le {M : Set E} {e ea eb ec ed : E} (he : 
     simp [anyDiff, hnot]
   · unfold anyDiff; split_ifs <;> norm_num
 
+private theorem sum_measureReal_le_of_indicator {α : Type*} [MeasurableSpace α] {μ : Measure α}
+    [IsFiniteMeasure μ] {l r : List (ℝ × Set α)}
+    (hl : ∀ p ∈ l, MeasurableSet p.2) (hr : ∀ p ∈ r, MeasurableSet p.2)
+    (hpt : ∀ ω, (l.map fun p => p.1 * p.2.indicator 1 ω).sum ≤
+      (r.map fun p => p.1 * p.2.indicator 1 ω).sum) :
+    (l.map fun p => p.1 * μ.real p.2).sum ≤ (r.map fun p => p.1 * μ.real p.2).sum := by
+  have eq_int (xs : List (ℝ × Set α)) (hxs : ∀ p ∈ xs, MeasurableSet p.2) :
+      (xs.map fun p => p.1 * μ.real p.2).sum =
+        ∫ ω, (xs.map fun p => p.1 * p.2.indicator 1 ω).sum ∂μ ∧
+      Integrable (fun ω => (xs.map fun p => p.1 * p.2.indicator 1 ω).sum) μ := by
+    induction xs with
+    | nil => simp
+    | cons p xs ih =>
+      obtain ⟨heq, hint⟩ := ih fun q hq => hxs q (List.mem_cons_of_mem _ hq)
+      have hp : Integrable (fun ω => p.1 * p.2.indicator 1 ω) μ :=
+        ((integrable_const 1).indicator (hxs p List.mem_cons_self)).const_mul p.1
+      refine ⟨?_, hp.add hint⟩
+      simp only [List.map_cons, List.sum_cons, heq,
+        ← integral_indicator_one (hxs p List.mem_cons_self),
+        ← integral_const_mul, ← integral_add hp hint]
+  obtain ⟨hl_eq, hl_int⟩ := eq_int l hl
+  obtain ⟨hr_eq, hr_int⟩ := eq_int r hr
+  rw [hl_eq, hr_eq]
+  exact integral_mono hl_int hr_int hpt
+
 omit [Finite E] in
 private theorem indicator_pairBothEvent_le {M : Set E} {e ea eb ec ed : E} (he : e ∈ M)
     (hab_eq : G.incidenceSet (G.src e) \ {e} = {ea, eb})
@@ -382,28 +366,18 @@ private theorem indicator_pairBothEvent_le {M : Set E} {e ea eb ec ed : E} (he :
         (decide (edgeScore G q R ω ec < t)) (decide (edgeScore G q R ω ed < t)) := by
   classical
   set sc := edgeScore G q R ω
-  set ba := decide (sc ea < t)
-  set bb := decide (sc eb < t)
-  set bc := decide (sc ec < t)
-  set bd := decide (sc ed < t)
   simp only [indicator_apply, Pi.one_apply]
   split_ifs with hω
   · dsimp only [pairBothEvent] at hω
     rw [ite_eq_left he] at hω
-    obtain ⟨⟨⟨f₁, hf₁, hlt₁⟩, ⟨f₂, hf₂, hge₁⟩⟩, ⟨⟨g₁, hg₁, hlt₂⟩, ⟨g₂, hg₂, hge₂⟩⟩⟩ := hω
-    rw [hab_eq] at hf₁ hf₂
-    rw [hcd_eq] at hg₁ hg₂
-    have hab_d : ba ≠ bb := by
-      have hb₁ : decide (sc f₁ < t) = true := decide_eq_true hlt₁
-      have hb₂ : decide (sc f₂ < t) = false := decide_eq_false (not_lt.mpr hge₁)
-      rcases hf₁ with rfl | rfl <;> rcases hf₂ with rfl | rfl <;>
-        · dsimp only [ba, bb]; grind
-    have hcd_d : bc ≠ bd := by
-      have hb₁ : decide (sc g₁ < t) = true := decide_eq_true hlt₂
-      have hb₂ : decide (sc g₂ < t) = false := decide_eq_false (not_lt.mpr hge₂)
-      rcases hg₁ with rfl | rfl <;> rcases hg₂ with rfl | rfl <;>
-        · dsimp only [bc, bd]; grind
-    simp [bothDiff, hab_d, hcd_d]
+    have hdiff {x y : E} {S : Set E} (hS : S = {x, y})
+        (h : StraddlesOn sc t S) : decide (sc x < t) ≠ decide (sc y < t) := by
+      obtain ⟨⟨f₁, hf₁, hlt⟩, ⟨f₂, hf₂, hge⟩⟩ := h
+      rw [hS] at hf₁ hf₂
+      have hb₁ : decide (sc f₁ < t) = true := decide_eq_true hlt
+      have hb₂ : decide (sc f₂ < t) = false := decide_eq_false (not_lt.mpr hge)
+      rcases hf₁ with rfl | rfl <;> rcases hf₂ with rfl | rfl <;> grind
+    simp [bothDiff, hdiff hab_eq hω.1, hdiff hcd_eq hω.2]
   · unfold bothDiff; split_ifs <;> norm_num
 
 omit [Fintype V] in
@@ -435,52 +409,46 @@ private theorem measureReal_pairOne_le_straddle_add (_hloop : G.Loopless)
     exists_outer_incident_pair h3 (Or.inl rfl : e ∈ G.incidenceSet u)
   obtain ⟨ec, ed, hcd_eq, hec_v, hed_v⟩ :=
     exists_outer_incident_pair h3 (Or.inr rfl : e ∈ G.incidenceSet v)
-  set A_ev := pairAnyEvent G M q R t e
-  set B_ev := pairBothEvent G M q R t e
-  set Su := straddleEvent G q R t u
-  set Sv := straddleEvent G q R t v
-  have hSu_m : MeasurableSet Su := measurableSet_straddleEvent q R t u
-  have hSv_m : MeasurableSet Sv := measurableSet_straddleEvent q R t v
-  have hA_m : MeasurableSet A_ev := measurableSet_pairAnyEvent M q R t e
-  have hB_m : MeasurableSet B_ev := measurableSet_pairBothEvent M q R t e
-  have hint (C : Set (V → ℝ)) (hC : MeasurableSet C) : Integrable (C.indicator 1) P :=
-    (integrable_const (1 : ℝ)).indicator hC
-  have hpt (ω : V → ℝ) : A_ev.indicator (1 : (V → ℝ) → ℝ) ω +
-      B_ev.indicator (1 : (V → ℝ) → ℝ) ω ≤
-      Su.indicator (1 : (V → ℝ) → ℝ) ω + Sv.indicator (1 : (V → ℝ) → ℝ) ω := by
-    set sc := edgeScore G q R ω
-    have hA_le := indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω
-    have hB_le := indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω
-    have hstar_le {f₁ f₂ : E} {w : V} (hf₁ : f₁ ∈ G.incidenceSet w)
-        (hf₂ : f₂ ∈ G.incidenceSet w) (hw : e ∈ G.incidenceSet w) :
-        (starCost (decide (sc f₁ < t)) (decide (sc f₂ < t)) (decide (sc e < t)) : ℝ) ≤
-          (straddleEvent G q R t w).indicator (1 : (V → ℝ) → ℝ) ω := by
-      simp only [starCost, indicator_apply, Pi.one_apply]
-      by_cases heq : decide (sc f₁ < t) = decide (sc f₂ < t) ∧
-          decide (sc f₂ < t) = decide (sc e < t)
-      · rw [ite_eq_left heq, Nat.cast_zero]
-        split_ifs <;> norm_num
-      · rw [ite_eq_right heq, Nat.cast_one]
-        by_cases hstr : ω ∈ straddleEvent G q R t w
-        · simp [hstr]
-        · exfalso
-          have hsame {g₁ g₂ : E} (hg₁ : g₁ ∈ G.incidenceSet w) (hg₂ : g₂ ∈ G.incidenceSet w) :
-              decide (sc g₁ < t) = decide (sc g₂ < t) := by
-            by_cases h1 : sc g₁ < t <;> by_cases h2 : sc g₂ < t <;> simp only [h1, h2]
-            · exact absurd ⟨⟨g₁, hg₁, h1⟩, ⟨g₂, hg₂, not_lt.mp h2⟩⟩ hstr
-            · exact absurd ⟨⟨g₂, hg₂, h2⟩, ⟨g₁, hg₁, not_lt.mp h1⟩⟩ hstr
-          exact heq ⟨hsame hf₁ hf₂, hsame hf₂ hw⟩
-    have hsu := hstar_le hea_u heb_u (Or.inl rfl : e ∈ G.incidenceSet u)
-    have hsv := hstar_le hec_v hed_v (Or.inr rfl : e ∈ G.incidenceSet v)
-    have h1 := costOne_le_starCost_add (decide (sc ea < t)) (decide (sc eb < t))
-      (decide (sc ec < t)) (decide (sc ed < t)) (decide (sc e < t))
-    linarith
-  rw [← integral_indicator_one hA_m, ← integral_indicator_one hB_m,
-    ← integral_indicator_one hSu_m, ← integral_indicator_one hSv_m,
-    ← integral_add (hint _ hA_m) (hint _ hB_m),
-    ← integral_add (hint _ hSu_m) (hint _ hSv_m)]
-  exact integral_mono ((hint _ hA_m).add (hint _ hB_m)) ((hint _ hSu_m).add (hint _ hSv_m))
-    (Pi.le_def.mpr hpt)
+  have hle := sum_measureReal_le_of_indicator (μ := P)
+    (l := [(1, pairAnyEvent G M q R t e), (1, pairBothEvent G M q R t e)])
+    (r := [(1, straddleEvent G q R t u), (1, straddleEvent G q R t v)])
+    (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false]
+      rintro _ (rfl | rfl)
+      · exact measurableSet_pairAnyEvent M q R t e
+      · exact measurableSet_pairBothEvent M q R t e)
+    (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false]
+      rintro _ (rfl | rfl) <;> exact measurableSet_straddleEvent q R t _)
+    fun ω => by
+      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero]
+      set sc := edgeScore G q R ω
+      have hA_le := indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω
+      have hB_le := indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω
+      have hstar_le {f₁ f₂ : E} {w : V} (hf₁ : f₁ ∈ G.incidenceSet w)
+          (hf₂ : f₂ ∈ G.incidenceSet w) (hw : e ∈ G.incidenceSet w) :
+          (starCost (decide (sc f₁ < t)) (decide (sc f₂ < t)) (decide (sc e < t)) : ℝ) ≤
+            (straddleEvent G q R t w).indicator (1 : (V → ℝ) → ℝ) ω := by
+        simp only [starCost, indicator_apply, Pi.one_apply]
+        by_cases heq : decide (sc f₁ < t) = decide (sc f₂ < t) ∧
+            decide (sc f₂ < t) = decide (sc e < t)
+        · rw [ite_eq_left heq, Nat.cast_zero]; split_ifs <;> norm_num
+        · rw [ite_eq_right heq, Nat.cast_one]
+          by_cases hstr : ω ∈ straddleEvent G q R t w
+          · simp [hstr]
+          · exfalso
+            have hsame {g₁ g₂ : E} (hg₁ : g₁ ∈ G.incidenceSet w) (hg₂ : g₂ ∈ G.incidenceSet w) :
+                decide (sc g₁ < t) = decide (sc g₂ < t) := by
+              by_cases h1 : sc g₁ < t <;> by_cases h2 : sc g₂ < t <;> simp only [h1, h2]
+              · exact absurd ⟨⟨g₁, hg₁, h1⟩, ⟨g₂, hg₂, not_lt.mp h2⟩⟩ hstr
+              · exact absurd ⟨⟨g₂, hg₂, h2⟩, ⟨g₁, hg₁, not_lt.mp h1⟩⟩ hstr
+            exact heq ⟨hsame hf₁ hf₂, hsame hf₂ hw⟩
+      have hsu := hstar_le hea_u heb_u (Or.inl rfl : e ∈ G.incidenceSet u)
+      have hsv := hstar_le hec_v hed_v (Or.inr rfl : e ∈ G.incidenceSet v)
+      have h1 := costOne_le_starCost_add (decide (sc ea < t)) (decide (sc eb < t))
+        (decide (sc ec < t)) (decide (sc ed < t)) (decide (sc e < t))
+      linarith
+  simpa only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero] using hle
 
 /-- **Universal two-cap bound on `𝔼[cost_{1/2}]`.** In any loopless cubic multigraph, when
 `94280904 / 100000000 ≤ ρ₀ ≤ 2 q / (1 + q ^ 2) - 3 (2 q ^ 2) ^ R`, every matched edge `e ∈ M` and
@@ -503,62 +471,39 @@ theorem measureReal_pairHalf_le (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSe
     exists_outer_incident_pair h3 (Or.inl rfl : e ∈ G.incidenceSet u)
   obtain ⟨ec, ed, hcd_eq, hec_v, hed_v⟩ :=
     exists_outer_incident_pair h3 (Or.inr rfl : e ∈ G.incidenceSet v)
-  set A_ev := pairAnyEvent G M q R t e
-  set B_ev := pairBothEvent G M q R t e
   set Sep : E → E → Set (V → ℝ) := fun f₁ f₂ =>
     {ω | t ∈ Ι (edgeScore G q R ω f₁) (edgeScore G q R ω f₂)}
-  have hA_m : MeasurableSet A_ev := measurableSet_pairAnyEvent M q R t e
-  have hB_m : MeasurableSet B_ev := measurableSet_pairBothEvent M q R t e
   have hSep_m (f₁ f₂ : E) : MeasurableSet (Sep f₁ f₂) :=
     measurableSet_setOf_mem_uIoc (measurable_edgeScore q R _) (measurable_edgeScore q R _) t
-  have hint (C : Set (V → ℝ)) (hC : MeasurableSet C) : Integrable (C.indicator 1) P :=
-    (integrable_const (1 : ℝ)).indicator hC
-  have hpt (ω : V → ℝ) : A_ev.indicator (1 : (V → ℝ) → ℝ) ω +
-      (1 / 2) * B_ev.indicator (1 : (V → ℝ) → ℝ) ω ≤
-      (1 / 2) * ((Sep ea eb).indicator 1 ω + (Sep ec ed).indicator 1 ω) +
-        (1 / 4) * ((Sep ea ec).indicator 1 ω + (Sep ea ed).indicator 1 ω +
-          (Sep eb ec).indicator 1 ω + (Sep eb ed).indicator 1 ω) := by
-    set sc := edgeScore G q R ω
-    set ba := decide (sc ea < t)
-    set bb := decide (sc eb < t)
-    set bc := decide (sc ec < t)
-    set bd := decide (sc ed < t)
-    have hA_le := indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω
-    have hB_le := indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω
-    have hneq_eq (f₁ f₂ : E) :
-        neqInd (decide (sc f₁ < t)) (decide (sc f₂ < t)) =
-          (Sep f₁ f₂).indicator (1 : (V → ℝ) → ℝ) ω := by
-      simp only [neqInd, Sep, indicator_apply, Pi.one_apply, mem_ofPred_eq, mem_uIoc]
-      by_cases h1 : sc f₁ < t <;> by_cases h2 : sc f₂ < t <;>
-        simp [sc, h1, h2, not_lt.mp]
-    have hid := costHalf_eq ba bb bc bd
-    rw [hneq_eq ea eb, hneq_eq ec ed, hneq_eq ea ec, hneq_eq ea ed, hneq_eq eb ec,
-      hneq_eq eb ed] at hid
-    linarith
-  have hadd {f g : (V → ℝ) → ℝ} (hf : Integrable f P) (hg : Integrable g P) :
-      Integrable (fun ω => f ω + g ω) P := hf.add hg
-  have hint_lhs := hadd (hint _ hA_m) ((hint _ hB_m).const_mul (1 / 2))
-  have hint_s1 := (hadd (hint _ (hSep_m ea eb)) (hint _ (hSep_m ec ed))).const_mul (1 / 2)
-  have hint_s2 := (hadd (hadd (hadd (hint _ (hSep_m ea ec)) (hint _ (hSep_m ea ed)))
-    (hint _ (hSep_m eb ec))) (hint _ (hSep_m eb ed))).const_mul (1 / 4)
-  have hint_le : P.real A_ev + (1 / 2) * P.real B_ev ≤
-      (1 / 2) * (P.real (Sep ea eb) + P.real (Sep ec ed)) +
-        (1 / 4) * (P.real (Sep ea ec) + P.real (Sep ea ed) +
-          P.real (Sep eb ec) + P.real (Sep eb ed)) := by
-    rw [← integral_indicator_one hA_m, ← integral_indicator_one hB_m,
-      ← integral_const_mul, ← integral_add (hint _ hA_m) ((hint _ hB_m).const_mul (1 / 2)),
-      ← integral_indicator_one (hSep_m ea eb), ← integral_indicator_one (hSep_m ec ed),
-      ← integral_indicator_one (hSep_m ea ec), ← integral_indicator_one (hSep_m ea ed),
-      ← integral_indicator_one (hSep_m eb ec), ← integral_indicator_one (hSep_m eb ed),
-      ← integral_add (hint _ (hSep_m ea eb)) (hint _ (hSep_m ec ed)),
-      ← integral_add (hint _ (hSep_m ea ec)) (hint _ (hSep_m ea ed)),
-      ← integral_add (hadd (hint _ (hSep_m ea ec)) (hint _ (hSep_m ea ed)))
-        (hint _ (hSep_m eb ec)),
-      ← integral_add (hadd (hadd (hint _ (hSep_m ea ec)) (hint _ (hSep_m ea ed)))
-        (hint _ (hSep_m eb ec))) (hint _ (hSep_m eb ed)),
-      ← integral_const_mul, ← integral_const_mul,
-      ← integral_add hint_s1 hint_s2]
-    exact integral_mono hint_lhs (hadd hint_s1 hint_s2) (Pi.le_def.mpr hpt)
+  have hint_le := sum_measureReal_le_of_indicator (μ := P)
+    (l := [(1, pairAnyEvent G M q R t e), (1 / 2, pairBothEvent G M q R t e)])
+    (r := [(1 / 2, Sep ea eb), (1 / 2, Sep ec ed),
+      (1 / 4, Sep ea ec), (1 / 4, Sep ea ed), (1 / 4, Sep eb ec), (1 / 4, Sep eb ed)])
+    (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false]
+      rintro _ (rfl | rfl)
+      · exact measurableSet_pairAnyEvent M q R t e
+      · exact measurableSet_pairBothEvent M q R t e)
+    (by
+      simp only [List.mem_cons, List.not_mem_nil, or_false]
+      rintro _ (rfl | rfl | rfl | rfl | rfl | rfl) <;> exact hSep_m _ _)
+    fun ω => by
+      simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero]
+      set sc := edgeScore G q R ω
+      have hA_le := indicator_pairAnyEvent_le he hab_eq hcd_eq q R t ω
+      have hB_le := indicator_pairBothEvent_le he hab_eq hcd_eq q R t ω
+      have hneq_eq (f₁ f₂ : E) :
+          neqInd (decide (sc f₁ < t)) (decide (sc f₂ < t)) =
+            (Sep f₁ f₂).indicator (1 : (V → ℝ) → ℝ) ω := by
+        simp only [neqInd, Sep, indicator_apply, Pi.one_apply, mem_ofPred_eq, mem_uIoc]
+        by_cases h1 : sc f₁ < t <;> by_cases h2 : sc f₂ < t <;>
+          simp [sc, h1, h2, not_lt.mp]
+      have hid := costHalf_eq (decide (sc ea < t)) (decide (sc eb < t))
+        (decide (sc ec < t)) (decide (sc ed < t))
+      rw [hneq_eq ea eb, hneq_eq ec ed, hneq_eq ea ec, hneq_eq ea ed, hneq_eq eb ec,
+        hneq_eq eb ed] at hid
+      linarith
+  simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil, one_mul, add_zero] at hint_le
   have hunit (f : E) : ‖edgeVector G q R f‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith) hρ f
   have hshep (f₁ f₂ : E) : P.real (Sep f₁ f₂) ≤
@@ -570,15 +515,24 @@ theorem measureReal_pairHalf_le (hloop : G.Loopless) (h3 : ∀ v, (G.incidenceSe
     norm_num at h
     linarith
   have hρ_nonneg : 0 ≤ ρ₀ := by linarith
-  refine hint_le.trans (le_trans ?_
-    (two_cap_six_angle_bound (norm_unitKernelRow q R u) (norm_unitKernelRow q R v)
-      (hunit ea) (hunit eb) (hunit ec) (hunit ed) hρ_lo huv_corr
-      (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hea_u)
-      (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ heb_u)
-      (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hec_v)
-      (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hed_v)))
-  simp only [add_div, mul_div_assoc]
-  gcongr <;> apply hshep
+  have hang := two_cap_six_angle_bound (norm_unitKernelRow q R u) (norm_unitKernelRow q R v)
+    (hunit ea) (hunit eb) (hunit ec) (hunit ed) hρ_lo huv_corr
+    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hea_u)
+    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ heb_u)
+    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hec_v)
+    (le_inner_edgeVector hloop hdeg hq hρ_nonneg hρ hed_v)
+  have hcomb : (1 / 2) * P.real (Sep ea eb) + ((1 / 2) * P.real (Sep ec ed) +
+      ((1 / 4) * P.real (Sep ea ec) + ((1 / 4) * P.real (Sep ea ed) +
+      ((1 / 4) * P.real (Sep eb ec) + (1 / 4) * P.real (Sep eb ed))))) ≤
+      ((1 / 2) * (InnerProductGeometry.angle (edgeVector G q R ea) (edgeVector G q R eb) +
+          InnerProductGeometry.angle (edgeVector G q R ec) (edgeVector G q R ed)) +
+        (1 / 4) * (InnerProductGeometry.angle (edgeVector G q R ea) (edgeVector G q R ec) +
+          InnerProductGeometry.angle (edgeVector G q R ea) (edgeVector G q R ed) +
+          InnerProductGeometry.angle (edgeVector G q R eb) (edgeVector G q R ec) +
+          InnerProductGeometry.angle (edgeVector G q R eb) (edgeVector G q R ed))) / π := by
+    simp only [add_div, mul_div_assoc]
+    linarith [hshep ea eb, hshep ec ed, hshep ea ec, hshep ea ed, hshep eb ec, hshep eb ed]
+  exact (hint_le.trans hcomb).trans hang
 
 end PairExpectations
 
@@ -655,9 +609,8 @@ graph `G` with matching `M` and clean sub-matching `M_clean ⊆ M` admits Gaussi
 theorem u2CubicPairBound_gaussian :
     U2CubicPairBound gaussianCoefficient (271212 / 1000000) := by
   intro ξ hξ
-  set g : ℝ := 2 * √2 / 3
+  set g : ℝ := 2 * √2 / 3 with hg
   have hsqrt_lo : (141421356 / 100000000 : ℝ) < √2 := (lt_sqrt (by norm_num)).mpr (by norm_num)
-  have hg_lo : (94280904 / 100000000 : ℝ) < g := by dsimp only [g]; linarith
   obtain ⟨η, hη, hcont⟩ := Metric.continuousAt_iff.mp
     ((continuous_arccos.comp (by fun_prop : Continuous fun ρ : ℝ => (1 + 3 * ρ) / 4)
       ).continuousAt (x := g)) (π * ξ / 12) (by positivity)
@@ -665,27 +618,22 @@ theorem u2CubicPairBound_gaussian :
   have hδ_pos : 0 < δ_ρ := lt_min hη (by linarith)
   set ρ₀ := g - δ_ρ / 2
   have hρ_lt : ρ₀ < vertexCorrelation 3 := by
-    have h3 : vertexCorrelation 3 = g := by norm_num [vertexCorrelation, g]
-    rw [h3]; dsimp only [ρ₀]; linarith
+    rw [show vertexCorrelation 3 = g by norm_num [vertexCorrelation, g] ]
+    dsimp only [ρ₀]; linarith
   have hρ_lo : 94280904 / 100000000 ≤ ρ₀ := by
     dsimp only [ρ₀, δ_ρ]; linarith [min_le_right η (g - 94280904 / 100000000)]
   have hstrad_le : straddleBound ρ₀ ≤ gaussianCoefficient + ξ / 8 := by
     have hdist : dist ρ₀ g < η := by
-      rw [Real.dist_eq, show ρ₀ - g = -(δ_ρ / 2) by dsimp only [ρ₀]; ring, abs_neg,
-        abs_of_pos (by positivity)]
-      dsimp only [δ_ρ]
-      linarith [min_le_left η (g - 94280904 / 100000000)]
+      rw [Real.dist_eq, abs_of_neg (by dsimp only [ρ₀]; linarith)]
+      dsimp only [ρ₀, δ_ρ]; linarith [min_le_left η (g - 94280904 / 100000000)]
     have hc := hcont hdist
     simp only [Function.comp_apply, Real.dist_eq] at hc
-    have hle := (le_abs_self _).trans hc.le
-    rw [straddleBound, gaussianCoefficient_eq, show 2 * √2 / 3 = g from rfl, straddleBound]
-    calc 3 / (2 * π) * arccos ((1 + 3 * ρ₀) / 4)
-        ≤ 3 / (2 * π) * (arccos ((1 + 3 * g) / 4) + π * ξ / 12) := by gcongr; linarith
-      _ = 3 / (2 * π) * arccos ((1 + 3 * g) / 4) + ξ / 8 := by
-          have := pi_pos; field_simp; ring
+    rw [straddleBound, gaussianCoefficient_eq, ← hg, straddleBound]
+    have harc : arccos ((1 + 3 * ρ₀) / 4) ≤ arccos ((1 + 3 * g) / 4) + π * ξ / 12 := by
+      linarith [(le_abs_self _).trans hc.le]
+    exact (mul_le_mul_of_nonneg_left harc (by positivity)).trans_eq (by field_simp; ring)
   obtain ⟨q, R, hq, hρ_ker⟩ := exists_decay_radius_degree (by norm_num : 2 ≤ 3) hρ_lt
   norm_num at hρ_ker
-  -- Grid and concentration parameters keeping tail + window + deviation slack within `(7/8) ξ`.
   let ε := ξ / 64
   have hε : 0 < ε := by positivity
   obtain ⟨T, K, hT, hK, htail_val, hwin_val⟩ := exists_tail_window_grid hξ
@@ -694,15 +642,14 @@ theorem u2CubicPairBound_gaussian :
   classical
   have := Fintype.ofFinite V
   have := Fintype.ofFinite E
+  simp_rw [Nat.card_eq_fintype_card] at hN ⊢
   set P_meas := Measure.pi fun _ : V => gaussianReal 0 1
   set h : ℝ := (Fintype.card V : ℝ)
   set D : ℝ := ((vertexOverlap 3 (R + 1) : ℕ) : ℝ)
   set δ : ℝ := 2 * T / K
-  have hKpos : (0 : ℝ) < K := Nat.cast_pos.mpr hK
-  have hδpos : 0 < δ := div_pos (by positivity) hKpos
+  have hδpos : 0 < δ := div_pos (by positivity) (Nat.cast_pos.mpr hK)
   have hlarge : (7 * K + 3) * D / ε ^ 2 < h := by
-    rw [show h = (Nat.card V : ℝ) by dsimp only [h]; exact_mod_cast Nat.card_eq_fintype_card.symm]
-    exact (Nat.le_ceil _).trans_lt (by exact_mod_cast hN)
+    dsimp only [h]; exact (Nat.le_ceil _).trans_lt (by exact_mod_cast hN)
   have hhpos : 0 < h := lt_of_le_of_lt (by positivity) hlarge
   set c : ℝ := ε * h
   have hcpos : 0 < c := mul_pos hε hhpos
@@ -716,83 +663,77 @@ theorem u2CubicPairBound_gaussian :
       deviation (pairAnyEvent G M q R (grid i)) c ∪
       deviation (pairBothEvent G (M \ M_clean) q R (grid i)) c ∪
       deviation (pairBothEvent G M_clean q R (grid i)) c
-  let badWin (i : ℕ) : Set (V → ℝ) := deviation (winEv i) c
-  let badLo : Set (V → ℝ) := deviation (edgeScoreEvent G q R (· < -T)) c
-  let badHi : Set (V → ℝ) := deviation (edgeScoreEvent G q R (T ≤ ·)) c
   have hCost_le (i : ℕ) (_ : i < K) : P_meas.real (badCost i) ≤ (11 / 2) * h * D / c ^ 2 := by
     have h1 := measureReal_deviation_unmatchedStraddleEvent_le hdeg M q R (grid i) hcpos
     have h2 := measureReal_deviation_closedBall_src_le hloop h3 R
-      (fun e => measurableSet_pairAnyEvent M q R (grid i) e)
-      (fun e => dependsOn_pairAnyEvent hloop M q R (grid i) e) hcpos
+      (measurableSet_pairAnyEvent M q R (grid i))
+      (dependsOn_pairAnyEvent M q R (grid i)) hcpos
     have h3' := measureReal_deviation_closedBall_src_le hloop h3 R
-      (fun e => measurableSet_pairBothEvent (M \ M_clean) q R (grid i) e)
-      (fun e => dependsOn_pairBothEvent hloop (M \ M_clean) q R (grid i) e) hcpos
+      (measurableSet_pairBothEvent (M \ M_clean) q R (grid i))
+      (dependsOn_pairBothEvent (M \ M_clean) q R (grid i)) hcpos
     have h4 := measureReal_deviation_closedBall_src_le hloop h3 R
-      (fun e => measurableSet_pairBothEvent M_clean q R (grid i) e)
-      (fun e => dependsOn_pairBothEvent hloop M_clean q R (grid i) e) hcpos
-    refine (measureReal_union_le _ _).trans ?_
-    refine (add_le_add (measureReal_union_le _ _) h4).trans ?_
-    refine (add_le_add (add_le_add (measureReal_union_le _ _) h3')
-      (le_refl (3 / 2 * h * D / c ^ 2))).trans ?_
-    have heq_sum : h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 +
-        3 / 2 * h * D / c ^ 2 = (11 / 2) * h * D / c ^ 2 := by ring
-    linarith only [h1, h2, h3', h4, heq_sum]
-  have hWin_le (i : ℕ) (_ : i < K) : P_meas.real (badWin i) ≤ 3 / 2 * h * D / c ^ 2 :=
+      (measurableSet_pairBothEvent M_clean q R (grid i))
+      (dependsOn_pairBothEvent M_clean q R (grid i)) hcpos
+    refine ((measureReal_union_le _ _).trans (add_le_add ((measureReal_union_le _ _).trans
+      (add_le_add ((measureReal_union_le _ _).trans (add_le_add h1 h2)) h3')) h4)).trans_eq ?_
+    ring
+  have hWin_le (i : ℕ) (_ : i < K) : P_meas.real (deviation (winEv i) c) ≤ 3 / 2 * h * D / c ^ 2 :=
     measureReal_deviation_edgeScoreEvent_le hloop h3 q R
       (measurableSet_Ico : MeasurableSet (Ico (grid i) (grid i + δ))) hcpos
-  have hLo_le : P_meas.real badLo ≤ 3 / 2 * h * D / c ^ 2 :=
+  have hLo_le : P_meas.real (deviation (edgeScoreEvent G q R (· < -T)) c) ≤ 3 / 2 * h * D / c ^ 2 :=
     measureReal_deviation_edgeScoreEvent_le hloop h3 q R
       (measurableSet_Iio : MeasurableSet (Iio (-T))) hcpos
-  have hHi_le : P_meas.real badHi ≤ 3 / 2 * h * D / c ^ 2 :=
+  have hHi_le : P_meas.real (deviation (edgeScoreEvent G q R (T ≤ ·)) c) ≤ 3 / 2 * h * D / c ^ 2 :=
     measureReal_deviation_edgeScoreEvent_le hloop h3 q R
       (measurableSet_Ici : MeasurableSet (Ici T)) hcpos
   have hsmall : K * ((11 / 2) * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2) +
       3 / 2 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 < 1 := by
-    have hlt : (7 * (K : ℝ) + 3) * D < ε ^ 2 * h := by
-      have htmp := (div_lt_iff₀ (by positivity : 0 < ε ^ 2)).mp hlarge
-      linarith only [htmp]
-    have heq : (K : ℝ) * ((11 / 2) * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2) +
-        3 / 2 * h * D / c ^ 2 + 3 / 2 * h * D / c ^ 2 =
-        (7 * (K : ℝ) + 3) * D / (ε ^ 2 * h) := by
-      dsimp only [c]; field_simp; ring
-    rw [heq, div_lt_one (by positivity)]; exact hlt
+    convert mul_div_mul_sq_lt_one hε.ne' hhpos hlarge using 1
+    dsimp only [c]; ring
   obtain ⟨ω, hmid, hlo, hhi⟩ := exists_sample_of_grid_bounds hCost_le hWin_le hLo_le hHi_le hsmall
   have unit (e : E) : ‖edgeVector G q R e‖ = 1 :=
     norm_edgeVector hloop hdeg hq (by linarith only [hρ_lo]) hρ_ker e
   set lam := Real.logb 2 3 - 1
   obtain ⟨hlog_lo, hlog_hi⟩ := logb_two_three_bounds
-  have hlam0 : 0 ≤ lam := by dsimp only [lam]; linarith only [hlog_lo]
-  have hlam1 : lam ≤ 1 := by dsimp only [lam]; linarith only [hlog_hi]
-  have hlam_half : 1 / 2 ≤ lam := by dsimp only [lam]; linarith only [hlog_lo]
-  set B_tot : ℝ := ((Nat.card V : ℝ) - 2 * M_clean.ncard) * gaussianCoefficient +
-    (M_clean.ncard : ℝ) * (271212 / 1000000) + ξ * Nat.card V
-  have hcardV_eq : (Nat.card V : ℝ) = h := by
-    dsimp only [h]; exact_mod_cast Nat.card_eq_fintype_card
+  have hlam0 : 0 ≤ lam := by linarith only [hlog_lo]
+  have hlam1 : lam ≤ 1 := by linarith only [hlog_hi]
+  have hlam_half : 1 / 2 ≤ lam := by linarith only [hlog_lo]
+  set B_tot : ℝ := (h - 2 * M_clean.ncard) * gaussianCoefficient +
+    (M_clean.ncard : ℝ) * (271212 / 1000000) + ξ * h
   have hm_clean_le_half : 2 * (M_clean.ncard : ℝ) ≤ h := by
     have hmv := G.ncard_matchedVertices_eq_two_mul hloop (hM.mono hclean)
     have hle : (G.matchedVertices M_clean).ncard ≤ Fintype.card V := by
-      rw [← Nat.card_eq_fintype_card]
-      exact (ncard_le_ncard (subset_univ _) (toFinite _)).trans_eq (ncard_univ V)
-    have : 2 * M_clean.ncard ≤ Fintype.card V := by omega
-    dsimp only [h]; exact_mod_cast this
-  have hbase_nonneg : 0 ≤ (h - 2 * M_clean.ncard) * gaussianCoefficient +
-      (M_clean.ncard : ℝ) * (271212 / 1000000) := by
-    have h1 : 0 ≤ (h - 2 * (M_clean.ncard : ℝ)) * gaussianCoefficient :=
-      mul_nonneg (by linarith only [hm_clean_le_half]) gaussianCoefficient_pos.le
-    have h2 : (0 : ℝ) ≤ (M_clean.ncard : ℝ) * (271212 / 1000000) := by positivity
-    linarith only [h1, h2]
+      simpa only [Nat.card_eq_fintype_card, ncard_univ] using
+        ncard_le_ncard (subset_univ (G.matchedVertices M_clean)) (toFinite _)
+    cast_linarith
   have hB_tail : h * (18 / T ^ 2 + 12 * ε) ≤ B_tot := by
+    have hbase : 0 ≤ (h - 2 * M_clean.ncard) * gaussianCoefficient +
+        (M_clean.ncard : ℝ) * (271212 / 1000000) :=
+      add_nonneg (mul_nonneg (by linarith only [hm_clean_le_half]) gaussianCoefficient_pos.le)
+        (by positivity)
     have h1 : 18 / T ^ 2 + 12 * ε ≤ ξ := by dsimp only [ε]; linarith only [htail_val, hξ]
-    have h2 := mul_le_mul_of_nonneg_left h1 hhpos.le
-    dsimp only [B_tot]; rw [hcardV_eq]; linarith only [hbase_nonneg, h2]
+    dsimp only [B_tot]; nlinarith only [hbase, h1, hhpos]
   have tail (p : ℝ → Prop) (hp : ∀ x, p x → T ≤ |x|)
       (hdev : ω ∉ deviation (edgeScoreEvent G q R p) c) :
-      12 * ({e | p (edgeScore G q R ω e)}.ncard : ℝ) ≤ B_tot := by
-    refine (twelve_mul_ncard_edgeScore_tail_le hloop h3 unit hT hp hdev).trans ?_
-    refine le_trans ?_ hB_tail
-    dsimp only [c, h]
-    linarith
-  have htop_eq : -T + K * δ = T := by dsimp only [δ]; field_simp; ring
+      12 * ({e | p (edgeScore G q R ω e)}.ncard : ℝ) ≤ B_tot :=
+    (twelve_mul_ncard_edgeScore_tail_le hloop h3 unit hT hp hdev).trans (by
+      dsimp only [c, h] at hB_tail ⊢; linarith only [hB_tail])
+  have hcount_id : ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) +
+      2 * ((M \ M_clean).ncard : ℝ) = h - 2 * (M_clean.ncard : ℝ) := by
+    have hmv := G.ncard_matchedVertices_eq_two_mul hloop hM
+    have hcompl : (G.matchedVertices M).ncard + {v : V | v ∉ G.matchedVertices M}.ncard =
+        Fintype.card V :=
+      (ncard_add_ncard_compl (G.matchedVertices M)).trans Nat.card_eq_fintype_card
+    have hsdiff := ncard_sdiff_add_ncard_of_subset hclean (toFinite M)
+    cast_linarith
+  have hmix_clean : (2 - 2 * lam) * (269265 / 1000000 : ℝ) +
+      (2 * lam - 1) * (2 * straddleBound ρ₀) ≤ 271212 / 1000000 + (2 * lam - 1) * (ξ / 4) := by
+    have hbase := clean_pair_convex_mix_le
+    dsimp only at hbase
+    nlinarith only [hbase, hstrad_le, hlam_half]
+  have htop_eq : -T + K * δ = T := by
+    have hKpos : (0 : ℝ) < K := Nat.cast_pos.mpr hK
+    dsimp only [δ]; field_simp; ring
   refine ⟨edgeScore G q R ω, ?_⟩
   have hgrid_mid : ∀ i < K,
       G.weightedMatchingCost M M_clean lam (edgeScore G q R ω) (-T + i * δ) +
@@ -800,37 +741,23 @@ theorem u2CubicPairBound_gaussian :
           edgeScore G q R ω e < -T + (i + 1) * δ}.ncard : ℝ) ≤ B_tot := by
     intro i hi
     have hthr : -T + ((i : ℝ) + 1) * δ = grid i + δ := by dsimp only [grid]; ring
-    have hgrid_eq : -T + (i : ℝ) * δ = grid i := rfl
-    rw [hgrid_eq, hthr]
+    rw [show -T + (i : ℝ) * δ = grid i from rfl, hthr]
     have hnm := hmid i hi
-    have hU_nm : ω ∉ deviation (unmatchedStraddleEvent G M q R (grid i)) c :=
-      fun h_in => hnm.1 (Or.inl (Or.inl (Or.inl h_in)))
-    have hA_nm : ω ∉ deviation (pairAnyEvent G M q R (grid i)) c :=
-      fun h_in => hnm.1 (Or.inl (Or.inl (Or.inr h_in)))
-    have hBd_nm : ω ∉ deviation (pairBothEvent G (M \ M_clean) q R (grid i)) c :=
-      fun h_in => hnm.1 (Or.inl (Or.inr h_in))
-    have hBc_nm : ω ∉ deviation (pairBothEvent G M_clean q R (grid i)) c :=
-      fun h_in => hnm.1 (Or.inr h_in)
-    have hU := ncard_lt_of_notMem_deviation hU_nm
-    have hA := ncard_lt_of_notMem_deviation hA_nm
-    have hBd := ncard_lt_of_notMem_deviation hBd_nm
-    have hBc := ncard_lt_of_notMem_deviation hBc_nm
+    simp only [badCost, mem_union, not_or] at hnm
+    have hdev_lt {κ : Type} [Fintype κ] {Ev : κ → Set (V → ℝ)} (hdev : ω ∉ deviation Ev c)
+        {p : κ → Prop} (heq : ∀ k, ω ∈ Ev k ↔ p k) :
+        ({k | p k}.ncard : ℝ) < ∑ k, P_meas.real (Ev k) + c := by
+      simpa only [show {k | ω ∈ Ev k} = {k | p k} from Set.ext heq] using
+        ncard_lt_of_notMem_deviation hdev
+    have hU := hdev_lt hnm.1.1.1.1 fun v => by
+      simp only [unmatchedStraddleEvent, straddleEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
+    have hA := hdev_lt hnm.1.1.1.2 fun e => by
+      simp only [pairAnyEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
+    have hBd := hdev_lt hnm.1.1.2 fun e => by
+      simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
+    have hBc := hdev_lt hnm.1.2 fun e => by
+      simp only [pairBothEvent, mem_ite_empty_right, mem_ofPred_eq]; rfl
     have hW := ncard_lt_of_notMem_deviation hnm.2
-    have hU_eq : {v | ω ∈ unmatchedStraddleEvent G M q R (grid i) v} =
-        {v | v ∉ G.matchedVertices M ∧ G.EdgeStraddles (edgeScore G q R ω) (grid i) v} := by
-      ext v; simp [unmatchedStraddleEvent, straddleEvent]
-    have hA_eq : {e | ω ∈ pairAnyEvent G M q R (grid i) e} =
-        {e | e ∈ M ∧ G.PairStraddlesAny (edgeScore G q R ω) (grid i) e} := by
-      ext e; simp [pairAnyEvent]
-    have hBd_eq : {e | ω ∈ pairBothEvent G (M \ M_clean) q R (grid i) e} =
-        {e | e ∈ M \ M_clean ∧ G.PairStraddlesBoth (edgeScore G q R ω) (grid i) e} := by
-      ext e; simp [pairBothEvent]
-    have hBc_eq : {e | ω ∈ pairBothEvent G M_clean q R (grid i) e} =
-        {e | e ∈ M_clean ∧ G.PairStraddlesBoth (edgeScore G q R ω) (grid i) e} := by
-      ext e; simp [pairBothEvent]
-    have hW_eq : {e | ω ∈ winEv i e} =
-        {e | grid i ≤ edgeScore G q R ω e ∧ edgeScore G q R ω e < grid i + δ} := rfl
-    rw [hU_eq] at hU; rw [hA_eq] at hA; rw [hBd_eq] at hBd; rw [hBc_eq] at hBc; rw [hW_eq] at hW
     have hWmean : ∑ e, P_meas.real (winEv i e) ≤ 3 / 2 * h * (δ / √(2 * π)) := by
       refine (Finset.sum_le_sum fun e _ =>
         measureReal_window_le (unit e) (grid i) hδpos.le).trans_eq ?_
@@ -838,17 +765,16 @@ theorem u2CubicPairBound_gaussian :
     set t0 := grid i
     have hmean_unm : ∑ v : V, P_meas.real (unmatchedStraddleEvent G M q R t0 v) ≤
         ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) * straddleBound ρ₀ := by
-      have hsub : ∑ v : V, P_meas.real (unmatchedStraddleEvent G M q R t0 v) ≤
-          ∑ v : V, if v ∉ G.matchedVertices M then straddleBound ρ₀ else 0 := by
-        refine Finset.sum_le_sum fun v _ => ?_
-        unfold unmatchedStraddleEvent
-        by_cases hv : v ∈ G.matchedVertices M
-        · simp [hv]
-        · simp only [hv, not_false_eq_true, ↓reduceIte]
-          exact measureReal_straddleEvent_le hloop h3 hq (by linarith only [hρ_lo]) hρ_ker t0 v
-      refine hsub.trans_eq ?_
-      simp only [Finset.sum_ite_const_zero, nsmul_eq_mul, ← ncard_coe_finset, Finset.coe_filter,
-        Finset.mem_univ, true_and]
+      refine (Finset.sum_le_sum
+          (g := fun v : V => if v ∉ G.matchedVertices M then straddleBound ρ₀ else 0)
+          fun v _ => ?_).trans_eq (by
+        simp only [Finset.sum_ite_const_zero, nsmul_eq_mul, ← ncard_coe_finset,
+          Finset.coe_filter, Finset.mem_univ, true_and])
+      unfold unmatchedStraddleEvent
+      by_cases hv : v ∈ G.matchedVertices M
+      · simp [hv]
+      · simp only [hv, not_false_eq_true, ↓reduceIte]
+        exact measureReal_straddleEvent_le hloop h3 hq (by linarith only [hρ_lo]) hρ_ker t0 v
     have hmean_edges : (∑ e : E, P_meas.real (pairAnyEvent G M q R t0 e)) +
         (∑ e : E, P_meas.real (pairBothEvent G (M \ M_clean) q R t0 e)) +
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) ≤
@@ -856,120 +782,60 @@ theorem u2CubicPairBound_gaussian :
           (M_clean.ncard : ℝ) *
             ((2 - 2 * lam) * (269265 / 1000000) + (2 * lam - 1) * (2 * straddleBound ρ₀)) := by
       rw [Finset.mul_sum, ← Finset.sum_add_distrib, ← Finset.sum_add_distrib]
-      set cd := 2 * straddleBound ρ₀
-      set cc := (2 - 2 * lam) * (269265 / 1000000 : ℝ) + (2 * lam - 1) * (2 * straddleBound ρ₀)
-      have hpt_e : ∀ e : E, P_meas.real (pairAnyEvent G M q R t0 e) +
-          P_meas.real (pairBothEvent G (M \ M_clean) q R t0 e) +
-          lam * P_meas.real (pairBothEvent G M_clean q R t0 e) ≤
-          (if e ∈ M \ M_clean then cd else 0) + (if e ∈ M_clean then cc else 0) := by
-        intro e
-        by_cases heM : e ∈ M
-        · have hρ_nonneg : 0 ≤ ρ₀ := by linarith only [hρ_lo]
-          have hone := (measureReal_pairOne_le_straddle_add hloop h3 heM q R t0).trans
-            (add_le_add
-              (measureReal_straddleEvent_le hloop h3 hq hρ_nonneg hρ_ker t0 _)
-              (measureReal_straddleEvent_le hloop h3 hq hρ_nonneg hρ_ker t0 _))
-          by_cases heC : e ∈ M_clean
-          · have heD : e ∉ M \ M_clean := fun h => h.2 heC
-            have hboth0 : P_meas.real (pairBothEvent G (M \ M_clean) q R t0 e) = 0 := by
-              simp [pairBothEvent, heD]
-            have hboth_eq : pairBothEvent G M_clean q R t0 e = pairBothEvent G M q R t0 e := by
-              simp [pairBothEvent, heC, heM]
-            rw [hboth0, add_zero, hboth_eq, ite_eq_right heD, zero_add, ite_eq_left heC]
-            have hhalf := measureReal_pairHalf_le hloop h3 heM hq hρ_lo hρ_ker t0
-            have hid : P_meas.real (pairAnyEvent G M q R t0 e) +
-                lam * P_meas.real (pairBothEvent G M q R t0 e) =
-                (2 - 2 * lam) * (P_meas.real (pairAnyEvent G M q R t0 e) +
-                  (1 / 2) * P_meas.real (pairBothEvent G M q R t0 e)) +
-                (2 * lam - 1) * (P_meas.real (pairAnyEvent G M q R t0 e) +
-                  P_meas.real (pairBothEvent G M q R t0 e)) := by ring
-            rw [hid]
-            dsimp only [cc]
-            have hle1 := mul_le_mul_of_nonneg_left hhalf
-              (show 0 ≤ 2 - 2 * lam by linarith only [hlam1])
-            have hle2 := mul_le_mul_of_nonneg_left hone
-              (show 0 ≤ 2 * lam - 1 by linarith only [hlam_half])
-            linarith only [hle1, hle2]
-          · have heD : e ∈ M \ M_clean := ⟨heM, heC⟩
-            have hboth0 : P_meas.real (pairBothEvent G M_clean q R t0 e) = 0 := by
-              simp [pairBothEvent, heC]
-            have hboth_eq : pairBothEvent G (M \ M_clean) q R t0 e =
-                pairBothEvent G M q R t0 e := by simp [pairBothEvent, heD, heM]
-            rw [hboth0, mul_zero, add_zero, hboth_eq, ite_eq_left heD, ite_eq_right heC, add_zero]
-            dsimp only [cd]
-            linarith only [hone]
-        · have heC : e ∉ M_clean := fun h => heM (hclean h)
-          have heD : e ∉ M \ M_clean := fun h => heM h.1
-          simp [pairAnyEvent, pairBothEvent, heM, heC, heD]
-      refine (Finset.sum_le_sum fun e _ => hpt_e e).trans_eq ?_
-      have hcard_mem (S : Set E) [DecidablePred (· ∈ S)] :
-          ((Finset.univ.filter (· ∈ S)).card : ℝ) = S.ncard := by
-        simp only [← ncard_coe_finset, Finset.coe_filter, Finset.mem_univ, true_and, ofPred_mem_eq]
-      simp only [Finset.sum_add_distrib, Finset.sum_ite_const_zero, nsmul_eq_mul, hcard_mem]
-      dsimp only [cd, cc]
-      ring
-    have hcount_id : ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) +
-        2 * ((M \ M_clean).ncard : ℝ) = h - 2 * (M_clean.ncard : ℝ) := by
-      have hmv := G.ncard_matchedVertices_eq_two_mul hloop hM
-      have hcompl : (G.matchedVertices M).ncard + {v : V | v ∉ G.matchedVertices M}.ncard =
-          Fintype.card V := by
-        have hc : (G.matchedVertices M)ᶜ = {v : V | v ∉ G.matchedVertices M} := rfl
-        rw [← hc, ncard_add_ncard_compl, Nat.card_eq_fintype_card]
-      have hsdiff := ncard_sdiff_add_ncard_of_subset hclean (toFinite M)
-      have hnat : {v : V | v ∉ G.matchedVertices M}.ncard + 2 * (M \ M_clean).ncard +
-          2 * M_clean.ncard = Fintype.card V := by omega
-      have hR : (({v : V | v ∉ G.matchedVertices M}.ncard + 2 * (M \ M_clean).ncard +
-          2 * M_clean.ncard : ℕ) : ℝ) = (Fintype.card V : ℝ) := by exact_mod_cast hnat
-      push_cast at hR; dsimp only [h]; linarith only [hR]
-    have hmix_clean : (2 - 2 * lam) * (269265 / 1000000 : ℝ) +
-        (2 * lam - 1) * (2 * straddleBound ρ₀) ≤
-        271212 / 1000000 + (2 * lam - 1) * (ξ / 4) := by
-      have hbase := clean_pair_convex_mix_le
-      dsimp only at hbase
-      have hmul := mul_le_mul_of_nonneg_left
-        (show 2 * straddleBound ρ₀ ≤ 2 * gaussianCoefficient + ξ / 4 by linarith only [hstrad_le])
-        (show 0 ≤ 2 * lam - 1 by linarith only [hlam_half])
-      linarith only [hbase, hmul]
+      refine (Finset.sum_le_sum
+          (g := fun e : E => (if e ∈ M \ M_clean then 2 * straddleBound ρ₀ else 0) +
+            (if e ∈ M_clean then (2 - 2 * lam) * (269265 / 1000000 : ℝ) +
+              (2 * lam - 1) * (2 * straddleBound ρ₀) else 0))
+          fun e _ => ?_).trans_eq (by
+        simp only [Finset.sum_add_distrib, Finset.sum_ite_const_zero, nsmul_eq_mul,
+          ← ncard_coe_finset, Finset.coe_filter, Finset.mem_univ, true_and, ofPred_mem_eq]
+        ring)
+      by_cases heM : e ∈ M
+      · have hρ0 : 0 ≤ ρ₀ := by linarith only [hρ_lo]
+        have hone := (measureReal_pairOne_le_straddle_add hloop h3 heM q R t0).trans
+          (add_le_add (measureReal_straddleEvent_le hloop h3 hq hρ0 hρ_ker t0 _)
+            (measureReal_straddleEvent_le hloop h3 hq hρ0 hρ_ker t0 _))
+        by_cases heC : e ∈ M_clean
+        · have heD : e ∉ M \ M_clean := fun h => h.2 heC
+          have hhalf := measureReal_pairHalf_le hloop h3 heM hq hρ_lo hρ_ker t0
+          simp only [pairAnyEvent, pairBothEvent, heM, heC, heD, ↓reduceIte,
+            measureReal_empty] at hone hhalf ⊢
+          nlinarith only [hone, hhalf, hlam1, hlam_half]
+        · have heD : e ∈ M \ M_clean := ⟨heM, heC⟩
+          simp only [pairAnyEvent, pairBothEvent, heM, heC, heD, ↓reduceIte,
+            measureReal_empty] at hone ⊢
+          linarith only [hone]
+      · have heC : e ∉ M_clean := fun h => heM (hclean h)
+        have heD : e ∉ M \ M_clean := fun h => heM h.1
+        simp [pairAnyEvent, pairBothEvent, heM, heC, heD]
     have hexp_le : (∑ v : V, P_meas.real (unmatchedStraddleEvent G M q R t0 v)) +
         (∑ e : E, P_meas.real (pairAnyEvent G M q R t0 e)) +
         (∑ e : E, P_meas.real (pairBothEvent G (M \ M_clean) q R t0 e)) +
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) ≤
         (h - 2 * M_clean.ncard) * gaussianCoefficient +
           (M_clean.ncard : ℝ) * (271212 / 1000000) + (ξ / 8) * h := by
-      have hdirty_nonneg : 0 ≤ h - 2 * (M_clean.ncard : ℝ) := by linarith only [hm_clean_le_half]
-      have h1 := mul_le_mul_of_nonneg_left hstrad_le hdirty_nonneg
-      have h2 := mul_le_mul_of_nonneg_left hmix_clean (Nat.cast_nonneg M_clean.ncard)
-      have h2lam_le_one : 2 * lam - 1 ≤ 1 := by linarith only [hlam1]
-      have h3 : (M_clean.ncard : ℝ) * ((2 * lam - 1) * (ξ / 4)) ≤
-          (M_clean.ncard : ℝ) * (ξ / 4) := by
-        have htmp : (2 * lam - 1) * (ξ / 4) ≤ 1 * (ξ / 4) := by gcongr
-        exact mul_le_mul_of_nonneg_left (by linarith only [htmp]) (Nat.cast_nonneg _)
-      have hslack_cancel : (h - 2 * (M_clean.ncard : ℝ)) * (ξ / 8) +
-          (M_clean.ncard : ℝ) * (ξ / 4) = (ξ / 8) * h := by ring
+      have hdirty : 0 ≤ h - 2 * (M_clean.ncard : ℝ) := by linarith only [hm_clean_le_half]
+      have hmn : (0 : ℝ) ≤ M_clean.ncard := Nat.cast_nonneg _
+      have h1 := mul_le_mul_of_nonneg_left hstrad_le hdirty
+      have h2 := mul_le_mul_of_nonneg_left hmix_clean hmn
+      have h3 := mul_le_mul_of_nonneg_left
+        (show (2 * lam - 1) * (ξ / 4) ≤ ξ / 4 by nlinarith only [hlam1, hξ]) hmn
       have hcomb : ({v : V | v ∉ G.matchedVertices M}.ncard : ℝ) * straddleBound ρ₀ +
           2 * ((M \ M_clean).ncard : ℝ) * straddleBound ρ₀ =
-          (h - 2 * (M_clean.ncard : ℝ)) * straddleBound ρ₀ := by
-        rw [← add_mul, hcount_id]
-      linarith only [hmean_unm, hmean_edges, hcomb, h1, h2, h3, hslack_cancel]
+          (h - 2 * (M_clean.ncard : ℝ)) * straddleBound ρ₀ := by rw [← add_mul, hcount_id]
+      linarith only [hmean_unm, hmean_edges, hcomb, h1, h2, h3]
     unfold Multigraph.weightedMatchingCost
     have hlam_bc : lam * ({e | e ∈ M_clean ∧
         G.PairStraddlesBoth (edgeScore G q R ω) (grid i) e}.ncard : ℝ) ≤
         lam * (∑ e : E, P_meas.real (pairBothEvent G M_clean q R t0 e)) + c := by
-      have h1 := mul_le_mul_of_nonneg_left hBc.le hlam0
-      have h2 : lam * c ≤ c := mul_le_of_le_one_left hcpos.le hlam1
-      dsimp only [t0]
-      rw [mul_add] at h1
-      linarith only [h1, h2]
-    have hwin12 : 12 * (3 / 2 * h * (δ / √(2 * π))) = h * (18 * δ / √(2 * π)) := by ring
-    have hwin_h : h * (18 * δ / √(2 * π)) ≤ (ξ / 2) * h := by
-      have htmp := mul_le_mul_of_nonneg_left hwin_val hhpos.le
-      dsimp only [δ]; linarith only [htmp]
+      dsimp only [t0]; nlinarith only [hBc, hlam0, hlam1, hcpos]
+    have hwin_h : 12 * (3 / 2 * h * (δ / √(2 * π))) ≤ (ξ / 2) * h := by
+      have : 12 * (3 / 2 * h * (δ / √(2 * π))) = h * (18 * (2 * T / K) / √(2 * π)) := by
+        dsimp only [δ]; ring
+      nlinarith only [this, hwin_val, hhpos]
     have hc_eps : 16 * c = (ξ / 4) * h := by dsimp only [c, ε]; ring
-    have hξh_pos : 0 < ξ * h := mul_pos hξ hhpos
-    dsimp only [B_tot]
-    dsimp only [t0] at hexp_le
-    rw [hcardV_eq]
-    linarith only [hU, hA, hBd, hlam_bc, hW, hWmean, hwin12, hwin_h, hexp_le, hc_eps, hξh_pos]
+    dsimp only [B_tot, t0, winEv, edgeScoreEvent, mem_ofPred_eq] at hexp_le hW hWmean hlam_bc ⊢
+    nlinarith only [hU, hA, hBd, hlam_bc, hW, hWmean, hwin_h, hexp_le, hc_eps, hξ, hhpos]
   obtain ⟨σ, hσ⟩ := G.exists_u2_pairNode_layout hloop h3 hM hclean hlam0 hlam1
     (edgeScore G q R ω) hδpos K (a := -T) (B := B_tot)
     (tail (· < -T) (fun x hx => by

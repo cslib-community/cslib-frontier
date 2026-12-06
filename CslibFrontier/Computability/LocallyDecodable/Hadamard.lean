@@ -78,6 +78,10 @@ theorem map_hadamardDecoder_query (i : ι) (k : Fin 2) :
 theorem hasObliviousReads_hadamardDecoder (i : ι) : HasObliviousReads (hadamardDecoder i) :=
   hasObliviousReads_nonadaptive _ _ _
 
+/-- The Hadamard decoder is non-adaptive. -/
+theorem isNonadaptive_hadamardDecoder (i : ι) : IsNonadaptive 2 (hadamardDecoder i) :=
+  isNonadaptive_nonadaptive _ _ _
+
 /-- **The Hadamard code is locally decodable with two queries**: from a word that differs from the
 codeword on a fraction `δ` of the positions, the decoder outputs each bit of the message with
 probability at least `1 - 2 δ`. -/

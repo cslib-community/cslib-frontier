@@ -28,6 +28,8 @@ dependency.
   query-cost budgets `k₁` and `k₂` with growing per-channel budgets `budget₁` and `budget₂`.
 * `Cslib.OracleComp.toOuterMeasure_bad_le_two`: specialization when the second channel charges a
   constant per-call error `ε`.
+* `Cslib.OracleComp.toOuterMeasure_bad_le_const`: single-cost specialization with constant per-call
+  error `ε` and no separate total query bound.
 -/
 
 public section
@@ -128,5 +130,23 @@ theorem toOuterMeasure_bad_le_two {ι σ β : Type} {spec : ι → Type}
   simpa only [mul_zero, add_zero] using
     toOuterMeasure_bad_le_two_budgets cost₁ cost₂ budget (fun _ => ε) δ₁ δ₂ 0 0 hstep hgrow
       (fun _ _ _ _ _ _ => by simp) hk₁ hk₂ hs
+
+/-- **Constant per-cost bad-state probability** without a separate total query bound: if each call
+`q` from a good state turns bad with probability at most `cost q * ε`, then any program with
+`IsCostBounded cost program k`, started in a good state `s`, ends in a bad state with probability
+at most `k * ε`. -/
+theorem toOuterMeasure_bad_le_const {ι σ β : Type} {spec : ι → Type}
+    {handler : (q : ι) → StateT σ PMF (spec q)} {bad : σ → Prop}
+    (cost : ι → ℕ) (ε : ℝ≥0∞)
+    (hstep : ∀ q s, ¬bad s → (handler q s).toOuterMeasure {x | bad x.2} ≤ cost q * ε)
+    {program : OracleComp spec β} {k : ℕ} (hk : IsCostBounded cost program k)
+    {s : σ} (hs : ¬bad s) :
+    ((OracleComp.interpret handler program).run s).toOuterMeasure {x | bad x.2} ≤
+      (k : ℝ≥0∞) * ε := by
+  simpa only [mul_zero, add_zero, Nat.cast_zero] using
+    toOuterMeasure_bad_le_two cost (fun _ => 0) (fun _ => ε) 0 0 0
+      (fun q s hs => by simpa only [Nat.cast_zero, zero_mul, add_zero] using hstep q s hs)
+      (fun _ _ _ _ _ _ => by simp) hk (IsCostBounded.of_forall_cost_eq_zero (fun _ => rfl) program)
+      hs
 
 end Cslib.OracleComp

@@ -222,7 +222,7 @@ is not well formed. -/
     else none
   | (true, inv, t, [c]) =>
     if h : c < m ∧ t < m ∧ c ≠ t then
-      some (PlacedGate.ctrlPhase inv ⟨![⟨c, h.1⟩, ⟨t, h.2.1⟩], by
+      some (PlacedGate.ctrlPhase inv ⟨![⟨c, by omega⟩, ⟨t, by omega⟩], by
         intro i j hij
         fin_cases i <;> fin_cases j <;> first | rfl | (simp [Fin.ext_iff] at hij; omega)⟩)
     else none
@@ -332,7 +332,11 @@ theorem acceptProb_eq_onesProb (m : ℕ) (gs : List PhaseGateCode) (x : List Boo
 code is kept, and a controlled phase gate on `t :: cs` becomes four Hadamard and CNOT or Toffoli
 gate codes (`phaseCodes`). -/
 @[expose] def realCodes (r : ℕ) (c : PhaseGateCode) : List GateCode :=
-  if c.1 then phaseCodes r c.2.1 (c.2.2.1 :: c.2.2.2) else [c.2]
+  let (isPhase, g) := c
+  if isPhase then
+    let (inv, t, cs) := g
+    phaseCodes r inv (t :: cs)
+  else [g]
 
 /-- The real translation of a list of gate codes with phase gates, with the encoding qubit `r`. -/
 @[expose] def toRealCodes (r : ℕ) (gs : List PhaseGateCode) : List GateCode :=
@@ -471,7 +475,7 @@ theorem acceptProb_toRealCodes {gs : List PhaseGateCode} (hgs : ∀ c ∈ gs, c.
 /-- The real translation is computed in polynomial time. -/
 theorem computableInPolyTime_toRealCodes {γ : Type} {enc : γ ↪ List Bool} {r : γ → ℕ}
     {gs : γ → List PhaseGateCode} (hr : ComputableInPolyTime r enc encUnary)
-    (hgs : ComputableInPolyTime gs enc (encList (encPair encBool encGateCode))) :
+    (hgs : ComputableInPolyTime gs enc (encList (encProd encBool encGateCode))) :
     ComputableInPolyTime (fun c => toRealCodes (r c) (gs c)) enc (encList encGateCode) := by
   simp only [toRealCodes, realCodes, phaseCodes]
   fun_prop
@@ -493,7 +497,7 @@ theorem PhaseGateCode.acceptProb_ofCodes (m : ℕ) (gs : List GateCode) (x : Lis
 
 /-- The encoding of gate codes with phase gates `(p, g)`: the phase flag, then the gate code `g`
 (`Cslib.Quantum.encGateCode`). -/
-abbrev encPhaseGateCode : PhaseGateCode ↪ List Bool := encPair encBool encGateCode
+abbrev encPhaseGateCode : PhaseGateCode ↪ List Bool := encProd encBool encGateCode
 
 /-- A **polynomial-time uniform family of quantum circuits with phase gates**: as
 `Cslib.Quantum.UniformCircuitFamily`, over the Hadamard, NOT, CNOT and Toffoli gates and the phase

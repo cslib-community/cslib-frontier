@@ -74,27 +74,13 @@ noncomputable def ryserPoly (R : Type u) [CommRing R] (n : ℕ) :
 /-- The Ryser inner polynomial has total degree at most `3 * n`. -/
 theorem totalDegree_ryserPoly_le (n : ℕ) : (ryserPoly R n).totalDegree ≤ 3 * n := by
   rw [ryserPoly]
-  refine (totalDegree_mul _ _).trans ?_
-  have h1 : (∏ j : Fin n, (2 * X (Fin.natAdd (n * n) j) - 1 :
-      MvPolynomial (Fin (n * n + n)) R)).totalDegree ≤ n := by
-    refine (totalDegree_finsetProd _ _).trans ?_
-    calc _ ≤ ∑ _j : Fin n, 1 := Finset.sum_le_sum fun j _ => ?_
-      _ = n := by simp
-    rw [sub_eq_add_neg, show (2 : MvPolynomial (Fin (n * n + n)) R) = C 2 from (map_ofNat C 2).symm]
-    refine (totalDegree_add _ _).trans (max_le ?_ ?_)
-    · exact (totalDegree_mul _ _).trans (by simpa using totalDegree_X_le _)
-    · rw [← map_one C, ← map_neg C, totalDegree_C]
-      omega
-  have h2 : (∏ i : Fin n, ∑ j : Fin n,
-      (X (Fin.natAdd (n * n) j) * X (Fin.castAdd n (finProdFinEquiv (i, j))) :
-        MvPolynomial (Fin (n * n + n)) R)).totalDegree ≤ 2 * n := by
-    refine (totalDegree_finsetProd _ _).trans ?_
-    calc _ ≤ ∑ _i : Fin n, 2 := Finset.sum_le_sum fun i _ => ?_
-      _ = 2 * n := by simp [mul_comm]
-    refine totalDegree_finsetSum_le fun j _ => ?_
-    refine (totalDegree_mul _ _).trans ?_
-    exact Nat.add_le_add (totalDegree_X_le _) (totalDegree_X_le _)
-  omega
+  grw [totalDegree_mul, totalDegree_finsetProd_le_card_mul (d := 1),
+    totalDegree_finsetProd_le_card_mul (d := 2)]
+  · simp only [card_univ, Fintype.card_fin]; omega
+  · exact fun _ _ => totalDegree_finsetSum_le fun _ _ => totalDegree_X_mul_X_le _ _
+  · exact fun _ _ => totalDegree_sub_le
+      (by rw [two_mul]; exact totalDegree_add_le (totalDegree_X_le _) (totalDegree_X_le _))
+      (by simp)
 
 /-- The polynomial family of Ryser inner polynomials over `R`. -/
 private noncomputable def ryserFamily (R : Type u) [CommRing R] : PolynomialFamily R where

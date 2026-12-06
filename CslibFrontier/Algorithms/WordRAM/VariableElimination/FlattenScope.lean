@@ -67,14 +67,11 @@ structure SumScopeArgs where
   /-- Field `bucketLen` of `SumScopeArgs`. -/
   bucketLen : ℕ
 
-/-- Product equivalence encoding `SumScopeArgs` as words. -/
-@[expose] def SumScopeArgs.equiv : SumScopeArgs ≃ ℕ × ℕ where
-  toFun s := (s.bucketPtr, s.bucketLen)
-  invFun := fun (bucketPtr, bucketLen) => ⟨bucketPtr, bucketLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful two-word encoding of `SumScopeArgs`. -/
+word_enc_structure encSumScopeArgs : SumScopeArgs where
+  bucketPtr : wordWords, bucketLen : wordWords
 
-instance : WordEncoding SumScopeArgs := .ofEquiv SumScopeArgs.equiv
+instance : WordEncoding SumScopeArgs := ⟨2, encSumScopeArgs⟩
 
 private def sumScopeStep (p : Unit × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
   Memory.read (p.2.1 + 1) >>= fun scLen => pure (p.2.1 + 4, p.2.2 + scLen)
@@ -167,14 +164,11 @@ structure FlattenArgs where
   /-- Field `flatLen` of `FlattenArgs`. -/
   flatLen : ℕ
 
-/-- Product equivalence encoding `FlattenArgs` as words. -/
-@[expose] def FlattenArgs.equiv : FlattenArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun s := ((s.bucketPtr, s.bucketLen), s.flatLen)
-  invFun := fun ((bucketPtr, bucketLen), flatLen) => ⟨bucketPtr, bucketLen, flatLen⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `FlattenArgs`. -/
+word_enc_structure encFlattenArgs : FlattenArgs where
+  bucketPtr : wordWords, bucketLen : wordWords, flatLen : wordWords
 
-instance : WordEncoding FlattenArgs := .ofEquiv FlattenArgs.equiv
+instance : WordEncoding FlattenArgs := ⟨3, encFlattenArgs⟩
 
 private def flattenStep (p : Unit × (ℕ × ℕ)) : Memory.Prog (ℕ × ℕ) :=
   Memory.read p.2.1 >>= fun scPtr =>

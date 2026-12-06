@@ -146,4 +146,24 @@ example {α : Type} (enc : α ↪ List Bool) (V : PCPVerifier α) (c : ℕ)
     have : ComputableInPolyTime V.tableVerifier (encProd enc encBits) encBool := by fun_prop
   trivial
 
+private def superPolyCoins : PCPVerifier ℕ where
+  coins n := (n + 2) ^ (n + 1)
+  queries _ := []
+  verdict _ := true
+
+-- Unary `coins` in `PCPVerifier.PolyTime` prevents superpolynomial coin counts.
+example : ¬ superPolyCoins.PolyTime encUnary := by
+  intro hV
+  obtain ⟨c, d, hle⟩ := hV.exists_coins_le_poly
+  have h := hle (c + d + 1)
+  simp only [superPolyCoins, encUnary_apply, List.length_replicate] at h
+  have hc : c < (c + d + 3) ^ (c + 2) :=
+    c.lt_two_pow_self.trans_le <| (Nat.pow_le_pow_right (by omega) (by omega : c ≤ c + 2)).trans
+      (Nat.pow_le_pow_left (by omega) _)
+  have hd : (c + d + 2) ^ d ≤ (c + d + 3) ^ d := Nat.pow_le_pow_left (by omega) d
+  have hlt : c * (c + d + 2) ^ d < (c + d + 3) ^ (c + 2) * (c + d + 3) ^ d :=
+    Nat.mul_lt_mul_of_lt_of_le hc hd (by positivity)
+  rw [← pow_add, show c + 2 + d = c + d + 1 + 1 by omega] at hlt
+  exact hlt.not_ge h
+
 end CslibFrontierTests.PCPNP

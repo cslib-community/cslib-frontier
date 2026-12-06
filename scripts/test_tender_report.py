@@ -14,7 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gh_records as gr  # noqa: E402
 import tender_report as tr  # noqa: E402
-from test_gh_records import OLD, REPO, T0, fake_github, stamp  # noqa: E402
+from test_gh_records import OLD, REPO, T0, fake_github, permission, stamp  # noqa: E402
 
 NOW = T0 + timedelta(hours=24)
 
@@ -42,13 +42,15 @@ def comment(body: str, hours: float, login: str = "SamuelSchlesinger",
     return event
 
 
-def review(state: str, commit: str, hours: float, body: str = "") -> dict:
+def review(state: str, commit: str, hours: float, body: str = "", login: str = "rev") -> dict:
     return {"event": "reviewed", "submitted_at": stamp(hours), "state": state, "commit_id": commit,
-            "body": body, "user": {"login": "rev"}, "html_url": f"https://x/r/{hours}"}
+            "body": body, "user": {"login": login}, "html_url": f"https://x/r/{hours}"}
 
 
-def approve(number: int, hours: float = 1, extra: str = "", head: str | None = None) -> dict:
-    return comment(f"**APPROVE** at `{head or sha(number)}` by `rev-{number}`{extra}", hours)
+def approve(number: int, hours: float = 1, extra: str = "", head: str | None = None,
+            login: str = "SamuelSchlesinger") -> dict:
+    return comment(f"**APPROVE** at `{head or sha(number)}` by `rev-{number}`{extra}", hours,
+                   login)
 
 
 def runs(conclusion: str | None = "success", status: str = "completed", app: int = 15368) -> dict:
@@ -157,6 +159,53 @@ class TenderReportTests(unittest.TestCase):
         self.assertEqual(report["ready"], [])
         self.assertEqual([e["number"] for e in report["needs_check"]], sorted(cases))
 
+    def test_records_from_accounts_without_write_access_do_not_count(self):
+        release = "HOLD-RELEASED by=maintainer reason=fine"
+        held = "HOLD owner=maintainer until=2026-11-22T00:00Z reason=statement review"
+        cases = {
+            # An approval nobody with write access gave: not approved at all.
+            41: [approve(41, login="mallory")],
+            42: [review("approved", sha(42), 1, "Looks right.", login="mallory")],
+            43: [comment(f"Agent review: APPROVED at exact head {sha(43)}", 1, "mallory")],
+            # Approved, then an outside request for changes, hold and claim: still ready, but
+            # listed for a person to read.
+            44: [approve(44), comment(f"**REQUEST_CHANGES** at {sha(44)} by rev-44", 2, "mallory"),
+                 comment("HOLD owner=m until=2026-11-30T00:00Z reason=mine", 3, "drive-by"),
+                 comment(f"CLAIM review head={sha(44)} by=m until=2026-11-21T12:40Z", 23.5,
+                         "mallory")],
+            # The maintainer's hold: released from the maintainer's account, and from no other.
+            45: [comment(held, 0.5), approve(45), comment(release, 2, "mallory")],
+            46: [comment(held, 0.5), approve(46), comment(release, 2, "other-fleet")],
+            47: [comment(held, 0.5), approve(47), comment(release, 2)],
+        }
+        gh = fake_github(routes(
+            [pr(n) for n in cases], cases, checks={n: runs() for n in cases},
+            mergeable={n: {"mergeable": True} for n in cases},
+            extra={**permission("mallory", "read"), **permission("drive-by", "none")}))
+        report = tr.build_report(gh, NOW, sleep=lambda s: None)
+        self.assertEqual([e["number"] for e in report["ready"]], [47])
+        self.assertEqual([e["number"] for e in report["needs_check"]], [44])
+        self.assertEqual(report["needs_check"][0]["reasons"], [
+            "[review records](https://x/c/23.5) from `drive-by`, `mallory`, without write access, "
+            f"do not count: CLAIM review head={sha(44)} by=m until=2026-11-21T12:40Z"])
+        blocked = {e["number"]: e["reasons"] for e in report["blocked"]}
+        self.assertEqual(sorted(blocked), [45, 46])
+        self.assertEqual(blocked[45], blocked[46])
+        self.assertIn("HOLD by `maintainer`", blocked[45][0])
+        self.assertEqual((report["restack"], report["expired_holds"], report["stale_claims"]),
+                         ([], [], []))
+        # A permission that cannot be read, a 404 included, stops the report: it must not drop
+        # the hold on #45.
+        unreadable = fake_github(routes(
+            [pr(45)], {45: cases[45]}, extra=permission("SamuelSchlesinger", None)))
+        with self.assertRaisesRegex(gr.GitHubError, "HTTP 404"):
+            tr.build_report(unreadable, NOW, sleep=lambda s: None)
+        # One permission lookup per account across the whole scan.
+        lookups = [e for _, e, _ in gh._run.calls if "/collaborators/" in e]
+        self.assertEqual(sorted(lookups), sorted(
+            f"repos/{REPO}/collaborators/{login}/permission"
+            for login in ("SamuelSchlesinger", "author", "drive-by", "mallory", "other-fleet")))
+
     def test_blocked_rows_name_their_reasons(self):
         reasons = {e["number"]: e["reasons"] for e in self.report["blocked"]}
         self.assertEqual(sorted(reasons), [2, 7, 13, 15, 16])
@@ -205,6 +254,89 @@ class TenderReportTests(unittest.TestCase):
     def test_unknown_pr_numbers_are_refused(self):
         with self.assertRaisesRegex(gr.GitHubError, "not open: #99"):
             tr.build_report(fake_github(self.run_routes), NOW, [1, 99])
+
+
+class ReviewIntakeTests(unittest.TestCase):
+    def test_exact_heads_and_expired_claims(self):
+        live = "2026-11-21T12:30Z"
+        pulls = [pr(n, head=f"{n:x}" * 40) for n in range(1, 9)]
+        pulls[6]["user"]["login"] = "outside"
+        events = {
+            1: [comment(f"**REQUEST_CHANGES** at {OLD} by rev", 2),
+                comment(f"CLAIM review head={OLD} by=rev until={live}", 23.5)],
+            2: [comment(f"CLAIM review head={'2' * 40} by=rev until={live}", 23.5)],
+            3: [comment(f"CLAIM review head={'3' * 40} by=rev until={live}", 23)],
+            4: [review("changes_requested", "4" * 40, 2)],
+            5: [{"event": "added_to_merge_queue", "created_at": stamp(2)}],
+            6: [comment(f"**REQUEST_CHANGES** at {'6' * 12} by rev", 2)],
+            7: [comment(f"**REQUEST_CHANGES** at {'7' * 40} by outside", 2, login="outside")],
+            8: [comment(f"CLAIM review head={'8' * 40} by=rev until={live}", 23.5),
+                comment(f"CLAIM-RELEASED head={'8' * 40} by=rev reason=stepping back", 23.75)],
+        }
+        gh = fake_github(routes(pulls, events, extra=permission("outside", "read")))
+        report = tr.build_report(gh, NOW)
+        self.assertEqual([(e["number"], e["head"]) for e in report["needs_review"]],
+                         [(n, str(n) * 40) for n in (7, 1, 3, 8)])
+        self.assertEqual(report["review_deferred"], [])
+        rendered = tr.render(report)
+        self.assertIn("## Needs review (4)", rendered)
+        self.assertIn(f"`{'1' * 40}`", rendered)
+
+    def test_possible_free_text_holds_need_a_thread_check(self):
+        hold = "HOLD: the PR is on hold"
+        pulls = [pr(n) for n in (1, 2, 3)]
+        events = {
+            1: [comment(hold, 1)],
+            2: [comment(hold, 1, login="outside")],
+            3: [comment(hold, 1), comment("HOLD-RELEASED by=owner reason=resolved", 2)],
+        }
+        gh = fake_github(routes(pulls, events, extra=permission("outside", "read")))
+        report = tr.build_report(gh, NOW)
+        self.assertEqual([e["number"] for e in report["needs_review"]], [2, 3])
+        self.assertEqual([(e["number"], e["reasons"]) for e in report["review_deferred"]], [
+            (1, [f"[possible free-text hold](https://x/c/1): {hold}"]),
+        ])
+
+    def test_holds_and_stack_roots(self):
+        now = NOW + timedelta(hours=48)
+        pulls = [pr(1, draft=True), pr(2, base="feat/1"), pr(3, base="feat/2"),
+                 pr(4), pr(5, base="feat/4"), pr(6), pr(7, base="feat/6"),
+                 pr(8), pr(9, base="feat/8"), pr(10, base="missing"), pr(11), pr(12),
+                 pr(13), pr(14, base="feat/13"), pr(15), pr(16, base="feat/15")]
+        events = {n: [] for n in range(1, 17)}
+        events[4] = [comment(f"**REQUEST_CHANGES** at {sha(4)} by rev", 24),
+                     approve(4, hours=25, head=OLD)]
+        events[6] = [comment(f"**REQUEST_CHANGES** at {sha(6)} by rev", 2),
+                     comment("Working on the fix.", 5, login="author")]
+        events[8] = [comment(f"**REQUEST_CHANGES** at {OLD} by rev", 1)]
+        events[11] = [comment("HOLD owner=maintainer until=2026-11-24T00:00Z reason=wait", 2)]
+        events[12] = [comment("HOLD owner=maintainer until=2026-11-22T00:00Z reason=wait", 2)]
+        events[13] = [comment(f"**REQUEST_CHANGES** at {sha(13)} by rev", 2),
+                      approve(13, hours=4, extra="\n\nSupersedes: rev — conflict fixed")]
+        events[15] = [comment(f"**REQUEST_CHANGES** at {sha(15)} by rev", 2),
+                      comment(f"**APPROVE** at {sha(15)} by author\n\n"
+                              "Supersedes: rev — conflict fixed", 4, login="author")]
+        listing = routes(pulls, events, checks={13: runs(), 15: runs()},
+                         mergeable={13: {"mergeable": True}, 15: {"mergeable": True}})
+        report = tr.build_report(fake_github(listing), now)
+        self.assertEqual([e["number"] for e in report["needs_review"]], [7, 8, 9, 12, 14])
+        self.assertEqual({e["number"]: e["reasons"] for e in report["review_deferred"]}, {
+            2: ["stack root #1 is a draft"],
+            3: ["stack root #1 is a draft"],
+            5: ["stack root #4 has an unanswered change request for at least 48 hours"],
+            10: ["verify the lower PRs"],
+            11: ["HOLD by `maintainer` until 2026-11-24T00:00Z: wait"],
+            16: ["stack root #15 has an unanswered change request for at least 48 hours"],
+        })
+        self.assertIn("## Review deferred (6)", tr.render(report))
+
+        gh = fake_github(listing)
+        filtered = tr.build_report(gh, now, [1, 2, 7])
+        self.assertEqual([e["reasons"] for e in filtered["review_deferred"]], [
+            ["stack root #1 is a draft"], ["stack root #6 was outside this scan"],
+        ])
+        self.assertNotIn(f"repos/{REPO}/issues/6/timeline?per_page=100",
+                         [endpoint for _, endpoint, _ in gh._run.calls])
 
 
 class ReleaseTests(unittest.TestCase):

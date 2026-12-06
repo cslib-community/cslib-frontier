@@ -103,7 +103,7 @@ def modDistinguisher (m : ℕ → ℕ) (adversary : Distinguisher) : Distinguish
 /-- Reduction modulo a modulus computed from the unary parameter is polynomial time. -/
 theorem computableInPolyTime_modWord {m : ℕ → ℕ} (hm : ComputableInPolyTime m encUnary encNat) :
     ComputableInPolyTime (fun p : ℕ × List Bool => modWord (m p.1) p.2)
-      (encPair encUnary encBits) encBits := by
+      (encProd encUnary encBits) encBits := by
   exact (ComputableInPolyTime.binary_mod' (left := fun p : ℕ × List Bool =>
     BitString.binaryValue p.2) (right := fun p => m p.1) (by fun_prop) (by fun_prop)).encoding_comp
 

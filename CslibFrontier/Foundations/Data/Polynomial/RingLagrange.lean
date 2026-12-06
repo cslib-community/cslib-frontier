@@ -36,6 +36,7 @@ are Mathlib's `Lagrange.basis` and `Lagrange.interpolate`
 
 * `Lagrange.eval_ringInterpolate_at_node`: the interpolant takes the prescribed values.
 * `Lagrange.degree_ringInterpolate_lt`: it has degree less than the number of nodes.
+* `Lagrange.nodal_dvd_iff_eval_eq_zero`: divisibility by the nodal polynomial.
 * `Lagrange.eq_zero_of_degree_lt_of_eval_eq_zero`: uniqueness at nodes with unit differences.
 * `Lagrange.eq_ringInterpolate`: a polynomial of degree less than `#s` is the interpolant of its
   values.
@@ -117,6 +118,20 @@ theorem eval_ringInterpolate_at_node (hvs : (s : Set ι).Pairwise fun i j => IsU
   rw [eval_mul, eval_ringBasis_of_ne hji hi, mul_zero]
 
 omit [DecidableEq ι] in
+/-- At nodes with unit differences, vanishing is equivalent to divisibility by the nodal
+polynomial. -/
+theorem nodal_dvd_iff_eval_eq_zero
+    (hvs : (s : Set ι).Pairwise fun i j => IsUnit (v i - v j)) {f : R[X]} :
+    nodal s v ∣ f ↔ ∀ i ∈ s, f.eval (v i) = 0 := by
+  constructor
+  · rintro ⟨q, rfl⟩ i hi
+    rw [eval_mul, eval_nodal_at_node hi, zero_mul]
+  · intro h
+    rw [nodal]
+    exact prod_dvd_of_coprime (fun i hi j hj hij => isCoprime_X_sub_C_of_isUnit_sub
+      (hvs hi hj hij)) fun i hi => dvd_iff_isRoot.mpr (h i hi)
+
+omit [DecidableEq ι] in
 /-- **Uniqueness of interpolation over a commutative ring.** A polynomial of degree less than
 `#s` that vanishes at nodes with unit differences is zero: the factors `X - v i` are pairwise
 coprime, so their product, of degree `#s`, divides it. -/
@@ -125,12 +140,8 @@ theorem eq_zero_of_degree_lt_of_eval_eq_zero
     (h0 : ∀ i ∈ s, f.eval (v i) = 0) : f = 0 := by
   nontriviality R
   by_contra hne
-  have hdvd : nodal s v ∣ f := by
-    rw [nodal]
-    refine prod_dvd_of_coprime (fun i hi j hj hij => ?_) fun i hi => ?_
-    · exact isCoprime_X_sub_C_of_isUnit_sub (hvs hi hj hij)
-    · exact dvd_iff_isRoot.mpr (h0 i hi)
-  exact nodal_monic.not_dvd_of_degree_lt hne (by rwa [degree_nodal]) hdvd
+  exact nodal_monic.not_dvd_of_degree_lt hne (by rwa [degree_nodal])
+    ((nodal_dvd_iff_eval_eq_zero hvs).mpr h0)
 
 /-- **Every polynomial of degree less than `#s` is the interpolant of its values** at nodes with
 unit differences. -/

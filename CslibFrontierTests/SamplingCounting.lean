@@ -213,23 +213,24 @@ private theorem eval_S (x : ℕ × ℕ × Bool) (q : ℕ) :
     rfl
 
 private theorem isPPTOn_S :
-    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) (encOption encBits)
+    IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
+      (encSilentOption encBits)
       (Function.uncurry S) := by
   have hcond : ComputableInPolyTime (fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.2)
       (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBool := by fun_prop
   have hout : ComputableInPolyTime
       (fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool => some (List.replicate u.1.1.1 false ++ u.2))
       (encProd (encProd (encProd encUnary (encProd encUnary encBool)) encUnary) encBits)
-      (encOption encBits) := by
+      (encSilentOption encBits) := by
     fun_prop
   have hyes : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
-      (encOption encBits) (fun a : (ℕ × ℕ × Bool) × ℕ =>
+      (encSilentOption encBits) (fun a : (ℕ × ℕ × Bool) × ℕ =>
         (fun v => some (List.replicate a.1.1 false ++ v)) <$> BitString.sampleList a.1.2.1) :=
     IsPPTOn.of_seeded (count := fun a : (ℕ × ℕ × Bool) × ℕ => a.1.2.1)
       (f := fun u : ((ℕ × ℕ × Bool) × ℕ) × List Bool =>
         some (List.replicate u.1.1.1 false ++ u.2)) (by fun_prop) hout
   have hno : IsPPTOn (encProd (encProd encUnary (encProd encUnary encBool)) encUnary)
-      (encOption encBits)
+      (encSilentOption encBits)
       (fun _ : (ℕ × ℕ × Bool) × ℕ => (pure none : ProbComp (Option (List Bool)))) :=
     (ComputableInPolyTime.const none).isPPTOn
   exact IsPPTOn.cond hcond hyes hno
@@ -315,13 +316,59 @@ example : IsFPAUS encBool (fun _ => {[]}) (fun _ _ =>
   · intro x q w hw
     have hne : w ≠ [] := by simpa using hw
     simp [ProbComp.eval_map, PMF.map_apply, tsum_fintype, hne]
-  · intro x
+  · intro x q
     refine ⟨1 / 2, by norm_num, ?_⟩
-    intro q w hw
+    intro w hw
     obtain rfl : w = [] := by simpa using hw
     change _ ≤ (ProbComp.eval s (some [])).toReal ∧ _ ≤ _
     rw [hsome, div_le_iff₀ (by positivity)]
     constructor <;> nlinarith [show 0 ≤ (1 / 2 : ℝ) ^ (q + 1) by positivity]
+
+/-- An exact uniform sampler whose failure probability `≤ 1 / 2` depends on the precision `q`
+(`1 / 2` at `q = 0` and `0` at `q ≥ 1`) satisfies `IsFPAUS` with `q`-dependent `φ`. -/
+example : IsFPAUS encBool (fun _ => {[]}) (fun _ q =>
+    if q == 0 then (fun b : Bool => if b then some [] else none) <$> ProbComp.uniform Bool
+    else pure (some [])) := by
+  let s0 := (fun b : Bool => if b then some ([] : List Bool) else none) <$> ProbComp.uniform Bool
+  have hnone0 : (ProbComp.eval s0 none).toReal = 1 / 2 := by
+    norm_num [s0, ProbComp.eval_map, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+      PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+  have hsome0 : (ProbComp.eval s0 (some [])).toReal = 1 / 2 := by
+    norm_num [s0, ProbComp.eval_map, PMF.map_apply, tsum_fintype, Fintype.sum_bool,
+      PMF.uniformOfFintype_apply, ENNReal.toReal_inv]
+  have hppt : IsPPTOn (encProd encBool encUnary) (encSilentOption encBits)
+      (fun p : Bool × ℕ => if p.2 == 0 then s0 else pure (some [])) := by
+    have hcond : ComputableInPolyTime (fun p : Bool × ℕ => p.2 == 0)
+        (encProd encBool encUnary) encBool := by fun_prop
+    exact IsPPTOn.cond hcond ((isPPTOn_uniform_bool _).map (by fun_prop))
+      (ComputableInPolyTime.const (some [])).isPPTOn
+  refine ⟨hppt, ?_, ?_, ?_⟩
+  · intro x q w hw
+    have hne : w ≠ [] := by simpa using hw
+    cases q with
+    | zero => simp [ProbComp.eval_map, PMF.map_apply, tsum_fintype, hne]
+    | succ q => simp [hne]
+  · intro x q _
+    cases q with
+    | zero => exact hnone0.le
+    | succ q => simp
+  · intro x q
+    cases q with
+    | zero =>
+      refine ⟨1 / 2, by norm_num, fun w hw => ?_⟩
+      obtain rfl : w = [] := by simpa using hw
+      change _ ≤ (ProbComp.eval s0 (some [])).toReal ∧ _ ≤ _
+      rw [hsome0, div_le_iff₀ (by positivity)]
+      constructor <;> norm_num
+    | succ q =>
+      refine ⟨1, by simp, fun w hw => ?_⟩
+      obtain rfl : w = [] := by simpa using hw
+      change 1 / _ ≤ (ProbComp.eval (pure (some [])) (some [])).toReal ∧
+        (ProbComp.eval (pure (some [])) (some [])).toReal ≤ _
+      simp only [ProbComp.eval_pure, PMF.pure_apply, ↓reduceIte, ENNReal.toReal_one]
+      rw [div_le_iff₀ (by positivity)]
+      have hpow : 0 ≤ (1 / 2 : ℝ) ^ (q + 1 + 1) := by positivity
+      constructor <;> linarith
 
 /-! ### Approximate counting gives almost uniform sampling -/
 

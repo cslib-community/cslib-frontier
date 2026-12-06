@@ -100,7 +100,7 @@ learns it from an independent key sample and needs no computable width function.
 theorem indCPA_keyGen {E : Scheme}
     (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
     (hcircular : Encryption.CircularSecure E.keyGen E.encrypt)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun (n, pk, bit) => E.encrypt n pk bit))
     {width : ℕ → ℕ}
     (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n) :
@@ -130,7 +130,7 @@ theorem indCPA_scheme {E : Scheme} {secretWidth ciphertextWidth : ℕ → ℕ}
     (D : DecryptionCircuits E secretWidth ciphertextWidth)
     (hsecure : Encryption.INDCPA E.keyGen E.encrypt)
     (hcircular : Encryption.CircularSecure E.keyGen E.encrypt)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) E.keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) E.keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encBool) encBits (fun (n, pk, bit) => E.encrypt n pk bit))
     {width : ℕ → ℕ}
     (hwidth : ∀ n keys, keys ∈ (ProbComp.eval (E.keyGen n)).support → keys.2.length = width n) :

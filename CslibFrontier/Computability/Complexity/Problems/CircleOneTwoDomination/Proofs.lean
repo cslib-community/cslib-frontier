@@ -607,68 +607,63 @@ private theorem dom_bucket_data {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {
   classical
   obtain ⟨hD_sub, hD_dom⟩ := (isOneTwoDominatingSet_iff_toSimpleGraph (reductionGraph φ) D).mp hD
   let m := φ.length
-  let G := (reductionGraph φ).toSimpleGraph
   obtain ⟨hc1_mem, hc2_mem, hs_mem⟩ := claw_centers_mem hφ hD
-  have hBlit_ge : ∀ j < m, ∀ r : Fin 3, 1 ≤ (D ∩ clauseLift j (blitFin r)).card := by
-    intro j hj r
-    let pa : Fin 34 := ⟨6 * r.val + 3, by omega⟩
-    by_cases hpa : 34 * j + pa.val ∈ D
-    · exact Finset.one_le_card.mpr ⟨_, Finset.mem_inter.mpr ⟨hpa,
-        Finset.mem_image.mpr ⟨pa, by simp [blitFin, pa], rfl⟩⟩⟩
-    · have hpav : 34 * j + pa.val ∈ redVertices φ := mem_redVertices_iff.mpr (Or.inl (by omega))
-      obtain ⟨u, hu⟩ :=
-        Finset.card_pos.mp (Nat.lt_of_lt_of_le Nat.zero_lt_one (hD_dom _ hpav hpa).1)
-      simp only [Finset.mem_filter] at hu
-      have hbad : ∀ r1 r2 : Fin 3, ∀ fl : Bool,
-          6 * r1.val + 3 ≠ 6 * r2.val + (if fl then 0 else 5) ∧
-          6 * r1.val + 3 ≠ 6 * r2.val + 1 ∧ 6 * r1.val + 3 ≠ 6 * r2.val + 2 := by decide
-      obtain ⟨g', rfl, hca⟩ :=
-        clause_neighbor_of_non_slot hφ hj (g := pa) (hbad r) (hD_sub u hu.1) hu.2
-      have hpn := clause_p_neighbors r 0 g' hca
-      refine Finset.one_le_card.mpr ⟨34 * j + g'.val, Finset.mem_inter.mpr ⟨hu.1,
-        Finset.mem_image.mpr ⟨g', ?_, rfl⟩⟩⟩
-      rcases hpn with h | h
-      · exact Finset.mem_insert.mpr (Or.inl (Fin.ext h))
-      · simp [blitFin, Fin.ext_iff, h]
+  have memLitBucket (j : ℕ) (r : Fin 3) (d : ℕ) (hd : d = 0 ∨ d = 3 ∨ d = 4 ∨ d = 5)
+      (h : 34 * j + 6 * r.val + d ∈ D) : 34 * j + 6 * r.val + d ∈ D ∩ clauseLift j (blitFin r) := by
+    refine Finset.mem_inter.mpr ⟨h, Finset.mem_image.mpr ⟨⟨6 * r.val + d, by omega⟩, ?_,
+      (Nat.add_assoc _ _ _).symm⟩⟩
+    rcases hd with rfl | rfl | rfl | rfl <;> simp [blitFin]
+  have nonSlotCovered (j : ℕ) (hj : j < m) (v : Fin 34)
+      (hbad : ∀ r : Fin 3, ∀ fl : Bool, v.val ≠ 6 * r.val + (if fl then 0 else 5) ∧
+        v.val ≠ 6 * r.val + 1 ∧ v.val ≠ 6 * r.val + 2) :
+      34 * j + v.val ∈ D ∨ ∃ g : Fin 34, 34 * j + g.val ∈ D ∧ clauseAdj v g = true := by
+    by_cases hv : 34 * j + v.val ∈ D
+    · exact Or.inl hv
+    have hv' : 34 * j + v.val ∈ redVertices φ := mem_redVertices_iff.mpr (Or.inl (by omega))
+    obtain ⟨w, hw⟩ := Finset.one_le_card.mp (hD_dom _ hv' hv).1
+    obtain ⟨hwD, hadj⟩ := Finset.mem_filter.mp hw
+    obtain ⟨g, rfl, hg⟩ := clause_neighbor_of_non_slot hφ hj hbad (hD_sub _ hwD) hadj
+    exact Or.inr ⟨g, hwD, hg⟩
+  -- Each of the two p-vertices is selected or has a selected truth or false neighbor.
+  have literalCovered (j : ℕ) (hj : j < m) (r : Fin 3) (q : Fin 2) :
+      34 * j + 6 * r.val + (3 + q.val) ∈ D ∨ 34 * j + 6 * r.val ∈ D ∨
+        34 * j + 6 * r.val + 5 ∈ D := by
+    have hbad : ∀ r : Fin 3, ∀ q : Fin 2, ∀ i : Fin 3, ∀ fl : Bool,
+        6 * r.val + 3 + q.val ≠ 6 * i.val + (if fl then 0 else 5) ∧
+        6 * r.val + 3 + q.val ≠ 6 * i.val + 1 ∧ 6 * r.val + 3 + q.val ≠ 6 * i.val + 2 := by decide
+    rcases nonSlotCovered j hj ⟨6 * r.val + 3 + q.val, by omega⟩ (hbad r q) with hp | ⟨g, hgD, hg⟩
+    · exact Or.inl (by simpa [Nat.add_assoc] using hp)
+    rcases clause_p_neighbors r q g hg with ht | hf
+    · exact Or.inr (Or.inl (ht ▸ hgD))
+    · exact Or.inr (Or.inr (by simpa [hf, Nat.add_assoc] using hgD))
+  have hBlit_ge (j : ℕ) (hj : j < m) (r : Fin 3) : 1 ≤ (D ∩ clauseLift j (blitFin r)).card := by
+    rcases literalCovered j hj r 0 with hp | ht | hf
+    · exact Finset.one_le_card.mpr ⟨_, memLitBucket j r 3 (by decide) hp⟩
+    · exact Finset.one_le_card.mpr ⟨_, memLitBucket j r 0 (by decide) ht⟩
+    · exact Finset.one_le_card.mpr ⟨_, memLitBucket j r 5 (by decide) hf⟩
   have hB5_ge : ∀ j < m, 2 ≤ (D ∩ clauseLift j b5List.toFinset).card := by
     intro j hj
     have hdom_uw : ∀ u ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)),
-        ∃ w ∈ D ∩ clauseLift j b5List.toFinset,
-          w = 34 * j + u.val ∨ G.Adj (34 * j + u.val) w := by
+        ∃ g : Fin 34, 34 * j + g.val ∈ D ∩ clauseLift j b5List.toFinset ∧
+          (u = g ∨ clauseAdj u g = true) := by
       intro u hu
-      by_cases huD : 34 * j + u.val ∈ D
-      · have huB5 : u ∈ b5List := by
-          have : ∀ x ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)), x ∈ b5List := by decide
-          exact this u hu
-        exact ⟨34 * j + u.val, Finset.mem_inter.mpr ⟨huD, Finset.mem_image.mpr
-          ⟨u, List.mem_toFinset.mpr huB5, rfl⟩⟩, Or.inl rfl⟩
-      · have huv : 34 * j + u.val ∈ redVertices φ := mem_redVertices_iff.mpr (Or.inl (by omega))
-        obtain ⟨w, hw⟩ :=
-          Finset.card_pos.mp (Nat.lt_of_lt_of_le Nat.zero_lt_one (hD_dom _ huv huD).1)
-        simp only [Finset.mem_filter] at hw
-        have hbad : ∀ u' ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)), ∀ r : Fin 3, ∀ fl : Bool,
-            u'.val ≠ 6 * r.val + (if fl then 0 else 5) ∧ u'.val ≠ 6 * r.val + 1 ∧
-              u'.val ≠ 6 * r.val + 2 := by decide
-        obtain ⟨g', rfl, hca⟩ :=
-          clause_neighbor_of_non_slot hφ hj (hbad u hu) (hD_sub w hw.1) hw.2
-        exact ⟨34 * j + g'.val, Finset.mem_inter.mpr ⟨hw.1, Finset.mem_image.mpr
-          ⟨g', List.mem_toFinset.mpr (clause_uw_neighbors_in_B5 u hu g' hca), rfl⟩⟩, Or.inr hw.2⟩
-    by_contra hlt2; push Not at hlt2
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp
-        (by omega : (D ∩ clauseLift j b5List.toFinset).card ≤ 1) with h0 | h1
-    · obtain ⟨w, hw, _⟩ := hdom_uw 23 (by simp)
-      rw [Finset.card_eq_zero.mp h0] at hw; exact Finset.notMem_empty w hw
-    · obtain ⟨w, hw_eq⟩ := Finset.card_eq_one.mp h1
-      have hw_mem : w ∈ clauseLift j b5List.toFinset :=
-        (Finset.mem_inter.mp (hw_eq ▸ Finset.mem_singleton_self w)).2
-      obtain ⟨g, _, rfl⟩ := Finset.mem_image.mp hw_mem
-      obtain ⟨u, hu, hug, hna⟩ := clause_no_single_dom_uw g
-      obtain ⟨w', hw', hdom⟩ := hdom_uw u hu
-      rw [hw_eq, Finset.mem_singleton] at hw'; subst hw'
-      rcases hdom with heq | hadj
-      · exact hug (Fin.ext (by omega))
-      · have := ((adj_clause_clause hj hj u g (by have := Fin.val_ne_of_ne hug; omega)).mp hadj).2
-        rw [hna] at this; exact Bool.false_ne_true this
+      have inB {g : Fin 34} (hg : g ∈ b5List) (hgD : 34 * j + g.val ∈ D) :
+          34 * j + g.val ∈ D ∩ clauseLift j b5List.toFinset :=
+        Finset.mem_inter.mpr ⟨hgD, Finset.mem_image.mpr ⟨g, List.mem_toFinset.mpr hg, rfl⟩⟩
+      have hbad : ∀ v ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)), ∀ r : Fin 3, ∀ fl : Bool,
+          v.val ≠ 6 * r.val + (if fl then 0 else 5) ∧ v.val ≠ 6 * r.val + 1 ∧
+            v.val ≠ 6 * r.val + 2 := by decide
+      rcases nonSlotCovered j hj u (hbad u hu) with huD | ⟨g, hgD, hg⟩
+      · have hsub : ∀ v ∈ ([23, 24, 25, 26, 27, 28] : List (Fin 34)), v ∈ b5List := by decide
+        exact ⟨u, inB (hsub u hu) huD, Or.inl rfl⟩
+      · exact ⟨g, inB (clause_uw_neighbors_in_B5 u hu g hg) hgD, Or.inr hg⟩
+    by_contra! hlt2
+    have unique := Finset.card_le_one.mp (Nat.le_of_lt_succ hlt2)
+    obtain ⟨g, hg, _⟩ := hdom_uw 23 (by simp)
+    obtain ⟨u, hu, hug, hna⟩ := clause_no_single_dom_uw g
+    obtain ⟨g', hg', hdom⟩ := hdom_uw u hu
+    obtain rfl : g' = g := Fin.ext (Nat.add_left_cancel (unique _ hg' _ hg))
+    exact hdom.elim hug (by simp [hna])
   have hBclause_sum : ∀ j < m, (D ∩ clauseLift j bclauseFin).card =
       (D ∩ clauseLift j (blitFin 0)).card + (D ∩ clauseLift j (blitFin 1)).card +
       (D ∩ clauseLift j (blitFin 2)).card + 2 + (D ∩ clauseLift j b5List.toFinset).card := by
@@ -707,36 +702,28 @@ private theorem dom_bucket_data {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {
   have hBall_card :
       Ball.card = ∑ j ∈ Finset.range m, (D ∩ clauseLift j bclauseFin).card +
         2 * repetitionCount φ := card_buckets_union_connCenters hS
-  have hsum_ge : 7 * m ≤ ∑ j ∈ Finset.range m, (D ∩ clauseLift j bclauseFin).card := by
-    calc 7 * m = ∑ _ ∈ Finset.range m, 7 := by simp [mul_comm]
-      _ ≤ ∑ j ∈ Finset.range m, (D ∩ clauseLift j bclauseFin).card :=
-        Finset.sum_le_sum fun j hj ↦ hBclause_ge j (Finset.mem_range.mp hj)
-  have hBall_eq_D : Ball = D := Finset.eq_of_subset_of_card_le hBall_sub (by
-    rw [hBall_card]; dsimp only [reductionBound] at hD_card; omega)
-  have hBclause_eq : ∀ j < m, (D ∩ clauseLift j bclauseFin).card = 7 := by
-    intro j hj
-    by_contra hne
-    have hgt : 7 < (D ∩ clauseLift j bclauseFin).card := by have := hBclause_ge j hj; omega
-    have hsum_gt : 7 * m < ∑ i ∈ Finset.range m, (D ∩ clauseLift i bclauseFin).card := by
-      calc 7 * m = ∑ _ ∈ Finset.range m, 7 := by simp [mul_comm]
-        _ < ∑ i ∈ Finset.range m, (D ∩ clauseLift i bclauseFin).card :=
-          Finset.sum_lt_sum (fun i hi ↦ hBclause_ge i (Finset.mem_range.mp hi))
-            ⟨j, Finset.mem_range.mpr hj, hgt⟩
+  have hmin (j : ℕ) (hj : j ∈ Finset.range m) := hBclause_ge j (Finset.mem_range.mp hj)
+  have hsum : (∑ _ ∈ Finset.range m, 7) =
+      ∑ j ∈ Finset.range m, (D ∩ clauseLift j bclauseFin).card := by
+    apply le_antisymm (Finset.sum_le_sum hmin)
     have hle := Finset.card_le_card hBall_sub
     rw [hBall_card] at hle
-    dsimp only [reductionBound] at hD_card; omega
-  have hBlit_eq_one : ∀ j < m, ∀ r : Fin 3, (D ∩ clauseLift j (blitFin r)).card = 1 := by
-    intro j hj r
-    have := hBclause_eq j hj; have := hBclause_sum j hj
+    dsimp only [reductionBound] at hD_card
+    rw [show (∑ _ ∈ Finset.range m, (7 : ℕ)) = 7 * m by simp [Nat.mul_comm]]
+    omega
+  have hBall_eq_D : Ball = D := Finset.eq_of_subset_of_card_le hBall_sub (by
+    simpa [hBall_card, ← hsum, m, reductionBound, Nat.mul_comm] using hD_card)
+  have hbucketSizes (j : ℕ) (hj : j < m) :
+      (∀ r : Fin 3, (D ∩ clauseLift j (blitFin r)).card = 1) ∧
+        (D ∩ clauseLift j b5List.toFinset).card = 2 := by
+    have := (Finset.sum_eq_sum_iff_of_le hmin).mp hsum j (Finset.mem_range.mpr hj)
+    have := hBclause_sum j hj
     have := hBlit_ge j hj 0; have := hBlit_ge j hj 1; have := hBlit_ge j hj 2
     have := hB5_ge j hj
-    have hr : r = 0 ∨ r = 1 ∨ r = 2 := by fin_cases r <;> simp
-    rcases hr with rfl | rfl | rfl <;> omega
-  have hB5_eq_two : ∀ j < m, (D ∩ clauseLift j b5List.toFinset).card = 2 := by
-    intro j hj
-    have := hBclause_eq j hj; have := hBclause_sum j hj
-    have := hBlit_eq_one j hj 0; have := hBlit_eq_one j hj 1; have := hBlit_eq_one j hj 2
-    omega
+    constructor
+    · intro r
+      rcases (show ∀ r : Fin 3, r = 0 ∨ r = 1 ∨ r = 2 by decide) r with rfl | rfl | rfl <;> omega
+    · omega
   have he_not_D : ∀ idx < 3 * m, (nextOcc φ idx).isSome → ∀ b < 2,
       34 * m + 5 * (2 * idx + b) + 0 ∉ D := fun _ hidx hn _ hb hmem ↦ by
     rw [← hBall_eq_D] at hmem
@@ -746,46 +733,19 @@ private theorem dom_bucket_data {φ : CNF ℕ} (hφ : φ.IsExactThreeDistinct) {
       (34 * j + 6 * r ∉ D ∧ 34 * j + 6 * r + 5 ∈ D) := by
     intro j hj r hr
     let rf : Fin 3 := ⟨r, hr⟩
-    obtain ⟨x, hx_eq⟩ := Finset.card_eq_one.mp (hBlit_eq_one j hj rf)
-    have hx_in : x ∈ D ∩ clauseLift j (blitFin rf) := hx_eq ▸ Finset.mem_singleton_self x
-    have hxD : x ∈ D := (Finset.mem_inter.mp hx_in).1
-    obtain ⟨gx, hgx, rfl⟩ := Finset.mem_image.mp (Finset.mem_inter.mp hx_in).2
-    have hnot_other : ∀ g : Fin 34, g ∈ blitFin rf → g ≠ gx → 34 * j + g.val ∉ D :=
-      fun g hg hne hgD ↦ by
-        have : 34 * j + g.val ∈ D ∩ clauseLift j (blitFin rf) :=
-          Finset.mem_inter.mpr ⟨hgD, Finset.mem_image.mpr ⟨g, hg, rfl⟩⟩
-        rw [hx_eq, Finset.mem_singleton] at this
-        exact hne (Fin.ext (by omega))
-    have hp_contra : ∀ (q : Fin 2), 34 * j + (6 * r + 3 + q.val) ∉ D →
-        34 * j + 6 * r ∉ D → 34 * j + 6 * r + 5 ∉ D → False := by
-      intro q hp_not ht_not hf_not
-      let pq : Fin 34 := ⟨6 * r + 3 + q.val, by omega⟩
-      have hpv : 34 * j + pq.val ∈ redVertices φ := mem_redVertices_iff.mpr (Or.inl (by omega))
-      obtain ⟨u, hu⟩ :=
-        Finset.card_pos.mp (Nat.lt_of_lt_of_le Nat.zero_lt_one (hD_dom _ hpv hp_not).1)
-      simp only [Finset.mem_filter] at hu
-      obtain ⟨g', rfl, hca⟩ := clause_neighbor_of_no_conn hφ hD_sub he_not_D hj pq hu.1 hu.2
-      have hpn := clause_p_neighbors rf q g' hca
-      dsimp [rf] at hpn
-      rcases hpn with h | h
-      · exact ht_not (by convert hu.1 using 1; omega)
-      · exact hf_not (by convert hu.1 using 1; omega)
-    have hno5 (h : (⟨6 * r + 5, by omega⟩ : Fin 34) ≠ gx) : 34 * j + 6 * r + 5 ∉ D := by
-      simpa [Nat.add_assoc] using hnot_other ⟨6 * r + 5, by omega⟩ (by simp [blitFin, rf]) h
-    simp only [blitFin, Finset.mem_insert, Finset.mem_singleton] at hgx
-    rcases hgx with rfl | rfl | rfl | rfl
-    · exact Or.inl ⟨hxD, hno5 (by simp [Fin.ext_iff, rf])⟩
-    · exact False.elim (hp_contra 1
-        (hnot_other ⟨6 * r + 4, by omega⟩ (by simp [blitFin, rf]) (by simp [Fin.ext_iff, rf]))
-        (hnot_other ⟨6 * r, by omega⟩ (by simp [blitFin, rf]) (by simp [Fin.ext_iff, rf]))
-        (hno5 (by simp [Fin.ext_iff, rf])))
-    · exact False.elim (hp_contra 0
-        (hnot_other ⟨6 * r + 3, by omega⟩ (by simp [blitFin, rf]) (by simp [Fin.ext_iff, rf]))
-        (hnot_other ⟨6 * r, by omega⟩ (by simp [blitFin, rf]) (by simp [Fin.ext_iff, rf]))
-        (hno5 (by simp [Fin.ext_iff, rf])))
-    · exact Or.inr ⟨hnot_other ⟨6 * r, by omega⟩ (by simp [blitFin, rf])
-        (by simp [Fin.ext_iff, rf]), by simpa [Nat.add_assoc] using hxD⟩
-  exact ⟨hc1_mem, hc2_mem, hs_mem, hBall_eq_D, hBlit_eq_one, hB5_eq_two, he_not_D, htf_xor⟩
+    have unique := Finset.card_le_one.mp ((hbucketSizes j hj).1 rf).le
+    by_cases ht : 34 * j + 6 * r ∈ D
+    · refine Or.inl ⟨ht, fun hf ↦ ?_⟩
+      have := unique _ (memLitBucket j rf 0 (by decide) ht) _ (memLitBucket j rf 5 (by decide) hf)
+      omega
+    · refine Or.inr ⟨ht, ?_⟩
+      by_contra hf
+      have hp (q : Fin 2) := (literalCovered j hj rf q).resolve_right (not_or.mpr ⟨ht, hf⟩)
+      have := unique _ (memLitBucket j rf 3 (by decide) (hp 0))
+        _ (memLitBucket j rf 4 (by decide) (hp 1))
+      omega
+  exact ⟨hc1_mem, hc2_mem, hs_mem, hBall_eq_D, fun j hj ↦ (hbucketSizes j hj).1,
+    fun j hj ↦ (hbucketSizes j hj).2, he_not_D, htf_xor⟩
 
 /-- The connection chord `e` at `(idx, b)` is outside `D` and already has its claw center `s_e`
 as a selected neighbor, so it has no two further selected neighbors among the clause vertices. -/

@@ -270,8 +270,8 @@ theorem exists_polyTimeCTTReducible_hausdorff {α β : Type} {encA : α ↪ List
     {encB : β ↪ List Bool} {B : Set β} {k : ℕ} {r : α → ℕ} {q : α × ℕ → β}
     {d : α × List Bool → Bool} (hB : ∃ A : Set ℕ, PolyTimeCTTReducible encB encUnary B A)
     (hr : ComputableInPolyTime r encA encUnary)
-    (hq : ComputableInPolyTime q (encPair encA encUnary) encB)
-    (hd : ComputableInPolyTime d (encPair encA encBits) encBool) (hk : ∀ a, r a ≤ k) (j : ℕ) :
+    (hq : ComputableInPolyTime q (encProd encA encUnary) encB)
+    (hd : ComputableInPolyTime d (encProd encA encBits) encBool) (hk : ∀ a, r a ≤ k) (j : ℕ) :
     ∃ A : Set ℕ, PolyTimeCTTReducible encA encUnary
       {a | Hausdorff (fun v => d (a, v)) (truthTableAnswers (q ⁻¹' B) r a) j} A := by
   classical

@@ -15,6 +15,7 @@ public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.EnvyFree
 public import CslibFrontier.GameTheory.Mechanism.SponsoredSearch.VCG
 public import CslibFrontier.GameTheory.Mechanism.VCG
 import CslibFrontier.Foundations.MeasureTheory.Integral.IntervalPrimitive
+import CslibFrontier.Foundations.MeasureTheory.Integral.MonotoneBounds
 import CslibFrontier.Foundations.MeasureTheory.Integral.PiUpdate
 import Mathlib.Analysis.Calculus.Deriv.Add
 import Mathlib.Analysis.Calculus.Deriv.Comp
@@ -1580,17 +1581,13 @@ theorem gfpEquilibriumBid_bounds {μ : Fin k → ℝ} (hμ : Antitone μ) (hμ_n
       (measureReal_mono (subset_univ _)).trans_eq probReal_univ⟩
   have hXpos : 0 < interimCtrPoly μ n (ν.real (Iic v)) := interimCtrPoly_pos hμ_nn hμ0 hn hFmem
   have hXmono := monotoneOn_interimCtrPoly_comp hμ hμ_nn ν n
-  have hInt : IntervalIntegrable (fun z => interimCtrPoly μ n (ν.real (Iic z))) volume 0 v :=
-    hXmono.intervalIntegrable
   have hnonneg : 0 ≤ ∫ z in (0 : ℝ)..v, interimCtrPoly μ n (ν.real (Iic z)) :=
     intervalIntegral.integral_nonneg hv.1 fun _ _ =>
       interimCtrPoly_nonneg hμ_nn n
         ⟨measureReal_nonneg, (measureReal_mono (subset_univ _)).trans_eq probReal_univ⟩
   have hle : ∫ z in (0 : ℝ)..v, interimCtrPoly μ n (ν.real (Iic z)) ≤
       v * interimCtrPoly μ n (ν.real (Iic v)) := by
-    have := intervalIntegral.integral_mono_on hv.1 hInt intervalIntegrable_const fun z hz =>
-      hXmono hz.2
-    simpa only [intervalIntegral.integral_const, sub_zero, smul_eq_mul] using this
+    simpa only [sub_zero] using ((hXmono.monotoneOn _).intervalIntegral_bounds hv.1).2
   simp only [gfpEquilibriumBid, not_le.2 hvpos, ↓reduceIte]
   exact ⟨sub_nonneg.2 ((div_le_iff₀ hXpos).2 hle), sub_le_self _ (div_nonneg hnonneg hXpos.le)⟩
 
@@ -1611,17 +1608,9 @@ private theorem gfpEquilibriumBid_pos {μ : Fin k → ℝ} (hμ : Antitone μ) (
     strictMonoOn_interimCtrPoly hμ hμ_nn hn hdrop (hFmem _) (hFmem _)
       (FirstPrice.hasValueDensity_strictMonoOn_measureReal_Iic hν hhalf ⟨hv.1.le, hv.2⟩
         (by linarith [hv.1]))
-  have h1 : ∫ z in (0 : ℝ)..v / 2, interimCtrPoly μ n (ν.real (Iic z)) ≤
-      (v / 2) * interimCtrPoly μ n (ν.real (Iic (v / 2))) := by
-    have := intervalIntegral.integral_mono_on (by linarith [hv.1] : (0 : ℝ) ≤ v / 2)
-      (hXmono.intervalIntegrable (μ := volume)) intervalIntegrable_const fun z hz => hXmono hz.2
-    simpa only [intervalIntegral.integral_const, sub_zero, smul_eq_mul] using this
-  have h2 : ∫ z in (v / 2 : ℝ)..v, interimCtrPoly μ n (ν.real (Iic z)) ≤
-      (v / 2) * interimCtrPoly μ n (ν.real (Iic v)) := by
-    have := intervalIntegral.integral_mono_on (by linarith [hv.1] : v / 2 ≤ v)
-      (hXmono.intervalIntegrable (μ := volume)) intervalIntegrable_const fun z hz => hXmono hz.2
-    simpa only [intervalIntegral.integral_const, smul_eq_mul, show v - v / 2 = v / 2 by ring]
-      using this
+  have h1 :=
+    ((hXmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : (0 : ℝ) ≤ v / 2)).2
+  have h2 := ((hXmono.monotoneOn _).intervalIntegral_bounds (by linarith [hv.1] : v / 2 ≤ v)).2
   have hsplit := intervalIntegral.integral_add_adjacent_intervals
     (a := (0 : ℝ)) (b := v / 2) (c := v)
     (hXmono.intervalIntegrable (μ := volume)) (hXmono.intervalIntegrable (μ := volume))
@@ -1664,21 +1653,12 @@ theorem strictMonoOn_gfpEquilibriumBid {μ : Fin k → ℝ} (hμ : Antitone μ) 
     have h1 : 0 ≤ ∫ z in (0 : ℝ)..u / 2, interimCtrPoly μ n (ν.real (Iic z)) :=
       intervalIntegral.integral_nonneg (by linarith) fun _ _ =>
         interimCtrPoly_nonneg hμ_nn n (hFmem _)
-    have h2 : (u / 2) * interimCtrPoly μ n (ν.real (Iic (u / 2))) ≤
-        ∫ z in (u / 2 : ℝ)..u, interimCtrPoly μ n (ν.real (Iic z)) := by
-      have := intervalIntegral.integral_mono_on (by linarith : u / 2 ≤ u) intervalIntegrable_const
-        (hXmono.intervalIntegrable (μ := volume)) fun z hz => hXmono hz.1
-      simpa only [intervalIntegral.integral_const, smul_eq_mul, show u - u / 2 = u / 2 by ring]
-        using this
+    have h2 := ((hXmono.monotoneOn _).intervalIntegral_bounds (by linarith : u / 2 ≤ u)).1
     have hpos : 0 < (u / 2) * interimCtrPoly μ n (ν.real (Iic (u / 2))) :=
       mul_pos (by linarith) (interimCtrPoly_pos hμ_nn hμ0 (by omega)
         ⟨FirstPrice.hasValueDensity_measureReal_Iic_pos hν (by linarith), (hFmem _).2⟩)
     linarith
-  have hIuv : ∫ z in u..v, interimCtrPoly μ n (ν.real (Iic z)) ≤
-      (v - u) * interimCtrPoly μ n (ν.real (Iic v)) := by
-    have := intervalIntegral.integral_mono_on huv.le (hXmono.intervalIntegrable (μ := volume))
-      intervalIntegrable_const fun z hz => hXmono hz.2
-    simpa only [intervalIntegral.integral_const, smul_eq_mul] using this
+  have hIuv := ((hXmono.monotoneOn _).intervalIntegral_bounds huv.le).2
   have hsplit := intervalIntegral.integral_add_adjacent_intervals
     (a := (0 : ℝ)) (b := u) (c := v)
     (hXmono.intervalIntegrable (μ := volume)) (hXmono.intervalIntegrable (μ := volume))

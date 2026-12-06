@@ -178,24 +178,24 @@ parse $x$ into a length $i := \mathrm{decodeLen}\ n\ x \le n + \mathrm{copyOverh
 $\Pi := \mathrm{decodeProg}\ n\ x$ of length at most $i$, run the universal multi-tape Turing
 machine on $\Pi$ for $t(n)$ steps, and output the framed pair `(i, universalTMRunFor Π (t n))`. -/
 noncomputable def liuPassCore (t : ℕ → ℕ) (n : ℕ) (x : List Bool) : List Bool :=
-  encPair encUnary (encOption encBits)
+  encProd encUnary (encSilentOption encBits)
     (decodeLen n x, DescriptionMethod.universalTMRunFor (decodeProg n x) (t n))
 
 /-- Framed target output corresponding to program length `i` and halting output `some y`. -/
 def targetImage (i : ℕ) (y : List Bool) : List Bool :=
-  encPair encUnary (encOption encBits) (i, some y)
+  encProd encUnary (encSilentOption encBits) (i, some y)
 
 @[simp]
 theorem targetImage_inj {i₁ i₂ : ℕ} {y₁ y₂ : List Bool} :
     targetImage i₁ y₁ = targetImage i₂ y₂ ↔ i₁ = i₂ ∧ y₁ = y₂ := by
-  rw [targetImage, targetImage, (encPair encUnary (encOption encBits)).injective.eq_iff,
+  rw [targetImage, targetImage, (encProd encUnary (encSilentOption encBits)).injective.eq_iff,
     Prod.mk.injEq, Option.some.injEq]
 
 theorem liuPassCore_eq_targetImage_iff {t : ℕ → ℕ} {n i : ℕ} {x y : List Bool} :
     liuPassCore t n x = targetImage i y ↔
       decodeLen n x = i ∧
         DescriptionMethod.universalTMRunFor (decodeProg n x) (t n) = some y := by
-  rw [liuPassCore, targetImage, (encPair encUnary (encOption encBits)).injective.eq_iff,
+  rw [liuPassCore, targetImage, (encProd encUnary (encSilentOption encBits)).injective.eq_iff,
     Prod.mk.injEq]
 
 /-! ### Polynomial-time computability of schedule and core -/
@@ -257,7 +257,7 @@ private theorem computableInPolyTime_targetImage {α : Type} {input : α ↪ Lis
 theorem computableInPolyTime_liuPassCore {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary) :
     ComputableInPolyTime (fun p : ℕ × List Bool => liuPassCore t p.1 p.2)
-      (encPair encUnary encBits) encBits :=
+      (encProd encUnary encBits) encBits :=
   computableInPolyTime_liuPassCoreWithInput ht
     (ComputableInPolyTime.fst encUnary encBits)
     (ComputableInPolyTime.snd encUnary encBits)
@@ -402,10 +402,10 @@ private noncomputable def coinBudget (cA dA n : ℕ) : ℕ :=
 
 private theorem le_coinBudget (cA dA : ℕ) {n i : ℕ} {y : List Bool}
     (hy : y.length = n) (hi : i ≤ maxComplexity n) :
-    cA * ((encPair encUnary encBits (n, targetImage i y)).length + 1) ^ dA ≤
+    cA * ((encProd encUnary encBits (n, targetImage i y)).length + 1) ^ dA ≤
       coinBudget cA dA n := by
-  rw [coinBudget, targetImage, length_encPair, encBits_apply, length_encPair]
-  simp only [encUnary_apply, List.length_replicate, encOption_some, List.length_cons,
+  rw [coinBudget, targetImage, length_encProd, encBits_apply, length_encProd]
+  simp only [encUnary_apply, List.length_replicate, encSilentOption_some, List.length_cons,
     encBits_apply, hy]
   exact Nat.mul_le_mul_left cA (Nat.pow_le_pow_left (by omega) dA)
 
@@ -413,12 +413,12 @@ private theorem isPPTOn_heuristic {t : ℕ → ℕ}
     (ht : ComputableInPolyTime t encUnary encUnary)
     {cA dA : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
     (hevalA : ComputableInPolyTime (fun p : (ℕ × List Bool) × List Bool => evalA p.1 p.2)
-      (encPair (encPair encUnary encBits) encBits) encBits) :
+      (encProd (encProd encUnary encBits) encBits) encBits) :
     IsPPTOn encBits encNat
       (fun y : List Bool =>
         heuristicCand t evalA y <$> BitString.sampleList (coinBudget cA dA y.length)) := by
-  let E2 := encPair encBits encBits
-  let E3 := encPair E2 encUnary
+  let E2 := encProd encBits encBits
+  let E3 := encProd E2 encUnary
   have hlen_y : ComputableInPolyTime (fun y : List Bool => y.length) encBits encUnary :=
     ComputableInPolyTime.encoding_length encBits
   have hmax_y : ComputableInPolyTime
@@ -494,7 +494,7 @@ private theorem isPPTOn_heuristic {t : ℕ → ℕ}
 private theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} (ht : ∀ n, n + 1 ≤ t n)
     {A : Inverter} {cA dA : ℕ} {evalA : (ℕ × List Bool) → List Bool → List Bool}
     (hlawA : ∀ (a : ℕ × List Bool) (length : ℕ),
-      cA * ((encPair encUnary encBits a).length + 1) ^ dA ≤ length →
+      cA * ((encProd encUnary encBits a).length + 1) ^ dA ≤ length →
         ProbComp.eval (A a.1 a.2) = (BitString.uniformList length).map (evalA a))
     (n : ℕ) :
     (2 ^ (lenWidth n + Kolmogorov.copyOverhead) : ENNReal)⁻¹ *
@@ -567,7 +567,7 @@ private theorem heuristic_fail_mul_le_family_fail {t : ℕ → ℕ} (ht : ∀ n,
       rw [hplantBS_ofFn]
       exact liuPassCore_plant ht hy
     have hbudget :
-        cA * ((encPair encUnary encBits
+        cA * ((encProd encUnary encBits
             (n, targetImage (timeBoundedNat t (List.ofFn y)) (List.ofFn y))).length + 1) ^ dA ≤
           B :=
       le_coinBudget cA dA hy hi_le

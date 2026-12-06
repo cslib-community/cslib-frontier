@@ -241,7 +241,7 @@ private lemma arity_pt :
 
 private lemma firstStep_pt :
     ComputableInPolyTime (fun p : (ℕ × ℕ) × (ArithQBF.Kind × ℕ) => firstStep p.1 p.2)
-      (encPair (encPair encUnary encUnary) encArithToken) (encPair encUnary encUnary) := by
+      (encProd (encProd encUnary encUnary) encArithToken) (encProd encUnary encUnary) := by
   have := arity_pt
   unfold firstStep
   fun_prop
@@ -252,13 +252,13 @@ theorem computableInPolyTime_firstLen :
     ComputableInPolyTime firstLen (encList encArithToken) encUnary := by
   have hfold : ComputableInPolyTime
       (fun ts : List (ArithQBF.Kind × ℕ) => ts.foldl firstStep (1, 0))
-      (encList encArithToken) (encPair encUnary encUnary) :=
+      (encList encArithToken) (encProd encUnary encUnary) :=
     foldl_of_bounded_growth (list := id) (encA := encArithToken) id' (const (1, 0)) firstStep_pt
       (growth := 3) fun st t => by
         unfold firstStep
         split_ifs
         · omega
-        · simp only [length_encPair, encUnary_apply, List.length_replicate]
+        · simp only [length_encProd, encUnary_apply, List.length_replicate]
           cases t.1 <;> simp [ArithQBF.Kind.arity] <;> omega
   unfold firstLen
   exact (snd encUnary encUnary).comp hfold

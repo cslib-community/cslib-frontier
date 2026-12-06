@@ -58,12 +58,6 @@ private def bitsGetElemProgram : CounterProgram where
      halt []]
   registers := 4
 
-private theorem bounded4_regs {B a₀ a₁ a₂ a₃ : ℕ}
-    (h₀ : a₀ ≤ B) (h₁ : a₁ ≤ B) (h₂ : a₂ ≤ B) (h₃ : a₃ ≤ B) :
-    ∀ r ∈ [a₀, a₁, a₂, a₃], r ≤ B := by
-  simp only [List.mem_cons, List.not_mem_nil, or_false]
-  omega
-
 private def valBits : List Bool → ℕ
   | [] => 0
   | b :: bs => (if b then 1 else 0) + 2 * valBits bs
@@ -102,7 +96,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
     (hB : 2 * w.length + 1 + i.bits.length + 1 ≤ B) :
     ∃ s, bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
       bitsGetElemProgram.init s ∧
-      bitsGetElemProgram.instr s.1 = .halt (encOption encBool w[i]?) ∧
+      bitsGetElemProgram.instr s.1 = .halt (encSilentOption encBool w[i]?) ∧
       ∀ r ∈ s.2, r ≤ B := by
   have scan : ∀ j ≤ w.length,
       bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
@@ -123,7 +117,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
       valBits (i.bits.take j) ≤ 2 * w.length →
       ∃ s, bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
         (3, [w.length, j, 2 ^ j, valBits (i.bits.take j)]) s ∧
-        bitsGetElemProgram.instr s.1 = .halt (encOption encBool w[i]?) ∧
+        bitsGetElemProgram.instr s.1 = .halt (encSilentOption encBool w[i]?) ∧
         ∀ r ∈ s.2, r ≤ B := by
     intro j hj
     induction h : i.bits.length - j generalizing j with
@@ -133,7 +127,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
       have hval_eq : valBits (i.bits.take i.bits.length) = i := by
         rw [List.take_length, valBits_bits]
       rw [hval_eq] at hrem ⊢
-      have hb := bounded4_regs (B := B) (a₀ := w.length) (a₁ := i.bits.length)
+      have hb := CounterProgram.forall_mem_four_le (B := B) (a₀ := w.length) (a₁ := i.bits.length)
         (a₂ := 2 ^ i.bits.length) (a₃ := i) (by omega) (by omega) (by omega) (by omega)
       have h3 : bitsGetElemProgram.Reaches (delimit w ++ i.bits) (bitsGetElemProgram.Running B)
           (3, [w.length, i.bits.length, 2 ^ i.bits.length, i])
@@ -156,7 +150,7 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
     | succ _ ih =>
       intro hpow hrem
       have hj_lt : j < i.bits.length := by omega
-      have hb := bounded4_regs (B := B) (a₀ := w.length) (a₁ := j) (a₂ := 2 ^ j)
+      have hb := CounterProgram.forall_mem_four_le (B := B) (a₀ := w.length) (a₁ := j) (a₂ := 2 ^ j)
         (a₃ := valBits (i.bits.take j)) (by omega) (by omega) (by omega) (by omega)
       by_cases hgt : w.length < 2 ^ j
       · have hj_sz : j < i.size := Nat.size_eq_bits_len i ▸ hj_lt
@@ -198,9 +192,10 @@ private theorem bitsGetElem_run (w : List Bool) (i : ℕ) {B : ℕ}
 
 /-- Looking up an optional bit of `w` at a binary index `i` is computable in logarithmic space. -/
 theorem computableInLogSpace_bitsGetElem? :
-    ComputableInLogSpace (fun (w, i) => w[i]?) (encPair encBits encNat) (encOption encBool) := by
+    ComputableInLogSpace (fun (w, i) => w[i]?) (encProd encBits encNat)
+      (encSilentOption encBool) := by
   refine bitsGetElemProgram.computableInLogSpace_of_reaches 1 fun ⟨w, i⟩ => ?_
-  rw [pow_one, encPair_apply, encBits_apply, encNat_apply]
+  rw [pow_one, encProd_apply, encBits_apply, encNat_apply]
   refine bitsGetElem_run w i ?_
   rw [List.length_append, length_delimit]
 

@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Restriction
 import CslibFrontier.Logics.Propositional.Algebraic.SubsetSum
 import Mathlib.Algebra.BigOperators.Fin
 import Mathlib.Algebra.Field.ZMod
@@ -225,5 +226,94 @@ example : NS.RefutableInDegree (contra.toBoolPolys ℚ ++ boolAxioms (Fin 1) ℚ
 example (d : ℕ) : ¬ NS.RefutableInDegree
     (CNF.toBoolPolys ℚ [[((0 : Fin 1), true)]] ++ boolAxioms (Fin 1) ℚ) d := fun ⟨_, hP, _⟩ =>
   CNF.not_satisfiable_of_ns hP ⟨fun _ => true, by decide⟩
+
+/-! ### Completeness degree: `max D (n + 1)` for PC vs. `n + D` for NS -/
+
+private noncomputable abbrev oneAddProd : MvPolynomial (Fin 2) ℚ :=
+  1 + X 0 * X 1
+
+private theorem totalDegree_oneAddProd : oneAddProd.totalDegree = 2 := by
+  have hprod : (X 0 * X 1 : MvPolynomial (Fin 2) ℚ).totalDegree = 2 := by
+    rw [totalDegree_mul_of_isDomain (X_ne_zero 0) (X_ne_zero 1), totalDegree_X, totalDegree_X]
+  rw [oneAddProd,
+    totalDegree_add_eq_right_of_totalDegree_lt (by rw [totalDegree_one, hprod]; omega), hprod]
+
+private theorem not_isBoolSolution_oneAddProd (x : Fin 2 → Bool) :
+    ¬ IsBoolSolution [oneAddProd] x := by
+  intro h
+  have hx := h oneAddProd (List.mem_singleton_self _)
+  simp only [oneAddProd, map_add, map_one, map_mul, eval_X, bitPoint] at hx
+  cases hx0 : x 0 <;> cases hx1 : x 1 <;> simp [hx0, hx1] at hx
+
+private def pairBool (b₀ b₁ : Bool) : Fin 2 → Bool := fun i => if i = 0 then b₀ else b₁
+
+private theorem eval_parallelogram_of_totalDegree_le_one {p : MvPolynomial (Fin 2) ℚ}
+    (hp : p.totalDegree ≤ 1) :
+    eval (bitPoint (pairBool false false)) p + eval (bitPoint (pairBool true true)) p =
+      eval (bitPoint (pairBool true false)) p + eval (bitPoint (pairBool false true)) p := by
+  rw [p.as_sum, map_sum, map_sum, map_sum, map_sum, ← Finset.sum_add_distrib,
+    ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun m hm => ?_
+  have hdeg : m 0 + m 1 ≤ 1 := by
+    have hle : (m.sum fun _ e => e) ≤ 1 := (Finset.le_sup hm).trans hp
+    rwa [Finsupp.sum_fintype _ _ (by simp), Fin.sum_univ_two] at hle
+  have hmon (b₀ b₁ : Bool) :
+      eval (bitPoint (pairBool b₀ b₁)) (monomial m (p.coeff m)) =
+        p.coeff m * (bitVal ℚ b₀ ^ m 0 * bitVal ℚ b₁ ^ m 1) := by
+    rw [eval_monomial, Finsupp.prod_fintype _ _ (fun _ => pow_zero _), Fin.prod_univ_two]
+    simp [bitPoint, pairBool]
+  rw [hmon, hmon, hmon, hmon]
+  have hcases : (m 0 = 0 ∧ m 1 = 0) ∨ (m 0 = 1 ∧ m 1 = 0) ∨ (m 0 = 0 ∧ m 1 = 1) := by omega
+  rcases hcases with ⟨h0, h1⟩ | ⟨h0, h1⟩ | ⟨h0, h1⟩ <;> simp [h0, h1]
+
+/-- For `1 + X₀ X₁` (`n = 2`, `D = 2`), polynomial calculus refutes the system in degree
+`max D (n + 1) = 3` by the refutation bound, whereas Nullstellensatz requires
+degree `n + D = 4` (showing `n + D` is sharp for Nullstellensatz). -/
+example :
+    PC.RefutableInDegree ([oneAddProd] ++ boolAxioms (Fin 2) ℚ) 3 ∧
+    NS.RefutableInDegree ([oneAddProd] ++ boolAxioms (Fin 2) ℚ) 4 ∧
+    ¬ NS.RefutableInDegree ([oneAddProd] ++ boolAxioms (Fin 2) ℚ) 3 := by
+  refine ⟨?_, ?_, ?_⟩
+  · simpa using (PC.refutableInDegree_max_iff (F := [oneAddProd]) (D := 2)
+      (by simpa using totalDegree_oneAddProd.le)).2 not_isBoolSolution_oneAddProd
+  · simpa using (NS.refutableInDegree_iff (F := [oneAddProd]) (D := 2)
+      (by simpa using totalDegree_oneAddProd.le)).2 not_isBoolSolution_oneAddProd
+  · rintro ⟨P, hP, hdeg⟩
+    let G := [oneAddProd] ++ boolAxioms (Fin 2) ℚ
+    let i0 : Fin G.length := ⟨0, by simp [G]⟩
+    have heval (x : Fin 2 → Bool) :
+        eval (bitPoint x) oneAddProd * eval (bitPoint x) (P i0) = 1 := by
+      have h1 := congrArg (eval (bitPoint x)) hP
+      rw [map_sum, map_one, Finset.sum_eq_single i0] at h1
+      · simpa [i0, G] using h1
+      · rintro ⟨k, hk⟩ _ hi
+        cases k with
+        | zero => exact absurd rfl hi
+        | succ k =>
+          have hmem : (boolAxioms (Fin 2) ℚ).get ⟨k, by simpa [G] using hk⟩ ∈
+              boolAxioms (Fin 2) ℚ := List.get_mem _ _
+          obtain ⟨j, hj⟩ := mem_boolAxioms.1 hmem
+          have hget : G.get ⟨k + 1, hk⟩ = boolAxiom j := by
+            simpa [G] using hj.symm
+          rw [map_mul, hget, eval_boolAxiom, zero_mul]
+      · intro h; exact absurd (Finset.mem_univ i0) h
+    have h00 : eval (bitPoint (pairBool false false)) (P i0) = 1 := by
+      simpa [oneAddProd, bitPoint, pairBool] using heval (pairBool false false)
+    have h10 : eval (bitPoint (pairBool true false)) (P i0) = 1 := by
+      simpa [oneAddProd, bitPoint, pairBool] using heval (pairBool true false)
+    have h01 : eval (bitPoint (pairBool false true)) (P i0) = 1 := by
+      simpa [oneAddProd, bitPoint, pairBool] using heval (pairBool false true)
+    have h11 : eval (bitPoint (pairBool true true)) (P i0) = 1 / 2 := by
+      have h := heval (pairBool true true)
+      simp [oneAddProd, bitPoint, pairBool] at h
+      linarith
+    have hpne : P i0 ≠ 0 := fun h => by simp [h] at h00
+    have hdp : oneAddProd.totalDegree + (P i0).totalDegree ≤ 3 := by
+      have := (NS.degree_le_iff.1 hdeg) i0 hpne
+      simpa [i0, G] using this
+    have hp1 : (P i0).totalDegree ≤ 1 := by
+      have := totalDegree_oneAddProd; omega
+    have hpar := eval_parallelogram_of_totalDegree_le_one hp1
+    linarith
 
 end CslibFrontierTests.ProofComplexity.Algebraic

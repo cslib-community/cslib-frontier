@@ -102,10 +102,10 @@ def IsMerlinArthurVerifier (enc : α ↪ List Bool) (q p : Polynomial ℕ) (V : 
 random strings, with respect to the encoding `enc` of instances [Babai][Babai1985]. -/
 def MA (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsMerlinArthurVerifier enc q p V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsMerlinArthurVerifier enc q p V A}
 
 theorem mem_MA : A ∈ MA enc ↔ ∃ (q p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsMerlinArthurVerifier enc q p V A :=
   Iff.rfl
 
@@ -147,10 +147,10 @@ strings and replies, with respect to the encoding `enc` of instances
 [Babai][Babai1985], [Babai and Moran][BabaiMoran1988]. -/
 def AM (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧ IsArthurMerlinVerifier enc p q V A}
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧ IsArthurMerlinVerifier enc p q V A}
 
 theorem mem_AM : A ∈ AM enc ↔ ∃ (p q : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTime V (encPair enc encBits) encBool ∧
+    ComputableInPolyTime V (encProd enc encBits) encBool ∧
       IsArthurMerlinVerifier enc p q V A :=
   Iff.rfl
 
@@ -200,9 +200,9 @@ each of two consecutive blocks. -/
 private theorem exists_truncated_verifier_append {encB : β ↪ List Bool} {f : α → β}
     (hf : ComputableInPolyTime f enc encB) (p₁ p₂ : Polynomial ℕ)
     {V : β × List Bool → Bool}
-    (hV : ComputableInPolyTime V (encPair encB encBits) encBool) :
+    (hV : ComputableInPolyTime V (encProd encB encBits) encBool) :
     ∃ (P₁ P₂ : Polynomial ℕ) (V' : α × List Bool → Bool),
-      ComputableInPolyTime V' (encPair enc encBits) encBool ∧
+      ComputableInPolyTime V' (encProd enc encBits) encBool ∧
       (∀ a, p₁.eval (encB (f a)).length ≤ P₁.eval (enc a).length) ∧
       (∀ a, p₂.eval (encB (f a)).length ≤ P₂.eval (enc a).length) ∧
       ∀ (a : α) (u : Fin (P₁.eval (enc a).length) → Bool)

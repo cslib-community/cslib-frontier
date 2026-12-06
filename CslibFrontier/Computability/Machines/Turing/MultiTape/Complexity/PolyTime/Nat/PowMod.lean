@@ -77,35 +77,35 @@ private theorem powMod_eq (a e m : ℕ) :
 /-- Modular exponentiation with the modulus `m + 1`, which is positive. -/
 private theorem computableInPolyTime_powMod_succ :
     ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.1 ^ p.2.1 % (p.2.2 + 1))
-      (encPair encNat (encPair encNat encNat)) encNat := by
+      (encProd encNat (encProd encNat encNat)) encNat := by
   have hpar : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => (p.1, p.2.2 + 1))
-      (encPair encNat (encPair encNat encNat)) (encPair encNat encNat) := by
+      (encProd encNat (encProd encNat encNat)) (encProd encNat encNat) := by
     fun_prop
   have hlist : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => p.2.1.bits.reverse)
-      (encPair encNat (encPair encNat encNat)) encBits := by
+      (encProd encNat (encProd encNat encNat)) encBits := by
     fun_prop
   have hinit : ComputableInPolyTime (fun p : ℕ × ℕ × ℕ => 1 % (p.2.2 + 1))
-      (encPair encNat (encPair encNat encNat)) encNat := by
+      (encProd encNat (encProd encNat encNat)) encNat := by
     exact ComputableInPolyTime.binary_mod' (.const 1)
       (ComputableInPolyTime.binary_add'
-        (ComputableInPolyTime.snd encNat (encPair encNat encNat)).snd' (.const 1))
+        (ComputableInPolyTime.snd encNat (encProd encNat encNat)).snd' (.const 1))
   have hstep : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × ℕ) × Bool => step q.1.1 q.1.2 q.2)
-      (encPair (encPair (encPair encNat encNat) encNat) encBool) encNat := by
+      (encProd (encProd (encProd encNat encNat) encNat) encBool) encNat := by
     unfold step
     have hstate := ComputableInPolyTime.fst
-      (encPair (encPair encNat encNat) encNat) encBool
+      (encProd (encProd encNat encNat) encNat) encBool
     have hbit := ComputableInPolyTime.snd
-      (encPair (encPair encNat encNat) encNat) encBool
+      (encProd (encProd encNat encNat) encNat) encBool
     have hm := hstate.fst'.snd'
     have hr := hstate.snd'
     exact ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul'
         (ComputableInPolyTime.binary_mod' (ComputableInPolyTime.binary_mul' hr hr) hm)
         (hbit.ite' hstate.fst'.fst' (.const 1))) hm
-  have hfold := ComputableInPolyTime.foldlWith (encP := encPair encNat encNat)
+  have hfold := ComputableInPolyTime.foldlWith (encP := encProd encNat encNat)
     (encA := encBool) (encL := encBits) (encB := encNat) hpar hlist hinit hstep
-    (B := fun p => (encPair encNat (encPair encNat encNat) p).length)
+    (B := fun p => (encProd encNat (encProd encNat encNat) p).length)
     (PolyBounded.self)
     (fun p i _ => by
       rw [foldl_step]
@@ -115,9 +115,9 @@ private theorem computableInPolyTime_powMod_succ :
             simp only [encNat_apply]
             rw [Nat.size_eq_bits_len, Nat.size_eq_bits_len]
             exact Nat.size_le_size hle
-        _ ≤ (encPair encNat encNat p.2).length := length_le_encPair_right encNat encNat p.2
-        _ ≤ (encPair encNat (encPair encNat encNat) p).length :=
-          length_le_encPair_right encNat (encPair encNat encNat) p)
+        _ ≤ (encProd encNat encNat p.2).length := length_le_encProd_right encNat encNat p.2
+        _ ≤ (encProd encNat (encProd encNat encNat) p).length :=
+          length_le_encProd_right encNat (encProd encNat encNat) p)
   simpa only [powMod_eq] using hfold
 
 end BinaryPowMod

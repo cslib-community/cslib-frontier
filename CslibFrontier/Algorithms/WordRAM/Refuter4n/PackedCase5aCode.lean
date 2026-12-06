@@ -93,8 +93,7 @@ private theorem exec_argC0 {w : ℕ} (z : Data 32) :
 
 /-- The decoding of the candidate `q = Reg.tmp₂` of the pair search for `p = Reg.passVar`
 (`pairCandArgsCode`, then `pairCandSelCode`): the partner `q / 8` in `Reg.pairFst`, the selected
-bias bits in `Reg.argD` and `Reg.argA`, and every register from `14` on outside any list `C` that
-contains the five that the two programs write. -/
+bias bits in `Reg.argD` and `Reg.argA`, and the frame of `pairCandArgsCode` on the caller's bank. -/
 private theorem exec_aoCand {w N E q p : ℕ} (z : Data 32) (hq : z.regs Reg.tmp₂ = q)
     (hN : z.regs Reg.argN = N) (hE : z.regs Reg.numE = E) (hv : z.regs Reg.passVar = p)
     (hfq : Fits w q) (hfNE : Fits w (N + E)) (h4 : 4 ≤ w) :
@@ -102,20 +101,15 @@ private theorem exec_aoCand {w N E q p : ℕ} (z : Data 32) (hq : z.regs Reg.tmp
       z₂.mem = z.mem ∧ z₂.regs Reg.pairFst = q / 8 ∧
       z₂.regs Reg.argD = (if q.testBit 2 && q / 8 != p then q.testBit 1 else q.testBit 0).toNat ∧
       z₂.regs Reg.argA = (if q.testBit 2 && q / 8 != p then q.testBit 0 else q.testBit 1).toNat ∧
-      ∀ C : List (Fin 32), (∀ j ∈ [Reg.argD, Reg.argA, Reg.pairFst, Reg.tmp₁, Reg.pairSnd], j ∈ C) →
-        ∀ i : Fin 32, 14 ≤ i.val → i ∉ C → z₂.regs i = z.regs i := by
+      Set.EqOn z₂.regs z.regs (keptRegs pairCandArgsChanged) := by
   obtain ⟨z₁, e₁, m₁, d₄₁, f₁, D₁, A₁, d₇₁, d₈₁, -, -, -, -, r₁⟩ :=
     exec_pairCandArgsCode z hq rfl rfl hN hE hfq hfNE h4
   obtain ⟨z₂, e₂, m₂, D₂, A₂, r₂⟩ := exec_pairCandSelCode (w := w) z₁ d₄₁ d₇₁ d₈₁
-    ((r₁ Reg.passVar (by decide) (by decide) (by decide) (by decide) (by decide)
-      (by decide)).trans hv) D₁ A₁
-  have h₁ : ∀ j ∈ [Reg.argD, Reg.argA], j ∈ [Reg.argD, Reg.argA, Reg.pairFst, Reg.tmp₁,
-    Reg.pairSnd] := by decide
-  have h₂ : ∀ j ∈ [Reg.pairFst, Reg.argD, Reg.argA, Reg.tmp₁, Reg.pairSnd], j ∈ [Reg.argD,
-    Reg.argA, Reg.pairFst, Reg.tmp₁, Reg.pairSnd] := by decide
-  exact ⟨z₁, z₂, e₁, e₂, m₂.trans m₁, (r₂ _ (by decide) (by decide) (by decide)).trans f₁, D₂, A₂,
-    fun C hC i hi hL => (pairCandSel_frame (fun j hj => hC j (h₁ j hj)) r₂ i hi hL).trans
-      (pairCandArgsCode_frame (fun j hj => hC j (h₂ j hj)) r₁ i hi hL)⟩
+    ((r₁ (x := Reg.passVar) (by decide)).trans hv) D₁ A₁
+  have hs := r₂.mono (show keptRegs pairCandArgsChanged ⊆ keptRegs pairCandSelChanged 0 from by
+    change ∀ i : Fin 32, i ∈ keptRegs pairCandArgsChanged → i ∈ keptRegs pairCandSelChanged 0
+    decide)
+  exact ⟨z₁, z₂, e₁, e₂, m₂.trans m₁, (r₂ (by decide)).trans f₁, D₂, A₂, hs.trans r₁⟩
 
 open Reg in
 /-- The literal of the spill cell `Z + j`: its code into `Reg.argB` and `0` into `Reg.argC`. -/
@@ -157,9 +151,11 @@ private theorem exec_aoRestrict {w b N E n Z G i j xv la : ℕ} {P : PackedState
     haN (by omega) h4 hw haddr (by rw [m₃, m₁]; exact hI) hP
   dsimp only [Layout.pairAddr, Nat.add_zero] at ey Iy my
   refine ⟨y, (e₁.seq (e₃.seq ey)).mono (by omega), Iy,
-    hP.restrictAvoid hxN haN (by omega : 0 ≤ 1), fun r hr hL => ?_, by regs_frame, by regs_frame,
+    hP.restrictAvoid hxN haN (by omega : 0 ≤ 1), fun r hr hL => ?_,
+    (ry (by decide)).trans (by regs_frame), (ry (by decide)).trans (by regs_frame),
     fun c hc => by rw [my c hc, m₃, m₁]⟩
-  rw [restrictCode_frame (by decide) ry r hr hL, r₃ r hr, r₁ r] <;> rintro rfl <;>
+  rw [(ry.mono (keptRegs_subset (B := pairInSystemChanged) (by decide)))
+    ⟨hr, hL⟩, r₃ r hr, r₁ r] <;> rintro rfl <;>
     first | exact absurd hr (by decide) | exact hL (by decide)
 
 open Reg in
@@ -200,18 +196,16 @@ private theorem exec_aoDelCon {w b N E n Z i K : ℕ} {P : PackedState} (z : Dat
     (hI : Stored ⟨b, N, E, n⟩ P z.mem) (hP : CodeOK N E n P) :
     ∃ y, ExecWithin w (aoDelCon i) z y (deleteConstraintTime N E + 3) ∧
       Stored ⟨b, N, E, n⟩ (pDeleteConstraint N P (childOfCode N K)) y.mem ∧
-      (∀ r : Fin 32, 14 ≤ r.val → r ≠ Reg.passBase → r ≠ Reg.passLen → r ≠ Reg.passVar →
-        r ≠ Reg.passWord → r ≠ Reg.argA → r ≠ Reg.argB → r ≠ Reg.argC → r ≠ Reg.argD →
-        r ≠ Reg.tmp₁ → r ≠ Reg.tmp₂ → r ≠ Reg.eqnIdx → y.regs r = z.regs r) ∧
+      Set.EqOn y.regs z.regs (keptRegs (Reg.tmp₁ :: deleteConstraintChanged)) ∧
       ∀ c, (c < b ∨ b + 5 + 3 * N + E ≤ c) → y.mem c = z.mem c := by
   obtain ⟨z₁, e₁, m₁, v₁, r₁⟩ := exec_aoLd Reg.tmp₁ z hZ hKi hfi
   obtain ⟨y, ey, Iy, ry, my⟩ := exec_deleteConstraintCode (L := ⟨b, N, E, n⟩) z₁
     (by regs_frame) (by regs_frame) (by regs_frame) v₁ hKlt h4 hw haddr (by rw [m₁]; exact hI) hP
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
-  refine ⟨y, (e₁.seq ey).mono (by omega), Iy, fun r hr h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₉ h₁₀ h₁₁ => ?_,
-    fun c hc => ?_⟩
-  · rw [ry r hr h₁ h₂ h₃ h₄ h₅ h₆ h₇ h₈ h₁₀ h₁₁,
-      r₁ r (fun h => by subst h; exact absurd hr (by decide)) h₉]
+  refine ⟨y, (e₁.seq ey).mono (by omega), Iy, fun r hr => ?_, fun c hc => ?_⟩
+  · rw [(ry.mono (keptRegs_subset (List.subset_cons_self Reg.tmp₁ deleteConstraintChanged))) hr,
+      r₁ r (fun h => by subst h; exact absurd hr.1 (by decide))
+        (fun h => by subst h; exact hr.2 List.mem_cons_self)]
   · rw [my c hc, m₁]
 
 private theorem not_decide_toNat (a b : Bool) : (!decide (a = b)).toNat = a.toNat ^^^ b.toNat := by
@@ -490,7 +484,8 @@ private theorem exec_aoA {w b N E n Z G p₀ p₂ pb wv bf c : ℕ} {Hr : ℕ �
     (haddr.of_le (by omega)) (haddr.of_le (by omega)) I₃ hP₃
   rw [childOfCode_childCode hmr] at Iy
   refine ⟨y, (hex ey).mono (by omega), Iy, fun i hi hL => ?_, fun c' hc' => ?_⟩
-  · rw [ry i hi] <;> first | exact K₃ i hi hL | (rintro rfl; exact hL (by decide))
+  · exact ((ry.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩).trans
+      (K₃ i hi hL)
   · rw [my c' (by omega), hf₃ c' hc']
 
 /-- The second write sequence, from a state with the spill cells `Z`, `Z + 1`, `Z + 4` to `Z + 6`
@@ -552,9 +547,10 @@ private theorem exec_aoC {w b N E n Z G p₂ pb wv bf c qp qpb K sel : ℕ} {P :
   have hP₅ := hP₄.pDeleteConstraint (c := .inl K) (fun J hJ => by cases hJ; exact hK)
   have K₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y₆.regs i = z.regs i := by
     intro i hi hL
-    rw [r₆ i hi] <;> first | exact K₅ i hi hL | (rintro rfl; exact hL (by decide))
+    exact ((r₆.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩).trans
+      (K₅ i hi hL)
   obtain ⟨y₇, e₇, m₇, t₇, r₇⟩ := exec_copyReg (w := w) (v := sel) Reg.tmp₁ Reg.argQ y₆
-    (by regs_frame)
+    ((r₆ (by decide)).trans q₅)
   have K₇ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → y₇.regs i = z.regs i :=
     fun i hi hL => (r₇ i (ne_of_mem_of_not_mem (by decide) hL).symm).trans (K₆ i hi hL)
   obtain ⟨hb₇, hN₇, hE₇, -⟩ := layoutRegs_of_frame K₇ hb hN hE hn
@@ -565,7 +561,8 @@ private theorem exec_aoC {w b N E n Z G p₂ pb wv bf c qp qpb K sel : ℕ} {P :
   dsimp only [Layout.eqnAddr, Layout.phiAddr, Layout.pairAddr, Nat.add_zero] at ey Iy ry my
   refine ⟨y, (e₁.seq (hex (e₅.seq (e₆.seq (e₇.seq ey))))).mono
     (by unfold deleteConstraintTime; omega), Iy, fun i hi hL => ?_, fun c' hc' => ?_⟩
-  · exact (deleteConstraintCode_frame (by decide) ry i hi hL).trans (K₇ i hi hL)
+  · exact ((ry.mono (keptRegs_subset (B := pairInSystemChanged) (by decide)))
+    ⟨hi, hL⟩).trans (K₇ i hi hL)
   · rw [my c' (by omega), m₇, f₆ c' (by omega), m₅, hf₄ c' hc']
 
 private theorem exec_aoK {w N : ℕ} {R : Option ℕ} (z : Data 32)
@@ -712,7 +709,9 @@ private theorem exec_aoC0 {w b N E n Z G p₀ p₂ pb wv bf cv qp qpb : ℕ} {Hr
   obtain ⟨x₃₄, e₃₄, m₃₄, c₃₄, -, r₃₄⟩ := exec_childrenCode x₃₃ (by regs_frame) (by regs_frame)
     (by regs_frame) b₃₃ hqp hw (haddr.of_le (by omega)) hI₃₃ hP.gateRows_length
     hP.eqnRows_length hgates heq
-  have hZ₃₄ : x₃₄.regs Reg.eqnIdx = Z := by regs_frame
+  have r₃₄' : ∀ i : Fin 32, i ∈ keptRegs childrenChanged → x₃₄.regs i = x₃₃.regs i :=
+    fun _ hi => r₃₄ hi
+  have hZ₃₄ : x₃₄.regs Reg.eqnIdx = Z := (r₃₄ (by decide)).trans (by regs_frame)
   obtain ⟨x₃₅, e₃₅, m₃₅, s₃₅, r₃₅⟩ := exec_aoSel (N := N) (E := E) (Hc := childCode N Hr)
     (K := (pFindReader N G P).getD 0) x₃₄ hZ₃₄
     (by simp [m₃₄, m₃₃, m₃₂, m₃₁, m₃₀, m₂₉, m₂₈, m₂₇, t₂])
@@ -725,7 +724,8 @@ private theorem exec_aoC0 {w b N E n Z G p₀ p₂ pb wv bf cv qp qpb : ℕ} {Hr
   -- the second write sequence
   have hreg₃₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₃₆.regs i = z.regs i := by
     intro i hi hL
-    rw [r₃₆ i, r₃₅ i hi, childrenCode_frame (by decide) r₃₄ i hi hL, r₃₃ i, r₃₂ i, r₃₁ i,
+    rw [r₃₆ i, r₃₅ i hi, (r₃₄.mono (keptRegs_subset (B := pairInSystemChanged) (by decide)))
+      ⟨hi, hL⟩, r₃₃ i, r₃₂ i, r₃₁ i,
       r₃₀ i hi, r₂₉ i, r₂₈ i, r₂₇ i] <;>
       (rintro rfl; first | exact absurd hi (by decide) | exact hL (by decide))
   -- the spill cells at `x₃₆`
@@ -820,7 +820,8 @@ private theorem exec_aoPairW {w b N E n Z G p wv Q₂ : ℕ} {pr : ZeroPair} {bf
   have hQ₂N : Q₂ / 8 < N := by omega
   obtain ⟨_, x₂₅, e₂₄, e₂₅, m₂₅, f₂₅, D₂₅, A₂₅, kC⟩ :=
     exec_aoCand z hq hN hE hv (h8.of_le (by omega)) hfNE h4
-  have k₂₅ := kC _ fun _ h => h
+  have k₂₅ : ∀ i : Fin 32, i ∈ keptRegs pairCandArgsChanged → x₂₅.regs i = z.regs i :=
+    fun _ hi => kC hi
   rw [← hpb₂] at D₂₅
   rw [← hbias₂] at A₂₅
   obtain ⟨x₂₆, e₂₆, m₂₆, b₂₆, r₂₆⟩ := exec_aoLd (i := 5) (Z := Z) (v := bf.toNat) d4 x₂₅
@@ -829,7 +830,8 @@ private theorem exec_aoPairW {w b N E n Z G p wv Q₂ : ℕ} {pr : ZeroPair} {bf
   have hG₂₆ : x₂₆.regs Reg.argQ = G := by regs_frame
   have k₂₆ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₂₆.regs i = z.regs i := by
     intro i hi hL
-    rw [r₂₆ i, kC _ (by decide) i hi hL] <;> rintro rfl <;> exact absurd hi (by decide)
+    rw [r₂₆ i, (kC.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩] <;>
+      rintro rfl <;> exact absurd hi (by decide)
   have hmem₂₆ : x₂₆.mem = z.mem := by rw [m₂₆, m₂₅]
   by_cases hbq : bf = (pairCand wv Q₂).bias wv
   · -- the value of `rowFixArg` is the bias of `w`: the first write sequence
@@ -1035,7 +1037,8 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
   have hQN : Q / 8 < N := by omega
   obtain ⟨_, x₅, e₄, e₅, m₅, hf₅, D₅, -, kC⟩ :=
     exec_aoCand z hq hN hE hv (h8.of_le (by omega)) hfNE h4
-  have k₅ := kC _ fun _ h => h
+  have k₅ : ∀ i : Fin 32, i ∈ keptRegs pairCandArgsChanged → x₅.regs i = z.regs i :=
+    fun _ hi => kC hi
   rw [← hpb] at D₅
   -- spill the partner and its bias, then the first child of the partner
   obtain ⟨x₆, e₆, m₆, r₆⟩ := exec_aoSt (i := 0) (Z := Z) Reg.pairFst x₅ (by regs_frame) hf₅
@@ -1053,11 +1056,13 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
   obtain ⟨x₉, e₉, m₉, c₉, -, r₉⟩ := exec_childrenCode x₈ (by regs_frame) (by regs_frame)
     (by regs_frame) b₈ hQN hw (haddr.of_le (by omega)) hI₈ hP.gateRows_length hP.eqnRows_length
     hgates heq
+  have r₉' : ∀ i : Fin 32, i ∈ keptRegs childrenChanged → x₉.regs i = x₈.regs i :=
+    fun _ hi => r₉ hi
   obtain ⟨x₁₀, e₁₀, m₁₀, d₁₀, r₁₀⟩ : ∃ y, ExecWithin w (ram[ dC ← Reg.argN + Reg.numE ] :
       Code .standard 32) x₉ y 1 ∧ y.mem = x₉.mem ∧ y.regs dC = N + E ∧
       ∀ i : Fin 32, i ≠ dC → y.regs i = x₉.regs i := by
-    have hN' : x₉.regs Reg.argN = N := by regs_frame
-    have hE' : x₉.regs Reg.numE = E := by regs_frame
+    have hN' : x₉.regs Reg.argN = N := (r₉ (by decide)).trans (by regs_frame)
+    have hE' : x₉.regs Reg.numE = E := (r₉ (by decide)).trans (by regs_frame)
     refine WP.exists_execWithin ?_
     wram_exec [hN', hE', hfNE]
     exact ⟨rfl, by wram_simp, fun i h₁ => by
@@ -1065,8 +1070,9 @@ private theorem exec_ao1 {w b N E n Z G p Q : ℕ} {P : PackedState} (z : Data 3
   -- the registers kept from `z` up to `x₁₀`
   have K₁₀ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₁₀.regs i = z.regs i := by
     intro i hi hL
-    rw [r₁₀ i, childrenCode_frame (by decide) r₉ i hi hL, r₈ i, r₇ i, r₆ i,
-      kC _ (by decide) i hi hL] <;>
+    rw [r₁₀ i, (r₉.mono (keptRegs_subset (B := pairInSystemChanged) (by decide)))
+      ⟨hi, hL⟩, r₈ i, r₇ i, r₆ i,
+      (kC.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩] <;>
       (rintro rfl; first | exact absurd hi (by decide) | exact hL (by decide))
   have hmem₁₀ : ∀ c, (c < Z ∨ Z + 11 ≤ c) → x₁₀.mem c = z.mem c := fun c hc => by
     rw [m₁₀, m₉, hmem₈ c hc]
@@ -1163,8 +1169,10 @@ theorem exec_andOnPairCode {w G p : ℕ} {L : Layout} {P : PackedState} (x : Dat
       rfl h4 h8 (haddr.of_le (by omega)) (by rw [m₀]; exact hI) hpar
   have K₃ : ∀ i : Fin 32, 14 ≤ i.val → i ∉ pairInSystemChanged → x₃.regs i = x.regs i := by
     intro i hi hL
-    rw [pairLookup_frame (by decide) r₃ i hi hL, r₀ i] <;>
+    rw [(r₃.mono (keptRegs_subset (B := pairInSystemChanged) (by decide))) ⟨hi, hL⟩, r₀ i] <;>
       (rintro rfl; first | exact absurd hi (by decide) | exact hL (by decide))
+  have r₃' : ∀ i : Fin 32, i ∈ keptRegs pairLookupChanged → x₃.regs i = x₀.regs i :=
+    fun _ hi => r₃ hi
   have hmem₃ : x₃.mem = x.mem := by rw [m₃, m₀]
   obtain ⟨hb₃, hN₃, hE₃, hn₃⟩ := layoutRegs_of_frame K₃ hb hN hE hn
   -- the four registers and the cells kept, from the frame of the rest of the program at `x₃`

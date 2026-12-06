@@ -128,7 +128,7 @@ open Cslib
 variable {P V D : Type} {input : P ↪ List Bool} {vertex : V ↪ List Bool}
   {label : D ↪ List Bool} {rotate : P × (V × D) → V × D}
   (hrotate : ComputableInPolyTime rotate
-    (encPair input (encPair vertex label)) (encPair vertex label))
+    (encProd input (encProd vertex label)) (encProd vertex label))
 
 private theorem polytime_finTail (T : ℕ) :
     ComputableInPolyTime (@Fin.tail T (fun _ => D)) (encPi label) (encPi label) :=
@@ -136,7 +136,7 @@ private theorem polytime_finTail (T : ℕ) :
 
 private theorem polytime_finSnoc (T : ℕ) :
     ComputableInPolyTime (fun p : (Fin T → D) × D => Fin.snoc p.1 p.2)
-      (encPair (encPi label) label) (encPi label) :=
+      (encProd (encPi label) label) (encPi label) :=
   pi <| Fin.lastCases (by simpa only [Fin.snoc_last] using snd (encPi label) label)
     fun j => by
       simpa only [Fin.snoc_castSucc, Function.comp_def] using
@@ -151,13 +151,13 @@ include hrotate in
 @[fun_prop]
 theorem rotationMap_powRotWithInput (T : ℕ) :
     ComputableInPolyTime (RotationMap.powRotWithInput rotate T)
-      (encPair input (encPair vertex (encPi label))) (encPair vertex (encPi label)) := by
+      (encProd input (encProd vertex (encPi label))) (encProd vertex (encPi label)) := by
   induction T with
   | zero => exact snd _ _
   | succ T ih =>
     have hhead : ComputableInPolyTime
         (fun p : P × (V × (Fin (T + 1) → D)) => rotate (p.1, p.2.1, p.2.2 0))
-        (encPair input (encPair vertex (encPi label))) (encPair vertex label) :=
+        (encProd input (encProd vertex (encPi label))) (encProd vertex label) :=
       hrotate.comp ((fst _ _).prod
         (((snd _ _).fst').prod ((pi_apply label 0).comp ((snd _ _).snd'))))
     have hrest := ih.comp ((fst _ _).prod (hhead.fst'.prod
@@ -170,7 +170,7 @@ include hrotate in
 theorem rotationMap_walkAtWithInput (T m : ℕ) :
     ComputableInPolyTime
       (fun p : P × (V × (Fin T → D)) => RotationMap.walkAtWithInput rotate p m)
-      (encPair input (encPair vertex (encPi label))) vertex := by
+      (encProd input (encProd vertex (encPi label))) vertex := by
   rw [show (fun p : P × (V × (Fin T → D)) => RotationMap.walkAtWithInput rotate p m) =
       fun p => (RotationMap.powRotWithInput rotate (min m T)
         (p.1, p.2.1, Fin.take (min m T) (Nat.min_le_right m T) p.2.2)).1 from
@@ -186,19 +186,19 @@ walk, and retains every unused label and every signal in the result. -/
 theorem rotationMap_killedPowRotWithInput (T q : ℕ) [NeZero q] (signal : Fin q ↪ List Bool) :
     ComputableInPolyTime
       (RotationMap.killedPowRotWithInput rotate T q)
-      (encPair input (encPair vertex (encPair (encPi label) (encPi signal))))
-      (encPair vertex (encPair (encPi label) (encPi signal))) := by
+      (encProd input (encProd vertex (encProd (encPi label) (encPi signal))))
+      (encProd vertex (encProd (encPi label) (encPi signal))) := by
   have hbranch (c : Fin T → Fin q) : ComputableInPolyTime
       (fun p : P × (V × ((Fin T → D) × (Fin T → Fin q))) =>
         RotationMap.killedPowRotWithInput rotate T q (p.1, p.2.1, p.2.2.1, c))
-      (encPair input (encPair vertex (encPair (encPi label) (encPi signal))))
-      (encPair vertex (encPair (encPi label) (encPi signal))) := by
+      (encProd input (encProd vertex (encProd (encPi label) (encPi signal))))
+      (encProd vertex (encProd (encPi label) (encPi signal))) := by
     have hwalk : ComputableInPolyTime
         (fun p : P × (V × ((Fin T → D) × (Fin T → Fin q))) =>
           RotationMap.powRotWithInput rotate (killTime c)
             (p.1, p.2.1, Fin.take _ (killTime_le c) p.2.2.1))
-        (encPair input (encPair vertex (encPair (encPi label) (encPi signal))))
-        (encPair vertex (encPi label)) :=
+        (encProd input (encProd vertex (encProd (encPi label) (encPi signal))))
+        (encProd vertex (encPi label)) :=
       (rotationMap_powRotWithInput hrotate (killTime c)).comp
         ((fst _ _).prod (((snd _ _).fst').prod
           ((polytime_finTake (killTime_le c)).comp ((snd _ _).snd'.fst'))))
@@ -209,7 +209,7 @@ theorem rotationMap_killedPowRotWithInput (T q : ℕ) [NeZero q] (signal : Fin q
         (pi_apply label ⟨i.val, hi⟩).comp hwalk.snd'
     · simpa only [dite_eq_right hi, Function.comp_def] using
         (pi_apply label i).comp ((snd input _).snd'.fst')
-  exact ((snd input (encPair vertex (encPair (encPi label) (encPi signal)))).snd'.snd').finite_cases
+  exact ((snd input (encProd vertex (encProd (encPi label) (encPi signal)))).snd'.snd').finite_cases
     hbranch
 
 end Turing.MultiTapeTM.ComputableInPolyTime

@@ -139,7 +139,7 @@ And the two-phase decomposition of the 1CCA experiment (printed pp. 468–469):
   `CslibFrontier/Crypto/Computational/Encryption/CCA/Interleaved.lean`.
 * **Phase 2 challenge-rejection convention**: in Phase 2, querying the challenge ciphertext
   (`request.2 == ct` in `cca2Phase2Oracle`, or `decide (request.2 ∈ cts)` in
-  `cca2MultiPhase2Oracle`) returns `[] = encOption encOut none` (the encoding of decryption
+  `cca2MultiPhase2Oracle`) returns `[] = encSilentOption encOut none` (the encoding of decryption
   rejection `none`) rather than syntactically restricting the oracle domain to `ĉ ≠ c` (or
   `ĉ ∉ cts`). Because the adversary is given `ct` (or `cts`) as input to `guess` and could simulate
   the constant `[]` reply itself, this convention is equivalent to forbidding challenge queries and
@@ -269,12 +269,13 @@ private theorem decrypt_fp {Out γ : Type} {encOut : Out ↪ List Bool} {enc : �
     {decrypt : ℕ → List Bool → List Bool → Option Out}
     (hd : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     {n : γ → ℕ} {sk ct : γ → List Bool}
     (hn : ComputableInPolyTime n enc encUnary)
     (hsk : ComputableInPolyTime sk enc encBits)
     (hct : ComputableInPolyTime ct enc encBits) :
-    ComputableInPolyTime (fun a => encOption encOut (decrypt (n a) (sk a) (ct a))) enc encBits :=
+    ComputableInPolyTime (fun a => encSilentOption encOut (decrypt (n a) (sk a) (ct a)))
+      enc encBits :=
   (hd.comp (hn.prod (hsk.prod hct))).encoding_comp
 
 /-- A single-challenge adaptive chosen-ciphertext (1CCA, [BonehShoup2023], Section 12.1,
@@ -327,7 +328,7 @@ theorem CCA2AdversaryOf.IsPPT.query_bounds {Msg : Type} {encMsg : Msg ↪ List B
     fun n state ct => (hguess (n, state, ct)).1.mono (mul_pow_le_of_le (by enc_len)),
     fun n pk State oracle s s' choice hmem => ?_⟩
   rw [← ProbOracleComp.runWith_eq_run_interpret] at hmem
-  have hstate : choice.2.length ≤ (encPair (encPair encMsg encMsg) encBits choice).length := by
+  have hstate : choice.2.length ≤ (encProd (encProd encMsg encMsg) encBits choice).length := by
     enc_len
   exact (hstate.trans (hlen (n, pk) State oracle s s' choice hmem)).trans
     (mul_pow_le_of_le (by enc_len))
@@ -348,19 +349,19 @@ abbrev WordCCA2Adversary.IsPPT (adversary : WordCCA2Adversary) : Prop :=
 
 /-- Phase 1 decryption oracle ([BonehShoup2023], Section 12.1, Attack Game 12.1 and Definition 12.2,
 printed pp. 467–468): answer every decryption query `request.2` with
-`encOption encOut (decrypt n sk request.2)`. -/
+`encSilentOption encOut (decrypt n sk request.2)`. -/
 @[expose] def cca2Phase1Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (n : ℕ) (sk : List Bool) (request : Unit × List Bool) :
     StateT Unit ProbComp (List Bool) :=
-  fun s => pure (encOption encOut (decrypt n sk request.2), s)
+  fun s => pure (encSilentOption encOut (decrypt n sk request.2), s)
 
 /-- Phase 2 decryption oracle ([BonehShoup2023], Section 12.1, Attack Game 12.1 and Definition 12.2,
 printed pp. 467–468): reject the challenge ciphertext (`request.2 == ct`) with `[]`
-(`encOption encOut none`), and answer all other queries `request.2 ≠ ct` with
-`encOption encOut (decrypt n sk request.2)`. Since the adversary receives `ct` as input to `guess`
-and can simulate the constant `[]` reply on `ct` itself, returning `[]` on `ct` is equivalent to
-forbidding the query `ĉ = c` (matching `SymmetricCipher.ccaOracle` in
+(`encSilentOption encOut none`), and answer all other queries `request.2 ≠ ct` with
+`encSilentOption encOut (decrypt n sk request.2)`. Since the adversary receives `ct` as input to
+`guess` and can simulate the constant `[]` reply on `ct` itself, returning `[]` on `ct` is
+equivalent to forbidding the query `ĉ = c` (matching `SymmetricCipher.ccaOracle` in
 `CslibFrontier/Crypto/Computational/Encryption/Authenticated.lean`). -/
 @[expose] def cca2Phase2Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → Option Out)
@@ -370,7 +371,7 @@ forbidding the query `ĉ = c` (matching `SymmetricCipher.ccaOracle` in
     if request.2 == ct then
       pure ([], s)
     else
-      pure (encOption encOut (decrypt n sk request.2), s)
+      pure (encSilentOption encOut (decrypt n sk request.2), s)
 
 /-- Single-challenge 1CCA experiment ([BonehShoup2023], Section 12.1, Attack Game 12.1 and
 Definition 12.2, printed pp. 467–468) with challenge-pair admissibility predicate
@@ -457,9 +458,9 @@ private theorem isPPTOn_run_cca2Phase1Oracle_of_choose {Choice Out : Type}
     {choose : ℕ → List Bool → WordOracleComp Unit Choice}
     (hdec : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hchoose : IsOraclePPT encChoice choose) :
-    IsPPTOn encKeyPairInput (encPair encChoice (encFinEnum Unit))
+    IsPPTOn encKeyPairInput (encProd encChoice (encFinEnum Unit))
       (fun ⟨n, pk, sk⟩ =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -468,7 +469,8 @@ private theorem isPPTOn_run_cca2Phase1Oracle_of_choose {Choice Out : Type}
   hchoose.run_interpret_preprocess (operationEncoding := encFinEnum Unit)
     (prepare := fun caller : ℕ × List Bool × List Bool => (caller.1, caller.2.1))
     (initial := fun _ => ())
-    (resources := fun caller req => (encOption encOut (decrypt caller.1 caller.2.2 req)).length)
+    (resources := fun caller req =>
+      (encSilentOption encOut (decrypt caller.1 caller.2.2 req)).length)
     (by fun_prop) (by dsimp only [cca2Phase1Oracle]; fun_prop) (by fun_prop)
     (fun _ _ => True) (fun _ => trivial) (by fun_prop)
     (fun _ _ _ _ _ hresult => by
@@ -484,9 +486,9 @@ theorem isPPTOn_run_cca2Phase1Oracle {Msg Out : Type} {encMsg : Msg ↪ List Boo
     {adversary : CCA2AdversaryOf Msg}
     (hdec : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) :
-    IsPPTOn encKeyPairInput (encPair (encChoiceOut encMsg) (encFinEnum Unit))
+    IsPPTOn encKeyPairInput (encProd (encChoiceOut encMsg) (encFinEnum Unit))
       (fun ⟨n, pk, sk⟩ =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -504,22 +506,22 @@ private theorem isPPTOn_run_cca2Phase2Oracle_of_guess {Challenge Out : Type}
     {blocked : List Bool → Challenge → Bool}
     (hdec : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hguess : IsOraclePPTOn (Operation := Unit)
-      (encPair encUnary (encPair encBits encChallenge)) encBool
+      (encProd encUnary (encProd encBits encChallenge)) encBool
       (fun ⟨n, state, challenge⟩ => guess n state challenge))
     (hblocked : ComputableInPolyTime
       (fun pair : List Bool × Challenge => blocked pair.1 pair.2)
-      (encPair encBits encChallenge) encBool) :
-    IsPPTOn (encPair encUnary (encPair encBits (encPair encBits encChallenge)))
-      (encPair encBool (encFinEnum Unit))
+      (encProd encBits encChallenge) encBool) :
+    IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encChallenge)))
+      (encProd encBool (encFinEnum Unit))
       (fun ⟨n, sk, state, challenge⟩ =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
             (fun request s => if blocked request.2 challenge then pure ([], s)
-              else pure (encOption encOut (decrypt n sk request.2), s)))
+              else pure (encSilentOption encOut (decrypt n sk request.2), s)))
           (guess n state challenge)).run ()) := by
-  let EIn := encHandlerCall (encPair encUnary (encPair encBits (encPair encBits encChallenge)))
+  let EIn := encHandlerCall (encProd encUnary (encProd encBits (encProd encBits encChallenge)))
     (encFinEnum Unit) (encFinEnum Unit)
   have : ComputableInPolyTime (fun p => blocked p.2.1.2 p.1.2.2.2) EIn encBool :=
     hblocked.comp (show ComputableInPolyTime (fun p => (p.2.1.2, p.1.2.2.2)) EIn _ by fun_prop)
@@ -527,7 +529,8 @@ private theorem isPPTOn_run_cca2Phase2Oracle_of_guess {Challenge Out : Type}
     (prepare := fun caller : ℕ × List Bool × List Bool × Challenge =>
       (caller.1, caller.2.2.1, caller.2.2.2))
     (initial := fun _ => ())
-    (resources := fun caller req => (encOption encOut (decrypt caller.1 caller.2.1 req)).length)
+    (resources := fun caller req =>
+      (encSilentOption encOut (decrypt caller.1 caller.2.1 req)).length)
     (by fun_prop) (by fun_prop) (by fun_prop) (fun _ _ => True) (fun _ => trivial) (by fun_prop)
     (fun _ _ _ _ _ hresult => by
       split_ifs at hresult <;> supp_cases hresult <;>
@@ -541,10 +544,10 @@ theorem isPPTOn_run_cca2Phase2Oracle {Msg Out : Type} {encMsg : Msg ↪ List Boo
     {adversary : CCA2AdversaryOf Msg}
     (hdec : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) :
-    IsPPTOn (encPair encUnary (encPair encBits (encPair encBits encBits)))
-      (encPair encBool (encFinEnum Unit))
+    IsPPTOn (encProd encUnary (encProd encBits (encProd encBits encBits)))
+      (encProd encBool (encFinEnum Unit))
       (fun ⟨n, sk, state, ct⟩ =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -565,12 +568,12 @@ theorem isPPTOn_cca2GameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool} {encOut
     (hvalid : ComputableInPolyTime
       (fun ⟨n, pk, m₀, m₁⟩ => valid n pk m₀ m₁)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => encrypt n pk msg))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool (cca2GameOn valid encOut keyGen encrypt decrypt adversary bit) := by
   unfold cca2GameOn
@@ -579,8 +582,8 @@ theorem isPPTOn_cca2GameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool} {encOut
   refine IsPPTOn.cond (by fun_prop)
     ((show IsPPTOn _ encBits _ by cases bit <;> fun_prop).bind_with ?_) (by fun_prop)
   have hprep : ComputableInPolyTime (fun p => (p.1.1.1, p.1.1.2.2, p.1.2.1.2, p.2))
-      (encPair (encPair encKeyPairInput (encPair (encChoiceOut encMsg) (encFinEnum Unit)))
-        encBits) (encPair encUnary (encPair encBits (encPair encBits encBits))) := by fun_prop
+      (encProd (encProd encKeyPairInput (encProd (encChoiceOut encMsg) (encFinEnum Unit)))
+        encBits) (encProd encUnary (encProd encBits (encProd encBits encBits))) := by fun_prop
   exact ((isPPTOn_run_cca2Phase2Oracle hdecrypt hA).preprocess hprep).bind
     (ComputableInPolyTime.fst _ _).isPPTOn
 
@@ -592,12 +595,12 @@ theorem isPPTOn_cca2Game {Msg Out : Type} {encMsg : Msg ↪ List Bool} {encOut :
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
     {adversary : CCA2AdversaryOf Msg}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun ⟨n, pk, msg⟩ => encrypt n pk msg))
     (hdecrypt : ComputableInPolyTime
       (fun ⟨n, sk, ct⟩ => decrypt n sk ct)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool (cca2Game encOut keyGen encrypt decrypt adversary bit) :=
   isPPTOn_cca2GameOn (ComputableInPolyTime.const true)
@@ -820,11 +823,11 @@ respect to message encoding `encMsg`. -/
 structure MultiCCA2AdversaryOf.IsPPT {Msg : Type} (encMsg : Msg ↪ List Bool)
     (adversary : MultiCCA2AdversaryOf Msg) : Prop where
   /-- Phase 1 challenge-list selection is uniform strict oracle PPT on `(n, pk)`. -/
-  choose : IsOraclePPT (Operation := Unit) (encPair (encList (encPair encMsg encMsg)) encBits)
+  choose : IsOraclePPT (Operation := Unit) (encProd (encList (encProd encMsg encMsg)) encBits)
     adversary.choose
   /-- Phase 2 guessing is uniform strict oracle PPT on `(n, state, cts)`. -/
   guess : IsOraclePPTOn (Operation := Unit)
-    (encPair encUnary (encPair encBits (encList encBits))) encBool
+    (encProd encUnary (encProd encBits (encList encBits))) encBool
     (fun p => adversary.guess p.1 p.2.1 p.2.2)
 
 /-- Per-stage decryption-query bound `(Q₁ n, Q₂ n)` for a `MultiCCA2AdversaryOf Msg`. -/
@@ -861,11 +864,11 @@ theorem MultiCCA2AdversaryOf.IsPPT.query_bounds {Msg : Type} {encMsg : Msg ↪ L
   have hbound := (hlen (n, pk) State oracle s s' choice hmem).trans
     (mul_pow_le_of_le (k := 2) (b := n + pk.length + 2) (by enc_len))
   have hchallenges :
-      choice.1.length ≤ (encPair (encList (encPair encMsg encMsg)) encBits choice).length := by
-    have := length_le_length_encList (encPair encMsg encMsg) choice.1
+      choice.1.length ≤ (encProd (encList (encProd encMsg encMsg)) encBits choice).length := by
+    have := length_le_length_encList (encProd encMsg encMsg) choice.1
     enc_len
   have hstate :
-      choice.2.length ≤ (encPair (encList (encPair encMsg encMsg)) encBits choice).length := by
+      choice.2.length ≤ (encProd (encList (encProd encMsg encMsg)) encBits choice).length := by
     enc_len
   exact ⟨hchallenges.trans hbound, hstate.trans hbound⟩
 
@@ -886,8 +889,8 @@ abbrev WordMultiCCA2Adversary.IsPPT (adversary : WordMultiCCA2Adversary) : Prop 
 
 /-- Multi-challenge Phase 2 decryption oracle ([BonehShoup2023], Section 12.1, Attack Game 12.1 and
 Definition 12.1, printed pp. 467–468): reject any decryption query matching one of the challenge
-ciphertexts (`decide (request.2 ∈ cts)`) with `[]` (`encOption encOut none`), and answer all other
-queries `request.2 ∉ cts` with `encOption encOut (decrypt n sk request.2)`. -/
+ciphertexts (`decide (request.2 ∈ cts)`) with `[]` (`encSilentOption encOut none`), and answer all
+other queries `request.2 ∉ cts` with `encSilentOption encOut (decrypt n sk request.2)`. -/
 @[expose] def cca2MultiPhase2Oracle {Out : Type} (encOut : Out ↪ List Bool)
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (n : ℕ) (sk : List Bool) (cts : List (List Bool)) (request : Unit × List Bool) :
@@ -896,7 +899,7 @@ queries `request.2 ∉ cts` with `encOption encOut (decrypt n sk request.2)`. -/
     if decide (request.2 ∈ cts) then
       pure ([], s)
     else
-      pure (encOption encOut (decrypt n sk request.2), s)
+      pure (encSilentOption encOut (decrypt n sk request.2), s)
 
 /-- On a singleton challenge list `[ct]`, `cca2MultiPhase2Oracle` coincides with
 `cca2Phase2Oracle`. -/
@@ -912,9 +915,9 @@ queries `request.2 ∉ cts` with `encOption encOut (decrypt n sk request.2)`. -/
 [BonehShoup2023], Section 12.1, Attack Game 12.1 and Definition 12.1, printed pp. 467–468) with
 challenge-pair admissibility predicate `valid : ℕ → List Bool → Msg → Msg → Bool`: sample
 `(pk, sk) ← keyGen n`, run Phase 1 (`choose`) against `cca2Phase1Oracle`, check
-`choice.1.all (fun p => valid n keys.1 p.1 p.2)` (returning `false` in both experiments when any
+`challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁)` (returning `false` in both experiments when any
 chosen pair is invalid), encrypt each pair via
-`choice.1.mapM (fun p => encrypt n keys.1 (if bit then p.2 else p.1))` to obtain the challenge
+`challenges.mapM (fun (m₀, m₁) => encrypt n pk (if bit then m₁ else m₀))` to obtain the challenge
 ciphertext list `cts`, and run Phase 2 (`guess`) against `cca2MultiPhase2Oracle` rejecting any
 query in `cts`. -/
 @[expose] noncomputable def cca2MultiGameOn {Msg Out : Type}
@@ -924,19 +927,18 @@ query in `cts`. -/
     (encrypt : ℕ → List Bool → Msg → ProbComp (List Bool))
     (decrypt : ℕ → List Bool → List Bool → Option Out)
     (adversary : MultiCCA2AdversaryOf Msg) (bit : Bool) (n : ℕ) : ProbComp Bool := do
-  let keys ← keyGen n
-  let choiceOut ← (OracleComp.interpret
+  let (pk, sk) ← keyGen n
+  let ((challenges, state), _) ← (OracleComp.interpret
     (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-      (cca2Phase1Oracle encOut decrypt n keys.2))
-    (adversary.choose n keys.1)).run ()
-  let choice := choiceOut.1
-  if choice.1.all (fun p => valid n keys.1 p.1 p.2) then
-    let cts ← choice.1.mapM (fun p => encrypt n keys.1 (if bit then p.2 else p.1))
-    let guessOut ← (OracleComp.interpret
+      (cca2Phase1Oracle encOut decrypt n sk))
+    (adversary.choose n pk)).run ()
+  if challenges.all (fun (m₀, m₁) => valid n pk m₀ m₁) then
+    let cts ← challenges.mapM (fun (m₀, m₁) => encrypt n pk (if bit then m₁ else m₀))
+    let (guess, _) ← (OracleComp.interpret
       (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
-        (cca2MultiPhase2Oracle encOut decrypt n keys.2 cts))
-      (adversary.guess n choice.2 cts)).run ()
-    return guessOut.1
+        (cca2MultiPhase2Oracle encOut decrypt n sk cts))
+      (adversary.guess n state cts)).run ()
+    return guess
   else
     return false
 
@@ -1004,10 +1006,10 @@ theorem isPPTOn_run_cca2MultiPhase1Oracle {Msg Out : Type} {encMsg : Msg ↪ Lis
     {adversary : MultiCCA2AdversaryOf Msg}
     (hdec : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) :
     IsPPTOn encKeyPairInput
-      (encPair (encPair (encList (encPair encMsg encMsg)) encBits) (encFinEnum Unit))
+      (encProd (encProd (encList (encProd encMsg encMsg)) encBits) (encFinEnum Unit))
       (fun caller : ℕ × List Bool × List Bool =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -1023,10 +1025,10 @@ theorem isPPTOn_run_cca2MultiPhase2Oracle {Msg Out : Type} {encMsg : Msg ↪ Lis
     {adversary : MultiCCA2AdversaryOf Msg}
     (hdec : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) :
-    IsPPTOn (encPair encUnary (encPair encBits (encPair encBits (encList encBits))))
-      (encPair encBool (encFinEnum Unit))
+    IsPPTOn (encProd encUnary (encProd encBits (encProd encBits (encList encBits))))
+      (encProd encBool (encFinEnum Unit))
       (fun caller : ℕ × List Bool × List Bool × List (List Bool) =>
         (OracleComp.interpret
           (OracleComp.sumHandler (fun m => StateT.lift (ProbComp.unifFin m))
@@ -1049,12 +1051,12 @@ theorem isPPTOn_cca2MultiGameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool}
       (fun p : ℕ × List Bool × Msg × Msg =>
         valid p.1 p.2.1 p.2.2.1 p.2.2.2)
       (encChallengePairInput encMsg) encBool)
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun p => encrypt p.1 p.2.1 p.2.2))
     (hdecrypt : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool
       (cca2MultiGameOn valid encOut keyGen encrypt decrypt adversary bit) := by
@@ -1062,13 +1064,13 @@ theorem isPPTOn_cca2MultiGameOn {Msg Out : Type} {encMsg : Msg ↪ List Bool}
   dsimp only
   refine hkeyGen.bind_with ((isPPTOn_run_cca2MultiPhase1Oracle hdecrypt hA).bind_with ?_)
   refine IsPPTOn.cond (by fun_prop)
-    ((IsPPTOn.mapMWith (element := encPair encMsg encMsg) (by cases bit <;> fun_prop)
+    ((IsPPTOn.mapMWith (element := encProd encMsg encMsg) (by cases bit <;> fun_prop)
       (by fun_prop)).bind_with ?_) (by fun_prop)
   have hprep : ComputableInPolyTime (fun p => (p.1.1.1, p.1.1.2.2, p.1.2.1.2, p.2))
-      (encPair (encPair encKeyPairInput
-        (encPair (encPair (encList (encPair encMsg encMsg)) encBits) (encFinEnum Unit)))
+      (encProd (encProd encKeyPairInput
+        (encProd (encProd (encList (encProd encMsg encMsg)) encBits) (encFinEnum Unit)))
         (encList encBits))
-      (encPair encUnary (encPair encBits (encPair encBits (encList encBits)))) := by fun_prop
+      (encProd encUnary (encProd encBits (encProd encBits (encList encBits)))) := by fun_prop
   exact ((isPPTOn_run_cca2MultiPhase2Oracle hdecrypt hA).preprocess hprep).bind
     (ComputableInPolyTime.fst _ _).isPPTOn
 
@@ -1081,12 +1083,12 @@ theorem isPPTOn_cca2MultiGame {Msg Out : Type} {encMsg : Msg ↪ List Bool}
     {encrypt : ℕ → List Bool → Msg → ProbComp (List Bool)}
     {decrypt : ℕ → List Bool → List Bool → Option Out}
     {adversary : MultiCCA2AdversaryOf Msg}
-    (hkeyGen : IsPPTOn encUnary (encPair encBits encBits) keyGen)
+    (hkeyGen : IsPPTOn encUnary (encProd encBits encBits) keyGen)
     (hencrypt : IsPPTOn (encKeyedInput encMsg) encBits
       (fun p => encrypt p.1 p.2.1 p.2.2))
     (hdecrypt : ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool => decrypt p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) (encOption encOut))
+      (encKeyedInput encBits) (encSilentOption encOut))
     (hA : adversary.IsPPT encMsg) (bit : Bool) :
     IsPPTOn encUnary encBool (cca2MultiGame encOut keyGen encrypt decrypt adversary bit) :=
   isPPTOn_cca2MultiGameOn (ComputableInPolyTime.const true)

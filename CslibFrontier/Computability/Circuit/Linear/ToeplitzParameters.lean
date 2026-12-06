@@ -154,7 +154,7 @@ private theorem tendsto_stage : Filter.Tendsto stage Filter.atTop Filter.atTop :
   filter_upwards [Filter.eventually_ge_atTop (max 3 (size r))] with m hm
   exact (le_stage_iff ((le_max_left ..).trans hm)).2 ((le_max_right ..).trans hm)
 
-open Filter Real Asymptotics
+open Filter Real
 
 private theorem logb_size_ge_one (r : ℕ) : 1 ≤ logb 2 (size r) := by
   have hdeg : 2 ≤ degree r := by
@@ -196,56 +196,43 @@ private theorem short_le_logb_size (r : ℕ) : (short r : ℝ) ≤ 3 * logb 2 (s
   have hd : (degree r : ℝ) * 3 = 2 * (short r : ℝ) := by exact_mod_cast degree_mul_three r
   linarith [logb_size_ge_one r]
 
-private theorem tendsto_short : Tendsto (fun r => (short r : ℝ)) atTop atTop :=
-  tendsto_natCast_atTop_atTop.comp
-    ((tendsto_pow_atTop_atTop_of_one_lt (by decide : 1 < (3 : ℕ))).comp (tendsto_add_atTop_nat 1))
-
-private theorem logb_size_le_long : ∀ᶠ r in atTop, logb 2 (size r) ≤ 2 * logb 2 (long r) := by
-  have h := (isLittleO_logb_id_atTop (b := 2)).bound (by norm_num : (0 : ℝ) < 1/6)
-  filter_upwards [tendsto_short.eventually h] with r h
-  have hs : 1 ≤ (short r : ℝ) := by
-    exact_mod_cast (by have := three_le_short r; lia : 1 ≤ short r)
-  simp only [id_eq, Real.norm_eq_abs, abs_of_nonneg (logb_nonneg (by norm_num : (1 : ℝ) < 2) hs),
-    abs_of_nonneg (by linarith : 0 ≤ (short r : ℝ))] at h
-  have hm : (long r : ℝ) * (short r : ℝ) = size r := by exact_mod_cast long_mul_short r
-  have hl : 0 < (long r : ℝ) := by exact_mod_cast long_pos r
-  have hsum : logb 2 (size r) = logb 2 (long r) + logb 2 (short r) := by
-    rw [← hm, logb_mul hl.ne' (by linarith)]
-  linarith [short_le_logb_size r]
-
 private theorem eventually_log_bounds {ε : ℝ} (hε : 0 < ε) :
     ∀ᶠ r in atTop, 2 ≤ long r ∧ logb 2 (size r) ≤ 2 * logb 2 (long r) ∧
       1 + logb 2 (short r) ≤ ε * sqrt (logb 2 (long r)) := by
-  have hlog : (logb 2) =o[atTop] sqrt := by
-    rw [show logb 2 = (fun x => (log 2)⁻¹ * log x) by funext x; rw [Real.logb, div_eq_inv_mul],
-      show sqrt = (fun x : ℝ => x ^ (1 / 2 : ℝ)) by funext x; exact sqrt_eq_rpow x]
-    exact (isLittleO_log_rpow_atTop (r := 1 / 2) (by norm_num)).const_mul_left (log 2)⁻¹
-  have hone : (fun _ : ℝ => (1 : ℝ)) =o[atTop] sqrt :=
-    (isLittleO_const_left_of_ne one_ne_zero).2 (by
-      simpa only [Real.norm_eq_abs, abs_of_nonneg (sqrt_nonneg _)] using Real.tendsto_sqrt_atTop)
-  have h := (hone.add hlog).bound (by positivity : 0 < ε / 3)
-  filter_upwards [tendsto_short.eventually h, logb_size_le_long] with r h hratio
-  have hl : 1 ≤ (long r : ℝ) := by exact_mod_cast long_pos r
-  have hs : 1 ≤ (short r : ℝ) := by exact_mod_cast (by have := three_le_short r; lia : 1 ≤ short r)
-  have hlogl := logb_nonneg (by norm_num : (1 : ℝ) < 2) hl
-  have hlogs := logb_nonneg (by norm_num : (1 : ℝ) < 2) hs
+  have hshort : Tendsto (fun r => (short r : ℝ)) atTop atTop :=
+    tendsto_natCast_atTop_atTop.comp
+      ((tendsto_pow_atTop_atTop_of_one_lt (by decide : 1 < (3 : ℕ))).comp (tendsto_add_atTop_nat 1))
+  have hl2 : 0 < log 2 := log_pos one_lt_two
+  filter_upwards [
+    hshort.eventually ((isLittleO_log_rpow_atTop one_pos).bound (show 0 < log 2 / 6 by positivity)),
+    hshort.eventually ((isLittleO_log_rpow_atTop (r := 1 / 2) (by norm_num)).bound
+      (show 0 < ε * log 2 / 6 by positivity))] with r h6 hε'
+  have hs2 : (2 : ℝ) ≤ short r := by
+    exact_mod_cast (by have := three_le_short r; lia : 2 ≤ short r)
+  have hlog1 : 1 ≤ logb 2 (short r) := by
+    simpa only [logb_self_eq_one one_lt_two] using logb_le_logb_of_le one_lt_two two_pos hs2
+  rw [Real.norm_of_nonneg (log_nonneg (by linarith)),
+    Real.norm_of_nonneg (rpow_nonneg (by linarith) _), rpow_one] at h6
+  rw [Real.norm_of_nonneg (log_nonneg (by linarith)),
+    Real.norm_of_nonneg (rpow_nonneg (by linarith) _), ← sqrt_eq_rpow] at hε'
+  have hratio : logb 2 (size r) ≤ 2 * logb 2 (long r) := by
+    have hm : (long r : ℝ) * (short r : ℝ) = size r := by exact_mod_cast long_mul_short r
+    have hl : 0 < (long r : ℝ) := by exact_mod_cast long_pos r
+    have hsum : logb 2 (size r) = logb 2 (long r) + logb 2 (short r) := by
+      rw [← hm, logb_mul hl.ne' (by linarith)]
+    have hsb : logb 2 (short r) ≤ short r / 6 := by rw [logb, div_le_iff₀ hl2]; linarith
+    linarith [short_le_logb_size r]
   have hlong : 2 ≤ long r := by
     by_contra! hlt
-    have := long_pos r
-    have heq : long r = 1 := by lia
+    have heq : long r = 1 := by have := long_pos r; lia
     simp [heq] at hratio
     linarith [logb_size_ge_one r]
   refine ⟨hlong, hratio, ?_⟩
-  simp only [Real.norm_eq_abs, abs_of_nonneg (show 0 ≤ 1 + logb 2 (short r) by linarith),
-    abs_of_nonneg (sqrt_nonneg _)] at h
+  have hlogl : 0 ≤ logb 2 (long r) := logb_nonneg one_lt_two (by exact_mod_cast long_pos r)
   have hsqrt : sqrt (short r) ≤ 3 * sqrt (logb 2 (long r)) := by
-    apply sqrt_le_iff.mpr
-    refine ⟨by positivity, ?_⟩
-    nlinarith [sq_sqrt hlogl, short_le_logb_size r]
-  calc
-    _ ≤ (ε / 3) * sqrt (short r) := h
-    _ ≤ (ε / 3) * (3 * sqrt (logb 2 (long r))) := by gcongr
-    _ = _ := by ring
+    rw [sqrt_le_iff]; refine ⟨by positivity, ?_⟩; nlinarith [sq_sqrt hlogl, short_le_logb_size r]
+  have hsb' : logb 2 (short r) ≤ ε / 6 * sqrt (short r) := by rw [logb, div_le_iff₀ hl2]; linarith
+  nlinarith [mul_le_mul_of_nonneg_left hsqrt hε.le]
 
 /-- A batched long-transform lower estimate absorbs the two short-transform upper estimates.
 Taking as many copies as fit gives the bound at every sufficiently large binary dimension. -/

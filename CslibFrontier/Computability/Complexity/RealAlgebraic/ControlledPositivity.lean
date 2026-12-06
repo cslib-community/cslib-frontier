@@ -52,7 +52,7 @@ private noncomputable def controlledCoordinateOrZero {α : Type} {n i : α → �
   cutoff_computable := .const 0
   evaluate := fun (w, p, z) => (if i w < n w then z.getD (i w) 0 else 0) % p
   evaluate_mem := by
-    let args := encPair encNat (encList encNat)
+    let args := encProd encNat (encList encNat)
     have hw := fst enc args
     have hargs := snd enc args
     have hp := (fst encNat (encList encNat)).comp hargs
@@ -107,10 +107,10 @@ theorem coeffNorm1_positivityEquation_le {n : ℕ} (Q : MvPolynomial (Fin n) ℤ
 in-range index. The modular evaluator preserves the input counting level. -/
 noncomputable def Controlled.positivityEquations {α : Type} {n : α → ℕ}
     {enc : α ↪ List Bool} {a : ℕ} {Q : (q : α × ℕ) → MvPolynomial (Fin (n q.1)) ℤ}
-    (CQ : Controlled Q (encPair enc encNat) a)
+    (CQ : Controlled Q (encProd enc encNat) a)
     (k : α → ℕ) (hk : ComputableInPolyTime k enc encUnary) :
     Controlled (fun q : α × ℕ => positivityEquation (Q q) (k q.1) q.2)
-      (encPair enc encNat) a :=
+      (encProd enc encNat) a :=
   let hw := fst enc encNat
   let hi := binary_add' (unary_to_binary.comp CQ.arity_computable) (snd enc encNat)
   let CQ' := CQ.appendVariables (fun q => k q.1) (hk.comp hw)
@@ -122,7 +122,7 @@ section PositivityBounds
 
 variable {α : Type} {n : α → ℕ} {enc : α ↪ List Bool} {a : ℕ}
   {Q : (q : α × ℕ) → MvPolynomial (Fin (n q.1)) ℤ}
-  (CQ : Controlled Q (encPair enc encNat) a) (k : α → ℕ)
+  (CQ : Controlled Q (encProd enc encNat) a) (k : α → ℕ)
   (hk : ComputableInPolyTime k enc encUnary)
 
 /-- The controlled equations increase the certified degree bound by two. -/

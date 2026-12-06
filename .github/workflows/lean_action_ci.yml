@@ -148,6 +148,20 @@ jobs:
       - name: "Projection chain report"
         if: github.event_name != 'pull_request'
         run: python3 -B scripts/check_projection_chains.py --report
+      # Orphaned `private` declarations (under `CslibFrontier/`) and unused single-tactic imports
+      # (`import Mathlib.Tactic.*`) newly introduced or orphaned by a pull request's edits.
+      # Pre-existing dead code in touched files is noted without failing; merge groups and pushes
+      # skip the step so already-approved queued PRs are not ejected. Sources only: no Lean.
+      - name: "Dead code (changed files)"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates
@@ -331,6 +345,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
         run: |
           status=0
           python3 -B scripts/cache_handoff.py restore --ancestor || status=$?
@@ -341,6 +356,8 @@ jobs:
         run: |
           echo "::error title=Unconfirmed cache process shutdown::The ancestor handoff's history fetch may still be running; rerun the job."
           exit 125
+      # The three handoff reads download the artifact with parallel range requests and fall back
+      # to `gh run download` (scripts/cache/README.md); HANDOFF_DOWNLOAD=gh skips the former.
       # PR, merge-group and `main`-push handoff reads precede the remote-cache top-up because a
       # handoff replaces `.lake/build` as a unit. A PR uses only its merge commit's main parent.
       - name: Restore PR base merge-group build outputs
@@ -355,6 +372,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
           DISABLE_PR_BUILD_HANDOFF: ${{ vars.DISABLE_PR_BUILD_HANDOFF }}
           RESTORED_LAKE_KEY: ${{ steps.lake-cache.outputs.cache-matched-key }}
         run: python3 -B scripts/cache_handoff.py restore --pr-base
@@ -373,6 +391,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          HANDOFF_DOWNLOAD: ${{ vars.HANDOFF_DOWNLOAD }}
         run: python3 -B scripts/cache_handoff.py restore
       # A job that tried its handoff first and got no build from it restores the build snapshot
       # now. It runs after the handoff steps, never over a build that one of them installed.
@@ -520,8 +539,9 @@ jobs:
       # reads the built .olean files and compares the flagged premises with the known ones in
       # scripts/security_premises_baseline.json. It is an advisory search for the reviewer, not a
       # gate: pull requests print the differences in the modules they change, or in every module
-      # when they change the checker or its baseline, with a notice, and pushes to `main` print
-      # them all. A difference never fails the step; a scan that cannot run and a malformed
+      # when they change the checker or its baseline, with a notice, and the `Daily lint` workflow
+      # prints them all for `main`. A difference never fails the step; a scan that cannot run and
+      # a malformed
       # baseline do. The base is the first parent of the merge commit, as for the changed-file
       # lints below.
       - name: "Security premise report (changed modules)"
@@ -534,10 +554,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_security_premises.py --base "$BASE" --advisory
-      - name: "Security premise report"
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: python3 -B scripts/check_security_premises.py --report
       # Each explicit reduction needs an efficiency witness (AGENTS.md, "Security theorems";
       # #5293, #9550). scripts/check_reduction_witnesses.py reads the built .olean files, finds the
       # reductions that public theorems state advantage bounds with, and compares those without an
@@ -545,7 +561,7 @@ jobs:
       # enforce the baseline in the modules they change (or across the library when the checker or
       # its baseline changes), dropping stale entries when reductions are certified so resolved
       # gaps do not regress; merge groups stay non-blocking so queued PRs do not collide on lowered
-      # entries, and pushes to `main` print the full report.
+      # entries, and the `Daily lint` workflow prints the full report for `main`.
       - name: "Reduction witness ratchet (changed modules)"
         if: github.event_name == 'pull_request'
         env:
@@ -556,10 +572,6 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_reduction_witnesses.py --base "$BASE"
-      - name: "Reduction witness report"
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: python3 -B scripts/check_reduction_witnesses.py --report
       # Named assumptions (AGENTS.md, "Security theorems"; #5578):
       # scripts/check_hardness_assumptions.py compares the assumptions that Crypto theorems take
       # with the inventory manual/programs-crypto-and-probability/assumptions.md and the gaps
@@ -568,7 +580,8 @@ jobs:
       # requests: two pull requests that each pass alone but conflict in meaning (both registering
       # one assumption, or one removing a row the other's theorem uses) fail their merge group, and
       # the queue ejects the later one instead of landing a break that would fail every open pull
-      # request. Pushes to `main`, which can no longer be ejected, only report. The step runs after
+      # request. Pushes to `main`, which can no longer be ejected, skip it; the `Daily lint`
+      # workflow prints the report for `main` once a day. The step runs after
       # an earlier check failed, so that one check's failure does not hide its output, but needs a
       # successful build (in a merge group, the fail-fast build).
       - name: "Named assumptions (whole library)"
@@ -578,10 +591,6 @@ jobs:
         run: |
           set -e
           python3 -B scripts/check_hardness_assumptions.py
-      - name: "Named assumptions report"
-        if: github.event_name == 'push'
-        continue-on-error: true
-        run: python3 -B scripts/check_hardness_assumptions.py --report
       - name: "Result registry references"
         run: python3 -B scripts/results_registry.py --compiled
       # Lints for the files a pull request adds or changes: names in module docstrings' "Main …"
@@ -623,15 +632,22 @@ jobs:
           lake exe checkInitImports
       # Stage after every required Lean-side check. Source validation runs independently; the
       # required `ci-checks` aggregator below keeps a source-failing merge group from landing.
+      # Skip publishing when `.lake/packages` did not come from the Actions cache: a run that
+      # compiled dependencies locally produces outputs whose traces mismatch the cached
+      # `.lake/packages` that pull requests and later runs restore (#9983).
       - name: Stage merge-group build outputs
         id: cache-handoff
         if: >-
           github.event_name == 'merge_group' &&
-          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true'
+          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true' &&
+          steps.packages-cache.outcome == 'success' &&
+          steps.packages-cache.outputs.cache-hit == 'true'
         continue-on-error: true
         timeout-minutes: 10
         env:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          PACKAGES_CACHE_OUTCOME: ${{ steps.packages-cache.outcome }}
+          PACKAGES_CACHE_HIT: ${{ steps.packages-cache.outputs.cache-hit }}
         run: python3 -B scripts/cache_handoff.py pack --output "$RUNNER_TEMP/lean-handoff"
       - name: Upload merge-group build outputs
         if: github.event_name == 'merge_group' && steps.cache-handoff.outputs.artifact-name != ''
@@ -748,10 +764,14 @@ jobs:
     needs: ci-checks
     # No PR/merge-group job can mint an OIDC token. This job only consumes a successful
     # main-push run's exact staged publication, verified before cloud authentication.
+    # `lean-checks` needs `cold-cache-gate`, which a push skips, and a job whose condition has no
+    # status function is skipped when a job in its dependency chain was skipped. `!cancelled()`
+    # keeps this job, as it does the HTTPS publisher below; the aggregator's success is still
+    # required explicitly.
     if: >-
-      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
-      vars.LAKE_CACHE_BUCKET != '' && needs.ci-checks.result == 'success' &&
-      needs.ci-checks.outputs.publication != ''
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          vars.LAKE_CACHE_BUCKET != '' && needs.ci-checks.result == 'success' &&
+          needs.ci-checks.outputs.publication != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -822,7 +842,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Advisory only: tactic blocks on lines a pull request adds or changes that repeat a block
-      # of another proof in the same file or directory nearly verbatim (#3725).
+      # of another proof across the library nearly verbatim (#3725; --scope repo default).
       - name: "Repeated-proof-block notice (advisory)"
         continue-on-error: true
         timeout-minutes: 5
@@ -845,6 +865,18 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/proof_lengths.py --base "$BASE" --github
+      # Advisory only: pre-landing tactic adoption and proof-hygiene anti-patterns on added or
+      # modified lines in `CslibFrontier/`.
+      - name: "Tactic adoption and hygiene notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_tactic_adoption.py --base "$BASE" --github
       # Advisory only: reports existing library modules modified by the pull request that have
       # high transitive fan-in (>= 500 importers across `CslibFrontier` and `CslibFrontierTests`).
       - name: "High-fan-in module impact (advisory)"

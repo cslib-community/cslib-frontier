@@ -102,19 +102,16 @@ private theorem hstep (l : ℕ) : Cs (l + 1) * Ps l = Ps l * (Cs l - Es l + Es l
     rw [← C_cube]; noncomm_ring
   · simp [Cs, Es, Ps]
 
-private theorem nonneg_C : ∀ i j, 0 ≤ C i j := by
-  intro i j; fin_cases i <;> fin_cases j <;> simp [C]
-
 -- From `0`, the stage-`1` reward equals the acceptance probability `1 / 4`: the error bound is
 -- the row sum of the zero matrix.
 example : (rewardTransport (V := fun _ => Fin 3) Ps Es 1 *ᵥ e) 0 = 1 / 4 := by
   have h := sub_rewardTransport_mulVec_mem_Icc (V := fun _ => Fin 3) (C := Cs) (E := Es)
     (P := Ps) (z := fun _ => 0) (fun _ i j => by simp [Ps, Matrix.one_apply]; split_ifs <;> simp)
-    (fun _ => by simp [Ps]) (fun l i j => by unfold Cs; split_ifs <;> simp [nonneg_C])
-    hstep (p := p) (e := e) (by simpa [Cs] using one_sub_C_mulVec_p)
+    (l := 1) (fun _ => by simp [Ps]) (fun i j => by simp [Cs])
+    (fun l _ => hstep l) (p := p) (e := e) (by simpa [Cs] using one_sub_C_mulVec_p)
     (fun i => by fin_cases i <;> norm_num [p])
     (fun i => by fin_cases i <;> norm_num [p])
-    (fun _ w => by simp [Ps, Matrix.one_apply, eq_comm]) 1
+    (fun _ w => by simp [Ps, Matrix.one_apply, eq_comm])
   have hp0 : p 0 = 1 / 4 := rfl
   simp only [Cs, Nat.add_one_ne_zero, ↓reduceIte, Matrix.zero_apply, Finset.sum_const_zero,
     Set.mem_Icc] at h

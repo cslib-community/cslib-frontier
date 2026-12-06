@@ -11,14 +11,13 @@ public import CslibFrontier.Computability.LocallyDecodable.OneQuery
 public import CslibFrontier.Crypto.Protocols.PIR.Statistical
 public import CslibFrontier.Languages.Probabilistic.Rational
 public import CslibFrontier.Languages.Probabilistic.Vector
-import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Semantics
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Tactic.ENNRealToReal
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 
 /-!
 # Smooth codes from private information retrieval schemes
@@ -48,7 +47,8 @@ Given a one-round scheme `P : PIR.Scheme ι S R Q A` over finite server and quer
   `P.reconstruct i r`; if any slot was rejected, it enters failure mode without querying the
   codeword and outputs `guess`. Thus:
   - each execution makes at most `|S|` non-adaptive queries with oblivious expected reads
-    (`isQueryBounded_smoothDecoder`, `hasObliviousReads_smoothDecoder`);
+    (`isQueryBounded_smoothDecoder`, `isNonadaptive_smoothDecoder`,
+    `hasObliviousReads_smoothDecoder`);
   - each codeword position is read at most `min(p₀, pᵢ) / smoothCopies ≤ 1 / l ≤ (|S| + 1) / m`
     times in expectation (`expectedReads_smoothDecoder_le`);
   - when each server's query distributions are `δ`-close in total variation (`CloseTo`) to those
@@ -319,16 +319,51 @@ theorem isQueryBounded_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [Fintyp
       fun _ => IsCostBounded.pure _ 0).mono (Nat.add_zero _).le
   · exact (IsCostBounded.pure _ 0).mono (Nat.zero_le _)
 
+private noncomputable def smoothPlan (P : Scheme ι S R Q A) [Fintype S] [Fintype Q] [DecidableEq Q]
+    (i₀ i : ι) (st : SmoothCoins R (Fintype.card S) (SmoothPos P i₀)) :
+    NonadaptivePlan (SmoothPos P i₀) A (Fintype.card S) :=
+  if h : ∀ k, (st.slots k).isSome then
+    NonadaptivePlan.ofTuple (fun idx => (st.slots idx).get (h idx))
+      (fun ans => P.reconstruct i st.state fun s => ans (Fintype.equivFin S s))
+  else
+    ⟨fun _ => none, fun _ => st.guess⟩
+
+theorem isNonadaptive_smoothDecoder (P : Scheme ι S R Q A) [Fintype S]
+    [Fintype Q] [DecidableEq Q] (i₀ : ι) (i : ι) :
+    IsNonadaptive (Fintype.card S) (smoothDecoder P i₀ i) := by
+  refine ⟨isQueryBounded_smoothDecoder P i₀ i, smoothPlan P i₀ i <$> smoothCoins P i₀ i,
+    fun y => ?_⟩
+  rw [decodeTraceLaw_nonadaptivePlan, ProbComp.eval_map, PMF.map_comp, PMF.map]
+  simp only [smoothDecoder, decodeTraceLaw_bind, decodeTraceLaw_sample, PMF.bind_map,
+    Function.comp_def, List.nil_append, Prod.mk.eta]
+  refine congrArg (ProbComp.eval (smoothCoins P i₀ i)).bind (funext fun st => ?_)
+  change PMF.map id _ = _
+  rw [PMF.map_id]
+  split_ifs with h
+  · rw [smoothPlan, dite_eq_left h]
+    simp only [decodeTraceLaw_bind, decodeTraceLaw_readAll, PMF.pure_bind, decodeTraceLaw_pure,
+      PMF.pure_map, List.append_nil, NonadaptivePlan.eval_ofTuple, Function.comp_apply]
+    congr 1
+    refine (Prod.mk.injEq _ _ _ _).mpr ⟨?_, rfl⟩
+    have hq : (NonadaptivePlan.ofTuple (fun idx => (st.slots idx).get (h idx))
+        (fun ans => P.reconstruct i st.state fun s => ans (Fintype.equivFin S s))).queries =
+        fun idx => some ((st.slots idx).get (h idx)) :=
+      funext (NonadaptivePlan.queries_ofTuple _ _)
+    rw [hq, show (fun idx => some ((st.slots idx).get (h idx))) =
+          some ∘ fun idx => (st.slots idx).get (h idx) from rfl,
+        ← List.map_ofFn, List.filterMap_map]
+    simp
+  · rw [smoothPlan, dite_eq_right h]
+    simp only [decodeTraceLaw_pure, NonadaptivePlan.eval]
+    congr 1
+    refine (Prod.mk.injEq _ _ _ _).mpr ⟨?_, rfl⟩
+    exact (List.filterMap_eq_nil_iff.mpr fun _ hx => by
+      obtain ⟨_, rfl⟩ := List.mem_ofFn.mp hx; rfl).symm
+
 theorem hasObliviousReads_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [DecidableEq S]
     [Fintype Q] [DecidableEq Q] (i₀ : ι) (i : ι) :
-    HasObliviousReads (smoothDecoder P i₀ i) := by
-  refine hasObliviousReads_iff.mpr fun y y' j => ?_
-  simp only [smoothDecoder, expectedReads_bind, expectedReads_sample, zero_add, decodeLaw_sample]
-  refine tsum_congr fun st => congrArg _ ?_
-  split_ifs with h
-  · simp only [expectedReads_bind, expectedReads_readAll, expectedReads_pure, mul_zero, tsum_zero,
-      add_zero]
-  · simp
+    HasObliviousReads (smoothDecoder P i₀ i) :=
+  (isNonadaptive_smoothDecoder P i₀ i).hasObliviousReads
 
 private theorem toReal_eval_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintype S] [DecidableEq S]
     [Fintype Q] [DecidableEq Q] (i₀ i : ι) (s : S) (q : Q) (j : SmoothPos P i₀) :
@@ -377,11 +412,100 @@ private theorem mul_keepProb_eq_min (P : Scheme ι S R Q A) [DecidableEq Q]
     ← ProbComp.coe_evalRat_eq_toReal_eval (P.serverQuery s i₀), smoothKeepRatio]
   exact ProbComp.mul_toReal_eval_bernoulliRat_true_eq_min (ProbComp.evalRat_nonneg _ _)
 
-private theorem tsum_mul_const_finset_sum {α β : Type*} [Fintype β]
-    (f : α → ℝ≥0∞) (c : ℝ≥0∞) (g : α → β → ℝ≥0∞) :
-    (∑' a, f a * (c * ∑ k : β, g a k)) = c * ∑ k : β, ∑' a, f a * g a k := by
-  rw [← Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable, ← ENNReal.tsum_mul_left]
-  exact tsum_congr fun a => by rw [← mul_assoc, mul_comm (f a) c, mul_assoc, Finset.mul_sum]
+private theorem mem_support_smoothSlotCoins_some (P : Scheme ι S R Q A) [Fintype S]
+    [Fintype Q] [DecidableEq Q] (i₀ i : ι) (s : S) (q : Q) {j : SmoothPos P i₀}
+    (hj : some j ∈ (ProbComp.eval (smoothSlotCoins P i₀ i s q)).support) :
+    j.1 = (s, q) := by
+  let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
+  simp only [smoothSlotCoins, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hj
+  obtain ⟨_ | _, _, hj⟩ := hj
+  · simp only [Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure, PMF.mem_support_pure_iff,
+      reduceCtorEq] at hj
+  · simp only [↓reduceIte, ProbComp.eval_bind, ProbComp.eval_pure, PMF.mem_support_bind_iff,
+      PMF.mem_support_pure_iff, Option.some.injEq] at hj
+    obtain ⟨_, _, rfl⟩ := hj
+    rfl
+
+/-- Joint law of the PIR query draw `(r, q) ← P.query i` and the sampled per-server slots `slots`,
+marginalizing out the independent fallback coin `guess`. -/
+private noncomputable def smoothJoint (P : Scheme ι S R Q A) [Fintype S] [Fintype Q]
+    [DecidableEq Q] (i₀ i : ι) :
+    PMF ((R × (S → Q)) × (Fin (Fintype.card S) → Option (SmoothPos P i₀))) :=
+  let eS := Fintype.equivFin S
+  (ProbComp.eval (P.query i)).bind fun rq =>
+    (ProbComp.eval (OracleComp.pi fun k : Fin (Fintype.card S) =>
+      smoothSlotCoins P i₀ i (eS.symm k) (rq.2 (eS.symm k)))).map (rq, ·)
+
+private theorem smoothJoint_map_fst (P : Scheme ι S R Q A) [Fintype S] [Fintype Q]
+    [DecidableEq Q] (i₀ i : ι) :
+    (smoothJoint P i₀ i).map Prod.fst = ProbComp.eval (P.query i) :=
+  Probability.PMF.map_fst_bind_pair _ _
+
+private theorem smoothJoint_map_slot (P : Scheme ι S R Q A) [Fintype S] [Fintype Q]
+    [DecidableEq Q] (i₀ i : ι) (k : Fin (Fintype.card S)) :
+    (smoothJoint P i₀ i).map (fun p => p.2 k) =
+      (ProbComp.eval (P.serverQuery ((Fintype.equivFin S).symm k) i)).bind
+        (fun q => ProbComp.eval (smoothSlotCoins P i₀ i ((Fintype.equivFin S).symm k) q)) := by
+  let eS := Fintype.equivFin S
+  rw [smoothJoint, P.eval_serverQuery]
+  simp only [PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def]
+  refine congrArg (ProbComp.eval (P.query i)).bind (funext fun rq => ?_)
+  rw [ProbComp.eval_pi]
+  exact Probability.PMF.pi_map_eval _ k
+
+private theorem mem_support_smoothJoint_slot (P : Scheme ι S R Q A) [Fintype S]
+    [Fintype Q] [DecidableEq Q] (i₀ i : ι)
+    {p : (R × (S → Q)) × (Fin (Fintype.card S) → Option (SmoothPos P i₀))}
+    (hp : p ∈ (smoothJoint P i₀ i).support) (k : Fin (Fintype.card S)) :
+    p.2 k ∈ (ProbComp.eval (smoothSlotCoins P i₀ i ((Fintype.equivFin S).symm k)
+      (p.1.2 ((Fintype.equivFin S).symm k)))).support := by
+  simp only [smoothJoint, PMF.mem_support_bind_iff, PMF.mem_support_map_iff] at hp
+  rcases hp with ⟨_, _, _, hslots, rfl⟩
+  exact (ProbComp.mem_support_pi_iff _ _).mp hslots k
+
+private theorem smoothCode_get_eq_answer (P : Scheme ι S R Q A) [Fintype S]
+    [Fintype Q] [DecidableEq Q] (i₀ : ι) (x : ι → Bool) (i : ι)
+    {p : (R × (S → Q)) × (Fin (Fintype.card S) → Option (SmoothPos P i₀))}
+    (hp : p ∈ (smoothJoint P i₀ i).support) (hall : ∀ k, (p.2 k).isSome) (s : S) :
+    smoothCode P i₀ x ((p.2 (Fintype.equivFin S s)).get (hall (Fintype.equivFin S s))) =
+      P.answer s x (p.1.2 s) := by
+  have hk := mem_support_smoothJoint_slot P i₀ i hp (Fintype.equivFin S s)
+  rw [← Option.some_get (hall (Fintype.equivFin S s)), Equiv.symm_apply_apply] at hk
+  rw [← Sigma.eta ((p.2 (Fintype.equivFin S s)).get (hall (Fintype.equivFin S s))),
+    smoothCode_apply, mem_support_smoothSlotCoins_some P i₀ i _ _ hk]
+
+private theorem eval_smoothCoins_eq (P : Scheme ι S R Q A) [Fintype S] [Fintype Q]
+    [DecidableEq Q] (i₀ i : ι) :
+    ProbComp.eval (smoothCoins P i₀ i) =
+      (smoothJoint P i₀ i).bind fun p =>
+        (PMF.uniformOfFintype Bool).map fun g => ⟨p.1.1, g, p.2⟩ := by
+  rw [smoothCoins, smoothJoint]
+  simp only [ProbComp.eval_bind, ProbComp.eval_uniform, ProbComp.eval_pure,
+    PMF.bind_bind, PMF.bind_map]
+  refine congrArg (ProbComp.eval (P.query i)).bind (funext fun rq => ?_)
+  rw [PMF.bind_comm]
+  rfl
+
+private theorem decodeLaw_smoothDecoder_eq_bind_smoothJoint (P : Scheme ι S R Q A)
+    [Fintype S] [Fintype Q] [DecidableEq Q] (i₀ : ι) (x : ι → Bool) (i : ι) :
+    decodeLaw (smoothDecoder P i₀ i) (smoothCode P i₀ x) =
+      (smoothJoint P i₀ i).bind fun p =>
+        if h : ∀ k, (p.2 k).isSome then
+          PMF.pure (P.reconstruct i p.1.1
+            fun s => smoothCode P i₀ x
+              ((p.2 (Fintype.equivFin S s)).get (h (Fintype.equivFin S s))))
+        else
+          PMF.uniformOfFintype Bool := by
+  simp only [smoothDecoder, decodeLaw_bind, decodeLaw_sample, eval_smoothCoins_eq,
+    PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  refine congrArg (smoothJoint P i₀ i).bind (funext fun p => ?_)
+  by_cases h : ∀ k, (p.2 k).isSome
+  · rw [dite_eq_left h]
+    refine (congrArg (PMF.uniformOfFintype Bool).bind (funext fun _ => ?_)).trans
+      (PMF.bind_const _ _)
+    simp only [dite_eq_left h, decodeLaw_bind, decodeLaw_readAll, decodeLaw_pure, PMF.pure_bind,
+      Function.comp_apply]
+  · simp only [dite_eq_right h, decodeLaw_pure, PMF.bind_pure]
 
 /-- **Smoothness of the GKST decoder**: against every received word `y` (obliviously), each
 position `j : SmoothPos P i₀` is read at most `(|S| + 1) / |SmoothPos P i₀|` times in
@@ -397,46 +521,25 @@ theorem expectedReads_smoothDecoder_le (P : Scheme ι S R Q A) [Fintype S] [Deci
         ∑ k : Fin (Fintype.card S),
           ((ProbComp.eval (smoothCoins P i₀ i)).map (fun st => st.slots k)) (some j) := by
     simp only [smoothDecoder, expectedReads_bind, expectedReads_sample, zero_add, decodeLaw_sample]
-    have hst (st : SmoothCoins R (Fintype.card S) (SmoothPos P i₀)) :
-        expectedReads
-            (if h : ∀ idx, (st.slots idx).isSome then do
-              let ans ← readAll fun idx => (st.slots idx).get (h idx)
-              pure (P.reconstruct i st.state fun s => ans (eS s))
-            else pure st.guess) y j ≤
-          ∑ k : Fin (Fintype.card S), if st.slots k = some j then 1 else 0 := by
-      split_ifs with h
+    refine (tsum_le_tsum (g := fun st => ProbComp.eval (smoothCoins P i₀ i) st *
+        ∑ k : Fin (Fintype.card S), if st.slots k = some j then 1 else 0)
+      fun st => mul_le_mul_right ?_ _).trans_eq ?_
+    · split_ifs with h
       · simp only [expectedReads_bind, expectedReads_readAll, expectedReads_pure, mul_zero,
           tsum_zero, add_zero]
         refine le_of_eq (Finset.sum_congr rfl fun k _ => ?_)
         exact if_congr (by rw [← Option.some_inj, Option.some_get]) rfl rfl
       · simp
-    calc ∑' st, ProbComp.eval (smoothCoins P i₀ i) st *
-            expectedReads
-              (if h : ∀ idx, (st.slots idx).isSome then do
-                let ans ← readAll fun idx => (st.slots idx).get (h idx)
-                pure (P.reconstruct i st.state fun s => ans (eS s))
-              else pure st.guess) y j
-        ≤ ∑' st, ProbComp.eval (smoothCoins P i₀ i) st *
-            ∑ k : Fin (Fintype.card S), if st.slots k = some j then 1 else 0 :=
-          tsum_le_tsum fun st => mul_le_mul_right (hst st) _
-      _ = ∑ k : Fin (Fintype.card S),
-            ((ProbComp.eval (smoothCoins P i₀ i)).map (fun st => st.slots k)) (some j) := by
-          simp only [Finset.mul_sum]
-          rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
-          refine Finset.sum_congr rfl fun k _ => ?_
-          rw [PMF.map_apply]
-          exact tsum_congr fun st => by by_cases h : st.slots k = some j <;> simp [h, eq_comm]
+    · simp only [Finset.mul_sum, mul_ite, mul_one, mul_zero, PMF.map_apply]
+      rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+      exact Finset.sum_congr rfl fun k _ => tsum_congr fun st => by simp [eq_comm (a := some j)]
   have hslot_law (k : Fin (Fintype.card S)) :
       (ProbComp.eval (smoothCoins P i₀ i)).map (fun st => st.slots k) =
         (ProbComp.eval (P.serverQuery (eS.symm k) i)).bind
           (fun q => ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) q)) := by
-    rw [smoothCoins, P.eval_serverQuery]
-    simp only [pmf_norm]
-    refine congrArg (ProbComp.eval (P.query i)).bind (funext fun rq => ?_)
-    refine Eq.trans ?_ (PMF.bind_const (ProbComp.eval (ProbComp.uniform Bool)) _)
-    refine congrArg _ (funext fun _ => ?_)
-    rw [ProbComp.eval_pi]
-    exact Probability.PMF.pi_map_eval _ k
+    rw [eval_smoothCoins_eq, PMF.map_bind, ← smoothJoint_map_slot]
+    simp only [PMF.map_comp, Function.comp_def]
+    exact congrArg (smoothJoint P i₀ i).bind (funext fun p => PMF.map_const _ (p.2 k))
   rcases j with ⟨⟨s₀, q₀⟩, idx₀⟩
   set l : ℕ := Fintype.card S * Fintype.card Q
   have hl_pos : (0 : ℝ) < l := by
@@ -479,23 +582,6 @@ theorem expectedReads_smoothDecoder_le (P : Scheme ι S R Q A) [Fintype S] [Deci
         ((Fintype.card S + 1) * Fintype.card S * Fintype.card Q : ℕ))
   exact hexp.trans (hstep1.trans hstep2)
 
-private theorem decodeLaw_smoothDecoder_branch (P : Scheme ι S R Q A) [Fintype S]
-    [Fintype Q] [DecidableEq Q] (i₀ : ι) (x : ι → Bool) (i : ι) (r : R) (g : Bool)
-    (slots : Fin (Fintype.card S) → Option (SmoothPos P i₀)) :
-    decodeLaw
-        (if h : ∀ idx, (slots idx).isSome then do
-          let ans ← readAll fun idx => (slots idx).get (h idx)
-          pure (P.reconstruct i r fun s => ans (Fintype.equivFin S s))
-        else pure g) (smoothCode P i₀ x) =
-      if h : ∀ idx, (slots idx).isSome then
-        PMF.pure (P.reconstruct i r fun s =>
-          smoothCode P i₀ x ((slots (Fintype.equivFin S s)).get (h (Fintype.equivFin S s))))
-      else
-        PMF.pure g := by
-  split_ifs with h
-  · simp [decodeLaw_readAll, Function.comp_def]
-  · simp
-
 /-- **Recovery bound of the GKST decoder**: when each server's query distributions are `δ`-close
 in total variation (`CloseTo`) to those at the reference index `i₀` (in particular under pairwise
 `δ`-closeness) and `P` recovers `x i` with probability at least `1 / 2 + ε`, `smoothDecoder P i₀`
@@ -508,155 +594,48 @@ theorem toReal_decodeLaw_smoothDecoder_ge (P : Scheme ι S R Q A) [Fintype S]
       (decodeLaw (smoothDecoder P i₀ i) (smoothCode P i₀ x) (x i)).toReal := by
   classical
   let eS := Fintype.equivFin S
-  let slotDist (rq : R × (S → Q)) :
-      PMF (Fin (Fintype.card S) → Option (SmoothPos P i₀)) :=
-    ProbComp.eval (OracleComp.pi fun k : Fin (Fintype.card S) =>
-      smoothSlotCoins P i₀ i (eS.symm k) (rq.2 (eS.symm k)))
-  have hlaw :
-      decodeLaw (smoothDecoder P i₀ i) (smoothCode P i₀ x) (x i) =
-        ∑' rq : R × (S → Q), ProbComp.eval (P.query i) rq *
-          ∑' slots : Fin (Fintype.card S) → Option (SmoothPos P i₀), slotDist rq slots *
-            if h : ∀ k, (slots k).isSome then
-              if P.reconstruct i rq.1
-                  (fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s)))) = x i then 1 else 0
-            else (2 : ℝ≥0∞)⁻¹ := by
-    have hpmf :
-        decodeLaw (smoothDecoder P i₀ i) (smoothCode P i₀ x) =
-          (ProbComp.eval (P.query i)).bind fun rq =>
-            (PMF.uniformOfFintype Bool).bind fun g =>
-              (slotDist rq).bind fun slots =>
-                if h : ∀ idx, (slots idx).isSome then
-                  PMF.pure (P.reconstruct i rq.1
-                    fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s))))
-                else
-                  PMF.pure g := by
-      simp only [smoothDecoder, smoothCoins, decodeLaw_bind, decodeLaw_sample,
-        ProbComp.eval_uniform, decodeLaw_smoothDecoder_branch, pmf_norm]
-      rfl
-    rw [hpmf, PMF.bind_apply]
-    refine tsum_congr fun rq => congrArg _ ?_
-    rw [PMF.bind_comm, PMF.bind_apply]
-    refine tsum_congr fun slots => congrArg _ ?_
-    rw [PMF.bind_apply, tsum_fintype, Fintype.sum_bool]
-    simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
-    by_cases h : ∀ k, (slots k).isSome
-    · simp only [dite_eq_left h]
-      by_cases hb : P.reconstruct i rq.1
-          (fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s)))) = x i
-      · simpa [hb, PMF.pure_apply] using ENNReal.inv_two_add_inv_two
-      · simp [hb, Ne.symm hb, PMF.pure_apply]
-    · simp only [dite_eq_right h]
-      rcases Bool.eq_false_or_eq_true (x i) with hxi | hxi <;> simp [hxi, PMF.pure_apply]
-  -- Pointwise lower bound on supported `slots` without subtraction in `ℝ≥0∞`:
-  have hpt (rq : R × (S → Q))
-      (slots : Fin (Fintype.card S) → Option (SmoothPos P i₀))
-      (hslots : slots ∈ (slotDist rq).support) :
-      (if P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i then (1 : ℝ≥0∞) else 0) ≤
-        (if h : ∀ k, (slots k).isSome then
-          if P.reconstruct i rq.1
-              (fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s)))) = x i then 1 else 0
-        else (2 : ℝ≥0∞)⁻¹) +
-          (2 : ℝ≥0∞)⁻¹ * ∑ k : Fin (Fintype.card S), if slots k = none then 1 else 0 := by
-    rw [ProbComp.mem_support_pi_iff] at hslots
-    by_cases hall : ∀ k, (slots k).isSome
-    · rw [dite_eq_left hall]
-      have hrec_eq :
-          (fun s : S => smoothCode P i₀ x ((slots (eS s)).get (hall (eS s)))) =
-            fun s : S => P.answer s x (rq.2 s) := funext fun s => by
-        have hk := hslots (eS s)
-        rw [← Option.some_get (hall (eS s)), Equiv.symm_apply_apply] at hk
-        have hpos : (ProbComp.eval (smoothSlotCoins P i₀ i s (rq.2 s))
-            (some ((slots (eS s)).get (hall (eS s))))).toReal ≠ 0 := by
-          ennreal_to_real using (PMF.mem_support_iff _ _).mp hk
-        rw [toReal_eval_smoothSlotCoins_some] at hpos
-        split_ifs at hpos with hsq
-        · rcases hget : (slots (eS s)).get (hall (eS s)) with ⟨sq, _⟩
-          obtain rfl : sq = (s, rq.2 s) := (congrArg Sigma.fst hget).symm.trans hsq
-          rfl
-        · exact (hpos rfl).elim
-      rw [hrec_eq]
+  -- Pointwise lower bound on supported `(rq, slots)` without subtraction in `ℝ≥0∞`:
+  have hpt (p : (R × (S → Q)) × (Fin (Fintype.card S) → Option (SmoothPos P i₀)))
+      (hp : p ∈ (smoothJoint P i₀ i).support) :
+      PMF.pure (P.reconstruct i p.1.1 fun s => P.answer s x (p.1.2 s)) (x i) ≤
+        (if h : ∀ k, (p.2 k).isSome then
+          PMF.pure (P.reconstruct i p.1.1
+            fun s => smoothCode P i₀ x ((p.2 (eS s)).get (h (eS s))))
+        else PMF.uniformOfFintype Bool) (x i) +
+          (2 : ℝ≥0∞)⁻¹ * ∑ k : Fin (Fintype.card S), if p.2 k = none then 1 else 0 := by
+    by_cases hall : ∀ k, (p.2 k).isSome
+    · simp only [dite_eq_left hall, eS, smoothCode_get_eq_answer P i₀ x i hp hall]
       exact le_self_add
-    · rw [dite_eq_right hall]
+    · rw [dite_eq_right hall, PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
       obtain ⟨k₀, hk₀⟩ := not_forall.mp hall
-      have hnone : slots k₀ = none := Option.not_isSome_iff_eq_none.mp (by simpa using hk₀)
-      have hsum_ge : (1 : ℝ≥0∞) ≤ ∑ k : Fin (Fintype.card S), if slots k = none then 1 else 0 :=
-        (by simp [hnone] : (1 : ℝ≥0∞) ≤ if slots k₀ = none then 1 else 0).trans
-          (Finset.single_le_sum (f := fun k => if slots k = none then (1 : ℝ≥0∞) else 0)
+      have hnone : p.2 k₀ = none := Option.not_isSome_iff_eq_none.mp (by simpa using hk₀)
+      have hsum_ge : (1 : ℝ≥0∞) ≤ ∑ k : Fin (Fintype.card S), if p.2 k = none then 1 else 0 :=
+        (by simp [hnone] : (1 : ℝ≥0∞) ≤ if p.2 k₀ = none then 1 else 0).trans
+          (Finset.single_le_sum (f := fun k => if p.2 k = none then (1 : ℝ≥0∞) else 0)
             (fun _ _ => zero_le) (Finset.mem_univ k₀))
-      calc (if P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i then (1 : ℝ≥0∞) else 0)
-          ≤ 1 := by split_ifs <;> simp
+      calc PMF.pure (P.reconstruct i p.1.1 fun s => P.answer s x (p.1.2 s)) (x i)
+          ≤ 1 := PMF.coe_le_one _ _
         _ = (2 : ℝ≥0∞)⁻¹ + (2 : ℝ≥0∞)⁻¹ * 1 := by simp [ENNReal.inv_two_add_inv_two]
         _ ≤ _ := by gcongr
-  -- Sum the `ℝ≥0∞` inequality over `slots` and `rq`:
+  -- Average once over `smoothJoint P i₀ i`:
   have hpir_ennreal :
       ProbComp.eval (P.run x i) (x i) ≤
         decodeLaw (smoothDecoder P i₀ i) (smoothCode P i₀ x) (x i) +
           (2 : ℝ≥0∞)⁻¹ * ∑ k : Fin (Fintype.card S),
             ((ProbComp.eval (P.serverQuery (eS.symm k) i)).bind
               fun q => ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) q)) none := by
-    have hpir_lhs :
-        ProbComp.eval (P.run x i) (x i) =
-          ∑' rq : R × (S → Q), ProbComp.eval (P.query i) rq *
-            if P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i then 1 else 0 := by
-      rw [P.eval_run, PMF.map_apply]
-      exact tsum_congr fun rq => by
-        by_cases h : P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i <;>
-          simp [h, @eq_comm Bool (x i)]
-    rw [hpir_lhs, hlaw]
-    have hinner (rq : R × (S → Q)) :
-        (if P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i then (1 : ℝ≥0∞) else 0) ≤
-          (∑' slots, slotDist rq slots *
-            if h : ∀ k, (slots k).isSome then
-              if P.reconstruct i rq.1
-                  (fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s)))) = x i then 1 else 0
-            else (2 : ℝ≥0∞)⁻¹) +
-          (2 : ℝ≥0∞)⁻¹ * ∑ k : Fin (Fintype.card S),
-            ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) (rq.2 (eS.symm k))) none := by
-      nth_rw 1 [← one_mul
-        (if P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i then 1 else 0),
-        ← (slotDist rq).tsum_coe]
-      rw [← ENNReal.tsum_mul_right]
-      have hstep (slots : Fin (Fintype.card S) → Option (SmoothPos P i₀)) :
-          slotDist rq slots *
-              (if P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i
-                then (1 : ℝ≥0∞) else 0) ≤
-            slotDist rq slots *
-              ((if h : ∀ k, (slots k).isSome then
-                  if P.reconstruct i rq.1
-                      (fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s)))) = x i then
-                    1
-                  else 0
-                else (2 : ℝ≥0∞)⁻¹) +
-                (2 : ℝ≥0∞)⁻¹ * ∑ k : Fin (Fintype.card S), if slots k = none then 1 else 0) := by
-        by_cases hs : slots ∈ (slotDist rq).support
-        · exact mul_le_mul_right (hpt rq slots hs) _
-        · simp [(PMF.apply_eq_zero_iff _ _).mpr hs]
-      refine (tsum_le_tsum hstep).trans ?_
-      simp only [mul_add, tsum_add]
-      refine add_le_add le_rfl (le_of_eq ?_)
-      rw [tsum_mul_const_finset_sum]
-      refine congrArg ((2 : ℝ≥0∞)⁻¹ * ·) (Finset.sum_congr rfl fun k _ => ?_)
-      rw [← Probability.PMF.pi_map_eval
-        (fun k => ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) (rq.2 (eS.symm k)))) k,
-        ← ProbComp.eval_pi, PMF.map_apply]
-      exact tsum_congr fun slots => by by_cases hn : slots k = none <;> simp [slotDist, hn, eq_comm]
-    calc ∑' rq, ProbComp.eval (P.query i) rq *
-            (if P.reconstruct i rq.1 (fun s => P.answer s x (rq.2 s)) = x i then 1 else 0)
-        ≤ ∑' rq, ProbComp.eval (P.query i) rq *
-            ((∑' slots, slotDist rq slots *
-              if h : ∀ k, (slots k).isSome then
-                if P.reconstruct i rq.1
-                    (fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s)))) = x i then 1 else 0
-              else (2 : ℝ≥0∞)⁻¹) +
-            (2 : ℝ≥0∞)⁻¹ * ∑ k : Fin (Fintype.card S),
-              ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) (rq.2 (eS.symm k))) none) :=
-          tsum_le_tsum fun rq => mul_le_mul_right (hinner rq) _
-      _ = _ := by
-          simp only [mul_add, tsum_add]
-          congr 1
-          rw [tsum_mul_const_finset_sum]
-          refine congrArg _ (Finset.sum_congr rfl fun k _ => ?_)
-          rw [P.eval_serverQuery, PMF.bind_map, PMF.bind_apply]; rfl
+    rw [P.eval_run, ← smoothJoint_map_fst, PMF.map_comp, PMF.map, PMF.bind_apply]
+    refine (Probability.PMF.tsum_mul_mono_support (smoothJoint P i₀ i) hpt).trans_eq ?_
+    simp only [mul_add, tsum_add]
+    rw [decodeLaw_smoothDecoder_eq_bind_smoothJoint, PMF.bind_apply]
+    congr 1
+    simp only [mul_left_comm _ (2 : ℝ≥0∞)⁻¹, ENNReal.tsum_mul_left]
+    refine congrArg ((2 : ℝ≥0∞)⁻¹ * ·) ?_
+    simp only [Finset.mul_sum, mul_ite, mul_one, mul_zero]
+    rw [Summable.tsum_finsetSum fun _ _ => CompleteLattice.summable]
+    refine Finset.sum_congr rfl fun k _ => ?_
+    rw [← smoothJoint_map_slot, PMF.map_apply]
+    exact tsum_congr fun p => by simp [eq_comm (a := none)]
   -- Bound each server's failure probability by `δ` via `CloseTo`:
   have hfail_le (k : Fin (Fintype.card S)) :
       (((ProbComp.eval (P.serverQuery (eS.symm k) i)).bind
@@ -664,7 +643,6 @@ theorem toReal_decodeLaw_smoothDecoder_ge (P : Scheme ι S R Q A) [Fintype S]
     set s := eS.symm k
     rw [PMF.bind_apply_toReal]
     simp only [eval_smoothSlotCoins_none]
-    -- Each term is the positive part of the difference of the two query laws at `q`.
     have hterm_eq (q : Q) :
         (ProbComp.eval (P.serverQuery s i) q).toReal *
             (ProbComp.eval (ProbComp.bernoulliRat (smoothKeepRatio P i₀ i s q)) false).toReal =
@@ -686,8 +664,8 @@ theorem toReal_decodeLaw_smoothDecoder_ge (P : Scheme ι S R Q A) [Fintype S]
         (((ProbComp.eval (P.serverQuery (eS.symm k) i)).bind
           fun q => ProbComp.eval (smoothSlotCoins P i₀ i (eS.symm k) q)) none).toReal) ≤
         Fintype.card S * δ := by
-    calc _ ≤ ∑ _k : Fin (Fintype.card S), δ := Finset.sum_le_sum fun k _ => hfail_le k
-      _ = Fintype.card S * δ := by simp [Finset.sum_const, nsmul_eq_mul]
+    simpa [Finset.sum_const, nsmul_eq_mul] using
+      Finset.sum_le_sum (s := Finset.univ) fun k _ => hfail_le k
   linarith [hrec x i]
 
 /-- **GKST Lemma 7.1 (general `k = |S|` servers)**: a one-round PIR scheme `P` whose server query
@@ -702,6 +680,7 @@ theorem isSmoothDecoder_smoothDecoder (P : Scheme ι S R Q A) [Fintype S] [Decid
     IsSmoothDecoder (smoothCode P i₀) (Fintype.card S) (Fintype.card S + 1)
       (ε - Fintype.card S * δ / 2) (smoothDecoder P i₀) where
   isQueryBounded := isQueryBounded_smoothDecoder P i₀
+  isNonadaptive := isNonadaptive_smoothDecoder P i₀
   correct := toReal_decodeLaw_smoothDecoder_ge P i₀ hδ hpriv hrec
   smooth x i j := expectedReads_smoothDecoder_le P i₀ (smoothCode P i₀ x) i j
 
@@ -723,35 +702,21 @@ theorem decodeLaw_smoothDecoder_of_isPrivate (P : Scheme ι S R Q A) [Fintype S]
     [Fintype Q] [DecidableEq Q] (hpriv : P.IsPrivate) (i₀ : ι) (x : ι → Bool) (i : ι) :
     decodeLaw (smoothDecoder P i₀ i) (smoothCode P i₀ x) = ProbComp.eval (P.run x i) := by
   let eS := Fintype.equivFin S
-  have hslot (s : S) (q : Q) :
-      ProbComp.eval (smoothSlotCoins P i₀ i s q) =
-        (let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
-         ProbComp.eval ((fun idx => some (⟨(s, q), idx⟩ : SmoothPos P i₀)) <$>
-           ProbComp.uniform (Fin (smoothCopies P i₀ (s, q))))) := by
-    let _ : Nonempty (Fin (smoothCopies P i₀ (s, q))) := ⟨⟨0, smoothCopies_pos P i₀ (s, q)⟩⟩
-    have hkeep : smoothKeepRatio P i₀ i s q = 1 := by
-      simp [smoothKeepRatio_eq, ProbComp.evalRat_eq_of_eval_eq (hpriv.eval_serverQuery_eq s i i₀)]
-    rw [smoothSlotCoins, hkeep, ProbComp.eval_bind, ProbComp.eval_bernoulliRat_of_one_le le_rfl,
-      PMF.pure_bind]
-    simp [ProbComp.eval_map, ProbComp.eval_uniform, PMF.map]
-  simp only [smoothDecoder, smoothCoins, decodeLaw_bind, decodeLaw_sample, P.eval_run,
-    ProbComp.eval_uniform, decodeLaw_smoothDecoder_branch, pmf_norm]
-  rw [PMF.map]
-  refine congrArg (ProbComp.eval (P.query i)).bind (funext fun rq => ?_)
-  have hconst : ∀ g : Bool,
-      ((ProbComp.eval (OracleComp.pi fun k : Fin (Fintype.card S) =>
-        smoothSlotCoins P i₀ i (eS.symm k) (rq.2 (eS.symm k)))).bind fun slots =>
-          if h : ∀ idx, (slots idx).isSome then
-            PMF.pure (P.reconstruct i rq.1
-              fun s => smoothCode P i₀ x ((slots (eS s)).get (h (eS s))))
-          else PMF.pure g) =
-        PMF.pure (P.reconstruct i rq.1 fun s => P.answer s x (rq.2 s)) := fun g => by
-    rw [ProbComp.eval_pi_congr (m := Fintype.card S)
-        (fun k => hslot (eS.symm k) (rq.2 (eS.symm k))),
-      ProbComp.eval_pi_map, PMF.bind_map]
-    refine (congrArg (ProbComp.eval _).bind (funext fun u => ?_)).trans (PMF.bind_const _ _)
-    simp [smoothCode]
-  rw [congrArg (PMF.uniformOfFintype Bool).bind (funext hconst), PMF.bind_const]; rfl
+  ext b
+  rw [decodeLaw_smoothDecoder_eq_bind_smoothJoint, P.eval_run, ← smoothJoint_map_fst,
+    PMF.map_comp, PMF.map, PMF.bind_apply, PMF.bind_apply]
+  refine Probability.PMF.tsum_mul_congr_support (smoothJoint P i₀ i) fun p hp => ?_
+  have hall : ∀ k, (p.2 k).isSome := fun k => by
+    by_contra hk
+    have hnone : p.2 k = none := Option.not_isSome_iff_eq_none.mp hk
+    have hmem := mem_support_smoothJoint_slot P i₀ i hp k
+    rw [hnone, PMF.mem_support_iff, eval_smoothSlotCoins_none] at hmem
+    have hkeep : smoothKeepRatio P i₀ i (eS.symm k) (p.1.2 (eS.symm k)) = 1 := by
+      simp [smoothKeepRatio_eq,
+        ProbComp.evalRat_eq_of_eval_eq (hpriv.eval_serverQuery_eq _ i i₀)]
+    rw [hkeep, ProbComp.eval_bernoulliRat_of_one_le le_rfl] at hmem
+    exact hmem (by simp [PMF.pure_apply])
+  simp only [dite_eq_left hall, Function.comp_apply, smoothCode_get_eq_answer P i₀ x i hp hall]
 
 /-- **Perfect-privacy PIR-to-smooth-code converse** (`δ = 0` specialization of GKST Lemma 7.1;
 at `|S| = 2`, [Kerenidis and de Wolf, Appendix B, Lemma 3][KerenidisDeWolf2004]): a perfectly

@@ -172,27 +172,27 @@ theorem sat_mem_RP_of_mem_BPP (hSAT : SAT ∈ BPP encCNF) : SAT ∈ RP encCNF :=
     SAT.verifier (x.1, SAT.search (D x.2) x.1)
   have hD_poly : ComputableInPolyTime
       (fun q : (CNF ℕ × List Bool) × CNF ℕ => D q.1.2 q.2)
-      (encPair (encPair encCNF encBits) encCNF) encBool := by
+      (encProd (encProd encCNF encBits) encCNF) encBool := by
     have hψ : ComputableInPolyTime
         (fun q : (CNF ℕ × List Bool) × CNF ℕ => q.2)
-        (encPair (encPair encCNF encBits) encCNF) encCNF := ComputableInPolyTime.snd _ _
+        (encProd (encProd encCNF encBits) encCNF) encCNF := ComputableInPolyTime.snd _ _
     have hlen : ComputableInPolyTime
         (fun q : (CNF ℕ × List Bool) × CNF ℕ => p₀.eval (encCNF q.2).length)
-        (encPair (encPair encCNF encBits) encCNF) encUnary :=
+        (encProd (encProd encCNF encBits) encCNF) encUnary :=
       (ComputableInPolyTime.unary_eval p₀).comp
         ((ComputableInPolyTime.encoding_length encCNF).comp hψ)
     have htake : ComputableInPolyTime
         (fun q : (CNF ℕ × List Bool) × CNF ℕ => q.1.2.take (p₀.eval (encCNF q.2).length))
-        (encPair (encPair encCNF encBits) encCNF) encBits :=
+        (encProd (encProd encCNF encBits) encCNF) encBits :=
       ComputableInPolyTime.bitsTakeWithInput
         ((ComputableInPolyTime.snd encCNF encBits).comp (ComputableInPolyTime.fst _ _)) hlen
     exact hV₀.comp (hψ.prod htake)
   have hsearch_poly : ComputableInPolyTime
       (fun x : CNF ℕ × List Bool => SAT.search (D x.2) x.1)
-      (encPair encCNF encBits) encBits :=
+      (encProd encCNF encBits) encBits :=
     SAT.computableInPolyTime_search (D := fun x : CNF ℕ × List Bool => D x.2)
       (φ := Prod.fst) hD_poly (ComputableInPolyTime.fst encCNF encBits)
-  have hV_poly : ComputableInPolyTime V (encPair encCNF encBits) encBool :=
+  have hV_poly : ComputableInPolyTime V (encProd encCNF encBits) encBool :=
     SAT.computableInPolyTime_verifier.comp
       ((ComputableInPolyTime.fst encCNF encBits).prod hsearch_poly)
   refine ⟨p, V, hV_poly, fun φ => ⟨fun hφ => ?_, fun hφ r => ?_⟩⟩

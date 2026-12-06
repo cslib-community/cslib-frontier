@@ -179,36 +179,36 @@ theorem decode_encode (d : Desc) (x : Carrier d) : decode d (encode d x) = some 
 
 /-- `SchnorrGroup.isElem` is computable in polynomial time. -/
 theorem computableInPolyTime_isElem :
-    ComputableInPolyTime isElem (encPair encDesc encBits) encBool := by
+    ComputableInPolyTime isElem (encProd encDesc encBits) encBool := by
   have hval : ComputableInPolyTime (Subtype.val : Desc → ℕ × ℕ × ℕ) encDesc
-      (encPair encNat (encPair encNat encNat)) :=
+      (encProd encNat (encProd encNat encNat)) :=
     ComputableInPolyTime.of_eq fun _ => rfl
   have hdesc := hval.comp (ComputableInPolyTime.fst encDesc encBits)
   have hmod : ComputableInPolyTime (fun p : Desc × List Bool => p.1.modulus)
-      (encPair encDesc encBits) encNat :=
+      (encProd encDesc encBits) encNat :=
     hdesc.fst'.of_enc_eq fun _ => rfl
   have hord : ComputableInPolyTime (fun p : Desc × List Bool => p.1.order)
-      (encPair encDesc encBits) encNat :=
+      (encProd encDesc encBits) encNat :=
     hdesc.snd'.fst'.of_enc_eq fun _ => rfl
   have ha : ComputableInPolyTime (fun p : Desc × List Bool => ofBits p.2)
-      (encPair encDesc encBits) encNat :=
+      (encProd encDesc encBits) encNat :=
     ComputableInPolyTime.bitsToNat.comp (ComputableInPolyTime.snd encDesc encBits)
   have hbeq : ComputableInPolyTime (fun p : Desc × List Bool => encNat (ofBits p.2) == p.2)
-      (encPair encDesc encBits) encBool :=
+      (encProd encDesc encBits) encBool :=
     ComputableInPolyTime.beq
       (((ComputableInPolyTime.of_eq (encIn := encNat) (encOut := encBits) (fun _ => rfl))).comp ha)
       (ComputableInPolyTime.snd encDesc encBits)
   have h0 : ComputableInPolyTime (fun p : Desc × List Bool => decide (0 < ofBits p.2))
-      (encPair encDesc encBits) encBool :=
+      (encProd encDesc encBits) encBool :=
     ComputableInPolyTime.binary_lt.comp
       ((ComputableInPolyTime.const 0).prod ha)
   have hlt : ComputableInPolyTime
       (fun p : Desc × List Bool => decide (ofBits p.2 < p.1.modulus))
-      (encPair encDesc encBits) encBool :=
+      (encProd encDesc encBits) encBool :=
     ComputableInPolyTime.binary_lt.comp (ha.prod hmod)
   have hpow : ComputableInPolyTime
       (fun p : Desc × List Bool => ofBits p.2 ^ p.1.order % p.1.modulus)
-      (encPair encDesc encBits) encNat :=
+      (encProd encDesc encBits) encNat :=
     ComputableInPolyTime.binary_powMod ha hord
       hmod fun p => p.1.property.prime_modulus.pos
   exact (hbeq.bool_and' (h0.decide_and (hlt.decide_and (hpow.decide_eq' (.const 1))))).of_enc_eq

@@ -19,16 +19,15 @@ import CslibFrontier.Computability.Complexity.FineGrained.BruteForce
 import CslibFrontier.Computability.Complexity.FineGrained.CircuitCounting
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Cases
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatPower
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCountedIteration
+import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # MAX-SAT / Max-CSP structures, subsampling specializations, and fixed-width SAT solver reductions
@@ -166,7 +165,7 @@ structure StructSolution where
   assignmentBits : List Bool
   deriving DecidableEq, Repr
 
-/-- Binary optimum value followed by raw assignment bits (`encPair encNat encBits`). -/
+/-- Binary optimum value followed by raw assignment bits (`encProd encNat encBits`). -/
 enc_structure encStructSolution : StructSolution where
   optValue : encNat, assignmentBits : encBits
 
@@ -428,10 +427,9 @@ forbidden-pattern `CSP.toCNFBounded`. -/
 @[fun_prop]
 theorem computableInPolyTime_maxCSPToStruct {Rel : Type} [Finite Rel] (encRel : Rel ↪ List Bool)
     (w : ℕ) (sem : Rel → List Bool → Bool) :
-    ComputableInPolyTime (maxCSPToStruct w sem) (encMaxCSPInstance encRel) encStructInstance :=
-  encStructInstance_mk_polyTime (encMaxCSPInstance_numVars_polyTime encRel .id')
-    ((CSP.computableInPolyTime_toCNFBounded_of_finite encRel encNat w sem).comp
-      (encMaxCSPInstance_constraints_polyTime encRel .id'))
+    ComputableInPolyTime (maxCSPToStruct w sem) (encMaxCSPInstance encRel) encStructInstance := by
+  have := CSP.computableInPolyTime_toCNFBounded_of_finite encRel encNat w sem
+  polytime [maxCSPToStruct]
 
 theorem optimum_maxCSPToStruct_add_length {Rel : Type} {w : ℕ} (sem : Rel → List Bool → Bool)
     {F : MaxCSPInstance Rel ℕ} (hw : ∀ c ∈ F.constraints, c.scope.length ≤ w) :
@@ -529,12 +527,9 @@ theorem length_thresholdToCNF_le (q : ThresholdQuery) :
 @[fun_prop]
 theorem computableInPolyTime_thresholdToCNF :
     ComputableInPolyTime thresholdToCNF encThresholdQuery encCNF := by
-  have hinst := encThresholdQuery_inst_polyTime ComputableInPolyTime.id'
   have htoQuery : ComputableInPolyTime (fun q : ThresholdQuery => (q.inst.toPair, q.cutoff))
-      encThresholdQuery encQuery :=
-    ((encStructInstance_numVars_polyTime hinst).prod
-      (encStructInstance_clauses_polyTime hinst)).prod
-      (encThresholdQuery_cutoff_polyTime ComputableInPolyTime.id')
+      encThresholdQuery encQuery := by
+    polytime [StructInstance.toPair]
   have hsat : ComputableInPolyTime
       (fun p : Query => Compiler.toSatCNF (thresholdCircuit p.1 p.2) Boolean.interpretation)
       encQuery encCNF :=
@@ -605,7 +600,7 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
     ∃ solver : FixedWidthSATSolver k,
       solver.solve = BruteForce.search ∧ solver.timeRate = fun n => 2 ^ n := by
   let BfState := (CNF ℕ × ℕ) × Bool
-  let encBf : BfState ↪ List Bool := encPair (encPair encCNF encNat) encBool
+  let encBf : BfState ↪ List Bool := encProd (encProd encCNF encNat) encBool
   let bfInit (φ : CNF ℕ) : BfState := ((φ, 0), false)
   let bfStep (s : BfState) : BfState :=
     ((s.1.1, s.1.2 + 1), s.2 || s.1.1.eval (bitsAssignment s.1.1.distinctVars s.1.2))
@@ -618,18 +613,11 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
     | succ m ih =>
       rw [Function.iterate_succ_apply', ih, List.range_succ, List.any_append, List.any_cons,
         List.any_nil, Bool.or_false]
-  have hrounds_poly : ComputableInPolyTime bfRounds encCNF encNat :=
-    ComputableInPolyTime.binary_two_pow.comp SAT.computableInPolyTime_numVars
-  have hinit_poly : ComputableInPolyTime bfInit encCNF encBf :=
-    (ComputableInPolyTime.id'.prod (const 0)).prod (const false)
+  have hrounds_poly : ComputableInPolyTime bfRounds encCNF encNat := by polytime [bfRounds]
+  have hinit_poly : ComputableInPolyTime bfInit encCNF encBf := by polytime [bfInit]
   have hstep_poly : ComputableInPolyTime bfStep encBf encBf := by
-    have hφ : ComputableInPolyTime (fun s : BfState => s.1.1) encBf encCNF :=
-      (fst encCNF encNat).comp (fst _ _)
-    have hi : ComputableInPolyTime (fun s : BfState => s.1.2) encBf encNat :=
-      (snd encCNF encNat).comp (fst _ _)
-    exact (hφ.prod (binary_add' hi (const 1))).prod
-      (bool_or.comp ((snd _ _).prod (computableInPolyTime_eval_bitsAssignment.comp
-        ((hφ.prod (SAT.computableInPolyTime_distinctVars.comp hφ)).prod hi))))
+    have := computableInPolyTime_eval_bitsAssignment
+    polytime [bfStep]
   obtain ⟨dn, _, hdn⟩ := hrounds_poly.exists_degree
   obtain ⟨di, _, hdi⟩ := hinit_poly.exists_degree
   obtain ⟨ds, _, hds⟩ := hstep_poly.exists_degree
@@ -646,31 +634,23 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
       simpa only [encUnary_apply, List.length_replicate] using hnum_le φ
     rw [hiter]
     dsimp only [encBf, B]
-    rw [length_encPair, length_encPair, encBool_apply, List.length_singleton]
+    rw [length_encProd, length_encProd, encBool_apply, List.length_singleton]
     dsimp only; omega
   have hloop := ComputableInO.iterate hdn.inO hdi.inO hds.inO
     (R := fun φ => (B φ + 1) ^ ds) (Q := fun φ => (B φ + 1) ^ ds) (B := B)
     (fun φ m hm => Nat.pow_le_pow_left (Nat.add_le_add_right (hstate φ m hm) 1) ds)
     (fun φ m hm => Nat.pow_le_pow_left (Nat.add_le_add_right (hstate φ m hm) 1) ds)
     hstate
-  have hL : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) (fun φ => (encCNF φ).length) := .self
-  have hL1 := hL.add (.const 1)
   have hnvP : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) CNF.numVars :=
     SAT.computableInPolyTime_numVars.polyBounded_length.mono fun φ => by
       simp only [encUnary_apply, List.length_replicate, le_rfl]
-  have hB_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) B :=
-    ((PolyBounded.const 2).mul (((PolyBounded.const 2).mul hL).add
-      (((PolyBounded.const cn).mul (hL1.pow en)).add (.const 1)) |>.add (.const 2))).add (.const 4)
+  have hB_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length) B := by growth_poly
   have hU_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
       (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        2 * ((B φ + 1) ^ ds + B φ + (φ.numVars + 2) ^ 2)) :=
-    ((hL1.pow dn).add (hL1.pow di)).add ((PolyBounded.const 2).mul
-      ((((hB_poly.add (.const 1)).pow ds).add hB_poly).add ((hnvP.add (.const 2)).pow 2)))
+        2 * ((B φ + 1) ^ ds + B φ + (φ.numVars + 2) ^ 2)) := by growth_poly
   have hV_poly : PolyBounded (fun φ : CNF ℕ => (encCNF φ).length)
       (fun φ => ((encCNF φ).length + 1) ^ dn + ((encCNF φ).length + 1) ^ di +
-        (B φ + 1) ^ ds + B φ + (φ.numVars + 1)) :=
-    ((((hL1.pow dn).add (hL1.pow di)).add ((hB_poly.add (.const 1)).pow ds)).add hB_poly).add
-      (hnvP.add (.const 1))
+        (B φ + 1) ^ ds + B φ + (φ.numVars + 1)) := by growth_poly
   obtain ⟨cU, dU, hU⟩ := hU_poly.exists_le
   obtain ⟨cV, dV, hV⟩ := hV_poly.exists_le
   have hloop_std : ComputableInO (fun φ => bfStep^[bfRounds φ] (bfInit φ)) encCNF encBf
@@ -699,7 +679,7 @@ theorem FixedWidthSATSolver.exists_bruteForce (k : ℕ) :
         _ ≤ (cU + cV + 1) * (((encCNF φ).length + 1) ^ dV + 1) :=
             Nat.mul_le_mul (by omega) (Nat.le_succ _)
   obtain ⟨d, hsearch_inO⟩ := hloop_std.polynomial_postprocessing
-    (snd (encPair encCNF encNat) encBool) (fun _ => Nat.one_le_two_pow)
+    (snd (encProd encCNF encNat) encBool) (fun _ => Nat.one_le_two_pow)
   have hsearch_eq : BruteForce.search =
       Prod.snd ∘ fun φ : CNF ℕ => bfStep^[bfRounds φ] (bfInit φ) := by
     funext φ
@@ -724,29 +704,21 @@ theorem optimumFromDecisions_threshold (F : StructInstance) :
 @[fun_prop]
 theorem computableInPolyTime_optimumFromDecisions :
     ComputableInPolyTime optimumFromDecisions (encList encBool) encNat := by
-  have hcnt : ComputableInPolyTime (fun bs : List Bool => bs.countP id)
-      (encList encBool) encUnary :=
-    countPWithInput (encA := encBool) ComputableInPolyTime.id' (snd (encList encBool) encBool)
-  exact unary_to_binary.comp (unary_sub' hcnt (const 1))
+  polytime [optimumFromDecisions]
 
+@[local fun_prop]
 private theorem computableInPolyTime_structWorkSize :
     ComputableInPolyTime StructInstance.workSize encStructInstance encUnary := by
-  have hcl := encStructInstance_clauses_polyTime ComputableInPolyTime.id'
-  have hflat : ComputableInPolyTime (fun F : StructInstance => F.clauses.flatten)
-      encStructInstance (encList (encPair encNat encBool)) := by
-    simpa only [List.flatten_eq_flatMap] using flatMapWithInput hcl (snd _ _)
-  have hvars_len : ComputableInPolyTime (fun F : StructInstance => F.clauses.vars.length)
-      encStructInstance encUnary :=
-    ((length_list (encPair encNat encBool)).comp hflat).of_enc_eq fun F => by
-      simp only [Function.comp_apply, CNF.vars, List.length_map]
-  exact unary_add' hvars_len ((length_list (encList (encPair encNat encBool))).comp hcl)
+  unfold StructInstance.workSize MaxSAT.workSize StructInstance.toPair CNF.vars
+  fun_prop
 
+@[local fun_prop]
 private theorem computableInPolyTime_thresholdQueries :
     ComputableInPolyTime
       (fun F : StructInstance =>
         (List.range (F.clauses.length + 2)).map fun q => thresholdToCNF ⟨F, q⟩)
       encStructInstance (encList encCNF) := by
-  fun_prop
+  polytime
 
 private theorem map_thresholdToCNF_eq {f : CNF ℕ → Bool} (F : StructInstance)
     (hf : ∀ q, f (thresholdToCNF ⟨F, q⟩) = true ↔ (thresholdToCNF ⟨F, q⟩).Satisfiable) :
@@ -764,13 +736,11 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
       (fun F => solver.timeRate (thresholdVarBudget F.workSize) *
         ((encStructInstance F).length + 1) ^ d)
       (fun F => ((encStructInstance F).length + 1) ^ d) := by
-  let encP := encPair encStructInstance encCNF
+  let encP := encProd encStructInstance encCNF
   let guard (p : StructInstance × CNF ℕ) : Bool :=
     decide (p.2.numVars ≤ thresholdVarBudget p.1.workSize)
-  have hguard : ComputableInPolyTime guard encP encBool :=
-    unary_le' (SAT.computableInPolyTime_numVars.comp (snd encStructInstance encCNF))
-      (unary_add' (unary_mul' (const 957)
-        (computableInPolyTime_structWorkSize.comp (fst encStructInstance encCNF))) (const 957))
+  have hguard : ComputableInPolyTime guard encP encBool := by
+    polytime [guard, thresholdVarBudget]
   obtain ⟨dg, _, hguard_deg⟩ := hguard.exists_degree
   have hsolve_snd :=
     solver.computable.comp (ComputableInDegree.snd encStructInstance encCNF).inO_one
@@ -779,7 +749,7 @@ theorem FixedWidthSATSolver.exists_optimum_algorithm {k : ℕ} (hk : 3 ≤ k)
   let bMax := max dg (max solver.spaceExp 1)
   have henc_pow (p : StructInstance × CNF ℕ) (exp : ℕ) (hexp : exp ≤ max exp 1) :
       ((encCNF p.2).length + 1) ^ exp ≤ ((encP p).length + 1) ^ max dg (max exp 1) :=
-    (Nat.pow_le_pow_left (Nat.add_le_add_right (length_le_encPair_right _ _ p) 1) _).trans
+    (Nat.pow_le_pow_left (Nat.add_le_add_right (length_le_encProd_right _ _ p) 1) _).trans
       (Nat.pow_le_pow_right (Nat.le_add_left 1 _) (hexp.trans (le_max_right dg _)))
   have hle (p : StructInstance × CNF ℕ) (R exp : ℕ) (hR : 1 ≤ R) :
       ((encP p).length + 1) ^ dg ≤ R * ((encP p).length + 1) ^ max dg (max exp 1) ∧
@@ -1036,29 +1006,18 @@ theorem optimizeWith_spec {k : ℕ} (hk : 3 ≤ k) {solve : CNF ℕ → Bool}
 
 @[fun_prop]
 private theorem computableInPolyTime_pinnedClauses :
-    ComputableInPolyTime pinnedClauses encBits encCNF :=
-  (ComputableInPolyTime.map
-    (by fun_prop : ComputableInPolyTime (fun p : Bool × ℕ => ([(p.2, p.1)] : Clause ℕ))
-      (encPair encBool encUnary) (encList (encPair encNat encBool)))).comp
-    ((zipIdx encBool).comp (bits_encList_polyTime encBool).1)
+    ComputableInPolyTime pinnedClauses encBits encCNF := by
+  have : ComputableInPolyTime (fun bits : List Bool => bits.zipIdx)
+      encBits (encList (encProd encBool encUnary)) := (zipIdx encBool).comp bitsToList
+  polytime [pinnedClauses]
 
 private theorem computableInPolyTime_structRecoverStep {solve : CNF ℕ → Bool}
     (hpoly : ComputableInPolyTime solve encCNF encBool) :
     ComputableInPolyTime
       (fun p : (StructInstance × ℕ) × List Bool => p.1.1.recoverStep solve p.1.2 p.2)
-      (encPair (encPair encStructInstance encUnary) encBits) encBits := by
-  let encPar := encPair encStructInstance encUnary
-  have hF := (fst encStructInstance encUnary).comp (fst encPar encBits)
-  have hopt := (snd encStructInstance encUnary).comp (fst encPar encBits)
-  have hbits := snd encPar encBits
-  have hcand := computableInPolyTime_pinnedClauses.comp (bitsAppend hbits (const [true]))
-  have hq := computableInPolyTime_thresholdToCNF.comp (encThresholdQuery_mk_polyTime
-    (encStructInstance_mk_polyTime (encStructInstance_numVars_polyTime hF)
-      (listAppend' hcand (encStructInstance_clauses_polyTime hF)))
-    (unary_add' ((length_list (encList (encPair encNat encBool))).comp hcand) hopt))
-  exact bitsAppend hbits
-    ((of_finite (fun bit : Bool => [bit]) (encIn := encBool) (encOut := encBits)).comp
-      (hpoly.comp hq))
+      (encProd (encProd encStructInstance encUnary) encBits) encBits := by
+  have : ComputableInPolyTime (fun bit : Bool => [bit]) encBool encBits := .of_finite _
+  polytime [StructInstance.recoverStep]
 
 /-- **Polynomial-time closure for `optimizeWith`:** for any polynomial-time procedure `solve`,
 `optimizeWith solve` runs in polynomial time on multi-tape Turing machines (and when `solve`
@@ -1070,21 +1029,15 @@ theorem computableInPolyTime_optimizeWith {solve : CNF ℕ → Bool}
   let optFn (F : StructInstance) : ℕ :=
     optimumFromDecisions
       (((List.range (F.clauses.length + 2)).map fun q => thresholdToCNF ⟨F, q⟩).map solve)
-  have hmap := (ComputableInPolyTime.map hpoly).comp computableInPolyTime_thresholdQueries
-  have hcnt : ComputableInPolyTime (fun bs : List Bool => bs.countP id)
-      (encList encBool) encUnary :=
-    countPWithInput (encA := encBool) ComputableInPolyTime.id' (snd (encList encBool) encBool)
-  have hoptU : ComputableInPolyTime optFn encStructInstance encUnary :=
-    (unary_sub' hcnt (const 1)).comp hmap
-  have hnv : ComputableInPolyTime StructInstance.numVars encStructInstance encUnary :=
-    encStructInstance_numVars_polyTime ComputableInPolyTime.id'
+  have hoptU : ComputableInPolyTime optFn encStructInstance encUnary := by
+    polytime [optFn, optimumFromDecisions]
+  have hnv : ComputableInPolyTime StructInstance.numVars encStructInstance encUnary := by polytime
   have hrec : ComputableInPolyTime (fun F : StructInstance => F.recoverBits solve (optFn F))
       encStructInstance encBits :=
     iterateWith (par := fun F : StructInstance => (F, optFn F))
       (count := StructInstance.numVars) (init := fun _ => ([] : List Bool))
       (step := fun p bits => p.1.recoverStep solve p.2 bits)
-      (ComputableInPolyTime.id'.prod hoptU) hnv (const [])
-      (computableInPolyTime_structRecoverStep hpoly) hnv.polyBounded
+      (by polytime) hnv (const []) (computableInPolyTime_structRecoverStep hpoly) hnv.polyBounded
       (fun F i hi => by simp [encBits_apply, StructInstance.length_iterate_recoverStep, hi])
   exact encStructSolution_mk_polyTime (unary_to_binary.comp hoptU) hrec
 
@@ -1450,13 +1403,8 @@ theorem computableInPolyTime_maxCSPOptimumBounded_of_KSAT {Rel : Type} [Finite R
     {solveKSAT : CNF ℕ → Bool} (hpoly : ComputableInPolyTime solveKSAT encCNF encBool)
     (hspec : ∀ φ : CNF ℕ, (∀ c ∈ φ, c.length ≤ k) → (solveKSAT φ = true ↔ φ.Satisfiable)) :
     ComputableInPolyTime (maxCSPOptimumBounded w sem) (encMaxCSPInstance encRel) encNat := by
-  have hstruct := computableInPolyTime_maxCSPToStruct encRel w sem
-  exact binary_sub'
-    (binary_add' ((computableInPolyTime_optimum_of_KSAT hk hpoly hspec).comp hstruct)
-      (unary_to_binary.comp ((length_list (encConstraint encRel encNat)).comp
-        (encMaxCSPInstance_constraints_polyTime encRel .id'))))
-    (unary_to_binary.comp ((length_list (encList (encPair encNat encBool))).comp
-      (encStructInstance_clauses_polyTime hstruct)))
+  have := computableInPolyTime_optimum_of_KSAT hk hpoly hspec
+  polytime [maxCSPOptimumBounded]
 
 /-- Width-guarded exact Boolean `Max-CSP` value and witness optimization via `maxCSPToStruct` and
 `optimizeWith`. -/
@@ -1497,16 +1445,8 @@ theorem computableInPolyTime_maxCSPOptimizeBounded {Rel : Type} [Finite Rel]
     (hpoly : ComputableInPolyTime solve encCNF encBool) :
     ComputableInPolyTime (maxCSPOptimizeBounded w sem solve)
       (encMaxCSPInstance encRel) encStructSolution := by
-  have hstruct := computableInPolyTime_maxCSPToStruct encRel w sem
-  have hsol := (computableInPolyTime_optimizeWith hpoly).comp hstruct
-  exact encStructSolution_mk_polyTime
-    (binary_sub'
-      (binary_add' (encStructSolution_optValue_polyTime hsol)
-        (unary_to_binary.comp ((length_list (encConstraint encRel encNat)).comp
-          (encMaxCSPInstance_constraints_polyTime encRel .id'))))
-      (unary_to_binary.comp ((length_list (encList (encPair encNat encBool))).comp
-        (encStructInstance_clauses_polyTime hstruct))))
-    (encStructSolution_assignmentBits_polyTime hsol)
+  have := computableInPolyTime_optimizeWith hpoly
+  polytime [maxCSPOptimizeBounded]
 
 /-- Pure exact bounded-arity Boolean `Max-CSP` optimization by binary search via `maxCSPToStruct`.
 -/

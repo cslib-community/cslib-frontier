@@ -168,23 +168,23 @@ open ComputableInPolyTime
 @[fun_prop]
 theorem computableInPolyTime_witnessTable (i : Φ.Var) :
     ComputableInPolyTime (fun p : EncodedStructure × List Bool => ℓ.witnessTable p.1 p.2 i)
-      (encPair encStructure encBits) encBits := by
+      (encProd encStructure encBits) encBits := by
   unfold witnessTable
   refine mapToBitsWithInput (range.comp ((unary_pow _).comp
     ((fst encUnary (encList encBits)).comp (fst encStructure encBits)))) ?_
   refine bitsGetDWithInput
-    ((snd encStructure encBits).comp (fst (encPair encStructure encBits) encUnary)) ?_ false
+    ((snd encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)) ?_ false
   unfold position
   exact unary_add' (unary_mul' (const (ℓ.block i : ℕ))
     ((unary_pow ℓ.degree).comp ((encoding_length encStructure).comp
-      ((fst encStructure encBits).comp (fst (encPair encStructure encBits) encUnary)))))
-    (snd (encPair encStructure encBits) encUnary)
+      ((fst encStructure encBits).comp (fst (encProd encStructure encBits) encUnary)))))
+    (snd (encProd encStructure encBits) encUnary)
 
 /-- The entire witness expansion is computed by an actual polynomial-time machine on the input
 and certificate. No well-formedness or certificate-length premise is needed for its running time. -/
 @[fun_prop]
 theorem computableInPolyTime_witnessInput :
-    ComputableInPolyTime (ℓ.witnessInput e) (encPair encStructure encBits) encStructure := by
+    ComputableInPolyTime (ℓ.witnessInput e) (encProd encStructure encBits) encStructure := by
   unfold witnessInput
   refine ((fst encUnary (encList encBits)).comp (fst encStructure encBits)).prod
     (listAppend' ((snd encUnary (encList encBits)).comp (fst encStructure encBits)) ?_)

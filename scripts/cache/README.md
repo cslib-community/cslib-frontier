@@ -286,6 +286,26 @@ A missing artifact, a rerun
 still in progress, a changed commit or incompatible metadata leaves the normal build in place.
 It never waits for another run to finish and does not reuse artifacts from pull-request runs.
 
+A reader downloads the artifact with parallel range requests (`scripts/cache/ranged_artifact.py`,
+#10473). `gh run download` fetches the artifact's zip over one connection, at about 100 MB/s, and
+unzips it. On 2026-12-02 that took 51 to 102 seconds for a 4.6 GB handoff on Namespace runners,
+where this download took 7 to 11, and 234 seconds on `ubuntu-24.04`, where it took 66. The artifact is uploaded with `compression-level: 0`, so the zip stores
+`build.tar.gz` and `metadata.json` as contiguous byte ranges. The reader asks the artifact API for
+the download URL without following the redirect, so the job's token goes to the API only; reads the
+zip's directory from its last 64 KiB; requires exactly those two files, stored uncompressed and
+within the handoff's size limits; and writes each file's range straight to its destination, the
+archive through up to 16 connections. Every request names the `ETag` that the first one returned,
+and a part that is cut short resumes where it stopped, with at most three requests per part.
+
+Any failure (no token, no redirect, a server that ignores or shifts a range, a part that keeps
+failing, another zip layout, 120 seconds without finishing) deletes what was written and runs
+`gh run download` with the rest of the step's 480-second download budget; the log says which
+path ran and why. Both paths hand the same two files to the same validation, which compares the
+archive's size and SHA-256 with the metadata and checks every member, so the range download adds
+no trust: the archive's CRC-32 in the zip is not checked, and does not need to be. Set the
+repository variable `HANDOFF_DOWNLOAD` to `gh` to use `gh run download` only. Each restore logs
+`Build handoff timing: download … s, unpack … s`.
+
 `scripts/cache_handoff.py` writes and unpacks a gzip-compressed tar archive through `pigz` (up to
 8 workers matching `os.cpu_count()`) when available, falling back to Python gzip/tarfile
 otherwise. It records the archive digest and provenance, validates
@@ -377,6 +397,16 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   restorations without a commit; `scripts/cache_handoff.py`
   also honors `DISABLE_BUILD_HANDOFF` in its environment (treating any value other than empty,
   `0`, `false`, or `no` as disabled) as a defence in depth.
+- **Cached dependencies required.** A merge-group run stages and uploads a handoff only when
+  *Restore .lake/packages from the Actions cache* succeeded with an exact cache hit
+  (`steps.packages-cache.outcome == 'success'` and `steps.packages-cache.outputs.cache-hit ==
+  'true'`). When `.lake/packages` misses, is disabled, or fails partway during download (such as
+  after cache eviction), `actions/cache/restore` does not set `cache-hit` to `'true'`, and the run
+  skips handoff publication rather than shipping root outputs built against locally compiled
+  dependencies whose traces mismatch the cached `.lake/packages` that pull requests and later runs
+  restore (#9983). `scripts/cache_handoff.py pack` also requires `PACKAGES_CACHE_OUTCOME=success`
+  and `PACKAGES_CACHE_HIT=true` in its environment as a defence in depth. Consumers then fall back
+  to the nearest earlier handoff, the Actions build snapshot, or the remote cache.
 - **Trace and warning retention.** The handoff archive preserves `.trace` files, which record both
   the input hashes and each module's build log. Lake replays a saved log when it treats a restored
   module as up to date, so `main` still shows the merge-group warnings and `lake build --wfail`
@@ -665,6 +695,12 @@ an exact existing cache key is not overwritten, and ordinary save failures are w
 archives increase snapshot size and can evict older entries. The retired
 `RETAIN_PUBLICATION_ARCHIVES` variable no longer changes the ordering.
 
+Every push to `main` saves this snapshot, and that is deliberate
+([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)). Staging needs one archive
+for every module, and the snapshot is what carries them: a push that kept 16,489 archives packed
+the few missing ones in 11 s, while packing all of them after a complete restore from a remote origin
+took 21 to 33 minutes (December 2026).
+
 Compare representative runs with the same toolchain, thread settings, recovery generation and
 comparable source changes. Record source SHA, restored cache key, archive counts, and Actions
 restore/save time and bytes. Include the merge group's build and handoff pack/upload and `main`'s
@@ -673,33 +709,6 @@ platform/configuration miss. A shorter `main` stage alone does not establish a f
 cycle; unchanged archives, source invalidations and a cold cache can have very different costs.
 Both remote publishers still consume the same staged files, so their upload improvements do not
 remove archive preparation cost.
-
-## Cache canary
-
-`.github/workflows/cache-canary.yml` runs once a day on `main`, on manual dispatch, and on pull
-requests that change it. It is not a required check and publishes nothing. One job for each
-origin (MIT, GCS), with no fallback to the other:
-
-1. restores `.lake/packages` and Mathlib, deletes any root build, and runs
-   `scripts/cache/get-missing.sh`, which then downloads a complete set of root outputs for the
-   nearest published ancestor (Lean CI only tops up a restored build);
-2. checks out the restored revision and builds what the restore left with the targets of Lean
-   CI's `lake build` step, within 30 minutes (both skipped unless the origin completed the
-   restore);
-3. deletes the root build's `.ltar` archives and runs `publish.py stage` with an empty
-   `LAKE_CACHE_DIR`, so that staging packs every archive, as `main` would on each push without
-   the archives its `.lake` snapshot carries over.
-
-The build and staging times are those at the restored revision. They exclude the cost of the
-changes since that revision, which a push to `main` restoring from the remote cache would also
-pay: in the first run, five commits behind, that was more than 1,340 modules. Each job's summary
-gives the outcome of the origin, the matched revision and module counts, the
-number of modules compiled, and the staging report; the step durations are the measurements.
-Every measured step is optional, so a failed origin shows in the summary, not in the job's
-result. Each run downloads about 775 MB from each origin (December 2026). The canary informs
-whether Lean CI can stop saving the root build to the Actions cache
-([#9913](https://github.com/cslib-community/cslib-frontier/issues/9913)); delete the workflow
-when that is decided.
 
 ## Maintainer runbook
 

@@ -83,7 +83,7 @@ private lemma run_posT (q : Bool) (k : ℕ) :
 `Turing.MultiTapeTM.ComputableInO.unary_halvings`, which costs `n + n / 2 + ⋯`, and the result is
 tested for positivity. -/
 private theorem computableInO_two_pow_le :
-    ComputableInO (fun p : ℕ × ℕ => decide (2 ^ p.2 ≤ p.1)) (encPair encUnary encUnary)
+    ComputableInO (fun p : ℕ × ℕ => decide (2 ^ p.2 ≤ p.1)) (encProd encUnary encUnary)
       encBool (fun p => p.1 + p.2) fun p => p.1 + p.2 := by
   have hlen (n : ℕ) : (encUnary n).length = n := by simp [encUnary_apply]
   have hT : ComputableTidilyInTimeAndSpace (fun k : ℕ => [decide (0 < k)]) encUnary encBits
@@ -110,7 +110,7 @@ theorem computableInO_shortDesc :
     ComputableInO shortDesc encBits encBool (fun x => x.length) fun x => x.length := by
   refine (computableInO_two_pow_le.comp
     (by fun_prop : ComputableInO (fun x : List Bool => (x.length, (undelimit x).length))
-      encBits (encPair encUnary encUnary) _ _)).mono 8 (fun x => ?_) fun x => ?_
+      encBits (encProd encUnary encUnary) _ _)).mono 8 (fun x => ?_) fun x => ?_
   all_goals
     have h₁ := length_undelimit_le x
     simp only [encBits_apply]

@@ -60,7 +60,7 @@ theorem multivariateCoefficientResidue_mem {α : Type} {enc : α ↪ List Bool} 
     (hp : ComputableInPolyTime p enc encNat)
     (hn : ComputableInPolyTime n enc encUnary)
     (hβ : ComputableInPolyTime β enc (encList encNat))
-    (hv : value ∈ CountingFunction a (encPair enc (encList encNat)) encNat) :
+    (hv : value ∈ CountingFunction a (encProd enc (encList encNat)) encNat) :
     (fun w => multivariateCoefficientResidue (p w) (n w) (β w)
       (fun z => value (w, z))) ∈ CountingFunction (a + 1) enc encNat := by
   have hp' := hp.comp (ComputableInPolyTime.fst enc encNat)
@@ -68,7 +68,7 @@ theorem multivariateCoefficientResidue_mem {α : Type} {enc : α ↪ List Bool} 
   have hpoint := gridPoint_polyTime hp' hn' (ComputableInPolyTime.snd enc encNat)
   have hsum := CountingFunction.sum_range E
     (CountingFunction.nat_mul
-      (CountingFunction.preprocess (input := encPair enc encNat) hv
+      (CountingFunction.preprocess (input := encProd enc encNat) hv
         (g := fun (w, address) => (w, gridPoint (p w) (n w) address))
         ((ComputableInPolyTime.fst enc encNat).prod hpoint))
       (CountingFunction.of_polyTime (gridWeight_polyTime hp' hn'

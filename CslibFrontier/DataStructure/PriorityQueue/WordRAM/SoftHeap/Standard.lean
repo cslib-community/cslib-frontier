@@ -931,15 +931,10 @@ private theorem shBatch_insert_step {w v key : ℕ} (I : SHBatchInput) (hw : Fit
       {a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a}
       fun r t => r = ⟨st.opIdx + 1, st.extCount, h₁⟩ ∧ t = (Memory.spec 0).clientState s
         (shInsert d) := by
+    have := FramedTriple.of_realization
+      (S := {a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a}) hv_ins hfr hmem_ins
     dsimp only [shBatchStep, env]
-    refine FramedTriple.read_bind (by omega) ?_
-    rw [ite_eq_left htag]
-    refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)
-    rw [hval, hkey]
-    refine FramedTriple.call_eq (FramedTriple.of_realization
-      (S := {a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a}) hv_ins hfr hmem_ins)
-      subset_rfl (c₂ := 0) ?_ |>.mono (Nat.add_zero _).le fun _ _ => id
-    exact FramedTriple.pure ⟨rfl, rfl⟩
+    framed_triple [htag, hval, hkey]
   obtain ⟨hv, hc, hmod, hr, hs'⟩ := framedTriple_iff_realization.mp hft
   refine ⟨⟨haddr_fit, hidx_fit, fun _ => by rw [hval, hkey]; exact hsafe_ins,
     fun hne => absurd htag hne⟩, hv, ?_⟩
@@ -1009,18 +1004,11 @@ private theorem shBatch_extract_step {w : ℕ} (I : SHBatchInput) (hw : Fits w I
       (memoryCost (shExtractMin d) s + (0 + 1 + 1 + 1) + 1)
       ({a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a} ∪ Set.Ico a₀ (a₀ + 3))
       fun r t => r = ⟨st.opIdx + 1, st.extCount + 1, res.handle⟩ ∧ t = s₁ := by
+    have := FramedTriple.of_realization
+      (S := {a | InSHPool 0 0 I.ops.length (2 * I.ops.length) st.handle a}) hv_ext hfr hmem_ext
     dsimp only [shBatchStep, env]
-    refine FramedTriple.read_bind (by omega) ?_
-    simp only [htag, ↓reduceIte]
-    refine FramedTriple.call_eq (FramedTriple.of_realization hv_ext hfr hmem_ext)
-      Set.subset_union_left ?_
-    refine FramedTriple.write_bind_of_mem (by omega) hf_fit
-      (.inr ⟨le_rfl, by omega⟩) ?_
-    refine FramedTriple.write_bind_of_mem (by dsimp only; omega) hv_fit
-      (.inr ⟨by omega, by omega⟩) ?_
-    refine FramedTriple.write_bind_of_mem (by dsimp only; omega) hk_fit
-      (.inr ⟨by omega, by omega⟩) ?_
-    exact FramedTriple.pure ⟨rfl, rfl⟩
+    framed_triple [htag]
+    exact Set.subset_union_left
   obtain ⟨hv, hc, hmod, ⟨hr, hs'⟩, hwf₁⟩ :=
     framedTriple_iff_realization.mp (hft.wellFormed hI.inv.wf)
   refine ⟨⟨haddr_fit, hidx_fit, fun h => absurd h htag, fun _ => ⟨hsafe_ext, hslot_fit,

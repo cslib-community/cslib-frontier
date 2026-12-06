@@ -115,7 +115,7 @@ structure LampSources where
   /-- The number of lamps from which the lamp placement lemma holds. -/
   B₀ : ℕ
   lampPlacement : LampPlacement Mem c₀ B₀
-  tangent : ∀ (Y : Type) [MetricSpace Y], Mem Y → ∀ o : Y, ∃ T : TangentCone Y o, Mem T.C
+  tangent : ∀ (Y : Type) [MetricSpace Y], Mem Y → ∀ o : Y, ∃ T : Cslib.CAT0.TangentCone Y o, Mem T.C
 
 /-- The translate `S + h` of a set of sites. -/
 private def translate {d : ℕ} (S : Finset (Fin d)) (h : Fin d) : Finset (Fin d) :=

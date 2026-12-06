@@ -218,10 +218,10 @@ theorem address_inSpace : ComputableInSpace address encState encNat
 /-- All five consumer components have actual native linear-space realizations. -/
 theorem components_inSpace (δ : Bool × Bool → Bool) :
     ComputableInSpace (machine δ).query encState encNat (fun s => (encState s).length) ∧
-    ComputableInSpace (machine δ).next (encPair encState (encOption encBool)) encState
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
-    ComputableInSpace (machine δ).emit (encPair encState (encOption encBool)) encBits
-      (fun p => (encPair encState (encOption encBool) p).length) ∧
+    ComputableInSpace (machine δ).next (encProd encState (encSilentOption encBool)) encState
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
+    ComputableInSpace (machine δ).emit (encProd encState (encSilentOption encBool)) encBits
+      (fun p => (encProd encState (encSilentOption encBool) p).length) ∧
     ComputableInSpace (machine δ).halted encState encBool (fun s => (encState s).length) ∧
     ComputableInSpace (machine δ).finish encState encBits (fun s => (encState s).length) := by
   have hid := budget_id (enc := encState) (.refl _)
@@ -234,14 +234,14 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
   have hhalt := budget_finite (encC := encBool) (fun p : Bool × Bool => p.1 && !p.2)
     (budget_prod hh hn)
   have hfinish := budget_finite (encC := encBits) (fun b => [b]) (encState_acc_budget hid)
-  have hp := fst encState (encOption encBool)
+  have hp := fst encState (encSilentOption encBool)
   have hrt := encState_runtime_budget hp
   have hpos := encState_pos_budget hp
   have hacc := encState_acc_budget hp
   have hd := budget_comp_linear data_inSpace hp
   have ha := budget_comp_linear address_inSpace hp
   have hb := budget_finite (encC := encBool) (fun b : Option Bool => b.getD false)
-    (snd encState (encOption encBool))
+    (snd encState (encSilentOption encBool))
   have hbit := budget_comp_linear answer_inSpace
     (budget_prod (encData_mk_budget (encData_cut_budget hd) (encData_suffix_budget hd) ha) hb)
   have hδ := budget_finite (encC := encBool) δ (budget_prod hacc hbit)
@@ -249,7 +249,7 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
   have hnext := budget_ite hready
     (encState_mk_budget hrt (budget_natSucc hpos) hδ)
     (encState_mk_budget (budget_comp_linear Runtime.next_inSpace
-      (budget_prod hrt (snd encState (encOption encBool)))) hpos hacc)
+      (budget_prod hrt (snd encState (encSilentOption encBool)))) hpos hacc)
   refine ⟨hq, hnext, budget_const [], ?_, hfinish⟩
   simpa only [machine, two_mul] using hhalt
 
@@ -257,7 +257,7 @@ theorem components_inSpace (δ : Bool × Bool → Bool) :
 theorem length_encState (s : State) :
     (encState s).length = 2 * (Runtime.encState s.runtime).length +
       2 * (encNat s.pos).length + 3 := by
-  simp only [encState_apply, encStateFields, length_encPair, encBool_apply, List.length_singleton]
+  simp only [encState_apply, encStateFields, length_encProd, encBool_apply, List.length_singleton]
   omega
 
 /-- All live states fit a uniform budget; oversized cuts cost binary bits, not unary storage. -/

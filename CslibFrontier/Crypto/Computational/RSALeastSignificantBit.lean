@@ -261,15 +261,15 @@ theorem computableInPolyTime_lsbQueries {α : Type} {enc : α ↪ List Bool} {N 
     ComputableInPolyTime.range.comp hm
   have hpow : ComputableInPolyTime
       (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) % N p.1)
-      (encPair enc encUnary) encNat := by
-    have hk : ComputableInPolyTime (fun p : α × ℕ => p.2) (encPair enc encUnary) encNat :=
+      (encProd enc encUnary) encNat := by
+    have hk : ComputableInPolyTime (fun p : α × ℕ => p.2) (encProd enc encUnary) encNat :=
       ComputableInPolyTime.unary_to_binary.comp (ComputableInPolyTime.snd enc encUnary)
     exact ComputableInPolyTime.binary_powMod (ComputableInPolyTime.const 2)
       (.binary_mul' (.binary_add' hk (.const 1)) (he.comp (.fst enc encUnary)))
       (hN.comp (ComputableInPolyTime.fst enc encUnary)) (fun p => hpos p.1)
   have hstep : ComputableInPolyTime
       (fun p : α × ℕ => 2 ^ ((p.2 + 1) * e p.1) * y p.1 % N p.1)
-      (encPair enc encUnary) encNat := by
+      (encProd enc encUnary) encNat := by
     simpa only [Nat.mod_mul_mod, Function.comp_def] using ComputableInPolyTime.binary_mod'
       (ComputableInPolyTime.binary_mul' hpow (hy.comp (ComputableInPolyTime.fst enc encUnary)))
       (hN.comp (ComputableInPolyTime.fst enc encUnary))
@@ -301,7 +301,7 @@ theorem isPPT_lsbInverter {P : RSAPredictor} (hP : P.IsPPT) : (lsbInverter P).Is
       (fun p : RSAInput × ℕ =>
         ({ secParam := p.1.secParam, publicKey := p.1.publicKey,
            challenge := ⟨p.2 % p.1.publicKey.N, Nat.mod_lt _ p.1.challenge.pos⟩ } : RSAInput))
-      (encPair encRSAInput encNat) encRSAInput :=
+      (encProd encRSAInput encNat) encRSAInput :=
     (ComputableInPolyTime.prod (by fun_prop)
       (ComputableInPolyTime.prod (by fun_prop)
         (ComputableInPolyTime.binary_mod' (by fun_prop)
@@ -315,7 +315,7 @@ theorem isPPT_lsbInverter {P : RSAPredictor} (hP : P.IsPPT) : (lsbInverter P).Is
   have hpost : ComputableInPolyTime
       (fun p : RSAInput × List Bool =>
         lsbRecover p.1.publicKey.N p.1.publicKey.N.size p.2 % p.1.publicKey.N)
-      (encPair encRSAInput (encList encBool)) encNat :=
+      (encProd encRSAInput (encList encBool)) encNat :=
     ComputableInPolyTime.binary_mod'
       (computableInPolyTime_lsbRecover (by fun_prop)
         (ComputableInPolyTime.binary_size.comp (by fun_prop)) (by fun_prop))

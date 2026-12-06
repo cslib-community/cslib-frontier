@@ -119,13 +119,13 @@ theorem modelCount_toIndepSetCNF (G : Graph) :
 
 private theorem computableInPolyTime_edgePairs :
     ComputableInPolyTime (fun G : Graph => CNF.edgePairs G.vertices G.edges)
-      encGraph (encList (encPair encNat encNat)) := by
+      encGraph (encList (encProd encNat encNat)) := by
   have h : ComputableInPolyTime
       (fun G : Graph => G.edges.filter fun e =>
         decide (e.1 ∈ G.vertices) && decide (e.2 ∈ G.vertices) && decide (e.1 ≠ e.2))
-      encGraph (encList (encPair encNat encNat)) := by
+      encGraph (encList (encProd encNat encNat)) := by
     fun_prop
-  refine h.of_enc_eq fun G => congrArg (encList (encPair encNat encNat)) ?_
+  refine h.of_enc_eq fun G => congrArg (encList (encProd encNat encNat)) ?_
   simp only [CNF.edgePairs, Bool.decide_and, Bool.and_assoc]
 
 /-- Constructing `G.toIndepSetCNF` from `encGraph` is polynomial-time. -/
@@ -342,7 +342,7 @@ theorem modelCountOn_toColoringCNF (q : ℕ) (G : Graph) :
 
 private theorem polyTime_coloringVar (q c : ℕ) :
     ComputableInPolyTime (fun p : Graph × ℕ => coloringVar q p.1 (p.2, c))
-      (encPair encGraph encNat) encNat := by
+      (encProd encGraph encNat) encNat := by
   unfold coloringVar
   have hidx := idxOfWithInput
     (Graph.computableInPolyTime_distinctVertices.comp (fst encGraph encNat)) (snd encGraph encNat)
@@ -356,17 +356,17 @@ private theorem polyTime_coloringVertexClauses (q : ℕ) :
           (List.range q).flatMap fun c₁ =>
             ((List.range q).filter fun c₂ => decide (c₁ ≠ c₂)).map fun c₂ =>
               [(coloringVar q p.1 (p.2, c₁), false), (coloringVar q p.1 (p.2, c₂), false)])
-      (encPair encGraph encNat) encCNF := by
+      (encProd encGraph encNat) encCNF := by
   have hal : ComputableInPolyTime
       (fun p : Graph × ℕ => (List.range q).map fun c => (coloringVar q p.1 (p.2, c), true))
-      (encPair encGraph encNat) (encClause encNat) :=
+      (encProd encGraph encNat) (encClause encNat) :=
     mapConst (List.range q) fun c _ => (polyTime_coloringVar q c).prod (const true)
   have hamo : ComputableInPolyTime
       (fun p : Graph × ℕ =>
         (List.range q).flatMap fun c₁ =>
           ((List.range q).filter fun c₂ => decide (c₁ ≠ c₂)).map fun c₂ =>
             [(coloringVar q p.1 (p.2, c₁), false), (coloringVar q p.1 (p.2, c₂), false)])
-      (encPair encGraph encNat) encCNF :=
+      (encProd encGraph encNat) encCNF :=
     flatMapConst (List.range q) fun c₁ _ =>
       mapConst ((List.range q).filter fun c₂ => decide (c₁ ≠ c₂)) fun c₂ _ =>
         ((polyTime_coloringVar q c₁).prod (const false)).cons'
@@ -375,22 +375,22 @@ private theorem polyTime_coloringVertexClauses (q : ℕ) :
 
 private theorem polyTime_coloringEdgeVar1 (q c : ℕ) :
     ComputableInPolyTime (fun p : Graph × ℕ × ℕ => coloringVar q p.1 (p.2.1, c))
-      (encPair encGraph (encPair encNat encNat)) encNat :=
+      (encProd encGraph (encProd encNat encNat)) encNat :=
   (polyTime_coloringVar q c).comp
-    ((fst encGraph (encPair encNat encNat)).prod (snd encGraph (encPair encNat encNat)).fst')
+    ((fst encGraph (encProd encNat encNat)).prod (snd encGraph (encProd encNat encNat)).fst')
 
 private theorem polyTime_coloringEdgeVar2 (q c : ℕ) :
     ComputableInPolyTime (fun p : Graph × ℕ × ℕ => coloringVar q p.1 (p.2.2, c))
-      (encPair encGraph (encPair encNat encNat)) encNat :=
+      (encProd encGraph (encProd encNat encNat)) encNat :=
   (polyTime_coloringVar q c).comp
-    ((fst encGraph (encPair encNat encNat)).prod (snd encGraph (encPair encNat encNat)).snd')
+    ((fst encGraph (encProd encNat encNat)).prod (snd encGraph (encProd encNat encNat)).snd')
 
 private theorem polyTime_coloringEdgeClauses (q : ℕ) :
     ComputableInPolyTime
       (fun p : Graph × ℕ × ℕ =>
         (List.range q).map fun c =>
           [(coloringVar q p.1 (p.2.1, c), false), (coloringVar q p.1 (p.2.2, c), false)])
-      (encPair encGraph (encPair encNat encNat)) encCNF :=
+      (encProd encGraph (encProd encNat encNat)) encCNF :=
   mapConst (List.range q) fun c _ =>
     ((polyTime_coloringEdgeVar1 q c).prod (const false)).cons'
       (((polyTime_coloringEdgeVar2 q c).prod (const false)).cons' (const ([] : Clause ℕ)))
@@ -813,12 +813,12 @@ private def seqStepClosed (nw s1 s2 : ℕ) (ws : List ℕ) : List (Op × List �
 private theorem polyTime_seqStepClosed :
     ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × ℕ) × List ℕ => seqStepClosed q.1.1.1 q.1.1.2 q.1.2 q.2)
-      (encPair (encPair (encPair encUnary encUnary) encUnary) (encList encUnary))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) (encList encUnary))
       (encList encGate) := by
-  let E0 := encPair (encPair (encPair encUnary encUnary) encUnary) (encList encUnary)
-  let E := encPair E0 (encPair encUnary encUnary)
-  have hq0 := fst E0 (encPair encUnary encUnary)
-  have hq1 := snd E0 (encPair encUnary encUnary)
+  let E0 := encProd (encProd (encProd encUnary encUnary) encUnary) (encList encUnary)
+  let E := encProd E0 (encProd encUnary encUnary)
+  have hq0 := fst E0 (encProd encUnary encUnary)
+  have hq1 := snd E0 (encProd encUnary encUnary)
   have hnwU := unary_add.comp (hq0.fst'.fst'.fst'.prod (unary_mul.comp ((const 3).prod hq1.snd')))
   have hzero : ComputableInPolyTime
       (fun q : (((ℕ × ℕ) × ℕ) × List ℕ) × (ℕ × ℕ) => decide (q.2.2 = 0)) E encBool :=
@@ -842,20 +842,20 @@ private theorem polyTime_seqStepClosed :
     (hgate .and ha1 hw).cons' ((hgate .or ha2 (unary_to_binary.comp hnwU)).cons'
       ((hgate .or ha1 hw).cons' (const ([] : List (Op × List ℕ)))))
   exact flatMapWithInput ((zipIdx encUnary).comp
-    (snd (encPair (encPair encUnary encUnary) encUnary) (encList encUnary))) hitem
+    (snd (encProd (encProd encUnary encUnary) encUnary) (encList encUnary))) hitem
 
 private theorem polyTime_seqExactlyOneClause :
     ComputableInPolyTime
       (fun q : (ℕ × ℕ) × List ℕ => (seqExactlyOneClause q.1.1 q.1.2 q.2).gates)
-      (encPair (encPair encUnary encUnary) (encList encUnary)) (encList encGate) := by
-  have hq := fst (encPair encUnary encUnary) (encList encUnary)
-  have hW := snd (encPair encUnary encUnary) (encList encUnary)
+      (encProd (encProd encUnary encUnary) (encList encUnary)) (encList encGate) := by
+  have hq := fst (encProd encUnary encUnary) (encList encUnary)
+  have hW := snd (encProd encUnary encUnary) (encList encUnary)
   have hWLen := (length_list encUnary).comp hW
   have hNB := unary_add.comp (hq.fst'.prod hq.snd')
   have hNB1 := unary_add.comp (hNB.prod (const 1))
   have hNW := unary_add.comp (hNB1.prod (unary_mul.comp ((const 3).prod hWLen)))
   have hW0 : ComputableInPolyTime (fun q : (ℕ × ℕ) × List ℕ => decide (q.2.length = 0))
-      (encPair (encPair encUnary encUnary) (encList encUnary)) encBool :=
+      (encProd (encProd encUnary encUnary) (encList encUnary)) encBool :=
     decide_eq' hWLen (const (encOut := encUnary) 0)
   have hseen (off : ℕ) :=
     unary_to_binary.comp (ite_decide hW0 hNB (unary_sub.comp (hNW.prod (const off))))
@@ -881,16 +881,16 @@ private theorem polyTime_perfectMatchingBlock :
         let curAcc := if q.2.2 = 0 then q.1.edgeList.length else q.1.edgeList.length + curBase - 1
         let cl := seqExactlyOneClause q.1.edgeList.length curBase q.2.1
         cl.gates ++ [(.and, [curAcc, cl.outWire])])
-      (encPair encGraph (encPair (encList encUnary) encUnary)) (encList encGate) := by
-  have hG := fst encGraph (encPair (encList encUnary) encUnary)
-  have hP2 := snd encGraph (encPair (encList encUnary) encUnary)
-  have hN := ((length_list (encPair encNat encNat)).comp computableInPolyTime_edgeList).comp hG
+      (encProd encGraph (encProd (encList encUnary) encUnary)) (encList encGate) := by
+  have hG := fst encGraph (encProd (encList encUnary) encUnary)
+  have hP2 := snd encGraph (encProd (encList encUnary) encUnary)
+  have hN := ((length_list (encProd encNat encNat)).comp computableInPolyTime_edgeList).comp hG
   have htake := listTakeWithInput (polyTime_perfectMatchingWires.comp hG) hP2.snd'
   have hbase := unary_add.comp ((const 1).prod (unary_add.comp
     ((unary_mul.comp ((const 3).prod ((length_list encUnary).comp ((flatten encUnary).comp
       htake)))).prod (unary_mul.comp ((const 4).prod ((length_list _).comp htake))))))
   have hidx0 : ComputableInPolyTime (fun q : Graph × (List ℕ × ℕ) => decide (q.2.2 = 0))
-      (encPair encGraph (encPair (encList encUnary) encUnary)) encBool :=
+      (encProd encGraph (encProd (encList encUnary) encUnary)) encBool :=
     decide_eq' hP2.snd' (const (encOut := encUnary) 0)
   have hNb := unary_add.comp (hN.prod hbase)
   have hacc := unary_to_binary.comp
@@ -931,7 +931,7 @@ private theorem polyTime_perfectMatchingGates :
 private theorem polyTime_perfectMatchingOutWire :
     ComputableInPolyTime (fun G : Graph => G.perfectMatchingCircuit.outWire)
       encGraph encUnary := by
-  have hN := (length_list (encPair encNat encNat)).comp computableInPolyTime_edgeList
+  have hN := (length_list (encProd encNat encNat)).comp computableInPolyTime_edgeList
   have hwlen := (length_list (encList encUnary)).comp polyTime_perfectMatchingWires
   have hsumU := unary_add.comp ((unary_mul.comp ((const 3).prod ((length_list encUnary).comp
     ((flatten encUnary).comp polyTime_perfectMatchingWires)))).prod
@@ -953,36 +953,36 @@ private theorem polyTime_perfectMatchingOutWire :
 
 private theorem polyTime_gateClauses :
     ComputableInPolyTime (fun p : ℕ × (Op × List ℕ) => gateClauses p.1 p.2)
-      (encPair encUnary encGate) (encList (encClause encNat)) := by
+      (encProd encUnary encGate) (encList (encClause encNat)) := by
   have hOpTag (op : Op) : ComputableInPolyTime
       (fun p : ℕ × (Op × List ℕ) => decide (p.2.1 = op))
-      (encPair encUnary encGate) encBool :=
+      (encProd encUnary encGate) encBool :=
     (of_finite (encIn := encOp) (encOut := encBool) fun x => decide (x = op)).comp
       (snd encUnary encGate).fst'
   have hw : ComputableInPolyTime (fun p : ℕ × (Op × List ℕ) => p.1)
-      (encPair encUnary encGate) encNat :=
+      (encProd encUnary encGate) encNat :=
     unary_to_binary.comp (fst encUnary encGate)
   have hget (i : ℕ) : ComputableInPolyTime (fun p : ℕ × (Op × List ℕ) => p.2.2.getD i 0)
-      (encPair encUnary encGate) encNat :=
+      (encProd encUnary encGate) encNat :=
     listGetD_binary (encA := encNat) (encL := encList encNat) 0 (snd encUnary encGate).snd'
       (const i)
   have ha := hget 0
   have hb := hget 1
   have hcl3 (x y z : ℕ × (Op × List ℕ) → ℕ) (sx sy sz : Bool)
-      (hx : ComputableInPolyTime x (encPair encUnary encGate) encNat)
-      (hy : ComputableInPolyTime y (encPair encUnary encGate) encNat)
-      (hz : ComputableInPolyTime z (encPair encUnary encGate) encNat) :
+      (hx : ComputableInPolyTime x (encProd encUnary encGate) encNat)
+      (hy : ComputableInPolyTime y (encProd encUnary encGate) encNat)
+      (hz : ComputableInPolyTime z (encProd encUnary encGate) encNat) :
       ComputableInPolyTime
         (fun p => ([(x p, sx), (y p, sy), (z p, sz)] : Clause ℕ))
-        (encPair encUnary encGate) (encClause encNat) :=
+        (encProd encUnary encGate) (encClause encNat) :=
     (hx.prod (const sx)).cons' ((hy.prod (const sy)).cons'
       ((hz.prod (const sz)).cons' (const ([] : Clause ℕ))))
   have hcnf3 (c1 c2 c3 : ℕ × (Op × List ℕ) → Clause ℕ)
-      (hc1 : ComputableInPolyTime c1 (encPair encUnary encGate) (encClause encNat))
-      (hc2 : ComputableInPolyTime c2 (encPair encUnary encGate) (encClause encNat))
-      (hc3 : ComputableInPolyTime c3 (encPair encUnary encGate) (encClause encNat)) :
+      (hc1 : ComputableInPolyTime c1 (encProd encUnary encGate) (encClause encNat))
+      (hc2 : ComputableInPolyTime c2 (encProd encUnary encGate) (encClause encNat))
+      (hc3 : ComputableInPolyTime c3 (encProd encUnary encGate) (encClause encNat)) :
       ComputableInPolyTime (fun p => ([c1 p, c2 p, c3 p] : CNF ℕ))
-        (encPair encUnary encGate) (encList (encClause encNat)) :=
+        (encProd encUnary encGate) (encList (encClause encNat)) :=
     hc1.cons' (hc2.cons' (hc3.cons' (const ([] : CNF ℕ))))
   have hcf := hcnf3 _ _ _ (hcl3 _ _ _ false false false hw hw hw)
     (hcl3 _ _ _ false false false hw hw hw) (hcl3 _ _ _ false false false hw hw hw)
@@ -1003,13 +1003,13 @@ private theorem polyTime_gateClauses :
 @[fun_prop]
 theorem computableInPolyTime_toPerfectMatchingCNF :
     ComputableInPolyTime toPerfectMatchingCNF encGraph encCNF := by
-  have hN := (length_list (encPair encNat encNat)).comp computableInPolyTime_edgeList
-  have hP2 := snd encGraph (encPair encGate encUnary)
+  have hN := (length_list (encProd encNat encNat)).comp computableInPolyTime_edgeList
+  have hP2 := snd encGraph (encProd encGate encUnary)
   have hbody : ComputableInPolyTime
       (fun q : Graph × ((Op × List ℕ) × ℕ) => gateClauses (q.1.edgeList.length + q.2.2) q.2.1)
-      (encPair encGraph (encPair encGate encUnary)) (encList (encClause encNat)) :=
+      (encProd encGraph (encProd encGate encUnary)) (encList (encClause encNat)) :=
     polyTime_gateClauses.comp ((unary_add.comp
-      ((hN.comp (fst encGraph (encPair encGate encUnary))).prod hP2.snd')).prod hP2.fst')
+      ((hN.comp (fst encGraph (encProd encGate encUnary))).prod hP2.snd')).prod hP2.fst')
   have hts : ComputableInPolyTime
       (fun G : Graph => tseitinCNF G.edgeList.length G.perfectMatchingCircuit.gates)
       encGraph encCNF :=

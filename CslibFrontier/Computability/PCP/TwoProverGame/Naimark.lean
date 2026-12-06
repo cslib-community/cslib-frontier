@@ -110,11 +110,8 @@ variable {X Y A B ι κ : Type*} [Fintype A] [DecidableEq A] [Fintype B] [Decida
 
 /-- The dilation of a strategy wins with the same probability. -/
 theorem quantumWinProb_dilate (S : QuantumStrategy X Y A B ι κ) (a₀ : A) (b₀ : B) :
-    G.quantumWinProb (S.dilate a₀ b₀) = G.quantumWinProb S := by
-  rw [quantumWinProb, quantumWinProb]
-  congr 1
-  funext x y
-  exact S.answers_dilate a₀ b₀ x y
+    G.quantumWinProb (S.dilate a₀ b₀) = G.quantumWinProb S :=
+  congrArg G.answersWinProb (funext₂ (S.answers_dilate a₀ b₀))
 
 end TwoProverGame
 

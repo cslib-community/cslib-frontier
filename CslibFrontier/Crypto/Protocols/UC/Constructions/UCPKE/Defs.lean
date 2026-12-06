@@ -45,10 +45,11 @@ corrupted (`eval_exec_pkeProtocol_of_mem`).
   from `keys`), and defers `E.decrypt` to `.poll`; party `1` runs `E.encrypt`.
 * `eval_exec_pkeProtocol_of_mem` holds for `C = {0}` and `C = {0, 1}` (the router moves party-`0`
   port access to the adversary without exposing secret keys or coins) for arbitrary `E`, needing
-  neither IND-CCA nor correctness. Honest-decryptor realization (`0 ∉ C`) is left to follow-up
-  work. Strict-PPT certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap
-  on reachable states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for
-  `pkeSim` only live in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
+  neither IND-CCA nor correctness. Admissible-tester emulation for honest decryptor sets
+  (`0 ∉ C`) lives in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Realize`. Strict-PPT
+  certificates for `pkeSim` and `compSim (pkeSim E) A` (with a `κ`-only state cap on reachable
+  states and `max(old_len, keyGen_cap)` on all states) and a global reply bound for `pkeSim` only
+  live in `CslibFrontier.Crypto.Protocols.UC.Constructions.UCPKE.Certificates`.
 
 ## Main definitions
 
@@ -106,7 +107,7 @@ structure WordPKEScheme.IsPPT (E : WordPKEScheme) : Prop where
   encrypt : IsPPTOn (encKeyedInput encBits) encBits (fun p => E.encrypt p.1 p.2.1 p.2.2)
   /-- `E.decrypt` is computable in polynomial time on `(κ, sk, c)`. -/
   decrypt : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool => E.decrypt p.1 p.2.1 p.2.2)
-    (encKeyedInput encBits) (encOption encBits)
+    (encKeyedInput encBits) (encSilentOption encBits)
 
 /-! ### Canonical UC public-key encryption protocol -/
 
@@ -414,30 +415,6 @@ private theorem deferred_to_real_protocol_step (E : WordPKEScheme) (κ : ℕ) (C
       Machine.closeEval_sample, PMF.map, PMF.pure_bind, PMF.bind_bind, Function.comp_def]
     exact PMF.bind_comm _ _ _
 
-private theorem closeEval_corruptRouter_inr_inl_mem {n : ℕ} {In Out NetQ NetR : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {i : Fin n} (hi : i ∈ C) (x : In) (s : P.State) :
-    Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run s) =
-      (Machine.closeEval ((P.handle (.inl (i, x))).run s)).map
-        (fun p => (Sum.inl (β := NetR) p.1, p.2)) := by
-  simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte, StateT.run_map, Machine.closeEval_map]
-
-private theorem closeEval_corruptRouter_inr_inl_notMem {n : ℕ} {In Out NetQ NetR : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    {i : Fin n} (hi : i ∉ C) (x : In) (s : P.State) :
-    Machine.closeEval (((corruptRouter C P).handle (.inr (.inl (i, x)))).run s) =
-      PMF.pure (.inl none, s) := by
-  simp only [corruptRouter, routeNet_inl, hi, ↓reduceIte]
-  exact Machine.closeEval_pure _
-
-private theorem closeEval_corruptRouter_inr_inr {n : ℕ} {In Out NetQ NetR : Type}
-    (C : Finset (Fin n)) (P : Machine OracleSpec.empty (protocolSpec n In Out NetQ NetR))
-    (q : NetQ) (s : P.State) :
-    Machine.closeEval (((corruptRouter C P).handle (.inr (.inr q))).run s) =
-      (Machine.closeEval ((P.handle (.inr q)).run s)).map
-        (fun p => (Sum.inr (α := Option Out) p.1, p.2)) := by
-  simp only [corruptRouter, routeNet_inr, StateT.run_map, Machine.closeEval_map]
-
 private theorem deferred_to_real_step (E : WordPKEScheme) (κ : ℕ) (C : Finset (Fin 2))
     (q : (Fin 2 × PKEInput) ⊕ RoutedNetQ 2 PKEInput PKENetQ) (d : DeferredPKEState) :
     (Machine.closeEval (((corruptRouter C (deferredPkeMachine E κ)).handle q).run d)).bind
@@ -617,37 +594,6 @@ private theorem deferred_to_ideal_party_step (E : WordPKEScheme) (κ : ℕ) (C :
         IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run, hv]
     | poll | keyGen | decrypt _ =>
       simp [deferredPkeMachine, IdealFunctionality.toProtocol, fpke, deferredToIdeal, StateT.run]
-
-private theorem closeEval_runFrom_liftNet {Q R α : Type}
-    (M : Machine OracleSpec.empty (execSpec 2 PKEInput PKEOutput Q R))
-    (prog : ProbOracleComp (netSpec Q R) α) (s : M.State) :
-    Machine.closeEval (M.runFrom (liftNet prog) s) =
-      ProbOracleComp.runWith
-        (fun q t => Machine.closeEval ((M.handle (.inr q)).run t)) prog s := by
-  induction prog using OracleComp.induction generalizing s with
-  | pure a =>
-    change Machine.closeEval (M.runFrom (Machine.liftRightProgram _ (pure a)) s) = PMF.pure (a, s)
-    rw [Machine.liftRightProgram_pure, Machine.runFrom_pure, Machine.closeEval_pure]
-  | query_bind q cont ih =>
-    rcases q with k | q
-    · have h1 : Machine.liftRightProgram (partySpec 2 PKEInput PKEOutput)
-          (OracleComp.query (spec := probOracleSpec (netSpec Q R)) (Sum.inl k)) =
-          ProbOracleComp.sample (ProbComp.unifFin k) :=
-        Machine.liftRightProgram_sample _ (ProbComp.unifFin k)
-      change Machine.closeEval (M.runFrom (Machine.liftRightProgram _
-          (OracleComp.query (Sum.inl k) >>= cont)) s) =
-        ProbOracleComp.runWith _ (ProbOracleComp.sample (ProbComp.unifFin k) >>= cont) s
-      rw [Machine.liftRightProgram_bind, h1, Machine.runFrom_bind, Machine.runFrom_sample,
-        Machine.closeEval_bind, Machine.closeEval_map, Machine.closeEval_sample, PMF.bind_map,
-        ProbOracleComp.runWith_sample_bind]
-      exact bind_congr fun a => ih a s
-    · change Machine.closeEval (M.runFrom (Machine.liftRightProgram _
-          (ProbOracleComp.query (spec := netSpec Q R) q >>= cont)) s) =
-        ProbOracleComp.runWith _ (ProbOracleComp.query (spec := netSpec Q R) q >>= cont) s
-      rw [Machine.liftRightProgram_bind, Machine.liftRightProgram_query, Machine.runFrom_bind,
-        Machine.runFrom_query, Machine.closeEval_bind, ProbOracleComp.runWith_bind,
-        ProbOracleComp.runWith_query]
-      congr 1; funext ⟨r, t⟩; exact ih r t
 
 private noncomputable def fpkeNetOracle (validMsg : ℕ → List Bool → Bool)
     (dummy : ℕ → List Bool → List Bool) (C : Finset (Fin 2)) :

@@ -60,7 +60,8 @@ theorem entryProgram_fixed : (entryProgram.program Reg.found).length ≤ 400014 
   refine ⟨?_, Code.not_readsWidth_program hno _⟩
   have h := program_fixed.1
   simp only [Code.program, List.length_append, Code.length_assemble,
-    List.length_singleton, entryProgram, Code.size, entryHeader_fixed.1] at h ⊢
+    List.length_singleton, entryProgram, Program.Code.size, entryHeader_fixed.1] at h ⊢
+  simp only [Code.size] at h ⊢
   omega
 
 private theorem entryHeader_selector_frame : ∀ j : Fin 640, j.val < 160 →

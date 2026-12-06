@@ -159,8 +159,8 @@ namespace UDistanceInstance
 /-- The pendant bounded instance is computed in logarithmic space. -/
 theorem computableInLogSpace_strict : ComputableInLogSpace strict encUDistance encBoundedSTCON := by
   have hp : ComputableInLogSpace (fun I : UDistanceInstance => (I.graph.toSTCONInstance, I.bound))
-      encUDistance (encPair encSTCON encNat) :=
-    ComputableInLogSpace.of_eq fun I => (encUDistance_eq_encPair I).symm
+      encUDistance (encProd encSTCON encNat) :=
+    ComputableInLogSpace.of_eq fun I => (encUDistance_eq_encProd I).symm
   exact (ComputableInLogSpace.pair
     (STCONInstance.computableInLogSpace_pendant.comp ((ComputableInLogSpace.fst _ _).comp hp))
     ((ComputableInLogSpace.snd _ _).comp hp)).congr fun _ => rfl

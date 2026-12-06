@@ -138,22 +138,14 @@ private def csortCountStepSafe (w : ℕ) (p : (ℕ × ℕ × ℕ × ℕ) × ℕ)
 private theorem realizes_csortCountStep :
     Realizes .exact csortCountStep WordEncoding.encode WordEncoding.encode
       csortCountStepSafe (fun _ _ => 0) := by
-  have hraw : Realizes .exact
-      (fun d : (ℕ × ℕ × ℕ × ℕ) × ℕ => do
-        let k ← Memory.read (d.1.1 + d.1.2.1 * d.2 + d.1.2.2.1)
-        let c ← Memory.read (d.1.2.2.2 + k)
-        Memory.write (d.1.2.2.2 + k) (c + 1)
-        pure (d.2 + 1))
-      WordEncoding.encode WordEncoding.encode csortCountStepSafe (fun _ _ => 0) := by
-    realize
-    all_goals
-      obtain ⟨h1, h2, h3, h4⟩ := h
-      have hfront := hmem.frontier_fits
-      first
-      | exact h3
-      | exact h4
-      | exact hfront.of_le (by omega)
-  exact hraw.congr fun _ => rfl
+  realize
+  all_goals
+    obtain ⟨h1, h2, h3, h4⟩ := h
+    have hfront := hmem.frontier_fits
+    first
+    | exact h3
+    | exact h4
+    | exact hfront.of_le (by omega)
 
 private def csortScatterStep (p : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ) : Memory.Prog ℕ := do
   let inBase := p.1.1
@@ -188,24 +180,15 @@ private def csortScatterStepSafe (w : ℕ) (p : (ℕ × ℕ × ℕ × ℕ × ℕ
 private theorem realizes_csortScatterStep :
     Realizes .exact csortScatterStep WordEncoding.encode WordEncoding.encode
       csortScatterStepSafe (fun _ _ => 0) := by
-  have hraw : Realizes .exact
-      (fun d : (ℕ × ℕ × ℕ × ℕ × ℕ) × ℕ => do
-        let k ← Memory.read (d.1.1 + d.1.2.1 * d.2 + d.1.2.2.1)
-        let pos ← Memory.read (d.1.2.2.2.1 + k)
-        Memory.write (d.1.2.2.2.1 + k) (pos + 1)
-        Memory.copy (d.1.1 + d.1.2.1 * d.2) (d.1.2.2.2.2 + d.1.2.1 * pos) d.1.2.1
-        pure (d.2 + 1))
-      WordEncoding.encode WordEncoding.encode csortScatterStepSafe (fun _ _ => 0) := by
-    realize [realizes_copy]
-    all_goals
-      obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-      have hfront := hmem.frontier_fits
-      first
-      | exact h4
-      | exact h6
-      | exact hfront.of_le (by omega)
-      | omega
-  exact hraw.congr fun _ => rfl
+  realize [realizes_copy]
+  all_goals
+    obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
+    have hfront := hmem.frontier_fits
+    first
+    | exact h4
+    | exact h6
+    | exact hfront.of_le (by omega)
+    | omega
 
 /-- Sort `a.count` contiguous fixed-stride records at `a.inBase` (each of width `a.stride`, with
 sort key `< a.numKeys` at word offset `a.keyOff`) stably into a freshly allocated block using

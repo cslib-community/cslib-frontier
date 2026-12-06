@@ -209,7 +209,7 @@ private theorem bufAllocNodeRtProg_spec {c U V w n_max base ep cur ch r_nxt : ‚Ñ
       ((CostBoundedStep.writePackedGen hw hgk hidxC hc_seg).bind
       (((CostBoundedStep.writePackedGen hw hgk hi0 hm_seg).bind
         ((CostBoundedStep.writePackedGen hw hgk hi1 hm_seg).bind
-          (CostBoundedStep.writePackedGen hw hgk hi2 hm_seg))).bind (.pure _ _))))) le_rfl
+          (CostBoundedStep.writePackedGen hw hgk hi2 hm_seg))).bind (.pure _ _)))))
   dsimp only
   rw [hstep.clientState_eq]
   refine ‚ü®rfl, hstep.clientResult_eq, hstep.validProg, ?_,

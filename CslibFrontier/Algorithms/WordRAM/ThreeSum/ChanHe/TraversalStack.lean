@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.WordRAM.Allocation
 public import CslibFrontier.Computability.WordRAM.Heap
 import CslibFrontier.Computability.WordRAM.Call
+import CslibFrontier.Computability.WordRAM.Width
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import Mathlib.Data.List.OfFn
 import Mathlib.Tactic.FinCases
@@ -193,14 +194,14 @@ def popRecord (reg : Fin 9 → Fin r) :
 theorem pushRecord_not_readsWidth (reg : Fin 9 → Fin r) (src : Fin n → Fin r) (idle : Fin r) :
     ¬(pushRecord reg src idle).ReadsWidth := by
   induction n <;>
-    simp_all [pushRecord, Code.ReadsWidth, Op.ReadsWidth, program, Code.rename, Op.rename,
+    simp_all [pushRecord, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename, program,
       writeAt, readAt, Op.bin]
 
 /-- Popping a fixed record does not inspect the physical word width. -/
 theorem popRecord_not_readsWidth (reg : Fin 9 → Fin r) (dst : Fin n → Fin r) (idle : Fin r) :
     ¬(popRecord reg dst idle).ReadsWidth := by
   induction n <;>
-    simp_all [popRecord, Code.ReadsWidth, Op.ReadsWidth, program, Code.rename, Op.rename,
+    simp_all [popRecord, Code.ReadsWidth, Op.ReadsWidth, Code.readsWidth_rename, program,
       writeAt, readAt, Op.bin]
 
 /-- Push all record words with exact instruction cost, preserving caller registers and memory

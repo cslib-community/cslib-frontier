@@ -84,7 +84,7 @@ theorem lt_impedance_of_point {n : ℕ} {G : RatLTI n 1 1} {S : LTISystem (Fin n
   have h1' := (Rat.cast_lt (K := ℝ)).2 h1
   push_cast at h1'
   have hw : 2 * π * ((ω : ℝ) / (2 * π)) = (ω : ℝ) := by field_simp
-  rw [impedance, hw, hS, norm_neg, norm_inv]
+  rw [impedance, drivingPointImpedance, hw, hS, norm_neg, norm_inv]
   exact lt_inv_of_sq_eq (norm_nonneg _) hx h0' h1' (by exact_mod_cast hc)
 
 /-! ### `w1Text` -/

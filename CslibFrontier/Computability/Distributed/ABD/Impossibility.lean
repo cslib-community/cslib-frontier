@@ -79,14 +79,6 @@ namespace Protocol
 variable {P S M V : Type*} [Fintype P] [DecidableEq P] [DecidableEq M]
   (π : Protocol P S M V)
 
-omit [Fintype P] [DecidableEq P] [DecidableEq M] in
-private lemma extract_isDrainAction (F : Finset P) (xs : ωSequence (Action P M V)) {k₀ k₁ : ℕ}
-    (hdrain : ∀ j, k₀ ≤ j → IsDrainAction F (xs j)) :
-    ∀ a ∈ xs.extract k₀ k₁, IsDrainAction F a := fun a ha => by
-  obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
-  rw [xs.get_extract (by simpa [ωSequence.length_extract] using hi)]
-  exact hdrain (k₀ + i) (Nat.le_add_right k₀ i)
-
 omit [Fintype P] in
 /-- Along any finite sequence of `IsDrainAction F` transitions:
 1. `history.length` does not change;
@@ -285,7 +277,7 @@ private lemma exists_completed_drain_of_invoke {t : ℕ} {v₀ : V}
   obtain ⟨k, hk_lt, hk_ge, hk_comp⟩ := hImpl.terminates F hF ss xs ha k₀ 0 hi0 hc0
   exact ⟨ss k, xs.extract k₀ k, hk_lt, π.admissibleRun_reachable ha k,
     by simpa [hss0, s_init] using ha.2.1.extract_mTr hk_ge,
-    extract_isDrainAction F xs hdrain, hk_comp⟩
+    forall_mem_extract hdrain, hk_comp⟩
 
 /-- **Partition impossibility for asynchronous linearizable registers** (formalizing the
 two-group message-suspension obstruction noted in [AttiyaBarNoyDolev1995], §1, p. 127): if `P`

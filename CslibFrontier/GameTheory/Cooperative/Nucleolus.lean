@@ -1059,7 +1059,8 @@ end Schmeidler
 
 section Kohlberg
 
-open Matrix
+open Filter Matrix Set
+open scoped Topology
 
 /-- A coalition family `ℬ : Finset (Finset A)` is **positively balanced** if there exist strictly
 positive weights on `ℬ` (zero outside `ℬ`) whose incidence indicators sum to `1` on every agent
@@ -1108,12 +1109,17 @@ private theorem sum_filter_mem_eq_of_eq_zero [Fintype A] [DecidableEq A]
     (fun _ hS => Finset.mem_filter.2 ⟨Finset.mem_univ _, (Finset.mem_filter.1 hS).2⟩)
     fun S hS hnot => hf S fun h => hnot (Finset.mem_filter.2 ⟨h, (Finset.mem_filter.1 hS).2⟩)
 
+private theorem add_smul_mem_preimputations [Fintype A] {G : CooperativeGame A} {x d : A → ℝ}
+    (hx : x ∈ G.preimputations) (hd : ∑ j, d j = 0) (ε : ℝ) :
+    x + ε • d ∈ G.preimputations := by
+  simpa only [preimputations, Set.mem_ofPred_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
+    Finset.sum_add_distrib, ← Finset.mul_sum, hd, mul_zero, add_zero] using hx
+
 private theorem kohlberg_forward [Fintype A] [DecidableEq A] (G : CooperativeGame A)
     {K : Set (A → ℝ)} {x : A → ℝ} (hx_pre : x ∈ G.preimputations)
     (hx_opt : G.IsLexMinimizerOn K x) (I : Finset A)
     (hmove : ∀ d : A → ℝ, (∑ j : A, d j = 0) → (∀ j ∈ I, 0 ≤ d j) →
-      ∃ ε₀ > 0, ∀ ε : ℝ, 0 < ε → ε ≤ ε₀ → x + ε • d ∈ K)
-    (hK_pre : K ⊆ G.preimputations)
+      ∀ᶠ ε : ℝ in 𝓝[>] 0, x + ε • d ∈ K)
     {t : ℝ} (hℬ : (G.upperLevel x t).Nonempty) :
     ∃ (w : Finset A → ℝ) (u : A → ℝ),
       (∀ S ∈ G.upperLevel x t, 0 < w S) ∧ (∀ S ∉ G.upperLevel x t, w S = 0) ∧
@@ -1127,208 +1133,127 @@ private theorem kohlberg_forward [Fintype A] [DecidableEq A] (G : CooperativeGam
       (∑ j : A, d j = 0) → (∀ j ∈ I, 0 ≤ d j) → (∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j) →
       ∑ j ∈ S₀, d j ≤ 0 := by
     intro S₀ hS₀ d hd_sum hd_I hd_ℬ
-    by_contra hpos_nat
-    have hd_pos : 0 < ∑ j ∈ S₀, d j := lt_of_not_ge hpos_nat
-    obtain ⟨ε₀, hε₀, hε₀_mem⟩ := hmove d hd_sum hd_I
-    set t_min := ℬ.inf' hℬ fun S => G.excess S x
-    have ht_min_ge : t ≤ t_min := by
-      obtain ⟨S, hS, hSeq⟩ := Finset.exists_mem_eq_inf' hℬ fun S => G.excess S x
-      dsimp only [t_min]
-      rw [hSeq]
-      exact (Finset.mem_filter.1 hS).2
-    let rem := properNonemptyCoalitions A \ ℬ
-    have hgap : ∃ ε₁ > 0, ∀ S ∈ properNonemptyCoalitions A, S ∉ ℬ →
-        ∀ ε : ℝ, 0 < ε → ε ≤ ε₁ → G.excess S (x + ε • d) < t_min := by
-      by_cases hrem : rem.Nonempty
-      · set T_max := rem.sup' hrem fun S => G.excess S x
-        have hT_lt : T_max < t_min := by
-          obtain ⟨T, hT, hTeq⟩ := Finset.exists_mem_eq_sup' hrem fun S => G.excess S x
-          dsimp only [T_max]
-          rw [hTeq]
-          have hT' := Finset.mem_sdiff.1 hT
-          exact (lt_of_not_ge fun h => hT'.2 (Finset.mem_filter.2 ⟨hT'.1, h⟩)).trans_le ht_min_ge
-        let den : ℝ := 2 * (1 + ∑ j : A, |d j|)
-        have hS_nn : 0 ≤ ∑ j : A, |d j| := Finset.sum_nonneg fun j _ => abs_nonneg _
-        have hden_pos : 0 < den := by dsimp only [den]; linarith
-        refine ⟨(t_min - T_max) / den, div_pos (sub_pos.2 hT_lt) hden_pos,
-          fun S hSP hSℬ ε hε0 hε1 => ?_⟩
-        have hST_le : G.excess S x ≤ T_max :=
-          Finset.le_sup' (fun S => G.excess S x) (Finset.mem_sdiff.2 ⟨hSP, hSℬ⟩)
-        have hsum_abs : -(∑ j : A, |d j|) ≤ ∑ j ∈ S, d j :=
-          neg_le_of_abs_le ((Finset.abs_sum_le_sum_abs _ _).trans
-            (Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ S)
-              fun j _ _ => abs_nonneg (d j)))
-        have hid : ((t_min - T_max) / den) * (1 + ∑ j : A, |d j|) = (t_min - T_max) / 2 := by
-          dsimp only [den]
-          field_simp [(by linarith : (0 : ℝ) < 1 + ∑ j : A, |d j|).ne']
-        rw [G.excess_add_smul]
-        nlinarith [mul_le_mul_of_nonneg_left hsum_abs hε0.le,
-          mul_le_mul_of_nonneg_right hε1 (by linarith : (0 : ℝ) ≤ 1 + ∑ j : A, |d j|)]
-      · exact ⟨1, zero_lt_one, fun S hSP hSℬ => absurd ⟨S, Finset.mem_sdiff.2 ⟨hSP, hSℬ⟩⟩ hrem⟩
-    obtain ⟨ε₁, hε₁, hε₁_lt⟩ := hgap
-    let ε := min ε₀ ε₁
-    have hε0 : 0 < ε := lt_min hε₀ hε₁
-    have hx'K : x + ε • d ∈ K := hε₀_mem ε hε0 (min_le_left _ _)
-    have hx'_pre : x + ε • d ∈ G.preimputations := hK_pre hx'K
+    apply le_of_not_gt
+    intro hd_pos
+    -- Every coalition below the threshold remains below it for sufficiently small moves.
+    have hgap : ∀ᶠ ε : ℝ in 𝓝[>] 0, ∀ S ∈ properNonemptyCoalitions A \ ℬ,
+        G.excess S (x + ε • d) < t := by
+      rw [Filter.eventually_all_finset]
+      intro S hS
+      obtain ⟨hproper, hbelow⟩ := Finset.mem_sdiff.mp hS
+      have hlt : G.excess S x < t :=
+        lt_of_not_ge fun h => hbelow (Finset.mem_filter.mpr ⟨hproper, h⟩)
+      simp_rw [G.excess_add_smul]
+      exact (continuous_const.sub (continuous_id.mul continuous_const)).continuousWithinAt
+        |>.eventually_lt tendsto_const_nhds (by simpa using hlt)
+    obtain ⟨ε, hgapε, hx'K, hε0 : 0 < ε⟩ :=
+      (hgap.and ((hmove d hd_sum hd_I).and self_mem_nhdsWithin)).exists
+    have hx'_pre := add_smul_mem_preimputations hx_pre hd_sum ε
     let r₀ := G.excess S₀ x
-    have hr₀_ge : t_min ≤ r₀ := Finset.inf'_le (fun S => G.excess S x) hS₀
+    have hr₀_ge : t ≤ r₀ := (Finset.mem_filter.mp hS₀).2
     have hlt_S₀ : G.excess S₀ (x + ε • d) < r₀ := by
       rw [G.excess_add_smul]
       nlinarith [mul_pos hε0 hd_pos]
     let u' : {S : Finset A // S ∈ properNonemptyCoalitions A} → ℝ :=
       fun S => G.excess S.val (x + ε • d)
     let u : {S : Finset A // S ∈ properNonemptyCoalitions A} → ℝ := fun S => G.excess S.val x
-    have hmem_of_ge : ∀ t' : ℝ, t_min ≤ t' →
+    have hmem_of_ge : ∀ t' : ℝ, t ≤ t' →
         ∀ S : {S : Finset A // S ∈ properNonemptyCoalitions A}, t' ≤ u' S → t' ≤ u S := by
       intro t' ht' S hSt'
       by_cases hSℬ : S.val ∈ ℬ
       · exact hSt'.trans (show G.excess S.val (x + ε • d) ≤ G.excess S.val x by
           rw [G.excess_add_smul]; nlinarith [mul_nonneg hε0.le (hd_ℬ S.val hSℬ)])
       · exact absurd (ht'.trans hSt')
-          (not_le.2 (hε₁_lt S.val S.property hSℬ ε hε0 (min_le_right _ _)))
+          (not_le.2 (hgapε S.val (Finset.mem_sdiff.mpr ⟨S.property, hSℬ⟩)))
     have hprop_lt : toLex (G.sortProperExcess (x + ε • d)) < toLex (G.sortProperExcess x) :=
       sortDesc_lex_lt_of_tail_pres r₀ (fun t' ht' => hmem_of_ge t' (hr₀_ge.trans ht'))
         (s₀ := ⟨S₀, hℬ_sub S₀ hS₀⟩) le_rfl hlt_S₀
     have hall_lt : toLex (G.sortExcess (x + ε • d)) < toLex (G.sortExcess x) :=
       (G.sortExcess_lex_lt_iff_proper hx'_pre hx_pre).2 hprop_lt
     exact absurd (hx_opt.2 (x + ε • d) hx'K) (not_le.2 hall_lt)
-  -- Apply the affine Farkas lemma for each `S₀ ∈ ℬ` and sum over `S₀ ∈ ℬ`.
+  -- All upper-level coalitions share the same feasible directions. Apply Farkas to the sum
+  -- of their incidence vectors, so each coalition gets a strictly positive weight in one step.
   let Row := Unit ⊕ Unit ⊕ {j : A // j ∈ I} ⊕ {S : Finset A // S ∈ ℬ}
-  let M : Matrix Row A ℝ := fun r i =>
-    Sum.elim (fun _ => 1)
-      (Sum.elim (fun _ => -1)
-        (Sum.elim (fun j : {j : A // j ∈ I} => if i = j.val then -1 else 0)
-          (fun S : {S : Finset A // S ∈ ℬ} => if i ∈ S.val then -1 else 0))) r
+  let M : Matrix Row A ℝ
+    | .inl (), _ => 1
+    | .inr (.inl ()), _ => -1
+    | .inr (.inr (.inl j)), i => if i = j.val then -1 else 0
+    | .inr (.inr (.inr S)), i => if i ∈ S.val then -1 else 0
   have hP : ∃ d : A → ℝ, M *ᵥ d ≤ 0 := ⟨0, by simp⟩
-  have hsingle : ∀ S₀ ∈ ℬ, ∃ (c : ℝ) (u : A → ℝ) (w : Finset A → ℝ),
-      1 ≤ c ∧ (∀ j, 0 ≤ u j) ∧ (∀ j ∉ I, u j = 0) ∧ (∀ S, 0 ≤ w S) ∧ (∀ S ∉ ℬ, w S = 0) ∧
-      ∀ j : A, u j + (∑ S with j ∈ S, w S) + (if j ∈ S₀ then 1 else 0) = c := by
-    intro S₀ hS₀
-    let obj : A → ℝ := fun j => if j ∈ S₀ then 1 else 0
-    have hle_M : ∀ d : A → ℝ, M *ᵥ d ≤ 0 → obj ⬝ᵥ d ≤ 0 := by
-      intro d hd
-      have h1 : ∑ j : A, d j ≤ 0 := by
-        simpa [M, Matrix.mulVec, dotProduct] using hd (.inl ())
-      have h2 : -(∑ j : A, d j) ≤ 0 := by
-        simpa [M, Matrix.mulVec, dotProduct, Finset.sum_neg_distrib] using hd (.inr (.inl ()))
-      have hd_sum : ∑ j : A, d j = 0 := le_antisymm h1 (by linarith)
-      have hd_I : ∀ j ∈ I, 0 ≤ d j := fun j hj => by
-        simpa only [M, Matrix.mulVec, dotProduct, Sum.elim_inr, Sum.elim_inl, Pi.zero_apply,
-          ite_mul, neg_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
-          neg_nonpos] using hd (.inr (.inr (.inl ⟨j, hj⟩)))
-      have hd_ℬ : ∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j := by
-        intro S hS
-        have hrow := hd (.inr (.inr (.inr ⟨S, hS⟩)))
-        simp only [M, Matrix.mulVec, dotProduct, Sum.elim_inr, Pi.zero_apply, ite_mul, neg_mul,
-          one_mul, zero_mul, ← Finset.sum_filter, Finset.sum_neg_distrib, neg_nonpos] at hrow
-        simpa [Finset.filter_mem_eq_inter] using hrow
-      have hobj : obj ⬝ᵥ d = ∑ j ∈ S₀, d j := by
-        simp [obj, dotProduct]
-      rw [hobj]
-      exact h_no_strict S₀ hS₀ d hd_sum hd_I hd_ℬ
-    obtain ⟨y, hy0, hyM, -⟩ := Matrix.exists_dual_le_of_forall_le M 0 obj 0 hP hle_M
-    let c : ℝ := y (.inl ()) - y (.inr (.inl ()))
-    let u : A → ℝ := fun j => if hj : j ∈ I then y (.inr (.inr (.inl ⟨j, hj⟩))) else 0
-    let w : Finset A → ℝ := fun S => if hS : S ∈ ℬ then y (.inr (.inr (.inr ⟨S, hS⟩))) else 0
-    have hu_nn : ∀ j, 0 ≤ u j := fun j => by
-      dsimp only [u]; split_ifs <;> [exact hy0 _; exact le_rfl]
-    have hw_nn : ∀ S, 0 ≤ w S := fun S => by
-      dsimp only [w]; split_ifs <;> [exact hy0 _; exact le_rfl]
-    have heq_row : ∀ j : A, u j + (∑ S with j ∈ S, w S) + (if j ∈ S₀ then 1 else 0) = c := by
-      intro j
-      have hyj := congrFun hyM j
-      dsimp only [Row] at hyj
-      simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, M,
-        Sum.elim_inl, Sum.elim_inr, mul_one, mul_neg, mul_ite, mul_zero] at hyj
-      have hsum_I : ∑ a : {a : A // a ∈ I}, (if j = a.val then -y (.inr (.inr (.inl a))) else 0) =
-          -u j := by
-        by_cases hjI : j ∈ I
-        · rw [Finset.sum_eq_single ⟨j, hjI⟩
-            (fun a _ ha => ite_eq_right fun h => ha (Subtype.ext h.symm))
-            fun h => absurd (Finset.mem_univ _) h]
-          simp [u, hjI]
-        · simp only [u, hjI, ↓reduceDIte, neg_zero]
-          exact Finset.sum_eq_zero fun a _ =>
-            ite_eq_right fun (h : j = a.val) => hjI (h ▸ a.property)
-      have hsum_ℬ : ∑ S : {S : Finset A // S ∈ ℬ},
-          (if j ∈ S.val then -y (.inr (.inr (.inr S))) else 0) = -(∑ S with j ∈ S, w S) := by
-        have hid : ∑ S : {S : Finset A // S ∈ ℬ},
-            (if j ∈ S.val then y (.inr (.inr (.inr S))) else 0) = ∑ S with j ∈ S, w S := by
-          have hsub_w : ∑ S : {S : Finset A // S ∈ ℬ},
-              (if j ∈ S.val then y (.inr (.inr (.inr S))) else 0) =
-              ∑ S : {S : Finset A // S ∈ ℬ}, (if j ∈ S.val then w S.val else 0) :=
-            Finset.sum_congr rfl fun S _ => by simp [w, S.property]
-          rw [hsub_w, ← Finset.sum_subtype ℬ (fun _ => Iff.rfl)
-            (fun S => if j ∈ S then w S else 0), ← Finset.sum_filter]
-          exact sum_filter_mem_eq_of_eq_zero j fun S hSℬ => by simp [w, hSℬ]
-        rw [← hid, ← Finset.sum_neg_distrib]
-        exact Finset.sum_congr rfl fun S _ => by split_ifs <;> simp
-      rw [hsum_I, hsum_ℬ] at hyj
-      dsimp only [c, obj] at hyj ⊢
-      linarith
-    have hc1 : 1 ≤ c := by
-      have hS₀_ne : S₀.Nonempty := (mem_properNonemptyCoalitions.1 (hℬ_sub S₀ hS₀)).1
-      obtain ⟨j₀, hj₀⟩ := hS₀_ne
-      have hj₀eq := heq_row j₀
-      simp only [hj₀, ↓reduceIte] at hj₀eq
-      linarith [hu_nn j₀,
-        (Finset.sum_nonneg fun S _ => hw_nn S : 0 ≤ ∑ S with j₀ ∈ S, w S)]
-    exact ⟨c, u, w, hc1, hu_nn, fun j hj => by simp [u, hj], hw_nn, fun S hS => by simp [w, hS],
-      heq_row⟩
-  choose cs us ws hcs hus_nn hus_zero hws_nn hws_zero hrow_eq using hsingle
-  let C : ℝ := ∑ S₀ ∈ ℬ.attach, cs S₀.val S₀.property
-  have hC_pos : 0 < C := by
-    refine Finset.sum_pos (fun S₀ _ => lt_of_lt_of_le zero_lt_one (hcs S₀.val S₀.property))
-      (Finset.attach_nonempty_iff.2 hℬ)
-  let w : Finset A → ℝ := fun S =>
-    if hS : S ∈ ℬ then (1 + ∑ S₀ ∈ ℬ.attach, ws S₀.val S₀.property S) / C else 0
-  let u : A → ℝ := fun j => (∑ S₀ ∈ ℬ.attach, us S₀.val S₀.property j) / C
-  refine ⟨w, u, fun S hS => ?_, fun S hS => by simp [w, hS],
-    fun j => ?_, fun j hj => ?_, fun j => ?_⟩
-  · simp only [w, hS, ↓reduceDIte]
-    refine div_pos ?_ hC_pos
-    have hs : 0 ≤ ∑ S₀ ∈ ℬ.attach, ws S₀.val S₀.property S :=
-      Finset.sum_nonneg fun S₀ _ => hws_nn S₀.val S₀.property S
-    linarith
-  · exact div_nonneg (Finset.sum_nonneg fun S₀ _ => hus_nn S₀.val S₀.property j) hC_pos.le
-  · simp only [u]
-    rw [Finset.sum_eq_zero fun S₀ _ => hus_zero S₀.val S₀.property j hj, zero_div]
-  · have hw_sum_j : (∑ S with j ∈ S, w S) =
-        ((∑ S₀ ∈ ℬ.attach, (if j ∈ S₀.val then (1 : ℝ) else 0)) +
-          ∑ S₀ ∈ ℬ.attach, ∑ S with j ∈ S, ws S₀.val S₀.property S) / C := by
-      have hw_eq : (∑ S with j ∈ S, w S) =
-          ∑ S ∈ ℬ with j ∈ S, (1 + ∑ S₀ ∈ ℬ.attach, ws S₀.val S₀.property S) / C :=
-        calc (∑ S with j ∈ S, w S)
-            = ∑ S ∈ ℬ with j ∈ S, w S :=
-              (sum_filter_mem_eq_of_eq_zero j fun S hSℬ => by simp [w, hSℬ]).symm
-          _ = ∑ S ∈ ℬ with j ∈ S, (1 + ∑ S₀ ∈ ℬ.attach, ws S₀.val S₀.property S) / C :=
-              Finset.sum_congr rfl fun S hS => by simp [w, (Finset.mem_filter.1 hS).1]
-      rw [hw_eq]
-      simp only [div_eq_mul_inv, ← Finset.sum_mul]
-      congr 1
-      rw [Finset.sum_add_distrib]
-      congr 1
-      · rw [Finset.sum_attach ℬ (fun S => if j ∈ S then (1 : ℝ) else 0), Finset.sum_filter]
-      · rw [Finset.sum_comm]
-        exact Finset.sum_congr rfl fun S₀ _ =>
-          sum_filter_mem_eq_of_eq_zero j (hws_zero S₀.val S₀.property)
-    have hsum_row : (∑ S₀ ∈ ℬ.attach, us S₀.val S₀.property j) +
-        ((∑ S₀ ∈ ℬ.attach, (if j ∈ S₀.val then (1 : ℝ) else 0)) +
-          ∑ S₀ ∈ ℬ.attach, ∑ S with j ∈ S, ws S₀.val S₀.property S) = C := by
+  let obj : A → ℝ := fun j => ∑ S ∈ ℬ, if j ∈ S then 1 else 0
+  have hle_M : ∀ d : A → ℝ, M *ᵥ d ≤ 0 → obj ⬝ᵥ d ≤ 0 := by
+    intro d hd
+    have h1 : ∑ j : A, d j ≤ 0 := by
+      simpa [M, Matrix.mulVec, dotProduct] using hd (.inl ())
+    have h2 : -(∑ j : A, d j) ≤ 0 := by
+      simpa [M, Matrix.mulVec, dotProduct, Finset.sum_neg_distrib] using hd (.inr (.inl ()))
+    have hd_sum : ∑ j : A, d j = 0 := le_antisymm h1 (by linarith)
+    have hd_I : ∀ j ∈ I, 0 ≤ d j := fun j hj => by
+      simpa only [M, Matrix.mulVec, dotProduct, Pi.zero_apply,
+        ite_mul, neg_mul, one_mul, zero_mul, Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte,
+        neg_nonpos] using hd (.inr (.inr (.inl ⟨j, hj⟩)))
+    have hd_ℬ : ∀ S ∈ ℬ, 0 ≤ ∑ j ∈ S, d j := by
+      intro S hS
+      have hrow := hd (.inr (.inr (.inr ⟨S, hS⟩)))
+      simp only [M, Matrix.mulVec, dotProduct, Pi.zero_apply, ite_mul, neg_mul,
+        one_mul, zero_mul, ← Finset.sum_filter, Finset.sum_neg_distrib, neg_nonpos] at hrow
+      simpa [Finset.filter_mem_eq_inter] using hrow
+    have hobj : obj ⬝ᵥ d = ∑ S ∈ ℬ, ∑ j ∈ S, d j := by
+      simp only [obj, dotProduct, Finset.sum_mul, ite_mul, one_mul, zero_mul]
+      rw [Finset.sum_comm]
+      exact Finset.sum_congr rfl fun S _ => by simp
+    rw [hobj]
+    exact Finset.sum_nonpos fun S hS => h_no_strict S hS d hd_sum hd_I hd_ℬ
+  obtain ⟨y, hy0, hyM, -⟩ := Matrix.exists_dual_le_of_forall_le M 0 obj 0 hP hle_M
+  let c : ℝ := y (.inl ()) - y (.inr (.inl ()))
+  let u : A → ℝ := fun j => if hj : j ∈ I then y (.inr (.inr (.inl ⟨j, hj⟩))) else 0
+  let w : Finset A → ℝ := fun S => if hS : S ∈ ℬ then y (.inr (.inr (.inr ⟨S, hS⟩))) else 0
+  have hu_nn : ∀ j, 0 ≤ u j := fun j => by
+    dsimp only [u]; split_ifs <;> [exact hy0 _; exact le_rfl]
+  have hw_nn : ∀ S, 0 ≤ w S := fun S => by
+    dsimp only [w]; split_ifs <;> [exact hy0 _; exact le_rfl]
+  have heq_row : ∀ j : A, u j + (∑ S with j ∈ S, w S) + obj j = c := by
+    intro j
+    have hyj := congrFun hyM j
+    dsimp only [Row] at hyj
+    simp only [Matrix.vecMul, dotProduct, Fintype.sum_sum_type, Fintype.sum_unique, M,
+      mul_one, mul_neg, mul_ite, mul_zero] at hyj
+    have hsum_I : ∑ a : {a : A // a ∈ I}, (if j = a.val then -y (.inr (.inr (.inl a))) else 0) =
+        -u j := by
       calc
-        (∑ S₀ ∈ ℬ.attach, us S₀.val S₀.property j) +
-            ((∑ S₀ ∈ ℬ.attach, (if j ∈ S₀.val then (1 : ℝ) else 0)) +
-              ∑ S₀ ∈ ℬ.attach, ∑ S with j ∈ S, ws S₀.val S₀.property S)
-            = ∑ S₀ ∈ ℬ.attach, (us S₀.val S₀.property j +
-                (∑ S with j ∈ S, ws S₀.val S₀.property S) +
-                (if j ∈ S₀.val then (1 : ℝ) else 0)) := by
-              simp only [Finset.sum_add_distrib]
-              ring
-        _ = ∑ S₀ ∈ ℬ.attach, cs S₀.val S₀.property :=
-              Finset.sum_congr rfl fun S₀ _ => hrow_eq S₀.val S₀.property j
-    rw [hw_sum_j]
-    dsimp only [u]
-    simp only [div_eq_mul_inv, ← add_mul, hsum_row, mul_inv_cancel₀ hC_pos.ne']
+        _ = ∑ a : {a // a ∈ I}, if j = a.val then -u a.val else 0 :=
+          Finset.sum_congr rfl fun a _ => by simp [u, a.property]
+        _ = -u j := by
+          rw [← Finset.sum_subtype I (fun _ => Iff.rfl) (fun a => if j = a then -u a else 0),
+            Finset.sum_ite_eq]
+          split_ifs with hj <;> simp [u, hj]
+    have hsum_ℬ : ∑ S : {S : Finset A // S ∈ ℬ},
+        (if j ∈ S.val then -y (.inr (.inr (.inr S))) else 0) = -(∑ S with j ∈ S, w S) := by
+      rw [← sum_filter_mem_eq_of_eq_zero (ℬ := ℬ) j (fun S hS => by simp [w, hS]),
+        Finset.sum_filter, Finset.sum_subtype ℬ (fun _ => Iff.rfl), ← Finset.sum_neg_distrib]
+      refine Finset.sum_congr rfl fun S _ => ?_
+      by_cases hj : j ∈ S.val <;> simp [hj, w, S.property]
+    rw [hsum_I, hsum_ℬ] at hyj
+    dsimp only [c] at hyj ⊢
+    linarith
+  have hc : 0 < c := by
+    obtain ⟨S, hS⟩ := hℬ
+    obtain ⟨j, hj⟩ := (mem_properNonemptyCoalitions.1 (hℬ_sub S hS)).1
+    have hobj_pos : 0 < obj j :=
+      Finset.sum_pos' (fun _ _ => by positivity) ⟨S, hS, by simp [hj]⟩
+    linarith [heq_row j, hu_nn j,
+      (Finset.sum_nonneg fun S _ => hw_nn S : 0 ≤ ∑ S with j ∈ S, w S)]
+  -- Add back the coalition incidence vectors and normalize the resulting cover.
+  refine ⟨fun S => (w S + if S ∈ ℬ then 1 else 0) / c, fun j => u j / c,
+    fun S hS => div_pos (by simpa [hS] using add_pos_of_nonneg_of_pos (hw_nn S) one_pos) hc,
+    fun S hS => by simp [w, hS], fun j => div_nonneg (hu_nn j) hc.le,
+    fun j hj => by simp [u, hj], fun j => ?_⟩
+  have hcount : (∑ S with j ∈ S, if S ∈ ℬ then (1 : ℝ) else 0) = obj j := by
+    rw [← sum_filter_mem_eq_of_eq_zero (ℬ := ℬ) j (fun S hS => by simp [hS])]
+    rw [Finset.sum_filter]
+    exact Finset.sum_congr rfl fun S hS => by simp [hS]
+  simp only [div_eq_mul_inv, ← Finset.sum_mul, Finset.sum_add_distrib, hcount, ← add_mul,
+    ← add_assoc, heq_row, mul_inv_cancel₀ hc.ne']
 
 private theorem kohlberg_backward [Fintype A] [DecidableEq A] (G : CooperativeGame A)
     {K : Set (A → ℝ)} {x : A → ℝ} (hxK : x ∈ K) (hK_pre : K ⊆ G.preimputations)
@@ -1444,14 +1369,11 @@ theorem isPrenucleolus_iff_kohlberg [Fintype A] [DecidableEq A] (G : Cooperative
   constructor
   · intro hx_opt t hℬ
     have hmove : ∀ d : A → ℝ, (∑ j : A, d j = 0) → (∀ j ∈ (∅ : Finset A), 0 ≤ d j) →
-        ∃ ε₀ > 0, ∀ ε : ℝ, 0 < ε → ε ≤ ε₀ → x + ε • d ∈ G.preimputations := by
+        ∀ᶠ ε : ℝ in 𝓝[>] 0, x + ε • d ∈ G.preimputations := by
       intro d hd_sum _
-      refine ⟨1, zero_lt_one, fun ε _ _ => ?_⟩
-      simp only [preimputations, Set.mem_ofPred_eq, Pi.add_apply, Pi.smul_apply, smul_eq_mul,
-        Finset.sum_add_distrib, ← Finset.mul_sum, hd_sum, mul_zero, add_zero]
-      exact hx
+      exact Eventually.of_forall (add_smul_mem_preimputations hx hd_sum)
     obtain ⟨w, u, hw_pos, hw_zero, _, hu_zero, hrow⟩ :=
-      kohlberg_forward G hx hx_opt ∅ hmove (Set.Subset.refl _) hℬ
+      kohlberg_forward G hx hx_opt ∅ hmove hℬ
     refine ⟨w, hw_pos, hw_zero, fun j => ?_⟩
     have hj : u j = 0 := hu_zero j (Finset.notMem_empty j)
     simpa only [hj, zero_add] using hrow j
@@ -1472,36 +1394,21 @@ theorem isNucleolus_iff_kohlberg [Fintype A] [DecidableEq A] (G : CooperativeGam
   · intro hx_opt t hℬ
     let I : Finset A := Finset.univ.filter fun j => x j = G.val {j}
     have hmove : ∀ d : A → ℝ, (∑ j : A, d j = 0) → (∀ j ∈ I, 0 ≤ d j) →
-        ∃ ε₀ > 0, ∀ ε : ℝ, 0 < ε → ε ≤ ε₀ → x + ε • d ∈ G.imputations := by
+        ∀ᶠ ε : ℝ in 𝓝[>] 0, x + ε • d ∈ G.imputations := by
       intro d hd_sum hd_I
-      let J : Finset A := Finset.univ.filter fun j => G.val {j} < x j ∧ d j < 0
-      have hε : ∃ ε₀ > 0, ∀ j ∈ J, ε₀ ≤ (x j - G.val {j}) / (-d j) := by
-        by_cases hJ : J.Nonempty
-        · let ε₀ := J.inf' hJ fun j => (x j - G.val {j}) / (-d j)
-          refine ⟨ε₀, ?_, fun j hj => Finset.inf'_le (fun j => (x j - G.val {j}) / (-d j)) hj⟩
-          obtain ⟨j, hjJ, hj_eq⟩ := Finset.exists_mem_eq_inf' hJ
-            fun j => (x j - G.val {j}) / (-d j)
-          dsimp only [ε₀]
-          rw [hj_eq]
-          exact div_pos (sub_pos.2 (Finset.mem_filter.1 hjJ).2.1)
-            (neg_pos.2 (Finset.mem_filter.1 hjJ).2.2)
-        · refine ⟨1, zero_lt_one, fun j hj => absurd ⟨j, hj⟩ hJ⟩
-      obtain ⟨ε₀, hε₀, hε₀_le⟩ := hε
-      refine ⟨ε₀, hε₀, fun ε hε_pos hε_le => ⟨?_, fun j => ?_⟩⟩
-      · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul, Finset.sum_add_distrib,
-          ← Finset.mul_sum, hd_sum, mul_zero, add_zero]
-        exact hx.1
-      · simp only [Pi.add_apply, Pi.smul_apply, smul_eq_mul]
-        by_cases hdj : 0 ≤ d j
-        · exact le_add_of_le_of_nonneg (hx.2 j) (mul_nonneg hε_pos.le hdj)
-        · have hdj_lt : d j < 0 := lt_of_not_ge hdj
-          have hlt : G.val {j} < x j := lt_of_le_of_ne (hx.2 j) fun heq =>
-            hdj (hd_I j (Finset.mem_filter.2 ⟨Finset.mem_univ _, heq.symm⟩))
-          have hmul : ε * (-d j) ≤ x j - G.val {j} := (le_div_iff₀ (neg_pos.2 hdj_lt)).1
-            (hε_le.trans (hε₀_le j (Finset.mem_filter.2 ⟨Finset.mem_univ _, hlt, hdj_lt⟩)))
-          linarith
+      have hIR (j : A) : ∀ᶠ ε : ℝ in 𝓝[>] 0, G.val {j} ≤ x j + ε * d j := by
+        rcases (hx.2 j).lt_or_eq with hj | hj
+        · have hcont : ContinuousWithinAt (fun ε : ℝ => x j + ε * d j) (Ioi 0) 0 :=
+            (continuous_const.add (continuous_id.mul continuous_const)).continuousWithinAt
+          exact (tendsto_const_nhds.eventually_lt hcont (by simpa using hj)).mono
+            fun _ h => h.le
+        · have hdj := hd_I j (Finset.mem_filter.mpr ⟨Finset.mem_univ j, hj.symm⟩)
+          filter_upwards [self_mem_nhdsWithin] with ε hε
+          exact hj.trans_le (le_add_of_nonneg_right (mul_nonneg (le_of_lt hε) hdj))
+      filter_upwards [Filter.eventually_all.mpr hIR] with ε hε
+      exact ⟨add_smul_mem_preimputations hx.1 hd_sum ε, hε⟩
     obtain ⟨w, u, hw_pos, hw_zero, hu_nn, hu_zero, hrow⟩ :=
-      kohlberg_forward G hx.1 hx_opt I hmove (fun _ hy => hy.1) hℬ
+      kohlberg_forward G hx.1 hx_opt I hmove hℬ
     exact ⟨w, u, hw_pos, hw_zero, hu_nn,
       fun j hj => hu_zero j fun hjI => hj.ne' (Finset.mem_filter.1 hjI).2, hrow⟩
   · intro hbal

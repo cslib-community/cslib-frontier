@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.PolyTime
 public import CslibFrontier.Computability.Complexity.Classes.P
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.PolyTime.CSP.Vars
 import CslibFrontier.Tactic.OptionMatch
@@ -41,35 +40,29 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
+open scoped Cslib.Complexity.CSP.EdgeAugmenting.PolyTime
 
 /-- The ordinary guarded decision problem on complete raw explicit-table CSP inputs. -/
 @[expose] def evenEdgeSAT : Set (CSP Table ℕ) :=
   {F | EdgeInstance F ∧ EdgeInstance.EvenConstraints Table.sem F ∧ F.Satisfiable Table.sem}
 
 /-- The actual semantic optimizer is implemented by the certified native finite stack. -/
-theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
-    (encCSP encTable encNat) (encOption (encList encBool)) := by
-  apply Program.computableInPolyTime_optimize.of_enc_eq
-  intro F
-  rw [Program.optimize_eq]
-
-attribute [local fun_prop] EdgeAugmenting.poly_inconsistentWith
+@[scoped fun_prop] theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
+    (encCSP encTable encNat) (encSilentOption (encList encBool)) :=
+  Program.computableInPolyTime_optimize.of_enc_eq fun F => by rw [Program.optimize_eq]
 
 /-- The actual solver, including every model and consistency guard, is ordinary native
 polynomial-time on every complete raw framed input. -/
-theorem computableInPolyTime_solve : ComputableInPolyTime solve
-    (encCSP encTable encNat) (encOption (encList encBool)) := by
-  have ho := computableInPolyTime_optimize
-  have hv := computableInPolyTime_vars encTable encNat
+@[scoped fun_prop] theorem computableInPolyTime_solve : ComputableInPolyTime solve
+    (encCSP encTable encNat) (encSilentOption (encList encBool)) := by
   unfold solve
   option_match_to_elim
   fun_prop
 
 /-- The actual semantic decision routine is ordinary native polynomial-time on all raw input. -/
-theorem computableInPolyTime_decideSAT : ComputableInPolyTime decideSAT
-    (encCSP encTable encNat) encBool := by
-  unfold decideSAT
-  exact computableInPolyTime_solve.optionIsSome
+@[scoped fun_prop] theorem computableInPolyTime_decideSAT : ComputableInPolyTime decideSAT
+    (encCSP encTable encNat) encBool :=
+  computableInPolyTime_solve.optionIsSome
 
 /-- Every returned solver buffer is an actual valid optimal zero-defect labeling, of exact
 original occurrence width. The successful call supplies every model and consistency check. -/

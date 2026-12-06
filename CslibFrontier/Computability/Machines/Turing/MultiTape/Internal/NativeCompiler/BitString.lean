@@ -40,7 +40,7 @@ private noncomputable def frameBits :
 retains the framing conversion and the complete framed-list scan. -/
 noncomputable def bitsGetDNatCompiler (fallback : Bool) :
     NativeCompiler (fun p : List Bool × ℕ => p.1.getD p.2 fallback)
-      (encPair encBits encNat) encBool := by
+      (encProd encBits encNat) encBool := by
   let bits := first encBits encNat
   let index := second encBits encNat
   let listedInput := frameBits.comp bits
@@ -52,21 +52,21 @@ private noncomputable def unframeBits :
 
 private noncomputable def takeBitsInput :
     NativeCompiler (fun input : List Bool × ℕ => (input.1, input.2))
-      (encPair encBits encUnary) (encPair (encList encBool) encUnary) := by
+      (encProd encBits encUnary) (encProd (encList encBool) encUnary) := by
   let word := frameBits.comp (NativeCompiler.first encBits encUnary)
   let count := NativeCompiler.second encBits encUnary
   exact word.pair count
 
 private noncomputable def takeBitsFramed :
     NativeCompiler (fun input : List Bool × ℕ => input.1.take input.2)
-      (encPair encBits encUnary) (encList encBool) :=
+      (encProd encBits encUnary) (encList encBool) :=
   (takeUnary encBool).comp takeBitsInput
 
 /-- Canonical retained raw-bit prefix compiler. The executed machine first frames every raw bit,
 uses the direct unary encoded-list prefix machine, then removes the frames. -/
 noncomputable def takeBits :
     NativeCompiler (fun input : List Bool × ℕ => input.1.take input.2)
-      (encPair encBits encUnary) encBits :=
+      (encProd encBits encUnary) encBits :=
   unframeBits.comp takeBitsFramed
 
 /-- Fully expanded exact clock in the raw-word length, unary count and emitted-prefix length. -/
@@ -77,7 +77,7 @@ theorem time_takeBits_expanded (input : List Bool × ℕ) :
     NativeCompiler.comp, NativeCompiler.pair, first, second,
     ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_delimit,
     length_encList_encBool,
-    length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
+    length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
   omega
 
 /-- Fully expanded exact workspace in the raw-word length, unary count and emitted-prefix length. -/
@@ -88,7 +88,7 @@ theorem workspace_takeBits_expanded (input : List Bool × ℕ) :
     NativeCompiler.comp, NativeCompiler.pair, first, second,
     ofTransducer, takeUnary, takeDropUnary, NativeCompiler.ofOutputEq, id_eq, length_delimit,
     length_encList_encBool,
-    length_encPair, encBits_apply, encUnary_apply, List.length_replicate]
+    length_encProd, encBits_apply, encUnary_apply, List.length_replicate]
   omega
 
 /-- A direct linear clock bound in the actual raw-word length and unary count. -/

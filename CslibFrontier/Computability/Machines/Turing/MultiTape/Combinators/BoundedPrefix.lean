@@ -19,7 +19,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.OCombinato
 /-!
 # Evaluating functions that depend only on a bounded suffix prefix
 
-If `f : α × List Bool → β` is computable in polynomial time on `encPair encA encBits`,
+If `f : α × List Bool → β` is computable in polynomial time on `encProd encA encBits`,
 `cap : α → ℕ` is unary polynomial-time on `encA`, and `f (a, raw) = f (a, raw.take (cap a + 1))`
 for all `a` and `raw`, then `f` is computed by a single deterministic multi-tape Turing machine
 whose worst-case time and space on `(a, raw)` are bounded by polynomials in `(encA a).length`
@@ -51,12 +51,12 @@ theorem computableInTimeAndSpace_boundedPrefix
     {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {cap : α → ℕ} {f : α × List Bool → β}
     (hcap : ComputableInPolyTime cap encA encUnary)
-    (hf : ComputableInPolyTime f (encPair encA encBits) encB)
+    (hf : ComputableInPolyTime f (encProd encA encBits) encB)
     (hagree : ∀ a (raw : List Bool), f (a, raw) = f (a, raw.take (cap a + 1))) :
     ∃ (k : ℕ) (State : Type) (_ : Finite State) (tm : MultiTapeTM k Bool State)
       (t s : ℕ → ℕ),
       PolynomiallyBounded t ∧ PolynomiallyBounded s ∧
-      tm.ComputesFunInTimeAndSpace (encPair encA encBits) encB f
+      tm.ComputesFunInTimeAndSpace (encProd encA encBits) encB f
         (fun p => t (encA p.1).length) (fun p => s (encA p.1).length) := by
   have hcap' := ComputableInPolyTime.unary_add' hcap (ComputableInPolyTime.const 1)
   obtain ⟨Tc, Sc, hTc, hSc, hc⟩ := hcap'.exists_computableInO
@@ -68,10 +68,10 @@ theorem computableInTimeAndSpace_boundedPrefix
   have hN : PolyBounded size fun p => cap p.1 + 1 := by
     simpa using hcap'.polyBounded_length.comp (g := Prod.fst) hsize
   have hmid : PolyBounded size fun p =>
-      (encPair encA encBits (p.1, p.2.take (cap p.1 + 1))).length :=
+      (encProd encA encBits (p.1, p.2.take (cap p.1 + 1))).length :=
     ((hsize.add hsize).add (hN.add (.const 1))).mono fun p => by
       have := List.length_take_le (cap p.1 + 1) p.2
-      simp only [size, length_encPair, encBits_apply]
+      simp only [size, length_encProd, encBits_apply]
       omega
   obtain ⟨t, ht, htle⟩ := ((PolyBounded.const c).mul (((hsize.add (hsize.add
     (hTc.comp (g := Prod.fst) hsize))).add (hTf.comp hmid)).add (.const 1)))

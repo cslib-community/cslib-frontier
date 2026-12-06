@@ -150,21 +150,24 @@ receipt or opening. Makes at most 2 calls. -/
   compose coinTossHybrid fcom.toProtocol
 
 private theorem qb_p {ι α : Type} {I : ι → Type} {a : α} {n : ℕ} :
-    (pure a : ProbOracleComp I α).IsQueryBounded n := OracleComp.IsCostBounded.pure a n
+    OracleComp.IsQueryBounded (pure a : ProbOracleComp I α) n := OracleComp.IsCostBounded.pure a n
 private theorem qb_add {ι α β : Type} {I : ι → Type} (m n : ℕ) {p : ProbOracleComp I α}
-    {k : α → ProbOracleComp I β} (hp : p.IsQueryBounded m) (hk : ∀ a, (k a).IsQueryBounded n) :
-    (p >>= k).IsQueryBounded (m + n) := hp.bind hk
+    {k : α → ProbOracleComp I β} (hp : OracleComp.IsQueryBounded p m)
+    (hk : ∀ a, OracleComp.IsQueryBounded (k a) n) :
+    OracleComp.IsQueryBounded (p >>= k) (m + n) := hp.bind hk
 private theorem qb_u {ι : Type} {I : ι → Type} :
-    (ProbOracleComp.sample (spec := I) unifBool).IsQueryBounded 1 :=
+    OracleComp.IsQueryBounded (ProbOracleComp.sample (spec := I) unifBool) 1 :=
   Machine.isQueryBounded_sample (I := I) unifBool_isQueryBounded
 private theorem qb_q {ι : Type} {I : ι → Type} (q : ι) :
-    (ProbOracleComp.query (spec := I) q).IsQueryBounded 1 := OracleComp.IsCostBounded.query _
+    OracleComp.IsQueryBounded (ProbOracleComp.query (spec := I) q) 1 :=
+  OracleComp.IsCostBounded.query _
 private theorem qb_ite {ι α : Type} {I : ι → Type} {n : ℕ} {c : Prop} [Decidable c]
-    {a b : ProbOracleComp I α} (ha : a.IsQueryBounded n) (hb : b.IsQueryBounded n) :
-    (if c then a else b).IsQueryBounded n := by split_ifs <;> assumption
+    {a b : ProbOracleComp I α} (ha : OracleComp.IsQueryBounded a n)
+    (hb : OracleComp.IsQueryBounded b n) :
+    OracleComp.IsQueryBounded (if c then a else b) n := by split_ifs <;> assumption
 
 private theorem ensureReceiverBit_qb (r : CoinReceiverState) :
-    (ensureReceiverBit r).IsQueryBounded 2 := by
+    OracleComp.IsQueryBounded (ensureReceiverBit r) 2 := by
   dsimp only [ensureReceiverBit]; cases r.sentBit with
   | some _ => exact qb_p
   | none => exact qb_ite qb_p (qb_add 1 1 (qb_q _) fun o =>
@@ -342,13 +345,13 @@ covering all four static corruption sets `C ⊆ Fin 2`. -/
         else do let _ ← queryNet (.inr .deliver1); return (.inr (.inr (.inr none)), s₁)
       | none => pure (.inr (.inr (.inr none)), s) }
 
-private theorem pollFcoin_qb : pollFcoin.IsQueryBounded 1 :=
+private theorem pollFcoin_qb : OracleComp.IsQueryBounded pollFcoin 1 :=
   qb_add 1 0 (qb_q _) fun r => by cases r <;> exact qb_p
 private theorem simFinishOpen_qb (b : Bool) (ph : CommitmentPhase) (s : CoinTossSimState) :
-    (simFinishOpen b ph s).IsQueryBounded 2 :=
+    OracleComp.IsQueryBounded (simFinishOpen b ph s) 2 :=
   qb_add 1 1 (qb_q _) fun _ => qb_add 1 0 pollFcoin_qb fun _ => qb_p
 private theorem simEnsureReceiverBit_qb (C : Finset (Fin 2)) (s : CoinTossSimState) :
-    (simEnsureReceiverBit C s).IsQueryBounded 2 := by
+    OracleComp.IsQueryBounded (simEnsureReceiverBit C s) 2 := by
   dsimp only [simEnsureReceiverBit]; cases s.simBit with
   | some _ => exact qb_p
   | none => exact qb_ite qb_p (match s.fcom with
@@ -1277,8 +1280,8 @@ theorem realizesWithin_compose_coinToss {NQ NR : Type}
     RealizesWithin (compose coinTossHybrid π) fcoin
       ((compSimPoly 4).comp (Polynomial.X + compSimPoly (g.comp (Polynomial.X + 1) + 1)))
       (fun pA pZ κ => ε 1 (absorbPoly (absorbPoly pZ pA) 3) κ) :=
-  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss
-    (fun _ _ _ _ _ => le_rfl)).mono (fun _ _ _ => by simp only [add_zero, le_rfl])
+  (RealizesWithin.compose_trans coinTossHybrid_polyBounded hπ realizesWithin_coinToss).mono
+    (fun _ _ _ => by simp only [add_zero, le_rfl])
 
 end Cslib.Crypto.Protocols.UC
 end

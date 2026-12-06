@@ -43,6 +43,11 @@ applies to it unchanged.
 * **Unit propagation** keeps its trail in a hash set and computes the slack once per
   constraint. Distinct deletion numbers are checked with a hash set.
 
+The `PBConstr` section also provides shared normal-form and total-assignment slack lemmas
+(`Cslib.Logic.PL.PBConstr.slack`, `Cslib.Logic.PL.PBConstr.normalize_degree_eq_zero`,
+`Cslib.Logic.PL.PBConstr.isContradiction_normalize`) used by the reification, symmetry-breaking
+and LRAT-translation proofs.
+
 The proof is by a representation invariant on the compiled state, preserved by each step, as for
 `Cslib.Logic.PL.CNF.checkLRATFast_eq_checkLRATRat`. The representation and the compiled steps are
 private. The structures are updated in place when
@@ -291,6 +296,125 @@ private theorem nodup_map_snd (f : ℕ × Literal ℕ → ℕ) (c : PBConstr) :
 
 @[simp] private theorem negateFast_eq (c : PBConstr) : c.negateFast = c.negate := by
   simp [negateFast, negate]
+
+/-! ### Slack and normal forms -/
+
+/-- The slack `∑ aᵢ ℓᵢ - d` of a constraint at a total assignment: the constraint holds exactly
+where its slack is nonnegative (`Cslib.Logic.PL.PBConstr.holds_iff_slack`). This is not the
+propagation slack `Cslib.Logic.PL.VeriPB.slack ρ` of the checker, which is taken over a partial
+trail `ρ`. -/
+@[expose] protected def slack (c : PBConstr) (σ : ℕ → Bool) : ℤ := (lhs σ c.terms : ℤ) - c.degree
+
+theorem holds_iff_slack {c : PBConstr} {σ : ℕ → Bool} : c.Holds σ ↔ 0 ≤ c.slack σ := by
+  unfold Holds PBConstr.slack; omega
+
+/-- The slack of the sum of two constraints, before normalization. -/
+theorem slack_append (c d : PBConstr) (σ : ℕ → Bool) :
+    PBConstr.slack ⟨c.terms ++ d.terms, c.degree + d.degree⟩ σ = c.slack σ + d.slack σ := by
+  simp only [PBConstr.slack, lhs_append, Nat.cast_add]; omega
+
+/-- **Normalization can only lower the slack**: it clamps the degree at `0`, raising it. -/
+theorem slack_normalize_le (c : PBConstr) (σ : ℕ → Bool) : c.normalize.slack σ ≤ c.slack σ := by
+  have h1 := lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
+  have h2 := lhs_eq_linVal σ c.terms
+  simp only [PBConstr.slack, normalize, fromLinear] at h1 ⊢
+  omega
+
+/-- **Normalization keeps the slack** of a constraint that some assignment gives a nonpositive
+slack: the degree is then not clamped. -/
+theorem slack_normalize_of_exists {c : PBConstr} (h : ∃ τ, c.slack τ ≤ 0) (σ : ℕ → Bool) :
+    c.normalize.slack σ = c.slack σ := by
+  obtain ⟨τ, hτ⟩ := h
+  have h1 := lhs_fromLinear σ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
+  have h2 := lhs_eq_linVal σ c.terms
+  have h3 := lhs_eq_linVal τ c.terms
+  have h4 := lhs_fromLinear τ (toLinear c.terms) ((c.degree : ℤ) - negSum c.terms)
+  have h5 := neg_negMass_le_linVal τ (toLinear c.terms)
+  simp only [PBConstr.slack, normalize, fromLinear] at h1 h4 hτ ⊢
+  omega
+
+/-- The slack of a sum, normalized, is at most the sum of the slacks. -/
+theorem slack_add_le (c d : PBConstr) (σ : ℕ → Bool) :
+    (c.add d).slack σ ≤ c.slack σ + d.slack σ :=
+  (slack_normalize_le _ σ).trans (slack_append c d σ).le
+
+private theorem lhs_add_lhs_negate (σ : ℕ → Bool) (ts : List (ℕ × Literal ℕ)) :
+    lhs σ ts + lhs σ (ts.map fun t => (t.1, Std.Sat.Literal.negate t.2)) = coeffSum ts := by
+  induction ts with
+  | nil => rfl
+  | cons t ts ih =>
+    obtain ⟨a, l⟩ := t
+    simp only [List.map_cons, lhs_cons, coeffSum_cons]
+    have := termVal_add_negate σ a l
+    omega
+
+/-- **The slack of a negation** is at most minus one minus the slack of the normal form. -/
+theorem slack_negate_le (c : PBConstr) (σ : ℕ → Bool) :
+    c.negate.slack σ ≤ -c.normalize.slack σ - 1 := by
+  have := lhs_add_lhs_negate σ c.normalize.terms
+  simp only [PBConstr.slack, negate]
+  omega
+
+/-- An assignment giving every literal of `ts` the value `b`, for terms on distinct variables. -/
+private def allTrue (ts : List (ℕ × Literal ℕ)) (b : Bool) (v : ℕ) : Bool :=
+  ((ts.find? (termVar · == v)).map fun t => termPos t == b).getD false
+
+private theorem eval_allTrue {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar).Nodup) (b : Bool)
+    {t : ℕ × Literal ℕ} (ht : t ∈ ts) : Literal.eval (allTrue ts b) t.2 = b := by
+  obtain ⟨t', ht'⟩ := Option.isSome_iff_exists.1
+    (List.find?_isSome.2 ⟨t, ht, by simp⟩ : (ts.find? (termVar · == termVar t)).isSome)
+  have hteq : t' = t := List.inj_on_of_nodup_map h (List.mem_of_find?_eq_some ht') ht
+    (by simpa using List.find?_some ht')
+  subst hteq
+  obtain ⟨a, v, p⟩ := t'
+  simp only [termVar_mk] at ht'
+  simp only [Literal.eval, allTrue, ht', Option.map_some, Option.getD_some, termPos_mk]
+  cases p <;> cases b <;> rfl
+
+private theorem lhs_allTrue {ts : List (ℕ × Literal ℕ)} (h : (ts.map termVar).Nodup) (b : Bool) :
+    lhs (allTrue ts b) ts = if b then coeffSum ts else 0 := by
+  have : ∀ us : List (ℕ × Literal ℕ), (∀ t ∈ us, t ∈ ts) →
+      lhs (allTrue ts b) us = if b then coeffSum us else 0 := by
+    intro us hus
+    induction us with
+    | nil => cases b <;> rfl
+    | cons t us ih =>
+      rw [lhs_cons, ih fun t' h' => hus t' (List.mem_cons_of_mem _ h'), termVal,
+        eval_allTrue h b (hus t List.mem_cons_self)]
+      cases b <;> simp
+  exact this ts fun _ h => h
+
+/-- **A normalized constraint with negative slack everywhere is a contradiction**: making every
+literal true gives the sum of the coefficients. -/
+theorem isContradiction_normalize {c : PBConstr} (h : ∀ σ, c.slack σ < 0) :
+    c.normalize.IsContradiction := by
+  have hd := nodup_termVar_normalize c
+  have h1 := (slack_normalize_le c (allTrue c.normalize.terms true)).trans_lt (h _)
+  simp only [PBConstr.slack, lhs_allTrue hd, ite_true] at h1
+  unfold IsContradiction
+  omega
+
+/-- **A normalized constraint that every assignment satisfies has degree `0`**: making every
+literal false gives the left-hand side `0`. -/
+theorem normalize_degree_eq_zero {c : PBConstr} (h : ∀ σ, c.Holds σ) : c.normalize.degree = 0 := by
+  have := (holds_normalize _ c).2 (h (allTrue c.normalize.terms false))
+  rw [Holds, lhs_allTrue (nodup_termVar_normalize c)] at this
+  simpa using this
+
+/-- **A sum is a contradiction** when the slacks of the summands add up to a negative number
+everywhere. -/
+theorem isContradiction_add {c d : PBConstr} (h : ∀ σ, c.slack σ + d.slack σ < 0) :
+    (c.add d).IsContradiction :=
+  isContradiction_normalize fun σ => by rw [slack_append]; exact h σ
+
+/-- **The negation of a constraint that every assignment satisfies is a contradiction.** -/
+theorem isContradiction_negate {c : PBConstr} (h : ∀ σ, c.Holds σ) : c.negate.IsContradiction := by
+  have h0 := normalize_degree_eq_zero h
+  have : coeffSum (c.normalize.terms.map fun t => (t.1, Std.Sat.Literal.negate t.2)) =
+      coeffSum c.normalize.terms := by
+    simp [coeffSum, Function.comp_def]
+  simp only [IsContradiction, negate, this, h0]
+  omega
 
 end PBConstr
 

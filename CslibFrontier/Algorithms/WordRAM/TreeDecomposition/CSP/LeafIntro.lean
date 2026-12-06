@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.NodeDesc
 import CslibFrontier.Algorithms.WordRAM.TreeDecomposition.CSP.ConstraintScan
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.WramOmega
 
 /-!
 # Word-RAM `leaf` and `introduce` node handlers
@@ -56,14 +57,11 @@ structure LeafNodeArgs where
   /-- Base address of the 4-word destination descriptor slot. -/
   dCur : ℕ
 
-/-- Tuple equivalence encoding `LeafNodeArgs` into Word-RAM registers. -/
-@[expose] def LeafNodeArgs.equiv : LeafNodeArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.consRawPtr, a.numCons), a.dCur)
-  invFun := fun ((cp, nc), dc) => ⟨cp, nc, dc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful three-word encoding of `LeafNodeArgs`. -/
+word_enc_structure encLeafNodeArgs : LeafNodeArgs where
+  consRawPtr : wordWords, numCons : wordWords, dCur : wordWords
 
-instance : WordEncoding LeafNodeArgs := .ofEquiv LeafNodeArgs.equiv
+instance : WordEncoding LeafNodeArgs := ⟨3, encLeafNodeArgs⟩
 
 /-- Allocate and populate the 1-entry DP table and descriptor for a `leaf` node. -/
 def leafNodeProg (a : LeafNodeArgs) : Memory.Prog Unit := do
@@ -185,17 +183,11 @@ private structure IntroFillArgs where
   tblPtr : ℕ
   tblLen : ℕ
 
-private def IntroFillArgs.equiv :
-    IntroFillArgs ≃ (((((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a :=
-    ((((((((a.q, a.v), a.bagPtr), a.bagLen), a.consRawPtr), a.numCons), a.cTblPtr), a.tblPtr),
-      a.tblLen)
-  invFun := fun ((((((((q, v), bp), bl), cp), nc), ctp), tp), tl) =>
-    ⟨q, v, bp, bl, cp, nc, ctp, tp, tl⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encIntroFillArgs : IntroFillArgs where
+  q : wordWords, v : wordWords, bagPtr : wordWords, bagLen : wordWords, consRawPtr : wordWords,
+  numCons : wordWords, cTblPtr : wordWords, tblPtr : wordWords, tblLen : wordWords
 
-private instance : WordEncoding IntroFillArgs := .ofEquiv IntroFillArgs.equiv
+private instance : WordEncoding IntroFillArgs := ⟨9, encIntroFillArgs⟩
 
 private def introFillStep (p : IntroFillArgs × ℕ) : Memory.Prog ℕ := do
   let a := p.1
@@ -340,60 +332,39 @@ private theorem introFillProg_realizes :
   realize [checkIntroConstraintsProg_realizes]
   obtain ⟨hq_pos, h2, hfit_q, hfit_bag, hfit_cTbl, hfit_tbl,
     cs, hcs_len, hcs_hi, hcs_h, hfit_cs⟩ := h
-  have h1 : Fits w 1 := h2.of_le (by decide)
   refine iterationSafe_of_stepInv _ _ w _
     (fun (j : ℕ) (m : ℕ) (t : Memory.State) =>
       j ≤ d.tblLen ∧ m + j = d.tblLen ∧
       HoldsIn d.consRawPtr (cs.flatMap ConstraintTable.encode) t)
     (fun j m t ⟨hj_le, hm_eq, hcs_t⟩ => ?_)
     ⟨le_rfl, Nat.zero_add _, hcs_h⟩
-  have hm_lt : m < d.tblLen := by omega
-  have hfit_m : Fits w m := hfit_tbl.of_le (by omega)
-  have hfit_m1 : Fits w (m + 1) := hfit_tbl.of_le (by omega)
-  have hq_ne : d.q ≠ 0 := by omega
   have hdiv_le : m / d.q ≤ m := Nat.div_le_self m d.q
-  have hfit_caddr : Fits w (d.cTblPtr + m / d.q) := hfit_cTbl.of_le (by omega)
-  have hfit_taddr : Fits w (d.tblPtr + m) := hfit_tbl.of_le (by omega)
-  have hci_safe :
-      0 < d.q ∧ Fits w 2 ∧ Fits w d.q ∧ Fits w m ∧ Fits w (d.bagPtr + d.bagLen) ∧
-        ∃ cs : List (ConstraintTable d.q),
-          cs.length = d.numCons ∧
-          HoldsIn d.consRawPtr (cs.flatMap ConstraintTable.encode) t ∧
-          Fits w (d.consRawPtr + (cs.flatMap ConstraintTable.encode).length) :=
-    ⟨hq_pos, h2, hfit_q, hfit_m, hfit_bag, cs, hcs_len, hcs_t, hfit_cs⟩
   obtain ⟨hst_ev, hres_ev⟩ := introFillStep_eval d m t
-  refine ⟨?_, Nat.le_of_succ_le hj_le, ?_, ?_⟩
-  · dsimp only [introFillStep]
-    refine ⟨⟨hq_ne, hfit_caddr⟩, hci_safe, ⟨hfit_taddr, h1, ?_⟩, hfit_m1⟩
-    split_ifs
-  · rw [hres_ev]; omega
-  · rw [hst_ev]
-    exact holdsIn_write_outside hcs_t (.inr (by omega))
+  refine ⟨?_, Nat.le_of_succ_le hj_le, by rw [hres_ev]; omega,
+    hst_ev ▸ holdsIn_write_outside hcs_t (.inr (by omega))⟩
+  dsimp only [introFillStep]
+  refine ⟨⟨by omega, by wram_omega⟩,
+    ⟨hq_pos, h2, hfit_q, by wram_omega, hfit_bag, cs, hcs_len, hcs_t, hfit_cs⟩,
+    ⟨by wram_omega, by wram_omega, by split_ifs⟩, by wram_omega⟩
 
 private structure CopyBagState where
   srcCur : ℕ
   dstCur : ℕ
 
-private def CopyBagState.equiv : CopyBagState ≃ ℕ × ℕ where
-  toFun s := (s.srcCur, s.dstCur)
-  invFun := fun (srcCur, dstCur) => ⟨srcCur, dstCur⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encCopyBagState : CopyBagState where
+  srcCur : wordWords, dstCur : wordWords
 
-private instance : WordEncoding CopyBagState := .ofEquiv CopyBagState.equiv
+private instance : WordEncoding CopyBagState := ⟨2, encCopyBagState⟩
 
 private structure BagCopyArgs where
   src : ℕ
   dst : ℕ
   len : ℕ
 
-private def BagCopyArgs.equiv : BagCopyArgs ≃ (ℕ × ℕ) × ℕ where
-  toFun a := ((a.src, a.dst), a.len)
-  invFun := fun ((src, dst), len) => ⟨src, dst, len⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+private word_enc_structure encBagCopyArgs : BagCopyArgs where
+  src : wordWords, dst : wordWords, len : wordWords
 
-private instance : WordEncoding BagCopyArgs := .ofEquiv BagCopyArgs.equiv
+private instance : WordEncoding BagCopyArgs := ⟨3, encBagCopyArgs⟩
 
 private def copyBagStep (env : Unit × CopyBagState) : Memory.Prog CopyBagState := do
   let v ← Memory.read env.2.srcCur
@@ -475,17 +446,13 @@ private theorem copyBagProg_realizes :
   unfold copyBagProg
   realize
   obtain ⟨_, hsrc_fit, hdst_fit⟩ := h
-  refine iterationSafe_of_stepInv _ _ w _
+  exact iterationSafe_of_stepInv _ _ w _
     (fun (j : ℕ) (st : CopyBagState) (_ : Memory.State) =>
       st.srcCur + j = d.src + d.len ∧ st.dstCur + j = d.dst + d.len)
-    (fun j st _ ⟨hsrc, hdst⟩ => ?_)
+    (fun j st _ ⟨hsrc, hdst⟩ => ⟨⟨by wram_omega, by wram_omega⟩,
+      by change (st.srcCur + 1) + j = d.src + d.len; omega,
+      by change (st.dstCur + 1) + j = d.dst + d.len; omega⟩)
     ⟨rfl, rfl⟩
-  dsimp only [copyBagStep]
-  refine ⟨⟨hsrc_fit.of_le (by omega), hdst_fit.of_le (by omega)⟩, ?_, ?_⟩
-  · change (st.srcCur + 1) + j = d.src + d.len
-    omega
-  · change (st.dstCur + 1) + j = d.dst + d.len
-    omega
 
 /-- Register arguments for the `introduce` node handler `introNodeProg`. -/
 structure IntroNodeArgs where
@@ -502,15 +469,12 @@ structure IntroNodeArgs where
   /-- Base address of the current node's 4-word descriptor slot. -/
   dCur : ℕ
 
-/-- Tuple equivalence encoding `IntroNodeArgs` into Word-RAM registers. -/
-@[expose] def IntroNodeArgs.equiv :
-    IntroNodeArgs ≃ ((((ℕ × ℕ) × ℕ) × ℕ) × ℕ) × ℕ where
-  toFun a := (((((a.q, a.v), a.consRawPtr), a.numCons), a.dChild), a.dCur)
-  invFun := fun (((((q, v), cp), nc), dch), dc) => ⟨q, v, cp, nc, dch, dc⟩
-  left_inv _ := rfl
-  right_inv _ := rfl
+/-- Faithful six-word encoding of `IntroNodeArgs`. -/
+word_enc_structure encIntroNodeArgs : IntroNodeArgs where
+  q : wordWords, v : wordWords, consRawPtr : wordWords, numCons : wordWords,
+  dChild : wordWords, dCur : wordWords
 
-instance : WordEncoding IntroNodeArgs := .ofEquiv IntroNodeArgs.equiv
+instance : WordEncoding IntroNodeArgs := ⟨6, encIntroNodeArgs⟩
 
 /-- Materialize the bag `v :: childBag`, fill the expanded DP table, and write the descriptor
 for an `introduce` node. -/
@@ -736,24 +700,22 @@ theorem introNodeProg_realizes :
   all_goals
     obtain ⟨hq, h3, hfit_q, hfit_v, hdCh, hdCur, F_lo, counting, child, cs, vars, hwf, hcs_len,
       hcs_h, hcs_hi, hch, hFlo, hfit_peak⟩ := h
-    have h1 : Fits w 1 := h3.of_le (by decide)
-    have h2 : Fits w 2 := h3.of_le (by decide)
+    rw [List.length_cons] at hfit_peak
     try rw [hch.bag_len]
     try rw [hch.tbl_len]
     let bagLen := (bagList child).length + 1
     let tblLen := d.q * d.q ^ (bagList child).length
-    have htblLen_eq : tblLen = d.q ^ (d.v :: bagList child).length := by
+    have htblLen_eq : tblLen = d.q ^ ((bagList child).length + 1) := by
       dsimp only [tblLen]; simp [Nat.pow_succ, Nat.mul_comm]
     let s₁ := (Memory.spec 0).clientState s (Memory.allocDirty bagLen)
     have hp₁ : PreservesBelow s.frontier s s₁ := preservesBelow_allocDirty s bagLen
     have hv₁ : (Memory.spec w).ValidHistory s
         ((Memory.spec w).clientHistory s (Memory.allocDirty bagLen)) :=
-      validHistory_allocDirty
-        (hfit_peak.of_le (by dsimp only [bagLen]; rw [List.length_cons]; omega))
+      validHistory_allocDirty (by wram_omega)
     have hwf₁ : Memory.WellFormed w s₁ := wellFormed_clientState hwf hv₁
     let s₂ : Memory.State := ⟨Function.update s₁.mem s.frontier d.v, s₁.frontier⟩
     have hlt_bp : s.frontier < s₁.frontier := by
-      change s.frontier < s.frontier + bagLen; dsimp only [bagLen]; omega
+      change s.frontier < s.frontier + bagLen; omega
     have hp₂ : PreservesBelow s.frontier s₁ s₂ := preservesBelow_write le_rfl hlt_bp
     have hwf₂ : Memory.WellFormed w s₂ :=
       wellFormed_clientState hwf₁ (validHistory_write hlt_bp hfit_v)
@@ -775,29 +737,15 @@ theorem introNodeProg_realizes :
     rw [length_dpInstTree] at hc_tbl
     have hpow_ge : d.q ^ (bagList child).length ≤ tblLen := by
       rw [htblLen_eq]; exact Nat.pow_le_pow_right hq (Nat.le_succ _)
-    have hf_ch1 : Fits w (d.dChild + 1) := hdCh.of_le (by omega)
-    have hf_ch2 : Fits w (d.dChild + 2) := hdCh.of_le (by omega)
-    have hf_bagLen : Fits w bagLen :=
-      hfit_peak.of_le (by dsimp only [bagLen]; rw [List.length_cons]; omega)
-    have hf_fr1 : Fits w (s.frontier + 1) :=
-      hfit_peak.of_le (by rw [List.length_cons]; omega)
-    have hf_csrc : Fits w (s.mem d.dChild + (bagList child).length) := hfit_peak.of_le (by omega)
-    have hf_cdst : Fits w (s.frontier + 1 + (bagList child).length) :=
-      hfit_peak.of_le (by rw [List.length_cons]; omega)
-    have hf_tblLen : Fits w tblLen := hfit_peak.of_le (by rw [htblLen_eq]; omega)
-    have hf_bagEnd : Fits w (s.frontier + bagLen) :=
-      hfit_peak.of_le (by dsimp only [bagLen]; rw [List.length_cons]; omega)
-    have hf_ctEnd : Fits w (s.mem (d.dChild + 2) + tblLen) :=
-      hfit_peak.of_le (by rw [htblLen_eq] at *; omega)
-    have hf_tEnd : Fits w (s₃.frontier + tblLen) :=
-      hfit_peak.of_le
-        (by rw [hs₃_fr, htblLen_eq]; dsimp only [bagLen]; rw [List.length_cons]; omega)
     have hexists_cs : ∃ cs : List (ConstraintTable d.q),
         cs.length = d.numCons ∧
         d.consRawPtr + (cs.flatMap ConstraintTable.encode).length ≤ s₃.frontier ∧
         HoldsIn d.consRawPtr (cs.flatMap ConstraintTable.encode) s₄ ∧
         Fits w (d.consRawPtr + (cs.flatMap ConstraintTable.encode).length) :=
-      ⟨cs, hcs_len, by rw [hs₃_fr]; omega, hcs_h.mono_frontier hp_all, hfit_peak.of_le (by omega)⟩
-    assumption
+      ⟨cs, hcs_len, by wram_omega [hs₃_fr], hcs_h.mono_frontier hp_all, by wram_omega⟩
+    first
+    | assumption
+    | exact (by rw [hs₃_fr]; wram_omega [htblLen_eq] : Fits w (s₃.frontier + tblLen))
+    | wram_omega [htblLen_eq]
 
 end Cslib.Algorithms.WordRAM.TreeDecomposition

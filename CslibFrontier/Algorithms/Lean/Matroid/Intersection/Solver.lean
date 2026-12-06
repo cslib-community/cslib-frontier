@@ -117,24 +117,31 @@ matroid for an exchange arc. -/
 @[expose] def exchPairs {α : Type*} [DecidableEq α] (V : List α) (I : Finset α) : List (α × α) :=
   (V.filter (· ∈ I)).flatMap fun x => (V.filter (· ∉ I)).map fun y => (x, y)
 
+/-- The set passed to an independence test for a source, sink or exchange arc.
+The optional element is erased before the new element is inserted. -/
+@[expose] def exchangeCandidate {α : Type*} [DecidableEq α] (I : Finset α) (y : α) :
+    Option α → Finset α
+  | none => insert y I
+  | some x => insert y (I.erase x)
+
 /-- The exchange digraph of `I` on the candidates `V`, computed by the effectful independence
 tests `indep₁` and `indep₂`: `2 * |V \ I| * (1 + |I|)` tests on duplicate-free `V` with
 `I ⊆ V`. -/
 @[expose] def exchTablesM {α : Type} [DecidableEq α] {m : Type → Type*} [Monad m]
     (indep₁ indep₂ : Finset α → m Bool) (V : List α) (I : Finset α) : m (ExchTables α) := do
-  let sources ← (V.filter (· ∉ I)).filterM fun y => indep₁ (insert y I)
-  let sinks ← (V.filter (· ∉ I)).filterM fun y => indep₂ (insert y I)
-  let arcs₁ ← (exchPairs V I).filterM fun e => indep₁ (insert e.2 (I.erase e.1))
-  let arcs₂ ← (exchPairs V I).filterM fun e => indep₂ (insert e.2 (I.erase e.1))
+  let sources ← (V.filter (· ∉ I)).filterM fun y => indep₁ (exchangeCandidate I y none)
+  let sinks ← (V.filter (· ∉ I)).filterM fun y => indep₂ (exchangeCandidate I y none)
+  let arcs₁ ← (exchPairs V I).filterM fun e => indep₁ (exchangeCandidate I e.2 (some e.1))
+  let arcs₂ ← (exchPairs V I).filterM fun e => indep₂ (exchangeCandidate I e.2 (some e.1))
   pure ⟨sources, sinks, arcs₁, arcs₂⟩
 
 /-- The exchange digraph of `I` on the candidates `V`, computed by Boolean independence tests. -/
 @[expose] def exchTables {α : Type*} [DecidableEq α] (indep₁ indep₂ : Finset α → Bool)
     (V : List α) (I : Finset α) : ExchTables α :=
-  ⟨(V.filter (· ∉ I)).filter (fun y => indep₁ (insert y I)),
-    (V.filter (· ∉ I)).filter (fun y => indep₂ (insert y I)),
-    (exchPairs V I).filter (fun e => indep₁ (insert e.2 (I.erase e.1))),
-    (exchPairs V I).filter (fun e => indep₂ (insert e.2 (I.erase e.1)))⟩
+  ⟨(V.filter (· ∉ I)).filter (fun y => indep₁ (exchangeCandidate I y none)),
+    (V.filter (· ∉ I)).filter (fun y => indep₂ (exchangeCandidate I y none)),
+    (exchPairs V I).filter (fun e => indep₁ (exchangeCandidate I e.2 (some e.1))),
+    (exchPairs V I).filter (fun e => indep₂ (exchangeCandidate I e.2 (some e.1)))⟩
 
 /-- Breadth-first search in the exchange digraph `T` on the candidates `V`: a shortest
 source-to-sink walk, or the vertices reachable from the sources. -/
@@ -188,7 +195,8 @@ variable {α : Type} [DecidableEq α] {m n : Type → Type*} [Monad m] [Monad n]
     (I : Finset α) :
     exchTablesM (fun S => (pure (indep₁ S) : m Bool)) (fun S => pure (indep₂ S)) V I =
       pure (exchTables indep₁ indep₂ V I) := by
-  simp only [exchTablesM, exchTables, List.filterM_pure (p := fun y => indep₁ (insert y I)),
+  simp only [exchTablesM, exchTables, exchangeCandidate,
+    List.filterM_pure (p := fun y => indep₁ (insert y I)),
     List.filterM_pure (p := fun y => indep₂ (insert y I)),
     List.filterM_pure (p := fun e : α × α => indep₁ (insert e.2 (I.erase e.1))),
     List.filterM_pure (p := fun e : α × α => indep₂ (insert e.2 (I.erase e.1))), pure_bind]
@@ -254,19 +262,31 @@ theorem length_exchPairs (V : List α) (I : Finset α) :
     (exchPairs V I).length = (V.filter (· ∈ I)).length * (V.filter (· ∉ I)).length := by
   simp [exchPairs, List.length_flatMap]
 
+/-- Each endpoint list is bounded by the candidate length and each arc list by its square. -/
+theorem exchTables_lengths (indep₁ indep₂ : Finset α → Bool) (V : List α) (I : Finset α) :
+    let T := exchTables indep₁ indep₂ V I
+    T.sources.length ≤ V.length ∧ T.sinks.length ≤ V.length ∧
+      T.arcs₁.length ≤ V.length ^ 2 ∧ T.arcs₂.length ≤ V.length ^ 2 := by
+  have hp : (exchPairs V I).length ≤ V.length ^ 2 := by
+    rw [length_exchPairs, Nat.pow_two]
+    exact Nat.mul_le_mul (List.length_filter_le ..) (List.length_filter_le ..)
+  exact ⟨(List.length_filter_le ..).trans (List.length_filter_le ..),
+    (List.length_filter_le ..).trans (List.length_filter_le ..),
+    (List.length_filter_le ..).trans hp, (List.length_filter_le ..).trans hp⟩
+
 private theorem src_exchTables_iff (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
     {V : List α} {I : Finset α} {v : α} :
     (exchTables indep₁ indep₂ V I).src v = true ↔ IsExchSource M₁ V.toFinset I v := by
   rw [ExchTables.src_eq_true_iff]
-  simp only [exchTables, List.mem_filter, decide_eq_true_eq, h₁, IsExchSource, Finset.mem_sdiff,
-    List.mem_toFinset]
+  simp only [exchTables, exchangeCandidate, List.mem_filter, decide_eq_true_eq, h₁, IsExchSource,
+    Finset.mem_sdiff, List.mem_toFinset]
 
 private theorem tgt_exchTables_iff (h₂ : ∀ S, indep₂ S = true ↔ M₂.Indep (S : Set α))
     {V : List α} {I : Finset α} {v : α} :
     (exchTables indep₁ indep₂ V I).tgt v = true ↔ IsExchSink M₂ V.toFinset I v := by
   rw [ExchTables.tgt_eq_true_iff]
-  simp only [exchTables, List.mem_filter, decide_eq_true_eq, h₂, IsExchSink, Finset.mem_sdiff,
-    List.mem_toFinset]
+  simp only [exchTables, exchangeCandidate, List.mem_filter, decide_eq_true_eq, h₂, IsExchSink,
+    Finset.mem_sdiff, List.mem_toFinset]
 
 private theorem arc_exchTables_iff (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
     (h₂ : ∀ S, indep₂ S = true ↔ M₂.Indep (S : Set α)) {V : List α} {I : Finset α}
@@ -293,6 +313,27 @@ private theorem isSrcTgtWalk_exchTables_iff (h₁ : ∀ S, indep₁ S = true ↔
   simp only [IsSrcTgtWalk, IsExchAugWalk, IsWalk, IsExchWalk, harc, src_exchTables_iff h₁,
     tgt_exchTables_iff h₂, List.mem_toFinset]
 
+/-- Every shortest walk through the computed exchange tables is a shortest matroid augmenting
+walk, regardless of how the search chooses among ties. -/
+theorem isShortestExchAugWalk_of_exchTables
+    (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
+    (h₂ : ∀ S, indep₂ S = true ↔ M₂.Indep (S : Set α)) {V : List α} {I : Finset α}
+    (hIV : I ⊆ V.toFinset) {p : List α}
+    (hp : let T := exchTables indep₁ indep₂ V I
+      IsShortestSrcTgtWalk V T.arc T.src T.tgt p) :
+    IsShortestExchAugWalk M₁ M₂ V.toFinset I p :=
+  ⟨(isSrcTgtWalk_exchTables_iff h₁ h₂ hIV).mp hp.1,
+    fun q hq => hp.2 q ((isSrcTgtWalk_exchTables_iff h₁ h₂ hIV).mpr hq)⟩
+
+/-- A successful search returns a shortest augmenting walk for the two matroids. -/
+theorem isShortestExchAugWalk_of_exchSearch_eq_inl
+    (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
+    (h₂ : ∀ S, indep₂ S = true ↔ M₂.Indep (S : Set α)) {V : List α} {I : Finset α}
+    (hIV : I ⊆ V.toFinset) {p : List α}
+    (hp : exchSearch V (exchTables indep₁ indep₂ V I) = .inl p) :
+    IsShortestExchAugWalk M₁ M₂ V.toFinset I p :=
+  isShortestExchAugWalk_of_exchTables h₁ h₂ hIV (isShortestSrcTgtWalk_of_findWalk_eq_inl hp)
+
 /-- **One phase, augmenting case** ([Schrijver2017], Theorem 10.6): if the search finds a walk `p`
 in the exchange digraph of `I ⊆ V`, then `I ∆ p` is a common independent subset of `V` with one more
 element. -/
@@ -301,21 +342,19 @@ theorem augment_of_exchSearch_eq_inl (h₁ : ∀ S, indep₁ S = true ↔ M₁.I
     (hIV : I ⊆ V.toFinset) {p : List α}
     (hp : exchSearch V (exchTables indep₁ indep₂ V I) = .inl p) :
     I ∆ p.toFinset ⊆ V.toFinset ∧ IsCommonIndep M₁ M₂ (I ∆ p.toFinset) ∧
-      (I ∆ p.toFinset).card = I.card + 1 := by
-  obtain ⟨hwalk, hmin⟩ := isShortestSrcTgtWalk_of_findWalk_eq_inl hp
-  exact IsShortestExchAugWalk.augment ⟨(isSrcTgtWalk_exchTables_iff h₁ h₂ hIV).mp hwalk,
-    fun q hq => hmin q ((isSrcTgtWalk_exchTables_iff h₁ h₂ hIV).mpr hq)⟩ hIV
+      (I ∆ p.toFinset).card = I.card + 1 :=
+  (isShortestExchAugWalk_of_exchSearch_eq_inl h₁ h₂ hIV hp).augment hIV
 
-/-- **One phase, stopping case** ([Schrijver2017], Theorem 10.7): if the search in the exchange
-digraph of a common independent set `I ⊆ V` returns the reachable vertices `R`, then the
-unreachable candidates `U = V \ R` satisfy `I.card = M₁.eRk U + M₂.eRk (V \ U)`. -/
-theorem card_eq_of_exchSearch_eq_inr (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
+/-- Any separator of the computed exchange tables certifies the rank equality for the
+current common independent set. This applies to the reachable side of any valid search. -/
+theorem card_eq_of_exchTables_separator (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
     (h₂ : ∀ S, indep₂ S = true ↔ M₂.Indep (S : Set α)) {V : List α} {I : Finset α}
     (hIV : I ⊆ V.toFinset) (hI : IsCommonIndep M₁ M₂ I) {R : List α}
-    (hR : exchSearch V (exchTables indep₁ indep₂ V I) = .inr R) :
+    (hR : let T := exchTables indep₁ indep₂ V I
+      IsSrcTgtSeparator V T.arc T.src T.tgt R) :
     (I.card : ℕ∞) = M₁.eRk ((V.toFinset \ R.toFinset : Finset α) : Set α) +
       M₂.eRk ((V.toFinset \ (V.toFinset \ R.toFinset) : Finset α) : Set α) := by
-  obtain ⟨hRV, hsrc, hcl, htgt⟩ := isSrcTgtSeparator_of_findWalk_eq_inr hR
+  obtain ⟨hRV, hsrc, hcl, htgt⟩ := hR
   have hRV' : R.toFinset ⊆ V.toFinset := fun v hv =>
     List.mem_toFinset.mpr (hRV v (List.mem_toFinset.mp hv))
   rw [Finset.sdiff_sdiff_eq_self hRV']
@@ -337,6 +376,17 @@ theorem card_eq_of_exchSearch_eq_inr (h₁ : ∀ S, indep₁ S = true ↔ M₁.I
   have h := htgt y (List.mem_toFinset.mp hyR)
   rw [← Bool.not_eq_true, tgt_exchTables_iff h₂] at h
   exact h ⟨Finset.mem_sdiff.mpr ⟨hRV' hyR, hyI⟩, hind⟩
+
+/-- **One phase, stopping case** ([Schrijver2017], Theorem 10.7): if the search in the exchange
+digraph of a common independent set `I ⊆ V` returns the reachable vertices `R`, then the
+unreachable candidates `U = V \ R` satisfy `I.card = M₁.eRk U + M₂.eRk (V \ U)`. -/
+theorem card_eq_of_exchSearch_eq_inr (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
+    (h₂ : ∀ S, indep₂ S = true ↔ M₂.Indep (S : Set α)) {V : List α} {I : Finset α}
+    (hIV : I ⊆ V.toFinset) (hI : IsCommonIndep M₁ M₂ I) {R : List α}
+    (hR : exchSearch V (exchTables indep₁ indep₂ V I) = .inr R) :
+    (I.card : ℕ∞) = M₁.eRk ((V.toFinset \ R.toFinset : Finset α) : Set α) +
+      M₂.eRk ((V.toFinset \ (V.toFinset \ R.toFinset) : Finset α) : Set α) := by
+  exact card_eq_of_exchTables_separator h₁ h₂ hIV hI (isSrcTgtSeparator_of_findWalk_eq_inr hR)
 
 private theorem maxCommonIndepLoop_spec (h₁ : ∀ S, indep₁ S = true ↔ M₁.Indep (S : Set α))
     (h₂ : ∀ S, indep₂ S = true ↔ M₂.Indep (S : Set α)) (V : List α) :
