@@ -15,8 +15,9 @@ Numerical sanity checks for
 `CslibFrontier/Foundations/Analysis/SpecialFunctions/ArithmeticGeometricMean.lean`. At `κ = 3 / 5`
 the complementary modulus is `κ' = 4 / 5`, and one AGM step brackets `agmModulus (3 / 5)` in
 `(1.7, 1.8)` (its value is about `1.7549`). The descending Landen modulus of `3 / 5` is
-`(1 - 4 / 5) / (1 + 4 / 5) = 1 / 9`, so Landen's equation transfers the bracket to
-`agmModulus (1 / 9) ∈ (0.85, 0.9)` (about `0.8774`).
+`(1 - 4 / 5) / (1 + 4 / 5) = 1 / 9`, and the descending equation gives
+`agmModulus (1 / 9) = agmModulus (3 / 5) / 2`. At the endpoint `κ = 1` the modulus is `0` and the
+descending transform fixes `1`.
 -/
 
 set_option linter.privateModule false
@@ -69,18 +70,17 @@ theorem agmModulus_one_ninth : agmModulus (1 / 9) = agmModulus (3 / 5) / 2 := by
   rw [NNReal.coe_div, NNReal.coe_div, NNReal.coe_sub (by rw [← coe_le_coe]; norm_num)]
   norm_num
 
-/-- `agmModulus (1 / 9)` lies in `(0.85, 0.9)`. -/
-example : 17 / 20 < agmModulus (1 / 9) ∧ agmModulus (1 / 9) < 9 / 10 := by
-  obtain ⟨h1, h2⟩ := agmModulus_three_fifths
-  rw [agmModulus_one_ninth]
-  constructor
-  · calc (17 / 20 : ℝ≥0) = 17 / 10 / 2 := by norm_num
-      _ < agmModulus (3 / 5) / 2 := by gcongr
-  · calc agmModulus (3 / 5) / 2 < 9 / 5 / 2 := by gcongr
-      _ = 9 / 10 := by norm_num
+/-- The endpoint `κ = 1`: `κ' = 0`, so `agmModulus 1 = 2 / agm 1 0 = 0` by `a / 0 = 0`. -/
+example : agmModulus 1 = 0 := by
+  simp [agmModulus, agm_zero_right]
 
-/-- The modulus is strictly increasing: `agmModulus (1 / 9) < agmModulus (3 / 5)`. -/
-example : agmModulus (1 / 9) < agmModulus (3 / 5) :=
-  agmModulus_strictMonoOn (by norm_num) (by norm_num) (by norm_num)
+/-- At `κ = 1` the descending Landen modulus is `1` again, so the descending equation reads
+`agmModulus 1 = agmModulus 1 / 2`, which holds because both sides are `0`. -/
+example : (1 - sqrt (1 - 1 ^ 2)) / (1 + sqrt (1 - 1 ^ 2)) = (1 : ℝ≥0) ∧
+    agmModulus 1 = agmModulus 1 / 2 := by
+  have h := agmModulus_landen_down (κ := 1) le_rfl
+  have e : (1 - sqrt (1 - 1 ^ 2)) / (1 + sqrt (1 - 1 ^ 2)) = (1 : ℝ≥0) := by simp
+  rw [e] at h
+  exact ⟨e, h⟩
 
 end CslibFrontierTests.ArithmeticGeometricMean
