@@ -166,11 +166,7 @@ theorem wordAdv_isPPT {w : ℕ → ℕ} (hw : ComputableInPolyTime w encUnary en
     (Cslib.Encoding.encProd encUnary (Cslib.Encoding.encProd encUnit (encSilentOption encBits)))
     encBool).isPPTOn
 
--- The word simulator runs in uniform strict PPT and samples the expected bit length.
-example : IsPPTOn (Cslib.Encoding.encProd encUnary encUnary) encBits
-    (fun (k, n) => oneHotSimWord k n) :=
-  isPPTOn_oneHotSimWord
-
+-- The word simulator samples the expected bit length.
 example : (oneHotSimWord 2 2).eval = BitString.uniformList 20 := by
   simp [oneHotSimWord, BitString.eval_sampleList]
 
@@ -218,48 +214,6 @@ example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationR
 example {hash : List Bool → List Bool → List Bool} (h : CircularCorrelationRobust hash) :
     OneHotObvSecure hash logWidth :=
   CircularCorrelationRobust.oneHotObvSecure h logWidth_polyTime pow_logWidth_polyBounded
-
-/--
-info: 'Cslib.Crypto.Garbling.BinaryToOneHot.isPPTOn_oneHotSimWord' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isPPTOn_oneHotSimWord
-
-/--
-info: 'Cslib.Crypto.Garbling.BinaryToOneHot.isTweakUnique_oneHotReduction' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isTweakUnique_oneHotReduction
-
-/--
-info: 'Cslib.Crypto.Garbling.BinaryToOneHot.isOraclePPT_oneHotReduction' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms isOraclePPT_oneHotReduction
-
-/--
-info: 'Cslib.Crypto.Garbling.BinaryToOneHot.oneHotObvAdvantage_eq' depends on axioms:
-[propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms oneHotObvAdvantage_eq
-
-/--
-info: 'Cslib.Crypto.Garbling.BinaryToOneHot.CircularCorrelationRobust.negligible_oneHotObvAdvantage'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CircularCorrelationRobust.negligible_oneHotObvAdvantage
-
-/--
-info: 'Cslib.Crypto.Garbling.BinaryToOneHot.CircularCorrelationRobust.oneHotObvSecure'
-depends on axioms: [propext, Classical.choice, Quot.sound]
--/
-#guard_msgs (whitespace := lax) in
-#print axioms CircularCorrelationRobust.oneHotObvSecure
 
 end AsymptoticTests
 

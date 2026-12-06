@@ -18,14 +18,12 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Polynomial.Automation
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
-import CslibFrontier.Foundations.Data.BitString.List.Operations
+import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.BitString.ZModTwo
-import CslibFrontier.Foundations.Data.Nat.Power
-import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.Uniform
 import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.PolyTime
@@ -34,25 +32,34 @@ import CslibFrontier.Tactic.SuppCases
 /-!
 # Asymptotic obliviousness for logarithmic-width binary-to-one-hot garbling
 
-This file lifts the per-instance circular correlation robustness (CCR) reduction of
-`CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness` ([Heath2024], §4.1, p. 14;
-[HeathKolesnikovNg2024], Theorem 3) to an asymptotic word-level obliviousness theorem under
+This file proves this library's own asymptotic word-level obliviousness theorems for the
+binary-to-one-hot gadget `bin-to-hot` (after Heath [Heath2024], §4.1, p. 14), lifting the
+per-instance concrete circular correlation robustness (CCR) reduction of
+`CslibFrontier.Crypto.Primitives.Garbling.BinaryToOneHotObliviousness` to
 `Cslib.Crypto.CircularCorrelationRobust`.
 
 Because `bin-to-hot` hashes all `2 ^ (n + 1)` positions across `n` doubling steps, a uniform
 strict PPT reduction requires a logarithmic width schedule `width : ℕ → ℕ` whose label budget
 `fun k => 2 ^ width k` is polynomially bounded (with `width` computable in polynomial time in
-unary, matching the `logrow` regime). For any such schedule and any uniform strict PPT two-stage
-adversary choosing a public index `x` of `width k + 1` bits and distinguishing a serialized view
-word `oneHotViewWord`, real views are indistinguishable from the uniform word simulator
-`oneHotSimWord` ([BellareHoangRogaway2012], obliviousness).
+unary, matching the `logrow` regime). In the standard model, with a single challenge, against
+uniform strict PPT two-stage adversaries choosing a public index `x` of `width k + 1` bits and
+distinguishing a serialized view word `oneHotViewWord`, real views are indistinguishable from the
+fixed uniform word simulator `oneHotSimWord` under `CircularCorrelationRobust` (Definition 1 of
+Zahur, Rosulek and Evans [ZahurRosulekEvans2015], §4.1, p. 10, in this library's form with
+`(k + 2)`-bit labels, `k`-bit step tweaks `lowBits k t`, and tweak-unique uniform adversaries).
+
+These are this library's own asymptotic gadget-obliviousness theorems. They are **not** a
+formalization of [HeathKolesnikovNg2024] Theorem 3 (the full `logrow` lookup-table garbling
+scheme), [Heath2024] Theorem 4 (general switch systems), or `Scheme.ObvSimSecure` of
+[BellareHoangRogaway2012] (which applies to a full `Garbling.Scheme` with `∀ B ∃ S`).
 
 The certified word reduction `oneHotReduction` checks `x.length = width k + 1 ∧ width k ≤ 2 ^ k`,
 samples `(width k + 1) * (k + 2)` coins for the evaluator's input labels, runs an adaptive
 `OracleComp.iterate` loop over `t < width k` with step tweak `BitString.lowBits k t`, and feeds the
 serialized view word to the adversary's guess stage. Because `width k ≤ 2 ^ k` holds eventually when
 `2 ^ width k` is polynomially bounded, `oneHotReduction` is tweak-unique at every level `k` and
-certifies `BinaryToOneHot.reduction` via `eval_run_oneHotReduction`.
+matches `BinaryToOneHot.reduction` at every parameter with `width k ≤ 2 ^ k`
+(`oneHotObvAdvantage_eq`).
 
 ## Main definitions
 
@@ -75,7 +82,7 @@ certifies `BinaryToOneHot.reduction` via `eval_run_oneHotReduction`.
 * `Cslib.Crypto.Garbling.BinaryToOneHot.oneHotObvAdvantage_eq`: exact identity equating the
   obliviousness advantage to `CCR.advantage` once `width k ≤ 2 ^ k`.
 * `Cslib.Crypto.Garbling.BinaryToOneHot.CircularCorrelationRobust.negligible_oneHotObvAdvantage`,
-  `.oneHotObvSecure`: asymptotic obliviousness from `CircularCorrelationRobust`.
+  `.oneHotObvSecure`: asymptotic gadget obliviousness from `CircularCorrelationRobust`.
 
 ## References
 
@@ -83,6 +90,8 @@ certifies `BinaryToOneHot.reduction` via `eval_run_oneHotReduction`.
 * [D. Heath, *Efficient Arithmetic in Garbled Circuits*][Heath2024]
 * [D. Heath, V. Kolesnikov, L. K. L. Ng, *Garbled Circuit Lookup Tables with Logarithmic Number
   of Ciphertexts*][HeathKolesnikovNg2024]
+* [S. Zahur, M. Rosulek, D. Evans, *Two Halves Make a Whole: Reducing Data Transfer in Garbled
+  Circuits using Half Gates*][ZahurRosulekEvans2015]
 -/
 
 public section
@@ -411,12 +420,10 @@ private theorem length_encStepState_le (width : ℕ → ℕ) (p : StepInput) (i 
     omega
   enc_len [encStepState]
 
-include hh in
 private theorem stepReq_polyTime :
     ComputableInPolyTime (fun pair : StepInput × StepState => stepReq pair.1 pair.2)
       (encProd encStepInput encStepState) encBits := by
   unfold stepReq
-  have _ := hh
   have hk : ComputableInPolyTime (fun pair : StepInput × StepState => pair.1.1.1)
       (encProd encStepInput encStepState) encUnary := by polytime [encStepInput]
   have ht : ComputableInPolyTime (fun pair : StepInput × StepState => pair.2.1.1)
@@ -495,7 +502,7 @@ private theorem isOraclePPTOn_iterateWordStep :
       (fun pair => wordStep hash pair.1 pair.2) := by
     unfold wordStep
     exact IsOraclePPTOn.bind_with
-      (IsOraclePPTOn.query_take () (stepReq_polyTime hh) (by polytime [encStepInput]))
+      (IsOraclePPTOn.query_take () stepReq_polyTime (by polytime [encStepInput]))
       (stepCont_polyTime hh).isOraclePPTOn
   have hk_poly : PolyBounded (fun p : StepInput => (encStepInput p).length) (fun p => p.1.1) :=
     PolyBounded.self.mono fun p => by enc_len [encStepInput]
@@ -577,31 +584,12 @@ end Efficiency
 
 section Correspondence
 
-private theorem flatten_ofFn_listRow (m w : ℕ) (l : List Bool) (hl : l.length = m * w) :
-    (List.ofFn fun i : Fin m => BitString.listRow w i l).flatten = l := by
-  induction m generalizing l with
-  | zero =>
-    simp only [Nat.zero_mul, List.length_eq_zero_iff] at hl
-    simp [hl]
-  | succ m ih =>
-    rw [List.ofFn_succ, List.flatten_cons]
-    have hrow0 : BitString.listRow w (0 : Fin (m + 1)).val l = l.take w := by
-      simp only [Fin.val_zero, BitString.listRow, Nat.zero_mul, List.drop_zero]
-      exact List.take_append_of_le_length (by rw [hl, Nat.succ_mul]; omega)
-    have htail : (fun i : Fin m => BitString.listRow w i.succ l) =
-        fun i : Fin m => BitString.listRow w i (l.drop w) := by
-      funext i
-      simp only [BitString.listRow, Fin.val_succ, List.drop_drop, Nat.add_mul, Nat.one_mul,
-        Nat.add_comm]
-    rw [hrow0, htail, ih (l.drop w) (by simp [hl, Nat.succ_mul])]
-    exact List.take_append_drop w l
-
-private theorem labelBits_zero (k : ℕ) :
-    labelBits (0 : BitString (k + 1) × Bool) = List.replicate (k + 2) false := by
-  rw [labelBits_apply]
-  have hz : List.ofFn (0 : BitString (k + 1) × Bool).1 = List.replicate (k + 1) false := by
-    simp [Pi.zero_def, Bool.zero_eq_false, List.replicate_succ]
-  rw [hz, show (0 : BitString (k + 1) × Bool).2 = false from rfl, ← List.replicate_succ']
+private theorem flatten_ofFn_labelBits_listRow (k m : ℕ) {w : List Bool}
+    (hw : w.length = m * (k + 2)) :
+    (List.ofFn fun i : Fin m =>
+      labelBits (labelOfWord k (BitString.listRow (k + 2) i.val w))).flatten = w := by
+  simpa only [labelBits_labelOfWord (BitString.length_listRow _ _ _),
+    BitString.listRows, List.map_range_eq_ofFn] using BitString.flatten_listRows_of_length hw
 
 private theorem ofList_labelBits_zero (k : ℕ) :
     BitString.ofList (k + 2) (labelBits (0 : BitString (k + 1) × Bool)) = 0 := by
@@ -629,23 +617,6 @@ private theorem labelBits_sum {k m : ℕ} (f : Fin m → BitString (k + 1) × Bo
     labelBits (∑ i, f i) = BitString.listXor (k + 2) (List.ofFn fun i => labelBits (f i)) := by
   rw [BitString.listXor_eq_ofFn_sum, ← ofList_labelBits_sum,
     BitString.ofFn_ofList (length_labelBits _)]
-
-private theorem labelBits_labelOfWord_eq_take (k : ℕ) (w : List Bool) :
-    labelBits (labelOfWord k w) = (w ++ List.replicate (k + 2) false).take (k + 2) := by
-  have hwlen : ((w ++ List.replicate (k + 2) false).take (k + 2)).length = k + 2 := by
-    simp [List.length_take]
-  rw [← labelBits_labelOfWord hwlen]
-  congr 1
-  simp only [labelOfWord]
-  congr 1
-  ext i
-  have hlt : i.val - w.length < k + 2 := by omega
-  simp only [BitString.ofList, List.getD_eq_getElem?_getD, List.getElem?_take,
-    List.getElem?_append]
-  split_ifs with hi hw
-  · simp [hw]
-  · simp [hw, hlt]
-  · exact absurd i.isLt hi
 
 private theorem getD_flatMap_two {n : ℕ} (f : ℕ → List Bool × List Bool)
     {idx : ℕ} (hidx : idx < n) (b : Bool) :
@@ -993,17 +964,6 @@ private theorem run_iterate_wordStep (hash : List Bool → List Bool → List Bo
       rw [heq]
       exact hmap' j'
 
-private theorem uniformList_map_labelOfWord (k n : ℕ) :
-    (BitString.uniformList (n * (k + 2))).map
-        (fun word (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i word)) =
-      PMF.uniformOfFintype (Fin n → BitString (k + 1) × Bool) := by
-  have hcomp : (fun word (i : Fin n) => labelOfWord k (BitString.listRow (k + 2) i word)) =
-      ((Equiv.arrowCongr (Equiv.refl (Fin n)) (labelEquiv k)) : _ → _) ∘
-        fun word i => BitString.ofList (k + 2) (BitString.listRow (k + 2) (Equiv.refl (Fin n) i)
-          word) := rfl
-  rw [hcomp, ← PMF.map_comp, BitString.uniformList_map_listRow_equiv,
-    PMF.uniformOfFintype_map_equiv]
-
 /-- **Word-to-typed correspondence.** Against every fixed oracle `O`, running the word reduction
 at parameter `k` through `CCR.codec k` runs `B.choose ()` and, when `x.length = width k + 1` and
 `width k ≤ 2 ^ k`, runs `BinaryToOneHot.reduction` with `CCR.atLevel hash k` and `stepTweak k`
@@ -1035,14 +995,7 @@ private theorem eval_run_oneHotReduction {σ : Type} (hash : List Bool → List 
     obtain ⟨evalLabels, hrun, -, -⟩ := run_iterate_wordStep hash k x A O (width k)
     rw [hrun, ProbComp.eval_pure, PMF.pure_bind]
     congr 3
-    have hleft : (List.ofFn fun i : Fin (width k + 1) =>
-        labelBits (labelOfWord k (BitString.listRow (k + 2) i.val A))).flatten = A := by
-      have hfn : (fun i : Fin (width k + 1) =>
-          labelBits (labelOfWord k (BitString.listRow (k + 2) i.val A))) =
-          fun i : Fin (width k + 1) => BitString.listRow (k + 2) i.val A := funext fun i =>
-        labelBits_labelOfWord (BitString.length_listRow _ _ _)
-      rw [hfn, flatten_ofFn_listRow (width k + 1) (k + 2) A hAlen]
-    simp only [stepCts, oneHotViewWord, hleft]
+    simp only [stepCts, oneHotViewWord, flatten_ofFn_labelBits_listRow k (width k + 1) hAlen]
   · simp only [ProbOracleComp.run_sample]
 
 end Correspondence
@@ -1066,22 +1019,8 @@ private theorem eval_oneHotSimWord (k n : ℕ) :
   refine Probability.PMF.bind_congr_on_support _ _ _ fun wCt hwCt => ?_
   have hwA' : wA.length = (n + 1) * (k + 2) := BitString.length_of_mem_support_uniformList hwA
   have hwCt' : wCt.length = n * (k + 2) := BitString.length_of_mem_support_uniformList hwCt
-  simp only [oneHotViewWord]
-  have h1 : (List.ofFn fun i : Fin (n + 1) =>
-      labelBits (labelOfWord k (BitString.listRow (k + 2) i.val wA))).flatten = wA := by
-    have hfn : (fun i : Fin (n + 1) =>
-        labelBits (labelOfWord k (BitString.listRow (k + 2) i.val wA))) =
-        fun i : Fin (n + 1) => BitString.listRow (k + 2) i.val wA := funext fun i =>
-      labelBits_labelOfWord (BitString.length_listRow _ _ _)
-    rw [hfn, flatten_ofFn_listRow (n + 1) (k + 2) wA hwA']
-  have h2 : (List.ofFn fun i : Fin n =>
-      labelBits (labelOfWord k (BitString.listRow (k + 2) i.val wCt))).flatten = wCt := by
-    have hfn : (fun i : Fin n =>
-        labelBits (labelOfWord k (BitString.listRow (k + 2) i.val wCt))) =
-        fun i : Fin n => BitString.listRow (k + 2) i.val wCt := funext fun i =>
-      labelBits_labelOfWord (BitString.length_listRow _ _ _)
-    rw [hfn, flatten_ofFn_listRow n (k + 2) wCt hwCt']
-  rw [h1, h2]
+  simp only [oneHotViewWord, flatten_ofFn_labelBits_listRow k (n + 1) hwA',
+    flatten_ofFn_labelBits_listRow k n hwCt']
 
 /-- Whenever `width k ≤ 2 ^ k`, the word obliviousness advantage equals the finite CCR advantage
 of `oneHotReduction` read through `CCR.codec k`. -/
@@ -1125,22 +1064,20 @@ theorem oneHotObvAdvantage_eq {σ : Type} (hash : List Bool → List Bool → Li
     · rw [PMF.bind_const]
   rw [oneHotObvAdvantage, CCR.advantage, PRF.advantage, hreal, hideal]
 
-private theorem eventually_width_le_two_pow {width : ℕ → ℕ}
-    (hpow : PolynomiallyBounded fun k => 2 ^ width k) :
-    ∀ᶠ k in Filter.atTop, width k ≤ 2 ^ k := by
-  obtain ⟨d, hd⟩ := hpow
-  have hlarge : ∀ᶠ k in Filter.atTop, 4 * (max d 1) ^ 2 ≤ k :=
-    Filter.eventually_ge_atTop (4 * (max d 1) ^ 2)
-  filter_upwards [hd, hlarge, Filter.eventually_ge_atTop 1] with k hk hbig hk1
-  have h1 : width k ≤ 2 ^ width k := Nat.lt_two_pow_self.le
-  have h2 : k ^ d ≤ k ^ max d 1 := Nat.pow_le_pow_right hk1 (le_max_left d 1)
-  have h3 : k ^ max d 1 ≤ 2 ^ k := Nat.pow_le_two_pow (le_max_right d 1) hbig
-  exact h1.trans (hk.trans (h2.trans h3))
+/-- This is this library's own asymptotic gadget-obliviousness theorem—in the standard model,
+single-challenge, against uniform strict PPT two-stage adversaries and the fixed uniform word
+simulator `oneHotSimWord`, under `CircularCorrelationRobust` ([ZahurRosulekEvans2015] Definition 1,
+§4.1, p. 10, with `(k + 2)`-bit labels, `k`-bit step tweaks `lowBits k t`, and tweak-unique uniform
+adversaries). It is **not** a formalization of [HeathKolesnikovNg2024] Theorem 3 (the full `logrow`
+lookup-table garbling scheme), [Heath2024] Theorem 4 (general switch systems), or
+`Scheme.ObvSimSecure` of [BellareHoangRogaway2012] (which applies to a full `Garbling.Scheme` with
+`∀ B ∃ S`).
 
-/-- **Asymptotic obliviousness of logarithmic-width binary-to-one-hot garbling.** Under circular
+**Asymptotic obliviousness of logarithmic-width binary-to-one-hot garbling.** Under circular
 correlation robustness of `hash`, for any unary-polytime width schedule `width` whose label budget
-`fun k => 2 ^ width k` is polynomially bounded, no uniform strict PPT adversary distinguishes real
-`bin-to-hot` views from uniform simulated view words with non-negligible advantage. -/
+`fun k => 2 ^ width k` is polynomially bounded, no uniform strict PPT two-stage adversary
+distinguishes real `bin-to-hot` views from uniform simulated view words with non-negligible
+advantage. -/
 theorem CircularCorrelationRobust.negligible_oneHotObvAdvantage
     {hash : List Bool → List Bool → List Bool} (hccr : CircularCorrelationRobust hash)
     {width : ℕ → ℕ} (hw : ComputableInPolyTime width encUnary encUnary)
@@ -1153,14 +1090,24 @@ theorem CircularCorrelationRobust.negligible_oneHotObvAdvantage
   have hev : ∀ᶠ k in Filter.atTop, oneHotObvAdvantage hash width B k =
       CCR.advantage (CCR.atLevel hash k) CCR.offset CCR.offset
         ((CCR.codec k).adapt (oneHotReduction hash width B k [])) := by
-    filter_upwards [eventually_width_le_two_pow hpow] with k hk
+    filter_upwards [hpow.eventually_lt_two_pow.mono fun _ hk => Nat.lt_two_pow_self.le.trans hk.le]
+      with k hk
     exact oneHotObvAdvantage_eq hash width B hk
   intro d
   refine (hCCR d).congr' ?_
   filter_upwards [hev] with k hk
   simp [hk]
 
-/-- **Wrapped obliviousness statement:** logarithmic-width `bin-to-hot` satisfies `OneHotObvSecure`
+/-- This is this library's own asymptotic gadget-obliviousness theorem—in the standard model,
+single-challenge, against uniform strict PPT two-stage adversaries and the fixed uniform word
+simulator `oneHotSimWord`, under `CircularCorrelationRobust` ([ZahurRosulekEvans2015] Definition 1,
+§4.1, p. 10, with `(k + 2)`-bit labels, `k`-bit step tweaks `lowBits k t`, and tweak-unique uniform
+adversaries). It is **not** a formalization of [HeathKolesnikovNg2024] Theorem 3 (the full `logrow`
+lookup-table garbling scheme), [Heath2024] Theorem 4 (general switch systems), or
+`Scheme.ObvSimSecure` of [BellareHoangRogaway2012] (which applies to a full `Garbling.Scheme` with
+`∀ B ∃ S`).
+
+**Wrapped obliviousness statement:** logarithmic-width `bin-to-hot` satisfies `OneHotObvSecure`
 under `CircularCorrelationRobust`. -/
 theorem CircularCorrelationRobust.oneHotObvSecure {hash : List Bool → List Bool → List Bool}
     (hccr : CircularCorrelationRobust hash) {width : ℕ → ℕ}
