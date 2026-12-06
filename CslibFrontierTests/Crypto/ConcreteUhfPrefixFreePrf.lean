@@ -17,11 +17,12 @@ Non-trivial finite instantiations (with zero `False` or refutable premises) exer
 `CslibFrontier.Crypto.Primitives.UHF.PrefixFreePRF.Concrete`:
 - 2-bit linear hashing via `Cslib.BitString.LinearHash.wordHash` (`ε_uhf = 1 / 2`) instantiating
   `PRF.hashThenPRFWord_universalHash_indistinguishableWithin_of_reduction_within`;
-- exact `= 1` single-pair and multi-query collisions on `UHF.constHashFamily`, plus single-pair
-  proper-prefix and equal-length `= 1` collisions on `UHF.prefixTruncHash` via
-  `UHF.succProbability_collisionGame_prefixTruncHash_eq_one`;
-- `Game.WithinQueries` (`q = 2`) concrete distinguishing breaks (`1 - 1 / 16` advantage) on
-  `UHF.constHashFamily` and `PRF.prefixIgnoringFamily` (proper-prefix and equal-length pairs).
+- resource-varying (`TargetResource := ℕ`) and `TargetWithin`-guarded (`2 ≤ n ∧ r ≤ 3` at
+  `width = id`) instantiation of
+  `UHF.multiQueryGame_prefixFreePRF_succWithin_of_reduction_within`;
+- `= 1` single-pair collision via `UHF.succProbability_collisionGame_constCollisionPair_eq_one` and
+  `Game.WithinQueries` (`q = 2`) breaks against `hashThenPRFWordRealGame` and `prfRealGameOn`
+  (`1 - 1 / 16` advantage, covering proper-prefix and equal-length pairs).
 -/
 
 set_option linter.privateModule false
@@ -101,144 +102,109 @@ private theorem wordLinearHash21_universalHash_concrete
     hPRF (fun _ rp => rp.snd) (fun _ rp => rp.fst) (fun _ _ _ h => h.1)
     (fun _ _ _ h => h.2)
 
-/-- Concrete `= 1` single-pair and multi-query collisions on `constHashFamily` via
-`PRF.hashThenPRFWordHash` and `collisionPairToBatch`. -/
-example :
+/-- Resource-varying (`TargetResource := ℕ`) and `TargetWithin`-guarded instantiation of
+`UHF.multiQueryGame_prefixFreePRF_succWithin_of_reduction_within` with `width := id` (`width 0 = 0`,
+so global `hAlphabet` would be unsatisfiable at `n = 0`), guarded by `2 ≤ n ∧ r ≤ 3`. -/
+private theorem test_multiQuery_prefixFreePRF_resource_varying
+    {valid oracleValid : ℕ → List Bool → Bool}
+    (family : List Bool → List Bool → List Bool)
+    {PRFResource : Type*} {PRFWithin : ℕ → PRFResource → OracleDistinguisher → Prop}
+    {ε_prf : ℕ → PRFResource → ℝ≥0}
+    (hPRF : Game.IndistinguishableWithin
+      (fun B n => ProbComp.eval (prfRealGameOn oracleValid family B n))
+      (fun B n => ProbComp.eval (prfIdealGameOn oracleValid (fun _ => 4) B n))
+      PRFWithin ε_prf)
+    (mapRes : ℕ → ℕ → PRFResource)
+    (hwithin : ∀ n r (guessBatch : ℕ × ℕ → ProbComp (List (List Bool))),
+      (2 ≤ n ∧ r ≤ 3 ∧ ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support,
+        guesses.length ≤ r) →
+      PRFWithin n (mapRes n r)
+        (UHF.prefixFreeBatchReduction id (fun _ => 4) (fun _ => r) valid guessBatch))
+    (hBlocks : ∀ n word, valid n word = true → word.length / n ≤ 1)
+    (hDomain : ∀ {n word block}, valid n word = true → block.length = n →
+      oracleValid n (word ++ block) = true)
+    (hExtend : ∀ {n key left right block}, key.length = n →
+      valid n left = true → valid n right = true → block.length = n →
+      family key left = family key right →
+      family key (left ++ block) = family key (right ++ block)) :
+    Game.SuccWithin
+      (UHF.multiQueryGame pure (fun _ d => valid d)
+        (fun _ d (key : BitString d) => family (List.ofFn key)))
+      (fun n (r : ℕ) guessBatch => 2 ≤ n ∧ r ≤ 3 ∧
+        ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ r)
+      (fun n r => ε_prf n (mapRes n r) + (r.choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ 4) :=
+  UHF.multiQueryGame_prefixFreePRF_succWithin_of_reduction_within (width := id)
+    (outLen := fun _ => 4) (valid := valid) (oracleValid := oracleValid) family (fun _ => 1)
+    (TargetResource := ℕ)
+    (TargetWithin := fun n r guessBatch => 2 ≤ n ∧ r ≤ 3 ∧
+      ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ r)
+    hPRF mapRes (fun _ r => r) hwithin (fun _ _ _ h => h.2.2) hBlocks
+    (fun n r _ ⟨hn, hr, _⟩ => by
+      have hpow : 4 ≤ 2 ^ n := by
+        calc 4 = 2 ^ 2 := by norm_num
+        _ ≤ 2 ^ n := Nat.pow_le_pow_right (by norm_num) hn
+      simpa [id] using Nat.lt_of_le_of_lt hr hpow)
+    hDomain hExtend
+
+/-- Concrete `= 1` single-pair collision against `hashThenPRFWordHash` with a prefix-truncating
+hash via `UHF.succProbability_collisionGame_constCollisionPair_eq_one`, paired with
+`Game.WithinQueries` (`q = 2`) breaks against colliding `hashThenPRFWordRealGame` and
+`prfRealGameOn` families (both proper-prefix and equal-length pairs). -/
+private theorem test_collidingPair_concrete_breaks :
     Game.succProbability (UHF.collisionGame pure (fun _ _ w => decide (2 ≤ w.length))
-      (PRF.hashThenPRFWordHash (fun _ => 2) (fun _ => 4) (UHF.constHashFamily (fun _ => 4)))
-      (UHF.constCollisionPair [false, false] [true, true]) 0) = 1 := by
-  apply UHF.succProbability_collisionGame_constCollisionPair_eq_one
-  · decide
-  · simp
-  · simp
-  · intro d _ k
-    simp [PRF.hashThenPRFWordHash, UHF.constHashFamily]
-
-example :
-    Game.succProbability (UHF.multiQueryGame pure (fun _ _ w => decide (2 ≤ w.length))
-      (PRF.hashThenPRFWordHash (fun _ => 2) (fun _ => 4) (UHF.constHashFamily (fun _ => 4)))
-      (fun p => UHF.collisionPairToBatch
-        (UHF.constCollisionPair [false, false] [true, true] p)) 0) = 1 := by
-  apply UHF.succProbability_multiQueryGame_constCollisionPair_eq_one
-  · decide
-  · simp
-  · simp
-  · intro d _ k
-    simp [PRF.hashThenPRFWordHash, UHF.constHashFamily]
-
-example :
-    ¬ Game.SuccWithin (UHF.collisionGame pure (fun _ _ w => decide (2 ≤ w.length))
-        (PRF.hashThenPRFWordHash (fun _ => 2) (fun _ => 4) (UHF.constHashFamily (fun _ => 4))))
-      (fun _ (_ : Unit) A => A = UHF.constCollisionPair [false, false] [true, true])
-      (fun _ _ => 1 / 2) := by
-  apply UHF.not_collision_succWithin_of_constCollisionPair
-    (m₀ := [false, false]) (m₁ := [true, true]) (hne := by decide) (n := 0) (r := ())
-    (hv₀ := by simp) (hv₁ := by simp) (hw := rfl)
-    (hε := NNReal.coe_lt_coe.mp (by norm_num))
-  intro d _ k
-  simp [PRF.hashThenPRFWordHash, UHF.constHashFamily]
-
-/-- Concrete `Game.WithinQueries` (`q = 2`) break on constant-hash `hashThenPRFWord`. -/
-example :
-    (PRF.twoQueryEqualityDistinguisher [false, false] [true, true] 0 []).IsQueryBounded 2 ∧
-    (Game.advantage
-      (ProbComp.eval (PRF.hashThenPRFWordRealGame (fun _ => 2)
-        (fun _ w => decide (2 ≤ w.length)) (UHF.constHashFamily (fun _ => 2))
-        (fun _ _ => [false, false, false, false])
-        (PRF.twoQueryEqualityDistinguisher [false, false] [true, true]) 0))
-      ((ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => 4)
-        (fun _ w => decide (2 ≤ w.length))
-        (PRF.twoQueryEqualityDistinguisher [false, false] [true, true]) (0, []))).map Prod.fst) =
-      1 - ((2 : ℝ≥0) ^ 4)⁻¹) := by
-  have hne : ([false, false] : List Bool) ≠ [true, true] := by decide
-  exact ⟨PRF.isQueryBounded_twoQueryEqualityDistinguisher [false, false] [true, true] 0,
-    PRF.advantage_hashThenPRFWord_constHash_eq (fun _ => 2) (fun _ => 2) (fun _ => 4)
-      (fun _ w => decide (2 ≤ w.length)) (fun _ _ => [false, false, false, false]) hne 0
-      (by simp) (by simp)⟩
-
-example :
-    ¬ Game.IndistinguishableWithin
+      (PRF.hashThenPRFWordHash (fun _ => 2) (fun _ => 2) (fun _ _ msg => msg.take 2))
+      (UHF.constCollisionPair [false, false, false] [false, false, true]) 0) = 1 ∧
+    (¬ Game.IndistinguishableWithin
       (fun A m => ProbComp.eval (PRF.hashThenPRFWordRealGame (fun _ => 2)
-        (fun _ w => decide (2 ≤ w.length)) (UHF.constHashFamily (fun _ => 2))
+        (fun _ w => decide (2 ≤ w.length)) (fun _ _ _ => [false, false])
         (fun _ _ => [false, false, false, false]) A m))
       (fun A m => (ProbComp.eval (PRF.hashThenPRFWordIdealRun (fun _ => 4)
         (fun _ w => decide (2 ≤ w.length)) A (m, []))).map Prod.fst)
-      Game.WithinQueries (fun _ _ => 1 / 2) := by
-  have hlt : (1 / 2 : ℝ≥0) < 1 - ((2 : ℝ≥0) ^ 4)⁻¹ :=
-    NNReal.coe_lt_coe.mp <| by
-      rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num)))]
-      norm_num
-  exact PRF.not_hashThenPRFWord_constHash_indistinguishableWithin (fun _ => 2) (fun _ => 2)
-    (fun _ => 4) (fun _ w => decide (2 ≤ w.length)) (fun _ _ => [false, false, false, false])
-    (by decide) 0 2 (by simp) (by simp)
-    (PRF.isQueryBounded_twoQueryEqualityDistinguisher [false, false] [true, true] 0) hlt
-
-/-- Concrete `= 1` prefix-truncation collisions (proper-prefix & equal-length pairs),
-`WordPrefixFree` violation, and `Game.WithinQueries` (`q = 2`) breaks on `prefixIgnoringFamily`. -/
-example :
-    Game.succProbability (UHF.collisionGame pure (fun _ _ w => decide (2 ≤ w.length))
-      (PRF.hashThenPRFWordHash (fun _ => 2) (fun _ => 2) (UHF.prefixTruncHash (fun _ => 2)))
-      (UHF.constCollisionPair [false, true] ([false, true] ++ [false])) 0) = 1 :=
-  UHF.succProbability_collisionGame_prefixTruncHash_eq_one
-    (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun _ w => decide (2 ≤ w.length))
-    (by decide) 0 (by simp) (by simp) (by decide)
-
-example :
-    Game.succProbability (UHF.collisionGame pure (fun _ _ w => decide (2 ≤ w.length))
-      (PRF.hashThenPRFWordHash (fun _ => 2) (fun _ => 2) (UHF.prefixTruncHash (fun _ => 2)))
-      (UHF.constCollisionPair [false, false, false] [false, false, true]) 0) = 1 :=
-  UHF.succProbability_collisionGame_prefixTruncHash_eq_one
-    (fun _ => 2) (fun _ => 2) (fun _ => 2) (fun _ w => decide (2 ≤ w.length))
-    (by decide) 0 (by simp) (by simp) (by decide)
-
-example :
-    ¬ WordPrefixFree (fun w => decide (2 ≤ w.length))
-      [[false, true], [false, true] ++ [false]] :=
-  UHF.prefixPair_not_wordPrefixFree (fun w => decide (2 ≤ w.length))
-    (m₀ := [false, true]) (by decide) (by simp) (by simp)
-
-example :
-    Game.advantage
+      Game.WithinQueries (fun _ _ => 1 / 2)) ∧
+    (¬ Game.IndistinguishableWithin
+      (fun B m => ProbComp.eval (prfRealGameOn (fun _ w => decide (2 ≤ w.length))
+        (fun _ msg => msg.take 2 ++ [false, false]) B m))
+      (fun B m =>
+        ProbComp.eval (prfIdealGameOn (fun _ w => decide (2 ≤ w.length)) (fun _ => 4) B m))
+      Game.WithinQueries (fun _ _ => 1 / 2)) ∧
+    (Game.advantage
       (ProbComp.eval (prfRealGameOn (fun _ w => decide (2 ≤ w.length))
-        (PRF.prefixIgnoringFamily (fun _ => 2) (fun _ _ => [false, false, false, false]))
-        (PRF.twoQueryEqualityDistinguisher [false, true] ([false, true] ++ [false])) 0))
-      (ProbComp.eval (prfIdealGameOn (fun _ w => decide (2 ≤ w.length)) (fun _ => 4)
-        (PRF.twoQueryEqualityDistinguisher [false, true] ([false, true] ++ [false])) 0)) =
-      1 - ((2 : ℝ≥0) ^ 4)⁻¹ :=
-  PRF.advantage_prfOn_prefixIgnoring_eq (fun _ => 2) (fun _ => 4)
-    (fun _ w => decide (2 ≤ w.length)) (fun _ _ => [false, false, false, false])
-    (m₀ := [false, true]) (m₁ := [false, true] ++ [false])
-    (by decide) 0 (by decide) (by simp) (by simp)
-
-example :
-    Game.advantage
-      (ProbComp.eval (prfRealGameOn (fun _ w => decide (2 ≤ w.length))
-        (PRF.prefixIgnoringFamily (fun _ => 2) (fun _ _ => [false, false, false, false]))
+        (fun _ msg => msg.take 2 ++ [false, false])
         (PRF.twoQueryEqualityDistinguisher [false, false, false] [false, false, true]) 0))
       (ProbComp.eval (prfIdealGameOn (fun _ w => decide (2 ≤ w.length)) (fun _ => 4)
         (PRF.twoQueryEqualityDistinguisher [false, false, false] [false, false, true]) 0)) =
-      1 - ((2 : ℝ≥0) ^ 4)⁻¹ :=
-  PRF.advantage_prfOn_prefixIgnoring_eq (fun _ => 2) (fun _ => 4)
-    (fun _ w => decide (2 ≤ w.length)) (fun _ _ => [false, false, false, false])
-    (m₀ := [false, false, false]) (m₁ := [false, false, true])
-    (by decide) 0 (by decide) (by simp) (by simp)
-
-example :
-    ¬ Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (prfRealGameOn (fun _ w => decide (2 ≤ w.length))
-        (PRF.prefixIgnoringFamily (fun _ => 2) (fun _ _ => [false, false, false, false])) B m))
-      (fun B m =>
-        ProbComp.eval (prfIdealGameOn (fun _ w => decide (2 ≤ w.length)) (fun _ => 4) B m))
-      Game.WithinQueries (fun _ _ => 1 / 2) := by
+      1 - ((2 : ℝ≥0) ^ 4)⁻¹) := by
   have hlt : (1 / 2 : ℝ≥0) < 1 - ((2 : ℝ≥0) ^ 4)⁻¹ :=
     NNReal.coe_lt_coe.mp <| by
       rw [NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num)))]
       norm_num
-  exact PRF.not_prefixIgnoring_prf_indistinguishableWithin (fun _ => 2) (fun _ => 4)
-    (fun _ w => decide (2 ≤ w.length)) (fun _ _ => [false, false, false, false])
-    (m₀ := [false, true]) (m₁ := [false, true] ++ [false]) (by decide) 0 2 (by decide) (by simp)
-    (by simp)
-    (PRF.isQueryBounded_twoQueryEqualityDistinguisher [false, true] ([false, true] ++ [false]) 0)
-    hlt
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · apply UHF.succProbability_collisionGame_constCollisionPair_eq_one (D := ℕ)
+      (K := fun d => BitString ((fun _ => 2) d)) (Y := fun d => BitString ((fun _ => 2) d))
+    · decide
+    · simp
+    · simp
+    · intro d _ k
+      simp [PRF.hashThenPRFWordHash]
+  · refine Game.IndistinguishableWithin.not_of_lt 0 2
+      (PRF.twoQueryEqualityDistinguisher [false, false] [true, true])
+      (PRF.isQueryBounded_twoQueryEqualityDistinguisher [false, false] [true, true] 0) ?_
+    rw [PRF.advantage_hashThenPRFWord_twoQueryEquality_eq (fun _ => 2) (fun _ => 4)
+      (fun _ w => decide (2 ≤ w.length)) (fun _ _ _ => [false, false])
+      (fun _ _ => [false, false, false, false]) (by decide) 0 (fun _ _ => rfl)
+      (by simp) (by simp)]
+    exact hlt
+  · refine Game.IndistinguishableWithin.not_of_lt 0 2
+      (PRF.twoQueryEqualityDistinguisher [false, true] [false, true, false])
+      (PRF.isQueryBounded_twoQueryEqualityDistinguisher [false, true] [false, true, false] 0) ?_
+    rw [PRF.advantage_prfOn_twoQueryEquality_eq (fun _ => 4)
+      (fun _ w => decide (2 ≤ w.length)) (fun _ msg => msg.take 2 ++ [false, false])
+      (m₀ := [false, true]) (m₁ := [false, true, false]) (by decide) 0 (fun _ _ => rfl)
+      (by simp) (by simp)]
+    exact hlt
+  · exact PRF.advantage_prfOn_twoQueryEquality_eq (fun _ => 4)
+      (fun _ w => decide (2 ≤ w.length)) (fun _ msg => msg.take 2 ++ [false, false])
+      (m₀ := [false, false, false]) (m₁ := [false, false, true])
+      (by decide) 0 (fun _ _ => rfl) (by simp) (by simp)
 
 end CslibFrontierTests.Crypto.ConcreteUhfPrefixFreePrf

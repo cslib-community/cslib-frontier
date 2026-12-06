@@ -16,8 +16,8 @@ import CslibFrontier.Probability.PMF.UniformPoint
 /-!
 # Concrete security and sharpness for prefix-free PRFs and universal-hash PRFs
 
-Conditional finite-resource reduction steps (`Game.SuccWithin`, `Game.IndistinguishableWithin`),
-concrete-to-asymptotic PRF domain recovery, and sharpness attacks for:
+Conditional finite-resource reduction steps (`Game.SuccWithin`, `Game.IndistinguishableWithin`)
+and collision/distinguishing attacks for:
 1. Extending a prefix-free PRF into a single-pair or multi-query computational UHF
    (`CslibFrontier/Crypto/Primitives/UHF/PrefixFreePRF.lean`, [BonehShoup2023], Theorems 7.3–7.4).
 2. Composing a universal hash function (statistical `ε_uhf`-universal via union bound or
@@ -31,38 +31,28 @@ the cited endpoints—taking an explicit reduction-admissibility hypothesis (`hw
 (`#4088`, `#5285`, `#5293`). Instantiating `Within` with unbounded-description computational
 classes (such as `IsOraclePPT`, `Game.WithinOracleTime`, or `Game.WithinTimeAndQueries`)
 collapses computational security under pointwise `Game.IndistinguishableWithin`/`Game.SuccWithin`.
-The `not_*` refutations are likewise conditional on witness admission `hw : Within n r …` and `hε`.
 
 ## Main definitions
 
-* `Cslib.Crypto.UHF.constHashFamily`, `Cslib.Crypto.UHF.constCollisionPair`,
-  `Cslib.Crypto.UHF.prefixTruncHash`: concrete collision hash families and pair witness.
-* `Cslib.Crypto.PRF.twoQueryEqualityDistinguisher`, `Cslib.Crypto.PRF.prefixIgnoringFamily`:
-  `2`-query equality distinguisher and prefix-truncating PRF family.
+* `Cslib.Crypto.UHF.constCollisionPair`: deterministic single-pair collision guess.
+* `Cslib.Crypto.PRF.twoQueryEqualityDistinguisher`: `2`-query equality distinguisher.
 
 ## Main results
 
 * `Cslib.Crypto.UHF.collisionGame_prefixFreePRF_succWithin_of_reduction_within`,
   `Cslib.Crypto.UHF.multiQueryGame_prefixFreePRF_succWithin_of_reduction_within`: conditional
   algebraic reduction steps transferring `PrefixFreePRF` bounds to `Game.SuccWithin`.
-* `Cslib.Crypto.UHF.prefixFreePseudorandomFunctionOn_of_indistinguishableWithin`: concrete-to-
-  asymptotic `PrefixFreePseudorandomFunctionOn` recovery along negligible schedules.
 * `Cslib.Crypto.PRF.hashThenPRFWord_multiQuery_indistinguishableWithin_of_reduction_within`,
   `Cslib.Crypto.PRF.hashThenPRFWord_collision_indistinguishableWithin_of_reduction_within`,
   `Cslib.Crypto.PRF.hashThenPRFWord_universalHash_indistinguishableWithin_of_reduction_within`:
   conditional algebraic reduction steps for computational and statistical `HashThenPRF` word
   composition.
-* `Cslib.Crypto.UHF.succProbability_collisionGame_constCollisionPair_eq_one`,
-  `Cslib.Crypto.UHF.succProbability_multiQueryGame_constCollisionPair_eq_one`,
-  `Cslib.Crypto.UHF.succProbability_collisionGame_prefixTruncHash_eq_one`,
-  `Cslib.Crypto.UHF.not_collision_succWithin_of_constCollisionPair`,
-  `Cslib.Crypto.PRF.advantage_hashThenPRFWord_constHash_eq`,
-  `Cslib.Crypto.PRF.not_hashThenPRFWord_constHash_indistinguishableWithin`,
-  `Cslib.Crypto.UHF.prefixPair_not_wordPrefixFree`,
-  `Cslib.Crypto.PRF.advantage_prfOn_prefixIgnoring_eq`,
-  `Cslib.Crypto.PRF.not_prefixIgnoring_prf_indistinguishableWithin`: exact `= 1` collision and
-  `1 - (2 ^ outLen n)⁻¹` distinguishing attacks (conditional on witness admission `hw` and `hε`
-  for the `not_*` refutations).
+* `Cslib.Crypto.UHF.succProbability_collisionGame_constCollisionPair_eq_one`: exact `= 1`
+  single-pair collision attack against arbitrary key-independent colliding pairs.
+* `Cslib.Crypto.PRF.isQueryBounded_twoQueryEqualityDistinguisher`,
+  `Cslib.Crypto.PRF.advantage_hashThenPRFWord_twoQueryEquality_eq`,
+  `Cslib.Crypto.PRF.advantage_prfOn_twoQueryEquality_eq`: `2`-query budget and exact
+  `1 - (2 ^ outLen n)⁻¹` distinguishing advantage against arbitrary colliding pairs.
 
 ## References
 
@@ -75,7 +65,7 @@ public section
 
 namespace Cslib.Crypto
 
-open Probability Turing.MultiTapeTM
+open Probability
 open scoped ENNReal NNReal
 
 namespace UHF
@@ -131,7 +121,7 @@ Theorem 7.4, (7.9), pp. 259–260) given reduction admissibility `hwithin`. Inst
 `Game.WithinOracleTime`, `Game.WithinTimeAndQueries`) collapses computational security under
 pointwise `IndistinguishableWithin`/`SuccWithin`. -/
 theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
-    {width outLen Q : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
+    {width outLen : ℕ → ℕ} {valid oracleValid : ℕ → List Bool → Bool}
     (family : List Bool → List Bool → List Bool) (maxBlocks : ℕ → ℕ)
     {TargetResource PRFResource : Type*}
     {TargetWithin : ℕ → TargetResource → (ℕ × ℕ → ProbComp (List (List Bool))) → Prop}
@@ -142,12 +132,15 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
       (fun B n => ProbComp.eval (prfIdealGameOn oracleValid outLen B n))
       PRFWithin ε_prf)
     (mapRes : ℕ → TargetResource → PRFResource)
+    (q : ℕ → TargetResource → ℕ)
     (hwithin : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      PRFWithin n (mapRes n r) (prefixFreeBatchReduction width outLen Q valid guessBatch))
+      PRFWithin n (mapRes n r)
+        (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch))
     (hBudget : ∀ n r guessBatch, TargetWithin n r guessBatch →
-      ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ Q n)
+      ∀ guesses ∈ (ProbComp.eval (guessBatch (n, n))).support, guesses.length ≤ q n r)
     (hBlocks : ∀ n word, valid n word = true → word.length / width n ≤ maxBlocks n)
-    (hAlphabet : ∀ n, maxBlocks n * Q n < 2 ^ width n)
+    (hAlphabet : ∀ n r guessBatch, TargetWithin n r guessBatch →
+      maxBlocks n * q n r < 2 ^ width n)
     (hDomain : ∀ {n word block}, valid n word = true → block.length = width n →
       oracleValid n (word ++ block) = true)
     (hExtend : ∀ {n key left right block}, key.length = n →
@@ -158,40 +151,16 @@ theorem multiQueryGame_prefixFreePRF_succWithin_of_reduction_within
       (multiQueryGame pure (fun _ d => valid d)
         (fun _ d (key : BitString d) => family (List.ofFn key)))
       TargetWithin
-      (fun n r => ε_prf n (mapRes n r) + ((Q n).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outLen n) := by
+      (fun n r => ε_prf n (mapRes n r) + ((q n r).choose 2 : ℝ≥0) / (2 : ℝ≥0) ^ outLen n) := by
   intro n r guessBatch hw
   have hred := succProbability_multiQueryGame_le_prefixFreeBatchReduction
-    (width := width) (outLen := outLen) (Q := Q) (valid := valid) (oracleValid := oracleValid)
-    family guessBatch n (maxBlocks n) (hBudget n r guessBatch hw) (hBlocks n) (hAlphabet n)
-    (hDomain (n := n)) (hExtend (n := n))
+    (width := width) (outLen := outLen) (Q := fun _ => q n r) (valid := valid)
+    (oracleValid := oracleValid) family guessBatch n (maxBlocks n) (hBudget n r guessBatch hw)
+    (hBlocks n) (hAlphabet n r guessBatch hw) (hDomain (n := n)) (hExtend (n := n))
   refine hred.trans ?_
   exact add_le_add (hPRF n (mapRes n r)
-    (prefixFreeBatchReduction width outLen Q valid guessBatch) (hwithin n r guessBatch hw))
-    le_rfl
-
-/-! ### Concrete-to-asymptotic domain-restricted PRF recovery -/
-
-/-- Recover asymptotic `PrefixFreePseudorandomFunctionOn` from a concrete
-`Game.IndistinguishableWithin` bound along negligible schedules covering `IsPrefixFreeOraclePPT`. -/
-theorem prefixFreePseudorandomFunctionOn_of_indistinguishableWithin
-    {valid : ℕ → List Bool → Bool} {outLen : ℕ → ℕ}
-    {family : List Bool → List Bool → List Bool}
-    (hpoly : ComputableInPolyTime (fun pair => family pair.1 pair.2)
-      (encProd encBits encBits) encBits)
-    (hlen : ∀ key query, valid key.length query = true →
-      (family key query).length = outLen key.length)
-    {Resource : Type*} {Within : ℕ → Resource → OracleDistinguisher → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (PolyResource : (ℕ → Resource) → Prop)
-    (h : Game.IndistinguishableWithin
-      (fun B n => ProbComp.eval (prfRealGameOn valid family B n))
-      (fun B n => ProbComp.eval (prfIdealGameOn valid outLen B n)) Within ε)
-    (hsched : ∀ B : OracleDistinguisher, IsPrefixFreeOraclePPT valid outLen B →
-      ∃ r : ℕ → Resource, PolyResource r ∧ ∀ n, Within n (r n) B)
-    (hneg : ∀ r : ℕ → Resource, PolyResource r → Negligible fun n => ε n (r n)) :
-    PrefixFreePseudorandomFunctionOn valid outLen family where
-  polyTime := hpoly
-  length_eq := hlen
-  secure := h.indistinguishable PolyResource hsched hneg
+    (prefixFreeBatchReduction width outLen (fun _ => q n r) valid guessBatch)
+    (hwithin n r guessBatch hw)) le_rfl
 
 end UHF
 
@@ -343,11 +312,7 @@ end PRF
 
 namespace UHF
 
-/-! ### Exact `= 1` collision and prefix-truncation sharpness attacks -/
-
-/-- Constant hash family outputting `inLen n` zero bits on every message (`ε_UHF = 1`). -/
-@[expose] def constHashFamily (inLen : ℕ → ℕ) : ℕ → List Bool → List Bool → List Bool :=
-  fun n _ _ => List.replicate (inLen n) false
+/-! ### Exact `= 1` collision attack on colliding pairs -/
 
 /-- Deterministic collision guess submitting `(m₀, m₁)` independently of setup `d`. -/
 @[expose] def constCollisionPair {D M : Type} (m₀ m₁ : M) :
@@ -379,75 +344,11 @@ theorem succProbability_collisionGame_constCollisionPair_eq_one
   rw [hgame]
   simp [Game.succProbability]
 
-/-- **Exact `= 1` multi-query collision attack on any colliding pair `(m₀, m₁)`** via
-`collisionPairToBatch`, reducing to `succProbability_collisionGame_constCollisionPair_eq_one`
-through `multiQueryGame_collisionPairToBatch`. -/
-theorem succProbability_multiQueryGame_constCollisionPair_eq_one
-    {D M : Type} {K Y : D → Type} [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)]
-    [DecidableEq M] [∀ d, DecidableEq (Y d)]
-    (setup : ℕ → ProbComp D) (valid : ℕ → D → M → Bool)
-    (H : ℕ → (d : D) → K d → M → Y d) {m₀ m₁ : M} (hne : m₀ ≠ m₁) (n : ℕ)
-    (hv₀ : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d m₀ = true)
-    (hv₁ : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d m₁ = true)
-    (hcoll : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k : K d, H n d k m₀ = H n d k m₁) :
-    Game.succProbability (multiQueryGame setup valid H
-      (fun p => collisionPairToBatch (constCollisionPair m₀ m₁ p)) n) = 1 := by
-  rw [multiQueryGame_collisionPairToBatch]
-  exact succProbability_collisionGame_constCollisionPair_eq_one setup valid H hne n hv₀ hv₁ hcoll
-
-/-- Concrete refutation over arbitrary `{Within}` against colliding hash pairs (`ε < 1`),
-conditional on witness admission `hw : Within n r (constCollisionPair m₀ m₁)` and `hε`. -/
-theorem not_collision_succWithin_of_constCollisionPair
-    {D M : Type} {K Y : D → Type} [∀ d, Fintype (K d)] [∀ d, Nonempty (K d)]
-    [DecidableEq M] [∀ d, DecidableEq (Y d)]
-    {setup : ℕ → ProbComp D} {valid : ℕ → D → M → Bool}
-    {H : ℕ → (d : D) → K d → M → Y d} {m₀ m₁ : M} (hne : m₀ ≠ m₁) {Resource : Type*}
-    {Within : ℕ → Resource → (ℕ × D → ProbComp (CollisionGuess M)) → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hv₀ : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d m₀ = true)
-    (hv₁ : ∀ d ∈ (ProbComp.eval (setup n)).support, valid n d m₁ = true)
-    (hcoll : ∀ d ∈ (ProbComp.eval (setup n)).support, ∀ k : K d, H n d k m₀ = H n d k m₁)
-    (hw : Within n r (constCollisionPair m₀ m₁)) (hε : ε n r < 1) :
-    ¬ Game.SuccWithin (collisionGame setup valid H) Within ε := fun h =>
-  not_le_of_gt hε ((succProbability_collisionGame_constCollisionPair_eq_one setup valid H hne n
-    hv₀ hv₁ hcoll).symm.trans_le (h n r _ hw))
-
-/-- Deterministic prefix-truncating hash taking only the first `width n` bits of any input
-message; any two distinct valid messages sharing a `width n`-bit prefix (including equal-length
-and proper-prefix pairs) collide under every key. -/
-@[expose] def prefixTruncHash (width : ℕ → ℕ) : ℕ → List Bool → List Bool → List Bool :=
-  fun n _ msg => msg.take (width n)
-
-/-- **Exact `= 1` collision attack on `prefixTruncHash`** in the `hashThenPRFWordHash` game:
-any two distinct valid messages `(m₀, m₁)` sharing their first `width n` bits collide under every
-key. -/
-theorem succProbability_collisionGame_prefixTruncHash_eq_one
-    (keyLen inLen width : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
-    {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁) (n : ℕ)
-    (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true)
-    (htake : m₀.take (width n) = m₁.take (width n)) :
-    Game.succProbability (collisionGame pure (fun k _ => valid k)
-      (PRF.hashThenPRFWordHash keyLen inLen (prefixTruncHash width))
-      (constCollisionPair m₀ m₁) n) = 1 :=
-  succProbability_collisionGame_constCollisionPair_eq_one pure (fun k _ => valid k)
-    (PRF.hashThenPRFWordHash keyLen inLen (prefixTruncHash width)) hne n
-    (by simpa using hv₀) (by simpa using hv₁) fun d _ k => by
-      simp [PRF.hashThenPRFWordHash, prefixTruncHash, htake]
-
-/-- Any proper-prefix pair `[m₀, m₀ ++ t]` (`t ≠ []`) on valid messages violates
-`WordPrefixFree`. -/
-theorem prefixPair_not_wordPrefixFree (valid : List Bool → Bool) {m₀ t : List Bool}
-    (ht : t ≠ []) (hv₀ : valid m₀ = true) (hv₁ : valid (m₀ ++ t) = true) :
-    ¬ WordPrefixFree valid [m₀, m₀ ++ t] := by
-  intro hpf
-  have hne : m₀ ≠ m₀ ++ t := fun h => ht (by simpa using congrArg List.length h)
-  exact hpf m₀ (by simp) hv₀ (m₀ ++ t) (by simp) hv₁ hne (List.prefix_append m₀ t)
-
 end UHF
 
 namespace PRF
 
-/-! ### Two-query constant-hash and prefix-truncation PRF attacks -/
+/-! ### Two-query colliding-pair PRF attacks -/
 
 /-- `2`-query distinguisher querying distinct `m₀, m₁` and checking whether the two oracle replies
 are equal (`y₀ == y₁`). -/
@@ -528,98 +429,56 @@ private theorem advantage_pureTrue_prfIdealGameOn_twoQuery_eq
     NNReal.coe_sub (inv_le_one_of_one_le₀ (one_le_pow₀ (by norm_num))), NNReal.coe_one,
     NNReal.coe_inv, NNReal.coe_pow, NNReal.coe_ofNat]
 
-/-- **Two-query hash-then-PRF break when the hash is constant (`ε_UHF = 1`)**:
-`hashThenPRFWordRealGame` answers both `m₀` and `m₁` identically (probability `1`), while
-`hashThenPRFWordIdealRun` answers independently, giving exact advantage `1 - (2 ^ outLen n)⁻¹`. -/
-theorem advantage_hashThenPRFWord_constHash_eq (keyLen inLen outLen : ℕ → ℕ)
-    (valid : ℕ → List Bool → Bool) (F : List Bool → List Bool → List Bool)
-    {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁) (n : ℕ)
+/-- **Two-query hash-then-PRF break on arbitrary colliding pairs**: if `H n key m₀ = H n key m₁`
+for every `keyLen n`-bit hash key, then `hashThenPRFWordRealGame` answers both `m₀` and `m₁`
+identically (probability `1`), while `hashThenPRFWordIdealRun` answers independently, giving exact
+advantage `1 - (2 ^ outLen n)⁻¹`. -/
+theorem advantage_hashThenPRFWord_twoQueryEquality_eq (keyLen outLen : ℕ → ℕ)
+    (valid : ℕ → List Bool → Bool) (H : ℕ → List Bool → List Bool → List Bool)
+    (F : List Bool → List Bool → List Bool) {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁) (n : ℕ)
+    (hcoll : ∀ key, key.length = keyLen n → H n key m₀ = H n key m₁)
     (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true) :
     Game.advantage
-      (ProbComp.eval (hashThenPRFWordRealGame keyLen valid (UHF.constHashFamily inLen) F
+      (ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F
         (twoQueryEqualityDistinguisher m₀ m₁) n))
       ((ProbComp.eval (hashThenPRFWordIdealRun outLen valid
         (twoQueryEqualityDistinguisher m₀ m₁) (n, []))).map Prod.fst) =
       1 - ((2 : ℝ≥0) ^ outLen n)⁻¹ := by
-  have hreal : ProbComp.eval (hashThenPRFWordRealGame keyLen valid (UHF.constHashFamily inLen) F
+  have hreal : ProbComp.eval (hashThenPRFWordRealGame keyLen valid H F
       (twoQueryEqualityDistinguisher m₀ m₁) n) = PMF.pure true := by
-    simp only [hashThenPRFWordRealGame, hashThenPRF, UHF.constHashFamily,
-      twoQueryEqualityDistinguisher, ProbComp.eval_bind, ProbComp.eval_pure,
-      ProbOracleComp.run_bind, ProbOracleComp.run_query, ProbOracleComp.run_pure,
-      hv₀, hv₁, ↓reduceIte, decide_true, PMF.pure_bind, PMF.bind_const]
+    simp only [hashThenPRFWordRealGame, hashThenPRF, twoQueryEqualityDistinguisher,
+      ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, ProbOracleComp.run_bind,
+      ProbOracleComp.run_query, ProbOracleComp.run_pure, hv₀, hv₁, ↓reduceIte, PMF.pure_bind]
+    refine (PMF.bind_congr_on_support (BitString.uniformList (keyLen n)) _
+      (fun _ => PMF.pure true) fun key hkey => ?_).trans (PMF.bind_const _ _)
+    have hklen : key.length = keyLen n := BitString.length_of_mem_support_uniformList hkey
+    simp only [hcoll key hklen, decide_true, PMF.bind_const]
   rw [eval_hashThenPRFWordIdealRun_map_fst_eq_prfIdealGameOn]
   exact advantage_pureTrue_prfIdealGameOn_twoQuery_eq _ outLen valid hne n hreal hv₀ hv₁
 
-/-- Concrete refutation over arbitrary `{Within}` against constant-hash `hashThenPRFWord`
-(`ε < 1 - (2 ^ outLen n)⁻¹`), conditional on witness admission
-`hw : Within n r (twoQueryEqualityDistinguisher m₀ m₁)` and `hε`. -/
-theorem not_hashThenPRFWord_constHash_indistinguishableWithin
-    (keyLen inLen outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
-    (F : List Bool → List Bool → List Bool) {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁)
-    {Resource : Type*} {Within : ℕ → Resource → OracleDistinguisher → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true)
-    (hw : Within n r (twoQueryEqualityDistinguisher m₀ m₁))
-    (hε : ε n r < 1 - ((2 : ℝ≥0) ^ outLen n)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (hashThenPRFWordRealGame keyLen valid
-        (UHF.constHashFamily inLen) F A m))
-      (fun A m => (ProbComp.eval (hashThenPRFWordIdealRun outLen valid A (m, []))).map Prod.fst)
-      Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r (twoQueryEqualityDistinguisher m₀ m₁) hw <| by
-    rwa [advantage_hashThenPRFWord_constHash_eq keyLen inLen outLen valid F hne n hv₀ hv₁]
-
-/-- Prefix-truncating PRF family evaluating `base` on only the first `width key.length` bits of
-the query. Even on equal-length words longer than `width`, any two distinct messages sharing their
-first `width n` bits receive identical outputs under every key (here only the prefix-truncation
-attack is proved, with no positive security claim on arbitrary prefix-free domains). -/
-@[expose] def prefixIgnoringFamily (width : ℕ → ℕ) (base : List Bool → List Bool → List Bool) :
-    List Bool → List Bool → List Bool :=
-  fun key msg => base key (msg.take (width key.length))
-
-/-- **Two-query prefix-truncation break** against `prefixIgnoringFamily` on `prfRealGameOn` vs
-`prfIdealGameOn`: querying any two distinct valid words `(m₀, m₁)` with equal `width n`-bit
-prefixes (`m₀.take (width n) = m₁.take (width n)`, covering both proper-prefix and equal-length
-pairs) achieves exact advantage `1 - (2 ^ outLen n)⁻¹`. -/
-theorem advantage_prfOn_prefixIgnoring_eq (width outLen : ℕ → ℕ)
-    (valid : ℕ → List Bool → Bool) (base : List Bool → List Bool → List Bool)
+/-- **Two-query domain-restricted PRF break on arbitrary colliding pairs** in `prfRealGameOn` vs
+`prfIdealGameOn`: if `family key m₀ = family key m₁` for every `n`-bit key (for example when
+`family` truncates inputs to a shared prefix), then querying distinct valid `(m₀, m₁)` achieves
+exact advantage `1 - (2 ^ outLen n)⁻¹`. -/
+theorem advantage_prfOn_twoQueryEquality_eq (outLen : ℕ → ℕ)
+    (valid : ℕ → List Bool → Bool) (family : List Bool → List Bool → List Bool)
     {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁) (n : ℕ)
-    (htake : m₀.take (width n) = m₁.take (width n))
+    (hcoll : ∀ key, key.length = n → family key m₀ = family key m₁)
     (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true) :
     Game.advantage
-      (ProbComp.eval (prfRealGameOn valid (prefixIgnoringFamily width base)
-        (twoQueryEqualityDistinguisher m₀ m₁) n))
-      (ProbComp.eval (prfIdealGameOn valid outLen
-        (twoQueryEqualityDistinguisher m₀ m₁) n)) =
+      (ProbComp.eval (prfRealGameOn valid family (twoQueryEqualityDistinguisher m₀ m₁) n))
+      (ProbComp.eval (prfIdealGameOn valid outLen (twoQueryEqualityDistinguisher m₀ m₁) n)) =
       1 - ((2 : ℝ≥0) ^ outLen n)⁻¹ := by
-  have hreal : ProbComp.eval (prfRealGameOn valid (prefixIgnoringFamily width base)
-      (twoQueryEqualityDistinguisher m₀ m₁) n) = PMF.pure true := by
-    simp only [prfRealGameOn, prfOracleOn, prefixIgnoringFamily, twoQueryEqualityDistinguisher,
+  have hreal : ProbComp.eval
+      (prfRealGameOn valid family (twoQueryEqualityDistinguisher m₀ m₁) n) = PMF.pure true := by
+    simp only [prfRealGameOn, prfOracleOn, twoQueryEqualityDistinguisher,
       ProbComp.eval_bind, ProbComp.eval_pure, BitString.eval_sampleList, ProbOracleComp.run_bind,
       ProbOracleComp.run_query, ProbOracleComp.run_pure, hv₀, hv₁, ↓reduceIte, PMF.pure_bind]
     refine (PMF.bind_congr_on_support (BitString.uniformList n) _ (fun _ => PMF.pure true)
       fun key hkey => ?_).trans (PMF.bind_const _ _)
     have hklen : key.length = n := BitString.length_of_mem_support_uniformList hkey
-    simp only [hklen, htake, decide_true]
+    simp only [hcoll key hklen, decide_true]
   exact advantage_pureTrue_prfIdealGameOn_twoQuery_eq _ outLen valid hne n hreal hv₀ hv₁
-
-/-- Concrete refutation over arbitrary `{Within}` against `prefixIgnoringFamily`
-(`ε < 1 - (2 ^ outLen n)⁻¹`), conditional on witness admission
-`hw : Within n r (twoQueryEqualityDistinguisher m₀ m₁)` and `hε`. -/
-theorem not_prefixIgnoring_prf_indistinguishableWithin
-    (width outLen : ℕ → ℕ) (valid : ℕ → List Bool → Bool)
-    (base : List Bool → List Bool → List Bool) {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁)
-    {Resource : Type*} {Within : ℕ → Resource → OracleDistinguisher → Prop}
-    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource)
-    (htake : m₀.take (width n) = m₁.take (width n))
-    (hv₀ : valid n m₀ = true) (hv₁ : valid n m₁ = true)
-    (hw : Within n r (twoQueryEqualityDistinguisher m₀ m₁))
-    (hε : ε n r < 1 - ((2 : ℝ≥0) ^ outLen n)⁻¹) :
-    ¬ Game.IndistinguishableWithin
-      (fun B m => ProbComp.eval (prfRealGameOn valid (prefixIgnoringFamily width base) B m))
-      (fun B m => ProbComp.eval (prfIdealGameOn valid outLen B m)) Within ε :=
-  Game.IndistinguishableWithin.not_of_lt n r (twoQueryEqualityDistinguisher m₀ m₁) hw <| by
-    rwa [advantage_prfOn_prefixIgnoring_eq width outLen valid base hne n htake hv₀ hv₁]
 
 end PRF
 
