@@ -88,7 +88,7 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
 
 ## Main results
 
-* `Cslib.Electrical.scattering_ext`.
+* `Cslib.Electrical.scattering_ext`, `Cslib.Electrical.exists_add_smul_eq_sub_smul_eq`.
 * `satisfiesScattering_scatteringOfImpedance_iff`, `satisfiesScattering_scatteringOfAdmittance_iff`,
   `eq_impedanceOfScattering_mulVec_iff` and the round trips.
 * `TwoPort.satisfiesABCD_toABCD_iff`, `TwoPort.satisfiesScattering_ofABCD_iff`.
@@ -96,7 +96,7 @@ conversions are checked exactly by the kernel; see `CslibFrontierTests.Scatterin
   `TwoPort.star_eq_ofABCD_mul`, `TwoPort.toTransfer_star`, `TwoPort.star_eq_ofTransfer_mul`,
   `TwoPort.star_assoc`.
 * `TwoPort.satisfiesScattering_terminate_iff`, `TwoPort.deembed_terminate`,
-  `TwoPort.terminate_deembed`.
+  `TwoPort.terminate_deembed`, `TwoPort.one_sub_mul_deembed`.
 
 ## References
 
@@ -125,26 +125,25 @@ incident waves `V + z0 I`. -/
   V - z0 • I = S *ᵥ (V + z0 • I)
 
 omit [DecidableEq n] in
+/-- **Every incident wave is realized**: for `a` and the reflected wave `S a`, the port behaviour
+`V = (a + S a) / 2`, `I = (a - S a) / (2 z0)` has incident wave `V + z0 I = a` and reflected wave
+`V - z0 I = S a`, so it satisfies `S`. -/
+theorem exists_add_smul_eq_sub_smul_eq [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0)
+    (S : Matrix n n K) (a : n → K) : ∃ V I : n → K, V + z0 • I = a ∧ V - z0 • I = S *ᵥ a := by
+  have h2 : (2 : K) ≠ 0 := two_ne_zero
+  refine ⟨(2⁻¹ : K) • (a + S *ᵥ a), (2 * z0)⁻¹ • (a - S *ᵥ a), ?_, ?_⟩ <;>
+    (ext j; simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]; field_simp; ring)
+
+omit [DecidableEq n] in
 /-- A port behaviour has at most one scattering matrix: every incident wave `a` is that of some
-`(V, I)` satisfying `S`, namely `V = (a + S a) / 2`, `I = (a - S a) / (2 z0)`. -/
+`(V, I)` satisfying `S` (`exists_add_smul_eq_sub_smul_eq`). -/
 theorem scattering_ext [NeZero (2 : K)] {z0 : K} (hz0 : z0 ≠ 0) {S S' : Matrix n n K}
     (h : ∀ V I, SatisfiesScattering z0 S V I ↔ SatisfiesScattering z0 S' V I) : S = S' := by
   classical
-  have h2 : (2 : K) ≠ 0 := two_ne_zero
   refine Matrix.toLin'.injective (LinearMap.ext fun a => ?_)
   simp only [Matrix.toLin'_apply]
-  have ha : (2⁻¹ : K) • (a + S *ᵥ a) + z0 • ((2 * z0)⁻¹ • (a - S *ᵥ a)) = a := by
-    ext j
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    field_simp
-    ring
-  have hb : (2⁻¹ : K) • (a + S *ᵥ a) - z0 • ((2 * z0)⁻¹ • (a - S *ᵥ a)) = S *ᵥ a := by
-    ext j
-    simp only [Pi.add_apply, Pi.sub_apply, Pi.smul_apply, smul_eq_mul]
-    field_simp
-    ring
-  have hS := (h ((2⁻¹ : K) • (a + S *ᵥ a)) ((2 * z0)⁻¹ • (a - S *ᵥ a))).1
-    (by rw [SatisfiesScattering, ha, hb])
+  obtain ⟨V, I, ha, hb⟩ := exists_add_smul_eq_sub_smul_eq hz0 S a
+  have hS := (h V I).1 (by rw [SatisfiesScattering, ha, hb])
   rw [SatisfiesScattering, ha, hb] at hS
   exact hS
 
@@ -601,18 +600,22 @@ theorem deembed_terminate (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K} (hΓ : 1 - S 1 1 *
   field_simp
   ring
 
+/-- The termination denominator at a de-embedded load:
+`1 - S₂₂ deembed S Γ = S₁₂ S₂₁ / (S₁₂ S₂₁ + S₂₂ (Γ - S₁₁))`, when the denominator of
+`deembed S Γ` is nonzero. -/
+theorem one_sub_mul_deembed {Γ : K} (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) :
+    1 - S 1 1 * deembed S Γ = S 0 1 * S 1 0 / (S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0)) := by
+  rw [deembed, eq_div_iff hΓ]
+  field_simp
+  ring
+
 /-- Termination inverts de-embedding: `terminate S (deembed S Γ) = Γ` when `S₁₂ S₂₁ ≠ 0` and the
 denominator `S₁₂ S₂₁ + S₂₂ (Γ - S₁₁)` of `deembed S Γ` is nonzero. -/
 theorem terminate_deembed (hS : S 0 1 * S 1 0 ≠ 0) {Γ : K}
     (hΓ : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) ≠ 0) : terminate S (deembed S Γ) = Γ := by
   obtain ⟨h01, h10⟩ := mul_ne_zero_iff.1 hS
-  simp only [deembed, terminate]
-  generalize hD : S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) = d at hΓ ⊢
-  have e : 1 - S 1 1 * ((Γ - S 0 0) / d) = S 0 1 * S 1 0 / d := by
-    field_simp
-    subst hD
-    ring
-  rw [e]
+  rw [terminate, one_sub_mul_deembed hΓ, deembed]
+  generalize S 0 1 * S 1 0 + S 1 1 * (Γ - S 0 0) = d at hΓ ⊢
   field_simp
   ring
 

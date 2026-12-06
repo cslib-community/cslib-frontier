@@ -21,10 +21,11 @@ reciprocal.
 
 ## The composed bound
 
-On a band `[lo, hi]` the impedance bounds of `Cslib.Electrical.SeriesBranchBounds` pin the
-resistance of each branch to its value `R` (when the box has one resistance) and enclose its
-reactance `X` in an interval `[a, b]`, for every element value of the box. The admittance
-`1 / (R + i X)` then lies on an arc of the circle through `0` and `1 / R`. Bounding each branch's
+On a band `[lo, hi]` the impedance bounds of `Cslib.Electrical.SeriesBranchBounds` enclose the
+resistance of each branch in the box's interval `[R₁, R₂]` and its reactance `X` in an interval
+`[a, b]`, for every element value of the box. For one resistance `R` the admittance
+`1 / (R + i X)` lies on an arc of the circle through `0` and `1 / R`, and for a range of
+resistances in the region swept by these arcs. Bounding each branch's
 admittance by a rectangle (`ImmittanceBounds.inv`) and adding the rectangles loses the shape of the
 arcs; near an anti-resonance, where the branch susceptances cancel, the rectangle sum can reach
 `0` although no admissible bank does. So the branches are summed in a **direction** instead: for a
@@ -36,10 +37,14 @@ and a lower bound `h_b` on `Re (c Y_b)` over the branch's arc is a lower bound o
 branch `1 / (R + i X)`,
 
   `Re (c / (R + i X)) = (c_r R + c_i X) / (R² + X²) ≥ h` iff
-  `-h X² + c_i X + (c_r R - h R²) ≥ 0`,
+  `(-h R² + c_r R) + (-h X² + c_i X) ≥ 0`.
 
-a quadratic in `X` checked on `[a, b]` by rational arithmetic (`quadNonnegOn`: the end points,
-and the vertex or the discriminant). This is `ImmittanceBounds.projInvOk`, whose soundness
+The two terms depend on different coordinates, so it suffices that the first is at least `m` on
+`[R₁, R₂]` and the second at least `-m` on `[a, b]`, for a rational `m`. Both are
+quadratics in one variable checked on an interval by rational arithmetic (`quadNonnegOn`: the
+end points, and the vertex or the discriminant). For one resistance (`R₁ = R₂`) this is the
+quadratic `-h X² + c_i X + (c_r R - h R²) ≥ 0` in `X`. This is `ImmittanceBounds.projInvOk`,
+whose soundness
 `ImmittanceBounds.Holds.le_re_mul_inv` reads the branch's `ImmittanceBounds` and needs no Sturm
 check. A certificate (`SeriesBank.Piece`) splits the band into pieces and gives per piece a
 direction `c` and a bound for the series R–L branch and one per group; the piece is accepted if
@@ -48,8 +53,8 @@ element value of every part (`SeriesBank.norm_inv_admittance_le`).
 
 The bound holds for the parts' values independently: the per-part enclosures are the same for
 all parts of a group, and the sum of `m` equal lower bounds is `m` times one of them, so the
-check costs one quadratic per group and piece, however the parts' values are chosen. The cost
-of a check grows linearly with the number of groups and the number of pieces.
+check costs two one-variable quadratics per group and piece, however the parts' values are
+chosen. The cost of a check grows linearly with the number of groups and the number of pieces.
 
 ## Main definitions
 
@@ -62,7 +67,8 @@ of a check grows linearly with the number of groups and the number of pieces.
 * `Cslib.Electrical.quadNonnegOn_spec`.
 * `Cslib.Electrical.ImmittanceBounds.Holds.le_re_mul_inv`: the projected lower bound of the
   reciprocal of a value satisfying the bounds.
-* `Cslib.Electrical.SeriesBank.norm_inv_admittance_le`: the composed impedance bound of the bank.
+* `Cslib.Electrical.SeriesBank.norm_inv_admittance_le`: the composed impedance bound of the bank,
+  and `Cslib.Electrical.SeriesBank.norm_inv_admittance_le_hz` at `f` hertz in a `FreqBand`.
 -/
 
 public section
@@ -151,15 +157,40 @@ private theorem re_mul_inv (cr ci : ℝ) (z : ℂ) :
 
 namespace ImmittanceBounds
 
-/-- **A projected lower bound of the reciprocal**: `E` fixes the real part to one value `R > 0`
-(`reLo = reHi = R`) and bounds the imaginary part by `imLo` and `imHi` (absent means unbounded),
-and `-h X² + c_i X + (c_r R - h R²) ≥ 0` on that interval of `X` (`quadNonnegOn`). Then
-`Re (c / z) ≥ h` for `c = c_r + c_i i` (`Holds.le_re_mul_inv`). -/
+/-- **A projected lower bound of the reciprocal**: `E` bounds the real part in `[R₁, R₂]` with
+`R₁ > 0` and the imaginary part by `imLo` and `imHi` (absent means unbounded). Since
+`Re (c / z) ≥ h` iff `(-h R² + c_r R) + (-h X² + c_i X) ≥ 0` for `z = R + i X`, and the two
+terms depend on different coordinates, it suffices that the first is at least `m` on
+`[R₁, R₂]` and the second at least `-m` on the interval of `X`, for one rational `m`. The
+candidate `m` is the smaller end value of `-h R² + c_r R` if `h ≥ 0` (the function is concave),
+and its value at the vertex clamped to `[R₁, R₂]` otherwise; both checks are done with
+`quadNonnegOn`, so soundness does not depend on this choice. Then `Re (c / z) ≥ h` for
+`c = c_r + c_i i`
+(`Holds.le_re_mul_inv`). For `R₁ = R₂ = R` the first check is trivial and the second is
+`-h X² + c_i X + (c_r R - h R²) ≥ 0`. -/
 @[expose] def projInvOk (E : ImmittanceBounds) (cr ci h : ℚ) : Bool :=
   match E.reLo, E.reHi with
-  | some R, some R' => decide (R = R') && decide (0 < R) &&
-      quadNonnegOn (-h) ci (cr * R - h * (R * R)) E.imLo E.imHi
+  | some R₁, some R₂ =>
+    let r (x : ℚ) : ℚ := -h * x ^ 2 + cr * x
+    let m := if -h ≤ 0 then min (r R₁) (r R₂) else r (max R₁ (min R₂ (-cr / (2 * -h))))
+    decide (0 < R₁) && quadNonnegOn (-h) cr (-m) (some R₁) (some R₂) &&
+      quadNonnegOn (-h) ci m E.imLo E.imHi
   | _, _ => false
+
+/-- The two checks of `projInvOk`, for any split `m`, give `h ≤ Re (c / z)`. -/
+private theorem le_re_mul_inv_of_split {E : ImmittanceBounds} {z : ℂ} {cr ci h R₁ R₂ m : ℚ}
+    (hre₁ : (R₁ : ℝ) ≤ z.re) (hre₂ : z.re ≤ R₂) (h3 : ∀ a ∈ E.imLo, (a : ℝ) ≤ z.im)
+    (h4 : ∀ b ∈ E.imHi, z.im ≤ b) (hR : 0 < R₁)
+    (hq₁ : quadNonnegOn (-h) cr (-m) (some R₁) (some R₂) = true)
+    (hq₂ : quadNonnegOn (-h) ci m E.imLo E.imHi = true) :
+    (h : ℝ) ≤ ((⟨cr, ci⟩ : ℂ) * z⁻¹).re := by
+  have hR' : (0 : ℝ) < R₁ := by exact_mod_cast hR
+  have hQ₁ := quadNonnegOn_spec hq₁ (x := z.re) (fun y hy => by cases hy; exact hre₁)
+    (fun y hy => by cases hy; exact hre₂)
+  have hQ₂ := quadNonnegOn_spec hq₂ (x := z.im) h3 h4
+  push_cast at hQ₁ hQ₂
+  rw [re_mul_inv, le_div_iff₀ (by nlinarith [sq_nonneg z.im])]
+  nlinarith
 
 /-- **Soundness of `projInvOk`**: if `z` satisfies `E` and `projInvOk` accepts `h` in the
 direction `c = c_r + c_i i`, then `h ≤ Re (c / z)`. -/
@@ -167,16 +198,12 @@ theorem Holds.le_re_mul_inv {E : ImmittanceBounds} {z : ℂ} (hz : E.Holds z) {c
     (hc : E.projInvOk cr ci h = true) : (h : ℝ) ≤ ((⟨cr, ci⟩ : ℂ) * z⁻¹).re := by
   obtain ⟨h1, h2, h3, h4, -, -⟩ := hz
   unfold projInvOk at hc
-  rcases hlo : E.reLo with _ | R <;> rcases hhi : E.reHi with _ | R' <;>
+  rcases hlo : E.reLo with _ | R₁ <;> rcases hhi : E.reHi with _ | R₂ <;>
     simp only [hlo, hhi, Bool.false_eq_true] at hc
   simp only [Bool.and_eq_true, decide_eq_true_eq] at hc
-  obtain ⟨⟨rfl, hR⟩, hq⟩ := hc
-  have hre : z.re = R := le_antisymm (h2 R (by rw [hhi]; rfl)) (h1 R (by rw [hlo]; rfl))
-  have hR' : (0 : ℝ) < R := by exact_mod_cast hR
-  have hQ := quadNonnegOn_spec hq (x := z.im) h3 h4
-  push_cast at hQ
-  rw [re_mul_inv, hre, le_div_iff₀ (by positivity)]
-  nlinarith
+  obtain ⟨⟨hR, hq₁⟩, hq₂⟩ := hc
+  exact le_re_mul_inv_of_split (h1 R₁ (by rw [hlo]; rfl)) (h2 R₂ (by rw [hhi]; rfl)) h3 h4 hR
+    hq₁ hq₂
 
 end ImmittanceBounds
 
@@ -334,6 +361,18 @@ theorem norm_inv_admittance_le {M : SeriesBank} {γ lo hi : ℚ} {ps : List Piec
   rw [norm_inv]
   calc ‖M.admittance Rv Lv R L C ω‖⁻¹ ≤ (1 / (γ : ℝ))⁻¹ := inv_anti₀ (by positivity) hY
     _ = γ := by rw [one_div, inv_inv]
+
+/-- **The composed impedance bound at `f` hertz**: `norm_inv_admittance_le` at the angular
+frequency `ω = 2 π f`, for `f > 0` with `ω` in the band `[lo, hi]` of the check. -/
+theorem norm_inv_admittance_le_hz {M : SeriesBank} {γ lo hi : ℚ} {ps : List Piece}
+    (h : M.bandCheck γ lo hi ps = true) {Rv Lv : ℝ} {R L C : ℕ → ℕ → ℝ}
+    (hm : M.Mem Rv Lv R L C) {f : ℝ} (hf : 0 < f)
+    (hB : (⟨lo, some hi⟩ : FreqBand).Mem (2 * Real.pi * f)) :
+    ‖(M.admittance Rv Lv R L C (2 * Real.pi * f))⁻¹‖ ≤ γ := by
+  have hω : 0 < 2 * Real.pi * f := by positivity
+  obtain ⟨h₁, h₂⟩ := hB
+  rw [abs_of_pos hω] at h₁ h₂
+  exact norm_inv_admittance_le h hm hω h₁ (h₂ hi rfl)
 
 end SeriesBank
 

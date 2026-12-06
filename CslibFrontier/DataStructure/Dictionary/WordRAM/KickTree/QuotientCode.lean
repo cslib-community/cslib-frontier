@@ -74,6 +74,13 @@ ready for downstream Word-RAM compilation.
   `encodeKey_injective`: range validity, exact left-invertibility (`decodeKey (encodeKey u) = u`),
   and deterministic injectivity of `encodeKey` across every 32-seed prefix bundle `θ`.
 
+## Interface lemmas
+
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbySize_eq_slabScale_pow`,
+  `log_ge_of_kickThreshold`, `mul_logLogFactor_le_bCharWhp`, `numFac_mul_scale_pow12_le`,
+  `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `evalFacSeed_lt`: large-regime scale, threshold,
+  cubby-count bounds, and `evalFacSeed` range bounds shared with downstream modules.
+
 ## References
 
 * [M. A. Bender, M. Farach-Colton, J. Kuszmaul, W. Kuszmaul, and M. Liu,
@@ -137,16 +144,19 @@ structure EncodedKey where
   ek.sPref < cubbySize n_max ∧
   ek.quot < 2 ^ fullQuotBits U n_max
 
-private theorem cubbySize_eq_slabScale_pow (n_max : ℕ) :
+/-- Exponential identity `cubbySize n_max = (slabScale n_max) ^ 6`. -/
+theorem cubbySize_eq_slabScale_pow (n_max : ℕ) :
     cubbySize n_max = (slabScale n_max) ^ 6 := by
   unfold cubbySize cubbyExp slabScale
   rw [← Nat.pow_mul, Nat.mul_comm]
 
-private theorem log_ge_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, `⌊log₂ n_max⌋` is at least `26224640`. -/
+theorem log_ge_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     26224640 ≤ Nat.log 2 n_max :=
   (le_bMinKick c).trans (Nat.le_log_of_pow_le Nat.one_lt_two hth)
 
-private theorem mul_logLogFactor_le_bCharWhp {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, `640 * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bCharWhp n_max`. -/
+theorem mul_logLogFactor_le_bCharWhp {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     640 * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bCharWhp n_max := by
   have hgen : ∀ A : ℕ, 64 * A ^ 2 + 16 * A ≤ bMinKick c →
       A * Dynamic.logLogFactor n_max ≤ SuccinctWhp.bCharWhp n_max := fun A hAb =>
@@ -166,7 +176,8 @@ theorem numFac_mul_scale_pow12_eq {c n_max : ℕ} (hth : kickThreshold c ≤ n_m
   unfold SuccinctWhp.numBucketsWhp slabScale
   rw [← Nat.pow_mul, Nat.mul_comm _ 12, ← Nat.pow_add, hadd]
 
-private theorem numFac_mul_scale_pow12_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, `SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 ≤ n_max`. -/
+theorem numFac_mul_scale_pow12_le {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 12 ≤ n_max :=
   (numFac_mul_scale_pow12_eq hth).le.trans
     (Nat.pow_log_le_self 2 (lt_of_lt_of_le (Nat.two_pow_pos _) hth).ne')
@@ -177,7 +188,9 @@ private theorem n_max_lt_two_mul_numFac_pow12 {c n_max : ℕ} (hth : kickThresho
   rw [Nat.pow_succ, Nat.mul_comm, ← numFac_mul_scale_pow12_eq hth, ← mul_assoc] at hlt
   exact hlt
 
-private theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, the per-facility Zone-1 cubby count `cubbiesPerFac n_max` satisfies
+`(slabScale n_max) ^ 6 / 2 < cubbiesPerFac n_max`. -/
+theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     (slabScale n_max) ^ 6 / 2 < cubbiesPerFac n_max := by
   have hFL12 := numFac_mul_scale_pow12_le hth
   have hn_lt := n_max_lt_two_mul_numFac_pow12 hth
@@ -220,6 +233,45 @@ private theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ 
     (Nat.mul_lt_mul_of_pos_right (by omega : 4 < L) (by positivity)).trans_eq (by ring)
   change L ^ 6 / 2 < (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6
   omega
+
+/-- The number of cubbies per facility is strictly less than `2 ^ (cubbyExp n_max + 1)`. -/
+theorem cubbiesPerFac_lt (n_max : ℕ) : cubbiesPerFac n_max < 2 ^ (cubbyExp n_max + 1) := by
+  set F := SuccinctWhp.numBucketsWhp n_max
+  set L := slabScale n_max
+  have hF_pos : 0 < F := Nat.two_pow_pos _
+  have hpow := Nat.lt_pow_succ_log_self Nat.one_lt_two n_max
+  have hle : 2 ^ Nat.log 2 n_max ≤ F * L ^ 12 := by
+    have hlog : Nat.log 2 n_max ≤ SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max :=
+      le_tsub_add
+    calc 2 ^ Nat.log 2 n_max ≤ 2 ^ (SuccinctWhp.bWhp n_max + 12 * Dynamic.logLogFactor n_max) :=
+          Nat.pow_le_pow_right two_pos hlog
+      _ = F * L ^ 12 := by
+          rw [Nat.pow_add, Nat.mul_comm 12, Nat.pow_mul]
+          rfl
+  have hn_lt : n_max < 2 * F * L ^ 12 := by
+    change n_max < 2 ^ (Nat.log 2 n_max + 1) at hpow
+    rw [Nat.pow_succ, Nat.mul_comm _ 2] at hpow
+    calc n_max < 2 * 2 ^ Nat.log 2 n_max := hpow
+      _ ≤ 2 * (F * L ^ 12) := Nat.mul_le_mul_left 2 hle
+      _ = 2 * F * L ^ 12 := by ring
+  have hdiv_lt : n_max / F < 2 * L ^ 12 :=
+    (Nat.div_lt_iff_lt_mul hF_pos).mpr (hn_lt.trans_eq (by ring))
+  unfold cubbiesPerFac
+  dsimp only
+  change (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / cubbySize n_max <
+    2 ^ (cubbyExp n_max + 1)
+  rw [show cubbySize n_max = L ^ 6 from cubbySize_eq_slabScale_pow n_max]
+  have hlt_mul : n_max / F - 4 * (n_max / (F * (8 * L ^ 2))) < L ^ 6 * (2 * L ^ 6) :=
+    calc n_max / F - 4 * (n_max / (F * (8 * L ^ 2))) ≤ n_max / F := Nat.sub_le _ _
+      _ < 2 * L ^ 12 := hdiv_lt
+      _ = L ^ 6 * (2 * L ^ 6) := by ring
+  have hcf_lt : (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6 < 2 * L ^ 6 :=
+    Nat.div_lt_of_lt_mul hlt_mul
+  calc (n_max / F - 4 * (n_max / (F * (8 * L ^ 2)))) / L ^ 6 < 2 * L ^ 6 := hcf_lt
+    _ = 2 * cubbySize n_max := by rw [cubbySize_eq_slabScale_pow]
+    _ = 2 ^ (cubbyExp n_max + 1) := by
+        unfold cubbySize
+        rw [Nat.pow_succ, Nat.mul_comm]
 
 /-- Pure evaluation of seed `idx : Fin 32` at `(salt, xWord)` masked to `sOut` bits. -/
 @[expose] def evalSingleSeed (c U n_max : ℕ) (idx : Fin 32)
@@ -320,7 +372,8 @@ private theorem cubbiesPerFac_bounds {c n_max : ℕ} (hth : kickThreshold c ≤ 
   let uFac := ek.fac ^^^ evalFacSeed c U n_max θ uRest
   uFac ||| (uRest <<< fBits)
 
-private theorem evalFacSeed_lt (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (xWord : ℕ) :
+/-- The facility-stage hash `evalFacSeed` always produces a `SuccinctWhp.bWhp n_max`-bit value. -/
+theorem evalFacSeed_lt (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (xWord : ℕ) :
     evalFacSeed c U n_max θ xWord < 2 ^ SuccinctWhp.bWhp n_max := by
   unfold evalFacSeed
   dsimp only
