@@ -193,10 +193,12 @@ The original source's formula-size measure is not automatically encoded bit leng
   again uses a constructed native polynomial-time reduction, from `UNSAT`.
 - The zero-one integer-programming theorem does not prove the draft's general integer-programming
   NP membership. The draft's “clearly in NP” suppresses the small-solution theorem needed there.
-- [#4225](https://github.com/cslib-community/cslib-frontier/issues/4225) owns the small-formula
-  Cook–Levin strengthening and records later local-computability/generation milestones needed
-  by fine-grained consumers; current polynomial completeness
-  does not settle the SAT time–space claim in Chapter 5.
+- The small-formula Cook–Levin strengthening is `exists_cnf_of_mem_NTIME` and, clause by clause,
+  `exists_local_cnf_of_mem_NTIME` in
+  [TimeBound.lean](../CslibFrontier/Computability/Complexity/CookLevin/Quasilinear/TimeBound.lean):
+  `O(T log³ T)` clauses and variables. [#4225](https://github.com/cslib-community/cslib-frontier/issues/4225)
+  records the generation milestones that fine-grained consumers still need; neither theorem
+  settles the SAT time–space claim in Chapter 5.
 
 Recount of the 13 numbered Chapter 2 rows above: 13 Covered, 0 Partial, 0 Endpoint not
 located, 0 Source issue and 0 Unverified (including the stated native-model qualifications).
