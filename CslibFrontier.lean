@@ -8460,6 +8460,7 @@ public import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 public import CslibFrontier.Computability.Complexity.Classes.MIP.PCP
 public import CslibFrontier.Computability.Distributed.Paxos.Liveness.AsyncQuorumProtocol
 public import CslibFrontier.Foundations.Combinatorics.Sunflower.Closure
+public import CslibFrontier.Computability.Circuit.Boolean.Formula.FormulaApproxDegree
 public import CslibFrontier.Computability.Circuit.Boolean.WeightedThreshold.Potential
 public import CslibFrontier.Crypto.Computational.SIS.ModuleEncryption.Native
 public import CslibFrontier.Probability.Spread.Duality
