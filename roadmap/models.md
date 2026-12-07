@@ -37,7 +37,6 @@ Part of the [roadmap](../ROADMAP.md), which explains what an entry is and when o
 - **PAC-Bayes** ([#4916](https://github.com/cslib-community/cslib-frontier/issues/4916)): the Maurer–Seeger `kl` form on general measurable hypothesis spaces and with Maurer's `2√m` constant, and PAC-Bayes margin bounds for linear predictors.
 - **Rademacher complexity** ([#3297](https://github.com/cslib-community/cslib-frontier/issues/3297)): the population generalization, agnostic ERM and margin bounds on general measurable domains rather than finite ones.
   Also local Rademacher complexity.
-- **Linear predictors** ([#4919](https://github.com/cslib-community/cslib-frontier/issues/4919)): kernel classes.
 - **Stability and regularization** ([#4917](https://github.com/cslib-community/cslib-frontier/issues/4917)): high-probability stability bounds (Bousquet–Elisseeff, Feldman–Vondrák) and the stability of SGD.
 - **Online-to-batch conversion** ([#4918](https://github.com/cslib-community/cslib-frontier/issues/4918)): a high-probability SGD bound, `log T / T` rates for strongly convex losses and running-time bounds.
 - **Multiclass and real-valued learning** ([#5084](https://github.com/cslib-community/cslib-frontier/issues/5084)): the lower bounds of the multiclass fundamental theorem (Shalev-Shwartz–Ben-David, Theorem 29.3) and its extension beyond countable domains; pseudo-dimension and fat-shattering dimension.
