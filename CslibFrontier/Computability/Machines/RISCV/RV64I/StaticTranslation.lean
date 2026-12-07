@@ -174,6 +174,45 @@ The final translation failure is unreachable for a successful store, but remains
     return ⟨⟨retired.state.registers, write64 state.memory physical value⟩, retired.observation⟩
   | _ => return ⟨⟨retired.state.registers, state.memory⟩, retired.observation⟩
 
+/-- A successful translated store writes its reported word at the translated physical address,
+after checking every virtual byte's permission. Other retirements preserve physical memory. -/
+theorem StaticPageMap.step_memory {map : StaticPageMap} {start : MemoryState}
+    {retired : MemoryRetired} (step : map.step start = .ok retired) :
+    match retired.observation.access with
+    | some (.store64 address value) =>
+      ∃ physical, map.translate address = some physical ∧
+        retired.state.memory = write64 start.memory physical value ∧ address.toNat % 8 = 0 ∧
+        ∀ i ∈ List.range 8, map.writable (address + BitVec.ofNat 64 i) = true
+    | _ => retired.state.memory = start.memory := by
+  cases localStep : memoryStep map.writable ⟨start.registers, map.view start.memory⟩ with
+  | error fault => simp [StaticPageMap.step, localStep, bind, Except.bind] at step
+  | ok result =>
+    have effect := memoryStep_memory localStep
+    cases access : result.observation.access with
+    | none =>
+      simp only [StaticPageMap.step, localStep, access, pure, Except.pure, bind, Except.bind,
+        Except.ok.injEq] at step
+      subst retired
+      simp [access]
+    | some event =>
+      cases event with
+      | load64 address value =>
+        simp only [StaticPageMap.step, localStep, access, pure, Except.pure, bind, Except.bind,
+          Except.ok.injEq] at step
+        subst retired
+        simp [access]
+      | store64 address value =>
+        rw [access] at effect
+        cases translated : map.translate address with
+        | none =>
+          simp [StaticPageMap.step, localStep, access, translated, bind, Except.bind, throw] at step
+        | some physical =>
+          simp only [StaticPageMap.step, localStep, access, translated, pure, Except.pure,
+            bind, Except.bind, Except.ok.injEq] at step
+          subst retired
+          simp only [access]
+          exact ⟨physical, translated, rfl, effect.2.1, fun i hi => (effect.2.2 i hi).2⟩
+
 /-- Each successful translated step projects exactly to the shared flat byte-memory semantics,
 including its complete post-memory and retirement observation. -/
 theorem StaticPageMap.step_view {map : StaticPageMap} (injective : map.Injective)
