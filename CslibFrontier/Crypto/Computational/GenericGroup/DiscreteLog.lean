@@ -86,7 +86,7 @@ variable {q : ℕ} {S : Type}
 /-- The discrete-logarithm game in the generic group model ([BonehShoup2023], Theorem 16.3): a
 uniform injective labeling `L` and a uniform `α`; the adversary gets `L 1` and `L α`, runs against
 the group oracle of `L`, and wins when it outputs `α`. -/
-noncomputable def dlogGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
+@[expose] noncomputable def dlogGame [NeZero q] [Fintype S] [Nonempty (ZMod q ↪ S)]
     (A : S → S → ProbOracleComp (GroupOracleSpec q S) (ZMod q)) : Game := do
   let L ← PMF.uniformOfFintype (ZMod q ↪ S)
   let α ← PMF.uniformOfFintype (ZMod q)

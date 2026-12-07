@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Scan
-import Mathlib.Tactic.Ring
 
 /-!
 # Gathering
@@ -37,10 +36,8 @@ private lemma flatMap_gathered (Z : Fin k → ZTrack Symbol) {J : ℕ} (hV : (Z 
     (w : Bool) (j : ℕ) :
     (List.range (zs (j + 1))).flatMap (gathered i Z s w) =
       (if w then [(Z i).center] else []) ++ (List.range (j + 1)).flatMap ((Z i).zone s) := by
-  have := flatMap_cells (l := (Z i).zone s) (c := if w then [(Z i).center] else []) j
-    fun j' _ => by rcases hV.length s j' with h | h | h <;> rw [h] <;> simp [pow_succ]
-  rw [← this]
-  rfl
+  exact flatMap_cells (l := (Z i).zone s) (c := if w then [(Z i).center] else []) j
+    fun j' _ => hV.zone_length_le s j'
 
 variable {tm q mv i p out}
 
@@ -96,50 +93,117 @@ lemma step_end_pass (ph : Phase) (nx : Next) (Z : Fin k → ZTrack Symbol) {J j 
   simp only [Option.elim_none]
   congr 1; simp
 
+/-- The destination pass reads the side opposite the move, and the source pass reads its side. -/
+private def gatherSide (mv : Fin k → SignType) (i : Fin k) (destination : Bool) : Side :=
+  if destination then (srcSide mv i).other else srcSide mv i
+
+private def gatherPhase (destination seen : Bool) : Phase :=
+  if destination then .gatherD seen else .gatherS seen
+
+/-- Put the collected symbols in the selected field, keeping the other list on work tape 1. -/
+private def gatherTape (destination : Bool) (other collected : List (Option Symbol)) :
+    ℤ → Option (HSym k Symbol) :=
+  if destination then encB other collected else encB collected other
+
+private def gatherWrite (destination : Bool) (b : BCell Symbol) (v : Option Symbol) :
+    BCell Symbol :=
+  if destination then { b with d := some v } else { b with s := some v }
+
+private lemma gatherTape_append (destination : Bool) (other collected : List (Option Symbol))
+    (v : Option Symbol) :
+    Function.update (gatherTape (k := k) destination other collected) ((collected.length : ℤ) + 1)
+        (bWrite (gatherWrite destination
+          (readB (gatherTape (k := k) destination other collected ((collected.length : ℤ) + 1)))
+          v)) =
+      gatherTape destination other (collected ++ [v]) := by
+  have hpos : 0 < (collected.length : ℤ) + 1 := by lia
+  have hnat : ((collected.length : ℤ) + 1).toNat = collected.length + 1 := by lia
+  cases destination
+  · simpa only [gatherTape, Bool.false_eq_true, ↓reduceIte, gatherWrite, readB_encB_pos _ _ hpos,
+      hnat] using encB_update_s (k := k) collected other v
+  · simpa only [gatherTape, ↓reduceIte, gatherWrite, readB_encB_pos _ _ hpos, hnat] using
+      encB_update_d (k := k) other collected v
+
+/-- A zone cell contributes its symbol when the selected track slot is filled. -/
+private lemma opTr_gather_zone (destination seen : Bool) (c : ACell k Symbol)
+    (b : BCell Symbol) (hc : c.center = false) (hns : (seen && c.start) = false) :
+    opTr q mv i (gatherPhase destination seen) (some c) b =
+      match c.part (gatherSide mv i destination) i with
+      | none => act none 1 none 0 (some (.op q mv i (gatherPhase destination (seen || c.trig))))
+      | some v => act none 1 (some (bWrite (gatherWrite destination b v))) 1
+          (some (.op q mv i (gatherPhase destination (seen || c.trig)))) := by
+  cases destination <;>
+    simp only [gatherSide, gatherPhase, Bool.false_eq_true, ↓reduceIte, opTr, hc, hns]
+  · cases c.part (srcSide mv i) i <;> rfl
+  · cases c.part (srcSide mv i).other i <;> rfl
+
 variable (tm q mv i p out) in
-private lemma step_gather_zone (Z : Fin k → ZTrack Symbol) {J j t : ℕ} (hj : j < J)
-    (ht0 : 1 ≤ t) (ht : t < zs (j + 1)) (ph : Bool → Phase) (side : Side) (w : Bool)
-    (B : List (Option Symbol) → ℤ → Option (HSym k Symbol))
-    (hnone : ∀ c : ACell k Symbol, c.center = false → (decide (zs j < t) && c.start) = false →
-      c.part side i = none →
-      opTr q mv i (ph (decide (zs j < t))) (some c)
-        (readB (B ((List.range t).flatMap (gathered i Z side w))
-          (((List.range t).flatMap (gathered i Z side w)).length + 1))) =
-      act none 1 none 0 (some (.op q mv i (ph (decide (zs j < t) || c.trig)))))
-    (hsome : ∀ (c : ACell k Symbol) (v : Option Symbol), c.center = false →
-      (decide (zs j < t) && c.start) = false → c.part side i = some v →
-      ∃ b', opTr q mv i (ph (decide (zs j < t))) (some c)
-        (readB (B ((List.range t).flatMap (gathered i Z side w))
-          (((List.range t).flatMap (gathered i Z side w)).length + 1))) =
-        act none 1 (some b') 1 (some (.op q mv i (ph (decide (zs j < t) || c.trig)))) ∧
-      Function.update (B ((List.range t).flatMap (gathered i Z side w)))
-        (((List.range t).flatMap (gathered i Z side w)).length + 1) b' =
-      B (((List.range t).flatMap (gathered i Z side w)) ++ [v])) :
-    (hennieStearns tm).step (C q mv i p out (ph (decide (zs j < t))) (encA Z J (some j))
-        (B ((List.range t).flatMap (gathered i Z side w))) t
-        (((List.range t).flatMap (gathered i Z side w)).length + 1)) =
-      C q mv i p out (ph (decide (zs j < t + 1))) (encA Z J (some j))
-        (B ((List.range (t + 1)).flatMap (gathered i Z side w))) (t + 1)
-        (((List.range (t + 1)).flatMap (gathered i Z side w)).length + 1) := by
-  let L : ℕ → List (Option Symbol) := fun u => (List.range u).flatMap (gathered i Z side w)
-  have hL : L (t + 1) = L t ++ gathered i Z side w t := by
-    simp [L, List.range_succ, List.flatMap_append]
-  have hl : lvl t < J := by have := lvl_lt_of_lt_zs ht0 ht; omega
-  have hns := gather_no_stop Z t ht0 ht
-  have htr := trig_zoneCell (j := j) Z t ht0
-  rw [step_op, readA_encA_nat, aCell_of_lt ht0 hl]
-  rcases hv : ((Z i).zone side (lvl t))[off t]? with _ | v
-  · rw [hnone _ rfl hns (by rw [part_zoneCell, hv]), htr, decide_lt_or_eq, act_apply]
-    have hstep : L (t + 1) = L t := by rw [hL]; simp [gathered, show t ≠ 0 by omega, hv]
-    simp only [Option.elim_none]
-    rw [show (List.range (t + 1)).flatMap (gathered i Z side w) = L t from hstep]
-    congr 1
-  · obtain ⟨b', hop, hupd⟩ := hsome _ v rfl hns (by rw [part_zoneCell, hv])
-    rw [hop, htr, decide_lt_or_eq, act_apply]
-    have hstep : L (t + 1) = L t ++ [v] := by rw [hL]; simp [gathered, show t ≠ 0 by omega, hv]
-    simp only [Option.elim_none, Option.elim_some]
-    rw [hupd, show (List.range (t + 1)).flatMap (gathered i Z side w) = L t ++ [v] from hstep]
-    congr 1; simp [L]
+/-- Both passes scan the zone cells in order. The destination pass also collects the center,
+and each pass returns to the state for the next operation. -/
+private lemma runFrom_gather_pass (destination : Bool) (other : List (Option Symbol))
+    (Z : Fin k → ZTrack Symbol) {J j : ℕ} (hV : (Z i).Valid J) (hj : j < J) :
+    let L := (if destination then [(Z i).center] else []) ++
+      (List.range (j + 1)).flatMap ((Z i).zone (gatherSide mv i destination))
+    (hennieStearns tm).runFrom
+        (C q mv i p out (gatherPhase destination false) (encA Z J (some j))
+          (gatherTape destination other []) 0 1)
+        (zs (j + 1) + 1) =
+      C q mv i p out (.back (if destination then .gatherS else .writeS)) (encA Z J (some j))
+        (gatherTape destination other L) (zs (j + 1) - 1) (L.length + 1) := by
+  dsimp only
+  let cell := gathered i Z (gatherSide mv i destination) destination
+  let L (t : ℕ) := (List.range t).flatMap cell
+  let G (t : ℕ) := C q mv i p out (gatherPhase destination (decide (zs j < t))) (encA Z J (some j))
+    (gatherTape destination other (L t)) t ((L t).length + 1)
+  have hstep : ∀ t < zs (j + 1), (hennieStearns tm).step (G t) = G (t + 1) := by
+    intro t ht
+    have hL : L (t + 1) = L t ++ cell t := by
+      simp only [L, List.range_succ, List.flatMap_append, List.flatMap_singleton]
+    dsimp only [G]
+    rw [hL, step_op, readA_encA_nat]
+    rcases Nat.eq_zero_or_pos t with rfl | ht0
+    · -- At the center only the destination pass writes and advances on the collection tape.
+      have hseen : decide (zs j < 0 + 1) = false :=
+        decide_eq_false (not_lt.2 (one_le_zs j))
+      have hc : (centerCell Z).r i = some (Z i).center := rfl
+      rw [aCell_zero, hseen]
+      cases destination
+      · simp only [gatherPhase, Bool.false_eq_true, ↓reduceIte, Nat.not_lt_zero, decide_false, opTr,
+          centerCell_center, act_apply, Option.elim_none, cell, gathered, List.append_nil]
+        rfl
+      · have happend := gatherTape_append (k := k) true other (L 0) (Z i).center
+        simp only [gatherWrite, ↓reduceIte] at happend
+        rw [show cell 0 = [(Z i).center] by rfl]
+        simp only [Nat.not_lt_zero, decide_false, gatherPhase, ↓reduceIte, opTr, centerCell_center,
+          hc, act_apply, Option.elim_none, Option.elim_some]
+        rw [happend]
+        rfl
+    · have hl : lvl t < J := (lvl_lt_of_lt_zs ht0 ht).trans_le (Nat.succ_le_of_lt hj)
+      have hnext : (decide (zs j < t) || (zoneCell Z (some j) t).trig) =
+          decide (zs j < t + 1) := by
+        rw [trig_zoneCell Z t ht0, decide_lt_or_eq]
+      rw [aCell_of_lt ht0 hl,
+        opTr_gather_zone _ _ _ _ (zoneCell_center Z _ _) (gather_no_stop Z t ht0 ht),
+        part_zoneCell, hnext]
+      simp only [cell, gathered, Nat.ne_of_gt ht0, ↓reduceIte]
+      cases ((Z i).zone (gatherSide mv i destination) (lvl t))[off t]?
+      · simp only [Option.toList_none, List.append_nil, act_apply, Option.elim_none]
+        congr 1
+      · simp only [Option.toList_some, act_apply, Option.elim_none, Option.elim_some,
+          gatherTape_append, List.length_append, List.length_singleton, Nat.cast_add, Nat.cast_one]
+        rfl
+  have hrun := runFrom_of_step tm (W := zs (j + 1)) hstep
+  simp only [G, L, List.range_zero, List.flatMap_nil, List.length_nil, Nat.cast_zero, zero_add,
+    Nat.not_lt_zero, decide_false] at hrun
+  rw [runFrom_add, hrun, runFrom_one, flatMap_gathered _ _ hV,
+    decide_eq_true (zs_strictMono (Nat.lt_succ_self j))]
+  apply step_end_pass
+  intro a ha
+  cases a with
+  | none => cases destination <;> rfl
+  | some c =>
+    obtain ⟨hc, hs⟩ := ha c rfl
+    cases destination <;> simp [gatherPhase, opTr, hc, hs]
 
 variable (tm q mv i p out) in
 /-- **Gathering the other side.** From the center, the machine collects the center and the
@@ -152,43 +216,8 @@ lemma runFrom_gatherD (Z : Fin k → ZTrack Symbol) {J j : ℕ} (hV : (Z i).Vali
         (encB [] ((Z i).center :: (List.range (j + 1)).flatMap ((Z i).zone (srcSide mv i).other)))
         (zs (j + 1) - 1)
         (((Z i).center :: (List.range (j + 1)).flatMap ((Z i).zone (srcSide mv i).other)).length +
-          1) := by
-  set o := (srcSide mv i).other
-  let Dl : ℕ → List (Option Symbol) := fun t => (List.range t).flatMap (gathered i Z o true)
-  have hrun := runFrom_of_step tm (G := fun t => C q mv i p out
-    (.gatherD (decide (zs j < t))) (encA Z J (some j)) (encB [] (Dl t)) t ((Dl t).length + 1))
-    (W := zs (j + 1)) fun t ht => by
-      rcases Nat.eq_zero_or_pos t with rfl | ht0
-      · rw [step_op, readA_encA_nat, readB_encB_pos _ _ (by omega),
-          show (((Dl 0).length : ℤ) + 1).toNat = (Dl 0).length + 1 by omega]
-        simp only [aCell_zero, opTr, centerCell_center, ↓reduceIte, act_apply, Option.elim_none,
-          Option.elim_some]
-        have hc : (centerCell Z).r i = some (Z i).center := rfl
-        rw [hc]
-        have := encB_update_d (k := k) [] (Dl 0) (Z i).center
-        simp only [Dl, List.range_zero, List.flatMap_nil, List.length_nil, zero_add] at this ⊢
-        rw [this, show decide (zs j < 0 + 1) = false by have := one_le_zs j; simp; omega]
-        simp [gathered]
-      · exact step_gather_zone tm q mv i p out Z hj ht0 ht .gatherD o true (encB [])
-          (fun c hc hns hp => by simp [opTr, hc, hns, hp, o])
-          (fun c v hc hns hp => ⟨bWrite { bCell [] (Dl t) ((Dl t).length + 1) with d := some v },
-            by
-              rw [readB_encB_pos _ _ (by omega),
-                show (((Dl t).length : ℤ) + 1).toNat = (Dl t).length + 1 by omega]
-              simp only [opTr, hc, hns, hp, o, Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
-              rfl,
-            encB_update_d (k := k) [] (Dl t) v⟩)
-  have hfin : (List.range (zs (j + 1))).flatMap (gathered i Z o true) =
-      (Z i).center :: (List.range (j + 1)).flatMap ((Z i).zone o) :=
-    flatMap_gathered i Z hV o true j
-  simp only [Dl, List.range_zero, List.flatMap_nil, List.length_nil, Nat.cast_zero, zero_add,
-    Nat.not_lt_zero, decide_false] at hrun
-  rw [runFrom_add, hrun, runFrom_one, hfin,
-    show decide (zs j < zs (j + 1)) = true by simp [zs_strictMono (Nat.lt_succ_self j)]]
-  exact step_end_pass tm q mv i p out (.gatherD true) .gatherS Z (some j) _ _ fun a ha => by
-    rcases a with _ | c
-    · rfl
-    · obtain ⟨h1, h2⟩ := ha c rfl; simp [opTr, h1, h2]
+          1) :=
+  runFrom_gather_pass tm q mv i p out true [] Z hV hj
 
 variable (tm q mv i p out) in
 /-- **Gathering the side of the move.** From the center, the machine collects the symbols of the
@@ -201,37 +230,7 @@ lemma runFrom_gatherS (Z : Fin k → ZTrack Symbol) {J j : ℕ} (hV : (Z i).Vali
       C q mv i p out (.back .writeS) (encA Z J (some j))
         (encB ((List.range (j + 1)).flatMap ((Z i).zone (srcSide mv i))) D)
         (zs (j + 1) - 1)
-        (((List.range (j + 1)).flatMap ((Z i).zone (srcSide mv i))).length + 1) := by
-  set o := srcSide mv i
-  let Sl : ℕ → List (Option Symbol) := fun t => (List.range t).flatMap (gathered i Z o false)
-  have hrun := runFrom_of_step tm (G := fun t => C q mv i p out
-    (.gatherS (decide (zs j < t))) (encA Z J (some j)) (encB (Sl t) D) t ((Sl t).length + 1))
-    (W := zs (j + 1)) fun t ht => by
-      rcases Nat.eq_zero_or_pos t with rfl | ht0
-      · rw [step_op, readA_encA_nat]
-        simp only [aCell_zero, opTr, centerCell_center, ↓reduceIte, act_apply, Option.elim_none]
-        rw [show decide (zs j < 0 + 1) = false by have := one_le_zs j; simp; omega,
-          show Sl (0 + 1) = Sl 0 by simp [Sl, gathered]]
-        congr 1
-      · exact step_gather_zone tm q mv i p out Z hj ht0 ht .gatherS o false (encB · D)
-          (fun c hc hns hp => by simp [opTr, hc, hns, hp, o])
-          (fun c v hc hns hp => ⟨bWrite { bCell (Sl t) D ((Sl t).length + 1) with s := some v },
-            by
-              rw [readB_encB_pos _ _ (by omega),
-                show (((Sl t).length : ℤ) + 1).toNat = (Sl t).length + 1 by omega]
-              simp only [opTr, hc, hns, hp, o, Bool.false_eq_true, ↓reduceIte, Option.isSome_some]
-              rfl,
-            encB_update_s (k := k) (Sl t) D v⟩)
-  have hfin : (List.range (zs (j + 1))).flatMap (gathered i Z o false) =
-      (List.range (j + 1)).flatMap ((Z i).zone o) :=
-    flatMap_gathered i Z hV o false j
-  simp only [Sl, List.range_zero, List.flatMap_nil, List.length_nil, Nat.cast_zero, zero_add,
-    Nat.not_lt_zero, decide_false] at hrun
-  rw [runFrom_add, hrun, runFrom_one, hfin,
-    show decide (zs j < zs (j + 1)) = true by simp [zs_strictMono (Nat.lt_succ_self j)]]
-  exact step_end_pass tm q mv i p out (.gatherS true) .writeS Z (some j) _ _ fun a ha => by
-    rcases a with _ | c
-    · rfl
-    · obtain ⟨h1, h2⟩ := ha c rfl; simp [opTr, h1, h2]
+        (((List.range (j + 1)).flatMap ((Z i).zone (srcSide mv i))).length + 1) :=
+  runFrom_gather_pass tm q mv i p out false D Z hV hj
 
 end Turing.MultiTapeTM.HennieStearns

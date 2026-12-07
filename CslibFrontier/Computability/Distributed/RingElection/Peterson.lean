@@ -12,6 +12,7 @@ public import Cslib.Foundations.Semantics.LTS.Basic
 public import CslibFrontier.Computability.Distributed.RingElection.ChangRoberts
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Finset.ApplyUpdate
+import Mathlib.Algebra.Group.Action.Defs
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Card
 import Mathlib.Tactic.Abel
