@@ -8,7 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.FineGrained.PPSZ.Defs
-public import Mathlib.Data.List.Sections
+public import CslibFrontier.Foundations.Data.List.Sections
 
 /-!
 # Deciding w-implication by a finite search
@@ -135,14 +135,6 @@ theorem satExt_congr {ρ : Fin n → Option Bool} {ψ ψ' : CNF (Fin n)}
     (h : ∀ c, c ∈ ψ ↔ c ∈ ψ') : SatExt ρ ψ ↔ SatExt ρ ψ' := by
   simp only [SatExt, CNF.eval, List.all_eq_true, h]
 
-/-- Sections of `n` copies of `l` are the lists of length `n` with entries in `l`. -/
-theorem mem_sections_replicate {α : Type*} {l : List α} {k : ℕ} {f : List α} :
-    f ∈ (List.replicate k l).sections ↔ f.length = k ∧ ∀ a ∈ f, a ∈ l := by
-  rw [List.mem_sections]
-  induction f generalizing k with
-  | nil => cases k <;> simp
-  | cons a f ih => cases k <;> simp [List.replicate_succ, ih, and_left_comm]
-
 /-- **The finite search deciding w-implication**: `τ` sets `x` to `b`, or some choice of `w`
 clauses of `φ` has no compatible choice of literals under `τ` with `x` set to `!b`. -/
 def impliedTest (φ : CNF (Fin n)) (w : ℕ) (τ : Fin n → Option Bool) (x : Fin n) (b : Bool) :
@@ -185,7 +177,7 @@ theorem wImplied_iff_test (φ : CNF (Fin n)) (w : ℕ) (τ : Fin n → Option Bo
     · rintro ⟨_ | ⟨c₀, ψ'⟩, hsub, hlen, hsat⟩
       · exact absurd (satExt_nil ρ) hsat
       refine ⟨c₀ :: ψ' ++ List.replicate (w - (ψ'.length + 1)) c₀, ?_, ?_⟩
-      · rw [mem_sections_replicate]
+      · rw [List.mem_sections_replicate]
         refine ⟨by simp at hlen ⊢; omega, fun c hc => ?_⟩
         exact (List.mem_append.mp hc).elim (hsub c)
           fun h => List.eq_of_mem_replicate h ▸ hsub c₀ List.mem_cons_self
@@ -193,7 +185,7 @@ theorem wImplied_iff_test (φ : CNF (Fin n)) (w : ℕ) (τ : Fin n → Option Bo
         exact (List.mem_append.mp hc).elim id fun h =>
           List.eq_of_mem_replicate h ▸ List.mem_cons_self
     · rintro ⟨cs, hcs, hsat⟩
-      rw [mem_sections_replicate] at hcs
+      rw [List.mem_sections_replicate] at hcs
       exact ⟨cs, hcs.2, hcs.1.le, hsat⟩
   have hdec : ∀ cs : CNF (Fin n), ¬SatExt ρ cs ↔ (!cs.sections.any (compatible ρ)) = true := by
     grind [satExt_iff]

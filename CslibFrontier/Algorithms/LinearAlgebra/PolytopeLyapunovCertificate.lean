@@ -158,16 +158,13 @@ theorem posSemidef_of_check (h : c.check n As P = true) :
       (-(((ofLists n n A).map ((↑) : ℚ → ℝ))ᵀ * (ofLists n n P).map ((↑) : ℚ → ℝ) +
         (ofLists n n P).map ((↑) : ℚ → ℝ) * (ofLists n n A).map ((↑) : ℚ → ℝ) +
         (2 * (c.rate : ℝ)) • (ofLists n n P).map ((↑) : ℚ → ℝ))).PosSemidef := by
-  simp only [check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, List.all_eq_true] at h
+  simp only [check, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq, all_zip_iff] at h
   obtain ⟨⟨⟨hα, hP⟩, hlen⟩, hall⟩ := h
   have hPs : (ofLists n n P)ᵀ = ofLists n n P := by
     rw [c.P.eq_of_factors (Bool.and_eq_true_iff.1 hP).1, LDLCert.transpose_LDLt]
   refine ⟨hα, c.P.posDef_of_checkPosDef hP, fun A hA => ?_⟩
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem hA
-  have hi' : i < (As.zip c.vertices).length := by rw [List.length_zip, ← hlen, min_self]; exact hi
-  have hmem : (As.zip c.vertices)[i]'hi' ∈ As.zip c.vertices := List.getElem_mem _
-  rw [List.getElem_zip] at hmem
-  obtain ⟨hQ, hd⟩ := hall _ hmem
+  obtain ⟨hQ, hd⟩ := hall i hi (by omega)
   have h := LDLCert.posSemidef_of_factorsLyapunovResidual hPs hQ (by simpa using hd)
   rw [ofLists_shiftRows, map_ratCast_sub_smul_one, Rat.cast_neg, shift_lyapunov] at h
   exact h

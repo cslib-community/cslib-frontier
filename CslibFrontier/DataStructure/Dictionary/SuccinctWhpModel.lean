@@ -804,22 +804,17 @@ maintain dense coordinates `0 .. bktCount b - 1`, followed by `overmarsStep` on 
 /-- Backyard pool allocation substep of `fastInsert` at coordinate `(b, X)`. -/
 @[expose] def fastInsertAlloc (n_max b X : ℕ) (fs : FastState) : FastState :=
   let cf := capFrontWhp n_max
-  let allocTriple :=
-    if cf ≤ X then
-      let k := X - cf
-      let top' := fs.poolFreeTop - 1
-      let pSlot := fs.poolFreeStack top'
-      (Function.update fs.backPtr b (Function.update (fs.backPtr b) k pSlot),
-       (top',
-        Function.update fs.poolOwner pSlot (b * capBackWhp n_max + k)))
-    else
-      (fs.backPtr, (fs.poolFreeTop, fs.poolOwner))
-  let bp' := allocTriple.1
-  let rest := allocTriple.2
+  let k := X - cf
+  let top' := fs.poolFreeTop - 1
+  let pSlot := fs.poolFreeStack top'
   { fs with
-    backPtr := bp'
-    poolFreeTop := rest.1
-    poolOwner := rest.2 }
+    backPtr := if cf ≤ X then
+      Function.update fs.backPtr b (Function.update (fs.backPtr b) k pSlot)
+      else fs.backPtr
+    poolFreeTop := if cf ≤ X then top' else fs.poolFreeTop
+    poolOwner := if cf ≤ X then
+      Function.update fs.poolOwner pSlot (b * capBackWhp n_max + k)
+      else fs.poolOwner }
 
 /-- Fresh-key insertion substep of `fastInsert` prior to `overmarsStep`. -/
 @[expose] def fastInsertFresh (c n_max b X q_val v rKey fp lIdx : ℕ)

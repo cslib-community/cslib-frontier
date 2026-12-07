@@ -595,6 +595,530 @@ class ProofLengthsTests(unittest.TestCase):
             finally:
                 pl.ROOT = old_root
 
+    def test_report_changes_per_file_summary_silent_for_small_pr_and_tactic_defs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            small = repo / "CslibFrontier" / "Small.lean"
+            small.write_text("theorem base : True := by\n  trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Small +4 proof-line change plus long `def`/`instance := by` bodies (>100 lines each,
+            # exceeding both LONG_PROOF=60 and LARGE_FILE_DELTA=100; proof_lengths.py ignores them,
+            # matching policy/review.md).
+            small.write_text(
+                "theorem base : True := by\n  trivial\n"
+                "theorem tiny_add : True := by\n" + "  trivial\n" * 4
+                + "def long_tactic_def : Nat := by\n" + "  have _ : True := trivial\n" * 105 + "  exact 0\n"
+                + "instance long_tactic_inst : Nonempty Nat := by\n"
+                + "  have _ : True := trivial\n" * 105 + "  exact ⟨0⟩\n",
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "small-plus-tactic-defs")
+            c2 = git("rev-parse", "HEAD")
+
+            # Exactly at LARGE_FILE_DELTA (+100 net lines): still silent.
+            small.write_text(
+                "theorem base : True := by\n  trivial\n"
+                + "theorem block_a : True := by\n" + "  trivial\n" * 50
+                + "theorem block_b : True := by\n" + "  trivial\n" * 50,
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "at-boundary")
+            c3 = git("rev-parse", "HEAD")
+
+            summary_path = repo / "summary.md"
+            old_root = pl.ROOT
+            old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+            try:
+                pl.ROOT = repo
+                for rev in (c2, c3):
+                    summary_path.write_text("", encoding="utf-8")
+                    buf = io.StringIO()
+                    with contextlib.redirect_stdout(buf):
+                        pl.main(["--base", c1, "--ref", rev, "--github"])
+                    out = buf.getvalue()
+                    self.assertIn("0 added or lengthened proofs over 60 lines", out)
+                    self.assertNotIn("### Per-file proof-body summary (advisory)", out)
+                    self.assertNotIn("long_tactic_def", out)
+                    self.assertNotIn("long_tactic_inst", out)
+                    self.assertNotIn("### Per-file proof-body summary (advisory)",
+                                     summary_path.read_text(encoding="utf-8"))
+            finally:
+                pl.ROOT = old_root
+                if old_summary is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_report_changes_per_file_summary_triggers_on_large_delta_without_long_proofs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            big = repo / "CslibFrontier" / "ManyShort.lean"
+            tiny = repo / "CslibFrontier" / "Tiny.lean"
+            big.write_text("theorem old_t : True := by\n  trivial\n", encoding="utf-8")
+            tiny.write_text("theorem keep : True := by\n  trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Add +120 net proof lines spread across six 20-line public theorems (0 proofs > 60 lines),
+            # plus an unrelated +4-line change in Tiny.lean.
+            short_thms = "".join(
+                f"theorem short_{i} : True := by\n" + "  trivial\n" * 20 for i in range(1, 7)
+            )
+            big.write_text("theorem old_t : True := by\n  trivial\n" + short_thms, encoding="utf-8")
+            tiny.write_text(
+                "theorem keep : True := by\n  trivial\n"
+                "theorem tiny : True := by\n" + "  trivial\n" * 4,
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "large-delta-short-theorems")
+            c2 = git("rev-parse", "HEAD")
+
+            summary_path = repo / "summary.md"
+            old_root = pl.ROOT
+            old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2, "--github"])
+                out = buf.getvalue()
+                self.assertIn("0 added or lengthened proofs over 60 lines", out)
+                self.assertIn("### Per-file proof-body summary (advisory)", out)
+                self.assertIn(
+                    "Net proof-body lines across 2 changed file(s): 2 -> 126 (+124); "
+                    "1 file(s) adding > 100 lines.",
+                    out,
+                )
+                self.assertIn(
+                    "Note: 1 file(s) add > 100 net proof-body lines despite 0 added or lengthened proofs > 60 lines.",
+                    out,
+                )
+                self.assertIn("| `CslibFrontier/ManyShort.lean` | 1 -> 121 | +120 |", out)
+                # Non-flagged file is omitted from the table.
+                self.assertNotIn("`CslibFrontier/Tiny.lean`", out)
+                self.assertIn("### Per-file proof-body summary (advisory)",
+                              summary_path.read_text(encoding="utf-8"))
+            finally:
+                pl.ROOT = old_root
+                if old_summary is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
+    def test_report_changes_note_qualifies_unchanged_long_proof(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            f = repo / "CslibFrontier" / "UnchangedLong.lean"
+            unchanged_long = "theorem pre_existing_long : True := by\n" + "  trivial\n" * 100
+            f.write_text(unchanged_long, encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            short_additions = "".join(
+                f"theorem s_{i} : True := by\n" + "  trivial\n" * 20 for i in range(1, 7)
+            )
+            f.write_text(unchanged_long + short_additions, encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "add-120-short")
+            c2 = git("rev-parse", "HEAD")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2])
+                out = buf.getvalue()
+                self.assertIn(
+                    "Note: 1 file(s) add > 100 net proof-body lines despite 0 added or lengthened proofs > 60 lines.",
+                    out,
+                )
+                # Adding a lengthened >60-line proof suppresses the "despite 0 ..." note.
+                f.write_text(
+                    unchanged_long + short_additions
+                    + "theorem newly_long : True := by\n" + "  trivial\n" * 70,
+                    encoding="utf-8",
+                )
+                git("add", ".")
+                git("commit", "-q", "-m", "add-long-proof")
+                c3 = git("rev-parse", "HEAD")
+                buf2 = io.StringIO()
+                with contextlib.redirect_stdout(buf2):
+                    pl.main(["--base", c1, "--ref", c3])
+                out2 = buf2.getvalue()
+                self.assertIn("### Per-file proof-body summary (advisory)", out2)
+                self.assertNotIn("despite 0 added or lengthened proofs > 60 lines", out2)
+            finally:
+                pl.ROOT = old_root
+
+    def test_report_changes_per_file_summary_caps_at_top_15_flagged_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            keep = repo / "CslibFrontier" / "Keep.lean"
+            keep.write_text("theorem k : True := by\n  trivial\n", encoding="utf-8")
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            keep.write_text(
+                "theorem k : True := by\n  trivial\n"
+                "theorem k2 : True := by\n  trivial\n",
+                encoding="utf-8",
+            )
+            for idx in range(1, 19):
+                f = repo / "CslibFrontier" / f"Big{idx:02d}.lean"
+                # 100 + idx lines spread across three short theorems (<= 40 lines each).
+                a = 35
+                b = 35
+                c = 30 + idx
+                f.write_text(
+                    f"theorem t1_{idx} : True := by\n" + "  trivial\n" * a
+                    + f"theorem t2_{idx} : True := by\n" + "  trivial\n" * b
+                    + f"theorem t3_{idx} : True := by\n" + "  trivial\n" * c,
+                    encoding="utf-8",
+                )
+            git("add", ".")
+            git("commit", "-q", "-m", "big18")
+            c2 = git("rev-parse", "HEAD")
+
+            old_root = pl.ROOT
+            try:
+                pl.ROOT = repo
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    pl.main(["--base", c1, "--ref", c2])
+                out = buf.getvalue()
+                self.assertIn("Showing top 15 of 18 files adding > 100 net proof-body lines", out)
+                self.assertIn("`CslibFrontier/Big18.lean`", out)
+                self.assertIn("`CslibFrontier/Big04.lean`", out)
+                self.assertNotIn("`CslibFrontier/Big03.lean`", out)
+                self.assertNotIn("`CslibFrontier/Keep.lean`", out)
+            finally:
+                pl.ROOT = old_root
+
+    def test_count_packed_semicolons_syntax_cases(self) -> None:
+        cases = (
+            ("no semicolons", "  intro x\n  exact x\n", 0),
+            ("two tactics", "  rw [h]; exact h2\n", 1),
+            ("three tactics", "  intro x; rw [h]; exact x\n", 2),
+            ("same-line lets", "  let a := 1; let b := 2; a + b\n", 2),
+            ("trailing eol semicolons", "  let a := 1;\n  let b := 2;\n  a + b\n", 0),
+            ("trailing semicolon before spaces", "  rw [h];   \n  exact h2\n", 0),
+            ("combinator excluded", "  cases x <;> cases y <;> rfl\n", 0),
+            ("combinator mixed with pack", "  intro x; cases x <;> rfl\n", 1),
+            ("tactic array excluded", "  split_ifs <;> [exact h1; exact h2; exact h3]\n", 0),
+            ("nested tactic array excluded", "  split_ifs <;> [by_cases h <;> [rfl; rfl]; exact h3]\n", 0),
+            ("packed inside tactic array parens and braces",
+             "  split_ifs <;> [(rw [h1]; exact h2); { intro x; exact x }]\n", 2),
+            ("packed inside nested brackets in tactic array",
+             "  split_ifs <;> [rw [show x = y by a; b]; rfl]\n", 1),
+            ("matrix literal excluded", "  let M := !![1, 2; 3, 4]\n", 0),
+            ("packed subproof inside matrix literal",
+             "  let M := !![(by rw [h]; exact 1), 2; 3, 4]\n", 1),
+            ("ram DSL flat statements excluded",
+             "  have h := exec (ram[a ← #1; b ← #2; c ← a + b])\n", 0),
+            ("ram_exact DSL multiline with nested blocks excluded",
+             "  have h := exec (ram_exact[\n"
+             "    a ← #1; b ← #2;\n"
+             "    if a < b then [a ← b; c ← #0] else [c ← #1; d ← #2];\n"
+             "    while a < c do [a ← *a; a ← a + b];\n"
+             "    d ← a])\n", 0),
+            ("pm DSL with field indexing and nested blocks excluded",
+             "  have h := exec (pm[r ← base[f]; base[f] ← r';\n"
+             "    if r = null then [a := b; c := d] else [e := f]; g := h])\n", 0),
+            ("ram DSL preserves packed subproof in quotation and parens",
+             "  have h := exec (ram[a ← #(by rw [h1]; exact 1); ⟪by rw [h2]; exact p⟫; b ← a])\n", 2),
+            ("ram DSL nested inside quotation excluded",
+             "  have h := exec (ram[a ← #1; ⟪ram[x ← #1; y ← #2]⟫; b ← #2])\n", 0),
+            ("param identifier not treated as ram DSL",
+             "  have h := param[by rw [a]; exact b]\n", 1),
+            ("program identifier not treated as ram DSL",
+             "  have h := program[by rw [a]; exact b]\n", 1),
+            ("dotted ram not treated as ram DSL",
+             "  have h := x.ram[by rw [a]; exact b]\n", 1),
+            ("myVar identifier not treated as Var notation",
+             "  have h := myVar[by rw [a]; exact b]\n", 1),
+            ("quantum approx notation excluded", "  have h : x ≈[φ; ε] y := hx\n", 0),
+            ("quantum family approx notation excluded", "  have h : A ≈ᶠ[μ, φ; δ] B := hA\n", 0),
+            ("laurent polynomial notation excluded",
+             "  obtain ⟨φ, hφ⟩ : ∃ φ, φ = algebraMap E E[T;T⁻¹] := ⟨_, rfl⟩\n"
+             "  have h : (1 : E[T; T⁻¹]) = 1 := rfl\n", 0),
+            ("cov Var eVar notations excluded",
+             "  have h1 := cov[fun x => ⟪u, x⟫, fun x => ⟪v, x⟫; stdGaussian]\n"
+             "  have h2 := Var[X; μ]\n"
+             "  have h3 := eVar[X; μ]\n", 0),
+            ("packed subproof inside cov still counted",
+             "  have h := cov[fun x => (by rw [h]; exact f x), g; μ]\n", 1),
+            ("idiomatic dsimp omega", "  have h := by dsimp only [T]; omega\n", 0),
+            ("idiomatic simp at linarith", "  simp [h] at hx ⊢; linarith\n", 0),
+            ("idiomatic simp_all grind", "  simp_all; grind\n", 0),
+            ("idiomatic multiline simp only nlinarith",
+             "  · simp only [bDiff, ha, hb, decide_true, ↓reduceIte,\n"
+             "      zero_ne_one, false_iff]; nlinarith\n", 0),
+            ("idiomatic multiline simp only with nested parens ring",
+             "  simp only [stratifiedPotential, h2, Finset.sum_singleton,\n"
+             "    Finset.sum_pair (by decide : (2 : ℕ) ≠ 3), pr₀]; ring\n", 0),
+            ("idiomatic multiline simp_all omega",
+             "  simp_all [a,\n"
+             "    b]; omega\n", 0),
+            ("multiline simp with packed subproof inside brackets",
+             "  simp only [a,\n"
+             "    (by rw [h]; exact b)]; ring\n", 1),
+            ("multiline simp followed by non-terminal norm_num",
+             "  simp only [a,\n"
+             "    b]; norm_num [h1, h2] at h; omega\n", 2),
+            ("separate-line simp does not exempt next line",
+             "  simp only [a]\n"
+             "  rw [b]; omega\n", 1),
+            ("tuple comma stops simp scan before next arm",
+             "  exact ⟨by simp only [a], by rw [b]; omega⟩\n", 1),
+            ("idiomatic two inline pairs",
+             "  exact f (by dsimp only [s]; omega) (by simp [h]; norm_num)\n", 0),
+            ("idiomatic pair beside packed tuple arm",
+             "  exact ⟨by simp [a]; norm_num, by rw [b]; exact c⟩\n", 1),
+            ("rw before idiomatic simp omega", "  rw [h]; simp [a]; omega\n", 1),
+            ("non-terminal norm_num", "  simp [a]; norm_num [h1, h2] at h; omega\n", 2),
+            ("unbalanced paren boundary", "  have h := (by simp [a]); omega\n", 1),
+            ("unbalanced bracket boundary", "  rw [show x = y by simp]; omega\n", 1),
+            ("simp followed by rw", "  simp [a]; rw [b]; omega\n", 2),
+            ("simp followed by ring_nf", "  simp [a]; ring_nf\n", 1),
+            ("simp_custom identifier", "  simp_custom; omega\n", 1),
+            ("qualified simp identifier", "  Foo.simp; omega\n", 1),
+        )
+        for label, body, expected in cases:
+            with self.subTest(case=label):
+                self.assertEqual(pl.count_packed_semicolons(body), expected)
+
+        # Comments, strings, raw strings, char literals, and statement-side `;` are ignored by scan().
+        source = (
+            'theorem masked (h : (by have := 1; omega : True)) : ";" = ";" := by\n'
+            "  -- a; b; c; d; e; f\n"
+            "  /- nested; /- inner; -/ outer; -/\n"
+            '  have s := "a; b; c; d"\n'
+            '  have r := r#"a; b; c; d"#\n'
+            "  have c := ';'\n"
+            "  rw [h1]; exact rfl  -- trailing; comment\n"
+        )
+        rows = pl.scan(source, "CslibFrontier/Mask.lean")
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["body_lines"], 4)
+        self.assertEqual(rows[0]["packed_semicolons"], 1)
+        self.assertEqual(rows[0]["unpacked_lines"], 5)
+
+    def test_semicolon_packed_proofs_thresholds_and_exclusions(self) -> None:
+        def mk_proof(name: str, plain_lines: int, packed_lines: int, tag: str = "step") -> str:
+            body = (
+                f"  have _{tag} := trivial\n" * plain_lines
+                + f"  rw [_{tag}]; exact _{tag}\n" * packed_lines
+            )
+            return f"theorem {name} : True := by\n{body}\n"
+
+        old = {
+            "CslibFrontier/A.lean": (
+                mk_proof("cross_100", 105, 4, "old")
+                + mk_proof("cross_60_mod", 62, 1, "old")
+                + mk_proof("noise_plus_one", 94, 4, "old")
+                + mk_proof("no_new_pack", 100, 10, "old")
+                + mk_proof("fewer_semis", 105, 15, "old")
+                + mk_proof("jump_only", 88, 2, "old")
+                + mk_proof("tiny_jump", 14, 0, "old")
+                + mk_proof("moved_verbatim", 40, 12, "same")
+                + mk_proof("moved_packed", 50, 2, "old")
+            ),
+        }
+        new = {
+            "CslibFrontier/A.lean": (
+                # Crosses >100 (95L, packed 4->10, +6, unpacked 105): flagged.
+                mk_proof("cross_100", 85, 10, "new")
+                # Crosses >60 (59L, packed 1->3, +2, unpacked 62): flagged.
+                + mk_proof("cross_60_mod", 56, 3, "new")
+                # Only +1 semicolon while crossing >100 (98L, packed 4->5): ignored.
+                + mk_proof("noise_plus_one", 93, 5, "new")
+                # Shrunk below 100 without adding semicolons (95L, packed 10->10): ignored.
+                + mk_proof("no_new_pack", 85, 10, "new")
+                # Decreased semicolons (95L, packed 15->10): ignored.
+                + mk_proof("fewer_semis", 85, 10, "new")
+                # +4 jump without crossing 60/100 (80L, packed 2->6, unpacked 86): flagged.
+                + mk_proof("jump_only", 74, 6, "new")
+                # Tiny proof <20 lines jumping +4 (12L, packed 0->4): ignored.
+                + mk_proof("tiny_jump", 8, 4, "new")
+                # New proof crossing >60 with 6 packed (58L, unpacked 64): flagged.
+                + mk_proof("new_cross_60", 52, 6, "new")
+                # New proof crossing >60 with only 5 packed (58L, unpacked 63): ignored.
+                + mk_proof("new_below_min", 53, 5, "new")
+                # New heavy proof >=20L with 8 packed (25L, unpacked 33): flagged.
+                + mk_proof("new_heavy", 17, 8, "new")
+                # Tiny new proof <20L with 8 packed (10L): ignored.
+                + mk_proof("new_tiny_heavy", 2, 8, "new")
+                # New proof crossing >200 (195L, packed 8, unpacked 203): flagged.
+                + mk_proof("new_cross_200", 187, 8, "new")
+            ),
+            "CslibFrontier/B.lean": (
+                # Verbatim move keeps same body -> ignored.
+                mk_proof("moved_verbatim", 40, 12, "same")
+                # Moved with body edit jumping 2->6 (+4) -> uses old count from A.lean.
+                + mk_proof("moved_packed", 44, 6, "moved")
+            ),
+        }
+
+        flagged = pl.semicolon_packed_proofs(old, new)
+        self.assertEqual(
+            [
+                (r["name"], r["body_lines"], r["old_packed_semicolons"], r["packed_semicolons"],
+                 r["delta_packed_semicolons"], r["crossed_thresholds"])
+                for r in flagged
+            ],
+            [
+                ("new_cross_200", 195, None, 8, None, (200,)),
+                ("cross_100", 95, 4, 10, 6, (100,)),
+                ("new_cross_60", 58, None, 6, None, (60,)),
+                ("cross_60_mod", 59, 1, 3, 2, (60,)),
+                ("jump_only", 80, 2, 6, 4, ()),
+                ("moved_packed", 50, 2, 6, 4, ()),
+                ("new_heavy", 25, None, 8, None, ()),
+            ],
+        )
+
+        # `warn_over=0` drops the 200-line threshold while keeping 60/100 and heavy packing.
+        flagged_no_warn = pl.semicolon_packed_proofs(old, new, warn_over=0)
+        by_name_nw = {r["name"]: r for r in flagged_no_warn}
+        self.assertEqual(by_name_nw["new_cross_200"]["crossed_thresholds"], ())
+        self.assertEqual(by_name_nw["cross_100"]["crossed_thresholds"], (100,))
+
+        # `long_proofs()` remains unaffected (physical body_lines > 60 only, preserving queue_pr.py).
+        self.assertEqual(
+            [r["name"] for r in pl.long_proofs(old, new)],
+            ["new_cross_200"],
+        )
+
+    def test_report_changes_semicolon_packing_notice_and_github_annotations(self) -> None:
+        def mk_proof(name: str, plain_lines: int, packed_lines: int, tag: str = "step") -> str:
+            body = (
+                f"  have _{tag} := trivial\n" * plain_lines
+                + f"  rw [_{tag}]; exact _{tag}\n" * packed_lines
+            )
+            return f"theorem {name} : True := by\n{body}\n"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            repo, git = self._init_temp_repo(tmp)
+            target = repo / "CslibFrontier" / "Packed.lean"
+            target.write_text(
+                mk_proof("welfare_bound", 110, 7, "old")
+                + mk_proof("revenue_bound", 100, 4, "old"),
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "base")
+            c1 = git("rev-parse", "HEAD")
+
+            # Clean refactor using `<;>`, `<;> [...]`, `!![...]`, `ram_exact[...]`, and idiomatic
+            # single-/multi-line `simp`/`dsimp; closer`: silent.
+            target.write_text(
+                "theorem welfare_bound : True := by\n"
+                + "  have _ := by dsimp only [x]; omega\n" * 10
+                + "  · simp only [a, b,\n      c, d]; nlinarith\n" * 5
+                + "  have _ := exec (ram_exact[a ← #1; b ← #2; if a < b then [a ← b; c ← #0] else [c ← #1]])\n" * 5
+                + "  split_ifs <;> [exact h1; exact h2; exact h3]\n" * 5
+                + "  let _ := !![1, 2; 3, 4]\n" * 5
+                + "  cases x <;> rfl\n" * 5
+                + "\n"
+                + mk_proof("revenue_bound", 80, 4, "clean"),
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "clean-idioms")
+            c_clean = git("rev-parse", "HEAD")
+
+            # Packed refactor ducking under 100 lines plus a +5 non-crossing jump.
+            target.write_text(
+                mk_proof("welfare_bound", 84, 14, "new")
+                + mk_proof("revenue_bound", 77, 9, "new"),
+                encoding="utf-8",
+            )
+            git("add", ".")
+            git("commit", "-q", "-m", "packed-refactor")
+            c_packed = git("rev-parse", "HEAD")
+
+            summary_path = repo / "summary.md"
+            old_root = pl.ROOT
+            old_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+            os.environ["GITHUB_STEP_SUMMARY"] = str(summary_path)
+            try:
+                pl.ROOT = repo
+                # Clean idioms emit no semicolon-packing section and no ::notice.
+                summary_path.write_text("", encoding="utf-8")
+                buf_clean = io.StringIO()
+                with contextlib.redirect_stdout(buf_clean):
+                    pl.main(["--base", c1, "--ref", c_clean, "--github"])
+                out_clean = buf_clean.getvalue()
+                self.assertNotIn("### Semicolon-packing notice (advisory)", out_clean)
+                self.assertNotIn("::notice ", out_clean)
+                self.assertNotIn("### Semicolon-packing notice (advisory)",
+                                 summary_path.read_text(encoding="utf-8"))
+
+                # Packed refactor emits the advisory section, summary, and ::notice annotations.
+                summary_path.write_text("", encoding="utf-8")
+                buf_packed = io.StringIO()
+                with contextlib.redirect_stdout(buf_packed):
+                    pl.main(["--base", c1, "--ref", c_packed, "--github"])
+                out = buf_packed.getvalue()
+                self.assertIn("0 added or lengthened proofs over 60 lines", out)
+                self.assertIn("### Semicolon-packing notice (advisory)", out)
+                self.assertIn("2 added or modified proof(s) use sequential `;`-packing", out)
+                self.assertIn(
+                    "- 98 lines (~112 unpacked, packed `;`: 7 -> 14, +7; crosses >100): "
+                    "`welfare_bound` (CslibFrontier/Packed.lean:1)",
+                    out,
+                )
+                self.assertIn(
+                    "- 86 lines (~95 unpacked, packed `;`: 4 -> 9, +5): "
+                    "`revenue_bound` (CslibFrontier/Packed.lean:",
+                    out,
+                )
+                # Threshold crossing comes before non-crossing jump.
+                self.assertLess(out.index("`welfare_bound`"), out.index("`revenue_bound`"))
+
+                notices = [line for line in out.splitlines() if line.startswith("::notice ")]
+                self.assertEqual(len(notices), 2)
+                self.assertIn("title=Semicolon-packed proof::", notices[0])
+                self.assertIn("`welfare_bound` has 98 proof-body lines (~112 unpacked", notices[0])
+                self.assertIn("crossing >100", notices[0])
+
+                summary = summary_path.read_text(encoding="utf-8")
+                self.assertIn("### Semicolon-packing notice (advisory)", summary)
+                self.assertNotIn("::notice ", summary)
+
+                # `--limit 1` caps ::notice annotations to 1; `--limit 0` suppresses them.
+                buf_lim1 = io.StringIO()
+                with contextlib.redirect_stdout(buf_lim1):
+                    pl.main(["--base", c1, "--ref", c_packed, "--github", "--limit", "1"])
+                notices_lim1 = [ln for ln in buf_lim1.getvalue().splitlines()
+                                if ln.startswith("::notice ")]
+                self.assertEqual(len(notices_lim1), 1)
+                self.assertIn("`welfare_bound`", notices_lim1[0])
+
+                buf_lim0 = io.StringIO()
+                with contextlib.redirect_stdout(buf_lim0):
+                    pl.main(["--base", c1, "--ref", c_packed, "--github", "--limit", "0"])
+                self.assertIn("### Semicolon-packing notice (advisory)", buf_lim0.getvalue())
+                self.assertNotIn("::notice ", buf_lim0.getvalue())
+            finally:
+                pl.ROOT = old_root
+                if old_summary is None:
+                    os.environ.pop("GITHUB_STEP_SUMMARY", None)
+                else:
+                    os.environ["GITHUB_STEP_SUMMARY"] = old_summary
+
 
 if __name__ == "__main__":
     unittest.main()

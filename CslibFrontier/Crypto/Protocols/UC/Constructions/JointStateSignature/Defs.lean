@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature
+public import CslibFrontier.Crypto.Protocols.UC.Functionality.Signature.Routed
 public import CslibFrontier.Crypto.Protocols.UC.JointState
 
 /-!
@@ -124,33 +125,7 @@ def tagInput {m : ℕ} (j : Fin m) : SigInput → SigInput
   | .verify pk msg sig => .verify pk (tagSession j msg) sig
   | x => x
 
-/-! ### The shared functionality behind static-corruption routing -/
-
-/-- A call of party `i` to the party port of `fsig` behind static-corruption routing for the
-corrupted parties `C`, as a function of the state: the call of a corrupted party is not
-answered. -/
-def sigRoutedCall (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput) (e : SigState) :
-    Option SigOutput × SigState :=
-  if i ∈ C then (none, e) else fsigOnInput i x e
-
-/-- A query to the network port of `fsig` behind static-corruption routing for the corrupted
-parties `C`, as a function of the state: an input of a corrupted party, or a backdoor query. -/
-def sigRoutedNet (C : Finset (Fin 2)) (q : RoutedNetQ 2 SigInput SigBackQ) (e : SigState) :
-    RoutedNetR SigOutput SigBackR × SigState :=
-  Id.run ((routeNet (m := StateM SigState) C
-    (fun i x => StateT.mk fun s => pure (fsigOnInput i x s))
-    (fun b => StateT.mk fun s => pure (fsigOnBackdoor b s)) q).run e)
-
-/-- On a party query, `sigRoutedNet` runs `fsigOnInput` when the party is corrupted and returns
-`none` without changing state otherwise. -/
-theorem sigRoutedNet_inl (C : Finset (Fin 2)) (i : Fin 2) (x : SigInput) (e : SigState) :
-    sigRoutedNet C (.inl (i, x)) e =
-      if i ∈ C then (.inl (fsigOnInput i x e).1, (fsigOnInput i x e).2) else (.inl none, e) := by
-  by_cases h : i ∈ C <;> simp only [sigRoutedNet, routeNet, h, ↓reduceIte] <;> rfl
-
-/-- On a backdoor query, `sigRoutedNet` delegates directly to `fsigOnBackdoor`. -/
-theorem sigRoutedNet_inr (C : Finset (Fin 2)) (b : SigBackQ) (e : SigState) :
-    sigRoutedNet C (.inr b) e = (.inr (fsigOnBackdoor b e).1, (fsigOnBackdoor b e).2) := rfl
+/-! ### Session polls -/
 
 /-- The poll of party `i` for the result of its exchange with `fsig`: the signer polls for a
 signature and the verifier for a verdict. -/

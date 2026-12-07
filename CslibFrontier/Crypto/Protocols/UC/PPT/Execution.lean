@@ -38,17 +38,22 @@ standard-port discharge when `party = WordPort.party input`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.absorbAdversary`: absorbing a reply-bounded
-  strict-PPT adversary into a strict-PPT environment preserves `Environment.IsPPT`.
+* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.absorbAdversary` and
+  `Cslib.Crypto.Protocols.UC.Environment.IsPPT.absorbAdversary_of_reachable`: absorbing a strict-PPT
+  adversary (globally reply-bounded or under a reachable `Computational.ReplyCap`) into a strict-PPT
+  environment preserves `Environment.IsPPT`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.absorbHybrid`: absorbing a reply-bounded
   strict-PPT hybrid protocol into a strict-PPT environment (`absorbHybrid`) preserves
   `Environment.IsPPT`.
 * `Cslib.Crypto.Protocols.UC.Environment.IsPPT.absorbHybrid_of_reachable`: the wrapped parent's
   replies may instead satisfy an efficiently computable bound along this caller's executions.
-* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isPPT_run`: running a strict-PPT environment
-  against a closed, reply-bounded strict-PPT machine family is `IsPPT encBool`.
-* `Cslib.Crypto.Protocols.UC.isPPT_exec`: UC execution of a strict-PPT protocol, adversary, and
-  environment (with reply-bounded protocol and adversary) is `IsPPT encBool`.
+* `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isPPT_run` and
+  `Cslib.Crypto.Protocols.UC.Environment.IsPPT.isPPT_run_of_reachable`: running a strict-PPT
+  environment against a closed strict-PPT machine family (under either a global reply bound or a
+  reachable `Computational.ReplyCap`) is `IsPPT encBool`.
+* `Cslib.Crypto.Protocols.UC.isPPT_exec` and `Cslib.Crypto.Protocols.UC.isPPT_exec_of_reachable`:
+  UC execution of a strict-PPT protocol, adversary, and environment (under either global reply
+  bounds or reachable `Computational.ReplyCap`s on both interaction boundaries) is `IsPPT encBool`.
 -/
 
 public section
@@ -56,6 +61,21 @@ public section
 namespace Cslib.Crypto.Protocols.UC
 
 open Turing.MultiTapeTM Cslib.Probability
+
+/-- Library infrastructure (no cited result), toward #6043: absorbing a strict-PPT adversary into a
+strict-PPT environment preserves `Environment.IsPPT` under a caller-specific reachable reply cap. -/
+theorem Environment.IsPPT.absorbAdversary_of_reachable
+    {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    {Z : Environment n In Out AdvQ AdvR}
+    {A : Adversary n AdvQ AdvR NetQ NetR}
+    {party : WordPort (Fin n × In) (Option Out)}
+    {net : WordPort NetQ NetR} {adv : WordPort AdvQ AdvR}
+    (hZ : Z.IsPPT party adv) (hA : A.IsPPT net adv) (C : Finset (Fin n))
+    (hcap : Computational.ReplyCap (fun κ set => liftAdversary (A κ set))
+      (WordInterface.exec party net) party adv C Z) :
+    (absorbAdversary C A Z).IsPPT party net :=
+  let ⟨cap, hcapPoly, hreach⟩ := hcap
+  hZ.link_of_reachable (hA.liftAdversary (party := party)) C cap hcapPoly hreach
 
 /-- Library infrastructure (no cited result), toward #6043 (not Proposition 7 of [Canetti2020]):
 running a reply-bounded strict-PPT adversary inside a strict-PPT environment (`absorbAdversary`)
@@ -70,7 +90,34 @@ theorem Environment.IsPPT.absorbAdversary
     (hAR : Machine.IsReplyBounded A (WordInterface.net net) (WordInterface.net adv))
     (C : Finset (Fin n)) :
     (absorbAdversary C A Z).IsPPT party net :=
-  hZ.link (hA.liftAdversary (party := party)) (hAR.liftRight (iL := WordInterface.net party)) C
+  hZ.absorbAdversary_of_reachable hA C
+    (Computational.ReplyCap.of_global Z C (hAR.liftRight (iL := WordInterface.net party)))
+
+/-- Library infrastructure (no cited result), toward #6043: running a strict-PPT environment
+against a closed strict-PPT machine family under a caller-specific reachable reply cap is PPT in
+`(1^κ, z)`. -/
+theorem Environment.IsPPT.isPPT_run_of_reachable
+    {n : ℕ} {In Out AdvQ AdvR : Type}
+    {party : WordPort (Fin n × In) (Option Out)} {adv : WordPort AdvQ AdvR}
+    {Z : Environment n In Out AdvQ AdvR}
+    {M : ℕ → Finset (Fin n) → Machine OracleSpec.empty (execSpec n In Out AdvQ AdvR)}
+    (hZ : Z.IsPPT party adv)
+    (hM : Machine.IsPPTFamily M WordInterface.empty (WordInterface.exec party adv))
+    (C : Finset (Fin n))
+    (hcap : Computational.ReplyCap M WordInterface.empty party adv C Z) :
+    Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) := by
+  obtain ⟨cap, hcapPoly, hreach⟩ := hcap
+  have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => (⟨x.1, 0, x.2⟩ : EnvParam))
+      (encProd encUnary encBits) encEnvParam := by
+    have h0 : ComputableInPolyTime (fun _ : ℕ × List Bool => (0 : ℕ))
+        (encProd encUnary encBits) encUnary := ComputableInPolyTime.const 0
+    fun_prop
+  refine (((hZ.isOraclePPTOn_lowerWith_link_of_reachable hM C cap hcapPoly
+      hreach).isPPTOn_runEmptyOracle.preprocess hprep).congr fun x => ?_).isPPT
+  refine congrArg ProbComp.eval ?_
+  rw [ProbOracleComp.lowerWith, ProbOracleComp.run_simulate]
+  exact congrArg (fun O => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin O)
+    ((M x.1 C).link (Z x.1 x.2))) (funext fun q => q.elim)
 
 /-- Library infrastructure (no cited result), toward #6043: running a strict-PPT environment
 against a closed, reply-bounded strict-PPT machine family is PPT in `(1^κ, z)`. -/
@@ -83,18 +130,32 @@ theorem Environment.IsPPT.isPPT_run
     (hM : Machine.IsPPTFamily M WordInterface.empty (WordInterface.exec party adv))
     (hMR : Machine.IsReplyBounded M WordInterface.empty (WordInterface.exec party adv))
     (C : Finset (Fin n)) :
-    Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) := by
-  have hprep : ComputableInPolyTime (fun x : ℕ × List Bool => (⟨x.1, 0, x.2⟩ : EnvParam))
-      (encProd encUnary encBits) encEnvParam := by
-    have h0 : ComputableInPolyTime (fun _ : ℕ × List Bool => (0 : ℕ))
-        (encProd encUnary encBits) encUnary := ComputableInPolyTime.const 0
-    fun_prop
-  refine (((hZ.isOraclePPTOn_lowerWith_link hM hMR C).isPPTOn_runEmptyOracle.preprocess
-    hprep).congr fun x => ?_).isPPT
-  refine congrArg ProbComp.eval ?_
-  rw [ProbOracleComp.lowerWith, ProbOracleComp.run_simulate]
-  exact congrArg (fun O => OracleComp.interpret (OracleComp.sumHandler ProbComp.unifFin O)
-    ((M x.1 C).link (Z x.1 x.2))) (funext fun q => q.elim)
+    Cslib.Probability.IsPPT encBool (fun κ z => (M κ C).run (Z κ z)) :=
+  hZ.isPPT_run_of_reachable hM C (Computational.ReplyCap.of_global Z C hMR)
+
+/-- Library infrastructure (no cited result), toward #6043: the untruncated UC execution of a
+strict-PPT protocol, adversary, and environment is strict PPT in `(1^κ, z)` whenever both the
+adversary–environment link and the routed-protocol–absorbed-environment link carry reachable
+`Computational.ReplyCap`s. -/
+theorem isPPT_exec_of_reachable
+    {n : ℕ} {In Out NetQ NetR AdvQ AdvR : Type}
+    {π : Protocol n In Out NetQ NetR} {A : ExecAdversary n In Out NetQ NetR AdvQ AdvR}
+    {Z : Environment n In Out AdvQ AdvR}
+    {party : WordPort (Fin n × In) (Option Out)} {net : WordPort NetQ NetR}
+    {adv : WordPort AdvQ AdvR}
+    (hparty : ComputableInPolyTime (fun w => (party.queryDecoder.decode w).1)
+      encBits (encFinite (Fin n)))
+    (hπ : π.IsPPT party net)
+    (hA : A.IsPPT (WordPort.sum party net) adv)
+    (hZ : Z.IsPPT party adv) (C : Finset (Fin n))
+    (capA : Computational.ReplyCap (fun κ set => liftAdversary (A κ set))
+      (WordInterface.exec party (WordPort.sum party net)) party adv C Z)
+    (capπ : Computational.ReplyCap (fun κ set => corruptRouter set (π κ set))
+      WordInterface.empty party (WordPort.sum party net) C (absorbAdversary C A Z)) :
+    IsPPT encBool (fun κ z => exec π A C Z κ z) :=
+  ((hZ.absorbAdversary_of_reachable hA C capA).isPPT_run_of_reachable
+    (hπ.corruptRouter hparty) C capπ).congr
+    fun κ z => by rw [exec_eq_exec_dummy, exec_dummyAdversary]
 
 /-- Library infrastructure (no cited result), toward #6043 (not Proposition 7 of [Canetti2020]):
 the UC execution of a strict-PPT protocol, adversary and environment, whose protocol and adversary
@@ -119,8 +180,9 @@ theorem isPPT_exec
       (WordInterface.net adv))
     (hZ : Z.IsPPT party adv) (C : Finset (Fin n)) :
     IsPPT encBool (fun κ z => exec π A C Z κ z) :=
-  ((hZ.absorbAdversary hA hAR C).isPPT_run (hπ.corruptRouter hparty) hπR.routeCorrupt C).congr
-    fun κ z => by rw [exec_eq_exec_dummy, exec_dummyAdversary]
+  isPPT_exec_of_reachable hparty hπ hA hZ C
+    (Computational.ReplyCap.of_global Z C (hAR.liftRight (iL := WordInterface.net party)))
+    (Computational.ReplyCap.of_global (absorbAdversary C A Z) C hπR.routeCorrupt)
 
 /-- Library infrastructure (no cited result), toward #6043: the subroutine's environment
 `absorbHybrid C ρ Z` is strict PPT for a reply-bounded strict-PPT hybrid protocol and a strict-PPT

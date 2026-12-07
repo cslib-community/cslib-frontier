@@ -21,8 +21,9 @@ Pure executable specification and correctness proofs for the **Hopcroft–Karp a
 neighbour lists `adj : Fin m → List (Fin r)`. Returns a maximum matching together with a minimum
 König vertex cover after at most `2⌊√ν⌋` augmenting phases (`ν` the maximum matching size).
 
-Machine-checked `O((m + r + |E|) √ν)` sparse and `O((m + r)² √ν)` dense running-time bounds on the
-word RAM live in `CslibFrontier.Algorithms.WordRAM.HopcroftKarp`.
+Machine-checked `O((1 + m + r + |E|) (1 + √ν))` sparse and `O((1 + m + r)² (1 + √ν))` dense
+running-time bounds on the word RAM live in `CslibFrontier.Algorithms.WordRAM.HopcroftKarp`.
+Here `|E|` counts compressed sparse row (CSR) entries, including repeated neighbours.
 
 ## Algorithm and source mapping
 

@@ -12,7 +12,6 @@ public import CslibFrontier.Probability.StatisticalDistance
 import CslibFrontier.Probability.Divergence
 import CslibFrontier.Probability.Divergence.Pi
 import CslibFrontier.Probability.MutualInformation.DataProcessing
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.SpecialFunctions.Log.Basic
@@ -41,6 +40,8 @@ distributions (`PMF`):
   `I(A; T) + I(B; T) ≤ I((A, B); T)` whenever `I(A; B) = 0`.
 * `Cslib.Probability.MutualInformation.mutualInfo_pi_ge_sum`: direct sum
   `∑ i, I(W i; T) ≤ I(W; T)` for independent product laws.
+* `Cslib.Probability.MutualInformation.ofReal_natCast_mul_le_tsum_sum_of_coord_avg`:
+  averaging and `ENNReal.ofReal` lifting for bounded superadditive coordinate costs over a `PMF`.
 * `Cslib.Probability.MutualInformation.dist_sq_div_two_le_mutualInfo_bool`:
   `dist(P₀, P₁)² / 2 ≤ I(B; T)` via Pinsker's inequality.
 -/
@@ -152,6 +153,83 @@ theorem mutualInfo_pi_ge_sum {n : ℕ} {δ : Fin n → Type*} [∀ i, Finite (δ
     change mutualInfo (ν.map fun ω => (W₀ ω, T ω)) +
         ∑ j : Fin n, mutualInfo (ν.map fun ω => (Wtail ω j, T ω)) ≤ _
     linarith
+
+/-- Direct-sum averaging and `ENNReal.ofReal` lifting for bounded nonnegative superadditive
+coordinate costs: if each coordinate `j : Fin n` satisfies
+`c ≤ ∑' p, (π p).toReal * avgCoord j z p` for every conditioning value `z : Z`, where
+`avgCoord j · p` has the same `ζ`-expectation as `coord j · p`, and `∑ j, coord j z p ≤ total p z`,
+then `ENNReal.ofReal (n * c) ≤ ∑' p, π p * ∑ z, ζ z * ENNReal.ofReal (total p z)`. -/
+theorem ofReal_natCast_mul_le_tsum_sum_of_coord_avg {P Z : Type*} [Fintype Z] {n : ℕ}
+    (π : PMF P) (ζ : PMF Z) (coord avgCoord : Fin n → Z → P → ℝ) (total : P → Z → ℝ)
+    {c M : ℝ}
+    (hnonneg : ∀ j z p, 0 ≤ coord j z p)
+    (hle_M : ∀ j z p, coord j z p ≤ M)
+    (hs_avg : ∀ j z, Summable fun p => (π p).toReal * avgCoord j z p)
+    (havg_eq : ∀ j p, ∑ z : Z, (ζ z).toReal * avgCoord j z p =
+      ∑ z : Z, (ζ z).toReal * coord j z p)
+    (hlow : ∀ j z, c ≤ ∑' p, (π p).toReal * avgCoord j z p)
+    (hsup : ∀ p z, ∑ j : Fin n, coord j z p ≤ total p z) :
+    ENNReal.ofReal ((n : ℝ) * c) ≤
+      ∑' p, π p * ∑ z : Z, ζ z * ENNReal.ofReal (total p z) := by
+  have hlow_real (j : Fin n) :
+      c ≤ ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p := by
+    calc c = ∑ z : Z, (ζ z).toReal * c := by rw [← Finset.sum_mul, sum_toReal, one_mul]
+      _ ≤ ∑ z : Z, (ζ z).toReal * ∑' p, (π p).toReal * avgCoord j z p :=
+          Finset.sum_le_sum fun z _ => mul_le_mul_of_nonneg_left (hlow j z) ENNReal.toReal_nonneg
+      _ = ∑' p, ∑ z : Z, (ζ z).toReal * ((π p).toReal * avgCoord j z p) := by
+          simp_rw [← tsum_mul_left]
+          exact (Summable.tsum_finsetSum fun z _ => (hs_avg j z).mul_left _).symm
+      _ = ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p := by
+          refine tsum_congr fun p => ?_
+          rw [← havg_eq j p, Finset.mul_sum]
+          exact Finset.sum_congr rfl fun z _ => by ring
+  have hs_j (j : Fin n) : Summable fun p =>
+      (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p :=
+    Summable.of_nonneg_of_le
+      (fun _ => mul_nonneg ENNReal.toReal_nonneg
+        (Finset.sum_nonneg fun _ _ => mul_nonneg ENNReal.toReal_nonneg (hnonneg _ _ _)))
+      (fun p => mul_le_mul_of_nonneg_left (by
+        have h1 : ∑ z : Z, (ζ z).toReal * coord j z p ≤ ∑ z : Z, (ζ z).toReal * M :=
+          Finset.sum_le_sum fun z _ =>
+            mul_le_mul_of_nonneg_left (hle_M j z p) ENNReal.toReal_nonneg
+        rwa [← Finset.sum_mul, sum_toReal, one_mul] at h1) ENNReal.toReal_nonneg)
+      ((summable_toReal π).mul_right M)
+  have hrearrange (p : P) :
+      ∑ j : Fin n, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p =
+        (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p := by
+    rw [← Finset.mul_sum, Finset.sum_comm]
+    congr 1
+    exact Finset.sum_congr rfl fun z _ => (Finset.mul_sum _ _ _).symm
+  have hsum_real : (n : ℝ) * c ≤
+      ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p := by
+    calc (n : ℝ) * c = ∑ _j : Fin n, c := by simp
+      _ ≤ ∑ j : Fin n, ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p :=
+          Finset.sum_le_sum fun j _ => hlow_real j
+      _ = ∑' p, ∑ j : Fin n, (π p).toReal * ∑ z : Z, (ζ z).toReal * coord j z p :=
+          (Summable.tsum_finsetSum fun j _ => hs_j j).symm
+      _ = ∑' p, (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p :=
+          tsum_congr hrearrange
+  have hs_tot : Summable fun p =>
+      (π p).toReal * ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p := by
+    simpa only [← hrearrange] using summable_sum fun j _ => hs_j j
+  calc ENNReal.ofReal ((n : ℝ) * c)
+      ≤ ENNReal.ofReal (∑' p, (π p).toReal *
+          ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p) :=
+        ENNReal.ofReal_le_ofReal hsum_real
+    _ = ∑' p, ENNReal.ofReal ((π p).toReal *
+          ∑ z : Z, (ζ z).toReal * ∑ j : Fin n, coord j z p) :=
+        ENNReal.ofReal_tsum_of_nonneg (fun p => mul_nonneg ENNReal.toReal_nonneg
+          (Finset.sum_nonneg fun z _ => mul_nonneg ENNReal.toReal_nonneg
+            (Finset.sum_nonneg fun j _ => hnonneg j z p))) hs_tot
+    _ ≤ ∑' p, π p * ∑ z : Z, ζ z * ENNReal.ofReal (total p z) := by
+        refine Summable.tsum_le_tsum (fun p => ?_) CompleteLattice.summable CompleteLattice.summable
+        rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
+        refine mul_le_mul_of_nonneg_left ?_ zero_le
+        rw [ENNReal.ofReal_sum_of_nonneg (fun z _ => mul_nonneg ENNReal.toReal_nonneg
+          (Finset.sum_nonneg fun j _ => hnonneg j z p))]
+        refine Finset.sum_le_sum fun z _ => ?_
+        rw [ENNReal.ofReal_mul ENNReal.toReal_nonneg, ENNReal.ofReal_toReal (PMF.apply_ne_top _ _)]
+        exact mul_le_mul_of_nonneg_left (ENNReal.ofReal_le_ofReal (hsup p z)) zero_le
 
 private theorem dist_left_midpoint [Fintype τ] (P₀ P₁ : PMF τ) :
     let Q := (PMF.uniformOfFintype Bool).bind fun b => if b then P₁ else P₀

@@ -140,8 +140,8 @@ variable (bits : K ≃+ BitString b) (C : LineCode K ℓ)
 
 /-- The metadata of a prefix: the bits of its information point, its copy and its bit index. -/
 def metadata (a : BitString p) : BitString (metaWidth ℓ b copies) :=
-  Fin.append (pointBits bits ((place a).2.1 : Fin ℓ → K))
-    (Fin.append (indexBits (place a).1) (indexBits (place a).2.2))
+  let (c, u, r) := place a
+  Fin.append (pointBits bits (u : Fin ℓ → K)) (Fin.append (indexBits c) (indexBits r))
 
 variable (t p w) in
 /-- The input wires of the prefixes of the requests, as `t` consecutive blocks. -/

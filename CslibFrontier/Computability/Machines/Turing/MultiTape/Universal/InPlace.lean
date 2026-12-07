@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 
 /-!
@@ -665,29 +664,32 @@ def encInState : InState ↪ List Bool :=
 public lemma final_time (c N t L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
     c * (N + (P + 1) ^ 2 + (E + 1) ^ 3 + (t - 1 + 1) * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
       ≤ 20 * c * ((t + 1) * (N + 1) ^ 2 * (L + 1) ^ 3) := by
-  have hA : 1 ≤ (L + 1) ^ 3 := Nat.one_le_pow _ _ (by omega)
-  have h₁ : (P + 1) ^ 2 ≤ (L + 1) ^ 3 :=
-    (Nat.pow_le_pow_left (by omega) 2).trans (Nat.pow_le_pow_right (by omega) (by omega))
-  have h₂ : (E + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-  have h₃ : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-  have h₄ : t - 1 + 1 ≤ t + 1 := by omega
+  let Y := (L + 1) ^ 3
+  let Z := (N + 1) ^ 2 * Y
+  have hL : L + 1 ≤ Y := Nat.le_self_pow (by decide) _
+  have hNZ : (N + 1) * Y ≤ Z := Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) _)
+  have hN : N + 1 ≤ Z :=
+    (Nat.le_mul_of_pos_right _ ((Nat.succ_pos _).trans_le hL)).trans hNZ
+  have hY : Y ≤ Z := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hNZ
+  have hevents : (N + 1) * (9 * Y + L + 1) ≤ 10 * Z := by
+    calc
+      _ ≤ (N + 1) * (10 * Y) := Nat.mul_le_mul_left _ (by lia)
+      _ = 10 * ((N + 1) * Y) := Nat.mul_left_comm _ _ _
+      _ ≤ _ := Nat.mul_le_mul_left _ hNZ
+  have hscan : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by lia
+  have hP' : (P + 1) ^ 2 ≤ Y :=
+    (Nat.pow_le_pow_left (Nat.succ_le_succ hP) 2).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos L) (by decide))
+  have hE' := Nat.pow_le_pow_left (Nat.succ_le_succ hE) 3
+  have hbudget : Z ≤ (t + 1) * Z := Nat.le_mul_of_pos_left _ (Nat.succ_pos t)
   rw [Nat.mul_assoc 20, Nat.mul_left_comm 20 c]
-  refine Nat.mul_le_mul_left c ?_
-  set Y := (L + 1) ^ 3
-  set Z := (N + 1) ^ 2 * Y
-  have hN : N + 1 ≤ (N + 1) ^ 2 := Nat.le_self_pow (by norm_num) _
-  have hz₁ : (N + 1) * Y ≤ Z := Nat.mul_le_mul_right _ hN
-  have hz₂ : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ hA
-  have hz₃ : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (by omega)
-  have hz₄ : Z ≤ (t + 1) * Z := Nat.le_mul_of_pos_left _ (by omega)
-  have h₅ : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by
-    have := Nat.mul_le_mul_left (N + 1) (show 9 * Y + L + 1 ≤ 10 * Y by omega)
-    rw [show (N + 1) * (10 * Y) = 10 * ((N + 1) * Y) by ring] at this
-    omega
-  calc _ ≤ N + Y + Y + (t + 1) * (11 * Z) := by gcongr
-    _ = N + Y + Y + 11 * ((t + 1) * Z) := by ring
-    _ ≤ 20 * ((t + 1) * Z) := by omega
-    _ = 20 * ((t + 1) * (N + 1) ^ 2 * Y) := by ring
+  apply Nat.mul_le_mul_left
+  calc
+    _ ≤ N + 2 * Y + (t + 1) * (11 * Z) :=
+      Nat.add_le_add (by lia) (Nat.mul_le_mul (Nat.succ_le_succ (Nat.sub_le t 1)) hscan)
+    _ = N + 2 * Y + 11 * ((t + 1) * Z) := by rw [Nat.mul_left_comm (t + 1) 11]
+    _ ≤ 20 * ((t + 1) * Z) := by lia
+    _ = _ := by rw [Nat.mul_assoc (t + 1) ((N + 1) ^ 2) Y]
 
 /-- The space of the universal machine, simplified. -/
 lemma final_space (c L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :

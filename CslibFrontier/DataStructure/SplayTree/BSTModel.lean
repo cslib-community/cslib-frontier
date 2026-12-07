@@ -235,23 +235,22 @@ private theorem numNodes_subtreeAt_lt_of_ne {t : BinaryTree α} (ht : Ordered t)
     (huv : Ancestor t u v) (hne : u ≠ v) :
     (subtreeAt v t).numNodes < (subtreeAt u t).numNodes := by
   obtain ⟨l, r, hnode⟩ := exists_subtreeAt_node ht (huv.mem_left ht)
-  have hsub : subtreeAt v (subtreeAt u t) = subtreeAt v t := subtreeAt_subtreeAt ht huv
-  rw [← hsub, hnode]
+  rw [← subtreeAt_subtreeAt ht huv, hnode]
   have hord_u : Ordered (.node u l r) := hnode ▸ ordered_subtreeAt ht u
+  have hcard : ∀ {s : BinaryTree α}, Ordered s → (subtreeAt v s).numNodes ≤ s.numNodes :=
+    fun {s} hs => by
+      rw [← SearchTree.card_elements (ordered_subtreeAt hs v), ← SearchTree.card_elements hs]
+      exact Finset.card_le_card (elements_subtreeAt_subset v s)
   rcases lt_trichotomy v u with hvu | rfl | huv_lt
   · rw [subtreeAt_node_of_lt hvu]
-    have hcard : (subtreeAt v l).numNodes ≤ l.numNodes := by
-      rw [← SearchTree.card_elements (ordered_subtreeAt hord_u.1 v),
-        ← SearchTree.card_elements hord_u.1]
-      exact Finset.card_le_card (elements_subtreeAt_subset v l)
-    simp only [BinaryTree.numNodes]; omega
+    have := hcard hord_u.1
+    simp only [BinaryTree.numNodes]
+    omega
   · exact (hne rfl).elim
   · rw [subtreeAt_node_of_gt huv_lt]
-    have hcard : (subtreeAt v r).numNodes ≤ r.numNodes := by
-      rw [← SearchTree.card_elements (ordered_subtreeAt hord_u.2.1 v),
-        ← SearchTree.card_elements hord_u.2.1]
-      exact Finset.card_le_card (elements_subtreeAt_subset v r)
-    simp only [BinaryTree.numNodes]; omega
+    have := hcard hord_u.2.1
+    simp only [BinaryTree.numNodes]
+    omega
 
 theorem Ancestor.antisymm {t : BinaryTree α} (ht : Ordered t) {u v : α}
     (huv : Ancestor t u v) (hvu : Ancestor t v u) : u = v := by
@@ -450,46 +449,75 @@ section ContextHelpers
 
 variable {α : Type*} [LinearOrder α]
 
+/-- Parent key stored in a zipper frame. -/
+private def Frame.parent : Frame α → α
+  | .left p _ => p
+  | .right _ p => p
+
+/-- Sibling subtree stored in a zipper frame. -/
+private def Frame.sibling : Frame α → BinaryTree α
+  | .left _ r => r
+  | .right l _ => l
+
+omit [LinearOrder α] in
+@[simp] private theorem Frame.parent_left (p : α) (r : BinaryTree α) :
+    (Frame.left p r).parent = p := rfl
+
+omit [LinearOrder α] in
+@[simp] private theorem Frame.parent_right (l : BinaryTree α) (p : α) :
+    (Frame.right l p).parent = p := rfl
+
 /-- The finite set of ancestor keys stored in a zipper context `ctx`. -/
 private def ctxKeys : List (Frame α) → Finset α
   | [] => ∅
-  | .left p _ :: ctx => Insert.insert p (ctxKeys ctx)
-  | .right _ p :: ctx => Insert.insert p (ctxKeys ctx)
+  | f :: ctx => Insert.insert f.parent (ctxKeys ctx)
 
 omit [LinearOrder α] in
 @[simp] private theorem ctxKeys_nil [LinearOrder α] : ctxKeys ([] : List (Frame α)) = ∅ := rfl
 
-@[simp] private theorem ctxKeys_left (p : α) (r : BinaryTree α) (ctx : List (Frame α)) :
-    ctxKeys (.left p r :: ctx) = Insert.insert p (ctxKeys ctx) := rfl
+@[simp] private theorem ctxKeys_cons (f : Frame α) (ctx : List (Frame α)) :
+    ctxKeys (f :: ctx) = Insert.insert f.parent (ctxKeys ctx) := rfl
 
-@[simp] private theorem ctxKeys_right (l : BinaryTree α) (p : α) (ctx : List (Frame α)) :
-    ctxKeys (.right l p :: ctx) = Insert.insert p (ctxKeys ctx) := rfl
+private theorem mem_elements_plug_singleton {t : BinaryTree α} {f : Frame α} {u : α} :
+    u ∈ elements (plug t [f]) ↔ u = f.parent ∨ u ∈ elements t ∨ u ∈ elements f.sibling := by
+  cases f with
+  | left p r => exact mem_elements_node
+  | right l p =>
+    simp only [plug_right, plug_nil, Frame.parent, Frame.sibling, mem_elements_node]
+    tauto
+
+private theorem subtreeAt_plug_singleton_self {t : BinaryTree α} {f : Frame α}
+    (ho : Ordered (plug t [f])) {u : α} (hu : u ∈ elements t) :
+    subtreeAt u (plug t [f]) = subtreeAt u t := by
+  cases f with
+  | left p r => exact subtreeAt_node_of_lt (ho.2.2.1 u hu) t r
+  | right l p => exact subtreeAt_node_of_gt (ho.2.2.2 u hu) l t
+
+private theorem subtreeAt_plug_singleton_sibling {t : BinaryTree α} {f : Frame α}
+    (ho : Ordered (plug t [f])) {u : α} (hu : u ∈ elements f.sibling) :
+    subtreeAt u (plug t [f]) = subtreeAt u f.sibling := by
+  cases f with
+  | left p r => exact subtreeAt_node_of_gt (ho.2.2.2 u hu) t r
+  | right l p => exact subtreeAt_node_of_lt (ho.2.2.1 u hu) l t
+
+private theorem disjoint_elements_plug_singleton {t : BinaryTree α} {f : Frame α}
+    (ho : Ordered (plug t [f])) :
+    f.parent ∉ elements t ∧ Disjoint (elements t) (elements f.sibling) := by
+  cases f with
+  | left p r =>
+    exact ⟨fun h => ho.notMem_elements_union (Finset.mem_union_left _ h), ho.disjoint_elements⟩
+  | right l p =>
+    exact ⟨fun h => ho.notMem_elements_union (Finset.mem_union_right _ h),
+      ho.disjoint_elements.symm⟩
 
 private theorem elements_subset_elements_plug (t : BinaryTree α) (ctx : List (Frame α)) :
     elements t ⊆ elements (plug t ctx) := by
   induction ctx generalizing t with
   | nil => exact Finset.Subset.rfl
   | cons f ctx ih =>
-    cases f with
-    | left p r => exact fun y hy => ih (.node p t r) (mem_elements_node.mpr (.inr (.inl hy)))
-    | right l p => exact fun y hy => ih (.node p l t) (mem_elements_node.mpr (.inr (.inr hy)))
-
-private theorem ctxKeys_subset_elements_plug (t : BinaryTree α) (ctx : List (Frame α)) :
-    ctxKeys ctx ⊆ elements (plug t ctx) := by
-  induction ctx generalizing t with
-  | nil => simp
-  | cons f ctx ih =>
-    cases f with
-    | left p r =>
-      intro k hk
-      rcases Finset.mem_insert.mp hk with rfl | hk
-      · exact elements_subset_elements_plug (.node k t r) ctx (mem_elements_node.mpr (.inl rfl))
-      · exact ih (.node p t r) hk
-    | right l p =>
-      intro k hk
-      rcases Finset.mem_insert.mp hk with rfl | hk
-      · exact elements_subset_elements_plug (.node k l t) ctx (mem_elements_node.mpr (.inl rfl))
-      · exact ih (.node p l t) hk
+    intro y hy
+    rw [show plug t (f :: ctx) = plug (plug t [f]) ctx from plug_append t [f] ctx]
+    exact ih (plug t [f]) (mem_elements_plug_singleton.mpr (.inr (.inl hy)))
 
 /-- For any key `u ∈ elements t` inside an `Ordered` plugged tree, `subtreeAt u (plug t ctx)`
 agrees with `subtreeAt u t`. -/
@@ -499,15 +527,10 @@ private theorem subtreeAt_plug_of_mem {t : BinaryTree α} {ctx : List (Frame α)
   induction ctx generalizing t with
   | nil => rfl
   | cons f ctx ih =>
-    cases f with
-    | left p r =>
-      have hord : Ordered (.node p t r) := ordered_of_ordered_plug ho
-      rw [plug_left, ih ho (mem_elements_node.mpr (.inr (.inl hu))),
-        subtreeAt_node_of_lt (hord.2.2.1 u hu)]
-    | right l p =>
-      have hord : Ordered (.node p l t) := ordered_of_ordered_plug ho
-      rw [plug_right, ih ho (mem_elements_node.mpr (.inr (.inr hu))),
-        subtreeAt_node_of_gt (hord.2.2.2 u hu)]
+    have hplug : plug t (f :: ctx) = plug (plug t [f]) ctx := plug_append t [f] ctx
+    rw [hplug] at ho ⊢
+    rw [ih ho (mem_elements_plug_singleton.mpr (.inr (.inl hu))),
+      subtreeAt_plug_singleton_self (ordered_of_ordered_plug ho) hu]
 
 /-- Every ancestor of a key in `t` inside `plug t ctx` belongs either to `elements t` or to
 `ctxKeys ctx`. -/
@@ -517,29 +540,18 @@ private theorem ancestor_plug_mem_elements_or_ctxKeys {t : BinaryTree α} {ctx :
   induction ctx generalizing t with
   | nil => exact .inl (hanc.mem_left ho)
   | cons f ctx ih =>
-    cases f with
-    | left p r =>
-      have hord : Ordered (.node p t r) := ordered_of_ordered_plug ho
-      rcases ih ho (mem_elements_node.mpr (.inr (.inl hv))) hanc with hu_node | hu_ctx
-      · rcases mem_elements_node.mp hu_node with rfl | hut | hur
-        · exact .inr (Finset.mem_insert_self u _)
-        · exact .inl hut
-        · have hsub := subtreeAt_plug_of_mem (t := .node p t r) (ctx := ctx) ho hu_node
-          rw [Ancestor, plug_left, hsub, subtreeAt_node_of_gt (hord.2.2.2 u hur)] at hanc
-          have hv_r : v ∈ elements r := elements_subtreeAt_subset u r hanc
-          exact (lt_asymm (hord.2.2.1 v hv) (hord.2.2.2 v hv_r)).elim
-      · exact .inr (Finset.mem_insert_of_mem hu_ctx)
-    | right l p =>
-      have hord : Ordered (.node p l t) := ordered_of_ordered_plug ho
-      rcases ih ho (mem_elements_node.mpr (.inr (.inr hv))) hanc with hu_node | hu_ctx
-      · rcases mem_elements_node.mp hu_node with rfl | hul | hut
-        · exact .inr (Finset.mem_insert_self u _)
-        · have hsub := subtreeAt_plug_of_mem (t := .node p l t) (ctx := ctx) ho hu_node
-          rw [Ancestor, plug_right, hsub, subtreeAt_node_of_lt (hord.2.2.1 u hul)] at hanc
-          have hv_l : v ∈ elements l := elements_subtreeAt_subset u l hanc
-          exact (lt_asymm (hord.2.2.1 v hv_l) (hord.2.2.2 v hv)).elim
-        · exact .inl hut
-      · exact .inr (Finset.mem_insert_of_mem hu_ctx)
+    have hplug : plug t (f :: ctx) = plug (plug t [f]) ctx := plug_append t [f] ctx
+    rw [hplug] at ho hanc
+    have hord : Ordered (plug t [f]) := ordered_of_ordered_plug ho
+    rcases ih ho (mem_elements_plug_singleton.mpr (.inr (.inl hv))) hanc with hu_node | hu_ctx
+    · rcases mem_elements_plug_singleton.mp hu_node with rfl | hut | hus
+      · exact .inr (Finset.mem_insert_self _ _)
+      · exact .inl hut
+      · have hsub := subtreeAt_plug_of_mem ho hu_node
+        rw [Ancestor, hsub, subtreeAt_plug_singleton_sibling hord hus] at hanc
+        exact (Finset.disjoint_left.mp (disjoint_elements_plug_singleton hord).2 hv
+          (elements_subtreeAt_subset u f.sibling hanc)).elim
+    · exact .inr (Finset.mem_insert_of_mem hu_ctx)
 
 /-- Replacing a subtree `t₁` by `t₂` with the same elements inside a context `ctx` leaves
 `subtreeAt u` unchanged for every key `u` outside `elements t₁ ∪ ctxKeys ctx`. -/
@@ -553,35 +565,40 @@ private theorem subtreeAt_plug_congr_of_notMem {t₁ t₂ : BinaryTree α} {ctx 
     simp only [plug_nil] at ho₁ ho₂ ⊢
     rw [(subtreeAt_eq_nil_iff ho₁ u).mpr hu₁, (subtreeAt_eq_nil_iff ho₂ u).mpr (he ▸ hu₁)]
   | cons f ctx ih =>
-    cases f with
-    | left p r =>
-      have hup : u ≠ p := fun h => huc (by subst h; exact Finset.mem_insert_self u _)
-      have huc' : u ∉ ctxKeys ctx := fun h => huc (Finset.mem_insert_of_mem h)
-      by_cases hur : u ∈ elements r
-      · have h1 := subtreeAt_plug_of_mem (t := .node p t₁ r) (ctx := ctx) ho₁
-          (mem_elements_node.mpr (.inr (.inr hur)))
-        have h2 := subtreeAt_plug_of_mem (t := .node p t₂ r) (ctx := ctx) ho₂
-          (mem_elements_node.mpr (.inr (.inr hur)))
-        have hord₁ : Ordered (.node p t₁ r) := ordered_of_ordered_plug ho₁
-        rw [plug_left, plug_left, h1, h2, subtreeAt_node_of_gt (hord₁.2.2.2 u hur),
-          subtreeAt_node_of_gt (hord₁.2.2.2 u hur)]
-      · have hun : u ∉ elements (.node p t₁ r) := by
-          simp [mem_elements_node, hup, hu₁, hur]
-        exact ih (by simp [elements, he]) ho₁ ho₂ hun huc'
-    | right l p =>
-      have hup : u ≠ p := fun h => huc (by subst h; exact Finset.mem_insert_self u _)
-      have huc' : u ∉ ctxKeys ctx := fun h => huc (Finset.mem_insert_of_mem h)
-      by_cases hul : u ∈ elements l
-      · have h1 := subtreeAt_plug_of_mem (t := .node p l t₁) (ctx := ctx) ho₁
-          (mem_elements_node.mpr (.inr (.inl hul)))
-        have h2 := subtreeAt_plug_of_mem (t := .node p l t₂) (ctx := ctx) ho₂
-          (mem_elements_node.mpr (.inr (.inl hul)))
-        have hord₁ : Ordered (.node p l t₁) := ordered_of_ordered_plug ho₁
-        rw [plug_right, plug_right, h1, h2, subtreeAt_node_of_lt (hord₁.2.2.1 u hul),
-          subtreeAt_node_of_lt (hord₁.2.2.1 u hul)]
-      · have hun : u ∉ elements (.node p l t₁) := by
-          simp [mem_elements_node, hup, hul, hu₁]
-        exact ih (by simp [elements, he]) ho₁ ho₂ hun huc'
+    have hplug₁ : plug t₁ (f :: ctx) = plug (plug t₁ [f]) ctx := plug_append t₁ [f] ctx
+    have hplug₂ : plug t₂ (f :: ctx) = plug (plug t₂ [f]) ctx := plug_append t₂ [f] ctx
+    rw [hplug₁] at ho₁ ⊢
+    rw [hplug₂] at ho₂ ⊢
+    rw [ctxKeys_cons, Finset.mem_insert, not_or] at huc
+    by_cases hus : u ∈ elements f.sibling
+    · have h1 := subtreeAt_plug_of_mem ho₁ (mem_elements_plug_singleton.mpr (.inr (.inr hus)))
+      have h2 := subtreeAt_plug_of_mem ho₂ (mem_elements_plug_singleton.mpr (.inr (.inr hus)))
+      rw [h1, h2, subtreeAt_plug_singleton_sibling (ordered_of_ordered_plug ho₁) hus,
+        subtreeAt_plug_singleton_sibling (ordered_of_ordered_plug ho₂) hus]
+    · have hun : u ∉ elements (plug t₁ [f]) := by
+        simp [mem_elements_plug_singleton, huc.1, hu₁, hus]
+      exact ih (elements_plug_congr [f] he) ho₁ ho₂ hun huc.2
+
+/-- A single edge rotation preserves `subtreeAt u` for every key `u` other than the two rotated
+keys `x` and `p`. -/
+private theorem subtreeAt_zig_eq {x p : α} {a b c : BinaryTree α}
+    (h₁ : Ordered (.node p (.node x a b) c)) {u : α} (hup : u ≠ p) (hux : u ≠ x) :
+    subtreeAt u (.node x a (.node p b c)) = subtreeAt u (.node p (.node x a b) c) := by
+  have h₂ : Ordered (.node x a (.node p b c)) := ordered_splayUp (ctx := [.left p c]) h₁
+  have he : elements (.node x a (.node p b c)) = elements (.node p (.node x a b) c) :=
+    elements_splayUp x a b [.left p c]
+  by_cases hu : u ∈ elements (.node p (.node x a b) c)
+  · rcases mem_elements_node.mp hu with rfl | huxab | huc
+    · exact (hup rfl).elim
+    · rcases mem_elements_node.mp huxab with rfl | hua | hub
+      · exact (hux rfl).elim
+      · exact (subtreeAt_plug_of_mem (ctx := [.left x (.node p b c)]) h₂ hua).trans
+          (subtreeAt_plug_of_mem (ctx := [.left x b, .left p c]) h₁ hua).symm
+      · exact (subtreeAt_plug_of_mem (ctx := [.left p c, .right a x]) h₂ hub).trans
+          (subtreeAt_plug_of_mem (ctx := [.right a x, .left p c]) h₁ hub).symm
+    · exact (subtreeAt_plug_of_mem (ctx := [.right b p, .right a x]) h₂ huc).trans
+        (subtreeAt_plug_of_mem (ctx := [.right (.node x a b) p]) h₁ huc).symm
+  · rw [(subtreeAt_eq_nil_iff h₂ u).mpr (he ▸ hu), (subtreeAt_eq_nil_iff h₁ u).mpr hu]
 
 end ContextHelpers
 
@@ -718,8 +735,8 @@ private theorem plug_rotate_preserves_ordered_and_untouched {t : BinaryTree α}
     (hf_eq : f.toTree = plug t₁ ctx')
     (he_local : elements t₁ = elements (.node f.key l' r'))
     (hord_local : Ordered t₁ → Ordered (.node f.key l' r'))
-    (hsub_local : ∀ u ∈ elements t₁, Ordered t₁ → Ordered (.node f.key l' r') →
-      u ≠ p → u ≠ f.key → subtreeAt u (.node f.key l' r') = subtreeAt u t₁) :
+    (hsub_local : ∀ u, Ordered t₁ → u ≠ p → u ≠ f.key →
+      subtreeAt u (.node f.key l' r') = subtreeAt u t₁) :
     Ordered (⟨f.key, l', r', ctx'⟩ : Focus α).toTree ∧
       UntouchedPreserved t (⟨f.key, l', r', ctx'⟩ : Focus α).toTree (Insert.insert f.key τ) ∧
       f.key ∈ Insert.insert f.key τ ∧
@@ -738,14 +755,14 @@ private theorem plug_rotate_preserves_ordered_and_untouched {t : BinaryTree α}
       have hux : u ≠ f.key := fun h => huτ (h ▸ hfkey)
       rw [subtreeAt_plug_of_mem hord' (he_local ▸ hut₁),
         subtreeAt_plug_of_mem (hf_eq ▸ hord) hut₁]
-      exact hsub_local u hut₁ (ordered_of_ordered_plug (hf_eq ▸ hord))
-        (ordered_of_ordered_plug hord') hup hux
+      exact hsub_local u (ordered_of_ordered_plug (hf_eq ▸ hord)) hup hux
     · exact (subtreeAt_plug_congr_of_notMem he_local (hf_eq ▸ hord) hord' hut₁ huc').symm
   have hupper_after : IsUpperSet (plug t₂ ctx') τ := by
     intro u v huv hv
     by_contra huτ
     have huv₁ : Ancestor f.toTree u v := by
-      rw [hf_eq, Ancestor, ← hsub_untouched u huτ]; exact huv
+      rw [hf_eq, Ancestor, ← hsub_untouched u huτ]
+      exact huv
     exact huτ (hinv.upper_after u v huv₁ hv)
   refine ⟨hord', hins.symm ▸ ⟨?_, hinv.touched_subset, hinv.upper_before, hupper_after,
     fun u hu huτ => ?_⟩, hins.symm ▸ hfkey, hins.symm ▸ hctx'⟩
@@ -765,147 +782,88 @@ private theorem applyStep?_preserves_ordered_and_untouched {t : BinaryTree α} (
       UntouchedPreserved t f'.toTree (Insert.insert f'.key τ) ∧
       f'.key ∈ Insert.insert f'.key τ ∧
       ctxKeys f'.ctx ⊆ Insert.insert f'.key τ := by
-  have hmoveChild : ∀ (a : α) (l r : BinaryTree α) (ctx' : List (Frame α)),
-      (⟨a, l, r, ctx'⟩ : Focus α).toTree = f.toTree →
-      ctxKeys ctx' ⊆ Insert.insert a τ →
-      Ordered (⟨a, l, r, ctx'⟩ : Focus α).toTree ∧
-        UntouchedPreserved t (⟨a, l, r, ctx'⟩ : Focus α).toTree (Insert.insert a τ) ∧
-        a ∈ Insert.insert a τ ∧ ctxKeys ctx' ⊆ Insert.insert a τ := by
-    intro a l r ctx' htree hctx_sub
-    have ha_mem : a ∈ elements f.toTree := by
-      rw [← htree]
-      exact elements_subset_elements_plug (.node a l r) _ (mem_elements_node.mpr (.inl rfl))
-    have ha_t : a ∈ elements t := hinv.elements_eq ▸ ha_mem
-    have hupper_after : IsUpperSet f.toTree (Insert.insert a τ) := by
+  by_cases hs : s = .rotateUp
+  · subst hs
+    cases hctx : f.ctx with
+    | nil => simp [Focus.applyStep?, hctx] at hstep
+    | cons fr ctx' =>
+      have hpτ : fr.parent ∈ τ := hfctx (hctx ▸ Finset.mem_insert_self _ _)
+      have hctx' : ctxKeys ctx' ⊆ τ := (Finset.subset_insert _ _).trans (hctx ▸ hfctx)
+      have hto : f.toTree = plug (plug f.sub [fr]) ctx' := by
+        rw [Focus.toTree, hctx]
+        exact plug_append f.sub [fr] ctx'
+      have he_rot : elements (plug f.sub [fr]) =
+          elements (splayUp f.key f.leftSub f.rightSub [fr]).tree :=
+        (elements_splayUp f.key f.leftSub f.rightSub [fr]).symm
+      have hord_rot : Ordered (plug f.sub [fr]) →
+          Ordered (splayUp f.key f.leftSub f.rightSub [fr]).tree :=
+        ordered_splayUp (ctx := [fr])
+      cases fr with
+      | left p r =>
+        simp only [Focus.applyStep?, hctx, Option.some.injEq] at hstep
+        subst hstep
+        exact plug_rotate_preserves_ordered_and_untouched _ p hord hinv hfkey hpτ hctx'
+          hto he_rot hord_rot fun _ hord₁ hup hux => subtreeAt_zig_eq hord₁ hup hux
+      | right l p =>
+        simp only [Focus.applyStep?, hctx, Option.some.injEq] at hstep
+        subst hstep
+        exact plug_rotate_preserves_ordered_and_untouched _ p hord hinv hfkey hpτ hctx'
+          hto he_rot hord_rot fun _ hord₁ hup hux =>
+            (subtreeAt_zig_eq (hord_rot hord₁) hux hup).symm
+  · have ⟨htree, hctx_sub⟩ : f'.toTree = f.toTree ∧ ctxKeys f'.ctx ⊆ τ := by
+      cases s with
+      | rotateUp => exact (hs rfl).elim
+      | moveLeft =>
+        cases hl : f.leftSub <;>
+          simp only [Focus.applyStep?, hl, reduceCtorEq, Option.some.injEq] at hstep
+        subst hstep
+        exact ⟨by simp [Focus.toTree, Focus.sub, hl], Finset.insert_subset hfkey hfctx⟩
+      | moveRight =>
+        cases hr : f.rightSub <;>
+          simp only [Focus.applyStep?, hr, reduceCtorEq, Option.some.injEq] at hstep
+        subst hstep
+        exact ⟨by simp [Focus.toTree, Focus.sub, hr], Finset.insert_subset hfkey hfctx⟩
+      | moveUp =>
+        cases hctx : f.ctx with
+        | nil => simp [Focus.applyStep?, hctx] at hstep
+        | cons fr ctx' =>
+          cases fr <;> simp only [Focus.applyStep?, hctx, Option.some.injEq] at hstep <;>
+            subst hstep <;>
+            exact ⟨by simp [Focus.toTree, Focus.sub, hctx],
+              (Finset.subset_insert _ _).trans (hctx ▸ hfctx)⟩
+    have ha_t : f'.key ∈ elements t := hinv.elements_eq ▸ htree ▸
+      elements_subset_elements_plug f'.sub f'.ctx (mem_elements_node.mpr (.inl rfl))
+    have hupper_after : IsUpperSet f.toTree (Insert.insert f'.key τ) := by
       intro u v huv hv
-      rcases Finset.mem_insert.mp hv with hva | hv
-      · rw [hva] at huv
-        by_cases hua : u = a
-        · exact hua ▸ Finset.mem_insert_self a τ
+      rcases Finset.mem_insert.mp hv with rfl | hv
+      · by_cases hua : u = f'.key
+        · exact hua ▸ Finset.mem_insert_self _ _
         · rw [← htree] at huv hord
-          rcases ancestor_plug_mem_elements_or_ctxKeys (t := .node a l r)
-              (ctx := ctx') hord (mem_elements_node.mpr (.inl rfl)) huv with hu_sub | hu_ctx
-          · have hsub_eq := subtreeAt_plug_of_mem (t := .node a l r) (ctx := ctx') hord hu_sub
-            have hord_a : Ordered (.node a l r) := ordered_of_ordered_plug hord
-            rcases mem_elements_node.mp hu_sub with rfl | hul | hur
-            · exact (hua rfl).elim
-            · rw [Ancestor, Focus.toTree, Focus.sub, hsub_eq,
-                subtreeAt_node_of_lt (hord_a.2.2.1 u hul)] at huv
-              exact (lt_irrefl a (hord_a.2.2.1 a (elements_subtreeAt_subset u l huv))).elim
-            · rw [Ancestor, Focus.toTree, Focus.sub, hsub_eq,
-                subtreeAt_node_of_gt (hord_a.2.2.2 u hur)] at huv
-              exact (lt_irrefl a (hord_a.2.2.2 a (elements_subtreeAt_subset u r huv))).elim
-          · exact hctx_sub hu_ctx
+          rcases ancestor_plug_mem_elements_or_ctxKeys hord
+              (mem_elements_node.mpr (.inl rfl)) huv with hu_sub | hu_ctx
+          · have hanc_rev : Ancestor f'.toTree f'.key u := by
+              rw [Ancestor, Focus.toTree,
+                subtreeAt_plug_of_mem hord (mem_elements_node.mpr (.inl rfl)),
+                Focus.sub, subtreeAt_node_self]
+              exact hu_sub
+            exact (hua (Ancestor.antisymm hord huv hanc_rev)).elim
+          · exact Finset.mem_insert_of_mem (hctx_sub hu_ctx)
       · exact Finset.mem_insert_of_mem (hinv.upper_after u v huv hv)
-    have hupper_before : IsUpperSet t (Insert.insert a τ) := by
+    have hupper_before : IsUpperSet t (Insert.insert f'.key τ) := by
       intro u v huv hv
-      rcases Finset.mem_insert.mp hv with hva | hv
-      · rw [hva] at huv
-        by_cases huτ : u ∈ τ
+      rcases Finset.mem_insert.mp hv with rfl | hv
+      · by_cases huτ : u ∈ τ
         · exact Finset.mem_insert_of_mem huτ
-        · have hu_t : u ∈ elements t := huv.mem_left ht
-          have hsub_eq := hinv.subtree_eq u hu_t huτ
-          have huv' : Ancestor f.toTree u a := by rw [Ancestor, hsub_eq]; exact huv
-          exact hupper_after u a huv' (Finset.mem_insert_self a τ)
+        · have huv' : Ancestor f.toTree u f'.key := by
+            rw [Ancestor, hinv.subtree_eq u (huv.mem_left ht) huτ]
+            exact huv
+          exact hupper_after u f'.key huv' (Finset.mem_insert_self _ _)
       · exact Finset.mem_insert_of_mem (hinv.upper_before u v huv hv)
     refine ⟨htree.symm ▸ hord, ⟨htree.symm ▸ hinv.elements_eq,
-      Finset.insert_subset ha_t hinv.touched_subset, hupper_before,
-      htree.symm ▸ hupper_after, fun u hu hnot => ?_⟩,
-      Finset.mem_insert_self a τ, hctx_sub⟩
-    exact htree.symm ▸ hinv.subtree_eq u hu (fun h => hnot (Finset.mem_insert_of_mem h))
-  cases s with
-  | moveLeft =>
-    simp only [Focus.applyStep?] at hstep
-    cases hl : f.leftSub with
-    | nil => simp [hl] at hstep
-    | node a l r =>
-      simp only [hl, Option.some.injEq] at hstep; subst hstep
-      exact hmoveChild a l r (.left f.key f.rightSub :: f.ctx)
-        (by simp [Focus.toTree, Focus.sub, hl])
-        (fun k hk => (Finset.mem_insert.mp hk).elim (fun h => h ▸ Finset.mem_insert_of_mem hfkey)
-          (fun h => Finset.mem_insert_of_mem (hfctx h)))
-  | moveRight =>
-    simp only [Focus.applyStep?] at hstep
-    cases hr : f.rightSub with
-    | nil => simp [hr] at hstep
-    | node a l r =>
-      simp only [hr, Option.some.injEq] at hstep; subst hstep
-      exact hmoveChild a l r (.right f.leftSub f.key :: f.ctx)
-        (by simp [Focus.toTree, Focus.sub, hr])
-        (fun k hk => (Finset.mem_insert.mp hk).elim (fun h => h ▸ Finset.mem_insert_of_mem hfkey)
-          (fun h => Finset.mem_insert_of_mem (hfctx h)))
-  | moveUp =>
-    simp only [Focus.applyStep?] at hstep
-    cases hctx : f.ctx with
-    | nil => simp [hctx] at hstep
-    | cons fr ctx' =>
-      cases fr with
-      | left p r =>
-        simp only [hctx, Option.some.injEq] at hstep; subst hstep
-        exact hmoveChild p f.sub r ctx' (by simp [Focus.toTree, Focus.sub, hctx])
-          (fun k hk => Finset.mem_insert_of_mem (hfctx (hctx ▸ Finset.mem_insert_of_mem hk)))
-      | right l p =>
-        simp only [hctx, Option.some.injEq] at hstep; subst hstep
-        exact hmoveChild p l f.sub ctx' (by simp [Focus.toTree, Focus.sub, hctx])
-          (fun k hk => Finset.mem_insert_of_mem (hfctx (hctx ▸ Finset.mem_insert_of_mem hk)))
-  | rotateUp =>
-    simp only [Focus.applyStep?] at hstep
-    cases hctx : f.ctx with
-    | nil => simp [hctx] at hstep
-    | cons fr ctx' =>
-      cases fr with
-      | left p r =>
-        simp only [hctx, Option.some.injEq] at hstep; subst hstep
-        set t₁ : BinaryTree α := .node p (.node f.key f.leftSub f.rightSub) r
-        refine plug_rotate_preserves_ordered_and_untouched t₁ p hord hinv hfkey
-          (hfctx (by simp [hctx])) (fun k hk => hfctx (by simp [hctx, hk]))
-          (by simp [Focus.toTree, Focus.sub, hctx, t₁])
-          (by simp only [t₁, elements, Finset.union_insert, Finset.insert_union, Finset.union_assoc,
-            Finset.insert_comm p f.key])
-          (fun h => by
-            obtain ⟨⟨hA, hB, hAx, hxB⟩, hC, hxp, hpC⟩ := h
-            have hxp' : f.key < p := hxp f.key (mem_elements_node.mpr (.inl rfl))
-            refine ⟨hA, ⟨hB, hC, fun y hy => hxp y (mem_elements_node.mpr (.inr (.inr hy))), hpC⟩,
-              hAx, fun y hy => ?_⟩
-            rcases mem_elements_node.mp hy with rfl | hy | hy
-            exacts [hxp', hxB y hy, lt_trans hxp' (hpC y hy)])
-          (fun u hu hord₁ hord₂ hup hux => ?_)
-        rcases mem_elements_node.mp hu with rfl | hux_mem | huC
-        · exact (hup rfl).elim
-        · rcases mem_elements_node.mp hux_mem with rfl | huA | huB
-          · exact (hux rfl).elim
-          · simp [t₁, subtreeAt_node_of_lt (hord₁.2.2.1 u hux_mem),
-              subtreeAt_node_of_lt (hord₁.1.2.2.1 u huA)]
-          · simp [t₁, subtreeAt_node_of_lt (hord₁.2.2.1 u hux_mem),
-              subtreeAt_node_of_gt (hord₁.1.2.2.2 u huB)]
-        · simp [t₁, subtreeAt_node_of_gt (hord₁.2.2.2 u huC),
-            subtreeAt_node_of_gt (hord₂.2.2.2 u (mem_elements_node.mpr (.inr (.inr huC))))]
-      | right l p =>
-        simp only [hctx, Option.some.injEq] at hstep; subst hstep
-        set t₁ : BinaryTree α := .node p l (.node f.key f.leftSub f.rightSub)
-        refine plug_rotate_preserves_ordered_and_untouched t₁ p hord hinv hfkey
-          (hfctx (by simp [hctx])) (fun k hk => hfctx (by simp [hctx, hk]))
-          (by simp [Focus.toTree, Focus.sub, hctx, t₁])
-          (by simp only [t₁, elements, Finset.union_insert, Finset.insert_union, Finset.union_assoc,
-            Finset.insert_comm p f.key])
-          (fun h => by
-            obtain ⟨hA, ⟨hB, hC, hBx, hxC⟩, hAp, hpx⟩ := h
-            have hpx' : p < f.key := hpx f.key (mem_elements_node.mpr (.inl rfl))
-            refine ⟨⟨hA, hB, hAp, fun y hy => hpx y (mem_elements_node.mpr (.inr (.inl hy)))⟩,
-              hC, fun y hy => ?_, hxC⟩
-            rcases mem_elements_node.mp hy with rfl | hy | hy
-            exacts [hpx', lt_trans (hAp y hy) hpx', hBx y hy])
-          (fun u hu hord₁ hord₂ hup hux => ?_)
-        rcases mem_elements_node.mp hu with rfl | huA | hux_mem
-        · exact (hup rfl).elim
-        · simp [t₁, subtreeAt_node_of_lt (hord₁.2.2.1 u huA),
-            subtreeAt_node_of_lt (hord₂.2.2.1 u (mem_elements_node.mpr (.inr (.inl huA))))]
-        · rcases mem_elements_node.mp hux_mem with rfl | huB | huC
-          · exact (hux rfl).elim
-          · simp [t₁, subtreeAt_node_of_gt (hord₁.2.2.2 u hux_mem),
-              subtreeAt_node_of_lt (hord₁.2.1.2.2.1 u huB)]
-          · simp [t₁, subtreeAt_node_of_gt (hord₁.2.2.2 u hux_mem),
-              subtreeAt_node_of_gt (hord₁.2.1.2.2.2 u huC)]
+      Finset.insert_subset ha_t hinv.touched_subset, hupper_before, htree.symm ▸ hupper_after,
+      fun u hu hnot => htree.symm ▸ hinv.subtree_eq u hu
+        (fun h => hnot (Finset.mem_insert_of_mem h))⟩,
+      Finset.mem_insert_self _ _, hctx_sub.trans (Finset.subset_insert _ _)⟩
 
 private theorem runSteps_preserves_ordered_and_untouched {t : BinaryTree α} (ht : Ordered t)
     {f f' : Focus α} {τ τ' : Finset α} {steps : List BSTStep}
@@ -1247,36 +1205,24 @@ private theorem disjoint_elements_ctxKeys {t : BinaryTree α} {ctx : List (Frame
   induction ctx generalizing t with
   | nil => simp
   | cons f ctx ih =>
-    cases f with
-    | left p r =>
-      have hord : Ordered (.node p t r) := ordered_of_ordered_plug ho
-      have hdisj := ih (t := .node p t r) ho
-      rw [ctxKeys_left, Finset.disjoint_insert_right]
-      refine ⟨fun hp => lt_irrefl p (hord.2.2.1 p hp),
-        Finset.disjoint_of_subset_left (fun y hy => mem_elements_node.mpr (.inr (.inl hy))) hdisj⟩
-    | right l p =>
-      have hord : Ordered (.node p l t) := ordered_of_ordered_plug ho
-      have hdisj := ih (t := .node p l t) ho
-      rw [ctxKeys_right, Finset.disjoint_insert_right]
-      refine ⟨fun hp => lt_irrefl p (hord.2.2.2 p hp),
-        Finset.disjoint_of_subset_left (fun y hy => mem_elements_node.mpr (.inr (.inr hy))) hdisj⟩
+    have hplug : plug t (f :: ctx) = plug (plug t [f]) ctx := plug_append t [f] ctx
+    rw [hplug] at ho
+    rw [ctxKeys_cons, Finset.disjoint_insert_right]
+    exact ⟨(disjoint_elements_plug_singleton (ordered_of_ordered_plug ho)).1,
+      Finset.disjoint_of_subset_left
+        (fun _ hy => mem_elements_plug_singleton.mpr (.inr (.inl hy))) (ih ho)⟩
 
 private theorem card_ctxKeys_eq_length {t : BinaryTree α} {ctx : List (Frame α)}
     (ho : Ordered (plug t ctx)) : (ctxKeys ctx).card = ctx.length := by
   induction ctx generalizing t with
   | nil => rfl
   | cons f ctx ih =>
-    cases f with
-    | left p r =>
-      have hnot : p ∉ ctxKeys ctx :=
-        Finset.disjoint_left.mp (disjoint_elements_ctxKeys (t := .node p t r) ho)
-          (mem_elements_node.mpr (.inl rfl))
-      simp [ctxKeys_left, Finset.card_insert_of_notMem hnot, ih (t := .node p t r) ho]
-    | right l p =>
-      have hnot : p ∉ ctxKeys ctx :=
-        Finset.disjoint_left.mp (disjoint_elements_ctxKeys (t := .node p l t) ho)
-          (mem_elements_node.mpr (.inl rfl))
-      simp [ctxKeys_right, Finset.card_insert_of_notMem hnot, ih (t := .node p l t) ho]
+    have hplug : plug t (f :: ctx) = plug (plug t [f]) ctx := plug_append t [f] ctx
+    rw [hplug] at ho
+    have hnot : f.parent ∉ ctxKeys ctx :=
+      Finset.disjoint_left.mp (disjoint_elements_ctxKeys ho)
+        (mem_elements_plug_singleton.mpr (.inl rfl))
+    simp [ctxKeys_cons, Finset.card_insert_of_notMem hnot, ih ho]
 
 private theorem runSteps_searchSteps_aux {x : α} {t : BinaryTree α} {ctx : List (Frame α)}
     {f : Focus α} {a : α} {l r : BinaryTree α}
@@ -1305,8 +1251,9 @@ private theorem runSteps_searchSteps_aux {x : α} {t : BinaryTree α} {ctx : Lis
           subst hf
           obtain ⟨hrun, hlen⟩ := ihl (ctx := .left k R :: ctx) hL (hL.symm ▸ hf')
           refine ⟨?_, ?_⟩
-          · simpa only [runSteps, Focus.applyStep?, hL, ctxKeys_left] using hrun
-          · simp only [List.length_cons, hL] at hlen ⊢; omega
+          · simpa only [runSteps, Focus.applyStep?, hL, ctxKeys_cons, Frame.parent_left] using hrun
+          · simp only [List.length_cons, hL] at hlen ⊢
+            omega
     · cases hR : R with
       | nil =>
         simp only [hR, focusSearch, Option.none_or, Option.some.injEq] at hf
@@ -1322,8 +1269,9 @@ private theorem runSteps_searchSteps_aux {x : α} {t : BinaryTree α} {ctx : Lis
           subst hf
           obtain ⟨hrun, hlen⟩ := ihr (ctx := .right L k :: ctx) hR (hR.symm ▸ hf')
           refine ⟨?_, ?_⟩
-          · simpa only [runSteps, Focus.applyStep?, hR, ctxKeys_right] using hrun
-          · simp only [List.length_cons, hR] at hlen ⊢; omega
+          · simpa only [runSteps, Focus.applyStep?, hR, ctxKeys_cons, Frame.parent_right] using hrun
+          · simp only [List.length_cons, hR] at hlen ⊢
+            omega
     · simp only [Option.some.injEq] at hf
       subst hf
       simp
@@ -1334,13 +1282,10 @@ private theorem runSteps_splayUpSteps (x : α) (l r : BinaryTree α) (ctx : List
       (splayUpFocus x l r ctx).toTree = (splayUp x l r ctx).tree := by
   induction l, r, ctx using splayUp.induct x with
   | case1 l r => exact ⟨rfl, rfl⟩
-  | case2 l r p c =>
+  | case2 l r p c | case3 l r c p =>
     refine ⟨?_, rfl⟩
     simp [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Finset.insert_eq_of_mem hx]
-  | case3 l r c p =>
-    refine ⟨?_, rfl⟩
-    simp [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Finset.insert_eq_of_mem hx]
-  | case4 l r p c g d ctx ih =>
+  | case4 l r p c g d ctx ih | case5 l r c p d g ctx ih =>
     have hp : p ∈ τ := hctx (by simp)
     have hctx' : ctxKeys ctx ⊆ τ := fun k hk => hctx (by simp [hk])
     obtain ⟨hrun, htree⟩ := ih hctx'
@@ -1348,21 +1293,7 @@ private theorem runSteps_splayUpSteps (x : α) (l r : BinaryTree α) (ctx : List
     simp only [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Focus.sub,
       Finset.insert_eq_of_mem hp, Finset.insert_eq_of_mem hx]
     exact hrun
-  | case5 l r c p d g ctx ih =>
-    have hp : p ∈ τ := hctx (by simp)
-    have hctx' : ctxKeys ctx ⊆ τ := fun k hk => hctx (by simp [hk])
-    obtain ⟨hrun, htree⟩ := ih hctx'
-    refine ⟨?_, htree⟩
-    simp only [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Focus.sub,
-      Finset.insert_eq_of_mem hp, Finset.insert_eq_of_mem hx]
-    exact hrun
-  | case6 l r a p g d ctx ih =>
-    have hctx' : ctxKeys ctx ⊆ τ := fun k hk => hctx (by simp [hk])
-    obtain ⟨hrun, htree⟩ := ih hctx'
-    refine ⟨?_, htree⟩
-    simp only [splayUpSteps, splayUpFocus, runSteps, Focus.applyStep?, Finset.insert_eq_of_mem hx]
-    exact hrun
-  | case7 l r p c d g ctx ih =>
+  | case6 l r a p g d ctx ih | case7 l r p c d g ctx ih =>
     have hctx' : ctxKeys ctx ⊆ τ := fun k hk => hctx (by simp [hk])
     obtain ⟨hrun, htree⟩ := ih hctx'
     refine ⟨?_, htree⟩

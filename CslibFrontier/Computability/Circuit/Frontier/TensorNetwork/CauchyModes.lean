@@ -346,6 +346,13 @@ manuscript's (D.7) at `T`). -/
     (t : ℤ) (packet : E → P) (slot : E → ℕ) : Matrix E E R :=
   fun e e' => if packet e = packet e' then kernelValue κ ζ a t ((slot e' : ℤ) - slot e) else 0
 
+/-- The tile component `y₀` of a Cauchy mode index `(q, y₀, b)`. -/
+abbrev cauchyModeTile {P : Type*} {i p : ℕ} (Z : P × Fin (2 ^ (i + 1)) × Fin p) :
+    Fin (2 ^ (i + 1)) := Z.2.1
+
+/-- The degree component `b` of a Cauchy mode index `(q, y₀, b)`. -/
+abbrev cauchyModeDeg {P : Type*} {i p : ℕ} (Z : P × Fin (2 ^ (i + 1)) × Fin p) : Fin p := Z.2.2
+
 section Modes
 
 variable [Fintype E] [Fintype P] [DecidableEq G] [DecidableEq P] {N : TensorNetwork R Bool V E}
@@ -373,9 +380,10 @@ private theorem group_tgt_eq
 @[expose] noncomputable def cauchyModeCoeff (κ : ℤ₍₂₎ →+* R) (ζ : R) (a i : ℕ) (t : ℤ)
     (packet : E → P) (slot : E → ℕ) (sym : P → G × G) {p : ℕ} (e : E)
     (Z : P × Fin (2 ^ (i + 1)) × Fin p) : R :=
-  if packet e = Z.1 ∧ (sym Z.1).1 ≠ (sym Z.1).2 ∧ (slot e).testBit i = (Z.2.1 : ℕ).testBit i then
-    kernelValue κ ζ a t ((Z.2.1 : ℤ) - slot e) *
-      crossRatio a i t ((Z.2.1 : ℤ) - slot e) ζ ^ (Z.2.2 : ℕ)
+  if packet e = Z.1 ∧ (sym Z.1).1 ≠ (sym Z.1).2 ∧
+      (slot e).testBit i = (cauchyModeTile Z : ℕ).testBit i then
+    kernelValue κ ζ a t ((cauchyModeTile Z : ℤ) - slot e) *
+      crossRatio a i t ((cauchyModeTile Z : ℤ) - slot e) ζ ^ (cauchyModeDeg Z : ℕ)
   else 0
 
 /-- The form of the mode `Z = (q, y₀, b)` at the column `e'`: for a column of the packet `q` whose
@@ -383,8 +391,8 @@ two groups differ, in slot `y = y₀ + 2 ^ (i + 1) j` of the tile `y₀`, it is 
 zero. -/
 @[expose] noncomputable def cauchyModeForm (R : Type*) [CommRing R] (i : ℕ) (packet : E → P)
     (slot : E → ℕ) (sym : P → G × G) {p : ℕ} (Z : P × Fin (2 ^ (i + 1)) × Fin p) (e' : E) : R :=
-  if packet e' = Z.1 ∧ (sym Z.1).1 ≠ (sym Z.1).2 ∧ slot e' % 2 ^ (i + 1) = Z.2.1 then
-    ((slot e' / 2 ^ (i + 1) : ℕ) : R) ^ (Z.2.2 : ℕ)
+  if packet e' = Z.1 ∧ (sym Z.1).1 ≠ (sym Z.1).2 ∧ slot e' % 2 ^ (i + 1) = cauchyModeTile Z then
+    ((slot e' / 2 ^ (i + 1) : ℕ) : R) ^ (cauchyModeDeg Z : ℕ)
   else 0
 
 omit [Fintype E] in
@@ -494,8 +502,8 @@ noncomputable def cauchyModeSplitting (side : V → Bool) (hsrc : ∀ e, side (N
   localPart e e' :=
     if group (N.tgt e') = group (N.src e) then cauchyValueMatrix κ ζ a t packet slot e e' else 0
   modePacket Z := Z.1
-  source Z := if (Z.2.1 : ℕ).testBit i then (sym Z.1).1 else (sym Z.1).2
-  target Z := if (Z.2.1 : ℕ).testBit i then (sym Z.1).2 else (sym Z.1).1
+  source Z := if (cauchyModeTile Z : ℕ).testBit i then (sym Z.1).1 else (sym Z.1).2
+  target Z := if (cauchyModeTile Z : ℕ).testBit i then (sym Z.1).2 else (sym Z.1).1
   coeff := cauchyModeCoeff κ ζ a i t packet slot sym
   form := cauchyModeForm R i packet slot sym
   side_src := hsrc
@@ -553,13 +561,13 @@ theorem two_pow_dvd_cauchyModeCoeff {a : ℕ} (hslot : ∀ e, slot e < 2 ^ a) (h
     (κ : ℤ₍₂₎ →+* R) (ζ : R) {p : ℕ} {t : ℤ} (ht : t ∈ cauchyGrid (2 ^ a))
     (hti : (2 : ℤ) ^ i ∣ t) (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t) (e : E)
     (Z : P × Fin (2 ^ (i + 1)) × Fin p) :
-    (2 : R) ^ ((Z.2.2 : ℕ) + 1) ∣ cauchyModeCoeff κ ζ a i t packet slot sym e Z := by
+    (2 : R) ^ ((cauchyModeDeg Z : ℕ) + 1) ∣ cauchyModeCoeff κ ζ a i t packet slot sym e Z := by
   unfold cauchyModeCoeff
   split_ifs with h
   · have h2a : 2 ^ (i + 1) ≤ 2 ^ a := Nat.pow_le_pow_right two_pos hia
     exact two_pow_dvd_kernelValue_mul_crossRatio_pow κ ζ ht
-      (sub_mem_cauchyGrid (hslot e) (lt_of_lt_of_le Z.2.1.isLt h2a))
-      (not_dvd_sub_sub_of_testBit_eq hti hti' Z.2.1.isLt h.2.2) _
+      (sub_mem_cauchyGrid (hslot e) (lt_of_lt_of_le (cauchyModeTile Z).isLt h2a))
+      (not_dvd_sub_sub_of_testBit_eq hti hti' (cauchyModeTile Z).isLt h.2.2) _
   · exact dvd_zero _
 
 /-- **The child identity for the Cauchy matrix** ((D.16) of [OpenAI2026ETH] at an interpolation
@@ -576,7 +584,7 @@ theorem deformedContraction_cauchyValueMatrix_eq_sum [Fintype V] [DecidableEq V]
     (hp : (2 : R) ^ p = 0) {t : ℤ} (ht : t ∈ cauchyGrid (2 ^ a)) (hti : (2 : ℤ) ^ i ∣ t)
     (hti' : ¬ (2 : ℤ) ^ (i + 1) ∣ t) :
     N.deformedContraction side (cauchyValueMatrix κ ζ a t packet slot) =
-      ∑ β ∈ modeBudget (fun Z : P × Fin (2 ^ (i + 1)) × Fin p => (Z.2.2 : ℕ) + 1) p,
+      ∑ β ∈ modeBudget (fun Z : P × Fin (2 ^ (i + 1)) × Fin p => (cauchyModeDeg Z : ℕ) + 1) p,
         ∏ g, ((cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti hti').child β
           g).contraction :=
   (cauchyModeSplitting side hsrc htgt horient hslot hia κ ζ hp ht hti

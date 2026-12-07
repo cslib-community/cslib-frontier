@@ -466,7 +466,7 @@ end PolyTime
 has at most one block of `2 ^ a` slots per edge, times the `4096 ^ a` words of pairs of
 symbols. -/
 theorem numPackets_nativeParentPacking_le (r a : ℕ) (D : DescribedNetwork (VertexDesc T)) :
-    (nativeParentPacking r a D).2.1 ≤ D.numEdges * (2 ^ a) ^ 12 := by
+    packingNumPackets (nativeParentPacking r a D) ≤ D.numEdges * (2 ^ a) ^ 12 := by
   set pairs := PacketPacking.edgeWordPairs (PacketPacking.labelWords r (D.vertices.length - r) a 64
     (D.edgeEnds.map fun e => (e.1, e.2 - r))).1 (PacketPacking.labelWords r
     (D.vertices.length - r) a 64 (D.edgeEnds.map fun e => (e.1, e.2 - r))).2
@@ -590,19 +590,16 @@ theorem numEdges_nativeChild_le :
     (nativeChild fl a i pt t ζ r D pk β g).numEdges ≤ 2 * D.numEdges := by
   have hends : D.edgeEnds.length = D.numEdges := by simp [DescribedNetwork.edgeEnds]
   have hzip : (D.edgeEnds.zip (pk.2.2.map Prod.fst)).length ≤ D.numEdges := by grind
-  simp only [nativeChild, childEdgeList, List.length_append, List.length_map]
-  have h₁ := List.length_filter_le (fun q : (ℕ × ℕ) × ℕ =>
-    decide ((groupsOf r i D.vertices.length pk.1).getD q.1.1 0 = g))
-    (D.edgeEnds.zip (pk.2.2.map Prod.fst))
-  have h₂ := List.length_filter_le (fun q : (ℕ × ℕ) × ℕ =>
-    decide ((groupsOf r i D.vertices.length pk.1).getD q.1.2 0 = g))
-    (D.edgeEnds.zip (pk.2.2.map Prod.fst))
+  have hlen := length_childEdgeList_le (groupsOf r i D.vertices.length pk.1) g D.edgeEnds
+    (pk.2.2.map Prod.fst)
+  simp only [nativeChild, packingPlacements]
   omega
 
 /-- **The vertices of the child**: its rows, the parent vertices of group `g`, then one packet
 vertex per packet. -/
 theorem length_vertices_nativeChild :
-    (nativeChild fl a i pt t ζ r D pk β g).vertices.length = childRows r i D pk g + pk.2.1 := by
+    (nativeChild fl a i pt t ζ r D pk β g).vertices.length =
+      childRows r i D pk g + packingNumPackets pk := by
   simp only [nativeChild, childRows, List.length_append, List.length_map, List.length_range]
   congr 1
   rw [List.count_eq_length_filter]
@@ -616,9 +613,10 @@ slots from the packing (or `0`), and its slice of `β`. -/
 theorem mem_vertices_nativeChild {v : List ℕ × VertexDesc T}
     (hv : v ∈ (nativeChild fl a i pt t ζ r D pk β g).vertices) :
     (∃ w ∈ D.vertices, v.2 = w.2 ∧ v.1.length = w.1.length) ∨
-      ∃ q < pk.2.1, ∃ tags : List (Bool × ℕ),
+      ∃ q < packingNumPackets pk, ∃ tags : List (Bool × ℕ),
         v.2 = .inr (packetCtx fl a i pt t ζ g q, tags, betaSlice i pt β q) ∧
-          tags.length = v.1.length ∧ ∀ b ∈ tags, b.2 = 0 ∨ ∃ y ∈ pk.2.2, b.2 = y.2 := by
+          tags.length = v.1.length ∧
+            ∀ b ∈ tags, b.2 = 0 ∨ ∃ y ∈ packingPlacements pk, b.2 = y.2 := by
   simp only [nativeChild, List.mem_append, List.mem_map, List.mem_filter, List.mem_range] at hv
   rcases hv with ⟨u, ⟨hu, -⟩, rfl⟩ | ⟨q, hq, rfl⟩
   · refine Or.inl ⟨D.vertices.getD u defaultVertex, ?_, rfl, List.length_map _⟩

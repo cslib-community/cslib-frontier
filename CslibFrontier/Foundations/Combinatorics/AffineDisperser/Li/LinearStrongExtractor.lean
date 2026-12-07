@@ -19,18 +19,17 @@ import CslibFrontier.Foundations.Data.Code.Hadamard
 import CslibFrontier.Foundations.Data.Code.ReedSolomon
 import CslibFrontier.Probability.BitString.ToeplitzHash
 import CslibFrontier.Probability.Extractor.LeftoverHash
-import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.SpecialFunctions.ExpDeriv
 import Mathlib.Data.Finset.Sort
 import Mathlib.LinearAlgebra.Lagrange
 import Mathlib.Logic.Function.DependsOn
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 
 /-!
@@ -188,14 +187,6 @@ private theorem restrict_extend (D : WeakDesign ℓ t m r) (i : Fin m) (x : Fin 
   congr 1
   rw [OrderIso.symm_apply_eq]
   exact Subtype.ext (coe_orderIsoOfFin_apply _ _ k).symm
-
-private theorem extend_restrict (D : WeakDesign ℓ t m r) (i : Fin m) (z : Fin ℓ → α) :
-    D.extend i (D.restrict i z) z = z := by
-  ext k
-  by_cases hk : k ∈ D.block i
-  · rw [extend, dite_eq_left hk, restrict, Function.comp_apply, ← coe_orderIsoOfFin_apply,
-      OrderIso.apply_symm_apply]
-  · rw [extend, dite_eq_right hk]
 
 /-- The overlap positions inside block `i` are in bijection with `block i ∩ block j`. -/
 private theorem card_overlap (D : WeakDesign ℓ t m r) (i j : Fin m) :
@@ -755,10 +746,7 @@ theorem hammingDist_rsHadamardCodeOf_ge {F : Type*} [Field F]
   have h2w : (2 : ℝ) ^ (w - 1) * 2 = (2 : ℝ) ^ w := by
     conv_rhs => rw [show w = (w - 1) + 1 by omega, pow_succ]
   have hsub_le : (2 : ℝ) ^ w - (rsDeg n w : ℝ) ≤ ((2 ^ w - rsDeg n w : ℕ) : ℝ) := by
-    rcases le_total (rsDeg n w) (2 ^ w) with hle | hle
-    · rw [Nat.cast_sub hle]; push_cast; rfl
-    · rw [Nat.sub_eq_zero_of_le hle]; push_cast
-      linarith [show (2 : ℝ) ^ w ≤ (rsDeg n w : ℝ) by exact_mod_cast hle]
+    cast_linarith [Nat.le_add_of_sub_le (le_refl (2 ^ w - rsDeg n w))]
   calc ((1 / 2 : ℝ) - (rsDeg n w : ℝ) / (2 * (2 : ℝ) ^ w)) * (2 : ℝ) ^ (w + w)
       = (2 : ℝ) ^ (w - 1) * ((2 : ℝ) ^ w - (rsDeg n w : ℝ)) := by
         rw [pow_add]

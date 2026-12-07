@@ -312,16 +312,15 @@ theorem isQueryBounded_findRootsCZ [Fintype F] (rounds : ℕ) (p : List F) :
   dsimp only [findRootsCZ]
   split_ifs
   · exact IsCostBounded.pure [] rounds
-  · have hunif : (ProbComp.uniform F).IsQueryBounded 1 :=
-      (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbComp.isQueryBounded_unifFin _)
-    have hloop : ∀ (r : ℕ) (facs : List (List F)),
+  · have hloop : ∀ (r : ℕ) (facs : List (List F)),
         (czLoopFacs (F := F) r facs).IsQueryBounded r := by
       intro r
       induction r with
       | zero => intro facs; exact IsCostBounded.pure _ 0
       | succ r ih =>
         intro facs
-        exact (hunif.bind fun a => ih (czRefineList (Fintype.card F) a facs)).mono (by omega)
+        exact ((ProbComp.isQueryBounded_uniform F).bind fun a =>
+          ih (czRefineList (Fintype.card F) a facs)).mono (by omega)
     exact ((hloop rounds _).bind fun facs =>
       IsCostBounded.pure (extractLinearRoots facs) 0).mono (by omega)
 

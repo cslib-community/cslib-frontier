@@ -615,6 +615,10 @@ theorem exists_activeBounds (C : ℕ) : ∃ s₀, ∀ s, s₀ ≤ s →
 
 /-! ### The mode count -/
 
+/-- The weight `b + 1` of a mode `(q, y₀, b)`. -/
+abbrev modeWeight (P T : Type*) (p : ℕ) : P × T × Fin p → ℕ
+  | (_, _, b) => (b : ℕ) + 1
+
 /-- **The mode count (D.15)** at an active call: if the node `t` of valuation `i ≤ a` satisfies
 the precision bound (D.11) `p_t u ≤ 34 M D_t` with `u ≥ 1`, and the packing has `#P 2 ^ a ≤ 3 M`
 packets (Lemma D.3 (1)), then there are at most `2 ^ e_d` tuples of exponents of the modes
@@ -627,8 +631,7 @@ theorem card_modeBudget_le {C s d M p : ℕ} (hA : Active C s d M p) (hs : 2 ≤
     {P : Type*} [Fintype P] [DecidableEq P]
     (hP : Fintype.card P * 2 ^ slotBits s d ≤ 3 * M) :
     #(TensorNetwork.modeBudget
-        (fun Z : P × Fin (2 ^ (i + 1)) × Fin (nodePrecision p h (slotBits s d) M i) =>
-          (Z.2.2 : ℕ) + 1)
+        (modeWeight P (Fin (2 ^ (i + 1))) (nodePrecision p h (slotBits s d) M i))
         (nodePrecision p h (slotBits s d) M i)) ≤ 2 ^ branchExponent C s d := by
   set a := slotBits s d
   set pt := nodePrecision p h a M i
@@ -703,8 +706,7 @@ theorem ActiveBounds.card_modeBudget_le {C s d M p : ℕ} (hB : ActiveBounds C s
     (hh : h * taper s d ≤ 3 * M + taper s d) {P : Type*} [Fintype P] [DecidableEq P]
     (hP : Fintype.card P * 2 ^ slotBits s d ≤ 3 * M) :
     #(TensorNetwork.modeBudget
-        (fun Z : P × Fin (2 ^ (i + 1)) × Fin (nodePrecision p h (slotBits s d) M i) =>
-          (Z.2.2 : ℕ) + 1)
+        (modeWeight P (Fin (2 ^ (i + 1))) (nodePrecision p h (slotBits s d) M i))
         (nodePrecision p h (slotBits s d) M i)) ≤ 2 ^ branchExponent C s d :=
   ContractionSchedule.card_modeBudget_le hA hB.two_le hB.one_le_taper
     (by have := slotBits_eq s d; omega) (hB.nodePrecision_mul_taper_le i h hi hh) hP

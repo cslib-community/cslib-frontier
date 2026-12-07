@@ -82,7 +82,7 @@ noncomputable def pval (p : ℕ) (fl : List ℕ) (P : List (List ℕ)) : (Ring p
   ∑ k ∈ range P.length, C (val p fl (P.getD k [])) * X ^ k
 
 /-- The empty coefficient list has value zero. -/
-@[simp] theorem val_nil : val p fl [] = 0 := by simp [val]
+@[simp] theorem val_nil : val p fl [] = 0 := by simp [val, modVal]
 
 /-- Coefficientwise sum, of length the longer length. -/
 def padd (p : ℕ) (fl : List ℕ) (P Q : List (List ℕ)) : List (List ℕ) :=

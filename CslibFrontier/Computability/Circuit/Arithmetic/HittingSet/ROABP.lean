@@ -15,14 +15,20 @@ import Mathlib.Algebra.Polynomial.Roots
 import Mathlib.NumberTheory.Bertrand
 
 /-!
-# Quasipolynomial hitting sets for read-once oblivious branching programs
+# Finite hitting sets for read-once oblivious branching programs
 
-Over a field of characteristic zero there is an explicit set of points, of size
-`(n δ w) ^ O(log n)`, on which no nonzero polynomial in `n` variables vanishes that is computed
-by a read-once oblivious algebraic branching program of width `w` in some order of the
-variables, with layers of degree at most `δ` (`isHittingSet_roabpHittingSet`). The set does not
-depend on the order. This is Theorem 1 of Agrawal, Gurjar, Korwar and Saxena
-[AgrawalGurjarKorwarSaxena2015] for univariate layers, in characteristic zero.
+This module proves a finite hitting-set step toward black-box polynomial identity testing.
+Over a field of characteristic zero, the set `roabpHittingSet F n w δ` of quasipolynomial
+cardinality hits every nonzero polynomial computed by a width-`w` read-once oblivious
+branching program in some order on `n` variables, with univariate layers of degree at most `δ`.
+The set is independent of the variable order.
+
+The proof uses the basis-isolating substitution of [AgrawalGurjarKorwarSaxena2015, Lemma 6].
+It uses a single prime for the modular weight family and combines the weights one level at a
+time. The library defines the finite set noncomputably. Theorem 1 of the paper bounds the
+generation time of a hitting set by `poly(n, w, δ) ^ log n` (see its convention in §2),
+with `δ` bounding individual degrees of the computed polynomial. The timed generator
+remains open in the library (#891).
 
 Compare `isHittingSet_anyOrderHittingSet_roabp`, a set of polynomial size for multilinear
 polynomials computed by narrow programs in every order: here one order suffices and the degree
@@ -46,14 +52,15 @@ of `τ`.
 
 ## Main results
 
-* `isHittingSet_roabpHittingSet`: [AgrawalGurjarKorwarSaxena2015, Theorem 1], for univariate
-  layers, in characteristic zero.
+* `isHittingSet_roabpHittingSet`: correctness of the finite set for univariate layers in
+  characteristic zero.
 * `card_roabpHittingSet_le`, `roabpPrime_le`: the size of the set.
 
 ## References
 
 * [M. Agrawal, R. Gurjar, A. Korwar, N. Saxena, *Hitting-sets for ROABP and sum of
-  set-multilinear circuits*][AgrawalGurjarKorwarSaxena2015], Theorem 1 and §3
+  set-multilinear circuits*][AgrawalGurjarKorwarSaxena2015], arXiv:1406.7535v1, Theorem 1
+  (p. 2), §2 (p. 5) and §3, Lemma 6 (pp. 7–8)
 -/
 
 public section
@@ -142,11 +149,10 @@ private theorem totalDegree_le_of_support_subset_monomialsLE {f : MvPolynomial (
     simpa [Finsupp.weight_apply] using
       weight_le_of_mem_monomialsLE (c := fun _ => 1) (N := 1) (fun _ => le_rfl) (hf hm)
 
-/-- **Quasipolynomial hitting sets for ROABPs in an unknown order**
-([AgrawalGurjarKorwarSaxena2015], Theorem 1, for univariate layers, in characteristic zero).
-`roabpHittingSet F n w δ` hits every polynomial in `n` variables computed by a read-once
-oblivious branching program of width `w` in some order of the variables, with layers of degree
-at most `δ`. -/
+/-- Correctness of the finite hitting set for ROABPs in an unknown order. Over a field of
+characteristic zero, `roabpHittingSet F n w δ` hits every nonzero polynomial in `n` variables
+computed by a read-once oblivious branching program of width `w` in some order of the variables,
+with univariate layers of degree at most `δ`. -/
 theorem isHittingSet_roabpHittingSet [CharZero F] :
     IsHittingSet (roabpHittingSet F n w δ) {f | IsROABP w δ f} := by
   classical
