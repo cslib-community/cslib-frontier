@@ -122,7 +122,7 @@ private theorem modgen_concrete_soundness_and_symmetry :
       succProbability_randomPrimeFailGame_le_inv_two_pow (n := 5) (by decide)
   · simpa [show (6 * 12 ^ 2 + 2 : ℝ≥0) = 866 by norm_num,
       show (2 ^ 12 : ℝ≥0) = 4096 by norm_num] using
-      succProbability_genModulusInvalidGame_le_inv_two_pow (n := 12) (by decide)
+      succProbability_genModulusInvalidGame_le_inv_two_pow 12
   · exact indistinguishableWithin_randomPrimeSwapGame (by decide) (by decide)
       (by decide) (by decide) (by decide) (by decide) _
 
