@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Parameterized.OracleProtocol
-public import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
 public import CslibFrontier.Computability.Complexity.Problems.IndependentSet
 public import CslibFrontier.Computability.Complexity.Problems.VertexCover
+import CslibFrontier.Computability.Complexity.Parameterized.VertexCover.BussKernel
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
@@ -30,7 +30,7 @@ import Mathlib.Tactic.Ring
 This module constructs a polynomial-time quadratic OR-packing from `IndependentSet` into
 `IndependentSet` and `VertexCover`, and establishes conditional quadratic lower bounds and matching
 upper bounds for sparsification, compression, kernelization, and oracle communication protocols
-([Dell and van Melkebeek, Section 1.2, Theorem 2][DellVanMelkebeek2014], via polynomial
+([DellVanMelkebeek2014], via polynomial
 equivalence relations as in [Bodlaender, Jansen, and Kratsch][BodlaenderJansenKratsch2014] and the
 bounded-communication collapse to `coNP ⊆ NP/poly` and `PH = Σ₃` from
 `CslibFrontier.Computability.Complexity.Parameterized.OracleProtocol`, building on
@@ -38,14 +38,14 @@ bounded-communication collapse to `coNP ⊆ NP/poly` and `PH = Σ₃` from
 
 ## Construction
 
-Whereas [Dell and van Melkebeek, Section 3.1, Lemma 3][DellVanMelkebeek2014] pack `OR(3-SAT)` into
+Whereas [DellVanMelkebeek2014] pack `OR(3-SAT)` into
 `d`-uniform hypergraph vertex cover for all `d ≥ 2`, for ordinary graphs (`d = 2`) we pack
 `IndependentSet` directly into `IndependentSet` and compose with `IndependentSet.toVertexCover`:
 
 Two `IndependentSet` instances are related by `Cslib.Complexity.indepSetEquiv` when they have the
 same number `m` of distinct declared vertices and the same capped target `q = min (m + 1) target`
 (`Cslib.Complexity.isPolyEquivalence_indepSetEquiv`). Given `L` pairwise equivalent instances with
-`1 ≤ q ≤ m` and `r = ceilRoot 2 L` (the least integer with `L ≤ r ^ 2`), `packIndependentSet`
+`1 ≤ q ≤ m` and `r = ⌈√L⌉` (the least integer with `L ≤ r ^ 2`), `packIndependentSet`
 constructs a graph on `2 * q * r * m` vertices partitioned into `2 * q` cliques `L_0, …, L_{q-1}`
 and `R_0, …, R_{q-1}` of size `r * m`:
 
@@ -62,9 +62,7 @@ cover target `2 * q * r * m - 2 * q`, bounding both `|V|` and `k` by `O(r * (n +
 
 ## Main definitions
 
-* `Cslib.Complexity.ceilRoot`: least `r ≤ L` with `L ≤ r ^ d`, polynomial-time in unary.
-* `Cslib.Complexity.indepSetCap`, `Cslib.Complexity.indepSetEquivKey`,
-  `Cslib.Complexity.indepSetEquiv`: polynomial equivalence relation equating `|V|` and capped
+* `Cslib.Complexity.indepSetEquiv`: polynomial equivalence relation equating `|V|` and capped
   target.
 * `Cslib.Complexity.packIndependentSet`, `Cslib.Complexity.packVertexCover`: polynomial-time
   quadratic OR-packing into `IndependentSet` and `VertexCover`.
@@ -81,13 +79,10 @@ cover target `2 * q * r * m - 2 * q`, bounding both `|V|` and `k` by `O(r * (n +
   `Cslib.Complexity.coNP_subset_NPPoly_of_expCompression_VertexCover_vertices`,
   `Cslib.Complexity.coNP_subset_NPPoly_of_expKernel_VertexCover_vertices`,
   `Cslib.Complexity.coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param`,
-  `Cslib.Complexity.coNP_subset_NPPoly_of_expCompression_VertexCover_param`,
-  `Cslib.Complexity.coNP_subset_NPPoly_of_expKernel_VertexCover_param`,
-  `Cslib.Complexity.coNP_subset_NPPoly_of_expOracleProtocol_IndependentSet_vertices`: for every
+  `Cslib.Complexity.coNP_subset_NPPoly_of_expKernel_VertexCover_param`: for every
   real `e < 2`, any `O(|V| ^ e)` or `O(k ^ e)` oracle communication protocol, compression, or
   kernelization collapses `coNP ⊆ NP/poly` (and `PH = Σ₃` via
-  `Cslib.Complexity.PH_eq_SigmaP_three_of_expOracleProtocol_VertexCover_vertices` and
-  `Cslib.Complexity.PH_eq_SigmaP_three_of_expOracleProtocol_VertexCover_param`).
+  `Cslib.Complexity.PH_eq_SigmaP_three_of_expOracleProtocol_VertexCover_vertices`).
 * `Cslib.Complexity.VertexCover_hasExpCompression_two`,
   `Cslib.Complexity.VertexCover_hasExpOracleProtocol_two`,
   `Cslib.Complexity.VertexCover_hasExpKernel_six`: tight `O(|V| ^ 2)` compression and oracle
@@ -113,12 +108,11 @@ open Turing.MultiTapeTM ComputableInPolyTime
 /-! ### Ceiling `d`-th root in unary -/
 
 /-- The smallest natural number `r ≤ L` with `L ≤ r ^ d` (defaulting to `L`). -/
-@[expose] def ceilRoot (d L : ℕ) : ℕ :=
+private def ceilRoot (d L : ℕ) : ℕ :=
   ((List.range (L + 1)).find? fun r => decide (L ≤ r ^ d)).getD L
 
 /-- Computing `ceilRoot d` in unary is polynomial-time for any fixed degree `d`. -/
-@[fun_prop]
-theorem computableInPolyTime_ceilRoot (d : ℕ) :
+private theorem computableInPolyTime_ceilRoot (d : ℕ) :
     ComputableInPolyTime (ceilRoot d) encUnary encUnary := by
   unfold ceilRoot
   have hrange : ComputableInPolyTime (fun L : ℕ => List.range (L + 1)) encUnary
@@ -129,7 +123,7 @@ theorem computableInPolyTime_ceilRoot (d : ℕ) :
     unary_le' (fst _ _) ((unary_pow d).comp (snd _ _))
   exact optionGetDWithInput (findWithInput hrange htest) id'
 
-theorem ceilRoot_le (d L : ℕ) : ceilRoot d L ≤ L := by
+private theorem ceilRoot_le (d L : ℕ) : ceilRoot d L ≤ L := by
   unfold ceilRoot
   cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
   | none => exact le_rfl
@@ -139,7 +133,7 @@ theorem ceilRoot_le (d L : ℕ) : ceilRoot d L ≤ L := by
     simp only [Option.getD_some]
     omega
 
-theorem le_ceilRoot_pow {d L : ℕ} (hd : 1 ≤ d) : L ≤ (ceilRoot d L) ^ d := by
+private theorem le_ceilRoot_pow {d L : ℕ} (hd : 1 ≤ d) : L ≤ (ceilRoot d L) ^ d := by
   unfold ceilRoot
   cases h : (List.range (L + 1)).find? fun r => decide (L ≤ r ^ d) with
   | none =>
@@ -149,7 +143,7 @@ theorem le_ceilRoot_pow {d L : ℕ} (hd : 1 ≤ d) : L ≤ (ceilRoot d L) ^ d :=
     have hsat := List.find?_some h
     simpa only [Option.getD_some, decide_eq_true_eq] using hsat
 
-theorem ceilRoot_pos {d L : ℕ} (hd : 1 ≤ d) (hL : 1 ≤ L) : 1 ≤ ceilRoot d L := by
+private theorem ceilRoot_pos {d L : ℕ} (hd : 1 ≤ d) (hL : 1 ≤ L) : 1 ≤ ceilRoot d L := by
   by_contra h0
   have heq : ceilRoot d L = 0 := by omega
   have hle := le_ceilRoot_pow (d := d) (L := L) hd
@@ -173,7 +167,7 @@ private theorem range_split {n u : ℕ} (hu : u < n) :
       have : n - (u + 1) + (u + 1) = n := by omega
       rw [this]
 
-theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) = s := by
+private theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) = s := by
   unfold ceilRoot
   have hs_le : s ≤ s ^ d := Nat.le_self_pow (by omega) s
   have hfind : ((List.range (s ^ d + 1)).find? fun r => decide (s ^ d ≤ r ^ d)) = some s := by
@@ -189,11 +183,10 @@ theorem ceilRoot_pow_eq {d s : ℕ} (hd : 1 ≤ d) : ceilRoot d (s ^ d) = s := b
 /-! ### Polynomial equivalence relation and indexed characterization of `IndependentSet` -/
 
 /-- Capped target `min (|V| + 1) m` of an `IndependentSet` instance, in unary. -/
-@[expose] def indepSetCap (x : IndependentSetInstance) : ℕ :=
+private def indepSetCap (x : IndependentSetInstance) : ℕ :=
   min (x.graph.distinctVertices.length + 1) x.m
 
-@[fun_prop]
-theorem computableInPolyTime_indepSetCap :
+private theorem computableInPolyTime_indepSetCap :
     ComputableInPolyTime indepSetCap encIndependentSetInstance encUnary := by
   unfold indepSetCap
   exact binary_min_unary'
@@ -202,11 +195,10 @@ theorem computableInPolyTime_indepSetCap :
     (by fun_prop)
 
 /-- Polynomial-time unary key encoding `(distinctVertices.length, indepSetCap x)` injectively. -/
-@[expose] def indepSetEquivKey (x : IndependentSetInstance) : ℕ :=
+private def indepSetEquivKey (x : IndependentSetInstance) : ℕ :=
   x.graph.distinctVertices.length * (x.graph.distinctVertices.length + 2) + indepSetCap x
 
-@[fun_prop]
-theorem computableInPolyTime_indepSetEquivKey :
+private theorem computableInPolyTime_indepSetEquivKey :
     ComputableInPolyTime indepSetEquivKey encIndependentSetInstance encUnary := by
   unfold indepSetEquivKey
   have hn : ComputableInPolyTime
@@ -218,7 +210,7 @@ theorem computableInPolyTime_indepSetEquivKey :
       computableInPolyTime_indepSetCap)
 
 /-- Equivalence relation on `IndependentSet` instances equating vertex count and capped target. -/
-@[expose] def indepSetEquiv (p : IndependentSetInstance × IndependentSetInstance) : Bool :=
+def indepSetEquiv (p : IndependentSetInstance × IndependentSetInstance) : Bool :=
   decide (indepSetEquivKey p.1 = indepSetEquivKey p.2)
 
 theorem isPolyEquivalence_indepSetEquiv :
@@ -228,8 +220,12 @@ theorem isPolyEquivalence_indepSetEquiv :
 theorem indepSetEquiv_eq_true_iff {x y : IndependentSetInstance} :
     indepSetEquiv (x, y) = true ↔
       x.graph.distinctVertices.length = y.graph.distinctVertices.length ∧
-        indepSetCap x = indepSetCap y := by
-  simp only [indepSetEquiv, decide_eq_true_eq]
+        min (x.graph.distinctVertices.length + 1) x.m =
+          min (y.graph.distinctVertices.length + 1) y.m := by
+  change decide (indepSetEquivKey x = indepSetEquivKey y) = true ↔
+    x.graph.distinctVertices.length = y.graph.distinctVertices.length ∧
+      indepSetCap x = indepSetCap y
+  simp only [decide_eq_true_eq]
   unfold indepSetEquivKey
   constructor
   · intro h
@@ -251,7 +247,7 @@ theorem indepSetEquiv_eq_true_iff {x y : IndependentSetInstance} :
 /-- **Indexed characterization of `IndependentSet`.** An instance `(G, q)` is in `IndependentSet`
 iff there is an injective map `f : Fin q → ℕ` into `Fin |V|` whose chosen distinct vertices are
 pairwise non-adjacent under `G.adjBool`. -/
-theorem mem_IndependentSet_iff_exists_fin (x : IndependentSetInstance) :
+private theorem mem_IndependentSet_iff_exists_fin (x : IndependentSetInstance) :
     x ∈ IndependentSet ↔
       ∃ f : Fin x.m → ℕ, (∀ a, f a < x.graph.distinctVertices.length) ∧ Function.Injective f ∧
         ∀ a b, a ≠ b →
@@ -301,10 +297,10 @@ theorem mem_IndependentSet_iff_exists_fin (x : IndependentSetInstance) :
 namespace QuadraticPack
 
 /-- Left vertex identifier `(a, i, u) ∈ [0, q) × [0, r) × [0, m)`. -/
-@[expose] def leftV (r m a i u : ℕ) : ℕ := (a * r + i) * m + u
+private def leftV (r m a i u : ℕ) : ℕ := (a * r + i) * m + u
 
 /-- Right vertex identifier `(b, j, v) ∈ [0, q) × [0, r) × [0, m)`. -/
-@[expose] def rightV (q r m b j v : ℕ) : ℕ := q * r * m + (b * r + j) * m + v
+private def rightV (q r m b j v : ℕ) : ℕ := q * r * m + (b * r + j) * m + v
 
 private theorem leftV_lt {q r m a i u : ℕ} (ha : a < q) (hi : i < r) (hu : u < m) :
     leftV r m a i u < q * r * m := by
@@ -347,7 +343,7 @@ private theorem rightV_inj {q r m b₁ j₁ v₁ b₂ j₂ v₂ : ℕ}
   exact leftV_inj hj₁ hv₁ hj₂ hv₂ (by unfold leftV; omega)
 
 /-- Enumerate all triples `(a, (i, u))` with `a < q`, `i < r`, `u < m`. -/
-@[expose] def triples (q r m : ℕ) : List (ℕ × (ℕ × ℕ)) :=
+private def triples (q r m : ℕ) : List (ℕ × (ℕ × ℕ)) :=
   (List.range q).flatMap fun a =>
     (List.range r).flatMap fun i =>
       (List.range m).map fun u => (a, (i, u))
@@ -364,14 +360,14 @@ private theorem mem_triples_iff {q r m a i u : ℕ} :
 
 /-- Edges among left vertices enforcing a single choice per clique, common row `i`, and distinct
 vertices `u`. -/
-@[expose] def leftEdges (q r m : ℕ) : List (ℕ × ℕ) :=
+private def leftEdges (q r m : ℕ) : List (ℕ × ℕ) :=
   (triples q r m).flatMap fun ⟨a₁, i₁, u₁⟩ =>
     ((triples q r m).filter fun ⟨a₂, i₂, u₂⟩ =>
       decide (a₁ = a₂) || decide (i₁ ≠ i₂) || decide (u₁ = u₂)).map fun ⟨a₂, i₂, u₂⟩ =>
       (leftV r m a₁ i₁ u₁, leftV r m a₂ i₂ u₂)
 
 /-- Edges among right vertices enforcing a single choice per clique and common column `j`. -/
-@[expose] def rightEdges (q r m : ℕ) : List (ℕ × ℕ) :=
+private def rightEdges (q r m : ℕ) : List (ℕ × ℕ) :=
   (triples q r m).flatMap fun ⟨b₁, j₁, v₁⟩ =>
     ((triples q r m).filter fun ⟨b₂, j₂, _⟩ =>
       decide (b₁ = b₂) || decide (j₁ ≠ j₂)).map fun ⟨b₂, j₂, v₂⟩ =>
@@ -379,7 +375,7 @@ vertices `u`. -/
 
 /-- Cross edges between left and right vertices enforcing `u_a = v_a` on matching slots and
 non-adjacency in grid instance `(i, j)` across distinct slots. -/
-@[expose] def crossEdges (l : List IndependentSetInstance) (q r m : ℕ) : List (ℕ × ℕ) :=
+private def crossEdges (l : List IndependentSetInstance) (q r m : ℕ) : List (ℕ × ℕ) :=
   let x₀ := l.headD default
   (triples q r m).flatMap fun ⟨a, i, u⟩ =>
     ((triples q r m).filter fun ⟨b, j, v⟩ =>
@@ -392,7 +388,7 @@ non-adjacency in grid instance `(i, j)` across distinct slots. -/
       (leftV r m a i u, rightV q r m b j v)
 
 /-- The packed `IndependentSet` graph for `l` with parameters `(q, r, m)`. -/
-@[expose] def packedGraph (l : List IndependentSetInstance) (q r m : ℕ) : Graph :=
+private def packedGraph (l : List IndependentSetInstance) (q r m : ℕ) : Graph :=
   ⟨List.range (2 * (q * r * m)), leftEdges q r m ++ rightEdges q r m ++ crossEdges l q r m⟩
 
 private theorem mem_leftEdges_iff {q r m : ℕ} {e : ℕ × ℕ} :
@@ -781,7 +777,7 @@ On a nonempty list of equivalent instances with common `(m, q)`:
 - if `q = 0`, outputs the trivial yes-instance `(⟨[], []⟩, 0)`;
 - if `q > m`, outputs the trivial no-instance `(⟨[], []⟩, 1)`;
 - if `1 ≤ q ≤ m`, outputs `(packedGraph l q (ceilRoot 2 l.length) m, 2 * q)`. -/
-@[expose] def packIndependentSet (l : List IndependentSetInstance) : IndependentSetInstance :=
+def packIndependentSet (l : List IndependentSetInstance) : IndependentSetInstance :=
   let x₀ := l.headD default
   let m := x₀.graph.distinctVertices.length
   let q := indepSetCap x₀
@@ -790,7 +786,7 @@ On a nonempty list of equivalent instances with common `(m, q)`:
   else ⟨QuadraticPack.packedGraph l q (ceilRoot 2 l.length) m, 2 * q⟩
 
 /-- **Quadratic OR-packing of `IndependentSet` into `VertexCover`.** -/
-@[expose] def packVertexCover (l : List IndependentSetInstance) : VertexCoverInstance :=
+def packVertexCover (l : List IndependentSetInstance) : VertexCoverInstance :=
   IndependentSet.toVertexCover (packIndependentSet l)
 
 /-- An instance requesting strictly more vertices than `distinctVertices.length` is not in
@@ -862,7 +858,7 @@ theorem packVertexCover_mem_iff {l : List IndependentSetInstance} (hl : l ≠ []
   (IndependentSet.toVertexCover_mem_iff _).trans (packIndependentSet_mem_iff hl hrel)
 
 /-- Vertex-count bound for `packIndependentSet`. -/
-theorem packIndependentSet_vertices_le (l : List IndependentSetInstance) :
+private theorem packIndependentSet_vertices_le (l : List IndependentSetInstance) :
     (packIndependentSet l).graph.distinctVertices.length ≤
       2 * ceilRoot 2 l.length * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 := by
   unfold packIndependentSet
@@ -884,15 +880,9 @@ theorem packIndependentSet_vertices_le (l : List IndependentSetInstance) :
     calc 2 * (q * r * m) = 2 * r * (q * m) := by ring
       _ ≤ 2 * r * (m + 1) ^ 2 := Nat.mul_le_mul_left _ h1
 
-/-- Vertex-count bound for `packVertexCover` (same underlying graph as `packIndependentSet`). -/
-theorem packVertexCover_vertices_le (l : List IndependentSetInstance) :
-    (packVertexCover l).graph.distinctVertices.length ≤
-      2 * ceilRoot 2 l.length * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 :=
-  packIndependentSet_vertices_le l
-
 /-- Parameter bound for `packVertexCover`: the cover target is at most the vertex count + 1,
 and in particular at most `2 * r * (m + 1) ^ 2` when `1 ≤ r` or `1 ≤ m`. -/
-theorem packVertexCover_k_le (l : List IndependentSetInstance) :
+private theorem packVertexCover_k_le (l : List IndependentSetInstance) :
     (packVertexCover l).k ≤
       2 * ceilRoot 2 l.length * ((l.headD default).graph.distinctVertices.length + 1) ^ 2 + 1 := by
   unfold packVertexCover IndependentSet.toVertexCover
@@ -1205,9 +1195,8 @@ private theorem polyBounded_packIndependentSet_vertices :
     (Nat.pow_le_pow_left (Nat.add_le_add_right hm 1) 2)
 
 /-- **Quadratic sparsification lower bound for `VertexCover` parameterized by `|V|` (oracle
-protocols)** ([Dell and van Melkebeek, Section 1.2, Theorem 2][DellVanMelkebeek2014]): for every
-real `e < 2`, any oracle communication protocol for `VertexCover` of cost `O(|V| ^ e)` bits
-collapses `coNP ⊆ NP/poly`. -/
+protocols)** ([DellVanMelkebeek2014]): for every real `e < 2`, any oracle communication protocol
+for `VertexCover` of cost `O(|V| ^ e)` bits collapses `coNP ⊆ NP/poly`. -/
 theorem coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_vertices {e : ℝ} (he : e < 2)
     (h : HasExpOracleProtocol encVertexCoverInstance
       (fun x => x.graph.distinctVertices.length) VertexCover e)
@@ -1218,9 +1207,8 @@ theorem coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_vertices {e : ℝ} (
     (fun _ _ _ hs hlen hl _ => packIndependentSet_vertices_le_of_pow hs hlen hl) h encC
 
 /-- **Quadratic compression lower bound for `VertexCover` parameterized by `|V|`**
-([Dell and van Melkebeek, Section 1.2, Theorem 2][DellVanMelkebeek2014]): for every real `e < 2`,
-any compression of `VertexCover` into bit-size `O(|V| ^ e)` collapses `coNP ⊆ NP/poly`. Matches
-`VertexCover_hasExpCompression_two` at `e = 2`. -/
+([DellVanMelkebeek2014]): for every real `e < 2`, any compression of `VertexCover` into bit-size
+`O(|V| ^ e)` collapses `coNP ⊆ NP/poly`. Matches `VertexCover_hasExpCompression_two` at `e = 2`. -/
 theorem coNP_subset_NPPoly_of_expCompression_VertexCover_vertices {e : ℝ} (he : e < 2)
     (h : HasExpCompression encVertexCoverInstance
       (fun x => x.graph.distinctVertices.length) VertexCover e)
@@ -1232,7 +1220,7 @@ theorem coNP_subset_NPPoly_of_expCompression_VertexCover_vertices {e : ℝ} (he 
     h encC
 
 /-- **Quadratic kernelization lower bound for `VertexCover` parameterized by `|V|`**
-([Dell and van Melkebeek, Section 1.2, Theorem 2][DellVanMelkebeek2014]). -/
+([DellVanMelkebeek2014]). -/
 theorem coNP_subset_NPPoly_of_expKernel_VertexCover_vertices {e : ℝ} (he : e < 2)
     (h : HasExpKernel encVertexCoverInstance
       (fun x => x.graph.distinctVertices.length) VertexCover e)
@@ -1240,9 +1228,8 @@ theorem coNP_subset_NPPoly_of_expKernel_VertexCover_vertices {e : ℝ} (he : e <
   coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_vertices he h.hasExpOracleProtocol encC
 
 /-- **Quadratic oracle-protocol lower bound for `VertexCover` parameterized by target `k`**
-([Dell and van Melkebeek, Section 1.2, Theorem 2][DellVanMelkebeek2014]): for every real `e < 2`,
-any oracle communication protocol for `VertexCover` of cost `O(k ^ e)` bits collapses
-`coNP ⊆ NP/poly`. -/
+([DellVanMelkebeek2014]): for every real `e < 2`, any oracle communication protocol for
+`VertexCover` of cost `O(k ^ e)` bits collapses `coNP ⊆ NP/poly`. -/
 theorem coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param {e : ℝ} (he : e < 2)
     (h : HasExpOracleProtocol encVertexCoverInstance (fun x => x.k) VertexCover e)
     {γ : Type} (encC : γ ↪ List Bool) : coNP encC ⊆ NPPoly encC :=
@@ -1251,41 +1238,12 @@ theorem coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param {e : ℝ} (he 
     (fun _ hl hrel => packVertexCover_mem_iff hl hrel) (K := 3) (E := 2)
     (fun _ _ _ hs hlen hl _ => packVertexCover_k_le_of_pow hs hlen hl) h encC
 
-/-- **Quadratic compression lower bound for `VertexCover` parameterized by target `k`**
-([Dell and van Melkebeek, Section 1.2, Theorem 2][DellVanMelkebeek2014]): for every real `e < 2`,
-any compression of `VertexCover` of bit-size `O(k ^ e)` collapses `coNP ⊆ NP/poly`. -/
-theorem coNP_subset_NPPoly_of_expCompression_VertexCover_param {e : ℝ} (he : e < 2)
-    (h : HasExpCompression encVertexCoverInstance (fun x => x.k) VertexCover e)
-    {γ : Type} (encC : γ ↪ List Bool) : coNP encC ⊆ NPPoly encC := by
-  have hκPoly : PolyBounded
-      (fun l : List IndependentSetInstance => (encList encIndependentSetInstance l).length)
-      (fun l => (packVertexCover l).k) :=
-    (polyBounded_packIndependentSet_vertices.add (PolyBounded.const 1)).mono fun l => by
-      unfold packVertexCover IndependentSet.toVertexCover
-      rw [← Graph.length_distinctVertices]
-      dsimp only
-      split_ifs <;> omega
-  exact coNP_subset_NPPoly_of_expCompression_packing (d := 2) (by omega) (by exact_mod_cast he)
-    IndependentSet_npHard isPolyEquivalence_indepSetEquiv computableInPolyTime_packVertexCover
-    hκPoly (fun _ hl hrel => packVertexCover_mem_iff hl hrel) (K := 3) (E := 2)
-    (fun _ _ _ hs hlen hl _ => packVertexCover_k_le_of_pow hs hlen hl) h encC
-
 /-- **Quadratic kernelization lower bound for `VertexCover` parameterized by target `k`**
-([Dell and van Melkebeek, Section 1.2, Theorem 2][DellVanMelkebeek2014]). -/
+([DellVanMelkebeek2014]). -/
 theorem coNP_subset_NPPoly_of_expKernel_VertexCover_param {e : ℝ} (he : e < 2)
     (h : HasExpKernel encVertexCoverInstance (fun x => x.k) VertexCover e)
     {γ : Type} (encC : γ ↪ List Bool) : coNP encC ⊆ NPPoly encC :=
   coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param he h.hasExpOracleProtocol encC
-
-/-- **Quadratic sparsification lower bound for `IndependentSet` parameterized by `|V|`.** -/
-theorem coNP_subset_NPPoly_of_expOracleProtocol_IndependentSet_vertices {e : ℝ} (he : e < 2)
-    (h : HasExpOracleProtocol encIndependentSetInstance
-      (fun x => x.graph.distinctVertices.length) IndependentSet e)
-    {γ : Type} (encC : γ ↪ List Bool) : coNP encC ⊆ NPPoly encC :=
-  coNP_subset_NPPoly_of_expOracleProtocol_packing (d := 2) (by omega) (by exact_mod_cast he)
-    IndependentSet_npHard isPolyEquivalence_indepSetEquiv computableInPolyTime_packIndependentSet
-    (fun _ hl hrel => packIndependentSet_mem_iff hl hrel) (K := 2) (E := 2)
-    (fun _ _ _ hs hlen hl _ => packIndependentSet_vertices_le_of_pow hs hlen hl) h encC
 
 /-- Polynomial-hierarchy collapse `PH = Σ₃` ([Yap][Yap1983]) from any `O(|V| ^ e)` (`e < 2`)
 oracle communication protocol for `VertexCover`. -/
@@ -1295,14 +1253,6 @@ theorem PH_eq_SigmaP_three_of_expOracleProtocol_VertexCover_vertices {e : ℝ} (
     {γ : Type} (encC : γ ↪ List Bool) : PH encC = SigmaP 3 encC :=
   PH_eq_SigmaP_three_of_coNP_subset_NPPoly
     (coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_vertices he h)
-
-/-- Polynomial-hierarchy collapse `PH = Σ₃` ([Yap][Yap1983]) from any `O(k ^ e)` (`e < 2`) oracle
-communication protocol for `VertexCover`. -/
-theorem PH_eq_SigmaP_three_of_expOracleProtocol_VertexCover_param {e : ℝ} (he : e < 2)
-    (h : HasExpOracleProtocol encVertexCoverInstance (fun x => x.k) VertexCover e)
-    {γ : Type} (encC : γ ↪ List Bool) : PH encC = SigmaP 3 encC :=
-  PH_eq_SigmaP_three_of_coNP_subset_NPPoly
-    (coNP_subset_NPPoly_of_expOracleProtocol_VertexCover_param he h)
 
 /-! ### Matching upper bounds (non-vacuity and sharpness at exponent `2`) -/
 

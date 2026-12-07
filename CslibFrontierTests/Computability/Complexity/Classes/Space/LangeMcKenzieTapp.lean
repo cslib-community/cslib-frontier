@@ -14,9 +14,9 @@ public import CslibFrontier.Computability.Complexity.Classes.Space.LangeMcKenzie
 # Client tests and non-vacuity witnesses for `LangeMcKenzieTapp`
 
 Verifies via ordinary `import` (no `import all`):
-1. Direct client invocations of `RevSPACE_subset_DSPACE`, `DSPACE_subset_RevSPACE`,
-   `RevSPACE_eq_DSPACE`, `RevL_eq_L`, and `RevPSPACE_eq_PSPACE` on `encBits`, including the
-   sub-logarithmic constant space bound `fun _ => 0` and higher-universe `ULift.{1}`.
+1. Direct client invocations of `RevSPACE_eq_DSPACE`, `RevL_eq_L`, and `RevPSPACE_eq_PSPACE` on
+   `encBits`, including the sub-logarithmic constant space bound `fun _ => 0` and higher-universe
+   `ULift.{1}`.
 2. Concrete non-vacuity witnesses that `Set.univ` belongs to `RevSPACE encBits (fun _ => 0)`,
    `RevL encBits`, and `RevPSPACE encBits`.
 -/
@@ -59,24 +59,22 @@ theorem univ_mem_revL_and_revPSPACE :
     (Set.univ : Set (List Bool)) ∈ RevL encBits ∧
       (Set.univ : Set (List Bool)) ∈ RevPSPACE encBits := by
   have h0 : (Set.univ : Set (List Bool)) ∈ DSPACE encBits (fun _ => 0) :=
-    RevSPACE_subset_DSPACE univ_mem_revSPACE_zero
+    (RevSPACE_eq_DSPACE encBits (fun _ => 0)) ▸ univ_mem_revSPACE_zero
   refine ⟨?_, ?_⟩
   · rw [RevL_eq_L, mem_L_iff_mem_DSPACE]
     exact DSPACE_mono (fun _ => Nat.zero_le _) h0
   · rw [RevPSPACE_eq_PSPACE, mem_PSPACE_iff_exists_mem_DSPACE]
     exact ⟨0, DSPACE_mono (fun _ => Nat.zero_le _) h0⟩
 
-/-- Direct client witness for `RevSPACE_subset_DSPACE`, `DSPACE_subset_RevSPACE`,
-`RevSPACE_eq_DSPACE`, `RevL_eq_L`, `RevPSPACE_eq_PSPACE`, and universe polymorphism. -/
+/-- Direct client witness for `RevSPACE_eq_DSPACE`, `RevL_eq_L`, `RevPSPACE_eq_PSPACE`, and
+universe polymorphism. -/
 theorem lmt_client_witness (s : ℕ → ℕ)
     (encU : ULift.{1} (List Bool) ↪ List Bool) :
-    RevSPACE encBits s ⊆ DSPACE encBits s ∧
-      DSPACE encBits s ⊆ RevSPACE encBits s ∧
-      RevSPACE encBits s = DSPACE encBits s ∧
+    RevSPACE encBits s = DSPACE encBits s ∧
       RevL encBits = L encBits ∧
       RevPSPACE encBits = PSPACE encBits ∧
       RevSPACE encU s = DSPACE encU s :=
-  ⟨RevSPACE_subset_DSPACE, DSPACE_subset_RevSPACE, RevSPACE_eq_DSPACE encBits s,
-    RevL_eq_L encBits, RevPSPACE_eq_PSPACE encBits, RevSPACE_eq_DSPACE encU s⟩
+  ⟨RevSPACE_eq_DSPACE encBits s, RevL_eq_L encBits, RevPSPACE_eq_PSPACE encBits,
+    RevSPACE_eq_DSPACE encU s⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.Space.LangeMcKenzieTapp

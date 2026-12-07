@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Lonely
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString.BinaryWord
@@ -19,6 +18,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Gcd
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
@@ -34,18 +34,17 @@ import Mathlib.NumberTheory.LegendreSymbol.Basic
 
 This module formalizes the reduction of integer factoring to nontrivial modular square congruences
 and Buresh-Oppenheim's placement in `PPA` of finding either a square root of `-1` modulo `N` or a
-proper factor of `N` for integers `N ≡ 1 [MOD 4]` ([BureshOppenheim2006]; [Jerabek2016], Section 1,
-p. 380):
+proper factor of `N` for integers `N ≡ 1 [MOD 4]` ([BureshOppenheim2006]; [Jerabek2016]):
 
 * **Factoring from square congruences** (`factorFromSqCongruence`, `NontrivialFactorRel`,
   `SqCongruenceRel`, `exists_nontrivial_sqCongruence_of_odd_composite`,
-  `NontrivialFactorRel_searchReducible_SqCongruenceRel`): `gcd(N, x + N - y)` recovers a proper
+  `NontrivialFactorRel_searchReducible_SqCongruenceRel`): `gcd(x + y, N)` recovers a proper
   factor in polynomial time from any `x ^ 2 ≡ y ^ 2 [MOD N]` with `x ≢ ±y [MOD N]`, every odd
   non-prime-power `N > 1` admits such a congruence via the Chinese remainder theorem, and
   `NontrivialFactorRel` Levin-reduces to `SqCongruenceRel`.
 * **Square roots of `-1` or factoring in `PPA`** (`SqrtNegOneOrFactor`,
-  `SqrtNegOneOrFactor_mem_PPA`;
-  [BureshOppenheim2006]; [Jerabek2016], Section 1, p. 380): on inputs `N ≡ 1 [MOD 4]` with `N > 1`,
+  `SqrtNegOneOrFactor_mem_PPA`; [BureshOppenheim2006]; [Jerabek2016]): on inputs `N ≡ 1 [MOD 4]`
+  with `N > 1`,
   the involution pairing `x ∈ {1, …, (N - 1)/2}` with the half-range representative of `-x⁻¹ mod N`
   (when `gcd(x, N) = 1`, fixing `x` when `gcd(x, N) > 1` or `x ^ 2 ≡ -1 [MOD N]`) leaves `0` as a
   distinguished fixed point among the even-sized ambient domain `{0, 1}^{|N| + 1}`, so every other
@@ -62,15 +61,13 @@ p. 380):
   modulus `N = p * q` (`p, q` prime, `p ≡ q ≡ 3 [MOD 4]`) every `PPA` witness encodes `p` or `q`.
 
 *Scope relative to [Jerabek2016]*: this module formalizes the deterministic `a = -1`,
-`N ≡ 1 [MOD 4]`
-theorem of [BureshOppenheim2006] (summarized in [Jerabek2016], Section 1, p. 380), which is the
-special case `a = -1` of Jeřábek's general problem `FSR ∈ PPA` for arbitrary odd `N` and `a` with
-Jacobi symbol `(a / N) = 1` ([Jerabek2016], Section 3, Theorem 3.6) and its randomized
-polynomial-time reduction from general integer factoring.
+`N ≡ 1 [MOD 4]` theorem of [BureshOppenheim2006] (summarized in [Jerabek2016]), which is the
+special case `a = -1` of Jeřábek's general modular square-root factoring problem in `PPA` and
+randomized reduction from general integer factoring ([Jerabek2016]).
 
 ## Main definitions
 
-* `Cslib.Complexity.factorFromSqCongruence`: `Nat.gcd N (x + N - y)`, extracting a proper divisor
+* `Cslib.Complexity.factorFromSqCongruence`: `Nat.gcd (x + y) N`, extracting a proper divisor
   from a nontrivial modular square congruence.
 * `Cslib.Complexity.NontrivialFactorRel`, `Cslib.Complexity.SqCongruenceRel`: `FNP` search relations
   for proper divisors of `N` and nontrivial square congruences modulo `N`.
@@ -82,15 +79,14 @@ polynomial-time reduction from general integer factoring.
 * `Cslib.Complexity.NontrivialFactorRel_searchReducible_SqCongruenceRel`: many-one (Levin) search
   reduction from `NontrivialFactorRel` to `SqCongruenceRel`.
 * `Cslib.Complexity.SqrtNegOneOrFactor_mem_PPA`: `SqrtNegOneOrFactor ∈ PPA encNat`
-  ([BureshOppenheim2006]; [Jerabek2016], Section 1, p. 380).
+  ([BureshOppenheim2006]; [Jerabek2016]).
 * `Cslib.Complexity.exists_sq_add_one_mod_eq_zero_of_prime_mod_four_eq_one`: every prime
   `p ≡ 1 [MOD 4]` admits `x < p` with `(x ^ 2 + 1) % p = 0`, deduced from `PPA` totality.
 * `Cslib.Complexity.SqrtNegOneOrFactor_factor_of_not_isSquare_neg_one`,
   `Cslib.Complexity.SqrtNegOneOrFactor_factor_of_dvd_prime_mod_four_eq_three`,
   `Cslib.Complexity.SqrtNegOneOrFactor_factor_of_blum`: deterministic `PPA` factoring of integers
   `N ≡ 1 [MOD 4]` for which `-1` is a quadratic nonresidue modulo `N`, including integers with a
-  prime factor `q ≡ 3 [MOD 4]` and Blum semiprimes ([BureshOppenheim2006];
-  [Jerabek2016], Section 1).
+  prime factor `q ≡ 3 [MOD 4]` and Blum semiprimes ([BureshOppenheim2006]; [Jerabek2016]).
 
 ## References
 
@@ -164,50 +160,6 @@ theorem factorFromSqCongruence_zmod {N : ℕ} {x y : ZMod N}
     intro h
     exact hadd (eq_neg_of_add_eq_zero_left h)
   exact factorFromSqCongruence_proper hsq' hsub' hadd'
-
-/-- `ZMod N` formulation for a nontrivial square root of unity: if `x ^ 2 = 1`, `x ≠ 1`, and
-`x ≠ -1` in `ZMod N`, then `gcd(x.val + 1, N)` is a proper factor of `N`. -/
-theorem factorFromSqrtOne_zmod {N : ℕ} {x : ZMod N}
-    (hsq : x ^ 2 = 1) (hone : x ≠ 1) (hneg : x ≠ -1) :
-    1 < Nat.gcd (x.val + 1) N ∧ Nat.gcd (x.val + 1) N < N ∧ Nat.gcd (x.val + 1) N ∣ N := by
-  have hN1 : 1 < N := by
-    by_cases hN0 : N = 0
-    · subst hN0
-      have : (x - 1) * (x + 1) = 0 := by
-        calc (x - 1) * (x + 1) = x ^ 2 - 1 := by ring
-          _ = 0 := sub_eq_zero.mpr hsq
-      rcases mul_eq_zero.mp this with h1 | h2
-      · exact (hone (sub_eq_zero.mp h1)).elim
-      · exact (hneg (eq_neg_of_add_eq_zero_left h2)).elim
-    · by_cases hN1' : N = 1
-      · subst hN1'
-        exact (hone (Subsingleton.elim x 1)).elim
-      · omega
-  have : NeZero N := ⟨by omega⟩
-  have h1val : (1 : ZMod N).val = 1 := ZMod.val_one_eq_one_mod N ▸ Nat.mod_eq_of_lt hN1
-  simpa only [factorFromSqCongruence, h1val] using
-    factorFromSqCongruence_zmod (y := (1 : ZMod N)) (by simpa using hsq) hone hneg
-
-/-- For a semiprime `N = p * q`, a nontrivial square congruence recovers one of the prime factors
-`p` or `q`. -/
-theorem factorFromSqCongruence_semiprime {p q x y : ℕ} (hp : p.Prime) (hq : q.Prime)
-    (hsq : x ^ 2 ≡ y ^ 2 [MOD p * q]) (hsub : ¬ x ≡ y [MOD p * q])
-    (hadd : ¬ x + y ≡ 0 [MOD p * q]) :
-    factorFromSqCongruence (p * q) x y = p ∨ factorFromSqCongruence (p * q) x y = q := by
-  obtain ⟨h1, hlt, hdvd⟩ := factorFromSqCongruence_proper hsq hsub hadd
-  set d := factorFromSqCongruence (p * q) x y
-  obtain ⟨k, hk⟩ := hdvd
-  have hk1 : 1 < k := by
-    by_contra hk_le
-    have hk_eq : k = 0 ∨ k = 1 := by omega
-    rcases hk_eq with rfl | rfl
-    · have : 0 < p * q := Nat.mul_pos hp.pos hq.pos
-      omega
-    · rw [mul_one] at hk
-      omega
-  rcases Cslib.Crypto.mul_eq_mul_primes_cases hp hq h1 hk1 hk.symm with ⟨hdp, _⟩ | ⟨hdq, _⟩
-  · exact Or.inl hdp
-  · exact Or.inr hdq
 
 /-- Extracting `factorFromSqCongruence` is polynomial-time on binary naturals. -/
 theorem computableInPolyTime_factorFromSqCongruence {α : Type} {encIn : α ↪ List Bool}
@@ -926,7 +878,7 @@ theorem exists_sq_add_one_mod_eq_zero_of_prime_mod_four_eq_one {p : ℕ}
   exact ⟨x, hx⟩
 
 /-- For any "good" integer `N ≡ 1 [MOD 4]` with `1 < N` and `-1` not a square in `ZMod N`
-([BureshOppenheim2006]; [Jerabek2016], Section 1, p. 380), every solution of the `PPA` problem
+([BureshOppenheim2006]; [Jerabek2016]), every solution of the `PPA` problem
 `SqrtNegOneOrFactor N` is a proper factor of `N`. -/
 theorem SqrtNegOneOrFactor_factor_of_not_isSquare_neg_one {N : ℕ} {w : List Bool}
     (hN4 : N % 4 = 1) (hN1 : 1 < N) (hnsq : ¬ IsSquare (-1 : ZMod N))

@@ -21,7 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 On a positive-dimensional Boolean hypercube `{0, 1} ^ n` (`1 ≤ n`), every involution fixing the
 distinguished vertex `0 ^ n` has an even total number of vertices and therefore must possess a
 second fixed point (or, for an arbitrary candidate map `I`, a vertex `u` with `I (I u) ≠ u`)
-[Papadimitriou1994PPAD; BeameEtAl1998, Section 2]. Building on `Cslib.Complexity.PPA`, `leafRel`,
+[Papadimitriou1994PPAD; BeameEtAl1998]. Building on `Cslib.Complexity.PPA`, `leafRel`,
 `SearchReducible`, and uniform circuit compilation from
 `CslibFrontier.Computability.Complexity.Classes.TFNP.Subclasses.Completeness`, this module proves
 the polynomial-time equivalence between the degree-`≤ 2` parity (`Leaf`) and unpaired-involution
@@ -42,8 +42,8 @@ the polynomial-time equivalence between the degree-`≤ 2` parity (`Leaf`) and u
 
 ## Main definitions
 
-* `Cslib.Complexity.flipHead`, `Cslib.Complexity.isLonelyPartner`, `Cslib.Complexity.lonelyRel`:
-  leading-bit flip, involution-partner predicate, and parameterized `Lonely` search relation.
+* `Cslib.Complexity.isLonelyPartner`, `Cslib.Complexity.lonelyRel`: involution-partner predicate
+  and parameterized `Lonely` search relation.
 * `Cslib.Complexity.encLonely`, `Cslib.Complexity.Lonely`: canonical circuit-presented `Lonely`
   search problem over `(k, cI) : ℕ × CircuitCode` (bit-width `k + 1 ≥ 1`).
 
@@ -61,7 +61,7 @@ the polynomial-time equivalence between the degree-`≤ 2` parity (`Leaf`) and u
 ## References
 
 * [P. Beame, S. Cook, J. Edmonds, R. Impagliazzo, T. Pitassi, *The Relative Complexity of NP Search
-  Problems*][BeameEtAl1998], Section 2.
+  Problems*][BeameEtAl1998].
 * [C. H. Papadimitriou, *On the Complexity of the Parity Argument and Other Inefficient Proofs of
   Existence*][Papadimitriou1994PPAD].
 -/
@@ -78,21 +78,20 @@ section Lonely
 variable {α : Type}
 
 /-- Flip the leading bit of a nonempty bit string, fixing `[]`. -/
-@[expose] def flipHead : List Bool → List Bool
+private def flipHead : List Bool → List Bool
   | [] => []
   | b :: t => (!b) :: t
 
-@[simp]
-theorem length_flipHead (u : List Bool) : (flipHead u).length = u.length := by
+@[local simp]
+private theorem length_flipHead (u : List Bool) : (flipHead u).length = u.length := by
   cases u <;> rfl
 
-@[simp]
-theorem flipHead_flipHead (u : List Bool) : flipHead (flipHead u) = u := by
+private theorem flipHead_flipHead (u : List Bool) : flipHead (flipHead u) = u := by
   cases u with
   | nil => rfl
   | cons b t => simp [flipHead]
 
-theorem flipHead_ne_self {u : List Bool} (hu : u ≠ []) : flipHead u ≠ u := by
+private theorem flipHead_ne_self {u : List Bool} (hu : u ≠ []) : flipHead u ≠ u := by
   cases u with
   | nil => exact (hu rfl).elim
   | cons b t =>
@@ -100,12 +99,11 @@ theorem flipHead_ne_self {u : List Bool} (hu : u ≠ []) : flipHead u ≠ u := b
     have hb : (!b) = b := (List.cons.inj h).1
     cases b <;> cases hb
 
-theorem flipHead_eq_ite (u : List Bool) :
+private theorem flipHead_eq_ite (u : List Bool) :
     flipHead u = if u.isEmpty then [] else (!u.headD false) :: u.tail := by
   cases u <;> rfl
 
-@[fun_prop]
-theorem computableInPolyTime_flipHead {encIn : α ↪ List Bool} {u : α → List Bool}
+private theorem computableInPolyTime_flipHead {encIn : α ↪ List Bool} {u : α → List Bool}
     (hu : ComputableInPolyTime u encIn encBits) :
     ComputableInPolyTime (fun a => flipHead (u a)) encIn encBits := by
   simp_rw [flipHead_eq_ite]
@@ -144,7 +142,7 @@ fixed point (or fails involution). -/
 
 /-- First neighbor map on `{0, 1} ^ (n a + 1)` reducing `lonelyRel` to `leafRel`:
 the `false`-layer runs `I`, and the `true`-layer runs the fixed-point-free matching `flipHead`. -/
-@[expose] def lonelyToLeafN₁ (I : α × List Bool → List Bool) (p : α × List Bool) : List Bool :=
+private def lonelyToLeafN₁ (I : α × List Bool → List Bool) (p : α × List Bool) : List Bool :=
   if !p.2.headD false then
     false :: I (p.1, p.2.tail)
   else
@@ -152,7 +150,7 @@ the `false`-layer runs `I`, and the `true`-layer runs the fixed-point-free match
 
 /-- Second neighbor map on `{0, 1} ^ (n a + 1)` reducing `lonelyRel` to `leafRel`:
 pairs `false :: u` with `true :: u` for every `u`. -/
-@[expose] def lonelyToLeafN₂ (p : α × List Bool) : List Bool :=
+private def lonelyToLeafN₂ (p : α × List Bool) : List Bool :=
   (!p.2.headD false) :: p.2.tail
 
 private theorem length_lonelyToLeafN₁ {n : α → ℕ} {I : α × List Bool → List Bool} {a : α}
@@ -277,13 +275,36 @@ theorem lonelyRel_mem_TFNP {enc : α ↪ List Bool} {n : α → ℕ} {I : α × 
     (hpos : ∀ a, 1 ≤ n a) (hI_len : PreservesWidth n I) : lonelyRel n I ∈ TFNP enc :=
   ⟨lonelyRel_mem_FNP hn hI, isTotalSearch_lonelyRel hpos hI_len⟩
 
-/-- Every positive-dimensional length-preserving involution family search-reduces to its doubled
-`leafRel` family. -/
+/-- Every uniform polynomial-time positive-dimensional involution family search-reduces to a
+uniform polynomial-time `leafRel` family. -/
 theorem lonelyRel_searchReducible_leafRel {enc : α ↪ List Bool} {n : α → ℕ}
-    {I : α × List Bool → List Bool} (hpos : ∀ a, 1 ≤ n a) (hI_len : PreservesWidth n I) :
-    SearchReducible enc enc (lonelyRel n I)
-      (leafRel (fun a => n a + 1) (lonelyToLeafN₁ I) lonelyToLeafN₂) :=
-  .of_isTotalSearch
+    {I : α × List Bool → List Bool}
+    (hn : ComputableInPolyTime n enc encUnary)
+    (hI : ComputableInPolyTime I (encProd enc encBits) encBits)
+    (hpos : ∀ a, 1 ≤ n a) (hI_len : PreservesWidth n I) :
+    ∃ (m : α → ℕ) (N₁ N₂ : α × List Bool → List Bool),
+      ComputableInPolyTime m enc encUnary ∧
+      ComputableInPolyTime N₁ (encProd enc encBits) encBits ∧
+      ComputableInPolyTime N₂ (encProd enc encBits) encBits ∧
+      PreservesWidth m N₁ ∧ PreservesWidth m N₂ ∧
+      SearchReducible enc enc (lonelyRel n I) (leafRel m N₁ N₂) := by
+  have hn' : ComputableInPolyTime (fun a => n a + 1) enc encUnary := by fun_prop
+  have hN₁ : ComputableInPolyTime (lonelyToLeafN₁ I) (encProd enc encBits) encBits := by
+    unfold lonelyToLeafN₁
+    have hc : ComputableInPolyTime (fun p : α × List Bool => !p.2.headD false)
+        (encProd enc encBits) encBool := by fun_prop
+    have hyes : ComputableInPolyTime (fun p : α × List Bool => false :: I (p.1, p.2.tail))
+        (encProd enc encBits) encBits := by fun_prop
+    have hno : ComputableInPolyTime (fun p : α × List Bool => true :: flipHead p.2.tail)
+        (encProd enc encBits) encBits :=
+      bitsCons (const true) (computableInPolyTime_flipHead (bitsTail.comp (snd enc encBits)))
+    exact hc.ite hyes hno
+  have hN₂ : ComputableInPolyTime (lonelyToLeafN₂ (α := α)) (encProd enc encBits) encBits := by
+    unfold lonelyToLeafN₂
+    fun_prop
+  refine ⟨fun a => n a + 1, lonelyToLeafN₁ I, lonelyToLeafN₂, hn', hN₁, hN₂,
+    fun a _ hw => length_lonelyToLeafN₁ (hI_len a) hw, fun _ _ hw => length_lonelyToLeafN₂ hw, ?_⟩
+  exact .of_isTotalSearch
     (isTotalSearch_leafRel
       (fun a _ hw => length_lonelyToLeafN₁ (hI_len a) hw)
       (fun _ _ hw => length_lonelyToLeafN₂ hw))
@@ -296,22 +317,9 @@ theorem lonelyRel_mem_PPA {enc : α ↪ List Bool} {n : α → ℕ} {I : α × L
     (hn : ComputableInPolyTime n enc encUnary)
     (hI : ComputableInPolyTime I (encProd enc encBits) encBits)
     (hpos : ∀ a, 1 ≤ n a) (hI_len : PreservesWidth n I) : lonelyRel n I ∈ PPA enc := by
-  have hn' : ComputableInPolyTime (fun a => n a + 1) enc encUnary := by fun_prop
-  have hN₁ : ComputableInPolyTime (lonelyToLeafN₁ I) (encProd enc encBits) encBits := by
-    unfold lonelyToLeafN₁
-    have hc : ComputableInPolyTime (fun p : α × List Bool => !p.2.headD false)
-        (encProd enc encBits) encBool := by fun_prop
-    have hyes : ComputableInPolyTime (fun p : α × List Bool => false :: I (p.1, p.2.tail))
-        (encProd enc encBits) encBits := by fun_prop
-    have hno : ComputableInPolyTime (fun p : α × List Bool => true :: flipHead p.2.tail)
-        (encProd enc encBits) encBits := by fun_prop
-    exact hc.ite hyes hno
-  have hN₂ : ComputableInPolyTime (lonelyToLeafN₂ (α := α)) (encProd enc encBits) encBits := by
-    unfold lonelyToLeafN₂
-    fun_prop
-  exact mem_PPA.mpr ⟨lonelyRel_mem_FNP hn hI, fun a => n a + 1, lonelyToLeafN₁ I, lonelyToLeafN₂,
-    hn', hN₁, hN₂, fun a _ hw => length_lonelyToLeafN₁ (hI_len a) hw,
-    fun _ _ hw => length_lonelyToLeafN₂ hw, lonelyRel_searchReducible_leafRel hpos hI_len⟩
+  obtain ⟨m, N₁, N₂, hm, hN₁, hN₂, hN₁_len, hN₂_len, hred⟩ :=
+    lonelyRel_searchReducible_leafRel hn hI hpos hI_len
+  exact mem_PPA.mpr ⟨lonelyRel_mem_FNP hn hI, m, N₁, N₂, hm, hN₁, hN₂, hN₁_len, hN₂_len, hred⟩
 
 /-! #### Converse reduction: `Leaf` to `Lonely` via dart pairing -/
 

@@ -18,10 +18,6 @@ namespace CslibFrontierTests.Computability.Complexity.HigherType.FunctionOracleM
 
 open Turing Turing.MultiTapeTM Cslib.Complexity.HigherType
 
-/-- Smoke test for Cobham's smash operation on concrete inputs (`3.size = 2`, `5.size = 3`). -/
-example : smash 3 5 = 64 ∧ (smash 3 5).size = 7 :=
-  ⟨by decide, by rw [size_smash]; decide⟩
-
 /-- Concrete two-stage state `Bool × ℕ`: `(false, v)` queries the oracle on `v` and transitions to
 `(true, f v)`, after which `(true, w)` halts with `w`. -/
 def singleQueryMachine : FunctionOracleMachine (Bool × ℕ) where

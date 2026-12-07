@@ -27,6 +27,10 @@ we construct a Boolean matrix `reducedMatrix n E k` of dimensions
   if and only if `(n, E)` has a vertex cover of size at most `k`
   (`ecomplexityFun_reducedMatrix_le_iff`).
 
+This module establishes the combinatorial reduction step toward `NP`-hardness of `MinCC`;
+certifying multi-tape Turing-machine polynomial-time computability of the encoding map is tracked
+in #12320.
+
 The matrix is the block-diagonal sum `diag(f_G, T_r, I_s)` of three blocks:
 
 1. `f_G` (after [JiangRavikumar1993] and [HiraharaIlangoLoff2025]): two rows `(v, 0), (v, 1)` and
@@ -47,9 +51,6 @@ the remaining `n + 1 + s` weight-`1` column blocks and `m` weight-`4` edge block
 
 ## Main definitions
 
-* `Cslib.Complexity.MinCC.collapseTrue`: collapse internal nodes with two `output true` children.
-* `Cslib.Complexity.MinCC.NoDoubleTrue`, `Cslib.Complexity.MinCC.trueLeafCount`: structural
-  predicate and `true`-leaf count for collapsed protocols.
 * `Cslib.Complexity.MinCC.reducedDepth`, `Cslib.Complexity.MinCC.reducedHalf`,
   `Cslib.Complexity.MinCC.reducedR`, `Cslib.Complexity.MinCC.reducedS`,
   `Cslib.Complexity.MinCC.reducedRows`, `Cslib.Complexity.MinCC.reducedCols`: parameters and
@@ -98,19 +99,19 @@ private def mkBobCollapsed {X Y : Type*} (s : Y → Bool) (q₀ q₁ : Protocol 
 
 /-- Collapse any internal node whose two collapsed children are both `output true` into
 `output true`. -/
-def collapseTrue {X Y : Type*} : Protocol X Y Bool → Protocol X Y Bool
+private def collapseTrue {X Y : Type*} : Protocol X Y Bool → Protocol X Y Bool
   | .output b => .output b
   | .alice s p₀ p₁ => mkAliceCollapsed s (collapseTrue p₀) (collapseTrue p₁)
   | .bob s p₀ p₁ => mkBobCollapsed s (collapseTrue p₀) (collapseTrue p₁)
 
 /-- Whether a protocol has no internal node whose two children are both `output true`. -/
-@[expose] def NoDoubleTrue {X Y : Type*} : Protocol X Y Bool → Prop
+private def NoDoubleTrue {X Y : Type*} : Protocol X Y Bool → Prop
   | .output _ => True
   | .alice _ p₀ p₁ | .bob _ p₀ p₁ =>
     ¬(p₀ = .output true ∧ p₁ = .output true) ∧ NoDoubleTrue p₀ ∧ NoDoubleTrue p₁
 
 /-- Number of leaves labelled `true`. -/
-@[expose] def trueLeafCount {X Y : Type*} : Protocol X Y Bool → ℕ
+private def trueLeafCount {X Y : Type*} : Protocol X Y Bool → ℕ
   | .output true => 1
   | .output false => 0
   | .alice _ p₀ p₁ | .bob _ p₀ p₁ => trueLeafCount p₀ + trueLeafCount p₁
@@ -184,7 +185,7 @@ private theorem noDoubleTrue_mkBobCollapsed {X Y : Type*} (s : Y → Bool)
     | alice _ _ _ | bob _ _ _ => cases b₀ <;> exact ⟨by simp, h₀, h₁⟩
   | alice _ _ _ | bob _ _ _ => exact ⟨by simp, h₀, h₁⟩
 
-theorem run_collapseTrue {X Y : Type*} (p : Protocol X Y Bool) :
+private theorem run_collapseTrue {X Y : Type*} (p : Protocol X Y Bool) :
     (collapseTrue p).run = p.run := by
   induction p with
   | output b => rfl
@@ -195,7 +196,7 @@ theorem run_collapseTrue {X Y : Type*} (p : Protocol X Y Bool) :
     funext x y
     rw [collapseTrue, run_mkBobCollapsed, ih₀, ih₁, Protocol.run_bob]
 
-theorem depth_collapseTrue_le {X Y : Type*} (p : Protocol X Y Bool) :
+private theorem depth_collapseTrue_le {X Y : Type*} (p : Protocol X Y Bool) :
     (collapseTrue p).depth ≤ p.depth := by
   induction p with
   | output b => exact le_rfl
@@ -204,7 +205,7 @@ theorem depth_collapseTrue_le {X Y : Type*} (p : Protocol X Y Bool) :
   | bob s p₀ p₁ ih₀ ih₁ =>
     exact (depth_mkBobCollapsed_le s _ _).trans (by rw [Protocol.depth_bob]; omega)
 
-theorem noDoubleTrue_collapseTrue {X Y : Type*} (p : Protocol X Y Bool) :
+private theorem noDoubleTrue_collapseTrue {X Y : Type*} (p : Protocol X Y Bool) :
     NoDoubleTrue (collapseTrue p) := by
   induction p with
   | output b => trivial
@@ -212,7 +213,7 @@ theorem noDoubleTrue_collapseTrue {X Y : Type*} (p : Protocol X Y Bool) :
   | bob s p₀ p₁ ih₀ ih₁ => exact noDoubleTrue_mkBobCollapsed s ih₀ ih₁
 
 /-- A `NoDoubleTrue` protocol of depth at least `1` has at most `2 ^ (depth - 1)` `true`-leaves. -/
-theorem trueLeafCount_le_two_pow_pred {X Y : Type*} {p : Protocol X Y Bool}
+private theorem trueLeafCount_le_two_pow_pred {X Y : Type*} {p : Protocol X Y Bool}
     (hnd : NoDoubleTrue p) (hd : 1 ≤ p.depth) :
     trueLeafCount p ≤ 2 ^ (p.depth - 1) := by
   induction p with

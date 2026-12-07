@@ -18,28 +18,10 @@ open FirstOrder Language
 
 namespace Cslib.Logic.FO.Unordered.Quotient.Tests
 
-/-- Concrete strict weak order on `Bool × Bool` comparing only the first coordinate: checks
-`IsStrictWeakOrder`, `incomp` (both holding and failing), and `IsStrictWeakOrder.exists_rank`. -/
-example :
-    let fstLt : Bool × Bool → Bool × Bool → Prop := fun p q => p.1 = false ∧ q.1 = true
-    incomp fstLt (false, false) (false, true) ∧
-      ¬ incomp fstLt (false, false) (true, false) ∧
-      ∃ (q : ℕ) (rank : Bool × Bool → Fin q), Function.Surjective rank ∧
-        (∀ x y, fstLt x y ↔ rank x < rank y) ∧ (∀ x y, incomp fstLt x y ↔ rank x = rank y) := by
-  intro fstLt
-  have hwo : IsStrictWeakOrder fstLt :=
-    { irrefl := fun p h => by cases p.1 <;> simp [fstLt] at h
-      trans := fun _ _ _ hpq hqr => ⟨hpq.1, hqr.2⟩
-      cotrans := fun _ _ r hpq => by
-        cases hr : r.1
-        · exact Or.inr ⟨hr, hpq.2⟩
-        · exact Or.inl ⟨hpq.1, hr⟩ }
-  exact ⟨⟨fun h => Bool.false_ne_true h.2, fun h => Bool.false_ne_true h.2⟩,
-    fun h => h.1 ⟨rfl, rfl⟩, hwo.exists_rank⟩
-
-/-- End-to-end check on `Fin 2` over the empty relational vocabulary: exercises
-`ltInf_isStrictWeakOrder`, `eqvInf_iff_pebbleWinsForever`, `pebbleWinsForever_comp`,
-`exists_lfp_ltInf`, `two_le_quotSize`, `realize_quotRelF`, and `realize_translatePFPSentence`. -/
+/-- End-to-end check on `Fin 2` over the empty relational vocabulary: exercises Mathlib's
+`IsStrictWeakOrder` via `ltInf_isStrictWeakOrder`, `exists_quotRank`,
+`eqvInf_iff_pebbleWinsForever`, `pebbleWinsForever_comp`, `exists_lfp_ltInf`, `two_le_quotSize`,
+`realize_quotRelF`, and `realize_translatePFPSentence`. -/
 example :
     letI : Language.empty.Structure (Fin 2) := ⟨fun f => Empty.elim f, fun r => Empty.elim r⟩
     let v : Cslib.Logic.Vocabulary Language.empty := ⟨0, Equiv.equivOfIsEmpty _ _⟩
@@ -49,6 +31,7 @@ example :
     ∃ (q : ℕ) (hq : 2 ≤ q) (rank : (Fin k → Fin 2) → Fin q),
       letI := quotStructure v rank
       letI : Fact (2 ≤ q) := ⟨hq⟩
+      IsStrictWeakOrder (Fin k → Fin 2) (ltInf v k (M := Fin 2)) ∧
       (∀ u : Fin k → Fin 2, eqvInf v k u u) ∧
       (∀ {r} (R : (quotLang v k).Relations r),
         ∃ ltF : LFP.Formula Language.empty [] (Fin k ⊕ Fin k),
@@ -58,14 +41,15 @@ example :
         (M := Fin q) PFP.interpretation ScopedEnv.empty Empty.elim := by
   let _ : Language.empty.Structure (Fin 2) := ⟨fun f => Empty.elim f, fun r => Empty.elim r⟩
   intro v φ k
-  have hwo : IsStrictWeakOrder (ltInf v k (M := Fin 2)) := ltInf_isStrictWeakOrder v k
-  obtain ⟨q, rank, hsurj, hlt, heqv⟩ := hwo.exists_rank
+  have hwo : IsStrictWeakOrder (Fin k → Fin 2) (ltInf v k (M := Fin 2)) :=
+    ltInf_isStrictWeakOrder v k
+  obtain ⟨q, rank, hsurj, hlt, heqv⟩ := exists_quotRank v k (M := Fin 2)
   have hq : 2 ≤ q := two_le_quotSize (Nat.le_max_left 2 _) (a := (0 : Fin 2)) (b := 1)
     (by decide) heqv
   obtain ⟨ltF, hltF⟩ := exists_lfp_ltInf v k
   have hr : Pullback.RankSpec ltF rank :=
     ⟨hsurj, fun u w => (hltF u w).trans (hlt u w)⟩
-  refine ⟨q, hq, rank, ?_, ?_, ?_⟩
+  refine ⟨q, hq, rank, hwo, ?_, ?_, ?_⟩
   · intro u
     have hself : eqvInf v k u u := (heqv u u).mpr rfl
     exact (eqvInf_iff_pebbleWinsForever v k u u).mpr

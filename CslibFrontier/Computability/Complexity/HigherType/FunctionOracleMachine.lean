@@ -12,8 +12,6 @@ public import CslibFrontier.Computability.Complexity.HigherType.SecondOrderPoly
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Basic
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Sqrt
 import Mathlib.Tactic.Ring
 
 /-!
@@ -35,7 +33,6 @@ lengths (`FunctionOracleMachine.ComputesInCost.exists_turingTime_secondOrderPoly
 
 ## Main definitions
 
-* `Cslib.Complexity.HigherType.smash`: Cobham's smash operation `x # y = 2 ^ (x.size * y.size)`.
 * `Cslib.Complexity.HigherType.OracleAction`, `Cslib.Complexity.HigherType.encOracleAction`:
   transition outcomes (halt, internal step, oracle query) and their binary encoding.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine`: deterministic function-oracle machines with
@@ -44,24 +41,15 @@ lengths (`FunctionOracleMachine.ComputesInCost.exists_turingTime_secondOrderPoly
   `Cslib.Complexity.HigherType.FunctionOracleMachine.stepRunState`,
   `Cslib.Complexity.HigherType.FunctionOracleMachine.runFrom`,
   `Cslib.Complexity.HigherType.FunctionOracleMachine.run`: clocked operational execution.
-* `Cslib.Complexity.HigherType.FunctionOracleMachine.CostInvariant`: step-invariant bounds on
-  configuration length, step count, query lengths, and summed answer charges.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine.ComputesInCost`: type-2 computation within a
   second-order polynomial cost bound `P(|f|, |x|)`.
-* `Cslib.Complexity.HigherType.FunctionOracleMachine.turingStepCharge`,
-  `Cslib.Complexity.HigherType.FunctionOracleMachine.turingCostFrom`: summed multi-tape Turing step
+* `Cslib.Complexity.HigherType.FunctionOracleMachine.turingCostFrom`: summed multi-tape Turing step
   count plus output-length-dependent oracle charges along a run.
 
 ## Main results
 
-* `Cslib.Complexity.HigherType.computableInPolyTime_smash`,
-  `Cslib.Complexity.HigherType.computableInPolyTime_binary_unpair`: polynomial-time multi-tape
-  Turing certificates for Cobham's smash operation and inverse Cantor pairing `Nat.unpair`.
 * `Cslib.Complexity.HigherType.computableInPolyTime_oracleAction_elim`: polynomial-time case
   elimination on `OracleAction` preserving a captured context.
-* `Cslib.Complexity.HigherType.FunctionOracleMachine.costInvariant_run`: configuration, query,
-  output, step, and summed answer-length bounds along every run.
-* `Cslib.Complexity.HigherType.FunctionOracleMachine.runFrom_congr`: oracle locality.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine.computesInCost_iff_run_at_bound`: running with
   fuel `P(|f|, |x|)` suffices to halt within the same cost bound.
 * `Cslib.Complexity.HigherType.FunctionOracleMachine.ComputesInCost.dynamic_bound`: dynamic
@@ -82,46 +70,6 @@ namespace Cslib.Complexity.HigherType
 
 open Turing Turing.MultiTapeTM
 
-/-- Cobham's smash operation `x # y = 2 ^ (x.size * y.size)` [KapronCook1996]. -/
-@[expose] def smash (x y : ℕ) : ℕ := 2 ^ (x.size * y.size)
-
-@[simp]
-theorem size_smash (x y : ℕ) : (smash x y).size = x.size * y.size + 1 := by
-  rw [smash, Nat.size_eq_log_two_add_one (Nat.pow_pos two_pos).ne', Nat.log_pow Nat.one_lt_two]
-
-/-- Cobham's smash operation is computable in polynomial time on binary naturals. -/
-theorem computableInPolyTime_smash :
-    ComputableInPolyTime (fun p : ℕ × ℕ => smash p.1 p.2) (encProd encNat encNat) encNat := by
-  have h1 : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.size) (encProd encNat encNat) encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.fst encNat encNat)
-  have h2 : ComputableInPolyTime (fun p : ℕ × ℕ => p.2.size) (encProd encNat encNat) encUnary :=
-    ComputableInPolyTime.binary_size.comp (ComputableInPolyTime.snd encNat encNat)
-  have hmul : ComputableInPolyTime (fun p : ℕ × ℕ => p.1.size * p.2.size)
-      (encProd encNat encNat) encUnary :=
-    ComputableInPolyTime.unary_mul.comp (h1.prod h2)
-  exact ComputableInPolyTime.binary_two_pow.comp hmul
-
-/-- Inverse Cantor pairing `Nat.unpair` is computable in polynomial time on binary naturals. -/
-theorem computableInPolyTime_binary_unpair :
-    ComputableInPolyTime Nat.unpair encNat (encProd encNat encNat) := by
-  have hs : ComputableInPolyTime Nat.sqrt encNat encNat := ComputableInPolyTime.binary_sqrt
-  have hs2 : ComputableInPolyTime (fun n : ℕ => n.sqrt * n.sqrt) encNat encNat :=
-    ComputableInPolyTime.binary_mul' hs hs
-  have hrem : ComputableInPolyTime (fun n : ℕ => n - n.sqrt * n.sqrt) encNat encNat :=
-    ComputableInPolyTime.binary_sub' ComputableInPolyTime.id' hs2
-  have hcond : ComputableInPolyTime (fun n : ℕ => decide (n - n.sqrt * n.sqrt < n.sqrt))
-      encNat encBool :=
-    ComputableInPolyTime.binary_lt' hrem hs
-  have hthen : ComputableInPolyTime (fun n : ℕ => (n - n.sqrt * n.sqrt, n.sqrt))
-      encNat (encProd encNat encNat) :=
-    hrem.prod hs
-  have helse : ComputableInPolyTime (fun n : ℕ => (n.sqrt, n - n.sqrt * n.sqrt - n.sqrt))
-      encNat (encProd encNat encNat) :=
-    hs.prod (ComputableInPolyTime.binary_sub' hrem hs)
-  refine (ComputableInPolyTime.ite' hcond hthen helse).of_enc_eq fun n =>
-    congrArg (encProd encNat encNat) ?_
-  simp only [Nat.unpair, decide_eq_true_eq]
-
 /-- Transition outcome of a deterministic function-oracle machine. -/
 inductive OracleAction (State : Type) where
   /-- Halt and output a natural number. -/
@@ -133,41 +81,41 @@ inductive OracleAction (State : Type) where
   deriving DecidableEq
 
 /-- Sum representation of `OracleAction State` used for polynomial-time encoding. -/
-@[expose] def OracleAction.toSum {State : Type} : OracleAction State → ℕ ⊕ (State ⊕ (ℕ × State))
+private def OracleAction.toSum {State : Type} : OracleAction State → ℕ ⊕ (State ⊕ (ℕ × State))
   | .halt out => .inl out
   | .compute next => .inr (.inl next)
   | .query arg r => .inr (.inr (arg, r))
 
 /-- Inverse of `OracleAction.toSum`. -/
-@[expose] def OracleAction.ofSum {State : Type} : ℕ ⊕ (State ⊕ (ℕ × State)) → OracleAction State
+private def OracleAction.ofSum {State : Type} : ℕ ⊕ (State ⊕ (ℕ × State)) → OracleAction State
   | .inl out => .halt out
   | .inr (.inl next) => .compute next
   | .inr (.inr (arg, r)) => .query arg r
 
-@[simp]
-theorem OracleAction.ofSum_toSum {State : Type} (a : OracleAction State) :
+private theorem OracleAction.ofSum_toSum {State : Type} (a : OracleAction State) :
     OracleAction.ofSum a.toSum = a := by
   cases a <;> rfl
 
-@[simp]
-theorem OracleAction.toSum_ofSum {State : Type} (x : ℕ ⊕ (State ⊕ (ℕ × State))) :
+private theorem OracleAction.toSum_ofSum {State : Type} (x : ℕ ⊕ (State ⊕ (ℕ × State))) :
     (OracleAction.ofSum x).toSum = x := by
   rcases x with _ | _ | ⟨_, _⟩ <;> rfl
 
 /-- Binary encoding of `OracleAction State` via its sum representation
 `ℕ ⊕ (State ⊕ (ℕ × State))`. -/
-@[expose] def encOracleAction {State : Type} (encState : State ↪ List Bool) :
+def encOracleAction {State : Type} (encState : State ↪ List Bool) :
     OracleAction State ↪ List Bool :=
   ⟨fun a => encSum encNat (encSum encState (encProd encNat encState)) a.toSum, fun a b h => by
     have h' := (encSum encNat (encSum encState (encProd encNat encState))).injective h
     simpa only [OracleAction.ofSum_toSum] using congrArg OracleAction.ofSum h'⟩
 
-theorem computableInPolyTime_oracleAction_toSum {State : Type} (encState : State ↪ List Bool) :
+private theorem computableInPolyTime_oracleAction_toSum {State : Type}
+    (encState : State ↪ List Bool) :
     ComputableInPolyTime (OracleAction.toSum (State := State))
       (encOracleAction encState) (encSum encNat (encSum encState (encProd encNat encState))) :=
   ComputableInPolyTime.of_eq fun _ => rfl
 
-theorem computableInPolyTime_oracleAction_ofSum {State : Type} (encState : State ↪ List Bool) :
+private theorem computableInPolyTime_oracleAction_ofSum {State : Type}
+    (encState : State ↪ List Bool) :
     ComputableInPolyTime (OracleAction.ofSum (State := State))
       (encSum encNat (encSum encState (encProd encNat encState))) (encOracleAction encState) :=
   ComputableInPolyTime.of_eq fun x => by
@@ -407,14 +355,7 @@ theorem cost_mono_runFrom (M : FunctionOracleMachine State) (f : ℕ → ℕ) {a
     rw [← Nat.add_assoc, runFrom_succ]
     exact ih.trans (cost_le_stepRunState M f _)
 
-theorem steps_le_stepRunState (M : FunctionOracleMachine State) (f : ℕ → ℕ)
-    (rs : RunState State) : rs.steps ≤ (M.stepRunState f rs).steps := by
-  cases hcur : rs.current with
-  | inr _ => rw [stepRunState_halted M f hcur]
-  | inl s =>
-    cases hact : M.step s <;> simp only [stepRunState, hcur, hact, Nat.le_succ]
-
-theorem queries_prefix_stepRunState (M : FunctionOracleMachine State) (f : ℕ → ℕ)
+private theorem queries_prefix_stepRunState (M : FunctionOracleMachine State) (f : ℕ → ℕ)
     (rs : RunState State) : rs.queries <+: (M.stepRunState f rs).queries := by
   cases hcur : rs.current with
   | inr _ => rw [stepRunState_halted M f hcur]
@@ -424,7 +365,7 @@ theorem queries_prefix_stepRunState (M : FunctionOracleMachine State) (f : ℕ �
     | compute _ => rw [stepRunState_compute M f hcur hact]
     | query _ _ => rw [stepRunState_query M f hcur hact]; exact List.prefix_append _ _
 
-theorem queries_prefix_runFrom (M : FunctionOracleMachine State) (f : ℕ → ℕ) {a b : ℕ}
+private theorem queries_prefix_runFrom (M : FunctionOracleMachine State) (f : ℕ → ℕ) {a b : ℕ}
     (hab : a ≤ b) (rs : RunState State) :
     (M.runFrom f a rs).queries <+: (M.runFrom f b rs).queries := by
   obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le hab
@@ -436,7 +377,7 @@ theorem queries_prefix_runFrom (M : FunctionOracleMachine State) (f : ℕ → �
     exact ih.trans (queries_prefix_stepRunState M f _)
 
 /-- Operational cost invariants preserved across every step of `M.run f fuel x`. -/
-structure CostInvariant (M : FunctionOracleMachine State) (f : ℕ → ℕ)
+private structure CostInvariant (M : FunctionOracleMachine State) (f : ℕ → ℕ)
     (rs : RunState State) : Prop where
   /-- Current active state or halted output has bit-length at most `rs.cost`. -/
   current_le : rs.current.elim (fun s => (M.encState s).length) Nat.size ≤ rs.cost
@@ -449,7 +390,7 @@ structure CostInvariant (M : FunctionOracleMachine State) (f : ℕ → ℕ)
   /-- Number of queries is at most the number of transitions. -/
   queries_length_le : rs.queries.length ≤ rs.steps
 
-theorem costInvariant_initial (M : FunctionOracleMachine State) (f : ℕ → ℕ) (x : ℕ) :
+private theorem costInvariant_initial (M : FunctionOracleMachine State) (f : ℕ → ℕ) (x : ℕ) :
     M.CostInvariant f (M.initialRunState x) where
   current_le := by simp only [initialRunState, Sum.elim_inl]; omega
   steps_le := by simp only [initialRunState]; omega
@@ -468,8 +409,9 @@ private theorem costInvariant_nonquery {M : FunctionOracleMachine State} {f : �
     h.sum_answer_costs_le.trans (by dsimp only; omega),
     h.queries_length_le.trans (Nat.le_succ _)⟩
 
-theorem CostInvariant.step {M : FunctionOracleMachine State} {f : ℕ → ℕ} {rs : RunState State}
-    (h : M.CostInvariant f rs) : M.CostInvariant f (M.stepRunState f rs) := by
+private theorem CostInvariant.step {M : FunctionOracleMachine State} {f : ℕ → ℕ}
+    {rs : RunState State} (h : M.CostInvariant f rs) :
+    M.CostInvariant f (M.stepRunState f rs) := by
   cases hcur : rs.current with
   | inr _ =>
     rw [stepRunState_halted M f hcur]
@@ -500,7 +442,7 @@ theorem CostInvariant.step {M : FunctionOracleMachine State} {f : ℕ → ℕ} {
       · simp only [List.length_append, List.length_singleton]
         exact Nat.succ_le_succ h.queries_length_le
 
-theorem costInvariant_run (M : FunctionOracleMachine State) (f : ℕ → ℕ) (fuel x : ℕ) :
+private theorem costInvariant_run (M : FunctionOracleMachine State) (f : ℕ → ℕ) (fuel x : ℕ) :
     M.CostInvariant f (M.run f fuel x) := by
   induction fuel with
   | zero => exact costInvariant_initial M f x
@@ -530,14 +472,20 @@ theorem state_length_le_cost (M : FunctionOracleMachine State) (f : ℕ → ℕ)
     (M.encState s).length ≤ (M.run f fuel x).cost := by
   simpa only [h, Sum.elim_inl] using (M.costInvariant_run f fuel x).current_le
 
-theorem answer_cost_le_cost (M : FunctionOracleMachine State) (f : ℕ → ℕ) {fuel x q : ℕ}
-    (hq : q ∈ (M.run f fuel x).queries) : (f q).size + 1 ≤ (M.run f fuel x).cost :=
-  (List.le_sum_of_mem (List.mem_map_of_mem (f := fun q => (f q).size + 1) hq)).trans
-    (M.costInvariant_run f fuel x).sum_answer_costs_le
+theorem steps_succ_le_cost (M : FunctionOracleMachine State) (f : ℕ → ℕ) (fuel x : ℕ) :
+    (M.run f fuel x).steps + 1 ≤ (M.run f fuel x).cost :=
+  (M.costInvariant_run f fuel x).steps_le
+
+theorem queries_length_le_cost (M : FunctionOracleMachine State) (f : ℕ → ℕ) (fuel x : ℕ) :
+    (M.run f fuel x).queries.length ≤ (M.run f fuel x).cost := by
+  have h := M.costInvariant_run f fuel x
+  have := h.queries_length_le
+  have := h.steps_le
+  omega
 
 /-- **Oracle locality**: if `g` agrees with `f` on every query issued during `M.runFrom f fuel rs`,
 then executing `M` against `g` produces the exact same trace, cost, query list, and output. -/
-theorem runFrom_congr (M : FunctionOracleMachine State) {f g : ℕ → ℕ} {fuel : ℕ}
+private theorem runFrom_congr (M : FunctionOracleMachine State) {f g : ℕ → ℕ} {fuel : ℕ}
     {rs : RunState State} (h : ∀ q ∈ (M.runFrom f fuel rs).queries, g q = f q) :
     M.runFrom g fuel rs = M.runFrom f fuel rs := by
   induction fuel generalizing rs with
@@ -655,7 +603,7 @@ theorem ComputesInCost.dynamic_bound {M : FunctionOracleMachine State}
 
 /-- Single-transition multi-tape Turing step charge plus output-length-dependent oracle cost
 `(f arg).size + 1` with respect to transition and resumption time bounds `tStep` and `tResume`. -/
-@[expose] def turingStepCharge (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+private def turingStepCharge (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) (rs : RunState State) : ℕ :=
   match rs.current with
   | .inr _ => 0
@@ -668,7 +616,7 @@ theorem ComputesInCost.dynamic_bound {M : FunctionOracleMachine State}
 
 /-- Summed multi-tape Turing step cost plus output-length-dependent oracle charges along `fuel`
 transitions of `M` from `rs`. -/
-@[expose] def turingCostFrom (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
+def turingCostFrom (M : FunctionOracleMachine State) (tStep tResume : ℕ → ℕ)
     (f : ℕ → ℕ) : ℕ → RunState State → ℕ
   | 0, _ => 0
   | fuel + 1, rs =>

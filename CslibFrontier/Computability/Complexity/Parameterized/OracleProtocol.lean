@@ -41,8 +41,8 @@ import Mathlib.Tactic.Ring
 /-!
 # Bounded-communication oracle protocols and packing collapse theorems
 
-An *oracle communication protocol* [Dell and van Melkebeek, Section 1,
-Definition 1][DellVanMelkebeek2014] for a decision problem `B` consists of two players:
+An *oracle communication protocol* [DellVanMelkebeek2014] for a decision problem `B` consists of
+two players:
 
 * **Player 1** holds the input `b` and executes a deterministic polynomial-time step function
   `step : β × List (List Bool) → Bool ⊕ Bool`. Given `b` and the list of oracle replies received so
@@ -70,8 +70,8 @@ set of realized transcripts covering all no-instances. A
 nondeterministic polynomial-time verifier guesses a tuple containing the input and checks via
 `OracleProtocol.verifyTranscript` that Player 1 follows an advice transcript to rejection, placing
 `Aᶜ ∈ NP/poly` (`Cslib.Complexity.compl_mem_NPPoly_of_oracleProtocol_packing`, formalizing the
-deterministic-Player-1 Complementary Witness Lemma [Dell and van Melkebeek, Section 3.2, Lemma 4
-and Section 6.1][DellVanMelkebeek2014] generalized across polynomial equivalence relations as in
+deterministic-Player-1 Complementary Witness Lemma [DellVanMelkebeek2014] generalized across
+polynomial equivalence relations as in
 [Bodlaender, Jansen, and Kratsch][BodlaenderJansenKratsch2014] and extending
 [Fortnow and Santhanam][FortnowSanthanam2011]). For `NP`-hard `A`,
 this yields `coNP ⊆ NP/poly` and `PH = Σ₃`
@@ -84,7 +84,7 @@ lower bounds to polynomial-cost oracle protocols
 (`Cslib.Complexity.coNP_subset_NPPoly_of_orCrossComposes_oracleProtocol`), and prove the general
 real-exponent packing threshold (`Cslib.Complexity.exists_poly_packing_threshold`) turning any
 degree-`d` packing into an `O(k ^ e)` lower bound for every real `e < d`
-([Dell and van Melkebeek, Section 1.3, Lemma 1 and Section 3.2][DellVanMelkebeek2014]).
+([DellVanMelkebeek2014]).
 
 ## Main definitions
 
@@ -107,9 +107,8 @@ degree-`d` packing into an `O(k ^ e)` lower bound for every real `e < d`
   `Cslib.Complexity.coNP_subset_NPPoly_of_oracleProtocol_packing`,
   `Cslib.Complexity.PH_eq_SigmaP_three_of_oracleProtocol_packing`: bounded-communication oracle
   protocols for OR-packed instances collapse `coNP ⊆ NP/poly` and `PH = Σ₃`.
-* `Cslib.Complexity.coNP_subset_NPPoly_of_orCrossComposes_oracleProtocol`,
-  `Cslib.Complexity.not_hasPolyOracleProtocol_of_orCrossComposes`: cross-composition lower bounds
-  for polynomial-cost oracle protocols.
+* `Cslib.Complexity.coNP_subset_NPPoly_of_orCrossComposes_oracleProtocol`: cross-composition lower
+  bounds for polynomial-cost oracle protocols.
 * `Cslib.Complexity.exists_poly_packing_threshold`,
   `Cslib.Complexity.coNP_subset_NPPoly_of_expOracleProtocol_packing`,
   `Cslib.Complexity.coNP_subset_NPPoly_of_expCompression_packing`: general sub-degree `O(k ^ e)`
@@ -152,7 +151,7 @@ structure ExecState where
   deriving DecidableEq
 
 /-- Step-by-step execution of a deterministic oracle communication protocol for `fuel` rounds
-[Dell and van Melkebeek, Section 1, Definition 1][DellVanMelkebeek2014]. -/
+[DellVanMelkebeek2014]. -/
 @[expose] def exec (step : β × List (List Bool) → Bool ⊕ Bool)
     (oracle : List Bool → List Bool) (b : β) : ℕ → ExecState
   | 0 => ⟨[], [], none⟩
@@ -175,11 +174,6 @@ structure ExecState where
 @[simp]
 theorem length_reconstructHist (oracle : List Bool → List Bool) (msgs : List Bool) :
     (reconstructHist oracle msgs).length = msgs.length := by
-  simp [reconstructHist]
-
-@[simp]
-theorem reconstructHist_nil (oracle : List Bool → List Bool) :
-    reconstructHist oracle [] = [] := by
   simp [reconstructHist]
 
 theorem reconstructHist_append_singleton (oracle : List Bool → List Bool) (msgs : List Bool)
@@ -348,7 +342,7 @@ theorem exec_of_verifyTranscript (step : β × List (List Bool) → Bool ⊕ Boo
       exec step oracle b k = ⟨msgs.take k, reconstructHist oracle (msgs.take k), none⟩ := by
     intro k hk
     induction k with
-    | zero => simp [exec]
+    | zero => simp [exec, reconstructHist]
     | succ k ih =>
       have hk' : k < msgs.length := by omega
       have hprev := ih (by omega)
@@ -516,20 +510,6 @@ theorem polynomiallyBounded_of_rpow_le {h : ℕ → ℕ} {C e : ℝ}
       _ = (⌈max C 1⌉₊ : ℝ) * (((k : ℝ) + 1) ^ (⌈max e 0⌉₊ : ℕ)) := by rw [Real.rpow_natCast]
   exact_mod_cast h1
 
-theorem HasExpCompression.hasPolyCompression {e : ℝ} (h : HasExpCompression enc κ A e) :
-    HasPolyCompression enc κ A :=
-  let ⟨B, K, f, _, hK, hf⟩ := h
-  ⟨B, K, f, polynomiallyBounded_of_rpow_le hf, hK⟩
-
-theorem HasExpKernel.hasPolyKernel {e : ℝ} (h : HasExpKernel enc κ A e) : HasPolyKernel enc κ A :=
-  let ⟨_, g, _, hK, hg⟩ := h
-  ⟨_, g, polynomiallyBounded_of_rpow_le hg, hK⟩
-
-theorem HasExpKernel.hasExpCompression {e : ℝ} (h : HasExpKernel enc κ A e) :
-    HasExpCompression enc κ A e :=
-  let ⟨_, g, C, hK, hg⟩ := h
-  ⟨_, _, g, C, hK.isCompression.encode, hg⟩
-
 theorem HasExpOracleProtocol.hasPolyOracleProtocol {e : ℝ}
     (h : HasExpOracleProtocol enc κ A e) : HasPolyOracleProtocol enc κ A :=
   let ⟨f, _, hf, hbound⟩ := h
@@ -596,7 +576,7 @@ theorem IsOracleProtocol.of_polyTime_compression {f : β → List Bool} {Z : Set
         ⟨(f b).take k, OracleProtocol.reconstructHist oracle ((f b).take k), none⟩ := by
     intro b k hk
     induction k with
-    | zero => simp [OracleProtocol.exec]
+    | zero => simp [OracleProtocol.exec, OracleProtocol.reconstructHist]
     | succ k ih =>
       have hk' : k < (f b).length := by omega
       have hprev := ih (by omega)
@@ -1057,8 +1037,7 @@ private theorem adviceCheck_mem_NP (D : Decoder enc) {r : α × α → Bool}
   exact hl.1.2.trans (Q.eval_mono (length_le_encProd_right _ _ _))
 
 /-- **Bounded-communication oracle protocols for OR-packed tuples put the complement in `NP/poly`**
-(deterministic-Player-1 Complementary Witness Lemma [Dell and van Melkebeek, Section 3.2,
-Lemma 4 and Section 6.1][DellVanMelkebeek2014]).**
+(deterministic-Player-1 Complementary Witness Lemma [DellVanMelkebeek2014]).
 Let `r` be a polynomial equivalence relation on `(α, enc)`, let `P : List α → β` be a
 polynomial-time OR-combiner on nonempty lists of pairwise `r`-related instances, and let `B` have
 an oracle communication protocol `(step, oracle, cost)`. If for polynomially bounded `t, s`
@@ -1183,22 +1162,6 @@ theorem coNP_subset_NPPoly_of_oracleProtocol_packing (hA : NPHard enc A) {r : α
       List.mem_map, exists_exists_and_eq_and, hSAT]
   exact fun C hC => by simpa using (CookLevin.SAT_npComplete.2 encC Cᶜ hC).compl.mem_NPPoly hUNSAT
 
-/-- `NP ⊆ coNP/poly` form of `coNP_subset_NPPoly_of_oracleProtocol_packing`. -/
-theorem NP_subset_coNPPoly_of_oracleProtocol_packing (hA : NPHard enc A) {r : α × α → Bool}
-    (hr : IsPolyEquivalence enc r) {P : List α → β}
-    (hP : ComputableInPolyTime P (encList enc) encB)
-    (hOR : ∀ l : List α, l ≠ [] → (∀ a ∈ l, ∀ b ∈ l, r (a, b) = true) →
-      (P l ∈ B ↔ ∃ a ∈ l, a ∈ A))
-    {step : β × List (List Bool) → Bool ⊕ Bool} {oracle : List Bool → List Bool} {cost : β → ℕ}
-    (hProt : IsOracleProtocol encB B step oracle cost)
-    {t s c : ℕ → ℕ} (ht : PolynomiallyBounded t) (hs : PolynomiallyBounded s)
-    (hc : ∀ n, 2 ^ (c n + 1) ≤ (s n) ^ (t n))
-    (hcost : ∀ n (l : List α), l.length = t n → (∀ a ∈ l, (enc a).length ≤ n) →
-      (∀ a ∈ l, ∀ b ∈ l, r (a, b) = true) → cost (P l) ≤ c n)
-    {γ : Type} (encC : γ ↪ List Bool) : NP encC ⊆ coNPPoly encC :=
-  coNP_subset_NPPoly_iff.1
-    (coNP_subset_NPPoly_of_oracleProtocol_packing hA hr hP hOR hProt ht hs hc hcost encC)
-
 /-- Polynomial-hierarchy collapse `PH = Σ₃` from bounded-communication oracle packing. -/
 theorem PH_eq_SigmaP_three_of_oracleProtocol_packing (hA : NPHard enc A) {r : α × α → Bool}
     (hr : IsPolyEquivalence enc r) {P : List α → β}
@@ -1275,23 +1238,6 @@ theorem coNP_subset_NPPoly_of_orCrossComposes_oracleProtocol {κ : β → ℕ}
       exact Nat.mul_le_mul_left cg (Nat.pow_le_pow_left (by omega) dg)
     exact (hcostB (P l)).trans ((hch _).trans
       (Nat.mul_le_mul_left ch (Nat.pow_le_pow_left (Nat.add_le_add_right hκ 1) dh)))
-
-/-- Contrapositive: under `coNP ⊄ NP/poly`, no problem receiving an OR-cross-composition from an
-`NP`-hard problem has a polynomial-cost oracle communication protocol. -/
-theorem not_hasPolyOracleProtocol_of_orCrossComposes {κ : β → ℕ}
-    (hA : NPHard enc A) (hAB : ORCrossComposes enc A encB κ B)
-    {γ : Type} {encC : γ ↪ List Bool} (hcoNP : ¬ coNP encC ⊆ NPPoly encC) :
-    ¬ HasPolyOracleProtocol encB κ B :=
-  fun hB => hcoNP (coNP_subset_NPPoly_of_orCrossComposes_oracleProtocol hA hAB hB encC)
-
-/-- Polynomial-hierarchy collapse from an OR-cross-composition and a polynomial-cost oracle
-communication protocol. -/
-theorem PH_eq_SigmaP_three_of_orCrossComposes_oracleProtocol {κ : β → ℕ}
-    (hA : NPHard enc A) (hAB : ORCrossComposes enc A encB κ B)
-    (hB : HasPolyOracleProtocol encB κ B) {γ : Type} (encC : γ ↪ List Bool) :
-    PH encC = SigmaP 3 encC :=
-  PH_eq_SigmaP_three_of_coNP_subset_NPPoly
-    (coNP_subset_NPPoly_of_orCrossComposes_oracleProtocol hA hAB hB)
 
 /-! ### Real-exponent packing threshold and general degree-`d` packing lower bounds -/
 
@@ -1422,7 +1368,7 @@ private theorem exists_poly_exp_cost_lt {d : ℕ} (hd : 1 ≤ d) {e : ℝ} (he :
   exact h1.trans (mul_le_mul_of_nonneg_left h2 (le_max_right _ _))
 
 /-- **Degree-`d` OR-packing lower bound for sub-degree oracle communication protocols**
-([Dell and van Melkebeek, Section 1.3, Lemma 1 and Section 3.2][DellVanMelkebeek2014]).
+([DellVanMelkebeek2014]).
 If an `NP`-hard problem `A` has a polynomial-time OR-combining map `P` on `r`-equivalent
 instances such that any list of `s ^ d` (`s ≥ 1`) pairwise `r`-related instances of length `≤ n`
 maps to a `B`-instance with parameter at most `K * s * (n + 1) ^ E`, then for every real `e < d`,

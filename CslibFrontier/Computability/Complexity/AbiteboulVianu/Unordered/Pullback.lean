@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Logics.FirstOrder.Operator.LeastFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
-public import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 public import CslibFrontier.Logics.FirstOrder.Operator.Tuple
 public import CslibFrontier.Logics.FirstOrder.Ordered.Basic
+import CslibFrontier.Logics.FirstOrder.Operator.Relabel
 
 /-!
 # Quotient-tuple pullback of ordered `FO(LFP)` and `FO(PFP)` formulas
@@ -33,6 +33,9 @@ on `k`-tuples up to `rank`, this module:
    structures under both `LFP.interpretation` (`realize_onFormula_lfp`) and `PFP.interpretation`
    (`realize_onFormula_pfp`).
 
+This module provides the quotient-pullback step toward the unordered Abiteboul–Vianu theorem
+(`P = PSPACE ↔ LFP = PFP` on unordered finite structures; tracked in #12319).
+
 ## Main definitions
 
 * `Cslib.Logic.FO.Unordered.Pullback.RankSpec`: surjection compatibility for a strict weak order.
@@ -51,7 +54,7 @@ on `k`-tuples up to `rank`, this module:
 ## References
 
 * [S. Abiteboul and V. Vianu, *Computing with First-Order Logic*][AbiteboulVianu1995].
-* [N. Immerman, *Descriptive Complexity*, Chapter 4 and Chapter 10][Immerman1999].
+* [N. Immerman, *Descriptive Complexity*][Immerman1999].
 -/
 
 public section

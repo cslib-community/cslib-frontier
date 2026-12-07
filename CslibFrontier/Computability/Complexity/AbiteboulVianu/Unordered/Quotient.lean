@@ -11,23 +11,25 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.AbiteboulVianu.Unordered.Pullback
 public import CslibFrontier.Logics.FirstOrder.Encoding
 public import CslibFrontier.Logics.FirstOrder.FiniteVariable.PebbleGame
-public import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
-public import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Operator.PartialFixedPoint
 public import CslibFrontier.Logics.FirstOrder.Ordered.Query
+import CslibFrontier.Logics.FirstOrder.Operator.Definability.Finite
+import CslibFrontier.Logics.FirstOrder.Operator.InflationaryFixedPoint
 import Mathlib.Data.Finset.Max
 import Mathlib.Data.Fintype.Quotient
 
 /-!
 # Canonical `k`-pebble quotient structure `I_k(M)` and `FO(PFP)` translation
 
-This module implements the core structural engine of the unordered Abiteboul–Vianu (1995) theorem
-[AbiteboulVianu1995] over any finite relational vocabulary `v : Vocabulary L`:
+This module implements the core structural quotient engine toward the unordered Abiteboul–Vianu
+theorem (`P = PSPACE ↔ LFP = PFP` on unordered finite structures; wiring with ordered
+`P = PSPACE ↔ LFP = PFP` is tracked in #12319) over any finite relational vocabulary
+`v : Vocabulary L` [AbiteboulVianu1995]:
 
-1. **Strict weak orders and finite canonical ranking (`IsStrictWeakOrder`, `exists_rank`):**
-   every strict weak order `lt` on a finite type `α` determines a canonical surjective rank map
-   `rank : α → Fin q` (where `q` is the number of incomparability classes) with
-   `lt x y ↔ rank x < rank y` and `incomp lt x y ↔ rank x = rank y`.
+1. **Strict weak orders and finite canonical ranking (`exists_quotRank`):**
+   using Mathlib's `IsStrictWeakOrder`, every strict weak order `lt` on a finite type `α`
+   determines a canonical surjective rank map `rank : α → Fin q` (where `q` is the number of
+   incomparability classes) with `lt x y ↔ rank x < rank y`.
 2. **Inflationary canonical pre-order `ltInf` on `M^k`:**
    starting from the lexicographic order on atomic `k`-types (`atomLt`), each inflationary stage
    refines incomparability classes by the smallest coordinate `i : Fin k` at which the successor
@@ -52,7 +54,6 @@ This module implements the core structural engine of the unordered Abiteboul–V
 
 ## Main definitions
 
-* `Cslib.Logic.FO.Unordered.Quotient.IsStrictWeakOrder`, `incomp`: strict weak order contract.
 * `Cslib.Logic.FO.Unordered.Quotient.Atom`, `ltInf`, `eqvInf`: atomic `k`-formulas and the
   canonical `k`-pebble inflationary refinement order on `Fin k → M`.
 * `Cslib.Logic.FO.Unordered.Quotient.quotLang`, `quotStructure`, `quotRelF`: relational quotient
@@ -62,7 +63,9 @@ This module implements the core structural engine of the unordered Abiteboul–V
 
 ## Main results
 
-* `Cslib.Logic.FO.Unordered.Quotient.ltInf_isStrictWeakOrder`: `ltInf` is a strict weak order.
+* `Cslib.Logic.FO.Unordered.Quotient.ltInf_isStrictWeakOrder`: `ltInf` satisfies Mathlib's
+  `IsStrictWeakOrder`.
+* `Cslib.Logic.FO.Unordered.Quotient.exists_quotRank`: canonical surjective ranking onto `Fin q`.
 * `Cslib.Logic.FO.Unordered.Quotient.eqvInf_iff_pebbleWinsForever`: `eqvInf` equals
   `PebbleWinsForever L Set.univ`.
 * `Cslib.Logic.FO.Unordered.Quotient.pebbleWinsForever_comp`: every `σ : Fin k → Fin k` preserves
@@ -88,85 +91,94 @@ namespace Cslib.Logic.FO.Unordered.Quotient
 
 /-! ### Part 1: Strict weak orders and canonical ranking onto `Fin q` -/
 
-/-- A strict weak order: irreflexive, transitive, and cotransitive (negatively transitive). -/
-structure IsStrictWeakOrder {α : Type*} (lt : α → α → Prop) : Prop where
-  /-- No element lies strictly below itself. -/
-  irrefl : ∀ x, ¬ lt x x
-  /-- Strict comparison is transitive. -/
-  trans : ∀ x y z, lt x y → lt y z → lt x z
-  /-- Cotransitivity: `x < y` forces every `z` to sit above `x` or below `y`. -/
-  cotrans : ∀ x y z, lt x y → lt x z ∨ lt z y
-
 /-- Incomparability associated with a binary relation `lt`. -/
-@[expose] def incomp {α : Type*} (lt : α → α → Prop) (x y : α) : Prop :=
+private def incomp {α : Type*} (lt : α → α → Prop) (x y : α) : Prop :=
   ¬ lt x y ∧ ¬ lt y x
 
-namespace IsStrictWeakOrder
+section StrictWeakOrderHelpers
 
 variable {α : Type*} {lt : α → α → Prop}
 
-private theorem incomp_refl (h : IsStrictWeakOrder lt) (x : α) : incomp lt x x :=
+private theorem swo_mk (hirrefl : ∀ x, ¬ lt x x) (htrans : ∀ x y z, lt x y → lt y z → lt x z)
+    (hcotrans : ∀ x y z, lt x y → lt x z ∨ lt z y) : IsStrictWeakOrder α lt where
+  irrefl := hirrefl
+  trans := htrans
+  incomp_trans a b c hab hbc :=
+    ⟨fun hac => (hcotrans a c b hac).elim hab.1 hbc.1,
+     fun hca => (hcotrans c a b hca).elim hbc.2 hab.2⟩
+
+private theorem swo_cotrans (h : IsStrictWeakOrder α lt) (x y z : α) (hxy : lt x y) :
+    lt x z ∨ lt z y := by
+  by_contra hnot
+  rw [not_or] at hnot
+  have hzx : ¬ lt z x := fun hzx => hnot.2 (h.trans z x y hzx hxy)
+  have hyz : ¬ lt y z := fun hyz => hnot.1 (h.trans x y z hxy hyz)
+  exact (h.incomp_trans x z y ⟨hnot.1, hzx⟩ ⟨hnot.2, hyz⟩).1 hxy
+
+private theorem swo_incomp_refl (h : IsStrictWeakOrder α lt) (x : α) : incomp lt x x :=
   ⟨h.irrefl x, h.irrefl x⟩
 
-private theorem incomp_symm {x y : α} (hxy : incomp lt x y) : incomp lt y x :=
+private theorem swo_incomp_symm {x y : α} (hxy : incomp lt x y) : incomp lt y x :=
   ⟨hxy.2, hxy.1⟩
 
-private theorem incomp_trans (h : IsStrictWeakOrder lt) {x y z : α}
+private theorem swo_incomp_trans (h : IsStrictWeakOrder α lt) {x y z : α}
     (hxy : incomp lt x y) (hyz : incomp lt y z) : incomp lt x z :=
-  ⟨fun hxz => (h.cotrans x z y hxz).elim hxy.1 hyz.1,
-   fun hzx => (h.cotrans z x y hzx).elim hyz.2 hxy.2⟩
+  h.incomp_trans x y z hxy hyz
 
-private theorem lt_of_incomp_of_lt (h : IsStrictWeakOrder lt) {x x' y : α}
+private theorem swo_lt_of_incomp_of_lt (h : IsStrictWeakOrder α lt) {x x' y : α}
     (hxx' : incomp lt x x') (hxy : lt x y) : lt x' y :=
-  (h.cotrans x y x' hxy).resolve_left hxx'.1
+  (swo_cotrans h x y x' hxy).resolve_left hxx'.1
 
-private theorem lt_of_lt_of_incomp (h : IsStrictWeakOrder lt) {x y y' : α}
+private theorem swo_lt_of_lt_of_incomp (h : IsStrictWeakOrder α lt) {x y y' : α}
     (hxy : lt x y) (hyy' : incomp lt y y') : lt x y' :=
-  (h.cotrans x y y' hxy).resolve_right hyy'.2
+  (swo_cotrans h x y y' hxy).resolve_right hyy'.2
 
-private theorem lt_congr (h : IsStrictWeakOrder lt) {x x' y y' : α}
+private theorem swo_lt_congr (h : IsStrictWeakOrder α lt) {x x' y y' : α}
     (hx : incomp lt x x') (hy : incomp lt y y') : lt x y ↔ lt x' y' :=
-  ⟨fun hxy => h.lt_of_lt_of_incomp (h.lt_of_incomp_of_lt hx hxy) hy,
-   fun hxy => h.lt_of_lt_of_incomp (h.lt_of_incomp_of_lt (incomp_symm hx) hxy) (incomp_symm hy)⟩
+  ⟨fun hxy => swo_lt_of_lt_of_incomp h (swo_lt_of_incomp_of_lt h hx hxy) hy,
+   fun hxy => swo_lt_of_lt_of_incomp h
+     (swo_lt_of_incomp_of_lt h (swo_incomp_symm hx) hxy) (swo_incomp_symm hy)⟩
 
 /-- Lexicographic refinement of one strict weak order by another. -/
-private theorem refine {lt₁ lt₂ : α → α → Prop}
-    (h₁ : IsStrictWeakOrder lt₁) (h₂ : IsStrictWeakOrder lt₂) :
-    IsStrictWeakOrder (fun x y => lt₁ x y ∨ (incomp lt₁ x y ∧ lt₂ x y)) where
-  irrefl x := by
-    rintro (h | ⟨-, h⟩)
-    · exact h₁.irrefl x h
-    · exact h₂.irrefl x h
-  trans x y z := by
-    rintro (hxy | ⟨exy, hxy⟩) (hyz | ⟨eyz, hyz⟩)
-    · exact Or.inl (h₁.trans x y z hxy hyz)
-    · exact Or.inl (h₁.lt_of_lt_of_incomp hxy eyz)
-    · exact Or.inl (h₁.lt_of_incomp_of_lt (incomp_symm exy) hyz)
-    · exact Or.inr ⟨h₁.incomp_trans exy eyz, h₂.trans x y z hxy hyz⟩
-  cotrans x y z := by
-    rintro (hxy | ⟨exy, hxy⟩)
-    · exact (h₁.cotrans x y z hxy).imp Or.inl Or.inl
-    · by_cases hxz : lt₁ x z
-      · exact Or.inl (Or.inl hxz)
-      · by_cases hzx : lt₁ z x
-        · exact Or.inr (Or.inl (h₁.lt_of_lt_of_incomp hzx exy))
-        · have exz : incomp lt₁ x z := ⟨hxz, hzx⟩
-          have ezy : incomp lt₁ z y := h₁.incomp_trans (incomp_symm exz) exy
-          exact (h₂.cotrans x y z hxy).imp (fun h => Or.inr ⟨exz, h⟩) (fun h => Or.inr ⟨ezy, h⟩)
+private theorem swo_refine {lt₁ lt₂ : α → α → Prop}
+    (h₁ : IsStrictWeakOrder α lt₁) (h₂ : IsStrictWeakOrder α lt₂) :
+    IsStrictWeakOrder α (fun x y => lt₁ x y ∨ (incomp lt₁ x y ∧ lt₂ x y)) :=
+  swo_mk
+    (fun x => by
+      rintro (h | ⟨-, h⟩)
+      · exact h₁.irrefl x h
+      · exact h₂.irrefl x h)
+    (fun x y z => by
+      rintro (hxy | ⟨exy, hxy⟩) (hyz | ⟨eyz, hyz⟩)
+      · exact Or.inl (h₁.trans x y z hxy hyz)
+      · exact Or.inl (swo_lt_of_lt_of_incomp h₁ hxy eyz)
+      · exact Or.inl (swo_lt_of_incomp_of_lt h₁ (swo_incomp_symm exy) hyz)
+      · exact Or.inr ⟨swo_incomp_trans h₁ exy eyz, h₂.trans x y z hxy hyz⟩)
+    (fun x y z => by
+      rintro (hxy | ⟨exy, hxy⟩)
+      · exact (swo_cotrans h₁ x y z hxy).imp Or.inl Or.inl
+      · by_cases hxz : lt₁ x z
+        · exact Or.inl (Or.inl hxz)
+        · by_cases hzx : lt₁ z x
+          · exact Or.inr (Or.inl (swo_lt_of_lt_of_incomp h₁ hzx exy))
+          · have exz : incomp lt₁ x z := ⟨hxz, hzx⟩
+            have ezy : incomp lt₁ z y := swo_incomp_trans h₁ (swo_incomp_symm exz) exy
+            exact (swo_cotrans h₂ x y z hxy).imp
+              (fun h => Or.inr ⟨exz, h⟩) (fun h => Or.inr ⟨ezy, h⟩))
 
 /-- Canonical surjective rank map `α → Fin q` for any strict weak order on a finite type. -/
-theorem exists_rank [Finite α] (h : IsStrictWeakOrder lt) :
+private theorem swo_exists_rank [Finite α] (h : IsStrictWeakOrder α lt) :
     ∃ (q : ℕ) (rank : α → Fin q), Function.Surjective rank ∧
       (∀ x y, lt x y ↔ rank x < rank y) ∧
       (∀ x y, incomp lt x y ↔ rank x = rank y) := by
   classical
   let _ := Fintype.ofFinite α
-  let S : Setoid α := ⟨incomp lt, ⟨h.incomp_refl, fun hxy => incomp_symm hxy,
-    fun hxy hyz => h.incomp_trans hxy hyz⟩⟩
+  let S : Setoid α := ⟨incomp lt, ⟨swo_incomp_refl h, fun hxy => swo_incomp_symm hxy,
+    fun hxy hyz => swo_incomp_trans h hxy hyz⟩⟩
   let Q := Quotient S
   let _ : Fintype Q := inferInstance
   let q := Fintype.card Q
-  let qLt : Q → Q → Prop := Quotient.lift₂ lt fun _ _ _ _ hx hy => propext (h.lt_congr hx hy)
+  let qLt : Q → Q → Prop := Quotient.lift₂ lt fun _ _ _ _ hx hy => propext (swo_lt_congr h hx hy)
   have hqIrrefl (c : Q) : ¬ qLt c c := Quotient.inductionOn c fun x => h.irrefl x
   have hqTrans {a b c : Q} : qLt a b → qLt b c → qLt a c :=
     Quotient.inductionOn₃ a b c fun x y z => h.trans x y z
@@ -213,11 +225,11 @@ theorem exists_rank [Finite α] (h : IsStrictWeakOrder lt) :
     fun heq => ⟨by rw [heq]; exact lt_irrefl _, by rw [heq]; exact lt_irrefl _⟩⟩
 
 /-- Every nonempty subset of a finite type with a strict weak order has an `lt`-minimal element. -/
-private theorem exists_min [Finite α] (h : IsStrictWeakOrder lt) {P : α → Prop} (hex : ∃ x, P x) :
-    ∃ x, P x ∧ ∀ y, lt y x → ¬ P y := by
+private theorem swo_exists_min [Finite α] (h : IsStrictWeakOrder α lt) {P : α → Prop}
+    (hex : ∃ x, P x) : ∃ x, P x ∧ ∀ y, lt y x → ¬ P y := by
   classical
   let _ := Fintype.ofFinite α
-  obtain ⟨q, rank, _, hlt_iff, _⟩ := h.exists_rank
+  obtain ⟨q, rank, _, hlt_iff, _⟩ := swo_exists_rank h
   let S : Finset (Fin q) := (Finset.univ.filter P).image rank
   have hne : S.Nonempty := by
     obtain ⟨x, hx⟩ := hex
@@ -234,11 +246,12 @@ private theorem exists_min [Finite α] (h : IsStrictWeakOrder lt) {P : α → Pr
     exact (hlt_iff y x).mp hyx
   exact not_lt.mpr hle hlt
 
-private theorem of_linearOrder [LinearOrder α] : IsStrictWeakOrder (· < · : α → α → Prop) :=
-  ⟨lt_irrefl, fun _ _ _ => lt_trans, fun x _ z hxy =>
-    (lt_or_ge x z).imp_right fun hzx => lt_of_le_of_lt hzx hxy⟩
+private theorem swo_of_linearOrder [LinearOrder α] :
+    IsStrictWeakOrder α (· < · : α → α → Prop) :=
+  swo_mk lt_irrefl (fun _ _ _ => lt_trans) fun x _ z hxy =>
+    (lt_or_ge x z).imp_right fun hzx => lt_of_le_of_lt hzx hxy
 
-end IsStrictWeakOrder
+end StrictWeakOrderHelpers
 
 /-- Lexicographic order induced by a finite list of predicates (`false < true`). -/
 private def listLexLt {α β : Type*} (holds : β → α → Prop) : List β → α → α → Prop
@@ -247,18 +260,18 @@ private def listLexLt {α β : Type*} (holds : β → α → Prop) : List β →
     (¬ holds b x ∧ holds b y) ∨ ((holds b x ↔ holds b y) ∧ listLexLt holds bs x y)
 
 private theorem listLexLt_isStrictWeakOrder {α β : Type*} (holds : β → α → Prop) :
-    ∀ l : List β, IsStrictWeakOrder (listLexLt holds l)
-  | [] => ⟨fun _ h => h, fun _ _ _ h => False.elim h, fun _ _ _ h => False.elim h⟩
+    ∀ l : List β, IsStrictWeakOrder α (listLexLt holds l)
+  | [] => swo_mk (fun _ h => h) (fun _ _ _ h => False.elim h) (fun _ _ _ h => False.elim h)
   | b :: bs => by
-    have hhead : IsStrictWeakOrder (fun x y => ¬ holds b x ∧ holds b y) :=
-      ⟨fun _ ⟨h1, h2⟩ => h1 h2,
-       fun _ _ _ ⟨h1, _⟩ ⟨_, h4⟩ => ⟨h1, h4⟩,
-       fun x y z ⟨h1, h2⟩ => by
-         by_cases hz : holds b z
-         · exact Or.inl ⟨h1, hz⟩
-         · exact Or.inr ⟨hz, h2⟩⟩
+    have hhead : IsStrictWeakOrder α (fun x y => ¬ holds b x ∧ holds b y) :=
+      swo_mk (fun _ ⟨h1, h2⟩ => h1 h2)
+        (fun _ _ _ ⟨h1, _⟩ ⟨_, h4⟩ => ⟨h1, h4⟩)
+        (fun x y z ⟨h1, h2⟩ => by
+          by_cases hz : holds b z
+          · exact Or.inl ⟨h1, hz⟩
+          · exact Or.inr ⟨hz, h2⟩)
     have htail := listLexLt_isStrictWeakOrder holds bs
-    have href := IsStrictWeakOrder.refine hhead htail
+    have href := swo_refine hhead htail
     have heq : (fun x y => (¬ holds b x ∧ holds b y) ∨
         (incomp (fun u w => ¬ holds b u ∧ holds b w) x y ∧ listLexLt holds bs x y)) =
         listLexLt holds (b :: bs) := by
@@ -379,55 +392,56 @@ noncomputable def ltInf {L : Language.{0, 0}} (v : Vocabulary L) (k : ℕ) {M : 
 /-- Canonical `k`-pebble incomparability relation on `Fin k → M`. -/
 @[expose] noncomputable def eqvInf {L : Language.{0, 0}} (v : Vocabulary L) (k : ℕ) {M : Type}
     [L.Structure M] (u w : Fin k → M) : Prop :=
-  incomp (ltInf v k) u w
+  ¬ ltInf v k u w ∧ ¬ ltInf v k w u
 
 private theorem hasSucc_congr {M : Type} {k : ℕ} {lt : (Fin k → M) → (Fin k → M) → Prop}
-    (h : IsStrictWeakOrder lt) (i : Fin k) (u : Fin k → M) {c₁ c₂ : Fin k → M}
+    (h : IsStrictWeakOrder (Fin k → M) lt) (i : Fin k) (u : Fin k → M) {c₁ c₂ : Fin k → M}
     (hc : incomp lt c₁ c₂) : hasSucc lt i u c₁ ↔ hasSucc lt i u c₂ :=
   exists_congr fun _ =>
-    ⟨fun h1 => h.incomp_trans h1 hc, fun h2 => h.incomp_trans h2 (IsStrictWeakOrder.incomp_symm hc)⟩
+    ⟨fun h1 => swo_incomp_trans h h1 hc, fun h2 => swo_incomp_trans h h2 (swo_incomp_symm hc)⟩
 
 private theorem succLtAt_isStrictWeakOrder {M : Type} [Finite M] {k : ℕ}
-    {lt : (Fin k → M) → (Fin k → M) → Prop} (h : IsStrictWeakOrder lt) (i : Fin k) :
-    IsStrictWeakOrder (succLtAt lt i) where
-  irrefl x := by
-    rintro ⟨c, ⟨h1, h2⟩, -⟩; exact h1 h2
-  trans x y z := by
-    rintro ⟨c₁, ⟨hx1, hy1⟩, hm1⟩ ⟨c₂, ⟨hy2, hz2⟩, hm2⟩
-    by_cases h12 : lt c₁ c₂
-    · refine ⟨c₁, ⟨hx1, (hm2 c₁ h12).mp hy1⟩, fun d hd => ?_⟩
-      exact (hm1 d hd).trans (hm2 d (h.trans d c₁ c₂ hd h12))
-    · by_cases h21 : lt c₂ c₁
-      · refine ⟨c₂, ⟨fun hx2 => hy2 ((hm1 c₂ h21).mp hx2), hz2⟩, fun d hd => ?_⟩
-        exact (hm1 d (h.trans d c₂ c₁ hd h21)).trans (hm2 d hd)
-      · exact absurd ((hasSucc_congr h i y ⟨h12, h21⟩).mp hy1) hy2
-  cotrans x y z := by
-    rintro ⟨c, ⟨hxc, hyc⟩, hm⟩
-    by_cases hdiff : ∃ d, lt d c ∧ ¬ (hasSucc lt i x d ↔ hasSucc lt i z d)
-    · obtain ⟨d₀, ⟨hd₀c, hd₀⟩, hmin⟩ := h.exists_min hdiff
-      have hmin' (e : Fin k → M) (he : lt e d₀) : hasSucc lt i x e ↔ hasSucc lt i z e := by
-        by_contra hne
-        exact hmin e he ⟨h.trans e d₀ c he hd₀c, hne⟩
-      have hxy := hm d₀ hd₀c
-      by_cases hxd : hasSucc lt i x d₀
-      · have hzd : ¬ hasSucc lt i z d₀ := fun h => hd₀ ⟨fun _ => h, fun _ => hxd⟩
-        exact Or.inr ⟨d₀, ⟨hzd, hxy.mp hxd⟩,
-          fun e he => (hmin' e he).symm.trans (hm e (h.trans e d₀ c he hd₀c))⟩
-      · have hzd : hasSucc lt i z d₀ := by
-          by_contra hnz; exact hd₀ ⟨fun h => absurd h hxd, fun h => absurd h hnz⟩
-        exact Or.inl ⟨d₀, ⟨hxd, hzd⟩, hmin'⟩
-    · have heq (d : Fin k → M) (hd : lt d c) : hasSucc lt i x d ↔ hasSucc lt i z d := by
-        by_contra hne; exact hdiff ⟨d, hd, hne⟩
-      by_cases hzc : hasSucc lt i z c
-      · exact Or.inl ⟨c, ⟨hxc, hzc⟩, heq⟩
-      · exact Or.inr ⟨c, ⟨hzc, hyc⟩, fun d hd => (heq d hd).symm.trans (hm d hd)⟩
+    {lt : (Fin k → M) → (Fin k → M) → Prop} (h : IsStrictWeakOrder (Fin k → M) lt) (i : Fin k) :
+    IsStrictWeakOrder (Fin k → M) (succLtAt lt i) :=
+  swo_mk
+    (fun x => by
+      rintro ⟨c, ⟨h1, h2⟩, -⟩; exact h1 h2)
+    (fun x y z => by
+      rintro ⟨c₁, ⟨hx1, hy1⟩, hm1⟩ ⟨c₂, ⟨hy2, hz2⟩, hm2⟩
+      by_cases h12 : lt c₁ c₂
+      · refine ⟨c₁, ⟨hx1, (hm2 c₁ h12).mp hy1⟩, fun d hd => ?_⟩
+        exact (hm1 d hd).trans (hm2 d (h.trans d c₁ c₂ hd h12))
+      · by_cases h21 : lt c₂ c₁
+        · refine ⟨c₂, ⟨fun hx2 => hy2 ((hm1 c₂ h21).mp hx2), hz2⟩, fun d hd => ?_⟩
+          exact (hm1 d (h.trans d c₂ c₁ hd h21)).trans (hm2 d hd)
+        · exact absurd ((hasSucc_congr h i y ⟨h12, h21⟩).mp hy1) hy2)
+    (fun x y z => by
+      rintro ⟨c, ⟨hxc, hyc⟩, hm⟩
+      by_cases hdiff : ∃ d, lt d c ∧ ¬ (hasSucc lt i x d ↔ hasSucc lt i z d)
+      · obtain ⟨d₀, ⟨hd₀c, hd₀⟩, hmin⟩ := swo_exists_min h hdiff
+        have hmin' (e : Fin k → M) (he : lt e d₀) : hasSucc lt i x e ↔ hasSucc lt i z e := by
+          by_contra hne
+          exact hmin e he ⟨h.trans e d₀ c he hd₀c, hne⟩
+        have hxy := hm d₀ hd₀c
+        by_cases hxd : hasSucc lt i x d₀
+        · have hzd : ¬ hasSucc lt i z d₀ := fun h => hd₀ ⟨fun _ => h, fun _ => hxd⟩
+          exact Or.inr ⟨d₀, ⟨hzd, hxy.mp hxd⟩,
+            fun e he => (hmin' e he).symm.trans (hm e (h.trans e d₀ c he hd₀c))⟩
+        · have hzd : hasSucc lt i z d₀ := by
+            by_contra hnz; exact hd₀ ⟨fun h => absurd h hxd, fun h => absurd h hnz⟩
+          exact Or.inl ⟨d₀, ⟨hxd, hzd⟩, hmin'⟩
+      · have heq (d : Fin k → M) (hd : lt d c) : hasSucc lt i x d ↔ hasSucc lt i z d := by
+          by_contra hne; exact hdiff ⟨d, hd, hne⟩
+        by_cases hzc : hasSucc lt i z c
+        · exact Or.inl ⟨c, ⟨hxc, hzc⟩, heq⟩
+        · exact Or.inr ⟨c, ⟨hzc, hyc⟩, fun d hd => (heq d hd).symm.trans (hm d hd)⟩)
 
 private theorem diffAt_iff_succLtAt_or {M : Type} [Finite M] {k : ℕ}
-    {lt : (Fin k → M) → (Fin k → M) → Prop} (h : IsStrictWeakOrder lt) (i : Fin k)
+    {lt : (Fin k → M) → (Fin k → M) → Prop} (h : IsStrictWeakOrder (Fin k → M) lt) (i : Fin k)
     (u w : Fin k → M) : diffAt lt i u w ↔ succLtAt lt i u w ∨ succLtAt lt i w u := by
   constructor
   · intro hd
-    obtain ⟨c, hc, hmin⟩ := h.exists_min hd
+    obtain ⟨c, hc, hmin⟩ := swo_exists_min h hd
     have hmin' (d : Fin k → M) (hdc : lt d c) : hasSucc lt i u d ↔ hasSucc lt i w d := by
       by_contra hne; exact hmin d hdc hne
     by_cases hu : hasSucc lt i u c
@@ -441,61 +455,55 @@ private theorem diffAt_iff_succLtAt_or {M : Type} [Finite M] {k : ℕ}
     · exact ⟨c, fun h => h1 (h.mp h2)⟩
 
 private theorem lexSuccLt_isStrictWeakOrder {M : Type} [Finite M] {k : ℕ}
-    {lt : (Fin k → M) → (Fin k → M) → Prop} (h : IsStrictWeakOrder lt) :
-    IsStrictWeakOrder (lexSuccLt lt) where
-  irrefl x := by
-    rintro ⟨i, -, hi⟩
-    exact (succLtAt_isStrictWeakOrder h i).irrefl x hi
-  trans x y z := by
-    rintro ⟨i₁, hm₁, hi₁⟩ ⟨i₂, hm₂, hi₂⟩
-    have hnd_iff (j : Fin k) (u w : Fin k → M) :
-        ¬ diffAt lt j u w ↔ ∀ c, hasSucc lt j u c ↔ hasSucc lt j w c := by
-      simp [diffAt]
-    have hsucc_eq {j : Fin k} {u w : Fin k → M} (heq : ∀ c, hasSucc lt j u c ↔ hasSucc lt j w c) :
-        ∀ t, (succLtAt lt j u t ↔ succLtAt lt j w t) ∧ (succLtAt lt j t u ↔ succLtAt lt j t w) := by
-      intro t
-      refine ⟨exists_congr fun c => and_congr (and_congr (not_congr (heq c)) Iff.rfl)
-          (forall_congr' fun d => imp_congr_right fun _ => iff_congr (heq d) Iff.rfl),
-        exists_congr fun c => and_congr (and_congr Iff.rfl (heq c))
-          (forall_congr' fun d => imp_congr_right fun _ => iff_congr Iff.rfl (heq d))⟩
-    rcases lt_trichotomy i₁ i₂ with hlt | rfl | hgt
-    · refine ⟨i₁, fun j hj => ?_, ?_⟩
-      · rw [hnd_iff]
-        intro c
-        exact ((hnd_iff j x y).mp (hm₁ j hj) c).trans ((hnd_iff j y z).mp (hm₂ j (hj.trans hlt)) c)
-      · exact ((hsucc_eq ((hnd_iff i₁ y z).mp (hm₂ i₁ hlt)) x).2).mp hi₁
-    · refine ⟨i₁, fun j hj => ?_, (succLtAt_isStrictWeakOrder h i₁).trans x y z hi₁ hi₂⟩
-      rw [hnd_iff]; intro c
-      exact ((hnd_iff j x y).mp (hm₁ j hj) c).trans ((hnd_iff j y z).mp (hm₂ j hj) c)
-    · refine ⟨i₂, fun j hj => ?_, ?_⟩
-      · rw [hnd_iff]; intro c
-        exact ((hnd_iff j x y).mp (hm₁ j (hj.trans hgt)) c).trans ((hnd_iff j y z).mp (hm₂ j hj) c)
-      · exact ((hsucc_eq ((hnd_iff i₂ x y).mp (hm₁ i₂ hgt)) z).1).mpr hi₂
-  cotrans x y z := by
-    classical
-    rintro ⟨i, hmi, hi⟩
-    have hnd_iff (j : Fin k) (u w : Fin k → M) :
-        ¬ diffAt lt j u w ↔ ∀ c, hasSucc lt j u c ↔ hasSucc lt j w c := by
-      simp [diffAt]
-    by_cases hpre : ∃ j : Fin k, j < i ∧ diffAt lt j x z
-    · obtain ⟨j₀, ⟨hj₀_lt, hj₀_diff⟩, hmin'⟩ := IsStrictWeakOrder.of_linearOrder.exists_min hpre
-      have hmin (j : Fin k) (hj : j < j₀) : ¬ diffAt lt j x z :=
-        fun hd => hmin' j hj ⟨hj.trans hj₀_lt, hd⟩
-      rcases (diffAt_iff_succLtAt_or h j₀ x z).mp hj₀_diff with hxz | hzx
-      · exact Or.inl ⟨j₀, hmin, hxz⟩
-      · refine Or.inr ⟨j₀, fun j hj => ?_, ?_⟩
-        · rw [hnd_iff]; intro c
-          exact ((hnd_iff j x z).mp (hmin j hj) c).symm.trans
-            ((hnd_iff j x y).mp (hmi j (hj.trans hj₀_lt)) c)
+    {lt : (Fin k → M) → (Fin k → M) → Prop} (h : IsStrictWeakOrder (Fin k → M) lt) :
+    IsStrictWeakOrder (Fin k → M) (lexSuccLt lt) := by
+  have hnd_iff (j : Fin k) (u w : Fin k → M) :
+      ¬ diffAt lt j u w ↔ ∀ c, hasSucc lt j u c ↔ hasSucc lt j w c := by
+    simp [diffAt]
+  refine swo_mk
+    (fun x => by
+      rintro ⟨i, -, hi⟩
+      exact (succLtAt_isStrictWeakOrder h i).irrefl x hi)
+    (fun x y z => by
+      rintro ⟨i₁, hm₁, hi₁⟩ ⟨i₂, hm₂, hi₂⟩
+      have hsucc_eq {j : Fin k} {u w : Fin k → M} (heq : ∀ c, hasSucc lt j u c ↔ hasSucc lt j w c) :
+          ∀ t, (succLtAt lt j u t ↔ succLtAt lt j w t) ∧
+            (succLtAt lt j t u ↔ succLtAt lt j t w) := fun t =>
+        ⟨exists_congr fun c => and_congr (and_congr (not_congr (heq c)) Iff.rfl)
+            (forall_congr' fun d => imp_congr_right fun _ => iff_congr (heq d) Iff.rfl),
+          exists_congr fun c => and_congr (and_congr Iff.rfl (heq c))
+            (forall_congr' fun d => imp_congr_right fun _ => iff_congr Iff.rfl (heq d))⟩
+      rcases lt_trichotomy i₁ i₂ with hlt | rfl | hgt
+      · exact ⟨i₁, fun j hj => (hnd_iff j x z).mpr fun c =>
+            ((hnd_iff j x y).mp (hm₁ j hj) c).trans ((hnd_iff j y z).mp (hm₂ j (hj.trans hlt)) c),
+          ((hsucc_eq ((hnd_iff i₁ y z).mp (hm₂ i₁ hlt)) x).2).mp hi₁⟩
+      · exact ⟨i₁, fun j hj => (hnd_iff j x z).mpr fun c =>
+            ((hnd_iff j x y).mp (hm₁ j hj) c).trans ((hnd_iff j y z).mp (hm₂ j hj) c),
+          (succLtAt_isStrictWeakOrder h i₁).trans x y z hi₁ hi₂⟩
+      · exact ⟨i₂, fun j hj => (hnd_iff j x z).mpr fun c =>
+            ((hnd_iff j x y).mp (hm₁ j (hj.trans hgt)) c).trans ((hnd_iff j y z).mp (hm₂ j hj) c),
+          ((hsucc_eq ((hnd_iff i₂ x y).mp (hm₁ i₂ hgt)) z).1).mpr hi₂⟩)
+    (fun x y z => by
+      classical
+      rintro ⟨i, hmi, hi⟩
+      by_cases hpre : ∃ j : Fin k, j < i ∧ diffAt lt j x z
+      · obtain ⟨j₀, ⟨hj₀_lt, hj₀_diff⟩, hmin'⟩ := swo_exists_min swo_of_linearOrder hpre
+        have hmin (j : Fin k) (hj : j < j₀) : ¬ diffAt lt j x z :=
+          fun hd => hmin' j hj ⟨hj.trans hj₀_lt, hd⟩
+        rcases (diffAt_iff_succLtAt_or h j₀ x z).mp hj₀_diff with hxz | hzx
+        · exact Or.inl ⟨j₀, hmin, hxz⟩
         · obtain ⟨c, ⟨hzc, hxc⟩, hmc⟩ := hzx
           have hxy := (hnd_iff j₀ x y).mp (hmi j₀ hj₀_lt)
-          exact ⟨c, ⟨hzc, (hxy c).mp hxc⟩, fun d hd => (hmc d hd).trans (hxy d)⟩
-    · have hmin (j : Fin k) (hj : j < i) : ¬ diffAt lt j x z := fun hd => hpre ⟨j, hj, hd⟩
-      rcases (succLtAt_isStrictWeakOrder h i).cotrans x y z hi with hxz | hzy
-      · exact Or.inl ⟨i, hmin, hxz⟩
-      · refine Or.inr ⟨i, fun j hj => ?_, hzy⟩
-        rw [hnd_iff]; intro c
-        exact ((hnd_iff j x z).mp (hmin j hj) c).symm.trans ((hnd_iff j x y).mp (hmi j hj) c)
+          exact Or.inr ⟨j₀, fun j hj => (hnd_iff j z y).mpr fun c =>
+              ((hnd_iff j x z).mp (hmin j hj) c).symm.trans
+                ((hnd_iff j x y).mp (hmi j (hj.trans hj₀_lt)) c),
+            ⟨c, ⟨hzc, (hxy c).mp hxc⟩, fun d hd => (hmc d hd).trans (hxy d)⟩⟩
+      · have hmin (j : Fin k) (hj : j < i) : ¬ diffAt lt j x z := fun hd => hpre ⟨j, hj, hd⟩
+        rcases swo_cotrans (succLtAt_isStrictWeakOrder h i) x y z hi with hxz | hzy
+        · exact Or.inl ⟨i, hmin, hxz⟩
+        · exact Or.inr ⟨i, fun j hj => (hnd_iff j z y).mpr fun c =>
+              ((hnd_iff j x z).mp (hmin j hj) c).symm.trans ((hnd_iff j x y).mp (hmi j hj) c),
+            hzy⟩)
 
 private theorem stage_one_eq_atomLt {L : Language.{0, 0}} (v : Vocabulary L) (k : ℕ)
     {M : Type} [L.Structure M] (u w : Fin k → M) :
@@ -507,11 +515,11 @@ private theorem stage_one_eq_atomLt {L : Language.{0, 0}} (v : Vocabulary L) (k 
 
 private theorem stage_isStrictWeakOrder {L : Language.{0, 0}} (v : Vocabulary L) (k : ℕ)
     {M : Type} [L.Structure M] [Finite M] (m : ℕ) :
-    IsStrictWeakOrder (asRel (IFP.stage (stepRel v k (M := M)) m)) ∧
+    IsStrictWeakOrder (Fin k → M) (asRel (IFP.stage (stepRel v k (M := M)) m)) ∧
       (1 ≤ m → ∀ u w, atomLt v k u w → asRel (IFP.stage (stepRel v k (M := M)) m) u w) := by
   induction m with
   | zero =>
-    exact ⟨⟨fun _ h => h, fun _ _ _ h => False.elim h, fun _ _ _ h => False.elim h⟩,
+    exact ⟨swo_mk (fun _ h => h) (fun _ _ _ h => False.elim h) (fun _ _ _ h => False.elim h),
       fun h => by omega⟩
   | succ m ih =>
     cases m with
@@ -535,16 +543,24 @@ private theorem stage_isStrictWeakOrder {L : Language.{0, 0}} (v : Vocabulary L)
         exact ⟨fun h => h.elim Or.inl fun h => h.elim (fun ha => Or.inl (hat' u w ha)) Or.inr,
           fun h => h.elim Or.inl (fun h => Or.inr (Or.inr h))⟩
       rw [heq]
-      exact ⟨IsStrictWeakOrder.refine hwo (lexSuccLt_isStrictWeakOrder hwo),
+      exact ⟨swo_refine hwo (lexSuccLt_isStrictWeakOrder hwo),
         fun _ u w ha => Or.inl (hat' u w ha)⟩
 
 /-- On every finite structure, `ltInf` is a strict weak order. -/
 theorem ltInf_isStrictWeakOrder {L : Language.{0, 0}} (v : Vocabulary L) (k : ℕ)
     {M : Type} [L.Structure M] [Finite M] :
-    IsStrictWeakOrder (ltInf v k (M := M)) := by
+    IsStrictWeakOrder (Fin k → M) (ltInf v k (M := M)) := by
   let _ := Fintype.ofFinite M
   have h := (stage_isStrictWeakOrder v k (M := M) (Fintype.card (Fin (k + k) → M))).1
   rwa [IFP.stage_card_eq_ifpVal] at h
+
+/-- Canonical surjective ranking of `Fin k → M` onto `Fin q` determined by `ltInf` and `eqvInf`. -/
+theorem exists_quotRank {L : Language.{0, 0}} (v : Vocabulary L) (k : ℕ)
+    {M : Type} [L.Structure M] [Finite M] :
+    ∃ (q : ℕ) (rank : (Fin k → M) → Fin q), Function.Surjective rank ∧
+      (∀ u w, ltInf v k u w ↔ rank u < rank w) ∧
+      (∀ u w, eqvInf v k u w ↔ rank u = rank w) :=
+  swo_exists_rank (ltInf_isStrictWeakOrder v k (M := M))
 
 private theorem atomLt_imp_ltInf {L : Language.{0, 0}} (v : Vocabulary L) (k : ℕ)
     {M : Type} [L.Structure M] {u w : Fin k → M} (h : atomLt v k u w) :
@@ -586,7 +602,7 @@ theorem eqvInf_iff_pebbleWinsForever {L : Language.{0, 0}} (v : Vocabulary L) (k
         ¬ diffAt (ltInf v k) i x y := by
       intro hd
       obtain ⟨j₀, hj₀, hmin⟩ :=
-        IsStrictWeakOrder.of_linearOrder.exists_min
+        swo_exists_min swo_of_linearOrder
           (P := fun j => diffAt (ltInf v k) j x y) ⟨i, hd⟩
       rcases (diffAt_iff_succLtAt_or hwo j₀ x y).mp hj₀ with hlt | hgt
       · refine hxy.1 (hfix x y ?_)
@@ -594,7 +610,7 @@ theorem eqvInf_iff_pebbleWinsForever {L : Language.{0, 0}} (v : Vocabulary L) (k
         exact Or.inr ⟨hxy, j₀, hmin, hlt⟩
       · refine hxy.2 (hfix y x ?_)
         simp only [stepRel, Set.mem_ofPred_eq, Pullback.pairTuple_left, Pullback.pairTuple_right]
-        exact Or.inr ⟨IsStrictWeakOrder.incomp_symm hxy, j₀, fun j hj hdj =>
+        exact Or.inr ⟨swo_incomp_symm hxy, j₀, fun j hj hdj =>
           hmin j hj (by obtain ⟨c, hc⟩ := hdj; exact ⟨c, fun h => hc h.symm⟩), hgt⟩
     refine IsGenPebbleBackAndForth.genPebbleWinsForever
       (I := fun S a b => S = Set.univ ∧ eqvInf v k a b) ⟨?_, ?_⟩ ⟨rfl, heqv⟩
@@ -603,10 +619,10 @@ theorem eqvInf_iff_pebbleWinsForever {L : Language.{0, 0}} (v : Vocabulary L) (k
       have hnd : ∀ c, hasSucc (ltInf v k) i x c ↔ hasSucc (ltInf v k) i y c := by
         intro c; by_contra hne; exact hndiff hab i ⟨c, hne⟩
       refine ⟨fun a => ?_, fun b => ?_⟩
-      · obtain ⟨d, hd⟩ := (hnd (Function.update x i a)).mp ⟨a, hwo.incomp_refl _⟩
+      · obtain ⟨d, hd⟩ := (hnd (Function.update x i a)).mp ⟨a, swo_incomp_refl hwo _⟩
         exact ⟨d, by rw [hS, Set.insert_eq_of_mem (Set.mem_univ i)],
-          IsStrictWeakOrder.incomp_symm hd⟩
-      · obtain ⟨c, hc⟩ := (hnd (Function.update y i b)).mpr ⟨b, hwo.incomp_refl _⟩
+          swo_incomp_symm hd⟩
+      · obtain ⟨c, hc⟩ := (hnd (Function.update y i b)).mpr ⟨b, swo_incomp_refl hwo _⟩
         exact ⟨c, by rw [hS, Set.insert_eq_of_mem (Set.mem_univ i)], hc⟩
   · intro hp
     suffices ∀ m x y, PebbleWinsForever L Set.univ x y →
@@ -631,7 +647,7 @@ theorem eqvInf_iff_pebbleWinsForever {L : Language.{0, 0}} (v : Vocabulary L) (k
           obtain ⟨a, ha⟩ := (hI.step hIxy i).2 b
           have hpw : PebbleWinsForever L Set.univ (Function.update x i a) (Function.update y i b) :=
             hI.genPebbleWinsForever (by rwa [Set.insert_eq_of_mem (Set.mem_univ i)] at ha)
-          exact hnot ⟨a, hwo_m.incomp_trans (ih _ _ hpw) hb⟩
+          exact hnot ⟨a, swo_incomp_trans hwo_m (ih _ _ hpw) hb⟩
       exact fun _ _ hxy => ⟨hstep_not hxy, hstep_not (pebbleWinsForever_symm hxy)⟩
 
 /-- Every tuple reindexing `σ : Fin k → Fin k` (not necessarily injective) preserves infinite

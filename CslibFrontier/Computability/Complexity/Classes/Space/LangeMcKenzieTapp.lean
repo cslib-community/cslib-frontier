@@ -62,8 +62,6 @@ library's canonical `Turing.MultiTapeTM` and `Cslib.Complexity.DSPACE` / `L` / `
 
 ## Main results
 
-* `Cslib.Complexity.RevSPACE_subset_DSPACE`
-* `Cslib.Complexity.DSPACE_subset_RevSPACE`
 * `Cslib.Complexity.RevSPACE_eq_DSPACE`
 * `Cslib.Complexity.RevL_eq_L`
 * `Cslib.Complexity.RevPSPACE_eq_PSPACE`
@@ -5881,16 +5879,11 @@ depending only on the input length `n`. -/
 @[expose] def RevPSPACE {α : Type*} (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ k, A ∈ RevSPACE enc (· ^ k)}
 
-/-- Every reversibly space-bounded language is deterministically space-bounded in the same space:
-`RevSPACE enc s ⊆ DSPACE enc s`. -/
-theorem RevSPACE_subset_DSPACE {α : Type*} {enc : α ↪ List Bool} {s : ℕ → ℕ} :
+private theorem RevSPACE_subset_DSPACE {α : Type*} {enc : α ↪ List Bool} {s : ℕ → ℕ} :
     RevSPACE enc s ⊆ DSPACE enc s :=
   fun _ ⟨c₁, c₂, t, h⟩ => ⟨c₁, c₂, t, h.decidableInTimeAndSpace⟩
 
-/-- **Lange–McKenzie–Tapp (2000) space-optimal reversible simulation**: `DSPACE enc s ⊆
-RevSPACE enc s` for every space bound `s : ℕ → ℕ` (no space-constructibility or `log₂ ≤ s`
-hypothesis required) [LangeMcKenzieTapp2000]. -/
-theorem DSPACE_subset_RevSPACE {α : Type*} {enc : α ↪ List Bool} {s : ℕ → ℕ} :
+private theorem DSPACE_subset_RevSPACE {α : Type*} {enc : α ↪ List Bool} {s : ℕ → ℕ} :
     DSPACE enc s ⊆ RevSPACE enc s := by
   classical
   rintro A ⟨c₁, c₂, t, k, State, hfin, tm, htm⟩

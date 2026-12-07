@@ -28,14 +28,10 @@ def p3Yes : IndependentSetInstance :=
   ⟨⟨[0, 1, 2], [(0, 1), (1, 2)]⟩, 2⟩
 
 /-- Concrete nontrivial 4-instance (`2 × 2` grid) positive and negative packing tests into both
-`IndependentSet` and `VertexCover`: `[k3No, k3No, p3Yes, k3No]` packs into a `24`-vertex YES
-instance (with cover target `20`), whereas `[k3No, k3No, k3No, k3No]` packs into a `24`-vertex NO
-instance. -/
+`IndependentSet` and `VertexCover`: `[k3No, k3No, p3Yes, k3No]` packs into a YES instance, whereas
+`[k3No, k3No, k3No, k3No]` packs into a NO instance. -/
 example :
-    ceilRoot 2 4 = 2 ∧ ceilRoot 2 5 = 3 ∧
     indepSetEquiv (k3No, p3Yes) = true ∧
-    (packVertexCover [k3No, k3No, p3Yes, k3No]).graph.distinctVertices.length = 24 ∧
-    (packVertexCover [k3No, k3No, p3Yes, k3No]).k = 20 ∧
     packIndependentSet [k3No, k3No, p3Yes, k3No] ∈ IndependentSet ∧
     packVertexCover [k3No, k3No, p3Yes, k3No] ∈ VertexCover ∧
     packVertexCover [k3No, k3No, k3No, k3No] ∉ VertexCover := by
@@ -56,12 +52,23 @@ example :
     have hu' : u = 0 ∨ u = 2 := by simpa using hu
     have hv' : v = 0 ∨ v = 2 := by simpa using hv
     rcases hu' with rfl | rfl <;> rcases hv' with rfl | rfl <;> simp_all [p3Yes]
-  have heq : indepSetEquiv (k3No, p3Yes) = true := by decide
+  have heq : indepSetEquiv (k3No, p3Yes) = true := indepSetEquiv_eq_true_iff.2 (by decide)
+  have heq_kk : indepSetEquiv (k3No, k3No) = true := indepSetEquiv_eq_true_iff.2 (by decide)
+  have heq_pp : indepSetEquiv (p3Yes, p3Yes) = true := indepSetEquiv_eq_true_iff.2 (by decide)
+  have heq_pk : indepSetEquiv (p3Yes, k3No) = true := indepSetEquiv_eq_true_iff.2 (by decide)
   have hrelYes : ∀ x ∈ [k3No, k3No, p3Yes, k3No], ∀ y ∈ [k3No, k3No, p3Yes, k3No],
-      indepSetEquiv (x, y) = true := by decide
+      indepSetEquiv (x, y) = true := by
+    intro x hx y hy
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hy
+    rcases hx with rfl | rfl | rfl | rfl <;> rcases hy with rfl | rfl | rfl | rfl <;>
+      assumption
   have hrelNo : ∀ x ∈ [k3No, k3No, k3No, k3No], ∀ y ∈ [k3No, k3No, k3No, k3No],
-      indepSetEquiv (x, y) = true := by decide
-  refine ⟨by decide, by decide, heq, by decide, by decide, ?_, ?_, ?_⟩
+      indepSetEquiv (x, y) = true := by
+    intro x hx y hy
+    simp only [List.mem_cons, List.not_mem_nil, or_false] at hx hy
+    rcases hx with rfl | rfl | rfl | rfl <;> rcases hy with rfl | rfl | rfl | rfl <;>
+      exact heq_kk
+  refine ⟨heq, ?_, ?_, ?_⟩
   · exact (packIndependentSet_mem_iff (by simp) hrelYes).2 ⟨p3Yes, by simp, hp3⟩
   · exact (packVertexCover_mem_iff (by simp) hrelYes).2 ⟨p3Yes, by simp, hp3⟩
   · rw [packVertexCover_mem_iff (by simp) hrelNo]

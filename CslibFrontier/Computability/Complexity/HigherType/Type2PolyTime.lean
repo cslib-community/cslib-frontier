@@ -40,10 +40,6 @@ belongs to `Cslib.Complexity.HigherType.Type2PolyTime` when some function-oracle
 * `Cslib.Complexity.HigherType.Type2PolyTime.exists_size_bound`,
   `Cslib.Complexity.HigherType.Type2PolyTime.exists_oracleLength_bound`: second-order polynomial
   output-length and induced oracle-length bounds.
-* `Cslib.Complexity.HigherType.FunctionOracleMachine.exists_first_halt`,
-  `Cslib.Complexity.HigherType.FunctionOracleMachine.initialRunState_cost_le`,
-  `Cslib.Complexity.HigherType.FunctionOracleMachine.simulate_embedded_until_halt`: reusable
-  embedded-subroutine simulation and cost-transfer theorems for composite oracle machines.
 * `Cslib.Complexity.HigherType.Type2PolyTime.of_polyTime`,
   `Cslib.Complexity.HigherType.Type2PolyTime.id`,
   `Cslib.Complexity.HigherType.Type2PolyTime.const`,
@@ -104,7 +100,8 @@ theorem Type2PolyTime.exists_oracleLength_bound {Φ : (ℕ → ℕ) → ℕ → 
   exact (hP f x).trans (P.eval_mono_nat (oracleLength_mono f) hx)
 
 /-- Extract the first halting transition of a halting run of `M`. -/
-theorem FunctionOracleMachine.exists_first_halt {State : Type} (M : FunctionOracleMachine State)
+private theorem FunctionOracleMachine.exists_first_halt {State : Type}
+    (M : FunctionOracleMachine State)
     (f : ℕ → ℕ) {fuel x out : ℕ} (hcur : (M.run f fuel x).current = .inr out) :
     ∃ k s,
       (M.run f k x).current = .inl s ∧
@@ -138,7 +135,7 @@ theorem FunctionOracleMachine.exists_first_halt {State : Type} (M : FunctionOrac
         subst hout
         have hstep_eq : (M.run f k x).steps = k :=
           M.steps_run_eq_of_not_halted f (by simp [hk])
-        have hinv := (M.costInvariant_run f (k + 1) x).steps_le
+        have hinv := M.steps_succ_le_cost f (k + 1) x
         have hsteps_k1 : (M.run f (k + 1) x).steps = k + 1 := by
           rw [M.run_succ, M.stepRunState_halt f hk hact]
           dsimp only
@@ -155,7 +152,7 @@ private theorem exists_inl_of_run_succ_inl {State : Type} (M : FunctionOracleMac
     rw [M.run_succ, M.stepRunState_halted f hcur, hcur] at hs'
     cases hs'
 
-theorem FunctionOracleMachine.initialRunState_cost_le {State : Type}
+private theorem FunctionOracleMachine.initialRunState_cost_le {State : Type}
     (M : FunctionOracleMachine State)
     (f : ℕ → ℕ) {fuel x B : ℕ} (hcost : (M.run f fuel x).cost ≤ B) :
     x.size + (M.encState (M.init x)).length + 1 ≤ B := by
@@ -165,7 +162,7 @@ theorem FunctionOracleMachine.initialRunState_cost_le {State : Type}
 /-- Generic embedded-subroutine simulation lemma: if `BigM` embeds `M` via `embed` with affine
 state-encoding overhead `(A, K)`, preserving `.compute` and `.query`/`.resume` transitions, then
 `k` non-halting steps of `M` are simulated step-for-step by `BigM` with bounded cost overhead. -/
-theorem FunctionOracleMachine.simulate_embedded_phase {S BigS : Type}
+private theorem FunctionOracleMachine.simulate_embedded_phase {S BigS : Type}
     (M : FunctionOracleMachine S) (BigM : FunctionOracleMachine BigS)
     (embed : S → BigS) (A K : ℕ) (hA : 1 ≤ A)
     (hcomp : ∀ s next, M.step s = .compute next → BigM.step (embed s) = .compute (embed next))
@@ -260,7 +257,7 @@ theorem FunctionOracleMachine.simulate_embedded_phase {S BigS : Type}
       omega
 
 /-- Embedded-subroutine simulation up to the first halting configuration of `M`. -/
-theorem FunctionOracleMachine.simulate_embedded_until_halt {S BigS : Type}
+private theorem FunctionOracleMachine.simulate_embedded_until_halt {S BigS : Type}
     (M : FunctionOracleMachine S) (BigM : FunctionOracleMachine BigS)
     (embed : S → BigS) (A K : ℕ) (hA : 1 ≤ A)
     (hcomp : ∀ s next, M.step s = .compute next → BigM.step (embed s) = .compute (embed next))
@@ -927,15 +924,17 @@ theorem type2PolyTime_constOracle_iff_computableInPolyTime {g : ℕ → ℕ} :
       omega
     · intro x i hi
       rw [hstep_run i x, length_encSum]
-      have hinv := (M.costInvariant_run f₀ i x).current_le
       have hrun_at := (M.computesInCost_iff_run_at_bound (fun _ x => g x) P).mp hM f₀ x
       have hcost_cnt : (M.run f₀ (count x) x).cost ≤ count x := by
         rw [M.run_eq_of_halted f₀ hrun_at.1 (hB0 x)]
         exact hrun_at.2.trans (hB0 x)
       have hmono := (M.cost_mono_runFrom f₀ hi (M.initialRunState x)).trans hcost_cnt
-      cases h : (M.run f₀ i x).current <;>
-        simp only [h, Sum.elim_inl, Sum.elim_inr, encNat_apply, Nat.size_eq_bits_len] at hinv ⊢ <;>
-        exact Nat.succ_le_succ (hinv.trans hmono)
+      cases h : (M.run f₀ i x).current with
+      | inl s =>
+        exact Nat.succ_le_succ ((M.state_length_le_cost f₀ h).trans hmono)
+      | inr out =>
+        simpa only [Sum.elim_inr, encNat_apply, Nat.size_eq_bits_len] using
+          Nat.succ_le_succ ((M.output_size_le_cost f₀ h).trans hmono)
   have hproj : ComputableInPolyTime (Sum.elim (fun _ : State => (0 : ℕ)) id) encCfg encNat :=
     ComputableInPolyTime.sumElim (ComputableInPolyTime.const 0) ComputableInPolyTime.id'
   refine (hproj.comp hiter).of_enc_eq fun x => congrArg encNat ?_
@@ -966,11 +965,8 @@ theorem Type2PolyTime.collapse_of_oracleLength_le {Φ : (ℕ → ℕ) → ℕ �
   dsimp only
   rw [M.run_eq_of_halted f hcur hB_le]
   have hcost := hcost₀.trans hB_le
-  have hinv := M.costInvariant_run f (P.eval (oracleLength f) x.size) x
-  refine ⟨hcur, hcost, (M.output_size_le_cost f hcur).trans hcost, ?_⟩
-  have := hinv.queries_length_le
-  have := hinv.steps_le
-  omega
+  refine ⟨hcur, hcost, (M.output_size_le_cost f hcur).trans hcost,
+    (M.queries_length_le_cost f _ x).trans hcost⟩
 
 /-- **Collapse on Boolean (Cantor-space) oracles**: every `Φ` in `Type2PolyTime` admits a single
 machine `M` and ordinary polynomial `q : Polynomial ℕ` bounding halting fuel, cost, output length,
