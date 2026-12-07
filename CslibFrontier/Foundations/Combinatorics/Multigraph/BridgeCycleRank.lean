@@ -10,69 +10,57 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Combinatorics.Multigraph
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Basic
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Inseparable
 public import CslibFrontier.Foundations.Data.BitString.Parity
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Acyclic
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Rooted
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeSide
-import CslibFrontier.Logics.Propositional.Tseitin
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Card
 
 /-!
-# Treewidth inseparability, bridge blocks, and multigraph cycle-space rank
+# Multigraph edge-deletion components, cycle-space rank, and bridge cuts
 
-Graph-theoretic and `𝔽₂` cycle-space infrastructure supporting treewidth-parameterized Resolution
-lower bounds for Tseitin formulas (`Cslib.Logic.PL.CNF.tseitinFormula`), following
-[ItsyksonSmirnov2026] and standard treewidth–separator results from [RobertsonSeymour1986] and
-[CyganEtAl2015]:
+General finite-multigraph infrastructure for edge-deletion components, `𝔽₂` cycle-space rank,
+sub-multigraph restriction, 2-edge-connectivity (bridgelessness), and bridge-cut treewidth bounds,
+following [ItsyksonSmirnov2026], [RobertsonSeymour1986], and [CyganEtAl2015]:
 
-1. **Treewidth–inseparability duality (`SimpleGraph.exists_isInseparable_of_lt_treewidth`):**
-   Every finite simple graph with `4 * k < G.treewidth` contains a vertex subset `W` of size
-   `3 * k + 1` such that removing any set `S` of at most `k` vertices leaves a (unique) connected
-   component of `G - S` meeting `W` in more than `2 * k` vertices. Proved elementarily by strong
-   induction constructing a `RootedTreeDecomposition` of width `≤ 4 * k` from balanced separators.
-2. **Bridge-cut treewidth bound (`Cslib.Multigraph.treewidth_le_max_of_bridgeCut`):**
-   If a finite multigraph has a single-edge cut `{e}` splitting `V` into `S` and `Sᶜ`, then for
-   `2 ≤ treewidth`, one side already achieves the full treewidth.
-3. **Edge-deletion components, cycle-space rank, and exact solution counting:**
-   For `F : Finset E`, `Multigraph.cycleRank ends F := #F + 1 - numComponents ends F` satisfies
+1. **Edge-deletion components and cycle-space rank:**
+   For `F : Finset E`, `Cslib.Multigraph.graphWithout ends F` removes `F` from `ends : E → Sym2 V`,
+   partitioning `V` into connected components (`compOf`, `components`, `numComponents`). Its
+   cycle-space rank `cycleRank ends F := #F + 1 - numComponents ends F` satisfies the exact
+   coset-counting identity
    `2 ^ (cycleRank ends F) * #(cycleSpace ends F) = #(cycleSpace ends ∅)` on every connected
-   multigraph (`Multigraph.two_pow_cycleRank_mul_card_cycleSpace`), giving exact coset counts for
-   single-defect Tseitin assignments extending partial assignments on `F`.
-4. **Bridgeless cycle-rank separator lemma (`Multigraph.lt_three_mul_cycleRank_of_bridgeless`):**
-   On a connected bridgeless multigraph, any edge set `F` shattering a `(k, 3k + 1)`-inseparable
-   set `W` satisfies `k < 3 * cycleRank ends F`, via spanning-tree weighted centroids on the
-   component quotient graph.
-
-### Source → Lean mapping
-
-* **Canonical models:** `SimpleGraph.treewidth` / `SimpleGraph.RootedTreeDecomposition` for
-  treewidth–inseparability duality (`SimpleGraph.IsInseparable`), and `Cslib.Multigraph`
-  (`toSimpleGraph`, `incidence`, `edgeCut`) for edge-deletion components (`graphWithout`,
-  `compOf`, `components`, `numComponents`), cycle-space rank (`cycleRank`, `cycleSpace`), and
-  2-edge-connectivity (`IsBridgeless`).
-* **Exact proved constants and degree dependence:** all results in this module are degree-free:
-  `4 * k < G.treewidth → ∃ W, G.IsInseparable k W` (`#W = 3 * k + 1`, separator bound `≤ k`,
-  heavy component `> 2 * k`), `treewidth_le_max_of_bridgeCut` (`max (max tw(G[S]) tw(G[Sᶜ])) 1`),
-  `2 ^ (cycleRank ends F) * #(cycleSpace ends F) = #(cycleSpace ends ∅)`, and
-  `k < 3 * cycleRank ends F` on connected bridgeless multigraphs.
+   multigraph (`two_pow_cycleRank_mul_card_cycleSpace`).
+2. **Induced sub-multigraphs:**
+   `subgraphEnds hES` restricts `ends` to a vertex subset `S` and internal edge subset `ES`,
+   preserving endpoints (`subgraphEnds_map`), incidence (`mem_incidence_subgraphEnds`), and
+   connectivity on edge-deletion components (`connected_subgraphEnds_compOf`).
+3. **Bridgeless cycle-rank separator lemma (`lt_three_mul_cycleRank_of_bridgeless`):**
+   On a bridgeless (`IsBridgeless`) multigraph, any edge set `F` shattering a
+   `(k, 3k + 1)`-inseparable vertex subset `W` satisfies `k < 3 * cycleRank ends F`, proved via
+   a spanning-tree weighted centroid (`SimpleGraph.exists_weighted_tree_centroid`) on the component
+   quotient graph.
+4. **Bridge-cut treewidth bound (`treewidth_le_max_of_bridgeCut`):**
+   If `edgeCut ends S = {e}` is a single-edge cut, then
+   `(toSimpleGraph ends).treewidth ≤ max (max tw(G[S]) tw(G[Sᶜ])) 1`.
 
 ## Main definitions
 
-* `SimpleGraph.IsInseparable`: `(k, 3k + 1)`-inseparable vertex subset.
 * `Cslib.Multigraph.graphWithout`, `Cslib.Multigraph.compOf`, `Cslib.Multigraph.components`,
-  `Cslib.Multigraph.numComponents`, `Cslib.Multigraph.cycleRank`, `Cslib.Multigraph.cycleSpace`,
-  `Cslib.Multigraph.subgraphEnds`, `Cslib.Multigraph.IsBridgeless`.
+  `Cslib.Multigraph.numComponents`: edge-deletion simple graph and its connected components.
+* `Cslib.Multigraph.cycleRank`, `Cslib.Multigraph.cycleSpace`: cographic co-rank and `𝔽₂` cycle
+  space of `graphWithout ends F`.
+* `Cslib.Multigraph.subgraphEnds`: induced sub-multigraph endpoint map on `(S, ES)`.
+* `Cslib.Multigraph.IsBridgeless`: 2-edge-connectivity (every nonempty proper cut has size `≥ 2`).
 
 ## Main results
 
-* `SimpleGraph.exists_isInseparable_of_lt_treewidth`
-* `Cslib.Multigraph.treewidth_le_max_of_bridgeCut`
-* `Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`
-* `Cslib.Multigraph.lt_card_edgeCut_of_isInseparable`
-* `Cslib.Multigraph.lt_three_mul_cycleRank_of_bridgeless`
+* `Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`: exact cycle-space cardinality
+  identity on connected multigraphs.
+* `Cslib.Multigraph.lt_card_edgeCut_of_isInseparable`: edge-cut lower bound from inseparability.
+* `Cslib.Multigraph.lt_three_mul_cycleRank_of_bridgeless`: bridgeless cycle-rank separator bound.
+* `Cslib.Multigraph.treewidth_le_max_of_bridgeCut`: bridge-cut treewidth preservation.
 
 ## References
 
@@ -86,520 +74,6 @@ lower bounds for Tseitin formulas (`Cslib.Logic.PL.CNF.tseitinFormula`), followi
 public section
 
 open Finset
-
-/-! ### 1. Subgraph rooted tree decompositions and treewidth–inseparability duality -/
-
-namespace SimpleGraph
-
-section SubRooted
-
-variable {V : Type*} [DecidableEq V]
-
-/-- A rooted tree decomposition covering an induced subset `U : Finset V` of vertices of `G`,
-represented as a parent array on `Fin (n + 1)` whose bags lie inside `U`. -/
-private structure SubRootedDecomp (G : SimpleGraph V) (U : Finset V) (n : ℕ) where
-  parent : Fin (n + 1) → Fin (n + 1)
-  parent_zero : parent 0 = 0
-  parent_lt : ∀ i : Fin (n + 1), i ≠ 0 → parent i < i
-  bag : Fin (n + 1) → Finset V
-  bag_subset : ∀ i, bag i ⊆ U
-  exists_mem_bag : ∀ v ∈ U, ∃ i, v ∈ bag i
-  exists_adj_mem_bag : ∀ u ∈ U, ∀ v ∈ U, G.Adj u v → ∃ i, u ∈ bag i ∧ v ∈ bag i
-  top_unique : ∀ v (i j : Fin (n + 1)),
-    v ∈ bag i → (i = 0 ∨ v ∉ bag (parent i)) →
-    v ∈ bag j → (j = 0 ∨ v ∉ bag (parent j)) → i = j
-
-private def SubRootedDecomp.cast {G : SimpleGraph V} {U U' : Finset V} {n : ℕ}
-    (h : U = U') (D : SubRootedDecomp G U n) : SubRootedDecomp G U' n where
-  parent := D.parent
-  parent_zero := D.parent_zero
-  parent_lt := D.parent_lt
-  bag := D.bag
-  bag_subset i := h ▸ D.bag_subset i
-  exists_mem_bag v hv := D.exists_mem_bag v (h ▸ hv)
-  exists_adj_mem_bag u hu v hv huv := D.exists_adj_mem_bag u (h ▸ hu) v (h ▸ hv) huv
-  top_unique := D.top_unique
-
-private def SubRootedDecomp.singleBag (G : SimpleGraph V) (B : Finset V) :
-    SubRootedDecomp G B 0 where
-  parent _ := 0
-  parent_zero := rfl
-  parent_lt i hi := absurd (Fin.eq_zero i) hi
-  bag _ := B
-  bag_subset _ := Finset.Subset.rfl
-  exists_mem_bag _ hv := ⟨0, hv⟩
-  exists_adj_mem_bag _ hu _ hv _ := ⟨0, hu, hv⟩
-  top_unique _ i j _ _ _ _ := (Fin.eq_zero i).trans (Fin.eq_zero j).symm
-
-/-- Parent function for gluing `D₂` as a child of the root of `D₁`. -/
-private def glueParent {n₁ n₂ : ℕ} (p₁ : Fin (n₁ + 1) → Fin (n₁ + 1))
-    (p₂ : Fin (n₂ + 1) → Fin (n₂ + 1)) (i : Fin (n₁ + n₂ + 2)) : Fin (n₁ + n₂ + 2) :=
-  if hi : i.val ≤ n₁ then
-    ⟨(p₁ ⟨i.val, by omega⟩).val, by have := (p₁ ⟨i.val, by omega⟩).isLt; omega⟩
-  else if _ : i.val = n₁ + 1 then
-    0
-  else
-    ⟨n₁ + 1 + (p₂ ⟨i.val - (n₁ + 1), by omega⟩).val,
-      by have := (p₂ ⟨i.val - (n₁ + 1), by omega⟩).isLt; omega⟩
-
-/-- Bag function for gluing `D₂` onto `D₁`. -/
-private def glueBag {n₁ n₂ : ℕ} (b₁ : Fin (n₁ + 1) → Finset V) (b₂ : Fin (n₂ + 1) → Finset V)
-    (i : Fin (n₁ + n₂ + 2)) : Finset V :=
-  if hi : i.val ≤ n₁ then b₁ ⟨i.val, by omega⟩
-  else b₂ ⟨i.val - (n₁ + 1), by omega⟩
-
-/-- Glue `D₂` (covering `U₂`) as a child of the root `0` of `D₁` (covering `U₁`), whenever all
-shared vertices `U₁ ∩ U₂` lie in both root bags and no edge crosses between `U₁ \ U₂` and
-`U₂ \ U₁`. -/
-private def SubRootedDecomp.glue {G : SimpleGraph V} {U₁ U₂ : Finset V} {n₁ n₂ : ℕ}
-    (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)
-    (hinter : ∀ v, v ∈ U₁ → v ∈ U₂ → v ∈ D₁.bag 0 ∧ v ∈ D₂.bag 0)
-    (hnoedge : ∀ u ∈ U₁, ∀ v ∈ U₂, G.Adj u v → u ∈ U₂ ∨ v ∈ U₁) :
-    SubRootedDecomp G (U₁ ∪ U₂) (n₁ + n₂ + 1) where
-  parent := glueParent D₁.parent D₂.parent
-  parent_zero := by
-    apply Fin.ext
-    simp only [glueParent, Fin.val_zero, Nat.zero_le, ↓reduceDIte]
-    exact congrArg (Fin.val : Fin (n₁ + 1) → ℕ) D₁.parent_zero
-  parent_lt i hi := by
-    dsimp only [glueParent]
-    split_ifs with h1 h2
-    · exact Fin.lt_def.2 (Fin.lt_def.1 (D₁.parent_lt ⟨i.val, by omega⟩
-        fun h => hi (Fin.ext (congrArg (Fin.val : Fin (n₁ + 1) → ℕ) h))))
-    · exact Fin.lt_def.2 (by dsimp; omega)
-    · have hne : (⟨i.val - (n₁ + 1), by omega⟩ : Fin (n₂ + 1)) ≠ 0 := by
-        intro h; exact h2 (by have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h; dsimp at this; omega)
-      have hlt := Fin.lt_def.1 (D₂.parent_lt _ hne)
-      exact Fin.lt_def.2 (by dsimp at hlt ⊢; omega)
-  bag := glueBag D₁.bag D₂.bag
-  bag_subset i := by
-    dsimp only [glueBag]
-    split_ifs with h1
-    · exact (D₁.bag_subset _).trans Finset.subset_union_left
-    · exact (D₂.bag_subset _).trans Finset.subset_union_right
-  exists_mem_bag v hv := by
-    rcases Finset.mem_union.1 hv with h1 | h2
-    · obtain ⟨i, hi⟩ := D₁.exists_mem_bag v h1
-      exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi]⟩
-    · obtain ⟨i, hi⟩ := D₂.exists_mem_bag v h2
-      refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-      have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-      simp only [glueBag, hnot, ↓reduceDIte]
-      simpa [Nat.add_sub_cancel_left] using hi
-  exists_adj_mem_bag u hu v hv huv := by
-    rcases Finset.mem_union.1 hu with hu1 | hu2 <;> rcases Finset.mem_union.1 hv with hv1 | hv2
-    · obtain ⟨i, hi1, hi2⟩ := D₁.exists_adj_mem_bag u hu1 v hv1 huv
-      exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi1, hi2]⟩
-    · rcases hnoedge u hu1 v hv2 huv with hu2' | hv1'
-      · obtain ⟨i, hi1, hi2⟩ := D₂.exists_adj_mem_bag u hu2' v hv2 huv
-        refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-        have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-        simp only [glueBag, hnot, ↓reduceDIte]
-        simpa [Nat.add_sub_cancel_left] using ⟨hi1, hi2⟩
-      · obtain ⟨i, hi1, hi2⟩ := D₁.exists_adj_mem_bag u hu1 v hv1' huv
-        exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi1, hi2]⟩
-    · rcases hnoedge v hv1 u hu2 huv.symm with hv2' | hu1'
-      · obtain ⟨i, hi1, hi2⟩ := D₂.exists_adj_mem_bag u hu2 v hv2' huv
-        refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-        have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-        simp only [glueBag, hnot, ↓reduceDIte]
-        simpa [Nat.add_sub_cancel_left] using ⟨hi1, hi2⟩
-      · obtain ⟨i, hi1, hi2⟩ := D₁.exists_adj_mem_bag u hu1' v hv1 huv
-        exact ⟨⟨i.val, by omega⟩, by simp [glueBag, Nat.le_of_lt_succ i.isLt, hi1, hi2]⟩
-    · obtain ⟨i, hi1, hi2⟩ := D₂.exists_adj_mem_bag u hu2 v hv2 huv
-      refine ⟨⟨n₁ + 1 + i.val, by omega⟩, ?_⟩
-      have hnot : ¬ (n₁ + 1 + i.val ≤ n₁) := by omega
-      simp only [glueBag, hnot, ↓reduceDIte]
-      simpa [Nat.add_sub_cancel_left] using ⟨hi1, hi2⟩
-  top_unique v i j hi hit hj hjt := by
-    have htop1 : ∀ k : Fin (n₁ + n₂ + 2), ∀ hk : k.val ≤ n₁,
-        v ∈ glueBag D₁.bag D₂.bag k →
-        (k = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent k)) →
-        v ∈ D₁.bag ⟨k.val, by omega⟩ ∧
-          (⟨k.val, by omega⟩ = (0 : Fin (n₁ + 1)) ∨ v ∉ D₁.bag (D₁.parent ⟨k.val, by omega⟩)) := by
-      intro k hk hvk hvkt
-      simp only [glueBag, glueParent, hk, ↓reduceDIte] at hvk hvkt
-      have hple : (D₁.parent ⟨k.val, by omega⟩).val ≤ n₁ :=
-        Nat.le_of_lt_succ (D₁.parent ⟨k.val, by omega⟩).isLt
-      simp only [hple, ↓reduceDIte] at hvkt
-      have hfin : (⟨(D₁.parent ⟨k.val, by omega⟩).val, Nat.lt_succ_of_le hple⟩ : Fin (n₁ + 1)) =
-          D₁.parent ⟨k.val, by omega⟩ := Fin.ext rfl
-      rw [hfin] at hvkt
-      rcases hvkt with rfl | hnp
-      · exact ⟨hvk, Or.inl rfl⟩
-      · exact ⟨hvk, Or.inr hnp⟩
-    have htop2 : ∀ k : Fin (n₁ + n₂ + 2), ∀ hk : ¬ (k.val ≤ n₁),
-        v ∈ glueBag D₁.bag D₂.bag k →
-        (k = 0 ∨ v ∉ glueBag D₁.bag D₂.bag (glueParent D₁.parent D₂.parent k)) →
-        v ∈ D₂.bag ⟨k.val - (n₁ + 1), by omega⟩ ∧
-          (⟨k.val - (n₁ + 1), by omega⟩ = (0 : Fin (n₂ + 1)) ∨
-            v ∉ D₂.bag (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩)) ∧
-          (k.val = n₁ + 1 → v ∉ D₁.bag 0) := by
-      intro k hk hvk hvkt
-      simp only [glueBag, glueParent, hk, ↓reduceDIte] at hvk hvkt
-      have hk0 : k ≠ 0 := fun h => hk (by rw [h]; exact Nat.zero_le _)
-      have hnp := hvkt.resolve_left hk0
-      by_cases hkeq : k.val = n₁ + 1
-      · simp only [hkeq, ↓reduceDIte, Fin.val_zero, Nat.zero_le] at hnp
-        exact ⟨hvk, Or.inl (Fin.ext (by dsimp; omega)), fun _ => hnp⟩
-      · simp only [hkeq, ↓reduceDIte] at hnp
-        have hnot : ¬ (n₁ + 1 + (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩).val ≤ n₁) := by omega
-        simp only [hnot, ↓reduceDIte] at hnp
-        refine ⟨hvk, Or.inr ?_, fun h => absurd h hkeq⟩
-        have heq : (⟨n₁ + 1 + (D₂.parent ⟨k.val - (n₁ + 1), by omega⟩).val - (n₁ + 1),
-            by omega⟩ : Fin (n₂ + 1)) = D₂.parent ⟨k.val - (n₁ + 1), by omega⟩ :=
-          Fin.ext (by dsimp; omega)
-        rwa [heq] at hnp
-    by_cases hi1 : i.val ≤ n₁ <;> by_cases hj1 : j.val ≤ n₁
-    · obtain ⟨hi', hit'⟩ := htop1 i hi1 hi hit
-      obtain ⟨hj', hjt'⟩ := htop1 j hj1 hj hjt
-      exact Fin.ext (congrArg (Fin.val : Fin (n₁ + 1) → ℕ)
-        (D₁.top_unique v _ _ hi' hit' hj' hjt'))
-    · obtain ⟨hi', -⟩ := htop1 i hi1 hi hit
-      obtain ⟨hj', hjt', hnot0⟩ := htop2 j hj1 hj hjt
-      have hv1 : v ∈ U₁ := D₁.bag_subset _ hi'
-      have hv2 : v ∈ U₂ := D₂.bag_subset _ hj'
-      obtain ⟨hb1, hb2⟩ := hinter v hv1 hv2
-      have h0eq := D₂.top_unique v _ 0 hj' hjt' hb2 (Or.inl rfl)
-      have hjeq : j.val = n₁ + 1 := by
-        have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h0eq; dsimp at this; omega
-      exact absurd hb1 (hnot0 hjeq)
-    · obtain ⟨hi', hit', hnot0⟩ := htop2 i hi1 hi hit
-      obtain ⟨hj', -⟩ := htop1 j hj1 hj hjt
-      have hv1 : v ∈ U₁ := D₁.bag_subset _ hj'
-      have hv2 : v ∈ U₂ := D₂.bag_subset _ hi'
-      obtain ⟨hb1, hb2⟩ := hinter v hv1 hv2
-      have h0eq := D₂.top_unique v _ 0 hi' hit' hb2 (Or.inl rfl)
-      have hieq : i.val = n₁ + 1 := by
-        have := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) h0eq; dsimp at this; omega
-      exact absurd hb1 (hnot0 hieq)
-    · obtain ⟨hi', hit', -⟩ := htop2 i hi1 hi hit
-      obtain ⟨hj', hjt', -⟩ := htop2 j hj1 hj hjt
-      have heq := congrArg (Fin.val : Fin (n₂ + 1) → ℕ) (D₂.top_unique v _ _ hi' hit' hj' hjt')
-      dsimp at heq
-      exact Fin.ext (by omega)
-
-private theorem SubRootedDecomp.glue_bag_zero {G : SimpleGraph V} {U₁ U₂ : Finset V} {n₁ n₂ : ℕ}
-    (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)
-    (hinter : ∀ v, v ∈ U₁ → v ∈ U₂ → v ∈ D₁.bag 0 ∧ v ∈ D₂.bag 0)
-    (hnoedge : ∀ u ∈ U₁, ∀ v ∈ U₂, G.Adj u v → u ∈ U₂ ∨ v ∈ U₁) :
-    (D₁.glue D₂ hinter hnoedge).bag 0 = D₁.bag 0 := by
-  simp [SubRootedDecomp.glue, glueBag]
-
-private theorem SubRootedDecomp.glue_card_bag_le {G : SimpleGraph V} {U₁ U₂ : Finset V}
-    {n₁ n₂ m : ℕ} (D₁ : SubRootedDecomp G U₁ n₁) (D₂ : SubRootedDecomp G U₂ n₂)
-    (hinter : ∀ v, v ∈ U₁ → v ∈ U₂ → v ∈ D₁.bag 0 ∧ v ∈ D₂.bag 0)
-    (hnoedge : ∀ u ∈ U₁, ∀ v ∈ U₂, G.Adj u v → u ∈ U₂ ∨ v ∈ U₁)
-    (h1 : ∀ i, (D₁.bag i).card ≤ m) (h2 : ∀ i, (D₂.bag i).card ≤ m)
-    (i : Fin (n₁ + n₂ + 2)) : ((D₁.glue D₂ hinter hnoedge).bag i).card ≤ m := by
-  dsimp only [SubRootedDecomp.glue, glueBag]
-  split_ifs with h
-  · exact h1 _
-  · exact h2 _
-
-private def SubRootedDecomp.toRootedTreeDecomposition [Fintype V] {G : SimpleGraph V} {n : ℕ}
-    (D : SubRootedDecomp G Finset.univ n) : G.RootedTreeDecomposition n where
-  parent := D.parent
-  parent_zero := D.parent_zero
-  parent_lt := D.parent_lt
-  bag := D.bag
-  exists_mem_bag v := D.exists_mem_bag v (Finset.mem_univ v)
-  exists_adj_mem_bag u v huv := D.exists_adj_mem_bag u (Finset.mem_univ u) v (Finset.mem_univ v) huv
-  top_unique := D.top_unique
-
-open scoped Classical in
-/-- Connected component of `v` in the induced subgraph `G.induce (U : Set V)`. -/
-@[expose] noncomputable def induceComp (G : SimpleGraph V) (U : Finset V) (v : V) :
-    Finset V :=
-  if hv : v ∈ U then
-    U.filter fun w => ∃ hw : w ∈ U, (G.induce (U : Set V)).Reachable ⟨v, hv⟩ ⟨w, hw⟩
-  else ∅
-
-theorem mem_induceComp {G : SimpleGraph V} {U : Finset V} {v w : V}
-    (hv : v ∈ U) :
-    w ∈ induceComp G U v ↔ ∃ hw : w ∈ U, (G.induce (U : Set V)).Reachable ⟨v, hv⟩ ⟨w, hw⟩ := by
-  classical
-  simp only [induceComp, hv, ↓reduceDIte, Finset.mem_filter]
-  exact ⟨fun h => h.2, fun ⟨hw, hr⟩ => ⟨hw, hw, hr⟩⟩
-
-private theorem induceComp_subset (G : SimpleGraph V) (U : Finset V) (v : V) :
-    induceComp G U v ⊆ U := by
-  classical
-  dsimp only [induceComp]
-  split_ifs
-  · exact Finset.filter_subset _ _
-  · exact Finset.empty_subset _
-
-private theorem self_mem_induceComp {G : SimpleGraph V} {U : Finset V} {v : V}
-    (hv : v ∈ U) : v ∈ induceComp G U v :=
-  (mem_induceComp hv).2 ⟨hv, Reachable.refl _⟩
-
-private theorem induceComp_adj {G : SimpleGraph V} {U : Finset V} {v x y : V}
-    (hv : v ∈ U) (hx : x ∈ induceComp G U v) (hy : y ∈ U) (hxy : G.Adj x y) :
-    y ∈ induceComp G U v := by
-  obtain ⟨hxU, hr⟩ := (mem_induceComp hv).1 hx
-  exact (mem_induceComp hv).2 ⟨hy, hr.trans (Adj.reachable (G := G.induce (U : Set V)) hxy)⟩
-
-private theorem induceComp_eq_or_disjoint {G : SimpleGraph V} {U : Finset V} {u v : V}
-    (hu : u ∈ U) (hv : v ∈ U) :
-    induceComp G U u = induceComp G U v ∨ Disjoint (induceComp G U u) (induceComp G U v) := by
-  by_cases h : (G.induce (U : Set V)).Reachable ⟨u, hu⟩ ⟨v, hv⟩
-  · left
-    ext w
-    rw [mem_induceComp hu, mem_induceComp hv]
-    exact ⟨fun ⟨hw, hr⟩ => ⟨hw, h.symm.trans hr⟩, fun ⟨hw, hr⟩ => ⟨hw, h.trans hr⟩⟩
-  · right
-    rw [Finset.disjoint_left]
-    intro w hwu hwv
-    obtain ⟨hwU, hru⟩ := (mem_induceComp hu).1 hwu
-    obtain ⟨_, hrv⟩ := (mem_induceComp hv).1 hwv
-    exact h (hru.trans hrv.symm)
-
-private theorem induceComp_subset_of_subset {G : SimpleGraph V} {U₁ U₂ : Finset V}
-    (hsub : U₁ ⊆ U₂) {v : V} (hv : v ∈ U₁) : induceComp G U₁ v ⊆ induceComp G U₂ v := by
-  intro w hw
-  obtain ⟨hw1, ⟨p⟩⟩ := (mem_induceComp hv).1 hw
-  refine (mem_induceComp (hsub hv)).2 ⟨hsub hw1, ?_⟩
-  let f : G.induce (U₁ : Set V) →g G.induce (U₂ : Set V) :=
-    { toFun := fun x => ⟨x.val, hsub x.property⟩
-      map_rel' := fun h => h }
-  exact ⟨p.map f⟩
-
-end SubRooted
-
-section Inseparable
-
-variable {V : Type*} [Fintype V] [DecidableEq V]
-
-/-- A finite vertex set `W` of size `3 * k + 1` is `k`-**inseparable** in `G` if every vertex
-separator `S` of size at most `k` leaves a connected component of `G - S` meeting `W` in more than
-`2 * k` vertices. -/
-@[expose] def IsInseparable (G : SimpleGraph V) (k : ℕ) (W : Finset V) : Prop :=
-  W.card = 3 * k + 1 ∧
-    ∀ S : Finset V, S.card ≤ k →
-      ∃ v ∈ (Finset.univ \ S), 2 * k < (induceComp G (Finset.univ \ S) v ∩ W).card
-
-open scoped Classical in
-/-- Boundary of a component `C = induceComp G (U \ B) v` inside `B = W' ∪ (S ∩ U)`: when `S`
-separates `W'` (of size `3 * k + 1`) into pieces meeting `W'` in at most `2 * k` vertices, the
-neighbors of `C` in `B` form a set `WC` of size at most `3 * k` with `(C ∪ WC).card < U.card`. -/
-private theorem subRootedDecomp_comp_boundary {G : SimpleGraph V} {k : ℕ}
-    {U W' S : Finset V} (hW'U : W' ⊆ U) (hW'card : W'.card = 3 * k + 1) (hScard : S.card ≤ k)
-    (hSsep : ∀ v ∈ (Finset.univ \ S), (induceComp G (Finset.univ \ S) v ∩ W').card ≤ 2 * k)
-    {v : V} (hvUB : v ∈ U \ (W' ∪ (S ∩ U))) :
-    let B := W' ∪ (S ∩ U)
-    let C := induceComp G (U \ B) v
-    let WC := B.filter fun b => ∃ x ∈ C, G.Adj x b
-    WC.card ≤ 3 * k ∧ C ∪ WC ⊆ U ∧ (C ∪ WC).card < U.card := by
-  intro B C WC
-  have hCU : C ⊆ U \ B := induceComp_subset G (U \ B) v
-  have hBU : B ⊆ U := Finset.union_subset hW'U Finset.inter_subset_right
-  have hvS : v ∈ Finset.univ \ S := Finset.mem_sdiff.2 ⟨Finset.mem_univ v, fun hvS' =>
-    (Finset.mem_sdiff.1 hvUB).2
-      (Finset.mem_union_right _ (Finset.mem_inter.2 ⟨hvS', (Finset.mem_sdiff.1 hvUB).1⟩))⟩
-  have hCsubBig : C ⊆ induceComp G (Finset.univ \ S) v :=
-    induceComp_subset_of_subset (fun x hx => Finset.mem_sdiff.2 ⟨Finset.mem_univ x, fun hxS =>
-      (Finset.mem_sdiff.1 hx).2
-        (Finset.mem_union_right _ (Finset.mem_inter.2 ⟨hxS, (Finset.mem_sdiff.1 hx).1⟩))⟩) hvUB
-  have hWC_sub : WC ⊆ (induceComp G (Finset.univ \ S) v ∩ W') ∪ S := by
-    intro b hb
-    obtain ⟨hbB, x, hxC, hxb⟩ := Finset.mem_filter.1 hb
-    by_cases hbS : b ∈ S
-    · exact Finset.mem_union_right _ hbS
-    · have hbW' : b ∈ W' := (Finset.mem_union.1 hbB).resolve_right fun h =>
-        hbS (Finset.mem_inter.1 h).1
-      have hbin := induceComp_adj hvS (hCsubBig hxC)
-        (Finset.mem_sdiff.2 ⟨Finset.mem_univ b, hbS⟩) hxb
-      exact Finset.mem_union_left _ (Finset.mem_inter.2 ⟨hbin, hbW'⟩)
-  have hWC_card : WC.card ≤ 3 * k := by
-    have h1 := (Finset.card_le_card hWC_sub).trans (Finset.card_union_le _ _)
-    have h2 := hSsep v hvS
-    omega
-  have hC_sub_U : C ∪ WC ⊆ U :=
-    Finset.union_subset (hCU.trans Finset.sdiff_subset) ((Finset.filter_subset _ _).trans hBU)
-  have hltU : (C ∪ WC).card < U.card := by
-    obtain ⟨w₀, hw₀W', hw₀WC⟩ := Finset.not_subset.1 fun (h : W' ⊆ WC) => by
-      have := Finset.card_le_card h
-      omega
-    have hw₀not : w₀ ∉ C ∪ WC := fun hmem =>
-      (Finset.mem_union.1 hmem).elim
-        (fun h1 => (Finset.mem_sdiff.1 (hCU h1)).2 (Finset.mem_union_left _ hw₀W'))
-        hw₀WC
-    exact Finset.card_lt_card (Finset.ssubset_iff_subset_ne.2
-      ⟨hC_sub_U, fun heq => hw₀not (heq ▸ hW'U hw₀W')⟩)
-  exact ⟨hWC_card, hC_sub_U, hltU⟩
-
-open scoped Classical in
-omit [Fintype V] in
-/-- Glue per-component rooted tree decompositions for a list `L` of connected components of
-`G[U \ B]` onto a root bag `B`. -/
-private theorem exists_subRootedDecomp_glue_comps {G : SimpleGraph V} {k : ℕ}
-    {U B : Finset V} (hBcard : B.card ≤ 4 * k + 1)
-    (hcomp_decomp : ∀ v ∈ U \ B,
-      let C := induceComp G (U \ B) v
-      let WC := B.filter fun b => ∃ x ∈ C, G.Adj x b
-      ∃ (n : ℕ) (D : SubRootedDecomp G (C ∪ WC) n),
-        WC ⊆ D.bag 0 ∧ ∀ i, (D.bag i).card ≤ 4 * k + 1) :
-    ∀ (L : List (Finset V)), (∀ C ∈ L, C ∈ (U \ B).image (induceComp G (U \ B))) →
-      ∃ (n : ℕ) (D : SubRootedDecomp G (B ∪ L.toFinset.biUnion id) n),
-        D.bag 0 = B ∧ ∀ i, (D.bag i).card ≤ 4 * k + 1 := by
-  classical
-  intro L
-  induction L with
-  | nil =>
-    intro _
-    have heq0 : B = B ∪ ([] : List (Finset V)).toFinset.biUnion id := by simp
-    exact ⟨0, (SubRootedDecomp.singleBag G B).cast heq0, rfl, fun _ => hBcard⟩
-  | cons C rest ihL =>
-    intro hL
-    obtain ⟨v, hvUB, rfl⟩ := Finset.mem_image.1 (hL C List.mem_cons_self)
-    let C := induceComp G (U \ B) v
-    have hCU : C ⊆ U \ B := induceComp_subset G (U \ B) v
-    let WC : Finset V := B.filter fun b => ∃ x ∈ C, G.Adj x b
-    obtain ⟨nC, DC, hDCroot, hDCcard⟩ := hcomp_decomp v hvUB
-    obtain ⟨nR, DR, hDRroot, hDRcard⟩ := ihL fun D hD => hL D (List.mem_cons_of_mem _ hD)
-    let UR := B ∪ rest.toFinset.biUnion id
-    have hL_eq : B ∪ (C :: rest).toFinset.biUnion id = B ∪ (C ∪ rest.toFinset.biUnion id) := by
-      simp [Finset.biUnion_insert]
-    by_cases hCinR : C ⊆ UR
-    · have heq : UR = B ∪ (C :: rest).toFinset.biUnion id := by
-        rw [hL_eq]
-        ext x
-        simp only [UR, Finset.mem_union]
-        exact ⟨fun h => h.elim Or.inl (fun h2 => Or.inr (Or.inr h2)),
-          fun h => h.elim Or.inl
-            (fun h2 => h2.elim (fun hc => Finset.mem_union.1 (hCinR hc)) Or.inr)⟩
-      exact ⟨nR, DR.cast heq, hDRroot, hDRcard⟩
-    · have hCdisj : Disjoint C (rest.toFinset.biUnion id) := by
-        rw [Finset.disjoint_left]
-        intro x hxC hxR
-        obtain ⟨D, hDrest, hxD⟩ := Finset.mem_biUnion.1 hxR
-        obtain ⟨u, huUB, rfl⟩ := Finset.mem_image.1
-          (hL D (List.mem_cons_of_mem _ (List.mem_toFinset.1 hDrest)))
-        rcases induceComp_eq_or_disjoint hvUB huUB with heq | hdisj
-        · exact hCinR fun y hy => Finset.mem_union_right _
-            (Finset.mem_biUnion.2 ⟨_, hDrest, heq ▸ hy⟩)
-        · exact Finset.disjoint_left.1 hdisj hxC hxD
-      have hinter : ∀ x, x ∈ UR → x ∈ C ∪ WC → x ∈ DR.bag 0 ∧ x ∈ DC.bag 0 := by
-        intro x hxR hxCWC
-        rcases Finset.mem_union.1 hxCWC with hxC | hxWC
-        · rcases Finset.mem_union.1 hxR with hxB | hxrest
-          · exact absurd hxB (Finset.mem_sdiff.1 (hCU hxC)).2
-          · exact absurd hxrest (Finset.disjoint_left.1 hCdisj hxC)
-        · exact ⟨hDRroot.symm ▸ (Finset.mem_filter.1 hxWC).1, hDCroot hxWC⟩
-      have hnoedge : ∀ a ∈ UR, ∀ b ∈ C ∪ WC, G.Adj a b → a ∈ C ∪ WC ∨ b ∈ UR := by
-        intro a haR b hbCWC hab
-        rcases Finset.mem_union.1 hbCWC with hbC | hbWC
-        · rcases Finset.mem_union.1 haR with haB | harest
-          · exact Or.inl (Finset.mem_union_right _
-              (Finset.mem_filter.2 ⟨haB, b, hbC, hab.symm⟩))
-          · obtain ⟨D, hDrest, haD⟩ := Finset.mem_biUnion.1 harest
-            obtain ⟨u, huUB, rfl⟩ := Finset.mem_image.1
-              (hL D (List.mem_cons_of_mem _ (List.mem_toFinset.1 hDrest)))
-            have haC := induceComp_adj hvUB hbC (induceComp_subset G (U \ B) u haD) hab.symm
-            exact absurd harest (Finset.disjoint_left.1 hCdisj haC)
-        · exact Or.inr (Finset.mem_union_left _ (Finset.mem_filter.1 hbWC).1)
-      have heqU : UR ∪ (C ∪ WC) = B ∪ (C :: rest).toFinset.biUnion id := by
-        rw [hL_eq]
-        ext x
-        simp only [UR, Finset.mem_union]
-        exact ⟨fun h => h.elim (fun h1 => h1.elim Or.inl (fun h2 => Or.inr (Or.inr h2)))
-            (fun h2 => h2.elim (fun h3 => Or.inr (Or.inl h3))
-              (fun h4 => Or.inl (Finset.mem_filter.1 h4).1)),
-          fun h => h.elim (fun h1 => Or.inl (Or.inl h1))
-            (fun h2 => h2.elim (fun h3 => Or.inr (Or.inl h3)) (fun h4 => Or.inl (Or.inr h4)))⟩
-      exact ⟨nR + nC + 1, (DR.glue DC hinter hnoedge).cast heqU,
-        (DR.glue_bag_zero DC hinter hnoedge).trans hDRroot,
-        DR.glue_card_bag_le DC hinter hnoedge hDRcard hDCcard⟩
-
-/-- Build a rooted tree decomposition of `G[U]` with bag size at most `4 * k + 1` and root bag
-containing `W`, assuming no `(k, 3k + 1)`-inseparable set exists in `G`. -/
-private theorem exists_subRootedDecomp_of_no_inseparable (G : SimpleGraph V) (k : ℕ)
-    (hsep : ∀ W : Finset V, W.card = 3 * k + 1 →
-      ∃ S : Finset V, S.card ≤ k ∧
-        ∀ v ∈ (Finset.univ \ S), (induceComp G (Finset.univ \ S) v ∩ W).card ≤ 2 * k) :
-    ∀ m : ℕ, ∀ (U W : Finset V), U.card ≤ m → W ⊆ U → W.card ≤ 3 * k + 1 →
-      ∃ (n : ℕ) (D : SubRootedDecomp G U n),
-        W ⊆ D.bag 0 ∧ ∀ i, (D.bag i).card ≤ 4 * k + 1 := by
-  classical
-  intro m
-  induction m with
-  | zero =>
-    intro U W hU hWU _
-    have hUe : U = ∅ := Finset.card_eq_zero.1 (Nat.le_zero.1 hU)
-    subst hUe
-    exact ⟨0, SubRootedDecomp.singleBag G ∅, hWU, fun _ => by simp [SubRootedDecomp.singleBag]⟩
-  | succ m ih =>
-    intro U W hU hWU hWcard
-    by_cases hsmall : U.card ≤ 4 * k + 1
-    · exact ⟨0, SubRootedDecomp.singleBag G U, hWU, fun _ => hsmall⟩
-    · -- Enlarge `W` to `W' ⊆ U` of exact size `3 * k + 1`.
-      obtain ⟨T, hTU, hTcard⟩ := Finset.exists_subset_card_eq (s := U \ W)
-        (n := 3 * k + 1 - W.card) (by finset_card)
-      let W' : Finset V := W ∪ T
-      have hWW' : W ⊆ W' := Finset.subset_union_left
-      have hW'U : W' ⊆ U := Finset.union_subset hWU (hTU.trans Finset.sdiff_subset)
-      have hW'card : W'.card = 3 * k + 1 := by
-        have hdisj : Disjoint W T := Finset.disjoint_sdiff.mono_right hTU
-        dsimp only [W']
-        finset_card
-      obtain ⟨S, hScard, hSsep⟩ := hsep W' hW'card
-      let B : Finset V := W' ∪ (S ∩ U)
-      have hBU : B ⊆ U := Finset.union_subset hW'U Finset.inter_subset_right
-      have hBcard : B.card ≤ 4 * k + 1 := by
-        dsimp only [B]
-        finset_card
-      let comps : Finset (Finset V) := (U \ B).image (induceComp G (U \ B))
-      obtain ⟨n, D, hDroot, hDcard⟩ := exists_subRootedDecomp_glue_comps hBcard
-        (fun v hvUB => by
-          obtain ⟨hWC_card, _, hltU⟩ :=
-            subRootedDecomp_comp_boundary hW'U hW'card hScard hSsep hvUB
-          dsimp only [B]
-          exact ih _ _ (by omega) Finset.subset_union_right (by omega))
-        comps.toList fun C hC => Finset.mem_toList.1 hC
-      have hUeq : B ∪ comps.toList.toFinset.biUnion id = U := by
-        ext x
-        simp only [Finset.mem_union, Finset.mem_biUnion, List.mem_toFinset, Finset.mem_toList,
-          comps, Finset.mem_image, id_eq]
-        constructor
-        · rintro (hxB | ⟨_, ⟨v, _, rfl⟩, hxC⟩)
-          · exact hBU hxB
-          · exact (Finset.mem_sdiff.1 (induceComp_subset G (U \ B) v hxC)).1
-        · intro hxU
-          by_cases hxB : x ∈ B
-          · exact Or.inl hxB
-          · exact Or.inr ⟨induceComp G (U \ B) x, ⟨x, Finset.mem_sdiff.2 ⟨hxU, hxB⟩, rfl⟩,
-              self_mem_induceComp (Finset.mem_sdiff.2 ⟨hxU, hxB⟩)⟩
-      exact ⟨n, D.cast hUeq, (hWW'.trans Finset.subset_union_left).trans hDroot.symm.subset, hDcard⟩
-
-/-- **Treewidth–inseparability duality**: every finite simple graph with `4 * k < G.treewidth`
-contains a `(k, 3k + 1)`-inseparable vertex subset `W`. -/
-theorem exists_isInseparable_of_lt_treewidth {G : SimpleGraph V} {k : ℕ}
-    (hk : 4 * k < G.treewidth) : ∃ W : Finset V, G.IsInseparable k W := by
-  by_contra hno
-  push Not at hno
-  have hsep : ∀ W : Finset V, W.card = 3 * k + 1 →
-      ∃ S : Finset V, S.card ≤ k ∧
-        ∀ v ∈ (Finset.univ \ S), (induceComp G (Finset.univ \ S) v ∩ W).card ≤ 2 * k := by
-    intro W hW
-    have h := hno W
-    simp only [IsInseparable, hW, true_and, not_forall, not_exists, not_and] at h
-    obtain ⟨S, hScard, hSall⟩ := h
-    exact ⟨S, hScard, fun v hv => Nat.le_of_not_lt (hSall v hv)⟩
-  obtain ⟨n, D, -, hcard⟩ := exists_subRootedDecomp_of_no_inseparable G k hsep
-    (Fintype.card V) Finset.univ ∅ (by simp) (Finset.empty_subset _) (by simp)
-  have htw : G.treewidth ≤ 4 * k := by
-    rw [treewidth_le_iff_exists_rooted]
-    refine ⟨n, D.toRootedTreeDecomposition, ?_⟩
-    rw [RootedTreeDecomposition.width_le_iff]
-    exact hcard
-  omega
-
-end Inseparable
-
-end SimpleGraph
-
-/-! ### 2. Multigraph edge deletion, cycle-space rank, and exact solution counting -/
 
 namespace Cslib.Multigraph
 
@@ -729,11 +203,6 @@ theorem card_cycleSpace_pos (ends : E → Sym2 V) (F : Finset E) :
     0 < (cycleSpace ends F).card :=
   Finset.card_pos.2 ⟨fun _ => false, zero_mem_cycleSpace ends F⟩
 
-private theorem parityOn_xor {ι : Type*} (s : Finset ι) (f g : ι → Bool) :
-    Cslib.parityOn s (fun x => f x ^^ g x) = (Cslib.parityOn s f ^^ Cslib.parityOn s g) := by
-  have h := map_add (Cslib.parityOnAddMonoidHom s) f g
-  exact h
-
 omit [DecidableEq E] in
 /-- Parity of an edge cut equals the XOR of vertex parities inside `S`. -/
 theorem parityOn_edgeCut_eq_parityOn_incidence (ends : E → Sym2 V) (S : Finset V) (σ : E → Bool) :
@@ -810,7 +279,12 @@ private theorem exists_path_xor_indicator {ends : E → Sym2 V} {F : Finset E} {
     · have hne' : e' ≠ e := fun h => heF (h ▸ he')
       rw [Function.update_of_ne hne']
       exact hτF e' he'
-    · rw [Cslib.Logic.PL.Tseitin.parityOn_incidence_update_not, hτp x]
+    · have hpar : Cslib.parityOn (incidence ends x) (Function.update τ e (!τ e)) =
+          (decide (e ∈ incidence ends x) ^^ Cslib.parityOn (incidence ends x) τ) := by
+        by_cases hx : e ∈ incidence ends x
+        · simp [Cslib.parityOn_update_not hx, hx]
+        · simp [Cslib.parityOn_update_of_notMem hx, hx]
+      rw [hpar, hτp x]
       simp only [mem_incidence_of_ends_eq heends]
       rcases eq_or_ne x u with rfl | hxu <;> rcases eq_or_ne x v with rfl | hxv <;>
         rcases eq_or_ne x w with rfl | hxw <;> simp_all
@@ -840,12 +314,17 @@ private theorem cycleSpace_update_of_path_xor {ends : E → Sym2 V} {F : Finset 
     rw [Function.update_of_ne hne]
     exact hτpF e' (Finset.mem_insert_of_mem he')
   · have hupd : Function.update τp e true = Function.update τp e (!τp e) := by simp [hτp_e]
-    rw [hupd, Cslib.Logic.PL.Tseitin.parityOn_incidence_update_not, hτpp v]
-    simp only [mem_incidence_of_ends_eq hab]
-    by_cases hne : a = b
-    · subst hne
-      simp
-    · rcases eq_or_ne v a with rfl | hva <;> rcases eq_or_ne v b with rfl | hvb <;> simp_all
+    rw [hupd]
+    by_cases hv : e ∈ incidence ends v
+    · rw [Cslib.parityOn_update_not hv, hτpp v]
+      rw [mem_incidence_of_ends_eq hab] at hv
+      rcases eq_or_ne v a with rfl | hva <;> rcases eq_or_ne v b with rfl | hvb <;> simp_all
+    · rw [Cslib.parityOn_update_of_notMem hv, hτpp v]
+      rw [mem_incidence_of_ends_eq hab] at hv
+      by_cases hne : a = b
+      · subst hne
+        simp
+      · rcases eq_or_ne v a with rfl | hva <;> rcases eq_or_ne v b with rfl | hvb <;> simp_all
 
 /-- Non-bridge edge insertion leaves `numComponents` unchanged and halves `#(cycleSpace)`. -/
 theorem insert_edge_of_reachable {ends : E → Sym2 V} {F : Finset E} {e : E} {a b : V}
@@ -871,26 +350,27 @@ theorem insert_edge_of_reachable {ends : E → Sym2 V} {F : Finset E} {e : E} {a
     simp only [S0, Finset.mem_filter, mem_cycleSpace, Finset.mem_insert]
     exact ⟨fun ⟨⟨hF, hp⟩, he0⟩ => ⟨fun e' he' => he'.elim (· ▸ he0) (hF e'), hp⟩,
       fun ⟨hF, hp⟩ => ⟨⟨fun e' he' => hF e' (Or.inr he'), hp⟩, hF e (Or.inl rfl)⟩⟩
-  have hxor_mem : ∀ τ ∈ cycleSpace ends F, (fun e' => τ e' ^^ τ₀ e') ∈ cycleSpace ends F := by
+  have hxor_mem : ∀ τ ∈ cycleSpace ends F, (τ + τ₀) ∈ cycleSpace ends F := by
     intro τ hτ
     rw [mem_cycleSpace] at hτ ⊢
     refine ⟨fun e' he' => ?_, fun v => ?_⟩
-    · rw [hτ.1 e' he', (mem_cycleSpace.1 hτ₀_mem).1 e' he']
+    · rw [Pi.add_apply, Bool.add_eq_xor, hτ.1 e' he', (mem_cycleSpace.1 hτ₀_mem).1 e' he']
       rfl
-    · rw [parityOn_xor, hτ.2 v, (mem_cycleSpace.1 hτ₀_mem).2 v]
+    · rw [Cslib.parityOn_add, hτ.2 v, (mem_cycleSpace.1 hτ₀_mem).2 v]
       rfl
   have hcard_eq : S0.card = S1.card := by
-    refine Finset.card_bij (fun τ _ e' => τ e' ^^ τ₀ e')
+    refine Finset.card_bij (fun τ _ => τ + τ₀)
       (fun τ hτ => Finset.mem_filter.2 ⟨hxor_mem τ (Finset.mem_filter.1 hτ).1,
-        by simp [(Finset.mem_filter.1 hτ).2, τ₀]⟩)
+        by simp [Pi.add_apply, Bool.add_eq_xor, (Finset.mem_filter.1 hτ).2, τ₀]⟩)
       (fun τ₁ _ τ₂ _ h => funext fun e' => by
         have he' := congrFun h e'
+        simp only [Pi.add_apply, Bool.add_eq_xor] at he'
         cases h1 : τ₁ e' <;> cases h2 : τ₂ e' <;> cases h0 : τ₀ e' <;> simp_all)
-      (fun τ hτ => ⟨fun e' => τ e' ^^ τ₀ e',
+      (fun τ hτ => ⟨τ + τ₀,
         Finset.mem_filter.2 ⟨hxor_mem τ (Finset.mem_filter.1 hτ).1,
-          by simp [(Finset.mem_filter.1 hτ).2, τ₀]⟩,
+          by simp [Pi.add_apply, Bool.add_eq_xor, (Finset.mem_filter.1 hτ).2, τ₀]⟩,
         funext fun e' => by
-          dsimp only
+          simp only [Pi.add_apply, Bool.add_eq_xor]
           cases τ e' <;> cases τ₀ e' <;> rfl⟩)
   have hsplit : (cycleSpace ends F).card = S0.card + S1.card := by
     rw [← Finset.card_union_of_disjoint (Finset.disjoint_filter.2 fun τ _ h0 h1 => by
@@ -904,21 +384,26 @@ theorem insert_edge_of_reachable {ends : E → Sym2 V} {F : Finset E} {e : E} {a
   omega
 
 omit [DecidableEq V] [Fintype E] in
-/-- Removing a bridge edge `e` with endpoints `s(a, b)` does not alter the component of any vertex
+/-- Deleting an edge `e` with endpoints `s(a, b)` does not alter the component of any vertex
 outside `compOf ends F a`. -/
 theorem compOf_insert_eq_of_not_mem_compOf {ends : E → Sym2 V} {F : Finset E} {e : E}
-    {a b v : V} (hab : ends e = s(a, b)) (heF : e ∉ F) (hab_ne : a ≠ b)
-    (hvNot : v ∉ compOf ends F a) :
+    {a b v : V} (hab : ends e = s(a, b)) (hvNot : v ∉ compOf ends F a) :
     compOf ends (insert e F) v = compOf ends F v := by
-  have hadj_ab : (graphWithout ends F).Adj a b := ⟨hab_ne, e, heF, hab⟩
-  ext w
-  rw [mem_compOf, mem_compOf]
-  refine ⟨fun h => h.mono (graphWithout_mono (Finset.subset_insert e F)), fun ⟨p⟩ => ?_⟩
-  rcases walk_without_edge_of_path hab p with h | ⟨h1, _⟩ | ⟨h1, _⟩
-  · exact h
-  · exact absurd (mem_compOf.2 (h1.mono (graphWithout_mono (Finset.subset_insert e F))).symm) hvNot
-  · exact absurd (mem_compOf.2 (hadj_ab.reachable.trans
-      (h1.mono (graphWithout_mono (Finset.subset_insert e F))).symm)) hvNot
+  by_cases heF : e ∈ F
+  · rw [Finset.insert_eq_of_mem heF]
+  · have hreach_ab : (graphWithout ends F).Reachable a b := by
+      by_cases hab_eq : a = b
+      · exact hab_eq ▸ SimpleGraph.Reachable.refl a
+      · exact SimpleGraph.Adj.reachable ⟨hab_eq, e, heF, hab⟩
+    ext w
+    rw [mem_compOf, mem_compOf]
+    refine ⟨fun h => h.mono (graphWithout_mono (Finset.subset_insert e F)), fun ⟨p⟩ => ?_⟩
+    rcases walk_without_edge_of_path hab p with h | ⟨h1, _⟩ | ⟨h1, _⟩
+    · exact h
+    · exact absurd
+        (mem_compOf.2 (h1.mono (graphWithout_mono (Finset.subset_insert e F))).symm) hvNot
+    · exact absurd (mem_compOf.2 (hreach_ab.trans
+        (h1.mono (graphWithout_mono (Finset.subset_insert e F))).symm)) hvNot
 
 omit [Fintype E] in
 /-- Deleting a bridge `e` with endpoints `s(a, b)` partitions `compOf ends F a` into the two
@@ -988,12 +473,11 @@ theorem insert_edge_of_not_reachable {ends : E → Sym2 V} {F : Finset E} {e : E
         · exact Or.inl (compOf_eq_of_mem hva)
         · exact Or.inr (Or.inl (compOf_eq_of_mem hvb))
       · refine Or.inr (Or.inr ⟨fun heq => hv (heq ▸ self_mem_compOf ends (insert e F) v),
-          v, (compOf_insert_eq_of_not_mem_compOf hab he hab_ne hv).symm⟩)
+          v, (compOf_insert_eq_of_not_mem_compOf hab hv).symm⟩)
     · rintro (rfl | rfl | ⟨hU, v, rfl⟩)
       · exact ⟨a, rfl⟩
       · exact ⟨b, rfl⟩
-      · exact ⟨v, compOf_insert_eq_of_not_mem_compOf hab he hab_ne
-          fun hv => hU (compOf_eq_of_mem hv)⟩
+      · exact ⟨v, compOf_insert_eq_of_not_mem_compOf hab fun hv => hU (compOf_eq_of_mem hv)⟩
   have hCa_not : Ca ∉ (components ends F).erase Cab :=
     hnot_erase (self_mem_compOf ends F a) (Or.inl rfl)
   have hCb_not : Cb ∉ (components ends F).erase Cab :=
@@ -1073,70 +557,6 @@ theorem two_pow_cycleRank_mul_card_cycleSpace {ends : E → Sym2 V}
         simp only [cycleRank, Finset.card_insert_of_notMem he, hnc]; omega
       rw [hrk, ← hcs, ih]
 
-/-- Single-defect assignments: edge assignments satisfying all vertex constraints except `v₀`,
-where `v₀`'s constraint is flipped (given odd total charge). -/
-@[expose] def singleDefectSet (ends : E → Sym2 V) (χ : V → Bool) (v₀ : V) : Finset (E → Bool) :=
-  Finset.univ.filter fun σ =>
-    ∀ v : V, Cslib.parityOn (incidence ends v) σ = (decide (v = v₀) ^^ χ v)
-
-/-- Single-defect assignments matching `α` on `F`. -/
-@[expose] def singleDefectExt (ends : E → Sym2 V) (χ : V → Bool) (v₀ : V) (F : Finset E)
-    (α : E → Bool) : Finset (E → Bool) :=
-  (singleDefectSet ends χ v₀).filter fun σ => ∀ e ∈ F, σ e = α e
-
-/-- Every nonempty `singleDefectExt` coset has exact cardinality `#(cycleSpace ends F)`. -/
-theorem card_singleDefectExt_eq_of_nonempty {ends : E → Sym2 V} {χ : V → Bool} {v₀ : V}
-    {F : Finset E} {α : E → Bool} (hne : (singleDefectExt ends χ v₀ F α).Nonempty) :
-    (singleDefectExt ends χ v₀ F α).card = (cycleSpace ends F).card := by
-  obtain ⟨σ₀, hσ₀⟩ := hne
-  rw [singleDefectExt, Finset.mem_filter, singleDefectSet, Finset.mem_filter] at hσ₀
-  symm
-  refine Finset.card_bij (fun τ _ e => σ₀ e ^^ τ e) ?_ ?_ ?_
-  · intro τ hτ
-    rw [mem_cycleSpace] at hτ
-    rw [singleDefectExt, Finset.mem_filter, singleDefectSet, Finset.mem_filter]
-    refine ⟨⟨Finset.mem_univ _, fun v => ?_⟩,
-      fun e he => by dsimp only; rw [hτ.1 e he, Bool.xor_false, hσ₀.2 e he]⟩
-    rw [parityOn_xor, hσ₀.1.2 v, hτ.2 v, Bool.xor_false]
-  · intro τ₁ _ τ₂ _ h
-    funext e
-    have he := congrFun h e
-    cases h0 : σ₀ e <;> cases h1 : τ₁ e <;> cases h2 : τ₂ e <;> simp_all
-  · intro σ hσ
-    rw [singleDefectExt, Finset.mem_filter, singleDefectSet, Finset.mem_filter] at hσ
-    refine ⟨fun e => σ₀ e ^^ σ e, mem_cycleSpace.2 ⟨fun e he => by
-        rw [hσ₀.2 e he, hσ.2 e he, Bool.xor_self], fun v => ?_⟩, ?_⟩
-    · rw [parityOn_xor, hσ₀.1.2 v, hσ.1.2 v, Bool.xor_self]
-    · funext e; dsimp only; cases σ₀ e <;> cases σ e <;> rfl
-
-/-- On a connected multigraph, `#(singleDefectExt) ≤ #(cycleSpace ends F)`. -/
-theorem card_singleDefectExt_le (ends : E → Sym2 V) (χ : V → Bool) (v₀ : V) (F : Finset E)
-    (α : E → Bool) : (singleDefectExt ends χ v₀ F α).card ≤ (cycleSpace ends F).card := by
-  rcases (singleDefectExt ends χ v₀ F α).eq_empty_or_nonempty with hempty | hne
-  · simp [hempty]
-  · exact (card_singleDefectExt_eq_of_nonempty hne).le
-
-/-- On a connected multigraph with odd total charge, `#(singleDefectSet) = #(cycleSpace ends ∅)`. -/
-theorem card_singleDefectSet_eq {ends : E → Sym2 V} (hG : (toSimpleGraph ends).Connected)
-    {χ : V → Bool} (hodd : Cslib.parityOn Finset.univ χ = true) (v₀ : V) :
-    (singleDefectSet ends χ v₀).card = (cycleSpace ends ∅).card := by
-  obtain ⟨σ₀, hσ₀⟩ := Cslib.Logic.PL.Tseitin.exists_forall_parityOn_incidence_eq hG χ v₀
-  have hmem : σ₀ ∈ singleDefectExt ends χ v₀ ∅ (fun _ => false) := by
-    rw [singleDefectExt, Finset.mem_filter, singleDefectSet, Finset.mem_filter]
-    refine ⟨⟨Finset.mem_univ _, fun v => ?_⟩, fun _ h => by simp at h⟩
-    have hv := hσ₀ v
-    rw [hodd, Bool.true_and] at hv
-    exact hv
-  have hEq : singleDefectSet ends χ v₀ = singleDefectExt ends χ v₀ ∅ (fun _ => false) := by
-    ext σ; simp [singleDefectExt]
-  rw [hEq]
-  exact card_singleDefectExt_eq_of_nonempty ⟨σ₀, hmem⟩
-
-/-- Residual parity charge of a vertex subset `U` under `α` on `edgeCut ends U`. -/
-@[expose] def residualCharge (ends : E → Sym2 V) (χ : V → Bool) (U : Finset V) (α : E → Bool) :
-    Bool :=
-  Cslib.parityOn U χ ^^ Cslib.parityOn (edgeCut ends U) α
-
 open scoped Classical in
 /-- Induced sub-multigraph endpoints on a vertex subset `S` and internal edge subset `ES`. -/
 @[expose] noncomputable def subgraphEnds {ends : E → Sym2 V} {S : Finset V} {ES : Finset E}
@@ -1183,10 +603,11 @@ theorem mem_incidence_subgraphEnds {ends : E → Sym2 V} {S : Finset V} {ES : Fi
 open scoped Classical in
 /-- The restricted multigraph on a connected component `compOf ends F u₀` with all internal
 non-`F` edges is connected. -/
-private theorem connected_subgraphEnds_compOf {ends : E → Sym2 V} (F : Finset E) (u₀ : V) :
+theorem connected_subgraphEnds_compOf {ends : E → Sym2 V} (F : Finset E) (u₀ : V) :
     let U := compOf ends F u₀
     let EU : Finset E := Finset.univ.filter fun e => e ∉ F ∧ ∀ w : V, w ∈ ends e → w ∈ U
-    let hEU : ∀ e ∈ EU, ∀ w : V, w ∈ ends e → w ∈ U := fun _ he => (Finset.mem_filter.1 he).2.2
+    let hEU : ∀ e ∈ EU, ∀ w : V, w ∈ ends e → w ∈ U := fun _ he =>
+      match Finset.mem_filter.1 he with | ⟨_, _, hw⟩ => hw
     (toSimpleGraph (subgraphEnds hEU)).Connected := by
   intro U EU hEU
   let endsU := subgraphEnds hEU
@@ -1213,155 +634,11 @@ private theorem connected_subgraphEnds_compOf {ends : E → Sym2 V} (F : Finset 
       exact hadj.reachable.trans (ih hs)
   exact hlift p hx
 
-/-- Solve the Tseitin parity constraints inside a single connected component `compOf ends F u₀`
-over internal edges outside `F`, given boundary assignment `α` on `F`. -/
-private theorem exists_component_parity_solution {ends : E → Sym2 V} {χ : V → Bool} {v₀ : V}
-    {F : Finset E} {α : E → Bool} {u₀ : V}
-    (hcharge : residualCharge ends χ (compOf ends F u₀) α = decide (v₀ ∈ compOf ends F u₀)) :
-    ∃ σU : E → Bool,
-      ∀ v ∈ compOf ends F u₀,
-        Cslib.parityOn (incidence ends v) (fun e => if e ∈ F then α e else σU e) =
-          (decide (v = v₀) ^^ χ v) := by
-  classical
-  let U := compOf ends F u₀
-  let EU : Finset E := Finset.univ.filter fun e => e ∉ F ∧ ∀ w : V, w ∈ ends e → w ∈ U
-  have hEU : ∀ e ∈ EU, ∀ w : V, w ∈ ends e → w ∈ U := fun _ he => (Finset.mem_filter.1 he).2.2
-  let endsU := subgraphEnds hEU
-  have hconnU : (toSimpleGraph endsU).Connected := connected_subgraphEnds_compOf F u₀
-  let χU : {v // v ∈ U} → Bool := fun v => χ v.val ^^ Cslib.parityOn (incidence ends v.val ∩ F) α
-  let rootU : {v // v ∈ U} := if h : v₀ ∈ U then ⟨v₀, h⟩ else ⟨u₀, self_mem_compOf ends F u₀⟩
-  obtain ⟨σSub, hσSub⟩ := Cslib.Logic.PL.Tseitin.exists_forall_parityOn_incidence_eq hconnU χU rootU
-  have htot : Cslib.parityOn Finset.univ χU = residualCharge ends χ U α := by
-    have h1 : Cslib.parityOn Finset.univ χU =
-        (Cslib.parityOn U χ ^^
-          Cslib.parityOn U (fun v => Cslib.parityOn (incidence ends v ∩ F) α)) := by
-      dsimp only [χU]
-      rw [parityOn_xor (s := Finset.univ) (f := fun v : {x // x ∈ U} => χ v.val)
-        (g := fun v : {x // x ∈ U} => Cslib.parityOn (incidence ends v.val ∩ F) α)]
-      congr 1
-      · rw [Cslib.parityOn_eq_sum, Cslib.parityOn_eq_sum]
-        exact Finset.sum_coe_sort U χ
-      · rw [Cslib.parityOn_eq_sum, Cslib.parityOn_eq_sum]
-        exact Finset.sum_coe_sort U (fun v => Cslib.parityOn (incidence ends v ∩ F) α)
-    rw [h1, residualCharge]
-    congr 1
-    have hcut_inter : Cslib.parityOn (edgeCut ends U) α =
-        Cslib.parityOn (edgeCut ends U) (fun e => if e ∈ F then α e else false) :=
-      Cslib.parityOn_congr fun e he => (ite_eq_left (edgeCut_compOf_subset ends F u₀ he)).symm
-    rw [hcut_inter, parityOn_edgeCut_eq_parityOn_incidence]
-    refine Cslib.parityOn_congr fun v _ => ?_
-    simp only [Cslib.parityOn_eq_sum]
-    change ∑ i ∈ incidence ends v ∩ F, α i =
-      ∑ e ∈ incidence ends v, if e ∈ F then α e else (0 : Bool)
-    rw [← Finset.sum_filter]
-    exact Finset.sum_congr (by ext e; simp [Finset.mem_inter]) fun _ _ => rfl
-  let σU : E → Bool := fun e => if he : e ∈ EU then σSub ⟨e, he⟩ else false
-  refine ⟨σU, fun v hv => ?_⟩
-  have hpart : incidence ends v = (incidence ends v ∩ F) ∪ (incidence ends v \ F) := by
-    ext e; by_cases he : e ∈ F <;> simp
-  rw [hpart, Cslib.parityOn_union (Finset.disjoint_sdiff.mono_left Finset.inter_subset_right)]
-  have hFpart : Cslib.parityOn (incidence ends v ∩ F) (fun e => if e ∈ F then α e else σU e) =
-      Cslib.parityOn (incidence ends v ∩ F) α :=
-    Cslib.parityOn_congr fun e he => ite_eq_left (Finset.mem_inter.1 he).2
-  have hmemEU : ∀ e ∈ incidence ends v \ F, e ∈ EU := by
-    intro e he
-    obtain ⟨hvinc, heF⟩ := Finset.mem_sdiff.1 he
-    obtain ⟨a, b, hab⟩ : ∃ a b, ends e = s(a, b) :=
-      Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (fun a b => ⟨a, b, rfl⟩) (ends e)
-    rw [mem_incidence_of_ends_eq hab] at hvinc
-    refine Finset.mem_filter.2 ⟨Finset.mem_univ e, heF, fun w hw => ?_⟩
-    rw [hab, Sym2.mem_iff] at hw
-    rcases hvinc.1 with rfl | rfl <;> rcases hw with rfl | rfl
-    · exact hv
-    · exact mem_compOf.2 ((mem_compOf.1 hv).trans
-        (SimpleGraph.Adj.reachable (G := graphWithout ends F) ⟨hvinc.2, e, heF, hab⟩))
-    · exact mem_compOf.2 ((mem_compOf.1 hv).trans (SimpleGraph.Adj.reachable
-        (G := graphWithout ends F) ⟨hvinc.2.symm, e, heF, hab.trans Sym2.eq_swap⟩))
-    · exact hv
-  have hnotFpart : Cslib.parityOn (incidence ends v \ F) (fun e => if e ∈ F then α e else σU e) =
-      Cslib.parityOn (incidence endsU ⟨v, hv⟩) σSub := by
-    simp only [Cslib.parityOn_eq_sum]
-    refine Finset.sum_bij (fun e he => ⟨e, hmemEU e he⟩)
-      (fun e he => (mem_incidence_subgraphEnds hEU ⟨v, hv⟩ _).2 (Finset.mem_sdiff.1 he).1)
-      (fun _ _ _ _ h => congrArg Subtype.val h)
-      (fun ⟨e, heEU⟩ heinc => ⟨e, Finset.mem_sdiff.2
-        ⟨(mem_incidence_subgraphEnds hEU ⟨v, hv⟩ ⟨e, heEU⟩).1 heinc,
-          (Finset.mem_filter.1 heEU).2.1⟩, rfl⟩)
-      (fun e he => by
-        rw [ite_eq_right (Finset.mem_sdiff.1 he).2]
-        exact dite_eq_left (hmemEU e he))
-  rw [hFpart, hnotFpart, hσSub ⟨v, hv⟩, htot, hcharge]
-  by_cases hv₀ : v₀ ∈ U
-  · have hreq : decide ((⟨v, hv⟩ : {x // x ∈ U}) = rootU) = decide (v = v₀) := by
-      simp [rootU, hv₀, Subtype.ext_iff]
-    rw [decide_eq_true hv₀, hreq]
-    dsimp only [χU]
-    cases decide (v = v₀) <;> cases χ v <;> cases Cslib.parityOn (incidence ends v ∩ F) α <;> rfl
-  · have hvv₀ : v ≠ v₀ := fun h => hv₀ (h ▸ hv)
-    have hdec : decide (v₀ ∈ compOf ends F u₀) = false := decide_eq_false hv₀
-    simp only [hdec, hvv₀, decide_false, Bool.false_and, Bool.false_xor, χU]
-    cases χ v <;> cases Cslib.parityOn (incidence ends v ∩ F) α <;> rfl
-
-/-- A partial assignment `α` on `F` extends to `singleDefectSet ends χ v₀` whenever every component
-of `graphWithout ends F` not containing `v₀` has `residualCharge = false` and the component of `v₀`
-has `residualCharge = true`. -/
-theorem singleDefectExt_nonempty_of_residualCharge {ends : E → Sym2 V} {χ : V → Bool} {v₀ : V}
-    {F : Finset E} {α : E → Bool}
-    (hodd : residualCharge ends χ (compOf ends F v₀) α = true)
-    (heven : ∀ U ∈ components ends F, U ≠ compOf ends F v₀ →
-      residualCharge ends χ U α = false) :
-    (singleDefectExt ends χ v₀ F α).Nonempty := by
-  classical
-  have hcomp_sol : ∀ U ∈ components ends F,
-      ∃ σU : E → Bool,
-        ∀ v ∈ U, Cslib.parityOn (incidence ends v) (fun e => if e ∈ F then α e else σU e) =
-          (decide (v = v₀) ^^ χ v) := by
-    intro U hU
-    obtain ⟨u₀, -, rfl⟩ := Finset.mem_image.1 hU
-    refine exists_component_parity_solution ?_
-    by_cases hv₀ : v₀ ∈ compOf ends F u₀
-    · rw [decide_eq_true hv₀, (compOf_eq_of_mem hv₀).symm]
-      exact hodd
-    · rw [decide_eq_false hv₀]
-      exact heven _ hU fun heq => hv₀ (heq ▸ self_mem_compOf ends F v₀)
-  choose σComp hσComp_eq using hcomp_sol
-  let σ : E → Bool := fun e =>
-    if e ∈ F then α e
-    else if h : ∃ a b, ends e = s(a, b) then
-      σComp (compOf ends F (Classical.choose h)) (Finset.mem_image_of_mem _ (Finset.mem_univ _)) e
-    else false
-  refine ⟨σ, ?_⟩
-  rw [singleDefectExt, Finset.mem_filter, singleDefectSet, Finset.mem_filter]
-  refine ⟨⟨Finset.mem_univ _, fun v => ?_⟩, fun e he => by simp [σ, he]⟩
-  have hvU : compOf ends F v ∈ components ends F := Finset.mem_image_of_mem _ (Finset.mem_univ v)
-  have hagree : ∀ e ∈ incidence ends v,
-      σ e = (if e ∈ F then α e else σComp (compOf ends F v) hvU e) := by
-    intro e he
-    by_cases heF : e ∈ F
-    · simp [σ, heF]
-    · simp only [σ, heF, ↓reduceIte]
-      have hex : ∃ a b, ends e = s(a, b) :=
-        Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (fun a b => ⟨a, b, rfl⟩) (ends e)
-      rw [dite_eq_left hex]
-      let a := Classical.choose hex
-      have hab : ends e = s(a, Classical.choose (Classical.choose_spec hex)) :=
-        Classical.choose_spec (Classical.choose_spec hex)
-      rw [mem_incidence_of_ends_eq hab] at he
-      have hcomp_eq : compOf ends F a = compOf ends F v := by
-        rcases he.1 with rfl | rfl
-        · rfl
-        · exact compOf_eq_of_mem (mem_compOf.2
-            (SimpleGraph.Adj.reachable (G := graphWithout ends F)
-              ⟨he.2.symm, e, heF, hab.trans Sym2.eq_swap⟩))
-      congr 1
-  rw [Cslib.parityOn_congr hagree]
-  exact hσComp_eq (compOf ends F v) hvU v (self_mem_compOf ends F v)
-
 end EdgeDeletionLemmas
 
 end EdgeDeletion
 
-/-! ### 3. Bridgeless cycle-rank separator theorem and bridge-cut treewidth bound -/
+/-! ### Bridgeless cycle-rank separator theorem and bridge-cut treewidth bound -/
 
 section BridgelessCycleRank
 
@@ -1435,48 +712,6 @@ theorem lt_card_edgeCut_of_isInseparable {ends : E → Sym2 V} {k : ℕ} {W U : 
         hvU ((hstay x (Finset.mem_inter.1 hx).1).1 (Finset.mem_inter.1 h).1)⟩
     have := hW.1
     finset_card
-
-open scoped Classical in
-/-- Weighted tree centroid on any finite tree `T` with nonnegative integer vertex weights `w`:
-there exists `u*` such that every branch `hT.treeSide v u*` at a neighbor `v` of `u*` has total
-weight at most `(∑ x, w x) / 2`. -/
-private theorem exists_weighted_tree_centroid {ι : Type*} [Fintype ι]
-    {T : SimpleGraph ι} (hT : T.IsTree) (w : ι → ℕ) :
-    ∃ c : ι, ∀ u : ι, T.Adj c u →
-      2 * (∑ x ∈ Finset.univ.filter (fun x => x ∈ hT.treeSide u c), w x) ≤ ∑ x : ι, w x := by
-  classical
-  let Φ (t : ι) : ℕ := ∑ x : ι, w x * (hT.pathTo x t).length
-  obtain ⟨c, -, hmin⟩ := Finset.exists_min_image Finset.univ Φ
-    (Finset.univ_nonempty_iff.2 hT.connected.nonempty)
-  refine ⟨c, fun u hcu => ?_⟩
-  have hstep : ∀ x : ι,
-      w x * (hT.pathTo x u).length + (if x ∈ hT.treeSide u c then w x else 0) =
-        w x * (hT.pathTo x c).length + (if x ∈ hT.treeSide u c then 0 else w x) := by
-    intro x
-    rcases (hT.adj_iff_parent x).mp hcu with ⟨hcx, hp⟩ | ⟨hux, hp⟩
-    · have hlen := hT.length_pathTo_parent x hcx
-      rw [hp] at hlen
-      have hmem : x ∈ hT.treeSide u c := by rw [SimpleGraph.IsTree.mem_treeSide]; omega
-      simp only [hmem, ↓reduceIte, add_zero]
-      rw [← hlen, mul_add, mul_one]
-    · have hlen := hT.length_pathTo_parent x hux
-      rw [hp] at hlen
-      have hnot : x ∉ hT.treeSide u c := by rw [SimpleGraph.IsTree.mem_treeSide]; omega
-      simp only [hnot, ↓reduceIte, add_zero]
-      rw [← hlen, mul_add, mul_one]
-  have hsum := Finset.sum_congr rfl fun x (_ : x ∈ Finset.univ) => hstep x
-  simp only [Finset.sum_add_distrib] at hsum
-  have h1 : (∑ x : ι, if x ∈ hT.treeSide u c then w x else 0) =
-      ∑ x ∈ Finset.univ.filter (fun x => x ∈ hT.treeSide u c), w x := by
-    rw [Finset.sum_filter]
-  have h2 : (∑ x : ι, if x ∈ hT.treeSide u c then 0 else w x) +
-      (∑ x : ι, if x ∈ hT.treeSide u c then w x else 0) = ∑ x : ι, w x := by
-    rw [← Finset.sum_add_distrib]
-    refine Finset.sum_congr rfl fun x _ => ?_
-    split_ifs <;> omega
-  have hcu_le : Φ c ≤ Φ u := hmin u (Finset.mem_univ u)
-  dsimp only [Φ] at hcu_le
-  omega
 
 /-- Component quotient simple graph on `{U // U ∈ components ends F}` induced by `F`. -/
 private noncomputable def compQuotient (ends : E → Sym2 V) (F : Finset E) :
@@ -1848,7 +1083,7 @@ theorem lt_three_mul_cycleRank_of_bridgeless {ends : E → Sym2 V}
       exact ⟨⟨compOf ends F v, Finset.mem_image_of_mem _ (Finset.mem_univ v)⟩,
         self_mem_compOf ends F v⟩
     rw [huniv, Finset.univ_inter, hW.1]
-  obtain ⟨cStar, hcStar⟩ := exists_weighted_tree_centroid hT w
+  obtain ⟨cStar, hcStar⟩ := SimpleGraph.exists_weighted_tree_centroid hT w
   have hdeg_c := card_edgeCut_le_two_mul_cycleRank hbr hproper cStar.property
   by_cases hcbig : k < w cStar
   · obtain ⟨v, -, hv⟩ := Finset.mem_image.1 cStar.property

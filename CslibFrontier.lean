@@ -509,6 +509,7 @@ public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.RatPoly
 public import CslibFrontier.Crypto.Computational.IndexedSignature.Counter
 public import CslibFrontier.Foundations.Control.Monad.IsMonadHom.StateT
 public import CslibFrontier.Foundations.Data.Finset.LowestMax
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Inseparable
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.Partialize
 public import CslibFrontier.Computability.Complexity.Classes.Promise.Time
 public import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle
@@ -1836,7 +1837,6 @@ public import CslibFrontier.Algorithms.Lean.DPLL
 public import CslibFrontier.Logics.Propositional.CNF.ThreeCNF.PolyTime
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation
 public import CslibFrontier.Computability.Complexity.Classes.SBP
-public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.Inseparable
 public import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 public import CslibFrontier.Foundations.Data.List.Lookup
 public import CslibFrontier.Foundations.Data.MvPolynomial.FiniteFieldCoefficients
@@ -2917,6 +2917,7 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.CliqueColoring
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.WriteMatrices
 public import CslibFrontier.Computability.Streaming.GraphStream
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Domain
+public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.SingleDefect
 public import CslibFrontier.Crypto.Computational.FarIndistinguishable
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingEndpoint
 public import CslibFrontier.Algorithms.WordRAM.PPSZ.Amplify
@@ -10831,6 +10832,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Hierarchy.Nondeterm
 public import CslibFrontier.Computability.Complexity.Problems.Graph.ClosedPassages.Polygonal
 public import CslibFrontier.Crypto.Protocols.SecretSharing.AccessStructure.Generic
 public import CslibFrontier.Computability.Complexity.Problems.StronglyConnected
+public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 public import CslibFrontier.Crypto.Computational.Pairing.SOK
 public import CslibFrontier.Crypto.Primitives.HQC.SupportProbability
 public import CslibFrontier.Computability.PolyTime.CSP.CrossAdjacentTransposition

@@ -137,36 +137,15 @@ private theorem RegDAGState.empty_widthLe (φ : CNF E) (w : ℕ) :
     (RegDAGState.empty φ).WidthLe w :=
   fun i => Fin.elim0 i
 
-/-- Append one step `last` to `step₀`. -/
-private def snocStep {m : ℕ} (step₀ : (i : Fin m) → DAGStep E i.val) (last : DAGStep E m) :
-    (i : Fin (m + 1)) → DAGStep E i.val := fun i =>
-  if hi : i.val < m then
-    step₀ ⟨i.val, hi⟩
-  else
-    match last with
-    | .mem c => .mem c
-    | .resolve v l r => .resolve v ⟨l.val, by omega⟩ ⟨r.val, by omega⟩
-
-private theorem dagClause_snocStep_lt {m : ℕ} (step₀ : (i : Fin m) → DAGStep E i.val)
-    (last : DAGStep E m) (j : Fin (m + 1)) (hj : j.val < m) :
-    dagClause (snocStep step₀ last) j = dagClause step₀ ⟨j.val, hj⟩ :=
-  dagClause_eq_of_step_eq_lt (Nat.le_succ m) le_rfl (fun _ hi => dite_eq_left hi) j.val hj
-
-private theorem dagStepValid_snocStep_lt {φ : CNF E} (S : RegDAGState φ) (last : DAGStep E S.size)
-    (i : Fin (S.size + 1)) (hi : i.val < S.size) :
-    DAGStepValid φ (snocStep S.step last) i :=
-  dagStepValid_of_step_eq_lt le_rfl (Nat.le_succ S.size)
-    (fun _ hk => by dsimp only [snocStep]; rw [dite_eq_left hk]) hi (S.valid ⟨i.val, hi⟩)
-
 /-- Append an axiom leaf `c ∈ φ` to `S`. -/
 private def RegDAGState.snocMem {φ : CNF E} (S : RegDAGState φ) (c : Clause E) (hc : c ∈ φ) :
     RegDAGState φ where
   size := S.size + 1
-  step := snocStep S.step (.mem c)
+  step := snocDAGStep S.step (.mem c)
   valid i := by
     by_cases hi : i.val < S.size
-    · exact dagStepValid_snocStep_lt S (.mem c) i hi
-    · have hs : snocStep S.step (.mem c) i = .mem c := by simp [snocStep, hi]
+    · exact dagStepValid_snocDAGStep_lt S.step S.valid (.mem c) i hi
+    · have hs : snocDAGStep S.step (.mem c) i = .mem c := by simp [snocDAGStep, hi]
       simpa [DAGStepValid, hs] using hc
 
 private theorem statePath_of_step_eq_lt {φ : CNF E} {S S' : RegDAGState φ}
@@ -189,7 +168,7 @@ private theorem RegDAGState.snocMem_regularIn {φ : CNF E} {S : RegDAGState φ} 
   intro i vs hp
   by_cases hi : i.val < S.size
   · exact hreg ⟨i.val, hi⟩ vs (statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) i vs hp hi)
-  · have hs : (S.snocMem c hc).step i = .mem c := by simp [RegDAGState.snocMem, snocStep, hi]
+  · have hs : (S.snocMem c hc).step i = .mem c := by simp [RegDAGState.snocMem, snocDAGStep, hi]
     cases hp with
     | mem _ => exact ⟨List.nodup_nil, fun _ h => by cases h⟩
     | resolve_left hm _ => rw [hs] at hm; cases hm
@@ -201,9 +180,9 @@ private theorem RegDAGState.snocMem_widthLe {φ : CNF E} {S : RegDAGState φ} {c
   intro i
   by_cases hi : i.val < S.size
   · dsimp only [RegDAGState.snocMem]
-    rw [dagClause_snocStep_lt _ _ i hi]
+    rw [dagClause_snocDAGStep_lt _ _ i hi]
     exact hw ⟨i.val, hi⟩
-  · have hs : (S.snocMem c hc).step i = .mem c := by simp [RegDAGState.snocMem, snocStep, hi]
+  · have hs : (S.snocMem c hc).step i = .mem c := by simp [RegDAGState.snocMem, snocDAGStep, hi]
     rw [dagClause_mem _ hs]
     exact hcw
 
@@ -212,14 +191,14 @@ private def RegDAGState.snocResolve {φ : CNF E} (S : RegDAGState φ) (e : E)
     (l r : Fin S.size) (hl : (e, true) ∈ dagClause S.step l)
     (hr : (e, false) ∈ dagClause S.step r) : RegDAGState φ where
   size := S.size + 1
-  step := snocStep S.step (.resolve e l r)
+  step := snocDAGStep S.step (.resolve e l r)
   valid i := by
     by_cases hi : i.val < S.size
-    · exact dagStepValid_snocStep_lt S (.resolve e l r) i hi
-    · have hs : snocStep S.step (.resolve e l r) i =
-          .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ := by simp [snocStep, hi]
+    · exact dagStepValid_snocDAGStep_lt S.step S.valid (.resolve e l r) i hi
+    · have hs : snocDAGStep S.step (.resolve e l r) i =
+          .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ := by simp [snocDAGStep, hi]
       simp only [DAGStepValid, hs]
-      rw [dagClause_snocStep_lt S.step _ _ l.isLt, dagClause_snocStep_lt S.step _ _ r.isLt]
+      rw [dagClause_snocDAGStep_lt S.step _ _ l.isLt, dagClause_snocDAGStep_lt S.step _ _ r.isLt]
       exact ⟨hl, hr⟩
 
 private theorem statePath_snocResolve_last {φ : CNF E} {S : RegDAGState φ} {e : E}
@@ -229,7 +208,7 @@ private theorem statePath_snocResolve_last {φ : CNF E} {S : RegDAGState φ} {e 
     ∃ vs', vs = e :: vs' ∧ (StatePath S l vs' ∨ StatePath S r vs') := by
   have hs : (S.snocResolve e l r hl hr).step i =
       .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ := by
-    simp [RegDAGState.snocResolve, snocStep, hi]
+    simp [RegDAGState.snocResolve, snocDAGStep, hi]
   have hlift : ∀ {k : Fin i.val} {t : Fin S.size} {vs' : List E},
       k.val = t.val →
       StatePath (S.snocResolve e l r hl hr) ⟨k.val, Nat.lt_trans k.isLt i.isLt⟩ vs' →
@@ -283,14 +262,14 @@ private theorem RegDAGState.snocResolve_widthLe {φ : CNF E} {S : RegDAGState φ
   intro i
   by_cases hi : i.val < S.size
   · dsimp only [RegDAGState.snocResolve]
-    rw [dagClause_snocStep_lt _ _ i hi]
+    rw [dagClause_snocDAGStep_lt _ _ i hi]
     exact hw ⟨i.val, hi⟩
   · have hs : (S.snocResolve e l r hl hr).step i =
         .resolve e ⟨l.val, by omega⟩ ⟨r.val, by omega⟩ := by
-      simp [RegDAGState.snocResolve, snocStep, hi]
+      simp [RegDAGState.snocResolve, snocDAGStep, hi]
     rw [dagClause_resolve _ hs]
     dsimp only [RegDAGState.snocResolve]
-    rw [dagClause_snocStep_lt S.step _ _ l.isLt, dagClause_snocStep_lt S.step _ _ r.isLt]
+    rw [dagClause_snocDAGStep_lt S.step _ _ l.isLt, dagClause_snocDAGStep_lt S.step _ _ r.isLt]
     exact hresw
 
 /-- Disjoint concatenation of two `RegDAGState`s (shifting indices of `S₂` by `S₁.size`). -/
@@ -488,14 +467,14 @@ private theorem RegDAGState.Extends.trans {φ : CNF E} {S₁ S₂ S₃ : RegDAGS
 private theorem RegDAGState.extends_snocMem {φ : CNF E} (S : RegDAGState φ) (c : Clause E)
     (hc : c ∈ φ) : S.Extends (S.snocMem c hc) where
   size_le := Nat.le_succ _
-  clause_eq i := dagClause_snocStep_lt S.step (.mem c) ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ i.isLt
+  clause_eq i := dagClause_snocDAGStep_lt S.step (.mem c) ⟨i.val, Nat.lt_succ_of_lt i.isLt⟩ i.isLt
   path_eq i vs hp := statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) _ vs hp i.isLt
 
 private theorem RegDAGState.extends_snocResolve {φ : CNF E} (S : RegDAGState φ) (e : E)
     (l r : Fin S.size) (hl : (e, true) ∈ dagClause S.step l)
     (hr : (e, false) ∈ dagClause S.step r) : S.Extends (S.snocResolve e l r hl hr) where
   size_le := Nat.le_succ _
-  clause_eq i := dagClause_snocStep_lt S.step (.resolve e l r) ⟨i.val,
+  clause_eq i := dagClause_snocDAGStep_lt S.step (.resolve e l r) ⟨i.val,
       Nat.lt_succ_of_lt i.isLt⟩ i.isLt
   path_eq i vs hp := statePath_of_step_eq_lt (fun _ hj => dite_eq_left hj) _ vs hp i.isLt
 
@@ -588,12 +567,13 @@ private theorem exists_elim_list {φ : CNF E} (glob avoid : Finset E) (w : ℕ) 
       · let S₃ := S₂.snocResolve e i₀' i₁ he0 he1
         let i₃ : Fin S₃.size := ⟨S₂.size, Nat.lt_succ_self _⟩
         have hs₃ : S₃.step i₃ = .resolve e ⟨i₀'.val, i₀'.isLt⟩ ⟨i₁.val, i₁.isLt⟩ := by
-          simp [S₃, i₃, RegDAGState.snocResolve, snocStep]
+          simp [S₃, i₃, RegDAGState.snocResolve, snocDAGStep]
         have hcl₃ : dagClause S₃.step i₃ =
             (dagClause S₂.step i₀').resolvent (dagClause S₂.step i₁) e := by
           rw [dagClause_resolve _ hs₃]
           dsimp only [S₃, RegDAGState.snocResolve]
-          rw [dagClause_snocStep_lt S₂.step _ _ i₀'.isLt, dagClause_snocStep_lt S₂.step _ _ i₁.isLt]
+          rw [dagClause_snocDAGStep_lt S₂.step _ _ i₀'.isLt,
+            dagClause_snocDAGStep_lt S₂.step _ _ i₁.isLt]
         have hcl₃_sub : ∀ l ∈ dagClause S₃.step i₃, l ∈ base := by
           intro l hl
           rw [hcl₃] at hl
@@ -648,10 +628,10 @@ private theorem exists_add_axioms {φ : CNF E} (glob : Finset E) (w : ℕ) (S : 
     rcases List.mem_cons.1 hd with rfl | hd'
     · refine ⟨⟨S₁.size, Nat.lt_succ_self _⟩, ?_, fun vs hp => ?_⟩
       · have hs : S₂.step ⟨S₁.size, Nat.lt_succ_self _⟩ = .mem d := by
-          simp [S₂, RegDAGState.snocMem, snocStep]
+          simp [S₂, RegDAGState.snocMem, snocDAGStep]
         exact dagClause_mem _ hs
       · have hs : S₂.step ⟨S₁.size, Nat.lt_succ_self _⟩ = .mem d := by
-          simp [S₂, RegDAGState.snocMem, snocStep]
+          simp [S₂, RegDAGState.snocMem, snocDAGStep]
         cases hp with
         | mem _ => rfl
         | resolve_left hm _ => rw [hs] at hm; cases hm

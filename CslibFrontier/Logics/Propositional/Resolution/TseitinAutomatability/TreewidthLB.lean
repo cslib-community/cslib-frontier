@@ -8,12 +8,13 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 public import CslibFrontier.Logics.Propositional.Resolution.Regular
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 public import CslibFrontier.Logics.Propositional.Resolution.Tseitin
-public import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.Inseparable
+import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.SingleDefect
 import CslibFrontier.Foundations.Combinatorics.Multigraph.CutSpace
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
 import CslibFrontier.Logics.Propositional.CNF.Eval
@@ -984,7 +985,7 @@ unrestricted Resolution refutation of `tseitinFormula ends χ` has size at least
 `exp (((tw(H) + 3) / 4 - Δ_H - 2)² / (8 * #ES))`. -/
 theorem exp_subgraph_treewidth_le_of_refutableInSize {ends : E → Sym2 V}
     (hG : (toSimpleGraph ends).Connected) {χ : V → Bool}
-    {S : Finset V} (hSne : S.Nonempty) {ES : Finset E}
+    {S : Finset V} {ES : Finset E}
     (hES : ∀ e ∈ ES, ∀ v : V, v ∈ ends e → v ∈ S)
     (hHconn : (toSimpleGraph (subgraphEnds hES)).Connected)
     {ΔH s : ℕ} (hΔH : ∀ v : {v // v ∈ S}, (incidence (subgraphEnds hES) v).card ≤ ΔH)
@@ -992,6 +993,9 @@ theorem exp_subgraph_treewidth_le_of_refutableInSize {ends : E → Sym2 V}
     (hs : (CNF.tseitinFormula ends χ).RefutableInSize s) :
     Real.exp (((((toSimpleGraph (subgraphEnds hES)).treewidth + 3) / 4 : ℕ) - ΔH - 2 : ℝ) ^ 2 /
       (8 * ES.card)) ≤ s := by
+  have hSne : S.Nonempty := by
+    obtain ⟨⟨v, hv⟩⟩ := hHconn.nonempty
+    exact ⟨v, hv⟩
   obtain ⟨χS, -, hs'⟩ := refutableInSize_of_subgraph hG hSne hES hs
   have hcard : Fintype.card {e // e ∈ ES} ≤ ES.card := by simp
   exact exp_treewidth_le_of_refutableInSize hHconn hΔH hcard hke hs'
@@ -1491,7 +1495,6 @@ private theorem bridge_other_component_eq {ends : E → Sym2 V} {F : Finset E} {
     {U : Finset V} (hU : U ∈ components ends (insert e F))
     (hneA : U ≠ compOf ends (insert e F) a) (hneB : U ≠ compOf ends (insert e F) b) :
     U ∈ components ends F ∧ U ≠ compOf ends F a ∧ e ∉ edgeCut ends U := by
-  have hab_ne : a ≠ b := fun h => hreach (h ▸ SimpleGraph.Reachable.refl a)
   obtain ⟨hunion, -⟩ := compOf_insert_union_of_not_reachable hab heF hreach
   obtain ⟨x, -, rfl⟩ := Finset.mem_image.1 hU
   have hxNot : x ∉ compOf ends F a := fun hx => by
@@ -1499,7 +1502,7 @@ private theorem bridge_other_component_eq {ends : E → Sym2 V} {F : Finset E} {
     rcases Finset.mem_union.1 hx with hxa | hxb
     · exact hneA (compOf_eq_of_mem hxa)
     · exact hneB (compOf_eq_of_mem hxb)
-  have hceq := compOf_insert_eq_of_not_mem_compOf hab heF hab_ne hxNot
+  have hceq := compOf_insert_eq_of_not_mem_compOf hab hxNot
   exact ⟨hceq ▸ Finset.mem_image_of_mem _ (Finset.mem_univ x),
     fun heq => hxNot (heq ▸ self_mem_compOf ends (insert e F) x),
     fun heU => heF (edgeCut_compOf_subset ends F x (hceq ▸ heU))⟩
@@ -1521,7 +1524,6 @@ private theorem count_step_bridge_small {ends : E → Sym2 V} {χ : V → Bool}
         ∑ v₀ ∈ Ubig ∩ W, ((singleDefectExt ends χ v₀ F α).filter hitsHeavy).card) :
     (2 * k + 1) * (cycleSpace ends F).card ≤
       ∑ v₀ ∈ Ubig ∩ W, ((singleDefectExt ends χ v₀ F α).filter hitsHeavy).card := by
-  have hab_ne : a ≠ b := fun h => hreach (h ▸ SimpleGraph.Reachable.refl a)
   let Ca := compOf ends (insert e F) a
   let Cb := compOf ends (insert e F) b
   let Cab := compOf ends F a
@@ -1545,7 +1547,7 @@ private theorem count_step_bridge_small {ends : E → Sym2 V} {χ : V → Bool}
   obtain ⟨u₀, -, hu₀⟩ := Finset.mem_image.1 hUbig
   have hu₀Not : u₀ ∉ Cab := fun h => hCab_ne (hu₀ ▸ (compOf_eq_of_mem h).symm)
   have hUbig_ins : Ubig ∈ components ends (insert e F) :=
-    ((compOf_insert_eq_of_not_mem_compOf hab heF hab_ne hu₀Not).trans hu₀) ▸
+    ((compOf_insert_eq_of_not_mem_compOf hab hu₀Not).trans hu₀) ▸
       Finset.mem_image_of_mem _ (Finset.mem_univ u₀)
   have heNotUbig : e ∉ edgeCut ends Ubig := fun heU =>
     heF (edgeCut_compOf_subset ends F u₀ (hu₀.symm ▸ heU))
@@ -2013,13 +2015,7 @@ theorem two_pow_treewidth_le_of_regularRefutableInSize.{uV, uE}
         by_cases hside : tw ≤ ((toSimpleGraph ends').induce (S : Set V')).treewidth
         · exact hrecurse S hSne hSc_ne he_cut hside
         · have hcut_Sc : edgeCut ends' Sᶜ = {e} := by
-            have hceq : edgeCut ends' Sᶜ = edgeCut ends' S := by
-              ext f
-              obtain ⟨a, b, hab⟩ : ∃ a b, ends' f = s(a, b) :=
-                Sym2.ind (motive := fun z => ∃ a b, z = s(a, b)) (fun a b => ⟨a, b, rfl⟩) (ends' f)
-              rw [mem_edgeCut_of_ends_eq hab, mem_edgeCut_of_ends_eq hab]
-              simp only [Finset.mem_compl]; tauto
-            rw [hceq, he_cut]
+            rw [edgeCut_compl, he_cut]
           have htw_Sc :
               tw ≤ ((toSimpleGraph ends').induce ((Sᶜ : Finset V') : Set V')).treewidth := by
             rw [Finset.coe_compl]; omega

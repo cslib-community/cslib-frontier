@@ -9,19 +9,17 @@ module
 
 public import CslibFrontier.Init
 public import Cslib.Foundations.Data.Nat.PolynomialBound
-public import CslibFrontier.Computability.DecisionTree.Leaves
-public import CslibFrontier.Computability.DecisionTree.Prune
 public import CslibFrontier.Logics.Propositional.Resolution.PebblingSpace
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
 public import Mathlib.Data.Nat.Log
--- `import all`: accesses `xorTrueClause`, `xorFalseClause`, `xorFan`, `vertexClauses`,
--- `sinkClauses`, and `pyramid_inDeg_le_two` from `PebblingSpace`
--- without re-exporting them or modifying `PebblingSpace.lean`.
-import all CslibFrontier.Logics.Propositional.Resolution.PebblingSpace
+import CslibFrontier.Computability.DecisionTree.Leaves
+import CslibFrontier.Computability.DecisionTree.Prune
+import CslibFrontier.Foundations.Data.Nat.BigOperators
 import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
+import CslibFrontier.Logics.Propositional.CNF.Eval
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Algebra.BigOperators.Fin
@@ -52,9 +50,9 @@ falsified-clause search problem `Search(φ)`, and establishes the strict superpo
   `TreeLikeSpace.lean`), giving regular size `≤ 13 * V + 5` and tree-like lower bound
   `2 ^ ((h - 5) / 4)` on `xorPebbling (pyramid h) (.top h)`.
 * **`Regular ⊊ General`** (following the stone-formula paradigm of Alekhnovich, Johannsen,
-  Pitassi, and Urquhart [AlekhnovichJohannsenPitassiUrquhart2007], §§3–4): here formalized using
+  Pitassi, and Urquhart [AlekhnovichJohannsenPitassiUrquhart2007]): here formalized using
   a concrete variant `binaryStoneCNF` on `XorDagVertex r` (`xorPreds`, `xorSink`) with binary
-  stone-index variables `StoneVar` / `stoneNeq` (in place of unary vertex-stone indicators
+  stone-index variables `StoneVar` (in place of unary vertex-stone indicators
   `P_{v,j}` and "some stone on every vertex" clauses), bespoke XOR-grid-tree DAGs `xorPreds r`
   (in place of pebbling-hard graphs), `2 ^ stoneBits r ≥ 256 * (N + 2) ^ 4` stones, general
   Resolution upper bound `8 * V ^ 4`, and an original regular Resolution lower bound
@@ -70,7 +68,7 @@ falsified-clause search problem `Search(φ)`, and establishes the strict superpo
   `Cslib.Logic.PL.DecisionDAG.IsReadOnce`, `Cslib.Logic.PL.DecisionDAG.FindsFalsifiedClause`:
   decision DAGs and read-once search DAGs solving `Search(φ)`.
 * `Cslib.Logic.PL.XorDagVertex`, `Cslib.Logic.PL.xorPreds`, `Cslib.Logic.PL.xorSink`,
-  `Cslib.Logic.PL.stoneBits`, `Cslib.Logic.PL.stoneCount`, `Cslib.Logic.PL.StoneVar`,
+  `Cslib.Logic.PL.stoneBits`, `Cslib.Logic.PL.StoneVar`,
   `Cslib.Logic.PL.binaryStoneCNF`: the XOR-grid-tree DAG and its binary Stone CNF formula family.
 
 ## Main results
@@ -193,6 +191,33 @@ theorem dagStepValid_of_step_eq_lt {φ : CNF V} {m n₁ n₂ : ℕ}
     simp only [DAGStepValid, h1] at hval
     rwa [← dagClause_eq_of_step_eq_lt hm₁ hm₂ heq l.val (Nat.lt_trans l.isLt hi),
       ← dagClause_eq_of_step_eq_lt hm₁ hm₂ heq r.val (Nat.lt_trans r.isLt hi)]
+
+omit [DecidableEq V] in
+/-- Append one step `last` to a topologically-ordered DAG step array `step₀`. -/
+@[expose] def snocDAGStep {m : ℕ}
+    (step₀ : (i : Fin m) → DAGStep V i.val) (last : DAGStep V m) :
+    (i : Fin (m + 1)) → DAGStep V i.val := fun i =>
+  if hi : i.val < m then step₀ ⟨i.val, hi⟩
+  else
+    match last with
+    | .mem c => .mem c
+    | .resolve v l r => .resolve v ⟨l.val, by omega⟩ ⟨r.val, by omega⟩
+
+/-- Appending a step preserves the derived clause at every earlier index `< m`. -/
+theorem dagClause_snocDAGStep_lt {m : ℕ}
+    (step₀ : (i : Fin m) → DAGStep V i.val) (last : DAGStep V m)
+    (j : Fin (m + 1)) (hj : j.val < m) :
+    dagClause (snocDAGStep step₀ last) j = dagClause step₀ ⟨j.val, hj⟩ :=
+  (dagClause_eq_of_step_eq_lt le_rfl (Nat.le_succ m)
+    (fun k hk => by simp [snocDAGStep, hk]) j.val hj).symm
+
+/-- Appending a step preserves local validity at every earlier index `< m`. -/
+theorem dagStepValid_snocDAGStep_lt {φ : CNF V} {m : ℕ}
+    (step₀ : (i : Fin m) → DAGStep V i.val) (hval₀ : ∀ i, DAGStepValid φ step₀ i)
+    (last : DAGStep V m) (i : Fin (m + 1)) (hi : i.val < m) :
+    DAGStepValid φ (snocDAGStep step₀ last) i :=
+  dagStepValid_of_step_eq_lt le_rfl (Nat.le_succ m)
+    (fun k hk => by simp [snocDAGStep, hk]) hi (hval₀ ⟨i.val, hi⟩)
 
 namespace CNF
 
@@ -351,29 +376,6 @@ theorem RegularRefutableInSize.refutableInSize {φ : CNF V} {s : ℕ}
   let ⟨P, _, hsize⟩ := h
   P.refutableInSize.mono hsize
 
-private def snocDAGStep {V : Type*} {m : ℕ}
-    (step₀ : (i : Fin m) → DAGStep V i.val) (last : DAGStep V m) :
-    (i : Fin (m + 1)) → DAGStep V i.val := fun i =>
-  if hi : i.val < m then step₀ ⟨i.val, hi⟩
-  else
-    match last with
-    | .mem c => .mem c
-    | .resolve v l r => .resolve v ⟨l.val, by omega⟩ ⟨r.val, by omega⟩
-
-private theorem dagClause_snocDAGStep_lt {m : ℕ}
-    (step₀ : (i : Fin m) → DAGStep V i.val) (last : DAGStep V m)
-    (j : Fin (m + 1)) (hj : j.val < m) :
-    dagClause (snocDAGStep step₀ last) j = dagClause step₀ ⟨j.val, hj⟩ :=
-  (dagClause_eq_of_step_eq_lt le_rfl (Nat.le_succ m)
-    (fun k hk => by simp [snocDAGStep, hk]) j.val hj).symm
-
-private theorem dagStepValid_snocDAGStep_lt {φ : CNF V} {m : ℕ}
-    (step₀ : (i : Fin m) → DAGStep V i.val) (hval₀ : ∀ i, DAGStepValid φ step₀ i)
-    (last : DAGStep V m) (i : Fin (m + 1)) (hi : i.val < m) :
-    DAGStepValid φ (snocDAGStep step₀ last) i :=
-  dagStepValid_of_step_eq_lt le_rfl (Nat.le_succ m)
-    (fun k hk => by simp [snocDAGStep, hk]) hi (hval₀ ⟨i.val, hi⟩)
-
 private theorem snocDAGStep_mem {ls : List (Clause V)}
     (step₀ : (i : Fin ls.length) → DAGStep V i.val)
     (hmem₀ : ∀ d ∈ ls, ∃ i : Fin ls.length, dagClause step₀ i = d)
@@ -528,6 +530,16 @@ outputs a clause `c ∈ φ` falsified by `σ`. -/
 
 end DecisionDAG
 
+private theorem exists_path_from {α : Type*} (D : DecisionDAG V α) (i : Fin D.size) :
+    ∃ vs, D.Path i vs := by
+  induction i using fin_strong_rec with
+  | _ i ih =>
+    cases hs : D.step i with
+    | leaf _ => exact ⟨[], .leaf hs⟩
+    | branch v zero one =>
+      obtain ⟨vs, hvs⟩ := ih ⟨zero.val, Nat.lt_trans zero.isLt i.isLt⟩ zero.isLt
+      exact ⟨v :: vs, .branch_zero hs hvs⟩
+
 namespace CNF
 
 variable {φ : CNF V}
@@ -666,16 +678,6 @@ private theorem decisionPrefix_append_path {α : Type*} {D : DecisionDAG V α}
     simpa [List.map_append, List.append_assoc] using ih (.branch_zero hs hpath)
   | branch_one _ hs ih =>
     simpa [List.map_append, List.append_assoc] using ih (.branch_one hs hpath)
-
-private theorem exists_path_from {α : Type*} (D : DecisionDAG V α) (i : Fin D.size) :
-    ∃ vs, D.Path i vs := by
-  induction i using fin_strong_rec with
-  | _ i ih =>
-    cases hs : D.step i with
-    | leaf _ => exact ⟨[], .leaf hs⟩
-    | branch v zero one =>
-      obtain ⟨vs, hvs⟩ := ih ⟨zero.val, Nat.lt_trans zero.isLt i.isLt⟩ zero.isLt
-      exact ⟨v :: vs, .branch_zero hs hvs⟩
 
 private theorem evalFrom_eq_of_decisionPrefix {α : Type*} {D : DecisionDAG V α}
     {i : Fin D.size} {ctx : List (V × Bool)}
@@ -2071,11 +2073,8 @@ private theorem build_level_raw {h : ℕ} (k : ℕ)
       have hul : u.level + 1 = v.level := ((pyramid_adj).1 (hus_adj u hu)).1.symm
       exact hdone₁ u (Or.inl (by omega))
     have hmem_xp : ∀ b, ∀ c ∈ xorFan us (xorFalseClause v b),
-        c ∈ xorPebbling (pyramid h) (PyramidVertex.top h) := fun b c hc =>
-      List.mem_append_right _ (List.mem_flatMap.2 ⟨v, Finset.mem_toList.2 (Finset.mem_univ v),
-        match b with
-        | false => List.mem_append_left _ hc
-        | true => List.mem_append_right _ hc⟩)
+        c ∈ xorPebbling (pyramid h) (PyramidVertex.top h) := fun b _ hc =>
+      mem_xorPebbling_of_mem_xorFan (pyramid h) (PyramidVertex.top h) v b hc
     have htail_u : ∀ b, ∀ u ∈ us, ∀ l ∈ xorFalseClause v b, l.1.1 ≠ u := by
       intro b u hu l hl
       have hul : u.level + 1 = v.level := ((pyramid_adj).1 (hus_adj u hu)).1.symm
@@ -2152,9 +2151,9 @@ theorem regularRefutableInSize_xorPebbling_pyramid (h : ℕ) :
   have ht_lvl : t.level < h + 1 := by simp [t, PyramidVertex.top]
   obtain ⟨i₀, i₁, hi₀, hi₁, hc₀, hc₁, hp₀, hp₁⟩ := hdone₀ t ht_lvl
   have hs0_mem : xorTrueClause t false ∈ xorPebbling (pyramid h) t :=
-    List.mem_append_left _ List.mem_cons_self
+    xorTrueClause_mem_xorPebbling (pyramid h) t false
   have hs1_mem : xorTrueClause t true ∈ xorPebbling (pyramid h) t :=
-    List.mem_append_left _ (List.mem_cons_of_mem _ List.mem_cons_self)
+    xorTrueClause_mem_xorPebbling (pyramid h) t true
   let st₁ := st₀ ++ [.mem (xorTrueClause t false)]
   let st₂ := st₁ ++ [.mem (xorTrueClause t true)]
   have hext₀₁ := rawExtends_append_single st₀ (.mem (xorTrueClause t false))
@@ -2279,15 +2278,6 @@ end TreeLikeVsRegular
 
 section RegularVsGeneral
 
-private theorem sum_fin_two_pow (r : ℕ) : (∑ d : Fin r, 2 ^ d.val) = 2 ^ r - 1 := by
-  induction r with
-  | zero => simp only [Finset.univ_eq_empty, Finset.sum_empty, pow_zero, Nat.sub_self]
-  | succ r ih =>
-    rw [Fin.sum_univ_castSucc]
-    simp only [Fin.val_castSucc, Fin.val_last, ih, pow_succ]
-    have h1 : 1 ≤ 2 ^ r := Nat.one_le_two_pow
-    omega
-
 private theorem eq_of_forall_testBit_lt {a b q : ℕ} (ha : a < 2 ^ q) (hb : b < 2 ^ q)
     (h : ∀ j : Fin q, a.testBit j.val = b.testBit j.val) : a = b := by
   apply Nat.eq_of_testBit_eq
@@ -2331,7 +2321,7 @@ theorem card_xorDagVertex (r : ℕ) :
       left_inv := fun v => by cases v <;> rfl
       right_inv := by rintro (⟨_, _⟩ | ⟨_, _⟩) <;> rfl }
   rw [Fintype.card_congr e, Fintype.card_sum, Fintype.card_prod, Fintype.card_sigma]
-  simp only [Fintype.card_fin, sum_fin_two_pow]
+  simp only [Fintype.card_fin, Nat.sum_fin_two_pow]
 
 /-- Unique sink of `XorDagVertex r` (`tree 0 0`) for `r > 0`. -/
 @[expose] def xorSink (r : ℕ) (hr : 0 < r) : XorDagVertex r :=
@@ -2399,38 +2389,34 @@ private theorem xorPreds_height {r : ℕ} {v u₁ u₂ : XorDagVertex r}
 @[expose] def stoneBits (r : ℕ) : ℕ :=
   4 * Nat.clog 2 (Fintype.card (XorDagVertex r) + 2) + 8
 
-/-- Number of stones `2 ^ (stoneBits r)`. -/
-@[expose] def stoneCount (r : ℕ) : ℕ :=
-  2 ^ stoneBits r
-
 /-- Variables of the binary Stone principle over vertex type `V` with `2 ^ q` stones:
 `.inl (v, j)` encodes bit `j` of the stone on vertex `v`; `.inr s` says stone `s` is red. -/
 abbrev StoneVar (V : Type*) (q : ℕ) : Type _ :=
   (V × Fin q) ⊕ Fin (2 ^ q)
 
 /-- Disjunction forcing the stone on `v` not to equal `s`. -/
-@[expose] def stoneNeq {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) : Clause (StoneVar V q) :=
+private def stoneNeq {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) : Clause (StoneVar V q) :=
   List.ofFn fun j : Fin q => (.inl (v, j), !(s.val.testBit j.val))
 
 /-- Source clause `b_v = s → r_s`. -/
-@[expose] def stoneSourceClause {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
+private def stoneSourceClause {V : Type*} (q : ℕ) (v : V) (s : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q v s ++ [(.inr s, true)]
 
 /-- Internal propagation clause
 `b_v = s₃ ∧ b_{u₁} = s₁ ∧ b_{u₂} = s₂ ∧ r_{s₁} ∧ r_{s₂} → r_{s₃}`. -/
-@[expose] def stoneInternalClause {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
+private def stoneInternalClause {V : Type*} (q : ℕ) (v u₁ u₂ : V) (s₃ s₁ s₂ : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q v s₃ ++ stoneNeq q u₁ s₁ ++ stoneNeq q u₂ s₂ ++
     [(.inr s₁, false), (.inr s₂, false), (.inr s₃, true)]
 
 /-- Sink clause `b_t = s → ¬ r_s`. -/
-@[expose] def stoneSinkClause {V : Type*} (q : ℕ) (t : V) (s : Fin (2 ^ q)) :
+private def stoneSinkClause {V : Type*} (q : ℕ) (t : V) (s : Fin (2 ^ q)) :
     Clause (StoneVar V q) :=
   stoneNeq q t s ++ [(.inr s, false)]
 
 /-- The binary Stone CNF formula for a DAG `(preds, sink)` with `2 ^ q` stones. -/
-@[expose] noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
+noncomputable def binaryStoneCNF {V : Type*} [Fintype V]
     (preds : V → Option (V × V)) (sink : V) (q : ℕ) : CNF (StoneVar V q) :=
   let verts := (Finset.univ : Finset V).toList
   let stones := List.finRange (2 ^ q)
@@ -3351,20 +3337,20 @@ private theorem isOnPath_pred {r : ℕ} (hr10 : 10 ≤ r) (P : XorPath r) {v u�
         exact ⟨hge1, Fin.ext (by dsimp only; omega)⟩
 
 /-- Truth assignment induced by stone embedding `π`, path `P`, and unused-stone coloring `ρ`. -/
-private noncomputable def stoneAssign {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
-    (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) :
+private noncomputable def stoneAssign {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) :
     StoneVar (XorDagVertex r) (stoneBits r) → Bool
   | .inl (v, j) => (π v).val.testBit j.val
   | .inr s => Function.extend π (fun v => !(isOnPath P v)) ρ s
 
-private theorem stoneAssign_inr_image {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
-    (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) (v : XorDagVertex r) :
+private theorem stoneAssign_inr_image {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) (v : XorDagVertex r) :
     stoneAssign π P ρ (.inr (π v)) = !(isOnPath P v) := by
   dsimp only [stoneAssign]
   exact π.injective.extend_apply _ _ v
 
-private theorem stoneAssign_inr_notMem {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
-    (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) {s : Fin (stoneCount r)}
+private theorem stoneAssign_inr_notMem {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) {s : Fin (2 ^ stoneBits r)}
     (hs : ∀ v, π v ≠ s) : stoneAssign π P ρ (.inr s) = ρ s := by
   dsimp only [stoneAssign]
   exact Function.extend_apply' _ _ _ fun ⟨v, hv⟩ => hs v hv
@@ -3387,8 +3373,8 @@ private theorem xorPreds_eq_none_grid {r : ℕ} {v : XorDagVertex r}
       simp only [hd1, ↓reduceDIte] at h
       cases h
 
-private theorem not_eval_stoneAssign_grid_zero {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
-    (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) {hk : 0 < 2 ^ (r - 2) * r + 1}
+private theorem not_eval_stoneAssign_grid_zero {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) {hk : 0 < 2 ^ (r - 2) * r + 1}
     {x : Fin (2 ^ r)}
     (h : Literal.eval (stoneAssign π P ρ) (.inr (π (.grid ⟨0, hk⟩ x)), true) = false) : False := by
   rw [Literal.eval_mk, stoneAssign_inr_image] at h
@@ -3397,7 +3383,7 @@ private theorem not_eval_stoneAssign_grid_zero {r : ℕ} (π : XorDagVertex r �
   cases h
 
 private theorem stoneAssign_falsifies_layer1 {r : ℕ} (hr10 : 10 ≤ r)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool)
     {c : Clause (StoneVar (XorDagVertex r) (stoneBits r))}
     (hc : c ∈ binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r))
     (heval : c.eval (stoneAssign π P ρ) = false) :
@@ -3417,7 +3403,7 @@ private theorem stoneAssign_falsifies_layer1 {r : ℕ} (hr10 : 10 ≤ r)
   simp only [binaryStoneCNF, List.mem_append, List.mem_flatMap, List.mem_filter, List.mem_map,
     Finset.mem_toList, Finset.mem_univ, List.mem_finRange, true_and] at hc
   rcases hc with (⟨v, hvnone, s, rfl⟩ | ⟨v, hvp⟩) | ⟨s, rfl⟩
-  · simp only [stoneSourceClause, CNF.PebblingSpace.eval_clause_append, Clause.eval_cons,
+  · simp only [stoneSourceClause, Clause.eval_append, Clause.eval_cons,
       Clause.eval_nil, Bool.or_false, Bool.or_eq_false_iff] at heval
     have hs : s = π v := hneq_false v s heval.1
     obtain ⟨hk, x, rfl⟩ := xorPreds_eq_none_grid
@@ -3430,7 +3416,7 @@ private theorem stoneAssign_falsifies_layer1 {r : ℕ} (hr10 : 10 ≤ r)
       dsimp only at hvp
       simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hvp
       obtain ⟨s₃, s₁, s₂, rfl⟩ := hvp
-      simp only [stoneInternalClause, CNF.PebblingSpace.eval_clause_append, Clause.eval_cons,
+      simp only [stoneInternalClause, Clause.eval_append, Clause.eval_cons,
         Clause.eval_nil, Bool.or_false, Bool.or_eq_false_iff] at heval
       obtain ⟨⟨⟨hs₃_eq, hs₁_eq⟩, hs₂_eq⟩, hr₁, hr₂, hr₃⟩ := heval
       have hs₃ : s₃ = π v := hneq_false v s₃ hs₃_eq
@@ -3464,7 +3450,7 @@ private theorem stoneAssign_falsifies_layer1 {r : ℕ} (hr10 : 10 ≤ r)
         exact Or.inr (Or.inr (Or.inr (hs₃ ▸ rfl)))
       · simp only [stoneInternalClause, List.mem_append]
         exact Or.inl (Or.inl (Or.inl (hs₃ ▸ hl)))
-  · simp only [stoneSinkClause, CNF.PebblingSpace.eval_clause_append, Clause.eval_cons,
+  · simp only [stoneSinkClause, Clause.eval_append, Clause.eval_cons,
       Clause.eval_nil, Bool.or_false, Bool.or_eq_false_iff] at heval
     have hs : s = π (xorSink r hr) := hneq_false (xorSink r hr) s heval.1
     have hl_red := heval.2
@@ -3475,26 +3461,6 @@ private theorem stoneAssign_falsifies_layer1 {r : ℕ} (hr10 : 10 ≤ r)
 
 private def isLiveVar {V α : Type*} (D : DecisionDAG V α) (u : Fin D.size) (v : V) : Prop :=
   ∃ vs, D.Path u vs ∧ v ∈ vs
-
-private theorem path_exists_from {V α : Type*} (D : DecisionDAG V α) (u : Fin D.size) :
-    ∃ vs, D.Path u vs := by
-  have hind : ∀ n (u : Fin D.size), u.val ≤ n → ∃ vs, D.Path u vs := by
-    intro n
-    induction n with
-    | zero =>
-      intro u hu
-      cases h : D.step u with
-      | leaf a => exact ⟨[], .leaf h⟩
-      | branch v z o => exact Fin.elim0 ⟨z.val, Nat.lt_of_lt_of_le z.isLt hu⟩
-    | succ n ih =>
-      intro u hu
-      cases h : D.step u with
-      | leaf a => exact ⟨[], .leaf h⟩
-      | branch v z o =>
-        obtain ⟨vs, hvs⟩ := ih ⟨z.val, Nat.lt_trans z.isLt u.isLt⟩
-          (Nat.le_of_lt_succ (Nat.lt_of_lt_of_le z.isLt hu))
-        exact ⟨v :: vs, .branch_zero h hvs⟩
-  exact hind u.val u le_rfl
 
 private theorem evalFrom_eq_of_eq_on_live {V α : Type*} (D : DecisionDAG V α)
     {u : Fin D.size} {σ τ : V → Bool}
@@ -3515,7 +3481,7 @@ private theorem evalFrom_eq_of_eq_on_live {V α : Type*} (D : DecisionDAG V α)
       | branch v z o =>
         simp only [DecisionDAG.evalFrom, decisionDAGEval_branch _ hs]
         have hv_live : isLiveVar D u v := by
-          obtain ⟨vs, hvs⟩ := path_exists_from D ⟨z.val, Nat.lt_trans z.isLt u.isLt⟩
+          obtain ⟨vs, hvs⟩ := exists_path_from D ⟨z.val, Nat.lt_trans z.isLt u.isLt⟩
           exact ⟨v :: vs, .branch_zero hs hvs, List.mem_cons_self⟩
         rw [h v hv_live]
         cases htv : τ v
@@ -3571,7 +3537,7 @@ private theorem PrefixPath.snoc_one {V α : Type*} {D : DecisionDAG V α}
 private theorem PrefixPath.nodup {V α : Type*} {D : DecisionDAG V α}
     (hro : D.IsReadOnce) {u : Fin D.size} {pvars : List V}
     (hp : PrefixPath D D.start u pvars) : pvars.Nodup := by
-  obtain ⟨svars, hs⟩ := path_exists_from D u
+  obtain ⟨svars, hs⟩ := exists_path_from D u
   exact (List.nodup_append.1 (hro _ (hp.append_path hs))).1
 
 private theorem PrefixPath.not_isLiveVar {V α : Type*} {D : DecisionDAG V α}
@@ -3646,7 +3612,7 @@ open scoped Classical in
 private noncomputable def DeadRed {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) : Finset (Fin (stoneCount r)) :=
+    (u : Fin D.size) : Finset (Fin (2 ^ stoneBits r)) :=
   Finset.univ.filter fun s => ¬ isLiveVar D u (.inr s)
 
 open scoped Classical in
@@ -3768,7 +3734,7 @@ private theorem mem_touchedLayer1_iff {r : ℕ}
   simp only [Finset.notMem_empty, false_or]
 
 private noncomputable def queriedRedVerts {r : ℕ}
-    (π : XorDagVertex r ↪ Fin (stoneCount r))
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
     (acc : List (StoneVar (XorDagVertex r) (stoneBits r))) : Finset (XorDagVertex r) :=
   haveI : DecidablePred fun v => .inr (π v) ∈ acc := Classical.decPred _
   Finset.univ.filter fun v => .inr (π v) ∈ acc
@@ -3776,7 +3742,7 @@ private noncomputable def queriedRedVerts {r : ℕ}
 private noncomputable def stopPred {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r))
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
     (_ : Fin D.size) (acc : List (StoneVar (XorDagVertex r) (stoneBits r))) : Bool :=
   decide ((touchedLayer1 acc).card = 32 * 2 ^ (r - 7) ∨
     (queriedRedVerts π acc).card = 2 * 2 ^ (r - 7))
@@ -3788,16 +3754,16 @@ private noncomputable def cleanBlocksAbove {r : ℕ}
   (Finset.range (2 ^ (r - 2))).filter fun j =>
     blockOfVertex r v < j ∧ j < jMin ∧ ∀ u ∈ rv, blockOfVertex r u ≠ j
 
-private noncomputable def stoneVert? {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r)) :
-    Fin (stoneCount r) → Option (XorDagVertex r) :=
+private noncomputable def stoneVert? {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :
+    Fin (2 ^ stoneBits r) → Option (XorDagVertex r) :=
   Function.extend π some (fun _ => none)
 
-private theorem stoneVert?_apply {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
+private theorem stoneVert?_apply {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
     (v : XorDagVertex r) : stoneVert? π (π v) = some v :=
   π.injective.extend_apply some (fun _ => none) v
 
-private theorem stoneVert?_eq_some_iff {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
-    {s : Fin (stoneCount r)} {v : XorDagVertex r} :
+private theorem stoneVert?_eq_some_iff {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    {s : Fin (2 ^ stoneBits r)} {v : XorDagVertex r} :
     stoneVert? π s = some v ↔ π v = s := by
   constructor
   · intro h
@@ -3810,8 +3776,8 @@ private theorem stoneVert?_eq_some_iff {r : ℕ} (π : XorDagVertex r ↪ Fin (s
   · rintro rfl
     exact stoneVert?_apply π v
 
-private theorem stoneVert?_eq_none_iff {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
-    {s : Fin (stoneCount r)} :
+private theorem stoneVert?_eq_none_iff {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    {s : Fin (2 ^ stoneBits r)} :
     stoneVert? π s = none ↔ ∀ v, π v ≠ s := by
   constructor
   · intro h v hv
@@ -3823,8 +3789,8 @@ private theorem stoneVert?_eq_none_iff {r : ℕ} (π : XorDagVertex r ↪ Fin (s
 private noncomputable def firstJumpTrace {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (ρ : Fin (2 ^ stoneBits r) → Bool)
     (i : Fin D.size) (acc : List (StoneVar (XorDagVertex r) (stoneBits r))) :
     Option (ℕ × ℕ × XorDagVertex r × Finset (XorDagVertex r) × Fin D.size) :=
   if stopPred D π i acc then none
@@ -3849,7 +3815,7 @@ private noncomputable def firstJumpTrace {r : ℕ}
 termination_by i.val
 
 private theorem queriedRedVerts_insert {r : ℕ}
-    (π : XorDagVertex r ↪ Fin (stoneCount r))
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
     (var : StoneVar (XorDagVertex r) (stoneBits r))
     (acc : List (StoneVar (XorDagVertex r) (stoneBits r))) :
     queriedRedVerts π (var :: acc) =
@@ -3906,7 +3872,8 @@ private theorem card_touchedLayer1_cons_le {r : ℕ}
 private theorem tracePrefix_stop_card_le {r : ℕ} (_hr10 : 10 ≤ r)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (σ : StoneVar (XorDagVertex r) (stoneBits r) → Bool) :
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    (σ : StoneVar (XorDagVertex r) (stoneBits r) → Bool) :
     let res := (tracePrefix D (stopPred D π) σ D.start []).2
     (touchedLayer1 res).card ≤ 32 * 2 ^ (r - 7) ∧
     (queriedRedVerts π res).card ≤ 2 * 2 ^ (r - 7) := by
@@ -3957,7 +3924,7 @@ private theorem tracePrefix_acc_subset {V α : Type*} (D : DecisionDAG V α)
   rw [hres]
   exact List.mem_append_right _ hx
 
-private theorem queriedRedVerts_mono {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
+private theorem queriedRedVerts_mono {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
     {acc₁ acc₂ : List (StoneVar (XorDagVertex r) (stoneBits r))} (h : acc₁ ⊆ acc₂) :
     queriedRedVerts π acc₁ ⊆ queriedRedVerts π acc₂ := by
   intro v hv
@@ -3983,8 +3950,8 @@ private theorem two_pow_sub_two_eq {r : ℕ} (hr10 : 10 ≤ r) :
 private theorem clean_block_lt_of_firstJumpTrace_none {r : ℕ}
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    {π : XorDagVertex r ↪ Fin (stoneCount r)} {P : XorPath r}
-    {ρ : Fin (stoneCount r) → Bool} (i : Fin D.size)
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {P : XorPath r}
+    {ρ : Fin (2 ^ stoneBits r) → Bool} (i : Fin D.size)
     (acc : List (StoneVar (XorDagVertex r) (stoneBits r)))
     (hjmp : firstJumpTrace D π P ρ i acc = none)
     {j : ℕ} (hj : j < 2 ^ (r - 2))
@@ -4072,8 +4039,8 @@ private theorem clean_block_lt_of_firstJumpTrace_none {r : ℕ}
 private theorem not_isOnPath_of_firstJumpTrace_none {r : ℕ} (hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    {π : XorDagVertex r ↪ Fin (stoneCount r)} {P : XorPath r}
-    {ρ : Fin (stoneCount r) → Bool}
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {P : XorPath r}
+    {ρ : Fin (2 ^ stoneBits r) → Bool}
     (hnone : firstJumpTrace D π P ρ D.start [] = none) :
     let res := (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2
     ∀ v ∈ queriedRedVerts π res, blockOfVertex r v ≤ 28 * 2 ^ (r - 7) →
@@ -4103,7 +4070,7 @@ private theorem not_isOnPath_of_firstJumpTrace_none {r : ℕ} (hr10 : 10 ≤ r)
 private noncomputable def nthRedStep {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r))
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
     (σ : StoneVar (XorDagVertex r) (stoneBits r) → Bool)
     (tStep : ℕ) (i : Fin D.size) (acc : List (StoneVar (XorDagVertex r) (stoneBits r))) :
     Option (Fin D.size × Finset (XorDagVertex r) × XorDagVertex r) :=
@@ -4148,7 +4115,7 @@ private theorem isOnPath_shiftBlock_eq_of_mem_rv {r : ℕ} {P : XorPath r} {jSta
 private theorem nthRedStep_of_branch_cont {r : ℕ}
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    {π : XorDagVertex r ↪ Fin (stoneCount r)}
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)}
     {σ σ' : StoneVar (XorDagVertex r) (stoneBits r) → Bool}
     {tStep : ℕ} {i : Fin D.size} {acc : List (StoneVar (XorDagVertex r) (stoneBits r))}
     {var : StoneVar (XorDagVertex r) (stoneBits r)} {zero one : Fin i.val}
@@ -4180,14 +4147,14 @@ private theorem nthRedStep_of_branch_cont {r : ℕ}
 private theorem not_mem_queriedRedVerts_of_readOnce {r : ℕ}
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    (hro : D.IsReadOnce) {π : XorDagVertex r ↪ Fin (stoneCount r)}
+    (hro : D.IsReadOnce) {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)}
     {i : Fin D.size} {acc : List (StoneVar (XorDagVertex r) (stoneBits r))}
-    {stone : Fin (stoneCount r)} {zero one : Fin i.val} {v : XorDagVertex r}
+    {stone : Fin (2 ^ stoneBits r)} {zero one : Fin i.val} {v : XorDagVertex r}
     (hpre : PrefixPath D D.start i acc.reverse) (hst : D.step i = .branch (.inr stone) zero one)
     (hv_eq : π v = stone) : v ∉ queriedRedVerts π acc := by
   simp only [queriedRedVerts, Finset.mem_filter, Finset.mem_univ, true_and]
   intro hmem
-  obtain ⟨svars, hsvars⟩ := path_exists_from D ⟨zero.val, Nat.lt_trans zero.isLt i.isLt⟩
+  obtain ⟨svars, hsvars⟩ := exists_path_from D ⟨zero.val, Nat.lt_trans zero.isLt i.isLt⟩
   have hnd := List.nodup_append.1 (hro _ (hpre.append_path (.branch_zero hst hsvars)))
   exact hnd.2.2 (.inr stone) (by rwa [List.mem_reverse, ← hv_eq])
     (.inr stone) List.mem_cons_self rfl
@@ -4195,8 +4162,8 @@ private theorem not_mem_queriedRedVerts_of_readOnce {r : ℕ}
 private def FirstJumpProp {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (ρ : Fin (stoneCount r) → Bool) (tStep jStar : ℕ) (wTarget : XorDagVertex r)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (ρ : Fin (2 ^ stoneBits r) → Bool) (tStep jStar : ℕ) (wTarget : XorDagVertex r)
     (rvBefore : Finset (XorDagVertex r)) (nd : Fin D.size)
     (i : Fin D.size) (acc : List (StoneVar (XorDagVertex r) (stoneBits r))) : Prop :=
   tStep < 2 * 2 ^ (r - 7) ∧
@@ -4216,8 +4183,8 @@ private def FirstJumpProp {r : ℕ}
 private theorem firstJumpProp_of_cont {r : ℕ}
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    {π : XorDagVertex r ↪ Fin (stoneCount r)} {P : XorPath r}
-    {ρ : Fin (stoneCount r) → Bool} {tStep jStar : ℕ} {wTarget : XorDagVertex r}
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {P : XorPath r}
+    {ρ : Fin (2 ^ stoneBits r) → Bool} {tStep jStar : ℕ} {wTarget : XorDagVertex r}
     {rvBefore : Finset (XorDagVertex r)} {nd i : Fin D.size}
     {acc : List (StoneVar (XorDagVertex r) (stoneBits r))}
     {var : StoneVar (XorDagVertex r) (stoneBits r)} {zero one : Fin i.val}
@@ -4244,8 +4211,8 @@ private theorem firstJumpTrace_props_aux {r : ℕ}
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
     (hro : D.IsReadOnce)
-    {π : XorDagVertex r ↪ Fin (stoneCount r)} {P : XorPath r}
-    {ρ : Fin (stoneCount r) → Bool}
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {P : XorPath r}
+    {ρ : Fin (2 ^ stoneBits r) → Bool}
     {tStep jStar : ℕ} {wTarget : XorDagVertex r} {rvBefore : Finset (XorDagVertex r)}
     {nd : Fin D.size} (i : Fin D.size)
     (acc : List (StoneVar (XorDagVertex r) (stoneBits r)))
@@ -4302,7 +4269,7 @@ private theorem firstJumpTrace_props_aux {r : ℕ}
               fun δ _ _ _ _ _ =>
                 ⟨by rw [stoneAssign_inr_notMem π _ ρ ((stoneVert?_eq_none_iff π).1 hsv),
                     stoneAssign_inr_notMem π P ρ ((stoneVert?_eq_none_iff π).1 hsv)],
-                  fun (s' : Fin (stoneCount r)) _ h he => by
+                  fun (s' : Fin (2 ^ stoneBits r)) _ h he => by
                     rw [← Sum.inr.inj h, hsv] at he
                     cases he⟩
           | some v =>
@@ -4339,8 +4306,8 @@ private theorem firstJumpTrace_props {r : ℕ} (_hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
     (hro : D.IsReadOnce)
-    {π : XorDagVertex r ↪ Fin (stoneCount r)} {P : XorPath r}
-    {ρ : Fin (stoneCount r) → Bool}
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {P : XorPath r}
+    {ρ : Fin (2 ^ stoneBits r) → Bool}
     {tStep jStar : ℕ} {wTarget : XorDagVertex r} {rvBefore : Finset (XorDagVertex r)}
     {nd : Fin D.size}
     (hjmp : firstJumpTrace D π P ρ D.start [] = some (tStep, jStar, wTarget, rvBefore, nd)) :
@@ -4370,7 +4337,7 @@ open scoped Classical in
 private noncomputable def jumpGoodShifts {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (ρ : Fin (2 ^ stoneBits r) → Bool)
     (P : XorPath r) : Finset (Fin (2 ^ r)) :=
   match firstJumpTrace D π P ρ D.start [] with
   | none => ∅
@@ -4383,7 +4350,7 @@ open scoped Classical in
 private noncomputable def jumpFiber {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (ρ : Fin (2 ^ stoneBits r) → Bool)
     (P : XorPath r) : Finset (XorPath r) :=
   match firstJumpTrace D π P ρ D.start [] with
   | none => ∅
@@ -4393,7 +4360,7 @@ private theorem jumpFiber_card_ge {r : ℕ} (hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
     (hro : D.IsReadOnce)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (ρ : Fin (2 ^ stoneBits r) → Bool)
     {P : XorPath r} {tStep jStar : ℕ} {wTarget : XorDagVertex r}
     {rvBefore : Finset (XorDagVertex r)} {nd : Fin D.size}
     (hjmp : firstJumpTrace D π P ρ D.start [] = some (tStep, jStar, wTarget, rvBefore, nd)) :
@@ -4456,7 +4423,7 @@ private theorem jumpFiber_pairwiseDisjoint {r : ℕ} (hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
     (hro : D.IsReadOnce)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (ρ : Fin (2 ^ stoneBits r) → Bool)
     (tStep : ℕ) :
     ((Finset.univ.filter fun P : XorPath r =>
         (firstJumpTrace D π P ρ D.start []).map Prod.fst = some tStep :
@@ -4513,7 +4480,7 @@ private theorem jumpHit_card_le {r : ℕ} (hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
     (hro : D.IsReadOnce)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (ρ : Fin (stoneCount r) → Bool) :
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (ρ : Fin (2 ^ stoneBits r) → Bool) :
     (Finset.univ.filter fun P : XorPath r =>
       (firstJumpTrace D π P ρ D.start []).isSome).card * 63 ≤ Fintype.card (XorPath r) := by
   let T := 2 * 2 ^ (r - 7)
@@ -5024,7 +4991,7 @@ private theorem exists_clean_block_for_reroute {r : ℕ} (_hr10 : 10 ≤ r)
 private theorem reroutePath_agree_on_trace {r : ℕ} (hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    {π : XorDagVertex r ↪ Fin (stoneCount r)} {P : XorPath r} {ρ : Fin (stoneCount r) → Bool}
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {P : XorPath r} {ρ : Fin (2 ^ stoneBits r) → Bool}
     (hnone : firstJumpTrace D π P ρ D.start [] = none)
     {jStar : ℕ} {v_x y : Fin (2 ^ r)}
     (_hj2 : 2 ≤ jStar) (hjlt : jStar < 28 * 2 ^ (r - 7))
@@ -5074,7 +5041,7 @@ private theorem exists_clean_block_and_badPairs {r : ℕ} (hr10 : 10 ≤ r) (P :
 private theorem reroute_exists_avoiding {r : ℕ} (hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool)
     (forbid : Finset (Fin (2 ^ r))) (hforbid : forbid.card ≤ 32 * 2 ^ (r - 7) + 1) :
     let tr := tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []
     let R := queriedRedVerts π tr.2
@@ -5116,7 +5083,7 @@ private theorem no_leaf_of_not_jump {r : ℕ} (hr10 : 10 ≤ r)
     (_hro : D.IsReadOnce)
     (hfind : D.FindsFalsifiedClause
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
-    {π : XorDagVertex r ↪ Fin (stoneCount r)} {P : XorPath r} {ρ : Fin (stoneCount r) → Bool}
+    {π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {P : XorPath r} {ρ : Fin (2 ^ stoneBits r) → Bool}
     (hnone : firstJumpTrace D π P ρ D.start [] = none) :
     let tr := tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []
     stopPred D π tr.1 tr.2 = true := by
@@ -5246,9 +5213,9 @@ private theorem stoneBits_le (r : ℕ) (hr10 : 10 ≤ r) : stoneBits r ≤ 12 * 
     (Nat.clog_le_iff_le_pow one_lt_two).2 (card_xorDagVertex_le r hr10)
   omega
 
-private theorem stoneCount_ge_bound (r : ℕ) :
-    256 * (Fintype.card (XorDagVertex r) + 2) ^ 4 ≤ stoneCount r := by
-  rw [stoneCount, stoneBits]
+private theorem two_pow_stoneBits_ge_bound (r : ℕ) :
+    256 * (Fintype.card (XorDagVertex r) + 2) ^ 4 ≤ 2 ^ stoneBits r := by
+  rw [stoneBits]
   have hlog := Nat.le_pow_clog one_lt_two (Fintype.card (XorDagVertex r) + 2)
   have h4 : (Fintype.card (XorDagVertex r) + 2) ^ 4 ≤
       (2 ^ Nat.clog 2 (Fintype.card (XorDagVertex r) + 2)) ^ 4 :=
@@ -5261,17 +5228,17 @@ private theorem stoneCount_ge_bound (r : ℕ) :
         rw [← pow_add, add_comm 8]
 
 private theorem numeric_r10_bounds (r : ℕ) (hr10 : 10 ≤ r) :
-    32 * Fintype.card (XorDagVertex r) ^ 2 ≤ stoneCount r ∧
-    stoneCount r ^ (2 ^ r) ≤
-      2 * (stoneCount r - Fintype.card (XorDagVertex r)) ^ (2 ^ r) ∧
+    32 * Fintype.card (XorDagVertex r) ^ 2 ≤ 2 ^ stoneBits r ∧
+    (2 ^ stoneBits r) ^ (2 ^ r) ≤
+      2 * (2 ^ stoneBits r - Fintype.card (XorDagVertex r)) ^ (2 ^ r) ∧
     28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r * 2 ^ (8 * 2 ^ (r - 7)) ≤
       2 ^ Fintype.card (XorDagVertex r) := by
   let N := Fintype.card (XorDagVertex r)
-  have hm := stoneCount_ge_bound r
+  have hm := two_pow_stoneBits_ge_bound r
   have hN2_le : N ^ 2 ≤ (N + 2) ^ 4 :=
     calc N ^ 2 ≤ (N + 2) ^ 2 := Nat.pow_le_pow_left (by omega) 2
       _ ≤ (N + 2) ^ 4 := Nat.pow_le_pow_right (by omega) (by norm_num)
-  have h32 : 32 * N ^ 2 ≤ stoneCount r := by
+  have h32 : 32 * N ^ 2 ≤ 2 ^ stoneBits r := by
     have : 32 * N ^ 2 ≤ 256 * (N + 2) ^ 4 := by omega
     exact this.trans hm
   refine ⟨h32, ?_, ?_⟩
@@ -5279,31 +5246,33 @@ private theorem numeric_r10_bounds (r : ℕ) (hr10 : 10 ≤ r) :
     have hWN : 2 ^ r ≤ N := by
       have := card_xorDagVertex_ge r hr10
       exact (Nat.pow_le_pow_right two_pos (by omega : r ≤ 2 * r)).trans this
-    have hNm : N ≤ stoneCount r := by
+    have hNm : N ≤ 2 ^ stoneBits r := by
       have hN_ge := card_xorDagVertex_ge r hr10
       have hN1 : 1 ≤ N := (Nat.one_le_two_pow).trans hN_ge
       have hNN : N ≤ N ^ 2 := Nat.le_self_pow (by norm_num) N
       exact (hNN.trans (by omega : N ^ 2 ≤ 32 * N ^ 2)).trans h32
-    have hdiff := pow_sub_le_mul_pow (stoneCount r) N (2 ^ r) hNm hW_pos
-    have hmul : 2 * (2 ^ r * N) ≤ stoneCount r := by
+    have hdiff := pow_sub_le_mul_pow (2 ^ stoneBits r) N (2 ^ r) hNm hW_pos
+    have hmul : 2 * (2 ^ r * N) ≤ 2 ^ stoneBits r := by
       have : 2 * (2 ^ r * N) ≤ 32 * N ^ 2 := by nlinarith
       exact this.trans h32
-    have hm_pow : stoneCount r ^ (2 ^ r) = stoneCount r * stoneCount r ^ (2 ^ r - 1) := by
+    have hm_pow : (2 ^ stoneBits r) ^ (2 ^ r) =
+        2 ^ stoneBits r * (2 ^ stoneBits r) ^ (2 ^ r - 1) := by
       conv_lhs => rw [← Nat.sub_add_cancel hW_pos, pow_succ']
-    calc stoneCount r ^ (2 ^ r)
-        = 2 * stoneCount r ^ (2 ^ r) - stoneCount r ^ (2 ^ r) := by omega
-      _ ≤ 2 * stoneCount r ^ (2 ^ r) - 2 * (2 ^ r * N * stoneCount r ^ (2 ^ r - 1)) := by
-          have hle : 2 * (2 ^ r * N * stoneCount r ^ (2 ^ r - 1)) ≤ stoneCount r ^ (2 ^ r) := by
-            calc 2 * (2 ^ r * N * stoneCount r ^ (2 ^ r - 1))
-                = 2 * (2 ^ r * N) * stoneCount r ^ (2 ^ r - 1) := by ring
-              _ ≤ stoneCount r * stoneCount r ^ (2 ^ r - 1) := Nat.mul_le_mul_right _ hmul
-              _ = stoneCount r ^ (2 ^ r) := hm_pow.symm
+    calc (2 ^ stoneBits r) ^ (2 ^ r)
+        = 2 * (2 ^ stoneBits r) ^ (2 ^ r) - (2 ^ stoneBits r) ^ (2 ^ r) := by omega
+      _ ≤ 2 * (2 ^ stoneBits r) ^ (2 ^ r) - 2 * (2 ^ r * N * (2 ^ stoneBits r) ^ (2 ^ r - 1)) := by
+          have hle : 2 * (2 ^ r * N * (2 ^ stoneBits r) ^ (2 ^ r - 1)) ≤
+              (2 ^ stoneBits r) ^ (2 ^ r) := by
+            calc 2 * (2 ^ r * N * (2 ^ stoneBits r) ^ (2 ^ r - 1))
+                = 2 * (2 ^ r * N) * (2 ^ stoneBits r) ^ (2 ^ r - 1) := by ring
+              _ ≤ 2 ^ stoneBits r * (2 ^ stoneBits r) ^ (2 ^ r - 1) := Nat.mul_le_mul_right _ hmul
+              _ = (2 ^ stoneBits r) ^ (2 ^ r) := hm_pow.symm
           exact Nat.sub_le_sub_left hle _
-      _ ≤ 2 * stoneCount r ^ (2 ^ r) -
-            2 * (stoneCount r ^ (2 ^ r) - (stoneCount r - N) ^ (2 ^ r)) := by
+      _ ≤ 2 * (2 ^ stoneBits r) ^ (2 ^ r) -
+            2 * ((2 ^ stoneBits r) ^ (2 ^ r) - (2 ^ stoneBits r - N) ^ (2 ^ r)) := by
           exact Nat.sub_le_sub_left (Nat.mul_le_mul_left 2 hdiff) _
-      _ ≤ 2 * (stoneCount r - N) ^ (2 ^ r) := by
-          have hsub_le : (stoneCount r - N) ^ (2 ^ r) ≤ stoneCount r ^ (2 ^ r) :=
+      _ ≤ 2 * (2 ^ stoneBits r - N) ^ (2 ^ r) := by
+          have hsub_le : (2 ^ stoneBits r - N) ^ (2 ^ r) ≤ (2 ^ stoneBits r) ^ (2 ^ r) :=
             Nat.pow_le_pow_left (Nat.sub_le _ _) _
           omega
   · have hr_pow : 2 ^ r = 128 * 2 ^ (r - 7) := by
@@ -5470,7 +5439,8 @@ private theorem card_emb_hitting_ge_le {α β : Type*} [Fintype α] [Fintype β]
 private theorem reroute_exists_for_trace {r : ℕ} (hr10 : 10 ≤ r)
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) :
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (ρ : Fin (2 ^ stoneBits r) → Bool) :
     let tr := tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []
     let R := queriedRedVerts π tr.2
     ∃ (jStar : ℕ) (v_x y : Fin (2 ^ r)),
@@ -5480,18 +5450,18 @@ private theorem reroute_exists_for_trace {r : ℕ} (hr10 : 10 ≤ r)
   reroute_exists_avoiding hr10 (D := D) π P ρ _
     ((tracePrefix_stop_card_le hr10 D π (stoneAssign π P ρ)).1.trans (Nat.le_succ _))
 
-private noncomputable def overwriteAssign {r : ℕ} (π : XorDagVertex r ↪ Fin (stoneCount r))
-    (P' : XorPath r) (ρ : Fin (stoneCount r) → Bool) (hl1 : 1 < 2 ^ (r - 2) * r + 1)
-    (s₀ : Fin (stoneCount r)) : StoneVar (XorDagVertex r) (stoneBits r) → Bool
+private noncomputable def overwriteAssign {r : ℕ} (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    (P' : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) (hl1 : 1 < 2 ^ (r - 2) * r + 1)
+    (s₀ : Fin (2 ^ stoneBits r)) : StoneVar (XorDagVertex r) (stoneBits r) → Bool
   | .inl (v, j) =>
       if v = .grid ⟨1, hl1⟩ (pathGrid P' 1) then s₀.val.testBit j.val
       else stoneAssign π P' ρ (.inl (v, j))
   | .inr s => stoneAssign π P' ρ (.inr s)
 
 private theorem deadRed_overwrite_contradiction {r : ℕ} (hr10 : 10 ≤ r)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P' : XorPath r)
-    (ρ₁ ρ₂ : Fin (stoneCount r) → Bool)
-    {s₀ : Fin (stoneCount r)} (hs₀_not : ∀ v, π v ≠ s₀)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P' : XorPath r)
+    (ρ₁ ρ₂ : Fin (2 ^ stoneBits r) → Bool)
+    {s₀ : Fin (2 ^ stoneBits r)} (hs₀_not : ∀ v, π v ≠ s₀)
     (hρ₁ : ρ₁ s₀ = false) (hρ₂ : ρ₂ s₀ = true)
     (hl1 : 1 < 2 ^ (r - 2) * r + 1)
     {c : Clause (StoneVar (XorDagVertex r) (stoneBits r))}
@@ -5535,7 +5505,7 @@ private theorem deadRed_overwrite_contradiction {r : ℕ} (hr10 : 10 ≤ r)
   simp only [binaryStoneCNF, List.mem_append, List.mem_flatMap, List.mem_filter, List.mem_map,
     Finset.mem_toList, Finset.mem_univ, List.mem_finRange, true_and] at hc_mem
   rcases hc_mem with (⟨v, hvnone, s, rfl⟩ | ⟨v, hvp⟩) | ⟨s, rfl⟩
-  · simp only [stoneSourceClause, CNF.PebblingSpace.eval_clause_append, Clause.eval_cons,
+  · simp only [stoneSourceClause, Clause.eval_append, Clause.eval_cons,
       Clause.eval_nil, Bool.or_false, Bool.or_eq_false_iff] at hc₁
     obtain ⟨hk, x, rfl⟩ := xorPreds_eq_none_grid
       (by simpa only [Option.isNone_iff_eq_none] using hvnone)
@@ -5552,7 +5522,7 @@ private theorem deadRed_overwrite_contradiction {r : ℕ} (hr10 : 10 ≤ r)
       dsimp only at hvp
       simp only [List.mem_flatMap, List.mem_map, List.mem_finRange, true_and] at hvp
       obtain ⟨s₃, s₁, s₂, rfl⟩ := hvp
-      simp only [stoneInternalClause, CNF.PebblingSpace.eval_clause_append, Clause.eval_cons,
+      simp only [stoneInternalClause, Clause.eval_append, Clause.eval_cons,
         Clause.eval_nil, Bool.or_false, Bool.or_eq_false_iff] at hc₁ hc₂
       obtain ⟨⟨⟨hs₃_eq, hs₁_eq⟩, hs₂_eq⟩, hr₁, hr₂, hr₃⟩ := hc₁
       have hs₃ := hneq₁ v s₃ hs₃_eq
@@ -5576,7 +5546,7 @@ private theorem deadRed_overwrite_contradiction {r : ℕ} (hr10 : 10 ≤ r)
         rcases isOnPath_pred hr10 P' hxp hon_v hnot1 with hon_u₁ | hon_u₂
         · exact hpred_absurd (hneq₁ u₁ s₁ hs₁_eq) hr₁ hon_u₁
         · exact hpred_absurd (hneq₁ u₂ s₂ hs₂_eq) hr₂ hon_u₂
-  · simp only [stoneSinkClause, CNF.PebblingSpace.eval_clause_append, Clause.eval_cons,
+  · simp only [stoneSinkClause, Clause.eval_append, Clause.eval_cons,
       Clause.eval_nil, Bool.or_false, Bool.or_eq_false_iff] at hc₁
     have hne_v₁ : xorSink r hr ≠ v₁ := fun heq => by
       simp only [xorSink, v₁] at heq
@@ -5592,8 +5562,8 @@ private theorem deadRed_overwrite_contradiction {r : ℕ} (hr10 : 10 ≤ r)
 private noncomputable def rerouteTriple {r : ℕ} (hr10 : 10 ≤ r)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (ρ : Fin (stoneCount r) → Bool) :
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (ρ : Fin (2 ^ stoneBits r) → Bool) :
     Fin (28 * 2 ^ (r - 7)) × Fin (2 ^ r) × Fin (2 ^ r) :=
   let hex := reroute_exists_for_trace hr10 (D := D) π P ρ
   (⟨hex.choose, hex.choose_spec.choose_spec.choose_spec.2.1⟩,
@@ -5602,8 +5572,8 @@ private noncomputable def rerouteTriple {r : ℕ} (hr10 : 10 ≤ r)
 private theorem rerouteTriple_spec {r : ℕ} (hr10 : 10 ≤ r)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (ρ : Fin (stoneCount r) → Bool) :
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (ρ : Fin (2 ^ stoneBits r) → Bool) :
     let tr := tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []
     let R := queriedRedVerts π tr.2
     let t := rerouteTriple hr10 D π P ρ
@@ -5616,7 +5586,7 @@ private theorem rerouteTriple_spec {r : ℕ} (hr10 : 10 ≤ r)
 private theorem mem_deadRed_iff {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (s : Fin (stoneCount r)) :
+    (u : Fin D.size) (s : Fin (2 ^ stoneBits r)) :
     s ∈ DeadRed D u ↔ ¬ isLiveVar D u (.inr s) := by
   classical
   simp only [DeadRed, Finset.mem_filter, Finset.mem_univ, true_and]
@@ -5627,17 +5597,17 @@ private theorem deadRed_enc_inj_ordered {r : ℕ} (hr10 : 10 ≤ r)
     (_hro : D.IsReadOnce)
     (hfind : D.FindsFalsifiedClause
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
-    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (F : Finset (Fin (stoneCount r))) (hF_sub : F ⊆ DeadRed D u)
+    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (F : Finset (Fin (2 ^ stoneBits r))) (hF_sub : F ⊆ DeadRed D u)
     (hF_disj : ∀ s ∈ F, ∀ v, π v ≠ s)
-    {ρ₁ ρ₂ : Fin (stoneCount r) → Bool}
+    {ρ₁ ρ₂ : Fin (2 ^ stoneBits r) → Bool}
     (hnone₁ : firstJumpTrace D π P ρ₁ D.start [] = none)
     (hu₁ : (tracePrefix D (stopPred D π) (stoneAssign π P ρ₁) D.start []).1 = u)
     (hnone₂ : firstJumpTrace D π P ρ₂ D.start [] = none)
     (hu₂ : (tracePrefix D (stopPred D π) (stoneAssign π P ρ₂) D.start []).1 = u)
-    (hres_eq : (fun s : {s : Fin (stoneCount r) // s ∉ F} => ρ₁ s.val) = fun s => ρ₂ s.val)
+    (hres_eq : (fun s : {s : Fin (2 ^ stoneBits r) // s ∉ F} => ρ₁ s.val) = fun s => ρ₂ s.val)
     (htr_eq : rerouteTriple hr10 D π P ρ₁ = rerouteTriple hr10 D π P ρ₂)
-    {s₀ : Fin (stoneCount r)} (hs₀F : s₀ ∈ F)
+    {s₀ : Fin (2 ^ stoneBits r)} (hs₀F : s₀ ∈ F)
     (hρ₁_f : ρ₁ s₀ = false) (hρ₂_t : ρ₂ s₀ = true) :
     False := by
   have hr : 0 < r := by omega
@@ -5669,7 +5639,7 @@ private theorem deadRed_enc_inj_ordered {r : ℕ} (hr10 : 10 ≤ r)
     tracePrefix_spec D (stopPred D π) (stoneAssign π P ρ₁) D.start []
   obtain ⟨suff₂, hres₂, _, heval₂, _⟩ :=
     tracePrefix_spec D (stopPred D π) (stoneAssign π P ρ₂) D.start []
-  have hsuff_of : ∀ (ρ : Fin (stoneCount r) → Bool) (suff : List _),
+  have hsuff_of : ∀ (ρ : Fin (2 ^ stoneBits r) → Bool) (suff : List _),
       (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2 = suff.reverse ++ [] →
       v_x ∉ touchedLayer1 (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2 →
       (∀ var ∈ (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2,
@@ -5725,18 +5695,18 @@ private theorem deadRed_enc_inj {r : ℕ} (hr10 : 10 ≤ r)
     (hro : D.IsReadOnce)
     (hfind : D.FindsFalsifiedClause
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
-    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (F : Finset (Fin (stoneCount r))) (hF_sub : F ⊆ DeadRed D u)
+    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (F : Finset (Fin (2 ^ stoneBits r))) (hF_sub : F ⊆ DeadRed D u)
     (hF_disj : ∀ s ∈ F, ∀ v, π v ≠ s) :
     Set.InjOn
-      (fun ρ : Fin (stoneCount r) → Bool =>
-        (fun s : {s : Fin (stoneCount r) // s ∉ F} => ρ s.val, rerouteTriple hr10 D π P ρ))
-      {ρ : Fin (stoneCount r) → Bool |
+      (fun ρ : Fin (2 ^ stoneBits r) → Bool =>
+        (fun s : {s : Fin (2 ^ stoneBits r) // s ∉ F} => ρ s.val, rerouteTriple hr10 D π P ρ))
+      {ρ : Fin (2 ^ stoneBits r) → Bool |
         firstJumpTrace D π P ρ D.start [] = none ∧
         (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u} := by
   intro ρ₁ hρ₁ ρ₂ hρ₂ heq
   by_contra hne
-  have hres_eq : (fun s : {s : Fin (stoneCount r) // s ∉ F} => ρ₁ s.val) =
+  have hres_eq : (fun s : {s : Fin (2 ^ stoneBits r) // s ∉ F} => ρ₁ s.val) =
       (fun s => ρ₂ s.val) := congrArg Prod.fst heq
   have htr_eq : rerouteTriple hr10 D π P ρ₁ = rerouteTriple hr10 D π P ρ₂ := congrArg Prod.snd heq
   have hdiff : ∃ s₀, ρ₁ s₀ ≠ ρ₂ s₀ := by
@@ -5758,43 +5728,43 @@ private theorem deadRed_enc_inj {r : ℕ} (hr10 : 10 ≤ r)
 @[irreducible] private noncomputable def deadRhoSet {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r) :
-    Finset (Fin (stoneCount r) → Bool) :=
-  haveI : DecidablePred fun ρ : Fin (stoneCount r) → Bool =>
+    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r) :
+    Finset (Fin (2 ^ stoneBits r) → Bool) :=
+  haveI : DecidablePred fun ρ : Fin (2 ^ stoneBits r) → Bool =>
     firstJumpTrace D π P ρ D.start [] = none ∧
     (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u :=
     Classical.decPred _
-  Finset.univ.filter fun ρ : Fin (stoneCount r) → Bool =>
+  Finset.univ.filter fun ρ : Fin (2 ^ stoneBits r) → Bool =>
     firstJumpTrace D π P ρ D.start [] = none ∧
     (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u
 
 private theorem mem_deadRhoSet {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (ρ : Fin (stoneCount r) → Bool) :
+    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (ρ : Fin (2 ^ stoneBits r) → Bool) :
     ρ ∈ deadRhoSet D u π P ↔
       firstJumpTrace D π P ρ D.start [] = none ∧
       (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u := by
   unfold deadRhoSet
   simp only [Finset.mem_filter, Finset.mem_univ, true_and]
 
-private theorem deadRed_target_card (r : ℕ) (F : Finset (Fin (stoneCount r))) :
-    Fintype.card (({s : Fin (stoneCount r) // s ∉ F} → Bool) ×
+private theorem deadRed_target_card (r : ℕ) (F : Finset (Fin (2 ^ stoneBits r))) :
+    Fintype.card (({s : Fin (2 ^ stoneBits r) // s ∉ F} → Bool) ×
       Fin (28 * 2 ^ (r - 7)) × Fin (2 ^ r) × Fin (2 ^ r)) =
-      2 ^ (stoneCount r - F.card) * (28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r) := by
+      2 ^ (2 ^ stoneBits r - F.card) * (28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r) := by
   classical
-  have hsub : Fintype.card {s : Fin (stoneCount r) // s ∉ F} = stoneCount r - F.card := by
+  have hsub : Fintype.card {s : Fin (2 ^ stoneBits r) // s ∉ F} = 2 ^ stoneBits r - F.card := by
     rw [Fintype.card_subtype_compl, Fintype.card_coe, Fintype.card_fin]
   simp only [Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, hsub,
     Fintype.card_fin, mul_assoc]
 
 private theorem card_deadRho_le_of_inj {r : ℕ}
-    (S : Finset (Fin (stoneCount r) → Bool)) (F : Finset (Fin (stoneCount r)))
-    (enc : (Fin (stoneCount r) → Bool) → ({s : Fin (stoneCount r) // s ∉ F} → Bool) ×
+    (S : Finset (Fin (2 ^ stoneBits r) → Bool)) (F : Finset (Fin (2 ^ stoneBits r)))
+    (enc : (Fin (2 ^ stoneBits r) → Bool) → ({s : Fin (2 ^ stoneBits r) // s ∉ F} → Bool) ×
       Fin (28 * 2 ^ (r - 7)) × Fin (2 ^ r) × Fin (2 ^ r))
     (henc : Set.InjOn enc (S : Set _)) :
-    S.card ≤ 2 ^ (stoneCount r - F.card) * (28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r) := by
+    S.card ≤ 2 ^ (2 ^ stoneBits r - F.card) * (28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r) := by
   classical
   have hle := Finset.card_le_card_of_injOn enc (fun ρ _ => Finset.mem_univ (enc ρ)) henc
   rw [Finset.card_univ, deadRed_target_card r F] at hle
@@ -5806,12 +5776,12 @@ private theorem deadRed_parity_killer_of_F {r : ℕ} (hr10 : 10 ≤ r)
     (hro : D.IsReadOnce)
     (hfind : D.FindsFalsifiedClause
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
-    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (F : Finset (Fin (stoneCount r))) (hF_sub : F ⊆ DeadRed D u)
+    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (F : Finset (Fin (2 ^ stoneBits r))) (hF_sub : F ⊆ DeadRed D u)
     (hF_disj : ∀ s ∈ F, ∀ v, π v ≠ s)
     (hF_card : Fintype.card (XorDagVertex r) ≤ F.card) :
-    (deadRhoSet D u π P).card * 2 ^ (8 * 2 ^ (r - 7)) ≤ 2 ^ (stoneCount r) := by
-  let enc : (Fin (stoneCount r) → Bool) → ({s : Fin (stoneCount r) // s ∉ F} → Bool) ×
+    (deadRhoSet D u π P).card * 2 ^ (8 * 2 ^ (r - 7)) ≤ 2 ^ (2 ^ stoneBits r) := by
+  let enc : (Fin (2 ^ stoneBits r) → Bool) → ({s : Fin (2 ^ stoneBits r) // s ∉ F} → Bool) ×
       Fin (28 * 2 ^ (r - 7)) × Fin (2 ^ r) × Fin (2 ^ r) := fun ρ =>
     (fun s => ρ s.val, rerouteTriple hr10 D π P ρ)
   have henc_inj : Set.InjOn enc ((deadRhoSet D u π P : Finset _) : Set _) := by
@@ -5823,16 +5793,16 @@ private theorem deadRed_parity_killer_of_F {r : ℕ} (hr10 : 10 ≤ r)
   have hnum := (numeric_r10_bounds r hr10).2.2
   have hpow : 28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r * 2 ^ (8 * 2 ^ (r - 7)) ≤ 2 ^ F.card :=
     hnum.trans (Nat.pow_le_pow_right two_pos hF_card)
-  have hF_le : F.card ≤ stoneCount r := by
+  have hF_le : F.card ≤ 2 ^ stoneBits r := by
     simpa only [Finset.card_univ, Fintype.card_fin] using Finset.card_le_univ F
   calc (deadRhoSet D u π P).card * 2 ^ (8 * 2 ^ (r - 7))
-      ≤ (2 ^ (stoneCount r - F.card) * (28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r)) *
+      ≤ (2 ^ (2 ^ stoneBits r - F.card) * (28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r)) *
           2 ^ (8 * 2 ^ (r - 7)) := Nat.mul_le_mul_right _ hcard_target
-    _ = 2 ^ (stoneCount r - F.card) *
+    _ = 2 ^ (2 ^ stoneBits r - F.card) *
           (28 * 2 ^ (r - 7) * 2 ^ r * 2 ^ r * 2 ^ (8 * 2 ^ (r - 7))) :=
         mul_assoc _ _ _
-    _ ≤ 2 ^ (stoneCount r - F.card) * 2 ^ F.card := Nat.mul_le_mul_left _ hpow
-    _ = 2 ^ (stoneCount r) := by
+    _ ≤ 2 ^ (2 ^ stoneBits r - F.card) * 2 ^ F.card := Nat.mul_le_mul_left _ hpow
+    _ = 2 ^ (2 ^ stoneBits r) := by
         rw [← pow_add, Nat.sub_add_cancel hF_le]
 
 private theorem deadRed_parity_killer {r : ℕ} (hr10 : 10 ≤ r)
@@ -5843,10 +5813,10 @@ private theorem deadRed_parity_killer {r : ℕ} (hr10 : 10 ≤ r)
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
     (u : Fin D.size)
     (hdead : 2 * Fintype.card (XorDagVertex r) ≤ (DeadRed D u).card)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r) :
-    (deadRhoSet D u π P).card * 2 ^ (8 * 2 ^ (r - 7)) ≤ 2 ^ (stoneCount r) := by
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r) :
+    (deadRhoSet D u π P).card * 2 ^ (8 * 2 ^ (r - 7)) ≤ 2 ^ (2 ^ stoneBits r) := by
   classical
-  let F : Finset (Fin (stoneCount r)) := DeadRed D u \ Finset.univ.image π
+  let F : Finset (Fin (2 ^ stoneBits r)) := DeadRed D u \ Finset.univ.image π
   have hF_card : Fintype.card (XorDagVertex r) ≤ F.card := by
     have h3 : (Finset.univ.image π).card ≤ Fintype.card (XorDagVertex r) :=
       Finset.card_image_le.trans (by simp)
@@ -5860,8 +5830,8 @@ private noncomputable abbrev NonLayer1 (r : ℕ) (hl1 : 1 < 2 ^ (r - 2) * r + 1)
   {v : XorDagVertex r // ∀ x : Fin (2 ^ r), v ≠ .grid ⟨1, hl1⟩ x}
 
 private noncomputable def nonLayer1Embed {r : ℕ} (hl1 : 1 < 2 ^ (r - 2) * r + 1)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) :
-    NonLayer1 r hl1 ↪ Fin (stoneCount r) :=
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :
+    NonLayer1 r hl1 ↪ Fin (2 ^ stoneBits r) :=
   ⟨fun v => π v.val, fun _ _ h => Subtype.ext (π.injective h)⟩
 
 private theorem card_nonLayer1 (r : ℕ) (hl1 : 1 < 2 ^ (r - 2) * r + 1) :
@@ -5903,8 +5873,8 @@ private theorem flipBit_testBit_self {q : ℕ} (s : Fin (2 ^ q)) (j : Fin q) :
 private noncomputable def GoodCoords {r : ℕ} (hl1 : 1 < 2 ^ (r - 2) * r + 1)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r)
-    (ρ : Fin (stoneCount r) → Bool) : Finset (Fin (2 ^ r)) :=
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r)
+    (ρ : Fin (2 ^ stoneBits r) → Bool) : Finset (Fin (2 ^ r)) :=
   haveI : DecidablePred fun w : Fin (2 ^ r) =>
     .grid ⟨1, hl1⟩ w ∈ queriedRedVerts π
       (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2 := Classical.decPred _
@@ -5927,7 +5897,7 @@ private noncomputable def GoodCoords {r : ℕ} (hl1 : 1 < 2 ^ (r - 2) * r + 1)
 private theorem card_goodCoords_ge {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r - 2) * r + 1)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool)
     (htb : (touchedLayer1
       (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2).card =
       32 * 2 ^ (r - 7)) :
@@ -5979,8 +5949,8 @@ private theorem card_goodCoords_ge {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r
 private noncomputable def flipLayer1Coords {r : ℕ} (hl1 : 1 < 2 ^ (r - 2) * r + 1)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (stoneCount r))
-    (I : Finset (Fin (2 ^ r))) : Fin (2 ^ r) → Fin (stoneCount r) := fun w =>
+    (u : Fin D.size) (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r))
+    (I : Finset (Fin (2 ^ r))) : Fin (2 ^ r) → Fin (2 ^ stoneBits r) := fun w =>
   if w ∈ I then flipBit (π (.grid ⟨1, hl1⟩ w)) (unusedBit D u (.grid ⟨1, hl1⟩ w))
   else π (.grid ⟨1, hl1⟩ w)
 
@@ -5990,8 +5960,8 @@ private theorem case1_flipMap_inj_of_ne {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2
     (hro : D.IsReadOnce)
     (hfind : D.FindsFalsifiedClause
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
-    (u : Fin D.size) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool)
-    {π₁ π₂ : XorDagVertex r ↪ Fin (stoneCount r)} {I₁ I₂ : Finset (Fin (2 ^ r))}
+    (u : Fin D.size) (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool)
+    {π₁ π₂ : XorDagVertex r ↪ Fin (2 ^ stoneBits r)} {I₁ I₂ : Finset (Fin (2 ^ r))}
     (hnone₁ : firstJumpTrace D π₁ P ρ D.start [] = none)
     (hu₁ : (tracePrefix D (stopPred D π₁) (stoneAssign π₁ P ρ) D.start []).1 = u)
     (hu₂ : (tracePrefix D (stopPred D π₂) (stoneAssign π₂ P ρ) D.start []).1 = u)
@@ -6065,7 +6035,7 @@ private theorem case1_flipMap_inj_of_ne {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2
     cases (π₂ vStar).val.testBit j₁.val <;> cases (π₁ vStar).val.testBit j₁.val <;> decide
   have hflip := congrFun heq w₁
   simp only [flipLayer1Coords, hw₁_1, hw₁_not2, ↓reduceIte] at hflip
-  have hbit_flip := congrArg (fun s : Fin (stoneCount r) => s.val.testBit j₁.val) hflip
+  have hbit_flip := congrArg (fun s : Fin (2 ^ stoneBits r) => s.val.testBit j₁.val) hflip
   have hflip_bit : (flipBit (π₁ vStar) j₁).val.testBit j₁.val = !((π₁ vStar).val.testBit j₁.val) :=
     flipBit_testBit_self (π₁ vStar) j₁
   rw [hflip_bit, hbit_eq] at hbit_flip
@@ -6075,16 +6045,16 @@ private theorem case1_flipMap_inj_of_ne {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2
 private noncomputable def case1FiberSet {r : ℕ} (hl1 : 1 < 2 ^ (r - 2) * r + 1)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (π₀ : NonLayer1 r hl1 ↪ Fin (stoneCount r))
-    (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) :
-    Finset (XorDagVertex r ↪ Fin (stoneCount r)) :=
-  haveI : DecidablePred fun π : XorDagVertex r ↪ Fin (stoneCount r) =>
+    (u : Fin D.size) (π₀ : NonLayer1 r hl1 ↪ Fin (2 ^ stoneBits r))
+    (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) :
+    Finset (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :=
+  haveI : DecidablePred fun π : XorDagVertex r ↪ Fin (2 ^ stoneBits r) =>
     nonLayer1Embed hl1 π = π₀ ∧
     firstJumpTrace D π P ρ D.start [] = none ∧
     (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u ∧
     (touchedLayer1 (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2).card =
       32 * 2 ^ (r - 7) := Classical.decPred _
-  Finset.univ.filter fun π : XorDagVertex r ↪ Fin (stoneCount r) =>
+  Finset.univ.filter fun π : XorDagVertex r ↪ Fin (2 ^ stoneBits r) =>
     nonLayer1Embed hl1 π = π₀ ∧
     firstJumpTrace D π P ρ D.start [] = none ∧
     (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u ∧
@@ -6094,9 +6064,9 @@ private noncomputable def case1FiberSet {r : ℕ} (hl1 : 1 < 2 ^ (r - 2) * r + 1
 private theorem mem_case1FiberSet {r : ℕ} (hl1 : 1 < 2 ^ (r - 2) * r + 1)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (π₀ : NonLayer1 r hl1 ↪ Fin (stoneCount r))
-    (P : XorPath r) (ρ : Fin (stoneCount r) → Bool)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) :
+    (u : Fin D.size) (π₀ : NonLayer1 r hl1 ↪ Fin (2 ^ stoneBits r))
+    (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :
     π ∈ case1FiberSet hl1 D u π₀ P ρ ↔
       nonLayer1Embed hl1 π = π₀ ∧
       firstJumpTrace D π P ρ D.start [] = none ∧
@@ -6111,15 +6081,15 @@ private theorem case1_fiber_card_le {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (
     (hro : D.IsReadOnce)
     (hfind : D.FindsFalsifiedClause
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
-    (u : Fin D.size) (π₀ : NonLayer1 r hl1 ↪ Fin (stoneCount r))
-    (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) :
-    (case1FiberSet hl1 D u π₀ P ρ).card * 2 ^ (4 * 2 ^ (r - 7)) ≤ stoneCount r ^ (2 ^ r) := by
+    (u : Fin D.size) (π₀ : NonLayer1 r hl1 ↪ Fin (2 ^ stoneBits r))
+    (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) :
+    (case1FiberSet hl1 D u π₀ P ρ).card * 2 ^ (4 * 2 ^ (r - 7)) ≤ (2 ^ stoneBits r) ^ (2 ^ r) := by
   classical
   let fiber := case1FiberSet hl1 D u π₀ P ρ
   let t := 2 ^ (r - 7)
   let pairs := fiber.sigma fun π => (GoodCoords hl1 D π P ρ).powersetCard t
-  let flipMap : (Σ π : XorDagVertex r ↪ Fin (stoneCount r), Finset (Fin (2 ^ r))) →
-      (Fin (2 ^ r) → Fin (stoneCount r)) := fun p => flipLayer1Coords hl1 D u p.1 p.2
+  let flipMap : (Σ π : XorDagVertex r ↪ Fin (2 ^ stoneBits r), Finset (Fin (2 ^ r))) →
+      (Fin (2 ^ r) → Fin (2 ^ stoneBits r)) := fun p => flipLayer1Coords hl1 D u p.1 p.2
   have hinj : Set.InjOn flipMap (pairs : Set _) := by
     rintro ⟨π₁, I₁⟩ h₁ ⟨π₂, I₂⟩ h₂ heq
     simp only [Finset.mem_coe, pairs, Finset.mem_sigma, fiber, mem_case1FiberSet,
@@ -6159,7 +6129,7 @@ private theorem case1_fiber_card_le {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (
       rw [Finset.mem_sdiff] at hw₁_mem
       exact False.elim (case1_flipMap_inj_of_ne hr10 hl1 hro hfind u P ρ hnone₁ hu₁ hu₂
         w₁ hw₁_mem.1 hw₁_mem.2 (hI₁_sub hw₁_mem.1) heq)
-  have hpairs_le : pairs.card ≤ stoneCount r ^ (2 ^ r) := by
+  have hpairs_le : pairs.card ≤ (2 ^ stoneBits r) ^ (2 ^ r) := by
     have hle := Finset.card_le_card_of_injOn flipMap
       (fun p _ => Finset.mem_univ (flipMap p)) hinj
     simpa only [Finset.card_univ, Fintype.card_fun, Fintype.card_fin] using hle
@@ -6185,18 +6155,20 @@ private theorem case1_fiber_card_le {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (
 private noncomputable def omegaJump {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))) :
-    Finset ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+    Finset ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+      XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   haveI : DecidablePred fun ω :
-      (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool) =>
+      (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool) =>
       (firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start []).isSome = true := Classical.decPred _
   Finset.univ.filter fun ω => (firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start []).isSome = true
 
 private noncomputable def omegaDead {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))) :
-    Finset ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+    Finset ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+      XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   haveI : DecidablePred fun ω :
-      (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool) =>
+      (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool) =>
       firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
       2 * Fintype.card (XorDagVertex r) ≤
         (DeadRed D (tracePrefix D (stopPred D ω.1)
@@ -6211,9 +6183,10 @@ private noncomputable def omegaDead {r : ℕ}
 private noncomputable def omegaCase2 {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))) :
-    Finset ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+    Finset ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+      XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   haveI : DecidablePred fun ω :
-      (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool) =>
+      (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool) =>
       firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
       (DeadRed D (tracePrefix D (stopPred D ω.1) (stoneAssign ω.1 ω.2.1 ω.2.2) D.start []).1).card <
         2 * Fintype.card (XorDagVertex r) ∧
@@ -6231,9 +6204,10 @@ private noncomputable def omegaCase2 {r : ℕ}
 private noncomputable def omegaCase1 {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))) :
-    Finset ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+    Finset ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+      XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   haveI : DecidablePred fun ω :
-      (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool) =>
+      (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool) =>
       firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
       (touchedLayer1
         (tracePrefix D (stopPred D ω.1) (stoneAssign ω.1 ω.2.1 ω.2.2) D.start []).2).card =
@@ -6250,9 +6224,10 @@ private theorem jump_card_bound {r : ℕ} (hr10 : 10 ≤ r)
     (hro : D.IsReadOnce) :
     (omegaJump D).card * 63 ≤
       Fintype.card
-        ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) := by
+        ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+          XorPath r × (Fin (2 ^ stoneBits r) → Bool)) := by
   classical
-  let m := stoneCount r
+  let m := 2 ^ stoneBits r
   let Ω := (XorDagVertex r ↪ Fin m) × XorPath r × (Fin m → Bool)
   let e : Ω → ((XorDagVertex r ↪ Fin m) × (Fin m → Bool)) × XorPath r :=
     fun ⟨π, P, ρ⟩ => ((π, ρ), P)
@@ -6282,9 +6257,10 @@ private theorem jump_card_bound {r : ℕ} (hr10 : 10 ≤ r)
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
     (u : Fin D.size) :
-    Finset ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+    Finset ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+      XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   haveI : DecidablePred fun ω :
-      (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool) =>
+      (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool) =>
       firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
       (tracePrefix D (stopPred D ω.1) (stoneAssign ω.1 ω.2.1 ω.2.2) D.start []).1 = u ∧
       2 * Fintype.card (XorDagVertex r) ≤ (DeadRed D u).card := Classical.decPred _
@@ -6297,7 +6273,7 @@ private theorem mem_deadRedSlice {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
     (u : Fin D.size)
-    (ω : (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :
+    (ω : (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :
     ω ∈ deadRedSlice D u ↔
       firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
       (tracePrefix D (stopPred D ω.1) (stoneAssign ω.1 ω.2.1 ω.2.2) D.start []).1 = u ∧
@@ -6309,7 +6285,7 @@ private theorem mem_deadRhoSet_of_mem_deadRedSlice {r : ℕ}
     {D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r)))}
     {u : Fin D.size}
-    {g : (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)}
+    {g : (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)}
     (hg : g ∈ deadRedSlice D u) :
     g.2.2 ∈ deadRhoSet D u g.1 g.2.1 := by
   rw [mem_deadRedSlice] at hg
@@ -6324,32 +6300,33 @@ private theorem deadRed_slice_card_le {r : ℕ} (hr10 : 10 ≤ r)
     (u : Fin D.size) :
     (deadRedSlice D u).card * 2 ^ (8 * 2 ^ (r - 7)) ≤
       Fintype.card
-        ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) := by
-  let Ω := (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)
+        ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+          XorPath r × (Fin (2 ^ stoneBits r) → Bool)) := by
+  let Ω := (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)
   by_cases hdead : 2 * Fintype.card (XorDagVertex r) ≤ (DeadRed D u).card
   · let e : Ω →
-        ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r) × (Fin (stoneCount r) → Bool) :=
+        ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r) × (Fin (2 ^ stoneBits r) → Bool) :=
       fun g => ((g.1, g.2.1), g.2.2)
     have he : Function.Injective e := by
       rintro ⟨π₁, P₁, ρ₁⟩ ⟨π₂, P₂, ρ₂⟩ h
       simp only [e, Prod.mk.injEq] at h
       obtain ⟨⟨rfl, rfl⟩, rfl⟩ := h
       rfl
-    let sl : ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r) →
-        Finset (Fin (stoneCount r) → Bool) := fun p => deadRhoSet D u p.1 p.2
+    let sl : ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r) →
+        Finset (Fin (2 ^ stoneBits r) → Bool) := fun p => deadRhoSet D u p.1 p.2
     have hmem : ∀ g ∈ deadRedSlice D u, (e g).2 ∈ sl (e g).1 := by
       intro g hg
       dsimp only [e, sl]
       exact mem_deadRhoSet_of_mem_deadRedSlice hg
-    have hk : ∀ p : (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r,
-        (sl p).card * 2 ^ (8 * 2 ^ (r - 7)) ≤ 2 ^ (stoneCount r) :=
+    have hk : ∀ p : (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r,
+        (sl p).card * 2 ^ (8 * 2 ^ (r - 7)) ≤ 2 ^ (2 ^ stoneBits r) :=
       fun p => deadRed_parity_killer hr10 hro hfind u hdead p.1 p.2
     have h1 := card_le_card_prod_of_slices (deadRedSlice D u) e he sl hmem
-      (2 ^ (8 * 2 ^ (r - 7))) (2 ^ (stoneCount r)) hk
+      (2 ^ (8 * 2 ^ (r - 7))) (2 ^ (2 ^ stoneBits r)) hk
     rw [Fintype.card_prod] at h1
     calc (deadRedSlice D u).card * 2 ^ (8 * 2 ^ (r - 7))
-        ≤ Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) *
-            Fintype.card (XorPath r) * 2 ^ (stoneCount r) := h1
+        ≤ Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) *
+            Fintype.card (XorPath r) * 2 ^ (2 ^ stoneBits r) := h1
       _ = Fintype.card Ω := by
           simp only [Ω, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
             mul_assoc]
@@ -6397,7 +6374,7 @@ private theorem deadRed_card_bound {r : ℕ} (hr10 : 10 ≤ r)
     (hD_le : D.size ≤ 2 ^ (2 ^ (r - 7))) :
     (omegaDead D).card * 2 ^ (7 * 2 ^ (r - 7)) ≤
       Fintype.card
-        ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+        ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   card_bound_of_node_slices (c := 7) (slice := deadRedSlice D)
     (fun ω hω => by
       simp only [omegaDead, Finset.mem_filter, Finset.mem_univ, true_and] at hω
@@ -6409,9 +6386,10 @@ private noncomputable def case2Slice {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
     (u : Fin D.size) :
-    Finset ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+    Finset ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+      XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   haveI : DecidablePred fun ω :
-      (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool) =>
+      (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool) =>
       firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
       (DeadRed D u).card < 2 * Fintype.card (XorDagVertex r) ∧
       (tracePrefix D (stopPred D ω.1) (stoneAssign ω.1 ω.2.1 ω.2.2) D.start []).1 = u ∧
@@ -6430,7 +6408,7 @@ private theorem mem_case2Slice {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
     (u : Fin D.size)
-    (ω : (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :
+    (ω : (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :
     ω ∈ case2Slice D u ↔
       firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
       (DeadRed D u).card < 2 * Fintype.card (XorDagVertex r) ∧
@@ -6447,7 +6425,7 @@ private theorem case2_emb_bound {r : ℕ} (hr10 : 10 ≤ r)
     (hdead : (DeadRed D u).card < 2 * Fintype.card (XorDagVertex r)) :
     (embHittingSet (α := XorDagVertex r) (DeadRed D u) (2 * 2 ^ (r - 7))).card *
         2 ^ (6 * 2 ^ (r - 7)) ≤
-      Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) := by
+      Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := by
   have hk_N : 2 * 2 ^ (r - 7) ≤ Fintype.card (XorDagVertex r) := by
     have hN_ge := card_xorDagVertex_ge r hr10
     have h2t : 2 * 2 ^ (r - 7) = 2 ^ (r - 6) := by
@@ -6464,9 +6442,9 @@ private theorem case2_emb_bound {r : ℕ} (hr10 : 10 ≤ r)
   have hlt32 : Fintype.card (XorDagVertex r) ^ 2 < 32 * Fintype.card (XorDagVertex r) ^ 2 := by
     have := Nat.mul_lt_mul_of_pos_right (by decide : 1 < 32) hsq_pos
     simpa only [one_mul] using this
-  have hN_lt_m : Fintype.card (XorDagVertex r) < stoneCount r :=
+  have hN_lt_m : Fintype.card (XorDagVertex r) < 2 ^ stoneBits r :=
     (hNN.trans_lt hlt32).trans_le h32
-  have hNm' : Fintype.card (XorDagVertex r) ≤ Fintype.card (Fin (stoneCount r)) := by
+  have hNm' : Fintype.card (XorDagVertex r) ≤ Fintype.card (Fin (2 ^ stoneBits r)) := by
     rw [Fintype.card_fin]
     exact hN_lt_m.le
   have h16 : 2 ^ 3 * (Fintype.card (XorDagVertex r) * (DeadRed D u).card) ≤
@@ -6480,7 +6458,7 @@ private theorem case2_emb_bound {r : ℕ} (hr10 : 10 ≤ r)
           Nat.mul_le_mul_left 8 h1
       _ = 16 * Fintype.card (XorDagVertex r) ^ 2 := by ring
   have hpow_base : 2 ^ 3 * (Fintype.card (XorDagVertex r) * (DeadRed D u).card) ≤
-      stoneCount r - Fintype.card (XorDagVertex r) := by
+      2 ^ stoneBits r - Fintype.card (XorDagVertex r) := by
     refine Nat.le_sub_of_add_le ?_
     calc 2 ^ 3 * (Fintype.card (XorDagVertex r) * (DeadRed D u).card) +
           Fintype.card (XorDagVertex r)
@@ -6489,10 +6467,10 @@ private theorem case2_emb_bound {r : ℕ} (hr10 : 10 ≤ r)
       _ = 17 * Fintype.card (XorDagVertex r) ^ 2 := by ring
       _ ≤ 32 * Fintype.card (XorDagVertex r) ^ 2 :=
           Nat.mul_le_mul_right _ (by decide)
-      _ ≤ stoneCount r := h32
+      _ ≤ 2 ^ stoneBits r := h32
   have hpow_le : (2 ^ 3 * (Fintype.card (XorDagVertex r) * (DeadRed D u).card)) ^
         (2 * 2 ^ (r - 7)) ≤
-      (stoneCount r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) :=
+      (2 ^ stoneBits r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) :=
     Nat.pow_le_pow_left hpow_base (2 * 2 ^ (r - 7))
   have hhit :=
     card_emb_hitting_ge_le (α := XorDagVertex r) (DeadRed D u) (2 * 2 ^ (r - 7)) hk_N hNm'
@@ -6501,28 +6479,28 @@ private theorem case2_emb_bound {r : ℕ} (hr10 : 10 ≤ r)
     rw [← pow_mul, show 3 * (2 * 2 ^ (r - 7)) = 6 * 2 ^ (r - 7) by ring]
   have hfin : (embHittingSet (α := XorDagVertex r) (DeadRed D u) (2 * 2 ^ (r - 7))).card *
         2 ^ (6 * 2 ^ (r - 7)) *
-        (stoneCount r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) ≤
-      Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) *
-        (stoneCount r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) := by
+        (2 ^ stoneBits r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) ≤
+      Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) *
+        (2 ^ stoneBits r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) := by
     calc (embHittingSet (α := XorDagVertex r) (DeadRed D u) (2 * 2 ^ (r - 7))).card *
           2 ^ (6 * 2 ^ (r - 7)) *
-          (stoneCount r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7))
+          (2 ^ stoneBits r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7))
         = (embHittingSet (α := XorDagVertex r) (DeadRed D u) (2 * 2 ^ (r - 7))).card *
-            (stoneCount r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) *
+            (2 ^ stoneBits r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) *
             (2 ^ 3) ^ (2 * 2 ^ (r - 7)) := by
           rw [hpow6, mul_right_comm]
       _ ≤ ((Fintype.card (XorDagVertex r) * (DeadRed D u).card) ^ (2 * 2 ^ (r - 7)) *
-            Fintype.card (XorDagVertex r ↪ Fin (stoneCount r))) *
+            Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r))) *
             (2 ^ 3) ^ (2 * 2 ^ (r - 7)) :=
           Nat.mul_le_mul_right _ hhit
-      _ = Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) *
+      _ = Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) *
             (2 ^ 3 * (Fintype.card (XorDagVertex r) * (DeadRed D u).card)) ^
             (2 * 2 ^ (r - 7)) := by
           rw [mul_assoc, mul_comm (Fintype.card _) ((2 ^ 3) ^ (2 * 2 ^ (r - 7))), ← mul_assoc,
             ← mul_pow, mul_comm _ (Fintype.card _),
             mul_comm (Fintype.card (XorDagVertex r) * (DeadRed D u).card) (2 ^ 3)]
-      _ ≤ Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) *
-            (stoneCount r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) :=
+      _ ≤ Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) *
+            (2 ^ stoneBits r - Fintype.card (XorDagVertex r)) ^ (2 * 2 ^ (r - 7)) :=
           Nat.mul_le_mul_left _ hpow_le
   exact Nat.le_of_mul_le_mul_right hfin (Nat.pow_pos (Nat.sub_pos_of_lt hN_lt_m))
 
@@ -6532,12 +6510,13 @@ private theorem case2_slice_card_le {r : ℕ} (hr10 : 10 ≤ r)
     (hro : D.IsReadOnce) (u : Fin D.size) :
     (case2Slice D u).card * 2 ^ (6 * 2 ^ (r - 7)) ≤
       Fintype.card
-        ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) := by
+        ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+          XorPath r × (Fin (2 ^ stoneBits r) → Bool)) := by
   classical
-  let Ω := (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)
+  let Ω := (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)
   by_cases hdead : (DeadRed D u).card < 2 * Fintype.card (XorDagVertex r)
   · let e : Ω →
-        (XorPath r × (Fin (stoneCount r) → Bool)) × (XorDagVertex r ↪ Fin (stoneCount r)) :=
+        (XorPath r × (Fin (2 ^ stoneBits r) → Bool)) × (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :=
       fun ⟨π, P, ρ⟩ => ((P, ρ), π)
     have he : Function.Injective e := by
       rintro ⟨π₁, P₁, ρ₁⟩ ⟨π₂, P₂, ρ₂⟩ h
@@ -6545,8 +6524,8 @@ private theorem case2_slice_card_le {r : ℕ} (hr10 : 10 ≤ r)
       injection h1 with hP hρ
       subst hP hρ h2
       rfl
-    let sl : (XorPath r × (Fin (stoneCount r) → Bool)) →
-        Finset (XorDagVertex r ↪ Fin (stoneCount r)) :=
+    let sl : (XorPath r × (Fin (2 ^ stoneBits r) → Bool)) →
+        Finset (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :=
       fun _ => embHittingSet (α := XorDagVertex r) (DeadRed D u) (2 * 2 ^ (r - 7))
     have h1 := card_le_card_prod_of_slices (case2Slice D u) e he sl
       (fun ⟨π, P, ρ⟩ hω => by
@@ -6563,12 +6542,12 @@ private theorem case2_slice_card_le {r : ℕ} (hr10 : 10 ≤ r)
           exact hv
         rw [hu_eq] at hp
         exact (mem_deadRed_iff D u (π v)).2 (PrefixPath.not_isLiveVar hro hp hsuff))
-      (2 ^ (6 * 2 ^ (r - 7))) (Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)))
+      (2 ^ (6 * 2 ^ (r - 7))) (Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)))
       fun _ => case2_emb_bound hr10 hdead
     rw [Fintype.card_prod] at h1
     calc (case2Slice D u).card * 2 ^ (6 * 2 ^ (r - 7))
-        ≤ Fintype.card (XorPath r) * Fintype.card (Fin (stoneCount r) → Bool) *
-            Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) := h1
+        ≤ Fintype.card (XorPath r) * Fintype.card (Fin (2 ^ stoneBits r) → Bool) *
+            Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := h1
       _ = Fintype.card Ω := by
           simp only [Ω, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
           ring
@@ -6588,7 +6567,7 @@ private theorem case2_card_bound {r : ℕ} (hr10 : 10 ≤ r)
     (hD_le : D.size ≤ 2 ^ (2 ^ (r - 7))) :
     (omegaCase2 D).card * 2 ^ (5 * 2 ^ (r - 7)) ≤
       Fintype.card
-        ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) :=
+        ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)) :=
   card_bound_of_node_slices (c := 5) (slice := case2Slice D)
     (fun ω hω => by
       simp only [omegaCase2, Finset.mem_filter, Finset.mem_univ, true_and] at hω
@@ -6599,14 +6578,14 @@ private theorem case2_card_bound {r : ℕ} (hr10 : 10 ≤ r)
 private noncomputable def case1MidSet {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) :
-    Finset (XorDagVertex r ↪ Fin (stoneCount r)) :=
-  haveI : DecidablePred fun π : XorDagVertex r ↪ Fin (stoneCount r) =>
+    (u : Fin D.size) (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) :
+    Finset (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :=
+  haveI : DecidablePred fun π : XorDagVertex r ↪ Fin (2 ^ stoneBits r) =>
     firstJumpTrace D π P ρ D.start [] = none ∧
     (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u ∧
     (touchedLayer1 (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2).card =
       32 * 2 ^ (r - 7) := Classical.decPred _
-  Finset.univ.filter fun π : XorDagVertex r ↪ Fin (stoneCount r) =>
+  Finset.univ.filter fun π : XorDagVertex r ↪ Fin (2 ^ stoneBits r) =>
     firstJumpTrace D π P ρ D.start [] = none ∧
     (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u ∧
     (touchedLayer1 (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).2).card =
@@ -6615,8 +6594,8 @@ private noncomputable def case1MidSet {r : ℕ}
 private theorem mem_case1MidSet {r : ℕ}
     (D : DecisionDAG (StoneVar (XorDagVertex r) (stoneBits r))
       (Clause (StoneVar (XorDagVertex r) (stoneBits r))))
-    (u : Fin D.size) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool)
-    (π : XorDagVertex r ↪ Fin (stoneCount r)) :
+    (u : Fin D.size) (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool)
+    (π : XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :
     π ∈ case1MidSet D u P ρ ↔
       firstJumpTrace D π P ρ D.start [] = none ∧
       (tracePrefix D (stopPred D π) (stoneAssign π P ρ) D.start []).1 = u ∧
@@ -6630,17 +6609,17 @@ private theorem case1_mid_card_le {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r 
     (hro : D.IsReadOnce)
     (hfind : D.FindsFalsifiedClause
       (binaryStoneCNF (xorPreds r) (xorSink r (by omega)) (stoneBits r)))
-    (u : Fin D.size) (P : XorPath r) (ρ : Fin (stoneCount r) → Bool) :
+    (u : Fin D.size) (P : XorPath r) (ρ : Fin (2 ^ stoneBits r) → Bool) :
     (case1MidSet D u P ρ).card * 2 ^ (4 * 2 ^ (r - 7)) ≤
-      2 * Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) := by
+      2 * Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := by
   let N := Fintype.card (XorDagVertex r)
-  let m := stoneCount r
-  let e' : (XorDagVertex r ↪ Fin (stoneCount r)) →
-      (NonLayer1 r hl1 ↪ Fin (stoneCount r)) × (XorDagVertex r ↪ Fin (stoneCount r)) :=
+  let m := 2 ^ stoneBits r
+  let e' : (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) →
+      (NonLayer1 r hl1 ↪ Fin (2 ^ stoneBits r)) × (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :=
     fun π => (nonLayer1Embed hl1 π, π)
   have he' : Function.Injective e' := fun _ _ h => (Prod.mk.inj h).2
-  let fib : (NonLayer1 r hl1 ↪ Fin (stoneCount r)) →
-      Finset (XorDagVertex r ↪ Fin (stoneCount r)) := fun π₀ =>
+  let fib : (NonLayer1 r hl1 ↪ Fin (2 ^ stoneBits r)) →
+      Finset (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := fun π₀ =>
     case1FiberSet hl1 D u π₀ P ρ
   have hsum_fib := card_le_card_prod_of_slices (case1MidSet D u P ρ) e' he' fib
     (fun π hπ => by
@@ -6660,7 +6639,7 @@ private theorem case1_mid_card_le {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r 
     (Nat.pow_le_pow_left (by omega) (2 ^ r)).trans
       (Nat.pow_sub_le_descFactorial (m - Fintype.card (NonLayer1 r hl1)) (2 ^ r))
   calc (case1MidSet D u P ρ).card * 2 ^ (4 * 2 ^ (r - 7))
-      ≤ Fintype.card (NonLayer1 r hl1 ↪ Fin (stoneCount r)) * m ^ (2 ^ r) := hsum_fib
+      ≤ Fintype.card (NonLayer1 r hl1 ↪ Fin (2 ^ stoneBits r)) * m ^ (2 ^ r) := hsum_fib
     _ ≤ m.descFactorial (Fintype.card (NonLayer1 r hl1)) * (2 * (m - N) ^ (2 ^ r)) := by
         rw [Fintype.card_embedding_eq, Fintype.card_fin]
         exact Nat.mul_le_mul_left _ hm_pow
@@ -6669,7 +6648,7 @@ private theorem case1_mid_card_le {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r 
         have := Nat.mul_le_mul_left (m.descFactorial (Fintype.card (NonLayer1 r hl1))) hdesc_w
         nlinarith
     _ = 2 * m.descFactorial N := by rw [← descFactorial_add_right, hcnl]
-    _ = 2 * Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) := by
+    _ = 2 * Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := by
         rw [Fintype.card_embedding_eq, Fintype.card_fin]
 
 private theorem case1_card_bound {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r - 2) * r + 1)
@@ -6681,10 +6660,11 @@ private theorem case1_card_bound {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r -
     (hD_le : D.size ≤ 2 ^ (2 ^ (r - 7))) :
     (omegaCase1 D).card * 2 ^ (3 * 2 ^ (r - 7)) ≤
       2 * Fintype.card
-        ((XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)) := by
+        ((XorDagVertex r ↪ Fin (2 ^ stoneBits r)) ×
+          XorPath r × (Fin (2 ^ stoneBits r) → Bool)) := by
   classical
   let t := 2 ^ (r - 7)
-  let Ω := (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)
+  let Ω := (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)
   let slice : Fin D.size → Finset Ω := fun u => Finset.univ.filter fun ω =>
     firstJumpTrace D ω.1 ω.2.1 ω.2.2 D.start [] = none ∧
     (tracePrefix D (stopPred D ω.1) (stoneAssign ω.1 ω.2.1 ω.2.2) D.start []).1 = u ∧
@@ -6702,7 +6682,7 @@ private theorem case1_card_bound {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r -
   have hslice_le : ∀ u : Fin D.size, (slice u).card * 2 ^ (4 * t) ≤ 2 * Fintype.card Ω := by
     intro u
     let e : Ω →
-        (XorPath r × (Fin (stoneCount r) → Bool)) × (XorDagVertex r ↪ Fin (stoneCount r)) :=
+        (XorPath r × (Fin (2 ^ stoneBits r) → Bool)) × (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) :=
       fun ⟨π, P, ρ⟩ => ((P, ρ), π)
     have he : Function.Injective e := by
       rintro ⟨π₁, P₁, ρ₁⟩ ⟨π₂, P₂, ρ₂⟩ h
@@ -6710,30 +6690,30 @@ private theorem case1_card_bound {r : ℕ} (hr10 : 10 ≤ r) (hl1 : 1 < 2 ^ (r -
       injection h1 with hP hρ
       subst hP hρ h2
       rfl
-    let sl : (XorPath r × (Fin (stoneCount r) → Bool)) →
-        Finset (XorDagVertex r ↪ Fin (stoneCount r)) := fun ⟨P, ρ⟩ => case1MidSet D u P ρ
+    let sl : (XorPath r × (Fin (2 ^ stoneBits r) → Bool)) →
+        Finset (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := fun ⟨P, ρ⟩ => case1MidSet D u P ρ
     have h1 := card_le_card_prod_of_slices (slice u) e he sl
       (fun ⟨π, P, ρ⟩ hω => by
         simp only [slice, Finset.mem_filter, Finset.mem_univ, true_and] at hω
         exact (mem_case1MidSet D u P ρ π).2 hω)
-      (2 ^ (4 * t)) (2 * Fintype.card (XorDagVertex r ↪ Fin (stoneCount r))) fun ⟨P, ρ⟩ =>
+      (2 ^ (4 * t)) (2 * Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r))) fun ⟨P, ρ⟩ =>
         case1_mid_card_le hr10 hl1 hro hfind u P ρ
     rw [Fintype.card_prod] at h1
     calc (slice u).card * 2 ^ (4 * t)
-        ≤ Fintype.card (XorPath r) * Fintype.card (Fin (stoneCount r) → Bool) *
-            (2 * Fintype.card (XorDagVertex r ↪ Fin (stoneCount r))) := h1
+        ≤ Fintype.card (XorPath r) * Fintype.card (Fin (2 ^ stoneBits r) → Bool) *
+            (2 * Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r))) := h1
       _ = 2 * Fintype.card Ω := by
           simp only [Ω, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
           ring
   exact card_bound_of_node_slices (c := 3) (slice := slice) hsub1 hslice_le hD_le
 
 private theorem card_stoneEmb_pos {r : ℕ} (hr10 : 10 ≤ r) :
-    0 < Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) := by
+    0 < Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := by
   let N := Fintype.card (XorDagVertex r)
   have h32 := (numeric_r10_bounds r hr10).1
   have hN1 : 1 ≤ N := (Nat.one_le_two_pow).trans (card_xorDagVertex_ge r hr10)
   have hNN : N ≤ N ^ 2 := Nat.le_self_pow (by norm_num) N
-  have hNm : N ≤ stoneCount r := (hNN.trans (by omega : N ^ 2 ≤ 32 * N ^ 2)).trans h32
+  have hNm : N ≤ 2 ^ stoneBits r := (hNN.trans (by omega : N ^ 2 ≤ 32 * N ^ 2)).trans h32
   rw [Fintype.card_embedding_eq, Fintype.card_fin, Nat.descFactorial_eq_factorial_mul_choose]
   exact Nat.mul_pos (Nat.factorial_pos N) (Nat.choose_pos hNm)
 
@@ -6756,8 +6736,8 @@ theorem two_pow_le_size_decisionDAG_binaryStoneCNF {r : ℕ} (hr10 : 10 ≤ r)
   have hD_le : D.size ≤ 2 ^ (2 ^ (r - 7)) := by omega
   let t := 2 ^ (r - 7)
   let N := Fintype.card (XorDagVertex r)
-  let m := stoneCount r
-  let Ω := (XorDagVertex r ↪ Fin (stoneCount r)) × XorPath r × (Fin (stoneCount r) → Bool)
+  let m := 2 ^ stoneBits r
+  let Ω := (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) × XorPath r × (Fin (2 ^ stoneBits r) → Bool)
   let S_jump := omegaJump D
   let S_dead := omegaDead D
   let S_case2 := omegaCase2 D
@@ -6817,10 +6797,10 @@ theorem two_pow_le_size_decisionDAG_binaryStoneCNF {r : ℕ} (hr10 : 10 ≤ r)
       _ ≤ Fintype.card Ω + Fintype.card Ω + Fintype.card Ω + Fintype.card Ω := by omega
       _ = 4 * Fintype.card Ω := by ring
   have hΩ_pos : 0 < Fintype.card Ω := by
-    have h1 : 0 < Fintype.card (XorDagVertex r ↪ Fin (stoneCount r)) := card_stoneEmb_pos hr10
+    have h1 : 0 < Fintype.card (XorDagVertex r ↪ Fin (2 ^ stoneBits r)) := card_stoneEmb_pos hr10
     have h2 : 0 < Fintype.card (XorPath r) :=
       Fintype.card_pos_iff.2 ⟨⟨⟨0, Nat.two_pow_pos r⟩, fun _ => false⟩⟩
-    have h3 : 0 < 2 ^ (stoneCount r) := Nat.two_pow_pos (stoneCount r)
+    have h3 : 0 < 2 ^ (2 ^ stoneBits r) := Nat.two_pow_pos (2 ^ stoneBits r)
     simp only [Ω, Fintype.card_prod, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
     exact Nat.mul_pos h1 (Nat.mul_pos h2 h3)
   nlinarith
@@ -6837,12 +6817,12 @@ theorem two_pow_le_regularRefutableInSize_binaryStoneCNF {r s : ℕ} (hr10 : 10 
   exact (two_pow_le_size_decisionDAG_binaryStoneCNF hr10 hro hfind).trans hle
 
 /-- **`Regular ⊊ General`** (following the stone-formula paradigm of
-Alekhnovich–Johannsen–Pitassi–Urquhart [AlekhnovichJohannsenPitassiUrquhart2007], §§3–4): the
+Alekhnovich–Johannsen–Pitassi–Urquhart [AlekhnovichJohannsenPitassiUrquhart2007]): the
 variant `binaryStoneCNF` on `XorDagVertex` has `8 * V ^ 4`-size General Resolution refutations
 (`PolynomiallyBounded` in the number of variables `V`), while every polynomial bound on `V` is
 eventually strictly violated by every Regular Resolution refutation. Unlike the source's unary
 `P_{v,j}` Stone encoding on pebbling-hard graphs, this formalization uses binary stone variables
-`StoneVar` / `stoneNeq` on the bespoke XOR-grid-tree `xorPreds` with `2 ^ stoneBits r` stones
+`StoneVar` on the bespoke XOR-grid-tree `xorPreds` with `2 ^ stoneBits r` stones
 (`≥ 256 * (N + 2) ^ 4`) and an original regular lower bound `2 ^ (2 ^ (r - 7))`
 (`2 ^ Θ̃(V ^ (1 / 8))`). -/
 theorem regular_ssubset_general :
@@ -6928,7 +6908,7 @@ open Cslib.Pebbling CNF.PebblingSpace in
 `Tree-Like ⊆ Regular ⊆ General`, with strict superpolynomial separations `Tree-Like ⊊ Regular`
 (originally [Urquhart1995], proved here on `xorPebbling (pyramid h) (.top h)` via
 [Nordstrom2013], [Klawe1985], [EstebanToran2001], [Toran2004]) and `Regular ⊊ General`
-(adapted from [AlekhnovichJohannsenPitassiUrquhart2007], §§3–4 via the `binaryStoneCNF` variant
+(adapted from [AlekhnovichJohannsenPitassiUrquhart2007] via the `binaryStoneCNF` variant
 on `xorPreds` with binary `StoneVar` variables and `2 ^ (2 ^ (r - 7))` lower bound). -/
 theorem resolution_hierarchy :
     (∀ {V : Type*} [DecidableEq V] {φ : CNF V} (d : φ.Derivation []),

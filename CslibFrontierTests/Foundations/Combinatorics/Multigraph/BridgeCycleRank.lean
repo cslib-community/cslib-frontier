@@ -7,48 +7,23 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposition.Bounds
-import CslibFrontier.Logics.Propositional.Resolution.TseitinAutomatability.Inseparable
+import CslibFrontier.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 import Mathlib.Data.Fin.VecNotation
 
 /-!
-# Tests for treewidth inseparability, bridge cuts, and multigraph cycle-space rank
+# Tests for multigraph edge-deletion components, cycle-space rank, and bridge cuts
 
-Concrete finite-graph witnesses exercising `SimpleGraph.IsInseparable`,
-`SimpleGraph.exists_isInseparable_of_lt_treewidth`,
-`Cslib.Multigraph.treewidth_le_max_of_bridgeCut`,
+Concrete finite-multigraph witnesses exercising `Cslib.Multigraph.treewidth_le_max_of_bridgeCut`,
+`Cslib.Multigraph.IsBridgeless`, `Cslib.Multigraph.cycleRank`,
+`Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`,
 `Cslib.Multigraph.lt_three_mul_cycleRank_of_bridgeless`, and
-`Cslib.Multigraph.two_pow_cycleRank_mul_card_cycleSpace`, including a non-simple multigraph
-witness with parallel edges and a self-loop.
+`Cslib.Multigraph.compOf_insert_eq_of_not_mem_compOf` (including self-loop and already-deleted edge
+boundaries).
 -/
 
-namespace CslibFrontierTests.Logics.Propositional.Resolution.TseitinAutomatability.Inseparable
+namespace CslibFrontierTests.Foundations.Combinatorics.Multigraph.BridgeCycleRank
 
 open Cslib.Multigraph
-
-/-- On the empty graph on `Fin 4`, `Finset.univ` is not `1`-inseparable. -/
-example : ¬ (⊥ : SimpleGraph (Fin 4)).IsInseparable 1 Finset.univ := by
-  rintro ⟨-, h⟩
-  obtain ⟨v, hv, hvbig⟩ := h ∅ (by simp)
-  have hsub : SimpleGraph.induceComp (⊥ : SimpleGraph (Fin 4)) (Finset.univ \ ∅) v ⊆ {v} := by
-    intro w hw
-    obtain ⟨_, ⟨p⟩⟩ := (SimpleGraph.mem_induceComp hv).1 hw
-    cases p with
-    | nil => exact Finset.mem_singleton_self v
-    | cons hadj _ => exact False.elim hadj
-  have hle : (SimpleGraph.induceComp (⊥ : SimpleGraph (Fin 4)) (Finset.univ \ ∅) v ∩
-      Finset.univ).card ≤ 1 := by
-    rw [Finset.inter_univ]
-    exact (Finset.card_le_card hsub).trans (by simp)
-  omega
-
-/-- Concrete `K₆` witness (`tw = 5 > 4`): `exists_isInseparable_of_lt_treewidth` yields a
-`1`-inseparable set of size `4` in `⊤ : SimpleGraph (Fin 6)`. -/
-example : ∃ W : Finset (Fin 6), (⊤ : SimpleGraph (Fin 6)).IsInseparable 1 W := by
-  have htw : 4 < (⊤ : SimpleGraph (Fin 6)).treewidth := by
-    rw [SimpleGraph.treewidth_top]
-    decide
-  exact SimpleGraph.exists_isInseparable_of_lt_treewidth (k := 1) htw
 
 /-- On the single-edge bridge graph `K₂`, `treewidth_le_max_of_bridgeCut` applies to `{0}`. -/
 example :
@@ -87,6 +62,29 @@ example :
     rw [numComponents, components, show compOf ends Finset.univ = fun v => {v} from funext hcomp]
     decide
   simp [cycleRank, h1]
+
+/-- Boundary witness for `compOf_insert_eq_of_not_mem_compOf`: works without `e ∉ F` or `a ≠ b`,
+including inserting a self-loop `s(0, 0)` or an edge already in `F`. -/
+example :
+    let ends : Fin 2 → Sym2 (Fin 2) := ![s(0, 0), s(0, 1)]
+    compOf ends {1} 1 = compOf ends (insert 0 {1}) 1 ∧
+    compOf ends {1} 1 = compOf ends (insert 1 {1}) 1 := by
+  intro ends
+  have hnot : (1 : Fin 2) ∉ compOf ends {1} 0 := by
+    rw [mem_compOf]
+    rintro ⟨p⟩
+    cases p with
+    | cons hadj _ =>
+      obtain ⟨hne, e, heF, heends⟩ := hadj
+      fin_cases e
+      · rcases Sym2.eq_iff.1 heends with ⟨_, h⟩ | ⟨h, _⟩
+        · exact hne h
+        · exact hne h
+      · exact heF (Finset.mem_singleton_self 1)
+  exact ⟨(compOf_insert_eq_of_not_mem_compOf (ends := ends) (F := {1}) (e := (0 : Fin 2))
+      (a := 0) (b := 0) rfl hnot).symm,
+    (compOf_insert_eq_of_not_mem_compOf (ends := ends) (F := {1}) (e := (1 : Fin 2))
+      (a := 0) (b := 1) rfl hnot).symm⟩
 
 /-- On the bridgeless multigraph `K₄` (`4` vertices, `6` edges), `Finset.univ` is `1`-inseparable;
 deleting all `6` edges shatters it, exercising `lt_three_mul_cycleRank_of_bridgeless` and
@@ -140,4 +138,4 @@ example :
   exact ⟨hW, lt_three_mul_cycleRank_of_bridgeless hbr hW hshat,
     two_pow_cycleRank_mul_card_cycleSpace hbr.connected Finset.univ⟩
 
-end CslibFrontierTests.Logics.Propositional.Resolution.TseitinAutomatability.Inseparable
+end CslibFrontierTests.Foundations.Combinatorics.Multigraph.BridgeCycleRank
