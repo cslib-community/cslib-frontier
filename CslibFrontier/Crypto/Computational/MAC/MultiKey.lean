@@ -135,7 +135,8 @@ theorem MACScheme.eval_multiKeyVqWordGame (M : MACScheme) (n count : ℕ)
     (M.multiKeyVqWordGame n count adversary).eval =
       (multiKeyVqForgeExperiment (M.keyGen n) M.sign M.verify
         (ProbOracleComp.simulate (multiKeyVqQueryToTyped (M.msgLen n) count) adversary)).eval := by
-  simp only [MACScheme.multiKeyVqWordGame, multiKeyVqForgeExperiment, vqForgeExperiment,
+  simp only [MACScheme.multiKeyVqWordGame, multiKeyVqForgeExperiment,
+    vqForgeExperimentWithFreshness,
     pmf_norm, ProbOracleComp.eval_runState, ProbOracleComp.runWith_simulate]
   refine congrArg (PMF.bind _) (funext fun keys => ?_)
   congr 1
@@ -335,7 +336,7 @@ private theorem runWith_multiKeyVqWordStep (M : MACScheme) {count : ℕ}
         simp only [Bool.false_eq_true, ↓reduceIte, hmsg, bne_self_eq_false, Bool.or_false,
           show (indexedWordState st).won = false by simp [indexedWordState, hn],
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          recordFirstWinningSlot, stopped, recordWinningSlots, vqOracle, Signer.ofSign,
+          recordFirstWinningSlot, stopped, recordWinningSlots, vqOracle, vqOracleWithFreshness,
           pmf_norm]
         rw [hsign]
         by_cases hi : (⟨(undelimit raw).length, valid⟩ : Fin (count + 1)) = slot <;>
@@ -355,7 +356,8 @@ private theorem runWith_multiKeyVqWordStep (M : MACScheme) {count : ℕ}
         simp only [Bool.false_eq_true, ↓reduceIte, hmsg, bne_self_eq_false, Bool.or_false,
           show (indexedWordState st).won = false by simp [indexedWordState, hn],
           ProbOracleComp.runWith_map, ProbOracleComp.runWith_query,
-          recordFirstWinningSlot, stopped, recordWinningSlots, vqOracle, pmf_norm, hf]
+          recordFirstWinningSlot, stopped, recordWinningSlots, vqOracle, vqOracleWithFreshness,
+          pmf_norm, hf]
         rw [hverify, freshPair_challengerWordState]
         let msg := undelimit (dropDelimited raw)
         let tag := dropDelimited (dropDelimited raw)
@@ -581,7 +583,8 @@ private theorem eval_multiKeyVqWordReduction (M : MACScheme) (tagLimit : ℕ →
               (ProbOracleComp.simulate
                 (multiKeyVqQueryToTyped (M.msgLen n) (choice.additionalKeys + 1))
                 (A n choice.aux)))).eval := by
-  simp only [MACScheme.sufCmaVqGame, MACScheme.multiKeyVqWordReduction, vqForgeExperiment,
+  simp only [MACScheme.sufCmaVqGame, MACScheme.multiKeyVqWordReduction,
+    vqForgeExperimentWithFreshness,
     multiKeyVqToSingleDyadicForger, pmf_norm, ProbOracleComp.eval_run_interpret_eq_runWith,
     ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
     PMF.bind_comm (M.keyGen n).eval]
@@ -594,7 +597,7 @@ private theorem eval_multiKeyVqWordReduction (M : MACScheme) (tagLimit : ℕ →
       (ProbOracleComp.simulate
         (multiKeyVqQueryToTyped (M.msgLen n) (choice.additionalKeys + 1)) (A n choice.aux))
     simpa only [valid, Nat.lt_succ_iff, ite_true, dite_true, MACScheme.sufCmaVqGame,
-      vqForgeExperiment, pmf_norm, ProbOracleComp.eval_run_interpret_eq_runWith,
+      vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_run_interpret_eq_runWith,
       ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind] using
       hword.trans htyped.symm
   · simp [valid, runWith_norm, pmf_norm]

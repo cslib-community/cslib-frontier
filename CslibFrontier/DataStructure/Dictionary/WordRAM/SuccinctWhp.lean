@@ -10,8 +10,9 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpTickHealProg
 public import CslibFrontier.DataStructure.WordRAM.Randomized.HighProbability
+import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Independence
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.SupportTsum
 import CslibFrontier.Probability.PMF.Uniform
@@ -1049,34 +1050,27 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
       exec_initFastTail henv hi.1 hi.2.1 hi.2.2.1 hi.2.2.2.1 hi.2.2.2.2.1 hi.2.2.2.2.2
     let detOut (y₂ : Data rWhp) : Data rWhp × ℕ :=
       if hi : hasInv y₂ then Classical.choose (tailEx y₂ hi) else (y₂, 0)
-    let m_tail (y₂ : Data rWhp) : ProbComp (Data rWhp × ℕ) := pure (detOut y₂)
-    let m₀ : ProbComp (Data rWhp × ℕ) := do
-      let z₁₂ ← m₁₂
-      let z_t ← m_tail z₁₂.1
-      pure (z_t.1, z₁₂.2 + z_t.2)
+    let m₀ : ProbComp (Data rWhp × ℕ) :=
+      (fun z => ((detOut z.1).1, z.2 + (detOut z.1).2)) <$> m₁₂
     let ν₀ : PMF (SeedWhp c U n_max × Data rWhp) :=
       m₁₂.eval.map fun z₁₂ => (extPair z₁₂.1, (detOut z₁₂.1).1)
     have hex_all : ExecRand w (subroutineCode c U V w n_max).initSetup x₁ m₀ := by
       simp only [subroutineCode, initSetupCode, hsm, ↓reduceIte]
-      refine ExecRand.seq hex₁₂ (m₂ := m_tail) fun z₁₂ hz₁₂ => ?_
-      have hi : hasInv z₁₂.1 := (hm₁₂_supp z₁₂ hz₁₂).1
-      dsimp only [m_tail, detOut]
-      rw [dite_eq_left hi]
-      exact (Classical.choose_spec (tailEx z₁₂.1 hi)).2.1.execRand
+      refine hex₁₂.seq_det (f := fun y => (detOut y).1) (n₂ := fun y => (detOut y).2)
+        fun y n hz => ?_
+      have hi := (hm₁₂_supp (y, n) hz).1
+      simpa only [detOut, dite_eq_left hi] using (Classical.choose_spec (tailEx y hi)).2.1
     have hqb : OracleComp.IsQueryBounded m₀ (initSetupRandCalls c w n_max) := by
       unfold initSetupRandCalls
       rw [ite_eq_right hsm]
       have hqb₁₂ : m₁₂.IsQueryBounded _ :=
         (isQueryBounded_resampleStage _).bind fun _ =>
           (isQueryBounded_resampleStage _).bind fun _ => .pure _ 0
-      simpa only [m₀, m_tail, pure_bind, Nat.add_zero] using hqb₁₂.bind fun _ => .pure _ 0
+      simpa only [m₀, OracleComp.IsQueryBounded, OracleComp.isCostBounded_map_iff, Nat.add_zero]
+        using hqb₁₂
     have htime : ∀ z ∈ m₀.support, z.2 ≤ initSetupSteps c w n_max := by
       intro z hz_mem
-      dsimp only [m₀] at hz_mem
-      obtain ⟨z₁₂, hz₁₂, hrest⟩ := OracleComp.mem_supportWith_bind_iff.mp hz_mem
-      obtain ⟨z_t, hz_t, hp⟩ := OracleComp.mem_supportWith_bind_iff.mp hrest
-      cases OracleComp.eq_of_mem_supportWith_pure hz_t
-      cases OracleComp.eq_of_mem_supportWith_pure hp
+      obtain ⟨z₁₂, hz₁₂, rfl⟩ := OracleComp.mem_supportWith_map_iff.mp hz_mem
       obtain ⟨hi, _, hst₁₂⟩ := hm₁₂_supp z₁₂ hz₁₂
       have hle_t : (detOut z₁₂.1).2 ≤
           68 + realizes_initFastGen.factor * (initFastCostWhp n_max + 1) := by
@@ -1084,10 +1078,7 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
       simp only [initSetupSteps, hsm, ↓reduceIte]
       omega
     have hsnd : ν₀.map Prod.snd = (Prod.fst <$> m₀).eval := by
-      have hm₀_eq : (Prod.fst <$> m₀) = (fun z₁₂ => (detOut z₁₂.1).1) <$> m₁₂ := by
-        simp [m₀, m_tail, ← bind_pure_comp, bind_assoc]
-      rw [hm₀_eq, ProbComp.eval_map]
-      simp [ν₀, PMF.map_comp, Function.comp_def]
+      simp only [ν₀, m₀, ProbComp.eval_map, PMF.map_comp, Function.comp_def]
     have hfst : ∀ θ, (ν₀.map Prod.fst) θ ≤ 1 * (seedLawWhp c U n_max) θ := by
       have hmap_fst : ν₀.map Prod.fst = seedLawWhp c U n_max := by
         have hunif {off M : ℕ} (hM : M ≤ w) (y : Data rWhp) :
@@ -1099,28 +1090,17 @@ private theorem setup_exec_whp {c U V w n_max base : ℕ}
           rw [resampleStage, ProbComp.eval_map, PMF.map_comp]
           exact BitPackedDoubleTabulation.map_extractSeed_eval_resampleComp hw hbc_le hM _
         dsimp only [ν₀, m₁₂]
-        rw [PMF.map_comp, Function.comp_def, ProbComp.eval_bind, PMF.map_bind]
-        have hinner : ∀ z₁ ∈ m₁.eval.support,
-            ((do let z₂ ← m₂_of z₁.1; pure (z₂.1, z₁.2 + z₂.2)).eval).map
-              (fun z₁₂ : Data rWhp × ℕ => extPair z₁₂.1) =
-            (PMF.uniformOfFintype (FpSeed c U n_max)).map
-              (fun θ₂ => (ext₁ z₁.1.mem, θ₂)) := fun z₁ hz₁ => by
+        rw [PMF.map_comp, Function.comp_def, ProbComp.eval_bind]
+        refine (Cslib.Probability.PMF.map_bind_pair_eq_of_fixed_second _ _ _
+          (fun z₁ : Data rWhp × ℕ => ext₁ z₁.1.mem) (PMF.uniformOfFintype (FpSeed c U n_max))
+          ?_).trans ?_
+        · intro z₁ hz₁
           rw [ProbComp.support_eval] at hz₁
           rw [bind_pure_comp, ProbComp.eval_map, PMF.map_comp]
-          have hcongr : (m₂_of z₁.1).eval.map
-              ((fun z₁₂ : Data rWhp × ℕ => extPair z₁₂.1) ∘
-                fun z₂ : Data rWhp × ℕ => (z₂.1, z₁.2 + z₂.2)) =
-              (m₂_of z₁.1).eval.map
-                ((fun θ₂ => (ext₁ z₁.1.mem, θ₂)) ∘ fun z₂ : Data rWhp × ℕ => ext₂ z₂.1.mem) :=
-            Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z₂ hz₂ =>
-              (hy₂_pair z₁ hz₁ z₂ (ProbComp.support_eval _ ▸ hz₂)).1
-          rw [hcongr, ← PMF.map_comp, hunif hfp_le z₁.1]
-        rw [Cslib.Probability.PMF.bind_congr_on_support _ _ _ hinner]
-        refine (PMF.bind_map _ (fun z₁ : Data rWhp × ℕ => ext₁ z₁.1.mem)
-          (fun θ₁ => (PMF.uniformOfFintype (FpSeed c U n_max)).map (fun θ₂ => (θ₁, θ₂)))).symm.trans
-          ?_
-        rw [hunif hb_le x₁]
-        exact PMF.uniformOfFintype_prod _ _
+          rw [← hunif hfp_le z₁.1, PMF.map_comp]
+          exact Cslib.Probability.PMF.map_congr_on_support _ _ _ fun z₂ hz₂ =>
+            (hy₂_pair z₁ hz₁ z₂ (ProbComp.support_eval _ ▸ hz₂)).1
+        · rw [hunif hb_le x₁, PMF.uniformOfFintype_prod]
       exact fun θ => by rw [hmap_fst, one_mul]
     refine ⟨m₀, ν₀, hex_all, hqb, htime, hsnd, hfst, fun p hp => ?_⟩
     obtain ⟨z₁₂, hz₁₂, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hp

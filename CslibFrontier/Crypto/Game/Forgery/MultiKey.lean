@@ -120,7 +120,8 @@ theorem eval_multiKeyVqForgeExperiment_one {K M Tag : Type} [Inhabited Tag] [Dec
     (multiKeyVqForgeExperiment keyGen sign verify (vqForgerAtKey (0 : Fin 1) A)).eval =
       (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign)
         (fun () => verify) (fun () => A)).eval := by
-  simp only [multiKeyVqForgeExperiment, vqForgeExperiment, pmf_norm, OracleComp.replicateFin_succ,
+  simp only [multiKeyVqForgeExperiment, vqForgeExperimentWithFreshness, pmf_norm,
+    OracleComp.replicateFin_succ,
     OracleComp.replicateFin_zero, ProbOracleComp.eval_runState,
     vqForgerAtKey, ProbOracleComp.runWith_simulate]
   refine congrArg (PMF.bind keyGen.eval) (funext fun k => ?_)
@@ -140,11 +141,12 @@ theorem eval_multiKeyVqForgeExperiment_one {K M Tag : Type} [Inhabited Tag] [Dec
         p.bind fun x => PMF.pure x.2.won) h).symm
   cases q with
   | inl m =>
-    simp [ProbOracleComp.runWith_query, vqOracle, Signer.ofSign, tagLog, ProbComp.eval_map,
+    simp [ProbOracleComp.runWith_query, vqOracle, vqOracleWithFreshness, Signer.ofSign, tagLog,
+      ProbComp.eval_map,
       PMF.map_comp, Function.comp_def, List.map_append]
   | inr p =>
     rcases p with ⟨m, tag⟩
-    simp [ProbOracleComp.runWith_query, vqOracle, tagLog, freshPair]
+    simp [ProbOracleComp.runWith_query, vqOracle, vqOracleWithFreshness, tagLog, freshPair]
 
 private structure IndexedVqState (count : ℕ) (M Tag : Type) where
   log : List ((Fin count × M) × Tag)
@@ -250,13 +252,13 @@ private theorem eval_multiKeyVqFirstWinExperiment_continuing {K M Tag : Type} [I
     cases q with
     | inl pair =>
       rcases pair with ⟨i, m⟩
-      simp only [recordWinningSlots, vqOracle, Signer.ofSign, pmf_norm,
+      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm,
         PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at ht
       obtain ⟨tag, -, heq⟩ := ht
       exact (congrArg (fun x => x.2.winningSlots.head?) heq).trans h
     | inr pair =>
       rcases pair with ⟨⟨i, m⟩, tag⟩
-      simp only [recordWinningSlots, vqOracle, pmf_norm, Bool.false_or,
+      simp only [recordWinningSlots, vqOracle, vqOracleWithFreshness, pmf_norm, Bool.false_or,
         PMF.mem_support_pure_iff] at ht
       rw [congrArg (fun x => x.2.winningSlots.head?) ht]
       split <;> simp [h]
@@ -268,7 +270,7 @@ theorem eval_multiKeyVqFirstWinExperiment_isSome {K M Tag : Type} [Inhabited Tag
     (multiKeyVqFirstWinExperiment keyGen sign verify A).eval.map Option.isSome =
       (multiKeyVqForgeExperiment keyGen sign verify A).eval := by
   simp only [eval_multiKeyVqFirstWinExperiment_continuing, multiKeyVqForgeExperiment,
-    vqForgeExperiment,
+    vqForgeExperimentWithFreshness,
     ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure, ProbOracleComp.eval_runState,
     PMF.map_bind, PMF.pure_map, PMF.bind_map, Function.comp_def]
   refine congrArg (PMF.bind (ProbComp.eval (OracleComp.replicateFin count keyGen)))
@@ -283,12 +285,14 @@ theorem eval_multiKeyVqFirstWinExperiment_isSome {K M Tag : Type} [Inhabited Tag
       using congrArg (fun p => p.bind fun x => PMF.pure x.2.won) h
   cases q with
   | inl m =>
-    simp [recordWinningSlots, vqOracle, Signer.ofSign, IndexedVqState.toVqState,
+    simp [recordWinningSlots, vqOracle, vqOracleWithFreshness, Signer.ofSign,
+      IndexedVqState.toVqState,
       ProbComp.eval_map, PMF.map_comp, Function.comp_def]
   | inr p =>
     rcases p with ⟨⟨i, m⟩, tag⟩
     cases hVerify : verify (keys i) m tag <;> cases hFresh : freshPair (i, m) tag st.log <;>
-      simp [recordWinningSlots, vqOracle, IndexedVqState.toVqState, ProbComp.eval_pure,
+      simp [recordWinningSlots, vqOracle, vqOracleWithFreshness, IndexedVqState.toVqState,
+        ProbComp.eval_pure,
         hVerify, hFresh]
 
 /-- The game-level guessing step of [BonehShoup2023], Exercise 6.3(b), printed pp. 246–247.
@@ -426,7 +430,8 @@ theorem eval_vqForgeExperiment_multiKeyVqToSingleForgerAt {K M Tag : Type} [Inha
         let localKeys ← ProbOracleComp.sample (OracleComp.replicateFin count keyGen)
         multiKeyVqToSingleForgerAt slot localKeys sign verify A)).eval =
       (multiKeyVqSlotExperiment slot keyGen sign verify A).eval := by
-  simp only [vqForgeExperiment, multiKeyVqSlotExperiment, pmf_norm, ProbOracleComp.eval_runState,
+  simp only [vqForgeExperimentWithFreshness, multiKeyVqSlotExperiment, pmf_norm,
+    ProbOracleComp.eval_runState,
     ProbOracleComp.runWith_sample_bind, eval_replicateFin_insertNth slot]
   refine congrArg (PMF.bind keyGen.eval) (funext fun k => ?_)
   refine congrArg (PMF.bind (ProbComp.eval (OracleComp.replicateFin count keyGen)))
@@ -448,22 +453,24 @@ theorem eval_vqForgeExperiment_multiKeyVqToSingleForgerAt {K M Tag : Type} [Inha
   | inl im =>
     obtain ⟨i, m⟩ := im
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
-    · simp [singleSlotHandler, recordWinningSlots, vqOracle, Signer.ofSign, project, projectSlotLog,
+    · simp [singleSlotHandler, recordWinningSlots, vqOracle, vqOracleWithFreshness, Signer.ofSign,
+      project, projectSlotLog,
         ProbOracleComp.runWith_query, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
         List.filterMap_append]
-    · simp [singleSlotHandler, recordWinningSlots, vqOracle, Signer.ofSign, project, projectSlotLog,
+    · simp [singleSlotHandler, recordWinningSlots, vqOracle, vqOracleWithFreshness, Signer.ofSign,
+      project, projectSlotLog,
         ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
         List.filterMap_append, Fin.succAbove_ne]
   | inr p =>
     obtain ⟨⟨i, m⟩, tag⟩ := p
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
     · cases hVerify : verify k m tag <;> cases hFresh : freshPair (i, m) tag st.log <;>
-        simp [singleSlotHandler, recordWinningSlots, vqOracle, project,
+        simp [singleSlotHandler, recordWinningSlots, vqOracle, vqOracleWithFreshness, project,
           ProbOracleComp.runWith_query, ProbComp.eval_pure, freshPair_projectSlotLog, hVerify,
           hFresh]
     · cases hVerify : verify (localKeys j) m tag <;>
         cases hFresh : freshPair (slot.succAbove j, m) tag st.log <;>
-        simp [singleSlotHandler, recordWinningSlots, vqOracle, project,
+        simp [singleSlotHandler, recordWinningSlots, vqOracle, vqOracleWithFreshness, project,
           ProbOracleComp.runWith_pure, ProbComp.eval_pure, Ne.symm, hVerify, hFresh]
 
 private theorem eval_vqForgeExperiment_firstWinSlotForger {K M Tag : Type} [Inhabited Tag]
@@ -476,7 +483,7 @@ private theorem eval_vqForgeExperiment_firstWinSlotForger {K M Tag : Type} [Inha
         firstWinSlotForger slot localKeys sign verify A)).eval =
       (multiKeyVqFirstWinExperiment keyGen sign verify A).eval.map
         (fun winner => decide (winner = some slot)) := by
-  simp only [vqForgeExperiment, multiKeyVqFirstWinExperiment, pmf_norm,
+  simp only [vqForgeExperimentWithFreshness, multiKeyVqFirstWinExperiment, pmf_norm,
     ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
     eval_replicateFin_insertNth slot]
   refine congrArg (PMF.bind keyGen.eval) (funext fun k => ?_)
@@ -506,22 +513,26 @@ private theorem eval_vqForgeExperiment_firstWinSlotForger {K M Tag : Type} [Inha
     obtain ⟨i, m⟩ := im
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
     · simp [StateT.run, firstWinSlotHandler, recordFirstWinningSlot, stopped, singleSlotHandler,
-        recordWinningSlots, vqOracle, Signer.ofSign, project, projectSlotLog, pmf_norm,
+        recordWinningSlots, vqOracle, vqOracleWithFreshness, ProbOracleComp.logOracle,
+        Signer.ofSign, project, projectSlotLog, pmf_norm,
         List.filterMap_append]
     · simp [StateT.run, firstWinSlotHandler, recordFirstWinningSlot, stopped, singleSlotHandler,
-        recordWinningSlots, vqOracle, Signer.ofSign, project, projectSlotLog, pmf_norm,
+        recordWinningSlots, vqOracle, vqOracleWithFreshness, ProbOracleComp.logOracle,
+        Signer.ofSign, project, projectSlotLog, pmf_norm,
         List.filterMap_append, Fin.succAbove_ne]
   | inr p =>
     obtain ⟨⟨i, m⟩, tag⟩ := p
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
     · cases hVerify : verify k m tag <;> cases hFresh : freshPair (i, m) tag st.log <;>
         simp [StateT.run, firstWinSlotHandler, recordFirstWinningSlot, singleSlotHandler,
-          recordWinningSlots, vqOracle, project, hn, hVerify, hFresh, freshPair_projectSlotLog,
+          recordWinningSlots, vqOracle, vqOracleWithFreshness, project, hn, hVerify, hFresh,
+          freshPair_projectSlotLog,
           pmf_norm]
     · cases hVerify : verify (localKeys j) m tag <;>
         cases hFresh : freshPair (slot.succAbove j, m) tag st.log <;>
         simp [StateT.run, firstWinSlotHandler, recordFirstWinningSlot, singleSlotHandler,
-          recordWinningSlots, vqOracle, project, hn, hVerify, hFresh, Fin.succAbove_ne,
+          recordWinningSlots, vqOracle, vqOracleWithFreshness, project, hn, hVerify, hFresh,
+          Fin.succAbove_ne,
           pmf_norm]
 
 /-- Choose the challenged slot uniformly, sample the remaining keys independently, and run the
@@ -604,7 +615,8 @@ private theorem multiKeyVqForgeExperiment_mass_eq_mul_single {K M Tag : Type} [I
           (fun slot => (multiKeyVqFirstWinExperiment keyGen sign verify A).eval.map
             (fun winner => decide (winner = some slot))) := by
     simp only [← eval_vqForgeExperiment_firstWinSlotForger, multiKeyVqToSingleForger,
-      vqForgeExperiment, pmf_norm, ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind]
+      vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_runState,
+      ProbOracleComp.runWith_sample_bind]
     exact PMF.bind_comm _ _ _
   rw [multiKeyVqForgeExperiment_eq_mul_firstWinGuess, hLaw]
   simp only [pmf_norm, ← PMF.bind_pure_comp]
@@ -658,7 +670,7 @@ theorem multiKeyVqForgeExperiment_eq_mul_singleDyadic {K M Tag : Type} [Inhabite
         (fun () => multiKeyVqToSingleDyadicForger keyGen sign verify A)).eval =
         (Probability.PMF.uniformOfFintype (Fin (Probability.dyadicSize count))).bind fun guess =>
           μ.map (fun winner => decide (winner.map padded = some guess)) := by
-    simp only [multiKeyVqToSingleDyadicForger, vqForgeExperiment, pmf_norm,
+    simp only [multiKeyVqToSingleDyadicForger, vqForgeExperimentWithFreshness, pmf_norm,
       ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
       ProbComp.eval_sampleDyadicIndex]
     rw [PMF.bind_comm]
@@ -669,7 +681,8 @@ theorem multiKeyVqForgeExperiment_eq_mul_singleDyadic {K M Tag : Type} [Inhabite
         funext winner
         cases winner <;> simp [padded, Fin.ext_iff]
       rw [heq, ← eval_vqForgeExperiment_firstWinSlotForger]
-      simp only [valid, dite_true, vqForgeExperiment, pmf_norm, ProbOracleComp.eval_runState,
+      simp only [valid, dite_true, vqForgeExperimentWithFreshness, pmf_norm,
+        ProbOracleComp.eval_runState,
         ProbOracleComp.runWith_sample_bind]
     · have hfalse : (fun winner => decide (winner.map padded = some guess)) =
           (fun _ : Option (Fin (count + 1)) => false) := by
@@ -756,7 +769,7 @@ theorem multiKeyVqForgeExperimentWithSetup_le_mul_single {K M Tag : Type} [Inhab
         setup.eval.bind fun choice =>
           (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
             (fun () => multiKeyVqToSingleForger keyGen sign verify choice.forger)).eval := by
-    simp only [reduced, multiKeyVqToSingleForgerWithSetup, vqForgeExperiment, pmf_norm,
+    simp only [reduced, multiKeyVqToSingleForgerWithSetup, vqForgeExperimentWithFreshness, pmf_norm,
       ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind]
     exact PMF.bind_comm _ _ _
   have hmass : (multiKeyVqForgeExperimentWithSetup keyGen sign verify setup).eval true ≤

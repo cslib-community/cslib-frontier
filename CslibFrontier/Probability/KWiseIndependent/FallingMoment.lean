@@ -11,6 +11,7 @@ public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 public import CslibFrontier.Init
 public import CslibFrontier.Probability.KWiseIndependent
 import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Foundations.Data.Nat.Choose
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.Restriction
 import Mathlib.Algebra.BigOperators.Field
@@ -45,6 +46,9 @@ bounded-score tail bound `dens_sum_restrict_gt_le_two_pow`.
   `(r! : ℝ) * 𝔼 t, (#{z ∈ R | P z (H t z)}).choose r ≤ μ ^ r`.
 * `Cslib.Probability.dens_card_hit_ge_le`: `r`-hit tail density bound
   `(r! : ℝ) * dens {t | r ≤ #{z ∈ R | P z (H t z)}} ≤ μ ^ r`.
+* `Cslib.Probability.expect_fourth_pow_succ_hit_le`,
+  `Cslib.Probability.expect_bucket_fourth_pow_fib_le`: `4`-wise and fibre `(4 + 1)`-wise
+  independent fourth-moment bounds on `𝔼 [(1 + #hits) ^ 4]`.
 * `Cslib.Probability.maskLowBits`, `Cslib.Probability.IsKWiseIndependentHash.maskLowBits`:
   low-`sOut`-bit projection preserving `k`-wise independence.
 * `Cslib.Probability.hashLoad`, `Cslib.Probability.hashHitIndicator`,
@@ -358,5 +362,55 @@ theorem dens_sum_restrict_gt_le_two_pow {ι α β Y : Type*} [Fintype ι] [Finty
       (sq_nonneg a)
   exact (NNRat.cast_le.mpr (Finset.dens_le_dens hsub)).trans
     (hconc.trans (mul_le_mul_of_nonneg_left (pow_le_pow_left₀ hdiv_nn hrat m) (by norm_num)))
+
+/-- Under `kIndep`-wise independence with `4 ≤ kIndep`, bounds `𝔼 [(1 + #hits) ^ 4]` in terms of
+an upper bound `μ` on the expected hit count. -/
+theorem expect_fourth_pow_succ_hit_le {ι X Y : Type*} [Fintype ι] [Fintype Y]
+    [DecidableEq Y] {kIndep : ℕ} {H : ι → X → Y} (hk : 4 ≤ kIndep)
+    (hh : IsKWiseIndependentHash kIndep H) (R : Finset X) (P : X → Y → Prop) [DecidableRel P]
+    {μ : ℝ} (hmean : ∑ z ∈ R, (𝔼 y, if P z y then (1 : ℝ) else 0) ≤ μ) :
+    𝔼 t : ι, (((1 + #{z ∈ R | P z (H t z)} : ℕ) : ℝ) ^ 4) ≤
+      1 + 15 * μ + 25 * μ ^ 2 + 10 * μ ^ 3 + μ ^ 4 := by
+  have : Nonempty ι := hh.nonempty
+  have h1 := expect_choose_hit_le (hh.mono (by omega : 1 ≤ kIndep)) R P hmean
+  have h2 := expect_choose_hit_le (hh.mono (by omega : 2 ≤ kIndep)) R P hmean
+  have h3 := expect_choose_hit_le (hh.mono (by omega : 3 ≤ kIndep)) R P hmean
+  have h4 := expect_choose_hit_le (hh.mono hk) R P hmean
+  have hpt (t : ι) : (((1 + #{z ∈ R | P z (H t z)} : ℕ) : ℝ) ^ 4) =
+      1 + 15 * ((#{z ∈ R | P z (H t z)} : ℕ) : ℝ) +
+        50 * (((#{z ∈ R | P z (H t z)}).choose 2 : ℕ) : ℝ) +
+        60 * (((#{z ∈ R | P z (H t z)}).choose 3 : ℕ) : ℝ) +
+        24 * (((#{z ∈ R | P z (H t z)}).choose 4 : ℕ) : ℝ) := by
+    have hnat := Nat.pow_four_add_one_eq_choose #{z ∈ R | P z (H t z)}
+    rw [add_comm 1 #{z ∈ R | P z (H t z)}]
+    exact_mod_cast hnat
+  simp_rw [hpt, Nat.choose_one_right] at *
+  simp only [Finset.expect_add_distrib, Fintype.expect_const, ← Finset.mul_expect]
+  rw [show Nat.factorial 3 = 6 by decide] at h3
+  rw [show Nat.factorial 4 = 24 by decide] at h4
+  norm_num at h1 h2 h3 h4
+  linarith
+
+/-- Fibre fourth-moment bound: under `(kIndep + 1)`-wise independence with `4 ≤ kIndep`, bounds
+`𝔼 [(1 + #hits_given_x0) ^ 4]` uniformly when every fibre `H t x₀ = y₀` has mean hit count
+at most `μ`. -/
+theorem expect_bucket_fourth_pow_fib_le {Bot X Y : Type*} [Fintype Bot] [Fintype Y]
+    [DecidableEq Y] {kIndep : ℕ} {H : Bot → X → Y} (hh : IsKWiseIndependentHash (kIndep + 1) H)
+    (hk : 4 ≤ kIndep) (x₀ : X) (R : Finset {z : X // z ≠ x₀})
+    (P : Y → {z : X // z ≠ x₀} → Y → Prop) [∀ y₀, DecidableRel (P y₀)]
+    {μ : ℝ} (hmean : ∀ y₀ : Y, ∑ z ∈ R, (𝔼 y : Y, if P y₀ z y then (1 : ℝ) else 0) ≤ μ) :
+    𝔼 t : Bot, (((1 + #{z ∈ R | P (H t x₀) z (H t z.val)} : ℕ) : ℝ) ^ 4) ≤
+      1 + 15 * μ + 25 * μ ^ 2 + 10 * μ ^ 3 + μ ^ 4 := by
+  have : Nonempty Y := by
+    have : Nonempty Bot := hh.nonempty
+    exact ⟨H (Classical.arbitrary Bot) x₀⟩
+  rw [hh.expect_eq_expect_fiber x₀]
+  refine (Finset.expect_le_expect fun y₀ _ => ?_).trans_eq (Fintype.expect_const _)
+  have hfib := (hh.fiber x₀ y₀).2
+  refine (Finset.expect_le_expect fun s _ => le_of_eq ?_).trans
+    (expect_fourth_pow_succ_hit_le hk hfib R (P y₀) (hmean y₀))
+  congr 3
+  refine congrArg Finset.card (Finset.filter_congr fun z _ => ?_)
+  rw [s.property]
 
 end Cslib.Probability

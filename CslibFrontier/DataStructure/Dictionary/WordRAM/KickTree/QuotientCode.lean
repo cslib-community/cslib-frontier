@@ -77,10 +77,10 @@ ready for downstream Word-RAM compilation.
 ## Interface lemmas
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbySize_eq_slabScale_pow`,
-  `log_ge_of_kickThreshold`, `numFac_mul_scale_pow12_le`, `cubbiesPerFac_bounds`,
-  `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`, `evalFacSeed_lt`: large-regime scale, threshold,
-  cubby-count bounds, quotient bounds, and `evalFacSeed` range bounds shared with downstream
-  modules.
+  `log_ge_of_kickThreshold`, `log_ge_big_of_kickThreshold`, `numFac_mul_scale_pow12_le`,
+  `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`, `evalFacSeed_lt`:
+  large-regime scale, threshold, cubby-count bounds, quotient bounds, and `evalFacSeed` range
+  bounds shared with downstream modules.
 
 ## References
 
@@ -155,6 +155,25 @@ theorem cubbySize_eq_slabScale_pow (n_max : ℕ) :
 theorem log_ge_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     26224640 ≤ Nat.log 2 n_max :=
   (le_bMinKick c).trans (Nat.le_log_of_pow_le Nat.one_lt_two hth)
+
+/-- Above `kickThreshold c`, `⌊log₂ n_max⌋` is at least `64000000000000000000`. -/
+theorem log_ge_big_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    64000000000000000000 ≤ Nat.log 2 n_max := by
+  have hc : 496 ≤ cTabKick c := by
+    unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
+    omega
+  have hq : 250 ≤ qTabKick c := by
+    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
+    omega
+  have hcode : 1000000000 ≤ 640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c := by
+    have hsq : 500 ^ 2 ≤ (cTabKick c + 4) ^ 2 := Nat.pow_le_pow_left (by omega) 2
+    nlinarith
+  have hsq2 : 1000000000 ^ 2 ≤ (640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c) ^ 2 :=
+    Nat.pow_le_pow_left hcode 2
+  have hbm : 64000000000000000000 ≤ bMinKick c := by
+    rw [bMinKick_eq]
+    omega
+  exact hbm.trans (Nat.le_log_of_pow_le Nat.one_lt_two hth)
 
 /-- Facility-slot scale identity
 `numBucketsWhp n_max * (slabScale n_max) ^ 12 = 2 ^ Nat.log 2 n_max` in the large-capacity regime

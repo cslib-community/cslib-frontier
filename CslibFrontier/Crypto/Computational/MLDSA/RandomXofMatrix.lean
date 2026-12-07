@@ -14,8 +14,10 @@ import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 import all CslibFrontier.Crypto.Computational.MLDSA.ExpandAProgramming
 -- Reads private `Table`, `RawWord`, `install`, and `independent_tables`, plus `uniformPrefixes`.
 import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Drawing the ML-DSA matrix inside the shared random-XOF game
@@ -110,7 +112,7 @@ private theorem resample_at_seed {a b : ℕ} {s : Level} (base : Xofs) (rho : Li
   have eq := PMF.uniformOfFintype_bind_bind_extend (κ := Byte)
     (point (s := s) rho ha hb) finish
   rw [← PMF.uniformOfFintype_map_equiv (flatten s)] at eq
-  simpa only [overwrite base _ rho ha hb, PMF.bind_map, finish, Function.comp_def] using eq
+  simpa only [overwrite base _ rho ha hb, pmf_norm, finish] using eq
 
 /-- Resampling the SHAKE128 matrix rows at the public FIPS seed preserves every continuation
 of the joint XOFs and original 32-byte key seed, including later adaptive queries. -/
@@ -123,13 +125,8 @@ theorem uniformPrefixes_resampleMatrix (base : Xofs) (s : Level) {a b : ℕ}
         run (H.withMatrixPrefixes s ((H.expandKeySeed s seed).take 32) t) seed) =
       R.bind fun H => S.bind fun seed => run H seed := by
   intro R S
-  let U := PMF.uniformOfFintype (Table a b)
-  simp only [R, independent_tables, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  apply congrArg (PMF.bind U ·)
-  funext t
-  rw [PMF.bind_comm U S, PMF.bind_comm U S]
-  apply congrArg (PMF.bind S ·)
-  funext seed
+  simp only [R, independent_tables, pmf_norm]
+  pmf_swap with t seed
   let G : Xofs := {base with h256 := install base.h256 t}
   let rho := (G.expandKeySeed s seed).take 32
   have len : rho.length ≤ 32 := List.length_take_le ..
@@ -172,7 +169,7 @@ theorem generatedMatrix_apply_some_le_uniform (s : Level) (base : Xofs) {a b : �
   let f (x : Xofs × Option (PublicMatrix s × KeyPair)) := x.2.map Prod.fst
   have eq : (R.bind fun H => matrixSetup H s).map f = matrices := by
     rw [uniformPrefixes_matrixSetup base s ha hb]
-    simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, matrices]
+    simp only [pmf_norm, matrices]
     refine congrArg (PMF.bind R ·) (funext fun H => congrArg (PMF.map · _) (funext fun seed => ?_))
     cases H.keyGen s seed <;> simp [f]
   rw [← eq]
@@ -221,7 +218,7 @@ theorem randomPrefixGame_eq_matrixTrial (C : QuantumSigningForger) (s : Level)
   unfold randomPrefixGame forgeryGame Xofs.keyExperiment
   simp only [matrixTrial, PMF.monad_bind_eq_bind, PMF.map_bind, ← PMF.bind_bind,
     uniformPrefixes_matrixSetup base s ha hb]
-  simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
+  simp only [pmf_norm]
   refine PMF.bind_congr_on_support _ _ _ fun H _ =>
     PMF.bind_congr_on_support _ _ _ fun seed _ => ?_
   change _ = (C.runAtSetup s (readSetup s H seed)).map (·.any SignedMatrixTrial.wins)
@@ -246,14 +243,14 @@ theorem randomPrefixGame_forgery_le (C : QuantumSigningForger) (s : Level) (base
   intro R trial
   let run (A : PublicMatrix s) := R.bind fun H => C.programmedTrial s H A
   have eq : (PMF.uniformOfFintype (PublicMatrix s)).bind run = trial := by
-    simpa only [run, trial, C.uniform_programmedTrial] using
-      PMF.bind_comm (PMF.uniformOfFintype (PublicMatrix s)) R fun A H => C.programmedTrial s H A
+    dsimp only [run, trial]
+    pmf_swap with H
+    exact C.uniform_programmedTrial s H
   have bound := SignedMatrixTrial.bound_of_verifiedLog run (fun A u hu => by
     obtain ⟨H, _, h⟩ := (PMF.mem_support_bind_iff ..).mp hu
     exact (C.verified_programmedTrial h).2)
   rw [randomPrefixGame_eq_matrixTrial C s base ha hb, ← PMF.map_bind]
-  simpa only [eq, run, trial, R, matrixSolver, PMF.map_bind, PMF.map_comp,
-    Function.comp_def] using bound
+  simpa only [eq, run, trial, R, matrixSolver, pmf_norm] using bound
 
 end QuantumSigningForger
 

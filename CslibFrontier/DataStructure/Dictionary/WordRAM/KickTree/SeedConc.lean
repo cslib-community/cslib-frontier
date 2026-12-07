@@ -135,24 +135,6 @@ theorem one_le_mConc (c n_max : ℕ) : 1 ≤ mConc c n_max := by
   have hc : 1 ≤ SuccinctWhp.cEff c := SuccinctWhp.one_le_cEff c
   exact Nat.mul_pos (by omega) (Nat.succ_pos _)
 
-private theorem log_ge_big_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    64000000000000000000 ≤ Nat.log 2 n_max := by
-  have hc : 496 ≤ cTabKick c := by
-    unfold cTabKick SuccinctWhp.cTabWhp SuccinctWhp.cEff
-    omega
-  have hq : 250 ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
-  have hcode : 1000000000 ≤ 640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c := by
-    have hsq : 500 ^ 2 ≤ (cTabKick c + 4) ^ 2 := Nat.pow_le_pow_left (by omega) 2
-    nlinarith
-  have hsq2 : 1000000000 ^ 2 ≤ (640 + 16 * (cTabKick c + 4) ^ 2 * qTabKick c) ^ 2 :=
-    Nat.pow_le_pow_left hcode 2
-  have hbm : 64000000000000000000 ≤ bMinKick c := by
-    rw [bMinKick_eq]
-    omega
-  exact hbm.trans (Nat.le_log_of_pow_le Nat.one_lt_two hth)
-
 /-- Above `kickThreshold c`, `64000000000000000000 ≤ slabScale n_max`. -/
 theorem le_slabScale_of_kickThreshold {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     64000000000000000000 ≤ slabScale n_max :=

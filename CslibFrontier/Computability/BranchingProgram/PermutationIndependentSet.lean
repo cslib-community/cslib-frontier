@@ -347,64 +347,52 @@ private theorem exists_recombine (hP : P.IsReadOnce) (h : DecidesClique P)
     omega)
   exact ⟨π, π', by rw [← positive_append]; exact e⟩
 
-/-- If two cliques are cut at the same node and edge, and the beginning of the second route does not
-touch the left end of the edge, then the cliques have the same `τ`. -/
-private theorem eq_right (hP : P.IsReadOnce) (h : DecidesClique P)
-    {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
-    (hv : W₁.node = W₂.node) (he : W₁.edge = W₂.edge)
-    (hu : ¬ ∃ e ∈ positive W₂.before, e.left = W₂.edge.left) : τ₁ = τ₂ := by
-  obtain ⟨π, π', hH⟩ := exists_recombine hP h W₁ W₂ hv
-  have h₂ : ∀ j, τ₂ j = π' j := by
-    intro j
-    have hm : (⟨W₂.edge.left, (j, τ₂ j)⟩ : BipartiteEdge n) ∈ cliqueEdges σ₂ τ₂ :=
-      mem_cliqueEdges.2 ⟨(mem_cliqueEdges.1 W₂.edge_mem).1, rfl⟩
-    have hb : (⟨W₂.edge.left, (j, τ₂ j)⟩ : BipartiteEdge n) ∈
-        positive ((W₂.edge, true) :: W₂.after) := by
-      rw [W₂.union_split, Finset.mem_union] at hm
-      exact hm.resolve_left fun hm => hu ⟨_, hm, rfl⟩
-    have := Finset.mem_union_right (positive W₁.before) hb
-    rw [hH] at this
-    exact (mem_cliqueEdges.1 this).2
-  refine Equiv.ext fun j => ?_
-  by_cases hj : (j, τ₁ j) = W₁.edge.right
-  · have := (mem_cliqueEdges.1 (he ▸ W₂.edge_mem)).2
-    rwa [← hj] at this
-  · obtain ⟨e, hm, hj'⟩ := W₁.touches.2 j
-    rcases Finset.mem_insert.1 hm with rfl | hm
-    · exact absurd hj'.symm hj
-    · have := Finset.mem_union_left (positive ((W₂.edge, true) :: W₂.after)) hm
-      rw [hH] at this
-      have := (mem_cliqueEdges.1 this).2
-      rw [hj'] at this
-      exact this.trans (h₂ j).symm
+/-- Select the left (`false`) or right (`true`) endpoint of a bipartite edge. -/
+private def endPt (b : Bool) (e : BipartiteEdge n) : Fin n × Fin n :=
+  if b then e.right else e.left
 
-/-- The same with the ends exchanged. -/
-private theorem eq_left (hP : P.IsReadOnce) (h : DecidesClique P)
+/-- Select the left (`false`) or right (`true`) permutation of a clique. -/
+private def pickPerm (b : Bool) (σ τ : Equiv.Perm (Fin n)) : Equiv.Perm (Fin n) :=
+  if b then τ else σ
+
+/-- Build a bipartite edge from its opposite (`!b`) and selected (`b`) endpoints. -/
+private def mkSideEdge (b : Bool) (other own : Fin n × Fin n) : BipartiteEdge n :=
+  if b then ⟨other, own⟩ else ⟨own, other⟩
+
+/-- If two cliques are cut at the same node and edge, and the beginning of the second route misses
+the opposite end (`!b`) of the edge, then the cliques have the same permutation on side `b`. -/
+private theorem eq_side (b : Bool) (hP : P.IsReadOnce) (h : DecidesClique P)
     {σ₁ τ₁ σ₂ τ₂ : Equiv.Perm (Fin n)} (W₁ : Cut P σ₁ τ₁) (W₂ : Cut P σ₂ τ₂)
     (hv : W₁.node = W₂.node) (he : W₁.edge = W₂.edge)
-    (hu : ¬ ∃ e ∈ positive W₂.before, e.right = W₂.edge.right) : σ₁ = σ₂ := by
+    (hu : ¬ ∃ e ∈ positive W₂.before, endPt (!b) e = endPt (!b) W₂.edge) :
+    pickPerm b σ₁ τ₁ = pickPerm b σ₂ τ₂ := by
   obtain ⟨π, π', hH⟩ := exists_recombine hP h W₁ W₂ hv
-  have h₂ : ∀ j, σ₂ j = π j := by
-    intro j
-    have hm : (⟨(j, σ₂ j), W₂.edge.right⟩ : BipartiteEdge n) ∈ cliqueEdges σ₂ τ₂ :=
-      mem_cliqueEdges.2 ⟨rfl, (mem_cliqueEdges.1 W₂.edge_mem).2⟩
-    have hb : (⟨(j, σ₂ j), W₂.edge.right⟩ : BipartiteEdge n) ∈
-        positive ((W₂.edge, true) :: W₂.after) := by
+  have hmem : ∀ {σ τ : Equiv.Perm (Fin n)} {e : BipartiteEdge n},
+      e ∈ cliqueEdges σ τ → (endPt b e).2 = pickPerm b σ τ (endPt b e).1 := by
+    intro σ τ e he'; cases b
+    exacts [(mem_cliqueEdges.1 he').1, (mem_cliqueEdges.1 he').2]
+  have h₂ : ∀ j, pickPerm b σ₂ τ₂ j = pickPerm b π π' j := fun j => by
+    let e₀ := mkSideEdge b (endPt (!b) W₂.edge) (j, pickPerm b σ₂ τ₂ j)
+    have hm : e₀ ∈ cliqueEdges σ₂ τ₂ := by
+      cases b
+      · exact mem_cliqueEdges.2 ⟨rfl, (mem_cliqueEdges.1 W₂.edge_mem).2⟩
+      · exact mem_cliqueEdges.2 ⟨(mem_cliqueEdges.1 W₂.edge_mem).1, rfl⟩
+    have hother : endPt (!b) e₀ = endPt (!b) W₂.edge := by cases b <;> rfl
+    have hown : endPt b e₀ = (j, pickPerm b σ₂ τ₂ j) := by cases b <;> rfl
+    have hb : e₀ ∈ positive ((W₂.edge, true) :: W₂.after) := by
       rw [W₂.union_split, Finset.mem_union] at hm
-      exact hm.resolve_left fun hm => hu ⟨_, hm, rfl⟩
-    have := Finset.mem_union_right (positive W₁.before) hb
-    rw [hH] at this
-    exact (mem_cliqueEdges.1 this).1
+      exact hm.resolve_left fun hm => hu ⟨_, hm, hother⟩
+    have := hmem (hH ▸ Finset.mem_union_right (positive W₁.before) hb)
+    rwa [hown] at this
   refine Equiv.ext fun j => ?_
-  by_cases hj : (j, σ₁ j) = W₁.edge.left
-  · have := (mem_cliqueEdges.1 (he ▸ W₂.edge_mem)).1
+  by_cases hj : (j, pickPerm b σ₁ τ₁ j) = endPt b W₁.edge
+  · have := hmem (he ▸ W₂.edge_mem)
     rwa [← hj] at this
-  · obtain ⟨e, hm, hj'⟩ := W₁.touches.1 j
+  · obtain ⟨e, hm, hj'⟩ := (by cases b; exacts [W₁.touches.1 j, W₁.touches.2 j] :
+      ∃ e ∈ insert W₁.edge (positive W₁.before), endPt b e = (j, pickPerm b σ₁ τ₁ j))
     rcases Finset.mem_insert.1 hm with rfl | hm
     · exact absurd hj'.symm hj
-    · have := Finset.mem_union_left (positive ((W₂.edge, true) :: W₂.after)) hm
-      rw [hH] at this
-      have := (mem_cliqueEdges.1 this).1
+    · have := hmem (hH ▸ Finset.mem_union_left (positive ((W₂.edge, true) :: W₂.after)) hm)
       rw [hj'] at this
       exact this.trans (h₂ j).symm
 
@@ -414,17 +402,15 @@ private theorem Cut.untouched (W : Cut P σ τ) :
       ¬ ∃ e ∈ positive W.before, e.right = W.edge.right := by
   by_contra h
   rw [not_or, not_not, not_not] at h
-  refine W.not_touches ⟨fun j => ?_, fun j => ?_⟩
-  · obtain ⟨e, hm, hj⟩ := W.touches.1 j
+  have step {endF : BipartiteEdge n → Fin n × Fin n} {p : Equiv.Perm (Fin n)}
+      (ht : ∀ j, ∃ e ∈ insert W.edge (positive W.before), endF e = (j, p j))
+      (he : ∃ e' ∈ positive W.before, endF e' = endF W.edge) :
+      ∀ j, ∃ e ∈ positive W.before, endF e = (j, p j) := fun j => by
+    obtain ⟨e, hm, hj⟩ := ht j
     rcases Finset.mem_insert.1 hm with rfl | hm
-    · obtain ⟨e', hm', h'⟩ := h.1
-      exact ⟨e', hm', h'.trans hj⟩
+    · obtain ⟨e', hm', h'⟩ := he; exact ⟨e', hm', h'.trans hj⟩
     · exact ⟨e, hm, hj⟩
-  · obtain ⟨e, hm, hj⟩ := W.touches.2 j
-    rcases Finset.mem_insert.1 hm with rfl | hm
-    · obtain ⟨e', hm', h'⟩ := h.2
-      exact ⟨e', hm', h'.trans hj⟩
-    · exact ⟨e, hm, hj⟩
+  exact W.not_touches ⟨step W.touches.1 h.1, step W.touches.2 h.2⟩
 
 private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) (hP : P.IsReadOnce)
     (h : DecidesClique P) : n.factorial ≤ 2 * P.size := by
@@ -438,34 +424,29 @@ private theorem factorial_le_of_decidesClique (hn : 1 ≤ n) (hP : P.IsReadOnce)
       (Finset.univ.filter fun p => key p = c).card ≤ 2 * n.factorial := by
     intro c _
     set F := Finset.univ.filter fun p => key p = c with hF
-    set U₁ := F.filter fun p => ¬ ∃ e ∈ positive (W p).before, e.left = (W p).edge.left with hU₁
-    set U₂ := F.filter fun p => ¬ ∃ e ∈ positive (W p).before, e.right = (W p).edge.right with hU₂
-    have hsub : F ⊆ U₁ ∪ U₂ := fun p hp => by
+    let U (b : Bool) := F.filter fun p =>
+      ¬ ∃ e ∈ positive (W p).before, endPt (!b) e = endPt (!b) (W p).edge
+    have hsub : F ⊆ U true ∪ U false := fun p hp => by
       rcases (W p).untouched with h | h
       · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hp, h⟩)
       · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hp, h⟩)
     have hkey : ∀ p ∈ F, ∀ q ∈ F, (W p).node = (W q).node ∧ (W p).edge = (W q).edge :=
       fun p hp q hq => Prod.mk.inj
         (((Finset.mem_filter.1 hp).2).trans ((Finset.mem_filter.1 hq).2).symm)
-    have h₁ : U₁.card ≤ n.factorial := by
-      refine (Finset.card_le_card_of_injOn (t := Finset.univ) Prod.fst
-        (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_).trans_eq
-        (by simp [Fintype.card_perm])
+    have hcard (b : Bool) : (U b).card ≤ n.factorial := by
+      refine (Finset.card_le_card_of_injOn (t := Finset.univ)
+        (fun p => pickPerm (!b) p.1 p.2) (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_)
+        |>.trans_eq (by simp [Fintype.card_perm])
       have hp' := Finset.mem_filter.1 hp
       have hq' := Finset.mem_filter.1 hq
       obtain ⟨hv, he⟩ := hkey p hp'.1 q hq'.1
-      exact Prod.ext e (eq_right hP h (W p) (W q) hv he hq'.2)
-    have h₂ : U₂.card ≤ n.factorial := by
-      refine (Finset.card_le_card_of_injOn (t := Finset.univ) Prod.snd
-        (fun _ _ => Finset.mem_univ _) fun p hp q hq e => ?_).trans_eq
-        (by simp [Fintype.card_perm])
-      have hp' := Finset.mem_filter.1 hp
-      have hq' := Finset.mem_filter.1 hq
-      obtain ⟨hv, he⟩ := hkey p hp'.1 q hq'.1
-      exact Prod.ext (eq_left hP h (W p) (W q) hv he hq'.2) e
-    calc F.card ≤ (U₁ ∪ U₂).card := Finset.card_le_card hsub
-      _ ≤ U₁.card + U₂.card := Finset.card_union_le _ _
-      _ ≤ 2 * n.factorial := by omega
+      have hother := eq_side b hP h (W p) (W q) hv he hq'.2
+      cases b
+      · exact Prod.ext hother e
+      · exact Prod.ext e hother
+    calc F.card ≤ (U true ∪ U false).card := Finset.card_le_card hsub
+      _ ≤ (U true).card + (U false).card := Finset.card_union_le _ _
+      _ ≤ 2 * n.factorial := by have := hcard true; have := hcard false; omega
   -- and there are at most as many of them as contacts
   have himg : (Finset.univ.image key).card ≤ P.size := by
     have : Finset.univ.image key ⊆ P.contacts.toFinset.image fun c => (c.1, c.2.1) := by
