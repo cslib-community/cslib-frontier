@@ -35,7 +35,7 @@ half of the units are strong liars. The sharper Rabin–Monier bound `φ(n) / 4`
 * `ZMod.isStrongLiar_of_prime`: modulo a prime, every nonzero residue is a strong liar.
 * `ZMod.IsStrongLiar.isUnit`: for `n > 1`, a strong liar is a unit.
 * `ZMod.one_isStrongLiar`: `(1 : ZMod n)` is a strong liar for every `n`.
-* `ZMod.neg_one_isStrongLiar`: for odd `n ≥ 3`, `(-1 : ZMod n)` is a strong liar.
+* `ZMod.neg_one_isStrongLiar`: for every odd `n`, `(-1 : ZMod n)` is a strong liar.
 * `ZMod.exists_pow_eq_neg_one_forall_isStrongLiar`: for odd `n > 1`, there is an `m` with
   `2 m ∣ n - 1` and a unit `b` with `b ^ m = -1` such that every strong liar lies in
   `powEqOneOrNegOne n m`.
@@ -89,11 +89,14 @@ private theorem neg_one_pow_ordCompl {n : ℕ} (hodd : Odd n) (h1 : 1 < n) :
 theorem one_isStrongLiar {n : ℕ} : IsStrongLiar n (1 : ZMod n) :=
   Or.inl (one_pow _)
 
-/-- For every odd `n ≥ 3`, `(-1 : ZMod n)` is a strong liar. -/
-theorem neg_one_isStrongLiar {n : ℕ} (hodd : Odd n) (h3 : 3 ≤ n) :
+/-- For every odd `n`, `(-1 : ZMod n)` is a strong liar (`n = 1` reduces to `one_isStrongLiar`). -/
+theorem neg_one_isStrongLiar {n : ℕ} (hodd : Odd n) :
     IsStrongLiar n (-1 : ZMod n) := by
-  obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd (by omega)
-  exact Or.inr ⟨0, hs0, by rwa [pow_zero, one_mul]⟩
+  rcases eq_or_lt_of_le (Nat.succ_le_of_lt hodd.pos) with h1 | h1
+  · rw [← h1]
+    simpa [Subsingleton.elim (-1 : ZMod 1) 1] using (one_isStrongLiar (n := 1))
+  · obtain ⟨hs0, hneg1⟩ := neg_one_pow_ordCompl hodd h1
+    exact Or.inr ⟨0, hs0, by rwa [pow_zero, one_mul]⟩
 
 /-- **Strong liars modulo a prime**: modulo a prime, every nonzero residue is a strong liar. Going
 down from `a ^ (p - 1) = 1` by square roots, each is `1` or `-1`. -/

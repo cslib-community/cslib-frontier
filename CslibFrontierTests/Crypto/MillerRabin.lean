@@ -18,7 +18,7 @@ Concrete instances of the guarantees in `CslibFrontier/Crypto/Computational/Mill
 * the Carmichael numbers `561 = 3 · 11 · 17` and `1105 = 5 · 13 · 17`, which fool the Fermat test
   for every base coprime to them, pass `t` Miller–Rabin rounds with probability at most `2⁻ᵗ`
   and `(4 ^ t)⁻¹`, and two rounds on `561` pass with probability at most `1 / 4`;
-* `0`, `1`, and `9` satisfy the `(4 ^ t)⁻¹` soundness bound, `t = 0` rounds accept with probability
+* `0` and `1` fail deterministically (`= 0` for `t ≥ 1`), `t = 0` rounds accept with probability
   `1`, `n = 9` attains `4⁻¹` in one round and `(4 ^ 2)⁻¹` in two rounds (refuting `≤ 32⁻¹`), and
   odd composite `n = 15` satisfies `(2 / 15) ^ 2 ≤ Pr ≤ (4 ^ 2)⁻¹` (refuting `≤ 100⁻¹`);
 * the primes `2` and `7919` always pass;
@@ -137,19 +137,22 @@ example : Probability.IsPPTOn encUnary encBool
     (isPPTOn_millerRabinTest.preprocess
       (prepare := fun x : ℕ × Option ℕ => (x.2.elim 0 id, x.1)) (by fun_prop))
 
-/-! ### Tighter `4⁻ᵗ` soundness, exact `n = 9`, and strong-liar lower bounds -/
+/-! ### Deterministic `0`/`1`, `4⁻ᵗ` soundness, exact `n = 9`, and strong-liar bounds -/
 
-/-- `0` passes two Miller–Rabin rounds with probability at most `(4 ^ 2)⁻¹`. -/
-example : ProbComp.eval (millerRabinTest 0 2) true ≤ (4 ^ 2)⁻¹ :=
-  eval_millerRabinTest_le_quarter_pow_of_not_prime Nat.not_prime_zero 2
-
-/-- `1` passes two Miller–Rabin rounds with probability at most `(4 ^ 2)⁻¹`. -/
-example : ProbComp.eval (millerRabinTest 1 2) true ≤ (4 ^ 2)⁻¹ :=
-  eval_millerRabinTest_le_quarter_pow_of_not_prime Nat.not_prime_one 2
-
-/-- `561` passes `t` Miller–Rabin rounds with probability at most `(4 ^ t)⁻¹`. -/
-example (t : ℕ) : ProbComp.eval (millerRabinTest 561 t) true ≤ (4 ^ t)⁻¹ :=
-  eval_millerRabinTest_le_quarter_pow_of_not_prime (by norm_num) t
+/-- `0` and `1` fail `millerRabinRound` and `millerRabinTest` deterministically (`= 0` for
+`t ≥ 1`). -/
+example :
+    ProbComp.eval (millerRabinRound 0) true = 0 ∧
+      ProbComp.eval (millerRabinTest 1 2) true = 0 := by
+  have h0 : ProbComp.eval (millerRabinRound 0) true = 0 := by
+    rw [eval_millerRabinRound]
+    simp [Complexity.MillerRabin.verifier]
+  have h1 : ProbComp.eval (millerRabinRound 1) true = 0 := by
+    rw [eval_millerRabinRound]
+    simp [Complexity.MillerRabin.verifier]
+  refine ⟨h0, ?_⟩
+  rw [eval_millerRabinTest_true, h1]
+  norm_num
 
 /-- Zero Miller–Rabin rounds always accept (tested at `n = 9`). -/
 example : ProbComp.eval (millerRabinTest 9 0) true = 1 := by

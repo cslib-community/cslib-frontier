@@ -18,7 +18,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.PPT.Composition
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Computability.Probabilistic.Sampling
-import CslibFrontier.Foundations.Data.ZMod.NatCast
 import CslibFrontier.Foundations.NumberTheory.Primality.RabinMonier
 import Mathlib.Data.Nat.Size
 
@@ -63,8 +62,6 @@ when all of them do.
 
 ## Main results
 
-* `Cslib.Crypto.eval_millerRabinRound_apply`: a round answers `b` with the fraction of coin words
-  on which `Complexity.MillerRabin.verifier` answers `!b`.
 * `Cslib.Crypto.eval_millerRabinRound_nine`: exact acceptance probability `4⁻¹` for one round on
   `n = 9`.
 * `Cslib.Crypto.eval_millerRabinRound_le_quarter_of_not_prime`: proved adaptation of the
@@ -127,7 +124,7 @@ theorem eval_millerRabinRound (n : ℕ) :
   rfl
 
 /-- A round answers `b` with the fraction of coin words on which the verifier answers `!b`. -/
-theorem eval_millerRabinRound_apply (n : ℕ) (b : Bool) :
+private theorem eval_millerRabinRound_apply (n : ℕ) (b : Bool) :
     ProbComp.eval (millerRabinRound n) b =
       ((Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
           Complexity.MillerRabin.verifier (n, List.ofFn r) = !b).card : ℝ≥0∞) /
@@ -206,9 +203,10 @@ theorem eval_millerRabinRound_le_quarter_of_not_prime {n : ℕ} (hn : ¬ n.Prime
     exact eval_millerRabinRound_nine.le
   · rw [eval_millerRabinRound_apply, Bool.not_true]
     refine natCast_div_two_pow_le_inv (by norm_num)
-      (Complexity.MillerRabin.mul_card_verifier_false_le hn fun hodd h1 => ?_)
+      (Complexity.MillerRabin.mul_card_verifier_false_le
+        (fun h2 => hn (h2 ▸ Nat.prime_two)) fun hodd h1 => ?_)
     have : NeZero n := ⟨by omega⟩
-    exact Complexity.MillerRabin.mul_card_reject_le h1 hn
+    exact Complexity.MillerRabin.mul_card_reject_le h1
       (ZMod.four_mul_card_isStrongLiar_le hodd h1 hn h9)
 
 /-- **A number that is not prime passes a round with probability at most `1 / 2`**, obtained from
@@ -217,53 +215,12 @@ theorem eval_millerRabinRound_le_of_not_prime {n : ℕ} (hn : ¬ n.Prime) :
     ProbComp.eval (millerRabinRound n) true ≤ 2⁻¹ :=
   (eval_millerRabinRound_le_quarter_of_not_prime hn).trans (by norm_num)
 
-private theorem card_millerRabin_verifier_ge {n : ℕ} (hodd : Odd n) (h3 : 3 ≤ n) :
-    2 * (2 ^ (2 * n.size) / (n - 1)) ≤
-      (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-        Complexity.MillerRabin.verifier (n, List.ofFn r) = false).card := by
-  have hN : 0 < n - 1 := by omega
-  have h2lt : n - 2 < n - 1 := by omega
-  have h0ne : (0 : ℕ) ≠ n - 2 := by omega
-  let S0 := Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-    ofBits (List.ofFn r) % (n - 1) = 0
-  let S2 := Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-    ofBits (List.ofFn r) % (n - 1) = n - 2
-  have hdisj : Disjoint S0 S2 := by
-    rw [Finset.disjoint_left]
-    intro r hr0 hr2
-    simp only [S0, S2, Finset.mem_filter, Finset.mem_univ, true_and] at hr0 hr2
-    exact h0ne (hr0.symm.trans hr2)
-  have hsub : S0 ∪ S2 ⊆ Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-      Complexity.MillerRabin.verifier (n, List.ofFn r) = false := by
-    intro r hr
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-    rw [Complexity.MillerRabin.verifier, ite_eq_right (by omega),
-      ite_eq_right (Nat.odd_iff.1 hodd ▸ by decide)]
-    simp only [Bool.not_eq_false']
-    rw [Complexity.MillerRabin.passes_eq_true_iff hN, Nat.sub_add_cancel (by omega)]
-    rcases Finset.mem_union.1 hr with hr0 | hr2
-    · simp only [S0, Finset.mem_filter, Finset.mem_univ, true_and] at hr0
-      rw [hr0, add_zero, Nat.cast_one]
-      exact ZMod.one_isStrongLiar
-    · simp only [S2, Finset.mem_filter, Finset.mem_univ, true_and] at hr2
-      have : NeZero n := ⟨by omega⟩
-      rw [hr2, show 1 + (n - 2) = n - 1 by omega, ZMod.natCast_self_sub_one n]
-      exact ZMod.neg_one_isStrongLiar hodd h3
-  have hc : S0.card + S2.card ≤ (Finset.univ.filter fun r : Fin (2 * n.size) → Bool =>
-      Complexity.MillerRabin.verifier (n, List.ofFn r) = false).card := by
-    rw [← Finset.card_union_of_disjoint hdisj]
-    exact Finset.card_le_card hsub
-  rw [two_mul]
-  exact (Nat.add_le_add
-    (Complexity.MillerRabin.card_filter_ofBits_mod_eq_ge (k := 2 * n.size) hN)
-    (Complexity.MillerRabin.card_filter_ofBits_mod_eq_ge (k := 2 * n.size) h2lt)).trans hc
-
 /-- For every odd `n ≥ 3`, strong liars `1` and `n - 1` pass one Miller–Rabin round, so
 `millerRabinRound n` passes with probability at least `2 / n`. -/
 theorem eval_millerRabinRound_ge_two_div {n : ℕ} (hodd : Odd n) (h3 : 3 ≤ n) :
     (2 : ℝ≥0∞) / n ≤ ProbComp.eval (millerRabinRound n) true := by
   have hN : 0 < n - 1 := by omega
-  have hcard := card_millerRabin_verifier_ge hodd h3
+  have hcard := Complexity.MillerRabin.card_millerRabin_verifier_ge hodd h3
   have hsq : n * (n - 1) < 2 ^ (2 * n.size) := by
     have hlt : n < 2 ^ n.size := Nat.lt_size_self n
     have hle : n * n ≤ 2 ^ (2 * n.size) := by
