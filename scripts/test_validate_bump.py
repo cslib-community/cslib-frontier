@@ -54,8 +54,9 @@ class TreeTests(unittest.TestCase):
         self.base1 = self.commit("main moves")
         self.tree = pathlib.Path(self.tmp.name).resolve() / "tree"
         real = validate_bump.git
+        self.fetches: list[tuple[str, ...]] = []
         patcher = patch.object(validate_bump, "git", side_effect=lambda *a, cwd: (
-            "" if a[0] == "fetch" else real(*a, cwd=cwd)))
+            self.fetches.append(a) or "" if a[0] == "fetch" else real(*a, cwd=cwd)))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -90,8 +91,10 @@ class TreeTests(unittest.TestCase):
         self.assertEqual(self.git("write-tree"), built)
 
     def test_its_own_tree_is_reset_and_reused_with_build_outputs_kept(self) -> None:
+        (self.root / ".git" / "info").mkdir(exist_ok=True)
+        (self.root / ".git" / "info" / "exclude").write_text("build.out\n")
         self.prepare(self.base0)
-        (self.tree / "build.out").write_text("untracked build output\n")
+        (self.tree / "build.out").write_text("ignored build output\n")
         (self.tree / "a.txt").write_text("edited by a failed check\n")
         self.prepare(self.base1)
         self.assertEqual((self.tree / "a.txt").read_text(), "one\n")
@@ -101,9 +104,76 @@ class TreeTests(unittest.TestCase):
     def test_a_tree_it_did_not_create_is_refused_untouched(self) -> None:
         self.git("worktree", "add", "--quiet", "--detach", str(self.tree), self.base0)
         (self.tree / "a.txt").write_text("someone's work\n")
-        with self.assertRaisesRegex(validate_bump.Refused, "not a worktree root that this"):
+        with self.assertRaisesRegex(validate_bump.Refused, "not a detached worktree root"):
             self.prepare(self.base1)
         self.assertEqual((self.tree / "a.txt").read_text(), "someone's work\n")
+
+    def test_its_tree_put_on_a_branch_is_refused_with_the_edits_kept(self) -> None:
+        self.prepare(self.base0)
+        self.git("checkout", "--quiet", "-b", "someones-work", cwd=self.tree)
+        (self.tree / "a.txt").write_text("unfinished edit\n")
+        with self.assertRaisesRegex(validate_bump.Refused, "not a detached worktree root"):
+            self.prepare(self.base1)
+        self.assertEqual((self.tree / "a.txt").read_text(), "unfinished edit\n")
+
+    def test_a_new_tree_inside_a_candidate_is_refused(self) -> None:
+        self.prepare(self.base0)
+        with self.assertRaisesRegex(validate_bump.Refused, "would lie inside the worktree"):
+            self.prepare(self.base1, tree=self.tree / "nested")
+        self.assertFalse((self.tree / "nested").exists())
+        # Inside the primary checkout is the documented default place.
+        self.prepare(self.base1, tree=self.root / "scratch-trees" / "inner")
+
+    def test_fetch_metadata_and_hooks_stay_out_of_the_checkout(self) -> None:
+        hooks = self.root / ".git" / "hooks"
+        hooks.mkdir(exist_ok=True)
+        for hook in ("post-commit", "post-checkout", "post-merge", "pre-merge-commit"):
+            (hooks / hook).write_text(f"#!/bin/sh\ntouch '{self.root}/hook-ran-{hook}'\n")
+            (hooks / hook).chmod(0o755)
+        self.prepare(self.base1)
+        self.assertEqual(list(self.root.glob("hook-ran-*")), [])
+        self.assertIn("--no-write-fetch-head", self.fetches[0])
+
+    def test_untracked_unignored_files_are_refused_and_ignored_ones_kept(self) -> None:
+        self.git("checkout", "--quiet", "-b", "ignores", self.base1)
+        self.write(".gitignore", "build/\n")
+        ignores = self.commit("ignore build outputs")
+        self.git("checkout", "--quiet", "main")
+        self.prepare(ignores)
+        (self.tree / "build").mkdir()
+        (self.tree / "build" / "out.olean").write_text("cache\n")
+        self.prepare(ignores)  # ignored build outputs are fine
+        (self.tree / "Extra.lean").write_text("-- not in the reported tree\n")
+        self.assertEqual(validate_bump.untracked(self.tree), ["Extra.lean"])
+        with self.assertRaisesRegex(validate_bump.Refused, "neither tracked nor ignored.*Extra"):
+            self.prepare(ignores)
+
+    def test_local_merge_settings_cannot_turn_a_conflict_into_a_candidate(self) -> None:
+        self.git("checkout", "--quiet", "-b", "left", self.base0)
+        self.write("new.txt", "left\n")
+        left = self.commit("left adds")
+        self.git("checkout", "--quiet", "-b", "right", self.base0)
+        self.write("new.txt", "right\n")
+        right = self.commit("right adds")
+        self.git("checkout", "--quiet", "main")
+        self.git("config", "merge.default", "union")
+        with self.assertRaisesRegex(validate_bump.Refused, r"text merge: new\.txt"):
+            self.prepare(left, right)
+        self.git("config", "--unset", "merge.default")
+        info = self.root / ".git" / "info"
+        info.mkdir(exist_ok=True)
+        (info / "attributes").write_text("new.txt merge=union\n")
+        with self.assertRaisesRegex(validate_bump.Refused, "sets attributes"):
+            self.prepare(left, right)
+
+    def test_a_replacement_ref_does_not_change_the_merged_head(self) -> None:
+        self.git("checkout", "--quiet", "-b", "other-pin", self.base0)
+        self.write("pin.txt", "a different pin\n")
+        other = self.commit("other pin")
+        self.git("checkout", "--quiet", "main")
+        self.git("replace", self.head, other)
+        self.prepare(self.base1)
+        self.assertEqual((self.tree / "pin.txt").read_text(), "new pin\n")
 
     def test_a_subdirectory_of_its_own_tree_is_refused_and_the_tree_kept(self) -> None:
         self.git("checkout", "--quiet", "-b", "deep", self.base0)
@@ -114,7 +184,7 @@ class TreeTests(unittest.TestCase):
         self.prepare(deep, head=deep)
         (self.tree / "a.txt").write_text("work in the containing worktree\n")
         before = self.git("rev-parse", "HEAD", cwd=self.tree)
-        with self.assertRaisesRegex(validate_bump.Refused, "not a worktree root that this"):
+        with self.assertRaisesRegex(validate_bump.Refused, "not a detached worktree root"):
             self.prepare(self.base1, tree=self.tree / "sub")
         self.assertEqual((self.tree / "a.txt").read_text(), "work in the containing worktree\n")
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.tree), before)
@@ -171,7 +241,7 @@ class TreeTests(unittest.TestCase):
 class ValidateTests(unittest.TestCase):
     PREPARED, BUILT = "9" * 40, "7" * 40
 
-    def validate(self, *, mains=(BASE,), check_ok=True, head=None, dirty="", rounds=2,
+    def validate(self, *, mains=(BASE,), check_ok=True, head=None, dirty="", rounds=2, extra=(),
                  check="scripts/check.sh --base {base}"):
         shas = iter(list(mains) + [mains[-1]] * 10)
         runs: list[list[str]] = []
@@ -187,6 +257,7 @@ class ValidateTests(unittest.TestCase):
                           return_value=(self.PREPARED, self.BUILT)) as prepare, \
              patch.object(validate_bump, "run_check", return_value=check_ok) as checked, \
              patch.object(validate_bump, "git", side_effect=git), \
+             patch.object(validate_bump, "untracked", return_value=list(extra)), \
              patch.object(validate_bump, "exclusive", return_value=contextlib.nullcontext()), \
              patch.object(validate_bump.subprocess, "run",
                           side_effect=lambda c, **_: runs.append(c)), \
@@ -219,7 +290,8 @@ class ValidateTests(unittest.TestCase):
     def test_a_failed_check_or_changed_tree_is_refused(self) -> None:
         for kwargs, text in (({"check_ok": False}, "failed on"),
                              ({"dirty": " M a.txt"}, "no longer exactly the prepared commit"),
-                             ({"head": "3" * 40}, "no longer exactly the prepared commit")):
+                             ({"head": "3" * 40}, "no longer exactly the prepared commit"),
+                             ({"extra": ["New.lean"]}, "no longer exactly the prepared commit")):
             code, *_ = self.validate(**kwargs)
             self.assertIn(text, code)
 

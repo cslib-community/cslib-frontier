@@ -17,11 +17,17 @@ or which admitted fix it needs first.
 It refuses unless PR is open with head SHA. It then reads `main`, and in a detached worktree at
 `--tree` (default `.worktrees/validate-bump-PR` in the primary checkout) merges SHA into it and
 commits the result locally; the commit is never pushed. Only a tree this script created is
-reused: it must be the root of a worktree of this repository that carries the script's marker,
-and it is then reset, so that a rerun builds incrementally. One run at a time may use a tree.
+reused: it must be the root of a detached worktree of this repository that carries the script's
+marker, and it is then reset, so that a rerun builds incrementally. A new tree may not lie
+inside another worktree, apart from the primary checkout. One run at a time may use a tree. The
+fetch does not touch the checkout's `FETCH_HEAD`.
 
-The merge is Git's ordinary text merge: the custom merge drivers that `.gitattributes` names
-are pinned to it, as GitHub ignores them. The tree is still a *local candidate*: GitHub computes
+The merge is Git's ordinary text merge of exactly those two commits. The custom merge drivers
+that `.gitattributes` names are pinned to it, as GitHub ignores them; the merge settings are
+those of `scripts/check_restack.py`, whatever the checkout configures; replace refs, grafts and
+hooks are off; and a repository whose `info/attributes` sets anything is refused. The tree must
+hold no file that is neither tracked nor ignored, before and after the check, since such a file
+is an input the reported tree lacks. The tree is still a *local candidate*: GitHub computes
 its own merge when the PR is queued, and only the merge group's build validates what lands.
 
 `--check` (default `scripts/check.sh --base {base}`, with `{base}` replaced by that commit of
@@ -40,6 +46,7 @@ import argparse
 import contextlib
 import fcntl
 import json
+import os
 from pathlib import Path
 import re
 import shlex
@@ -47,6 +54,7 @@ import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_restack as cr  # noqa: E402
 import queue_pr  # noqa: E402
 from queue_pr import GhError  # noqa: E402
 
@@ -67,8 +75,19 @@ class Refused(Exception):
     """A precondition does not hold; the message says which."""
 
 
+# Every Git command runs without replace refs, grafts or system attributes
+# (`check_restack.environment`) and without the checkout's hooks, so that the commits named in
+# the report are the ones merged and nothing of the surrounding checkout runs or is rewritten.
+NO_HOOKS = ("-c", f"core.hooksPath={os.devnull}")
+
+
+def run_git(*args: str, cwd: Path) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *NO_HOOKS, *args], cwd=cwd, capture_output=True, text=True,
+                          env=cr.environment())
+
+
 def git(*args: str, cwd: Path) -> str:
-    result = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True)
+    result = run_git(*args, cwd=cwd)
     if result.returncode != 0:
         raise GhError(f"git {' '.join(args)}: {result.stderr.strip() or result.stdout.strip()}")
     return result.stdout.strip()
@@ -120,28 +139,53 @@ def exclusive(root: Path, tree: Path):
 
 
 def own_tree(root: Path, tree: Path) -> bool:
-    """Whether the existing directory `tree` is the root of a worktree of `root`'s repository
-    that this script created. A subdirectory of such a worktree is not: Git commands run there
-    act on the worktree that contains it."""
-    result = subprocess.run(["git", "rev-parse", "--show-toplevel", "--absolute-git-dir"],
-                            cwd=tree, capture_output=True, text=True)
+    """Whether the existing directory `tree` is the root of a detached worktree of `root`'s
+    repository that this script created. A subdirectory of such a worktree is not: Git commands
+    run there act on the worktree that contains it. Nor is a marked worktree that someone has
+    since put on a branch, whose edits are theirs."""
+    result = run_git("rev-parse", "--show-toplevel", "--absolute-git-dir", cwd=tree)
     if result.returncode != 0:
         return False
     top, git_dir = result.stdout.splitlines()[:2]
     return (Path(top).resolve() == tree.resolve()
             and common_dir(tree).resolve() == common_dir(root).resolve()
-            and (Path(git_dir) / MARKER).exists())
+            and (Path(git_dir) / MARKER).exists()
+            and run_git("symbolic-ref", "--quiet", "HEAD", cwd=tree).returncode != 0)
+
+
+def check_new_tree_place(root: Path, tree: Path) -> None:
+    """Refuse a new `tree` inside any worktree other than the primary checkout: a candidate
+    nested in another candidate would be reset and built under a lock of its own."""
+    ancestor = tree.parent
+    while not ancestor.exists():
+        ancestor = ancestor.parent
+    result = run_git("rev-parse", "--show-toplevel", cwd=ancestor)
+    if result.returncode == 0 and Path(result.stdout.strip()).resolve() != root.resolve():
+        raise Refused(f"{tree} would lie inside the worktree {result.stdout.strip()}; choose a "
+                      "`--tree` outside other worktrees")
 
 
 def text_merge_config(tree: Path) -> list[str]:
-    """`-c` options that make every merge driver the checkout could run Git's text merge."""
-    result = subprocess.run(["git", "config", "--name-only", "--get-regexp",
-                             r"^merge\..*\.driver$"], cwd=tree, capture_output=True, text=True)
+    """`-c` options for an ordinary three-way text merge whatever the checkout configures:
+    `check_restack.MERGE_CONFIG` (which fixes `merge.default=text` among others), and Git's text
+    merge in place of every merge driver the checkout could run."""
+    result = run_git("config", "--name-only", "--get-regexp", r"^merge\..*\.driver$", cwd=tree)
     names = {key[len("merge."):-len(".driver")] for key in result.stdout.split()}
-    options = []
-    for name in sorted(names | set(ATTRIBUTE_DRIVERS)):
+    options = list(cr.MERGE_CONFIG)
+    for name in sorted((names | set(ATTRIBUTE_DRIVERS)) - cr.BUILTIN_DRIVERS):
         options += ["-c", f"merge.{name}.driver={TEXT_MERGE}"]
+    if names & cr.BUILTIN_DRIVERS:
+        raise Refused("the checkout configures a merge driver named "
+                      f"{', '.join(sorted(names & cr.BUILTIN_DRIVERS))}, which replaces a "
+                      "built-in one; remove it")
     return options
+
+
+def untracked(tree: Path) -> list[str]:
+    """Files in `tree` that are neither tracked nor ignored. Ignored build outputs are not
+    listed; anything else is an input that the reported tree does not contain."""
+    listing = git("ls-files", "--others", "--exclude-standard", cwd=tree)
+    return listing.splitlines()
 
 
 def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, base: str,
@@ -149,29 +193,46 @@ def prepare_tree(root: Path, tree: Path, owner: str, name: str, number: int, bas
     """Leave `tree` a detached worktree at a local commit that merges `sha` into `base`.
 
     Returns that commit and its tree. The commit is never pushed. An existing `tree` is reused
-    only when `own_tree` holds."""
-    git("fetch", "--quiet", f"https://github.com/{owner}/{name}.git", base,
-        f"refs/pull/{number}/head", cwd=root)
+    only when `own_tree` holds. The merge is the ordinary text merge of exactly those two
+    commits: see `text_merge_config`, `NO_HOOKS` and `check_restack.check_local_attributes`."""
+    try:
+        cr.check_local_attributes(root)
+    except cr.GitError as error:
+        raise Refused(str(error)) from error
+    git("fetch", "--quiet", "--no-write-fetch-head",
+        f"https://github.com/{owner}/{name}.git", base, f"refs/pull/{number}/head", cwd=root)
+    for commit in (base, sha):
+        if git("rev-parse", "--verify", "--quiet", f"{commit}^{{commit}}", cwd=root) != commit:
+            raise GhError(f"{commit} is not a commit in this repository after the fetch")
     if tree.exists():
         if not own_tree(root, tree):
-            raise Refused(f"{tree} exists and is not a worktree root that this script created; "
-                          "pass another `--tree`")
+            raise Refused(f"{tree} exists and is not a detached worktree root that this script "
+                          "created; pass another `--tree`")
         git("reset", "--quiet", "--hard", cwd=tree)
         git("checkout", "--quiet", "--detach", base, cwd=tree)
     else:
+        check_new_tree_place(root, tree)
         git("worktree", "add", "--quiet", "--detach", str(tree), base, cwd=root)
         (Path(git("rev-parse", "--absolute-git-dir", cwd=tree)) / MARKER).write_text(
             "created by scripts/validate_bump.py\n")
-    result = subprocess.run(
-        ["git", *IDENTITY, *text_merge_config(tree), "merge", "--no-commit", "--no-ff",
-         "--quiet", sha], cwd=tree, capture_output=True, text=True)
+    result = run_git(*IDENTITY, *text_merge_config(tree), "merge", "--no-commit", "--no-ff",
+                     "--quiet", sha, cwd=tree)
     if result.returncode != 0:
         conflicts = git("diff", "--name-only", "--diff-filter=U", cwd=tree)
-        subprocess.run(["git", "merge", "--abort"], cwd=tree, capture_output=True)
+        run_git("merge", "--abort", cwd=tree)
         raise Refused(f"{sha[:12]} does not merge into `main` at {base[:12]} by Git's text "
                       "merge: " + (", ".join(conflicts.split()) or result.stderr.strip()))
     git(*IDENTITY, "commit", "--quiet", "--allow-empty", "--no-verify", "-m",
         f"validate_bump: #{number} at {sha} onto {base}", cwd=tree)
+    # A head that `main` already contains merges to `main` itself, with one parent.
+    parents = git("rev-list", "--parents", "-n", "1", "HEAD", cwd=tree).split()[1:]
+    contained = run_git("merge-base", "--is-ancestor", sha, base, cwd=tree).returncode == 0
+    if parents != ([base] if contained else [base, sha]):
+        raise GhError("the local merge commit does not have the two named commits as parents")
+    if extra := untracked(tree):
+        raise Refused(f"{tree} holds files that are neither tracked nor ignored, which the "
+                      f"check would read but the reported tree does not contain: "
+                      f"{', '.join(extra[:5])}{' ...' if len(extra) > 5 else ''}; remove them")
     return git("rev-parse", "HEAD", cwd=tree), git("rev-parse", "HEAD^{tree}", cwd=tree)
 
 
@@ -193,9 +254,11 @@ def validate(owner: str, name: str, number: int, sha: str, *, root: Path, tree: 
                 raise Refused(f"`{command}` failed on {sha[:12]} merged into `main` at "
                               f"{base[:12]}; the tree is kept at {tree}")
             if (git("rev-parse", "HEAD", cwd=tree) != prepared
-                    or git("status", "--porcelain", "--untracked-files=no", cwd=tree)):
+                    or git("status", "--porcelain", "--untracked-files=no", cwd=tree)
+                    or untracked(tree)):
                 raise Refused(f"{tree} is no longer exactly the prepared commit {prepared[:12]} "
-                              f"after `{command}`; the result describes no known tree")
+                              f"after `{command}` (changed or new unignored files); the result "
+                              "describes no known tree")
             check_head(owner, name, number, sha)
             current = main_sha(owner, name)
             if current == base:
