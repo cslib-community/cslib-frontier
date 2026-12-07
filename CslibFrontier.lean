@@ -5840,6 +5840,7 @@ public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.RecordWitness.Width
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.LowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Recursion
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.Cases
+public import CslibFrontier.Foundations.Combinatorics.PerfectHashFamily.LowerBound
 public import CslibFrontier.Computability.PointerMachine.Randomized
 public import CslibFrontier.Computability.Circuit.Arithmetic.Waring.Compilation
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.DHKeyExchange.SimBounds
