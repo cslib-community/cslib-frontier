@@ -21,7 +21,8 @@ A freeze is held by an open pull request or issue, the *holder*, that carries th
 - `FREEZE-RELEASED by=ID reason=TEXT` ends the freezes that `ID` owns. Posted from the
   maintainer's own account with `by=maintainer`, it ends every freeze on the holder.
 - `FREEZE-ADMIT #N by=ID reason=TEXT` lets pull request `#N` be queued during the freeze, for a
-  fix the landing needs on `main` first. A later `FREEZE-RELEASED` cancels it.
+  fix the landing needs on `main` first. It lasts for that freeze, renewals included, and not
+  for a later freeze on the same holder.
 
 The holder itself, when it is a pull request, is never refused. Closing or merging the holder, or
 removing its label, also ends the freeze, so a landed bump releases the queue without another
@@ -33,7 +34,9 @@ type. A freeze stops new entries only. Entries already in the queue keep buildin
 pass them with `queue_pr.py --jump`.
 
 `status` exits 0 when no freeze is in force, 1 when one is and 2 on a `gh` error. The other
-commands post the line (and set or remove the label) and exit 0, or 2 on an error.
+commands post the line (and set or remove the label) and exit 0, or 2 on an error. `release`
+removes the label only once no freeze is in force on the holder, and posts nothing when `--by`
+names neither the freeze's owner nor the maintainer.
 """
 
 from __future__ import annotations
@@ -47,6 +50,7 @@ import sys
 from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import gh_records  # noqa: E402
 import queue_pr  # noqa: E402
 from queue_pr import GhError, ReviewPost  # noqa: E402
 
@@ -108,36 +112,57 @@ def _from_maintainer(by: str, author: str) -> bool:
             and author.lower() == queue_pr.MAINTAINER_LOGIN.lower())
 
 
+def _time(value: str) -> datetime.datetime | None:
+    """The UTC time a record names, or `None` when it is no calendar time (`2026-13-45T…`)."""
+    try:
+        return queue_pr._record_time(value)
+    except ValueError:
+        return None
+
+
 def freeze_in_force(posts: list[ReviewPost], now: datetime.datetime
                     ) -> tuple[str, datetime.datetime, str, str, frozenset[int]] | None:
     """`(owner, expires, reason, url, admitted)` for the freeze that `posts` put in force at
-    `now`, or `None`. Of several lines in force, the one that expires last is reported."""
-    freezes, releases, admits = [], [], []
+    `now`, or `None`. Of several lines in force, the one that expires last is reported.
+
+    Admissions belong to a *window*: the lines since the holder was last unfrozen. A `FREEZE`
+    line posted while another is still in force renews the window and keeps its admissions; one
+    posted after the freeze lapsed or was released starts a new window without them."""
+    events = []  # (position, time posted, kind, fields)
     for index, post in enumerate(posts):
         if not post.writer:
             continue
-        for number, raw in enumerate(queue_pr._unfenced_lines(post.body)):
+        posted = queue_pr._posted_time(post)
+        for number, raw in gh_records.unfenced_lines(post.body):
             line, position = queue_pr._record_line(raw), (index, number)
             if match := FREEZE_LINE.fullmatch(line):
-                expires = min(queue_pr._record_time(match[2]),
-                              queue_pr._posted_time(post) + FREEZE_LEASE)
-                freezes.append((position, match[1], expires, match[3].strip(), post.url))
+                until = _time(match[2])
+                if until is not None:
+                    events.append((position, posted, "freeze", (
+                        match[1], min(until, posted + FREEZE_LEASE), match[3].strip(), post.url)))
             elif match := RELEASE_LINE.fullmatch(line):
-                releases.append((position, match[1], post.author))
+                events.append((position, posted, "release", (match[1], post.author)))
             elif match := ADMIT_LINE.fullmatch(line):
-                admits.append((position, int(match[1])))
-    in_force = [
-        (expires, owner, reason, url) for position, owner, expires, reason, url in freezes
-        if expires > now and not any(
-            later > position and (_from_maintainer(by, author)
-                                  or queue_pr._releases(owner, by, author))
-            for later, by, author in releases)]
-    if not in_force:
+                events.append((position, posted, "admit", int(match[1])))
+    live: list[tuple[str, datetime.datetime, str, str]] = []  # freeze lines in force so far
+    admitted: set[int] = set()
+    for _, posted, kind, fields in sorted(events, key=lambda event: event[0]):
+        live = [freeze for freeze in live if freeze[1] > posted]
+        if not live:
+            admitted.clear()  # the earlier window is over
+        if kind == "freeze":
+            live.append(fields)
+        elif kind == "release":
+            by, author = fields
+            live = [freeze for freeze in live if not (
+                _from_maintainer(by, author) or queue_pr._releases(freeze[0], by, author))]
+        elif live:
+            admitted.add(fields)
+    live = [freeze for freeze in live if freeze[1] > now]
+    if not live:
         return None
-    expires, owner, reason, url = max(in_force)
-    last_release = max((position for position, _, _ in releases), default=(-1, -1))
-    admitted = frozenset(pr for position, pr in admits if position > last_release)
-    return owner, expires, reason, url, admitted
+    owner, expires, reason, url = max(live, key=lambda freeze: freeze[1])
+    return owner, expires, reason, url, frozenset(admitted)
 
 
 def active_freezes(owner: str, name: str, now: datetime.datetime) -> list[Freeze]:
@@ -214,16 +239,32 @@ def admit(owner: str, name: str, number: int, pr: int, by: str, reason: str) -> 
     return line
 
 
-def release(owner: str, name: str, number: int, by: str, reason: str) -> str:
-    """Post the FREEZE-RELEASED line on `number` and remove its label; returns the line."""
+def release(owner: str, name: str, number: int, by: str, reason: str,
+            now: datetime.datetime) -> str:
+    """End the freeze on `number`: post the FREEZE-RELEASED line and remove the label.
+
+    The label is removed only when no freeze is left in force. A line that cannot end the freeze
+    in force, because `by` is neither its owner nor the maintainer, is not posted. The
+    maintainer's word counts only from the maintainer's own account, which this cannot see before
+    posting, so it reads the records again afterwards."""
+    state = freeze_in_force(fetch_comments(owner, name, number), now)
+    if state is not None and by != state[0] and by not in queue_pr.MAINTAINER_IDS:
+        raise GhError(f"the freeze on #{number} is owned by `{state[0]}`; only that owner, or "
+                      "the maintainer from the maintainer's own account, can release it. "
+                      "Nothing was posted")
     line = f"FREEZE-RELEASED by={by} reason={reason}"
-    _comment(owner, name, number, line)
+    if state is not None:
+        _comment(owner, name, number, line)
+        if freeze_in_force(fetch_comments(owner, name, number), now) is not None:
+            raise GhError(f"posted `{line}` on #{number}, but a freeze is still in force there "
+                          "(another owner's line, or `by=maintainer` from another account); the "
+                          "label was kept")
     result = subprocess.run(
         ["gh", "api", "-X", "DELETE", f"repos/{owner}/{name}/issues/{number}/labels/{LABEL}"],
         capture_output=True, text=True)
     if result.returncode != 0 and "Label does not exist" not in result.stdout + result.stderr:
         raise GhError(result.stderr.strip() or result.stdout.strip())
-    return line
+    return line if state is not None else ""
 
 
 def status(owner: str, name: str, now: datetime.datetime) -> int:
@@ -259,7 +300,7 @@ def _reason(value: str) -> str:
 
 
 def _until(value: str) -> str:
-    if not re.fullmatch(queue_pr.RECORD_TIME, value):
+    if not re.fullmatch(queue_pr.RECORD_TIME, value) or _time(value) is None:
         raise argparse.ArgumentTypeError("a UTC time written YYYY-MM-DDTHH:MMZ")
     return value
 
@@ -297,11 +338,12 @@ def main(argv: list[str] | None = None) -> int:
         elif args.command == "admit":
             line = admit(owner, name, args.number, args.pr, args.by, args.reason)
         else:
-            line = release(owner, name, args.number, args.by, args.reason)
+            line = release(owner, name, args.number, args.by, args.reason, queue_pr.utc_now())
     except GhError as error:
         print(f"queue_freeze: {error}", file=sys.stderr)
         return 2
-    print(f"Posted on #{args.number}: {line}")
+    print(f"Posted on #{args.number}: {line}" if line else
+          f"No freeze was in force on #{args.number}; removed its `{LABEL}` label.")
     return 0
 
 

@@ -481,7 +481,8 @@ that line is in force, `scripts/queue_pr.py` refuses every other PR. A line bind
 hours after it is posted and is renewed with a fresh one. The freeze ends when `until` passes,
 when its owner posts `FREEZE-RELEASED by=<id> reason=<text>` (`queue_freeze.py release`; from the
 maintainer's own account, `by=maintainer` ends any freeze), or when the holder is closed or
-merged. An issue can hold a freeze for a reason that has no PR, such as a CI outage. These lines
+merged. `release` posts nothing for an id that is neither the owner nor the maintainer, and
+removes the label only once no freeze is left in force. An issue can hold a freeze for a reason that has no PR, such as a CI outage. These lines
 follow the [record conventions](#verdicts-claims-and-holds) and count only from accounts with
 write access.
 
@@ -489,10 +490,14 @@ write access.
   queue when it ends; `python3 scripts/queue_freeze.py status` says whether one is in force.
 - **Admissions.** A fix that the landing needs on `main` first is admitted by
   `FREEZE-ADMIT #<N> by=<id> reason=<text>` on the holder (`queue_freeze.py admit`). Admit only
-  such fixes.
+  such fixes. An admission lasts for that freeze and its renewals, not for a later freeze on the
+  same holder.
 - **Entries already queued** keep building. The holder may pass them with `queue_pr.py --jump`,
-  which puts it at the front; every entry it passes is rebuilt on top of it, so `--jump` is
-  refused for any PR that does not hold a freeze.
+  which puts it at the front and is refused for any PR that does not hold a freeze. Nothing is
+  ahead of the holder then, so its queue-prefix replay and hub pacing are skipped. Every entry it
+  passes is rebuilt on top of it; one that then conflicts with it or fails under it leaves the
+  queue, and its author repairs and requeues it after the landing. That cost to the displaced
+  entries is the accepted price of the landing.
 - **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
   in review, and release it as soon as the landing succeeds or is abandoned. Coordinators sweep
   `queue-freeze` labels without a line in force.

@@ -60,9 +60,11 @@ Free-text holds cannot be parsed: comments since the approval that say "hold" or
 
 It also refuses while the merge queue is frozen for another landing: an open pull request or
 issue labelled `queue-freeze` with a `FREEZE` line in force (`scripts/queue_freeze.py`), unless
-this PR holds that freeze or a `FREEZE-ADMIT` line there names it. `--jump` enqueues at the front
-of the queue, and only for the PR that holds a freeze: every entry it passes is rebuilt on top of
-it.
+this PR holds that freeze or a `FREEZE-ADMIT` line there names it. The freeze is read before the
+queue prefix is replayed and again just before enqueueing. `--jump` enqueues at the front of the
+queue, and only for the PR that holds a freeze. Nothing is ahead of such an entry, so the prefix
+replay and hub pacing are skipped; every entry it passes is rebuilt on top of it, and one that
+then conflicts or fails leaves the queue for its author to repair.
 
 It does not judge the approval itself or a free-text hold; the reviewer checks those before
 running it. The discussion read is not atomic with enqueue and does not inspect linked issues. Its
@@ -1329,7 +1331,14 @@ def freeze_check(owner: str, name: str, number: int,
     if scripts_dir not in sys.path:
         sys.path.insert(0, scripts_dir)
     import queue_freeze
-    freezes = queue_freeze.active_freezes(owner, name, now)
+    # Run as a script or loaded under another name, this module is not the `queue_pr` that
+    # `queue_freeze` imports, and neither is its `GhError`.
+    try:
+        freezes = queue_freeze.active_freezes(owner, name, now)
+    except GhError:
+        raise
+    except queue_freeze.GhError as error:
+        raise GhError(str(error)) from error
     return queue_freeze.refusal(freezes, number), queue_freeze.holds(freezes, number)
 
 
@@ -1399,12 +1408,20 @@ def main(argv: list[str] | None = None) -> int:
             if discussion is None:
                 discussion = fetch_discussion(pr["id"])
 
+        frozen, holds_freeze = freeze_check(owner, name, args.pr, utc_now())
+        if frozen is None and args.jump and not holds_freeze:
+            frozen = ("`--jump` is only for the pull request that holds a queue freeze "
+                      "(scripts/queue_freeze.py); queue it without `--jump`")
+        if frozen is not None:
+            print(f"#{args.pr} not queued: {frozen}.")
+            return 1
         notices: list[str] = []
-        conflict = check_queue_prefix(owner, name, args.pr, args.sha,
-                                      before_replay=snapshot_before_replay,
-                                      hold_hubs=args.hold_hubs,
-                                      on_hub_notice=notices.append,
-                                      allow_hub=args.allow_hub)
+        # With `--jump` nothing is ahead of the new entry, so there is no prefix to replay and
+        # no hub pacing: the entries it passes are rebuilt behind it, and GitHub removes any that
+        # no longer merge or build (policy/review.md, "Queue freeze").
+        conflict = None if args.jump else check_queue_prefix(
+            owner, name, args.pr, args.sha, before_replay=snapshot_before_replay,
+            hold_hubs=args.hold_hubs, on_hub_notice=notices.append, allow_hub=args.allow_hub)
         if conflict is not None:
             print(f"#{args.pr} not queued: {conflict}")
             return 1
@@ -1436,12 +1453,13 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {line}")
             if len(ignored) > IGNORED_SHOWN:
                 print(f"  ... and {len(ignored) - IGNORED_SHOWN} earlier")
+        # Read again: a freeze can start, end or change hands while the prefix is replayed.
         frozen, holds_freeze = freeze_check(owner, name, args.pr, now)
         if frozen is not None:
             refusals.append(frozen)
         if args.jump and not holds_freeze:
-            refusals.append("`--jump` is only for the pull request that holds a queue freeze "
-                            "(scripts/queue_freeze.py); queue it without `--jump`")
+            refusals.append("this pull request no longer holds a queue freeze, which `--jump` "
+                            "requires")
         if refusals:
             print(f"#{args.pr} not queued: " + "; ".join(refusals) + ".")
             return 1
