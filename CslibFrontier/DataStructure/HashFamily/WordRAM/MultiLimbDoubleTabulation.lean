@@ -56,8 +56,10 @@ work) `Realizes .exact` instruction count `O(L * (1 + d * (c_tab + 2)) + 1)`.
   (`M_out = b_char`) on keys restricted to `W_set` over uniform `T₂` with `(α, T₁)` fixed under
   `GoodTop ... (L * k) W_set α T₁`, `0 < b_char`, `sStart + L ≤ 2 ^ b_char`, `sOut ≤ L * b_char`,
   and `min w₀ R ≤ c_tab * b_char`.
-* `realizes_evalMultiLimbGen`: uniform `Realizes .exact` (`¬ReadsWidth`, zero auxiliary work)
-  Word-RAM certificate for `evalMultiLimbGenProg` under `MultiLimbPre`.
+* `realizes_evalMultiLimbGen`, `clientState_evalMultiLimbGenProg`,
+  `clientResult_evalMultiLimbGenProg_lt`: uniform `Realizes .exact` (`¬ReadsWidth`, zero auxiliary
+  work) Word-RAM certificate, read-only state preservation, and output range bound `< 2 ^ d.sOut`
+  for `evalMultiLimbGenProg`.
 * `evalMultiLimbProg_spec`, `memoryCost_evalMultiLimbProg`: read-only `Memory.FramedTriple`
   specification (empty frame `∅`, exact return value equal to `evalMultiLimb`) and exact memory
   charge `L * (1 + 2 * d * (c_tab + 2))`.
@@ -271,7 +273,7 @@ private theorem realizes_evalMultiLimbStep :
       (appendWords encMultiLimbEnv encMultiLimbState) encMultiLimbState
       MultiLimbStepPre (fun _ _ => 0) := by
   unfold evalMultiLimbStep
-  realize [BitPackedDoubleTabulation.realizes_evalGen,
+  realize [BitPackedDoubleTabulation.realizesBounded_evalGen.toRealizes,
     MaskedLimbInsert.realizesBounded_insertMaskedLimb.toRealizes]
   all_goals
     rcases d with ⟨⟨hp, sBase, uVal, sStart, sOut⟩, ⟨idx, acc⟩⟩
@@ -387,6 +389,50 @@ abbrev evalMultiLimbProg (w w₀ R c_tab d b_char sBase uVal sStart L sOut : ℕ
     ⟨BitPackedDoubleTabulation.mkHashParams w w₀ R c_tab d b_char b_char,
       sBase, uVal, sStart, L, sOut⟩
 
+/-- `evalMultiLimbGenProg` is read-only and leaves any memory state `s` unchanged. -/
+theorem clientState_evalMultiLimbGenProg (d : MultiLimbInput) (s : Memory.State) :
+    (Memory.spec 0).clientState s (evalMultiLimbGenProg d) = s := by
+  have hstep : ∀ (st : MultiLimbState) (t : Memory.State),
+      (Memory.spec 0).clientState t
+        (evalMultiLimbStep (⟨d.hp, d.sBase, d.uVal, d.sStart, d.sOut⟩, st)) = t := fun st t => by
+    unfold evalMultiLimbStep
+    simp only [pure_bind]
+    rw [StateTransitionSpec.clientState_bind, BitPackedDoubleTabulation.clientState_evalGenProg]
+    split_ifs <;>
+      rw [StateTransitionSpec.clientState_bind,
+        MaskedLimbInsert.clientState_insertMaskedLimbProg] <;>
+      rfl
+  unfold evalMultiLimbGenProg evalMultiLimbLoop
+  simp only [pure_bind]
+  rw [StateTransitionSpec.clientState_bind,
+    clientState_iterate_eq_of evalMultiLimbStep _ hstep d.limbs ⟨0, 0⟩ s]
+  rfl
+
+/-- When `hpMaskB d.hp = 2 ^ hpBChar d.hp - 1`, `evalMultiLimbGenProg d` returns a word strictly
+below `2 ^ d.sOut`. -/
+theorem clientResult_evalMultiLimbGenProg_lt {d : MultiLimbInput} {s : Memory.State}
+    (hmask : BitPackedDoubleTabulation.hpMaskB d.hp =
+      2 ^ BitPackedDoubleTabulation.hpBChar d.hp - 1) :
+    (Memory.spec 0).clientResult s (evalMultiLimbGenProg d) < 2 ^ d.sOut := by
+  unfold evalMultiLimbGenProg evalMultiLimbLoop
+  simp only [pure_bind]
+  have hinv := iterate_invariant_of evalMultiLimbStep ⟨d.hp, d.sBase, d.uVal, d.sStart, d.sOut⟩
+    (fun _ st t => st.acc = packLimbs (BitPackedDoubleTabulation.hpBChar d.hp) st.idx
+      (rawLimb ⟨d.hp, d.sBase, d.uVal, d.sStart, d.sOut⟩ s) &&& (2 ^ d.sOut - 1) ∧ t = s)
+    (fun _ st t ⟨hacc, ht⟩ => by
+      subst t
+      obtain ⟨hst, hres⟩ := evalMultiLimbStep_eval
+        ⟨d.hp, d.sBase, d.uVal, d.sStart, d.sOut⟩ rfl hmask st s
+      rw [hres, hst]
+      exact ⟨by rw [hacc, ← packLimbs_and_mask_succ], rfl⟩)
+    (n := d.limbs) (a := ⟨0, 0⟩) (s := s) ⟨by simp [packLimbs], rfl⟩
+  rw [StateTransitionSpec.clientResult_bind,
+    show (Memory.spec 0).clientState s
+      (iterate evalMultiLimbStep ⟨d.hp, d.sBase, d.uVal, d.sStart, d.sOut⟩ d.limbs ⟨0, 0⟩) = s from
+      hinv.2,
+    StateTransitionSpec.clientResult_pure, hinv.1]
+  exact Nat.and_two_pow_sub_one_lt _ _
+
 /-- Uniform width-free (`¬ReadsWidth`, zero auxiliary local work) `Realizes .exact` Word-RAM
 certificate for `evalMultiLimbGenProg` under `MultiLimbPre`, bounding deterministic instructions
 linearly in the exact memory charge `L * (1 + 2 * d * (c_tab + 2))` plus `1`. -/
@@ -416,8 +462,8 @@ private theorem evalMultiLimbLoop_framedTriple {w : ℕ} {d : MultiLimbInput} {s
         t = s := by
   intro env
   set bChar := BitPackedDoubleTabulation.hpBChar d.hp
+  obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, hw, _, _, _, _, _, _, _, _, _, hhp⟩ := hpre.hashEnv
   have hmaskEq : BitPackedDoubleTabulation.hpMaskB d.hp = 2 ^ bChar - 1 := by
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hhp⟩ := hpre.hashEnv
     simp [bChar, hhp]
   refine (Memory.FramedTriple.iterate (w := w) (s := s)
     (c := 1 + 2 * BitPackedDoubleTabulation.hpD d.hp * (BitPackedDoubleTabulation.hpCTab d.hp + 2))
@@ -437,8 +483,12 @@ private theorem evalMultiLimbLoop_framedTriple {w : ℕ} {d : MultiLimbInput} {s
         unfold evalMultiLimbStep
         simp only [pure_bind]
         rw [validHistory_bind']
-        refine ⟨BitPackedDoubleTabulation.validHistory_evalGenProg
-          ⟨hpre.hashEnv, hpre.alphaLe, hsLt, hpre.keyLe⟩ hfr, ?_⟩
+        refine ⟨BitPackedDoubleTabulation.validHistory_evalGenProg hhp hw
+          (by simpa only [hhp, BitPackedDoubleTabulation.hpPowB_mk] using hsLt)
+          (by simpa only [bChar, hhp, BitPackedDoubleTabulation.hpCTab_mk,
+            BitPackedDoubleTabulation.hpD_mk, BitPackedDoubleTabulation.hpBChar_mk,
+            BitPackedDoubleTabulation.hpMOut_mk] using hfr),
+          ?_⟩
         rw [BitPackedDoubleTabulation.clientState_evalGenProg]
         split_ifs <;>
         · rw [validHistory_bind']

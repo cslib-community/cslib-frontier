@@ -847,8 +847,7 @@ theorem JucRel.onDirect {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
     JucRel C s (sigRoutedNet C (.inl (i, x)) e).2 t := by
   by_cases hi : i ∈ C
   · have h1 : (sigRoutedNet C (.inl (i, x)) e).2 = (fsigOnInput i x e).2 := by
-      simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte]
-      rfl
+      simp only [sigRoutedNet_inl, hi, ↓reduceIte]
     rw [h1]
     have hres : ∀ i', i' ∉ C →
         (fsigOnInput i x e).2.toSigSlots.restrict i' = e.toSigSlots.restrict i' :=
@@ -858,8 +857,7 @@ theorem JucRel.onDirect {C : Finset (Fin 2)} {s : JucState m} {e : SigState}
       SigSlots.restrict_congr_fun (g := fun p : SigSlots => p.unanswered i')
         (fun p => SigSlots.unanswered_restrict p i') (hres i' hi')
   · have h1 : (sigRoutedNet C (.inl (i, x)) e).2 = e := by
-      simp only [sigRoutedNet, routeNet_inl, hi, ↓reduceIte]
-      rfl
+      simp only [sigRoutedNet_inl, hi, ↓reduceIte]
     rw [h1]
     exact h
 
