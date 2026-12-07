@@ -34,9 +34,9 @@ standalone concrete security endpoint of [BellareHoangRogaway2012], [BellareHoan
   `HalfGates`, or `FreeXOR` reductions (`#5285`). Computational instantiations must supply a
   non-uniformity-blocking resource class (such as `TwoStageControlWithin` or explicit
   description-size caps) rather than unbounded-time query-only bounds.
-* Query-count certificates (`HalfGates.isQueryBounded_adapt_prvSimReduction`,
-  `FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap`,
-  `FreeXOR.isQueryBounded_adapt_prvSimReduction`) certify oracle query counts unconditionally.
+* Query-count certificate (`FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap`) certifies
+  an oracle query bound of `8 * gateCap` under `q ≤ gateCap`, complementing the unconditional
+  `CCR.IsTweakUnique.isQueryBounded` bound.
 
 ## Main results
 
@@ -49,12 +49,9 @@ standalone concrete security endpoint of [BellareHoangRogaway2012], [BellareHoan
   adaptive `prv1` transfer steps.
 * `Cslib.Crypto.Garbling.prvIndSecure_of_prvSimWithinControl`: asymptotic `Scheme.PrvIndSecure`
   recovery from `TwoStageControlWithin`-indexed `prv.sim` security.
-* `Cslib.Crypto.Garbling.HalfGates.isQueryBounded_adapt_prvSimReduction`,
-  `Cslib.Crypto.Garbling.FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap`,
-  `Cslib.Crypto.Garbling.FreeXOR.isQueryBounded_adapt_prvSimReduction`: concrete query-count
-  certificates for adapted reductions.
+* `Cslib.Crypto.Garbling.FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap`: concrete
+  query-count certificate for adapted Free-XOR reductions with `q ≤ gateCap`.
 * `Cslib.Crypto.Garbling.PointPermute.prvSimWithin_of_reduction_le`,
-  `Cslib.Crypto.Garbling.PointPermute.prvIndWithin_of_reduction_le`,
   `Cslib.Crypto.Garbling.HalfGates.prvSimWithin_of_reduction_le`,
   `Cslib.Crypto.Garbling.FreeXOR.prvSimWithin_of_reduction_le`: conditional scheme transfer steps.
 * `Cslib.Crypto.Garbling.PointPermute.not_autWithin_flipForger`: concrete authenticity refutation.
@@ -316,81 +313,6 @@ theorem PointPermute.prvSimWithin_of_reduction_le {σ : Type}
       (hwithin k r B hB))
     zero_le
 
-/-- Conditional concrete `prv.ind` transfer step for `PointPermute.scheme family` (not the cited
-security theorem of [BellareHoangRogaway2012]; tracking issues #4088, #5285, #11047): transfers an
-arbitrary caller-supplied finite label-PRF bound `WithinPRF`, losing a factor
-`2 * dyadicSize (wireCap k r)`. Computational instantiations of `WithinPRF` / `WithinTgt` must
-enforce description-size bounds (#5285). -/
-theorem PointPermute.prvIndWithin_of_reduction_le {σ : Type}
-    (family : List Bool → List Bool → List Bool) {SourceRes TargetRes : Type*}
-    {WithinPRF : ℕ → SourceRes → OracleDistinguisher → Prop}
-    {WithinTgt : ℕ → TargetRes → (ℕ → PrvIndAdversary ValidCircuit σ) → Prop}
-    (wireCap : ℕ → TargetRes → ℕ) {ε : ℕ → SourceRes → ℝ≥0}
-    (hprf : Game.IndistinguishableWithin
-      (fun W k => ProbComp.eval (PRF.realExperiment (PRF.label (PRF.atLevel family (k + 1)))
-        ((labelCodec k).adapt (W k []))))
-      (fun W k => ProbComp.eval (PRF.idealExperiment ((labelCodec k).adapt (W k []))))
-      WithinPRF ε)
-    (mapRes : ℕ → TargetRes → SourceRes)
-    (hbound : ∀ k r A, WithinTgt k r A →
-      (∀ pair st, (pair, st) ∈ (ProbComp.eval ((A k).choose ())).support →
-        (pair.msg₀.input.length = pair.msg₀.fn.val.n →
-          pair.msg₀.fn.val.n + pair.msg₀.fn.val.q ≤ wireCap k r) ∧
-        (pair.msg₁.input.length = pair.msg₁.fn.val.n →
-          pair.msg₁.fn.val.n + pair.msg₁.fn.val.q ≤ wireCap k r)) ∧
-      8 * wireCap k r ≤ 2 ^ k)
-    (hwithin : ∀ k r A, WithinTgt k r A →
-      WithinPRF k (mapRes k r) (PointPermute.prvSimReduction family
-        (fun j => prvIndToSim (PointPermute.scheme family) phiTopo (A j))
-        (fun j => wireCap j r))) :
-    Game.IndistinguishableWithin
-      (fun A k => ProbComp.eval
-        (prvIndExperiment (PointPermute.scheme family) phiTopo k (A k) false))
-      (fun A k => ProbComp.eval
-        (prvIndExperiment (PointPermute.scheme family) phiTopo k (A k) true))
-      WithinTgt (fun k r => 2 * (Probability.dyadicSize (wireCap k r) * ε k (mapRes k r))) := by
-  intro k r A hA
-  obtain ⟨hpair, hk⟩ := hbound k r A hA
-  have hcap : ∀ query state, (query, state) ∈ (ProbComp.eval
-      ((prvIndToSim (PointPermute.scheme family) phiTopo (A k)).choose ())).support →
-      query.input.length = query.fn.val.n → query.fn.val.n + query.fn.val.q ≤ wireCap k r := by
-    intro query state hmem hx
-    simp only [prvIndToSim, ProbComp.eval_bind, PMF.mem_support_bind_iff] at hmem
-    rcases hmem with ⟨⟨pair, st⟩, hp, c, _, hq⟩
-    simp only [ProbComp.eval_pure, PMF.support_pure, Set.mem_singleton_iff,
-      Prod.mk.injEq] at hq
-    obtain ⟨rfl, _⟩ := hq
-    split_ifs at hx ⊢
-    · cases c
-      · exact (hpair pair st hp).1 hx
-      · exact (hpair pair st hp).2 hx
-    · exact (hpair pair st hp).1 hx
-  change prvIndAdvantage (PointPermute.scheme family) phiTopo k (A k) ≤
-    2 * (Probability.dyadicSize (wireCap k r) * ε k (mapRes k r))
-  rw [prvIndAdvantage_eq_two_mul_prvSimAdvantage_prvIndToSim _ _
-    (phiTopo_compatible (PointPermute.scheme_isCircuitScheme family)) k
-    (PointPermute.simWord family k) (A k),
-    PointPermute.prvSimAdvantage_simWord_eq family
-      (fun j => prvIndToSim (PointPermute.scheme family) phiTopo (A j))
-      (fun j => wireCap j r) k hcap hk]
-  exact mul_le_mul_of_nonneg_left
-    (mul_le_mul_of_nonneg_left
-      (hprf k (mapRes k r)
-        (PointPermute.prvSimReduction family
-          (fun j => prvIndToSim (PointPermute.scheme family) phiTopo (A j))
-          (fun j => wireCap j r))
-        (hwithin k r A hA))
-      zero_le)
-    zero_le
-
-/-- Half-gates adapted CCR reduction makes at most `2 ^ k` queries at level `k`. -/
-theorem HalfGates.isQueryBounded_adapt_prvSimReduction {σ : Type}
-    (hash : List Bool → List Bool → List Bool) (B : ℕ → PrvSimAdversary XorAndCircuit σ)
-    (k : ℕ) :
-    ((CCR.codec k).adapt (HalfGates.prvSimReduction hash B k [])).IsQueryBounded (2 ^ k) := by
-  simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using
-    (HalfGates.isTweakUnique_prvSimReduction hash B k).isQueryBounded
-
 /-- Conditional concrete transfer step for `HalfGates.scheme hash` (not the cited Theorem 1
 endpoint of [ZahurRosulekEvans2015]; tracking issues #4088, #5285, #11047): transfers a
 caller-supplied CCR indistinguishability hypothesis `hccr` restricted to tweak-unique reductions
@@ -448,14 +370,6 @@ theorem FreeXOR.isQueryBounded_adapt_prvSimReduction_of_gateCap {σ : Type}
     have hqle := hgate q st hqmem hguard.1
     omega
   · exact Nat.zero_le _
-
-/-- Free-XOR adapted CCR reduction unconditionally makes at most `2 ^ k` queries at level `k`. -/
-theorem FreeXOR.isQueryBounded_adapt_prvSimReduction {σ : Type}
-    (hash : List Bool → List Bool → List Bool) (B : ℕ → PrvSimAdversary ValidCircuit σ)
-    (k : ℕ) :
-    ((CCR.codec k).adapt (FreeXOR.prvSimReduction hash B k [])).IsQueryBounded (2 ^ k) := by
-  simpa only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] using
-    (FreeXOR.isTweakUnique_prvSimReduction hash B k).isQueryBounded
 
 /-- Conditional concrete transfer step for `FreeXOR.scheme hash` (not a cited Free-XOR security
 theorem; tracking issues #4088, #5285, #11047): transfers a caller-supplied CCR
