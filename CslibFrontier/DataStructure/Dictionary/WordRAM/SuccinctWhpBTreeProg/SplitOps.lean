@@ -8,10 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpSwarProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Layout
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctWhpBTreeProg.Helpers
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -655,8 +653,8 @@ theorem clientResult_splitNodeOpProg {c U V w n_max : ℕ} (hth : whpThreshold c
        (out.sep, (out.right.metaWord, (out.right.keysWord, out.right.valsWord)))) := by
   unfold splitNodeOpProg; exact clientResult_splitFullNodeGenProg hth nd s
 
-/-- Opaque 4-write split helper (`3` node writes + `writeSliceAlloc`) so `ensureAndSplitRootGenProg`
-and `descendSplitStepGenProg` perform only a single subroutine reindexing instead of four. -/
+/-- Opaque 4-write split helper (`3` node writes + `writeSliceAlloc`) so `descendSplitStepGenProg`
+performs only a single subroutine reindexing instead of four. -/
 @[irreducible] def writeSplitFourOpProg :
     (((WhpCoreParams × ℕ) × ℕ) ×
       (((ℕ × (ℕ × (ℕ × ℕ))) × (ℕ × (ℕ × (ℕ × ℕ)))) × ((ℕ × (ℕ × (ℕ × ℕ))) × ℕ))) →
@@ -725,17 +723,6 @@ theorem writeSplitFourOpProg_eq
   rw [whpBTreeSliceRefProg_eq_pure, pure_bind, writeSplitFourLayoutProg_eq]
   simp only [writeBTreeNodeLayoutProg, writeSliceAllocLayoutProg,
     writeBTreeNodeGenProg, writeSliceAllocGenProg, whpBTreeSliceRef, pure_bind]
-
-theorem clientState_bind_pure {α : Type} (m : Memory.Prog Unit)
-    (a : α) (s : Memory.State) :
-    (Memory.spec 0).clientState s (m >>= fun _ => pure a) =
-      (Memory.spec 0).clientState s m := by
-  rw [clientState_bind]; rfl
-
-theorem clientResult_bind_pure {α : Type} (m : Memory.Prog Unit)
-    (a : α) (s : Memory.State) :
-    (Memory.spec 0).clientResult s (m >>= fun _ => pure a) = a := by
-  rw [clientResult_bind, StateTransitionSpec.clientResult_pure]
 
 end Cslib.DataStructure.Dictionary.WordRAM.SuccinctWhp
 

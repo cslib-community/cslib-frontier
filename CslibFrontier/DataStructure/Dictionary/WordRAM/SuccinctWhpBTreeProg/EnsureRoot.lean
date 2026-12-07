@@ -211,7 +211,7 @@ private theorem rwConfined_splitFullRootLayoutOp {r : BTreeSliceRef} {B : BTreeP
 
 /-- Parameter-free `splitRootIfFull ∘ ensureRootSlice` on `BTreeSliceRef`, returning
 `(alloc1, root1)`. -/
-def ensureAndSplitRootLayoutProg (r : BTreeSliceRef) : Memory.Prog (ℕ × ℕ) := do
+@[irreducible] def ensureAndSplitRootLayoutProg (r : BTreeSliceRef) : Memory.Prog (ℕ × ℕ) := do
   let hdr ← readSliceHeaderLayoutProg r
   let z0 ← pure 0
   if hdr.1 = z0 then
@@ -399,10 +399,10 @@ private theorem ensureRoot_split_eval {r : BTreeSliceRef} {B : BTreePoolBounds} 
       (hrt_lt.trans_le hrep.1) hv.hnodeRange).mono Set.subset_union_right (Set.empty_subset _)) ?_
     rw [hcsN, hresN, hm_div, ite_eq_left hfull]
     exact rwConfined_splitFullRootLayoutOp hv (by omega) hrt_lt
-  unfold ensureAndSplitRootLayoutProg
-  dsimp only
-  simp only [pure_bind]
   refine ⟨hrw, ?_, ?_, ?_⟩
+  all_goals
+    unfold ensureAndSplitRootLayoutProg
+    simp only [pure_bind]
   · rw [clientState_bind, hcsH, hresH, ite_eq_right ha_ne, clientState_bind, hcsN, hresN,
       hm_div, ite_eq_left hfull, splitFullRootLayoutOpProg_eq, clientState_bind, hsp_cs, hsp_res,
       clientState_bind, StateTransitionSpec.clientState_pure]
@@ -520,10 +520,10 @@ private theorem ensureRoot_nonfull_spec {r : BTreeSliceRef} {B : BTreePoolBounds
     rw [hcsN, hresN, hmc_if, ite_eq_right hfull]
     exact Memory.RWConfined.pure _
   rw [hsl1_eq]
-  unfold ensureAndSplitRootLayoutProg
-  dsimp only
-  simp only [pure_bind]
   refine ⟨hrw, ?_, ?_, ?_, hrep, by omega, ⟨T, hrt, hht_T.le, hlt, hT⟩⟩
+  all_goals
+    unfold ensureAndSplitRootLayoutProg
+    simp only [pure_bind]
   · rw [clientState_bind, hcsH, hresH, ite_eq_right ha_ne, clientState_bind, hcsN, hresN,
       hmc_if, ite_eq_right hfull]
     rfl
