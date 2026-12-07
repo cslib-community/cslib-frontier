@@ -154,6 +154,16 @@ theorem freshPair_of_freshMessage [DecidableEq M] [DecidableEq Sig] {m : M} {σ 
   simp only [freshMessage, freshPair, decide_eq_true_eq] at h ⊢
   exact fun hmem => h (List.mem_map_of_mem hmem)
 
+/-- If every logged signature on the message equals the candidate signature, both freshness tests
+agree. -/
+theorem freshPair_eq_freshMessage_of_log [DecidableEq M] [DecidableEq Sig] {m : M} {σ : Sig}
+    {log : List (M × Sig)} (h : ∀ τ, (m, τ) ∈ log → τ = σ) :
+    freshPair m σ log = freshMessage m σ log := by
+  simp only [freshPair, freshMessage, decide_eq_decide]
+  refine ⟨fun hpair hmsg => ?_, fun hmsg hpair => hmsg (List.mem_map_of_mem hpair)⟩
+  obtain ⟨⟨m', τ⟩, hmem, rfl⟩ := List.mem_map.mp hmsg
+  exact hpair (h τ hmem ▸ hmem)
+
 /-- The law of the forgery experiment, as an event of the logged run. -/
 theorem eval_forgeExperiment_eq {PK SK M Sig : Type} [Inhabited Sig]
     (keyGen : ProbComp (PK × SK)) (signer : Signer SK M Sig)
@@ -210,11 +220,7 @@ theorem forgeExperiment_freshPair_eq_freshMessage_of_unique [DecidableEq M] [Dec
     (fun log q program h r hr τ hv => hunique _ hkeys q τ hv log program h r hr) (A pk) hout
   cases hv : verify pk sk m σ
   · rfl
-  · congr 1
-    simp only [Bool.true_and, freshPair, freshMessage, decide_eq_decide]
-    refine ⟨fun hpair hmsg => ?_, fun hmsg hpair => hmsg (List.mem_map_of_mem hpair)⟩
-    obtain ⟨⟨m', σ'⟩, hmem, rfl⟩ := List.mem_map.mp hmsg
-    exact hpair (hlog _ hmem σ hv ▸ hmem)
+  · rw [freshPair_eq_freshMessage_of_log fun τ hmem => hlog (m, τ) hmem σ hv]
 
 /-- **Unique signatures**: when every signature that the policy produces verifies and each
 message has at most one valid signature, a strong forgery is an existential one, so the two

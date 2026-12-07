@@ -66,4 +66,16 @@ theorem freshnessUsesLogAtVerification :
   simp only [vqForgeExperimentWithFreshness, pmf_norm, ProbOracleComp.eval_runState]
   simp [signer, verify, vqOracleWithFreshness, Signer.ofSign, freshMessage, runWith_norm, pmf_norm]
 
+theorem uniqueTagWinLawsAgree (A : Unit → ProbOracleComp (forgeVqSpec Bool Bool) Unit) :
+    (vqForgeExperiment (pure ((), ())) (Signer.ofSign fun () m => pure m)
+      (fun () () m tag => m == tag) A).eval =
+    (vqForgeExperimentWithFreshness (pure ((), ())) (Signer.ofSign fun () m => pure m)
+      (fun () () m tag => m == tag) freshMessage A).eval := by
+  apply eval_vqForgeExperiment_eq_freshMessage_of_unique
+  · intro keys _ log msg program hprogram tag htag
+    simp only [Signer.ofSign, Option.some.injEq] at hprogram
+    subst program
+    simp_all [pmf_norm]
+  · simp_all
+
 end CslibFrontierTests.Crypto.MACFreshMessage

@@ -90,6 +90,8 @@ The full computational theorems with `IsOraclePPT` reduction certificates on `MA
 
 * `Cslib.Crypto.succProbability_vqForgeExperimentWithFreshness_mono`: broadening the freshness
   criterion can only increase win probability.
+* `Cslib.Crypto.eval_vqForgeExperiment_eq_freshMessage_of_unique`: the two freshness policies have
+  identical win laws for honest signing and unique valid tags.
 * `Cslib.Crypto.eval_vqForgeExperimentWithFreshness_forgerToVq`: `forgerToVq A` has the exact
   law of `forgeExperiment` with the same freshness policy.
 * `Cslib.Crypto.succProbability_vqForgeExperiment_zero`: `0` verification queries give `0` winning
@@ -503,6 +505,64 @@ private def validVqLogPush {PK SK M Sig : Type} (verify : PK → SK → M → Si
         exact h⟩
   else
     s
+
+/-- Honest signing and at most one valid tag per message make pair freshness and message freshness
+equivalent on accepted verification queries. The two experiments have the same Boolean law. -/
+theorem eval_vqForgeExperiment_eq_freshMessage_of_unique
+    {PK SK M Sig : Type} [Inhabited Sig] [DecidableEq M] [DecidableEq Sig]
+    {keyGen : ProbComp (PK × SK)} {signer : Signer SK M Sig}
+    {verify : PK → SK → M → Sig → Bool}
+    (hsign : ∀ keys ∈ keyGen.eval.support, ∀ log m program,
+      signer keys.2 log m = some program →
+      ∀ σ ∈ program.eval.support, verify keys.1 keys.2 m σ = true)
+    (hunique : ∀ keys ∈ keyGen.eval.support, ∀ m σ τ,
+      verify keys.1 keys.2 m σ = true → verify keys.1 keys.2 m τ = true → σ = τ)
+    (A : PK → ProbOracleComp (forgeVqSpec M Sig) Unit) :
+    (vqForgeExperiment keyGen signer verify A).eval =
+      (vqForgeExperimentWithFreshness keyGen signer verify freshMessage A).eval := by
+  simp only [vqForgeExperimentWithFreshness, ProbComp.eval_bind, ProbComp.eval_pure,
+    ProbOracleComp.eval_runState]
+  refine PMF.bind_congr_on_support _ _ _ fun ⟨pk, sk⟩ hkeys => ?_
+  let oracle (fresh : M → Sig → List (M × Sig) → Bool) (q : M ⊕ (M × Sig))
+      (st : VqOracleState M Sig) := (vqOracleWithFreshness signer verify fresh pk sk q st).eval
+  let valid (st : VqOracleState M Sig) := ∀ p ∈ st.log, verify pk sk p.1 p.2 = true
+  have identity (α : Type) : (fun pair : α × VqOracleState M Sig => (pair.1, pair.2)) = id := by
+    funext pair
+    cases pair
+    rfl
+  have hrun := ProbOracleComp.runWith_map_state_of_invariant (oracle freshPair)
+    (oracle freshMessage) id valid
+    (fun q st hs a next hnext => by
+      rcases q with m | ⟨m, σ⟩
+      · cases hsig : signer sk st.log m with
+        | none =>
+          simp only [oracle, vqOracleWithFreshness, hsig, ProbComp.eval_pure,
+            PMF.mem_support_pure_iff, Prod.mk.injEq] at hnext
+          exact hnext.2.symm ▸ hs
+        | some program =>
+          simp only [oracle, vqOracleWithFreshness, hsig, ProbComp.eval_map,
+            PMF.mem_support_map_iff] at hnext
+          obtain ⟨τ, hτ, heq⟩ := hnext
+          have hvalid := hsign (pk, sk) hkeys st.log m program hsig τ hτ
+          have hlog := (validVqLogPush verify pk sk ⟨st.log, hs⟩ m τ).property
+          rw [← (Prod.mk.inj heq).2]
+          simpa only [valid, validVqLogPush, hvalid, dite_true] using hlog
+      · simp only [oracle, vqOracleWithFreshness, ProbComp.eval_pure,
+          PMF.mem_support_pure_iff, Prod.mk.injEq] at hnext
+        exact hnext.2.symm ▸ hs)
+    (fun q st hs => by
+      simp only [identity, PMF.map_id, id_eq]
+      rcases q with m | ⟨m, σ⟩
+      · rfl
+      · cases hv : verify pk sk m σ
+        · simp [oracle, vqOracleWithFreshness, hv]
+        · have hf := freshPair_eq_freshMessage_of_log fun τ hp =>
+            hunique (pk, sk) hkeys m τ σ (hs (m, τ) hp) hv
+          simp [oracle, vqOracleWithFreshness, hf, hv])
+    (A pk) ⟨[], false⟩ (by simp [valid])
+  simp only [identity, PMF.map_id, id_eq] at hrun
+  exact congrArg (fun p : PMF (Unit × VqOracleState M Sig) =>
+    p.bind fun x => PMF.pure x.2.won) hrun
 
 private noncomputable def vqPlantedSim {PK SK M Sig : Type} [Inhabited Sig] [DecidableEq M]
     [DecidableEq Sig] (signer : Signer SK M Sig) (verify : PK → SK → M → Sig → Bool)
