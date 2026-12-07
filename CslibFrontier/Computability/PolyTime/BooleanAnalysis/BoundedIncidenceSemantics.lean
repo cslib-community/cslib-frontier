@@ -800,12 +800,12 @@ noncomputable def groupIdxEquiv {n' r : ℕ} {Vg : List ℕ}
        obtain ⟨j, hj, hj_eq⟩ := List.getElem_of_mem ((hmem v).mpr hv)
        exact ⟨⟨j, hj⟩, Subtype.ext (Fin.ext hj_eq)⟩⟩
 
-/-- The underlying variable index of `groupIdxEquiv hVg j` is `Vg[j]`. -/
+/-- The underlying variable index of `groupIdxEquiv hVg j` is `⟨Vg[j], _⟩ : Fin n'`. -/
 theorem val_groupIdxEquiv {n' r : ℕ} {Vg : List ℕ}
     {varAssign : Fin n' → Fin r} {g : Fin r}
     (hVg : Vg.Nodup ∧ (∀ w ∈ Vg, w < n') ∧ ∀ v : Fin n', v.val ∈ Vg ↔ varAssign v = g)
     (j : Fin Vg.length) :
-    ((groupIdxEquiv hVg j).val : ℕ) = Vg[j] := by
+    (groupIdxEquiv hVg j).val = ⟨Vg[j], hVg.right.left _ (List.getElem_mem j.isLt)⟩ := by
   rw [groupIdxEquiv]
   rfl
 

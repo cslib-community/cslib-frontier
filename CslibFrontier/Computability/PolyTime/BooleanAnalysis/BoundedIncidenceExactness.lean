@@ -226,9 +226,8 @@ private theorem sum_measurementRow_localBitsEquiv_eq {n' r : ℕ} {vGroups_t : L
     (fun i hi => ⟨(groupIdxEquiv (hVG g)).symm ⟨i, (Finset.mem_filter.mp hi).2⟩, Finset.mem_univ _,
       congrArg Subtype.val ((groupIdxEquiv (hVG g)).apply_symm_apply _)⟩)
     fun j _ => ?_).symm
-  rw [val_groupIdxEquiv (hVG g) j,
-    localBitsEquiv_apply_of_eq hVG u (groupIdxEquiv (hVG g) j).property,
-    (groupIdxEquiv (hVG g)).symm_apply_apply]
+  rw [localBitsEquiv_apply_of_eq hVG u (groupIdxEquiv (hVG g) j).property,
+    (groupIdxEquiv (hVG g)).symm_apply_apply, val_groupIdxEquiv (hVG g) j]
 
 /-- A cleared parity factor reads its rows and input bits only on the variables of its equation:
 if the affine inputs agree on `equationScope 𝓜`, so do the factors. -/
@@ -483,16 +482,10 @@ private theorem sum_piFinset_checkRestrictedGroup_eq {n' r : ℕ} {vGroups_t : L
   refine ⟨fun h i hi => ?_, fun h g =>
     (checkRestrictedGroup_ofFn_iff indE (hVG g).2.1 (u g)).mpr fun j hj => ?_⟩
   · rw [localBitsEquiv_apply hVG]
-    let j := (groupIdxEquiv (hVG (varAssign i))).symm ⟨i, rfl⟩
-    have hv : (⟨(vGroups_t.getD (varAssign i).val [])[j],
-        (hVG _).2.1 _ (List.getElem_mem j.isLt)⟩ : Fin n') = i :=
-      Fin.ext ((val_groupIdxEquiv (hVG (varAssign i)) j).symm.trans
-        (congrArg (fun x => (x.val : ℕ)) ((groupIdxEquiv (hVG (varAssign i))).apply_symm_apply _)))
-    exact (checkRestrictedGroup_ofFn_iff indE (hVG _).2.1 _).mp (h _) j (by rwa [hv])
-  · have h' := h (groupIdxEquiv (hVG g) j).val (by
-      rwa [show (groupIdxEquiv (hVG g) j).val =
-        ⟨(vGroups_t.getD g.val [])[j], (hVG g).2.1 _ (List.getElem_mem j.isLt)⟩ from
-        Fin.ext (val_groupIdxEquiv (hVG g) j)])
+    exact (checkRestrictedGroup_ofFn_iff indE (hVG _).2.1 _).mp (h _) _
+      (by rwa [← val_groupIdxEquiv (hVG (varAssign i)),
+        congrArg Subtype.val ((groupIdxEquiv (hVG _)).apply_symm_apply ⟨i, rfl⟩)])
+  · have h' := h (groupIdxEquiv (hVG g) j).val (by rwa [val_groupIdxEquiv (hVG g) j])
     rwa [localBitsEquiv_apply_of_eq hVG u (groupIdxEquiv (hVG g) j).property,
       (groupIdxEquiv (hVG g)).symm_apply_apply] at h'
 

@@ -1231,6 +1231,7 @@ public import CslibFrontier.Computability.Probabilistic.ExponentialIterate
 public import CslibFrontier.Languages.Probabilistic.UntilBad.Flag
 public import CslibFrontier.Foundations.Data.BitString.Graph
 public import CslibFrontier.MachineLearning.InductiveInference.Diagonal
+public import CslibFrontier.Foundations.GroupTheory.Perm.SameCycleBound
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.Origin
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseLookup
 public import CslibFrontier.Foundations.Combinatorics.MajorityTree

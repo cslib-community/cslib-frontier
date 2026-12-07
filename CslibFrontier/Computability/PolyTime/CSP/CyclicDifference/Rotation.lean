@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Program
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.Nullary
 public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.Lifting
+import CslibFrontier.Foundations.GroupTheory.Perm.SameCycleBound
 import Mathlib.Data.List.GetD
 
 /-!
@@ -113,7 +114,7 @@ theorem orbitBool_white (cert : Graph.RotationCertificate)
     simpa only [polygonGraph, List.length_map] using
       (length_edges_polygonGraph_eq_card F).symm
   simp only [orbitBool, List.any_eq_true, List.mem_range, decide_eq_true_eq, hw]
-  rw [sameCycle_iff_bounded, hcard]
+  rw [Equiv.Perm.sameCycle_iff_bounded, hcard]
   constructor <;> rintro ⟨k, hk, he⟩ <;> refine ⟨k, hk, ?_⟩
   · exact incidenceEdgeIndex_injective he
   · exact congrArg incidenceEdgeIndex he
