@@ -9,10 +9,10 @@ module
 public import CslibFrontier.Probability.AlmostEntropicCone
 public import CslibFrontier.Probability.SubspaceRankEntropy
 import CslibFrontier.Probability.Divergence
+import CslibFrontier.Probability.MethodOfTypes
 import CslibFrontier.Probability.PMF.Map
 import Mathlib.Analysis.SpecialFunctions.Log.NegMulLog
 import Mathlib.Data.Fintype.BigOperators
-import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.GroupTheory.Index
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -84,59 +84,6 @@ open scoped BigOperators ENNReal
 /-! ### Section 1: Non-Closure of `EntropicRegion n` (`n ≥ 3`) -/
 
 section NonClosure
-
-private lemma pmf_apply_eq_one_of_surprisal_eq_zero {α : Type*} (p : PMF α) {a : α}
-    (ha : a ∈ p.support) (hs : surprisal p a = 0) : p a = 1 := by
-  have hpos : 0 < (p a).toReal := ENNReal.toReal_pos ha (PMF.apply_ne_top p a)
-  have hlog : Real.logb 2 (p a).toReal = 0 := by
-    unfold surprisal at hs
-    linarith
-  have h1 : (p a).toReal = 1 := by
-    have hr := Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hpos
-    rw [hlog, Real.rpow_zero] at hr
-    exact hr.symm
-  exact (ENNReal.toReal_eq_one_iff (p a)).mp h1
-
-private lemma conditionalEntropy_eq_zero_apply_eq_fst {α β : Type*} [Finite α] [Finite β]
-    (joint : PMF (α × β)) (h0 : conditionalEntropy joint = 0) {a : α} {b : β}
-    (hab : (a, b) ∈ joint.support) :
-    joint (a, b) = (joint.map Prod.fst) a := by
-  let := Fintype.ofFinite α
-  let := Fintype.ofFinite β
-  rw [conditionalEntropy_eq_sum_surprisal] at h0
-  have hnn : ∀ pair : α × β, pair ∈ Finset.univ →
-      0 ≤ (joint pair).toReal * surprisal (conditionalSnd joint pair.1) pair.2 := fun pair _ =>
-    mul_nonneg ENNReal.toReal_nonneg (surprisal_nonneg _ _)
-  have hterm := (Finset.sum_eq_zero_iff_of_nonneg hnn).mp h0 (a, b) (Finset.mem_univ _)
-  have hpos : 0 < (joint (a, b)).toReal := ENNReal.toReal_pos hab (PMF.apply_ne_top joint _)
-  have hsurp : surprisal (conditionalSnd joint a) b = 0 :=
-    (mul_eq_zero.mp hterm).resolve_left hpos.ne'
-  have hcond_supp : b ∈ (conditionalSnd joint a).support := by
-    intro hb0
-    have hmul := marginal_mul_conditionalSnd joint a b
-    rw [hb0, mul_zero] at hmul
-    exact hab hmul.symm
-  have hcond1 := pmf_apply_eq_one_of_surprisal_eq_zero (conditionalSnd joint a) hcond_supp hsurp
-  have hmul := marginal_mul_conditionalSnd joint a b
-  rw [hcond1, mul_one] at hmul
-  exact hmul.symm
-
-private lemma mutualInfo_eq_zero_apply_eq_mul {α β : Type*} [Finite α] [Finite β]
-    (joint : PMF (α × β)) (h0 : mutualInfo joint = 0) (a : α) (b : β) :
-    joint (a, b) = (joint.map Prod.fst) a * (joint.map Prod.snd) b := by
-  have hind := (mutualInfo_eq_zero_iff joint).mp h0
-  conv_lhs => rw [hind]
-  rw [PMF.bind_apply, tsum_eq_single a]
-  · congr 1
-    rw [PMF.map_apply, tsum_eq_single b]
-    · simp
-    · intro b' hb'
-      simp [hb'.symm]
-  · intro a' ha'
-    have hzero : ((joint.map Prod.snd).map (a', ·)) (a, b) = 0 := by
-      rw [PMF.map_apply]
-      simp [ha'.symm]
-    rw [hzero, mul_zero]
 
 private lemma xor3_pmf_const_on_support {α β γ : Type*} [Finite α] [Finite β] [Finite γ]
     (P : PMF ((α × β) × γ))
@@ -235,50 +182,6 @@ private lemma entropy_eq_logb_card_of_const_on_support {α : Type*} [Finite α] 
   refine ⟨s.card, hs.card_pos, ?_⟩
   rw [hp_eq, entropy_uniformOfFinset s hs]
 
-private lemma entVec_eq_entropy_map_one {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
-    (P : PMF (∀ r, α r)) (i : Fin n) :
-    entVec P {i} = entropy (P.map fun x => x i) := by
-  unfold entVec
-  have he : Function.Injective (fun y : (∀ r : ↥({i} : Finset (Fin n)), α r) => y ⟨i, by simp⟩) :=
-    fun y₁ y₂ h => funext fun ⟨r, hr⟩ => by
-      obtain rfl := Finset.mem_singleton.mp hr
-      exact h
-  rw [← entropy_map_of_injective _ he, PMF.map_comp]
-  rfl
-
-private lemma entVec_eq_entropy_map_pair {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
-    (P : PMF (∀ r, α r)) (i j : Fin n) :
-    entVec P ({i} ∪ {j}) = entropy (P.map fun x => (x i, x j)) := by
-  unfold entVec
-  let g : (∀ r : ↥(({i} ∪ {j} : Finset (Fin n))), α r) → α i × α j :=
-    fun y => (y ⟨i, by simp⟩, y ⟨j, by simp⟩)
-  have hg : Function.Injective g := fun y₁ y₂ h => funext fun ⟨r, hr⟩ => by
-    rcases Finset.mem_union.mp hr with h1 | h2
-    · obtain rfl := Finset.mem_singleton.mp h1
-      exact congrArg Prod.fst h
-    · obtain rfl := Finset.mem_singleton.mp h2
-      exact congrArg Prod.snd h
-  rw [← entropy_map_of_injective _ hg, PMF.map_comp]
-  rfl
-
-private lemma entVec_eq_entropy_map_triple {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
-    (P : PMF (∀ r, α r)) (i j k : Fin n) :
-    entVec P ({i} ∪ {j} ∪ {k}) = entropy (P.map fun x => ((x i, x j), x k)) := by
-  unfold entVec
-  let g : (∀ r : ↥(({i} ∪ {j} ∪ {k} : Finset (Fin n))), α r) → (α i × α j) × α k :=
-    fun y => ((y ⟨i, by simp⟩, y ⟨j, by simp⟩), y ⟨k, by simp⟩)
-  have hg : Function.Injective g := fun y₁ y₂ h => funext fun ⟨r, hr⟩ => by
-    rcases Finset.mem_union.mp hr with h12 | h3
-    · rcases Finset.mem_union.mp h12 with h1 | h2
-      · obtain rfl := Finset.mem_singleton.mp h1
-        exact congrArg (Prod.fst ∘ Prod.fst) h
-      · obtain rfl := Finset.mem_singleton.mp h2
-        exact congrArg (Prod.snd ∘ Prod.fst) h
-    · obtain rfl := Finset.mem_singleton.mp h3
-      exact congrArg Prod.snd h
-  rw [← entropy_map_of_injective _ hg, PMF.map_comp]
-  rfl
-
 /-- **Three-variable pairwise-independent functional-determination uniformity lemma**
 ([ZhangYeung1997]): if an entropic vector `h ∈ EntropicRegion n` has three coordinates `i, j, k`
 satisfying `h {i} = h {j} = h {k} = c` and
@@ -292,9 +195,14 @@ theorem entropic_xor3_eq_logb_nat {n : ℕ} {h : Finset (Fin n) → ℝ} (hh : h
     ∃ m : ℕ, 1 ≤ m ∧ c = Real.logb 2 (m : ℝ) := by
   rcases hh with ⟨α, hfin, P, rfl⟩
   let P3 : PMF ((α i × α j) × α k) := P.map fun x => ((x i, x j), x k)
-  rw [entVec_eq_entropy_map_one] at hi hj hk
-  rw [entVec_eq_entropy_map_pair] at hij hik hjk
-  rw [entVec_eq_entropy_map_triple] at hijk
+  rw [entVec_singleton] at hi hj hk
+  rw [Finset.singleton_union, entVec_pair] at hij hik hjk
+  rw [Finset.union_assoc, Finset.singleton_union, Finset.singleton_union, entVec_triple] at hijk
+  have hP3_ent : entropy P3 = 2 * c := by
+    have hEq : entropy P3 = entropy (P.map fun x => (x i, x j, x k)) :=
+      (entropy_map_eq_of_comp P (F := fun x => ((x i, x j), x k))
+        (Equiv.prodAssoc (α i) (α j) (α k)).injective fun _ _ => rfl).symm
+    rw [hEq, hijk]
   have hXY : mutualInfo (P3.map Prod.fst) = 0 := by
     have hEq : P3.map Prod.fst = P.map fun x => (x i, x j) := by
       simp only [P3, PMF.map_comp, Function.comp_def]
@@ -367,15 +275,15 @@ private lemma xor3PMF_singletons {n : ℕ} (hn : 3 ≤ n) :
       ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
       ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul]
   refine ⟨?_, ?_, ?_⟩
-  · rw [entVec_eq_entropy_map_one, xor3PMF, PMF.map_comp]
+  · rw [entVec_singleton, xor3PMF, PMF.map_comp]
     exact hunif _ (hmap _ fun b => by
       simp only [Function.comp_def, ↓reduceIte]
       cases b <;> decide)
-  · rw [entVec_eq_entropy_map_one, xor3PMF, PMF.map_comp]
+  · rw [entVec_singleton, xor3PMF, PMF.map_comp]
     exact hunif _ (hmap _ fun b => by
       simp only [Function.comp_def, show (1 : ℕ) ≠ 0 by omega, ↓reduceIte]
       cases b <;> decide)
-  · rw [entVec_eq_entropy_map_one, xor3PMF, PMF.map_comp]
+  · rw [entVec_singleton, xor3PMF, PMF.map_comp]
     exact hunif _ (hmap _ fun b => by
       simp only [Function.comp_def, show (2 : ℕ) ≠ 0 by omega, show (2 : ℕ) ≠ 1 by omega,
         ↓reduceIte]
@@ -392,27 +300,28 @@ private lemma xor3PMF_pairs_and_triple {n : ℕ} (hn : 3 ≤ n) :
     rw [h4, Real.logb_pow, Real.logb_self_eq_one (by norm_num)]
     ring
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [entVec_eq_entropy_map_pair, xor3PMF, PMF.map_comp]
+  · rw [Finset.singleton_union, entVec_pair, xor3PMF, PMF.map_comp]
     rw [entropy_map_of_injective _ (fun ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h => by
       simp only [Function.comp_def, ↓reduceIte, Prod.mk.injEq] at h
       exact Prod.ext h.1 h.2)]
     exact hlog4
-  · rw [entVec_eq_entropy_map_pair, xor3PMF, PMF.map_comp]
+  · rw [Finset.singleton_union, entVec_pair, xor3PMF, PMF.map_comp]
     rw [entropy_map_of_injective _ (fun ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h => by
       simp only [Function.comp_def, ↓reduceIte, Prod.mk.injEq, show (2 : ℕ) ≠ 0 by omega,
         show (2 : ℕ) ≠ 1 by omega] at h
       cases a₁ <;> cases a₂ <;> cases b₁ <;> cases b₂ <;> simp_all)]
     exact hlog4
-  · rw [entVec_eq_entropy_map_pair, xor3PMF, PMF.map_comp]
+  · rw [Finset.singleton_union, entVec_pair, xor3PMF, PMF.map_comp]
     rw [entropy_map_of_injective _ (fun ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h => by
       simp only [Function.comp_def, ↓reduceIte, Prod.mk.injEq, show (1 : ℕ) ≠ 0 by omega,
         show (2 : ℕ) ≠ 0 by omega, show (2 : ℕ) ≠ 1 by omega] at h
       cases a₁ <;> cases a₂ <;> cases b₁ <;> cases b₂ <;> simp_all)]
     exact hlog4
-  · rw [entVec_eq_entropy_map_triple, xor3PMF, PMF.map_comp]
+  · rw [Finset.union_assoc, Finset.singleton_union, Finset.singleton_union, entVec_triple,
+      xor3PMF, PMF.map_comp]
     rw [entropy_map_of_injective _ (fun ⟨a₁, b₁⟩ ⟨a₂, b₂⟩ h => by
       simp only [Function.comp_def, ↓reduceIte, Prod.mk.injEq, show (1 : ℕ) ≠ 0 by omega] at h
-      exact Prod.ext h.1.1 h.1.2)]
+      exact Prod.ext h.1 h.2.1)]
     exact hlog4
 
 /-- **Non-closure of the entropic region for all `n ≥ 3`** ([ZhangYeung1997]):
@@ -576,12 +485,12 @@ private lemma krClaim5_singletons {n : ℕ} (hn : 4 ≤ n) (ε : ℝ) (hε0 : 0 
     h {⟨3, by omega⟩} = (Real.negMulLog (1 / 2 + ε) + Real.negMulLog (1 / 2 - ε)) / Real.log 2 := by
   obtain ⟨h0, h1, h2, h3⟩ := krClaim5Base_apply ε hε0 hε1
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [entVec_eq_entropy_map_one, krClaim5PMF, PMF.map_comp]
+  · rw [entVec_singleton, krClaim5PMF, PMF.map_comp]
     rw [entropy_map_fin4_bool ε hε0 hε1 _ (1 / 2) (1 / 2)
       (by simp [Fin.sum_univ_four, krClaim5Tuple, h0, h2])
       (by simp [Fin.sum_univ_four, krClaim5Tuple, h1, h3])]
     ring
-  · rw [entVec_eq_entropy_map_one, krClaim5PMF, PMF.map_comp]
+  · rw [entVec_singleton, krClaim5PMF, PMF.map_comp]
     exact entropy_map_fin4_bool ε hε0 hε1 _ (1 - 2 * ε) (2 * ε)
       (by
         simp [Fin.sum_univ_four, krClaim5Tuple, h0, h1]
@@ -589,13 +498,13 @@ private lemma krClaim5_singletons {n : ℕ} (hn : 4 ≤ n) (ε : ℝ) (hε0 : 0 
       (by
         simp [Fin.sum_univ_four, krClaim5Tuple, h2, h3]
         ring)
-  · rw [entVec_eq_entropy_map_one, krClaim5PMF, PMF.map_comp]
+  · rw [entVec_singleton, krClaim5PMF, PMF.map_comp]
     exact entropy_map_fin4_bool ε hε0 hε1 _ (1 - ε) ε
       (by
         simp [Fin.sum_univ_four, krClaim5Tuple, h0, h1, h3]
         ring)
       (by simp [Fin.sum_univ_four, krClaim5Tuple, h2])
-  · rw [entVec_eq_entropy_map_one, krClaim5PMF, PMF.map_comp]
+  · rw [entVec_singleton, krClaim5PMF, PMF.map_comp]
     exact entropy_map_fin4_bool ε hε0 hε1 _ (1 / 2 + ε) (1 / 2 - ε)
       (by simp [Fin.sum_univ_four, krClaim5Tuple, h0, h2, h3])
       (by simp [Fin.sum_univ_four, krClaim5Tuple, h1])
@@ -610,18 +519,18 @@ private lemma krClaim5_pairs_a {n : ℕ} (hn : 4 ≤ n) (ε : ℝ) (hε0 : 0 < �
       (Real.negMulLog (1 / 2) + Real.negMulLog ε + Real.negMulLog (1 / 2 - ε)) / Real.log 2 := by
   obtain ⟨h0, h1, h2, h3⟩ := krClaim5Base_apply ε hε0 hε1
   refine ⟨?_, ?_, ?_⟩
-  · rw [entVec_eq_entropy_map_pair, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.singleton_union, entVec_pair, krClaim5PMF, PMF.map_comp,
       entropy_map_of_injective _ (fun a b hab => by
         fin_cases a <;> fin_cases b <;> simp [krClaim5Tuple] at hab ⊢)]
     exact entropy_krClaim5_base ε hε0 hε1
-  · rw [entVec_eq_entropy_map_pair, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.singleton_union, entVec_pair, krClaim5PMF, PMF.map_comp,
       entropy_map_fin4_pair ε hε0 hε1 _ (1 / 2 - ε) (1 / 2) ε 0
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h0])
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h1, h3])
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h2])
         (by simp [Fin.sum_univ_four, krClaim5Tuple])]
     simp [Real.negMulLog_zero]
-  · rw [entVec_eq_entropy_map_pair, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.singleton_union, entVec_pair, krClaim5PMF, PMF.map_comp,
       entropy_map_fin4_pair ε hε0 hε1 _ (1 / 2) ε 0 (1 / 2 - ε)
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h0, h2])
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h3])
@@ -640,7 +549,7 @@ private lemma krClaim5_pairs_b {n : ℕ} (hn : 4 ≤ n) (ε : ℝ) (hε0 : 0 < �
       (Real.negMulLog (1 / 2) + Real.negMulLog (1 / 2 - ε) + Real.negMulLog ε) / Real.log 2 := by
   obtain ⟨h0, h1, h2, h3⟩ := krClaim5Base_apply ε hε0 hε1
   refine ⟨?_, ?_, ?_⟩
-  · rw [entVec_eq_entropy_map_pair, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.singleton_union, entVec_pair, krClaim5PMF, PMF.map_comp,
       entropy_map_fin4_pair ε hε0 hε1 _ (1 - 2 * ε) ε 0 ε
         (by
           simp [Fin.sum_univ_four, krClaim5Tuple, h0, h1]
@@ -649,7 +558,7 @@ private lemma krClaim5_pairs_b {n : ℕ} (hn : 4 ≤ n) (ε : ℝ) (hε0 : 0 < �
         (by simp [Fin.sum_univ_four, krClaim5Tuple])
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h2])]
     simp [Real.negMulLog_zero]
-  · rw [entVec_eq_entropy_map_pair, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.singleton_union, entVec_pair, krClaim5PMF, PMF.map_comp,
       entropy_map_fin4_pair ε hε0 hε1 _ (1 / 2 - ε) (2 * ε) (1 / 2 - ε) 0
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h0])
         (by
@@ -658,7 +567,7 @@ private lemma krClaim5_pairs_b {n : ℕ} (hn : 4 ≤ n) (ε : ℝ) (hε0 : 0 < �
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h1])
         (by simp [Fin.sum_univ_four, krClaim5Tuple])]
     simp [Real.negMulLog_zero]
-  · rw [entVec_eq_entropy_map_pair, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.singleton_union, entVec_pair, krClaim5PMF, PMF.map_comp,
       entropy_map_fin4_pair ε hε0 hε1 _ (1 / 2) (1 / 2 - ε) ε 0
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h0, h3])
         (by simp [Fin.sum_univ_four, krClaim5Tuple, h1])
@@ -673,15 +582,18 @@ private lemma krClaim5_triples {n : ℕ} (hn : 4 ≤ n) (ε : ℝ) (hε0 : 0 < �
     h ({⟨2, by omega⟩} ∪ {⟨3, by omega⟩} ∪ {⟨1, by omega⟩}) = base ∧
     h ({⟨0, by omega⟩} ∪ {⟨2, by omega⟩} ∪ {⟨3, by omega⟩}) = base := by
   refine ⟨?_, ?_, ?_⟩
-  · rw [entVec_eq_entropy_map_triple, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.union_assoc, Finset.singleton_union, Finset.singleton_union, entVec_triple,
+      krClaim5PMF, PMF.map_comp,
       entropy_map_of_injective _ (fun a b hab => by
         fin_cases a <;> fin_cases b <;> simp [krClaim5Tuple] at hab ⊢)]
     exact entropy_krClaim5_base ε hε0 hε1
-  · rw [entVec_eq_entropy_map_triple, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.union_assoc, Finset.singleton_union, Finset.singleton_union, entVec_triple,
+      krClaim5PMF, PMF.map_comp,
       entropy_map_of_injective _ (fun a b hab => by
         fin_cases a <;> fin_cases b <;> simp [krClaim5Tuple] at hab ⊢)]
     exact entropy_krClaim5_base ε hε0 hε1
-  · rw [entVec_eq_entropy_map_triple, krClaim5PMF, PMF.map_comp,
+  · rw [Finset.union_assoc, Finset.singleton_union, Finset.singleton_union, entVec_triple,
+      krClaim5PMF, PMF.map_comp,
       entropy_map_of_injective _ (fun a b hab => by
         fin_cases a <;> fin_cases b <;> simp [krClaim5Tuple] at hab ⊢)]
     exact entropy_krClaim5_base ε hε0 hε1
@@ -852,394 +764,6 @@ end ConditionalIngleton
 
 section ChanYeungDensity
 
-private def typeClass {Ω : Type*} [Fintype Ω] [DecidableEq Ω] (N : ℕ) (count : Ω → ℕ) :
-    Finset (Fin N → Ω) :=
-  Finset.univ.filter fun x : Fin N → Ω =>
-    ∀ ω : Ω, (Finset.univ.filter fun t : Fin N => x t = ω).card = count ω
-
-private noncomputable def empiricalPMF {Ω : Type*} [Fintype Ω] (N : ℕ) (hN : 0 < N)
-    (count : Ω → ℕ) (hsum : ∑ ω : Ω, count ω = N) : PMF Ω :=
-  PMF.ofFintype (fun ω => ENNReal.ofReal ((count ω : ℝ) / (N : ℝ))) (by
-    rw [← ENNReal.ofReal_sum_of_nonneg (fun ω _ => by positivity), ← Finset.sum_div]
-    have hR : (∑ ω : Ω, (count ω : ℝ)) = (N : ℝ) := by exact_mod_cast hsum
-    have hNne : (N : ℝ) ≠ 0 := by exact_mod_cast hN.ne'
-    rw [hR, div_self hNne, ENNReal.ofReal_one])
-
-private lemma empiricalPMF_toReal {Ω : Type*} [Fintype Ω] (N : ℕ) (hN : 0 < N)
-    (count : Ω → ℕ) (hsum : ∑ ω : Ω, count ω = N) (ω : Ω) :
-    (empiricalPMF N hN count hsum ω).toReal = (count ω : ℝ) / (N : ℝ) := by
-  simp only [empiricalPMF, PMF.ofFintype_apply]
-  exact ENNReal.toReal_ofReal (by positivity)
-
-private lemma factorial_mul_pow_le (a b : ℕ) (ha : 0 < a) :
-    a.factorial * a ^ b ≤ b.factorial * a ^ a := by
-  rcases le_total a b with hab | hba
-  · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hab
-    rw [pow_add, mul_comm a.factorial, mul_assoc, mul_comm (a ^ d), mul_comm (a + d).factorial]
-    refine Nat.mul_le_mul_left (a ^ a) ?_
-    clear hab
-    induction d with
-    | zero => simp
-    | succ d ih =>
-      rw [← Nat.add_assoc, Nat.factorial_succ, pow_succ, mul_comm (a + d + 1), ← mul_assoc]
-      exact Nat.mul_le_mul ih (by omega)
-  · obtain ⟨d, rfl⟩ := Nat.exists_eq_add_of_le hba
-    rw [pow_add, ← mul_assoc]
-    have hstep : ∀ k : ℕ, k ≤ d → (b + k).factorial ≤ b.factorial * (b + d) ^ k := by
-      intro k hk
-      induction k with
-      | zero => simp
-      | succ k ih =>
-        rw [← Nat.add_assoc, Nat.factorial_succ, pow_succ, mul_comm (b + k + 1), ← mul_assoc]
-        exact Nat.mul_le_mul (ih (by omega)) (by omega)
-    have hmul := Nat.mul_le_mul_right ((b + d) ^ b) (hstep d le_rfl)
-    simpa [mul_assoc, mul_comm, mul_left_comm] using hmul
-
-private lemma typeClass_succ_fiber_card {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (count : Ω → ℕ) (ω₀ : Ω) (hpos : 0 < count ω₀) :
-    ((typeClass (N + 1) count).filter fun x => x (Fin.last N) = ω₀).card =
-      (typeClass N (Function.update count ω₀ (count ω₀ - 1))).card := by
-  refine Finset.card_bij (fun x _ => fun t : Fin N => x t.castSucc) ?_ ?_ ?_
-  · intro x hx
-    rcases Finset.mem_filter.mp hx with ⟨hxT, hxlast⟩
-    simp only [typeClass, Finset.mem_filter] at hxT ⊢
-    refine ⟨Finset.mem_univ _, fun ω => ?_⟩
-    have hcnt := hxT.2 ω
-    have hsplit : (Finset.univ.filter fun t : Fin (N + 1) => x t = ω).card =
-        (Finset.univ.filter fun t : Fin N => x t.castSucc = ω).card +
-        (if ω₀ = ω then 1 else 0) := by
-      rw [Finset.card_filter, Finset.card_filter, Fin.sum_univ_castSucc, hxlast]
-    by_cases hω : ω = ω₀
-    · subst hω
-      simp only [Function.update_self, ↓reduceIte] at hsplit ⊢
-      omega
-    · have hne : ω₀ ≠ ω := fun h => hω h.symm
-      simp only [Function.update_of_ne hω, hne, ↓reduceIte, add_zero] at hsplit ⊢
-      omega
-  · intro x₁ hx₁ x₂ hx₂ heq
-    rw [Finset.mem_filter] at hx₁ hx₂
-    funext t
-    refine Fin.lastCases ?_ (fun i => congrFun heq i) t
-    rw [hx₁.2, hx₂.2]
-  · intro y hy
-    rw [typeClass, Finset.mem_filter] at hy
-    let x : Fin (N + 1) → Ω := Fin.snoc y ω₀
-    refine ⟨x, ?_, ?_⟩
-    · rw [Finset.mem_filter]
-      refine ⟨?_, by dsimp only [x]; exact Fin.snoc_last _ _⟩
-      rw [typeClass, Finset.mem_filter]
-      refine ⟨Finset.mem_univ _, fun ω => ?_⟩
-      have hsplit : (Finset.univ.filter fun t : Fin (N + 1) => x t = ω).card =
-          (Finset.univ.filter fun t : Fin N => y t = ω).card + (if ω₀ = ω then 1 else 0) := by
-        rw [Finset.card_filter, Finset.card_filter, Fin.sum_univ_castSucc]
-        congr 1
-        · refine Finset.sum_congr rfl fun t _ => ?_
-          have ht : x t.castSucc = y t := by dsimp only [x]; exact Fin.snoc_castSucc _ _ _
-          by_cases h : y t = ω <;> simp [ht, h]
-        · have hl : x (Fin.last N) = ω₀ := by dsimp only [x]; exact Fin.snoc_last _ _
-          by_cases h : ω₀ = ω <;> simp [hl, h]
-      have hyc := hy.2 ω
-      by_cases hω : ω = ω₀
-      · subst hω
-        simp only [Function.update_self, ↓reduceIte] at hyc hsplit
-        omega
-      · have hne : ω₀ ≠ ω := fun h => hω h.symm
-        simp only [Function.update_of_ne hω, hne, ↓reduceIte, add_zero] at hyc hsplit
-        omega
-    · funext t
-      dsimp only [x]
-      exact Fin.snoc_castSucc _ _ _
-
-private lemma typeClass_succ_card_eq_sum {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (count : Ω → ℕ) :
-    (typeClass (N + 1) count).card =
-      ∑ ω₀ : Ω, (if 0 < count ω₀ then
-        (typeClass N (Function.update count ω₀ (count ω₀ - 1))).card else 0) := by
-  rw [Finset.card_eq_sum_card_fiberwise (f := fun x : Fin (N + 1) → Ω => x (Fin.last N))
-    (s := typeClass (N + 1) count) (t := Finset.univ) (fun _ _ => Finset.mem_univ _)]
-  refine Finset.sum_congr rfl fun ω₀ _ => ?_
-  by_cases hpos : 0 < count ω₀
-  · simp only [hpos, ↓reduceIte]
-    exact typeClass_succ_fiber_card N count ω₀ hpos
-  · simp only [hpos, ↓reduceIte]
-    have h0 : count ω₀ = 0 := Nat.eq_zero_of_not_pos hpos
-    rw [Finset.card_eq_zero, Finset.filter_eq_empty_iff]
-    intro x hx hlast
-    have hc := (Finset.mem_filter.mp hx).2 ω₀
-    have hpos_c : 0 < (Finset.univ.filter fun t : Fin (N + 1) => x t = ω₀).card :=
-      Finset.card_pos.mpr ⟨Fin.last N, Finset.mem_filter.mpr ⟨Finset.mem_univ _, hlast⟩⟩
-    omega
-
-private lemma typeClass_succ_update_prod_factorial {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (count : Ω → ℕ) (ω₀ : Ω) (hpos : 0 < count ω₀) :
-    let c' := Function.update count ω₀ (count ω₀ - 1)
-    (∑ ω : Ω, c' ω) + 1 = ∑ ω : Ω, count ω ∧
-    ∏ ω : Ω, (count ω).factorial = count ω₀ * ∏ ω : Ω, (c' ω).factorial := by
-  intro c'
-  refine ⟨?_, ?_⟩
-  · have h1 := Finset.add_sum_erase Finset.univ count (Finset.mem_univ ω₀)
-    have h2 := Finset.add_sum_erase Finset.univ c' (Finset.mem_univ ω₀)
-    have her : ∑ ω ∈ Finset.univ.erase ω₀, c' ω = ∑ ω ∈ Finset.univ.erase ω₀, count ω :=
-      Finset.sum_congr rfl fun ω hω => Function.update_of_ne (Finset.ne_of_mem_erase hω) _ _
-    have hc0 : c' ω₀ = count ω₀ - 1 := Function.update_self _ _ _
-    omega
-  · rw [← Finset.mul_prod_erase Finset.univ (fun ω => (count ω).factorial) (Finset.mem_univ ω₀),
-      ← Finset.mul_prod_erase Finset.univ (fun ω => (c' ω).factorial) (Finset.mem_univ ω₀)]
-    have her : ∏ ω ∈ Finset.univ.erase ω₀, (c' ω).factorial =
-        ∏ ω ∈ Finset.univ.erase ω₀, (count ω).factorial :=
-      Finset.prod_congr rfl fun ω hω => by
-        rw [show c' ω = count ω from Function.update_of_ne (Finset.ne_of_mem_erase hω) _ _]
-    obtain ⟨k, hk⟩ := Nat.exists_eq_succ_of_ne_zero hpos.ne'
-    have hfac : (count ω₀).factorial = count ω₀ * (c' ω₀).factorial := by
-      rw [show c' ω₀ = count ω₀ - 1 from Function.update_self _ _ _, hk,
-        Nat.factorial_succ, Nat.succ_sub_one]
-    rw [her, hfac, mul_assoc]
-
-private lemma typeClass_card_mul_prod_factorial {Ω : Type*} [Fintype Ω] [DecidableEq Ω] :
-    ∀ (N : ℕ) (count : Ω → ℕ), (∑ ω : Ω, count ω = N) →
-      (typeClass N count).card * ∏ ω : Ω, (count ω).factorial = N.factorial := by
-  intro N
-  induction N with
-  | zero =>
-    intro count hsum
-    have h0 : ∀ ω : Ω, count ω = 0 := fun ω =>
-      (Finset.sum_eq_zero_iff.mp hsum) ω (Finset.mem_univ ω)
-    have h1 : (typeClass 0 count).card = 1 := by
-      have heq : typeClass 0 count = Finset.univ := by
-        ext x
-        simp only [typeClass, Finset.mem_filter, Finset.mem_univ, true_and, iff_true]
-        intro ω
-        rw [h0 ω, Finset.card_eq_zero]
-        ext t
-        exact Fin.elim0 t
-      rw [heq, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, pow_zero]
-    simp [h1, h0]
-  | succ N ih =>
-    intro count hsum
-    rw [typeClass_succ_card_eq_sum, Finset.sum_mul]
-    have hterm : ∀ ω₀ : Ω,
-        (if 0 < count ω₀ then (typeClass N (Function.update count ω₀ (count ω₀ - 1))).card else 0) *
-          ∏ ω : Ω, (count ω).factorial = count ω₀ * N.factorial := fun ω₀ => by
-      by_cases hpos : 0 < count ω₀
-      · simp only [hpos, ↓reduceIte]
-        obtain ⟨hsum_eq, hprod⟩ := typeClass_succ_update_prod_factorial count ω₀ hpos
-        rw [hprod, mul_left_comm, ih _ (by omega)]
-      · simp [Nat.eq_zero_of_not_pos hpos]
-    simp_rw [hterm, ← Finset.sum_mul, hsum, Nat.factorial_succ]
-
-private lemma typeClass_nonempty {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (count : Ω → ℕ) (hsum : ∑ ω : Ω, count ω = N) :
-    (typeClass N count).Nonempty := by
-  have hm := typeClass_card_mul_prod_factorial N count hsum
-  have hpos : 0 < (typeClass N count).card := by
-    by_contra h0
-    have hz : (typeClass N count).card = 0 := by omega
-    rw [hz, zero_mul] at hm
-    exact (Nat.factorial_pos N).ne' hm.symm
-  exact Finset.card_pos.mp hpos
-
-private lemma prod_empiricalPMF_pow_eq_rpow {Ω : Type*} [Fintype Ω]
-    (N : ℕ) (hN : 0 < N) (count : Ω → ℕ) (hsum : ∑ ω : Ω, count ω = N) :
-    let P := empiricalPMF N hN count hsum
-    ∏ ω : Ω, ((P ω).toReal) ^ (count ω) = (2 : ℝ) ^ (-((N : ℝ) * entropy P)) := by
-  intro P
-  have hterm : ∀ ω : Ω, ((P ω).toReal) ^ (count ω) =
-      (2 : ℝ) ^ ((N : ℝ) * ((P ω).toReal * Real.logb 2 (P ω).toReal)) := fun ω => by
-    dsimp only [P]
-    by_cases hc : count ω = 0
-    · simp [empiricalPMF_toReal, hc]
-    · have hcpos : 0 < count ω := Nat.pos_of_ne_zero hc
-      have hNpos : (0 : ℝ) < (N : ℝ) := by exact_mod_cast hN
-      have hppos : 0 < (empiricalPMF N hN count hsum ω).toReal := by
-        rw [empiricalPMF_toReal]
-        exact div_pos (by exact_mod_cast hcpos) hNpos
-      have hNmul : (N : ℝ) * (empiricalPMF N hN count hsum ω).toReal = (count ω : ℝ) := by
-        rw [empiricalPMF_toReal]
-        field_simp [hNpos.ne']
-      rw [← Real.rpow_natCast ((empiricalPMF N hN count hsum ω).toReal) (count ω)]
-      have hr := Real.rpow_logb (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1) hppos
-      conv_lhs => rw [← hr]
-      rw [← Real.rpow_mul (by norm_num : (0 : ℝ) ≤ 2), ← mul_assoc, hNmul, mul_comm]
-  simp_rw [hterm]
-  rw [← Real.rpow_sum_of_pos (by norm_num : (0 : ℝ) < 2)]
-  congr 1
-  rw [entropy_eq_sum_surprisal]
-  simp only [surprisal, mul_neg, Finset.sum_neg_distrib, ← Finset.mul_sum]
-  ring
-
-private lemma typeClass_prob_le_self {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (hN : 0 < N) (count cNat : Ω → ℕ)
-    (hsum : ∑ ω : Ω, count ω = N) (hsum_c : ∑ ω : Ω, cNat ω = N) :
-    let P := empiricalPMF N hN count hsum
-    ((typeClass N cNat).card : ℝ) * (∏ ω : Ω, ((P ω).toReal) ^ (cNat ω)) ≤
-      ((typeClass N count).card : ℝ) * (∏ ω : Ω, ((P ω).toReal) ^ (count ω)) := by
-  intro P
-  by_cases hzero : ∃ ω : Ω, count ω = 0 ∧ 0 < cNat ω
-  · obtain ⟨ω₀, h0, hpos⟩ := hzero
-    have hprod0 : ∏ ω : Ω, ((P ω).toReal) ^ (cNat ω) = 0 := by
-      refine Finset.prod_eq_zero (Finset.mem_univ ω₀) ?_
-      dsimp only [P]
-      rw [empiricalPMF_toReal, h0, Nat.cast_zero, zero_div, zero_pow hpos.ne']
-    rw [hprod0, mul_zero]
-    exact mul_nonneg (Nat.cast_nonneg _)
-      (Finset.prod_nonneg fun ω _ => pow_nonneg ENNReal.toReal_nonneg _)
-  · push Not at hzero
-    have hfac_nat : (∏ ω : Ω, (count ω).factorial * (count ω) ^ (cNat ω)) ≤
-        ∏ ω : Ω, (cNat ω).factorial * (count ω) ^ (count ω) :=
-      Finset.prod_le_prod fun ω _ => by
-        by_cases ha : count ω = 0
-        · simp [ha, Nat.eq_zero_of_le_zero (hzero ω ha)]
-        · exact factorial_mul_pow_le (count ω) (cNat ω) (Nat.pos_of_ne_zero ha)
-    rw [Finset.prod_mul_distrib, Finset.prod_mul_distrib] at hfac_nat
-    have hm1 := typeClass_card_mul_prod_factorial N count hsum
-    have hm2 := typeClass_card_mul_prod_factorial N cNat hsum_c
-    have hcard_le : (typeClass N cNat).card * (∏ ω : Ω, (count ω) ^ (cNat ω)) ≤
-        (typeClass N count).card * (∏ ω : Ω, (count ω) ^ (count ω)) := by
-      have h1 := Nat.mul_le_mul_left N.factorial hfac_nat
-      have hp1 : 0 < ∏ ω : Ω, (count ω).factorial :=
-        Finset.prod_pos fun ω _ => Nat.factorial_pos _
-      have hp2 : 0 < ∏ ω : Ω, (cNat ω).factorial :=
-        Finset.prod_pos fun ω _ => Nat.factorial_pos _
-      have hlhs : N.factorial * ((∏ ω : Ω, (count ω).factorial) * ∏ ω : Ω, (count ω) ^ (cNat ω)) =
-          ((∏ ω : Ω, (count ω).factorial) * ∏ ω : Ω, (cNat ω).factorial) *
-            ((typeClass N cNat).card * ∏ ω : Ω, (count ω) ^ (cNat ω)) := by
-        rw [← hm2]
-        ring
-      have hrhs : N.factorial * ((∏ ω : Ω, (cNat ω).factorial) * ∏ ω : Ω, (count ω) ^ (count ω)) =
-          ((∏ ω : Ω, (count ω).factorial) * ∏ ω : Ω, (cNat ω).factorial) *
-            ((typeClass N count).card * ∏ ω : Ω, (count ω) ^ (count ω)) := by
-        rw [← hm1]
-        ring
-      rw [hlhs, hrhs] at h1
-      exact Nat.le_of_mul_le_mul_left h1 (Nat.mul_pos hp1 hp2)
-    have hcard_R : ((typeClass N cNat).card : ℝ) * (∏ ω : Ω, ((count ω : ℝ) ^ (cNat ω))) ≤
-        ((typeClass N count).card : ℝ) * (∏ ω : Ω, ((count ω : ℝ) ^ (count ω))) := by
-      exact_mod_cast hcard_le
-    have hNpow_pos : (0 : ℝ) < (N : ℝ) ^ N := pow_pos (by exact_mod_cast hN) N
-    have hdiv_eq : ∀ f : Ω → ℕ, (∑ ω : Ω, f ω = N) →
-        ∏ ω : Ω, ((P ω).toReal) ^ (f ω) = (∏ ω : Ω, (count ω : ℝ) ^ (f ω)) / (N : ℝ) ^ N :=
-      fun f hf => by
-        dsimp only [P]
-        simp_rw [empiricalPMF_toReal, div_pow, Finset.prod_div_distrib,
-          Finset.prod_pow_eq_pow_sum, hf]
-    rw [hdiv_eq cNat hsum_c, hdiv_eq count hsum, ← mul_div_assoc, ← mul_div_assoc]
-    exact div_le_div_of_nonneg_right hcard_R hNpow_pos.le
-
-private lemma pmf_sum_toReal_eq_one {Ω : Type*} [Fintype Ω] (P : PMF Ω) :
-    ∑ ω : Ω, (P ω).toReal = 1 := by
-  have hts : ∑ ω : Ω, P ω = 1 := by
-    rw [← P.tsum_coe, tsum_fintype]
-  rw [← ENNReal.toReal_sum fun ω _ => PMF.apply_ne_top P ω, hts, ENNReal.toReal_one]
-
-private lemma prod_empiricalPMF_on_typeClass {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (P : PMF Ω) (c : Ω → ℕ) {x : Fin N → Ω} (hx : x ∈ typeClass N c) :
-    ∏ t : Fin N, (P (x t)).toReal = ∏ ω : Ω, ((P ω).toReal) ^ (c ω) := by
-  simp only [typeClass, Finset.mem_filter] at hx
-  rw [← Finset.prod_fiberwise_of_maps_to (g := x) (s := Finset.univ) (t := Finset.univ)
-    (fun _ _ => Finset.mem_univ _)]
-  refine Finset.prod_congr rfl fun ω _ => ?_
-  have hconst : ∏ t ∈ Finset.univ.filter (fun t : Fin N => x t = ω), (P (x t)).toReal =
-      ∏ _t ∈ Finset.univ.filter (fun t : Fin N => x t = ω), (P ω).toReal :=
-    Finset.prod_congr rfl fun t ht => by rw [(Finset.mem_filter.mp ht).2]
-  rw [hconst, Finset.prod_const, hx.2 ω]
-
-private lemma sum_prod_pmf_eq_one {Ω : Type*} [Fintype Ω] (N : ℕ) (P : PMF Ω) :
-    ∑ x : Fin N → Ω, ∏ t : Fin N, (P (x t)).toReal = 1 := by
-  have hp := Fintype.prod_sum (fun (_ : Fin N) (ω : Ω) => (P ω).toReal)
-  rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin, pmf_sum_toReal_eq_one P, one_pow] at hp
-  exact hp.symm
-
-private lemma typeClass_entropy_upper {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (hN : 0 < N) (count : Ω → ℕ) (hsum : ∑ ω : Ω, count ω = N) :
-    let P := empiricalPMF N hN count hsum
-    ((typeClass N count).card : ℝ) ≤ (2 : ℝ) ^ ((N : ℝ) * entropy P) := by
-  intro P
-  let Q : (Fin N → Ω) → ℝ := fun x => ∏ t : Fin N, (P (x t)).toReal
-  have hprod_eq := prod_empiricalPMF_pow_eq_rpow N hN count hsum
-  have hpow_pos : 0 < (2 : ℝ) ^ ((N : ℝ) * entropy P) := Real.rpow_pos_of_pos (by norm_num) _
-  have hsumT : ∑ x ∈ typeClass N count, Q x =
-      ((typeClass N count).card : ℝ) * (2 : ℝ) ^ (-((N : ℝ) * entropy P)) := by
-    rw [← hprod_eq, ← nsmul_eq_mul, ← Finset.sum_const]
-    exact Finset.sum_congr rfl fun x hx => prod_empiricalPMF_on_typeClass N P count hx
-  have hle1 : ∑ x ∈ typeClass N count, Q x ≤ 1 :=
-    (sum_prod_pmf_eq_one N P) ▸ Finset.sum_le_univ_sum_of_nonneg
-      fun x => Finset.prod_nonneg fun t _ => ENNReal.toReal_nonneg
-  rw [hsumT, Real.rpow_neg (by norm_num)] at hle1
-  have hmul := mul_le_mul_of_nonneg_right hle1 hpow_pos.le
-  simpa [mul_assoc, inv_mul_cancel₀ hpow_pos.ne'] using hmul
-
-private lemma typeClass_sum_le_self_of_emp {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (hN : 0 < N) (count : Ω → ℕ) (hsum : ∑ ω : Ω, count ω = N) (cNat : Ω → ℕ) :
-    let P := empiricalPMF N hN count hsum
-    (∑ x ∈ typeClass N cNat, ∏ t : Fin N, (P (x t)).toReal) ≤
-      ((typeClass N count).card : ℝ) * (2 : ℝ) ^ (-((N : ℝ) * entropy P)) := by
-  intro P
-  by_cases hempty : (typeClass N cNat).card = 0
-  · rw [Finset.card_eq_zero.mp hempty, Finset.sum_empty]
-    exact mul_nonneg (Nat.cast_nonneg _) (Real.rpow_nonneg (by norm_num) _)
-  · obtain ⟨x₀, hx₀⟩ := Finset.card_pos.mp (Nat.pos_of_ne_zero hempty)
-    have hsum_c : ∑ ω : Ω, cNat ω = N := by
-      have h := Finset.card_eq_sum_card_fiberwise (f := x₀) (s := Finset.univ)
-        (t := Finset.univ) (fun _ _ => Finset.mem_univ _)
-      rw [Finset.card_univ, Fintype.card_fin] at h
-      rw [h]
-      exact Finset.sum_congr rfl fun ω _ => ((Finset.mem_filter.mp hx₀).2 ω).symm
-    have hsum_Qc : ∑ x ∈ typeClass N cNat, ∏ t : Fin N, (P (x t)).toReal =
-        ((typeClass N cNat).card : ℝ) * ∏ ω : Ω, ((P ω).toReal) ^ (cNat ω) := by
-      rw [← nsmul_eq_mul, ← Finset.sum_const]
-      exact Finset.sum_congr rfl fun x hx => prod_empiricalPMF_on_typeClass N P cNat hx
-    rw [hsum_Qc, ← prod_empiricalPMF_pow_eq_rpow N hN count hsum]
-    exact typeClass_prob_le_self N hN count cNat hsum hsum_c
-
-private lemma typeClass_entropy_sandwich {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (N : ℕ) (hN : 0 < N) (count : Ω → ℕ) (hsum : ∑ ω : Ω, count ω = N) :
-    let P := empiricalPMF N hN count hsum
-    ((N + 1 : ℝ) ^ (Fintype.card Ω))⁻¹ * (2 : ℝ) ^ ((N : ℝ) * entropy P) ≤
-      ((typeClass N count).card : ℝ) ∧
-    ((typeClass N count).card : ℝ) ≤ (2 : ℝ) ^ ((N : ℝ) * entropy P) := by
-  intro P
-  refine ⟨?_, typeClass_entropy_upper N hN count hsum⟩
-  let Q : (Fin N → Ω) → ℝ := fun x => ∏ t : Fin N, (P (x t)).toReal
-  have hpow_pos : 0 < (2 : ℝ) ^ ((N : ℝ) * entropy P) := Real.rpow_pos_of_pos (by norm_num) _
-  let empOf : (Fin N → Ω) → (Ω → Fin (N + 1)) := fun x ω =>
-    ⟨(Finset.univ.filter fun t : Fin N => x t = ω).card,
-      Nat.lt_succ_of_le (by
-        simpa [Fintype.card_fin] using
-          Finset.card_le_univ (Finset.univ.filter fun t : Fin N => x t = ω))⟩
-  have hpart := Finset.sum_fiberwise_of_maps_to (g := empOf) (s := Finset.univ)
-    (t := Finset.univ) (f := Q) (fun _ _ => Finset.mem_univ _)
-  rw [sum_prod_pmf_eq_one N P] at hpart
-  have hsum_le : (1 : ℝ) ≤ ((N + 1 : ℝ) ^ (Fintype.card Ω)) *
-      (((typeClass N count).card : ℝ) * ((2 : ℝ) ^ ((N : ℝ) * entropy P))⁻¹) := by
-    rw [← Real.rpow_neg (by norm_num)]
-    calc (1 : ℝ)
-        = ∑ c : Ω → Fin (N + 1), ∑ x ∈ Finset.univ.filter (fun x => empOf x = c), Q x :=
-            hpart.symm
-      _ ≤ ∑ _c : Ω → Fin (N + 1),
-            ((typeClass N count).card : ℝ) * (2 : ℝ) ^ (-((N : ℝ) * entropy P)) := by
-          refine Finset.sum_le_sum fun c _ => ?_
-          have hflt : Finset.univ.filter (fun x : Fin N → Ω => empOf x = c) =
-              typeClass N (fun ω => (c ω).val) := by
-            ext x
-            simp only [Finset.mem_filter, Finset.mem_univ, true_and, typeClass, empOf,
-              funext_iff, Fin.ext_iff]
-          rw [hflt]
-          exact typeClass_sum_le_self_of_emp N hN count hsum (fun ω => (c ω).val)
-      _ = ((N + 1 : ℝ) ^ (Fintype.card Ω)) *
-            (((typeClass N count).card : ℝ) * (2 : ℝ) ^ (-((N : ℝ) * entropy P))) := by
-          rw [Finset.sum_const, Finset.card_univ, nsmul_eq_mul, Fintype.card_fun, Fintype.card_fin]
-          push_cast
-          rfl
-  have hbase_pos : (0 : ℝ) < (N + 1 : ℝ) ^ (Fintype.card Ω) := by positivity
-  have h2 := mul_le_mul_of_nonneg_right
-    (mul_le_mul_of_nonneg_left hsum_le (inv_nonneg.mpr hbase_pos.le)) hpow_pos.le
-  have hsimp_r : ((N + 1 : ℝ) ^ Fintype.card Ω)⁻¹ *
-      ((N + 1 : ℝ) ^ Fintype.card Ω * (((typeClass N count).card : ℝ) *
-        ((2 : ℝ) ^ ((N : ℝ) * entropy P))⁻¹)) * (2 : ℝ) ^ ((N : ℝ) * entropy P) =
-      ((typeClass N count).card : ℝ) := by
-    field_simp [hbase_pos.ne', hpow_pos.ne']
-  linarith [hsimp_r, mul_one ((N + 1 : ℝ) ^ Fintype.card Ω)⁻¹]
-
 private def permCoordStab {n N : ℕ} {α : Fin n → Type} (x₀ : Fin N → ∀ i, α i) (i : Fin n) :
     Subgroup (Equiv.Perm (Fin N)) where
   carrier := {π | ∀ t, x₀ (π t) i = x₀ t i}
@@ -1277,7 +801,7 @@ private lemma fiber_card_restrict_eq_margCount {n N : ℕ} {α : Fin n → Type}
     rw [htx]
     exact (Finset.mem_filter.mp hx).2
   rw [hflt]
-  exact (Finset.mem_filter.mp hx₀).2 x
+  exact mem_typeClass_iff.mp hx₀ x
 
 private lemma card_quotient_permCoordStab_eq_typeClass {n N : ℕ} {α : Fin n → Type}
     [∀ i, Fintype (α i)] [∀ i, DecidableEq (α i)]
@@ -1293,13 +817,13 @@ private lemma card_quotient_permCoordStab_eq_typeClass {n N : ℕ} {α : Fin n �
     simp only [K, Subgroup.mem_iInf, permCoordStab, Subgroup.mem_mk, funext_iff, Finset.restrict]
     exact ⟨fun h t i => h i.val i.property t, fun h i hi t => h t ⟨i, hi⟩⟩
   let Φ : Equiv.Perm (Fin N) → ↥(typeClass N (margCount count S)) := fun π =>
-    ⟨fun t => S.restrict (x₀ (π⁻¹ t)), Finset.mem_filter.mpr ⟨Finset.mem_univ _, fun v => by
+    ⟨fun t => S.restrict (x₀ (π⁻¹ t)), mem_typeClass_iff.mpr fun v => by
       rw [← fiber_card_restrict_eq_margCount hx₀ S v]
       exact Finset.card_bij (fun t _ => π⁻¹ t)
         (fun t ht => Finset.mem_filter.mpr ⟨Finset.mem_univ _, (Finset.mem_filter.mp ht).2⟩)
         (fun _ _ _ _ h => π⁻¹.injective h)
         (fun t ht => ⟨π t, Finset.mem_filter.mpr ⟨Finset.mem_univ _, by
-          simpa using (Finset.mem_filter.mp ht).2⟩, π.symm_apply_apply t⟩)⟩⟩
+          simpa using (Finset.mem_filter.mp ht).2⟩, π.symm_apply_apply t⟩)⟩
   let f : Equiv.Perm (Fin N) ⧸ K → ↥(typeClass N (margCount count S)) :=
     Quotient.lift Φ fun π₁ π₂ hrel => Subtype.ext <| funext fun t => by
       have hinv : π₁⁻¹ * π₂ ∈ K := (QuotientGroup.leftRel_apply).mp hrel
@@ -1317,7 +841,7 @@ private lemma card_quotient_permCoordStab_eq_typeClass {n N : ℕ} {α : Fin n �
     have hfib : ∀ v : ∀ i : ↥S, α i,
         Nonempty ({t : Fin N // y t = v} ≃ {t : Fin N // S.restrict (x₀ t) = v}) := fun v => by
       apply Fintype.card_eq.mp
-      rw [Fintype.card_subtype, Fintype.card_subtype, (Finset.mem_filter.mp hy).2 v,
+      rw [Fintype.card_subtype, Fintype.card_subtype, mem_typeClass_iff.mp hy v,
         fiber_card_restrict_eq_margCount hx₀ S v]
     let e : ∀ v, {t : Fin N // y t = v} ≃ {t : Fin N // S.restrict (x₀ t) = v} :=
       fun v => Classical.choice (hfib v)
@@ -1357,7 +881,7 @@ private lemma empiricalPMF_map_restrict {n N : ℕ} {α : Fin n → Type}
       empiricalPMF N hN (margCount count S) (margCount_sum count hsum S) := by
   ext v
   rw [PMF.map_apply, tsum_fintype]
-  simp only [empiricalPMF, PMF.ofFintype_apply, margCount, eq_comm (a := v)]
+  simp only [empiricalPMF_apply, margCount, eq_comm (a := v)]
   rw [← Finset.sum_filter, ← ENNReal.ofReal_sum_of_nonneg (fun _ _ => by positivity),
     ← Finset.sum_div]
   congr 1
@@ -1414,106 +938,6 @@ private lemma abs_groupEntVec_div_sub_entVec_le {n N : ℕ} {α : Fin n → Type
     have h2 : 0 ≤ (Fintype.card (∀ i : ↥S, α i) : ℝ) * Real.logb 2 (N + 1 : ℝ) / (N : ℝ) :=
       div_nonneg (mul_nonneg (Nat.cast_nonneg _) hlogN_nn) hNpos.le
     linarith
-
-private noncomputable def roundCount {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (P : PMF Ω) (ω₀ : Ω) (N : ℕ) (ω : Ω) : ℕ :=
-  if ω = ω₀ then
-    N - ∑ ω' ∈ Finset.univ.erase ω₀, Nat.floor ((N : ℝ) * (P ω').toReal)
-  else
-    Nat.floor ((N : ℝ) * (P ω).toReal)
-
-private lemma roundCount_sum {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (P : PMF Ω) (ω₀ : Ω) (N : ℕ) : ∑ ω : Ω, roundCount P ω₀ N ω = N := by
-  have hle : ∑ ω' ∈ Finset.univ.erase ω₀, Nat.floor ((N : ℝ) * (P ω').toReal) ≤ N := by
-    have hR : (∑ ω' ∈ Finset.univ.erase ω₀, (Nat.floor ((N : ℝ) * (P ω').toReal) : ℝ)) ≤
-        (N : ℝ) := by
-      calc ∑ ω' ∈ Finset.univ.erase ω₀, (Nat.floor ((N : ℝ) * (P ω').toReal) : ℝ)
-          ≤ ∑ ω' ∈ Finset.univ.erase ω₀, (N : ℝ) * (P ω').toReal :=
-            Finset.sum_le_sum fun ω' _ => Nat.floor_le (by positivity)
-        _ ≤ ∑ ω' : Ω, (N : ℝ) * (P ω').toReal :=
-            Finset.sum_le_univ_sum_of_nonneg fun ω' => by positivity
-        _ = (N : ℝ) * ∑ ω' : Ω, (P ω').toReal := (Finset.mul_sum ..).symm
-        _ = (N : ℝ) := by rw [pmf_sum_toReal_eq_one P, mul_one]
-    exact_mod_cast hR
-  rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ ω₀)]
-  have hrest : ∑ ω' ∈ Finset.univ.erase ω₀, roundCount P ω₀ N ω' =
-      ∑ ω' ∈ Finset.univ.erase ω₀, Nat.floor ((N : ℝ) * (P ω').toReal) :=
-    Finset.sum_congr rfl fun ω' hω' => by
-      simp [roundCount, Finset.ne_of_mem_erase hω']
-  rw [hrest]
-  simp only [roundCount, ↓reduceIte]
-  omega
-
-private lemma roundCount_sub_bounds_of_ne {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (P : PMF Ω) (ω₀ ω : Ω) (hω : ω ≠ ω₀) (k : ℕ) :
-    0 ≤ (P ω).toReal - (roundCount P ω₀ (k + 1) ω : ℝ) / ((k + 1 : ℕ) : ℝ) ∧
-    (P ω).toReal - (roundCount P ω₀ (k + 1) ω : ℝ) / ((k + 1 : ℕ) : ℝ) ≤
-      1 / ((k + 1 : ℕ) : ℝ) := by
-  have hNpos : (0 : ℝ) < ((k + 1 : ℕ) : ℝ) := by positivity
-  simp only [roundCount, hω, ↓reduceIte]
-  refine ⟨?_, ?_⟩
-  · have hfl := Nat.floor_le (by positivity : 0 ≤ ((k + 1 : ℕ) : ℝ) * (P ω).toReal)
-    have := (div_le_iff₀ hNpos).mpr (by linarith :
-      (Nat.floor (((k + 1 : ℕ) : ℝ) * (P ω).toReal) : ℝ) ≤ (P ω).toReal * ((k + 1 : ℕ) : ℝ))
-    linarith
-  · have hlt := Nat.lt_floor_add_one (((k + 1 : ℕ) : ℝ) * (P ω).toReal)
-    have h1 : ((k + 1 : ℕ) : ℝ) * (P ω).toReal -
-        (Nat.floor (((k + 1 : ℕ) : ℝ) * (P ω).toReal) : ℝ) ≤ 1 := by linarith
-    have h2 := div_le_div_of_nonneg_right h1 hNpos.le
-    rw [sub_div, mul_div_cancel_left₀ _ hNpos.ne'] at h2
-    exact h2
-
-private lemma roundCount_abs_sub_le {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (P : PMF Ω) (ω₀ ω : Ω) (k : ℕ) :
-    |(roundCount P ω₀ (k + 1) ω : ℝ) / ((k + 1 : ℕ) : ℝ) - (P ω).toReal| ≤
-      (Fintype.card Ω : ℝ) / ((k + 1 : ℕ) : ℝ) := by
-  have hNpos : (0 : ℝ) < ((k + 1 : ℕ) : ℝ) := by positivity
-  by_cases hω : ω = ω₀
-  · rw [hω]
-    have hsum1 : ∑ ω' : Ω, (P ω').toReal = 1 := pmf_sum_toReal_eq_one P
-    have hsum2 : ∑ ω' : Ω, (roundCount P ω₀ (k + 1) ω' : ℝ) / ((k + 1 : ℕ) : ℝ) = 1 := by
-      rw [← Finset.sum_div]
-      have hR : (∑ ω' : Ω, (roundCount P ω₀ (k + 1) ω' : ℝ)) = ((k + 1 : ℕ) : ℝ) := by
-        exact_mod_cast roundCount_sum P ω₀ (k + 1)
-      rw [hR, div_self hNpos.ne']
-    have hdiff : (roundCount P ω₀ (k + 1) ω₀ : ℝ) / ((k + 1 : ℕ) : ℝ) - (P ω₀).toReal =
-        ∑ ω' ∈ Finset.univ.erase ω₀,
-          ((P ω').toReal - (roundCount P ω₀ (k + 1) ω' : ℝ) / ((k + 1 : ℕ) : ℝ)) := by
-      have h1 := Finset.add_sum_erase Finset.univ (fun ω' => (P ω').toReal) (Finset.mem_univ ω₀)
-      have h2 := Finset.add_sum_erase Finset.univ
-        (fun ω' => (roundCount P ω₀ (k + 1) ω' : ℝ) / ((k + 1 : ℕ) : ℝ)) (Finset.mem_univ ω₀)
-      rw [Finset.sum_sub_distrib]
-      linarith
-    rw [hdiff, abs_of_nonneg (Finset.sum_nonneg fun ω' hω' =>
-      (roundCount_sub_bounds_of_ne P ω₀ ω' (Finset.ne_of_mem_erase hω') k).1)]
-    calc ∑ ω' ∈ Finset.univ.erase ω₀,
-          ((P ω').toReal - (roundCount P ω₀ (k + 1) ω' : ℝ) / ((k + 1 : ℕ) : ℝ))
-        ≤ ∑ _ω' ∈ Finset.univ.erase ω₀, (1 : ℝ) / ((k + 1 : ℕ) : ℝ) :=
-          Finset.sum_le_sum fun ω' hω' =>
-            (roundCount_sub_bounds_of_ne P ω₀ ω' (Finset.ne_of_mem_erase hω') k).2
-      _ = ((Finset.univ.erase ω₀).card : ℝ) / ((k + 1 : ℕ) : ℝ) := by
-          rw [Finset.sum_const, nsmul_eq_mul, mul_one_div]
-      _ ≤ (Fintype.card Ω : ℝ) / ((k + 1 : ℕ) : ℝ) :=
-          div_le_div_of_nonneg_right (by exact_mod_cast Finset.card_le_univ _) hNpos.le
-  · obtain ⟨hlo, hhi⟩ := roundCount_sub_bounds_of_ne P ω₀ ω hω k
-    have hcard1 : (1 : ℝ) ≤ (Fintype.card Ω : ℝ) := by
-      exact_mod_cast Fintype.card_pos_iff.mpr ⟨ω₀⟩
-    have hdiv1 : (1 : ℝ) / ((k + 1 : ℕ) : ℝ) ≤ (Fintype.card Ω : ℝ) / ((k + 1 : ℕ) : ℝ) :=
-      div_le_div_of_nonneg_right hcard1 hNpos.le
-    rw [abs_le]
-    constructor <;> linarith
-
-private lemma tendsto_empiricalPMF_roundCount {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
-    (P : PMF Ω) (ω₀ : Ω) (ω : Ω) :
-    Tendsto (fun k : ℕ =>
-      (empiricalPMF (k + 1) (Nat.succ_pos k) (roundCount P ω₀ (k + 1))
-        (roundCount_sum P ω₀ (k + 1)) ω).toReal) atTop (nhds ((P ω).toReal)) := by
-  simp_rw [empiricalPMF_toReal]
-  have hzero : Tendsto (fun k : ℕ => (Fintype.card Ω : ℝ) / ((k + 1 : ℕ) : ℝ)) atTop (nhds 0) := by
-    simpa [div_eq_mul_inv] using (tendsto_const_nhds (x := (Fintype.card Ω : ℝ))).mul
-      (tendsto_inv_atTop_zero.comp (tendsto_natCast_atTop_atTop.comp (tendsto_add_atTop_nat 1)))
-  rw [tendsto_iff_norm_sub_tendsto_zero]
-  exact squeeze_zero (fun _ => norm_nonneg _) (roundCount_abs_sub_le P ω₀ ω) hzero
 
 private lemma tendsto_logb_add_one_div (c : ℝ) :
     Tendsto (fun k : ℕ => c * Real.logb 2 (((k + 1 : ℕ) : ℝ) + 1) / ((k + 1 : ℕ) : ℝ))

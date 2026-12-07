@@ -328,6 +328,51 @@ random variables. -/
 @[expose] def AlmostEntropicCone (n : ℕ) : Set (Finset (Fin n) → ℝ) :=
   closure (EntropicRegion n)
 
+/-- Evaluating `entVec P` on a singleton `{i}` gives the entropy of coordinate `i`. -/
+theorem entVec_singleton {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
+    (P : PMF (∀ r, α r)) (i : Fin n) :
+    entVec P {i} = entropy (P.map fun x => x i) := by
+  unfold entVec
+  have he : Function.Injective (fun y : (∀ r : ↥({i} : Finset (Fin n)), α r) => y ⟨i, by simp⟩) :=
+    fun _ _ h => funext fun ⟨r, hr⟩ => by
+      obtain rfl := Finset.mem_singleton.mp hr
+      exact h
+  rw [← entropy_map_of_injective _ he, PMF.map_comp]
+  rfl
+
+/-- Evaluating `entVec P` on a pair `{i, j}` gives the joint entropy of coordinates `i` and `j`. -/
+theorem entVec_pair {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
+    (P : PMF (∀ r, α r)) (i j : Fin n) :
+    entVec P {i, j} = entropy (P.map fun x => (x i, x j)) := by
+  unfold entVec
+  have he : Function.Injective
+      (fun y : (∀ r : ↥({i, j} : Finset (Fin n)), α r) => (y ⟨i, by simp⟩, y ⟨j, by simp⟩)) :=
+    fun _ _ h => funext fun ⟨r, hr⟩ => by
+      rcases Finset.mem_insert.mp hr with rfl | hr
+      · exact congrArg Prod.fst h
+      · obtain rfl := Finset.mem_singleton.mp hr
+        exact congrArg Prod.snd h
+  rw [← entropy_map_of_injective _ he, PMF.map_comp]
+  rfl
+
+/-- Evaluating `entVec P` on a triple `{i, j, k}` gives the joint entropy of coordinates
+`i`, `j`, and `k`. -/
+theorem entVec_triple {n : ℕ} {α : Fin n → Type*} [∀ r, Finite (α r)]
+    (P : PMF (∀ r, α r)) (i j k : Fin n) :
+    entVec P {i, j, k} = entropy (P.map fun x => (x i, x j, x k)) := by
+  unfold entVec
+  have he : Function.Injective (fun y : (∀ r : ↥({i, j, k} : Finset (Fin n)), α r) =>
+      (y ⟨i, by simp⟩, y ⟨j, by simp⟩, y ⟨k, by simp⟩)) :=
+    fun _ _ h => funext fun ⟨r, hr⟩ => by
+      rcases Finset.mem_insert.mp hr with rfl | hr
+      · exact congrArg Prod.fst h
+      · rcases Finset.mem_insert.mp hr with rfl | hr
+        · exact congrArg (fun p => p.2.1) h
+        · obtain rfl := Finset.mem_singleton.mp hr
+          exact congrArg (fun p => p.2.2) h
+  rw [← entropy_map_of_injective _ he, PMF.map_comp]
+  rfl
+
 /-- Any universe-polymorphic finite tuple of random variables has its entropy vector in
 `EntropicRegion n`. -/
 theorem entVec_mem_entropicRegion {n : ℕ} {α : Fin n → Type*} [∀ i, Finite (α i)]
@@ -1276,60 +1321,6 @@ theorem matusSecond_ineq_almostEntropic (s : ℕ) {n : ℕ} {h : Finset (Fin n) 
   rw [← matusFiveExpr_eq_matusSecond]
   exact matusFive_ineq_almostEntropic s hh C D A B B
 
-private theorem entVec_map_of_injective {Ω : Type*} {n : ℕ} {T : Fin n → Type}
-    [∀ i, Finite (T i)] (ν : PMF Ω) (tuple : Ω → ∀ i, T i) (S : Finset (Fin n))
-    {τ : Type*} [Finite τ] (g : (∀ i : ↥S, T i) → τ) (hg : Function.Injective g)
-    (f : Ω → τ) (hfg : ∀ ω, g (S.restrict (tuple ω)) = f ω) :
-    entVec (ν.map tuple) S = entropy (ν.map f) := by
-  rw [entVec, PMF.map_comp, ← entropy_map_of_injective _ hg, PMF.map_comp]
-  exact congrArg entropy (congrArg (ν.map ·) (funext hfg))
-
-private theorem entVec_map_one {Ω : Type*} {n : ℕ} {T : Fin n → Type} [∀ i, Finite (T i)]
-    (ν : PMF Ω) (tuple : Ω → ∀ i, T i) {i : Fin n} {τ : Type*} [Finite τ]
-    (f : Ω → τ) (e : τ ≃ T i) (hi : ∀ ω, tuple ω i = e (f ω)) :
-    entVec (ν.map tuple) {i} = entropy (ν.map f) :=
-  entVec_map_of_injective ν tuple {i} (fun y => e.symm (y ⟨i, by simp⟩))
-    (fun _ _ h => funext fun ⟨r, hr⟩ => by
-      obtain rfl := Finset.mem_singleton.mp hr
-      exact e.symm.injective h)
-    f fun ω => by simp [Finset.restrict, hi ω]
-
-private theorem entVec_map_two {Ω : Type*} {n : ℕ} {T : Fin n → Type} [∀ i, Finite (T i)]
-    (ν : PMF Ω) (tuple : Ω → ∀ i, T i) {i j : Fin n} {τ₁ τ₂ : Type*} [Finite τ₁] [Finite τ₂]
-    (f₁ : Ω → τ₁) (f₂ : Ω → τ₂) (e₁ : τ₁ ≃ T i) (e₂ : τ₂ ≃ T j)
-    (h₁ : ∀ ω, tuple ω i = e₁ (f₁ ω)) (h₂ : ∀ ω, tuple ω j = e₂ (f₂ ω)) :
-    entVec (ν.map tuple) ({i} ∪ {j}) = entropy (ν.map fun ω => (f₁ ω, f₂ ω)) :=
-  entVec_map_of_injective ν tuple ({i} ∪ {j})
-    (fun y => (e₁.symm (y ⟨i, by simp⟩), e₂.symm (y ⟨j, by simp⟩)))
-    (fun _ _ h => funext fun ⟨r, hr⟩ => by
-      rcases Finset.mem_union.mp hr with hr | hr
-      · obtain rfl := Finset.mem_singleton.mp hr
-        exact e₁.symm.injective (congrArg Prod.fst h)
-      · obtain rfl := Finset.mem_singleton.mp hr
-        exact e₂.symm.injective (congrArg Prod.snd h))
-    (fun ω => (f₁ ω, f₂ ω)) fun ω => by simp [Finset.restrict, h₁ ω, h₂ ω]
-
-private theorem entVec_map_three {Ω : Type*} {n : ℕ} {T : Fin n → Type} [∀ i, Finite (T i)]
-    (ν : PMF Ω) (tuple : Ω → ∀ i, T i) {i j k : Fin n} {τ₁ τ₂ τ₃ : Type*}
-    [Finite τ₁] [Finite τ₂] [Finite τ₃]
-    (f₁ : Ω → τ₁) (f₂ : Ω → τ₂) (f₃ : Ω → τ₃)
-    (e₁ : τ₁ ≃ T i) (e₂ : τ₂ ≃ T j) (e₃ : τ₃ ≃ T k)
-    (h₁ : ∀ ω, tuple ω i = e₁ (f₁ ω)) (h₂ : ∀ ω, tuple ω j = e₂ (f₂ ω))
-    (h₃ : ∀ ω, tuple ω k = e₃ (f₃ ω)) :
-    entVec (ν.map tuple) ({i} ∪ ({j} ∪ {k})) = entropy (ν.map fun ω => (f₁ ω, f₂ ω, f₃ ω)) :=
-  entVec_map_of_injective ν tuple ({i} ∪ ({j} ∪ {k}))
-    (fun y => (e₁.symm (y ⟨i, by simp⟩), e₂.symm (y ⟨j, by simp⟩), e₃.symm (y ⟨k, by simp⟩)))
-    (fun _ _ h => funext fun ⟨r, hr⟩ => by
-      rcases Finset.mem_union.mp hr with hr | hr
-      · obtain rfl := Finset.mem_singleton.mp hr
-        exact e₁.symm.injective (congrArg Prod.fst h)
-      · rcases Finset.mem_union.mp hr with hr | hr
-        · obtain rfl := Finset.mem_singleton.mp hr
-          exact e₂.symm.injective (congrArg (fun p => p.2.1) h)
-        · obtain rfl := Finset.mem_singleton.mp hr
-          exact e₃.symm.injective (congrArg (fun p => p.2.2) h))
-    (fun ω => (f₁ ω, f₂ ω, f₃ ω)) fun ω => by simp [Finset.restrict, h₁ ω, h₂ ω, h₃ ω]
-
 /-- **Direct PMF form of the Zhang–Yeung inequality** ([ZhangYeung1998], Section II, Theorem 3,
 eqs. (20)–(21), p. 1442, under `(X, Y, Z, U) = (A, B, C, D)`, for finite-alphabet `PMF`s):
 for any joint law `ν : PMF Ω` and any four finite-valued random variables `A, B, C, D`,
@@ -1358,27 +1349,36 @@ theorem zhangYeung_ineq_pmf {Ω α β γ δ : Type*} [Finite α] [Finite β] [Fi
     | 3 => eD (D ω)
   have hzy := zhangYeung_ineq_entropic ⟨T, hfinT, ν.map tuple, rfl⟩ {0} {1} {2} {3}
   rw [zhangYeungExpr_eq_classic] at hzy
-  have hA := entVec_map_one ν tuple (i := 0) A eA fun _ => rfl
-  have hB := entVec_map_one ν tuple (i := 1) B eB fun _ => rfl
-  have hC := entVec_map_one ν tuple (i := 2) C eC fun _ => rfl
-  have hD := entVec_map_one ν tuple (i := 3) D eD fun _ => rfl
-  have hAB := entVec_map_two ν tuple (i := 0) (j := 1) A B eA eB (fun _ => rfl) fun _ => rfl
-  have hCD := entVec_map_two ν tuple (i := 2) (j := 3) C D eC eD (fun _ => rfl) fun _ => rfl
-  have hAC := entVec_map_two ν tuple (i := 0) (j := 2) A C eA eC (fun _ => rfl) fun _ => rfl
-  have hAD := entVec_map_two ν tuple (i := 0) (j := 3) A D eA eD (fun _ => rfl) fun _ => rfl
-  have hBC := entVec_map_two ν tuple (i := 1) (j := 2) B C eB eC (fun _ => rfl) fun _ => rfl
-  have hBD := entVec_map_two ν tuple (i := 1) (j := 3) B D eB eD (fun _ => rfl) fun _ => rfl
-  have hACD := entVec_map_three ν tuple (i := 0) (j := 2) (k := 3) A C D eA eC eD
-    (fun _ => rfl) (fun _ => rfl) fun _ => rfl
-  have hBCD := entVec_map_three ν tuple (i := 1) (j := 2) (k := 3) B C D eB eC eD
-    (fun _ => rfl) (fun _ => rfl) fun _ => rfl
   unfold vecMutualInfo vecCondMutualInfo at hzy
   simp only [Finset.union_comm ({2} : Finset (Fin 4)) {0},
     Finset.union_comm ({3} : Finset (Fin 4)) {0}, Finset.union_comm ({2} : Finset (Fin 4)) {1},
     Finset.union_comm ({3} : Finset (Fin 4)) {1},
     Finset.union_comm ({2} ∪ {3} : Finset (Fin 4)) {0},
     Finset.union_comm ({2} ∪ {3} : Finset (Fin 4)) {1}] at hzy
-  rw [hA, hB, hC, hD, hAB, hCD, hAC, hAD, hBC, hBD, hACD, hBCD] at hzy
+  simp only [Finset.singleton_union, entVec_singleton, entVec_pair, entVec_triple,
+    PMF.map_comp, Function.comp_def, tuple] at hzy
+  rw [entropy_map_eq_of_comp ν eA.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν eB.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν eC.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν eD.injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, B ω)) (G := fun ω => (eA (A ω), eB (B ω)))
+      (eA.prodCongr eB).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (C ω, D ω)) (G := fun ω => (eC (C ω), eD (D ω)))
+      (eC.prodCongr eD).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, C ω)) (G := fun ω => (eA (A ω), eC (C ω)))
+      (eA.prodCongr eC).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, D ω)) (G := fun ω => (eA (A ω), eD (D ω)))
+      (eA.prodCongr eD).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (B ω, C ω)) (G := fun ω => (eB (B ω), eC (C ω)))
+      (eB.prodCongr eC).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (B ω, D ω)) (G := fun ω => (eB (B ω), eD (D ω)))
+      (eB.prodCongr eD).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (A ω, C ω, D ω))
+      (G := fun ω => (eA (A ω), eC (C ω), eD (D ω)))
+      (eA.prodCongr (eC.prodCongr eD)).injective fun _ _ => rfl,
+    entropy_map_eq_of_comp ν (F := fun ω => (B ω, C ω, D ω))
+      (G := fun ω => (eB (B ω), eC (C ω), eD (D ω)))
+      (eB.prodCongr (eC.prodCongr eD)).injective fun _ _ => rfl] at hzy
   rw [mutualInfo_map, mutualInfo_map, mutualInfo_map, condMutualInfo_map, condMutualInfo_map]
   linarith
 
