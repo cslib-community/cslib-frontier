@@ -21,7 +21,7 @@ register_result "chen-tell-williams-targeted-hsg-refutation" where
     { paper := ChenTellWilliams2023,
       theorem := "Theorem 3.16 and Section 6.1 / Theorem 6.4",
       locator := "ECCC TR23-105, §3.3 printed p. 23 (PDF p. 25) and §6.1 printed p. 50 \
-        (PDF p. 52); FOCS 2023 pagination unverified" }
+        (PDF p. 52)" }
   ]
   theorems := [
     Cslib.Complexity.PromiseBPP_subset_PromiseP_iff_targetedHSG_iff_refutation
@@ -31,11 +31,14 @@ register_result "chen-tell-williams-targeted-hsg-refutation" where
     Cslib.Complexity.RP_subset_InfinitelyOften_P_of_isFrequentlyTargetedHSG
   ]
   review := .recorded
-  reviewNote := "Primary ECCC TR23-105 PDF (SHA-256 5f5f68585d2a76c7) read by authoring agent on \
-    2026-12-07 UTC (AndreevClementiRolim1998 paywalled/unverified); independent 6-point Lean \
-    statement audit (without primary PDF inspection) by up-rev-12185-r2 in \
-    https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260. Not yet \
-    checked against the primary source by a non-author or human reviewer."
+  reviewNote := "Primary ECCC TR23-105 PDF (SHA-256 5f5f68585d2a76c7; FOCS 2023 pagination \
+    unverified; AndreevClementiRolim1998 paywalled/unverified) read by authoring agent on \
+    2026-12-07 UTC; independent 6-point Lean statement audit by up-rev-12185-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
+    not yet independently checked against the primary ECCC PDF (eccc.weizmann.ac.il unreachable \
+    from up-rev-12185-r3 in \
+    https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) or \
+    human-reviewed."
   scope := "Native multi-tape Turing-machine equivalence on encBits between PromiseBPP encBits ⊆ \
     PromiseP encBits, TargetedHSGExists, and SingleWitnessRefuterExists for all polynomial-time \
     verifiers (p, V) with density threshold 1 / 2. Combines Theorem 3.16's bit-by-bit \
@@ -55,7 +58,7 @@ register_result "arora-barak-hardness-randomness-tradeoffs" where
         and §17.6–17.8 printed pp. 341, 346 (PDF pp. 357, 362)" },
     { paper := ImpagliazzoWigderson1997,
       theorem := "Theorems 2–4",
-      locator := "STOC 1997 author PDF, §2 p. 4 (ACM proceedings pagination unverified)" }
+      locator := "STOC 1997 author PDF, §2 p. 4" }
   ]
   theorems := [
     Cslib.Complexity.BPP_subset_quasiPoly_of_eventually_two_pow_rpow_le_complexity,
@@ -66,13 +69,15 @@ register_result "arora-barak-hardness-randomness-tradeoffs" where
     Cslib.Complexity.BPP_subset_ioP_of_frequently_two_pow_le_complexity,
     Cslib.Complexity.MA_subset_ioNP_of_frequently_two_pow_le_complexity
   ]
-  review := .recorded
-  reviewNote := "Primary AroraBarak07 web draft PDF (SHA-256 da0881782a35bde6) and \
-    ImpagliazzoWigderson1997 author PDF (SHA-256 96f01e08264ed90d) read by authoring agent on \
-    2026-12-07 UTC (SudanTrevisanVadhan2001 JCSS 62(2) not directly checked in this pass); \
-    independent 6-point Lean statement audit (without primary PDF inspection) by up-rev-12185-r2 \
-    in https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260. Not \
-    yet checked against the primary source by a non-author or human reviewer."
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source verification by up-rev-12185-r3 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) \
+    against AroraBarak07 web draft 2007-01-08 PDF (SHA-256 da0881782a35bde6) and \
+    ImpagliazzoWigderson1997 STOC 1997 author PDF (SHA-256 96f01e08264ed90d; ACM proceedings \
+    pagination and SudanTrevisanVadhan2001 JCSS 62(2) not checked), extending the Lean \
+    statement audit by up-rev-12185-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
+    not human review."
   scope := "Arbitrary type α and encoding enc : α ↪ List Bool, using De Morgan circuit gate count \
     (Cslib.Circuits.Boolean.complexity) on the hardness side and native MultiTapeTM classes \
     (E encBits, DTIME, BPP, PromiseBPP, MA, NP, SUBEXP, InfinitelyOften, InfinitelyOftenPromise) \

@@ -27,12 +27,13 @@ register_result "guruswami-lyu-wang-two-local-range-avoidance" where
     Cslib.Complexity.solveTwoLocal_rangeAvoidance,
     Cslib.Complexity.computableInPolyTime_solveTwoLocal
   ]
-  review := .recorded
-  reviewNote := "Primary LIPIcs APPROX/RANDOM 2022 PDF (SHA-256 fcc6df26c73c8256) read by \
-    authoring agent on 2026-12-07 UTC; independent 6-point Lean statement audit (without primary \
-    PDF inspection) by up-rev-12185-r2 in \
-    https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260. Not yet \
-    checked against the primary source by a non-author or human reviewer."
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source verification by up-rev-12185-r3 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) \
+    against LIPIcs APPROX/RANDOM 2022 Vol. 245 DROPS PDF (SHA-256 fcc6df26c73c8256, §1.1.2 \
+    Thm. 3 p. 20:5), extending the Lean statement audit by up-rev-12185-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
+    not human review."
   scope := "Deterministic, oracle-free native multi-tape Turing machine (ComputableInPolyTime) \
     solving RangeAvoidance for every admitted De Morgan RangeAvoidanceInstance (inputLen < \
     outputLen) satisfying syntactic 2-locality (IsKLocal 2, whose backward-cone soundness \
@@ -46,8 +47,7 @@ register_result "mossel-shpilka-trevisan-local-prg-linear-barrier" where
   sources := [
     { paper := MosselShpilkaTrevisan2006,
       theorem := "Theorem 7",
-      locator := "ECCC TR03-043, §4 printed pp. 6–7 (PDF pp. 7–8); RSA 29(1) pagination \
-        unverified" }
+      locator := "ECCC TR03-043, §4 printed pp. 6–7 (PDF pp. 7–8)" }
   ]
   theorems := [
     Cslib.Complexity.localPRG_linear_distinguisher_barrier
@@ -58,11 +58,14 @@ register_result "mossel-shpilka-trevisan-local-prg-linear-barrier" where
     Cslib.Complexity.static_cellProbe_resilient_quadratic_break_lb
   ]
   review := .recorded
-  reviewNote := "Primary ECCC TR03-043 PDF (SHA-256 e781432e93cb9867) read by authoring agent on \
-    2026-12-07 UTC; independent 6-point Lean statement audit (without primary PDF inspection) by \
-    up-rev-12185-r2 in \
-    https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260. Not yet \
-    checked against the primary source by a non-author or human reviewer."
+  reviewNote := "Primary ECCC TR03-043 PDF (SHA-256 e781432e93cb9867; RSA 29(1) pagination \
+    unverified) read by authoring agent on 2026-12-07 UTC; independent 6-point Lean statement \
+    audit by up-rev-12185-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
+    not yet independently checked against the primary ECCC PDF (eccc.weizmann.ac.il unreachable \
+    from up-rev-12185-r3 in \
+    https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) or \
+    human-reviewed."
   scope := "Unconditional linear-distinguisher barrier for every t ≥ 2 and every semantic t-local \
     Boolean map G : SemanticLocalMap n m t with m > monomialCount n (t / 2) + 2 ^ (2 * t + 1) * \
     nonemptySubsetCount n ((t - 1) / 2), producing a nonempty XOR test J with linearTestBias ≥ \

@@ -21,7 +21,7 @@ register_result "kitaev-watrous-qip-purification" where
   sources := [
     { paper := KitaevWatrous2000,
       theorem := "Sections 2.2–2.3 (purification of quantum interactive proofs)",
-      locator := "STOC 2000 author PDF, pp. 3–5 (ACM proceedings pagination unverified)" },
+      locator := "STOC 2000 author PDF, pp. 3–5" },
     { paper := Watrous2008,
       theorem := "Section VI.1",
       locator := "arXiv:0804.3401v1, pp. 25–26" }
@@ -35,12 +35,14 @@ register_result "kitaev-watrous-qip-purification" where
     Cslib.Quantum.exists_unitaryProver_of_channelProver,
     Cslib.Quantum.exists_bounded_unitaryProver
   ]
-  review := .recorded
-  reviewNote := "Primary KitaevWatrous2000 author PDF (SHA-256 c07fb0109b0d9873) and Watrous2008 \
-    arXiv:0804.3401v1 PDF (SHA-256 a60cd89068df12aa) read by authoring agent on 2026-12-07 UTC; \
-    independent 6-point Lean statement audit (without primary PDF inspection) by up-rev-12185-r2 \
-    in https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260. Not \
-    yet checked against the primary source by a non-author or human reviewer."
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source verification by up-rev-12185-r3 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) \
+    against KitaevWatrous2000 STOC 2000 author PDF (SHA-256 c07fb0109b0d9873; ACM proceedings \
+    pagination not checked) and Watrous2008 arXiv:0804.3401v1 PDF (SHA-256 a60cd89068df12aa), \
+    extending the Lean statement audit by up-rev-12185-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
+    not human review."
   scope := "Single-instance finite-dimensional verifier-value (MAP) formalization over arbitrary \
     finite register types VReg, MReg ([Fintype] [DecidableEq]): proves Stinespring dilation for \
     bundled Kraus CPTPChannel, exact equality between optimal CPTP channel-prover value \
@@ -54,7 +56,7 @@ register_result "kitaev-watrous-qip-parallelization" where
   sources := [
     { paper := KitaevWatrous2000,
       theorem := "Theorem 4 and Lemma 5 (single-instance finite-dimensional MAP core)",
-      locator := "STOC 2000 author PDF, §4 pp. 6–7 (ACM proceedings pagination unverified)" },
+      locator := "STOC 2000 author PDF, §4 pp. 6–7" },
     { paper := Watrous2008,
       theorem := "Theorem 12 (parallelization component, finite-dimensional MAP core)",
       locator := "arXiv:0804.3401v1, §VI.2 pp. 26–27" }
@@ -66,19 +68,21 @@ register_result "kitaev-watrous-qip-parallelization" where
     Cslib.Quantum.halveVerifier_completeness,
     Cslib.Quantum.halveVerifier_soundness
   ]
-  review := .recorded
-  reviewNote := "Primary KitaevWatrous2000 author PDF (SHA-256 c07fb0109b0d9873) and Watrous2008 \
-    arXiv:0804.3401v1 PDF (SHA-256 a60cd89068df12aa) read by authoring agent on 2026-12-07 UTC; \
-    independent 6-point Lean statement audit (without primary PDF inspection) by up-rev-12185-r2 \
-    in https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260. Not \
-    yet checked against the primary source by a non-author or human reviewer."
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source verification by up-rev-12185-r3 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) \
+    against KitaevWatrous2000 STOC 2000 author PDF (SHA-256 c07fb0109b0d9873; ACM proceedings \
+    pagination not checked) and Watrous2008 arXiv:0804.3401v1 PDF (SHA-256 a60cd89068df12aa), \
+    extending the Lean statement audit by up-rev-12185-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
+    not human review."
   scope := "Single-instance finite-dimensional verifier-value (MAP) core of Kitaev–Watrous \
     m-to-3 parallelization, framed as a finite-dimensional step toward uniform complexity-class \
     QIP(3) = QIP (which remains open over UniformInteractiveVerifier / Cslib.Complexity.QIP). For \
     every m ≥ 1 verifier V with perfect completeness 1 and soundness ≤ s, constructs a 3-message \
     finite-register verifier compressToThreeVerifier V with completeness 1 and soundness at most \
-    1 - (1 - s) / m² via iterated round halving (halveVerifier). Uniform circuit compilation is \
-    not claimed here."
+    1 - (1 - s) / m² via iterated round halving (halveVerifier) rather than KitaevWatrous2000 \
+    §4's direct 3-message Figure 3 protocol. Uniform circuit compilation is not claimed here."
 
 register_result "kitaev-watrous-qip3-parallel-repetition" where
   title := "Kitaev–Watrous: k-fold parallel repetition soundness s^k for finite-dimensional \
@@ -87,7 +91,7 @@ register_result "kitaev-watrous-qip3-parallel-repetition" where
   sources := [
     { paper := KitaevWatrous2000,
       theorem := "Theorem 6 and Lemma 7 (single-instance finite-dimensional MAP core)",
-      locator := "STOC 2000 author PDF, §5 pp. 7–8 (ACM proceedings pagination unverified)" },
+      locator := "STOC 2000 author PDF, §5 pp. 7–8" },
     { paper := Watrous2008,
       theorem := "Theorem 12 (parallel-repetition component, finite-dimensional MAP core)",
       locator := "arXiv:0804.3401v1, §VI.2 pp. 26–27" }
@@ -100,12 +104,14 @@ register_result "kitaev-watrous-qip3-parallel-repetition" where
     Cslib.Quantum.qip3_parallel_completeness,
     Cslib.Quantum.qip3_parallel_perfect_completeness
   ]
-  review := .recorded
-  reviewNote := "Primary KitaevWatrous2000 author PDF (SHA-256 c07fb0109b0d9873) and Watrous2008 \
-    arXiv:0804.3401v1 PDF (SHA-256 a60cd89068df12aa) read by authoring agent on 2026-12-07 UTC; \
-    independent 6-point Lean statement audit (without primary PDF inspection) by up-rev-12185-r2 \
-    in https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260. Not \
-    yet checked against the primary source by a non-author or human reviewer."
+  review := .agentReviewed
+  reviewNote := "Independent agent primary-source verification by up-rev-12185-r3 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7497266377) \
+    against KitaevWatrous2000 STOC 2000 author PDF (SHA-256 c07fb0109b0d9873; ACM proceedings \
+    pagination not checked) and Watrous2008 arXiv:0804.3401v1 PDF (SHA-256 a60cd89068df12aa), \
+    extending the Lean statement audit by up-rev-12185-r2 \
+    (https://github.com/cslib-community/cslib-frontier/pull/12185#issuecomment-7494780260); \
+    not human review."
   scope := "Single-instance finite-dimensional verifier-value (MAP) core of Kitaev–Watrous \
     3-message parallel repetition, framed as a finite-dimensional step toward uniform \
     QIP(3, 1, b) ⊆ QIP(3, 1, b ^ k) (uniform circuit-family inclusion over \
