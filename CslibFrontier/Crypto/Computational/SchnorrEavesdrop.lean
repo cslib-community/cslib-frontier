@@ -60,11 +60,9 @@ of uniform on `ZMod q` (`closeTo_uniform_sampleExp`). Consequently:
   * `SchnorrEavesdropAdversary.toDirect` converts any eavesdropping adversary `A` into a direct
     impersonator that generates `Q n` simulated conversations on the public key before running
     `A.commit`. It is uniform strict PPT whenever `A`, the challenge length `k`, and the
-    conversation count `Q` are (`isPPT_toDirect`, `isPPTOn_rewind_toDirect`). It runs the generic
-    reduction `SigmaProtocol.Impersonator.withSimulatedViews`: its typed view is that reduction
-    applied to the typed view of `A`, with the law `schnorrSampledSimulate` of the strict-PPT
-    simulator as the simulator, since `Q n` strict-PPT simulated conversations are `Q n` typed
-    simulated conversations written as words (`eval_replicate_schnorrSimulatedTranscript`).
+    conversation count `Q` are (`isPPT_toDirect`, `isPPTOn_rewind_toDirect`); `Q n` strict-PPT
+    simulated conversations are `Q n` typed simulated conversations written as words
+    (`eval_replicate_schnorrSimulatedTranscript`).
 * **Native games and security under the discrete-logarithm assumption**:
   * `schnorrDirectProbGame` and `schnorrEavesdropProbGame` are the direct and eavesdropping attack
     games ([BonehShoup2023], Attack Games 18.1 and 18.2) with the native key generator
@@ -422,32 +420,6 @@ noncomputable def SchnorrEavesdropAdversary.toDirect (k Q : ℕ → ℕ)
     let views ← OracleComp.replicate (Q n) (F.schnorrSimulatedTranscript n d u (k n))
     A.commit n (d, u, views)
   respond := A.respond
-
-/-- The typed view of an eavesdropping adversary at security parameter `n`, with `m`-bit challenges
-and `Q` overheard conversations. Like `SchnorrImpersonator.typed`, it sees the statement encoded
-and the challenge as a word; it also reads each typed conversation as words (`transcriptWords`). -/
-private noncomputable def SchnorrEavesdropAdversary.typed (A : F.SchnorrEavesdropAdversary)
-    (n m Q : ℕ) :
-    SigmaProtocol.Impersonator (((d : F.Desc) × F.Carrier d) ×
-      (Fin Q → List Bool × BitString m × List Bool)) (List Bool) (BitString m) (List Bool) where
-  State := List Bool
-  commit := fun (y, views) =>
-    ProbComp.eval (A.commit n (y.1, F.encode y.1 y.2, (List.ofFn views).map transcriptWords))
-  respond s c := ProbComp.eval (A.respond n (s, List.ofFn c))
-
-/-- The word reduction `A.toDirect k Q` runs the generic reduction `withSimulatedViews`: at each
-security parameter `n`, its typed view is that reduction applied to the typed view of `A`, with the
-law of the strict-PPT simulator (`schnorrSampledSimulate`) as the simulator. -/
-private theorem SchnorrEavesdropAdversary.typed_toDirect (k Q : ℕ → ℕ)
-    (A : F.SchnorrEavesdropAdversary) (n : ℕ) :
-    (A.toDirect k Q).typed n (k n) =
-      (A.typed n (k n) (Q n)).withSimulatedViews fun y => schnorrSampledSimulate n y.1 y.2 := by
-  simp only [SchnorrImpersonator.typed, SigmaProtocol.Impersonator.withSimulatedViews,
-    SchnorrEavesdropAdversary.typed, SchnorrEavesdropAdversary.toDirect]
-  congr 1
-  funext y
-  rw [ProbComp.eval_bind, eval_replicate_schnorrSimulatedTranscript, PMF.bind_map]
-  rfl
 
 /-- Ideal-sampling step: in the ideal-key games, replacing `Q n` strict-PPT honest conversations by
 strict-PPT simulated ones changes the game advantage by at most `2 * Q n / 2 ^ n`. -/

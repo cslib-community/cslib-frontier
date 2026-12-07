@@ -8,8 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.Homomorphic.KeyChain.Hybrid
-public import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Size
-import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Crypto.Computational.Homomorphic.BitEncryption.Size
 
 /-!
 # Supported encrypted-link sizes
