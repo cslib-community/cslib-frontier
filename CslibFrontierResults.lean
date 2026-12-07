@@ -23,6 +23,7 @@ import CslibFrontierResults.Entries.WagnerFischerTraceEquivalence
 import CslibFrontierResults.Entries.QueryDegreeSeparation
 import CslibFrontierResults.Entries.PermanentXorGadget
 import CslibFrontierResults.Entries.ODonnellCorrelationImmunity
+import CslibFrontierResults.Entries.LinearRecurringSequences
 import CslibFrontierResults.Entries.GraphicalMarkovCE
 import CslibFrontierResults.Entries.KnapsackSOS
 import CslibFrontierResults.Entries.CuttingPlanesInterpolation
@@ -98,6 +99,7 @@ import CslibFrontierResults.Entries.MajorityApproximation
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.ChenTellBootstrapping
+import CslibFrontierResults.Entries.IngletonConeFour
 import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
 import CslibFrontierResults.Entries.ReedMullerBoosting
 import CslibFrontierResults.Entries.ConstantDepthAllFields
@@ -114,6 +116,7 @@ import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.AsymmetricCommunication
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
+import CslibFrontierResults.Entries.NoncommutativeDeterminant
 import CslibFrontierResults.Entries.CutRankSubmodularity
 import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.WordsAvoidability
@@ -149,6 +152,7 @@ import CslibFrontierResults.Entries.PolynomialHashing
 import CslibFrontierResults.Entries.AlmanWilliamsRigidity
 import CslibFrontierResults.Entries.LocalGoldreichLevin
 import CslibFrontierResults.Entries.EXPCollapse
+import CslibFrontierResults.Entries.LocalityUpperBounds
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
 import CslibFrontierResults.Entries.TwoProverNEXP
@@ -268,6 +272,7 @@ import CslibFrontierResults.Entries.LearningDistinguishers
 import CslibFrontierResults.Entries.StringTableConversions
 import CslibFrontierResults.Entries.ExternalRegret
 import CslibFrontierResults.Entries.PalindromicFactors
+import CslibFrontierResults.Entries.BarendregtBetaConfluence
 import CslibFrontierResults.Entries.UtilityGame
 import CslibFrontierResults.Entries.BlackWhitePebbling
 import CslibFrontierResults.Entries.GoldenThompson

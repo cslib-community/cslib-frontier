@@ -111,6 +111,9 @@ at least `1 - δ - 1 / q ^ k`.
 * `Cslib.Crypto.FuzzyExtractor.weakReuseAdvantage_commonMatrixFuzzyExtractor_le`: a step bounding
   the weak-reuse advantage of each adversary by two decisional LWE advantages of explicit
   reductions.
+* `Cslib.Crypto.FuzzyExtractor.weakReuseAdvantage_commonMatrixFuzzyExtractor_uniform_eq_zero`:
+  exact zero weak-reuse advantage for `commonMatrixFuzzyExtractor` on the uniform source for
+  every `[NeZero q]` and arbitrary `WeakReuseAdversary`.
 * `Cslib.Crypto.FuzzyExtractor.strongReuseAdvantage_commonMatrixStrongAttack_ge`: relative to
   `DecoderCorrectWithError decode 0 δ` (#6040), the Section 3.3 attack has strong-reuse advantage
   at least `1 - δ - 1 / q ^ k`.
@@ -559,6 +562,22 @@ theorem weakReuseAdvantage_commonMatrixFuzzyExtractor_le {σ : Type}
         (hardcoreUniformReduction (commonMatrixSimulator t adv)) := by
   rw [weakReuseAdvantage_commonMatrixFuzzyExtractor_eq]
   exact securityAdvantage_lweFuzzyExtractor_le decode W (commonMatrixSimulator t adv)
+
+/-- On the uniform source `PMF.uniformOfFintype (Fin m → ZMod q)`, every weak-reusability adversary
+has advantage `0` against `commonMatrixFuzzyExtractor`, for every `[NeZero q]`, shift bound `t`,
+and decoder `decode`. -/
+theorem weakReuseAdvantage_commonMatrixFuzzyExtractor_uniform_eq_zero {σ : Type}
+    (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
+      ProbComp (Option (Fin (k + l) → ZMod q)))
+    (t : ℕ)
+    (adv : WeakReuseAdversary (Matrix (Fin m) (Fin (k + l)) (ZMod q)) m q
+      (Fin k → ZMod q) (Fin m → ZMod q) σ) :
+    weakReuseAdvantage (ProbComp.uniform (Matrix (Fin m) (Fin (k + l)) (ZMod q)))
+      (commonMatrixFuzzyExtractor m k l q decode)
+      (PMF.uniformOfFintype (Fin m → ZMod q)) t adv = 0 := by
+  rw [weakReuseAdvantage_commonMatrixFuzzyExtractor_eq]
+  exact securityAdvantage_eq_zero_of_realDistribution_eq
+    (realDistribution_lweFuzzyExtractor_uniform m k l q decode) _
 
 /-! ### Section 3.3 (p. 10): Non-strong-reusability of common-matrix FMR -/
 
