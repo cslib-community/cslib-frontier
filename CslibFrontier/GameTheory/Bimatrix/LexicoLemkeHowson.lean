@@ -10,13 +10,13 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Simplex.IntegerTableau
 public import CslibFrontier.GameTheory.Bimatrix.BestResponsePolytope
-public import CslibFrontier.GameTheory.Bimatrix.RationalVertex
 public import Mathlib.Data.Matrix.ColumnRowPartitioned
+import CslibFrontier.Foundations.Data.List.FoldMax
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.NonnegMulVec
+import CslibFrontier.GameTheory.Bimatrix.RationalVertex
 import Mathlib.Combinatorics.SimpleGraph.DegreeSum
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Rat.Cast.Order
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -172,6 +172,11 @@ private theorem basisSet_pivot {r : ℕ} {ι : Type*} [DecidableEq ι] {A : Matr
     · have hir : i ≠ pRow := fun heq => hne (hi.symm.trans (congrArg T.basis heq))
       exact ⟨i, by simp [hir, hi]⟩
 
+private theorem mem_basisSet_pivot_enter {r : ℕ} {ι : Type*} [DecidableEq ι]
+    (T : IntegerTableau r ι) (pRow : Fin r) (enter : ι) :
+    enter ∈ (T.pivot pRow enter).basisSet :=
+  Finset.mem_image.2 ⟨pRow, Finset.mem_univ pRow, by simp [IntegerTableau.pivot_basis]⟩
+
 private theorem basis_notMem_pivot {r : ℕ} {ι : Type*} [DecidableEq ι]
     {M : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ} {T : IntegerTableau r ι}
     (hT : T.IsValid M b) (row : Fin r) {enter : ι} (he : enter ∉ T.basisSet) :
@@ -180,34 +185,6 @@ private theorem basis_notMem_pivot {r : ℕ} {ι : Type*} [DecidableEq ι]
   simp only [Finset.mem_insert, Finset.mem_erase, not_or]
   exact ⟨fun h => he (h ▸ Finset.mem_image_of_mem T.basis (Finset.mem_univ row)),
     fun h => h.1 rfl⟩
-
-private theorem sdiff_basisSet_pivot {r : ℕ} {ι : Type*} [DecidableEq ι] {A : Matrix (Fin r) ι ℤ}
-    {b : Fin r → ℤ} {T : IntegerTableau r ι} (hT : T.IsValid A b) (pRow : Fin r) {enter : ι}
-    (henter : enter ∉ T.basisSet) :
-    (T.pivot pRow enter).basisSet \ T.basisSet = {enter} ∧
-      T.basisSet \ (T.pivot pRow enter).basisSet = {T.basis pRow} := by
-  rw [basisSet_pivot hT pRow enter]
-  have hmem : T.basis pRow ∈ T.basisSet :=
-    Finset.mem_image_of_mem T.basis (Finset.mem_univ pRow)
-  have hne : enter ≠ T.basis pRow := fun h => henter (h ▸ hmem)
-  constructor
-  · ext x
-    simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase, Finset.mem_singleton]
-    constructor
-    · rintro ⟨rfl | ⟨-, hx⟩, hxnot⟩
-      · rfl
-      · exact (hxnot hx).elim
-    · rintro rfl
-      exact ⟨Or.inl rfl, henter⟩
-  · ext x
-    simp only [Finset.mem_sdiff, Finset.mem_insert, Finset.mem_erase, Finset.mem_singleton, not_or,
-      not_and]
-    constructor
-    · rintro ⟨hx, -, hxe⟩
-      by_contra h
-      exact hxe h hx
-    · rintro rfl
-      exact ⟨hmem, hne.symm, fun h => (h rfl).elim⟩
 
 /-- `S` is a lexicographically feasible basis set for player 1's equality system `Bᵀ x + s = 1`. -/
 def IsLexFeasibleBasisP {m n : ℕ} (B : Matrix (Fin m) (Fin n) ℤ)
@@ -250,13 +227,8 @@ private theorem lexBasisAdj_symm_aux {r : ℕ} {ι : Type*} [DecidableEq ι]
       (T'.pivot pRow (T.basis pRow)).basisSet = T.basisSet := by
   obtain ⟨hp, -⟩ := (hT.lexMinRatioRow?_eq_some_iff hslack enter pRow).1 hrow
   obtain ⟨hback, hinv⟩ := hT.lexPivot_involutive hslack hlex enter hrow
-  have hnotmem : T.basis pRow ∉ (T.pivot pRow enter).basisSet := by
-    rw [basisSet_pivot hT pRow enter]
-    simp only [Finset.mem_insert, Finset.mem_erase, ne_eq, not_true_eq_false, false_and, or_false]
-    intro heq
-    exact henter (heq ▸ Finset.mem_image_of_mem T.basis (Finset.mem_univ pRow))
-  exact ⟨hT.pivot pRow enter hp, hT.isLexFeasible_pivot hslack hlex enter hrow, hnotmem, hback,
-    congrArg IntegerTableau.basisSet hinv⟩
+  exact ⟨hT.pivot pRow enter hp, hT.isLexFeasible_pivot hslack hlex enter hrow,
+    basis_notMem_pivot hT pRow henter, hback, congrArg IntegerTableau.basisSet hinv⟩
 
 theorem LexBasisAdjP.symm {m n : ℕ} {B : Matrix (Fin m) (Fin n) ℤ}
     {S₁ S₂ : Finset (Fin m ⊕ Fin n)} (h : LexBasisAdjP B S₁ S₂) : LexBasisAdjP B S₂ S₁ := by
@@ -274,19 +246,13 @@ theorem LexBasisAdjQ.symm {m n : ℕ} {A : Matrix (Fin m) (Fin n) ℤ}
 
 theorem LexBasisAdjP.ne {m n : ℕ} {B : Matrix (Fin m) (Fin n) ℤ}
     {S₁ S₂ : Finset (Fin m ⊕ Fin n)} (h : LexBasisAdjP B S₁ S₂) : S₁ ≠ S₂ := by
-  obtain ⟨T, pRow, enter, hT, -, rfl, henter, -, rfl⟩ := h
-  intro heq
-  have h1 := (sdiff_basisSet_pivot hT pRow henter).1
-  rw [heq, Finset.sdiff_self] at h1
-  exact (Finset.singleton_nonempty enter).ne_empty h1.symm
+  obtain ⟨T, pRow, enter, -, -, rfl, henter, -, rfl⟩ := h
+  exact fun heq => henter (heq ▸ mem_basisSet_pivot_enter T pRow enter)
 
 theorem LexBasisAdjQ.ne {m n : ℕ} {A : Matrix (Fin m) (Fin n) ℤ}
     {S₁ S₂ : Finset (Fin m ⊕ Fin n)} (h : LexBasisAdjQ A S₁ S₂) : S₁ ≠ S₂ := by
-  obtain ⟨T, pRow, enter, hT, -, rfl, henter, -, rfl⟩ := h
-  intro heq
-  have h1 := (sdiff_basisSet_pivot hT pRow henter).1
-  rw [heq, Finset.sdiff_self] at h1
-  exact (Finset.singleton_nonempty enter).ne_empty h1.symm
+  obtain ⟨T, pRow, enter, -, -, rfl, henter, -, rfl⟩ := h
+  exact fun heq => henter (heq ▸ mem_basisSet_pivot_enter T pRow enter)
 
 /-- Pivoting the same entering variable from two valid tableaux with the same basis set yields the
 same new basis set and leaving variable. -/
@@ -452,36 +418,23 @@ private theorem existsUnique_notMem_union_of_not_cl {m n : ℕ} {A B : Matrix (F
 basisQ`. -/
 private theorem lexGraph_adj_enter {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     {k : Fin m ⊕ Fin n} {u v : LexNode A B k} (hadj : (lexGraph A B k).Adj u v) :
-    (u.basisQ = v.basisQ ∧
-      ∃ (T : IntegerTableau n (Fin m ⊕ Fin n)) (pRow : Fin n) (enter : Fin m ⊕ Fin n),
-        T.IsValid (lexLHMatP B) 1 ∧ T.IsLexFeasible Sum.inr ∧ T.basisSet = u.basisP ∧
-        enter ∉ u.basisP ∧ (enter = k ∨ enter ∉ u.basisQ) ∧
-        T.lexMinRatioRow? Sum.inr enter = some pRow ∧
-        (T.pivot pRow enter).basisSet = v.basisP) ∨
-    (u.basisP = v.basisP ∧
-      ∃ (T : IntegerTableau m (Fin m ⊕ Fin n)) (pRow : Fin m) (enter : Fin m ⊕ Fin n),
-        T.IsValid (lexLHMatQ A) 1 ∧ T.IsLexFeasible Sum.inl ∧ T.basisSet = u.basisQ ∧
-        enter ∉ u.basisQ ∧ (enter = k ∨ enter ∉ u.basisP) ∧
-        T.lexMinRatioRow? Sum.inl enter = some pRow ∧
-        (T.pivot pRow enter).basisSet = v.basisQ) := by
-  rcases hadj with ⟨hQ, T, pRow, enter, hT, hlex, hset, henter, hrow, hnext⟩ |
-      ⟨hP, T, pRow, enter, hT, hlex, hset, henter, hrow, hnext⟩
-  · refine Or.inl ⟨hQ, T, pRow, enter, hT, hlex, hset, henter, ?_, hrow, hnext⟩
-    by_cases hmemQ : enter ∈ u.basisQ
-    · have hmemP' : enter ∈ v.basisP := by
-        rw [← hnext, basisSet_pivot hT pRow enter]
-        exact Finset.mem_insert_self _ _
-      exact Or.inl (Finset.mem_singleton.1
-        (v.almostCL (Finset.mem_inter.2 ⟨hmemP', hQ ▸ hmemQ⟩)))
-    · exact Or.inr hmemQ
-  · refine Or.inr ⟨hP, T, pRow, enter, hT, hlex, hset, henter, ?_, hrow, hnext⟩
-    by_cases hmemP : enter ∈ u.basisP
-    · have hmemQ' : enter ∈ v.basisQ := by
-        rw [← hnext, basisSet_pivot hT pRow enter]
-        exact Finset.mem_insert_self _ _
-      exact Or.inl (Finset.mem_singleton.1
-        (v.almostCL (Finset.mem_inter.2 ⟨hP ▸ hmemP, hmemQ'⟩)))
-    · exact Or.inr hmemP
+    (u.basisQ = v.basisQ ∧ LexBasisAdjP B u.basisP v.basisP ∧
+      ∃ enter, enter ∉ u.basisP ∧ (enter = k ∨ enter ∉ u.basisQ) ∧ enter ∈ v.basisP) ∨
+    (u.basisP = v.basisP ∧ LexBasisAdjQ A u.basisQ v.basisQ ∧
+      ∃ enter, enter ∉ u.basisQ ∧ (enter = k ∨ enter ∉ u.basisP) ∧ enter ∈ v.basisQ) := by
+  have hok {S' other : Finset (Fin m ⊕ Fin n)} {enter : Fin m ⊕ Fin n}
+      (halm : S' ∩ other ⊆ {k}) (hS' : enter ∈ S') : enter = k ∨ enter ∉ other :=
+    (em (enter ∈ other)).imp
+      (fun ho => Finset.mem_singleton.1 (halm (Finset.mem_inter.2 ⟨hS', ho⟩))) id
+  rcases hadj with ⟨hQ, hAdj⟩ | ⟨hP, hAdj⟩
+  · refine Or.inl ⟨hQ, hAdj, ?_⟩
+    obtain ⟨T, pRow, enter, -, -, -, henter, -, hnext⟩ := hAdj
+    have hmem : enter ∈ v.basisP := hnext ▸ mem_basisSet_pivot_enter T pRow enter
+    exact ⟨enter, henter, hok (hQ ▸ v.almostCL) hmem, hmem⟩
+  · refine Or.inr ⟨hP, hAdj, ?_⟩
+    obtain ⟨T, pRow, enter, -, -, -, henter, -, hnext⟩ := hAdj
+    have hmem : enter ∈ v.basisQ := hnext ▸ mem_basisSet_pivot_enter T pRow enter
+    exact ⟨enter, henter, hok (hP ▸ Finset.inter_comm v.basisQ v.basisP ▸ v.almostCL) hmem, hmem⟩
 
 private theorem almostCL_inter_pivot {r : ℕ} {ι : Type*} [DecidableEq ι]
     {A : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ} {T : IntegerTableau r ι} (hT : T.IsValid A b)
@@ -494,6 +447,44 @@ private theorem almostCL_inter_pivot {r : ℕ} {ι : Type*} [DecidableEq ι]
   rcases Finset.mem_insert.1 hxP' with rfl | hxE
   · exact Finset.mem_singleton.2 (hok.resolve_right fun h => h hxQ)
   · exact halmost (Finset.mem_inter.2 ⟨(Finset.mem_erase.1 hxE).2, hxQ⟩)
+
+/-- Single-tableau lexicographic pivot step: given a valid lexicographically feasible tableau `T`
+with basis `S`, a partner basis `other` with `S ∩ other ⊆ {k}`, and a nonbasic entering variable
+`enter ∉ S` with `enter = k ∨ enter ∉ other`, pivoting `enter` produces a row `pRow`, leaving
+variable `leave = T.basis pRow`, and pivoted tableau `T'` preserving validity, lexicographic
+feasibility, and the almost-completely-labelled invariant, and giving disjointness when `leave = k`
+or `leave ∉ other` when `leave ≠ k`. -/
+private theorem lexPivot_step {r : ℕ} {ι : Type*} [Fintype ι] [DecidableEq ι]
+    {M : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ} {slack : Fin r → ι}
+    (hslack : M.submatrix id slack = 1)
+    (hbounded : ∀ z : ι → ℚ, (∀ j, 0 ≤ z j) → M.map (Int.cast : ℤ → ℚ) *ᵥ z = 0 → z = 0)
+    {T : IntegerTableau r ι} (hT : T.IsValid M b) (hlex : T.IsLexFeasible slack)
+    {S other : Finset ι} {enter k : ι}
+    (hset : T.basisSet = S) (henter : enter ∉ S)
+    (halmost : S ∩ other ⊆ {k}) (hok : enter = k ∨ enter ∉ other) :
+    ∃ pRow : Fin r,
+      let leave := T.basis pRow
+      let T' := T.pivot pRow enter
+      T.lexMinRatioRow? slack enter = some pRow ∧
+      T'.IsValid M b ∧ T'.IsLexFeasible slack ∧
+      T'.basisSet ∩ other ⊆ {k} ∧
+      leave ∉ T'.basisSet ∧
+      (leave = k → Disjoint T'.basisSet other) ∧
+      (leave ≠ k → leave ∉ other) := by
+  obtain ⟨pRow, hrow⟩ := hT.exists_lexMinRatioRow?_of_bounded hslack hbounded (hset ▸ henter)
+  obtain ⟨hp, -⟩ := (hT.lexMinRatioRow?_eq_some_iff hslack enter pRow).1 hrow
+  have halmost' : (T.pivot pRow enter).basisSet ∩ other ⊆ {k} :=
+    almostCL_inter_pivot hT pRow hset halmost hok
+  have hnot' : T.basis pRow ∉ (T.pivot pRow enter).basisSet :=
+    basis_notMem_pivot hT pRow (hset ▸ henter)
+  refine ⟨pRow, hrow, hT.pivot pRow enter hp, hT.isLexFeasible_pivot hslack hlex enter hrow,
+    halmost', hnot', fun hlk => ?_, fun hlk hmemO => ?_⟩
+  · rw [Finset.disjoint_iff_inter_eq_empty, Finset.eq_empty_iff_forall_notMem]
+    intro x hx
+    exact hnot' (hlk.symm ▸ (Finset.mem_singleton.1 (halmost' hx)) ▸ (Finset.mem_inter.1 hx).1)
+  · have hmemS : T.basis pRow ∈ S :=
+      hset ▸ Finset.mem_image_of_mem T.basis (Finset.mem_univ pRow)
+    exact hlk (Finset.mem_singleton.1 (halmost (Finset.mem_inter.2 ⟨hmemS, hmemO⟩)))
 
 /-- Parametric single-side lexicographic pivot existence and uniqueness: given a lexicographically
 feasible basis set `S` and an entering nonbasic variable `enter ∉ S`, there is a unique basis set
@@ -515,30 +506,20 @@ private theorem existsUnique_lexPivot_basisSet {r : ℕ} {ι : Type*} [Fintype �
         T.lexMinRatioRow? slack e = some pRow ∧ (T.pivot pRow e).basisSet = S') ∧
       enter ∈ S' ∧
       (∀ (S₂ : Finset ι) (T₂ : IntegerTableau r ι) (pRow₂ : Fin r) (e₂ : ι),
-        T₂.IsValid A b → T₂.basisSet = S → e₂ ∉ S →
+        T₂.IsValid A b → T₂.basisSet = S →
         T₂.lexMinRatioRow? slack e₂ = some pRow₂ →
         (T₂.pivot pRow₂ e₂).basisSet = S₂ → enter ∈ S₂ → S₂ = S') := by
   obtain ⟨T, hT, hlex, hset⟩ := hS
-  obtain ⟨pRow, hrow⟩ := hT.exists_lexMinRatioRow?_of_bounded hslack hbounded (hset ▸ henter)
-  obtain ⟨hp, -⟩ := (hT.lexMinRatioRow?_eq_some_iff hslack enter pRow).1 hrow
-  let T' := T.pivot pRow enter
-  refine ⟨T'.basisSet,
-    ⟨T', hT.pivot pRow enter hp, hT.isLexFeasible_pivot hslack hlex enter hrow, rfl⟩,
-    almostCL_inter_pivot hT pRow hset halmost hok,
-    ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, rfl⟩, ?_, ?_⟩
-  · rw [basisSet_pivot hT pRow enter]
-    exact Finset.mem_insert_self _ _
-  · intro S₂ T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henter₂
-    have hdiff := (sdiff_basisSet_pivot hT₂ pRow₂ (hset₂ ▸ he₂)).1
-    have hent_eq : enter = e₂ := by
-      have hmem : enter ∈ (T₂.pivot pRow₂ e₂).basisSet \ T₂.basisSet :=
-        Finset.mem_sdiff.2 ⟨hnext₂.symm ▸ henter₂, hset₂ ▸ henter⟩
-      rw [hdiff, Finset.mem_singleton] at hmem
-      exact hmem
-    subst hent_eq
-    have hnext_eq := (pivot_basisSet_eq_of_basisSet_eq hslack hT hT₂
-      (hset.trans hset₂.symm) hrow hrow₂).2
-    exact hnext₂.symm.trans hnext_eq.symm
+  obtain ⟨pRow, hrow, hT', hlex', halmost', -, -, -⟩ :=
+    lexPivot_step hslack hbounded hT hlex hset henter halmost hok
+  refine ⟨(T.pivot pRow enter).basisSet, ⟨T.pivot pRow enter, hT', hlex', rfl⟩, halmost',
+    ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, rfl⟩, mem_basisSet_pivot_enter T pRow enter,
+    fun S₂ T₂ pRow₂ e₂ hT₂ hset₂ hrow₂ hnext₂ henter₂ => ?_⟩
+  rw [← hnext₂, basisSet_pivot hT₂ pRow₂ e₂, hset₂, Finset.mem_insert] at henter₂
+  obtain rfl : enter = e₂ := henter₂.resolve_right fun h => henter (Finset.mem_erase.1 h).2
+  have hnext_eq := (pivot_basisSet_eq_of_basisSet_eq hslack hT hT₂
+    (hset.trans hset₂.symm) hrow hrow₂).2
+  exact hnext₂.symm.trans hnext_eq.symm
 
 /-- Constructing the unique `P`-neighbor of `u` when entering `enter ∉ u.basisP` with
 `enter = k ∨ enter ∉ u.basisQ`. -/
@@ -553,8 +534,8 @@ private theorem existsUnique_adjP {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     (fun _ hz hAz => eq_zero_of_lexLHMatP_mulVec_eq_zero hBnn hBcol hz hAz)
     u.isLexP henter u.almostCL hok
   exact ⟨⟨S', u.basisQ, hlex', u.isLexQ, halm'⟩, ⟨rfl, hadj', henter'⟩,
-    fun v ⟨hQ, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, he₂, hrow₂, hnext₂⟩, henterV⟩ =>
-      LexNode.ext (huniq v.basisP T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henterV) hQ.symm⟩
+    fun v ⟨hQ, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, _, hrow₂, hnext₂⟩, henterV⟩ =>
+      LexNode.ext (huniq v.basisP T₂ pRow₂ e₂ hT₂ hset₂ hrow₂ hnext₂ henterV) hQ.symm⟩
 
 /-- Constructing the unique `Q`-neighbor of `u` when entering `enter ∉ u.basisQ` with
 `enter = k ∨ enter ∉ u.basisP`. -/
@@ -570,8 +551,8 @@ private theorem existsUnique_adjQ {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     u.isLexQ henter (Finset.inter_comm u.basisQ u.basisP ▸ u.almostCL) hok
   exact ⟨⟨u.basisP, S', u.isLexP, hlex', Finset.inter_comm u.basisP S' ▸ halm'⟩,
     ⟨rfl, hadj', henter'⟩,
-    fun v ⟨hP, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, he₂, hrow₂, hnext₂⟩, henterV⟩ =>
-      LexNode.ext hP.symm (huniq v.basisQ T₂ pRow₂ e₂ hT₂ hset₂ he₂ hrow₂ hnext₂ henterV)⟩
+    fun v ⟨hP, ⟨T₂, pRow₂, e₂, hT₂, _, hset₂, _, hrow₂, hnext₂⟩, henterV⟩ =>
+      LexNode.ext hP.symm (huniq v.basisQ T₂ pRow₂ e₂ hT₂ hset₂ hrow₂ hnext₂ henterV)⟩
 
 /-- Under condition (3.5), every completely labelled node of `lexGraph A B k` has a unique
 neighbor (degree `1`). -/
@@ -581,47 +562,24 @@ theorem existsUnique_adj_of_isCompletelyLabeled {m n : ℕ} {A B : Matrix (Fin m
     {k : Fin m ⊕ Fin n} {u : LexNode A B k} (hcl : u.IsCompletelyLabeled) :
     ∃! v : LexNode A B k, (lexGraph A B k).Adj u v := by
   have hunion : u.basisP ∪ u.basisQ = Finset.univ := union_eq_univ_of_cl hcl
+  have hcl_enter : ∀ {S₁ S₂ S₁' : Finset (Fin m ⊕ Fin n)}, S₁ ∪ S₂ = Finset.univ →
+      (∃ enter, enter ∉ S₁ ∧ (enter = k ∨ enter ∉ S₂) ∧ enter ∈ S₁') →
+      k ∉ S₁ ∧ k ∈ S₁' := by
+    rintro S₁ S₂ S₁' hu ⟨enter, h1, hok, h1'⟩
+    have h2 : enter ∈ S₂ := (Finset.mem_union.1 (hu ▸ Finset.mem_univ enter)).resolve_left h1
+    obtain rfl := hok.resolve_right (not_not.2 h2)
+    exact ⟨h1, h1'⟩
   rcases mem_basisP_xor_basisQ_of_cl hcl with ⟨hkP, hkQ⟩ | ⟨hkP, hkQ⟩
   · obtain ⟨v₀, ⟨hQ₀, hAdj₀, -⟩, hv₀_uniq⟩ := existsUnique_adjP hBnn hBcol u hkP (Or.inl rfl)
     refine ⟨v₀, Or.inl ⟨hQ₀, hAdj₀⟩, fun v hv => ?_⟩
-    rcases lexGraph_adj_enter hv with
-        ⟨hQ, T, pRow, enter, hT, hlex, hset, henter, hok, hrow, hnext⟩ |
-        ⟨hP, T, pRow, enter, hT, hlex, hset, henter, hok, hrow, hnext⟩
-    · have hent_eq : enter = k := by
-        rcases hok with rfl | hnotQ
-        · rfl
-        · exfalso
-          have hmem : enter ∈ u.basisP ∪ u.basisQ := hunion ▸ Finset.mem_univ enter
-          exact (Finset.mem_union.1 hmem).elim henter hnotQ
-      subst hent_eq
-      refine hv₀_uniq v ⟨hQ, ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, hnext⟩, ?_⟩
-      rw [← hnext, basisSet_pivot hT pRow enter]
-      exact Finset.mem_insert_self _ _
-    · exfalso
-      rcases hok with rfl | hnotP
-      · exact henter hkQ
-      · have hmem : enter ∈ u.basisP ∪ u.basisQ := hunion ▸ Finset.mem_univ enter
-        exact (Finset.mem_union.1 hmem).elim hnotP henter
+    rcases lexGraph_adj_enter hv with ⟨hQ, hAdj, hent⟩ | ⟨-, -, hent⟩
+    · exact hv₀_uniq v ⟨hQ, hAdj, (hcl_enter hunion hent).2⟩
+    · exact absurd hkQ (hcl_enter (Finset.union_comm u.basisP u.basisQ ▸ hunion) hent).1
   · obtain ⟨v₀, ⟨hP₀, hAdj₀, -⟩, hv₀_uniq⟩ := existsUnique_adjQ hAnn hAcol u hkQ (Or.inl rfl)
     refine ⟨v₀, Or.inr ⟨hP₀, hAdj₀⟩, fun v hv => ?_⟩
-    rcases lexGraph_adj_enter hv with
-        ⟨hQ, T, pRow, enter, hT, hlex, hset, henter, hok, hrow, hnext⟩ |
-        ⟨hP, T, pRow, enter, hT, hlex, hset, henter, hok, hrow, hnext⟩
-    · exfalso
-      rcases hok with rfl | hnotQ
-      · exact henter hkP
-      · have hmem : enter ∈ u.basisP ∪ u.basisQ := hunion ▸ Finset.mem_univ enter
-        exact (Finset.mem_union.1 hmem).elim henter hnotQ
-    · have hent_eq : enter = k := by
-        rcases hok with rfl | hnotP
-        · rfl
-        · exfalso
-          have hmem : enter ∈ u.basisP ∪ u.basisQ := hunion ▸ Finset.mem_univ enter
-          exact (Finset.mem_union.1 hmem).elim hnotP henter
-      subst hent_eq
-      refine hv₀_uniq v ⟨hP, ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, hnext⟩, ?_⟩
-      rw [← hnext, basisSet_pivot hT pRow enter]
-      exact Finset.mem_insert_self _ _
+    rcases lexGraph_adj_enter hv with ⟨-, -, hent⟩ | ⟨hP, hAdj, hent⟩
+    · exact absurd hkP (hcl_enter hunion hent).1
+    · exact hv₀_uniq v ⟨hP, hAdj, (hcl_enter (Finset.union_comm u.basisP u.basisQ ▸ hunion) hent).2⟩
 
 /-- Under condition (3.5), every non-completely-labelled node of `lexGraph A B k` has exactly two
 distinct neighbors: one pivoting the unique duplicate label into `P` and one into `Q`. -/
@@ -638,21 +596,12 @@ theorem exists_two_adj_of_not_isCompletelyLabeled {m n : ℕ} {A B : Matrix (Fin
   obtain ⟨v₂, ⟨hP₂, hAdj₂, -⟩, hv₂_uniq⟩ := existsUnique_adjQ hAnn hAcol u hlQ (Or.inr hlP)
   have hne : v₁ ≠ v₂ := fun heq => hAdj₁.ne (heq ▸ hP₂)
   refine ⟨v₁, v₂, hne, fun v => ⟨fun hv => ?_, ?_⟩⟩
-  · rcases lexGraph_adj_enter hv with
-        ⟨hQ, T, pRow, enter, hT, hlex, hset, henter, hok, hrow, hnext⟩ |
-        ⟨hP, T, pRow, enter, hT, hlex, hset, henter, hok, hrow, hnext⟩
-    · have hent_eq : enter = l :=
-        hl_uniq enter ⟨henter, hok.resolve_left fun h => henter (h ▸ hkP)⟩
-      subst hent_eq
-      refine Or.inl (hv₁_uniq v ⟨hQ, ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, hnext⟩, ?_⟩)
-      rw [← hnext, basisSet_pivot hT pRow enter]
-      exact Finset.mem_insert_self _ _
-    · have hent_eq : enter = l :=
-        hl_uniq enter ⟨hok.resolve_left fun h => henter (h ▸ hkQ), henter⟩
-      subst hent_eq
-      refine Or.inr (hv₂_uniq v ⟨hP, ⟨T, pRow, enter, hT, hlex, hset, henter, hrow, hnext⟩, ?_⟩)
-      rw [← hnext, basisSet_pivot hT pRow enter]
-      exact Finset.mem_insert_self _ _
+  · rcases lexGraph_adj_enter hv with ⟨hQ, hAdj, enter, heP, hok, heV⟩ |
+        ⟨hP, hAdj, enter, heQ, hok, heV⟩
+    · have hent_eq : enter = l := hl_uniq enter ⟨heP, hok.resolve_left fun h => heP (h ▸ hkP)⟩
+      exact Or.inl (hv₁_uniq v ⟨hQ, hAdj, hent_eq ▸ heV⟩)
+    · have hent_eq : enter = l := hl_uniq enter ⟨hok.resolve_left fun h => heQ (h ▸ hkQ), heQ⟩
+      exact Or.inr (hv₂_uniq v ⟨hP, hAdj, hent_eq ▸ heV⟩)
   · rintro (rfl | rfl)
     · exact Or.inl ⟨hQ₁, hAdj₁⟩
     · exact Or.inr ⟨hP₂, hAdj₂⟩
@@ -667,12 +616,7 @@ theorem even_ncard_lexCompletelyLabeled {m n : ℕ} [NeZero (m + n)]
     Even {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
       IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2}.ncard := by
   classical
-  have hneSum : Nonempty (Fin m ⊕ Fin n) := by
-    have hpos : 0 < m + n := Nat.pos_of_ne_zero (NeZero.ne (m + n))
-    by_cases hm : 0 < m
-    · exact ⟨Sum.inl ⟨0, hm⟩⟩
-    · exact ⟨Sum.inr ⟨0, by omega⟩⟩
-  obtain ⟨k⟩ := hneSum
+  obtain ⟨k⟩ : Nonempty (Fin m ⊕ Fin n) := Fintype.card_pos_iff.1 (by simp [NeZero.pos])
   have : Finite (LexNode A B k) :=
     Finite.of_injective (fun u : LexNode A B k => (u.basisP, u.basisQ))
       (fun u v h => LexNode.ext (congrArg Prod.fst h) (congrArg Prod.snd h))
@@ -726,41 +670,25 @@ theorem odd_ncard_lexCompletelyLabeled_ne_origin {m n : ℕ} [NeZero (m + n)]
     Odd {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
       IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2 ∧
       p ≠ (Finset.univ.image Sum.inr, Finset.univ.image Sum.inl)}.ncard := by
-  let S := {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
-    IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2}
   let p₀ : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) :=
     (Finset.univ.image Sum.inr, Finset.univ.image Sum.inl)
-  have hp₀ : p₀ ∈ S := by
-    have hne : Nonempty (Fin m ⊕ Fin n) := by
-      have hpos : 0 < m + n := Nat.pos_of_ne_zero (NeZero.ne (m + n))
-      by_cases hm : 0 < m
-      · exact ⟨Sum.inl ⟨0, hm⟩⟩
-      · exact ⟨Sum.inr ⟨0, by omega⟩⟩
-    obtain ⟨k⟩ := hne
-    exact ⟨(originLexNode A B k).isLexP, (originLexNode A B k).isLexQ,
+  let S := {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
+    IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2}
+  let S' := {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
+    IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2 ∧ p ≠ p₀}
+  obtain ⟨k⟩ : Nonempty (Fin m ⊕ Fin n) := Fintype.card_pos_iff.1 (by simp [NeZero.pos])
+  have hp₀ : p₀ ∈ S :=
+    ⟨(originLexNode A B k).isLexP, (originLexNode A B k).isLexQ,
       originLexNode_isCompletelyLabeled A B k⟩
-  have heq : S = insert p₀ {p | IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧
-      Disjoint p.1 p.2 ∧ p ≠ p₀} := by
+  have heq : S = insert p₀ S' := by
     ext p
-    simp only [S, Set.mem_insert_iff, Set.mem_ofPred_eq]
-    constructor
-    · intro hp
-      by_cases h : p = p₀
-      · exact Or.inl h
-      · exact Or.inr ⟨hp.1, hp.2.1, hp.2.2, h⟩
-    · rintro (rfl | hp)
-      · exact hp₀
-      · exact ⟨hp.1, hp.2.1, hp.2.2.1⟩
-  have heven := even_ncard_lexCompletelyLabeled hAnn hAcol hBnn hBcol
-  have hfin : {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
-      IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2 ∧
-      p ≠ p₀}.Finite := Set.toFinite _
-  have hnotmem : p₀ ∉ {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
-      IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2 ∧ p ≠ p₀} :=
-    fun h => h.2.2.2 rfl
-  rw [show {p : Finset (Fin m ⊕ Fin n) × Finset (Fin m ⊕ Fin n) |
-      IsLexFeasibleBasisP B p.1 ∧ IsLexFeasibleBasisQ A p.2 ∧ Disjoint p.1 p.2} = S from rfl,
-    heq, Set.ncard_insert_of_notMem hnotmem hfin, Nat.even_add_one, Nat.not_even_iff_odd] at heven
+    simp only [S, S', Set.mem_insert_iff, Set.mem_ofPred_eq]
+    exact ⟨fun hp => (eq_or_ne p p₀).imp id fun h => ⟨hp.1, hp.2.1, hp.2.2, h⟩,
+      fun h => h.elim (· ▸ hp₀) fun hp => ⟨hp.1, hp.2.1, hp.2.2.1⟩⟩
+  have hnotmem : p₀ ∉ S' := fun h => h.2.2.2 rfl
+  have heven : Even S.ncard := even_ncard_lexCompletelyLabeled hAnn hAcol hBnn hBcol
+  rw [heq, Set.ncard_insert_of_notMem hnotmem (Set.toFinite S'),
+    Nat.even_add_one, Nat.not_even_iff_odd] at heven
   exact heven
 
 /-! ### Standalone executable lexicographic Lemke–Howson solver -/
@@ -915,17 +843,12 @@ private theorem LexWalkInv.nodup {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     have hpn_ne : hist.reverse[i - 1] ≠ hist.reverse[i + 1] := by
       have h := hw.nonback (i - 1) (by omega)
       convert h using 2; omega
-    rcases (hiff _).1 hprev_adj with hp1 | hp2 <;>
-      rcases (hiff _).1 hnext_adj with hn1 | hn2 <;>
-      rcases (hiff w).1 hwu with hw1 | hw2
-    · exact (hpn_ne (hp1.trans hn1.symm)).elim
-    · exact (hpn_ne (hp1.trans hn1.symm)).elim
-    · exact Or.inl (hw1.trans hp1.symm)
-    · exact Or.inr (hw2.trans hn2.symm)
-    · exact Or.inr (hw1.trans hn1.symm)
-    · exact Or.inl (hw2.trans hp2.symm)
-    · exact (hpn_ne (hp2.trans hn2.symm)).elim
-    · exact (hpn_ne (hp2.trans hn2.symm)).elim
+    rcases (hiff _).1 hprev_adj with hp | hp <;>
+      rcases (hiff _).1 hnext_adj with hn | hn
+    · exact (hpn_ne (hp.trans hn.symm)).elim
+    · exact ((hiff w).1 hwu).imp (·.trans hp.symm) (·.trans hn.symm)
+    · exact ((hiff w).1 hwu).symm.imp (·.trans hp.symm) (·.trans hn.symm)
+    · exact (hpn_ne (hp.trans hn.symm)).elim
 
 /-- Extending a `LexWalkInv` by a forward step `u' ≠ prev` preserves `LexWalkInv` and shows
 `u' ≠ originLexNode A B k`. -/
@@ -942,6 +865,10 @@ private theorem LexWalkInv.extend {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     have h1 := List.getLast_eq_getElem (List.reverse_ne_nil_iff.2 hw.ne_nil)
     rw [← h1, List.getLast_reverse]
     exact hw.head_eq
+  have hget_last : ∀ i (hi : i < hist.reverse.length), i + 1 = hist.reverse.length →
+      hist.reverse[i] = u := fun i _ heq => by
+    convert hlast_eq using 2
+    omega
   have hrev_cons : (u' :: hist).reverse = hist.reverse ++ [u'] := List.reverse_cons
   have hstart' : (u' :: hist).reverse.head (by simp) = originLexNode A B k := by
     simp only [hrev_cons]
@@ -957,10 +884,7 @@ private theorem LexWalkInv.extend {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     · rw [List.getElem_append_left (by omega), List.getElem_append_right (by omega)]
       have hidx0 : i + 1 - hist.reverse.length = 0 := by omega
       simp only [hidx0, List.getElem_singleton]
-      have hget : hist.reverse[i]'(by omega) = u := by
-        convert hlast_eq using 2
-        omega
-      rw [hget]
+      rw [hget_last i (by omega) (by omega)]
       exact hadj_uu'
   have hnb' : ∀ i (hi : i + 2 < (u' :: hist).reverse.length),
       (u' :: hist).reverse[i] ≠ (u' :: hist).reverse[i + 2] := by
@@ -992,14 +916,10 @@ private theorem LexWalkInv.extend {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
       ¬ (u' :: hist).reverse[i].IsCompletelyLabeled := by
     intro i hi hi_pos
     simp only [hrev_cons, List.length_append, List.length_singleton] at hi ⊢
+    rw [List.getElem_append_left (by omega)]
     by_cases hilt : i + 1 < hist.reverse.length
-    · rw [List.getElem_append_left (by omega)]
-      exact hw.interior_ncl i hilt hi_pos
-    · rw [List.getElem_append_left (by omega)]
-      have hget : hist.reverse[i]'(by omega) = u := by
-        convert hlast_eq using 2
-        omega
-      rw [hget]
+    · exact hw.interior_ncl i hilt hi_pos
+    · rw [hget_last i (by omega) (by omega)]
       exact hu_ncl (by have := List.length_reverse (as := hist); omega)
   let hw' : LexWalkInv A B k u' (u' :: hist) :=
     ⟨List.cons_ne_nil _ _, hstart', rfl, hadj', hnb', hint'⟩
@@ -1044,164 +964,97 @@ private theorem lexLHLoop_spec {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
     omega
   | succ fuel ih =>
     intro tabP tabQ side enter u hist hTP hlexP hsetP hTQ hlexQ hsetQ hw hstep hfuel
-    have hu_ncl : hist.length ≠ 1 → ¬ u.IsCompletelyLabeled := fun h1 => by
-      rw [ite_eq_right h1] at hstep
-      exact hstep.1
-    have hprev_ne {u' : LexNode A B k}
-        (hP : side = false → u'.basisQ = u.basisQ)
-        (hQ : side = true → u'.basisP = u.basisP) :
-        ∀ prev, hist.tail.head? = some prev → prev ≠ u' := by
+    have hside_ok :
+        (side = false → enter ∉ u.basisP ∧ (enter = k ∨ enter ∉ u.basisQ)) ∧
+        (side = true → enter ∉ u.basisQ ∧ (enter = k ∨ enter ∉ u.basisP)) := by
+      by_cases h1 : hist.length = 1
+      · rw [ite_eq_left h1] at hstep
+        rcases hstep.2.2 with ⟨hs, hnotP⟩ | ⟨hs, hnotQ⟩
+        · exact ⟨fun _ => ⟨hstep.2.1 ▸ hnotP, Or.inl hstep.2.1⟩, fun h => by simp [hs] at h⟩
+        · exact ⟨fun h => by simp [hs] at h, fun _ => ⟨hstep.2.1 ▸ hnotQ, Or.inl hstep.2.1⟩⟩
+      · rw [ite_eq_right h1] at hstep
+        exact ⟨fun _ => ⟨hstep.2.1, Or.inr hstep.2.2.1⟩, fun _ => ⟨hstep.2.2.1, Or.inr hstep.2.1⟩⟩
+    have hstep_ex :
+        ∃ (tabP' : IntegerTableau n (Fin m ⊕ Fin n)) (tabQ' : IntegerTableau m (Fin m ⊕ Fin n))
+          (u' : LexNode A B k) (leave : Fin m ⊕ Fin n),
+          tabP'.IsValid (lexLHMatP B) 1 ∧ tabP'.IsLexFeasible Sum.inr ∧
+          tabP'.basisSet = u'.basisP ∧
+          tabQ'.IsValid (lexLHMatQ A) 1 ∧ tabQ'.IsLexFeasible Sum.inl ∧
+          tabQ'.basisSet = u'.basisQ ∧
+          (lexGraph A B k).Adj u u' ∧
+          (leave = k → Disjoint tabP'.basisSet tabQ'.basisSet) ∧
+          (leave ≠ k → leave ∉ u'.basisP ∧ leave ∉ u'.basisQ) ∧
+          ((!side) = false → u.basisP = u'.basisP ∧ u.basisQ ≠ u'.basisQ) ∧
+          ((!side) = true → u.basisQ = u'.basisQ ∧ u.basisP ≠ u'.basisP) ∧
+          lexLHLoop k (fuel + 1) tabP tabQ side enter =
+            if leave = k then some (tabP', tabQ')
+            else lexLHLoop k fuel tabP' tabQ' (!side) leave := by
+      cases side with
+      | false =>
+        obtain ⟨henter, hok⟩ := hside_ok.1 rfl
+        obtain ⟨pRow, hrow, hTP', hlexP', halm', hnotP', hdisj', hnotQ'⟩ :=
+          lexPivot_step (lexLHMatP_submatrix_inr B)
+            (fun _ hz hAz => eq_zero_of_lexLHMatP_mulVec_eq_zero hBnn hBcol hz hAz)
+            hTP hlexP hsetP henter u.almostCL hok
+        have hadjP : LexBasisAdjP B u.basisP (tabP.pivot pRow enter).basisSet :=
+          ⟨tabP, pRow, enter, hTP, hlexP, hsetP, henter, hrow, rfl⟩
+        exact ⟨_, tabQ, ⟨_, u.basisQ, ⟨_, hTP', hlexP', rfl⟩, u.isLexQ, halm'⟩, tabP.basis pRow,
+          hTP', hlexP', rfl, hTQ, hlexQ, hsetQ, Or.inl ⟨rfl, hadjP⟩,
+          fun h => hsetQ ▸ hdisj' h, fun h => ⟨hnotP', hnotQ' h⟩,
+          fun h => by simp at h, fun _ => ⟨rfl, hadjP.ne⟩,
+          by simp only [lexLHLoop, hrow, Bool.not_false]⟩
+      | true =>
+        obtain ⟨henter, hok⟩ := hside_ok.2 rfl
+        obtain ⟨pRow, hrow, hTQ', hlexQ', halm', hnotQ', hdisj', hnotP'⟩ :=
+          lexPivot_step (lexLHMatQ_submatrix_inl A)
+            (fun _ hz hAz => eq_zero_of_lexLHMatQ_mulVec_eq_zero hAnn hAcol hz hAz)
+            hTQ hlexQ hsetQ henter (Finset.inter_comm u.basisQ u.basisP ▸ u.almostCL) hok
+        have hadjQ : LexBasisAdjQ A u.basisQ (tabQ.pivot pRow enter).basisSet :=
+          ⟨tabQ, pRow, enter, hTQ, hlexQ, hsetQ, henter, hrow, rfl⟩
+        exact ⟨tabP, _, ⟨u.basisP, _, u.isLexP, ⟨_, hTQ', hlexQ', rfl⟩,
+            Finset.inter_comm u.basisP _ ▸ halm'⟩, tabQ.basis pRow,
+          hTP, hlexP, hsetP, hTQ', hlexQ', rfl, Or.inr ⟨rfl, hadjQ⟩,
+          fun h => hsetP ▸ (hdisj' h).symm, fun h => ⟨hnotP' h, hnotQ'⟩,
+          fun _ => ⟨rfl, hadjQ.ne⟩, fun h => by simp at h,
+          by simp only [lexLHLoop, hrow, Bool.not_true]⟩
+    obtain ⟨tabP', tabQ', u', leave, hTP', hlexP', hsetP', hTQ', hlexQ', hsetQ',
+      hadj, hdisj_of_eq, hnot_of_ne, hmoveF, hmoveT, hloop⟩ := hstep_ex
+    have hprev_ne : ∀ prev, hist.tail.head? = some prev → prev ≠ u' := by
       intro prev hprev heq
       by_cases h1 : hist.length = 1
-      · cases hist with
-        | nil => exact hw.ne_nil rfl
-        | cons a tl =>
-          simp only [List.length_cons, Nat.add_eq_right] at h1
-          simp [List.eq_nil_of_length_eq_zero h1] at hprev
+      · rcases hist with _ | ⟨a, _ | ⟨b, tl⟩⟩ <;> simp at h1 hprev
       · rw [ite_eq_right h1] at hstep
         obtain ⟨prev', hprev', hprevP, hprevQ⟩ := hstep.2.2.2
-        cases (Option.some.inj (hprev.symm.trans hprev'))
-        cases hside : side
-        · exact (hprevP hside).2 (heq ▸ hP hside)
-        · exact (hprevQ hside).2 (heq ▸ hQ hside)
-    have hlong (u' : LexNode A B k) : (u' :: hist).length ≠ 1 := by
-      simp only [List.length_cons]
-      have := List.length_pos_iff.2 hw.ne_nil
-      omega
-    have hnextFuel {u' : LexNode A B k} (hw' : LexWalkInv A B k u' (u' :: hist)) :
-        Fintype.card (LexNode A B k) - (u' :: hist).length < fuel := by
-      have hlen := (hw'.nodup hAnn hAcol hBnn hBcol).length_le_card
-      simp only [List.length_reverse, List.length_cons] at hlen ⊢
-      omega
-    cases side with
-    | false =>
-      have henterP : enter ∉ tabP.basisSet := by
-        rw [hsetP]
-        by_cases h1 : hist.length = 1
-        · rw [ite_eq_left h1] at hstep
-          rcases hstep.2.2 with ⟨-, hnotP⟩ | ⟨habs, -⟩
-          · exact hstep.2.1 ▸ hnotP
-          · simp at habs
-        · rw [ite_eq_right h1] at hstep
-          exact hstep.2.1
-      have hokP : enter = k ∨ enter ∉ u.basisQ := by
-        by_cases h1 : hist.length = 1
-        · rw [ite_eq_left h1] at hstep
-          exact Or.inl hstep.2.1
-        · rw [ite_eq_right h1] at hstep
-          exact Or.inr hstep.2.2.1
-      obtain ⟨pRow, hrow⟩ := hTP.exists_lexMinRatioRow?_of_bounded (lexLHMatP_submatrix_inr B)
-        (fun _ hz hAz => eq_zero_of_lexLHMatP_mulVec_eq_zero hBnn hBcol hz hAz) henterP
-      obtain ⟨hp, -⟩ :=
-        (hTP.lexMinRatioRow?_eq_some_iff (lexLHMatP_submatrix_inr B) enter pRow).1 hrow
-      let leave := tabP.basis pRow
-      let tabP' := tabP.pivot pRow enter
-      have hTP' : tabP'.IsValid (lexLHMatP B) 1 := hTP.pivot pRow enter hp
-      have hlexP' : tabP'.IsLexFeasible Sum.inr :=
-        hTP.isLexFeasible_pivot (lexLHMatP_submatrix_inr B) hlexP enter hrow
-      have halmost' : tabP'.basisSet ∩ u.basisQ ⊆ {k} :=
-        almostCL_inter_pivot hTP pRow hsetP u.almostCL hokP
-      let u' : LexNode A B k :=
-        ⟨tabP'.basisSet, u.basisQ, ⟨tabP', hTP', hlexP', rfl⟩, u.isLexQ, halmost'⟩
-      have hadjP : LexBasisAdjP B u.basisP u'.basisP :=
-        ⟨tabP, pRow, enter, hTP, hlexP, hsetP, hsetP ▸ henterP, hrow, rfl⟩
-      obtain ⟨hw', hu'_ne_orig⟩ :=
-        hw.extend hAnn hAcol hBnn hBcol (u' := u') (Or.inl ⟨rfl, hadjP⟩)
-          (hprev_ne (fun _ => rfl) (by simp)) hu_ncl
-      have hnotP' : leave ∉ tabP'.basisSet := basis_notMem_pivot hTP pRow henterP
-      simp only [lexLHLoop, hrow]
-      by_cases hlk : leave = k
-      · rw [ite_eq_left hlk]
-        have hdisj : Disjoint tabP'.basisSet tabQ.basisSet := by
-          rw [hsetQ, Finset.disjoint_iff_inter_eq_empty]
-          apply Finset.eq_empty_iff_forall_notMem.2
-          intro x hx
-          have hxk : x = k := Finset.mem_singleton.1 (halmost' hx)
-          exact hnotP' (hlk.symm ▸ hxk ▸ (Finset.mem_inter.1 hx).1)
-        refine ⟨tabP', tabQ, rfl, hTP', hlexP', hTQ, hlexQ, hdisj, ?_⟩
-        intro heq
-        exact hu'_ne_orig
-          (LexNode.ext (congrArg Prod.fst heq) (hsetQ.symm.trans (congrArg Prod.snd heq)))
-      · rw [ite_eq_right hlk]
-        have hnotQ' : leave ∉ u'.basisQ := by
-          change leave ∉ u.basisQ
-          intro hmemQ
-          have hmemP : leave ∈ u.basisP :=
-            hsetP ▸ Finset.mem_image_of_mem tabP.basis (Finset.mem_univ pRow)
-          exact hlk (Finset.mem_singleton.1 (u.almostCL (Finset.mem_inter.2 ⟨hmemP, hmemQ⟩)))
-        have hncl' : ¬ u'.IsCompletelyLabeled := fun hcl' =>
-          (Finset.mem_union.1 (union_eq_univ_of_cl hcl' ▸ Finset.mem_univ leave)).elim
-            hnotP' hnotQ'
-        refine ih tabP' tabQ true leave u' (u' :: hist) hTP' hlexP' rfl hTQ hlexQ hsetQ hw' ?_
-          (hnextFuel hw')
-        · rw [ite_eq_right (hlong u')]
-          refine ⟨hncl', hnotP', hnotQ', u, ?_, fun h => by simp at h, fun _ => ⟨rfl, hadjP.ne⟩⟩
-          rw [List.tail_cons, List.head?_eq_some_head hw.ne_nil, hw.head_eq]
-    | true =>
-      have henterQ : enter ∉ tabQ.basisSet := by
-        rw [hsetQ]
-        by_cases h1 : hist.length = 1
-        · rw [ite_eq_left h1] at hstep
-          rcases hstep.2.2 with ⟨habs, -⟩ | ⟨-, hnotQ⟩
-          · simp at habs
-          · exact hstep.2.1 ▸ hnotQ
-        · rw [ite_eq_right h1] at hstep
-          exact hstep.2.2.1
-      have hokQ : enter = k ∨ enter ∉ u.basisP := by
-        by_cases h1 : hist.length = 1
-        · rw [ite_eq_left h1] at hstep
-          exact Or.inl hstep.2.1
-        · rw [ite_eq_right h1] at hstep
-          exact Or.inr hstep.2.1
-      obtain ⟨pRow, hrow⟩ := hTQ.exists_lexMinRatioRow?_of_bounded (lexLHMatQ_submatrix_inl A)
-        (fun _ hz hAz => eq_zero_of_lexLHMatQ_mulVec_eq_zero hAnn hAcol hz hAz) henterQ
-      obtain ⟨hp, -⟩ :=
-        (hTQ.lexMinRatioRow?_eq_some_iff (lexLHMatQ_submatrix_inl A) enter pRow).1 hrow
-      let leave := tabQ.basis pRow
-      let tabQ' := tabQ.pivot pRow enter
-      have hTQ' : tabQ'.IsValid (lexLHMatQ A) 1 := hTQ.pivot pRow enter hp
-      have hlexQ' : tabQ'.IsLexFeasible Sum.inl :=
-        hTQ.isLexFeasible_pivot (lexLHMatQ_submatrix_inl A) hlexQ enter hrow
-      have halmost' : u.basisP ∩ tabQ'.basisSet ⊆ {k} :=
-        Finset.inter_comm u.basisP tabQ'.basisSet ▸
-          almostCL_inter_pivot hTQ pRow hsetQ
-            (Finset.inter_comm u.basisQ u.basisP ▸ u.almostCL) hokQ
-      let u' : LexNode A B k :=
-        ⟨u.basisP, tabQ'.basisSet, u.isLexP, ⟨tabQ', hTQ', hlexQ', rfl⟩, halmost'⟩
-      have hadjQ : LexBasisAdjQ A u.basisQ u'.basisQ :=
-        ⟨tabQ, pRow, enter, hTQ, hlexQ, hsetQ, hsetQ ▸ henterQ, hrow, rfl⟩
-      obtain ⟨hw', hu'_ne_orig⟩ :=
-        hw.extend hAnn hAcol hBnn hBcol (u' := u') (Or.inr ⟨rfl, hadjQ⟩)
-          (hprev_ne (by simp) (fun _ => rfl)) hu_ncl
-      have hnotQ' : leave ∉ tabQ'.basisSet := basis_notMem_pivot hTQ pRow henterQ
-      simp only [lexLHLoop, hrow]
-      by_cases hlk : leave = k
-      · rw [ite_eq_left hlk]
-        have hdisj : Disjoint tabP.basisSet tabQ'.basisSet := by
-          rw [hsetP, Finset.disjoint_iff_inter_eq_empty]
-          apply Finset.eq_empty_iff_forall_notMem.2
-          intro x hx
-          have hxk : x = k := Finset.mem_singleton.1 (halmost' hx)
-          exact hnotQ' (hlk.symm ▸ hxk ▸ (Finset.mem_inter.1 hx).2)
-        refine ⟨tabP, tabQ', rfl, hTP, hlexP, hTQ', hlexQ', hdisj, ?_⟩
-        intro heq
-        exact hu'_ne_orig
-          (LexNode.ext (hsetP.symm.trans (congrArg Prod.fst heq)) (congrArg Prod.snd heq))
-      · rw [ite_eq_right hlk]
-        have hnotP' : leave ∉ u'.basisP := by
-          change leave ∉ u.basisP
-          intro hmemP
-          have hmemQ : leave ∈ u.basisQ :=
-            hsetQ ▸ Finset.mem_image_of_mem tabQ.basis (Finset.mem_univ pRow)
-          exact hlk (Finset.mem_singleton.1 (u.almostCL (Finset.mem_inter.2 ⟨hmemP, hmemQ⟩)))
-        have hncl' : ¬ u'.IsCompletelyLabeled := fun hcl' =>
-          (Finset.mem_union.1 (union_eq_univ_of_cl hcl' ▸ Finset.mem_univ leave)).elim
-            hnotP' hnotQ'
-        refine ih tabP tabQ' false leave u' (u' :: hist) hTP hlexP hsetP hTQ' hlexQ' rfl hw' ?_
-          (hnextFuel hw')
-        · rw [ite_eq_right (hlong u')]
-          refine ⟨hncl', hnotP', hnotQ', u, ?_, fun _ => ⟨rfl, hadjQ.ne⟩, fun h => by simp at h⟩
-          rw [List.tail_cons, List.head?_eq_some_head hw.ne_nil, hw.head_eq]
+        cases Option.some.inj (hprev.symm.trans hprev')
+        cases side
+        · exact (hprevP rfl).2 (heq ▸ (hmoveT rfl).1.symm)
+        · exact (hprevQ rfl).2 (heq ▸ (hmoveF rfl).1.symm)
+    obtain ⟨hw', hu'_ne_orig⟩ := hw.extend hAnn hAcol hBnn hBcol hadj hprev_ne fun h1 => by
+      rw [ite_eq_right h1] at hstep
+      exact hstep.1
+    rw [hloop]
+    by_cases hlk : leave = k
+    · rw [ite_eq_left hlk]
+      exact ⟨tabP', tabQ', rfl, hTP', hlexP', hTQ', hlexQ', hdisj_of_eq hlk, fun heq =>
+        hu'_ne_orig (LexNode.ext (hsetP'.symm.trans (congrArg Prod.fst heq))
+          (hsetQ'.symm.trans (congrArg Prod.snd heq)))⟩
+    · rw [ite_eq_right hlk]
+      obtain ⟨hnotP', hnotQ'⟩ := hnot_of_ne hlk
+      have hncl' : ¬ u'.IsCompletelyLabeled := fun hcl' =>
+        (Finset.mem_union.1 (union_eq_univ_of_cl hcl' ▸ Finset.mem_univ leave)).elim hnotP' hnotQ'
+      have hnextFuel : Fintype.card (LexNode A B k) - (u' :: hist).length < fuel := by
+        have hlen := (hw'.nodup hAnn hAcol hBnn hBcol).length_le_card
+        simp only [List.length_reverse, List.length_cons] at hlen ⊢
+        omega
+      have hlong : (u' :: hist).length ≠ 1 := by
+        have := List.length_pos_iff.2 hw.ne_nil
+        simp only [List.length_cons]
+        omega
+      refine ih tabP' tabQ' (!side) leave u' (u' :: hist) hTP' hlexP' hsetP' hTQ' hlexQ' hsetQ'
+        hw' ?_ hnextFuel
+      rw [ite_eq_right hlong]
+      refine ⟨hncl', hnotP', hnotQ', u, ?_, hmoveF, hmoveT⟩
+      rw [List.tail_cons, List.head?_eq_some_head hw.ne_nil, hw.head_eq]
 
 /-- **Termination and structural soundness of `lexLHTableaux`** ([vonStengel2007], Algorithm 3.6
 with Sections 3.5–3.6): under condition (3.5), for any missing label `k`, `lexLHTableaux A B k`
@@ -1250,6 +1103,19 @@ theorem lexLHTableaux_spec {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
   · simp only [List.length_singleton]
     omega
 
+/-- If a valid tableau has nonzero basic solution on every element of an injective `r`-element
+image `univ.image f`, then that image is its entire basis set. -/
+private theorem basisSet_eq_image_of_basicSolRat_ne_zero {r : ℕ} {ι : Type*} [DecidableEq ι]
+    {M : Matrix (Fin r) ι ℤ} {b : Fin r → ℤ} {T : IntegerTableau r ι} (hT : T.IsValid M b)
+    {f : Fin r → ι} (hf : Function.Injective f) (hne : ∀ i, T.basicSolRat (f i) ≠ 0) :
+    T.basisSet = Finset.univ.image f := by
+  symm
+  refine Finset.eq_of_subset_of_card_le (fun x hx => ?_) ?_
+  · obtain ⟨i, -, rfl⟩ := Finset.mem_image.1 hx
+    by_contra hnot
+    exact hne i (IntegerTableau.basicSolRat_of_notMem_basisSet T hnot)
+  · rw [hT.card_basisSet, Finset.card_image_of_injective _ hf, Finset.card_fin]
+
 /-- Any valid, lexicographically feasible, completely labelled, non-origin tableau pair extracts via
 `extractRatStrategies` to an exact rational Nash equilibrium of `(A, B)`. -/
 theorem isNash_extractRatStrategies {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
@@ -1269,104 +1135,65 @@ theorem isNash_extractRatStrategies {m n : ℕ} {A B : Matrix (Fin m) (Fin n) �
   let yq : Fin n → ℚ := fun j => tabQ.basicSolRat (.inr j)
   let xr : Fin m → ℝ := fun i => (xq i : ℝ)
   let yr : Fin n → ℝ := fun j => (yq j : ℝ)
-  have hP_eq (j : Fin n) : (∑ i : Fin m, (B i j : ℚ) * xq i) + sq j = 1 := by
+  have hP_eq (j : Fin n) : (xr ᵥ* G.B) j + (sq j : ℝ) = 1 := by
     have h := hTP.mulVec_basicSolRat
     rw [lexLHMatP, Matrix.fromCols_map, Matrix.map_one _ Int.cast_zero Int.cast_one,
       Matrix.fromCols_mulVec, Matrix.one_mulVec] at h
-    simpa only [Pi.add_apply, Pi.one_apply, Int.cast_one, Function.comp_apply, Matrix.mulVec,
-      dotProduct, Matrix.map_apply, Matrix.transpose_apply, xq, sq] using congrFun h j
-  have hQ_eq (i : Fin m) : rq i + (∑ j : Fin n, (A i j : ℚ) * yq j) = 1 := by
+    have hq : (∑ i : Fin m, (B i j : ℚ) * xq i) + sq j = 1 := by
+      simpa only [Pi.add_apply, Pi.one_apply, Int.cast_one, Function.comp_apply, Matrix.mulVec,
+        dotProduct, Matrix.map_apply, Matrix.transpose_apply, xq, sq] using congrFun h j
+    simpa [G, Matrix.vecMul, dotProduct, xr, mul_comm] using congrArg (Rat.cast : ℚ → ℝ) hq
+  have hQ_eq (i : Fin m) : (rq i : ℝ) + (G.A *ᵥ yr) i = 1 := by
     have h := hTQ.mulVec_basicSolRat
     rw [lexLHMatQ, Matrix.fromCols_map, Matrix.map_one _ Int.cast_zero Int.cast_one,
       Matrix.fromCols_mulVec, Matrix.one_mulVec] at h
-    simpa only [Pi.add_apply, Pi.one_apply, Int.cast_one, Function.comp_apply, Matrix.mulVec,
-      dotProduct, Matrix.map_apply, rq, yq] using congrFun h i
+    have hq : rq i + (∑ j : Fin n, (A i j : ℚ) * yq j) = 1 := by
+      simpa only [Pi.add_apply, Pi.one_apply, Int.cast_one, Function.comp_apply, Matrix.mulVec,
+        dotProduct, Matrix.map_apply, rq, yq] using congrFun h i
+    simpa [G, Matrix.mulVec, dotProduct, yr] using congrArg (Rat.cast : ℚ → ℝ) hq
   have hP_feas : G.matP *ᵥ xr ≤ rhsP (Fin m) (Fin n) := by
     rw [matP_mulVec_le_iff]
     refine ⟨fun i => Rat.cast_nonneg.2 (hlexP.basicSolRat_nonneg hTP (.inl i)), fun j => ?_⟩
-    have hsq : 0 ≤ sq j := hlexP.basicSolRat_nonneg hTP (.inr j)
-    have hle : ∑ i : Fin m, (B i j : ℚ) * xq i ≤ 1 := by linarith [hP_eq j]
-    have hleR : (∑ i : Fin m, (xq i : ℝ) * (B i j : ℝ)) ≤ 1 := by
-      have : ((∑ i : Fin m, (B i j : ℚ) * xq i : ℚ) : ℝ) ≤ (1 : ℚ) := by exact_mod_cast hle
-      simpa [mul_comm] using this
-    simpa [G, Matrix.vecMul, dotProduct, xr] using hleR
+    have hsq : (0 : ℝ) ≤ sq j := Rat.cast_nonneg.2 (hlexP.basicSolRat_nonneg hTP (.inr j))
+    linarith [hP_eq j]
   have hQ_feas : G.matQ *ᵥ yr ≤ rhsQ (Fin m) (Fin n) := by
     rw [matQ_mulVec_le_iff]
     refine ⟨fun i => ?_, fun j => Rat.cast_nonneg.2 (hlexQ.basicSolRat_nonneg hTQ (.inr j))⟩
-    have hrq : 0 ≤ rq i := hlexQ.basicSolRat_nonneg hTQ (.inl i)
-    have hle : ∑ j : Fin n, (A i j : ℚ) * yq j ≤ 1 := by linarith [hQ_eq i]
-    have hleR : (∑ j : Fin n, (A i j : ℝ) * (yq j : ℝ)) ≤ 1 := by
-      have : ((∑ j : Fin n, (A i j : ℚ) * yq j : ℚ) : ℝ) ≤ (1 : ℚ) := by exact_mod_cast hle
-      simpa using this
-    simpa [G, Matrix.mulVec, dotProduct, yr] using hleR
+    have hrq : (0 : ℝ) ≤ rq i := Rat.cast_nonneg.2 (hlexQ.basicSolRat_nonneg hTQ (.inl i))
+    linarith [hQ_eq i]
   have hcl : LemkeHowson.CompletelyLabeled G.matP (rhsP (Fin m) (Fin n))
       G.matQ (rhsQ (Fin m) (Fin n)) xr yr := by
     rw [completelyLabeled_iff_forall]
     refine ⟨fun i => ?_, fun j => ?_⟩
     · by_cases hi : Sum.inl i ∈ tabP.basisSet
       · right
-        have hnotQ : Sum.inl i ∉ tabQ.basisSet := Finset.disjoint_left.1 hdisj hi
-        have hr0 : rq i = 0 := IntegerTableau.basicSolRat_of_notMem_basisSet tabQ hnotQ
-        have hsum1 : ∑ j : Fin n, (A i j : ℚ) * yq j = 1 := by linarith [hQ_eq i, hr0]
-        have hsumR : (∑ j : Fin n, (A i j : ℝ) * (yq j : ℝ)) = 1 := by
-          have := congrArg (Rat.cast : ℚ → ℝ) hsum1
-          simpa using this
-        simpa [G, Matrix.mulVec, dotProduct, yr] using hsumR
+        have hr0 : rq i = 0 :=
+          IntegerTableau.basicSolRat_of_notMem_basisSet tabQ (Finset.disjoint_left.1 hdisj hi)
+        linarith [hQ_eq i, show (rq i : ℝ) = 0 by exact_mod_cast hr0]
       · left
-        have hx0 : xq i = 0 := IntegerTableau.basicSolRat_of_notMem_basisSet tabP hi
-        simp [xr, hx0]
+        simp [xr, xq, IntegerTableau.basicSolRat_of_notMem_basisSet tabP hi]
     · by_cases hj : Sum.inr j ∈ tabQ.basisSet
       · left
-        have hnotP : Sum.inr j ∉ tabP.basisSet := Finset.disjoint_right.1 hdisj hj
-        have hs0 : sq j = 0 := IntegerTableau.basicSolRat_of_notMem_basisSet tabP hnotP
-        have hsum1 : ∑ i : Fin m, (B i j : ℚ) * xq i = 1 := by linarith [hP_eq j, hs0]
-        have hsumR : (∑ i : Fin m, (xq i : ℝ) * (B i j : ℝ)) = 1 := by
-          have := congrArg (Rat.cast : ℚ → ℝ) hsum1
-          simpa [mul_comm] using this
-        simpa [G, Matrix.vecMul, dotProduct, xr] using hsumR
+        have hs0 : sq j = 0 :=
+          IntegerTableau.basicSolRat_of_notMem_basisSet tabP (Finset.disjoint_right.1 hdisj hj)
+        linarith [hP_eq j, show (sq j : ℝ) = 0 by exact_mod_cast hs0]
       · right
-        have hy0 : yq j = 0 := IntegerTableau.basicSolRat_of_notMem_basisSet tabQ hj
-        simp [yr, hy0]
+        simp [yr, yq, IntegerTableau.basicSolRat_of_notMem_basisSet tabQ hj]
   have hxr_ne : xr ≠ 0 := by
     intro hx0
     have hy0 : yr = 0 := (eq_zero_iff_eq_zero_of_completelyLabeled hP_feas hQ_feas hcl).1 hx0
-    have hxq0 : ∀ i, xq i = 0 := fun i => Rat.cast_eq_zero.1 (congrFun hx0 i)
-    have hyq0 : ∀ j, yq j = 0 := fun j => Rat.cast_eq_zero.1 (congrFun hy0 j)
-    have hPorig : tabP.basisSet = Finset.univ.image Sum.inr := by
-      symm
-      refine Finset.eq_of_subset_of_card_le (fun x hx => ?_) ?_
-      · simp only [Finset.mem_image, Finset.mem_univ, true_and] at hx
-        obtain ⟨j, rfl⟩ := hx
-        by_contra hnot
-        have hs0 : sq j = 0 := IntegerTableau.basicSolRat_of_notMem_basisSet tabP hnot
-        have h1 := hP_eq j
-        simp [hxq0, hs0] at h1
-      · rw [hTP.card_basisSet, Finset.card_image_of_injective _ Sum.inr_injective, Finset.card_fin]
-    have hQorig : tabQ.basisSet = Finset.univ.image Sum.inl := by
-      symm
-      refine Finset.eq_of_subset_of_card_le (fun x hx => ?_) ?_
-      · simp only [Finset.mem_image, Finset.mem_univ, true_and] at hx
-        obtain ⟨i, rfl⟩ := hx
-        by_contra hnot
-        have hr0 : rq i = 0 := IntegerTableau.basicSolRat_of_notMem_basisSet tabQ hnot
-        have h1 := hQ_eq i
-        simp [hyq0, hr0] at h1
-      · rw [hTQ.card_basisSet, Finset.card_image_of_injective _ Sum.inl_injective, Finset.card_fin]
-    exact hne (Prod.ext hPorig hQorig)
-  have hNash := isNash_of_completelyLabeled hP_feas hQ_feas hcl hxr_ne
-  have hxeq : (fun i => ((extractRatStrategies (tabP, tabQ)).1 i : ℝ)) = (∑ i, xr i)⁻¹ • xr := by
+    refine hne (Prod.ext
+      (basisSet_eq_image_of_basicSolRat_ne_zero hTP Sum.inr_injective fun j hs0 => ?_)
+      (basisSet_eq_image_of_basicSolRat_ne_zero hTQ Sum.inl_injective fun i hr0 => ?_))
+    · simpa [hx0, sq, hs0] using hP_eq j
+    · simpa [hy0, rq, hr0] using hQ_eq i
+  have hnorm {k : ℕ} (v : Fin k → ℚ) :
+      (fun i => ((v i / ∑ j, v j : ℚ) : ℝ)) = (∑ j, (v j : ℝ))⁻¹ • (fun i => (v i : ℝ)) := by
     funext i
-    simp only [extractRatStrategies, Pi.smul_apply, smul_eq_mul, xr, xq]
-    push_cast
-    rw [div_eq_inv_mul]
-  have hyeq : (fun j => ((extractRatStrategies (tabP, tabQ)).2 j : ℝ)) = (∑ j, yr j)⁻¹ • yr := by
-    funext j
-    simp only [extractRatStrategies, Pi.smul_apply, smul_eq_mul, yr, yq]
-    push_cast
-    rw [div_eq_inv_mul]
-  dsimp only
-  rw [hxeq, hyeq]
-  exact hNash
+    simp [Pi.smul_apply, smul_eq_mul, div_eq_inv_mul]
+  dsimp only [extractRatStrategies]
+  rw [hnorm xq, hnorm yq]
+  exact isNash_of_completelyLabeled hP_feas hQ_feas hcl hxr_ne
 
 /-- **Soundness and termination of standalone lexicographic Lemke–Howson** ([vonStengel2007],
 Algorithm 3.6 with Sections 3.5–3.6): for any integer bimatrix game `(A, B)` satisfying (3.5)
@@ -1391,48 +1218,17 @@ theorem lexLHRun_isNash {m n : ℕ} {A B : Matrix (Fin m) (Fin n) ℤ}
   1 + (List.finRange m).foldl (fun acc i =>
     (List.finRange n).foldl (fun acc' j => max acc' (max (-A i j) (-B i j))) acc) 0
 
-private theorem le_foldl_max {α : Type*} (l : List α) (f : α → ℤ) (init : ℤ) :
-    init ≤ l.foldl (fun acc a => max acc (f a)) init ∧
-      ∀ a ∈ l, f a ≤ l.foldl (fun acc a => max acc (f a)) init := by
-  induction l generalizing init with
-  | nil => exact ⟨le_rfl, fun _ h => (List.not_mem_nil h).elim⟩
-  | cons x xs ih =>
-    simp only [List.foldl_cons]
-    obtain ⟨h1, h2⟩ := ih (max init (f x))
-    refine ⟨(le_max_left _ _).trans h1, fun a ha => ?_⟩
-    rcases List.mem_cons.1 ha with rfl | hxs
-    · exact (le_max_right _ _).trans h1
-    · exact h2 a hxs
-
 private theorem le_positiveShift_sub_one {m n : ℕ} (A B : Matrix (Fin m) (Fin n) ℤ)
     (i : Fin m) (j : Fin n) :
     max (-A i j) (-B i j) ≤ positiveShift A B - 1 := by
-  unfold positiveShift
-  have houter :
-      ∀ (l : List (Fin m)) (init : ℤ),
-        init ≤ l.foldl (fun acc i' =>
-          (List.finRange n).foldl (fun acc' j' => max acc' (max (-A i' j') (-B i' j'))) acc) init ∧
-        ∀ i' ∈ l, ∀ j' : Fin n,
-          max (-A i' j') (-B i' j') ≤
-            l.foldl (fun acc i' =>
-              (List.finRange n).foldl (fun acc' j' => max acc' (max (-A i' j') (-B i' j'))) acc)
-              init := by
-    intro l
-    induction l with
-    | nil => intro init; exact ⟨le_rfl, fun _ h => (List.not_mem_nil h).elim⟩
-    | cons x xs ih =>
-      intro init
-      simp only [List.foldl_cons]
-      let inner := (List.finRange n).foldl
-        (fun acc' j' => max acc' (max (-A x j') (-B x j'))) init
-      have hinner := le_foldl_max (List.finRange n) (fun j' => max (-A x j') (-B x j')) init
-      obtain ⟨h1, h2⟩ := ih inner
-      refine ⟨hinner.1.trans h1, fun i' hi' j' => ?_⟩
-      rcases List.mem_cons.1 hi' with rfl | hxs
-      · exact (hinner.2 j' (List.mem_finRange j')).trans h1
-      · exact h2 i' hxs j'
-  have h := (houter (List.finRange m) 0).2 i (List.mem_finRange i) j
-  linarith
+  have h : max (-A i j) (-B i j) ≤ ((List.finRange m).flatMap fun i' =>
+      (List.finRange n).map fun j' => max (-A i' j') (-B i' j')).foldl max 0 :=
+    List.mem_le_foldl_max <| List.mem_flatMap.2
+      ⟨i, List.mem_finRange i, List.mem_map.2 ⟨j, List.mem_finRange j, rfl⟩⟩
+  rw [List.foldl_flatMap] at h
+  simp only [List.foldl_map] at h
+  rw [positiveShift, add_sub_cancel_left]
+  exact h
 
 /-- Executable lexicographic Lemke–Howson solver for arbitrary integer bimatrix games `(A, B)`:
 shifts all payoffs strictly positive and invokes `lexLHRun`. -/
@@ -1483,14 +1279,10 @@ private theorem commonDenom_pos {m n : ℕ} (A B : Matrix (Fin m) (Fin n) ℚ) :
     Nat.mul_pos (A i j).pos (B i j).pos
 
 private theorem mul_den_dvd_commonDenom {m n : ℕ} (A B : Matrix (Fin m) (Fin n) ℚ)
-    (i : Fin m) (j : Fin n) : (A i j).den * (B i j).den ∣ commonDenom A B := by
-  unfold commonDenom
-  have h1 : (A i j).den * (B i j).den ∣ ∏ j' : Fin n, ((A i j').den * (B i j').den) :=
-    Finset.dvd_prod_of_mem _ (Finset.mem_univ j)
-  have h2 : (∏ j' : Fin n, ((A i j').den * (B i j').den)) ∣
-      ∏ i' : Fin m, ∏ j' : Fin n, ((A i' j').den * (B i' j').den) :=
-    Finset.dvd_prod_of_mem _ (Finset.mem_univ i)
-  exact h1.trans h2
+    (i : Fin m) (j : Fin n) : (A i j).den * (B i j).den ∣ commonDenom A B :=
+  (Finset.dvd_prod_of_mem _ (Finset.mem_univ j)).trans
+    (Finset.dvd_prod_of_mem (fun i' => ∏ j' : Fin n, ((A i' j').den * (B i' j').den))
+      (Finset.mem_univ i))
 
 private theorem rat_den_dvd_commonDenom_A {m n : ℕ} (A B : Matrix (Fin m) (Fin n) ℚ)
     (i : Fin m) (j : Fin n) : (A i j).den ∣ commonDenom A B :=

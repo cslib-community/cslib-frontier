@@ -33,6 +33,7 @@ once the oracle's answers are fixed
 
 * `Cslib.OracleComp.evalPure_bind`, `Cslib.OracleComp.evalPure_mapM`,
   `Cslib.OracleComp.evalPure_foldlM`: `evalPure` commutes with the monad operations.
+* `Cslib.OracleComp.interpret_pure_eq_evalPure`: deterministic interpretation in any lawful monad.
 * `Cslib.OracleComp.evalWith_pure_oracle`: evaluation against point masses.
 * `Cslib.OracleComp.evalPure_liftLeft`, `Cslib.OracleComp.evalPure_liftRight`: lifted programs
   read only their own side of `sumPure`.
@@ -67,6 +68,17 @@ theorem evalPure_bind (h : (q : ι) → spec q) (prog : OracleComp spec α)
     evalPure h (prog >>= cont) = evalPure h (cont (evalPure h prog)) := by
   simp [evalPure]
 
+/-- Interpreting deterministic replies in another monad returns the pure evaluation. -/
+theorem interpret_pure_eq_evalPure {m : Type v → Type*} [Monad m] [LawfulMonad m]
+    (h : (q : ι) → spec q) (program : OracleComp spec α) :
+    interpret (m := m) (fun q => pure (h q)) program = pure (evalPure h program) := by
+  induction program using PFunctor.FreeM.induction with
+  | pure a => rfl
+  | lift_bind q cont ih =>
+    change interpret _ (query q >>= cont) = pure (evalPure h (query q >>= cont))
+    rw [interpret_bind, interpret_query, pure_bind, evalPure_bind, evalPure_query]
+    exact ih (h q)
+
 @[simp]
 theorem evalPure_map (h : (q : ι) → spec q) (f : α → β) (prog : OracleComp spec α) :
     evalPure h (f <$> prog) = f (evalPure h prog) := by
@@ -94,11 +106,8 @@ theorem evalPure_foldlM {γ : Type v} (h : (q : ι) → spec q)
 @[simp]
 theorem evalWith_pure_oracle (h : (q : ι) → spec q) (prog : OracleComp spec α) :
     evalWith (fun q => PMF.pure (h q)) prog = PMF.pure (evalPure h prog) := by
-  induction prog using OracleComp.induction with
-  | pure a => rfl
-  | query_bind q cont ih =>
-    simp only [evalWith_freeMBind, evalWith_query, PMF.pure_bind]
-    exact ih (h q)
+  rw [evalWith_eq_interpret]
+  exact interpret_pure_eq_evalPure h prog
 
 /-- Combine two deterministic oracles into a deterministic oracle for `spec₁ ⊕ₒ spec₂`. -/
 def sumPure {ι₁ : Type u} {ι₂ : Type u} {spec₁ : OracleSpec.{u, v} ι₁}
