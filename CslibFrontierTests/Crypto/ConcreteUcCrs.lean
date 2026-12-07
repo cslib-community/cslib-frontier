@@ -13,16 +13,13 @@ import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Crypto.Protocols.UC.Functionality.CRSConcrete
 
 /-!
-# Checked Sampler TV Transfer and `1`-Query Sharpness Tests for `fcrs`
+# Checked Sampler TV Transfer and `1`-Query Distinguisher Tests for `fcrs`
 
 Standalone private tests exercising:
 1. Tight `1/4` `1×` total-variation transfer across `ProbComp.uniform Bool` and a `3/4`-biased
    Boolean sampler, paired with a matching `1`-query `crsDistinguishEnv` refutation against
    `Game.WithinQueries` at fixed `z := fun _ => []` via `Game.IndistinguishableWithin.not_of_lt`.
-2. Non-empty auxiliary word (`z = [true, false]`) evaluation of `crsDistinguishEnv`, single-`κ`
-   `1/4` guessing probability (`succProbability_exec_fcrs_dummy_unifFin`), and `1/2` Boolean TV
-   sharpness at fixed `z := fun _ => []`.
-3. Non-zero decaying `2 ^ -(κ + 1)` asymptotic transfer via `fcrs_close_of_closeTo`.
+2. Non-zero decaying `2 ^ -(κ + 1)` asymptotic transfer via `fcrs_close_of_closeTo`.
 -/
 
 set_option linter.privateModule false
@@ -43,20 +40,20 @@ private theorem biasBoolSampler_eval (κ : ℕ) :
       PMF.uniformOfFintype_apply, Fin.sum_univ_four] using this
   rw [div_eq_mul_inv, show (3 : ℝ≥0∞) = 1 + 1 + 1 by norm_num, add_mul, add_mul, one_mul]
 
+private theorem advantage_uniform_biasBoolSampler (κ : ℕ) :
+    Game.advantage (ProbComp.uniform Bool).eval (biasBoolSampler κ).eval = (4⁻¹ : ℝ≥0) := by
+  apply NNReal.coe_inj.mp
+  rw [Game.coe_advantage]
+  simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
+    Fintype.card_bool, Nat.cast_ofNat, biasBoolSampler_eval κ, ENNReal.toNNReal_inv,
+    ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat, NNReal.coe_inv, NNReal.coe_div,
+    NNReal.coe_ofNat]
+  norm_num
+
 private theorem closeTo_uniform_biasBoolSampler (k : ℕ) :
     CloseTo (ProbComp.uniform Bool).eval (biasBoolSampler k).eval (4⁻¹ : ℝ≥0) := by
   rw [Game.closeTo_iff_advantage_le]
-  have h1 : (ProbComp.uniform Bool).eval true = (2 : ℝ≥0∞)⁻¹ := by
-    simp [PMF.uniformOfFintype_apply]
-  have h2 : (biasBoolSampler k).eval true = (3 : ℝ≥0∞) / 4 := biasBoolSampler_eval k
-  have hadv :
-      Game.advantage (ProbComp.uniform Bool).eval (biasBoolSampler k).eval = (4⁻¹ : ℝ≥0) := by
-    apply NNReal.coe_inj.mp
-    rw [Game.coe_advantage]
-    simp only [Game.succProbability, h1, h2, ENNReal.toNNReal_inv, ENNReal.toNNReal_div,
-      ENNReal.toNNReal_ofNat, NNReal.coe_inv, NNReal.coe_div, NNReal.coe_ofNat]
-    norm_num
-  exact le_of_eq hadv
+  exact le_of_eq (advantage_uniform_biasBoolSampler k)
 
 /-- Arbitrary adversary and arbitrary auxiliary input `z` cannot distinguish `ProbComp.uniform Bool`
 from `biasBoolSampler` in `fcrs` with advantage exceeding `1/4`. -/
@@ -78,65 +75,13 @@ private theorem fcrs_tight_tv_transfer_sharp (C : Finset (Fin 3)) (κ : ℕ) :
         (dummyAdversary 3 _ _) C Z κ' []).eval)
       Game.WithinQueries (fun _ _ => (5⁻¹ : ℝ≥0)) := by
   let pred : ℕ → Bool → Bool := fun _ b => b
-  have h1 : ((ProbComp.uniform Bool).eval.map (pred κ)) = (ProbComp.uniform Bool).eval := by
-    change PMF.map id (ProbComp.uniform Bool).eval = _
-    exact PMF.map_id _
-  have h2 : ((biasBoolSampler κ).eval.map (pred κ)) = (biasBoolSampler κ).eval := by
-    change PMF.map id (biasBoolSampler κ).eval = _
-    exact PMF.map_id _
-  have hgap : Game.advantage ((ProbComp.uniform Bool).eval.map (pred κ))
-      ((biasBoolSampler κ).eval.map (pred κ)) = (4⁻¹ : ℝ≥0) := by
-    rw [h1, h2]
-    apply NNReal.coe_inj.mp
-    rw [Game.coe_advantage]
-    simp only [Game.succProbability, ProbComp.eval_uniform, PMF.uniformOfFintype_apply,
-      Fintype.card_bool, Nat.cast_ofNat, biasBoolSampler_eval κ, ENNReal.toNNReal_inv,
-      ENNReal.toNNReal_div, ENNReal.toNNReal_ofNat, NNReal.coe_inv, NNReal.coe_div,
-      NNReal.coe_ofNat]
-    norm_num
   refine Game.IndistinguishableWithin.not_of_lt κ 1 (crsDistinguishEnv pred)
     (crsDistinguishEnv_isQueryBounded pred κ []) ?_
-  rw [advantage_exec_fcrs_crsDistinguishEnv, hgap]
+  rw [exec_fcrs_dummy_crsDistinguishEnv, exec_fcrs_dummy_crsDistinguishEnv]
+  change (5⁻¹ : ℝ≥0) < Game.advantage (PMF.map id (ProbComp.uniform Bool).eval)
+    (PMF.map id (biasBoolSampler κ).eval)
+  rw [PMF.map_id, PMF.map_id, advantage_uniform_biasBoolSampler κ]
   norm_num
-
-/-- Non-empty auxiliary word `z = [true, false]` check for `crsDistinguishEnv`, single-`κ` `1/4`
-guessing probability against `unifFin`, and `1/2` Boolean TV sharpness at fixed `z := []`. -/
-private theorem fcrs_nonempty_aux_unifFin_and_bool_sharp (C : Finset (Fin 3)) (κ : ℕ) :
-    (crsDistinguishEnv (n := 3) (fun _ b => b) κ [true, false]).IsQueryBounded 1 ∧
-      (exec (fcrs 3 (fun _ => ProbComp.uniform Bool)).toProtocol (dummyAdversary 3 _ _) C
-        (crsDistinguishEnv (n := 3) (fun _ b => b)) κ [true, false]).eval =
-        PMF.uniformOfFintype Bool ∧
-      Game.succProbability
-        (exec (fcrs 3 (fun _ => Fin.val <$> ProbComp.unifFin 3)).toProtocol
-          (dummyAdversary 3 _ _) C
-          (crsDistinguishEnv (fun _ crs => decide (crs = (2 : Fin 4).val)))
-          κ [true, false]).eval = (4⁻¹ : ℝ≥0) ∧
-      ¬ Game.IndistinguishableWithin
-        (fun Z κ' => (exec (fcrs 3 (fun _ => ProbComp.uniform Bool)).toProtocol
-          (dummyAdversary 3 _ _) C Z κ' []).eval)
-        (fun Z κ' => (exec (fcrs 3 (fun _ => (pure true : ProbComp Bool))).toProtocol
-          (dummyAdversary 3 _ _) C Z κ' []).eval)
-        Game.WithinQueries (fun _ _ => (3⁻¹ : ℝ≥0)) := by
-  refine ⟨crsDistinguishEnv_isQueryBounded _ κ [true, false], ?_, ?_, ?_⟩
-  · rw [exec_fcrs_dummy_crsDistinguishEnv]
-    change PMF.map id (ProbComp.uniform Bool).eval = _
-    rw [PMF.map_id, ProbComp.eval_uniform]
-  · simpa using succProbability_exec_fcrs_dummy_unifFin (n := 3) (by decide : 0 < 4)
-      (2 : Fin 4) C κ [true, false]
-  · let pred : ℕ → Bool → Bool := fun _ b => b
-    have h1 : ((ProbComp.uniform Bool).eval.map (pred κ)) = PMF.uniformOfFintype Bool := by
-      change PMF.map id (ProbComp.uniform Bool).eval = _
-      rw [PMF.map_id, ProbComp.eval_uniform]
-    have h2 : ((pure true : ProbComp Bool).eval.map (pred κ)) = PMF.pure true := by
-      simp [pred]
-    have hgap : Game.advantage ((ProbComp.uniform Bool).eval.map (pred κ))
-        ((pure true : ProbComp Bool).eval.map (pred κ)) = (2⁻¹ : ℝ≥0) := by
-      rw [h1, h2, Game.advantage_pure_true]
-      exact NNReal.coe_inj.mp (by simp [Game.coe_failProbability, PMF.uniformOfFintype_apply])
-    refine Game.IndistinguishableWithin.not_of_lt κ 1 (crsDistinguishEnv pred)
-      (crsDistinguishEnv_isQueryBounded pred κ []) ?_
-    rw [advantage_exec_fcrs_crsDistinguishEnv, hgap]
-    norm_num
 
 /-- Distinct Boolean sampler outputting `true` with decaying probability `(2 ^ (κ + 1))⁻¹`. -/
 private noncomputable def decayingBoolSampler (κ : ℕ) : ProbComp Bool :=

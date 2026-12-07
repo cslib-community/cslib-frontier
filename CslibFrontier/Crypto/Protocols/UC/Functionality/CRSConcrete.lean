@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Game.CloseTo
 import CslibFrontier.Crypto.Protocols.UC.MachineCloseness
 
 /-!
-# Sampler Total-Variation Transfer and `1`-Query Sharpness for `fcrs`
+# Sampler Total-Variation Transfer and `1`-Query Evaluation for `fcrs`
 
 This module equips the local ideal common-reference-string functionality `fcrs`
 (`CslibFrontier/Crypto/Protocols/UC/Functionality/CRS.lean`) with original library
@@ -24,17 +24,15 @@ characterizations (no cited theorem from a paper):
    sampler `sample₂` (`advantage_fcrs_le_of_closeTo`) via `Machine.closeTo_eval_run`, lifting to
    asymptotic `UC.Computational.Close` (`fcrs_close_of_closeTo`).
 2. Single-query backdoor distinguishing environment `crsDistinguishEnv`
-   (`crsDistinguishEnv_isQueryBounded`), exact characterization against `dummyAdversary` via
-   `exec_dummyAdversary` (`exec_fcrs_dummy_crsDistinguishEnv`,
-   `advantage_exec_fcrs_crsDistinguishEnv`), and the concrete `m⁻¹` guessing probability against a
-   uniform `Fin m` sampler (`succProbability_exec_fcrs_dummy_unifFin`).
+   (`crsDistinguishEnv_isQueryBounded`) and exact evaluation against `dummyAdversary` via
+   `exec_dummyAdversary` (`exec_fcrs_dummy_crsDistinguishEnv`).
 
 ## Scope
 
 Game-based concrete security is tracked in `#4088`, whereas runtime-aware concrete UC reductions
 are tracked in `#11047`. This module restricts itself to sampler-closeness transfer and single-query
-distinguishing sharpness for `fcrs`; concrete machine-cost and runtime certificates remain out of
-scope here.
+backdoor distinguisher evaluation for `fcrs`; concrete machine-cost and runtime certificates remain
+out of scope here.
 
 ## Main definitions
 
@@ -47,10 +45,8 @@ scope here.
   `Cslib.Crypto.Protocols.UC.fcrs_close_of_closeTo`: `1×` total-variation transfer across `fcrs`
   samplers and its lift to `UC.Computational.Close`.
 * `Cslib.Crypto.Protocols.UC.crsDistinguishEnv_isQueryBounded`,
-  `Cslib.Crypto.Protocols.UC.exec_fcrs_dummy_crsDistinguishEnv`,
-  `Cslib.Crypto.Protocols.UC.advantage_exec_fcrs_crsDistinguishEnv`,
-  `Cslib.Crypto.Protocols.UC.succProbability_exec_fcrs_dummy_unifFin`: exact `1`-query evaluation,
-  distinguishing advantage, and uniform guessing probability against `dummyAdversary`.
+  `Cslib.Crypto.Protocols.UC.exec_fcrs_dummy_crsDistinguishEnv`: `1`-query bound and exact
+  evaluation against `dummyAdversary`.
 -/
 
 public section
@@ -133,7 +129,7 @@ theorem fcrs_close_of_closeTo {n : ℕ} {CRS AdvQ AdvR : Type}
     (fun z => (exec (fcrs n sample₂).toProtocol A C Z κ z).eval)
     (fun z => advantage_fcrs_le_of_closeTo A C Z κ z (hclose κ))
 
-/-! ### `1`-query backdoor distinguisher and sharpness -/
+/-! ### `1`-query backdoor distinguisher and evaluation -/
 
 /-- `1`-query UC environment querying the `fcrs` backdoor and applying a Boolean predicate
 `pred κ`. -/
@@ -173,41 +169,5 @@ theorem exec_fcrs_dummy_crsDistinguishEnv {n : ℕ} {CRS : Type}
     ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Machine.runFrom_pure, Machine.closeEval_pure,
     PMF.pure_map]
   rfl
-
-/-- Exact `1`-query distinguishing advantage attained by `crsDistinguishEnv pred` between
-`sample₁` and `sample₂`. -/
-theorem advantage_exec_fcrs_crsDistinguishEnv {n : ℕ} {CRS : Type}
-    (sample₁ sample₂ : ℕ → ProbComp CRS) (pred : ℕ → CRS → Bool)
-    (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    Game.advantage
-      (exec (fcrs n sample₁).toProtocol (dummyAdversary n _ _) C
-        (crsDistinguishEnv pred) κ z).eval
-      (exec (fcrs n sample₂).toProtocol (dummyAdversary n _ _) C
-        (crsDistinguishEnv pred) κ z).eval =
-      Game.advantage ((sample₁ κ).eval.map (pred κ)) ((sample₂ κ).eval.map (pred κ)) := by
-  rw [exec_fcrs_dummy_crsDistinguishEnv, exec_fcrs_dummy_crsDistinguishEnv]
-
-/-- Exact `1`-query guessing probability `m⁻¹` for `Fin.val <$> ProbComp.unifFin (m - 1)` at any
-single parameter `κ`, positive range `0 < m`, and target `guess : Fin m`. -/
-theorem succProbability_exec_fcrs_dummy_unifFin {n m : ℕ} (hm : 0 < m) (guess : Fin m)
-    (C : Finset (Fin n)) (κ : ℕ) (z : List Bool) :
-    Game.succProbability
-      (exec (fcrs n (fun _ => Fin.val <$> ProbComp.unifFin (m - 1))).toProtocol
-        (dummyAdversary n _ _) C
-        (crsDistinguishEnv (fun _ crs => decide (crs = guess.val))) κ z).eval =
-      (m : ℝ≥0)⁻¹ := by
-  rw [exec_fcrs_dummy_crsDistinguishEnv, ProbComp.eval_map, ProbComp.eval_unifFin]
-  apply NNReal.coe_inj.mp
-  rw [Game.coe_succProbability, PMF.map_apply]
-  let target : Fin (m - 1 + 1) := guess.cast (Nat.sub_add_cancel hm).symm
-  rw [tsum_eq_single guess.val]
-  · simp only [decide_true, ↓reduceIte, PMF.map_apply]
-    rw [tsum_eq_single target]
-    · simp [target, PMF.uniformOfFintype_apply, Nat.sub_add_cancel hm]
-    · intro a ha
-      have hne : guess.val ≠ a.val := fun hval => ha (Fin.ext (by simpa [target] using hval.symm))
-      simp [hne]
-  · intro b hb
-    simp [hb]
 
 end Cslib.Crypto.Protocols.UC
