@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Contributors to cslib-frontier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Contributors to cslib-frontier
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -11,11 +11,12 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Communication.Discrepancy
 public import CslibFrontier.Computability.Communication.Grothendieck
 public import CslibFrontier.Computability.Communication.Operations
-public import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
+public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.LinearAlgebra.Matrix.Kronecker
 import CslibFrontier.Computability.Communication.FactorizationNorm
 import CslibFrontier.Computability.Communication.InnerProductRank
 import CslibFrontier.Computability.Communication.QuadFormSignRank
+import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import Mathlib.Analysis.InnerProductSpace.Dual
 import Mathlib.Analysis.LocallyConvex.Separation
 import Mathlib.Analysis.Matrix.PosDef
@@ -80,9 +81,9 @@ Strong Direct Product Theorem for public-coin randomized communication complexit
 5. **Discrepancy-Method Strong Direct Product Theorem for Public-Coin Randomized Communication
    ([Lee, Shraibman, and Špalek][LeeShraibmanSpalek2008]):**
    Expanding the exact correctness indicator `1_{a = b}` of the `k`-tuple function `tuplePow f k`
-   in the Boolean Fourier basis of subset parities `xorSubset S`, bounding low-weight subsets
+   in the Boolean Fourier basis of subset parities `Cslib.parityOn S`, bounding low-weight subsets
    `#S ≤ k / 4` via the binomial tail `(81 / 128) ^ (k / 4)` and high-weight subsets `#S > k / 4`
-   via `Protocol.abs_sum_mul_signVal_le` on `p.map (xorSubset S)`, proves for every depth-`≤ c`
+   via `Protocol.abs_sum_mul_signVal_le` on `p.map (Cslib.parityOn S)`, proves for every depth-`≤ c`
    public-coin protocol computing `tuplePow f k` with success probability `s` on every input
    (a discrepancy-method SDPT, non-trivial when `4 * K_G * discrepancy ν f < 1`, not a general
    randomized communication SDPT):
@@ -105,9 +106,9 @@ this library's exact models.
 * `Cslib.Communication.tensorProdMat`, `Cslib.Communication.tensorPow`: `k`-fold tensor products
   of matrices.
 * `Cslib.Communication.pmfProd`, `Cslib.Communication.pmfPow`: independent product distributions.
-* `Cslib.Communication.xorSubset`, `Cslib.Communication.xorSubsetPow`,
-  `Cslib.Communication.xorPow`, `Cslib.Communication.tuplePow`: subset parities, `k`-fold XOR,
-  and `k`-fold tuple direct product of a two-party Boolean function.
+* `Cslib.Communication.xorSubsetPow`, `Cslib.Communication.xorPow`,
+  `Cslib.Communication.tuplePow`: subset parities, `k`-fold XOR, and `k`-fold tuple direct product
+  of a two-party Boolean function.
 
 ## Main results
 
@@ -1457,11 +1458,6 @@ private theorem pmfPow_apply_toReal {X Y : Type*} [Fintype X] [Fintype Y]
     (pmfPow ν k (x, y)).toReal = ∏ i : Fin k, (ν (x i, y i)).toReal := by
   simp [pmfPow, ENNReal.toReal_prod]
 
-/-- Parity of the coordinates of a Boolean vector `v : Fin k → Bool` belonging to `S`,
-expressed as the Boolean-ring sum `∑ i ∈ S, v i`. -/
-@[expose] def xorSubset {k : ℕ} (S : Finset (Fin k)) (v : Fin k → Bool) : Bool :=
-  ∑ i ∈ S, v i
-
 /-- The `k`-fold tuple direct product `f^k(x, y) := fun i => f (x i) (y i)`. -/
 @[expose] def tuplePow {X Y : Type*} (f : X → Y → Bool) (k : ℕ)
     (x : Fin k → X) (y : Fin k → Y) : Fin k → Bool :=
@@ -1470,21 +1466,18 @@ expressed as the Boolean-ring sum `∑ i ∈ S, v i`. -/
 /-- The subset-parity product `f^{⊕S}(x, y) := ⨁_{i ∈ S} f (x i) (y i)`. -/
 @[expose] def xorSubsetPow {X Y : Type*} (f : X → Y → Bool) {k : ℕ} (S : Finset (Fin k))
     (x : Fin k → X) (y : Fin k → Y) : Bool :=
-  xorSubset S (tuplePow f k x y)
+  parityOn S (tuplePow f k x y)
 
 /-- The `k`-fold XOR direct product `f^{⊕k}(x, y) := ⨁_{i : Fin k} f (x i) (y i)`. -/
 @[expose] def xorPow {X Y : Type*} (f : X → Y → Bool) (k : ℕ)
     (x : Fin k → X) (y : Fin k → Y) : Bool :=
   xorSubsetPow f Finset.univ x y
 
-private theorem signVal_xorSubset {k : ℕ} (S : Finset (Fin k)) (v : Fin k → Bool) :
-    signVal (xorSubset S v) = ∏ i ∈ S, signVal (v i) :=
-  BitString.signVal_sum S v
-
 private theorem signVal_xorSubsetPow {X Y : Type*} (f : X → Y → Bool) {k : ℕ} (S : Finset (Fin k))
     (x : Fin k → X) (y : Fin k → Y) :
-    signVal (xorSubsetPow f S x y) = ∏ i ∈ S, signVal (f (x i) (y i)) :=
-  signVal_xorSubset S (tuplePow f k x y)
+    signVal (xorSubsetPow f S x y) = ∏ i ∈ S, signVal (f (x i) (y i)) := by
+  rw [xorSubsetPow, ← BitString.chi_eq_signVal_parityOn, BitString.chi_eq_prod_signVal]
+  rfl
 
 /-- **Direct product bound on `gamma2Dual` for any subset parity `xorSubsetPow f S`**. -/
 private theorem gamma2Dual_weightedSign_xorSubsetPow_le {X Y : Type*} [Fintype X] [Fintype Y]
@@ -1575,36 +1568,6 @@ theorem discrepancy_xor_pmfProd_le {X₁ Y₁ X₂ Y₂ : Type*}
 
 /-! ### Section 5: Discrepancy-Method Strong Direct Product Theorem for Public-Coin Communication -/
 
-/-- Exact Boolean Fourier indicator of equality on `Fin k → Bool`:
-`∑ S, signVal (xorSubset S a) * signVal (xorSubset S b) = if a = b then 2 ^ k else 0`. -/
-private theorem sum_signVal_xorSubset_mul {k : ℕ} (a b : Fin k → Bool) :
-    ∑ S : Finset (Fin k), signVal (xorSubset S a) * signVal (xorSubset S b) =
-      if a = b then (2 : ℝ) ^ k else 0 := by
-  have h1 :
-      ∑ S : Finset (Fin k), signVal (xorSubset S a) * signVal (xorSubset S b) =
-        ∏ i : Fin k, (1 + signVal (a i) * signVal (b i)) := by
-    calc ∑ S : Finset (Fin k), signVal (xorSubset S a) * signVal (xorSubset S b)
-        = ∑ S : Finset (Fin k), ∏ i ∈ S, (signVal (a i) * signVal (b i)) :=
-            sum_congr rfl fun S _ => by
-              rw [signVal_xorSubset, signVal_xorSubset, ← prod_mul_distrib]
-      _ = ∏ i : Fin k, (1 + signVal (a i) * signVal (b i)) := by
-            simpa [Finset.powerset_univ] using
-              (Finset.prod_one_add (f := fun i : Fin k => signVal (a i) * signVal (b i))
-                Finset.univ).symm
-  rw [h1]
-  by_cases hab : a = b
-  · subst hab
-    simp only [↓reduceIte, signVal_mul_self]
-    norm_num
-  · simp only [hab, ↓reduceIte]
-    have hex : ∃ i : Fin k, a i ≠ b i := by
-      by_contra h
-      push Not at h
-      exact hab (funext h)
-    obtain ⟨i, hi⟩ := hex
-    refine prod_eq_zero (mem_univ i) ?_
-    cases ha : a i <;> cases hb : b i <;> simp_all [signVal]
-
 /-- Elementary rational binomial lower-tail bound:
 `(#{S : Finset (Fin k) | #S ≤ k / 4} : ℝ) / 2 ^ k ≤ (81 / 128 : ℝ) ^ (k / 4)`. -/
 private theorem card_powerset_le_div_four_le (k : ℕ) :
@@ -1656,14 +1619,14 @@ private theorem card_powerset_le_div_four_le (k : ℕ) :
 
 /-- Boolean Fourier expansion of the exact-match success probability of a deterministic protocol
 computing `tuplePow f k` into the average of its subset-parity correlations. -/
-private theorem Protocol.successProb_tuplePow_eq_avg_xorSubset {X Y : Type*} [Fintype X] [Fintype Y]
+private theorem Protocol.successProb_tuplePow_eq_avg_parityOn {X Y : Type*} [Fintype X] [Fintype Y]
     (ν : PMF (X × Y)) (f : X → Y → Bool) (k : ℕ)
     (p : Protocol (Fin k → X) (Fin k → Y) (Fin k → Bool)) :
     1 - p.distributionalError (pmfPow ν k) (fun x y out => tuplePow f k x y = out) =
       (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k),
         ∑ x : Fin k → X, ∑ y : Fin k → Y,
           (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) := by
+            signVal ((p.map (parityOn S)).run x y) := by
   classical
   have hsucc_eq :
       1 - p.distributionalError (pmfPow ν k) (fun x y out => tuplePow f k x y = out) =
@@ -1678,29 +1641,31 @@ private theorem Protocol.successProb_tuplePow_eq_avg_xorSubset {X Y : Type*} [Fi
       (if tuplePow f k x y = p.run x y then (pmfPow ν k (x, y)).toReal else 0) =
         (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k),
           (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) := by
+            signVal ((p.map (parityOn S)).run x y) := by
     have hpull :
         ∑ S : Finset (Fin k),
             (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y) =
+              signVal ((p.map (parityOn S)).run x y) =
           (pmfPow ν k (x, y)).toReal *
-            ∑ S : Finset (Fin k), signVal (xorSubset S (tuplePow f k x y)) *
-              signVal (xorSubset S (p.run x y)) := by
+            ∑ S : Finset (Fin k), BitString.chi ℝ S (tuplePow f k x y) *
+              BitString.chi ℝ S (p.run x y) := by
       rw [mul_sum]
-      exact sum_congr rfl fun S _ => by simp only [xorSubsetPow, Protocol.run_map]; ring
-    rw [hpull, sum_signVal_xorSubset_mul]
+      refine sum_congr rfl fun S _ => ?_
+      simp only [xorSubsetPow, Protocol.run_map, BitString.chi_eq_signVal_parityOn]
+      ring
+    rw [hpull, BitString.sum_chi_mul_chi, Fintype.card_fin]
     by_cases h : tuplePow f k x y = p.run x y <;> simp [h, mul_comm]
   simp_rw [hpt, ← mul_sum]
   congr 1
   calc ∑ x : Fin k → X, ∑ y : Fin k → Y, ∑ S : Finset (Fin k),
           (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y)
+            signVal ((p.map (parityOn S)).run x y)
       = ∑ x : Fin k → X, ∑ S : Finset (Fin k), ∑ y : Fin k → Y,
           (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) := sum_congr rfl fun _ _ => sum_comm
+            signVal ((p.map (parityOn S)).run x y) := sum_congr rfl fun _ _ => sum_comm
     _ = ∑ S : Finset (Fin k), ∑ x : Fin k → X, ∑ y : Fin k → Y,
           (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-            signVal ((p.map (xorSubset S)).run x y) := sum_comm
+            signVal ((p.map (parityOn S)).run x y) := sum_comm
 
 /-- **Deterministic distributional Strong Direct Product Theorem (`γ₂*` form)**
 [LeeShraibmanSpalek2008]: any deterministic protocol `p` computing `tuplePow f k`
@@ -1713,13 +1678,13 @@ theorem Protocol.successProb_tuplePow_le_gamma2Dual {X Y : Type*} [Fintype X] [F
       (81 / 128 : ℝ) ^ (k / 4) +
         (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := by
   classical
-  rw [p.successProb_tuplePow_eq_avg_xorSubset ν f k]
+  rw [p.successProb_tuplePow_eq_avg_parityOn ν f k]
   let Low := Finset.univ.filter fun S : Finset (Fin k) => #S ≤ k / 4
   let High := Finset.univ.filter fun S : Finset (Fin k) => ¬ (#S ≤ k / 4)
   let corr (S : Finset (Fin k)) : ℝ :=
     ∑ x : Fin k → X, ∑ y : Fin k → Y,
       (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-        signVal ((p.map (xorSubset S)).run x y)
+        signVal ((p.map (parityOn S)).run x y)
   have hsplit : ∑ S : Finset (Fin k), corr S = (∑ S ∈ Low, corr S) + (∑ S ∈ High, corr S) :=
     (sum_filter_add_sum_filter_not Finset.univ (fun S : Finset (Fin k) => #S ≤ k / 4) corr).symm
   change (1 / (2 : ℝ) ^ k) * ∑ S : Finset (Fin k), corr S ≤ _
@@ -1729,7 +1694,7 @@ theorem Protocol.successProb_tuplePow_le_gamma2Dual {X Y : Type*} [Fintype X] [F
       refine (le_abs_self _).trans ((abs_sum_le_sum_abs _ _).trans ?_)
       have h1 : ∑ x : Fin k → X, |∑ y : Fin k → Y,
             (pmfPow ν k (x, y)).toReal * signVal (xorSubsetPow f S x y) *
-              signVal ((p.map (xorSubset S)).run x y)| ≤
+              signVal ((p.map (parityOn S)).run x y)| ≤
           ∑ x : Fin k → X, ∑ y : Fin k → Y, (pmfPow ν k (x, y)).toReal :=
         sum_le_sum fun x _ => (abs_sum_le_sum_abs _ _).trans (sum_le_sum fun y _ => by
           simp only [abs_mul, abs_of_nonneg ENNReal.toReal_nonneg, abs_signVal, mul_one, le_rfl])
@@ -1745,7 +1710,7 @@ theorem Protocol.successProb_tuplePow_le_gamma2Dual {X Y : Type*} [Fintype X] [F
         corr S ≤ (2 : ℝ) ^ p.depth * gamma2Dual (weightedSign ν f) ^ (k / 4 + 1) := by
       have hge : k / 4 + 1 ≤ #S := by have := (mem_filter.mp hS).2; omega
       have hdisc := (le_abs_self _).trans
-        ((p.map (xorSubset S)).abs_sum_mul_signVal_le (pmfPow ν k) (xorSubsetPow f S))
+        ((p.map (parityOn S)).abs_sum_mul_signVal_le (pmfPow ν k) (xorSubsetPow f S))
       rw [Protocol.leafCount_map] at hdisc
       have hleaves : (p.leafCount : ℝ) ≤ (2 : ℝ) ^ p.depth := by
         exact_mod_cast p.leafCount_le_two_pow_depth

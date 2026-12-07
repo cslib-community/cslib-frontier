@@ -13,6 +13,7 @@ public import CslibFrontier.Foundations.BooleanAnalysis.LevelK
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.LevelWeight
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Fintype.BigOperators
@@ -500,20 +501,6 @@ private theorem choose_div_choose_two_mul_eq_prod {n m k : ℕ} (hkm : k ≤ m) 
               ring
     exact mul_right_cancel₀ hkp1.ne' (mul_right_cancel₀ h2kp1.ne' hgoal)
 
-private theorem prod_range_le_pow {f : ℕ → ℝ} {c : ℝ} {k : ℕ}
-    (hf0 : ∀ j < k, 0 ≤ f j) (hfc : ∀ j < k, f j ≤ c) :
-    ∏ j ∈ range k, f j ≤ c ^ k := by
-  induction k with
-  | zero => simp
-  | succ k ih =>
-    rw [prod_range_succ, pow_succ]
-    have hprod0 : 0 ≤ ∏ j ∈ range k, f j :=
-      prod_nonneg fun j hj => hf0 j (lt_trans (mem_range.mp hj) (Nat.lt_succ_self k))
-    have hc0 : 0 ≤ c := (hf0 k (Nat.lt_succ_self k)).trans (hfc k (Nat.lt_succ_self k))
-    exact mul_le_mul (ih (fun j hj => hf0 j (Nat.lt_succ_of_lt hj))
-      (fun j hj => hfc j (Nat.lt_succ_of_lt hj))) (hfc k (Nat.lt_succ_self k))
-      (hf0 k (Nat.lt_succ_self k)) (pow_nonneg hc0 k)
-
 /-- **Combinatorial ratio decay** [GavinskyKempeKerenidisRazDeWolf2007]:
 for `1 ≤ k ≤ m` and `2 * m ≤ n`,
 `choose m k / choose (2 * n) (2 * k) ≤ (k / (2 * n)) ^ k`. -/
@@ -544,14 +531,18 @@ theorem choose_div_choose_two_mul_le {n m k : ℕ} (hk : 1 ≤ k) (hkm : k ≤ m
     rw [h1, hrefl, ← prod_div_distrib]
   rw [hsplit]
   have hp1 : (∏ j ∈ range k, ((m - j : ℕ) : ℝ) / ((n - j : ℕ) : ℝ)) ≤ (1 / 2 : ℝ) ^ k := by
-    refine prod_range_le_pow (fun _ _ => by positivity) fun j hjlt => ?_
+    refine (Finset.prod_le_prod₀ (g := fun _ => (1 / 2 : ℝ)) (fun _ _ => by positivity)
+      fun j hj => ?_).trans_eq (by simp only [prod_const, card_range])
+    have hjlt : j < k := mem_range.mp hj
     have hpos : (0 : ℝ) < (n - j : ℕ) := by exact_mod_cast (by omega : 0 < n - j)
     rw [div_le_div_iff₀ hpos (by norm_num : (0 : ℝ) < 2)]
     have hnat : (m - j) * 2 ≤ 1 * (n - j) := by omega
     exact_mod_cast hnat
   have hp2 : (∏ j ∈ range k, ((2 * k - 2 * j - 1 : ℕ) : ℝ) / ((2 * n - 2 * j - 1 : ℕ) : ℝ)) ≤
       ((k : ℝ) / n) ^ k := by
-    refine prod_range_le_pow (fun _ _ => by positivity) fun j hjlt => ?_
+    refine (Finset.prod_le_prod₀ (g := fun _ => ((k : ℝ) / n)) (fun _ _ => by positivity)
+      fun j hj => ?_).trans_eq (by simp only [prod_const, card_range])
+    have hjlt : j < k := mem_range.mp hj
     have hpos1 : (0 : ℝ) < (2 * n - 2 * j - 1 : ℕ) := by
       exact_mod_cast (by omega : 0 < 2 * n - 2 * j - 1)
     have hpos2 : (0 : ℝ) < n := by exact_mod_cast (by omega : 0 < n)
@@ -645,9 +636,7 @@ private theorem sum_fourierCoeff_sq_indicator {ι : Type*} [Fintype ι] [Decidab
     (A : Set (ι → Bool)) :
     ∑ S : Finset ι, BitString.fourierCoeff (A.indicator 1) S ^ 2 =
       𝔼 x, A.indicator (1 : (ι → Bool) → ℝ) x := by
-  have h := BitString.expect_mul_eq_sum_fourierCoeff_mul (A.indicator 1) (A.indicator 1)
-  simp_rw [sq]
-  rw [← h]
+  rw [← BitString.expect_sq_eq_sum_fourierCoeff_sq]
   refine Finset.expect_congr rfl fun x _ => ?_
   by_cases hx : x ∈ A <;> simp [Set.indicator, hx]
 
@@ -865,10 +854,7 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
     positivity
   let f : BitString m → ℝ := fun w =>
     (2 ^ m : ℝ) * (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card)
-  let g : BitString m → ℝ := fun w => f (w + fun _ => true)
-  let d : BitString m → ℝ := fun w => f w - g w
-  have hnot_eq (w : BitString m) : (fun r : Fin m => !w r) = w + fun _ => true := by
-    funext r; simp [Pi.add_apply, Bool.add_eq_xor]
+  let d : BitString m → ℝ := fun w => f w - f (fun r => !w r)
   have hL1_eq : (∑ w : BitString m,
       |((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
         ((A.filter fun x => M.parityVec x = fun r => !w r).card : ℝ) / A.card|) =
@@ -880,7 +866,8 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
     have hdw : d w = (2 ^ m : ℝ) *
         (((A.filter fun x => M.parityVec x = w).card : ℝ) / A.card -
           ((A.filter fun x => M.parityVec x = fun r => !w r).card : ℝ) / A.card) := by
-      dsimp only [d, g, f]; rw [← hnot_eq w]; ring
+      dsimp only [d, f]
+      ring
     rw [hdw, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 ^ m)]
     field_simp
   have hfc_d (T : Finset (Fin m)) :
@@ -889,14 +876,14 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
           (2 / α) * BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)
             (M.edgeVertices T)
         else 0 := by
-    change BitString.fourierCoeff (fun w => f w - g w) T = _
-    rw [BitString.fourierCoeff_sub,
-      show BitString.fourierCoeff g T = (-1 : ℝ) ^ #T * BitString.fourierCoeff f T from by
-        rw [BitString.fourierCoeff_comp_add, BitString.chi_const_true],
+    change BitString.fourierCoeff (fun w => f w - f (fun r => !w r)) T = _
+    rw [BitString.fourierCoeff_sub, BitString.fourierCoeff_comp_not,
       fourierCoeff_parityVec_density A hA M T]
     by_cases hodd : Odd #T
-    · rw [ite_eq_left hodd, Odd.neg_one_pow hodd]; ring
-    · rw [ite_eq_right hodd, (Nat.not_odd_iff_even.mp hodd).neg_one_pow]; ring
+    · rw [ite_eq_left hodd, Odd.neg_one_pow hodd]
+      ring
+    · rw [ite_eq_right hodd, (Nat.not_odd_iff_even.mp hodd).neg_one_pow]
+      ring
   have hcs : (𝔼 w : BitString m, |d w|) ^ 2 ≤ 𝔼 w : BitString m, d w ^ 2 := by
     rw [Finset.expect_eq_sum_div_card, Finset.expect_eq_sum_div_card, card_univ]
     have hcardpos : (0 : ℝ) < Fintype.card (BitString m) := by positivity
@@ -905,14 +892,12 @@ private theorem bhm_single_matching_l1_sq_le {n m : ℕ} (A : Finset (BitString 
       (f := fun w => |d w|)
     simp only [card_univ, sq_abs] at hsq
     nlinarith
-  have hparseval :
-      𝔼 w : BitString m, d w ^ 2 = ∑ T : Finset (Fin m), BitString.fourierCoeff d T ^ 2 := by
-    simpa only [sq] using BitString.expect_mul_eq_sum_fourierCoeff_mul d d
   rw [hL1_eq, mul_pow]
   calc (1 / 4 : ℝ) ^ 2 * (𝔼 w : BitString m, |d w|) ^ 2
       ≤ (1 / 4 : ℝ) ^ 2 * (𝔼 w : BitString m, d w ^ 2) := by gcongr
     _ = (1 / 16 : ℝ) * ∑ T : Finset (Fin m), BitString.fourierCoeff d T ^ 2 := by
-        rw [hparseval]; norm_num
+        rw [BitString.expect_sq_eq_sum_fourierCoeff_sq]
+        norm_num
     _ = (4 * α ^ 2)⁻¹ *
           ∑ T ∈ Finset.univ.filter (fun T : Finset (Fin m) => Odd #T),
             BitString.fourierCoeff ((A : Set (BitString (2 * n))).indicator 1)

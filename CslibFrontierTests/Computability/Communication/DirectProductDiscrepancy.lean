@@ -1,7 +1,7 @@
 /-
-Copyright (c) 2026 Contributors to cslib-frontier. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Contributors to cslib-frontier
+Authors: Samuel Schlesinger
 -/
 
 module
@@ -79,11 +79,12 @@ example :
     pow_le_pow_left₀ (gamma2Dual_nonneg _) h2 3
   linarith [show (1 / 2 : ℝ) ^ 3 = 1 / 8 by norm_num]
 
-/-- Boundary checks for `xorSubset`: empty, singleton, and two-element subset parities. -/
+/-- Boundary checks for `xorSubsetPow`: empty, singleton, and two-element subset parities. -/
 example :
-    xorSubset (∅ : Finset (Fin 2)) ![true, true] = false ∧
-    xorSubset ({0} : Finset (Fin 2)) ![true, true] = true ∧
-    xorSubset ({0, 1} : Finset (Fin 2)) ![true, true] = false := by
+    let f : Bool → Bool → Bool := fun a b => a && b
+    xorSubsetPow f (∅ : Finset (Fin 2)) ![true, true] ![true, true] = false ∧
+    xorSubsetPow f ({0} : Finset (Fin 2)) ![true, true] ![true, true] = true ∧
+    xorSubsetPow f ({0, 1} : Finset (Fin 2)) ![true, true] ![true, true] = false := by
   decide
 
 /-- Concrete Strong Direct Product lower bound for `IP_4^8`: communication depth `c ≥ 4`, together

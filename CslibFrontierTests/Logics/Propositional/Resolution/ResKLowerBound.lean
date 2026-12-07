@@ -8,6 +8,10 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Logics.Propositional.Resolution.ResKLowerBound
+import CslibFrontier.Computability.DecisionTree.Sensitivity
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Uniform
+import Mathlib.Tactic.FinCases
 
 /-!
 # Tests for Segerlind–Buss–Impagliazzo `Res(k)` lower bounds
@@ -45,13 +49,33 @@ theorem witness_normalizeDNF :
   refine ⟨by decide, ?_⟩
   exact (SBI.normalizeDNF_spec (k := 2) (by decide)).2
 
-/-- Concrete application of `sbiSwitching_prob_le` on a 1-DNF over `Fin 2`. -/
+/-- Concrete strictly-positive-LHS application of `sbiSwitching_prob_le` at `M = 2, k = 1, b = 1`
+on the 5-variable OR 1-DNF over `Fin 5` (`sbiHeight 2 1 1 = 4`, so the all-free restriction has
+decision-tree depth `5 > 4` and strictly positive probability). -/
 theorem witness_sbiSwitching :
-    SBI.restrictProb 1 (fun ω : Fin 2 → Fin (2 * 1) =>
-      ¬ SBI.HasShallowTree [[((0 : Fin 2), true)], [((1 : Fin 2), false)]]
-          (SBI.decodeRestrict 1 ω) (SBI.sbiHeight 1 1 1)) ≤ (1 / 2 : ℝ) ^ 1 :=
-  SBI.sbiSwitching_prob_le (M := 1) (le_refl 1) 1 1
-    [[((0 : Fin 2), true)], [((1 : Fin 2), false)]] (by decide)
+    let F : DNF (Fin 5) :=
+      [[((0 : Fin 5), true)], [(1, true)], [(2, true)], [(3, true)], [(4, true)]]
+    0 < SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
+        ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω) (SBI.sbiHeight 2 1 1)) ∧
+    SBI.restrictProb 2 (fun ω : Fin 5 → Fin (2 * 2) =>
+        ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω) (SBI.sbiHeight 2 1 1)) ≤
+      (1 / 2 : ℝ) ^ 1 := by
+  intro F
+  refine ⟨?_, SBI.sbiSwitching_prob_le (M := 2) (by omega) 1 1 F (by decide)⟩
+  let ω₀ : Fin 5 → Fin (2 * 2) := fun _ => ⟨2, by omega⟩
+  have hnot : ¬ SBI.HasShallowTree F (SBI.decodeRestrict 2 ω₀) (SBI.sbiHeight 2 1 1) := by
+    rintro ⟨T, hTd, hTc⟩
+    have hsub := Cslib.DecisionTree.subset_queries_of_forall_update_ne hTc
+      (x := fun _ => false) (S := Finset.univ) fun i _ => by
+        fin_cases i <;> decide
+    have hcard := (Finset.card_le_card hsub).trans (T.card_queries_le_depth _)
+    simp only [Finset.card_univ, Fintype.card_fin] at hcard
+    have hh : SBI.sbiHeight 2 1 1 = 4 := by decide
+    omega
+  have hne : Nonempty (Fin 5 → Fin (2 * 2)) := ⟨ω₀⟩
+  simp only [SBI.restrictProb, hne, ↓reduceDIte]
+  exact (Cslib.Probability.PMF.toOuterMeasure_toReal_pos_iff _ _).mpr
+    ⟨ω₀, hnot, Cslib.Probability.PMF.mem_support_uniformOfFintype ω₀⟩
 
 /-- Concrete `WClause` / `toCNF` witness and non-vacuous `restrictProb_clause_damaged_le` bound
 (`1 * 2 ^ 2 / 8 ^ 1 = 1 / 2 < 1`). -/

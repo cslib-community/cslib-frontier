@@ -14,10 +14,15 @@ public import CslibFrontier.Logics.Propositional.DNF
 public import CslibFrontier.Logics.Propositional.Resolution.BoundaryExpansion
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import CslibFrontier.Logics.Propositional.Resolution.ResK
+public import CslibFrontier.Probability.PMF
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Fintype.Pi
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Logics.Propositional.Resolution.Restrict
+import CslibFrontier.Probability.PMF.Event
+import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -126,31 +131,45 @@ open CNF (clauseVars configVars uniqueBoundary)
     PartialAssignment V :=
   fun v => decodeCoord M (ω v)
 
-/-- Uniform probability over a finite product space `V → α`. -/
-@[expose] noncomputable def prodProb {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
-    (P : (V → α) → Prop) : ℝ :=
-  ((@Finset.filter _ P (Classical.decPred P) Finset.univ).card : ℝ) /
-    ((Fintype.card α : ℝ) ^ Fintype.card V)
-
-/-- Uniform probability over the finite space `V → Fin (2 * M)`. -/
+/-- Uniform probability over the finite space `V → Fin (2 * M)` (zero when the space is empty). -/
 @[expose] noncomputable def restrictProb {V : Type*} [Fintype V] [DecidableEq V] (M : ℕ)
     (P : (V → Fin (2 * M)) → Prop) : ℝ :=
-  prodProb P
+  open Classical in
+  if _ : Nonempty (V → Fin (2 * M)) then
+    ((Probability.PMF.uniformOfFintype (V → Fin (2 * M))).toOuterMeasure {ω | P ω}).toReal
+  else 0
 
-private theorem prodProb_eq_div {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
-    (P : (V → α) → Prop) [d : DecidablePred P] :
-    prodProb P = ((@Finset.filter _ P d Finset.univ).card : ℝ) /
-      ((Fintype.card α : ℝ) ^ Fintype.card V) := by
-  simp only [prodProb]
-  congr 3
-  ext ω
-  simp
+private lemma restrictProb_of_pos {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (hM : 1 ≤ M)
+    (P : (V → Fin (2 * M)) → Prop) :
+    letI : Nonempty (Fin (2 * M)) := ⟨⟨0, by omega⟩⟩
+    restrictProb M P =
+      ((Probability.PMF.uniformOfFintype (V → Fin (2 * M))).toOuterMeasure {ω | P ω}).toReal := by
+  have : Nonempty (Fin (2 * M)) := ⟨⟨0, by omega⟩⟩
+  have h : Nonempty (V → Fin (2 * M)) := inferInstance
+  simp [restrictProb, h]
 
-private lemma restrictProb_eq_div {V : Type*} [Fintype V] [DecidableEq V] (M : ℕ)
-    (P : (V → Fin (2 * M)) → Prop) [d : DecidablePred P] :
-    restrictProb M P = ((@Finset.filter _ P d Finset.univ).card : ℝ) /
-      ((2 * M : ℝ) ^ Fintype.card V) := by
-  simpa [restrictProb, Fintype.card_fin] using prodProb_eq_div P
+private lemma restrictProb_nonneg {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
+    (P : (V → Fin (2 * M)) → Prop) : 0 ≤ restrictProb M P := by
+  classical
+  unfold restrictProb
+  split_ifs
+  · exact ENNReal.toReal_nonneg
+  · exact le_rfl
+
+private lemma restrictProb_eq_one_of_forall {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
+    (hM : 1 ≤ M) {P : (V → Fin (2 * M)) → Prop} (h : ∀ ω, P ω) : restrictProb M P = 1 := by
+  have : Nonempty (Fin (2 * M)) := ⟨⟨0, by omega⟩⟩
+  rw [restrictProb_of_pos hM, Set.eq_univ_iff_forall.mpr h, PMF.toOuterMeasure_apply,
+    Set.indicator_univ, PMF.tsum_coe, ENNReal.toReal_one]
+
+private lemma restrictProb_eq_zero_of_not {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
+    {P : (V → Fin (2 * M)) → Prop} (h : ∀ ω, ¬ P ω) : restrictProb M P = 0 := by
+  classical
+  unfold restrictProb
+  split_ifs
+  · rw [Set.eq_empty_iff_forall_notMem.mpr h]
+    simp
+  · rfl
 
 private lemma card_decodeCoord_eq_some {M : ℕ} (hM : 1 ≤ M) (b : Bool) :
     (Finset.univ.filter fun a : Fin (2 * M) => decodeCoord M a = some b).card = 1 := by
@@ -185,219 +204,6 @@ private lemma card_decodeCoord_ne_none {M : ℕ} (hM : 1 ≤ M) :
   rw [hset, card_pair]
   simp [Fin.ext_iff]
 
-/-- Equivalence splitting `V → α` along a finset `S : Finset V` and its complement `Sᶜ`. -/
-private def piSplitFinset {V α : Type*} [DecidableEq V] (S : Finset V) :
-    (V → α) ≃ ((v : {x // x ∈ S}) → α) × ((v : {x // x ∉ S}) → α) where
-  toFun f := (fun v => f v.val, fun v => f v.val)
-  invFun p v := if hv : v ∈ S then p.1 ⟨v, hv⟩ else p.2 ⟨v, hv⟩
-  left_inv f := by
-    funext v
-    by_cases hv : v ∈ S <;> simp [hv]
-  right_inv p := by
-    ext ⟨v, hv⟩ <;> simp [hv]
-
-private lemma card_filter_and_of_disjoint {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
-    [Nonempty α] {S T : Finset V} (hST : Disjoint S T)
-    {P Q : (V → α) → Prop} [DecidablePred P] [DecidablePred Q]
-    (hP : ∀ ω₁ ω₂, (∀ v ∈ S, ω₁ v = ω₂ v) → (P ω₁ ↔ P ω₂))
-    (hQ : ∀ ω₁ ω₂, (∀ v ∈ T, ω₁ v = ω₂ v) → (Q ω₁ ↔ Q ω₂)) :
-    (Finset.univ.filter fun ω => P ω ∧ Q ω).card * (Fintype.card α) ^ Fintype.card V =
-      (Finset.univ.filter P).card * (Finset.univ.filter Q).card := by
-  classical
-  let e := piSplitFinset (α := α) S
-  let z : α := Classical.arbitrary α
-  let P1 : ({x // x ∈ S} → α) → Prop := fun a => P (e.symm (a, fun _ => z))
-  let Q2 : ({x // x ∉ S} → α) → Prop := fun b => Q (e.symm (fun _ => z, b))
-  have hPeq : ∀ ω, P ω ↔ P1 (e ω).1 := by
-    intro ω
-    apply hP
-    intro v hv
-    simp [e, piSplitFinset, hv]
-  have hQeq : ∀ ω, Q ω ↔ Q2 (e ω).2 := by
-    intro ω
-    apply hQ
-    intro v hv
-    have hvS : v ∉ S := Finset.disjoint_right.mp hST hv
-    simp [e, piSplitFinset, hvS]
-  let A := Finset.univ.filter P1
-  let B := Finset.univ.filter Q2
-  have hPQ : (Finset.univ.filter fun ω => P ω ∧ Q ω).card = A.card * B.card := by
-    rw [← Finset.card_product]
-    refine Finset.card_bij (fun ω _ => e ω) ?_ ?_ ?_
-    · intro ω hω
-      simp only [mem_filter, mem_univ, true_and] at hω
-      simp only [A, B, mem_product, mem_filter, mem_univ, true_and]
-      exact ⟨(hPeq ω).mp hω.1, (hQeq ω).mp hω.2⟩
-    · intro ω₁ _ ω₂ _ h
-      exact e.injective h
-    · intro p hp
-      simp only [A, B, mem_product, mem_filter, mem_univ, true_and] at hp
-      refine ⟨e.symm p, ?_, e.apply_symm_apply p⟩
-      simp only [mem_filter, mem_univ, true_and]
-      exact ⟨(hPeq _).mpr (by simpa using hp.1), (hQeq _).mpr (by simpa using hp.2)⟩
-  have hPcard : (Finset.univ.filter P).card = A.card * (Fintype.card α) ^ (Sᶜ : Finset V).card := by
-    have hBtot : (Finset.univ : Finset ({x // x ∉ S} → α)).card =
-        (Fintype.card α) ^ (Sᶜ : Finset V).card := by
-      rw [Finset.card_univ, Fintype.card_fun]
-      congr 1
-      rw [Fintype.card_subtype]
-      congr 1; ext v; simp
-    rw [← hBtot, ← Finset.card_product]
-    refine Finset.card_bij (fun ω _ => e ω) ?_ ?_ ?_
-    · intro ω hω
-      simp only [mem_filter, mem_univ, true_and] at hω
-      simp only [A, mem_product, mem_filter, mem_univ, true_and, and_true]
-      exact (hPeq ω).mp hω
-    · intro ω₁ _ ω₂ _ h
-      exact e.injective h
-    · intro p hp
-      simp only [A, mem_product, mem_filter, mem_univ, true_and, and_true] at hp
-      refine ⟨e.symm p, ?_, e.apply_symm_apply p⟩
-      simp only [mem_filter, mem_univ, true_and]
-      exact (hPeq _).mpr (by simpa using hp)
-  have hQcard : (Finset.univ.filter Q).card = (Fintype.card α) ^ S.card * B.card := by
-    have hAtot : (Finset.univ : Finset ({x // x ∈ S} → α)).card =
-        (Fintype.card α) ^ S.card := by
-      rw [Finset.card_univ, Fintype.card_fun, Fintype.card_coe]
-    rw [← hAtot, ← Finset.card_product]
-    refine Finset.card_bij (fun ω _ => e ω) ?_ ?_ ?_
-    · intro ω hω
-      simp only [mem_filter, mem_univ, true_and] at hω
-      simp only [B, mem_product, mem_filter, mem_univ, true_and]
-      exact (hQeq ω).mp hω
-    · intro ω₁ _ ω₂ _ h
-      exact e.injective h
-    · intro p hp
-      simp only [B, mem_product, mem_filter, mem_univ, true_and] at hp
-      refine ⟨e.symm p, ?_, e.apply_symm_apply p⟩
-      simp only [mem_filter, mem_univ, true_and]
-      exact (hQeq _).mpr (by simpa using hp)
-  have hSc : S.card + (Sᶜ : Finset V).card = Fintype.card V := Finset.card_add_card_compl S
-  rw [hPQ, hPcard, hQcard, ← hSc, pow_add]
-  ring
-
-theorem prodProb_and_of_disjoint {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α] [Nonempty α]
-    {S T : Finset V} (hST : Disjoint S T) {P Q : (V → α) → Prop}
-    (hP : ∀ ω₁ ω₂, (∀ v ∈ S, ω₁ v = ω₂ v) → (P ω₁ ↔ P ω₂))
-    (hQ : ∀ ω₁ ω₂, (∀ v ∈ T, ω₁ v = ω₂ v) → (Q ω₁ ↔ Q ω₂)) :
-    prodProb (fun ω => P ω ∧ Q ω) = prodProb P * prodProb Q := by
-  classical
-  have hpos : (0 : ℝ) < (Fintype.card α : ℝ) := by exact_mod_cast Fintype.card_pos (α := α)
-  have hden : (0 : ℝ) < (Fintype.card α : ℝ) ^ Fintype.card V := by positivity
-  have hcard := card_filter_and_of_disjoint hST hP hQ
-  rw [prodProb_eq_div, prodProb_eq_div, prodProb_eq_div, div_mul_div_comm,
-    div_eq_div_iff hden.ne' (mul_ne_zero hden.ne' hden.ne')]
-  cast_nlinarith [hcard]
-
-theorem prodProb_mono {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
-    {P Q : (V → α) → Prop} (hPQ : ∀ ω, P ω → Q ω) : prodProb P ≤ prodProb Q := by
-  classical
-  rw [prodProb_eq_div, prodProb_eq_div]
-  apply div_le_div_of_nonneg_right _ (by positivity)
-  exact_mod_cast Finset.card_le_card (Finset.monotone_filter_right _ fun ω _ => hPQ ω)
-
-theorem prodProb_eq_of_iff {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
-    {P Q : (V → α) → Prop} (hPQ : ∀ ω, P ω ↔ Q ω) : prodProb P = prodProb Q := by
-  classical
-  rw [prodProb_eq_div, prodProb_eq_div]
-  congr 3
-  ext ω
-  simp [hPQ]
-
-theorem prodProb_eq_one_of_forall {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α]
-    [Nonempty α] {P : (V → α) → Prop} (h : ∀ ω, P ω) : prodProb P = 1 := by
-  classical
-  have hpos : (0 : ℝ) < (Fintype.card α : ℝ) := by exact_mod_cast Fintype.card_pos (α := α)
-  have hden : (0 : ℝ) < (Fintype.card α : ℝ) ^ Fintype.card V := by positivity
-  rw [prodProb_eq_div]
-  have hfilt : (Finset.univ.filter P) = Finset.univ := Finset.filter_true_of_mem fun ω _ => h ω
-  rw [hfilt, Finset.card_univ, Fintype.card_fun, Nat.cast_pow, div_self hden.ne']
-
-theorem prodProb_single {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α] [Nonempty α]
-    (v : V) (P : α → Prop) [DecidablePred P] :
-    prodProb (fun ω : V → α => P (ω v)) =
-      ((Finset.univ.filter P).card : ℝ) / (Fintype.card α : ℝ) := by
-  have hcard : (Finset.univ.filter fun ω : V → α => P (ω v)).card =
-      (Finset.univ.filter P).card * (Fintype.card α) ^ (({v} : Finset V)ᶜ).card := by
-    let e := piSplitFinset (α := α) ({v} : Finset V)
-    have hcomp : (Finset.univ : Finset ({x // x ∉ ({v} : Finset V)} → α)).card =
-        (Fintype.card α) ^ (({v} : Finset V)ᶜ).card := by
-      rw [Finset.card_univ, Fintype.card_fun, Fintype.card_subtype]
-      congr 1; congr 1; ext x; simp
-    rw [← hcomp, ← Finset.card_product]
-    refine Finset.card_bij (fun ω _ => (ω v, (e ω).2)) ?_ ?_ ?_
-    · intro ω hω
-      simp only [mem_filter, mem_univ, true_and] at hω
-      simp [hω]
-    · intro ω₁ _ ω₂ _ h
-      have hv : ω₁ v = ω₂ v := (Prod.mk.inj h).1
-      have hrest : (e ω₁).2 = (e ω₂).2 := (Prod.mk.inj h).2
-      funext x
-      by_cases hx : x = v
-      · subst hx; exact hv
-      · have hxn : x ∉ ({v} : Finset V) := by simp [hx]
-        exact congrFun hrest ⟨x, hxn⟩
-    · intro p hp
-      simp only [mem_product, mem_filter, mem_univ, true_and, and_true] at hp
-      refine ⟨fun x => if hx : x = v then p.1 else p.2 ⟨x, by simp [hx]⟩, ?_, ?_⟩
-      · simp [hp]
-      · refine Prod.ext (by simp) (funext fun y => ?_)
-        have hy : y.val ≠ v := by simpa using y.property
-        simp [e, piSplitFinset, hy]
-  have hSc : 1 + (({v} : Finset V)ᶜ).card = Fintype.card V := by
-    simpa using Finset.card_add_card_compl ({v} : Finset V)
-  have hpos : (0 : ℝ) < (Fintype.card α : ℝ) := by exact_mod_cast Fintype.card_pos (α := α)
-  rw [prodProb_eq_div, hcard, Nat.cast_mul, Nat.cast_pow, ← hSc, pow_add, pow_one,
-    mul_div_mul_right _ _ (by positivity)]
-
-theorem prodProb_exists_le {V α ι : Type*} [Fintype V] [DecidableEq V] [Fintype α] [Fintype ι]
-    (P : ι → (V → α) → Prop) : prodProb (fun ω => ∃ a, P a ω) ≤ ∑ a : ι, prodProb (P a) := by
-  classical
-  simp only [prodProb_eq_div, ← Finset.sum_div]
-  apply div_le_div_of_nonneg_right _ (by positivity)
-  have hsub : (Finset.univ.filter fun ω => ∃ a, P a ω) ⊆
-      Finset.univ.biUnion fun a : ι => Finset.univ.filter (P a) := by
-    intro ω hω
-    simp only [mem_filter, mem_univ, true_and, mem_biUnion] at hω ⊢
-    obtain ⟨a, ha⟩ := hω
-    exact ⟨a, ha⟩
-  exact_mod_cast (Finset.card_le_card hsub).trans Finset.card_biUnion_le
-
-theorem prodProb_list_exists_le {V α ι : Type*} [Fintype V] [DecidableEq V] [Fintype α]
-    (L : List ι) (P : ι → (V → α) → Prop) :
-    prodProb (fun ω => ∃ a ∈ L, P a ω) ≤ (L.map fun a => prodProb (P a)).sum := by
-  classical
-  induction L with
-  | nil => simp [prodProb]
-  | cons a rest ih =>
-    have hsplit : prodProb (fun ω => ∃ x ∈ a :: rest, P x ω) ≤
-        prodProb (P a) + prodProb (fun ω => ∃ x ∈ rest, P x ω) := by
-      rw [prodProb_eq_div, prodProb_eq_div, prodProb_eq_div, ← add_div]
-      apply div_le_div_of_nonneg_right _ (by positivity)
-      have hsub : (Finset.univ.filter fun ω => ∃ x ∈ a :: rest, P x ω) ⊆
-          Finset.univ.filter (P a) ∪ Finset.univ.filter (fun ω => ∃ x ∈ rest, P x ω) := by
-        intro ω hω
-        simp only [mem_filter, mem_univ, true_and, List.mem_cons, mem_union] at hω ⊢
-        obtain ⟨x, rfl | hx, hPx⟩ := hω
-        · exact Or.inl hPx
-        · exact Or.inr ⟨x, hx, hPx⟩
-      exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
-    simpa [List.map_cons, List.sum_cons] using hsplit.trans (add_le_add le_rfl ih)
-
-theorem prodProb_not {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α] [Nonempty α]
-    (P : (V → α) → Prop) : prodProb (fun ω => ¬ P ω) = 1 - prodProb P := by
-  classical
-  have hpos : (0 : ℝ) < (Fintype.card α : ℝ) := by exact_mod_cast Fintype.card_pos (α := α)
-  have hden : (0 : ℝ) < (Fintype.card α : ℝ) ^ Fintype.card V := by positivity
-  have hsum : (Finset.univ.filter P).card + (Finset.univ.filter fun ω => ¬ P ω).card =
-      (Fintype.card α) ^ Fintype.card V := by
-    rw [Finset.card_filter_add_card_filter_not, Finset.card_univ, Fintype.card_fun]
-  have hsumR : ((Finset.univ.filter P).card : ℝ) +
-      ((Finset.univ.filter fun ω => ¬ P ω).card : ℝ) = (Fintype.card α : ℝ) ^ Fintype.card V := by
-    exact_mod_cast hsum
-  rw [prodProb_eq_div, prodProb_eq_div, eq_sub_iff_add_eq, ← add_div, add_comm, hsumR,
-    div_self hden.ne']
-
 private lemma restrictProb_and_of_disjoint {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
     (hM : 1 ≤ M) {S T : Finset V} (hST : Disjoint S T)
     {P Q : (V → Fin (2 * M)) → Prop}
@@ -405,35 +211,62 @@ private lemma restrictProb_and_of_disjoint {V : Type*} [Fintype V] [DecidableEq 
     (hQ : ∀ ω₁ ω₂, (∀ v ∈ T, ω₁ v = ω₂ v) → (Q ω₁ ↔ Q ω₂)) :
     restrictProb M (fun ω => P ω ∧ Q ω) = restrictProb M P * restrictProb M Q := by
   have : Nonempty (Fin (2 * M)) := ⟨⟨0, by omega⟩⟩
-  exact prodProb_and_of_disjoint hST hP hQ
+  simp only [restrictProb_of_pos hM, ← Probability.PMF.pi_uniformOfFintype]
+  rw [show {ω | P ω ∧ Q ω} = {ω | P ω} ∩ {ω | Q ω} from rfl,
+    Probability.PMF.toOuterMeasure_pi_inter_eq_mul _ (Finset.disjoint_coe.mpr hST)
+      (fun _ _ h => propext (hP _ _ h)) (fun _ _ h => propext (hQ _ _ h)),
+    ENNReal.toReal_mul]
 
 private lemma restrictProb_mono {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
     {P Q : (V → Fin (2 * M)) → Prop} (hPQ : ∀ ω, P ω → Q ω) :
-    restrictProb M P ≤ restrictProb M Q :=
-  prodProb_mono hPQ
+    restrictProb M P ≤ restrictProb M Q := by
+  classical
+  unfold restrictProb
+  split_ifs
+  · exact ENNReal.toReal_mono (Probability.PMF.toOuterMeasure_ne_top _ _)
+      (MeasureTheory.measure_mono fun ω hω => hPQ ω hω)
+  · exact le_rfl
 
 private lemma restrictProb_eq_of_iff {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
     {P Q : (V → Fin (2 * M)) → Prop} (hPQ : ∀ ω, P ω ↔ Q ω) :
-    restrictProb M P = restrictProb M Q :=
-  prodProb_eq_of_iff hPQ
+    restrictProb M P = restrictProb M Q := by
+  congr 1
+  funext ω
+  exact propext (hPQ ω)
 
 private lemma restrictProb_single {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
     (hM : 1 ≤ M) (v : V) (P : Fin (2 * M) → Prop) [DecidablePred P] :
     restrictProb M (fun ω : V → Fin (2 * M) => P (ω v)) =
       ((Finset.univ.filter P).card : ℝ) / (2 * M : ℝ) := by
   have : Nonempty (Fin (2 * M)) := ⟨⟨0, by omega⟩⟩
-  simpa [restrictProb, Fintype.card_fin] using prodProb_single v P
+  rw [restrictProb_of_pos hM,
+    show {ω : V → Fin (2 * M) | P (ω v)} = (· v) ⁻¹' {a | P a} from rfl,
+    ← PMF.toOuterMeasure_map_apply, Probability.PMF.uniformOfFintype_pi_map_eval,
+    Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+  simp [Fintype.card_fin]
 
 private lemma restrictProb_exists_le {V α : Type*} [Fintype V] [DecidableEq V] [Fintype α] {M : ℕ}
     (P : α → (V → Fin (2 * M)) → Prop) :
-    restrictProb M (fun ω => ∃ a, P a ω) ≤ ∑ a : α, restrictProb M (P a) :=
-  prodProb_exists_le P
+    restrictProb M (fun ω => ∃ a, P a ω) ≤ ∑ a : α, restrictProb M (P a) := by
+  classical
+  unfold restrictProb
+  split_ifs
+  · rw [← ENNReal.toReal_sum fun a _ => Probability.PMF.toOuterMeasure_ne_top _ _,
+      show {ω | ∃ a, P a ω} = ⋃ a, {ω | P a ω} from Set.ofPred_exists P]
+    exact ENNReal.toReal_mono (ENNReal.sum_ne_top.mpr fun a _ =>
+        Probability.PMF.toOuterMeasure_ne_top _ _)
+      (MeasureTheory.measure_iUnion_fintype_le _ _)
+  · simp
 
 private lemma restrictProb_not {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (hM : 1 ≤ M)
     (P : (V → Fin (2 * M)) → Prop) :
     restrictProb M (fun ω => ¬ P ω) = 1 - restrictProb M P := by
   have : Nonempty (Fin (2 * M)) := ⟨⟨0, by omega⟩⟩
-  exact prodProb_not P
+  rw [restrictProb_of_pos hM, restrictProb_of_pos hM]
+  have h := Probability.PMF.toOuterMeasure_toReal_add_compl
+    (Probability.PMF.uniformOfFintype (V → Fin (2 * M))) {ω | P ω}
+  change ((Probability.PMF.uniformOfFintype (V → Fin (2 * M))).toOuterMeasure {ω | P ω}ᶜ).toReal = _
+  linarith
 
 /-! ### Section 2: SBI Covering-Number Switching Lemma for Small Restrictions -/
 
@@ -451,12 +284,8 @@ private lemma restrictProb_termSatisfiedBy {V : Type*} [Fintype V] [DecidableEq 
       restrictProb M (fun ω => termSatisfiedBy (decodeRestrict M ω) t) =
         (1 / (2 * M : ℝ)) ^ t.length
   | [], _ => by
-    classical
-    have hden : (0 : ℝ) < (2 * M : ℝ) ^ Fintype.card V := by positivity
-    simp only [restrictProb, prodProb, termSatisfiedBy, List.not_mem_nil, IsEmpty.forall_iff,
-      implies_true, Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_fin,
-      List.length_nil, pow_zero]
-    rw [Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat, div_self hden.ne']
+    rw [List.length_nil, pow_zero]
+    exact restrictProb_eq_one_of_forall hM fun _ _ hl => absurd hl List.not_mem_nil
   | (v, b) :: rest, hnd => by
     rw [List.map_cons, List.nodup_cons] at hnd
     obtain ⟨hv, hnd_rest⟩ := hnd
@@ -487,11 +316,8 @@ private lemma restrictProb_forall_not_termSatisfiedBy {V : Type*} [Fintype V] [D
       restrictProb M (fun ω => ∀ t ∈ ts, ¬ termSatisfiedBy (decodeRestrict M ω) t) ≤
         (1 - (1 / (2 * M : ℝ)) ^ k) ^ ts.length
   | [], _, _ => by
-    have hden : (0 : ℝ) < (2 * M : ℝ) ^ Fintype.card V := by positivity
-    simp only [restrictProb, prodProb, List.not_mem_nil, IsEmpty.forall_iff, implies_true,
-      Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, List.length_nil,
-      pow_zero]
-    rw [Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat, div_self hden.ne']
+    rw [List.length_nil, pow_zero]
+    exact (restrictProb_eq_one_of_forall hM fun _ _ hl => absurd hl List.not_mem_nil).le
   | t :: rest, hts, hpw => by
     rw [List.pairwise_cons] at hpw
     obtain ⟨hdisj_t, hpw_rest⟩ := hpw
@@ -533,29 +359,26 @@ private lemma restrictProb_forall_not_termSatisfiedBy {V : Type*} [Fintype V] [D
           rw [div_le_one (by positivity)]; exact_mod_cast (by omega : 1 ≤ 2 * M))
       linarith
     exact mul_le_mul h1 (restrictProb_forall_not_termSatisfiedBy hM rest hrest hpw_rest)
-      (by simp only [restrictProb, prodProb]; positivity) hnn
-
-/-- Consistency check: a term contains no variable with both polarities. -/
-@[expose] def isConsistent {V : Type*} [DecidableEq V] (t : Term V) : Bool :=
-  t.all fun l => decide ((l.1, !l.2) ∉ t)
+      (restrictProb_nonneg _) hnn
 
 /-- Normalize a DNF by deduplicating each term and dropping contradictory terms. -/
 @[expose] def normalizeDNF {V : Type*} [DecidableEq V] (F : DNF V) : DNF V :=
-  (F.map List.dedup).filter isConsistent
+  (F.map List.dedup).filter fun t => t.all fun l => decide ((l.1, !l.2) ∉ t)
 
 theorem normalizeDNF_spec {V : Type*} [DecidableEq V] {k : ℕ} {F : DNF V}
     (hk : DNF.termWidth F ≤ k) :
     (∀ t ∈ normalizeDNF F, (t.map Prod.fst).Nodup ∧ t.length ≤ k) ∧
     (∀ σ, (normalizeDNF F).eval σ = F.eval σ) := by
-  have hcons_nd : ∀ {t : Term V}, t.Nodup → isConsistent t = true → (t.map Prod.fst).Nodup := by
+  let isCons (t : Term V) : Bool := t.all fun l => decide ((l.1, !l.2) ∉ t)
+  have hcons_nd : ∀ {t : Term V}, t.Nodup → isCons t = true → (t.map Prod.fst).Nodup := by
     intro t hnd hc
     induction t with
     | nil => simp
     | cons l rest ih =>
       rw [List.nodup_cons] at hnd
       rw [List.map_cons, List.nodup_cons]
-      have hrest_c : isConsistent rest = true := by
-        rw [isConsistent, List.all_eq_true] at hc ⊢
+      have hrest_c : isCons rest = true := by
+        rw [List.all_eq_true] at hc ⊢
         intro x hx
         have := hc x (List.mem_cons_of_mem l hx)
         simp only [decide_eq_true_eq, List.mem_cons, not_or] at this ⊢
@@ -564,7 +387,7 @@ theorem normalizeDNF_spec {V : Type*} [DecidableEq V] {k : ℕ} {F : DNF V}
       intro hmem
       obtain ⟨l', hl', heq⟩ := List.mem_map.1 hmem
       have hl_opp : (l.1, !l.2) ∉ l :: rest := by
-        rw [isConsistent, List.all_eq_true] at hc
+        rw [List.all_eq_true] at hc
         exact of_decide_eq_true (hc l List.mem_cons_self)
       by_cases hb : l'.2 = l.2
       · have : l' = l := Prod.ext heq hb
@@ -591,8 +414,8 @@ theorem normalizeDNF_spec {V : Type*} [DecidableEq V] {k : ℕ} {F : DNF V}
       have hded : Term.eval σ t.dedup = true :=
         (Term.eval_eq_true_iff σ t.dedup).2 fun l hl =>
           (Term.eval_eq_true_iff σ t).1 hev l (List.mem_dedup.1 hl)
-      have hcons : isConsistent t.dedup = true := by
-        rw [isConsistent, List.all_eq_true]
+      have hcons : isCons t.dedup = true := by
+        rw [List.all_eq_true]
         intro l hl
         rw [decide_eq_true_eq]
         intro hopp
@@ -879,11 +702,11 @@ private lemma add_sbiHeight_le (M : ℕ) (hM : 1 ≤ M) :
       _ = b * (k + 2) ^ (k + 1) * (2 * M) ^ ((k + 1) * (k + 2) / 2) := by rw [htri]
 
 /-- Explicit upper bound on `sbiHeight M k b`. -/
-theorem sbiHeight_le {M : ℕ} (hM : 1 ≤ M) (k b : ℕ) :
+private theorem sbiHeight_le {M : ℕ} (hM : 1 ≤ M) (k b : ℕ) :
     sbiHeight M k b ≤ b * (k + 1) ^ k * (2 * M) ^ (k * (k + 1) / 2) :=
   (Nat.le_add_left _ _).trans (add_sbiHeight_le M hM k b)
 
-theorem exp_neg_nat_le_half_pow (b : ℕ) : Real.exp (-(b : ℝ)) ≤ (1 / 2 : ℝ) ^ b := by
+private theorem exp_neg_nat_le_half_pow (b : ℕ) : Real.exp (-(b : ℝ)) ≤ (1 / 2 : ℝ) ^ b := by
   have he : (2 : ℝ) ≤ Real.exp 1 := by linarith [Real.exp_one_gt_d9]
   have h1 : Real.exp (-1) ≤ (1 / 2 : ℝ) := by
     rw [Real.exp_neg, one_div]
@@ -1007,8 +830,8 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
     have hgood : ∀ ω : V → Fin (2 * M), HasShallowTree F (decodeRestrict M ω) 0 :=
       fun ω => hasShallowTree_zero_of_termWidth_zero htw (decodeRestrict M ω)
     have hzero : restrictProb M
-        (fun ω => ¬ HasShallowTree F (decodeRestrict M ω) (sbiHeight M 0 b)) = 0 := by
-      simp [restrictProb, prodProb, sbiHeight, hgood]
+        (fun ω => ¬ HasShallowTree F (decodeRestrict M ω) (sbiHeight M 0 b)) = 0 :=
+      restrictProb_eq_zero_of_not fun ω => not_not.mpr (hgood ω)
     rw [hzero]
     positivity
   | k + 1, b, F, hk => by
@@ -1023,8 +846,8 @@ theorem sbiSwitching_prob_le {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ} (
     · have hgood : ∀ ω, HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b) :=
         fun ω => hasShallowTree_of_termSatisfiedBy hnil fun _ hl => (List.not_mem_nil hl).elim
       have hzero : restrictProb M
-          (fun ω => ¬ HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b)) = 0 := by
-        simp [restrictProb, prodProb, hgood]
+          (fun ω => ¬ HasShallowTree F' (decodeRestrict M ω) (sbiHeight M (k + 1) b)) = 0 :=
+        restrictProb_eq_zero_of_not fun ω => not_not.mpr (hgood ω)
       rw [hzero]
       positivity
     · rcases exists_disjoint_or_cover (fun t ht => (hF'spec t ht).2) hnil
@@ -1228,35 +1051,6 @@ private lemma descFactorial_div_le_pow {t n : ℕ} (htn : t ≤ n) :
 probability for variable expansion of random `w`-CNFs with `2 ^ w * n` clauses. -/
 @[expose] def expandDenom (w : ℕ) : ℕ :=
   w * (4 * 3 * 2 ^ w * 3 ^ w * w) ^ 2
-
-private lemma choose_le_three_mul_div_pow (a b : ℕ) :
-    (a.choose b : ℝ) ≤ (3 * (a : ℝ) / (b : ℝ)) ^ b := by
-  rcases eq_or_ne b 0 with rfl | hb
-  · simp
-  have hbpos : (0 : ℝ) < b := Nat.cast_pos.2 (Nat.pos_of_ne_zero hb)
-  have hfac_pos : (0 : ℝ) < b.factorial := Nat.cast_pos.2 (Nat.factorial_pos b)
-  have hdesc : (b.factorial : ℝ) * (a.choose b : ℝ) ≤ (a : ℝ) ^ b := by
-    exact_mod_cast
-      (Nat.descFactorial_eq_factorial_mul_choose a b ▸ Nat.descFactorial_le_pow a b)
-  have hch : (a.choose b : ℝ) ≤ (a : ℝ) ^ b / (b.factorial : ℝ) :=
-    (le_div_iff₀' hfac_pos).2 hdesc
-  have hexp : (b : ℝ) ^ b / (b.factorial : ℝ) ≤ (3 : ℝ) ^ b := by
-    have h1 := Real.pow_div_factorial_le_exp (b : ℝ) hbpos.le b
-    have h2 : Real.exp (b : ℝ) = (Real.exp 1) ^ b := by
-      rw [← Real.exp_natCast_mul, mul_one]
-    have h3 : (Real.exp 1) ^ b ≤ (3 : ℝ) ^ b :=
-      pow_le_pow_left₀ (Real.exp_nonneg 1) (by linarith [Real.exp_one_lt_d9]) b
-    linarith
-  calc (a.choose b : ℝ) ≤ (a : ℝ) ^ b / (b.factorial : ℝ) := hch
-    _ = ((a : ℝ) / (b : ℝ)) ^ b * ((b : ℝ) ^ b / (b.factorial : ℝ)) := by
-        rw [div_pow, div_mul_div_comm, mul_comm ((b : ℝ) ^ b),
-          mul_div_mul_right _ _ (pow_ne_zero b hbpos.ne')]
-    _ ≤ ((a : ℝ) / (b : ℝ)) ^ b * (3 : ℝ) ^ b :=
-        mul_le_mul_of_nonneg_left hexp (by positivity)
-    _ = (3 * (a : ℝ) / (b : ℝ)) ^ b := by
-        rw [← mul_pow]
-        congr 1
-        ring
 
 private lemma card_wcnf_eval_eq_true (n w m : ℕ) (σ : Fin n → Bool) :
     (Finset.univ.filter fun Φ : Fin m → WClause n w => (toCNF Φ).eval σ = true).card =
@@ -1550,8 +1344,14 @@ private lemma badExp_term_bound_le {n w s : ℕ} (hw : 8 ≤ w) (hs1 : 1 ≤ s)
           have hpos : 3 * (2 : ℝ) ^ w * (3 : ℝ) ^ w * (w : ℝ) ≠ 0 := by positivity
           rw [hC]
           field_simp [hpos]
+  have he3 : Real.exp 1 ≤ 3 := by linarith [Real.exp_one_lt_d9]
+  have hch (a b : ℕ) : (a.choose b : ℝ) ≤ (3 * (a : ℝ) / (b : ℝ)) ^ b :=
+    (Nat.choose_le_exp_mul_div_pow a b).trans
+      (pow_le_pow_left₀ (by positivity)
+        (div_le_div_of_nonneg_right
+          (mul_le_mul_of_nonneg_right he3 (Nat.cast_nonneg a)) (Nat.cast_nonneg b)) b)
   exact (mul_le_mul_of_nonneg_right
-    (mul_le_mul (choose_le_three_mul_div_pow m s) (choose_le_three_mul_div_pow n t)
+    (mul_le_mul (hch m s) (hch n t)
       (Nat.cast_nonneg _) (by positivity)) (by positivity)).trans hmain
 
 private lemma card_badExp_at_size_le {n w s : ℕ} (hw : 8 ≤ w) (hwn : w ≤ n)
@@ -1716,11 +1516,8 @@ private lemma restrictProb_all_fixed {V : Type*} [Fintype V] [DecidableEq V] {M 
   intro S
   induction S using Finset.induction_on with
   | empty =>
-    have hden : (0 : ℝ) < (2 * M : ℝ) ^ Fintype.card V := by positivity
-    simp only [restrictProb, prodProb, Finset.notMem_empty, IsEmpty.forall_iff, implies_true,
-      Finset.filter_true, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Finset.card_empty,
-      pow_zero]
-    rw [Nat.cast_pow, Nat.cast_mul, Nat.cast_ofNat, div_self hden.ne']
+    rw [Finset.card_empty, pow_zero]
+    exact restrictProb_eq_one_of_forall hM fun _ _ hv => absurd hv (Finset.notMem_empty _)
   | @insert v S hv ih =>
     have hdisj : Disjoint ({v} : Finset V) S := Finset.disjoint_singleton_left.mpr hv
     have hiff : ∀ ω : V → Fin (2 * M),
@@ -1889,29 +1686,18 @@ private lemma restrictProb_or_le {V : Type*} [Fintype V] [DecidableEq V] {M : �
     (P Q : (V → Fin (2 * M)) → Prop) :
     restrictProb M (fun ω => P ω ∨ Q ω) ≤ restrictProb M P + restrictProb M Q := by
   classical
-  rw [restrictProb_eq_div, restrictProb_eq_div, restrictProb_eq_div, ← add_div]
-  apply div_le_div_of_nonneg_right _ (by positivity)
-  have hsub : (Finset.univ.filter fun ω => P ω ∨ Q ω) ⊆
-      (Finset.univ.filter P) ∪ (Finset.univ.filter Q) := by
-    intro ω hω
-    simp only [mem_filter, mem_univ, true_and, mem_union] at hω ⊢
-    exact hω
-  exact_mod_cast (Finset.card_le_card hsub).trans (Finset.card_union_le _ _)
+  unfold restrictProb
+  split_ifs
+  · exact ENNReal.toReal_le_add (MeasureTheory.measure_union_le _ _)
+      (Probability.PMF.toOuterMeasure_ne_top _ _) (Probability.PMF.toOuterMeasure_ne_top _ _)
+  · simp
 
 private lemma exists_not_of_restrictProb_lt_one {V : Type*} [Fintype V] [DecidableEq V] {M : ℕ}
     (hM : 1 ≤ M) {P : (V → Fin (2 * M)) → Prop} (hlt : restrictProb M P < 1) :
     ∃ ω : V → Fin (2 * M), ¬ P ω := by
-  classical
   by_contra hall
   push Not at hall
-  have hden : (0 : ℝ) < (2 * M : ℝ) ^ Fintype.card V := by positivity
-  have h1 : restrictProb M P = 1 := by
-    rw [restrictProb_eq_div]
-    have hf : Finset.univ.filter P = Finset.univ := by
-      ext ω; simp [hall ω]
-    rw [hf, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, Nat.cast_pow, Nat.cast_mul,
-      Nat.cast_ofNat, div_self hden.ne']
-  linarith
+  linarith [restrictProb_eq_one_of_forall hM hall]
 
 /-- **Parametric SBI (2004) general (DAG-like) `Res(k)` lower bound** on an expanding `w`-CNF:
 whenever small `1 / M` random restrictions damage `Φ` with probability `< 1 / 2` and collapse
@@ -1948,30 +1734,14 @@ theorem sbi_resK_size_lower_bound_of_expanding {k n w m r M b s : ℕ}
           ¬ HasShallowTree (ls[idx]) (decodeRestrict M ω) (sbiHeight M k b)) ≤
         ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b := by
       refine Finset.sum_le_sum fun idx _ => ?_
-      have htw := DNF.termWidth_le_iff.mp (hpf.termWidth_le ls[idx] (List.getElem_mem idx.isLt))
-      let F' : DNF (Fin n) := ls[idx].map List.dedup
-      have htw' : ∀ t' ∈ F', t'.length ≤ k := by
-        intro t' ht'
-        obtain ⟨t, ht, rfl⟩ := List.mem_map.mp ht'
-        rw [← List.card_toFinset]
-        exact htw t ht
-      have heval_eq (σ : Fin n → Bool) : F'.eval σ = ls[idx].eval σ := by
-        rw [Bool.eq_iff_iff, DNF.eval_eq_true_iff, DNF.eval_eq_true_iff]
-        constructor
-        · rintro ⟨t', ht', hev⟩
-          obtain ⟨t, ht, rfl⟩ := List.mem_map.mp ht'
-          refine ⟨t, ht, (Term.eval_eq_true_iff σ t).mpr fun l hl => ?_⟩
-          exact (Term.eval_eq_true_iff σ t.dedup).mp hev l (List.mem_dedup.mpr hl)
-        · rintro ⟨t, ht, hev⟩
-          refine ⟨t.dedup, List.mem_map.mpr ⟨t, ht, rfl⟩,
-            (Term.eval_eq_true_iff σ t.dedup).mpr fun l hl => ?_⟩
-          exact (Term.eval_eq_true_iff σ t).mp hev l (List.mem_dedup.mp hl)
+      obtain ⟨hnorm_spec, hnorm_eval⟩ := normalizeDNF_spec (hpf.termWidth_le ls[idx]
+        (List.getElem_mem idx.isLt))
       have htree_iff (ω : Fin n → Fin (2 * M)) :
           HasShallowTree ls[idx] (decodeRestrict M ω) (sbiHeight M k b) ↔
-            HasShallowTree F' (decodeRestrict M ω) (sbiHeight M k b) :=
-        hasShallowTree_iff_of_eval_eq (fun σ => (heval_eq σ).symm) _ _
+            HasShallowTree (normalizeDNF ls[idx]) (decodeRestrict M ω) (sbiHeight M k b) :=
+        hasShallowTree_iff_of_eval_eq (fun σ => (hnorm_eval σ).symm) _ _
       exact (restrictProb_mono fun ω hbad => mt (htree_iff ω).mpr hbad).trans
-        (sbiSwitching_prob_le hM k b F' htw')
+        (sbiSwitching_prob_le hM k b (normalizeDNF ls[idx]) fun t ht => (hnorm_spec t ht).2)
     have h3 : ∑ _idx : Fin ls.length, (1 / 2 : ℝ) ^ b < 1 / 2 := by
       rw [Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
       have h2s : 2 * ls.length < 2 ^ b := by
