@@ -14,7 +14,6 @@ public import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Memoize
 import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Tactic.PMFSwap
 
 /-!
