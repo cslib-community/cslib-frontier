@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine
 public import Cslib.Computability.Machines.Turing.MultiTape.Deterministic
 public import Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RewindInput
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Tactic.Step
+-- Identify the explicit table with upstream's unexposed `MultiTapeTM.rewindInput`.
+import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RewindInput
+import Mathlib.Tactic.TypeStar
 
 /-!
 # Effect-free specializations of the common machine
@@ -126,51 +128,12 @@ def rewindInput (Symbol : Type*) :
     | .walk, some _ => ⟨-1, Fin.elim0, none, some .walk⟩
     | .walk, none => ⟨1, Fin.elim0, none, none⟩
 
-namespace RewindInput
-
-variable {input : List Symbol} {tapes : Fin 0 → ℤ → Option Symbol}
-  {heads : Fin 0 → ℤ} {out : List Symbol}
-
-private theorem transition (state : MultiTapeTM.RewindState) (symbol : Option Symbol)
-    (work : Fin 0 → Option Symbol) :
-    (rewindInput Symbol).toTM.tr state symbol work =
-      match state, symbol with
-      | .start, _ => ⟨-1, Fin.elim0, none, some .walk⟩
-      | .walk, some _ => ⟨-1, Fin.elim0, none, some .walk⟩
-      | .walk, none => ⟨1, Fin.elim0, none, none⟩ :=
-  by
-    simp only [toTM, rewindInput, ofTr, MultiTapeTM.tr_ofTr]
-    cases state <;> cases symbol <;> rfl
-
-private theorem step_eq {cfg : Cfg 0 Symbol MultiTapeTM.RewindState input}
-    {state : MultiTapeTM.RewindState} (hstate : cfg.state = some state) :
-    (rewindInput Symbol).toTM.step cfg =
-      let action := (rewindInput Symbol).toTM.tr state cfg.inputSymbol cfg.workTapeSymbols
-      ⟨action.state, moveInputPos cfg.inputPos action.inputTape, cfg.workTapes,
-        cfg.workTapePos, cfg.output⟩ := by
-  rw [MultiTapeTM.step_of_state hstate]
-  tm_step [toTM, rewindInput, ofTr]
-
-private theorem runFrom_walk (position : Fin (input.length + 2))
-    (hposition : position.val ≤ input.length) :
-    (rewindInput Symbol).toTM.runFrom
-        ⟨some .walk, position, tapes, heads, out⟩ (position.val + 1) =
-      ⟨none, 1, tapes, heads, out⟩ := by
-  induction hvalue : position.val generalizing position with
-  | zero =>
-      obtain rfl : position = 0 := Fin.ext hvalue
-      rw [MultiTapeTM.runFrom, Function.iterate_one, step_eq rfl,
-        inputSymbol_eq_none_of_boundary (.inl rfl)]
-      rw [transition]
-      rfl
-  | succ value ih =>
-      rw [MultiTapeTM.runFrom, Function.iterate_succ_apply, ← MultiTapeTM.runFrom, step_eq rfl,
-        inputSymbolInner value (by grind) (by omega)]
-      rw [transition]
-      exact ih (moveInputPos position .neg) (by grind [SignType.cast])
-        (by grind [SignType.cast])
-
-end RewindInput
+private theorem toTM_rewindInput (Symbol : Type*) :
+    (rewindInput Symbol).toTM = MultiTapeTM.rewindInput Symbol := by
+  have hwork : (Fin.elim0 : Fin 0 → Option (Option Symbol) × SignType) = nofun :=
+    Subsingleton.elim _ _
+  simp only [rewindInput, toTM_ofTr, MultiTapeTM.rewindInput, hwork]
+  rfl
 
 /-- From its explicit initial state at input position `position`, the rewinder halts after
 `position - 1 + 2` steps with the input head at position `1` and everything else unchanged. -/
@@ -179,12 +142,10 @@ theorem runFrom_rewindInput {input : List Symbol} (position : Fin (input.length 
     (rewindInput Symbol).toTM.runFrom
         ⟨some (rewindInput Symbol).initial, position, tapes, heads, out⟩
         (position.val - 1 + 2) = ⟨none, 1, tapes, heads, out⟩ := by
-  have hposition : (moveInputPos position .neg).val = position.val - 1 := by
-    grind [SignType.cast]
-  rw [MultiTapeTM.runFrom, Function.iterate_succ_apply, RewindInput.step_eq rfl,
-    ← MultiTapeTM.runFrom, ← hposition]
-  rw [RewindInput.transition]
-  exact RewindInput.runFrom_walk (moveInputPos position .neg) (by omega)
+  change (rewindInput Symbol).toTM.runFrom
+      ⟨some (rewindInput Symbol).toTM.q₀, position, tapes, heads, out⟩ _ = _
+  rw [toTM_rewindInput]
+  exact MultiTapeTM.runFrom_rewindInput position tapes heads out
 
 /-- Recover the nondeterministic upstream transition relation from the set of permitted actions. -/
 def toNTM (machine : MultiTapeMachine k Symbol State Empty Set) : MultiTapeNTM k Symbol State where

@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.Palindrome.Manacher
-public import CslibFrontier.Computability.WordRAM.Copy
 public import CslibFrontier.Computability.WordRAM.ListOutput
 
-import CslibFrontier.Computability.WordRAM.CountingLoop
-import CslibFrontier.Computability.WordRAM.SymbolicExec.Call
+import CslibFrontier.Computability.WordRAM.Copy
+import CslibFrontier.Computability.WordRAM.MemoryView
+import CslibFrontier.Computability.WordRAM.SymbolicExec.Havoc
 
 /-!
 # Manacher's Algorithm in Linear Time on the Word RAM
@@ -32,7 +32,7 @@ arrays (`State.init xs`), proving linear `O(|xs|)` instruction bounds:
 
 Every mirror index computation, array read and write, character load and equality test, argmax
 comparison, output copy, loop test, and final `halt` is charged by the machine semantics. The
-linear bound for the main loop uses `ExecWithin.loop_potential` with potential
+linear bound for the main loop uses `WP.loop_potential` with potential
 `11 * (|xs| - R) + 38 * (2 * |xs| + 1 - c)`, paying for each successful outward character match by
 the strictly advancing right endpoint `R` of the furthest palindrome seen so far.
 
@@ -237,133 +237,84 @@ def longestProgram : Program .standard 16 := longestCode.program out
 
 /-! ## Execution of the extension loop -/
 
-private theorem while_extBody_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2))
-    (l₀ : ℕ) :
-    ∀ x : Data 16,
-      x.regs zero = 0 →
-      x.regs one = 1 →
-      x.regs len = xs.length →
-      x.regs go = 1 →
-      x.regs regl = l₀ →
-      l₀ ≤ xs.length →
-      x.regs regr ≤ xs.length →
-      x.regs ext + l₀ ≤ xs.length →
-      Block.HoldsList 1 xs x.mem →
-      ∃ y, ExecWithin w (.loop (.lt zero go) extBody) x y
-          (11 * extend xs.toArray l₀ (x.regs regr) + 12) ∧
-        y.regs ext = x.regs ext + extend xs.toArray l₀ (x.regs regr) ∧
-        y.regs regr = x.regs regr + extend xs.toArray l₀ (x.regs regr) ∧
-        y.mem = x.mem := by
-  induction l₀ with
-  | zero =>
-    intro x hz _ _ hgo hl₀ _ _ _ _
-    have hc : (Cond.lt zero go).Holds x := by simp only [Cond.holds_lt, hz, hgo]; omega
-    let x₁ := x.set go 0
-    have hb : ExecWithin w extBody x x₁ 3 := by
-      wram_exec [extBody, hz, hl₀]
-    have hstop : ¬(Cond.lt zero go).Holds x₁ := by simp +decide [Cond.holds_lt, x₁, hz]
-    exact ⟨x₁, (ExecWithin.loop_once hc hb hstop).mono (by simp only [extend]; omega),
-      by simp +decide [x₁, extend], by simp +decide [x₁, extend], rfl⟩
-  | succ l ih =>
-    intro x hz ho hlen hgo hl₀ hl_le hr_le hext_le hxs
-    have hc : (Cond.lt zero go).Holds x := by simp only [Cond.holds_lt, hz, hgo]; omega
-    have hsz : xs.toArray.size = xs.length := List.size_toArray
-    by_cases hr : x.regs regr < xs.length
-    · have hl_lt : l < xs.length := by omega
-      have hreadL : x.mem (l + 1) = xs[l] := by
-        simpa only [Nat.add_comm 1 l] using hxs.get l hl_lt
-      have hreadR : x.mem (x.regs regr + 1) = xs[x.regs regr] := by
-        simpa only [Nat.add_comm 1 (x.regs regr)] using hxs.get (x.regs regr) hr
-      have hf_r1 : Fits w (x.regs regr + 1) := hw.of_le (by omega)
-      have hf_l : Fits w l := hw.of_le (by omega)
-      have hf_ext1 : Fits w (x.regs ext + 1) := hw.of_le (by omega)
-      have harrL : xs.toArray[l]'(by omega) = xs[l] := List.getElem_toArray _
-      have harrR : xs.toArray[x.regs regr]'(by omega) = xs[x.regs regr] := List.getElem_toArray _
-      by_cases hEq : xs[l] = xs[x.regs regr]
-      · let x₁ := (((((x.set t0 (x.regs regr + 1)).set t1 xs[l]).set t0 xs[x.regs regr]).set
-            regl l).set regr (x.regs regr + 1)).set ext (x.regs ext + 1)
-        have hb : ExecWithin w extBody x x₁ 9 := by
-          wram_exec [extBody, hz, ho, hlen, hl₀, hr, hreadL, hreadR, hEq, hf_r1, hf_l, hf_ext1]
-          dsimp only [x₁]; rw [hEq]
-        have hext_eq : extend xs.toArray (l + 1) (x.regs regr) =
-            extend xs.toArray l (x.regs regr + 1) + 1 := by
-          simp only [extend, hsz, hr, hl_lt, and_self, ↓reduceDIte, harrL, harrR, hEq, ↓reduceIte]
-        obtain ⟨y, hy, hy_ext, hy_r, hy_mem⟩ := ih x₁
-          (by simp +decide [x₁, hz])
-          (by simp +decide [x₁, ho])
-          (by simp +decide [x₁, hlen])
-          (by simp +decide [x₁, hgo])
-          (by simp +decide [x₁])
-          (by omega)
-          (by simp +decide [x₁]; omega)
-          (by simp +decide [x₁]; omega)
-          hxs
-        have hx₁_r : x₁.regs regr = x.regs regr + 1 := by simp +decide [x₁]
-        have hx₁_e : x₁.regs ext = x.regs ext + 1 := by simp +decide [x₁]
-        rw [hx₁_r] at hy hy_ext hy_r
-        rw [hx₁_e] at hy_ext
-        exact ⟨y, (ExecWithin.loop_iter hc hb hy).mono (by rw [hext_eq]; omega),
-          by rw [hext_eq]; omega, by rw [hext_eq]; omega, hy_mem⟩
-      · let x₁ := (((x.set t0 (x.regs regr + 1)).set t1 xs[l]).set t0 xs[x.regs regr]).set go 0
-        have hb : ExecWithin w extBody x x₁ 8 := by
-          wram_exec [extBody, hz, ho, hlen, hl₀, hr, hreadL, hreadR, hEq, hf_r1]
-        have hstop : ¬(Cond.lt zero go).Holds x₁ := by simp +decide [Cond.holds_lt, x₁, hz]
-        have hext_eq : extend xs.toArray (l + 1) (x.regs regr) = 0 := by
-          simp only [extend, hsz, hr, hl_lt, and_self, ↓reduceDIte, harrL, harrR, hEq, ↓reduceIte]
-        exact ⟨x₁, (ExecWithin.loop_once hc hb hstop).mono (by rw [hext_eq]),
-          by simp +decide [x₁, hext_eq], by simp +decide [x₁, hext_eq], rfl⟩
-    · let x₁ := x.set go 0
-      have hb : ExecWithin w extBody x x₁ 4 := by
-        wram_exec [extBody, hz, hlen, hl₀, hr]
-      have hstop : ¬(Cond.lt zero go).Holds x₁ := by simp +decide [Cond.holds_lt, x₁, hz]
-      have hext_eq : extend xs.toArray (l + 1) (x.regs regr) = 0 := by
-        have hnot : ¬(x.regs regr < xs.toArray.size ∧ l < xs.toArray.size) := by rw [hsz]; omega
-        simp only [extend, hnot, ↓reduceDIte]
-      exact ⟨x₁, (ExecWithin.loop_once hc hb hstop).mono (by rw [hext_eq]; omega),
-        by simp +decide [x₁, hext_eq], by simp +decide [x₁, hext_eq], rfl⟩
-
-private theorem extLoop_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2))
+private theorem extLoop_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (xs.length + 1))
     (x : Data 16)
     (hz : x.regs zero = 0) (ho : x.regs one = 1) (hlen : x.regs len = xs.length)
-    (hl : x.regs regl ≤ xs.length) (hr : x.regs regr ≤ xs.length)
-    (hxs : Block.HoldsList 1 xs x.mem) :
+    (hl : x.regs regl ≤ xs.length) (hxs : Block.HoldsList 1 xs x.mem) :
     ∃ y, ExecWithin w extLoop x y
         (11 * extend xs.toArray (x.regs regl) (x.regs regr) + 14) ∧
-      y.regs ext = extend xs.toArray (x.regs regl) (x.regs regr) ∧
       y.regs regr = x.regs regr + extend xs.toArray (x.regs regl) (x.regs regr) ∧
       y.mem = x.mem := by
-  have h1 : Fits w 1 := hw.of_le (by omega)
-  let x₀ := (x.set ext 0).set go 1
-  have hx₀_r : x₀.regs regr = x.regs regr := by simp +decide [x₀]
-  have hx₀_l : x₀.regs regl = x.regs regl := by simp +decide [x₀]
-  have hx₀_e : x₀.regs ext = 0 := by simp +decide [x₀]
-  obtain ⟨y, hy, hy_ext, hy_r, hy_mem⟩ := while_extBody_spec xs hw (x.regs regl) x₀
-    (by simp +decide [x₀, hz])
-    (by simp +decide [x₀, ho])
-    (by simp +decide [x₀, hlen])
-    (by simp +decide [x₀])
-    hx₀_l
-    hl
-    (by rwa [hx₀_r])
-    (by rw [hx₀_e, Nat.zero_add]; exact hl)
-    hxs
-  rw [hx₀_r] at hy hy_ext hy_r
-  rw [hx₀_e, Nat.zero_add] at hy_ext
-  unfold extLoop
-  exact ⟨y, ((ExecWithin.const (fits_zero w)).seq ((ExecWithin.const h1).seq hy)).mono (by omega),
-    hy_ext, hy_r, hy_mem⟩
+  let l₀ := x.regs regl
+  let r₀ := x.regs regr
+  let e := extend xs.toArray l₀ r₀
+  let I (st : Data 16) : Prop :=
+    st.regs ext + st.regs regl = l₀ ∧
+    st.regs regr + extend xs.toArray (st.regs regl) (st.regs regr) = r₀ + e ∧
+    (st.regs go = 0 → extend xs.toArray (st.regs regl) (st.regs regr) = 0) ∧
+    st.regs go ≤ 1 ∧ st.mem = x.mem
+  let Φ (st : Data 16) : ℕ :=
+    11 * extend xs.toArray (st.regs regl) (st.regs regr) + 10 * st.regs go
+  refine WP.exists_execWithin ?_
+  wram_exec * [extLoop]
+  refine WP.loop_potential I Φ ?_ ?_ ?_
+  · refine ⟨by wram_simp [l₀], by wram_simp [l₀, r₀, e],
+      fun h => by wram_simp at h, by wram_simp, rfl⟩
+  · intro v m ⟨hext_sum, hr_sum, _, hgo_le, hmem⟩ hc_go
+    wram_simp [Cond.holds_lt, hz] at hc_go
+    wram_simp at hext_sum hr_sum hgo_le hmem
+    have hgo_eq : v go = 1 := by omega
+    have hstop_branch {z : Data 16} {t : ℕ} (ht : t ≤ 8)
+        (h0 : extend xs.toArray (v regl) (v regr) = 0)
+        (hz : z.regs regl = v regl ∧ z.regs regr = v regr ∧ z.regs ext = v ext ∧
+          z.regs go = 0 ∧ z.mem = x.mem) :
+        I z ∧ t + 2 + Φ z ≤ Φ (((x.set ext 0).set go 1).havoc extBody v m) := by
+      obtain ⟨hzl, hzr, hze, hzg, hzm⟩ := hz
+      refine ⟨⟨by omega, by rw [hzl, hzr, hr_sum], fun _ => by rw [hzl, hzr, h0],
+        by omega, hzm⟩, ?_⟩
+      wram_simp [Φ, hzl, hzr, hzg, hgo_eq, h0]
+      omega
+    cases hv : v regl with
+    | zero =>
+      wram_exec * [extBody, hv, hmem]
+      exact hstop_branch (by omega) (by simp only [hv, extend]) (by wram_simp [hv, hmem])
+    | succ l =>
+      by_cases hrr : v regr < xs.length
+      · have hl_lt : l < xs.length := by omega
+        have hL : x.mem (l + 1) = xs[l] := by simpa only [Nat.add_comm 1 l] using hxs.get l hl_lt
+        have hR : x.mem (v regr + 1) = xs[v regr] := by
+          simpa only [Nat.add_comm 1 (v regr)] using hxs.get (v regr) hrr
+        have hext_def : extend xs.toArray (v regl) (v regr) =
+            if xs[l] = xs[v regr] then extend xs.toArray l (v regr + 1) + 1 else 0 := by
+          simp only [hv, extend, List.size_toArray, hrr, hl_lt, and_self, ↓reduceDIte,
+            List.getElem_toArray]
+        wram_exec * [extBody, hv, hmem, hrr, hL, hR]
+        · simp only [hc, ↓reduceIte] at hext_def
+          wram_simp [I, Φ, hgo_eq, hext_def, hmem, Nat.succ_sub_one]
+          exact ⟨⟨by omega, by omega, False.elim⟩, by omega⟩
+        · simp only [hc, ↓reduceIte] at hext_def
+          exact hstop_branch le_rfl hext_def (by wram_simp [hv, hmem])
+      · have h0 : extend xs.toArray (v regl) (v regr) = 0 := by
+          simp only [hv, extend, List.size_toArray, hrr, false_and, ↓reduceDIte]
+        wram_exec * [extBody, hv, hmem, hrr]
+        exact hstop_branch (by omega) h0 (by wram_simp [hv, hmem])
+  · intro v m ⟨_, hr_sum, hdone, _, hmem⟩ hstop
+    wram_simp [Cond.holds_lt, hz] at hstop
+    wram_simp [l₀, r₀, e] at hr_sum hdone hmem ⊢
+    have h0 := hdone (by omega)
+    exact ⟨by wram_simp [Φ, l₀, r₀, e, le_rfl], by omega, hmem⟩
 
 /-! ## Execution of the main Manacher loop -/
 
+private structure RadiiRegs (n : ℕ) (x : Data 16) : Prop where
+  zero_eq : x.regs zero = 0
+  one_eq : x.regs one = 1
+  two_eq : x.regs two = 2
+  len_eq : x.regs len = n
+  limit_eq : x.regs limit = 2 * n + 1
+  radBase_eq : x.regs radBase = n + 2
+
 private structure RadiiInv (xs : List ℕ) (y : Data 16) : Prop where
-  zero_eq : y.regs zero = 0
-  one_eq : y.regs one = 1
-  two_eq : y.regs two = 2
-  len_eq : y.regs len = xs.length
-  limit_eq : y.regs limit = 2 * xs.length + 1
-  out_eq : y.regs out = xs.length + 1
-  radBase_eq : y.regs radBase = xs.length + 2
-  c_pos : 1 ≤ y.regs regc
   c_le : y.regs regc ≤ 2 * xs.length + 1
   C_lt_c : y.regs regC < y.regs regc
   R_eq : y.regs regR = (y.regs regC + 1) / 2 + radius xs (y.regs regC)
@@ -371,167 +322,114 @@ private structure RadiiInv (xs : List ℕ) (y : Data 16) : Prop where
   hdr_eq : y.mem (xs.length + 1) = 2 * xs.length + 1
   rad_holds : ∀ j < y.regs regc, y.mem (xs.length + 2 + j) = radius xs j
 
-private theorem radiiSetup_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2)) :
-    ∃ y, ExecWithin w radiiSetup (Data.init xs) y 13 ∧ RadiiInv xs y := by
-  let x : Data 16 := Data.init xs
-  have h1 : Fits w 1 := hw.of_le (by omega)
-  have h2 : Fits w 2 := hw.of_le (by omega)
-  have h2n : Fits w (2 * xs.length) := hw.of_le (by omega)
-  have h2n1 : Fits w (2 * xs.length + 1) := hw.of_le (by omega)
-  have hn1 : Fits w (xs.length + 1) := hw.of_le (by omega)
-  have hn2 : Fits w (xs.length + 2) := hw.of_le (by omega)
-  refine WP.exists_execWithin ?_
-  wram_exec [radiiSetup, x, Data.init_regs, Data.init_mem_zero, h1, h2, h2n, h2n1, hn1, hn2]
-  refine ⟨by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp, by wram_simp,
-    by wram_simp, by wram_simp, by wram_simp, by wram_simp, ?_, ?_, ?_, ?_⟩
-  · wram_simp
-    have := radius_le_half xs 0
-    omega
-  · intro i
-    have hi : i.val < xs.length := i.isLt
-    wram_simp [Data.write_mem, Block.read]
-    rw [Function.update_of_ne (by omega), Function.update_of_ne (by omega),
-      Nat.add_comm, Data.init_mem_succ]
-    simp only [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]; rfl
-  · wram_simp [Data.write_mem]
-    rw [Function.update_of_ne (by omega), Function.update_self]
-  · intro j hj
-    wram_simp at hj
-    obtain rfl : j = 0 := by omega
-    have := radius_le_half xs 0
-    wram_simp [Data.write_mem]
-    rw [show xs.length + 2 + 0 = xs.length + 1 + 1 by omega, Function.update_self]
-    omega
-
 private def radiiPotential (n : ℕ) (y : Data 16) : ℕ :=
   11 * (n - y.regs regR) + 38 * (2 * n + 1 - y.regs regc)
 
 private theorem manacherBody_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2))
-    (x : Data 16) (hx : RadiiInv xs x) (hc : (Cond.lt regc limit).Holds x) :
-    ∃ y T, ExecWithin w manacherBody x y T ∧ RadiiInv xs y ∧
-      T + 2 + radiiPotential xs.length y ≤ radiiPotential xs.length x := by
+    (x : Data 16) (hr : RadiiRegs xs.length x) (hx : RadiiInv xs x)
+    (hc : (Cond.lt regc limit).Holds x) :
+    WP w manacherBody x fun y T =>
+      RadiiInv xs y ∧ T + 2 + radiiPotential xs.length y ≤ radiiPotential xs.length x := by
   have hc_lt : x.regs regc < 2 * xs.length + 1 := by
-    simpa only [Cond.holds_lt, hx.limit_eq] using hc
+    simpa only [Cond.holds_lt, hr.limit_eq] using hc
   have hCc : x.regs regC < x.regs regc := hx.C_lt_c
-  have hc_pos : 1 ≤ x.regs regc := hx.c_pos
+  have hR_eq : x.regs regR = (x.regs regC + 1) / 2 + radius xs (x.regs regC) := hx.R_eq
   have hRn : x.regs regR ≤ xs.length := by
-    rw [hx.R_eq]
+    rw [hR_eq]
     exact add_radius_le_length xs (by omega)
   have hmirror_idx : x.regs regC - (x.regs regc - x.regs regC) = 2 * x.regs regC - x.regs regc := by
     omega
-  have hmc_lt : 2 * x.regs regC - x.regs regc < x.regs regc := by omega
   have hrad_m : x.mem (xs.length + 2 + (2 * x.regs regC - x.regs regc)) =
       radius xs (2 * x.regs regC - x.regs regc) :=
-    hx.rad_holds _ hmc_lt
+    hx.rad_holds _ (by omega)
   have hmirror := min_radius_mirror (w := xs) (C := x.regs regC) (c := x.regs regc)
     (by omega) hx.R_eq hRn
-  have hf_sub1 : Fits w (x.regs regc - x.regs regC) := hw.of_le (by omega)
-  have hf_sub2 : Fits w (2 * x.regs regC - x.regs regc) := hw.of_le (by omega)
-  have hf_radm : Fits w (xs.length + 2 + (2 * x.regs regC - x.regs regc)) := hw.of_le (by omega)
-  have hf_c1 : Fits w (x.regs regc + 1) := hw.of_le (by omega)
-  have hf_c1_div : Fits w ((x.regs regc + 1) / 2) := hw.of_le (by omega)
-  have hf_b : Fits w (x.regs regR - (x.regs regc + 1) / 2) := hw.of_le (by omega)
-  have hf_radc : Fits w (xs.length + 2 + x.regs regc) := hw.of_le (by omega)
-  by_cases hlt : radius xs (2 * x.regs regC - x.regs regc) < x.regs regR - (x.regs regc + 1) / 2
-  · have hrad_c : radius xs (x.regs regc) = radius xs (2 * x.regs regC - x.regs regc) := by omega
-    refine exists_comm.mp ⟨11, WP.exists_execWithin ?_⟩
-    wram_exec [manacherBody, readAt, writeAt,
-      hx.one_eq, hx.two_eq, hx.radBase_eq, hmirror_idx, hrad_m, hlt,
-      hf_sub1, hf_sub2, hf_radm, hf_c1, hf_c1_div, hf_b, hf_radc]
-    refine ⟨⟨by wram_simp [hx.zero_eq], by wram_simp [hx.one_eq], by wram_simp [hx.two_eq],
-      by wram_simp [hx.len_eq], by wram_simp [hx.limit_eq], by wram_simp [hx.out_eq],
-      by wram_simp [hx.radBase_eq], by wram_simp, by wram_simp; omega,
-      by wram_simp; omega, by wram_simp [hx.R_eq], ?_, ?_, ?_⟩, ?_⟩
-    · exact hx.input_holds.frame fun a ha1 ha2 => by wram_simp
-    · wram_simp [hx.hdr_eq]
+  have hinv {z : Data 16} (hzc : z.regs regc = x.regs regc + 1)
+      (hzC : z.regs regC ≤ x.regs regc)
+      (hzR : z.regs regR = (z.regs regC + 1) / 2 + radius xs (z.regs regC))
+      (hzmem : z.mem = Function.update x.mem (xs.length + 2 + x.regs regc)
+        (radius xs (x.regs regc))) : RadiiInv xs z := by
+    refine ⟨by omega, by omega, hzR, ?_, ?_, ?_⟩
+    · rw [hzmem]
+      ram_keep hx.input_holds
+    · rw [hzmem, Function.update_of_ne (by omega)]
+      exact hx.hdr_eq
     · intro j hj
-      wram_simp at hj
+      rw [hzmem]
       by_cases hjc : j = x.regs regc
       · subst hjc
-        wram_simp [hrad_c]
-      · wram_simp
+        simp
+      · rw [Function.update_of_ne (by omega)]
         exact hx.rad_holds j (by omega)
-    · unfold radiiPotential
-      wram_simp
-      omega
+  wram_exec * [manacherBody, readAt, writeAt, hmirror_idx, hrad_m]
+  · have hrad_c : radius xs (x.regs regc) = radius xs (2 * x.regs regC - x.regs regc) := by omega
+    refine ⟨hinv (by wram_simp) (by wram_simp [Nat.le_of_lt hCc]) (by wram_simp [hx.R_eq])
+      (by wram_simp [Data.set_mem, Data.write_mem, hrad_c]), ?_⟩
+    unfold radiiPotential
+    wram_simp
+    omega
   · let b := x.regs regR - (x.regs regc + 1) / 2
-    have hb_def : x.regs regR - (x.regs regc + 1) / 2 = b := rfl
-    have hb_le_rad : b ≤ radius xs (x.regs regc) := by omega
     have hrad_c_le : (x.regs regc + 1) / 2 + radius xs (x.regs regc) ≤ xs.length :=
       add_radius_le_length xs (by omega)
-    have hr0_le : (x.regs regc + 1) / 2 + b ≤ xs.length := by omega
-    have hl0_le : x.regs regc / 2 - b ≤ xs.length := by omega
-    have hf_c_div : Fits w (x.regs regc / 2) := hw.of_le (by omega)
-    have hf_l0 : Fits w (x.regs regc / 2 - b) := hw.of_le (by omega)
-    have hf_r0 : Fits w ((x.regs regc + 1) / 2 + b) := hw.of_le (by omega)
-    let e := extend xs.toArray (x.regs regc / 2 - b) ((x.regs regc + 1) / 2 + b)
-    have hbe_eq : b + e = radius xs (x.regs regc) := by
+    have hbe : b + extend xs.toArray (x.regs regc / 2 - b) ((x.regs regc + 1) / 2 + b) =
+        radius xs (x.regs regc) := by
       simpa only [List.toList_toArray] using
-        add_extend (w := xs.toArray) (c := x.regs regc) hb_le_rad
-    have hR' : (x.regs regc + 1) / 2 + b + e =
-        (x.regs regc + 1) / 2 + radius xs (x.regs regc) := by omega
-    have hR'_le : (x.regs regc + 1) / 2 + b + e ≤ xs.length := by omega
-    have hsub_rad : (x.regs regc + 1) / 2 + b + e - (x.regs regc + 1) / 2 =
-        radius xs (x.regs regc) := by omega
-    have hf_radval : Fits w (radius xs (x.regs regc)) := hw.of_le (by omega)
-    refine exists_comm.mp ⟨11 * e + 36, WP.exists_execWithin ?_⟩
-    unfold manacherBody readAt writeAt
-    wram_exec [hx.one_eq, hx.two_eq, hx.radBase_eq, hmirror_idx, hrad_m, hlt,
-      hb_def, hf_sub1, hf_sub2, hf_radm, hf_c1, hf_c1_div, hf_b, hf_c_div, hf_l0, hf_r0]
-    wram_call (extLoop_spec xs hw _
-      (by wram_simp [hx.zero_eq])
-      (by wram_simp [hx.one_eq])
-      (by wram_simp [hx.len_eq])
-      (by wram_simp; exact hl0_le)
-      (by wram_simp; exact hr0_le)
-      hx.input_holds)
-      with x₂ ⟨hx₂_ext, hx₂_r, hx₂_mem⟩
-    have ⟨hx₂_zero, hx₂_one, hx₂_two, hx₂_len, hx₂_limit, hx₂_out, hx₂_radBase, hx₂_c⟩ :
-        x₂.regs zero = 0 ∧ x₂.regs one = 1 ∧ x₂.regs two = 2 ∧ x₂.regs len = xs.length ∧
-        x₂.regs limit = 2 * xs.length + 1 ∧ x₂.regs out = xs.length + 1 ∧
-        x₂.regs radBase = xs.length + 2 ∧ x₂.regs regc = x.regs regc := by
-      regs_frame
-    have hx₂_r' : x₂.regs regr = (x.regs regc + 1) / 2 + b + e := by
-      wram_simp at hx₂_r
-      exact hx₂_r
-    wram_exec [hx₂_one, hx₂_two, hx₂_radBase, hx₂_c, hx₂_r', hsub_rad,
-      hf_c1, hf_c1_div, hf_radval, hf_radc]
-    refine ⟨⟨by wram_simp [hx₂_zero], by wram_simp [hx₂_one], by wram_simp [hx₂_two],
-        by wram_simp [hx₂_len], by wram_simp [hx₂_limit], by wram_simp [hx₂_out],
-        by wram_simp [hx₂_radBase], by wram_simp [hx₂_c],
-        by wram_simp [hx₂_c]; omega, by wram_simp [hx₂_c]; omega,
-        by wram_simp [hx₂_c, hx₂_r', hR'], ?_, ?_, ?_⟩, ?_⟩
-    · exact hx.input_holds.frame fun a ha1 ha2 => by
-        wram_simp [hx₂_mem, hx₂_radBase, hx₂_c]
-    · wram_simp [hx₂_mem, hx₂_radBase, hx₂_c, hx.hdr_eq]
-    · intro j hj
-      wram_simp [hx₂_c] at hj
-      by_cases hjc : j = x.regs regc
-      · subst hjc
-        wram_simp [hx₂_mem, hx₂_radBase, hx₂_c]
-      · wram_simp [hx₂_mem, hx₂_radBase, hx₂_c]
-        exact hx.rad_holds j (by omega)
-    · unfold radiiPotential
-      wram_simp [hx₂_c, hx₂_r']
+        add_extend (w := xs.toArray) (c := x.regs regc) (by omega : b ≤ radius xs (x.regs regc))
+    wram_call (extLoop_spec xs (hw.of_le (by omega)) ..) framed
+      [hr.zero_eq, hr.one_eq, hr.len_eq, hx.input_holds] with v m ⟨hv_r, hm_eq⟩
+    have hv_r' : v regr = (x.regs regc + 1) / 2 + radius xs (x.regs regc) := by
+      dsimp only [b] at hbe
+      rw [hR_eq] at hbe
       omega
+    have hsub_rad : v regr - (x.regs regc + 1) / 2 = radius xs (x.regs regc) := by omega
+    wram_exec * [writeAt, hv_r', hsub_rad]
+    refine ⟨hinv (by wram_simp) (by wram_simp [le_rfl]) (by wram_simp [hv_r'])
+      (by wram_simp [Data.set_mem, Data.write_mem, Data.havoc_mem, hm_eq, hsub_rad]), ?_⟩
+    unfold radiiPotential
+    wram_simp [hv_r']
+    omega
 
 private theorem radiiCode_inv_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2)) :
     ∃ y, ExecWithin w radiiCode (Data.init xs) y (87 * xs.length + 15) ∧
-      RadiiInv xs y ∧ y.regs regc = 2 * xs.length + 1 := by
-  obtain ⟨x₀, hsetup, hx₀⟩ := radiiSetup_spec xs hw
-  obtain ⟨y, hloop, hy, hstop⟩ := ExecWithin.loop_potential
-    (cond := .lt regc limit) (body := manacherBody)
-    (RadiiInv xs) (radiiPotential xs.length)
-    (fun s hs hc => manacherBody_spec xs hw s hs hc) hx₀
-  have hc_end : y.regs regc = 2 * xs.length + 1 := by
-    have := hy.c_le
-    simp only [Cond.holds_lt, hy.limit_eq] at hstop
-    omega
-  have hpot₀ : radiiPotential xs.length x₀ ≤ 87 * xs.length := by
-    have := hx₀.c_pos
-    unfold radiiPotential
-    omega
-  exact ⟨y, (hsetup.seq hloop).mono (by omega), hy, hc_end⟩
+      RadiiRegs xs.length y ∧ y.regs out = xs.length + 1 ∧
+      Block.HoldsList 1 xs y.mem ∧
+      y.mem (xs.length + 1) = 2 * xs.length + 1 ∧
+      ∀ j < 2 * xs.length + 1, y.mem (xs.length + 2 + j) = radius xs j := by
+  have hs_init : Block.HoldsList 1 xs (Data.init xs : Data 16).mem :=
+    (outputList_eq_iff.mp (outputList_init xs)).2
+  refine WP.exists_execWithin ?_
+  wram_exec * [radiiCode, radiiSetup, Data.init_regs, Data.init_mem_zero]
+  refine WP.loop_potential (RadiiInv xs) (radiiPotential xs.length) ?_ ?_ ?_
+  · refine ⟨by wram_simp, by wram_simp, ?_, ?_, ?_, ?_⟩
+    · have := radius_le_half xs 0
+      wram_simp
+      omega
+    · wram_simp [Data.set_mem, Data.write_mem]
+      ram_keep hs_init
+    · wram_simp [Data.set_mem, Data.write_mem]
+      rw [Function.update_of_ne (by omega), Function.update_self]
+    · intro j hj
+      wram_simp at hj
+      obtain rfl : j = 0 := by omega
+      have := radius_le_half xs 0
+      wram_simp [Data.set_mem, Data.write_mem]
+      rw [show xs.length + 2 + 0 = xs.length + 1 + 1 by omega, Function.update_self]
+      omega
+  · intro v m hinv hc
+    exact manacherBody_spec xs hw _ (by regs_frame) hinv hc
+  · intro v m hinv hstop
+    have hc_end : v regc = 2 * xs.length + 1 := by
+      have := hinv.c_le
+      wram_simp [Cond.holds_lt] at hstop this
+      omega
+    refine ⟨?_, by regs_frame, by regs_frame, hinv.input_holds, hinv.hdr_eq, ?_⟩
+    · unfold radiiPotential
+      wram_simp
+      omega
+    · intro j hj
+      apply hinv.rad_holds
+      wram_simp [hc_end]
+      exact hj
 
 /-- **All-centers Manacher on the word RAM.** Starting from `Data.init xs` at any word width `w`
 with `Fits w (3 * xs.length + 2)`, `radiiCode` executes within `87 * xs.length + 15` instructions
@@ -543,19 +441,21 @@ theorem radiiCode_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (3 * xs.length + 2
       y.regs out = xs.length + 1 ∧
       Fits w (y.regs out + (manacher xs.toArray).toList.length) ∧
       Block.HoldsList 1 xs y.mem := by
-  obtain ⟨y, hy_exec, hy, hc_end⟩ := radiiCode_inv_exec xs hw
+  obtain ⟨y, hy_exec, _, hy_out, hy_in, hy_hdr, hy_rad⟩ := radiiCode_inv_exec xs hw
   have hlen_rad : (manacher xs.toArray).toList.length = 2 * xs.length + 1 := by
     rw [Array.length_toList, size_manacher, List.size_toArray]
-  refine ⟨y, hy_exec, ?_, hy.out_eq, by rw [hy.out_eq, hlen_rad]; exact hw.of_le (by omega),
-    hy.input_holds⟩
-  rw [hy.out_eq, outputList_eq_iff]
-  refine ⟨by rw [hy.hdr_eq, hlen_rad], fun i => ?_⟩
-  have hi : i.val < 2 * xs.length + 1 := by simpa only [hlen_rad] using i.isLt
-  have hi' : i.val < (manacher xs.toArray).size := by
-    rw [size_manacher, List.size_toArray]; exact hi
-  change y.mem (xs.length + 1 + 1 + i.val) = (manacher xs.toArray).toList[i.val]
-  rw [show xs.length + 1 + 1 + i.val = xs.length + 2 + i.val by omega,
-    hy.rad_holds i.val (by omega), Array.getElem_toList, getElem_manacher xs.toArray hi']
+  refine ⟨y, hy_exec, ?_, hy_out, ?_, hy_in⟩
+  · rw [hy_out, outputList_eq_iff]
+    refine ⟨by rw [hy_hdr, hlen_rad], fun i => ?_⟩
+    have hi : i.val < 2 * xs.length + 1 := by simpa only [hlen_rad] using i.isLt
+    have hi' : i.val < (manacher xs.toArray).size := by
+      rw [size_manacher, List.size_toArray]
+      exact hi
+    change y.mem (xs.length + 1 + 1 + i.val) = (manacher xs.toArray).toList[i.val]
+    rw [show xs.length + 1 + 1 + i.val = xs.length + 2 + i.val by omega,
+      hy_rad i.val hi, Array.getElem_toList, getElem_manacher xs.toArray hi']
+  · rw [hy_out, hlen_rad]
+    exact hw.of_le (by omega)
 
 /-- `radiiProgram` computes `(manacher xs.toArray).toList` in `87 * |xs| + 16` instructions on
 every fitting word array at every word width fitting `3 * |xs| + 2`. -/
@@ -568,10 +468,12 @@ theorem radiiProgram_computesListInTime :
 
 /-! ## Longest palindromic span and factor -/
 
-private theorem copyBank_injective : Function.Injective copyBank := by decide
-
 private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (4 * xs.length + 4))
-    (y₁ : Data 16) (hy₁ : RadiiInv xs y₁) (hc_end : y₁.regs regc = 2 * xs.length + 1) :
+    (y₁ : Data 16)
+    (hz : y₁.regs zero = 0) (ho : y₁.regs one = 1) (h2 : y₁.regs two = 2)
+    (hlim : y₁.regs limit = 2 * xs.length + 1) (hrb : y₁.regs radBase = xs.length + 2)
+    (hxs : Block.HoldsList 1 xs y₁.mem)
+    (hrad : ∀ j < 2 * xs.length + 1, y₁.mem (xs.length + 2 + j) = radius xs j) :
     ∃ y, ExecWithin w extractLongestCode y₁ y (29 * xs.length + 21) ∧
       y.regs regl = (longestPalindromeSpan xs.toArray).start ∧
       y.regs regr = (longestPalindromeSpan xs.toArray).stop ∧
@@ -580,151 +482,69 @@ private theorem extractLongestCode_spec {w : ℕ} (xs : List ℕ) (hw : Fits w (
       Fits w (y.regs out + (longestPalindrome xs).length) ∧
       Block.HoldsList 1 xs y.mem := by
   let f : ℕ → ℕ := fun i => 2 * radius xs i + i % 2
-  let y₂ := ((y₁.set go 0).set ext 0).set regc 1
-  have hinit : ExecWithin (B := .standard) w
-      (ram[ go ← zero; ext ← zero; regc ← one ]) y₁ y₂ 3 := by
-    wram_exec [hy₁.zero_eq, hy₁.one_eq]
   let P (j : ℕ) (s : Data 16) : Prop :=
-    s.regs one = 1 ∧ s.regs two = 2 ∧ s.regs limit = 2 * xs.length + 1 ∧
-      s.regs radBase = xs.length + 2 ∧ s.mem = y₁.mem ∧
-      (List.range j).argmax f = some (s.regs go) ∧
-      s.regs ext = f (s.regs go)
-  have hbody (s : Data 16) (hs : P (s.regs regc) s) (hlt : s.regs regc < 2 * xs.length + 1) :
-      ∃ z, ExecWithin w argmaxBody s z 9 ∧ P (s.regs regc + 1) z ∧
-        z.regs regc = s.regs regc + 1 := by
-    obtain ⟨ho, ht2, hlim, hrb, hmem, harg, hext_eq⟩ := hs
-    have hrad_j : s.mem (xs.length + 2 + s.regs regc) = radius xs (s.regs regc) := by
-      rw [hmem]
-      exact hy₁.rad_holds _ (by omega)
-    have hhalf_j := radius_le_half xs (s.regs regc)
-    have hf_addr : Fits w (xs.length + 2 + s.regs regc) := hw.of_le (by omega)
-    have hf_2rad : Fits w (2 * radius xs (s.regs regc)) := hw.of_le (by omega)
-    have hf_mod : Fits w (s.regs regc % 2) := hw.of_le (by omega)
-    have hf_fj : Fits w (2 * radius xs (s.regs regc) + s.regs regc % 2) := hw.of_le (by omega)
-    have hf_j1 : Fits w (s.regs regc + 1) := hw.of_le (by omega)
-    by_cases hlt_f : s.regs ext < 2 * radius xs (s.regs regc) + s.regs regc % 2
-    · refine WP.exists_execWithin ?_
-      wram_exec [argmaxBody, readAt,
-        ho, ht2, hrb, hrad_j, hlt_f, hf_addr, hf_2rad, hf_mod, hf_fj, hf_j1]
-      refine ⟨⟨by wram_simp [ho], by wram_simp [ht2], by wram_simp [hlim],
-        by wram_simp [hrb], by wram_simp [hmem], ?_, by wram_simp; rfl⟩, by wram_simp⟩
-      wram_simp
-      simp [List.range_succ, List.argmax_concat, harg, ← hext_eq, hlt_f, f]
-    · refine WP.exists_execWithin ?_
-      wram_exec [argmaxBody, readAt,
-        ho, ht2, hrb, hrad_j, hlt_f, hf_addr, hf_2rad, hf_mod, hf_fj, hf_j1]
-      refine ⟨⟨by wram_simp [ho], by wram_simp [ht2], by wram_simp [hlim],
-        by wram_simp [hrb], by wram_simp [hmem], ?_, by wram_simp [hext_eq]⟩, by wram_simp⟩
-      wram_simp
-      simp [List.range_succ, List.argmax_concat, harg, ← hext_eq, hlt_f, f]
-  have hy₂_P : P (y₂.regs regc) y₂ := by
-    refine ⟨by simp +decide [y₂, hy₁.one_eq], by simp +decide [y₂, hy₁.two_eq],
-      by simp +decide [y₂, hy₁.limit_eq], by simp +decide [y₂, hy₁.radBase_eq], rfl, ?_, ?_⟩
-    · simp +decide [y₂]
-    · have := radius_le_half xs 0
-      simp +decide only [y₂, Data.set_regs, Function.update_apply, ↓reduceIte, f]
+    s.mem = y₁.mem ∧ (List.range j).argmax f = some (s.regs go) ∧ s.regs ext = f (s.regs go)
+  refine WP.exists_execWithin ?_
+  wram_exec * [extractLongestCode]
+  refine WP.loop_count (N := 2 * xs.length + 1) (T := 9) P (by decide) (by wram_simp [hlim])
+    (by wram_simp) ?_ ?_ ?_
+  · refine ⟨rfl, by wram_simp [List.range_one, List.argmax_singleton], ?_⟩
+    have := radius_le_half xs 0
+    wram_simp [f]
+    omega
+  · intro j hj v m hidx ⟨hmem, harg, hext_eq⟩
+    wram_simp at hidx hmem harg hext_eq
+    have hhalf_j := radius_le_half xs j
+    wram_exec * [argmaxBody, readAt, hidx, hmem, hrad j hj]
+    all_goals
+      rw [hext_eq] at hc
+      wram_simp [P, hmem]
+      simp [List.range_succ, List.argmax_concat, harg, hc, hext_eq, f]
+  · intro v m _ ⟨hy₃_mem, hy₃_arg, _⟩
+    wram_simp at hy₃_mem hy₃_arg
+    have hbest_eq : v go = bestCenter xs := by
+      rw [bestCenter, show (List.range (2 * xs.length + 1)).argmax _ = some (v go) from hy₃_arg,
+        Option.getD_some]
+    let bc := bestCenter xs
+    let bk := radius xs bc
+    have hbc_le : bc ≤ 2 * xs.length := bestCenter_le xs
+    have hbk_half : bk ≤ bc / 2 := radius_le_half xs bc
+    have hbk_len : (bc + 1) / 2 + bk ≤ xs.length := add_radius_le_length xs hbc_le
+    let st := bc / 2 - bk
+    let sp := (bc + 1) / 2 + bk
+    have hst_eq : st = (longestPalindromeSpan xs.toArray).start := by
+      rw [start_longestPalindromeSpan, List.toList_toArray]
+    have hsp_eq : sp = (longestPalindromeSpan xs.toArray).stop := by
+      rw [stop_longestPalindromeSpan, List.toList_toArray]
+    have hrad_bc : m (xs.length + 2 + bestCenter xs) = bk := hy₃_mem ▸ hrad bc (by omega)
+    have hout_addr : xs.length + 2 + (2 * xs.length + 1) = 3 * xs.length + 3 := by omega
+    wram_exec * [readAt, hbest_eq, hrad_bc, hout_addr]
+    wram_call (ArrayCopy.exec (w := w)) renamed with y ⟨⟨hy_mem, _⟩, _⟩
+    wram_simp [copyBank, Data.set_mem, Data.write_mem, Data.havoc_mem, hy₃_mem] at hy_mem
+    have ⟨hy_regl, hy_regr, hy_out⟩ :
+        y.regs regl = st ∧ y.regs regr = sp ∧ y.regs out = 3 * xs.length + 3 := by regs_frame
+    have hextract_eq : xs.extract st sp = longestPalindrome xs := by
+      simpa only [List.toList_toArray] using
+        (hst_eq ▸ hsp_eq ▸ extract_longestPalindromeSpan xs.toArray)
+    have hlen_ext : (xs.extract st sp).length = sp - st := by
+      rw [List.extract_eq_take_drop, List.length_take, List.length_drop]
       omega
-  obtain ⟨y₃, hloop, ⟨hy₃_1, hy₃_2, hy₃_lim, hy₃_rb, hy₃_mem, hy₃_arg, _⟩, _⟩ :=
-    ExecWithin.loop_count P (fun s hs => hs.2.2.1) hbody
-      (by simp +decide [y₂]) hy₂_P
-  have hbest_eq : y₃.regs go = bestCenter xs := by
-    unfold bestCenter
-    change y₃.regs go = ((List.range (2 * xs.length + 1)).argmax f).getD 0
-    rw [hy₃_arg, Option.getD_some]
-  let bc := bestCenter xs
-  let bk := radius xs bc
-  have hbc_le : bc ≤ 2 * xs.length := bestCenter_le xs
-  have hrad_bc1 : y₁.mem (xs.length + 2 + bestCenter xs) = radius xs (bestCenter xs) :=
-    hy₁.rad_holds (bestCenter xs) (by omega)
-  have hrad_bc : y₃.mem (xs.length + 2 + bestCenter xs) = radius xs (bestCenter xs) := by
-    rw [hy₃_mem]; exact hrad_bc1
-  have hbk_half : bk ≤ bc / 2 := radius_le_half xs bc
-  have hbk_len : (bc + 1) / 2 + bk ≤ xs.length := add_radius_le_length xs hbc_le
-  let st := bc / 2 - bk
-  let sp := (bc + 1) / 2 + bk
-  have hst_eq : st = (longestPalindromeSpan xs.toArray).start := by
-    rw [start_longestPalindromeSpan, List.toList_toArray]
-  have hsp_eq : sp = (longestPalindromeSpan xs.toArray).stop := by
-    rw [stop_longestPalindromeSpan, List.toList_toArray]
-  have hst_le_sp : st ≤ sp := by omega
-  have hf_rb_bc : Fits w (xs.length + 2 + bc) := hw.of_le (by omega)
-  have hf_bc_div : Fits w (bc / 2) := hw.of_le (by omega)
-  have hf_st : Fits w st := hw.of_le (by omega)
-  have hf_bc1 : Fits w (bc + 1) := hw.of_le (by omega)
-  have hf_bc1_div : Fits w ((bc + 1) / 2) := hw.of_le (by omega)
-  have hf_sp : Fits w sp := hw.of_le (by omega)
-  have hf_3n3 : Fits w (xs.length + 2 + (2 * xs.length + 1)) := hw.of_le (by omega)
-  have hf_diff : Fits w (sp - st) := hw.of_le (by omega)
-  have hf_1st : Fits w (1 + st) := hw.of_le (by omega)
-  have hf_3n4 : Fits w (xs.length + 2 + (2 * xs.length + 1) + 1) := hw.of_le (by omega)
-  have hprep_spec : ∃ y₄, ExecWithin w (ram[
-      ⟪readAt t1 t0 radBase go⟫;
-      regl ← go / two;
-      regl ← regl - t0;
-      regr ← go + one;
-      regr ← regr / two;
-      regr ← regr + t0;
-      out ← radBase + limit;
-      t0 ← regr - regl;
-      *out ← t0;
-      t1 ← one + regl;
-      regC ← out + one ]) y₃ y₄ 12 ∧
-    y₄.regs regl = st ∧ y₄.regs regr = sp ∧ y₄.regs out = 3 * xs.length + 3 ∧
-    y₄.regs t0 = sp - st ∧ y₄.regs t1 = 1 + st ∧ y₄.regs regC = 3 * xs.length + 4 ∧
-    y₄.mem = Function.update y₁.mem (3 * xs.length + 3) (sp - st) := by
-    refine WP.exists_execWithin ?_
-    wram_exec [readAt, hy₃_1, hy₃_2, hy₃_lim, hy₃_rb, hbest_eq, hrad_bc,
-      hf_rb_bc, hf_bc_div, hf_st, hf_bc1, hf_bc1_div, hf_sp,
-      hf_3n3, hf_diff, hf_1st, hf_3n4]
-    refine ⟨by wram_simp [hrad_bc]; rfl, by wram_simp [hrad_bc]; rfl, by wram_simp; omega,
-      by wram_simp [hrad_bc]; rfl, by wram_simp [hrad_bc]; rfl, by wram_simp; omega, ?_⟩
-    wram_simp [hy₃_mem, hrad_bc, hrad_bc1]
-    congr 1
-    omega
-  obtain ⟨y₄, hprep, hy₄_l, hy₄_r, hy₄_out, hy₄_t0, hy₄_t1, hy₄_C, hy₄_mem⟩ := hprep_spec
-  have h1 : Fits w 1 := hw.of_le (by omega)
-  have hbank_src : (y₄.comap copyBank).regs ArrayCopy.src = 1 + st := hy₄_t1
-  have hbank_dst : (y₄.comap copyBank).regs ArrayCopy.dst = 3 * xs.length + 4 := hy₄_C
-  have hbank_len : (y₄.comap copyBank).regs ArrayCopy.len = sp - st := hy₄_t0
-  have hcopy_callee := ArrayCopy.exec (w := w) (y₄.comap copyBank) h1
-    (by rw [hbank_src, hbank_len]; exact hw.of_le (by omega))
-    (by rw [hbank_dst, hbank_len]; exact hw.of_le (by omega))
-    (by rw [hbank_src, hbank_len, hbank_dst]; omega)
-  obtain ⟨y, hcopy, ⟨hy_mem, _⟩, _⟩ := ExecWithin.rename_post copyBank_injective hcopy_callee
-  rw [hbank_len] at hcopy
-  change y.mem = ArrayCopy.copyPrefix y₄.mem _ _ _ at hy_mem
-  rw [hbank_src, hbank_dst, hbank_len] at hy_mem
-  have hy_regl : y.regs regl = st := by regs_frame
-  have hy_regr : y.regs regr = sp := by regs_frame
-  have hy_out : y.regs out = 3 * xs.length + 3 := by regs_frame
-  have hy₂_c : y₂.regs regc = 1 := by simp +decide [y₂]
-  rw [hy₂_c] at hloop
-  have htotal : ExecWithin w extractLongestCode y₁ y (29 * xs.length + 21) :=
-    (hinit.seq (hloop.seq (hprep.seq hcopy))).mono (by omega)
-  have hextract_eq : xs.extract st sp = longestPalindrome xs := by
-    simpa only [List.toList_toArray] using
-      (hst_eq ▸ hsp_eq ▸ extract_longestPalindromeSpan xs.toArray)
-  have hlen_ext : (xs.extract st sp).length = sp - st := by
-    rw [List.extract_eq_take_drop, List.length_take, List.length_drop]
-    omega
-  have hhold_xs : Block.HoldsList 1 xs y.mem := fun i => by
-    have hi : i.val < xs.length := i.isLt
-    change y.mem (1 + i.val) = xs[i.val]
-    rw [hy_mem, ArrayCopy.copyPrefix_outside (by omega), hy₄_mem, Function.update_of_ne (by omega)]
-    exact hy₁.input_holds i
-  refine ⟨y, htotal, hy_regl.trans hst_eq, hy_regr.trans hsp_eq, ?_, hy_out,
-    hw.of_le (by rw [hy_out, ← hextract_eq, hlen_ext]; omega), hhold_xs⟩
-  rw [hy_out, ← hextract_eq, outputList_eq_iff]
-  refine ⟨?_, fun i => ?_⟩
-  · rw [hy_mem, ArrayCopy.copyPrefix_outside (by omega), hy₄_mem, hlen_ext, Function.update_self]
-  · have hi : i.val < sp - st := by simpa only [hlen_ext] using i.isLt
-    change y.mem (3 * xs.length + 3 + 1 + i.val) = (xs.extract st sp)[i.val]
-    rw [show 3 * xs.length + 3 + 1 + i.val = (3 * xs.length + 4) + i.val by omega, hy_mem,
-      ArrayCopy.copyPrefix_read hi, hy₄_mem, Function.update_of_ne (by omega)]
-    have hget : y₁.mem (1 + (st + i.val)) = xs[st + i.val]'(by omega) :=
-      hy₁.input_holds.get (st + i.val) (by omega)
-    rw [show 1 + st + i.val = 1 + (st + i.val) by omega, hget]
-    simp only [List.extract_eq_take_drop, List.getElem_take, List.getElem_drop]
+    have hframe : ∀ a, a < 3 * xs.length + 3 → y.mem a = y₁.mem a := fun a ha => by
+      rw [hy_mem, ArrayCopy.copyPrefix_outside (by omega), Function.update_of_ne (by omega)]
+    refine ⟨?_, hy_regl.trans hst_eq, hy_regr.trans hsp_eq, ?_, hy_out, ?_,
+      by ram_keep hxs using hframe⟩
+    · wram_simp [copyBank]
+      omega
+    · rw [hy_out, ← hextract_eq, outputList_eq_iff]
+      refine ⟨?_, fun i => ?_⟩
+      · rw [hy_mem, ArrayCopy.copyPrefix_outside (by omega), hlen_ext, Function.update_self]
+      · have hi : i.val < sp - st := by simpa only [hlen_ext] using i.isLt
+        change y.mem (3 * xs.length + 3 + 1 + i.val) = (xs.extract st sp)[i.val]
+        rw [hy_mem, ArrayCopy.copyPrefix_read hi, Function.update_of_ne (by omega),
+          show 1 + st + i.val = 1 + (st + i.val) by omega, hxs.get (st + i.val) (by omega)]
+        simp only [List.extract_eq_take_drop, List.getElem_take, List.getElem_drop]
+    · rw [hy_out, ← hextract_eq, hlen_ext]
+      exact hw.of_le (by omega)
 
 /-- **Longest palindromic span and factor on the word RAM.** Starting from `Data.init xs` at any
 word width `w` with `Fits w (4 * xs.length + 4)`, `longestCode` executes within
@@ -739,9 +559,10 @@ theorem longestCode_exec {w : ℕ} (xs : List ℕ) (hw : Fits w (4 * xs.length +
       y.regs out = 3 * xs.length + 3 ∧
       Fits w (y.regs out + (longestPalindrome xs).length) ∧
       Block.HoldsList 1 xs y.mem := by
-  obtain ⟨y₁, hradii, hy₁, hc_end⟩ := radiiCode_inv_exec xs (hw.of_le (by omega))
+  obtain ⟨y₁, hradii, hy₁_r, _, hy₁_in, _, hy₁_rad⟩ := radiiCode_inv_exec xs (hw.of_le (by omega))
   obtain ⟨y, hext, hst, hsp, hout, hout_eq, hfit, hhold⟩ :=
-    extractLongestCode_spec xs hw y₁ hy₁ hc_end
+    extractLongestCode_spec xs hw y₁ hy₁_r.zero_eq hy₁_r.one_eq hy₁_r.two_eq hy₁_r.limit_eq
+      hy₁_r.radBase_eq hy₁_in hy₁_rad
   exact ⟨y, (hradii.seq hext).mono (by omega), hst, hsp, hout, hout_eq, hfit, hhold⟩
 
 /-- `longestProgram` computes `longestPalindrome xs` in `116 * |xs| + 37` instructions on every

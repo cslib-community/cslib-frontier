@@ -94,9 +94,10 @@ helpers: `step_of_output_isSome`, `step_env`, `step_node_of_mem_halted`,
 `runFrom_of_output_isSome`, `runFrom_succ_env`, `runFrom_succ_node`, `runFrom_succ_env_of_pure`,
 `runFrom_succ_node_of_pure`, `runFrom_succ_node_of_mem_halted`, `eval_initSystem`,
 `eval_runFull`, `eval_run`, `eval_exec`, `eval_initSystem_of_pure`, `eval_runFull_of_pure_init`,
-`eval_run_zero`, `isQueryBounded_initSystem`, `isQueryBounded_step`, `isQueryBounded_runFrom`,
-`StateSim.mapState_env`, `StateSim.mapState_node`, `StateSim.replaceNode_mapEnv`,
-`StateSim.replaceNode_mapNode_self`, `StateSim.replaceNode_mapNode_ne`.
+`eval_runFrom_some_mono`, `eval_run_zero`, `isQueryBounded_initSystem`, `isQueryBounded_step`,
+`isQueryBounded_runFrom`, `StateSim.mapState_env`, `StateSim.mapState_node`,
+`StateSim.replaceNode_mapEnv`, `StateSim.replaceNode_mapNode_self`,
+`StateSim.replaceNode_mapNode_ne`.
 
 Declarations using both `initSystem` (`[FinEnum Node]`) and `runFrom`/`step` (`[DecidableEq Node]`)
 retain `[DecidableEq Node]` explicitly rather than substituting `FinEnum.decEq`, preventing instance
@@ -472,6 +473,19 @@ private theorem step_absorb (S : TypedSystem envSig nodeSig)
     (x : SchedulerState envSig nodeSig × SystemState S) (b : Bool) (hx : x.1.output = some b) :
     step S x.1 x.2 = pure x :=
   step_of_output_isSome S (by simp only [hx, Option.isSome_some]) x.2
+
+omit [FinEnum Node] in
+/-- Output-event probability `some b` in `runFrom` is monotone in fuel. -/
+theorem eval_runFrom_some_mono (S : TypedSystem envSig nodeSig) {fuel₁ fuel₂ : ℕ}
+    (h : fuel₁ ≤ fuel₂) (ts : SchedulerState envSig nodeSig) (st : SystemState S)
+    (b : Bool) :
+    ((runFrom S fuel₁ ts st).eval.map (fun x => x.1.output)) (some b) ≤
+      ((runFrom S fuel₂ ts st).eval.map (fun x => x.1.output)) (some b) := by
+  rw [runFrom, runFrom]
+  have hmono := ProbComp.eval_iterate_some_mono
+    (step := fun x : SchedulerState envSig nodeSig × SystemState S => step S x.1 x.2)
+    (output := fun x => x.1.output) (step_absorb S) (pure (ts, st)) h b
+  simpa only [pure_bind, ProbComp.eval_map] using hmono
 
 /-- Fuel monotonicity: increasing `fuel` never decreases the probability of deciding `some b`. -/
 theorem eval_run_some_mono (S : TypedSystem envSig nodeSig) (aux : List Bool)

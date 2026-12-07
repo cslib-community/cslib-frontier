@@ -87,7 +87,10 @@ register_result "lidl-niederreiter-period-of-sum" where
     of the two-summand theorem minimalPeriod_shift_add_of_isCoprime: the book states the \
     pairwise-coprime finite-sum result, and the period convention is that of Theorem 8.44 \
     (pure periodicity). The finite-sum form minimalPeriod_shift_sum_of_pairwise_isCoprime was \
-    added after that check, by induction from the two-summand case, and awaits its check."
+    added after that check; a separate outside-authoring-fleet agent source check (not human \
+    review) by jetski-636e-src-10952 at c9ce716b5f, \
+    https://github.com/cslib-community/cslib-frontier/pull/10952#issuecomment-7460249503, \
+    found that it matches Theorem 8.59 under the same accepted pure-periodicity deviation."
   scope := "Over an arbitrary field K, for a finite family of sequences ℕ → K whose minimal \
     polynomials are pairwise coprime, the least period of pure periodicity of their sum is the \
     lcm of their least periods of pure periodicity (0 when a summand is not purely periodic); \

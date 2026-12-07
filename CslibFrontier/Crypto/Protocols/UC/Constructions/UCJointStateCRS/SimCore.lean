@@ -45,6 +45,11 @@ corruption set `C`, pull-based UC execution model with approximate exponent samp
 * `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSSimWith`,
   `Cslib.Crypto.Protocols.UC.JointStateCRS.jucCRSSim`: parameterized and concrete dummy-adversary
   simulators for `jucCRSProtocol F d m`.
+
+## Main results
+
+* `Cslib.Crypto.Protocols.UC.JointStateCRS.sanitizeJucCRSSimState_idem`: idempotence of entry/exit
+  simulator state sanitization.
 -/
 
 public section
@@ -105,6 +110,35 @@ exponents modulo `q`. -/
     wv := clampWord B st.wv
     wDelta := clampWord B st.wDelta
     slots := fun j => sanitizeJucCRSSimSlot B q (st.slots j) }
+
+private theorem sanitizeJucCRSSimSlot_idem (B q : ℕ) (sl : JucCRSSimSlot) :
+    sanitizeJucCRSSimSlot B q (sanitizeJucCRSSimSlot B q sl) = sanitizeJucCRSSimSlot B q sl := by
+  have hsc : Option.map (fun sc : CRSSimCommit =>
+        ({ msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ },
+           rand := sc.rand % q } : CRSSimCommit))
+      (Option.map (fun sc : CRSSimCommit =>
+        ({ msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ },
+           rand := sc.rand % q } : CRSSimCommit)) sl.simCommit) =
+      Option.map (fun sc : CRSSimCommit =>
+        ({ msg := { c₁ := clampWord B sc.msg.c₁, c₂ := clampWord B sc.msg.c₂ },
+           rand := sc.rand % q } : CRSSimCommit)) sl.simCommit := by
+    cases sl.simCommit <;>
+      simp only [Option.map_none, Option.map_some, clampWord_clampWord, Nat.mod_mod]
+  dsimp only [sanitizeJucCRSSimSlot]
+  cases sl.recState with
+  | waiting | opened => simp only [hsc]
+  | committed c? =>
+    cases c? with
+    | none => simp only [hsc]
+    | some c => by_cases hv : c.c₁.length ≤ B ∧ c.c₂.length ≤ B <;>
+        simp only [hv, and_self, ↓reduceIte, hsc]
+
+/-- Idempotence of entry/exit simulator state sanitization. -/
+theorem sanitizeJucCRSSimState_idem {m : ℕ} (B q : ℕ) (st : JucCRSSimState m) :
+    sanitizeJucCRSSimState B q (sanitizeJucCRSSimState B q st) = sanitizeJucCRSSimState B q st := by
+  dsimp only [sanitizeJucCRSSimState]
+  simp only [Nat.mod_mod, clampWord_clampWord]
+  congr 1; funext j; exact sanitizeJucCRSSimSlot_idem B q (st.slots j)
 
 /-! ### Multi-session simulator `jucCRSSimWith` and `jucCRSSim` -/
 
@@ -334,6 +368,34 @@ theorem evalMultiFcomSimProg_query_inl_of_mem {m : ℕ} (κ : ℕ) {C : Finset (
     simp only [hi, ↓reduceIte, hs, Option.getD_none, Option.getD_some, pure_bind,
       ProbComp.eval_pure, PMF.pure_map] at h ⊢
   all_goals exact h
+
+/-- Bind law for `evalMultiFcomSimProg` on a backdoor query to session `j`. -/
+theorem evalMultiFcomSimProg_bind_query {m : ℕ} {α : Type} (κ : ℕ) (C : Finset (Fin 2))
+    (j : Fin m) (fSt : MultiSessionState 2 (Fin m) CommitmentState)
+    (k : JucIdealNetR → ProbOracleComp (netSpec (JucIdealNetQ m) JucIdealNetR) α) :
+    let cs := (fSt.sessions j).getD .idle
+    let fSt' := { fSt with sessions := Function.update fSt.sessions j (some cs) }
+    evalMultiFcomSimProg κ C (queryNet (.inr ⟨j, .query⟩) >>= k) fSt =
+      evalMultiFcomSimProg κ C (k (.inr cs.backdoorView)) fSt' := by
+  rw [evalMultiFcomSimProg_bind, evalMultiFcomSimProg_query_inr, PMF.pure_bind]; rfl
+
+/-- Evaluating an embedded private-coin sampler under `evalMultiFcomSimProg` leaves the ideal
+state untouched. -/
+theorem evalMultiFcomSimProg_sample {m : ℕ} {α : Type} (κ : ℕ) (C : Finset (Fin 2))
+    (sp : ProbComp α) (fSt : MultiSessionState 2 (Fin m) CommitmentState) :
+    evalMultiFcomSimProg κ C (ProbOracleComp.sample sp) fSt = sp.eval.map (·, fSt) := by
+  dsimp only [evalMultiFcomSimProg]
+  erw [Machine.liftRightProgram_sample, Machine.runFrom_sample, Machine.closeEval_map,
+    Machine.closeEval_sample]
+  rfl
+
+/-- Bind law for `evalMultiFcomSimProg` on an embedded private-coin sampler. -/
+theorem evalMultiFcomSimProg_bind_sample {m : ℕ} {α β : Type} (κ : ℕ)
+    (C : Finset (Fin 2)) (sp : ProbComp α) (fSt : MultiSessionState 2 (Fin m) CommitmentState)
+    (k : α → ProbOracleComp (netSpec (JucIdealNetQ m) JucIdealNetR) β) :
+    evalMultiFcomSimProg κ C (ProbOracleComp.sample sp >>= k) fSt =
+      sp.eval.bind fun a => evalMultiFcomSimProg κ C (k a) fSt := by
+  rw [evalMultiFcomSimProg_bind, evalMultiFcomSimProg_sample, PMF.bind_map]; rfl
 
 /-- Honest-party input query law for `evalMultiFcomSimProg` against `fcom.multiSession`. -/
 theorem evalMultiFcomSimProg_query_inl_of_notMem {m : ℕ} (κ : ℕ) {C : Finset (Fin 2)}
