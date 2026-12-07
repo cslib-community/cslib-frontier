@@ -8,10 +8,10 @@ module
 -- upstream: candidate (Mathlib, `Mathlib/NumberTheory/DiophantineApproximation/`)
 
 public import CslibFrontier.Init
-public import Mathlib.Algebra.Order.Round
-public import Mathlib.Data.Rat.Floor
+public import Mathlib.Algebra.Order.Field.Rat
 import CslibFrontier.Foundations.Data.Rat.Approximation
 import CslibFrontier.Foundations.Data.Rat.Basic
+import Mathlib.Data.Rat.Floor
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
@@ -476,8 +476,9 @@ theorem limitDenominator_eq_iff {x r : ℚ} {M : ℕ} (hM : 0 < M) :
 /-- **The `1 / (2 * M)` bound.** A best approximation with denominator at most `M` is within
 `1 / (2 * M)` of `x`, because `round (M * x) / M` is a candidate. For `M ≥ 1` this implies
 `|x - r| ≤ 1 / (M + 1)`. -/
-theorem IsBestApprox.abs_sub_le_one_div_two_mul {x r : ℚ} {M : ℕ} (hr : IsBestApprox x M r)
-    (hM : 0 < M) : |x - r| ≤ 1 / (2 * M) := by
+theorem IsBestApprox.abs_sub_le_one_div_two_mul {x r : ℚ} {M : ℕ} (hr : IsBestApprox x M r) :
+    |x - r| ≤ 1 / (2 * M) := by
+  have hM := r.den_pos.trans_le hr.1
   have hM' : (0 : ℚ) < M := Nat.cast_pos.2 hM
   have hden : ((round (x * M) : ℚ) / M).den ≤ M := by
     simpa only [Int.cast_natCast, Int.natAbs_natCast] using

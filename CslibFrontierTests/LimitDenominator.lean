@@ -15,8 +15,8 @@ import CslibFrontier.Foundations.Data.Rat.LimitDenominator
 Kernel evaluations (`decide +kernel`) of the best approximation with bounded denominator on the
 boundary cases of the model: inputs already within the bound, integers, `M = 1`, exact ties on
 both signs, negative inputs, a semiconvergent answer, and the tie cases of a fractional-N divider
-with denominator bound `4095`. The expected values agree with CPython's
-`Fraction.limit_denominator`.
+with denominator bound `4095`. At positive bounds the expected values agree with CPython's
+`Fraction.limit_denominator`. The zero-bound test checks Lean's identity fallback.
 -/
 
 namespace Rat.LimitDenominatorTests
@@ -82,6 +82,6 @@ example : IsBestApprox (5 / 12) 3 (1 / 3) ∧ IsBestApprox (5 / 12) 3 (1 / 2) :=
   have e : limitDenominator (5 / 12) 3 = 1 / 2 := by decide +kernel
   rw [e] at h
   refine ⟨⟨by decide +kernel, fun s hs => (h.2 s hs).trans_eq' ?_⟩, h⟩
-  norm_num [abs_of_pos, abs_of_neg]
+  decide +kernel
 
 end Rat.LimitDenominatorTests
