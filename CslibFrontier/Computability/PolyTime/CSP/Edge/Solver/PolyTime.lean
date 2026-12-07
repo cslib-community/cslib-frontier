@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Driver
-public import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Spec
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.Initialization
 import CslibFrontier.Computability.PolyTime.CSP.Edge.Solver.GuardPolyTime
 import CslibFrontier.Computability.PolyTime.CSP.Vars
@@ -36,24 +35,16 @@ public section
 namespace Cslib.Complexity.CSP.EdgeSolver.Program
 
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
-
-/-- Current original occurrence bits are framed, followed by the stopped flag. -/
-abbrev encOptimizeState := encProd (encList encBool) encBool
+open scoped Cslib.Complexity.CSP.EdgeForest
 
 private def checkedStep (F : CSP Table ℕ) (state : OptimizeState) : OptimizeState :=
-  if state.2 then state else
-    (safeImprove ⟨F, state.1⟩).elim (state.1, true) fun bits => (bits, false)
+  if state.stopped then state else
+    (safeImprove ⟨F, state.labels⟩).elim ⟨state.labels, true⟩ fun bits => ⟨bits, false⟩
 
 private theorem poly_checkedStep : ComputableInPolyTime
     (fun p : CSP Table ℕ × OptimizeState => checkedStep p.1 p.2)
     (encProd (encCSP encTable encNat) encOptimizeState) encOptimizeState := by
-  unfold checkedStep
-  have hm := EdgeForest.encInput_mk_deg.computableInPolyTime
-  have hi := computableInPolyTime_safeImprove.comp
-    (show ComputableInPolyTime
-      (fun p : CSP Table ℕ × OptimizeState => EdgeForest.Input.mk p.1 p.2.1)
-      (encProd (encCSP encTable encNat) encOptimizeState) EdgeForest.encInput from by fun_prop)
-  fun_prop
+  fun_prop [checkedStep]
 
 private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
     (encOptimizeState (checkedStep F state)).length ≤ (encOptimizeState state).length +
@@ -64,16 +55,17 @@ private theorem checkedStep_growth (F : CSP Table ℕ) (state : OptimizeState) :
   | false =>
     cases hi : safeImprove ⟨F, bits⟩ with
     | none =>
-      simp [checkedStep, hi, encOptimizeState, encBool_apply]
+      simp [checkedStep, hi, encOptimizeState_apply, encOptimizeStateFields, encBool_apply]
     | some out =>
       have hw := safeImprove_width ⟨F, bits⟩ hi
       simp only [checkedStep, Bool.false_eq_true, ↓reduceIte, hi, Option.elim_some,
-        encOptimizeState, length_encProd, length_encList_encBool, encBool_apply, List.length_cons,
-        List.length_nil, occurrences_eq_map_incidenceList, List.length_map] at hw ⊢
+        encOptimizeState_apply, encOptimizeStateFields, length_encProd, length_encList_encBool,
+        encBool_apply, List.length_cons, List.length_nil, occurrences_eq_map_incidenceList,
+        List.length_map] at hw ⊢
       omega
 
 private def ValidState (F : CSP Table ℕ) (state : OptimizeState) : Prop :=
-  ∃ f : OccurrenceLabeling F Bool, ValidLabeling Table.sem f ∧ state.1 = buffer f
+  ∃ f : OccurrenceLabeling F Bool, ValidLabeling Table.sem f ∧ state.labels = buffer f
 
 private theorem checkedStep_eq (F : CSP Table ℕ) (state : OptimizeState)
     (hF : EdgeInstance F) (hM : EdgeInstance.EvenConstraints Table.sem F)
@@ -134,7 +126,7 @@ theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
       (fun F : CSP Table ℕ => F.vars.eraseDups.length + 1) (encCSP encTable encNat) encUnary := by
     fun_prop
   have hinit : ComputableInPolyTime
-      (fun F : CSP Table ℕ => ((initialRows F).flatten, false))
+      (fun F : CSP Table ℕ => (⟨(initialRows F).flatten, false⟩ : OptimizeState))
       (encCSP encTable encNat) encOptimizeState := by
     have hi := computableInPolyTime_initialBuffer
     fun_prop
@@ -145,21 +137,22 @@ theorem computableInPolyTime_optimize : ComputableInPolyTime optimize
     fun_prop
   have hloop : ComputableInPolyTime
       (fun F : CSP Table ℕ => (checkedStep F)^[F.vars.eraseDups.length + 1]
-        ((initialRows F).flatten, false)) (encCSP encTable encNat) encOptimizeState := by
+        ⟨(initialRows F).flatten, false⟩) (encCSP encTable encNat) encOptimizeState := by
     apply ComputableInPolyTime.iterateWithInput_of_bounded_growth hcount hinit
       poly_checkedStep
     refine ⟨?_, checkedStep_growth⟩
     simpa only [encUnary_apply, List.length_replicate] using hg.polyBounded_length
   have hguard := computableInPolyTime_checkModel
   have hresult := hguard.ite'
-    ((ComputableInPolyTime.optionSome (encList encBool)).comp hloop.fst')
+    ((ComputableInPolyTime.optionSome (encList encBool)).comp
+      (encOptimizeState_labels_polyTime hloop))
     (ComputableInPolyTime.const none)
   apply hresult.of_enc_eq
   intro F
   by_cases hm : checkModel F = true
   · obtain ⟨hF, hM⟩ := checkModel_sound F hm
     simp only [optimize, hm, ↓reduceIte, Function.comp_def, ← initial_buffer F hm,
-      checked_iterate_eq F (buffer (initial F), false) hF hM ⟨initial F, initial_valid F hm, rfl⟩]
+      checked_iterate_eq F ⟨buffer (initial F), false⟩ hF hM ⟨initial F, initial_valid F hm, rfl⟩]
   · simp [optimize, hm]
 
 attribute [local fun_prop] EdgeAugmenting.poly_inconsistentWith

@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Foundations.Control.Except
 public meta import Lean.Elab.Tactic
+public meta import CslibFrontier.Tactic.KernelExplain
 
 /-!
 # Checking the result of a reader by the kernel
@@ -24,8 +25,9 @@ The tactic `decide_parse` proves such a goal by `decide +kernel`, after rewritin
 the kernel cannot evaluate `decide (x = .ok a)` in a module, while it can evaluate that of
 `Option`. Its proof is that of `decide +kernel`, and what it trusts is the same. Only when
 `decide +kernel` fails does the tactic reduce `x` with the kernel's weak head normalization
-(`Lean.Kernel.whnf`, during elaboration, without compiled evaluation), and it then reports the
-reader's error message, or that the reader succeeded with another value than the one expected.
+(`Cslib.Tactic.KernelExplain.kernelWhnf`, during elaboration, without compiled evaluation), and
+it then reports the reader's error message, or that the reader succeeded with another value than
+the one expected.
 
 ## Main definitions
 
@@ -36,29 +38,7 @@ public meta section
 
 namespace Cslib.Tactic.DecideParse
 
-open Lean Meta Elab Tactic
-
-/-- The kernel's weak head normal form of `e`. Diagnostics only: nothing is proved with it. -/
-private def kernelWhnf (e : Expr) : MetaM Expr := do
-  ofExceptKernelException (Kernel.whnf (← getEnv) (← getLCtx) e)
-
-/-- The characters of the closed term `l : List Char`, reduced by the kernel; `none` if it does
-not reduce to a list of at most `fuel` character literals. -/
-private partial def charsOf (fuel : ℕ) (l : Expr) : MetaM (Option (List Char)) := do
-  let l ← kernelWhnf l
-  match_expr l with
-  | List.nil _ => return some []
-  | List.cons _ c t =>
-    if fuel = 0 then return none
-    let some n := (← kernelWhnf (mkApp (mkConst ``Char.toNat) c)).rawNatLit? | return none
-    return (← charsOf (fuel - 1) t).map (Char.ofNat n :: ·)
-  | _ => return none
-
-/-- The value of the closed term `s : String`, reduced by the kernel, if it has at most `fuel`
-characters. -/
-private def stringOf (fuel : ℕ) (s : Expr) : MetaM (Option String) := do
-  if let .lit (.strVal v) := s then return some v
-  return (← charsOf fuel (mkApp (mkConst ``String.toList) s)).map String.ofList
+open Lean Meta Elab Tactic KernelExplain
 
 /-- The error `e : ε` of a reader, as a message: the string itself if `ε` is `String` and the
 kernel reduces it to at most 10000 characters, and the term otherwise. -/
@@ -88,7 +68,7 @@ private def explain (ε lhs rhs : Expr) : MetaM (Option MessageData) := do
 
 end DecideParse
 
-open Lean Meta Elab Tactic DecideParse
+open Lean Meta Elab Tactic DecideParse KernelExplain
 
 /-- `decide_parse` proves a closed goal `x = .ok a` or `x = .error e` with `x : Except ε α`,
 typically the result of a text reader, by `decide +kernel` on `x.toOption = some a` or
@@ -110,12 +90,10 @@ def evalDecideParse : Tactic := fun _ => do
     | Except.error _ _ _ => pure ``Except.error?_eq_some_iff
     | _ => throwError "decide_parse expects a right-hand side `.ok a` or `.error e`, got\
         {indentExpr rhs}"
-  try
-    evalTactic (← `(tactic| refine ($(mkCIdent iff)).mp ?_))
-    evalTactic (← `(tactic| decide +kernel))
-  catch ex =>
-    let .error ref _ := ex | throw ex
-    let some msg ← (try explain ε lhs rhs catch _ => pure none) | throw ex
-    throw (.error ref m!"decide_parse: {msg}")
+  withExplanation
+    (do
+      evalTactic (← `(tactic| refine ($(mkCIdent iff)).mp ?_))
+      evalTactic (← `(tactic| decide +kernel)))
+    (return (← explain ε lhs rhs).map (m!"decide_parse: {·}"))
 
 end Cslib.Tactic

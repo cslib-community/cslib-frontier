@@ -140,7 +140,8 @@ open scoped Classical in
 theorem l1Norm_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l1Norm x :=
   Finset.sum_nonneg fun _ _ => abs_nonneg _
 
-private lemma l1Norm_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l1Norm x = 0 ↔ x = 0 := by
+/-- The coordinate `ℓ₁` norm vanishes if and only if the vector is zero. -/
+theorem l1Norm_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l1Norm x = 0 ↔ x = 0 := by
   constructor
   · intro h
     funext j
@@ -154,7 +155,8 @@ private lemma l1Norm_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l1Norm x = 0 �
 theorem l1Norm_neg {N : ℕ} (x : Fin N → ℝ) : l1Norm (-x) = l1Norm x := by
   simp only [l1Norm, Pi.neg_apply, abs_neg]
 
-private lemma l1Norm_restrictSupport_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → ℝ) :
+/-- The `ℓ₁` norm of `restrictSupport S x` is the sum of `|x j|` over `S`. -/
+theorem l1Norm_restrictSupport_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → ℝ) :
     l1Norm (restrictSupport S x) = ∑ j ∈ S, |x j| := by
   simp only [l1Norm, restrictSupport, apply_ite abs, abs_zero, Finset.sum_ite_mem,
     Finset.univ_inter]
@@ -167,24 +169,28 @@ private lemma l1Norm_restrictSupport_le {N : ℕ} (S : Finset (Fin N)) (x : Fin 
     l1Norm (restrictSupport S x) ≤ l1Norm x := by
   linarith [l1Norm_split S x, l1Norm_nonneg (restrictSupport Sᶜ x)]
 
-private lemma l2NormSq_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2NormSq x :=
+/-- The squared coordinate `ℓ₂` norm is nonnegative. -/
+theorem l2NormSq_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2NormSq x :=
   Finset.sum_nonneg fun _ _ => sq_nonneg _
 
 /-- The coordinate `ℓ₂` norm is nonnegative. -/
 theorem l2Norm_nonneg {N : ℕ} (x : Fin N → ℝ) : 0 ≤ l2Norm x :=
   Real.sqrt_nonneg _
 
-private lemma l2Norm_sq {N : ℕ} (x : Fin N → ℝ) : l2Norm x ^ 2 = l2NormSq x :=
+/-- Squaring `l2Norm x` recovers `l2NormSq x`. -/
+theorem l2Norm_sq {N : ℕ} (x : Fin N → ℝ) : l2Norm x ^ 2 = l2NormSq x :=
   Real.sq_sqrt (l2NormSq_nonneg x)
 
-private lemma l2NormSq_restrictSupport_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → ℝ) :
+/-- The squared `ℓ₂` norm of `restrictSupport S x` is the sum of `x j ^ 2` over `S`. -/
+theorem l2NormSq_restrictSupport_eq {N : ℕ} (S : Finset (Fin N)) (x : Fin N → ℝ) :
     l2NormSq (restrictSupport S x) = ∑ j ∈ S, x j ^ 2 := by
   simp only [l2NormSq, restrictSupport]
   have : ∀ j : Fin N, (if j ∈ S then x j else 0) ^ 2 = if j ∈ S then x j ^ 2 else 0 := by
     intro j; split_ifs <;> ring
   simp_rw [this, Finset.sum_ite_mem, Finset.univ_inter]
 
-private lemma l2NormSq_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l2NormSq x = 0 ↔ x = 0 := by
+/-- The squared coordinate `ℓ₂` norm vanishes if and only if the vector is zero. -/
+theorem l2NormSq_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l2NormSq x = 0 ↔ x = 0 := by
   constructor
   · intro h
     funext j
@@ -195,10 +201,12 @@ private lemma l2NormSq_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l2NormSq x = 
     simp only [l2NormSq, Pi.zero_apply, ne_eq, OfNat.ofNat_ne_zero, not_false_eq_true,
       zero_pow, Finset.sum_const_zero]
 
-private lemma l2Norm_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l2Norm x = 0 ↔ x = 0 := by
+/-- The coordinate `ℓ₂` norm vanishes if and only if the vector is zero. -/
+theorem l2Norm_eq_zero_iff {N : ℕ} (x : Fin N → ℝ) : l2Norm x = 0 ↔ x = 0 := by
   rw [l2Norm, Real.sqrt_eq_zero (l2NormSq_nonneg x), l2NormSq_eq_zero_iff]
 
-private lemma abs_sum_mul_le_sqrt {α : Type*} (S : Finset α) (a b : α → ℝ) :
+/-- Finite-sum Cauchy–Schwarz inequality in square-root form. -/
+theorem abs_sum_mul_le_sqrt {α : Type*} (S : Finset α) (a b : α → ℝ) :
     |∑ i ∈ S, a i * b i| ≤ Real.sqrt (∑ i ∈ S, a i ^ 2) * Real.sqrt (∑ i ∈ S, b i ^ 2) := by
   have ha : 0 ≤ ∑ i ∈ S, a i ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
   have hb : 0 ≤ ∑ i ∈ S, b i ^ 2 := Finset.sum_nonneg fun _ _ => sq_nonneg _
@@ -226,11 +234,14 @@ theorem l2Norm_add_le {N : ℕ} (x y : Fin N → ℝ) :
     nlinarith [l2Norm_sq x, l2Norm_sq y]
   nlinarith [l2Norm_nonneg (x + y), l2Norm_nonneg x, l2Norm_nonneg y]
 
-private lemma l2Norm_sub_le {N : ℕ} (x y : Fin N → ℝ) :
+/-- Negation preserves the coordinate `ℓ₂` norm. -/
+theorem l2Norm_neg {N : ℕ} (x : Fin N → ℝ) : l2Norm (-x) = l2Norm x := by
+  simp only [l2Norm, l2NormSq, Pi.neg_apply, neg_sq]
+
+/-- Subadditivity of the coordinate `ℓ₂` norm under subtraction. -/
+theorem l2Norm_sub_le_add {N : ℕ} (x y : Fin N → ℝ) :
     l2Norm (x - y) ≤ l2Norm x + l2Norm y := by
-  have hneg : l2Norm (-y) = l2Norm y := by
-    simp only [l2Norm, l2NormSq, Pi.neg_apply, neg_sq]
-  rw [sub_eq_add_neg, ← hneg]
+  rw [sub_eq_add_neg, ← l2Norm_neg y]
   exact l2Norm_add_le x (-y)
 
 private lemma l2Norm_mulVec_sub_le_two_mul {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ)
@@ -241,7 +252,7 @@ private lemma l2Norm_mulVec_sub_le_two_mul {m N : ℕ} (A : Matrix (Fin m) (Fin 
     simp only [Matrix.mulVec_sub]
     funext i; simp only [Pi.sub_apply]; ring
   rw [hrew]
-  linarith [l2Norm_sub_le (A.mulVec xHat - y) (A.mulVec x - y)]
+  linarith [l2Norm_sub_le_add (A.mulVec xHat - y) (A.mulVec x - y)]
 
 private lemma l1Norm_restrictSupport_le_sqrt_card_mul_l2Norm {N : ℕ} (S : Finset (Fin N))
     (x : Fin N → ℝ) :
@@ -1005,7 +1016,9 @@ theorem HasRobustNSP.noisy_recovery_l2 {m N s : ℕ} {A : Matrix (Fin m) (Fin N)
         (Real.sqrt (colInner A p.1 p.1) * Real.sqrt (colInner A p.2 p.2))
   else 0
 
-private lemma colInner_self_eq_sum_sq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : Fin N) :
+/-- The diagonal column inner product `colInner A j j` equals the sum of squared entries in
+column `j`. -/
+theorem colInner_self_eq_sum_sq {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j : Fin N) :
     colInner A j j = ∑ i : Fin m, A i j ^ 2 := by
   simp only [colInner, sq]
 
@@ -1013,7 +1026,9 @@ private lemma colInner_comm {m N : ℕ} (A : Matrix (Fin m) (Fin N) ℝ) (j k : 
     colInner A j k = colInner A k j := by
   simp only [colInner, mul_comm]
 
-private lemma abs_colInner_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
+/-- For a unit-column matrix, every off-diagonal column inner product has absolute value at most
+`mutualCoherence A`. -/
+theorem abs_colInner_le_mutualCoherence {m N : ℕ} {A : Matrix (Fin m) (Fin N) ℝ}
     (hunit : HasUnitCols A) {j k : Fin N} (hjk : j ≠ k) :
     |colInner A j k| ≤ mutualCoherence A := by
   have hmem : (j, k) ∈ (Finset.univ : Finset (Fin N)).offDiag :=
@@ -1677,6 +1692,27 @@ private lemma colInner_helmertRows_eq {k : ℕ} (hk : 2 ≤ k) (j₁ j₂ : Fin 
   · rw [ite_eq_right (fun h => by subst h; omega), colInner_comm]
     exact colInner_helmertRows_lt hk hgt
 
+/-- Squared Euclidean norm of `helmertRows k * u`: `‖H_k u‖₂² = ∑ u_j² - (∑ u_j)² / k`
+(`k ≥ 1`). -/
+theorem l2NormSq_helmertRows_mulVec {k : ℕ} (hk : 1 ≤ k) (u : Fin k → ℝ) :
+    l2NormSq ((helmertRows k).mulVec u) =
+      (∑ j : Fin k, u j ^ 2) - (∑ j : Fin k, u j) ^ 2 / (k : ℝ) := by
+  rcases eq_or_lt_of_le hk with rfl | hk2
+  · simp only [l2NormSq, Fin.sum_univ_one, Nat.cast_one, div_one, sub_self]
+    exact Finset.sum_eq_zero fun i _ => absurd i.isLt (by omega)
+  · rw [l2NormSq_mulVec_eq_sum_colInner]
+    have hterm : ∀ j₁ j₂ : Fin k,
+        colInner (helmertRows k) j₁ j₂ * (u j₁ * u j₂) =
+          (if j₁ = j₂ then u j₁ ^ 2 else 0) - (1 / (k : ℝ)) * (u j₁ * u j₂) := fun j₁ j₂ => by
+      rw [colInner_helmertRows_eq hk2]
+      split_ifs with h
+      · subst h
+        ring
+      · ring
+    simp only [hterm, Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
+      ← Finset.mul_sum, ← Finset.sum_mul, sq]
+    ring
+
 private lemma colInner_simplexSensingMatrix {s : ℕ} (hs : 1 ≤ s) (j₁ j₂ : Fin (2 * s)) :
     colInner (simplexSensingMatrix s) j₁ j₂ =
       if j₁ = j₂ then 1 else -(1 / (2 * (s : ℝ) - 1)) := by
@@ -1730,22 +1766,12 @@ private lemma l2NormSq_mulVec_simplexSensingMatrix {s : ℕ} (hs : 1 ≤ s) (v :
         (∑ j : Fin (2 * s), (v j - (∑ k : Fin (2 * s), v k) / (2 * (s : ℝ))) ^ 2) := by
   have hs_pos : (0 : ℝ) < s := Nat.cast_pos.mpr hs
   have h2s1_pos : (0 : ℝ) < 2 * (s : ℝ) - 1 := by cast_linarith
-  rw [l2NormSq_mulVec_eq_sum_colInner]
-  have h1 : ∑ j : Fin (2 * s), ∑ k : Fin (2 * s),
-      colInner (simplexSensingMatrix s) j k * (v j * v k) =
-      (2 * (s : ℝ) / (2 * (s : ℝ) - 1)) * (∑ j : Fin (2 * s), v j ^ 2) -
-        (1 / (2 * (s : ℝ) - 1)) * (∑ k : Fin (2 * s), v k) ^ 2 := by
-    have hterm : ∀ j k : Fin (2 * s),
-        colInner (simplexSensingMatrix s) j k * (v j * v k) =
-          (if j = k then (2 * (s : ℝ) / (2 * (s : ℝ) - 1)) * v j ^ 2 else 0) -
-            (1 / (2 * (s : ℝ) - 1)) * (v j * v k) := fun j k => by
-      rw [colInner_simplexSensingMatrix hs]
-      split_ifs with h
-      · subst h; field_simp [h2s1_pos.ne']
-      · ring
-    simp only [hterm, Finset.sum_sub_distrib, Finset.sum_ite_eq, Finset.mem_univ, ↓reduceIte,
-      ← Finset.mul_sum, ← Finset.sum_mul, sq]
-  rw [h1]
+  have hscale : l2NormSq ((simplexSensingMatrix s).mulVec v) =
+      (2 * (s : ℝ) / (2 * (s : ℝ) - 1)) * l2NormSq ((helmertRows (2 * s)).mulVec v) := by
+    simp only [simplexSensingMatrix, Matrix.smul_mulVec, l2NormSq, Pi.smul_apply, smul_eq_mul,
+      mul_pow, ← Finset.mul_sum]
+    rw [Real.sq_sqrt (div_nonneg (by positivity) h2s1_pos.le)]
+  rw [hscale, l2NormSq_helmertRows_mulVec (by omega : 1 ≤ 2 * s)]
   set c := (∑ k : Fin (2 * s), v k) / (2 * (s : ℝ))
   have hvar : ∑ j : Fin (2 * s), (v j - c) ^ 2 =
       (∑ j : Fin (2 * s), v j ^ 2) - (∑ k : Fin (2 * s), v k) ^ 2 / (2 * (s : ℝ)) := by
@@ -1753,8 +1779,13 @@ private lemma l2NormSq_mulVec_simplexSensingMatrix {s : ℕ} (hs : 1 ≤ s) (v :
       ring
     simp_rw [hexp, Finset.sum_add_distrib, Finset.sum_sub_distrib, ← Finset.mul_sum,
       Finset.sum_const, Finset.card_univ, Fintype.card_fin, nsmul_eq_mul]
-    simp only [c]; push_cast; field_simp [hs_pos.ne']; ring
-  rw [hvar]; field_simp [hs_pos.ne', h2s1_pos.ne']
+    simp only [c]
+    push_cast
+    field_simp [hs_pos.ne']
+    ring
+  rw [hvar]
+  push_cast
+  ring
 
 private lemma simplexSensingMatrix_ker_iff {s : ℕ} (hs : 1 ≤ s) :
     (simplexSensingMatrix s).mulVec (fun _ => (1 : ℝ)) = 0 ∧

@@ -9,14 +9,14 @@ Authors: Erik Demaine, OpenAI
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.OneHotExpansion
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.CrossoverOriginal
 import Lean.Util.CollectAxioms
-import Batteries.Tactic.Lint
+import Batteries.Linter
 import ImportGraph
 
 /-! Adapt the existing construction audit to every stored declaration in the expansion delta,
 including private/generated declarations and the original pointwise instantiation equation.
 This checks standard axioms, public Init reachability, and the environment linters. -/
 
-open Lean Elab Command Batteries.Tactic.Lint in
+open Lean Elab Command Batteries.Linter in
 run_cmd do
   let env := (← getEnv).setExporting false
   if (env.find? `Cslib.Complexity.CSP.computableInPolyTime_replaceGadgets).isSome then

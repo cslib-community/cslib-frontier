@@ -9,20 +9,13 @@ module
 
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser.HardCore
 public import CslibFrontier.Crypto.Computational.Encryption.Basic
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Eq
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Game.HiddenBit
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Probability.BitString
 import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.PPT
 
 /-!
 # IND-CPA security of Blum–Goldwasser encryption
@@ -119,119 +112,14 @@ noncomputable def bgStepPredictor (k i : ℕ) (adversary : WordAdversary) (bit :
     else
       return !trial
 
-/-- Encoding of the intermediate state inside `bgStepPredictor` after drawing `prefixBits`. -/
-private abbrev encBgStepState :
-    (((ℕ × (ℕ × ℕ) × List Bool) × ChoiceOut (List Bool)) × Bool) × List Bool ↪ List Bool :=
-  encProd (encProd (encProd encRabinPredictorInput (encChoiceOut encBits)) encBool) encBits
-
-/-- Computing the adversary's guessing input `(n, state, ct)` inside `bgStepPredictor` is
-polynomial-time. -/
-private theorem computableInPolyTime_bgStepGuessInput (i : ℕ) (bit : Bool) :
-    ComputableInPolyTime
-      (fun p : (((ℕ × (ℕ × ℕ) × List Bool) × ChoiceOut (List Bool)) × Bool) × List Bool =>
-        let m := if bit then ChoiceOut.msg₁ p.1.1.2 else ChoiceOut.msg₀ p.1.1.2
-        let res := bgStream p.1.1.1.2.1.1 p.1.1.1.2.2 p.1.1.1.2.1.2 (m.drop (i + 1))
-        let ctBits := p.2 ++ ((m.getD i false ^^ p.1.2) :: res.2)
-        (p.1.1.1.1, ChoiceOut.state p.1.1.2,
-          encProd encBits (encProd encNat encBits) (p.1.1.1.2.2, res.1, ctBits)))
-      encBgStepState encGuessInput := by
-  let EIn := encRabinPredictorInput
-  let EChoice := encChoiceOut encBits
-  let E1 := encProd EIn EChoice
-  let E2 := encProd E1 encBool
-  have hIn_n := ComputableInPolyTime.fst encUnary (encProd (encProd encNat encNat) encBits)
-  have hIn_rest := ComputableInPolyTime.snd encUnary (encProd (encProd encNat encNat) encBits)
-  have hIn_Ny := (ComputableInPolyTime.fst (encProd encNat encNat) encBits).comp hIn_rest
-  have hIn_N := (ComputableInPolyTime.fst encNat encNat).comp hIn_Ny
-  have hIn_y := (ComputableInPolyTime.snd encNat encNat).comp hIn_Ny
-  have hIn_mask := (ComputableInPolyTime.snd (encProd encNat encNat) encBits).comp hIn_rest
-  have hE3_2 := ComputableInPolyTime.fst E2 encBits
-  have hE3_pref := ComputableInPolyTime.snd E2 encBits
-  have hE3_1 := (ComputableInPolyTime.fst E1 encBool).comp hE3_2
-  have hE3_trial := (ComputableInPolyTime.snd E1 encBool).comp hE3_2
-  have hE3_in := (ComputableInPolyTime.fst EIn EChoice).comp hE3_1
-  have hE3_choice := (ComputableInPolyTime.snd EIn EChoice).comp hE3_1
-  have hE3_msgs := (ComputableInPolyTime.fst (encProd encBits encBits) encBits).comp hE3_choice
-  have hE3_m0 := (ComputableInPolyTime.fst encBits encBits).comp hE3_msgs
-  have hE3_m1 := (ComputableInPolyTime.snd encBits encBits).comp hE3_msgs
-  have hE3_m : ComputableInPolyTime
-      (fun p : (((ℕ × (ℕ × ℕ) × List Bool) × ChoiceOut (List Bool)) × Bool) × List Bool =>
-        if bit then ChoiceOut.msg₁ p.1.1.2 else ChoiceOut.msg₀ p.1.1.2) encBgStepState encBits := by
-    cases bit <;> assumption
-  have hE3_state := (ComputableInPolyTime.snd (encProd encBits encBits) encBits).comp hE3_choice
-  have hE3_stream := computableInPolyTime_bgStream (hIn_N.comp hE3_in) (hIn_mask.comp hE3_in)
-    (hIn_y.comp hE3_in) (hE3_m.bitsDropWithInput (.const (i + 1)))
-  have hE3_mbit : ComputableInPolyTime
-      (fun p : (((ℕ × (ℕ × ℕ) × List Bool) × ChoiceOut (List Bool)) × Bool) × List Bool =>
-        (if bit then ChoiceOut.msg₁ p.1.1.2 else ChoiceOut.msg₀ p.1.1.2).getD i false)
-      encBgStepState encBool := by
-    have hopt := (ComputableInPolyTime.bitsGetElem? hE3_m (.const i)).optionGetDWithInput
-      (.const false)
-    simpa only [← List.getD_eq_getElem?_getD] using hopt
-  have hE3_ctBits := ComputableInPolyTime.bitsAppend hE3_pref
-    (ComputableInPolyTime.bitsCons (ComputableInPolyTime.bool_xor.comp (hE3_mbit.prod hE3_trial))
-      ((ComputableInPolyTime.snd encNat encBits).comp hE3_stream))
-  have hE3_ct := ((hIn_mask.comp hE3_in).prod
-    (((ComputableInPolyTime.fst encNat encBits).comp hE3_stream).prod hE3_ctBits)).encoding_comp
-  exact (hIn_n.comp hE3_in).prod (hE3_state.prod hE3_ct)
+attribute [local fun_prop] computableInPolyTime_bgStream
 
 /-- `bgStepPredictor` is uniform strict PPT whenever `adversary` is. -/
 theorem isPPTOn_bgStepPredictor (k i : ℕ) {adversary : WordAdversary}
     (hA : adversary.IsPPT) (bit : Bool) :
     IsPPTOn encRabinPredictorInput encBool
       (fun input => bgStepPredictor k i adversary bit input.1 input.2) := by
-  let EIn := encRabinPredictorInput
-  let EChoice := encChoiceOut encBits
-  let E1 := encProd EIn EChoice
-  let E2 := encProd E1 encBool
-  have hIn_n := ComputableInPolyTime.fst encUnary (encProd (encProd encNat encNat) encBits)
-  have hIn_rest := ComputableInPolyTime.snd encUnary (encProd (encProd encNat encNat) encBits)
-  have hIn_N := (ComputableInPolyTime.fst encNat encNat).comp
-    ((ComputableInPolyTime.fst (encProd encNat encNat) encBits).comp hIn_rest)
-  have hE2_1 := ComputableInPolyTime.fst E1 encBool
-  have hE2_trial := ComputableInPolyTime.snd E1 encBool
-  have hE2_choice := (ComputableInPolyTime.snd EIn EChoice).comp hE2_1
-  have hE2_msgs := (ComputableInPolyTime.fst (encProd encBits encBits) encBits).comp hE2_choice
-  have hE2_m0 := (ComputableInPolyTime.fst encBits encBits).comp hE2_msgs
-  have hE2_m1 := (ComputableInPolyTime.snd encBits encBits).comp hE2_msgs
-  have hvalid : ComputableInPolyTime
-      (fun p : ((ℕ × (ℕ × ℕ) × List Bool) × ChoiceOut (List Bool)) × Bool =>
-        validMessages k p.1.1.1 (encNat p.1.1.2.1.1) (ChoiceOut.msg₀ p.1.2)
-          (ChoiceOut.msg₁ p.1.2)) E2 encBool := by
-    simpa only [validMessages, Function.comp_def, ChoiceOut.msg₀, ChoiceOut.msg₁, ChoiceOut.msgs]
-      using ComputableInPolyTime.decide_and
-        (ComputableInPolyTime.unary_decide_eq (ComputableInPolyTime.length_bits.comp hE2_m0)
-          (.const k))
-        (ComputableInPolyTime.unary_decide_eq (ComputableInPolyTime.length_bits.comp hE2_m1)
-          (.const k))
-  have hE3_trial := hE2_trial.comp (ComputableInPolyTime.fst E2 encBits)
-  have hpost : ComputableInPolyTime
-      (fun q : ((((ℕ × (ℕ × ℕ) × List Bool) × ChoiceOut (List Bool)) × Bool) × List Bool) × Bool =>
-        if q.2 then q.1.1.2 else !q.1.1.2) (encProd encBgStepState encBool) encBool := by
-    have hxor := ComputableInPolyTime.bool_not.comp
-      (ComputableInPolyTime.bool_xor.comp
-        ((ComputableInPolyTime.snd encBgStepState encBool).prod
-          (hE3_trial.comp (ComputableInPolyTime.fst encBgStepState encBool))))
-    have heq : (fun q : ((((ℕ × (ℕ × ℕ) × List Bool) × ChoiceOut (List Bool)) × Bool) × List Bool) ×
-        Bool => !(q.2 ^^ q.1.1.2)) =
-        (fun q => if q.2 then q.1.1.2 else !q.1.1.2) := funext fun q => by
-      cases q.2 <;> cases q.1.1.2 <;> rfl
-    simpa only [Function.comp_def, heq] using hxor
-  have hthen : IsPPTOn E2 encBool (fun p => do
-      let m := if bit then ChoiceOut.msg₁ p.1.2 else ChoiceOut.msg₀ p.1.2
-      let prefixBits ← BitString.sampleList i
-      let res := bgStream p.1.1.2.1.1 p.1.1.2.2 p.1.1.2.1.2 (m.drop (i + 1))
-      let ctBits := prefixBits ++ ((m.getD i false ^^ p.2) :: res.2)
-      let guess ← adversary.guess p.1.1.1 (ChoiceOut.state p.1.2)
-        (encProd encBits (encProd encNat encBits) (p.1.1.2.2, res.1, ctBits))
-      return if guess then p.2 else !p.2) :=
-    (ComputableInPolyTime.sampleList (.const i)).bind_with
-      ((hA.guess.preprocess (computableInPolyTime_bgStepGuessInput i bit)).bind_with hpost.isPPTOn)
-  have helse : IsPPTOn E2 encBool (fun p => pure (!p.2)) :=
-    (ComputableInPolyTime.bool_not.comp hE2_trial).isPPTOn
-  unfold bgStepPredictor
-  exact (hA.choose.on.preprocess (hIn_n.prod hIn_N.encoding_comp)).bind_with
-    ((isPPTOn_uniform_bool E1).bind_with (IsPPTOn.cond hvalid hthen helse))
+  ppt [bgStepPredictor, validMessages]
 
 /-! ### Hybrid games -/
 

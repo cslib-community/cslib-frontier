@@ -11,8 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.MaxFlow.VertexSeparator
 public import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Core
 public import CslibFrontier.Algorithms.WordRAM.Karger.Contract
--- `import all`: reads `private theorem ekProg_flow_spec` without exporting it from `EdmondsKarp`.
-import all CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
+import CslibFrontier.Algorithms.WordRAM.EdmondsKarp.Spec
 import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 import CslibFrontier.Foundations.Data.List.RowMajor
 import CslibFrontier.Tactic.Realize
@@ -247,7 +246,7 @@ private def sepExtractStep (d : ℕ × ℕ) : Memory.Prog ℕ := do
   let z ← Memory.read (2 + v)
   let din ← Memory.read (sepScrBase n + nv * nv + (v + 2))
   let dout ← Memory.read (sepScrBase n + nv * nv + (v + n + 2))
-  let inSep := if z = 0 ∧ din < nv ∧ dout = nv then 1 else 0
+  let inSep := if z = 0 ∧ din < nv ∧ nv ≤ dout then 1 else 0
   let inSide := if dout < nv then 1 else 0
   Memory.write (sepOutBase n + v) inSep
   Memory.write (sepSideBase n + v) inSide
@@ -657,7 +656,7 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
     (∀ v : Fin n, st'.mem (sepOutBase n + v.val) =
       if st.mem (2 + v.val) = 0 ∧
          st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + 2)) < sepNodes n ∧
-         st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) = sepNodes n
+         sepNodes n ≤ st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2))
       then 1 else 0) ∧
     (∀ v : Fin n, st'.mem (sepSideBase n + v.val) =
       if st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) < sepNodes n
@@ -668,7 +667,7 @@ private theorem sepExtract_spec {n : ℕ} (st : Memory.State) :
       (∀ v : Fin n, v.val < k → t.mem (sepOutBase n + v.val) =
         if st.mem (2 + v.val) = 0 ∧
            st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + 2)) < sepNodes n ∧
-           st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) = sepNodes n
+           sepNodes n ≤ st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2))
         then 1 else 0) ∧
       (∀ v : Fin n, v.val < k → t.mem (sepSideBase n + v.val) =
         if st.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) < sepNodes n
@@ -782,17 +781,19 @@ theorem exists_minSeparator_program :
       ((SplitNode.equivFin n).symm y) ≤ n + 1
     cases (SplitNode.equivFin n).symm x <;> cases (SplitNode.equivFin n).symm y <;>
       simp only [vertexSplitCap] <;> first | omega | (split_ifs <;> omega)
-  have hEk := ekProg_flow_spec (mb := sepMatBase n) (sb := sepScrBase n) (B := n + 1)
-    NFin hst_ne hcap_le (le_refl _) hmat3
+  have hEk := ekProg_spec (mb := sepMatBase n) (sb := sepScrBase n) (B := n + 1)
+    (W := NFin.cap) (s := NFin.s) (t := NFin.t) hst_ne hcap_le (le_refl _) hmat3
   have hs0 : NFin.s.val = 0 := rfl
   have ht1 : NFin.t.val = 1 := rfl
   rw [hs0, ht1] at hEk
-  obtain ⟨hEk_frame, _, _, hdist_le, _, hminFin, _, _, hres_ek⟩ := hEk
+  obtain ⟨hEk_frame, hminBtw, hres_ek⟩ := hEk
   set st4 := (Memory.spec 0).clientState st3
     (ekProg (⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩, (0, 1)))
   set CFin : Finset (Fin (sepNodes n)) :=
     Finset.univ.filter fun x =>
       st4.mem (distAddr ⟨sepNodes n, sepMatBase n, sepScrBase n, n + 1⟩ x.val) < sepNodes n
+  have hminFin : NFin.IsMinCut CFin :=
+    ⟨⟨hminBtw.left_mem, hminBtw.right_notMem⟩, fun T hT => hminBtw.le hT.1 hT.2⟩
   set S : Finset (SplitNode n) := Network.cutOfReindex (SplitNode.equivFin n) CFin
   have hS_min : (vertexSplitNetwork G Z A B).IsMinCut S :=
     Network.isMinCut_cutOfReindex (SplitNode.equivFin n) hminFin
@@ -833,7 +834,9 @@ theorem exists_minSeparator_program :
       _ ≤ C₀ * (5202 * (n + 1) ^ 5 + 1) + 1 :=
           Nat.add_le_add_right (Nat.mul_le_mul_left _ (by omega)) 1
       _ ≤ (5204 * C₀ + 2) * (n + 1) ^ 5 := by nlinarith
-  · rw [hres_prog, hres_ek, ← Network.cutCapacity_cutOfReindex (SplitNode.equivFin n),
+  · rw [hres_prog, hres_ek]
+    change NFin.cutCapacity CFin = out.sep.length
+    rw [← Network.cutCapacity_cutOfReindex (SplitNode.equivFin n),
       separatorOfCut_length_sep_eq_cutCapacity hS_min]
   · intro v
     rw [hymem]
@@ -848,17 +851,11 @@ theorem exists_minSeparator_program :
       rw [← this]
       simp [S, Network.cutOfReindex, CFin, distAddr]
     have hout_iff :
-        st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) = sepNodes n ↔
+        sepNodes n ≤ st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) ↔
           SplitNode.outV v ∉ S := by
-      have hle := hdist_le (SplitNode.equivFin n (.outV v))
       have : (SplitNode.equivFin n (.outV v)).val = v.val + n + 2 := rfl
-      rw [this] at hle
-      dsimp only [distAddr] at hle
-      have hlt_iff : st4.mem (sepScrBase n + sepNodes n * sepNodes n + (v.val + n + 2)) <
-          sepNodes n ↔ SplitNode.outV v ∈ S := by
-        rw [← this]; simp [S, Network.cutOfReindex, CFin, distAddr]
-      rw [← hlt_iff]
-      wram_omega
+      rw [← this]
+      simp [S, Network.cutOfReindex, CFin, distAddr]
     have hZ_iff : st4.mem (2 + v.val) = 0 ↔ vget Z v = false := by
       rw [hZ4]; cases vget Z v <;> simp
     have hmem_sep : v ∈ out.sep ↔

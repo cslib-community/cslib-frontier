@@ -603,7 +603,7 @@ theorem IsPureNash.isTree_of_lt_alpha [Nonempty V] {α : ℝ} {s : Profile V} (h
   have hnot_br : ¬ (formedGraph s).IsBridge e := fun hbr =>
     (isBridge_iff_forall_cycle_notMem he_edge).mp hbr p hp he_mem
   induction e using Sym2.ind with
-  | h a b =>
+  | mk a b =>
     have hab_adj : (formedGraph s).Adj a b := (mem_edgeSet _).mp he_edge
     have howner : ∃ u v : V, v ∈ s u ∧ ¬ (formedGraph s).IsBridge s(u, v) :=
       (formedGraph_adj.mp hab_adj).elim

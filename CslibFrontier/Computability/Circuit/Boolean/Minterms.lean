@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-public import CslibFrontier.Computability.Circuit.Evaluation
 public import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 

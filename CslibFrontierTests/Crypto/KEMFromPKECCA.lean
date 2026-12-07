@@ -230,7 +230,7 @@ theorem advantage_tag (keyLen : ℕ → ℕ) (n : ℕ) :
     inv_le_one_of_one_le₀ (one_le_pow₀ one_le_two)
   rw [Game.advantage, Game.succProbability, Game.succProbability, eval_tagReal,
     eval_tagIdeal_true, PMF.pure_apply_self, ENNReal.toNNReal_one, ENNReal.toNNReal_inv,
-    ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat, NNReal.nndist_eq,
+    ENNReal.toNNReal_pow, ENNReal.toNNReal_ofNat, NNReal.nnDist_eq,
     tsub_eq_zero_of_le hle, max_eq_left zero_le]
 
 example (n : ℕ) :

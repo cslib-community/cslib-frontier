@@ -21,6 +21,11 @@ set_option linter.hashCommand false in
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnTargetCode 0 == 0 && wrappedDeBruijnTargetCode 4 == 11
 
+-- The verifier threshold is 200 here, so the next field has 256 elements.
+set_option linter.hashCommand false in
+#guard wrappedDeBruijnVerifierFieldCode 1 1 2 == 283 &&
+  wrappedDeBruijnVerifierFieldCode 1 1 1 == 0
+
 -- In the four-layer clock, X² reduces to X + 1. The same payload follows both layer words.
 set_option linter.hashCommand false in
 #guard wrappedDeBruijnVertexWord [true, true] 0 [false, true] == [false, false, false, true] &&

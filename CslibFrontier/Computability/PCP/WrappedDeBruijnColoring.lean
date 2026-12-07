@@ -45,6 +45,13 @@ The constraint lookup reads that table using a packed vertex.
 * `Cslib.PCP.exists_wrappedDeBruijnColoringPolynomial`: vanishing on the evaluation
   subspace characterizes colorings satisfying the given local constraints.
 
+## Main definitions
+
+* `Cslib.PCP.WrappedDeBruijnColoringInstance`: a width, a layer count and a local predicate
+  ([BenSassonSudan2008], Definition 5.7).
+* `Cslib.PCP.WrappedDeBruijnColoringInstance.Satisfiable`: some coloring meets every local
+  predicate.
+
 ## References
 
 * [E. Ben-Sasson and M. Sudan, *Short PCPs with Polylog Query Complexity*][BenSassonSudan2008],
@@ -54,6 +61,35 @@ The constraint lookup reads that table using a packed vertex.
 public section
 
 namespace Cslib.PCP
+
+/-- A wrapped de Bruijn coloring instance ([BenSassonSudan2008], Definition 5.7): words of width
+`width + 1`, `depth + 1` cyclic layers, and at each vertex a predicate on the vertex's color
+followed by the colors of its zero and one successors. -/
+structure WrappedDeBruijnColoringInstance (A : Type*) where
+  /-- Words have `width + 1` bits. -/
+  width : ℕ
+  /-- There are `depth + 1` cyclic layers. -/
+  depth : ℕ
+  /-- The local predicate at a vertex. -/
+  accepts : WrappedDeBruijnVertex width depth → (Fin 3 → A) → Prop
+
+namespace WrappedDeBruijnColoringInstance
+
+variable {A : Type*} (I : WrappedDeBruijnColoringInstance A)
+
+/-- The local predicate at `v` holds for `color`. -/
+@[expose]
+def Valid (color : WrappedDeBruijnVertex I.width I.depth → A)
+    (v : WrappedDeBruijnVertex I.width I.depth) : Prop :=
+  I.accepts v ![color v, color (wrappedDeBruijnSuccessor 0 v),
+    color (wrappedDeBruijnSuccessor 1 v)]
+
+/-- Some coloring satisfies the local predicate at every vertex. -/
+@[expose]
+def Satisfiable : Prop :=
+  ∃ color : WrappedDeBruijnVertex I.width I.depth → A, ∀ v, I.Valid color v
+
+end WrappedDeBruijnColoringInstance
 
 open Polynomial MvPolynomial
 
@@ -162,6 +198,7 @@ is at most the size of the evaluation subspace minus one. Its query degrees depe
 only on the alphabet size. The affine query maps have nonzero slopes, so each is
 a permutation of the field. An accepted coloring exists exactly when there is a univariate
 labeling polynomial of degree below the vertex count satisfying the constraints.
+The predicates form the coloring instance `I` with `orderOf g + 1` layers.
 An encoded construction and a proximity bound remain part of #8457. -/
 theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     [Fact (Irreducible p)] [Fact (Irreducible q)] {A : Type*} [Fintype A]
@@ -169,14 +206,12 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     (hg : (g : AdjoinRoot p) = AdjoinRoot.root p) {k : ℕ}
     (horder : orderOf g + 1 = 2 ^ p.natDegree)
     (hdeg : p.natDegree + k + 1 < q.natDegree)
-    (accepts : ((Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)) → (Fin 3 → A) → Prop) :
-    let V := (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)
+    (accepts : WrappedDeBruijnVertex k (orderOf g) → (Fin 3 → A) → Prop) :
+    let V := WrappedDeBruijnVertex k (orderOf g)
+    let I : WrappedDeBruijnColoringInstance A := ⟨k, orderOf g, accepts⟩
     let embed := wrappedDeBruijnEmbedding q g (k := k)
     let H : Set (AdjoinRoot q) :=
       ↑((degreeLT (ZMod 2) (p.natDegree + k + 2)).map (AdjoinRoot.mkₐ q).toLinearMap)
-    let valid (color : V → A) (v : V) :=
-      accepts v ![color v, color (wrappedDeBruijnWordStep 0 v.1, v.2 + 1),
-        color (wrappedDeBruijnWordStep 1 v.1, v.2 + 1)]
     ∃ scale offset : Fin 18 → AdjoinRoot q, ∃ constraint : MvPolynomial (Fin 19) (AdjoinRoot q),
       (∀ i, scale i ≠ 0) ∧
       constraint.degreeOf (Fin.last 18) ≤ Fintype.card (V ⊕ V) - 1 ∧
@@ -186,13 +221,12 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
         ∀ x ∈ H, MvPolynomial.eval
           (Fin.snoc (fun i => f (scale i * x + offset i)) x) constraint = 0
       (∀ f, vanishes f ↔ ∃ color : V → A, ∀ v,
-        f (embed v) = alphabet (color v) ∧ valid color v) ∧
+        f (embed v) = alphabet (color v) ∧ I.Valid color v) ∧
       ((∃ witness : (AdjoinRoot q)[X],
-        witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔
-        ∃ color : V → A, ∀ v, valid color v) := by
+        witness.degree < Fintype.card V ∧ vanishes witness.eval) ↔ I.Satisfiable) := by
   classical
   dsimp only
-  let V := (Fin (k + 1) → ZMod 2) × Fin (orderOf g + 1)
+  let V := WrappedDeBruijnVertex k (orderOf g)
   let e := wrappedDeBruijnEmbedding q g (k := k)
   let shift := AdjoinRoot.root q ^ (p.natDegree + k + 1)
   obtain ⟨hdisjoint, hdomain⟩ := wrappedDeBruijnEmbedding_evaluationDomain g horder hdeg
@@ -220,8 +254,8 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
     · exact hroot
   let offset : Fin 18 → AdjoinRoot q := fun i =>
     Sum.elim (fun _ => 0) (Sum.elim (fun _ => -shift) (wrappedDeBruijnShift p q k)) (index.symm i)
-  let successor (v : V) (b : ZMod 2) : V := (wrappedDeBruijnWordStep b v.1, v.2 + 1)
-  let neighbor (v : V) : Fin 3 → V := ![v, successor v 0, successor v 1]
+  let neighbor (v : V) : Fin 3 → V :=
+    ![v, wrappedDeBruijnSuccessor 0 v, wrappedDeBruijnSuccessor 1 v]
   let select (v : V) : Fin 3 → Fin 18 :=
     ![index (.inl ()), index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 0))),
       index (.inr (.inr (wrappedDeBruijnShiftIndex g v.1 v.2 1)))]
@@ -233,9 +267,9 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
       address (.inl (neighbor v i)) := by
     fin_cases i
     · simp [query, select, neighbor, scale, offset]
-    · simpa [query, hinl, select, neighbor, successor, scale, offset] using
+    · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
         (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 0).symm
-    · simpa [query, hinl, select, neighbor, successor, scale, offset] using
+    · simpa [query, hinl, select, neighbor, wrappedDeBruijnSuccessor, scale, offset] using
         (wrappedDeBruijnEmbedding_step (q := q) g hg v.1 v.2 1).symm
   have hcheck (v : V) : query (address (.inr v)) check = address (.inl v) := by
     simp [query, hinl, hinr, check, scale, offset]
@@ -250,11 +284,12 @@ theorem exists_wrappedDeBruijnColoringPolynomial {p q : (ZMod 2)[X]}
   rw [← hrange]
   simp only [Set.forall_mem_range]
   have htuple (color : V → A) (v : V) :
-      color ∘ neighbor v = ![color v, color (successor v 0), color (successor v 1)] := by
+      color ∘ neighbor v = ![color v, color (wrappedDeBruijnSuccessor 0 v),
+        color (wrappedDeBruijnSuccessor 1 v)] := by
     funext i
     fin_cases i <;> rfl
   simp only [hinl, htuple] at hvanish
-  simp only [Function.comp_def, query, e, successor] at hvanish
+  simp only [Function.comp_def, query, e, wrappedDeBruijnSuccessor] at hvanish
   refine ⟨hvanish, ?_⟩
   constructor
   · rintro ⟨witness, -, hwitness⟩

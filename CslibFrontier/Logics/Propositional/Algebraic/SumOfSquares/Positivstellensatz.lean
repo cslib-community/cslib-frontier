@@ -345,6 +345,15 @@ theorem X_sq_sub_X_mem_booleanAxioms {V R : Type*} [CommRing R] (v : V) :
     (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
   ⟨v, rfl⟩
 
+/-- Every Boolean axiom `X v ^ 2 - X v` has total degree at most `2`. -/
+theorem totalDegree_X_sq_sub_X_le {V R : Type*} [CommRing R] (v : V) :
+    (X v ^ 2 - X v : MvPolynomial V R).totalDegree ≤ 2 := by
+  have hX : (X v : MvPolynomial V R).totalDegree ≤ 1 := by
+    rw [X]
+    exact (totalDegree_monomial_le _ _).trans (by simp)
+  exact (totalDegree_sub _ _).trans
+    (max_le ((totalDegree_pow _ _).trans (by omega)) (by omega))
+
 theorem mem_boxIneqs {V R : Type*} [CommRing R] {f : MvPolynomial V R} :
     f ∈ boxIneqs V R ↔ (∃ v, X v = f) ∨ ∃ v, 1 - X v = f :=
   Iff.rfl
