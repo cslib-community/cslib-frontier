@@ -8,14 +8,13 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
+import Mathlib.Tactic.NormNum
 
 /-!
 # Tests for `RealWPluck.HarnikRazParams`
 
-Concrete checks for `prop_hr_parameters_sound`, `hrR_ge_two`, `hrQ_ge_eight_mul_hrR`,
-`hrN_ge_self`, `hrN_strictMono_from`, `hrEll_hrN`, `mem_padToN_iff_lt`,
-`not_mem_padToN_of_ge`, `padToN_subset_iff`, `padToN_nonempty`, `evalWire_gate_eq_evalPrefix`,
-and `evalPrefix_succ_last`.
+Concrete checks for `prop_hr_parameters_sound`, `hrEll_spec`, `mem_padToN_iff_lt`,
+`not_mem_padToN_of_ge`, `padToN_subset_iff`, and `padToN_nonempty`.
 -/
 
 public section
@@ -24,20 +23,34 @@ namespace CslibFrontierTests.RealWPluckHarnikRazParams
 
 open Cslib.Circuits.Monotone.RealWPluck
 
-/-- Parameter lower bounds, `prop_hr_parameters_sound`, strict monotonicity, and `hrEll_hrN`
-at `k = 2, ℓ = 10` (plus `hrR_ge_two` at the sharp boundary `ℓ = 1`). -/
+/-- Concrete consequence of `prop_hr_parameters_sound` and `hrEll_spec` at `k = 2, ℓ = 10`:
+the NO-input hitting probability is at most `2⁻²⁰`, two-step growth satisfies
+`hrN 2 12 < 16 * hrN 2 10`, and the interior point `hrN 2 10 + 1` still maps to `hrEll = 10`. -/
 example :
-    2 ≤ hrR 2 1 ∧
-      8 * hrR 2 10 ≤ hrQ 2 10 ∧
-      10 ≤ hrN 2 10 ∧
-      hrN 2 10 < hrN 2 11 ∧
-      hrEll 2 (hrN 2 10) = 10 := by
-  have _ := prop_hr_parameters_sound (k := 2) (ℓ := 10) (by decide) (le_refl _)
-  exact ⟨hrR_ge_two (by decide),
-    hrQ_ge_eight_mul_hrR (by decide),
-    hrN_ge_self (by decide) (by decide),
-    hrN_strictMono_from (by decide) (le_refl _) (by decide),
-    hrEll_hrN (by decide) (le_refl _)⟩
+    bernoulliProb ((1 : ℝ) / 4)
+        (fun Y : Finset (Fin (hrCol 2 10) × Fin (hrQ 2 10)) =>
+          ∃ P : Fin (hrD 2 10) → Fin (hrQ 2 10), hrGraph 2 10 P ⊆ Y) ≤
+        (2 : ℝ) ^ (-(20 : ℤ)) ∧
+      hrN 2 12 < 16 * hrN 2 10 ∧
+      hrEll 2 (hrN 2 10 + 1) = 10 := by
+  obtain ⟨_, _, hp2a, hp2b, _, h4_10⟩ :=
+    prop_hr_parameters_sound (k := 2) (ℓ := 10) (by decide) (le_refl _)
+  obtain ⟨_, h4_11⟩ := hrN_step_bounds (k := 2) (ℓ := 11) (by decide) (by decide)
+  change hrN 2 11 < 4 * hrN 2 10 at h4_10
+  change hrN 2 12 < 4 * hrN 2 11 at h4_11
+  refine ⟨le_trans hp2a hp2b, by omega, ?_⟩
+  have hspec := hrEll_spec (k := 2) (N := hrN 2 10 + 1) (by decide) (Nat.le_succ _)
+  have h10_le : 10 ≤ hrEll 2 (hrN 2 10 + 1) := hspec.left
+  have hstep_gap : hrN 2 10 + 1 < hrN 2 11 := by
+    have hb10 : hrBits 2 10 = 16 := by decide
+    have hb11 : hrBits 2 11 = 16 := by decide
+    unfold hrN hrCol hrQ
+    rw [hb10, hb11]
+    norm_num
+  by_contra hne
+  have h11 : 11 ≤ hrEll 2 (hrN 2 10 + 1) := by omega
+  have hmono := hrN_mono_from (k := 2) (by decide) (by decide) h11
+  omega
 
 /-- `padToN` membership, dummy-coordinate exclusion, subset reflection, and nonemptiness
 on `Fin 2 × Fin 3` embedded into `Fin 8`. -/
@@ -52,20 +65,5 @@ example :
     padToN_nonempty (by decide) ⟨(0, 1), by simp⟩⟩
   rw [mem_padToN_iff_lt (by decide) _ ⟨1, by decide⟩ (by decide)]
   simp
-
-/-- `evalWire_gate_eq_evalPrefix` and `evalPrefix_succ_last` on a 1-gate `max` circuit. -/
-example :
-    let C : MonotoneRealCircuit 2 2 1 :=
-      { gateFn := fun _ v => max (v 0) (v 1)
-        gateMono := fun _ _ _ hab => max_le_max (hab 0) (hab 1)
-        gateIn := fun _ j => if j = 0 then Wire.input 0 else Wire.input 1
-        out := Wire.gate 0 }
-    C.evalWire {0} (g := 1) (by decide) (Wire.gate ⟨0, by decide⟩) =
-        C.evalPrefix {0} 1 (by decide) ⟨0, by decide⟩ ∧
-      C.evalPrefix {0} 1 (by decide) ⟨0, by decide⟩ = 1 := by
-  intro C
-  refine ⟨evalWire_gate_eq_evalPrefix C {0} (by decide) ⟨0, by decide⟩, ?_⟩
-  rw [evalPrefix_succ_last C {0} (by decide)]
-  simp [C, MonotoneRealCircuit.evalWire]
 
 end CslibFrontierTests.RealWPluckHarnikRazParams

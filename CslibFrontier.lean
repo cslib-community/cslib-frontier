@@ -10530,7 +10530,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.P
 public import CslibFrontier.Computability.PCP.TwoProverGame.LinearitySoundness
 public import CslibFrontier.Computability.Complexity.Problems.Graph.PolygonalDrawing.HorizontalTransport
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BoundedSearch
-public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemmaCore
 public import CslibFrontier.Crypto.Computational.SIS.MLKEM.Compress
 public import CslibFrontier.GameTheory.Strategic.Universality.DattaThree
 public import CslibFrontier.Algorithms.Lean.Huffman.Alphabetic.GarsiaWachs

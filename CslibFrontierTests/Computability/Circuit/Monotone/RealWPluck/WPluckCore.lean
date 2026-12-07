@@ -23,9 +23,14 @@ namespace CslibFrontierTests.RealWPluckWPluckCore
 
 open Cslib.Circuits.Monotone.RealWPluck
 
-/-- `isUnspread_empty` holds for any positive real `r`. -/
-example : IsUnspread (2 : ℝ) 3 (∅ : Finset (Finset (Fin 2))) :=
-  isUnspread_empty (by norm_num)
+/-- Sharp boundary witness for `isUnspread_empty`: `∅` is `(1 / 2)`-unspread of width `1`,
+whereas `0`-unspreadness fails for `ℓ = 1` (`0 < 0 ^ 1` is false). -/
+example :
+    IsUnspread (1 / 2 : ℝ) 1 (∅ : Finset (Finset (Fin 2))) ∧
+      ¬ IsUnspread (0 : ℝ) 1 (∅ : Finset (Finset (Fin 2))) := by
+  refine ⟨isUnspread_empty (by norm_num), fun h => ?_⟩
+  have hlt := h.right ∅ 1 (by simp) le_rfl
+  simp at hlt
 
 /-- `pruneFamily` removes a dominated superset `{0}` (`weight ∅ = 2 ≥ 1 = weight {0}`), yields a
 pruned family, and preserves evaluation on `{0}`. -/

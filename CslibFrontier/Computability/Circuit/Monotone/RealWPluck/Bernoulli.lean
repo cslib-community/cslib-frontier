@@ -9,27 +9,17 @@ module
 
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Defs
 public import CslibFrontier.Probability.Spread.Basic
-import Mathlib.Algebra.BigOperators.Fin
-import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
-import Mathlib.Tactic.Ring
 
 /-!
 # Product Bernoulli Measure Helpers on Finite Subsets
 
 Consolidates the product `Ber(p)^U` distribution lemmas used across the spread lemma,
-deterministic weighted-max spread plucking (`WPluck`), and Harnik–Raz circuit lower bounds,
+deterministic weighted-max spread plucking (`WPluck`), and Harnik–Raz circuit prefix approximation,
 together with an exact equivalence bridge `bernoulliProb_eq_productProb` to
 `Cslib.Probability.Spread.productProb`.
-
-## Main definitions
-
-* `Cslib.Circuits.Monotone.RealWPluck.prodWeight`: joint product Bernoulli weight of `k`
-  independent random subsets `W : Fin k → Finset U`.
 
 ## Main results
 
@@ -39,8 +29,6 @@ together with an exact equivalence bridge `bernoulliProb_eq_productProb` to
 * `Cslib.Circuits.Monotone.RealWPluck.bernoulliExpect_eq_bernoulliAverage`,
   `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb_eq_productProb`: exact bridges to
   `Cslib.BitString.bernoulliAverage` and `Cslib.Probability.Spread.productProb`.
-* `Cslib.Circuits.Monotone.RealWPluck.sum_prodWeight_biUnion`: exact law of the union of `k`
-  independent `Ber(q)^U` subsets.
 * `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb_mono_param`,
   `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb_mono_event`,
   `Cslib.Circuits.Monotone.RealWPluck.bernoulliProb_subset`,
@@ -149,153 +137,6 @@ theorem bernoulliProb_eq_productProb {U : Type*} [Fintype U] [DecidableEq U]
   by_cases hE : E (Finset.univ.filter fun u => x u = true)
   · simp only [hE, ↓reduceIte, Set.indicator_of_mem (show _ ∈ {Y' | E Y'} from hE), Pi.one_apply]
   · simp only [hE, ↓reduceIte, Set.indicator_of_notMem (show _ ∉ {Y' | E Y'} from hE)]
-
-/-- Expectation over the union of two independent `Ber(q₁)^U` and `Ber(q₂)^U` subsets, transported
-from `Cslib.BitString.bernoulliAverage_union`. -/
-private theorem sum_bernoulliWeight_union {U : Type*} [Fintype U] [DecidableEq U]
-    (q₁ q₂ : ℝ) (f : Finset U → ℝ) :
-    ∑ W₁ : Finset U, ∑ W₂ : Finset U,
-      bernoulliWeight q₁ W₁ * bernoulliWeight q₂ W₂ * f (W₁ ∪ W₂) =
-    bernoulliExpect (1 - (1 - q₁) * (1 - q₂)) f := by
-  have hrate : q₁ + q₂ - q₁ * q₂ = 1 - (1 - q₁) * (1 - q₂) := by ring
-  rw [bernoulliExpect_eq_bernoulliAverage, ← hrate, ← Cslib.BitString.bernoulliAverage_union,
-    bernoulliAverage_eq_sum_finset]
-  refine Finset.sum_congr rfl fun W₁ _ => ?_
-  rw [bernoulliAverage_eq_sum_finset, Finset.mul_sum]
-  refine Finset.sum_congr rfl fun W₂ _ => ?_
-  have hunion :
-      (Finset.univ.filter fun u : U =>
-        ((boolFinsetEquiv U).symm W₁ u || (boolFinsetEquiv U).symm W₂ u) = true) = W₁ ∪ W₂ := by
-    ext u
-    simp only [boolFinsetEquiv, Equiv.coe_fn_symm_mk, Finset.mem_filter, Finset.mem_univ,
-      true_and, Bool.or_eq_true, decide_eq_true_eq, Finset.mem_union]
-  rw [hunion, mul_assoc]
-
-/-- `Fin.snoc` equivalence between `(Fin k → α) × α` and `Fin (k + 1) → α`. -/
-@[expose] def snocEquiv {α : Type*} (k : ℕ) : (Fin k → α) × α ≃ (Fin (k + 1) → α) where
-  toFun p := Fin.snoc p.1 p.2
-  invFun f := (Fin.init f, f (Fin.last k))
-  left_inv p := by
-    ext i
-    · simp only [Fin.init, Fin.snoc_castSucc]
-    · simp only [Fin.snoc_last]
-  right_inv f := by
-    ext i
-    refine Fin.lastCases ?_ ?_ i
-    · simp only [Fin.snoc_last]
-    · intro j
-      simp only [Fin.init, Fin.snoc_castSucc]
-
-/-- Joint product Bernoulli weight of `k` independent random subsets `W : Fin k → Finset U`. -/
-@[expose] def prodWeight {U : Type*} [Fintype U] (q : ℝ) {k : ℕ}
-    (W : Fin k → Finset U) : ℝ :=
-  ∏ i : Fin k, bernoulliWeight q (W i)
-
-/-- Joint product Bernoulli weights are nonnegative for `q ∈ [0, 1]`. -/
-theorem prodWeight_nonneg {U : Type*} [Fintype U]
-    {q : ℝ} (hq0 : 0 ≤ q) (hq1 : q ≤ 1) {k : ℕ} (W : Fin k → Finset U) :
-    0 ≤ prodWeight q W :=
-  Finset.prod_nonneg fun i _ => bernoulliWeight_nonneg hq0 hq1 (W i)
-
-/-- Splitting `prodWeight` at the last coordinate via `Fin.snoc`. -/
-theorem prodWeight_snoc {U : Type*} [Fintype U] (q : ℝ) {k : ℕ}
-    (W₀ : Fin k → Finset U) (W_last : Finset U) :
-    prodWeight q (Fin.snoc W₀ W_last) = prodWeight q W₀ * bernoulliWeight q W_last := by
-  unfold prodWeight
-  rw [Fin.prod_univ_castSucc]
-  simp only [Fin.snoc_castSucc, Fin.snoc_last]
-
-/-- Splitting a `biUnion` over `Fin (k + 1)` at the last coordinate via `Fin.snoc`. -/
-theorem biUnion_snoc {U : Type*} [DecidableEq U] {k : ℕ}
-    (W₀ : Fin k → Finset U) (W_last : Finset U) :
-    Finset.univ.biUnion (Fin.snoc W₀ W_last) = (Finset.univ.biUnion W₀) ∪ W_last := by
-  ext x
-  simp only [Finset.mem_biUnion, Finset.mem_univ, true_and, Finset.mem_union]
-  constructor
-  · rintro ⟨i, hi⟩
-    refine Fin.lastCases ?_ ?_ i hi
-    · intro h
-      simp only [Fin.snoc_last] at h
-      exact Or.inr h
-    · intro j h
-      simp only [Fin.snoc_castSucc] at h
-      exact Or.inl ⟨j, h⟩
-  · rintro (⟨j, hj⟩ | h)
-    · exact ⟨j.castSucc, by simpa only [Fin.snoc_castSucc] using hj⟩
-    · exact ⟨Fin.last k, by simpa only [Fin.snoc_last] using h⟩
-
-/-- Normalization `∑ W, prodWeight q W = 1`. -/
-theorem sum_prodWeight {U : Type*} [Fintype U] (q : ℝ) (k : ℕ) :
-    ∑ W : Fin k → Finset U, prodWeight q W = 1 := by
-  classical
-  induction k with
-  | zero =>
-    simp only [prodWeight, Finset.univ_eq_empty, Finset.prod_empty, Finset.sum_const,
-      Finset.card_univ, Fintype.card_unique, one_nsmul]
-  | succ k ih =>
-    rw [← Equiv.sum_comp (snocEquiv k)]
-    rw [Fintype.sum_prod_type]
-    have h : ∀ W₀ : Fin k → Finset U,
-        (∑ W_last : Finset U, prodWeight q (snocEquiv k (W₀, W_last))) = prodWeight q W₀ := by
-      intro W₀
-      simp only [snocEquiv, Equiv.coe_fn_mk, prodWeight_snoc, ← Finset.mul_sum,
-        sum_bernoulliWeight, mul_one]
-    simp_rw [h]
-    exact ih
-
-/-- Law of the union of `k` independent `Ber(q)^U` subsets: `Ber(1 - (1 - q)^k)^U`. -/
-theorem sum_prodWeight_biUnion {U : Type*} [Fintype U] [DecidableEq U]
-    (q : ℝ) (k : ℕ) (f : Finset U → ℝ) :
-    ∑ W : Fin k → Finset U, prodWeight q W * f (Finset.univ.biUnion W) =
-    ∑ Y : Finset U, bernoulliWeight (1 - (1 - q) ^ k) Y * f Y := by
-  induction k generalizing f with
-  | zero =>
-    have h0 : (∑ W : Fin 0 → Finset U, prodWeight q W * f (Finset.univ.biUnion W)) = f ∅ := by
-      rw [Fintype.sum_unique]
-      simp only [prodWeight, Finset.univ_eq_empty, Finset.prod_empty, one_mul,
-        Finset.biUnion_empty]
-    rw [h0]
-    have hq0 : (1 : ℝ) - (1 - q) ^ 0 = 0 := by ring
-    rw [hq0]
-    have hterm : ∀ Y : Finset U,
-        bernoulliWeight 0 Y * f Y = if Y = ∅ then f ∅ else 0 := by
-      intro Y
-      unfold bernoulliWeight
-      by_cases hY : Y = ∅
-      · subst hY
-        simp only [Finset.card_empty, pow_zero, sub_zero, one_pow, mul_one, one_mul, ↓reduceIte]
-      · have hpos : Y.card ≠ 0 :=
-          Finset.card_ne_zero.mpr (Finset.ne_empty_iff_nonempty.mp hY)
-        simp only [zero_pow hpos, zero_mul, hY, ↓reduceIte]
-    simp_rw [hterm]
-    simp only [Finset.sum_ite_eq', Finset.mem_univ, ↓reduceIte]
-  | succ k ih =>
-    rw [← Equiv.sum_comp (snocEquiv k), Fintype.sum_prod_type]
-    have h1 : ∀ W₀ : Fin k → Finset U,
-        (∑ W_last : Finset U,
-          prodWeight q (snocEquiv k (W₀, W_last)) *
-            f (Finset.univ.biUnion (snocEquiv k (W₀, W_last)))) =
-        prodWeight q W₀ *
-          (∑ W_last : Finset U,
-            bernoulliWeight q W_last * f ((Finset.univ.biUnion W₀) ∪ W_last)) := by
-      intro W₀
-      simp only [snocEquiv, Equiv.coe_fn_mk, prodWeight_snoc, biUnion_snoc, Finset.mul_sum]
-      refine Finset.sum_congr rfl fun W_last _ => by ring
-    simp_rw [h1]
-    rw [ih (fun Y₀ => ∑ W_last : Finset U, bernoulliWeight q W_last * f (Y₀ ∪ W_last))]
-    have h2 :
-        (∑ Y₀ : Finset U, bernoulliWeight (1 - (1 - q) ^ k) Y₀ *
-          ∑ W_last : Finset U, bernoulliWeight q W_last * f (Y₀ ∪ W_last)) =
-        ∑ Y₀ : Finset U, ∑ W_last : Finset U,
-          bernoulliWeight (1 - (1 - q) ^ k) Y₀ * bernoulliWeight q W_last * f (Y₀ ∪ W_last) := by
-      refine Finset.sum_congr rfl fun Y₀ _ => ?_
-      rw [Finset.mul_sum]
-      refine Finset.sum_congr rfl fun W_last _ => by ring
-    rw [h2, sum_bernoulliWeight_union]
-    have hp : 1 - (1 - (1 - (1 - q) ^ k)) * (1 - q) = 1 - (1 - q) ^ (k + 1) := by
-      rw [pow_succ]; ring
-    rw [hp]
-    rfl
 
 /-- Monotonicity of `bernoulliProb` in the density parameter `p` for upward-closed events,
 transported from `Cslib.Probability.Spread.theta_mono`. -/

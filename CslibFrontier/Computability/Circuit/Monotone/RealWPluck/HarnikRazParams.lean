@@ -10,7 +10,6 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazDefs
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.Ring.Pow
 import Mathlib.Data.Fintype.BigOperators
@@ -29,22 +28,35 @@ Harnik–Raz [HarnikRaz2000] polynomial-graph family: the spread-lemma threshold
 injectivity `m_k(ℓ) < q_k(ℓ)`, product Bernoulli NO-soundness `(P2)`, and strict doubling step
 bounds `n_k(ℓ) < n_k(ℓ + 1) < 4 n_k(ℓ)` (`prop_hr_parameters_sound`).
 
-Also proves monotonicity of `hrN`, the specification of `hrEll`, coordinate embedding properties
-of `padToN`, and wire/prefix evaluation helpers derived from
-`CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG`.
+Also proves monotonicity of `hrN`, the specification of `hrEll`, and coordinate embedding
+properties of `padToN`. Assembling these parameter bounds with prefix approximation into the final
+superpolynomial lower bound is tracked in issue #12099.
 
 ## Main results
 
-* `Cslib.Circuits.Monotone.RealWPluck.prop_hr_parameters_sound`: full parameter soundness `(P1)`,
+* `Cslib.Circuits.Monotone.RealWPluck.hrR_ge_two`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrBits_le_bound`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrQ_ge_four_mul`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrQ_ge_eight_mul_hrR`: explicit parameter bounds relating
+  `hrR`, `hrBits`, and `hrQ`.
+* `Cslib.Circuits.Monotone.RealWPluck.hrP1`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrCol_lt_hrQ`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrGraph_card`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrP2_no_sound`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrN_step_bounds`,
+  `Cslib.Circuits.Monotone.RealWPluck.prop_hr_parameters_sound`: full parameter soundness `(P1)`,
   `hrCol k ℓ < hrQ k ℓ`, `(P2)`, and `hrN k ℓ < hrN k (ℓ + 1) < 4 * hrN k ℓ`.
-* `Cslib.Circuits.Monotone.RealWPluck.hrEll_spec`, `Cslib.Circuits.Monotone.RealWPluck.hrEll_hrN`:
-  characterization of the inverse parameter `hrEll k N`.
+* `Cslib.Circuits.Monotone.RealWPluck.hrN_ge_sq_succ`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrN_ge_self`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrN_strictMono_from`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrN_mono_from`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrEll_spec`,
+  `Cslib.Circuits.Monotone.RealWPluck.hrEll_hrN`: growth, monotonicity, and inverse parameter
+  characterization for `hrN` and `hrEll`.
 * `Cslib.Circuits.Monotone.RealWPluck.mem_padToN_iff_lt`,
   `Cslib.Circuits.Monotone.RealWPluck.not_mem_padToN_of_ge`,
   `Cslib.Circuits.Monotone.RealWPluck.padToN_subset_iff`,
   `Cslib.Circuits.Monotone.RealWPluck.padToN_nonempty`: coordinate embedding lemmas for `padToN`.
-* `Cslib.Circuits.Monotone.RealWPluck.evalWire_gate_eq_evalPrefix`,
-  `Cslib.Circuits.Monotone.RealWPluck.evalPrefix_succ_last`: circuit prefix evaluation helpers.
 
 ## References
 
@@ -353,7 +365,7 @@ theorem prop_hr_parameters_sound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 k �
    (hrP2_no_sound hk (le_trans (le_max_left 10 k) hℓ)).right, (hrN_step_bounds hk hℓ).left,
    (hrN_step_bounds hk hℓ).right⟩
 
-/-! ### `hrEll`, `padToN`, and Circuit Wire Evaluation Helpers -/
+/-! ### `hrEll` and `padToN` Coordinate Embedding Helpers -/
 
 /-- Quadratic lower bound `(ℓ + 1)^2 ≤ hrN k ℓ` for `k ≥ 2` and `ℓ ≥ 1`. -/
 theorem hrN_ge_sq_succ {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : 1 ≤ ℓ) :
@@ -505,19 +517,5 @@ theorem padToN_nonempty {m q N : ℕ} (hN : m * q ≤ N)
   rcases hA with ⟨p, hp⟩
   exact ⟨⟨p.fst.val * q + p.snd.val, lt_of_lt_of_le (prod_idx_lt p.fst p.snd) hN⟩,
     Finset.mem_filter.mpr ⟨Finset.mem_univ _, p.fst, p.snd, hp, rfl⟩⟩
-
-/-- Evaluating a gate wire `Wire.gate prev` agrees with `evalPrefix` at depth `g`. -/
-theorem evalWire_gate_eq_evalPrefix {k N S : ℕ} (C : MonotoneRealCircuit k N S)
-    (x : Finset (Fin N)) {g : ℕ} (hg : g ≤ S) (prev : Fin g) :
-    C.evalWire x hg (Wire.gate prev) = C.evalPrefix x g hg prev :=
-  (evalPrefix_eq C x hg le_rfl prev).symm
-
-/-- One-step unfolding of `evalPrefix` at its last gate `m`. -/
-theorem evalPrefix_succ_last {k N S : ℕ} (C : MonotoneRealCircuit k N S)
-    (x : Finset (Fin N)) {m : ℕ} (hm : m + 1 ≤ S) :
-    C.evalPrefix x (m + 1) hm ⟨m, Nat.lt_succ_self m⟩ =
-      C.gateFn ⟨m, hm⟩ (fun j => C.evalWire x (Nat.le_of_succ_le hm) (C.gateIn ⟨m, hm⟩ j)) := by
-  rw [evalPrefix_eq C x hm le_rfl ⟨m, Nat.lt_succ_self m⟩]
-  exact evalGate_eq C x ⟨m, hm⟩
 
 end Cslib.Circuits.Monotone.RealWPluck

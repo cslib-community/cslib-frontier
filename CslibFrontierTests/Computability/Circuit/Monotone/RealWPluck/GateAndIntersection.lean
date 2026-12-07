@@ -87,12 +87,17 @@ example :
     simp [φ, hev0.right, hev1.right]
 
 /-- `lemma3_fanin2_intersection` and `lemma3_fanink_intersection` yield concrete non-vacuous layer
-and potential bounds on `2`-unspread width-`1` families `{∅, {0}}` and `{∅, {1}}`. -/
+and potential bounds on `2`-unspread width-`1` families `{∅, {0}}` and `{∅, {1}}`, including the
+ungarded `t = 0` and `t = 3` boundaries. -/
 example :
     let D₁ : Finset (Finset (Fin 2)) := {∅, {0}}
     let D₂ : Finset (Finset (Fin 2)) := {∅, {1}}
-    ((sizeLayer (pairUnionFamily D₁ D₂) 1).card : ℝ) ≤ 6 ∧
+    ((sizeLayer (pairUnionFamily D₁ D₂) 0).card : ℝ) ≤ 1 ∧
+      ((sizeLayer (pairUnionFamily D₁ D₂) 1).card : ℝ) ≤ 6 ∧
+      ((sizeLayer (pairUnionFamily D₁ D₂) 0).card : ℝ) < 4 ∧
       (familyPotential ((pairUnionFamily D₁ D₂).filter (fun T => T.card ≤ 1)) : ℝ) ≤ 32 / 3 ∧
+      ((sizeLayer (kUnionFamily 2 ![D₁, D₂]) 3).card : ℝ) ≤
+        (interBoundA 1 2 3 : ℝ) * (2 : ℝ) ^ 3 ∧
       (familyPotential ((kUnionFamily 2 ![D₁, D₂]).filter (fun T => T.card ≤ 1)) : ℝ) < 16 := by
   intro D₁ D₂
   have isUnspread_singleton_pair : ∀ e : Fin 2,
@@ -122,8 +127,14 @@ example :
   have h2_res := lemma3_fanin2_intersection (r := 2) (by norm_num) h1 h2
   have hk_res := lemma3_fanink_intersection (k := 2) (ℓ := 1) (r := 2)
     (by decide) (by decide) (by norm_num) ![D₁, D₂] (fun i => by fin_cases i <;> assumption)
-  refine ⟨?_, ?_, ?_⟩
-  · have h := (h2_res.left 1 le_rfl le_rfl).left
+  refine ⟨?_, ?_, ?_, ?_, (hk_res.left 3).left, ?_⟩
+  · have h := (h2_res.left 0 (Nat.zero_le 1)).left
+    norm_num at h
+    exact_mod_cast h
+  · have h := (h2_res.left 1 le_rfl).left
+    norm_num at h
+    exact_mod_cast h
+  · have h := h2_res.right.right 0
     norm_num at h
     exact_mod_cast h
   · have h := h2_res.right.left

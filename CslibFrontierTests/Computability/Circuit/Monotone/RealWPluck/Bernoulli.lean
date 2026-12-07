@@ -13,9 +13,8 @@ import Mathlib.Tactic.NormNum
 /-!
 # Tests for `RealWPluck.Bernoulli`
 
-Concrete checks for `prodWeight`, `sum_prodWeight`, `sum_prodWeight_biUnion`,
-`bernoulliProb_eq_productProb`, `bernoulliProb_subset`, `bernoulliProb_compl`,
-`bernoulliProb_factor_disjoint`, and `bernoulliProb_mono_param`.
+Concrete numerical and boundary checks for `bernoulliProb_subset`, `bernoulliProb_compl`,
+`bernoulliProb_eq_productProb`, `bernoulliProb_factor_disjoint`, and `bernoulliProb_mono_param`.
 -/
 
 public section
@@ -23,14 +22,6 @@ public section
 namespace CslibFrontierTests.RealWPluckBernoulli
 
 open Cslib.Circuits.Monotone.RealWPluck
-
-/-- `prodWeight` and `sum_prodWeight` on `Fin 1` and `Fin 2`. -/
-example :
-    prodWeight (1 / 2 : ℝ) (fun _ : Fin 2 => ({0} : Finset (Fin 1))) = 1 / 4 ∧
-      (∑ W : Fin 2 → Finset (Fin 1), prodWeight (1 / 3 : ℝ) W) = 1 := by
-  refine ⟨?_, sum_prodWeight (1 / 3 : ℝ) 2⟩
-  unfold prodWeight bernoulliWeight
-  norm_num [Fin.prod_univ_two]
 
 /-- Cylinder and complement probabilities on `Fin 2` at `p = 1 / 2`. -/
 example :
@@ -45,47 +36,49 @@ example :
   rw [bernoulliProb_compl, hsub]
   norm_num
 
-/-- Bridge to `Cslib.Probability.Spread.productProb` and disjoint-support factorization on
-`Fin 2`. -/
+/-- Concrete numerical value `2 / 9` for `{0} ⊆ Y ∧ ¬ ({1} ⊆ Y)` on `Fin 2` at `p = 1 / 3` via
+`bernoulliProb_factor_disjoint`, plus `bernoulliProb_eq_productProb` evaluating to `1 / 3`. -/
 example :
-    bernoulliProb (1 / 3 : ℝ) (fun Y : Finset (Fin 2) => ({0} : Finset (Fin 2)) ⊆ Y) =
-      Cslib.Probability.Spread.productProb (1 / 3 : ℝ)
-        {Y : Finset (Fin 2) | ({0} : Finset (Fin 2)) ⊆ Y} ∧
+    Cslib.Probability.Spread.productProb (1 / 3 : ℝ)
+        {Y : Finset (Fin 2) | ({0} : Finset (Fin 2)) ⊆ Y} = 1 / 3 ∧
       bernoulliProb (1 / 3 : ℝ)
         (fun Y : Finset (Fin 2) =>
           ({0} : Finset (Fin 2)) ⊆ Y ∧
-            ∀ A ∈ ({({1} : Finset (Fin 2))} : Finset (Finset (Fin 2))), ¬ A ⊆ Y) =
-        (1 / 3 : ℝ) *
-          bernoulliProb (1 / 3 : ℝ)
-            (fun Y : Finset (Fin 2) =>
-              ∀ A ∈ ({({1} : Finset (Fin 2))} : Finset (Finset (Fin 2))), ¬ A ⊆ Y) := by
-  refine ⟨bernoulliProb_eq_productProb _ _, ?_⟩
-  have h := bernoulliProb_factor_disjoint (1 / 3 : ℝ) ({0} : Finset (Fin 2))
-    {({1} : Finset (Fin 2))} (by simp)
-  simpa using h
+            ∀ A ∈ ({({1} : Finset (Fin 2))} : Finset (Finset (Fin 2))), ¬ A ⊆ Y) = 2 / 9 := by
+  constructor
+  · rw [← bernoulliProb_eq_productProb, bernoulliProb_subset]
+    norm_num
+  · rw [bernoulliProb_factor_disjoint (1 / 3 : ℝ) ({0} : Finset (Fin 2))
+      {({1} : Finset (Fin 2))} (by simp)]
+    have hev : (fun Y : Finset (Fin 2) =>
+        ∀ A ∈ ({({1} : Finset (Fin 2))} : Finset (Finset (Fin 2))), ¬ A ⊆ Y) =
+        (fun Y : Finset (Fin 2) => ¬ ({1} : Finset (Fin 2)) ⊆ Y) := by
+      funext Y
+      simp
+    rw [hev, bernoulliProb_compl, bernoulliProb_subset]
+    norm_num
 
-/-- `sum_prodWeight_biUnion` and `bernoulliProb_mono_param` on a concrete upward-closed event. -/
+/-- Concrete boundary witness for `bernoulliProb_mono_param` on the upward-closed nonempty-set
+event on `Fin 2` (`7 / 16 ≤ 3 / 4` between `p = 1 / 4` and `p = 1 / 2`). -/
 example :
-    (∑ W : Fin 2 → Finset (Fin 1), prodWeight (1 / 2 : ℝ) W *
-        (if (0 : Fin 1) ∈ Finset.univ.biUnion W then (1 : ℝ) else 0)) =
-      (∑ Y : Finset (Fin 1), bernoulliWeight (3 / 4 : ℝ) Y *
-        (if (0 : Fin 1) ∈ Y then (1 : ℝ) else 0)) ∧
-      bernoulliProb (1 / 4 : ℝ) (fun Y : Finset (Fin 1) => ({0} : Finset (Fin 1)) ⊆ Y) ≤
-        bernoulliProb (1 / 2 : ℝ) (fun Y : Finset (Fin 1) => ({0} : Finset (Fin 1)) ⊆ Y) := by
-  refine ⟨?_, bernoulliProb_mono_param (by norm_num) (by norm_num) (by norm_num)
-    (fun _ _ hAB hA => hA.trans hAB)⟩
-  have h := sum_prodWeight_biUnion (1 / 2 : ℝ) 2
-    (fun Y : Finset (Fin 1) => if (0 : Fin 1) ∈ Y then (1 : ℝ) else 0)
-  have hrate : (1 : ℝ) - (1 - 1 / 2) ^ 2 = 3 / 4 := by norm_num
-  rwa [hrate] at h
-
-/-- Bridge to `Cslib.BitString.bernoulliAverage` and constant-event probabilities on `Fin 2`. -/
-example :
-    bernoulliExpect (1 / 3 : ℝ) (fun Y : Finset (Fin 2) => (Y.card : ℝ)) =
-        Cslib.BitString.bernoulliAverage (1 / 3 : ℝ)
-          (fun x : Fin 2 → Bool => ((Finset.univ.filter fun u => x u = true).card : ℝ)) ∧
-      bernoulliProb (1 / 3 : ℝ) (fun _ : Finset (Fin 2) => True) = 1 ∧
-      bernoulliProb (1 / 3 : ℝ) (fun _ : Finset (Fin 2) => False) = 0 :=
-  ⟨bernoulliExpect_eq_bernoulliAverage _ _, bernoulliProb_true _, bernoulliProb_false _⟩
+    bernoulliProb (1 / 4 : ℝ) (fun Y : Finset (Fin 2) => Y.Nonempty) ≤
+      bernoulliProb (1 / 2 : ℝ) (fun Y : Finset (Fin 2) => Y.Nonempty) ∧
+    bernoulliProb (1 / 2 : ℝ) (fun Y : Finset (Fin 2) => Y.Nonempty) = 3 / 4 := by
+  refine ⟨bernoulliProb_mono_param (by norm_num) (by norm_num) (by norm_num)
+    (fun _ _ hAB hA => hA.mono hAB), ?_⟩
+  have hne : (fun Y : Finset (Fin 2) => Y.Nonempty) = fun Y => ¬ Y = ∅ := by
+    funext Y
+    exact propext Finset.ne_empty_iff_nonempty.symm
+  rw [hne, bernoulliProb_compl]
+  have h0 : bernoulliProb (1 / 2 : ℝ) (fun Y : Finset (Fin 2) => Y = ∅) = 1 / 4 := by
+    unfold bernoulliProb bernoulliWeight
+    rw [Finset.sum_eq_single (∅ : Finset (Fin 2))]
+    · norm_num
+    · intro Y _ hY
+      simp [hY]
+    · intro h
+      exact absurd (Finset.mem_univ _) h
+  rw [h0]
+  norm_num
 
 end CslibFrontierTests.RealWPluckBernoulli

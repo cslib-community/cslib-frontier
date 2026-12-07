@@ -12,6 +12,7 @@ import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.GateAndIntersection
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.HarnikRazParams
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemma
+import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.TriangleDAG
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.WPluck
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Intervals
@@ -33,7 +34,8 @@ Builds wire-level and prefix-level weighted-max spread-plucking (`WPluck`) appro
 fan-in-`k` monotone real circuits on the padded Harnik–Raz [HarnikRaz2000] polynomial-graph inputs,
 combining `lemma1_kary_gate_identity`, `lemma3_fanink_intersection`, `lemma2_wpluck`,
 `lemma0_spread_eps`, and `hrPolyProb_subset_hrGraph` [AlweissLovettWuZhang2021],
-[CavalarKumarRossman2022], [Pudlak1997], [Razborov1985].
+[CavalarKumarRossman2022], [Pudlak1997], [Razborov1985]. Assembling `circuit_pref_approx` with
+YES/NO separation into the final superpolynomial lower bound is tracked in issue #12099.
 
 ## Main definitions
 
@@ -376,7 +378,7 @@ private theorem step_gate_yes_bound {k ℓ : ℕ} (hk : 2 ≤ k) (hℓ : max 10 
     rw [Finset.sum_congr rfl heach, Finset.sum_const, nsmul_eq_mul]
     have hcard_filt : (((sizeLayer F_raw.dom t).filter IsValid).card : ℝ) ≤
         ((sizeLayer F_raw.dom t).card : ℝ) := by exact_mod_cast Finset.card_filter_le _ _
-    have hlayer := hinter.left t ht_le
+    have hlayer := hinter.left t
     have hA_lt : (interBoundA ℓ k t : ℝ) ≤ (2 : ℝ) ^ (c * ℓ + k - 1) := by
       exact_mod_cast le_of_lt hlayer.right
     calc (((sizeLayer F_raw.dom t).filter IsValid).card : ℝ) * ((hrQ k ℓ : ℝ) ^ t)⁻¹
@@ -596,7 +598,8 @@ private theorem evalPrefix_succ_rel {k ℓ N S m : ℕ} {R : ℝ → ℝ → Pro
 
 /-- Inductive prefix approximation for any fan-in-`k` monotone real circuit `C` on padded Harnik–Raz
 inputs: the first `m ≤ S` gates are approximated by valid `r_k`-unspread weighted families with
-YES and NO failure events each of probability at most `m · (1/2) · 4^{-ℓ}`. -/
+YES and NO failure events each of probability at most `m · (1/2) · 4^{-ℓ}` (the downstream
+YES/NO separation and superpolynomial lower-bound assembly are tracked in issue #12099). -/
 theorem circuit_pref_approx {k N S : ℕ} (hk : 2 ≤ k) (hN : hrN k (max 10 k) ≤ N)
     (C : MonotoneRealCircuit k N S) :
     let ℓ := hrEll k N

@@ -586,18 +586,18 @@ private lemma geom_sum_Icc_one_le {q : ℝ} (hq : 4 ≤ q) (ℓ : ℕ) :
 
 /-- **Fan-In-2 Intersection-Counting and Potential Bounds.**
 For `r ≥ 2`, any `ℓ : ℕ`, and `r`-unspread families `D₁, D₂` of width `≤ ℓ`:
-`|U_2^{(t)}| ≤ (2^{t+1} - 1) r^t < 2 (2r)^t` for `t ∈ [1, ℓ]`,
-`Φ(U_2^{(≤ ℓ)}) ≤ (8/3) ℓ (2r)^ℓ`, and `|U_2^{(t)}| < 2^{ℓ+1} r^t` for `t ∈ [ℓ+1, 2ℓ]`. -/
+`|U_2^{(t)}| ≤ (2^{t+1} - 1) r^t < 2 (2r)^t` for all `t ≤ ℓ`,
+`Φ(U_2^{(≤ ℓ)}) ≤ (8/3) ℓ (2r)^ℓ`, and `|U_2^{(t)}| < 2^{ℓ+1} r^t` for all `t : ℕ`. -/
 theorem lemma3_fanin2_intersection {U : Type*} [DecidableEq U]
     {ℓ : ℕ} {r : ℝ} (hr : 2 ≤ r)
     {D₁ D₂ : Finset (Finset U)} (h₁ : IsUnspread r ℓ D₁) (h₂ : IsUnspread r ℓ D₂) :
-    (∀ t, 1 ≤ t → t ≤ ℓ →
+    (∀ t ≤ ℓ,
       ((sizeLayer (pairUnionFamily D₁ D₂) t).card : ℝ) ≤
         ((2 ^ (t + 1) - 1 : ℕ) : ℝ) * r ^ t ∧
       ((2 ^ (t + 1) - 1 : ℕ) : ℝ) * r ^ t < 2 * (2 * r) ^ t) ∧
     (familyPotential ((pairUnionFamily D₁ D₂).filter (fun T => T.card ≤ ℓ)) : ℝ) ≤
       (8 / 3 : ℝ) * (ℓ : ℝ) * (2 * r) ^ ℓ ∧
-    (∀ t, ℓ + 1 ≤ t → t ≤ 2 * ℓ →
+    (∀ t : ℕ,
       ((sizeLayer (pairUnionFamily D₁ D₂) t).card : ℝ) < (2 ^ (ℓ + 1) : ℝ) * r ^ t) := by
   have hr0 : 0 ≤ r := by linarith
   have hrpos : 0 < r := by linarith
@@ -610,11 +610,11 @@ theorem lemma3_fanin2_intersection {U : Type*} [DecidableEq U]
       (interBoundA ℓ 2 t : ℝ) * r ^ t := fun t => by
     rw [pairUnionFamily_eq_kUnionFamily_two]
     exact card_sizeLayer_kUnionFamily_le (by norm_num) hr0 ![D₁, D₂] hD t
-  have hpart1 : ∀ t, 1 ≤ t → t ≤ ℓ →
+  have hpart1 : ∀ t ≤ ℓ,
       ((sizeLayer (pairUnionFamily D₁ D₂) t).card : ℝ) ≤
         ((2 ^ (t + 1) - 1 : ℕ) : ℝ) * r ^ t ∧
       ((2 ^ (t + 1) - 1 : ℕ) : ℝ) * r ^ t < 2 * (2 * r) ^ t := by
-    intro t _ ht
+    intro t ht
     constructor
     · have hA := interBoundA_two_le ℓ t ht
       simpa [hA] using hlayer t
@@ -631,9 +631,9 @@ theorem lemma3_fanin2_intersection {U : Type*} [DecidableEq U]
     calc ∑ t ∈ Finset.Icc 1 ℓ, ((t * (sizeLayer (pairUnionFamily D₁ D₂) t).card : ℕ) : ℝ)
         ≤ ∑ t ∈ Finset.Icc 1 ℓ, (ℓ : ℝ) * (2 * (2 * r) ^ t) := by
           refine Finset.sum_le_sum fun t ht => ?_
-          obtain ⟨ht1, htl⟩ := Finset.mem_Icc.mp ht
+          obtain ⟨_, htl⟩ := Finset.mem_Icc.mp ht
           rw [Nat.cast_mul]
-          have h1 := le_of_lt (lt_of_le_of_lt (hpart1 t ht1 htl).left (hpart1 t ht1 htl).right)
+          have h1 := le_of_lt (lt_of_le_of_lt (hpart1 t htl).left (hpart1 t htl).right)
           have h2 : (t : ℝ) ≤ (ℓ : ℝ) := by exact_mod_cast htl
           exact mul_le_mul h2 h1 (Nat.cast_nonneg _) (by positivity)
       _ = 2 * (ℓ : ℝ) * ∑ t ∈ Finset.Icc 1 ℓ, (2 * r) ^ t := by
@@ -643,20 +643,20 @@ theorem lemma3_fanin2_intersection {U : Type*} [DecidableEq U]
           have hsum := geom_sum_Icc_one_le (q := 2 * r) (by linarith) ℓ
           exact mul_le_mul_of_nonneg_left hsum (by positivity)
       _ = (8 / 3 : ℝ) * (ℓ : ℝ) * (2 * r) ^ ℓ := by ring
-  · intro t _ _
+  · intro t
     have hlt : (interBoundA ℓ 2 t : ℝ) < (2 ^ (ℓ + 1) : ℝ) := by
       exact_mod_cast interBoundA_two_lt ℓ t
     exact lt_of_le_of_lt (hlayer t) (mul_lt_mul_of_pos_right hlt (pow_pos hrpos t))
 
 /-- **General Fan-In-`k` Intersection-Counting and Potential Bounds.**
 For `k ≥ 2`, `r ≥ 2`, `ℓ ≥ 1`, and `r`-unspread families `D_1, ..., D_k` of width `≤ ℓ`:
-`|U_k^{(t)}| ≤ A_k(ℓ, t) r^t` with `A_k(ℓ, t) < 2^{k(k-1)/2 · ℓ + k - 1}` on `[0, kℓ]`,
-`A_k(ℓ, t) < 2^{(k-1)t + k - 1}` and `|U_k^{(t)}| < 2^{k-1} (2^{k-1} r)^t` on `[0, ℓ]`,
+`|U_k^{(t)}| ≤ A_k(ℓ, t) r^t` with `A_k(ℓ, t) < 2^{k(k-1)/2 · ℓ + k - 1}` for all `t : ℕ`,
+`A_k(ℓ, t) < 2^{(k-1)t + k - 1}` and `|U_k^{(t)}| < 2^{k-1} (2^{k-1} r)^t` for all `t ≤ ℓ`,
 and `Φ(U_k^{(≤ ℓ)}) < 2^k ℓ (2^{k-1} r)^ℓ`. -/
 theorem lemma3_fanink_intersection {U : Type*} [DecidableEq U]
     {k ℓ : ℕ} {r : ℝ} (hk : 2 ≤ k) (hℓ : 1 ≤ ℓ) (hr : 2 ≤ r)
     (D : Fin k → Finset (Finset U)) (hD : ∀ i, IsUnspread r ℓ (D i)) :
-    (∀ t ≤ k * ℓ,
+    (∀ t : ℕ,
       ((sizeLayer (kUnionFamily k D) t).card : ℝ) ≤ (interBoundA ℓ k t : ℝ) * r ^ t ∧
       interBoundA ℓ k t < 2 ^ (k * (k - 1) / 2 * ℓ + k - 1)) ∧
     (∀ t ≤ ℓ,
@@ -687,7 +687,7 @@ theorem lemma3_fanink_intersection {U : Type*} [DecidableEq U]
       _ = (2 ^ (k - 1) : ℝ) * ((2 ^ (k - 1) : ℝ) * r) ^ t := by
           rw [hexp, pow_add, pow_mul, mul_pow]
           ring
-  refine ⟨fun t _ => ⟨hlayer t, interBoundA_lt_all ℓ k t hk⟩, hpart2, ?_⟩
+  refine ⟨fun t => ⟨hlayer t, interBoundA_lt_all ℓ k t hk⟩, hpart2, ?_⟩
   rw [familyPotential_filter_eq_sum_layers, Nat.cast_sum]
   let q : ℝ := (2 ^ (k - 1) : ℝ) * r
   have h2k1 : (2 : ℝ) ≤ (2 ^ (k - 1) : ℝ) := by

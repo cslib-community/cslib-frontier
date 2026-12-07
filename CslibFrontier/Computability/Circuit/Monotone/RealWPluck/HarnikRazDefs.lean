@@ -20,10 +20,11 @@ import Mathlib.Tactic.Positivity
 # Transcendental-Free Harnik–Raz Parameters and Polynomial-Graph Families
 
 Defines the explicit, transcendental-free integer parameter schedule (`hrL`, `hrM`, `hrB`, `hrR`,
-`hrBits`, `hrQ`, `hrD`, `hrCol`, `hrN`, `hrEll`) and the explicit `k`-dependent Harnik–Raz
-[HarnikRaz2000] monotone Boolean function family `harnikRazFn k N` (`f_{HR, N}^{(k)}`) on `Fin N`,
-together with uniform polynomial-graph probabilities (`hrPolyProb`), expectations (`hrPolyExpect`),
-and the fan-in-2 YES/NO sets (`hrYesSet`, `hrNoSet`) for Triangle-DAG lower bounds.
+`hrBits`, `hrQ`, `hrD`, `hrCol`, `hrN`, `hrEll`) and the finite-field polynomial-graph evaluation
+and probability primitives (`gf2Equiv`, `hrPolyEval`, `hrColElem`, `hrGraph`, `padToN`,
+`hrPolyProb`) for the Harnik–Raz [HarnikRaz2000] construction. Defining the explicit monotone
+Boolean function family `f_{HR, N}^{(k)}` and assembling the final superpolynomial lower bound are
+tracked in issue #12099.
 
 ## Main definitions
 
@@ -35,13 +36,9 @@ and the fan-in-2 YES/NO sets (`hrYesSet`, `hrNoSet`) for Triangle-DAG lower boun
   explicit Harnik–Raz integer parameter schedule.
 * `Cslib.Circuits.Monotone.RealWPluck.gf2Equiv`, `Cslib.Circuits.Monotone.RealWPluck.hrPolyEval`,
   `Cslib.Circuits.Monotone.RealWPluck.hrColElem`, `Cslib.Circuits.Monotone.RealWPluck.hrGraph`,
-  `Cslib.Circuits.Monotone.RealWPluck.padToN`, `Cslib.Circuits.Monotone.RealWPluck.harnikRazFn`:
-  finite-field polynomial graphs and the explicit monotone family `f_{HR, N}^{(k)}`.
-* `Cslib.Circuits.Monotone.RealWPluck.hrPolyProb`,
-  `Cslib.Circuits.Monotone.RealWPluck.hrPolyExpect`,
-  `Cslib.Circuits.Monotone.RealWPluck.hrYesSet`,
-  `Cslib.Circuits.Monotone.RealWPluck.hrNoSet`: uniform polynomial probability/expectation and
-  fan-in-2 YES/NO sets.
+  `Cslib.Circuits.Monotone.RealWPluck.padToN`: finite-field polynomial graphs and active-coordinate
+  padding into `Fin N`.
+* `Cslib.Circuits.Monotone.RealWPluck.hrPolyProb`: uniform polynomial-graph event probability.
 
 ## Main results
 
@@ -100,7 +97,7 @@ open scoped BigOperators
     ((Finset.Icc (max 10 k) N).filter (fun ℓ => hrN k ℓ ≤ N)).sup id
   else max 10 k
 
-/-! ### Finite-field polynomial graphs and the explicit family `f_{HR, N}^{(k)}` -/
+/-! ### Finite-field polynomial graphs and uniform probability -/
 
 /-- Canonical bijection `Fin (2 ^ b) ≃ GaloisField 2 b` for `b ≠ 0`. -/
 @[expose] noncomputable def gf2Equiv (b : ℕ) (hb : b ≠ 0) : Fin (2 ^ b) ≃ GaloisField 2 b :=
@@ -129,37 +126,12 @@ coordinates `≥ m * q` with `0` (exact injection whenever `m * q ≤ N`). -/
   Finset.univ.filter (fun idx : Fin N =>
     ∃ (i : Fin m) (j : Fin q), (i, j) ∈ z ∧ i.val * q + j.val = idx.val)
 
-/-- The explicit `k`-dependent Harnik–Raz monotone Boolean function `f_{HR, N}^{(k)}` on `Fin N`
-(conventionally `False` for `N < n_k(max(10, k))`). -/
-@[expose] def harnikRazFn (k N : ℕ) (x : Finset (Fin N)) : Prop :=
-  if 2 ≤ k ∧ hrN k (max 10 k) ≤ N then
-    ∃ P : Fin (hrD k (hrEll k N)) → Fin (hrQ k (hrEll k N)),
-      padToN N (hrGraph k (hrEll k N) P) ⊆ x
-  else False
-
 /-- Uniform probability of an event over `P ~ Unif(P_k)`. -/
 @[expose] noncomputable def hrPolyProb (k ℓ : ℕ)
     (E : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → Prop) : ℝ :=
   open Classical in
   (∑ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), if E P then (1 : ℝ) else 0) /
     ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))
-
-/-- Uniform expectation of a real function over `P ~ Unif(P_k)`. -/
-@[expose] noncomputable def hrPolyExpect (k ℓ : ℕ)
-    (f : (Fin (hrD k ℓ) → Fin (hrQ k ℓ)) → ℝ) : ℝ :=
-  (∑ P : Fin (hrD k ℓ) → Fin (hrQ k ℓ), f P) / ((hrQ k ℓ : ℝ) ^ (hrD k ℓ))
-
-/-- YES-set `U_{HR}(ℓ) = {Γ(P) : P ∈ P_2}` embedded in `Fin (hrN 2 ℓ)` for Triangle-DAG lower
-bounds. -/
-@[expose] noncomputable def hrYesSet (ℓ : ℕ) : Finset (Finset (Fin (hrN 2 ℓ))) :=
-  Finset.univ.image (fun P : Fin (hrD 2 ℓ) → Fin (hrQ 2 ℓ) =>
-    padToN (hrN 2 ℓ) (hrGraph 2 ℓ P))
-
-/-- NO-set `V_{HR}(ℓ) = {y ⊆ Fin (hrN 2 ℓ) : f_{HR, n_2}(y) = 0}` for Triangle-DAG lower
-bounds. -/
-@[expose] noncomputable def hrNoSet (ℓ : ℕ) : Finset (Finset (Fin (hrN 2 ℓ))) :=
-  Finset.univ.filter (fun y : Finset (Fin (hrN 2 ℓ)) =>
-    ∀ P : Fin (hrD 2 ℓ) → Fin (hrQ 2 ℓ), ¬ padToN (hrN 2 ℓ) (hrGraph 2 ℓ P) ⊆ y)
 
 /-! ### Uniform polynomial-graph probability basics -/
 

@@ -12,31 +12,29 @@ public import Mathlib.Algebra.Order.Archimedean.Real.Basic
 public import Mathlib.Algebra.Order.Floor.Semiring
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.Bernoulli
-import CslibFrontier.Computability.Circuit.Monotone.RealWPluck.SpreadLemmaCore
-import CslibFrontier.Tactic.LinarithCast
-import Mathlib.Algebra.BigOperators.Fin
+import CslibFrontier.Foundations.Combinatorics.SetFamily.RaoEncodingStep
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Algebra.Order.BigOperators.GroupWithZero.Finset
 import Mathlib.Algebra.Order.Ring.Pow
-import Mathlib.Algebra.Ring.GeomSum
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
-import Mathlib.Tactic.Ring
+import Mathlib.Tactic.Positivity
 
 /-!
-# Self-Contained Robust Sunflower / Spread Lemma
+# Robust Sunflower / Spread Lemma over `ℝ`
 
-Proves the self-contained spread lemma at threshold `1 / 2` (`lemma0_spread_half`) and for
-arbitrary failure probability `ε > 0` (`lemma0_spread_eps`) under the product Bernoulli
-measure `Ber(p)^U` [AlweissLovettWuZhang2021], [Rao2020], [BellChueluechaWarnke2021].
+Proves the spread lemma at threshold `1 / 2` (`lemma0_spread_half`) and for arbitrary failure
+probability `ε > 0` (`lemma0_spread_eps`) under the product Bernoulli measure `Ber(p)^U`
+[AlweissLovettWuZhang2021], [Rao2020], [BellChueluechaWarnke2021].
 
-The threshold-`1 / 2` bound combines the multi-round halving drop bound from `SpreadLemmaCore`
-with strict antitonicity of the halving exponents `ℓ / 2 ^ (i + 1) + 1`, a geometric series
-comparison, Markov's inequality, Bernoulli's inequality, and density monotonicity. The
-arbitrary-error bound follows by applying `lemma0_spread_half` to the `t`-fold product
-(`tensorFamily`) of `H` with `t = ⌈1 / ε⌉`.
+The threshold-`1 / 2` bound (`lemma0_spread_half`) bridges directly from the pure-`ℚ`, `C = 4`
+Rao coding-fragmentation bound `Cslib.SetFamily.rao_ratBernProb_ge_of_isRatFracSpread` via a
+rational spread parameter `r₀ ∈ (4 (⌊log₂ ℓ⌋ + 1) / p, 6 (⌊log₂ ℓ⌋ + 1) / p)` and density
+monotonicity (`bernoulliProb_mono_param`). The arbitrary-error bound (`lemma0_spread_eps`)
+applies `lemma0_spread_half` to the `t`-fold product (`tensorFamily`) of `H` with `t = ⌈1 / ε⌉`,
+yielding the additive logarithmic threshold `6 * (⌊log₂(⌈1 / ε⌉ * ℓ)⌋ + 1) / p ≤ r`.
 
 ## Main results
 
@@ -61,204 +59,12 @@ namespace Cslib.Circuits.Monotone.RealWPluck
 
 open scoped BigOperators
 
-/-! ### Geometric series bound for the halving exponents -/
+/-! ### Spread lemma at threshold `1 / 2` (bridged from `RaoEncodingStep`) -/
 
-private lemma halving_strictAnti {ℓ : ℕ} (hℓ : 1 ≤ ℓ) :
-    StrictAnti (fun i : Fin (Nat.log 2 ℓ + 1) => ℓ / 2 ^ (i.val + 1) + 1) := by
-  intro i j hij
-  have hstep : ∀ k : ℕ, k < Nat.log 2 ℓ + 1 → ℓ / 2 ^ (k + 1) < ℓ / 2 ^ k := by
-    intro k hk
-    have hpow : 2 ^ k ≤ ℓ := by
-      calc
-        2 ^ k ≤ 2 ^ Nat.log 2 ℓ := Nat.pow_le_pow_right (by norm_num) (by omega)
-        _ ≤ ℓ := Nat.pow_log_le_self 2 (by omega)
-    have hpos : 1 ≤ ℓ / 2 ^ k := Nat.div_pos hpow (pow_pos (by norm_num) k)
-    have hdiv : ℓ / 2 ^ (k + 1) = (ℓ / 2 ^ k) / 2 := by
-      rw [pow_succ, Nat.div_div_eq_div_mul]
-    rw [hdiv]
-    omega
-  have hmono : ∀ a b : ℕ, a < b → b ≤ Nat.log 2 ℓ + 1 → ℓ / 2 ^ b < ℓ / 2 ^ a := by
-    intro a b hab hb
-    induction b with
-    | zero => omega
-    | succ b ih =>
-      by_cases hEq : a = b
-      · subst hEq
-        exact hstep a (by omega)
-      · exact lt_trans (hstep b (by omega)) (ih (by omega) (by omega))
-  have hlt : ℓ / 2 ^ (j.val + 1) < ℓ / 2 ^ (i.val + 1) :=
-    hmono (i.val + 1) (j.val + 1) (by omega) (by omega)
-  dsimp only
-  omega
-
-private lemma sum_geom_halving_lt_half {ℓ : ℕ} {α : ℝ}
-    (hℓ : 1 ≤ ℓ) (hα0 : 0 < α) (hα6 : α < 1 / 6) :
-    (∑ i : Fin (Nat.log 2 ℓ + 1),
-      (1 / 4 : ℝ) * (4 * α) ^ (ℓ / 2 ^ (i.val + 1) + 1)) < 1 / 2 := by
-  let K := Nat.log 2 ℓ + 1
-  let m : Fin K → ℕ := fun i => ℓ / 2 ^ (i.val + 1) + 1
-  have hinj : Function.Injective m := (halving_strictAnti hℓ).injective
-  have hsub : Finset.univ.image m ⊆ Finset.Icc 1 (ℓ + 1) := by
-    intro x hx
-    rcases Finset.mem_image.mp hx with ⟨i, _, rfl⟩
-    rw [Finset.mem_Icc]
-    exact ⟨Nat.succ_le_succ (Nat.zero_le _), Nat.add_le_add_right (Nat.div_le_self ℓ _) 1⟩
-  have hc0 : 0 ≤ 4 * α := by linarith
-  have hc1 : 4 * α < 1 := by linarith
-  have hgeom :
-      (∑ j ∈ Finset.Icc 1 (ℓ + 1), (1 / 4 : ℝ) * (4 * α) ^ j) =
-      α * ((1 - (4 * α) ^ (ℓ + 1)) / (1 - 4 * α)) := by
-    have hIcc : Finset.Icc 1 (ℓ + 1) = (Finset.range (ℓ + 1)).image (fun i => i + 1) := by
-      ext j
-      simp only [Finset.mem_Icc, Finset.mem_image, Finset.mem_range]
-      constructor
-      · intro ⟨h1, h2⟩
-        exact ⟨j - 1, by omega, by omega⟩
-      · rintro ⟨i, hi, rfl⟩
-        omega
-    rw [hIcc, Finset.sum_image (fun _ _ _ _ h => Nat.succ.inj h)]
-    have hfactor : ∀ i : ℕ, (1 / 4 : ℝ) * (4 * α) ^ (i + 1) = α * (4 * α) ^ i := by
-      intro i
-      rw [pow_succ']
-      ring
-    simp_rw [hfactor]
-    rw [← Finset.mul_sum, geom_sum_eq (ne_of_lt hc1)]
-    have hne : 1 - 4 * α ≠ 0 := by linarith
-    have hne' : 4 * α - 1 ≠ 0 := by linarith
-    have hdiv : ((4 * α) ^ (ℓ + 1) - 1) / (4 * α - 1) =
-        (1 - (4 * α) ^ (ℓ + 1)) / (1 - 4 * α) := by
-      rw [div_eq_div_iff hne' hne]
-      ring
-    rw [hdiv]
-  calc
-    (∑ i : Fin K, (1 / 4 : ℝ) * (4 * α) ^ (m i))
-      = ∑ j ∈ Finset.univ.image m, (1 / 4 : ℝ) * (4 * α) ^ j :=
-          (Finset.sum_image (f := fun j => (1 / 4 : ℝ) * (4 * α) ^ j)
-            (fun a _ b _ h => hinj h)).symm
-    _ ≤ ∑ j ∈ Finset.Icc 1 (ℓ + 1), (1 / 4 : ℝ) * (4 * α) ^ j :=
-          Finset.sum_le_sum_of_subset_of_nonneg hsub fun j _ _ =>
-            mul_nonneg (by norm_num) (pow_nonneg hc0 j)
-    _ = α * ((1 - (4 * α) ^ (ℓ + 1)) / (1 - 4 * α)) := hgeom
-    _ ≤ α / (1 - 4 * α) := by
-          rw [mul_div_assoc']
-          refine div_le_div_of_nonneg_right ?_ (by linarith)
-          have hpow : 0 ≤ (4 * α) ^ (ℓ + 1) := pow_nonneg hc0 _
-          nlinarith
-    _ < 1 / 2 := by
-          rw [div_lt_div_iff₀ (by linarith) (by norm_num)]
-          linarith
-
-/-! ### Spread lemma at threshold `1 / 2` -/
-
-private lemma roundState_active_nonempty_gt_half {U : Type*} [Fintype U] [DecidableEq U]
-    {ℓ : ℕ} {q r : ℝ} {H : Finset (Finset U)}
-    (hℓ : 1 ≤ ℓ) (hq0 : 0 < q) (hq1 : q < 1) (hr0 : 0 < r) (hqr : q * r = 6)
-    (hH_ne : H.Nonempty) (hH_width : ∀ A ∈ H, A.card ≤ ℓ)
-    (hH_spread : ∀ S : Finset U,
-      ((H.filter (fun A => S ⊆ A)).card : ℝ) ≤ (r ^ S.card)⁻¹ * (H.card : ℝ)) :
-    let K : ℕ := Nat.log 2 ℓ + 1
-    (1 : ℝ) / 2 <
-      ∑ W : Fin K → Finset U,
-        if (roundState H ℓ K W).active.Nonempty then prodWeight q W else 0 := by
-  classical
-  intro K
-  let α : ℝ := (1 - q) / (q * r)
-  have hα_eq : α = (1 - q) / 6 := by dsimp only [α]; rw [hqr]
-  have hα0 : 0 < α := by rw [hα_eq]; linarith
-  have hα6 : α < 1 / 6 := by rw [hα_eq]; linarith
-  have hdrop := roundState_drop_sum hq0 hq1 hr0 (by linarith) hH_width hH_spread K
-  have hgeom := sum_geom_halving_lt_half hℓ hα0 hα6
-  have hHpos : (0 : ℝ) < (H.card : ℝ) := Nat.cast_pos.mpr (Finset.card_pos.mpr hH_ne)
-  have hmarkov :
-      (∑ W : Fin K → Finset U, if (roundState H ℓ K W).active = ∅ then prodWeight q W else 0) *
-        (H.card : ℝ) ≤
-      ∑ W : Fin K → Finset U, prodWeight q W * ((H \ (roundState H ℓ K W).active).card : ℝ) := by
-    rw [Finset.sum_mul]
-    refine Finset.sum_le_sum fun W _ => ?_
-    split_ifs with hE
-    · rw [hE, Finset.sdiff_empty]
-    · rw [zero_mul]
-      exact mul_nonneg (prodWeight_nonneg (le_of_lt hq0) (le_of_lt hq1) W) (Nat.cast_nonneg _)
-  have hfail_lt :
-      (∑ W : Fin K → Finset U, if (roundState H ℓ K W).active = ∅ then prodWeight q W else 0) <
-        1 / 2 := by
-    have hmul :
-        (∑ W : Fin K → Finset U, if (roundState H ℓ K W).active = ∅ then prodWeight q W else 0) *
-          (H.card : ℝ) < (1 / 2 : ℝ) * (H.card : ℝ) :=
-      lt_of_le_of_lt (le_trans hmarkov hdrop) (mul_lt_mul_of_pos_right hgeom hHpos)
-    exact lt_of_mul_lt_mul_right hmul (le_of_lt hHpos)
-  have hsum1 :
-      (∑ W : Fin K → Finset U, if (roundState H ℓ K W).active = ∅ then prodWeight q W else 0) +
-      (∑ W : Fin K → Finset U,
-        if (roundState H ℓ K W).active.Nonempty then prodWeight q W else 0) = 1 := by
-    rw [← Finset.sum_add_distrib, ← sum_prodWeight (U := U) q K]
-    refine Finset.sum_congr rfl fun W _ => ?_
-    by_cases hE : (roundState H ℓ K W).active = ∅
-    · simp only [hE, ↓reduceIte, Finset.not_nonempty_empty, add_zero]
-    · have hne : (roundState H ℓ K W).active.Nonempty := Finset.ne_empty_iff_nonempty.mp hE
-      simp only [hE, hne, ↓reduceIte, zero_add]
-  linarith
-
-private lemma bernoulliProb_hit_one {U : Type*} [Fintype U] {H : Finset (Finset U)}
-    (hH_ne : H.Nonempty) :
-    bernoulliProb (1 : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) = 1 := by
-  classical
-  unfold bernoulliProb
-  rw [Finset.sum_eq_single (Finset.univ : Finset U)]
-  · obtain ⟨A, hA⟩ := hH_ne
-    have hhit : ∃ B ∈ H, B ⊆ Finset.univ := ⟨A, hA, Finset.subset_univ A⟩
-    simp only [hhit, ↓reduceIte, bernoulliWeight, Finset.card_univ, one_pow, sub_self,
-      Nat.sub_self, pow_zero, mul_one]
-  · intro Y _ hne
-    have hlt : Y.card < Fintype.card U := by
-      have hsub : Y ⊂ Finset.univ := Finset.ssubset_iff_subset_ne.mpr ⟨Finset.subset_univ Y, hne⟩
-      simpa only [Finset.card_univ] using Finset.card_lt_card hsub
-    have hpos : Fintype.card U - Y.card ≠ 0 := by omega
-    simp only [bernoulliWeight, sub_self, zero_pow hpos, mul_zero, ite_self]
-  · intro h
-    exact absurd (Finset.mem_univ _) h
-
-private lemma roundState_active_le_hit {U : Type*} [Fintype U] [DecidableEq U]
-    {ℓ : ℕ} {q : ℝ} {H : Finset (Finset U)}
-    (hq0 : 0 < q) (hq1 : q < 1) (hH_width : ∀ A ∈ H, A.card ≤ ℓ) :
-    let K : ℕ := Nat.log 2 ℓ + 1
-    (∑ W : Fin K → Finset U,
-      if (roundState H ℓ K W).active.Nonempty then prodWeight q W else 0) ≤
-    bernoulliProb (1 - (1 - q) ^ K) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
-  classical
-  intro K
-  have hwK : ℓ / 2 ^ K = 0 :=
-    Nat.div_eq_of_lt (Nat.lt_pow_succ_log_self (by norm_num : 1 < 2) ℓ)
-  have hbiUnion :
-      (∑ W : Fin K → Finset U,
-        prodWeight q W * (if ∃ A ∈ H, A ⊆ Finset.univ.biUnion W then (1 : ℝ) else 0)) =
-      bernoulliProb (1 - (1 - q) ^ K) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
-    rw [sum_prodWeight_biUnion (f := fun Y : Finset U => if ∃ A ∈ H, A ⊆ Y then (1 : ℝ) else 0)]
-    unfold bernoulliProb
-    refine Finset.sum_congr rfl fun Y _ => by split_ifs <;> ring
-  rw [← hbiUnion]
-  refine Finset.sum_le_sum fun W _ => ?_
-  by_cases hne : (roundState H ℓ K W).active.Nonempty
-  · obtain ⟨A, hA⟩ := hne
-    rcases roundState_invariants hH_width K W with ⟨_, _, hcard, hrep⟩
-    have hcard0 : (roundState H ℓ K W).residual A = ∅ := by
-      have hc := hcard A hA
-      rw [hwK] at hc
-      exact Finset.card_eq_zero.mp (Nat.le_zero.mp hc)
-    rcases hrep A hA with ⟨B, hBH, hBeq⟩
-    rw [hcard0] at hBeq
-    have hex : ∃ B ∈ H, B ⊆ Finset.univ.biUnion W :=
-      ⟨B, hBH, Finset.sdiff_eq_empty_iff_subset.mp hBeq.symm⟩
-    have hne' : (roundState H ℓ K W).active.Nonempty := ⟨A, hA⟩
-    simp only [hne', hex, ↓reduceIte, mul_one, le_refl]
-  · simp only [hne, ↓reduceIte]
-    refine mul_nonneg (prodWeight_nonneg (le_of_lt hq0) (le_of_lt hq1) W) ?_
-    split_ifs <;> norm_num
-
-/-- **Self-Contained Robust Sunflower / Spread Lemma at Threshold `1/2`**
-([AlweissLovettWuZhang2021], [CavalarKumarRossman2022]): for any finite universe `U`, `ℓ : ℕ`,
-`p ∈ (0, 1]`, and nonempty `r`-spread family `H ⊆ 2^U` of width `≤ ℓ`, if
-`r ≥ 6 (⌊log_2 ℓ⌋ + 1) / p`, then `Pr_{Y ~ Ber(p)^U}[∃ A ∈ H, A ⊆ Y] > 1/2`. -/
+/-- **Robust Sunflower / Spread Lemma at Threshold `1 / 2`**
+([AlweissLovettWuZhang2021], [Rao2020], [CavalarKumarRossman2022]): for any finite universe `U`,
+`ℓ : ℕ`, `p ∈ (0, 1]`, and nonempty `r`-spread family `H ⊆ 2^U` of width `≤ ℓ`, if
+`r ≥ 6 (⌊log₂ ℓ⌋ + 1) / p`, then `Pr_{Y ~ Ber(p)^U}[∃ A ∈ H, A ⊆ Y] > 1 / 2`. -/
 theorem lemma0_spread_half {U : Type*} [Fintype U] [DecidableEq U]
     {ℓ : ℕ} {p r : ℝ} {H : Finset (Finset U)}
     (hp0 : 0 < p) (hp1 : p ≤ 1)
@@ -267,56 +73,64 @@ theorem lemma0_spread_half {U : Type*} [Fintype U] [DecidableEq U]
     (1 : ℝ) / 2 < bernoulliProb p (fun Y => ∃ A ∈ H, A ⊆ Y) := by
   classical
   rcases hH with ⟨hH_ne, hH_width, hH_spread⟩
-  rcases eq_or_lt_of_le hp1 with rfl | hp_lt1
-  · rw [bernoulliProb_hit_one hH_ne]
-    norm_num
-  rcases Nat.eq_zero_or_pos ℓ with rfl | hℓ
-  · obtain ⟨A, hA⟩ := hH_ne
-    have hA0 : A = ∅ := Finset.card_eq_zero.mp (Nat.le_zero.mp (hH_width A hA))
-    have hall : (fun Y : Finset U => ∃ B ∈ H, B ⊆ Y) = fun _ => True := by
-      funext Y
-      exact propext ⟨fun _ => trivial, fun _ => ⟨A, hA, hA0 ▸ Finset.empty_subset Y⟩⟩
-    rw [hall, bernoulliProb_true]
-    norm_num
-  let K : ℕ := Nat.log 2 ℓ + 1
-  have hK1 : 1 ≤ K := Nat.succ_le_succ (Nat.zero_le (Nat.log 2 ℓ))
-  have hr6 : 6 < r := by
-    refine lt_of_lt_of_le ?_ hr
-    rw [lt_div_iff₀ hp0]
-    cast_nlinarith [hK1, hp_lt1]
-  have hr0 : 0 < r := by linarith
-  let q : ℝ := 6 / r
-  have hq0 : 0 < q := div_pos (by norm_num) hr0
-  have hq1 : q < 1 := by
-    change 6 / r < 1
-    exact (div_lt_one hr0).mpr hr6
-  have hqr : q * r = 6 := by
-    change 6 / r * r = 6
-    exact div_mul_cancel₀ 6 (ne_of_gt hr0)
-  have hsucc_gt := roundState_active_nonempty_gt_half hℓ hq0 hq1 hr0 hqr hH_ne hH_width hH_spread
-  have hhit_le := roundState_active_le_hit hq0 hq1 hH_width
-  let p' : ℝ := 1 - (1 - q) ^ K
-  have hp'0 : 0 ≤ p' := by
-    have hpow : (1 - q) ^ K ≤ 1 := pow_le_one₀ (by linarith) (by linarith)
-    linarith
-  have hp'_le_p : p' ≤ p := by
-    have hbern : 1 + (K : ℝ) * (-q) ≤ (1 + (-q)) ^ K :=
-      one_add_mul_le_pow (by linarith : (-2 : ℝ) ≤ -q) K
-    have h1 : 1 - (1 - q) ^ K ≤ (K : ℝ) * q := by
-      have hpow : (1 + (-q)) ^ K = (1 - q) ^ K := by ring
+  set K : ℕ := Nat.log 2 ℓ + 1
+  have hK_pos : (0 : ℝ) < (K : ℝ) := by positivity
+  have hlt_bounds : 4 * (K : ℝ) / p < 6 * (K : ℝ) / p :=
+    div_lt_div_of_pos_right (by linarith) hp0
+  obtain ⟨r₀, hr₀_lo, hr₀_hi⟩ := exists_rat_btwn hlt_bounds
+  have hr₀_pos_R : (0 : ℝ) < (r₀ : ℝ) := lt_trans (by positivity) hr₀_lo
+  have hr₀_pos : (0 : ℚ) < r₀ := by exact_mod_cast hr₀_pos_R
+  have hr₀_le_r : (r₀ : ℝ) ≤ r := le_trans hr₀_hi.le hr
+  have hr_pos : 0 < r := lt_of_lt_of_le hr₀_pos_R hr₀_le_r
+  have hrat_sp : Cslib.SetFamily.IsRatSpread r₀ H := by
+    intro T
+    have hspT := hH_spread T
+    have hpow_pos : 0 < r ^ T.card := pow_pos hr_pos T.card
+    have hmul : r ^ T.card * ((H.filter (T ⊆ ·)).card : ℝ) ≤ (H.card : ℝ) := by
+      have h1 := mul_le_mul_of_nonneg_left hspT hpow_pos.le
+      rwa [← mul_assoc, mul_inv_cancel₀ hpow_pos.ne', one_mul] at h1
+    have hpow_le : (r₀ : ℝ) ^ T.card ≤ r ^ T.card :=
+      pow_le_pow_left₀ hr₀_pos_R.le hr₀_le_r T.card
+    have hreal : (r₀ : ℝ) ^ T.card * ((H.filter (T ⊆ ·)).card : ℝ) ≤ (H.card : ℝ) :=
+      le_trans (mul_le_mul_of_nonneg_right hpow_le (Nat.cast_nonneg _)) hmul
+    exact_mod_cast hreal
+  have hfrac := Cslib.SetFamily.isRatFracSpread_of_isRatSpread hH_ne hr₀_pos hrat_sp
+  have hrao := Cslib.SetFamily.rao_ratBernProb_ge_of_isRatFracSpread hH_width
+    (inv_nonneg.2 hr₀_pos.le) hfrac
+  set q₀ : ℚ := min 1 (4 * (K : ℚ) * r₀⁻¹)
+  have hq₀0 : (0 : ℚ) ≤ q₀ := le_min zero_le_one (by positivity)
+  have hq₀_le_p : (q₀ : ℝ) ≤ p := by
+    have h1 : (q₀ : ℝ) ≤ 4 * (K : ℝ) * (r₀ : ℝ)⁻¹ := by
+      have h1q : q₀ ≤ 4 * (K : ℚ) * r₀⁻¹ := min_le_right _ _
+      have h1r := (Rat.cast_le (K := ℝ)).mpr h1q
+      push_cast at h1r
+      exact h1r
+    have h2 : 4 * (K : ℝ) < (r₀ : ℝ) * p := (div_lt_iff₀ hp0).mp hr₀_lo
+    have h3 : 4 * (K : ℝ) * (r₀ : ℝ)⁻¹ < p := by
+      rw [← div_eq_mul_inv, div_lt_iff₀ hr₀_pos_R]
       linarith
-    have h2 : (K : ℝ) * q ≤ p := by
-      have hmul : 6 * (K : ℝ) ≤ r * p := (div_le_iff₀ hp0).mp hr
-      change (K : ℝ) * (6 / r) ≤ p
-      rw [mul_div_assoc', div_le_iff₀ hr0]
-      linarith
-    exact le_trans h1 h2
+    exact le_trans h1 h3.le
+  have hbridge : (Cslib.SetFamily.ratBernProb q₀ (Cslib.SetFamily.upperClosure H) : ℝ) =
+      bernoulliProb (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+    rw [Cslib.SetFamily.ratBernProb, Cslib.SetFamily.upperClosure, Finset.sum_filter, Rat.cast_sum]
+    unfold bernoulliProb
+    refine Finset.sum_congr rfl fun Y _ => ?_
+    by_cases hY : ∃ A ∈ H, A ⊆ Y
+    · simp only [hY, ↓reduceIte, bernoulliWeight]
+      push_cast
+      rfl
+    · simp only [hY, ↓reduceIte, Rat.cast_zero]
+  have hrao_R : (4 / 5 : ℝ) ≤ bernoulliProb (q₀ : ℝ) (fun Y => ∃ A ∈ H, A ⊆ Y) := by
+    rw [← hbridge]
+    have h := (Rat.cast_le (K := ℝ)).mpr hrao
+    norm_num at h
+    exact h
   have hmono := bernoulliProb_mono_param (E := fun Y => ∃ A ∈ H, A ⊆ Y)
-    hp'0 hp'_le_p hp1
+    (by exact_mod_cast hq₀0) hq₀_le_p hp1
     (fun _ _ hAB ⟨C, hCH, hCA⟩ => ⟨C, hCH, Finset.Subset.trans hCA hAB⟩)
-  exact lt_of_lt_of_le hsucc_gt (le_trans hhit_le hmono)
+  linarith
 
-/-! ### Tensor amplification for arbitrary error `ε ∈ (0, 1 / 2]` -/
+/-! ### Tensor amplification for arbitrary error `ε > 0` -/
 
 private def sliceEquiv {U : Type*} [Fintype U] [DecidableEq U] (t : ℕ) :
     Finset (U × Fin t) ≃ (Fin t → Finset U) where
