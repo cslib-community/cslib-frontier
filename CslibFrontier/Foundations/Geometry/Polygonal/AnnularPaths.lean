@@ -98,8 +98,8 @@ theorem exists_annular_paths (n : ℕ) (z : ℂ) {r R : ℝ} (hr : 0 < r) (hrR :
   · exact fun i => continuous_const.add ((Complex.continuous_ofReal.comp lineMap_continuous).mul
       (continuous_subtypeVal.comp (Circle.exp.continuous.comp lineMap_continuous)))
   · intro i
-    let Ka := nndist (P ((p i - z).arg : Real.Angle)) (Q ((q i - z).arg : Real.Angle))
-    let Kr := nndist r R
+    let Ka := nnDist (P ((p i - z).arg : Real.Angle)) (Q ((q i - z).arg : Real.Angle))
+    let Kr := nnDist r R
     have hangle : LipschitzWith Ka (angle i) := lipschitzWith_lineMap _ _
     have hc := lipschitzWith_coe_circle_exp.comp hangle
     refine ⟨Kr + R.toNNReal * Ka, LipschitzOnWith.of_dist_le_mul fun s _ t ht => ?_⟩

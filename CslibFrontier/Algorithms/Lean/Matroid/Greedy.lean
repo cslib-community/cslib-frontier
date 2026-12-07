@@ -667,12 +667,12 @@ private theorem sum_le_sum_take_greedySelect [AddCommMonoid β] [Preorder β] [I
     {I : Finset α} (hI : M.Indep (I : Set α)) (hIsub : (I : Set α) ⊆ {x | x ∈ xs}) :
     ∑ x ∈ I, w x ≤
       (((xs.eraseDups.filter (· ∈ greedySelect indep xs.eraseDups)).take I.card).map w).sum := by
-  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups xs
+  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups (l := xs)
   have hIsub' : (I : Set α) ⊆ {x | x ∈ xs.eraseDups} := fun x hx =>
     List.mem_eraseDups.mpr (hIsub hx)
   have : Std.Refl (fun a b : α => w b ≤ w a) := ⟨fun _ => le_rfl⟩
   obtain ⟨hlen, hdom⟩ := gale_dominance_nodup hM hnodup
-    (hsorted.sublist (List.eraseDups_sublist xs)) hI hIsub'
+    (hsorted.sublist (List.eraseDups_sublist (l := xs))) hI hIsub'
   rw [finset_sum_eq_filter_map_sum hnodup hIsub' w, ← length_filter_mem_eq_card hnodup hIsub']
   refine list_sum_le_sum_of_getElem w (by simp [hlen]) fun j hj => ?_
   simpa [List.getElem_take] using hdom j hj
@@ -688,7 +688,7 @@ theorem sum_le_greedySelect_of_isBasis' [AddCommMonoid β] [Preorder β] [IsOrde
     {I : Finset α} (hI : M.IsBasis' (I : Set α) {x | x ∈ xs}) :
     ∑ x ∈ I, w x ≤ ∑ x ∈ greedySelect indep xs, w x := by
   rw [greedySelect_eq_eraseDups hM xs]
-  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups xs
+  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups (l := xs)
   have hI' : M.IsBasis' (I : Set α) {x | x ∈ xs.eraseDups} := by simpa using hI
   have hGsub : ((greedySelect indep xs.eraseDups : Finset α) : Set α) ⊆ {x | x ∈ xs.eraseDups} :=
     fun x hx => mem_of_mem_greedySelect hx
@@ -721,7 +721,7 @@ theorem sum_le_greedySelect_of_indep [AddCommMonoid β] [Preorder β] [IsOrdered
     (hnonneg : ∀ x ∈ xs, 0 ≤ w x)
     {I : Finset α} (hI : M.Indep (I : Set α)) (hIsub : (I : Set α) ⊆ {x | x ∈ xs}) :
     ∑ x ∈ I, w x ≤ ∑ x ∈ greedySelect indep xs, w x := by
-  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups xs
+  have hnodup : xs.eraseDups.Nodup := List.nodup_eraseDups (l := xs)
   have hGsub : ((greedySelect indep xs.eraseDups : Finset α) : Set α) ⊆ {x | x ∈ xs.eraseDups} :=
     fun x hx => mem_of_mem_greedySelect hx
   -- the greedy picks beyond the first `I.card` have nonnegative weight

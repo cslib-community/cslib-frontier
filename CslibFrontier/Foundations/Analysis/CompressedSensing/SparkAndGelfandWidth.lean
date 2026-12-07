@@ -1131,8 +1131,9 @@ private theorem haar_volume_packing_card_le {m N s : ℕ} (hs : 1 ≤ s)
   · let e : V ≃ₗ[ℝ] (Fin d → ℝ) := (Module.finBasis ℝ V).equivFun
     let φ : (Fin N → ℝ) →ₗ[ℝ] (Fin d → ℝ) := e.toLinearMap.comp A.mulVecLin.rangeRestrict
     have hφ_eq (x y : Fin N → ℝ) : φ x = φ y ↔ A.mulVec x = A.mulVec y := by
-      simp only [φ, LinearMap.comp_apply, LinearEquiv.coe_coe, EmbeddingLike.apply_eq_iff_eq,
-        Subtype.ext_iff, LinearMap.codRestrict_apply, Matrix.mulVecLin_apply]
+      simp only [φ, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap,
+        EmbeddingLike.apply_eq_iff_eq, Subtype.ext_iff, LinearMap.codRestrict_apply,
+        Matrix.mulVecLin_apply]
     let K : Set (Fin d → ℝ) := φ '' {u | l1Norm u ≤ 1 ∧ l2Norm u ≤ 1 / Real.sqrt s}
     have hK_compact : IsCompact K := isCompact_l1_l2_ball_image φ
     have hK_pos : 0 < volume K :=

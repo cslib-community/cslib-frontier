@@ -170,12 +170,13 @@ private theorem exists_rat_of_mem_extremePoints_rationalPolyhedron
       intro v
       calc Matrix.toLin' ((MRᵀ * MR) * B) v
           = Matrix.toLin' (MRᵀ * MR) (Matrix.toLin' B v) := by
-            rw [Matrix.toLin'_mul, LinearMap.comp_apply]
+            simp only [Matrix.toLin'_apply', Matrix.mulVecLin_mul, LinearMap.comp_apply]
         _ = e (e.symm v) := by
-            rw [show Matrix.toLin' B = e.symm.toLinearMap from Matrix.toLin'_toMatrix' _]
+            rw [show Matrix.toLin' B = e.symm.toLinearMap from LinearMap.mulVecLin_toMatrix' _]
             rfl
         _ = v := e.apply_symm_apply v
-        _ = Matrix.toLin' 1 v := by rw [Matrix.toLin'_one, LinearMap.id_apply]
+        _ = Matrix.toLin' 1 v := by
+            rw [Matrix.toLin'_apply', Matrix.mulVecLin_one, LinearMap.id_apply]
     have hdet_mul : (MRᵀ * MR).det * B.det = 1 := by
       rw [← Matrix.det_mul, hmul, Matrix.det_one]
     intro h0

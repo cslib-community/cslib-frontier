@@ -164,7 +164,7 @@ theorem pairCoinScheme_cpaAdvantage_probeZeroKeyAdv
       Scheme.romFilterCpaReduction, RandomizedROAdversary.ofDeterministic, ProbComp.eval_pure,
       PMF.bind_bind, PMF.pure_bind, eval_simFilterHit_probeZeroKeyAdv, PMF.bind_const]
   rw [ExplicitCoinPKE.cpaAdvantage, Experiment.advantage, heq]
-  exact nndist_self _
+  exact nnDist_self _
 
 /-- **Informative security bound (`≤ 1 / 4`)**: with `qG = 0`, `qH = 1`, `δ = 0` and `|M| = 16`,
 `Scheme.indCcaRomAdvantage_le` and `pairCoinScheme_cpaAdvantage_probeZeroKeyAdv` bound the ROM

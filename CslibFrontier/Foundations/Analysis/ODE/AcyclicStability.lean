@@ -130,7 +130,7 @@ blocks `A.toSquareBlock b a`. -/
 theorem BlockTriangular.mem_spectrum_iff [LinearOrder α] {b : ι → α} {A : Matrix ι ι K}
     (h : A.BlockTriangular b) {μ : K} :
     μ ∈ spectrum K A ↔ ∃ a, μ ∈ spectrum K (A.toSquareBlock b a) := by
-  simp only [mem_spectrum_iff_isRoot_charpoly, h.charpoly, Polynomial.isRoot_prod]
+  simp only [mem_spectrum_iff_isRoot_charpoly, h.charpoly_eq, Polynomial.isRoot_prod]
   refine ⟨fun ⟨a, _, ha⟩ => ⟨a, ha⟩, fun ⟨a, ha⟩ => ⟨a, ?_, ha⟩⟩
   by_contra hmem
   have : IsEmpty {i // b i = a} :=

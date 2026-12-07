@@ -13,6 +13,7 @@ public import Mathlib.Data.Fin.Basic
 import CslibFrontier.Foundations.GroupTheory.Perm.Doubled
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Nodup
+import Mathlib.GroupTheory.Perm.Basic
 
 /-!
 # Successors in a partition into listed directed cycles

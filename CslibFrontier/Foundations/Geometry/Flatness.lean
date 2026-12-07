@@ -273,7 +273,7 @@ private theorem exists_short_int_vec_of_det_ne_zero {n : ℕ} (hn : 1 ≤ n)
       ∀ i : Fin n, |(A.mulVec fun j => (v j : ℝ)) i| ≤ |A.det| ^ ((n : ℝ)⁻¹) := by
   have : Nonempty (Fin n) := ⟨⟨0, hn⟩⟩
   let f : (Fin n → ℝ) →ₗ[ℝ] (Fin n → ℝ) := Matrix.toLin' A
-  have hf_det : LinearMap.det f ≠ 0 := by simpa [f, LinearMap.det_toLin'] using hdet
+  have hf_det : LinearMap.det f ≠ 0 := by simpa [f, Matrix.det_mulVecLin] using hdet
   let e : (Fin n → ℝ) ≃ₗ[ℝ] (Fin n → ℝ) := LinearMap.equivOfDetNeZero f hf_det
   let b : Module.Basis (Fin n) ℝ (Fin n → ℝ) := (Pi.basisFun ℝ (Fin n)).map e
   let L : Submodule ℤ (Fin n → ℝ) := Submodule.span ℤ (Set.range b)
@@ -283,7 +283,7 @@ private theorem exists_short_int_vec_of_det_ne_zero {n : ℕ} (hn : 1 ≤ n)
       ZSpan.volume_fundamentalDomain b, ENNReal.toReal_ofReal (abs_nonneg _)]
     have hmat : Matrix.of b = Aᵀ := by
       ext j i
-      simp [b, e, f, Matrix.toLin'_apply, Matrix.mulVec, dotProduct, Pi.basisFun_apply,
+      simp [b, e, f, Matrix.mulVec, dotProduct, Pi.basisFun_apply,
         Pi.single_apply]
     rw [hmat, Matrix.det_transpose]
   obtain ⟨x, hxL, hx_ne, hx_norm⟩ := ZLattice.exists_ne_zero_mem_norm_le_covolume_rpow L
@@ -292,7 +292,7 @@ private theorem exists_short_int_vec_of_det_ne_zero {n : ℕ} (hn : 1 ≤ n)
   obtain ⟨v, rfl⟩ := hxL
   have hsum_eq : (∑ j : Fin n, v j • b j) = A.mulVec (fun j => (v j : ℝ)) := by
     ext i
-    simp [b, e, f, Matrix.toLin'_apply, Matrix.mulVec, dotProduct, Pi.basisFun_apply,
+    simp [b, e, f, Matrix.mulVec, dotProduct, Pi.basisFun_apply,
       zsmul_eq_mul, mul_comm]
   have hv_ne : v ≠ 0 := fun h0 => hx_ne (by simp [h0])
   refine ⟨v, hv_ne, fun i => ?_⟩
