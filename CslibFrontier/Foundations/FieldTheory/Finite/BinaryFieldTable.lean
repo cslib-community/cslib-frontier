@@ -156,6 +156,16 @@ theorem fieldOfBits_eq_aeval_of_powers {A : Type*} [CommSemiring A] [Algebra (ZM
     fieldOfBits b a = aeval α (polyOfBits a) := by
   simp only [fieldOfBits, ofBits, aeval_polyOfBits, ha, Finset.sum_range, hb]
 
+/-- Power-basis decoding evaluates the fixed-width view of an arbitrary coefficient word. -/
+theorem fieldOfBits_eq_aeval_listRow_of_powers {A : Type*}
+    [CommSemiring A] [Algebra (ZMod 2) A] {n : ℕ}
+    (α : A) (b : Module.Basis (Fin n) (ZMod 2) A) (hb : ∀ i, b i = α ^ i.val)
+    (word : List Bool) :
+    fieldOfBits b word = aeval α (polyOfBits (listRow n 0 word)) := by
+  rw [← fieldOfBits_eq_aeval_of_powers _ _ hb (length_listRow _ _ _), listRow_zero,
+    fieldOfBits_ofFn_eq_basisEquivBits_symm, basisEquivBits_symm_apply]
+  rfl
+
 /-- The power basis for the quotient by the binary modulus with lower coefficients `l`
 and leading coefficient one. -/
 noncomputable def modulusBasis (l : List Bool) :
@@ -174,12 +184,7 @@ Missing coefficients are zero. -/
 theorem fieldOfBits_modulusBasis (l word : List Bool) :
     fieldOfBits (modulusBasis l) word =
       AdjoinRoot.mk (polyOfBits (l ++ [true])) (polyOfBits (word.take l.length)) := by
-  have hrow : fieldOfBits (modulusBasis l) (listRow l.length 0 word) =
-      fieldOfBits (modulusBasis l) word := by
-    rw [listRow_zero, fieldOfBits_ofFn_eq_basisEquivBits_symm, basisEquivBits_symm_apply]
-    rfl
-  rw [← hrow, fieldOfBits_eq_aeval_of_powers _ _ (modulusBasis_apply l) (length_listRow _ _ _),
-    AdjoinRoot.aeval_eq]
+  rw [fieldOfBits_eq_aeval_listRow_of_powers _ _ (modulusBasis_apply l), AdjoinRoot.aeval_eq]
   simp only [listRow, Nat.zero_mul, List.drop_zero, List.take_append, List.take_replicate,
     polyOfBits_append, polyOfBits_replicate_false, mul_zero, add_zero]
 
