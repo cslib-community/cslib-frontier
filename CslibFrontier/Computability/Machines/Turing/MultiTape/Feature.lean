@@ -87,10 +87,32 @@ variable {k : ℕ} {State : Type}
 work heads. The transition function maps a situation to an action. -/
 abbrev Situation (k : ℕ) (State : Type) : Type := State × Option Bool × (Fin k → Option Bool)
 
+namespace Situation
+
+/-- The control state of a situation. -/
+abbrev state (y : Situation k State) : State := y.1
+
+/-- The symbol under the input head in a situation. -/
+abbrev inputSymbol (y : Situation k State) : Option Bool := y.2.1
+
+/-- The symbols under the work heads in a situation. -/
+abbrev workTapeSymbols (y : Situation k State) : Fin k → Option Bool := y.2.2
+
+@[simp] theorem state_mk (q : State) (s : Option Bool) (r : Fin k → Option Bool) :
+    state (q, s, r) = q := rfl
+
+@[simp] theorem inputSymbol_mk (q : State) (s : Option Bool) (r : Fin k → Option Bool) :
+    inputSymbol (q, s, r) = s := rfl
+
+@[simp] theorem workTapeSymbols_mk (q : State) (s : Option Bool) (r : Fin k → Option Bool) :
+    workTapeSymbols (q, s, r) = r := rfl
+
+end Situation
+
 /-- The action that `tm` takes in situation `y`. -/
 noncomputable def actionOf (tm : MultiTapeTM k Bool State) (y : Situation k State) :
     Action k Bool State :=
-  tm.tr y.1 y.2.1 y.2.2
+  tm.tr y.state y.inputSymbol y.workTapeSymbols
 
 /-- The features describing configurations of a machine over `Bool`. -/
 inductive Feature (k : ℕ) (State : Type) where
@@ -134,7 +156,8 @@ def Holds (cfg : Cfg k Bool State input) : Feature k State → Prop
   | .out o => OutView.ofList cfg.output = o
   | .read i s => cfg.workTapeSymbols i = s
   | .inRead s => cfg.inputSymbol = s
-  | .sit y => cfg.state = some y.1 ∧ cfg.inputSymbol = y.2.1 ∧ cfg.workTapeSymbols = y.2.2
+  | .sit y => cfg.state = some y.state ∧ cfg.inputSymbol = y.inputSymbol ∧
+      cfg.workTapeSymbols = y.workTapeSymbols
 
 instance [DecidableEq State] (cfg : Cfg k Bool State input) :
     ∀ φ : Feature k State, Decidable (φ.Holds cfg)
@@ -175,8 +198,8 @@ theorem holds_inRead_iff (s : Option Bool) :
 
 /-- The situation holds when the state and the symbols read are those of the situation. -/
 theorem holds_sit_iff (y : Situation k State) :
-    (sit y).Holds cfg ↔ (state (some y.1)).Holds cfg ∧ (inRead y.2.1).Holds cfg ∧
-      ∀ i, (read i (y.2.2 i)).Holds cfg := by
+    (sit y).Holds cfg ↔ (state (some y.state)).Holds cfg ∧ (inRead y.inputSymbol).Holds cfg ∧
+      ∀ i, (read i (y.workTapeSymbols i)).Holds cfg := by
   simp only [Holds, funext_iff]
 
 /-- In a configuration running in state `q`, exactly its own situation holds. -/

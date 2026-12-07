@@ -88,17 +88,30 @@ def modifyAt (l : List ℕ) (i : ℕ) (g : ℕ → ℕ) : List ℕ := l.set i (g
 /-- Three registers of residues. -/
 abbrev Regs := List ℕ × List ℕ × List ℕ
 
+/-- Register `0` of a three-register tuple. -/
+abbrev Regs.r0 (R : Regs) : List ℕ := R.1
+
+/-- Register `1` of a three-register tuple. -/
+abbrev Regs.r1 (R : Regs) : List ℕ := R.2.1
+
+/-- Register `2` of a three-register tuple. -/
+abbrev Regs.r2 (R : Regs) : List ℕ := R.2.2
+
+@[simp] theorem Regs.r0_mk (a : List ℕ) (bc : List ℕ × List ℕ) : Regs.r0 (a, bc) = a := rfl
+@[simp] theorem Regs.r1_mk (a b c : List ℕ) : Regs.r1 (a, b, c) = b := rfl
+@[simp] theorem Regs.r2_mk (a b c : List ℕ) : Regs.r2 (a, b, c) = c := rfl
+
 /-- Register `r`. -/
 def Regs.get (R : Regs) : Fin 3 → List ℕ
-  | 0 => R.1
-  | 1 => R.2.1
-  | 2 => R.2.2
+  | 0 => R.r0
+  | 1 => R.r1
+  | 2 => R.r2
 
 /-- Replace register `r`. -/
 def Regs.set (R : Regs) : Fin 3 → List ℕ → Regs
   | 0, l => (l, R.2)
-  | 1, l => (R.1, l, R.2.2)
-  | 2, l => (R.1, R.2.1, l)
+  | 1, l => (R.r0, l, R.r2)
+  | 2, l => (R.r0, R.r1, l)
 
 /-- Multiply register `r` by `a` modulo `p`. -/
 def Regs.scale (p : ℕ) (r : Fin 3) (a : ℕ) (R : Regs) : Regs :=

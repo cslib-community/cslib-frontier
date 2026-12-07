@@ -110,12 +110,28 @@ theorem Var.index_injective : Function.Injective (Var.index (k := k) (State := S
 
 variable [DecidableEq State] {α : Type}
 
+/-- The framed input prefix, certificate length, and verifier step bound passed to the tableau. -/
+abbrev TableauParams : Type := List Bool × ℕ × ℕ
+
+namespace TableauParams
+
+/-- The framed input prefix `u`. -/
+abbrev inputPrefix (q : TableauParams) : List Bool := q.1
+
+/-- The certificate length `L`. -/
+abbrev certLen (q : TableauParams) : ℕ := q.2.1
+
+/-- The verifier time bound `T`. -/
+abbrev steps (q : TableauParams) : ℕ := q.2.2
+
+end TableauParams
+
 /-- The framed input prefix, certificate length and verifier time bound supplied to the tableau.
 The verifier is allowed `c * (n + 1) ^ d` steps on an input of encoded length `n`.
 The tuple wrapper is reducible so projection clients can compute its components directly. -/
 @[reducible]
 def parameters (p : Polynomial ℕ) (c d : ℕ) (enc : α ↪ List Bool) (a : α) :
-    List Bool × ℕ × ℕ :=
+    TableauParams :=
   (delimit (enc a), p.eval (enc a).length,
     c * (2 * (enc a).length + 1 + p.eval (enc a).length + 1) ^ d)
 
@@ -125,7 +141,7 @@ on inputs `delimit (enc a) ++ w`, unrolled for exactly the allowed number of ste
 noncomputable def reduce (tm : MultiTapeTM k Bool State) (p : Polynomial ℕ) (c d : ℕ)
     (enc : α ↪ List Bool) (a : α) : CNF ℕ :=
   let q := parameters p c d enc a
-  (tableau tm q.1 q.2.1 q.2.2).relabel Var.index
+  (tableau tm q.inputPrefix q.certLen q.steps).relabel Var.index
 
 /-- **Correctness of the Cook–Levin reduction.** If `V` verifies `A` with certificates of length
 `p`, and on every input `delimit (enc a) ++ w` with `|w| = p (enc a).length` the machine `tm` has

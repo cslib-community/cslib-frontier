@@ -99,8 +99,8 @@ theorem run_bernsteinVazirani_apply (e : Fin N ≃ (K → Bool)) (x : Fin N → 
       (((Real.sqrt (2 ^ Fintype.card K))⁻¹ : ℝ) : ℂ) = (((2 : ℝ) ^ Fintype.card K)⁻¹ : ℝ) := by
     rw [← Complex.ofReal_mul, ← mul_inv, Real.mul_self_sqrt (by positivity)]
   simp only [run, bernsteinVazirani, bernsteinVaziraniInit, hadamardTransform_apply,
-    phaseOracle_apply, ket_apply, Equiv.prodCongr_apply, Equiv.prodCongr_symm, Prod.map,
-    Equiv.refl_apply, Equiv.refl_symm, Equiv.apply_symm_apply]
+    phaseOracle_apply, basisCtrl_mk, ket_apply, Equiv.prodCongr_apply, Equiv.prodCongr_symm,
+    Prod.map, Equiv.refl_apply, Equiv.refl_symm, Equiv.apply_symm_apply]
   cases b
   · simp
   · simp only [Bool.true_and, ite_neg_one_one, Prod.mk.injEq, and_true,

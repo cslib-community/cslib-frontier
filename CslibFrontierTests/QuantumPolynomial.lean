@@ -51,7 +51,7 @@ theorem measureProb_readBit (x : Fin 1 → Bool) :
     measureProb (run readBit ψ₀ x 1) accept = bitVal ℝ (x 0) := by
   have hamp : (run readBit ψ₀ x 1).ofLp (0, true, ()) = bitVal ℂ (x 0) := by
     simp only [run, readBit, hadamardCtrl, LinearIsometryEquiv.coe_toLinearIsometry,
-      unitaryEquiv_apply, Matrix.mulVec, dotProduct, phaseOracle_apply, ψ₀, ket_apply,
+      unitaryEquiv_apply, Matrix.mulVec, dotProduct, phaseOracle_apply, basisCtrl_mk, ψ₀, ket_apply,
       Fintype.sum_prod_type, Fin.sum_univ_one, Fintype.sum_bool, Fintype.univ_unit,
       Finset.sum_singleton, Matrix.submatrix_apply, ctrl, Equiv.trans_apply,
       Equiv.uniqueProd_apply, Equiv.prodUnique_apply, Gate.hadamardMatrix]

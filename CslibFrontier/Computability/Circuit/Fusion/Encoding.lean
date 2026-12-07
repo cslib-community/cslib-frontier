@@ -54,8 +54,9 @@ variable {U : Type u} {n t : ℕ}
 /-- Read one coordinate from its top/input/pair inclusion flags. -/
 def read (code : CoverCode n t) (input : Fin n → Set U) (state : Fin t → Set U)
     (i : Fin (t + t + 1)) : Set U :=
-  {x | (code i).1 = true ∨ (∃ j, (code i).2.1 j = true ∧ x ∈ input j) ∨
-    ∃ j, (code i).2.2 j = true ∧ x ∈ state j}
+  let (top, inp, st) := code i
+  {x | top = true ∨ (∃ j, inp j = true ∧ x ∈ input j) ∨
+    ∃ j, st j = true ∧ x ∈ state j}
 
 /-- Propagate the described pair values from the empty initial state. -/
 def stages (code : CoverCode n t) (input : Fin n → Set U) : ℕ → Fin t → Set U
@@ -103,7 +104,7 @@ private theorem read_encode (state : Fin pairs.length → Set U)
   classical
   ext x
   change (_ ∨ _ ∨ _) ↔ (_ ∨ _ ∨ _)
-  simp only [encode, decide_eq_true_eq]
+  simp only [decide_eq_true_eq]
 
 /-- Encoded propagation agrees with the original compiler at every stage. -/
 private theorem stages_encode (k : ℕ) :

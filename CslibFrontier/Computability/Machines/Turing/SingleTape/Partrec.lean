@@ -169,7 +169,7 @@ variable {Symbol : Type*} [Primcodable Symbol]
 /-- Equivalence between `BiTape Symbol` and its triple of fields. -/
 def equivTuple : BiTape Symbol ≃ Option Symbol × StackTape Symbol × StackTape Symbol where
   toFun t := (t.head, t.left, t.right)
-  invFun p := ⟨p.1, p.2.1, p.2.2⟩
+  invFun := fun (h, l, r) => ⟨h, l, r⟩
   left_inv t := by cases t; rfl
   right_inv p := by rcases p with ⟨_, _, _⟩; rfl
 

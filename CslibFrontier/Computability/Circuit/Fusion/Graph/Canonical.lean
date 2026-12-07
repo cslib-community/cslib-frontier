@@ -60,11 +60,12 @@ def canonicalFilter (e : CanonicalEdge graph) : Semifilter ↥(graphᶜ) where
   toFun s := outsideRow graph e.val.1 ⊆ s ∨ outsideColumn graph e.val.2 ⊆ s
   monotone' _ _ h := Or.imp (fun hs => hs.trans h) (fun hs => hs.trans h)
   map_top' := propext ⟨fun _ => trivial, fun _ => Or.inl (Set.subset_univ _)⟩
-  map_bot' := propext ⟨fun h => h.elim
-    (fun hs => e.property.2.1.ne_empty (Set.eq_empty_iff_forall_notMem.mpr
-      (fun _ hx => hs hx)))
-    (fun hs => e.property.2.2.ne_empty (Set.eq_empty_iff_forall_notMem.mpr
-      (fun _ hx => hs hx))), False.elim⟩
+  map_bot' :=
+    let ⟨_, hrow, hcol⟩ := e.property
+    propext ⟨fun h => h.elim
+      (fun hs => hrow.ne_empty (Set.eq_empty_iff_forall_notMem.mpr fun _ hx => hs hx))
+      (fun hs => hcol.ne_empty (Set.eq_empty_iff_forall_notMem.mpr fun _ hx => hs hx)),
+      False.elim⟩
 
 /-- Restrict witnesses to canonical graph semifilters. -/
 def canonicalClass (F : Semifilter ↥(graphᶜ)) : Prop :=

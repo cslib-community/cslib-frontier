@@ -127,8 +127,8 @@ def readClauses (t : ℕ) : CNF (Var k State) :=
 /-- The situation at time `t`: a situation whose state and symbols read are true is true. -/
 noncomputable def sitClauses [Fintype State] (t : ℕ) : CNF (Var k State) :=
   Feature.situations.map fun y =>
-    Clause.imp (.holds t (.state (some y.1)) :: .holds t (.inRead y.2.1) ::
-      (List.finRange k).map fun i => .holds t (.read i (y.2.2 i))) (.holds t (.sit y))
+    Clause.imp (.holds t (.state (some y.state)) :: .holds t (.inRead y.inputSymbol) ::
+      (List.finRange k).map fun i => .holds t (.read i (y.workTapeSymbols i))) (.holds t (.sit y))
 
 /-- The symbols read and the situation at time `t` are unique: each work head and the input head
 read at most one symbol, and a true situation has its state and symbols read true. With the read
@@ -140,10 +140,10 @@ noncomputable def uniqueClauses [Fintype State] [DecidableEq State] (t : ℕ) :
       CNF.atMostOne (Feature.symbols.map fun s => .holds t (.read i s))) ++
     CNF.atMostOne (Feature.symbols.map fun s => .holds t (.inRead s)) ++
     Feature.situations.flatMap fun y =>
-      Clause.imp [.holds t (.sit y)] (.holds t (.state (some y.1))) ::
-        Clause.imp [.holds t (.sit y)] (.holds t (.inRead y.2.1)) ::
+      Clause.imp [.holds t (.sit y)] (.holds t (.state (some y.state))) ::
+        Clause.imp [.holds t (.sit y)] (.holds t (.inRead y.inputSymbol)) ::
           (List.finRange k).map fun i =>
-            Clause.imp [.holds t (.sit y)] (.holds t (.read i (y.2.2 i)))
+            Clause.imp [.holds t (.sit y)] (.holds t (.read i (y.workTapeSymbols i)))
 
 /-- The step equation from time `t` to time `t + 1`: each term of the step equation of a basic
 feature, at time `t`, implies the feature at time `t + 1`. -/

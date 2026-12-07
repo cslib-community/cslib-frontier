@@ -743,13 +743,15 @@ def groupSumBody (p : (ℕ × List Bool) × (((ℕ × ℕ) × α) × JetRows)) :
 
 /-- Live `(J × ℓ)` jet accumulator after visiting the first `j` local-Boolean assignments. -/
 def streamGroupJetSumPrefix (J ℓ d j : ℕ) (ctx : α) : JetRows :=
-  (BooleanFold.runPrefix (groupSumBody evalGroupProd) d j (((J, ℓ), ctx), zeroJet J ℓ)).2.2.2
+  (BooleanFold.accumulator
+    (BooleanFold.runPrefix (groupSumBody evalGroupProd) d j (((J, ℓ), ctx), zeroJet J ℓ))).2
 
 /-- Streaming local-Boolean group sum over all `2 ^ d` assignments of unary dimension `d` via
 `BooleanFold.run` ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Lemma 3.2,
 Proposition 3.4, and Appendix B.2, p. 49). -/
 def streamGroupJetSum (J ℓ d : ℕ) (ctx : α) : JetRows :=
-  (BooleanFold.run (groupSumBody evalGroupProd) d (((J, ℓ), ctx), zeroJet J ℓ)).2.2.2
+  (BooleanFold.accumulator
+    (BooleanFold.run (groupSumBody evalGroupProd) d (((J, ℓ), ctx), zeroJet J ℓ))).2
 
 private theorem streamGroupJetSumRunPrefix_snd_snd_foldl (J ℓ d j : ℕ) (ctx : α) :
     (BooleanFold.runPrefix (groupSumBody evalGroupProd) d j (((J, ℓ), ctx), zeroJet J ℓ)).2.2 =
@@ -974,9 +976,12 @@ def outerAccumBody (p : ℕ × (((ℕ × ℕ) × α) × JetRows)) : ((ℕ × ℕ
   let (idx, (((J, ℓ), ctx), acc)) := p
   (((J, ℓ), ctx), combineOuterRound J ℓ acc (evalRound (ctx, idx)))
 
+/-- Extract the live jet accumulator from an `IndexFold.run` state `(idx, (par, acc))`. -/
+abbrev outerAccumJet (s : ℕ × (((ℕ × ℕ) × α) × JetRows)) : JetRows := s.2.2
+
 /-- Live `(J × ℓ)` jet accumulator after the first `j` outer rounds (`T_j(z, V)`). -/
 def streamOuterJetAccumPrefix (J ℓ j : ℕ) (ctx : α) : JetRows :=
-  (IndexFold.run (outerAccumBody evalRound) j (((J, ℓ), ctx), zeroJet J ℓ)).2.2
+  outerAccumJet (IndexFold.run (outerAccumBody evalRound) j (((J, ℓ), ctx), zeroJet J ℓ))
 
 /-- Streaming outer round accumulator over `T_rounds` binary-indexed steps via `IndexFold.run`
 ([OpenAI, *The Exponential Time Hypothesis is False*][OpenAI2026ETH], Proposition 3.4 eq. (3.13)

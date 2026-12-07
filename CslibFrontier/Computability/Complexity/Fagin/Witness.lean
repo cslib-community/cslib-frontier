@@ -55,6 +55,12 @@ namespace Cslib.Logic.ESO
 
 namespace Sentence.Layout
 
+/-- The universe cardinality of the input structure in `(a, w)`. -/
+abbrev inputCard (p : EncodedStructure × List Bool) : ℕ := p.1.1
+
+/-- The relation tables of the input structure in `(a, w)`. -/
+abbrev inputTables (p : EncodedStructure × List Bool) : List (List Bool) := p.1.2
+
 variable {L : Language.{u, v}} {Φ : Sentence L} (ℓ : Layout Φ) {m : ℕ}
     (e : Fin m ≃ Φ.Var)
 
@@ -68,12 +74,12 @@ def witnessTable (a : EncodedStructure) (w : List Bool) (i : Φ.Var) : List Bool
 its enumeration are fixed parameters, not parts of the machine input. -/
 @[expose]
 def witnessInput (p : EncodedStructure × List Bool) : EncodedStructure :=
-  (p.1.1, p.1.2 ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
+  (inputCard p, inputTables p ++ List.ofFn fun j : Fin m => ℓ.witnessTable p.1 p.2 (e j))
 
 /-- Materialization does not change the universe. -/
 @[simp]
 theorem witnessInput_card (p : EncodedStructure × List Bool) :
-    (ℓ.witnessInput e p).1 = p.1.1 :=
+    (ℓ.witnessInput e p).1 = inputCard p :=
   rfl
 
 /-- A materialized relation table has one entry for each tuple, including one for arity zero. -/

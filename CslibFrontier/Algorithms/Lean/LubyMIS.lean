@@ -120,7 +120,7 @@ structure State (V : Type) where
 adjacency is decidable and unfolds by `Iff.rfl`. -/
 @[expose] def liveGraph (L : Finset V) : SimpleGraph V where
   Adj u v := G.Adj u v ∧ u ∈ L ∧ v ∈ L
-  symm := ⟨fun _ _ h => ⟨h.1.symm, h.2.2, h.2.1⟩⟩
+  symm := ⟨fun _ _ ⟨h, hu, hv⟩ => ⟨h.symm, hv, hu⟩⟩
   loopless := ⟨fun v h => G.loopless.irrefl v h.1⟩
 
 omit [Fintype V] [DecidableEq V] [DecidableRel G.Adj] in

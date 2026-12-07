@@ -134,9 +134,15 @@ paths for the same input agree up to the last layer. -/
 def Unambiguous : Prop :=
   ∀ x γ δ, P.IsAcceptingPath x γ → P.IsAcceptingPath x δ → ∀ t ≤ P.length, γ t = δ t
 
+/-- The input-restriction label of a step-`t` edge triple `(u, a, v)`. -/
+abbrev edgeLabel {t : ℕ} (e : M × (P.newly t → U) × M) : P.newly t → U := e.2.1
+
+/-- The target state of a step-`t` edge triple `(u, a, v)`. -/
+abbrev edgeTarget {t : ℕ} (e : M × (P.newly t → U) × M) : M := e.2.2
+
 /-- The edges of step `t`, each given by its source state, its label, and its target state. -/
 def edges (t : ℕ) : Set (M × (P.newly t → U) × M) :=
-  {e | P.Edge t e.1 e.2.1 e.2.2}
+  {e | P.Edge t e.1 (P.edgeLabel e) (P.edgeTarget e)}
 
 /-- The *size* of a program with finitely many edges at each used step: its number of edges.
 The ambient state type need not be finite. -/

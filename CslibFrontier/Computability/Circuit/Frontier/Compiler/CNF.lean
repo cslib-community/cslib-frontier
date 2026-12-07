@@ -127,10 +127,16 @@ def circuitSem {σ : Signature} {m : ℕ} (I : Interpretation σ Bool)
   | .inr o, [b] => acc o b
   | .inr _, _ => false
 
+/-- The operation of an indexed serialized gate `((op, args), j)`. -/
+abbrev indexedGateOp {σ : Signature} (gj : (σ.Op × List ℕ) × ℕ) : σ.Op := gj.1.1
+
+/-- The argument wire list of an indexed serialized gate `((op, args), j)`. -/
+abbrev indexedGateArgs {σ : Signature} (gj : (σ.Op × List ℕ) × ℕ) : List ℕ := gj.1.2
+
 /-- One backward reachability step on a gate `(g, j)`: if gate wire `n + j` is already marked
 reachable, prepend its argument wires `g.2`. -/
 def reachStep {σ : Signature} (n : ℕ) (seen : List ℕ) (gj : (σ.Op × List ℕ) × ℕ) : List ℕ :=
-  if seen.any (· == n + gj.2) then gj.1.2 ++ seen else seen
+  if seen.any (· == n + gj.2) then indexedGateArgs gj ++ seen else seen
 
 /-- Backward pass computing the list of reachable wire numbers from a serialized circuit `(gates,
 outputs)` on `n` inputs. -/
@@ -149,7 +155,7 @@ def toCSPCode {σ : Signature} (m n : ℕ) (code : List (σ.Op × List ℕ) × L
   let reach := reachWiresCode n code
   let gCons : CSP (CircuitRel σ m) ℕ :=
     (code.1.zipIdx.filter fun gj => reach.any (· == n + gj.2)).map
-      fun gj => ⟨Sum.inl gj.1.1, (n + gj.2) :: gj.1.2⟩
+      fun gj => ⟨Sum.inl (indexedGateOp gj), (n + gj.2) :: indexedGateArgs gj⟩
   let outCons : CSP (CircuitRel σ m) ℕ :=
     (List.finRange m).map fun o => ⟨Sum.inr o, [code.2.getD o.val 0]⟩
   gCons ++ outCons
@@ -245,7 +251,7 @@ private theorem mem_reachWiresCode_iff {σ : Signature} {n m : ℕ} (c : Circuit
           obtain ⟨_, hmem, rfl⟩ := hany
           obtain ⟨w, hw_nat, hw_reach⟩ := hseen (n + j.val) hmem
           obtain rfl : w = .gate j := Wire.toNat_injective (hw_nat.trans rfl)
-          simp only [Line.code, List.mem_ofFn] at harg
+          simp only [indexedGateArgs, Line.code, List.mem_ofFn] at harg
           obtain ⟨a, rfl⟩ := harg
           exact ⟨(c.program.lines j).wires a, rfl, .arg a hw_reach⟩
         · exact hseen x hprev
@@ -293,7 +299,7 @@ private theorem mem_reachWiresCode_iff {σ : Signature} {n m : ℕ} (c : Circuit
           exact ⟨n + k.val, hk_mem, rfl⟩
         dsimp only
         rw [hany]
-        exact List.mem_append_left _ (by simp [Line.code])
+        exact List.mem_append_left _ (by simp [indexedGateArgs, Line.code])
       refine ⟨hmono (by omega) hstep_mem, fun j hj => ?_⟩
       have hjk : j < k := Program.lt_of_lines_wires_eq_gate c.program k a j hj
       have ht_le : t + 1 ≤ c.size - 1 - j.val := by omega
@@ -322,7 +328,7 @@ theorem length_scope_le_of_mem_toCSP {c : Circuit σ n m} {k : ℕ} (hfan : c.Fa
   · simp only [List.mem_map, List.mem_filter, zipIdx_code, List.mem_finRange, true_and] at hg
     obtain ⟨_, ⟨⟨j, rfl⟩, _⟩, rfl⟩ := hg
     have harity : σ.Arity (c.program.lines j).op ≤ k := Program.fanInAtMost_iff.mp hfan j
-    simp only [List.length_cons, Line.length_code_snd]
+    simp only [List.length_cons, indexedGateArgs, Line.length_code_snd]
     omega
   · simp only [List.mem_map, List.mem_finRange, true_and] at ho
     obtain ⟨o, rfl⟩ := ho
@@ -351,7 +357,7 @@ theorem vars_toCSP_subset (c : Circuit σ n m) :
     simp only [List.mem_cons] at hv_mem
     rcases hv_mem with rfl | harg
     · exact ⟨.gate j, rfl, hw_reach⟩
-    · simp only [Line.code, List.mem_ofFn] at harg
+    · simp only [indexedGateArgs, Line.code, List.mem_ofFn] at harg
       obtain ⟨a, rfl⟩ := harg
       exact ⟨(c.program.lines j).wires a, rfl, .arg a hw_reach⟩
   · simp only [List.mem_map, List.mem_finRange, true_and] at ho

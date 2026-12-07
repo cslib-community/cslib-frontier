@@ -11,11 +11,11 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.Encoding
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.CNF
 public import CslibFrontier.Computability.Complexity.FineGrained.CountingCSP
-public import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Finite
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Circuit.Encoding.PolyTime
 import CslibFrontier.Computability.Circuit.Program
+import CslibFrontier.Computability.Complexity.FineGrained.CountingNativeModelCount
 import CslibFrontier.Computability.Complexity.Problems.SAT.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
@@ -158,7 +158,7 @@ private theorem computableInPolyTime_reachWiresRaw (encOp : σ.Op ↪ List Bool)
     (computableInPolyTime_reachStep encOp)
     (growth := fun r => (encList (Circuit.encGate encOp) r.2.1).length)
     hgates.polyBounded_length fun r seen gj hmem => ?_
-  unfold Compiler.reachStep
+  unfold Compiler.reachStep Compiler.indexedGateArgs
   split_ifs
   · rw [encList_append, List.length_append]
     have hmem_g : gj.1 ∈ r.2.1 :=

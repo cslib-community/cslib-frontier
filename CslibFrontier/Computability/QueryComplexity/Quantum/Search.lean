@@ -82,10 +82,16 @@ variable {N : ℕ} {W : Type*} [Fintype W]
 and a workspace. -/
 abbrev State (N : ℕ) (W : Type*) := EuclideanSpace ℂ (Fin N × Bool × W)
 
+/-- The control bit `b` of a query-algorithm basis element `(i, b, w)`. -/
+abbrev basisCtrl (p : Fin N × Bool × W) : Bool := p.2.1
+
+omit [Fintype W] in
+@[simp] theorem basisCtrl_mk (i : Fin N) (b : Bool) (w : W) : basisCtrl (i, b, w) = b := rfl
+
 /-- The **controlled phase oracle** of `x : Fin N → Bool`:
 `|i, b, w⟩ ↦ (-1)^{b · x_i} |i, b, w⟩`. -/
 noncomputable def phaseOracle (x : Fin N → Bool) : State N W →ₗ[ℂ] State N W where
-  toFun ψ := WithLp.toLp 2 fun p => (if p.2.1 && x p.1 then -1 else 1) * ψ.ofLp p
+  toFun ψ := WithLp.toLp 2 fun p => (if basisCtrl p && x p.1 then -1 else 1) * ψ.ofLp p
   map_add' ψ φ := by
     ext p
     simp [mul_add]
@@ -96,7 +102,7 @@ noncomputable def phaseOracle (x : Fin N → Bool) : State N W →ₗ[ℂ] State
 
 omit [Fintype W] in
 @[simp] theorem phaseOracle_apply (x : Fin N → Bool) (ψ : State N W) (p : Fin N × Bool × W) :
-    (phaseOracle x ψ).ofLp p = (if p.2.1 && x p.1 then -1 else 1) * ψ.ofLp p := rfl
+    (phaseOracle x ψ).ofLp p = (if basisCtrl p && x p.1 then -1 else 1) * ψ.ofLp p := rfl
 
 /-- The phase oracle preserves norms. -/
 theorem norm_phaseOracle (x : Fin N → Bool) (ψ : State N W) : ‖phaseOracle x ψ‖ = ‖ψ‖ := by
@@ -167,7 +173,7 @@ theorem sum_regProb (ψ : State N W) : ∑ i, regProb ψ i = ‖ψ‖ ^ 2 := by
 /-- The projection onto query index `z` with control bit `1`: the part of the state the oracle
 of `e_z` acts on. -/
 noncomputable def ctrlProj (z : Fin N) (ψ : State N W) : State N W :=
-  WithLp.toLp 2 fun p => if p.1 = z ∧ p.2.1 = true then ψ.ofLp p else 0
+  WithLp.toLp 2 fun p => if p.1 = z ∧ basisCtrl p = true then ψ.ofLp p else 0
 
 theorem norm_sq_ctrlProj_le (z : Fin N) (ψ : State N W) : ‖ctrlProj z ψ‖ ^ 2 ≤ regProb ψ z := by
   rw [← norm_sq_proj, EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
@@ -186,7 +192,7 @@ theorem phaseOracle_marked_sub (z : Fin N) (ψ : State N W) :
     phaseOracle (marked z) ψ - ψ = (-2 : ℂ) • ctrlProj z ψ := by
   ext p
   simp only [PiLp.sub_apply, phaseOracle_apply, marked, PiLp.smul_apply, ctrlProj, smul_eq_mul]
-  cases p.2.1
+  cases basisCtrl p
   · simp
   · by_cases h : p.1 = z <;> simp [h]
     ring

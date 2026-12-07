@@ -833,16 +833,15 @@ has an edge labelled `β` from state `a` at layer `i` to state `wordTarget τ i 
 and `0` when it has no such edge. -/
 noncomputable def wordSubst (w : Fin d → ℤ) (τ n : ℕ) (K : Type*) [Zero K] :
     Fin d × Fin n × Fin n → WordVar w ⊕ K :=
-  fun v => if h : ∃ β : Fin (2 ^ (w v.1).natAbs),
-      wordStep (wordPrefixSum (wordSeq w) v.1) v.2.1 (w v.1) β = some (wordTarget τ v.1 v.2.2)
-    then Sum.inl ⟨v.1, h.choose⟩ else Sum.inr 0
+  fun (i, a, c) => if h : ∃ β : Fin (2 ^ (w i).natAbs),
+      wordStep (wordPrefixSum (wordSeq w) i) a (w i) β = some (wordTarget τ i c)
+    then Sum.inl ⟨i, h.choose⟩ else Sum.inr 0
 
 /-- The substitution of Lemma 8 respects the blocks: a variable of block `i` of `IMM_{n,d}`
 becomes a variable of block `i` of `X(w)`. -/
 theorem wordSubst_eq_inl {τ n : ℕ} {i : Fin d} {a c : Fin n} {v : WordVar w}
     (h : wordSubst w τ n K (i, a, c) = Sum.inl v) : v.1 = i := by
   rw [wordSubst] at h
-  dsimp only at h
   split_ifs at h
   obtain rfl := Sum.inl.inj h
   rfl
@@ -851,7 +850,6 @@ theorem wordSubst_eq_inl {τ n : ℕ} {i : Fin d} {a c : Fin n} {v : WordVar w}
 theorem wordSubst_eq_inr {τ n : ℕ} {i : Fin d} {a c : Fin n} {k : K}
     (h : wordSubst w τ n K (i, a, c) = Sum.inr k) : k = 0 := by
   rw [wordSubst] at h
-  dsimp only at h
   split_ifs at h
   exact (Sum.inr.inj h).symm
 
@@ -863,7 +861,6 @@ private theorem elim_wordSubst (τ : ℕ) {n : ℕ} (i : Fin d) (a c : Fin n) :
         if wordStep (wordPrefixSum (wordSeq w) i) a (w i) β = some (wordTarget τ i c) then
           (X ⟨i, β⟩ : MvPolynomial (WordVar w) K) else 0 := by
   rw [wordSubst]
-  dsimp only
   split_ifs with h
   · rw [Sum.elim_inl, Finset.sum_eq_single h.choose, ite_eq_left h.choose_spec]
     · intro β _ hβ
