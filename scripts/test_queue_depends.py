@@ -19,6 +19,17 @@ from test_queue_pr import SHA, check_run, pr  # noqa: E402
 REAL_DEPENDENCY_REFUSAL = queue_pr.dependency_refusal
 
 
+def other_gates(module=queue_pr):
+    """Patches for the gates of `main` that these tests do not exercise and that would otherwise
+    reach the network: review records, changed files and, once #11913 adds it, the queue freeze
+    (`create=True` lets the patch apply before and after that function exists)."""
+    stack = contextlib.ExitStack()
+    stack.enter_context(patch.object(module, "changes_library", return_value=False))
+    stack.enter_context(patch.object(module, "freeze_check", return_value=(None, False),
+                                     create=True))
+    return stack
+
+
 def body_response(body: str | None, base: str = "main") -> dict:
     return {"repository": {"pullRequest": {"body": body, "baseRefName": base}}}
 
@@ -197,7 +208,7 @@ class QueueHookTests(unittest.TestCase):
         with patch.object(queue_pr, "fetch_pr", **fetch), \
              patch.object(queue_pr, "fetch_discussion", side_effect=note("snapshot", ("same",))), \
              patch.object(queue_pr, "fetch_review_posts", side_effect=note("records", [])), \
-             patch.object(queue_pr, "changes_library", return_value=False), \
+             other_gates(), \
              patch.object(queue_pr, "dependency_refusal",
                           side_effect=note("depends", refusal)) as asked, \
              patch.object(queue_pr, "check_queue_prefix", side_effect=note("prefix")), \
@@ -251,7 +262,7 @@ class QueueHookTests(unittest.TestCase):
         with patch.object(queue_pr, "fetch_pr", return_value=pr(check_run())), \
              patch.object(queue_pr, "fetch_discussion", return_value=("with the line",)), \
              patch.object(queue_pr, "fetch_review_posts", return_value=[]), \
-             patch.object(queue_pr, "changes_library", return_value=False), \
+             other_gates(), \
              patch.object(queue_pr, "dependency_refusal", REAL_DEPENDENCY_REFUSAL), \
              patch.object(queue_pr, "check_queue_prefix", side_effect=replay), \
              patch.object(queue_pr, "gh_graphql", side_effect=graphql), \
@@ -277,7 +288,7 @@ class QueueHookTests(unittest.TestCase):
         with patch.object(cli_mod, "fetch_pr", return_value=pr(check_run())), \
              patch.object(cli_mod, "check_queue_prefix", return_value=None), \
              patch.object(cli_mod, "fetch_review_posts", return_value=[]), \
-             patch.object(cli_mod, "changes_library", return_value=False), \
+             other_gates(cli_mod), \
              patch.object(cli_mod, "gh_graphql", return_value={"repository": {}}) as api, \
              contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             status = cli_mod.main(["12", SHA, "--repo", "o/r"])
