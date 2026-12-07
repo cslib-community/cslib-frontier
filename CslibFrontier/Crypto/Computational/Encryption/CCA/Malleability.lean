@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.Encryption.CCA
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
 import CslibFrontier.Crypto.Negligible.Basic
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
@@ -98,18 +99,6 @@ theorem isPPT_maulAdversary {Msg : Type} {encMsg : Msg ↪ List Bool}
         (ht.comp (ComputableInPolyTime.fst encGuessInput encBits))
     exact (IsOraclePPTOn.query_take () hmaul (by fun_prop)).bind_with hout.isOraclePPTOn
 
-/-- Reading a prefix one bit longer than `l` decides equality with `l`. -/
-private theorem take_length_succ_beq (l r : List Bool) :
-    (List.take (l.length + 1) r == l) = decide (r = l) := by
-  by_cases h : r = l
-  · subst h
-    simp only [List.take_of_length_le (Nat.le_succ _), beq_self_eq_true, decide_true]
-  · simp only [h, decide_false, beq_eq_false_iff_ne, ne_eq]
-    intro htake
-    have hlen := congrArg List.length htake
-    rw [List.length_take] at hlen
-    exact h (by rwa [List.take_of_length_le (by omega)] at htake)
-
 /-- **A malleable scheme loses the 1CCA game with certainty** ([BonehShoup2023],
 Section 12.2.1, pp. 469–470). Suppose the challenge pair of `maulAdversary` is admissible under
 every honest public key and that, for every honest key pair and every challenge ciphertext `ct` of
@@ -141,7 +130,7 @@ theorem eval_cca2GameOn_maulAdversary {Msg Out : Type} {valid : ℕ → List Boo
   obtain ⟨hne, hiff⟩ := hmaul keys hkeys ct hct
   have hct' : (maul n keys.1 ct == ct) = false := beq_eq_false_iff_ne.mpr hne
   simp only [cca2Phase2Oracle, hct', Bool.false_eq_true, ↓reduceIte, ProbComp.eval_pure,
-    runWith_norm, pmf_norm, take_length_succ_beq]
+    runWith_norm, pmf_norm, List.take_length_succ_beq]
   exact congrArg PMF.pure (Bool.eq_iff_iff.mpr (by simpa only [decide_eq_true_eq] using hiff))
 
 /-- Under the hypotheses of `eval_cca2GameOn_maulAdversary` for both worlds, `maulAdversary` has

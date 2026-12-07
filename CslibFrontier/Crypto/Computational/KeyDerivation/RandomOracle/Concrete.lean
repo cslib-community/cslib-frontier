@@ -14,6 +14,8 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Probabilistic.Fold
 import CslibFrontier.Foundations.Data.BitString.Binary
+import CslibFrontier.Foundations.Data.List.TakeQuantifiers
+import CslibFrontier.Languages.Probabilistic.Traverse.SupportWith
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Uniform
@@ -66,17 +68,14 @@ factor.
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_ro_of_listGuess`,
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_ro_of_guess`,
   `Cslib.Crypto.KeyDerivation.indistinguishableWithin_wordRO_of_listGuess`,
-  `Cslib.Crypto.KeyDerivation.indistinguishableWithin_wordRO_of_guess`,
-  `Cslib.Crypto.KeyDerivation.indistinguishableWithin_bitStringWordRO_of_guess`: slack-free
-  query-bounded `Game.IndistinguishableWithin` bounds for typed and word-oracle RO-KDF
-  distinguishers.
+  `Cslib.Crypto.KeyDerivation.indistinguishableWithin_wordRO_of_guess`: slack-free query-bounded
+  `Game.IndistinguishableWithin` bounds for typed and word-oracle RO-KDF distinguishers.
 * `Cslib.Crypto.KeyDerivation.isQueryBounded_candScanWordDistinguisher`,
   `Cslib.Crypto.KeyDerivation.isPPT_candScanWordDistinguisher`,
   `Cslib.Crypto.KeyDerivation.roAdvantage_toRODistinguisher_candScan_ge`: query bound, uniform
   strict oracle-PPT certificate, and concrete advantage lower bound for
   `candScanWordDistinguisher`.
-* `Cslib.Crypto.KeyDerivation.isQueryBounded_bitStringSuffix_candScan`,
-  `Cslib.Crypto.KeyDerivation.isPPT_bitStringSuffix_candScan`,
+* `Cslib.Crypto.KeyDerivation.isPPT_bitStringSuffix_candScan`,
   `Cslib.Crypto.KeyDerivation.roAdvantage_bitStringSuffix_candScan_ge`: certified `q`-query
   prefix-leaked BitString sharpness witness matching the `q / 2 ^ m` guessing bound.
 
@@ -128,8 +127,9 @@ theorem isQueryBounded_toRODistinguisher {X S T : ℕ → Type}
   · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
   · simpa [ProbOracleComp.IsQueryBounded] using ProbOracleComp.IsQueryBounded.query _
 
-/-- **Query-bounded list-guessing RO-KDF bound** ([BonehShoup2023], Theorem 8.10, §8.10.2,
-pp. 331–332): lifts `roAdvantage_le_listGuessAdvantage` into a slack-free
+/-- Statistical / query-only list-guessing RO-KDF corollary lifting
+`roAdvantage_le_listGuessAdvantage` (after [BonehShoup2023], Theorem 8.10, §8.10.2, pp. 331–332)
+from list-guessing bounds against arbitrary unbounded guessers into a slack-free
 `Game.IndistinguishableWithin` bound over `WithinROQueries`. -/
 theorem indistinguishableWithin_ro_of_listGuess {X S T : ℕ → Type}
     [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)] [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
@@ -149,12 +149,12 @@ theorem indistinguishableWithin_ro_of_listGuess {X S T : ℕ → Type}
     (hList n q (fun m => roToListGuess (D m))
       (fun x _ hl => length_le_of_mem_support_roToListGuess hQ x hl))
 
-/-- **Query-bounded singleton-guessing RO-KDF bound** ([BonehShoup2023], Theorem 8.10, §8.10.2,
-pp. 331–332): lifts `roAdvantage_le_mul_guessAdvantage` into the slack-free
-`Game.IndistinguishableWithin` bound `q * εGuess n ()` over `WithinROQueries` from statistical
-guessing hardness against arbitrary guessers. -/
+/-- Statistical / query-only singleton-guessing RO-KDF corollary lifting
+`roAdvantage_le_mul_guessAdvantage` (after [BonehShoup2023], Theorem 8.10, §8.10.2, pp. 331–332)
+from singleton-guessing bounds against arbitrary unbounded guessers into the slack-free
+`Game.IndistinguishableWithin` bound `q * εGuess n ()` over `WithinROQueries`. -/
 theorem indistinguishableWithin_ro_of_guess {X S T : ℕ → Type}
-    [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)] [∀ n, Nonempty (S n)]
+    [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)]
     [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
     (sample : ∀ n, PMF (S n)) (info : ∀ n, S n → X n)
     {εGuess : ℕ → Unit → ℝ≥0}
@@ -168,12 +168,13 @@ theorem indistinguishableWithin_ro_of_guess {X S T : ℕ → Type}
         roIdealOutput (sample n) (info n) (D n))
       WithinROQueries (fun n q => q * εGuess n ()) := by
   intro n q D hQ
+  have : ∀ m, Nonempty (S m) := fun m => ⟨(sample m).support_nonempty.choose⟩
   exact (roAdvantage_le_mul_guessAdvantage (sample n) (info n) hQ).trans
     (mul_le_mul_of_nonneg_left (hGuess n () (fun m => roToGuess q (D m)) trivial) zero_le)
 
-/-- **Query-bounded list-guessing word-oracle RO-KDF bound** ([BonehShoup2023], Theorem 8.10):
-specializes `indistinguishableWithin_ro_of_listGuess` to `toRODistinguisher decS encT` over
-`WithinWordROQueries encT`. -/
+/-- Statistical / query-only list-guessing word-oracle RO-KDF corollary (after [BonehShoup2023],
+Theorem 8.10, §8.10.2, pp. 331–332): lifts `indistinguishableWithin_ro_of_listGuess` to
+`toRODistinguisher decS encT` over `WithinWordROQueries encT`. -/
 theorem indistinguishableWithin_wordRO_of_listGuess {X S T : ℕ → Type}
     [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)] [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
     (decS : ∀ n, List Bool → Option (S n)) (encT : ∀ n, T n ↪ List Bool)
@@ -192,11 +193,12 @@ theorem indistinguishableWithin_wordRO_of_listGuess {X S T : ℕ → Type}
     indistinguishableWithin_ro_of_listGuess sample info hList n q _
       (isQueryBounded_toRODistinguisher decS encT hQ)
 
-/-- **Query-bounded singleton-guessing word-oracle RO-KDF bound** ([BonehShoup2023], Theorem 8.10):
-specializes `indistinguishableWithin_ro_of_guess` to `toRODistinguisher decS encT` over
-`WithinWordROQueries encT`, yielding the slack-free bound `q * εGuess n ()`. -/
+/-- Statistical / query-only singleton-guessing word-oracle RO-KDF corollary (after
+[BonehShoup2023], Theorem 8.10, §8.10.2, pp. 331–332): lifts `indistinguishableWithin_ro_of_guess`
+to `toRODistinguisher decS encT` over `WithinWordROQueries encT`, yielding the slack-free bound
+`q * εGuess n ()`. -/
 theorem indistinguishableWithin_wordRO_of_guess {X S T : ℕ → Type}
-    [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)] [∀ n, Nonempty (S n)]
+    [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)]
     [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
     (decS : ∀ n, List Bool → Option (S n)) (encT : ∀ n, T n ↪ List Bool)
     (sample : ∀ n, PMF (S n)) (info : ∀ n, S n → X n)
@@ -214,46 +216,11 @@ theorem indistinguishableWithin_wordRO_of_guess {X S T : ℕ → Type}
     indistinguishableWithin_ro_of_guess sample info hGuess n q _
       (isQueryBounded_toRODistinguisher decS encT hQ)
 
-/-- **Query-bounded fixed-width BitString RO-KDF bound** ([BonehShoup2023], Theorem 8.10):
-specializes `indistinguishableWithin_wordRO_of_guess` to `toBitStringRODistinguisher secLen outLen`
-over `WithinWordROQueries (fun n => encBitString (outLen n))` with slack-free bound
-`q * εGuess n ()`. -/
-theorem indistinguishableWithin_bitStringWordRO_of_guess {X : ℕ → Type} (secLen outLen : ℕ → ℕ)
-    (sample : ∀ n, PMF (BitString (secLen n))) (info : ∀ n, BitString (secLen n) → X n)
-    {εGuess : ℕ → Unit → ℝ≥0}
-    (hGuess : Game.SuccWithin
-      (fun (A : GuessFamilyAdversary X (fun n => BitString (secLen n))) n =>
-        guessOutput (sample n) (info n) (A n))
-      (fun _ (_ : Unit) _ => True) εGuess) :
-    Game.IndistinguishableWithin
-      (fun (D : WordRODistinguisher X) n =>
-        roRealOutput (sample n) (info n) (toBitStringRODistinguisher secLen outLen D n))
-      (fun (D : WordRODistinguisher X) n =>
-        roIdealOutput (sample n) (info n) (toBitStringRODistinguisher secLen outLen D n))
-      (WithinWordROQueries (fun n => encBitString (outLen n)))
-      (fun n q => q * εGuess n ()) :=
-  indistinguishableWithin_wordRO_of_guess
-    (fun n q => (OracleCodec.bitString (secLen n)).decodeQuery ((), q))
-    (fun n => encBitString (outLen n)) sample info hGuess
-
 end ConcreteBounds
 
 /-! ### 2. Concrete `q`-query PPT sharpness attack -/
 
 section SharpnessAttack
-
-private theorem take_succ_length_beq_self (u v : List Bool) :
-    (List.take (u.length + 1) v == u) = (v == u) := by
-  by_cases hv : v = u
-  · subst hv
-    simp [List.take_of_length_le (Nat.le_succ _)]
-  · by_cases hlen : v.length ≤ u.length + 1
-    · rw [List.take_of_length_le hlen]
-    · have hne : List.take (u.length + 1) v ≠ u := by
-        intro h
-        have hl := congrArg List.length h
-        simp [List.length_take, Nat.min_eq_left (Nat.le_of_not_ge hlen)] at hl
-      simp [hv, hne]
 
 /-- Word-oracle KDF distinguisher that queries each candidate secret word in
 `candWords n (encX n x)` and outputs `true` iff any oracle reply equals the challenge key `z`. -/
@@ -268,29 +235,6 @@ def candScanWordDistinguisher {X : ℕ → Type}
             ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), qWord)))
       (z, false)
 
-private theorem isQueryBounded_foldlM_candScanStep (words : List (List Bool))
-    (acc : List Bool × Bool) :
-    (words.foldlM
-      (fun (st : List Bool × Bool) (qWord : List Bool) =>
-        (fun w => (st.1, st.2 || (w == st.1))) <$>
-          (List.take (st.1.length + 1) <$>
-            ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool) ((), qWord)))
-      acc).IsQueryBounded words.length := by
-  induction words generalizing acc with
-  | nil => exact OracleComp.IsCostBounded.pure _ 0
-  | cons qWord rest ih =>
-    have hstep :
-        ((fun w => (acc.1, acc.2 || (w == acc.1))) <$>
-          (List.take (acc.1.length + 1) <$>
-            ProbOracleComp.query
-              (spec := fun _ : Unit × List Bool => List Bool) ((), qWord))).IsQueryBounded 1 := by
-      simpa [ProbOracleComp.IsQueryBounded] using
-        (ProbOracleComp.IsQueryBounded.query
-          (spec := fun _ : Unit × List Bool => List Bool) ((), qWord))
-    rw [List.foldlM_cons, List.length_cons,
-      show rest.length + 1 = 1 + rest.length from Nat.add_comm _ _]
-    exact hstep.bind fun next => ih next
-
 /-- `candScanWordDistinguisher` issues at most `(candWords n (encX n x)).length` external oracle
 queries on `(n, x, z)`. -/
 theorem isQueryBounded_candScanWordDistinguisher {X : ℕ → Type}
@@ -298,9 +242,17 @@ theorem isQueryBounded_candScanWordDistinguisher {X : ℕ → Type}
     (n : ℕ) (x : X n) (z : List Bool) :
     (candScanWordDistinguisher candWords encX n x z).IsQueryBounded
       (candWords n (encX n x)).length := by
+  have hstep (st : List Bool × Bool) (qWord : List Bool) :
+      ((fun w => (st.1, st.2 || (w == st.1))) <$>
+        (List.take (st.1.length + 1) <$>
+          ProbOracleComp.query (spec := fun _ : Unit × List Bool => List Bool)
+            ((), qWord))).IsQueryBounded 1 := by
+    simpa [ProbOracleComp.IsQueryBounded] using
+      (ProbOracleComp.IsQueryBounded.query
+        (spec := fun _ : Unit × List Bool => List Bool) ((), qWord))
   unfold candScanWordDistinguisher
   simpa [ProbOracleComp.IsQueryBounded] using
-    isQueryBounded_foldlM_candScanStep (candWords n (encX n x)) (z, false)
+    OracleComp.IsCostBounded.foldlM (k := 1) hstep (z, false) (candWords n (encX n x))
 
 /-- Whenever `(n, xBits) ↦ candWords n xBits` is computable in polynomial time,
 `candScanWordDistinguisher candWords encX` is uniform strict oracle-PPT (`IsPPT encX`). -/
@@ -363,7 +315,7 @@ private theorem eval_toRODistinguisher_candScan_foldlM {S T : Type}
       hhandler c, ProbOracleComp.run_query, ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind]
     have hbeq :
         (List.take ((encT t).length + 1) (encT (table c)) == encT t) = decide (table c = t) := by
-      rw [take_succ_length_beq_self (encT t) (encT (table c)), beq_eq_decide]
+      rw [List.take_length_succ_beq (encT t) (encT (table c))]
       simp [encT.injective.eq_iff]
     rw [hbeq, ih (init || decide (table c = t))]
     by_cases hct : table c = t
@@ -495,45 +447,44 @@ private theorem roAdvantage_candScan_eq_sum {X S T : Type}
   · simp [hs]
 
 /-- **Sharpness lower bound for `candScanWordDistinguisher`**: if `candWords n (encX n x)` encodes
-the candidate list `cands n x` of length at most `q`, then `roAdvantage` under
+the candidate list `cands x` of length at most `q`, then `roAdvantage` under
 `toRODistinguisher decS encT` is at least
-`Pr_{s ← sample n}[s ∈ cands n (info n s)] * (1 - q / |T n|)`. -/
-theorem roAdvantage_toRODistinguisher_candScan_ge {X S T : ℕ → Type}
-    [∀ n, Fintype (S n)] [∀ n, DecidableEq (S n)]
-    [∀ n, Fintype (T n)] [∀ n, Nonempty (T n)]
-    {encX : ∀ n, X n ↪ List Bool} {encS : ∀ n, S n ↪ List Bool}
-    {decS : ∀ n, List Bool → Option (S n)} {n q : ℕ}
-    (hdecS : ∀ w s, decS n w = some s ↔ encS n s = w) (encT : ∀ n, T n ↪ List Bool)
-    (sample : ∀ n, PMF (S n)) (info : ∀ n, S n → X n)
-    (candWords : ℕ → List Bool → List (List Bool)) (cands : ∀ n, X n → List (S n))
-    (hcands : ∀ x, candWords n (encX n x) = (cands n x).map (encS n))
-    (hlen : ∀ s ∈ (sample n).support, (cands n (info n s)).length ≤ q) :
-    ((sample n).toOuterMeasure {s | s ∈ cands n (info n s)}).toReal *
+`Pr_{s ← sample}[s ∈ cands (info s)] * (1 - q / |T n|)`. -/
+theorem roAdvantage_toRODistinguisher_candScan_ge {X S T : ℕ → Type} {n q : ℕ}
+    [Fintype (S n)] [DecidableEq (S n)] [Fintype (T n)] [Nonempty (T n)]
+    {encX : ∀ m, X m ↪ List Bool} {encS : S n ↪ List Bool}
+    {decS : ∀ m, List Bool → Option (S m)}
+    (hdecS : ∀ s, decS n (encS s) = some s) (encT : ∀ m, T m ↪ List Bool)
+    (sample : PMF (S n)) (info : S n → X n)
+    (candWords : ℕ → List Bool → List (List Bool)) (cands : X n → List (S n))
+    (hcands : ∀ x, candWords n (encX n x) = (cands x).map encS)
+    (hlen : ∀ s ∈ sample.support, (cands (info s)).length ≤ q) :
+    (sample.toOuterMeasure {s | s ∈ cands (info s)}).toReal *
         (1 - (q : ℝ) / Fintype.card (T n)) ≤
-      (roAdvantage (sample n) (info n)
+      (roAdvantage sample info
         (toRODistinguisher decS encT (candScanWordDistinguisher candWords encX) n) : ℝ) := by
   classical
   have hD (x : X n) (t : T n) (table : S n → T n) :
       ProbComp.eval
         ((toRODistinguisher decS encT (candScanWordDistinguisher candWords encX) n x t).run
           fun k => pure (table k)) =
-      PMF.pure (decide (∃ c ∈ cands n x, table c = t)) := by
+      PMF.pure (decide (∃ c ∈ cands x, table c = t)) := by
     simp only [toRODistinguisher, candScanWordDistinguisher, hcands,
       ProbOracleComp.simulate_map, ProbOracleComp.run_map, ProbComp.eval_map]
-    rw [eval_toRODistinguisher_candScan_foldlM (encS n) (encT n) _
-      (fun s => by simp [(hdecS (encS n s) s).mpr rfl]) table t (cands n x) false]
+    rw [eval_toRODistinguisher_candScan_foldlM encS (encT n) _
+      (fun s => by simp [hdecS s]) table t (cands x) false]
     simp
-  rw [roAdvantage_candScan_eq_sum (sample n) (info n) (cands n) _ hD,
+  rw [roAdvantage_candScan_eq_sum sample info cands _ hD,
     Cslib.Probability.PMF.toOuterMeasure_toReal_eq_sum_ite, Finset.sum_mul]
   refine Finset.sum_le_sum fun s _ => ?_
-  by_cases hs : s ∈ cands n (info n s)
+  by_cases hs : s ∈ cands (info s)
   · simp only [Set.mem_ofPred_eq, hs, ↓reduceIte, mul_one]
-    by_cases hzero : sample n s = 0
+    by_cases hzero : sample s = 0
     · simp [hzero]
-    · have hsupp : s ∈ (sample n).support := (PMF.mem_support_iff _ _).mpr hzero
+    · have hsupp : s ∈ sample.support := (PMF.mem_support_iff _ _).mpr hzero
       refine mul_le_mul_of_nonneg_left ?_ ENNReal.toReal_nonneg
-      have hid := candScan_idealHit_toReal_le (S := S n) (T := T n) (cands n (info n s))
-      have hlen_s : ((cands n (info n s)).length : ℝ) / Fintype.card (T n) ≤
+      have hid := candScan_idealHit_toReal_le (S := S n) (T := T n) (cands (info s))
+      have hlen_s : ((cands (info s)).length : ℝ) / Fintype.card (T n) ≤
           (q : ℝ) / Fintype.card (T n) :=
         div_le_div_of_nonneg_right (Nat.cast_le.mpr (hlen s hsupp)) (Nat.cast_nonneg _)
       linarith
@@ -610,82 +561,33 @@ private theorem computableInPolyTime_bitStringSuffixWordCandidates {m q : ℕ �
   exact ComputableInPolyTime.mapWithInput
     (ComputableInPolyTime.range.comp (hqPoly.comp (by fun_prop))) happ
 
-private theorem card_bitString_lsbValue_lt {m q : ℕ} (hq : q ≤ 2 ^ m) :
-    (Finset.univ.filter fun r : BitString m =>
-      Cslib.BitString.lsbValue (List.ofFn r) < q).card = q := by
-  let φ : BitString m ≃ Fin (2 ^ m) :=
-    ⟨fun r => ⟨Cslib.BitString.lsbValue (List.ofFn r),
-        (Cslib.BitString.lsbValue_lt (List.ofFn r)).trans_eq (by simp)⟩,
-     fun j => BitString.ofList m (Cslib.BitString.lowBits m j.val),
-     fun r => by
-       dsimp only
-       have h := Cslib.BitString.lowBits_lsbValue (List.ofFn r)
-       simp only [List.length_ofFn] at h
-       rw [h, BitString.ofList_ofFn],
-     fun j => by
-       ext
-       dsimp only
-       simp [BitString.ofFn_ofList (Cslib.BitString.length_lowBits _ _),
-         Cslib.BitString.lsbValue_lowBits j.isLt]⟩
-  rw [← Finset.card_map φ.toEmbedding]
-  have hfin :
-      (Finset.univ.filter fun r : BitString m =>
-          Cslib.BitString.lsbValue (List.ofFn r) < q).map φ.toEmbedding =
-        Finset.univ.map (Fin.castLEEmb hq) := by
-    ext j
-    simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
-      Equiv.toEmbedding_apply, Fin.coe_castLEEmb]
-    refine ⟨fun ⟨r, hr, hEq⟩ => ⟨⟨j.val, hEq ▸ hr⟩, rfl⟩, fun ⟨i, hi⟩ => ⟨φ.symm j, ?_, by simp⟩⟩
-    have hval : (j : ℕ) = i := congrArg Fin.val hi.symm
-    have hinv : φ.symm j = BitString.ofList m (Cslib.BitString.lowBits m j.val) := rfl
-    rw [hinv, BitString.ofFn_ofList (Cslib.BitString.length_lowBits _ _),
-      Cslib.BitString.lsbValue_lowBits j.isLt, hval]
-    exact i.isLt
-  rw [hfin, Finset.card_map, Finset.card_fin]
-
 private theorem toOuterMeasure_bitStringSuffixCandidates {k m q : ℕ → ℕ} {n : ℕ}
     (hq : q n ≤ 2 ^ m n) :
     ((uniformOfFintype (BitString (k n + m n))).toOuterMeasure
       {s | s ∈ bitStringSuffixCandidates k m q n
         (Fin.take (k n) (Nat.le_add_right (k n) (m n)) s)}).toReal =
       (q n : ℝ) / 2 ^ m n := by
+  let e : BitString (k n + m n) ≃ Fin (2 ^ m n) × BitString (k n) :=
+    ((@Fin.appendEquiv Bool (k n) (m n)).symm.trans (Equiv.prodComm _ _)).trans
+      (Equiv.prodCongr (BitString.equivFin (m n)) (Equiv.refl _))
   have hset :
       {s : BitString (k n + m n) | s ∈ bitStringSuffixCandidates k m q n
         (Fin.take (k n) (Nat.le_add_right (k n) (m n)) s)} =
-        {s | Cslib.BitString.lsbValue (List.ofFn (BitString.sndBits s)) < q n} :=
-    Set.ext fun s => mem_bitStringSuffixCandidates_iff hq s
-  rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
-  simp only [Set.mem_ofPred_eq]
-  let e : BitString (k n + m n) ≃ BitString (k n) × BitString (m n) :=
-    (@Fin.appendEquiv Bool (k n) (m n)).symm
-  have hfilt :
-      (Finset.univ.filter fun s : BitString (k n + m n) =>
-          Cslib.BitString.lsbValue (List.ofFn (BitString.sndBits s)) < q n).map
-        e.toEmbedding =
-      Finset.univ ×ˢ Finset.univ.filter
-        (fun r : BitString (m n) => Cslib.BitString.lsbValue (List.ofFn r) < q n) := by
-    ext ⟨u, v⟩
-    simp only [Finset.mem_map, Finset.mem_filter, Finset.mem_univ, true_and,
-      Equiv.toEmbedding_apply, Finset.mem_product]
-    refine ⟨fun ⟨s, hs, hEq⟩ => ?_,
-      fun hv => ⟨e.symm (u, v), by simpa [e, BitString.sndBits] using hv, by simp⟩⟩
-    have hsnd : BitString.sndBits s = v := congrArg Prod.snd hEq
-    simpa [hsnd] using hs
-  rw [← Finset.card_map e.toEmbedding, hfilt, Finset.card_product, Finset.card_univ,
-    card_bitString_lsbValue_lt hq]
-  simp only [Fintype.card_fun, Fintype.card_fin, Fintype.card_bool, pow_add,
-    Nat.cast_mul, Nat.cast_pow, Nat.cast_ofNat]
-  field_simp
-
-/-- Query-budget certificate for `bitStringSuffixWordCandidates`: for every `x` and `z`, the
-attack makes at most `q n` queries. -/
-theorem isQueryBounded_bitStringSuffix_candScan (k m q : ℕ → ℕ) (n : ℕ)
-    (x : BitString (k n)) (z : List Bool) :
-    (candScanWordDistinguisher (bitStringSuffixWordCandidates m q)
-      (fun r => encBitString (k r)) n x z).IsQueryBounded (q n) := by
-  simpa only [length_bitStringSuffixWordCandidates] using
-    isQueryBounded_candScanWordDistinguisher (bitStringSuffixWordCandidates m q)
-      (fun r => encBitString (k r)) n x z
+        {s | ((e s).1 : ℕ) < q n} := by
+    ext s
+    rw [Set.mem_ofPred_eq, Set.mem_ofPred_eq, mem_bitStringSuffixCandidates_iff hq s]
+    simp [e, BitString.sndBits, Cslib.BitString.lsbValue_ofFn]
+  have hfin : (Finset.univ.filter fun j : Fin (2 ^ m n) => (j : ℕ) < q n) =
+      Finset.univ.map (Fin.castLEEmb hq) := by
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_map,
+      Fin.coe_castLEEmb]
+    exact ⟨fun hj => ⟨⟨j, hj⟩, rfl⟩, fun ⟨i, hi⟩ => hi ▸ i.isLt⟩
+  rw [hset, Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_fst e
+    (fun j : Fin (2 ^ m n) => (j : ℕ) < q n),
+    Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+  simp only [Set.mem_ofPred_eq, hfin, Finset.card_map, Finset.card_univ, Fintype.card_fin,
+    Nat.cast_pow, Nat.cast_ofNat]
 
 /-- Uniform strict oracle-PPT certificate for `candScanWordDistinguisher` on prefix-leaked
 BitStrings whenever `m` and `q` are computable in polynomial time in unary. -/
@@ -712,16 +614,16 @@ theorem roAdvantage_bitStringSuffix_candScan_ge (k m outLen q : ℕ → ℕ) {n 
             (fun r => encBitString (k r))) n) : ℝ) := by
   let decS : ∀ r, List Bool → Option (BitString (k r + m r)) :=
     fun r w => (OracleCodec.bitString (k r + m r)).decodeQuery ((), w)
-  have hdecS : ∀ w s, decS n w = some s ↔ encBitString (k n + m n) s = w := fun w s => by
-    simpa [decS, OracleCodec.bitString, encBitString_apply] using
-      (OracleCodec.bitString (k n + m n)).decodeQuery_eq_some_iff ((), w) s
+  have hdecS : ∀ s : BitString (k n + m n),
+      decS n (encBitString (k n + m n) s) = some s := fun s => by
+    simp [decS, OracleCodec.bitString, encBitString_apply]
   have hge := roAdvantage_toRODistinguisher_candScan_ge (X := fun r => BitString (k r))
     (S := fun r => BitString (k r + m r)) (T := fun r => BitString (outLen r))
-    (encX := fun r => encBitString (k r)) (encS := fun r => encBitString (k r + m r))
+    (encX := fun r => encBitString (k r)) (encS := encBitString (k n + m n))
     hdecS (fun r => encBitString (outLen r))
-    (fun r => uniformOfFintype (BitString (k r + m r)))
-    (fun r => Fin.take (k r) (Nat.le_add_right (k r) (m r)))
-    (bitStringSuffixWordCandidates m q) (bitStringSuffixCandidates k m q)
+    (uniformOfFintype (BitString (k n + m n)))
+    (Fin.take (k n) (Nat.le_add_right (k n) (m n)))
+    (bitStringSuffixWordCandidates m q) (bitStringSuffixCandidates k m q n)
     (fun x => enc_bitStringSuffixCandidates k m q n x)
     (q := q n) (fun _ _ => by simp [bitStringSuffixCandidates])
   rw [toOuterMeasure_bitStringSuffixCandidates hq] at hge
