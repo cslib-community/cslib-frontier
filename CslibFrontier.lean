@@ -6931,6 +6931,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ca
 public import CslibFrontier.Computability.PointerMachine.WordRAM.NaturalSimulation
 public import CslibFrontier.Computability.Circuit.Arithmetic.HamiltonianCycle
 public import CslibFrontier.Computability.Circuit.Boolean.FiniteSimulation
+public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.DataStructure.FusionTree.WordRAM.Preprocessing
 public import CslibFrontier.Computability.PolyTime.CNF.DeclaredInput
 public import CslibFrontier.Crypto.Protocols.UOV.HashAndSignPolyTime.SaltedPrograms
