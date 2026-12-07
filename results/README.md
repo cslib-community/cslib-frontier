@@ -93,7 +93,10 @@ Four optional clauses extend `register_result` while keeping existing entries un
 - **`review := .recorded | .agentReviewed | .externalAgentReviewed | .humanReviewed`** (default
   `.recorded`) and **`reviewNote := "..."`**: explicit source-review provenance. Every tier above
   `.recorded` requires a non-empty `reviewNote` naming who checked the statement and what source
-  version was read; agent reviews are never recorded as `.humanReviewed`.
+  version was read; agent reviews are never recorded as `.humanReviewed`. Every tier above
+  `.recorded` also requires verified `theorem` and `locator` fields for every entry in `sources`
+  (keep paywalled or unverified historical credit in `scope` or `reviewNote`, not `sources`, and
+  move `pagination unverified` caveats out of `locator`).
 
 Elaboration also records the declaring registry file and 1-based line (`registry_file`,
 `registry_line`) so rendered catalogues and audit packets link straight to the entry.
@@ -120,6 +123,7 @@ Run from the repository root:
 ```bash
 lake build CslibFrontierResults
 python3 scripts/results_registry.py                  # collection and bibliography checks
+python3 scripts/results_registry.py --from-source    # source-only metadata and locator checks
 python3 scripts/results_registry.py --markdown       # results grouped by canonical topic
 python3 scripts/results_registry.py --papers         # grouped by cited bibliography key
 python3 scripts/results_registry.py --topics         # area taxonomy, topic merges and review counts

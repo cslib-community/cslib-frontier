@@ -219,6 +219,14 @@ Susanne Albers, Bernhard von Stengel and Ralph Werchner.
 Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
 Cited by [ListUpdate/Comb.lean](../CslibFrontier/DataStructure/ListUpdate/Comb.lean) for the `COMB` (`4/5 * BIT + 1/5 * Timestamp(0)`) strategy and its `8/5`-competitiveness against oblivious adversaries.
 
+<a id="allenderogihara1996"></a>
+## allenderogihara1996
+
+Eric Allender and Mitsunori Ogihara.
+"Relationships among PL, #L, and the Determinant."
+*RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`). https://doi.org/10.1051/ita/1996300100011 . Bibliographic metadata checked via DOI and secondary records on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
+Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for `GapL`, `C=L`, and the `#L`/`GapL` characterizations of polynomial-time-bounded probabilistic logspace (`PL(poly)`, the all-branches-halting `MultiTapePTM` model of #474; `PL = PL(poly)` against Gill's unbounded-time model is not formalized here).
+
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
 
@@ -516,6 +524,14 @@ Kenneth J. Arrow and Gerard Debreu.
 "Existence of an Equilibrium for a Competitive Economy."
 *Econometrica* 22(3), 265–290, 1954. https://doi.org/10.2307/1907353 . Bibliographic metadata only (library key `ArrowDebreu1954`); the journal PDF was not directly inspected, so internal theorem and page locators remain `unverified` in the results registry.
 Cited for the Arrow–Debreu competitive equilibrium and Pareto optimality (First Welfare Theorem) foundations in [Basic.lean](../CslibFrontier/GameTheory/Market/Basic.lean).
+
+<a id="aspnesbeigelfurstrudich1994"></a>
+## aspnesbeigelfurstrudich1994
+
+James Aspnes, Richard Beigel, Merrick Furst and Steven Rudich.
+"The Expressive Power of Voting Polynomials."
+*Combinatorica* 14(2), 135–148, 1994 (bibliography key `AspnesBeigelFurstRudich1994`). https://doi.org/10.1007/BF01215346 . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [ParityPTFCorrelation.lean](../CslibFrontier/Foundations/BooleanAnalysis/ParityPTFCorrelation.lean) for the Aspnes–Beigel–Furst–Rudich correlation bound for degree-`d` polynomial threshold functions against parity.
 
 <a id="aspvallplasstarjan79"></a>
 ## aspvallplasstarjan79
@@ -1369,6 +1385,14 @@ Niv Buchbinder, Moran Feldman, Joseph (Seffi) Naor and Roy Schwartz.
 *SIAM Journal on Computing* 44(5), 1384–1402, 2015. https://doi.org/10.1137/130929205 . Author-hosted copy of the published SICOMP 2015 PDF inspected on 2026-12-01 UTC at https://cs.haifa.ac.il/~moranfe/publications/SICOMP2015.pdf : Theorems 1.1–1.2 (p. 1385), oracle-query linear-time convention (§1.1, p. 1386), Algorithm 1 and Lemmas 2.1–2.2 / Proof of Theorem 1.1 (§2, pp. 1387–1388), Theorem 2.3 and Fig. 1 (§2.1, pp. 1388–1389), and Algorithm 2 with footnote `*` (`a'_i = b'_i = 0 ⇒ p = 1`) and Lemma 3.1 / Proof of Theorem 1.2 (§3, pp. 1389–1392).
 Cited (`BuchbinderFeldmanNaorSchwartz2015`) in [DoubleGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/DoubleGreedy.lean) for deterministic (`1/3`) and randomized (`1/2` in expectation over `PMF`, exact real `coin`) Double Greedy unconstrained non-monotone submodular maximization (under the weaker boundary nonnegativity `0 ≤ f ∅`, `0 ≤ f U`), asymptotic `1/3` tightness (realized by a 3-vertex weighted digraph), and exact `2n` value-oracle query complexity in `FreeM` (no Word-RAM/TM bound is claimed for non-oracle operations).
 
+<a id="buck1943"></a>
+## buck1943
+
+R. Creighton Buck.
+"Partition of Space."
+*The American Mathematical Monthly* 50(9), 541–544, 1943 (bibliography key `Buck1943`). https://doi.org/10.1080/00029890.1943.11991447 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited as historical background alongside [zaslavsky1975](#zaslavsky1975) in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) for hyperplane-arrangement face counting.
+
 <a id="budish11"></a>
 ## budish11
 
@@ -1376,6 +1400,14 @@ Eric Budish.
 "The Combinatorial Assignment Problem: Approximate Competitive Equilibrium from Equal Incomes."
 *Journal of Political Economy* 119(6), 1061–1103, 2011. https://doi.org/10.1086/664613 . Bibliographic metadata checked via DOI/search records on 2026-11-24 UTC; the journal text was not inspected on disk, so no internal page or theorem locator is claimed.
 Cited (`Budish2011`) for the `EF1` (envy-free up to one good) fairness notion (`MonotoneValuation.IsEF1`).
+
+<a id="buhrmanclevekouckyloffspeelman2014"></a>
+## buhrmanclevekouckyloffspeelman2014
+
+Harry Buhrman, Richard Cleve, Michal Koucký, Bruno Loff and Florian Speelman.
+"Computing with a Full Memory: Catalytic Space."
+*Proceedings of the 46th Annual ACM Symposium on Theory of Computing (STOC '14)*, 857–866, ACM, 2014 (bibliography key `BuhrmanCleveKouckyLoffSpeelman2014`). https://doi.org/10.1145/2591796.2591874 . Bibliographic metadata and main results (catalytic logspace `CL`, transparent register-program matrix powering, and inclusions `NL ⊆ CL`, `coNL ⊆ CL`, `PL ⊆ CL`, `BPL ⊆ CL`, `RL ⊆ CL`, `C=L ⊆ CL`, `coC=L ⊆ CL`) checked via DOI and secondary author summaries on 2026-12-07 UTC; the published proceedings PDF was not inspected firsthand on disk, so no internal theorem or page locators are asserted.
+Cited by [MatrixPowering.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/MatrixPowering.lean), [NL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/NL.lean), and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean).
 
 <a id="bulowklemperer96"></a>
 ## bulowklemperer96
@@ -1762,6 +1794,14 @@ Read on 2026-11-23: §2.3, Lemma 5, printed pp. 7–8 (parity decision-tree dept
 Here `B(n)` is the binary digit sum and majority returns true on a tie, matching the report's threshold `⌊(n + 1)/2⌋`.
 The circuit formalization proves a direct joint-workspace denominator invariant, permitting arbitrary binary Boolean operations while charging exactly the nonaffine ones; the Zhegalkin specialization uses the existing `{XOR, AND, 1}` minimum-cost definition.
 The source's decision-tree simulation and exact decision-tree complexity are not asserted by this circuit result.
+
+<a id="christensensinclair1987"></a>
+## christensensinclair1987
+
+Erik Christensen and Allan M. Sinclair.
+"Representations of Completely Bounded Multilinear Operators."
+*Journal of Functional Analysis* 72(1), 151–181, 1987 (bibliography key `ChristensenSinclair1987`). https://doi.org/10.1016/0022-1236(87)90084-X . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for the completely bounded norm and representation background on matrix algebras.
 
 <a id="christofides76"></a>
 ## christofides76
@@ -2496,6 +2536,14 @@ Vitaly Feldman, Will Perkins and Santosh Vempala.
 "On the Complexity of Random Satisfiability Problems with Planted Solutions."
 *SIAM Journal on Computing* 47(4), 1294–1338, 2018. https://doi.org/10.1137/16M1078471 . Public-access manuscript at https://par.nsf.gov/servlets/purl/10113907 . Cited by [DistributionalLowerBound.lean](../CslibFrontier/MachineLearning/StatisticalQuery/DistributionalLowerBound.lean) for the discrimination norm, distributional statistical dimension `SDN` and `VSTAT` (§7.1), and the multivalued `MVSTAT` and `1-MSTAT` lower bounds (§7.2, Theorems 7.3 and 7.6); the Lean theorems prove finite-domain decision versions with explicit constants rather than the asymptotic source statements.
 
+<a id="fennerfortnowkurtz1994"></a>
+## fennerfortnowkurtz1994
+
+Stephen A. Fenner, Lance J. Fortnow and Stuart A. Kurtz.
+"Gap-Definable Counting Classes."
+*Journal of Computer and System Sciences* 48(1), 116–148, 1994 (bibliography key `FennerFortnowKurtz1994`). https://doi.org/10.1016/S0022-0000(05)80024-8 . Bibliographic metadata checked via `references.bib` on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
+Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) for the gap-definable counting framework adapted to logspace (`GapL` and `C=L`).
+
 <a id="fey04"></a>
 ## fey04
 
@@ -2746,6 +2794,22 @@ Peter Frankl and Richard M. Wilson.
 The manual attributes to this paper the modular intersection theorem and the explicit Ramsey graph on the `(p² - 1)`-subsets of a `p³`-set.
 The formal modular statement is the restricted form given by the triangular polynomial argument (`|L| ≤ d mod p`); the paper's own hypotheses (reportedly `|L| ≤ d` in the uniform case) were not checked.
 
+<a id="fredman1976"></a>
+## fredman1976
+
+Michael L. Fredman.
+"New Bounds on the Complexity of the Shortest Path Problem."
+*SIAM Journal on Computing* 5(1), 83–89, 1976 (bibliography key `Fredman1976`). https://doi.org/10.1137/0205006 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [FredmanMinPlus.lean](../CslibFrontier/Algorithms/Lean/Query/ShortestPaths/FredmanMinPlus.lean) for Fredman's difference-sorting trick `A_{i,r} - A_{i,s} ≤ B_{s,j} - B_{r,j}` for subcubic comparison-complexity `(min, +)` matrix multiplication and all-pairs shortest paths (`fredmanMinPlus`, `fredmanAPSP`); the formalized algorithm uses explicit mergesort inside `FreeM (LEQuery (WithTop ℤ))` (giving `O(n^(5/2) √(log n))` comparisons uniformly) rather than Fredman's non-uniform `O(n^(5/2))` sorting-network/decision-tree bound or the `O(n³ (log log n / log n)^(1/3))` RAM algorithm.
+
+<a id="fredman1976sort"></a>
+## fredman1976sort
+
+Michael L. Fredman.
+"How Good Is the Information Theory Bound in Sorting?"
+*Theoretical Computer Science* 1(4), 355–361, 1976 (bibliography key `Fredman1976Sort`). https://doi.org/10.1016/0304-3975(76)90078-5 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) for sorting under a restricted family `Γ` of permutations in at most `⌊log₂ |Γ|⌋ + 2 (m - 1)` comparisons (`fredmanSort`, `eval_fredmanSort`, `countQueries_fredmanSort_le`).
+
 <a id="freivalds79"></a>
 ## freivalds79
 
@@ -2909,6 +2973,14 @@ E. N. Gilbert and H. O. Pollak.
 *Steiner Minimal Trees*.
 SIAM Journal on Applied Mathematics 16(1), 1–29, 1968. https://doi.org/10.1137/0116001 . Cited only because the Chapter 12 Notes of [Williamson and Shmoys](#williamsonshmoys11) attribute the MST factor-2 heuristic for Steiner tree to Moore, as described in this paper.
 The paper itself was not checked.
+
+<a id="gill1977"></a>
+## gill1977
+
+John Gill.
+"Computational Complexity of Probabilistic Turing Machines."
+*SIAM Journal on Computing* 6(4), 675–695, 1977 (bibliography key `Gill1977`). https://doi.org/10.1137/0206049 . Bibliographic metadata checked via `references.bib` on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
+Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for probabilistic Turing machines and unbounded-error probabilistic logarithmic space (`PL`; Lean's `Cslib.Complexity.PL` uses the all-branches-halting `PL(poly)` model of #474 rather than Gill's unbounded-time almost-surely-halting model, and `PL = PL(poly)` is not formalized here).
 
 <a id="gkr15"></a>
 ## gkr15
@@ -3145,6 +3217,14 @@ Theory of Computing Systems 36(4), 387–391, 2003. https://doi.org/10.1007/s002
 The Lean statement uses a supplied indexed cover and extends complex rank to every nontrivial commutative ring, including zero ambiguity.
 The independent source comparison and accepted scope differences are recorded in [PR #11482](https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454079994).
 
+<a id="gronlundpettie2018"></a>
+## gronlundpettie2018
+
+Allan Grønlund and Seth Pettie.
+"Threesomes, Degenerates, and Love Triangles."
+*Journal of the ACM* 65(4), Article 22, 22:1–22:25, 2018 (bibliography key `GronlundPettie2018`). https://doi.org/10.1145/3185378 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) for deterministic 4-linear decision trees solving Real/Integer 3SUM and Convolution-3SUM in `O(n^(3/2) √(log₂ (n + 2)))` queries (`realThreeSetSum4Linear`, `realThreeSum4Linear`, `realThreeArrayConv3Sum4Linear`, `realConv3Sum4Linear`), plus the `k`-SUM extensions (`realEvenKSum`, `realOddKSum`).
+
 <a id="grs12"></a>
 ## grs12
 
@@ -3227,6 +3307,14 @@ Dan Gusfield.
 Cambridge University Press, 1997. https://doi.org/10.1017/CBO9780511574931 . Bibliographic metadata checked through the publisher record, and section titles through a table of contents; the book body was not inspected in this pass.
 Cited for the Z-values and Z-boxes of §1.3, the linear-time Z algorithm of §1.4, and exact matching through the Z-values of `P$T` in §1.5; these locators come from the section titles.
 Theorem numbers and the precise statements in the body were not checked.
+
+<a id="haagerup1985"></a>
+## haagerup1985
+
+Uffe Haagerup.
+"The Grothendieck Inequality for Bilinear Forms on $C^*$-Algebras."
+*Advances in Mathematics* 56(2), 93–116, 1985 (bibliography key `Haagerup1985`). https://doi.org/10.1016/0001-8708(85)90026-X . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for the Hahn–Banach state-extraction step in the noncommutative Grothendieck inequality.
 
 <a id="hadzilacostoueg1994"></a>
 ## hadzilacostoueg1994
@@ -4511,6 +4599,14 @@ Nenad Kos and Matthias Messner.
 IGIER Working Paper 359, version of February 2011. https://repec.unibocconi.it/igier/igi/wp/2010/359.pdf . The abstract and Introduction were read for the arbitrary-domain characterization of extremal implementing transfers and the connection to participation constraints.
 Cited as background for `CslibFrontier/GameTheory/Mechanism/PaymentRepair.lean`, whose bounded-path and compositional repair statements are derived directly rather than presented as transcriptions of a particular source theorem.
 
+<a id="kostreva1978"></a>
+## kostreva1978
+
+Michael M. Kostreva.
+"Block pivot methods for solving the complementarity problem."
+*Linear Algebra and its Applications* 21(3), 207–215, 1978 (bibliography key `Kostreva1978`). https://doi.org/10.1016/0024-3795(78)90045-9 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the block principal pivoting rule (`upperKostrevaBlockRun`), which solves Murty's upper-triangular P-matrix LCP family in exactly `n` iterations (`kostrevaBlockRun_exact`).
+
 <a id="koumarkowskyberman1981"></a>
 ## koumarkowskyberman1981
 
@@ -4738,6 +4834,14 @@ Troy Lee, Adi Shraibman, and Robert Špalek.
 "A Direct Product Theorem for Discrepancy."
 *Proceedings of the 23rd Annual IEEE Conference on Computational Complexity (CCC 2008)*, 71–80, IEEE, 2008 (bibliography key `LeeShraibmanSpalek2008`). https://doi.org/10.1109/CCC.2008.25 . Bibliographic metadata only was checked; the full text was not locally inspected and no section or theorem numbers are cited.
 Cited by [DirectProductDiscrepancy.lean](../CslibFrontier/Computability/Communication/DirectProductDiscrepancy.lean) for exact tensor-product multiplicativity of the factorization norm `γ₂` and its dual `γ₂*` (`gamma2Norm_kronecker`, `gamma2Dual_kronecker`), multiplicative direct product bounds for discrepancy (`discrepancy_xorPow_le_mul_discrepancy_pow`), and the discrepancy-method Strong Direct Product Theorem for public-coin randomized communication complexity (`PublicCoin.Solves.successProb_tuplePow_le_discrepancy`).
+
+<a id="lemke1965"></a>
+## lemke1965
+
+Carlton E. Lemke.
+"Bimatrix Equilibrium Points and Mathematical Programming."
+*Management Science* 11(7), 681–689, 1965 (bibliography key `Lemke1965`). https://doi.org/10.1287/mnsc.11.7.681 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for Lemke's complementary pivot algorithm with covering vector `d = 1` (`lemkeRun`, `lemkeRun_murty_exact`).
 
 <a id="lemkehowson64"></a>
 ## lemkehowson64
@@ -5511,6 +5615,15 @@ Cody D. Murray and R. Ryan Williams.
 *On the (Non) NP-Hardness of Computing Circuit Complexity*.
 Theory of Computing 13(4), 1–22, 2017. https://doi.org/10.4086/toc.2017.v013a004 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
 The Lean module documentation quotes its Theorem 1.6 (Section 1, p. 5) and Theorem 4.1 (Section 4.1, p. 13).
+
+<a id="murty1978"></a>
+## murty1978
+
+Katta G. Murty.
+"Computational Complexity of Complementary Pivot Methods."
+*Complementarity and Fixed Point Problems*, *Mathematical Programming Study* 7, 61–73, North-Holland, 1978 (bibliography key `Murty1978`).
+Bibliographic metadata checked via secondary/catalog records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the upper-triangular P-matrix LCP family `M(α)` and exponential `2^n - 1` / `2^n` pivot lower bounds for Murty's principal pivoting rules (`murtyBardRun_exact`, `murtyMostNegativeRun_exact`) and Lemke's complementary pivot algorithm (`lemkeRun_murty_exact`).
 
 <a id="murtykabadi1987"></a>
 ## murtykabadi1987
@@ -6387,6 +6500,14 @@ The library's key is `Parkes2007`.
 Checked firsthand on 2026-11-29 UTC against the 2007 CUP book PDF (printed pp. 411–439 = PDF pp. 432–460): Section 16.3.3 (pp. 424–427: random-ordering adversarial model matching a set of `N` values with `N` arrival–departure intervals, offline Vickrey revenue benchmark `R*(θ)`, Example 16.20 naive `⌊6/e⌋ = 2` cutoff delayed-arrival manipulation on p. 426, adaptive limited-supply `Auction 3` and Theorem 16.21 strong truthfulness under no early-arrival and arbitrary departure misreports on p. 426, Example 16.22 six-agent trace on p. 427, and Theorem 16.23 `(e + o(1))`-efficiency and `(e² + o(1))`-revenue competitive bounds as `N → ∞` on p. 427).
 Formalized in [SecretaryAuction.lean](../CslibFrontier/GameTheory/Mechanism/Online/SecretaryAuction.lean).
 
+<a id="paulsen2002"></a>
+## paulsen2002
+
+Vern Paulsen.
+*Completely Bounded Maps and Operator Algebras*.
+Cambridge Studies in Advanced Mathematics 78, Cambridge University Press, 2002 (bibliography key `Paulsen2002`). https://doi.org/10.1017/CBO9780511546631 . Bibliographic metadata only; the book text was not inspected firsthand in this pass, so internal proposition and theorem locators remain unverified.
+Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for matrix amplifications, completely bounded norms, and the transpose-map amplification bound.
+
 <a id="pedersen1991"></a>
 ## pedersen1991
 
@@ -6458,6 +6579,30 @@ Giovanni Pighizzini.
 "Nondeterministic One-Tape Off-Line Turing Machines and Their Time CslibFrontier." arXiv:0905.1271v1 [cs.FL], 2009. https://arxiv.org/abs/0905.1271v1 . The v1 text was read for §1, Theorem 1 (§3: crossing sequences of bounded length imply regularity, stated for nondeterministic machines under the weak measure), and the opening of §4 with Theorem 3 (attribution of the deterministic `n log n` bound to Trakhtenbrot, Hartmanis and Kobayashi).
 The arXiv record says the paper was to appear in the *Journal of Automata, Languages and Combinatorics*; secondary indexes place it in volume 14 (2009), pp. 107–124.
 The journal version was not inspected.
+
+<a id="pisier1978"></a>
+## pisier1978
+
+Gilles Pisier.
+"Grothendieck's Theorem for Noncommutative $C^*$-Algebras, with an Appendix on Grothendieck's Constants."
+*Journal of Functional Analysis* 29(3), 397–415, 1978 (bibliography key `Pisier1978`). https://doi.org/10.1016/0022-1236(78)90038-1 . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) and [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for spectral truncation and state extraction in the noncommutative Grothendieck framework.
+
+<a id="pisier1986"></a>
+## pisier1986
+
+Gilles Pisier.
+"Probabilistic Methods in the Geometry of Banach Spaces."
+In Giorgio Letta and Maurizio Pratelli (eds.), *Probability and Analysis*, Lecture Notes in Mathematics 1206, 167–241, Springer, 1986 (bibliography key `Pisier1986`). https://doi.org/10.1007/BFb0076302 . Bibliographic metadata only; the published text was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) for the noncommutative Khintchine inequality.
+
+<a id="pisier2012"></a>
+## pisier2012
+
+Gilles Pisier.
+"Grothendieck's Theorem, Past and Present."
+*Bulletin of the American Mathematical Society* 49(2), 237–323, 2012 (bibliography key `Pisier2012`). https://doi.org/10.1090/S0273-0979-2011-01348-9 . Bibliographic metadata only; the published survey PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [MatrixSpectral.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/MatrixSpectral.lean) and [StateExtraction.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/StateExtraction.lean) for spectral truncation and state extraction in the noncommutative Grothendieck inequality.
 
 <a id="plautroughgarden20"></a>
 ## plautroughgarden20
@@ -6829,6 +6974,14 @@ Michael Saks and Shiyu Zhou.
 *BP_H SPACE(S) ⊆ DSPACE(S^{3/2})*.
 Journal of Computer and System Sciences 58(2), 376–403, 1999. https://doi.org/10.1006/jcss.1998.1616 . The publisher copy is paywalled and was not consulted, so its internal numbering (including the Lemma 5.4 cited by Chattopadhyay–Liao) is unverified.
 The iteration is formalized from the presentation of Chattopadhyay and Liao (2020), Appendix A.1.
+
+<a id="samelsonthrallwesler1958"></a>
+## samelsonthrallwesler1958
+
+Hans Samelson, Robert M. Thrall and Oscar Wesler.
+"A Partition Theorem for Euclidean n-Space."
+*Proceedings of the American Mathematical Society* 9(5), 805–807, 1958 (bibliography key `SamelsonThrallWesler1958`). https://doi.org/10.2307/2033091 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique solvability of P-matrix LCPs (the module proves uniqueness directly for unit upper-triangular matrices over any ordered commutative ring in `lcp_unique_of_unitUpperTriangular`).
 
 <a id="sapir2014"></a>
 ## sapir2014
@@ -7282,6 +7435,14 @@ Andrew M. Steane.
 Series A: Mathematical, Physical and Engineering Sciences* 452(1954), 2551–2577, 1996 (bibliography key `Steane1996`). https://doi.org/10.1098/rspa.1996.0136 . Bibliographic metadata taken from `references.bib`; the full published PDF was not inspected locally in this pass and no theorem locators are attributed here.
 Cited by [CSSCode.lean](../CslibFrontier/Foundations/Quantum/CSSCode.lean) for the Calderbank–Shor–Steane (CSS) quantum code construction.
 
+<a id="stickneywatson1978"></a>
+## stickneywatson1978
+
+Alan Stickney and Layne Watson.
+"Digraph Models of Bard-Type Algorithms for the Linear Complementarity Problem."
+*Mathematics of Operations Research* 3(4), 322–333, 1978 (bibliography key `StickneyWatson1978`). https://doi.org/10.1287/moor.3.4.322 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the hypercube-digraph view of Bard-type principal pivoting algorithms on P-matrix LCPs (the module proves the complementary-basis sign formula `murtyBasicVal_gray_neg_iff` without defining a separate USO structure).
+
 <a id="stoerwagner97"></a>
 ## stoerwagner97
 
@@ -7339,6 +7500,14 @@ Maxim Sviridenko.
 "A Note on Maximizing a Submodular Set Function Subject to a Knapsack Constraint."
 *Operations Research Letters* 32(1), 41–43, 2004. https://doi.org/10.1016/S0167-6377(03)00062-2 . Published ORL 32 (2004) pp. 41–43 PDF inspected on 2026-12-01 UTC at https://thibaut.horel.org/submodularity/papers/sviridenko2004.pdf : problem (1) and `O(n⁵)` function-value query bound (Abstract p. 41, §1 pp. 41–42), two-phase Algorithm with eq. (3), Wolsey's inequality (4), marginal-gain inequality (5), and Theorem 1 (`1 - e⁻¹` worst-case performance guarantee, §2, pp. 42–43).
 Cited (`Sviridenko2004`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Lean/Submodular/KnapsackGreedy.lean) for partial enumeration (size `≤ 3` seeds) + filtered density greedy (`1 - 1/e` approximation and `≤ n⁵ + n` `FreeM` value-oracle queries separated from `n` weight queries; assumes strictly positive real weights `0 < w x` and explicitly filters remaining candidates for each size-`3` seed `S₀` by `modularSum w S₀ + w e ≤ B` and `3 * marginalGain f S₀ e ≤ f S₀`).
+
+<a id="szabowelzl2001"></a>
+## szabowelzl2001
+
+Tibor Szabó and Emo Welzl.
+"Unique Sink Orientations of Cubes."
+*Proceedings of the 42nd IEEE Symposium on Foundations of Computer Science (FOCS 2001)*, 547–555, 2001 (bibliography key `SzaboWelzl2001`). https://doi.org/10.1109/SFCS.2001.959931 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique sink orientations of the `n`-cube (the module proves the reflected-Gray complementary-basis sign formula `murtyBasicVal_gray_neg_iff` without defining a separate USO structure).
 
 <a id="talagrand2010small"></a>
 ## talagrand2010small
@@ -7427,6 +7596,14 @@ Robert Endre Tarjan.
 The original implementation records inspection of the journal PDF; the 2026-11-14 correction independently checked the accessible 1977 report above, not the journal PDF.
 The chapter distinguishes the formal model from source-faithful algorithms and lower bounds.
 
+<a id="teia1993"></a>
+## teia1993
+
+Boris Teia.
+"A Lower Bound for Randomized List Update Algorithms."
+*Information Processing Letters* 47(1), 5–9, 1993 (bibliography key `Teia1993`). https://doi.org/10.1016/0020-0190(93)90150-8 . Bibliographic metadata checked via search records; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [BitAndRandomizedLowerBound.lean](../CslibFrontier/DataStructure/ListUpdate/BitAndRandomizedLowerBound.lean) for the finite-`n` `(3 * n + 5) / (2 * (n + 3))` and asymptotic `3 / 2` oblivious-adversary randomized list-update lower bounds.
+
 <a id="thaler22"></a>
 ## thaler22
 
@@ -7458,6 +7635,14 @@ Seinosuke Toda.
 “PP Is as Hard as the Polynomial-Time Hierarchy.”
 *SIAM Journal on Computing* 20(5), 865–877 (1991).
 Publisher abstract inspected 2026-11-01: https://doi.org/10.1137/0220053.
+
+<a id="tomiyama1983"></a>
+## tomiyama1983
+
+Jun Tomiyama.
+"On the Transpose Map of Matrix Algebras."
+*Proceedings of the American Mathematical Society* 88(4), 635–638, 1983 (bibliography key `Tomiyama1983`). https://doi.org/10.1090/S0002-9939-1983-0699400-4 . Bibliographic metadata only; the published article PDF was not inspected firsthand in this pass, so internal theorem and page locators remain unverified.
+Cited by [CompletelyBounded.lean](../CslibFrontier/Foundations/Analysis/NoncommutativeGrothendieck/CompletelyBounded.lean) for the exact completely bounded norm `‖transpose‖_{cb} = n` on `M_n(ℂ)`.
 
 <a id="toran04"></a>
 ## toran04
@@ -7939,6 +8124,14 @@ Daniel H. Younger.
 "Recognition and Parsing of Context-Free Languages in Time n³."
 *Information and Control* 10(2), 189–208, 1967. https://doi.org/10.1016/S0019-9958(67)80007-X . Bibliographic metadata was checked on 2026-11-08; the article body was not inspected.
 It is cited, with [Kasami 1965](#kasami65), as an original source of the CYK algorithm.
+
+<a id="zaslavsky1975"></a>
+## zaslavsky1975
+
+Thomas Zaslavsky.
+"Facing Up to Arrangements: Face-Count Formulas for Partitions of Space by Hyperplanes."
+*Memoirs of the American Mathematical Society* 1(154), 1975 (bibliography key `Zaslavsky1975`). https://doi.org/10.1090/memo/0154 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
+Cited in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) for the deletion–contraction bound on realized ternary sign patterns of `m` homogeneous linear forms in `d` variables over any ordered field (`zaslavskyCount_eq_sum`, `card_ternarySignPatterns_le`, `card_realizableLexPerms_le`).
 
 <a id="zelikovsky1993"></a>
 ## zelikovsky1993

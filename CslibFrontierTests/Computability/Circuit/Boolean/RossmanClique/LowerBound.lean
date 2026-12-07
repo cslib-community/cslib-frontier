@@ -68,14 +68,15 @@ theorem triangle_avg_indistinguish_depth2 :
   have hexp : (((3 : ℕ) : ℝ) + 1) / 4 - 1 / 4 = (3 / 4 : ℝ) := by norm_num
   simpa only [hexp] using h
 
-theorem four_clique_superlinear_depth3 :
+theorem eight_clique_superquadratic_depth3 :
     ∀ᶠ n in Filter.atTop,
       ∀ C : Circuit Unbounded.signature (edgeCount n) 1,
-        C.Computes Unbounded.interpretation (single (clique n 4)) →
-        C.depthWith Unbounded.andOrCost ≤ 3 →
-        (n : ℝ) < (C.size : ℝ) := by
-  have h := clique_size_lower_bound (k := 4) (d := 3) (η := 1 / 4) (by decide) (by norm_num)
-  have hexp : (((4 : ℕ) : ℝ) + 1) / 4 - 1 / 4 = (1 : ℝ) := by norm_num
-  simpa only [hexp, Real.rpow_one] using h
+        C.Computes Unbounded.interpretation (single (clique n 8)) →
+        C.depth ≤ 3 →
+        (n : ℝ) ^ (17 / 8 : ℝ) < (C.size : ℝ) := by
+  have h := clique_size_lower_bound (k := 8) (d := 3) (η := 1 / 8) (by decide) (by norm_num)
+  filter_upwards [h] with n hn C hC hd
+  have hexp : (((8 : ℕ) : ℝ) + 1) / 4 - 1 / 8 = (17 / 8 : ℝ) := by norm_num
+  simpa only [hexp] using hn C hC ((C.depthWith_le_depth Unbounded.andOrCost_le_one).trans hd)
 
 end CslibFrontierTests.Computability.Circuit.Boolean.RossmanClique.LowerBound

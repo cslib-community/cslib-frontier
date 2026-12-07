@@ -8,11 +8,9 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Emit
-public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Bundles
-public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
 public import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Emit
-import all CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.Bundles
+import CslibFrontier.Computability.Complexity.Problems.NCL.Planar.Embedding.PolyTime.RoutingCorrectness
 
 /-!
 # Exact serialization of finite graph data
@@ -180,7 +178,8 @@ theorem configurationBits_emit_program (x : AndOrNCL.Instance) (h : x.graph.Vali
     configurationBits_program _ (finiteWire_injective x.graph bits) _ _
       (incidencePerm _ (ofFn_wellFormed x.graph.graph h.2.2))
       (vertexLabels_nodup _ (ofFn_wellFormed x.graph.graph h.2.2)),
-    configurationBits_capProgram, finiteWire_color x.graph h.1 bits, bits_closed]
+    configurationBits_capProgram, finiteWire_color x.graph h.1 bits,
+    bits_closed, planarizeDiagramSimulation_enc]
   change _ = extendedBits (diagram vs c _) (s ∘ (drawing vs c _).edgeEquiv)
   rw [hu]
   change _ = labelledBits ((sourceBundle vs c).labeling.comp
