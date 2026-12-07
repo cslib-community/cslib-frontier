@@ -9521,6 +9521,7 @@ public import CslibFrontier.Computability.Circuit.Linear.ToeplitzParameters
 public import CslibFrontier.Crypto.Primitives.UHF.Computational
 public import CslibFrontier.Foundations.Data.List.SelectDistinct
 public import CslibFrontier.MachineLearning.OnlineLearning.OnlineNewtonStep
+public import CslibFrontier.Logics.Propositional.Resolution.ResK
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Halting.SMN
 public import CslibFrontier.Computability.QueryComplexity.PaturiSymmetric
 public import CslibFrontier.Foundations.Data.Finset.Holder
