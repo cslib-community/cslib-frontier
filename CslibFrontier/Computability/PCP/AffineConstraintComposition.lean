@@ -27,6 +27,10 @@ each queried value is obtained by evaluating one labeling polynomial at an affin
 function of the address. The address degree is counted once, and the sum of the
 individual query degrees is multiplied by the labeling degree.
 
+## Main definitions
+
+* `Cslib.PCP.affineConstraintEval`: evaluate the constraint on the queried values and the address.
+
 ## Main results
 
 * `Cslib.PCP.exists_affineConstraintComposition`: the composition agrees pointwise

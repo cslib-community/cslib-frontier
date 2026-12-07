@@ -18,8 +18,8 @@ import CslibFrontier.Tactic.LinarithCast
 /-!
 # Combining affine consistency with proximity checks
 
-One seed drives the labeling check, the vanishing check via a quotient oracle, and the
-affine consistency check. The same uniformly sampled point serves the two pointwise
+In `Cslib.PCP.affineProximityCheck`, one seed drives the labeling check, the vanishing check
+via a quotient oracle, and the affine consistency check. The same point serves both
 comparisons. For an unsatisfiable constraint instance, either a proximity check supplies
 a rejection bound, or nearby codewords force rejection in the consistency check.
 
@@ -78,10 +78,10 @@ theorem affineProximityCheck_rejection_ge_of_reedSolomonChecks [Fintype F] {k d 
       Fintype.card F < 10 * (k * hammingDist labeling w)) →
       sLabel ≤ (coins.toOuterMeasure
         {seed | checkLabeling labeling labelProof seed = false}).toReal)
-    (hQuotient : ∀ v proof,
-      (∀ w ∈ reedSolomon id (((k * d + 1) * (H.card - 1) + 1) - H.card),
-        (1 : ℝ) / 200 ≤ (hammingDist v w : ℝ) / Fintype.card F) →
-      sQuotient ≤ (coins.toOuterMeasure {seed | checkQuotient v proof seed = false}).toReal) :
+    (hQuotient : (∀ w ∈ reedSolomon id (k * d * (H.card - 1)),
+        (1 : ℝ) / 200 ≤ (hammingDist quotient w : ℝ) / Fintype.card F) →
+      sQuotient ≤ (coins.toOuterMeasure
+        {seed | checkQuotient quotient quotientProof seed = false}).toReal) :
     min sLabel (min sQuotient (1 / 200)) ≤
       (coins.toOuterMeasure
         {seed | affineProximityCheck constraint scale offset H point checkLabeling checkQuotient
@@ -91,39 +91,35 @@ theorem affineProximityCheck_rejection_ge_of_reedSolomonChecks [Fintype F] {k d 
   let reject : Set Seed := {seed |
     affineProximityCheck constraint scale offset H point checkLabeling checkQuotient
       labeling comparison quotient labelProof quotientProof seed = false}
-  have liftReject (event : Set Seed) (h : event ⊆ reject) :
+  have liftReject {event : Set Seed} (h : event ⊆ reject) :
       (coins.toOuterMeasure event).toReal ≤ (coins.toOuterMeasure reject).toReal :=
     Cslib.Probability.PMF.toOuterMeasure_toReal_mono coins h
   by_cases hfarLabel : ∀ w ∈ reedSolomon (id : F → F) H.card,
       Fintype.card F < 10 * (k * hammingDist labeling w)
-  · refine (min_le_left _ _).trans ((hLabel hfarLabel).trans (liftReject _ ?_))
-    intro seed hseed
-    change checkLabeling labeling labelProof seed = false at hseed
+  · refine (min_le_left _ _).trans ((hLabel hfarLabel).trans (liftReject ?_))
+    intro seed (hseed : checkLabeling labeling labelProof seed = false)
     simp [reject, affineProximityCheck, hseed]
-  push Not at hfarLabel
+  have hcard : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
   by_cases hfarComparison : ∀ w ∈ vanishingReedSolomon (id : F → F) H cutoff,
       Fintype.card F < 100 * hammingDist comparison w
   · have hfar (w : F → F) (hw : w ∈ vanishingReedSolomon id H cutoff) :
         (1 : ℝ) / 100 ≤ (hammingDist comparison w : ℝ) / Fintype.card F := by
-      have h := hfarComparison w hw
-      have hcard : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
       rw [le_div_iff₀ hcard]
-      cast_linarith only [h]
+      cast_linarith only [hfarComparison w hw]
+    have hcut : cutoff - H.card = k * d * (H.card - 1) := by
+      have hH := Finset.card_pos.mpr ((hunsat 0 (by simp)).imp fun _ h => h.1)
+      simp only [cutoff, Nat.add_mul, Nat.one_mul, Nat.add_assoc, Nat.sub_add_cancel hH,
+        Nat.add_sub_cancel]
     have hhalf : (1 : ℝ) / 100 / 2 = 1 / 200 := by norm_num
-    have hquot : ∀ v proof,
-        (∀ w ∈ reedSolomon id (cutoff - H.card),
-          (1 : ℝ) / 100 / 2 ≤ (hammingDist v w : ℝ) / Fintype.card F) →
-        sQuotient ≤ (coins.toOuterMeasure {seed | checkQuotient v proof seed = false}).toReal := by
-      simpa only [cutoff, hhalf] using hQuotient
     have hv := vanishingReedSolomonCheck_rejection_ge (k := cutoff) coins point huniform
-      checkQuotient hquot comparison quotient quotientProof hfar
+      checkQuotient comparison quotient quotientProof
+      (by simpa only [hcut, hhalf] using hQuotient) hfar
     rw [hhalf] at hv
-    refine (min_le_right _ _).trans (hv.trans (liftReject _ ?_))
-    intro seed hseed
-    change vanishingReedSolomonCheck id H point checkQuotient
-      comparison quotient quotientProof seed = false at hseed
+    refine (min_le_right _ _).trans (hv.trans (liftReject ?_))
+    intro seed (hseed : vanishingReedSolomonCheck id H point checkQuotient
+      comparison quotient quotientProof seed = false)
     simp [reject, affineProximityCheck, hseed]
-  push Not at hfarComparison
+  push Not at hfarLabel hfarComparison
   obtain ⟨labelWord, hlabelWord, hlabelError⟩ := hfarLabel
   obtain ⟨comparisonWord, hcomparisonWord, hcomparisonError⟩ := hfarComparison
   obtain ⟨A, hA, rfl⟩ := mem_reedSolomon.mp hlabelWord
@@ -137,24 +133,17 @@ theorem affineProximityCheck_rejection_ge_of_reedSolomonChecks [Fintype F] {k d 
     affineConstraint_agreement_lt_twelve_percent constraint scale offset hscale H
       A B labeling comparison hvanish haddress hanswer hdegA hdegB hfield
       hlabelError hcomparisonError (hunsat A hdegA)
-  let mismatch : Set F := {x | ¬ agrees x}
-  have hprob : (22 : ℝ) / 25 < (coins.toOuterMeasure (point ⁻¹' mismatch)).toReal := by
+  have hprob : (1 : ℝ) / 200 ≤ (coins.toOuterMeasure (point ⁻¹' {x | ¬ agrees x})).toReal := by
     rw [← PMF.toOuterMeasure_map_apply, huniform,
-      Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal]
+      Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_toReal, le_div_iff₀ hcard]
     have hsplit : #{x | agrees x} + #{x | ¬ agrees x} = Fintype.card F := by
-      simpa only [card_univ] using
-        (card_filter_add_card_filter_not (s := (univ : Finset F)) (p := agrees))
-    have hcount : 22 * Fintype.card F < 25 * #{x | ¬ agrees x} := by omega
-    have hcard : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
-    rw [lt_div_iff₀ hcard]
-    change 22 / 25 * (Fintype.card F : ℝ) < (#{x | ¬ agrees x} : ℝ)
+      simpa only [card_univ] using card_filter_add_card_filter_not (s := univ) agrees
+    have hcount : Fintype.card F ≤ 200 * #{x | ¬ agrees x} := by omega
+    change 1 / 200 * (Fintype.card F : ℝ) ≤ (#{x | ¬ agrees x} : ℝ)
     cast_linarith only [hcount]
-  have hfloor : (1 : ℝ) / 200 ≤ 22 / 25 := by norm_num
   refine ((min_le_right _ _).trans (min_le_right _ _)).trans
-    (hfloor.trans (hprob.le.trans (liftReject _ ?_)))
-  intro seed hseed
-  have hne : comparison (point seed) ≠
-      affineConstraintEval constraint scale offset labeling (point seed) := hseed
-  simp [reject, affineProximityCheck, hne]
+    (hprob.trans (liftReject ?_))
+  intro seed (hseed : ¬ agrees (point seed))
+  simp [reject, affineProximityCheck, agrees, hseed]
 
 end Cslib.PCP
