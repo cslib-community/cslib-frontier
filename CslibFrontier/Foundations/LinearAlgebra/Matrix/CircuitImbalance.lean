@@ -448,7 +448,7 @@ private theorem exists_conformal_circuit_ne_zero_at {κ K : Type*} [Finite κ]
     (W : Submodule K (κ → K)) {u : κ → K} (hu : u ∈ W) {i : κ} (hui : u i ≠ 0) :
     ∃ g : κ → K, IsSubspaceCircuit W g ∧
       (∀ k, g k ≠ 0 → u k ≠ 0 ∧ 0 < g k * u k) ∧ g i ≠ 0 := by
-  haveI := Fintype.ofFinite κ
+  have := Fintype.ofFinite κ
   obtain ⟨pcs, -, hsum, hpcs⟩ := exists_conformal_circuit_sum W u hu
   have hex : ∃ g ∈ pcs, g i ≠ 0 := by
     by_contra! hall
@@ -641,7 +641,7 @@ private theorem exists_nonsing_rowSub_of_col_li {ι κ K : Type*} [Finite ι]
     [Field K] (AK : Matrix ι κ K) {k : ℕ} {cSub : Fin k → κ}
     (hcol_li : LinearIndependent K (fun a : Fin k => fun r : ι => AK r (cSub a))) :
     ∃ rSub : Fin k → ι, Function.Injective rSub ∧ (AK.submatrix rSub cSub).det ≠ 0 := by
-  haveI := Fintype.ofFinite ι
+  have := Fintype.ofFinite ι
   let M : Matrix ι (Fin k) K := AK.submatrix id cSub
   have hrank_M : M.rank = k := by
     rw [← finrank_span_range_col, show M.col = fun a r => AK r (cSub a) from rfl,
@@ -1162,10 +1162,10 @@ theorem tardos_ceil_round_fixes_variable {ι κ K : Type*} [Fintype ι] [Fintype
       rw [← hDualTilde, add_dotProduct, dotProduct_comm (Aᵀ *ᵥ yTilde) g, dotProduct_mulVec,
         vecMul_transpose, hAg, zero_dotProduct, zero_add]
     have hle_sum : sTilde i * g i ≤ sTilde ⬝ᵥ g :=
-      Finset.single_le_sum (fun k _ => by
+      Finset.single_le_sum (f := fun k => sTilde k * g k) (fun k _ => by
         rcases lt_trichotomy (g k) 0 with hneg | hzero | hpos
-        · simp [hsTilde_zero_of_neg k hneg]
-        · simp [hzero]
+        · rw [hsTilde_zero_of_neg k hneg, zero_mul]
+        · rw [hzero, mul_zero]
         · exact mul_nonneg (hsTilde_nonneg k) hpos.le) (Finset.mem_univ i)
     have hstrict : (n : K) * κBound * g i < sTilde i * g i :=
       mul_lt_mul_of_pos_right hsi hgi_pos

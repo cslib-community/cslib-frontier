@@ -515,7 +515,7 @@ private theorem butterflyProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
   realize [pow2Prog_realizes, outerStep_realizes hop]
   · exact h.2.1
   · exact h.1.of_le (by omega)
-  · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => ⟨⟨h.1, by omega, h.1⟩, hs⟩)
+  · exact iterationSafe_imp h.2.2 (fun _ => rfl) (fun _ _ hs => ⟨h.1, ⟨by omega, h.1⟩, hs⟩)
   · simp only [iterationWork_zero]
     omega
 
@@ -691,7 +691,9 @@ private theorem butterflyProg_spec {w n : ℕ}
   unfold butterflyProg
   refine (Memory.FramedTriple.call_eq hp (Set.empty_subset _)
     (Memory.FramedTriple.write_bind_of_mem (by omega) hfit_2n (by simp)
-      (Memory.FramedTriple.call hloop (fun x hx => by simp only [Set.mem_Ico] at hx; omega)
+      (Memory.FramedTriple.call hloop (fun x hx => by
+          simp only [Set.mem_Ico, Set.mem_ofPred_eq] at hx ⊢
+          omega)
         fun _ t h ⟨_, hframe⟩ =>
         Memory.FramedTriple.pure (c := 0) ⟨?_, ?_⟩))).mono (by omega) fun _ _ => id
   · have hmem1 : t.mem 1 = 2 ^ n :=
@@ -960,7 +962,7 @@ theorem natZetaAtProg_realizes :
   realize [outerStep_realizes natAddProg_realizes]
   · unfold NatZetaAtSafe at h; exact h.1
   · unfold NatZetaAtSafe at h
-    exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => ⟨⟨h.1, by omega, h.1⟩, hs⟩)
+    exact iterationSafe_imp h.2 (fun _ => rfl) (fun _ _ hs => hs)
   · simp only [iterationWork_zero]
     exact le_rfl
 
@@ -994,7 +996,8 @@ theorem natZetaAtProg_spec {w : ℕ} (base n bound : ℕ) (t₀ : Fin (2 ^ n) �
     rw [hbase] at heq
     rw [heq]
     exact (nat_yatesTransform_le I ((List.nodup_finRange n).take) k).trans hI_sum
-  obtain ⟨hsafe, hloop⟩ := butterflyLoop_spec (w := w) (base := base) (· + ·)
+  obtain ⟨hsafe, hloop⟩ := butterflyLoop_spec (w := w) (base := base)
+    (opProg := natAddProg) (opSafe := fun w d _ => Fits w (Prod.fst d + Prod.snd d)) (· + ·)
     (fun v => v ≤ bound) t₀
     (fun s u v hu hv => by
       have hfit_uv : Fits w (u + v) := hfit_bound.of_le (by omega)
@@ -1013,6 +1016,7 @@ theorem natZetaAtProg_spec {w : ℕ} (base n bound : ℕ) (t₀ : Fin (2 ^ n) �
     simp
   rw [hbase] at heq
   rw [heq, yatesTransform_one_apply (List.nodup_finRange n) _ (by simp)]
+  rfl
 
 end
 

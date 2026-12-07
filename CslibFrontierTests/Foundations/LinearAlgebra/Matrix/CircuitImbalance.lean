@@ -26,13 +26,13 @@ Closed finite witnesses instantiating every hypothesis simultaneously for:
   closed KKT-optimal witness `(![0, 1], ![1000000, 0], ![0])`).
 -/
 
+open Matrix Finset
+open scoped Matrix
+open Cslib.LinearAlgebra.CircuitImbalance
+
 public section
 
 namespace CslibFrontierTests.Foundations.LinearAlgebra.Matrix.CircuitImbalance
-
-open Matrix Finset
-open Cslib.LinearAlgebra.CircuitImbalance
-
 
 /-- Concrete `1 × 2` incidence matrix `A = [[1, 1]]` has `HasMaxSubdetLe A 1`, hence circuit
 imbalance `≤ 1` on both `ker(A)` and `range(Aᵀ)`. -/
@@ -48,14 +48,17 @@ private theorem mat1x2Int_hasMaxSubdetLe : HasMaxSubdetLe mat1x2Int 1 := by
   · rw [det_fin_one]
     simp [mat1x2Int]
 
-private def mat1x2Rat : Matrix (Fin 1) (Fin 2) ℚ :=
+/-- Rational `1 × 2` incidence matrix `A = [[1, 1]]` used across concrete circuit-imbalance
+and KKT/Tardos witnesses. -/
+@[expose] def mat1x2Rat : Matrix (Fin 1) (Fin 2) ℚ :=
   Matrix.of fun _ _ => 1
 
 private theorem mat1x2Rat_eq_map : mat1x2Rat = mat1x2Int.map (Int.cast : ℤ → ℚ) := by
   ext i j
   simp [mat1x2Rat, mat1x2Int]
 
-private theorem mat1x2Rat_imbalance :
+/-- Both `ker(mat1x2Rat)` and `range(mat1x2Ratᵀ)` have circuit imbalance `≤ 1`. -/
+theorem mat1x2Rat_imbalance :
     HasCircuitImbalanceLe (LinearMap.ker mat1x2Rat.mulVecLin) 1 ∧
       HasCircuitImbalanceLe (LinearMap.range mat1x2Ratᵀ.mulVecLin) 1 := by
   have hker : HasCircuitImbalanceLe (LinearMap.ker mat1x2Rat.mulVecLin) (1 : ℚ) := by
@@ -63,7 +66,8 @@ private theorem mat1x2Rat_imbalance :
     simpa using circuitImbalance_le_maxSubdet (K := ℚ) mat1x2Int mat1x2Int_hasMaxSubdetLe
   exact ⟨hker, (circuitImbalance_eq_dual mat1x2Rat 1).mp hker⟩
 
-private theorem mat1x2_circuit_witness :
+/-- Concrete circuit (`![1, -1]`) and cocircuit (`![1, 1]`) witnesses for `mat1x2Rat`. -/
+theorem mat1x2_circuit_witness :
     IsSubspaceCircuit (LinearMap.ker mat1x2Rat.mulVecLin) (![(1 : ℚ), -1]) ∧
       IsSubspaceCircuit (LinearMap.range mat1x2Ratᵀ.mulVecLin) (![(1 : ℚ), 1]) := by
   constructor

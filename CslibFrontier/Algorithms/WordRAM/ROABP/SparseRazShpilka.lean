@@ -1786,8 +1786,9 @@ private theorem processLayerNat_spec {p n w : ℕ} (hprime : p.Prime)
       have htake : (List.ofFn groups).take (k + 1) = (List.ofFn groups).take k ++ [groups g₀] := by
         rw [List.take_succ_eq_append_getElem (by simp [hklt])]
         simp [g₀]
-      have hstep := processGroupNat_spec hprime hsh (fun _ _ => rfl) hq_supp hq_ind
-        (hgroups g₀) (fun _ h => Nat.lt_irrefl k (by simpa [groupSet, g₀] using h))
+      have hstep := processGroupNat_spec hprime hsh (g₀ := g₀) (fun _ _ => rfl) hq_supp hq_ind
+        (hgroups g₀)
+        (fun _ h => Nat.lt_irrefl k (show k < k from h))
         (ih (Nat.le_of_succ_le hk))
       have hset_k1 : groupSet k ∪ {pair | pair.snd = g₀} = groupSet (k + 1) := by
         ext pair
@@ -1809,7 +1810,7 @@ private theorem processLayerNat_spec {p n w : ℕ} (hprime : p.Prime)
         simp only [groupTarget, sum_fin_lt_succ hklt, g₀]
       dsimp only
       rw [htake, List.foldl_append, List.foldl_cons, List.foldl_nil]
-      simpa only [hset_k1, htar_k1] using hstep
+      simpa only [active, hset_k1, htar_k1] using hstep
   have hfinal := hgroupLoop exps.length le_rfl
   have htake_all : (List.ofFn groups).take exps.length = List.ofFn groups := by simp
   dsimp only [processLayerNat]
@@ -1977,7 +1978,7 @@ private theorem ghostBasisInv_initStateNat {p n w src : ℕ} (hprime : p.Prime)
       exact Subtype.ext (Fin.ext hxv)
     rw [Finset.sum_eq_single c (fun x _ hxc => (hxc ((huniq x).trans (huniq c).symm)).elim)
       (fun hc => (hc (Finset.mem_univ c)).elim)] at hα
-    exact C_eq_zero.mp (by simpa [smul_eq_C_mul] using hα)
+    simpa [smul_eq_C_mul] using hα
   · rw [Finset.sum_eq_single ⟨src, hsrc_lt⟩]
     · by_cases hj : (⟨src, hsrc_lt⟩ : Fin w) = j
       · subst hj
@@ -2111,7 +2112,7 @@ private theorem activeCompressedLayer_eq_groupedSum (inst : ModSparseROABP)
   by_cases hrc : states.idxOf t.row = r.val ∧ states.idxOf t.col = c.val
   · have hrc' : t.row = (emb r).val ∧ t.col = (emb c).val :=
       ⟨hrow_iff.mpr hrc.1, hcol_iff.mpr hrc.2⟩
-    rw [if_pos hrc', if_pos hrc, hte, Polynomial.aeval_monomial, algebraMap_eq,
+    rw [ite_eq_left hrc', ite_eq_left hrc, hte, Polynomial.aeval_monomial, algebraMap_eq,
       ZMod.natCast_mod, smul_eq_C_mul]
   · have hrc' : ¬ (t.row = (emb r).val ∧ t.col = (emb c).val) :=
       fun h => hrc ⟨hrow_iff.mp h.1, hcol_iff.mp h.2⟩
@@ -4370,7 +4371,6 @@ private theorem groupBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
   have hf_gs : Fits ω grem := hfit.of_le (by omega)
   wram_exec [hz3_core.hone, hz3_grem]
   refine ⟨by
-    wram_simp
     have h5w : 5 * w * w = 5 * (w * w) := by ring
     change _ ≤ w * (rowBaseTime w + 4) + 5 * w * w + 15 + g.length * (14 * w + 14) +
       (pivotCount (processGroupNat p w currU st₀ g).fst - pivotCount st₀.fst) * pivExtraTime p w
@@ -4481,14 +4481,15 @@ private theorem groupLoop_spec {ω p w workBase : ℕ} (hprime : p.Prime)
         (pivotCount stF.fst - pivotCount st₀.fst) * pivExtraTime p w := by
       rw [← Nat.add_mul, show (pivotCount stF.fst - pivotCount st₁.fst) +
           (pivotCount st₁.fst - pivotCount st₀.fst) =
-          pivotCount stF.fst - pivotCount st₀.fst by omega]
+          pivotCount stF.fst - pivotCount st₀.fst by
+            dsimp only [stF, st₁] at hcnt_st1 hcnt_gs ⊢; omega]
     have h1 : (gs.length + 1) * (w * (rowBaseTime w + 4) + 5 * w * w + 17) =
         gs.length * (w * (rowBaseTime w + 4) + 5 * w * w + 17) +
           (w * (rowBaseTime w + 4) + 5 * w * w + 17) := by ring
     have h2 : (g.length + (gs.map List.length).sum) * (14 * w + 14) =
         g.length * (14 * w + 14) + (gs.map List.length).sum * (14 * w + 14) := by ring
     simp only [List.length_cons, List.map_cons, List.sum_cons, List.foldl_cons]
-    dsimp only [stF] at hmul_tel ⊢
+    dsimp only [stF, st₁] at hmul_tel ⊢
     omega
 
 private theorem copySlice_matMem_eq {w dst src : ℕ} {mem₃ mem₄ mem₅ : ℕ → ℕ}
@@ -4592,9 +4593,12 @@ private theorem layerBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
   refine ⟨?_, by wram_simp [hz5_cur], by wram_simp, ?_, ?_, fun a ha => ?_,
     coreRegs_of_eq hz5_core fun _ hi => set_regs_of_val_lt layersRem hi (by decide) _ _⟩
   · wram_simp
-    have hpiv_mul := Nat.mul_le_mul_right (pivExtraTime p w)
-      ((Nat.sub_le _ (pivotCount (fun _ : Fin w => 0))).trans (pivotCount_le _))
-    dsimp only [processLayerNat]
+    let hasF := (gs.foldl (processGroupNat p w st₀.2) (fun _ => 0, 0)).1
+    have hpiv_mul : (pivotCount hasF - pivotCount (fun _ : Fin w => 0)) * pivExtraTime p w ≤
+        w * pivExtraTime p w :=
+      Nat.mul_le_mul_right (pivExtraTime p w)
+        ((Nat.sub_le (pivotCount hasF) _).trans (pivotCount_le hasF))
+    dsimp only [processLayerNat, hasF] at hpiv_mul ⊢
     omega
   · intro c
     rw [Data.set_mem_apply, hz5_fr (workBase + c.val) (by omega)]
@@ -4602,10 +4606,11 @@ private theorem layerBody_spec {ω p w workBase : ℕ} (hprime : p.Prime)
     rw [hz4_copy c.val c.isLt]
     wram_simp
     exact hz3_nh c
-  · exact copySlice_matMem_eq
-      (fun k hk => by simpa only [Data.set_mem_apply] using hz5_copy k hk)
-      (fun k hk => by simpa only [Data.set_mem_apply] using hz4_fr (workBase + 2 * w + w * w + k)
-        (by omega)) hz3_nu
+  · refine copySlice_matMem_eq (mem₄ := z₄.mem) ?_ ?_ hz3_nu
+    · intro k hk
+      simpa only [Data.set_mem_apply] using hz5_copy k hk
+    · intro k hk
+      simpa only [Data.set_mem_apply] using hz4_fr (workBase + 2 * w + w * w + k) (by omega)
   · rw [Data.set_mem_apply, hz5_fr a (by omega), Data.set_mem_apply, Data.set_mem_apply,
       Data.set_mem_apply, hz4_fr a (by omega), Data.set_mem_apply, Data.set_mem_apply,
       Data.set_mem_apply, hz3_fr a (by omega), Data.set_mem_apply, Data.set_mem_apply,
@@ -4956,11 +4961,11 @@ private theorem encodeModSparseROABP_init_stream (inst : ModSparseROABP) :
       (Data.init input : Data 28).mem (1 + k) = input[k]'hk := fun k hk => by
     simp [Data.init, List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hk]
   refine ⟨by omega, hstream_len, by simp [Data.init],
-    by simpa [hlayers_enc] using hinit_mem 0 (by omega),
-    by simpa [hlayers_enc] using hinit_mem 1 (by omega),
-    by simpa [hlayers_enc] using hinit_mem 2 (by omega),
-    by simpa [hlayers_enc] using hinit_mem 3 (by omega),
-    by simpa [hlayers_enc] using hinit_mem 4 (by omega),
+    by simp [Data.init, hlayers_enc],
+    by simp [Data.init, hlayers_enc],
+    by simp [Data.init, hlayers_enc],
+    by simp [Data.init, hlayers_enc],
+    by simp [Data.init, hlayers_enc],
     fun hmem i => ?_⟩
   have hi : i.val < (groupsList.flatMap encodeGroupedLayerOf).length := by simpa using i.isLt
   dsimp only [Block.read]

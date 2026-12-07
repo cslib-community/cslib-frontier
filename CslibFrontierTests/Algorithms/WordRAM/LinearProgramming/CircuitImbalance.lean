@@ -31,7 +31,7 @@ open Cslib.Algorithms.WordRAM.LinearProgramming
 /-! ### 1. Multi-scale `Code.eval` WordRAM traces (strict `L`-independence) -/
 
 /-- Construct an initial `Data 32` state encoding `matEntries` and `objEntries` in memory. -/
-private def loadProjectionData (rows cols : ℕ) (matEntries objEntries : List ℤ) : Data 32 :=
+@[expose] def loadProjectionData (rows cols : ℕ) (matEntries objEntries : List ℤ) : Data 32 :=
   let matBase := 10
   let objBase := matBase + rows * cols + 2
   let wsBase := objBase + cols + 2
@@ -98,16 +98,16 @@ info: some (5214, [4503599627370496, 9007199254740992, 0,
 
 /-! ### 2. Concrete Non-Vacuity Witness for `bareissKernelProjectCode_execWithin` -/
 
-/-- Concrete non-vacuity instantiation of `ValidProjectionInput`, `ProjectionRegs`,
-`EncodesKernelProjection`, and `bareissKernelProjectCode_execWithin` on a `1 × 2` integer
-instance. -/
-private def inst1x2 : ProjectionInstance where
+/-- Concrete `1 × 2` integer projection instance for non-vacuity testing. -/
+@[expose] def inst1x2 : ProjectionInstance where
   rows := 1
   cols := 2
   matEntries := [1, 1]
   objEntries := [3, -1]
 
-example :
+/-- Concrete non-vacuity instantiation of `ValidProjectionInput`, `ProjectionRegs`,
+`EncodesKernelProjection`, and `bareissKernelProjectCode_execWithin` on `inst1x2`. -/
+theorem inst1x2_execWithin_witness :
     let w := bareissGramWidth (inst1x2.rows + inst1x2.cols) 2
     let x := loadProjectionData 1 2 [1, 1] [3, -1]
     ∃ y, ExecWithin w bareissKernelProjectCode x y

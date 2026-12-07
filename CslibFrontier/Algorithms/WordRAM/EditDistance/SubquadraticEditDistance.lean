@@ -2059,8 +2059,8 @@ private theorem exec_setupPart2Code {σ m n w : ℕ} (hσ : 1 ≤ σ)
   refine ⟨by wram_simp [hs6_zero], by wram_simp [hs6_one], by wram_simp [hs6_two],
     by wram_simp [hs6_three], by wram_simp [hs6_sig], by wram_simp [hs6_m],
     by wram_simp [hs6_n], by wram_simp [hs6_t, t], by wram_simp [hs6_p3],
-    by wram_simp [hs6_ps], by wram_simp [hS_eq], by wram_simp [t],
-    by wram_simp [hQ_eq], by wram_simp, by wram_simp, by wram_simp [baseBufHAddr],
+    by wram_simp [hs6_ps], by wram_simp [hS_eq, t], by wram_simp [t],
+    by wram_simp [hQ_eq, t], by wram_simp, by wram_simp, by wram_simp [baseBufHAddr],
     by wram_simp [baseTHAddr, baseBufHAddr, t],
     by wram_simp [baseTVAddr, baseTHAddr, baseBufHAddr, hS_eq, t],
     by wram_simp [baseUAddr, baseTVAddr, baseTHAddr, baseBufHAddr, hS_eq, t],
@@ -2628,7 +2628,7 @@ private theorem exec_buildTablesCode {σ m n w : ℕ} (hσ : 1 ≤ σ)
   refine ⟨y, he.mono (by dsimp only [S, t] at hstep_bd ⊢; omega), hylay, hyin, ?_⟩
   intro uC vC hInC vInC hu hv hh hvi
   have htab := hytab _ (flatBlockIdx_lt hu hv hh hvi)
-  obtain ⟨hmod1, hmod2, hmod3, hdiv3⟩ := flatBlockIdx_decode_eq hσ hv hh hvi
+  obtain ⟨hmod1, hmod2, hmod3, hdiv3⟩ := flatBlockIdx_decode_eq (uC := uC) hσ hv hh hvi
   simpa only [t, hmod1, hmod2, hmod3, hdiv3] using htab
 
 /-! ### Phases 3–5: Packing source/target blocks and initializing `H` -/
@@ -3046,66 +3046,70 @@ private theorem exec_tileInnerBody {w p q : ℕ} (I : FinAlphabetInstance) (hw :
       (∀ q' < Q, z.mem (baseHAddr σ m n + q') =
         if q' < q + 1 then tileHCode I (p + 1) q' else tileHCode I p q') ∧
       z.regs rRow = q + 1 := by
-  let σ := I.sigma
-  let hσ := I.sigma_pos
-  let m := I.src.length
-  let n := I.tgt.length
-  let t := blockSize σ m n
-  let Q := colBlocks t n
-  let S := tableSize σ m n
-  let yPad := padTarget σ hσ t I.tgt
-  have hfitS : Fits w S := fits_tableSize hσ hw
-  have hfitTH : Fits w (baseTHAddr σ m n + S) := hw.of_le (baseTHAddr_add_S_le hσ m n)
-  have hfitTV : Fits w (baseTVAddr σ m n + S) := hw.of_le (baseTVAddr_add_S_le hσ m n)
-  have hfitV : Fits w (baseVAddr σ m n + Q) := hw.of_le (baseVAddr_add_Q_le hσ m n)
-  have hfitH : Fits w (baseHAddr σ m n + Q) := hw.of_le (baseHAddr_add_Q_le hσ m n)
-  have hTV_le_H : baseTVAddr σ m n + S ≤ baseHAddr σ m n :=
-    (baseUAddr_le_baseVAddr σ m n).trans (baseVAddr_le_baseHAddr σ m n)
-  have hTH_le_H : baseTHAddr σ m n + S ≤ baseHAddr σ m n :=
-    (baseTVAddr_le_baseUAddr σ m n).trans hTV_le_H
+  set m := I.src.length
+  set n := I.tgt.length
+  set t := blockSize I.sigma m n
+  set Q := colBlocks t n
+  set S := tableSize I.sigma m n
+  have hfitS : Fits w S := fits_tableSize I.sigma_pos hw
+  have hfitTH : Fits w (baseTHAddr I.sigma m n + S) :=
+    hw.of_le (baseTHAddr_add_S_le I.sigma_pos m n)
+  have hfitTV : Fits w (baseTVAddr I.sigma m n + S) :=
+    hw.of_le (baseTVAddr_add_S_le I.sigma_pos m n)
+  have hfitV : Fits w (baseVAddr I.sigma m n + Q) := hw.of_le (baseVAddr_add_Q_le I.sigma_pos m n)
+  have hfitH : Fits w (baseHAddr I.sigma m n + Q) := hw.of_le (baseHAddr_add_Q_le I.sigma_pos m n)
+  have hTV_le_H : baseTVAddr I.sigma m n + S ≤ baseHAddr I.sigma m n :=
+    (baseUAddr_le_baseVAddr I.sigma m n).trans (baseVAddr_le_baseHAddr I.sigma m n)
+  have hTH_le_H : baseTHAddr I.sigma m n + S ≤ baseHAddr I.sigma m n :=
+    (baseTVAddr_le_baseUAddr I.sigma m n).trans hTV_le_H
   have hhCode_lt : tileHCode I p q < 3 ^ t :=
     packRadix_lt _ fun c hc => by
       rw [ite_eq_left hc]
-      have := horizDiff_le_two I.src yPad (p * t) (q * t + c)
+      have := horizDiff_le_two I.src (padTarget I.sigma I.sigma_pos t I.tgt) (p * t) (q * t + c)
+      dsimp only [t, m, n] at this ⊢
       omega
   have hvCode_lt : tileVCode I p q < 3 ^ t :=
     packRadix_lt _ fun r hr => by
       rw [ite_eq_left hr]
-      have := vertDiff_le_two I.src yPad (p * t + r) (q * t)
+      have := vertDiff_le_two I.src (padTarget I.sigma I.sigma_pos t I.tgt) (p * t + r) (q * t)
+      dsimp only [t, m, n] at this ⊢
       omega
-  have hreadV : st'.mem (baseVAddr σ m n + q) = tgtBlockCode I q := by
-    rw [hqlow _ (by dsimp only [baseHAddr, Q, t] at hq ⊢; omega)]
+  have hreadV : st'.mem (baseVAddr I.sigma m n + q) = tgtBlockCode I q := by
+    rw [hqlow _ (by
+      dsimp only [baseHAddr, Q, t, m, n] at hq ⊢
+      omega)]
     exact hv q hq
-  have hreadH : st'.mem (baseHAddr σ m n + q) = tileHCode I p q := by
+  have hreadH : st'.mem (baseHAddr I.sigma m n + q) = tileHCode I p q := by
     simpa only [Nat.lt_irrefl, ↓reduceIte] using hqH q hq
-  let fidx := flatBlockIdx σ t (srcBlockCode I p) (tgtBlockCode I q)
+  let fidx := flatBlockIdx I.sigma t (srcBlockCode I p) (tgtBlockCode I q)
     (tileHCode I p q) (tileVCode I p q)
   have hfidx_lt : fidx < S :=
     flatBlockIdx_lt (srcBlockCode_lt I p) (tgtBlockCode_lt I q) hhCode_lt hvCode_lt
   have hreadTab := htab (srcBlockCode I p) (tgtBlockCode I q) (tileHCode I p q) (tileVCode I p q)
     (srcBlockCode_lt I p) (tgtBlockCode_lt I q) hhCode_lt hvCode_lt
-  have hreadTH : st'.mem (baseTHAddr σ m n + fidx) = tileHCode I (p + 1) q := by
+  have hreadTH : st'.mem (baseTHAddr I.sigma m n + fidx) = tileHCode I (p + 1) q := by
     rw [hqlow _ (by omega), hreadTab.1]
     exact (encodedBlock_eq_rowDiffs I hp hq).1
-  have hreadTV : st'.mem (baseTVAddr σ m n + fidx) = tileVCode I p (q + 1) := by
+  have hreadTV : st'.mem (baseTVAddr I.sigma m n + fidx) = tileVCode I p (q + 1) := by
     rw [hqlow _ (by omega), hreadTab.2]
     exact (encodedBlock_eq_rowDiffs I hp hq).2
-  obtain ⟨hp1, hp2, hp3, hp4, hp5⟩ := flatBlockIdx_prefix_le σ t (srcBlockCode I p)
+  obtain ⟨hp1, hp2, hp3, hp4, hp5⟩ := flatBlockIdx_prefix_le I.sigma t (srcBlockCode I p)
     (tgtBlockCode I q) (tileHCode I p q) (tileVCode I p q)
-  have hfAddrV : Fits w (baseVAddr σ m n + q) := hfitV.of_le (by omega)
-  have hfAddrH : Fits w (baseHAddr σ m n + q) := hfitH.of_le (by omega)
+  have hfAddrV : Fits w (baseVAddr I.sigma m n + q) := hfitV.of_le (by omega)
+  have hfAddrH : Fits w (baseHAddr I.sigma m n + q) := hfitH.of_le (by omega)
   have hf1 := hfitS.of_le (hp1.trans hfidx_lt.le)
   have hf2 := hfitS.of_le (hp2.trans hfidx_lt.le)
   have hf3 := hfitS.of_le (hp3.trans hfidx_lt.le)
   have hf4 := hfitS.of_le (hp4.trans hfidx_lt.le)
   have hf5 := hfitS.of_le (hp5.trans hfidx_lt.le)
   have hf6 : Fits w fidx := hfitS.of_le hfidx_lt.le
-  have hfTH : Fits w (baseTHAddr σ m n + fidx) := hfitTH.of_le (by omega)
-  have hfTV : Fits w (baseTVAddr σ m n + fidx) := hfitTV.of_le (by omega)
+  have hfTH : Fits w (baseTHAddr I.sigma m n + fidx) := hfitTH.of_le (by omega)
+  have hfTV : Fits w (baseTVAddr I.sigma m n + fidx) := hfitTV.of_le (by omega)
   have hfIncQ : Fits w (q + 1) := fits_inc_colBlocks hw hq
   have hfidx_eq :
-      ((srcBlockCode I p * σ ^ blockSize σ m n + tgtBlockCode I q) *
-        3 ^ blockSize σ m n + tileHCode I p q) * 3 ^ blockSize σ m n + tileVCode I p q = fidx := rfl
+      ((srcBlockCode I p * I.sigma ^ blockSize I.sigma m n + tgtBlockCode I q) *
+        3 ^ blockSize I.sigma m n + tileHCode I p q) *
+        3 ^ blockSize I.sigma m n + tileVCode I p q = fidx := rfl
   refine WP.exists_execWithin ?_
   wram_exec [tileInnerBody, hqlay.one, hqlay.rp3, hqlay.rps, hqlay.baseV, hqlay.baseH,
     hqlay.baseTH, hqlay.baseTV, hqU, hqVIn, hq_eq, hreadV, hreadH, hfAddrV, hfAddrH,
@@ -3159,21 +3163,19 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
       LayoutRegs σ m n y ∧ y.regs rIdx = p + 1 ∧
       (∀ a < baseHAddr σ m n, y.mem a = x.mem a) ∧
       (∀ q < Q, y.mem (baseHAddr σ m n + q) = tileHCode I (p + 1) q) := by
-  let σ := I.sigma
-  let hσ := I.sigma_pos
-  let m := I.src.length
-  let n := I.tgt.length
-  let t := blockSize σ m n
-  let P := m / t
-  let Q := colBlocks t n
-  have hfitP3 : Fits w (3 ^ t) := fits_pow_three hσ hw
-  have hfitU : Fits w (baseUAddr σ m n + P) := hw.of_le (baseUAddr_add_P_le hσ m n)
-  have hU_le_H : baseUAddr σ m n + P ≤ baseHAddr σ m n := by
-    have := baseVAddr_le_baseHAddr σ m n
+  set m := I.src.length
+  set n := I.tgt.length
+  set t := blockSize I.sigma m n
+  set P := m / t
+  set Q := colBlocks t n
+  have hfitP3 : Fits w (3 ^ t) := fits_pow_three I.sigma_pos hw
+  have hfitU : Fits w (baseUAddr I.sigma m n + P) := hw.of_le (baseUAddr_add_P_le I.sigma_pos m n)
+  have hU_le_H : baseUAddr I.sigma m n + P ≤ baseHAddr I.sigma m n := by
+    have := baseVAddr_le_baseHAddr I.sigma m n
     dsimp only [baseVAddr] at this
     exact this
-  have hreadU : st.mem (baseUAddr σ m n + p) = srcBlockCode I p := by
-    rw [hslow _ (by dsimp only [P, t] at hp ⊢; omega)]
+  have hreadU : st.mem (baseUAddr I.sigma m n + p) = srcBlockCode I p := by
+    rw [hslow _ (by omega)]
     exact hu p hp
   have hv0_eq : 3 ^ t - 1 = tileVCode I p 0 := by
     dsimp only [tileVCode]
@@ -3188,13 +3190,13 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
       nlinarith
     rw [vertDiff_zero_right hlt_m]
   let Pin (q : ℕ) (st' : Data 38) : Prop :=
-    LayoutRegs σ m n st' ∧ st'.regs rIdx = p ∧ st'.regs rRemU = srcBlockCode I p ∧
+    LayoutRegs I.sigma m n st' ∧ st'.regs rIdx = p ∧ st'.regs rRemU = srcBlockCode I p ∧
     st'.regs rRemVIn = tileVCode I p q ∧
-    (∀ a < baseHAddr σ m n, st'.mem a = x.mem a) ∧
-    (∀ q' < Q, st'.mem (baseHAddr σ m n + q') =
+    (∀ a < baseHAddr I.sigma m n, st'.mem a = x.mem a) ∧
+    (∀ q' < Q, st'.mem (baseHAddr I.sigma m n + q') =
       if q' < q then tileHCode I (p + 1) q' else tileHCode I p q')
   refine WP.exists_execWithin ?_
-  have hfAddrU : Fits w (baseUAddr σ m n + p) := hfitU.of_le (by dsimp only [P, t] at hp ⊢; omega)
+  have hfAddrU : Fits w (baseUAddr I.sigma m n + p) := hfitU.of_le (by omega)
   have hfSub : Fits w (3 ^ t - 1) := hfitP3.of_le (Nat.sub_le _ 1)
   wram_exec [tileOuterBody, hslay.baseU, hslay.rp3, hslay.one, hp_eq, hreadU, hfAddrU, hfSub]
   refine wp_loop_count_zero w 17 (N := Q) tileInnerBody Pin (fun _ _ h => h.1.rq) (by wram_simp)
@@ -3212,7 +3214,8 @@ private theorem exec_tileInnerLoop {w p : ℕ} (I : FinAlphabetInstance) (hw : I
   have hfIncP : Fits w (p + 1) := fits_inc_rowBlocks hw hp
   wram_exec [hl2.one, hs2_idx, hfIncP]
   exact ⟨by dsimp only [Q, t]; omega, layoutRegs_set hl2 _, by wram_simp, hs2_low, fun q' hq' => by
-    simpa only [Data.set_mem, Q, t, hq', ↓reduceIte] using hs2_H q' hq'⟩
+    dsimp only [Q, t] at hs2_H
+    simpa only [Data.set_mem, hq', ↓reduceIte] using hs2_H q' hq'⟩
 
 private theorem exec_tileBlocksCode {w : ℕ} (I : FinAlphabetInstance) (hw : I.FitsWidth w)
     {x : Data 38} (hlay : LayoutRegs I.sigma I.src.length I.tgt.length x)
@@ -3430,7 +3433,7 @@ private theorem exec_remOuterBody {w i : ℕ} (I : FinAlphabetInstance) (hw : I.
       ((baseTVAddr_le_baseUAddr σ m n).trans ((baseUAddr_le_baseVAddr σ m n).trans
         ((baseVAddr_le_baseHAddr σ m n).trans (baseHAddr_le_baseHRowAddr σ m n)))))
   have hreadX : st.mem (4 + i) = (I.src[i]'hi).val := by
-    rw [hslow _ (by dsimp only [baseBufHAddr, m] at hbuf_le_HR ⊢; omega)]
+    rw [hslow _ (by dsimp only [baseBufHAddr, σ, m, n] at hbuf_le_HR ⊢; omega)]
     exact hxmem i hi
   let Pin (j : ℕ) (st' : Data 38) : Prop :=
     LayoutRegs σ m n st' ∧ st'.regs rIdx = i ∧ st'.regs rA = (I.src[i]'hi).val ∧
@@ -3898,8 +3901,9 @@ theorem subquadraticEditDistSteps_rect_le_div_log_sq {σ : ℕ} (hσ : 1 ≤ σ)
           19 * (4 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2) by ring]
   have hterm2 : (21 : ℝ) * (t : ℝ) * (n : ℝ) ≤
       3402 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
+    have ht_u : (t : ℝ) ≤ 6 * Real.log (N : ℝ) := ht_upper
     have h1 : (21 : ℝ) * (t : ℝ) * (n : ℝ) ≤ 126 * (N : ℝ) * Real.log (N : ℝ) := by
-      cast_nlinarith [hnN]
+      cast_nlinarith [hnN, ht_u, hlog_pos]
     have h2 : (126 : ℝ) * (N : ℝ) * Real.log (N : ℝ) ≤
         3402 * (N : ℝ) ^ 2 / (Real.log (N : ℝ)) ^ 2 := by
       rw [le_div_iff₀ hlog2_pos]

@@ -636,8 +636,9 @@ private theorem clearDenoms_gramRatSys_and_consistent (inst : ProjectionInstance
     by_cases hj_lt : j < inst.rows
     · rw [List.getElem_append_left (by simpa [Cslib.LinearAlgebra.normalizedRatRow] using hj_lt)]
       simp only [Cslib.LinearAlgebra.normalizedRatRow, List.getElem_map, List.getElem_range,
-        Cslib.RowTable.entry_tabulate_of_lt _ hi hj_lt, dite_eq_left ⟨hi, hj_lt⟩,
-        ite_eq_left hj_lt, Matrix.mul_apply, transpose_apply, AQ,
+        Cslib.RowTable.entry_tabulate_of_lt _ hi hj_lt,
+        dite_eq_left (⟨hi, hj_lt⟩ : i < inst.rows ∧ j < inst.rows),
+        ite_eq_left hj_lt, Matrix.mul_apply, transpose_apply,
         ProjectionInstance.toMatrix, gramMatSum, matGet, of_apply, map_apply, Int.cast_sum,
         Int.cast_mul]
       rw [← Fin.sum_univ_eq_sum_range]
@@ -663,7 +664,8 @@ private theorem clearDenoms_gramRatSys_and_consistent (inst : ProjectionInstance
   have hcQ_eq : cQ = p₀ + AQᵀ *ᵥ y₀ := by
     rw [← hsum, ← hy₀]
     rfl
-  rw [hcQ_eq, mulVec_add, hAp₀, zero_add, mulVec_mulVec]
+  rw [hcQ_eq, mulVec_add, hAp₀, zero_add]
+  exact (mulVec_mulVec y₀ AQ AQᵀ).symm
 
 /-- Over `ℚ`, the normal system `(A * Aᵀ) *ᵥ y = A *ᵥ c` is unconditionally consistent for every
 matrix `A` (including rank-deficient `A`), and `projNumVec` / `projDenVal` yield the exact
@@ -687,8 +689,11 @@ private theorem gramBareiss_projection_correct (inst : ProjectionInstance) :
   | none => exact False.elim ((hsol_none.mp hsol) hex_gram)
   | some xList =>
     obtain ⟨-, hx_mulVec⟩ := hsol_ok xList hsol
-    rw [hGTable_mat, hrhs_vec] at hx_mulVec
     let ySol : Fin inst.rows → ℚ := fun col => xList.getD col.val 0
+    have hx_eq : (AQ * AQᵀ) *ᵥ ySol = AQ *ᵥ cQ := by
+      change sys.matrix.toMatrix *ᵥ ySol = fun i : Fin inst.rows => sys.rhs.getD i.val 0
+        at hx_mulVec
+      rwa [hGTable_mat, hrhs_vec] at hx_mulVec
     have hxList_eq : xList = (List.range inst.rows).map fun col =>
         match (st.pivotRows.zip st.pivotCols).find? (fun pc => pc.snd == col) with
         | some (p, _) => Rat.divInt (st.table.entry p inst.rows) st.pivotDet
@@ -746,9 +751,7 @@ private theorem gramBareiss_projection_correct (inst : ProjectionInstance) :
       refine Finset.sum_congr rfl fun col _ => ?_
       ring
     refine ⟨?_, ⟨ySol, by rw [mulVecLin_apply, hp_eq, sub_sub_cancel]⟩⟩
-    rw [hp_eq, mulVec_sub, mulVec_mulVec]
-    have hx_eq : (AQ * AQᵀ) *ᵥ ySol = AQ *ᵥ cQ := hx_mulVec
-    rw [hx_eq]
+    rw [hp_eq, mulVec_sub, mulVec_mulVec, hx_eq]
     exact sub_self (AQ *ᵥ cQ)
 
 /-! ### Polynomial Signed Word-Width Bounds -/
@@ -1630,8 +1633,8 @@ private theorem exec_gramMatColLoop {w L : ℕ}
     (hJ₀.symm ▸ ⟨hbase₀, hI₀, hmod₀, hprev₀, him₀,
       fun _ h => absurd h (Nat.not_lt_zero _), hpiv₀, hused₀⟩)
   obtain ⟨y, hy_exec, ⟨hy_base, hy_i, hy_mod, hy_prev, hy_im, hy_row, hy_piv, hy_used⟩, -⟩ := hMid
-  exact ⟨y, hy_exec.mono (by rw [hJ₀]; ring_nf; omega), hy_base, hy_i, hy_mod, hy_prev, hy_im,
-    hy_row, hy_piv, hy_used⟩
+  exact ⟨y, hy_exec.mono (by rw [hJ₀, Nat.sub_zero]; ring_nf; omega), hy_base, hy_i, hy_mod,
+    hy_prev, hy_im, hy_row, hy_piv, hy_used⟩
 
 /-- Phase 1: Build the `m × (m + 1)` augmented Gram table `augGramTable inst` at `wsBase`,
 preserving `pivColBase` and `rowUsedBase`. -/
@@ -1987,22 +1990,24 @@ private theorem exec_bareissCellBody {w L : ℕ}
   wram_exec [hz₃_res, hz₃_det]
   wram_call (Signed.exec_divide (r := 23) hfDiff hfDet _) with
     z₄ ⟨hz₄_res, hz₄_mem, hz₄_regs⟩
-  have hkeep : ∀ r : Fin 32, 9 ≤ r.val →
-      r ≠ ProjReg.acc → r ≠ ProjReg.tmp1 → r ≠ ProjReg.addr1 →
-      z₄.regs r = y.regs r := fun r hr h1 h2 h3 => by
-    rw [hz₄_regs r (Or.inr hr)]
-    wram_simp [hz₃_regs r (Or.inr hr), hz₂_regs r (Or.inr hr), hz₁_regs r (Or.inr hr),
-      h1, h2, h3]
-  have hz₄_i : z₄.regs ProjReg.idxI = i :=
-    (hkeep _ (by decide) (by decide) (by decide) (by decide)).trans hy_i
-  have hz₄_j : z₄.regs ProjReg.idxJ = j :=
-    (hkeep _ (by decide) (by decide) (by decide) (by decide)).trans hy_j
+  have hkeep : ∀ r : Fin 32, 9 ≤ r.val → r.val < 27 → z₄.regs r = y.regs r := fun r hr1 hr2 => by
+    have hne (k : Fin 32) (hk : k.val < 9 ∨ 27 ≤ k.val) : r ≠ k := fun h => by
+      subst h
+      omega
+    rw [hz₄_regs r (Or.inr hr1)]
+    wram_simp [hz₃_regs r (Or.inr hr1), hz₂_regs r (Or.inr hr1), hz₁_regs r (Or.inr hr1),
+      hne ProjReg.acc (Or.inr (by decide)), hne ProjReg.addr1 (Or.inr (by decide)),
+      hne ProjReg.addr2 (Or.inr (by decide)), hne ProjReg.tmp1 (Or.inr (by decide)),
+      hne ProjReg.tmp2 (Or.inr (by decide)),
+      hne Cslib.WordRAM.Signed.left (Or.inl (by decide)),
+      hne Cslib.WordRAM.Signed.right (Or.inl (by decide))]
+  have hz₄_i : z₄.regs ProjReg.idxI = i := (hkeep _ (by decide) (by decide)).trans hy_i
+  have hz₄_j : z₄.regs ProjReg.idxJ = j := (hkeep _ (by decide) (by decide)).trans hy_j
   have hz₄_str : z₄.regs ProjReg.stride = inst.rows + 1 :=
-    (hkeep _ (by decide) (by decide) (by decide) (by decide)).trans hy_base.stride
+    (hkeep _ (by decide) (by decide)).trans hy_base.stride
   have hz₄_ws : z₄.regs ProjReg.wsBase = x.regs ProjReg.wsBase :=
-    (hkeep _ (by decide) (by decide) (by decide) (by decide)).trans hy_base.wsBase
-  have hz₄_one : z₄.regs ProjReg.one = 1 :=
-    (hkeep _ (by decide) (by decide) (by decide) (by decide)).trans hy_base.one
+    (hkeep _ (by decide) (by decide)).trans hy_base.wsBase
+  have hz₄_one : z₄.regs ProjReg.one = 1 := (hkeep _ (by decide) (by decide)).trans hy_base.one
   wram_exec [hz₄_res, hz₄_i, hz₄_j, hz₄_str, hz₄_ws, hz₄_one, hw_eq]
   wram_simp [GenericRAM.Signed.Arithmetic.eval, hz₄_mem, hz₃_mem, hz₂_mem, hz₁_mem]
 
@@ -2173,7 +2178,8 @@ private theorem exec_bareissRowBody {w L : ℕ}
   intro st'
   have hFitWs := hLayout.2.2.2.2.1
   set i := z.regs ProjReg.idxI
-  have hst'_entry := fun r hr j hj => bareissStep_entry_eq hinv hfind hr hj
+  have hst'_entry {r j} (hr : r < inst.rows) (hj : j < inst.rows + 1) :=
+    bareissStep_entry_eq hinv hfind hr hj
   have hfit_i1 : Fits w (i + 1) := hFitWs.of_le (by dsimp only [workspaceLen]; omega)
   by_cases hip : i = p
   · have hSmall : ∃ z', ExecWithin w BareissCode.bareissRowBody z z' 4 ∧
@@ -2190,7 +2196,7 @@ private theorem exec_bareissRowBody {w L : ℕ}
       rw [hz'_mem]
       rcases Nat.lt_succ_iff_lt_or_eq.mp hu with hlt | rfl
       · exact hz_done u hlt j hj
-      · rw [hst'_entry i hi j hj, ite_eq_left hip, hip]
+      · rw [hst'_entry hi hj, ite_eq_left hip, hip]
         exact hz_todo p (hip ▸ le_rfl) hp j hj
     · intro u hu1 hu2 j hj
       rw [hz'_mem]
@@ -2219,7 +2225,7 @@ private theorem exec_bareissRowBody {w L : ℕ}
       rw [hz1_mem]
       rcases lt_or_gt_of_ne hip with hgt | hlt
       · exact hz_todo p hgt.le hp j hj
-      · rw [hz_done p hlt j hj, hst'_entry p hp j hj, ite_eq_left rfl]
+      · rw [hz_done p hlt j hj, hst'_entry hp hj, ite_eq_left rfl]
     obtain ⟨z2, hz2_exec, hz2_base, hz2_mod, hz2_pr, hz2_pv, hz2_det, hz2_k,
       hz2_i, hz2_row, hz2_frame⟩ :=
       exec_bareissCellLoop hw hMagA hMagC hLayout hinv hcol hp hi hip
@@ -2246,7 +2252,7 @@ private theorem exec_bareissRowBody {w L : ℕ}
       · have := tbl_row_lt hlt hj
         rw [hz2_frame _ (by omega), hz1_mem]
         exact hz_done u hlt j hj
-      · rw [hz2_row j hj, hst'_entry i hi j hj, ite_eq_right hip]
+      · rw [hz2_row j hj, hst'_entry hi hj, ite_eq_right hip]
     · intro u hu1 hu2 j hj
       have : (i + 1) * (inst.rows + 1) ≤ u * (inst.rows + 1) := Nat.mul_le_mul_right _ hu1
       rw [Nat.succ_mul] at this
@@ -2308,8 +2314,8 @@ private theorem exec_bareissRowLoop {w L : ℕ}
       fun _ _ => rfl⟩)
   obtain ⟨y₄, hy₄_exec, ⟨hy₄_base, hy₄_mod, -, hy₄_pv, -, hy₄_k, hy₄_done, -, hy₄_high⟩, -⟩ :=
     hRowLoop
-  exact ⟨y₄, hy₄_exec.mono (by rw [hy₃_i]; ring_nf; omega), hy₄_base, hy₄_mod, hy₄_pv, hy₄_k,
-    hy₄_done, hy₄_high⟩
+  exact ⟨y₄, hy₄_exec.mono (by rw [hy₃_i, Nat.sub_zero]; ring_nf; omega), hy₄_base, hy₄_mod,
+    hy₄_pv, hy₄_k, hy₄_done, hy₄_high⟩
 
 /-- Column-step helper when `findPivotRow st col = none`. -/
 private theorem exec_bareissColBody_none {w : ℕ}
@@ -2443,7 +2449,7 @@ private theorem exec_bareissColHead_some {w : ℕ}
   wram_exec [hy2_base.pivColBase, hy2_base.rowUsedBase, hy2_base.wsBase,
     hy2_base.stride, hy2_base.one, hy2_piv, hy2_k, hy2_mem,
     hfit_pivc, hfit_usedp, hfit_pstr, hfit_pcol, hfit_apcol, hFit0, hReadP]
-  wram_simp [hy2_piv, hy2_det', hy2_k, hy2_mem, hReadP]
+  wram_simp [hy2_piv, hy2_det', hy2_k, hy2_mem, hReadP, hy_tbl p hp col (Nat.lt_succ_of_lt hcol)]
 
 /-- Column-step helper when `findPivotRow st col = some p`. -/
 private theorem exec_bareissColBody_some {w L : ℕ}

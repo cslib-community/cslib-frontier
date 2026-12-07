@@ -924,7 +924,7 @@ section WordRAMImpl
 open Cslib.BitString Cslib.DataStructure Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.FramedLoop
 open Cslib.Algorithms.Lean.Yates (maskSet maskIndex maskSet_maskIndex maskIndex_maskSet mem_maskSet)
-open Cslib.Algorithms.WordRAM (Yates)
+open Cslib.Algorithms.WordRAM
 
 private theorem packRadix_succ (mult len : ℕ) (digitAt : ℕ → ℕ) :
     packRadix mult (len + 1) digitAt = packRadix mult len digitAt + digitAt len * mult ^ len :=
@@ -1247,7 +1247,8 @@ private theorem sum_ovFreq (A : List (List Bool)) (d : ℕ) :
   induction A with
   | nil => simp [ovFreq]
   | cons a rest ih =>
-    simp only [ovFreq, List.countP_cons, Finset.sum_add_distrib, ih, List.length_cons]
+    simp only [ovFreq] at ih ⊢
+    simp only [List.countP_cons, Finset.sum_add_distrib, ih, List.length_cons]
     congr 1
     rw [Finset.sum_eq_single ⟨ovVecMask d a, ovVecMask_lt d a⟩]
     · simp
@@ -1280,7 +1281,7 @@ private theorem sum_powerset_ovFreq (A : List (List Bool)) (d : ℕ) (k : Fin (2
         simp [hval_ne]
       · intro hnot
         exact absurd (Finset.mem_powerset.mpr hsub) hnot
-    · rw [decide_eq_false hsub, Bool.false_eq_true, ↓reduceIte]
+    · simp only [decide_eq_false hsub, Bool.false_eq_true, ↓reduceIte]
       refine Finset.sum_eq_zero fun S hS => ?_
       have hval_ne : ovVecMask d a ≠ (maskIndex S).val := by
         intro heq
@@ -1431,9 +1432,7 @@ private theorem ovZetaProg_realizes :
     | exact h.2.2.2.1
     | exact h.2.2.2.2.1
     | exact h.2.2.2.2.2.1
-    | exact h.2.2.2.2.2.1.of_le (by omega)
     | exact iterationSafe_imp h.2.2.2.2.2.2 (fun _ => rfl) (fun _ _ hs => hs)
-    | (simp only [iterationWork_zero]; omega)
 
 private theorem geom_sum_two_pow (d : ℕ) :
     packRadix 2 d (fun _ => 1) = 2 ^ d - 1 := by
@@ -1557,22 +1556,25 @@ private theorem maskSet_subset_comp_countP_eq (p : List (List Bool) × List (Lis
   have ha_len : a.length ≤ d := le_listMax (f := List.length) (List.mem_append_left _ ha)
   have hbit_a : ∀ r < d, (ovVecMask d a).testBit r = true ↔ a.getD r false = true := by
     intro r hr
-    have hdig := packRadix_field (by decide) (fun k => (a.getD k false).toNat)
+    have hdig := packRadix_field (base := 2) (by decide) (fun k => (a.getD k false).toNat)
       (fun k _ => by cases a.getD k false <;> decide) hr
     have ht : ((ovVecMask d a).testBit r).toNat = (a.getD r false).toNat := by
       rw [Nat.toNat_testBit]
       exact hdig
-    cases h1 : (ovVecMask d a).testBit r <;> cases h2 : a.getD r false <;> simp_all
+    cases h1 : (ovVecMask d a).testBit r <;> cases h2 : a.getD r false <;>
+      rw [h1, h2] at ht <;> simp at ht ⊢
   have hbit_comp : ∀ r < d, compB.testBit r = true ↔ p.snd[j].getD r false = false := by
     intro r hr
     have hdig : compB / 2 ^ r % 2 = 1 - (p.snd[j].getD r false).toNat := by
       dsimp only [compB]
       rw [comp_vecBitMask_eq]
-      exact packRadix_field (by decide) _ (fun k _ => by cases p.snd[j].getD k false <;> decide) hr
+      exact packRadix_field (base := 2) (by decide) _
+        (fun k _ => by cases p.snd[j].getD k false <;> decide) hr
     have ht : (compB.testBit r).toNat = 1 - (p.snd[j].getD r false).toNat := by
       rw [Nat.toNat_testBit]
       exact hdig
-    cases h1 : compB.testBit r <;> cases h2 : p.snd[j].getD r false <;> simp_all
+    cases h1 : compB.testBit r <;> cases h2 : p.snd[j].getD r false <;>
+      rw [h1, h2] at ht <;> simp at ht ⊢
   rw [Finset.subset_iff, OV.orthogonal_iff_forall_lt]
   constructor
   · intro h r hr
@@ -1880,7 +1882,7 @@ section SplitZetaImpl
 
 open Cslib.BitString Cslib.DataStructure Cslib.WordRAM.Realization
 open Cslib.WordRAM.Realization.FramedLoop
-open Cslib.Algorithms.WordRAM (Yates)
+open Cslib.Algorithms.WordRAM
 
 /-! #### 1. On-chip optimal split `min d (Nat.log 3 (max 1 q))` -/
 
@@ -2762,7 +2764,6 @@ private theorem splitZetaCoreProg_realizes :
     first
     | exact min_le_right _ _
     | exact h.1
-    | exact h.1.of_le (by omega)
     | exact by omega
     | exact h.2.1
     | exact h.2.2.1
@@ -2771,9 +2772,7 @@ private theorem splitZetaCoreProg_realizes :
     | exact iterationSafe_imp h.2.2.2.2.2.1 (fun _ => rfl) (fun _ _ hs => hs)
     | exact iterationSafe_imp h.2.2.2.2.2.2.1 (fun _ => rfl) (fun _ _ hs => hs)
     | exact h.2.2.2.2.2.2.2.1
-    | exact h.2.2.2.2.2.2.2.1.of_le (by omega)
     | exact iterationSafe_imp h.2.2.2.2.2.2.2.2 (fun _ => rfl) (fun _ _ hs => hs)
-    | (simp only [iterationWork_zero]; omega)
 
 /-! #### 5. Modular `FramedTriple` specifications for `splitZetaCoreProg` -/
 
@@ -2885,8 +2884,8 @@ private theorem pmScatter_spec (db : List (List Bool)) (d d1 d2 dataBase baseG :
     dsimp only [PMScatterStepSafe]
     rw [hr1_res, hr1_st, hr2_res, hr2_st]
     exact ⟨hfit_env.1, hfit_env.2.1.of_le (by omega), hr1_safe, hr2_safe,
-      hfit_env.2.1.of_le (by dsimp [tableSize, idxX] at hidx_lt; omega),
-      hfit_env.2.2.of_le (by dsimp [idxX] at hcur_le; omega), hfit_env.2.2.of_le (by omega)⟩
+      hfit_env.2.1.of_le (by dsimp [tableSize, idxX, ternX] at hidx_lt; omega),
+      hfit_env.2.2.of_le (by dsimp [idxX, ternX] at hcur_le; omega), hfit_env.2.2.of_le (by omega)⟩
   refine ⟨hs_step, ?_⟩
   have hfr0_pos : 0 < t.frontier := by dsimp [tableSize] at *; omega
   have hcell_lt : baseG + idxX < t.frontier := by dsimp [tableSize] at *; omega
@@ -3278,11 +3277,13 @@ private theorem expandStep_spec (symAt : ℕ → ℕ) (qRightBase bufBase d2 r :
     refine ⟨⟨hfit_buf.1, hfit_q, hfit_idx1, hfit_pow2, by simp [st, hsym_mem, h0]⟩, ?_⟩
     unfold expandStep
     simp only [pure_bind]
-    refine (Memory.FramedTriple.read_bind hq_fr ?_).mono (by omega) fun _ _ => id
-    rw [ite_eq_left (hsym_mem.trans h0)]
-    exact Memory.FramedTriple.pure (c := 0)
-      ⟨rfl, hmp.symm ▸ rfl, hpow2_eq, rfl,
-        fun m hm => by simpa only [hmp] using ht_buf m (hmp ▸ hm)⟩
+    eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
+    · apply Memory.FramedTriple.read_bind hq_fr
+      rw [ite_eq_left (hsym_mem.trans h0)]
+      exact Memory.FramedTriple.pure (c := 0)
+        ⟨rfl, by dsimp only [st, prev]; rw [hmp], hpow2_eq, rfl,
+          fun m hm => by simpa only [hmp] using ht_buf m (hmp ▸ hm)⟩
+    · omega
   · by_cases h1 : symAt r = 1
     · have hmp : matchPrefix symAt (r + 1) = prev.map (· + 2 ^ r) := by
         unfold matchPrefix
@@ -3295,13 +3296,16 @@ private theorem expandStep_spec (symAt : ℕ → ℕ) (qRightBase bufBase d2 r :
         exact hadd_safe⟩, ?_⟩
       unfold expandStep
       simp only [pure_bind]
-      refine (Memory.FramedTriple.read_bind hq_fr ?_).mono (by omega) fun _ _ => id
-      rw [ite_eq_right (hsym_mem ▸ h0), ite_eq_left (hsym_mem.trans h1)]
-      exact Memory.FramedTriple.call hadd_ft subset_rfl fun _ t' ht' _ =>
-        Memory.FramedTriple.pure (c := 0)
-          ⟨rfl, by dsimp only; rw [hmp, List.length_map], hpow2_eq, ht'.1, fun m hm => by
-            simp only [hmp, List.length_map, List.getElem_map] at hm ⊢
-            exact ht'.2 m hm⟩
+      eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
+      · apply Memory.FramedTriple.read_bind hq_fr
+        rw [ite_eq_right (hsym_mem ▸ h0), ite_eq_left (hsym_mem.trans h1)]
+        exact Memory.FramedTriple.call hadd_ft subset_rfl fun _ t' ht' _ =>
+          Memory.FramedTriple.pure (c := 0)
+            ⟨rfl, by dsimp only [st, prev]; rw [hmp, List.length_map], hpow2_eq, ht'.1,
+              fun m hm => by
+                simp only [hmp, List.length_map, List.getElem_map] at hm ⊢
+                exact ht'.2 m hm⟩
+      · omega
     · have hmp : matchPrefix symAt (r + 1) = prev ++ prev.map (· + 2 ^ r) := by
         unfold matchPrefix
         rw [ite_eq_right h0, ite_eq_right h1]
@@ -3315,14 +3319,16 @@ private theorem expandStep_spec (symAt : ℕ → ℕ) (qRightBase bufBase d2 r :
         exact ⟨hdup_safe, hfit_len2⟩⟩, ?_⟩
       unfold expandStep
       simp only [pure_bind]
-      refine (Memory.FramedTriple.read_bind hq_fr ?_).mono (by omega) fun _ _ => id
-      rw [ite_eq_right (hsym_mem ▸ h0), ite_eq_right (hsym_mem ▸ h1)]
-      exact Memory.FramedTriple.call hdup_ft subset_rfl fun _ t' ht' _ =>
-        Memory.FramedTriple.pure (c := 0)
-          ⟨rfl, by dsimp only; rw [hmp, List.length_append, List.length_map], hpow2_eq, ht'.1,
-            fun m hm => by
-              simp only [hmp] at hm ⊢
-              exact ht'.2 m hm⟩
+      eapply Memory.FramedTriple.mono (hQ := fun _ _ => id)
+      · apply Memory.FramedTriple.read_bind hq_fr
+        rw [ite_eq_right (hsym_mem ▸ h0), ite_eq_right (hsym_mem ▸ h1)]
+        exact Memory.FramedTriple.call hdup_ft subset_rfl fun _ t' ht' _ =>
+          Memory.FramedTriple.pure (c := 0)
+            ⟨rfl, by dsimp only [st, prev]; rw [hmp, List.length_append, List.length_map],
+              hpow2_eq, ht'.1, fun m hm => by
+                simp only [hmp] at hm ⊢
+                exact ht'.2 m hm⟩
+      · omega
 
 private theorem pmExpand_spec (symAt : ℕ → ℕ) (qRightBase bufBase d2 : ℕ) {w : ℕ}
     (s₂ : Memory.State)
@@ -3613,7 +3619,7 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
     dsimp only [PMQueryStepSafe]
     rw [hr_res, hr_st]
     exact ⟨hfit_env.1, hfit_env.2.1.of_le (by dsimp only [qVecBase, qDataBase, d, d2] at *; omega),
-      hr_safe, hfit_env.2.1.of_le (by dsimp only [rowBase, d, d2] at *; omega),
+      hr_safe, hfit_env.2.1.of_le (by dsimp only [rowBase, ternU, d, d2] at *; omega),
       hexp_safe, hsum_safe', hfit_env.2.1.of_le (by omega), hfit_env.2.1.of_le (by omega)⟩, ?_⟩
   have hlen_le_pow : ((Memory.spec 0).clientResult t₂ expProg).len ≤ 2 ^ d2 :=
     hexp_post.2.1 ▸ length_matchPrefix_le symRight d2
@@ -3625,20 +3631,24 @@ private theorem pmQueryStep_spec (I : PartialMatchInstance)
     eapply Memory.FramedTriple.write_bind_of_mem (by dsimp [d, d2] at *; omega)
       (hfit_env.1.of_le (by omega)) (Or.inl ⟨le_rfl, by omega⟩)
     eapply Memory.FramedTriple.seq (hexp_ft.frame_mono Set.subset_union_left) subset_rfl
-    exact Memory.FramedTriple.call (c₂ := 1 + 0)
+    refine Memory.FramedTriple.call
       (hsum_ft'.mono (Nat.mul_le_mul_left 2 hlen_le_pow) fun _ _ => id) (Set.empty_subset _)
-      fun sumSt t₄ hsum_post _ => hsum_post.1 ▸ Memory.FramedTriple.write_bind_of_mem (by omega)
-        (hfit_env.2.2.of_le (hsum_post.2 ▸ List.countP_le_length)) (Or.inr ⟨by omega, by omega⟩)
-        (Memory.FramedTriple.pure (c := 0) ⟨rfl, hexp_post.1, by
-          rw [Function.update_of_ne (by omega),
-            hexp_mod.2 outBase (by dsimp [t₂]; omega) (by simp [Set.mem_Ico]; omega)]
-          exact (Function.update_of_ne (by omega) _ _).trans ht_out0, fun r hr => by
-          rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hlt | rfl
-          · rw [Function.update_of_ne (by omega),
-              hexp_mod.2 (outBase + 1 + r) (by dsimp [t₂]; omega) (by simp [Set.mem_Ico]; omega)]
-            exact (Function.update_of_ne (by omega) _ _).trans (ht_prev r hlt)
-          · rw [Function.update_self, hsum_post.2,
-              splitMatch_countP_eq_sharpPartialMatch I hd1_le hj]⟩)
+      fun sumSt t₄ hsum_post _ => ?_
+    rw [hsum_post.1]
+    refine Memory.FramedTriple.write_bind_of_mem (by omega)
+      (hfit_env.2.2.of_le (hsum_post.2 ▸ List.countP_le_length)) (Or.inr ⟨by omega, by omega⟩)
+      (Memory.FramedTriple.pure (c := 0) ⟨rfl, hexp_post.1, by
+        dsimp only
+        rw [Function.update_of_ne (by omega),
+          hexp_mod.2 outBase (by dsimp [t₂]; omega) (by simp [Set.mem_Ico]; omega)]
+        exact (Function.update_of_ne (by omega) _ _).trans ht_out0, fun r hr => by
+        dsimp only
+        rcases Nat.lt_succ_iff_lt_or_eq.mp hr with hlt | rfl
+        · rw [Function.update_of_ne (by omega),
+            hexp_mod.2 (outBase + 1 + r) (by dsimp [t₂]; omega) (by simp [Set.mem_Ico]; omega)]
+          exact (Function.update_of_ne (by omega) _ _).trans (ht_prev r hlt)
+        · rw [Function.update_self, hsum_post.2,
+            splitMatch_countP_eq_sharpPartialMatch I hd1_le hj]⟩)
   · have : d1 + d2 = d := Nat.add_sub_of_le hd1_le
     omega
 
@@ -3701,16 +3711,14 @@ private theorem pmQuery_spec (I : PartialMatchInstance) (d1 dataBase baseG bufBa
 private theorem splitZetaCore_budget_le (n q d d1 : ℕ) (hd1 : d1 ≤ d) :
     let d2 := d - d1
     let tableSize := 3 ^ d1 * 2 ^ d2
-    d1 + (0 + (tableSize + (2 ^ d2 + ((q + 1) +
-      ((d + 3) * n + ((1 + 3 * (tableSize / 3)) * d1 +
-        (1 + (4 * (d + 2 ^ d2 + 1) * q + 0)))))))) ≤
+    d1 + tableSize + 4 + (d + 3) * n + (1 + 3 * (tableSize / 3)) * d1 +
+        4 * (d + 2 ^ d2 + 1) * q ≤
       8 * (n * (d + 1) + (d1 + 1) * tableSize + q * (d + 2 ^ d2 + 1) + 1) := by
   intro d2 tableSize
   have hp3_pos : 1 ≤ 3 ^ d1 := Nat.one_le_pow d1 3 (by decide)
   have htbl_pos : 1 ≤ tableSize := Nat.mul_pos hp3_pos (Nat.two_pow_pos d2)
-  have hp2_le_tbl : 2 ^ d2 ≤ tableSize := Nat.le_mul_of_pos_left _ hp3_pos
   have hd1_mul : d1 ≤ d1 * tableSize := Nat.le_mul_of_pos_right _ htbl_pos
-  have hq_le : q ≤ q * (d + 2 ^ d2 + 1) := Nat.le_mul_of_pos_right _ (by omega)
+  have hq_le : q ≤ q * (d + 2 ^ d2 + 1) := Nat.le_mul_of_pos_right q (Nat.succ_pos _)
   have hsc_cost : (d + 3) * n ≤ 3 * (n * (d + 1)) := by
     have : 0 ≤ n * d := Nat.zero_le _
     linarith [show (d + 3) * n = n * d + 3 * n by ring,
@@ -3905,8 +3913,10 @@ private theorem splitZetaCoreProg_spec (I : PartialMatchInstance) (d1In dataBase
           (fun j hj => ht.2 j (by simpa [sharpPartialMatch] using hj)),
          hfit_allocOut.of_le
            (by simp only [sharpPartialMatch, List.length_map, outBase, s₄]; omega)⟩
-  · simpa only [budget, tableSize, d2, mul_assoc] using
-      splitZetaCore_budget_le I.db.length I.queries.length d d1 (min_le_right _ _)
+  · have hbd := splitZetaCore_budget_le I.db.length I.queries.length d d1 (min_le_right _ _)
+    dsimp only [budget, tableSize, d2] at hbd ⊢
+    rw [← mul_assoc (d1 + 1) (3 ^ d1) (2 ^ (d - d1))] at hbd
+    omega
 
 /-! #### 6. Top-level Flat & Autonomous Split-Zeta Wrappers -/
 
@@ -3934,7 +3944,6 @@ private theorem splitZetaFlatProg_realizes :
   realize [splitZetaCoreProg_realizes]
   · exact h.1
   · exact h.2
-  · exact le_rfl
 
 private def splitZetaAutoProg (hdr : OVHeader) : Memory.Prog ℕ := do
   let d1 ← optSplitProg (hdr.d, hdr.nB)
@@ -3954,7 +3963,6 @@ private theorem splitZetaAutoProg_realizes :
   · exact h.2.1
   · exact h.1
   · exact h.2.2
-  · omega
 
 end SplitZetaImpl
 
@@ -4138,7 +4146,9 @@ theorem exists_sharpPartialMatch_subquad_program :
         have hd1_le : d1 ≤ d1 * (3 ^ d1 * 2 ^ (d - d1)) :=
           Nat.le_mul_of_pos_right _ htbl_pos_d1
         have hd_split : d = d1 + (d - d1) := (Nat.add_sub_of_le (min_le_left _ _)).symm
-        dsimp only [d, d1] at hd2_le hd1_le hd_split ⊢
+        have hmul_eq : (d1 + 1) * 3 ^ d1 * 2 ^ (d - d1) =
+            d1 * (3 ^ d1 * 2 ^ (d - d1)) + 3 ^ d1 * 2 ^ (d - d1) := by ring
+        dsimp only [d, d1] at hd2_le hd1_le hd_split hmul_eq ⊢
         nlinarith)
   refine ⟨r, 10 * C₀, prog, hnw, hrf, hcomp.mono (fun I _ => ?_) (fun _ _ h => h)⟩
   dsimp only
