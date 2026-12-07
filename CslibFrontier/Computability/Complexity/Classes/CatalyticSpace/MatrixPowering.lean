@@ -37,7 +37,8 @@ nonnegative integer matrices and exact power-of-two threshold testing:
   register (`Cslib.Catalytic.extractBit_zmod_add`), deciding the strict threshold `2 ^ thr < val`,
   and restoring the entire catalytic tape bit-for-bit identically to its arbitrary initial content
   `τ`.
-* **`Cslib.Complexity.MatPowThreshold_mem_CL`**: **`MatPowThreshold ∈ CL encMatPowThreshold`**,
+* **`Cslib.Complexity.CatalyticStep.MatPowThreshold_mem_CL`**:
+  **`MatPowThreshold ∈ Cslib.Complexity.CatalyticStep.CL encMatPowThreshold`**,
   following Buhrman, Cleve, Koucký, Loff, and Speelman [BuhrmanCleveKouckyLoffSpeelman2014].
 
 ## Main definitions
@@ -51,7 +52,8 @@ nonnegative integer matrices and exact power-of-two threshold testing:
 
 * `Cslib.Complexity.matPowThresholdCatProgram_reaches`: catalytic execution with exact tape
   restoration and exact threshold verdict.
-* `Cslib.Complexity.MatPowThreshold_mem_CL`: **`MatPowThreshold ∈ CL encMatPowThreshold`**.
+* `Cslib.Complexity.CatalyticStep.MatPowThreshold_mem_CL`:
+  **`MatPowThreshold ∈ Cslib.Complexity.CatalyticStep.CL encMatPowThreshold`**.
 
 ## References
 
@@ -291,7 +293,9 @@ private theorem zmod_toMatrix_pow_val (u v : Fin I.n) :
 
 end MatPowThresholdInstance
 
-/-- Encoding of `MatPowThresholdInstance` as a Boolean word. -/
+/-- Unary header `1^n 0 1^s 0 1^t 0 1^steps 0 1^thr 0` plus row-major two-bit matrix encoding of
+`MatPowThresholdInstance`. Encoding the scalar parameters in unary keeps `bitWidth` and
+`2 ^ Nat.clog 2 steps` polynomial in the input length. -/
 @[expose] def encMatPowThreshold : MatPowThresholdInstance ↪ List Bool where
   toFun := MatPowThresholdInstance.encode
   inj' := MatPowThresholdInstance.encode_injective
@@ -3246,8 +3250,11 @@ theorem matPowThresholdCatProgram_reaches (I : MatPowThresholdInstance) (τ : Li
     · simp only [hmem, ↓reduceIte, decide_false]
       rfl
 
-/-- **Catalytic `ZMod (2 ^ m)` matrix powering threshold lies in `CL`**
-(`MatPowThreshold ∈ CL encMatPowThreshold`) [BuhrmanCleveKouckyLoffSpeelman2014]. -/
+namespace CatalyticStep
+
+/-- **Catalytic `ZMod (2 ^ m)` matrix powering threshold lies in `CatalyticStep.CL`**
+(`MatPowThreshold ∈ Cslib.Complexity.CatalyticStep.CL encMatPowThreshold`)
+[BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem MatPowThreshold_mem_CL : MatPowThreshold ∈ CL encMatPowThreshold := by
   refine matPowThresholdCatProgram.mem_CL 18 matPowThresholdCatPoly fun I τ hlen => ?_
   have hcat_fits : (2 * Nat.clog 2 I.steps + 1) * I.n * I.n * I.bitWidth ≤ τ.length := by
@@ -3274,5 +3281,7 @@ theorem MatPowThreshold_mem_CL : MatPowThreshold ∈ CL encMatPowThreshold := by
         = (2 * Nat.clog 2 I.steps + 1) * (I.n * I.n) * I.bitWidth := by ring
       _ ≤ (2 * N + 1) * N * (2 * N ^ 2 + 3 * N + 2) := Nat.mul_le_mul h12 h3
   exact matPowThresholdCatProgram_reaches I τ hcat_fits
+
+end CatalyticStep
 
 end Cslib.Complexity

@@ -10,19 +10,18 @@ module
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.NL
 import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 
-/-! # Tests for logspace-reduction closure of `CL`, `NL ⊆ CL`, `coNL ⊆ CL`, and `NC¹ ⊆ CL`
+/-! # Tests for logspace-reduction closure of `CL`, `NL ⊆ CL`, and `coNL ⊆ CL`
 
 Concrete graph boundary witnesses for `STCON` (multi-hop directed reachability, asymmetric
 directionality, and `s = t` reflexivity with empty adjacency) and concrete language membership
-witnesses exercising `LogSpaceReducible.mem_CL`, `NL_subset_CL`, `coNL_subset_CL`, and
-`LUniformNC_one_subset_CL`.
+witnesses exercising `LogSpaceReducible.mem_CL`, `CatalyticStep.NL_subset_CL`, and
+`CatalyticStep.coNL_subset_CL`.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.NL
 
 open Cslib.Complexity
 open Cslib.Complexity.CatalyticStep
-open Cslib.Circuits.Boolean
 open Turing.MultiTapeTM
 
 /-- Directed 3-vertex path `0 → 1 → 2` accepts `(0, 2)` while rejecting the reverse query `(2, 0)`
@@ -48,13 +47,13 @@ example :
     · simp [STCONInstance.Adj, pathRevNo, adjPath] at hw
   · rw [mem_STCON]
 
-/-- Concrete membership witnesses: both `STCON` and `STCONᶜ` lie in `CL encSTCON`, and the
-identity reduction preserves `CL` membership via `LogSpaceReducible.mem_CL`. -/
-example : STCON ∈ CL encSTCON ∧ STCONᶜ ∈ CL encSTCON ∧
-    LogspaceUniformNC 1 ⊆ CL encBits := by
+/-- Concrete membership witnesses: both `STCON` and `STCONᶜ` lie in `CatalyticStep.CL encSTCON`,
+and the identity reduction preserves `CatalyticStep.CL` membership via
+`LogSpaceReducible.mem_CL`. -/
+example : STCON ∈ CL encSTCON ∧ STCONᶜ ∈ CL encSTCON := by
   have hstcon : STCON ∈ CL encSTCON := NL_subset_CL STCON.mem_NL
   have hcompl : STCONᶜ ∈ CL encSTCON :=
     coNL_subset_CL (show (STCONᶜ)ᶜ ∈ NL encSTCON by simpa using STCON.mem_NL)
-  exact ⟨(LogSpaceReducible.refl encSTCON STCON).mem_CL hstcon, hcompl, LUniformNC_one_subset_CL⟩
+  exact ⟨(LogSpaceReducible.refl encSTCON STCON).mem_CL hstcon, hcompl⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.NL

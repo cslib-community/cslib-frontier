@@ -14,7 +14,7 @@ import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPower
 
 Concrete boundary and membership witnesses for `MatPowThresholdInstance`, `encMatPowThreshold`,
 `MatPowThreshold`, iterative catalytic squaring (`matPowIterStep`), streaming bit extraction
-(`extractBit`), `matPowThresholdCatProgram_reaches`, and `MatPowThreshold_mem_CL`.
+(`extractBit`), `matPowThresholdCatProgram_reaches`, and `CatalyticStep.MatPowThreshold_mem_CL`.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering

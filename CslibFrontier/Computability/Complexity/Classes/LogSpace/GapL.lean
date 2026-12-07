@@ -46,15 +46,18 @@ This module introduces the logarithmic-space gap, exact-counting, and unbounded-
 probabilistic classes built on native counting machines (`Cslib.Complexity.SharpL` /
 `Turing.MultiTapeCTM.CountsInLogSpace`) and native fair-coin logspace machines
 (`Turing.MultiTapePTM`, matching `Cslib.Complexity.BPL` with strict-majority acceptance as in
-`Cslib.Complexity.PP`) [AllenderOgihara1996, Propositions 2–3],
-[FennerFortnowKurtz1994], [Gill1977]:
+`Cslib.Complexity.PP`) [AllenderOgihara1996], [FennerFortnowKurtz1994], [Gill1977]:
 
 * **`Cslib.Complexity.GapL`**: differences `f₁ - f₂ : α → ℤ` of two `#L` functions.
 * **`Cslib.Complexity.CeqL`** (`C_=L`) and **`Cslib.Complexity.coCeqL`**: zero sets and nonzero
   sets of `GapL` functions (equivalently equality / inequality of two `#L` functions).
 * **`Cslib.Complexity.PL`**: unbounded-error probabilistic logarithmic space, defined natively on
-  halting fair-coin logspace machines (`MultiTapePTM`) accepting by strict majority
-  (`2 ^ t < 2 * M.acceptCoins (enc a) t`).
+  halting fair-coin logspace machines (`MultiTapePTM`, following the all-branches-halting model of
+  #474) accepting by strict majority (`2 ^ t < 2 * M.acceptCoins (enc a) t`). Because every branch
+  halts in logarithmic space, every `PL` machine automatically admits a polynomial clock
+  (`Cslib.Complexity.exists_polyClock_of_mem_PL`); thus `Cslib.Complexity.PL` formalizes the
+  polynomial-time-bounded class `PL(poly)` rather than Gill's unbounded-time almost-surely-halting
+  model [Gill1977], and the equivalence `PL = PL(poly)` is not formalized here.
 
 We prove full semiring closure of `SharpL` (`Cslib.Complexity.SharpL.subsemiring`) on native
 `MultiTapeCTM`s without inflating work space beyond `O(log n)`:
@@ -68,8 +71,7 @@ We prove full semiring closure of `SharpL` (`Cslib.Complexity.SharpL.subsemiring
 
 From these closure laws we bundle `Cslib.Complexity.GapL.subring`, prove union and intersection
 closure of `CeqL`, prove `BPL ⊆ PL`, and establish the Allender–Ogihara exact gap characterization
-**`A ∈ PL enc ↔ ∃ g ∈ GapL enc, ∀ a, a ∈ A ↔ 0 < g a`**
-[AllenderOgihara1996, Proposition 3] on native machines
+**`A ∈ PL enc ↔ ∃ g ∈ GapL enc, ∀ a, a ∈ A ↔ 0 < g a`** [AllenderOgihara1996] on native machines
 by compiling clocked compact-configuration query machines via
 `Turing.NondeterministicQueryMachine.exists_routines`. This yields complement closure of `PL` and
 the canonical inclusion chains `L ⊆ RL ⊆ BPL ⊆ PL` and `L ⊆ NL = UL ⊆ CeqL ⊆ PL`.
@@ -81,16 +83,15 @@ the canonical inclusion chains `L ⊆ RL ⊆ BPL ⊆ PL` and `L ⊆ NL = UL ⊆ 
 * `Cslib.Complexity.GapL.subring`: `GapL` as a subring of `α → ℤ`.
 * `Cslib.Complexity.CeqL`, `Cslib.Complexity.coCeqL`: exact logspace counting `C_=L` and its
   complement class `coC_=L`.
-* `Cslib.Complexity.PL`: unbounded-error probabilistic logarithmic space on `MultiTapePTM`.
+* `Cslib.Complexity.PL`: unbounded-error probabilistic logarithmic space on all-branches-halting
+  `MultiTapePTM` (`PL(poly)`, #474).
 
 ## Main results
 
 * `Cslib.Complexity.SharpL.zero_mem`, `SharpL.one_mem`, `SharpL.add_mem`, `SharpL.mul_mem`,
-  `SharpL.natCast_mem`, `SharpL.pow_mem`, `SharpL.sum_mem`, `SharpL.prod_mem`,
   `SharpL.indicator_mem_of_mem_NL`.
-* `Cslib.Complexity.GapL.zero_mem`, `GapL.one_mem`, `GapL.natCast_mem`, `GapL.intCast_mem`,
-  `GapL.neg_mem`, `GapL.add_mem`, `GapL.sub_mem`, `GapL.mul_mem`, `GapL.pow_mem`,
-  `GapL.sum_mem`, `GapL.prod_mem`.
+* `Cslib.Complexity.GapL.zero_mem`, `GapL.one_mem`, `GapL.natCast_mem`,
+  `GapL.neg_mem`, `GapL.add_mem`, `GapL.mul_mem`.
 * `Cslib.Complexity.mem_CeqL_iff_exists_SharpL`, `mem_coCeqL_iff_exists_GapL`, `union_mem_CeqL`,
   `inter_mem_CeqL`, `NL_subset_CeqL`.
 * `Cslib.Complexity.BPL_subset_PL`, `exists_polyClock_of_mem_PL`,
@@ -1597,25 +1598,6 @@ theorem SharpL.mem_subsemiring {enc : α ↪ List Bool} {f : α → ℕ} :
     f ∈ SharpL.subsemiring enc ↔ f ∈ SharpL enc :=
   Iff.rfl
 
-/-- Every constant natural-number function belongs to `SharpL`. -/
-theorem SharpL.natCast_mem {enc : α ↪ List Bool} (m : ℕ) : (m : α → ℕ) ∈ SharpL enc :=
-  _root_.natCast_mem (SharpL.subsemiring enc) m
-
-/-- `SharpL` is closed under natural-number powers. -/
-theorem SharpL.pow_mem {enc : α ↪ List Bool} {f : α → ℕ} (hf : f ∈ SharpL enc) (m : ℕ) :
-    f ^ m ∈ SharpL enc :=
-  (SharpL.subsemiring enc).pow_mem hf m
-
-/-- `SharpL` is closed under finite sums. -/
-theorem SharpL.sum_mem {enc : α ↪ List Bool} {ι : Type*} (s : Finset ι) {f : ι → α → ℕ}
-    (h : ∀ i ∈ s, f i ∈ SharpL enc) : ∑ i ∈ s, f i ∈ SharpL enc :=
-  (SharpL.subsemiring enc).sum_mem h
-
-/-- `SharpL` is closed under finite products. -/
-theorem SharpL.prod_mem {enc : α ↪ List Bool} {ι : Type*} (s : Finset ι) {f : ι → α → ℕ}
-    (h : ∀ i ∈ s, f i ∈ SharpL enc) : ∏ i ∈ s, f i ∈ SharpL enc :=
-  (SharpL.subsemiring enc).prod_mem h
-
 open Classical in
 /-- Every `NL` language has its `{0, 1}` indicator function in `SharpL` (via Hoza's `NL = UL`). -/
 theorem SharpL.indicator_mem_of_mem_NL {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ NL enc) :
@@ -1637,13 +1619,9 @@ end SharpLClosure
 /-! ### 2. `GapL = #L - #L` and ring closure -/
 
 /-- **`GapL`**: integer-valued functions expressible as the difference `f₁ - f₂` of two `#L`
-functions [AllenderOgihara1996, Proposition 2], [FennerFortnowKurtz1994]. -/
+functions [AllenderOgihara1996], [FennerFortnowKurtz1994]. -/
 @[expose] def GapL (enc : α ↪ List Bool) : Set (α → ℤ) :=
   {g | ∃ f₁ ∈ SharpL enc, ∃ f₂ ∈ SharpL enc, ∀ a, g a = (f₁ a : ℤ) - (f₂ a : ℤ)}
-
-theorem mem_GapL {enc : α ↪ List Bool} {g : α → ℤ} :
-    g ∈ GapL enc ↔ ∃ f₁ ∈ SharpL enc, ∃ f₂ ∈ SharpL enc, ∀ a, g a = (f₁ a : ℤ) - (f₂ a : ℤ) :=
-  Iff.rfl
 
 namespace GapL
 
@@ -1719,20 +1697,6 @@ theorem sub_mem {g₁ g₂ : α → ℤ} (hg₁ : g₁ ∈ GapL enc) (hg₂ : g�
 theorem intCast_mem (m : ℤ) : (m : α → ℤ) ∈ GapL enc :=
   _root_.intCast_mem (subring enc) m
 
-/-- `GapL` is closed under natural-number powers. -/
-theorem pow_mem {g : α → ℤ} (hg : g ∈ GapL enc) (m : ℕ) : (g ^ m) ∈ GapL enc :=
-  (subring enc).pow_mem hg m
-
-/-- `GapL` is closed under finite sums. -/
-theorem sum_mem {ι : Type*} (s : Finset ι) {g : ι → α → ℤ} (h : ∀ i ∈ s, g i ∈ GapL enc) :
-    ∑ i ∈ s, g i ∈ GapL enc :=
-  (subring enc).sum_mem h
-
-/-- `GapL` is closed under finite products. -/
-theorem prod_mem {ι : Type*} (s : Finset ι) {g : ι → α → ℤ} (h : ∀ i ∈ s, g i ∈ GapL enc) :
-    ∏ i ∈ s, g i ∈ GapL enc :=
-  (subring enc).prod_mem h
-
 end GapL
 
 /-! ### 3. `C=L` (`CeqL`) and `coC=L` -/
@@ -1742,12 +1706,9 @@ section CeqLSection
 variable {enc : α ↪ List Bool} {A B : Set α}
 
 /-- **`C=L`** (`CeqL`): languages that are zero sets of `GapL` functions
-[AllenderOgihara1996, Section 2], [FennerFortnowKurtz1994]. -/
+[AllenderOgihara1996], [FennerFortnowKurtz1994]. -/
 @[expose] def CeqL (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ g ∈ GapL enc, ∀ a, a ∈ A ↔ g a = 0}
-
-theorem mem_CeqL : A ∈ CeqL enc ↔ ∃ g ∈ GapL enc, ∀ a, a ∈ A ↔ g a = 0 :=
-  Iff.rfl
 
 /-- A language is in `C=L` iff membership is equality of two `#L` counts. -/
 theorem mem_CeqL_iff_exists_SharpL :
@@ -1760,9 +1721,6 @@ theorem mem_CeqL_iff_exists_SharpL :
 /-- The complement class **`coC=L`**. -/
 @[expose] def coCeqL (enc : α ↪ List Bool) : Set (Set α) :=
   {A | Aᶜ ∈ CeqL enc}
-
-theorem mem_coCeqL : A ∈ coCeqL enc ↔ Aᶜ ∈ CeqL enc :=
-  Iff.rfl
 
 /-- `coC=L` consists of the nonzero sets of `GapL` functions. -/
 theorem mem_coCeqL_iff_exists_GapL :
@@ -1797,15 +1755,8 @@ theorem inter_mem_CeqL (hA : A ∈ CeqL enc) (hB : B ∈ CeqL enc) : A ∩ B ∈
 `{0, 1}` indicator in `#L`, which vanishes precisely on `A`. -/
 theorem NL_subset_CeqL : NL enc ⊆ CeqL enc := by
   intro A hA
-  obtain ⟨f, hf, -, hiff⟩ := NL_subset_UL (compl_mem_NL hA)
-  refine ⟨fun a => (f a : ℤ), GapL.natCast_mem hf, fun a => ?_⟩
-  have h := hiff a
-  simp only [Set.mem_compl_iff] at h
-  have hzero : a ∈ A ↔ f a = 0 := by
-    constructor
-    · intro ha; by_contra hne; exact (h.2 (Nat.pos_of_ne_zero hne)) ha
-    · intro hz; by_contra hna; exact absurd hz (Nat.ne_of_gt (h.1 hna))
-  simpa only [Int.natCast_eq_zero] using hzero
+  refine ⟨_, GapL.natCast_mem (SharpL.indicator_mem_of_mem_NL (compl_mem_NL hA)), fun a => ?_⟩
+  by_cases ha : a ∈ A <;> simp [ha]
 
 end CeqLSection
 
@@ -1816,22 +1767,20 @@ section PLMachine
 variable {enc : α ↪ List Bool} {A : Set α}
 
 /-- **Unbounded-error probabilistic logarithmic space (`PL`)** [Gill1977],
-[AllenderOgihara1996, Proposition 3]: languages decided by a fair-coin logarithmic-space machine
-(`Turing.MultiTapePTM`, the same machine and halting model as `Cslib.Complexity.BPL`) with
-strict-majority acceptance (`2 ^ t < 2 * M.acceptCoins (enc a) t`, ties reject, matching
-`Cslib.Complexity.PP`). -/
+[AllenderOgihara1996]: languages decided by a fair-coin logarithmic-space machine
+(`Turing.MultiTapePTM`, following the all-branches-halting model of #474 shared with
+`Cslib.Complexity.BPL`) with strict-majority acceptance (`2 ^ t < 2 * M.acceptCoins (enc a) t`,
+ties reject, matching `Cslib.Complexity.PP`).
+
+Because every branch halts within logarithmic space, every `PL` machine automatically admits a
+polynomial clock (`exists_polyClock_of_mem_PL`); this definition therefore corresponds to the
+polynomial-time-bounded class `PL(poly)` rather than Gill's unbounded-time almost-surely-halting
+model, and the equivalence `PL = PL(poly)` is not formalized here. -/
 @[expose] def PL (enc : α ↪ List Bool) : Set (Set α) :=
   {A | ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c : ℕ),
     ∀ a, M.toNTM.RunsInSpace (enc a) (c * (Nat.log2 (enc a).length + 1)) ∧
       ∃ t, M.toNTM.RunsInTime (enc a) t ∧
         (a ∈ A ↔ 2 ^ t < 2 * M.acceptCoins (enc a) t)}
-
-theorem mem_PL : A ∈ PL enc ↔
-    ∃ (k : ℕ) (State : Type) (_ : Finite State) (M : MultiTapePTM k Bool State) (c : ℕ),
-      ∀ a, M.toNTM.RunsInSpace (enc a) (c * (Nat.log2 (enc a).length + 1)) ∧
-        ∃ t, M.toNTM.RunsInTime (enc a) t ∧
-          (a ∈ A ↔ 2 ^ t < 2 * M.acceptCoins (enc a) t) :=
-  Iff.rfl
 
 /-- **`BPL ⊆ PL`**: every bounded-error probabilistic logspace machine decides its language by
 strict majority on the same machine and clock. -/
@@ -2173,7 +2122,7 @@ private theorem plClock_mem_SharpL {k : ℕ} {State : Type} [Finite State]
 
 /-- **Direction 1 of Allender–Ogihara (`PL ⊆ (GapL > 0)`)**: every language in native
 probabilistic logspace `PL` is the positivity set of a `GapL` function
-[AllenderOgihara1996, Proposition 3]. -/
+[AllenderOgihara1996]. -/
 private theorem exists_GapL_of_mem_PL {enc : α ↪ List Bool} {A : Set α} (hA : A ∈ PL enc) :
     ∃ g ∈ GapL enc, ∀ a, a ∈ A ↔ 0 < g a := by
   obtain ⟨k, State, hfin, M, c, d, hlog, hiff⟩ := exists_polyClock_of_mem_PL hA
@@ -3752,7 +3701,7 @@ private theorem gapPosNQM_root_bias {k₁ k₂ : ℕ} {S₁ S₂ : Type} [Fintyp
 
 /-- **Direction 2 of Allender–Ogihara (`(GapL > 0) ⊆ PL`)**: any language defined by strict
 inequality `f₂ a < f₁ a` of two `#L` functions belongs to native probabilistic logspace `PL`
-[AllenderOgihara1996, Proposition 3]. -/
+[AllenderOgihara1996]. -/
 private theorem mem_PL_of_exists_SharpL_lt {enc : α ↪ List Bool} {A : Set α}
     {f₁ f₂ : α → ℕ} (hf₁ : f₁ ∈ SharpL enc) (hf₂ : f₂ ∈ SharpL enc)
     (hiff : ∀ a, a ∈ A ↔ f₂ a < f₁ a) : A ∈ PL enc := by
@@ -3828,14 +3777,14 @@ variable {enc : α ↪ List Bool} {A : Set α}
 
 /-- **Allender–Ogihara characterization of `PL`**: a language belongs to native probabilistic
 logarithmic space `PL` iff it is the strict positivity set `{a | 0 < g a}` of some `GapL` function
-[AllenderOgihara1996, Proposition 3]. -/
+[AllenderOgihara1996]. -/
 theorem mem_PL_iff_exists_GapL :
     A ∈ PL enc ↔ ∃ g ∈ GapL enc, ∀ a, a ∈ A ↔ 0 < g a :=
   ⟨exists_GapL_of_mem_PL, fun ⟨_, ⟨f₁, hf₁, f₂, hf₂, hg⟩, hA⟩ =>
     mem_PL_of_exists_SharpL_lt hf₁ hf₂ fun a => by simpa [hg a, sub_pos] using hA a⟩
 
 /-- A language is in `PL` iff membership is strict inequality `f₂ a < f₁ a` of two `#L` counts
-[AllenderOgihara1996, Proposition 3]. -/
+[AllenderOgihara1996]. -/
 theorem mem_PL_iff_exists_SharpL :
     A ∈ PL enc ↔ ∃ f₁ ∈ SharpL enc, ∃ f₂ ∈ SharpL enc, ∀ a, a ∈ A ↔ f₂ a < f₁ a :=
   mem_PL_iff_exists_GapL.trans
@@ -3845,7 +3794,7 @@ theorem mem_PL_iff_exists_SharpL :
       ⟨_, GapL.natCast_sub_natCast_mem hf₁ hf₂, fun a => by simpa [sub_pos] using hA a⟩⟩
 
 /-- **`C=L ⊆ PL`**: for integer `g`, `g a = 0 ↔ 0 < 1 - g a ^ 2`
-[AllenderOgihara1996, Proposition 3]. -/
+[AllenderOgihara1996]. -/
 theorem CeqL_subset_PL : CeqL enc ⊆ PL enc := by
   rintro A ⟨g, hg, hA⟩
   refine mem_PL_iff_exists_GapL.mpr
@@ -3855,7 +3804,7 @@ theorem CeqL_subset_PL : CeqL enc ⊆ PL enc := by
     fun _ => by nlinarith [sq_nonneg (g a - 1), sq_nonneg (g a + 1)]⟩
 
 /-- **`PL` is closed under complement**: for integer `g`, `g a ≤ 0 ↔ 0 < 1 - 2 * g a`
-[AllenderOgihara1996, Proposition 3]. -/
+[AllenderOgihara1996]. -/
 theorem compl_mem_PL (hA : A ∈ PL enc) : Aᶜ ∈ PL enc := by
   obtain ⟨g, hg, hA⟩ := mem_PL_iff_exists_GapL.mp hA
   refine mem_PL_iff_exists_GapL.mpr

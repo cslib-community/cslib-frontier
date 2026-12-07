@@ -11,7 +11,6 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepModel
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Complement
-public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 import CslibFrontier.Computability.Catalytic.TransparentProgram
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.StepMachine
 import CslibFrontier.Computability.Complexity.Classes.CatalyticSpace.MatrixPowering
@@ -26,7 +25,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Run
 
 /-!
-# Logspace-reduction closure of `CL`, `NL ⊆ CL`, `coNL ⊆ CL`, and `L`-uniform `NC¹ ⊆ CL`
+# Logspace-reduction closure of `CL`, `NL ⊆ CL`, and `coNL ⊆ CL`
 
 This module proves that deterministic catalytic logarithmic space
 (`Cslib.Complexity.CatalyticStep.CL`) is closed under logspace many-one reductions
@@ -39,14 +38,13 @@ This module proves that deterministic catalytic logarithmic space
    the stripped machine `stripCatTM tmB`, recomputing each symbol of `encB (f a)` on demand via
    `Universal.emitScan` while gating physical catalytic reads and flips strictly inside `[0, cY)`.
 
-Combining `LogSpaceReducible.mem_CL` with `MatPowThreshold_mem_CL`, a logspace reduction from
-`STCON` to `MatPowThreshold`, `STCON.logSpaceReducible_of_mem_NL`, `compl_mem_CL_iff`, and
-`LogspaceUniformNC_one_subset_L` yields unconditional inclusions:
+Combining `LogSpaceReducible.mem_CL` with `CatalyticStep.MatPowThreshold_mem_CL`, a logspace
+reduction from `STCON` to `MatPowThreshold`, `STCON.logSpaceReducible_of_mem_NL`, and
+`compl_mem_CL_iff` yields unconditional inclusions into `Cslib.Complexity.CatalyticStep.CL`:
 
-* `Cslib.Complexity.LogSpaceReducible.mem_CL`: logspace-reduction closure of `CL`.
-* `Cslib.Complexity.NL_subset_CL`: **`NL ⊆ CL`**.
-* `Cslib.Complexity.coNL_subset_CL`: **`coNL ⊆ CL`**.
-* `Cslib.Complexity.LUniformNC_one_subset_CL`: **`L`-uniform `NC¹ ⊆ CL`**.
+* `Cslib.Complexity.LogSpaceReducible.mem_CL`: logspace-reduction closure of `CatalyticStep.CL`.
+* `Cslib.Complexity.CatalyticStep.NL_subset_CL`: **`NL ⊆ CL`**.
+* `Cslib.Complexity.CatalyticStep.coNL_subset_CL`: **`coNL ⊆ CL`**.
 
 ## References
 
@@ -2177,7 +2175,7 @@ private theorem reduceSim_phase0_desc {kF : ℕ} {StateF : Type} [Fintype StateF
     simp [simulate, stepOut_iterate_eq]
   simpa [h2, dF, xF] using h1
 
-/-- **`CL` is closed under logspace many-one reductions.** -/
+/-- **`Cslib.Complexity.CatalyticStep.CL` is closed under logspace many-one reductions.** -/
 theorem LogSpaceReducible.mem_CL {α β : Type} {encA : α ↪ List Bool} {encB : β ↪ List Bool}
     {A : Set α} {B : Set β} (hAB : LogSpaceReducible encA encB A B) (hB : B ∈ CL encB) :
     A ∈ CL encA := by
@@ -2593,19 +2591,21 @@ private theorem stcon_logSpaceReducible_matPowThreshold :
     LogSpaceReducible encSTCON encMatPowThreshold STCON MatPowThreshold :=
   ⟨stconToMatPow, computableInLogSpace_stconToMatPow, fun I => (stconToMatPow_mem_iff I).symm⟩
 
+namespace CatalyticStep
+
 /-- **`NL ⊆ CL`**: every nondeterministic logarithmic-space language is decided in deterministic
-catalytic logarithmic space [BuhrmanCleveKouckyLoffSpeelman2014]. -/
+catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+[BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem NL_subset_CL {α : Type} {enc : α ↪ List Bool} : NL enc ⊆ CL enc :=
   fun _ hA => (STCON.logSpaceReducible_of_mem_NL hA).mem_CL
     (stcon_logSpaceReducible_matPowThreshold.mem_CL MatPowThreshold_mem_CL)
 
 /-- **`coNL ⊆ CL`**: every complementary nondeterministic logarithmic-space language is decided in
-deterministic catalytic logarithmic space [BuhrmanCleveKouckyLoffSpeelman2014]. -/
+deterministic catalytic logarithmic space (`Cslib.Complexity.CatalyticStep.CL`)
+[BuhrmanCleveKouckyLoffSpeelman2014]. -/
 theorem coNL_subset_CL {α : Type} {enc : α ↪ List Bool} : coNL enc ⊆ CL enc :=
   fun _ hA => compl_mem_CL_iff.mp (NL_subset_CL hA)
 
-/-- **`L`-uniform `NC¹ ⊆ CL`**. -/
-theorem LUniformNC_one_subset_CL : Cslib.Circuits.Boolean.LogspaceUniformNC 1 ⊆ CL encBits :=
-  Cslib.Circuits.Boolean.LogspaceUniformNC_one_subset_L.trans L_subset_CL
+end CatalyticStep
 
 end Cslib.Complexity

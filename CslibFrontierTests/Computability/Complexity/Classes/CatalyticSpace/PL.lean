@@ -12,9 +12,10 @@ import CslibFrontier.Computability.Complexity.Problems.STCON.Completeness
 
 /-! # Tests for `PL ⊆ CL` and its corollaries
 
-Concrete witnesses exercising `logSpaceReducible_matPowThreshold_of_mem_PL`, `PL_subset_CL`,
-`BPL_subset_CL`, `RL_subset_CL`, `CeqL_subset_CL`, and `coCeqL_subset_CL` on `STCON`, `STCONᶜ`,
-and concrete `L`/`RL`/`BPL` languages.
+Concrete witnesses exercising `logSpaceReducible_matPowThreshold_of_mem_PL`,
+`CatalyticStep.PL_subset_CL`, `CatalyticStep.BPL_subset_CL`, `CatalyticStep.RL_subset_CL`,
+`CatalyticStep.CeqL_subset_CL`, and `CatalyticStep.coCeqL_subset_CL` on `STCON`, `STCONᶜ`, and
+concrete `L`/`RL`/`BPL` languages.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.CatalyticSpace.PL

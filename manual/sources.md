@@ -215,8 +215,8 @@ Cited by [ListUpdate/Comb.lean](../CslibFrontier/DataStructure/ListUpdate/Comb.l
 
 Eric Allender and Mitsunori Ogihara.
 "Relationships among PL, #L, and the Determinant."
-*RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`). https://doi.org/10.1051/ita/1996300100011 . Bibliographic metadata and Section 2 Propositions 2–3 (`GapL` closure properties and the `#L`/`GapL` characterizations of `PL` and `PL = PL(poly)`) checked via secondary author-summary records on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk.
-Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean).
+*RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`). https://doi.org/10.1051/ita/1996300100011 . Bibliographic metadata checked via DOI and secondary records on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
+Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for `GapL`, `C=L`, and the `#L`/`GapL` characterizations of polynomial-time-bounded probabilistic logspace (`PL(poly)`, the all-branches-halting `MultiTapePTM` model of #474; `PL = PL(poly)` against Gill's unbounded-time model is not formalized here).
 
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
@@ -2777,7 +2777,7 @@ The paper itself was not checked.
 John Gill.
 "Computational Complexity of Probabilistic Turing Machines."
 *SIAM Journal on Computing* 6(4), 675–695, 1977 (bibliography key `Gill1977`). https://doi.org/10.1137/0206049 . Bibliographic metadata checked via `references.bib` on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
-Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for probabilistic Turing machines and unbounded-error probabilistic logarithmic space (`PL`).
+Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for probabilistic Turing machines and unbounded-error probabilistic logarithmic space (`PL`; Lean's `Cslib.Complexity.PL` uses the all-branches-halting `PL(poly)` model of #474 rather than Gill's unbounded-time almost-surely-halting model, and `PL = PL(poly)` is not formalized here).
 
 <a id="gkr15"></a>
 ## gkr15
