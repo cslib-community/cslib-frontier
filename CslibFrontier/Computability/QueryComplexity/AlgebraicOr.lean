@@ -35,7 +35,9 @@ then by Lemma 4.3 of the source
 (`Cslib.BitString.exists_card_le_indicator_mem_restrictDegree_two`) some point of the cube can be
 switched on by a polynomial of degree at most two in each variable that vanishes at all of them.
 The program cannot tell this function from the zero function. For the upper bound, ask for the
-values at the `2 ^ n` points of the cube.
+values at the `2 ^ n` points of the cube; this computes every property of `f`
+(`Cslib.BitString.exists_computesFromExtensions`), so the complexity over finitely many variables is
+an infimum over a nonempty set.
 
 ## Main definitions
 
@@ -45,6 +47,7 @@ values at the `2 ^ n` points of the cube.
 
 ## Main results
 
+* `Cslib.BitString.exists_computesFromExtensions`: `2 ^ |σ|` requests always suffice.
 * `Cslib.BitString.algebraicQueryComplexity_two_or`: Theorem 4.4, `D_{F,2}(OR) = 2 ^ n`.
 
 ## References
@@ -72,10 +75,50 @@ with the value of `p` there, returns `g f` after at most `t` requests. -/
       OracleComp.interpret (m := Id) ((fun y => eval y p) : (σ → F) → F) program = g f ∧
         (OracleComp.queriesWith ((fun y => eval y p) : (σ → F) → F) program).length ≤ t
 
+open Classical in
+/-- Asking for the value at each point of a list of points of the cube finds those where the value
+is `1`, with one request for each point. -/
+private theorem exists_program_filter_eq_one (l : List (σ → Bool)) :
+    ∃ program : OracleComp (fun _ : σ → F => F) (List (σ → Bool)), ∀ answer : (σ → F) → F,
+      OracleComp.interpret (m := Id) answer program =
+          l.filter (fun x => answer (bitPoint x) = 1) ∧
+        (OracleComp.queriesWith answer program).length = l.length := by
+  induction l with
+  | nil => exact ⟨pure [], fun _ => ⟨rfl, rfl⟩⟩
+  | cons x l ih =>
+    obtain ⟨rest, h⟩ := ih
+    refine ⟨OracleComp.query (bitPoint x) >>= fun a : F =>
+      (fun s => if a = 1 then x :: s else s) <$> rest, fun answer => ?_⟩
+    rw [OracleComp.interpret_id_query_bind, OracleComp.queriesWith_query_bind,
+      OracleComp.queriesWith_map, List.length_cons, (h answer).2]
+    refine ⟨?_, rfl⟩
+    rw [OracleComp.interpret_map, List.filter_cons, ← (h answer).1]
+    simp only [decide_eq_true_eq]
+    rfl
+
+/-- Over finitely many variables every property is computed from extensions with one request for
+each of the `2 ^ |σ|` points of the cube, since these values determine the function. -/
+theorem exists_computesFromExtensions [Finite σ] (c : ℕ) (g : ((σ → Bool) → Bool) → Bool) :
+    ∃ program : OracleComp (fun _ : σ → F => F) Bool,
+      ComputesFromExtensions c g program (2 ^ Nat.card σ) := by
+  classical
+  have := Fintype.ofFinite σ
+  obtain ⟨ask, h⟩ := exists_program_filter_eq_one (F := F) (Finset.univ : Finset (σ → Bool)).toList
+  refine ⟨(fun s => g fun x => decide (x ∈ s)) <$> ask, fun f p _ hp => ⟨?_, ?_⟩⟩
+  · rw [OracleComp.interpret_map, (h _).1]
+    refine congrArg g (funext fun x => ?_)
+    simp only [List.mem_filter, Finset.mem_toList, Finset.mem_univ, true_and, decide_eq_true_eq, hp]
+    cases f x <;> simp [bitVal]
+  · rw [OracleComp.queriesWith_map, (h _).2]
+    simp [Nat.card_eq_fintype_card]
+
 /-- The **deterministic algebraic query complexity** `D_{F,c}(g)` ([AaronsonWigderson2009],
 Definition 4.1): the least `t` such that some program computes `g` from extensions of degree at most
-`c` in each variable with at most `t` requests. It is `0` if no program computes `g`. -/
-@[expose] noncomputable def algebraicQueryComplexity (σ F : Type) [Field F] (c : ℕ)
+`c` in each variable with at most `t` requests, over finitely many variables. Some program always
+does (`Cslib.BitString.exists_computesFromExtensions`). -/
+-- Finiteness restricts the public domain; `sInf` itself does not require it.
+@[expose, nolint unusedArguments]
+noncomputable def algebraicQueryComplexity (σ F : Type) [Finite σ] [Field F] (c : ℕ)
     (g : ((σ → Bool) → Bool) → Bool) : ℕ :=
   sInf {t | ∃ program : OracleComp (fun _ : σ → F => F) Bool, ComputesFromExtensions c g program t}
 
@@ -106,40 +149,16 @@ private theorem two_pow_card_le_length_queriesWith_zero [Fintype σ]
   have hfalse : ¬g (fun _ => false) = true := fun ht => by simpa using (hg _).1 ht
   exact hfalse (hzero.symm.trans (hsame.symm.trans ((h _ _ (hdeg w) hext).1.trans hone)))
 
-open Classical in
-/-- Asking for the values at a list of points, stopping at the first value `1`, finds whether there
-is one, with at most one request for each point. -/
-private theorem exists_program_any_eq_one (l : List (σ → F)) :
-    ∃ program : OracleComp (fun _ : σ → F => F) Bool, ∀ answer : (σ → F) → F,
-      (OracleComp.interpret (m := Id) answer program = true ↔ ∃ y ∈ l, answer y = 1) ∧
-        (OracleComp.queriesWith answer program).length ≤ l.length := by
-  induction l with
-  | nil => exact ⟨pure false, fun _ => ⟨iff_of_false Bool.false_ne_true (by simp), le_rfl⟩⟩
-  | cons y l ih =>
-    obtain ⟨rest, h⟩ := ih
-    refine ⟨OracleComp.query y >>= fun a : F => if a = 1 then pure true else rest,
-      fun answer => ?_⟩
-    rw [OracleComp.interpret_id_query_bind, OracleComp.queriesWith_query_bind]
-    by_cases hy : answer y = 1
-    · rw [ite_eq_left hy]
-      exact ⟨iff_of_true rfl ⟨y, List.mem_cons_self, hy⟩, by simp⟩
-    · rw [ite_eq_right hy]
-      exact ⟨(h answer).1.trans (by simp [hy]), Nat.succ_le_succ (h answer).2⟩
-
 /-- **Aaronson–Wigderson, Theorem 4.4** [AaronsonWigderson2009]: over every field, the
 deterministic algebraic query complexity of `OR` for extensions of degree at most two in each
 variable is `2 ^ n`, where `n = |σ|` is the number of variables. -/
 theorem algebraicQueryComplexity_two_or (σ F : Type) [Fintype σ] [DecidableEq σ] [Field F] :
     algebraicQueryComplexity σ F 2 (fun f => decide (∃ x, f x = true)) = 2 ^ Fintype.card σ := by
-  obtain ⟨program, h⟩ := exists_program_any_eq_one
-    ((Finset.univ : Finset (σ → Bool)).toList.map (bitPoint (R := F)))
-  refine IsLeast.csInf_eq ⟨⟨program, fun f p _ hp => ⟨?_, (h _).2.trans_eq (by simp)⟩⟩,
-    fun t ⟨program, hc⟩ => ?_⟩
-  · rw [Bool.eq_iff_iff, (h _).1, decide_eq_true_eq]
-    simp only [List.mem_map, Finset.mem_toList, Finset.mem_univ, true_and, exists_exists_eq_and]
-    exact exists_congr fun x => by rw [hp]; cases f x <;> simp [bitVal]
-  · have h0 := (hc (fun _ => false) 0 (zero_mem _) fun _ => by simp [bitVal]).2
-    simp only [map_zero] at h0
-    exact (two_pow_card_le_length_queriesWith_zero (fun _ => decide_eq_true_iff) hc).trans h0
+  rw [← Nat.card_eq_fintype_card]
+  refine IsLeast.csInf_eq ⟨exists_computesFromExtensions 2 _, fun t ⟨program, hc⟩ => ?_⟩
+  have h0 := (hc (fun _ => false) 0 (zero_mem _) fun _ => by simp [bitVal]).2
+  simp only [map_zero] at h0
+  rw [Nat.card_eq_fintype_card]
+  exact (two_pow_card_le_length_queriesWith_zero (fun _ => decide_eq_true_iff) hc).trans h0
 
 end Cslib.BitString

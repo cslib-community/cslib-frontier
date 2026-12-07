@@ -21,11 +21,17 @@ register_result "aaronson-wigderson-multiquadratic-adversary" where
     boundedly many queried points"
   topic := "query complexity"
   sources := [
-    { paper := AaronsonWigderson2009, theorem := "Lemma 4.5",
-      locator := "authors' copy of May 2008, pp. 19–20" }
+    { paper := AaronsonWigderson2009, theorem := "Lemmas 4.3 and 4.5",
+      locator := "authors' copy of May 2008, pp. 18–20" }
   ]
-  theorems := [Cslib.BitString.exists_card_le_forall_exists_mem_restrictDegree_two]
-  scope := "Unconditional. Any finite set of variables; fields indexed by an arbitrary type, \
+  theorems := [
+    Cslib.BitString.exists_card_le_indicator_mem_restrictDegree_two,
+    Cslib.BitString.exists_card_le_forall_exists_mem_restrictDegree_two
+  ]
+  scope := "Unconditional. Any finite set of variables. Lemma 4.3: over one field, for a finite \
+    set Y of query points, all but at most |Y| points z of the cube have a polynomial of degree \
+    at most two in each variable that vanishes on Y and is the indicator of z on the cube. \
+    Lemma 4.5: fields indexed by an arbitrary type, \
     finite or infinite, with or without repetition; one Boolean function f on the cube; for each \
     index a polynomial of degree at most two in each variable extending f and a finite set of \
     query points, the sizes of these sets summing to at most t over every finite set of indices. \
