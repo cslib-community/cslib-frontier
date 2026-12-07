@@ -713,6 +713,17 @@ class OtherBranchTests(MirrorFixture):
                       self.from_branch("/by-rev", branch="../x", expect=2).stderr)
         self.assertEqual(self.requests, [])
 
+    def test_unconfirmed_shutdown_is_exit_125_for_the_workflow_to_stop_on(self):
+        argv = ["restore.py", "--missing", "--origin", "https://bump.invalid",
+                "--from-branch", "bump/next"]
+        with patch.object(sys, "argv", argv), \
+                patch.object(restore, "restore", side_effect=bounded.UnsafeShutdown("alive")):
+            self.assertEqual(restore.main(), 125)
+        # An ordinary failure of the optional restoration stays exit 0.
+        with patch.object(sys, "argv", argv), \
+                patch.object(restore, "restore", side_effect=OSError("network")):
+            self.assertEqual(restore.main(), 0)
+
     def test_extra_origins_precede_the_configured_ones_for_ancestors(self):
         self.assertEqual(
             restore.origins({"COMPLEXITYLIB_CACHE_EXTRA_URLS": "https://bump.invalid/"}),
@@ -1003,8 +1014,17 @@ class PublicationPermissionTests(unittest.TestCase):
                           "vars.DISABLE_BUMP_CACHE_ON_MAIN != 'true'",
                           "steps.lake-cache.outputs.cache-matched-key == ''",
                           "steps.main-handoff.outputs.restored != 'true'",
-                          "continue-on-error: true", "--from-branch bump/next"):
+                          "continue-on-error: true", "--from-branch bump/next",
+                          'echo "exit-status=$status" >> "$GITHUB_OUTPUT"'):
             self.assertIn(condition, step)
+        # An unconfirmed downloader shutdown (exit 125) stops the job before `lake build`.
+        stop = lean_job.split("- name: Stop after an unconfirmed bump-cache shutdown\n", 1)[1]
+        stop = stop.split("\n      - name:", 1)[0]
+        self.assertIn("if: steps.bump-cache.outputs.exit-status == '125'", stop)
+        self.assertIn("exit 125", stop)
+        self.assertNotIn("continue-on-error", stop)
+        self.assertLess(lean_job.index("Stop after an unconfirmed bump-cache shutdown"),
+                        lean_job.index('- name: "lake build"'))
         gcs = jobs["publish-gcs-cache"]
         self.assertIn("github.event_name == 'push' && github.ref == 'refs/heads/main'", gcs)
         self.assertIn("needs.ci-checks.result == 'success'", gcs)

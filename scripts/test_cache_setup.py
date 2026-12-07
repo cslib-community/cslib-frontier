@@ -19,6 +19,7 @@ for arg in "$@"; do
   case "$arg" in --policy-from-file=*|--lifecycle-file=*) cat "${arg#*=}" >> "$FAKE_LOG" ;; esac
 done
 case "$*" in
+  *"get-iam-policy"*) printf '%s' "${FAKE_POLICY:-}" ;;
   *"projects describe"*"--format"*) echo 123456789 ;;
   *describe*) exit 1 ;;
   *"channels list"*) ;;
@@ -30,6 +31,23 @@ exit 0
 
 @unittest.skipUnless(os.name == "posix" and shutil.which("bash"), "needs bash")
 class SetupTests(unittest.TestCase):
+    def run_refused(self, **settings: str) -> tuple[str, str]:
+        """Run the script expecting exit status 2; return the recorded calls and its stderr."""
+        with tempfile.TemporaryDirectory() as directory:
+            fake = Path(directory) / "gcloud"
+            fake.write_text(FAKE_GCLOUD)
+            fake.chmod(0o755)
+            log = Path(directory) / "log"
+            env = {key: value for key, value in os.environ.items()
+                   if key not in {"PROFILE", "BUCKET", "BUMP_BUCKET", "REGION", "BUDGET_USD",
+                                  "EGRESS_ALERT_GB"}}
+            env.update(PATH=directory + os.pathsep + env["PATH"], FAKE_LOG=str(log),
+                       PROJECT="proj", **settings)
+            result = subprocess.run(["bash", str(SCRIPT)], env=env, capture_output=True,
+                                    text=True, timeout=60)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            return (log.read_text() if log.exists() else ""), result.stderr
+
     def run_setup(self, *steps: str, **settings: str) -> tuple[str, str]:
         with tempfile.TemporaryDirectory() as directory:
             fake = Path(directory) / "gcloud"
@@ -37,7 +55,8 @@ class SetupTests(unittest.TestCase):
             fake.chmod(0o755)
             log = Path(directory) / "log"
             env = {key: value for key, value in os.environ.items()
-                   if key not in {"PROFILE", "BUCKET", "REGION", "BUDGET_USD", "EGRESS_ALERT_GB"}}
+                   if key not in {"PROFILE", "BUCKET", "BUMP_BUCKET", "REGION", "BUDGET_USD",
+                                  "EGRESS_ALERT_GB"}}
             env.update(PATH=directory + os.pathsep + env["PATH"], FAKE_LOG=str(log),
                        PROJECT="proj", BILLING_ACCOUNT="billing", ALERT_EMAIL="a@example.com",
                        **settings)
@@ -112,10 +131,45 @@ class SetupTests(unittest.TestCase):
         self.assertNotIn("LAKE_CACHE", printed)
 
     def test_steps_and_settings_can_be_chosen(self) -> None:
-        log, _ = self.run_setup("alert", PROFILE="bump", EGRESS_ALERT_GB="3", BUCKET="other-bump")
+        log, _ = self.run_setup("alert", PROFILE="bump", EGRESS_ALERT_GB="3",
+                                BUMP_BUCKET="other-bump")
         self.assertIn('"thresholdValue": 3000000000', log)
         self.assertIn('bucket_name = \\"other-bump\\"', log)
         self.assertNotIn("functions deploy", log)
+
+    def test_main_bucket_setting_carried_into_the_bump_profile_is_not_the_target(self) -> None:
+        # `BUCKET` belongs to the main setup. Carried into the bump profile, with the default
+        # name or another, it must not become the bucket that the profile changes.
+        for main_bucket in ("complexitylib-lake-cache", "our-main-cache"):
+            with self.subTest(BUCKET=main_bucket):
+                log, printed = self.run_setup(PROFILE="bump", BUCKET=main_bucket)
+                self.assertNotIn(main_bucket, log)
+                self.assertIn("storage buckets create gs://complexitylib-bump-cache ", log)
+                self.assertIn('--body "complexitylib-bump-cache"', printed)
+
+    def test_bump_target_equal_to_the_main_bucket_is_refused_before_any_change(self) -> None:
+        for settings in ({"BUMP_BUCKET": "complexitylib-lake-cache"},
+                         {"BUMP_BUCKET": "our-main-cache", "BUCKET": "our-main-cache"},
+                         {"BUMP_BUCKET": "complexitylib-lake-cache", "BUCKET": "our-main-cache"}):
+            with self.subTest(**settings):
+                log, error = self.run_refused(PROFILE="bump", **settings)
+                self.assertEqual(log, "")
+                self.assertIn("needs a bucket of its own", error)
+
+    def test_bucket_the_main_writer_can_write_is_refused_before_any_change(self) -> None:
+        # A main bucket set up under another name, with no `BUCKET` given this time.
+        policy = ('{"bindings":[{"members":["serviceAccount:lake-cache-writer@proj.iam.'
+                  'gserviceaccount.com"],"role":"roles/storage.objectCreator"}]}')
+        log, error = self.run_refused(PROFILE="bump", BUMP_BUCKET="renamed-main",
+                                      FAKE_POLICY=policy)
+        self.assertEqual(log.splitlines(),
+                         ["gcloud storage buckets get-iam-policy gs://renamed-main --format=json"])
+        self.assertIn("the main writer has access to gs://renamed-main", error)
+        # The bump writer's own bindings, on a rerun, are no reason to refuse.
+        log, _ = self.run_setup(
+            "variables", PROFILE="bump",
+            FAKE_POLICY=policy.replace("lake-cache-writer", "bump-cache-writer"))
+        self.assertIn("get-iam-policy gs://complexitylib-bump-cache", log)
 
     def test_unknown_profile_runs_nothing(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

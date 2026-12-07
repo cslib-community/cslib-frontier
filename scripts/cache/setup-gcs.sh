@@ -14,8 +14,9 @@
 # (README: "The bump/next bucket"), in the existing project:
 #   PROJECT=<existing-project-id> PROFILE=bump [ALERT_EMAIL=<address>] scripts/cache/setup-gcs.sh
 # Its steps (default: all, in order) are bucket writer killswitch alert variables. Nothing it
-# creates is shared with the main bucket's writer or egress alert: the bucket (BUCKET,
-# complexitylib-bump-cache), a writer service account, an identity pool of its own whose provider
+# creates is shared with the main bucket's writer or egress alert: the bucket (BUMP_BUCKET,
+# complexitylib-bump-cache; BUCKET keeps naming the main bucket and is never the target), a
+# writer service account, an identity pool of its own whose provider
 # admits only `workflow_dispatch` runs on `refs/heads/bump/next`, a kill switch on a topic of its
 # own, and an egress alert (EGRESS_ALERT_GB, 10 per hour) that notifies only that topic. A second
 # kill switch for this bucket listens on the main topic, so that the project's budget closes both
@@ -51,7 +52,15 @@ case "$PROFILE" in
     DEFAULT_STEPS="project bucket writer budget killswitch alert variables"
     ;;
   bump)
-    BUCKET="${BUCKET:-complexitylib-bump-cache}"
+    # The target has a name of its own, so a BUCKET setting carried over from the main setup
+    # cannot point this profile at the main bucket, where it would shorten the mappings'
+    # retention and give the bump writer and kill switch access. BUCKET names the main bucket.
+    MAIN_BUCKET="${BUCKET:-complexitylib-lake-cache}"
+    BUCKET="${BUMP_BUCKET:-complexitylib-bump-cache}"
+    if [ "$BUCKET" = "$MAIN_BUCKET" ] || [ "$BUCKET" = complexitylib-lake-cache ]; then
+      echo "PROFILE=bump needs a bucket of its own: BUMP_BUCKET ($BUCKET) is the main bucket" >&2
+      exit 2
+    fi
     EGRESS_ALERT_GB="${EGRESS_ALERT_GB:-10}"
     WRITER_ID="bump-cache-writer"
     WRITER_NAME="Complexitylib bump/next CI cache upload"
@@ -73,6 +82,15 @@ case "$PROFILE" in
   *) echo "PROFILE must be main or bump" >&2; exit 2 ;;
 esac
 WRITER="$WRITER_ID@$PROJECT.iam.gserviceaccount.com"
+if [ "$PROFILE" = bump ]; then
+  # A main bucket set up under another name is recognised by its writer: read the target's
+  # policy, before any change, and refuse a bucket that the main writer can write.
+  if gcloud storage buckets get-iam-policy "gs://$BUCKET" --format=json 2>/dev/null |
+      grep -q "lake-cache-writer@"; then
+    echo "PROFILE=bump needs a bucket of its own: the main writer has access to gs://$BUCKET" >&2
+    exit 2
+  fi
+fi
 KILLER="$KILLER_ID@$PROJECT.iam.gserviceaccount.com"
 
 gc() { echo "+ gcloud $*" >&2; gcloud "$@"; }

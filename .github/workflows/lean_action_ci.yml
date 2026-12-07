@@ -479,10 +479,20 @@ jobs:
       # lacks. Lake reuses one only for a module whose input hash matches; everything else is
       # compiled below. It runs only when no build snapshot matched these pins and no handoff was
       # installed, so at most the first builds after a bump read the bucket. A miss, a closed
-      # bucket (403), a malformed mapping or the timeout costs time and nothing else. Set the
-      # repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip it without a
-      # commit; `main` then imports nothing that `bump/next` built.
+      # bucket (403), a malformed mapping or a timeout whose processes were confirmed stopped
+      # costs time and nothing else: the script exits 0 for all of them. It exits 125 only when
+      # it could not confirm that its downloader stopped; as for the ancestor handoff above,
+      # the step records its exit status and the next step fails the job on 125, so that no
+      # build starts beside a cache writer that may still be running. Any other failure of this
+      # optional step, such as its own timeout, still lets the job continue.
+      # Set the repository variable DISABLE_BUMP_CACHE_ON_MAIN to `1` or `true` to skip this
+      # lookup without a commit. That stops later builds from asking the bump bucket and
+      # nothing more: outputs that an earlier successful build of `main` reused from it are by
+      # then in `main`'s `.lake/build` snapshot and in what that build published to the main GCS
+      # and MIT origins, and later builds can still load them from there. Removing those takes
+      # the recovery procedure in tools/cache-origin/SECURITY.md.
       - name: Restore build outputs published by bump/next
+        id: bump-cache
         if: >-
           github.event_name == 'push' && github.ref == 'refs/heads/main' &&
           vars.BUMP_CACHE_BUCKET != '' &&
@@ -491,11 +501,20 @@ jobs:
           steps.lake-cache.outputs.cache-matched-key == '' &&
           steps.main-handoff.outputs.restored != 'true'
         continue-on-error: true
-        timeout-minutes: 12
+        timeout-minutes: 13
         env:
           BUMP_CACHE_BUCKET: ${{ vars.BUMP_CACHE_BUCKET }}
           COMPLEXITYLIB_CACHE_ORIGIN_TIMEOUT: "540"
-        run: python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next
+        run: |
+          status=0
+          python3 -B scripts/cache/restore.py --missing --checkout "$PWD" --origin "https://storage.googleapis.com/$BUMP_CACHE_BUCKET" --from-branch bump/next || status=$?
+          echo "exit-status=$status" >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Stop after an unconfirmed bump-cache shutdown
+        if: steps.bump-cache.outputs.exit-status == '125'
+        run: |
+          echo "::error title=Unconfirmed cache process shutdown::The bump-cache download may still be running; rerun the job."
+          exit 125
       # Build the library, the `CslibFrontierTests` library test driver, and the Lean helper
       # executables in one Lake DAG so ready test modules backfill idle cores while long-pole
       # library stragglers finish. Pull requests, pushes and manual runs build every target, so
@@ -892,12 +911,16 @@ jobs:
           LAKE_CACHE_BUCKET: ${{ vars.LAKE_CACHE_BUCKET }}
         run: scripts/cache/upload.sh "$LAKE_CACHE_BUCKET" "$RUNNER_TEMP/lake-publication"
 
-  # The bump bucket's only writer (scripts/cache/README.md, "The bump/next bucket"). Its identity
-  # comes from a Workload Identity pool of its own, whose provider admits only `workflow_dispatch`
-  # runs of this repository on `refs/heads/bump/next`; it can create objects in the bump bucket
-  # and nothing else, and the main bucket's writer above stays out of its reach. As above, the
-  # job that builds cannot mint the token: this one only consumes a successful run's exact
-  # staged publication, verified before cloud authentication.
+  # The one job of this workflow that requests the bump bucket's writer identity
+  # (scripts/cache/README.md, "The bump/next bucket"). The identity comes from a Workload Identity
+  # pool of its own, whose provider checks the repository, the ref `refs/heads/bump/next` and the
+  # event `workflow_dispatch`, and not which job or workflow file asks: any job with
+  # `id-token: write` in such a run would be admitted, so what keeps the build job out is that
+  # this workflow grants that permission to this job alone, and what keeps other workflow files
+  # out is the control over what reaches `bump/next`. The identity can create objects in the bump
+  # bucket and nothing else, and the main bucket's writer above stays out of its reach. This job
+  # only consumes a successful run's exact staged publication, verified before cloud
+  # authentication.
   publish-bump-cache:
     needs: ci-checks
     if: >-
