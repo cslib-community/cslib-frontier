@@ -333,7 +333,7 @@ example (slot : Fin 2) :
             replayAtKey 1))).eval = PMF.pure (decide (slot = 1)) := by
   rw [eval_vqForgeExperiment_multiKeyVqToSingleForgerAt]
   simp only [multiKeyVqSlotExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, slotVqOracle, vqOracle, vqOracleWithFreshness,
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, slotVqOracle, vqOracleWithFreshness,
     Signer.ofSign, freshPair, runWith_norm, pmf_norm, eq_comm (a := (1 : Fin 2))]
 
 /-! ### Asymptotic client instantiations -/

@@ -233,12 +233,10 @@ private def slotVqOracle {K M Tag : Type} [Inhabited Tag] [DecidableEq M] [Decid
     {count : ℕ} (slot : Fin count) (sign : K → M → ProbComp Tag)
     (verify : K → M → Tag → Bool) (keys : Fin count → K)
     (q : (Fin count × M) ⊕ ((Fin count × M) × Tag)) (st : VqOracleState (Fin count × M) Tag) :
-    ProbComp (forgeVqSpec (Fin count × M) Tag q × VqOracleState (Fin count × M) Tag) := do
-  let (reply, next) ← vqOracle (Signer.ofSign fun ks (i, m) => sign (ks i) m)
-    (fun () ks (i, m) tag => verify (ks i) m tag) () keys q st
-  match q with
-  | .inl _ => return (reply, next)
-  | .inr ((i, _), _) => return (reply, { next with won := if i = slot then next.won else st.won })
+    ProbComp (forgeVqSpec (Fin count × M) Tag q × VqOracleState (Fin count × M) Tag) :=
+  vqOracleWithFreshness (Signer.ofSign fun ks (i, m) => sign (ks i) m)
+    (fun () ks (i, m) tag => verify (ks i) m tag)
+    (fun im tag log => decide (im.1 = slot) && freshPair im tag log) () keys q st
 
 /-- Run the fixed-count multi-key game and count only wins at the specified slot.
 Verification replies at all slots still come from their respective keys. -/
@@ -317,19 +315,19 @@ theorem eval_vqForgeExperiment_multiKeyVqToSingleForgerAt {K M Tag : Type} [Inha
     obtain ⟨i, m⟩ := im
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
     · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, Signer.ofSign,
-        project, projectSlotLog,
-        ProbOracleComp.runWith_query, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
+        project, projectSlotLog, ProbOracleComp.runWith_query, ProbComp.eval_map,
+        PMF.map_comp, Function.comp_def,
         List.filterMap_append]
-    · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, Signer.ofSign,
-        project, projectSlotLog,
-        ProbOracleComp.runWith_sample, ProbComp.eval_map, PMF.map_comp, Function.comp_def,
+    · simp [singleSlotHandler, slotVqOracle, vqOracleWithFreshness, Signer.ofSign,
+        project, projectSlotLog, ProbOracleComp.runWith_sample, ProbComp.eval_map,
+        PMF.map_comp, Function.comp_def,
         List.filterMap_append, Fin.succAbove_ne]
   | inr p =>
     obtain ⟨⟨i, m⟩, tag⟩ := p
     rcases slot.eq_self_or_eq_succAbove i with rfl | ⟨j, rfl⟩
     · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, project,
         ProbOracleComp.runWith_query, ProbComp.eval_pure, freshPair_projectSlotLog]
-    · simp [singleSlotHandler, slotVqOracle, vqOracle, vqOracleWithFreshness, project,
+    · simp [singleSlotHandler, slotVqOracle, vqOracleWithFreshness, project,
         ProbOracleComp.runWith_pure, ProbComp.eval_pure, Fin.succAbove_ne]
 
 end Cslib.Crypto
