@@ -15,22 +15,19 @@ public import CslibFrontier.Computability.Communication.KarchmerWigderson
 public import CslibFrontier.Computability.Communication.Nondeterministic.CoverNumber
 public import CslibFrontier.Computability.Communication.Protocol
 public import CslibFrontier.Computability.Communication.UniversalRelation
-public import CslibFrontier.Computability.Complexity.Classes.P.Slices
 public import CslibFrontier.Foundations.Data.BitString.Parity
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoDepth
 import CslibFrontier.Computability.Communication.Operations
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
+import CslibFrontier.Computability.Complexity.Classes.P.Slices
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Iteration
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Div
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Log
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Foundations.Data.Nat.Power
+import CslibFrontier.Tactic.LinarithCast
+import CslibFrontier.Tactic.PolyTime
 import Mathlib.Algebra.Order.Archimedean.Basic
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.Data.List.GetD
@@ -166,34 +163,11 @@ open Finset Cslib.BitString Cslib.BooleanFunction Cslib.Circuits.Boolean Cslib.C
 open Turing.MultiTapeTM
 open scoped Cslib.Circuits
 
-private theorem sq_le_two_pow_of_four_le_local : ∀ {t : ℕ}, 4 ≤ t → t ^ 2 ≤ 2 ^ t := by
-  intro t ht
-  induction t, ht using Nat.le_induction with
-  | base => decide
-  | succ d hd ih =>
-    calc (d + 1) ^ 2 ≤ 2 * d ^ 2 := by nlinarith
-      _ ≤ 2 * 2 ^ d := Nat.mul_le_mul_left 2 ih
-      _ = 2 ^ (d + 1) := by rw [pow_succ']
-
 private theorem depthWith_binaryCost_const_eq_zero {m : ℕ} (b : Bool) :
     (Cslib.Circuits.Formula.const (n := m) b :
       Cslib.Circuits.Formula Cslib.Circuits.Boolean.signature m).depthWith binaryCost = 0 := by
   simp only [Cslib.Circuits.Formula.const, Cslib.Circuits.Formula.depthWith_gate,
     binaryCost_const, Finset.univ_eq_empty, Finset.sup_empty, Nat.bot_eq_zero, add_zero]
-
-private theorem depthWith_bind_le_of_eq_zero {σ : Cslib.Circuits.Signature} {n k : ℕ}
-    (cost : σ.Op → ℕ) (F : Cslib.Circuits.Formula σ n)
-    {s : Fin n → Cslib.Circuits.Formula σ k} (hs : ∀ i, (s i).depthWith cost = 0) :
-    (F.bind s).depthWith cost ≤ F.depthWith cost := by
-  induction F with
-  | input i => simp only [Cslib.Circuits.Formula.input_bind, Cslib.Circuits.Formula.depthWith_input,
-      hs i, le_rfl]
-  | gate op args ih =>
-      rw [Cslib.Circuits.Formula.gate_bind, Cslib.Circuits.Formula.depthWith_gate,
-        Cslib.Circuits.Formula.depthWith_gate]
-      exact Nat.add_le_add_right
-        (Finset.sup_le fun j _ => (ih j).trans
-          (Finset.le_sup (f := fun j => (args j).depthWith cost) (Finset.mem_univ j))) _
 
 private theorem formulaDepth_le_of_literal_sub {n m : ℕ} {f : BooleanFunction m}
     {g : BooleanFunction n}
@@ -206,7 +180,7 @@ private theorem formulaDepth_le_of_literal_sub {n m : ℕ} {f : BooleanFunction 
   have hcomp : (F.bind s).Computes Cslib.Circuits.Boolean.interpretation f := fun x => by
     rw [Cslib.Circuits.Formula.eval_bind, hF, heval]
   exact (formulaDepth_le hcomp).trans
-    ((depthWith_bind_le_of_eq_zero binaryCost F hs0).trans_eq hdF)
+    ((Cslib.Circuits.Formula.depthWith_bind_le_of_eq_zero binaryCost F hs0).trans_eq hdF)
 
 private theorem drop_take_ofList_eq_ofFn (w : List Bool) {off len : ℕ}
     (hb : off + len ≤ w.length) :
@@ -486,38 +460,14 @@ private theorem exists_sensitive_edge_of_surjective {m : ℕ} {f : BooleanFuncti
     (hf : Function.Surjective f) :
     ∃ (u₀ v₀ : BitString m) (i₀ : Fin m),
       f u₀ = true ∧ f v₀ = false ∧ ∀ i : Fin m, i ≠ i₀ → u₀ i = v₀ i := by
-  obtain ⟨a, ha⟩ := hf true
-  obtain ⟨b, hb⟩ := hf false
-  let h : ℕ → BitString m := fun k i => if i.val < k then b i else a i
-  have h0 : f (h 0) = true := by
-    have heq : h 0 = a := funext fun i => by simp only [h, Nat.not_lt_zero, ↓reduceIte]
-    rw [heq, ha]
-  have hm : f (h m) = false := by
-    have heq : h m = b := funext fun i => by simp only [h, i.isLt, ↓reduceIte]
-    rw [heq, hb]
-  have hstep : ∃ k < m, f (h k) = true ∧ f (h (k + 1)) = false := by
-    by_contra hnone
-    push Not at hnone
-    have hall : ∀ k ≤ m, f (h k) = true := by
-      intro k hk
-      induction k with
-      | zero => exact h0
-      | succ k ih =>
-        have hkt : f (h k) = true := ih (by omega)
-        have hne : f (h (k + 1)) ≠ false := hnone k (by omega) hkt
-        cases hval : f (h (k + 1))
-        · exact absurd hval hne
-        · rfl
-    exact Bool.noConfusion ((hall m le_rfl).symm.trans hm)
-  obtain ⟨k, hk, hkt, hkf⟩ := hstep
-  refine ⟨h k, h (k + 1), ⟨k, hk⟩, hkt, hkf, fun i hi => ?_⟩
-  have hne : i.val ≠ k := fun heq => hi (Fin.ext heq)
-  dsimp only [h]
-  by_cases hlt : i.val < k
-  · have hlt' : i.val < k + 1 := by omega
-    simp only [hlt, hlt', ↓reduceIte]
-  · have hlt' : ¬ i.val < k + 1 := by omega
-    simp only [hlt, hlt', ↓reduceIte]
+  obtain ⟨a, i₀, hsens⟩ := BooleanFunction.exists_sensitive_coord_of_surjective hf
+  cases ht : f (Function.update a i₀ true) <;> cases hfl : f (Function.update a i₀ false)
+  · exact absurd (ht.trans hfl.symm) hsens
+  · exact ⟨Function.update a i₀ false, Function.update a i₀ true, i₀, hfl, ht,
+      fun i hi => by rw [Function.update_of_ne hi, Function.update_of_ne hi]⟩
+  · exact ⟨Function.update a i₀ true, Function.update a i₀ false, i₀, ht, hfl,
+      fun i hi => by rw [Function.update_of_ne hi, Function.update_of_ne hi]⟩
+  · exact absurd (ht.trans hfl.symm) hsens
 
 /-- **Inner multiplexor embedding for `KWMuxCompose f n`**: for every surjective
 `f : BooleanFunction m` and every `n : ℕ`, `CC(MuxRel n) ≤ CC(KWMuxCompose f n)` via a sensitive
@@ -533,7 +483,8 @@ theorem ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective {m n : ℕ}
     intro heq
     have huv : u₀ = v₀ := funext fun i => by
       by_cases hi : i = i₀
-      · subst hi; exact heq
+      · subst hi
+        exact heq
       · exact hagree i hi
     exact Bool.noConfusion (hu₀.symm.trans (huv ▸ hv₀))
   let flipT : BitString (2 ^ n) → BitString (2 ^ n) :=
@@ -542,51 +493,57 @@ theorem ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective {m n : ℕ}
       tableFn n (flipT T) w = if u₀ i₀ then tableFn n T w else !tableFn n T w := by
     intro T w
     cases h : u₀ i₀ <;> simp only [flipT, h, ↓reduceIte, id_eq, Bool.false_eq_true, tableFn]
-  let pick : BitString (2 ^ n) → Bool → BitString n := fun T b =>
-    if h : ∃ w : BitString n, tableFn n T w = b then Classical.choose h else fun _ => false
+  let pick (T : BitString (2 ^ n)) : Bool → BitString n :=
+    Function.extend (tableFn n T) id (fun _ => fun _ => false)
   have hpick : ∀ (T : BitString (2 ^ n)) (b : Bool),
       (∃ w : BitString n, tableFn n T w = b) → tableFn n T (pick T b) = b := by
     intro T b hex
-    simp only [pick, hex, ↓reduceDIte]
-    exact Classical.choose_spec hex
-  let embedA : BitString (2 ^ n) × BitString n → BitString (2 ^ n) × (Fin m → BitString n) :=
-    fun a => (flipT a.1, fun i => if i = i₀ then a.2 else pick (flipT a.1) (u₀ i))
-  let embedB : BitString (2 ^ n) × BitString n → BitString (2 ^ n) × (Fin m → BitString n) :=
-    fun b => (flipT b.1, fun i => if i = i₀ then b.2 else pick (flipT b.1) (v₀ i))
-  refine ecomplexity_le_of_comap_map embedA embedB Prod.snd fun a _ b _ out hout => ?_
+    simp only [pick, Function.extend_def, hex, ↓reduceDIte, id_eq]
+    exact hex.choose_spec
+  let embedWith (u : BitString m) :
+      BitString (2 ^ n) × BitString n → BitString (2 ^ n) × (Fin m → BitString n) :=
+    fun p => (flipT p.1, fun i => if i = i₀ then p.2 else pick (flipT p.1) (u i))
+  refine ecomplexity_le_of_comap_map (embedWith u₀) (embedWith v₀) Prod.snd
+    fun a _ b _ out hout => ?_
   rw [muxRel_iff]
   rintro ⟨hT, ha, hb⟩
   have hT' : flipT a.1 = flipT b.1 := congrArg flipT hT
-  have hA_i0 : tableFn n (flipT a.1) a.2 = u₀ i₀ := by rw [hflip_eval, ha]; cases u₀ i₀ <;> rfl
+  have hA_i0 : tableFn n (flipT a.1) a.2 = u₀ i₀ := by
+    rw [hflip_eval, ha]
+    cases u₀ i₀ <;> rfl
   have hB_i0 : tableFn n (flipT b.1) b.2 = v₀ i₀ := by
-    rw [hflip_eval, hb]; revert hu₀_ne; cases u₀ i₀ <;> cases v₀ i₀ <;> decide
+    rw [hflip_eval, hb]
+    revert hu₀_ne
+    cases u₀ i₀ <;> cases v₀ i₀ <;> decide
   have hex : ∀ c : Bool, ∃ w : BitString n, tableFn n (flipT a.1) w = c := fun c => by
     by_cases hc : c = u₀ i₀
     · exact ⟨a.2, hc ▸ hA_i0⟩
     · have hcv : c = v₀ i₀ := by
-        revert hc hu₀_ne; cases c <;> cases u₀ i₀ <;> cases v₀ i₀ <;> decide
+        revert hc hu₀_ne
+        cases c <;> cases u₀ i₀ <;> cases v₀ i₀ <;> decide
       exact ⟨b.2, hT' ▸ hcv ▸ hB_i0⟩
-  have hfA : f (fun i => tableFn n (embedA a).1 ((embedA a).2 i)) = true := by
-    have heq : (fun i => tableFn n (embedA a).1 ((embedA a).2 i)) = u₀ := funext fun i => by
-      dsimp only [embedA]
+  have heval_embed (u : BitString m) (p : BitString (2 ^ n) × BitString n)
+      (hp : tableFn n (flipT p.1) p.2 = u i₀)
+      (hsurj : ∀ c : Bool, ∃ w : BitString n, tableFn n (flipT p.1) w = c) :
+      (fun i => tableFn n (embedWith u p).1 ((embedWith u p).2 i)) = u :=
+    funext fun i => by
+      dsimp only [embedWith]
       by_cases hi : i = i₀
-      · subst hi; simp only [↓reduceIte, hA_i0]
-      · simp only [hi, ↓reduceIte]; exact hpick (flipT a.1) (u₀ i) (hex (u₀ i))
-    rw [heq, hu₀]
-  have hfB : f (fun i => tableFn n (embedB b).1 ((embedB b).2 i)) = false := by
-    have heq : (fun i => tableFn n (embedB b).1 ((embedB b).2 i)) = v₀ := funext fun i => by
-      dsimp only [embedB]
-      by_cases hi : i = i₀
-      · subst hi; simp only [↓reduceIte, hB_i0]
-      · simp only [hi, ↓reduceIte]; exact hpick (flipT b.1) (v₀ i) (hT' ▸ hex (v₀ i))
-    rw [heq, hv₀]
+      · subst hi
+        simp only [↓reduceIte, hp]
+      · simp only [hi, ↓reduceIte]
+        exact hpick (flipT p.1) (u i) (hsurj (u i))
+  have hfA : f (fun i => tableFn n (embedWith u₀ a).1 ((embedWith u₀ a).2 i)) = true := by
+    rw [heval_embed u₀ a hA_i0 hex, hu₀]
+  have hfB : f (fun i => tableFn n (embedWith v₀ b).1 ((embedWith v₀ b).2 i)) = false := by
+    rw [heval_embed v₀ b hB_i0 (fun c => hT' ▸ hex c), hv₀]
   have hres := kwMuxCompose_iff.mp (hout trivial trivial) ⟨hT', hfA, hfB⟩
   have hi0 : out.1 = i₀ := by
     by_contra hne
-    have hsame : (embedA a).2 out.1 = (embedB b).2 out.1 := by
-      simp only [embedA, embedB, hne, ↓reduceIte, hT', hagree out.1 hne]
+    have hsame : (embedWith u₀ a).2 out.1 = (embedWith v₀ b).2 out.1 := by
+      simp only [embedWith, hne, ↓reduceIte, hT', hagree out.1 hne]
     exact (differsAt_iff.mp hres) (congrFun hsame out.2)
-  simpa only [embedA, embedB, hi0, ↓reduceIte] using hres
+  simpa only [embedWith, hi0, ↓reduceIte] using hres
 
 /-- **Elementary outer/inner envelope for `KWMuxCompose f n`**: combining
 `formulaDepth_le_ecomplexity_kwMuxCompose` and
@@ -761,16 +718,11 @@ private theorem muxIterListStep_ofFn {m j : ℕ} (hm : 0 < m)
   have hdiv : (List.ofFn X).length / m = muxIterArity m j := by
     rw [List.length_ofFn, Nat.mul_div_cancel _ hm]
   rw [hdiv, listRows_ofFn (k := muxIterArity m j) (m := m) X, List.map_ofFn]
-  congr 1
-  funext i
-  dsimp only [Function.comp_def, tableFn]
-  have hlt : binaryValue (List.ofFn (BitString.block X i)) < 2 ^ m := by
+  refine congrArg List.ofFn (funext fun i => ?_)
+  have hlt' : binaryValue (List.ofFn (BitString.block X i)) < (List.ofFn T).length := by
     simpa only [List.length_ofFn] using binaryValue_lt_two_pow (List.ofFn (BitString.block X i))
-  have hbd : boundedBinaryValue (List.ofFn T).length (List.ofFn (BitString.block X i)) =
-      binaryValue (List.ofFn (BitString.block X i)) := by
-    rw [boundedBinaryValue_eq, List.length_ofFn, Nat.min_eq_right hlt.le]
-  rw [hbd, List.getElem?_eq_getElem (by rw [List.length_ofFn]; exact hlt), Option.getD_some,
-    List.getElem_ofFn]
+  simp only [Function.comp_def, tableFn, boundedBinaryValue_eq, Nat.min_eq_right hlt'.le,
+    List.getElem?_eq_getElem hlt', Option.getD_some, List.getElem_ofFn, T, X]
 
 private theorem iterate_muxIterListStep_ofFn {m : ℕ} (hm : 0 < m) :
     ∀ (k : ℕ) (x : BitString (muxIterArity m k)),
@@ -807,117 +759,105 @@ private theorem muxIterSlice_ofList (w : List Bool) :
     rw [hx, iterate_muxIterListStep_ofFn hmpos k]; rfl
   · simp only [muxIterSlice, hn, ↓reduceDIte, ↓reduceIte]
 
+private theorem iterate_arStep_eq_muxIterArity (w : List Bool) (hn : 16 ≤ w.length) :
+    ((fun (p : (ℕ × ℕ) × ℕ) (acc : ℕ) => min p.2 (p.1.2 + acc * p.1.1))
+      ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[
+        muxIterDepthParam w.length] 1 =
+      muxIterArity (muxIterBlockSize w.length) (muxIterDepthParam w.length) := by
+  have hb := muxIterArity_le_input hn
+  have hlog4 : 4 ≤ Nat.log 2 w.length := Nat.le_log_of_pow_le one_lt_two (by omega)
+  have hm1 : 1 ≤ muxIterBlockSize w.length := by
+    change 1 ≤ Nat.log 2 w.length / 2
+    omega
+  have hmono : ∀ j ≤ muxIterDepthParam w.length,
+      muxIterArity (muxIterBlockSize w.length) j ≤ w.length + 1 := fun j hj => by
+    obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hj
+    have hle_k : muxIterArity (muxIterBlockSize w.length) j ≤
+        muxIterArity (muxIterBlockSize w.length) (j + d) := by
+      clear hd hj
+      induction d with
+      | zero => exact le_rfl
+      | succ d ih =>
+        rw [← Nat.add_assoc, muxIterArity_succ]
+        exact ih.trans ((Nat.le_mul_of_pos_right _ hm1).trans (Nat.le_add_left _ _))
+    rw [← hd] at hle_k
+    omega
+  have hind : ∀ j ≤ muxIterDepthParam w.length,
+      ((fun (p : (ℕ × ℕ) × ℕ) (acc : ℕ) => min p.2 (p.1.2 + acc * p.1.1))
+        ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[j] 1 =
+        muxIterArity (muxIterBlockSize w.length) j := by
+    intro j hj
+    induction j with
+    | zero => rfl
+    | succ j ih =>
+      rw [Function.iterate_succ_apply', ih (by omega)]
+      dsimp only
+      rw [← muxIterArity_succ, Nat.min_eq_right (hmono (j + 1) hj)]
+  exact hind _ le_rfl
+
+private theorem polyTime_log_div (d : ℕ) :
+    ComputableInPolyTime (fun w : List Bool => Nat.log 2 w.length / d) encBits encUnary := by
+  polytime
+
+private theorem polyTime_two_pow_log_div (d : ℕ) :
+    ComputableInPolyTime (fun w : List Bool => 2 ^ (Nat.log 2 w.length / d)) encBits encUnary :=
+  polyTime_two_pow_of_le_log (polyTime_log_div d) fun _ => Nat.div_le_self _ _
+
 /-- **Machine-checked polynomial-time uniformity (`muxIterLang ∈ P encBits`)**: `muxIterLang` is
 decided in polynomial time on canonical multi-tape Turing machines. -/
 theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
-  have hlen := ComputableInPolyTime.length_bits
-  have hlog : ComputableInPolyTime (fun w : List Bool => Nat.log 2 w.length) encBits encUnary :=
-    ComputableInPolyTime.unary_log_two.comp hlen
   have hm : ComputableInPolyTime (fun w : List Bool => muxIterBlockSize w.length)
-      encBits encUnary :=
-    ComputableInPolyTime.unary_div' hlog (.const 2)
-  have hden : ComputableInPolyTime
-      (fun w : List Bool => 2 * (Nat.clog 2 (muxIterBlockSize w.length) + 1))
-      encBits encUnary :=
-    ComputableInPolyTime.unary_mul' (.const 2)
-      (ComputableInPolyTime.unary_add' ((ComputableInPolyTime.unary_clog_const 2).comp hm)
-        (.const 1))
+      encBits encUnary := polyTime_log_div 2
   have hk : ComputableInPolyTime (fun w : List Bool => muxIterDepthParam w.length)
-      encBits encUnary :=
-    ComputableInPolyTime.unary_div' hm hden
-  have hcap := ComputableInPolyTime.unary_add' hlen (.const 1)
+      encBits encUnary := by
+    polytime [muxIterDepthParam]
   have htwoPow : ComputableInPolyTime
       (fun w : List Bool => 2 ^ muxIterBlockSize w.length) encBits encUnary :=
-    polyTime_two_pow_of_le_log hm fun _ => Nat.div_le_self _ _
+    polyTime_two_pow_log_div 2
+  have hcap : ComputableInPolyTime (fun w : List Bool => w.length + 1) encBits encUnary := by
+    polytime
   let arStep (p : (ℕ × ℕ) × ℕ) (acc : ℕ) : ℕ := min p.2 (p.1.2 + acc * p.1.1)
   have hpar : ComputableInPolyTime
       (fun w : List Bool => (muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length))
-      encBits (encProd encUnary encUnary) :=
-    ComputableInPolyTime.pair hm htwoPow
-  have hparAr : ComputableInPolyTime
-      (fun w : List Bool => ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length),
-        w.length + 1))
-      encBits (encProd (encProd encUnary encUnary) encUnary) :=
-    ComputableInPolyTime.pair hpar hcap
-  let encArIn : ((ℕ × ℕ) × ℕ) × ℕ ↪ List Bool :=
-    encProd (encProd (encProd encUnary encUnary) encUnary) encUnary
+      encBits (encProd encUnary encUnary) := by
+    polytime
   have harStep : ComputableInPolyTime (fun q : ((ℕ × ℕ) × ℕ) × ℕ => arStep q.1 q.2)
-      encArIn encUnary := by
-    have hq1 := ComputableInPolyTime.fst (encProd (encProd encUnary encUnary) encUnary) encUnary
-    have hq11 := (ComputableInPolyTime.fst (encProd encUnary encUnary) encUnary).comp hq1
-    exact ComputableInPolyTime.unary_min.comp
-      (ComputableInPolyTime.pair
-        ((ComputableInPolyTime.snd (encProd encUnary encUnary) encUnary).comp hq1)
-        (ComputableInPolyTime.unary_add'
-          ((ComputableInPolyTime.snd encUnary encUnary).comp hq11)
-          (ComputableInPolyTime.unary_mul'
-            (ComputableInPolyTime.snd (encProd (encProd encUnary encUnary) encUnary) encUnary)
-            ((ComputableInPolyTime.fst encUnary encUnary).comp hq11))))
+      (encProd (encProd (encProd encUnary encUnary) encUnary) encUnary) encUnary := by
+    polytime [arStep]
   have harCap : ComputableInPolyTime
       (fun w : List Bool =>
         (arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[
           muxIterDepthParam w.length] 1)
       encBits encUnary :=
-    ComputableInPolyTime.iterateWith (step := arStep) hparAr
-      hk (.const 1) harStep (bound := fun w => w.length + 1)
+    ComputableInPolyTime.iterateWith (step := arStep) (by polytime)
+      hk (by polytime) harStep (bound := fun w => w.length + 1)
       (by simpa only [encUnary_apply, List.length_replicate] using hcap.polyBounded)
       fun w i _ => by
         simp only [encUnary_apply, List.length_replicate]
         cases i with
         | zero => simp only [Function.iterate_zero, id_eq]; omega
         | succ _ => rw [Function.iterate_succ_apply']; exact Nat.min_le_left _ _
-  have har_eq (w : List Bool) (hn : 16 ≤ w.length) :
-      (arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[
-        muxIterDepthParam w.length] 1 =
-        muxIterArity (muxIterBlockSize w.length) (muxIterDepthParam w.length) := by
-    have hb := muxIterArity_le_input hn
-    have hlog4 : 4 ≤ Nat.log 2 w.length := Nat.le_log_of_pow_le one_lt_two (by omega)
-    have hm1 : 1 ≤ muxIterBlockSize w.length := by change 1 ≤ Nat.log 2 w.length / 2; omega
-    have hmono : ∀ j ≤ muxIterDepthParam w.length,
-        muxIterArity (muxIterBlockSize w.length) j ≤ w.length + 1 := fun j hj => by
-      obtain ⟨d, hd⟩ := Nat.exists_eq_add_of_le hj
-      have hle_k : muxIterArity (muxIterBlockSize w.length) j ≤
-          muxIterArity (muxIterBlockSize w.length) (j + d) := by
-        clear hd hj
-        induction d with
-        | zero => exact le_rfl
-        | succ d ih =>
-          rw [← Nat.add_assoc, muxIterArity_succ]
-          exact ih.trans ((Nat.le_mul_of_pos_right _ hm1).trans (Nat.le_add_left _ _))
-      rw [← hd] at hle_k; omega
-    have hind : ∀ j ≤ muxIterDepthParam w.length,
-        (arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length), w.length + 1))^[j] 1 =
-          muxIterArity (muxIterBlockSize w.length) j := by
-      intro j hj
-      induction j with
-      | zero => rfl
-      | succ j ih =>
-        rw [Function.iterate_succ_apply', ih (by omega)]
-        dsimp only [arStep]; rw [← muxIterArity_succ, Nat.min_eq_right (hmono (j + 1) hj)]
-    exact hind _ le_rfl
   let encStepIn : (ℕ × ℕ) × List Bool ↪ List Bool :=
     encProd (encProd encUnary encUnary) encBits
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × List Bool => muxIterListStep p.1.1 p.1.2 p.2)
       encStepIn encBits := by
-    have hparP := ComputableInPolyTime.fst (encProd encUnary encUnary) encBits
-    have hmP := (ComputableInPolyTime.fst encUnary encUnary).comp hparP
-    have htP := (ComputableInPolyTime.snd encUnary encUnary).comp hparP
-    have hcurP := ComputableInPolyTime.snd (encProd encUnary encUnary) encBits
-    have htblP := ComputableInPolyTime.bitsTakeWithInput hcurP htP
-    have hbodyP := ComputableInPolyTime.bitsDropWithInput hcurP htP
-    have hrows := ComputableInPolyTime.bitsRowsWithInput
-      (ComputableInPolyTime.unary_div' (ComputableInPolyTime.length_bits.comp hbodyP) hmP)
-      hmP hbodyP
+    have hrows : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × List Bool =>
+          BitString.listRows ((p.2.drop p.1.2).length / p.1.1) p.1.1 (p.2.drop p.1.2))
+        encStepIn (encList encBits) :=
+      ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
     have hlookup : ComputableInPolyTime
         (fun q : ((ℕ × ℕ) × List Bool) × List Bool =>
           ((q.1.2.take q.1.1.2)[boundedBinaryValue (q.1.2.take q.1.1.2).length q.2]?).getD false)
         (encProd encStepIn encBits) encBool := by
-      have htblQ := htblP.comp (ComputableInPolyTime.fst encStepIn encBits)
-      have hidx := ComputableInPolyTime.bitsBoundedBinaryValueWithInput
-        (ComputableInPolyTime.length_bits.comp htblQ) (ComputableInPolyTime.snd encStepIn encBits)
+      have hidx : ComputableInPolyTime
+          (fun q : ((ℕ × ℕ) × List Bool) × List Bool =>
+            boundedBinaryValue (q.1.2.take q.1.1.2).length q.2)
+          (encProd encStepIn encBits) encUnary :=
+        ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
       exact ComputableInPolyTime.optionGetDWithInput
-        (ComputableInPolyTime.bitsGetElem? htblQ hidx) (.const false)
+        (ComputableInPolyTime.bitsGetElem? (by polytime) hidx) (by polytime)
     exact ComputableInPolyTime.mapToBitsWithInput hrows hlookup
   exact ofSlices_mem_P_of_iteratedHead muxIterSlice 16 (encProd encUnary encUnary) encBits
     (fun w => (muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length))
@@ -925,14 +865,16 @@ theorem muxIterLang_mem_P : (muxIterLang : Set (List Bool)) ∈ P encBits := by
     (fun w => w.take ((arStep ((muxIterBlockSize w.length, 2 ^ muxIterBlockSize w.length),
       w.length + 1))^[muxIterDepthParam w.length] 1))
     (fun p => muxIterListStep p.1 p.2) id hpar hk
-    (ComputableInPolyTime.bitsTakeWithInput .id' harCap) hstep .id'
+    (by polytime) hstep (by polytime)
     (fun w => w.length)
-    (by simpa only [encUnary_apply, List.length_replicate] using hlen.polyBounded)
+    (by simpa only [encUnary_apply, List.length_replicate] using
+      ComputableInPolyTime.length_bits.polyBounded)
     (fun w i _ => by
       simpa only [encBits_apply] using (length_iterate_muxIterListStep_le _ _ _ i).trans
         (by rw [List.length_take]; exact Nat.min_le_right _ _))
     (fun w => by
-      rw [muxIterSlice_ofList]; by_cases hn : 16 ≤ w.length <;> simp [hn, har_eq])
+      rw [muxIterSlice_ofList]
+      by_cases hn : 16 ≤ w.length <;> simp [hn, arStep, iterate_arStep_eq_muxIterArity])
 
 /-- Unconditional restriction lower bound:
 `formulaDepth (muxIterFn m k) ≤ formulaDepth (muxIterSlice n)`. -/
@@ -998,10 +940,9 @@ private theorem muxIterFn_depth_ge_of_weakMux {m : ℕ} (hm : 1 ≤ m) {ε c : �
       have hne : Protocol.ecomplexity (KWMuxCompose (muxIterFn m k) m) Set.univ Set.univ ≠ ⊤ :=
         ne_top_of_le_ne_top (ENat.natCast_ne_top _) hle_e
       rw [← ENat.natCast_toNat hne] at hle_e
-      have h2 : ((Protocol.ecomplexity (KWMuxCompose (muxIterFn m k) m)
-          Set.univ Set.univ).toNat : ℝ) ≤ (formulaDepth (muxIterFn m (k + 1)) : ℝ) := by
-        exact_mod_cast Nat.cast_le.mp hle_e
-      push_cast; linarith
+      have h2 : (Protocol.ecomplexity (KWMuxCompose (muxIterFn m k) m) Set.univ Set.univ).toNat ≤
+          formulaDepth (muxIterFn m (k + 1)) := Nat.cast_le.mp hle_e
+      cast_linarith
 
 /-- **Meir (CC 2020) Multiplexor Completeness (`WeakMuxKRWConjecture → muxIterLang ∉ NC¹`):**
 assuming `WeakMuxKRWConjecture`, `muxIterLang` does not belong to non-uniform `NC 1` [Meir2020]. -/
@@ -1023,7 +964,7 @@ theorem muxIterLang_notMem_NC_one_of_weakMuxKRW (hmux : WeakMuxKRWConjecture) :
     rw [muxIterDepthParam, hm_eq, Nat.clog_pow 2 t one_lt_two]
   have hk_gt : M < muxIterDepthParam n := by
     rw [hk_eq]
-    have hsq := sq_le_two_pow_of_four_le_local (by omega : 4 ≤ t)
+    have hsq := Nat.sq_le_two_pow (by omega : 4 ≤ t)
     have ht_ge : 2 * M + 6 ≤ t := le_max_right 6 (2 * M + 6)
     have hmul : (M + 1) * (2 * (t + 1)) ≤ 2 ^ t := by nlinarith
     have hdiv : M + 1 ≤ 2 ^ t / (2 * (t + 1)) := (Nat.le_div_iff_mul_le (by omega)).mpr hmul
@@ -1031,8 +972,9 @@ theorem muxIterLang_notMem_NC_one_of_weakMuxKRW (hmux : WeakMuxKRWConjecture) :
   have h2t_gt : M < 2 ^ t := lt_of_lt_of_le (by omega) (Nat.le_of_lt Nat.lt_two_pow_self)
   refine ⟨n, muxIterDepthParam n, (2 ^ t : ℝ), by exact_mod_cast h2t_gt,
     by exact_mod_cast hk_gt, ?_, ?_⟩
-  · rw [hlogn]; push_cast; rw [pow_succ]
-    linarith [show (2 : ℝ) ≤ (2 : ℝ) ^ t by exact_mod_cast Nat.le_self_pow (by omega) 2]
+  · rw [hlogn, pow_succ]
+    have h2le : 2 ≤ 2 ^ t := Nat.le_self_pow (by omega) 2
+    cast_linarith
   · have hiter := muxIterFn_depth_ge_of_weakMux (m := muxIterBlockSize n)
       (by rw [hm_eq]; exact Nat.one_le_two_pow) hstep (muxIterDepthParam n)
     have hrest : (formulaDepth (muxIterFn (muxIterBlockSize n) (muxIterDepthParam n)) : ℝ) ≤
@@ -1250,6 +1192,25 @@ private def hdPairOfProtocol {X Y Z : Type*} :
       (.node (fun _ => .recv) (fun obs => match obs with | .got true => s1.1 | _ => s0.1),
        .node (fun y => .send (send y)) (fun _ => hdCond send s0.2 s1.2))
 
+private theorem hdRun_send_recv_cond {X Y Z : Type*} {r : ℕ} (send : X → Bool)
+    (sA₀ sA₁ : HDStrategy X Z r) (sB₀ sB₁ : HDStrategy Y Z r) (x : X) (y : Y) {z₀ z₁ : Z}
+    (ih0 : hdRun sA₀ sB₀ x y = (z₀, z₀) ∧ HDClassicalOn sA₀ sB₀ x y)
+    (ih1 : hdRun sA₁ sB₁ x y = (z₁, z₁) ∧ HDClassicalOn sA₁ sB₁ x y) :
+    let sA : HDStrategy X Z (r + 1) :=
+      .node (fun x => .send (send x)) (fun _ => hdCond send sA₀ sA₁)
+    let sB : HDStrategy Y Z (r + 1) :=
+      .node (fun _ => .recv) (fun obs => match obs with | .got true => sB₁ | _ => sB₀)
+    hdRun sA sB x y = (cond (send x) z₁ z₀, cond (send x) z₁ z₀) ∧ HDClassicalOn sA sB x y := by
+  cases hs : send x
+  · simp only [hdRun, HDClassicalOn, hs, Bool.cond_false, hdStep]
+    have hc := hdRun_hdCond_left send sA₀ sA₁ sB₀ x y
+    simp only [hs, Bool.cond_false, Bool.false_eq_true, ↓reduceIte] at hc
+    exact ⟨hc.1.trans ih0.1, ⟨by simp, hc.2.mpr ih0.2⟩⟩
+  · simp only [hdRun, HDClassicalOn, hs, Bool.cond_true, hdStep]
+    have hc := hdRun_hdCond_left send sA₀ sA₁ sB₁ x y
+    simp only [hs, Bool.cond_true, ↓reduceIte] at hc
+    exact ⟨hc.1.trans ih1.1, ⟨by simp, hc.2.mpr ih1.2⟩⟩
+
 private theorem hdRun_hdPairOfProtocol {X Y Z : Type*} :
     ∀ (r : ℕ) (p : Protocol X Y Z) (h : p.depth ≤ r) (x : X) (y : Y),
       hdRun (hdPairOfProtocol r p h).1 (hdPairOfProtocol r p h).2 x y = (p.run x y, p.run x y) ∧
@@ -1261,39 +1222,37 @@ private theorem hdRun_hdPairOfProtocol {X Y Z : Type*} :
   | r + 1, .alice send p₀ p₁, h, x, y => by
       have h0 : p₀.depth ≤ r := by simp only [Protocol.depth_alice] at h; omega
       have h1 : p₁.depth ≤ r := by simp only [Protocol.depth_alice] at h; omega
-      have ih0 := hdRun_hdPairOfProtocol r p₀ h0 x y
-      have ih1 := hdRun_hdPairOfProtocol r p₁ h1 x y
-      cases hs : send x
-      · simp only [hdPairOfProtocol, hdRun, HDClassicalOn, Protocol.run_alice, hs,
-          Bool.cond_false, hdStep]
-        have hc := hdRun_hdCond_left send (hdPairOfProtocol r p₀ h0).1
-          (hdPairOfProtocol r p₁ h1).1 (hdPairOfProtocol r p₀ h0).2 x y
-        simp only [hs, Bool.cond_false, Bool.false_eq_true, ↓reduceIte] at hc
-        exact ⟨hc.1.trans ih0.1, ⟨by simp, hc.2.mpr ih0.2⟩⟩
-      · simp only [hdPairOfProtocol, hdRun, HDClassicalOn, Protocol.run_alice, hs,
-          Bool.cond_true, hdStep]
-        have hc := hdRun_hdCond_left send (hdPairOfProtocol r p₀ h0).1
-          (hdPairOfProtocol r p₁ h1).1 (hdPairOfProtocol r p₁ h1).2 x y
-        simp only [hs, Bool.cond_true, ↓reduceIte] at hc
-        exact ⟨hc.1.trans ih1.1, ⟨by simp, hc.2.mpr ih1.2⟩⟩
+      simpa only [hdPairOfProtocol, Protocol.run_alice, Bool.apply_cond] using
+        hdRun_send_recv_cond send (hdPairOfProtocol r p₀ h0).1 (hdPairOfProtocol r p₁ h1).1
+          (hdPairOfProtocol r p₀ h0).2 (hdPairOfProtocol r p₁ h1).2 x y
+          (hdRun_hdPairOfProtocol r p₀ h0 x y) (hdRun_hdPairOfProtocol r p₁ h1 x y)
   | r + 1, .bob send p₀ p₁, h, x, y => by
       have h0 : p₀.depth ≤ r := by simp only [Protocol.depth_bob] at h; omega
       have h1 : p₁.depth ≤ r := by simp only [Protocol.depth_bob] at h; omega
       have ih0 := hdRun_hdPairOfProtocol r p₀ h0 x y
       have ih1 := hdRun_hdPairOfProtocol r p₁ h1 x y
-      cases hs : send y
-      · simp only [hdPairOfProtocol, hdRun, HDClassicalOn, Protocol.run_bob, hs,
-          Bool.cond_false, hdStep]
-        have hc := hdRun_hdCond_right send (hdPairOfProtocol r p₀ h0).1
-          (hdPairOfProtocol r p₀ h0).2 (hdPairOfProtocol r p₁ h1).2 x y
-        simp only [hs, Bool.cond_false, Bool.false_eq_true, ↓reduceIte] at hc
-        exact ⟨hc.1.trans ih0.1, ⟨by simp, hc.2.mpr ih0.2⟩⟩
-      · simp only [hdPairOfProtocol, hdRun, HDClassicalOn, Protocol.run_bob, hs,
-          Bool.cond_true, hdStep]
-        have hc := hdRun_hdCond_right send (hdPairOfProtocol r p₁ h1).1
-          (hdPairOfProtocol r p₀ h0).2 (hdPairOfProtocol r p₁ h1).2 x y
-        simp only [hs, Bool.cond_true, ↓reduceIte] at hc
-        exact ⟨hc.1.trans ih1.1, ⟨by simp, hc.2.mpr ih1.2⟩⟩
+      have hsw0 := hdRun_swap (hdPairOfProtocol r p₀ h0).1 (hdPairOfProtocol r p₀ h0).2 x y
+      have hsw1 := hdRun_swap (hdPairOfProtocol r p₁ h1).1 (hdPairOfProtocol r p₁ h1).2 x y
+      have hbr := hdRun_send_recv_cond send (hdPairOfProtocol r p₀ h0).2
+        (hdPairOfProtocol r p₁ h1).2 (hdPairOfProtocol r p₀ h0).1 (hdPairOfProtocol r p₁ h1).1 y x
+        ⟨hsw0.1.trans (by rw [ih0.1]), hsw0.2.mpr ih0.2⟩
+        ⟨hsw1.1.trans (by rw [ih1.1]), hsw1.2.mpr ih1.2⟩
+      have hsw := hdRun_swap (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).1
+        (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).2 x y
+      refine ⟨?_, hsw.2.mp hbr.2⟩
+      have hpair : (hdRun (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).1
+          (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).2 x y).2 =
+          cond (send y) (p₁.run x y) (p₀.run x y) ∧
+          (hdRun (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).1
+          (hdPairOfProtocol (r + 1) (.bob send p₀ p₁) h).2 x y).1 =
+          cond (send y) (p₁.run x y) (p₀.run x y) := by
+        simpa only [hdPairOfProtocol, Prod.mk.injEq] using hsw.1.symm.trans hbr.1
+      rw [Protocol.run_bob]
+      cases hsy : send y
+      · simp only [hsy, Bool.cond_false] at hpair ⊢
+        exact Prod.ext (y := (_, _)) hpair.2 hpair.1
+      · simp only [hsy, Bool.cond_true] at hpair ⊢
+        exact Prod.ext (y := (_, _)) hpair.2 hpair.1
 
 /-- **Silent half-duplex complexity is at most classical communication complexity**
 [HooverImpagliazzoMihajlinSmal2018]. -/
@@ -1521,6 +1480,30 @@ private theorem hdSilent_le_formulaDepth {m : ℕ} (hm : 1 ≤ m) (f : BooleanFu
     ← ENat.natCast_toNat (hdSilentComplexity_kw_ne_top hm f)] at h
   exact Nat.cast_le.mp h
 
+private theorem hdSilentComplexity_iterBlockCompose_ge {m : ℕ} (hm_pos : 1 ≤ m)
+    {f : BooleanFunction m} (hfsurj : Function.Surjective f) {ε c : ℝ}
+    (hstep : ∀ {m' k : ℕ} (f' : BooleanFunction m') (g : BooleanFunction k),
+      1 ≤ m' → 1 ≤ k → Function.Surjective f' → Function.Surjective g →
+      ((hdSilentComplexity DiffersAt {x | f' x = true} {y | f' y = false}).toNat : ℝ) +
+          ε * ((hdSilentComplexity DiffersAt {x | g x = true} {y | g y = false}).toNat : ℝ) ≤
+        ((hdSilentComplexity DiffersAt {x | (f' ⋄ g) x = true}
+            {y | (f' ⋄ g) y = false}).toNat : ℝ) + c) :
+    ∀ j : ℕ, (j : ℝ) *
+      (ε * ((hdSilentComplexity DiffersAt {x | f x = true} {y | f y = false}).toNat : ℝ) - c) ≤
+      ((hdSilentComplexity DiffersAt {x | iterBlockCompose f (j + 1) x = true}
+        {y | iterBlockCompose f (j + 1) y = false}).toNat : ℝ)
+  | 0 => by
+      simp only [Nat.cast_zero, zero_mul]
+      exact Nat.cast_nonneg _
+  | j + 1 => by
+      have ih := hdSilentComplexity_iterBlockCompose_ge hm_pos hfsurj hstep j
+      have h1 := hstep (iterBlockCompose f (j + 1)) f (Nat.one_le_pow (j + 1) _ hm_pos) hm_pos
+        (surjective_iterBlockCompose hfsurj (j + 1)) hfsurj
+      change _ + _ ≤ ((hdSilentComplexity DiffersAt
+        {x | iterBlockCompose f (j + 1 + 1) x = true}
+        {y | iterBlockCompose f (j + 1 + 1) y = false}).toNat : ℝ) + c at h1
+      cast_linarith
+
 /-- **Conditional separation `P ⊄ NC¹` from `WeakHDSilentKRWConjecture`**
 [HooverImpagliazzoMihajlinSmal2018]: `krwLang ∈ P encBits` lies outside `NC 1`. -/
 theorem exists_mem_P_notMem_NC_one_of_weakHDSilentKRW (h : WeakHDSilentKRWConjecture) :
@@ -1535,84 +1518,44 @@ theorem exists_mem_P_notMem_NC_one_of_weakHDSilentKRW (h : WeakHDSilentKRWConjec
   have htM₀ : M₀ ≤ 2 ^ t :=
     ((le_max_right 5 M₀).trans (le_max_left _ _)).trans (Nat.le_of_lt t.lt_two_pow_self)
   set n := 2 ^ (2 ^ t + 1)
-  have hn2 : 2 ≤ n := Nat.le_self_pow (by omega) 2
-  have hhalf : n / 2 = 2 ^ (2 ^ t) := by
-    change 2 ^ (2 ^ t + 1) / 2 = 2 ^ (2 ^ t); rw [pow_succ, Nat.mul_div_cancel _ two_pos]
-  have hm_eq : krwBlockSize n = 2 ^ t := by rw [krwBlockSize, hhalf, Nat.log_pow one_lt_two]
-  have hk_eq : krwDepthParam n = 2 ^ t / (t + 1) := by
-    rw [krwDepthParam, hm_eq, Nat.clog_pow 2 t one_lt_two]
-  have hlogn : Nat.log 2 n = 2 ^ t + 1 := Nat.log_pow one_lt_two (2 ^ t + 1)
-  obtain ⟨f, hf⟩ := hM₀ (krwBlockSize n) (hm_eq ▸ htM₀)
-  have hclog3 : Nat.clog 2 (3 * 2 ^ t) ≤ t + 2 :=
-    Nat.clog_le_of_le_pow (by rw [pow_add]; norm_num; linarith [Nat.one_le_two_pow (n := t)])
-  have ht_half : 2 * (t + 2) ≤ 2 ^ t := by
-    have hsq := sq_le_two_pow_of_four_le_local (by omega : 4 ≤ t); nlinarith
-  have hfd_nat : 2 ^ (t - 1) ≤ formulaDepth f := by
-    have hclog3' : Nat.clog 2 (3 * krwBlockSize n) ≤ t + 2 := hm_eq ▸ hclog3
-    have h2 : 2 ^ t = 2 * 2 ^ (t - 1) := by
-      conv_lhs => rw [show t = (t - 1) + 1 by omega, pow_succ']
-    omega
-  have hm_pos : 1 ≤ krwBlockSize n := by rw [hm_eq]; exact Nat.one_le_two_pow
-  have hfsurj : Function.Surjective f :=
-    surjective_of_pos_formulaDepth (lt_of_lt_of_le Nat.one_le_two_pow hfd_nat)
+  have ⟨hn2, hm_eq, hk_ge, hlogn⟩ :
+      2 ≤ n ∧ krwBlockSize n = 2 ^ t ∧ t - 1 ≤ krwDepthParam n ∧ Nat.log 2 n = 2 ^ t + 1 :=
+    krw_params_two_pow ht5
+  obtain ⟨f, hfsurj, hfd⟩ := exists_hard_surjective_two_pow hM₀ ht5 htM₀
   have hhd_f : (2 ^ t : ℝ) / 6 ≤
       ((hdSilentComplexity DiffersAt {x | f x = true} {y | f y = false}).toNat : ℝ) := by
-    have h3 : (formulaDepth f : ℝ) ≤
-        3 * ((hdSilentComplexity DiffersAt {x | f x = true} {y | f y = false}).toNat : ℝ) := by
-      exact_mod_cast formulaDepth_le_three_mul_hdSilent hm_pos f
-    have hcast : ((2 ^ (t - 1) : ℕ) : ℝ) ≤ (formulaDepth f : ℝ) := by exact_mod_cast hfd_nat
-    have h2 : ((2 ^ t : ℕ) : ℝ) = 2 * ((2 ^ (t - 1) : ℕ) : ℝ) := by
-      exact_mod_cast (show 2 ^ t = 2 * 2 ^ (t - 1) by
-        conv_lhs => rw [show t = (t - 1) + 1 by omega, pow_succ'])
-    push_cast at hcast h2 ⊢; linarith
-  have hind : ∀ j : ℕ, (j : ℝ) *
-      (ε * ((hdSilentComplexity DiffersAt {x | f x = true} {y | f y = false}).toNat : ℝ) - c) ≤
-      ((hdSilentComplexity DiffersAt {x | iterBlockCompose f (j + 1) x = true}
-        {y | iterBlockCompose f (j + 1) y = false}).toNat : ℝ) := by
-    intro j
-    induction j with
-    | zero => simp only [Nat.cast_zero, zero_mul]; exact Nat.cast_nonneg _
-    | succ j ih =>
-      have h1 :
-          ((hdSilentComplexity DiffersAt {x | iterBlockCompose f (j + 1) x = true}
-              {y | iterBlockCompose f (j + 1) y = false}).toNat : ℝ) +
-          ε * ((hdSilentComplexity DiffersAt {x | f x = true}
-              {y | f y = false}).toNat : ℝ) ≤
-          ((hdSilentComplexity DiffersAt {x | iterBlockCompose f (j + 1 + 1) x = true}
-              {y | iterBlockCompose f (j + 1 + 1) y = false}).toNat : ℝ) + c :=
-        hstep (iterBlockCompose f (j + 1)) f (Nat.one_le_pow (j + 1) _ hm_pos) hm_pos
-          (surjective_iterBlockCompose hfsurj (j + 1)) hfsurj
-      push_cast; rw [add_mul, one_mul]; linarith
-  have hk_ge : t - 1 ≤ krwDepthParam n := by
-    rw [hk_eq]
-    refine (Nat.le_div_iff_mul_le (by omega)).2 ?_
-    have hsq := sq_le_two_pow_of_four_le_local (by omega : 4 ≤ t)
-    have : (t - 1) * (t + 1) ≤ t ^ 2 := by
-      obtain ⟨s, hs⟩ := Nat.exists_eq_add_of_le' (by omega : 1 ≤ t)
-      rw [hs, Nat.add_sub_cancel]; nlinarith
-    exact this.trans hsq
-  have hk_pos : 1 ≤ krwDepthParam n := by omega
+    have h3 := formulaDepth_le_three_mul_hdSilent (Nat.one_le_two_pow (n := t)) f
+    cast_linarith
+  have hk_pos : 1 ≤ krwDepthParam n := le_trans (by omega) hk_ge
   have h2t_gt : M < 2 ^ t := lt_of_lt_of_le (by omega) (Nat.le_of_lt t.lt_two_pow_self)
-  have hk_gt : M < krwDepthParam n - 1 := by omega
+  have hk_gt : M < krwDepthParam n - 1 :=
+    lt_of_lt_of_le (by omega : M < t - 1 - 1) (Nat.sub_le_sub_right hk_ge 1)
   refine ⟨n, krwDepthParam n - 1, (2 ^ t : ℝ), by exact_mod_cast h2t_gt,
     by exact_mod_cast hk_gt, ?_, ?_⟩
-  · rw [hlogn]; push_cast
-    linarith [show (2 : ℝ) ≤ (2 : ℝ) ^ t by exact_mod_cast Nat.le_self_pow (by omega) 2]
-  · have hiter := hind (krwDepthParam n - 1)
+  · rw [hlogn]
+    have h2le : 2 ≤ 2 ^ t := Nat.le_self_pow (by omega) 2
+    cast_linarith
+  · have hiter := hdSilentComplexity_iterBlockCompose_ge (Nat.one_le_two_pow (n := t))
+      hfsurj hstep (krwDepthParam n - 1)
     rw [Nat.sub_add_cancel hk_pos] at hiter
     have hhd_le_fd : ((hdSilentComplexity DiffersAt
         {x | iterBlockCompose f (krwDepthParam n) x = true}
         {y | iterBlockCompose f (krwDepthParam n) y = false}).toNat : ℝ) ≤
         (formulaDepth (iterBlockCompose f (krwDepthParam n)) : ℝ) := by
-      exact_mod_cast hdSilent_le_formulaDepth (Nat.one_le_pow _ _ hm_pos)
+      exact_mod_cast hdSilent_le_formulaDepth (Nat.one_le_pow _ _ Nat.one_le_two_pow)
         (iterBlockCompose f (krwDepthParam n))
+    have hslice_le : ∀ (m' : ℕ) (_ : krwBlockSize n = m') (g : BooleanFunction m'),
+        formulaDepth (iterBlockCompose g (krwDepthParam n)) ≤ formulaDepth (krwSlice n) := by
+      rintro _ rfl g
+      exact formulaDepth_iterBlockCompose_le_krwSlice hn2 g
     have hrest : (formulaDepth (iterBlockCompose f (krwDepthParam n)) : ℝ) ≤
         (formulaDepth (krwLang.slice n) : ℝ) := by
       simpa only [krwLang, Language.slice_ofSlices] using
-        (Nat.cast_le (α := ℝ)).mpr (formulaDepth_iterBlockCompose_le_krwSlice hn2 f)
+        (Nat.cast_le (α := ℝ)).mpr (hslice_le _ hm_eq f)
     have hstep_le : (ε / 6) * (2 ^ t : ℝ) - c ≤
         ε * ((hdSilentComplexity DiffersAt {x | f x = true} {y | f y = false}).toNat : ℝ) - c := by
-      have := mul_le_mul_of_nonneg_left hhd_f hε.le; linarith
+      have := mul_le_mul_of_nonneg_left hhd_f hε.le
+      linarith
     exact (mul_le_mul_of_nonneg_left hstep_le (Nat.cast_nonneg _)).trans
       ((hiter.trans hhd_le_fd).trans hrest)
 
@@ -1762,41 +1705,60 @@ private theorem parityThreePowHD_solves :
          fun hxor => by
           cases h1 : parity (3 ^ r) (thirdSlice x 1) <;>
             cases h2 : parity (3 ^ r) (thirdSlice y 1) <;> simp_all⟩
+      let sA (j : Fin 3) :=
+        hdMap (thirdIndex j) (hdComap (fun z => thirdSlice z j) (parityThreePowHD r).1)
+      let sB (j : Fin 3) :=
+        hdMap (thirdIndex j) (hdComap (fun z => thirdSlice z j) (parityThreePowHD r).2)
+      set b := parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice y 1)
+      have hmatch
+          (f : Fin 3 → HDStrategy (BitString (3 ^ (r + 1))) (Fin (3 ^ (r + 1))) (2 * r)) :
+          (match HDObs.got b with | .sil => f 0 | .got true => f 1 | _ => f 2) =
+            f (if b then 1 else 2) := by
+        cases b <;> rfl
+      have hdiag (F : Bool → Bool → Fin (3 ^ (r + 1)) × Fin (3 ^ (r + 1))) :
+          cond b (F b true) (F b false) = cond b (F true true) (F false false) := by
+        cases b <;> rfl
+      have hcond_step (heq0 : parity (3 ^ r) (thirdSlice x 0) = parity (3 ^ r) (thirdSlice y 0))
+          {res : Fin (3 ^ (r + 1)) × Fin (3 ^ (r + 1))}
+          (hres : res = cond b (hdRun (sA 1) (sB 1) x y) (hdRun (sA 2) (sB 2) x y)) :
+          res.1 = res.2 ∧ DiffersAt x y res.1 := by
+        obtain ⟨h2, h1⟩ := hne_of_eq0 heq0
+        rw [hres]
+        cases hb : b
+        · simp only [Bool.cond_false]
+          exact hsub 2 (h2 hb)
+        · simp only [Bool.cond_true]
+          exact hsub 1 (h1 hb)
       cases ha0 : parity (3 ^ r) (thirdSlice x 0) <;> cases hb0 : parity (3 ^ r) (thirdSlice y 0)
       · simp only [parityThreePowHD, hdRun, ha0, hb0, Bool.false_eq_true, ↓reduceIte, hdStep]
-        have ⟨h2, h1⟩ := hne_of_eq0 (ha0.trans hb0.symm)
-        cases hxor : (parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice y 1))
-        · have hc := hdRun_hdCond_right
-            (fun z => parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice z 1))
-            (hdMap (thirdIndex 2) (hdComap (fun z => thirdSlice z 2) (parityThreePowHD r).1))
-            (hdMap (thirdIndex 2) (hdComap (fun z => thirdSlice z 2) (parityThreePowHD r).2))
-            (hdMap (thirdIndex 1) (hdComap (fun z => thirdSlice z 1) (parityThreePowHD r).2)) x y
-          simp only [hxor, Bool.cond_false] at hc ⊢; rw [hc.1]; exact hsub 2 (h2 hxor)
-        · have hc := hdRun_hdCond_right
-            (fun z => parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice z 1))
-            (hdMap (thirdIndex 1) (hdComap (fun z => thirdSlice z 1) (parityThreePowHD r).1))
-            (hdMap (thirdIndex 2) (hdComap (fun z => thirdSlice z 2) (parityThreePowHD r).2))
-            (hdMap (thirdIndex 1) (hdComap (fun z => thirdSlice z 1) (parityThreePowHD r).2)) x y
-          simp only [hxor, Bool.cond_true] at hc ⊢; rw [hc.1]; exact hsub 1 (h1 hxor)
+        refine hcond_step (ha0.trans hb0.symm) ?_
+        change hdRun (match HDObs.got b with | .sil => sA 0 | .got true => sA 1 | _ => sA 2)
+          (hdCond (fun z => parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice z 1))
+            (sB 2) (sB 1)) x y = _
+        rw [hmatch sA]
+        exact (hdRun_hdCond_right
+          (fun z => parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice z 1))
+          (sA (if b then 1 else 2)) (sB 2) (sB 1) x y).1.trans
+          (by
+            simpa only [Bool.false_eq_true, ↓reduceIte] using
+              hdiag fun b₁ b₂ => hdRun (sA (if b₁ then 1 else 2)) (sB (if b₂ then 1 else 2)) x y)
       · simp only [parityThreePowHD, hdRun, ha0, hb0, Bool.false_eq_true, ↓reduceIte, hdStep]
         exact hsub 0 (by rw [ha0, hb0]; decide)
       · simp only [parityThreePowHD, hdRun, ha0, hb0, Bool.false_eq_true, ↓reduceIte, hdStep]
         exact hsub 0 (by rw [ha0, hb0]; decide)
       · simp only [parityThreePowHD, hdRun, ha0, hb0, ↓reduceIte, hdStep]
-        have ⟨h2, h1⟩ := hne_of_eq0 (ha0.trans hb0.symm)
-        cases hxor : (parity (3 ^ r) (thirdSlice x 1) ^^ parity (3 ^ r) (thirdSlice y 1))
-        · have hc := hdRun_hdCond_left
-            (fun z => parity (3 ^ r) (thirdSlice z 1) ^^ parity (3 ^ r) (thirdSlice y 1))
-            (hdMap (thirdIndex 2) (hdComap (fun z => thirdSlice z 2) (parityThreePowHD r).1))
-            (hdMap (thirdIndex 1) (hdComap (fun z => thirdSlice z 1) (parityThreePowHD r).1))
-            (hdMap (thirdIndex 2) (hdComap (fun z => thirdSlice z 2) (parityThreePowHD r).2)) x y
-          simp only [hxor, Bool.cond_false] at hc ⊢; rw [hc.1]; exact hsub 2 (h2 hxor)
-        · have hc := hdRun_hdCond_left
-            (fun z => parity (3 ^ r) (thirdSlice z 1) ^^ parity (3 ^ r) (thirdSlice y 1))
-            (hdMap (thirdIndex 2) (hdComap (fun z => thirdSlice z 2) (parityThreePowHD r).1))
-            (hdMap (thirdIndex 1) (hdComap (fun z => thirdSlice z 1) (parityThreePowHD r).1))
-            (hdMap (thirdIndex 1) (hdComap (fun z => thirdSlice z 1) (parityThreePowHD r).2)) x y
-          simp only [hxor, Bool.cond_true] at hc ⊢; rw [hc.1]; exact hsub 1 (h1 hxor)
+        refine hcond_step (ha0.trans hb0.symm) ?_
+        change hdRun
+          (hdCond (fun z => parity (3 ^ r) (thirdSlice z 1) ^^ parity (3 ^ r) (thirdSlice y 1))
+            (sA 2) (sA 1))
+          (match HDObs.got b with | .sil => sB 0 | .got true => sB 1 | _ => sB 2) x y = _
+        rw [hmatch sB]
+        exact (hdRun_hdCond_left
+          (fun z => parity (3 ^ r) (thirdSlice z 1) ^^ parity (3 ^ r) (thirdSlice y 1))
+          (sA 2) (sA 1) (sB (if b then 1 else 2)) x y).1.trans
+          (by
+            simpa only [Bool.false_eq_true, ↓reduceIte] using
+              hdiag fun b₁ b₂ => hdRun (sA (if b₂ then 1 else 2)) (sB (if b₁ then 1 else 2)) x y)
 
 /-- **HIMS (2018) Exact `2 * r`-Round Silent Half-Duplex Protocol for `KW_{parity (3 ^ r)}`**
 [HooverImpagliazzoMihajlinSmal2018]: strictly beats classical `formulaDepth (parity (3 ^ r)) ≥
@@ -2231,7 +2193,7 @@ theorem xorKrwInputBound_le {n : ℕ} (hn : 4096 ≤ n) :
     Nat.le_log_of_pow_le one_lt_two (by omega : 2 ^ 12 ≤ n)
   have hm4 : 4 ≤ m := by change 4 ≤ Nat.log 2 n / 3; omega
   have hkm : k ≤ m := by change Nat.log 2 n / 6 ≤ Nat.log 2 n / 3; omega
-  have hsq : m ^ 2 ≤ 2 ^ m := sq_le_two_pow_of_four_le_local hm4
+  have hsq : m ^ 2 ≤ 2 ^ m := Nat.sq_le_two_pow hm4
   have htbl : k * (2 ^ m * m) ≤ 2 ^ (2 * m) := by
     have hkm2 : k * m ≤ 2 ^ m := (Nat.mul_le_mul_right m hkm).trans (by nlinarith)
     calc k * (2 ^ m * m) = (k * m) * 2 ^ m := by ring
@@ -2354,14 +2316,22 @@ private theorem xorKrwListStep_ofFn {m j : ℕ} (hm : 0 < m) (T : BitString (2 ^
     rw [List.length_ofFn, hlen]; omega
   let X : BitString (2 ^ j * m) := fun k => x ⟨k.val, by rw [hlen]; omega⟩
   let Y : BitString (2 ^ j * m) := fun k => x ⟨2 ^ j * m + k.val, by rw [hlen]; omega⟩
+  have hslice (off : ℕ) (hoff : off + 2 ^ j * m ≤ 2 ^ (j + 1) * m) :
+      ((List.ofFn x).drop off).take (2 ^ j * m) =
+        List.ofFn (fun k : Fin (2 ^ j * m) => x ⟨off + k.val, by omega⟩) :=
+    List.ext_getElem
+      (by
+        rw [List.length_take, List.length_drop, List.length_ofFn, List.length_ofFn]
+        omega)
+      fun i hi _ => by
+        simp only [List.getElem_take, List.getElem_drop, List.getElem_ofFn]
   have hleft : (List.ofFn x).take ((List.ofFn x).length / 2) = List.ofFn X := by
     rw [hhalf]
-    refine List.ext_getElem (by simp only [List.length_take, List.length_ofFn, hlen]; omega)
-      fun i hi _ => by simp only [List.getElem_take, List.getElem_ofFn, X]
+    simpa only [List.drop_zero, zero_add] using hslice 0 (by omega)
   have hright : (List.ofFn x).drop ((List.ofFn x).length / 2) = List.ofFn Y := by
     rw [hhalf]
-    refine List.ext_getElem (by simp only [List.length_drop, List.length_ofFn, hlen]; omega)
-      fun i hi _ => by simp only [List.getElem_drop, List.getElem_ofFn, Y]
+    have h := hslice (2 ^ j * m) (by omega)
+    rwa [List.take_of_length_le (by rw [List.length_drop, List.length_ofFn]; omega)] at h
   dsimp only [xorKrwListStep]
   rw [htakeT, hdropT, hleft, hright]
   refine Prod.ext rfl ?_
@@ -2462,23 +2432,16 @@ private theorem iterXorKrwSlice_ofList (w : List Bool) :
 /-- **Machine-checked polynomial-time uniformity (`iterXorKrwLang ∈ P encBits`)**:
 `iterXorKrwLang` is decided in polynomial time on canonical multi-tape Turing machines. -/
 theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits := by
-  have hlen := ComputableInPolyTime.length_bits
-  have hlog : ComputableInPolyTime (fun w : List Bool => Nat.log 2 w.length) encBits encUnary :=
-    ComputableInPolyTime.unary_log_two.comp hlen
   have hm : ComputableInPolyTime (fun w : List Bool => xorKrwBlockSize w.length)
-      encBits encUnary :=
-    ComputableInPolyTime.unary_div' hlog (.const 3)
+      encBits encUnary := polyTime_log_div 3
   have hk : ComputableInPolyTime (fun w : List Bool => xorKrwDepthParam w.length)
-      encBits encUnary :=
-    ComputableInPolyTime.unary_div' hlog (.const 6)
+      encBits encUnary := polyTime_log_div 6
   have htwoPow : ComputableInPolyTime
       (fun w : List Bool => 2 ^ xorKrwBlockSize w.length) encBits encUnary :=
-    polyTime_two_pow_of_le_log hm fun _ => Nat.div_le_self _ _
+    polyTime_two_pow_log_div 3
   have htwoPowK : ComputableInPolyTime
       (fun w : List Bool => 2 ^ xorKrwDepthParam w.length) encBits encUnary :=
-    polyTime_two_pow_of_le_log hk fun _ => Nat.div_le_self _ _
-  have htblTotal := ComputableInPolyTime.unary_mul' hk (ComputableInPolyTime.unary_mul' htwoPow hm)
-  have hleafLen := ComputableInPolyTime.unary_mul' htwoPowK hm
+    polyTime_two_pow_log_div 6
   let encState : List Bool × List Bool ↪ List Bool := encProd encBits encBits
   have hinit : ComputableInPolyTime
       (fun w : List Bool =>
@@ -2487,52 +2450,44 @@ theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits 
          (w.drop (xorKrwDepthParam w.length *
             (2 ^ xorKrwBlockSize w.length * xorKrwBlockSize w.length))).take
           (2 ^ xorKrwDepthParam w.length * xorKrwBlockSize w.length)))
-      encBits encState :=
-    ComputableInPolyTime.pair
-      (ComputableInPolyTime.bitsTakeWithInput .id' htblTotal)
-      (ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsDropWithInput .id' htblTotal) hleafLen)
+      encBits encState := by
+    polytime
   have hpar : ComputableInPolyTime
       (fun w : List Bool => (xorKrwBlockSize w.length, 2 ^ xorKrwBlockSize w.length))
-      encBits (encProd encUnary encUnary) :=
-    ComputableInPolyTime.pair hm htwoPow
+      encBits (encProd encUnary encUnary) := by
+    polytime
   let encStepIn : (ℕ × ℕ) × (List Bool × List Bool) ↪ List Bool :=
     encProd (encProd encUnary encUnary) encState
   have hstep : ComputableInPolyTime
       (fun p : (ℕ × ℕ) × (List Bool × List Bool) => xorKrwListStep p.1.1 p.1.2 p.2)
       encStepIn encState := by
-    have hparP := ComputableInPolyTime.fst (encProd encUnary encUnary) encState
-    have hmP := (ComputableInPolyTime.fst encUnary encUnary).comp hparP
-    have htwoP := (ComputableInPolyTime.snd encUnary encUnary).comp hparP
-    have htblSizeP := ComputableInPolyTime.unary_mul' htwoP hmP
-    have haccP := ComputableInPolyTime.snd (encProd encUnary encUnary) encState
-    have htablesP := (ComputableInPolyTime.fst encBits encBits).comp haccP
-    have hcurP := (ComputableInPolyTime.snd encBits encBits).comp haccP
-    have htblP := ComputableInPolyTime.bitsTakeWithInput htablesP htblSizeP
-    have hhalfP := ComputableInPolyTime.unary_div'
-      (ComputableInPolyTime.length_bits.comp hcurP) (.const 2)
-    have hrightP := ComputableInPolyTime.bitsDropWithInput hcurP hhalfP
-    have hrowsP := ComputableInPolyTime.bitsRowsWithInput
-      (ComputableInPolyTime.unary_div' (ComputableInPolyTime.length_bits.comp hrightP) hmP)
-      hmP hrightP
-    let stepLookup (p : (ℕ × ℕ) × (List Bool × List Bool)) (row : List Bool) : List Bool :=
-      ((p.2.1.take (p.1.2 * p.1.1)).drop (boundedBinaryValue p.1.2 row * p.1.1)).take p.1.1
-    have hlookup : ComputableInPolyTime (fun q => stepLookup q.1 q.2)
+    have hrowsP : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
+          BitString.listRows ((p.2.2.drop (p.2.2.length / 2)).length / p.1.1) p.1.1
+            (p.2.2.drop (p.2.2.length / 2)))
+        encStepIn (encList encBits) :=
+      ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
+    have hlookup : ComputableInPolyTime
+        (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
+          ((q.1.2.1.take (q.1.1.2 * q.1.1.1)).drop
+            (boundedBinaryValue q.1.1.2 q.2 * q.1.1.1)).take q.1.1.1)
         (encProd encStepIn encBits) encBits := by
-      have hq1 := ComputableInPolyTime.fst encStepIn encBits
-      have hmQ := hmP.comp hq1
-      have hidxQ := ComputableInPolyTime.bitsBoundedBinaryValueWithInput
-        (htwoP.comp hq1) (ComputableInPolyTime.snd encStepIn encBits)
-      exact ComputableInPolyTime.bitsTakeWithInput
-        (ComputableInPolyTime.bitsDropWithInput (htblP.comp hq1)
-          (ComputableInPolyTime.unary_mul' hidxQ hmQ)) hmQ
-    exact ComputableInPolyTime.pair
-      (ComputableInPolyTime.bitsDropWithInput htablesP htblSizeP)
-      (ComputableInPolyTime.bitsZipWithInput xor
-        (ComputableInPolyTime.bitsTakeWithInput hcurP hhalfP)
-        (ComputableInPolyTime.flatMapToBitsWithInput hrowsP hlookup))
-  have hbound :=
-    ComputableInPolyTime.unary_add' (ComputableInPolyTime.unary_mul' (.const 4) hlen) (.const 4)
+      have hidxQ : ComputableInPolyTime
+          (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
+            boundedBinaryValue q.1.1.2 q.2)
+          (encProd encStepIn encBits) encUnary :=
+        ComputableInPolyTime.bitsBoundedBinaryValueWithInput (by polytime) (by polytime)
+      polytime
+    have hflat : ComputableInPolyTime
+        (fun p : (ℕ × ℕ) × (List Bool × List Bool) =>
+          (BitString.listRows ((p.2.2.drop (p.2.2.length / 2)).length / p.1.1) p.1.1
+            (p.2.2.drop (p.2.2.length / 2))).flatMap fun row =>
+              ((p.2.1.take (p.1.2 * p.1.1)).drop (boundedBinaryValue p.1.2 row * p.1.1)).take p.1.1)
+        encStepIn encBits :=
+      ComputableInPolyTime.flatMapToBitsWithInput hrowsP hlookup
+    polytime [xorKrwListStep]
+  have hbound : ComputableInPolyTime (fun w : List Bool => 4 * w.length + 4) encBits encUnary := by
+    polytime
   exact ofSlices_mem_P_of_iteratedHead iterXorKrwSlice 4096 (encProd encUnary encUnary) encState
     (fun w => (xorKrwBlockSize w.length, 2 ^ xorKrwBlockSize w.length))
     (fun w => xorKrwDepthParam w.length)
@@ -2542,8 +2497,7 @@ theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits 
        (w.drop (xorKrwDepthParam w.length *
          (2 ^ xorKrwBlockSize w.length * xorKrwBlockSize w.length))).take
         (2 ^ xorKrwDepthParam w.length * xorKrwBlockSize w.length)))
-    (fun p => xorKrwListStep p.1 p.2) Prod.snd hpar hk hinit hstep
-    (ComputableInPolyTime.snd encBits encBits)
+    (fun p => xorKrwListStep p.1 p.2) Prod.snd hpar hk hinit hstep (by polytime)
     (fun w => 4 * w.length + 4)
     (by simpa only [encUnary_apply, List.length_replicate] using hbound.polyBounded)
     (fun w i _ => by
@@ -2555,11 +2509,15 @@ theorem iterXorKrwLang_mem_P : (iterXorKrwLang : Set (List Bool)) ∈ P encBits 
           (2 ^ xorKrwDepthParam w.length * xorKrwBlockSize w.length))
       have hle := length_iterate_xorKrwListStep_le (xorKrwBlockSize w.length)
         (2 ^ xorKrwBlockSize w.length) initPair i
-      have h1 : initPair.1.length ≤ w.length := by rw [List.length_take]; exact Nat.min_le_right _ _
+      have h1 : initPair.1.length ≤ w.length := by
+        rw [List.length_take]
+        exact Nat.min_le_right _ _
       have h2 : initPair.2.length ≤ w.length := by
-        rw [List.length_take, List.length_drop]; exact (Nat.min_le_right _ _).trans (Nat.sub_le _ _)
+        rw [List.length_take, List.length_drop]
+        exact (Nat.min_le_right _ _).trans (Nat.sub_le _ _)
       dsimp only [encState]
-      simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]; omega)
+      simp only [encProd_apply, List.length_append, length_delimit, encBits_apply]
+      omega)
     iterXorKrwSlice_ofList
 
 /-- Unconditional restriction lower bound: fixing the `k` vector truth tables of
@@ -2618,15 +2576,22 @@ theorem iterXorKrwLang_notMem_NC_one_of_weakXORKRW (hxor : WeakXORKRWConjecture)
   have hn4096 : 4096 ≤ n :=
     (by decide : 4096 ≤ 2 ^ 12).trans (Nat.pow_le_pow_right two_pos (by omega : 12 ≤ 6 * t))
   have hlogn : Nat.log 2 n = 6 * t := Nat.log_pow one_lt_two (6 * t)
-  have hm_eq : xorKrwBlockSize n = 2 * t := by rw [xorKrwBlockSize, hlogn]; omega
-  have hk_eq : xorKrwDepthParam n = t := by rw [xorKrwDepthParam, hlogn]; omega
+  have hm_eq : xorKrwBlockSize n = 2 * t := by
+    rw [xorKrwBlockSize, hlogn]
+    omega
+  have hk_eq : xorKrwDepthParam n = t := by
+    rw [xorKrwDepthParam, hlogn]
+    omega
   have hm_pos : 1 ≤ xorKrwBlockSize n := by omega
   have hind : ∀ j : ℕ, ∃ gs : Fin j →
       BitString (xorKrwBlockSize n) → BitString (xorKrwBlockSize n),
       (j : ℝ) * (ε * (xorKrwBlockSize n : ℝ) - c) ≤ (formulaDepth (iterXorFn j gs) : ℝ) := by
     intro j
     induction j with
-    | zero => exact ⟨Fin.elim0, by simp only [Nat.cast_zero, zero_mul]; exact Nat.cast_nonneg _⟩
+    | zero =>
+      refine ⟨Fin.elim0, ?_⟩
+      simp only [Nat.cast_zero, zero_mul]
+      exact Nat.cast_nonneg _
     | succ j ih =>
       obtain ⟨gs', hgs'⟩ := ih
       obtain ⟨g₀, hg₀⟩ := hstep (iterXorFn j gs') Nat.one_le_two_pow hm_pos
@@ -2638,11 +2603,14 @@ theorem iterXorKrwLang_notMem_NC_one_of_weakXORKRW (hxor : WeakXORKRWConjecture)
           formulaDepth (xorComposeFn (iterXorFn j gs') g₀) := by
         simpa only [Fin.cons_zero, Fin.cons_succ] using
           formulaDepth_iterXorFn_succ (Fin.cons g₀ gs')
-      rw [hsucc]; push_cast; rw [add_mul, one_mul]; linarith
+      rw [hsucc]
+      cast_linarith
   obtain ⟨gs, hgs⟩ := hind (xorKrwDepthParam n)
   have ht_gt : M < t := by omega
   refine ⟨n, t, (t : ℝ), by exact_mod_cast ht_gt, by exact_mod_cast ht_gt, ?_, ?_⟩
-  · rw [hlogn]; push_cast; linarith [show (1 : ℝ) ≤ (t : ℝ) by exact_mod_cast (by omega : 1 ≤ t)]
+  · rw [hlogn]
+    have ht1 : 1 ≤ t := by omega
+    cast_linarith
   · have hrest : (formulaDepth (iterXorFn (xorKrwDepthParam n) gs) : ℝ) ≤
         (formulaDepth (iterXorKrwLang.slice n) : ℝ) := by
       simpa only [iterXorKrwLang, Language.slice_ofSlices] using
@@ -2650,7 +2618,8 @@ theorem iterXorKrwLang_notMem_NC_one_of_weakXORKRW (hxor : WeakXORKRWConjecture)
     have hgs' := hgs.trans hrest
     rw [hk_eq, hm_eq] at hgs'
     refine (le_of_eq ?_).trans hgs'
-    push_cast; ring
+    push_cast
+    ring
 
 /-- **Mihajlin–Smal (CCC 2021) Separation Reduction (`WeakXORKRWConjecture → P ⊄ NC¹`):**
 assuming `WeakXORKRWConjecture`, `iterXorKrwLang ∈ P encBits` lies outside non-uniform `NC 1`
@@ -2791,16 +2760,6 @@ end XORKRW
 
 section KRWSlackWitness
 
-private theorem parity_blockCompose_eq (m k : ℕ) :
-    parity m ⋄ parity k = parity (m * k) := by
-  funext x
-  rw [blockCompose_apply]
-  change parityOn univ (fun i : Fin m => parityOn univ (BitString.block x i)) = parityOn univ x
-  simp only [parityOn_eq_sum, BitString.block_apply]
-  rw [← Fintype.sum_prod_type']
-  exact Fintype.sum_equiv finProdFinEquiv
-    (fun p : Fin m × Fin k => x (finProdFinEquiv p)) x fun _ => rfl
-
 /-- **Unconditional `c ≥ 1` additive slack witness on `parity 3 ⋄ parity 5 = parity 15`:**
 `formulaDepth (parity 3) ≥ 4` (`3^2 = 9 > 8`), `formulaDepth (parity 5) ≥ 5` (`5^2 = 25 > 16`),
 and `formulaDepth (parity 15) ≤ 2 * ⌈log₂ 15⌉ = 8`, so
@@ -2813,7 +2772,7 @@ theorem parity_three_five_formulaDepth_slack :
   have h5 : 5 ≤ formulaDepth (parity 5) :=
     (by decide : 5 ≤ Nat.clog 2 (5 ^ 2)).trans (clog_sq_le_formulaDepth_parity 5)
   have h15 : formulaDepth (parity 3 ⋄ parity 5) ≤ 8 := by
-    rw [parity_blockCompose_eq]
+    rw [blockCompose_parity]
     have hle := formulaDepth_parity_le_two_mul_clog 15
     have h8 : 2 * Nat.clog 2 15 ≤ 8 := by decide
     exact hle.trans h8

@@ -11,6 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Tactic.FinsetCard
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Analysis.Convex.Deriv
 import Mathlib.Data.Fintype.Prod
@@ -35,11 +37,9 @@ when `|U| ≤ ⌊2 * m / log₂ m⌋₊` or re-pebbles the predecessors of each 
 
 This module proves the combinatorial finite-DAG black-pebbling upper bound (`O_d(n / log₂ n)`,
 with explicit constants `2 * d + 10` for arbitrary in-degree bound `d` and `28` at `d = 2`) in
-Nordström's no-sliding model. The full Turing-machine simulation `DTIME(t) ⊆ DSPACE(t / log t)`
-via `CslibFrontier.Computability.Pebbling.Descending` is formalized in
-`CslibFrontier.Computability.Complexity.Classes.Space.HopcroftPaulValiant`, and the matching
-`Ω(n / log₂ n)` Paul–Tarjan–Celoni (1977) lower bound is formalized in
-`CslibFrontier.Computability.Pebbling.PaulTarjanCeloni`.
+Nordström's no-sliding model. The Turing-machine simulation `DTIME(t) ⊆ DSPACE(t / log t)` via
+`CslibFrontier.Computability.Pebbling.Descending` and the matching `Ω(n / log₂ n)`
+Paul–Tarjan–Celoni (1977) lower bound are outside this module's scope.
 
 ## Main definitions
 
@@ -86,9 +86,7 @@ theorem hpvEdgeBound_of_le {c m : ℕ} (hm : 256 ≤ m) :
 theorem hpvEdgeBound_le_mul_div_logb {c m : ℕ} (hm : 256 ≤ m) :
     (hpvEdgeBound c m : ℝ) ≤ (c : ℝ) * m / Real.logb 2 m := by
   rw [hpvEdgeBound_of_le hm]
-  have hm1 : (1 : ℝ) < m := by
-    have : (256 : ℝ) ≤ m := by exact_mod_cast hm
-    linarith
+  have hm1 : (1 : ℝ) < m := by cast_linarith
   have hlog : 0 < Real.logb 2 m := Real.logb_pos one_lt_two hm1
   exact Nat.floor_le (by positivity)
 
@@ -307,9 +305,7 @@ private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m
   · have hm_ge : 256 ≤ m := Nat.not_lt.1 hm256
     rw [hpvEdgeBound_of_le hm_ge]
     refine Nat.le_floor ?_
-    have hm1 : (1 : ℝ) < m := by
-      have : (256 : ℝ) ≤ m := by exact_mod_cast hm_ge
-      linarith
+    have hm1 : (1 : ℝ) < m := by cast_linarith
     have hlog_pos : 0 < Real.logb 2 m := Real.logb_pos one_lt_two hm1
     rw [le_div_iff₀ hlog_pos]
     by_cases hcm : c - 1 ≤ m
@@ -317,12 +313,13 @@ private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m
         rw [Real.logb_le_iff_le_rpow one_lt_two (by linarith)]
         rw [Real.rpow_natCast]
         exact_mod_cast hm
-      have hcm_real : ((c - 1 : ℕ) : ℝ) ≤ m := by exact_mod_cast hcm
       have hc1 : ((c - 1 : ℕ) : ℝ) = (c : ℝ) - 1 := by
         rw [Nat.cast_sub (by omega), Nat.cast_one]
-      rw [hc1] at hlog_le hcm_real
-      push_cast
-      nlinarith
+      rw [hc1] at hlog_le
+      have hcm_r : (c : ℝ) - 1 ≤ m := by
+        rw [← hc1]
+        exact_mod_cast hcm
+      cast_nlinarith
     · have hm_lt : m < c - 1 := Nat.not_le.1 hcm
       have hc5 : 5 ≤ c - 1 := by omega
       have hsq : m ^ 2 < 2 ^ (c - 1) :=
@@ -334,12 +331,9 @@ private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m
           rw [Real.rpow_natCast]
           exact_mod_cast hsq
         rw [Real.logb_pow] at h1
-        push_cast at h1
-        have hc1 : ((c - 1 : ℕ) : ℝ) ≤ c := by exact_mod_cast Nat.sub_le c 1
-        linarith
-      have hm_ge_r : (256 : ℝ) ≤ m := by exact_mod_cast hm_ge
-      push_cast
-      nlinarith
+        have hsub : c - 1 ≤ c := Nat.sub_le c 1
+        cast_linarith
+      cast_nlinarith
 
 private lemma eleven_lt_logb_two {m : ℕ} (hm : 2048 < m) :
     11 < Real.logb 2 m := by
@@ -376,10 +370,9 @@ private lemma hpvEdgeBound_half_le {c m k : ℕ} (hc : 12 ≤ c) (hm : 2048 < m)
     (hk : k ≤ m / 2) :
     (hpvEdgeBound c k : ℝ) ≤
       (c : ℝ) * ((m : ℝ) / 2) / (Real.logb 2 m - 1) := by
-  have hm_r : (2048 : ℝ) < m := by exact_mod_cast hm
-  have hm2_ge : (1024 : ℝ) ≤ (m : ℝ) / 2 := by linarith
+  have hm2_ge : (1024 : ℝ) ≤ (m : ℝ) / 2 := by cast_linarith
   have hlog2 : Real.logb 2 ((m : ℝ) / 2) = Real.logb 2 m - 1 := by
-    rw [Real.logb_div (by linarith) (by norm_num), Real.logb_self_eq_one one_lt_two]
+    rw [Real.logb_div (by cast_linarith) (by norm_num), Real.logb_self_eq_one one_lt_two]
   have hL_gt11 : 11 < Real.logb 2 m := eleven_lt_logb_two hm
   have hm2_mono : (1024 : ℝ) / 10 ≤ ((m : ℝ) / 2) / (Real.logb 2 m - 1) := by
     have h1024 : (1024 : ℝ) / Real.logb 2 1024 = 1024 / 10 := by
@@ -391,21 +384,16 @@ private lemma hpvEdgeBound_half_le {c m k : ℕ} (hc : 12 ≤ c) (hm : 2048 < m)
       (Set.mem_Ici.2 (by linarith)) hm2_ge
   by_cases hk256 : k < 256
   · rw [hpvEdgeBound_of_lt hk256]
-    have hk_r : ((k + 1 : ℕ) : ℝ) ≤ 256 := by exact_mod_cast hk256
-    have hc_r : (12 : ℝ) ≤ c := by exact_mod_cast hc
-    have hmul : 256 ≤ (c : ℝ) * (((m : ℝ) / 2) / (Real.logb 2 m - 1)) := by nlinarith
-    linarith [show (c : ℝ) * (((m : ℝ) / 2) / (Real.logb 2 m - 1)) =
-      (c : ℝ) * ((m : ℝ) / 2) / (Real.logb 2 m - 1) by ring]
+    have hmul : 256 ≤ (c : ℝ) * (((m : ℝ) / 2) / (Real.logb 2 m - 1)) := by cast_nlinarith
+    have heq : (c : ℝ) * (((m : ℝ) / 2) / (Real.logb 2 m - 1)) =
+        (c : ℝ) * ((m : ℝ) / 2) / (Real.logb 2 m - 1) := by ring
+    cast_linarith
   · have hk_ge : 256 ≤ k := Nat.not_lt.1 hk256
     have hk_le_half : (k : ℝ) ≤ (m : ℝ) / 2 := by
-      have hk_nat : (k : ℝ) ≤ ((m / 2 : ℕ) : ℝ) := by exact_mod_cast hk
-      have hdiv : ((m / 2 : ℕ) : ℝ) ≤ (m : ℝ) / 2 := by
-        rw [le_div_iff₀ (by norm_num)]
-        exact_mod_cast Nat.div_mul_le_self m 2
-      exact hk_nat.trans hdiv
-    have hmono := div_logb_two_monoOn (Set.mem_Ici.2 (by
-      have : (256 : ℝ) ≤ k := by exact_mod_cast hk_ge
-      linarith)) (Set.mem_Ici.2 (by linarith)) hk_le_half
+      have hdiv := Nat.div_mul_le_self m 2
+      cast_linarith
+    have hmono := div_logb_two_monoOn (Set.mem_Ici.2 (by cast_linarith))
+      (Set.mem_Ici.2 (by linarith)) hk_le_half
     dsimp only at hmono
     rw [hlog2] at hmono
     have hc0 : (0 : ℝ) ≤ c := by positivity
@@ -450,99 +438,38 @@ private lemma hpvEdgeBound_step_case1 {c m m₁ m₂ u : ℕ} (hc : 12 ≤ c) (h
   rw [Nat.cast_max] at hsum
   exact hsum.trans hrem
 
-private lemma hpvEdgeBound_step_case2a {d m m₁ m₂ u : ℕ} (hd : 1 ≤ d)
-    (hm : 2 ^ (2 * d + 9) < m) (hpart : m₁ + m₂ + u ≤ m)
-    (hm₁ : 256 ≤ m₁) (hm₂ : 256 ≤ m₂)
-    (hu : Nat.floor (2 * (m : ℝ) / Real.logb 2 m) < u) :
-    hpvEdgeBound (2 * d + 10) m₁ + hpvEdgeBound (2 * d + 10) m₂ + d ≤
-      hpvEdgeBound (2 * d + 10) m := by
-  set c : ℕ := 2 * d + 10
-  have hm2048 : 2048 < m := lt_2048_of_pow_lt hd hm
-  rw [hpvEdgeBound_of_le (by omega : 256 ≤ m)]
-  refine Nat.le_floor ?_
-  set L : ℝ := Real.logb 2 m
-  have hm_r : (2048 : ℝ) < m := by exact_mod_cast hm2048
-  have hL_gt_c1 : ((2 * d + 9 : ℕ) : ℝ) < L := by
-    have hpow : Real.logb 2 ((2 ^ (2 * d + 9) : ℕ) : ℝ) = ((2 * d + 9 : ℕ) : ℝ) := by
-      rw [Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
-    rw [← hpow]
-    exact Real.logb_lt_logb one_lt_two (by positivity) (by exact_mod_cast hm)
-  have hL11 : 11 < L := by
-    have : (11 : ℝ) ≤ ((2 * d + 9 : ℕ) : ℝ) := by exact_mod_cast (by omega : 11 ≤ 2 * d + 9)
-    linarith
+private lemma half_sub_div_logb_le {m : ℕ} (hm : 2048 < m) :
+    let L : ℝ := Real.logb 2 m
+    2 * (((m : ℝ) * (1 - 2 / L) / 2) / Real.logb 2 ((m : ℝ) * (1 - 2 / L) / 2)) ≤
+      ((m : ℝ) / L) * (1 - 1 / (2 * L)) := by
+  intro L
+  have hL11 : 11 < L := eleven_lt_logb_two hm
   have hL0 : 0 < L := by linarith
-  have hu_gt : 2 * (m : ℝ) / L < u :=
-    (Nat.lt_floor_add_one (2 * (m : ℝ) / L)).trans_le (by exact_mod_cast hu)
-  set M : ℕ := m₁ + m₂
-  have hM512 : 512 ≤ M := by omega
-  have hM_lt : (M : ℝ) < m * (1 - 2 / L) := by
-    have h1 : (M : ℝ) + u ≤ m := by exact_mod_cast hpart
-    linarith [show (m : ℝ) * (1 - 2 / L) = m - 2 * m / L by ring]
-  have hm₁_r : (8 : ℝ) ≤ m₁ := by
-    have : (256 : ℝ) ≤ m₁ := by exact_mod_cast hm₁
-    linarith
-  have hm₂_r : (8 : ℝ) ≤ m₂ := by
-    have : (256 : ℝ) ≤ m₂ := by exact_mod_cast hm₂
-    linarith
-  have hmid := div_logb_two_mid_le hm₁_r hm₂_r
-  have hM_half : ((m₁ : ℝ) + m₂) / 2 = (M : ℝ) / 2 := by
-    simp only [M, Nat.cast_add]
-  rw [hM_half] at hmid
-  have hM2_ge : (256 : ℝ) ≤ (M : ℝ) / 2 := by
-    have : (512 : ℝ) ≤ M := by exact_mod_cast hM512
-    linarith
-  have hm12L : 4 ≤ (m : ℝ) * (1 - 2 / L) / 2 := by
-    have h1u : 9 / 11 ≤ 1 - 2 / L := by
-      have : 2 / L ≤ 2 / 11 := div_le_div_of_nonneg_left (by norm_num) (by norm_num) hL11.le
-      linarith
-    nlinarith
-  have hmono := div_logb_two_monoOn (Set.mem_Ici.2 (by linarith))
-    (Set.mem_Ici.2 hm12L) (by linarith : (M : ℝ) / 2 ≤ m * (1 - 2 / L) / 2)
-  have hsum_b : (hpvEdgeBound c m₁ : ℝ) + hpvEdgeBound c m₂ ≤
-      (c : ℝ) * (2 * ((m * (1 - 2 / L) / 2) / Real.logb 2 (m * (1 - 2 / L) / 2))) := by
-    have hb1 := hpvEdgeBound_le_mul_div_logb (c := c) hm₁
-    have hb2 := hpvEdgeBound_le_mul_div_logb (c := c) hm₂
-    have hc0 : (0 : ℝ) ≤ c := by positivity
-    calc
-      (hpvEdgeBound c m₁ : ℝ) + hpvEdgeBound c m₂
-          ≤ (c : ℝ) * (m₁ / Real.logb 2 m₁) + (c : ℝ) * (m₂ / Real.logb 2 m₂) := by
-            linarith [show (c : ℝ) * m₁ / Real.logb 2 m₁ = (c : ℝ) * (m₁ / Real.logb 2 m₁) by ring,
-              show (c : ℝ) * m₂ / Real.logb 2 m₂ = (c : ℝ) * (m₂ / Real.logb 2 m₂) by ring]
-      _ = (c : ℝ) * (m₁ / Real.logb 2 m₁ + m₂ / Real.logb 2 m₂) := by ring
-      _ ≤ (c : ℝ) * (2 * (((M : ℝ) / 2) / Real.logb 2 ((M : ℝ) / 2))) :=
-        mul_le_mul_of_nonneg_left hmid hc0
-      _ ≤ (c : ℝ) * (2 * ((m * (1 - 2 / L) / 2) / Real.logb 2 (m * (1 - 2 / L) / 2))) :=
-        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hmono (by norm_num)) hc0
   have h1u_pos : 0 < 1 - 2 / L := by
     have : 2 / L < 2 / 11 := div_lt_div_of_pos_left (by norm_num) (by norm_num) hL11
     linarith
-  have hlog_denom : L * (1 - 3 / (2 * L)) < Real.logb 2 (m * (1 - 2 / L) / 2) := by
+  have hlog_denom : L * (1 - 3 / (2 * L)) < Real.logb 2 ((m : ℝ) * (1 - 2 / L) / 2) := by
+    have hm_pos : (0 : ℝ) < m := by cast_linarith
     have hm0 : (m : ℝ) * (1 - 2 / L) ≠ 0 := by positivity
-    rw [Real.logb_div hm0 (by norm_num), Real.logb_mul (by positivity) h1u_pos.ne',
+    rw [Real.logb_div hm0 (by norm_num), Real.logb_mul hm_pos.ne' h1u_pos.ne',
       Real.logb_self_eq_one one_lt_two]
     have h4L := logb_two_one_sub_two_div_ge hL11.le
-    have h4L' : 4 / L < 1 / 2 := by
-      rw [div_lt_iff₀ hL0]
-      linarith
+    have h4L' : 4 / L < 1 / 2 := by rw [div_lt_iff₀ hL0]; linarith
     have hneg4 : (-4 : ℝ) / L = -(4 / L) := by ring
-    have heq : L * (1 - 3 / (2 * L)) = L - 3 / 2 := by
-      field_simp [hL0.ne']
+    have heq : L * (1 - 3 / (2 * L)) = L - 3 / 2 := by field_simp [hL0.ne']
     change L * (1 - 3 / (2 * L)) < L + Real.logb 2 (1 - 2 / L) - 1
     linarith
   have hden_pos : 0 < L * (1 - 3 / (2 * L)) := by
     have : L * (1 - 3 / (2 * L)) = L - 3 / 2 := by field_simp [hL0.ne']
     linarith
-  have hfrac1 : 2 * ((m * (1 - 2 / L) / 2) / Real.logb 2 (m * (1 - 2 / L) / 2)) ≤
-      (m * (1 - 2 / L)) / (L * (1 - 3 / (2 * L))) := by
-    rw [show 2 * ((m * (1 - 2 / L) / 2) / Real.logb 2 (m * (1 - 2 / L) / 2)) =
-        (m * (1 - 2 / L)) / Real.logb 2 (m * (1 - 2 / L) / 2) by ring]
+  have hfrac1 : 2 * (((m : ℝ) * (1 - 2 / L) / 2) / Real.logb 2 ((m : ℝ) * (1 - 2 / L) / 2)) ≤
+      ((m : ℝ) * (1 - 2 / L)) / (L * (1 - 3 / (2 * L))) := by
+    rw [show 2 * (((m : ℝ) * (1 - 2 / L) / 2) / Real.logb 2 ((m : ℝ) * (1 - 2 / L) / 2)) =
+        ((m : ℝ) * (1 - 2 / L)) / Real.logb 2 ((m : ℝ) * (1 - 2 / L) / 2) by ring]
     exact div_le_div_of_nonneg_left (by positivity) hden_pos hlog_denom.le
-  have hfrac2 : (m * (1 - 2 / L)) / (L * (1 - 3 / (2 * L))) ≤
-      (m / L) * (1 - 1 / (2 * L)) := by
-    have heq : (m * (1 - 2 / L)) / (L * (1 - 3 / (2 * L))) =
-        (m / L) * ((1 - 2 / L) / (1 - 3 / (2 * L))) := by
-      rw [div_mul_div_comm]
-    rw [heq]
+  have hfrac2 : ((m : ℝ) * (1 - 2 / L)) / (L * (1 - 3 / (2 * L))) ≤
+      ((m : ℝ) / L) * (1 - 1 / (2 * L)) := by
+    rw [← div_mul_div_comm]
     refine mul_le_mul_of_nonneg_left ?_ (by positivity)
     have h32L : 0 < 1 - 3 / (2 * L) := by
       have : 3 / (2 * L) < 3 / 22 :=
@@ -554,35 +481,71 @@ private lemma hpvEdgeBound_step_case2a {d m m₁ m₂ u : ℕ} (hd : 1 ≤ d)
       field_simp [hL0.ne']
       ring
     linarith
+  exact hfrac1.trans hfrac2
+
+private lemma hpvEdgeBound_step_case2a {d m m₁ m₂ u : ℕ} (hd : 1 ≤ d)
+    (hm : 2 ^ (2 * d + 9) < m) (hpart : m₁ + m₂ + u ≤ m)
+    (hm₁ : 256 ≤ m₁) (hm₂ : 256 ≤ m₂)
+    (hu : Nat.floor (2 * (m : ℝ) / Real.logb 2 m) < u) :
+    hpvEdgeBound (2 * d + 10) m₁ + hpvEdgeBound (2 * d + 10) m₂ + d ≤
+      hpvEdgeBound (2 * d + 10) m := by
+  set c : ℕ := 2 * d + 10
+  have hm2048 : 2048 < m := lt_2048_of_pow_lt hd hm
+  rw [hpvEdgeBound_of_le (by omega : 256 ≤ m)]
+  refine Nat.le_floor ?_
+  set L : ℝ := Real.logb 2 m
+  have hL_gt_c1 : ((2 * d + 9 : ℕ) : ℝ) < L := by
+    have hpow : Real.logb 2 ((2 ^ (2 * d + 9) : ℕ) : ℝ) = ((2 * d + 9 : ℕ) : ℝ) := by
+      rw [Nat.cast_pow, Nat.cast_ofNat, Real.logb_pow, Real.logb_self_eq_one one_lt_two, mul_one]
+    rw [← hpow]
+    exact Real.logb_lt_logb one_lt_two (by positivity) (by exact_mod_cast hm)
+  have hL11 : 11 < L := eleven_lt_logb_two hm2048
+  have hL0 : 0 < L := by linarith
+  have hu_gt : 2 * (m : ℝ) / L < u :=
+    (Nat.lt_floor_add_one (2 * (m : ℝ) / L)).trans_le (by exact_mod_cast hu)
+  set M : ℕ := m₁ + m₂
+  have hM512 : 512 ≤ M := by omega
+  have hM_lt : (M : ℝ) < m * (1 - 2 / L) := by
+    have heq : (m : ℝ) * (1 - 2 / L) = m - 2 * m / L := by ring
+    cast_linarith
+  have hmid := div_logb_two_mid_le (x := (m₁ : ℝ)) (y := (m₂ : ℝ))
+    (by cast_linarith) (by cast_linarith)
+  have hM_half : ((m₁ : ℝ) + m₂) / 2 = (M : ℝ) / 2 := by simp only [M, Nat.cast_add]
+  rw [hM_half] at hmid
+  have hm12L : 4 ≤ (m : ℝ) * (1 - 2 / L) / 2 := by
+    have h1u : 9 / 11 ≤ 1 - 2 / L := by
+      have : 2 / L ≤ 2 / 11 := div_le_div_of_nonneg_left (by norm_num) (by norm_num) hL11.le
+      linarith
+    cast_nlinarith
+  have hmono := div_logb_two_monoOn (Set.mem_Ici.2 (by cast_linarith))
+    (Set.mem_Ici.2 hm12L) (by linarith : (M : ℝ) / 2 ≤ m * (1 - 2 / L) / 2)
   have hc0 : (0 : ℝ) ≤ c := by positivity
   have hbound1 : (hpvEdgeBound c m₁ : ℝ) + hpvEdgeBound c m₂ ≤
       (c : ℝ) * m / L - (c : ℝ) * m / (2 * L ^ 2) := by
+    have hb1 := hpvEdgeBound_le_mul_div_logb (c := c) hm₁
+    have hb2 := hpvEdgeBound_le_mul_div_logb (c := c) hm₂
     calc
       (hpvEdgeBound c m₁ : ℝ) + hpvEdgeBound c m₂
-          ≤ (c : ℝ) * ((m / L) * (1 - 1 / (2 * L))) :=
-        hsum_b.trans (mul_le_mul_of_nonneg_left (hfrac1.trans hfrac2) hc0)
+          ≤ (c : ℝ) * (m₁ / Real.logb 2 m₁ + m₂ / Real.logb 2 m₂) := by
+            linarith [show (c : ℝ) * m₁ / Real.logb 2 m₁ = (c : ℝ) * (m₁ / Real.logb 2 m₁) by ring,
+              show (c : ℝ) * m₂ / Real.logb 2 m₂ = (c : ℝ) * (m₂ / Real.logb 2 m₂) by ring]
+      _ ≤ (c : ℝ) * (2 * (((M : ℝ) / 2) / Real.logb 2 ((M : ℝ) / 2))) :=
+        mul_le_mul_of_nonneg_left hmid hc0
+      _ ≤ (c : ℝ) * (2 * ((m * (1 - 2 / L) / 2) / Real.logb 2 (m * (1 - 2 / L) / 2))) :=
+        mul_le_mul_of_nonneg_left (mul_le_mul_of_nonneg_left hmono (by norm_num)) hc0
+      _ ≤ (c : ℝ) * ((m / L) * (1 - 1 / (2 * L))) :=
+        mul_le_mul_of_nonneg_left (half_sub_div_logb_le hm2048) hc0
       _ = (c : ℝ) * m / L - (c : ℝ) * m / (2 * L ^ 2) := by ring
-  have hm_L3 : L ^ 3 < m := rpow_three_lt_of_eleven_le_logb hL11.le
   have hd_lt : (d : ℝ) < (c : ℝ) * m / (2 * L ^ 2) := by
-    have hL2_pos : 0 < 2 * L ^ 2 := by positivity
     have h1 : (c : ℝ) * L / 2 < (c : ℝ) * m / (2 * L ^ 2) := by
-      rw [lt_div_iff₀ hL2_pos]
-      have heq : (c : ℝ) * L / 2 * (2 * L ^ 2) = (c : ℝ) * L ^ 3 := by ring
-      rw [heq]
-      exact mul_lt_mul_of_pos_left hm_L3 (by positivity)
+      rw [lt_div_iff₀ (by positivity : 0 < 2 * L ^ 2)]
+      rw [show (c : ℝ) * L / 2 * (2 * L ^ 2) = (c : ℝ) * L ^ 3 by ring]
+      exact mul_lt_mul_of_pos_left (rpow_three_lt_of_eleven_le_logb hL11.le) (by positivity)
     have hd_r : (d : ℝ) < (c : ℝ) * L / 2 := by
-      have hc_r : (c : ℝ) = 2 * (d : ℝ) + 10 := by
-        dsimp only [c]
-        push_cast
-        ring
-      have hc12_r : (12 : ℝ) ≤ c := by exact_mod_cast (by omega : 12 ≤ c)
-      have hL9 : 2 * (d : ℝ) + 9 < L := by
-        have : ((2 * d + 9 : ℕ) : ℝ) = 2 * (d : ℝ) + 9 := by push_cast; ring
-        linarith
-      nlinarith
+      have hc_eq : c = 2 * d + 10 := rfl
+      cast_nlinarith
     linarith
-  push_cast
-  linarith
+  cast_linarith
 
 private lemma hpvEdgeBound_step_case2b {d m m₁ m₂ : ℕ} (hd : 1 ≤ d)
     (hm : 2 ^ (2 * d + 9) < m) (hm₁ : m₁ ≤ m / 2) (hm₂ : m₂ ≤ m / 2)
@@ -627,8 +590,7 @@ private lemma hpvEdgeBound_step_case2b {d m m₁ m₂ : ℕ} (hd : 1 ≤ d)
   have hmul_eq : (7 / 16 : ℝ) * (c : ℝ) * (m / L) = (7 / 16 : ℝ) * ((c : ℝ) * m / L) := by ring
   have hnum : 256 + (d : ℝ) ≤ (7 / 16 : ℝ) * (c : ℝ) * (2048 / 11 : ℝ) := by nlinarith
   have htail : 256 + (d : ℝ) ≤ (7 / 16 : ℝ) * ((c : ℝ) * m / L) := by linarith
-  push_cast
-  linarith
+  cast_linarith
 
 /-! ## Induced subgraphs and topological order -/
 
@@ -771,20 +733,14 @@ private lemma blackPebblable_edgeCount_add_one {V : Type*} [Finite V] [Decidable
       · exact absurd rfl huw
       · exact ⟨u', huu'⟩
     let f : V → V × V := fun u =>
-      if hu : u ∈ anc.erase w then (u, Classical.choose (hsucc u hu)) else (u, u)
+      (u, if hu : u ∈ anc.erase w then Classical.choose (hsucc u hu) else u)
     have hinj : (anc.erase w).card ≤ E.card := by
-      refine Finset.card_le_card_of_injOn f ?_ ?_
-      · intro u hu
-        have hu' : u ∈ anc.erase w := Finset.mem_coe.1 hu
-        simp only [f, hu', ↓reduceDIte, E, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ,
-          true_and]
-        exact Classical.choose_spec (hsucc u hu')
-      · intro u _ v _ huv
-        have h1 : (f u).1 = (f v).1 := congrArg Prod.fst huv
-        have hu1 : (f u).1 = u := by dsimp only [f]; split_ifs <;> rfl
-        have hv1 : (f v).1 = v := by dsimp only [f]; split_ifs <;> rfl
-        rw [hu1, hv1] at h1
-        exact h1
+      refine Finset.card_le_card_of_injOn f ?_ (fun _ _ _ _ huv => congrArg Prod.fst huv)
+      intro u hu
+      have hu' : u ∈ anc.erase w := Finset.mem_coe.1 hu
+      simp only [f, hu', ↓reduceDIte, E, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ,
+        true_and]
+      exact Classical.choose_spec (hsucc u hu')
     rw [← Finset.card_erase_add_one hw_anc, ← hm_eq]
     omega
   have hpeb_anc : BlackPebblable (induce G anc) anc.card ⟨w, hw_anc⟩ := by
@@ -880,10 +836,8 @@ private lemma mTr_union_of_forall_blackPebblable {V : Type*} [DecidableEq V] {G 
     obtain ⟨ms₃, hms₃⟩ := exists_blackPebbleGame_mTr_union hms₂ (F ∪ Q')
     rw [Finset.empty_union, Finset.singleton_union] at hms₃
     have hbudget : s₁ + (F ∪ Q').card ≤ B := by
-      have hcard_un : (F ∪ Q').card ≤ F.card + Q'.card := Finset.card_union_le F Q'
       have hB_ins := hB ⟨a, Finset.mem_insert_self a Q'⟩
-      rw [Finset.card_insert_of_notMem haQ'] at hB_ins
-      omega
+      finset_card
     have hms₃' := blackPebbleGame_mTr_mono hbudget hms₃
     have heq : insert a (F ∪ Q') = F ∪ insert a Q' := by rw [Finset.union_insert]
     exact ⟨ms₁ ++ ms₃, LTS.MTr.comp _ hms₁ (heq ▸ hms₃')⟩
@@ -996,10 +950,7 @@ private lemma blackPebblable_of_split_repebble {V : Type*} [DecidableEq V] {G : 
                   (Finset.mem_map.2 ⟨⟨u, hu₁⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, hu⟩, rfl⟩)
               · exact Finset.mem_union_left _ (Finset.mem_map_of_mem emb₂ (hv ⟨u, hu₂⟩ hu))
             have hcard_mid : (insert v.val (A₁.map emb₂ ∪ Qv)).card ≤ s₁ + s₂ + d := by
-              have h1 := Finset.card_insert_le v.val (A₁.map emb₂ ∪ Qv)
-              have h2 := Finset.card_union_le (A₁.map emb₂) Qv
-              rw [Finset.card_map] at h2
-              omega
+              finset_card
             obtain ⟨ms_clean, hms_clean⟩ := exists_blackPebbleGame_mTr_sdiff (G := G) hcard_mid Qv
             have hclean_eq : insert v.val (A₁.map emb₂ ∪ Qv) \ Qv = (insert v A₁).map emb₂ := by
               rw [Finset.map_insert]
@@ -1046,6 +997,64 @@ private lemma ncard_induce_edges_eq_card {V : Type*} (G : Digraph V) (S : Finset
     simp only [Finset.mem_coe, hES] at hp
     exact ⟨(⟨p.1, hp.2.1⟩, ⟨p.2, hp.2.2⟩), hp.1, rfl⟩
 
+private lemma exists_prefixCut_index {V : Type*} [Fintype V]
+    (ord : V ≃ Fin (Fintype.card V)) (E : Finset (V × V)) (hm : 1 ≤ E.card) :
+    ∃ k < Fintype.card V,
+      (E.filter fun p : V × V => (ord p.1).val < k ∧ (ord p.2).val < k).card ≤ E.card / 2 ∧
+      E.card / 2 <
+        (E.filter fun p : V × V => (ord p.1).val < k + 1 ∧ (ord p.2).val < k + 1).card := by
+  classical
+  let n : ℕ := Fintype.card V
+  let prefixEdges (k : ℕ) : Finset (V × V) :=
+    E.filter fun p : V × V => (ord p.1).val < k ∧ (ord p.2).val < k
+  let Sk : Finset ℕ := (Finset.range (n + 1)).filter fun k => (prefixEdges k).card ≤ E.card / 2
+  have h0_mem : 0 ∈ Sk := by
+    simp only [Sk, Finset.mem_filter, Finset.mem_range, Nat.zero_lt_succ, true_and]
+    have hempty : prefixEdges 0 = ∅ := by
+      ext p
+      simp only [prefixEdges, Finset.mem_filter, Nat.not_lt_zero, and_false, Finset.notMem_empty]
+    rw [hempty, Finset.card_empty]
+    exact Nat.zero_le _
+  let k : ℕ := Sk.max' ⟨0, h0_mem⟩
+  have hk_mem : k ∈ Sk := Sk.max'_mem ⟨0, h0_mem⟩
+  have hk_le_n : k ≤ n := Nat.lt_succ_iff.1 (Finset.mem_range.1 (Finset.mem_filter.1 hk_mem).1)
+  have hk_card : (prefixEdges k).card ≤ E.card / 2 := (Finset.mem_filter.1 hk_mem).2
+  have hn_not : n ∉ Sk := by
+    intro hn_mem
+    have hfull : prefixEdges n = E := by
+      ext p
+      simp only [prefixEdges, Finset.mem_filter, and_iff_left_iff_imp]
+      intro _
+      exact ⟨(ord p.1).isLt, (ord p.2).isLt⟩
+    have hle := (Finset.mem_filter.1 hn_mem).2
+    rw [hfull] at hle
+    omega
+  have hk_lt_n : k < n := lt_of_le_of_ne hk_le_n fun heq => hn_not (heq ▸ hk_mem)
+  have hk1_gt : E.card / 2 < (prefixEdges (k + 1)).card := by
+    by_contra hle
+    have hk1_mem : k + 1 ∈ Sk :=
+      Finset.mem_filter.2 ⟨Finset.mem_range.2 (by omega), Nat.not_lt.1 hle⟩
+    have := Sk.le_max' (k + 1) hk1_mem
+    change k + 1 ≤ k at this
+    omega
+  exact ⟨k, hk_lt_n, hk_card, hk1_gt⟩
+
+private lemma card_boundary_le_cross_edges {V : Type*} {G : Digraph V}
+    (V₁ V₂ : Finset V) (U : Finset V₁) (E_cross : Finset (V × V))
+    (hU : ∀ u : V₁, u ∈ U → ∃ v : V₂, G.Adj u.val v.val)
+    (hE_cross : ∀ p : V × V, p ∈ E_cross ↔ G.Adj p.1 p.2 ∧ p.1 ∈ V₁ ∧ p.2 ∈ V₂) :
+    U.card ≤ E_cross.card := by
+  classical
+  let witnessEdge : V₁ → V × V := fun u =>
+    (u.val, if hu : u ∈ U then (Classical.choose (hU u hu)).val else u.val)
+  refine Finset.card_le_card_of_injOn witnessEdge ?_
+    (fun _ _ _ _ huv => Subtype.ext (congrArg Prod.fst huv))
+  intro u hu
+  have hu' : u ∈ U := Finset.mem_coe.1 hu
+  have hspec := Classical.choose_spec (hU u hu')
+  simp only [witnessEdge, hu', ↓reduceDIte, Finset.mem_coe, hE_cross]
+  exact ⟨hspec, u.property, (Classical.choose (hU u hu')).property⟩
+
 private lemma exists_prefixSplit {V : Type*} [Finite V] {G : Digraph V}
     (hG : WellFounded G.Adj) (hm : 1 ≤ {p : V × V | G.Adj p.1 p.2}.ncard) :
     ∃ (V₁ V₂ : Finset V) (U : Finset V₁),
@@ -1062,7 +1071,6 @@ private lemma exists_prefixSplit {V : Type*} [Finite V] {G : Digraph V}
           {p : V × V | G.Adj p.1 p.2}.ncard := by
   classical
   let := Fintype.ofFinite V
-  set n : ℕ := Fintype.card V
   set m : ℕ := {p : V × V | G.Adj p.1 p.2}.ncard
   obtain ⟨ord, hord⟩ := exists_topological_order hG
   let E : Finset (V × V) := Finset.univ.filter fun p : V × V => G.Adj p.1 p.2
@@ -1071,60 +1079,25 @@ private lemma exists_prefixSplit {V : Type*} [Finite V] {G : Digraph V}
     congr 1
     ext p
     simp only [E, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
-  let prefixEdges (k : ℕ) : Finset (V × V) :=
-    E.filter fun p : V × V => (ord p.1).val < k ∧ (ord p.2).val < k
-  let Sk : Finset ℕ := (Finset.range (n + 1)).filter fun k => (prefixEdges k).card ≤ m / 2
-  have h0_mem : 0 ∈ Sk := by
-    simp only [Sk, Finset.mem_filter, Finset.mem_range, Nat.zero_lt_succ, true_and]
-    have hempty : prefixEdges 0 = ∅ := by
-      ext p
-      simp only [prefixEdges, Finset.mem_filter, Nat.not_lt_zero, and_false,
-        Finset.notMem_empty]
-    rw [hempty, Finset.card_empty]
-    exact Nat.zero_le _
-  let k : ℕ := Sk.max' ⟨0, h0_mem⟩
-  have hk_mem : k ∈ Sk := Sk.max'_mem ⟨0, h0_mem⟩
-  have hk_le_n : k ≤ n := Nat.lt_succ_iff.1 (Finset.mem_range.1 (Finset.mem_filter.1 hk_mem).1)
-  have hk_card : (prefixEdges k).card ≤ m / 2 := (Finset.mem_filter.1 hk_mem).2
-  have hn_not : n ∉ Sk := by
-    intro hn_mem
-    have hfull : prefixEdges n = E := by
-      ext p
-      simp only [prefixEdges, Finset.mem_filter, and_iff_left_iff_imp]
-      intro _
-      exact ⟨(ord p.1).isLt, (ord p.2).isLt⟩
-    have hle := (Finset.mem_filter.1 hn_mem).2
-    rw [hfull, hE_card] at hle
-    omega
-  have hk_lt_n : k < n := lt_of_le_of_ne hk_le_n fun heq => hn_not (heq ▸ hk_mem)
-  have hk1_gt : m / 2 < (prefixEdges (k + 1)).card := by
-    by_contra hle
-    have hk1_le : (prefixEdges (k + 1)).card ≤ m / 2 := Nat.not_lt.1 hle
-    have hk1_mem : k + 1 ∈ Sk := Finset.mem_filter.2 ⟨Finset.mem_range.2 (by omega), hk1_le⟩
-    have := Sk.le_max' (k + 1) hk1_mem
-    change k + 1 ≤ k at this
-    omega
+  obtain ⟨k, _, hk_card, hk1_gt⟩ := exists_prefixCut_index ord E (hE_card ▸ hm)
+  rw [hE_card] at hk_card hk1_gt
   let V₁ : Finset V := Finset.univ.filter fun u : V => (ord u).val < k
   let V₂ : Finset V := Finset.univ.filter fun u : V => k ≤ (ord u).val
   have hpart : ∀ u, u ∈ V₁ ∨ u ∈ V₂ := fun u => by
     simp only [V₁, V₂, Finset.mem_filter, Finset.mem_univ, true_and]
     exact lt_or_ge (ord u).val k
-  have hdisj : Disjoint V₁ V₂ := by
-    rw [Finset.disjoint_left]
-    intro u hu₁ hu₂
+  have hdisj : Disjoint V₁ V₂ := Finset.disjoint_left.2 fun u hu₁ hu₂ => by
     simp only [V₁, V₂, Finset.mem_filter, Finset.mem_univ, true_and] at hu₁ hu₂
     omega
-  have hdown : ∀ u v, G.Adj u v → v ∈ V₁ → u ∈ V₁ := by
-    intro u v huv hv
+  have hdown : ∀ u v, G.Adj u v → v ∈ V₁ → u ∈ V₁ := fun u v huv hv => by
     simp only [V₁, Finset.mem_filter, Finset.mem_univ, true_and] at hv ⊢
     exact (hord huv).trans hv
   let U : Finset V₁ := Finset.univ.filter fun u : V₁ => ∃ v : V₂, G.Adj u.val v.val
   let emb₁ : V₁ ↪ V := ⟨Subtype.val, Subtype.val_injective⟩
-  have hU : ∀ (u : V) (v : V₂), G.Adj u v.val → u ∈ V₂ ∨ u ∈ U.map emb₁ := by
-    intro u v huv
+  have hU : ∀ (u : V) (v : V₂), G.Adj u v.val → u ∈ V₂ ∨ u ∈ U.map emb₁ := fun u v huv => by
     rcases hpart u with hu₁ | hu₂
-    · right
-      refine Finset.mem_map.2 ⟨⟨u, hu₁⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, v, huv⟩, rfl⟩
+    · exact Or.inr (Finset.mem_map.2
+        ⟨⟨u, hu₁⟩, Finset.mem_filter.2 ⟨Finset.mem_univ _, v, huv⟩, rfl⟩)
     · exact Or.inl hu₂
   let E₁ : Finset (V × V) := E.filter fun p => p.1 ∈ V₁ ∧ p.2 ∈ V₁
   let E₂ : Finset (V × V) := E.filter fun p => p.1 ∈ V₂ ∧ p.2 ∈ V₂
@@ -1138,16 +1111,14 @@ private lemma exists_prefixSplit {V : Type*} [Finite V] {G : Digraph V}
   have hE_part : E = E₁ ∪ E₂ ∪ E_cross := by
     ext p
     simp only [E₁, E₂, E_cross, E, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · intro hp
-      rcases hpart p.1 with h1 | h1 <;> rcases hpart p.2 with h2 | h2
-      · exact Or.inl (Or.inl ⟨hp, h1, h2⟩)
-      · exact Or.inr ⟨hp, h1, h2⟩
-      · have hlt := hord hp
-        simp only [V₁, V₂, Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2
-        omega
-      · exact Or.inl (Or.inr ⟨hp, h1, h2⟩)
-    · rintro ((⟨hp, _⟩ | ⟨hp, _⟩) | ⟨hp, _⟩) <;> exact hp
+    refine ⟨fun hp => ?_, fun h => by rcases h with (⟨hp, _⟩ | ⟨hp, _⟩) | ⟨hp, _⟩ <;> exact hp⟩
+    rcases hpart p.1 with h1 | h1 <;> rcases hpart p.2 with h2 | h2
+    · exact Or.inl (Or.inl ⟨hp, h1, h2⟩)
+    · exact Or.inr ⟨hp, h1, h2⟩
+    · have hlt := hord hp
+      simp only [V₁, V₂, Finset.mem_filter, Finset.mem_univ, true_and] at h1 h2
+      omega
+    · exact Or.inl (Or.inr ⟨hp, h1, h2⟩)
   have hd12 : Disjoint E₁ E₂ := Finset.disjoint_left.2 fun p hp1 hp2 => by
     simp only [E₁, E₂, Finset.mem_filter] at hp1 hp2
     exact Finset.disjoint_left.1 hdisj hp1.2.1 hp2.2.1
@@ -1159,43 +1130,27 @@ private lemma exists_prefixSplit {V : Type*} [Finite V] {G : Digraph V}
   have hm_split : E₁.card + E₂.card + E_cross.card = m := by
     rw [← hE_card, hE_part, Finset.card_union_of_disjoint hd12c,
       Finset.card_union_of_disjoint hd12]
-  have hE₁_eq : E₁ = prefixEdges k := by
+  have hE₁_eq : E₁ = E.filter fun p => (ord p.1).val < k ∧ (ord p.2).val < k := by
     ext p
-    simp only [E₁, prefixEdges, V₁, Finset.mem_filter, Finset.mem_univ, true_and]
+    simp only [E₁, V₁, Finset.mem_filter, Finset.mem_univ, true_and]
   have hm₁_le : E₁.card ≤ m / 2 := hE₁_eq ▸ hk_card
-  have hpref_sub : prefixEdges (k + 1) ⊆ E₁ ∪ E_cross := by
-    intro p hp
-    simp only [prefixEdges, Finset.mem_filter] at hp
+  have hpref_sub : (E.filter fun p => (ord p.1).val < k + 1 ∧ (ord p.2).val < k + 1) ⊆
+      E₁ ∪ E_cross := fun p hp => by
+    simp only [Finset.mem_filter] at hp
     have hlt := hord (Finset.mem_filter.1 hp.1).2
     have hp1 : p.1 ∈ V₁ := Finset.mem_filter.2 ⟨Finset.mem_univ _, by omega⟩
     rcases hpart p.2 with hp2 | hp2
     · exact Finset.mem_union_left _ (Finset.mem_filter.2 ⟨hp.1, hp1, hp2⟩)
     · exact Finset.mem_union_right _ (Finset.mem_filter.2 ⟨hp.1, hp1, hp2⟩)
   have hm₂_le : E₂.card ≤ (m - 1) / 2 := by
-    have h1c : (prefixEdges (k + 1)).card ≤ E₁.card + E_cross.card :=
-      (Finset.card_le_card hpref_sub).trans (Finset.card_union_le _ _)
+    have h1c : (E.filter fun p => (ord p.1).val < k + 1 ∧ (ord p.2).val < k + 1).card ≤
+        E₁.card + E_cross.card := by
+      finset_card
     omega
-  let witnessEdge : V₁ → V × V := fun u =>
-    if hu : u ∈ U then (u.val, (Classical.choose (Finset.mem_filter.1 hu).2).val) else (u.val,
-        u.val)
-  have hU_le : U.card ≤ E_cross.card := by
-    refine Finset.card_le_card_of_injOn witnessEdge ?_ ?_
-    · intro u hu
-      have hu' : u ∈ U := Finset.mem_coe.1 hu
-      have hspec := Classical.choose_spec (Finset.mem_filter.1 hu').2
-      simp only [witnessEdge, hu', ↓reduceDIte, E_cross, E, Finset.mem_coe, Finset.mem_filter,
-        Finset.mem_univ, true_and]
-      exact ⟨hspec, u.property, (Classical.choose (Finset.mem_filter.1 hu').2).property⟩
-    · intro u _ v _ huv
-      have h1 : (witnessEdge u).1 = (witnessEdge v).1 := congrArg Prod.fst huv
-      have hu1 : (witnessEdge u).1 = u.val := by
-        dsimp only [witnessEdge]
-        split_ifs <;> rfl
-      have hv1 : (witnessEdge v).1 = v.val := by
-        dsimp only [witnessEdge]
-        split_ifs <;> rfl
-      rw [hu1, hv1] at h1
-      exact Subtype.ext h1
+  have hU_le : U.card ≤ E_cross.card :=
+    card_boundary_le_cross_edges (G := G) V₁ V₂ U E_cross
+      (fun u hu => (Finset.mem_filter.1 hu).2)
+      (fun p => by simp only [E_cross, E, Finset.mem_filter, Finset.mem_univ, true_and])
   refine ⟨V₁, V₂, U, hpart, hdisj, hdown, hU, hm₁_eq ▸ hm₁_le, hm₂_eq ▸ hm₂_le, ?_⟩
   rw [hm₁_eq, hm₂_eq]
   omega
@@ -1291,22 +1246,16 @@ theorem blackPebblingPrice_hopcroftPaulValiant
       (d : ℝ) * (2 * (d : ℝ) + 10) * (Fintype.card V : ℝ) / Real.logb 2 (Fintype.card V) := by
   set n : ℕ := Fintype.card V
   set m : ℕ := {p : V × V | G.Adj p.1 p.2}.ncard
-  have hn_pos : (0 : ℝ) < n := by
-    have : (2 : ℝ) ≤ n := by exact_mod_cast hn
-    linarith
-  have hlogn_pos : 0 < Real.logb 2 n := Real.logb_pos one_lt_two (by
-    have : (2 : ℝ) ≤ n := by exact_mod_cast hn
-    linarith)
-  have hd_r : (1 : ℝ) ≤ d := by exact_mod_cast hd1
-  have h12 : (12 : ℝ) ≤ (d : ℝ) * (2 * (d : ℝ) + 10) := by nlinarith
+  have hn_pos : (0 : ℝ) < n := by cast_linarith
+  have hlogn_pos : 0 < Real.logb 2 n := Real.logb_pos one_lt_two (by cast_linarith)
+  have h12 : (12 : ℝ) ≤ (d : ℝ) * (2 * (d : ℝ) + 10) := by cast_nlinarith
   by_cases hn4096 : n ≤ 4096
   · have hprice : (blackPebblingPrice G w : ℝ) ≤ n := by
       exact_mod_cast blackPebblingPrice_le_fintypeCard hG w
     have hlogn_le : Real.logb 2 n ≤ 12 := by
       rw [Real.logb_le_iff_le_rpow one_lt_two hn_pos]
       have h212 : (2 : ℝ) ^ (12 : ℝ) = 4096 := by norm_num
-      have : (n : ℝ) ≤ 4096 := by exact_mod_cast hn4096
-      linarith
+      cast_linarith
     refine hprice.trans ?_
     rw [le_div_iff₀ hlogn_pos]
     calc
@@ -1329,10 +1278,7 @@ theorem blackPebblingPrice_hopcroftPaulValiant
           norm_num
         rw [← hlog4096]
         exact div_logb_two_monoOn (Set.mem_Ici.2 (by norm_num))
-          (Set.mem_Ici.2 (by
-            have : (4096 : ℝ) < n := by exact_mod_cast hn_gt
-            linarith))
-          (by exact_mod_cast hn_gt.le)
+          (Set.mem_Ici.2 (by cast_linarith)) (by exact_mod_cast hn_gt.le)
       have hprod : 256 ≤ (d : ℝ) * (2 * (d : ℝ) + 10) * ((n : ℝ) / Real.logb 2 n) := by
         have : (12 : ℝ) * (4096 / 12 : ℝ) ≤ (d : ℝ) * (2 * (d : ℝ) + 10) * (n / Real.logb 2 n) :=
           mul_le_mul h12 h4096 (by norm_num) (by positivity)
@@ -1341,18 +1287,12 @@ theorem blackPebblingPrice_hopcroftPaulValiant
         (d : ℝ) * (2 * (d : ℝ) + 10) * n / Real.logb 2 n by ring]
     · have hm_ge : 256 ≤ m := Nat.not_lt.1 hm256
       have hm_le_dn_r : (m : ℝ) ≤ ((d * n : ℕ) : ℝ) := by exact_mod_cast hm_le_dn
-      have hmono := div_logb_two_monoOn (Set.mem_Ici.2 (by
-        have : (256 : ℝ) ≤ m := by exact_mod_cast hm_ge
-        linarith)) (Set.mem_Ici.2 (by
-        have : (256 : ℝ) ≤ m := by exact_mod_cast hm_ge
-        linarith)) hm_le_dn_r
-      have hdn_pos : (0 : ℝ) < (d * n : ℕ) := by
-        have : (256 : ℝ) ≤ m := by exact_mod_cast hm_ge
-        linarith
+      have hmono := div_logb_two_monoOn (Set.mem_Ici.2 (by cast_linarith))
+        (Set.mem_Ici.2 (by cast_linarith)) hm_le_dn_r
+      have hdn_pos : (0 : ℝ) < (d * n : ℕ) := by cast_linarith
       have hlog_le : Real.logb 2 n ≤ Real.logb 2 ((d * n : ℕ) : ℝ) := by
         apply Real.logb_le_logb_of_le one_lt_two hn_pos
-        push_cast
-        nlinarith
+        cast_nlinarith
       have hdiv_le : ((d * n : ℕ) : ℝ) / Real.logb 2 ((d * n : ℕ) : ℝ) ≤
           ((d * n : ℕ) : ℝ) / Real.logb 2 n :=
         div_le_div_of_nonneg_left hdn_pos.le hlogn_pos hlog_le

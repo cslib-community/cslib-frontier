@@ -447,23 +447,6 @@ theorem ActsTriviallyOnCode.conj_eq [Fintype ι] {P U : Matrix ι ι ℂ}
           congr 1; ring
     _ = ρ := by rw [hzz, one_smul, hρ]
 
-/-- A nonzero code projector cannot be acted on trivially by any operator with `Tr(U * P) = 0`. -/
-theorem not_actsTriviallyOnCode_of_trace_eq_zero [Fintype ι]
-    {P U : Matrix ι ι ℂ} (hP : IsCodeProjector P) (hP0 : P ≠ 0) (htr : (U * P).trace = 0) :
-    ¬ ActsTriviallyOnCode P U := by
-  classical
-  rintro ⟨z, hz, hUP⟩
-  have h1 : z * P.trace = 0 := by
-    rw [← smul_eq_mul, ← trace_smul, ← hUP, htr]
-  have hz0 : z ≠ 0 := by
-    intro h0
-    rw [h0, norm_zero] at hz
-    norm_num at hz
-  have hPtr : P.trace ≠ 0 := by
-    rw [hP.trace_eq_codeDim]
-    exact Nat.cast_ne_zero.mpr (Nat.ne_of_gt (hP.ne_zero_iff_codeDim_pos.mp hP0))
-  exact (mul_ne_zero hz0 hPtr) h1
-
 end ConjugationInvariance
 
 /-! ### Differentiable 1-parameter Eastin-Knill no-go step and connected-subgroup corollaries -/

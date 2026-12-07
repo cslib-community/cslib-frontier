@@ -11,9 +11,8 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
 public import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Fold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
+import CslibFrontier.Tactic.PolyTime
 
 /-!
 # Polynomial-time GF(2) row reduction and kernel detection
@@ -541,14 +540,9 @@ private theorem computableInPolyTime_reduceByBasis :
       (encProd encBasis encBits) encBits := by
   apply ComputableInPolyTime.foldl_of_bounded_growth
     (encA := encPivotRow) (encB := encBits) (encL := encBasis) (growth := 0)
-  · exact ComputableInPolyTime.fst encBasis encBits
-  · exact ComputableInPolyTime.snd encBasis encBits
-  · have hr := ComputableInPolyTime.fst encBits encPivotRow
-    have hqb := ComputableInPolyTime.snd encBits encPivotRow
-    have hq := (ComputableInPolyTime.fst encUnary encBits).comp hqb
-    have hb := (ComputableInPolyTime.snd encUnary encBits).comp hqb
-    exact (ComputableInPolyTime.bitsGetDWithInput hr hq false).ite
-      (ComputableInPolyTime.bitsZipWithInput Bool.xor hr hb) hr
+  · polytime
+  · polytime
+  · polytime
   · rintro r ⟨q, b⟩
     simp only [encBits_apply, Nat.add_zero]
     split_ifs
@@ -560,34 +554,37 @@ private theorem computableInPolyTime_rrefInsert :
       (fun x : (ℕ × List (ℕ × List Bool)) × List Bool => rrefInsert x.1.1 x.1.2 x.2)
       (encProd (encProd encUnary encBasis) encBits) encBasis := by
   let encIn := encProd (encProd encUnary encBasis) encBits
-  have hn : ComputableInPolyTime (fun x : (ℕ × List (ℕ × List Bool)) × List Bool => x.1.1)
-      encIn encUnary :=
-    (ComputableInPolyTime.fst encUnary encBasis).comp (ComputableInPolyTime.fst _ _)
-  have hbasis : ComputableInPolyTime (fun x : (ℕ × List (ℕ × List Bool)) × List Bool => x.1.2)
-      encIn encBasis :=
-    (ComputableInPolyTime.snd encUnary encBasis).comp (ComputableInPolyTime.fst _ _)
-  have hrow : ComputableInPolyTime (fun x : (ℕ × List (ℕ × List Bool)) × List Bool => x.2)
+  have hr₀ : ComputableInPolyTime
+      (fun x : (ℕ × List (ℕ × List Bool)) × List Bool => BitString.listRow x.1.1 0 x.2)
       encIn encBits :=
-    ComputableInPolyTime.snd _ _
-  have hr₀ := ComputableInPolyTime.bitsRowWithInput hn (.const 0) hrow
-  have hr' := computableInPolyTime_reduceByBasis.comp (hbasis.prod hr₀)
+    ComputableInPolyTime.bitsRowWithInput (by polytime) (by polytime) (by polytime)
+  have hr' : ComputableInPolyTime
+      (fun x : (ℕ × List (ℕ × List Bool)) × List Bool =>
+        reduceByBasis x.1.2 (BitString.listRow x.1.1 0 x.2))
+      encIn encBits := by
+    have hpair : ComputableInPolyTime
+        (fun x : (ℕ × List (ℕ × List Bool)) × List Bool =>
+          (x.1.2, BitString.listRow x.1.1 0 x.2))
+        encIn (encProd encBasis encBits) := by
+      polytime
+    exact computableInPolyTime_reduceByBasis.comp hpair
   have hpiv : ComputableInPolyTime
-      (fun x => (List.range x.1.1).find? fun p =>
-        (reduceByBasis x.1.2 (BitString.listRow x.1.1 0 x.2)).getD p false)
+      (fun x : (ℕ × List (ℕ × List Bool)) × List Bool =>
+        (List.range x.1.1).find? fun p =>
+          (reduceByBasis x.1.2 (BitString.listRow x.1.1 0 x.2)).getD p false)
       encIn (encOption encUnary) :=
-    ComputableInPolyTime.findWithInput (ComputableInPolyTime.range.comp hn)
-      (ComputableInPolyTime.bitsGetDWithInput
-        (hr'.comp (ComputableInPolyTime.fst encIn encUnary))
-        (ComputableInPolyTime.snd encIn encUnary) false)
-  refine ComputableInPolyTime.optionElimWithInput hpiv hbasis ?_
+    ComputableInPolyTime.findWithInput (by polytime) (by
+      have hr'_xp : ComputableInPolyTime
+          (fun xp : ((ℕ × List (ℕ × List Bool)) × List Bool) × ℕ =>
+            reduceByBasis xp.1.1.2 (BitString.listRow xp.1.1.1 0 xp.1.2))
+          (encProd encIn encUnary) encBits := hr'.comp (by polytime)
+      polytime)
+  refine ComputableInPolyTime.optionElimWithInput hpiv (by polytime) ?_
   let encXP := encProd encIn encUnary
-  have hxp_x := ComputableInPolyTime.fst encIn encUnary
-  have hxp_p := ComputableInPolyTime.snd encIn encUnary
-  have hhead : ComputableInPolyTime
+  have hr'_xp : ComputableInPolyTime
       (fun xp : ((ℕ × List (ℕ × List Bool)) × List Bool) × ℕ =>
-        (xp.2, reduceByBasis xp.1.1.2 (BitString.listRow xp.1.1.1 0 xp.1.2)))
-      encXP encPivotRow :=
-    hxp_p.prod (hr'.comp hxp_x)
+        reduceByBasis xp.1.1.2 (BitString.listRow xp.1.1.1 0 xp.1.2))
+      encXP encBits := hr'.comp (by polytime)
   have htail : ComputableInPolyTime
       (fun xp : ((ℕ × List (ℕ × List Bool)) × List Bool) × ℕ =>
         xp.1.1.2.map fun qb =>
@@ -597,16 +594,13 @@ private theorem computableInPolyTime_rrefInsert :
                 (reduceByBasis xp.1.1.2 (BitString.listRow xp.1.1.1 0 xp.1.2))
             else qb.2))
       encXP encBasis := by
-    refine ComputableInPolyTime.mapWithInput (hbasis.comp hxp_x) ?_
-    have hm_xp := ComputableInPolyTime.fst encXP encPivotRow
-    have hm_qb := ComputableInPolyTime.snd encXP encPivotRow
-    have hm_q := (ComputableInPolyTime.fst encUnary encBits).comp hm_qb
-    have hm_b := (ComputableInPolyTime.snd encUnary encBits).comp hm_qb
-    have hm_p := hxp_p.comp hm_xp
-    have hm_r' := (hr'.comp hxp_x).comp hm_xp
-    exact hm_q.prod ((ComputableInPolyTime.bitsGetDWithInput hm_b hm_p false).ite
-      (ComputableInPolyTime.bitsZipWithInput Bool.xor hm_b hm_r') hm_b)
-  exact (ComputableInPolyTime.cons encPivotRow).comp (hhead.prod htail)
+    refine ComputableInPolyTime.mapWithInput (by polytime) ?_
+    have hm_r' : ComputableInPolyTime
+        (fun x : (((ℕ × List (ℕ × List Bool)) × List Bool) × ℕ) × (ℕ × List Bool) =>
+          reduceByBasis x.1.1.1.2 (BitString.listRow x.1.1.1.1 0 x.1.1.2))
+        (encProd encXP encPivotRow) encBits := hr'_xp.comp (by polytime)
+    polytime
+  polytime
 
 private theorem computableInPolyTime_rrefBasis :
     ComputableInPolyTime (fun x : ℕ × List (List Bool) => rrefBasis x.1 x.2)
@@ -615,10 +609,7 @@ private theorem computableInPolyTime_rrefBasis :
   apply ComputableInPolyTime.foldlWith_of_bounded_growth
     (encIn := encIn) (encA := encBits) (encB := encBasis) (encL := encList encBits)
     (encP := encUnary) (par := Prod.fst) (list := Prod.snd) (init := fun _ => [])
-    (step := rrefInsert)
-    (ComputableInPolyTime.fst encUnary (encList encBits))
-    (ComputableInPolyTime.snd encUnary (encList encBits))
-    (.const [])
+    (step := rrefInsert) (by polytime) (by polytime) (by polytime)
     computableInPolyTime_rrefInsert
     (growth := fun x => 6 * x.1 + 3)
   · refine PolyBounded.of_forall_le 6 1 fun x => ?_
@@ -646,19 +637,18 @@ theorem computableInPolyTime_hasKernel :
     ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => hasKernel x.1.1 x.1.2 x.2)
       (encProd (encProd encUnary encUnary) encBits) encBool := by
   let encIn := encProd (encProd encUnary encUnary) encBits
-  have hm : ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => x.1.1) encIn encUnary :=
-    (ComputableInPolyTime.fst encUnary encUnary).comp (ComputableInPolyTime.fst _ _)
-  have hn : ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => x.1.2) encIn encUnary :=
-    (ComputableInPolyTime.snd encUnary encUnary).comp (ComputableInPolyTime.fst _ _)
-  have hbits : ComputableInPolyTime (fun x : (ℕ × ℕ) × List Bool => x.2) encIn encBits :=
-    ComputableInPolyTime.snd _ _
-  have hrows := ComputableInPolyTime.bitsRowsWithInput hm hn hbits
-  have hbasis := computableInPolyTime_rrefBasis.comp (hn.prod hrows)
-  have hlen : ComputableInPolyTime
-      (fun x : (ℕ × ℕ) × List Bool =>
-        (rrefBasis x.1.2 (BitString.listRows x.1.1 x.1.2 x.2)).length)
-      encIn encUnary :=
-    (ComputableInPolyTime.length_list encPivotRow).comp hbasis
-  exact ComputableInPolyTime.unary_lt.comp (hlen.prod hn)
+  have hrows : ComputableInPolyTime
+      (fun x : (ℕ × ℕ) × List Bool => BitString.listRows x.1.1 x.1.2 x.2)
+      encIn (encList encBits) :=
+    ComputableInPolyTime.bitsRowsWithInput (by polytime) (by polytime) (by polytime)
+  have hbasis : ComputableInPolyTime
+      (fun x : (ℕ × ℕ) × List Bool => rrefBasis x.1.2 (BitString.listRows x.1.1 x.1.2 x.2))
+      encIn encBasis := by
+    have hpair : ComputableInPolyTime
+        (fun x : (ℕ × ℕ) × List Bool => (x.1.2, BitString.listRows x.1.1 x.1.2 x.2))
+        encIn (encProd encUnary (encList encBits)) := by
+      polytime
+    exact computableInPolyTime_rrefBasis.comp hpair
+  polytime [hasKernel]
 
 end Cslib.Complexity.GF2Rank
