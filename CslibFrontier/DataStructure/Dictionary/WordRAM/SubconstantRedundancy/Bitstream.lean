@@ -56,9 +56,9 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
 
 ## Main results
 
-* `readBitsAt_writeBitsAt_of_disjoint`, `readBitsAt_congr`, `writeBitsAt_outside`,
-  `pos_of_packedWords_le`: pure bitstream disjoint-preservation, padded-block congruence/word-frame,
-  and positive word-width laws.
+* `readBitsAt_writeBitsAt_of_disjoint`, `Memory.WellFormed.writeBitsAt`, `readBitsAt_congr`,
+  `writeBitsAt_outside`, `pos_of_packedWords_le`: pure bitstream disjoint-preservation,
+  well-formedness preservation, padded-block congruence/word-frame, and positive word-width laws.
 * `clientResult_readBitsAtGenProg`, `clientState_readBitsAtGenProg`,
   `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
   `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque
@@ -147,6 +147,13 @@ theorem writeBitsAt_lt_two_pow {base bitPos k w : ℕ} (hkw : k ≤ w) {mem : �
     (hmem : ∀ addr, mem addr < 2 ^ w) (val addr : ℕ) :
     writeBitsAt base bitPos k w mem val addr < 2 ^ w :=
   writeBitSlice_lt_two_pow hkw hmem val addr
+
+/-- Updating a memory state with `writeBitsAt` of field width `k ≤ w` preserves
+`Memory.WellFormed w`. -/
+theorem _root_.Cslib.DataStructure.Memory.WellFormed.writeBitsAt {w base bitPos k : ℕ}
+    {s : Memory.State} (hwf : Memory.WellFormed w s) (hkw : k ≤ w) (val : ℕ) :
+    Memory.WellFormed w { s with mem := writeBitsAt base bitPos k w s.mem val } :=
+  ⟨hwf.frontier_fits, writeBitsAt_lt_two_pow hkw hwf.mem_fits val⟩
 
 /-- Under the padded-block word access bound `pos < totalBits` (with `0 < w`), `readBitsAt`
 depends only on words in `[base, base + packedWords totalBits 1 w)`. -/

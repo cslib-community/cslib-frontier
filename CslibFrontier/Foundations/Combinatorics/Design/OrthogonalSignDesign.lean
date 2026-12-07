@@ -165,53 +165,29 @@ theorem Equipartition.ne_bij {F : Type*} [Fintype F] [DecidableEq F]
 
 /-- Every finite type of even cardinality admits an equipartition. -/
 noncomputable def equipartitionOfEven {α : Type*} [Fintype α] [DecidableEq α]
-    (h : Even (Fintype.card α)) : Equipartition α := by
+    (h : Even (Fintype.card α)) : Equipartition α :=
   let m : ℕ := Fintype.card α / 2
-  have hm : Fintype.card α = m + m := by
+  have hm : Fintype.card α = Fintype.card (Fin m ⊕ Fin m) := by
     obtain ⟨k, hk⟩ := h
+    rw [Fintype.card_sum, Fintype.card_fin]
     omega
-  let e : α ≃ Fin (m + m) := Fintype.equivFinOfCardEq hm
-  let B₁ : Finset α := Finset.univ.filter fun x => (e x).val < m
-  let B₂ : Finset α := Finset.univ.filter fun x => m ≤ (e x).val
-  have hdisj : Disjoint B₁ B₂ := by
-    rw [Finset.disjoint_filter]
-    intro x _ hx1 hx2
-    omega
-  have hunion : B₁ ∪ B₂ = Finset.univ := by
-    ext x
-    simp only [B₁, B₂, Finset.mem_union, Finset.mem_filter, Finset.mem_univ, true_and]
-    exact iff_true_intro (lt_or_ge (e x).val m)
-  have hcard1 : #B₁ = m := by
-    have hbij :
-        Finset.card B₁ = Finset.card (Finset.univ.filter fun i : Fin (m + m) => i.val < m) := by
-      refine Finset.card_bij (fun x _ => e x) ?_ ?_ ?_
-      · intro x hx
-        simp only [B₁, Finset.mem_filter, Finset.mem_univ, true_and] at hx ⊢
-        exact hx
-      · intro x₁ _ x₂ _ h12
-        exact e.injective h12
-      · intro i hi
-        refine ⟨e.symm i, ?_, by simp⟩
-        simp only [B₁, Finset.mem_filter, Finset.mem_univ, true_and, Equiv.apply_symm_apply]
-        exact (Finset.mem_filter.mp hi).2
-    rw [hbij]
-    have hfin : (Finset.univ.filter fun i : Fin (m + m) => i.val < m).card =
-        (Finset.univ : Finset (Fin m)).card := by
-      refine Finset.card_bij (fun i hi => (⟨i.val, (Finset.mem_filter.mp hi).2⟩ : Fin m))
-        (fun _ _ => Finset.mem_univ _)
-        (fun i₁ _ i₂ _ h12 => Fin.ext (by simpa [Fin.ext_iff] using h12))
-        (fun j _ => ⟨⟨j.val, by omega⟩, Finset.mem_filter.mpr ⟨Finset.mem_univ _, j.isLt⟩, rfl⟩)
-    simpa using hfin
-  have hcard2 : #B₂ = m := by
-    have hu := Finset.card_union_of_disjoint hdisj
-    rw [hunion, Finset.card_univ, hm, hcard1] at hu
-    omega
-  exact
-    { first := B₁
-      second := B₂
-      disjoint := hdisj
-      union_eq_univ := hunion
-      bij := Fintype.equivOfCardEq (by simp [hcard1, hcard2]) }
+  let e : α ≃ Fin m ⊕ Fin m := Fintype.equivOfCardEq hm
+  let embL : Fin m ↪ α := ⟨e.symm ∘ Sum.inl, e.symm.injective.comp Sum.inl_injective⟩
+  let embR : Fin m ↪ α := ⟨e.symm ∘ Sum.inr, e.symm.injective.comp Sum.inr_injective⟩
+  { first := Finset.univ.map embL
+    second := Finset.univ.map embR
+    disjoint := Finset.disjoint_left.mpr fun _ hx₁ hx₂ => by
+      rcases Finset.mem_map.mp hx₁ with ⟨i, _, rfl⟩
+      rcases Finset.mem_map.mp hx₂ with ⟨j, _, h'⟩
+      nomatch e.symm.injective h'
+    union_eq_univ := by
+      ext x
+      simp only [Finset.mem_union, Finset.mem_map, Finset.mem_univ, true_and, iff_true,
+        embL, embR, Function.Embedding.coeFn_mk, Function.comp_apply]
+      cases h : e x with
+      | inl i => exact Or.inl ⟨i, by rw [← h, e.symm_apply_apply]⟩
+      | inr j => exact Or.inr ⟨j, by rw [← h, e.symm_apply_apply]⟩
+    bij := Fintype.equivOfCardEq (by simp only [Fintype.card_coe, Finset.card_map]) }
 
 variable {F : Type*} [Field F] [Fintype F] [DecidableEq F]
 

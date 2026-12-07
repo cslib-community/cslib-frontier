@@ -30,6 +30,7 @@ clique containment and connectivity without importing either application.
 * `Cslib.BitString.Graph.edgeCount_eq_choose`: the coordinate count is `n.choose 2`.
 * `Cslib.BitString.Graph.graph_adj`: adjacency is the corresponding edge bit.
 * `Cslib.BitString.Graph.graph_ofGraph`, `ofGraph_graph`: both conversions are inverse.
+* `Cslib.BitString.Graph.graph_not`: negating the edge bits complements the graph.
 
 The encoding and its original lemmas were extracted from Samuel Schlesinger's clique module.
 -/
@@ -98,6 +99,16 @@ theorem graph_mono {x y : Fin (edgeCount n) → Bool}
 @[simp] theorem graph_true : graph (n := n) (fun _ => true) = ⊤ := by
   ext u v
   exact ⟨fun huv => huv.ne, fun h => (graph_adj h).2 rfl⟩
+
+/-- Negating every edge bit complements the graph. -/
+@[simp] theorem graph_not (x : Fin (edgeCount n) → Bool) :
+    graph (fun i => !x i) = (graph x)ᶜ := by
+  ext u v
+  by_cases h : u = v
+  · subst h
+    simp
+  rw [graph_adj h, SimpleGraph.compl_adj, graph_adj h]
+  simp [h]
 
 /-- Clearing a coordinate deletes precisely that edge. -/
 theorem graph_update_false (x : Fin (edgeCount n) → Bool) (i : Fin (edgeCount n)) :
