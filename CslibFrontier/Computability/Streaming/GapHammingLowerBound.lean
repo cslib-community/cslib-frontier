@@ -10,12 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Streaming.Basic
 public import CslibFrontier.Computability.Streaming.Frequency
+public import CslibFrontier.Computability.Streaming.GraphStream
 public import Mathlib.Analysis.Real.Sqrt
 public import Mathlib.Analysis.SpecialFunctions.Exp
 public import Mathlib.InformationTheory.Hamming
-import CslibFrontier.Computability.Streaming.GraphStream
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
+import CslibFrontier.Foundations.Data.BitString.Sign.BigOperators
 import CslibFrontier.Foundations.Data.Hamming
+import CslibFrontier.Foundations.Data.Nat.Choose.Central
 import CslibFrontier.Probability.Concentration
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
@@ -23,7 +25,6 @@ import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
@@ -263,13 +264,9 @@ least `1 - δ` whenever `hammingDist u v ≤ N / 2 - g`, and `false` with probab
   (∀ u v : BitString N, (N : ℝ) / 2 + g ≤ (hammingDist u v : ℝ) →
     (μ.toOuterMeasure {p | p.2 (p.1 u) v ≠ false}).toReal ≤ δ)
 
-/-- The `±1` inner product `⟨x, R⟩` in `ℤ` used in the Jayram–Kumar–Sivakumar reduction. -/
-private def jksSignInner {ℓ : ℕ} (x R : BitString ℓ) : ℤ :=
-  ∑ j : Fin ℓ, (if x j then (1 : ℤ) else -1) * (if R j then 1 else -1)
-
 /-- Alice's single-coordinate JKS bit: `true` iff `⟨x, R⟩ > 0`. -/
 private def jksAliceBit {ℓ : ℕ} (x R : BitString ℓ) : Bool :=
-  decide (0 < jksSignInner x R)
+  decide (0 < BitString.signInner x R)
 
 /-- The contribution of coordinates `j ≠ i` to `⟨x, R⟩`, weighted by `±1` of `R i`. -/
 private def jksRest {ℓ : ℕ} (x R : BitString ℓ) (i : Fin ℓ) : ℤ :=
@@ -303,14 +300,15 @@ private theorem jksTwistedRest_even {r : ℕ} (x R : BitString (2 * r + 1)) (i :
 
 private theorem jksSignInner_mul_sign {r : ℕ} (x R : BitString (2 * r + 1))
     (i : Fin (2 * r + 1)) :
-    (if R i then (1 : ℤ) else -1) * jksSignInner x R =
+    (if R i then (1 : ℤ) else -1) * BitString.signInner x R =
       (if x i then (1 : ℤ) else -1) + jksTwistedRest x i R := by
   have hterm : ∀ j : Fin (2 * r + 1),
       (if x j then (1 : ℤ) else -1) * (if R j then 1 else -1) =
         if x j = R j then 1 else -1 := fun j => by
     cases x j <;> cases R j <;> rfl
-  have hsplit : jksSignInner x R = (if x i = R i then (1 : ℤ) else -1) + jksRest x R i := by
-    rw [jksSignInner, jksRest, ← add_sum_erase _ _ (mem_univ i)]
+  have hsplit : BitString.signInner x R =
+      (if x i = R i then (1 : ℤ) else -1) + jksRest x R i := by
+    rw [BitString.signInner, jksRest, ← add_sum_erase _ _ (mem_univ i)]
     congr 1
     · exact hterm i
     · exact sum_congr rfl fun j _ => hterm j
@@ -469,59 +467,17 @@ private theorem card_jksAliceBit_ne {r : ℕ} (x : BitString (2 * r + 1)) (i : F
     rw [hfilter, hL]
     simp
 
-/-- Elementary central-binomial lower bound: `(4 ^ r) ^ 2 ≤ (4 * r + 1) * C(2 r, r) ^ 2`. -/
-private theorem pow_four_sq_le_mul_choose_sq (r : ℕ) :
-    (4 ^ r) ^ 2 ≤ (4 * r + 1) * ((2 * r).choose r) ^ 2 := by
-  induction r with
-  | zero => simp
-  | succ r ih =>
-    have hrec : (r + 1) * (2 * (r + 1)).choose (r + 1) = (4 * r + 2) * (2 * r).choose r := by
-      have hf1 : (2 * (r + 1)).choose (r + 1) * (r + 1).factorial * (r + 1).factorial =
-          (2 * (r + 1)).factorial := by
-        simpa only [show 2 * (r + 1) - (r + 1) = r + 1 by omega] using
-          Nat.choose_mul_factorial_mul_factorial (show r + 1 ≤ 2 * (r + 1) by omega)
-      have hf0 : (2 * r).choose r * r.factorial * r.factorial = (2 * r).factorial := by
-        simpa only [show 2 * r - r = r by omega] using
-          Nat.choose_mul_factorial_mul_factorial (show r ≤ 2 * r by omega)
-      have hfac2 : (2 * (r + 1)).factorial = (2 * r + 2) * ((2 * r + 1) * (2 * r).factorial) := by
-        rw [show 2 * (r + 1) = (2 * r + 1) + 1 by omega, Nat.factorial_succ, Nat.factorial_succ]
-      have hmul : ((r + 1) * (2 * (r + 1)).choose (r + 1)) * (r.factorial * (r + 1).factorial) =
-          ((4 * r + 2) * (2 * r).choose r) * (r.factorial * (r + 1).factorial) := by
-        calc ((r + 1) * (2 * (r + 1)).choose (r + 1)) * (r.factorial * (r + 1).factorial)
-            = (2 * (r + 1)).choose (r + 1) * ((r + 1) * r.factorial) * (r + 1).factorial := by ring
-          _ = (2 * (r + 1)).choose (r + 1) * (r + 1).factorial * (r + 1).factorial := by
-              rw [Nat.factorial_succ]
-          _ = (2 * r + 2) * ((2 * r + 1) * ((2 * r).choose r * r.factorial * r.factorial)) := by
-              rw [hf1, hfac2, hf0]
-          _ = (4 * r + 2) * (2 * r).choose r * (r.factorial * ((r + 1) * r.factorial)) := by ring
-          _ = ((4 * r + 2) * (2 * r).choose r) * (r.factorial * (r + 1).factorial) := by
-              rw [Nat.factorial_succ]
-      exact Nat.eq_of_mul_eq_mul_right (Nat.mul_pos (Nat.factorial_pos _) (Nat.factorial_pos _))
-        hmul
-    have hpoly : 16 * (4 * r + 1) * (r + 1) ^ 2 ≤ (4 * (r + 1) + 1) * (4 * r + 2) ^ 2 := by
-      nlinarith
-    have hmul : (4 ^ (r + 1)) ^ 2 * (r + 1) ^ 2 ≤
-        (4 * (r + 1) + 1) * ((2 * (r + 1)).choose (r + 1)) ^ 2 * (r + 1) ^ 2 := by
-      calc (4 ^ (r + 1)) ^ 2 * (r + 1) ^ 2
-          = 16 * (4 ^ r) ^ 2 * (r + 1) ^ 2 := by
-            rw [pow_succ]
-            ring
-        _ ≤ 16 * ((4 * r + 1) * ((2 * r).choose r) ^ 2) * (r + 1) ^ 2 := by gcongr
-        _ = (16 * (4 * r + 1) * (r + 1) ^ 2) * ((2 * r).choose r) ^ 2 := by ring
-        _ ≤ ((4 * (r + 1) + 1) * (4 * r + 2) ^ 2) * ((2 * r).choose r) ^ 2 :=
-            Nat.mul_le_mul_right _ hpoly
-        _ = (4 * (r + 1) + 1) * ((4 * r + 2) * (2 * r).choose r) ^ 2 := by ring
-        _ = (4 * (r + 1) + 1) * ((r + 1) * (2 * (r + 1)).choose (r + 1)) ^ 2 := by rw [← hrec]
-        _ = (4 * (r + 1) + 1) * ((2 * (r + 1)).choose (r + 1)) ^ 2 * (r + 1) ^ 2 := by ring
-    exact Nat.le_of_mul_le_mul_right hmul (by positivity)
-
 /-- Real lower bound on the JKS central-binomial bias `C(2 r, r) / 2 ^ (2 * r + 1)`. -/
 private theorem jksBias_ge (r : ℕ) :
     1 / (2 * Real.sqrt (2 * (2 * r + 1 : ℝ))) ≤
       ((2 * r).choose r : ℝ) / (2 ^ (2 * r + 1) : ℝ) := by
   have h2 : (4 * r + 1 : ℝ) ≤ 2 * (2 * r + 1 : ℝ) := by linarith
   have h1 : (4 ^ r : ℝ) ^ 2 ≤ (4 * r + 1 : ℝ) * ((2 * r).choose r : ℝ) ^ 2 := by
-    exact_mod_cast pow_four_sq_le_mul_choose_sq r
+    have hcb := Nat.sixteen_pow_le_mul_centralBinom_sq r
+    rw [Nat.centralBinom_eq_two_mul_choose, show (16 : ℕ) ^ r = (4 ^ r) ^ 2 by
+      rw [← pow_mul, mul_comm, pow_mul]
+      norm_num] at hcb
+    exact_mod_cast hcb
   have h3 : (2 ^ (2 * r + 1) : ℝ) ^ 2 ≤
       (2 * Real.sqrt (2 * (2 * r + 1 : ℝ)) * ((2 * r).choose r : ℝ)) ^ 2 := by
     have hsq : (Real.sqrt (2 * (2 * r + 1 : ℝ))) ^ 2 = 2 * (2 * r + 1 : ℝ) :=
@@ -891,7 +847,12 @@ theorem oneWay_gapHamming_lower_bound_one_third {N b : ℕ}
 
 /-! ### Part 3: Woodruff's reduction from `GHD_N` to `F₀` and all `F_k` (`k ≠ 1`) -/
 
-private theorem freqMoment_graphStream_sep {N k : ℕ} {ε g : ℝ} (hk : k ≠ 1) (hε0 : 0 ≤ ε)
+/-- **Woodruff's threshold separation on concatenated graph streams** [Woodruff2004]: for `k ≠ 1`,
+`0 ≤ ε < 1`, and `3 * ε * N < 2 * (1 - ε) * g`, any `(1 ± ε)`-approximation `ans` to
+`freqMoment k (graphStream u ++ graphStream v)` separates `hammingDist u v ≤ N / 2 - g` (accepted
+as `true`) from `N / 2 + g ≤ hammingDist u v` (rejected as `false`) around `(3 / 2) * N` (`k = 0`)
+or `((2 ^ k + 2) / 2) * N` (`k ≥ 2`). -/
+theorem freqMoment_graphStream_sep {N k : ℕ} {ε g : ℝ} (hk : k ≠ 1) (hε0 : 0 ≤ ε)
     (hε1 : ε < 1) (hgap : 3 * ε * N < 2 * (1 - ε) * g) (u v : BitString N) (ans : ℝ)
     (hans : |ans - freqMoment k (graphStream u ++ graphStream v)| ≤
       ε * freqMoment k (graphStream u ++ graphStream v)) :
@@ -1020,6 +981,23 @@ theorem solvesOneWayGapHamming_of_solves_freqMoment {σ : Type*} {N b k : ℕ} {
     fun u v hbig => hprob_le u v false fun ans hans =>
       (freqMoment_graphStream_sep hk hε0 hε1 hgap u v ans hans).2 hbig⟩
 
+/-- When `0 < N`, `0 ≤ ε`, and `9 * ε ^ 2 * N < 1`, we automatically have `ε < 1` and the
+Woodruff gap-separation condition `3 * ε * N < 2 * (1 - ε) * √N` at gap `g = √N`. -/
+theorem gap_sep_of_nine_mul_sq_lt_one {N : ℕ} {ε : ℝ}
+    (hNpos : 0 < N) (hε0 : 0 ≤ ε) (hNε : 9 * ε ^ 2 * N < 1) :
+    ε < 1 ∧ 3 * ε * N < 2 * (1 - ε) * Real.sqrt N := by
+  have hNR : (1 : ℝ) ≤ N := Nat.one_le_cast.2 hNpos
+  have h9ε2 : 9 * ε ^ 2 < 1 := by nlinarith [sq_nonneg ε]
+  have hε_lt : ε < 1 / 3 := by nlinarith
+  have h1 : 3 * ε * (N : ℝ) < Real.sqrt N := by
+    have hsq : (3 * ε * (N : ℝ)) ^ 2 < (Real.sqrt N) ^ 2 := by
+      rw [Real.sq_sqrt (by linarith)]
+      have : (3 * ε * (N : ℝ)) ^ 2 = (9 * ε ^ 2 * (N : ℝ)) * (N : ℝ) := by ring
+      rw [this]
+      nlinarith
+    nlinarith [Real.sqrt_nonneg N]
+  exact ⟨by linarith, by nlinarith [Real.sqrt_nonneg N]⟩
+
 private theorem le_of_approx_freqMoment_one_third {σ : Type*} {N b k : ℕ} {ε : ℝ}
     (hk : k ≠ 1) (hε0 : 0 ≤ ε) (hNε : 9 * ε ^ 2 * N < 1)
     (μ : Randomized σ (Fin N × Bool) ℝ)
@@ -1028,24 +1006,13 @@ private theorem le_of_approx_freqMoment_one_third {σ : Type*} {N b k : ℕ} {ε
     N ≤ 7056 * b + 21312 := by
   rcases Nat.eq_zero_or_pos N with rfl | hNpos
   · omega
-  have hNR : (1 : ℝ) ≤ N := Nat.one_le_cast.2 hNpos
-  have h9ε2 : 9 * ε ^ 2 < 1 := by nlinarith [sq_nonneg ε]
-  have hε_lt : ε < 1 / 3 := by nlinarith
-  have hsep : 3 * ε * N < 2 * (1 - ε) * Real.sqrt N := by
-    have h1 : 3 * ε * (N : ℝ) < Real.sqrt N := by
-      have hsq : (3 * ε * (N : ℝ)) ^ 2 < (Real.sqrt N) ^ 2 := by
-        rw [Real.sq_sqrt (by linarith)]
-        have : (3 * ε * (N : ℝ)) ^ 2 = (9 * ε ^ 2 * (N : ℝ)) * (N : ℝ) := by ring
-        rw [this]
-        nlinarith
-      nlinarith [Real.sqrt_nonneg N]
-    nlinarith [Real.sqrt_nonneg N]
+  obtain ⟨hε1, hsep⟩ := gap_sep_of_nine_mul_sq_lt_one hNpos hε0 hNε
   obtain ⟨ν, hν⟩ :=
-    solvesOneWayGapHamming_of_solves_freqMoment hk hε0 (by linarith) hsep μ hμ hspace
+    solvesOneWayGapHamming_of_solves_freqMoment hk hε0 hε1 hsep μ hμ hspace
   exact oneWay_gapHamming_lower_bound_one_third ν hν
 
 /-- Embed `Fin N × Bool` into `Fin M` whenever `2 * N ≤ M`. -/
-private def pairBoolEmbedding {N M : ℕ} (hNM : 2 * N ≤ M) : Fin N × Bool ↪ Fin M where
+def pairBoolEmbedding {N M : ℕ} (hNM : 2 * N ≤ M) : Fin N × Bool ↪ Fin M where
   toFun p := ⟨2 * p.1.val + if p.2 then 1 else 0, by cases p.2 <;> simp <;> omega⟩
   inj' := by
     rintro ⟨⟨a, ha⟩, ba⟩ ⟨⟨c, hc⟩, bc⟩ h
@@ -1079,7 +1046,9 @@ theorem le_of_approx_freqMoment_fin_one_third {σ : Type*} {M N b k : ℕ} {ε :
       e id
   exact le_of_approx_freqMoment_one_third hk hε0 hNε μ' hμ' hspace'
 
-private theorem inv_sq_le_of_floor_bound {M B : ℕ} {ε : ℝ}
+/-- Floor-scaling step turning a linear lower bound `N ≤ B` for every `N` with `2 * N ≤ M` and
+`9 * ε ^ 2 * N < 1` into `1 / (10 * ε ^ 2) ≤ B + 1` whenever `1 / (5 * ε ^ 2) ≤ M`. -/
+theorem inv_sq_le_of_floor_bound {M B : ℕ} {ε : ℝ}
     (hε0 : 0 < ε) (hM : 1 / (5 * ε ^ 2) ≤ (M : ℝ))
     (hbound : ∀ N : ℕ, 2 * N ≤ M → 9 * ε ^ 2 * (N : ℝ) < 1 → N ≤ B) :
     1 / (10 * ε ^ 2) ≤ (B : ℝ) + 1 := by

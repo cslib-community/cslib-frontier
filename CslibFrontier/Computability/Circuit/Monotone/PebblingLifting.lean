@@ -32,7 +32,7 @@ import Mathlib.Tactic.Ring
 # Lifted monotone pyramid generation: linear circuits vs. polynomial depth
 
 This module defines the monotone pyramid generation function `pyramidPebbleFn h b` on
-`pyramidInputSize h b = pyramidVertexCount h * 8 ^ b + 2 ^ b` Boolean inputs (a lifted pebbling
+`pyramidInputSize h b = PyramidVertex.count h * 8 ^ b + 2 ^ b` Boolean inputs (a lifted pebbling
 generation function on the height-`h` pyramid `pyramid h` with alphabet `BitString b` of size
 `2 ^ b`) and proves matching upper and lower bounds.
 
@@ -58,7 +58,7 @@ Definition 4.5 and Theorem 4.8), and monotone Spira balancing
 2. **Unconditional monotone KW, formula-depth, and circuit-depth lower bounds**
    (`le_mul_depth_of_solves_exceedsAt_pyramidPebbleFn`, `le_mul_eformulaDepth_pyramidPebbleFn`,
    `le_mul_depth_of_computes_pyramidPebbleFn`): whenever `1 ≤ h` and
-   `pyramidVertexCount h ^ 2048 ≤ 2 ^ b`, every monotone circuit `C` of arbitrary size computing
+   `PyramidVertex.count h ^ 2048 ≤ 2 ^ b`, every monotone circuit `C` of arbitrary size computing
    `pyramidPebbleFn h b` satisfies `(h + 1) * b ≤ 768 * C.depth`.
 3. **Exponential monotone formula leaf-size lower bound**
    (`two_pow_lt_leafSize_pyramidPebbleFn`): every monotone formula `F` computing
@@ -66,11 +66,8 @@ Definition 4.5 and Theorem 4.8), and monotone Spira balancing
 
 ## Main definitions
 
-* `Cslib.Circuits.Monotone.pyramidVertexCount`: number of vertices `(h + 1) * (h + 2) / 2` in
-  `pyramid h`.
-* `Cslib.Circuits.Monotone.pyramidVertexIndex`: closed-form top-down triangular vertex index.
 * `Cslib.Circuits.Monotone.PyramidInput`: input coordinates of the pyramid generation function.
-* `Cslib.Circuits.Monotone.pyramidInputSize`: `pyramidVertexCount h * 8 ^ b + 2 ^ b`.
+* `Cslib.Circuits.Monotone.pyramidInputSize`: `PyramidVertex.count h * 8 ^ b + 2 ^ b`.
 * `Cslib.Circuits.Monotone.pyramidInputEquiv`: computable bijection between `PyramidInput h b` and
   `Fin (pyramidInputSize h b)`.
 * `Cslib.Circuits.Monotone.pyramidReachable`, `Cslib.Circuits.Monotone.pyramidEval`,
@@ -112,125 +109,18 @@ namespace Cslib.Circuits.Monotone
 open Cslib.BitString Cslib.Pebbling Cslib.Communication Cslib.Communication.Lifting
 open Cslib.Probability Finset
 
-/-! ## Pyramid vertex enumeration and input coordinates -/
-
-/-- Number of vertices in the pyramid `Π_h` of height `h`. -/
-@[expose] def pyramidVertexCount (h : ℕ) : ℕ :=
-  (h + 1) * (h + 2) / 2
-
-/-- Every pyramid of height at least `1` has at least `3` vertices. -/
-theorem three_le_pyramidVertexCount {h : ℕ} (hh : 1 ≤ h) : 3 ≤ pyramidVertexCount h := by
-  simp only [pyramidVertexCount]
-  have hmul : 6 ≤ (h + 1) * (h + 2) := by nlinarith
-  omega
-
-private theorem tri_succ (r : ℕ) : (r + 1) * (r + 2) / 2 = r * (r + 1) / 2 + (r + 1) := by
-  obtain ⟨q, hq⟩ := (Nat.even_mul_succ_self r).two_dvd
-  have h1 : (r + 1) * (r + 2) = 2 * (q + (r + 1)) := by linarith
-  omega
-
-private theorem tri_mono {a b : ℕ} (hab : a ≤ b) : a * (a + 1) / 2 ≤ b * (b + 1) / 2 :=
-  Nat.div_le_div_right (Nat.mul_le_mul hab (by omega))
+/-! ## Pyramid input coordinates -/
 
 private theorem sum_sub_eq_pyramidVertexCount (h : ℕ) :
-    (∑ k : Fin (h + 1), (h + 1 - k.val)) = pyramidVertexCount h := by
+    (∑ k : Fin (h + 1), (h + 1 - k.val)) = PyramidVertex.count h := by
   induction h with
   | zero => decide
   | succ h ih =>
     rw [Fin.sum_univ_succ]
-    simp only [Fin.val_zero, Nat.sub_zero, Fin.val_succ, Nat.succ_sub_succ_eq_sub, ih,
-      pyramidVertexCount]
-    rw [tri_succ (h + 1), add_comm]
-
-/-- Closed-form top-down triangular index of a pyramid vertex `v`:
-`(h - v.level) * (h - v.level + 1) / 2 + v.pos`. -/
-@[expose] def pyramidVertexIndex (h : ℕ) (v : PyramidVertex h) : ℕ :=
-  (h - v.level) * (h - v.level + 1) / 2 + v.pos
-
-private theorem pyramidVertexIndex_lt (h : ℕ) (v : PyramidVertex h) :
-    pyramidVertexIndex h v < pyramidVertexCount h := by
-  set r := h - v.level
-  have hpos : v.pos ≤ r := by have := v.le; omega
-  have hr : r ≤ h := Nat.sub_le h v.level
-  calc pyramidVertexIndex h v
-      = r * (r + 1) / 2 + v.pos := rfl
-    _ < r * (r + 1) / 2 + (r + 1) := by omega
-    _ = (r + 1) * (r + 2) / 2 := (tri_succ r).symm
-    _ ≤ (h + 1) * (h + 2) / 2 := tri_mono (by omega)
-
-private theorem pyramidVertexIndex_injective (h : ℕ) :
-    Function.Injective (pyramidVertexIndex h) := by
-  intro v₁ v₂ heq
-  set r₁ := h - v₁.level
-  set r₂ := h - v₂.level
-  have hp₁ : v₁.pos ≤ r₁ := by have := v₁.le; omega
-  have hp₂ : v₂.pos ≤ r₂ := by have := v₂.le; omega
-  have hlt_absurd : ∀ {a b p q : ℕ}, p ≤ a → a < b →
-      a * (a + 1) / 2 + p ≠ b * (b + 1) / 2 + q := fun {a b p q} hp hab => by
-    have h1 := tri_succ a
-    have h2 : (a + 1) * (a + 2) / 2 ≤ b * (b + 1) / 2 := tri_mono hab
-    omega
-  have hr_eq : r₁ = r₂ := by
-    by_contra hne
-    rcases Nat.lt_or_gt_of_ne hne with hlt | hgt
-    · exact hlt_absurd hp₁ hlt heq
-    · exact hlt_absurd hp₂ hgt heq.symm
-  have hpos_eq : v₁.pos = v₂.pos := by
-    change r₁ * (r₁ + 1) / 2 + v₁.pos = r₂ * (r₂ + 1) / 2 + v₂.pos at heq
-    rw [hr_eq] at heq
-    omega
-  have hlvl_eq : v₁.level = v₂.level := by
-    have := v₁.le
-    have := v₂.le
-    omega
-  exact PyramidVertex.ext hlvl_eq hpos_eq
-
-/-- Explicit computable bijection between `PyramidVertex h` and `Fin (pyramidVertexCount h)`
-ordered top-down by `pyramidVertexIndex`. -/
-private def pyramidVertexEquiv (h : ℕ) : PyramidVertex h ≃ Fin (pyramidVertexCount h) where
-  toFun v := ⟨pyramidVertexIndex h v, pyramidVertexIndex_lt h v⟩
-  invFun m :=
-    let r := Nat.findGreatest (fun r => r * (r + 1) / 2 ≤ m.val) h
-    ⟨h - r, m.val - r * (r + 1) / 2, by
-      have hr_le : r ≤ h := Nat.findGreatest_le h
-      have hr_tri : r * (r + 1) / 2 ≤ m.val :=
-        Nat.findGreatest_spec (P := fun r => r * (r + 1) / 2 ≤ m.val) (Nat.zero_le h)
-          (Nat.zero_le m.val)
-      have hr_lt : m.val < (r + 1) * (r + 2) / 2 := by
-        by_cases hrh : r = h
-        · simpa only [hrh, pyramidVertexCount] using m.isLt
-        · exact Nat.lt_of_not_ge <|
-            Nat.findGreatest_is_greatest (P := fun r => r * (r + 1) / 2 ≤ m.val)
-              (n := h) (show r < r + 1 by omega) (by omega)
-      have hsucc := tri_succ r
-      omega⟩
-  left_inv v := by
-    refine pyramidVertexIndex_injective h ?_
-    set m : Fin (pyramidVertexCount h) := ⟨pyramidVertexIndex h v, pyramidVertexIndex_lt h v⟩
-    set r := Nat.findGreatest (fun r => r * (r + 1) / 2 ≤ m.val) h
-    have hr_le : r ≤ h := Nat.findGreatest_le h
-    have hr_tri : r * (r + 1) / 2 ≤ m.val :=
-      Nat.findGreatest_spec (P := fun r => r * (r + 1) / 2 ≤ m.val) (Nat.zero_le h)
-        (Nat.zero_le m.val)
-    change (h - (h - r)) * (h - (h - r) + 1) / 2 + (m.val - r * (r + 1) / 2) = m.val
-    rw [Nat.sub_sub_self hr_le]
-    omega
-  right_inv m := by
-    apply Fin.ext
-    set r := Nat.findGreatest (fun r => r * (r + 1) / 2 ≤ m.val) h
-    have hr_le : r ≤ h := Nat.findGreatest_le h
-    have hr_tri : r * (r + 1) / 2 ≤ m.val :=
-      Nat.findGreatest_spec (P := fun r => r * (r + 1) / 2 ≤ m.val) (Nat.zero_le h)
-        (Nat.zero_le m.val)
-    change (h - (h - r)) * (h - (h - r) + 1) / 2 + (m.val - r * (r + 1) / 2) = m.val
-    rw [Nat.sub_sub_self hr_le]
-    omega
-
-/-- Underlying natural index of a pyramid vertex under `pyramidVertexEquiv`. -/
-private theorem val_pyramidVertexEquiv (h : ℕ) (v : PyramidVertex h) :
-    (pyramidVertexEquiv h v).val = pyramidVertexIndex h v := by
-  rw [pyramidVertexEquiv]
-  rfl
+    simp only [Fin.val_zero, Nat.sub_zero, Fin.val_succ, Nat.succ_sub_succ_eq_sub, ih]
+    have h1 := PyramidVertex.two_mul_count h
+    have h2 := PyramidVertex.two_mul_count (h + 1)
+    nlinarith
 
 /-- Input coordinates of the monotone pyramid generation function `pyramidPebbleFn h b`. -/
 inductive PyramidInput (h b : ℕ) : Type where
@@ -247,7 +137,7 @@ private def PyramidInput.vertex {h b : ℕ} : PyramidInput h b → PyramidVertex
 
 /-- Number of Boolean inputs of `pyramidPebbleFn h b`. -/
 @[expose] def pyramidInputSize (h b : ℕ) : ℕ :=
-  pyramidVertexCount h * 8 ^ b + 2 ^ b
+  PyramidVertex.count h * 8 ^ b + 2 ^ b
 
 theorem pyramidInputSize_pos (h b : ℕ) : 0 < pyramidInputSize h b := by
   have : 0 < 2 ^ b := Nat.two_pow_pos b
@@ -277,8 +167,8 @@ def pyramidInputEquiv (h b : ℕ) : PyramidInput h b ≃ Fin (pyramidInputSize h
         finProdFinEquiv)).trans finProdFinEquiv).trans
       (finCongr (by rw [← mul_pow, ← mul_pow]; rfl))
   let eNode : (PyramidVertex h × BitString b × BitString b × BitString b) ≃
-      Fin (pyramidVertexCount h * 8 ^ b) :=
-    (Equiv.prodCongr (pyramidVertexEquiv h) eTriple).trans finProdFinEquiv
+      Fin (PyramidVertex.count h * 8 ^ b) :=
+    (Equiv.prodCongr (PyramidVertex.equivFin h) eTriple).trans finProdFinEquiv
   (pyramidInputSumEquiv h b).trans
     ((Equiv.sumCongr eNode (BitString.equivFin b)).trans finSumFinEquiv)
 
@@ -286,20 +176,20 @@ def pyramidInputEquiv (h b : ℕ) : PyramidInput h b ≃ Fin (pyramidInputSize h
 @[simp] theorem val_pyramidInputEquiv_node (h b : ℕ) (v : PyramidVertex h)
     (a₁ a₂ a : BitString b) :
     (pyramidInputEquiv h b (.node v a₁ a₂ a)).val =
-      pyramidVertexIndex h v * 8 ^ b +
+      v.index * 8 ^ b +
         ((BitString.equivFin b a₁).val * (2 ^ b * 2 ^ b) +
           ((BitString.equivFin b a₂).val * 2 ^ b + (BitString.equivFin b a).val)) := by
   change (((BitString.equivFin b a).val + 2 ^ b * (BitString.equivFin b a₂).val) +
       (2 ^ b * 2 ^ b) * (BitString.equivFin b a₁).val) +
-    8 ^ b * (pyramidVertexEquiv h v).val = _
-  rw [val_pyramidVertexEquiv]
+    8 ^ b * (PyramidVertex.equivFin h v).val = _
+  rw [PyramidVertex.val_equivFin]
   ring
 
 /-- Underlying natural index of a `.sink` coordinate under `pyramidInputEquiv`. -/
 @[simp] theorem val_pyramidInputEquiv_sink (h b : ℕ) (a : BitString b) :
     (pyramidInputEquiv h b (.sink a)).val =
-      pyramidVertexCount h * 8 ^ b + (BitString.equivFin b a).val := by
-  change pyramidVertexCount h * 8 ^ b + (BitString.equivFin b a).val = _
+      PyramidVertex.count h * 8 ^ b + (BitString.equivFin b a).val := by
+  change PyramidVertex.count h * 8 ^ b + (BitString.equivFin b a).val = _
   rfl
 
 /-! ## The monotone pyramid generation function -/
@@ -483,30 +373,30 @@ private theorem solves_pebblingSearch_of_kwProtocol {h b : ℕ}
     {p : KWProtocol (Fin (pyramidInputSize h b))}
     (hp : p.Solves ExceedsAt {w | pyramidPebbleFn h b w = true}
       {w | pyramidPebbleFn h b w = false}) :
-    ∃ q : Protocol (Fin (pyramidVertexCount h) → BitString b)
-        (Fin (pyramidVertexCount h) → BitString b) (PyramidVertex h),
+    ∃ q : Protocol (Fin (PyramidVertex.count h) → BitString b)
+        (Fin (PyramidVertex.count h) → BitString b) (PyramidVertex h),
       (∀ x y, PebblingSearch (pyramid h) (PyramidVertex.top h)
-        (fun v => g (x (pyramidVertexEquiv h v)) (y (pyramidVertexEquiv h v)))
+        (fun v => g (x (PyramidVertex.equivFin h v)) (y (PyramidVertex.equivFin h v)))
         (q.run x y)) ∧
       q.depth = p.depth := by
-  let encA : (Fin (pyramidVertexCount h) → BitString b) → BitString (pyramidInputSize h b) :=
+  let encA : (Fin (PyramidVertex.count h) → BitString b) → BitString (pyramidInputSize h b) :=
     fun x i =>
-      pyramidAliceInput h b (x ∘ pyramidVertexEquiv h) ((pyramidInputEquiv h b).symm i)
-  let encB : (Fin (pyramidVertexCount h) → BitString b) → BitString (pyramidInputSize h b) :=
+      pyramidAliceInput h b (x ∘ PyramidVertex.equivFin h) ((pyramidInputEquiv h b).symm i)
+  let encB : (Fin (PyramidVertex.count h) → BitString b) → BitString (pyramidInputSize h b) :=
     fun y i =>
-      pyramidBobInput h b g (y ∘ pyramidVertexEquiv h) ((pyramidInputEquiv h b).symm i)
+      pyramidBobInput h b g (y ∘ PyramidVertex.equivFin h) ((pyramidInputEquiv h b).symm i)
   refine ⟨(p.comap encA encB).map fun i => ((pyramidInputEquiv h b).symm i).vertex, ?_, ?_⟩
   · intro x y
     have hAx : pyramidPebbleFn h b (encA x) = true := by
       have hcomp : encA x ∘ pyramidInputEquiv h b =
-          pyramidAliceInput h b (x ∘ pyramidVertexEquiv h) := by
+          pyramidAliceInput h b (x ∘ PyramidVertex.equivFin h) := by
         funext c
         simp only [Function.comp_apply, encA, Equiv.symm_apply_apply]
       rw [pyramidPebbleFn, hcomp]
       exact pyramidEval_aliceInput h b _
     have hBy : pyramidPebbleFn h b (encB y) = false := by
       have hcomp : encB y ∘ pyramidInputEquiv h b =
-          pyramidBobInput h b g (y ∘ pyramidVertexEquiv h) := by
+          pyramidBobInput h b g (y ∘ PyramidVertex.equivFin h) := by
         funext c
         simp only [Function.comp_apply, encB, Equiv.symm_apply_apply]
       rw [pyramidPebbleFn, hcomp]
@@ -533,19 +423,19 @@ private theorem discrepancy_dotProduct_le_rpow (b : ℕ) :
   exact hsq
 
 /-- **Monotone KW communication depth lower bound for `pyramidPebbleFn h b`**: whenever `1 ≤ h`
-and `pyramidVertexCount h ^ 2048 ≤ 2 ^ b`, every monotone KW protocol solving `ExceedsAt` for
+and `PyramidVertex.count h ^ 2048 ≤ 2 ^ b`, every monotone KW protocol solving `ExceedsAt` for
 `pyramidPebbleFn h b` has depth at least `(h + 1) * b / 768`. -/
 theorem le_mul_depth_of_solves_exceedsAt_pyramidPebbleFn {h b : ℕ}
-    (hh : 1 ≤ h) (hb : pyramidVertexCount h ^ 2048 ≤ 2 ^ b)
+    (hh : 1 ≤ h) (hb : PyramidVertex.count h ^ 2048 ≤ 2 ^ b)
     {p : KWProtocol (Fin (pyramidInputSize h b))}
     (hp : p.Solves ExceedsAt {w | pyramidPebbleFn h b w = true}
       {w | pyramidPebbleFn h b w = false}) :
     (h + 1) * b ≤ 768 * p.depth := by
   obtain ⟨q, hq, hqd⟩ := solves_pebblingSearch_of_kwProtocol (fun x y : BitString b => x ⬝ᵥ y) hp
-  have hn2 : 2 ≤ pyramidVertexCount h :=
-    le_trans (by decide : 2 ≤ 3) (three_le_pyramidVertexCount hh)
-  let e : PyramidVertex h ≃ Fin (pyramidVertexCount h) := pyramidVertexEquiv h
-  let R : (Fin (pyramidVertexCount h) → Bool) → PyramidVertex h → Prop :=
+  have hn2 : 2 ≤ PyramidVertex.count h :=
+    le_trans (by decide : 2 ≤ 3) (PyramidVertex.three_le_count hh)
+  let e : PyramidVertex h ≃ Fin (PyramidVertex.count h) := PyramidVertex.equivFin h
+  let R : (Fin (PyramidVertex.count h) → Bool) → PyramidVertex h → Prop :=
     fun z v => PebblingSearch (pyramid h) (PyramidVertex.top h) (z ∘ e) v
   obtain ⟨t, ht, hcost⟩ := exists_decisionTree_bitString (k := 1) (η := 1 / 2)
     le_rfl (by norm_num) hn2 (by simpa only [one_pow, mul_one] using hb)
@@ -569,7 +459,7 @@ theorem le_mul_depth_of_solves_exceedsAt_pyramidPebbleFn {h b : ℕ}
 
 /-- **Unconditional monotone formula-depth lower bound for `pyramidPebbleFn h b`**. -/
 theorem le_mul_eformulaDepth_pyramidPebbleFn {h b : ℕ}
-    (hh : 1 ≤ h) (hb : pyramidVertexCount h ^ 2048 ≤ 2 ^ b) :
+    (hh : 1 ≤ h) (hb : PyramidVertex.count h ^ 2048 ≤ 2 ^ b) :
     (((h + 1) * b : ℕ) : ℕ∞) ≤ 768 * eformulaDepth (pyramidPebbleFn h b) := by
   rw [eformulaDepth_eq_ecomplexity]
   generalize he :
@@ -585,7 +475,7 @@ theorem le_mul_eformulaDepth_pyramidPebbleFn {h b : ℕ}
 /-- **Unconditional monotone circuit-depth lower bound for `pyramidPebbleFn h b`** (valid for
 monotone circuits of arbitrary, even unbounded, size). -/
 theorem le_mul_depth_of_computes_pyramidPebbleFn {h b : ℕ}
-    (hh : 1 ≤ h) (hb : pyramidVertexCount h ^ 2048 ≤ 2 ^ b)
+    (hh : 1 ≤ h) (hb : PyramidVertex.count h ^ 2048 ≤ 2 ^ b)
     (C : Circuit signature (pyramidInputSize h b) 1)
     (hC : C.Computes interpretation (single (pyramidPebbleFn h b))) :
     (h + 1) * b ≤ 768 * C.depth := by
@@ -601,7 +491,7 @@ theorem le_mul_depth_of_computes_pyramidPebbleFn {h b : ℕ}
 
 /-- Logarithmic monotone formula leaf-size lower bound for `pyramidPebbleFn h b`. -/
 private theorem le_mul_clog_leafSize_pyramidPebbleFn {h b : ℕ}
-    (hh : 1 ≤ h) (hb : pyramidVertexCount h ^ 2048 ≤ 2 ^ b)
+    (hh : 1 ≤ h) (hb : PyramidVertex.count h ^ 2048 ≤ 2 ^ b)
     {F : Formula signature (pyramidInputSize h b)}
     (hF : F.Computes interpretation (pyramidPebbleFn h b)) :
     (h + 1) * b ≤ 3072 * Nat.clog 2 F.leafSize := by
@@ -615,19 +505,19 @@ private theorem le_mul_clog_leafSize_pyramidPebbleFn {h b : ℕ}
 
 /-- **Exponential monotone formula leaf-size lower bound for `pyramidPebbleFn h b`**. -/
 theorem two_pow_lt_leafSize_pyramidPebbleFn {h b : ℕ}
-    (hh : 1 ≤ h) (hb : pyramidVertexCount h ^ 2048 ≤ 2 ^ b)
+    (hh : 1 ≤ h) (hb : PyramidVertex.count h ^ 2048 ≤ 2 ^ b)
     {F : Formula signature (pyramidInputSize h b)}
     (hF : F.Computes interpretation (pyramidPebbleFn h b)) :
     2 ^ ((h + 1) * b / 3072 - 1) < F.leafSize := by
   have hclog := le_mul_clog_leafSize_pyramidPebbleFn hh hb hF
   have hb_pos : 1 ≤ b := by
-    have h3 : 3 ≤ pyramidVertexCount h := three_le_pyramidVertexCount hh
+    have h3 : 3 ≤ PyramidVertex.count h := PyramidVertex.three_le_count hh
     by_contra hb0
     have hbeq : b = 0 := by omega
     subst hbeq
-    have hlt_gen : ∀ e : ℕ, e ≠ 0 → (1 : ℕ) < pyramidVertexCount h ^ e :=
+    have hlt_gen : ∀ e : ℕ, e ≠ 0 → (1 : ℕ) < PyramidVertex.count h ^ e :=
       fun e he => Nat.one_lt_pow he (by omega)
-    have hlt : (1 : ℕ) < pyramidVertexCount h ^ 2048 := hlt_gen 2048 (Nat.succ_ne_zero 2047)
+    have hlt : (1 : ℕ) < PyramidVertex.count h ^ 2048 := hlt_gen 2048 (Nat.succ_ne_zero 2047)
     rw [pow_zero] at hb
     exact absurd hb (not_le_of_gt hlt)
   have hpos : 0 < (h + 1) * b := Nat.mul_pos (by omega) hb_pos
@@ -820,7 +710,7 @@ private def pyramidLevelsCircuit (h b : ℕ) :
   | k + 1, hk => (pyramidStepCircuit h b k hk).comp (pyramidLevelsCircuit h b k (by omega))
 
 private theorem sum_range_sub_le_pyramidVertexCount (h : ℕ) :
-    ∀ k ≤ h, (∑ r ∈ Finset.range k, (h - r)) ≤ pyramidVertexCount h := by
+    ∀ k ≤ h, (∑ r ∈ Finset.range k, (h - r)) ≤ PyramidVertex.count h := by
   intro k hk
   have h1 : (∑ r ∈ Finset.range k, (h - r)) ≤ ∑ r ∈ Finset.range (h + 1), (h + 1 - r) := by
     calc ∑ r ∈ Finset.range k, (h - r)
@@ -941,7 +831,7 @@ theorem exists_monotoneCircuit_pyramidPebbleFn (h b : ℕ) :
     simpa only [Equiv.symm_apply_apply, Function.comp_apply] using And.intro h1 h2
   · rw [Circuit.size_comp]
     have hsum := sum_range_sub_le_pyramidVertexCount h h le_rfl
-    have hs' : (pyramidLevelsCircuit h b h le_rfl).size ≤ pyramidVertexCount h * (3 * 8 ^ b) :=
+    have hs' : (pyramidLevelsCircuit h b h le_rfl).size ≤ PyramidVertex.count h * (3 * 8 ^ b) :=
       hs.trans (Nat.mul_le_mul_right _ hsum)
     simp only [pyramidInputSize]
     linarith

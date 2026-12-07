@@ -109,7 +109,7 @@ reports only a term it could not reduce.
 ## Implementation notes
 
 The lines, words and names, and the framing (title, comment lines, `.end`), are those of
-`CslibFrontier.Languages.Electrical.NetlistLines`, which imports no circuit model;
+`CslibFrontier.Languages.Electrical.NetlistLines`, which the digital netlist reader shares;
 `Cslib.Electrical.Text.cardOf` reads the other lines.
 
 ## References

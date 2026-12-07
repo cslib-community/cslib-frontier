@@ -116,7 +116,7 @@ parameters `h` and `M = 2 ^ b`. -/
 private def pyramidListEval (h M : ℕ) (w : List Bool) : Bool :=
   let M3 := M * (M * M)
   let top := ((pyramidNextLevel h M w)^[h] (0, pyramidInitLevel h M w)).2
-  let sinkBase := pyramidVertexCount h * M3
+  let sinkBase := PyramidVertex.count h * M3
   (List.range M).any fun a =>
     (top[a]?).getD false && (w[sinkBase + a]?).getD false
 
@@ -161,7 +161,7 @@ private theorem pyramidInitLevel_spec (h b : ℕ) (w : List Bool)
       (pyramidInputEquiv h b (.node ⟨0, j, hj⟩ (fun _ => false) (fun _ => false) a)).val := by
     have h8 : 8 ^ b = 2 ^ b * (2 ^ b * 2 ^ b) := by rw [← mul_pow, ← mul_pow]; rfl
     rw [val_pyramidInputEquiv_node]
-    simp only [pyramidVertexIndex, Nat.sub_zero, val_equivFin_false, zero_mul, zero_add, h8]
+    simp only [PyramidVertex.index, Nat.sub_zero, val_equivFin_false, zero_mul, zero_add, h8]
   simp only [pyramidInitLevel, List.getElem?_map, List.getElem?_range hp_lt, Option.map_some,
     Option.getD_some, hdiv, hmod, pyramidReachable, Function.comp_apply, ofList,
     getElem?_getD_eq_getD, hidx]
@@ -174,7 +174,7 @@ private theorem pyramidNextEntry_idx (h b k j : ℕ) (hj : k + 1 + j ≤ h)
     (pyramidInputEquiv h b (.node ⟨k + 1, j, hj⟩ a₁ a₂ a)).val := by
   have h8 : 8 ^ b = 2 ^ b * (2 ^ b * 2 ^ b) := by rw [← mul_pow, ← mul_pow]; rfl
   rw [val_pyramidInputEquiv_node]
-  simp only [pyramidVertexIndex, h8]
+  simp only [PyramidVertex.index, h8]
   ring
 
 private theorem pyramidNextLevel_step_spec (h b : ℕ) (w : List Bool) (k : ℕ) (hk : k + 1 ≤ h)
@@ -265,7 +265,7 @@ private theorem pyramidListEval_eq_pyramidPebbleFn (h b : ℕ) (w : List Bool) :
   · rintro ⟨ia, hia, hr, hs⟩
     let a : BitString b := (BitString.equivFin b).symm ⟨ia, hia⟩
     have ha : (BitString.equivFin b a).val = ia := by simp only [a, Equiv.apply_symm_apply]
-    have hidx : pyramidVertexCount h * (2 ^ b * (2 ^ b * 2 ^ b)) + ia =
+    have hidx : PyramidVertex.count h * (2 ^ b * (2 ^ b * 2 ^ b)) + ia =
         (pyramidInputEquiv h b (.sink a)).val := by
       rw [val_pyramidInputEquiv_sink, ha, h8]
     refine ⟨a, ?_, ?_⟩
@@ -278,7 +278,7 @@ private theorem pyramidListEval_eq_pyramidPebbleFn (h b : ℕ) (w : List Bool) :
   · rintro ⟨a, hr, hs⟩
     set ia := (BitString.equivFin b a).val
     have hia : ia < 2 ^ b := (BitString.equivFin b a).isLt
-    have hidx : pyramidVertexCount h * (2 ^ b * (2 ^ b * 2 ^ b)) + ia =
+    have hidx : PyramidVertex.count h * (2 ^ b * (2 ^ b * 2 ^ b)) + ia =
         (pyramidInputEquiv h b (.sink a)).val := by
       rw [val_pyramidInputEquiv_sink, h8]
     refine ⟨ia, hia, ?_, ?_⟩
@@ -301,8 +301,8 @@ private abbrev encLayerState : (ℕ × List Bool) ↪ List Bool :=
 @[fun_prop]
 private theorem computableInPolyTime_pyramidVertexCount {α : Type} {input : α ↪ List Bool}
     {hFn : α → ℕ} (hh : ComputableInPolyTime hFn input encUnary) :
-    ComputableInPolyTime (fun a => pyramidVertexCount (hFn a)) input encUnary := by
-  unfold pyramidVertexCount
+    ComputableInPolyTime (fun a => PyramidVertex.count (hFn a)) input encUnary := by
+  unfold PyramidVertex.count
   polytime
 
 private theorem computableInPolyTime_pyramidInitLevel :
@@ -383,7 +383,8 @@ private theorem computableInPolyTime_pyramidListEval :
     (test := fun q : ((ℕ × ℕ) × List Bool) × ℕ =>
       (((pyramidNextLevel q.1.1.1 q.1.1.2 q.1.2)^[q.1.1.1]
         (0, pyramidInitLevel q.1.1.1 q.1.1.2 q.1.2)).2[q.2]?).getD false &&
-        (q.1.2[pyramidVertexCount q.1.1.1 * (q.1.1.2 * (q.1.1.2 * q.1.1.2)) + q.2]?).getD false)
+        (q.1.2[PyramidVertex.count q.1.1.1 * (q.1.1.2 * (q.1.1.2 * q.1.1.2)) + q.2]?).getD
+          false)
     ?_ .id' (by polytime)
   have htop : ComputableInPolyTime
       (fun q : ((ℕ × ℕ) × List Bool) × ℕ =>
@@ -516,18 +517,18 @@ theorem monotoneHierarchyLang_mem_P (i : ℕ) :
 
 private theorem le_of_polyInputLen_eq {r n : ℕ} (h : polyInputLen r = n) : r ≤ n := by
   rw [← h]
-  have hv : r + 1 ≤ pyramidVertexCount (r + 1) := by
-    simp only [pyramidVertexCount]
+  have hv : r + 1 ≤ PyramidVertex.count (r + 1) := by
+    simp only [PyramidVertex.count]
     have hmul : 2 * (r + 1) ≤ (r + 1 + 1) * (r + 1 + 2) := by nlinarith
     omega
   have h8 : 1 ≤ 8 ^ polyBits r := Nat.one_le_pow _ _ (by decide)
-  have hle : pyramidVertexCount (r + 1) ≤ polyInputLen r := by
+  have hle : PyramidVertex.count (r + 1) ≤ polyInputLen r := by
     simp only [polyInputLen, pyramidInputSize]
-    have h1 : pyramidVertexCount (r + 1) * 1 ≤ pyramidVertexCount (r + 1) * 8 ^ polyBits r :=
+    have h1 : PyramidVertex.count (r + 1) * 1 ≤ PyramidVertex.count (r + 1) * 8 ^ polyBits r :=
       Nat.mul_le_mul_left _ h8
-    calc pyramidVertexCount (r + 1) = pyramidVertexCount (r + 1) * 1 := (Nat.mul_one _).symm
-      _ ≤ pyramidVertexCount (r + 1) * 8 ^ polyBits r := h1
-      _ ≤ pyramidVertexCount (r + 1) * 8 ^ polyBits r + 2 ^ polyBits r := Nat.le_add_right _ _
+    calc PyramidVertex.count (r + 1) = PyramidVertex.count (r + 1) * 1 := (Nat.mul_one _).symm
+      _ ≤ PyramidVertex.count (r + 1) * 8 ^ polyBits r := h1
+      _ ≤ PyramidVertex.count (r + 1) * 8 ^ polyBits r + 2 ^ polyBits r := Nat.le_add_right _ _
   exact (Nat.le_succ r).trans (hv.trans hle)
 
 /-- **Polynomial-time decidability of `monotonePolyLang`**: the linear-size monotone-circuit

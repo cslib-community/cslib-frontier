@@ -19,9 +19,9 @@ lines of a text (`Cslib.Electrical.Text.lines`), the words of a line
 (`Cslib.Electrical.Text.readCards`): after the title line, blank lines and comment lines (whose
 first word starts with `*`) are skipped, a line `.end` (in either case) alone ends the text, only
 blank lines may follow it, and every other line is read as a card by the reader of a dialect,
-the first error winning. The analog reader (`Cslib.Electrical.Text.parse`) and the hierarchical
-reader (`Cslib.Electrical.Text.parseHier`) are this framing with their own line readers, and a
-reader of another dialect can import this module without the analog circuit model.
+the first error winning. The analog reader (`Cslib.Electrical.Text.parse`), the hierarchical
+reader (`Cslib.Electrical.Text.parseHier`) and the digital reader (`Cslib.Digital.Text.parse`)
+are this framing with their own line readers.
 
 On the printing side, a line of words is written by `Cslib.Electrical.Text.line`, and the lemmas
 below read printed lines back, up to the cards of a printed netlist text
@@ -241,6 +241,25 @@ theorem lines_netlistText {rows : List (List (List Char))}
     · exact newline_not_mem_line (h ws hws)
     · exact newline_not_mem_line fun w hw => by
         simp only [List.mem_singleton] at hw; subst hw; exact isWord_lit (by simp) (by decide)
+
+private theorem eq_dot_of_toLower {c : Char} (h : c.toLower = '.') : c = '.' := by
+  unfold Char.toLower at h
+  split at h
+  · next hc =>
+    have := congrArg (fun d : Char => d.val.toNat) h
+    simp only [UInt32.le_iff_toNat_le, ge_iff_le] at hc
+    simp only [↓Char.isValue, Char.reduceVal, UInt32.reduceSub, UInt32.toNat_add,
+      Char.toNat_val, UInt32.reduceToNat, Nat.reducePow] at this hc
+    simp only [Char.toNat] at this hc
+    omega
+  · exact h
+
+/-- A word that does not start with `.` is not a directive in any case, such as `.end`. -/
+theorem lower_ne_dot_cons {w r : List Char} (h : w.head? ≠ some '.') : lower w ≠ '.' :: r := by
+  rcases w with _ | ⟨c, w⟩
+  · simp [lower]
+  · intro he
+    exact h (by simpa using eq_dot_of_toLower (List.cons.inj he).1)
 
 /-- **The framing reads back printed card lines**: the lines of words of cards `cs`, each a
 line that `card` reads as its card and neither a comment nor `.end`, followed by `.end` and the
