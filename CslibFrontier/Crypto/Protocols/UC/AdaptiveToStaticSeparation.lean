@@ -18,7 +18,8 @@ Original separation in this library's snapshot, call-bounded UC model
 (`CslibFrontier.Crypto.Protocols.UC.Adaptive`): proves that the converse of
 `CslibFrontier.Crypto.Protocols.UC.AdaptiveToStatic` (`AdaptiveEmulatesWithin.static_of_adaptive`,
 `AdaptiveEmulates.static_of_adaptive`) fails even for a `1`-party `.erasing` protocol pair
-(`staticVsAdaptReal`, `staticVsAdaptIdeal`). This is **not** a theorem of [Canetti2020], where
+(`staticVsAdaptReal`, `staticVsAdaptIdeal`). This is **not** a theorem of [Canetti2020] (which
+models runtime-bounded PPT interactive Turing machines); in this library's call-bounded model,
 local computation is unbounded and budgets count oracle calls together with private samples.
 
 In `.static` mode (`adaptiveEmulatesWithin_static_sep`, `adaptiveEmulates_static_sep`),
