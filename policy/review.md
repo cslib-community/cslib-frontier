@@ -461,9 +461,7 @@ still waiting. Authors do not queue their own PRs.
 call a direct merge endpoint: the REST merge API, a GitHub connector's `merge_pull_request` tool,
 or `gh pr merge --admin`. With admin rights such a call skips the queue: it lands a combination
 that the queue never built, and every queued build restarts on the new `main`. The only exception
-is a human maintainer's explicit request for that PR, recorded in the PR. For a pin bump that
-request is a `LAND-DIRECT` line and `scripts/land_bump.py` performs the merge
-([Landing a pin bump](build-and-files.md#landing-a-pin-bump)).
+is a human maintainer's explicit request for that PR, recorded in the PR.
 
 ### Queue freeze
 

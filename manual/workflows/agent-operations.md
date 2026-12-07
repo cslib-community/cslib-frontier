@@ -132,8 +132,9 @@ verdict was posted before 2026-12-14; `python3 -B scripts/proof_lengths.py --bas
 them. When a restack keeps
 an approval, the non-author who ran `check_restack.py` posts the `Scope: restack of` verdict.
 
-A dependency upgrade lands under a queue freeze, through the queue with `--jump` or from a local
-build with `scripts/land_bump.py`
+A dependency upgrade lands under a queue freeze, through the queue with `--jump`; while it waits,
+`python3 scripts/validate_bump.py <PR> <head>` checks its head on current `main` locally and
+reports the commit, head and tree it checked, changing nothing on GitHub
 ([Landing a pin bump](../../policy/build-and-files.md#landing-a-pin-bump)).
 For a dependency upgrade, a tender holding several approved heads can start one watcher at the
 first new-pin `main` commit. Supply the individual PR numbers and the SHAs their reviews cover:
