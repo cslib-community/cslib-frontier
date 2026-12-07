@@ -7,10 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: local-only (tests)
 
-public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM
+import CslibFrontier.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM
 import CslibFrontier.Computability.Circuit.Boolean.UniformNC.NondeterministicLogSpace
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.InSpace.FunPropFinite
+
+set_option linter.privateModule false
 
 /-!
 # Witness and Boundary Tests for `SpanningForestAndPRAM`
@@ -24,24 +26,20 @@ Exercises every public definition and theorem in
 2. **Multigraph MSF witness**: 5-vertex, 7-edge weighted multigraph with self-loops, duplicate
    parallel edges, equal-weight cycles, and two disconnected components, verifying exact agreement
    of `canonicalThresholdMSF`, `canonicalMSFMask`, `canonicalMSFWeight`,
-   `MinSpanningForestEdgeMem`, `MinSpanningForestWeightLe`, and their encoded images.
-3. **Deterministic `FL` / `L` / `LogspaceUniformNC 2` class memberships**: client-level checks of
-   `computableInLogSpace_canonicalMSFMask`, `MinSpanningForestEdgeMem_mem_L`,
-   `MinSpanningForestWeightLe_mem_L`, `MinSpanningForestEdgeMem_image_mem_LUniformNC_two`,
-   and `MinSpanningForestWeightLe_image_mem_LUniformNC_two`.
-4. **`CREW` PRAM pointer-jumping, arithmetic `.bin` ops, Brent scheduling, and `WordRAM` lowering**:
+   `MinSpanningForestEdgeMem`, `MinSpanningForestWeightLe`, and their encoded images, plus
+   `enc_structure` layout checks for `encRawWeightedEdge`, `encWeightedMultigraph`, and
+   `encCREWIndex`.
+3. **`CREW` PRAM pointer-jumping, arithmetic `.bin` ops, Brent scheduling, and `WordRAM` lowering**:
    concrete 4-vertex rooted chain `3 → 2 → 1 → 0` flattened in `2` rounds by
    `pointerJumpSchedule 4 2`, concrete Brent makespan bound (`p = 2`), concrete `rand`-free
    `Code Basis.standard 12` `ExecWithin` compilation bound (`14 * 8 + 2 * 2 + 1 = 117`), and a
    concrete 2-stage, 3-processor schedule exercising `CREWOp.bin .add`, `.mul`, and `.shiftLeft`
    under reachable-state `CREWScheduleFits` compiled via `execWithin_compileCREWToWordRAM`.
-5. **Static-addressing 1-bit Boolean `CREW` non-vacuity witnesses**: `andFirstTwoCREW` (1-stage,
+4. **Static-addressing 1-bit Boolean `CREW` non-vacuity witnesses**: `andFirstTwoCREW` (1-stage,
    1-processor) and `muxCREW` (2-stage, 2-processor, nontrivial `DisjointWrites` where both
    processors target the same `writeCell = n + 2` under mutually exclusive runtime `condCell`
    guards), proving membership in `LogspaceUniformNC 1`.
 -/
-
-public section
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.UniformNC.SpanningForestAndPRAM
 
@@ -90,8 +88,8 @@ private def witnessEdges : List (WeightedEdge 5 ℕ) :=
     ⟨⟨3, by decide⟩, ⟨4, by decide⟩, 2⟩,
     ⟨⟨4, by decide⟩, ⟨3, by decide⟩, 7⟩ ]
 
-private def witnessRawEdges : List (ℕ × ℕ × ℕ) :=
-  witnessEdges.map fun e => (e.u.val, e.v.val, e.weight)
+private def witnessRawEdges : List RawWeightedEdge :=
+  witnessEdges.map fun e => ⟨e.u.val, e.v.val, e.weight⟩
 
 example :
     IsMinSpanningForest witnessEdges (canonicalThresholdMSF witnessEdges) ∧
@@ -143,26 +141,15 @@ example :
     subst hinst'
     exact absurd hinst (by change ¬ (canonicalMSFWeight 5 witnessRawEdges ≤ 11); decide)
 
-/-! ### 3. Deterministic `FL` / `L` / `LogspaceUniformNC 2` class memberships -/
+/-- Checked `enc_structure` layout equalities for `encRawWeightedEdge`, `encWeightedMultigraph`,
+and `encCREWIndex` against right-nested `encProd` encodings. -/
+example (e : RawWeightedEdge) (G : RawWeightedMultigraph) (s : CREWIndex) :
+    encRawWeightedEdge e = encProd encNat (encProd encNat encNat) (e.u, e.v, e.weight) ∧
+    encWeightedMultigraph G = encProd encNat encWeightedEdgeList (G.numVerts, G.edges) ∧
+    encCREWIndex s = encProd encNat (encProd encNat encNat) (s.inputLen, s.stage, s.proc) :=
+  ⟨rfl, rfl, rfl⟩
 
-/-- Client-level check of deterministic `FL`, `L`, and `LogspaceUniformNC 2` memberships for
-canonical minimum spanning forest search and decision problems. -/
-theorem msf_class_memberships :
-    ComputableInLogSpace (fun G : ℕ × List (ℕ × ℕ × ℕ) => canonicalMSFMask G.fst G.snd)
-      encWeightedMultigraph encBits ∧
-    MinSpanningForestEdgeMem ∈ L encWeightedGraphEdgeQuery ∧
-    MinSpanningForestWeightLe ∈ L encWeightedGraphWeightBound ∧
-    (encWeightedGraphEdgeQuery '' MinSpanningForestEdgeMem : Language Bool) ∈
-      LogspaceUniformNC 2 ∧
-    (encWeightedGraphWeightBound '' MinSpanningForestWeightLe : Language Bool) ∈
-      LogspaceUniformNC 2 :=
-  ⟨computableInLogSpace_canonicalMSFMask,
-    MinSpanningForestEdgeMem_mem_L,
-    MinSpanningForestWeightLe_mem_L,
-    MinSpanningForestEdgeMem_image_mem_LUniformNC_two,
-    MinSpanningForestWeightLe_image_mem_LUniformNC_two⟩
-
-/-! ### 4. Concrete 2-round `CREW` pointer-jumping, Brent scheduling, and `WordRAM` lowering -/
+/-! ### 3. Concrete 2-round `CREW` pointer-jumping, Brent scheduling, and `WordRAM` lowering -/
 
 /-- Rooted 4-vertex chain `3 → 2 → 1 → 0` (root `0`). -/
 private def chainMem : ℕ → ℕ
@@ -280,7 +267,7 @@ example :
   have h3 : df.mem 3 = 18 := (hmem ⟨3, by decide⟩).trans (by decide)
   exact ⟨hwork, hrf, df, hdf, hrep, h0, h1, h2, h3⟩
 
-/-! ### 5. Non-vacuous `UniformBoolCREWFamily 0` witness (Stockmeyer–Vishkin compilation) -/
+/-! ### 4. Non-vacuous `UniformBoolCREWFamily 0` witness (Stockmeyer–Vishkin compilation) -/
 
 /-- Explicit 1-stage `L`-uniform Boolean `CREW` family deciding
 `L = {w : List Bool | w.getD 0 false = true ∧ w.getD 1 false = true}` over `n + 2` shared memory
@@ -314,22 +301,22 @@ private def andFirstTwoCREW : UniformBoolCREWFamily 0 where
   inSpace_outCell := ComputableInSpace.budget_id (.refl _)
   inSpace_active := ComputableInSpace.budget_const true
   inSpace_condCell := ComputableInSpace.budget_const 0
-  inSpace_writeCell := ComputableInSpace.fst encNat (encProd encNat encNat)
+  inSpace_writeCell := encCREWIndex_inputLen_budget (ComputableInSpace.budget_id (.refl _))
   inSpace_valOp := by
-    have hn := ComputableInSpace.fst encNat (encProd encNat encNat)
+    have hn := encCREWIndex_inputLen_budget (ComputableInSpace.budget_id (.refl _))
     exact (ComputableInSpace.budget_ite
       (ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 2) hn)
       (ComputableInSpace.budget_const (encB := encOp) Op.and)
       (ComputableInSpace.budget_const (encB := encOp) (Op.const false))).of_enc_eq fun s => by
-        rcases s with ⟨u, v, w⟩; by_cases h : 2 ≤ u <;> simp [rawEdgeU, h]
+        by_cases h : 2 ≤ s.inputLen <;> simp [h]
   inSpace_arg1 := ComputableInSpace.budget_const 0
   inSpace_arg2 := by
-    have hn := ComputableInSpace.fst encNat (encProd encNat encNat)
+    have hn := encCREWIndex_inputLen_budget (ComputableInSpace.budget_id (.refl _))
     exact (ComputableInSpace.budget_ite
       (ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 2) hn)
       (ComputableInSpace.budget_const (encB := encNat) 1)
       (ComputableInSpace.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
-        rcases s with ⟨u, v, w⟩; by_cases h : 2 ≤ u <;> simp [rawEdgeU, h]
+        by_cases h : 2 ≤ s.inputLen <;> simp [h]
 
 private theorem andFirstTwoCREW_disjoint : andFirstTwoCREW.DisjointWrites := by
   intro _ _ _ _ p₁ p₂ hp₁ hp₂ _ _ _ _ _
@@ -399,35 +386,33 @@ private def muxCREW : UniformBoolCREWFamily 0 where
       (ComputableInSpace.budget_const 2)
   inSpace_active := ComputableInSpace.budget_const true
   inSpace_condCell := by
-    have hn := ComputableInSpace.fst encNat (encProd encNat encNat)
-    have htp := ComputableInSpace.snd encNat (encProd encNat encNat)
-    have ht := ComputableInSpace.fst' htp
-    have hp := ComputableInSpace.snd' htp
+    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hn := encCREWIndex_inputLen_budget hid
+    have ht := encCREWIndex_stage_budget hid
+    have hp := encCREWIndex_proc_budget hid
     have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
     have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
     have hn1 := ComputableInSpace.budget_natAdd hn (ComputableInSpace.budget_const 1)
     exact (ComputableInSpace.budget_ite ht0 (ComputableInSpace.budget_const 0)
       (ComputableInSpace.budget_ite hp0 hn hn1)).of_enc_eq fun s => by
-        rcases s with ⟨u, v, w⟩; dsimp only [rawEdgeU, rawEdgeV, rawEdgeW]
-        by_cases hv : v = 0 <;> by_cases hw : w = 0 <;> simp [hv, hw]
+        by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;> simp [hv, hw]
   inSpace_writeCell := by
-    have hn := ComputableInSpace.fst encNat (encProd encNat encNat)
-    have htp := ComputableInSpace.snd encNat (encProd encNat encNat)
-    have ht := ComputableInSpace.fst' htp
-    have hp := ComputableInSpace.snd' htp
+    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hn := encCREWIndex_inputLen_budget hid
+    have ht := encCREWIndex_stage_budget hid
+    have hp := encCREWIndex_proc_budget hid
     have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
     have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
     have hn1 := ComputableInSpace.budget_natAdd hn (ComputableInSpace.budget_const 1)
     have hn2 := ComputableInSpace.budget_natAdd hn (ComputableInSpace.budget_const 2)
     exact (ComputableInSpace.budget_ite ht0
       (ComputableInSpace.budget_ite hp0 hn hn1) hn2).of_enc_eq fun s => by
-        rcases s with ⟨u, v, w⟩; dsimp only [rawEdgeU, rawEdgeV, rawEdgeW]
-        by_cases hv : v = 0 <;> by_cases hw : w = 0 <;> simp [hv, hw]
+        by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;> simp [hv, hw]
   inSpace_valOp := by
-    have hn := ComputableInSpace.fst encNat (encProd encNat encNat)
-    have htp := ComputableInSpace.snd encNat (encProd encNat encNat)
-    have ht := ComputableInSpace.fst' htp
-    have hp := ComputableInSpace.snd' htp
+    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hn := encCREWIndex_inputLen_budget hid
+    have ht := encCREWIndex_stage_budget hid
+    have hp := encCREWIndex_proc_budget hid
     have hge4 := ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 4) hn
     have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
     have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
@@ -438,13 +423,13 @@ private def muxCREW : UniformBoolCREWFamily 0 where
           (ComputableInSpace.budget_const (encB := encOp) Op.not))
         (ComputableInSpace.budget_const (encB := encOp) Op.and))
       (ComputableInSpace.budget_const (encB := encOp) (Op.const false))).of_enc_eq fun s => by
-        rcases s with ⟨u, v, w⟩; dsimp only [rawEdgeU, rawEdgeV, rawEdgeW]
-        by_cases hu : 4 ≤ u <;> by_cases hv : v = 0 <;> by_cases hw : w = 0 <;> simp [hu, hv, hw]
+        by_cases hu : 4 ≤ s.inputLen <;> by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;>
+          simp [hu, hv, hw]
   inSpace_arg1 := by
-    have hn := ComputableInSpace.fst encNat (encProd encNat encNat)
-    have htp := ComputableInSpace.snd encNat (encProd encNat encNat)
-    have ht := ComputableInSpace.fst' htp
-    have hp := ComputableInSpace.snd' htp
+    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hn := encCREWIndex_inputLen_budget hid
+    have ht := encCREWIndex_stage_budget hid
+    have hp := encCREWIndex_proc_budget hid
     have hge4 := ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 4) hn
     have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
     have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
@@ -455,13 +440,13 @@ private def muxCREW : UniformBoolCREWFamily 0 where
           (ComputableInSpace.budget_const (encB := encNat) 1))
         (ComputableInSpace.budget_const (encB := encNat) 0))
       (ComputableInSpace.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
-        rcases s with ⟨u, v, w⟩; dsimp only [rawEdgeU, rawEdgeV, rawEdgeW]
-        by_cases hu : 4 ≤ u <;> by_cases hv : v = 0 <;> by_cases hw : w = 0 <;> simp [hu, hv, hw]
+        by_cases hu : 4 ≤ s.inputLen <;> by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;>
+          simp [hu, hv, hw]
   inSpace_arg2 := by
-    have hn := ComputableInSpace.fst encNat (encProd encNat encNat)
-    have htp := ComputableInSpace.snd encNat (encProd encNat encNat)
-    have ht := ComputableInSpace.fst' htp
-    have hp := ComputableInSpace.snd' htp
+    have hid := ComputableInSpace.budget_id (enc := encCREWIndex) (.refl _)
+    have hn := encCREWIndex_inputLen_budget hid
+    have ht := encCREWIndex_stage_budget hid
+    have hp := encCREWIndex_proc_budget hid
     have hge4 := ComputableInSpace.budget_natLe (ComputableInSpace.budget_const 4) hn
     have ht0 := ComputableInSpace.budget_natEq ht (ComputableInSpace.budget_const 0)
     have hp0 := ComputableInSpace.budget_natEq hp (ComputableInSpace.budget_const 0)
@@ -474,8 +459,8 @@ private def muxCREW : UniformBoolCREWFamily 0 where
           (ComputableInSpace.budget_const (encB := encNat) 2)
           (ComputableInSpace.budget_const (encB := encNat) 3)))
       (ComputableInSpace.budget_const (encB := encNat) 0)).of_enc_eq fun s => by
-        rcases s with ⟨u, v, w⟩; dsimp only [rawEdgeU, rawEdgeV, rawEdgeW]
-        by_cases hu : 4 ≤ u <;> by_cases hv : v = 0 <;> by_cases hw : w = 0 <;> simp [hu, hv, hw]
+        by_cases hu : 4 ≤ s.inputLen <;> by_cases hv : s.stage = 0 <;> by_cases hw : s.proc = 0 <;>
+          simp [hu, hv, hw]
 
 private theorem muxCREW_stage1_exclusive {n : ℕ} (x : Fin n → Bool) :
     ¬ (muxCREW.evalMem x 1 n = true ∧ muxCREW.evalMem x 1 (n + 1) = true) := by

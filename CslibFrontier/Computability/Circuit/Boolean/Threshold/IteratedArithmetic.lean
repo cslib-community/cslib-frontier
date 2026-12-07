@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.BitString.Binary
 public import CslibFrontier.Foundations.Data.BitString.Block
 public import CslibFrontier.Init
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Foundations.Data.BitString.BitVec
 import CslibFrontier.Foundations.NumberTheory.PrimeCounting
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Nat.Size
@@ -1007,15 +1008,7 @@ private theorem sum_addPairWeight_le (m w : ℕ) (q : Fin (addNumBlocks m w)) :
     ∑ idx, addPairWeight m w q idx ≤ 2 * (2 ^ addBlockBits m - 1) := by
   rw [← Equiv.sum_comp finSumFinEquiv, Fintype.sum_sum_type]
   have hgeom : ∑ r : Fin (addBlockBits m), 2 ^ r.val = 2 ^ addBlockBits m - 1 := by
-    rw [Fin.sum_univ_eq_sum_range (fun r => 2 ^ r)]
-    have haux : ∀ n : ℕ, ∑ r ∈ range n, 2 ^ r = 2 ^ n - 1 := fun n => by
-      induction n with
-      | zero => rfl
-      | succ n ih =>
-        rw [sum_range_succ, ih, pow_succ]
-        have := Nat.one_le_two_pow (n := n)
-        omega
-    exact haux (addBlockBits m)
+    rw [Fin.sum_univ_eq_sum_range (fun r => 2 ^ r), sum_range_two_pow]
   have hleft : ∑ i : Fin (addNumBlocks m w * addBlockBits m),
       addPairWeight m w q (finSumFinEquiv (.inl i)) = 2 ^ addBlockBits m - 1 := by
     rw [← Equiv.sum_comp finProdFinEquiv, Fintype.sum_prod_type]
@@ -3080,14 +3073,9 @@ def modConstCircuit (B M : ℕ) : Circuit signature B (Nat.size M) :=
 
 private theorem equivFin_not_val (W : ℕ) (v : BitString W) :
     (BitString.equivFin W (fun k => !v k) : ℕ) = 2 ^ W - 1 - (BitString.equivFin W v : ℕ) := by
-  have hsum : (BitString.equivFin W (fun k => !v k) : ℕ) + (BitString.equivFin W v : ℕ) =
-      2 ^ W - 1 := by
-    rw [BitString.val_equivFin_eq_sum, BitString.val_equivFin_eq_sum, ← sum_add_distrib]
-    have hterm : ∀ k : Fin W, (!v k).toNat * 2 ^ k.val + (v k).toNat * 2 ^ k.val = 2 ^ k.val :=
-      fun k => by cases v k <;> simp
-    simp_rw [hterm]
-    rw [Fin.sum_univ_eq_sum_range (fun k => 2 ^ k), sum_range_two_pow]
-  omega
+  rw [← BitString.toNat_equivBitVec_eq_equivFin, ← BitString.toNat_equivBitVec_eq_equivFin]
+  change (BitString.equivBitVec vᶜ).toNat = _
+  rw [BitString.equivBitVec_compl, BitVec.toNat_not]
 
 private theorem modConstWorkBits_bound {B M P : ℕ} (hP : P < 2 ^ B) :
     P + M < 2 ^ modConstWorkBits B M := by

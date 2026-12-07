@@ -94,9 +94,12 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
 * `Cslib.Circuits.Boolean.ParallelMSF.strictLighterGraph`: strictly lighter simple threshold
   subgraph excluding self-loops and edges of tie-broken weight at least edge `i`.
 * `Cslib.Circuits.Boolean.ParallelMSF.canonicalThresholdMSF`: cycle-property threshold MSF.
-* `Cslib.Circuits.Boolean.ParallelMSF.encWeightedEdgeList`,
-  `Cslib.Circuits.Boolean.ParallelMSF.encWeightedMultigraph`: binary encodings of raw weighted
-  multigraph edge lists and vertex-count/edge-list pairs.
+* `Cslib.Circuits.Boolean.ParallelMSF.RawWeightedEdge`,
+  `Cslib.Circuits.Boolean.ParallelMSF.encRawWeightedEdge`,
+  `Cslib.Circuits.Boolean.ParallelMSF.encWeightedEdgeList`,
+  `Cslib.Circuits.Boolean.ParallelMSF.RawWeightedMultigraph`,
+  `Cslib.Circuits.Boolean.ParallelMSF.encWeightedMultigraph`: raw weighted multigraph edges,
+  multigraph records, and their `enc_structure` binary encodings.
 * `Cslib.Circuits.Boolean.ParallelMSF.WeightedGraphEdgeQuery`,
   `Cslib.Circuits.Boolean.ParallelMSF.encWeightedGraphEdgeQuery`,
   `Cslib.Circuits.Boolean.ParallelMSF.WeightedGraphWeightBound`,
@@ -124,8 +127,10 @@ static-addressing 1-bit Boolean `CREW`-to-`LogspaceUniformNC` circuit compilatio
 * `Cslib.Circuits.Boolean.ParallelMSF.boruvkaPointerJumpStage`,
   `Cslib.Circuits.Boolean.ParallelMSF.pointerJumpSchedule`: parallel pointer-jumping `CREW`
   schedule.
-* `Cslib.Circuits.Boolean.ParallelMSF.UniformBoolCREWFamily`: `L`-uniform polynomial-processor
-  static-addressing 1-bit Boolean `CREW` schedule family with runtime conditional writes.
+* `Cslib.Circuits.Boolean.ParallelMSF.CREWIndex`,
+  `Cslib.Circuits.Boolean.ParallelMSF.encCREWIndex`,
+  `Cslib.Circuits.Boolean.ParallelMSF.UniformBoolCREWFamily`: `L`-uniform polynomial-processor
+  static-addressing 1-bit Boolean `CREW` schedule index and family with runtime conditional writes.
 
 ## Main results
 
@@ -606,34 +611,48 @@ theorem canonicalThresholdMSF_isMinSpanningForest {n : ℕ} (es : List (Weighted
 
 /-! ### Part 2: Deterministic `FL` Search and `L` / `LogspaceUniformNC 2` Decision for MSF -/
 
-/-- First endpoint `u` of a raw weighted edge triple `(u, v, weight)`. -/
-@[expose] def rawEdgeU : ℕ × ℕ × ℕ → ℕ
-  | (u, _, _) => u
+/-- Raw weighted undirected edge `(u, v, weight)` on natural-number vertex labels. -/
+structure RawWeightedEdge where
+  /-- First endpoint vertex index. -/
+  u : ℕ
+  /-- Second endpoint vertex index. -/
+  v : ℕ
+  /-- Nonnegative integer weight of the edge. -/
+  weight : ℕ
+deriving DecidableEq
 
-/-- Second endpoint `v` of a raw weighted edge triple `(u, v, weight)`. -/
-@[expose] def rawEdgeV : ℕ × ℕ × ℕ → ℕ
-  | (_, v, _) => v
+/-- Binary encoding of `RawWeightedEdge` as framed `u`, framed `v`, and `weight`. -/
+enc_structure encRawWeightedEdge : RawWeightedEdge logspace where
+  u : encNat,
+  v : encNat,
+  weight : encNat
 
-/-- Weight `weight` of a raw weighted edge triple `(u, v, weight)`. -/
-@[expose] def rawEdgeW : ℕ × ℕ × ℕ → ℕ
-  | (_, _, w) => w
+/-- Framed list of raw weighted undirected edges encoded in binary via `encRawWeightedEdge`. -/
+abbrev encWeightedEdgeList : List RawWeightedEdge ↪ List Bool :=
+  encList encRawWeightedEdge
 
-/-- Framed list of weighted undirected edges `(u, v, weight)` encoded in binary via `encNat3`. -/
-abbrev encWeightedEdgeList : List (ℕ × ℕ × ℕ) ↪ List Bool :=
-  encList encNat3
+/-- Weighted multigraph on `numVerts` vertices with raw edge list `edges` (allowing parallel edges,
+self-loops, and duplicate weights). -/
+structure RawWeightedMultigraph where
+  /-- Number of vertices `n` (valid vertex indices are `< numVerts`). -/
+  numVerts : ℕ
+  /-- List of weighted undirected edges. -/
+  edges : List RawWeightedEdge
+deriving DecidableEq
 
-/-- Weighted multigraph `(numVerts, edges)` encoded as framed binary vertex count followed by
+/-- Binary encoding of `RawWeightedMultigraph` as framed `numVerts` followed by
 `encWeightedEdgeList`. -/
-abbrev encWeightedMultigraph : (ℕ × List (ℕ × ℕ × ℕ)) ↪ List Bool :=
-  encProd encNat encWeightedEdgeList
+enc_structure encWeightedMultigraph : RawWeightedMultigraph logspace where
+  numVerts : encNat,
+  edges : encWeightedEdgeList
 
-/-- Encoded weighted multigraph instance on `numVerts` vertices with edge list `(u, v, weight)`
+/-- Encoded weighted multigraph instance on `numVerts` vertices with edge list `edges`
 and queried edge index `queryIdx`. -/
 structure WeightedGraphEdgeQuery where
   /-- Number of vertices `n` (valid vertex indices are `< numVerts`). -/
   numVerts : ℕ
-  /-- Edge list `(u, v, weight)` (allowing parallel edges, self-loops, and duplicate weights). -/
-  edges : List (ℕ × ℕ × ℕ)
+  /-- Edge list (allowing parallel edges, self-loops, and duplicate weights). -/
+  edges : List RawWeightedEdge
   /-- Zero-based index of the queried edge in `edges`. -/
   queryIdx : ℕ
 
@@ -648,8 +667,8 @@ enc_structure encWeightedGraphEdgeQuery : WeightedGraphEdgeQuery logspace where
 structure WeightedGraphWeightBound where
   /-- Number of vertices `n` (valid vertex indices are `< numVerts`). -/
   numVerts : ℕ
-  /-- Edge list `(u, v, weight)`. -/
-  edges : List (ℕ × ℕ × ℕ)
+  /-- Edge list. -/
+  edges : List RawWeightedEdge
   /-- Upper bound on the total weight of the minimum spanning forest. -/
   weightBound : ℕ
 
@@ -660,33 +679,33 @@ enc_structure encWeightedGraphWeightBound : WeightedGraphWeightBound logspace wh
   edges : encWeightedEdgeList,
   weightBound : encNat
 
-/-- Whether a raw weighted edge `(u, v, w)` is a valid non-loop edge on `Fin numVerts`. -/
-@[expose] def rawEdgeValid (numVerts : ℕ) (e : ℕ × ℕ × ℕ) : Bool :=
-  decide (rawEdgeU e < numVerts ∧ rawEdgeV e < numVerts ∧ rawEdgeU e ≠ rawEdgeV e)
+/-- Whether a raw weighted edge is a valid non-loop edge on `Fin numVerts`. -/
+@[expose] def rawEdgeValid (numVerts : ℕ) (e : RawWeightedEdge) : Bool :=
+  decide (e.u < numVerts ∧ e.v < numVerts ∧ e.u ≠ e.v)
 
 /-- Endpoint vertex ID at occurrence slot `a < 2 * edges.length` (even slots read `u`, odd slots
 read `v`). -/
-@[expose] def rawEdgeEndpoint (edges : List (ℕ × ℕ × ℕ)) (a : ℕ) : ℕ :=
-  let e := edges.getD (a / 2) (0, 0, 0)
-  if a % 2 = 0 then rawEdgeU e else rawEdgeV e
+@[expose] def rawEdgeEndpoint (edges : List RawWeightedEdge) (a : ℕ) : ℕ :=
+  let e := edges.getD (a / 2) ⟨0, 0, 0⟩
+  if a % 2 = 0 then e.u else e.v
 
 /-- Whether edge `j` has strictly smaller quadratic tie-broken weight than edge `i`. -/
-@[expose] def rawEdgeLighter (edges : List (ℕ × ℕ × ℕ)) (j i : ℕ) : Bool :=
-  decide (msfTieWeight edges.length (rawEdgeW (edges.getD j (0, 0, 0))) j <
-    msfTieWeight edges.length (rawEdgeW (edges.getD i (0, 0, 0))) i)
+@[expose] def rawEdgeLighter (edges : List RawWeightedEdge) (j i : ℕ) : Bool :=
+  decide (msfTieWeight edges.length (edges.getD j ⟨0, 0, 0⟩).weight j <
+    msfTieWeight edges.length (edges.getD i ⟨0, 0, 0⟩).weight i)
 
 /-- Adjacency predicate on `2 * edges.length` endpoint-occurrence vertices: connect distinct slots
 with identical vertex IDs (equality edges) and connect the two endpoints `{2 * j, 2 * j + 1}` of
 every valid non-loop edge `j` strictly lighter than `i`. -/
-@[expose] def thresholdAdj (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ)) (i a b : ℕ) : Bool :=
+@[expose] def thresholdAdj (numVerts : ℕ) (edges : List RawWeightedEdge) (i a b : ℕ) : Bool :=
   if a = b then false
   else if rawEdgeEndpoint edges a = rawEdgeEndpoint edges b then true
   else if a / 2 = b / 2 then
-    rawEdgeValid numVerts (edges.getD (a / 2) (0, 0, 0)) && rawEdgeLighter edges (a / 2) i
+    rawEdgeValid numVerts (edges.getD (a / 2) ⟨0, 0, 0⟩) && rawEdgeLighter edges (a / 2) i
   else false
 
 /-- Symmetry of `thresholdAdj`. -/
-theorem thresholdAdj_symm (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ)) (i a b : ℕ) :
+theorem thresholdAdj_symm (numVerts : ℕ) (edges : List RawWeightedEdge) (i a b : ℕ) :
     thresholdAdj numVerts edges i a b = thresholdAdj numVerts edges i b a := by
   unfold thresholdAdj
   by_cases hab : a = b
@@ -705,7 +724,7 @@ theorem thresholdAdj_symm (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ)) (i
 /-- Polynomial-size (`2 * edges.length` vertices, independent of binary `numVerts`) `USTCON`
 instance testing whether the endpoints of edge `i` are connected via strictly lighter valid edges
 of `edges`. -/
-@[expose] def thresholdUSTCON (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ))
+@[expose] def thresholdUSTCON (numVerts : ℕ) (edges : List RawWeightedEdge)
     (i : ℕ) : USTCONInstance :=
   if hi : i < edges.length then
     { n := 2 * edges.length
@@ -720,7 +739,7 @@ of `edges`. -/
 /-- Canonical MSF indicator bit for edge `i` of `(numVerts, edges)`: `true` iff `i < edges.length`,
 edge `i` is a valid non-loop edge on `Fin numVerts`, and its endpoints are disconnected in the
 strictly lighter subgraph (`thresholdUSTCON numVerts edges i ∉ USTCON`). -/
-@[expose] def canonicalMSFEdgeSelected (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ))
+@[expose] def canonicalMSFEdgeSelected (numVerts : ℕ) (edges : List RawWeightedEdge)
     (i : ℕ) : Bool :=
   if hi : i < edges.length then
     rawEdgeValid numVerts edges[i] &&
@@ -731,13 +750,15 @@ strictly lighter subgraph (`thresholdUSTCON numVerts edges i ∉ USTCON`). -/
 
 /-- Canonical `edges.length`-bit indicator mask of the unique tie-broken minimum spanning forest
 of `(numVerts, edges)`. -/
-@[expose] def canonicalMSFMask (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ)) : List Bool :=
+@[expose] def canonicalMSFMask (numVerts : ℕ) (edges : List RawWeightedEdge) : List Bool :=
   (List.range edges.length).map (canonicalMSFEdgeSelected numVerts edges)
 
 /-- Total weight of the edges selected by `canonicalMSFMask numVerts edges`. -/
-@[expose] def canonicalMSFWeight (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ)) : ℕ :=
+@[expose] def canonicalMSFWeight (numVerts : ℕ) (edges : List RawWeightedEdge) : ℕ :=
   ((List.range edges.length).map fun i =>
-    if canonicalMSFEdgeSelected numVerts edges i then rawEdgeW (edges.getD i (0, 0, 0)) else 0).sum
+    if canonicalMSFEdgeSelected numVerts edges i then
+      (edges.getD i ⟨0, 0, 0⟩).weight
+    else 0).sum
 
 /-- Decision problem: queried edge `q.queryIdx` belongs to the canonical minimum spanning forest
 of `(q.numVerts, q.edges)`. -/
@@ -750,14 +771,14 @@ total weight at most `inst.weightBound`. -/
   {inst | canonicalMSFWeight inst.numVerts inst.edges ≤ inst.weightBound}
 
 private theorem rawEdges_getD {n : ℕ} (es : List (WeightedEdge n ℕ)) (j : Fin es.length) :
-    (es.map fun e => (e.u.val, e.v.val, e.weight)).getD j.val (0, 0, 0) =
-      ((es[j.val]).u.val, (es[j.val]).v.val, (es[j.val]).weight) := by
+    (es.map fun e => (⟨e.u.val, e.v.val, e.weight⟩ : RawWeightedEdge)).getD j.val ⟨0, 0, 0⟩ =
+      ⟨(es[j.val]).u.val, (es[j.val]).v.val, (es[j.val]).weight⟩ := by
   rw [List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_eq_getElem j.isLt]
   rfl
 
 private theorem thresholdUSTCON_reachable_imp {n : ℕ} (es : List (WeightedEdge n ℕ))
     (i : Fin es.length) :
-    let raw := es.map fun e => (e.u.val, e.v.val, e.weight)
+    let raw : List RawWeightedEdge := es.map fun e => ⟨e.u.val, e.v.val, e.weight⟩
     let J : USTCONInstance :=
       { n := 2 * raw.length
         adj := fun a b => thresholdAdj n raw i.val a.val b.val
@@ -773,7 +794,7 @@ private theorem thresholdUSTCON_reachable_imp {n : ℕ} (es : List (WeightedEdge
   have hep_lt : ∀ a : Fin (2 * raw.length), rawEdgeEndpoint raw a.val < n := fun a => by
     dsimp only [rawEdgeEndpoint]
     rw [hraw_get ⟨a.val / 2, by omega⟩]
-    split_ifs <;> simp only [rawEdgeU, rawEdgeV]
+    split_ifs
     · exact (es[a.val / 2]'(by omega)).u.isLt
     · exact (es[a.val / 2]'(by omega)).v.isLt
   have hep_fin : ∀ a : Fin (2 * raw.length),
@@ -813,16 +834,16 @@ private theorem thresholdUSTCON_reachable_imp {n : ℕ} (es : List (WeightedEdge
             let j : Fin es.length := ⟨b.val / 2, by omega⟩
             have hne_j : (es[j.val]).u ≠ (es[j.val]).v := by
               dsimp only [rawEdgeValid] at hval
-              rw [show raw.getD (b.val / 2) (0, 0, 0) = raw.getD j.val (0, 0, 0) from rfl,
+              rw [show raw.getD (b.val / 2) ⟨0, 0, 0⟩ = raw.getD j.val ⟨0, 0, 0⟩ from rfl,
                 hraw_get j] at hval
               exact fun h => (of_decide_eq_true hval).2.2 (congrArg Fin.val h)
             have hlt_j : msfTieWeight es.length (es[j.val]).weight j.val <
                 msfTieWeight es.length (es[i.val]).weight i.val := by
               dsimp only [rawEdgeLighter] at hlt
               have hlt' := of_decide_eq_true hlt
-              rw [show raw.getD (b.val / 2) (0, 0, 0) = raw.getD j.val (0, 0, 0) from rfl,
+              rw [show raw.getD (b.val / 2) ⟨0, 0, 0⟩ = raw.getD j.val ⟨0, 0, 0⟩ from rfl,
                 hraw_get j, hraw_get i] at hlt'
-              simpa only [rawEdgeW, hlen] using hlt'
+              simpa only [hlen] using hlt'
             have hstep : (strictLighterGraph es i).Adj
                 ⟨rawEdgeEndpoint raw a.val, hep_lt a⟩
                 ⟨rawEdgeEndpoint raw b.val, hep_lt b⟩ := by
@@ -845,7 +866,7 @@ private theorem thresholdUSTCON_reachable_imp {n : ℕ} (es : List (WeightedEdge
 
 private theorem thresholdUSTCON_reachable_of {n : ℕ} (es : List (WeightedEdge n ℕ))
     (i : Fin es.length) :
-    let raw := es.map fun e => (e.u.val, e.v.val, e.weight)
+    let raw : List RawWeightedEdge := es.map fun e => ⟨e.u.val, e.v.val, e.weight⟩
     let J : USTCONInstance :=
       { n := 2 * raw.length
         adj := fun a b => thresholdAdj n raw i.val a.val b.val
@@ -861,12 +882,10 @@ private theorem thresholdUSTCON_reachable_of {n : ℕ} (es : List (WeightedEdge 
   have hu_ep (j : Fin es.length) : rawEdgeEndpoint raw (2 * j.val) = (es[j.val]).u.val := by
     dsimp only [rawEdgeEndpoint]
     rw [Nat.mul_div_right _ two_pos, Nat.mul_mod_right, ite_eq_left rfl, hraw_get j]
-    rfl
   have hv_ep (j : Fin es.length) : rawEdgeEndpoint raw (2 * j.val + 1) = (es[j.val]).v.val := by
     dsimp only [rawEdgeEndpoint]
     rw [show (2 * j.val + 1) / 2 = j.val by omega, show (2 * j.val + 1) % 2 = 1 by omega,
       ite_eq_right one_ne_zero, hraw_get j]
-    rfl
   have heq_reach : ∀ a b : Fin (2 * raw.length),
       rawEdgeEndpoint raw a.val = rawEdgeEndpoint raw b.val → J.graph.Reachable a b := by
     intro a b hep
@@ -916,7 +935,7 @@ private theorem thresholdUSTCON_reachable_of {n : ℕ} (es : List (WeightedEdge 
           exact ⟨(es[j.val]).u.isLt, (es[j.val]).v.isLt, fun h => hne_j (Fin.ext h)⟩
         · dsimp only [rawEdgeLighter]
           rw [hraw_get j, hraw_get i, decide_eq_true_iff]
-          simpa only [rawEdgeW, hlen] using hlt_j
+          simpa only [hlen] using hlt_j
       rcases hpair with ⟨hux, hvy⟩ | ⟨huy, hvx⟩
       · exact (heq_reach a uSlot (ha.trans (by rw [hu_ep j, hux]))).trans
           (huv_adj.reachable.trans (ih vSlot b ((hv_ep j).trans (by rw [hvy])) hb))
@@ -928,10 +947,10 @@ private theorem thresholdUSTCON_reachable_of {n : ℕ} (es : List (WeightedEdge 
 `List (WeightedEdge n ℕ)`. -/
 theorem canonicalMSFMask_map_weightedEdges {n : ℕ} (es : List (WeightedEdge n ℕ))
     (i : Fin es.length) :
-    (canonicalMSFMask n (es.map fun e => (e.u.val, e.v.val, e.weight))).getD i.val false = true ↔
+    (canonicalMSFMask n (es.map fun e => ⟨e.u.val, e.v.val, e.weight⟩)).getD i.val false = true ↔
       (es[i.val]).u ≠ (es[i.val]).v ∧
         ¬ (strictLighterGraph es i).Reachable (es[i.val]).u (es[i.val]).v := by
-  let raw : List (ℕ × ℕ × ℕ) := es.map fun e => (e.u.val, e.v.val, e.weight)
+  let raw : List RawWeightedEdge := es.map fun e => ⟨e.u.val, e.v.val, e.weight⟩
   have hlen : raw.length = es.length := List.length_map _
   have hi : i.val < raw.length := by
     rw [hlen]
@@ -941,7 +960,7 @@ theorem canonicalMSFMask_map_weightedEdges {n : ℕ} (es : List (WeightedEdge n 
     rw [canonicalMSFMask, List.getD_eq_getElem?_getD, List.getElem?_map, List.getElem?_range hi]
     rfl
   rw [hget, canonicalMSFEdgeSelected, dite_eq_left hi]
-  have hraw_i : raw[i.val]'hi = ((es[i.val]).u.val, (es[i.val]).v.val, (es[i.val]).weight) := by
+  have hraw_i : raw[i.val]'hi = ⟨(es[i.val]).u.val, (es[i.val]).v.val, (es[i.val]).weight⟩ := by
     simp [raw]
   let I := thresholdUSTCON n raw i.val
   have hpart : (edgePartition (graphEdges I.graph (fun _ => ()))).rel I.s I.t = true ↔
@@ -962,7 +981,6 @@ theorem canonicalMSFMask_map_weightedEdges {n : ℕ} (es : List (WeightedEdge n 
     exact ⟨thresholdUSTCON_reachable_imp es i, thresholdUSTCON_reachable_of es i⟩
   rw [Bool.and_eq_true, Bool.not_eq_true', Bool.eq_false_iff, ne_eq, hpart, hreach_iff, hraw_i,
     rawEdgeValid, decide_eq_true_iff]
-  dsimp only [rawEdgeU, rawEdgeV]
   constructor
   · rintro ⟨⟨_, _, hne⟩, hnr⟩
     exact ⟨fun h => hne (congrArg Fin.val h), hnr⟩
@@ -1641,28 +1659,14 @@ private theorem computableInLogSpace_natMod2Eq0 :
   · simp [Nat.bit1_bits]
 
 private theorem computableInLogSpace_rawEdgeAt {α : Type} {encA : α ↪ List Bool}
-    {es : α → List (ℕ × ℕ × ℕ)} {idx : α → ℕ}
+    {es : α → List RawWeightedEdge} {idx : α → ℕ}
     (hes : ComputableInLogSpace es encA encWeightedEdgeList)
     (hidx : ComputableInLogSpace idx encA encNat) :
-    ComputableInLogSpace (fun a => (es a).getD (idx a) (0, 0, 0)) encA encNat3 := by
-  have hget := (computableInLogSpace_listGetElem?_nat encNat3).comp
+    ComputableInLogSpace (fun a => (es a).getD (idx a) ⟨0, 0, 0⟩) encA encRawWeightedEdge := by
+  have hget := (computableInLogSpace_listGetElem?_nat encRawWeightedEdge).comp
     (ComputableInLogSpace.pair hes hidx)
-  exact ((ComputableInLogSpace.optionGetD (0, 0, 0)).comp hget).congr_fun fun a => by
-    simp [List.getD_eq_getElem?_getD]
-
-private theorem computableInLogSpace_rawEdgeU :
-    ComputableInLogSpace rawEdgeU encNat3 encNat :=
-  (ComputableInLogSpace.fst encNat (encProd encNat encNat)).congr_fun fun ⟨_, _, _⟩ => rfl
-
-private theorem computableInLogSpace_rawEdgeV :
-    ComputableInLogSpace rawEdgeV encNat3 encNat :=
-  ((ComputableInLogSpace.fst encNat encNat).comp
-    (ComputableInLogSpace.snd encNat (encProd encNat encNat))).congr_fun fun ⟨_, _, _⟩ => rfl
-
-private theorem computableInLogSpace_rawEdgeW :
-    ComputableInLogSpace rawEdgeW encNat3 encNat :=
-  ((ComputableInLogSpace.snd encNat encNat).comp
-    (ComputableInLogSpace.snd encNat (encProd encNat encNat))).congr_fun fun ⟨_, _, _⟩ => rfl
+  exact ((ComputableInLogSpace.optionGetD (⟨0, 0, 0⟩ : RawWeightedEdge)).comp hget).congr_fun
+    fun a => by simp [List.getD_eq_getElem?_getD]
 
 private def thresholdAdjEntry (p : ℕ × WeightedGraphEdgeQuery) : Bool :=
   let ab := if p.fst < (2 * p.snd.edges.length) * (2 * p.snd.edges.length)
@@ -1670,11 +1674,11 @@ private def thresholdAdjEntry (p : ℕ × WeightedGraphEdgeQuery) : Bool :=
   if ab.fst = ab.snd then false
   else if rawEdgeEndpoint p.snd.edges ab.fst = rawEdgeEndpoint p.snd.edges ab.snd then true
   else if ab.fst / 2 = ab.snd / 2 then
-    rawEdgeValid p.snd.numVerts (p.snd.edges.getD (ab.fst / 2) (0, 0, 0)) &&
-      (decide (rawEdgeW (p.snd.edges.getD (ab.fst / 2) (0, 0, 0)) <
-          rawEdgeW (p.snd.edges.getD p.snd.queryIdx (0, 0, 0))) ||
-        (decide (rawEdgeW (p.snd.edges.getD (ab.fst / 2) (0, 0, 0)) =
-          rawEdgeW (p.snd.edges.getD p.snd.queryIdx (0, 0, 0))) &&
+    rawEdgeValid p.snd.numVerts (p.snd.edges.getD (ab.fst / 2) ⟨0, 0, 0⟩) &&
+      (decide ((p.snd.edges.getD (ab.fst / 2) ⟨0, 0, 0⟩).weight <
+          (p.snd.edges.getD p.snd.queryIdx ⟨0, 0, 0⟩).weight) ||
+        (decide ((p.snd.edges.getD (ab.fst / 2) ⟨0, 0, 0⟩).weight =
+          (p.snd.edges.getD p.snd.queryIdx ⟨0, 0, 0⟩).weight) &&
           decide (ab.fst / 2 < p.snd.queryIdx)))
   else false
 
@@ -1699,13 +1703,13 @@ private theorem computableInLogSpace_thresholdAdjEntry
   have hei := computableInLogSpace_rawEdgeAt hes_p hqi_p
   have hep {idx : ℕ × WeightedGraphEdgeQuery → ℕ}
       (hidx : ComputableInLogSpace idx (encProd encNat encWeightedGraphEdgeQuery) encNat)
-      (he : ComputableInLogSpace (fun p => p.snd.edges.getD (idx p / 2) (0, 0, 0))
-        (encProd encNat encWeightedGraphEdgeQuery) encNat3) :
+      (he : ComputableInLogSpace (fun p => p.snd.edges.getD (idx p / 2) ⟨0, 0, 0⟩)
+        (encProd encNat encWeightedGraphEdgeQuery) encRawWeightedEdge) :
       ComputableInLogSpace (fun p => rawEdgeEndpoint p.snd.edges (idx p))
         (encProd encNat encWeightedGraphEdgeQuery) encNat :=
     (ComputableInLogSpace.ite_decide (computableInLogSpace_natMod2Eq0.comp hidx)
-      (computableInLogSpace_rawEdgeU.comp he)
-      (computableInLogSpace_rawEdgeV.comp he)).congr_fun fun _ => rfl
+      (encRawWeightedEdge_u_logSpace.comp he)
+      (encRawWeightedEdge_v_logSpace.comp he)).congr_fun fun _ => rfl
   have hep_a := hep ha_f hea
   have hep_b := hep hb_f heb
   have hval_a : ComputableInLogSpace
@@ -1714,18 +1718,18 @@ private theorem computableInLogSpace_thresholdAdjEntry
           (p.snd.edges.getD
             ((if p.fst < (2 * p.snd.edges.length) * (2 * p.snd.edges.length)
               then (p.fst / (2 * p.snd.edges.length), p.fst % (2 * p.snd.edges.length))
-              else (0, 0)).fst / 2) (0, 0, 0)))
+              else (0, 0)).fst / 2) ⟨0, 0, 0⟩))
       (encProd encNat encWeightedGraphEdgeQuery) encBool := by
-    have hu := computableInLogSpace_rawEdgeU.comp hea
-    have hv := computableInLogSpace_rawEdgeV.comp hea
+    have hu := encRawWeightedEdge_u_logSpace.comp hea
+    have hv := encRawWeightedEdge_v_logSpace.comp hea
     have h1 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hu hnv_p)
     have h2 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hv hnv_p)
     have h3 := ComputableInLogSpace.bool_not (ComputableInLogSpace.equal hu hv)
     exact (ComputableInLogSpace.bool_and h1 (ComputableInLogSpace.bool_and h2 h3)).congr_fun
       fun _ => by simp [rawEdgeValid]
   have hlight_a :=
-    have hwa := computableInLogSpace_rawEdgeW.comp hea
-    have hwi := computableInLogSpace_rawEdgeW.comp hei
+    have hwa := encRawWeightedEdge_weight_logSpace.comp hea
+    have hwi := encRawWeightedEdge_weight_logSpace.comp hei
     ComputableInLogSpace.bool_or
       (computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hwa hwi))
       (ComputableInLogSpace.bool_and (ComputableInLogSpace.equal hwa hwi)
@@ -1787,7 +1791,8 @@ private theorem computableInLogSpace_thresholdUSTCON :
   have hmN := hmU.unaryToBinary_inSpace.computableInLogSpace
   have hm_le : ∀ q : WeightedGraphEdgeQuery,
       q.edges.length ≤ (encWeightedGraphEdgeQuery q).length := fun q =>
-    (length_le_length_encList encNat3 q.edges).trans (encWeightedGraphEdgeQuery_edges_length_le q)
+    (length_le_length_encList encRawWeightedEdge q.edges).trans
+      (encWeightedGraphEdgeQuery_edges_length_le q)
   have hN_U : ComputableInLogSpace (fun q : WeightedGraphEdgeQuery => 2 * q.edges.length)
       encWeightedGraphEdgeQuery encUnary :=
     (ComputableInLogSpace.unaryMulConst 2 hmU).congr_fun fun q => by omega
@@ -1887,10 +1892,10 @@ private theorem computableInLogSpace_canonicalMSFEdgeSelected :
   have heq := computableInLogSpace_rawEdgeAt hedges hqIdx
   have hval : ComputableInLogSpace
       (fun q : WeightedGraphEdgeQuery =>
-        rawEdgeValid q.numVerts (q.edges.getD q.queryIdx (0, 0, 0)))
+        rawEdgeValid q.numVerts (q.edges.getD q.queryIdx ⟨0, 0, 0⟩))
       encWeightedGraphEdgeQuery encBool := by
-    have hu := computableInLogSpace_rawEdgeU.comp heq
-    have hv := computableInLogSpace_rawEdgeV.comp heq
+    have hu := encRawWeightedEdge_u_logSpace.comp heq
+    have hv := encRawWeightedEdge_v_logSpace.comp heq
     have h1 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hu hnumV)
     have h2 := computableInLogSpace_natLt.comp (ComputableInLogSpace.pair hv hnumV)
     have h3 := ComputableInLogSpace.bool_not (ComputableInLogSpace.equal hu hv)
@@ -1907,7 +1912,7 @@ private theorem computableInLogSpace_canonicalMSFEdgeSelected :
   by_cases hi : q.queryIdx < q.edges.length
   · dsimp only [canonicalMSFEdgeSelected, Function.comp_apply]
     rw [dite_eq_left hi, decide_eq_true hi, Bool.true_and]
-    have hgetD : q.edges.getD q.queryIdx (0, 0, 0) = q.edges[q.queryIdx] := by
+    have hgetD : q.edges.getD q.queryIdx ⟨0, 0, 0⟩ = q.edges[q.queryIdx] := by
       rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
     rw [hgetD]
     congr 1; congr 1
@@ -1948,17 +1953,17 @@ private theorem list_count_true_map {α : Type*} (l : List α) (f : α → Bool)
   | cons a l ih =>
     cases h : f a <;> simp [h, ih, Nat.add_comm]
 
-private def msfColSum (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ)) (k : ℕ) : ℕ :=
+private def msfColSum (numVerts : ℕ) (edges : List RawWeightedEdge) (k : ℕ) : ℕ :=
   ((List.range edges.length).map fun i =>
     if canonicalMSFEdgeSelected numVerts edges i &&
-        (rawEdgeW (edges.getD i (0, 0, 0))).testBit k then 1 else 0).sum
+        (edges.getD i ⟨0, 0, 0⟩).weight.testBit k then 1 else 0).sum
 
-private theorem msfColSum_le_length (numVerts : ℕ) (edges : List (ℕ × ℕ × ℕ)) (k : ℕ) :
+private theorem msfColSum_le_length (numVerts : ℕ) (edges : List RawWeightedEdge) (k : ℕ) :
     msfColSum numVerts edges k ≤ edges.length := by
   unfold msfColSum
   have hle : ∀ l : List ℕ, (l.map fun i =>
       if canonicalMSFEdgeSelected numVerts edges i &&
-          (rawEdgeW (edges.getD i (0, 0, 0))).testBit k then 1 else 0).sum ≤ l.length := by
+          (edges.getD i ⟨0, 0, 0⟩).weight.testBit k then 1 else 0).sum ≤ l.length := by
     intro l
     induction l with
     | nil => simp
@@ -1982,7 +1987,7 @@ private theorem computableInLogSpace_msfColSum :
     PolyBounded.of_forall_le 1 1 fun p => by
       rw [pow_one]
       have h1 : p.snd.edges.length ≤ (encWeightedEdgeList p.snd.edges).length :=
-        length_le_length_encList encNat3 p.snd.edges
+        length_le_length_encList encRawWeightedEdge p.snd.edges
       have h2 := encWeightedGraphWeightBound_edges_length_le p.snd
       have h3 : (encWeightedGraphWeightBound p.snd).length ≤ (encIn p).length :=
         length_le_encProd_right encNat encWeightedGraphWeightBound p
@@ -2003,10 +2008,10 @@ private theorem computableInLogSpace_msfColSum :
         canonicalMSFEdgeSelected q.snd.snd.numVerts q.snd.snd.edges q.fst)
       (encProd encNat encIn) encBool :=
     computableInLogSpace_canonicalMSFEdgeSelected.comp htoQ
-  have hw := computableInLogSpace_rawEdgeW.comp (computableInLogSpace_rawEdgeAt hes hi)
+  have hw := encRawWeightedEdge_weight_logSpace.comp (computableInLogSpace_rawEdgeAt hes hi)
   have hbit : ComputableInLogSpace
       (fun q : ℕ × (ℕ × WeightedGraphWeightBound) =>
-        (rawEdgeW (q.snd.snd.edges.getD q.fst (0, 0, 0))).testBit q.snd.fst)
+        (q.snd.snd.edges.getD q.fst ⟨0, 0, 0⟩).weight.testBit q.snd.fst)
       (encProd encNat encIn) encBool := by
     have hget := computableInLogSpace_bitsGetElem?.comp
       (ComputableInLogSpace.pair
@@ -2158,7 +2163,7 @@ private theorem msfWeightLeStep_inSpace :
       dsimp only
       have h1 := msfColSum_le_length p.snd.numVerts p.snd.edges p.fst.fst.fst
       have h2 : p.snd.edges.length ≤ (encWeightedEdgeList p.snd.edges).length :=
-        length_le_length_encList encNat3 p.snd.edges
+        length_le_length_encList encRawWeightedEdge p.snd.edges
       have h3 := encWeightedGraphWeightBound_edges_length_le p.snd
       have hnat := length_encNat_le_log2 (h1.trans (h2.trans h3))
       omega⟩
@@ -2202,7 +2207,7 @@ private theorem msfWeightLeStep_inSpace :
 private theorem msfWeightList_sum_lt (inst : WeightedGraphWeightBound) :
     let wList := (List.range inst.edges.length).map fun i =>
       if canonicalMSFEdgeSelected inst.numVerts inst.edges i then
-        rawEdgeW (inst.edges.getD i (0, 0, 0))
+        (inst.edges.getD i ⟨0, 0, 0⟩).weight
       else 0
     let steps := 2 * (encWeightedGraphWeightBound inst).length + 1
     wList.sum < 2 ^ steps ∧ inst.weightBound < 2 ^ steps := by
@@ -2219,19 +2224,17 @@ private theorem msfWeightList_sum_lt (inst : WeightedGraphWeightBound) :
     simp only [wList, List.mem_map, List.mem_range] at hx
     obtain ⟨i, hi, rfl⟩ := hx
     split_ifs
-    · have hgetD : inst.edges.getD i (0, 0, 0) = inst.edges[i] := by
+    · have hgetD : inst.edges.getD i ⟨0, 0, 0⟩ = inst.edges[i] := by
         rw [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hi, Option.getD_some]
       rw [hgetD]
       set e := inst.edges[i]
-      have h1 : (encNat (rawEdgeW e)).length ≤ (encNat3 e).length := by
-        rcases e with ⟨u, v, w⟩
-        exact (length_le_encProd_right encNat encNat (v, w)).trans
-          (length_le_encProd_right encNat (encProd encNat encNat) (u, v, w))
-      have h2 : (encNat3 e).length ≤ (encWeightedEdgeList inst.edges).length :=
-        length_le_encList_of_mem encNat3 (List.getElem_mem hi)
+      have h1 : (encNat e.weight).length ≤ (encRawWeightedEdge e).length :=
+        encRawWeightedEdge_weight_length_le e
+      have h2 : (encRawWeightedEdge e).length ≤ (encWeightedEdgeList inst.edges).length :=
+        length_le_encList_of_mem encRawWeightedEdge (List.getElem_mem hi)
       have h3 : (encWeightedEdgeList inst.edges).length ≤ L0 :=
         encWeightedGraphWeightBound_edges_length_le inst
-      have hlt := Nat.lt_size_self (rawEdgeW e)
+      have hlt := Nat.lt_size_self e.weight
       rw [← length_encNat_eq_size] at hlt
       exact hlt.trans_le (Nat.pow_le_pow_right two_pos (h1.trans (h2.trans h3)))
     · exact Nat.two_pow_pos L0
@@ -2250,7 +2253,7 @@ private theorem msfWeightList_sum_lt (inst : WeightedGraphWeightBound) :
   have hlen_le : wList.length ≤ L0 := by
     have h1 : wList.length = inst.edges.length := by simp [wList]
     have h2 : inst.edges.length ≤ (encWeightedEdgeList inst.edges).length :=
-      length_le_length_encList encNat3 inst.edges
+      length_le_length_encList encRawWeightedEdge inst.edges
     have h3 : (encWeightedEdgeList inst.edges).length ≤ L0 :=
       encWeightedGraphWeightBound_edges_length_le inst
     omega
@@ -2271,7 +2274,7 @@ private theorem computableInLogSpace_msfWeightLe :
   let wList (inst : WeightedGraphWeightBound) : List ℕ :=
     (List.range inst.edges.length).map fun i =>
       if canonicalMSFEdgeSelected inst.numVerts inst.edges i then
-        rawEdgeW (inst.edges.getD i (0, 0, 0))
+        (inst.edges.getD i ⟨0, 0, 0⟩).weight
       else 0
   let traj (inst : WeightedGraphWeightBound) (j : ℕ) : (ℕ × ℕ) × Bool :=
     ((j, ((wList inst).map (· % 2 ^ j)).sum / 2 ^ j),
@@ -2330,7 +2333,7 @@ private theorem computableInLogSpace_msfWeightLe :
         have h1 := list_sum_mod_two_pow_div_le (wList inst) j
         have hlen : (wList inst).length = inst.edges.length := by simp [wList]
         have h2 : inst.edges.length ≤ (encWeightedEdgeList inst.edges).length :=
-          length_le_length_encList encNat3 inst.edges
+          length_le_length_encList encRawWeightedEdge inst.edges
         have h3 := encWeightedGraphWeightBound_edges_length_le inst
         omega
       have hsz_c := length_encNat_le_log2 hc_le
@@ -2662,18 +2665,24 @@ private theorem range_encList_mem_L {α : Type} {e : α ↪ List Bool}
       exact ⟨a, rfl⟩
   rwa [heq] at himg
 
-private theorem range_encWeightedGraphTriple_mem_L :
-    Set.range (encProd encNat (encProd encWeightedEdgeList encNat)) ∈ L encBits :=
-  range_encProd_mem_L range_encNat_mem_L
-    (range_encProd_mem_L
-      (range_encList_mem_L (range_encProd_mem_L range_encNat_mem_L
-        (range_encProd_mem_L range_encNat_mem_L range_encNat_mem_L)))
-      range_encNat_mem_L)
-
 private theorem range_comp_mem_L_of_surjective {α β : Type*} {f : α → β} {e : β → List Bool}
     (hf : Function.Surjective f) (he : Set.range e ∈ L encBits) :
     Set.range (e ∘ f) ∈ L encBits := by
   rwa [Set.range_comp, hf.range_eq, Set.image_univ]
+
+private theorem range_encRawWeightedEdge_mem_L :
+    Set.range encRawWeightedEdge ∈ L encBits :=
+  range_comp_mem_L_of_surjective
+    (f := fun e : RawWeightedEdge => (e.u, e.v, e.weight))
+    (fun ⟨u, v, w⟩ => ⟨⟨u, v, w⟩, rfl⟩)
+    (range_encProd_mem_L range_encNat_mem_L
+      (range_encProd_mem_L range_encNat_mem_L range_encNat_mem_L))
+
+private theorem range_encWeightedGraphTriple_mem_L :
+    Set.range (encProd encNat (encProd encWeightedEdgeList encNat)) ∈ L encBits :=
+  range_encProd_mem_L range_encNat_mem_L
+    (range_encProd_mem_L (range_encList_mem_L range_encRawWeightedEdge_mem_L)
+      range_encNat_mem_L)
 
 private theorem range_encWeightedGraphEdgeQuery_mem_L :
     Set.range encWeightedGraphEdgeQuery ∈ L encBits :=
@@ -2694,39 +2703,34 @@ end LogSpaceMSF
 deterministic logarithmic space on `MultiTapeTM`. -/
 theorem computableInLogSpace_canonicalMSFMask :
     ComputableInLogSpace
-      (fun G : ℕ × List (ℕ × ℕ × ℕ) => canonicalMSFMask G.fst G.snd)
+      (fun G : RawWeightedMultigraph => canonicalMSFMask G.numVerts G.edges)
       encWeightedMultigraph
       encBits := by
-  have hmU : ComputableInLogSpace (fun G : ℕ × List (ℕ × ℕ × ℕ) => G.snd.length)
+  have hmU : ComputableInLogSpace (fun G : RawWeightedMultigraph => G.edges.length)
       encWeightedMultigraph encUnary :=
-    ComputableInLogSpace.listLength.comp
-      (ComputableInLogSpace.snd encNat encWeightedEdgeList)
-  have hmN : ComputableInLogSpace (fun G : ℕ × List (ℕ × ℕ × ℕ) => G.snd.length)
+    ComputableInLogSpace.listLength.comp encWeightedMultigraph_edges_logSpace
+  have hmN : ComputableInLogSpace (fun G : RawWeightedMultigraph => G.edges.length)
       encWeightedMultigraph encNat :=
     hmU.unaryToBinary_inSpace.computableInLogSpace
   have hm_poly : PolyBounded (fun G => (encWeightedMultigraph G).length)
-      (fun G : ℕ × List (ℕ × ℕ × ℕ) => G.snd.length) :=
+      (fun G : RawWeightedMultigraph => G.edges.length) :=
     PolyBounded.of_forall_le 1 1 fun G => by
-      have h1 : G.snd.length ≤ (encWeightedEdgeList G.snd).length := by
-        dsimp only [encWeightedEdgeList]
-        induction G.snd with
-        | nil => simp
-        | cons a l ih =>
-          simp only [List.length_cons, encList_cons, List.length_append, length_delimit]; omega
-      have h2 := length_le_encProd_right encNat encWeightedEdgeList G
+      have h1 : G.edges.length ≤ (encWeightedEdgeList G.edges).length :=
+        length_le_length_encList encRawWeightedEdge G.edges
+      have h2 := encWeightedMultigraph_edges_length_le G
       simp; omega
   have htoQ : ComputableInLogSpace
-      (fun p : ℕ × (ℕ × List (ℕ × ℕ × ℕ)) =>
-        WeightedGraphEdgeQuery.mk p.snd.fst p.snd.snd p.fst)
+      (fun p : ℕ × RawWeightedMultigraph =>
+        WeightedGraphEdgeQuery.mk p.snd.numVerts p.snd.edges p.fst)
       (encProd encNat encWeightedMultigraph) encWeightedGraphEdgeQuery := by
     have hi := ComputableInLogSpace.fst encNat encWeightedMultigraph
     have hG := ComputableInLogSpace.snd encNat encWeightedMultigraph
-    have hn := (ComputableInLogSpace.fst encNat encWeightedEdgeList).comp hG
-    have hes := (ComputableInLogSpace.snd encNat encWeightedEdgeList).comp hG
+    have hn := encWeightedMultigraph_numVerts_logSpace.comp hG
+    have hes := encWeightedMultigraph_edges_logSpace.comp hG
     exact (ComputableInLogSpace.pair hn (ComputableInLogSpace.pair hes hi)).congr fun _ => rfl
   have hsel : ComputableInLogSpace
-      (fun p : ℕ × (ℕ × List (ℕ × ℕ × ℕ)) =>
-        canonicalMSFEdgeSelected p.snd.fst p.snd.snd p.fst)
+      (fun p : ℕ × RawWeightedMultigraph =>
+        canonicalMSFEdgeSelected p.snd.numVerts p.snd.edges p.fst)
       (encProd encNat encWeightedMultigraph) encBool :=
     computableInLogSpace_canonicalMSFEdgeSelected.comp htoQ
   exact computableInLogSpace_mapRangeBool hmN hm_poly hsel
@@ -3512,7 +3516,7 @@ theorem execWithin_compileCREWToWordRAM {P M T w : ℕ}
   simpa only [compileCREWToWordRAM, crewActiveWork, List.length_finRange] using hex
 
 /-- Single-round synchronous `CREW` pointer-jumping stage (`parent[v] := parent[parent[v]]`) over
-`n` vertices in shared memory `[0, n)` ([ChongHanLam2001], Section 2). -/
+`n` vertices in shared memory `[0, n)` [ChongHanLam2001]. -/
 @[expose] def boruvkaPointerJumpStage (n : ℕ) : CREWStage n n where
   active _ := true
   writeAddr v := v
@@ -3569,8 +3573,8 @@ theorem crewRunMem_pointerJump_eq_iterate {n R : ℕ}
   have := hfold (List.finRange R) mem hdom v.val v.isLt
   simpa only [crewRunMem, pointerJumpSchedule, List.length_finRange] using this
 
-/-- **`O(log n)`-round rooted-forest flattening by parallel pointer-jumping** ([ChongHanLam2001],
-Section 2): if every vertex in `[0, n)` reaches a root (`mem r = r`) within `n` parent steps, then
+/-- **`O(log n)`-round rooted-forest flattening by parallel pointer-jumping** [ChongHanLam2001]:
+if every vertex in `[0, n)` reaches a root (`mem r = r`) within `n` parent steps, then
 `Nat.size n` rounds of `CREW` pointer-jumping map every vertex to its root with work
 `n * Nat.size n`. -/
 theorem pointerJump_converges_in_log_rounds {n : ℕ}
@@ -3604,6 +3608,23 @@ theorem pointerJump_converges_in_log_rounds {n : ℕ}
   exact ⟨hlt_iter k, hfix, k, hkn, rfl⟩
 
 /-! ### Part 4: Static-Addressing 1-Bit Boolean `CREW`-to-`LogspaceUniformNC (k + 1)` Compilation -/
+
+/-- Schedule index `(inputLen, stage, proc)` addressing processor `proc` at synchronous stage
+`stage` on input length `inputLen` of a `UniformBoolCREWFamily`. -/
+structure CREWIndex where
+  /-- Input bitstring length `n`. -/
+  inputLen : ℕ
+  /-- Zero-based synchronous stage index `t`. -/
+  stage : ℕ
+  /-- Zero-based processor index `p`. -/
+  proc : ℕ
+deriving DecidableEq
+
+/-- Binary encoding of `CREWIndex` as framed `inputLen`, framed `stage`, and `proc`. -/
+enc_structure encCREWIndex : CREWIndex where
+  inputLen : encNat,
+  stage : encNat,
+  proc : encNat
 
 /-- `L`-uniform polynomial-processor static-addressing 1-bit Boolean `CREW` schedule family with
 `O((log₂ n)^k)` stages and runtime conditional writes. Memory cells hold 1 bit and all four
@@ -3655,23 +3676,23 @@ structure UniformBoolCREWFamily (k : ℕ) where
   inSpace_numStages : ComputableInSpace numStages encNat encNat (fun n => (encNat n).length)
   inSpace_outCell : ComputableInSpace outCell encNat encNat (fun n => (encNat n).length)
   inSpace_active : ComputableInSpace
-    (fun s : ℕ × ℕ × ℕ => active (rawEdgeU s) (rawEdgeV s) (rawEdgeW s))
-    encNat3 encBool (fun s => (encNat3 s).length)
+    (fun s : CREWIndex => active s.inputLen s.stage s.proc)
+    encCREWIndex encBool (fun s => (encCREWIndex s).length)
   inSpace_condCell : ComputableInSpace
-    (fun s : ℕ × ℕ × ℕ => condCell (rawEdgeU s) (rawEdgeV s) (rawEdgeW s))
-    encNat3 encNat (fun s => (encNat3 s).length)
+    (fun s : CREWIndex => condCell s.inputLen s.stage s.proc)
+    encCREWIndex encNat (fun s => (encCREWIndex s).length)
   inSpace_writeCell : ComputableInSpace
-    (fun s : ℕ × ℕ × ℕ => writeCell (rawEdgeU s) (rawEdgeV s) (rawEdgeW s))
-    encNat3 encNat (fun s => (encNat3 s).length)
+    (fun s : CREWIndex => writeCell s.inputLen s.stage s.proc)
+    encCREWIndex encNat (fun s => (encCREWIndex s).length)
   inSpace_valOp : ComputableInSpace
-    (fun s : ℕ × ℕ × ℕ => valOp (rawEdgeU s) (rawEdgeV s) (rawEdgeW s))
-    encNat3 encOp (fun s => (encNat3 s).length)
+    (fun s : CREWIndex => valOp s.inputLen s.stage s.proc)
+    encCREWIndex encOp (fun s => (encCREWIndex s).length)
   inSpace_arg1 : ComputableInSpace
-    (fun s : ℕ × ℕ × ℕ => arg1 (rawEdgeU s) (rawEdgeV s) (rawEdgeW s))
-    encNat3 encNat (fun s => (encNat3 s).length)
+    (fun s : CREWIndex => arg1 s.inputLen s.stage s.proc)
+    encCREWIndex encNat (fun s => (encCREWIndex s).length)
   inSpace_arg2 : ComputableInSpace
-    (fun s : ℕ × ℕ × ℕ => arg2 (rawEdgeU s) (rawEdgeV s) (rawEdgeW s))
-    encNat3 encNat (fun s => (encNat3 s).length)
+    (fun s : CREWIndex => arg2 s.inputLen s.stage s.proc)
+    encCREWIndex encNat (fun s => (encCREWIndex s).length)
 
 /-- Evaluate a single De Morgan operation on two Boolean operand values. -/
 @[expose] def evalBoolOp (op : Op) (b₁ b₂ : Bool) : Bool :=
@@ -5065,7 +5086,7 @@ private theorem svCellGate_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
   have hcellBase := budget_natAdd (budget_natAdd hstageBase h2P) (budget_natMul ha hcb)
   have htri {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
       (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    budget_prod hn (budget_prod ht hp)
+    encCREWIndex_mk_budget hn ht hp
   have hfireW {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
       (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
     budget_natAdd hn (budget_natAdd hstageBase hp)
@@ -5106,7 +5127,6 @@ private theorem svCellGate_inSpace {k : ℕ} (F : UniformBoolCREWFamily k)
           hkeep_gate hnew_gate)))).of_enc_eq fun x => ?_
   congr 1
   simp only [decide_eq_true_eq]
-  dsimp only [svCellGate, svFireWire, svValWire, rawEdgeU, rawEdgeV, rawEdgeW]
   rfl
 
 private theorem svGateCode_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
@@ -5121,7 +5141,7 @@ private theorem svGateCode_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
   have hr := budget_natMod hi' hss
   have htri {p : (ℕ × ℕ × ℕ) × Bool → ℕ}
       (hp : ComputableInSpace p WriterSpec.encStepIn encNat fun q => wBudget q.fst) :=
-    budget_prod hn (budget_prod ht hp)
+    encCREWIndex_mk_budget hn ht hp
   have hstage0 := budget_ite (budget_natLt hi hn)
     (binaryGate_inSpace .or hi hi) (budget_const (encB := encGate) (.const false, []))
   have hact_r := budget_comp_linear F.inSpace_active (htri hr)
@@ -5140,7 +5160,6 @@ private theorem svGateCode_inSpace {k : ℕ} (F : UniformBoolCREWFamily k) :
   refine (budget_ite (budget_natLt hi hM) hstage0 hbody).of_enc_eq fun x => ?_
   congr 1
   simp only [decide_eq_true_eq]
-  dsimp only [svGateCode, svCellGate, rawEdgeU, rawEdgeV, rawEdgeW]
   rfl
 
 private theorem computableInLogSpace_svCircuit {k : ℕ} (F : UniformBoolCREWFamily k) :

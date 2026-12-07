@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.UniformNC
 public import CslibFrontier.Computability.Complexity.Problems.FormulaValue
 import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Bitwise
@@ -24,20 +23,16 @@ directly on raw `n`-bit words, following [Buss][Buss1987Formula], [Buss][Buss199
 
 1. Exact arity-balance characterization of prefix De Morgan formula token streams.
 2. Heavy-path dyadic embedding into a fixed complete binary tree of height
-   `treeHeight n = 4 * logMaxToks n + 2` over the 4-element unary Boolean function monoid `T₂`.
-3. Non-recursive flat Boolean predicates (`validSyntax`, `nodeEvalB`, `evalSpec`) deciding
+   `4 * (Nat.size (n / 10 + 1) - 1) + 2` over the 4-element unary Boolean function monoid `T₂`.
+3. Non-recursive flat Boolean predicates (`validSyntax`, `evalSpec`) deciding
    outer/inner framing, prefix-token syntax, variable bounds, monotonicity, and heavy-path
    dyadic tree evaluation directly on raw `n`-bit words `w : BitString n`, proved equivalent to
    membership in `encFormulaValue '' FormulaValue` and `encFormulaValue '' MonotoneFormulaValue`.
 
 ## Main definitions
 
-* `Cslib.Circuits.Boolean.UniformNCFormulaBalance.dyadicK`: dyadic interval index assigned to a
-  heavy-path node.
 * `Cslib.Circuits.Boolean.UniformNCFormulaBalance.validSyntax`: flat Boolean predicate checking
   outer/inner framing, token validity, variable bounds, and prefix-arity balance.
-* `Cslib.Circuits.Boolean.UniformNCFormulaBalance.nodeEvalB`: bottom-up `T₂` evaluation over the
-  fixed complete binary tree of height `treeHeight n`.
 * `Cslib.Circuits.Boolean.UniformNCFormulaBalance.evalSpec`: full flat Boolean specification
   deciding `FormulaValue` (`monotone = false`) and `MonotoneFormulaValue` (`monotone = true`).
 
@@ -67,22 +62,16 @@ open Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity Turing.MultiTapeTM
 /-! ### Section 1: Pure sizing parameters and prefix-token balance geometry -/
 
 /-- Number of inner-frame positions scanned inside an `n`-bit input word. -/
-@[expose] def innerLen (n : ℕ) : ℕ := n / 2 + 1
+private def innerLen (n : ℕ) : ℕ := n / 2 + 1
 
 /-- Strict upper bound on the number of prefix tokens in any `n`-bit `encFormulaValue` word. -/
-@[expose] def maxToks (n : ℕ) : ℕ := n / 10 + 1
+private def maxToks (n : ℕ) : ℕ := n / 10 + 1
 
 /-- Log bound `K = Nat.size (maxToks n) - 1 = Nat.log 2 (maxToks n)`. -/
-@[expose] def logMaxToks (n : ℕ) : ℕ := Nat.size (maxToks n) - 1
+private def logMaxToks (n : ℕ) : ℕ := Nat.size (maxToks n) - 1
 
 /-- Height `D = 4 * K + 2` of the fixed complete binary evaluation tree. -/
-@[expose] def treeHeight (n : ℕ) : ℕ := 4 * logMaxToks n + 2
-
-/-- Binary bit-width `W = K + 3` covering all token counts and `2 * a + 2^q` arithmetic. -/
-@[expose] def tokBitWidth (n : ℕ) : ℕ := logMaxToks n + 3
-
-/-- Binary bit-width `W_T = Nat.size (innerLen n) + 1` covering inner-frame token indices. -/
-@[expose] def innerBitWidth (n : ℕ) : ℕ := Nat.size (innerLen n) + 1
+private def treeHeight (n : ℕ) : ℕ := 4 * logMaxToks n + 2
 
 private theorem maxToks_pos (n : ℕ) : 1 ≤ maxToks n := by
   dsimp only [maxToks]
@@ -387,13 +376,6 @@ private theorem t2Comp_const (g : Bool × Bool) (c : Bool) :
     t2Comp g (t2Const c) = t2Const (if c then g.2 else g.1) := by
   cases c <;> rfl
 
-/-- Node-level heavy-path data computed purely from a prefix token list `toks` (`F.tokens`) and
-variable assignment `v : BitString arity`, matching Layers 3–7 of the circuit bit-for-bit. -/
-private structure FormulaTreeData {arity : ℕ} (F : Formula Boolean.signature arity)
-    (v : BitString arity) where
-  /-- Prefix token array `F.tokens`. -/
-  toks : List FormulaToken := F.tokens
-
 /-- Subtree token count of a De Morgan formula (`F.tokens.length`). -/
 private def fTokLen {arity : ℕ} (F : Formula Boolean.signature arity) : ℕ :=
   F.tokens.length
@@ -546,7 +528,7 @@ private theorem lt_endTok_iff {arity : ℕ} (F : Formula Boolean.signature arity
     omega
 
 /-- Canonical dyadic interval index `⌈2 * a / 2 ^ q⌉` for heavy-path placement. -/
-@[expose] def dyadicK (a q : ℕ) : ℕ := (2 * a + 2 ^ q - 1) / 2 ^ q
+private def dyadicK (a q : ℕ) : ℕ := (2 * a + 2 ^ q - 1) / 2 ^ q
 
 private theorem dyadicK_interval {a b q : ℕ} (hlen : 2 ^ q ≤ b - a) :
     2 * a ≤ dyadicK a q * 2 ^ q ∧ (dyadicK a q + 1) * 2 ^ q ≤ 2 * b := by
@@ -1672,10 +1654,10 @@ private theorem evalTreeB_recEmbed_eq_eval {arity : ℕ} (D : ℕ) (v : BitStrin
 /-! ### Section 2: Outer/inner framing, 2-state `AC⁰` DFA, and `encFormulaValue` syntax -/
 
 /-- Exact framed bit length of `encFormulaToken (.input i)`. -/
-@[expose] def inputPatLen (i : ℕ) : ℕ := 5 + 2 * Nat.size i
+private def inputPatLen (i : ℕ) : ℕ := 5 + 2 * Nat.size i
 
 /-- Bit `k` of `frame (encFormulaToken (.input i))` for `k < inputPatLen i`. -/
-@[expose] def inputPatBit (i k : ℕ) : Bool :=
+private def inputPatBit (i k : ℕ) : Bool :=
   if k = 0 then true
   else if k = 1 then false
   else if k = 2 then true
@@ -1759,15 +1741,15 @@ private theorem ofFn_inputPatBit (i : ℕ) :
       exact (frame_getElem_last i.bits).symm
 
 /-- Fixed framed bit pattern for `.const false`. -/
-@[expose] def patConst0 : List Bool := [true, false, true, false, true, false, false]
+private def patConst0 : List Bool := [true, false, true, false, true, false, false]
 /-- Fixed framed bit pattern for `.const true`. -/
-@[expose] def patConst1 : List Bool := [true, false, true, false, true, true, false]
+private def patConst1 : List Bool := [true, false, true, false, true, true, false]
 /-- Fixed framed bit pattern for `.not`. -/
-@[expose] def patNot : List Bool := [true, true, true, false, false]
+private def patNot : List Bool := [true, true, true, false, false]
 /-- Fixed framed bit pattern for `.and`. -/
-@[expose] def patAnd : List Bool := [true, true, true, true, true, false, false]
+private def patAnd : List Bool := [true, true, true, true, true, false, false]
 /-- Fixed framed bit pattern for `.or`. -/
-@[expose] def patOr : List Bool := [true, true, true, true, true, true, false]
+private def patOr : List Bool := [true, true, true, true, true, true, false]
 
 private theorem pat_eq_frame :
     patConst0 = delimit (encFormulaToken (.const false)) ∧
@@ -1950,19 +1932,18 @@ private theorem exists_chunks_of_dfaEnd :
               Option.toList_some, List.append_assoc]
             rfl
           have ht0 : T[2 * p]'h2p = true := by
-            have := heven_t p (by omega)
-            simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2p] using this
+            simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2p] using
+              heven_t p (by omega)
           rw [htk, List.foldl_append, ihp (by omega), ht0]
           simp [dfaStep]
       rcases Nat.even_or_odd' (k - 1) with ⟨p, hp | hp⟩
-      · have := heven_t p (by omega)
-        rw [← hp, hlast] at this; cases this
+      · exact Bool.false_ne_true (hlast.symm.trans (hp ▸ heven_t p (by omega)))
       · have h2p : 2 * p < T.length := by omega
         have htk : T.take (k - 1) = T.take (2 * p) ++ [T[2 * p]'h2p] := by
           rw [hp, List.take_add_one, List.getElem?_eq_getElem h2p, Option.toList_some]
         have ht0 : T[2 * p]'h2p = true := by
-          have := heven_t p (by omega)
-          simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2p] using this
+          simpa [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem h2p] using
+            heven_t p (by omega)
         rw [htk, List.foldl_append, hfold_even p (by omega), ht0] at hprev
         simp [dfaStep] at hprev
     classical
@@ -1972,11 +1953,13 @@ private theorem exists_chunks_of_dfaEnd :
       Bool.eq_true_of_not_eq_false fun hf => Nat.find_min hex_end hq ⟨by omega, hf⟩
     let c : List Bool := List.ofFn fun q : Fin p => T.getD (2 * q.val + 1) false
     have hpre_eq : T.take (2 * p + 1) = delimit c := by
-      refine List.ext_getElem (by rw [List.length_take, length_delimit, List.length_ofFn]; omega)
-        fun i hi _ => ?_
+      refine List.ext_getElem ?_ fun i hi _ => ?_
+      · rw [List.length_take, length_delimit, List.length_ofFn]
+        omega
       rw [List.getElem_take]
       have hilt : i < 2 * p + 1 := by
-        rw [List.length_take] at hi; omega
+        rw [List.length_take] at hi
+        omega
       have hit : i < T.length := by omega
       have hget_i : T[i]'hit = T.getD i false := by
         simp [List.getD_eq_getElem?_getD, List.getElem?_eq_getElem hit]
@@ -1985,11 +1968,9 @@ private theorem exists_chunks_of_dfaEnd :
       · by_cases hqp : q < p
         · rw [hp_min q hqp]
           exact (frame_getElem_even c (by rw [List.length_ofFn]; exact hqp)).symm
-        · have hqe : q = p := by omega
-          subst hqe
+        · obtain rfl : q = p := by omega
           rw [hp.2]
-          have hclen : c.length = p := List.length_ofFn
-          exact (by simpa only [hclen] using (frame_getElem_last c).symm)
+          simpa only [c, List.length_ofFn] using (frame_getElem_last c).symm
       · have hqp : q < p := by omega
         rw [frame_getElem_odd c (by rw [List.length_ofFn]; exact hqp), List.getElem_ofFn]
     have hsplit : T = delimit c ++ T.drop (2 * p + 1) := by
@@ -2023,223 +2004,223 @@ private theorem exists_chunks_of_dfaEnd :
 /-! ### Section 3: Flat non-recursive Boolean specification matching Layers 0–8 -/
 
 /-- Input bit lookup `w[k]` with default `false` out of range. -/
-@[expose] def wBit {n : ℕ} (w : BitString n) (k : ℕ) : Bool :=
+private def wBit {n : ℕ} (w : BitString n) (k : ℕ) : Bool :=
   (List.ofFn w).getD k false
 
 /-- Layer 0: all outer frame mark bits `w[2 * j]` for `j < t` are `true`. -/
-@[expose] def allMarks {n : ℕ} (w : BitString n) (t : ℕ) : Bool :=
+private def allMarks {n : ℕ} (w : BitString n) (t : ℕ) : Bool :=
   (List.range t).all fun j => decide (2 * j < n) && wBit w (2 * j)
 
 /-- Layer 0: `t` is the exact inner-frame length `Tlen` (first `false` mark at `2 * t`). -/
-@[expose] def isTlen {n : ℕ} (w : BitString n) (t : ℕ) : Bool :=
+private def isTlen {n : ℕ} (w : BitString n) (t : ℕ) : Bool :=
   decide (2 * t < n) && allMarks w t && !(wBit w (2 * t))
 
 /-- Layer 0: `w` begins with a validly terminated outer `frame`. -/
-@[expose] def validOuter {n : ℕ} (w : BitString n) : Bool :=
+private def validOuter {n : ℕ} (w : BitString n) : Bool :=
   (List.range (innerLen n)).any (isTlen w)
 
 /-- Layer 0: inner-frame position `j` lies strictly before `Tlen`. -/
-@[expose] def inT {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def inT {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   validOuter w && decide (2 * j + 1 < n) && allMarks w (j + 1)
 
 /-- Layer 0: inner-frame bit `T[j]` (zeroed when `¬ inT w j`). -/
-@[expose] def tBit {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def tBit {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   inT w j && wBit w (2 * j + 1)
 
 /-- Layer 0: variable index `i` is strictly less than the input assignment arity. -/
-@[expose] def ltArity {n : ℕ} (w : BitString n) (i : ℕ) : Bool :=
+private def ltArity {n : ℕ} (w : BitString n) (i : ℕ) : Bool :=
   (List.range (innerLen n)).any fun t => isTlen w t && decide (2 * t + 1 + i < n)
 
 /-- Layer 0: input assignment bit `v[i]` (zeroed when `¬ ltArity w i`). -/
-@[expose] def vBit {n : ℕ} (w : BitString n) (i : ℕ) : Bool :=
+private def vBit {n : ℕ} (w : BitString n) (i : ℕ) : Bool :=
   (List.range (innerLen n)).any fun t =>
     isTlen w t && decide (2 * t + 1 + i < n) && wBit w (2 * t + 1 + i)
 
 /-- Layer 1: `AC⁰` parity-of-leading-ones inner-frame DFA state at position `j`. -/
-@[expose] def dfaState {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def dfaState {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   inT w j && (List.range j).any fun r =>
     decide ((j - r) % 2 = 1) && (decide (r = 0) || !(tBit w (r - 1))) &&
       (List.range (j - r)).all fun d => tBit w (r + d)
 
 /-- Layer 1: position `j` is a token frame terminator. -/
-@[expose] def isTokEnd {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def isTokEnd {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   inT w j && !(dfaState w j) && !(tBit w j)
 
 /-- Layer 1: the inner bitstring `T` is nonempty and ends cleanly on a token terminator. -/
-@[expose] def validInner {n : ℕ} (w : BitString n) : Bool :=
+private def validInner {n : ℕ} (w : BitString n) : Bool :=
   validOuter w && (List.range (innerLen n)).any fun t =>
     isTlen w t && decide (0 < t) && isTokEnd w (t - 1)
 
 /-- Layer 1: position `j` is the first bit of a framed token in `T`. -/
-@[expose] def isTokStart {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def isTokStart {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   inT w j && (decide (j = 0) || isTokEnd w (j - 1))
 
 /-- Layer 1: token starting at `j` matches a fixed framed pattern `pat`. -/
-@[expose] def matchPatAt {n : ℕ} (w : BitString n) (j : ℕ) (pat : List Bool) : Bool :=
+private def matchPatAt {n : ℕ} (w : BitString n) (j : ℕ) (pat : List Bool) : Bool :=
   isTokStart w j && decide (j + pat.length ≤ innerLen n) && inT w (j + pat.length - 1) &&
     (List.range pat.length).all fun k => tBit w (j + k) == pat.getD k false
 
 /-- Layer 1: token starting at `j` encodes `.const false`. -/
-@[expose] def isConst0At {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patConst0
+private def isConst0At {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patConst0
 /-- Layer 1: token starting at `j` encodes `.const true`. -/
-@[expose] def isConst1At {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patConst1
+private def isConst1At {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patConst1
 /-- Layer 1: token starting at `j` encodes `.not`. -/
-@[expose] def isNotAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patNot
+private def isNotAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patNot
 /-- Layer 1: token starting at `j` encodes `.and`. -/
-@[expose] def isAndAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patAnd
+private def isAndAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patAnd
 /-- Layer 1: token starting at `j` encodes `.or`. -/
-@[expose] def isOrAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patOr
+private def isOrAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool := matchPatAt w j patOr
 
 /-- Layer 1: token starting at `j` validly encodes `.input i` with `i < arity`. -/
-@[expose] def isInputAt {n : ℕ} (w : BitString n) (j i : ℕ) : Bool :=
+private def isInputAt {n : ℕ} (w : BitString n) (j i : ℕ) : Bool :=
   isTokStart w j && ltArity w i && decide (j + inputPatLen i ≤ innerLen n) &&
     inT w (j + inputPatLen i - 1) &&
     (List.range (inputPatLen i)).all fun k => tBit w (j + k) == inputPatBit i k
 
 /-- Layer 1: token starting at `j` validly encodes some in-range `.input i`. -/
-@[expose] def isAnyInputAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def isAnyInputAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   (List.range n).any (isInputAt w j)
 
 /-- Layer 1: token starting at `j` encodes a leaf (`.const b` or valid `.input i`). -/
-@[expose] def isLeafAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def isLeafAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   isConst0At w j || isConst1At w j || isAnyInputAt w j
 
 /-- Layer 1: Boolean value of a leaf token starting at `j` (reading `vBit` for `.input i`). -/
-@[expose] def leafValAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
+private def leafValAt {n : ℕ} (w : BitString n) (j : ℕ) : Bool :=
   isConst1At w j || (List.range n).any fun i => isInputAt w j i && vBit w i
 
 /-- Layer 1: every framed token in `T` is a valid `FormulaToken` with in-range variable index. -/
-@[expose] def allToksValid {n : ℕ} (w : BitString n) : Bool :=
+private def allToksValid {n : ℕ} (w : BitString n) : Bool :=
   (List.range (innerLen n)).all fun j =>
     !(isTokStart w j) || isLeafAt w j || isNotAt w j || isAndAt w j || isOrAt w j
 
 /-- Layer 1: no `.not` token appears in `T`. -/
-@[expose] def noNotTok {n : ℕ} (w : BitString n) : Bool :=
+private def noNotTok {n : ℕ} (w : BitString n) : Bool :=
   (List.range (innerLen n)).all fun j => !(isNotAt w j)
 
 /-- Layer 2: number of token starts strictly before `j`. -/
-@[expose] def tokIdx {n : ℕ} (w : BitString n) (j : ℕ) : ℕ :=
+private def tokIdx {n : ℕ} (w : BitString n) (j : ℕ) : ℕ :=
   (List.range j).countP (isTokStart w)
 
 /-- Layer 2: total number of framed tokens in `T`. -/
-@[expose] def totalToks {n : ℕ} (w : BitString n) : ℕ :=
+private def totalToks {n : ℕ} (w : BitString n) : ℕ :=
   (List.range (innerLen n)).countP (isTokStart w)
 
 /-- Layer 2: token index `u` starts at inner-frame offset `j`. -/
-@[expose] def atTok {n : ℕ} (w : BitString n) (u j : ℕ) : Bool :=
+private def atTok {n : ℕ} (w : BitString n) (u j : ℕ) : Bool :=
   isTokStart w j && decide (tokIdx w j = u)
 
 /-- Layer 2: token index `u` is present in the framed token stream. -/
-@[expose] def tokActive {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def tokActive {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   (List.range (innerLen n)).any (atTok w u)
 
 /-- Layer 2: token index `u` is a leaf token. -/
-@[expose] def tokLeaf {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def tokLeaf {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   (List.range (innerLen n)).any fun j => atTok w u j && isLeafAt w j
 
 /-- Layer 2: Boolean value of leaf token index `u`. -/
-@[expose] def tokLeafVal {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def tokLeafVal {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   (List.range (innerLen n)).any fun j => atTok w u j && leafValAt w j
 
 /-- Layer 2: token index `u` is a `.not` gate. -/
-@[expose] def tokNot {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def tokNot {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   (List.range (innerLen n)).any fun j => atTok w u j && isNotAt w j
 
 /-- Layer 2: token index `u` is an `.and` gate. -/
-@[expose] def tokAnd {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def tokAnd {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   (List.range (innerLen n)).any fun j => atTok w u j && isAndAt w j
 
 /-- Layer 2: token index `u` is an `.or` gate. -/
-@[expose] def tokOr {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def tokOr {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   (List.range (innerLen n)).any fun j => atTok w u j && isOrAt w j
 
 /-- Layer 2: token index `u` is a binary gate (`.and` or `.or`). -/
-@[expose] def tokBin {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def tokBin {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   tokAnd w u || tokOr w u
 
 /-- Layer 3: non-negative shifted balance sum on token slice `[u, v)`. -/
-@[expose] def balSum {n : ℕ} (w : BitString n) (u v : ℕ) : ℕ :=
+private def balSum {n : ℕ} (w : BitString n) (u v : ℕ) : ℕ :=
   (List.range (v - u)).foldl
     (fun acc d => acc + (tokBin w (u + d)).toNat + (!(tokLeaf w (u + d))).toNat) 0
 
 /-- Layer 3: shifted arity-balance sum on `[u, v)` is at least `v - u`. -/
-@[expose] def balGe {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
+private def balGe {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
   decide (v - u ≤ balSum w u v)
 
 /-- Layer 3: shifted arity-balance sum on `[u, v)` equals `(v - u) - 1` (subtree boundary). -/
-@[expose] def balDropOne {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
+private def balDropOne {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
   decide (balSum w u v + 1 = v - u)
 
 /-- Layer 3: compacted token stream is a nonempty balanced prefix formula of size `< maxToks n`. -/
-@[expose] def validPrefix {n : ℕ} (w : BitString n) : Bool :=
+private def validPrefix {n : ℕ} (w : BitString n) : Bool :=
   (List.range (maxToks n)).any fun m' =>
     let m := m' + 1
     decide (totalToks w = m) && balDropOne w 0 m &&
       (List.range m').all fun u' => balGe w 0 (u' + 1)
 
 /-- Full syntactic validity predicate deciding `List.ofFn w ∈ Set.range encFormulaValue`. -/
-@[expose] def validSyntax {n : ℕ} (w : BitString n) : Bool :=
+def validSyntax {n : ℕ} (w : BitString n) : Bool :=
   validOuter w && validInner w && allToksValid w && validPrefix w
 
 /-- Layer 3: `e` is the exclusive token end offset of subformula `u`. -/
-@[expose] def isEndTok {n : ℕ} (w : BitString n) (u e : ℕ) : Bool :=
+private def isEndTok {n : ℕ} (w : BitString n) (u e : ℕ) : Bool :=
   tokActive w u && decide (u < e ∧ e ≤ maxToks n) && balDropOne w u e &&
     (List.range (e - u - 1)).all fun d => balGe w u (u + 1 + d)
 
 /-- Layer 3: token `u` is an ancestor of token `v` (`u ≤ v < endTok u`). -/
-@[expose] def isAnc {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
+private def isAnc {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
   tokActive w u && tokActive w v && decide (u ≤ v ∧ v < maxToks n) &&
     (List.range (v - u)).all fun d => balGe w u (u + 1 + d)
 
 /-- Layer 3: `Nat.log 2 (size u) = r`. -/
-@[expose] def rEq {n : ℕ} (w : BitString n) (u r : ℕ) : Bool :=
+private def rEq {n : ℕ} (w : BitString n) (u r : ℕ) : Bool :=
   (List.range (maxToks n + 1)).any fun e => isEndTok w u e && decide (Nat.log 2 (e - u) = r)
 
 /-- Layer 3: binary node `u` has left child at least as large as its right child. -/
-@[expose] def leftHeavier {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
+private def leftHeavier {n : ℕ} (w : BitString n) (u : ℕ) : Bool :=
   tokBin w u && (List.range (maxToks n + 1)).any fun e1 =>
     isEndTok w (u + 1) e1 && (List.range (maxToks n + 1)).any fun e2 =>
       isEndTok w u e2 && decide (e1 < e2 ∧ e2 - u ≤ 2 * (e1 - (u + 1)) + 1)
 
 /-- Layer 3: `v` is the light child of binary node `u`. -/
-@[expose] def isLightChild {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
+private def isLightChild {n : ℕ} (w : BitString n) (u v : ℕ) : Bool :=
   tokBin w u && decide (u < v ∧ v < maxToks n) &&
     ((leftHeavier w u && isEndTok w (u + 1) v) || (!(leftHeavier w u) && decide (v = u + 1)))
 
 /-- Layer 3: `h` is a heavy-chain head (`h = 0` or `h` is the light child of its parent). -/
-@[expose] def isHead {n : ℕ} (w : BitString n) (h : ℕ) : Bool :=
+private def isHead {n : ℕ} (w : BitString n) (h : ℕ) : Bool :=
   tokActive w h && (decide (h = 0) || (List.range h).any fun u => isLightChild w u h)
 
 /-- Layer 3: weight exponent `q(x) = Nat.log 2 (size (light x))` (`0` for unary/leaf). -/
-@[expose] def qEq {n : ℕ} (w : BitString n) (x q : ℕ) : Bool :=
+private def qEq {n : ℕ} (w : BitString n) (x q : ℕ) : Bool :=
   (!(tokBin w x) && tokActive w x && decide (q = 0)) ||
     (tokBin w x && (List.range (maxToks n)).any fun v => isLightChild w x v && rEq w v q)
 
 /-- Layer 4: `h` is a heavy-chain-head ancestor of `u`. -/
-@[expose] def headAnc {n : ℕ} (w : BitString n) (h u : ℕ) : Bool :=
+private def headAnc {n : ℕ} (w : BitString n) (h u : ℕ) : Bool :=
   isHead w h && isAnc w h u
 
 /-- Layer 4: number of proper heavy-chain-head ancestors strictly above `h`. -/
-@[expose] def headDepth {n : ℕ} (w : BitString n) (h : ℕ) : ℕ :=
+private def headDepth {n : ℕ} (w : BitString n) (h : ℕ) : ℕ :=
   (List.range h).countP fun h0 => headAnc w h0 h
 
 /-- Layer 4: `h` is the unique heavy-chain head of node `x`. -/
-@[expose] def isChainHead {n : ℕ} (w : BitString n) (x h : ℕ) : Bool :=
+private def isChainHead {n : ℕ} (w : BitString n) (x h : ℕ) : Bool :=
   headAnc w h x && (List.range (x - h)).all fun d => !(headAnc w (h + 1 + d) x)
 
 /-- Layer 4: telescoping bit-offset `off(h) = r(0) - r(h) + 3 * headDepth h` equals `o`. -/
-@[expose] def offEq {n : ℕ} (w : BitString n) (h o : ℕ) : Bool :=
+private def offEq {n : ℕ} (w : BitString n) (h o : ℕ) : Bool :=
   isHead w h && (List.range (logMaxToks n + 1)).any fun r0 =>
     rEq w 0 r0 && (List.range (r0 + 1)).any fun rh =>
       rEq w h rh && decide (r0 - rh ≤ o ∧ (o - (r0 - rh)) % 3 = 0 ∧
         headDepth w h = (o - (r0 - rh)) / 3)
 
 /-- Layer 4: bit-offset of `x`'s own chain-head equals `o`. -/
-@[expose] def xOffEq {n : ℕ} (w : BitString n) (x o : ℕ) : Bool :=
+private def xOffEq {n : ℕ} (w : BitString n) (x o : ℕ) : Bool :=
   (List.range (x + 1)).any fun h => isChainHead w x h && offEq w h o
 
 /-- Layer 4: relative bit `δ` inside node `x`'s own heavy-chain dyadic segment. -/
-@[expose] def relBit {n : ℕ} (w : BitString n) (x δ : ℕ) : Bool :=
+private def relBit {n : ℕ} (w : BitString n) (x δ : ℕ) : Bool :=
   (List.range (x + 1)).any fun h => isChainHead w x h &&
     (List.range (maxToks n + 1)).any fun eh => isEndTok w h eh &&
       (List.range (maxToks n + 1)).any fun ex => isEndTok w x ex &&
@@ -2248,12 +2229,12 @@ private theorem exists_chunks_of_dfaEnd :
           (dyadicK ((eh - h) - (ex - x)) q).testBit (Nat.log 2 (eh - h) + 1 - q - δ)
 
 /-- Layer 4: bit `t` of node `x`'s shifted segment in `π`. -/
-@[expose] def segBitAt {n : ℕ} (w : BitString n) (x t : ℕ) : Bool :=
+private def segBitAt {n : ℕ} (w : BitString n) (x t : ℕ) : Bool :=
   (List.range (t + 1)).any fun o =>
     xOffEq w x o && decide (t - o < logMaxToks n + 2) && relBit w x (t - o)
 
 /-- Layer 4: total bit-length of `π(u)` equals `d`. -/
-@[expose] def pathLenEq {n : ℕ} (w : BitString n) (u d : ℕ) : Bool :=
+private def pathLenEq {n : ℕ} (w : BitString n) (u d : ℕ) : Bool :=
   (List.range (treeHeight n + 1)).any fun o => xOffEq w u o &&
     (List.range (u + 1)).any fun h => isChainHead w u h &&
       (List.range (logMaxToks n + 1)).any fun rh => rEq w h rh &&
@@ -2261,42 +2242,42 @@ private theorem exists_chunks_of_dfaEnd :
           decide (o + (rh + 2 - q) = d)
 
 /-- Layer 5: node `x` contributes a chain segment to `π(u)`. -/
-@[expose] def inPathSeg {n : ℕ} (w : BitString n) (u x : ℕ) : Bool :=
+private def inPathSeg {n : ℕ} (w : BitString n) (u x : ℕ) : Bool :=
   tokActive w u && decide (x ≤ u) &&
     (decide (x = u) || (tokBin w x && (List.range (u + 1)).any fun h' =>
       isLightChild w x h' && isAnc w h' u))
 
 /-- Layer 5: bit `t` of node `u`'s path `π(u)`. -/
-@[expose] def pathBit {n : ℕ} (w : BitString n) (u t : ℕ) : Bool :=
+private def pathBit {n : ℕ} (w : BitString n) (u t : ℕ) : Bool :=
   (List.range (u + 1)).any fun x => inPathSeg w u x && segBitAt w x t
 
 /-- Layer 6: token `u` lands at complete-binary-tree node `(d, q)` (`q < 2 ^ d`). -/
-@[expose] def matchesNode {n : ℕ} (w : BitString n) (d q u : ℕ) : Bool :=
+private def matchesNode {n : ℕ} (w : BitString n) (d q u : ℕ) : Bool :=
   pathLenEq w u d && (List.range d).all fun t => pathBit w u t == q.testBit (d - 1 - t)
 
 /-- Layer 6: tree node `(d, q)` is tagged with a `false`-evaluating leaf. -/
-@[expose] def tagConst0 {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
+private def tagConst0 {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
   (List.range (maxToks n)).any fun u => matchesNode w d q u && tokLeaf w u && !(tokLeafVal w u)
 
 /-- Layer 6: tree node `(d, q)` is tagged with a `true`-evaluating leaf. -/
-@[expose] def tagConst1 {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
+private def tagConst1 {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
   (List.range (maxToks n)).any fun u => matchesNode w d q u && tokLeaf w u && tokLeafVal w u
 
 /-- Layer 6: tree node `(d, q)` is tagged with a `.not` gate. -/
-@[expose] def tagNot {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
+private def tagNot {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
   (List.range (maxToks n)).any fun u => matchesNode w d q u && tokNot w u
 
 /-- Layer 6: tree node `(d, q)` is tagged with an `.and` gate. -/
-@[expose] def tagAnd {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
+private def tagAnd {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
   (List.range (maxToks n)).any fun u => matchesNode w d q u && tokAnd w u
 
 /-- Layer 6: tree node `(d, q)` is tagged with an `.or` gate. -/
-@[expose] def tagOr {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
+private def tagOr {n : ℕ} (w : BitString n) (d q : ℕ) : Bool :=
   (List.range (maxToks n)).any fun u => matchesNode w d q u && tokOr w u
 
 /-- Layer 7: bottom-up `T₂` evaluation on the fixed height-`treeHeight n` complete binary tree,
 matching the 6-depth De Morgan node gadget gate-for-gate. -/
-@[expose] def nodeEvalB {n : ℕ} (w : BitString n) : (lvl q : ℕ) → Bool × Bool
+private def nodeEvalB {n : ℕ} (w : BitString n) : (lvl q : ℕ) → Bool × Bool
   | 0, q =>
       let d := treeHeight n
       let c0 := tagConst0 w d q
@@ -2319,7 +2300,7 @@ matching the 6-depth De Morgan node gadget gate-for-gate. -/
        (c1 || or_ || (ad && L.1)) || (!hasTag && comp1))
 
 /-- Layer 8: full flat specification output (monotone when `monotone = true`). -/
-@[expose] def evalSpec (monotone : Bool) {n : ℕ} (w : BitString n) : Bool :=
+def evalSpec (monotone : Bool) {n : ℕ} (w : BitString n) : Bool :=
   validSyntax w && (!monotone || noNotTok w) && (nodeEvalB w (treeHeight n) 0).1
 
 /-! ### Section 4: Exactness of syntax validation and flat heavy-path evaluation -/
@@ -4595,30 +4576,14 @@ private theorem ValidCtx.bin_heavy_light_props {n : ℕ} {w : BitString n} {x : 
   obtain ⟨_, _, _, hend_cur⟩ := subformulaAt_bin_children_bounds x.formula hcur hop hSc
   have hpos_l := fTokLen_pos lightF
   dsimp only [fTokLen] at hpos_l
-  have huH_lt : uH < x.formula.tokens.length := by
-    dsimp only [uH]
+  have hHL : uH < x.formula.tokens.length ∧ uL < x.formula.tokens.length ∧
+      subformulaAt x.formula uH = heavyF ∧ subformulaAt x.formula uL = lightF ∧
+      (cur < uL ∧ uL < endTok x.formula cur) ∧ (cur < uH ∧ uH < endTok x.formula cur) := by
+    dsimp only [uH, uL, heavyF, lightF]
     split_ifs
-    · exact hl_lt
-    · rw [hendL]
-      exact hr_lt
-  have huL_lt : uL < x.formula.tokens.length := by
-    dsimp only [uL]
-    split_ifs
-    · rw [hendL]
-      exact hr_lt
-    · exact hl_lt
-  have hsubH : subformulaAt x.formula uH = heavyF := by
-    dsimp only [uH, heavyF]
-    split_ifs
-    · exact hsubL
-    · rw [hendL]
-      exact hsubR
-  have hsubLi : subformulaAt x.formula uL = lightF := by
-    dsimp only [uL, lightF]
-    split_ifs
-    · rw [hendL]
-      exact hsubR
-    · exact hsubL
+    · exact ⟨hl_lt, hendL ▸ hr_lt, hsubL, hendL ▸ hsubR, by omega, by omega⟩
+    · exact ⟨hendL ▸ hr_lt, hl_lt, hendL ▸ hsubR, hsubL, by omega, by omega⟩
+  obtain ⟨huH_lt, huL_lt, hsubH, hsubLi, huL_in, huH_in⟩ := hHL
   have hlc_cur : isLightChild w cur uL = true := (c.isLightChild_iff cur uL).mpr
     ⟨hcur, op, hop, args, hSc, by
       dsimp only [uL, isLH, arg0, arg1]
@@ -4669,8 +4634,7 @@ private theorem ValidCtx.bin_heavy_light_props {n : ℕ} {w : BitString n} {x : 
     hq_lt_rS, htag_eq, hchain_eq,
     c.headDepth_of_lightChild (lt_of_le_of_lt hcur_ge hcur_lt_L) hcur_ge hlc_cur hhead₀
       ((c.isAnc_iff u₀ cur).mpr ⟨hu₀, hcur, hcur_ge, hcur_lt⟩) hno_head,
-    by dsimp only [uL]; split_ifs <;> omega,
-    by dsimp only [uH]; split_ifs <;> omega,
+    huL_in, huH_in,
     c.bin_noHead_heavy hcur hno_head hop args hSc, ?_⟩
   intro u hu1 hu2
   by_cases hu_l : u < endTok x.formula (cur + 1)
@@ -4782,13 +4746,8 @@ private theorem ValidCtx.chain_bin_step {n : ℕ} {w : BitString n} {x : Formula
   obtain ⟨huH_lt, huL_lt, hsubH, hsubLi, hlc_cur, hhead_uL, hq_cur_val, hlen_Sc, hlight_half,
     hq_lt_rS, htag_eq, hchain_eq, hhd_uL, huL_in_c, huH_in_c, hno_hH, hpart_u⟩ :=
     c.bin_heavy_light_props hu₀ hcur hcur_ge hcur_lt hsz hcsz hhead₀ hno_head hop args hSc
-  change uH < x.formula.tokens.length at huH_lt
-  change uL < x.formula.tokens.length at huL_lt
   change subformulaAt x.formula uH = heavyF at hsubH
   change subformulaAt x.formula uL = lightF at hsubLi
-  change isLightChild w cur uL = true at hlc_cur
-  change isHead w uL = true at hhead_uL
-  change ∀ q, qEq w cur q = true ↔ q = Nat.log 2 lightF.tokens.length at hq_cur_val
   change csz = 1 + heavyF.tokens.length + lightF.tokens.length at hlen_Sc
   change 2 * lightF.tokens.length < csz at hlight_half
   change Nat.log 2 lightF.tokens.length < rS at hq_lt_rS
@@ -4798,9 +4757,6 @@ private theorem ValidCtx.chain_bin_step {n : ℕ} {w : BitString n} {x : Formula
   change headDepth w uL = headDepth w u₀ + 1 at hhd_uL
   change cur < uL ∧ uL < endTok x.formula cur at huL_in_c
   change cur < uH ∧ uH < endTok x.formula cur at huH_in_c
-  change ∀ h', u₀ < h' → h' ≤ uH → headAnc w h' uH = false at hno_hH
-  change ∀ u, cur < u → u < endTok x.formula cur →
-    (uH ≤ u ∧ u < endTok x.formula uH) ∨ (uL ≤ u ∧ u < endTok x.formula uL) at hpart_u
   have hpos_l := fTokLen_pos lightF
   dsimp only [fTokLen] at hpos_l
   have hrS_le_r0 : rS ≤ Nat.log 2 x.formula.tokens.length := Nat.log_mono_right (by
@@ -4813,8 +4769,8 @@ private theorem ValidCtx.chain_bin_step {n : ℕ} {w : BitString n} {x : Formula
     dsimp only [endTok] at hcur_lam
     omega
   obtain ⟨hplen, hseg_cur, hpbit⟩ :=
-    c.cur_path_spec hu₀ hcur hcur_ge hcur_lt hhead₀ (by rw [hsz]; exact hbp_len)
-      hno_head hno_seg (hbp_bits cur hcur_ge hcur_lt) hq_cur_val (by rw [hsz]; exact hq_lt_rS.le)
+    c.cur_path_spec hu₀ hcur hcur_ge hcur_lt hhead₀ (hsz ▸ hbp_len)
+      hno_head hno_seg (hbp_bits cur hcur_ge hcur_lt) hq_cur_val (hsz ▸ hq_lt_rS.le)
   have hsz_a : (subformulaAt x.formula u₀).tokens.length -
       (subformulaAt x.formula cur).tokens.length = a := by
     dsimp only [a, S]
@@ -4836,20 +4792,21 @@ private theorem ValidCtx.chain_bin_step {n : ℕ} {w : BitString n} {x : Formula
   obtain ⟨hwalk_u, hwalk_e⟩ := ihc heavyF.tokens.length (by omega) uH huH_lt (by omega) (by omega)
     (by rw [hsubH]) hno_hH (c.noSeg_of_noHead hno_hH)
   have haH : S.tokens.length - heavyF.tokens.length = a + 1 + lightF.tokens.length := by
-    have : csz ≤ S.tokens.length := by dsimp only [S]; omega
+    have : csz ≤ S.tokens.length := by
+      dsimp only [S]
+      omega
     omega
   rw [hsubH, haH] at hwalk_u hwalk_e
   refine ⟨fun u hu1 hu2 => ?_, fun item hmem e he => ?_⟩
   · by_cases hue : u = cur
     · subst hue
-      exact ⟨p_cur, ⟨.bin isOrB a lightF, by rw [hchain_eq]; exact List.mem_cons_self,
+      exact ⟨p_cur, ⟨.bin isOrB a lightF, hchain_eq ▸ List.mem_cons_self,
         Or.inl (by simp [htag_eq, p_cur, rS, chainItemA, chainItemQ])⟩, hplen, hpbit⟩
     · rcases hpart_u u (by omega) hu2 with ⟨hH1, hH2⟩ | ⟨hL1, hL2⟩
       · obtain ⟨p, ⟨it, hit_m, hp_it⟩, hp_len, hp_bit⟩ := hwalk_u u hH1 hH2
-        exact ⟨p, ⟨it, by rw [hchain_eq]; exact List.mem_cons_of_mem _ hit_m, hp_it⟩,
-          hp_len, hp_bit⟩
+        exact ⟨p, ⟨it, hchain_eq ▸ List.mem_cons_of_mem _ hit_m, hp_it⟩, hp_len, hp_bit⟩
       · obtain ⟨p, hp_mem, hp_len, hp_bit⟩ := hlight_ih.1 u hL1 hL2
-        exact ⟨p, ⟨.bin isOrB a lightF, by rw [hchain_eq]; exact List.mem_cons_self,
+        exact ⟨p, ⟨.bin isOrB a lightF, hchain_eq ▸ List.mem_cons_self,
           Or.inr ⟨isOrB, a, lightF, rfl, hp_mem⟩⟩, hp_len, hp_bit⟩
   · rw [hchain_eq, List.mem_cons] at hmem
     rcases hmem with rfl | hmem_tail

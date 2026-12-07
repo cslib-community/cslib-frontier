@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalan
 /-!
 # Tests for `CslibFrontier.Computability.Circuit.Boolean.UniformNC.FormulaBalance`
 
-Concrete witnesses exercising the sizing parameters, malformed empty-word rejection,
+Concrete witnesses exercising malformed empty-word rejection,
 `validSyntax_eq_true_iff`, `evalSpec_eq_true_iff`, and `evalSpec_monotone_eq_true_iff`
 on positive monotone, positive non-monotone, and negative valid-syntax formula instances.
 -/
@@ -44,14 +44,23 @@ def nonMonotoneInst : FormulaValueInstance :=
 def falseAndInst : FormulaValueInstance :=
   ⟨2, Formula.and (.input 0) (.input 1), ![true, false]⟩
 
-example : innerLen 20 = 11 ∧ maxToks 20 = 3 ∧ logMaxToks 20 = 1 ∧ treeHeight 20 = 6 ∧
-    dyadicK 3 1 = 3 := by
-  decide
-
 example : validSyntax (Fin.elim0 : BitString 0) = false ∧
     evalSpec false (Fin.elim0 : BitString 0) = false ∧
     evalSpec true (Fin.elim0 : BitString 0) = false := by
-  decide
+  have hne : ∀ x : FormulaValueInstance,
+      encFormulaValue x ≠ List.ofFn (Fin.elim0 : BitString 0) := by
+    intro x hx
+    have hlen := congrArg List.length hx
+    simp only [encFormulaValue_apply, List.length_append, Turing.MultiTapeTM.length_delimit,
+      List.length_ofFn] at hlen
+    omega
+  refine ⟨?_, ?_, ?_⟩
+  · rw [Bool.eq_false_iff, ne_eq, validSyntax_eq_true_iff]
+    rintro ⟨x, hx⟩; exact hne x hx
+  · rw [Bool.eq_false_iff, ne_eq, evalSpec_eq_true_iff]
+    rintro ⟨x, -, hx⟩; exact hne x hx
+  · rw [Bool.eq_false_iff, ne_eq, evalSpec_monotone_eq_true_iff]
+    rintro ⟨x, -, hx⟩; exact hne x hx
 
 /-- Positive monotone witness satisfies syntax, general, and monotone evaluation specs. -/
 theorem monotoneAndInst_spec :

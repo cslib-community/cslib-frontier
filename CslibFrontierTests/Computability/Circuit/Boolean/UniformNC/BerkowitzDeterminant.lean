@@ -89,14 +89,4 @@ example :
       | tail _ hstep _ => cases hstep
     exact absurd (hmem 0 1 h) (by decide)
 
-/-- Public `LogspaceUniformNC 2`, `DSPACE((log₂ n)²)`, and `NL`-hardness headlines. -/
-example :
-    boolMatDetZero ∈ LogspaceUniformNC 2 ∧
-    intMatDetZero ∈ LogspaceUniformNC 2 ∧
-    (intMatDetZero : Set (List Bool)) ∈
-      DSPACE Turing.MultiTapeTM.encBits (fun n => Nat.log2 n ^ 2) ∧
-    LogSpaceReducible encSTCON Turing.MultiTapeTM.encBits STCONᶜ intMatDetZero :=
-  ⟨boolMatDetZero_mem_LogspaceUniformNC_two, intMatDetZero_mem_LogspaceUniformNC_two,
-    intMatDetZero_mem_DSPACE_log2_sq, STCON_compl_logSpaceReducible_intMatDetZero⟩
-
 end CslibFrontierTests.BerkowitzDeterminant
