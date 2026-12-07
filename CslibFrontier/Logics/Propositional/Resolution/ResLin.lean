@@ -1166,16 +1166,25 @@ private theorem bvpEq_evalIntModP_eq_zero {n p : ℕ} (hp1 : 1 ≤ p) (hple : p 
   rw [hsum_cast, sum_pow_two_mul_testBit n (p - 1) (by omega), Nat.add_sub_cancel' hp1,
     ZMod.natCast_self]
 
+private theorem evalIntModP_eq_zero_of_linComb {n p : ℕ} [Fact p.Prime] {Δ c₁ c₂ : ℤ}
+    {u₁ u₂ v : Option (Fin n) → ℤ} {σ : Fin n → Bool}
+    (hint : ∀ k, Δ * v k = c₁ * u₁ k + c₂ * u₂ k) (hnd : ¬ (p ∣ Δ.natAbs))
+    (h1 : evalIntModP p σ u₁ = 0) (h2 : evalIntModP p σ u₂ = 0) :
+    evalIntModP p σ v = 0 := by
+  have hmod : (Δ : ZMod p) * evalIntModP p σ v = 0 := by
+    rw [← evalIntModP_smul, show (fun k => Δ * v k) = (fun k => c₁ * u₁ k + c₂ * u₂ k) from
+      funext hint, evalIntModP_add, evalIntModP_smul, evalIntModP_smul, h1, h2]
+    ring
+  have hne : (Δ : ZMod p) ≠ 0 := fun h0 =>
+    hnd (Int.ofNat_dvd_left.mp ((ZMod.intCast_zmod_eq_zero_iff_dvd Δ p).mp h0))
+  exact (mul_eq_zero.mp hmod).resolve_left hne
+
 private theorem evalIntModP_eq_zero_of_scale {n p : ℕ} [Fact p.Prime] {c₁ c₂ : ℤ}
     {u v : Option (Fin n) → ℤ} {σ : Fin n → Bool}
     (hint : ∀ k, c₁ * v k = c₂ * u k) (hnd : ¬ (p ∣ c₁.natAbs))
-    (hu : evalIntModP p σ u = 0) : evalIntModP p σ v = 0 := by
-  have hmod : (c₁ : ZMod p) * evalIntModP p σ v = 0 := by
-    rw [← evalIntModP_smul, show (fun k => c₁ * v k) = (fun k => c₂ * u k) from funext hint,
-      evalIntModP_smul, hu, mul_zero]
-  have hne : (c₁ : ZMod p) ≠ 0 := fun h0 =>
-    hnd (Int.ofNat_dvd_left.mp ((ZMod.intCast_zmod_eq_zero_iff_dvd c₁ p).mp h0))
-  exact (mul_eq_zero.mp hmod).resolve_left hne
+    (hu : evalIntModP p σ u = 0) : evalIntModP p σ v = 0 :=
+  evalIntModP_eq_zero_of_linComb (c₂ := 0) (u₂ := u)
+    (fun k => by rw [hint k, zero_mul, add_zero]) hnd hu hu
 
 /-- **Exact Cramer `2 × 2` integer-combination lemma:** if `e = α • e₁ + β • e₂` over `ℚ`, then
 there exists a positive integer pivot `d < 2 ^ (1 + linEqBitSize e₁ + linEqBitSize e₂)` such that
@@ -1191,58 +1200,37 @@ private theorem exists_cramer_pivot {n : ℕ} {e₁ e₂ : LinEq (Fin n) ℚ} (�
   let v := clearVec (α • e₁ + β • e₂)
   let a : ℚ := (eqDenom (α • e₁ + β • e₂) : ℚ) * α / (eqDenom e₁ : ℚ)
   let b : ℚ := (eqDenom (α • e₁ + β • e₂) : ℚ) * β / (eqDenom e₂ : ℚ)
-  have hrel : ∀ k : Option (Fin n), (v k : ℚ) = a * (u₁ k : ℚ) + b * (u₂ k : ℚ) := by
-    intro k
-    have hv := clearVec_cast_eq (α • e₁ + β • e₂) k
-    have h1 := clearVec_cast_eq e₁ k
-    have h2 := clearVec_cast_eq e₂ k
+  have hrel : ∀ k : Option (Fin n), (v k : ℚ) = a * (u₁ k : ℚ) + b * (u₂ k : ℚ) := fun k => by
     have hd1 : (eqDenom e₁ : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (eqDenom_pos e₁).ne'
     have hd2 : (eqDenom e₂ : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (eqDenom_pos e₂).ne'
     have hrat : ratVec (α • e₁ + β • e₂) k = α * ratVec e₁ k + β * ratVec e₂ k := by
       cases k <;> simp [ratVec]
     dsimp only [v, u₁, u₂, a, b]
-    rw [hv, h1, h2, hrat]
+    rw [clearVec_cast_eq, clearVec_cast_eq, clearVec_cast_eq, hrat]
     field_simp
   by_cases hminor : ∃ i j : Option (Fin n), u₁ i * u₂ j - u₁ j * u₂ i ≠ 0
   · obtain ⟨i, j, hΔ⟩ := hminor
     let Δ : ℤ := u₁ i * u₂ j - u₁ j * u₂ i
     let c₁ : ℤ := v i * u₂ j - v j * u₂ i
     let c₂ : ℤ := u₁ i * v j - u₁ j * v i
-    have hint_id : ∀ k : Option (Fin n), Δ * v k = c₁ * u₁ k + c₂ * u₂ k := by
-      intro k
+    have hint_id : ∀ k : Option (Fin n), Δ * v k = c₁ * u₁ k + c₂ * u₂ k := fun k => by
       have hQ : ((Δ * v k : ℤ) : ℚ) = ((c₁ * u₁ k + c₂ * u₂ k : ℤ) : ℚ) := by
-        push_cast
         dsimp only [Δ, c₁, c₂]
         push_cast
         rw [hrel i, hrel j, hrel k]
         ring
       exact_mod_cast hQ
-    refine ⟨Δ.natAbs, Int.natAbs_pos.mpr hΔ, ?_, fun p _ hnd σ h1 h2 => ?_⟩
-    · have htri :
-          Δ.natAbs ≤ (u₁ i).natAbs * (u₂ j).natAbs + (u₁ j).natAbs * (u₂ i).natAbs := by
-        calc Δ.natAbs = (u₁ i * u₂ j + -(u₁ j * u₂ i)).natAbs := by
-              dsimp only [Δ]; rw [sub_eq_add_neg]
-          _ ≤ (u₁ i * u₂ j).natAbs + (-(u₁ j * u₂ i)).natAbs := Int.natAbs_add_le _ _
-          _ = (u₁ i).natAbs * (u₂ j).natAbs + (u₁ j).natAbs * (u₂ i).natAbs := by
-              rw [Int.natAbs_neg, Int.natAbs_mul, Int.natAbs_mul]
-      have ha : (u₁ i).natAbs * (u₂ j).natAbs < 2 ^ linEqBitSize e₁ * 2 ^ linEqBitSize e₂ :=
-        (Nat.mul_le_mul_left _ (clearVec_natAbs_lt e₂ j).le).trans_lt
-          (Nat.mul_lt_mul_of_pos_right (clearVec_natAbs_lt e₁ i) (Nat.two_pow_pos _))
-      have hb : (u₁ j).natAbs * (u₂ i).natAbs < 2 ^ linEqBitSize e₁ * 2 ^ linEqBitSize e₂ :=
-        (Nat.mul_le_mul_left _ (clearVec_natAbs_lt e₂ i).le).trans_lt
-          (Nat.mul_lt_mul_of_pos_right (clearVec_natAbs_lt e₁ j) (Nat.two_pow_pos _))
-      have hpow : 2 * (2 ^ linEqBitSize e₁ * 2 ^ linEqBitSize e₂) =
-          2 ^ (1 + linEqBitSize e₁ + linEqBitSize e₂) := by
-        rw [pow_add, pow_add, pow_one, mul_assoc]
-      omega
-    · have hmod : (Δ : ZMod p) * evalIntModP p σ v = 0 := by
-        rw [← evalIntModP_smul,
-          show (fun k => Δ * v k) = (fun k => c₁ * u₁ k + c₂ * u₂ k) from funext hint_id,
-          evalIntModP_add, evalIntModP_smul, evalIntModP_smul, h1, h2]
-        ring
-      have hΔne : (Δ : ZMod p) ≠ 0 := fun h0 =>
-        hnd (Int.ofNat_dvd_left.mp ((ZMod.intCast_zmod_eq_zero_iff_dvd Δ p).mp h0))
-      exact (mul_eq_zero.mp hmod).resolve_left hΔne
+    refine ⟨Δ.natAbs, Int.natAbs_pos.mpr hΔ, ?_,
+      fun p _ hnd σ h1 h2 => evalIntModP_eq_zero_of_linComb hint_id hnd h1 h2⟩
+    have htri : Δ.natAbs ≤ (u₁ i).natAbs * (u₂ j).natAbs + (u₁ j).natAbs * (u₂ i).natAbs := by
+      simpa only [Δ, Int.natAbs_mul, Int.natAbs_neg] using
+        (sub_eq_add_neg (u₁ i * u₂ j) (u₁ j * u₂ i) ▸ Int.natAbs_add_le _ _)
+    have ha := Nat.mul_lt_mul'' (clearVec_natAbs_lt e₁ i) (clearVec_natAbs_lt e₂ j)
+    have hb := Nat.mul_lt_mul'' (clearVec_natAbs_lt e₁ j) (clearVec_natAbs_lt e₂ i)
+    have hpow : 2 * (2 ^ linEqBitSize e₁ * 2 ^ linEqBitSize e₂) =
+        2 ^ (1 + linEqBitSize e₁ + linEqBitSize e₂) := by
+      rw [pow_add, pow_add, pow_one, mul_assoc]
+    omega
   · push Not at hminor
     have mkPivot {e : LinEq (Fin n) ℚ} {i : Option (Fin n)} (hu : clearVec e i ≠ 0)
         (hle : linEqBitSize e ≤ 1 + linEqBitSize e₁ + linEqBitSize e₂)
@@ -1253,12 +1241,11 @@ private theorem exists_cramer_pivot {n : ℕ} {e₁ e₂ : LinEq (Fin n) ℚ} (�
             evalIntModP p σ (clearVec e) = 0 → evalIntModP p σ v = 0 :=
       ⟨(clearVec e i).natAbs, Int.natAbs_pos.mpr hu,
         (clearVec_natAbs_lt e i).trans_le (Nat.pow_le_pow_right (by omega) hle),
-        fun _ _ hnd _ h =>
-          evalIntModP_eq_zero_of_scale (fun k => by
-            have hQk : ((clearVec e i * v k : ℤ) : ℚ) = ((v i * clearVec e k : ℤ) : ℚ) := by
-              push_cast
-              exact hQ k
-            exact_mod_cast hQk) hnd h⟩
+        fun _ _ hnd _ h => evalIntModP_eq_zero_of_scale (fun k => by
+          have hQk : ((clearVec e i * v k : ℤ) : ℚ) = ((v i * clearVec e k : ℤ) : ℚ) := by
+            push_cast
+            exact hQ k
+          exact_mod_cast hQk) hnd h⟩
     by_cases hu1 : ∃ i : Option (Fin n), u₁ i ≠ 0
     · obtain ⟨i, hi⟩ := hu1
       obtain ⟨d, hpos, hlt, hd⟩ := mkPivot (e := e₁) hi (by omega) fun k => by

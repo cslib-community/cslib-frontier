@@ -11,12 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 public import CslibFrontier.Logics.Propositional.CountingPrinciple
 public import CslibFrontier.Logics.Propositional.Frege.BoundedDepthPHP
--- `import all`: reads private `DMFormula` closure/normalization helpers (`disjuncts`,
--- `IsNonemptyOr`, `orChildren`, `closure`, `dmClosure`, `subList`, `env3`, etc.) from
--- `BoundedDepthPHP`, and private `maskedXor`, `xor`, `boolConst`, and 4-variable schema lemmas
--- from `TseitinUpperBound`.
-import all CslibFrontier.Logics.Propositional.Frege.BoundedDepthPHP
-import all CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
+import CslibFrontier.Logics.Propositional.Frege.TseitinUpperBound
 import CslibFrontier.Logics.Propositional.Frege.CarrySave
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
@@ -2458,7 +2453,9 @@ private theorem stageBound_le_of_floor {C : ℕ} (hC : 32 ≤ C) (n d : ℕ)
   have hpow : (C * s) ^ k ≤ n := (PHP.pow_le_iff_le_rpow_one_div hkpos).mpr hCs
   simpa [s, hkcast] using And.intro hs1 ((stageBound_le_pow hC s d hs1).trans hpow)
 
-private theorem exists_forall_pow_lt_two_pow_floor_div {C : ℕ} (hC : 1 ≤ C) (d c : ℕ) :
+/-- For every constant `C ≥ 1`, depth `d`, and exponent `c`, the stretched exponential
+`2 ^ (⌊n ^ (1 / (2 * 4 ^ d))⌋ / C)` eventually dominates `n ^ c`. -/
+theorem exists_forall_pow_lt_two_pow_floor_div {C : ℕ} (hC : 1 ≤ C) (d c : ℕ) :
     ∃ n₀ : ℕ, C ^ (2 * 4 ^ d) ≤ n₀ ∧
       ∀ n ≥ n₀, n ^ c < 2 ^ (Nat.floor ((n : ℝ) ^ (1 / (2 * 4 ^ d : ℝ))) / C) := by
   set k := 2 * 4 ^ d
@@ -2773,7 +2770,7 @@ private theorem not_refutable_of_treeKEval_dm {V R T : Type*}
         S.IsValid E.ρ (E.tree a))
       (hsub : ∀ x ∈ a :: L₀, x ∈ 𝒮) : ∀ x ∈ a :: L₀, S.IsValid E.ρ (E.tree x) :=
     let hsub₀ : ∀ x ∈ L₀, x ∈ 𝒮 := fun x hx => hsub x (List.mem_cons_of_mem _ hx)
-    PHP.forall_mem_cons_of (ha hsub₀ (ih hsub₀) (hsub a (List.mem_cons_self ..))) (ih hsub₀)
+    List.forall_mem_cons.mpr ⟨ha hsub₀ (ih hsub₀) (hsub a (List.mem_cons_self ..)), ih hsub₀⟩
   have hvalid : ∀ L', PHP.DMFrege.IsProof Γ L' → (∀ f ∈ L', f ∈ 𝒮) →
       ∀ f ∈ L', S.IsValid E.ρ (E.tree f) := by
     intro L' hp
@@ -3478,25 +3475,25 @@ private theorem not_refutable_of_treeKEval_frege {V R T : Type*} [DecidableEq V]
       cases hm
     | hyp _ hγ ih =>
       intro hsub
-      exact PHP.forall_mem_cons_of
-        (hhyp _ hγ (hsub _ (List.mem_cons_self ..) (Formula.toDM_mem_dmClosure _)))
-        (ih fun x hx => hsub x (List.mem_cons_of_mem _ hx))
+      exact List.forall_mem_cons.mpr
+        ⟨hhyp _ hγ (hsub _ (List.mem_cons_self ..) (Formula.toDM_mem_dmClosure _)),
+         ih fun x hx => hsub x (List.mem_cons_of_mem _ hx)⟩
     | ax _ hax ih =>
       intro hsub
-      exact PHP.forall_mem_cons_of
-        (isValid_toDM_of_isAxiom_tree E hEfree hnegS hdepS hax (hsub _ (List.mem_cons_self ..)))
-        (ih fun x hx => hsub x (List.mem_cons_of_mem _ hx))
+      exact List.forall_mem_cons.mpr
+        ⟨isValid_toDM_of_isAxiom_tree E hEfree hnegS hdepS hax (hsub _ (List.mem_cons_self ..)),
+         ih fun x hx => hsub x (List.mem_cons_of_mem _ hx)⟩
     | @mp L₀ A B _ hA hAB ih =>
       intro hsub
       have hsub₀ : ∀ x ∈ L₀, Formula.dmClosure x ⊆ 𝒮 :=
         fun x hx => hsub x (List.mem_cons_of_mem _ hx)
-      exact PHP.forall_mem_cons_of
-        (isValid_toDM_mp_tree E hEfree hnegS hdepS
+      exact List.forall_mem_cons.mpr
+        ⟨isValid_toDM_mp_tree E hEfree hnegS hdepS
           (hsub₀ A hA (Formula.toDM_mem_dmClosure A))
           (hsub B (List.mem_cons_self ..) (Formula.toDM_mem_dmClosure B))
           (hsub₀ (.imp A B) hAB (Formula.toDM_mem_dmClosure _))
-          (ih hsub₀ A hA) (ih hsub₀ (.imp A B) hAB))
-        (ih hsub₀)
+          (ih hsub₀ A hA) (ih hsub₀ (.imp A B) hAB),
+         ih hsub₀⟩
   have hbot : S.IsValid E.ρ (E.tree (Formula.toDM (⊥ : Formula V))) :=
     hvalid L hproof hsubS ⊥ href
   change S.IsValid E.ρ (E.tree (.or [])) at hbot

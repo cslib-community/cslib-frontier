@@ -291,17 +291,20 @@ mutual
   private def depthAux : DMFormula V → ℕ
     | .lit _ _ => 0
     | .or [] => 0
-    | .or (f :: fs) => 1 + listDepth (f :: fs)
+    | .or (f :: fs) => 1 + listDepthAux (f :: fs)
     | .and [] => 0
-    | .and (f :: fs) => 1 + listDepth (f :: fs)
+    | .and (f :: fs) => 1 + listDepthAux (f :: fs)
 
-  private def listDepth : List (DMFormula V) → ℕ
+  private def listDepthAux : List (DMFormula V) → ℕ
     | [] => 0
-    | f :: fs => max (depthAux f) (listDepth fs)
+    | f :: fs => max (depthAux f) (listDepthAux fs)
 end
 
 /-- Alternation depth of a De Morgan formula (literals and `⊥`/`⊤` have depth `0`). -/
 def depth (f : DMFormula V) : ℕ := depthAux f
+
+/-- Maximum alternation depth across a list of De Morgan formulas (`0` for the empty list). -/
+def listDepth (fs : List (DMFormula V)) : ℕ := listDepthAux fs
 
 @[simp] theorem depth_lit (v : V) (pos : Bool) : (DMFormula.lit v pos).depth = 0 := by
   unfold depth depthAux
@@ -315,13 +318,13 @@ def depth (f : DMFormula V) : ℕ := depthAux f
   unfold depth depthAux
   rfl
 
-private theorem depth_or_cons (f : DMFormula V) (fs : List (DMFormula V)) :
+theorem depth_or_cons (f : DMFormula V) (fs : List (DMFormula V)) :
     (DMFormula.or (f :: fs)).depth = 1 + listDepth (f :: fs) := rfl
 
-private theorem depth_and_cons (f : DMFormula V) (fs : List (DMFormula V)) :
+theorem depth_and_cons (f : DMFormula V) (fs : List (DMFormula V)) :
     (DMFormula.and (f :: fs)).depth = 1 + listDepth (f :: fs) := rfl
 
-private theorem depth_le_listDepth {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
+theorem depth_le_listDepth {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
     f.depth ≤ listDepth fs := by
   induction fs with
   | nil => cases h
@@ -330,10 +333,10 @@ private theorem depth_le_listDepth {f : DMFormula V} {fs : List (DMFormula V)} (
     · exact Nat.le_max_left _ _
     · exact (ih hl).trans (Nat.le_max_right _ _)
 
-private theorem listDepth_le_iff {fs : List (DMFormula V)} {k : ℕ} :
+theorem listDepth_le_iff {fs : List (DMFormula V)} {k : ℕ} :
     listDepth fs ≤ k ↔ ∀ f ∈ fs, f.depth ≤ k := by
   induction fs with
-  | nil => simp [listDepth]
+  | nil => simp [listDepth, listDepthAux]
   | cons a l ih =>
     change max a.depth (listDepth l) ≤ k ↔ _
     simp [ih]
@@ -356,7 +359,7 @@ theorem depth_and_le {fs : List (DMFormula V)} {d : ℕ} (h : ∀ f ∈ fs, f.de
     rw [depth_and_cons]
     omega
 
-private theorem depth_lt_of_mem_or {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
+theorem depth_lt_of_mem_or {f : DMFormula V} {fs : List (DMFormula V)} (h : f ∈ fs) :
     f.depth < (DMFormula.or fs).depth := by
   cases fs with
   | nil => cases h
@@ -370,15 +373,15 @@ mutual
     | .lit _ _ => rfl
     | .or [] => rfl
     | .or (g :: gs) => by
-      simp only [negAux, negList, depthAux, listDepth, depthAux_negAux g, listDepth_negList gs]
+      simp only [negAux, negList, depthAux, listDepthAux, depthAux_negAux g, listDepth_negList gs]
     | .and [] => rfl
     | .and (g :: gs) => by
-      simp only [negAux, negList, depthAux, listDepth, depthAux_negAux g, listDepth_negList gs]
+      simp only [negAux, negList, depthAux, listDepthAux, depthAux_negAux g, listDepth_negList gs]
 
   private theorem listDepth_negList :
-      ∀ fs : List (DMFormula V), listDepth (negList fs) = listDepth fs
+      ∀ fs : List (DMFormula V), listDepthAux (negList fs) = listDepthAux fs
     | [] => rfl
-    | f :: fs => by simp only [negList, listDepth, depthAux_negAux f, listDepth_negList fs]
+    | f :: fs => by simp only [negList, listDepthAux, depthAux_negAux f, listDepth_negList fs]
 end
 
 @[simp] theorem depth_neg (f : DMFormula V) : f.neg.depth = f.depth := depthAux_negAux f
@@ -399,28 +402,33 @@ theorem depth_ofClause_le (c : Clause V) : (ofClause c).depth ≤ 1 := by
   obtain ⟨l, -, rfl⟩ := List.mem_map.mp hf
   exact le_rfl
 
-/-! #### Private normalization and closure machinery for `DMFormula` -/
+/-! #### Normalization and closure machinery for `DMFormula` -/
 
-private def disjuncts : DMFormula V → List (DMFormula V)
+/-- Immediate disjuncts of a De Morgan formula (unwrapping a top-level `.or`). -/
+@[expose] def disjuncts : DMFormula V → List (DMFormula V)
   | .or fs => fs
   | f => [f]
 
-private def flattenOr : List (DMFormula V) → List (DMFormula V)
+/-- Flatten one level of nested top-level `.or` nodes across a list of De Morgan formulas. -/
+@[expose] def flattenOr : List (DMFormula V) → List (DMFormula V)
   | [] => []
   | f :: fs => disjuncts f ++ flattenOr fs
 
-private def mkOr (fs : List (DMFormula V)) : DMFormula V :=
+/-- Normalized disjunction flattening nested `.or` nodes and collapsing singletons. -/
+@[expose] def mkOr (fs : List (DMFormula V)) : DMFormula V :=
   match flattenOr fs with
   | [f] => f
   | gs => .or gs
 
-private def mkAnd (fs : List (DMFormula V)) : DMFormula V :=
+/-- Normalized conjunction defined by De Morgan duality from `mkOr`. -/
+@[expose] def mkAnd (fs : List (DMFormula V)) : DMFormula V :=
   (mkOr (fs.map neg)).neg
 
-private def mkImp (a b : DMFormula V) : DMFormula V :=
+/-- Normalized implication `a → b` as `mkOr [a.neg, b]`. -/
+@[expose] def mkImp (a b : DMFormula V) : DMFormula V :=
   mkOr [a.neg, b]
 
-private theorem flattenOr_eq_flatMap (fs : List (DMFormula V)) :
+theorem flattenOr_eq_flatMap (fs : List (DMFormula V)) :
     flattenOr fs = fs.flatMap disjuncts := by
   induction fs with
   | nil => rfl
@@ -456,17 +464,19 @@ private theorem eval_mkImp (σ : V → Bool) (a b : DMFormula V) :
     (mkImp a b).eval σ = (!a.eval σ || b.eval σ) := by
   simp [mkImp, eval_mkOr]
 
-private def IsNonemptyOr : DMFormula V → Prop
+/-- Predicate holding on non-empty disjunctions `.or (_ :: _)`. -/
+@[expose] def IsNonemptyOr : DMFormula V → Prop
   | .or (_ :: _) => True
   | _ => False
 
-private instance : DecidablePred (IsNonemptyOr (V := V))
+instance : DecidablePred (IsNonemptyOr (V := V))
   | .lit _ _ => isFalse id
   | .or [] => isFalse id
   | .or (_ :: _) => isTrue trivial
   | .and _ => isFalse id
 
-private def insertPair [DecidableEq V] (f : DMFormula V) (S : Finset (DMFormula V)) :
+/-- Insert both `f` and `f.neg` into a finite set of De Morgan formulas. -/
+@[expose] def insertPair [DecidableEq V] (f : DMFormula V) (S : Finset (DMFormula V)) :
     Finset (DMFormula V) :=
   Insert.insert f (Insert.insert f.neg S)
 
@@ -503,14 +513,20 @@ private theorem card_filter_insertPair_le [DecidableEq V] (f : DMFormula V)
     omega
   · omega
 
-private def orChildren : DMFormula V → List (DMFormula V)
+/-- Children of a top-level `.or` node, or `[]` for literals and conjunctions. -/
+@[expose] def orChildren : DMFormula V → List (DMFormula V)
   | .or fs => fs
   | _ => []
 
-private inductive IsNormal : DMFormula V → Prop
+/-- Strictly alternating De Morgan normal form: no singleton `.or`/`.and` and no adjacent identical
+connectives. -/
+inductive IsNormal : DMFormula V → Prop
+  /-- Every literal is in normal form. -/
   | lit (v : V) (pos : Bool) : IsNormal (.lit v pos)
+  /-- A disjunction is normal when non-unary and all children are normal non-disjunctions. -/
   | or {fs : List (DMFormula V)} (hlen : fs.length ≠ 1)
       (hno : ∀ g ∈ fs, ∀ hs, g ≠ .or hs) (hch : ∀ g ∈ fs, IsNormal g) : IsNormal (.or fs)
+  /-- A conjunction is normal when non-unary and all children are normal non-conjunctions. -/
   | and {fs : List (DMFormula V)} (hlen : fs.length ≠ 1)
       (hno : ∀ g ∈ fs, ∀ hs, g ≠ .and hs) (hch : ∀ g ∈ fs, IsNormal g) : IsNormal (.and fs)
 
@@ -526,7 +542,7 @@ private theorem neg_mem_map_ne {fs : List (DMFormula V)}
   exact hno x hx _ hx'
 
 mutual
-  private theorem IsNormal.neg : ∀ {f : DMFormula V}, f.IsNormal → f.neg.IsNormal
+  private theorem IsNormal.negAux : ∀ {f : DMFormula V}, f.IsNormal → f.neg.IsNormal
     | .lit _ _, _ => .lit _ _
     | .or _, .or hlen hno hch =>
       neg_or _ ▸ .and (by simp [hlen]) (neg_mem_map_ne neg_and hno) (IsNormal.negOfMem hch)
@@ -538,9 +554,12 @@ mutual
     | [], _, _, h => by cases h
     | a :: l, hall, g, hg => by
       rcases List.mem_cons.mp hg with rfl | hl
-      · exact IsNormal.neg (hall a (List.mem_cons_self ..))
+      · exact IsNormal.negAux (hall a (List.mem_cons_self ..))
       · exact IsNormal.negOfMem (fun y hy => hall y (List.mem_cons_of_mem _ hy)) g hl
 end
+
+theorem IsNormal.neg {f : DMFormula V} (h : f.IsNormal) : f.neg.IsNormal :=
+  IsNormal.negAux h
 
 private theorem IsNormal.disjuncts_spec {f : DMFormula V} (hf : f.IsNormal) :
     ∀ g ∈ disjuncts f, (∀ hs, g ≠ .or hs) ∧ g.IsNormal := by
@@ -557,7 +576,7 @@ private theorem IsNormal.disjuncts_spec {f : DMFormula V} (hf : f.IsNormal) :
     exact ⟨(fun _ h => by cases h), .and hlen hno hch⟩
   | or _ hno hch => exact fun g hg => ⟨hno g hg, hch g hg⟩
 
-private theorem IsNormal.mkOr {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
+theorem IsNormal.mkOr {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
     (DMFormula.mkOr fs).IsNormal := by
   unfold DMFormula.mkOr
   cases hfl : flattenOr fs with
@@ -575,13 +594,13 @@ private theorem IsNormal.mkOr {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsN
     | cons b l' =>
       exact .or (by simp) (fun g hg => (hall g hg).1) (fun g hg => (hall g hg).2)
 
-private theorem IsNormal.mkAnd {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
+theorem IsNormal.mkAnd {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
     (DMFormula.mkAnd fs).IsNormal := by
   refine (IsNormal.mkOr fun g hg => ?_).neg
   obtain ⟨f, hf, rfl⟩ := List.mem_map.mp hg
   exact (h f hf).neg
 
-private theorem IsNormal.mkImp {a b : DMFormula V} (ha : a.IsNormal) (hb : b.IsNormal) :
+theorem IsNormal.mkImp {a b : DMFormula V} (ha : a.IsNormal) (hb : b.IsNormal) :
     (DMFormula.mkImp a b).IsNormal :=
   IsNormal.mkOr fun f hf => by
     simp only [List.mem_cons, List.not_mem_nil, or_false] at hf
@@ -589,7 +608,7 @@ private theorem IsNormal.mkImp {a b : DMFormula V} (ha : a.IsNormal) (hb : b.IsN
     · exact ha.neg
     · exact hb
 
-private theorem disjuncts_mkOr_of_isNormal {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
+theorem disjuncts_mkOr_of_isNormal {fs : List (DMFormula V)} (h : ∀ f ∈ fs, f.IsNormal) :
     disjuncts (mkOr fs) = flattenOr fs := by
   unfold mkOr
   cases hf : flattenOr fs with
@@ -674,31 +693,34 @@ private theorem depth_le_mkOr {f : DMFormula V} {fs : List (DMFormula V)}
         omega
 
 mutual
-  private def closure [DecidableEq V] : DMFormula V → Finset (DMFormula V)
+  private def closureAux [DecidableEq V] : DMFormula V → Finset (DMFormula V)
     | .lit v pos => insertPair (.lit v pos) ∅
     | .or fs => insertPair (.or fs) (closureList fs)
     | .and fs => insertPair (.and fs) (closureList fs)
 
   private def closureList [DecidableEq V] : List (DMFormula V) → Finset (DMFormula V)
     | [] => ∅
-    | f :: fs => closure f ∪ closureList fs
+    | f :: fs => closureAux f ∪ closureList fs
 end
+
+/-- Negation-closed subformula closure of a De Morgan formula. -/
+def closure [DecidableEq V] (f : DMFormula V) : Finset (DMFormula V) := closureAux f
 
 private theorem mem_closureList_iff [DecidableEq V] {fs : List (DMFormula V)} {x : DMFormula V} :
     x ∈ closureList fs ↔ ∃ g ∈ fs, x ∈ closure g := by
   induction fs with
   | nil => simp [closureList]
   | cons a l ih =>
-    simp only [closureList, Finset.mem_union, List.mem_cons, ih]
+    simp only [closureList, closure, Finset.mem_union, List.mem_cons, ih]
     exact ⟨fun h => h.elim (fun ha => ⟨a, Or.inl rfl, ha⟩) fun ⟨g, hg, hgx⟩ => ⟨g, Or.inr hg, hgx⟩,
       fun ⟨g, hg, hgx⟩ => hg.elim (fun hEq => Or.inl (hEq ▸ hgx)) fun hg' => Or.inr ⟨g, hg', hgx⟩⟩
 
-private theorem self_mem_closure [DecidableEq V] (f : DMFormula V) : f ∈ f.closure := by
+theorem self_mem_closure [DecidableEq V] (f : DMFormula V) : f ∈ f.closure := by
   cases f <;> exact Finset.mem_insert_self _ _
 
 mutual
-  private theorem neg_mem_closure_of_mem [DecidableEq V] :
-      ∀ {f x : DMFormula V}, x ∈ f.closure → x.neg ∈ f.closure
+  private theorem neg_mem_closureAux [DecidableEq V] :
+      ∀ {f x : DMFormula V}, x ∈ closureAux f → x.neg ∈ closureAux f
     | .lit v pos, _, hx => mem_insertPair_neg (fun h => by cases h) hx
     | .or fs, _, hx | .and fs, _, hx => mem_insertPair_neg neg_mem_closureList_of_mem hx
 
@@ -707,19 +729,23 @@ mutual
     | [], _, h => by simp [closureList] at h
     | a :: l, _, hx =>
       Finset.mem_union.mpr <| (Finset.mem_union.mp hx).imp
-        neg_mem_closure_of_mem neg_mem_closureList_of_mem
+        neg_mem_closureAux neg_mem_closureList_of_mem
 end
 
+theorem neg_mem_closure_of_mem [DecidableEq V] {f x : DMFormula V} (hx : x ∈ f.closure) :
+    x.neg ∈ f.closure :=
+  neg_mem_closureAux hx
+
 mutual
-  private theorem child_mem_closure [DecidableEq V] :
+  private theorem child_mem_closureAux [DecidableEq V] :
       ∀ {f g : DMFormula V} {fs : List (DMFormula V)},
-        DMFormula.or fs ∈ f.closure → g ∈ fs → g ∈ f.closure
+        DMFormula.or fs ∈ closureAux f → g ∈ fs → g ∈ closureAux f
     | .lit v pos, _, _, hf, _ => by
-      simp only [closure, insertPair, neg_lit, Finset.mem_insert, Finset.notMem_empty,
+      simp only [closureAux, insertPair, neg_lit, Finset.mem_insert, Finset.notMem_empty,
         or_false] at hf
       rcases hf with h | h <;> cases h
     | .or gs, g, fs, hf, hg => by
-      simp only [closure, insertPair, Finset.mem_insert] at hf ⊢
+      simp only [closureAux, insertPair, Finset.mem_insert] at hf ⊢
       rcases hf with hEq | hNeg | hl
       · injection hEq with hfs
         subst hfs
@@ -728,7 +754,7 @@ mutual
         cases hNeg
       · exact Or.inr (Or.inr (child_mem_closureList hl hg))
     | .and gs, g, fs, hf, hg => by
-      simp only [closure, insertPair, Finset.mem_insert] at hf ⊢
+      simp only [closureAux, insertPair, Finset.mem_insert] at hf ⊢
       rcases hf with hEq | hNeg | hl
       · cases hEq
       · rw [neg_and] at hNeg
@@ -745,18 +771,22 @@ mutual
     | [], _, _, h, _ => by simp [closureList] at h
     | a :: l, _, _, hf, hg =>
       Finset.mem_union.mpr <| (Finset.mem_union.mp hf).imp
-        (fun ha => child_mem_closure ha hg) (fun hl => child_mem_closureList hl hg)
+        (fun ha => child_mem_closureAux ha hg) (fun hl => child_mem_closureList hl hg)
 end
 
+theorem child_mem_closure [DecidableEq V] {f g : DMFormula V} {fs : List (DMFormula V)}
+    (hf : DMFormula.or fs ∈ f.closure) (hg : g ∈ fs) : g ∈ f.closure :=
+  child_mem_closureAux hf hg
+
 mutual
-  private theorem depth_le_of_mem_closure [DecidableEq V] :
-      ∀ {f x : DMFormula V}, x ∈ f.closure → x.depth ≤ f.depth
+  private theorem depth_le_of_mem_closureAux [DecidableEq V] :
+      ∀ {f x : DMFormula V}, x ∈ closureAux f → x.depth ≤ f.depth
     | .lit v pos, x, hx => by
-      simp only [closure, insertPair, neg_lit, Finset.mem_insert, Finset.notMem_empty,
+      simp only [closureAux, insertPair, neg_lit, Finset.mem_insert, Finset.notMem_empty,
         or_false] at hx
       rcases hx with rfl | rfl <;> rfl
     | .or fs, x, hx => by
-      simp only [closure, insertPair, Finset.mem_insert] at hx
+      simp only [closureAux, insertPair, Finset.mem_insert] at hx
       rcases hx with rfl | rfl | hl
       · exact le_rfl
       · rw [depth_neg]
@@ -767,7 +797,7 @@ mutual
           rw [depth_or_cons]
           omega
     | .and fs, x, hx => by
-      simp only [closure, insertPair, Finset.mem_insert] at hx
+      simp only [closureAux, insertPair, Finset.mem_insert] at hx
       rcases hx with rfl | rfl | hl
       · exact le_rfl
       · rw [depth_neg]
@@ -784,14 +814,18 @@ mutual
     | a :: l, x, hx => by
       simp only [closureList, Finset.mem_union] at hx
       change x.depth ≤ max a.depth (listDepth l)
-      exact hx.elim (fun ha => (depth_le_of_mem_closure ha).trans (Nat.le_max_left _ _))
+      exact hx.elim (fun ha => (depth_le_of_mem_closureAux ha).trans (Nat.le_max_left _ _))
         (fun hl => (depth_le_of_mem_closureList hl).trans (Nat.le_max_right _ _))
 end
 
+theorem depth_le_of_mem_closure [DecidableEq V] {f x : DMFormula V} (hx : x ∈ f.closure) :
+    x.depth ≤ f.depth :=
+  depth_le_of_mem_closureAux hx
+
 mutual
-  private theorem card_filter_isNonemptyOr_closure_le [DecidableEq V] :
-      ∀ f : DMFormula V, (f.closure.filter IsNonemptyOr).card ≤ f.subSize
-    | .lit v pos => by simpa [closure] using card_filter_insertPair_le (.lit v pos) ∅
+  private theorem card_filter_isNonemptyOr_closureAux_le [DecidableEq V] :
+      ∀ f : DMFormula V, ((closureAux f).filter IsNonemptyOr).card ≤ f.subSize
+    | .lit v pos => by simpa [closureAux] using card_filter_insertPair_le (.lit v pos) ∅
     | .or fs => by
       rw [subSize_or]
       exact (card_filter_insertPair_le (.or fs) (closureList fs)).trans
@@ -807,21 +841,25 @@ mutual
     | a :: l => by
       simp only [closureList, List.map_cons, List.sum_cons, Finset.filter_union]
       exact (Finset.card_union_le ..).trans <|
-        Nat.add_le_add (card_filter_isNonemptyOr_closure_le a)
+        Nat.add_le_add (card_filter_isNonemptyOr_closureAux_le a)
           (card_filter_isNonemptyOr_closureList_le l)
 end
+
+theorem card_filter_isNonemptyOr_closure_le [DecidableEq V] (f : DMFormula V) :
+    (f.closure.filter IsNonemptyOr).card ≤ f.subSize :=
+  card_filter_isNonemptyOr_closureAux_le f
 
 mutual
   private theorem closure_neg_eq [DecidableEq V] : ∀ f : DMFormula V, f.neg.closure = f.closure
     | .lit v pos => by
       ext x
-      simp only [neg_lit, closure, insertPair, Finset.mem_insert, Finset.notMem_empty,
+      simp only [neg_lit, closure, closureAux, insertPair, Finset.mem_insert, Finset.notMem_empty,
         Bool.not_not, or_false]
       tauto
     | .or fs | .and fs => by
       ext x
-      simp only [neg, negAux, closure, insertPair, Finset.mem_insert, closureList_negList fs,
-        negList_negList fs]
+      simp only [neg, negAux, closure, closureAux, insertPair, Finset.mem_insert,
+        closureList_negList fs, negList_negList fs]
       tauto
 
   private theorem closureList_negList [DecidableEq V] :
@@ -1483,7 +1521,7 @@ private theorem isValid_holeClause {n d s : ℕ} {𝒮 : Finset (DMFormula (Fin 
 
 /-! ### Pure arithmetic helpers for the stretched-exponential & superpolynomial bounds -/
 
-private theorem card_filter_biUnion_toFinset_le {α V : Type*} [DecidableEq α] [DecidableEq V]
+theorem card_filter_biUnion_toFinset_le {α V : Type*} [DecidableEq α] [DecidableEq V]
     (cl : α → Finset (DMFormula V)) (sz : α → ℕ)
     (hcl : ∀ a, ((cl a).filter DMFormula.IsNonemptyOr).card ≤ sz a) (L : List α) :
     ((L.toFinset.biUnion cl).filter DMFormula.IsNonemptyOr).card ≤ (L.map sz).sum := by
@@ -1506,7 +1544,7 @@ private theorem card_filter_biUnion_toFinset_le {α V : Type*} [DecidableEq α] 
   exact (Finset.card_le_card hsub).trans <| Finset.card_biUnion_le.trans <|
     (Finset.sum_le_sum fun a _ => hcl a).trans (hsum L)
 
-private theorem pow_le_iff_le_rpow_one_div {m n k : ℕ} (hk : 0 < k) :
+theorem pow_le_iff_le_rpow_one_div {m n k : ℕ} (hk : 0 < k) :
     m ^ k ≤ n ↔ (m : ℝ) ≤ (n : ℝ) ^ (1 / (k : ℝ)) := by
   rw [one_div, Real.le_rpow_inv_iff_of_pos (by positivity) (by positivity) (by positivity),
     Real.rpow_natCast]
@@ -1558,7 +1596,7 @@ private theorem two_pow_floor_div_le_of_stageHoles {n d M : ℕ} (h1 : 1 ≤ M)
   · rw [floor_rpow_div_eq_zero_of_lt (Nat.lt_of_not_ge hn), pow_zero]
     exact h1
 
-private theorem exists_forall_pow_lt_two_pow (A B : ℕ) :
+theorem exists_forall_pow_lt_two_pow (A B : ℕ) :
     ∃ s₀ : ℕ, 1 ≤ s₀ ∧ ∀ s ≥ s₀, (A * (s + 1)) ^ B < 2 ^ s := by
   rcases Nat.eq_zero_or_pos B with rfl | hB
   · exact ⟨1, le_rfl, fun s hs => by
@@ -2043,7 +2081,7 @@ variable {V : Type*}
 
 /-- Translation of a canonical `Frege.Formula` (`Cslib.Logic.PL.Proposition`) into a normalized
 alternating unbounded-fan-in De Morgan formula (`DMFormula`). -/
-def toDM : Formula V → DMFormula V
+@[expose] def toDM : Formula V → DMFormula V
   | .atom v => .lit v true
   | .falsum => .or []
   | .and a b => DMFormula.mkAnd [toDM a, toDM b]
@@ -2077,7 +2115,7 @@ of `toDM φ` (so chains of `∨`, `∧`, or right-nested clause implications sta
     simp only [toDM, DMFormula.eval_mkImp, Proposition.eval_imp_bool,
       eval_toDM σ a, eval_toDM σ b]
 
-private theorem isNormal_toDM (φ : Formula V) : (toDM φ).IsNormal := by
+theorem isNormal_toDM (φ : Formula V) : (toDM φ).IsNormal := by
   induction φ with
   | atom v => exact .lit v true
   | falsum => exact .or (by simp) (fun _ h => by cases h) (fun _ h => by cases h)
@@ -2091,17 +2129,18 @@ private theorem isNormal_toDM (φ : Formula V) : (toDM φ).IsNormal := by
       rcases hf with rfl | rfl <;> assumption
   | imp a b iha ihb => exact DMFormula.IsNormal.mkImp iha ihb
 
-private def dmClosure [DecidableEq V] : Formula V → Finset (DMFormula V)
+/-- Negation-closed subformula closure of `toDM φ` along the syntax tree of `φ`. -/
+@[expose] def dmClosure [DecidableEq V] : Formula V → Finset (DMFormula V)
   | .atom v => DMFormula.insertPair (toDM (.atom v)) ∅
   | .falsum => DMFormula.insertPair (toDM .falsum) ∅
   | .and a b => DMFormula.insertPair (toDM (.and a b)) (dmClosure a ∪ dmClosure b)
   | .or a b => DMFormula.insertPair (toDM (.or a b)) (dmClosure a ∪ dmClosure b)
   | .imp a b => DMFormula.insertPair (toDM (.imp a b)) (dmClosure a ∪ dmClosure b)
 
-private theorem toDM_mem_dmClosure [DecidableEq V] (φ : Formula V) : toDM φ ∈ dmClosure φ := by
+theorem toDM_mem_dmClosure [DecidableEq V] (φ : Formula V) : toDM φ ∈ dmClosure φ := by
   cases φ <;> exact Finset.mem_insert_self _ _
 
-private theorem neg_mem_dmClosure_of_mem [DecidableEq V] {φ : Formula V} {x : DMFormula V}
+theorem neg_mem_dmClosure_of_mem [DecidableEq V] {φ : Formula V} {x : DMFormula V}
     (hx : x ∈ dmClosure φ) : x.neg ∈ dmClosure φ := by
   induction φ with
   | atom _ | falsum => exact DMFormula.mem_insertPair_neg (fun h => by cases h) hx
@@ -2109,7 +2148,7 @@ private theorem neg_mem_dmClosure_of_mem [DecidableEq V] {φ : Formula V} {x : D
     exact DMFormula.mem_insertPair_neg
       (fun hy => Finset.mem_union.mpr ((Finset.mem_union.mp hy).imp iha ihb)) hx
 
-private theorem subset_insertPair_union [DecidableEq V] {f : DMFormula V}
+theorem subset_insertPair_union [DecidableEq V] {f : DMFormula V}
     {A B : Finset (DMFormula V)} :
     A ⊆ DMFormula.insertPair f (A ∪ B) ∧ B ⊆ DMFormula.insertPair f (A ∪ B) :=
   ⟨fun _ hx => by simp [DMFormula.insertPair, hx], fun _ hx => by simp [DMFormula.insertPair, hx]⟩
@@ -2123,7 +2162,7 @@ private theorem closure_subset_of_mem_disjuncts [DecidableEq V] {f g : DMFormula
     exact le_rfl
   | or fs =>
     intro x hx
-    simp only [DMFormula.closure, DMFormula.insertPair, Finset.mem_insert,
+    simp only [DMFormula.closure, DMFormula.closureAux, DMFormula.insertPair, Finset.mem_insert,
       DMFormula.mem_closureList_iff]
     exact Or.inr (Or.inr ⟨g, hg, hx⟩)
 
@@ -2140,8 +2179,8 @@ private theorem closure_mkOr_two_subset [DecidableEq V] {a b : DMFormula V} :
   cases hfl : DMFormula.flattenOr [a, b] with
   | nil =>
     intro x hx
-    simp only [DMFormula.closure, DMFormula.closureList, DMFormula.insertPair, Finset.mem_insert,
-      Finset.notMem_empty, or_false] at hx ⊢
+    simp only [DMFormula.closure, DMFormula.closureAux, DMFormula.closureList, DMFormula.insertPair,
+      Finset.mem_insert, Finset.notMem_empty, or_false] at hx ⊢
     rcases hx with rfl | rfl
     · exact Or.inl rfl
     · exact Or.inr (Or.inl rfl)
@@ -2152,7 +2191,7 @@ private theorem closure_mkOr_two_subset [DecidableEq V] {a b : DMFormula V} :
         (hmemDisj g (hfl ▸ List.mem_cons_self ..) hx))
     | cons g₂ gs' =>
       intro x hx
-      simp only [DMFormula.closure, DMFormula.insertPair, Finset.mem_insert,
+      simp only [DMFormula.closure, DMFormula.closureAux, DMFormula.insertPair, Finset.mem_insert,
         DMFormula.mem_closureList_iff] at hx ⊢
       rcases hx with rfl | rfl | ⟨y, hy, hyx⟩
       · exact Or.inl rfl
@@ -2183,7 +2222,7 @@ private theorem closure_toDM_subset_dmClosure [DecidableEq V] (φ : Formula V) :
     · rw [DMFormula.closure_neg_eq] at hb
       exact Or.inr (Or.inr (Or.inr (ihb hb)))
 
-private theorem child_mem_dmClosure [DecidableEq V] {φ : Formula V} {fs : List (DMFormula V)}
+theorem child_mem_dmClosure [DecidableEq V] {φ : Formula V} {fs : List (DMFormula V)}
     {g : DMFormula V} (hfs : DMFormula.or fs ∈ dmClosure φ) (hg : g ∈ fs) :
     g ∈ dmClosure φ := by
   induction φ with
@@ -2210,7 +2249,7 @@ private theorem child_mem_dmClosure [DecidableEq V] {φ : Formula V} {fs : List 
     · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_union_left _ (iha ha)))
     · exact Finset.mem_insert_of_mem (Finset.mem_insert_of_mem (Finset.mem_union_right _ (ihb hb)))
 
-private theorem depth_le_altDepth_of_mem_dmClosure [DecidableEq V] {φ : Formula V}
+theorem depth_le_altDepth_of_mem_dmClosure [DecidableEq V] {φ : Formula V}
     {x : DMFormula V} (hx : x ∈ dmClosure φ) : x.depth ≤ altDepth φ := by
   have binStep {top ga gb : DMFormula V} {a b : Formula V}
       (hx : x ∈ DMFormula.insertPair top (dmClosure a ∪ dmClosure b))
@@ -2244,7 +2283,7 @@ private theorem depth_le_altDepth_of_mem_dmClosure [DecidableEq V] {φ : Formula
     exact binStep hx rfl (isNormal_toDM a).neg (isNormal_toDM b)
       (DMFormula.depth_neg _).symm rfl iha ihb
 
-private theorem card_filter_isNonemptyOr_dmClosure_le [DecidableEq V] (φ : Formula V) :
+theorem card_filter_isNonemptyOr_dmClosure_le [DecidableEq V] (φ : Formula V) :
     ((dmClosure φ).filter DMFormula.IsNonemptyOr).card ≤ φ.size := by
   induction φ with
   | atom v =>
@@ -2269,7 +2308,7 @@ private theorem toDM_negFormula_neg (l : Literal V) :
     simp [DMFormula.mkImp, DMFormula.mkOr, DMFormula.flattenOr, DMFormula.disjuncts]
   | false => rfl
 
-private theorem disjuncts_toDM_clause [DecidableEq V] (c : Clause V) :
+theorem disjuncts_toDM_clause [DecidableEq V] (c : Clause V) :
     (toDM (Clause.toFormula c)).disjuncts = c.dedup.map fun l => .lit l.1 l.2 := by
   unfold Clause.toFormula
   have haux : ∀ ls : List (Literal V),
@@ -2316,19 +2355,21 @@ theorem altDepth_toFormula_clause_le [DecidableEq V] (c : Clause V) :
 
 end Formula
 
-private def env3 {α : Type*} (a b c : α) : Fin 3 → α
+/-- Three-element assignment `Fin 3 → α` for instantiating 3-variable Frege axiom schemata. -/
+@[expose] def env3 {α : Type*} (a b c : α) : Fin 3 → α
   | 0 => a
   | 1 => b
   | 2 => c
 
-private def subList {α : Type*} : Proposition α → List (Proposition α)
+/-- List of all subformulas of a propositional schema `Proposition α`. -/
+@[expose] def subList {α : Type*} : Proposition α → List (Proposition α)
   | .atom x => [.atom x]
   | .falsum => [.falsum]
   | .and x y => .and x y :: (subList x ++ subList y)
   | .or x y => .or x y :: (subList x ++ subList y)
   | .imp x y => .imp x y :: (subList x ++ subList y)
 
-private theorem dmClosure_subst_subset_of_mem_subList {α V : Type*} [DecidableEq V]
+theorem dmClosure_subst_subset_of_mem_subList {α V : Type*} [DecidableEq V]
     {σ : α → Formula V} {S T : Proposition α} (hT : T ∈ subList S) :
     Formula.dmClosure (T.subst σ) ⊆ Formula.dmClosure (S.subst σ) := by
   induction S with
