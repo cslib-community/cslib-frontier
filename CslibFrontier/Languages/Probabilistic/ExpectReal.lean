@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Languages.Probabilistic.Expect
 public import CslibFrontier.Languages.Probabilistic.Vector
+import CslibFrontier.Probability.PMF.SupportTsum
 
 /-!
 # Real expectation on closed probabilistic programs
@@ -43,20 +44,13 @@ private theorem expect_eq_finset_sum {α : Type} (p : ProbComp α) (s : Finset �
     p.expect g = ∑ a ∈ s, p.eval a * g a := by
   unfold expect
   refine tsum_eq_sum fun a ha => ?_
-  have hzero : p.eval a = 0 := by
-    refine not_not.mp fun h => ?_
-    have hb : a ∈ p.eval.support := (PMF.mem_support_iff _ _).mpr h
-    exact ha (hs a (support_eval p ▸ hb))
+  have hzero : p.eval a = 0 := (PMF.apply_eq_zero_iff _ _).mpr fun h =>
+    ha (hs a (support_eval p ▸ h))
   exact mul_eq_zero_of_left hzero _
 
 private theorem ofReal_sub_ofReal_neg (r : ℝ) :
     (ENNReal.ofReal r).toReal - (ENNReal.ofReal (-r)).toReal = r := by
-  by_cases h : 0 ≤ r
-  · rw [ENNReal.toReal_ofReal h, ENNReal.ofReal_of_nonpos (neg_nonpos.mpr h)]
-    simp
-  · rw [ENNReal.ofReal_of_nonpos (le_of_not_ge h),
-      ENNReal.toReal_ofReal (neg_nonneg.mpr (le_of_not_ge h))]
-    simp
+  simpa only [ENNReal.toReal_ofReal'] using max_zero_sub_max_neg_zero_eq_self r
 
 /-- A finite cover of the support suffices to compute real expectation. -/
 theorem expectReal_eq_finset_sum {α : Type} (p : ProbComp α) (s : Finset α)
@@ -73,13 +67,11 @@ theorem expectReal_eq_tsum {α : Type} (p : ProbComp α) (f : α → ℝ) :
     p.expectReal f = ∑' a, (p.eval a).toReal * f a := by
   classical
   let s := (finite_support p).toFinset
-  rw [expectReal_eq_finset_sum p s (fun a ha => by simpa [s] using ha)]
+  have hs : ∀ a ∈ p.support, a ∈ s := fun a ha => by simpa [s] using ha
+  rw [expectReal_eq_finset_sum p s hs]
   exact (tsum_eq_sum fun a ha => by
-    have hz : p.eval a = 0 := by
-      have hs : ∀ a ∈ p.support, a ∈ s := fun a ha => by simpa [s] using ha
-      refine not_not.mp fun h => ha (hs a ?_)
-      rw [← support_eval]
-      exact (PMF.mem_support_iff _ _).mpr h
+    have hz : p.eval a = 0 := (PMF.apply_eq_zero_iff _ _).mpr fun h =>
+      ha (hs a (support_eval p ▸ h))
     simp [hz]).symm
 
 /-- Pointwise comparison of scores on the support bounds their expectations. -/
@@ -89,8 +81,8 @@ theorem expectReal_mono_on_support {α : Type} {p : ProbComp α} {f g : α → �
   let s := (finite_support p).toFinset
   have hs : ∀ a ∈ p.support, a ∈ s := fun a ha => by simpa [s] using ha
   rw [expectReal_eq_finset_sum p s hs, expectReal_eq_finset_sum p s hs]
-  exact Finset.sum_le_sum fun a ha => mul_le_mul_of_nonneg_left
-    (h a (by simpa [s] using ha)) ENNReal.toReal_nonneg
+  exact Probability.PMF.sum_toReal_mul_mono_support_on p.eval s
+    (fun a ha => h a (support_eval p ▸ ha))
 
 /-- Real expectation depends on the scores at possible outputs. -/
 theorem expectReal_congr_on_support {α : Type} {p : ProbComp α} {f g : α → ℝ}
@@ -172,7 +164,7 @@ theorem expectReal_pi_prod :
 /-- Equality of output laws preserves real expectation. -/
 theorem expectReal_eval_congr {α : Type} {p q : ProbComp α} (h : p.eval = q.eval)
     (f : α → ℝ) : p.expectReal f = q.expectReal f := by
-  simp only [expectReal, expect, h]
+  simp only [expectReal, expect_eval_congr h]
 
 /-- Real expectation distributes over pointwise addition. -/
 theorem expectReal_add {α : Type} (p : ProbComp α) (f g : α → ℝ) :
@@ -200,30 +192,6 @@ theorem ofReal_expectReal {α : Type} (p : ProbComp α) (f : α → ℝ)
       (expect_zero p)
   simp only [expectReal, hzero, ENNReal.toReal_zero, sub_zero,
     ENNReal.ofReal_toReal (expect_ofReal_ne_top p f)]
-
-/-- Two distinct coordinates have the product expectation for a product of their scores. -/
-theorem expectReal_pi_pair_mul {n : ℕ} {α : Type} (programs : Fin n → ProbComp α)
-    (i j : Fin n) (hij : i ≠ j) (f g : α → ℝ) :
-    expectReal (OracleComp.pi programs) (fun v => f (v i) * g (v j)) =
-      (programs i).expectReal f * (programs j).expectReal g := by
-  let scores (k : Fin n) (a : α) := if k = i then f a else if k = j then g a else 1
-  have hi : (Finset.univ.filter fun k : Fin n => k = i) = {i} := by
-    ext k
-    simp
-  have hprod (v : Fin n → α) : (∏ k, scores k (v k)) = f (v i) * g (v j) := by
-    simp [scores, Finset.prod_ite, hi, Ne.symm hij]
-  have hcoord (k : Fin n) :
-      (programs k).expectReal (scores k) =
-        if k = i then (programs k).expectReal f else
-          if k = j then (programs k).expectReal g else 1 := by
-    by_cases hi : k = i <;> by_cases hj : k = j <;>
-      simp [scores, hi, hj, Ne.symm hij, expectReal_const]
-  calc
-    _ = expectReal (OracleComp.pi programs) (fun v => ∏ k, scores k (v k)) := by
-      simp only [hprod]
-    _ = ∏ k, (programs k).expectReal (scores k) := expectReal_pi_prod programs scores
-    _ = _ := by
-      simp [hcoord, Finset.prod_ite, hi, Ne.symm hij]
 
 /-- A score depending on one coordinate of independent draws has its coordinate expectation. -/
 theorem expectReal_pi_coord {n : ℕ} {α : Type} (programs : Fin n → ProbComp α) (i : Fin n)
