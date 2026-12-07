@@ -291,6 +291,31 @@ theorem BinaryEvaluationInput.isOraclePPTOn_checkVanishing {Op α : Type}
   exact IsOraclePPTOn.bind_with hquotient
     (IsOraclePPTOn.cond (snd _ _) (hproduct.preprocess (fst _ _)) (by fun_prop))
 
+/-- For fixed replies the quotient verifier gates the decoded nodal-product equation. -/
+theorem BinaryEvaluationInput.run_checkVanishing {Op : Type}
+    (p : BinaryEvaluationInput) (wordChannel quotientChannel : Op)
+    (quotient : WordOracleComp Op Bool) (reply : Op × List Bool → List Bool)
+    (hroots : (p.roots.map
+      (AdjoinRoot.mk (polyOfBits (p.modulusTail ++ [true])) ∘ polyOfBits)).Nodup) :
+    let g := polyOfBits (p.modulusTail ++ [true])
+    let roots := (p.roots.map (AdjoinRoot.mk g ∘ polyOfBits)).toFinset
+    let point : AdjoinRoot g := decodeBinaryEvaluationPoint g p.width p.tape
+    let value (op : Op) := AdjoinRoot.mk g
+      (polyOfBits ((reply (op, p.address)).take p.modulusTail.length))
+    let oracle := fun q => pure (reply q)
+    (p.checkVanishing wordChannel quotientChannel quotient).run oracle = do
+      let accepted ← quotient.run oracle
+      return accepted && decide (value wordChannel =
+        (Lagrange.nodal roots id).eval point * value quotientChannel) := by
+  simp only [checkVanishing, ProbOracleComp.run_bind]
+  congr 1
+  funext accepted
+  cases accepted
+  · simp
+  · simp only [Bool.true_and, ↓reduceIte,
+      p.run_productCheck wordChannel quotientChannel reply hroots]
+    exact congrArg pure (decide_eq_decide.mpr Iff.rfl)
+
 section RandomCheck
 
 open scoped BinaryEvaluationInput
@@ -352,16 +377,11 @@ theorem run_binaryVanishingRandomCheck (a : α) (reply : Op × List Bool → Lis
           ((reply (op, request)).take (modulusTail a).length))
         return accepted && decide (value wordChannel =
           (Lagrange.nodal H id).eval point * value quotientChannel) := by
-  simp only [binaryVanishingRandomCheck, BinaryEvaluationInput.checkVanishing,
-    ProbOracleComp.run_bind, ProbOracleComp.run_sample]
+  simp only [binaryVanishingRandomCheck, ProbOracleComp.run_bind, ProbOracleComp.run_sample]
   congr 1
   funext tape
-  congr 1
-  funext accepted
-  cases accepted
-  · simp
-  · simpa using BinaryEvaluationInput.run_productCheck wordChannel quotientChannel
-      ⟨modulusTail a, pointWidth a, roots a, tape⟩ reply hroots
+  exact BinaryEvaluationInput.run_checkVanishing ⟨modulusTail a, pointWidth a, roots a, tape⟩
+    wordChannel quotientChannel (checkQuotient (a, tape.take (quotientWidth a))) reply hroots
 
 end RandomCheck
 
