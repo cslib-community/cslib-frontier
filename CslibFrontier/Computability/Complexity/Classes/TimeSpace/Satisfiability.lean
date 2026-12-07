@@ -854,8 +854,9 @@ public theorem not_SAT_mem_TISP {t s : ℕ → ℕ} {p q r Ct Cs : ℕ} (hq : 0 
     (hs : ∀ n, s n ^ q ≤ Cs * (n + 1) ^ r) : SAT ∉ TISP encCNF t s :=
   not_mem_TISP_of_threeCNF (fun _ _ => mem_SAT) hq hqp hgap ht hs
 
-/-- **Sub-`√2` time–space lower bound for `3SAT`**: for every real `c < √2` there is `d > 0` such
-that `ThreeSAT` is not decided in time `O(n ^ c)` and work space `O(n ^ d)`. -/
+/-- A step towards the theorem of [Lipton and Viglas][LiptonViglas1999], not that theorem, whose
+machines have random access: for every real `c < √2` there is `d > 0` such that `ThreeSAT` is not
+decided by a deterministic multitape machine in time `O(n ^ c)` and work space `O(n ^ d)`. -/
 public theorem exists_not_ThreeSAT_mem_TISP_rpow {c : ℝ} (hc : c < Real.sqrt 2) :
     ∃ d : ℝ, 0 < d ∧
       ThreeSAT ∉ TISP encCNF (fun n => ⌊(n : ℝ) ^ c⌋₊) (fun n => ⌊(n : ℝ) ^ d⌋₊) := by
