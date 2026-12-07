@@ -6,9 +6,7 @@ Authors: Matthew Doty
 
 module
 
--- `import all`: the `decide` checks below evaluate `stepTop`, whose body is not exposed, and its
--- private helpers.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Output
 import CslibFrontierTests.Logics.Propositional.VeriPBAuxFixtures
 import CslibFrontierTests.Logics.Propositional.VeriPBDomFixtures

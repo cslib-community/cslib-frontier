@@ -8,13 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
--- `import all`: the acceptance proof unfolds `stepTop`, `runTop`, `State.improve`, `certify` with
--- its private `optSteps`, and the emitter's definitions and private lemmas.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Knapsack
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.KnapsackDP
-import CslibFrontier.Algorithms.Lean.Knapsack.ProfitDP
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Fast
+import Mathlib.Algebra.BigOperators.Fin
 
 /-!
 # The certified knapsack's proof is accepted
@@ -181,7 +176,7 @@ private theorem impr_eq : impr w p B =
   simp only [impr, Objective.improving, negProfit, List.map_map]
   congr 1
   · refine List.map_congr_left fun i _ => ?_; simp
-  · ring
+  · omega
 
 private theorem vars_impr {x : ℕ} (h : x ∈ (impr w p B).normalize.vars) : x < n := by
   have := mem_vars_fromLinear (impr_eq w p B ▸ mem_vars_of_mem_vars_normalize h)
@@ -212,7 +207,7 @@ private theorem slack_impr (σ : ℕ → Bool) :
     simp only [Function.comp_apply, optInst, Inst.ofFin, i.isLt, ↓reduceDIte, Fin.eta]
     cases σ i.val <;> simp [Inst.bit]
   simp only [fromLinear, hneg, hlin, Nat.cast_zero, add_zero]
-  rw [Int.toNat_of_nonneg (by positivity)]
+  rw [Int.toNat_of_nonneg (by omega)]
 
 /-- **A state of the last layer has profit at most the optimum**, so the forward half of its `P`
 and the improving constraint refute it. -/
