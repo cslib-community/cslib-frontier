@@ -193,7 +193,6 @@ theorem mem_disjointSetCode_program {i : Instr model (layout extra regs)}
   have hclean : CleanCode (disjointSetCode (extra := extra) (regs := regs)) := by
     simp [disjointSetCode, unionCode, sameCode, linkCode, findCode, findRootLoop, compressLoop,
       CleanCode, CleanInstr, Op.instr, Test.instr]
-    grind
   simp only [Code.program, List.mem_append, List.mem_singleton] at hi
   rcases hi with hi | rfl
   · exact cleanCode_assemble hclean 0 i hi

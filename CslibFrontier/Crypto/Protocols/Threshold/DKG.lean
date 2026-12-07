@@ -298,7 +298,7 @@ theorem dkgAdvantage_eq_zero_iff {Party PK VK SK : Type*} {Adv View : Finset Par
     ext outcome
     classical
     have hout := h fun r => PMF.pure (decide (r = outcome))
-    rw [dkgAdvantage, Game.advantage, nndist_eq_zero, realGame, idealGame,
+    rw [dkgAdvantage, Game.advantage, nnDist_eq_zero, realGame, idealGame,
       Game.succProbability, Game.succProbability, bind_pure_decide_eq_apply_true',
       bind_pure_decide_eq_apply_true'] at hout
     exact (ENNReal.toNNReal_eq_toNNReal_iff' (PMF.apply_ne_top _ _)

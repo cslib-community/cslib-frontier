@@ -12,8 +12,9 @@ public import CslibFrontier.Crypto.Protocols.SigmaProtocol.FiatShamirNIZK
 public import CslibFrontier.Crypto.Protocols.SigmaProtocol.Linear
 public import CslibFrontier.Init
 import CslibFrontier.Languages.Probabilistic.Memoize
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Simulation
-import CslibFrontier.Probability.PMF
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # DLEQ-Based Verifiable Random Functions (Fiat–Shamir ROM & DDH Pseudorandomness)
@@ -358,24 +359,18 @@ theorem advantage_dleqVRFRealGame_randomGame_eq_ddhAdvantage [NeZero q] [Fintype
       ddhAdvantage q g (dleqVRFToDDH (q := q) ι g D) := by
   have hreal : dleqVRFRealGame (q := q) ι g D =
       ProbComp.eval (dleqVRFPreRealExperiment (q := q) g (dleqVRFToDDH (q := q) ι g D)) := by
-    simp only [dleqVRFRealGame, dleqVRFPreRealExperiment, ProbComp.eval_bind,
-      ProbComp.eval_uniform, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
+    simp only [dleqVRFRealGame, dleqVRFPreRealExperiment, ProbComp.eval_uniform,
       fiatShamirNIZKProve, OracleComp.interpret_map, OracleComp.interpret_query,
-      StateT.run_map, PMF.monad_map_eq_map, ROMSignature.oracle]
-    simp only [StateT.run, Cslib.memoize_of_none _ _ [] rfl, PMF.monad_bind_eq_bind,
-      PMF.monad_pure_eq_pure, PMF.bind_map, Function.comp_def, PMF.bind_bind, PMF.pure_bind]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype (ZMod q))) (funext fun sk =>
-      congrArg (PMF.bind (PMF.uniformOfFintype G)) (funext fun u => ?_))
-    rw [PMF.bind_comm, eval_dleqVRFToDDH]
-    refine congrArg (PMF.bind (PMF.uniformOfFintype C)) (funext fun c => ?_)
+      StateT.run_map, ROMSignature.oracle, eval_dleqVRFToDDH, pmf_norm]
+    simp only [StateT.run, Cslib.memoize_of_none _ _ [] rfl, pmf_norm]
+    pmf_swap with sk u c
     rw [(chaumPedersen_specialHVZK (ι := ι) (g := g)).transcript_eq sk (u, sk • g, sk • u)
       ⟨rfl, rfl⟩ c, SigmaProtocol.transcript, PMF.bind_map]
     rfl
   have hrand : dleqVRFRandomGame (q := q) ι g D =
       ProbComp.eval (dleqVRFPreRandomExperiment (q := q) g (dleqVRFToDDH (q := q) ι g D)) := by
-    simp only [dleqVRFRandomGame, dleqVRFPreRandomExperiment, ProbComp.eval_bind,
-      ProbComp.eval_uniform, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-      nizkSimProve, PMF.bind_bind, PMF.pure_bind, eval_dleqVRFToDDH]
+    simp only [dleqVRFRandomGame, dleqVRFPreRandomExperiment, ProbComp.eval_uniform,
+      nizkSimProve, eval_dleqVRFToDDH, pmf_norm]
   rw [hreal, hrand]
   exact advantage_dleqVRFPreReal_dleqVRFPreRandom_eq_ddhAdvantage hg (dleqVRFToDDH (q := q) ι g D)
 

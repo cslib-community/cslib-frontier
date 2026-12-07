@@ -88,14 +88,14 @@ private theorem isContradiction_normalize_blocking_nil :
 /-! ### The tree -/
 
 /-- The number of the first constraint of `db` that `σ` violates, and `0` if there is none. -/
-private def violatedId (db : List (ℕ × PBConstr)) (σ : ℕ → Bool) : ℕ :=
+def violatedId (db : List (ℕ × PBConstr)) (σ : ℕ → Bool) : ℕ :=
   ((db.find? fun e => !decide (e.2.Holds σ)).map (·.1)).getD 0
 
 /-- **The decision tree** below the decisions `K` over the variables `xs`, its first step numbered
 `n`, with the leaf hints read from the database `db`: the trees of `x :: K` and `¬x :: K` over
 the rest of the variables, then the blocking clause of `K` by `rup`. A tree over `k` variables has
 `2 ^ (k + 1) - 1` steps. -/
-private def treeSteps (db : List (ℕ × PBConstr)) : ℕ → List (Literal ℕ) → List ℕ → List Step
+def treeSteps (db : List (ℕ × PBConstr)) : ℕ → List (Literal ℕ) → List ℕ → List Step
   | _, K, [] => [.rup (blocking K) [.neg, .id (violatedId db (assignOf K))]]
   | n, K, x :: xs =>
     let m := n + (2 ^ (xs.length + 1) - 1)
@@ -103,9 +103,7 @@ private def treeSteps (db : List (ℕ × PBConstr)) : ℕ → List (Literal ℕ)
       [.rup (blocking K) [.neg, .id (m - 1), .id (m + (2 ^ (xs.length + 1) - 1) - 1)]]
 
 /-- **The decision-tree refutation** of the database `db`, whose next number is `n`, over the
-variables `vs`. Its body, which calls the private recursive worker, is not exposed: clients that
-evaluate it in the kernel import this module with `import all`. -/
-@[no_expose]
+variables `vs`. -/
 def refuteSteps (db : List (ℕ × PBConstr)) (n : ℕ) (vs : List ℕ) : List Step :=
   treeSteps db n [] vs
 

@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 import CslibFrontier.Computability.Circuit.Boolean.DuplicateFlags
 import CslibFrontier.Foundations.Data.BitString.Basic
 import CslibFrontierTests.CircuitMaterialize
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Duplicate detection clients

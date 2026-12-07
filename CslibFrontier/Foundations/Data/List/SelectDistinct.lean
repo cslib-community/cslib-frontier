@@ -67,7 +67,7 @@ theorem mem_selectDistinct {l : List γ} {w : List Bool} {v : γ} :
 /-- `selectDistinct l w` contains no duplicate entries. -/
 theorem nodup_selectDistinct (l : List γ) (w : List Bool) : (selectDistinct l w).Nodup := by
   rw [selectDistinct_eq_filter_eraseDups]
-  exact (List.nodup_eraseDups l).filter _
+  exact (List.nodup_eraseDups (l := l)).filter _
 
 /-- The full mask gives the entries in order of first occurrence. -/
 theorem selectDistinct_replicate_eq_eraseDups (l : List γ) :

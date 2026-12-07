@@ -11,12 +11,12 @@ public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.ScopeJoin
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Probe
 import CslibFrontier.Computability.Complexity.Problems.CSP.IncidencePrefix
+import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScope
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScopeIndex
 import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Nullary
 import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateTransport
 import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Relabel
 import CslibFrontier.Foundations.Data.List.Blocks
-import CslibFrontier.Foundations.Data.List.OfFnPositions
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn

@@ -7,8 +7,7 @@ Authors: OpenAI
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.AppendScope
-import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
+public import CslibFrontier.Logics.Propositional.CSP.Occurrence.Positions
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 
 /-!
@@ -28,11 +27,12 @@ variable {Rel V : Type}
 /-- Place each original occurrence at its exact position in the concatenated bodies. -/
 @[expose] def appendOccurrence (F H : CSP Rel V) :
     F.Occurrence ⊕ H.Occurrence → (F ++ H).Occurrence
-  | Sum.inl o => ⟨⟨o.1.val, by simp only [List.length_append]; omega⟩,
-      ⟨o.2.val, by simpa only [List.getElem_append_left o.1.isLt] using o.2.isLt⟩⟩
-  | Sum.inr o => ⟨⟨F.length + o.1.val, by simp only [List.length_append]; omega⟩,
-      ⟨o.2.val, by simpa only [List.getElem_append_right (by omega : F.length ≤
-        F.length + o.1.val), Nat.add_sub_cancel_left] using o.2.isLt⟩⟩
+  | Sum.inl o => ⟨⟨o.1.val, List.length_append ▸ Nat.lt_add_right H.length o.1.isLt⟩,
+      ⟨o.2.val, (List.getElem_append_left o.1.isLt).symm ▸ o.2.isLt⟩⟩
+  | Sum.inr o => ⟨⟨F.length + o.1.val, List.length_append ▸ Nat.add_lt_add_left o.1.isLt F.length⟩,
+      ⟨o.2.val, by
+        simpa only [List.getElem_append_right (Nat.le_add_right F.length o.1.val),
+          Nat.add_sub_cancel_left] using o.2.isLt⟩⟩
 
 private theorem appendOccurrence_bijective (F H : CSP Rel V) :
     Function.Bijective (appendOccurrence F H) := by

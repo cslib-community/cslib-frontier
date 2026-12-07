@@ -12,6 +12,7 @@ public import CslibFrontier.Logics.FirstOrder.QuantifierRank
 public import CslibFrontier.Logics.FirstOrder.Raw.Levels
 public import Mathlib.ModelTheory.Semantics
 import Mathlib.Data.Fintype.Card
+import Mathlib.Data.List.MinMax
 
 /-!
 # Raw codes of Mathlib's bounded formulas

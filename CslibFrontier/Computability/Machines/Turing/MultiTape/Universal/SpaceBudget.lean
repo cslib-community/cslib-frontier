@@ -91,12 +91,13 @@ more than `b` bits, in which case the configuration and the output stay. -/
     ((step d x p.1).1, (p.2 ++ (step d x p.1).2.toList).take 2)
   else p
 
-/-- **The universal function within a space budget.** The machine described by `i.1` runs on the
-input `i.2.1` for `i.2.2.1` steps within the budget `i.2.2.2` (`budgetStep`); the result is the
-first two symbols of its output and whether it has halted. -/
+/-- **The universal function within a space budget.** The machine described by `d` runs on the
+input `x` for `t` steps within the budget `b` (`budgetStep`); the result is the first two symbols
+of its output and whether it has halted. -/
 @[expose] public def budgetedUniversal (i : Desc × List ℕ × ℕ × ℕ) : List ℕ × Bool :=
-  (((budgetStep i.1 i.2.1 i.2.2.2)^[i.2.2.1] (init i.1, [])).2,
-    ((budgetStep i.1 i.2.1 i.2.2.2)^[i.2.2.1] (init i.1, [])).1.state.isNone)
+  let (d, x, t, b) := i
+  let final := (budgetStep d x b)^[t] (init d, [])
+  (final.2, final.1.state.isNone)
 
 /-- The encoding of inputs of `budgetedUniversal`: the number of steps in binary, the budget in
 unary. -/
@@ -230,10 +231,12 @@ private theorem passState_foldS (t i : ℕ) :
     rcases Nat.lt_or_ge i t with h | h
     · rw [Nat.min_eq_left (Nat.succ_le_of_lt h), Nat.min_eq_left h.le,
         Function.iterate_succ_apply', foldEndS, stepAt_scan d x, budgetStep]
-      simp only [Nat.sub_ne_zero_iff_lt.mpr h, ↓reduceIte, foldEnd, stepAt_scan d x]
+      simp only [Nat.sub_ne_zero_iff_lt.mpr h, ↓reduceIte, foldEnd, St.desc, St.stepsLeft,
+        stepAt_scan d x]
       split_ifs <;> simp only [Prod.mk.injEq, true_and, and_true] <;> omega
     · rw [Nat.min_eq_right (Nat.le_succ_of_le h), Nat.min_eq_right h, foldEndS, stepAt_scan d x]
-      simp only [Nat.sub_eq_zero_of_le h, ↓reduceIte, foldEnd, stepAt_scan d x, Option.toList_none,
+      simp only [Nat.sub_eq_zero_of_le h, ↓reduceIte, foldEnd, St.desc, St.stepsLeft,
+        stepAt_scan d x, Option.toList_none,
         List.append_nil, List.take_of_length_le (length_budgetStep_iterate_le d x b t)]
       split_ifs <;> simp only [Prod.mk.injEq, true_and, and_true] <;> omega
 
@@ -249,9 +252,10 @@ private theorem events_eInS (t : ℕ) : inTr.events (eInS (d, x, t, b)) = events
 within the budget or the initial one, the number of steps and the position of the input head in
 binary, the largest symbol of the input, the budget in unary and two symbols of the output. -/
 @[expose] public def budgetSpace (i : Desc × List ℕ × ℕ × ℕ) : ℕ :=
-  2 * (2 * (2 * descLen i.1 + 1 + max i.2.2.2 (eCfg (init i.1)).length) + 1 +
-    (2 * (encNat i.2.2.1).length + 1 + (2 * (encNat (i.2.1.length + 1)).length + 1 +
-      i.2.1.foldr max 0))) + 1 + (2 * i.2.2.2 + 1 + 2 * (2 * descLen i.1 + 1))
+  let (d, x, t, b) := i
+  2 * (2 * (2 * descLen d + 1 + max b (eCfg (init d)).length) + 1 +
+    (2 * (encNat t).length + 1 + (2 * (encNat (x.length + 1)).length + 1 +
+      x.foldr max 0))) + 1 + (2 * b + 1 + 2 * (2 * descLen d + 1))
 
 /-- **The size of the states** of the fold within the budget. -/
 private lemma length_eSSt_le (t i j : ℕ) :
@@ -501,7 +505,7 @@ public theorem computableInTimeAndSpace_budgetedUniversal : ∃ c,
   case refine_1 =>
     rintro ⟨d, x, t, b⟩ i hi
     rw [events_eInS, passState_foldS]
-    simp only [foldContS, foldCont, decide_eq_decide]
+    simp only [foldContS, foldCont, St.stepsLeft, decide_eq_decide]
     omega
   case refine_2 =>
     rintro ⟨d, x, t, b⟩

@@ -915,7 +915,7 @@ theorem advantage_game_le (n m w η : ℕ → ℕ) (adversary : Encryption.Adver
         (distinguishingGame realPK (Encryption.keyDistinguisher enc adversary security))
         (distinguishingGame unifPK (Encryption.keyDistinguisher enc adversary security)) ≤
         (hidingError (n security) (m security) (w security) : ℝ) := by
-    simp only [Game.advantage_eq_nndist, coe_nndist, hidingError, Real.coe_sqrt, NNReal.coe_div,
+    simp only [Game.advantage_eq_nnDist, coe_nnDist, hidingError, Real.coe_sqrt, NNReal.coe_div,
       NNReal.coe_pow, NNReal.coe_ofNat]
     let cont (pk : PublicKey (n security) (m security) (w security)) :=
       ProbComp.eval (Encryption.keyDistinguisher enc adversary security (serializePublicKey pk))

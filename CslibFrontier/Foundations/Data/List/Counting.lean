@@ -24,8 +24,9 @@ import Mathlib.Data.List.Nodup
 * `List.count_true_map_beq`: counting true equality indicators counts occurrences.
 * `List.countP_and_not_add_countP_and`: members satisfying one predicate split by whether
   they satisfy another.
-* `List.existsUnique_fin_of_countP_eq_one`, `List.existsUnique_mem_of_countP_eq_one`: a Boolean
-  predicate with `countP` equal to `1` holds at a unique list index and at a unique member.
+* `List.existsUnique_fin_of_countP_eq_one`, `List.existsUnique_mem_of_countP_eq_one`,
+  `List.countP_eq_one_of_unique`: equivalence between `countP` equal to `1` and a unique list
+  index or member (under `Nodup`) satisfying a Boolean predicate.
 -/
 
 public section
@@ -147,3 +148,19 @@ theorem List.existsUnique_mem_of_countP_eq_one {α : Type*} {l : List α} {p : �
       rcases List.mem_cons.mp hc with rfl | hctl
       · exact absurd hpc (by rw [hpa]; decide)
       · exact hbuniq c ⟨hctl, hpc⟩
+
+/-- If `l` has no duplicates and `a` is the unique member of `l` satisfying `p`, then
+`l.countP p = 1`. -/
+theorem List.countP_eq_one_of_unique {α : Type*} {l : List α} {p : α → Bool}
+    {a : α} (hl : l.Nodup) (ha : a ∈ l) (hpa : p a = true)
+    (huniq : ∀ b ∈ l, p b = true → b = a) : l.countP p = 1 := by
+  induction l with
+  | nil => cases ha
+  | cons x tl ih =>
+    rw [List.nodup_cons] at hl
+    rcases List.mem_cons.mp ha with rfl | hatl
+    · rw [List.countP_cons_of_pos hpa, List.countP_eq_zero.mpr fun b hb hpb =>
+        hl.1 (huniq b (List.mem_cons_of_mem _ hb) hpb ▸ hb)]
+    · have hpx : ¬ p x = true := fun h => hl.1 (huniq x List.mem_cons_self h ▸ hatl)
+      rw [List.countP_cons_of_neg hpx]
+      exact ih hl.2 hatl fun b hb hpb => huniq b (List.mem_cons_of_mem _ hb) hpb

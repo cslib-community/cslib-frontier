@@ -900,7 +900,7 @@ theorem EmulatesWithin.toJoint_multiSession {m n : ℕ}
       (fun _ _ _ => 0) := by
   intro AdvQ AdvR A pA hA
   refine ⟨jointDemux A, pA, jointDemux_polyBounded hA, SimPolyBound.refl pA, fun C Z pZ _ κ z => ?_⟩
-  simp only [advantage, Game.advantage, exec_compose_toJoint_multiSession, nndist_self, le_rfl]
+  simp only [advantage, Game.advantage, exec_compose_toJoint_multiSession, nnDist_self, le_rfl]
 
 /-- A step of the proof of Theorem 1 of [CanettiRabin2003] (the step showing that "protocol `π̃`
 in the `F̂`-hybrid model emulates protocol `π` in the `F`-hybrid model"), not that theorem;
@@ -920,7 +920,7 @@ theorem EmulatesWithin.multiSession_toJoint {m n : ℕ}
       (fun _ _ _ => 0) := by
   intro AdvQ AdvR A pA hA
   refine ⟨jointMux A, pA, jointMux_polyBounded hA, SimPolyBound.refl pA, fun C Z pZ _ κ z => ?_⟩
-  simp only [advantage, Game.advantage, exec_composeMulti_toJoint, nndist_self, le_rfl]
+  simp only [advantage, Game.advantage, exec_composeMulti_toJoint, nnDist_self, le_rfl]
 
 /-- Fixed-session joint-state replacement step in this library's call-bounded statistical `Realizes`
 model (a step toward Theorem 1 of [CanettiRabin2003], not that theorem): for a fixed number `m` of
@@ -1084,7 +1084,7 @@ theorem EmulatesWithin.toJoint_multiSessionProtocol {m n : ℕ}
   refine ⟨jointDemux A, pA, jointDemux_polyBounded hA, SimPolyBound.refl pA, ?_⟩
   intro C Z pZ _ κ z
   simp only [advantage, Game.advantage, exec_compose_toJoint_multiSessionProtocol,
-    nndist_self, le_rfl]
+    nnDist_self, le_rfl]
 
 /-- Reverse fixed-session joint-state step for `EmulatesWithin` using
 `F.multiSessionProtocol (Fin m)`: `composeMulti ρ F.toProtocol` emulates
@@ -1103,6 +1103,6 @@ theorem EmulatesWithin.multiSessionProtocol_toJoint {m n : ℕ}
   refine ⟨jointMux A, pA, jointMux_polyBounded hA, SimPolyBound.refl pA, ?_⟩
   intro C Z pZ _ κ z
   simp only [advantage, Game.advantage, exec_composeMulti_toJoint_multiSessionProtocol,
-    nndist_self, le_rfl]
+    nnDist_self, le_rfl]
 
 end Cslib.Crypto.Protocols.UC

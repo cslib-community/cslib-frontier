@@ -7,14 +7,9 @@ Authors: Matthew Doty
 module
 -- upstream: local-only (tests)
 
--- `import all`: the kernel evaluates `stepTop` and `runTop`, and the dynamic program `certify` with
--- its private helpers (`visit`, `live`, `dead`, `longest`, …), the proof log and the topological
--- sort, whose bodies are not exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.DynamicProgramming
+-- `import all`: the kernel evaluates `certify` and its private helpers (`visit`, `live`, `dead`,
+-- `longest`, `Ctx`, `Run`, …), whose bodies are not exposed.
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.LongestPath
-import all CslibFrontier.Algorithms.Lean.DFS.Basic
-import all CslibFrontier.Algorithms.Lean.DFS.TopologicalSort
 import Mathlib.Data.Fin.VecNotation
 
 /-! A kernel-checked client of certified longest paths: the kernel runs the dynamic program and

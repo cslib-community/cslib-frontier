@@ -379,19 +379,20 @@ private theorem exists_initData_of_fits {B : Basis} {r_ds k_init w base : ℕ}
       (∀ j, d₀.regs (P.initParams j) = params j) ∧
       ∀ a, d₀.mem a = 0 := by
   classical
-  refine ⟨{ regs := fun i =>
-              if i = P.frontierReg then base
-              else if h : ∃ j, P.initParams j = i then params (Classical.choose h)
-              else 0
+  refine ⟨{ regs := Function.update (Function.extend P.initParams params 0) P.frontierReg base
             mem := fun _ => 0 },
     ⟨fun i => ?_, fun _ => fits_zero w⟩, by simp, fun j => ?_, fun _ => rfl⟩
   · dsimp only
-    split_ifs with h₁ h₂
-    exacts [hbase, hparams_fit (Classical.choose h₂), fits_zero w]
+    by_cases h₁ : i = P.frontierReg
+    · simpa [h₁] using hbase
+    · rw [Function.update_of_ne h₁, Function.extend_def]
+      split_ifs with h₂
+      exacts [hparams_fit h₂.choose, fits_zero w]
   · dsimp only
-    split_ifs with h₁ h₂
-    exacts [(hparams_fr j h₁).symm, hparams_agree _ j (Classical.choose_spec h₂),
-      absurd ⟨j, rfl⟩ h₂]
+    by_cases h₁ : P.initParams j = P.frontierReg
+    · simpa [h₁] using (hparams_fr j h₁).symm
+    · rw [Function.update_of_ne h₁]
+      exact Function.FactorsThrough.extend_apply hparams_agree 0 j
 
 /-- Extract an initialized latent-state distribution `ν₀` from any zero-error
 `WordRAM.Randomized.StateTransitionImpl`, witnessing `ExecFlatProgramOps` along every valid

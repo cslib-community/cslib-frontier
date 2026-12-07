@@ -252,8 +252,8 @@ theorem IsHurwitz.tendsto_exp_smul {A : Matrix n n ℝ} (hA : A.IsHurwitz) :
     obtain ⟨k, hk⟩ := (Module.End.mem_maxGenEigenspace _ _ _).1 hv
     have hk' : ((Ac - μ • 1) ^ k) *ᵥ v = 0 := by
       have e : toLin' Ac - μ • 1 = toLin' (Ac - μ • 1) := by
-        rw [map_sub, map_smul, toLin'_one, Module.End.one_eq_id]
-      rwa [e, ← toLin'_pow, toLin'_apply] at hk
+        rw [map_sub, map_smul, toLin'_apply' 1, mulVecLin_one, Module.End.one_eq_id]
+      rwa [e, toLin'_apply', ← mulVecLin_pow, mulVecLin_apply] at hk
     by_cases hμ : μ ∈ spectrum ℂ Ac
     · have hc : 0 < -μ.re := neg_pos.2 (hA μ hμ)
       change Tendsto _ atTop _

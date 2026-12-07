@@ -126,7 +126,7 @@ theorem nodup_of_mem_normalize {φ : CNF V} {C : Clause V} (hC : C ∈ normalize
     C.Nodup := by
   obtain ⟨D, _, rfl⟩ :=
     List.mem_map.mp (((reduce_sublist _).trans (dedupClauses_sublist _)).subset hC)
-  exact List.nodup_eraseDups D
+  exact List.nodup_eraseDups (l := D)
 
 /-- Every clause of `countingNormalize φ` is duplicate-free. -/
 theorem nodup_of_mem_countingNormalize {φ : CNF V} {C : Clause V}
@@ -326,7 +326,7 @@ theorem vars_length_map_dedup_le (φ : CNF V) :
   | nil => exact le_rfl
   | cons c _ ih =>
     simp only [List.map_cons, Function.comp_apply, List.sum_cons]
-    exact Nat.add_le_add (List.eraseDups_sublist c).length_le ih
+    exact Nat.add_le_add (List.eraseDups_sublist (l := c)).length_le ih
 
 /-- Clause deduplication does not increase total literal occurrences. -/
 theorem vars_length_dedupClauses_le (φ : CNF V) :

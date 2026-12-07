@@ -13,7 +13,9 @@ import CslibFrontier.Computability.Circuit.Complexity
 import CslibFrontier.Computability.Circuit.Synthesis
 import CslibFrontier.Crypto.Game.Hybrid
 import CslibFrontier.Crypto.Primitives.PRG.Game
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Data.Fin.VecNotation
 
 /-!
@@ -283,9 +285,7 @@ private theorem pprfHybridWith_self {κ n : ℕ}
       rw [uniformOfFintype_bind_map,
         ← uniformOfFintype_map_equiv (Fin.consEquiv (fun _ : Fin (n + 1) => BitString κ))]
       rfl
-    conv_rhs => rw [pprfSimDist, hsplit, PMF.bind_bind]
-    refine congrArg (PMF.bind (uniformOfFintype (BitString κ))) (funext fun sib => ?_)
-    simp only [pprfSimDist, PMF.map_bind, PMF.map_comp, PMF.bind_map, Function.comp_def]
+    simp only [pprfSimDist, hsplit, pmf_norm]
 
 private def splitChildrenEquiv (κ : ℕ) (b : Bool) :
     BitString (2 * κ) ≃ BitString κ × BitString κ :=
@@ -312,10 +312,9 @@ private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
     cases j with
     | zero =>
       refine ⟨?_, ?_⟩
-      · simp only [PRG.Generator.realExperiment, PRG.Generator.outputDist, PMF.bind_map]
-        cases idealLeaf <;>
-        · simp only [pprfHybridWith, pprfHopAdversaryWith, PMF.bind_bind, PMF.bind_map,
-            Bool.false_eq_true, ↓reduceIte]
+      · cases idealLeaf <;>
+        · simp only [PRG.Generator.realExperiment, PRG.Generator.outputDist, pprfHybridWith,
+            pprfHopAdversaryWith, pmf_norm, Bool.false_eq_true, ↓reduceIte]
           rfl
       · rw [Generator.idealExperiment,
           ← Cslib.Probability.PMF.uniformOfFintype_bind_bind_equiv
@@ -325,29 +324,20 @@ private theorem bind_pprfHybridWith_eq_experiments {κ n : ℕ}
         have hnext (sib next : BitString κ) :=
           (block_splitChildrenEquiv_symm κ (xStar 0) sib next).right
         cases idealLeaf <;>
-        · simp only [pprfHybridWith, pprfHybridWith_false_zero, pprfHybridWith_true_zero,
-            pprfRealDist, pprfIdealDist, pprfHopAdversaryWith, PMF.bind_bind, PMF.bind_map,
-            Bool.false_eq_true, ↓reduceIte, hsib, hnext]
-          rfl
+          simp only [pprfHybridWith, pprfHybridWith_false_zero, pprfHybridWith_true_zero,
+            pprfRealDist, pprfIdealDist, pprfHopAdversaryWith, pmf_norm, Bool.false_eq_true,
+            ↓reduceIte, hsib, hnext]
     | succ j =>
       let distTail (sib : BitString κ) : PuncturedKey κ n × BitString κ → PMF Bool :=
         fun p => dist (⟨xStar, Fin.cons sib p.fst.copath⟩, p.snd)
       have hsub := fun sib => ih (Fin.tail xStar) (Nat.lt_of_succ_lt_succ hj) (distTail sib)
       refine ⟨?_, ?_⟩
-      · rw [PRG.Generator.realExperiment,
-          show pprfHopAdversaryWith G xStar idealLeaf (j + 1) dist = fun out =>
-            (uniformOfFintype (BitString κ)).bind fun sib =>
-              pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j (distTail sib) out from rfl,
-          PMF.bind_comm]
-        simp only [pprfHybridWith, PMF.bind_bind, PMF.bind_map]
-        exact congrArg _ (funext fun sib => (hsub sib).left)
-      · rw [Generator.idealExperiment,
-          show pprfHopAdversaryWith G xStar idealLeaf (j + 1) dist = fun out =>
-            (uniformOfFintype (BitString κ)).bind fun sib =>
-              pprfHopAdversaryWith G (Fin.tail xStar) idealLeaf j (distTail sib) out from rfl,
-          PMF.bind_comm]
-        simp only [pprfHybridWith, PMF.bind_bind, PMF.bind_map]
-        exact congrArg _ (funext fun sib => (hsub sib).right)
+      · simp only [PRG.Generator.realExperiment, pprfHybridWith, pprfHopAdversaryWith, pmf_norm]
+        pmf_swap with sib
+        exact (hsub sib).left
+      · simp only [Generator.idealExperiment, pprfHybridWith, pprfHopAdversaryWith, pmf_norm]
+        pmf_swap with sib
+        exact (hsub sib).right
 
 /-- Exact single-hop identity: the distinguishing advantage between adjacent hybrids `j` and
 `j + 1` equals `G.advantage` on the hop-`j` test `pprfHopAdversaryWith`. -/
