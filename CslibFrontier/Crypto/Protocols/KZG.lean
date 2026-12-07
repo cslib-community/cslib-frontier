@@ -404,7 +404,8 @@ private theorem nodal_dvd_sub_interpolate {F : Type*} [Field F] [DecidableEq F]
   rw [eval_sub, _root_.Lagrange.eval_interpolate_at_node _ Function.injective_id.injOn hz,
     id_eq, sub_self]
 
-private theorem kzgMultiQuotient_mul_nodal {F : Type*} [Field F] [DecidableEq F]
+/-- The multi-point KZG quotient satisfies `kzgMultiQuotient f S * nodal S = f - I_S`. -/
+theorem kzgMultiQuotient_mul_nodal {F : Type*} [Field F] [DecidableEq F]
     (f : Polynomial F) (S : Finset F) :
     kzgMultiQuotient f S * _root_.Lagrange.nodal S id =
       f - _root_.Lagrange.interpolate S id (fun z => f.eval z) := by
