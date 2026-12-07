@@ -8,59 +8,63 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Game.Concrete
-public import CslibFrontier.Crypto.Protocols.MPC.Advantage
 public import CslibFrontier.Crypto.Protocols.MPC.Beaver
-public import CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring
 
 /-!
-# Concrete-Security Bounds for Beaver Triple Multiplication, Squaring, and Sacrifice Checks
+# Concrete-Security Bounds and Zero-Triple Insecurity for Beaver Multiplication
 
-This module lifts the exact dishonest-majority (`I ≠ Finset.univ`) semi-honest privacy theorems of
-`CslibFrontier.Crypto.Protocols.MPC.Beaver` and `CslibFrontier.Crypto.Protocols.MPC.BeaverSquaring`,
-together with the `2 / q` authenticated squaring sacrifice soundness bound and the `≥ 1 / 2`
-unauthenticated tampered-opening lower bound, into canonical `Game.IndistinguishableWithin` and
-`Game.SuccWithin` statements.
+This module lifts the dishonest-majority (`I ≠ Finset.univ`) semi-honest privacy theorem of
+`CslibFrontier.Crypto.Protocols.MPC.Beaver` into a canonical `0`-error
+`Game.IndistinguishableWithin` statement for `beaverMulProtocol` in `beaverTripleWorld`, and
+pairs it with a protocol-level separation showing that removing fresh triple randomness
+(`detZeroBeaverTripleWorld`) leaks honest masked inputs with distinguishing advantage `1` and makes
+simulation below `1 / 2` impossible for every simulator.
+
+## Scope and gaps
+
+* **Ideal-oracle hybrid model and uncertified simulator (`#5293`):**
+  `beaverMul_indistinguishableWithin` holds in the ideal `beaverTripleWorld` oracle-hybrid model
+  with the unrestricted `noncomputable` `ProbComp` simulator `beaverMulSim` lacking a
+  polynomial-time efficiency certificate (`#5293`).
+* **Standalone tampered-opening toy illustration (`Beaver.lean`):**
+  `Beaver.le_advantage_tamperedOpeningBitGame` in the base module is a standalone 2-party toy
+  hidden-bit experiment (with `tamperedOpeningReal`) rather than an active attack inside
+  `beaverMulProtocol`, and is not wrapped into a `Unit`-adversary `IndistinguishableWithin` theorem.
+
+## Main definitions
+
+* `Cslib.Crypto.Protocols.MPC.Beaver.detZeroBeaverTripleWorld`: degenerate zero-triple oracle world
+  returning `fun _ => ⟨0, 0, 0⟩`.
+* `Cslib.Crypto.Protocols.MPC.Beaver.beaverMulOpeningDistinguisher`: explicit coalition
+  distinguisher extracting party `j₀`'s broadcast masked opening from `i₀`'s `PartyView` in
+  `beaverMulProtocol`.
 
 ## Main results
 
-* `Cslib.Crypto.Protocols.MPC.Beaver.beaverMul_semiHonestAdvantage_eq_zero`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.beaverMul_indistinguishableWithin`: concrete `0`-error
-  `Game.IndistinguishableWithin` privacy of `beaverMulProtocol p m` in `beaverTripleWorld p m`
-  for every proper coalition `I ≠ Finset.univ`.
-* `Cslib.Crypto.Protocols.MPC.Beaver.beaverSquare_semiHonestAdvantage_eq_zero`,
-  `Cslib.Crypto.Protocols.MPC.Beaver.beaverSquare_indistinguishableWithin`: concrete `0`-error
-  `Game.IndistinguishableWithin` privacy of `beaverSquareProtocol p m` in `squareTripleWorld p m`
-  for every proper coalition `I ≠ Finset.univ`.
-* `Cslib.Crypto.Protocols.MPC.Beaver.squareSacrificePair_succWithin`: concrete `2 / q`
-  `Game.SuccWithin` soundness bound for sacrificing an authenticated squaring pair.
-* `Cslib.Crypto.Protocols.MPC.Beaver.not_tamperedOpeningBitGame_indistinguishableWithin`:
-  concrete `1 / 2` lower bound showing that unauthenticated output-share openings break
-  indistinguishability below `1 / 2` against any input-independent guesser.
+* `Cslib.Crypto.Protocols.MPC.Beaver.beaverMul_indistinguishableWithin`: concrete `0`-error
+  `Game.IndistinguishableWithin` security of `beaverMulProtocol` in `beaverTripleWorld` for any
+  proper coalition `I ≠ Finset.univ`.
+* `Cslib.Crypto.Protocols.MPC.Beaver.advantage_beaverMul_detZero_eq_one`,
+  `Cslib.Crypto.Protocols.MPC.Beaver.not_beaverMul_detZero_indistinguishableWithin`,
+  `Cslib.Crypto.Protocols.MPC.Beaver.not_beaverMul_detZero_sim_indistinguishableWithin`: exact
+  advantage-`1` real-execution separation and `< 1 / 2` arbitrary-simulator impossibility when
+  `beaverTripleWorld` is replaced by `detZeroBeaverTripleWorld`.
 -/
 
 public section
 
 namespace Cslib.Crypto.Protocols.MPC.Beaver
 
-open Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Crypto.Protocols.MPC.BeaverSquaring
-open Cslib.Probability
+open Cslib.Crypto Cslib.Crypto.Protocols.MPC Cslib.Probability
 open scoped NNReal
 
-/-- **Concrete `0` advantage of `beaverMulProtocol`:** for every proper coalition
-`I ≠ Finset.univ` (`I.card < m`), input tuple `xy`, and distinguisher `D`, `semiHonestAdvantage`
-is `0`. -/
-theorem beaverMul_semiHonestAdvantage_eq_zero (p m : ℕ) [NeZero p]
-    {I : Finset (Fin m)} (hI : I ≠ Finset.univ) (xy : Fin m → ZMod p × ZMod p)
-    (D : ((i : I) → PartyView (fun _ => ZMod p × ZMod p) (fun _ => Unit)
-        (beaverMulSchedule p m) i) × (Fin m → ZMod p) → ProbComp Bool) :
-    semiHonestAdvantage (beaverMulProtocol p m) (beaverTripleWorld p m)
-      (sharedMulFunctionality m) I (beaverMulSim p m I) xy D = 0 :=
-  (semiHonestAdvantage_eq_zero_iff _ _ _ _ _ _).mpr
-    (perfectSemiHonestPrivateProper_beaverMul p m I hI xy) D
+/-! ### Positive `0`-error concrete privacy in `beaverTripleWorld` -/
 
 /-- **Concrete `0`-error `Game.IndistinguishableWithin` security of `beaverMulProtocol`:** for
 modulus family `p : ℕ → ℕ` (`NeZero (p κ)`), any proper coalition `I ≠ Finset.univ`, and any
-distinguisher predicate `Within`, ideal and real joint distributions are `0`-indistinguishable. -/
+distinguisher predicate `Within`, the ideal joint execution with uncertified `noncomputable`
+simulator `beaverMulSim` and the real joint execution in `beaverTripleWorld` are concretely
+`0`-indistinguishable (`#5293`). -/
 theorem beaverMul_indistinguishableWithin {Resource : Type*} {p : ℕ → ℕ} [∀ κ, NeZero (p κ)]
     {m : ℕ} (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (xy : ∀ κ, Fin m → ZMod (p κ) × ZMod (p κ))
     (Within : ℕ → Resource →
@@ -76,69 +80,139 @@ theorem beaverMul_indistinguishableWithin {Resource : Type*} {p : ℕ → ℕ} [
       Within (fun _ _ => 0) :=
   fun κ _ D _ => by
     dsimp only
-    have h := beaverMul_semiHonestAdvantage_eq_zero (p κ) m hI (xy κ) (D κ)
-    exact le_of_eq (by simpa only [semiHonestAdvantage] using h)
+    rw [ProbComp.eval_bind, perfectSemiHonestPrivateProper_beaverMul (p κ) m I hI (xy κ)]
+    exact (Game.advantage_self _).le
 
-/-- **Concrete `0` advantage of `beaverSquareProtocol`:** for every proper coalition
-`I ≠ Finset.univ`, input shares `x`, and distinguisher `D`, `semiHonestAdvantage` is `0`. -/
-theorem beaverSquare_semiHonestAdvantage_eq_zero (p m : ℕ) [NeZero p]
-    {I : Finset (Fin m)} (hI : I ≠ Finset.univ) (x : Fin m → ZMod p)
-    (D : ((i : I) → PartyView (fun _ => ZMod p) (fun _ => Unit)
-        (beaverSquareSchedule p m) i) × (Fin m → ZMod p) → ProbComp Bool) :
-    semiHonestAdvantage (beaverSquareProtocol p m) (squareTripleWorld p m)
-      (sharedSquareFunctionality m) I (beaverSquareSim p m I) x D = 0 :=
-  (semiHonestAdvantage_eq_zero_iff _ _ _ _ _ _).mpr
-    (perfectSemiHonestPrivateProper_beaverSquare p m I hI x) D
+/-! ### Protocol-level separation under degenerate zero triples (`detZeroBeaverTripleWorld`) -/
 
-/-- **Concrete `0`-error `Game.IndistinguishableWithin` security of `beaverSquareProtocol`:** for
-modulus family `p : ℕ → ℕ` (`NeZero (p κ)`) and any proper coalition `I ≠ Finset.univ`, ideal and
-real joint distributions are `0`-indistinguishable against any distinguisher predicate `Within`. -/
-theorem beaverSquare_indistinguishableWithin {Resource : Type*} {p : ℕ → ℕ} [∀ κ, NeZero (p κ)]
-    {m : ℕ} (I : Finset (Fin m)) (hI : I ≠ Finset.univ) (x : ∀ κ, Fin m → ZMod (p κ))
+/-- Degenerate deterministic triple-oracle world supplying zero shares `⟨0, 0, 0⟩` to every
+party. -/
+@[expose] def detZeroBeaverTripleWorld (p m : ℕ) : MultiOracleWorld (beaverTripleSpec p m) :=
+  fun _ _ => pure (fun _ => ⟨0, 0, 0⟩)
+
+/-- Explicit coalition distinguisher extracting sender `j₀`'s broadcast masked opening from
+coalition member `i₀`'s Round-2 broadcast inbox in `beaverMulProtocol` and testing equality with
+`target`. -/
+@[expose] noncomputable def beaverMulOpeningDistinguisher (p m : ℕ) (I : Finset (Fin m))
+    (i₀ : I) (j₀ : Fin m) (target : ZMod p × ZMod p) :
+    ((i : I) → PartyView (fun _ => ZMod p × ZMod p) (fun _ => Unit)
+      (beaverMulSchedule p m) i) × (Fin m → ZMod p) → ProbComp Bool :=
+  fun r =>
+    let msgs := (broadcastSteps m (spec := beaverTripleSpec p m) (Msg := ZMod p × ZMod p)
+      (State := fun _ => Unit) (Out := fun _ => Fin m → ZMod p × ZMod p)
+      (fun _ _ => 0) (fun _ _ msgs => msgs)).outputAt i₀.val () (r.1 i₀).received.2
+    pure (decide (msgs j₀ = target))
+
+private theorem bind_beaverMulOpeningDistinguisher_detZero (p m : ℕ)
+    (I : Finset (Fin m)) (i₀ : I) (j₀ : Fin m) (target : ZMod p × ZMod p)
+    (xy : Fin m → ZMod p × ZMod p) :
+    ((beaverMulProtocol p m).realJoint (detZeroBeaverTripleWorld p m) I xy).bind
+        (fun r => ProbComp.eval (beaverMulOpeningDistinguisher p m I i₀ j₀ target r)) =
+      PMF.pure (decide (xy j₀ = target)) := by
+  simp only [Protocol.realJoint, evalWith_beaverMulProtocol, detZeroBeaverTripleWorld,
+    ProbComp.eval_pure, PMF.pure_map, PMF.pure_bind, Prod.map_apply, id_eq,
+    beaverMulOpeningDistinguisher, oracleBroadcastView, outputAt_broadcastSteps, Finset.restrict]
+  simp [localMaskedOpening]
+
+/-- **Exact advantage-`1` input-opening separation without triple masks:** in
+`detZeroBeaverTripleWorld p m`, `beaverMulOpeningDistinguisher` distinguishes any two input tuples
+`xy₀, xy₁` with `xy₀ j₀ ≠ xy₁ j₀` with exact advantage `1`. -/
+theorem advantage_beaverMul_detZero_eq_one (p m : ℕ)
+    (I : Finset (Fin m)) (i₀ : I) (j₀ : Fin m) (xy₀ xy₁ : Fin m → ZMod p × ZMod p)
+    (hne : xy₀ j₀ ≠ xy₁ j₀) :
+    Game.advantage
+      (((beaverMulProtocol p m).realJoint (detZeroBeaverTripleWorld p m) I xy₀).bind
+        fun r => ProbComp.eval (beaverMulOpeningDistinguisher p m I i₀ j₀ (xy₀ j₀) r))
+      (((beaverMulProtocol p m).realJoint (detZeroBeaverTripleWorld p m) I xy₁).bind
+        fun r => ProbComp.eval (beaverMulOpeningDistinguisher p m I i₀ j₀ (xy₀ j₀) r)) = 1 := by
+  rw [bind_beaverMulOpeningDistinguisher_detZero, bind_beaverMulOpeningDistinguisher_detZero]
+  simp [Game.advantage, Game.succProbability, hne.symm]
+
+/-- **Refutation of real-execution indistinguishability under `detZeroBeaverTripleWorld`:** over
+arbitrary `{Resource, Within, ε}`, no concrete error `ε κ₀ r₀ < 1` can hold between two input
+tuples differing at `j₀`. -/
+theorem not_beaverMul_detZero_indistinguishableWithin {Resource : Type*} {p : ℕ → ℕ}
+    {m : ℕ} (I : Finset (Fin m)) (i₀ : I) (j₀ : Fin m)
+    (xy₀ xy₁ : ∀ κ, Fin m → ZMod (p κ) × ZMod (p κ))
     (Within : ℕ → Resource →
-      (∀ κ, ((i : I) → PartyView (fun _ => ZMod (p κ)) (fun _ => Unit)
-        (beaverSquareSchedule (p κ) m) i) × (Fin m → ZMod (p κ)) → ProbComp Bool) → Prop) :
-    Game.IndistinguishableWithin
-      (fun D κ =>
-        ProbComp.eval (idealJoint (sharedSquareFunctionality m) I (beaverSquareSim (p κ) m I) (x κ)
-          >>= D κ))
-      (fun D κ =>
-        ((beaverSquareProtocol (p κ) m).realJoint (squareTripleWorld (p κ) m) I (x κ)).bind
-          fun r => ProbComp.eval (D κ r))
-      Within (fun _ _ => 0) :=
-  fun κ _ D _ => by
-    dsimp only
-    have h := beaverSquare_semiHonestAdvantage_eq_zero (p κ) m hI (x κ) (D κ)
-    exact le_of_eq (by simpa only [semiHonestAdvantage] using h)
-
-/-- **Concrete `2 / q` `Game.SuccWithin` soundness of authenticated squaring sacrifice:**
-whenever `Δ₁ ≠ 0` (`s - r² ≠ 0`), sacrificing an auxiliary pair succeeds with probability at most
-`2 / q κ`. -/
-theorem squareSacrificePair_succWithin {Adversary Resource : Type*} {q : ℕ → ℕ}
-    [∀ κ, Fact (Nat.Prime (q κ))]
-    (Δ₁ Δ₂ : Adversary → ∀ κ, ZMod (q κ)) (hΔ : ∀ A κ, Δ₁ A κ ≠ 0)
-    (Within : ℕ → Resource → Adversary → Prop) :
-    Game.SuccWithin
-      (fun A κ => ProbComp.eval (squareSacrificePairGame (q κ) (Δ₁ A κ) (Δ₂ A κ)))
-      Within (fun κ _ => (2 : ℝ≥0) / q κ) := fun κ _ A _ => by
-  have hreal := probability_squareSacrificePairGame_le (hΔ A κ) (Δ₂ A κ)
-  rw [← NNReal.coe_le_coe]
-  simpa only [Game.coe_succProbability, NNReal.coe_div, NNReal.coe_ofNat, NNReal.coe_natCast]
-    using hreal
-
-/-- **Concrete `1 / 2` unauthenticated tampered-opening separation:** for any modulus `p ≥ 2`
-and any input-independent guesser `blindGuess`, `tamperedOpeningRealBitGame p` is NOT concretely
-indistinguishable from `tamperedOpeningIdealBitGame p blindGuess` at any error bound `ε < 1 / 2`
-(illustrating why MAC authentication is needed against malicious output-share tampering). -/
-theorem not_tamperedOpeningBitGame_indistinguishableWithin {p : ℕ} [NeZero p] (hp : 2 ≤ p)
-    (blindGuess : ProbComp (ZMod p)) {ε : ℝ≥0} (hε : ε < 1 / 2) :
+      (∀ κ, ((i : I) → PartyView (fun _ => ZMod (p κ) × ZMod (p κ)) (fun _ => Unit)
+        (beaverMulSchedule (p κ) m) i) × (Fin m → ZMod (p κ)) → ProbComp Bool) → Prop)
+    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource) (hne : xy₀ κ₀ j₀ ≠ xy₁ κ₀ j₀)
+    (hD : Within κ₀ r₀ fun κ =>
+      beaverMulOpeningDistinguisher (p κ) m I i₀ j₀ (xy₀ κ j₀))
+    (hε : ε κ₀ r₀ < 1) :
     ¬ Game.IndistinguishableWithin
-      (fun (_ : Unit) _ => tamperedOpeningRealBitGame p)
-      (fun _ _ => tamperedOpeningIdealBitGame p blindGuess)
-      (fun _ (_ : Unit) _ => True) (fun _ _ => ε) := by
-  intro h
-  have hle := h 0 () () trivial
-  have hge := le_advantage_tamperedOpeningBitGame hp blindGuess
-  exact absurd (hge.trans_lt (hle.trans_lt hε)) (lt_irrefl _)
+      (fun D κ =>
+        ((beaverMulProtocol (p κ) m).realJoint (detZeroBeaverTripleWorld (p κ) m) I
+          (xy₀ κ)).bind fun r => ProbComp.eval (D κ r))
+      (fun D κ =>
+        ((beaverMulProtocol (p κ) m).realJoint (detZeroBeaverTripleWorld (p κ) m) I
+          (xy₁ κ)).bind fun r => ProbComp.eval (D κ r))
+      Within ε :=
+  Game.IndistinguishableWithin.not_of_lt κ₀ r₀ _ hD (by
+    simpa only [advantage_beaverMul_detZero_eq_one (p κ₀) m I i₀ j₀ _ _ hne] using hε)
+
+/-- **Simulation impossibility under zero triples for arbitrary simulators:** if `j₀ ∉ I` and
+`xy₀ κ₀, xy₁ κ₀` agree on `I` and share the same ideal sum product `(∑ i, (xy i).1) * (∑ i,
+(xy i).2)` while `xy₀ κ₀ j₀ ≠ xy₁ κ₀ j₀`, then under `detZeroBeaverTripleWorld` no simulator `S`
+achieves error `< 1 / 2` on both `xy₀` and `xy₁`. -/
+theorem not_beaverMul_detZero_sim_indistinguishableWithin {Resource : Type*} {p : ℕ → ℕ}
+    [∀ κ, NeZero (p κ)] {m : ℕ} (I : Finset (Fin m)) (i₀ : I) (j₀ : Fin m)
+    (S : ∀ κ, CoalitionSimulator (beaverMulSchedule (p κ) m)
+      (fun _ => ZMod (p κ) × ZMod (p κ)) (fun _ => Unit) (fun _ => ZMod (p κ)) I)
+    (xy₀ xy₁ : ∀ κ, Fin m → ZMod (p κ) × ZMod (p κ))
+    (Within : ℕ → Resource →
+      (∀ κ, ((i : I) → PartyView (fun _ => ZMod (p κ) × ZMod (p κ)) (fun _ => Unit)
+        (beaverMulSchedule (p κ) m) i) × (Fin m → ZMod (p κ)) → ProbComp Bool) → Prop)
+    (ε : ℕ → Resource → ℝ≥0) (κ₀ : ℕ) (r₀ : Resource)
+    (hres : I.restrict (xy₀ κ₀) = I.restrict (xy₁ κ₀))
+    (hprod :
+      (∑ i : Fin m, (xy₀ κ₀ i).1) * (∑ i : Fin m, (xy₀ κ₀ i).2) =
+        (∑ i : Fin m, (xy₁ κ₀ i).1) * (∑ i : Fin m, (xy₁ κ₀ i).2))
+    (hne : xy₀ κ₀ j₀ ≠ xy₁ κ₀ j₀)
+    (hD : Within κ₀ r₀ fun κ =>
+      beaverMulOpeningDistinguisher (p κ) m I i₀ j₀ (xy₀ κ j₀))
+    (hε : ε κ₀ r₀ < 1 / 2) :
+    ¬ (Game.IndistinguishableWithin
+        (fun D κ =>
+          ProbComp.eval (idealJoint (sharedMulFunctionality m) I (S κ) (xy₀ κ) >>= D κ))
+        (fun D κ =>
+          ((beaverMulProtocol (p κ) m).realJoint (detZeroBeaverTripleWorld (p κ) m) I
+            (xy₀ κ)).bind fun r => ProbComp.eval (D κ r))
+        Within ε ∧
+      Game.IndistinguishableWithin
+        (fun D κ =>
+          ProbComp.eval (idealJoint (sharedMulFunctionality m) I (S κ) (xy₁ κ) >>= D κ))
+        (fun D κ =>
+          ((beaverMulProtocol (p κ) m).realJoint (detZeroBeaverTripleWorld (p κ) m) I
+            (xy₁ κ)).bind fun r => ProbComp.eval (D κ r))
+        Within ε) := by
+  rintro ⟨h0, h1⟩
+  let D : ∀ κ, ((i : I) → PartyView (fun _ => ZMod (p κ) × ZMod (p κ)) (fun _ => Unit)
+      (beaverMulSchedule (p κ) m) i) × (Fin m → ZMod (p κ)) → ProbComp Bool :=
+    fun κ => beaverMulOpeningDistinguisher (p κ) m I i₀ j₀ (xy₀ κ j₀)
+  have hid :
+      idealJoint (sharedMulFunctionality m) I (S κ₀) (xy₀ κ₀) =
+        idealJoint (sharedMulFunctionality m) I (S κ₀) (xy₁ κ₀) := by
+    simp [idealJoint, sharedMulFunctionality, hres, hprod]
+  have htri :
+      Game.advantage
+        (((beaverMulProtocol (p κ₀) m).realJoint (detZeroBeaverTripleWorld (p κ₀) m) I
+          (xy₀ κ₀)).bind fun r => ProbComp.eval (D κ₀ r))
+        (((beaverMulProtocol (p κ₀) m).realJoint (detZeroBeaverTripleWorld (p κ₀) m) I
+          (xy₁ κ₀)).bind fun r => ProbComp.eval (D κ₀ r)) ≤
+        ε κ₀ r₀ + ε κ₀ r₀ := by
+    refine (Game.advantage_triangle _
+      (ProbComp.eval (idealJoint (sharedMulFunctionality m) I (S κ₀) (xy₀ κ₀) >>= D κ₀))
+      _).trans (add_le_add ?_ ?_)
+    · exact (Game.advantage_comm _ _).trans_le (h0 κ₀ r₀ D hD)
+    · rw [hid]
+      exact h1 κ₀ r₀ D hD
+  rw [advantage_beaverMul_detZero_eq_one (p κ₀) m I i₀ j₀ _ _ hne] at htri
+  have hsum_lt : ε κ₀ r₀ + ε κ₀ r₀ < 1 := by
+    have h2 := add_lt_add hε hε
+    norm_num at h2
+    exact h2
+  exact lt_irrefl _ (htri.trans_lt hsum_lt)
 
 end Cslib.Crypto.Protocols.MPC.Beaver

@@ -360,7 +360,7 @@ variable [Fintype F]
 
 /-- Construct party `i`'s `PartyView` in `bgwDegreeReductionProtocol` from its input `uv_i`,
 its coins `r_i`, and its received sub-share inbox `inbox_i : Fin m → F`. -/
-def bgwDegreeReductionViewOf {m : ℕ} (params : Params F (Fin m)) (i : Fin m)
+@[expose] def bgwDegreeReductionViewOf {m : ℕ} (params : Params F (Fin m)) (i : Fin m)
     (uv_i : F × F) (r_i : Randomness params) (inbox_i : Fin m → F) :
     PartyView (fun _ => F × F) (fun _ => Randomness params)
       (allToAllSchedule m (spec := noOracleSpec) F) i where
@@ -515,7 +515,7 @@ followed by one all-to-all broadcast of summed shares. -/
 /-- Construct party `i`'s `PartyView` in `bgwSumProtocol` from its input `x_i`, its coins `r_i`,
 its Round 1 received share inbox `inbox_i : Fin m → F`, and the Round 2 broadcast vector
 `Y : Fin m → F`. -/
-def bgwSumViewOf {m : ℕ} (params : Params F (Fin m)) (i : Fin m)
+@[expose] def bgwSumViewOf {m : ℕ} (params : Params F (Fin m)) (i : Fin m)
     (x_i : F) (r_i : Randomness params) (inbox_i Y : Fin m → F) :
     PartyView (fun _ => F) (fun _ => Randomness params) (bgwSumSchedule m F) i where
   input := x_i
