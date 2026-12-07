@@ -30,13 +30,18 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
 * `Cslib.DataStructure.SplayTree.Geometry.colRowsBelow`, `colHeightBelow`, `colPred`: occupied
   rows below `y`, clamped column height below `y`, and predecessor map on positive-row points.
 * `Cslib.DataStructure.SplayTree.Geometry.accessColAt`: accessed column at `p.2` (defaulting to
-  `p.1` out of bounds; planned for the representative-snapshot consumer PR in #12143).
+  `p.1` outside `1..X.length`).
+* `Cslib.DataStructure.SplayTree.Geometry.WeakPreviousRecord`,
+  `Cslib.DataStructure.SplayTree.Geometry.StrictPreviousRecord`: weak and strict previous-date
+  dominance predicates across `keyBetween a x`.
 * `Cslib.DataStructure.SplayTree.Geometry.WeaklyVisible`, `IsStrictlyVisible`, `strictlyVisible`:
   weak and strict geometric visibility with respect to `(X, G)`.
 
 ## Main results
 
 * `Cslib.DataStructure.SplayTree.Geometry.card_initialGrid`: `(initialGrid X).card = X.length`.
+* `Cslib.DataStructure.SplayTree.Geometry.initialGrid_reflect`: horizontal reflection of `X`
+  reflects `initialGrid X`.
 * `Cslib.DataStructure.SplayTree.Geometry.colHeightBelow_mem_of_pos`: a positive `colHeightBelow`
   value is attained by a point of `G` strictly below `y`.
 * `Cslib.DataStructure.SplayTree.Geometry.colPred_injOn`: `colPred G` is injective on the positive
@@ -46,8 +51,9 @@ predicates used in the geometric analysis of Splay and Greedy BSTs.
   equivariance and initial-grid recovery for `accessColAt`.
 * `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_initialGrid`: every access grid
   `initialGrid X` is weakly visible with empty `strictlyVisible` set.
-* `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_reflectHistory`: weak visibility is
-  preserved by simultaneous horizontal reflection of `X` and `G`.
+* `Cslib.DataStructure.SplayTree.Geometry.weaklyVisible_reflectHistory`,
+  `Cslib.DataStructure.SplayTree.Geometry.strictlyVisible_reflectHistory`: weak and strict
+  visibility are preserved by simultaneous horizontal reflection of `X` and `G`.
 -/
 
 public section
@@ -116,6 +122,19 @@ theorem row_bounds_of_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : Point n}
     (hp : p ∈ initialGrid X) : 1 ≤ p.2 ∧ p.2 ≤ X.length := by
   obtain ⟨_, hi, rfl⟩ := mem_initialGrid_iff.mp hp
   omega
+
+/-- Horizontal reflection of an access list reflects `initialGrid`. -/
+theorem initialGrid_reflect {n : ℕ} (X : List (Fin n)) :
+    initialGrid (X.map Fin.rev) = reflectHistory (initialGrid X) := by
+  ext p
+  obtain ⟨q, rfl⟩ := Function.Involutive.surjective reflectPoint_reflectPoint p
+  rw [mem_reflectHistory, mem_initialGrid_iff, mem_initialGrid_iff]
+  simp only [List.length_map, List.getElem_map]
+  constructor
+  · rintro ⟨i, hi, h⟩
+    exact ⟨i, hi, reflectPoint_injective n h⟩
+  · rintro ⟨i, hi, rfl⟩
+    exact ⟨i, hi, rfl⟩
 
 /-! ### Column heights below a row -/
 
@@ -219,20 +238,44 @@ theorem accessColAt_eq_fst_of_mem_initialGrid {n : ℕ} {X : List (Fin n)} {p : 
 
 /-! ### Weak and strict visibility -/
 
+/-- Weak previous-date visibility compares previous dates across `keyBetween a x` without
+breaking ties. -/
+@[expose] def WeakPreviousRecord {n : ℕ} (G : History n) (a x : Fin n) (t : ℤ) : Prop :=
+  ∀ y, keyBetween a x y → colHeightBelow G y t ≤ colHeightBelow G x t
+
+instance instDecidableWeakPreviousRecord {n : ℕ} (G : History n) (a x : Fin n) (t : ℤ) :
+    Decidable (WeakPreviousRecord G a x t) :=
+  inferInstanceAs (Decidable (∀ y, keyBetween a x y → colHeightBelow G y t ≤ colHeightBelow G x t))
+
+/-- A nonraw key `x ≠ a` has a positive previous date in `G` strictly above every intervening
+key in `keyBetween a x`, including `a`. -/
+@[expose] def StrictPreviousRecord {n : ℕ} (G : History n) (a x : Fin n) (t : ℤ) : Prop :=
+  x ≠ a ∧ 0 < colHeightBelow G x t ∧
+    ∀ y, keyBetween a x y → y ≠ x → colHeightBelow G y t < colHeightBelow G x t
+
+instance instDecidableStrictPreviousRecord {n : ℕ} (G : History n) (a x : Fin n) (t : ℤ) :
+    Decidable (StrictPreviousRecord G a x t) :=
+  inferInstanceAs (Decidable (x ≠ a ∧ 0 < colHeightBelow G x t ∧
+    ∀ y, keyBetween a x y → y ≠ x → colHeightBelow G y t < colHeightBelow G x t))
+
 /-- Every point of `G` sits on a valid 1-indexed access row of `X`, and every non-access point
 `(x, i + 1)` weakly dominates `colHeightBelow` across the closed interval between `X[i]` and `x`. -/
 @[expose] def WeaklyVisible {n : ℕ} (X : List (Fin n)) (G : History n) : Prop :=
   ∀ p ∈ G, ∃ (i : ℕ) (hi : i < X.length), p.2 = ((i + 1 : ℕ) : ℤ) ∧
-    (p.1 ≠ X[i] → ∀ y : Fin n, keyBetween X[i] p.1 y →
-      colHeightBelow G y p.2 ≤ colHeightBelow G p.1 p.2)
+    (p.1 ≠ X[i] → WeakPreviousRecord G X[i] p.1 p.2)
+
+/-- Every point of a weakly visible history lies on a valid 1-indexed row of `X`. -/
+theorem WeaklyVisible.row_bounds {n : ℕ} {X : List (Fin n)} {G : History n}
+    (h : WeaklyVisible X G) {p : Point n} (hp : p ∈ G) :
+    1 ≤ p.2 ∧ p.2 ≤ X.length := by
+  obtain ⟨i, hi, hrow, _⟩ := h p hp
+  omega
 
 /-- `p` is a non-access point on a valid row `i + 1` with positive prior height strictly dominating
 every other column in the closed interval between `X[i]` and `p.1`. -/
 @[expose] def IsStrictlyVisible {n : ℕ} (X : List (Fin n)) (G : History n) (p : Point n) : Prop :=
-  ∃ (i : ℕ) (hi : i < X.length), p.2 = ((i + 1 : ℕ) : ℤ) ∧ p.1 ≠ X[i] ∧
-    0 < colHeightBelow G p.1 p.2 ∧
-    ∀ y : Fin n, keyBetween X[i] p.1 y → y ≠ p.1 →
-      colHeightBelow G y p.2 < colHeightBelow G p.1 p.2
+  ∃ (i : ℕ) (hi : i < X.length), p.2 = ((i + 1 : ℕ) : ℤ) ∧
+    StrictPreviousRecord G X[i] p.1 p.2
 
 open scoped Classical in
 /-- Subset of strictly visible points of `G` with respect to access list `X`. -/
@@ -282,5 +325,30 @@ theorem weaklyVisible_reflectHistory {n : ℕ} {X : List (Fin n)} {G : History n
   rw [← colHeightBelow_reflectHistory G y.rev p.2, Fin.rev_rev,
     ← colHeightBelow_reflectHistory G p.1 p.2] at hle
   exact hle
+
+private theorem strictPreviousRecord_reflect_iff {n : ℕ} (G : History n)
+    (a x : Fin n) (t : ℤ) :
+    StrictPreviousRecord (reflectHistory G) a.rev x.rev t ↔ StrictPreviousRecord G a x t := by
+  simp only [StrictPreviousRecord, colHeightBelow_reflectHistory]
+  refine and_congr Fin.rev_injective.ne_iff (and_congr Iff.rfl ?_)
+  constructor
+  · intro h y hy hne
+    simpa only [Fin.rev_rev, colHeightBelow_reflectHistory] using
+      h y.rev ((keyBetween_rev a x y).mpr hy) (by simpa only [ne_eq, Fin.rev_inj] using hne)
+  · intro h y hy hne
+    obtain ⟨z, rfl⟩ := Fin.rev_surjective y
+    simpa only [Fin.rev_rev, colHeightBelow_reflectHistory] using
+      h z ((keyBetween_rev a x z).mp hy) (by simpa only [ne_eq, Fin.rev_inj] using hne)
+
+/-- Simultaneous horizontal reflection of `X` and `G` reflects `strictlyVisible`. -/
+@[simp] theorem strictlyVisible_reflectHistory {n : ℕ} (X : List (Fin n)) (G : History n) :
+    strictlyVisible (X.map Fin.rev) (reflectHistory G) =
+      reflectHistory (strictlyVisible X G) := by
+  ext q
+  obtain ⟨p, rfl⟩ := Function.Involutive.surjective reflectPoint_reflectPoint q
+  simp only [mem_reflectHistory, mem_strictlyVisible, IsStrictlyVisible, List.length_map]
+  refine and_congr Iff.rfl (exists_congr fun i => exists_congr fun hi => ?_)
+  simp only [reflectPoint, List.getElem_map]
+  exact and_congr Iff.rfl (strictPreviousRecord_reflect_iff G X[i] p.1 p.2)
 
 end Cslib.DataStructure.SplayTree.Geometry

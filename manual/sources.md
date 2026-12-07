@@ -227,6 +227,22 @@ Susanne Albers, Bernhard von Stengel and Ralph Werchner.
 Bibliographic metadata checked on 2026-11-29; the paywalled journal PDF was not inspected firsthand, so no internal theorem or section locators are asserted.
 Cited by [ListUpdate/Comb.lean](../CslibFrontier/DataStructure/ListUpdate/Comb.lean) for the `COMB` (`4/5 * BIT + 1/5 * Timestamp(0)`) strategy and its `8/5`-competitiveness against oblivious adversaries.
 
+<a id="alekhnovichjohannsenpitassiurquhart2007"></a>
+## alekhnovichjohannsenpitassiurquhart2007
+
+Michael Alekhnovich, Jan Johannsen, Toniann Pitassi and Alasdair Urquhart.
+"An Exponential Separation between Regular and General Resolution."
+*Theory of Computing* 3(5), 81–102, 2007 (bibliography key `AlekhnovichJohannsenPitassiUrquhart2007`). https://doi.org/10.4086/toc.2007.v003a005 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal page locators are asserted here.
+Cited by [Regular.lean](../CslibFrontier/Logics/Propositional/Resolution/Regular.lean) for the stone-formula paradigm separating regular and general Resolution (`regular_ssubset_general`, formalized via the binary-stone variant `binaryStoneCNF` on `xorPreds`).
+
+<a id="alekhnovichrazborov2008"></a>
+## alekhnovichrazborov2008
+
+Michael Alekhnovich and Alexander A. Razborov.
+"Resolution Is Not Automatizable Unless W[P] Is Tractable."
+*SIAM Journal on Computing* 38(4), 1347–1363, 2008 (bibliography key `AlekhnovichRazborov2008`; preliminary version FOCS 2001, 210–219). https://doi.org/10.1137/06066850X . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are asserted here.
+Cited by [RegularUB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/RegularUB.lean) for context on Resolution automatability and treewidth-parameterized upper bounds on Tseitin formulas.
+
 <a id="allenderogihara1996"></a>
 ## allenderogihara1996
 
@@ -234,6 +250,14 @@ Eric Allender and Mitsunori Ogihara.
 "Relationships among PL, #L, and the Determinant."
 *RAIRO - Theoretical Informatics and Applications* 30(1), 1–21, 1996 (bibliography key `AllenderOgihara1996`). https://doi.org/10.1051/ita/1996300100011 . Bibliographic metadata checked via DOI and secondary records on 2026-12-07 UTC; the published journal PDF was not inspected firsthand on disk, so no internal theorem or section locators are asserted.
 Cited by [GapL.lean](../CslibFrontier/Computability/Complexity/Classes/LogSpace/GapL.lean) and [PL.lean](../CslibFrontier/Computability/Complexity/Classes/CatalyticSpace/PL.lean) for `GapL`, `C=L`, and the `#L`/`GapL` characterizations of polynomial-time-bounded probabilistic logspace (`PL(poly)`, the all-branches-halting `MultiTapePTM` model of #474; `PL = PL(poly)` against Gill's unbounded-time model is not formalized here).
+
+<a id="almanchattopadhyaywilliams2025"></a>
+## almanchattopadhyaywilliams2025
+
+Josh Alman, Arkadev Chattopadhyay and Ryan Williams.
+"Sparsity Lower Bounds for Probabilistic Polynomials."
+*16th Innovations in Theoretical Computer Science Conference (ITCS 2025)*, LIPIcs Vol. 325, Article No. 3, pp. 3:1–3:25, Schloss Dagstuhl, 2025 (bibliography key `AlmanChattopadhyayWilliams2025`). https://doi.org/10.4230/LIPIcs.ITCS.2025.3 . Checked firsthand on 2026-12-07 UTC against the open-access DROPS LIPIcs PDF (25 pages, printed pp. 3:1–3:25, SHA-256 `ddcd2d98fe8ff1293bf6ac6afecfe31f3aa2de6ccb3dabac37a9f22eb35a8a87`): Theorem 3 (p. 3:4; basis-independent `AND_m` sparsity–degree–error lower bound proved via Lemma 47 and p. 3:25), Theorem 4 (p. 3:4; `DISJ_n` sparsity–error lower bound over `{0, b}`), Theorem 5 (p. 3:4; `COMP_n` sparsity–error lower bound over `{0, b}`), Theorem 7 (p. 3:5; `{-1, 1}` vs `{0, 1}` basis sensitivity of `COMP_n`), and Theorem 16 (p. 3:9; `{0, 1}`-basis `AND_m` lower bound).
+The paper states Theorem 7 for commutative rings not of characteristic `2`; [SparsityLowerBounds.lean](../CslibFrontier/Computability/Circuit/Boolean/ProbabilisticPoly/SparsityLowerBounds.lean) formalizes the `{-1, 1}` upper bound under `IsUnit (2 : R)` and proves the sharp integer boundary `compBool_two_int_pmOne_error_ge_quarter` showing that over `ℤ` (where `2` is not a unit) every `{-1, 1}` probabilistic polynomial for `COMP_2` has worst-case error at least `1/4`.
 
 <a id="almanwilliams2017"></a>
 ## almanwilliams2017
@@ -633,6 +657,14 @@ Boaz Barak and David Steurer.
 Lecture notes, 2016, https://www.sumofsquares.org/ . On 2026-11-08 UTC worker w96-sos consulted these author-hosted lectures: "Mathematical definitions" (https://www.sumofsquares.org/public/lec01-2_definitions.pdf), for Theorem 19, the duality of sum-of-squares certificates and pseudo-distributions; "The sos algorithm over general domains" (https://www.sumofsquares.org/public/lec-definitions-general.pdf), for Definition 1 (sos proofs), the remark after Theorem 2 (degree-`d` sos refutations), Definitions 5 and 7 (pseudo-distributions and the constraints they satisfy) and Theorem 8; and "Higher-degree integrality gaps" (https://www.sumofsquares.org/public/lec03-2_lowerbounds_csp.pdf), for Theorem 2, Lemmas 7 and 9, and Lemma 24 (Grigoriev's bound for Tseitin tautologies on vertex expanders).
 The sum-of-squares modules cite these locators.
 The notes are a living document, and the numbering may change.
+
+<a id="barakhardtkale2009"></a>
+## barakhardtkale2009
+
+Boaz Barak, Moritz Hardt and Satyen Kale.
+"The Uniform Hardcore Lemma via Approximate Bregman Projections."
+*Proceedings of the Twentieth Annual ACM-SIAM Symposium on Discrete Algorithms (SODA 2009)*, 1193–1200, 2009 (bibliography key `BarakHardtKale2009`). https://doi.org/10.1137/1.9781611973068.129 ; author PDF https://www.boazbarak.org/Papers/hardcore.pdf . Checked firsthand on 2026-12-07 UTC against the author PDF (9 pages, SHA-256 `6f24dbbcbbb2f72eea0e99497764c2a5b3a36a68a0e1d67082a0500b348d353b`): Theorem 1.1 (uniform smooth hard-core boosting), Theorem 3.1 (Bregman's Pythagorean inequality for KL projection), Lemma 3.1 (capped-scaling characterization `P_δ N = min(1, c · N)`), and Section 5.2 (improving the agreement bound from `1 - δ` to `1 - δ/2`).
+Cited by [Holenstein.lean](../CslibFrontier/Computability/Circuit/Boolean/HardCore/Holenstein.lean) for the non-uniform exact-projection round-count analysis and optimal `2δ`-density hard-core lemma; the uniform approximate-projection algorithm (Lemma 3.2 and runtime analysis) is out of scope there.
 
 <a id="barnumsaksszegedy03"></a>
 ## barnumsaksszegedy03
@@ -1724,6 +1756,13 @@ Timothy M. Chan, Reina Itakura, Zhiyuan Ma and Yuancheng Yu.
 "3SUM Made Simpler (Without Matrix Multiplication), `k`-SUM Hypothesis Refuted for Odd `k`, and Real 3SUM/APSP Derandomized."
 STOC submission 1421, manuscript dated November 3, 2026, https://github.com/sigact-stoc/stoc2027/releases/download/papers-2/1421.pdf . Checked against that manuscript (PDF SHA-256 `a21997be2b5840f7287e0995cef3c44b02ebdb3f81a5e53067c8b35b1a3d3996`): §2.1 Problem 2.1 and Theorem 2.2 on p. 5 (ranked supports of size `t`, query rank `2t`, deterministic `(n + binom(d, ≤s) + |C| · binom(2t, ≥s)) · d^{O(1)}` bound for `0 ≤ s ≤ 2t`), together with the preprocessing/query recurrences and word-RAM footnote 7 on pp. 5–6.
 In [TrimmedYates.lean](../CslibFrontier/Algorithms/Lean/TrimmedYates.lean) and [WordRAM/TrimmedYates.lean](../CslibFrontier/Algorithms/WordRAM/TrimmedYates.lean), Lean generalizes the input ranks to `t₁, t₂` with query size `t₁ + t₂` (`s ≤ t₁ + t₂`) and formalizes the standard-basis Word-RAM program (`computesListInTime_program` for general `coveringProduct` with `highPeak` bound; `executesList_program` and `exec_solveFromTries_subsetConvolution` for ranked signed-integer `subsetConvolution` at explicit word width `w`); the §2.2 hashing reduction (Theorem 2.3) and Sections 3–5 remain open in [#4667](https://github.com/cslib-community/cslib-frontier/issues/4667).
+
+<a id="chanpotechin2014"></a>
+## chanpotechin2014
+
+Siu Man Chan and Aaron Potechin.
+"Tight Bounds for Monotone Switching Networks via Fourier Analysis."
+*Theory of Computing* 10(15), 389–419, 2014 (bibliography key `ChanPotechin2014`). https://doi.org/10.4086/toc.2014.v010a015 ; open-access PDF https://theoryofcomputing.org/articles/v010a015/v010a015.pdf . Open-access PDF checked on 2026-12-07 UTC (SHA-256 `dceeadf4a4a5a05cc53109924c94eeb7c47e8306b95731a9e16a8a9b3544d766`) for bibliographic metadata and Fourier-analytic switching-network context; [SwitchingNetwork.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork.lean) cites it alongside [potechin2017](#potechin2017) without attributing internal theorem locators from this paper.
 
 <a id="chanyeung2002"></a>
 ## chanyeung2002
@@ -4007,6 +4046,14 @@ Sandy Irani.
 "Two Results on the List Update Problem."
 *Information Processing Letters* 38(6), 301–306, 1991. https://doi.org/10.1016/0020-0190(91)90086-W . Crossref metadata checked on 2026-11-07; the full text was not inspected in this pass.
 The manual uses it only as the place where secondary sources say the deterministic `2n/(n+1)` list-update lower bound of Karp and Raghavan is reported.
+
+<a id="itsyksonsmirnov2026"></a>
+## itsyksonsmirnov2026
+
+Dmitry Itsykson and Petr Smirnov.
+"Resolution Is Automatable on Tseitin Formulas."
+Electronic Colloquium on Computational Complexity (ECCC), Report TR26-332, 2026 (bibliography key `ItsyksonSmirnov2026`). https://eccc.weizmann.ac.il/report/2026/332/ . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal page locators are asserted here.
+Cited by [Inseparable.lean](../CslibFrontier/Foundations/Combinatorics/SimpleGraph/TreeDecomposition/Inseparable.lean), [BridgeCycleRank.lean](../CslibFrontier/Foundations/Combinatorics/Multigraph/BridgeCycleRank.lean), [SingleDefect.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/SingleDefect.lean), [RegularUB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/RegularUB.lean), and [TreewidthLB.lean](../CslibFrontier/Logics/Propositional/Resolution/TseitinAutomatability/TreewidthLB.lean) for treewidth inseparability, bridge-block reduction, multigraph cycle-space rank bounds, single-defect Tseitin coset counting, treewidth-parameterized regular Resolution upper bounds, and unconditional `2 ^ Ω(tw(G))` regular Resolution lower bounds on Tseitin formulas.
 
 <a id="jainmahdian07"></a>
 ## jainmahdian07
@@ -6688,6 +6735,23 @@ Emil L. Post.
 The publisher's PDF returned an access error and was not inspected.
 It is cited as the origin of the correspondence problem and its unsolvability, as in [sipser13](#sipser13), §5.2.
 
+<a id="potechin2010"></a>
+## potechin2010
+
+Aaron Potechin.
+"Bounds on Monotone Switching Networks for Directed Connectivity."
+*51st Annual IEEE Symposium on Foundations of Computer Science (FOCS 2010)*, 553–562, IEEE, 2010 (bibliography key `Potechin2010`). https://doi.org/10.1109/FOCS.2010.58 . Bibliographic metadata from `references.bib`; the conference proceedings PDF was not inspected firsthand.
+All internal section, definition, lemma, and theorem locators in [SwitchingNetwork.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork.lean) follow the full preprint [potechin2017](#potechin2017) (`arXiv:0911.0664v7`).
+
+<a id="potechin2017"></a>
+## potechin2017
+
+Aaron Potechin.
+"Bounds on Monotone Switching Networks for Directed Connectivity."
+*Journal of the ACM* 64(4), Article 29, 29:1–29:48, 2017 (bibliography key `Potechin2017`). https://doi.org/10.1145/3080520 ; preprint [arXiv:0911.0664v7](https://arxiv.org/pdf/0911.0664v7).
+Checked firsthand on 2026-12-07 UTC against the `arXiv:0911.0664v7` PDF (49 pages, typeset with placeholder ACM article number `39`, SHA-256 `bab5680fc4fe9e42795d6b2f26f0e82e364236621d95dfc4bba55280ec48888f`): Remark 1.1 (p. 39:2; non-uniform monotone-`L` via polynomial-size monotone switching networks), Definitions 1.3 and 1.6 (p. 39:3; switching networks and acceptance), Definitions 1.9 and 1.10, Corollary 1.12, and Theorem 1.13(1)–(2) (p. 39:6; `n^{Ω(log l)}` and `n^{Ω(log n)}` size lower bounds for `P_{n,l}` and `P_n`), Example 3.36 (p. 39:24; base `l = 3` coefficients), Theorem 5.1 (p. 39:28), Lemma 5.7 and Definition 5.8 (p. 39:29; truncated Fourier-dual functions), and Corollary 5.10 and Corollary 3.34 (p. 39:30).
+Cited by [SwitchingNetwork.lean](../CslibFrontier/Computability/Circuit/Monotone/SwitchingNetwork.lean), which uses an original recursive truncated dual witness (`dualCoeff`, `dualWitness`) inspired by Section 5 to prove the `N^{Ω(log k)}` / `N^{Ω(log N)}` lower bounds and `MonotoneL ⊂ MonotoneNL`.
+
 <a id="poulin2005"></a>
 ## poulin2005
 
@@ -7359,6 +7423,14 @@ Victor Shoup.
 "New Algorithms for Finding Irreducible Polynomials over Finite Fields."
 *Mathematics of Computation* 54(189), 435–447, 1990. https://doi.org/10.1090/s0025-5718-1990-0993933-0 . Bibliographic metadata checked on 2026-11-11 UTC; the full primary PDF was not read directly, so the library relies on the standard deterministic Frobenius/trace construction and deterministic Berlekamp splitting verified directly in Lean without claiming section/theorem locators from the paper.
 
+<a id="shpilkavolkovich2015"></a>
+## shpilkavolkovich2015
+
+Amir Shpilka and Ilya Volkovich.
+"Read-once polynomial identity testing."
+*Computational Complexity* 24(3), 477–532, 2015 (bibliography key `ShpilkaVolkovich2015`). https://doi.org/10.1007/s00037-015-0105-8 . Bibliographic metadata from `references.bib`; the journal PDF was not inspected firsthand in this pass, so no internal theorem, lemma, or page locators are attributed in [ReadOnceFormula.lean](../CslibFrontier/Computability/Circuit/Arithmetic/HittingSet/ReadOnceFormula.lean).
+Cited there for the deterministic Lagrange generator, bounded-rank and general black-box hitting sets, `0`-justified `1`-sparse hitting set, and `(n = 3, k = 2)` hardness-of-representation base case.
+
 <a id="siegenthaler84"></a>
 ## siegenthaler84
 
@@ -7746,6 +7818,14 @@ Section 3.1 (printed pp. 11–13) and Section 3.2.1–3.2.3 / Figure 2 (printed 
 For the Figure 2 bounded-retry signing loop (Section 3.2.1--3.2.3 / Figure 2, printed pp. 13--17), `CslibFrontier.Crypto.Protocols.UOV.VinegarRetry` formalizes the exact finite-field matrix singularity probability `1 - prod_{k < m} (1 - q^(-(k+1)))`, the `(q - 1)^(-1)` upper bound, Figure 2 `K = 256` retry bounds (`< 2^(-2046)` over `F256` and `< 2^(-1000)` over `F16`), exact conditional preimage uniformity over `nonsingularPreimages` via `Cslib.OracleComp.retrySome`, unconditional uniform-`mixedBlock` distribution and Markov bad-key bounds over `blockKeyGen` (`blockKeyTrapdoorSystem`), and unconditional `CloseTo` / `PS` retry-cap lifting composed with `UOV.HashAndSign.eufCmaGame_saltedScheme_succProbability_le`.
 As an idealization relative to Section 3.2.1--3.2.3 / Figure 2, `blockVinegarAttempt` models candidate vinegar draws as independent uniform samples rather than deterministic pseudorandom `Expand_v` expansion keyed on secret vinegar seed, message, salt, and retry counter `ctr` (modeled as a PRF in Section 3.2.2, p. 14), and `blockKeyGen` samples algebraic `BlockKeyMaterial` directly without key-seed XOF expansion or byte packing; replacing `Expand_v` with uniform sampling is not bridged here.
 Full seed-expanded XOF algorithms, byte encodings, pseudorandom-to-uniform vinegar/key-expansion bridges, and concrete end-to-end parameter security bounds remain open under [#4987](https://github.com/cslib-community/cslib-frontier/issues/4987).
+
+<a id="urquhart1995"></a>
+## urquhart1995
+
+Alasdair Urquhart.
+"The Complexity of Propositional Proofs."
+*The Bulletin of Symbolic Logic* 1(4), 425–467, 1995 (bibliography key `Urquhart1995`). https://doi.org/10.2307/421131 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem locators are asserted here.
+Cited by [Regular.lean](../CslibFrontier/Logics/Propositional/Resolution/Regular.lean) for the read-once decision-DAG characterization of regular Resolution and the separation of tree-like and regular Resolution.
 
 <a id="valiant77"></a>
 ## valiant77

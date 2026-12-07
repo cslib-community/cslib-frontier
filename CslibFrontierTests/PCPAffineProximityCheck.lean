@@ -9,8 +9,10 @@ module
 
 import CslibFrontier.Computability.PCP.AffineProximityCheck
 import CslibFrontier.Probability.PMF.Map
+import CslibFrontier.Computability.PCP.AffineLabelReads
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Tactic.NormNum.Prime
+import CslibFrontier.Computability.PolyTime.BinaryFieldPolynomial
 
 /-! Checked accepting and rejecting examples for the shared-seed affine proximity check. -/
 
@@ -21,11 +23,25 @@ namespace CslibFrontierTests.PCPAffineProximityCheck
 
 open Cslib Code PCP
 
+-- The public equation identifies the word polynomial with a specified two-variable constraint.
+example {K : Type} [Field K] [Algebra (ZMod 2) K] {n : ℕ}
+    (B : Module.Basis (Fin n) (ZMod 2) K) (coefficient : List Bool) :
+    BinaryField.polynomialOfTerms B [⟨coefficient, [0, 1, 1]⟩] =
+      MvPolynomial.rename Fin.val (MvPolynomial.C (BinaryField.fieldOfBits B coefficient) *
+        (MvPolynomial.X (0 : Fin 2) * MvPolynomial.X (1 : Fin 2) ^ 2)) := by
+  rw [BinaryField.polynomialOfTerms_eq_sum]
+  simp [pow_two]
+
 private local instance : Fact (Nat.Prime 127) := ⟨by norm_num⟩
 
 private abbrev F := ZMod 127
 
 private def domain : Finset F := {0, 1}
+
+-- The fixed-width address contract is available to an ordinary import.
+example (slot : AffineLabelSlot) (point : List Bool) :
+    (slot.address [true, true] point).length = 2 :=
+  slot.length_address [true, true] point
 
 -- Both subchecks and the consistency check accept the honest zero words.
 example (x : F) :

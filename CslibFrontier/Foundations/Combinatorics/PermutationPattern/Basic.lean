@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import Mathlib.Data.Fin.Rev
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Logic.Equiv.Defs
 public import Mathlib.Order.Fin.Basic
@@ -35,6 +36,8 @@ compression into a square grid `Fin m × Fin m`.
 * `Cslib.PermutationPattern.avoidsPermutation_image_monotone`: monotone coordinate contractions
   preserve permutation avoidance.
 * `Cslib.PermutationPattern.avoidsPermutation_swap_symm`: transposition exchanges `p` with `p.symm`.
+* `Cslib.PermutationPattern.avoidsPermutation_rev_col_iff`: reflecting columns complements the
+  avoided permutation's column ranks.
 * `Cslib.PermutationPattern.containsPermutation_image_iff_of_orderEmbedding`: coordinatewise order
   embeddings preserve and reflect every permutation occurrence.
 * `Cslib.PermutationPattern.exists_fin_compression`: every finite point set using at most `m`
@@ -63,8 +66,7 @@ theorem containsPermutation_zero {α β : Type*} [Preorder α] [Preorder β]
     (p : Equiv.Perm (Fin 0)) (S : Finset (α × β)) : ContainsPermutation p S :=
   ⟨Fin.elim0, Fin.elim0, fun i => i.elim0, fun i => i.elim0, fun i => i.elim0⟩
 
-/-- Only the empty point set avoids the unique permutation of size `1`. -/
-theorem eq_empty_of_avoidsPermutation_one {α β : Type*} [Preorder α] [Preorder β]
+private theorem eq_empty_of_avoidsPermutation_one {α β : Type*} [Preorder α] [Preorder β]
     {p : Equiv.Perm (Fin 1)} {S : Finset (α × β)} (h : AvoidsPermutation p S) : S = ∅ := by
   by_contra hne
   obtain ⟨q, hq⟩ := Finset.ne_empty_iff_nonempty.mp hne
@@ -72,6 +74,14 @@ theorem eq_empty_of_avoidsPermutation_one {α β : Type*} [Preorder α] [Preorde
     fun i j hij => (lt_irrefl i (Subsingleton.elim j i ▸ hij)).elim,
     fun i j hij => (lt_irrefl i (Subsingleton.elim j i ▸ hij)).elim,
     fun _ => hq⟩
+
+/-- Every point set avoiding a permutation of size at most `1` is empty. -/
+theorem eq_empty_of_avoidsPermutation_of_le_one {α β : Type*} [Preorder α] [Preorder β]
+    {k : ℕ} (hk : k ≤ 1) {p : Equiv.Perm (Fin k)} {S : Finset (α × β)}
+    (h : AvoidsPermutation p S) : S = ∅ := by
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hk with rfl | rfl
+  · exact (h (containsPermutation_zero p S)).elim
+  · exact eq_empty_of_avoidsPermutation_one h
 
 /-- Strictly monotone coordinate maps preserve permutation occurrences. -/
 theorem containsPermutation_image {α β γ δ : Type*}
@@ -206,5 +216,29 @@ theorem exists_fin_compression {α β : Type*} [LinearOrder α] [LinearOrder β]
     exact containsPermutation_image_iff_of_orderEmbedding p U
       (OrderEmbedding.subtype (· ∈ C)) (OrderEmbedding.subtype (· ∈ R))
   exact hT.trans hS.symm
+
+private theorem containsPermutation_rev_col {n : ℕ} {β : Type*} [Preorder β] [DecidableEq β]
+    {k : ℕ} {p : Equiv.Perm (Fin k)} {S : Finset (Fin n × β)}
+    (h : ContainsPermutation p S) :
+    ContainsPermutation (p.trans Fin.revPerm) (S.image fun q => (q.1.rev, q.2)) := by
+  obtain ⟨r, c, hr, hc, hmem⟩ := h
+  refine ⟨r, fun i => (c i.rev).rev, hr, fun _ _ hij =>
+    Fin.rev_lt_rev.mpr (hc (Fin.rev_lt_rev.mpr hij)), fun i => ?_⟩
+  simpa only [Equiv.trans_apply, Fin.revPerm_apply, Fin.rev_rev] using
+    Finset.mem_image.mpr ⟨(c (p i), r i), hmem i, rfl⟩
+
+/-- Reflecting columns `x ↦ x.rev` complements the avoided permutation's column ranks. -/
+theorem avoidsPermutation_rev_col_iff {n : ℕ} {β : Type*} [Preorder β] [DecidableEq β]
+    {k : ℕ} (p : Equiv.Perm (Fin k)) (S : Finset (Fin n × β)) :
+    AvoidsPermutation (p.trans Fin.revPerm) (S.image fun q => (q.1.rev, q.2)) ↔
+      AvoidsPermutation p S := by
+  constructor
+  · intro h hp
+    exact h (containsPermutation_rev_col hp)
+  · intro h hp
+    have hπ : (p.trans Fin.revPerm).trans Fin.revPerm = p := by ext i; simp
+    have himg : (S.image fun q => (q.1.rev, q.2)).image (fun q => (q.1.rev, q.2)) = S := by
+      simp only [Finset.image_image, Function.comp_def, Fin.rev_rev, Prod.eta, Finset.image_id']
+    exact h (by simpa only [hπ, himg] using containsPermutation_rev_col hp)
 
 end Cslib.PermutationPattern
