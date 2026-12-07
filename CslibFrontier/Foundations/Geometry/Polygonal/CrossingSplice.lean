@@ -168,20 +168,22 @@ private theorem eval_mem_of_not_mem_Ioo (h : Traces q p k l α β B C φ) {u : �
   · rw [Set.mem_singleton_iff.mp h₁, AffineMap.lineMap_apply_one] at hv ⊢
     exact h.ends _ (Or.inr rfl) hv
 
-/-- When `p`'s listed points avoid `B`, a traced segment meets `B` only at a cut point in `C`. -/
+/-- If segment `l`'s endpoints avoid `B`, a traced segment meets `B` only at a cut point in `C`. -/
 private theorem eval_mem_C_of_mem_B (h : Traces q p k l α β B C φ)
-    (hends : ∀ a, p.point a ∉ B) {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∈ B) :
-    p.eval l (AffineMap.lineMap α β u) ∈ C :=
+    (h₀ : p.point l.castSucc ∉ B) (h₁ : p.point l.succ ∉ B) {u : ℝ} (hu : u ∈ Set.Icc 0 1)
+    (hw : q.eval k u ∈ B) : p.eval l (AffineMap.lineMap α β u) ∈ C :=
   h.eval_mem_of_not_mem_Ioo hu (fun hi => h.interior u hi (h.eval_eq u ▸ hw)) <| by_contra fun hv =>
-    let ⟨m, hm, _⟩ := exists_point_at_end_parameter l (h.lineMap_mem_Icc hu) hv
-    hends m (hm ▸ h.eval_eq u ▸ hw)
+    have hw' := h.eval_eq u ▸ hw
+    ((Set.Icc_sdiff_Ioo_same (zero_le_one' ℝ)).subset ⟨h.lineMap_mem_Icc hu, hv⟩).elim
+      (fun h0 => h₀ (by rwa [h0, eval, AffineMap.lineMap_apply_zero] at hw'))
+      (fun h1 => h₁ (by rwa [h1, eval, AffineMap.lineMap_apply_one] at hw'))
 
-/-- Outside `B`, a traced parameter is interior iff its source parameter is interior. -/
-private theorem mem_Ioo_iff_of_not_mem (h : Traces q p k l α β B C φ) (hCB : C ⊆ B)
-    {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∉ B) :
+/-- Outside `C`, a traced parameter is interior iff its source parameter is interior. -/
+private theorem mem_Ioo_iff_of_not_mem (h : Traces q p k l α β B C φ)
+    {u : ℝ} (hu : u ∈ Set.Icc 0 1) (hw : q.eval k u ∉ C) :
     u ∈ Set.Ioo 0 1 ↔ AffineMap.lineMap α β u ∈ Set.Ioo (0 : ℝ) 1 :=
   ⟨h.lineMap_mem_Ioo, fun hv => by_contra fun hend =>
-    hw (h.eval_eq u ▸ hCB (h.eval_mem_of_not_mem_Ioo hu hend hv))⟩
+    hw (h.eval_eq u ▸ h.eval_mem_of_not_mem_Ioo hu hend hv)⟩
 
 /-- Without points of `C` inside segment `l`, the traced times are `0` and `1` in some order. -/
 private theorem lineMap_half (h : Traces q p k l α β B C φ)
@@ -229,9 +231,8 @@ private theorem of_interval {p q : Route} {i j : Fin p.segments} {s t : ℝ}
 end Traces
 
 /-- A route `q` traced back to `p` outside `B` under a common position map `φ` (with cut ends in
-`C ⊆ B`) preserves contacts on `Bᶜ`, given vertex avoidance, exterior cover and parity. -/
-private theorem PreservesContactsOn.of_traces {p q : Route} {B C : Set ℂ} {φ : ℝ → ℝ}
-    (hCB : C ⊆ B) (hends : ∀ a, p.point a ∉ B)
+`C ⊆ B`) preserves contacts on `Bᶜ`, given exterior cover and parity. -/
+private theorem PreservesContactsOn.of_traces {p q : Route} {B C : Set ℂ} {φ : ℝ → ℝ} (hCB : C ⊆ B)
     (htrace : ∀ (k : Fin q.segments) {u : ℝ}, u ∈ Set.Icc 0 1 → q.eval k u ∉ B →
       ∃ (l : Fin p.segments) (α β : ℝ), Traces q p k l α β B C φ)
     (hcover : p.support \ B ⊆ q.support)
@@ -246,7 +247,8 @@ private theorem PreservesContactsOn.of_traces {p q : Route} {B C : Set ℂ} {φ 
   parity_eq := hparity
   visits k _ hu hw :=
     let ⟨l, _, _, ht⟩ := htrace k hu hw
-    ⟨l, _, ht.lineMap_mem_Icc hu, (ht.eval_eq _).symm, ht.mem_Ioo_iff_of_not_mem hCB hu hw⟩
+    ⟨l, _, ht.lineMap_mem_Icc hu, (ht.eval_eq _).symm,
+      ht.mem_Ioo_iff_of_not_mem hu (fun hc => hw (hCB hc))⟩
   open_segments w hw := by
     have hseg (k : q.OpenSegmentsThrough w) : ∃ (l : p.OpenSegmentsThrough w) (α β u : ℝ),
         u ∈ Set.Ioo 0 1 ∧ q.eval k.val u = w ∧ Traces q p k.val l.val α β B C φ := by
@@ -261,8 +263,10 @@ private theorem PreservesContactsOn.of_traces {p q : Route} {B C : Set ℂ} {φ 
     obtain ⟨x, x', hx, hx', hxx⟩ : ∃ x x' : ℝ, x ∈ Set.Ioo 0 1 ∧ x' ∈ Set.Ioo 0 1 ∧
         AffineMap.lineMap (α k) (β k) x = AffineMap.lineMap (α k') (β k') x' :=
       if hsame : p.point (f k).val.castSucc = p.point (f k).val.succ then
+        have hconst (y : ℝ) : p.eval (f k).val y = p.point (f k).val.succ := by
+          rw [eval, hsame, AffineMap.lineMap_same_apply]
         have hC (y : ℝ) (_ : y ∈ Set.Ioo 0 1) : p.eval (f k).val y ∉ C := fun hs =>
-          hends _ (hCB (by simpa only [eval, hsame, AffineMap.lineMap_same_apply] using hs))
+          hw ((hconst _ ▸ ((ht k).eval_eq (u k)).symm.trans (he k)) ▸ hconst y ▸ hCB hs)
         ⟨1 / 2, 1 / 2, by norm_num, by norm_num,
           ((ht k).lineMap_half hC).trans ((ht k').lineMap_half (hl ▸ hC)).symm⟩
       else
@@ -628,7 +632,7 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
       ∃ (l : Fin p.segments) (α β : ℝ), Traces q p k l α β B C φ :=
     (hview k).elim id fun ⟨tag, _, hc⟩ => (hw (hNew (hc u ▸ hchord_mem hu tag))).elim
   have exterior : PreservesContactsOn p q Bᶜ :=
-    PreservesContactsOn.of_traces hCB hends htrace_of_not_mem
+    PreservesContactsOn.of_traces hCB htrace_of_not_mem
       (fun _ hw => hq ▸ Or.inl (cover hw)) fun r hr => by
         have hr := Set.subset_compl_iff_disjoint_left.mp hr
         simpa only [q, q₃, q₂, q₁, L, R, intersectionParity_concat_left _ _ _ hjoinS,
@@ -646,7 +650,7 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
         q.eval k u = AffineMap.lineMap (cs tag) (ce tag) v ∧
         q.position k u = (coff tag : ℝ) + v := by
     rcases hview k with ⟨l, α, β, ht⟩ | ⟨tag, hk, he⟩
-    · have hs := ht.eval_mem_C_of_mem_B hends hu hw
+    · have hs := ht.eval_mem_C_of_mem_B (hends _) (hends _) hu hw
       have hpos := ht.pos_eq u hu
       rw [ht.eval_eq] at hw ⊢
       rcases hmemB (ht.lineMap_mem_Icc hu) hw with ⟨rfl, _⟩ | ⟨rfl, _⟩
@@ -704,7 +708,8 @@ theorem exists_splice_of_isolated_crossing (p : Route) (i j : Fin p.segments) (h
     obtain ⟨b', _, _, htb⟩ := htrace_of_not_mem l ht (he ▸ hw)
     exact ⟨a', b', _, _, hta.lineMap_mem_Icc hs, htb.lineMap_mem_Icc ht, (hta.eval_eq s).symm,
       (htb.eval_eq t).symm, fun heq => hpos (by rw [hta.pos_eq s hs, htb.pos_eq t ht, heq]),
-      hta.mem_Ioo_iff_of_not_mem hCB hs hw, htb.mem_Ioo_iff_of_not_mem hCB ht (he ▸ hw)⟩
+      hta.mem_Ioo_iff_of_not_mem hs (fun hc => hw (hCB hc)),
+      htb.mem_Ioo_iff_of_not_mem ht (fun hc => hw (he.symm ▸ hCB hc))⟩
   · intro hp k he
     replace he : q.eval k 0 = q.eval k 1 :=
       (AffineMap.lineMap_apply_zero _ _).trans (he.trans (AffineMap.lineMap_apply_one _ _).symm)
