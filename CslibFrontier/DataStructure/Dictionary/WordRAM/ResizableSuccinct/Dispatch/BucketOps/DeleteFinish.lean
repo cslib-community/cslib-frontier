@@ -494,20 +494,20 @@ theorem compDeleteFinishWithHashPre_of
 theorem compDeleteFinishWithHashGenProg_effect
     {metaBase itemBase U V w N m_items u h_q found j_del phys_del h_q_last : ℕ}
     {L : ℕ → ℕ → List ℕ} {s_fix s : Memory.State}
-    (henv : CompEpochEnv U V w N metaBase itemBase m_items s)
     (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s)
-    (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
-    (hm_items : totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_items)
-    (hb : feistelBucket (bucketBits N) (fun _ => h_q) u < numBuckets N)
-    (hm : h_q >>> bucketBits N < numMicroPerBucket N)
-    (hm_last : h_q_last >>> bucketBits N < numMicroPerBucket N)
-    (hchains : AllChainsValid N
-      (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) L)
     (hfound : found = 1 →
+      CompEpochEnv U V w N metaBase itemBase m_items s ∧
+      SlotStoreInv N (compGmAt metaBase U w N s.mem) ∧
+      totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_items ∧
+      feistelBucket (bucketBits N) (fun _ => h_q) u < numBuckets N ∧
+      h_q >>> bucketBits N < numMicroPerBucket N ∧
+      h_q_last >>> bucketBits N < numMicroPerBucket N ∧
       j_del < bCount N (compGmAt metaBase U w N s.mem)
         (feistelBucket (bucketBits N) (fun _ => h_q) u) ∧
       phys_del = slotOf N (compGmAt metaBase U w N s.mem)
         (feistelBucket (bucketBits N) (fun _ => h_q) u) j_del ∧
+      AllChainsValid N
+        (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) L ∧
       (j_del < effBucketCap N →
         j_del ∈ L (feistelBucket (bucketBits N) (fun _ => h_q) u) (h_q >>> bucketBits N)) ∧
       (bCount N (compGmAt metaBase U w N s.mem)
@@ -549,7 +549,8 @@ theorem compDeleteFinishWithHashGenProg_effect
   rw [hs'_eq, hcost_eq]
   dsimp only [df_prog, compDeleteFinishGenProg, s_fix']
   by_cases hf1 : found = 1
-  · obtain ⟨hj_lt, hphys_eq, hmem_del, hmem_last⟩ := hfound hf1
+  · obtain ⟨henv, hslot, hm_items, hb, hm, hm_last, hj_lt, hphys_eq, hchains, hmem_del,
+      hmem_last⟩ := hfound hf1
     obtain ⟨hfr_fd, hcpl_fd, hcost_fd⟩ := compDeleteFoundGenProg_effect
       henv hcpl hslot hm_items hb hm hm_last hj_lt hchains hmem_del hmem_last
     rw [← hphys_eq] at hfr_fd hcpl_fd hcost_fd

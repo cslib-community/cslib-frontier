@@ -266,12 +266,7 @@ theorem validProg_compInsertSearchWithHashGen {w : ℕ}
 /-- State, result, and cost reduction of `compInsertSearchWithHashGenProg` to
 `compSearchBucketGenProg` at the extracted Feistel coordinates `(b, q, m)`. -/
 theorem compInsertSearchWithHashGenProg_exec (U V w N metaBase itemBase u h_q : ℕ)
-    (s : Memory.State)
-    (hst : (Memory.spec 0).clientState s
-      (compSearchBucketGenProg
-        ((((mkCompParams U V w N, (metaBase, itemBase)),
-          (feistelBucket (bucketBits N) (fun _ => h_q) u, keyQuotient (bucketBits N) u)),
-          h_q >>> bucketBits N))) = s) :
+    (s : Memory.State) :
     let b := feistelBucket (bucketBits N) (fun _ => h_q) u
     let q := keyQuotient (bucketBits N) u
     let m := h_q >>> bucketBits N
@@ -280,19 +275,19 @@ theorem compInsertSearchWithHashGenProg_exec (U V w N metaBase itemBase u h_q : 
     let sb := compSearchBucketGenProg
       ((((mkCompParams U V w N, (metaBase, itemBase)), (b, q)), m))
     let res := (Memory.spec 0).clientResult s sb
-    (Memory.spec 0).clientState s prog = s ∧
+    (Memory.spec 0).clientState s prog = (Memory.spec 0).clientState s sb ∧
     (Memory.spec 0).clientResult s prog = ((sbFound res, res.2), (b, m)) ∧
     memoryCost prog s = memoryCost sb s := by
   have hc_res := clientResult_compFeistelCoordsProg U V w N u h_q s
   dsimp only [compInsertSearchWithHashGenProg]
   refine ⟨?_, ?_, ?_⟩
   · rw [StateTransitionSpec.clientState_bind, clientState_compFeistelCoordsProg, hc_res,
-      StateTransitionSpec.clientState_bind, hst, clientState_compPackInsertSearchResProg]
+      StateTransitionSpec.clientState_bind, clientState_compPackInsertSearchResProg]
   · rw [StateTransitionSpec.clientResult_bind, clientState_compFeistelCoordsProg, hc_res,
-      StateTransitionSpec.clientResult_bind, hst, clientResult_compPackInsertSearchResProg]
+      StateTransitionSpec.clientResult_bind, clientResult_compPackInsertSearchResProg]
   · rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
       memoryCost_compFeistelCoordsProg, hc_res, zero_add,
-      memoryCost_bind_of_clientState_eq hst _, memoryCost_compPackInsertSearchResProg, add_zero]
+      Realization.memoryCost_bind', memoryCost_compPackInsertSearchResProg, add_zero]
 
 /-- Phase 2b (miss path) of split compacted insertion (`¬ReadsWidth`):
 after `growZeroCode` has extended `s.frontier` to cover `n + 1` dense items, appends `(q, v)` to

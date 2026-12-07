@@ -117,9 +117,6 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
   intro prep h_q_last d_fin prog_fin s' gm₀ gm'
   set m_last := mOfSeed U N θ q_last
   have hm_last_lt : m_last < numMicroPerBucket N := mOfSeed_lt U N θ q_last
-  have hprep_comp_res : (Memory.spec 0).clientResult s prog_prep = prep :=
-    (hres_dp.trans hfix_prep_eq.symm).trans hres_fix_prep
-  have hprep_comp_st : (Memory.spec 0).clientState s prog_prep = s := hst_dp
   have hgm_eq : compGmAt metaBase U w N s.mem =
       gmAt 0 U V (ghostW w) N (hashSpace U (ghostW w) N) s_fix.mem := hcpl.gm_eq
   have hprep_comp_cost : memoryCost prog_prep s ≤
@@ -172,16 +169,17 @@ theorem compDeleteWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items :
   unfold deleteFinishWithHashProg deleteFinishWithHashGenProg at hinv_fix'
   simp only [succinct_param_simps, pure_bind, and_mask_xor_eq_feistelBucket,
     deleteFinishGenProg, deleteFoundGenProg_mk] at hinv_fix'
-  obtain ⟨hfr_fin, hcpl_fin, hcost_fin⟩ := compDeleteFinishWithHashGenProg_effect
-    henv_mid hcpl_mid (hgm_mid.symm ▸ hslot) (hgm_mid.symm ▸ hm_items) hb_lt hm_lt hm_last_lt
-    hb_inv.hchains hfound_slot
+  obtain ⟨hfr_fin, hcpl_fin, hcost_fin⟩ :=
+    compDeleteFinishWithHashGenProg_effect hcpl_mid fun hf1 =>
+      let ⟨hj_lt, hphys_eq, hmem_del, hmem_last⟩ := hfound_slot hf1
+      ⟨henv_mid, hgm_mid.symm ▸ hslot, hgm_mid.symm ▸ hm_items, hb_lt, hm_lt, hm_last_lt,
+        hj_lt, hphys_eq, hb_inv.hchains, hmem_del, hmem_last⟩
   rw [hgm_mid] at hcost_fin
-  refine ⟨hprep_comp_res, hfound_iff, hpre_prep, hprep_comp_st, hq_last_lt, hpre_fin, ?_⟩
-  refine ⟨hfr_fin, ⟨_, ?_, hcpl_fin⟩, ?_⟩
+  refine ⟨(hres_dp.trans hfix_prep_eq.symm).trans hres_fix_prep, hfound_iff, hpre_prep, hst_dp,
+    hq_last_lt, hpre_fin, hfr_fin, ⟨_, ?_, hcpl_fin⟩, ?_⟩
   · by_cases hf1 : found = 1
-    · simp only [hf1, ↓reduceIte] at hinv_fix' ⊢
-      exact hinv_fix'
-    · simp only [hf1, ↓reduceIte, prog_runClient_state_pure] at hinv_fix' ⊢
+    all_goals
+      simp only [hf1, ↓reduceIte, prog_runClient_state_pure] at hinv_fix' ⊢
       exact hinv_fix'
   · dsimp only [s', prog_fin, d_fin, gm', gm₀, h_q, h_q_last, q] at hcost_fin ⊢
     omega

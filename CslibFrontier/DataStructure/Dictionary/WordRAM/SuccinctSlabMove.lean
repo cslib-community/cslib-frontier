@@ -682,7 +682,6 @@ theorem iterate_promoteStepProg_spec {U V w₀ n_max h_space w base b : ℕ} {s�
 
 /-- Parameter-free wrapper for `iterate promoteStepGenProg` with signature
 `(((dp, (base, b)), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
-@[expose]
 def promoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
   iterate promoteStepGenProg ctx m k
 

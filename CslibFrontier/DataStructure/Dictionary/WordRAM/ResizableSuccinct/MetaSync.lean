@@ -903,7 +903,7 @@ theorem validProg_denseOfCircGen {w : ℕ} (d : CompParams × (ℕ × ℕ)) (s :
 
 theorem validProg_denseOfPhysGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : DenseOfPhysPre w d s) : ValidProg w 0 s (denseOfPhysGenProg d) :=
-  fun hm => validHistory_denseOfPhysGen hm.1 h
+  fun _ => validHistory_denseOfPhysGen h
 
 theorem validProg_winGrowRightGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
     (h : WinGrowRightPre w d s) : ValidProg w 0 s (winGrowRightGenProg d) :=

@@ -8,8 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepEffect
 import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepRealize
 import CslibFrontier.DataStructure.StateTransition.ClientMap
@@ -147,8 +145,9 @@ theorem compPromoteSlab_effect {metaBase itemBase U V w N m_cap b : ℕ}
     simp [s', d, compPromoteSlabGenProg, cpSlabSize_mk, s₁]
   have hs_fix'_eq : s_fix' = (Memory.spec 0).clientState s_fix₁
       (gmPushSlabProg U V (ghostW w) N (epochHashSpace U (ghostW w) N) (0, b)) := by
-    simp [s_fix', promoteSlabProg, promoteSlabGenProg, p_slabSize_mk,
-      gmPushSlabGenProg_mk, promoteLoopGenProg, s_fix₁]
+    simp only [s_fix', promoteSlabProg, promoteSlabGenProg, promoteLoopGenProg_mk, p_slabSize_mk,
+      gmPushSlabGenProg_mk, promoteLoopProg]
+    rw [StateTransitionSpec.clientState_bind]
   have hf_fields := gmPushSlab_fields (compGmAt metaBase U w N s₁.mem) hloopK.b_lt
   refine ⟨hs'_eq ▸ hfr_loop.trans (CompOpFrame.of_gmFrame hfr_push), ?_, ?_⟩
   · rw [hs'_eq, hs_fix'_eq]

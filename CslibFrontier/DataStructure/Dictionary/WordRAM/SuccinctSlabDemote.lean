@@ -588,7 +588,6 @@ theorem demoteLoopInv_step {U V w₀ n_max h_space base b k : ℕ}
 
 /-- Parameter-free `Memory.Prog` loop executing `n` iterations of `demoteStepGenProg` starting
 from index `k`: `d = (((dp, (base, b)), k), n)`. -/
-@[expose]
 def demoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
   iterate demoteStepGenProg ctx m k
 

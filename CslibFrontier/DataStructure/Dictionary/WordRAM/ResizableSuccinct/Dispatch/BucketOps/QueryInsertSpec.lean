@@ -153,7 +153,7 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
     (searchBucketProg_bucket_spec hb_inv hg_env hb_lt (q_target := q) (m := m) rfl hm_lt).2.2
   have hbm := bucketMapOfState_feistelBucket henv.le_U (hValOfSeed U N θ) s_abs u
   obtain ⟨hst_ish, hres_ish, hcost_ish⟩ :=
-    compInsertSearchWithHashGenProg_exec U V w N metaBase itemBase u.val h_q s hst_sb
+    compInsertSearchWithHashGenProg_exec U V w N metaBase itemBase u.val h_q s
   have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
   have hmf : h_q >>> bucketBits N = m := rfl
   rw [hbf, hmf] at hres_ish hcost_ish
@@ -173,7 +173,7 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
       change sbFound res_sb = 0 at hres_branch
       exact ⟨⟨by omega, fun hs => (hex ((hb_inv.hmap_dom b hb_lt q).mp (hbm ▸ hs))).elim⟩,
         by omega⟩
-  refine ⟨hpre, hst_ish, ?_, hhit.1, hhit.2, ?_⟩
+  refine ⟨hpre, hst_ish.trans hst_sb, ?_, hhit.1, hhit.2, ?_⟩
   · exact hres_ish.trans (by rw [hres_sb])
   · rw [hcost_ish]
     have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
