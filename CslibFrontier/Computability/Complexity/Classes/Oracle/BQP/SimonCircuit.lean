@@ -261,8 +261,10 @@ private theorem computableInPolyTime_simonCircuitDesc
             (simonYsBase postGates sz.securityParameter sz.classicalInputLength) rj.1 rj.2)
         hpairs hstepPair))
     hend
-  exact computableInPolyTime_oracleCircuitDescription htotW (by polytime) (.const 1) (.const 0)
-    (.const 1) hinsts
+  have hqW : ComputableInPolyTime (fun sz : OracleInputSize => 2 * sz.classicalInputLength + 1)
+      encOracleInputSize encUnary := by polytime
+  dsimp only [simonCircuitDesc]
+  fun_prop
 
 private theorem wellFormed_simonCircuitDesc
     (postCircuits : ∀ ℓ, Circuits.Circuit Circuits.Boolean.signature (simonInW ℓ) 1)

@@ -7,11 +7,13 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Classical
-public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.PathSum
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.Collapse
 public import CslibFrontier.Computability.Complexity.Classes.PP.Oracle.Space
+import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
+import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Classical
+import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.PathSum
 import CslibFrontier.Computability.Complexity.Classes.Oracle.QueryBit
 import CslibFrontier.Computability.Complexity.Classes.SharpP.Oracle.Closure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Int.Binary
@@ -50,15 +52,11 @@ branching gives denominator `2^h`.
 
 * `Cslib.Complexity.BQPWithOracle_subset_PPWithOracle`: `BQP^A ⊆ PP^A`.
 * `Cslib.Complexity.BQPWithOracle_subset_PSPACE`: `BQP^A ⊆ PSPACE` when `A ∈ PSPACE`.
-* `Cslib.Complexity.BQPWithOracle_eq_PSPACE`, `Cslib.Complexity.BPPWithOracle_eq_PSPACE`,
-  `Cslib.Complexity.BQPWithOracle_eq_NPWithOracle`,
-  `Cslib.Complexity.BPPWithOracle_eq_BQPWithOracle`,
-  `Cslib.Complexity.PWithOracle_eq_BQPWithOracle`: collapse relative to any `PSPACE`-complete
-  oracle.
-* `Cslib.Complexity.BQPWithOracle_image_TQBF_eq_NPWithOracle`,
-  `Cslib.Complexity.BPPWithOracle_image_TQBF_eq_BQPWithOracle`,
-  `Cslib.Complexity.exists_BQPWithOracle_eq_NPWithOracle`,
-  `Cslib.Complexity.exists_BPPWithOracle_eq_BQPWithOracle`: collapse relative to `TQBF`.
+* `Cslib.Complexity.BQPWithOracle_eq_PSPACE`, `Cslib.Complexity.BPPWithOracle_eq_PSPACE`:
+  collapse to `PSPACE` relative to any `PSPACE`-complete oracle.
+* `Cslib.Complexity.exists_BQPWithOracle_eq_NPWithOracle`,
+  `Cslib.Complexity.exists_BPPWithOracle_eq_BQPWithOracle`: existence of oracles collapsing
+  `BQP^A = NP^A` and `BPP^A = BQP^A` (witnessed by `TQBF`).
 
 ## References
 
@@ -496,42 +494,18 @@ theorem BPPWithOracle_eq_PSPACE {α : Type} {A : Set (List Bool)}
     (BQPWithOracle_subset_PSPACE hA.1)).antisymm
     ((PSPACE_subset_PWithOracle hA.2 enc).trans (PWithOracle_subset_BPPWithOracle A enc))
 
-/-- **Relative to a `PSPACE`-complete oracle, `BQP = NP`.** -/
-theorem BQPWithOracle_eq_NPWithOracle {α : Type} {A : Set (List Bool)}
-    (hA : PSPACEComplete encBits A) (enc : α ↪ List Bool) :
-    BQPWithOracle A enc = NPWithOracle A enc :=
-  (BQPWithOracle_eq_PSPACE hA enc).trans (NPWithOracle_eq_PSPACE hA enc).symm
-
-/-- **Relative to a `PSPACE`-complete oracle, `BPP = BQP`.** -/
-theorem BPPWithOracle_eq_BQPWithOracle {α : Type} {A : Set (List Bool)}
-    (hA : PSPACEComplete encBits A) (enc : α ↪ List Bool) :
-    BPPWithOracle A enc = BQPWithOracle A enc :=
-  (BPPWithOracle_eq_PSPACE hA enc).trans (BQPWithOracle_eq_PSPACE hA enc).symm
-
-/-- **Relative to a `PSPACE`-complete oracle, `P = BQP`.** -/
-theorem PWithOracle_eq_BQPWithOracle {α : Type} {A : Set (List Bool)}
-    (hA : PSPACEComplete encBits A) (enc : α ↪ List Bool) :
-    PWithOracle A enc = BQPWithOracle A enc :=
-  (PWithOracle_eq_PSPACE hA enc).trans (BQPWithOracle_eq_PSPACE hA enc).symm
-
-/-- **Relative to `TQBF`, `BQP = NP`.** -/
-theorem BQPWithOracle_image_TQBF_eq_NPWithOracle {α : Type} (enc : α ↪ List Bool) :
-    BQPWithOracle (encQBF '' TQBF) enc = NPWithOracle (encQBF '' TQBF) enc :=
-  BQPWithOracle_eq_NPWithOracle image_TQBF_pspaceComplete enc
-
-/-- **Relative to `TQBF`, `BPP = BQP`.** -/
-theorem BPPWithOracle_image_TQBF_eq_BQPWithOracle {α : Type} (enc : α ↪ List Bool) :
-    BPPWithOracle (encQBF '' TQBF) enc = BQPWithOracle (encQBF '' TQBF) enc :=
-  BPPWithOracle_eq_BQPWithOracle image_TQBF_pspaceComplete enc
-
 /-- **There exists an oracle language relative to which `BQP = NP`.** -/
 theorem exists_BQPWithOracle_eq_NPWithOracle :
     ∃ A : Set (List Bool), BQPWithOracle A encBits = NPWithOracle A encBits :=
-  ⟨_, BQPWithOracle_image_TQBF_eq_NPWithOracle encBits⟩
+  ⟨encQBF '' TQBF,
+    (BQPWithOracle_eq_PSPACE image_TQBF_pspaceComplete encBits).trans
+      (NPWithOracle_eq_PSPACE image_TQBF_pspaceComplete encBits).symm⟩
 
 /-- **There exists an oracle language relative to which `BPP = BQP`.** -/
 theorem exists_BPPWithOracle_eq_BQPWithOracle :
     ∃ A : Set (List Bool), BPPWithOracle A encBits = BQPWithOracle A encBits :=
-  ⟨_, BPPWithOracle_image_TQBF_eq_BQPWithOracle encBits⟩
+  ⟨encQBF '' TQBF,
+    (BPPWithOracle_eq_PSPACE image_TQBF_pspaceComplete encBits).trans
+      (BQPWithOracle_eq_PSPACE image_TQBF_pspaceComplete encBits).symm⟩
 
 end Cslib.Complexity

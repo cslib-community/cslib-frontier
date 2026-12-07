@@ -7,15 +7,12 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.BPP
-public import CslibFrontier.Computability.Complexity.Classes.Oracle
+public import CslibFrontier.Computability.Complexity.Classes.BPP.Oracle
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
 import CslibFrontier.Computability.Circuit.Quantum.HadamardLayer
 import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.ReplayGates
 import CslibFrontier.Computability.Complexity.Classes.Oracle.CanonicalReplay
-import CslibFrontier.Computability.Complexity.Classes.Oracle.Closure
 import CslibFrontier.Computability.Complexity.Problems.CircuitValue.Compilation
 import CslibFrontier.Tactic.LinarithCast
 import CslibFrontier.Tactic.PolyTime
@@ -37,14 +34,8 @@ a polynomial clock `T(ℓ)`. On inputs of length `ℓ`, the uniform quantum orac
 uncomputation replay stages ([Arora and Barak][AroraBarak09], Chapter 10), and compiles the final
 replayed output bit into qubit `0`. Distinct coin strings stay orthogonal and never interfere.
 
-## Main definitions
-
-* `Cslib.Complexity.BPPWithOracle`: bounded-error probabilistic polynomial time relative to an
-  oracle language `A`.
-
 ## Main results
 
-* `Cslib.Complexity.PWithOracle_subset_BPPWithOracle`: `P^A ⊆ BPP^A`.
 * `Cslib.Complexity.BPPWithOracle_subset_BQPWithOracle`: `BPP^A ⊆ BQP^A`.
 * `Cslib.Complexity.PWithOracle_subset_BQPWithOracle`: `P^A ⊆ BQP^A`.
 
@@ -61,41 +52,6 @@ namespace Cslib.Complexity
 
 open Finset Quantum Quantum.GateCode _root_.Turing _root_.Turing.MultiTapeTM Circuits
   Circuits.Boolean
-
-private theorem length_le_length_flatten_of_mem {α : Type*} {l : List α} {L : List (List α)}
-    (hl : l ∈ L) : l.length ≤ L.flatten.length := by
-  induction L with
-  | nil => simp at hl
-  | cons hd tl ih =>
-    simp only [List.flatten_cons, List.length_append]
-    rcases List.mem_cons.mp hl with rfl | hmem
-    · exact Nat.le_add_right _ _
-    · exact (ih hmem).trans (Nat.le_add_left _ _)
-
-/-- **Bounded-error probabilistic polynomial time relative to a language oracle**
-[Arora and Barak, Section 7.1][AroraBarak09]: `Cslib.Complexity.BPP` with `ComputableInPolyTime`
-replaced by `ComputableInPolyTimeWithOracle A`, as `PWithOracle` relativizes `P`. -/
-@[expose] def BPPWithOracle {α : Type} (A : Set (List Bool)) (enc : α ↪ List Bool) : Set (Set α) :=
-  {L | ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-    ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
-      DecidesWithBoundedError enc p V L}
-
-theorem mem_BPPWithOracle {α : Type} {A : Set (List Bool)} {enc : α ↪ List Bool} {L : Set α} :
-    L ∈ BPPWithOracle A enc ↔ ∃ (p : Polynomial ℕ) (V : α × List Bool → Bool),
-      ComputableInPolyTimeWithOracle A V (encProd enc encBits) encBool ∧
-        DecidesWithBoundedError enc p V L :=
-  Iff.rfl
-
-/-- **`P^A ⊆ BPP^A`**: a deterministic oracle decider is a bounded-error oracle verifier ignoring
-its random string, of length `0`. -/
-theorem PWithOracle_subset_BPPWithOracle {α : Type} (A : Set (List Bool))
-    (enc : α ↪ List Bool) : PWithOracle A enc ⊆ BPPWithOracle A enc := by
-  rintro L ⟨f, hf, hL⟩
-  refine ⟨0, fun x => f x.1, hf.preprocess (.fst enc encBits),
-    fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
-  · simp [BoundedErrorAt, (hL a).mp ha]
-  · have : f a = false := by simpa [hL a] using ha
-    simp [BoundedErrorAt, this]
 
 /-! ### Uniform reversible replay circuit for `BPP^A ⊆ BQP^A` -/
 
@@ -315,8 +271,11 @@ private theorem computableInPolyTime_bppReplayDesc {R T gatesSum : ℕ → ℕ}
         (ComputableInPolyTime.id' (encIn := encOracleInputSize)) (by polytime))
       hout
   have hinit := computableInPolyTime_toOracleGates (ComputableInPolyTime.listAppend' hmove hhad)
-  exact computableInPolyTime_oracleCircuitDescription htotW (by polytime) (.const 1) (.const 0)
-    (.const 1) (ComputableInPolyTime.listAppend' hinit hallPost)
+  have hinsts := ComputableInPolyTime.listAppend' hinit hallPost
+  have hqW : ComputableInPolyTime (fun sz : OracleInputSize => T sz.classicalInputLength + 1)
+      encOracleInputSize encUnary := by polytime
+  dsimp only [bppReplayDesc]
+  fun_prop
 
 private theorem isClassical_bppStepInsts {R T gatesSum : ℕ → ℕ}
     (stepCircuits : ∀ ls : ℕ × ℕ, Circuit signature (bppInW R T ls.1) (T ls.1 + 1))
@@ -926,7 +885,7 @@ theorem BPPWithOracle_subset_BQPWithOracle {α : Type} (A : Set (List Bool))
     have hmem : (stepCircuits (ℓ, s)).code.1 ∈
         (List.range (T ℓ)).map fun s => (stepCircuits (ℓ, s)).code.1 :=
       List.mem_map.mpr ⟨s, List.mem_range.mpr hs, rfl⟩
-    exact (length_le_length_flatten_of_mem hmem).trans (Nat.le_add_right _ _)
+    exact (List.sublist_flatten_of_mem hmem).length_le.trans (Nat.le_add_right _ _)
   have houtLen (ℓ : ℕ) : (outCircuits ℓ).code.1.length ≤ gatesSum ℓ := Nat.le_add_left _ _
   let F : UniformOracleCircuitFamily :=
     { description n ℓ := bppReplayDesc R T gatesSum stepCircuits outCircuits n ℓ

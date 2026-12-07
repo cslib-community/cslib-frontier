@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Uniform
+public import CslibFrontier.Computability.Circuit.Quantum.Input
 public import CslibFrontier.Computability.Complexity.Classes.Oracle.BQP.Basic
-public import CslibFrontier.Computability.Complexity.Classes.QMA
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Sum
 import CslibFrontier.Computability.Circuit.Quantum.Classical
 import CslibFrontier.Computability.Circuit.Quantum.Controlled
@@ -100,7 +99,7 @@ namespace Gate
 /-- Matrix entries of the controlled version `Λ(U)` of a `k`-qubit gate `U`: qubit `0` is the
 control, and qubits `1, …, k` are the target. When qubit `0` is `false`, `Λ(U)` acts as the
 identity; when qubit `0` is `true`, it acts as `U` on `Fin.tail`. -/
-@[expose] noncomputable def controlledGateMatrix {k : ℕ} (U : Gate k) :
+private noncomputable def controlledGateMatrix {k : ℕ} (U : Gate k) :
     Matrix (Fin (k + 1) → Bool) (Fin (k + 1) → Bool) ℂ :=
   fun y x =>
     if y 0 ≠ x 0 then 0
@@ -215,7 +214,7 @@ private theorem controlledGateMatrix_one (k : ℕ) : controlledGateMatrix (1 : G
 
 /-- The **controlled gate** `Λ(U) : Gate (k + 1)` with control qubit `0` and target qubits
 `1, …, k`. -/
-@[expose] noncomputable def controlledGate {k : ℕ} (U : Gate k) : Gate (k + 1) :=
+noncomputable def controlledGate {k : ℕ} (U : Gate k) : Gate (k + 1) :=
   ⟨controlledGateMatrix U, by
     rw [mem_unitaryGroup_iff, star_eq_conjTranspose, controlledGateMatrix_conjTranspose,
       controlledGateMatrix_mul, mul_inv_cancel, controlledGateMatrix_one]⟩
@@ -224,7 +223,8 @@ private theorem controlledGateMatrix_one (k : ℕ) : controlledGateMatrix (1 : G
     (controlledGate U : Matrix _ _ ℂ) y x =
       if y 0 ≠ x 0 then 0
       else if x 0 = false then (if y = x then 1 else 0)
-      else (U : Matrix _ _ ℂ) (Fin.tail y) (Fin.tail x) :=
+      else (U : Matrix _ _ ℂ) (Fin.tail y) (Fin.tail x) := by
+  unfold controlledGate controlledGateMatrix
   rfl
 
 @[simp] theorem controlledGate_one (k : ℕ) : controlledGate (1 : Gate k) = 1 :=

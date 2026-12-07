@@ -52,7 +52,7 @@ open Classical in
 `A ∈ BPPWithOracle A encBits` directly and hence `A ∈ BQPWithOracle A encBits`. -/
 theorem mem_BPPWithOracle_via_noisyQuery (A : Set (List Bool)) :
     A ∈ BPPWithOracle A encBits := by
-  refine mem_BPPWithOracle.mpr ⟨Polynomial.C 2, noisyQuery A, ?_,
+  refine ⟨Polynomial.C 2, noisyQuery A, ?_,
     fun a => ⟨fun ha => ?_, fun ha => ?_⟩⟩
   · have hq : ComputableInPolyTimeWithOracle A (fun p : List Bool × List Bool => decide (p.1 ∈ A))
         (encProd encBits encBits) encBool :=

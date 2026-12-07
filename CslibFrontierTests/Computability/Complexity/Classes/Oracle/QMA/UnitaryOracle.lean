@@ -13,11 +13,10 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 /-!
 # Tests for `UnitaryOracle`
 
-Concrete checks for controlled gates (`Gate.controlledGate`), query well-formedness and counts
+Concrete boundary checks for query well-formedness and counts
 (`UnitaryOracleQueryCode`, `UnitaryOracleCircuit.queryCount`, `UnitaryOracleCircuit.maxQueryArity`),
-uniform unitary-oracle verifier families (`UniformUnitaryOracleVerifierFamily`), classical oracle
-embeddings (`languageUnitaryOracle`), and inclusions (`BQP^U ⊆ QCMA^U ⊆ QMA^U`,
-`BQP^A ⊆ BQP^{U_A}`).
+uniform unitary-oracle verifier families (`UniformUnitaryOracleVerifierFamily`), and classical
+oracle embeddings (`languageUnitaryPerm`).
 -/
 
 public section
@@ -25,11 +24,6 @@ public section
 namespace CslibFrontierTests.OracleQMAUnitaryOracle
 
 open Cslib.Quantum Cslib.Complexity Turing.MultiTapeTM
-
-example : Gate.controlledGate (1 : Gate 2) = 1 := Gate.controlledGate_one 2
-
-example (U : Gate 2) : Gate.controlledGate U⁻¹ = (Gate.controlledGate U)⁻¹ :=
-  Gate.controlledGate_inv U
 
 example : UnitaryOracleQueryCode.WellFormed 3 ⟨false, some 0, [1, 2]⟩ := by
   refine ⟨by decide, by decide, fun c hc => ?_⟩
@@ -90,22 +84,6 @@ def trivialVerifier : UniformUnitaryOracleVerifierFamily where
     fun_prop
   wellFormed ℓ := ⟨Nat.succ_pos ℓ, Nat.le_succ ℓ, fun _ h => by simp at h⟩
 
-example : ∃ c d : ℕ, ∀ ℓ,
-    (trivialVerifier.description ℓ).width + (trivialVerifier.description ℓ).witnessLength +
-      (trivialVerifier.description ℓ).instructions.length ≤ c * (ℓ + 1) ^ d :=
-  trivialVerifier.exists_poly_bound
-
-example (A : Set (List Bool)) (k : ℕ) :
-    (languageUnitaryOracle A k)⁻¹ = languageUnitaryOracle A k :=
-  languageUnitaryOracle_inv A k
-
-example (U : UnitaryOracle) (enc : ℕ ↪ List Bool) :
-    BQPWithUnitaryOracle U enc ⊆ QMAWithUnitaryOracle U enc :=
-  (BQPWithUnitaryOracle_subset_QCMAWithUnitaryOracle U enc).trans
-    (QCMAWithUnitaryOracle_subset_QMAWithUnitaryOracle U enc)
-
-example (A : Set (List Bool)) (enc : ℕ ↪ List Bool) :
-    BQPWithOracle A enc ⊆ BQPWithUnitaryOracle (languageUnitaryOracle A) enc :=
-  BQPWithOracle_subset_BQPWithUnitaryOracle A enc
+example : (trivialVerifier.description 3).width = 4 := rfl
 
 end CslibFrontierTests.OracleQMAUnitaryOracle

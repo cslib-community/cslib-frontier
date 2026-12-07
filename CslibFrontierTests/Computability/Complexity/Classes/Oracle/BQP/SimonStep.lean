@@ -14,8 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 # Tests for `SimonStep`
 
 Concrete checks for `simonQueryWord`, `oracleSimonFun`, `simonLanguage`,
-`eval_hadamardCodes_ket_signVal`, `simonStepCodes`, `eval_simonStepCodes_ket`, and
-`computableInPolyTime_simonStepCodes`.
+`simonStepCodes`, `eval_simonStepCodes_ket`, and `computableInPolyTime_simonStepCodes`.
 -/
 
 public section
@@ -58,14 +57,6 @@ example : [true] ∉ simonLanguage {simonQueryWord (![true] : Fin 1 → Bool) 0}
       · rfl
       · exact False.elim (hx (funext fun k => by rw [Fin.eq_zero k, h]; rfl))
     rw [hfalse a ha', hfalse b hb']
-
--- `eval_hadamardCodes_ket_signVal` evaluates a single Hadamard gate on `|true, false⟩`.
-example : Circuit.eval (Circuit.ofCodes 2 (hadamardCodes 0 1)) (ket ![true, false]) =
-    ∑ z : Fin 1 → Bool,
-      (((BitString.signVal ((![true, false] ∘ blockEmb 0 (by omega)) ⬝ᵥ z) : ℝ) : ℂ) *
-        (((Real.sqrt 2)⁻¹ : ℝ) : ℂ) ^ 1) •
-        ket (glue (blockEmb 0 (by omega)) z ![true, false]) :=
-  eval_hadamardCodes_ket_signVal (W := 2) (o := 0) (p := 1) (by omega) ![true, false]
 
 -- `eval_simonStepCodes_ket` writes the oracle reply bit into `ysBase + (r * ℓ + j)`.
 example :

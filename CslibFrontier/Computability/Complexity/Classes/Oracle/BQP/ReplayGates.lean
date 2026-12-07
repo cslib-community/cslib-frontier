@@ -623,7 +623,7 @@ theorem computableInPolyTime_copyQueryCodes {γ : Type} {enc : γ ↪ List Bool}
     (ComputableInPolyTime.range.comp hQ)
     (computableInPolyTime_cnotGate hp2 hctrl)
 
-theorem computableInPolyTime_copyOutCode {γ : Type} {enc : γ ↪ List Bool}
+private theorem computableInPolyTime_copyOutCode {γ : Type} {enc : γ ↪ List Bool}
     {xB z : γ → ℕ} {outputs : γ → List ℕ}
     (hxB : ComputableInPolyTime xB enc encUnary)
     (hz : ComputableInPolyTime z enc encUnary)
@@ -659,22 +659,6 @@ theorem computableInPolyTime_toOracleGates {γ : Type} {enc : γ ↪ List Bool}
     ((ComputableInPolyTime.const false).prod (.snd enc encGateCode)).of_enc_eq fun _ => rfl
   ComputableInPolyTime.mapWithInput (f := fun _ g => OracleGateCode.gate (false, g))
     hgs (OracleGateCode.computableInPolyTime_gate hphase)
-
-theorem computableInPolyTime_oracleCircuitDescription {γ : Type} {enc : γ ↪ List Bool}
-    {w qW rW qiW oW : γ → ℕ} {insts : γ → OracleCircuit}
-    (hw : ComputableInPolyTime w enc encUnary)
-    (hqW : ComputableInPolyTime qW enc encUnary)
-    (hrW : ComputableInPolyTime rW enc encUnary)
-    (hqiW : ComputableInPolyTime qiW enc encUnary)
-    (hoW : ComputableInPolyTime oW enc encUnary)
-    (hinsts : ComputableInPolyTime insts enc (encList encOracleGateCode)) :
-    ComputableInPolyTime
-      (fun c => ({ width := w c, queryWidth := qW c, responseWidth := rW c,
-                   quantumInputWidth := qiW c, outputWidth := oW c,
-                   instructions := insts c } : OracleCircuitDescription))
-      enc encOracleCircuitDescription := by
-  open scoped OracleCircuitDescription in
-  fun_prop
 
 end PolyTime
 
