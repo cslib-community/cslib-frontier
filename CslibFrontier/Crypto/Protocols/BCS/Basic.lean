@@ -29,11 +29,11 @@ import Mathlib.Data.List.OfFn
 The Ben-Sasson–Chiesa–Spooner (BCS) transformation ([BenSassonChiesaSpooner2016]; compare
 [ChiesaYogev2024], Construction 25.1.1 and Remark 25.1.3, printed pp. 274–277) compiles a
 multi-round public-coin Interactive Oracle Proof (`PublicCoinIOP`) into a non-interactive argument
-(`BCSProof`, `bcsProve`, `bcsVerify`; round-by-round ROM soundness and knowledge soundness are
-`Cslib.Crypto.Protocols.BCS.bcsROMSoundness_bound` and
-`Cslib.Crypto.Protocols.BCS.bcsROMKnowledgeSoundness_bound` in
-`CslibFrontier.Crypto.Protocols.BCS.ROM`, while state-restoration BCS knowledge soundness as in
-[ChiesaYogev2024], Theorem 26.1.1, is open in #6042), by combining two primitives:
+(`BCSProof`, `bcsProve`, `bcsVerify`; round-by-round and state-restoration ROM soundness and
+straight-line knowledge soundness are in `CslibFrontier.Crypto.Protocols.BCS.ROM` and
+`CslibFrontier.Crypto.Protocols.BCS.ROM.StateRestoration`, while rewinding state-restoration
+knowledge soundness, zero-knowledge salts, and BCS zero knowledge remain open in #6042), by
+combining two primitives:
 
 1. **Merkle-tree oracle commitments** (`merkleRoot`, `merklePath`, `merkleVerify` from
    `CslibFrontier.Crypto.Computational.MerkleTree` and

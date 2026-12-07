@@ -64,7 +64,7 @@ private theorem fastInsertAlloc_backPtr_self {n_max b X : ℕ} {fs : FastState}
     (hcf : capFrontWhp n_max ≤ X) :
     (fastInsertAlloc n_max b X fs).backPtr b = Function.update (fs.backPtr b)
       (X - capFrontWhp n_max) (fs.poolFreeStack (fs.poolFreeTop - 1)) := by
-  unfold fastInsertAlloc; dsimp only; rw [ite_eq_left hcf]; dsimp only; rw [Function.update_self]
+  unfold fastInsertAlloc; dsimp only; rw [ite_eq_left hcf, Function.update_self]
 
 private theorem realizes_fastInsertFreshGen :
     Realizes .exact fastInsertFreshGenProg

@@ -335,7 +335,7 @@ theorem classicalRun_prep (hnp : n + p ≤ m) (hm : m ≤ W) (hW : n + 2 * R * p
       (by omega) (by omega) (by simpa only [Nat.add_assoc] using h)
     omega
   · have := le_add_mul (W := W) (i := (i' : ℕ) + n) (j := j')
-    simp only [List.mem_cons, List.not_mem_nil, or_false]
+    simp only [controls_mk, List.mem_cons, List.not_mem_nil, or_false]
     omega
 
 /-- The state after the classical preparation: the witness on the witness qubits of the copies. -/
