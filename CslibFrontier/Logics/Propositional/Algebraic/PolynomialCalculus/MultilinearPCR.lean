@@ -1354,10 +1354,9 @@ private theorem evalThreePoint_right_inv (v : Fin 3 → K) :
   map_add' p q := by
     ext i
     fin_cases i <;> simp <;> ring
-  commutes' c := by
-    obtain ⟨hT1, hF1, _⟩ := unitMono_ne
+  map_smul' c p := by
     ext i
-    fin_cases i <;> simp [algebraMap_eq, coeff_mono, hT1.symm, hF1.symm]
+    fin_cases i <;> simp <;> ring
 
 @[simp] theorem evalThreePointEquiv_apply_zero (p : MLPoly Unit K) :
     evalThreePointEquiv p 0 = p.coeff 1 := rfl

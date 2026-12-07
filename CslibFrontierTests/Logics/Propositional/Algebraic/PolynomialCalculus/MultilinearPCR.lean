@@ -79,6 +79,27 @@ example :
   refine ⟨?_, MLPoly.degree_toMLPoly_le _⟩
   rw [map_pow, MLPoly.toMLPoly_X, pow_succ, MLPoly.lit_sq, MLPoly.lit_mul_self]
 
+-- Exact literal multiplication (`coeff_lit_mul`) checks both branches on `x * (1 + x)`:
+-- coefficient at `x` is `p.coeff x + p.coeff 1 = 1 + 1 = 2`, while coefficient at `1` is `0`.
+example :
+    let l : Literal (Fin 2) := (0, true)
+    let p : MLPoly (Fin 2) ℚ := 1 + MLPoly.lit l
+    (MLPoly.lit l * p).coeff (MLMono.ofLit l) = 2 ∧
+      (MLPoly.lit l * p).coeff 1 = 0 := by
+  intro l p
+  have hne : MLMono.ofLit l ≠ (1 : MLMono (Fin 2)) := fun h => by
+    have := congrArg (fun u => l ∈ u.lits) h
+    simp at this
+  have herase : (MLMono.ofLit l).erase l = 1 := by
+    ext x
+    simp [MLMono.erase]
+  constructor
+  · rw [MLPoly.coeff_lit_mul]
+    simp [p, MLPoly.lit, herase, hne, hne.symm]
+    norm_num
+  · rw [MLPoly.coeff_lit_mul]
+    simp
+
 -- Variable renaming (`mapVarsHom`) preserves literal products and degree, and `MLMono.join` /
 -- `splitLeft` / `splitRight` round-trip with additive degree.
 example :
