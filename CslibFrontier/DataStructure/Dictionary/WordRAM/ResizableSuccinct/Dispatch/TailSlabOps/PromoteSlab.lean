@@ -8,15 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepEffect
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepRealize
 import CslibFrontier.DataStructure.StateTransition.ClientMap
--- `import all`: shares private internal helpers within the `TailSlabOps` split and accesses
--- unexposed fixed-capacity slab-promotion internals.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteRead
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepEffect
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.PromoteStepRealize
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
 
 /-!
 # Compacted `K`-Step Slab Promotion (`compPromoteSlabGenProg`)
@@ -25,9 +21,7 @@ Assembles the `K`-iteration loop (`RealizesBounded.iterate₀`) and `compGmPushS
 `compPromoteSlabGenProg` coupled to `promoteSlabProg`.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -49,13 +43,13 @@ attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClie
 attribute [local simp] prog_memoryCost_write
 
 /-- Promote `K = slabSize N` tail items of bucket `b` into a newly allocated full slab. -/
-private def compPromoteSlabGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
+def compPromoteSlabGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
   | ((cp, (metaBase, itemBase)), b) => do
     let _ ← iterate compPromoteStepGenProg ((cp, (metaBase, itemBase)), b) (cpSlabSize cp) 0
     compGmPushSlabGenProg ((cp, metaBase), b)
 
 /-- Precondition for `compPromoteSlabGenProg`. -/
-private def CompPromoteSlabPre (w : ℕ) : (CompParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop
+@[expose] def CompPromoteSlabPre (w : ℕ) : (CompParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop
   | ((cp, (metaBase, itemBase)), b), s =>
     ∃ U V N m_cap s_fix,
       cp = mkCompParams U V w N ∧
@@ -113,7 +107,7 @@ private theorem compPromoteSlabLoop_spec {metaBase itemBase U V w N m_cap b : �
   exact nslabs_lt_maxFullSlabs_of_mul_le hb_pos
     (by simpa only [Nat.add_one_mul] using Nat.le_of_add_right_le hloop.tot_le)
 
-private theorem compPromoteSlab_effect {metaBase itemBase U V w N m_cap b : ℕ}
+theorem compPromoteSlab_effect {metaBase itemBase U V w N m_cap b : ℕ}
     {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
     (hb_pos : 0 < bucketBits N)
@@ -180,7 +174,7 @@ private theorem compPromoteSlab_subgoals {w : ℕ} {d : (CompParams × (ℕ × �
     hfr_loop.frontier_eq ▸ henv.meta_le_frontier, hb_pos, hloopK.b_lt,
     slabBijection_of_gm_eq hcpl_loop.gm_eq hloopK.slab_bij, hp_lt1⟩
 
-private theorem realizesBounded_compPromoteSlabGen :
+theorem realizesBounded_compPromoteSlabGen :
     RealizesBounded .exact compPromoteSlabGenProg
       (WordEncoding.encode (α := (CompParams × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := Unit))
@@ -192,7 +186,7 @@ private theorem realizesBounded_compPromoteSlabGen :
   · exact (compPromoteSlab_subgoals h).1
   · exact (compPromoteSlab_subgoals h).2
 
-private theorem validProg_compPromoteSlabGen {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
+theorem validProg_compPromoteSlabGen {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
     {s : Memory.State} (h : CompPromoteSlabPre w d s) :
     ValidProg w 0 s (compPromoteSlabGenProg d) := by
   obtain ⟨hsafe, hpush⟩ := compPromoteSlab_subgoals h

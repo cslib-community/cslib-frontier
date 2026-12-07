@@ -8,12 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDeleteOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabPool
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabMove
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctDeleteOps
 public import CslibFrontier.Tactic.WramOmega.Init
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.ValidProg
@@ -25,11 +19,7 @@ import CslibFrontier.Tactic.WramOmega
 This module proves `(Memory.spec w).ValidHistory` for all `Memory.Prog` operations of the
 fixed-capacity succinct dictionary (`queryBodyProg`, `insertBodyProg`, `deletePrepProg`, and
 `deleteFinishProg`), discharging the admissibility obligation required when extracting native
-Word-RAM `Code` via `Realizes.code_spec`. The proofs unfold the unexposed programs of the tail and
-slab operation modules and reuse private bound lemmas of `SuccinctTailOps`, `SuccinctSlabPool`,
-`SuccinctSlabMove`, `SuccinctSlabDemote` and `SuccinctDeleteOps`; from `SuccinctSlabOps` they need
-only the bodies of `lastSlotOfProg`, `pushBackTailWriteProg`, `pushBackSlotProg` and
-`popBackSlotProg`. This module reads all of these through `import all`.
+Word-RAM `Code` via `Realizes.code_spec`.
 
 ## Main definitions
 
@@ -1072,8 +1062,7 @@ theorem validProg_deletePrep {U V w n_max h_space : ℕ}
   rw [clientState_lastSlotOfProg, clientResult_lastSlotOfProg d.1.1 s hpre.2.2.2.1 hpre.2.1 hbc]
   have hlast_lt : slotOf n_max (gmAt d.1.1.1 U V w n_max h_space s.mem) d.1.1.2
       (bCount n_max (gmAt d.1.1.1 U V w n_max h_space s.mem) d.1.1.2 - 1) < n_max :=
-    (slotOf_lt_and_injective hpre.2.2.2.1).1 d.1.1.2 hpre.2.1 _
-      (by dsimp only [lmEntryBase, lmEntryBucket]; omega)
+    (slotOf_lt_and_injective hpre.2.2.2.1).1 d.1.1.2 hpre.2.1 _ (Nat.sub_lt hbc Nat.one_pos)
   exact validProg_bind (validProg_readQuot hw hlast_lt) (validProg_pure _)
 
 theorem validProg_deleteSwap {U V w n_max h_space : ℕ}

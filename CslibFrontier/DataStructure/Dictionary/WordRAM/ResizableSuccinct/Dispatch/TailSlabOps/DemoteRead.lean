@@ -8,12 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import CslibFrontier.DataStructure.StateTransition.ClientMap
--- `import all`: shares private internal helpers within the `TailSlabOps` split.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
 
 /-!
 # Slab Demotion Step Definitions and Read Specification (`compDemoteStepGenProg`)
@@ -22,9 +18,7 @@ Defines the per-coordinate demotion step `compDemoteStepGenProg` and its metadat
 `compDemoteStep_read_spec`.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -45,7 +39,8 @@ attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_ru
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
 
-private def compDemoteReadGMProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
+/-- Read `(g_del, g_last, n_tails)` from compacted `GlobalMeta` for demotion step `k`. -/
+@[expose] def compDemoteReadGMProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
   | (((cp, metaBase), b), k) => do
     let u := cpSlabSizeSubOne cp - k
     let top_idx := 4 + (b + b + b) + 2
@@ -56,7 +51,8 @@ private def compDemoteReadGMProg : ((CompParams × ℕ) × ℕ) × ℕ → Memor
     let g_last := (n_slabs - 1) * cpSlabSize cp + u
     pure ((g_del, g_last), n_tails)
 
-private def compDemoteReadItemsProg :
+/-- Read the `(q, v)` payloads at dense slots `g_del` and `g_last` for a demotion step. -/
+@[expose] def compDemoteReadItemsProg :
     (CompParams × ℕ) × (ℕ × ℕ) → Memory.Prog ((ℕ × ℕ) × (ℕ × ℕ))
   | ((cp, itemBase), (g_del, g_last)) => do
     let q_del ← readCompQuotGenProg ((cp, itemBase), g_del)
@@ -65,27 +61,31 @@ private def compDemoteReadItemsProg :
     let v_last ← readCompValGenProg ((cp, itemBase), g_last)
     pure ((q_del, v_del), (q_last, v_last))
 
-private def compDemoteWinAppendProg :
+/-- Grow the circular tail window on the left and append a tail entry for bucket `b`. -/
+@[expose] def compDemoteWinAppendProg :
     ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | (((cp, metaBase), b), (g_last, n_tails)) => do
     winGrowLeftGenProg ((cp, metaBase), (g_last, n_tails))
     let _ ← compAppendTailGMGenProg ((cp, metaBase), b)
     pure ()
 
-private def compDemoteSwapItemsProg :
+/-- Swap the demoted item `(q_del, v_del)` and displaced item `(q_last, v_last)` between `g_del`
+and `g_last`. -/
+@[expose] def compDemoteSwapItemsProg :
     ((CompParams × ℕ) × (ℕ × ℕ)) × ((ℕ × ℕ) × (ℕ × ℕ)) → Memory.Prog Unit
   | (((cp, itemBase), (g_del, g_last)), ((q_del, v_del), (q_last, v_last))) => do
     writeCompItemGenProg (((cp, itemBase), g_del), (q_last, v_last))
     writeCompItemGenProg (((cp, itemBase), g_last), (q_del, v_del))
 
-private def compDemoteFinishStepProg :
+/-- Complete one demotion step by updating window/tail metadata and swapping the two dense items. -/
+@[expose] def compDemoteFinishStepProg :
     (((CompParams × (ℕ × ℕ)) × ℕ) × ((ℕ × ℕ) × ℕ)) × ((ℕ × ℕ) × (ℕ × ℕ)) → Memory.Prog Unit
   | ((((cp, (metaBase, itemBase)), b), ((g_del, g_last), n_tails)), qv) => do
     compDemoteWinAppendProg (((cp, metaBase), b), (g_last, n_tails))
     compDemoteSwapItemsProg (((cp, itemBase), (g_del, g_last)), qv)
 
 /-- Single step `k` of `K`-step compacted slab demotion for bucket `b`. -/
-private def compDemoteStepGenProg :
+@[expose] def compDemoteStepGenProg :
     ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ
   | (((cp, (metaBase, itemBase)), b), k) => do
     let gmInfo ← compDemoteReadGMProg (((cp, metaBase), b), k)
@@ -93,7 +93,7 @@ private def compDemoteStepGenProg :
     compDemoteFinishStepProg (((((cp, (metaBase, itemBase)), b), gmInfo), qv))
     pure (k + 1)
 
-@[simp] private theorem memoryCost_compDemoteStepGenProg
+@[simp] theorem memoryCost_compDemoteStepGenProg
     (x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
     memoryCost (compDemoteStepGenProg x) s = 58 := by
   rcases x with ⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩, k⟩
@@ -101,13 +101,13 @@ private def compDemoteStepGenProg :
     compDemoteFinishStepProg, compDemoteWinAppendProg, compDemoteSwapItemsProg,
     writeCompItemGenProg]
 
-private theorem one_le_memoryCost_compDemoteStepGenProg
+theorem one_le_memoryCost_compDemoteStepGenProg
     (x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ) (s : Memory.State) :
     1 ≤ memoryCost (compDemoteStepGenProg x) s := by
   rw [memoryCost_compDemoteStepGenProg]; omega
 
 /-- Precondition for `compDemoteStepGenProg`. -/
-private def CompDemoteStepPre (w : ℕ) :
+@[expose] def CompDemoteStepPre (w : ℕ) :
     ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.State → Prop
   | (((cp, (metaBase, itemBase)), b), k), s =>
     ∃ U V N m_cap s_fix,
@@ -124,7 +124,8 @@ private def CompDemoteStepPre (w : ℕ) :
       ((compGmAt metaBase U w N s.mem 0 - 1) * slabSize N + (slabSize N - k)) +
         compGmAt metaBase U w N s.mem 1 ≤ m_cap
 
-private def CompDemoteReadGMPre (w : ℕ) :
+/-- Precondition for `compDemoteReadGMProg`. -/
+@[expose] def CompDemoteReadGMPre (w : ℕ) :
     ((CompParams × ℕ) × ℕ) × ℕ → Memory.State → Prop
   | (((cp, metaBase), b), k), s =>
     ∃ U V N m_cap itemBase s_fix,
@@ -135,12 +136,14 @@ private def CompDemoteReadGMPre (w : ℕ) :
       compGmAt metaBase U w N s.mem =
         gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem
 
-private def CompDemoteReadItemsPre (w : ℕ) :
+/-- Precondition for `compDemoteReadItemsProg`. -/
+@[expose] def CompDemoteReadItemsPre (w : ℕ) :
     (CompParams × ℕ) × (ℕ × ℕ) → Memory.State → Prop
   | ((cp, itemBase), (g_del, g_last)), s =>
     ∃ m_cap, CompItemEnv w cp itemBase m_cap s ∧ g_del < m_cap ∧ g_last < m_cap
 
-private def CompDemoteFinishStepPre (w : ℕ) :
+/-- Precondition for `compDemoteFinishStepProg`. -/
+@[expose] def CompDemoteFinishStepPre (w : ℕ) :
     (((CompParams × (ℕ × ℕ)) × ℕ) × ((ℕ × ℕ) × ℕ)) × ((ℕ × ℕ) × (ℕ × ℕ)) → Memory.State → Prop
   | ((((cp, (metaBase, itemBase)), b), ((g_del, g_last), n_tails)), _qv), s =>
     ∃ U V N m_cap,
@@ -155,7 +158,7 @@ private def CompDemoteFinishStepPre (w : ℕ) :
         (compGmAt metaBase U w N s.mem 1) ∧
       compGmAt metaBase U w N s.mem (gmRIdx b) < tailCapPerBucket N
 
-private theorem compDemoteStep_read_spec {metaBase itemBase U V w N m_cap b k : ℕ}
+theorem compDemoteStep_read_spec {metaBase itemBase U V w N m_cap b k : ℕ}
     {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
     (hb_pos : 0 < bucketBits N)

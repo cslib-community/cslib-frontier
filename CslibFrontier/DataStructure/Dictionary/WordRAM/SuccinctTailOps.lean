@@ -649,7 +649,7 @@ def AppendTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Memory.
 
 /-- Bounds for the reads and writes of `appendTailItemProg`, stated on the results of its reads;
 shared by `realizes_appendTailItemGen` and `validProg_appendTailItem`. -/
-private theorem appendTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
+theorem appendTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (h : TailBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx b'))
         (gmAt d.1 U V w₀ n_max h_space s.mem 1) ∧
@@ -866,7 +866,7 @@ def RemoveLastTailItemGenPre (w : ℕ) (d : DictParams × (ℕ × ℕ)) (s : Mem
 
 /-- Bounds for the reads and writes of `removeLastTailItemProg`, stated on the results of its
 reads; shared by `realizes_removeLastTailItemGen` and `validProg_removeLastTailItem`. -/
-private theorem removeLastTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ}
+theorem removeLastTailItem_bounds {U V w₀ n_max h_space : ℕ} {d : ℕ × ℕ}
     {s : Memory.State}
     (h : TailBijection n_max (gmAt d.1 U V w₀ n_max h_space s.mem)
         (fun b' => gmAt d.1 U V w₀ n_max h_space s.mem (gmRIdx b'))

@@ -8,10 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsert
--- Reads private `compDispatch_spec` and unfolds `compFeistelCoordsProg`.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
--- Reads private `QueryInsert` effect lemmas and unfolds `compQueryWithHashGenProg` and insert ops.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.QueryInsert
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -90,9 +86,11 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
   obtain ⟨hst_qb, hres_qb, hcost_qb⟩ := compQueryBodyGenProg_spec (q_target := q)
     henv hcpl hslot hm_items hb_lt hm_lt hchain hc_lt
   obtain ⟨hlen_pr, hovf_pr, _⟩ := chain_and_overflow_le_probeExcess θ hb_inv u
-  have hc_res : (Memory.spec 0).clientResult s
-      (compFeistelCoordsProg (mkCompParams U V w N, (u.val, h_q))) = ((b, q), m) :=
-    clientResult_compFeistelCoordsProg U V w N u.val h_q s
+  obtain ⟨hst_qh, hres_qh, hcost_qh⟩ :=
+    compQueryWithHashGenProg_exec U V w N metaBase itemBase u.val h_q s
+  have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
+  have hmf : h_q >>> bucketBits N = m := rfl
+  rw [hbf, hmf] at hcost_qh
   have hfix_eq : (Memory.spec 0).clientResult s_fix
       (queryWithHashProg U V (ghostW w) N ⟨0, u.val, h_q⟩) =
       (Memory.spec 0).clientResult s_fix
@@ -102,13 +100,10 @@ theorem compQueryWithHashGenProg_dict_spec {metaBase itemBase U V w N m_items : 
     rw [and_mask_xor_eq_feistelBucket (bucketBits N) u.val h_q,
       Nat.shiftRight_eq_div_pow u.val (bucketBits N)]
     rfl
-  dsimp only [prog, d, compQueryWithHashGenProg]
   refine ⟨hpre, ?_, ?_, ?_⟩
-  · rwa [StateTransitionSpec.clientState_bind, clientState_compFeistelCoordsProg, hc_res]
-  · rw [StateTransitionSpec.clientResult_bind, clientState_compFeistelCoordsProg,
-      hc_res, hres_qb, ← hfix_eq, hfix_spec.2.2.1]
-  · rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
-      memoryCost_compFeistelCoordsProg, hc_res, zero_add]
+  · exact hst_qh.trans hst_qb
+  · exact hres_qh.trans (hres_qb.trans (hfix_eq.symm.trans hfix_spec.2.2.1))
+  · rw [hcost_qh]
     have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
     rw [hcpl.gm_eq, heh] at hcost_qb
     dsimp only [b, q, m] at hcost_qb hlen_pr hovf_pr ⊢
@@ -157,9 +152,11 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
   have hres_branch :=
     (searchBucketProg_bucket_spec hb_inv hg_env hb_lt (q_target := q) (m := m) rfl hm_lt).2.2
   have hbm := bucketMapOfState_feistelBucket henv.le_U (hValOfSeed U N θ) s_abs u
-  have hc_res : (Memory.spec 0).clientResult s
-      (compFeistelCoordsProg (mkCompParams U V w N, (u.val, h_q))) = ((b, q), m) :=
-    clientResult_compFeistelCoordsProg U V w N u.val h_q s
+  obtain ⟨hst_ish, hres_ish, hcost_ish⟩ :=
+    compInsertSearchWithHashGenProg_exec U V w N metaBase itemBase u.val h_q s hst_sb
+  have hbf : feistelBucket (bucketBits N) (fun _ => h_q) u.val = b := rfl
+  have hmf : h_q >>> bucketBits N = m := rfl
+  rw [hbf, hmf] at hres_ish hcost_ish
   obtain ⟨hlen_pr, hovf_pr, _⟩ := chain_and_overflow_le_probeExcess θ hb_inv u
   have hhit : (sbFound res_sb = 1 ↔ (s_abs u).isSome) ∧
       (sbFound res_sb = 1 →
@@ -176,16 +173,9 @@ theorem compInsertSearchWithHashGenProg_dict_spec {metaBase itemBase U V w N m_i
       change sbFound res_sb = 0 at hres_branch
       exact ⟨⟨by omega, fun hs => (hex ((hb_inv.hmap_dom b hb_lt q).mp (hbm ▸ hs))).elim⟩,
         by omega⟩
-  dsimp only [prog, d, compInsertSearchWithHashGenProg]
-  refine ⟨hpre, ?_, ?_, hhit.1, hhit.2, ?_⟩
-  · rw [StateTransitionSpec.clientState_bind, clientState_compFeistelCoordsProg, hc_res,
-      StateTransitionSpec.clientState_bind, hst_sb, clientState_compPackInsertSearchResProg]
-  · rw [StateTransitionSpec.clientResult_bind, clientState_compFeistelCoordsProg, hc_res,
-      StateTransitionSpec.clientResult_bind, hst_sb, hres_sb,
-      clientResult_compPackInsertSearchResProg]
-  · rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
-      memoryCost_compFeistelCoordsProg, hc_res, zero_add,
-      memoryCost_bind_of_clientState_eq hst_sb _, memoryCost_compPackInsertSearchResProg, add_zero]
+  refine ⟨hpre, hst_ish, ?_, hhit.1, hhit.2, ?_⟩
+  · exact hres_ish.trans (by rw [hres_sb])
+  · rw [hcost_ish]
     have heh : epochHashSpace U (ghostW w) N = hashSpace U (ghostW w) N := rfl
     rw [hcpl.gm_eq, heh] at hcost_sb
     dsimp only [b, q, m] at hcost_sb hlen_pr hovf_pr ⊢

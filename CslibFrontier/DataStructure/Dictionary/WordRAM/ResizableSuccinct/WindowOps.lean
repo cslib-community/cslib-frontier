@@ -267,6 +267,14 @@ theorem clientState_writeCompLMGenProg
         frontier := s.frontier } :=
   clientState_writeCompLMGenProg c U V w N metaBase idx val s
 
+/-- `writeCompLMGenProg` preserves `s.frontier`. -/
+theorem frontier_writeCompLMGenProg (c : Fin 9) (d : ((CompParams × ℕ) × ℕ) × ℕ)
+    (s : Memory.State) :
+    ((Memory.spec 0).clientState s (writeCompLMGenProg c d)).frontier = s.frontier := by
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
+  simp only [writeCompLMGenProg, writePackedGenProg, pure_bind]
+  rfl
+
 /-- `writeCompLMGenProg` issues `4` memory operations. -/
 @[simp] theorem memoryCost_writeCompLMGenProg
     (c : Fin 9) (d : ((CompParams × ℕ) × ℕ) × ℕ) (s : Memory.State) :
@@ -745,6 +753,22 @@ theorem clientState_denseOfPhysGenProg (d : (CompParams × ℕ) × ℕ) (s : Mem
     runClientState ((Memory.spec 0).runClient s (denseOfPhysGenProg d)) = s :=
   clientState_denseOfPhysGenProg d s
 
+/-- `denseOfPhysGenProg` issues at most `4` memory operations (`2` for `GlobalMeta[0]` and `2` for
+`TailToDense[t]`). -/
+theorem memoryCost_denseOfPhysGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
+    memoryCost (denseOfPhysGenProg d) s ≤ 4 := by
+  rcases d with ⟨⟨cp, metaBase⟩, g⟩
+  dsimp only [denseOfPhysGenProg]; simp only [pure_bind]
+  split_ifs
+  · simp
+  · simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
+      runClient_state_readCompGMGenProg]
+    split_ifs
+    · simp
+    · simp only [Realization.memoryCost_bind', memoryCost_readCompTDGenProg,
+        runClient_state_readCompTDGenProg, memoryCost_denseOfCircGenProg]
+      omega
+
 /-- Precondition for mapping physical slot index to dense index `denseOfPhys`. -/
 @[expose] def DenseOfPhysPre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
   | ((cp, metaBase), g), s =>
@@ -1011,5 +1035,270 @@ theorem clientState_winShrinkLeftGenProg {U V w N metaBase b_win n_win : ℕ} {s
           (compDTAt metaBase U w N s.mem (b_win % maxTailItems N)),
         frontier := s.frontier } := by
   simp [StateTransitionSpec.clientState, winShrinkLeftGenProg, hc, hn]
+
+/-! ## Section 3: `Memory.ValidHistory` Admissibility for Metadata and Window Accessors -/
+
+private theorem validHistory_bind_wf {α β : Type} {w : ℕ} {s : Memory.State}
+    {p : Memory.Prog α} {q : α → Memory.Prog β}
+    (hwf : Memory.WellFormed w s)
+    (hp : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s p))
+    (hq : Memory.WellFormed w ((Memory.spec 0).clientState s p) →
+      (Memory.spec w).ValidHistory ((Memory.spec 0).clientState s p)
+        ((Memory.spec w).clientHistory ((Memory.spec 0).clientState s p)
+          (q ((Memory.spec 0).clientResult s p)))) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p >>= q)) := by
+  change (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (p.bind q))
+  rw [validHistory_bind, clientResult_width, clientState_width]
+  refine ⟨hp, hq ?_⟩
+  rw [← clientState_width (w := w), ← (Memory.spec w).run_runClient]
+  exact hwf.run hp
+
+private theorem offCompLMSub_add_packedWords_le (c : Fin 9) (U w N : ℕ) :
+    offCompLMSub U w N c.val + packedWords (totalMicroBuckets N) (effBucketPosBits N) w ≤
+      offCompItems U w N := by
+  have hle : (c.val + 1) * packedWords (totalMicroBuckets N) (effBucketPosBits N) w ≤
+      9 * packedWords (totalMicroBuckets N) (effBucketPosBits N) w :=
+    Nat.mul_le_mul_right _ c.isLt
+  have hadd : offCompLMSub U w N c.val + packedWords (totalMicroBuckets N) (effBucketPosBits N) w ≤
+      offCompGM U w N := by
+    unfold offCompGM offCompLMSub lmSubWords
+    rw [Nat.add_mul, Nat.one_mul] at hle
+    omega
+  unfold offCompItems offDenseToTail offTailToDense
+  omega
+
+/-- `copyCompItemGenProg` has a valid memory history under `CopyCompItemPre`. -/
+theorem validHistory_copyCompItemGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : CopyCompItemPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (copyCompItemGenProg d)) := by
+  rcases d with ⟨⟨cp, itemBase⟩, ⟨src, dst⟩⟩
+  obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hsrc, hdst⟩ := h
+  have henv : ∀ s' : Memory.State, s'.frontier = s.frontier →
+      CompItemEnv w (mkCompParams U V w N) itemBase m_items s' :=
+    fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
+  unfold copyCompItemGenProg
+  refine validHistory_bind_wf hwf (validHistory_readCompQuotGen ⟨m_items, henv s rfl, hsrc⟩)
+    fun hwf1 => ?_
+  rw [clientState_readCompQuotGenProg] at hwf1 ⊢
+  refine validHistory_bind_wf hwf1 (validHistory_readCompValGen ⟨m_items, henv s rfl, hsrc⟩)
+    fun hwf2 => ?_
+  rw [clientState_readCompValGenProg] at hwf2 ⊢
+  refine validHistory_bind_wf hwf2 (validHistory_writeCompQuotGen hwf2 ⟨m_items, henv s rfl, hdst⟩)
+    fun hwf3 => ?_
+  exact validHistory_writeCompValGen hwf3
+    ⟨m_items, henv _ (by rw [clientState_writeCompQuotGenProg]), hdst⟩
+
+/-- `clearCompItemGenProg` has a valid memory history under `ReadCompQuotPre`. -/
+theorem validHistory_clearCompItemGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : ReadCompQuotPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (clearCompItemGenProg d)) := by
+  rcases d with ⟨⟨cp, itemBase⟩, idx⟩
+  obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
+  unfold clearCompItemGenProg; simp only [pure_bind]
+  refine validHistory_bind_wf hwf
+    (validHistory_writeCompQuotGen hwf ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩)
+    fun hwf1 => ?_
+  exact validHistory_writeCompValGen hwf1 ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
+    by rw [clientState_writeCompQuotGenProg]; exact hfr⟩, hidx⟩
+
+/-- `readCompLMGenProg` has a valid memory history under `CompLMPre`. -/
+theorem validHistory_readCompLMGen (c : Fin 9) {w : ℕ} {d : (CompParams × ℕ) × ℕ}
+    {s : Memory.State} (h : CompLMPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readCompLMGenProg c d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, idx⟩
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
+  unfold readCompLMGenProg readPackedGenProg
+  simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
+  have hle := offCompLMSub_add_packedWords_le c U w N
+  exact validHistory_readPackedProg (N := totalMicroBuckets N) hw hidx (by omega)
+
+/-- `writeCompLMGenProg` has a valid memory history under `WriteCompLMPre`. -/
+theorem validHistory_writeCompLMGen (c : Fin 9) {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ}
+    {s : Memory.State} (hwf : Memory.WellFormed w s) (h : WriteCompLMPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeCompLMGenProg c d)) := by
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
+  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
+  unfold writeCompLMGenProg writePackedGenProg
+  simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
+  have hle := offCompLMSub_add_packedWords_le c U w N
+  exact validHistory_writePackedProg (N := totalMicroBuckets N) hw
+    (effBucketPosBits_le_of_lt_pow hnU hU) hidx hwf (by omega)
+
+/-- `readCompGMGenProg` has a valid memory history under `CompGMPre`. -/
+theorem validHistory_readCompGMGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
+    (h : CompGMPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readCompGMGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, idx⟩
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
+  unfold readCompGMGenProg readPackedGenProg
+  simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_readPackedProg (N := globalMetaLen N) hw hidx ?_
+  unfold offCompItems offDenseToTail offTailToDense at *
+  omega
+
+/-- `writeCompGMGenProg` has a valid memory history under `WriteCompGMPre`. -/
+theorem validHistory_writeCompGMGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : WriteCompGMPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeCompGMGenProg d)) := by
+  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
+  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
+  unfold writeCompGMGenProg writePackedGenProg
+  simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_writePackedProg (N := globalMetaLen N) hw
+    (globalPtrBits_le_of_lt_pow hnU hU) hidx hwf ?_
+  unfold offCompItems offDenseToTail offTailToDense at *; omega
+
+/-- `readCompTDGenProg` has a valid memory history under `CompTailMapPre`. -/
+theorem validHistory_readCompTDGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
+    (h : CompTailMapPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readCompTDGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, t⟩
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, ht⟩ := h
+  unfold readCompTDGenProg readPackedGenProg
+  simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_readPackedProg (N := maxTailItems N) hw ht ?_
+  unfold offCompItems offDenseToTail at *
+  omega
+
+/-- `writeCompTDGenProg` has a valid memory history under `WriteCompTailMapPre`. -/
+theorem validHistory_writeCompTDGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : WriteCompTailMapPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeCompTDGenProg d)) := by
+  rcases d with ⟨⟨⟨cp, metaBase⟩, t⟩, val⟩
+  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, ht⟩ := h
+  unfold writeCompTDGenProg writePackedGenProg
+  simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_writePackedProg (N := maxTailItems N) hw
+    (globalPtrBits_le_of_lt_pow hnU hU) ht hwf ?_
+  unfold offCompItems offDenseToTail at *; omega
+
+/-- `readCompDTGenProg` has a valid memory history under `CompTailMapPre`. -/
+theorem validHistory_readCompDTGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
+    (h : CompTailMapPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (readCompDTGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, r⟩
+  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hr⟩ := h
+  unfold readCompDTGenProg readPackedGenProg
+  simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_readPackedProg (N := maxTailItems N) hw hr ?_
+  unfold offCompItems at *
+  omega
+
+/-- `writeCompDTGenProg` has a valid memory history under `WriteCompTailMapPre`. -/
+theorem validHistory_writeCompDTGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : WriteCompTailMapPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (writeCompDTGenProg d)) := by
+  rcases d with ⟨⟨⟨cp, metaBase⟩, r⟩, val⟩
+  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hr⟩ := h
+  unfold writeCompDTGenProg writePackedGenProg
+  simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
+  refine validHistory_writePackedProg (N := maxTailItems N) hw
+    (globalPtrBits_le_of_lt_pow hnU hU) hr hwf ?_
+  unfold offCompItems at *; omega
+
+/-- `denseOfCircGenProg` performs no memory accesses, so its history is always valid. -/
+theorem validHistory_denseOfCircGen (w : ℕ) (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (denseOfCircGenProg d)) := by
+  rcases d with ⟨cp, ⟨b_win, c⟩⟩
+  dsimp only [denseOfCircGenProg]; simp only [pure_bind]; split_ifs <;> trivial
+
+/-- `denseOfPhysGenProg` has a valid memory history under `DenseOfPhysPre`. -/
+theorem validHistory_denseOfPhysGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : DenseOfPhysPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (denseOfPhysGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, g⟩
+  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, _hg_lt, hb_cond⟩ := h
+  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
+    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
+  unfold denseOfPhysGenProg; simp only [pure_bind, cpBucketBits_mk, cpSlabSize_mk, cpNSubOne_mk]
+  split_ifs with hb0
+  · trivial
+  · have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
+    have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
+    refine validHistory_bind_wf hwf (validHistory_readCompGMGen ⟨henv, h0_lt⟩) fun hwf1 => ?_
+    rw [clientState_readCompGMGenProg] at hwf1 ⊢
+    rw [clientResult_readCompGMGenProg h0_lt]
+    split_ifs with hg_lt
+    · trivial
+    · obtain ⟨ht_lt, _⟩ := (hb_cond hb_pos).2 hg_lt
+      refine validHistory_bind_wf hwf1 (validHistory_readCompTDGen ⟨henv, ht_lt⟩) fun _ => ?_
+      rw [clientState_readCompTDGenProg]
+      exact validHistory_denseOfCircGen w _ _
+
+private theorem validHistory_winGrowPair {w : ℕ} {cp : CompParams} {metaBase n c : ℕ}
+    {s : Memory.State} (hwf : Memory.WellFormed w s) (henv : CompMetaEnv w cp metaBase s)
+    (hn_lt : n < cpMaxTail cp) (hc : c < cpMaxTail cp) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (do
+      writeCompTDGenProg (((cp, metaBase), n), c)
+      writeCompDTGenProg (((cp, metaBase), c), n))) := by
+  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩ := henv
+  refine validHistory_bind_wf hwf
+    (validHistory_writeCompTDGen hwf ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt⟩)
+    fun hwf1 => ?_
+  exact validHistory_writeCompDTGen hwf1 ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
+    by rw [clientState_writeCompTDGenProg]; exact hfr⟩, hc⟩
+
+/-- `winGrowRightGenProg` has a valid memory history under `WinGrowRightPre`. -/
+theorem validHistory_winGrowRightGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : WinGrowRightPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (winGrowRightGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
+  obtain ⟨henv, hn_lt, _⟩ := h
+  unfold winGrowRightGenProg; simp only [pure_bind]
+  exact validHistory_winGrowPair hwf henv hn_lt (Nat.mod_lt _ (by omega))
+
+/-- `winGrowLeftGenProg` has a valid memory history under `WinGrowLeftPre`. -/
+theorem validHistory_winGrowLeftGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : WinGrowLeftPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (winGrowLeftGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
+  obtain ⟨henv, hn_lt, _⟩ := h
+  unfold winGrowLeftGenProg; simp only [pure_bind]
+  exact validHistory_winGrowPair hwf henv hn_lt (Nat.mod_lt _ (by omega))
+
+private theorem validHistory_winShrinkSwap {w U V N metaBase c n : ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s)
+    (hw : 0 < w) (hN : 0 < N) (hnU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
+    (hfr : metaBase + offCompItems U w N ≤ s.frontier)
+    (hc : c < maxTailItems N) (hn_lt : n < maxTailItems N)
+    (hdt_lt : compDTAt metaBase U w N s.mem c < maxTailItems N)
+    (htd_lt : compTDAt metaBase U w N s.mem n < maxTailItems N) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (do
+      let t_rem ← readCompDTGenProg ((mkCompParams U V w N, metaBase), c)
+      let c_last ← readCompTDGenProg ((mkCompParams U V w N, metaBase), n)
+      writeCompTDGenProg (((mkCompParams U V w N, metaBase), t_rem), c_last)
+      writeCompDTGenProg (((mkCompParams U V w N, metaBase), c_last), t_rem))) := by
+  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
+    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
+  refine validHistory_bind_wf hwf (validHistory_readCompDTGen ⟨henv, hc⟩) fun hwf1 => ?_
+  rw [clientState_readCompDTGenProg] at hwf1 ⊢
+  rw [clientResult_readCompDTGenProg hc]
+  refine validHistory_bind_wf hwf1 (validHistory_readCompTDGen ⟨henv, hn_lt⟩) fun hwf2 => ?_
+  rw [clientState_readCompTDGenProg] at hwf2 ⊢
+  rw [clientResult_readCompTDGenProg hn_lt]
+  refine validHistory_bind_wf hwf2 (validHistory_writeCompTDGen hwf2 ⟨henv, hdt_lt⟩)
+    fun hwf3 => ?_
+  exact validHistory_writeCompDTGen hwf3 ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
+    by rw [clientState_writeCompTDGenProg]; exact hfr⟩, htd_lt⟩
+
+/-- `winShrinkRightGenProg` has a valid memory history under `WinShrinkRightPre`. -/
+theorem validHistory_winShrinkRightGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : WinShrinkRightPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (winShrinkRightGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
+  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, _, hdt_lt, htd_lt⟩ := h
+  unfold winShrinkRightGenProg; simp only [pure_bind, cpMaxTail_mk]
+  exact validHistory_winShrinkSwap hwf hw hN hnU hU hV hfr
+    (Nat.mod_lt _ (by omega)) hn_lt hdt_lt htd_lt
+
+/-- `winShrinkLeftGenProg` has a valid memory history under `WinShrinkLeftPre`. -/
+theorem validHistory_winShrinkLeftGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (h : WinShrinkLeftPre w d s) :
+    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (winShrinkLeftGenProg d)) := by
+  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
+  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, _, hdt_lt, htd_lt⟩ := h
+  unfold winShrinkLeftGenProg; simp only [pure_bind, cpMaxTail_mk]
+  exact validHistory_winShrinkSwap hwf hw hN hnU hU hV hfr
+    (Nat.mod_lt _ (by omega)) hn_lt hdt_lt htd_lt
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

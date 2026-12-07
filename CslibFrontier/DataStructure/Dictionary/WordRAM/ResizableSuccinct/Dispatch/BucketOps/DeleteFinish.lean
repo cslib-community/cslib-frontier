@@ -8,10 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
--- Reads private `fcBucket` and unfolds `compFeistelCoordsProg` in `DeleteFinish` obligations.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
--- Reads private `compDeleteSwapGenProg` and its effect, validity, and `compGmAt` lemmas.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSwap
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.DeleteSwap
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -454,5 +451,111 @@ theorem validProg_compDeleteFinishWithHashGen {w : ℕ}
   rw [clientState_compFeistelCoordsProg, pure_bind]
   exact validProg_compDeleteFinishGen hdf_pre
 
+/-- Construct `CompDeleteFinishWithHashPre` from Feistel coordinate fits and the found-branch
+bucket invariant. -/
+theorem compDeleteFinishWithHashPre_of
+    {metaBase itemBase U V w N m_items u h_q found j_del phys_del h_q_last : ℕ}
+    {L : ℕ → ℕ → List ℕ} {s_fix s : Memory.State}
+    (hfc : CompFeistelCoordsPre w (mkCompParams U V w N, (u, h_q)) s)
+    (hfit_hq_last : Fits w h_q_last) (hfit1 : Fits w 1)
+    (hfound : found = 1 →
+      CompEpochEnv U V w N metaBase itemBase m_items s ∧
+      FixedCoupled metaBase itemBase U V w N s_fix s ∧
+      SlotStoreInv N (compGmAt metaBase U w N s.mem) ∧
+      totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_items ∧
+      feistelBucket (bucketBits N) (fun _ => h_q) u < numBuckets N ∧
+      h_q >>> bucketBits N < numMicroPerBucket N ∧
+      h_q_last >>> bucketBits N < numMicroPerBucket N ∧
+      j_del < bCount N (compGmAt metaBase U w N s.mem)
+        (feistelBucket (bucketBits N) (fun _ => h_q) u) ∧
+      phys_del = slotOf N (compGmAt metaBase U w N s.mem)
+        (feistelBucket (bucketBits N) (fun _ => h_q) u) j_del ∧
+      AllChainsValid N (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) L ∧
+      (j_del < effBucketCap N →
+        j_del ∈ L (feistelBucket (bucketBits N) (fun _ => h_q) u) (h_q >>> bucketBits N)) ∧
+      (bCount N (compGmAt metaBase U w N s.mem)
+          (feistelBucket (bucketBits N) (fun _ => h_q) u) - 1 < effBucketCap N →
+        bCount N (compGmAt metaBase U w N s.mem)
+            (feistelBucket (bucketBits N) (fun _ => h_q) u) - 1 ∈
+          L (feistelBucket (bucketBits N) (fun _ => h_q) u) (h_q_last >>> bucketBits N))) :
+    CompDeleteFinishWithHashPre w
+      ((((mkCompParams U V w N, (metaBase, itemBase)), (u, h_q)), ((found, j_del), phys_del)),
+        h_q_last) s := by
+  refine ⟨hfc, hfit_hq_last, hfit1, ?_⟩
+  simp only [cpBucketMask_mk, cpBucketBits_mk, and_mask_xor_eq_feistelBucket]
+  intro hf1
+  obtain ⟨henv, hcpl, hslot, hm, hb, hm_lt, hm_last, hj_lt, hphys, hchains, hmem_del, hmem_last⟩ :=
+    hfound hf1
+  exact ⟨U, V, N, m_items, s_fix, L, rfl, henv, hcpl, hslot, hm, hb, hm_lt, hm_last, hj_lt, hphys,
+    hchains, hmem_del, hmem_last⟩
+
+/-- Effect and amortized cost specification of `compDeleteFinishWithHashGenProg`, dispatching on
+`found = 1` vs `found ≠ 1`. -/
+theorem compDeleteFinishWithHashGenProg_effect
+    {metaBase itemBase U V w N m_items u h_q found j_del phys_del h_q_last : ℕ}
+    {L : ℕ → ℕ → List ℕ} {s_fix s : Memory.State}
+    (henv : CompEpochEnv U V w N metaBase itemBase m_items s)
+    (hcpl : FixedCoupled metaBase itemBase U V w N s_fix s)
+    (hslot : SlotStoreInv N (compGmAt metaBase U w N s.mem))
+    (hm_items : totalSlots N (compGmAt metaBase U w N s.mem) ≤ m_items)
+    (hb : feistelBucket (bucketBits N) (fun _ => h_q) u < numBuckets N)
+    (hm : h_q >>> bucketBits N < numMicroPerBucket N)
+    (hm_last : h_q_last >>> bucketBits N < numMicroPerBucket N)
+    (hchains : AllChainsValid N
+      (lmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem) L)
+    (hfound : found = 1 →
+      j_del < bCount N (compGmAt metaBase U w N s.mem)
+        (feistelBucket (bucketBits N) (fun _ => h_q) u) ∧
+      phys_del = slotOf N (compGmAt metaBase U w N s.mem)
+        (feistelBucket (bucketBits N) (fun _ => h_q) u) j_del ∧
+      (j_del < effBucketCap N →
+        j_del ∈ L (feistelBucket (bucketBits N) (fun _ => h_q) u) (h_q >>> bucketBits N)) ∧
+      (bCount N (compGmAt metaBase U w N s.mem)
+          (feistelBucket (bucketBits N) (fun _ => h_q) u) - 1 < effBucketCap N →
+        bCount N (compGmAt metaBase U w N s.mem)
+            (feistelBucket (bucketBits N) (fun _ => h_q) u) - 1 ∈
+          L (feistelBucket (bucketBits N) (fun _ => h_q) u) (h_q_last >>> bucketBits N))) :
+    let b := feistelBucket (bucketBits N) (fun _ => h_q) u
+    let m := h_q >>> bucketBits N
+    let m_last := h_q_last >>> bucketBits N
+    let d_fin := ((((mkCompParams U V w N, (metaBase, itemBase)), (u, h_q)),
+      ((found, j_del), phys_del)), h_q_last)
+    let prog_fin := compDeleteFinishWithHashGenProg d_fin
+    let s' := (Memory.spec 0).clientState s prog_fin
+    let s_fix' := if found = 1 then
+      (Memory.spec 0).clientState s_fix
+        (deleteFoundProg U V (ghostW w) N (epochHashSpace U (ghostW w) N)
+          ((((0, b), j_del), phys_del), (m, m_last)))
+    else s_fix
+    CompOpFrame metaBase itemBase U V w N m_items s s' ∧
+    FixedCoupled metaBase itemBase U V w N s_fix' s' ∧
+    memoryCost prog_fin s + 98 * slotPotential N (compGmAt metaBase U w N s'.mem) ≤
+      98 * slotPotential N (compGmAt metaBase U w N s.mem) + 312 := by
+  intro b m m_last d_fin prog_fin s' s_fix'
+  have hc_res := clientResult_compFeistelCoordsProg U V w N u h_q s
+  set df_prog := compDeleteFinishGenProg
+    ((((((mkCompParams U V w N, (metaBase, itemBase)), b), (found, j_del)), phys_del), m), m_last)
+  have hs'_eq : s' = (Memory.spec 0).clientState s df_prog := by
+    dsimp only [s', prog_fin, d_fin, compDeleteFinishWithHashGenProg]
+    rw [StateTransitionSpec.clientState_bind, clientState_compFeistelCoordsProg, hc_res]
+    simp only [pure_bind, cpBucketBits_mk]
+    rfl
+  have hcost_eq : memoryCost prog_fin s = memoryCost df_prog s := by
+    dsimp only [prog_fin, d_fin, compDeleteFinishWithHashGenProg]
+    rw [memoryCost_bind_of_clientState_eq (clientState_compFeistelCoordsProg _ s) _,
+      memoryCost_compFeistelCoordsProg, hc_res, zero_add]
+    simp only [pure_bind, cpBucketBits_mk]
+    rfl
+  rw [hs'_eq, hcost_eq]
+  dsimp only [df_prog, compDeleteFinishGenProg, s_fix']
+  by_cases hf1 : found = 1
+  · obtain ⟨hj_lt, hphys_eq, hmem_del, hmem_last⟩ := hfound hf1
+    obtain ⟨hfr_fd, hcpl_fd, hcost_fd⟩ := compDeleteFoundGenProg_effect
+      henv hcpl hslot hm_items hb hm hm_last hj_lt hchains hmem_del hmem_last
+    rw [← hphys_eq] at hfr_fd hcpl_fd hcost_fd
+    simp only [hf1, ↓reduceIte, pure_bind] at hcost_fd ⊢
+    exact ⟨hfr_fd, hcpl_fd, hcost_fd⟩
+  · simp only [hf1, ↓reduceIte, pure_bind, prog_runClient_state_pure, memoryCost_pure]
+    exact ⟨CompOpFrame.refl s, hcpl, by omega⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct

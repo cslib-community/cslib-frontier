@@ -8,22 +8,19 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Internal `WindowCoupled` Bijection, Frame, Dense Item, and Slab-Loop Helpers
 
-Shared internal `CompOpFrame` constructors, `TailBijection` / `SlabBijection` / `SlotStoreInv`
+Shared `CompOpFrame` constructors, `TailBijection` / `SlabBijection` / `SlotStoreInv`
 congruence helpers, `WindowCoupled` circular-window write/copy/shrink lemmas,
 `writeCompItemGenProg`, generic `K`-step slab-loop simulation (`iterate_compSlabStep_spec`), and
 post-update `GlobalMeta` coupling (`fixedCoupled_of_gm_update`) shared by `DemoteSlab`,
 `PromoteSlab`, and `TailRemove`.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -44,7 +41,7 @@ attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_ru
 attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
 attribute [local simp] prog_memoryCost_write
 
-private theorem CompOpFrame.of_gmFrame {metaBase itemBase U V w N m_items m_cap : ℕ}
+theorem CompOpFrame.of_gmFrame {metaBase itemBase U V w N m_items m_cap : ℕ}
     {s s' : Memory.State} (h : CompGmFrame metaBase itemBase U V w N m_items s s') :
     CompOpFrame metaBase itemBase U V w N m_cap s s' := by
   have h0 : offCompLM U w N ≤ offCompGM U w N := Nat.le_add_right _ _
@@ -52,25 +49,25 @@ private theorem CompOpFrame.of_gmFrame {metaBase itemBase U V w N m_items m_cap 
   have h2 : offDenseToTail U w N ≤ offCompItems U w N := Nat.le_add_right _ _
   exact ⟨h.frontier_eq, fun a hm _ => h.outside_eq a (by omega)⟩
 
-private theorem tailBijection_of_gm_eq {N : ℕ} {gm₁ gm₂ : ℕ → ℕ} (h : gm₁ = gm₂)
+theorem tailBijection_of_gm_eq {N : ℕ} {gm₁ gm₂ : ℕ → ℕ} (h : gm₁ = gm₂)
     (htail : TailBijection N gm₂ (fun b' => gm₂ (gmRIdx b')) (gm₂ 1)) :
     TailBijection N gm₁ (fun b' => gm₁ (gmRIdx b')) (gm₁ 1) := h ▸ htail
 
-private theorem slabBijection_of_gm_eq {N : ℕ} {gm₁ gm₂ : ℕ → ℕ} (h : gm₁ = gm₂)
+theorem slabBijection_of_gm_eq {N : ℕ} {gm₁ gm₂ : ℕ → ℕ} (h : gm₁ = gm₂)
     (hslab : SlabBijection N gm₂ (fun b' => gm₂ (gmQIdx b')) (gm₂ 0)) :
     SlabBijection N gm₁ (fun b' => gm₁ (gmQIdx b')) (gm₁ 0) := h ▸ hslab
 
-private theorem slotStoreInv_of_gm_eq {N : ℕ} {gm₁ gm₂ : ℕ → ℕ} (h : gm₁ = gm₂)
+theorem slotStoreInv_of_gm_eq {N : ℕ} {gm₁ gm₂ : ℕ → ℕ} (h : gm₁ = gm₂)
     (hs : SlotStoreInv N gm₂) :
     SlotStoreInv N gm₁ := h ▸ hs
 
 /-- Write `(q_val, v_val)` to dense compacted item slot `dst` at `itemBase`. -/
-private def writeCompItemGenProg : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
+@[expose] def writeCompItemGenProg : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | (((cp, itemBase), dst), (q_val, v_val)) => do
     writeCompQuotGenProg (((cp, itemBase), dst), q_val)
     writeCompValGenProg (((cp, itemBase), dst), v_val)
 
-private theorem clientState_writeCompItemGenProg (itemBase U V w N d q v : ℕ) (s : Memory.State) :
+theorem clientState_writeCompItemGenProg (itemBase U V w N d q v : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s
         (writeCompItemGenProg (((mkCompParams U V w N, itemBase), d), (q, v))) =
       { s with
@@ -78,7 +75,7 @@ private theorem clientState_writeCompItemGenProg (itemBase U V w N d q v : ℕ) 
   rw [writeCompItemGenProg, StateTransitionSpec.clientState_bind, clientState_writeCompValGenProg,
     clientState_writeCompQuotGenProg]
 
-private theorem compOpFrame_writeCompItem {metaBase itemBase U V w N m_cap d q v : ℕ}
+theorem compOpFrame_writeCompItem {metaBase itemBase U V w N m_cap d q v : ℕ}
     (hw : 0 < w) (hd : d < m_cap) (s : Memory.State) :
     CompOpFrame metaBase itemBase U V w N m_cap s
       ((Memory.spec 0).clientState s
@@ -87,7 +84,7 @@ private theorem compOpFrame_writeCompItem {metaBase itemBase U V w N m_cap d q v
   exact ⟨rfl, fun a _ hi =>
     (writeCompVal_outside hw hd _ hi).trans (writeCompQuot_outside hw hd s.mem hi)⟩
 
-private theorem compOpFrame_copyCompItem {metaBase itemBase U V w N m_cap src dst : ℕ}
+theorem compOpFrame_copyCompItem {metaBase itemBase U V w N m_cap src dst : ℕ}
     (hw : 0 < w) (hsrc : src < m_cap) (hdst : dst < m_cap) (s : Memory.State) :
     CompOpFrame metaBase itemBase U V w N m_cap s
       ((Memory.spec 0).clientState s
@@ -96,7 +93,7 @@ private theorem compOpFrame_copyCompItem {metaBase itemBase U V w N m_cap src ds
   exact ⟨rfl, fun a _ hi =>
     (writeCompVal_outside hw hdst _ hi).trans (writeCompQuot_outside hw hdst s.mem hi)⟩
 
-private theorem compOpFrame_tailWindow {metaBase itemBase U V w N m_cap : ℕ} {s s' : Memory.State}
+theorem compOpFrame_tailWindow {metaBase itemBase U V w N m_cap : ℕ} {s s' : Memory.State}
     (hfr : s'.frontier = s.frontier)
     (hout : ∀ a, ¬(metaBase + offTailToDense U w N ≤ a ∧ a < metaBase + offCompItems U w N) →
       s'.mem a = s.mem a) :
@@ -105,7 +102,7 @@ private theorem compOpFrame_tailWindow {metaBase itemBase U V w N m_cap : ℕ} {
   have h1 : offCompGM U w N ≤ offTailToDense U w N := Nat.le_add_right _ _
   exact ⟨hfr, fun a hm _ => hout a (by omega)⟩
 
-private theorem writeCompItem_meta_frame {metaBase itemBase U V w N d q v : ℕ}
+theorem writeCompItem_meta_frame {metaBase itemBase U V w N d q v : ℕ}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (mem : ℕ → ℕ) :
     let mem' := writeCompVal itemBase U V w N (writeCompQuot itemBase U V w N mem d q) d v
@@ -138,7 +135,7 @@ private theorem writeCompItem_fields {itemBase U V w N m_items d q v : ℕ}
     · rw [compValAt_writeCompVal_self _ hd hv, Function.update_self]
     · rw [compValAt_writeCompVal_of_ne hw _ h, compValAt_writeCompQuot hw, Function.update_of_ne h]
 
-private theorem writeCompItemGenProg_effect {metaBase itemBase U V w N m_items d q v : ℕ}
+theorem writeCompItemGenProg_effect {metaBase itemBase U V w N m_items d q v : ℕ}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase) (hd : d < m_items)
     (hq : q < 2 ^ quotientBits U N) (hv : v < 2 ^ valBits V) (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s
@@ -157,7 +154,7 @@ private theorem writeCompItemGenProg_effect {metaBase itemBase U V w N m_items d
     (d := d) (q := q) (v := v) hw hitem s.mem
   exact ⟨hl, hg, ht, hdt, writeCompItem_fields hw hd hq hv s.mem⟩
 
-private theorem copyCompItem_meta_frame {metaBase itemBase U V w N : ℕ}
+theorem copyCompItem_meta_frame {metaBase itemBase U V w N : ℕ}
     (hw : 0 < w) (h_order : metaBase + offCompItems U w N ≤ itemBase)
     (src dst : ℕ) (s : Memory.State) :
     let s' := (Memory.spec 0).clientState s
@@ -185,7 +182,7 @@ private theorem copyCompItem_fields {itemBase U V w N m src dst : ℕ}
   exact writeCompItem_fields hw hdst (compQuotAt_lt _ _ _ _ _ _ _ _)
     (compValAt_lt _ _ _ _ _ _ _ _) s.mem
 
-private theorem writeQuotValProg_effect {U V w N g q v : ℕ}
+theorem writeQuotValProg_effect {U V w N g q v : ℕ}
     (hw : 0 < ghostW w) (hg : g < N)
     (hq : q < 2 ^ quotientBits U N) (hv : v < 2 ^ valBits V) (s_fix : Memory.State) :
     let s_fix' := (Memory.spec 0).clientState
@@ -210,18 +207,18 @@ private theorem writeQuotValProg_effect {U V w N g q v : ℕ}
   exact ⟨hg_b.trans hg_a, hl_b.trans hl_a, hq_b.trans hq_a,
     hv_b.trans (congrArg (fun f => Function.update f _ _) hv_a)⟩
 
-private theorem maxTailItems_pos_of_bucketBits_pos {N : ℕ} (hb_pos : 0 < bucketBits N) :
+theorem maxTailItems_pos_of_bucketBits_pos {N : ℕ} (hb_pos : 0 < bucketBits N) :
     0 < maxTailItems N := by
   have hK : 0 < slabSize N := slabSize_pos N
   unfold maxTailItems tailCapPerBucket
   rw [ite_eq_right hb_pos.ne']
   exact Nat.mul_pos (numBuckets_pos N) (by omega)
 
-private theorem physByBase_slab {N b_win : ℕ} (dt : ℕ → ℕ) {g : ℕ} (hg : g < b_win) :
+theorem physByBase_slab {N b_win : ℕ} (dt : ℕ → ℕ) {g : ℕ} (hg : g < b_win) :
     physByBase N b_win dt g = g := by
   unfold physByBase; split_ifs <;> rfl
 
-private theorem physByBase_tail_denseOfCirc {N b_win n_win : ℕ} {td dt : ℕ → ℕ}
+theorem physByBase_tail_denseOfCirc {N b_win n_win : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hw : WindowInv (maxTailItems N) b_win n_win td dt)
     {t : ℕ} (ht : t < n_win) :
     let d := denseOfCirc (maxTailItems N) b_win (td t)
@@ -232,7 +229,7 @@ private theorem physByBase_tail_denseOfCirc {N b_win n_win : ℕ} {td dt : ℕ �
   rw [ite_eq_right hb_pos.ne', ite_eq_right (Nat.not_lt.mpr (denseOfCirc_ge _ _ _)),
     denseOfCirc_mod (hw.td_lt t ht), hw.dt_td t ht]
 
-private theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → ℕ}
+theorem physByBase_range_and_inj {N b_win n_win : ℕ} {td dt : ℕ → ℕ}
     (hb_pos : 0 < bucketBits N) (hbn : b_win + n_win ≤ N) (hM : n_win ≤ maxTailItems N)
     (hw : WindowInv (maxTailItems N) b_win n_win td dt) :
     (∀ d < b_win + n_win,
@@ -307,7 +304,7 @@ private theorem windowCoupled_write_at {metaBase itemBase U V w N b_win n_win d 
 
 /-- Copying dense slot `src → dst` in `s` preserves `WindowCoupled` against copying `g_src → g_dst`
 in `(quotAt, valAt)` of `s_fix`. -/
-private theorem windowCoupled_copyCompItem {metaBase itemBase U V w N b_win n_win src dst
+theorem windowCoupled_copyCompItem {metaBase itemBase U V w N b_win n_win src dst
     g_src g_dst : ℕ} {s_fix s_fix' s : Memory.State}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (hb_pos : 0 < bucketBits N) (hbn : b_win + n_win ≤ N) (hM : n_win ≤ maxTailItems N)
@@ -341,7 +338,7 @@ private theorem windowCoupled_copyCompItem {metaBase itemBase U V w N b_win n_wi
 
 /-- Copying `(b_win + n') → d_last` followed by `winShrinkRight` transitions `WindowCoupled`
 from `(b_win, n' + 1, b_win + n' + 1)` to `(b_win, n', b_win + n')` against the same `s_fix`. -/
-private theorem windowCoupled_shrinkRight {metaBase itemBase U V w N b_win n' : ℕ}
+theorem windowCoupled_shrinkRight {metaBase itemBase U V w N b_win n' : ℕ}
     {s_fix s : Memory.State}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (hb_pos : 0 < bucketBits N) (hM : n' + 1 ≤ maxTailItems N)
@@ -398,7 +395,7 @@ private theorem windowCoupled_shrinkRight {metaBase itemBase U V w N b_win n' : 
 /-- Copying `b_win → d_last`, calling `winShrinkLeft`, and writing `(q, v)` to `b_win` transitions
 `WindowCoupled` from `(b_win, n' + 1, m)` to `(b_win + 1, n', m)` against updating `(quotAt, valAt)`
 at `b_win` to `(q, v)`. -/
-private theorem windowCoupled_shrinkLeft_write {metaBase itemBase U V w N b_win n' q v : ℕ}
+theorem windowCoupled_shrinkLeft_write {metaBase itemBase U V w N b_win n' q v : ℕ}
     {s_fix s_fix' s : Memory.State}
     (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
     (hb_pos : 0 < bucketBits N) (hbn : b_win + (n' + 1) ≤ N) (hM : n' + 1 ≤ maxTailItems N)
@@ -487,11 +484,11 @@ private theorem windowCoupled_shrinkLeft_write {metaBase itemBase U V w N b_win 
     exact update_field _ _ v hcpl.val_eq d hd
 
 /-- Precondition for `writeCompItemGenProg`. -/
-private def WriteCompItemPre (w : ℕ) : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.State → Prop
+@[expose] def WriteCompItemPre (w : ℕ) : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ) → Memory.State → Prop
   | (((cp, itemBase), dst), _qv), s =>
     ∃ m_items, CompItemEnv w cp itemBase m_items s ∧ dst < m_items
 
-private theorem realizesBounded_writeCompItemGen :
+theorem realizesBounded_writeCompItemGen :
     RealizesBounded .exact writeCompItemGenProg
       (WordEncoding.encode (α := ((CompParams × ℕ) × ℕ) × (ℕ × ℕ)))
       (WordEncoding.encode (α := Unit))
@@ -505,7 +502,7 @@ private theorem realizesBounded_writeCompItemGen :
     simp only [StateTransitionSpec.clientState, runClient_state_writeCompQuotGenProg] at *)
   all_goals exact ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hdst⟩
 
-private theorem validProg_writeCompItemGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ)}
+theorem validProg_writeCompItemGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × (ℕ × ℕ)}
     {s : Memory.State} (h : WriteCompItemPre w d s) :
     ValidProg w 0 s (writeCompItemGenProg d) := by
   rcases d with ⟨⟨⟨cp, itemBase⟩, dst⟩, ⟨q_val, v_val⟩⟩
@@ -518,7 +515,7 @@ private theorem validProg_writeCompItemGen {w : ℕ} {d : ((CompParams × ℕ) �
 /-- Generic `m`-iteration loop simulation for compacted slab demotion and promotion steps,
 preserving `CompOpFrame`, `WindowCoupled` with window base `bWin (gm 0) (k + m)`, the fixed-side
 loop invariant `LoopInv`, linear `memoryCost = stepCost * m`, and `iterationSafe`. -/
-private theorem iterate_compSlabStep_spec
+theorem iterate_compSlabStep_spec
     {δ δ_fix : Type} {metaBase itemBase U V w N m_cap K stepCost : ℕ}
     {compStep : δ × ℕ → Memory.Prog ℕ}
     {fixStep : δ_fix × ℕ → Memory.Prog ℕ}
@@ -617,7 +614,7 @@ private theorem iterate_compSlabStep_spec
 update (`compGmPopSlabGenProg`, `compGmPushSlabGenProg`, `compRemoveTailGMOnlyGenProg`) whose
 updated slab and tail counts match `(b_win, n_win)` and whose fixed-side counterpart preserves
 `lmAt`, `quotAt`, and `valAt`. -/
-private theorem fixedCoupled_of_gm_update
+theorem fixedCoupled_of_gm_update
     {metaBase itemBase U V w N b_win n_win : ℕ} {s_fix₁ s_fix₂ s₁ s₂ : Memory.State}
     (hb_pos : 0 < bucketBits N)
     (hcpl : WindowCoupled metaBase itemBase U V w N b_win n_win (b_win + n_win) s_fix₁ s₁)

@@ -8,12 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import CslibFrontier.DataStructure.StateTransition.ClientMap
--- `import all`: shares private internal helpers within the `TailSlabOps` split and accesses
--- unexposed fixed-capacity tail-operation internals.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 
 /-!
 # Compacted Last-Tail-Item Removal (`compRemoveLastTailItemGenProg`)
@@ -22,9 +18,7 @@ Implements and certifies `compRemoveLastTailItemGenProg`, coupling compacted cir
 swap-and-shrink removal to `removeLastTailItemProg` via `FixedCoupled`.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -89,12 +83,12 @@ private def compRemoveTailApplyProg :
     compRemoveTailGMOnlyGenProg ((cp, metaBase), b)
 
 /-- Remove the last tail item of bucket `b` and shrink the circular tail window on the right. -/
-private def compRemoveLastTailItemGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
+def compRemoveLastTailItemGenProg : (CompParams × (ℕ × ℕ)) × ℕ → Memory.Prog Unit
   | ((cp, (metaBase, itemBase)), b) => do
     let loc ← compRemoveTailLocateProg ((cp, metaBase), b)
     compRemoveTailApplyProg ((((cp, (metaBase, itemBase)), b), loc))
 
-@[simp] private theorem memoryCost_compRemoveLastTailItemGenProg
+@[simp] theorem memoryCost_compRemoveLastTailItemGenProg
     (d : (CompParams × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     memoryCost (compRemoveLastTailItemGenProg d) s = 72 := by
   rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩
@@ -103,7 +97,7 @@ private def compRemoveLastTailItemGenProg : (CompParams × (ℕ × ℕ)) × ℕ 
     compRemoveTailApplyProg]
 
 /-- Precondition for `compRemoveLastTailItemGenProg`. -/
-private def CompRemoveLastTailPre (w : ℕ) :
+@[expose] def CompRemoveLastTailPre (w : ℕ) :
     (CompParams × (ℕ × ℕ)) × ℕ → Memory.State → Prop
   | ((cp, (metaBase, itemBase)), b), s =>
     ∃ U V N m_cap s_fix,
@@ -238,7 +232,7 @@ private theorem compRemoveTailLocate_spec {metaBase itemBase U V w N m_cap b : �
     exact validProg_bind (validProg_denseOfCircGen _ _) (validProg_pure _)
   exact ⟨hst, hres, hv⟩
 
-private theorem compRemoveLastTailItem_effect {metaBase itemBase U V w N m_cap b : ℕ}
+theorem compRemoveLastTailItem_effect {metaBase itemBase U V w N m_cap b : ℕ}
     {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
     (hb_pos : 0 < bucketBits N)
@@ -710,7 +704,7 @@ private theorem compRemoveTailApplyPre_of_lastTailPre
   · have := hwin0.dense_lt _ ht_del_lt; omega
   · have := hwin0.dense_lt _ hn'_lt; omega
 
-private theorem realizesBounded_compRemoveLastTailItemGen :
+theorem realizesBounded_compRemoveLastTailItemGen :
     RealizesBounded .exact compRemoveLastTailItemGenProg
       (WordEncoding.encode (α := (CompParams × (ℕ × ℕ)) × ℕ))
       (WordEncoding.encode (α := Unit))
@@ -729,7 +723,7 @@ private theorem realizesBounded_compRemoveLastTailItemGen :
     dsimp only
     exact compRemoveTailApplyPre_of_lastTailPre henv hb_pos hcpl hslot hb hr_pos hm_cap
 
-private theorem validProg_compRemoveLastTailItemGen {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
+theorem validProg_compRemoveLastTailItemGen {w : ℕ} {d : (CompParams × (ℕ × ℕ)) × ℕ}
     {s : Memory.State} (h : CompRemoveLastTailPre w d s) :
     ValidProg w 0 s (compRemoveLastTailItemGenProg d) := by
   rcases d with ⟨⟨cp, ⟨metaBase, itemBase⟩⟩, b⟩

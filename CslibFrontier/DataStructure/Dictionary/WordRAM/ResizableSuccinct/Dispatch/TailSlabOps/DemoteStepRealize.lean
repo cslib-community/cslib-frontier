@@ -7,14 +7,9 @@ Authors: Renfei Zhou
 module
 -- upstream: candidate
 
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
-import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
 import CslibFrontier.DataStructure.StateTransition.ClientMap
--- `import all`: shares private internal helpers within the `TailSlabOps` split.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.DemoteRead
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSlabDemote
 
 /-!
 # `RealizesBounded` and `ValidProg` Certificates for `compDemoteStepGenProg`
@@ -23,9 +18,7 @@ Certifies `realizesBounded_compDemoteStep` and `validProg_compDemoteStep` for a 
 step.
 -/
 
--- This proof-only companion is intentionally private; sibling `TailSlabOps` modules use
--- `import all`.
-set_option linter.privateModule false
+public section
 
 namespace Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
 
@@ -284,7 +277,7 @@ private theorem compDemoteStep_sub_pre
     ⟨U, V, N, m_cap, rfl, henv, hb_pos, hb, hg_del_cap, hg_last_cap, hg_last_N, ht_cap,
       htail, hr_cap⟩⟩
 
-private theorem realizesBounded_compDemoteStep :
+theorem realizesBounded_compDemoteStep :
     RealizesBounded .exact compDemoteStepGenProg
       (WordEncoding.encode (α := ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ))
       (WordEncoding.encode (α := ℕ))
@@ -346,7 +339,7 @@ private theorem validProg_compDemoteFinishStep {w : ℕ}
       clientState_writeCompQuotGenProg]
   exact validProg_writeCompItemGen ⟨m_cap, (henv2.of_mem_eq (by rw [hf3])).compItemEnv, hg_last⟩
 
-private theorem validProg_compDemoteStep {w : ℕ}
+theorem validProg_compDemoteStep {w : ℕ}
     {x : ((CompParams × (ℕ × ℕ)) × ℕ) × ℕ} {s : Memory.State}
     (h : CompDemoteStepPre w x s) :
     ValidProg w 0 s (compDemoteStepGenProg x) := by

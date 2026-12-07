@@ -147,7 +147,7 @@ def DemoteStepGenPre (w : ℕ) : (DictParams × (ℕ × ℕ)) × ℕ → Memory.
 /-- Bounds for the reads and writes of `demoteStepProg`, stated on the results of its reads,
 together with the precondition (apart from `DictEnvGen`) of its `appendTailItemProg` call; shared
 by `realizes_demoteStepGen` and `validProg_demoteStep`. -/
-private theorem demoteStep_bounds {U V w₀ n_max h_space base b k : ℕ}
+theorem demoteStep_bounds {U V w₀ n_max h_space base b k : ℕ}
     {s : Memory.State}
     (hw : 0 < w₀)
     (h : DemoteStepInv U V w₀ n_max h_space base b k s ∧ 0 < bucketBits n_max) :
@@ -588,11 +588,13 @@ theorem demoteLoopInv_step {U V w₀ n_max h_space base b k : ℕ}
 
 /-- Parameter-free `Memory.Prog` loop executing `n` iterations of `demoteStepGenProg` starting
 from index `k`: `d = (((dp, (base, b)), k), n)`. -/
+@[expose]
 def demoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
   iterate demoteStepGenProg ctx m k
 
 /-- `Memory.Prog` loop executing `n` iterations of `demoteStepProg` starting from index `k`:
 `d = (((base, b), k), n)`. -/
+@[expose]
 def demoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
   fun ((ctx, k), m) => iterate (demoteStepProg U V w n_max h_space) ctx m k
 

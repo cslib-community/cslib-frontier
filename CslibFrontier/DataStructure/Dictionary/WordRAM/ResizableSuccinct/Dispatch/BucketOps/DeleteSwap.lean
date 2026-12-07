@@ -8,20 +8,15 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
--- Reads private `gmAt_prependIfIndexedProg` in `compGmAt_compDeleteSwapGenProg`.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.BucketOps.CoordsDelta
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Internal Last-Slot Payload Copy and Swap Machinery for Compacted Deletion
 
-Private payload-copy (`compResolveCopyPairProg`, `compCopyLastPayloadGenProg`) and swap
-(`compDeleteSwapCopyProg`, `compDeleteSwapGenProg`) subroutines and effect lemmas imported via
-`import all` by `DeleteFinish.lean`.
+Payload-copy (`compResolveCopyPairProg`, `compCopyLastPayloadGenProg`) and swap
+(`compDeleteSwapCopyProg`, `compDeleteSwapGenProg`) subroutines and effect lemmas used by
+`DeleteFinish.lean`.
 -/
-
--- This proof-only companion is intentionally private; `DeleteFinish.lean` imports all.
-set_option linter.privateModule false
 
 public section
 
@@ -327,7 +322,7 @@ private def compDeleteSwapCopyProg :
     compCopyLastPayloadGenProg (((cp, (metaBase, itemBase)), b), phys_del)
 
 /-- Precondition for `compDeleteSwapGenProg`. -/
-private def CompDeleteSwapPre (w : ℕ) :
+@[expose] def CompDeleteSwapPre (w : ℕ) :
     (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ) → Memory.State → Prop
   | ((((cp, (metaBase, itemBase)), (b, j_del)), phys_del), (m_last, j_last)), s =>
     ∃ U V N m_cap s_fix L,
@@ -441,13 +436,13 @@ private theorem realizesBounded_compDeleteSwapCopy :
       hval hmem_last).2.2.2.2.2.2.1
 
 /-- Compacted swap helper for `delete` when `j_del < j_last` (`¬ReadsWidth`). -/
-private def compDeleteSwapGenProg :
+def compDeleteSwapGenProg :
     (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ) → Memory.Prog Unit
   | ((((cp, (metaBase, itemBase)), (b, j_del)), phys_del), (m_last, j_last)) => do
     compDeleteSwapCopyProg (((((cp, (metaBase, itemBase)), b), phys_del), (m_last, j_last)))
     compPrependIfIndexedGenProg (((cp, metaBase), (b, m_last)), j_del)
 
-private theorem memoryCost_compDeleteSwapGenProg_le
+theorem memoryCost_compDeleteSwapGenProg_le
     (d : (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)) (s : Memory.State) :
     memoryCost (compDeleteSwapGenProg d) s ≤ 54 := by
   rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, j_del⟩⟩, phys_del⟩, ⟨m_last, j_last⟩⟩
@@ -465,7 +460,7 @@ private theorem memoryCost_compDeleteSwapGenProg_le
   dsimp only [s₁, s₂] at h2 h3 ⊢
   omega
 
-private theorem compDeleteSwapGenProg_effect
+theorem compDeleteSwapGenProg_effect
     {metaBase itemBase U V w N m_cap b j_del m_last j_last : ℕ}
     {L : ℕ → ℕ → List ℕ} {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)
@@ -498,7 +493,7 @@ private theorem compDeleteSwapGenProg_effect
   repeat rw [StateTransitionSpec.clientState_bind]
   exact ⟨hstg.1.trans (hstg.2.1.trans hfr3), hcpl3⟩
 
-private theorem realizesBounded_compDeleteSwapGen :
+theorem realizesBounded_compDeleteSwapGen :
     RealizesBounded .exact compDeleteSwapGenProg
       (WordEncoding.encode (α := (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)))
       (WordEncoding.encode (α := Unit))
@@ -522,7 +517,7 @@ private theorem realizesBounded_compDeleteSwapGen :
     exact (compDeleteSwap_stages henv hcpl hslot hm_cap hb hm_last hj_lt hj_last_bc
       hval hmem_last).2.2.2.2.2.2.2
 
-private theorem validProg_compDeleteSwapGen {w : ℕ}
+theorem validProg_compDeleteSwapGen {w : ℕ}
     {d : (((CompParams × (ℕ × ℕ)) × (ℕ × ℕ)) × ℕ) × (ℕ × ℕ)} {s : Memory.State}
     (h : CompDeleteSwapPre w d s) : ValidProg w 0 s (compDeleteSwapGenProg d) := by
   rcases d with ⟨⟨⟨⟨cp, ⟨metaBase, itemBase⟩⟩, ⟨b, j_del⟩⟩, phys_del⟩, ⟨m_last, j_last⟩⟩
@@ -535,7 +530,7 @@ private theorem validProg_compDeleteSwapGen {w : ℕ}
     validProg_bind (validProg_compCopyLastPayloadGen hpre.2.1) <|
       validProg_compPrependIfIndexedGen hpre.2.2
 
-private theorem compGmAt_compDeleteSwapGenProg
+theorem compGmAt_compDeleteSwapGenProg
     {metaBase itemBase U V w N m_cap b j_del m_last j_last : ℕ}
     {L : ℕ → ℕ → List ℕ} {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_cap s)

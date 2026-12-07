@@ -14,8 +14,8 @@ import CslibFrontier.DataStructure.StateTransition.ClientMap
 # Overflow-Free Word-Delta Evaluators, Feistel Coordinates, and Dispatch Helpers
 
 Implements `compGrowDeltaGenProg`, `compShrinkDeltaGenProg`, `compFeistelCoordsProg`, the shared
-precondition `CompQueryWithHashPre`, and internal `import all` helpers (`gmAt_prependIfIndexedProg`,
-`compDispatch_spec`) shared across the bucket-level operations.
+precondition `CompQueryWithHashPre`, and shared helpers (`gmAt_prependIfIndexedProg`,
+`compDispatch_spec`) used across the bucket-level operations.
 
 ## Main definitions
 
@@ -55,7 +55,7 @@ attribute [local simp] prog_memoryCost_write
 abbrev sbFound (res : (ℕ × ℕ) × ℕ) : ℕ := res.1.1
 
 /-- Feistel bucket coordinate `b` of a `compFeistelCoordsProg` result `((b, q), m)`. -/
-private abbrev fcBucket (c : (ℕ × ℕ) × ℕ) : ℕ := c.1.1
+abbrev fcBucket (c : (ℕ × ℕ) × ℕ) : ℕ := c.1.1
 
 /-! ## Section 1: Overflow-Free Word-Delta Evaluators and Feistel Coordinate Extraction -/
 
@@ -195,7 +195,7 @@ theorem validProg_compShrinkDeltaGen {w : ℕ} (d : CompParams × ℕ) (s : Memo
   exact validProg_bind (validProg_compItemWordsGen _ s) (validProg_pure _)
 
 /-- Shared Feistel `(b, q, m)` coordinate extractor from `(u, h_q)` (`¬ReadsWidth`). -/
-def compFeistelCoordsProg : CompParams × (ℕ × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
+@[expose] def compFeistelCoordsProg : CompParams × (ℕ × ℕ) → Memory.Prog ((ℕ × ℕ) × ℕ)
   | (cp, (u, h_q)) => do
     let b_bits ← pure (cpBucketBits cp)
     let b_mask ← pure (cpBucketMask cp)
@@ -268,7 +268,7 @@ theorem fits_compFeistelCoords {U V w N u h_q metaBase : ℕ} {s : Memory.State}
         h_q >>> cpBucketBits cp)) s
 
 
-private theorem gmAt_prependIfIndexedProg {U V w n_max h_space base b m j_new : ℕ}
+theorem gmAt_prependIfIndexedProg {U V w n_max h_space base b m j_new : ℕ}
     (hw : 0 < w) (hb : b < numBuckets n_max) (hm : m < numMicroPerBucket n_max)
     (s : Memory.State)
     (hold : lmHead n_max (lmAt base U V w n_max h_space s.mem) b m ≤ effBucketCap n_max) :
@@ -284,7 +284,7 @@ private theorem gmAt_prependIfIndexedProg {U V w n_max h_space base b m j_new : 
       (h_space := h_space) (base := base) hw hb hm hj_cap hj_n hold).2.2.2.2.1
   · rfl
 
-private theorem compDispatch_spec {metaBase itemBase U V w N m_items : ℕ}
+theorem compDispatch_spec {metaBase itemBase U V w N m_items : ℕ}
     {θ : QuotHashSeed U N} {s_abs : Dictionary.State U} {s_fix s : Memory.State}
     (henv : CompEpochEnv U V w N metaBase itemBase m_items s)
     (hfit_off : Fits w (metaBase + offCompItems U w N))

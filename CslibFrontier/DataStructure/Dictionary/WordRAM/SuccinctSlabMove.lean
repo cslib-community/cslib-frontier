@@ -316,7 +316,7 @@ theorem promoteStepProg_effect {U V w n_max h_space base b k : ℕ}
 /-- Bounds for the reads and writes of `promoteStepProg`, stated on the results of its reads,
 together with the precondition of its `removeLastTailItemProg` call; shared by
 `realizes_promoteStepGen` and `validProg_promoteStep`. -/
-private theorem promoteStep_bounds {U V w₀ n_max h_space base b k : ℕ}
+theorem promoteStep_bounds {U V w₀ n_max h_space base b k : ℕ}
     {s : Memory.State} (hw : 0 < w₀)
     (h : PromoteStepInv U V w₀ n_max h_space base b k s ∧ 0 < bucketBits n_max) :
     let u := (slabSize n_max - 1) - k
@@ -682,11 +682,13 @@ theorem iterate_promoteStepProg_spec {U V w₀ n_max h_space w base b : ℕ} {s�
 
 /-- Parameter-free wrapper for `iterate promoteStepGenProg` with signature
 `(((dp, (base, b)), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
+@[expose]
 def promoteLoopGenProg : ((DictParams × (ℕ × ℕ)) × ℕ) × ℕ → Memory.Prog ℕ := fun ((ctx, k), m) =>
   iterate promoteStepGenProg ctx m k
 
 /-- Wrapper for `iterate (promoteStepProg U V w n_max h_space)` with signature
 `(((base, b), k), m) → Memory.Prog ℕ` matching `Realizes.iterate₀`. -/
+@[expose]
 def promoteLoopProg (U V w n_max h_space : ℕ) : ((ℕ × ℕ) × ℕ) × ℕ → Memory.Prog ℕ :=
   fun ((ctx, k), m) => iterate (promoteStepProg U V w n_max h_space) ctx m k
 

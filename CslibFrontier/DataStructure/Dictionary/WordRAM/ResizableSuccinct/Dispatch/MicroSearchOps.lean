@@ -8,11 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps
--- Unfolds `writeCompLMGenProg` and `denseOfPhysGenProg` from `WindowOps` for frontier/cost proofs.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctMicroChain
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctSearch
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctChainOps
 import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
@@ -231,9 +226,9 @@ private theorem frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
     ((Memory.spec 0).clientState s (compWriteLMHeadGenProg d)).frontier = s.frontier := by
   rcases d with ⟨⟨⟨cp, metaBase⟩, ⟨b, m⟩⟩, val⟩
-  dsimp only [compWriteLMHeadGenProg, writeCompLMGenProg, writePackedGenProg]
+  dsimp only [compWriteLMHeadGenProg]
   simp only [pure_bind]
-  rfl
+  exact frontier_writeCompLMGenProg ⟨0, by decide⟩ _ s
 
 @[simp] private theorem runClient_frontier_compWriteLMHeadGenProg
     (d : ((CompParams × ℕ) × (ℕ × ℕ)) × ℕ) (s : Memory.State) :
@@ -460,9 +455,9 @@ private theorem frontier_compWriteLMMod4GenProg (c_base : ℕ) (hc : c_base + 3 
   simp only [pure_bind]
   split_ifs
   all_goals
-    dsimp only [writeCompLMGenProg, writePackedGenProg]
-    simp only [pure_bind]
-    rfl
+    rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
+      StateTransitionSpec.clientState_pure, StateTransitionSpec.clientState_pure]
+    exact frontier_writeCompLMGenProg _ _ s
 
 @[simp] private theorem runClient_frontier_compWriteLMMod4GenProg
     (c_base : ℕ) (hc : c_base + 3 < 9)
@@ -518,6 +513,9 @@ private theorem fixedCoupled_compWriteLMMod4 {c_base : ℕ} (hc : c_base + 3 < 9
   dsimp only [compWriteLMMod4GenProg, compLMMod4GenProg, writeLMMod4Prog, cpNumMicro_mk]
   simp only [pure_bind]
   split_ifs
+  all_goals
+    rw [StateTransitionSpec.clientState_bind, StateTransitionSpec.clientState_bind,
+      StateTransitionSpec.clientState_pure, StateTransitionSpec.clientState_pure]
   · exact fixedCoupled_writeCompLM ⟨c_base, by omega⟩ hw hitem hcpl hidx hval
   · exact fixedCoupled_writeCompLM ⟨c_base + 1, by omega⟩ hw hitem hcpl hidx hval
   · exact fixedCoupled_writeCompLM ⟨c_base + 2, by omega⟩ hw hitem hcpl hidx hval
@@ -1182,20 +1180,6 @@ theorem validProg_compUnlinkIfIndexedGen {w : ℕ} {d : ((CompParams × ℕ) × 
     (fun _ => validProg_pure ())
 
 /-! ## Section 2: Phase 1 Micro-Chain Search (`compSearchMicroChainGenProg`) -/
-
-theorem memoryCost_denseOfPhysGenProg_le (d : (CompParams × ℕ) × ℕ) (s : Memory.State) :
-    memoryCost (denseOfPhysGenProg d) s ≤ 4 := by
-  rcases d with ⟨⟨cp, metaBase⟩, g⟩
-  dsimp only [denseOfPhysGenProg]; simp only [pure_bind]
-  split_ifs
-  · simp
-  · simp only [Realization.memoryCost_bind', memoryCost_readCompGMGenProg,
-      runClient_state_readCompGMGenProg]
-    split_ifs
-    · simp
-    · simp only [Realization.memoryCost_bind', memoryCost_readCompTDGenProg,
-        runClient_state_readCompTDGenProg, memoryCost_denseOfCircGenProg]
-      omega
 
 theorem clientResult_denseOfPhys_slotOf {metaBase itemBase U V w N m_items b j : ℕ}
     {s_fix s : Memory.State}
