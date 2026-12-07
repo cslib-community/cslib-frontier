@@ -76,8 +76,8 @@ copied.
 ## Main definitions
 
 * `Cslib.Electrical.ParamNetlist`, `Cslib.Electrical.ParamNetlist.inst` (which sets values with
-  `Cslib.Electrical.Element.withValue` of `NetlistTolerance`),
-  `Cslib.Electrical.ParamNetlist.pencilRows`, `Cslib.Electrical.ParamNetlist.pt`.
+  `Cslib.Electrical.Element.withValue`), `Cslib.Electrical.ParamNetlist.pencilRows`,
+  `Cslib.Electrical.ParamNetlist.pt`.
 * `Cslib.Electrical.ParamCert`, `ParamCert.check`, `ParamCert.numer`.
 * `Cslib.Electrical.Text.ParsedParamNetlist`, `Cslib.Electrical.Text.parseParam`.
 
