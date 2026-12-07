@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Machines.RISCV.RV64I.Register
+import Mathlib.Data.BitVec
 
 /-!
 # RV64I doubleword access in a shared byte address space
@@ -31,6 +32,7 @@ therefore are not a timing-leakage observer.
 
 * `read64_write64`: storing and reloading the eight little-endian bytes recovers the word.
 * `write64_frame`: all other bytes are preserved.
+* `WordsAt.congr`: a consecutive aligned word array survives changes outside its bytes.
 * `memoryStep_of_registerStep`: register-slice execution lifts with unchanged bytes.
 * `memoryStep_memory`: a successful store changes exactly its reported eight bytes;
   other successful instructions preserve memory.
@@ -84,6 +86,73 @@ theorem read64_write64 (memory : ByteMemory) (address value : BitVec 64) :
   congr 1
   repeat rw [BitVec.extractLsb'_append_extractLsb'_eq_extractLsb' (by decide)]
   exact BitVec.extractLsb'_eq_self
+
+/-- A doubleword read depends only on its eight byte addresses. -/
+theorem read64_congr {first second : ByteMemory} (address : BitVec 64)
+    (same : ∀ i < 8, first (address + BitVec.ofNat 64 i) =
+      second (address + BitVec.ofNat 64 i)) : read64 first address = read64 second address := by
+  have atZero : first address = second address := by simpa using same 0 (by decide)
+  simp only [read64, BitVec.ofNat_eq_ofNat, atZero, same 1 (by decide),
+    same 2 (by decide), same 3 (by decide),
+    same 4 (by decide), same 5 (by decide), same 6 (by decide), same 7 (by decide)]
+
+/-- A write cannot unmap a previously mapped byte. -/
+theorem write64_isSome {memory : ByteMemory} (address value position : BitVec 64)
+    (mapped : (memory position).isSome = true) :
+    (write64 memory address value position).isSome = true := by
+  simp only [write64]
+  split <;> simp_all
+
+/-- A write within a region preserves bytes past that write in the region's modular offsets. -/
+theorem write64_frame_offset (memory : ByteMemory) (base value position : BitVec 64)
+    (offset : Nat) (afterWrite : offset + 8 ≤ (position - base).toNat) :
+    write64 memory (base + BitVec.ofNat 64 offset) value position = memory position := by
+  apply write64_frame
+  rw [← BitVec.sub_sub]
+  have offsetBound : offset < 2 ^ 64 := by have := (position - base).isLt; lia
+  have noUnderflow : ¬ BitVec.usubOverflow (position - base) (BitVec.ofNat 64 offset) := by
+    simp only [BitVec.usubOverflow, decide_eq_true_eq, Nat.not_lt, BitVec.toNat_ofNat,
+      Nat.mod_eq_of_lt offsetBound]
+    lia
+  rw [BitVec.toNat_sub_of_not_usubOverflow noUnderflow]
+  simp only [BitVec.toNat_ofNat, Nat.mod_eq_of_lt offsetBound]
+  lia
+
+/-- A doubleword store below a disjoint doubleword read preserves that read. -/
+theorem read64_write64_before (memory : ByteMemory) (base value : BitVec 64)
+    (low high : Nat) (separate : low + 8 ≤ high) (bounded : high + 8 ≤ 2 ^ 64) :
+    read64 (write64 memory (base + BitVec.ofNat 64 low) value) (base + BitVec.ofNat 64 high) =
+      read64 memory (base + BitVec.ofNat 64 high) := by
+  apply read64_congr
+  intro i hi
+  apply write64_frame
+  rw [add_assoc, add_sub_add_left_eq_sub, ← BitVec.ofNat_add,
+    BitVec.ofNat_sub_ofNat_of_le _ _ (by lia) (by lia), BitVec.toNat_ofNat,
+    Nat.mod_eq_of_lt (by lia)]
+  lia
+
+/-- Consecutive aligned doublewords in memory, advancing by eight modulo `2^64`.
+An empty list does not dereference or require alignment of its address. -/
+@[expose] def WordsAt (memory : ByteMemory) (address : BitVec 64) : List (BitVec 64) → Prop
+  | [] => True
+  | value :: values => address.toNat % 8 = 0 ∧ read64 memory address = some value ∧
+      WordsAt memory (address + 8) values
+
+/-- A word array depends only on its consecutive bytes, including modular addresses. -/
+theorem WordsAt.congr {first second : ByteMemory} (address : BitVec 64)
+    (values : List (BitVec 64))
+    (same : ∀ i < 8 * values.length, first (address + BitVec.ofNat 64 i) =
+      second (address + BitVec.ofNat 64 i)) :
+    WordsAt first address values ↔ WordsAt second address values := by
+  induction values generalizing address with
+  | nil => rfl
+  | cons value values ih =>
+    have wordEq := read64_congr address (fun i hi => same i (by simp only [List.length_cons]; lia))
+    have restEq := ih (address + 8) (by
+      intro i hi
+      simpa only [BitVec.ofNat_add, BitVec.ofNat_eq_ofNat, BitVec.add_assoc] using
+        same (8 + i) (by simp only [List.length_cons]; lia))
+    simp only [WordsAt, wordEq, restEq]
 
 /-- Local reasons why the selected execution environment cannot retire an instruction. -/
 inductive MemoryFault where

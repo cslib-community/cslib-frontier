@@ -67,6 +67,11 @@ instructions with probability at least `1 - n_max ^ (-c)` in fixed-capacity hash
      (`potential = 0`) deterministic `StateTransitionImpl` with uniform step
      bound `worstCaseTime` at `failureProb = 0`.
 
+The per-operation and sequence theorems charge initialization and subroutine bodies for a fixed
+operation list. `prepare` delivers each operation's arguments by a semantic register replacement;
+its encoding and delivery, caller dispatch and a whole-client driver are not charged, so
+`worstCaseTime` bounds the body only.
+
 ## Main definitions
 
 * `Cslib.DataStructure.WordRAM.Randomized.WhpSeqOutcome`: trajectory outcome bundling current
