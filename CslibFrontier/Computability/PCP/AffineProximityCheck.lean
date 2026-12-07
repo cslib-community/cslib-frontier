@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.PCP.AffineConstraintComposition
 public import CslibFrontier.Computability.PCP.VanishingReedSolomonCheck
-public import Mathlib.Algebra.MvPolynomial.Degrees
-import CslibFrontier.Computability.PCP.AffineConstraintComposition
+import CslibFrontier.Foundations.Algebra.Polynomial.Degree
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Combining affine consistency with proximity checks
@@ -51,8 +52,8 @@ The labeling and quotient checks and the address decoder receive the same seed. 
     (quotientProof : QuotientProof) (seed : Seed) : Bool :=
   checkLabeling labeling labelProof seed &&
     vanishingReedSolomonCheck id H point checkQuotient comparison quotient quotientProof seed &&
-    decide (comparison (point seed) = MvPolynomial.eval
-      (Fin.snoc (fun i => labeling (scale i * point seed + offset i)) (point seed)) constraint)
+    decide (comparison (point seed) = affineConstraintEval constraint scale offset labeling
+      (point seed))
 
 /-- Semantic composition step for the soundness proof of [BenSassonSudan2008], §3.3.1,
 pp. 567–568. The two supplied Reed–Solomon checks handle words outside their error budgets.
@@ -66,8 +67,7 @@ theorem affineProximityCheck_rejection_ge_of_reedSolomonChecks [Fintype F] {k d 
     (hanswer : ∀ i : Fin k, constraint.degreeOf i.castSucc ≤ d)
     (hfield : 100 * ((k * d + 1) * (H.card - 1)) < Fintype.card F)
     (hunsat : ∀ A : F[X], A.natDegree ≤ H.card - 1 → ∃ x ∈ H,
-      MvPolynomial.eval (Fin.snoc (fun i => A.eval (scale i * x + offset i)) x)
-        constraint ≠ 0)
+      affineConstraintEval constraint scale offset A.eval x ≠ 0)
     (coins : PMF Seed) (point : Seed → F)
     (huniform : coins.map point = Cslib.Probability.PMF.uniformOfFintype F)
     (checkLabeling : (F → F) → LabelProof → Seed → Bool)
@@ -108,9 +108,7 @@ theorem affineProximityCheck_rejection_ge_of_reedSolomonChecks [Fintype F] {k d 
       have h := hfarComparison w hw
       have hcard : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
       rw [le_div_iff₀ hcard]
-      have h' : (Fintype.card F : ℝ) ≤ 100 * hammingDist comparison w := by
-        exact_mod_cast h.le
-      linarith
+      cast_linarith only [h]
     have hhalf : (1 : ℝ) / 100 / 2 = 1 / 200 := by norm_num
     have hquot : ∀ v proof,
         (∀ w ∈ reedSolomon id (cutoff - H.card),
@@ -130,15 +128,11 @@ theorem affineProximityCheck_rejection_ge_of_reedSolomonChecks [Fintype F] {k d 
   obtain ⟨comparisonWord, hcomparisonWord, hcomparisonError⟩ := hfarComparison
   obtain ⟨A, hA, rfl⟩ := mem_reedSolomon.mp hlabelWord
   obtain ⟨B, hB, hvanish, rfl⟩ := mem_vanishingReedSolomon.mp hcomparisonWord
-  have hnatDegree {p : F[X]} {n : ℕ} (hp : p.degree < n) : p.natDegree ≤ n - 1 := by
-    by_cases hzero : p = 0
-    · simp [hzero]
-    · exact Nat.le_sub_one_of_lt ((natDegree_lt_iff_degree_lt hzero).2 hp)
-  have hdegA := hnatDegree hA
+  have hdegA := natDegree_le_pred_of_degree_lt hA
   have hdegB : B.natDegree ≤ (k * d + 1) * (H.card - 1) := by
-    simpa only [cutoff, Nat.add_sub_cancel] using hnatDegree hB
-  let agrees (x : F) : Prop := comparison x = MvPolynomial.eval
-    (Fin.snoc (fun i => labeling (scale i * x + offset i)) x) constraint
+    simpa only [cutoff, Nat.add_sub_cancel] using natDegree_le_pred_of_degree_lt hB
+  let agrees (x : F) : Prop :=
+    comparison x = affineConstraintEval constraint scale offset labeling x
   have hagree : 100 * #{x | agrees x} < 12 * Fintype.card F :=
     affineConstraint_agreement_lt_twelve_percent constraint scale offset hscale H
       A B labeling comparison hvanish haddress hanswer hdegA hdegB hfield
@@ -154,16 +148,13 @@ theorem affineProximityCheck_rejection_ge_of_reedSolomonChecks [Fintype F] {k d 
     have hcard : (0 : ℝ) < Fintype.card F := Nat.cast_pos.mpr Fintype.card_pos
     rw [lt_div_iff₀ hcard]
     change 22 / 25 * (Fintype.card F : ℝ) < (#{x | ¬ agrees x} : ℝ)
-    have hcount' : 22 * (Fintype.card F : ℝ) < 25 * (#{x | ¬ agrees x} : ℝ) := by
-      exact_mod_cast hcount
-    linarith
+    cast_linarith only [hcount]
   have hfloor : (1 : ℝ) / 200 ≤ 22 / 25 := by norm_num
   refine ((min_le_right _ _).trans (min_le_right _ _)).trans
     (hfloor.trans (hprob.le.trans (liftReject _ ?_)))
   intro seed hseed
-  have hne : comparison (point seed) ≠ MvPolynomial.eval
-      (Fin.snoc (fun i => labeling (scale i * point seed + offset i)) (point seed))
-        constraint := hseed
+  have hne : comparison (point seed) ≠
+      affineConstraintEval constraint scale offset labeling (point seed) := hseed
   simp [reject, affineProximityCheck, hne]
 
 end Cslib.PCP

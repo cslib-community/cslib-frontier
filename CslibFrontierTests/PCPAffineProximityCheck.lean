@@ -33,7 +33,7 @@ private noncomputable def quotientCheck (v : F → F) (_ : Unit) (_ : F) : Bool 
 example (x : F) :
     affineProximityCheck (k := 1) 0 (fun _ => 1) (fun _ => 0) domain id
       (fun _ (_ : Unit) _ => true) quotientCheck 0 0 0 () () x = true := by
-  simp [affineProximityCheck, vanishingReedSolomonCheck, quotientCheck]
+  simp [affineProximityCheck, affineConstraintEval, vanishingReedSolomonCheck, quotientCheck]
 
 -- With the same exact words, only consistency can reject the unsatisfiable constant constraint.
 example :
@@ -46,7 +46,7 @@ example :
     (1 : MvPolynomial (Fin 2) F) (fun _ => 1) (fun _ => 0) (by simp) domain (by simp)
     (by simp) (by norm_num [hsize]) (by
       intro A hA
-      exact ⟨0, by simp [domain], by simp⟩)
+      exact ⟨0, by simp [domain], by simp [affineConstraintEval]⟩)
     (Cslib.Probability.PMF.uniformOfFintype F) id (PMF.map_id _)
     (fun _ (_ : Unit) _ => true) quotientCheck 0 0 0 () () (sLabel := 1) (sQuotient := 1)
     (by
