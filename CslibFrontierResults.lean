@@ -6,6 +6,7 @@ import CslibFrontierResults.Entries.SubclassNaturalProofBarrier
 import CslibFrontierResults.Entries.BorodinCookSorting
 import CslibFrontierResults.Entries.WeightedLeastSquares
 import CslibFrontierResults.Entries.DecisionTreeRevealment
+import CslibFrontierResults.Entries.RossmanClique
 import CslibFrontierResults.Entries.ExtensiveGames
 import CslibFrontierResults.Entries.MarkovBrothersHigher
 import CslibFrontierResults.Entries.ODonnellUncertainty
@@ -99,6 +100,7 @@ import CslibFrontierResults.Entries.MajorityApproximation
 import CslibFrontierResults.Entries.GapMCSPOracleLowerBound
 import CslibFrontierResults.Entries.ODonnellHastadTest
 import CslibFrontierResults.Entries.ChenTellBootstrapping
+import CslibFrontierResults.Entries.IngletonConeFour
 import CslibFrontierResults.Entries.StatisticalDifferenceHierarchyCollapse
 import CslibFrontierResults.Entries.ReedMullerBoosting
 import CslibFrontierResults.Entries.ConstantDepthAllFields

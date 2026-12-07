@@ -95,7 +95,8 @@ def fetch_holders(owner: str, name: str) -> list[tuple[int, bool]]:
 
 def fetch_comments(owner: str, name: str, number: int) -> list[ReviewPost]:
     """The comments on pull request or issue `number`, oldest first, each marked with whether
-    its account has write access."""
+    its account has write access (GitHub Bot accounts with `type == "Bot"` are marked without
+    write access directly)."""
     found = []
     for item in queue_pr.gh_rest_items(
             f"repos/{owner}/{name}/issues/{number}/comments?per_page=100"):
@@ -105,12 +106,14 @@ def fetch_comments(owner: str, name: str, number: int) -> list[ReviewPost]:
             raise GhError("GitHub returned a comment without its time")
         user = item.get("user")
         login = user.get("login") if isinstance(user, dict) else None
+        is_bot = isinstance(user, dict) and user.get("type") == "Bot"
         found.append((str(item.get("html_url") or f"comment {item.get('id')}"), posted,
-                      item.get("body") or "", login if isinstance(login, str) else ""))
+                      item.get("body") or "", login if isinstance(login, str) else "", is_bot))
     writers = {login: queue_pr.has_write_access(owner, name, login)
-               for login in sorted({login for *_, login in found if login})}
-    return sorted((ReviewPost(url, posted, body, login, writers.get(login, False))
-                   for url, posted, body, login in found), key=lambda post: post.posted)
+               for login in sorted({login for *_, login, is_bot in found if login and not is_bot})}
+    return sorted((ReviewPost(url, posted, body, login,
+                              False if is_bot else writers.get(login, False))
+                   for url, posted, body, login, is_bot in found), key=lambda post: post.posted)
 
 
 def _from_maintainer(by: str, author: str) -> bool:

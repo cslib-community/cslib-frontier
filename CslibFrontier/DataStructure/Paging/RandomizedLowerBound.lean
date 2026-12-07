@@ -562,16 +562,6 @@ theorem obliviousPagingCost_behavioral {k : ℕ} (B : BehavioralStrategy (proble
       rw [sum_ite_notMem_ennreal S (B.project m)]
       exact_mod_cast hsdiff_pos
 
-omit [DecidableEq α] in
-private theorem detStrategy_costFrom_append {P : Problem} (A : DetStrategy P) (m : A.Mem) :
-    ∀ reqs₁ reqs₂ : List P.Req,
-      A.costFrom m (reqs₁ ++ reqs₂) = A.costFrom m reqs₁ + A.costFrom (A.runMem m reqs₁) reqs₂
-  | [], reqs₂ => by simp only [List.nil_append, DetStrategy.costFrom_nil, DetStrategy.runMem_nil,
-      Nat.zero_add]
-  | r :: rs, reqs₂ => by
-    simp only [List.cons_append, DetStrategy.costFrom_cons, DetStrategy.runMem_cons,
-      detStrategy_costFrom_append A (A.step m r) rs reqs₂, Nat.add_assoc]
-
 private theorem randStrategy_expectedCost_paging_le_length {k : ℕ}
     (μ : RandStrategy (problem α k)) (s₀ : Finset α) (rs : List α) :
     μ.expectedCost s₀ rs ≤ rs.length :=
@@ -596,7 +586,7 @@ theorem obliviousPagingCost_rand {k : ℕ} (μ : RandStrategy (problem α k))
           (A.cost s₀ (σ ++ [x]) : ℝ≥0∞) =
             (A.cost s₀ σ : ℝ≥0∞) + (A.costFrom (A.runMem (A.init s₀) σ) [x] : ℝ≥0∞) := by
         intro A
-        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, detStrategy_costFrom_append,
+        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, DetStrategy.costFrom_append,
           Nat.cast_add]
       simp only [RandStrategy.expectedCost, hA, mul_add, tsum_add]
     have hfin1 : μ.expectedCost s₀ σ ≠ ⊤ :=
@@ -628,7 +618,7 @@ theorem obliviousPagingCost_rand {k : ℕ} (μ : RandStrategy (problem α k))
     · have hA : ∀ A : DetStrategy (problem α k),
           (A.cost s₀ (σ ++ [x]) : ℝ≥0∞) = (A.cost s₀ σ : ℝ≥0∞) + stepA A x := by
         intro A
-        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, detStrategy_costFrom_append,
+        rw [A.cost_eq_costFrom hs₀, A.cost_eq_costFrom hs₀, DetStrategy.costFrom_append,
           Nat.cast_add]
       simp only [RandStrategy.expectedCost, hA, mul_add, tsum_add]
     · rw [hstepA_eq]

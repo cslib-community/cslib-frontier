@@ -10,7 +10,7 @@ module
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Execution
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Counting.Binary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.AcceptCount
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Machine.ChoiceTable
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutputSummary
 import CslibFrontier.Tactic.FinIndex
 
 /-!
@@ -38,7 +38,7 @@ namespace Turing.MultiTapeCTM
 
 namespace CountingChoice
 
-open MultiTapeNTM.ChoiceTable Cslib
+open Cslib
 
 variable {k : ℕ} {State : Type}
 
@@ -47,7 +47,7 @@ structure ScanState (width : ℕ) (State : Type) where
   /-- The original control, with `none` denoting canonical terminal padding. -/
   original : Option State
   /-- Empty, accepting, or other original output. -/
-  track : OutputTrack
+  track : OutputSummary
   /-- The number of digits already read in this block. -/
   cursor : Fin width
   /-- The binary prefix. -/
@@ -59,16 +59,16 @@ instance {width : ℕ} [Finite State] : Finite (ScanState width State) := by
   infer_instance
 
 private def startState {width : ℕ} (hw : 0 < width) (original : Option State)
-    (track : OutputTrack) : ScanState width State :=
+    (track : OutputSummary) : ScanState width State :=
   ⟨original, track, ⟨0, hw⟩, ⟨0, by positivity⟩⟩
 
 /-- Permanently reject, including when an accepting terminal marker was already emitted. -/
 private def reject {width : ℕ} : Turing.Action k Bool (ScanState width State) :=
   ⟨0, fun _ => (none, 0), some false, none⟩
 
-private def perform {width : ℕ} (hw : 0 < width) (track : OutputTrack)
+private def perform {width : ℕ} (hw : 0 < width) (track : OutputSummary)
     (action : Turing.Action k Bool State) : Turing.Action k Bool (ScanState width State) :=
-  let track' := track.emit action.output
+  let track' := track.append action.output
   ⟨action.inputTape, action.workTapes,
     if action.state = none ∧ track' = .accept then some true else none,
     some (startState hw action.state track')⟩
@@ -103,12 +103,12 @@ variable {input : List Bool}
 
 private def bufferCfg {width : ℕ} (cfg : Cfg k Bool State input) (state : State)
     (cursor : Fin width) (value : Fin (2 ^ width)) : Cfg k Bool (ScanState width State) input :=
-  ⟨some ⟨some state, OutputTrack.ofWord cfg.output, cursor, value⟩,
+  ⟨some ⟨some state, OutputSummary.ofList cfg.output, cursor, value⟩,
     cfg.inputPos, cfg.workTapes, cfg.workTapePos, []⟩
 
 private def simCfg {width : ℕ} (hw : 0 < width) (cfg : Cfg k Bool State input) :
     Cfg k Bool (ScanState width State) input :=
-  ⟨some (startState hw cfg.state (OutputTrack.ofWord cfg.output)),
+  ⟨some (startState hw cfg.state (OutputSummary.ofList cfg.output)),
     cfg.inputPos, cfg.workTapes, cfg.workTapePos,
     if cfg.state = none ∧ cfg.output = [true] then [true] else []⟩
 
@@ -128,13 +128,13 @@ private theorem simCfg_of_running {width : ℕ} (hw : 0 < width)
 private theorem apply_perform {width : ℕ} (hw : 0 < width)
     (cfg : Cfg k Bool State input) (state : State) (cursor : Fin width)
     (value : Fin (2 ^ width)) (action : Turing.Action k Bool State) :
-    (perform hw (OutputTrack.ofWord cfg.output) action).apply (bufferCfg cfg state cursor value) =
+    (perform hw (OutputSummary.ofList cfg.output) action).apply (bufferCfg cfg state cursor value) =
       simCfg hw (action.apply cfg) := by
-  have hacc : (OutputTrack.ofWord cfg.output).emit action.output = .accept ↔
+  have hacc : (OutputSummary.ofList cfg.output).append action.output = .accept ↔
       cfg.output ++ action.output.toList = [true] := by
-    rw [← OutputTrack.ofWord_append, OutputTrack.ofWord_eq_accept_iff]
+    rw [← OutputSummary.ofList_append, OutputSummary.ofList_eq_accept_iff]
   simp only [perform, simCfg, Action.apply, bufferCfg, startState, Cfg.mk.injEq,
-    List.nil_append, OutputTrack.ofWord_append, true_and, hacc]
+    List.nil_append, OutputSummary.ofList_append, true_and, hacc]
   split_ifs with h <;> simp [h]
 
 private theorem step_buffer_before_end {width : ℕ} (hw : 0 < width)

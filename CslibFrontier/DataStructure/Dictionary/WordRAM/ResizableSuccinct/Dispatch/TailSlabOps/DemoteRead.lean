@@ -8,7 +8,6 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import CslibFrontier.DataStructure.StateTransition.ClientMap
 
 /-!
 # Slab Demotion Step Definitions and Read Specification (`compDemoteStepGenProg`)
@@ -30,13 +29,7 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.DataStructure.Dictionary.WordRAM.Succinct
 open Cslib.DataStructure.HashFamily.WordRAM
 
-attribute [local simp] Realization.memoryCost_bind'
-attribute [local simp] prog_clientResult_bind prog_runClient_state_bind prog_clientResult_pure
-attribute [local simp] prog_runClient_state_pure StateTransitionSpec.clientResult_map
-  StateTransitionSpec.fst_snd_runClient_map
-attribute [local simp] Realization.memoryCost_map prog_clientResult_read prog_runClient_state_read
-attribute [local simp] prog_memoryCost_read prog_clientResult_write prog_runClient_state_write
-attribute [local simp] prog_memoryCost_write
+attribute [local simp] Realization.memoryCost_bind' Realization.memoryCost_map
 
 /-- Read `(g_del, g_last, n_tails)` from compacted `GlobalMeta` for demotion step `k`. -/
 @[expose] def compDemoteReadGMProg : ((CompParams × ℕ) × ℕ) × ℕ → Memory.Prog ((ℕ × ℕ) × ℕ)
@@ -180,21 +173,14 @@ theorem compDemoteStep_read_spec {metaBase itemBase U V w N m_cap b k : ℕ}
   have htop_eq : 4 + (b + b + b) + 2 = gmSlabTopIdx b := by unfold gmSlabTopIdx; omega
   have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
   have h1_lt : 1 < globalMetaLen N := by unfold globalMetaLen; omega
-  refine ⟨?_, ?_, ?_⟩
-  · unfold StateTransitionSpec.clientState
-    simp [compDemoteReadGMProg]
-  · dsimp only [compDemoteReadGMProg]
-    simp only [succinct_param_simps, htop_eq]
-    simp only [client_simps, StateTransitionSpec.clientState,
-      clientResult_readCompGMGenProg htop_lt, runClient_state_readCompGMGenProg,
-      clientResult_readCompGMGenProg h0_lt, clientResult_readCompGMGenProg h1_lt]
-    rfl
-  · dsimp only [compDemoteReadGMProg]
-    simp only [succinct_param_simps, htop_eq]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, htop_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    refine validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h0_lt⟩) ?_
-    rw [clientState_readCompGMGenProg]
-    exact validProg_bind (validProg_readCompGMGen ⟨henv.compMetaEnv, h1_lt⟩) (validProg_pure _)
+  have hgm : StepSpec w 0 s
+      (compDemoteReadGMProg (((mkCompParams U V w N, metaBase), b), k))
+      s ((g_del, g_last), gm 1) := by
+    dsimp only [compDemoteReadGMProg, cpSlabSizeSubOne_mk, cpSlabSize_mk]
+    rw [htop_eq]
+    exact (stepSpec_readCompGM henv.compMetaEnv htop_lt).bind <|
+      (stepSpec_readCompGM henv.compMetaEnv h0_lt).bind <|
+      (stepSpec_readCompGM henv.compMetaEnv h1_lt).bind (.pure _ _)
+  exact ⟨hgm.state_eq, hgm.result_eq, hgm.valid⟩
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinct
