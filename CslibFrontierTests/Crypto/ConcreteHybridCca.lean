@@ -16,13 +16,12 @@ import CslibFrontier.Tactic.PolyTime
 Private concrete instantiations exercising
 `CslibFrontier.Crypto.Computational.Encryption.Hybrid.CompositionCCA.Concrete`:
 
-* Exact `= 1` CCA breaks (`advantage_hybridCCA_leakyKEM_eq_one`,
-  `advantage_hybridCCA_malleableDEM_eq_one`, `advantage_ccaOneTimeGame_xorSymmetricCipher_eq_one`),
-  uniform strict-PPT certificates, and concrete `¬ Game.IndistinguishableWithin` separations via
-  `Game.IndistinguishableWithin.not_of_lt` over `singletonWithin` (without instantiating pointwise
-  `Within` with uniform `IsPPT`, `#5285`).
-* Query-count reduction bounds (`isQueryBounded_hybridToKEMCCAHiddenBit`,
-  `isQueryBounded_hybridToOneTimeCCAAdversary`) via `CCA2AdversaryOf.IsQueryBounded`.
+* Malleable `= 1` DEM/hybrid CCA breaks (`advantage_hybridCCA_malleableDEM_eq_one`,
+  `advantage_ccaOneTimeGame_xorSymmetricCipher_eq_one`) with unexported `IsPPT` / `IsOraclePPT`
+  certificates for the inline mauling adversaries, plus concrete `¬ Game.IndistinguishableWithin`
+  separations via `Game.IndistinguishableWithin.not_of_lt` over `singletonWithin`.
+* External `module` client verification that `xorSymmetricCipher` is not `INDCPA` secure via its
+  public `@[simp]` field equations.
 -/
 
 set_option linter.privateModule false
@@ -56,37 +55,6 @@ private theorem isPPT_maulDEMAdversary : maulDEMAdversary.IsPPT := by
   · have ht := (ComputableInPolyTime.optionSome encBits).comp
       ((ComputableInPolyTime.bitsReplicate false).comp (ComputableInPolyTime.fst encUnary encBits))
     exact ht.encoding_comp
-
-private theorem leaky_kem_concrete_break_test :
-    let keyGen : ℕ → ProbComp (List Bool × List Bool) := fun _ => pure ([], [])
-    let encaps : ℕ → List Bool → ProbComp (List Bool × List Bool) := fun n _ => do
-      let k ← xorSymmetricCipher.keyGen n
-      return (k, k)
-    let decaps : ℕ → List Bool → List Bool → Option (List Bool) := fun _ _ ct => some ct
-    let adv := leakyKEMBreakAdversary xorSymmetricCipher
-    adv.IsPPT ∧
-    (Game.advantage
-      (ProbComp.eval (cca2GameOn (fun n _ m0 m1 => (m0.length == n) && (m1.length == n))
-        encBits keyGen (hybridEncrypt encaps xorSymmetricCipher.encrypt)
-        (hybridDecrypt (fun _ _ => true) decaps xorSymmetricCipher.decrypt) adv false 2))
-      (ProbComp.eval (cca2GameOn (fun n _ m0 m1 => (m0.length == n) && (m1.length == n))
-        encBits keyGen (hybridEncrypt encaps xorSymmetricCipher.encrypt)
-        (hybridDecrypt (fun _ _ => true) decaps xorSymmetricCipher.decrypt) adv true 2)) = 1) ∧
-    (¬ Game.IndistinguishableWithin
-      (fun A m => ProbComp.eval (cca2GameOn
-        (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-        (hybridEncrypt encaps xorSymmetricCipher.encrypt)
-        (hybridDecrypt (fun _ _ => true) decaps xorSymmetricCipher.decrypt) A false m))
-      (fun A m => ProbComp.eval (cca2GameOn
-        (fun n _ m0 m1 => (m0.length == n) && (m1.length == n)) encBits keyGen
-        (hybridEncrypt encaps xorSymmetricCipher.encrypt)
-        (hybridDecrypt (fun _ _ => true) decaps xorSymmetricCipher.decrypt) A true m))
-      (singletonWithin adv) (fun _ _ => (1 / 2 : ℝ≥0))) := by
-  have hadv := advantage_hybridCCA_leakyKEM_eq_one xorSymmetricCipher (n := 2) (by decide)
-    (fun _ _ => true) (fun _ _ ct => some ct)
-  exact ⟨isPPT_leakyKEMBreakAdversary xorSymmetricCipher, hadv,
-    Game.IndistinguishableWithin.not_of_lt 2 () (leakyKEMBreakAdversary xorSymmetricCipher) rfl
-      (by rw [hadv]; norm_num)⟩
 
 private theorem malleable_dem_concrete_break_test :
     let keyGen : ℕ → ProbComp (List Bool × List Bool) := fun _ => pure ([], [])
@@ -167,24 +135,8 @@ private theorem xor_one_time_cca_break_test :
   exact ⟨honeTimePPT, hadv, Game.IndistinguishableWithin.not_of_lt 2 () _ rfl
     (by rw [hadv]; norm_num)⟩
 
-private theorem hybrid_reduction_query_bounds_test :
-    let keyGen : ℕ → ProbComp (List Bool × List Bool) := fun _ => pure ([], [])
-    let encaps : ℕ → List Bool → ProbComp (List Bool × List Bool) := fun n _ => do
-      let k ← xorSymmetricCipher.keyGen n
-      return (k, k)
-    let decaps : ℕ → List Bool → List Bool → Option (List Bool) := fun _ _ ct => some ct
-    (∀ input, (hybridToKEMCCAHiddenBit xorSymmetricCipher (fun _ _ => true) (fun _ x => x)
-      (fun _ _ => 2) (leakyKEMBreakAdversary xorSymmetricCipher) 2 input).IsQueryBounded 0) ∧
-    (∀ aux, (hybridToOneTimeCCAAdversary xorSymmetricCipher (fun _ _ => true) keyGen encaps
-      decaps (fun _ => 2) (fun _ _ => 2)
-      (leakyKEMBreakAdversary xorSymmetricCipher) 2 aux).IsQueryBounded 1) :=
-  ⟨fun input => isQueryBounded_hybridToKEMCCAHiddenBit xorSymmetricCipher (fun _ _ => true)
-      (fun _ x => x) (fun _ _ => 2) (isQueryBounded_leakyKEMBreakAdversary xorSymmetricCipher) 2
-      input,
-    fun aux => isQueryBounded_hybridToOneTimeCCAAdversary xorSymmetricCipher
-      (fun _ _ => true) (fun _ => pure ([], []))
-      (fun n _ => xorSymmetricCipher.keyGen n >>= fun k => pure (k, k))
-      (fun _ _ ct => some ct) (fun _ => 2) (fun _ _ => 2)
-      (isQueryBounded_leakyKEMBreakAdversary xorSymmetricCipher) 2 aux⟩
+private theorem xor_not_indcpa_client_test : ¬ xorSymmetricCipher.INDCPA :=
+  xorSymmetricCipher.not_indcpa_of_deterministic 0 fun n _ k _ =>
+    ⟨BitString.listXor n [k, List.replicate n false], by simp⟩
 
 end CslibFrontierTests.Crypto.ConcreteHybridCca

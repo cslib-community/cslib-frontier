@@ -13,6 +13,7 @@ public import CslibFrontier.Crypto.Computational.Encryption.Authenticated.Mallea
 public import CslibFrontier.Crypto.Game.Concrete
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair.Projections
 import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.QueryCount.Support
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 
@@ -40,8 +41,8 @@ malleable.
 
 ## Main definitions
 
-* `Cslib.Crypto.Encryption.xorSymmetricCipher`: exact `n`-bit one-time-pad `SymmetricCipher`
-  (IND-CPA / 1CPA secure, malleable under bitwise complement).
+* `Cslib.Crypto.Encryption.xorSymmetricCipher`: exact `n`-bit deterministic XOR one-time-pad
+  `SymmetricCipher` (malleable under bitwise complement).
 * `Cslib.Crypto.Encryption.leakyKEMBreakAdversary`: `0`-query strict-PPT CCA2 adversary breaking
   hybrid encryption for any `E : SymmetricCipher` when `encaps` leaks `k` directly in `ctK`.
 
@@ -51,9 +52,14 @@ malleable.
   `2 * εKEM + εDEM` transfer step given caller-supplied reduction admissibility `(hwithinKEM,
   hwithinDEM)`.
 * `Cslib.Crypto.Encryption.isQueryBounded_hybridToKEMCCAHiddenBit`,
-  `Cslib.Crypto.Encryption.isQueryBounded_hybridToOneTimeCCAAdversary`: standalone external-query
-  preservation certificates (`Q₁ n + Q₂ n` and `Q₁ n + 1 + Q₂ n`) for adversaries satisfying
-  `CCA2AdversaryOf.IsQueryBounded`.
+  `Cslib.Crypto.Encryption.isQueryBounded_hybridToOneTimeCCAAdversary`: pointwise-in-`n` external
+  query-preservation certificates (`q₁ + q₂` and `q₁ + 1 + q₂`).
+* `Cslib.Crypto.Encryption.xorSymmetricCipher_keyGen`,
+  `Cslib.Crypto.Encryption.xorSymmetricCipher_encrypt`,
+  `Cslib.Crypto.Encryption.xorSymmetricCipher_decrypt`,
+  `Cslib.Crypto.Encryption.xorSymmetricCipher_ctSpace`,
+  `Cslib.Crypto.Encryption.xorSymmetricCipher_ciphertextLengthLE`: `@[simp]` field equations and
+  exact `n`-bit ciphertext-length bound for `xorSymmetricCipher`.
 * `Cslib.Crypto.Encryption.isPPT_leakyKEMBreakAdversary`,
   `Cslib.Crypto.Encryption.isQueryBounded_leakyKEMBreakAdversary`,
   `Cslib.Crypto.Encryption.advantage_hybridCCA_leakyKEM_eq_one`: uniform strict-PPT and `0`-query
@@ -185,19 +191,22 @@ private theorem isQueryBounded_hybridKEMCCAContinuation (E : SymmetricCipher)
         | exact isQueryBounded_hybridKEMCCAHandler E ctSpace F decBound n key ctK req) (hguess _ _)
   · exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
 
-/-- `hybridToKEMCCAHiddenBit` uses at most `Q₁ n + Q₂ n` external KEM decapsulation queries on
-every `input` when `adversary` satisfies `CCA2AdversaryOf.IsQueryBounded Q₁ Q₂`. -/
+/-- `hybridToKEMCCAHiddenBit` uses at most `q₁ + q₂` external KEM decapsulation queries on
+`input` at parameter `n` when `adversary.choose n (undelimit input)` makes at most `q₁` queries
+and `adversary.guess n` makes at most `q₂` queries. -/
 theorem isQueryBounded_hybridToKEMCCAHiddenBit (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool) (F : ℕ → List Bool → List Bool)
-    (decBound : ℕ → List Bool → ℕ) {adversary : WordCCA2Adversary} {Q₁ Q₂ : ℕ → ℕ}
-    (hA : adversary.IsQueryBounded Q₁ Q₂) (n : ℕ) (input : List Bool) :
+    (decBound : ℕ → List Bool → ℕ) {adversary : WordCCA2Adversary}
+    (n : ℕ) (input : List Bool) {q₁ q₂ : ℕ}
+    (hchoose : (adversary.choose n (undelimit input)).IsQueryBounded q₁)
+    (hguess : ∀ state ct, (adversary.guess n state ct).IsQueryBounded q₂) :
     (hybridToKEMCCAHiddenBit E ctSpace F decBound adversary n input).IsQueryBounded
-      (Q₁ n + Q₂ n) := by
+      (q₁ + q₂) := by
   unfold hybridToKEMCCAHiddenBit hybridToKEMCCA
-  rw [show Q₁ n + Q₂ n = 0 + ((Q₁ n + Q₂ n) + 0) by omega]
+  rw [show q₁ + q₂ = 0 + ((q₁ + q₂) + 0) by omega]
   refine (ProbOracleComp.IsQueryBounded.sample _).bind fun bit => ?_
   exact (isQueryBounded_hybridKEMCCAContinuation E ctSpace F decBound adversary bit n
-    (Q₁ n) (Q₂ n) _ _ _ (hA.1 n _) (hA.2 n)).bind fun guess =>
+    q₁ q₂ _ _ _ hchoose hguess).bind fun guess =>
       OracleComp.IsCostBounded.pure (guess ^^ bit) 0
 
 private theorem isQueryBounded_hybridDEMHandler (E : SymmetricCipher)
@@ -211,25 +220,28 @@ private theorem isQueryBounded_hybridDEMHandler (E : SymmetricCipher)
   · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
   · exact (OracleComp.IsCostBounded.pure _ 0).mono (Nat.zero_le 1)
 
-/-- `hybridToOneTimeCCAAdversary` uses at most `Q₁ n + 1 + Q₂ n` external oracle queries (`Q₁ n`
-Phase-1 decryption queries, `1` challenge encryption query, and `Q₂ n` Phase-2 decryption queries)
-when `adversary` satisfies `CCA2AdversaryOf.IsQueryBounded Q₁ Q₂`. -/
+/-- `hybridToOneTimeCCAAdversary` uses at most `q₁ + 1 + q₂` external oracle queries (`q₁` Phase-1
+decryption queries on any `keys` supported by `keyGen n`, `1` challenge encryption query, and
+`q₂` Phase-2 decryption queries) at parameter `n`. -/
 theorem isQueryBounded_hybridToOneTimeCCAAdversary (E : SymmetricCipher)
     (ctSpace : ℕ → List Bool → Bool)
     (keyGen : ℕ → ProbComp (List Bool × List Bool))
     (encaps : ℕ → List Bool → ProbComp (List Bool × List Bool))
     (decaps : ℕ → List Bool → List Bool → Option (List Bool))
     (ctBound : ℕ → ℕ) (decBound : ℕ → List Bool → ℕ)
-    {adversary : WordCCA2Adversary} {Q₁ Q₂ : ℕ → ℕ}
-    (hA : adversary.IsQueryBounded Q₁ Q₂) (n : ℕ) (aux : List Bool) :
+    {adversary : WordCCA2Adversary} (n : ℕ) (aux : List Bool) {q₁ q₂ : ℕ}
+    (hchoose : ∀ keys ∈ (ProbComp.eval (keyGen n)).support,
+      (adversary.choose n keys.1).IsQueryBounded q₁)
+    (hguess : ∀ state ct, (adversary.guess n state ct).IsQueryBounded q₂) :
     (hybridToOneTimeCCAAdversary E ctSpace keyGen encaps decaps ctBound decBound
-      adversary n aux).IsQueryBounded (Q₁ n + 1 + Q₂ n) := by
+      adversary n aux).IsQueryBounded (q₁ + 1 + q₂) := by
   unfold hybridToOneTimeCCAAdversary hybridDEMContinuation
-  rw [show Q₁ n + 1 + Q₂ n = 0 + (0 + (Q₁ n + (1 + Q₂ n))) by omega]
-  refine (ProbOracleComp.IsQueryBounded.sample _).bind fun keys =>
+  rw [show q₁ + 1 + q₂ = 0 + (0 + (q₁ + (1 + q₂))) by omega]
+  refine (ProbOracleComp.IsQueryBounded.sample _).bind_on_support fun keys hk =>
     (ProbOracleComp.IsQueryBounded.sample _).bind fun enc => ?_
+  rw [ProbOracleComp.support_sample] at hk
   have h1 := ProbOracleComp.IsQueryBounded.simulate
-    (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2) (hA.1 n keys.1)
+    (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2) (hchoose keys hk)
   refine h1.bind fun choice => ?_
   split
   · have henc : ProbOracleComp.IsQueryBounded (List.take (ctBound n) <$>
@@ -237,31 +249,55 @@ theorem isQueryBounded_hybridToOneTimeCCAAdversary (E : SymmetricCipher)
           (ChoiceOut.msg₀ choice, ChoiceOut.msg₁ choice)) : WordOracleComp Bool (List Bool))) 1 :=
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
     exact henc.bind fun _ => ProbOracleComp.IsQueryBounded.simulate
-      (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2) (hA.2 n _ _)
+      (isQueryBounded_hybridDEMHandler E ctSpace decaps decBound n keys.2 enc.2) (hguess _ _)
   · exact (OracleComp.IsCostBounded.pure false 0).mono (Nat.zero_le _)
 
 /-! ### Concrete cipher and exact `= 1` necessity separations -/
 
-/-- Exact `n`-bit one-time-pad `SymmetricCipher` with ciphertext space `{ct | ct.length == n}`. -/
+/-- Exact `n`-bit deterministic XOR one-time-pad `SymmetricCipher` with ciphertext space
+`{ct | ct.length == n}`. -/
 noncomputable def xorSymmetricCipher : SymmetricCipher where
   keyGen n := BitString.sampleList n
-  encrypt n k msg := pure (BitString.listXor n [k, msg])
-  decrypt n k ct := if ct.length == n then some (BitString.listXor n [k, ct]) else none
+  encrypt := otpWordEncrypt
+  decrypt n k ct := if ct.length == n then some (otpWordDecrypt n k ct) else none
   ctSpace n ct := ct.length == n
   keyGen_ppt := ComputableInPolyTime.sampleList ComputableInPolyTime.id'
-  encrypt_ppt := by
-    change IsPPTOn _ _ (fun p : ℕ × List Bool × List Bool =>
-      pure (BitString.listXor p.1 [p.2.1, p.2.2]) : _ → ProbComp (List Bool))
-    ppt
+  encrypt_ppt := isPPTOn_otpWordEncrypt
   decrypt_polyTime := by
     change ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      if p.2.2.length == p.1 then some (BitString.listXor p.1 [p.2.1, p.2.2]) else none) _ _
+      if p.2.2.length == p.1 then some (otpWordDecrypt p.1 p.2.1 p.2.2) else none) _ _
     polytime
   decrypt_encrypt n k _ msg hm ct hct := by
-    simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+    simp only [otpWordEncrypt, otpKeyWordEncrypt, ProbComp.eval_pure,
+      PMF.mem_support_pure_iff] at hct
     subst hct
-    simp [BitString.length_listXor, BitString.listXor_pair_self_left_of_length k hm]
+    simp [BitString.length_listXor, otpWordDecrypt_otpWordEncrypt k hm]
   decrypt_eq_none_of_ctSpace_eq_false n k ct h := by simp_all
+
+/-- Key generation for `xorSymmetricCipher` samples a uniform `n`-bit key `BitString.sampleList n`.
+-/
+@[simp] theorem xorSymmetricCipher_keyGen (n : ℕ) :
+    xorSymmetricCipher.keyGen n = BitString.sampleList n := by rfl
+
+/-- Encryption for `xorSymmetricCipher` deterministically XORs the key and message to length `n`. -/
+@[simp] theorem xorSymmetricCipher_encrypt (n : ℕ) (k msg : List Bool) :
+    xorSymmetricCipher.encrypt n k msg = pure (BitString.listXor n [k, msg]) := by rfl
+
+/-- Decryption for `xorSymmetricCipher` checks `ct.length == n` and XORs `k` and `ct`. -/
+@[simp] theorem xorSymmetricCipher_decrypt (n : ℕ) (k ct : List Bool) :
+    xorSymmetricCipher.decrypt n k ct =
+      if ct.length == n then some (BitString.listXor n [k, ct]) else none := by rfl
+
+/-- Ciphertext space membership for `xorSymmetricCipher` holds iff `ct.length == n`. -/
+@[simp] theorem xorSymmetricCipher_ctSpace (n : ℕ) (ct : List Bool) :
+    xorSymmetricCipher.ctSpace n ct = (ct.length == n) := by rfl
+
+/-- Every ciphertext emitted by `xorSymmetricCipher.encrypt n` has exact length `n`. -/
+theorem xorSymmetricCipher_ciphertextLengthLE (n : ℕ) :
+    xorSymmetricCipher.CiphertextLengthLE n n := by
+  intro k _ _ _ ct hct
+  simp only [xorSymmetricCipher_encrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+  simp [hct, BitString.length_listXor]
 
 /-- **Leaky-KEM `0`-query CCA adversary** for an arbitrary `E : SymmetricCipher`: reads the leaked
 symmetric key directly from `undelimit ct` and decrypts `dropDelimited ct` under `E.decrypt`. -/
@@ -391,10 +427,10 @@ private theorem xorCipher_maul_map_not {n : ℕ} (hn : 1 ≤ n) (k : List Bool) 
     (hct : ct ∈ (ProbComp.eval (xorSymmetricCipher.encrypt n k (List.replicate n bit))).support) :
     ct.map (!·) ≠ ct ∧
       xorSymmetricCipher.decrypt n k (ct.map (!·)) = some (List.replicate n (!bit)) := by
-  simp only [xorSymmetricCipher, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
+  simp only [xorSymmetricCipher_encrypt, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
   subst hct
   refine ⟨map_not_ne_self (by simp [BitString.length_listXor, hn]), ?_⟩
-  simp [xorSymmetricCipher, BitString.length_listXor,
+  simp [xorSymmetricCipher_decrypt, BitString.length_listXor,
     listXor_map_not_eq k (List.length_replicate (n := n) (a := bit)), List.map_replicate]
 
 /-- **Malleable-DEM exact `= 1` CCA break for any correct KEM:** whenever `keyGen` and `encaps`
@@ -449,8 +485,9 @@ theorem advantage_hybridCCA_malleableDEM_eq_one {n : ℕ} (hn : 1 ≤ n)
         xorSymmetricCipher.decrypt n keys.2
         (encProd encBits encBits (kc.2, ctD.map (!·))) =
         some (List.replicate n (!bit)) := by
-      simp [hybridDecrypt, encProd_apply, encBits_apply, undelimit_delimit_append,
-        dropDelimited_delimit_append, hctSpace keys hk kc hkc, hcorrect keys hk kc hkc, hdecD]
+      simp [-xorSymmetricCipher_decrypt, hybridDecrypt, encProd_apply, encBits_apply,
+        undelimit_delimit_append, dropDelimited_delimit_append, hctSpace keys hk kc hkc,
+        hcorrect keys hk kc hkc, hdecD]
     simp only [undelimit_encProd_encBits, dropDelimited_encProd_encBits]
     rw [hhyb, EmbeddingLike.apply_eq_iff_eq, Option.some.injEq]
     cases bit
@@ -468,13 +505,10 @@ theorem advantage_ccaOneTimeGame_xorSymmetricCipher_eq_one {n : ℕ} (hn : 1 ≤
         (SymmetricCipher.maulCCAAdversary (fun _ ct => ct.map (!·)) false id) false n))
       (ProbComp.eval (xorSymmetricCipher.ccaOneTimeGame
         (SymmetricCipher.maulCCAAdversary (fun _ ct => ct.map (!·)) false id) true n)) = 1 := by
-  have hct : xorSymmetricCipher.CiphertextLengthLE n n := by
-    intro k _ _ _ ct hct
-    simp only [xorSymmetricCipher, ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
-    simp [hct, BitString.length_listXor]
   have hside (bit : Bool) :=
     SymmetricCipher.eval_ccaOneTimeGame_maulCCAAdversary_eq_pure xorSymmetricCipher
-      (maul := fun _ ct => ct.map (!·)) false bit id (Or.inr hn) hct fun k _ ct hct' => by
+      (maul := fun _ ct => ct.map (!·)) false bit id (Or.inr hn)
+      (xorSymmetricCipher_ciphertextLengthLE n) fun k _ ct hct' => by
         simpa using xorCipher_maul_map_not hn k bit ct hct'
   rw [hside false, hside true, Game.advantage_pure_false_left]
   simp [Game.succProbability]
