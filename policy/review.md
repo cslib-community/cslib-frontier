@@ -479,8 +479,9 @@ that line is in force, `scripts/queue_pr.py` refuses every other PR. A line bind
 hours after it is posted and is renewed with a fresh one. The freeze ends when `until` passes,
 when its owner posts `FREEZE-RELEASED by=<id> reason=<text>` (`queue_freeze.py release`; from the
 maintainer's own account, `by=maintainer` ends any freeze), or when the holder is closed or
-merged. `release` posts nothing for an id that is neither the owner nor the maintainer, and
-removes the label only once no freeze is left in force. An issue can hold a freeze for a reason that has no PR, such as a CI outage. These lines
+merged. `release` posts nothing for an id that is neither the owner nor the maintainer. The
+label only makes the holder discoverable and stays until the holder closes: without a line in
+force it freezes nothing, and removing it could hide a freeze started at the same moment. An issue can hold a freeze for a reason that has no PR, such as a CI outage. These lines
 follow the [record conventions](#verdicts-claims-and-holds) and count only from accounts with
 write access.
 
@@ -499,8 +500,7 @@ write access.
   queue, and its author repairs and requeues it after the landing. That cost to the displaced
   entries is the accepted price of the landing.
 - **Keep it short.** Freeze when the head is approved and ready to land, not while it is still
-  in review, and release it as soon as the landing succeeds or is abandoned. Coordinators sweep
-  `queue-freeze` labels without a line in force.
+  in review, and release it as soon as the landing succeeds or is abandoned.
 
 ### Restacks
 
