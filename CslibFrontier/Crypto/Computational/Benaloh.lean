@@ -363,10 +363,6 @@ private theorem totient_eq (P : BenalohParams) : P.totient = P.modulus.totient :
 private theorem card_units (P : BenalohParams) : Fintype.card (ZMod P.modulus)ˣ = P.totient := by
   rw [ZMod.card_units_eq_totient, ← P.totient_eq]
 
-private theorem totient_pos (P : BenalohParams) : 0 < P.totient := by
-  rw [← P.card_units]
-  exact Fintype.card_pos
-
 private theorem r_dvd_totient (P : BenalohParams) : P.r ∣ P.totient :=
   dvd_mul_of_dvd_left P.r_dvd_p_sub_one (P.q - 1)
 

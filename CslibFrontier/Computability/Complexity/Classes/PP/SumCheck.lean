@@ -216,6 +216,14 @@ private def clausePoly (vs : List ℕ) (x : ℕ → R) (c : Clause ℕ) : R :=
 def cnfPoly (vs : List ℕ) (x : ℕ → R) (φ : CNF ℕ) : R :=
   (φ.map (clausePoly vs x)).prod
 
+/-- Definitional unfolding of `cnfPoly`. -/
+theorem cnfPoly_eq (vs : List ℕ) (x : ℕ → R) (φ : CNF ℕ) :
+    cnfPoly vs x φ =
+      (φ.map fun c =>
+        1 - (c.map fun l => if l.2 then 1 - x (vs.idxOf l.1) else x (vs.idxOf l.1)).prod).prod := by
+  unfold cnfPoly clausePoly falsLitPoly
+  rfl
+
 private theorem falsLitPoly_congr {vs : List ℕ} {x y : ℕ → R} {l : Literal ℕ}
     (h : x (vs.idxOf l.1) = y (vs.idxOf l.1)) :
     falsLitPoly vs x l = falsLitPoly vs y l := by
@@ -280,6 +288,17 @@ private def pointOfPrefix (r : List R) (b : List Bool) (i : ℕ) : R :=
 def partialSum (φ : CNF ℕ) (r : List R) : R :=
   ∑ b : Fin (φ.numVars - r.length) → Bool,
     cnfPoly φ.distinctVars (pointOfPrefix r (List.ofFn b)) φ
+
+/-- Definitional unfolding of `partialSum`. -/
+theorem partialSum_eq (φ : CNF ℕ) (r : List R) :
+    partialSum φ r =
+      ∑ b : Fin (φ.numVars - r.length) → Bool,
+        cnfPoly φ.distinctVars
+          (fun i =>
+            if i < r.length then r.getD i 0
+            else if (List.ofFn b).getD (i - r.length) false then 1 else 0) φ := by
+  unfold partialSum pointOfPrefix
+  rfl
 
 /-- Substituting `Polynomial.X` at position `j` and constants `pt i` elsewhere. -/
 private noncomputable def ptPoly (j : ℕ) (pt : ℕ → R) (i : ℕ) : Polynomial R :=

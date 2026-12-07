@@ -9,12 +9,9 @@ module
 
 public import CslibFrontier.DataStructure.ObliviousSequence
 public import CslibFrontier.Probability.KWiseIndependent.Coupling
-import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.Map
 import CslibFrontier.Probability.PMF.Support
-import CslibFrontier.Probability.Uniform
 
 /-!
 # Multi-Epoch Hash-Family Oblivious-Sequence Specifications
