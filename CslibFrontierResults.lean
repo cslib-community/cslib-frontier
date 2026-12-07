@@ -146,6 +146,7 @@ import CslibFrontierResults.Entries.PolynomialHashing
 import CslibFrontierResults.Entries.AlmanWilliamsRigidity
 import CslibFrontierResults.Entries.LocalGoldreichLevin
 import CslibFrontierResults.Entries.EXPCollapse
+import CslibFrontierResults.Entries.LocalityUpperBounds
 import CslibFrontierResults.Entries.ODonnellPTFSparsity
 import CslibFrontierResults.Entries.ODonnellPeres
 import CslibFrontierResults.Entries.TwoProverNEXP
