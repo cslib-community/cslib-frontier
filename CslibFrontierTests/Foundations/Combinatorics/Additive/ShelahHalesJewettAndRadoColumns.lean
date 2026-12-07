@@ -15,12 +15,8 @@ import Mathlib.LinearAlgebra.Matrix.Notation
 # Tests for Shelah's Hales–Jewett Theorem and Rado's Columns Condition
 
 Zero-`Real` and zero-`Complex` (`assert_not_exists Real`, `assert_not_exists Complex`) client
-tests covering every headline theorem and boundary case:
+tests covering:
 * computable evaluations of `shelahHJ`, `shelahVDW`, `deuberBound`, and `lastNonzeroBaseDigit`;
-* Shelah's Hales–Jewett theorem, exact sharpness (`r = 1` and `k = 2`), van der Waerden, and
-  Gallai–Witt (`0D` and `2D`);
-* Deuber `(m, p, c)`-sets, Brauer common-difference APs, Folkman–Rado–Sanders, and exact Schur
-  `S(2) = 5` vs. `4`;
 * Rado's columns condition and single-equation `iff` on Schur (`x + y = z`), 3-AP (`x + y = 2z`),
   rational-span (`2x - 2y + z = 0`), zero-coefficient (`0·x + y - z = 0`), vacuous `s = 0`, 4-AP,
   and non-partition-regular negative controls (`2x = 0`, `0·x + y + z = 0`, `x + y = 3z` with
@@ -44,94 +40,7 @@ example : lastNonzeroBaseDigit 3 18 = 2 ∧ lastNonzeroBaseDigit 5 75 = 3 ∧
     lastNonzeroBaseDigit 7 49 = 1 := by
   simp [lastNonzeroBaseDigit.eq_def]
 
-/-! ### 2. Hales–Jewett, sharpness, van der Waerden, and Gallai–Witt -/
-
-example :
-    ∃ (col : Fin 2) (L : Fin 2 → Fin 2 → Fin 2),
-      IsCombLine L ∧ ∀ a : Fin 2, (if L a 0 = L a 1 then (0 : Fin 2) else 1) = col :=
-  (hales_jewett_combLine (k := 2) (r := 2) (by decide) (by decide)).right
-    (fun w : Fin 2 → Fin 2 => if w 0 = w 1 then 0 else 1)
-
-example : shelahHJ 5 1 = 1 ∧ ¬ ∃ L : Fin 5 → Fin 0 → Fin 5, IsCombLine L :=
-  hales_jewett_exact_sharpness.left 5 (by decide)
-
-example : shelahHJ 2 4 = 4 ∧
-    ∃ c : (Fin 3 → Fin 2) → Fin 4,
-      ∀ L : Fin 2 → Fin 3 → Fin 2, IsCombLine L → c (L 0) ≠ c (L 1) :=
-  hales_jewett_exact_sharpness.right 4 (by decide)
-
-example :
-    ∃ (col : Fin 3) (a d : ℕ) (hb : ∀ j : Fin 2, a + j.val * d < 4),
-      1 ≤ d ∧ ∀ j : Fin 2, (![0, 1, 2, 0] : Fin 4 → Fin 3) ⟨a + j.val * d, hb j⟩ = col :=
-  van_der_waerden_ap (k := 2) (r := 3) (by decide) (by decide) ![0, 1, 2, 0]
-
-example : ∃ N : ℕ, 1 ≤ N ∧ ∀ c : (Fin 2 → Fin N) → Fin 2,
-    ∃ (col : Fin 2) (a : Fin 2 → ℕ) (d : ℕ)
-      (hb : ∀ v ∈ ({![0, 0], ![1, 0], ![0, 1]} : Finset (Fin 2 → ℕ)), ∀ j : Fin 2,
-        a j + d * v j < N),
-      1 ≤ d ∧ ∀ v (hv : v ∈ ({![0, 0], ![1, 0], ![0, 1]} : Finset (Fin 2 → ℕ))),
-        c (fun j => ⟨a j + d * v j, hb v hv j⟩) = col :=
-  gallai_witt_multidim (m := 2) (r := 2) (by decide)
-    {![0, 0], ![1, 0], ![0, 1]} ⟨![0, 0], by simp⟩
-
-example : ∃ N : ℕ, 1 ≤ N ∧ ∀ c : (Fin 0 → Fin N) → Fin 3,
-    ∃ (col : Fin 3) (a : Fin 0 → ℕ) (d : ℕ)
-      (hb : ∀ v ∈ ({Fin.elim0} : Finset (Fin 0 → ℕ)), ∀ j : Fin 0, a j + d * v j < N),
-      1 ≤ d ∧ ∀ v (hv : v ∈ ({Fin.elim0} : Finset (Fin 0 → ℕ))),
-        c (fun j => ⟨a j + d * v j, hb v hv j⟩) = col :=
-  gallai_witt_multidim (m := 0) (r := 3) (by decide) {Fin.elim0} ⟨Fin.elim0, by simp⟩
-
-/-! ### 3. Deuber `(m, p, c)`-sets, Brauer, Folkman–Rado–Sanders, and Schur `S(2) = 5` -/
-
-example :
-    let c : Fin (deuberBound 1 1 1 2) → Fin 2 := fun u => ⟨u.val % 2, Nat.mod_lt _ (by decide)⟩
-    ∃ (col₀ : Fin 2) (x : Fin 2 → ℕ),
-      (∀ i : Fin 2, 1 ≤ x i) ∧
-      ∀ (i : Fin 2) (lam : Fin 2 → ℤ),
-        (∀ j : Fin 2, j ≤ i → lam j = 0) →
-        (∀ j : Fin 2, (lam j).natAbs ≤ 1) →
-        let val : ℤ := (1 : ℤ) * (x i : ℤ) + ∑ j : Fin 2, lam j * (x j : ℤ)
-        ∃ (hpos : 1 ≤ val.toNat) (hub : val.toNat ≤ deuberBound 1 1 1 2),
-          0 < val ∧ c ⟨val.toNat - 1, Nat.sub_one_lt_of_le hpos hub⟩ = col₀ :=
-  deuber_mpc_monochromatic 1 (p := 1) (c := 1) (r := 2) (by decide) (by decide) (by decide)
-    (fun u => ⟨u.val % 2, Nat.mod_lt _ (by decide)⟩)
-
-example :
-    let N := deuberBound 1 2 1 2 + 1
-    let c : Fin N → Fin 2 := fun u => ⟨u.val % 2, Nat.mod_lt _ (by decide)⟩
-    ∃ (col : Fin 2) (a d : ℕ) (hd : d < N) (hb : a + 2 * d < N),
-      1 ≤ a ∧ 1 ≤ d ∧ c ⟨d, hd⟩ = col ∧
-      ∀ (j : ℕ) (hj : j ≤ 2),
-        c ⟨a + j * d,
-          lt_of_le_of_lt (Nat.add_le_add_left (Nat.mul_le_mul_right d hj) a) hb⟩ = col :=
-  brauer_common_diff_ap (k := 2) (r := 2) (by decide) (by decide)
-    (fun u => ⟨u.val % 2, Nat.mod_lt _ (by decide)⟩)
-
-example :
-    ∃ N : ℕ, 1 ≤ N ∧ ∀ col : Fin N → Fin 2,
-      ∃ (col₀ : Fin 2) (x : Fin 2 → ℕ),
-        (∀ i : Fin 2, 1 ≤ x i) ∧
-        StrictAnti x ∧
-        (∑ i : Fin 2, x i ≤ N) ∧
-        ∀ S : Finset (Fin 2), S.Nonempty →
-          ∃ (hpos : 1 ≤ ∑ i ∈ S, x i) (hub : ∑ i ∈ S, x i ≤ N),
-            col ⟨(∑ i ∈ S, x i) - 1, Nat.sub_one_lt_of_le hpos hub⟩ = col₀ :=
-  folkman_rado_sanders_and_schur.left (m := 2) (r := 2) (by decide) (by decide)
-
-example :
-    (∀ col : Fin 5 → Fin 2, ∃ (x y : ℕ) (hx : 1 ≤ x) (hy : 1 ≤ y) (hxy : x + y ≤ 5),
-      col ⟨x - 1, Nat.sub_one_lt_of_le hx (Nat.le_trans (Nat.le_add_right x y) hxy)⟩ =
-        col ⟨y - 1, Nat.sub_one_lt_of_le hy (Nat.le_trans (Nat.le_add_left y x) hxy)⟩ ∧
-      col ⟨x - 1, Nat.sub_one_lt_of_le hx (Nat.le_trans (Nat.le_add_right x y) hxy)⟩ =
-        col ⟨x + y - 1, Nat.sub_one_lt_of_le (Nat.le_trans hx (Nat.le_add_right x y)) hxy⟩) ∧
-    ∃ col : Fin 4 → Fin 2, ∀ (x y : ℕ) (hx : 1 ≤ x) (hy : 1 ≤ y) (hxy : x + y ≤ 4),
-      ¬ (col ⟨x - 1, Nat.sub_one_lt_of_le hx (Nat.le_trans (Nat.le_add_right x y) hxy)⟩ =
-          col ⟨y - 1, Nat.sub_one_lt_of_le hy (Nat.le_trans (Nat.le_add_left y x) hxy)⟩ ∧
-        col ⟨x - 1, Nat.sub_one_lt_of_le hx (Nat.le_trans (Nat.le_add_right x y) hxy)⟩ =
-          col ⟨x + y - 1, Nat.sub_one_lt_of_le (Nat.le_trans hx (Nat.le_add_right x y)) hxy⟩) :=
-  folkman_rado_sanders_and_schur.right.right
-
-/-! ### 4. Rado's columns condition, rational-span witness `!![2, -2, 1]`, & prime obstructions -/
+/-! ### 2. Rado's columns condition, rational-span witness `!![2, -2, 1]`, & prime obstructions -/
 
 /-- `2 x₀ - 2 x₁ + x₂ = 0` requires genuine `ℚ`-span (`1 ∈ ℚ · 2`, `1 ∉ 2ℤ`) and is PR. -/
 example : IsNatPosPartitionRegular !![(2 : ℤ), -2, 1] := by

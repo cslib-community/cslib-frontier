@@ -12,14 +12,9 @@ public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Algebra.Field.Rat
 public import Mathlib.Algebra.Module.Pi
 public import Mathlib.Algebra.Module.Submodule.Defs
-public import Mathlib.Data.Fin.Basic
 public import Mathlib.Data.Finset.Basic
-public import Mathlib.Data.Finset.Disjoint
-public import Mathlib.Data.Finset.Filter
 public import Mathlib.Data.Fintype.Basic
 public import Mathlib.Data.Fintype.BigOperators
-public import Mathlib.Data.Int.Basic
-public import Mathlib.Data.Int.NatAbs
 public import Mathlib.Data.Matrix.Basic
 public import Mathlib.Data.Matrix.Mul
 public import Mathlib.Data.Nat.Factorial.Basic
@@ -29,8 +24,11 @@ public import Mathlib.LinearAlgebra.Span.Defs
 
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Data.Fin.Basic
 import Mathlib.Data.Fin.Tuple.Basic
 import Mathlib.Data.Finset.Card
+import Mathlib.Data.Finset.Disjoint
+import Mathlib.Data.Finset.Filter
 import Mathlib.Data.Finset.Image
 import Mathlib.Data.Finset.Insert
 import Mathlib.Data.Finset.Lattice.Fold
@@ -44,7 +42,9 @@ import Mathlib.Data.Fintype.Pigeonhole
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Prod
 import Mathlib.Data.Fintype.Sigma
+import Mathlib.Data.Int.Basic
 import Mathlib.Data.Int.ModEq
+import Mathlib.Data.Int.NatAbs
 import Mathlib.Data.Nat.GCD.Basic
 import Mathlib.Data.Nat.ModEq
 import Mathlib.Data.Nat.Prime.Infinite
