@@ -38,16 +38,6 @@ open scoped BigOperators Finset
 
 variable {n : ℕ} {Y : Type*} [Fintype Y]
 
-private theorem expect_comp_eq_sum_fiber (draw : Y → PartialAssignment (Fin n))
-    (cost : PartialAssignment (Fin n) → ℚ≥0) :
-    (𝔼 y, cost (draw y)) = ∑ ρ, (𝔼 y, if draw y = ρ then (1 : ℚ≥0) else 0) * cost ρ := by
-  classical
-  have h (y : Y) : cost (draw y) = ∑ ρ, (if draw y = ρ then (1 : ℚ≥0) else 0) * cost ρ := by
-    simp [ite_mul]
-  simp_rw [h]
-  rw [Finset.expect_sum_comm]
-  simp_rw [Finset.expect_mul]
-
 private theorem sum_mul_by_freeCount (cost : PartialAssignment (Fin n) → ℚ≥0) (w : ℕ → ℚ≥0) :
     ∑ ρ : PartialAssignment (Fin n), w #ρ.free * cost ρ =
       ∑ k ∈ range (n + 1), w k * ∑ ρ ∈ PartialAssignment.withFree (Fin n) k, cost ρ := by

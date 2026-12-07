@@ -7,9 +7,9 @@ Authors: Uladzislau Artsemyeu
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.PseudorandomShrinkage
-import CslibFrontier.Foundations.Data.Finset.Expect
+import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Order.BigOperators.Expect
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
@@ -36,11 +36,8 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Cslib.BitString Function Finset
+open Cslib.Circuits.Formula.Hastad (coordWeight rpWeight rpExpect)
 open scoped BigOperators Finset
-
-private noncomputable abbrev rpWeight {n : ℕ} := @_root_.Cslib.Circuits.Formula.Hastad.rpWeight n
-private noncomputable abbrev rpExpect {n : ℕ} := @_root_.Cslib.Circuits.Formula.Hastad.rpExpect n
-private noncomputable abbrev coordWeight := _root_.Cslib.Circuits.Formula.Hastad.coordWeight
 
 private theorem expect_decode_sum_eq_one {Y : Type*} [Fintype Y] [Nonempty Y]
     (decode : Y → Option Bool) {p q : ℚ≥0}
@@ -67,16 +64,6 @@ private theorem expect_decode_sum_eq_one {Y : Type*} [Fintype Y] [Nonempty Y]
       _ = 1 := by simp_rw [hpoint]; exact Fintype.expect_const _
   have hsumR : (p : ℝ) + (q : ℝ) + (q : ℝ) = 1 := by exact_mod_cast hsum
   linarith
-
-private theorem expect_comp_eq_sum_fiber_real {n : ℕ} {Y : Type*} [Fintype Y]
-    (draw : Y → PartialAssignment (Fin n)) (cost : PartialAssignment (Fin n) → ℝ) :
-    (𝔼 y, cost (draw y)) = ∑ ρ, (𝔼 y, if draw y = ρ then (1 : ℝ) else 0) * cost ρ := by
-  classical
-  have h (y : Y) : cost (draw y) = ∑ ρ, (if draw y = ρ then (1 : ℝ) else 0) * cost ρ := by
-    simp [ite_mul]
-  simp_rw [h]
-  rw [Finset.expect_sum_comm]
-  simp_rw [Finset.expect_mul]
 
 private theorem expect_decode_fiber_eq_rpWeight {n : ℕ} {Y : Type*} [Fintype Y] [Nonempty Y]
     (decode : Y → Option Bool) {p q : ℚ≥0}
@@ -106,11 +93,11 @@ private theorem expect_decode_fiber_eq_rpWeight {n : ℕ} {Y : Type*} [Fintype Y
   | none =>
     have hpR : (𝔼 y, if decode y = none then (1 : ℝ) else 0) = (p : ℝ) := by
       simpa [Fintype.expect_eq_sum_div_card] using congrArg ((↑) : ℚ≥0 → ℝ) hp
-    simpa [coordWeight, _root_.Cslib.Circuits.Formula.Hastad.coordWeight] using hpR
+    simpa [coordWeight] using hpR
   | some b =>
     have hqbR : (𝔼 y, if decode y = some b then (1 : ℝ) else 0) = (q : ℝ) := by
       simpa [Fintype.expect_eq_sum_div_card] using congrArg ((↑) : ℚ≥0 → ℝ) (hq b)
-    simpa [coordWeight, _root_.Cslib.Circuits.Formula.Hastad.coordWeight, hqR] using hqbR
+    simpa [coordWeight, hqR] using hqbR
 
 private theorem log_term_le_sq {k : ℕ} (hk : 1 ≤ k) (L : ℝ) :
     Real.logb 2 (max 2 (min ((2 : ℝ) ^ k) L)) *
@@ -131,11 +118,9 @@ private theorem log_term_le_sq {k : ℕ} (hk : 1 ≤ k) (L : ℝ) :
     rw [← Real.rpow_natCast (2 : ℝ) k,
       Real.logb_rpow (by norm_num : (0 : ℝ) < 2) (by norm_num : (2 : ℝ) ≠ 1)] at hlog
     exact hlog
-  have hk_ge1 : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-  have hM_sq : M ≤ (k : ℝ) ^ 2 := by nlinarith
   have hsqrt : Real.sqrt M ≤ (k : ℝ) := by
     calc Real.sqrt M
-      _ ≤ Real.sqrt ((k : ℝ) ^ 2) := Real.sqrt_le_sqrt hM_sq
+      _ ≤ Real.sqrt ((k : ℝ) ^ 2) := Real.sqrt_le_sqrt (by cast_nlinarith [hk])
       _ = (k : ℝ) := Real.sqrt_sq (by positivity)
   nlinarith [Real.sqrt_nonneg M]
 
@@ -162,7 +147,7 @@ private theorem expect_formulaSize_comp_independent_hastad_le {n k : ℕ} (hk : 
     let cost : PartialAssignment (Fin n) → ℝ := fun ρ =>
       (formulaSize (F.eval interpretation ∘ ρ.fill) : ℝ)
     change (𝔼 y : Fin n → Y, cost (draw y)) = _
-    rw [expect_comp_eq_sum_fiber_real draw cost]
+    rw [expect_comp_eq_sum_fiber draw cost]
     refine Finset.sum_congr rfl fun ρ _ => ?_
     rw [expect_decode_fiber_eq_rpWeight decode hp hq ρ]
   rw [hrp]
@@ -177,63 +162,23 @@ private theorem expect_formulaSize_comp_independent_hastad_le {n k : ℕ} (hk : 
     nlinarith [hs]
   have hp2 : (p : ℝ) ^ 2 = 1 / (2 : ℝ) ^ (2 * k) := by
     rw [hpR, inv_pow, ← pow_mul, mul_comm k 2, one_div]
-  have hk2 : (1 : ℝ) ≤ (k : ℝ) ^ 2 := by
-    have : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    nlinarith
   have hcoef : 12000 * (p : ℝ) ^ 2 * (F.leafSize : ℝ) *
       Real.logb 2 (max 2 (min (1 / (p : ℝ)) (F.leafSize : ℝ))) *
       Real.sqrt (Real.logb 2 (max 2 (min (1 / (p : ℝ)) (F.leafSize : ℝ)))) ≤
       (12000 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) := by
     rw [hinv]
-    calc 12000 * (p : ℝ) ^ 2 * (F.leafSize : ℝ) *
-          Real.logb 2 (max 2 (min ((2 : ℝ) ^ k) (F.leafSize : ℝ))) *
-          Real.sqrt (Real.logb 2 (max 2 (min ((2 : ℝ) ^ k) (F.leafSize : ℝ))))
-      _ = 12000 * (p : ℝ) ^ 2 * (F.leafSize : ℝ) *
-          (Real.logb 2 (max 2 (min ((2 : ℝ) ^ k) (F.leafSize : ℝ))) *
-            Real.sqrt (Real.logb 2 (max 2 (min ((2 : ℝ) ^ k) (F.leafSize : ℝ))))) := by ring
-      _ ≤ 12000 * (p : ℝ) ^ 2 * (F.leafSize : ℝ) * (k : ℝ) ^ 2 := by gcongr
+    calc _ ≤ 12000 * (p : ℝ) ^ 2 * (F.leafSize : ℝ) * (k : ℝ) ^ 2 := by
+          rw [mul_assoc (12000 * (p : ℝ) ^ 2 * (F.leafSize : ℝ))]; gcongr
       _ = (12000 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) := by rw [hp2]; ring
   have h1k : (p : ℝ) ^ 2 * (F.leafSize : ℝ) ≤
       ((k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) := by
     rw [hp2]
-    have hmul : (1 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) ≤
-        ((k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) := by gcongr
-    exact hmul
-  have hsum_coef :
-      (12000 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) +
-        ((k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) =
+    have hk2 : (1 : ℝ) ≤ (k : ℝ) ^ 2 := by cast_nlinarith [hk]
+    gcongr
+  have hsum_coef : (12000 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) +
+      ((k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) =
       (12001 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (F.leafSize : ℝ) := by ring
   linarith [hsh, hcoef, ham, h1k, hsum_coef]
-
-private theorem BlockTree.expect_restrictedCost_hastad_le {n k : ℕ} (hk : 1 ≤ k)
-    {Y : Type*} [Fintype Y] [Nonempty Y] (decode : Y → Option Bool) {q : ℚ≥0}
-    (hp : (𝔼 y, if decode y = none then (1 : ℚ≥0) else 0) = ((2 : ℚ≥0) ^ k)⁻¹)
-    (hq : ∀ b : Bool, (𝔼 y, if decode y = some b then (1 : ℚ≥0) else 0) = q)
-    (T : BlockTree n) :
-    (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ)) ≤
-      (24002 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (T.origLeaves : ℝ) +
-        2 * (T.numBlocks : ℝ) := by
-  let c : ℝ := 12001 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)
-  rw [show 24002 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k) = 2 * c by dsimp only [c]; ring]
-  have hc0 : 0 ≤ c := by dsimp only [c]; positivity
-  induction T with
-  | leaf F =>
-    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
-      Nat.cast_one, mul_one]
-    refine (expect_formulaSize_comp_independent_hastad_le hk decode hp hq F).trans ?_
-    change c * (F.leafSize : ℝ) + 1 ≤ 2 * c * (F.leafSize : ℝ) + 2
-    nlinarith [Nat.cast_nonneg (α := ℝ) F.leafSize]
-  | unary F t ih =>
-    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
-      Nat.cast_add, Nat.cast_one, Finset.expect_add_distrib]
-    have hF (b : Bool) := expect_formulaSize_comp_independent_hastad_le hk decode hp hq
-      (F.substLast (Cslib.Circuits.Formula.const b))
-    simp only [_root_.Cslib.Circuits.Formula.leafSize_substLast_const] at hF
-    linarith [hF false, hF true, ih]
-  | binary _ t₁ t₂ ih₁ ih₂ =>
-    simp only [BlockTree.restrictedCost, BlockTree.origLeaves, BlockTree.numBlocks,
-      Nat.cast_add, Finset.expect_add_distrib]
-    linarith [ih₁, ih₂]
 
 /-- For `d`-wise independent restrictions with free rate `p = 2 ^ (-k)` and `2 ^ (2 * k) ≤ d`,
 the expected De Morgan formula leaf size is at most `(24010 * k² / 2 ^ (2 * k)) * L + 2`. -/
@@ -247,68 +192,26 @@ theorem expect_formulaSize_comp_hashFill_hastad_le {n : ℕ} {ι Y : Type*} [Fin
     (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
       ((24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k)) * formulaSize f + 2 := by
   have h1d : 1 ≤ d := (Nat.one_le_pow _ 2 (by decide)).trans hd
-  obtain ⟨F, hF, hsize⟩ := exists_computes_leafSize_eq f
-  obtain ⟨T, ht, he, hl, hblocks⟩ := BlockTree.exists_blockTree_decomp h1d F
-  have heval : T.eval = f := funext fun x => (he x).trans (hF x)
-  have htreeQ :
-      (𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0)) ≤
-        (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0)) := by
-    rw [← heval, ← T.expect_restrictedCost_comp_hash_eq hh decode ht]
-    refine Finset.expect_le_expect fun i _ => ?_
-    exact_mod_cast T.formulaSize_restrict_le_sum ht _
-  have hcast :
-      ((𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℚ≥0) : ℚ≥0) : ℝ) =
-        𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ) := by
-    simp only [Fintype.expect_eq_sum_div_card, ← Nat.cast_sum, NNRat.cast_div, NNRat.cast_natCast]
-  have htreeR :
-      ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
-          ℝ) ≤
-        (24002 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (T.origLeaves : ℝ) +
-          2 * (T.numBlocks : ℝ) := by
-    have h1 :
-        ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
-            ℝ) ≤
-          (𝔼 y : Fin n → Y, (T.restrictedCost (fun j => decode (y j)) : ℝ)) := by
-      rw [← hcast]
-      exact_mod_cast htreeQ
-    exact h1.trans (T.expect_restrictedCost_hastad_le hk decode hp hq)
-  rw [hl, hsize] at htreeR
-  have hcount : (d : ℝ) * (T.numBlocks : ℝ) ≤ 4 * (formulaSize f : ℝ) + (d : ℝ) := by
-    rw [hsize] at hblocks
-    exact_mod_cast hblocks
-  have hdR : (0 : ℝ) < (d : ℝ) := by exact_mod_cast h1d
-  have h2pow_le : (2 : ℝ) ^ (2 * k) ≤ (d : ℝ) := by exact_mod_cast hd
-  have hB1 : (T.numBlocks : ℝ) ≤ 4 * (formulaSize f : ℝ) / (d : ℝ) + 1 := by
-    rw [← div_self hdR.ne', ← add_div]
-    exact (le_div_iff₀ hdR).mpr (by linarith)
-  have hB2 : 4 * (formulaSize f : ℝ) / (d : ℝ) ≤
-      4 * (formulaSize f : ℝ) / (2 : ℝ) ^ (2 * k) := by
-    gcongr
-  have hB3 : 4 * (formulaSize f : ℝ) / (2 : ℝ) ^ (2 * k) =
-      4 / (2 : ℝ) ^ (2 * k) * (formulaSize f : ℝ) := by ring
-  have hB4 : 2 * (4 / (2 : ℝ) ^ (2 * k) * (formulaSize f : ℝ) + 1) =
-      8 / (2 : ℝ) ^ (2 * k) * (formulaSize f : ℝ) + 2 := by ring
-  have hB : 2 * (T.numBlocks : ℝ) ≤ 8 / (2 : ℝ) ^ (2 * k) * (formulaSize f : ℝ) + 2 := by
-    linarith [hB1, hB2, hB3, hB4]
-  have hk2 : (1 : ℝ) ≤ (k : ℝ) ^ 2 := by
-    have : (1 : ℝ) ≤ (k : ℝ) := by exact_mod_cast hk
-    nlinarith
-  have h8k : (8 : ℝ) ≤ 8 * (k : ℝ) ^ 2 := by nlinarith
-  have h8 : (8 : ℝ) / (2 : ℝ) ^ (2 * k) * (formulaSize f : ℝ) ≤
-      (8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (formulaSize f : ℝ) := by
-    have hL0 : (0 : ℝ) ≤ (formulaSize f : ℝ) := Nat.cast_nonneg _
-    have hpow0 : (0 : ℝ) < (2 : ℝ) ^ (2 * k) := by positivity
-    exact mul_le_mul_of_nonneg_right (div_le_div_of_nonneg_right h8k hpow0.le) hL0
-  have hsum :
-      (24002 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (formulaSize f : ℝ) +
-        (8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (formulaSize f : ℝ) =
-      (24010 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (formulaSize f : ℝ) := by ring
+  have hind := expect_formulaSize_comp_hashFill_le_of_independent (n := n) h1d hh decode
+    (by positivity) (expect_formulaSize_comp_independent_hastad_le hk decode hp hq) f
+  have hdiv : 8 / (d : ℝ) ≤ 8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k) := by
+    have h8k : (8 : ℝ) ≤ 8 * (k : ℝ) ^ 2 := by cast_nlinarith [hk]
+    have hd_pos : (0 : ℝ) < (d : ℝ) := by exact_mod_cast h1d
+    have h2pow_le : (2 : ℝ) ^ (2 * k) ≤ (d : ℝ) := by exact_mod_cast hd
+    exact (div_le_div_of_nonneg_left (by norm_num) (by positivity) h2pow_le).trans
+      (div_le_div_of_nonneg_right h8k (by positivity))
+  have hL0 : (0 : ℝ) ≤ (formulaSize f : ℝ) := Nat.cast_nonneg _
+  have hmul := mul_le_mul_of_nonneg_right hdiv hL0
+  have hsum_eq :
+      (2 * (12001 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) +
+        8 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k)) * (formulaSize f : ℝ) =
+      24010 * (k : ℝ) ^ 2 / (2 : ℝ) ^ (2 * k) * (formulaSize f : ℝ) := by ring
   have hfinR :
       ((𝔼 i, (formulaSize (f ∘ PartialAssignment.fill (fun j => decode (h i j))) : ℚ≥0) : ℚ≥0) :
           ℝ) ≤
         (((24010 * k ^ 2 : ℚ≥0) / (2 : ℚ≥0) ^ (2 * k) * formulaSize f + 2 : ℚ≥0) : ℝ) := by
     push_cast
-    linarith [htreeR, hB, h8, hsum]
+    linarith [hind, hmul, hsum_eq]
   exact_mod_cast hfinR
 
 end Cslib.Circuits.Boolean
