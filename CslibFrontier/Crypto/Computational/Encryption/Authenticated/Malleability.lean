@@ -50,25 +50,30 @@ challenge and decrypt to `(cond target bit !bit)^n`, the challenge message itsel
 ## Main results
 
 * `Cslib.Crypto.SymmetricCipher.isOraclePPT_maulCIAdversary`,
-  `Cslib.Crypto.SymmetricCipher.isQueryBounded_maulCIAdversary`,
-  `Cslib.Crypto.SymmetricCipher.isOraclePPT_maulCCAAdversary`,
-  `Cslib.Crypto.SymmetricCipher.isQueryBounded_maulCCAAdversary`: both adversaries are oracle PPT
-  and carry fixed query budgets (`1` and `2` oracle queries) when the maul and the reply bound are
-  polynomial-time.
+  `Cslib.Crypto.SymmetricCipher.isOraclePPT_maulCCAAdversary`: both adversaries are oracle PPT
+  when the maul and the reply bound are polynomial-time.
 * `Cslib.Crypto.SymmetricCipher.eval_ciOneTimeGame_maulCIAdversary`,
   `Cslib.Crypto.SymmetricCipher.eval_ciGame_maulCIAdversary`: the forger wins with probability `1`.
 * `Cslib.Crypto.SymmetricCipher.not_oneTimeCiphertextIntegrity_of_maul`: a polynomial-time maul
   that works from some parameter on breaks one-time ciphertext integrity.
 * `Cslib.Crypto.SymmetricCipher.eval_ccaOneTimeGame_maulCCAAdversary`,
-  `Cslib.Crypto.SymmetricCipher.eval_ccaOneTimeGame_maulCCAAdversary_eq_pure`,
-  `Cslib.Crypto.SymmetricCipher.eval_ccaGame_maulCCAAdversary`: when the mauled
+  `Cslib.Crypto.SymmetricCipher.eval_ccaOneTimeGame_maulCCAAdversary_eq_pure`: when the mauled
   word decrypts to a fixed message, the distinguisher outputs the result of the Boolean test of
   that message against `target^n`, which may fail; when it decrypts to `(cond target bit !bit)^n`,
-  it outputs `bit`, and its multi-query `ccaGame` distribution matches `ccaOneTimeGame`.
-* `Cslib.Crypto.SymmetricCipher.le_ccaAdvantage_of_maul`,
+  it outputs `bit`.
+* `Cslib.Crypto.SymmetricCipher.one_le_ccaOneTimeAdvantage_add_bad_of_maul`,
   `Cslib.Crypto.SymmetricCipher.not_oneTimeINDCCA_of_maul`,
-  `Cslib.Crypto.SymmetricCipher.not_oneTimeINDCCA_of_maul_or_bad`: quantitative advantage lower
-  bound outside a bad event and asymptotic one-time CCA breaks from a polynomial-time maul.
+  `Cslib.Crypto.SymmetricCipher.not_oneTimeINDCCA_of_maul_or_bad`: quantitative one-time CCA
+  advantage lower bound outside a bad event and asymptotic one-time CCA breaks from a
+  polynomial-time maul.
+
+## Interface lemmas
+
+* `Cslib.Crypto.SymmetricCipher.isQueryBounded_maulCIAdversary`,
+  `Cslib.Crypto.SymmetricCipher.isQueryBounded_maulCCAAdversary`: fixed query budgets (`1` and `2`
+  oracle queries) holding unconditionally for every `maul` and `ctBound`.
+* `Cslib.Crypto.SymmetricCipher.eval_ccaGame_maulCCAAdversary`: multi-query `ccaGame` evaluation
+  of `maulCCAAdversary` equals `ccaOneTimeGame` evaluation for every `maul` and `ctBound`.
 
 ## References
 
@@ -109,10 +114,8 @@ theorem isQueryBounded_maulCIAdversary (maul : ℕ → List Bool → List Bool) 
     (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
     (maulCIAdversary maul bit ctBound n aux).IsQueryBounded 1 := by
   unfold maulCIAdversary
-  rw [show (1 : ℕ) = 1 + 0 from rfl]
-  refine OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0
-  rw [OracleComp.isCostBounded_map_iff]
-  exact ProbOracleComp.IsQueryBounded.query _
+  exact ((OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)).bind
+    (m := 0) fun _ => .pure _ 0
 
 private theorem singleton_contains_eq_false_of_ne {ct ct' : List Bool} (hne : ct' ≠ ct) :
     [ct].contains ct' = false := by
@@ -206,13 +209,9 @@ theorem isQueryBounded_maulCCAAdversary (maul : ℕ → List Bool → List Bool)
     (ctBound : ℕ → ℕ) (n : ℕ) (aux : List Bool) :
     (maulCCAAdversary maul target ctBound n aux).IsQueryBounded 2 := by
   unfold maulCCAAdversary
-  rw [show (2 : ℕ) = 1 + (1 + 0) from rfl]
-  refine OracleComp.IsCostBounded.bind ?_ fun _ =>
-    OracleComp.IsCostBounded.bind ?_ fun _ => OracleComp.IsCostBounded.pure _ 0
-  · rw [OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.IsQueryBounded.query _
-  · rw [OracleComp.isCostBounded_map_iff]
-    exact ProbOracleComp.IsQueryBounded.query _
+  refine .bind (m := 1) ?_ fun _ => .bind (m := 0) ?_ fun _ => .pure _ 0
+  all_goals
+    exact (OracleComp.isCostBounded_map_iff _ _ _).mpr (ProbOracleComp.IsQueryBounded.query _)
 
 /-- The joint distribution of an honest key and a ciphertext of `bit^n` under it. -/
 private noncomputable abbrev encDist (E : SymmetricCipher) (bit : Bool) (n : ℕ) :
@@ -312,7 +311,7 @@ and ciphertext `ct` of `bit^n`, `maul n ct` differs from `ct` and either decrypt
 `(cond target bit !bit)^n` or triggers `bad bit k ct`, the `ccaOneTimeGame` advantage of
 `maulCCAAdversary maul target ctBound` plus the bad-event probabilities in the two worlds is at
 least `1`. -/
-theorem le_ccaAdvantage_of_maul (E : SymmetricCipher)
+theorem one_le_ccaOneTimeAdvantage_add_bad_of_maul (E : SymmetricCipher)
     {maul : ℕ → List Bool → List Bool} (target : Bool) (ctBound : ℕ → ℕ)
     (bad : Bool → List Bool → List Bool → Bool) (n : ℕ) (hn : 1 ≤ n)
     (hctBound : E.CiphertextLengthLE n (ctBound n))
@@ -412,7 +411,7 @@ theorem not_oneTimeINDCCA_of_maul_or_bad (E : SymmetricCipher)
         let ct ← ProbComp.eval (E.encrypt n k (List.replicate n true))
         return bad n true k ct) :=
     Filter.eventually_atTop.mpr ⟨max n₀ 1, fun n hn =>
-      E.le_ccaAdvantage_of_maul target ctBound (fun bit k ct => bad n bit k ct) n
+      E.one_le_ccaOneTimeAdvantage_add_bad_of_maul target ctBound (fun bit k ct => bad n bit k ct) n
         ((le_max_right n₀ 1).trans hn) (hctBound n)
         fun bit k hk ct hct => hmaul n ((le_max_left n₀ 1).trans hn) bit k hk ct hct⟩
   exact not_negligible_const one_ne_zero (by negligible eventually hle)

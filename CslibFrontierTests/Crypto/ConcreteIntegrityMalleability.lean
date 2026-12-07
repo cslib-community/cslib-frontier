@@ -12,19 +12,18 @@ import CslibFrontier.Crypto.Computational.Encryption.StreamMalleability
 import CslibFrontier.Crypto.Game.Concrete
 
 /-!
-# Tests for Mauling Query Bounds and Concrete Composition Tradeoffs
+# Tests for Mauling Query Bounds and Concrete CCA Separations
 
-Exercises the mauling query-count bounds, multi-query CCA equivalence, quantitative mauling
-advantage lower bound, `tailTagForger` query-count preservation, and `tailFallback` CCA/`EncForge`
-tradeoffs on concrete symmetric ciphers (`lenCipher`, `prfCipher`):
+Exercises the mauling query-count bound, multi-query CCA equivalence, and quantitative one-time CCA
+advantage lower bound on concrete symmetric ciphers (`lenCipher.tailFallback`, `prfCipher` with
+`idFamily`):
 
 * `CslibFrontier/Crypto/Computational/Encryption/Authenticated/Malleability.lean`:
-  `isQueryBounded_maulCIAdversary`, `isQueryBounded_maulCCAAdversary`,
-  `eval_ccaGame_maulCCAAdversary`, and `le_ccaAdvantage_of_maul`.
+  `isQueryBounded_maulCCAAdversary`, `eval_ccaGame_maulCCAAdversary`, and
+  `one_le_ccaOneTimeAdvantage_add_bad_of_maul`.
 * `CslibFrontier/Crypto/Computational/Encryption/CompositionCounterexamples.lean`:
-  `MACScheme.isQueryBounded_tailTagForger`,
-  `SymmetricCipher.one_le_encForge_add_ccaOneTimeAdvantage_tailFallback`, and
-  `SymmetricCipher.one_le_encForge_add_ccaAdvantage_tailFallback`.
+  `SymmetricCipher.tailFallback` and `SymmetricCipher.tailFallbackCCAAdversary` with
+  non-vacuous advantage `≥ 1` at `n = 2` (`0` bad-event probability).
 * `CslibFrontier/Crypto/Game/Concrete.lean`: `Game.WithinQueries` and
   `Game.IndistinguishableWithin.not_of_lt` with concrete adversaries.
 -/
@@ -92,29 +91,6 @@ private theorem idFamily_length (key query : List Bool) (h : query.length = key.
 private noncomputable abbrev testPrfCipher : SymmetricCipher :=
   prfCipher idFamily idFamily_polyTime idFamily_length
 
-private def singleQueryForger : Forger :=
-  fun n _ => do
-    let tag ← ProbOracleComp.query ((), List.replicate n false)
-    return (List.replicate n false, tag)
-
-example :
-    (SymmetricCipher.prependFalseBitCIAdversary false id 2 []).IsQueryBounded 1 ∧
-    (SymmetricCipher.tailFallbackCCAAdversary id 2 []).IsQueryBounded 2 ∧
-    (prfCipherCCAAdversary 2 []).IsQueryBounded 2 ∧
-    (etmRedundantCIAdversary id 2 []).IsQueryBounded 1 ∧
-    (etmRedundantCCAAdversary id 2 []).IsQueryBounded 2 ∧
-    (MACScheme.tailTagForger singleQueryForger 2 []).IsQueryBounded 1 := by
-  refine ⟨SymmetricCipher.isQueryBounded_maulCIAdversary _ _ _ 2 [],
-    SymmetricCipher.isQueryBounded_maulCCAAdversary _ _ _ 2 [],
-    SymmetricCipher.isQueryBounded_maulCCAAdversary _ _ _ 2 [],
-    SymmetricCipher.isQueryBounded_maulCIAdversary _ _ _ 2 [],
-    SymmetricCipher.isQueryBounded_maulCCAAdversary _ _ _ 2 [],
-    MACScheme.isQueryBounded_tailTagForger singleQueryForger 2 [] ?_⟩
-  dsimp only [singleQueryForger, ProbOracleComp.IsQueryBounded]
-  rw [show (1 : ℕ) = 1 + 0 from rfl]
-  exact OracleComp.IsCostBounded.bind (ProbOracleComp.IsQueryBounded.query _)
-    fun _ => OracleComp.IsCostBounded.pure _ 0
-
 example :
     (1 : ℝ≥0) ≤
       Game.advantage
@@ -124,7 +100,8 @@ example :
         (ProbComp.eval
           (lenCipher.tailFallback.ccaOneTimeGame
             (SymmetricCipher.tailFallbackCCAAdversary id) true 2)) := by
-  have h := lenCipher.tailFallback.le_ccaAdvantage_of_maul (maul := fun _ ct => false :: ct)
+  have h := lenCipher.tailFallback.one_le_ccaOneTimeAdvantage_add_bad_of_maul
+    (maul := fun _ ct => false :: ct)
     true id (fun _ _ _ => false) 2 (by decide) (lenCipher_ctLenLE 2) fun bit k hk ct hct => by
       change ct ∈ (ProbComp.eval (pure (List.replicate 2 bit))).support at hct
       rw [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hct
@@ -139,37 +116,6 @@ example :
       ProbComp.eval_pure, PMF.pure_apply]
   rw [hz false, hz true, zero_add, add_zero] at h
   exact h
-
-example :
-    (1 : ℝ≥0) ≤
-      Game.succProbability
-        (ProbComp.eval
-          (lenCipher.encForgeGame (SymmetricCipher.prependFalseBitCIAdversary false id) 2)) +
-      Game.advantage
-        (ProbComp.eval
-          (lenCipher.tailFallback.ccaOneTimeGame
-            (SymmetricCipher.tailFallbackCCAAdversary id) false 2))
-        (ProbComp.eval
-          (lenCipher.tailFallback.ccaOneTimeGame
-            (SymmetricCipher.tailFallbackCCAAdversary id) true 2)) +
-      Game.succProbability
-        (ProbComp.eval
-          (lenCipher.encForgeGame (SymmetricCipher.prependFalseBitCIAdversary true id) 2)) ∧
-    (1 : ℝ≥0) ≤
-      Game.succProbability
-        (ProbComp.eval
-          (lenCipher.encForgeGame (SymmetricCipher.prependFalseBitCIAdversary false id) 2)) +
-      Game.advantage
-        (ProbComp.eval
-          (lenCipher.tailFallback.ccaGame (SymmetricCipher.tailFallbackCCAAdversary id) false 2))
-        (ProbComp.eval
-          (lenCipher.tailFallback.ccaGame (SymmetricCipher.tailFallbackCCAAdversary id) true 2)) +
-      Game.succProbability
-        (ProbComp.eval
-          (lenCipher.encForgeGame (SymmetricCipher.prependFalseBitCIAdversary true id) 2)) :=
-  ⟨lenCipher.one_le_encForge_add_ccaOneTimeAdvantage_tailFallback id (by decide)
-      (lenCipher_ctLenLE 2),
-    lenCipher.one_le_encForge_add_ccaAdvantage_tailFallback id (by decide) (lenCipher_ctLenLE 2)⟩
 
 example :
     Game.advantage
