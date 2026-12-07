@@ -2769,6 +2769,7 @@ public import CslibFrontier.Computability.Complexity.ImmermanVardi.Machine
 public import CslibFrontier.Computability.Circuit.Arithmetic.VandermondeDictionary
 public import CslibFrontier.Computability.Complexity.Classes.Padding.Tally
 public import CslibFrontier.DataStructure.ApproximateMembership.QuotientFilter.Basic
+public import CslibFrontier.Algorithms.Lean.Query.ThreeSum.LinearDecisionTree
 public import CslibFrontier.Crypto.Primitives.ByteString.Blocks
 public import CslibFrontier.Computability.GenericRAM.Native.Combinators
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelStackLoop
@@ -3058,6 +3059,7 @@ public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.TreeDecomposit
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.WordMachines
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.SaksZhou.SweepSize
 public import CslibFrontier.Computability.Circuit.Boolean.KarchmerWigderson
+public import CslibFrontier.Algorithms.Lean.LCP.MurtyLemkeTrap
 public import CslibFrontier.Languages.CombinatoryLogic.KleeneFirstModel
 public import CslibFrontier.Foundations.Probability.Gaussian.Discrete
 public import CslibFrontier.Crypto.Computational.Homomorphic.GSW.DepthParameters.Security
@@ -10400,6 +10402,7 @@ public import CslibFrontier.Probability.Entropy.Pi
 public import CslibFrontier.Computability.Complexity.Problems.NCL.HWord.TM0Decode
 public import CslibFrontier.Logics.Propositional.QBF.Assignment
 public import CslibFrontier.Foundations.Quantum.JordanProjectors
+public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.FredmanMinPlus
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BoxProduct.Tile
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.BoundedSearch
 public import CslibFrontier.Computability.Machines.ReadMachine.StepMachine
