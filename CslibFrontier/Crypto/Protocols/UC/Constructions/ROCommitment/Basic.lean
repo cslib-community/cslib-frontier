@@ -43,9 +43,8 @@ exact-equivalence proof for `C = {0, 1}` (`eval_exec_roCommit_corruptBoth`).
   `Cslib.Crypto.Protocols.UC.roCommitSim_polyBounded`: constant polynomial call budgets.
 * `Cslib.Crypto.Protocols.UC.closeEval_real_inl_pure`,
   `Cslib.Crypto.Protocols.UC.closeEval_real_inl_commit`,
-  `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`,
-  `Cslib.Crypto.Protocols.UC.closeEval_ideal_inl`: single-step evaluation laws of the
-  real and of the ideal execution, shared by the proofs for the corruption sets.
+  `Cslib.Crypto.Protocols.UC.closeEval_real_deliverOpen_query`: single-step evaluation laws of the
+  real execution, shared by the proofs for the corruption sets.
 * `Cslib.Crypto.Protocols.UC.roCommitProtocol_preserves_secParam`: every step of the real
   execution keeps the security parameter stored in the state of the random oracle.
 * `Cslib.Crypto.Protocols.UC.eval_exec_roCommit_corruptBoth`: exact equivalence for `C = {0, 1}`.
@@ -361,18 +360,11 @@ def roCommitSim (saltBits outBits : ℕ → ℕ) : ROCommitSim :=
 private theorem simROEval_isQueryBounded (outBits : ℕ → ℕ) (κ : ℕ) (q : ROCommitQuery)
     (s : ROCommitSimState) :
     OracleComp.IsQueryBounded ((simROEval outBits κ q).run s) 1 := by
-  change OracleComp.IsQueryBounded
-    (ProbOracleComp.sample (memoize (fun _ => dyadicSample outBits κ) q s.cache) >>= _) 1
-  cases h : s.cache.lookup q with
-  | some v =>
-    rw [memoize_of_some _ _ _ _ h]
-    exact ((Machine.isQueryBounded_sample (OracleComp.IsCostBounded.pure _ 0)).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0).mono (by omega)
-  | none =>
-    rw [memoize_of_none _ _ _ h]
-    exact ((Machine.isQueryBounded_sample ((dyadicSample_isQueryBounded outBits κ).bind (m := 0)
-      fun _ => OracleComp.IsCostBounded.pure _ 0)).bind (m := 0) fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  dsimp only [simROEval, StateT.run]
+  exact (Machine.isQueryBounded_sample
+    (OracleComp.IsCostBounded.memoize _ q s.cache
+      (dyadicSample_isQueryBounded outBits κ))).bind
+        fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- `roCommitSim` has unconditional polynomial call budget `3` across all corruption sets. -/
 theorem roCommitSim_polyBounded (saltBits outBits : ℕ → ℕ) :
@@ -857,17 +849,6 @@ theorem closeEval_real_deliverOpen_query (saltBits outBits : ℕ → ℕ) (κ : 
   erw [Function.comp_apply]
   erw [Machine.runFrom_pure, Machine.closeEval_pure, PMF.pure_map, PMF.pure_map]
   simp only [Option.some.injEq]
-  rfl
-
-/-- Evaluating an honest-party input on `execMachine fcom.toProtocol (roCommitSim ...)`
-reduces directly to `fcom.onInput`. -/
-theorem closeEval_ideal_inl (saltBits outBits : ℕ → ℕ) (κ : ℕ) (C : Finset (Fin 2))
-    {i : Fin 2} (hi : i ∉ C) (x : CommitmentInput) (s : ROCommitSimState) (sF : CommitmentState) :
-    Machine.closeEval (((execMachine fcom.toProtocol (roCommitSim saltBits outBits) κ C).handle
-        (.inl (i, x))).run (s, sF)) =
-      (((fcom.onInput i x).run sF).eval).map fun (r, sF') => (r, (s, sF')) := by
-  erw [execMachine_handle_inl_of_notMem _ _ _ _ hi, Machine.closeEval_map]
-  erw [closeEval_toProtocol_inl]
   rfl
 
 /-! ### Case `C = {0, 1}`: exact equivalence -/

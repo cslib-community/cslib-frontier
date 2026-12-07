@@ -12,8 +12,6 @@ public import CslibFrontier.GameTheory.Strategic.NoRegret
 public import CslibFrontier.MachineLearning.OnlineLearning.Hedge
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Sqrt
 import Mathlib.Algebra.BigOperators.Field
-import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.LinearCombination
 import Mathlib.Tactic.Linarith
 
 /-!

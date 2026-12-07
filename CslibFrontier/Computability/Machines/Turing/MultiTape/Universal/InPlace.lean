@@ -16,7 +16,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Sp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.Transducer
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
 
 /-!
@@ -231,6 +230,28 @@ public theorem inputSymbol_scan (x : List ℕ) (p : ℕ) :
 the countdown and the symbol read so far. -/
 public abbrev St := (Desc × SCfg) × (ℕ × ℕ × ℕ)
 
+namespace St
+
+/-- The description of the simulated machine. -/
+public abbrev desc (s : St) : Desc := s.1.1
+
+/-- The simulated configuration. -/
+public abbrev cfg (s : St) : SCfg := s.1.2
+
+/-- The number of steps left in the simulation. -/
+public abbrev stepsLeft (s : St) : ℕ := s.2.1
+
+/-- The `(countdown, cur)` pair updated by `scan`. -/
+public abbrev scanState (s : St) : ℕ × ℕ := s.2.2
+
+/-- The countdown to the symbol under the input head. -/
+public abbrev countdown (s : St) : ℕ := s.2.2.1
+
+/-- The unary symbol accumulated so far during the current pass. -/
+public abbrev cur (s : St) : ℕ := s.2.2.2
+
+end St
+
 /-- The encoding of states of the fold, with the number of steps left and the countdown in
 binary. -/
 public abbrev eSt : St ↪ List Bool :=
@@ -238,32 +259,35 @@ public abbrev eSt : St ↪ List Bool :=
 
 /-- The initial state: the initial configuration, all steps left, and the countdown at the input
 head. -/
-@[expose] public def foldInit (i : Desc × List ℕ × ℕ) : St := ((i.1, init i.1), (i.2.2, 1, 0))
+@[expose] public def foldInit (i : Desc × List ℕ × ℕ) : St :=
+  let (d, _, t) := i
+  ((d, init d), (t, 1, 0))
 
 /-- A round: one event of the countdown. -/
-@[expose] public def foldNext (p : St × Bool) : St := (p.1.1, (p.1.2.1, scan p.1.2.2 p.2))
+@[expose] public def foldNext (p : St × Bool) : St :=
+  ((p.1.desc, p.1.cfg), (p.1.stepsLeft, scan p.1.scanState p.2))
 
 /-- The symbol under the input head, at the end of a pass. -/
 @[expose] public def symAt (s : St) : Option ℕ :=
-  if s.1.2.inputPos = 0 ∨ s.2.2.1 ≠ 0 then none else some s.2.2.2
+  if s.cfg.inputPos = 0 ∨ s.countdown ≠ 0 then none else some s.cur
 
 /-- The step at the end of a pass, if any steps are left, and the symbol it emits. -/
 @[expose] public def stepAt (s : St) : SCfg × Option ℕ :=
-  if s.2.1 = 0 then (s.1.2, none) else stepWith s.1.1 s.1.2 (symAt s)
+  if s.stepsLeft = 0 then (s.cfg, none) else stepWith s.desc s.cfg (symAt s)
 
 /-- The end of a pass: the step, and the countdown reset to the new input head. -/
 @[expose] public def foldEnd (s : St) : St :=
-  ((s.1.1, (stepAt s).1), (s.2.1 - 1, (stepAt s).1.inputPos, 0))
+  ((s.desc, (stepAt s).1), (s.stepsLeft - 1, (stepAt s).1.inputPos, 0))
 
 /-- The emitted symbol, as its part of the encoded output. -/
 @[expose] public def foldEmit (s : St) : List Bool :=
   (stepAt s).2.elim [] fun n => doubled (delimit (encUnary n))
 
 /-- Whether another pass follows. -/
-@[expose] public def foldCont (s : St) : Bool := s.2.1 ≠ 0
+@[expose] public def foldCont (s : St) : Bool := s.stepsLeft ≠ 0
 
 /-- Whether the simulated machine has halted. -/
-@[expose] public def foldFinish (s : St) : Bool := s.1.2.state.isNone
+@[expose] public def foldFinish (s : St) : Bool := s.cfg.state.isNone
 
 /-- The end of the encoded output: the end of the frame of the output, then whether the machine
 has halted. -/
@@ -292,7 +316,7 @@ public theorem passState_fold (d : Desc) (x : List ℕ) (t i : ℕ) :
   | zero => rfl
   | succ i ih =>
     rw [passState, ih, streamState_foldNext, List.take_length, foldEnd]
-    dsimp only
+    dsimp only [St.desc, St.stepsLeft]
     rw [stepAt_scan]
     split_ifs with h
     · rw [show min (i + 1) t = min i t by omega]
@@ -436,11 +460,6 @@ public lemma stepAt_inO : ComputableInO stepAt eSt (encProd eCfg eSym)
       = L at *
     have hL : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
     split_ifs <;> linarith
-
-/-- A uniform bound on the parts at the end of a pass. -/
-lemma le_cube {L a : ℕ} (h : a ≤ 6 * (L + 1)) : a ≤ 6 * ((L + 1) ^ 3 + 1) := by
-  have : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-  omega
 
 /-- The end of a pass. -/
 public lemma foldEnd_inO : ComputableInO foldEnd eSt eSt
@@ -665,29 +684,32 @@ def encInState : InState ↪ List Bool :=
 public lemma final_time (c N t L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
     c * (N + (P + 1) ^ 2 + (E + 1) ^ 3 + (t - 1 + 1) * (N + (N + 1) * (9 * (L + 1) ^ 3 + L + 1)))
       ≤ 20 * c * ((t + 1) * (N + 1) ^ 2 * (L + 1) ^ 3) := by
-  have hA : 1 ≤ (L + 1) ^ 3 := Nat.one_le_pow _ _ (by omega)
-  have h₁ : (P + 1) ^ 2 ≤ (L + 1) ^ 3 :=
-    (Nat.pow_le_pow_left (by omega) 2).trans (Nat.pow_le_pow_right (by omega) (by omega))
-  have h₂ : (E + 1) ^ 3 ≤ (L + 1) ^ 3 := Nat.pow_le_pow_left (by omega) 3
-  have h₃ : L + 1 ≤ (L + 1) ^ 3 := Nat.le_self_pow (by norm_num) _
-  have h₄ : t - 1 + 1 ≤ t + 1 := by omega
+  let Y := (L + 1) ^ 3
+  let Z := (N + 1) ^ 2 * Y
+  have hL : L + 1 ≤ Y := Nat.le_self_pow (by decide) _
+  have hNZ : (N + 1) * Y ≤ Z := Nat.mul_le_mul_right _ (Nat.le_self_pow (by decide) _)
+  have hN : N + 1 ≤ Z :=
+    (Nat.le_mul_of_pos_right _ ((Nat.succ_pos _).trans_le hL)).trans hNZ
+  have hY : Y ≤ Z := (Nat.le_mul_of_pos_left _ (Nat.succ_pos _)).trans hNZ
+  have hevents : (N + 1) * (9 * Y + L + 1) ≤ 10 * Z := by
+    calc
+      _ ≤ (N + 1) * (10 * Y) := Nat.mul_le_mul_left _ (by lia)
+      _ = 10 * ((N + 1) * Y) := Nat.mul_left_comm _ _ _
+      _ ≤ _ := Nat.mul_le_mul_left _ hNZ
+  have hscan : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by lia
+  have hP' : (P + 1) ^ 2 ≤ Y :=
+    (Nat.pow_le_pow_left (Nat.succ_le_succ hP) 2).trans
+      (Nat.pow_le_pow_right (Nat.succ_pos L) (by decide))
+  have hE' := Nat.pow_le_pow_left (Nat.succ_le_succ hE) 3
+  have hbudget : Z ≤ (t + 1) * Z := Nat.le_mul_of_pos_left _ (Nat.succ_pos t)
   rw [Nat.mul_assoc 20, Nat.mul_left_comm 20 c]
-  refine Nat.mul_le_mul_left c ?_
-  set Y := (L + 1) ^ 3
-  set Z := (N + 1) ^ 2 * Y
-  have hN : N + 1 ≤ (N + 1) ^ 2 := Nat.le_self_pow (by norm_num) _
-  have hz₁ : (N + 1) * Y ≤ Z := Nat.mul_le_mul_right _ hN
-  have hz₂ : N + 1 ≤ (N + 1) * Y := Nat.le_mul_of_pos_right _ hA
-  have hz₃ : Y ≤ (N + 1) * Y := Nat.le_mul_of_pos_left _ (by omega)
-  have hz₄ : Z ≤ (t + 1) * Z := Nat.le_mul_of_pos_left _ (by omega)
-  have h₅ : N + (N + 1) * (9 * Y + L + 1) ≤ 11 * Z := by
-    have := Nat.mul_le_mul_left (N + 1) (show 9 * Y + L + 1 ≤ 10 * Y by omega)
-    rw [show (N + 1) * (10 * Y) = 10 * ((N + 1) * Y) by ring] at this
-    omega
-  calc _ ≤ N + Y + Y + (t + 1) * (11 * Z) := by gcongr
-    _ = N + Y + Y + 11 * ((t + 1) * Z) := by ring
-    _ ≤ 20 * ((t + 1) * Z) := by omega
-    _ = 20 * ((t + 1) * (N + 1) ^ 2 * Y) := by ring
+  apply Nat.mul_le_mul_left
+  calc
+    _ ≤ N + 2 * Y + (t + 1) * (11 * Z) :=
+      Nat.add_le_add (by lia) (Nat.mul_le_mul (Nat.succ_le_succ (Nat.sub_le t 1)) hscan)
+    _ = N + 2 * Y + 11 * ((t + 1) * Z) := by rw [Nat.mul_left_comm (t + 1) 11]
+    _ ≤ 20 * ((t + 1) * Z) := by lia
+    _ = _ := by rw [Nat.mul_assoc (t + 1) ((N + 1) ^ 2) Y]
 
 /-- The space of the universal machine, simplified. -/
 lemma final_space (c L P E : ℕ) (hP : P ≤ L) (hE : E ≤ L) :
@@ -720,7 +742,7 @@ public theorem computableInTimeAndSpace_universal_inPlace : ∃ c,
     rintro ⟨d, x, t⟩ i hi
     rw [events_eIn]
     change foldCont (passState (foldInit (d, x, t)) foldNext foldEnd (events x) (i + 1)) = _
-    simp only [passState_fold, foldCont, decide_eq_decide]; omega
+    simp only [passState_fold, foldCont, St.stepsLeft, decide_eq_decide]; omega
   case refine_2 =>
     rintro ⟨d, x, t⟩
     rw [events_eIn]

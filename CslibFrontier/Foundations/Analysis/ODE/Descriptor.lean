@@ -71,6 +71,9 @@ every consistent initial state (`IndexOneDecoupling.exists_isSolutionOn_Ici_iff`
 
 * `DescriptorSystem.IsEquilibrium.isSolutionOn_iff`: deviations from an equilibrium solve the
   system with `b = 0`.
+* `DescriptorSystem.IsSolutionOn.midpoint`, `DescriptorSystem.IsSolutionOn.half_sub`: the
+  half sum of two solutions solves the system, and their half difference the system with
+  `b = 0`, with the half sum and the half difference of the inputs.
 * `DescriptorSystem.IndexOneDecoupling.isSolutionOn_iff`: `z` solves `S` exactly when it is
   reconstructed from `x = Q₁' z` and the input, and `x` solves `ẋ = A x + B u + c`.
 * `DescriptorSystem.IndexOneDecoupling.isSolutionOn_reconstruct`: conversely every solution of
@@ -159,6 +162,31 @@ theorem IsEquilibrium.isSolutionOn_iff {z₀ : ι → ℝ} (h : S.IsEquilibrium 
   convert h.add_const (S.E *ᵥ z₀) using 1
   funext τ
   simp
+
+/-- **Midpoint of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`, then
+`(z₁ + z₂) / 2` solves `S` with input `(u₁ + u₂) / 2`. -/
+theorem IsSolutionOn.midpoint {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ → ι → ℝ} {s : Set ℝ}
+    (h₁ : S.IsSolutionOn u₁ z₁ s) (h₂ : S.IsSolutionOn u₂ z₂ s) :
+    S.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t + u₂ t)) (fun t => (2⁻¹ : ℝ) • (z₁ t + z₂ t)) s :=
+  fun t ht => by
+    convert ((h₁ t ht).add (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
+    · funext τ
+      simp [mulVec_smul, mulVec_add]
+    · simp only [mulVec_smul, mulVec_add, smul_add]
+      module
+
+/-- **Half difference of two solutions.** If `z₁` and `z₂` solve `S` with inputs `u₁` and `u₂`,
+then `(z₁ - z₂) / 2` solves the deviation system (`b = 0`) with input `(u₁ - u₂) / 2`. -/
+theorem IsSolutionOn.half_sub {u₁ u₂ : ℝ → m → ℝ} {z₁ z₂ : ℝ → ι → ℝ} {s : Set ℝ}
+    (h₁ : S.IsSolutionOn u₁ z₁ s) (h₂ : S.IsSolutionOn u₂ z₂ s) :
+    S.deviation.IsSolutionOn (fun t => (2⁻¹ : ℝ) • (u₁ t - u₂ t))
+      (fun t => (2⁻¹ : ℝ) • (z₁ t - z₂ t)) s :=
+  fun t ht => by
+    convert ((h₁ t ht).sub (h₂ t ht)).const_smul (2⁻¹ : ℝ) using 1
+    · funext τ
+      simp [deviation, mulVec_smul, mulVec_sub]
+    · simp only [deviation, mulVec_smul, mulVec_sub, smul_sub, add_zero]
+      module
 
 variable (S) in
 /-- An index-one decoupling of `S`: row operations `P = [P₁; P₂]` with left inverse

@@ -12,6 +12,7 @@ import CslibFrontier.Foundations.Data.Array.QSort
 import CslibFrontier.Logics.Propositional.PseudoBoolean.RupComplete
 -- The proofs read the engine's private state and transitions (`EState`, `propLoop`, …).
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Elaborate.Propagate
+import Mathlib.Data.List.TakeDrop
 
 /-!
 # Soundness of the propagation engine of the VeriPB elaborator

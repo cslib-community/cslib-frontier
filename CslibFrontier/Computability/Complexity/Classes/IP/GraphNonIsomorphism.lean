@@ -23,6 +23,7 @@ import CslibFrontier.Foundations.Analysis.ENNRealNatDiv
 import CslibFrontier.Foundations.Data.List.OfFn
 import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Expect
+import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
 # Graph non-isomorphism has an interactive proof

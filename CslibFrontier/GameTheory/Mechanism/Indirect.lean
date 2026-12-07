@@ -239,7 +239,7 @@ theorem IsExPostNash.isDominantStrategyEquilibrium_restrictRange {s : ∀ i, T i
       Set.range (s j)) : X j)) = fun j => s j (t j) := by
     funext j
     rcases eq_or_ne j i with rfl | hj
-    · simp only [t, Function.update_self, Set.rangeFactorization_coe]
+    · simp only [t, Function.update_self, Set.subtypeVal_rangeFactorization]
     · simp only [t, Function.update_of_ne hj, ht₀ j]
   simp only [restrictRange, h1, h2]
   simpa only [t, Function.update_self] using hs i t (x i : X i)
@@ -350,8 +350,8 @@ theorem revelation_isTruthful_of_isExPostNash {M : IndirectMechanism ι X Ω}
         fun j => s j (Function.update t i ti j) := by
     funext j
     rcases eq_or_ne j i with rfl | hj
-    · simp only [Function.update_self, Set.rangeFactorization_coe]
-    · simp only [Function.update_of_ne hj, Set.rangeFactorization_coe]
+    · simp only [Function.update_self, Set.subtypeVal_rangeFactorization]
+    · simp only [Function.update_of_ne hj, Set.subtypeVal_rangeFactorization]
   simpa only [IncompleteInfoGame.restrictRange, toIncompleteInfoGame, revelation, h1, h2, id_eq]
     using h
 

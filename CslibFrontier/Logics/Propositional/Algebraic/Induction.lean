@@ -1,22 +1,27 @@
 /-
-Copyright (c) 2026 Josh Liebow-Feeser. All rights reserved.
+Copyright (c) 2026 Josh Liebow-Feeser, Samuel Schlesinger. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Josh Liebow-Feeser
+Authors: Josh Liebow-Feeser, Samuel Schlesinger
 -/
 
 module
 -- upstream: candidate
 
+public import CslibFrontier.Init
 public import CslibFrontier.Logics.Propositional.Algebraic.CNF.Boolean
+public import CslibFrontier.Logics.Propositional.Algebraic.CNF.PCR
 public import CslibFrontier.Logics.Propositional.CNF.ImplicationChain
+public import CslibFrontier.Logics.Propositional.Resolution.Proof
+public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Pebbling.ReversiblePath
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
-import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
-import Mathlib.Data.Nat.Log
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
+import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution
+import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Ring
 
 /-!
-# The propositional induction principle in polynomial calculus and Nullstellensatz
+# The propositional induction principle in Resolution, PC, PCR, and Nullstellensatz
 
 The `n`-step propositional induction principle `IND_{n+1}` ([BussPitassi1998], §2, p. 3) asserts
 over `n + 1` Boolean variables `x₀, …, xₙ` that `x₀` holds, each `xᵢ` implies `xᵢ₊₁`
@@ -25,40 +30,47 @@ translation `(CNF.inductionCNF n).toBoolPolys R` consists of `1 - X 0`, `X i * (
 for `0 ≤ i < n`, and `X n`, matching equations (1)–(3) of [BussPitassi1998], §2, p. 3, and
 appending `boolAxioms (Fin (n + 1)) R` adds the Boolean axioms `X i ^ 2 - X i` (equation (4)).
 
-This module establishes the tight `O(1)` vs. `Θ(log n)` degree separation between dynamic
-polynomial calculus (`PC`) and static Nullstellensatz (`NS`) over every nontrivial commutative
-ring `R` (generalizing the arbitrary-field statements of [BussPitassi1998]):
+This module establishes the sharp `O(1)` vs. `Θ(log n)` degree separation between dynamic proof
+systems (Resolution, Polynomial Calculus `PC`, and `PCR`) and static Nullstellensatz (`NS`) over
+every nontrivial commutative ring `R` ([CleggEdmondsImpagliazzo1996]; [BussPitassi1998]):
 
-* **Exact dynamic PC degree threshold (`2`):** forward propagation refutes
-  `(CNF.inductionCNF n).toBoolPolys R` in degree `2` over every commutative ring without Boolean
-  axioms (`Cslib.Logic.PL.PC.refutableInDegree_inductionCNF`), while over any nontrivial
-  commutative ring and `n ≥ 1` no degree-`1` PC refutation exists even with Boolean axioms
+* **Resolution and PCR upper bounds:** `CNF.inductionCNF n` admits a resolution refutation
+  simultaneously of width at most `2` and length at most `2 * n + 3`
+  (`Cslib.Logic.PL.CNF.refutableInWidth_inductionCNF`,
+  `Cslib.Logic.PL.CNF.refutableInSize_inductionCNF`), hence a `PCR` refutation of degree at most
+  `3` over every commutative ring (`Cslib.Logic.PL.PC.refutableInDegree_inductionCNF_toPCRPolys`).
+* **Dynamic PC degree and size bounds:** backward propagation refutes
+  `(CNF.inductionCNF n).toBoolPolys R` simultaneously in degree at most `2` and monomial size at
+  most `4 * (n + 1)` over every commutative ring without Boolean axioms
+  (`Cslib.Logic.PL.PC.refutableInDegree_inductionCNF`,
+  `Cslib.Logic.PL.PC.refutableInSize_inductionCNF`), while over any nontrivial commutative ring
+  and `n ≥ 1` no degree-`1` PC refutation exists even with Boolean axioms
   (`Cslib.Logic.PL.PC.refutableInDegree_inductionCNF_iff`).
-* **Static Nullstellensatz logarithmic upper bound** (Theorem 1 of [BussPitassi1998], §4.1, p. 6):
-  recursive midpoint bisection refutes `(CNF.inductionCNF n).toBoolPolys R` over every commutative
-  ring in `NS.degree` at most `Nat.clog 2 n + 1` for `n ≥ 2` without Boolean axioms
-  (`Cslib.Logic.PL.NS.refutableInDegree_inductionCNF`). Because [BussPitassi1998] measures
-  multiplier degree `maxᵢ deg(Qᵢ)` while `Cslib.Logic.PL.NS.degree` measures
-  `maxᵢ (deg(Pᵢ) + deg(Qᵢ))`, an `NS.degree` bound of `Nat.clog 2 n + 1` implies multiplier degree
-  at most `Nat.clog 2 n` (at most `Nat.clog 2 n - 1` on degree-`2` axioms). The hypothesis `2 ≤ n`
-  is necessary because `n = 1` (`IND₂`) requires `NS.degree = 2` (multiplier degree `1`), whereas
-  `Nat.clog 2 1 = 0`.
-* **Characteristic-free static Nullstellensatz logarithmic lower bound** (`IND_{n+1}` consequence
-  of Theorem 4 of [BussPitassi1998], §4.2, p. 7; the `NEARPHP_N` half of Theorem 4 is not
-  formalized): Bennett's reversible path-pebbling lower bound
-  (`Cslib.Pebbling.add_two_le_of_reversiblePebbleGame_pathDigraph_mTr` from
-  `CslibFrontier.Computability.Pebbling.ReversiblePath`) induces a characteristic-free linear
-  functional (Nullstellensatz design) ruling out every static Nullstellensatz refutation of
-  `(CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R` of `NS.degree` at most
-  `Nat.log 2 n` for all `n ≥ 1` over every nontrivial commutative ring
-  (`Cslib.Logic.PL.NS.not_refutableInDegree_inductionCNF`). Compared to Buss–Pitassi's `NEARPHP_N`
-  / block-respecting design lower bound (`⌊log₂(n + 1)⌋ - 1` multiplier degree for `IND_{n+1}`),
-  the reversible path-pebbling proof matches or strengthens the bound whenever `n + 1` is not a
-  power of `2`, and is weaker by `1` whenever `n = 2 ^ k - 1` (`k ≥ 2`), where
-  `Nat.log 2 n = k - 1 < k = Nat.log 2 (n + 1)`.
-* **Exact power-of-two static NS threshold:** for every `k ≥ 1`, the upper and lower bounds meet
-  at `n = 2 ^ k`, pinning static Nullstellensatz refutability in degree `d` to `k + 1 ≤ d`
-  (`Cslib.Logic.PL.NS.refutableInDegree_inductionCNF_pow_two_iff`).
+* **Exact static Nullstellensatz degree characterization (`n + 1 < 2 ^ d` for every `n : ℕ`):**
+  identifying variable `i : Fin (n + 1)` with vertex `i` of `pathDigraph`
+  (`CslibFrontier.Computability.Pebbling.ReversiblePath`, [LiTrompVitanyi1998]), Bennett's
+  reversible path-pebbling characterization (`reversiblePebblable_pathDigraph_iff`: vertex `n` is
+  reachable with `d` pebbles iff `n + 2 ≤ 2 ^ d`, i.e., `n + 1 < 2 ^ d`) gives both directions
+  cleanly:
+  1. **Upper bound** (strengthening Theorem 1 of [BussPitassi1998], §4.1, p. 6): telescoping a
+     reversible pebbling run refutes `(CNF.inductionCNF n).toBoolPolys R` over every commutative
+     ring in `NS.degree` at most `Nat.log 2 (n + 1) + 1` for every `n : ℕ` without Boolean axioms
+     (`Cslib.Logic.PL.NS.refutableInDegree_inductionCNF`).
+  2. **Lower bound** (`IND_{n+1}` consequence of Theorem 4 of [BussPitassi1998], §4.2, p. 7; the
+     `NEARPHP_N` half of Theorem 4 is not formalized): the reachability indicator defines a
+     characteristic-free Nullstellensatz design ruling out every static Nullstellensatz refutation
+     of `(CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R` of `NS.degree` at most
+     `Nat.log 2 (n + 1)` for every `n : ℕ` over every nontrivial commutative ring
+     (`Cslib.Logic.PL.NS.not_refutableInDegree_inductionCNF`). Because `NS.degree ≤ m + 2` for
+     Buss–Pitassi's multiplier degree `m = maxᵢ deg(Qᵢ)`, this implies `m ≥ ⌊log₂(n + 1)⌋ - 1`
+     for every `n : ℕ`, matching or strengthening Theorem 4 everywhere.
+  3. **Exact universal threshold:** for every `n, d : ℕ` and every nontrivial commutative ring
+     `R`, static Nullstellensatz refutability in degree `d` holds iff `n + 1 < 2 ^ d`
+     (`Cslib.Logic.PL.NS.refutableInDegree_inductionCNF_iff`).
+* **Unconditional unbounded degree separation:** for every `c : ℕ`, `CNF.inductionCNF (2 ^ c - 1)`
+  (`IND_{2^c}`) has Resolution width `≤ 2`, PC degree `≤ 2`, and PCR degree `≤ 3` over every
+  commutative ring, yet admits no Nullstellensatz refutation of degree `≤ c` over any nontrivial
+  commutative ring (`Cslib.Logic.PL.exists_inductionCNF_degree_separation`).
 
 ## Main definitions
 
@@ -68,26 +80,40 @@ ring `R` (generalizing the arbitrary-field statements of [BussPitassi1998]):
 ## Main results
 
 * `Cslib.Logic.PL.CNF.not_satisfiable_inductionCNF`: `CNF.inductionCNF n` is unsatisfiable.
+* `Cslib.Logic.PL.CNF.refutableInWidth_inductionCNF`,
+  `Cslib.Logic.PL.CNF.refutableInSize_inductionCNF`: width-`2`, `(2 * n + 3)`-line resolution
+  refutations of `CNF.inductionCNF n`.
 * `Cslib.Logic.PL.PC.refutableInDegree_inductionCNF`,
-  `Cslib.Logic.PL.PC.refutableInDegree_inductionCNF_iff`: degree-`2` Boolean-axiom-free PC
-  refutation and exact PC degree threshold `2` for `n ≥ 1`.
+  `Cslib.Logic.PL.PC.refutableInSize_inductionCNF`,
+  `Cslib.Logic.PL.PC.refutableInDegree_inductionCNF_iff`,
+  `Cslib.Logic.PL.PC.refutableInDegree_inductionCNF_toPCRPolys`: degree-`2`, size-`4 * (n + 1)`
+  Boolean-axiom-free PC refutations, exact PC degree threshold `2` for `n ≥ 1`, and degree-`3` PCR
+  refutations.
 * `Cslib.Logic.PL.NS.refutableInDegree_inductionCNF`: Boolean-axiom-free static NS degree upper
-  bound `Nat.clog 2 n + 1` for `n ≥ 2` (Theorem 1 of [BussPitassi1998]).
+  bound `Nat.log 2 (n + 1) + 1` for every `n : ℕ` (strengthening Theorem 1 of [BussPitassi1998]).
 * `Cslib.Logic.PL.NS.not_refutableInDegree_inductionCNF`: characteristic-free static NS degree
-  lower bound `> Nat.log 2 n` for `n ≥ 1` (`IND_{n+1}` lower bound of Theorem 4 of
+  lower bound `> Nat.log 2 (n + 1)` for every `n : ℕ` (`IND_{n+1}` lower bound of Theorem 4 of
   [BussPitassi1998]).
-* `Cslib.Logic.PL.NS.refutableInDegree_inductionCNF_pow_two_iff`: exact `k + 1` static NS degree
-  threshold at `n = 2 ^ k` (`k ≥ 1`).
+* `Cslib.Logic.PL.NS.refutableInDegree_inductionCNF_iff`: exact `n + 1 < 2 ^ d` static NS degree
+  characterization for every `n, d : ℕ`.
+* `Cslib.Logic.PL.exists_inductionCNF_degree_separation`: unconditional unbounded degree
+  separation of Resolution, PC, and PCR from Nullstellensatz.
 
 ## References
 
 * [S. R. Buss, T. Pitassi, *Good Degree Bounds on Nullstellensatz Refutations of the Induction
   Principle*][BussPitassi1998]
+* [M. Clegg, J. Edmonds, R. Impagliazzo, *Using the Groebner Basis Algorithm to Find Proofs of
+  Unsatisfiability*][CleggEdmondsImpagliazzo1996]
+* [M. Li, J. Tromp, P. Vitányi, *Reversible Simulation of Irreversible Computation by Pebble
+  Games*][LiTrompVitanyi1998]
 -/
 
 open MvPolynomial Cslib.Logic.PL.Algebraic Cslib.Pebbling
 
 namespace Cslib.Logic.PL
+
+universe u
 
 /-! ### The propositional induction principle CNF and its Boolean polynomials -/
 
@@ -98,8 +124,6 @@ namespace Cslib.Logic.PL
   [[(0, true)]] ++ CNF.implicationChain (List.finRange (n + 1)) ++ [[(Fin.last n, false)]]
 
 section Axioms
-
-variable {R : Type*} [CommRing R]
 
 private theorem mem_consecutivePairs_finRange {n : ℕ} {a b : Fin (n + 1)} :
     (a, b) ∈ (List.finRange (n + 1)).consecutivePairs ↔ b.val = a.val + 1 := by
@@ -117,6 +141,21 @@ private theorem mem_consecutivePairs_finRange {n : ℕ} {a b : Fin (n + 1)} :
     · simp only [List.getElem_zip, List.getElem_finRange, List.getElem_tail, Prod.mk.injEq]
       exact ⟨Fin.ext rfl, Fin.ext hab.symm⟩
 
+private theorem startClause_mem_inductionCNF (n : ℕ) :
+    [(0, true)] ∈ CNF.inductionCNF n := by
+  simp [CNF.inductionCNF]
+
+private theorem endClause_mem_inductionCNF (n : ℕ) :
+    [(Fin.last n, false)] ∈ CNF.inductionCNF n := by
+  simp [CNF.inductionCNF]
+
+private theorem stepClause_mem_inductionCNF {n : ℕ} {a b : Fin (n + 1)} (hab : b.val = a.val + 1) :
+    Clause.imp [a] b ∈ CNF.inductionCNF n := by
+  simp only [CNF.inductionCNF, CNF.implicationChain, List.mem_append, List.mem_map]
+  exact Or.inl (Or.inr ⟨(a, b), mem_consecutivePairs_finRange.2 hab, rfl⟩)
+
+variable {R : Type*} [CommRing R]
+
 private theorem toBoolPoly_source (n : ℕ) :
     Clause.toBoolPoly R ([(0, true)] : Clause (Fin (n + 1))) = 1 - X 0 := by
   simp [Literal.truthPoly]
@@ -131,22 +170,16 @@ private theorem toBoolPoly_step {n : ℕ} (a b : Fin (n + 1)) :
 
 private theorem source_mem_toBoolPolys (n : ℕ) :
     (1 - X (0 : Fin (n + 1)) : MvPolynomial (Fin (n + 1)) R) ∈
-      (CNF.inductionCNF n).toBoolPolys R := by
-  refine List.mem_map.2 ⟨[(0, true)], ?_, toBoolPoly_source n⟩
-  simp [CNF.inductionCNF]
+      (CNF.inductionCNF n).toBoolPolys R :=
+  List.mem_map.2 ⟨[(0, true)], startClause_mem_inductionCNF n, toBoolPoly_source n⟩
 
 private theorem sink_mem_toBoolPolys (n : ℕ) :
-    (X (Fin.last n) : MvPolynomial (Fin (n + 1)) R) ∈
-      (CNF.inductionCNF n).toBoolPolys R := by
-  refine List.mem_map.2 ⟨[(Fin.last n, false)], ?_, toBoolPoly_sink n⟩
-  simp [CNF.inductionCNF]
+    (X (Fin.last n) : MvPolynomial (Fin (n + 1)) R) ∈ (CNF.inductionCNF n).toBoolPolys R :=
+  List.mem_map.2 ⟨[(Fin.last n, false)], endClause_mem_inductionCNF n, toBoolPoly_sink n⟩
 
 private theorem step_mem_toBoolPolys {n : ℕ} {a b : Fin (n + 1)} (hab : b.val = a.val + 1) :
-    (X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R) ∈
-      (CNF.inductionCNF n).toBoolPolys R := by
-  refine List.mem_map.2 ⟨Clause.imp [a] b, ?_, toBoolPoly_step a b⟩
-  simp only [CNF.inductionCNF, CNF.implicationChain, List.mem_append, List.mem_map]
-  exact Or.inl (Or.inr ⟨(a, b), mem_consecutivePairs_finRange.2 hab, rfl⟩)
+    (X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R) ∈ (CNF.inductionCNF n).toBoolPolys R :=
+  List.mem_map.2 ⟨Clause.imp [a] b, stepClause_mem_inductionCNF hab, toBoolPoly_step a b⟩
 
 private theorem mem_inductionPolys_cases {n : ℕ} {f : MvPolynomial (Fin (n + 1)) R}
     (hf : f ∈ (CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R) :
@@ -193,55 +226,177 @@ private theorem totalDegree_step_eq_two [Nontrivial R] {n : ℕ} {a b : Fin (n +
 
 end Axioms
 
-/-! ### Exact dynamic polynomial calculus degree threshold (`2`) and unsatisfiability -/
+/-! ### Resolution and PCR upper bounds -/
+
+section ResolutionBounds
+
+private theorem exists_resolution_unit_inductionCNF (n : ℕ) :
+    ∀ k (hk : k ≤ n), ∃ ls, (CNF.inductionCNF n).IsProof ls ∧
+      [(⟨k, by omega⟩, true)] ∈ ls ∧ ls.length ≤ 2 * k + 1 ∧ ∀ c ∈ ls, c.width ≤ 2 := by
+  intro k
+  induction k with
+  | zero =>
+    intro _
+    refine ⟨[[(0, true)]], CNF.IsProof.nil.mem (startClause_mem_inductionCNF n),
+      List.mem_cons_self, by simp, fun c hc => ?_⟩
+    obtain rfl := List.mem_singleton.1 hc
+    exact (List.toFinset_card_le _).trans (by simp)
+  | succ k ih =>
+    intro hk
+    obtain ⟨ls, hls, hmem, hlen, hw⟩ := ih (by omega)
+    let a : Fin (n + 1) := ⟨k, by omega⟩
+    let b : Fin (n + 1) := ⟨k + 1, by omega⟩
+    let cstep : Clause (Fin (n + 1)) := Clause.imp [a] b
+    have hstep : cstep ∈ CNF.inductionCNF n := stepClause_mem_inductionCNF (a := a) (b := b) rfl
+    have hcstep : cstep = [(a, false), (b, true)] := by
+      simp [cstep, Clause.imp, Clause.impLits, Std.Sat.Literal.negate]
+    have hres : Clause.resolvent [(a, true)] cstep a = [(b, true)] := by
+      simp [Clause.resolvent, hcstep]
+    have h1 : (CNF.inductionCNF n).IsProof (cstep :: ls) := hls.mem hstep
+    have h2 : (CNF.inductionCNF n).IsProof ([(b, true)] :: cstep :: ls) := by
+      have hr := h1.resolvent a (List.mem_cons_of_mem _ hmem) List.mem_cons_self
+        List.mem_cons_self (hcstep ▸ List.mem_cons_self)
+      rwa [hres] at hr
+    refine ⟨[(b, true)] :: cstep :: ls, h2, List.mem_cons_self,
+      by simp only [List.length_cons]; omega, fun c hc => ?_⟩
+    rcases List.mem_cons.1 hc with rfl | hc'
+    · exact (List.toFinset_card_le _).trans (by simp)
+    · rcases List.mem_cons.1 hc' with rfl | hc''
+      · exact (List.toFinset_card_le _).trans (by simp [hcstep])
+      · exact hw c hc''
+
+private theorem exists_resolution_refutation_inductionCNF (n : ℕ) :
+    ∃ ls, (CNF.inductionCNF n).IsProof ls ∧ [] ∈ ls ∧ ls.length ≤ 2 * n + 3 ∧
+      ∀ c ∈ ls, c.width ≤ 2 := by
+  obtain ⟨ls, hls, hmem, hlen, hw⟩ := exists_resolution_unit_inductionCNF n n le_rfl
+  change [(Fin.last n, true)] ∈ ls at hmem
+  let cend : Clause (Fin (n + 1)) := [(Fin.last n, false)]
+  have hres : Clause.resolvent [(Fin.last n, true)] cend (Fin.last n) = [] := by
+    simp [Clause.resolvent, cend]
+  have h1 : (CNF.inductionCNF n).IsProof (cend :: ls) := hls.mem (endClause_mem_inductionCNF n)
+  have h2 : (CNF.inductionCNF n).IsProof ([] :: cend :: ls) := by
+    have hr := h1.resolvent (Fin.last n) (List.mem_cons_of_mem _ hmem) List.mem_cons_self
+      List.mem_cons_self List.mem_cons_self
+    rwa [hres] at hr
+  refine ⟨[] :: cend :: ls, h2, List.mem_cons_self, by simp only [List.length_cons]; omega,
+    fun c hc => ?_⟩
+  rcases List.mem_cons.1 hc with rfl | hc'
+  · simp
+  · rcases List.mem_cons.1 hc' with rfl | hc''
+    · exact (List.toFinset_card_le _).trans (by simp [cend])
+    · exact hw c hc''
+
+/-- `CNF.inductionCNF n` has a width-`2` resolution refutation for every `n : ℕ`. -/
+public theorem CNF.refutableInWidth_inductionCNF (n : ℕ) :
+    (CNF.inductionCNF n).RefutableInWidth 2 := by
+  obtain ⟨ls, hls, hnil, -, hw⟩ := exists_resolution_refutation_inductionCNF n
+  exact ⟨ls, hls, hnil, hw⟩
+
+/-- `CNF.inductionCNF n` has a resolution refutation of length at most `2 * n + 3` for every
+`n : ℕ`. -/
+public theorem CNF.refutableInSize_inductionCNF (n : ℕ) :
+    (CNF.inductionCNF n).RefutableInSize (2 * n + 3) := by
+  obtain ⟨ls, hls, hnil, hlen, -⟩ := exists_resolution_refutation_inductionCNF n
+  exact ⟨ls, hls, hnil, hlen⟩
+
+/-- Over every commutative ring `R`, `(CNF.inductionCNF n).toPCRPolys R` has a PCR refutation of
+degree at most `3`. -/
+public theorem PC.refutableInDegree_inductionCNF_toPCRPolys {R : Type*} [CommRing R] (n : ℕ) :
+    PC.RefutableInDegree ((CNF.inductionCNF n).toPCRPolys R) 3 :=
+  (CNF.refutableInWidth_inductionCNF n).pcr_refutableInDegree
+
+end ResolutionBounds
+
+/-! ### Dynamic polynomial calculus degree, size, exact threshold (`2`), and unsatisfiability -/
 
 section PCBounds
 
 variable {R : Type*} [CommRing R]
 
-private theorem pc_derive_one_sub_X (n : ℕ) :
-    ∀ k : ℕ, (hk : k ≤ n) →
-      (1 - X ⟨k, by omega⟩ : MvPolynomial (Fin (n + 1)) R) ∈
-        PC.derivable ((CNF.inductionCNF n).toBoolPolys R) 2 := by
+private theorem exists_pc_var_inductionCNF (n : ℕ) :
+    ∀ k (hk : k ≤ n),
+      ∃ ls, PC.IsProof ((CNF.inductionCNF n).toBoolPolys R) ls ∧
+        (X ⟨n - k, by omega⟩ : MvPolynomial (Fin (n + 1)) R) ∈ ls ∧
+        PC.size ls ≤ 4 * k + 1 ∧ PC.degree ls ≤ 2 := by
   intro k
   induction k with
   | zero =>
     intro _
-    exact PC.mem_derivable_of_mem (source_mem_toBoolPolys n)
-      ((totalDegree_one_sub_X_le _).trans (by omega))
+    refine ⟨[X (Fin.last n)], PC.IsProof.nil.mem (sink_mem_toBoolPolys n), List.mem_cons_self,
+      ?_, ?_⟩
+    · simp only [PC.size_cons, PC.size_nil, add_zero]
+      exact (card_support_monomial_le_one (Finsupp.single (Fin.last n) 1) (1 : R)).trans (by omega)
+    · simp only [PC.degree_cons, PC.degree_nil, max_le_iff]
+      exact ⟨(totalDegree_X_le _).trans (by omega), Nat.zero_le _⟩
   | succ k ih =>
     intro hk
-    let a : Fin (n + 1) := ⟨k, by omega⟩
-    let b : Fin (n + 1) := ⟨k + 1, by omega⟩
-    have ha : (1 - X a : MvPolynomial (Fin (n + 1)) R) ∈
-        PC.derivable ((CNF.inductionCNF n).toBoolPolys R) 2 := ih (by omega)
-    have hba : X b * (1 - X a) ∈ PC.derivable ((CNF.inductionCNF n).toBoolPolys R) 2 :=
-      PC.X_mul_mem_derivable ha
-        (totalDegree_mul_le (totalDegree_X_le b) (totalDegree_one_sub_X_le a))
-    have hstep : X a * (1 - X b) ∈ PC.derivable ((CNF.inductionCNF n).toBoolPolys R) 2 :=
-      PC.mem_derivable_of_mem (step_mem_toBoolPolys (a := a) (b := b) rfl) (totalDegree_step_le a b)
-    have hcomb := Submodule.add_mem _ (Submodule.sub_mem _ ha hba) hstep
-    have hid : (1 - X a) - X b * (1 - X a) + X a * (1 - X b) =
-        (1 - X b : MvPolynomial (Fin (n + 1)) R) := by ring
-    rwa [hid] at hcomb
+    obtain ⟨ls, hls, hmem, hsize, hdeg⟩ := ih (by omega)
+    let a : Fin (n + 1) := ⟨n - (k + 1), by omega⟩
+    let b : Fin (n + 1) := ⟨n - k, by omega⟩
+    have hab : b.val = a.val + 1 := by simp only [a, b]; omega
+    have h1 : PC.IsProof ((CNF.inductionCNF n).toBoolPolys R) ((X a * X b) :: ls) :=
+      hls.mulVar a hmem
+    have h2 : PC.IsProof ((CNF.inductionCNF n).toBoolPolys R)
+        ((X a * (1 - X b)) :: (X a * X b) :: ls) :=
+      h1.mem (step_mem_toBoolPolys hab)
+    have hlin : C (1 : R) * (X a * (1 - X b)) + C (1 : R) * (X a * X b) =
+        (X a : MvPolynomial (Fin (n + 1)) R) := by
+      rw [C_1, one_mul, one_mul]; ring
+    have h3 : PC.IsProof ((CNF.inductionCNF n).toBoolPolys R)
+        (X a :: (X a * (1 - X b)) :: (X a * X b) :: ls) := by
+      have h := h2.linear (1 : R) 1 List.mem_cons_self (List.mem_cons_of_mem _ List.mem_cons_self)
+      rwa [hlin] at h
+    refine ⟨X a :: (X a * (1 - X b)) :: (X a * X b) :: ls, h3, List.mem_cons_self, ?_, ?_⟩
+    · simp only [PC.size_cons]
+      have hs1 : (X a : MvPolynomial (Fin (n + 1)) R).support.card ≤ 1 :=
+        card_support_monomial_le_one _ _
+      have hs2 : (X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R).support.card ≤ 2 :=
+        (card_support_monomial_mul_le (Finsupp.single a 1) (1 : R) (1 - X b)).trans
+          (Literal.card_support_truthPoly_le (R := R) (b, false))
+      have hs3 : (X a * X b : MvPolynomial (Fin (n + 1)) R).support.card ≤ 1 :=
+        (card_support_monomial_mul_le (Finsupp.single a 1) (1 : R) (X b)).trans
+          (card_support_monomial_le_one _ _)
+      omega
+    · simp only [PC.degree_cons, max_le_iff]
+      exact ⟨(totalDegree_X_le a).trans (by omega), totalDegree_step_le a b,
+        totalDegree_X_mul_X_le a b, hdeg⟩
+
+private theorem exists_pc_refutation_inductionCNF (n : ℕ) :
+    ∃ ls, PC.IsProof ((CNF.inductionCNF n).toBoolPolys R) ls ∧ 1 ∈ ls ∧
+      PC.size ls ≤ 4 * (n + 1) ∧ PC.degree ls ≤ 2 := by
+  obtain ⟨ls, hls, hmem, hsize, hdeg⟩ := exists_pc_var_inductionCNF (R := R) n n le_rfl
+  have hzero : (⟨n - n, by omega⟩ : Fin (n + 1)) = 0 := Fin.ext (Nat.sub_self n)
+  rw [hzero] at hmem
+  let p0 : MvPolynomial (Fin (n + 1)) R := 1 - X 0
+  have h1 : PC.IsProof ((CNF.inductionCNF n).toBoolPolys R) (p0 :: ls) :=
+    hls.mem (source_mem_toBoolPolys n)
+  have hlin : C (1 : R) * p0 + C (1 : R) * X 0 = (1 : MvPolynomial (Fin (n + 1)) R) := by
+    simp only [p0, C_1, one_mul]; ring
+  have h2 : PC.IsProof ((CNF.inductionCNF n).toBoolPolys R) (1 :: p0 :: ls) := by
+    have h := h1.linear (1 : R) 1 List.mem_cons_self (List.mem_cons_of_mem _ hmem)
+    rwa [hlin] at h
+  refine ⟨1 :: p0 :: ls, h2, List.mem_cons_self, ?_, ?_⟩
+  · simp only [PC.size_cons]
+    have hs1 : (1 : MvPolynomial (Fin (n + 1)) R).support.card ≤ 1 :=
+      card_support_monomial_le_one 0 1
+    have hs2 : p0.support.card ≤ 2 := Literal.card_support_truthPoly_le (R := R) (0, false)
+    omega
+  · simp only [PC.degree_cons, max_le_iff]
+    exact ⟨by rw [totalDegree_one]; omega, (totalDegree_one_sub_X_le 0).trans (by omega), hdeg⟩
 
 /-- Dynamic polynomial calculus refutes `(CNF.inductionCNF n).toBoolPolys R` in constant degree `2`
-over every commutative ring `R`, without using any Boolean axioms. -/
+over every commutative ring `R`, without using any Boolean axioms [CleggEdmondsImpagliazzo1996]. -/
 public theorem PC.refutableInDegree_inductionCNF (n : ℕ) :
     PC.RefutableInDegree ((CNF.inductionCNF n).toBoolPolys R) 2 := by
-  have hlast : (1 - X (Fin.last n) : MvPolynomial (Fin (n + 1)) R) ∈
-      PC.derivable ((CNF.inductionCNF n).toBoolPolys R) 2 :=
-    pc_derive_one_sub_X (R := R) n n le_rfl
-  have hsink : (X (Fin.last n) : MvPolynomial (Fin (n + 1)) R) ∈
-      PC.derivable ((CNF.inductionCNF n).toBoolPolys R) 2 :=
-    PC.mem_derivable_of_mem (sink_mem_toBoolPolys n) ((totalDegree_X_le _).trans (by omega))
-  have h1 : (1 : MvPolynomial (Fin (n + 1)) R) ∈
-      PC.derivable ((CNF.inductionCNF n).toBoolPolys R) 2 := by
-    have h := Submodule.add_mem _ hlast hsink
-    have hid : (1 - X (Fin.last n) : MvPolynomial (Fin (n + 1)) R) + X (Fin.last n) = 1 := by ring
-    rwa [hid] at h
-  exact PC.exists_isProof_of_mem_derivable (sink_mem_toBoolPolys n)
-    ((totalDegree_X_le _).trans (by omega)) h1
+  obtain ⟨ls, hls, h1, -, hdeg⟩ := exists_pc_refutation_inductionCNF (R := R) n
+  exact ⟨ls, hls, h1, hdeg⟩
+
+/-- Dynamic polynomial calculus refutes `(CNF.inductionCNF n).toBoolPolys R` in monomial size at
+most `4 * (n + 1)` over every commutative ring `R`, without using any Boolean axioms. -/
+public theorem PC.refutableInSize_inductionCNF (n : ℕ) :
+    PC.RefutableInSize ((CNF.inductionCNF n).toBoolPolys R) (4 * (n + 1)) := by
+  obtain ⟨ls, hls, h1, hsize, -⟩ := exists_pc_refutation_inductionCNF (R := R) n
+  exact ⟨ls, hls, h1, hsize⟩
 
 /-- The `n`-step propositional induction principle is unsatisfiable. -/
 public theorem CNF.not_satisfiable_inductionCNF (n : ℕ) : ¬ (CNF.inductionCNF n).Satisfiable := by
@@ -287,7 +442,7 @@ public theorem PC.refutableInDegree_inductionCNF_iff [Nontrivial R] {n : ℕ} (h
 
 end PCBounds
 
-/-! ### Static Nullstellensatz logarithmic upper bound (Buss–Pitassi 1998, Theorem 1) -/
+/-! ### Exact static Nullstellensatz upper bound via reversible path pebbling -/
 
 section NSUpperBound
 
@@ -297,10 +452,9 @@ private def NSDerivable {V : Type*} (F : List (MvPolynomial V R)) (d : ℕ)
     (q : MvPolynomial V R) : Prop :=
   ∃ P, NS.IsProof F P q ∧ NS.degree F P ≤ d
 
-private theorem NSDerivable.mono {V : Type*} {F : List (MvPolynomial V R)} {d₁ d₂ : ℕ}
-    {q : MvPolynomial V R} (hd : d₁ ≤ d₂) (h : NSDerivable F d₁ q) : NSDerivable F d₂ q := by
-  obtain ⟨P, hP, hdeg⟩ := h
-  exact ⟨P, hP, hdeg.trans hd⟩
+private theorem NSDerivable.zero {V : Type*} (F : List (MvPolynomial V R)) (d : ℕ) :
+    NSDerivable F d 0 :=
+  ⟨fun _ => 0, by simp [NS.IsProof], NS.degree_le_iff.2 fun _ h => absurd rfl h⟩
 
 private theorem NSDerivable.mem {V : Type*} {F : List (MvPolynomial V R)} {d : ℕ}
     {f : MvPolynomial V R} (hf : f ∈ F) (hdeg : f.totalDegree ≤ d) : NSDerivable F d f := by
@@ -327,6 +481,16 @@ private theorem NSDerivable.add {V : Type*} {F : List (MvPolynomial V R)} {d : �
     · exact (Nat.add_le_add_left (totalDegree_add _ _) _).trans
         (by have := hdegP i hPi; have := hdegQ i hQi; omega)
 
+private theorem NSDerivable.neg {V : Type*} {F : List (MvPolynomial V R)} {d : ℕ}
+    {q : MvPolynomial V R} (hq : NSDerivable F d q) : NSDerivable F d (-q) := by
+  obtain ⟨Q, hQ, hdegQ⟩ := hq
+  refine ⟨fun i => -Q i, ?_, NS.degree_le_iff.2 fun i hi => ?_⟩
+  · change ∑ i, F.get i * -Q i = -q
+    simp only [mul_neg, Finset.sum_neg_distrib]
+    exact congrArg Neg.neg hQ
+  · rw [totalDegree_neg]
+    exact (NS.degree_le_iff.1 hdegQ) i (neg_ne_zero.1 hi)
+
 private theorem NSDerivable.mul_left {V : Type*} {F : List (MvPolynomial V R)} {d k : ℕ}
     {p q : MvPolynomial V R} (hp : p.totalDegree ≤ k) (hq : NSDerivable F d q) :
     NSDerivable F (d + k) (p * q) := by
@@ -337,125 +501,132 @@ private theorem NSDerivable.mul_left {V : Type*} {F : List (MvPolynomial V R)} {
   have := totalDegree_mul p (Q i)
   omega
 
-private theorem nsDerivable_step_interval (n : ℕ) :
-    ∀ k : ℕ, ∀ a b : Fin (n + 1), a.val < b.val → b.val - a.val ≤ 2 ^ k →
-      NSDerivable ((CNF.inductionCNF n).toBoolPolys R) (k + 2) (X a * (1 - X b)) := by
-  intro k
-  induction k with
-  | zero =>
-    intro a b hab hle
-    have hstep : b.val = a.val + 1 := by simp only [pow_zero] at hle; omega
-    exact NSDerivable.mem (step_mem_toBoolPolys hstep) (totalDegree_step_le a b)
-  | succ k ih =>
-    intro a b hab hle
-    by_cases hsmall : b.val - a.val ≤ 2 ^ k
-    · exact (ih a b hab hsmall).mono (by omega)
-    · let m : Fin (n + 1) := ⟨a.val + 2 ^ k, by omega⟩
-      have hleft := ih a m (by dsimp [m]; have := Nat.one_le_pow k 2 (by decide); omega)
-        (by dsimp [m]; omega)
-      have hright := ih m b (by dsimp [m]; omega)
-        (by dsimp [m]; rw [Nat.pow_succ] at hle; omega)
-      have h1 := hleft.mul_left (totalDegree_one_sub_X_le b)
-      have h2 := hright.mul_left (totalDegree_X_le a)
-      have hcomb := (h1.add h2).mono (by omega : (k + 2) + 1 ≤ (k + 1) + 2)
-      have hid : (1 - X b) * (X a * (1 - X m)) + X a * (X m * (1 - X b)) =
-          (X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R) := by ring
-      rwa [hid] at hcomb
+/-- Product of the variables `X v` for `v : Fin (n + 1)` with `v.val ∈ S`. -/
+private noncomputable def setMono {n : ℕ} (S : Finset ℕ) : MvPolynomial (Fin (n + 1)) R :=
+  ∏ v ∈ Finset.univ.filter (fun v : Fin (n + 1) => v.val ∈ S), X v
 
-private theorem nsDerivable_one_sub_X (n : ℕ) :
-    ∀ k : ℕ, ∀ b : Fin (n + 1), b.val ≤ 2 ^ k →
-      NSDerivable ((CNF.inductionCNF n).toBoolPolys R) (k + 2) (1 - X b) := by
-  intro k
-  induction k with
-  | zero =>
-    intro b hb
-    by_cases hb0 : b.val = 0
-    · have h0 : b = 0 := Fin.ext hb0
-      subst h0
-      exact NSDerivable.mem (source_mem_toBoolPolys n)
-        ((totalDegree_one_sub_X_le _).trans (by omega))
-    · have hb1 : b.val = 1 := by simp only [pow_zero] at hb; omega
-      have hsrc : NSDerivable _ 1 (1 - X (0 : Fin (n + 1)) : MvPolynomial (Fin (n + 1)) R) :=
-        NSDerivable.mem (source_mem_toBoolPolys n) (totalDegree_one_sub_X_le _)
-      have h1 := hsrc.mul_left (totalDegree_one_sub_X_le b)
-      have h2 := nsDerivable_step_interval (R := R) n 0 0 b (by simp [hb1]) (by simp [hb1])
-      have hcomb := h1.add h2
-      have hid : (1 - X b) * (1 - X (0 : Fin (n + 1))) + X 0 * (1 - X b) =
-          (1 - X b : MvPolynomial (Fin (n + 1)) R) := by ring
-      rwa [hid] at hcomb
-  | succ k ih =>
-    intro b hb
-    by_cases hsmall : b.val ≤ 2 ^ k
-    · exact (ih b hsmall).mono (by omega)
-    · let m : Fin (n + 1) := ⟨2 ^ k, by omega⟩
-      have hleft := (ih m le_rfl).mul_left (totalDegree_one_sub_X_le b)
-      have hright := (nsDerivable_step_interval (R := R) n k m b (by dsimp [m]; omega)
-        (by dsimp [m]; rw [Nat.pow_succ] at hb; omega)).mono (by omega : k + 2 ≤ (k + 2) + 1)
-      have hcomb := (hleft.add hright).mono (by omega : (k + 2) + 1 ≤ (k + 1) + 2)
-      have hid : (1 - X b) * (1 - X m) + X m * (1 - X b) =
-          (1 - X b : MvPolynomial (Fin (n + 1)) R) := by ring
-      rwa [hid] at hcomb
+private theorem card_filter_val_mem_le {n : ℕ} (S : Finset ℕ) :
+    (Finset.univ.filter (fun v : Fin (n + 1) => v.val ∈ S)).card ≤ S.card := by
+  rw [← Finset.card_image_of_injective _ Fin.val_injective]
+  refine Finset.card_le_card fun k hk => ?_
+  obtain ⟨v, hv, rfl⟩ := Finset.mem_image.1 hk
+  exact (Finset.mem_filter.1 hv).2
 
-private theorem nsDerivable_X (n : ℕ) :
-    ∀ k : ℕ, ∀ a : Fin (n + 1), n - a.val ≤ 2 ^ k →
-      NSDerivable ((CNF.inductionCNF n).toBoolPolys R) (k + 2) (X a) := by
-  intro k
-  induction k with
-  | zero =>
-    intro a ha
-    by_cases han : a.val = n
-    · have hlast : a = Fin.last n := Fin.ext han
-      subst hlast
-      exact NSDerivable.mem (sink_mem_toBoolPolys n) ((totalDegree_X_le _).trans (by omega))
-    · have hstep := nsDerivable_step_interval (R := R) n 0 a (Fin.last n)
-        (by simp [Fin.last]; omega) (by simp [Fin.last] at ha ⊢; omega)
-      have hsink : NSDerivable _ 1 (X (Fin.last n) : MvPolynomial (Fin (n + 1)) R) :=
-        NSDerivable.mem (sink_mem_toBoolPolys n) (totalDegree_X_le _)
-      have h2 := hsink.mul_left (totalDegree_X_le a)
-      have hcomb := hstep.add h2
-      have hid : X a * (1 - X (Fin.last n)) + X a * X (Fin.last n) =
-          (X a : MvPolynomial (Fin (n + 1)) R) := by ring
-      rwa [hid] at hcomb
-  | succ k ih =>
-    intro a ha
-    by_cases hsmall : n - a.val ≤ 2 ^ k
-    · exact (ih a hsmall).mono (by omega)
-    · let m : Fin (n + 1) := ⟨n - 2 ^ k, by omega⟩
-      have hstep := (nsDerivable_step_interval (R := R) n k a m (by dsimp [m]; omega)
-        (by dsimp [m]; rw [Nat.pow_succ] at ha; omega)).mono (by omega : k + 2 ≤ (k + 2) + 1)
-      have hright := (ih m (by dsimp [m]; omega)).mul_left (totalDegree_X_le a)
-      have hcomb := (hstep.add hright).mono (by omega : (k + 2) + 1 ≤ (k + 1) + 2)
-      have hid : X a * (1 - X m) + X a * X m = (X a : MvPolynomial (Fin (n + 1)) R) := by ring
-      rwa [hid] at hcomb
+private theorem totalDegree_prod_X_le {n : ℕ} (A : Finset (Fin (n + 1))) :
+    (∏ v ∈ A, (X v : MvPolynomial (Fin (n + 1)) R)).totalDegree ≤ A.card := by
+  simpa using totalDegree_finsetProd_le_card_mul (s := A)
+    (f := fun v => (X v : MvPolynomial (Fin (n + 1)) R)) (d := 1) fun v _ => totalDegree_X_le v
 
-/-- **Theorem 1 of [BussPitassi1998]** (§4.1, p. 6): for `n ≥ 2`,
+private theorem nsDerivable_sub_of_place {n d v : ℕ} {C : Finset ℕ} (hv : v ∉ C)
+    (hpred : ∀ u, pathDigraph.Adj u v → u ∈ C) (hcard : (insert v C).card ≤ d) :
+    NSDerivable ((CNF.inductionCNF n).toBoolPolys R) d (setMono C - setMono (insert v C)) := by
+  set FC := Finset.univ.filter (fun w : Fin (n + 1) => w.val ∈ C)
+  by_cases hvn : v ≤ n
+  · let v' : Fin (n + 1) := ⟨v, by omega⟩
+    have hv' : v' ∉ FC := fun h => hv (Finset.mem_filter.1 h).2
+    have hFins : Finset.univ.filter (fun w : Fin (n + 1) => w.val ∈ insert v C) = insert v' FC := by
+      ext w
+      simp [FC, v', Fin.ext_iff]
+    have hcard_ins : (insert v' FC).card ≤ d := by
+      rw [← hFins]; exact (card_filter_val_mem_le (insert v C)).trans hcard
+    have hC_card : FC.card + 1 ≤ d := by rwa [Finset.card_insert_of_notMem hv'] at hcard_ins
+    by_cases hv0 : v = 0
+    · have hv'0 : v' = 0 := Fin.ext hv0
+      have hid : setMono (R := R) (n := n) C - setMono (insert v C) =
+          setMono C * (1 - X 0) := by
+        simp only [setMono, hFins, hv'0, Finset.prod_insert (hv'0 ▸ hv')]
+        ring
+      rw [hid]
+      have hsrc := NSDerivable.mem (source_mem_toBoolPolys (R := R) n) (totalDegree_one_sub_X_le 0)
+      have hmul := hsrc.mul_left (totalDegree_prod_X_le (R := R) FC)
+      have hle : 1 + FC.card ≤ d := by omega
+      obtain ⟨P, hP, hPd⟩ := hmul
+      exact ⟨P, hP, hPd.trans hle⟩
+    · let u' : Fin (n + 1) := ⟨v - 1, by omega⟩
+      have hu' : u' ∈ FC := Finset.mem_filter.2 ⟨Finset.mem_univ _, hpred (v - 1) (by simp; omega)⟩
+      have hprodC : setMono (R := R) (n := n) C = X u' * ∏ w ∈ FC.erase u', X w := by
+        simpa only [setMono] using (Finset.mul_prod_erase FC _ hu').symm
+      have hid : setMono (R := R) (n := n) C - setMono (insert v C) =
+          (∏ w ∈ FC.erase u', X w) * (X u' * (1 - X v')) := by
+        have hprodIns : setMono (R := R) (n := n) (insert v C) = X v' * setMono C := by
+          simp only [setMono, hFins, Finset.prod_insert hv']
+          rfl
+        rw [hprodIns, hprodC]; ring
+      rw [hid]
+      have hstep := NSDerivable.mem
+        (step_mem_toBoolPolys (R := R) (a := u') (b := v') (by simp [u', v']; omega))
+        (totalDegree_step_le u' v')
+      have hmul := hstep.mul_left (totalDegree_prod_X_le (R := R) (FC.erase u'))
+      have herase : (FC.erase u').card + 1 = FC.card := Finset.card_erase_add_one hu'
+      obtain ⟨P, hP, hPd⟩ := hmul
+      exact ⟨P, hP, hPd.trans (by omega)⟩
+  · have hfeq : Finset.univ.filter (fun w : Fin (n + 1) => w.val ∈ insert v C) = FC := by
+      ext w
+      simp only [FC, Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
+      exact ⟨fun h => h.resolve_left (by omega), Or.inr⟩
+    have heq : setMono (R := R) (n := n) (insert v C) = setMono C := by
+      simp only [setMono, hfeq]
+      rfl
+    rw [heq, sub_self]
+    exact NSDerivable.zero _ d
+
+private theorem nsDerivable_sub_of_revStep {n d : ℕ} {C D : Finset ℕ} {m : Move ℕ}
+    (hstep : RevStep pathDigraph C m D) (hC : C.card ≤ d) (hD : D.card ≤ d) :
+    NSDerivable ((CNF.inductionCNF n).toBoolPolys R) d (setMono C - setMono D) := by
+  cases hstep with
+  | place hv hpred => exact nsDerivable_sub_of_place hv hpred hD
+  | @remove v hv hpred =>
+    have hpred' : ∀ u, pathDigraph.Adj u v → u ∈ C.erase v := fun u hu =>
+      Finset.mem_erase.2 ⟨fun heq => pathDigraph_irrefl v (heq ▸ hu), hpred u hu⟩
+    have h1 := nsDerivable_sub_of_place (R := R) (n := n) (d := d) (Finset.notMem_erase v C) hpred'
+      (by rwa [Finset.insert_erase hv])
+    rw [Finset.insert_erase hv] at h1
+    simpa only [neg_sub] using h1.neg
+
+private theorem nsDerivable_sub_of_mTr {n d : ℕ} {C D : Finset ℕ} {ms : List (Move ℕ)}
+    (h : (reversiblePebbleGame pathDigraph d).MTr C ms D) (hC : C.card ≤ d) :
+    NSDerivable ((CNF.inductionCNF n).toBoolPolys R) d (setMono C - setMono D) := by
+  induction h with
+  | refl => rw [sub_self]; exact NSDerivable.zero _ d
+  | @stepL C₁ m C₂ ms C₃ htr _ ih =>
+    have hstep := nsDerivable_sub_of_revStep (R := R) (n := n) htr.1 hC htr.2
+    have hrest := ih htr.2
+    simpa only [sub_add_sub_cancel] using hstep.add hrest
+
+private theorem ns_refutableInDegree_inductionCNF_of_lt_two_pow {n d : ℕ} (hnd : n + 1 < 2 ^ d) :
+    NS.RefutableInDegree ((CNF.inductionCNF n).toBoolPolys R) d := by
+  obtain ⟨ms, C, htr, hnC⟩ := reversiblePebblable_pathDigraph_iff.2 (by omega : n + 2 ≤ 2 ^ d)
+  have h1 := nsDerivable_sub_of_mTr (R := R) (n := n) htr (by simp)
+  have hempty : setMono (R := R) (n := n) ∅ = 1 := by simp [setMono]
+  rw [hempty] at h1
+  set FC := Finset.univ.filter (fun w : Fin (n + 1) => w.val ∈ C)
+  have hlast : Fin.last n ∈ FC := Finset.mem_filter.2 ⟨Finset.mem_univ _, hnC⟩
+  have hCcard : C.card ≤ d := card_le_of_reversiblePebbleGame_mTr htr (by simp)
+  have hFCcard : FC.card ≤ d := (card_filter_val_mem_le C).trans hCcard
+  have hsink := NSDerivable.mem (sink_mem_toBoolPolys (R := R) n) (totalDegree_X_le _)
+  have h2_raw := hsink.mul_left (totalDegree_prod_X_le (R := R) (FC.erase (Fin.last n)))
+  have herase : (FC.erase (Fin.last n)).card + 1 = FC.card := Finset.card_erase_add_one hlast
+  have hprod : (∏ w ∈ FC.erase (Fin.last n), (X w : MvPolynomial (Fin (n + 1)) R)) *
+      X (Fin.last n) = setMono C := by
+    rw [mul_comm, setMono, Finset.mul_prod_erase FC _ hlast]
+  have h2 : NSDerivable ((CNF.inductionCNF n).toBoolPolys R) d (setMono C) := by
+    obtain ⟨P, hP, hPd⟩ := h2_raw
+    exact ⟨P, hprod ▸ hP, hPd.trans (by omega)⟩
+  have hdone : NSDerivable ((CNF.inductionCNF n).toBoolPolys R) d 1 := by
+    simpa only [sub_add_cancel] using h1.add h2
+  exact hdone
+
+/-- **Strengthened Theorem 1 of [BussPitassi1998]** (§4.1, p. 6): for every `n : ℕ`,
 `(CNF.inductionCNF n).toBoolPolys R` admits a static Nullstellensatz refutation of `NS.degree` at
-most `Nat.clog 2 n + 1` over every commutative ring `R`, without using any Boolean axioms.
-The hypothesis `2 ≤ n` is sharp: for `n = 1` (`IND₂`), `Nat.clog 2 1 + 1 = 1` fails because every
-refutation has `NS.degree ≥ 2` (multiplier degree `≥ 1`, whereas `⌈log₂(2 - 1)⌉ = 0`). -/
-public theorem NS.refutableInDegree_inductionCNF {n : ℕ} (hn : 2 ≤ n) :
-    NS.RefutableInDegree ((CNF.inductionCNF n).toBoolPolys R) (Nat.clog 2 n + 1) := by
-  have hclog : 1 ≤ Nat.clog 2 n := by
-    by_contra hlt
-    have hc0 : Nat.clog 2 n = 0 := by omega
-    have hpow := Nat.le_pow_clog (by decide : 1 < 2) n
-    rw [hc0, pow_zero] at hpow
-    omega
-  let k := Nat.clog 2 n - 1
-  have hk_pow : n ≤ 2 * 2 ^ k := by
-    have hpow : n ≤ 2 ^ Nat.clog 2 n := Nat.le_pow_clog (by decide) n
-    rwa [show Nat.clog 2 n = k + 1 by omega, Nat.pow_succ'] at hpow
-  let m : Fin (n + 1) := ⟨n / 2, by omega⟩
-  have h1 := nsDerivable_one_sub_X (R := R) n k m (by dsimp [m]; omega)
-  have h2 := nsDerivable_X (R := R) n k m (by dsimp [m]; omega)
-  have hcomb := h1.add h2
-  have hid : (1 - X m) + X m = (1 : MvPolynomial (Fin (n + 1)) R) := by ring
-  rw [hid, show k + 2 = Nat.clog 2 n + 1 by omega] at hcomb
-  exact hcomb
+most `Nat.log 2 (n + 1) + 1` over every commutative ring `R`, without using any Boolean axioms. -/
+public theorem NS.refutableInDegree_inductionCNF (n : ℕ) :
+    NS.RefutableInDegree ((CNF.inductionCNF n).toBoolPolys R) (Nat.log 2 (n + 1) + 1) :=
+  ns_refutableInDegree_inductionCNF_of_lt_two_pow
+    (Nat.lt_pow_succ_log_self (by decide : 1 < 2) (n + 1))
 
 end NSUpperBound
 
-/-! ### Characteristic-free static Nullstellensatz lower bound via reversible path pebbling -/
+/-! ### Exact static Nullstellensatz lower bound and universal threshold -/
 
 section NSLowerBound
 
@@ -465,42 +636,41 @@ variable {R : Type*} [CommRing R]
 private def Reachable (d : ℕ) (C : Finset ℕ) : Prop :=
   ∃ ms, (reversiblePebbleGame pathDigraph d).MTr ∅ ms C
 
-/-- Positive variable indices of a monomial shifted down by `1` to match `pathDigraph` (`0`-indexed
-starting at variable `1`, with variable `0` acting as the permanent source). -/
+/-- Variable indices in the support of a monomial, embedded directly into `ℕ` so that `0` maps to
+the source `0` of `pathDigraph` and `i` maps to `i`. -/
 private def monomSet {n : ℕ} (μ : Fin (n + 1) →₀ ℕ) : Finset ℕ :=
-  (μ.support.filter (fun i : Fin (n + 1) => 0 < i.val)).image (fun i => i.val - 1)
+  μ.support.image Fin.val
 
 private theorem monomSet_zero {n : ℕ} : monomSet (0 : Fin (n + 1) →₀ ℕ) = ∅ := by
   simp [monomSet]
 
-private theorem monomSet_add_single_zero {n : ℕ} (μ : Fin (n + 1) →₀ ℕ) :
-    monomSet (Finsupp.single 0 1 + μ) = monomSet μ := by
+private theorem monomSet_add_single {n : ℕ} (v : Fin (n + 1)) (μ : Fin (n + 1) →₀ ℕ) :
+    monomSet (Finsupp.single v 1 + μ) = insert v.val (monomSet μ) := by
   ext k
-  simp only [monomSet, Finset.mem_image, Finset.mem_filter, Finsupp.mem_support_iff,
+  simp only [monomSet, Finset.mem_insert, Finset.mem_image, Finsupp.mem_support_iff,
     Finsupp.add_apply, Finsupp.single_apply]
-  refine exists_congr fun i => and_congr_left fun _ => and_congr_left fun hi => ?_
-  have hi0 : (0 : Fin (n + 1)) ≠ i := fun h => by subst h; simp at hi
-  simp [hi0]
-
-private theorem monomSet_add_single_pos {n : ℕ} (v : Fin (n + 1)) (hv : 0 < v.val)
-    (μ : Fin (n + 1) →₀ ℕ) :
-    monomSet (Finsupp.single v 1 + μ) = insert (v.val - 1) (monomSet μ) := by
-  ext k
-  simp only [monomSet, Finset.mem_insert, Finset.mem_image, Finset.mem_filter,
-    Finsupp.mem_support_iff, Finsupp.add_apply, Finsupp.single_apply]
   constructor
-  · rintro ⟨i, ⟨hi, hipos⟩, rfl⟩
+  · rintro ⟨i, hi, rfl⟩
     by_cases hvi : v = i
     · exact Or.inl (by subst hvi; rfl)
-    · exact Or.inr ⟨i, ⟨by simpa [hvi] using hi, hipos⟩, rfl⟩
-  · rintro (rfl | ⟨i, ⟨hi, hipos⟩, rfl⟩)
-    · exact ⟨v, ⟨by simp, hv⟩, rfl⟩
-    · refine ⟨i, ⟨?_, hipos⟩, rfl⟩
+    · exact Or.inr ⟨i, by simpa [hvi] using hi, rfl⟩
+  · rintro (rfl | ⟨i, hi, rfl⟩)
+    · exact ⟨v, by simp, rfl⟩
+    · refine ⟨i, ?_, rfl⟩
       by_cases hvi : v = i <;> simp [hvi, hi]
 
+private theorem card_monomSet_le_totalDegree {n : ℕ} {P : MvPolynomial (Fin (n + 1)) R}
+    {μ : Fin (n + 1) →₀ ℕ} (hμ : μ ∈ P.support) : (monomSet μ).card ≤ P.totalDegree := by
+  have h1 : (monomSet μ).card ≤ μ.support.card := Finset.card_image_le
+  have h2 : μ.support.card ≤ μ.degree := by
+    change μ.support.card ≤ ∑ i ∈ μ.support, μ i
+    simpa using Finset.sum_le_sum (s := μ.support) (f := fun _ => 1) (g := fun i => μ i)
+      fun i hi => Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hi)
+  exact h1.trans (h2.trans (le_totalDegree hμ))
+
 /-- Characteristic-free Nullstellensatz design functional for `IND_{n+1}`: the `R`-linear map
-sending a monomial `μ` to `1` iff its shifted positive-variable support `monomSet μ` is reachable
-in `reversiblePebbleGame pathDigraph d`, and `0` otherwise. -/
+sending a monomial `μ` to `1` iff its variable support `monomSet μ` is reachable in
+`reversiblePebbleGame pathDigraph d`, and `0` otherwise. -/
 private noncomputable def designEval (n d : ℕ) : MvPolynomial (Fin (n + 1)) R →ₗ[R] R :=
   open Classical in
   (basisMonomials (Fin (n + 1)) R).constr R fun μ =>
@@ -514,8 +684,7 @@ private theorem designEval_monomial (n d : ℕ) (μ : Fin (n + 1) →₀ ℕ) (c
     map_smul, designEval, Module.Basis.constr_basis, smul_eq_mul]
   split_ifs <;> simp
 
-private theorem designEval_one (n d : ℕ) :
-    designEval (R := R) n d 1 = 1 := by
+private theorem designEval_one (n d : ℕ) : designEval (R := R) n d 1 = 1 := by
   classical
   rw [show (1 : MvPolynomial (Fin (n + 1)) R) = monomial 0 1 from rfl, designEval_monomial,
     monomSet_zero, ite_eq_left ⟨[], .refl⟩]
@@ -547,18 +716,37 @@ private theorem designEval_boolAxiom_mul (n d : ℕ) (v : Fin (n + 1))
     simp [monomSet, hsupp]
   rw [hset, sub_self]
 
-private theorem designEval_source_mul (n d : ℕ) (P : MvPolynomial (Fin (n + 1)) R) :
+private theorem reachable_iff_insert_of_revStep {d v : ℕ} {A : Finset ℕ}
+    (hA : A.card ≤ d) (hB : (insert v A).card ≤ d)
+    (hpred : ∀ u, pathDigraph.Adj u v → u ∈ A) :
+    Reachable d A ↔ Reachable d (insert v A) := by
+  by_cases hv : v ∈ A
+  · rw [Finset.insert_eq_of_mem hv]
+  · have hstep : RevStep pathDigraph A (.place v) (insert v A) := .place hv hpred
+    have hback : RevStep pathDigraph (insert v A) (.remove v) A := hstep.swap pathDigraph_irrefl
+    exact ⟨fun ⟨ms, hms⟩ => ⟨ms ++ [.place v], LTS.MTr.stepR _ hms ⟨hstep, hB⟩⟩,
+      fun ⟨ms, hms⟩ => ⟨ms ++ [.remove v], LTS.MTr.stepR _ hms ⟨hback, hA⟩⟩⟩
+
+private theorem designEval_source_mul {n d : ℕ} {P : MvPolynomial (Fin (n + 1)) R}
+    (hdeg : P.totalDegree + 1 ≤ d) :
     designEval n d ((1 - X 0) * P) = 0 := by
   classical
   rw [designEval_mul_eq_sum]
-  refine Finset.sum_eq_zero fun μ _ => ?_
+  refine Finset.sum_eq_zero fun μ hμ => ?_
   rw [sub_mul, one_mul, map_sub]
   have h1 : (X (0 : Fin (n + 1)) : MvPolynomial (Fin (n + 1)) R) * monomial μ (P.coeff μ) =
       monomial (Finsupp.single 0 1 + μ) (P.coeff μ) := by
     simp [X, monomial_mul_monomial]
-  rw [h1, designEval_monomial, designEval_monomial, monomSet_add_single_zero, sub_self]
+  rw [h1, designEval_monomial, designEval_monomial, monomSet_add_single]
+  have hcard_μ : (monomSet μ).card ≤ d - 1 := by
+    have := card_monomSet_le_totalDegree hμ; omega
+  have hB : (insert (0 : Fin (n + 1)).val (monomSet μ)).card ≤ d :=
+    (Finset.card_insert_le _ _).trans (by omega)
+  have hpred : ∀ u, pathDigraph.Adj u (0 : Fin (n + 1)).val → u ∈ monomSet μ :=
+    fun _ hu => absurd hu pathDigraph_source
+  rw [reachable_iff_insert_of_revStep (by omega) hB hpred, sub_self]
 
-private theorem designEval_sink_mul {n d : ℕ} (hpow : 2 ^ d ≤ n)
+private theorem designEval_sink_mul {n d : ℕ} (hpow : 2 ^ d ≤ n + 1)
     (P : MvPolynomial (Fin (n + 1)) R) :
     designEval n d (X (Fin.last n) * P) = 0 := by
   classical
@@ -570,24 +758,12 @@ private theorem designEval_sink_mul {n d : ℕ} (hpow : 2 ^ d ≤ n)
   rw [h1, designEval_monomial]
   have hnot : ¬ Reachable d (monomSet (Finsupp.single (Fin.last n) 1 + μ)) := by
     rintro ⟨ms, hreach⟩
-    have h1n : 1 ≤ n := (Nat.one_le_pow d 2 (by decide)).trans hpow
-    have hmem : n - 1 ∈ monomSet (Finsupp.single (Fin.last n) 1 + μ) := by
-      rw [monomSet_add_single_pos (Fin.last n) (by simp; omega)]
+    have hmem : n ∈ monomSet (Finsupp.single (Fin.last n) 1 + μ) := by
+      rw [monomSet_add_single]
       exact Finset.mem_insert_self _ _
     have := add_two_le_of_reversiblePebbleGame_pathDigraph_mTr hreach hmem
     omega
   exact ite_eq_right hnot
-
-private theorem reachable_iff_insert_of_revStep {d v : ℕ} {A : Finset ℕ}
-    (hA : A.card ≤ d) (hB : (insert v A).card ≤ d)
-    (hpred : ∀ u, pathDigraph.Adj u v → u ∈ A) :
-    Reachable d A ↔ Reachable d (insert v A) := by
-  by_cases hv : v ∈ A
-  · rw [Finset.insert_eq_of_mem hv]
-  · have hstep : RevStep pathDigraph A (.place v) (insert v A) := .place hv hpred
-    have hback : RevStep pathDigraph (insert v A) (.remove v) A := hstep.swap pathDigraph_irrefl
-    exact ⟨fun ⟨ms, hms⟩ => ⟨ms ++ [.place v], LTS.MTr.stepR _ hms ⟨hstep, hB⟩⟩,
-      fun ⟨ms, hms⟩ => ⟨ms ++ [.remove v], LTS.MTr.stepR _ hms ⟨hback, hA⟩⟩⟩
 
 private theorem designEval_step_mul {n d : ℕ} {a b : Fin (n + 1)} (hab : b.val = a.val + 1)
     {P : MvPolynomial (Fin (n + 1)) R} (hdeg : P.totalDegree + 2 ≤ d) :
@@ -605,50 +781,27 @@ private theorem designEval_step_mul {n d : ℕ} {a b : Fin (n + 1)} (hab : b.val
       simp [X, monomial_mul_monomial]
   rw [h1, map_sub, designEval_monomial, designEval_monomial]
   have hcard_μ : (monomSet μ).card ≤ d - 2 := by
-    have h1 : (monomSet μ).card ≤ μ.support.card :=
-      Finset.card_image_le.trans (Finset.card_filter_le _ _)
-    have h2 : μ.support.card ≤ μ.degree := by
-      change μ.support.card ≤ ∑ i ∈ μ.support, μ i
-      simpa using Finset.sum_le_sum (s := μ.support) (f := fun _ => 1) (g := fun i => μ i)
-        fun i hi => Nat.pos_of_ne_zero (Finsupp.mem_support_iff.1 hi)
-    have h3 : μ.degree ≤ P.totalDegree := le_totalDegree hμ
-    omega
+    have := card_monomSet_le_totalDegree hμ; omega
   set A := monomSet (Finsupp.single a 1 + μ)
-  have hB_eq : monomSet (Finsupp.single b 1 + (Finsupp.single a 1 + μ)) = insert a.val A := by
-    rw [monomSet_add_single_pos b (by omega), hab, Nat.add_sub_cancel]
-  have hA_card : A.card ≤ d - 1 := by
-    by_cases ha0 : a.val = 0
-    · have ha : a = 0 := Fin.ext ha0
-      rw [show A = monomSet μ by subst ha; exact monomSet_add_single_zero μ]
-      omega
-    · rw [show A = insert (a.val - 1) (monomSet μ) from monomSet_add_single_pos a (by omega) μ]
-      exact (Finset.card_insert_le _ _).trans (by omega)
-  have hB_card : (insert a.val A).card ≤ d := (Finset.card_insert_le _ _).trans (by omega)
-  have hpred : ∀ u, pathDigraph.Adj u a.val → u ∈ A := by
+  have hA_eq : A = insert a.val (monomSet μ) := monomSet_add_single a μ
+  have hB_eq : monomSet (Finsupp.single b 1 + (Finsupp.single a 1 + μ)) = insert b.val A :=
+    monomSet_add_single b _
+  have hA_card : A.card ≤ d - 1 := by rw [hA_eq]; finset_card
+  have hB_card : (insert b.val A).card ≤ d := by finset_card
+  have hpred : ∀ u, pathDigraph.Adj u b.val → u ∈ A := by
     intro u hu
     rw [pathDigraph_adj] at hu
-    have ha0 : 0 < a.val := by omega
-    rw [show A = insert (a.val - 1) (monomSet μ) from monomSet_add_single_pos a ha0 μ]
+    rw [hA_eq]
     exact Finset.mem_insert.2 (.inl (by omega))
   rw [hB_eq, reachable_iff_insert_of_revStep (by omega) hB_card hpred, sub_self]
 
-/-- **`IND_{n+1}` lower bound of Theorem 4 of [BussPitassi1998]** (§4.2, p. 7; the `NEARPHP_N` half
-of Theorem 4 is not formalized): over any nontrivial commutative ring `R`, the `n`-step induction
-principle (`n ≥ 1`, with Boolean axioms) has no static Nullstellensatz refutation of `NS.degree`
-at most `Nat.log 2 n`.
-
-Proved via Bennett's reversible path-pebbling lower bound
-(`Cslib.Pebbling.add_two_le_of_reversiblePebbleGame_pathDigraph_mTr`) rather than Buss–Pitassi's
-`NEARPHP_N` / block-respecting designs (§§4.2–6). In terms of Buss–Pitassi's multiplier degree
-`m = maxᵢ deg(Qᵢ)`, since `NS.degree ≤ m + 2`, this implies `m ≥ Nat.log 2 n - 1`, which matches
-(and on degree-`1` axioms strengthens) Theorem 4's `⌊log₂(n + 1)⌋ - 1` bound whenever `n + 1` is
-not a power of `2`, and is weaker by `1` whenever `n = 2 ^ k - 1` (`k ≥ 2`). -/
-public theorem NS.not_refutableInDegree_inductionCNF [Nontrivial R] {n : ℕ} (hn : 1 ≤ n) :
-    ¬ NS.RefutableInDegree
-      ((CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R) (Nat.log 2 n) := by
-  rintro ⟨P, hP, hdeg⟩
-  set d := Nat.log 2 n
-  have hpow : 2 ^ d ≤ n := Nat.pow_log_le_self 2 (by omega)
+private theorem ns_lt_two_pow_of_refutableInDegree_inductionCNF [Nontrivial R] {n d : ℕ}
+    (h : NS.RefutableInDegree
+      ((CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R) d) :
+    n + 1 < 2 ^ d := by
+  by_contra hge
+  push Not at hge
+  obtain ⟨P, hP, hdeg⟩ := h
   have hzero : designEval (R := R) n d 1 = 0 := by
     rw [← hP, map_sum]
     refine Finset.sum_eq_zero fun i _ => ?_
@@ -657,8 +810,10 @@ public theorem NS.not_refutableInDegree_inductionCNF [Nontrivial R] {n : ℕ} (h
     · have hdi := (NS.degree_le_iff.1 hdeg) i hPi
       rcases mem_inductionPolys_cases (List.get_mem _ i) with
         heq | heq | ⟨a, b, hab, heq⟩ | ⟨v, heq⟩
-      · rw [heq]; exact designEval_source_mul n d (P i)
-      · rw [heq]; exact designEval_sink_mul hpow (P i)
+      · rw [heq] at hdi ⊢
+        rw [totalDegree_one_sub_X] at hdi
+        exact designEval_source_mul (by omega)
+      · rw [heq]; exact designEval_sink_mul hge (P i)
       · rw [heq] at hdi ⊢
         rw [totalDegree_step_eq_two (R := R) hab] at hdi
         exact designEval_step_mul hab (by omega)
@@ -666,29 +821,58 @@ public theorem NS.not_refutableInDegree_inductionCNF [Nontrivial R] {n : ℕ} (h
   rw [designEval_one] at hzero
   exact one_ne_zero hzero
 
-/-- **Exact power-of-two static Nullstellensatz degree threshold for the induction principle:**
-for every `k ≥ 1` and every nontrivial commutative ring `R`, `CNF.inductionCNF (2 ^ k)` (with
-Boolean axioms) has a static Nullstellensatz refutation of `NS.degree` at most `d` iff
-`k + 1 ≤ d`. -/
-public theorem NS.refutableInDegree_inductionCNF_pow_two_iff [Nontrivial R] {k : ℕ} (hk : 1 ≤ k)
-    {d : ℕ} :
+/-- **`IND_{n+1}` lower bound of Theorem 4 of [BussPitassi1998]** (§4.2, p. 7; the `NEARPHP_N` half
+of Theorem 4 is not formalized): over any nontrivial commutative ring `R`, the `n`-step induction
+principle (with Boolean axioms) has no static Nullstellensatz refutation of `NS.degree` at most
+`Nat.log 2 (n + 1)`.
+
+Proved via Bennett's reversible path-pebbling lower bound
+(`Cslib.Pebbling.add_two_le_of_reversiblePebbleGame_pathDigraph_mTr`) rather than Buss–Pitassi's
+`NEARPHP_N` / block-respecting designs (§§4.2–6). In terms of Buss–Pitassi's multiplier degree
+`m = maxᵢ deg(Qᵢ)`, since `NS.degree ≤ m + 2`, this implies `m ≥ ⌊log₂(n + 1)⌋ - 1` for every
+`n : ℕ`, matching or strengthening Theorem 4 everywhere. -/
+public theorem NS.not_refutableInDegree_inductionCNF [Nontrivial R] (n : ℕ) :
+    ¬ NS.RefutableInDegree
+      ((CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R) (Nat.log 2 (n + 1)) :=
+  fun h => Nat.not_lt.2 (Nat.pow_log_le_self 2 (Nat.succ_ne_zero n))
+    (ns_lt_two_pow_of_refutableInDegree_inductionCNF h)
+
+/-- **Exact universal static Nullstellensatz degree threshold for the induction principle**
+([BussPitassi1998]): for every `n, d : ℕ` and every nontrivial commutative ring `R`,
+`CNF.inductionCNF n` (with Boolean axioms) has a static Nullstellensatz refutation of `NS.degree`
+at most `d` iff `n + 1 < 2 ^ d` (equivalently `Nat.log 2 (n + 1) + 1 ≤ d`). -/
+public theorem NS.refutableInDegree_inductionCNF_iff [Nontrivial R] {n d : ℕ} :
     NS.RefutableInDegree
-      ((CNF.inductionCNF (2 ^ k)).toBoolPolys R ++ boolAxioms (Fin (2 ^ k + 1)) R) d ↔
-        k + 1 ≤ d := by
-  have h2 : 2 ≤ 2 ^ k := by
-    calc 2 = 2 ^ 1 := by norm_num
-      _ ≤ 2 ^ k := Nat.pow_le_pow_right (by decide) hk
-  constructor
-  · intro h
-    by_contra hlt
-    have hle : d ≤ Nat.log 2 (2 ^ k) := by
-      rw [Nat.log_pow (by decide)]; omega
-    exact NS.not_refutableInDegree_inductionCNF (by omega) (h.mono (List.Subset.refl _) hle)
-  · intro hd
-    have hub := NS.refutableInDegree_inductionCNF (R := R) h2
-    rw [Nat.clog_pow 2 k (by decide)] at hub
-    exact hub.mono (List.subset_append_left _ _) hd
+      ((CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R) d ↔ n + 1 < 2 ^ d :=
+  ⟨ns_lt_two_pow_of_refutableInDegree_inductionCNF, fun hnd =>
+    (ns_refutableInDegree_inductionCNF_of_lt_two_pow hnd).mono (List.subset_append_left _ _) le_rfl⟩
 
 end NSLowerBound
+
+/-! ### Unconditional unbounded degree separation -/
+
+/-- **Unconditional unbounded degree separation of Resolution, PC, and PCR from Nullstellensatz**
+([CleggEdmondsImpagliazzo1996]; [BussPitassi1998]): for every degree bound `c : ℕ`, there exists
+`n : ℕ` (namely `n = 2 ^ c - 1`, giving `IND_{2^c}`) such that `CNF.inductionCNF n` has a
+width-`2` resolution refutation, a degree-`2` Boolean-axiom-free PC refutation, and a degree-`3`
+PCR refutation over every commutative ring, yet admits no static Nullstellensatz refutation of
+degree at most `c` over any nontrivial commutative ring. -/
+public theorem exists_inductionCNF_degree_separation (c : ℕ) :
+    ∃ n : ℕ,
+      (CNF.inductionCNF n).RefutableInWidth 2 ∧
+      (∀ (R : Type u) [CommRing R],
+        PC.RefutableInDegree ((CNF.inductionCNF n).toBoolPolys R) 2) ∧
+      (∀ (R : Type u) [CommRing R],
+        PC.RefutableInDegree ((CNF.inductionCNF n).toPCRPolys R) 3) ∧
+      (∀ (R : Type u) [CommRing R] [Nontrivial R],
+        ¬ NS.RefutableInDegree
+          ((CNF.inductionCNF n).toBoolPolys R ++ boolAxioms (Fin (n + 1)) R) c) := by
+  have h1 : 1 ≤ 2 ^ c := Nat.one_le_two_pow
+  refine ⟨2 ^ c - 1, CNF.refutableInWidth_inductionCNF _,
+    fun R _ => PC.refutableInDegree_inductionCNF _,
+    fun R _ => PC.refutableInDegree_inductionCNF_toPCRPolys _,
+    fun R _ _ hns => ?_⟩
+  have hlt := (NS.refutableInDegree_inductionCNF_iff (R := R)).1 hns
+  omega
 
 end Cslib.Logic.PL

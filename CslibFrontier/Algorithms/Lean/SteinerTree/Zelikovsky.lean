@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
-import Mathlib.Data.Rat.Init
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Zelikovsky's 11/6-approximation algorithm for metric Steiner tree
@@ -196,10 +194,6 @@ private def BinTree.verts : BinTree α → List α
   | .leaf x => [x]
   | .node x l r => x :: (l.verts ++ r.verts)
 
-private theorem BinTree.root_mem_verts : ∀ B : BinTree α, B.root ∈ B.verts
-  | .leaf _ => List.mem_cons_self
-  | .node _ _ _ => List.mem_cons_self
-
 private theorem BinTree.leaves_subset_verts : ∀ {B : BinTree α} {x : α}, x ∈ B.leaves → x ∈ B.verts
   | .leaf _, _, h => h
   | .node _ l r, _, h => by
@@ -216,12 +210,9 @@ private theorem BinTree.expectedDepth_nonneg (δ : α → α → ℕ) :
     ∀ B : BinTree α, 0 ≤ B.expectedDepth δ
   | .leaf _ => le_rfl
   | .node x l r => by
-    have hl := l.expectedDepth_nonneg δ
-    have hr := r.expectedDepth_nonneg δ
-    have h1 : (0 : ℚ) ≤ (δ x l.root : ℚ) := Nat.cast_nonneg _
-    have h2 : (0 : ℚ) ≤ (δ x r.root : ℚ) := Nat.cast_nonneg _
     simp only [BinTree.expectedDepth]
-    linarith
+    linarith [l.expectedDepth_nonneg δ, r.expectedDepth_nonneg δ,
+      Nat.cast_nonneg (α := ℚ) (δ x l.root), Nat.cast_nonneg (α := ℚ) (δ x r.root)]
 
 /-- Every binary tree has a leaf whose distance from the root is at most `expectedDepth`. -/
 private theorem BinTree.exists_leaf_dist_le {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
@@ -231,19 +222,13 @@ private theorem BinTree.exists_leaf_dist_le {δ : α → α → ℕ} (hdiag : �
   | .node x l r => by
     obtain ⟨ul, hul, hdl⟩ := l.exists_leaf_dist_le hdiag htri
     obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    have htl : (δ x ul : ℚ) ≤ (δ x l.root : ℚ) + (δ l.root ul : ℚ) := by
-      exact_mod_cast htri x l.root ul
-    have htr : (δ x ur : ℚ) ≤ (δ x r.root : ℚ) + (δ r.root ur : ℚ) := by
-      exact_mod_cast htri x r.root ur
-    by_cases hcmp : (δ x ul : ℚ) ≤ (δ x ur : ℚ)
+    by_cases hcmp : δ x ul ≤ δ x ur
     · refine ⟨ul, List.mem_append_left _ hul, ?_⟩
-      change (δ x ul : ℚ) ≤
-        ((δ x l.root + δ x r.root : ℚ) + l.expectedDepth δ + r.expectedDepth δ) / 2
-      linarith
+      simp only [BinTree.root.eq_2, BinTree.expectedDepth]
+      cast_linarith only [hdl, hdr, hcmp, htri x l.root ul, htri x r.root ur]
     · refine ⟨ur, List.mem_append_right _ hur, ?_⟩
-      change (δ x ur : ℚ) ≤
-        ((δ x l.root + δ x r.root : ℚ) + l.expectedDepth δ + r.expectedDepth δ) / 2
-      linarith
+      simp only [BinTree.root.eq_2, BinTree.expectedDepth]
+      cast_linarith only [hdl, hdr, hcmp, htri x l.root ul, htri x r.root ur]
 
 /-- Helper: minimum cost of a 3-restricted tree for `B.leaves` using centers only in `B.verts`. -/
 private noncomputable def binOpt3 (δ : α → α → ℕ) (B : BinTree α) : ℕ :=
@@ -257,6 +242,11 @@ private theorem binOpt3_le {δ : α → α → ℕ} {B : BinTree α} {Z : List (
     (hconn : Connects (Z.flatMap ThreeStar.terminalEdges) B.leaves) :
     binOpt3 δ B ≤ threeRestrictedCost δ Z :=
   Nat.sInf_le ⟨Z, hmem, hconn, rfl⟩
+
+private theorem binOpt3_leaf (δ : α → α → ℕ) (x : α) : binOpt3 δ (.leaf x) = 0 :=
+  Nat.le_zero.mp <| binOpt3_le (Z := []) (fun _ h => nomatch h) fun a ha b hb => by
+    rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]
+    exact .refl _
 
 /-- Helper: lifting a connecting list `Z` into a larger list `Z'` preserves `EqvGen`. -/
 private theorem eqvGen_terminalEdges_mono {Z Z' : List (ThreeStar α)} (hsub : Z ⊆ Z')
@@ -279,28 +269,21 @@ private theorem combine_node_threeRestricted {x ul ur : α} {l r : BinTree α}
     (∀ s ∈ Z, s.a ∈ (BinTree.node x l r).leaves ∧ s.b ∈ (BinTree.node x l r).leaves ∧
       s.c ∈ (BinTree.node x l r).leaves ∧ s.center ∈ (BinTree.node x l r).verts) ∧
     Connects (Z.flatMap ThreeStar.terminalEdges) (BinTree.node x l r).leaves := by
-  let s0 : ThreeStar α := ⟨ul, ul, ur, ul⟩
-  let Z := s0 :: (Zl ++ Zr)
-  refine ⟨?_, ?_⟩
-  · intro s hs
-    rcases List.mem_cons.mp hs with rfl | hs'
-    · exact ⟨List.mem_append_left _ hul, List.mem_append_left _ hul,
-        List.mem_append_right _ hur,
-        List.mem_cons_of_mem _ (List.mem_append_left _ (l.leaves_subset_verts hul))⟩
-    · rcases List.mem_append.mp hs' with h | h
-      · obtain ⟨ha, hb, hc, hv⟩ := hZl_m s h
-        exact ⟨List.mem_append_left _ ha, List.mem_append_left _ hb,
-          List.mem_append_left _ hc, List.mem_cons_of_mem _ (List.mem_append_left _ hv)⟩
-      · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s h
-        exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
-          List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-  · exact connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_append.mp hw).elim
+  refine ⟨fun s hs => ?_, connects_of_forall_eqvGen (c := ur) fun w hw =>
+    (List.mem_append.mp hw).elim
       (fun h => .trans _ _ _
         (eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_left _ hs))
           (hZl_c w h ul hul))
         (.rel _ _ (by simp [ThreeStar.terminalEdges])))
       (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_right _ hs))
-        (hZr_c w h ur hur))
+        (hZr_c w h ur hur))⟩
+  simp only [BinTree.leaves, BinTree.verts, List.mem_cons, List.mem_append] at hs ⊢
+  rcases hs with rfl | h | h
+  · exact ⟨.inl hul, .inl hul, .inr hur, .inr (.inl (l.leaves_subset_verts hul))⟩
+  · have := hZl_m s h
+    tauto
+  · have := hZr_m s h
+    tauto
 
 private theorem exists_binOpt3 {δ : α → α → ℕ} (B : BinTree α) :
     ∃ Z : List (ThreeStar α),
@@ -339,41 +322,19 @@ private noncomputable def binFE (δ : α → α → ℕ) : BinTree α → ℚ
 private theorem binOpt3_le_binFE {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) :
     ∀ B : BinTree α, (binOpt3 δ B : ℚ) ≤ binFE δ B
-  | .leaf x => by
-    have h0 : binOpt3 δ (.leaf x) ≤ 0 := binOpt3_le (Z := []) (fun _ h => nomatch h)
-      (fun a ha b hb => by rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]; exact .refl _)
-    simp only [binFE]
-    exact_mod_cast h0
+  | .leaf x => by simp [binOpt3_leaf, binFE]
   | .node x l r => by
     obtain ⟨Zl, hZl_m, hZl_c, hZl_cost⟩ := exists_binOpt3 (δ := δ) l
     obtain ⟨Zr, hZr_m, hZr_c, hZr_cost⟩ := exists_binOpt3 (δ := δ) r
     obtain ⟨ul, hul, hdl⟩ := l.exists_leaf_dist_le hdiag htri
     obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    let s0 : ThreeStar α := ⟨ul, ul, ur, ul⟩
-    let Z := s0 :: (Zl ++ Zr)
     obtain ⟨hZ_m, hZ_c⟩ := combine_node_threeRestricted (x := x) hul hur hZl_m hZr_m hZl_c hZr_c
-    have hle : binOpt3 δ (.node x l r) ≤ δ ul ur + binOpt3 δ l + binOpt3 δ r := by
-      have h1 : binOpt3 δ (.node x l r) ≤ threeRestrictedCost δ Z :=
-        binOpt3_le (δ := δ) hZ_m hZ_c
-      have hc : threeRestrictedCost δ Z = δ ul ur + binOpt3 δ l + binOpt3 δ r := by
-        simp only [Z, s0, threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
-          List.sum_append, ThreeStar.cost, hdiag ul, Nat.zero_add]
-        change δ ul ur + (threeRestrictedCost δ Zl + threeRestrictedCost δ Zr) = _
-        rw [hZl_cost, hZr_cost]
-        omega
-      omega
-    have hdist : δ ul ur ≤ δ x l.root + δ l.root ul + (δ x r.root + δ r.root ur) := by
-      have h1 := htri ul x ur
-      have h2 := htri x l.root ul
-      have h3 := htri x r.root ur
-      rw [hsymm ul x] at h1
-      omega
-    have hleQ : (binOpt3 δ (.node x l r) : ℚ) ≤
-        (δ ul ur : ℚ) + (binOpt3 δ l : ℚ) + (binOpt3 δ r : ℚ) := by exact_mod_cast hle
-    have hdistQ : (δ ul ur : ℚ) ≤ (δ x l.root : ℚ) + (δ l.root ul : ℚ) +
-        ((δ x r.root : ℚ) + (δ r.root ur : ℚ)) := by exact_mod_cast hdist
+    have hle := binOpt3_le (δ := δ) hZ_m hZ_c
+    simp only [threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
+      List.sum_append, ThreeStar.cost, hdiag ul, Nat.zero_add] at hle hZl_cost hZr_cost
+    rw [hZl_cost, hZr_cost] at hle
     simp only [binFE]
-    linarith
+    cast_linarith only [hle, hdl, hdr, htri ul x ur, htri x l.root ul, htri x r.root ur, hsymm ul x]
 
 /-- One-sided expansion step: expanding child `l` inside a 3-star centered at `l.root` (or a 2-star
 when `l` is a leaf) gives
@@ -385,45 +346,8 @@ private theorem binOpt3_node_le_expand_left {δ : α → α → ℕ} (hdiag : �
       (δ x l.root + δ x r.root : ℚ) + r.expectedDepth δ + (binOpt3 δ r : ℚ) + binFE δ l := by
   cases l with
   | leaf a =>
-    obtain ⟨Zr, hZr_m, hZr_c, hZr_cost⟩ := exists_binOpt3 (δ := δ) r
-    obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    let s0 : ThreeStar α := ⟨a, a, ur, a⟩
-    let Z := s0 :: Zr
-    have hZ_m : ∀ s ∈ Z, s.a ∈ (BinTree.node x (.leaf a) r).leaves ∧
-        s.b ∈ (BinTree.node x (.leaf a) r).leaves ∧ s.c ∈ (BinTree.node x (.leaf a) r).leaves ∧
-        s.center ∈ (BinTree.node x (.leaf a) r).verts := by
-      intro s hs
-      rcases List.mem_cons.mp hs with rfl | hs'
-      · exact ⟨by simp [s0, BinTree.leaves], by simp [s0, BinTree.leaves],
-          List.mem_append_right _ hur, by simp [s0, BinTree.verts]⟩
-      · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s hs'
-        exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
-          List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-    have hZ_c : Connects (Z.flatMap ThreeStar.terminalEdges)
-        (BinTree.node x (.leaf a) r).leaves :=
-      connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_cons.mp hw).elim
-        (fun h => h ▸ .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges]))
-        (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ hs) (hZr_c w h ur hur))
-    have hle : binOpt3 δ (.node x (.leaf a) r) ≤ δ a ur + binOpt3 δ r := by
-      have h1 := binOpt3_le (δ := δ) hZ_m hZ_c
-      have hc : threeRestrictedCost δ Z = δ a ur + binOpt3 δ r := by
-        simp only [Z, s0, threeRestrictedCost, List.map_cons, List.sum_cons, ThreeStar.cost,
-          hdiag a, Nat.zero_add]
-        change δ a ur + threeRestrictedCost δ Zr = _
-        rw [hZr_cost]
-      omega
-    have hdist : δ a ur ≤ δ x a + (δ x r.root + δ r.root ur) := by
-      have h1 := htri a x ur
-      have h2 := htri x r.root ur
-      rw [hsymm a x] at h1
-      omega
-    have hleQ : (binOpt3 δ (.node x (.leaf a) r) : ℚ) ≤ (δ a ur : ℚ) + (binOpt3 δ r : ℚ) := by
-      exact_mod_cast hle
-    have hdistQ : (δ a ur : ℚ) ≤ (δ x a : ℚ) + ((δ x r.root : ℚ) + (δ r.root ur : ℚ)) := by
-      exact_mod_cast hdist
-    change (binOpt3 δ (.node x (.leaf a) r) : ℚ) ≤
-      (δ x a + δ x r.root : ℚ) + r.expectedDepth δ + (binOpt3 δ r : ℚ) + 0
-    linarith
+    simpa [binFE, BinTree.expectedDepth, binOpt3_leaf] using
+      binOpt3_le_binFE hdiag hsymm htri (.node x (.leaf a) r)
   | node u ll lr =>
     obtain ⟨Zll, hZll_m, hZll_c, hZll_cost⟩ := exists_binOpt3 (δ := δ) ll
     obtain ⟨Zlr, hZlr_m, hZlr_c, hZlr_cost⟩ := exists_binOpt3 (δ := δ) lr
@@ -431,85 +355,38 @@ private theorem binOpt3_node_le_expand_left {δ : α → α → ℕ} (hdiag : �
     obtain ⟨ull, hull, hdll⟩ := ll.exists_leaf_dist_le hdiag htri
     obtain ⟨ulr, hulr, hdlr⟩ := lr.exists_leaf_dist_le hdiag htri
     obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    let s0 : ThreeStar α := ⟨ull, ulr, ur, u⟩
-    let Z := s0 :: (Zll ++ Zlr ++ Zr)
-    have hZ_m : ∀ s ∈ Z, s.a ∈ (BinTree.node x (.node u ll lr) r).leaves ∧
-        s.b ∈ (BinTree.node x (.node u ll lr) r).leaves ∧
-        s.c ∈ (BinTree.node x (.node u ll lr) r).leaves ∧
-        s.center ∈ (BinTree.node x (.node u ll lr) r).verts := by
-      intro s hs
-      rcases List.mem_cons.mp hs with rfl | hs'
-      · exact ⟨List.mem_append_left _ (List.mem_append_left _ hull),
-          List.mem_append_left _ (List.mem_append_right _ hulr),
-          List.mem_append_right _ hur,
-          by simp [s0, BinTree.verts]⟩
-      · rcases List.mem_append.mp hs' with h12 | hr
+    let Z : List (ThreeStar α) := ⟨ull, ulr, ur, u⟩ :: (Zll ++ Zlr ++ Zr)
+    have hle : binOpt3 δ (.node x (.node u ll lr) r) ≤ threeRestrictedCost δ Z := by
+      refine binOpt3_le (fun s hs => ?_) (connects_of_forall_eqvGen (c := ulr) fun w hw => ?_)
+      · simp only [Z, BinTree.leaves, BinTree.verts, List.mem_cons, List.mem_append] at hs ⊢
+        rcases hs with rfl | ((h | h) | h)
+        · exact ⟨.inl (.inl hull), .inl (.inr hulr), .inr hur, .inr (.inl (.inl rfl))⟩
+        · have := hZll_m s h
+          tauto
+        · have := hZlr_m s h
+          tauto
+        · have := hZr_m s h
+          tauto
+      · rcases List.mem_append.mp hw with h12 | hr
         · rcases List.mem_append.mp h12 with h1 | h2
-          · obtain ⟨ha, hb, hc, hv⟩ := hZll_m s h1
-            exact ⟨List.mem_append_left _ (List.mem_append_left _ ha),
-              List.mem_append_left _ (List.mem_append_left _ hb),
-              List.mem_append_left _ (List.mem_append_left _ hc),
-              List.mem_cons_of_mem _ (List.mem_append_left _
-                (List.mem_cons_of_mem _ (List.mem_append_left _ hv)))⟩
-          · obtain ⟨ha, hb, hc, hv⟩ := hZlr_m s h2
-            exact ⟨List.mem_append_left _ (List.mem_append_right _ ha),
-              List.mem_append_left _ (List.mem_append_right _ hb),
-              List.mem_append_left _ (List.mem_append_right _ hc),
-              List.mem_cons_of_mem _ (List.mem_append_left _
-                (List.mem_cons_of_mem _ (List.mem_append_right _ hv)))⟩
-        · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s hr
-          exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
-            List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-    have hZ_c : Connects (Z.flatMap ThreeStar.terminalEdges)
-        (BinTree.node x (.node u ll lr) r).leaves := by
-      have hsub_ll : Zll ⊆ Z := fun s hs =>
-        List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ hs))
-      have hsub_lr : Zlr ⊆ Z := fun s hs =>
-        List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ hs))
-      have hsub_r : Zr ⊆ Z := fun s hs =>
-        List.mem_cons_of_mem _ (List.mem_append_right _ hs)
-      have he1 : Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) ull ulr :=
-        .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-      have he2 : Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) ulr ur :=
-        .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-      refine connects_of_forall_eqvGen (c := ulr) fun w hw => ?_
-      rcases List.mem_append.mp hw with h12 | hr
-      · rcases List.mem_append.mp h12 with h1 | h2
-        · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_ll (hZll_c w h1 ull hull)) he1
-        · exact eqvGen_terminalEdges_mono hsub_lr (hZlr_c w h2 ulr hulr)
-      · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c w hr ur hur))
-          (.symm _ _ he2)
-    have hle : binOpt3 δ (.node x (.node u ll lr) r) ≤
-        (δ u ull + δ u ulr + δ u ur) + binOpt3 δ ll + binOpt3 δ lr + binOpt3 δ r := by
-      have h1 := binOpt3_le (δ := δ) hZ_m hZ_c
-      have hc : threeRestrictedCost δ Z =
-          (δ u ull + δ u ulr + δ u ur) + binOpt3 δ ll + binOpt3 δ lr + binOpt3 δ r := by
-        simp only [Z, s0, threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
-          List.sum_append, ThreeStar.cost]
-        change (δ u ull + δ u ulr + δ u ur) +
-          (threeRestrictedCost δ Zll + threeRestrictedCost δ Zlr + threeRestrictedCost δ Zr) = _
-        rw [hZll_cost, hZlr_cost, hZr_cost]
-        omega
-      omega
-    have hd1 : δ u ull ≤ δ u ll.root + δ ll.root ull := htri u ll.root ull
-    have hd2 : δ u ulr ≤ δ u lr.root + δ lr.root ulr := htri u lr.root ulr
-    have hd3 : δ u ur ≤ δ x u + δ x r.root + δ r.root ur := by
-      have h1 := htri u x ur
-      have h2 := htri x r.root ur
-      rw [hsymm u x] at h1
-      omega
-    have hleQ : (binOpt3 δ (.node x (.node u ll lr) r) : ℚ) ≤
-        ((δ u ull : ℚ) + (δ u ulr : ℚ) + (δ u ur : ℚ)) +
-        (binOpt3 δ ll : ℚ) + (binOpt3 δ lr : ℚ) + (binOpt3 δ r : ℚ) := by exact_mod_cast hle
-    have hd1Q : (δ u ull : ℚ) ≤ (δ u ll.root : ℚ) + (δ ll.root ull : ℚ) := by exact_mod_cast hd1
-    have hd2Q : (δ u ulr : ℚ) ≤ (δ u lr.root : ℚ) + (δ lr.root ulr : ℚ) := by exact_mod_cast hd2
-    have hd3Q : (δ u ur : ℚ) ≤ (δ x u : ℚ) + (δ x r.root : ℚ) + (δ r.root ur : ℚ) := by
-      exact_mod_cast hd3
-    change (binOpt3 δ (.node x (.node u ll lr) r) : ℚ) ≤
-      (δ x u + δ x r.root : ℚ) + r.expectedDepth δ + (binOpt3 δ r : ℚ) +
-      ((δ u ll.root + δ u lr.root : ℚ) + ll.expectedDepth δ + lr.expectedDepth δ +
-        (binOpt3 δ ll : ℚ) + (binOpt3 δ lr : ℚ))
-    linarith
+          · exact .trans _ _ _
+              (eqvGen_terminalEdges_mono
+                (fun _ hs => .tail _ (List.mem_append_left _ (List.mem_append_left _ hs)))
+                (hZll_c w h1 ull hull))
+              (.rel _ _ (by simp [Z, ThreeStar.terminalEdges]))
+          · exact eqvGen_terminalEdges_mono
+              (fun _ hs => .tail _ (List.mem_append_left _ (List.mem_append_right _ hs)))
+              (hZlr_c w h2 ulr hulr)
+        · exact .trans _ _ _
+            (eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_right _ hs))
+              (hZr_c w hr ur hur))
+            (.symm _ _ (.rel _ _ (by simp [Z, ThreeStar.terminalEdges])))
+    simp only [Z, threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
+      List.sum_append, ThreeStar.cost] at hle hZll_cost hZlr_cost hZr_cost
+    rw [hZll_cost, hZlr_cost, hZr_cost] at hle
+    simp only [BinTree.root.eq_2, binFE]
+    cast_linarith only [hle, hdll, hdlr, hdr, htri u ll.root ull, htri u lr.root ulr,
+      htri u x ur, htri x r.root ur, hsymm u x]
 
 /-- Symmetric expansion step: expanding child `r`. -/
 private theorem binOpt3_node_le_expand_right {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
@@ -521,34 +398,19 @@ private theorem binOpt3_node_le_expand_right {δ : α → α → ℕ} (hdiag : �
     obtain ⟨Z, hZm, hZc, hZcost⟩ := exists_binOpt3 (δ := δ) (.node x r l)
     rw [← hZcost]
     refine binOpt3_le (fun s hs => ?_) (fun a ha b hb => ?_)
-    · obtain ⟨ha, hb, hc, hv⟩ := hZm s hs
-      have hmemL : ∀ w, w ∈ (BinTree.node x r l).leaves → w ∈ (BinTree.node x l r).leaves :=
-        fun w hw => (List.mem_append.mp hw).elim (List.mem_append_right _) (List.mem_append_left _)
-      have hmemV : ∀ w, w ∈ (BinTree.node x r l).verts → w ∈ (BinTree.node x l r).verts := by
-        intro w hw
-        rcases List.mem_cons.mp hw with rfl | hw'
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _
-            ((List.mem_append.mp hw').elim (List.mem_append_right _) (List.mem_append_left _))
-      exact ⟨hmemL _ ha, hmemL _ hb, hmemL _ hc, hmemV _ hv⟩
-    · have hmemR : ∀ w, w ∈ (BinTree.node x l r).leaves → w ∈ (BinTree.node x r l).leaves :=
-        fun w hw => (List.mem_append.mp hw).elim (List.mem_append_right _) (List.mem_append_left _)
-      exact hZc a (hmemR a ha) b (hmemR b hb)
-  have hswapQ : (binOpt3 δ (.node x l r) : ℚ) ≤ (binOpt3 δ (.node x r l) : ℚ) := by
-    exact_mod_cast hswap
-  have h := binOpt3_node_le_expand_left hdiag hsymm htri x r l
-  linarith
+    · have := hZm s hs
+      simp only [BinTree.leaves, BinTree.verts, List.mem_cons, List.mem_append] at this ⊢
+      tauto
+    · simp only [BinTree.leaves, List.mem_append] at ha hb
+      exact hZc a (List.mem_append.mpr ha.symm) b (List.mem_append.mpr hb.symm)
+  cast_linarith only [hswap, binOpt3_node_le_expand_left hdiag hsymm htri x r l]
 
 /-- The 2-state potential inequality `2 · binOpt3 B + binFE B + 4 · p B ≤ 5 · B.cost δ`. -/
 private theorem binTree_potential_le {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) :
     ∀ B : BinTree α,
       2 * (binOpt3 δ B : ℚ) + binFE δ B + 4 * B.expectedDepth δ ≤ 5 * (B.cost δ : ℚ)
-  | .leaf x => by
-    have h0 : binOpt3 δ (.leaf x) ≤ 0 := binOpt3_le (Z := []) (fun _ h => nomatch h)
-      (fun a ha b hb => by rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]; exact .refl _)
-    have h0Q : (binOpt3 δ (.leaf x) : ℚ) = 0 := by exact_mod_cast Nat.le_zero.mp h0
-    simp [h0Q, binFE, BinTree.expectedDepth, BinTree.cost]
+  | .leaf x => by simp [binOpt3_leaf, binFE, BinTree.expectedDepth, BinTree.cost]
   | .node x l r => by
     have ihl := binTree_potential_le hdiag hsymm htri l
     have ihr := binTree_potential_le hdiag hsymm htri r
@@ -1086,6 +948,19 @@ private theorem mstCost_merge_split (δ : α → α → ℕ) (R : List α) {p : 
     huv (rel_edgePartitionFrom_sortedTerminalEdges δ R p u v)
   exact ⟨L₁, f, L₂, h1, h2, h4, h5, h6⟩
 
+/-- Any 2-terminal merge `(u, v)` across a coarser cut `q` (`PartLe p q`, `q.rel u v = false`)
+drops `mstCost` by at least the weight of some `T_p`-edge crossing `q`. -/
+private theorem exists_mst_cross_edge_le (δ : α → α → ℕ) (R : List α)
+    {p q : Partition R.length} (hpq : PartLe p q) {u v : Fin R.length} (huv : q.rel u v = false) :
+    ∃ e ∈ kruskalScan p (sortedTerminalEdges δ R),
+      q.rel e.u e.v = false ∧ e.weight ≤ mstCost δ R p - mstCost δ R (p.merge u v) := by
+  obtain ⟨M₁, f, M₂, -, -, htrue, hdiff, hle⟩ := mstCost_merge_split δ R (hpq.rel_eq_false huv)
+  have ⟨e, he, hqe⟩ : ∃ e ∈ M₁ ++ [f], q.rel e.u e.v = false := by
+    by_contra! h
+    simpa [huv] using partLe_edgePartitionFrom_of_forall hpq
+      (fun e he => Bool.eq_true_of_not_eq_false (h e he)) u v htrue
+  exact ⟨e, (hle e he).1, hqe, hdiff ▸ (hle e he).2⟩
+
 /-- `mstCost` is antitone in the partition refinement order. -/
 private theorem mstCost_le_of_partLe (δ : α → α → ℕ) (R : List α) {p q : Partition R.length}
     (h : PartLe p q) : mstCost δ R q ≤ mstCost δ R p :=
@@ -1218,49 +1093,31 @@ private theorem contract_perm_abc {k : ℕ} (p : Partition k) (a b c : Fin k) :
   ⟨contract_eq_of_subset p (fun _ => by tauto) (fun _ => by tauto),
    contract_eq_of_subset p (fun _ => by tauto) (fun _ => by tauto)⟩
 
+private theorem contractAll_eq_edgePartitionFrom {k : ℕ} (p : Partition k)
+    (Z : List (ThreeStarIdx k α)) :
+    ThreeStarIdx.contractAll p Z =
+      edgePartitionFrom p (Z.flatMap fun z => [⟨z.a, z.b, ()⟩, ⟨z.b, z.c, ()⟩]) := by
+  induction Z generalizing p with
+  | nil => rfl
+  | cons z Z ih => exact ih _
+
 /-- Helper: `contractAll` commutes with `Partition.merge`. -/
 private theorem contractAll_merge {k : ℕ} (p : Partition k) (x y : Fin k)
     (Z : List (ThreeStarIdx k α)) :
     ThreeStarIdx.contractAll (p.merge x y) Z = (ThreeStarIdx.contractAll p Z).merge x y := by
-  induction Z generalizing p with
-  | nil => rfl
-  | cons z Z ih =>
-    simp only [ThreeStarIdx.contractAll, List.foldl_cons, ThreeStarIdx.contract]
-    rw [merge_merge_comm p x y z.a z.b, merge_merge_comm (p.merge z.a z.b) x y z.b z.c]
-    exact ih _
-
-private theorem contractAll_perm {k : ℕ} {Z₁ Z₂ : List (ThreeStarIdx k α)} (h : Z₁.Perm Z₂)
-    (p : Partition k) : ThreeStarIdx.contractAll p Z₁ = ThreeStarIdx.contractAll p Z₂ := by
-  induction h generalizing p with
-  | nil => rfl
-  | cons z _ ih => exact ih _
-  | swap z₁ z₂ Z =>
-    simp only [ThreeStarIdx.contractAll, List.foldl_cons, ThreeStarIdx.contract]
-    have hc : (((p.merge z₂.a z₂.b).merge z₂.b z₂.c).merge z₁.a z₁.b).merge z₁.b z₁.c =
-        (((p.merge z₁.a z₁.b).merge z₁.b z₁.c).merge z₂.a z₂.b).merge z₂.b z₂.c := by
-      rw [merge_merge_comm ((p.merge z₂.a z₂.b).merge z₂.b z₂.c) z₁.a z₁.b z₁.b z₁.c]
-      rw [merge_merge_comm (p.merge z₂.a z₂.b) z₂.b z₂.c z₁.b z₁.c]
-      rw [merge_merge_comm p z₂.a z₂.b z₁.b z₁.c]
-      rw [merge_merge_comm ((p.merge z₁.b z₁.c).merge z₂.a z₂.b) z₂.b z₂.c z₁.a z₁.b]
-      rw [merge_merge_comm (p.merge z₁.b z₁.c) z₂.a z₂.b z₁.a z₁.b]
-      rw [merge_merge_comm p z₁.b z₁.c z₁.a z₁.b]
-    rw [hc]
-  | trans _ _ ih1 ih2 => exact (ih1 p).trans (ih2 p)
+  simp only [contractAll_eq_edgePartitionFrom, edgePartitionFrom_merge]
 
 private theorem partLe_contractAll_self {k : ℕ} (p : Partition k) (Z : List (ThreeStarIdx k α)) :
-    PartLe p (ThreeStarIdx.contractAll p Z) := by
-  induction Z generalizing p with
-  | nil => exact partLe_refl p
-  | cons z Z ih =>
-    exact partLe_trans (partLe_trans (partLe_merge_right p z.a z.b) (partLe_merge_right _ z.b z.c))
-      (ih _)
+    PartLe p (ThreeStarIdx.contractAll p Z) :=
+  contractAll_eq_edgePartitionFrom p Z ▸ partLe_edgePartitionFrom_self p _
 
-private theorem partLe_contractAll_mono {k : ℕ} {p q : Partition k} (h : PartLe p q)
-    (Z : List (ThreeStarIdx k α)) :
-    PartLe (ThreeStarIdx.contractAll p Z) (ThreeStarIdx.contractAll q Z) := by
-  induction Z generalizing p q with
-  | nil => exact h
-  | cons z Z ih => exact ih (partLe_merge_mono (partLe_merge_mono h z.a z.b) z.b z.c)
+private theorem partLe_contract_contractAll {k : ℕ} (p : Partition k) {z : ThreeStarIdx k α}
+    {Z : List (ThreeStarIdx k α)} (hz : z ∈ Z) :
+    PartLe (ThreeStarIdx.contract p z) (ThreeStarIdx.contractAll p Z) := by
+  rw [contractAll_eq_edgePartitionFrom]
+  exact merge_le_of_le_of_rel (merge_le_of_le_of_rel (partLe_edgePartitionFrom_self p _)
+    (rel_edgePartitionFrom_of_mem p (e := ⟨z.a, z.b, ()⟩) (List.mem_flatMap.mpr ⟨z, hz, by simp⟩)))
+    (rel_edgePartitionFrom_of_mem p (e := ⟨z.b, z.c, ()⟩) (List.mem_flatMap.mpr ⟨z, hz, by simp⟩))
 
 /-- **Single-edge exchange lemma**: when merging `(x, y)` drops the MST cost by `Δ`, either
 `Δ = 0` or some `z ∈ Z` can be deleted (and optionally replaced by a single 2-star from the MST,
@@ -1294,23 +1151,20 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
       have hacyc := kruskalScan_isAcyclicFrom p (sortedTerminalEdges δ R)
       rw [IsAcyclicFrom, edgePartitionFrom_kruskalScan, hTp, numComponents_eq_one_of_forall_rel
         x.pos (rel_edgePartitionFrom_sortedTerminalEdges δ R p)] at hacyc
-      have hle : p.numComponents ≤ Q.numComponents + (L₁ ++ L₂).length :=
-        numComponents_le_edgePartitionFrom_add_length p _
+      have hle := numComponents_le_edgePartitionFrom_add_length p (L₁ ++ L₂)
       rw [← Partition.numComponents_merge_of_rel h, hQ_merge_one] at hle
       simp only [List.length_append, List.length_cons] at hacyc hle
       omega
-    have hQ_cover : ∀ a : Fin R.length, Q.rel a x = true ∨ Q.rel a y = true := fun a => by
+    have hQ_cover (a : Fin R.length) : Q.rel a x = true ∨ Q.rel a y = true := by
       rcases Partition.rel_merge_eq_true.mp
         (rel_eq_true_of_numComponents_eq_one hQ_merge_one a x) with h | ⟨h, -⟩ | ⟨h, -⟩
       exacts [.inl h, .inl h, .inr h]
-    -- For every 3-star `z`, orient its 3 indices as `(u, v, w)` with `Q.rel u v = true`.
-    let orient (z : ThreeStarIdx R.length α) : Fin R.length × Fin R.length × Fin R.length :=
-      if Q.rel z.a z.b then (z.a, z.b, z.c)
-      else if Q.rel z.b z.c then (z.b, z.c, z.a)
-      else (z.a, z.c, z.b)
-    have horient_same : ∀ z : ThreeStarIdx R.length α,
-        Q.rel (orient z).1 (orient z).2.1 = true := by
-      intro z
+    -- Re-orient each 3-star `z` so `(orient z).a` and `(orient z).b` lie on the same side of `Q`.
+    let orient (z : ThreeStarIdx R.length α) : ThreeStarIdx R.length α :=
+      if Q.rel z.a z.b then z
+      else if Q.rel z.b z.c then ⟨z.b, z.c, z.a, z.center⟩
+      else ⟨z.a, z.c, z.b, z.center⟩
+    have horient_same (z : ThreeStarIdx R.length α) : Q.rel (orient z).a (orient z).b = true := by
       simp only [orient]
       split_ifs with h1 h2
       · exact h1
@@ -1321,22 +1175,18 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
           | exact Q.trans ha (Q.symm hc)
           | exact absurd (Q.trans ha (Q.symm hb)) h1
           | exact absurd (Q.trans hb (Q.symm hc)) h2
-    have horient_contract : ∀ (q : Partition R.length) (z : ThreeStarIdx R.length α),
-        ThreeStarIdx.contract q z = (q.merge (orient z).1 (orient z).2.1).merge
-          (orient z).2.1 (orient z).2.2 := by
-      intro q z
+    have horient_contract (q : Partition R.length) (z : ThreeStarIdx R.length α) :
+        ThreeStarIdx.contract q z = ThreeStarIdx.contract q (orient z) := by
       simp only [orient, ThreeStarIdx.contract]
       split_ifs with h1 h2
       · rfl
       · exact (contract_perm_abc q z.a z.b z.c).2
       · exact (contract_perm_abc q z.a z.b z.c).1
-    -- Each star contributes the `Q`-internal edge `uv` and the edge `vw`, which is either
-    -- `Q`-internal (`isSame2`) or crosses the cut `Q`.
     let e₁ (z : ThreeStarIdx R.length α) : WeightedEdge R.length Unit :=
-      ⟨(orient z).1, (orient z).2.1, ()⟩
+      ⟨(orient z).a, (orient z).b, ()⟩
     let e₂ (z : ThreeStarIdx R.length α) : WeightedEdge R.length Unit :=
-      ⟨(orient z).2.1, (orient z).2.2, ()⟩
-    let isSame2 (z : ThreeStarIdx R.length α) : Bool := Q.rel (orient z).2.1 (orient z).2.2
+      ⟨(orient z).b, (orient z).c, ()⟩
+    let isSame2 (z : ThreeStarIdx R.length α) : Bool := Q.rel (orient z).b (orient z).c
     let sameEdges := Z.map e₁ ++ (Z.filter isSame2).map e₂
     let crossEdges := (Z.filter fun z => !isSame2 z).map e₂
     have hZ_eq_edges : edgePartitionFrom (edgePartitionFrom p sameEdges) crossEdges =
@@ -1345,7 +1195,7 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
           edgePartitionFrom q (L.map e₁ ++ L.map e₂) = ThreeStarIdx.contractAll q L := by
         intro L
         induction L with
-        | nil => intro q; rfl
+        | nil => intro _; rfl
         | cons z L ih =>
           intro q
           rw [List.map_cons, List.map_cons, List.cons_append,
@@ -1369,47 +1219,39 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
     obtain ⟨z, hz, rfl⟩ := List.mem_map.mp
       ((kruskalScan_sublist _ crossEdges).subset (hS ▸ List.mem_append_right _ List.mem_cons_self))
     obtain ⟨hzZ, hvw⟩ := List.mem_filter.mp hz
-    let u := (orient z).1
-    let v := (orient z).2.1
-    let w := (orient z).2.2
+    set u := (orient z).a
+    set v := (orient z).b
+    set w := (orient z).c
     have hvw_Q : Q.rel v w = false := by simpa [isSame2] using hvw
-    -- Key MST weight bound: `f.weight ≤ mstCost (p.merge u v) - mstCost (contract p z)`, since the
-    -- `T_{p+uv}`-cycle closed by the deleted edge `vw` crosses `Q`, hence contains `f`.
+    -- Key MST weight bound: the `T_{p+uv}`-edge crossing `Q` on `(v, w)` must be `f`.
     have hf_le :
         f.weight ≤ mstCost δ R (p.merge u v) - mstCost δ R ((p.merge u v).merge v w) := by
-      have hp'Q : PartLe (p.merge u v) Q := merge_le_of_le_of_rel hpQ (horient_same z)
-      obtain ⟨M₁, e_vw, M₂, hM, -, hM_true, hM_diff, hM_le⟩ :=
-        mstCost_merge_split δ R (hp'Q.rel_eq_false hvw_Q)
-      rw [hM_diff]
-      have hf_in : f ∈ M₁ ++ [e_vw] := by
-        by_contra hf_not
-        refine absurd (partLe_edgePartitionFrom_of_forall hp'Q (fun e he => ?_) v w hM_true)
-          (by simp [hvw_Q])
-        have hT : e ∈ L₁ ++ f :: L₂ := hTp ▸ (kruskalScan_sublist_of_partLe _
-          (partLe_merge_right p u v)).subset (hM_le e he).1
-        have hne : e ≠ f := fun h => hf_not (h ▸ he)
+      obtain ⟨e, heM, heQ, he_le⟩ :=
+        exists_mst_cross_edge_le δ R (merge_le_of_le_of_rel hpQ (horient_same z)) hvw_Q
+      have hT : e ∈ L₁ ++ f :: L₂ :=
+        hTp ▸ (kruskalScan_sublist_of_partLe _ (partLe_merge_right p u v)).subset heM
+      obtain rfl : e = f := by
+        by_contra hne
         simp only [List.mem_append, List.mem_cons, hne, false_or] at hT
-        exact rel_edgePartitionFrom_of_mem p (List.mem_append.mpr hT)
-      exact (hM_le f hf_in).2
+        have hrelQ : Q.rel e.u e.v = true :=
+          rel_edgePartitionFrom_of_mem p (List.mem_append.mpr hT)
+        exact Bool.false_ne_true (heQ.symm.trans hrelQ)
+      exact he_le
     -- Deleting `z` from `Z` leaves `R_part` whose merge with `(u, v)` has `1` component.
     let R_part := ThreeStarIdx.contractAll (p.merge x y) (Z.erase z)
     have hpR : PartLe (p.merge x y) R_part := partLe_contractAll_self _ _
     have hR_merge_one : (R_part.merge u v).numComponents = 1 := by
-      have hg_not_S : e₂ z ∉ S₁ ++ S₂ := by
-        intro hmem
+      have hg_not_S : e₂ z ∉ S₁ ++ S₂ := fun hmem => by
         have hacyc := (Perm.isAcyclicFrom_iff (List.perm_middle.trans
           ((List.perm_cons_erase hmem).cons _))).mp (hS ▸ kruskalScan_isAcyclicFrom _ crossEdges)
         simp [isAcyclicFrom_cons] at hacyc
-      have hrel_erase : ∀ z' ∈ Z, z' ≠ z →
-          R_part.rel (orient z').1 (orient z').2.1 = true ∧
-          R_part.rel (orient z').2.1 (orient z').2.2 = true := by
-        intro z' hz' hzz
-        have hle : PartLe (ThreeStarIdx.contract (p.merge x y) z') R_part := by
-          rw [show R_part = _ from contractAll_perm
-            (List.perm_cons_erase ((List.mem_erase_of_ne hzz).mpr hz')) (p.merge x y)]
-          exact partLe_contractAll_self _ _
-        rw [horient_contract] at hle
-        exact ⟨hle _ _ (by simp), hle _ _ (rel_merge_self _ _ _)⟩
+      have hrel_erase {z'} (hz' : z' ∈ Z) (hzz : z' ≠ z) :
+          (R_part.merge u v).rel (orient z').a (orient z').b = true ∧
+          (R_part.merge u v).rel (orient z').b (orient z').c = true := by
+        have hle := partLe_trans (horient_contract (p.merge x y) z' ▸
+          partLe_contract_contractAll (p.merge x y) ((List.mem_erase_of_ne hzz).mpr hz'))
+          (partLe_merge_right _ u v)
+        exact ⟨hle _ _ (by simp [ThreeStarIdx.contract]), hle _ _ (rel_merge_self _ _ _)⟩
       have hle : PartLe (edgePartitionFrom (p.merge x y) (sameEdges ++ (S₁ ++ S₂)))
           (R_part.merge u v) := by
         refine partLe_edgePartitionFrom_of_forall (partLe_trans hpR (partLe_merge_right _ u v))
@@ -1418,17 +1260,14 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
         · rcases List.mem_append.mp he with he | he
           · obtain ⟨z', hz', rfl⟩ := List.mem_map.mp he
             by_cases hzz : z' = z
-            · subst hzz
-              exact rel_merge_self _ _ _
-            · exact partLe_merge_right _ u v _ _ (hrel_erase z' hz' hzz).1
+            · exact hzz ▸ rel_merge_self _ _ _
+            · exact (hrel_erase hz' hzz).1
           · obtain ⟨z', hz', rfl⟩ := List.mem_map.mp he
             obtain ⟨hz', hsame⟩ := List.mem_filter.mp hz'
-            have hzz : z' ≠ z := by rintro rfl; simp [hsame] at hvw
-            exact partLe_merge_right _ u v _ _ (hrel_erase z' hz' hzz).2
+            exact (hrel_erase hz' (fun h => by subst h; simp [hsame] at hvw)).2
         · obtain ⟨z', hz', rfl⟩ :=
             List.mem_map.mp ((kruskalScan_sublist _ crossEdges).subset (hS' ▸ he))
-          have hzz : z' ≠ z := by rintro rfl; exact hg_not_S he
-          exact partLe_merge_right _ u v _ _ (hrel_erase z' (List.mem_filter.mp hz').1 hzz).2
+          exact (hrel_erase (List.mem_filter.mp hz').1 (fun h => hg_not_S (h ▸ he))).2
       refine numComponents_eq_one_of_forall_rel x.pos fun a b => hle a b ?_
       rw [edgePartitionFrom_append, edgePartitionFrom_merge, ← hS', edgePartitionFrom_kruskalScan,
         edgePartitionFrom_merge, hZ_eq_edges]
@@ -1439,23 +1278,18 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
     have hsave_split : save δ R p z =
         (mstCost δ R p - mstCost δ R (p.merge u v)) +
         (mstCost δ R (p.merge u v) - mstCost δ R ((p.merge u v).merge v w)) := by
-      have hm1 := mstCost_le_of_partLe δ R (partLe_merge_right p u v)
-      have hm2 := mstCost_le_of_partLe δ R (partLe_merge_right (p.merge u v) v w)
-      simp only [save, horient_contract p z]
+      have := mstCost_le_of_partLe δ R (partLe_merge_right p u v)
+      have := mstCost_le_of_partLe δ R (partLe_merge_right (p.merge u v) v w)
+      rw [save, horient_contract p z]
       change mstCost δ R p - mstCost δ R ((p.merge u v).merge v w) = _
       omega
     -- Split on whether `R_part` already merges `(u, v)`.
     cases hRuv : R_part.rel u v
-    · -- `R_part` has 2 components separated by `(u, v)`: repair with a single 2-star on an edge
-      -- `e` of the `T_p`-path from `u` to `v`, no heavier than the edge `e_uv` merging `(u, v)`.
-      have hpR' : PartLe p R_part := partLe_trans (partLe_merge_right p x y) hpR
-      obtain ⟨K₁, e_uv, K₂, -, -, hK_true, hK_diff, hK_le⟩ :=
-        mstCost_merge_split δ R (hpR'.rel_eq_false hRuv)
-      obtain ⟨e, heK, heR⟩ : ∃ e ∈ K₁ ++ [e_uv], R_part.rel e.u e.v = false := by
-        by_contra! h
-        simpa [hRuv] using partLe_edgePartitionFrom_of_forall hpR'
-          (fun e he => Bool.eq_true_of_not_eq_false (h e he)) u v hK_true
-      refine ⟨twoStarIdx R e.u e.v :: Z.erase z, ?_, ?_, Or.inr ⟨z, hzZ, ?_⟩⟩
+    · obtain ⟨e, heT, heR, he_le⟩ :=
+        exists_mst_cross_edge_le δ R (partLe_trans (partLe_merge_right p x y) hpR) hRuv
+      refine ⟨twoStarIdx R e.u e.v :: Z.erase z, ?_, fun z' hz' =>
+        (List.mem_cons.mp hz').elim (fun h => h ▸ Or.inr rfl)
+          (fun h => Or.inl (List.mem_of_mem_erase h)), Or.inr ⟨z, hzZ, ?_⟩⟩
       · change (ThreeStarIdx.contractAll (ThreeStarIdx.contract (p.merge x y)
           (twoStarIdx R e.u e.v)) (Z.erase z)).numComponents = 1
         rw [contract_twoStarIdx, contractAll_merge]
@@ -1463,23 +1297,17 @@ private theorem single_edge_exchange {δ : α → α → ℕ} (hdiag : ∀ x, δ
         have := Partition.numComponents_merge_of_not_rel heR
         change (R_part.merge e.u e.v).numComponents = 1
         omega
-      · intro z' hz'
-        rcases List.mem_cons.mp hz' with rfl | hz'
-        exacts [Or.inr rfl, Or.inl (List.mem_of_mem_erase hz')]
-      · obtain ⟨heT, he_le⟩ := hK_le e heK
-        have he_wt : e.weight = δ R[e.u] R[e.v] := mem_completeEdges.mp
+      · have he_wt : e.weight = δ R[e.u] R[e.v] := mem_completeEdges.mp
           ((sortEdges_perm _).mem_iff.mp ((kruskalScan_sublist p _).subset heT))
-        simp only [List.map_cons, List.sum_cons, cost_twoStarIdx hdiag, hcost_Z, hΔ, win]
+        simp only [List.map_cons, List.sum_cons, cost_twoStarIdx hdiag, hcost_Z, hΔ, win,
+          hsave_split]
         omega
-    · -- `R_part` already merges `(u, v)`, so `Z₁ := Z.erase z` already connects `p.merge x y`.
-      refine ⟨Z.erase z, ?_, fun _ h => Or.inl (List.mem_of_mem_erase h), Or.inr ⟨z, hzZ, ?_⟩⟩
-      · rwa [Partition.merge_of_rel hRuv] at hR_merge_one
-      · simp only [hcost_Z, hΔ, win]
-        omega
-  · -- `p.rel x y = true`: `Δ = 0`, keep `Z₁ = Z`.
-    refine ⟨Z, ?_, fun _ h => Or.inl h, Or.inl ?_⟩
-    · rwa [Partition.merge_of_rel hxy]
-    · rw [Partition.merge_of_rel hxy, Nat.sub_self, Nat.add_zero]
+    · refine ⟨Z.erase z, by rwa [Partition.merge_of_rel hRuv] at hR_merge_one,
+        fun _ h => Or.inl (List.mem_of_mem_erase h), Or.inr ⟨z, hzZ, ?_⟩⟩
+      simp only [hcost_Z, hΔ, win, hsave_split]
+      omega
+  · refine ⟨Z, by rwa [Partition.merge_of_rel hxy], fun _ h => Or.inl h, Or.inl ?_⟩
+    rw [Partition.merge_of_rel hxy, Nat.sub_self, Nat.add_zero]
 
 /-- **Two-step 3-star exchange lemma**: contracting a 3-star `s` maximizing `win p ·` over `Z`
 preserves connectivity of a modified 3-restricted solution `Z'` (using stars from `Z` and 2-stars)
@@ -1619,92 +1447,56 @@ private theorem exists_candidate_win_eq {δ : α → α → ℕ} (hsymm : ∀ x 
   · omega
   · exact hmk z.c z.b z.a h2 h1 (fun _ => by tauto) (by simp [ThreeStarIdx.cost]; omega)
 
-private theorem foldl_pickBestThreeStar_spec (δ : α → α → ℕ) (R : List α) (p : Partition R.length) :
-    ∀ (L : List (ThreeStarIdx R.length α)) (acc : Option (ThreeStarIdx R.length α)),
-      (∀ b, acc = some b → 0 < win δ R p b) →
-      match L.foldl (pickBestThreeStar δ R p) acc with
-      | none => acc = none ∧ ∀ s ∈ L, win δ R p s = 0
-      | some s =>
-        (acc = some s ∨ s ∈ L) ∧ 0 < win δ R p s ∧
-        (∀ b, acc = some b → win δ R p b ≤ win δ R p s) ∧
-        (∀ s' ∈ L, win δ R p s' ≤ win δ R p s)
-  | [], acc, hacc => by
-    cases acc with
-    | none => exact ⟨rfl, fun _ h => nomatch h⟩
-    | some b => exact ⟨Or.inl rfl, hacc b rfl, fun _ h => by cases h; exact le_rfl,
-        fun _ h => nomatch h⟩
-  | a :: L, acc, hacc => by
-    simp only [List.foldl_cons]
-    have hnext_pos : ∀ b, pickBestThreeStar δ R p acc a = some b → 0 < win δ R p b := by
-      intro b hb
-      simp only [pickBestThreeStar] at hb
-      split_ifs at hb with hw
-      · cases acc with
-        | none => cases hb; exact hw
-        | some c =>
-          simp only at hb
-          split_ifs at hb
-          · cases hb; exact hw
-          · cases hb; exact hacc b rfl
-      · exact hacc b hb
-    have hih := foldl_pickBestThreeStar_spec δ R p L (pickBestThreeStar δ R p acc a) hnext_pos
-    cases hres : L.foldl (pickBestThreeStar δ R p) (pickBestThreeStar δ R p acc a) with
-    | none =>
-      rw [hres] at hih
-      obtain ⟨hstep_none, hL0⟩ := hih
-      simp only [pickBestThreeStar] at hstep_none
-      split_ifs at hstep_none with hw
-      · cases acc with
-        | none => cases hstep_none
-        | some c => simp only at hstep_none; split_ifs at hstep_none
-      · refine ⟨hstep_none, fun s hs => ?_⟩
-        rcases List.mem_cons.mp hs with rfl | hs'
-        · omega
-        · exact hL0 s hs'
-    | some s =>
-      rw [hres] at hih
-      obtain ⟨hmem_step, hs_pos, hstep_le, hL_le⟩ := hih
-      have hacc_le : ∀ b, acc = some b → win δ R p b ≤ win δ R p s := by
-        intro b hb
-        simp only [pickBestThreeStar, hb] at hstep_le
-        split_ifs at hstep_le with hw hlt
-        · have := hstep_le a rfl; omega
-        · exact hstep_le b rfl
-        · exact hstep_le b rfl
-      have ha_le : win δ R p a ≤ win δ R p s := by
-        by_cases hw : 0 < win δ R p a
-        · cases acc with
-          | none =>
-            have hstep : pickBestThreeStar δ R p none a = some a := by
-              simp [pickBestThreeStar, hw]
-            exact hstep_le a hstep
-          | some c =>
-            by_cases hlt : win δ R p c < win δ R p a
-            · have hstep : pickBestThreeStar δ R p (some c) a = some a := by
-                simp [pickBestThreeStar, hw, hlt]
-              exact hstep_le a hstep
-            · have hstep : pickBestThreeStar δ R p (some c) a = some c := by
-                simp [pickBestThreeStar, hw, hlt]
-              have := hstep_le c hstep
-              omega
-        · omega
-      have hmem : acc = some s ∨ s ∈ a :: L := by
-        rcases hmem_step with hstep | hsL
-        · simp only [pickBestThreeStar] at hstep
-          split_ifs at hstep with hw
-          · cases acc with
-            | none => cases hstep; exact Or.inr List.mem_cons_self
-            | some c =>
-              simp only at hstep
-              split_ifs at hstep
-              · cases hstep; exact Or.inr List.mem_cons_self
-              · cases hstep; exact Or.inl rfl
-          · exact Or.inl hstep
-        · exact Or.inr (List.mem_cons_of_mem _ hsL)
-      refine ⟨hmem, hs_pos, hacc_le, fun s' hs' => ?_⟩
-      rcases List.mem_cons.mp hs' with rfl | hs'L
-      · exact ha_le
-      · exact hL_le s' hs'L
+private theorem foldl_pickBestThreeStar_spec (δ : α → α → ℕ) (R : List α) (p : Partition R.length)
+    (L : List (ThreeStarIdx R.length α)) :
+    match L.foldl (pickBestThreeStar δ R p) none with
+    | none => ∀ s ∈ L, win δ R p s = 0
+    | some s => s ∈ L ∧ 0 < win δ R p s ∧ ∀ s' ∈ L, win δ R p s' ≤ win δ R p s := by
+  have hstep : ∀ (seen : List (ThreeStarIdx R.length α)) (acc : Option (ThreeStarIdx R.length α)),
+      ((acc = none ∧ ∀ x ∈ seen, win δ R p x = 0) ∨
+        ∃ s, acc = some s ∧ s ∈ seen ∧ 0 < win δ R p s ∧ ∀ x ∈ seen, win δ R p x ≤ win δ R p s) →
+      ∀ (rem : List (ThreeStarIdx R.length α)),
+        let res := rem.foldl (pickBestThreeStar δ R p) acc
+        (res = none ∧ ∀ x ∈ seen ++ rem, win δ R p x = 0) ∨
+          ∃ s, res = some s ∧ s ∈ seen ++ rem ∧ 0 < win δ R p s ∧
+            ∀ x ∈ seen ++ rem, win δ R p x ≤ win δ R p s := by
+    intro seen acc hinv rem
+    induction rem generalizing seen acc with
+    | nil => simpa using hinv
+    | cons a rem ih =>
+      have hinv' : ((pickBestThreeStar δ R p acc a = none ∧ ∀ x ∈ seen ++ [a], win δ R p x = 0) ∨
+          ∃ s, pickBestThreeStar δ R p acc a = some s ∧ s ∈ seen ++ [a] ∧ 0 < win δ R p s ∧
+            ∀ x ∈ seen ++ [a], win δ R p x ≤ win δ R p s) := by
+        simp only [pickBestThreeStar]
+        split_ifs with hw
+        · rcases hinv with ⟨rfl, h0⟩ | ⟨b, rfl, hb_mem, hb_pos, hb_le⟩
+          · refine Or.inr ⟨a, rfl, by simp, hw, fun x hx => ?_⟩
+            rcases List.mem_append.mp hx with hx | hx
+            · rw [h0 x hx]; exact Nat.zero_le _
+            · rw [List.mem_singleton.mp hx]
+          · dsimp only; split_ifs with hlt
+            · refine Or.inr ⟨a, rfl, by simp, hw, fun x hx => ?_⟩
+              rcases List.mem_append.mp hx with hx | hx
+              · exact (hb_le x hx).trans (le_of_lt hlt)
+              · rw [List.mem_singleton.mp hx]
+            · refine Or.inr ⟨b, rfl, List.mem_append_left _ hb_mem, hb_pos, fun x hx => ?_⟩
+              rcases List.mem_append.mp hx with hx | hx
+              · exact hb_le x hx
+              · rw [List.mem_singleton.mp hx]; omega
+        · rcases hinv with ⟨rfl, h0⟩ | ⟨b, rfl, hb_mem, hb_pos, hb_le⟩
+          · refine Or.inl ⟨rfl, fun x hx => ?_⟩
+            rcases List.mem_append.mp hx with hx | hx
+            · exact h0 x hx
+            · rw [List.mem_singleton.mp hx]; omega
+          · refine Or.inr ⟨b, rfl, List.mem_append_left _ hb_mem, hb_pos, fun x hx => ?_⟩
+            rcases List.mem_append.mp hx with hx | hx
+            · exact hb_le x hx
+            · rw [List.mem_singleton.mp hx]; omega
+      simpa only [List.foldl_cons, List.append_assoc, List.singleton_append] using
+        ih (seen ++ [a]) _ hinv'
+  rcases hstep [] none (Or.inl ⟨rfl, nofun⟩) L with ⟨hnone, h0⟩ | ⟨s, hsome, hmem, hpos, hle⟩
+  · rw [hnone]; simpa using h0
+  · rw [hsome]; simpa using ⟨hmem, hpos, hle⟩
 
 private theorem bestThreeStar_none_win_eq_zero {δ : α → α → ℕ}
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z)
@@ -1713,13 +1505,11 @@ private theorem bestThreeStar_none_win_eq_zero {δ : α → α → ℕ}
     win δ R p z = 0 := by
   rcases hz with hzV | hdup
   · by_contra hne
-    have hpos : 0 < win δ R p z := Nat.pos_of_ne_zero hne
-    obtain ⟨s, hs, hsw⟩ := exists_candidate_win_eq hsymm htri V R p hzV hpos
-    have hspec := foldl_pickBestThreeStar_spec δ R p (candidateThreeStars V R.length) none
-      (fun _ hc => nomatch hc)
+    obtain ⟨s, hs, hsw⟩ := exists_candidate_win_eq hsymm htri V R p hzV (Nat.pos_of_ne_zero hne)
+    have hspec := foldl_pickBestThreeStar_spec δ R p (candidateThreeStars V R.length)
     change match bestThreeStar δ V R p with | none => _ | some _ => _ at hspec
     rw [h] at hspec
-    have := hspec.2 s hs
+    have := hspec s hs
     omega
   · exact win_eq_zero_of_dup hsymm htri R p (Or.inl hdup)
 
@@ -1729,16 +1519,14 @@ private theorem bestThreeStar_some_spec {δ : α → α → ℕ}
     (h : bestThreeStar δ V R p = some s) :
     0 < win δ R p s ∧
     ∀ z : ThreeStarIdx R.length α, (z.center ∈ V ∨ z.a = z.b) → win δ R p z ≤ win δ R p s := by
-  have hspec := foldl_pickBestThreeStar_spec δ R p (candidateThreeStars V R.length) none
-    (fun _ hc => nomatch hc)
+  have hspec := foldl_pickBestThreeStar_spec δ R p (candidateThreeStars V R.length)
   change match bestThreeStar δ V R p with | none => _ | some _ => _ at hspec
   rw [h] at hspec
   refine ⟨hspec.2.1, fun z hz => ?_⟩
   rcases hz with hzV | hdup
   · by_cases hpos : 0 < win δ R p z
     · obtain ⟨s', hs', hsw⟩ := exists_candidate_win_eq hsymm htri V R p hzV hpos
-      rw [← hsw]
-      exact hspec.2.2.2 s' hs'
+      exact hsw ▸ hspec.2.2 s' hs'
     · omega
   · rw [win_eq_zero_of_dup hsymm htri R p (Or.inl hdup)]
     exact Nat.zero_le _
@@ -1773,92 +1561,55 @@ theorem edgeCost_zelikovskySteiner (δ : α → α → ℕ) (V R : List α) :
 in `R`. -/
 theorem connects_zelikovskySteiner (δ : α → α → ℕ) (V R : List α) :
     Connects (zelikovskySteiner δ V R) R := by
-  have hloop : ∀ (fuel : ℕ) (p : Partition R.length) (acc : List (ThreeStarIdx R.length α)),
-      (∀ i j : Fin R.length, p.rel i j = true →
-        Relation.EqvGen (fun a b => (a, b) ∈ acc.flatMap (ThreeStarIdx.edges R)) R[i] R[j]) →
-      let res := zelikovskyLoop δ V R fuel p acc
-      ∀ i j : Fin R.length, res.1.rel i j = true →
-        Relation.EqvGen (fun a b => (a, b) ∈ res.2.flatMap (ThreeStarIdx.edges R)) R[i] R[j] := by
-    intro fuel
-    induction fuel with
-    | zero => intro p acc h; exact h
+  have hloop : ∀ (fuel : ℕ) (acc : List (ThreeStarIdx R.length α)),
+      let res := zelikovskyLoop δ V R fuel
+        (ThreeStarIdx.contractAll (Partition.discrete R.length) acc.reverse) acc
+      res.1 = ThreeStarIdx.contractAll (Partition.discrete R.length) res.2.reverse := by
+    intro fuel; induction fuel with
+    | zero => intro _; rfl
     | succ fuel ih =>
-      intro p acc h
-      dsimp only [zelikovskyLoop]
-      cases hbest : bestThreeStar δ V R p with
-      | none => exact h
+      intro acc; dsimp only [zelikovskyLoop]
+      cases bestThreeStar δ V R _ with
+      | none => rfl
       | some s =>
-        refine ih (ThreeStarIdx.contract p s) (s :: acc) fun i j hij => ?_
-        have hlift : ∀ {u v : α},
-            Relation.EqvGen (fun a b => (a, b) ∈ acc.flatMap (ThreeStarIdx.edges R)) u v →
-            Relation.EqvGen (fun a b => (a, b) ∈ (s :: acc).flatMap (ThreeStarIdx.edges R)) u v :=
-          fun h' => h'.mono fun _ _ hab => by
-            simp only [List.flatMap_cons]; exact List.mem_append_right _ hab
-        have hca : Relation.EqvGen
-            (fun a b => (a, b) ∈ (s :: acc).flatMap (ThreeStarIdx.edges R)) s.center R[s.a] :=
-          .rel _ _ (by simp [ThreeStarIdx.edges])
-        have hcb : Relation.EqvGen
-            (fun a b => (a, b) ∈ (s :: acc).flatMap (ThreeStarIdx.edges R)) s.center R[s.b] :=
-          .rel _ _ (by simp [ThreeStarIdx.edges])
-        have hcc : Relation.EqvGen
-            (fun a b => (a, b) ∈ (s :: acc).flatMap (ThreeStarIdx.edges R)) s.center R[s.c] :=
-          .rel _ _ (by simp [ThreeStarIdx.edges])
-        have hab : Relation.EqvGen
-            (fun a b => (a, b) ∈ (s :: acc).flatMap (ThreeStarIdx.edges R)) R[s.a] R[s.b] :=
-          .trans _ _ _ (.symm _ _ hca) hcb
-        have hbc : Relation.EqvGen
-            (fun a b => (a, b) ∈ (s :: acc).flatMap (ThreeStarIdx.edges R)) R[s.b] R[s.c] :=
-          .trans _ _ _ (.symm _ _ hcb) hcc
-        have hstep1 : ∀ x y : Fin R.length, (p.merge s.a s.b).rel x y = true →
-            Relation.EqvGen
-              (fun a b => (a, b) ∈ (s :: acc).flatMap (ThreeStarIdx.edges R)) R[x] R[y] := by
-          intro x y hxy
-          rcases Partition.rel_merge_eq_true.mp hxy with h1 | ⟨h1, h2⟩ | ⟨h1, h2⟩
-          · exact hlift (h x y h1)
-          · exact .trans _ _ _ (hlift (h x s.a h1)) (.trans _ _ _ hab (hlift (h s.b y h2)))
-          · exact .trans _ _ _ (hlift (h x s.b h1))
-              (.trans _ _ _ (.symm _ _ hab) (hlift (h s.a y h2)))
-        rcases Partition.rel_merge_eq_true.mp hij with h1 | ⟨h1, h2⟩ | ⟨h1, h2⟩
-        · exact hstep1 i j h1
-        · exact .trans _ _ _ (hstep1 i s.b h1) (.trans _ _ _ hbc (hstep1 s.c j h2))
-        · exact .trans _ _ _ (hstep1 i s.c h1)
-            (.trans _ _ _ (.symm _ _ hbc) (hstep1 s.b j h2))
+        have hcat : ThreeStarIdx.contract
+            (ThreeStarIdx.contractAll (Partition.discrete R.length) acc.reverse) s =
+            ThreeStarIdx.contractAll (Partition.discrete R.length) (s :: acc).reverse := by
+          simp [ThreeStarIdx.contractAll, List.reverse_cons, List.foldl_append]
+        simpa only [hcat] using ih (s :: acc)
   set res := zelikovskyLoop δ V R R.length (Partition.discrete R.length) []
   set mstRem := kruskalScan res.1 (sortedTerminalEdges δ R)
-  have hres : ∀ i j : Fin R.length, res.1.rel i j = true →
-      Relation.EqvGen (fun a b => (a, b) ∈ zelikovskySteiner δ V R) R[i] R[j] := by
-    have h0 := hloop R.length (Partition.discrete R.length) [] fun i j hij => by
-      have : i = j := by simpa [Partition.rel_discrete] using hij
-      subst this; exact .refl _
-    intro i j hij
-    exact (h0 i j hij).mono fun _ _ hab => List.mem_append_left _ hab
-  have hmst : ∀ (es : List (WeightedEdge R.length ℕ)) (q : Partition R.length),
-      (∀ i j : Fin R.length, q.rel i j = true →
-        Relation.EqvGen (fun a b => (a, b) ∈ zelikovskySteiner δ V R) R[i] R[j]) →
-      (∀ e ∈ es, (R[e.u], R[e.v]) ∈ zelikovskySteiner δ V R) →
-      ∀ i j : Fin R.length, (edgePartitionFrom q es).rel i j = true →
-        Relation.EqvGen (fun a b => (a, b) ∈ zelikovskySteiner δ V R) R[i] R[j] := by
-    intro es
-    induction es with
-    | nil => intro q hq _ i j hij; exact hq i j hij
-    | cons e es ih =>
-      intro q hq hes i j hij
-      refine ih (q.merge e.u e.v) (fun x y hxy => ?_)
-        (fun e' he' => hes e' (List.mem_cons_of_mem _ he')) i j hij
-      have he_rel : Relation.EqvGen (fun a b => (a, b) ∈ zelikovskySteiner δ V R) R[e.u] R[e.v] :=
-        .rel _ _ (hes e List.mem_cons_self)
-      rcases Partition.rel_merge_eq_true.mp hxy with h1 | ⟨h1, h2⟩ | ⟨h1, h2⟩
-      · exact hq x y h1
-      · exact .trans _ _ _ (hq x e.u h1) (.trans _ _ _ he_rel (hq e.v y h2))
-      · exact .trans _ _ _ (hq x e.v h1) (.trans _ _ _ (.symm _ _ he_rel) (hq e.u y h2))
+  have hres1 : res.1 = ThreeStarIdx.contractAll (Partition.discrete R.length) res.2.reverse :=
+    hloop R.length []
   intro a ha b hb
   obtain ⟨i, hi, rfl⟩ := List.getElem_of_mem ha
   obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hb
   have hall : (edgePartitionFrom res.1 mstRem).rel ⟨i, hi⟩ ⟨j, hj⟩ = true := by
     rw [edgePartitionFrom_kruskalScan]
     exact rel_edgePartitionFrom_sortedTerminalEdges δ R res.1 ⟨i, hi⟩ ⟨j, hj⟩
-  exact hmst mstRem res.1 hres
-    (fun e he => List.mem_append_right _ (List.mem_map_of_mem he)) ⟨i, hi⟩ ⟨j, hj⟩ hall
+  refine ((Relation.EqvGen.equivalence
+      (fun x y => (x, y) ∈ zelikovskySteiner δ V R)).comap
+      (fun k : Fin R.length => R[k])).eqvGen_iff.mp <|
+    ((rel_edgePartitionFrom_iff_eqvGen res.1 mstRem ⟨i, hi⟩ ⟨j, hj⟩).mp hall).mono ?_
+  rintro x y (hxy | ⟨e, he, rfl, rfl⟩)
+  · rw [hres1, contractAll_eq_edgePartitionFrom] at hxy
+    refine (((Relation.EqvGen.equivalence
+        (fun u v => (u, v) ∈ zelikovskySteiner δ V R)).comap
+        (fun k : Fin R.length => R[k])).eqvGen_iff.mp <|
+      ((rel_edgePartition_iff_eqvGen _ x y).mp hxy).mono ?_)
+    rintro u v ⟨e, he, rfl, rfl⟩
+    simp only [List.mem_flatMap, List.mem_reverse, List.mem_cons, List.not_mem_nil,
+      or_false] at he
+    have hstar {s : ThreeStarIdx R.length α} (hs : s ∈ res.2) {p : Fin R.length}
+        (hp : (s.center, R[p]) ∈ s.edges R) :
+        Relation.EqvGen (fun u v => (u, v) ∈ zelikovskySteiner δ V R) s.center R[p] :=
+      .rel _ _ (List.mem_append_left _ (List.mem_flatMap.mpr ⟨s, hs, hp⟩))
+    rcases he with ⟨s, hs, rfl | rfl⟩
+    · exact .trans _ _ _ (.symm _ _ (hstar hs (by simp [ThreeStarIdx.edges])))
+        (hstar hs (by simp [ThreeStarIdx.edges]))
+    · exact .trans _ _ _ (.symm _ _ (hstar hs (by simp [ThreeStarIdx.edges])))
+        (hstar hs (by simp [ThreeStarIdx.edges]))
+  · exact .rel _ _ (List.mem_append_right _ (List.mem_map_of_mem he))
 
 private theorem mstCost_le_sum_cost_of_save_le (δ : α → α → ℕ) (R : List α) :
     ∀ (Z : List (ThreeStarIdx R.length α)) (p : Partition R.length),
@@ -2018,33 +1769,18 @@ theorem two_mul_edgeCost_zelikovskySteiner_le {δ : α → α → ℕ} (hdiag : 
     have hZall_conn : (ThreeStarIdx.contractAll (Partition.discrete R.length) Z_all).numComponents =
         1 := by
       let P := ThreeStarIdx.contractAll (Partition.discrete R.length) Z_all
-      have hrel_star : ∀ z ∈ Z_all, P.rel z.a z.b = true ∧ P.rel z.b z.c = true := by
-        intro z hz
-        have hperm := List.perm_cons_erase hz
-        have heq : P =
-            ThreeStarIdx.contractAll (ThreeStarIdx.contract (Partition.discrete R.length) z)
-              (Z_all.erase z) := by
-          change ThreeStarIdx.contractAll (Partition.discrete R.length) Z_all = _
-          rw [contractAll_perm hperm]
-          rfl
-        have hle := partLe_contractAll_self (ThreeStarIdx.contract (Partition.discrete R.length) z)
-          (Z_all.erase z)
-        rw [← heq] at hle
-        refine ⟨hle _ _ ?_, hle _ _ ?_⟩
-        · exact Partition.rel_merge_eq_true.mpr (Or.inl
-            (Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl
-              ⟨Partition.refl _ _, Partition.refl _ _⟩))))
-        · exact Partition.rel_merge_eq_true.mpr (Or.inr (Or.inl
-            ⟨Partition.refl _ _, Partition.refl _ _⟩))
+      have hrel_star {z} (hz : z ∈ Z_all) : P.rel z.a z.b = true ∧ P.rel z.b z.c = true := by
+        have hle := partLe_contract_contractAll (Partition.discrete R.length) hz
+        exact ⟨hle _ _ (by simp [ThreeStarIdx.contract]), hle _ _ (rel_merge_self _ _ _)⟩
       have hrel_dup (j : Fin R.length) : P.rel j (index R[j]) = true :=
-        (hrel_star _ (List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange j)))).2
+        (hrel_star (List.mem_append_left _ (List.mem_map_of_mem (List.mem_finRange j)))).2
       refine numComponents_eq_one_of_forall_rel hRpos fun i j =>
         P.trans (hrel_dup i) (P.trans ?_ (P.symm (hrel_dup j)))
       refine (P.toSetoid.iseqv.comap index).eqvGen_iff.mp <|
         (hZ.2 R[i] (List.getElem_mem _) R[j] (List.getElem_mem _)).mono ?_
       intro u v huv
       obtain ⟨s, hs, he⟩ := List.mem_flatMap.mp huv
-      have hr := hrel_star (indexStar s) (List.mem_append_right _ (List.mem_map_of_mem hs))
+      have hr := hrel_star (z := indexStar s) (List.mem_append_right _ (List.mem_map_of_mem hs))
       simp only [ThreeStar.terminalEdges, List.mem_cons, List.not_mem_nil, or_false,
         Prod.mk.injEq] at he
       rcases he with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩

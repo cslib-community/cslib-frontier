@@ -101,7 +101,7 @@ theorem mem_distinctValues {f : ℕ → Option β} {n : ℕ} {b : β} :
 
 theorem nodup_distinctValues (f : ℕ → Option β) (n : ℕ) : (distinctValues f n).Nodup := by
   rw [distinctValues_eq_eraseDups]
-  exact List.nodup_eraseDups _
+  exact List.nodup_eraseDups
 
 /-- For a finite range, the lists of distinct values are no longer than the range. -/
 theorem length_distinctValues_le_ncard {f : ℕ → Option β} (hf : {b | ∃ n, f n = some b}.Finite)

@@ -176,7 +176,7 @@ omit [CharZero K] in
 private lemma padded_mulVec_low (M N : ℕ) (a : K) (f : Fin M → F K)
     (hf : ∀ (j : Fin M), N ≤ ↑j → f j = 0) :
     (embed.mapMatrix (padded M N a)).mulVec f = testMap M a f := by
-  rw [← Matrix.toLin'_toMatrix' (testMap M a), ← full_embed M a, Matrix.toLin'_apply]
+  rw [← LinearMap.mulVecLin_toMatrix' (testMap M a), ← full_embed M a, Matrix.mulVecLin_apply]
   funext i
   simp only [Matrix.mulVec, dotProduct, RingHom.mapMatrix_apply, Matrix.map_apply]
   refine Finset.sum_congr rfl fun j _ => ?_
@@ -208,7 +208,7 @@ theorem rank_ge (w B M N q e : ℕ) (hw : 1 ≤ w) (hN : 1 ≤ N)
     exact extend_injective q M N (by omega)
       (by simpa only [map_zero] using funext fun ⟨α, j⟩ => congrFun (congrFun hzero α) j)
   let E := LinearMap.toMatrix' (extend (K := K) q M N)
-  have hE : E.mulVecLin = extend q M N := Matrix.toLin'_toMatrix' _
+  have hE : E.mulVecLin = extend q M N := LinearMap.mulVecLin_toMatrix' _
   have hr : (raw A R * E).rank = q * N := by
     rw [← Matrix.finrank_range_mulVecLin, Matrix.mulVecLin_mul, hE,
       LinearMap.finrank_range_of_inj hi]

@@ -82,7 +82,9 @@ abscissa, `ε ≤ α(A) < σ`.
 
 **Completeness.** For a given `P` and rate `ε`, some certificate is accepted exactly when `A` and
 `P` are both lists of `n` rows of `n` entries, `P` is symmetric, `xᵀ P x < 0` for some real `x`
-and the shifted residual is `⪰ 0` over `ℝ` (`InstabilityCert.exists_check_iff`). With `P` free and
+and the shifted residual is `⪰ 0` over `ℝ` (`InstabilityCert.exists_check_iff`). So a rational
+vector at which the shifted residual's quadratic form is negative shows that no certificate with
+that `P` and rate exists (`InstabilityCert.not_exists_check_of_quadForm_neg`). With `P` free and
 `ε > 0`, a rational `A` of `n` rows of `n` entries has an accepted certificate exactly when
 `α(A) > 0`
 (`InstabilityCert.exists_check_iff_exists_re_pos`). If `A` has an eigenvalue with `re μ > 0`, a
@@ -113,6 +115,8 @@ matrix with `P = -1`, but it never proves an unbounded trajectory.
 * `Cslib.LinearAlgebra.InstabilityCert.exists_check_iff`,
   `Cslib.LinearAlgebra.InstabilityCert.exists_check_iff_exists_re_pos`: completeness, for a given
   `P` and rate, and with a positive rate for some `P` iff `α(A) > 0`.
+* `Cslib.LinearAlgebra.InstabilityCert.not_exists_check_of_quadForm_neg`: a rejection witness,
+  a rational vector with a negative residual form.
 * `Cslib.LinearAlgebra.InstabilityCert.not_exists_check_and_not_exists_check_iff`: for a
   rational `A` of `n` rows of `n` entries, neither a Lyapunov certificate nor a positive-rate
   instability certificate exists iff `α(A) = 0`.
@@ -290,6 +294,21 @@ theorem exists_check_iff {ε : ℚ} :
     refine ⟨⟨ε, List.ofFn y, cQ⟩, rfl, ?_⟩
     simp only [check, hA, hP, (transpose_eq_self_iff hP).2 hPs, List.length_ofFn, quadForm_eq,
       hy', hy, hQ, hd, beq_self_eq_true, decide_true, Bool.and_self]
+
+/-- **A rejection witness.** If the residual `-((A - ε • 1)ᵀ P + P (A - ε • 1))` of the rows `A`
+and `P` has a negative quadratic form at a rational vector `v`, no instability certificate of
+rate `ε` is accepted for `A` and `P`, whatever its `x₀` and witness. -/
+theorem not_exists_check_of_quadForm_neg {ε : ℚ} {v : List ℚ}
+    (hv : quadForm n (lyapunovResidual n (shiftRows n ε A) P) v < 0) :
+    ¬∃ c : InstabilityCert, c.rate = ε ∧ c.check n A P = true := by
+  rintro ⟨c, rfl, h⟩
+  have hR := (sound_of_check h).2
+  rw [← map_ratCast_sub_smul_one, ← ofLists_shiftRows, ← LDLCert.map_lyapunovResidual] at hR
+  rw [quadForm_eq] at hv
+  have := hR.dotProduct_mulVec_nonneg (fun i => ((ofList n v i : ℚ) : ℝ))
+  have hneg := dotProduct_mulVec_ratCast_neg hv
+  simp only [star_trivial] at this
+  linarith
 
 /-- **Soundness and completeness with a positive rate.** A rational `A`, given by its rows, has
 an accepted instability certificate with positive rate, for some `P`, exactly when it lists `n`

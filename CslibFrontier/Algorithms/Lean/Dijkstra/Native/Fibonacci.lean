@@ -11,9 +11,9 @@ public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Common
 public import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Fibonacci.Cost
 public import CslibFrontier.Computability.WordRAM.Realization.Program.Standard
 public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Backend
-public import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Initialize
 import CslibFrontier.Algorithms.Lean.Dijkstra.Native.Export
 import CslibFrontier.Algorithms.WordRAM.Dijkstra.ListEncode
+import CslibFrontier.DataStructure.PriorityQueue.FibonacciHeap.Native.Initialize
 import CslibFrontier.Tactic.Realize
 
 /-!

@@ -24,7 +24,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeLoops
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Extension
 import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Computability.Probabilistic.UniformNat
 import CslibFrontier.Crypto.Game.Hybrid
@@ -33,11 +32,10 @@ import CslibFrontier.Foundations.Data.BitString.List.Rows
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import CslibFrontier.Foundations.Logic.Function.Iterate
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Shoup XOR-masking composition (`[Shoup2000]`, `[HHRVW2020]` Lemma 5.7)
@@ -352,15 +350,7 @@ theorem computableInPolyTime_shoupStepInput {γ : Type} {encIn : γ ↪ List Boo
     ComputableInPolyTime
       (fun a => shoupStepInput (b a) (s a) (masks a) (x a) (i a) (state a))
       encIn encBits := by
-  have hmaskRow := ComputableInPolyTime.bitsRowWithInput hb
-    (ComputableInPolyTime.unary_padicValNat_two.comp hi) hmasks
-  have hchunk := ComputableInPolyTime.bitsRowWithInput hs (hi.unary_sub' (.const 1))
-    (ComputableInPolyTime.bitsDropWithInput hx hb)
-  exact ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsXorWithInput hb
-      (ComputableInPolyTime.cons' hstate
-        (ComputableInPolyTime.cons' hmaskRow (.const []))))
-    hchunk
+  realize_ppt [shoupStepInput, shoupChunk]
 
 /-- Chaining value `h_k` after `k` steps of Shoup's cascade under `step` and `masks`. -/
 @[expose] def shoupState (b s : ℕ) (step : List Bool → List Bool) (masks x : List Bool) :
@@ -481,7 +471,7 @@ private theorem computableInPolyTime_shoupAdvance {γ : Type} {encIn : γ ↪ Li
       dsimp only [iterF, shoupIterStep, par]
       exact ⟨by omega, hstep_len a _ (length_shoupStepInput _ _ _ _ _ _)⟩)
     (size := fun a => 2 * (lo a + hi a + b a) + 4)
-    (ComputableInPolyTime.polyBounded (by fun_prop))
+    (ComputableInPolyTime.polyBounded (by realize_ppt))
     (fun a i acc hi_lt ⟨hacc1, hacc2⟩ => by
       simp only [length_encProd, encUnary_apply, encBits_apply, List.length_replicate, hacc2]
       omega)
@@ -1019,72 +1009,44 @@ theorem computableInPolyTime_shoupPackMasks {γ : Type} {encIn : γ ↪ List Boo
   let T0 (a : γ) := BitString.listRow (shoupMasksLen (b a) (t a)) 0 (T a)
   let encPar := encProd encIn (encProd encUnary (encProd encBits encBits))
   let encQ := encProd encPar encShoupPackAcc
-  have hpar_rest := (ComputableInPolyTime.snd encIn _).comp (.fst encPar encShoupPackAcc)
-  have hbits_pair := (ComputableInPolyTime.snd encUnary _).comp hpar_rest
-  have hq_a := (ComputableInPolyTime.fst encIn _).comp (.fst encPar encShoupPackAcc)
-  have hq_b := hb.comp hq_a
-  have hq_s := hs.comp hq_a
-  have hq_t := ht.comp hq_a
-  have hq_i := (ComputableInPolyTime.fst encUnary _).comp hpar_rest
-  have hq_x := (ComputableInPolyTime.fst encBits encBits).comp hbits_pair
-  have hq_T := (ComputableInPolyTime.snd encBits encBits).comp hbits_pair
-  have hq_acc := ComputableInPolyTime.snd encPar encShoupPackAcc
-  have hrem := (encShoupPackAcc_rem_polyTime hq_acc).unary_sub' (.const 1)
-  have hown := encShoupPackAcc_activeOwner_polyTime hq_acc
-  have hactS := encShoupPackAcc_activeS_polyTime hq_acc
-  have hmsk := encShoupPackAcc_masks_polyTime hq_acc
-  have hnextS := ComputableInPolyTime.bitsRowWithInput hq_b
-    (ComputableInPolyTime.unary_padicValNat_two.comp hrem) hq_T
-  let hhk (q : (γ × ℕ × List Bool × List Bool) × ShoupPackAcc) : List Bool :=
-    if decide (q.2.rem - 1 = 0) then BitString.listRow (b q.1.1) 0 q.1.2.2.1
-    else step q.1.1
-      (BitString.listRow (b q.1.1) (padicValNat 2 (q.2.rem - 1)) q.1.2.2.2 ++
-        shoupChunk (b q.1.1) (s q.1.1) (q.2.rem - 1) q.1.2.2.1)
-  have hhk_poly : ComputableInPolyTime hhk encQ encBits :=
-    ComputableInPolyTime.ite_decide
-      (ComputableInPolyTime.unary_decide_eq hrem (.const 0))
-      (ComputableInPolyTime.bitsRowWithInput hq_b (.const 0) hq_x)
-      (hstep.comp (hq_a.prod (ComputableInPolyTime.bitsAppend hnextS
-        (ComputableInPolyTime.bitsRowWithInput hq_s (hrem.unary_sub' (.const 1))
-          (ComputableInPolyTime.bitsDropWithInput hq_x hq_b)))))
-  have hadv := computableInPolyTime_shoupAdvance hq_b hq_s
-    (hstep.comp ((hq_a.comp (.fst encQ encBits)).prod (.snd encQ encBits)))
-    (fun q w hw => hstep_len q.1.1 w hw) hmsk hq_x hrem
-    (hown.unary_sub' (.const 1)) hhk_poly fun q => by
-      dsimp only [hhk]; split_ifs
-      · exact BitString.length_listRow _ _ _
-      · exact hstep_len _ _ (by simp only [shoupChunk, List.length_append,
-          BitString.length_listRow])
-  have hrep := ComputableInPolyTime.bitsReplaceRowWithInput hq_b
-    (computableInPolyTime_shoupMaskCount hq_t)
-    (ComputableInPolyTime.unary_padicValNat_two.comp hown)
-    (ComputableInPolyTime.bitsXorWithInput hq_b
-      (ComputableInPolyTime.cons' hadv (ComputableInPolyTime.cons' hactS (.const []))))
-    hmsk
-  have hcond : ComputableInPolyTime
-      (fun q : (γ × ℕ × List Bool × List Bool) × ShoupPackAcc =>
-        decide (q.2.rem - 1 = 0) || shoupIsLastOcc q.1.2.1 (q.2.rem - 1)) encQ encBool :=
-    (ComputableInPolyTime.ite' (ComputableInPolyTime.unary_decide_eq hrem (.const 0)) (.const true)
-      (computableInPolyTime_shoupIsLastOcc hq_i hrem)).of_enc_eq fun q =>
-        congrArg encBool (by cases decide (q.2.rem - 1 = 0) <;> rfl)
-  let iterF : (γ × ℕ × List Bool × List Bool) → ShoupPackAcc → ShoupPackAcc :=
-    fun p acc => shoupPackStep (b p.1) (s p.1) (t p.1) p.2.1 (step p.1) p.2.2.1 p.2.2.2 acc
+  let hhk : (γ × ℕ × List Bool × List Bool) × ShoupPackAcc → List Bool
+    | ((a, _, x₀, T₀), acc) =>
+      if decide (acc.rem - 1 = 0) then BitString.listRow (b a) 0 x₀
+      else step a
+        (BitString.listRow (b a) (padicValNat 2 (acc.rem - 1)) T₀ ++
+          shoupChunk (b a) (s a) (acc.rem - 1) x₀)
+  have hhk_poly : ComputableInPolyTime hhk encQ encBits := by
+    realize_ppt [hhk, shoupChunk]
+  have hadv := computableInPolyTime_shoupAdvance (encIn := encQ)
+    (b := fun q => b q.1.1) (s := fun q => s q.1.1) (step := fun q => step q.1.1)
+    (masks := fun q => q.2.masks) (x := fun ((_, _, x₀, _), _) => x₀)
+    (lo := fun q => q.2.rem - 1) (hi := fun q => q.2.activeOwner - 1)
+    (by fun_prop) (by fun_prop) (by fun_prop)
+    (fun q w hw => hstep_len q.1.1 w hw)
+    (by fun_prop) (by realize_ppt) (by fun_prop) (by fun_prop) hhk_poly fun
+      | ((a, _, x₀, T₀), acc) => by
+        dsimp only [hhk]; split_ifs
+        · exact BitString.length_listRow _ _ _
+        · exact hstep_len _ _ (by simp only [shoupChunk, List.length_append,
+            BitString.length_listRow])
+  let iterF : (γ × ℕ × List Bool × List Bool) → ShoupPackAcc → ShoupPackAcc
+    | (a, iS, x₀, T₀), acc => shoupPackStep (b a) (s a) (t a) iS (step a) x₀ T₀ acc
   have hiter_step : ComputableInPolyTime
       (fun q : (γ × ℕ × List Bool × List Bool) × ShoupPackAcc => iterF q.1 q.2)
       encQ encShoupPackAcc := by
-    have h_ite := ComputableInPolyTime.ite' hcond
-      (encShoupPackAcc_mk_polyTime hrem hrem hnextS hrep)
-      (encShoupPackAcc_mk_polyTime hrem hown hactS hmsk)
-    exact h_ite
-  have hT0 : ComputableInPolyTime T0 encIn encBits :=
-    ComputableInPolyTime.bitsRowWithInput
-      (computableInPolyTime_shoupMasksLen hb ht) (.const 0) hT
+    dsimp only [iterF, shoupPackStep]
+    realize_ppt
+  have hT0 : ComputableInPolyTime T0 encIn encBits := by
+    unfold T0; fun_prop
   have hpar : ComputableInPolyTime (fun a : γ => (a, iStar a, x a, T0 a)) encIn encPar := by
     fun_prop
+  have hinit : ComputableInPolyTime
+      (fun a : γ => (⟨iStar a, iStar a,
+        BitString.listRow (b a) (padicValNat 2 (iStar a)) (T0 a), T0 a⟩ : ShoupPackAcc))
+      encIn encShoupPackAcc := by
+    fun_prop
   obtain ⟨heff, _⟩ := ComputableInPolyTime.iterateWith_spec hpar hi
-    (encShoupPackAcc_mk_polyTime hi hi
-      (ComputableInPolyTime.bitsRowWithInput hb
-        (ComputableInPolyTime.unary_padicValNat_two.comp hi) hT0) hT0)
+    hinit
     hiter_step
     (fun a _ acc => acc.rem ≤ iStar a ∧ acc.activeOwner ≤ iStar a ∧
       acc.activeS.length = b a ∧ acc.masks.length = shoupMasksLen (b a) (t a))
@@ -1098,7 +1060,7 @@ theorem computableInPolyTime_shoupPackMasks {γ : Type} {encIn : γ ↪ List Boo
       · simp only [htrig, Bool.false_eq_true, ↓reduceIte]
         exact ⟨by omega, h2, h3, h4⟩)
     (size := fun a => 8 * (iStar a + b a + shoupMasksLen (b a) (t a)) + 20)
-    (ComputableInPolyTime.polyBounded (by fun_prop))
+    (ComputableInPolyTime.polyBounded (by realize_ppt))
     fun a _ acc _ ⟨h1, h2, h3, h4⟩ => by
       simp only [encShoupPackAcc_apply, length_encProd, encUnary_apply, encBits_apply,
         List.length_replicate, h3, h4]; omega
@@ -1171,27 +1133,10 @@ theorem computableInPolyTime_shoupComposeEval
     ComputableInPolyTime
       (fun p : ℕ × List Bool × List Bool =>
         shoupComposeEval baseKeyLen outLen s t h p.1 p.2.1 p.2.2)
-      (encKeyedInput encBits) encBits := by
-  let hp := ComputableInPolyTime.id' (encIn := encKeyedInput encBits)
-  let hn := hp.fst'
-  let hK := hp.snd'.fst'
-  let hx := hp.snd'.snd'
-  let hkey : ComputableInPolyTime (fun p : ℕ × List Bool × List Bool =>
-      BitString.listRow (baseKeyLen p.1) 0 p.2.1) (encKeyedInput encBits) encBits := by
-    have := hbase.comp hn
-    fun_prop
-  have hstep : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool =>
-        h q.1.1 (BitString.listRow (baseKeyLen q.1.1) 0 q.1.2.1) q.2)
-      (encProd (encKeyedInput encBits) encBits) encBits := by
-    let qid := ComputableInPolyTime.id' (encIn := encProd (encKeyedInput encBits) encBits)
-    exact hh.comp (qid.fst'.fst'.prod ((hkey.comp qid.fst').prod qid.snd'))
-  have hstep_len : ∀ q : ℕ × List Bool × List Bool, ∀ w,
-      w.length = outLen q.1 + s q.1 →
-      (h q.1 (BitString.listRow (baseKeyLen q.1) 0 q.2.1) w).length = outLen q.1 :=
-    fun q w hw => h_len q.1 _ w (BitString.length_listRow _ _ _) hw
-  exact computableInPolyTime_shoupCascade (hout.comp hn) (hs.comp hn) (ht.comp hn) hstep
-    hstep_len (ComputableInPolyTime.bitsDropWithInput hK (hbase.comp hn)) hx
+      (encKeyedInput encBits) encBits :=
+  computableInPolyTime_shoupCascade (by fun_prop) (by fun_prop) (by fun_prop) (by realize_ppt)
+    (fun q w hw => h_len q.1 _ w (BitString.length_listRow _ _ _) hw)
+    (by realize_ppt) (by fun_prop)
 
 private structure ShoupSavedState where
   iStar : ℕ
@@ -1241,32 +1186,8 @@ theorem isPPTOn_shoupComposeChoose {outLen s t : ℕ → ℕ} {adversary : Targe
     (ht : ComputableInPolyTime t encUnary encUnary)
     (hchoose : IsPPTOn encUnary (encProd encBits encBits) adversary.choose) :
     IsPPTOn encUnary (encProd encBits encBits) (shoupComposeChoose outLen s t adversary) := by
-  let encMid := encProd (encProd encUnary encUnary) (encProd encBits encBits)
-  let encFin := encProd encMid encBits
-  have hmidN := (ComputableInPolyTime.fst encUnary encUnary).comp
-    (ComputableInPolyTime.fst (encProd encUnary encUnary) (encProd encBits encBits))
-  have hfn := hmidN.comp (.fst encMid encBits)
-  have hchoice := (ComputableInPolyTime.snd (encProd encUnary encUnary)
-    (encProd encBits encBits)).comp (.fst encMid encBits)
-  have hiS : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
-        min (q.1.1.2 + 1) (t q.1.1.1)) encFin encUnary := by fun_prop
-  have hx0 := (ComputableInPolyTime.fst encBits encBits).comp hchoice
-  have hst := (ComputableInPolyTime.snd encBits encBits).comp hchoice
-  have hT := ComputableInPolyTime.snd encMid encBits
-  have hw0 := ComputableInPolyTime.bitsAppend
-    (ComputableInPolyTime.bitsRowWithInput (hout.comp hfn)
-      (ComputableInPolyTime.unary_padicValNat_two.comp hiS) hT)
-    (ComputableInPolyTime.bitsRowWithInput (hs.comp hfn) (hiS.unary_sub' (.const 1))
-      (ComputableInPolyTime.bitsDropWithInput hx0 (hout.comp hfn)))
-  have hsE : ComputableInPolyTime
-      (fun q : ((ℕ × ℕ) × (List Bool × List Bool)) × List Bool =>
-        encShoupState ⟨min (q.1.1.2 + 1) (t q.1.1.1), q.1.2.1, q.1.2.2, q.2⟩) encFin encBits :=
-    (encShoupState_mk_polyTime hiS hx0 hst hT).of_enc_eq fun _ => rfl
-  exact (isPPTOn_sampleDyadicIndex ht).bind_with
-    ((hchoose.preprocess (ComputableInPolyTime.fst encUnary encUnary)).bind_with
-      ((computableInPolyTime_shoupMasksLen (hout.comp hmidN) (ht.comp hmidN)).sampleList.bind_with
-        (hw0.prod hsE).isPPTOn))
+  have := isPPTOn_sampleDyadicIndex ht
+  realize_ppt [shoupComposeChoose, shoupChunk]
 
 /-- Post-key collision-extraction stage of Shoup's Lemma 5.7 reduction (`[Shoup2000]`;
 `[HHRVW2020]`, Section 5.1.4, Lemma 5.7, p. 30): decodes `savedState`, normalizes `k` to
@@ -1320,28 +1241,13 @@ theorem isPPTOn_shoupComposeFindWith
         (n a) (savedState a) (k a) := by
   have _ : ComputableInPolyTime (fun a : γ => shoupStateDecoder.decode (savedState a))
       encIn encShoupState := shoupStateDecoder.computableInPolyTime.comp hsaved
-  have hstep : ComputableInPolyTime
-      (fun q : γ × List Bool => stepOfKey q.1 (BitString.listRow (baseKeyLen q.1) 0 (k q.1)) q.2)
-      (encProd encIn encBits) encBits :=
-    hstep_key.comp (by fun_prop : ComputableInPolyTime
-      (fun q : γ × List Bool => (q.1, BitString.listRow (baseKeyLen q.1) 0 (k q.1), q.2))
-      (encProd encIn encBits) (encProd encIn (encProd encBits encBits)))
   have hmasks : ComputableInPolyTime
       (fun a : γ =>
         let st := shoupStateDecoder.decode (savedState a)
         shoupPackMasks (outLen a) (s a) (t a) st.iStar
           (stepOfKey a (BitString.listRow (baseKeyLen a) 0 (k a))) st.x₀ st.T) encIn encBits :=
-    computableInPolyTime_shoupPackMasks hout hs ht (by fun_prop) hstep
+    computableInPolyTime_shoupPackMasks hout hs ht (by fun_prop) (by realize_ppt)
       (fun a w hw => h_len a _ w (BitString.length_listRow _ _ _) hw) (by fun_prop) (by fun_prop)
-  let encQ := encProd encIn encBits
-  have hqstep : ComputableInPolyTime
-      (fun r : (γ × List Bool) × List Bool =>
-        stepOfKey r.1.1 (BitString.listRow (baseKeyLen r.1.1) 0 (k r.1.1)) r.2)
-      (encProd encQ encBits) encBits :=
-    hstep.comp (by fun_prop : ComputableInPolyTime
-      (fun r : (γ × List Bool) × List Bool => (r.1.1, r.2))
-      (encProd encQ encBits) (encProd encIn encBits))
-  have hqmasks := hmasks.comp (ComputableInPolyTime.fst encIn encBits)
   have hqprev : ComputableInPolyTime
       (fun r : γ × List Bool =>
         let st := shoupStateDecoder.decode (savedState r.1)
@@ -1349,31 +1255,12 @@ theorem isPPTOn_shoupComposeFindWith
         let step := stepOfKey r.1 key
         shoupState (outLen r.1) (s r.1) step
           (shoupPackMasks (outLen r.1) (s r.1) (t r.1) st.iStar step st.x₀ st.T)
-          r.2 (st.iStar - 1)) encQ encBits :=
-    computableInPolyTime_shoupState (by fun_prop) (by fun_prop) (by fun_prop) hqstep
-      (fun r w hw => h_len r.1 _ w (BitString.length_listRow _ _ _) hw) hqmasks (by fun_prop)
-  have hret : ComputableInPolyTime
-      (fun r : γ × List Bool =>
-        let st := shoupStateDecoder.decode (savedState r.1)
-        let key := BitString.listRow (baseKeyLen r.1) 0 (k r.1)
-        let step := stepOfKey r.1 key
-        let masks := shoupPackMasks (outLen r.1) (s r.1) (t r.1) st.iStar step st.x₀ st.T
-        shoupStepInput (outLen r.1) (s r.1) masks r.2 st.iStar
-          (shoupState (outLen r.1) (s r.1) step masks r.2 (st.iStar - 1))) encQ encBits :=
-    computableInPolyTime_shoupStepInput (by fun_prop) (by fun_prop) hqmasks (by fun_prop)
-      (by fun_prop) hqprev
-  have harg : ComputableInPolyTime (fun a : γ =>
-      (n a, (shoupStateDecoder.decode (savedState a)).advState,
-        BitString.listRow (baseKeyLen a) 0 (k a) ++
-          shoupPackMasks (outLen a) (s a) (t a) (shoupStateDecoder.decode (savedState a)).iStar
-            (stepOfKey a (BitString.listRow (baseKeyLen a) 0 (k a)))
-            (shoupStateDecoder.decode (savedState a)).x₀
-            (shoupStateDecoder.decode (savedState a)).T))
-      encIn (encKeyedInput encBits) :=
-    hn.prod ((by fun_prop : ComputableInPolyTime
-      (fun a : γ => (shoupStateDecoder.decode (savedState a)).advState) encIn encBits).prod
-      (ComputableInPolyTime.bitsAppend (by fun_prop) hmasks))
-  exact (hfind.preprocess harg).bind_with hret.isPPTOn
+          r.2 (st.iStar - 1)) (encProd encIn encBits) encBits :=
+    computableInPolyTime_shoupState (by fun_prop) (by fun_prop) (by fun_prop)
+      (by realize_ppt) (fun r w hw => h_len r.1 _ w (BitString.length_listRow _ _ _) hw)
+      (hmasks.comp (.fst encIn encBits)) (by fun_prop)
+  dsimp only [shoupComposeFindWith] at hmasks hqprev ⊢
+  realize_ppt
 
 /-- Reduction adversary turning a target collision finder on `shoupComposeEval` into a target
 collision finder on the underlying shrinking compression function `h`, guessing the colliding step
@@ -1404,19 +1291,12 @@ theorem isPPT_shoupComposeAdversary
     (ha : adversary.IsPPT) :
     (shoupComposeAdversary baseKeyLen outLen s t h adversary).IsPPT := by
   refine ⟨isPPTOn_shoupComposeChoose hout hs ht ha.choose, ?_⟩
-  let encP := encKeyedInput encBits
-  have hstep_key : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool × List Bool => h q.1.1 q.2.1 q.2.2)
-      (encProd encP (encProd encBits encBits)) encBits :=
-    hh.comp (by fun_prop : ComputableInPolyTime
-      (fun q : (ℕ × List Bool × List Bool) × List Bool × List Bool => (q.1.1, q.2))
-      (encProd encP (encProd encBits encBits)) encP)
-  exact isPPTOn_shoupComposeFindWith (encIn := encP)
+  exact isPPTOn_shoupComposeFindWith (encIn := encKeyedInput encBits)
     (baseKeyLen := fun p : ℕ × List Bool × List Bool => baseKeyLen p.1)
     (outLen := fun p => outLen p.1) (s := fun p => s p.1) (t := fun p => t p.1) (n := fun p => p.1)
-    (savedState := fun p => p.2.1) (k := fun p => p.2.2)
+    (savedState := fun (_, savedState, _) => savedState) (k := fun (_, _, k) => k)
     (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop) (by fun_prop)
-    hstep_key (fun p => h_len p.1) (by fun_prop) (by fun_prop) ha.find
+    (by realize_ppt) (fun p => h_len p.1) (by fun_prop) (by fun_prop) ha.find
 
 private noncomputable def shoupTargetDist (baseKeyLen outLen t : ℕ → ℕ)
     (adversary : TargetCollisionFinder) (n : ℕ) :

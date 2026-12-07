@@ -20,6 +20,7 @@ import Mathlib.Analysis.SpecialFunctions.Complex.LogBounds
 import Mathlib.Data.Finset.Sort
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Factorial.BigOperators
+import Mathlib.Data.Fintype.CardEmbedding
 
 /-!
 # The `RANKING` algorithm for online bipartite matching (`1 - 1/e`, tight)
@@ -662,18 +663,14 @@ theorem sum_djkDual_eq_card {K : ℕ} (y : L → Fin K) (ord : L ≃ Fin (Fintyp
       ext u
       simp [A]
     simp only [djkDualLeft, ← Finset.sum_filter]
-    rw [hfilt, ← A.image_fst_runMatching arrivals, Finset.sum_image]
-    intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hu : u₁ = u₂)
-    exact Prod.ext hu (hM.2.1 u₁ j₁ j₂ h₁ (hu ▸ h₂))
+    rw [hfilt, ← A.image_fst_runMatching arrivals, Finset.sum_image hM.injOn_fst]
   have hright : (∑ j : Fin arrivals.length, djkDualRight y ord arrivals j) =
       ∑ e ∈ M, (1 - djkWeight K (y e.1).val) := by
-    rw [← Finset.sum_subset (Finset.subset_univ (M.image Prod.snd)), Finset.sum_image]
+    rw [← Finset.sum_subset (Finset.subset_univ (M.image Prod.snd)), Finset.sum_image hM.injOn_snd]
     · refine Finset.sum_congr rfl fun ⟨a, j⟩ haj => ?_
       have hc : ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) = some a :=
         (A.mem_runMatching_iff arrivals a j).mp haj
       simp [djkDualRight, hc]
-    · intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hv : j₁ = j₂)
-      exact Prod.ext (hM.2.2 u₁ u₂ j₁ h₁ (hv ▸ h₂)) hv
     · intro j _ hnot
       unfold djkDualRight
       cases hc : ((rankingGridDet y ord).runChoices arrivals)[j.val]'(by simp [j.isLt]) with
@@ -831,20 +828,12 @@ theorem rankingGrid_competitive_ratio (K : ℕ) (hK : 0 < K)
     intro y
     rw [← sum_djkDual_eq_card y ord arrivals, Finset.sum_add_distrib]
     have hL : ∑ e ∈ M, djkDualLeft y ord arrivals e.1 ≤ ∑ u : L, djkDualLeft y ord arrivals u := by
-      have hinj : Set.InjOn Prod.fst (M : Set (L × Fin arrivals.length)) := by
-        intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hu : u₁ = u₂)
-        subst hu
-        exact Prod.ext rfl (hM.2.1 u₁ j₁ j₂ h₁ h₂)
-      rw [← Finset.sum_image hinj]
+      rw [← Finset.sum_image hM.injOn_fst]
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
         fun u _ _ => djkDualLeft_nonneg y ord arrivals u
     have hR : ∑ e ∈ M, djkDualRight y ord arrivals e.2 ≤
         ∑ j : Fin arrivals.length, djkDualRight y ord arrivals j := by
-      have hinj : Set.InjOn Prod.snd (M : Set (L × Fin arrivals.length)) := by
-        intro ⟨u₁, j₁⟩ h₁ ⟨u₂, j₂⟩ h₂ (hv : j₁ = j₂)
-        subst hv
-        exact Prod.ext (hM.2.2 u₁ u₂ j₁ h₁ h₂) rfl
-      rw [← Finset.sum_image hinj]
+      rw [← Finset.sum_image hM.injOn_snd]
       exact Finset.sum_le_sum_of_subset_of_nonneg (Finset.subset_univ _)
         fun j _ _ => djkDualRight_nonneg y ord arrivals j
     linarith

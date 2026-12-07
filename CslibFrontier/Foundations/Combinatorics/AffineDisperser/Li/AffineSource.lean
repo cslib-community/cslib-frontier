@@ -354,7 +354,7 @@ theorem affineConditioning {n m k : ℕ} {X : PMF (BitString n)} (hX : IsAffineS
       simp only [fU, LinearMap.domRestrict_apply, linearMapZModEquiv_toZModSpace]
     rw [hyZ, show TZ (fU ⟨toZModSpace _ (a -ᵥ x₀), toZModSpace_mem_submoduleZModIso.mpr haU⟩) =
       toZModSpace _ (a -ᵥ x₀)
-      by simp only [TZ, LinearMap.comp_apply, LinearEquiv.coe_coe, hproj,
+      by simp only [TZ, LinearMap.comp_apply, LinearEquiv.coe_toLinearMap, hproj,
         LinearEquiv.symm_apply_apply, Submodule.coe_subtype],
       (toZModSpace _).symm_apply_apply, vsub_eq_sub]; abel
   · intro ℓ hℓ

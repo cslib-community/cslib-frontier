@@ -103,18 +103,17 @@ open scoped ENNReal NNReal
 /-! ### 1. Composed semi-honest games and perfect-subprotocol zero-loss transfer -/
 
 /-- Ideal joint view-and-output distinguishing game of outer protocol `P n` with simulator
-`S₁ n (I n)`. -/
+`S₁ n`. -/
 @[expose] noncomputable def composeOuterIdealGame {m : ℕ → ℕ} {spec₁ : ℕ → MultiOracleSpec}
     {sc₁ : (n : ℕ) → Schedule (m n) (spec₁ n)} {In Coins₁ Out : (n : ℕ) → Fin (m n) → Type}
     (f : (n : ℕ) → Functionality (m n) (In n) (Out n))
     (I : (n : ℕ) → Finset (Fin (m n)))
-    (S₁ : (n : ℕ) → (J : Finset (Fin (m n))) →
-      CoalitionSimulator (sc₁ n) (In n) (Coins₁ n) (Out n) J)
+    (S₁ : (n : ℕ) → CoalitionSimulator (sc₁ n) (In n) (Coins₁ n) (Out n) (I n))
     (x : (n : ℕ) → (i : Fin (m n)) → In n i)
     (D : (n : ℕ) → ((i : I n) → PartyView (In n) (Coins₁ n) (sc₁ n) i) ×
       ((i : Fin (m n)) → Out n i) → ProbComp Bool)
     (n : ℕ) : Game :=
-  ProbComp.eval (idealJoint (f n) (I n) (S₁ n (I n)) (x n) >>= D n)
+  ProbComp.eval (idealJoint (f n) (I n) (S₁ n) (x n) >>= D n)
 
 /-- Real joint view-and-output distinguishing game of outer protocol `P n` in world `W₁ n`. -/
 @[expose] noncomputable def composeOuterRealGame {m : ℕ → ℕ} {spec₁ : ℕ → MultiOracleSpec}
@@ -196,7 +195,7 @@ theorem compose_indistinguishableWithin_of_perfectSub {OuterResource TargetResou
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (mapRes : ℕ → TargetResource → OuterResource)
     (hwithin : ∀ n r D, TargetWithin n r D → OuterWithin n (mapRes n r) fun k =>
@@ -368,7 +367,7 @@ theorem compose_indistinguishableWithin_of_outer_and_sub_le {OuterResource Targe
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0) (εSub : ℕ → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (hSub : ∀ n op J q d,
       semiHonestAdvantage (Sub n op) (W₂ n) (W₁ n op) J (S₂ n op J) q d ≤ εSub n)
@@ -443,7 +442,7 @@ theorem compose_indistinguishableWithin_of_roundGame_sum_le
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0) (εRound : ℕ → RoundResource → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (hRound : Game.IndistinguishableWithin (composeRoundIdealGame W₁ S₂)
       (composeRoundRealGame W₂ Sub) RoundWithin εRound)
@@ -526,7 +525,7 @@ theorem compose_indistinguishableWithin_of_uniformHop_le
         (Schedule.compose (sc₂ n) (sc₁ n)) i) × ((i : Fin (m n)) → Out n i) → ProbComp Bool) →
       Prop)
     (εOuter : ℕ → OuterResource → ℝ≥0) (εHop : ℕ → HopResource → ℝ≥0)
-    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I S₁ x)
+    (hOuter : Game.IndistinguishableWithin (composeOuterIdealGame f I (fun k => S₁ k (I k)) x)
       (composeOuterRealGame P W₁ I x) OuterWithin εOuter)
     (hHop : Game.IndistinguishableWithin (composeRoundIdealGame W₁ S₂)
       (composeRoundRealGame W₂ Sub) HopWithin εHop)
@@ -885,7 +884,7 @@ theorem tightRoundGame_advantage_eq (L j : ℕ) (hj : j < 2 ^ L - 1) :
         (roundGame fun _ J q => tightSub.realJoint noOracleWorld J q)) = (2 ^ L : ℝ≥0)⁻¹ := by
   rw [← composeRoundEnv_succ_bind_roundGame,
     composeRoundEnv_tightOuter_eq L j (Nat.le_of_lt hj),
-    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage, NNReal.nndist_eq,
+    composeRoundEnv_tightOuter_eq L (j + 1) (by omega), Game.advantage, NNReal.nnDist_eq,
     bind_decide_le_succ_succProbability L j (by omega)]
   have hzero :
       Game.succProbability ((ProbComp.eval (ProbComp.sampleBinaryNat L)).bind fun c =>
