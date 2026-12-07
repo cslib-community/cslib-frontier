@@ -30,8 +30,8 @@ Johnson–Lindenstrauss lower bound [LarsenNelson2017]:
    `addHaar_translated_ball_cap_le`, `addHaar_translated_ball_cap_neg_lt_le`):**
    In any finite-dimensional real inner product space `E` with an additive Haar measure `μ`, the
    cap `{w ∈ Metric.ball 0 r | t ≤ ⟪u, w⟫}` (`‖u‖ ≤ M`) lies inside the shifted ball
-   `Metric.ball ((t / ‖u‖ ^ 2) • u) √(r ^ 2 - (t / ‖u‖) ^ 2)`. Scaling by `Measure.addHaar_ball`
-   and `1 - x ≤ exp (-x)` yields the sub-Gaussian tail bound
+   `Metric.ball ((t / ‖u‖ ^ 2) • u) √(r ^ 2 - (t / ‖u‖) ^ 2)`. Scaling by
+   `Measure.addHaar_ball_mul_of_pos` and `1 - x ≤ exp (-x)` yields the sub-Gaussian tail bound
    `μ {w ∈ ball 0 r | t ≤ ⟪u, w⟫} ≤ exp (-dim E * t ^ 2 / (2 * M ^ 2 * r ^ 2)) * μ (ball 0 r)`
    without spherical coordinates or Gamma functions.
 2. **Internal nets and isometric padding on `EuclideanSpace ℝ (Fin k)`:**
@@ -81,7 +81,7 @@ namespace Cslib.Probability
 open MeasureTheory Finset
 open scoped BigOperators ENNReal RealInnerProductSpace
 
-/-! ### Section 1: Euclidean ball-cap concentration via `Measure.addHaar_ball` -/
+/-! ### Section 1: Euclidean ball-cap concentration via `Measure.addHaar_ball_mul_of_pos` -/
 
 /-- **Sub-Gaussian Euclidean ball-cap bound (unit-vector form):** in any finite-dimensional real
 inner product space `E` with additive Haar measure `μ`, for `r > 0`, `t ≥ 0`, and `‖u‖ = 1`,
@@ -313,11 +313,11 @@ when some witness `v` of norm at most `R` satisfies `⟪A i, v⟫ ≥ τ₁` for
     (∀ i ∈ S, τ₁ ≤ ⟪A i, v⟫) ∧ (∀ i ∉ S, ⟪A i, v⟫ ≤ τ₀)
 
 /-- **Larsen–Nelson volume-packing bound for linearly separated `s`-subsets** [LarsenNelson2017]:
-given `d₀` vectors `A : Fin d₀ → EuclideanSpace ℝ (Fin k)` (`1 ≤ k`, `1 ≤ s ≤ d₀`) with
+given `d₀` vectors `A : Fin d₀ → EuclideanSpace ℝ (Fin k)` (`1 ≤ s ≤ d₀`) with
 `‖A i‖ ≤ M`, if `r > 0` makes the ball-cap tail at margin `η = (τ₁ - τ₀) / 2` at most
 `s / (16 * d₀)`, then every family `ℱ` of `s`-subsets that are `(A, R, τ₁, τ₀)`-separated satisfies
 `#ℱ ≤ 2 * 2 ^ (s + s / 4) * exp (s / 4) * (4 * d₀ / s) ^ (s / 4) * ((R + r) / r) ^ k`. -/
-theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (_hk : 1 ≤ k) (hs : 1 ≤ s) (hsd : s ≤ d₀)
+theorem card_isSeparatedSubset_le {d₀ k s : ℕ} (hs : 1 ≤ s) (hsd : s ≤ d₀)
     (A : Fin d₀ → EuclideanSpace ℝ (Fin k)) {M R τ₁ τ₀ r : ℝ}
     (hA : ∀ i, ‖A i‖ ≤ M) (hR : 0 ≤ R) (hτ : τ₀ < τ₁) (hr : 0 < r)
     (htail : Real.exp (-(k : ℝ) * ((τ₁ - τ₀) / 2) ^ 2 / (2 * M ^ 2 * r ^ 2)) ≤
