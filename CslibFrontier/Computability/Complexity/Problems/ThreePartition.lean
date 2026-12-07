@@ -14,6 +14,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.St
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Length
+import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Tactic.PolyTime
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
@@ -342,7 +343,7 @@ def toThreePartition (inst : ThreeDMInstance) : ThreePartitionInstance :=
 
 /-! ### Polynomial-time computability of the unary reduction -/
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_coordProj {β : Type} {encIn : β ↪ List Bool}
     {ft : β → ThreeDMTriple} (ht : ComputableInPolyTime ft encIn encThreeDMTriple) (c : Fin 3) :
     ComputableInPolyTime (fun b => coordProj c (ft b)) encIn encUnary := by
@@ -352,7 +353,7 @@ private theorem computableInPolyTime_coordProj {β : Type} {encIn : β ↪ List 
   · exact encThreeDMTriple_y_polyTime ht
   · omega
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_coordCount {β : Type} {encIn : β ↪ List Bool}
     {ftr : β → List ThreeDMTriple} {fv : β → ℕ}
     (htr : ComputableInPolyTime ftr encIn (encList encThreeDMTriple))
@@ -360,7 +361,7 @@ private theorem computableInPolyTime_coordCount {β : Type} {encIn : β ↪ List
     ComputableInPolyTime (fun b => coordCount (ftr b) c (fv b)) encIn encUnary := by
   polytime [coordCount]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_coreNumbers :
     ComputableInPolyTime (fun inst : ThreeDMInstance =>
       coreNumbers inst.size inst.triples.length inst.triples) encThreeDM (encList encUnary) := by
@@ -387,7 +388,7 @@ private theorem computableInPolyTime_coreNumbers :
       (unary_sub' h3q1 (unary_add' (unary_mul' (const 2) hq') (encThreeDMTriple_y_polyTime ht)))
       (const 16))) (const 8)) (const [])))
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_linkNumbers :
     ComputableInPolyTime (fun inst : ThreeDMInstance =>
       linkNumbers inst.size inst.triples.length) encThreeDM (encList encUnary) := by
@@ -404,14 +405,14 @@ private theorem computableInPolyTime_linkNumbers :
   exact cons' hbase
     (cons' (unary_add' hbase (const 1)) (cons' (unary_add' hbase (const 2)) (const [])))
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_vertexNumbers (c : Fin 3) :
     ComputableInPolyTime (fun inst : ThreeDMInstance =>
       vertexNumbers inst.size inst.triples.length inst.triples c)
       encThreeDM (encList encUnary) := by
   polytime [vertexNumbers, gadgetBase1, gadgetBase3]
 
-@[fun_prop]
+@[local fun_prop]
 private theorem computableInPolyTime_validThreeDMCheck :
     ComputableInPolyTime validThreeDMCheck encThreeDM encBool := by
   polytime [validThreeDMCheck]
@@ -943,15 +944,6 @@ private theorem r_cycle_sync {b0 b1 b2 : Bool} {r0 r1 r2 : Fin 3}
   have hr2 := r2.isLt
   cases b0 <;> cases b1 <;> cases b2 <;> simp_all <;> omega
 
-private theorem perm_range_of_nodup_lt {l : List ℕ} {q : ℕ}
-    (hnd : l.Nodup) (hlen : l.length = q) (hlt : ∀ x ∈ l, x < q) :
-    l.Perm (List.range q) := by
-  have heq := Finset.eq_of_subset_of_card_le
-    (fun x hx => Finset.mem_range.mpr (hlt x (List.mem_toFinset.mp hx)))
-    (by rw [Finset.card_range, List.toFinset_card_of_nodup hnd, hlen])
-  refine (List.perm_ext_iff_of_nodup hnd List.nodup_range).mpr fun x => ?_
-  rw [← List.mem_toFinset, heq, Finset.mem_range, List.mem_range]
-
 /-! ### Backward direction: 3-Partition implies 3DM -/
 
 private theorem core_group_members_of_decomp {inst : ThreeDMInstance}
@@ -1123,8 +1115,8 @@ private theorem exists_matched_triple_of_fst {inst : ThreeDMInstance}
     omega
   · omega
 
-private theorem perm_coordProj_of_core_eq {inst : ThreeDMInstance}
-    (hv : validThreeDMCheck inst = true) (g : Item → Fin (3 * inst.triples.length))
+private theorem nodup_coordProj_of_core_eq {inst : ThreeDMInstance}
+    (g : Item → Fin (3 * inst.triples.length))
     (hcore_uniq : ∀ {i₁ i₂ u₁ u₂ : ℕ} {c₁ c₂ : Fin 3},
       Item.core i₁ c₁ u₁ ∈ (itemList inst).toFinset →
       Item.core i₂ c₂ u₂ ∈ (itemList inst).toFinset →
@@ -1141,36 +1133,25 @@ private theorem perm_coordProj_of_core_eq {inst : ThreeDMInstance}
         g (Item.core (idxOfW w₂) c (c.val * inst.size +
           coordProj c (inst.triples[idxOfW w₂]'(hidx_lt w₂ h₂))))) :
     (((List.range inst.size).map fun w => inst.triples.getD (idxOfW w) ⟨0, 0, 0⟩).map
-      (coordProj c)).Perm (List.range inst.size) := by
-  obtain ⟨_, _, hbounds, -⟩ := (validThreeDMCheck_iff inst).mp hv
+      (coordProj c)).Nodup := by
   have hM_get : ∀ w (hw : w < inst.size), inst.triples.getD (idxOfW w) ⟨0, 0, 0⟩ =
       inst.triples[idxOfW w]'(hidx_lt w hw) := fun w hw => List.getD_eq_getElem _ _ (hidx_lt w hw)
-  refine perm_range_of_nodup_lt ?_ (by simp) fun x hx => ?_
-  · rw [List.map_map]
-    refine List.nodup_range.map_on fun w₁ hw₁ w₂ hw₂ heq => ?_
-    have h₁ := List.mem_range.mp hw₁
-    have h₂ := List.mem_range.mp hw₂
-    simp only [Function.comp_def, hM_get w₁ h₁, hM_get w₂ h₂] at heq
-    have hK_m : ∀ w (hw : w < inst.size), Item.core (idxOfW w) c
-        (c.val * inst.size + coordProj c (inst.triples[idxOfW w]'(hidx_lt w hw))) ∈
-          (itemList inst).toFinset := fun w hw =>
-      List.mem_toFinset.mpr (core_mem_itemList_iff.mpr
-        ⟨hidx_lt w hw, by rw [List.getD_eq_getElem _ _ (hidx_lt w hw)]⟩)
-    have hidx_eq : idxOfW w₁ = idxOfW w₂ :=
-      (hcore_uniq (hK_m w₁ h₁) (hK_m w₂ h₂) (hinj w₁ h₁ w₂ h₂ heq)).1
-    have hfst1 := hidx_fst w₁ h₁
-    have hfst2 := hidx_fst w₂ h₂
-    simp only [hidx_eq] at hfst1
-    exact hfst1.symm.trans hfst2
-  · obtain ⟨t, ht, rfl⟩ := List.mem_map.mp hx
-    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp ht
-    rw [hM_get w (List.mem_range.mp hw)]
-    have htb := hbounds _ (List.getElem_mem (hidx_lt w (List.mem_range.mp hw)))
-    rcases c with ⟨_ | _ | _ | _, hc⟩
-    · exact htb.1
-    · exact htb.2.1
-    · exact htb.2.2
-    · omega
+  rw [List.map_map]
+  refine List.nodup_range.map_on fun w₁ hw₁ w₂ hw₂ heq => ?_
+  have h₁ := List.mem_range.mp hw₁
+  have h₂ := List.mem_range.mp hw₂
+  simp only [Function.comp_def, hM_get w₁ h₁, hM_get w₂ h₂] at heq
+  have hK_m : ∀ w (hw : w < inst.size), Item.core (idxOfW w) c
+      (c.val * inst.size + coordProj c (inst.triples[idxOfW w]'(hidx_lt w hw))) ∈
+        (itemList inst).toFinset := fun w hw =>
+    List.mem_toFinset.mpr (core_mem_itemList_iff.mpr
+      ⟨hidx_lt w hw, by rw [List.getD_eq_getElem _ _ (hidx_lt w hw)]⟩)
+  have hidx_eq : idxOfW w₁ = idxOfW w₂ :=
+    (hcore_uniq (hK_m w₁ h₁) (hK_m w₂ h₂) (hinj w₁ h₁ w₂ h₂ heq)).1
+  have hfst1 := hidx_fst w₁ h₁
+  have hfst2 := hidx_fst w₂ h₂
+  simp only [hidx_eq] at hfst1
+  exact hfst1.symm.trans hfst2
 
 private theorem mem_ThreeDM_of_gadget {inst : ThreeDMInstance}
     (hv : validThreeDMCheck inst = true)
@@ -1199,21 +1180,25 @@ private theorem mem_ThreeDM_of_gadget {inst : ThreeDMInstance}
   let M := (List.range q).map fun w => inst.triples.getD (idxOfW w) ⟨0, 0, 0⟩
   have hM_get : ∀ w (hw : w < q), inst.triples.getD (idxOfW w) ⟨0, 0, 0⟩ =
       inst.triples[idxOfW w]'(hidx_lt w hw) := fun w hw => List.getD_eq_getElem _ _ (hidx_lt w hw)
-  refine ⟨hbounds, M, ⟨fun t ht => ?_, ?_, ?_, ?_⟩⟩
-  · obtain ⟨w, hw, rfl⟩ := List.mem_map.mp ht
+  have hsub : ∀ t ∈ M, t ∈ inst.triples := fun t ht => by
+    obtain ⟨w, hw, rfl⟩ := List.mem_map.mp ht
     rw [hM_get w (List.mem_range.mp hw)]
     exact List.getElem_mem _
-  · exact List.Perm.of_eq <| List.ext_getElem (by simp [M, q]) fun w hw _ => by
+  have hMw : M.map ThreeDMTriple.w = List.range q :=
+    List.ext_getElem (by simp [M, q]) fun w hw _ => by
       have hw' : w < q := by simpa [M] using hw
       simp only [M, List.getElem_map, List.getElem_range, hM_get w hw', hidx_fst w hw']
-  · exact perm_coordProj_of_core_eq hv g hcore_uniq idxOfW hidx_lt hidx_fst 1
+  have hndw : (M.map ThreeDMTriple.w).Nodup := hMw ▸ List.nodup_range
+  refine ⟨hbounds, M, isThreeDM_iff_nodup.mpr ⟨List.Nodup.of_map _ hndw, hsub, by simp [M, q],
+    hndw, ?_, ?_, fun t ht => hbounds t (hsub t ht)⟩⟩
+  · exact nodup_coordProj_of_core_eq g hcore_uniq idxOfW hidx_lt hidx_fst 1
       fun w₁ h₁ w₂ h₂ heq => by
         simp only [coordProj, show (1 : Fin 3).val = 1 from rfl, Nat.one_mul] at heq ⊢
         rw [(triple_sync_of_group_decomp hv g hgroup _ (hidx_lt w₁ h₁)
             (by simpa only [hidx_fst w₁ h₁] using hidx_g w₁ h₁)).1,
           (triple_sync_of_group_decomp hv g hgroup _ (hidx_lt w₂ h₂)
             (by simpa only [hidx_fst w₂ h₂] using hidx_g w₂ h₂)).1, heq]
-  · exact perm_coordProj_of_core_eq hv g hcore_uniq idxOfW hidx_lt hidx_fst 2
+  · exact nodup_coordProj_of_core_eq g hcore_uniq idxOfW hidx_lt hidx_fst 2
       fun w₁ h₁ w₂ h₂ heq => by
         simp only [coordProj, show (2 : Fin 3).val = 2 from rfl] at heq ⊢
         rw [(triple_sync_of_group_decomp hv g hgroup _ (hidx_lt w₁ h₁)
@@ -1222,16 +1207,6 @@ private theorem mem_ThreeDM_of_gadget {inst : ThreeDMInstance}
             (by simpa only [hidx_fst w₂ h₂] using hidx_g w₂ h₂)).2, heq]
 
 /-! ### Forward direction: 3DM implies 3-Partition -/
-
-private theorem length_filter_range_getD_tp {α : Type*} (l : List α) (d : α) (p : α → Bool) :
-    ((List.range l.length).filter fun j => p (l.getD j d)).length = l.countP p := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.length_cons, List.range_succ_eq_map, List.filter_cons, List.filter_map,
-      List.countP_cons, ← ih]
-    simp only [List.getD_cons_zero, Function.comp_def, List.getD_cons_succ]
-    split <;> simp
 
 /-- Group assignment for the forward direction: core item `(i, c)` goes to group `3 * i + c`,
 link items match `r = c` on selected triples and cycle `(c + 1) % 3` on unselected triples, and
@@ -1569,7 +1544,8 @@ private theorem dummy_list_length {inst : ThreeDMInstance} (selIdx : Finset ℕ)
   let dList := (List.range inst.triples.length).filter fun i =>
     decide (i ∉ selIdx ∧ coordProj c (inst.triples.getD i ⟨0, 0, 0⟩) = v)
   have hall_len : allV.length = coordCount inst.triples c v :=
-    length_filter_range_getD_tp inst.triples ⟨0, 0, 0⟩ fun t => coordProj c t == v
+    (List.length_filter_range_getD inst.triples ⟨0, 0, 0⟩ fun t => coordProj c t == v).trans
+      List.countP_eq_length_filter.symm
   have hset : allV.toFinset = insert (realIdx c v) dList.toFinset := by
     ext i
     simp only [allV, dList, List.mem_toFinset, List.mem_filter, List.mem_range, beq_iff_eq,
