@@ -264,6 +264,7 @@ import CslibFrontierResults.Entries.StreamingFrequencyMoments
 import CslibFrontierResults.Entries.PartialSynthesis
 import CslibFrontierResults.Entries.XORGameGrothendieck
 import CslibFrontierResults.Entries.GapMKtPLocality
+import CslibFrontierResults.Entries.CheckedAnswerInformation
 import CslibFrontierResults.Entries.ODonnellHammingBall
 import CslibFrontierResults.Entries.SubsetQRAC
 import CslibFrontierResults.Entries.BernoulliSubset
