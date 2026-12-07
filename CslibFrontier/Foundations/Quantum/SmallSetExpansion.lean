@@ -43,7 +43,7 @@ This module formalizes three layers on top of `CslibFrontier.Foundations.Quantum
    (`CSSCode.hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ`, `soundnessSeparationCSSCode`,
    `soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ`,
    `soundnessSeparationCSSCode_soundnessZ_le` and `X`-duals):**
-   Global soundness `HasSoundnessZ sZ` together with distance `dZ > 2 β` implies
+   Global soundness `HasSoundnessZ sZ` together with distance `dZ ≥ 2 β` implies
    `HasSmallSetBoundaryExpansionZ β (sZ · mZ / n)`. Conversely, the explicit `2 k`-qubit family
    `soundnessSeparationCSSCode k` (with `logicalDim = 0`) satisfies both `Z`- and `X`-sector
    small-set boundary expansion at linear radius `β = k / 2 = n / 4` and unit expansion `γ = 1`,
@@ -81,7 +81,7 @@ This module formalizes three layers on top of `CslibFrontier.Foundations.Quantum
   small-set boundary expansion up to `β` implies quantum distance at least `β + 1`.
 * `Cslib.Quantum.CSSCode.hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ`,
   `Cslib.Quantum.CSSCode.hasSmallSetBoundaryExpansionX_of_hasSoundnessX`:
-  global soundness plus distance `> 2 β` implies small-set boundary expansion.
+  global soundness plus distance `≥ 2 β` implies small-set boundary expansion.
 * `Cslib.Quantum.soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionZ`,
   `Cslib.Quantum.soundnessSeparationCSSCode_hasSmallSetBoundaryExpansionX`,
   `Cslib.Quantum.soundnessSeparationCSSCode_soundnessZ_le`,
@@ -230,42 +230,43 @@ theorem hasDistanceX_of_smallSetBoundaryExpansionX (C : CSSCode n mX mZ) {β : �
     C.HasDistanceX (β + 1) :=
   C.dual.hasDistanceZ_of_smallSetBoundaryExpansionZ hExp hγ
 
-/-- Global `Z`-soundness `HasSoundnessZ sZ` together with distance `dZ > 2 β` implies
+/-- Global `Z`-soundness `HasSoundnessZ sZ` together with distance `dZ ≥ 2 β` implies
 `Z`-sector small-set boundary expansion `HasSmallSetBoundaryExpansionZ β (sZ · mZ / n)`. -/
 theorem hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ (C : CSSCode n mX mZ) {dZ β : ℕ} {sZ : ℝ}
-    (hn_pos : 0 < n) (hdZ : C.HasDistanceZ dZ) (hβ : 2 * β < dZ)
+    (hn_pos : 0 < n) (hdZ : C.HasDistanceZ dZ) (hβ : 2 * β ≤ dZ)
     (hS : C.HasSoundnessZ sZ) :
     C.HasSmallSetBoundaryExpansionZ β (sZ * (mZ : ℝ) / (n : ℝ)) := by
   intro e hle
   obtain ⟨u, hu, hdist_u⟩ := exists_mem_hammingDist_eq_codeDist C.stabX e
-  obtain ⟨c, hc, hdist_c⟩ := exists_mem_hammingDist_eq_codeDist C.codeZ e
   have hcd_le : codeDist C.codeZ e ≤ codeDist C.stabX e :=
     (codeDist_le C.codeZ (C.stabX_le_codeZ hu)).trans_eq hdist_u
-  have hcu_code : c + u ∈ C.codeZ := C.codeZ.add_mem hc (C.stabX_le_codeZ hu)
-  have hcu_wt : hammingNorm (c + u) < dZ := by
-    have htri := hammingDist_triangle c e u
-    rw [hammingDist_comm c e, hdist_c, hdist_u] at htri
-    rw [← hammingDist_eq_hammingNorm_add]
-    omega
-  have hcu_stab : c + u ∈ C.stabX := by
-    by_contra hnot
-    exact absurd (hdZ (c + u) hcu_code hnot) (not_le.mpr hcu_wt)
-  have hc_stab : c ∈ C.stabX := by
-    have heq : c = (c + u) + u := (BitString.add_cancel_right c u).symm
-    rw [heq]
-    exact C.stabX.add_mem hcu_stab hu
-  have hcd_eq : codeDist C.stabX e = codeDist C.codeZ e :=
-    le_antisymm ((codeDist_le C.stabX hc_stab).trans_eq hdist_c) hcd_le
+  have hcd_eq : codeDist C.stabX e = codeDist C.codeZ e := by
+    by_contra hne
+    obtain ⟨c, hc, hdist_c⟩ := exists_mem_hammingDist_eq_codeDist C.codeZ e
+    have hcu_code : c + u ∈ C.codeZ := C.codeZ.add_mem hc (C.stabX_le_codeZ hu)
+    have hcu_wt : hammingNorm (c + u) < dZ := by
+      have htri := hammingDist_triangle c e u
+      rw [hammingDist_comm c e, hdist_c, hdist_u] at htri
+      rw [← hammingDist_eq_hammingNorm_add]
+      omega
+    have hcu_not_stab : c + u ∉ C.stabX := fun hcu_stab => by
+      have hc_stab : c ∈ C.stabX := by
+        rw [← BitString.add_cancel_right c u]
+        exact C.stabX.add_mem hcu_stab hu
+      have hge : codeDist C.stabX e ≤ codeDist C.codeZ e :=
+        (codeDist_le C.stabX hc_stab).trans_eq hdist_c
+      omega
+    exact absurd (hdZ (c + u) hcu_code hcu_not_stab) (not_le.mpr hcu_wt)
   rw [hcd_eq]
   have hs := hS e
   have hn_r : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn_pos
   rw [div_mul_eq_mul_div, div_le_iff₀ hn_r]
   linarith
 
-/-- Global `X`-soundness `HasSoundnessX sX` together with distance `dX > 2 β` implies
+/-- Global `X`-soundness `HasSoundnessX sX` together with distance `dX ≥ 2 β` implies
 `X`-sector small-set boundary expansion `HasSmallSetBoundaryExpansionX β (sX · mX / n)`. -/
 theorem hasSmallSetBoundaryExpansionX_of_hasSoundnessX (C : CSSCode n mX mZ) {dX β : ℕ} {sX : ℝ}
-    (hn_pos : 0 < n) (hdX : C.HasDistanceX dX) (hβ : 2 * β < dX)
+    (hn_pos : 0 < n) (hdX : C.HasDistanceX dX) (hβ : 2 * β ≤ dX)
     (hS : C.HasSoundnessX sX) :
     C.HasSmallSetBoundaryExpansionX β (sX * (mX : ℝ) / (n : ℝ)) :=
   C.dual.hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ hn_pos hdX hβ hS

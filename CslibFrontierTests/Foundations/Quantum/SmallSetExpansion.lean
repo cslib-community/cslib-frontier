@@ -14,18 +14,20 @@ import Mathlib.Tactic.Linarith
 # Client Witnesses for `SmallSetExpansion`
 
 Concrete finite-dimensional witnesses exercising `HasSmallSetBoundaryExpansionZ`,
-`HasSmallSetBoundaryExpansionX`, the soundness-vs-small-set-expansion separation family
-`soundnessSeparationCSSCode`, soundness-free Markov concentration
-(`one_sub_le_sum_diagProbZ_lowSyndromeSetZ`, `one_sub_le_sum_diagProbX_lowSyndromeSetX`),
-and the ABN22 low-syndrome clustering theorems (`exists_smallSet_clustersZ`,
-`exists_smallSet_clustersX`).
+`HasSmallSetBoundaryExpansionX`, the tight `2 * β = dZ` / `2 * β = dX` boundary of
+`hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ` and
+`hasSmallSetBoundaryExpansionX_of_hasSoundnessX` on the `[[4, 2, 2]]` CSS code, the
+soundness-vs-small-set-expansion separation family `soundnessSeparationCSSCode`, soundness-free
+Markov concentration (`one_sub_le_sum_diagProbZ_lowSyndromeSetZ`,
+`one_sub_le_sum_diagProbX_lowSyndromeSetX`), and the ABN22 low-syndrome clustering theorems
+(`exists_smallSet_clustersZ`, `exists_smallSet_clustersX`).
 -/
 
 public section
 
 namespace CslibFrontierTests.Foundations.Quantum.SmallSetExpansion
 
-open Cslib.Quantum Finset
+open Cslib.Quantum Finset Matrix
 
 /-- On `soundnessSeparationCSSCode 4` (an 8-qubit CSS code), small-set boundary expansion holds at
 radius `β = 2` with unit rate `γ = 1` in both sectors, while global `Z`/`X`-soundness cannot exceed
@@ -82,5 +84,48 @@ theorem smallSet_clustering_and_markov_witness :
       C.exists_smallSet_clustersZ (r := 1) hExpZ zero_lt_one (by omega),
     by simpa only [Nat.cast_one] using
       C.exists_smallSet_clustersX (r := 1) hExpX zero_lt_one (by omega)⟩
+
+/-- Tight `2 * β = dZ` / `2 * β = dX` boundary witness for
+`hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ` and
+`hasSmallSetBoundaryExpansionX_of_hasSoundnessX` on the `[[4, 2, 2]]` CSS code
+(`dZ = dX = 2`, `β = 1`, `sZ = sX = 4`, giving rate `4 · 1 / 4 = 1`). -/
+theorem soundness_to_smallSet_tight_boundary_witness :
+    let C : CSSCode 4 1 1 :=
+      { hx := fun _ _ => true, hz := fun _ _ => true, orth := fun _ _ => by decide }
+    C.HasDistanceZ 2 ∧
+      C.HasSoundnessZ 4 ∧
+      C.HasSmallSetBoundaryExpansionZ 1 1 ∧
+      C.HasSmallSetBoundaryExpansionX 1 1 := by
+  intro C
+  have hDZ : C.HasDistanceZ 2 := by
+    intro z hz hnot
+    have hne : z ≠ 0 := fun h => hnot (h ▸ C.stabX.zero_mem)
+    have hsyn : C.hz *ᵥ z = 0 := Cslib.Code.mem_parityCheckCode.mp hz
+    exact (by decide : ∀ v : Fin 4 → Bool, v ≠ 0 → C.hz *ᵥ v = 0 → 2 ≤ hammingNorm v) z hne hsyn
+  have hSZ : C.HasSoundnessZ 4 := by
+    intro z
+    by_cases hz : z ∈ C.codeZ
+    · rw [(codeDist_eq_zero_iff C.codeZ z).mpr hz]
+      simp only [Nat.cast_zero, mul_zero, zero_mul]
+      exact mul_nonneg (Nat.cast_nonneg _) (Nat.cast_nonneg _)
+    · have hnz : C.hz *ᵥ z ≠ 0 := fun h => hz (Cslib.Code.mem_parityCheckCode.mpr h)
+      have hflip : C.hz *ᵥ (z + Pi.single 0 true) = 0 ∧
+          hammingDist z (z + Pi.single 0 true) ≤ 1 ∧ hammingNorm (C.hz *ᵥ z) = 1 :=
+        (by decide : ∀ v : Fin 4 → Bool, C.hz *ᵥ v ≠ 0 →
+          C.hz *ᵥ (v + Pi.single 0 true) = 0 ∧
+            hammingDist v (v + Pi.single 0 true) ≤ 1 ∧ hammingNorm (C.hz *ᵥ v) = 1) z hnz
+      have hcd : codeDist C.codeZ z ≤ 1 :=
+        (codeDist_le C.codeZ (Cslib.Code.mem_parityCheckCode.mpr hflip.1)).trans hflip.2.1
+      have hcd_r : (codeDist C.codeZ z : ℝ) ≤ 1 := by exact_mod_cast hcd
+      rw [hflip.2.2, Nat.cast_one, Nat.cast_ofNat]
+      linarith
+  have hrate : (4 : ℝ) * ((1 : ℕ) : ℝ) / ((4 : ℕ) : ℝ) = 1 := by norm_num
+  have hExpZ : C.HasSmallSetBoundaryExpansionZ 1 1 :=
+    hrate ▸ C.hasSmallSetBoundaryExpansionZ_of_hasSoundnessZ (by omega) hDZ (by omega : 2 * 1 ≤ 2)
+      hSZ
+  have hExpX : C.HasSmallSetBoundaryExpansionX 1 1 :=
+    hrate ▸ C.hasSmallSetBoundaryExpansionX_of_hasSoundnessX (by omega) hDZ (by omega : 2 * 1 ≤ 2)
+      hSZ
+  exact ⟨hDZ, hSZ, hExpZ, hExpX⟩
 
 end CslibFrontierTests.Foundations.Quantum.SmallSetExpansion
