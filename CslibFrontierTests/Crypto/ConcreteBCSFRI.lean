@@ -7,8 +7,8 @@ Authors: Phillipp Schoppmann
 module
 -- upstream: local-only (test)
 
+import CslibFrontier.Crypto.Negligible.Dyadic
 import CslibFrontier.Crypto.Protocols.FRI.Concrete
-import CslibFrontier.Probability.PMF.Support
 import CslibFrontierTests.Crypto.FRIJohnson
 import Mathlib.FieldTheory.Finite.GaloisField
 
@@ -33,7 +33,7 @@ family recovery theorem in:
 
 set_option linter.privateModule false
 
-namespace CslibFrontierTests.Crypto.ConcreteFriHqc
+namespace CslibFrontierTests.Crypto.ConcreteBCSFRI
 
 open Cslib Cslib.Code Cslib.Crypto Cslib.Crypto.Protocols.BCS Cslib.Crypto.Protocols.FRI
 open Cslib.OracleComp Cslib.Probability
@@ -490,17 +490,6 @@ private noncomputable def params17 (n : ℕ) : FRIParams (F17 n) where
     omega
   hω := isPrimRoot_three_f17 n
 
-private theorem negligible_half_pow : Negligible fun n : ℕ => (1 / 2 : ℝ≥0) ^ n := by
-  rw [negligible_iff]
-  intro k δ hδ
-  have ht : Filter.Tendsto (fun n : ℕ => ((n : ℝ) ^ k * ((1 / 2 : ℝ≥0) : ℝ) ^ n))
-      Filter.atTop (nhds 0) :=
-    tendsto_pow_const_mul_const_pow_of_lt_one k (by positivity) (by norm_num)
-  obtain ⟨M, hM⟩ :=
-    Filter.eventually_atTop.mp ((tendsto_order.mp ht).2 (δ : ℝ) (NNReal.coe_pos.mpr hδ))
-  refine ⟨M, fun n hn => ?_⟩
-  exact_mod_cast hM n hn
-
 private noncomputable def enc17 (n : ℕ) (x : F17 n) : List Bool :=
   (Nat.digits 2 ((Fintype.equivFin (F17 n)) x).val).map fun d => decide (d = 1)
 
@@ -534,31 +523,6 @@ private theorem johnson_f17 (n : ℕ) :
     rw [hrat, Real.sqrt_sq (by norm_num)]
   rw [hsqrt]
   norm_num [params17]
-
-private theorem pb_const (c : ℕ) : PolynomiallyBounded (fun _ => c) :=
-  ⟨1, Filter.eventually_atTop.mpr ⟨c, fun _ hn => by simpa using hn⟩⟩
-
-private theorem pb_add {f g : ℕ → ℕ} (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
-    PolynomiallyBounded (fun n => f n + g n) := by
-  rcases hf with ⟨d₁, h₁⟩
-  rcases hg with ⟨d₂, h₂⟩
-  refine ⟨max d₁ d₂ + 1, ?_⟩
-  filter_upwards [h₁, h₂, Filter.eventually_ge_atTop 2] with n hn₁ hn₂ hn2
-  calc f n + g n ≤ n ^ d₁ + n ^ d₂ := add_le_add hn₁ hn₂
-    _ ≤ n ^ max d₁ d₂ + n ^ max d₁ d₂ :=
-      add_le_add (Nat.pow_le_pow_right (by omega) (le_max_left _ _))
-        (Nat.pow_le_pow_right (by omega) (le_max_right _ _))
-    _ = 2 * n ^ max d₁ d₂ := by omega
-    _ ≤ n * n ^ max d₁ d₂ := Nat.mul_le_mul_right _ hn2
-    _ = n ^ (max d₁ d₂ + 1) := (pow_succ' _ _).symm
-
-private theorem pb_mul {f g : ℕ → ℕ} (hf : PolynomiallyBounded f) (hg : PolynomiallyBounded g) :
-    PolynomiallyBounded (fun n => f n * g n) := by
-  rcases hf with ⟨d₁, h₁⟩
-  rcases hg with ⟨d₂, h₂⟩
-  refine ⟨d₁ + d₂, ?_⟩
-  filter_upwards [h₁, h₂] with n hn₁ hn₂
-  simpa [pow_add] using Nat.mul_le_mul hn₁ hn₂
 
 private noncomputable def farWord17 (n : ℕ) : OracleTable (params17 n).d (F17 n) :=
   fun idx => (params17 n).eval 0 idx ^ (params17 n).dim 0
@@ -601,13 +565,16 @@ private theorem fri17_iop_indistinguishable :
         simp only [params17]; norm_num]
       exact pow_le_pow_of_le_one (by positivity) (by norm_num) (by dsimp [params17]; omega)
     simpa [add_mul, one_mul] using add_le_add hc hq
-  exact negligible_of_le (negligible_half_pow.const_mul _) hbound
+  exact negligible_of_le
+    ((negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).const_mul _) hbound
 
 private theorem fri17_rbrError_negligible :
     Negligible fun n =>
       (friRBRError (params17 n) 7 (friJohnsonCommitBound (params17 n) 10)).toNNReal := by
   let B : ℕ := 900 * 11 ^ 6 * 16 ^ 3 / 4
-  refine negligible_of_le (negligible_half_pow.const_mul ((B : ℝ≥0) + 1)) fun n => ?_
+  refine negligible_of_le
+    ((negligible_geometric (by norm_num : (1 / 2 : ℝ≥0) < 1)).const_mul ((B : ℝ≥0) + 1))
+    fun n => ?_
   refine (ENNReal.toNNReal_mono ENNReal.coe_ne_top ?_).trans_eq
     (ENNReal.toNNReal_coe (((B : ℝ≥0) + 1) * (1 / 2 : ℝ≥0) ^ n))
   rw [friRBRError, friSmoothRBRError]
@@ -643,7 +610,7 @@ private theorem fri17_rbrError_negligible :
 private theorem fri17_invCard_negligible :
     Negligible fun n =>
       (1 : ℝ≥0) / Fintype.card (FRIChal (F17 n) (params17 n).d (params17 n).q) := by
-  refine negligible_of_le negligible_half_pow fun n => ?_
+  refine negligible_of_le negligible_one_div_two_pow fun n => ?_
   have hcard : 2 ^ n ≤ Fintype.card (FRIChal (F17 n) (params17 n).d (params17 n).q) := by
     rw [card_friChal, card_f17]
     have h1 : 1 ≤ 17 ^ (n + 1) := Nat.one_le_pow _ _ (by decide)
@@ -652,7 +619,7 @@ private theorem fri17_invCard_negligible :
           exact this.trans (Nat.pow_le_pow_right (by decide) (by omega))
       _ = 1 * (2 ^ (params17 n).d) ^ (params17 n).q := by dsimp [params17]; ring
       _ ≤ _ := Nat.mul_le_mul_right _ h1
-  rw [div_eq_mul_inv, one_mul, show (1 / 2 : ℝ≥0) ^ n = ((2 ^ n : ℕ) : ℝ≥0)⁻¹ by simp [one_div]]
+  rw [one_div, one_div]
   exact inv_anti₀ (by positivity) (by exact_mod_cast hcard)
 
 /-- Asymptotic `Game.Indistinguishable` recovery for compiled BCS-FRI ROM provers over
@@ -672,19 +639,17 @@ private theorem fri17_bcs_indistinguishable :
     (fun n => n + 1) (fun _ => by decide) johnson_f17 enc17 dec17 dec17_enc17 _
     (fun _ h => h) ?_
   intro tFS qMT ht hq
-  have hsig : Negligible fun n => (1 : ℝ≥0) / 2 ^ (n + 1) := by
-    refine negligible_of_le negligible_half_pow fun n => ?_
-    rw [show (1 : ℝ≥0) / 2 ^ (n + 1) = (1 / 2 : ℝ≥0) ^ (n + 1) by simp [one_div]]
-    exact pow_le_pow_of_le_one (by positivity) (by norm_num) (Nat.le_succ n)
+  have hsig : Negligible fun n => (1 : ℝ≥0) / 2 ^ (n + 1) :=
+    negligible_inv_two_pow_of_le fun _ => Nat.le_succ _
   have h1 :=
     (fri17_rbrError_negligible.add_fun
       (fri17_invCard_negligible.polynomiallyBounded_mul
-        (pb_add ht (pb_const 3)))).polynomiallyBounded_mul (pb_add ht (pb_const 3))
+        (ht.add (.const 3)))).polynomiallyBounded_mul (ht.add (.const 3))
   have h2 := (hsig.polynomiallyBounded_mul
-    (pb_add (pb_mul (pb_const 3) hq)
-      (pb_mul (pb_const 3) (pb_add ht (pb_const 3))))).polynomiallyBounded_mul hq
+    (((PolynomiallyBounded.const 3).mul hq).add
+      ((PolynomiallyBounded.const 3).mul (ht.add (.const 3))))).polynomiallyBounded_mul hq
   simpa only [bcsROMErrorNN, params17, show (2 + 1 : ℕ) = 3 from rfl] using h1.add_fun h2
 
 end FRIAsymptoticTests
 
-end CslibFrontierTests.Crypto.ConcreteFriHqc
+end CslibFrontierTests.Crypto.ConcreteBCSFRI
