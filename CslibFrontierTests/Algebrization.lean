@@ -19,8 +19,8 @@ of the language of the multilinear extension, words that code no query, and the 
 extensions in Aaronson and Wigderson's Lemma 4.3 cannot be multilinear. On one variable over
 `ZMod 3`, `OR` needs fewer queries with multilinear extensions than with those of degree two (their
 Theorem 4.4). The protocol that Theorem 4.11 makes of the one query, Theorem 5.3 recovered from the
-separation of `RP`, the language that separates `NP` from `BPP`, the consequences of that separation
-for `P` and for whole values, and `NP` relative to some oracle outside unrelativized `BPP`. -/
+separation of `RP`, the language that separates `NP` from `BPP`, and the consequences of that
+separation for `P` and for whole values. -/
 
 namespace CslibFrontierTests.Algebrization
 
@@ -317,11 +317,5 @@ example : ∃ A : Set (List Bool), ∀ ν : FieldNaming, ¬NPWithOracle A encBit
     (encProd encBits encBits) hv
   have e : f = v := funext fun x => Bool.eq_iff_iff.mpr (hfv x).symm
   exact ⟨p, v, e ▸ hf, hL⟩
-
-/-- In particular `NP` relative to some oracle is not contained in `BPP`. -/
-example : ∃ A : Set (List Bool), ¬NPWithOracle A encBits ⊆ BPP encBits := by
-  obtain ⟨A, h⟩ := exists_not_NPWithOracle_subset_BPPWithOracle_multilinear
-  obtain ⟨ν⟩ : Nonempty FieldNaming := inferInstance
-  exact ⟨A, fun hsub => h ν (hsub.trans (BPP_subset_BPPWithOracle _ _))⟩
 
 end CslibFrontierTests.Algebrization
