@@ -30,6 +30,7 @@ import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.WordCount
 import CslibFrontier.Foundations.Data.Code.SelfCorrection
 import CslibFrontier.Foundations.Data.List.Lookup
+import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Foundations.FieldTheory.Finite.Basic
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
@@ -220,19 +221,8 @@ private theorem fieldOfBits_bfDot {w n : ℕ} (hw : w ≠ 0) {u v : List (List B
     fieldOfBits (𝔅 hw) (bfDot (fieldTable w) w u v) =
       (fun i : Fin n => fieldOfBits (𝔅 hw) (u.getD i [])) ⬝ᵥ
         (fun i : Fin n => fieldOfBits (𝔅 hw) (v.getD i [])) := by
-  rw [bfDot, fieldOfBits_listXor, List.map_map, dotProduct]
-  have hlen : (u.zip v).length = n := by simp [hu, hv]
-  have hsum : ((u.zip v).map (fieldOfBits (𝔅 hw) ∘ fun p => fieldMul (fieldTable w) p.1 p.2)).sum =
-      ∑ i : Fin n, fieldOfBits (𝔅 hw) (fieldMul (fieldTable w) (u.getD i []) (v.getD i [])) := by
-    rw [← Fin.sum_univ_getElem]
-    have hlen' : ((u.zip v).map
-        (fieldOfBits (𝔅 hw) ∘ fun p => fieldMul (fieldTable w) p.1 p.2)).length = n := by
-      simp [hlen]
-    refine Finset.sum_equiv (finCongr hlen') (fun _ => by simp) fun i _ => ?_
-    simp only [List.getElem_map, Function.comp_apply, List.getElem_zip, finCongr_apply,
-      Fin.val_cast]
-    rw [List.getD_eq_getElem u [] (by omega), List.getD_eq_getElem v [] (by omega)]
-  rw [hsum]
+  rw [bfDot, fieldOfBits_listXor, List.map_map, dotProduct,
+    List.sum_map_zip_eq_sum_fin [] [] hu hv]
   refine Finset.sum_congr rfl fun i _ => ?_
   exact fieldOfBits_fieldMul (isMulTable_fieldTable hw) _ _
 

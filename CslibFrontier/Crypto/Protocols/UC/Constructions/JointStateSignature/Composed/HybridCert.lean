@@ -10,13 +10,8 @@ module
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.JointStateSignature.Realize
 public import CslibFrontier.Crypto.Protocols.UC.Constructions.UCSignature.Realize
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.DPi
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Sum
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-import CslibFrontier.Computability.Probabilistic.Oracle.Composition
-import CslibFrontier.Tactic.PPT
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Ports and hybrid-parent certificates for plain-model JUC signatures
@@ -88,13 +83,13 @@ private theorem decFinFn_enc (m : ℕ) {α : Type} {enc : α ↪ List Bool}
     List.map_id', List.getD_eq_getElem?_getD, List.getElem?_ofFn, i.isLt, ↓reduceDIte,
     Option.getD_some]
 
+@[local fun_prop]
 private theorem computable_decFinFn (m : ℕ) {α : Type} {enc : α ↪ List Bool}
     {dec : List Bool → α} (hc : ComputableInPolyTime dec encBits enc) (dflt : α) :
     ComputableInPolyTime (decFinFn m dec dflt) encBits (encFinFn m enc) :=
-  ComputableInPolyTime.finFn fun i =>
-    ComputableInPolyTime.listGetDWithInput
-      ((ComputableInPolyTime.map hc).comp computableInPolyTime_frames)
-      (ComputableInPolyTime.const i.val) dflt
+  ComputableInPolyTime.finFn fun i => by
+    have hf := computableInPolyTime_frames
+    realize_ppt [decFinFn]
 
 private def decOptFin (m : ℕ) [NeZero m] (w : List Bool) : Option (Fin m) :=
   if w.isEmpty then none else some (decFinEnum m w.tail)
@@ -128,28 +123,36 @@ private def jucStateCodec (m : ℕ) [NeZero m] : WordCodec (JucState m) where
       undelimit_delimit_append, dropDelimited_delimit_append,
       decFinFn_enc 2 (decJucSide_enc m), decFinFn_enc m (Decoder.option Decoder.bits).decode_enc]
 
-private theorem computable_jucStateCodec_decode (m : ℕ) [NeZero m] :
-    ComputableInPolyTime (jucStateCodec m).decode encBits (encJucState m) := by
-  have hfe : ComputableInPolyTime (decFinEnum m) encBits (encFinEnum (Fin m)) :=
-    (ComputableInPolyTime.unary_finMod (NeZero.pos m) (encFinEnum (Fin m))).comp
-      ComputableInPolyTime.length_bits
-  have hof : ComputableInPolyTime (decOptFin m) encBits (encOption (encFinEnum (Fin m))) := by
-    unfold decOptFin; fun_prop
-  have hs : ComputableInPolyTime (decJucSide m) encBits (encJucSide m) :=
-    encJucSide_mk_polyTime m
-      ((computable_decFinFn m sigSlotsDecoder.computableInPolyTime {}).comp
-        ComputableInPolyTime.undelimit)
-      (hof.comp ComputableInPolyTime.dropDelimited)
-  exact encJucState_mk_polyTime m
-    ((computable_decFinFn 2 hs {}).comp ComputableInPolyTime.undelimit)
-    ((computable_decFinFn m (Decoder.option Decoder.bits).computableInPolyTime none).comp
-      ComputableInPolyTime.dropDelimited)
+@[local fun_prop]
+private theorem computable_decFinEnum (m : ℕ) [NeZero m] :
+    ComputableInPolyTime (decFinEnum m) encBits (encFinEnum (Fin m)) :=
+  (ComputableInPolyTime.unary_finMod (NeZero.pos m) (encFinEnum (Fin m))).comp
+    ComputableInPolyTime.length_bits
 
+@[local fun_prop]
+private theorem computable_decOptFin (m : ℕ) [NeZero m] :
+    ComputableInPolyTime (decOptFin m) encBits (encOption (encFinEnum (Fin m))) := by
+  realize_ppt [decOptFin]
+
+@[local fun_prop]
+private theorem computable_decJucSide (m : ℕ) [NeZero m] :
+    ComputableInPolyTime (decJucSide m) encBits (encJucSide m) := by
+  have hslots := sigSlotsDecoder.computableInPolyTime
+  realize_ppt [decJucSide]
+
+@[local fun_prop]
+private theorem computable_jucStateCodec_decode (m : ℕ) [NeZero m] {γ : Type}
+    {encIn : γ ↪ List Bool} {w : γ → List Bool} (hw : ComputableInPolyTime w encIn encBits) :
+    ComputableInPolyTime (fun a => (jucStateCodec m).decode (w a)) encIn (encJucState m) := by
+  have hopt := (Decoder.option Decoder.bits).computableInPolyTime
+  realize_ppt [jucStateCodec]
+
+@[local fun_prop]
 private theorem computable_finFn_update {k : ℕ} {α γ : Type}
-    {enc : α ↪ List Bool} {encIn : γ ↪ List Bool} {idxEnc : Fin k ↪ List Bool}
+    {enc : α ↪ List Bool} {encIn : γ ↪ List Bool}
     {f : γ → Fin k → α} {j : γ → Fin k} {v : γ → α}
     (hf : ComputableInPolyTime f encIn (encFinFn k enc))
-    (hj : ComputableInPolyTime j encIn idxEnc)
+    (hj : ComputableInPolyTime j encIn (encFinEnum (Fin k)))
     (hv : ComputableInPolyTime v encIn enc) :
     ComputableInPolyTime (fun a => Function.update (f a) (j a) (v a)) encIn (encFinFn k enc) :=
   hj.finite_cases (branch := fun j₀ a => Function.update (f a) j₀ (v a)) fun j₀ =>
@@ -159,187 +162,147 @@ private theorem computable_finFn_update {k : ℕ} {α γ : Type}
       · exact ((ComputableInPolyTime.finFn_apply enc i).comp hf).of_enc_eq fun a => by
           simp [Function.update_of_ne h]
 
-private theorem computable_sigOutputEquiv :
-    ComputableInPolyTime sigOutputEquiv sigIOPort.reply (encSum encBits (encSum encBits encBool)) :=
-  ComputableInPolyTime.of_eq fun _ => rfl
+@[local fun_prop]
+private theorem computable_jucSide_slots_apply {m : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → JucSide m} {j : γ → Fin m}
+    (hd : ComputableInPolyTime d encIn (encJucSide m))
+    (hj : ComputableInPolyTime j encIn (encFinEnum (Fin m))) :
+    ComputableInPolyTime (fun a => (d a).slots (j a)) encIn encSigSlots :=
+  ComputableInPolyTime.finFn_apply' (encJucSide_slots_polyTime m hd) hj
 
-private theorem computable_sigKeyOf :
-    ComputableInPolyTime sigKeyOf sigPartyPort.reply (encOption encBits) := by
-  have hi : ComputableInPolyTime (fun o : SigOutput => sigKeyOf (some o))
-      sigIOPort.reply (encOption encBits) :=
-    ((ComputableInPolyTime.sumElim (ComputableInPolyTime.optionSome encBits)
-      (ComputableInPolyTime.const (encIn := encSum encBits encBool) none)).comp
-      computable_sigOutputEquiv).of_enc_eq fun o => by cases o <;> rfl
-  exact (ComputableInPolyTime.optionElimWithInput
-    (body := fun (_ : Option SigOutput) (o : SigOutput) => sigKeyOf (some o))
-    (ComputableInPolyTime.id' (encIn := sigPartyPort.reply))
-    (ComputableInPolyTime.const none) (hi.comp (ComputableInPolyTime.snd _ _))).of_enc_eq
-    fun r => by cases r <;> rfl
+@[local fun_prop]
+private theorem computable_jucState_side_apply {m : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {s : γ → JucState m} {i : γ → Fin 2}
+    (hs : ComputableInPolyTime s encIn (encJucState m))
+    (hi : ComputableInPolyTime i encIn (encFinEnum (Fin 2))) :
+    ComputableInPolyTime (fun a => (s a).side (i a)) encIn (encJucSide m) :=
+  ComputableInPolyTime.finFn_apply' (encJucState_side_polyTime m hs) hi
 
+@[local fun_prop]
+private theorem computable_jucState_keys_apply {m : ℕ} {γ : Type} {encIn : γ ↪ List Bool}
+    {s : γ → JucState m} {j : γ → Fin m}
+    (hs : ComputableInPolyTime s encIn (encJucState m))
+    (hj : ComputableInPolyTime j encIn (encFinEnum (Fin m))) :
+    ComputableInPolyTime (fun a => (s a).keys (j a)) encIn (encOption encBits) :=
+  ComputableInPolyTime.finFn_apply' (encJucState_keys_polyTime m hs) hj
+
+@[local fun_prop]
+private theorem computable_subSessionInput_ssid (m : ℕ) [NeZero m] {γ : Type}
+    {encIn : γ ↪ List Bool} {r : γ → SubSessionInput (Fin m) SigInput}
+    (hr : ComputableInPolyTime r encIn (jucIOPort m).query) :
+    ComputableInPolyTime (fun a => (r a).ssid) encIn (encFinEnum (Fin m)) :=
+  (ComputableInPolyTime.fst (encFinEnum (Fin m)) sigIOPort.query).comp
+    (hr.of_enc_eq fun _ => rfl)
+
+@[local fun_prop]
+private theorem computable_subSessionInput_input (m : ℕ) [NeZero m] {γ : Type}
+    {encIn : γ ↪ List Bool} {r : γ → SubSessionInput (Fin m) SigInput}
+    (hr : ComputableInPolyTime r encIn (jucIOPort m).query) :
+    ComputableInPolyTime (fun a => (r a).input) encIn sigIOPort.query :=
+  (ComputableInPolyTime.snd (encFinEnum (Fin m)) sigIOPort.query).comp
+    (hr.of_enc_eq fun _ => rfl)
+
+@[local fun_prop]
+private theorem computable_sigSlots_onSigner_comp {γ : Type} {encIn : γ ↪ List Bool}
+    {p : γ → SigSlots} {vk : γ → Option (List Bool)} {x : γ → SigInput}
+    (hp : ComputableInPolyTime p encIn encSigSlots)
+    (hvk : ComputableInPolyTime vk encIn (encOption encBits))
+    (hx : ComputableInPolyTime x encIn sigIOPort.query) :
+    ComputableInPolyTime (fun a => (p a).onSigner (vk a) (x a)) encIn
+      (encProd sigPartyPort.reply encSigSlots) :=
+  computable_sigSlots_onSigner.comp ((hp.prod hvk).prod hx)
+
+@[local fun_prop]
+private theorem computable_sigSlots_onVerifier_comp {γ : Type} {encIn : γ ↪ List Bool}
+    {p : γ → SigSlots} {x : γ → SigInput}
+    (hp : ComputableInPolyTime p encIn encSigSlots)
+    (hx : ComputableInPolyTime x encIn sigIOPort.query) :
+    ComputableInPolyTime (fun a => (p a).onVerifier (x a)) encIn
+      (encProd sigPartyPort.reply encSigSlots) :=
+  computable_sigSlots_onVerifier.comp (hp.prod hx)
+
+@[local fun_prop]
+private theorem computable_sigKeyOf {γ : Type} {encIn : γ ↪ List Bool}
+    {r : γ → Option SigOutput} (hr : ComputableInPolyTime r encIn sigPartyPort.reply) :
+    ComputableInPolyTime (fun a => sigKeyOf (r a)) encIn (encOption encBits) := by
+  have h : ComputableInPolyTime
+      (fun a => (r a).elim none encSigOutput_key_payload?) encIn (encOption encBits) := by
+    have hp := encSigOutput_key_payload?_polyTime
+    realize_ppt
+  exact h.of_enc_eq fun a => by rcases r a with _ | (_ | _ | _) <;> rfl
+
+@[local fun_prop]
 private theorem computable_sigSlots_deliver :
     ComputableInPolyTime (fun p : SigSlots × SigOutput => p.1.deliver p.2)
       (encProd encSigSlots sigIOPort.reply) encSigSlots := by
-  have h1 : ComputableInPolyTime (fun p : SigSlots × List Bool => p.1.deliver (.key p.2))
-      (encProd encSigSlots encBits) encSigSlots := ComputableInPolyTime.fst _ _
-  have h2 : ComputableInPolyTime (fun p : SigSlots × List Bool => p.1.deliver (.signature p.2))
-      (encProd encSigSlots encBits) encSigSlots := by simp only [SigSlots.deliver]; polytime
-  have h3 : ComputableInPolyTime (fun p : SigSlots × Bool => p.1.deliver (.verified p.2))
-      (encProd encSigSlots encBool) encSigSlots := by simp only [SigSlots.deliver]; polytime
-  have hmap : ComputableInPolyTime
-      (fun p : SigSlots × SigOutput => (p.1, sigOutputEquiv p.2))
-      (encProd encSigSlots sigIOPort.reply)
-      (encProd encSigSlots (encSum encBits (encSum encBits encBool))) :=
-    (ComputableInPolyTime.fst _ _).prod
-      (computable_sigOutputEquiv.comp (ComputableInPolyTime.snd _ _))
-  exact ((ComputableInPolyTime.sumElimSnd (left := fun (p : SigSlots) pk => p.deliver (.key pk))
-    (right := fun (p : SigSlots) => Sum.elim (fun sig => p.deliver (.signature sig))
-      (fun ok => p.deliver (.verified ok)))
-    h1 (ComputableInPolyTime.sumElimSnd
-      (left := fun (p : SigSlots) sig => p.deliver (.signature sig))
-      (right := fun (p : SigSlots) ok => p.deliver (.verified ok)) h2 h3)).comp
-    hmap).of_enc_eq fun ⟨_, o⟩ => by cases o <;> rfl
+  change ComputableInPolyTime _ (encProd encSigSlots encSigOutput) encSigSlots
+  refine (encSigOutput_elim_polyTime
+    (g0 := fun p : SigSlots × List Bool => p.1.deliver (.key p.2))
+    (g1 := fun p : SigSlots × List Bool => p.1.deliver (.signature p.2))
+    (g2 := fun p : SigSlots × Bool => p.1.deliver (.verified p.2))
+    ?_ ?_ ?_).of_enc_eq fun ⟨_, o⟩ => by cases o <;> rfl
+  · realize_ppt [SigSlots.deliver]
+  · realize_ppt [SigSlots.deliver]
+  · realize_ppt [SigSlots.deliver]
 
-private theorem computable_jucSide_collect (m : ℕ) [NeZero m] :
-    ComputableInPolyTime (fun p : JucSide m × Option SigOutput => p.1.collect p.2)
-      (encProd (encJucSide m) sigPartyPort.reply) (encJucSide m) := by
-  let E := encProd (encJucSide m) sigIOPort.reply
-  have hd : ComputableInPolyTime (fun p : JucSide m × SigOutput => p.1) E (encJucSide m) :=
-    ComputableInPolyTime.fst _ _
-  have ho : ComputableInPolyTime (fun p : JucSide m × SigOutput => p.2) E sigIOPort.reply :=
-    ComputableInPolyTime.snd _ _
-  have hact := encJucSide_active_polyTime m hd
-  have ha := hact.optionGetDWithInput (ComputableInPolyTime.const (0 : Fin m))
-  have hsl := encJucSide_slots_polyTime m hd
-  have hupd := computable_finFn_update hsl ha
-    (computable_sigSlots_deliver.comp ((ComputableInPolyTime.finFn_apply' hsl ha).prod ho))
-  have hsome : ComputableInPolyTime (fun p : JucSide m × SigOutput => p.1.collect (some p.2))
-      E (encJucSide m) :=
-    (ComputableInPolyTime.ite hact.optionIsSome
-      (encJucSide_mk_polyTime m hupd (ComputableInPolyTime.const none)) hd).of_enc_eq
-      fun ⟨d, o⟩ => by cases ha' : d.active <;> simp [JucSide.collect, ha']
-  exact (ComputableInPolyTime.optionElimWithInput
-    (body := fun (p : JucSide m × Option SigOutput) (o : SigOutput) => p.1.collect (some o))
-    (ComputableInPolyTime.snd (encJucSide m) sigPartyPort.reply)
-    (ComputableInPolyTime.fst (encJucSide m) sigPartyPort.reply)
-    (hsome.comp (((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)).prod
-      (ComputableInPolyTime.snd _ _)))).of_enc_eq fun ⟨_, r⟩ => by cases r <;> rfl
+@[local fun_prop]
+private theorem computable_jucSide_collect (m : ℕ) {γ : Type} {encIn : γ ↪ List Bool}
+    {d : γ → JucSide m} {r : γ → Option SigOutput}
+    (hd : ComputableInPolyTime d encIn (encJucSide m))
+    (hr : ComputableInPolyTime r encIn sigPartyPort.reply) :
+    ComputableInPolyTime (fun a => (d a).collect (r a)) encIn (encJucSide m) := by
+  realize_ppt [JucSide.collect]
 
-private theorem computable_jucSide_next (m : ℕ) (i : Fin 2) (j : Fin m) :
-    ComputableInPolyTime (fun d : JucSide m => d.next i j)
-      (encJucSide m) (encOption sigIOPort.query) := by
-  have hsl : ComputableInPolyTime (fun d : JucSide m => d.slots j) (encJucSide m) encSigSlots :=
-    (ComputableInPolyTime.finFn_apply encSigSlots j).comp
-      (encJucSide_slots_polyTime m (ComputableInPolyTime.id' (encIn := encJucSide m)))
-  have ha := encJucSide_active_polyTime m (ComputableInPolyTime.id' (encIn := encJucSide m))
-  have hnone : ComputableInPolyTime (fun d : JucSide m => d.active.isNone)
-      (encJucSide m) encBool :=
-    (ComputableInPolyTime.bool_not.comp ha.optionIsSome).of_enc_eq fun d => by
-      cases h : d.active <;> simp [h]
-  have htag : ComputableInPolyTime (fun w : List Bool => tagSession j w) encBits encBits :=
-    ComputableInPolyTime.bitsAppend (ComputableInPolyTime.const (List.replicate j.val true))
-      (ComputableInPolyTime.bitsCons (ComputableInPolyTime.const false) ComputableInPolyTime.id')
-  have hsign : ComputableInPolyTime (fun w : List Bool => SigInput.sign (tagSession j w))
-      encBits sigIOPort.query := encSigInput_sign_polyTime htag
-  have hver : ComputableInPolyTime
-      (fun t : List Bool × List Bool × List Bool => SigInput.verify t.1 (tagSession j t.2.1) t.2.2)
-      encSigVerifyTriple sigIOPort.query :=
-    encSigInput_verify_polyTime (ComputableInPolyTime.fst _ _)
-      (htag.comp ((ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.snd _ _)))
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.snd _ _))
-  have mkBranch {β : Type} {eb : β ↪ List Bool} {get : JucSide m → Option β}
-      {wrap : β → SigInput} (hget : ComputableInPolyTime get (encJucSide m) (encOption eb))
-      (hwrap : ComputableInPolyTime wrap eb sigIOPort.query)
-      (heq : ∀ d : JucSide m, d.next i j =
-        if d.active.isNone then (get d).map wrap else none) :
-      ComputableInPolyTime (fun d : JucSide m => d.next i j)
-        (encJucSide m) (encOption sigIOPort.query) := by
-    have hm := ComputableInPolyTime.optionElimWithInput
-      (body := fun (_ : JucSide m) (x : β) => some (wrap x)) hget
-      (ComputableInPolyTime.const (encOut := encOption sigIOPort.query) none)
-      ((ComputableInPolyTime.optionSome sigIOPort.query).comp
-        (hwrap.comp (ComputableInPolyTime.snd _ _)))
-    exact (ComputableInPolyTime.ite hnone hm (ComputableInPolyTime.const none)).of_enc_eq
-      fun d => by rw [heq d]; cases get d <;> cases d.active <;> rfl
+@[local fun_prop]
+private theorem computable_jucSide_next (m : ℕ) (i : Fin 2) (j : Fin m) {γ : Type}
+    {encIn : γ ↪ List Bool} {d : γ → JucSide m}
+    (hd : ComputableInPolyTime d encIn (encJucSide m)) :
+    ComputableInPolyTime (fun a => (d a).next i j) encIn (encOption sigIOPort.query) := by
+  change ComputableInPolyTime _ encIn (encOption encSigInput)
   obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
-  · exact mkBranch (encSigSlots_pendingSign_polyTime hsl) hsign fun d => by
-      cases h : (d.slots j).pendingSign <;> cases ha' : d.active <;>
-        simp [JucSide.next, SigSlots.unanswered, tagInput, h, ha']
-  · exact mkBranch (encSigSlots_pendingVerify_polyTime hsl) hver fun d => by
-      cases h : (d.slots j).pendingVerify <;> cases ha' : d.active <;>
-        simp [JucSide.next, SigSlots.unanswered, tagInput, h, ha']
+  · refine (show ComputableInPolyTime (fun a =>
+        if !(d a).active.isSome then ((d a).slots j).pendingSign.map fun w => .sign (tagSession j w)
+        else none) encIn (encOption encSigInput) by
+      realize_ppt [tagSession]).of_enc_eq fun a => by
+      cases h : ((d a).slots j).pendingSign <;> cases ha : (d a).active <;>
+        simp [JucSide.next, SigSlots.unanswered, tagInput, h, ha]
+  · refine (show ComputableInPolyTime (fun a =>
+        if !(d a).active.isSome then
+          ((d a).slots j).pendingVerify.map fun t => .verify t.1 (tagSession j t.2.1) t.2.2
+        else none) encIn (encOption encSigInput) by
+      realize_ppt [tagSession]).of_enc_eq fun a => by
+      cases h : ((d a).slots j).pendingVerify <;> cases ha : (d a).active <;>
+        simp [JucSide.next, SigSlots.unanswered, tagInput, h, ha]
 
-private theorem computable_jucState_onParty (m : ℕ) [NeZero m] (i : Fin 2) :
-    ComputableInPolyTime
-      (fun p : (JucState m × SubSessionInput (Fin m) SigInput) × Option SigOutput =>
-        p.1.1.onParty p.2 i p.1.2)
-      (encProd (encProd (encJucState m) (jucIOPort m).query) sigPartyPort.reply)
-      (encProd sigPartyPort.reply (encJucState m)) := by
-  let E := encProd (encProd (encJucState m) (jucIOPort m).query) sigPartyPort.reply
-  have hs : ComputableInPolyTime (fun p : (JucState m × SubSessionInput (Fin m) SigInput) ×
-      Option SigOutput => p.1.1) E (encJucState m) :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hreq : ComputableInPolyTime (fun p : (JucState m × SubSessionInput (Fin m) SigInput) ×
-      Option SigOutput => (p.1.2.ssid, p.1.2.input))
-      E (encProd (encFinEnum (Fin m)) sigIOPort.query) :=
-    ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)).of_enc_eq fun _ => rfl
-  have hssid := (ComputableInPolyTime.fst _ _).comp hreq
-  have hinp := (ComputableInPolyTime.snd _ _).comp hreq
-  have hside := encJucState_side_polyTime m hs
-  have hkeys := encJucState_keys_polyTime m hs
-  have hd := (computable_jucSide_collect m).comp
-    (((ComputableInPolyTime.finFn_apply (encJucSide m) i).comp hside).prod
-      (ComputableInPolyTime.snd _ _))
-  have hdSl := encJucSide_slots_polyTime m hd
-  have hcur := ComputableInPolyTime.finFn_apply' hdSl hssid
-  have hstep : ComputableInPolyTime
-      (fun p : (JucState m × SubSessionInput (Fin m) SigInput) × Option SigOutput =>
-        (((p.1.1.side i).collect p.2).slots p.1.2.ssid).onInput (p.1.1.keys p.1.2.ssid) i
-          p.1.2.input) E (encProd sigPartyPort.reply encSigSlots) := by
-    obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
-    · exact computable_sigSlots_onSigner.comp
-        ((hcur.prod (ComputableInPolyTime.finFn_apply' hkeys hssid)).prod hinp)
-    · exact computable_sigSlots_onVerifier.comp (hcur.prod hinp)
-  have hd' := encJucSide_mk_polyTime m (computable_finFn_update hdSl hssid hstep.snd')
-    (encJucSide_active_polyTime m hd)
-  exact hstep.fst'.prod (encJucState_mk_polyTime m
-    (computable_finFn_update hside
-      (ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) i) hd')
-    hkeys)
+@[local fun_prop]
+private theorem computable_jucState_onParty (m : ℕ) [NeZero m] (i : Fin 2) {γ : Type}
+    {encIn : γ ↪ List Bool} {s : γ → JucState m} {r : γ → Option SigOutput}
+    {req : γ → SubSessionInput (Fin m) SigInput}
+    (hs : ComputableInPolyTime s encIn (encJucState m))
+    (hr : ComputableInPolyTime r encIn sigPartyPort.reply)
+    (hreq : ComputableInPolyTime req encIn (jucIOPort m).query) :
+    ComputableInPolyTime (fun a => (s a).onParty (r a) i (req a))
+      encIn (encProd sigPartyPort.reply (encJucState m)) := by
+  obtain rfl | rfl : i = 0 ∨ i = 1 := by fin_cases i <;> simp
+  · realize_ppt [JucState.onParty, SigSlots.onInput]
+  · realize_ppt [JucState.onParty, SigSlots.onInput]
 
-private theorem computable_jucState_fetchKey (m : ℕ) [NeZero m] (j : Fin m) :
-    ComputableInPolyTime
-      (fun p : (JucState m × Option SigOutput) × Option (List Bool) => p.1.1.fetchKey p.1.2 j p.2)
-      (encProd (encProd (encJucState m) sigPartyPort.reply) (encOption encBits))
-      (encJucState m) := by
-  let E := encProd (encProd (encJucState m) sigPartyPort.reply) (encOption encBits)
-  have hs : ComputableInPolyTime
-      (fun p : (JucState m × Option SigOutput) × Option (List Bool) => p.1.1) E (encJucState m) :=
-    (ComputableInPolyTime.fst _ _).comp (ComputableInPolyTime.fst _ _)
-  have hk : ComputableInPolyTime
-      (fun p : (JucState m × Option SigOutput) × Option (List Bool) => p.2)
-      E (encOption encBits) := ComputableInPolyTime.snd _ _
-  have hside := encJucState_side_polyTime m hs
-  have hkeys := encJucState_keys_polyTime m hs
-  have hd := (computable_jucSide_collect m).comp
-    (((ComputableInPolyTime.finFn_apply (encJucSide m) 0).comp hside).prod
-      ((ComputableInPolyTime.snd _ _).comp (ComputableInPolyTime.fst _ _)))
-  have hdSl := encJucSide_slots_polyTime m hd
-  have hcur := (ComputableInPolyTime.finFn_apply encSigSlots j).comp hdSl
-  have hslot' := encSigSlots_mk_polyTime (ComputableInPolyTime.const false)
-    (encSigSlots_pendingSign_polyTime hcur) (encSigSlots_sigOut_polyTime hcur)
-    (encSigSlots_pendingVerify_polyTime hcur) (encSigSlots_verifyOut_polyTime hcur)
-  have hdClear := encJucSide_mk_polyTime m
-    (computable_finFn_update hdSl (ComputableInPolyTime.const (encOut := encFinEnum (Fin m)) j)
-      hslot') (encJucSide_active_polyTime m hd)
-  have hyes := encJucState_mk_polyTime m
-    (computable_finFn_update hside (ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) 0)
-      hdClear)
-    (computable_finFn_update hkeys (ComputableInPolyTime.const (encOut := encFinEnum (Fin m)) j) hk)
-  have hno := encJucState_mk_polyTime m
-    (computable_finFn_update hside (ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) 0) hd)
-    hkeys
-  exact (ComputableInPolyTime.ite hk.optionIsSome hyes hno).of_enc_eq
-    fun ⟨⟨_, _⟩, k⟩ => by cases k <;> rfl
+@[local fun_prop]
+private theorem computable_jucState_fetchKey (m : ℕ) (j : Fin m) {γ : Type}
+    {encIn : γ ↪ List Bool} {s : γ → JucState m} {r : γ → Option SigOutput}
+    {k : γ → Option (List Bool)}
+    (hs : ComputableInPolyTime s encIn (encJucState m))
+    (hr : ComputableInPolyTime r encIn sigPartyPort.reply)
+    (hk : ComputableInPolyTime k encIn (encOption encBits)) :
+    ComputableInPolyTime (fun a => (s a).fetchKey (r a) j (k a)) encIn (encJucState m) := by
+  refine (show ComputableInPolyTime (fun a =>
+      let d := ((s a).side 0).collect (r a)
+      (k a).elim { s a with side := Function.update (s a).side 0 d } fun pk =>
+        let sl := d.slots j
+        { side := Function.update (s a).side 0
+            { d with slots := Function.update d.slots j { sl with keyGenPending := false } }
+          keys := Function.update (s a).keys j (some pk) }) encIn (encJucState m) by
+    realize_ppt).of_enc_eq fun a => by cases k a <;> rfl
 
 /-! ### Length growth of `jucStateCodec m` -/
 
@@ -518,35 +481,8 @@ private theorem isOraclePPTOn_jucHyb_party (m : ℕ) [NeZero m] (i : Fin 2) :
         (jucStateCodec m).enc (s.onParty r i req).2)) <$>
         ProbOracleComp.lowerWith (WordInterface.net sigPartyPort) x.1.replyBound
           (queryNet (i, sigPoll i))) := by
-  have hst : ComputableInPolyTime (fun x : JucHybArg m => x.2.2) (encJucHybArg m) encBits := by
-    unfold encJucHybArg encHandlerCall; fun_prop
-  have hw : ComputableInPolyTime (fun x : JucHybArg m => x.2.1.2) (encJucHybArg m) encBits := by
-    unfold encJucHybArg encHandlerCall; fun_prop
-  have hlim : ComputableInPolyTime (fun x : JucHybArg m => x.1.replyBound)
-      (encJucHybArg m) encUnary := by
-    unfold encJucHybArg encHandlerCall; fun_prop
-  have hs := (computable_jucStateCodec_decode m).comp hst
-  have hreq : ComputableInPolyTime
-      (fun x : JucHybArg m => ((jucPartyPort m).queryDecoder.decode x.2.1.2).2)
-      (encJucHybArg m) (jucIOPort m).query :=
-    (ComputableInPolyTime.snd _ _).comp ((jucPartyPort m).queryDecoder.computableInPolyTime.comp hw)
-  have hout := (computable_jucState_onParty m i).comp
-    (((hs.prod hreq).comp (ComputableInPolyTime.fst _ _)).prod (ComputableInPolyTime.snd _ _))
-  exact (sigPartyPort.isOraclePPTOn_netCall (ComputableInPolyTime.const (i, sigPoll i))
-    hlim).map_with (hout.fst'.encoding_comp.prod hout.snd'.encoding_comp)
-
-private theorem computable_jucHyb_lim (m : ℕ) [NeZero m] :
-    ComputableInPolyTime (fun x : JucHybArg m => x.1.replyBound) (encJucHybArg m) encUnary := by
-  unfold encJucHybArg encHandlerCall; fun_prop
-
-private theorem computable_jucHyb_state1 (m : ℕ) [NeZero m] :
-    ComputableInPolyTime
-      (fun a : JucHybArg m × Option SigOutput => (jucStateCodec m).decode a.1.2.2)
-      (encProd (encJucHybArg m) sigPartyPort.reply) (encJucState m) := by
-  have hst : ComputableInPolyTime (fun x : JucHybArg m => x.2.2) (encJucHybArg m) encBits := by
-    unfold encJucHybArg encHandlerCall; fun_prop
-  exact ((computable_jucStateCodec_decode m).comp hst).comp
-    (ComputableInPolyTime.fst (encJucHybArg m) sigPartyPort.reply)
+  unfold encJucHybArg encHandlerCall
+  realize_ppt
 
 private theorem isOraclePPTOn_jucHyb_key (m : ℕ) [NeZero m] (j : Fin m) :
     IsOraclePPTOn (encJucHybArg m) (encProd encBits encBits) (fun x : JucHybArg m =>
@@ -564,41 +500,8 @@ private theorem isOraclePPTOn_jucHyb_key (m : ℕ) [NeZero m] (j : Fin m) :
         else
           pure ((jucTickPort m).reply (),
             (jucStateCodec m).enc { s with side := Function.update s.side 0 d })) := by
-  have hlim := computable_jucHyb_lim m
-  let ER := encProd (encJucHybArg m) sigPartyPort.reply
-  have hs1 := computable_jucHyb_state1 m
-  have hr1 : ComputableInPolyTime (fun a : JucHybArg m × Option SigOutput => a.2)
-      ER sigPartyPort.reply := ComputableInPolyTime.snd _ _
-  have hside := encJucState_side_polyTime m hs1
-  have hd := (computable_jucSide_collect m).comp
-    (((ComputableInPolyTime.finFn_apply (encJucSide m) 0).comp hside).prod hr1)
-  have hcond := encSigSlots_keyGenPending_polyTime
-    ((ComputableInPolyTime.finFn_apply encSigSlots j).comp (encJucSide_slots_polyTime m hd))
-  have hno := (ComputableInPolyTime.const (encOut := encBits) ((jucTickPort m).reply ())).prod
-    (encJucState_mk_polyTime m (computable_finFn_update hside
-      (ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) 0) hd)
-      (encJucState_keys_polyTime m hs1)).encoding_comp
-  have hlim1 := hlim.comp (ComputableInPolyTime.fst (encJucHybArg m) sigPartyPort.reply)
-  have hfetch := (computable_jucState_fetchKey m j).comp
-    ((((hs1.prod hr1).comp (ComputableInPolyTime.fst ER sigPartyPort.reply)).comp
-      (ComputableInPolyTime.fst (encProd ER sigPartyPort.reply) sigPartyPort.reply)).prod
-      (computable_sigKeyOf.comp (ComputableInPolyTime.snd _ _)))
-  have hpoll := ((sigPartyPort.isOraclePPTOn_netCall
-    (ComputableInPolyTime.const ((0 : Fin 2), SigInput.pollKey))
-    (hlim1.comp (ComputableInPolyTime.fst ER sigPartyPort.reply))).map_with
-    (f := fun (a : (JucHybArg m × Option SigOutput) × Option SigOutput) (k : Option SigOutput) =>
-      ((jucTickPort m).reply (),
-        (jucStateCodec m).enc (((jucStateCodec m).decode a.1.1.2.2).fetchKey a.1.2 j (sigKeyOf k))))
-    ((ComputableInPolyTime.const (encOut := encBits) ((jucTickPort m).reply ())).prod
-      hfetch.encoding_comp)).congr fun _ _ o t =>
-        congrArg (fun prog => ProbOracleComp.runWith o prog t) (map_eq_bind_pure_comp _ _ _)
-  exact IsOraclePPTOn.bind_with
-    (sigPartyPort.isOraclePPTOn_netCall (ComputableInPolyTime.const ((0 : Fin 2), sigPoll 0)) hlim)
-    (IsOraclePPTOn.cond hcond
-      (IsOraclePPTOn.bind_with
-        (sigPartyPort.isOraclePPTOn_netCall
-          (ComputableInPolyTime.const ((0 : Fin 2), SigInput.keyGen)) hlim1)
-        hpoll) hno.isOraclePPTOn)
+  unfold encJucHybArg encHandlerCall
+  realize_ppt
 
 private theorem isOraclePPTOn_jucHyb_submit (m : ℕ) [NeZero m] (i : Fin 2) (j : Fin m) :
     IsOraclePPTOn (encJucHybArg m) (encProd encBits encBits) (fun x : JucHybArg m =>
@@ -615,46 +518,8 @@ private theorem isOraclePPTOn_jucHyb_submit (m : ℕ) [NeZero m] (i : Fin 2) (j 
         else
           pure ((jucTickPort m).reply (),
             (jucStateCodec m).enc { s with side := Function.update s.side i d })) := by
-  have hlim := computable_jucHyb_lim m
-  let ER := encProd (encJucHybArg m) sigPartyPort.reply
-  have hs1 := computable_jucHyb_state1 m
-  have hside := encJucState_side_polyTime m hs1
-  have hd := (computable_jucSide_collect m).comp
-    (((ComputableInPolyTime.finFn_apply (encJucSide m) i).comp hside).prod
-      (ComputableInPolyTime.snd _ _))
-  have hnext := (computable_jucSide_next m i j).comp hd
-  have hq : ComputableInPolyTime
-      (fun a : JucHybArg m × Option SigOutput =>
-        (i, (((((jucStateCodec m).decode a.1.2.2).side i).collect a.2).next i j).getD .keyGen))
-      ER sigPartyPort.query :=
-    (ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) i).prod
-      (hnext.optionGetDWithInput (ComputableInPolyTime.const SigInput.keyGen))
-  have hdAct := encJucSide_mk_polyTime m (encJucSide_slots_polyTime m hd)
-    (ComputableInPolyTime.const (encOut := encOption (encFinEnum (Fin m))) (some j))
-  have mkOut {f : JucHybArg m × Option SigOutput → JucSide m}
-      (hf : ComputableInPolyTime f ER (encJucSide m)) :
-      ComputableInPolyTime
-        (fun a : JucHybArg m × Option SigOutput =>
-          ((jucTickPort m).reply (),
-            (encJucState m) { (jucStateCodec m).decode a.1.2.2 with
-              side := Function.update ((jucStateCodec m).decode a.1.2.2).side i (f a) }))
-        ER (encProd encBits encBits) :=
-    (ComputableInPolyTime.const (encOut := encBits) ((jucTickPort m).reply ())).prod
-      (encJucState_mk_polyTime m (computable_finFn_update hside
-        (ComputableInPolyTime.const (encOut := encFinEnum (Fin 2)) i) hf)
-        (encJucState_keys_polyTime m hs1)).encoding_comp
-  have hyes := ((sigPartyPort.isOraclePPTOn_netCall hq
-    (hlim.comp (ComputableInPolyTime.fst (encJucHybArg m) sigPartyPort.reply))).map_with
-    (f := fun (a : JucHybArg m × Option SigOutput) (_ : Option SigOutput) =>
-      ((jucTickPort m).reply (),
-        encJucState m { (jucStateCodec m).decode a.1.2.2 with
-          side := Function.update ((jucStateCodec m).decode a.1.2.2).side i
-            { (((jucStateCodec m).decode a.1.2.2).side i).collect a.2 with active := some j } }))
-    ((mkOut hdAct).comp (ComputableInPolyTime.fst ER sigPartyPort.reply))).congr fun _ _ o t =>
-      congrArg (fun prog => ProbOracleComp.runWith o prog t) (map_eq_bind_pure_comp _ _ _)
-  exact IsOraclePPTOn.bind_with
-    (sigPartyPort.isOraclePPTOn_netCall (ComputableInPolyTime.const (i, sigPoll i)) hlim)
-    (IsOraclePPTOn.cond hnext.optionIsSome hyes (mkOut hd).isOraclePPTOn)
+  unfold encJucHybArg encHandlerCall
+  realize_ppt
 
 private theorem isOraclePPTOn_jucHyb_handle (m : ℕ) [NeZero m] :
     IsOraclePPTOn (encJucHybArg m) (encProd encBits encBits) (fun x : JucHybArg m =>
@@ -663,14 +528,14 @@ private theorem isOraclePPTOn_jucHyb_handle (m : ℕ) [NeZero m] :
   have : Finite (JucNetQ m) :=
     Finite.of_surjective (Sum.elim JucNetQ.key fun p : Fin 2 × Fin m => JucNetQ.submit p.1 p.2)
       fun | .key j => ⟨.inl j, rfl⟩ | .submit i j => ⟨.inr (i, j), rfl⟩
-  have hch : ComputableInPolyTime (fun x : JucHybArg m => x.2.1.1) (encJucHybArg m)
-      (encFinite (JucHybI m).Channel) := by unfold encJucHybArg encHandlerCall; fun_prop
-  have hw : ComputableInPolyTime (fun x : JucHybArg m => x.2.1.2) (encJucHybArg m) encBits := by
-    unfold encJucHybArg encHandlerCall; fun_prop
   have hparty : IsOraclePPTOn (encJucHybArg m) (encProd encBits encBits) (fun x : JucHybArg m =>
       wordHandle (jucSigHybrid m) (WordInterface.net sigPartyPort) (JucHybI m)
         (fun _ _ => jucStateCodec m) x.1 (.inl (), x.2.1.2) x.2.2) := by
-    have hi := (WordPort.computable_partyIndex (n := 2) (jucIOPort m)).comp hw
+    have hidx := WordPort.computable_partyIndex (n := 2) (jucIOPort m)
+    have hi : ComputableInPolyTime
+        (fun x : JucHybArg m => ((jucPartyPort m).queryDecoder.decode x.2.1.2).1)
+        (encJucHybArg m) (encFinEnum (Fin 2)) := by
+      unfold encJucHybArg encHandlerCall; realize_ppt
     refine (IsOraclePPTOn.finite_cases hi (isOraclePPTOn_jucHyb_party m)).congr fun x _ o t' => ?_
     apply congrArg (fun prog => ProbOracleComp.runWith o prog t')
     simp only [wordHandle, JucHybI, WordInterface.protocol, WordInterface.sum, WordInterface.net,
@@ -680,7 +545,10 @@ private theorem isOraclePPTOn_jucHyb_handle (m : ℕ) [NeZero m] :
   have htick : IsOraclePPTOn (encJucHybArg m) (encProd encBits encBits) (fun x : JucHybArg m =>
       wordHandle (jucSigHybrid m) (WordInterface.net sigPartyPort) (JucHybI m)
         (fun _ _ => jucStateCodec m) x.1 (.inr (), x.2.1.2) x.2.2) := by
-    have ht := (jucTickPort m).queryDecoder.computableInPolyTime.comp hw
+    have ht : ComputableInPolyTime
+        (fun x : JucHybArg m => (jucTickPort m).queryDecoder.decode x.2.1.2)
+        (encJucHybArg m) (jucTickPort m).query := by
+      unfold encJucHybArg encHandlerCall; realize_ppt
     refine (IsOraclePPTOn.finite_cases (branch := fun (t : JucNetQ m) (x : JucHybArg m) =>
       (fun y => ((jucTickPort m).reply y.1, (jucStateCodec m).enc y.2)) <$>
         ProbOracleComp.lowerWith (WordInterface.net sigPartyPort) x.1.replyBound
@@ -708,7 +576,8 @@ private theorem isOraclePPTOn_jucHyb_handle (m : ℕ) [NeZero m] :
   exact IsOraclePPTOn.finite_cases
     (branch := fun ch (x : JucHybArg m) => wordHandle (jucSigHybrid m)
       (WordInterface.net sigPartyPort) (JucHybI m) (fun _ _ => jucStateCodec m)
-      x.1 (ch, x.2.1.2) x.2.2) hch fun | .inl () => hparty | .inr () => htick
+      x.1 (ch, x.2.1.2) x.2.2) (by unfold encJucHybArg encHandlerCall; realize_ppt)
+    fun | .inl () => hparty | .inr () => htick
 
 private theorem jucSigHybrid_preserve_tick (m : ℕ) {sb : PPTParam 2 → ℕ}
     (hsub : ∀ p q r, r ∈ OracleComp.support
@@ -772,20 +641,16 @@ theorem jucSigHybrid_isPPT (m : ℕ) [NeZero m] :
   have hqlen : ComputableInPolyTime
       (fun x : PPTParam 2 × List Bool =>
         ((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode x.2)).length)
-      (encProd (encPPTParam 2) encBits) encUnary :=
-    ComputableInPolyTime.length_bits.comp
-      ((jucPartyPort m).queryDecoder.computableInPolyTime.encoding_comp.comp
-        (ComputableInPolyTime.snd _ _))
+      (encProd (encPPTParam 2) encBits) encUnary := by
+    realize_ppt
   refine ⟨{
     codec := fun _ _ => jucStateCodec m
     init := by
       change IsPPTOn (encPPTParam 2) encBits
         (fun _ => pure ((jucStateCodec m).enc ({} : JucState m)))
-      exact (ComputableInPolyTime.const (encOut := encBits)
-        ((jucStateCodec m).enc ({} : JucState m))).isPPTOn
+      realize_ppt
     handle := isOraclePPTOn_jucHyb_handle m
-    normalize := (computable_jucStateCodec_decode m).encoding_comp.comp
-      (ComputableInPolyTime.snd _ _)
+    normalize := by realize_ppt
     growth := fun p w =>
       34 * sb p + 32 * ((jucPartyPort m).query ((jucPartyPort m).queryDecoder.decode w)).length +
         4 * m + 136
@@ -1074,13 +939,9 @@ theorem jucSigHybrid_parentCap (m : ℕ) [NeZero m] {Q R : Type}
   obtain ⟨c, d, hcd⟩ := hpoly.exists_le
   let param : EnvParam → PPTParam 2 := fun e => ⟨e.secParam, e.replyBound, C⟩
   let B : EnvParam → ℕ := fun e => c * ((encPPTParam 2 (param e)).length + 1) ^ d
-  have hconst : ComputableInPolyTime (fun _ : EnvParam => C)
-      encEnvParam (encFinite (Finset (Fin 2))) := .const C
-  have hparam : ComputableInPolyTime param encEnvParam (encPPTParam 2) := by fun_prop
-  have hB : ComputableInPolyTime B encEnvParam encUnary :=
-    (show ComputableInPolyTime (fun k : ℕ => c * (k + 1) ^ d) encUnary encUnary by fun_prop).comp
-      ((ComputableInPolyTime.encoding_length (encPPTParam 2)).comp hparam)
-  refine ⟨fun e => B e + 8, by fun_prop, fun e _ oracle sO s0 hs0 => ?_⟩
+  have hB : ComputableInPolyTime B encEnvParam encUnary := by
+    realize_ppt [B, param]
+  refine ⟨fun e => B e + 8, by realize_ppt, fun e _ oracle sO s0 hs0 => ?_⟩
   have hs0' : s0 = ({} : JucState m) := by
     have hmem : s0 ∈ (pure ({} : JucState m) : ProbComp (JucState m)).eval.support := hs0
     rw [ProbComp.eval_pure, PMF.support_pure] at hmem
