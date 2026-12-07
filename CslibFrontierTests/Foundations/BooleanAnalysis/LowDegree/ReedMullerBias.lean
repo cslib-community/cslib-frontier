@@ -27,8 +27,9 @@ example :
       signBias (fun x : Fin 2 → Bool => bitVal (ZMod 2) (x 0)) = 0 := by
   have h0 : bitEquiv (0 : ZMod 2) = false := by decide
   have h1 : bitEquiv (1 : ZMod 2) = true := by decide
-  refine ⟨by norm_num [signBias, h0, signVal], by norm_num [signBias, h1, signVal], ?_⟩
-  rw [signBias, div_eq_zero_iff]
+  refine ⟨by norm_num [signBias_eq_sum, h0, signVal],
+    by norm_num [signBias_eq_sum, h1, signVal], ?_⟩
+  rw [signBias_eq_sum, div_eq_zero_iff]
   left
   have huniv : (univ : Finset (Fin 2 → Bool)) = {![false, false], ![false, true],
       ![true, false], ![true, true]} := by decide
@@ -57,7 +58,7 @@ example :
       ![true, false], ![true, true]} := by decide
   have h0 : bitEquiv (0 : ZMod 2) = false := by decide
   have h1 : bitEquiv (1 : ZMod 2) = true := by decide
-  rw [signBias, huniv]
+  rw [signBias_eq_sum, huniv]
   norm_num [h, bitVal, h0, h1, signVal]
 
 /-- Non-dyadic values of `rmMinDim` on `s = 3`, `a = 1`, `N = 5 = 2^2 + 2^0`:

@@ -10,13 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.ZModTwo
-public import Mathlib.Data.Fintype.Pi
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
+import CslibFrontier.Foundations.BooleanAnalysis.Symmetrization
 import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
+import Mathlib.Data.Fintype.Pi
 import Mathlib.LinearAlgebra.Matrix.Rank
 import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
@@ -28,21 +29,32 @@ import Mathlib.Tactic.Ring
 
 This module establishes two ingredients for large-deviation bounds on the bias and weight
 distribution of low-degree polynomials on the Boolean cube `ι → Bool`
-[BenEliezerHodLovett2012; Wei1991]:
+([BenEliezerHodLovett2012]; [Wei1991]):
 
 1. **Coset bias shift reduction and the affine Parseval tail bound** over `𝔽₂ = ZMod 2` on any
    finite coordinate set `ι`: Cauchy–Schwarz reduces shifted bias counts in any `𝔽₂`-subspace
    uniformly to unshifted bias counts, and Parseval's identity bounds the fraction of affine
-   polynomials `P ∈ lowDegree (ZMod 2) ι 1` with `|signBias (h + P)| ≥ η`.
+   polynomials `P ∈ lowDegree (ZMod 2) ι 1` with `|signBias (h + P)| ≥ η`. Both serve as
+   supporting ingredients for shifted versions and the degree-`1` base case of the low-degree
+   polynomial bias tail estimate [BenEliezerHodLovett2012, ECCC TR08-080, Lemma 2].
 2. **Exact minimum restricted dimension of multilinear Reed–Muller spaces** over any field `K` and
-   any coordinate set `ι` (the restriction-rank dual of Wei's generalized Hamming weight
-   characterization for Reed–Muller codes [Wei1991], together with its linearly independent
-   evaluation-point corollary used in the derivative-rank induction of [BenEliezerHodLovett2012]).
+   any coordinate set `ι`. For an `[n, k]` linear code `C ⊆ K^n` and a coordinate subset `S` of
+   cardinality `N`, the kernel of restriction to `S` is the subcode supported in `Sᶜ` (size
+   `n - N`), so rank-nullity gives `dim (C|_S) = k - max {r | d_r(C) ≤ n - N}` in terms of Wei's
+   generalized Hamming weights `d_r(C)`. Over `𝔽₂`, Wei's duality theorem [Wei1991, Theorem 3]
+   and Reed–Muller self-duality `RM(a, m)⊥ = RM(m - 1 - a, m)` dualize this minimum restricted
+   dimension to Wei's exact generalized Hamming weight hierarchy for binary Reed–Muller codes
+   [Wei1991, Section V, Theorem 8] (with first-order case [Wei1991, Theorem 5]). Here both the
+   lower bound and sharpness are proved directly by coordinate-slice induction over an arbitrary
+   field `K` (rather than only `𝔽₂`), and the dyadic lower bound yields the truncated Reed–Muller
+   dimension and independent evaluation-point corollary [BenEliezerHodLovett2012, ECCC TR08-080,
+   Lemma 4] over arbitrary fields `K` and coordinate types `ι`.
 
 ## Main definitions
 
 * `Cslib.BitString.signBias`: the signed bias `𝔼_y [(-1)^{f(y)}]` of `f : (ι → Bool) → ZMod 2`,
-  defined via `signVal` and `bitEquiv : ZMod 2 ≃+* Bool`.
+  defined via `signVal` and `bitEquiv : ZMod 2 ≃+* Bool` (with instance-agnostic sum formula
+  `Cslib.BitString.signBias_eq_sum`).
 * `Cslib.BitString.rmMinDim`: the recursive binary-expansion quantity
   `rmMinDim a N = ∑_{i ≤ a} C(⌊log₂ N⌋, i) + rmMinDim (a - 1) (N - 2^{⌊log₂ N⌋})` (with equation
   lemmas `rmMinDim_zero_right`, `rmMinDim_zero_left`, and `rmMinDim_succ_succ`).
@@ -56,18 +68,23 @@ distribution of low-degree polynomials on the Boolean cube `ι → Bool`
 * `Cslib.BitString.abs_signBias_le_one`: `|signBias f| ≤ 1`.
 * `Cslib.BitString.card_submodule_add_bias_ge_le`: Cauchy–Schwarz coset reduction bounding
   `#{A ∈ V | |signBias (A + h)| ≥ η}` by `(4 / η²) · #{D ∈ V | |signBias D| ≥ η² / 2}`, uniformly
-  in the shift `h`.
+  in the shift `h` (supporting shifted applications of [BenEliezerHodLovett2012, ECCC TR08-080,
+  Lemma 2]).
 * `Cslib.BitString.card_lowDegree_one_add_bias_ge_le`: Parseval tail bound showing that at most a
-  `1 / (η² · 2^{|ι|})` fraction of `P ∈ lowDegree (ZMod 2) ι 1` satisfy `|signBias (h + P)| ≥ η`.
+  `1 / (η² · 2^{|ι|})` fraction of `P ∈ lowDegree (ZMod 2) ι 1` satisfy `|signBias (h + P)| ≥ η`
+  (degree-`1` base case for [BenEliezerHodLovett2012, ECCC TR08-080, Lemma 2]).
 * `Cslib.BitString.rmMinDim_le_finrank_lowDegreeRestrict`: for every field `K`, coordinate type `ι`,
   degree `a : ℕ`, and finite subset `S : Finset (ι → Bool)`, the restriction image of
-  `lowDegree K ι a` on `S` has `K`-dimension at least `rmMinDim a #S`.
+  `lowDegree K ι a` on `S` has `K`-dimension at least `rmMinDim a #S` (dual to [Wei1991,
+  Theorem 3] and [Wei1991, Section V, Theorem 8], generalized from `𝔽₂` to arbitrary fields `K`).
 * `Cslib.BitString.exists_finset_finrank_lowDegreeRestrict_eq`: sharpness of `rmMinDim` — for
   every finite `ι` and `N ≤ 2 ^ |ι|`, there is an `N`-element subset `S : Finset (ι → Bool)` on
-  which the restricted dimension equals `rmMinDim a N`.
+  which the restricted dimension equals `rmMinDim a N` ([Wei1991, Section V, Theorem 8],
+  generalized to arbitrary fields `K`).
 * `Cslib.BitString.exists_linearIndependent_evalMonoVec`: every subset `S : Finset (ι → Bool)`
   with `#S ≥ 2 ^ m` contains `∑_{i ≤ a} C(m, i)` points whose degree-`≤ a` monomial evaluation
-  vectors are `K`-linearly independent.
+  vectors are `K`-linearly independent ([BenEliezerHodLovett2012, ECCC TR08-080, Lemma 4],
+  generalized from `𝔽₂` to arbitrary fields `K` and coordinate types `ι`).
 
 ## References
 
@@ -86,26 +103,36 @@ open Finset Module
 
 /-- The signed bias `𝔼_y [(-1)^{f(y)}]` of a Boolean-cube function `f : (ι → Bool) → ZMod 2`,
 expressed using `signVal` and the ring isomorphism `bitEquiv : ZMod 2 ≃+* Bool`. -/
-@[expose] noncomputable def signBias {ι : Type*} [Fintype ι] [DecidableEq ι]
-    (f : (ι → Bool) → ZMod 2) : ℝ :=
+noncomputable def signBias {ι : Type*} [Fintype ι] (f : (ι → Bool) → ZMod 2) : ℝ :=
+  letI := Classical.decEq ι
   (∑ y : ι → Bool, signVal (bitEquiv (f y))) / (2 ^ Fintype.card ι : ℝ)
+
+/-- Sum formula for `signBias` using any `Fintype` instance on `ι → Bool`. -/
+theorem signBias_eq_sum {ι : Type*} [Fintype ι] [Fintype (ι → Bool)]
+    (f : (ι → Bool) → ZMod 2) :
+    signBias f = (∑ y : ι → Bool, signVal (bitEquiv (f y))) / (2 ^ Fintype.card ι : ℝ) := by
+  simp only [signBias]
+  congr 1
+  exact congrArg (fun _ : Fintype (ι → Bool) => ∑ y : ι → Bool, signVal (bitEquiv (f y)))
+    (Subsingleton.elim _ _)
 
 private theorem signVal_bitEquiv_add (a b : ZMod 2) :
     signVal (bitEquiv (a + b)) = signVal (bitEquiv a) * signVal (bitEquiv b) := by
   rw [map_add, Bool.add_eq_xor, signVal_xor]
 
-private theorem signBias_add_one {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem signBias_add_one {ι : Type*} [Fintype ι]
     (h : (ι → Bool) → ZMod 2) :
     signBias (fun y => h y + 1) = -signBias h := by
   have h1 : signVal (bitEquiv (1 : ZMod 2)) = -1 := by simp [signVal, bitEquiv]
   simp only [signBias, signVal_bitEquiv_add, h1, mul_neg_one, sum_neg_distrib, neg_div]
 
 /-- The signed bias lies in `[-1, 1]`. -/
-theorem abs_signBias_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
+theorem abs_signBias_le_one {ι : Type*} [Fintype ι]
     (f : (ι → Bool) → ZMod 2) :
     |signBias f| ≤ 1 := by
+  classical
   have hden : (0 : ℝ) < (2 : ℝ) ^ Fintype.card ι := by positivity
-  rw [signBias, abs_div, abs_of_pos hden, div_le_one hden]
+  rw [signBias_eq_sum, abs_div, abs_of_pos hden, div_le_one hden]
   calc |∑ y : ι → Bool, signVal (bitEquiv (f y))|
       ≤ ∑ y : ι → Bool, |signVal (bitEquiv (f y))| := abs_sum_le_sum_abs _ _
     _ = ∑ _y : ι → Bool, (1 : ℝ) := sum_congr rfl fun y _ => abs_signVal _
@@ -113,16 +140,17 @@ theorem abs_signBias_le_one {ι : Type*} [Fintype ι] [DecidableEq ι]
 
 /-- Cauchy–Schwarz double-sum inequality `(#L · η)² ≤ ∑_{A₁, A₂ ∈ L} signBias (A₁ + A₂)` for any
 set `L` of functions with one-sided shifted bias `signBias (A + h) ≥ η`. -/
-private theorem sq_card_mul_le_sum_pair_signBias {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem sq_card_mul_le_sum_pair_signBias {ι : Type*} [Fintype ι]
     {V : Submodule (ZMod 2) ((ι → Bool) → ZMod 2)} (L : Finset V)
     (h : (ι → Bool) → ZMod 2) {η : ℝ} (hη : 0 ≤ η)
     (hL : ∀ A ∈ L, η ≤ signBias (A.val + h)) :
     ((#L : ℝ) * η) ^ 2 ≤ ∑ A₁ ∈ L, ∑ A₂ ∈ L, signBias (A₁.val + A₂.val) := by
+  classical
   let χ (f : (ι → Bool) → ZMod 2) (y : ι → Bool) : ℝ := signVal (bitEquiv (f y))
   have h2pos : (0 : ℝ) < (2 : ℝ) ^ Fintype.card ι := by positivity
   have hsum : ∑ A ∈ L, signBias (A.val + h) =
       (∑ y : ι → Bool, χ h y * ∑ A ∈ L, χ A.val y) / (2 ^ Fintype.card ι : ℝ) := by
-    simp only [signBias, χ, ← sum_div]
+    simp only [signBias_eq_sum, χ, ← sum_div]
     congr 1
     rw [sum_comm]
     exact sum_congr rfl fun y _ => by
@@ -149,7 +177,8 @@ private theorem sq_card_mul_le_sum_pair_signBias {ι : Type*} [Fintype ι] [Deci
             (2 : ℝ) ^ Fintype.card ι := mul_le_mul_of_nonneg_right hcs h2pos.le
       _ = (∑ y : ι → Bool, (∑ A ∈ L, χ A.val y) ^ 2) * ((2 : ℝ) ^ Fintype.card ι) ^ 2 := by ring
   refine hsq.trans_eq ?_
-  simp only [sq, sum_mul, mul_sum, signBias, χ, ← sum_div, Pi.add_apply, signVal_bitEquiv_add]
+  simp only [sq, sum_mul, mul_sum, signBias_eq_sum, χ, ← sum_div, Pi.add_apply,
+    signVal_bitEquiv_add]
   congr 1
   rw [sum_comm]
   refine sum_congr rfl fun A₁ _ => ?_
@@ -157,7 +186,7 @@ private theorem sq_card_mul_le_sum_pair_signBias {ι : Type*} [Fintype ι] [Deci
   exact sum_congr rfl fun _ _ => Finset.sum_congr rfl fun _ _ => mul_comm _ _
 
 /-- One-sided Cauchy–Schwarz coset shift reduction for `signBias (A + h) ≥ η`. -/
-private theorem card_submodule_add_bias_pos_ge_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem card_submodule_add_bias_pos_ge_le {ι : Type*} [Fintype ι]
     (V : Submodule (ZMod 2) ((ι → Bool) → ZMod 2)) [Fintype V]
     (h : (ι → Bool) → ZMod 2) {η : ℝ} (hη : 0 < η) :
     (#{A : V | η ≤ signBias (A.val + h)} : ℝ) ≤
@@ -202,11 +231,13 @@ private theorem card_submodule_add_bias_pos_ge_le {ι : Type*} [Fintype ι] [Dec
   rw [show (2 / η ^ 2) * (#Bad : ℝ) = (#Bad : ℝ) / (η ^ 2 / 2) by field_simp]
   exact (le_div_iff₀ hη2).mpr hcancel
 
-/-- **Cauchy–Schwarz coset bias shift reduction** [BenEliezerHodLovett2012]: for any `𝔽₂`-subspace
-`V` of Boolean-cube functions, any shift `h : (ι → Bool) → ZMod 2`, and any `η > 0`, the number of
-`A ∈ V` with `|signBias (A + h)| ≥ η` is at most `(4 / η²)` times the number of `D ∈ V` with
-`|signBias D| ≥ η² / 2`. -/
-theorem card_submodule_add_bias_ge_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+/-- **Cauchy–Schwarz coset bias shift reduction**: for any `𝔽₂`-subspace `V` of Boolean-cube
+functions, any shift `h : (ι → Bool) → ZMod 2`, and any `η > 0`, the number of `A ∈ V` with
+`|signBias (A + h)| ≥ η` is at most `(4 / η²)` times the number of `D ∈ V` with
+`|signBias D| ≥ η² / 2`. This is a standard Cauchy–Schwarz coset-reduction step supporting shifted
+applications of the low-degree bias tail bound [BenEliezerHodLovett2012, ECCC TR08-080, Lemma 2]
+(not separately numbered in that source). -/
+theorem card_submodule_add_bias_ge_le {ι : Type*} [Fintype ι]
     (V : Submodule (ZMod 2) ((ι → Bool) → ZMod 2)) [Fintype V]
     (h : (ι → Bool) → ZMod 2) {η : ℝ} (hη : 0 < η) :
     (#{A : V | η ≤ |signBias (A.val + h)|} : ℝ) ≤
@@ -289,18 +320,20 @@ private theorem abs_signBias_add_affineOf {ι : Type*} [Fintype ι] [DecidableEq
       |fourierCoeff (fun y => signVal (bitEquiv (h y))) S| := by
   have heq : signBias (h + (affineOf (c, S)).val) =
       signVal (bitEquiv c) * fourierCoeff (fun y => signVal (bitEquiv (h y))) S := by
-    rw [signBias, fourierCoeff_eq_sum, mul_div_assoc', mul_sum]
+    rw [signBias_eq_sum, fourierCoeff_eq_sum, mul_div_assoc', mul_sum]
     congr 1
     refine sum_congr rfl fun y _ => ?_
     simp only [Pi.add_apply, affineOf, signVal_bitEquiv_add, signVal_bitEquiv_sum_eq_chi]
     ring
   rw [heq, abs_mul, abs_signVal, one_mul]
 
-/-- **Parseval bias tail bound for random affine `𝔽₂`-polynomials** [BenEliezerHodLovett2012]: for
-any finite coordinate type `ι`, any shift `h : (ι → Bool) → ZMod 2`, and any `η > 0`, the fraction
-of affine polynomials `P ∈ lowDegree (ZMod 2) ι 1` with `|signBias (h + P)| ≥ η` is at most
-`1 / (η² · 2 ^ |ι|)`. -/
-theorem card_lowDegree_one_add_bias_ge_le {ι : Type*} [Fintype ι] [DecidableEq ι]
+/-- **Parseval bias tail bound for random affine `𝔽₂`-polynomials**: for any finite coordinate type
+`ι`, any shift `h : (ι → Bool) → ZMod 2`, and any `η > 0`, the fraction of affine polynomials
+`P ∈ lowDegree (ZMod 2) ι 1` with `|signBias (h + P)| ≥ η` is at most `1 / (η² · 2 ^ |ι|)`. This
+follows from Parseval's identity for `±1`-valued Boolean functions (`sum_fourierCoeff_sq_signVal`)
+and serves as the degree-`1` base case for the bias concentration estimate
+[BenEliezerHodLovett2012, ECCC TR08-080, Lemma 2] (not separately numbered in that source). -/
+theorem card_lowDegree_one_add_bias_ge_le {ι : Type*} [Fintype ι]
     (h : (ι → Bool) → ZMod 2) [Fintype (lowDegree (ZMod 2) ι 1)] {η : ℝ} (hη : 0 < η) :
     (#{P : lowDegree (ZMod 2) ι 1 | η ≤ |signBias (h + P.val)|} : ℝ) /
         (Fintype.card (lowDegree (ZMod 2) ι 1) : ℝ) ≤
@@ -347,8 +380,9 @@ theorem card_lowDegree_one_add_bias_ge_le {ι : Type*} [Fintype ι] [DecidableEq
 /-- Minimum dimension of the degree-`≤ a` multilinear polynomial space `lowDegree K ι a` restricted
 to any `N`-element subset of the Boolean cube `ι → Bool` (for `N ≤ 2 ^ |ι|`): `0` for `N = 0`, `1`
 for `a = 0` and `N > 0`, and `∑_{i ≤ a} C(⌊log₂ N⌋, i) + rmMinDim (a - 1) (N - 2^{⌊log₂ N⌋})`
-otherwise (the restriction-rank dual of Wei's generalized Hamming weights for Reed–Muller codes
-[Wei1991]). -/
+otherwise. For binary Reed–Muller codes, rank-nullity on `ker (lowDegreeRestrict K S a)` and Wei's
+duality theorem [Wei1991, Theorem 3] dualize this quantity to Wei's generalized Hamming weight
+hierarchy [Wei1991, Section V, Theorem 8] (first-order case [Wei1991, Theorem 5]). -/
 @[expose] def rmMinDim : ℕ → ℕ → ℕ
   | _, 0 => 0
   | 0, _ + 1 => 1
@@ -694,21 +728,6 @@ private theorem sumChoose_le_rmMinDim {m N : ℕ} (hN : 2 ^ m ≤ N) (a : ℕ) :
   map_add' _ _ := rfl
   map_smul' _ _ := rfl
 
-private theorem reindex_mem_lowDegree {K ι κ : Type*} [CommRing K] (e : ι ↪ κ) {a : ℕ}
-    {f : (ι → Bool) → K} (hf : f ∈ lowDegree K ι a) :
-    (fun x : κ → Bool => f (x ∘ e)) ∈ lowDegree K κ a := by
-  rw [lowDegree] at hf
-  induction hf using Submodule.span_induction with
-  | mem _ hu =>
-    obtain ⟨T, hT, rfl⟩ := hu
-    have hmon : (fun x : κ → Bool => monomial K T (x ∘ e)) = monomial K (T.map e) :=
-      funext fun _ => by simp [monomial]
-    rw [hmon]
-    exact monomial_mem_lowDegree (by simpa using hT)
-  | zero => exact Submodule.zero_mem _
-  | add _ _ _ _ ih₁ ih₂ => exact Submodule.add_mem _ ih₁ ih₂
-  | smul c _ _ ih => exact Submodule.smul_mem _ c ih
-
 private def reindexBoolEmb {ι κ : Type*} (e : ι ≃ κ) : (ι → Bool) ↪ (κ → Bool) :=
   (Equiv.arrowCongr e (Equiv.refl Bool)).toEmbedding
 
@@ -718,8 +737,10 @@ private theorem finrank_lowDegreeRestrict_congr {K ι κ : Type*} [Field K]
       finrank K (LinearMap.range (lowDegreeRestrict K (S.map (reindexBoolEmb e)) a)) := by
   let emb := reindexBoolEmb e
   let domEqv : lowDegree K ι a ≃ₗ[K] lowDegree K κ a :=
-    { toFun p := ⟨fun y => p.val (y ∘ e), reindex_mem_lowDegree e.toEmbedding p.property⟩
-      invFun q := ⟨fun x => q.val (x ∘ e.symm), reindex_mem_lowDegree e.symm.toEmbedding q.property⟩
+    { toFun p := ⟨fun y => p.val (y ∘ e),
+        comp_mem_lowDegree (fun i => bitVal_mem_lowDegree (e i)) p.property⟩
+      invFun q := ⟨fun x => q.val (x ∘ e.symm),
+        comp_mem_lowDegree (fun i => bitVal_mem_lowDegree (e.symm i)) q.property⟩
       left_inv p := Subtype.ext <| funext fun x => congrArg p.val (funext fun i => by simp)
       right_inv q := Subtype.ext <| funext fun y => congrArg q.val (funext fun k => by simp)
       map_add' _ _ := rfl
@@ -829,13 +850,13 @@ private theorem finrank_lowDegreeRestrict_fin_succ_ge {K : Type*} [Field K] {s a
       finrank K (LinearMap.range (lowDegreeRestrict K (sliceFinset S false ∩ sliceFinset S true)
         a)) ≤
       finrank K (LinearMap.range (lowDegreeRestrict K S (a + 1))) := by
-  let tailEmb : Fin s ↪ Fin (s + 1) := ⟨Fin.succ, Fin.succ_injective s⟩
   have hdiff : LinearMap.range (lowDegreeRestrict K (sliceFinset S false ∩ sliceFinset S true) a) ≤
       LinearMap.range (sliceDiffMap K a S) := by
     rintro _ ⟨⟨f₁, hf₁⟩, rfl⟩
-    have hp : (fun x : Fin (s + 1) → Bool => bitVal K (x 0) * f₁ (x ∘ tailEmb)) ∈
+    have hp : (fun x : Fin (s + 1) → Bool => bitVal K (x 0) * f₁ (Fin.tail x)) ∈
         lowDegree K (Fin (s + 1)) (a + 1) :=
-      add_comm 1 a ▸ mul_mem_lowDegree (bitVal_mem_lowDegree 0) (reindex_mem_lowDegree tailEmb hf₁)
+      add_comm 1 a ▸ mul_mem_lowDegree (bitVal_mem_lowDegree 0)
+        (comp_mem_lowDegree (fun i => bitVal_mem_lowDegree i.succ) hf₁)
     refine ⟨⟨lowDegreeRestrict K S (a + 1) ⟨_, hp⟩, LinearMap.mem_range_self _ _⟩,
       funext fun x' => ?_⟩
     change bitVal K true * f₁ x'.val - bitVal K false * f₁ x'.val = f₁ x'.val
@@ -844,8 +865,9 @@ private theorem finrank_lowDegreeRestrict_fin_succ_ge {K : Type*} [Field K] {s a
       LinearMap.range (lowDegreeRestrict K (sliceFinset S false ∪ sliceFinset S true) (a + 1)) ≤
         LinearMap.range (sliceKerProjMap K a S) := by
     rintro _ ⟨⟨f₀, hf₀⟩, rfl⟩
-    have hp : (fun x : Fin (s + 1) → Bool => f₀ (x ∘ tailEmb)) ∈
-        lowDegree K (Fin (s + 1)) (a + 1) := reindex_mem_lowDegree tailEmb hf₀
+    have hp : (fun x : Fin (s + 1) → Bool => f₀ (Fin.tail x)) ∈
+        lowDegree K (Fin (s + 1)) (a + 1) :=
+      comp_mem_lowDegree (fun i => bitVal_mem_lowDegree i.succ) hf₀
     let r : LinearMap.range (lowDegreeRestrict K S (a + 1)) :=
       ⟨lowDegreeRestrict K S (a + 1) ⟨_, hp⟩, LinearMap.mem_range_self _ _⟩
     have hker : r ∈ LinearMap.ker (sliceDiffMap K a S) :=
@@ -919,9 +941,13 @@ private theorem exists_finset_sep_coords {ι : Type*} (S : Finset (ι → Bool))
     mem_biUnion.mpr ⟨(⟨x, hx⟩, ⟨y, hy⟩), mem_univ _, by simp [hfj]⟩
   exact hj (congrFun hxy ⟨j, hjI⟩)
 
-/-- **Restricted Reed–Muller dimension lower bound** [Wei1991]: for any field `K`, any coordinate
-type `ι`, any degree `a : ℕ`, and any finite subset `S : Finset (ι → Bool)`, the restriction of
-`lowDegree K ι a` to `S` has `K`-dimension at least `rmMinDim a #S`. -/
+/-- **Restricted Reed–Muller dimension lower bound**: for any field `K`, any coordinate type `ι`,
+any degree `a : ℕ`, and any finite subset `S : Finset (ι → Bool)`, the restriction of
+`lowDegree K ι a` to `S` has `K`-dimension at least `rmMinDim a #S`. Over `𝔽₂`, this is dual via
+[Wei1991, Theorem 3] to Wei's exact generalized Hamming weight hierarchy for binary Reed–Muller
+codes [Wei1991, Section V, Theorem 8] (first-order case [Wei1991, Theorem 5]), with dyadic case
+`#S = 2 ^ m` giving [BenEliezerHodLovett2012, ECCC TR08-080, Lemma 4]; here the coordinate-slice
+proof establishes it directly over arbitrary fields `K` and coordinate types `ι`. -/
 theorem rmMinDim_le_finrank_lowDegreeRestrict {K ι : Type*} [Field K]
     (a : ℕ) (S : Finset (ι → Bool)) :
     rmMinDim a #S ≤ finrank K (LinearMap.range (lowDegreeRestrict K S a)) := by
@@ -945,7 +971,7 @@ theorem rmMinDim_le_finrank_lowDegreeRestrict {K ι : Type*} [Field K]
   have hsub : (LinearMap.range (lowDegreeRestrict K S' a)).map pull ≤
       LinearMap.range (lowDegreeRestrict K S a) := by
     rintro _ ⟨_, ⟨⟨p, hp⟩, rfl⟩, rfl⟩
-    exact ⟨⟨fun x => p (π x), reindex_mem_lowDegree (Function.Embedding.subtype _) hp⟩, rfl⟩
+    exact ⟨⟨fun x => p (π x), comp_mem_lowDegree (fun i => bitVal_mem_lowDegree i.val) hp⟩, rfl⟩
   have hmap : finrank K (LinearMap.range (lowDegreeRestrict K S' a)) =
       finrank K ((LinearMap.range (lowDegreeRestrict K S' a)).map pull) := by
     let f := pull.domRestrict (LinearMap.range (lowDegreeRestrict K S' a))
@@ -1054,33 +1080,6 @@ private theorem finrank_lowDegreeRestrict_cons_union_le (K : Type*) [Field K] {s
         rw [Module.finrank_prod, finrank_lowDegree, card_filter_card_le_eq_sum_choose,
           Fintype.card_fin]
 
-private theorem cons_false_mem_lowDegree {K : Type*} [CommRing K] {s a : ℕ}
-    {p : (Fin (s + 1) → Bool) → K} (hp : p ∈ lowDegree K (Fin (s + 1)) a) :
-    (fun x' : Fin s → Bool => p (Fin.cons false x')) ∈ lowDegree K (Fin s) a := by
-  rw [lowDegree] at hp
-  induction hp using Submodule.span_induction with
-  | mem _ hu =>
-    obtain ⟨T, hT, rfl⟩ := hu
-    by_cases h0 : (0 : Fin (s + 1)) ∈ T
-    · rw [show (fun x' : Fin s → Bool => monomial K T (Fin.cons false x')) = 0 from
-        funext fun _ => prod_eq_zero h0 (by simp [bitVal])]
-      exact Submodule.zero_mem _
-    · let T' : Finset (Fin s) := univ.filter fun j => j.succ ∈ T
-      have hmap : T'.map ⟨Fin.succ, Fin.succ_injective s⟩ = T := by
-        ext i
-        exact Fin.cases (by simp [h0]) (fun j => by simp [T']) i
-      have hfn : (fun x' : Fin s → Bool => monomial K T (Fin.cons false x')) = monomial K T' :=
-        funext fun _ => by
-          rw [monomial, ← hmap, prod_map]
-          rfl
-      rw [hfn]
-      exact monomial_mem_lowDegree (by
-        rw [← card_map ⟨Fin.succ, Fin.succ_injective s⟩, hmap]
-        exact hT)
-  | zero => exact Submodule.zero_mem _
-  | add _ _ _ _ ih₁ ih₂ => exact Submodule.add_mem _ ih₁ ih₂
-  | smul c _ _ ih => exact Submodule.smul_mem _ c ih
-
 private theorem finrank_lowDegreeRestrict_cons_false_le (K : Type*) [Field K] {s a : ℕ}
     (S₀ : Finset (Fin s → Bool)) :
     finrank K (LinearMap.range (lowDegreeRestrict K (S₀.map (finConsEmb false)) a)) ≤
@@ -1095,7 +1094,9 @@ private theorem finrank_lowDegreeRestrict_cons_false_le (K : Type*) [Field K] {s
   have hsub : LinearMap.range (lowDegreeRestrict K (S₀.map emb0) a) ≤
       (LinearMap.range (lowDegreeRestrict K S₀ a)).map pull := by
     rintro _ ⟨⟨p, hp⟩, rfl⟩
-    refine ⟨lowDegreeRestrict K S₀ a ⟨_, cons_false_mem_lowDegree hp⟩,
+    have hp0 : (fun x' : Fin s → Bool => p (Fin.cons false x')) ∈ lowDegree K (Fin s) a :=
+      comp_mem_lowDegree (Fin.cases (const_mem_lowDegree 1 0) bitVal_mem_lowDegree) hp
+    refine ⟨lowDegreeRestrict K S₀ a ⟨_, hp0⟩,
       LinearMap.mem_range_self _ _, funext fun u => ?_⟩
     obtain ⟨_, _, hx'eq⟩ := mem_map.mp u.property
     change p (Fin.cons false (Fin.tail u.val)) = p u.val
@@ -1166,10 +1167,13 @@ private theorem exists_finset_finrank_fin_eq (K : Type*) [Field K] (s a : ℕ) {
           ((finrank_lowDegreeRestrict_cons_union_le K S₁).trans_eq (by rw [hrm, hrank₁]))
           (hcardU S₁ hc ▸ rmMinDim_le_finrank_fin (s + 1) (a + 1) _)⟩
 
-/-- **Sharpness of the restricted Reed–Muller dimension bound** [Wei1991]: for any field `K`, any
-finite coordinate type `ι`, any degree `a : ℕ`, and any `N ≤ 2 ^ |ι|`, there exists a subset
+/-- **Sharpness of the restricted Reed–Muller dimension bound**: for any field `K`, any finite
+coordinate type `ι`, any degree `a : ℕ`, and any `N ≤ 2 ^ |ι|`, there exists a subset
 `S : Finset (ι → Bool)` of cardinality `N` on which `lowDegree K ι a` restricts to a subspace of
-`K`-dimension exactly `rmMinDim a N`. -/
+`K`-dimension exactly `rmMinDim a N`. Dual over `𝔽₂` via [Wei1991, Theorem 3] to the tightness of
+Wei's binary Reed–Muller weight hierarchy [Wei1991, Section V, Theorem 8] (first-order case
+[Wei1991, Theorem 5]), generalized here to arbitrary fields `K` via lexicographic initial
+segments. -/
 theorem exists_finset_finrank_lowDegreeRestrict_eq (K : Type*) [Field K] {ι : Type*} [Fintype ι]
     (a : ℕ) {N : ℕ} (hN : N ≤ 2 ^ Fintype.card ι) :
     ∃ S : Finset (ι → Bool),
@@ -1259,11 +1263,14 @@ private theorem exists_linearIndependent_evalMonoVec_finite (K : Type*) [Field K
       fun _ _ h => Subtype.ext (Subtype.mk.inj h)
   exact hli_fin.comp emb emb.injective
 
-/-- **Linearly independent monomial evaluations in dense Boolean-cube subsets**
-[BenEliezerHodLovett2012; Wei1991]: for any field `K`, coordinate type `ι`, and parameters
-`a, m : ℕ`, every finite subset `S : Finset (ι → Bool)` with `2 ^ m ≤ #S` contains
-`∑_{i ≤ a} C(m, i)` points whose degree-`≤ a` monomial evaluation vectors are `K`-linearly
-independent. -/
+/-- **Linearly independent monomial evaluations in dense Boolean-cube subsets**: for any field
+`K`, coordinate type `ι`, and parameters `a, m : ℕ`, every finite subset `S : Finset (ι → Bool)`
+with `2 ^ m ≤ #S` contains `∑_{i ≤ a} C(m, i)` points whose degree-`≤ a` monomial evaluation
+vectors are `K`-linearly independent. Follows from the truncated Reed–Muller dimension bound
+[BenEliezerHodLovett2012, ECCC TR08-080, Lemma 4] (itself the dyadic specialization of the
+restricted-dimension dual of [Wei1991, Theorem 3] and [Wei1991, Section V, Theorem 8]) via
+row-rank equals column-rank, generalized here from `𝔽₂` to arbitrary fields `K` and arbitrary
+coordinate types `ι`. -/
 theorem exists_linearIndependent_evalMonoVec (K : Type*) [Field K] {ι : Type*}
     (a m : ℕ) (S : Finset (ι → Bool)) (hS : 2 ^ m ≤ #S) :
     ∃ xs : Fin (∑ i ∈ range (a + 1), m.choose i) → ι → Bool,
