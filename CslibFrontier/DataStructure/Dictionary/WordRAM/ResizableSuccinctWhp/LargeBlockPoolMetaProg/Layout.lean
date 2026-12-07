@@ -507,6 +507,46 @@ theorem tb_idx_lt {L : BlockPoolLayout} {tb : ℕ} (htb : tb < 8 * L.M) :
 
 end BlockPoolLayout
 
+/-- Packed-capacity and word-width bounds implied by `L.Valid w`. -/
+theorem ptr_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
+    3 ≤ 2 ^ L.ptrBits ∧ L.M ≤ 2 ^ L.ptrBits ∧ 6 * L.K ≤ 2 ^ L.ptrBits ∧
+    8 * L.M ≤ 2 ^ L.ptrBits ∧ 8 * L.M * L.K ≤ 2 ^ L.ptrBits ∧ L.maxSlabs < 2 ^ L.ptrBits ∧
+    L.maxBlks ≤ 2 ^ L.ptrBits ∧ L.ptrBits ≤ w ∧ L.K < 2 ^ w := by
+  have hlo : 2 ^ 9 ≤ 8 * L.M * L.K :=
+    (by decide : 2 ^ 9 = 8 * 1 * 64) ▸
+      Nat.mul_le_mul (Nat.mul_le_mul_left 8 hval.hM) hval.hK
+  have h9 : 9 ≤ L.ptrBits :=
+    (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hlo.trans hval.htailCap)
+  have h512 : 512 ≤ 2 ^ L.ptrBits :=
+    (by decide : 512 = 2 ^ 9) ▸ Nat.pow_le_pow_right (by decide : 0 < 2) h9
+  have hM := hval.hM
+  have hK := hval.hK
+  have ht := hval.htailCap
+  have h6K : 6 * L.K ≤ 8 * L.M * L.K := by nlinarith
+  have h8M : 8 * L.M ≤ 8 * L.M * L.K := by nlinarith
+  have hM_le : L.M ≤ 8 * L.M := by omega
+  exact ⟨by omega, hM_le.trans (h8M.trans ht), h6K.trans ht, h8M.trans ht, ht,
+    hval.hmaxSlabsCap, hval.hmaxBlksCap, hval.hptrBits, hval.hwEq ▸ hval.fits_K⟩
+
+/-- Writes confined to `(b, j)` (`j < 5`) inside `bktMeta` preserve `BktMetaOtherFrame`. -/
+theorem bktMetaOtherFrame_of_bktMeta_slot {L : BlockPoolLayout} {m₁ m₂ : ℕ → ℕ}
+    {b j : ℕ} (hb : b < L.M) (hj : j < 5)
+    (hbm_ne : ∀ idx < L.bktStride * L.M, idx ≠ L.bktStride * b + j →
+      L.rdBktMeta m₂ idx = L.rdBktMeta m₁ idx) :
+    L.BktMetaOtherFrame m₁ m₂ := by
+  intro b' hb' s hs1 hs2
+  have hlt : L.bktStride * b' + s < L.bktStride * L.M := by
+    have : (b' + 1) * L.bktStride ≤ L.M * L.bktStride := Nat.mul_le_mul_right _ hb'
+    nlinarith
+  refine hbm_ne _ hlt fun heq => ?_
+  rcases eq_or_ne b' b with rfl | hne
+  · omega
+  · rcases lt_or_gt_of_ne hne with hlt | hgt
+    · have : L.bktStride * b' + L.bktStride ≤ L.bktStride * b := by nlinarith
+      omega
+    · have : L.bktStride * b + L.bktStride ≤ L.bktStride * b' := by nlinarith
+      omega
+
 /-- Any single bucket's count is bounded by `bp.nSide` under `CoreValid`. -/
 theorem BlockPoolRep.bktCount_le_nSide {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {m : ℕ → ℕ} (hrep : BlockPoolRep L bp m) (hcv : bp.CoreValid) (hb : b < L.M) :
@@ -765,6 +805,10 @@ private theorem realizesBounded_wrSlot (slot : Fin 13) (NFn : BlockPoolLayout �
 @[expose] def rdBlkArrProg : BlockPoolLayout × ℕ → Memory.Prog ℕ
   | (L, idx) => readPackedGenProg (((L.blkBase, 0), (L.ptrBits, L.w)), idx)
 
+/-- Read entry `idx` from `tailOwnerReg`. -/
+@[expose] def rdTailOwnerProg : BlockPoolLayout × ℕ → Memory.Prog ℕ
+  | (L, idx) => readPackedGenProg (((L.tailOwnerBase, 0), (L.ptrBits, L.w)), idx)
+
 /-- Write `(idx, val)` into `bktMetaReg`. -/
 @[expose] def wrBktMetaProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog Unit
   | (L, (idx, val)) => writePackedGenProg ((((L.bktMetaBase, 0), (L.ptrBits, L.w)), idx), val)
@@ -808,6 +852,13 @@ theorem realizesBounded_rdBlkArr :
       (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := ℕ))
       (fun w (L, idx) _ => L.Valid w ∧ idx < 4 * L.maxBlks) (fun _ _ => 0) :=
   realizesBounded_rdSlot 11 (fun L => 4 * L.maxBlks) (fun h => h.hfitRegs.2.2.2.2.1)
+
+/-- Bounded realization for `rdTailOwnerProg`. -/
+theorem realizesBounded_rdTailOwner :
+    RealizesBounded .exact rdTailOwnerProg
+      (WordEncoding.encode (α := BlockPoolLayout × ℕ)) (WordEncoding.encode (α := ℕ))
+      (fun w (L, idx) _ => L.Valid w ∧ idx < 16 * L.M * L.K) (fun _ _ => 0) :=
+  realizesBounded_rdSlot 12 (fun L => 16 * L.M * L.K) (fun h => h.hfitRegs.2.2.2.2.2)
 
 /-- Bounded realization for `wrBktMetaProg`. -/
 theorem realizesBounded_wrBktMeta :
@@ -876,6 +927,15 @@ theorem clientResult_rdBlkArrProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.
 theorem clientState_rdBlkArrProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
     (Memory.spec 0).clientState s (rdBlkArrProg (L, idx)) = s := rfl
 
+/-- Client result of `rdTailOwnerProg`. -/
+theorem clientResult_rdTailOwnerProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientResult s (rdTailOwnerProg (L, idx)) =
+      readPacked L.tailOwnerBase L.ptrBits L.w s.mem idx := rfl
+
+/-- Client state of `rdTailOwnerProg`. -/
+theorem clientState_rdTailOwnerProg (L : BlockPoolLayout) (idx : ℕ) (s : Memory.State) :
+    (Memory.spec 0).clientState s (rdTailOwnerProg (L, idx)) = s := rfl
+
 /-- Memory-cost lower bound for `wrBktMetaProg` (used by loop termination). -/
 theorem memoryCost_wrBktMetaProg (L : BlockPoolLayout) (idx val : ℕ) (s : Memory.State) :
     4 ≤ memoryCost (wrBktMetaProg (L, (idx, val))) s := by
@@ -909,6 +969,13 @@ theorem ft_rdBlk {w idx : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
     Memory.FramedTriple w s₀ (rdBlkArrProg (L, idx)) 2 ∅ fun r t =>
       r = readPacked L.blkBase L.ptrBits L.w s₀.mem idx ∧ t = s₀ :=
   ft_rdPacked hval (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.2.1 hidx
+
+/-- Framed triple for reading `tailOwnerReg`. -/
+theorem ft_rdTailOwner {w idx : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}
+    (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier) (hidx : idx < 16 * L.M * L.K) :
+    Memory.FramedTriple w s₀ (rdTailOwnerProg (L, idx)) 2 ∅ fun r t =>
+      r = readPacked L.tailOwnerBase L.ptrBits L.w s₀.mem idx ∧ t = s₀ :=
+  ft_rdPacked hval (BlockPoolLayout.inFrontier_bounds hfr).2.2.2.2.2 hidx
 
 /-- Generic framed triple for writing one `L.ptrBits`-bit slot in `[base, L.endOf base N)`. -/
 theorem ft_wrSlot {w base N idx val : ℕ} {L : BlockPoolLayout} {s₀ : Memory.State}

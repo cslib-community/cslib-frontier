@@ -38,26 +38,6 @@ open Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray
 open Cslib.WordRAM
 open Cslib.WordRAM.Realization
 
-private theorem ptr_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
-    3 ≤ 2 ^ L.ptrBits ∧ L.M ≤ 2 ^ L.ptrBits ∧ 6 * L.K ≤ 2 ^ L.ptrBits ∧
-    8 * L.M ≤ 2 ^ L.ptrBits ∧ 8 * L.M * L.K ≤ 2 ^ L.ptrBits ∧ L.maxSlabs < 2 ^ L.ptrBits ∧
-    L.maxBlks ≤ 2 ^ L.ptrBits ∧ L.ptrBits ≤ w ∧ L.K < 2 ^ w := by
-  have hlo : 2 ^ 9 ≤ 8 * L.M * L.K :=
-    (by decide : 2 ^ 9 = 8 * 1 * 64) ▸
-      Nat.mul_le_mul (Nat.mul_le_mul_left 8 hval.hM) hval.hK
-  have h9 : 9 ≤ L.ptrBits :=
-    (Nat.pow_le_pow_iff_right (by decide : 1 < 2)).mp (hlo.trans hval.htailCap)
-  have h512 : 512 ≤ 2 ^ L.ptrBits :=
-    (by decide : 512 = 2 ^ 9) ▸ Nat.pow_le_pow_right (by decide : 0 < 2) h9
-  have hM := hval.hM
-  have hK := hval.hK
-  have ht := hval.htailCap
-  have h6K : 6 * L.K ≤ 8 * L.M * L.K := by nlinarith
-  have h8M : 8 * L.M ≤ 8 * L.M * L.K := by nlinarith
-  have hM_le : L.M ≤ 8 * L.M := by omega
-  exact ⟨by omega, hM_le.trans (h8M.trans ht), h6K.trans ht, h8M.trans ht, ht,
-    hval.hmaxSlabsCap, hval.hmaxBlksCap, hval.hptrBits, hval.hwEq ▸ hval.fits_K⟩
-
 private theorem tailRing_slot_ne_add {L : BlockPoolLayout} {bp : BlockPoolState}
     (hv : bp.CoreValid) (hM : L.M = bp.M) (hK : L.K = bp.K) {b : ℕ} (hb : b < L.M)
     {k l : ℕ} (hk : k ≤ bp.r b) (hl : l ≤ bp.r b) (hne : k ≠ l) :
@@ -67,24 +47,6 @@ private theorem tailRing_slot_ne_add {L : BlockPoolLayout} {bp : BlockPoolState}
   intro heq
   exact hne (Nat.add_left_cancel (mod_inj_of_range
     (Nat.le_add_right _ _) (by omega) (Nat.le_add_right _ _) (by omega) heq))
-
-private theorem bktMetaOtherFrame_of_bktMeta_slot {L : BlockPoolLayout} {m₁ m₂ : ℕ → ℕ}
-    {b j : ℕ} (hb : b < L.M) (hj : j < 5)
-    (hbm_ne : ∀ idx < L.bktStride * L.M, idx ≠ L.bktStride * b + j →
-      L.rdBktMeta m₂ idx = L.rdBktMeta m₁ idx) :
-    L.BktMetaOtherFrame m₁ m₂ := by
-  intro b' hb' s hs1 hs2
-  have hlt : L.bktStride * b' + s < L.bktStride * L.M := by
-    have : (b' + 1) * L.bktStride ≤ L.M * L.bktStride := Nat.mul_le_mul_right _ hb'
-    nlinarith
-  refine hbm_ne _ hlt fun heq => ?_
-  rcases eq_or_ne b' b with rfl | hne
-  · omega
-  · rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have : L.bktStride * b' + L.bktStride ≤ L.bktStride * b := by nlinarith
-      omega
-    · have : L.bktStride * b + L.bktStride ≤ L.bktStride * b' := by nlinarith
-      omega
 
 private theorem bFull_succ_lt_of_not_mid {L : BlockPoolLayout} {bp : BlockPoolState}
     (hv : bp.CoreValid) (hK : bp.K = L.K) (hnfull : ¬ bp.rem + 1 < L.K)
@@ -98,7 +60,8 @@ private theorem bFull_succ_lt_of_not_mid {L : BlockPoolLayout} {bp : BlockPoolSt
     exact (by omega : bp.bFull * bp.K + bp.K ≤ bp.nSide + 1).trans_lt (hK ▸ hn_max)
   exact Nat.lt_of_mul_lt_mul_right hmul
 
-private def bindTailSlotProg : BlockPoolLayout × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
+/-- Bind tail ring entry `(b, rk)` to tail coordinate `tIdx` and update `tailOwner`. -/
+@[expose] def bindTailSlotProg : BlockPoolLayout × (ℕ × (ℕ × ℕ)) → Memory.Prog Unit
   | (L, (b, (rk, tIdx))) => do
     wrTailRingIdxProg (L, (b * (6 * L.K) + rk, tIdx))
     wrTailOwnerProg (L, (2 * tIdx, b))
@@ -153,7 +116,8 @@ private theorem bindTailSlot_pres {w b rk tIdx : ℕ} {L : BlockPoolLayout}
       (rdPacked_eq_of_modifies_disj hval hfr L.reg_sub_fp.2.2.2.2.2
         hd.2.2.2.1.2 (by omega) hm1))⟩
 
-private theorem bindTailSlotProg_framedTriple {w b rk tIdx : ℕ} {L : BlockPoolLayout}
+/-- `Memory.FramedTriple` (`cost = 12`, `L.tailRingReg ∪ L.tailOwnerReg`) for `bindTailSlotProg`. -/
+theorem bindTailSlotProg_framedTriple {w b rk tIdx : ℕ} {L : BlockPoolLayout}
     {s₀ : Memory.State} (hval : L.Valid w) (hwf : Memory.WellFormed w s₀)
     (hfr : L.inFrontier s₀.frontier) (hb : b < L.M) (hrk : rk < 6 * L.K)
     (ht : tIdx < 8 * L.M * L.K) :
@@ -192,7 +156,8 @@ private theorem bindTailSlotProg_framedTriple {w b rk tIdx : ℕ} {L : BlockPool
   exact ⟨rfl, ft.trans (f2.trans f1), hwt, hp.1, hp.2.1, hp.2.2.1, hp.2.2.2.1, hp.2.2.2.2.1,
     hp.2.2.2.2.2⟩
 
-private theorem realizesBounded_bindTailSlot :
+/-- `RealizesBounded .exact` (`work = 0`) certificate for `bindTailSlotProg`. -/
+theorem realizesBounded_bindTailSlot :
     RealizesBounded .exact bindTailSlotProg
       (WordEncoding.encode (α := BlockPoolLayout × (ℕ × (ℕ × ℕ))))
       (WordEncoding.encode (α := Unit))

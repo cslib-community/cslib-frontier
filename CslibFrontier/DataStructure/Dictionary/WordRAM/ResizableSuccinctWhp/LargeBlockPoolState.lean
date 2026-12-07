@@ -72,7 +72,8 @@ swaps and 2D coordinate transpositions.
   `BlockPoolState.findTopSwapIdx_eq_of_first`, `BlockPoolState.findTopSwapIdx_eq_fallback`,
   `BlockPoolState.CoreValid.findPromoteIdx_spec`, `BlockPoolState.CoreValid.findTopSwapIdx_spec`,
   `BlockPoolState.swapTailCoords_self`, `BlockPoolState.swapTailCoords_snd`,
-  `BlockPoolState.swapTailCoords_unchanged`, `BlockPoolState.CoreValid.swapTailCoords_coreValid`,
+  `BlockPoolState.swapTailCoords_unchanged`, `BlockPoolState.CoreValid.liveTail_owner_ring_eq`,
+  `BlockPoolState.CoreValid.swapTailCoords_coreValid`,
   `BlockPoolState.CoreValid.swapTailCoords_spec`, `BlockPoolState.CoreValid.startTopSwap_coreValid`:
   minimum-index and fallback finder laws, pigeonhole unreserved-block finders, shared top-swap
   startup lemma, and `CoreValid`-preserving tail-coordinate swaps.
@@ -81,7 +82,7 @@ swaps and 2D coordinate transpositions.
   `BlockPoolState.CoreValid.freeTb_inv`, `BlockPoolState.CoreValid.allocTbFor_inv`,
   `BlockPoolState.allocTbFor_unchanged`, `BlockPoolState.CoreValid.tb_inv_of_same_tag02`,
   `BlockPoolState.CoreValid.tbHighWater_lt_of_freeTbTop_zero`,
-  `BlockPoolState.CoreValid.freeTbStack_top_lt`,
+  `BlockPoolState.CoreValid.freeTbStack_top_lt`, `BlockPoolState.CoreValid.freeTb_push_lt`,
   `BlockPoolState.CoreValid.allocTbFor_tbPhysBlk_pres`,
   `BlockPoolState.allocTbFor_meta2_top`, `BlockPoolState.CoreValid.allocTbFor_tb_ne`:
   shared unreserved-stack and tail-block ID allocator invariant lemmas.
@@ -1137,6 +1138,12 @@ private theorem CoreValid.liveTail_fwd {bp : BlockPoolState} (hv : bp.CoreValid)
   rw [htr] at htf
   exact ⟨htf.1, htf.2.1, htf.2.2.1, htf.2.2.2.1, by rw [htf.2.2.2.2.1, htf.2.2.2.2.2, htr]⟩
 
+/-- Owner-to-ring round-trip identity for any live tail coordinate under `CoreValid`. -/
+theorem CoreValid.liveTail_owner_ring_eq {bp : BlockPoolState} (hv : bp.CoreValid) {t : ℕ}
+    (ht : bp.LiveTail t) :
+    bp.tailRing (bp.tailOwnerBkt t) (bp.tailOwnerRing t) = t :=
+  (hv.liveTail_fwd ht).2.2.2.2
+
 /-- `swapTailCoords` preserves `CoreValid` and acts on live `tailRing` entries and tail owners by
 `Equiv.swap t₁ t₂`. -/
 theorem CoreValid.swapTailCoords_coreValid {bp : BlockPoolState} (hv : bp.CoreValid)
@@ -1713,6 +1720,23 @@ theorem allocTbFor_meta2_top (bp : BlockPoolState) (P : ℕ) :
   by_cases hp : 0 < bp.freeTbTop
   · simp only [ite_eq_left hp, Function.update_self, Nat.sub_le, and_self]
   · simp only [ite_eq_right hp, Function.update_self, le_refl, and_self]
+
+/-- Pushing a live tail-owning block onto `freeTbStack` leaves `freeTbTop < 8 * bp.M`. -/
+theorem CoreValid.freeTb_push_lt {bp : BlockPoolState} (hv : bp.CoreValid)
+    {P : ℕ} (hP : P ≤ bp.bFull) (ht : bp.blkTag P = 0 ∨ bp.blkTag P = 2) :
+    bp.freeTbTop < 8 * bp.M := by
+  have htb := hv.tbAlloc.tb_fwd P hP ht
+  have hinj : Set.InjOn bp.freeTbStack (Finset.range bp.freeTbTop) := fun i hi j hj heq =>
+    hv.tbAlloc.freeTb_inj i (mem_range.mp hi) j (mem_range.mp hj) heq
+  have hmap : Set.MapsTo bp.freeTbStack (Finset.range bp.freeTbTop)
+      ((Finset.range bp.tbHighWater).erase (bp.blkMeta2 P)) := fun i hi => by
+    have hfv := hv.tbAlloc.freeTb_valid i (mem_range.mp hi)
+    exact mem_coe.mpr (Finset.mem_erase.mpr ⟨(hfv.2 P hP ht).symm, mem_range.mpr hfv.1⟩)
+  have hcard := (Finset.card_le_card_of_injOn bp.freeTbStack hmap hinj).trans_eq
+    (Finset.card_erase_of_mem (mem_range.mpr htb.1))
+  rw [Finset.card_range, Finset.card_range] at hcard
+  exact (hcard.trans_lt (Nat.sub_lt (Nat.zero_lt_of_lt htb.1) Nat.one_pos)).trans_le
+    hv.tbAlloc.tbHighWater_le_max
 
 /-- Any newly allocated tail-block ID is distinct from `bp.blkMeta2 P` for every live
 tail-owning block `P ≤ bp.bFull`. -/
