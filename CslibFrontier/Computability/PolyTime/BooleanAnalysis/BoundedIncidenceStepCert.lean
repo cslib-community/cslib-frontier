@@ -262,7 +262,6 @@ private theorem length_applyGroupBits (n' : ℕ) (Vg : List ℕ) (ug base : List
     (applyGroupBits n' Vg ug base).length = n' := by
   simp only [applyGroupBits, List.length_map, List.length_range]
 
-@[local fun_prop]
 private theorem computableInPolyTime_applyGroupBits {α : Type} {encIn : α ↪ List Bool}
     {n' : α → ℕ} {Vg : α → List ℕ} {ug base : α → List Bool}
     (hn' : ComputableInPolyTime n' encIn encUnary)
@@ -297,7 +296,6 @@ private theorem computableInPolyTime_applyGroupBits {α : Type} {encIn : α ↪ 
     (fun _ _ _ => by simp only [encBool_apply, List.length_singleton, le_rfl])
   exact (bits_encList_polyTime encBool).2.comp (mapWithInput (range.comp hn') hfold)
 
-@[local fun_prop]
 private theorem computableInPolyTime_buildBaseAssignment {α : Type} {encIn : α ↪ List Bool}
     {n' r_u : α → ℕ} {vGroups_t : α → List (List ℕ)} {reps : α → List (List Bool)}
     (hn' : ComputableInPolyTime n' encIn encUnary)

@@ -20,7 +20,6 @@ public import CslibFrontier.Foundations.BooleanAnalysis.SparseHermiteRecovery
 import Mathlib.Data.Finset.NatAntidiagonal
 import Mathlib.Data.List.GetD
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.List.OfFn
@@ -343,8 +342,9 @@ construction, two-pass measurement-fiber Taylor jet accumulation, and Hermite–
 recovery. Raw `BranchEvalInput` records rejected by `validBranchEvalParams` or by the unary
 resource-dimension guard `validDesignShape` (which bounds measurement and group dimensions rather
 than certifying arbitrary designs) return `0`. Neither guard checks that the input is a feasible
-prepared input, and `numEqs` and `beta` are not read. For an accepted input that is not a feasible
-prepared input, only the bound `evalBoundedIncidenceBranch_le_two_pow` is proved. -/
+prepared input, and `augmentedIncidence` (`M'`) and `incidenceExponent` (`β`) are not read. For
+an accepted input that is not a feasible prepared input, only the bound
+`evalBoundedIncidenceBranch_le_two_pow` is proved. -/
 def evalBoundedIncidenceBranch (inp : BranchEvalInput) : ℕ :=
   if !validBranchEvalParams inp then 0
   else
