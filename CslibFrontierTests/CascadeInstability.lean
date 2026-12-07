@@ -8,6 +8,8 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Algorithms.LinearAlgebra.CascadeInstability
+import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 
 /-! # Tests for instability certificates of cascades
 

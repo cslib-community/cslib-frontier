@@ -7,9 +7,10 @@ Authors: Matthew Doty
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+public import CslibFrontier.Algorithms.LinearAlgebra.LDLCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.RatLTIInterconnection
-public import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
+import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
+import CslibFrontier.Foundations.Analysis.ODE.AcyclicStability
 
 /-!
 # Instability certificates of cascades
