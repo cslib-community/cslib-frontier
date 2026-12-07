@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.PCP.TwoProverGame.CheckedAnswerRegister
-public import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
+public import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumMarginal
+public import CslibFrontier.Probability.Product
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.BlockDiagonal
 import CslibFrontier.Foundations.Quantum.DensityMatrix.ClassicalQuantumConditioning
+import CslibFrontier.Foundations.Quantum.DensityMatrix.QuantumRaz
 import CslibFrontier.Probability.PMF.Event
 import Mathlib.Probability.Distributions.Uniform
 

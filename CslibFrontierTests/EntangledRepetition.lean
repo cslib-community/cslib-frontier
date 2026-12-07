@@ -10,9 +10,9 @@ module
 import CslibFrontier.Computability.PCP.TwoProverGame.CheckedAnswerInformation
 import CslibFrontier.Computability.PCP.TwoProverGame.EntangledRepetition
 import CslibFrontier.Computability.PCP.TwoProverGame.Tsirelson
+-- The steering fixture computes the internal `checkedAlice` and `checkedBob` effects.
 import all CslibFrontier.Computability.PCP.TwoProverGame.AveragedAnswerStates
 import CslibFrontier.Foundations.Quantum.DensityMatrix.Pure
-import all CslibFrontier.Foundations.Quantum.POVM.Mixture
 import CslibFrontier.Foundations.Quantum.POVM.Postprocessing
 
 /-! # Entangled repetition of CHSH -/
@@ -172,7 +172,7 @@ private theorem steering_vector (y : Bool) :
   let R := POVM.mixture (PMF.pure y) (steeringStrategy.checkedBob C)
   let a : C → Bool := fun _ => false
   have hl : L.effect a = 1 := by
-    simp only [L, POVM.mixture, PMF.pure_apply, Fintype.sum_unique, ite_true,
+    simp only [L, POVM.mixture_effect, PMF.pure_apply, Fintype.sum_unique, ite_true,
       ENNReal.toReal_one, one_smul]
     change (steeringStrategy.checkedAlice ({0} : Finset (Fin 1)) ()).effect (fun _ => false) = 1
     rw [QuantumStrategy.checkedAlice, restrict_effect]
@@ -182,7 +182,7 @@ private theorem steering_vector (y : Bool) :
     rw [QuantumStrategy.checkedBob, restrict_effect]
     simp [steeringBob_effect]
   have hr : R.effect a = Matrix.single y y 1 := by
-    simp only [R, POVM.mixture, PMF.pure_apply, Fintype.sum_bool, hchecked]
+    simp only [R, POVM.mixture_effect, PMF.pure_apply, Fintype.sum_bool, hchecked]
     cases y <;> simp
   have hsl : L.sqrtEffect a = 1 := by
     rw [POVM.sqrtEffect, hl, CFC.sqrt_one]
@@ -213,11 +213,8 @@ private theorem steering_alice_block (y : Bool) :
     ext i j
     cases y <;> cases i <;> cases j <;>
       simp [v, Cslib.Quantum.pureState_apply, PiLp.single_apply]
-  have hscale (c : ℝ) :
-      partialTraceRight (c • pureState v) = c • partialTraceRight (pureState v) := by
-    ext i j
-    simp only [Cslib.Quantum.partialTraceRight_apply, Matrix.smul_apply, Finset.smul_sum]
-  rw [steering_vector, Cslib.Quantum.pureState_real_smul, hscale,
+  rw [steering_vector, Cslib.Quantum.pureState_real_smul,
+    ← algebraMap_smul ℂ _ (pureState v), Cslib.Quantum.partialTraceRight_smul, algebraMap_smul,
     Cslib.Quantum.normalizeDensity_smul, hv, Cslib.Quantum.normalizeDensity_apply,
     Matrix.trace_single_eq_same]
   · simp
