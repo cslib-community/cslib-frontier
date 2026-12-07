@@ -8697,6 +8697,7 @@ public import CslibFrontier.Foundations.Geometry.Polygonal.CoordinateOrder
 public import CslibFrontier.Crypto.Computational.Encryption.Nested
 public import CslibFrontier.Foundations.Probability.Gaussian.Quadrant
 public import CslibFrontier.Computability.TreeEval.Ary.Basic
+public import CslibFrontier.Computability.Circuit.Arithmetic.HittingSet.ReadOnceFormula
 public import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
 public import CslibFrontier.Foundations.Data.ZMod.ModulusSwitch
 public import CslibFrontier.Computability.LogSpaceDerandomization.StochasticAtom
@@ -8815,11 +8816,13 @@ public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSyst
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.AlonTarsiGalvinAndThomassenChoosability
 public import CslibFrontier.Probability.MarkovChain.Coupling
 public import CslibFrontier.Computability.PCP.Composition
+public import CslibFrontier.Computability.Circuit.Boolean.ProbabilisticPoly.SparsityLowerBounds
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Primal.GeneralFaces
 public import CslibFrontier.Computability.Circuit.Boolean.DeterministicDecomposable
 public import CslibFrontier.Computability.Complexity.Problems.Bipartite.LogSpace
 public import CslibFrontier.Foundations.Data.Polynomial.TruncatedAlgebra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.InputCursor.Correct
+public import CslibFrontier.Computability.Circuit.Boolean.HardCore.Holenstein
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Length
 public import CslibFrontier.Foundations.Geometry.Orthogonal.Mirror
 public import CslibFrontier.DataStructure.Online.Randomized
@@ -10458,6 +10461,7 @@ public import CslibFrontier.Foundations.Data.Nat.Radix.Measurement
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledProductMean
 public import CslibFrontier.Foundations.LinearAlgebra.RandomOrthogonal
 public import CslibFrontier.Foundations.Analysis.Convex.ExtendedFormulation.Reduction
+public import CslibFrontier.Computability.Circuit.Monotone.SwitchingNetwork
 public import CslibFrontier.Foundations.Algebra.Polynomial.RealRoot.AlgebraicValueBounds
 public import CslibFrontier.Computability.Circuit.Frontier.TensorNetwork.FastContractionPolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BinaryNat
