@@ -8,7 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Languages.LambdaCalculus.PureTypeSystem.Reduction
-public import Cslib.Foundations.Relation.Confluence
+public import Cslib.Foundations.Relation.Defs
+import Cslib.Foundations.Relation.Confluence
 
 /-!
 # Confluence of annotated beta reduction
@@ -20,16 +21,23 @@ existing abstract relation library then gives confluence of full beta reduction.
 The statement is about arbitrary raw annotated terms over arbitrary sorts, so it applies to every
 pure type system regardless of its sort axioms and product rules. No normalization premise is used.
 
-The confluence statement is [Barendregt1991], Theorem 2.3(i), printed page 131, on the raw syntax
-of Definition 2.1, with arbitrary sorts as constant labels and de Bruijn binders. The proof adapts
-the beta-reduction part of the complete-development argument in [Selinger2013], Lemma 4.8,
-printed pages 30–31, to annotated abstractions and dependent products.
+## Main definitions
+
+* `Parallel`: parallel beta reduction under applications, annotations and binders.
+* `Term.develop`: complete development of all redexes already present in a term.
 
 ## Main results
 
 * `Parallel.complete`: every parallel reduct reduces to the complete development.
 * `parallel_diamond`: parallel reduction has the diamond property.
 * `beta_confluent`: full beta reduction is confluent.
+
+## References
+
+* [Barendregt1991], Theorem 2.3(i), printed page 131, states confluence on the raw syntax of
+  Definition 2.1. The formal syntax uses de Bruijn binders and an arbitrary type of constant labels.
+* [Selinger2013], Lemma 4.8, printed pages 30–31, supplies the complete-development argument.
+  The proof adapts its beta-reduction part to annotated abstractions and dependent products.
 -/
 
 public section
@@ -171,6 +179,5 @@ theorem beta_confluent : Relation.Confluent (@Beta S) := by
   change Relation.Diamond Red
   rw [← parallel_reflTransGen]
   exact parallel_diamond.to_confluent
-
 
 end Cslib.LambdaCalculus.PureTypeSystem

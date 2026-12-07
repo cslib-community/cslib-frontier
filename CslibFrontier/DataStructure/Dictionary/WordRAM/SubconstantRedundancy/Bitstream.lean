@@ -56,8 +56,9 @@ wrappers and pure bit-interval frame lemmas are original formalization infrastru
 
 ## Main results
 
-* `readBitsAt_writeBitsAt_of_disjoint`, `writeBitsAt_outside`: pure bitstream
-  disjoint-preservation and padded-block word-frame laws.
+* `readBitsAt_writeBitsAt_of_disjoint`, `readBitsAt_congr`, `writeBitsAt_outside`,
+  `pos_of_packedWords_le`: pure bitstream disjoint-preservation, padded-block congruence/word-frame,
+  and positive word-width laws.
 * `clientResult_readBitsAtGenProg`, `clientState_readBitsAtGenProg`,
   `memoryCost_readBitsAtGenProg`, `clientState_writeBitsAtGenProg`,
   `memoryCost_writeBitsAtGenProg`: `Memory.Prog` result, state, and cost equations for the opaque
@@ -146,6 +147,27 @@ theorem writeBitsAt_lt_two_pow {base bitPos k w : ℕ} (hkw : k ≤ w) {mem : �
     (hmem : ∀ addr, mem addr < 2 ^ w) (val addr : ℕ) :
     writeBitsAt base bitPos k w mem val addr < 2 ^ w :=
   writeBitSlice_lt_two_pow hkw hmem val addr
+
+/-- Under the padded-block word access bound `pos < totalBits` (with `0 < w`), `readBitsAt`
+depends only on words in `[base, base + packedWords totalBits 1 w)`. -/
+theorem readBitsAt_congr {base pos k w totalBits : ℕ} {mem mem' : ℕ → ℕ}
+    (hw : 0 < w) (hpos : pos < totalBits)
+    (heq : ∀ a, base ≤ a → a < base + packedWords totalBits 1 w → mem' a = mem a) :
+    readBitsAt base pos k w mem' = readBitsAt base pos k w mem := by
+  have hlt := div_add_one_lt_packedWords_one hw hpos
+  unfold readBitsAt
+  generalize pos / w = wOff at hlt ⊢
+  exact readBitSlice_congr (heq _ (by omega) (by omega)) (heq _ (by omega) (by omega))
+
+/-- A well-formed state whose frontier accommodates a `packedWords totalBits 1 w`-word block
+necessarily has positive word width `0 < w`. -/
+theorem pos_of_packedWords_le {w base totalBits : ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed w s) (hfr : base + packedWords totalBits 1 w ≤ s.frontier) :
+    0 < w := by
+  have hlt : 2 < 2 ^ w :=
+    lt_of_le_of_lt ((Nat.le_add_left 2 _).trans ((Nat.le_add_left _ base).trans hfr))
+      hwf.frontier_fits
+  exact Nat.pos_of_ne_zero fun h0 => by simp [h0] at hlt
 
 /-- Register argument record `(base, bitPos, width, wordBits)` for bitstream reads and writes. -/
 structure BitAccess where
@@ -259,11 +281,7 @@ theorem writeBitsAtGenProg_framedTriple {w totalBits : ℕ} {a : BitAccess} {val
       (Set.Ico a.base (a.base + packedWords totalBits 1 w)) fun _ t =>
       t = { mem := writeBitsAt a.base a.bitPos a.width w s.mem val, frontier := s.frontier } := by
   subst hw_eq
-  have hw : 0 < a.wordBits := Nat.pos_of_ne_zero fun h0 => by
-    have hsf : s.frontier < 2 ^ a.wordBits := hwf.frontier_fits
-    have h2 : 2 ≤ packedWords totalBits 1 a.wordBits := Nat.le_add_left 2 _
-    rw [h0, pow_zero] at hsf
-    omega
+  have hw : 0 < a.wordBits := pos_of_packedWords_le hwf hfr
   have hlt := div_add_one_lt_packedWords_one hw hpos
   rw [framedTriple_iff_realization]
   have hst : (Memory.spec 0).clientState s (writeBitsAtGenProg (a, val)) =

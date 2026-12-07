@@ -696,11 +696,10 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
   have hcond_cur : (cur.items.length < targetSize rt cur.rank ∧
       (cur.left.elim 0 SHTree.rootId ≠ 0 ∨ cur.right.elim 0 SHTree.rootId ≠ 0)) = True :=
     eq_true ⟨hc_cond.1, hcur_mem.hasChild_iff.mpr hc_cond.2⟩
-  obtain ⟨_, s₁, -, hs₁_eq, hft_pick, hmod_pick, hfr_pick, c, sib, hcsib, rfl,
-    hs1_6, hs1_7, hc_le_sib⟩ := (defillPickChild_spec hinv.wf hcur_mem hc_cond.2
-      fun id hid => hinv.node_lt id (hinv.cur_sub id hid)).exists_eq
-  have hwf₁ : Memory.WellFormed w s₁ :=
-    hs₁_eq ▸ wellFormed_clientState hinv.wf hft_pick.validHistory
+  obtain ⟨_, s₁, -, -, hft_pick, hmod_pick, ⟨hfr_pick, c, sib, hcsib, rfl,
+    hs1_6, hs1_7, hc_le_sib⟩, hwf₁⟩ :=
+    ((defillPickChild_spec hinv.wf hcur_mem hc_cond.2
+      fun id hid => hinv.node_lt id (hinv.cur_sub id hid)).wellFormed hinv.wf).exists_eq
   -- `cur` with `c` listed first: node/item permutations, nodup, and disjointness.
   obtain ⟨hNent, hNnodes, hNrank, hNphi⟩ := SHTree.swap_child (rt := rt) hcsib
   set N := SHTree.node cur.rootId cur.rank cur.ckey cur.items (some c) sib
@@ -744,34 +743,37 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
       (hcur_c_items_sub it hit) j hj k hk
   -- Both `defillPickChild` and `defillFinish` write only inside `{cur+6, cur+7, c+8}`,
   -- so item lists on `cur` and `c` survive across either step.
+  let outsideLinks (a : ℕ) := a ≠ nodeBase + 12 * cur.rootId + 6 ∧
+    a ≠ nodeBase + 12 * cur.rootId + 7 ∧ a ≠ nodeBase + 12 * c.rootId + 8
+  have hkeep_data {m₁ m₂ : ℕ → ℕ}
+      (heq : ∀ a < s.frontier, outsideLinks a → m₂ a = m₁ a)
+      {id j : ℕ} (hid : id = cur.rootId ∨ id = c.rootId) (hj : j < 6) :
+      m₂ (nodeBase + 12 * id + j) = m₁ (nodeBase + 12 * id + j) :=
+    heq _ (by rcases hid with rfl | rfl <;> omega) (by dsimp only [outsideLinks]; omega)
   have hkeep_il {m₁ m₂ : ℕ → ℕ} {id : ℕ} {xs : List SHItem}
-      (heq : ∀ a < s.frontier, a ≠ nodeBase + 12 * cur.rootId + 6 ∧
-        a ≠ nodeBase + 12 * cur.rootId + 7 ∧ a ≠ nodeBase + 12 * c.rootId + 8 → m₂ a = m₁ a)
+      (heq : ∀ a < s.frontier, outsideLinks a → m₂ a = m₁ a)
       (hid : id = cur.rootId ∨ id = c.rootId) (hxs : ∀ it ∈ xs, it ∈ cur.items ++ c.items)
       (hil : ItemListRep itemBase m₁ (m₁ (nodeBase + 12 * id + 4))
         (m₁ (nodeBase + 12 * id + 5)) xs) :
       ItemListRep itemBase m₂ (m₂ (nodeBase + 12 * id + 4)) (m₂ (nodeBase + 12 * id + 5)) xs := by
-    rw [heq _ (by rcases hid with rfl | rfl <;> omega) (by omega),
-      heq _ (by rcases hid with rfl | rfl <;> omega) (by omega)]
+    rw [hkeep_data heq hid (j := 4) (by decide), hkeep_data heq hid (j := 5) (by decide)]
     exact ItemListRep.congr (fun it hit k hk => (heq _
       (by have := hinv.item_lt it (hcur_c_items_sub it (hxs it hit)); omega)
       ⟨(hdisj₁ _ (.inl rfl) it (hxs it hit) 6 (by decide) k hk).symm,
         (hdisj₁ _ (.inl rfl) it (hxs it hit) 7 (by decide) k hk).symm,
         (hdisj₁ _ (.inr rfl) it (hxs it hit) 8 (by decide) k hk).symm⟩).symm) hil
-  have hs1_mem (a : ℕ) (ha : a < s.frontier) (hne : a ≠ nodeBase + 12 * cur.rootId + 6 ∧
-      a ≠ nodeBase + 12 * cur.rootId + 7 ∧ a ≠ nodeBase + 12 * c.rootId + 8) :
-      s₁.mem a = s.mem a :=
+  have hs1_mem (a : ℕ) (ha : a < s.frontier) (hne : outsideLinks a) : s₁.mem a = s.mem a :=
     hmod_pick.mem_eq_of_not_mem ha (by simp [hne.1, hne.2.1])
-  obtain ⟨_, s₂, -, hs₂_eq, hft_sp, hmod_sp, hfr_sp, hs2_0, hs2_3, hs2_45, hs2_c3, hs2_c4,
-    hs2_c5⟩ := (defillSplice_spec hwf₁
+  have hpick_data := @hkeep_data _ _ hs1_mem
+  obtain ⟨_, s₂, -, -, hft_sp, hmod_sp,
+    ⟨hfr_sp, hs2_0, hs2_3, hs2_45, hs2_c3, hs2_c4, hs2_c5⟩, hwf₂⟩ := ((defillSplice_spec hwf₁
       (hkeep_il hs1_mem (.inl rfl) (fun _ => List.mem_append_left _) hcur_mem.items_rep)
-      ((hs1_mem _ (by omega) (by omega)).trans hc_mem.ckey_eq)
-      ((hs1_mem _ (by omega) (by omega)).trans hc_mem.size_eq)
+      ((hpick_data (j := 0) (.inr rfl) (by decide)).trans hc_mem.ckey_eq)
+      ((hpick_data (j := 3) (.inr rfl) (by decide)).trans hc_mem.size_eq)
       (hkeep_il hs1_mem (.inr rfl) (fun _ => List.mem_append_right _) hc_mem.items_rep)
       hc_val.2.items_ne hcur_ne_c hcurcI_nd (hfr_pick.symm ▸ hcur_root_lt) (hfr_pick.symm ▸ hc_lt)
-      (fun it hit => hfr_pick ▸ hinv.item_lt it (hcur_c_items_sub it hit)) hdisj₁).exists_eq
-  have hwf₂ : Memory.WellFormed w s₂ :=
-    hs₂_eq ▸ wellFormed_clientState hwf₁ hft_sp.validHistory
+      (fun it hit => hfr_pick ▸ hinv.item_lt it (hcur_c_items_sub it hit)) hdisj₁).wellFormed
+        hwf₁).exists_eq
   have hs2_link (id : ℕ) (hid : id = cur.rootId ∨ id = c.rootId) (j : ℕ) (hj : j = 6 ∨ j = 7) :
       s₂.mem (nodeBase + 12 * id + j) = s₁.mem (nodeBase + 12 * id + j) :=
     hmod_sp.mem_eq_of_not_mem (by rcases hid with rfl | rfl <;> omega) fun h => by
@@ -781,34 +783,28 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
       · omega
       · omega
       · exact hdisj₁ id hid it (List.mem_append_left _ hit) j (by omega) 2 (by decide) heq
-  obtain ⟨r₃, s₃, -, hs₃_eq, hft_fin, hmod_fin, hfr_fin, hfin_post⟩ :=
-    (defillFinish_spec hwf₂
+  obtain ⟨r₃, s₃, -, -, hft_fin, hmod_fin, ⟨hfr_fin, hfin_post⟩, hwf₃⟩ :=
+    ((defillFinish_spec hwf₂
       ((hs2_link _ (.inr rfl) 6 (.inl rfl)).trans
-        ((hs1_mem _ (by omega) (by omega)).trans hc_mem.left_eq))
+        ((hs1_mem _ (by omega) (by dsimp only [outsideLinks]; omega)).trans hc_mem.left_eq))
       ((hs2_link _ (.inr rfl) 7 (.inr rfl)).trans
-        ((hs1_mem _ (by omega) (by omega)).trans hc_mem.right_eq))
+        ((hs1_mem _ (by omega) (by dsimp only [outsideLinks]; omega)).trans hc_mem.right_eq))
       ((hs2_link _ (.inl rfl) 7 (.inr rfl)).trans hs1_7)
       (by rw [hfr_sp, hfr_pick]; exact hcur_root_lt)
       (by rw [hfr_sp, hfr_pick]; exact hc_lt)
-      (hinv.wf.fits_of_lt_frontier (by omega))).exists_eq
+      (hinv.wf.fits_of_lt_frontier (by omega))).wellFormed hwf₂).exists_eq
   -- Compose pick, splice, and finish into one framed triple for `defillStep`.
   let S_step : Set ℕ :=
     {a | (∃ j, (j = 0 ∨ 3 ≤ j ∧ j ≤ 7) ∧ a = nodeBase + 12 * cur.rootId + j) ∨
          (∃ j, (3 ≤ j ∧ j ≤ 5 ∨ j = 8) ∧ a = nodeBase + 12 * c.rootId + j) ∨
          ∃ it ∈ cur.items, a = itemBase + 3 * it.id + 2}
   have hft_step : Memory.FramedTriple w s (defillStep ![itemBase, nodeBase, cur.rootId])
-      (if c.left.elim 0 SHTree.rootId = 0 ∧ c.right.elim 0 SHTree.rootId = 0 then 26 else 24)
+      (21 + if c.left.elim 0 SHTree.rootId = 0 ∧ c.right.elim 0 SHTree.rootId = 0 then 5 else 3)
       S_step fun r t => r = r₃ ∧ t = s₃ := by
     unfold defillStep
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
-    refine FramedTriple.mono (c := (4 + (13 +
-        if c.left.elim 0 SHTree.rootId = 0 ∧ c.right.elim 0 SHTree.rootId = 0 then 5 else 3)) +
-        1 + 1 + 1 + 1) ?_ (by split_ifs <;> omega) fun _ _ => id
-    refine FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega)
-      (FramedTriple.read_bind (by omega) (FramedTriple.read_bind (by omega) ?_)))
-    simp only [hcur_mem.size_eq, hcur_mem.target_eq, hcur_mem.left_eq, hcur_mem.right_eq,
-      hcond_cur, ↓reduceIte]
-    refine hft_pick.call_eq ?_ (hft_sp.call_eq ?_ (hft_fin.call_eq_tail ?_ ⟨rfl, rfl⟩))
+    framed_triple [hcur_mem.size_eq, hcur_mem.target_eq, hcur_mem.left_eq, hcur_mem.right_eq,
+      hcond_cur]
     · rintro a (rfl | rfl) <;> exact .inl ⟨_, by omega, rfl⟩
     · rintro a (((rfl | ⟨h1, h2⟩) | ⟨h1, h2⟩) | h)
       · exact .inl ⟨0, by omega, by omega⟩
@@ -824,11 +820,12 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
   have hkeep_s3 (a : ℕ) (ha : a ∉ S_step) : s₃.mem a = s.mem a := by
     rw [← hs_step, ← clientState_width w]
     exact hft_step.mem_eq_of_frontier_eq (by rw [clientState_width w, hs_step, hfr]) a ha
-  have hfin_keep (a : ℕ) (ha : a < s.frontier) (hne : a ≠ nodeBase + 12 * cur.rootId + 6 ∧
-      a ≠ nodeBase + 12 * cur.rootId + 7 ∧ a ≠ nodeBase + 12 * c.rootId + 8) :
-      s₃.mem a = s₂.mem a :=
+  have hfin_keep (a : ℕ) (ha : a < s.frontier) (hne : outsideLinks a) : s₃.mem a = s₂.mem a :=
     hmod_fin.mem_eq_of_not_mem (by rw [hfr_sp, hfr_pick]; exact ha) fun h => by
-      split_ifs at h <;> simp_all
+      split_ifs at h
+      · exact h.elim hne.1 hne.2.1
+      · exact hne.2.2 h
+  have hfin_data := @hkeep_data _ _ hfin_keep
   have hcell (id : ℕ) (hid : id = cur.rootId ∨ id = c.rootId) (j : ℕ) (hj : j < 12)
       (hkeep : (id = cur.rootId → j = 1 ∨ j = 2 ∨ 8 ≤ j) ∧
         (id = c.rootId → j ≤ 2 ∨ j = 6 ∨ j = 7)) :
@@ -875,10 +872,10 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
       TreeMemRep rt itemBase nodeBase s₃.mem
         (.node cur.rootId cur.rank c.ckey (cur.items ++ c.items) l r) :=
     .node hcur_mem.rootId_ne
-      ((hfin_keep _ (by omega) (by omega)).trans hs2_0)
+      ((hfin_data (j := 0) (.inl rfl) (by decide)).trans hs2_0)
       ((hcell _ (.inl rfl) 1 (by omega) (by omega)).trans hcur_mem.rank_eq)
       ((hcell _ (.inl rfl) 2 (by omega) (by omega)).trans hcur_mem.target_eq)
-      ((hfin_keep _ (by omega) (by omega)).trans hs2_3)
+      ((hfin_data (j := 3) (.inl rfl) (by decide)).trans hs2_3)
       (hkeep_il hfin_keep (.inl rfl) (fun _ h => h) hs2_45) h6 h7 hl hr
   have hc3 : TreeMemRep rt itemBase nodeBase s₃.mem
       (.node c.rootId c.rank c.ckey [] c.left c.right) :=
@@ -886,9 +883,9 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
       ((hcell _ (.inr rfl) 0 (by omega) (by omega)).trans hc_mem.ckey_eq)
       ((hcell _ (.inr rfl) 1 (by omega) (by omega)).trans hc_mem.rank_eq)
       ((hcell _ (.inr rfl) 2 (by omega) (by omega)).trans hc_mem.target_eq)
-      ((hfin_keep _ (by omega) (by omega)).trans hs2_c3)
-      ⟨(hfin_keep _ (by omega) (by omega)).trans hs2_c4,
-        (hfin_keep _ (by omega) (by omega)).trans hs2_c5⟩
+      ((hfin_data (j := 3) (.inr rfl) (by decide)).trans hs2_c3)
+      ⟨(hfin_data (j := 4) (.inr rfl) (by decide)).trans hs2_c4,
+        (hfin_data (j := 5) (.inr rfl) (by decide)).trans hs2_c5⟩
       ((hcell _ (.inr rfl) 6 (by omega) (by omega)).trans hc_mem.left_eq)
       ((hcell _ (.inr rfl) 7 (by omega) (by omega)).trans hc_mem.right_eq)
       (fun T hT => hrest T (.inr (.inl hT))) (fun T hT => hrest T (.inr (.inr hT)))
@@ -908,7 +905,7 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
     (List.mem_append.mp hit).elim (fun h1 => (hval.2.2.1 it h1).trans hc_val.2.lb_le)
       (hc_val.2.origKey_le it)
   refine ⟨c, sib, s₃, hc_val, hsib_val, hNent, hNnodes, hNrank, hNitems, hNphi, hcap_sum, hk8_cur',
-    hle_cur', hv_step, hs_step, hs₃_eq ▸ wellFormed_clientState hwf₂ hft_fin.validHistory, hfr,
+    hle_cur', hv_step, hs_step, hwf₃, hfr,
     fun a ha => ?_, hcell _ (.inl rfl) 8 (by omega) (by omega), fun hlf => ?_, fun hnl => ?_⟩
   · rcases (by_contra fun hnot => ha (hkeep_s3 a hnot) : a ∈ S_step) with
       ⟨j, hj, rfl⟩ | ⟨j, hj, rfl⟩ | ⟨it, hit, rfl⟩
@@ -917,7 +914,7 @@ private theorem defillStep_ps_spec {rt w itemBase nodeBase : ℕ} {t₀ cur : SH
     · exact .inr ⟨it, hit, rfl⟩
   · rw [ite_eq_left (hleaf_iff.mpr hlf)] at hm_step hfin_post
     obtain ⟨rfl, h6, h7⟩ := hfin_post
-    exact ⟨hm_step, hres_step, (hfin_keep _ (by omega) (by omega)).trans hs2_c4,
+    exact ⟨hm_step, hres_step, (hfin_data (j := 4) (.inr rfl) (by decide)).trans hs2_c4,
       hcur3 sib none h6 h7 (fun T hT => hrest T (.inl hT)) fun _ h => by cases h⟩
   · rw [ite_eq_right (fun h => hleaf_iff.mp h hnl)] at hm_step hfin_post hmod_fin
     obtain ⟨rfl, h8⟩ := hfin_post

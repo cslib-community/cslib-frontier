@@ -93,6 +93,21 @@ theorem ofFn_mul_ofFn_injective {k m : ℕ} {a a' : Fin k → X} {b b' : Fin m �
   obtain ⟨h1, h2⟩ := List.append_inj h' (by simp)
   exact ⟨List.ofFn_injective h1, List.ofFn_injective h2⟩
 
+/-- The word of a tuple determines the tuple. -/
+theorem ofFn_inj {k : ℕ} {u v : Fin k → X} : ofFn u = ofFn v ↔ u = v :=
+  ⟨fun h => List.ofFn_injective (congrArg toList h), fun h => h ▸ rfl⟩
+
+/-- The product of the words of a `k`-tuple and an `m`-tuple is the word of the concatenated
+`(k + m)`-tuple. -/
+theorem ofFn_mul_ofFn {k m : ℕ} (a : Fin k → X) (b : Fin m → X) :
+    ofFn a * ofFn b = ofFn (Fin.append a b) := by
+  simp [ofFn, ← ofList_append, List.ofFn_fin_append]
+
+/-- Renaming the letters of a word renames the entries of the tuple. -/
+theorem map_ofFn {Y : Type*} (f : X → Y) {k : ℕ} (u : Fin k → X) :
+    map f (ofFn u) = ofFn (f ∘ u) := by
+  simp [ofFn, ← ofList_map, List.map_ofFn]
+
 end FreeMonoid
 
 namespace FreeAlgebra
@@ -131,6 +146,32 @@ theorem coeff_lift_ι (w w' : FreeMonoid X) :
 theorem coeff_ι (w : FreeMonoid X) (x : X) :
     coeff w (ι R x) = Finsupp.single (FreeMonoid.of x) (1 : R) w := by
   rw [← coeff_lift_ι, FreeMonoid.lift_eval_of]
+
+/-- Renaming the variables along `f : X → Y` sends the monomial of a word `w` to the monomial of
+`w.map f`. -/
+theorem lift_map_monomial {Y : Type*} (f : X → Y) (w : FreeMonoid X) :
+    FreeAlgebra.lift R (fun x => ι R (f x)) (FreeMonoid.lift (ι R) w) =
+      FreeMonoid.lift (ι R) (FreeMonoid.map f w) := by
+  have := congrArg (fun φ : FreeMonoid X →* FreeAlgebra R Y => φ w)
+    (FreeMonoid.hom_eq (f := (FreeAlgebra.lift R (fun x => ι R (f x))).toMonoidHom.comp
+      (FreeMonoid.lift (ι R))) (g := (FreeMonoid.lift (ι R)).comp (FreeMonoid.map f))
+      fun x => by simp)
+  simpa using this
+
+/-- Renaming the variables along an equivalence `e : X ≃ Y` renames the words: the coefficient of
+`w.map e` in the image of `a` under the algebra map `x ↦ ι (e x)` is the coefficient of `w` in
+`a`. -/
+theorem coeff_lift_ι_equiv {Y : Type*} (e : X ≃ Y) (w : FreeMonoid X) (a : FreeAlgebra R X) :
+    coeff (FreeMonoid.map e w) (FreeAlgebra.lift R (fun x => ι R (e x)) a) = coeff w a := by
+  have hinj : Function.Injective (FreeMonoid.map e) := fun w w' h => by
+    simpa using congrArg (FreeMonoid.map e.symm) h
+  have hlin : (coeff (FreeMonoid.map e w)).comp
+      (FreeAlgebra.lift R (fun x => ι R (e x))).toLinearMap = coeff w := by
+    refine (basisFreeMonoid R X).ext fun w' => ?_
+    simp only [LinearMap.comp_apply, AlgHom.toLinearMap_apply, basisFreeMonoid_apply,
+      lift_map_monomial, coeff_lift_ι]
+    exact Finsupp.single_apply_left hinj _ _ _
+  exact congrArg (fun φ : FreeAlgebra R X →ₗ[R] R => φ a) hlin
 
 /-- The coefficients of `1`. -/
 theorem coeff_one (w : FreeMonoid X) :
@@ -261,5 +302,16 @@ theorem IsHomogeneous.mul {a b : FreeAlgebra R X} {d e : ℕ} (ha : a.IsHomogene
   have h2 := hb _ (right_ne_zero_of_mul hne)
   simp only [Finset.mem_range, List.length_take, List.length_drop] at hi h1 h2
   omega
+
+/-- Renaming the variables along an equivalence preserves homogeneity. -/
+theorem isHomogeneous_lift_ι_equiv {Y : Type*} (e : X ≃ Y) {a : FreeAlgebra R X} {d : ℕ} :
+    (FreeAlgebra.lift R (fun x => ι R (e x)) a).IsHomogeneous d ↔ a.IsHomogeneous d := by
+  constructor
+  · intro h w hw
+    simpa using h (FreeMonoid.map e w) (by rwa [coeff_lift_ι_equiv])
+  · intro h w' hw'
+    obtain ⟨w, rfl⟩ : ∃ w, FreeMonoid.map e w = w' := ⟨FreeMonoid.map e.symm w', by simp⟩
+    rw [coeff_lift_ι_equiv] at hw'
+    simpa using h w hw'
 
 end FreeAlgebra

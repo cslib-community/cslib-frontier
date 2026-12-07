@@ -11,6 +11,8 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.L
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.NondeterministicQueryMachine.Termination
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
+import CslibFrontier.Foundations.Semantics.LTS.RelSeries
+import Cslib.Foundations.Semantics.FLTS.FLTSToLTS
 
 /-!
 # Nondeterministic query machines
@@ -243,20 +245,14 @@ theorem accepts_iff_exists_firstHalting :
 theorem exists_runPath_iff {s s' : σ} {n : ℕ} :
     (∃ p : M.RunPath input, p.head = s ∧ p.length = n ∧ p.last = s') ↔
       ∃ choices : List Bool, choices.length = n ∧ M.replay input choices s = s' := by
+  let flts : Cslib.FLTS σ Bool := ⟨M.step input⟩
   constructor
   · rintro ⟨p, rfl, rfl, rfl⟩
-    induction p using RelSeries.inductionOn' with
-    | singleton s => exact ⟨[], rfl, rfl⟩
-    | snoc p s hs ih =>
-      obtain ⟨choices, hlen, hchoices⟩ := ih
-      obtain ⟨choice, rfl⟩ := (show M.Step input p.last s from hs)
-      exact ⟨choices ++ [choice], by simp [hlen], by simp [replay_append, replay_cons, hchoices]⟩
-  · rintro ⟨choices, rfl, rfl⟩
-    induction choices generalizing s with
-    | nil => exact ⟨RelSeries.singleton _ s, rfl, rfl, rfl⟩
-    | cons choice choices ih =>
-      obtain ⟨p, hhead, hlen, hlast⟩ := ih (s := M.step input s choice)
-      exact ⟨p.cons s ⟨choice, hhead.symm⟩, rfl, by simp [hlen], by simp [hlast, replay_cons]⟩
+    obtain ⟨choices, h, hlen⟩ := Cslib.LTS.exists_mTr_of_relSeries (lts := flts.toLTS) p
+    exact ⟨choices, hlen, Cslib.FLTS.toLTS_mtr.mp h⟩
+  · rintro ⟨choices, rfl, h⟩
+    obtain ⟨p, hhead, hlast, hlen⟩ := ((Cslib.FLTS.toLTS_mtr (flts := flts)).mpr h).exists_relSeries
+    exact ⟨p, hhead, hlen, hlast⟩
 
 theorem reachable_init : M.Reachable input M.init := ⟨[], rfl⟩
 

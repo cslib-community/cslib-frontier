@@ -25,7 +25,8 @@ Exercises the Milestone 2 high-probability dictionary foundation modules:
      `k`-wise independent hash families (`isKWiseIndependentHash_id`).
 2. **`Cslib.DataStructure.Dictionary.WordRAM.BitPackedArray` (`BitPackedArrayProg`)**:
    - Concrete `writePackedProg` → `readPackedProg` round-trip and `ValidHistory` / `memoryCost`
-     verification.
+     verification, plus a straddling native `ExecBounded` witness for `writePackedCode_execBounded`
+     (`x₂ ≠ x`, `highWidth > 0`).
 3. **`Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation`**:
    - Equality with the former sixteen-word hash parameter layout for every input.
    - Concrete witnesses of `HashEnv` and `EvalGenPre` (including at `s.frontier = 0`, verifying
@@ -176,6 +177,38 @@ theorem bitPackedArrayProg_roundTrip :
     (Memory.spec 0).clientResult s₀ prog = (29, 13) ∧
     memoryCost prog s₀ = 12 := by
   decide
+
+/-- Native compiled `ExecBounded 8` execution of `writePackedCode` writes `5` across a
+word-straddling boundary (`idx = 2`, `k = 3`, `w = 8`, `lowWidth = 2`, `highWidth = 1 > 0`),
+leaves `readPacked 0 3 8 x₂.mem 2 = 5`, updates word `1` (`x₂.mem 1 = 1`), and modifies `x`. -/
+theorem writePackedCode_execBounded_native :
+    let x : Data 10 :=
+      { mem := fun _ => 0
+        regs := ![0, 2, 5, 0, 0, 0, 0, 0, 8, 3] }
+    ∃ x₂ : Data 10,
+      ExecBounded 8 10 writePackedCode x x₂ 45 ∧
+      readPacked 0 3 8 x₂.mem 2 = 5 ∧
+      x₂.mem 1 = 1 ∧
+      x₂ ≠ x := by
+  intro x
+  have hx : x.Bounded 8 := by
+    refine ⟨fun i => ?_, fun _ => ?_⟩
+    · fin_cases i <;> decide
+    · dsimp only [x]
+      decide
+  obtain ⟨x₂, hex, hmem, _, _, _⟩ := writePackedCode_execBounded (base := 0) (offset := 0)
+    (N := 4) (k := 3) (w := 8) (idx := 2) (val := 5) (L := 10)
+    (by decide) (by decide) (by decide) hx rfl rfl rfl rfl rfl (by decide) (by decide)
+  have hread : readPacked 0 3 8 x₂.mem 2 = 5 := by
+    rw [hmem]
+    exact readPacked_writePacked_self 0 3 8 x.mem 2 (by decide)
+  have hmem1 : x₂.mem 1 = 1 := by
+    rw [hmem]
+    decide
+  refine ⟨x₂, hex, hread, hmem1, fun h => ?_⟩
+  have h0 : readPacked 0 3 8 x.mem 2 = 0 := readPacked_zero (mem := x.mem) rfl rfl
+  rw [h, h0] at hread
+  exact absurd hread (by decide)
 
 /-! ## 3. `BitPackedDoubleTabulation`: unified non-vacuous witness across all endpoints -/
 

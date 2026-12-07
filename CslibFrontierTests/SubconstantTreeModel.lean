@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.TreeModel
+public import CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 public import CslibFrontierTests.SubconstantParams
 public meta import CslibFrontier.DataStructure.Dictionary.SubconstantRedundancy.StorageNode
 
@@ -41,6 +42,7 @@ open Cslib
 open Cslib.DataStructure
 open Cslib.DataStructure.Dictionary
 open Cslib.DataStructure.Dictionary.SubconstantRedundancy
+open CslibFrontierTests.DataStructure.SubconstantSeedTestSupport
 open CslibFrontierTests.SubconstantParams
 open scoped BigOperators Finset
 
@@ -134,11 +136,7 @@ theorem endToEnd_dictionary_trace
       ((canonicalSchedule sublinearRegime).nLow (canonicalSchedule sublinearRegime).depth)) :
     let P := canonicalSchedule sublinearRegime
     let hcr := sublinearConcentrationReady
-    let hU : 4 ≤ P.univ := by
-      rw [canonicalSchedule_univ sublinearRegime]
-      have h2n : 2 * testN ≤ testU := sublinearRegime.two_mul_n_le_univ
-      have hn2 : 2 ≤ testN := sublinearRegime.two_le_n
-      omega
+    let hU : 4 ≤ P.univ := four_le_sublinear_univ
     let k₁ : Fin P.univ := ⟨0, by omega⟩
     let k₂ : Fin P.univ := ⟨1, by omega⟩
     let k₃ : Fin P.univ := ⟨2, by omega⟩
@@ -170,13 +168,7 @@ theorem endToEnd_dictionary_trace
   intro P hcr hU k₁ k₂ k₃ v₁ v₂ v₁' st0 st1 st2 st3 st4 st5
   have hk12 : k₁ ≠ k₂ := by decide
   have hk13 : k₁ ≠ k₃ := by decide
-  have hcap2 : 2 < P.cap := by
-    rw [canonicalSchedule_cap sublinearRegime]
-    have h4 : 4 ≤ thresholdLogN 1 1 := ValidRegime.four_le_thresholdLogN 1 1
-    have h16 : 16 ≤ testN :=
-      (by decide : 16 ≤ 2 ^ 4).trans
-        ((Nat.pow_le_pow_right Nat.two_pos h4).trans sublinearRegime.n_ge_threshold)
-    omega
+  have hcap2 : 2 < P.cap := two_lt_canonP_cap
   have hwf0 := P.wellFormed_initTree hcr scheme
   have hc0 : (Dictionary.dom (Dictionary.empty P.univ)).card < P.cap := by
     have hempty : Dictionary.dom (Dictionary.empty P.univ) = ∅ := by

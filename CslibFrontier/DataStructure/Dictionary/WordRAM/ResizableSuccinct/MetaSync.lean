@@ -9,9 +9,6 @@ module
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctHash
--- Unfolds unexposed `Memory.Prog` bodies in `WindowOps` (`winGrowRightGenProg`..).
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.WindowOps
-import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 import CslibFrontier.DataStructure.Dictionary.WordRAM.PackedSlice
 import CslibFrontier.Tactic.StrideOmega
 import CslibFrontier.Tactic.WramOmega
@@ -202,6 +199,46 @@ theorem writeCompLM_effect {metaBase itemBase U V w N m_items idx val : ℕ} (c 
     compQuotAt_congr hw fun a ha => hw_out.eq_outside a (by omega),
     compValAt_congr hw fun a ha => hw_out.eq_outside a (by omega), hw_out.eq_outside⟩
 
+/-- Shared update and frame law for writing to a `globalPtrBits N`-packed metadata slice
+`[metaBase + off, metaBase + hi)` lying inside `[metaBase + offCompGM, metaBase + offCompItems)`. -/
+private theorem writeCompPtrSlice_frame
+    {metaBase itemBase U V w N m_items len idx val : ℕ} (off hi : ℕ)
+    (hw : 0 < w) (hitem : metaBase + offCompItems U w N ≤ itemBase)
+    (hidx : idx < len) (hval : val < 2 ^ globalPtrBits N)
+    (hlo : offCompGM U w N ≤ off)
+    (hlen : off + packedWords len (globalPtrBits N) w ≤ hi)
+    (hhi : hi ≤ offCompItems U w N)
+    (mem : ℕ → ℕ) :
+    let mem' := writePacked (metaBase + off) (globalPtrBits N) w mem idx val
+    (fun i => if i < len then readPacked (metaBase + off) (globalPtrBits N) w mem' i else 0) =
+      Function.update
+        (fun i => if i < len then readPacked (metaBase + off) (globalPtrBits N) w mem i else 0)
+        idx val ∧
+    compLmAt metaBase U w N mem' = compLmAt metaBase U w N mem ∧
+    (DisjointIntervals (offCompGM U w N) (offTailToDense U w N) off hi →
+      compGmAt metaBase U w N mem' = compGmAt metaBase U w N mem) ∧
+    (DisjointIntervals (offTailToDense U w N) (offDenseToTail U w N) off hi →
+      compTDAt metaBase U w N mem' = compTDAt metaBase U w N mem) ∧
+    (DisjointIntervals (offDenseToTail U w N) (offCompItems U w N) off hi →
+      compDTAt metaBase U w N mem' = compDTAt metaBase U w N mem) ∧
+    compQuotAt itemBase U V w N m_items mem' = compQuotAt itemBase U V w N m_items mem ∧
+    compValAt itemBase U V w N m_items mem' = compValAt itemBase U V w N m_items mem ∧
+    (∀ a, ¬(metaBase + off ≤ a ∧ a < metaBase + hi) → mem' a = mem a) := by
+  have hw_out := writePacked_writeOutside (base := metaBase + off)
+    (k := globalPtrBits N) (val := val) hw hidx (lo := metaBase + off)
+    (hi := metaBase + hi) le_rfl (by omega) mem
+  have hshift : ∀ {a b}, DisjointIntervals a b off hi →
+      DisjointIntervals (metaBase + off) (metaBase + hi) (metaBase + a) (metaBase + b) :=
+    fun h => h.symm.elim (fun hle => Or.inl (by omega)) (fun hle => Or.inr (by omega))
+  exact ⟨readPacked_writePacked_bounded hw hidx hval mem,
+    compLmAt_congr hw (hw_out.eq_on_disjoint (Or.inr (by omega))),
+    fun hd => compGmAt_congr hw (hw_out.eq_on_disjoint (hshift hd)),
+    fun hd => compTDAt_congr hw (hw_out.eq_on_disjoint (hshift hd)),
+    fun hd => compDTAt_congr hw (hw_out.eq_on_disjoint (hshift hd)),
+    compQuotAt_congr hw fun a ha => hw_out.eq_outside a (by omega),
+    compValAt_congr hw fun a ha => hw_out.eq_outside a (by omega),
+    hw_out.eq_outside⟩
+
 /-- Updating `GlobalMeta[idx] := val` updates `compGmAt` via `Function.update` and preserves all
 other views and outside memory. -/
 theorem writeCompGM_effect {metaBase itemBase U V w N m_items idx val : ℕ}
@@ -216,16 +253,12 @@ theorem writeCompGM_effect {metaBase itemBase U V w N m_items idx val : ℕ}
     compValAt itemBase U V w N m_items mem' = compValAt itemBase U V w N m_items mem ∧
     (∀ a, ¬(metaBase + offCompGM U w N ≤ a ∧ a < metaBase + offTailToDense U w N) →
       mem' a = mem a) := by
-  have hw_out := writePacked_writeOutside (base := metaBase + offCompGM U w N)
-    (k := globalPtrBits N) (val := val) hw hidx (lo := metaBase + offCompGM U w N)
-    (hi := metaBase + offTailToDense U w N) le_rfl (by wram_omega) mem
-  have ⟨h0, _, h2, h3⟩ := offComp_mono U w N
-  exact ⟨readPacked_writePacked_bounded hw hidx hval mem,
-    compLmAt_congr hw (hw_out.eq_on_disjoint (Or.inr (by omega))),
-    packedView_writePacked_disjoint hw hidx (Or.inr (by wram_omega)) mem,
-    packedView_writePacked_disjoint hw hidx (Or.inr (by wram_omega)) mem,
-    compQuotAt_congr hw fun a ha => hw_out.eq_outside a (by omega),
-    compValAt_congr hw fun a ha => hw_out.eq_outside a (by omega), hw_out.eq_outside⟩
+  have ⟨_, _, h2, h3⟩ := offComp_mono U w N
+  obtain ⟨hupd, hlm, _, htd, hdt, hq, hv, hout⟩ :=
+    writeCompPtrSlice_frame (itemBase := itemBase) (U := U) (V := V) (m_items := m_items)
+      (offCompGM U w N) (offTailToDense U w N) hw hitem hidx hval le_rfl (by wram_omega)
+      (by omega) mem
+  exact ⟨hupd, hlm, htd (Or.inr le_rfl), hdt (Or.inr h2), hq, hv, hout⟩
 
 /-- Updating `TailToDense[t] := val` updates `compTDAt` via `Function.update` and preserves all
 other views and outside memory. -/
@@ -241,16 +274,11 @@ theorem writeCompTD_effect {metaBase itemBase U V w N m_items t val : ℕ}
     compValAt itemBase U V w N m_items mem' = compValAt itemBase U V w N m_items mem ∧
     (∀ a, ¬(metaBase + offTailToDense U w N ≤ a ∧ a < metaBase + offDenseToTail U w N) →
       mem' a = mem a) := by
-  have hw_out := writePacked_writeOutside (base := metaBase + offTailToDense U w N)
-    (k := globalPtrBits N) (val := val) hw ht (lo := metaBase + offTailToDense U w N)
-    (hi := metaBase + offDenseToTail U w N) le_rfl (by wram_omega) mem
-  have ⟨h0, h1, _, h3⟩ := offComp_mono U w N
-  exact ⟨readPacked_writePacked_bounded hw ht hval mem,
-    compLmAt_congr hw (hw_out.eq_on_disjoint (Or.inr (by omega))),
-    packedView_writePacked_disjoint hw ht (Or.inl (by wram_omega)) mem,
-    packedView_writePacked_disjoint hw ht (Or.inr (by wram_omega)) mem,
-    compQuotAt_congr hw fun a ha => hw_out.eq_outside a (by omega),
-    compValAt_congr hw fun a ha => hw_out.eq_outside a (by omega), hw_out.eq_outside⟩
+  have ⟨_, h1, _, h3⟩ := offComp_mono U w N
+  obtain ⟨hupd, hlm, hgm, _, hdt, hq, hv, hout⟩ :=
+    writeCompPtrSlice_frame (itemBase := itemBase) (U := U) (V := V) (m_items := m_items)
+      (offTailToDense U w N) (offDenseToTail U w N) hw hitem ht hval h1 (by wram_omega) h3 mem
+  exact ⟨hupd, hlm, hgm (Or.inl le_rfl), hdt (Or.inr le_rfl), hq, hv, hout⟩
 
 /-- Updating `DenseToTail[r] := val` updates `compDTAt` via `Function.update` and preserves all
 other views and outside memory. -/
@@ -266,16 +294,12 @@ theorem writeCompDT_effect {metaBase itemBase U V w N m_items r val : ℕ}
     compValAt itemBase U V w N m_items mem' = compValAt itemBase U V w N m_items mem ∧
     (∀ a, ¬(metaBase + offDenseToTail U w N ≤ a ∧ a < metaBase + offCompItems U w N) →
       mem' a = mem a) := by
-  have hw_out := writePacked_writeOutside (base := metaBase + offDenseToTail U w N)
-    (k := globalPtrBits N) (val := val) hw hr (lo := metaBase + offDenseToTail U w N)
-    (hi := metaBase + offCompItems U w N) le_rfl (by wram_omega) mem
-  have ⟨h0, h1, h2, _⟩ := offComp_mono U w N
-  exact ⟨readPacked_writePacked_bounded hw hr hval mem,
-    compLmAt_congr hw (hw_out.eq_on_disjoint (Or.inr (by omega))),
-    packedView_writePacked_disjoint hw hr (Or.inl (by wram_omega)) mem,
-    packedView_writePacked_disjoint hw hr (Or.inl (by wram_omega)) mem,
-    compQuotAt_congr hw fun a ha => hw_out.eq_outside a (by omega),
-    compValAt_congr hw fun a ha => hw_out.eq_outside a (by omega), hw_out.eq_outside⟩
+  have ⟨_, h1, h2, _⟩ := offComp_mono U w N
+  obtain ⟨hupd, hlm, hgm, htd, _, hq, hv, hout⟩ :=
+    writeCompPtrSlice_frame (itemBase := itemBase) (U := U) (V := V) (m_items := m_items)
+      (offDenseToTail U w N) (offCompItems U w N) hw hitem hr hval (by omega) (by wram_omega)
+      le_rfl mem
+  exact ⟨hupd, hlm, hgm (Or.inl h2), htd (Or.inl le_rfl), hq, hv, hout⟩
 
 /-- Writing a dense quotient at `itemBase` (`metaBase + offCompItems ≤ itemBase`) preserves all
 metadata views at `metaBase`. -/
@@ -834,200 +858,68 @@ theorem validProg_writeCompValGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) ×
   fun hm => validHistory_writeCompValGen hm.1 h
 
 theorem validProg_copyCompItemGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : CopyCompItemPre w d s) : ValidProg w 0 s (copyCompItemGenProg d) := by
-  rcases d with ⟨⟨cp, itemBase⟩, ⟨src, dst⟩⟩
-  obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hsrc, hdst⟩ := h
-  have henv : ∀ s' : Memory.State, s'.frontier = s.frontier →
-      CompItemEnv w (mkCompParams U V w N) itemBase m_items s' :=
-    fun s' hs' => ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hs' ▸ hfr⟩
-  unfold copyCompItemGenProg
-  refine validProg_bind (validProg_readCompQuotGen ⟨m_items, henv s rfl, hsrc⟩) ?_
-  rw [clientState_readCompQuotGenProg]
-  refine validProg_bind (validProg_readCompValGen ⟨m_items, henv s rfl, hsrc⟩) ?_
-  rw [clientState_readCompValGenProg]
-  refine validProg_bind (validProg_writeCompQuotGen ⟨m_items, henv s rfl, hdst⟩) ?_
-  exact validProg_writeCompValGen ⟨m_items, henv _ (by rw [clientState_writeCompQuotGenProg]), hdst⟩
+    (h : CopyCompItemPre w d s) : ValidProg w 0 s (copyCompItemGenProg d) :=
+  fun hm => validHistory_copyCompItemGen hm.1 h
 
 theorem validProg_clearCompItemGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : ReadCompQuotPre w d s) : ValidProg w 0 s (clearCompItemGenProg d) := by
-  rcases d with ⟨⟨cp, itemBase⟩, idx⟩
-  obtain ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩ := h
-  unfold clearCompItemGenProg; simp only [pure_bind]
-  refine validProg_bind
-    (validProg_writeCompQuotGen ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hidx⟩) ?_
-  exact validProg_writeCompValGen ⟨m_items, ⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    by rw [clientState_writeCompQuotGenProg]; exact hfr⟩, hidx⟩
+    (h : ReadCompQuotPre w d s) : ValidProg w 0 s (clearCompItemGenProg d) :=
+  fun hm => validHistory_clearCompItemGen hm.1 h
 
 theorem validProg_readCompLMGen (c : Fin 9) {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompLMPre w d s) : ValidProg w 0 s (readCompLMGenProg c d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, idx⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro _
-  unfold readCompLMGenProg readPackedGenProg
-  simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
-  have hmul : (c.val + 1) * lmSubWords N w ≤ 9 * lmSubWords N w :=
-    Nat.mul_le_mul_right _ c.isLt
-  rw [Nat.add_one_mul] at hmul
-  refine validHistory_readPackedProg (N := totalMicroBuckets N) hw hidx ?_
-  unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLMSub offCompLM lmSubWords at *
-  omega
+    (h : CompLMPre w d s) : ValidProg w 0 s (readCompLMGenProg c d) :=
+  fun _ => validHistory_readCompLMGen c h
 
 theorem validProg_writeCompLMGen (c : Fin 9) {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ}
-    {s : Memory.State} (h : WriteCompLMPre w d s) : ValidProg w 0 s (writeCompLMGenProg c d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro hm
-  unfold writeCompLMGenProg; simp only [pure_bind, cpOffLMSub_mk, cpLmBits_mk, cpW_mk]
-  have hmul : (c.val + 1) * lmSubWords N w ≤ 9 * lmSubWords N w :=
-    Nat.mul_le_mul_right _ c.isLt
-  rw [Nat.add_one_mul] at hmul
-  refine validHistory_writePackedCompGen hm.1 ⟨totalMicroBuckets N, hw, rfl,
-    effBucketPosBits_le_of_lt_pow hnU hU, hidx, ?_⟩
-  unfold offCompItems offDenseToTail offTailToDense offCompGM offCompLMSub offCompLM lmSubWords at *
-  omega
+    {s : Memory.State} (h : WriteCompLMPre w d s) : ValidProg w 0 s (writeCompLMGenProg c d) :=
+  fun hm => validHistory_writeCompLMGen c hm.1 h
 
 theorem validProg_readCompGMGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompGMPre w d s) : ValidProg w 0 s (readCompGMGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, idx⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro _
-  unfold readCompGMGenProg readPackedGenProg
-  simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := globalMetaLen N) hw hidx ?_
-  unfold offCompItems offDenseToTail offTailToDense at *
-  omega
+    (h : CompGMPre w d s) : ValidProg w 0 s (readCompGMGenProg d) :=
+  fun _ => validHistory_readCompGMGen h
 
 theorem validProg_writeCompGMGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
-    (h : WriteCompGMPre w d s) : ValidProg w 0 s (writeCompGMGenProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, idx⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hidx⟩ := h
-  intro hm
-  unfold writeCompGMGenProg; simp only [pure_bind, cpOffGM_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedCompGen hm.1 ⟨globalMetaLen N, hw, rfl,
-    globalPtrBits_le_of_lt_pow hnU hU, hidx, ?_⟩
-  unfold offCompItems offDenseToTail offTailToDense at *; omega
+    (h : WriteCompGMPre w d s) : ValidProg w 0 s (writeCompGMGenProg d) :=
+  fun hm => validHistory_writeCompGMGen hm.1 h
 
 theorem validProg_readCompTDGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompTDGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, t⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, ht⟩ := h
-  intro _
-  unfold readCompTDGenProg readPackedGenProg
-  simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := maxTailItems N) hw ht ?_
-  unfold offCompItems offDenseToTail at *
-  omega
+    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompTDGenProg d) :=
+  fun _ => validHistory_readCompTDGen h
 
 theorem validProg_writeCompTDGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
-    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompTDGenProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, t⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, ht⟩ := h
-  intro hm
-  unfold writeCompTDGenProg; simp only [pure_bind, cpOffTD_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedCompGen hm.1 ⟨maxTailItems N, hw, rfl,
-    globalPtrBits_le_of_lt_pow hnU hU, ht, ?_⟩
-  unfold offCompItems offDenseToTail at *; omega
+    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompTDGenProg d) :=
+  fun hm => validHistory_writeCompTDGen hm.1 h
 
 theorem validProg_readCompDTGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompDTGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, r⟩
-  obtain ⟨⟨U, V, N, hw, _hN, _hnU, _hU, _hV, rfl, hfr⟩, hr⟩ := h
-  intro _
-  unfold readCompDTGenProg readPackedGenProg
-  simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_readPackedProg (N := maxTailItems N) hw hr ?_
-  unfold offCompItems at *
-  omega
+    (h : CompTailMapPre w d s) : ValidProg w 0 s (readCompDTGenProg d) :=
+  fun _ => validHistory_readCompDTGen h
 
 theorem validProg_writeCompDTGen {w : ℕ} {d : ((CompParams × ℕ) × ℕ) × ℕ} {s : Memory.State}
-    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompDTGenProg d) := by
-  rcases d with ⟨⟨⟨cp, metaBase⟩, r⟩, val⟩
-  obtain ⟨⟨U, V, N, hw, _hN, hnU, hU, _hV, rfl, hfr⟩, hr⟩ := h
-  intro hm
-  unfold writeCompDTGenProg; simp only [pure_bind, cpOffDT_mk, cpGmBits_mk, cpW_mk]
-  refine validHistory_writePackedCompGen hm.1 ⟨maxTailItems N, hw, rfl,
-    globalPtrBits_le_of_lt_pow hnU hU, hr, ?_⟩
-  unfold offCompItems at *; omega
+    (h : WriteCompTailMapPre w d s) : ValidProg w 0 s (writeCompDTGenProg d) :=
+  fun hm => validHistory_writeCompDTGen hm.1 h
 
 theorem validProg_denseOfCircGen {w : ℕ} (d : CompParams × (ℕ × ℕ)) (s : Memory.State) :
-    ValidProg w 0 s (denseOfCircGenProg d) := by
-  rcases d with ⟨cp, ⟨b_win, c⟩⟩
-  intro _; dsimp only [denseOfCircGenProg]; simp only [pure_bind]; split_ifs <;> trivial
+    ValidProg w 0 s (denseOfCircGenProg d) :=
+  fun _ => validHistory_denseOfCircGen w d s
 
 theorem validProg_denseOfPhysGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
-    (h : DenseOfPhysPre w d s) : ValidProg w 0 s (denseOfPhysGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, g⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, _hg_lt, hb_cond⟩ := h
-  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
-    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  unfold denseOfPhysGenProg; simp only [pure_bind, cpBucketBits_mk, cpSlabSize_mk, cpNSubOne_mk]
-  refine validProg_ite (fun _ => validProg_pure g) (fun hb0 => ?_)
-  have hb_pos : 0 < bucketBits N := Nat.pos_of_ne_zero hb0
-  have h0_lt : 0 < globalMetaLen N := by unfold globalMetaLen; omega
-  refine validProg_bind (validProg_readCompGMGen ⟨henv, h0_lt⟩) ?_
-  rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
-  refine validProg_ite (fun _ => validProg_pure g) (fun hg_ge => ?_)
-  obtain ⟨ht_lt, _⟩ := (hb_cond hb_pos).2 hg_ge
-  refine validProg_bind (validProg_readCompTDGen ⟨henv, ht_lt⟩) ?_
-  rw [clientState_readCompTDGenProg]
-  exact validProg_denseOfCircGen _ _
+    (h : DenseOfPhysPre w d s) : ValidProg w 0 s (denseOfPhysGenProg d) :=
+  fun _ => validHistory_denseOfPhysGen h
 
 theorem validProg_winGrowRightGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinGrowRightPre w d s) : ValidProg w 0 s (winGrowRightGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt, _⟩ := h
-  have hM_pos : 0 < maxTailItems N := by simp only [cpMaxTail_mk] at hn_lt; omega
-  unfold winGrowRightGenProg; simp only [pure_bind, cpMaxTail_mk]
-  refine validProg_bind
-    (validProg_writeCompTDGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt⟩) ?_
-  exact validProg_writeCompDTGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    by rw [clientState_writeCompTDGenProg]; exact hfr⟩, Nat.mod_lt _ hM_pos⟩
+    (h : WinGrowRightPre w d s) : ValidProg w 0 s (winGrowRightGenProg d) :=
+  fun hm => validHistory_winGrowRightGen hm.1 h
 
 theorem validProg_winGrowLeftGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinGrowLeftPre w d s) : ValidProg w 0 s (winGrowLeftGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt, _⟩ := h
-  have hM_pos : 0 < maxTailItems N := by simp only [cpMaxTail_mk] at hn_lt; omega
-  unfold winGrowLeftGenProg; simp only [pure_bind, cpMaxTail_mk]
-  refine validProg_bind
-    (validProg_writeCompTDGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩, hn_lt⟩) ?_
-  exact validProg_writeCompDTGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    by rw [clientState_writeCompTDGenProg]; exact hfr⟩, Nat.mod_lt _ hM_pos⟩
-
-private theorem validProg_winShrinkSwap {w U V N metaBase c n : ℕ} {s : Memory.State}
-    (hw : 0 < w) (hN : 0 < N) (hnU : N ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
-    (hfr : metaBase + offCompItems U w N ≤ s.frontier)
-    (hc : c < maxTailItems N) (hn_lt : n < maxTailItems N)
-    (hdt_lt : compDTAt metaBase U w N s.mem c < maxTailItems N)
-    (htd_lt : compTDAt metaBase U w N s.mem n < maxTailItems N) :
-    ValidProg w 0 s (do
-      let t_rem ← readCompDTGenProg ((mkCompParams U V w N, metaBase), c)
-      let c_last ← readCompTDGenProg ((mkCompParams U V w N, metaBase), n)
-      writeCompTDGenProg (((mkCompParams U V w N, metaBase), t_rem), c_last)
-      writeCompDTGenProg (((mkCompParams U V w N, metaBase), c_last), t_rem)) := by
-  have henv : CompMetaEnv w (mkCompParams U V w N) metaBase s :=
-    ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr⟩
-  refine validProg_bind (validProg_readCompDTGen ⟨henv, hc⟩) ?_
-  rw [clientState_readCompDTGenProg, clientResult_readCompDTGenProg hc]
-  refine validProg_bind (validProg_readCompTDGen ⟨henv, hn_lt⟩) ?_
-  rw [clientState_readCompTDGenProg, clientResult_readCompTDGenProg hn_lt]
-  refine validProg_bind (validProg_writeCompTDGen ⟨henv, hdt_lt⟩) ?_
-  exact validProg_writeCompDTGen ⟨⟨U, V, N, hw, hN, hnU, hU, hV, rfl,
-    by rw [clientState_writeCompTDGenProg]; exact hfr⟩, htd_lt⟩
+    (h : WinGrowLeftPre w d s) : ValidProg w 0 s (winGrowLeftGenProg d) :=
+  fun hm => validHistory_winGrowLeftGen hm.1 h
 
 theorem validProg_winShrinkRightGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinShrinkRightPre w d s) : ValidProg w 0 s (winShrinkRightGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, _, hdt_lt, htd_lt⟩ := h
-  unfold winShrinkRightGenProg; simp only [pure_bind, cpMaxTail_mk]
-  exact validProg_winShrinkSwap hw hN hnU hU hV hfr (Nat.mod_lt _ (by omega)) hn_lt hdt_lt htd_lt
+    (h : WinShrinkRightPre w d s) : ValidProg w 0 s (winShrinkRightGenProg d) :=
+  fun hm => validHistory_winShrinkRightGen hm.1 h
 
 theorem validProg_winShrinkLeftGen {w : ℕ} {d : (CompParams × ℕ) × (ℕ × ℕ)} {s : Memory.State}
-    (h : WinShrinkLeftPre w d s) : ValidProg w 0 s (winShrinkLeftGenProg d) := by
-  rcases d with ⟨⟨cp, metaBase⟩, ⟨b_win, n_win⟩⟩
-  obtain ⟨U, V, N, hw, hN, hnU, hU, hV, rfl, hfr, hn_lt, _, hdt_lt, htd_lt⟩ := h
-  unfold winShrinkLeftGenProg; simp only [pure_bind, cpMaxTail_mk]
-  exact validProg_winShrinkSwap hw hN hnU hU hV hfr (Nat.mod_lt _ (by omega)) hn_lt hdt_lt htd_lt
+    (h : WinShrinkLeftPre w d s) : ValidProg w 0 s (winShrinkLeftGenProg d) :=
+  fun hm => validHistory_winShrinkLeftGen hm.1 h
 
 theorem validProg_readCompBucketCountGen {w : ℕ} {d : (CompParams × ℕ) × ℕ} {s : Memory.State}
     (h : ReadCompBucketCountPre w d s) : ValidProg w 0 s (readCompBucketCountGenProg d) := by
@@ -1062,12 +954,7 @@ theorem validProg_recoverOwnerBucketGen {w : ℕ} {d : (CompParams × ℕ) × �
   refine validProg_bind (validProg_readCompGMGen ⟨henv, h0_lt⟩) ?_
   rw [clientState_readCompGMGenProg, clientResult_readCompGMGenProg h0_lt]
   refine validProg_ite (fun hd_slab => ?_) (fun hd_ge => ?_)
-  · have hslab := hslot.multi_slab hb_pos
-    have hp_lt : idx_d / slabSize N < maxFullSlabs N := by
-      have h1 : idx_d / slabSize N < compGmAt metaBase U w N s.mem 0 :=
-        Nat.div_lt_of_lt_mul (by rwa [Nat.mul_comm])
-      have := hslab.nslabs_eq.trans_le hslab.nslabs_le; omega
-    have hidx := gmSlabOwnerBIdx_lt hb_pos hp_lt
+  · have hidx := gmSlabOwnerBIdx_div_lt hb_pos hslot hd_slab
     have heq : gmSlabMetaBase N + (idx_d / slabSize N + idx_d / slabSize N +
         (idx_d / slabSize N + idx_d / slabSize N)) = gmSlabOwnerBIdx N (idx_d / slabSize N) := by
       unfold gmSlabOwnerBIdx; omega

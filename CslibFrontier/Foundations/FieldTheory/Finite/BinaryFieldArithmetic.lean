@@ -81,10 +81,8 @@ private theorem mk_polyOfBits_word {w : ℕ} (hw : w ≠ 0) (a : List Bool) :
     AdjoinRoot.mk (leastIrreducible w)
         (polyOfBits (List.ofFn fun i : Fin w => a.getD i false)) =
       fieldOfBits (basis hw) a := by
-  rw [← AdjoinRoot.aeval_eq, aeval_polyOfBits, List.length_ofFn, Finset.sum_range,
-    fieldOfBits, ofBits]
-  exact Finset.sum_congr rfl fun i _ => by
-    rw [basis_apply, List.getD_eq_getElem _ _ (by simp), List.getElem_ofFn]
+  rw [← AdjoinRoot.aeval_eq, ← fieldOfBits_eq_aeval_of_powers _ _ (basis_apply hw) (by simp)]
+  simp [fieldOfBits, ofBits]
 
 /-- The table-free algorithm computes multiplication in the same power basis as
 `fieldMul (fieldTable w)`. -/

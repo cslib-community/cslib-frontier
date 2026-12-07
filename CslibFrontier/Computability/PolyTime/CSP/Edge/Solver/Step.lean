@@ -30,36 +30,9 @@ namespace Cslib.Complexity.CSP.EdgeSolver.Program
 open Cslib.Logic.PL Cslib.Logic.PL.CSP Turing.MultiTapeTM
 open EdgeAugmenting (WalkCode encWalkCode)
 open EdgeForest (MeetingCode encMeetingCode)
+open scoped Cslib.Complexity.CSP.EdgeForest Cslib.Complexity.CSP.EdgeSolver.NativeForest
 
-private theorem poly_parent : ComputableInPolyTime Frame.parent encFrame EdgeForest.encInput :=
-  encFrame_parent_deg.computableInPolyTime
-private theorem poly_cycle : ComputableInPolyTime Frame.cycle encFrame encWalkCode :=
-  encFrame_cycle_deg.computableInPolyTime
-private theorem poly_inputMk : ComputableInPolyTime
-    (fun p : CSP Table ℕ × List Bool => EdgeForest.Input.mk p.1 p.2)
-    EdgeForest.encInputFields EdgeForest.encInput := EdgeForest.encInput_mk_deg.computableInPolyTime
-private theorem poly_frameMk : ComputableInPolyTime
-    (fun p : EdgeForest.Input × WalkCode => Frame.mk p.1 p.2) encFrameFields encFrame :=
-  encFrame_mk_deg.computableInPolyTime
-private theorem poly_prepare : ComputableInPolyTime NativeForest.BlossomCode.prepare
-    NativeForest.encBlossomCode encWalkCode :=
-  NativeForest.encBlossomCode_prepare_deg.computableInPolyTime
-private theorem poly_blossomCycle : ComputableInPolyTime NativeForest.BlossomCode.cycle
-    NativeForest.encBlossomCode encWalkCode :=
-  NativeForest.encBlossomCode_cycle_deg.computableInPolyTime
-private theorem poly_flatten : ComputableInPolyTime (List.flatten (α := Bool))
-    (encList (encList encBool)) (encList encBool) := by
-  change ComputableInPolyTime (fun xs : List (List Bool) => xs.flatten)
-    (encList (encList encBool)) (encList encBool)
-  simpa only [List.flatten_eq_flatMap] using
-    ComputableInPolyTime.flatMapWithInput
-      (f := fun (_ : List (List Bool)) => (id : List Bool → List Bool))
-      (ComputableInPolyTime.id' (encIn := encList (encList encBool)))
-      (ComputableInPolyTime.snd _ _)
-
-attribute [local fun_prop] EdgeForest.encInput_body_polyTime EdgeForest.encInput_labels_polyTime
-  poly_parent poly_cycle poly_inputMk poly_frameMk
-  poly_prepare poly_blossomCycle poly_flatten NativeWalk.computableInPolyTime_flipWith
+attribute [local fun_prop] NativeWalk.computableInPolyTime_flipWith
   NativeWalk.computableInPolyTime_edgesWith NativeWalk.computableInPolyTime_internalWith
   Contraction.computableInPolyTime_contractWith Contraction.computableInPolyTime_referenceRowsWith
 
@@ -121,25 +94,10 @@ private theorem poly_liftWith {α : Type} {e : α ↪ List Bool}
       (encSilentOption (encList encBool)) := by
   simpa only [Function.comp_def] using computableInPolyTime_lift.comp (hf.prod hb)
 
-private theorem poly_current : ComputableInPolyTime State.current encState EdgeForest.encInput :=
-  encState_current_deg.computableInPolyTime
-private theorem poly_frames : ComputableInPolyTime State.frames encState (encList encFrame) :=
-  encState_frames_deg.computableInPolyTime
-private theorem poly_budget : ComputableInPolyTime State.budget encState encUnary :=
-  encState_budget_deg.computableInPolyTime
-private theorem poly_status : ComputableInPolyTime State.status encState
-    (encSilentOption (encSilentOption (encList encBool))) :=
-      encState_status_deg.computableInPolyTime
-private theorem poly_stateMk : ComputableInPolyTime
-    (fun p : EdgeForest.Input × List Frame × ℕ × Option (Option (List Bool)) =>
-      State.mk p.1 p.2.1 p.2.2.1 p.2.2.2) encStateFields encState :=
-  encState_mk_deg.computableInPolyTime
-
 private def stopped (state : State) (budget : ℕ) : State :=
   ⟨state.current, [], budget, some none⟩
 
-attribute [local fun_prop] poly_current poly_frames poly_budget poly_status poly_stateMk
-  poly_pushWith poly_augmentWith poly_liftWith
+attribute [local fun_prop] poly_pushWith poly_augmentWith poly_liftWith
 
 private def eventStep (state : State) (result : EdgeForest.ResultCode) : State :=
   result.elim (fun _ => stopped state (state.budget - 1)) fun event =>
@@ -172,28 +130,13 @@ private def next (state : State) : State :=
         ⟨frame.parent, state.frames.tail, state.budget, some (lift frame bits)⟩)
 
 private theorem poly_next : ComputableInPolyTime next encState encState := by
-  have hrun : ComputableInPolyTime
-      (fun state : State =>
-        if state.budget = 0 then stopped state 0 else
-          (EdgeForest.run state.current).elim
-            (stopped state (state.budget - 1)) (eventStep state)) encState encState := by
-    unfold stopped
-    fun_prop
-  unfold next
-  apply ComputableInPolyTime.optionElimWithInput poly_status hrun
-  apply ComputableInPolyTime.optionElimWithInput
-    (ComputableInPolyTime.snd encState (encSilentOption (encList encBool)))
-    (show ComputableInPolyTime
-      (fun p : State × Option (List Bool) => stopped p.1 p.1.budget)
-      (encProd encState (encSilentOption (encList encBool))) encState from by
-        unfold stopped; fun_prop)
-  apply ComputableInPolyTime.optionElimWithInput
-    (show ComputableInPolyTime
-      (fun p : (State × Option (List Bool)) × List Bool => p.1.1.frames.head?)
-      (encProd (encProd encState (encSilentOption (encList encBool))) (encList encBool))
-      (encSilentOption encFrame) from by fun_prop)
-    (by fun_prop)
-  fun_prop
+  unfold next stopped
+  refine ComputableInPolyTime.optionElimWithInput (encB := encSilentOption (encList encBool))
+    (by fun_prop) (by fun_prop) ?_
+  refine ComputableInPolyTime.optionElimWithInput (encB := encList encBool)
+    (by fun_prop) (by fun_prop) ?_
+  exact ComputableInPolyTime.optionElimWithInput (encB := encFrame)
+    (by fun_prop) (by fun_prop) (by fun_prop)
 
 private theorem next_eq (state : State) : next state = step state := by
   rcases state with ⟨input, frames, budget, status⟩

@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.LogSpaceDerandomization.ScheduledFineProductMean
+import CslibFrontier.Computability.LogSpaceDerandomization.FineProductMean
 
 /-!
 # True mass of omitted fine bins

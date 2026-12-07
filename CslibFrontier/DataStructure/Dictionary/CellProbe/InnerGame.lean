@@ -507,11 +507,6 @@ private theorem slotPerm_ins {n : ℕ} (t₀ m : ℕ) (ht : t₀ + m ≤ n)
     slotPerm t₀ m ht α β ⟨n + t₀ + r.val, by omega⟩ = ⟨n + t₀ + (β r).val, by omega⟩ :=
   Equiv.Perm.viaEmbedding_apply (Equiv.sumCongr α β) (slotEmb t₀ m ht) (Sum.inr r)
 
-private theorem slotPerm_symm {n : ℕ} (t₀ m : ℕ) (ht : t₀ + m ≤ n)
-    (α β : Equiv.Perm (Fin m)) :
-    (slotPerm t₀ m ht α β).symm = slotPerm t₀ m ht α.symm β.symm :=
-  (map_inv (Equiv.Perm.viaEmbeddingHom (slotEmb t₀ m ht)) (Equiv.sumCongr α β)).symm
-
 private theorem slotPerm_mem_Ico {n : ℕ} (t₀ m : ℕ) (ht : t₀ + m ≤ n)
     (α β : Equiv.Perm (Fin m)) {L R : ℕ}
     (h₁ : (∀ r : Fin m, L ≤ t₀ + r.val ∧ t₀ + r.val < R) ∨
@@ -1000,23 +995,14 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       exact PMF.toReal_map_apply_equiv μ g_ot hfV_inv.toPerm eβ₁ (hμ_inv _) (fun ⟨_, _⟩ => rfl) _
     have hslot_eq (o₁ o₂ : ObsT) (tgt : TgtT) : (q (o₂, tgt)).toReal = (q (o₁, tgt)).toReal := by
       let α := o₂.2.trans o₁.2.symm; let β := o₂.1.trans o₁.1.symm
-      let slSeed (γp : Equiv.Perm (Fin (2 * n))) (s : HardKeyValSeed U V n) :
-          HardKeyValSeed U V n :=
-        ⟨((liftDelPerm s.delPerm).symm.trans (γp.trans (liftDelPerm s.delPerm))).toEmbedding.trans
-          s.keys, s.kv, s.delPerm⟩
-      have hsl_pk (γp : Equiv.Perm (Fin (2 * n))) (s : HardKeyValSeed U V n) :
-          (slSeed γp s).permKeyEmb = γp.toEmbedding.trans s.permKeyEmb :=
-        Function.Embedding.ext fun i => by
-          change s.keys ((liftDelPerm s.delPerm) (γp
-            ((liftDelPerm s.delPerm).symm ((liftDelPerm s.delPerm) i)))) = _
-          rw [Equiv.symm_apply_apply]; rfl
-      have hsl_inv (γp : Equiv.Perm (Fin (2 * n))) (s : HardKeyValSeed U V n) :
-          slSeed γp.symm (slSeed γp s) = s :=
-        HardKeyValSeed.ext (Function.Embedding.ext fun i => by
-          change s.keys ((liftDelPerm s.delPerm) (γp
-            ((liftDelPerm s.delPerm).symm ((liftDelPerm s.delPerm)
-              (γp.symm ((liftDelPerm s.delPerm).symm i)))))) = s.keys i
-          rw [Equiv.symm_apply_apply, Equiv.apply_symm_apply, Equiv.apply_symm_apply]) rfl rfl
+      let coordinates := HardKeyValSeed.permKeyEquiv U V n
+      let slots := slotPerm t₀ m ht₀ α β
+      let reorder := ((slots.symm.embeddingCongr (Equiv.refl (Fin U))).prodCongr
+        (Equiv.refl (Equiv.Perm (Fin n)))).prodCongr (Equiv.refl (Fin U → Fin V))
+      let eSeed := (coordinates.trans reorder).trans coordinates.symm
+      have hsl_pk (s : HardKeyValSeed U V n) :
+          (eSeed s).permKeyEmb = (slotPerm t₀ m ht₀ α β).toEmbedding.trans s.permKeyEmb :=
+        congrArg (fun x => x.1.1) (coordinates.apply_symm_apply (reorder (coordinates s)))
       have hdel_s (α' β' : Equiv.Perm (Fin m)) (pk : Fin (2 * n) ↪ Fin U) :
           pkeyDelEmb ((slotPerm t₀ m ht₀ α' β').toEmbedding.trans pk) t₀ m ht₀ =
             α'.toEmbedding.trans (pkeyDelEmb pk t₀ m ht₀) :=
@@ -1031,20 +1017,12 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
           simp only [pkeyInsEmb, Function.Embedding.trans_apply, offsetEmb_apply,
             Equiv.coe_toEmbedding]
           exact congrArg pk (slotPerm_ins t₀ m ht₀ α' β' r)
-      have hFs_sl (α' β' : Equiv.Perm (Fin m)) (s : HardKeyValSeed U V n) {B : Finset (Fin U)}
-          (hB : B ∈ F_s s) : B ∈ F_s (slSeed (slotPerm t₀ m ht₀ α' β') s) := by
-        rw [hFs_eq] at hB ⊢; rw [hsl_pk]
-        obtain ⟨hBp, hBi⟩ := Finset.mem_filter.mp hB
-        exact Finset.mem_filter.mpr ⟨by rwa [hslot_pool α' β'],
-          by rw [hins_s α' β', image_perm_trans]; exact hBi⟩
-      let eΩ₂ : Ω ≃ Ω :=
-        { toFun := fun ⟨s, ⟨B, hB⟩⟩ =>
-            ⟨slSeed (slotPerm t₀ m ht₀ α β) s, ⟨B, hFs_sl α β s hB⟩⟩
-          invFun := fun ⟨s, ⟨B, hB⟩⟩ =>
-            ⟨slSeed (slotPerm t₀ m ht₀ α.symm β.symm) s, ⟨B, hFs_sl α.symm β.symm s hB⟩⟩
-          left_inv := fun ⟨s, _⟩ => omega_ext (by rw [← slotPerm_symm]; exact hsl_inv _ s) rfl
-          right_inv := fun ⟨s, _⟩ => omega_ext (by
-            simpa [slotPerm_symm] using hsl_inv (slotPerm t₀ m ht₀ α β).symm s) rfl }
+      have hFs_sl (s : HardKeyValSeed U V n) : F_s (eSeed s) = F_s s := by
+        rw [hFs_eq, hFs_eq, hsl_pk]
+        dsimp only [F_pk]
+        rw [hslot_pool α β, hins_s α β, image_perm_trans]
+      let eΩ₂ : Ω ≃ Ω := Equiv.sigmaCongr eSeed fun s =>
+        Equiv.subtypeEquivRight fun B => by rw [hFs_sl s]
       let eβ₂ : (ObsT × TgtT) ≃ (ObsT × TgtT) :=
         Equiv.prodCongr (Equiv.prodCongr (Equiv.mulRight β) (Equiv.mulRight α)) (Equiv.refl TgtT)
       have hcomm (ω : Ω) : g_ot (eΩ₂ ω) = eβ₂ (g_ot ω) := by
@@ -1056,18 +1034,18 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
             (Or.inl fun _ => by omega) (Or.inr fun _ => by omega)) s.permKeyEmb
         have hc_eq : cfg (eΩ₂ ⟨s, ⟨B, hB⟩⟩) = cfg ⟨s, ⟨B, hB⟩⟩ := by
           refine InnerKeyConfig.ext ?_ ?_ ?_ rfl
-          · change pkeyActive (slSeed _ s).permKeyEmb t₀ _ = _; rw [hsl_pk, hact_s]
-          · change Finset.univ.image (pkeyDelEmb (slSeed _ s).permKeyEmb t₀ m ht₀) = _
+          · change pkeyActive (eSeed s).permKeyEmb t₀ _ = _; rw [hsl_pk, hact_s]
+          · change Finset.univ.image (pkeyDelEmb (eSeed s).permKeyEmb t₀ m ht₀) = _
             rw [hsl_pk, hdel_s, image_perm_trans]
-          · change Finset.univ.image (pkeyInsEmb (slSeed _ s).permKeyEmb t₀ m ht₀) = _
+          · change Finset.univ.image (pkeyInsEmb (eSeed s).permKeyEmb t₀ m ht₀) = _
             rw [hsl_pk, hins_s, image_perm_trans]
         refine Prod.ext (Prod.ext ?_ ?_) (innerTarget_mk_eq hc_eq fun _ _ => rfl)
-        · change (embSetPermEquiv (Fin U) m (segInsertedKeys (slSeed _ s).keys t₀ m ht₀)).2 =
+        · change (embSetPermEquiv (Fin U) m (segInsertedKeys (eSeed s).keys t₀ m ht₀)).2 =
             β.trans (embSetPermEquiv (Fin U) m (segInsertedKeys s.keys t₀ m ht₀)).2
           rw [segInsertedKeys_eq_pkeyInsEmb, segInsertedKeys_eq_pkeyInsEmb, hsl_pk, hins_s,
             embSetPermEquiv_perm_trans]
         · change (embSetPermEquiv (Fin U) m
-              (segDeletedKeys (slSeed _ s).keys s.delPerm t₀ m ht₀)).2 =
+              (segDeletedKeys (eSeed s).keys (eSeed s).delPerm t₀ m ht₀)).2 =
             α.trans (embSetPermEquiv (Fin U) m (segDeletedKeys s.keys s.delPerm t₀ m ht₀)).2
           rw [segDeletedKeys_eq_pkeyDelEmb, segDeletedKeys_eq_pkeyDelEmb, hsl_pk, hdel_s,
             embSetPermEquiv_perm_trans]
@@ -1080,32 +1058,31 @@ private theorem prob_innerPool_eq_le {U V n t₀ m g cells w : ℕ} {γ R t : �
       obtain ⟨τ, rfl⟩ := exists_perm_innerKeyConfig c₁ c₂
       let unSeed (τ' : Equiv.Perm (Fin U)) (s : HardKeyValSeed U V n) : HardKeyValSeed U V n :=
         ⟨s.keys.trans τ'.toEmbedding, s.kv ∘ τ'.symm, s.delPerm⟩
-      have hFs_u (τ' : Equiv.Perm (Fin U)) (s : HardKeyValSeed U V n) {B : Finset (Fin U)}
-          (hB : B ∈ F_s s) : B.map τ'.toEmbedding ∈ F_s (unSeed τ' s) := by
-        rw [hFs_eq] at hB ⊢
-        change B.map τ'.toEmbedding ∈ F_pk (s.permKeyEmb.trans τ'.toEmbedding)
-        obtain ⟨hBp, hBi⟩ := Finset.mem_filter.mp hB
-        obtain ⟨hBsub, hBc⟩ := Finset.mem_powersetCard.mp hBp
-        have himg : Finset.univ.image (pkeyInsEmb (s.permKeyEmb.trans τ'.toEmbedding) t₀ m ht₀) =
-            (Finset.univ.image (pkeyInsEmb s.permKeyEmb t₀ m ht₀)).map τ'.toEmbedding := by
+      let eSeed : Equiv.Perm (HardKeyValSeed U V n) :=
+        { toFun := unSeed τ, invFun := unSeed τ.symm,
+          left_inv := fun s => by ext i <;> simp [unSeed]
+          right_inv := fun s => by ext i <;> simp [unSeed] }
+      have hFs_u (s : HardKeyValSeed U V n) (B : Finset (Fin U)) :
+          B ∈ F_s s ↔ τ.finsetCongr B ∈ F_s (eSeed s) := by
+        rw [hFs_eq, hFs_eq]
+        change B ∈ F_pk s.permKeyEmb ↔ B.map τ.toEmbedding ∈
+          F_pk (s.permKeyEmb.trans τ.toEmbedding)
+        have himg : Finset.univ.image (pkeyInsEmb (s.permKeyEmb.trans τ.toEmbedding) t₀ m ht₀) =
+            (Finset.univ.image (pkeyInsEmb s.permKeyEmb t₀ m ht₀)).map τ.toEmbedding := by
           rw [Finset.map_eq_image, Finset.image_image]; rfl
-        refine Finset.mem_filter.mpr ⟨Finset.mem_powersetCard.mpr
-          ⟨by rw [huniv_pool]; exact Finset.map_subset_map.mpr hBsub, by simp [hBc]⟩, ?_⟩
-        rw [himg, ← Finset.map_inter, Finset.card_map, hBi]
-      let eΩ₃ : Ω ≃ Ω :=
-        { toFun := fun ⟨s, ⟨B, hB⟩⟩ => ⟨unSeed τ s, ⟨B.map τ.toEmbedding, hFs_u τ s hB⟩⟩
-          invFun := fun ⟨s, ⟨B, hB⟩⟩ =>
-            ⟨unSeed τ.symm s, ⟨B.map τ.symm.toEmbedding, hFs_u τ.symm s hB⟩⟩
-          left_inv := fun ⟨s, _⟩ => omega_ext (by ext i <;> simp [unSeed]) (by ext x; simp)
-          right_inv := fun ⟨s, _⟩ => omega_ext (by ext i <;> simp [unSeed]) (by ext x; simp) }
+        simp only [F_pk, huniv_pool, himg, Finset.mem_filter, Finset.mem_powersetCard,
+          Finset.card_map, ← Finset.map_inter, Finset.map_subset_map]
+      let eΩ₃ : Ω ≃ Ω := Equiv.sigmaCongr eSeed fun s =>
+        τ.finsetCongr.subtypeEquiv (hFs_u s)
       let eCfg : InnerKeyConfig U n m g ≃ InnerKeyConfig U n m g :=
         { toFun := InnerKeyConfig.perm τ, invFun := InnerKeyConfig.perm τ.symm
           left_inv := fun c => by ext <;> simp [InnerKeyConfig.perm]
           right_inv := fun c => by ext <;> simp [InnerKeyConfig.perm] }
       have hcomm_c (ω : Ω) : cfg (eΩ₃ ω) = eCfg (cfg ω) := by
         rcases ω with ⟨s, ⟨B, hB⟩⟩
+        change cfg ⟨unSeed τ s, ⟨τ.finsetCongr B, (hFs_u s B).mp hB⟩⟩ = _
         refine InnerKeyConfig.ext ?_ ?_ ?_ rfl <;> ext x <;>
-          simp [cfg, cfgOfPk, eΩ₃, eCfg, unSeed, InnerKeyConfig.perm, pkeyActive, pkeyDelEmb,
+          simp [cfg, cfgOfPk, eCfg, unSeed, InnerKeyConfig.perm, pkeyActive, pkeyDelEmb,
             pkeyInsEmb, HardKeyValSeed.permKeyEmb, ← Equiv.eq_symm_apply]
       exact PMF.toReal_map_apply_equiv μ cfg eΩ₃ eCfg (hμ_inv _) hcomm_c c₁
     have hmul_cfg (o₀ : ObsT) (c₀ : InnerKeyConfig U n m g) (v₀ : ↥(c₀.K ∪ c₀.B) → Fin V) :

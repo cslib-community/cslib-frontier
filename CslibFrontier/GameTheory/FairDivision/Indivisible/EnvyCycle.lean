@@ -255,7 +255,9 @@ their bundles. -/
     left_inv := hright
     right_inv := fun x => hf_inj (hright (g x)) }
 
-private theorem envyCyclePerm_spec (hn : 0 < n) (A : BundleAllocation n m)
+/-- Every agent either stays fixed or strictly improves under `envyCyclePerm`, and at least one
+agent moves along a directed envy cycle. -/
+theorem envyCyclePerm_spec (hn : 0 < n) (A : BundleAllocation n m)
     (hno : ¬ (Finset.univ.filter fun s => V.IsUnenvied A s).Nonempty) :
     (∀ x : Fin n, V.envyCyclePerm hn A hno x = x ∨ V.envies A x (V.envyCyclePerm hn A hno x)) ∧
       ∃ x₀ : Fin n, V.envyCyclePerm hn A hno x₀ ≠ x₀ := by

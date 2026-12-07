@@ -8,10 +8,7 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontierTests.Logics.Propositional.VeriPBSolxShrunkFixtures
--- `import all`: the kernel evaluates the parsers and checkers of `Text` and the step `stepTop` of
--- `Redundance`, whose bodies are not exposed, to decide the acceptance of the fixtures.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
+import CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Decided clients of the enumeration count with shrunk variables (`solx x1 *x2 ;`, VeriPB at
 revision `f50be284`, beyond the VeriPB/CakePB documentation of 22 June 2026 and CakePB): the

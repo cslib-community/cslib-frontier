@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Logics.Propositional.Algebraic.Boolean
 import CslibFrontier.Foundations.BooleanAnalysis.AffineDegree
+import CslibFrontier.Foundations.BooleanAnalysis.Mobius
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.PolynomialEvaluationBounds
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Composition
@@ -35,14 +36,35 @@ polynomial has no polynomial calculus refutation of degree `⌈n/2⌉`. Here thi
 `cᵢ`, the system is refutable in degree `n + 1` by completeness
 (`Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_iff`), so this is a genuine degree lower bound.
 
-For unit weights `c = 1`, `Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_one` extends the
-variable-splitting argument of Section 4, Theorem 4.2 of the author manuscript of
-[ImpagliazzoPudlakSgall1999] (numbered Theorem 3.2 in ECCC TR97-042) to arbitrary fields `F` and
-arbitrary field elements `m` satisfying `∀ j ≤ n, (j : F) ≠ m`. (The manuscript's proof uses
-`m ∉ {0, …, n}` in the field; a literal reading of the printed characteristic comparison can admit
-satisfiable instances such as `m = 4`, `n = 1` in `𝔽₃`. Stating `∀ j ≤ n, (j : F) ≠ m` directly
-and handling repeated roots via coprimality and degree-bounded Euclidean reduction yields a
-refutation of degree at most `⌈n/2⌉ + 1`, and `0` when `n = 0`, over every field `F`.)
+For unit weights `c = 1` and `m ∉ {0, …, n}`, this file also formalizes:
+
+* **Matching polynomial calculus upper bound**
+  (`Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_one`):
+  extending the variable-splitting argument of Section 4, Theorem 4.2 of the author manuscript of
+  [ImpagliazzoPudlakSgall1999] (numbered Theorem 3.2 in ECCC TR97-042) to arbitrary fields `F` and
+  arbitrary field elements `m` satisfying `∀ j ≤ n, (j : F) ≠ m`. (The manuscript's proof uses
+  `m ∉ {0, …, n}` in the field; a literal reading of the printed characteristic comparison can
+  admit satisfiable instances such as `m = 4`, `n = 1` in `𝔽₃`. Stating `∀ j ≤ n, (j : F) ≠ m`
+  directly and handling repeated roots via coprimality and degree-bounded Euclidean reduction
+  yields a refutation of degree at most `⌈n/2⌉ + 1`, and `0` when `n = 0`, over every field `F`.)
+  Combining with the lower bound pins the exact PC degree threshold to `⌈n/2⌉ + 1` whenever
+  `n ≥ 1` and `⌈n/2⌉! ≠ 0` (`Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_one_iff`).
+* **Cube-inverse degree lower bound and exact static Nullstellensatz threshold**
+  (`Cslib.Logic.PL.Algebraic.card_le_totalDegree_of_eval_mul_subsetSumPoly_one`,
+  `Cslib.Logic.PL.NS.not_refutableInDegree_subsetSumPoly_one`,
+  `Cslib.Logic.PL.NS.refutableInDegree_subsetSumPoly_one_iff`):
+  over any field with `n! ≠ 0`, every polynomial `p` whose product with `m - ∑ Xᵢ` equals `1` on
+  the Boolean cube `{0, 1}ⁿ` has total degree at least `n` (Corollary 5.4 of
+  [ForbesShpilkaTzameretWigderson2021], §5.2 of ECCC TR16-098): the unique multilinear inverse on
+  the cube evaluates to `(m - |T|)⁻¹` at `1_T`, whose top subset Möbius coefficient equals
+  `n! / (m)_{n + 1} ≠ 0` (the opposite-sign counterpart of the Appendix B proof via
+  Proposition B.1 and Subclaim B.2 of ECCC TR16-098 for `∑ Xᵢ - β`). As a static Nullstellensatz
+  consequence, for `n ≥ 1` and every `m : F`, there is no Nullstellensatz refutation of degree at
+  most `n`; pairing this lower bound with degree-`n + 1` Nullstellensatz completeness pins the
+  exact NS threshold to `n + 1` when `m ∉ {0, …, n}`. Under `n ≥ 1`, `m ∉ {0, …, n}`, and the
+  respective factorial hypotheses (`⌈n/2⌉! ≠ 0` for PC, `n! ≠ 0` for NS), the exact thresholds are
+  `⌈n/2⌉ + 1` for PC and `n + 1` for NS, whose ratio approaches `2` as `n → ∞` (e.g., `3` vs. `5`
+  at `n = 4`, and both equal `2` at `n = 1`).
 
 The proof of the lower bound in Theorem 5.1 holds over every field in which `⌈n/2⌉!` is nonzero,
 so in characteristic zero and in every characteristic larger than `⌈n/2⌉`; the source states it
@@ -67,8 +89,10 @@ polynomials that agree on the cube with `L * r` for a function `r` of degree at 
 
 ## Main results
 
-* `Cslib.Logic.PL.Algebraic.isBoolSolution_subsetSumPoly_iff`: the `0/1` solutions are the subsets
-  summing to `m`.
+* `Cslib.Logic.PL.Algebraic.totalDegree_subsetSumPoly`: exact total degree `1` when some `cᵢ ≠ 0`.
+* `Cslib.Logic.PL.Algebraic.isBoolSolution_subsetSumPoly_iff`,
+  `Cslib.Logic.PL.Algebraic.isBoolSolution_subsetSumPoly_one_iff`: the `0/1` solutions are the
+  subsets summing to `m` (and for unit weights, subsets whose cardinality casts to `m`).
 * `Cslib.Logic.PL.PC.not_refutableInDegree_subsetSumPoly`: manuscript Theorem 5.1 of
   [ImpagliazzoPudlakSgall1999], extended to fields with `⌈n/2⌉! ≠ 0`.
 * `Cslib.Logic.PL.NS.not_refutableInDegree_subsetSumPoly`: the same bound for Nullstellensatz.
@@ -77,11 +101,21 @@ polynomials that agree on the cube with `L * r` for a function `r` of degree at 
 * `Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_one`: arbitrary-field extension of manuscript
   Theorem 4.2 (ECCC TR97-042 Theorem 3.2) of [ImpagliazzoPudlakSgall1999], giving a
   degree-`⌈n/2⌉ + 1` PC refutation for unit weights over every field when `m ∉ {0, …, n}`.
+* `Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_one_iff`: exact PC degree threshold
+  `⌈n/2⌉ + 1` for unit-weight subset sum when `n ≥ 1`, `m ∉ {0, …, n}`, and `⌈n/2⌉! ≠ 0`.
+* `Cslib.Logic.PL.Algebraic.card_le_totalDegree_of_eval_mul_subsetSumPoly_one`: Corollary 5.4 of
+  [ForbesShpilkaTzameretWigderson2021] (`n ≤ p.totalDegree` for any cube inverse `p` of
+  `m - ∑ Xᵢ` when `n! ≠ 0`).
+* `Cslib.Logic.PL.NS.not_refutableInDegree_subsetSumPoly_one`,
+  `Cslib.Logic.PL.NS.refutableInDegree_subsetSumPoly_one_iff`: static Nullstellensatz degree lower
+  bound (`> n`) and exact `n + 1` threshold for unit-weight subset sum when `n ≥ 1` and `n! ≠ 0`.
 
 ## References
 
 * [R. Impagliazzo, P. Pudlák, J. Sgall, *Lower bounds for the polynomial calculus and the Gröbner
   basis algorithm*][ImpagliazzoPudlakSgall1999]
+* [M. A. Forbes, A. Shpilka, I. Tzameret, A. Wigderson, *Proof complexity lower bounds from
+  algebraic circuit complexity*][ForbesShpilkaTzameretWigderson2021]
 -/
 
 open MvPolynomial Cslib.BitString
@@ -105,6 +139,22 @@ public theorem totalDegree_subsetSumPoly_le (c : ι → F) (m : F) :
   exact (totalDegree_mul _ _).trans (by
     rw [totalDegree_C, zero_add]; exact (totalDegree_monomial_le _ _).trans (by simp))
 
+/-- The subset-sum polynomial has exact degree `1` whenever some coefficient `c i₀` is nonzero. -/
+public theorem totalDegree_subsetSumPoly {c : ι → F} {i₀ : ι} (hi : c i₀ ≠ 0) (m : F) :
+    (subsetSumPoly c m).totalDegree = 1 := by
+  classical
+  refine le_antisymm (totalDegree_subsetSumPoly_le c m) ?_
+  have hmem : Finsupp.single i₀ 1 ∈ (subsetSumPoly c m).support := by
+    rw [mem_support_iff, subsetSumPoly, show (C m - ∑ i, C (c i) * X i).coeff (Finsupp.single i₀ 1)
+      = (C m).coeff (Finsupp.single i₀ 1) - (∑ i, C (c i) * X i).coeff (Finsupp.single i₀ 1)
+      from rfl, coeff_C, coeff_sum]
+    rw [ite_eq_right (Finsupp.single_ne_zero.2 one_ne_zero).symm, Finset.sum_eq_single i₀]
+    · simp [coeff_C_mul, coeff_X, hi]
+    · intro j _ hji
+      simp [coeff_C_mul, coeff_X, Finsupp.single_eq_single_iff, hji]
+    · intro h; exact absurd (Finset.mem_univ i₀) h
+  simpa using le_totalDegree hmem
+
 /-- The `0/1` solutions of the subset-sum polynomial are the subsets of the coefficients summing
 to `m`. -/
 public theorem isBoolSolution_subsetSumPoly_iff (c : ι → F) (m : F) (x : ι → Bool) :
@@ -112,6 +162,14 @@ public theorem isBoolSolution_subsetSumPoly_iff (c : ι → F) (m : F) (x : ι �
   simp only [IsBoolSolution, List.mem_singleton, forall_eq, subsetSumPoly, map_sub, eval_C,
     map_sum, map_mul, eval_X]
   rw [sub_eq_zero, eq_comm]
+
+/-- A `0/1` assignment satisfies the unit-weight subset-sum polynomial `m - ∑ Xᵢ` iff the
+cardinality of its `true` coordinates casts to `m`. -/
+public theorem isBoolSolution_subsetSumPoly_one_iff (m : F) (x : ι → Bool) :
+    IsBoolSolution [subsetSumPoly (fun _ : ι => (1 : F)) m] x ↔
+      ((Finset.univ.filter fun i => x i = true).card : F) = m := by
+  rw [isBoolSolution_subsetSumPoly_iff]
+  simp [bitVal, Finset.sum_boole]
 
 /-- Evaluation on the cube, as an algebra map into functions on the cube. -/
 private noncomputable abbrev cube : MvPolynomial ι F →ₐ[F] ((ι → Bool) → F) :=
@@ -464,5 +522,171 @@ public theorem PC.refutableInDegree_subsetSumPoly_one {m : F}
       (one_mem_derivable_of_isCoprime hSA
         ((descPochhammer_natDegree F _).le.trans (by dsimp only [d]; omega))
         hgd hderA hderg (isCoprime_descPochhammer_comp (fun j hj => hm j (by omega))))
+
+/-- **Exact PC degree threshold for unit-weight subset sum** (combining the extensions of
+manuscript Theorems 4.2 and 5.1 of [ImpagliazzoPudlakSgall1999]): for `n ≥ 1`, `m ∉ {0, …, n}`, and
+`⌈n/2⌉! ≠ 0`, the unit-weight subset-sum system has a polynomial calculus refutation of degree at
+most `d` exactly when `⌈n/2⌉ + 1 ≤ d`. -/
+public theorem PC.refutableInDegree_subsetSumPoly_one_iff [Nonempty ι] {m : F}
+    (hm : ∀ j : ℕ, j ≤ Fintype.card ι → (j : F) ≠ m)
+    (hF : (((Fintype.card ι + 1) / 2).factorial : F) ≠ 0) {d : ℕ} :
+    PC.RefutableInDegree ([subsetSumPoly (fun _ => 1) m] ++ boolAxioms ι F) d ↔
+      (Fintype.card ι + 1) / 2 + 1 ≤ d := by
+  constructor
+  · intro h
+    by_contra hlt
+    exact PC.not_refutableInDegree_subsetSumPoly (fun _ => one_ne_zero) m hF (by omega) h
+  · intro hd
+    have hpos : Fintype.card ι ≠ 0 := Fintype.card_ne_zero
+    have hub := PC.refutableInDegree_subsetSumPoly_one hm
+    rw [ite_eq_right hpos] at hub
+    exact hub.mono (List.Subset.refl _) hd
+
+/-! ### Exact `n + 1` static Nullstellensatz lower bound for unit-weight subset sum -/
+
+omit [Fintype ι] in
+private theorem descPochhammer_eval_ne_zero {k : ℕ} {x : F} (hx : ∀ j < k, (j : F) ≠ x) :
+    (descPochhammer F k).eval x ≠ 0 := by
+  rw [descPochhammer_eval_eq_prod_range]
+  exact Finset.prod_ne_zero_iff.2 fun j hj => sub_ne_zero.2 (hx j (Finset.mem_range.1 hj)).symm
+
+omit [Fintype ι] in
+/-- The subset Möbius transform of `T ↦ (m - T.card)⁻¹` at any `S` equals
+`S.card! / (m)_{S.card + 1}` (provided `m ≠ 0, …, S.card`), the opposite-sign counterpart of the
+Appendix B proof (Proposition B.1 and Subclaim B.2) in ECCC TR16-098 of
+[ForbesShpilkaTzameretWigderson2021]. -/
+private theorem subsetMobius_inv_sub_card :
+    ∀ (S : Finset ι) (m : F), (∀ j : ℕ, j ≤ S.card → (j : F) ≠ m) →
+      subsetMobius (fun T : Finset ι => (m - (T.card : F))⁻¹) S =
+        ((S.card.factorial : F)) / (descPochhammer F (S.card + 1)).eval m := by
+  classical
+  intro S
+  induction S using Finset.induction with
+  | empty => intro m _; simp [subsetMobius, descPochhammer_one, one_div]
+  | @insert i B hi ih =>
+    intro m hm
+    have hcard : (insert i B).card = B.card + 1 := Finset.card_insert_of_notMem hi
+    have hsplit : subsetMobius (fun T : Finset ι => (m - (T.card : F))⁻¹) (insert i B) =
+        subsetMobius (fun T : Finset ι => ((m - 1) - (T.card : F))⁻¹) B -
+          subsetMobius (fun T : Finset ι => (m - (T.card : F))⁻¹) B := by
+      rw [subsetMobius_insert _ hi, ← subsetMobius_sub]
+      refine Finset.sum_congr rfl fun T hT => ?_
+      dsimp only
+      rw [Finset.card_insert_of_notMem (fun h => hi (Finset.mem_powerset.1 hT h))]
+      congr 2; push_cast; ring
+    have hmB : ∀ j : ℕ, j ≤ B.card → (j : F) ≠ m := fun j hj => hm j (by omega)
+    have hm1 : ∀ j : ℕ, j ≤ B.card → (j : F) ≠ m - 1 := fun j hj heq =>
+      hm (j + 1) (by omega) (by push_cast; linear_combination heq)
+    rw [hsplit, ih (m - 1) hm1, ih m hmB, hcard]
+    have hdm := descPochhammer_eval_ne_zero fun j (hj : j < B.card + 1) => hmB j (by omega)
+    have hdm1 := descPochhammer_eval_ne_zero fun j (hj : j < B.card + 1) => hm1 j (by omega)
+    have hdm2 := descPochhammer_eval_ne_zero fun j (hj : j < B.card + 2) => hm j (by omega)
+    have hrec_l : (descPochhammer F (B.card + 2)).eval m =
+        m * (descPochhammer F (B.card + 1)).eval (m - 1) := by
+      rw [descPochhammer_succ_left, Polynomial.eval_mul, Polynomial.eval_X, Polynomial.eval_comp,
+        Polynomial.eval_sub, Polynomial.eval_X, Polynomial.eval_one]
+    have h1 : (descPochhammer F (B.card + 1)).eval m * (m - ((B.card + 1 : ℕ) : F)) =
+        m * (descPochhammer F (B.card + 1)).eval (m - 1) :=
+      (descPochhammer_succ_eval (S := F) (B.card + 1) m).symm.trans hrec_l
+    rw [div_sub_div _ _ hdm1 hdm, div_eq_div_iff (mul_ne_zero hdm1 hdm) hdm2,
+      Nat.factorial_succ, Nat.cast_mul, hrec_l]
+    linear_combination (B.card.factorial : F) * (descPochhammer F (B.card + 1)).eval (m - 1) * h1
+
+/-- **Corollary 5.4 of [ForbesShpilkaTzameretWigderson2021]** (§5.2 of ECCC TR16-098): over any
+field `F` with `n! ≠ 0`, every polynomial `p` whose product with `subsetSumPoly (fun _ => 1) m`
+evaluates to `1` on the Boolean cube `{0, 1}ⁿ` has total degree at least `n`. The proof computes the
+top subset Möbius coefficient of the unique multilinear inverse `T ↦ (m - |T|)⁻¹` on the cube
+(opposite-sign counterpart of the Appendix B proof via Proposition B.1 and Subclaim B.2 of ECCC
+TR16-098 for `∑ Xᵢ - β`). -/
+public theorem Algebraic.card_le_totalDegree_of_eval_mul_subsetSumPoly_one {m : F}
+    (hF : ((Fintype.card ι).factorial : F) ≠ 0) {p : MvPolynomial ι F}
+    (hp : ∀ x : ι → Bool, eval (bitPoint x) (subsetSumPoly (fun _ => 1) m * p) = 1) :
+    Fintype.card ι ≤ p.totalDegree := by
+  classical
+  have hsub (T : Finset ι) :
+      eval (bitPoint fun i => decide (i ∈ T)) (subsetSumPoly (fun _ => 1) m) = m - (T.card : F) :=
+    by simp [subsetSumPoly, bitPoint, bitVal]
+  have hnosol : ∀ j : ℕ, j ≤ Fintype.card ι → (j : F) ≠ m := fun j hj hjm => by
+    obtain ⟨S, -, hScard⟩ := Finset.exists_subset_card_eq (s := (Finset.univ : Finset ι)) (n := j)
+      (by rwa [Finset.card_univ])
+    have h1 := hp (fun i => decide (i ∈ S))
+    rw [map_mul, hsub S, hScard, hjm, sub_self, zero_mul] at h1
+    exact zero_ne_one h1
+  have heval (T : Finset ι) :
+      eval (fun i => bitVal F (decide (i ∈ T))) p = (m - (T.card : F))⁻¹ := by
+    have h1 := hp (fun i => decide (i ∈ T))
+    rw [map_mul, hsub T] at h1
+    exact eq_inv_of_mul_eq_one_right h1
+  by_contra hlt
+  have hmob0 := subsetMobius_eq_zero_of_mem_lowDegree (eval_mem_lowDegree p le_rfl)
+    (S := Finset.univ) (by rw [Finset.card_univ]; omega)
+  rw [show (fun T : Finset ι => eval (fun i => bitVal F (decide (i ∈ T))) p) =
+      fun T => (m - (T.card : F))⁻¹ from funext heval,
+    subsetMobius_inv_sub_card Finset.univ m (by simpa [Finset.card_univ] using hnosol),
+    Finset.card_univ] at hmob0
+  have hden := descPochhammer_eval_ne_zero fun j (hj : j < Fintype.card ι + 1) =>
+    hnosol j (Nat.lt_succ_iff.1 hj)
+  exact hF ((div_eq_zero_iff.1 hmob0).resolve_right hden)
+
+/-- **Static Nullstellensatz degree lower bound for unit-weight subset sum:** for `n ≥ 1`, any
+`m : F`, and `n! ≠ 0`, `[subsetSumPoly (fun _ => 1) m] ++ boolAxioms ι F` has no Nullstellensatz
+refutation of degree at most `n` (static NS consequence of Corollary 5.4 of
+[ForbesShpilkaTzameretWigderson2021], `card_le_totalDegree_of_eval_mul_subsetSumPoly_one`).
+When additionally `m ∉ {0, …, n}`, pairing this with
+`Cslib.Logic.PL.PC.refutableInDegree_subsetSumPoly_one_iff` and
+`Cslib.Logic.PL.NS.refutableInDegree_subsetSumPoly_one_iff` gives exact thresholds `⌈n/2⌉ + 1` for
+PC and `n + 1` for NS, whose ratio approaches `2` as `n → ∞`. -/
+public theorem NS.not_refutableInDegree_subsetSumPoly_one [Nonempty ι] (m : F)
+    (hF : ((Fintype.card ι).factorial : F) ≠ 0) {d : ℕ} (hd : d ≤ Fintype.card ι) :
+    ¬ NS.RefutableInDegree ([subsetSumPoly (fun _ => 1) m] ++ boolAxioms ι F) d := by
+  classical
+  rintro ⟨P, hP, hdeg⟩
+  let G := [subsetSumPoly (fun _ : ι => (1 : F)) m] ++ boolAxioms ι F
+  let i0 : Fin G.length := ⟨0, by simp [G]⟩
+  have heval : ∀ x : ι → Bool, eval (bitPoint x) (subsetSumPoly (fun _ => 1) m * P i0) = 1 := by
+    intro x
+    have h1 := congrArg (eval (bitPoint x)) hP
+    rw [map_sum, map_one, Finset.sum_eq_single i0] at h1
+    · exact h1
+    · rintro ⟨k, hk⟩ _ hi
+      cases k with
+      | zero => exact absurd rfl hi
+      | succ k =>
+        obtain ⟨j, hj⟩ := mem_boolAxioms.1
+          (List.get_mem (boolAxioms ι F) ⟨k, by simpa [G] using hk⟩)
+        have hget : G.get ⟨k + 1, hk⟩ = boolAxiom j := by simpa [G] using hj.symm
+        rw [map_mul, hget, eval_boolAxiom, zero_mul]
+    · intro h; exact absurd (Finset.mem_univ i0) h
+  have hp0 : P i0 ≠ 0 := fun h0 => by
+    have h := heval (fun _ => false)
+    rw [h0, mul_zero, map_zero] at h
+    exact zero_ne_one h
+  obtain ⟨v₀⟩ := ‹Nonempty ι›
+  have hdeg0 := totalDegree_subsetSumPoly (c := fun _ : ι => (1 : F)) (i₀ := v₀) one_ne_zero m
+  have hle : (subsetSumPoly (fun _ : ι => (1 : F)) m).totalDegree + (P i0).totalDegree ≤ d :=
+    (NS.degree_le_iff.1 hdeg) i0 hp0
+  have hcard := card_le_totalDegree_of_eval_mul_subsetSumPoly_one hF heval
+  omega
+
+/-- **Exact static Nullstellensatz degree threshold for unit-weight subset sum:** for `n ≥ 1`,
+`m ∉ {0, …, n}`, and `n! ≠ 0`, `[subsetSumPoly (fun _ => 1) m] ++ boolAxioms ι F` has a
+Nullstellensatz refutation of degree at most `d` exactly when `n + 1 ≤ d`. -/
+public theorem NS.refutableInDegree_subsetSumPoly_one_iff [Nonempty ι] {m : F}
+    (hm : ∀ j : ℕ, j ≤ Fintype.card ι → (j : F) ≠ m)
+    (hF : ((Fintype.card ι).factorial : F) ≠ 0) {d : ℕ} :
+    NS.RefutableInDegree ([subsetSumPoly (fun _ => 1) m] ++ boolAxioms ι F) d ↔
+      Fintype.card ι + 1 ≤ d := by
+  constructor
+  · intro h
+    by_contra hlt
+    exact NS.not_refutableInDegree_subsetSumPoly_one m hF (by omega) h
+  · intro hd
+    have hub : NS.RefutableInDegree ([subsetSumPoly (fun _ => 1) m] ++ boolAxioms ι F)
+        (Fintype.card ι + 1) := by
+      refine (NS.refutableInDegree_iff (D := 1)
+        (by simpa using totalDegree_subsetSumPoly_le (fun _ : ι => (1 : F)) m)).2 fun x hx => ?_
+      rw [isBoolSolution_subsetSumPoly_one_iff] at hx
+      exact hm _ (Finset.card_le_univ _) hx
+    exact hub.mono (List.Subset.refl _) hd
 
 end Cslib.Logic.PL

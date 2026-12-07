@@ -100,7 +100,7 @@ theorem holePoly_mem_cnfIneqs {i i' : Fin m} (hii' : i ≠ i') (j : Fin n) :
 
 /-- The identity for one hole, in any commutative ring:
 `∑_{i ≠ i'} xᵢ (1 - xᵢ - xᵢ') + (1 - ∑ᵢ xᵢ) ² + (m - 2) ∑ᵢ (xᵢ ² - xᵢ) = 1 - ∑ᵢ xᵢ`. -/
-private theorem sum_hole_identity {A : Type*} [CommRing A] (x : Fin m → A) :
+theorem sum_hole_identity {A : Type*} [CommRing A] (x : Fin m → A) :
     ∑ i, ∑ i', (if i = i' then 0 else x i * (1 - x i - x i')) + (1 - ∑ i, x i) ^ 2 +
       ((m : A) - 2) * ∑ i, (x i ^ 2 - x i) = 1 - ∑ i, x i := by
   have hin (i : Fin m) : ∑ i', (if i = i' then 0 else x i * (1 - x i - x i')) =
