@@ -31,6 +31,7 @@ example :
       (by decide) (by decide) hz0 hz⟩
 
 -- Kernel reduction of 2 ^ (3 * 2) = 64 sequential IndexFold.run steps + IsSmallBias soundness.
+attribute [local irreducible] findSmallBiasShifts in
 example :
     let shifts := findSmallBiasShifts 2 3 1 3
     checkSmallBiasShifts 2 3 1 3 shifts = true ∧
@@ -42,7 +43,7 @@ example :
     (by decide : 0 < 3) [[false, false], [true, false], [false, true]]).1 (by decide)).2.2
   have hs := isSmallBias_findSmallBiasShifts (ell := 2) (d := 3) (maxBiasNum := 1)
     (maxBiasDen := 3) (by decide) ⟨_, by simpa only [Nat.cast_one, Nat.cast_ofNat] using hw⟩
-  exact ⟨hs.1, by decide, by simpa only [Nat.cast_one, Nat.cast_ofNat] using hs.2⟩
+  exact ⟨by decide +kernel, by decide, by simpa only [Nat.cast_one, Nat.cast_ofNat] using hs.2⟩
 
 -- Kernel reduction of 2 ^ (2 * 3) = 64 sequential IndexFold.run steps + distance soundness.
 attribute [local irreducible] findLocalCheckMatrix in

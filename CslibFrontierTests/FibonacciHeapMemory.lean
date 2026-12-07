@@ -65,7 +65,7 @@ theorem hn : Fits 6 4 := by decide
 theorem hK : Fits 6 9 := by decide
 
 /-- The heap over memory at base address `0`. -/
-def heap : Refinement pq (Memory.spec 6) := memRefinement hn hK 0
+abbrev heap : Refinement pq (Memory.spec 6) := memRefinement hn hK 0
 
 /-- Memory with the heap's 41 cells allocated and zeroed. -/
 def mem : Memory.State := ⟨fun _ => 0, 41⟩
@@ -86,19 +86,12 @@ theorem abs_mem : heap.abs mem = IndexedMinPQ.empty 4 := by
   funext v
   fin_cases v <;> decide
 
-private theorem heap_amortized :
-    heap.Amortized Memory.charge (charge 4) (fun m => potential 4 ((layout 4 0).abs m) + 0) :=
-  mem_amortized hn hK 0
-
-attribute [local irreducible] heap
+attribute [local irreducible] memRefinement
 
 /-- The run over memory gives the same answers. -/
 example : (Memory.spec 6).clientResult mem (link heap.methods client) =
     [some (1, 3), some (2, 1), some (0, 5)] := by
-  obtain ⟨_, hres, -⟩ :=
-    heap.simulates_client client mem_inv (by rw [abs_mem]; exact client_valid)
-  rw [hres, abs_mem]
-  decide
+  decide +kernel
 
 /-- Its exact cost: `213` memory units, one per record operation. -/
 example : (Memory.spec 6).totalCost Memory.charge mem
@@ -127,7 +120,7 @@ example : (Memory.spec 6).ValidHistory mem
 the empty heap's potential being `0`. -/
 example : (Memory.spec 6).totalCost Memory.charge mem
       ((Memory.spec 6).clientHistory mem (link heap.methods client)) ≤ 920 := by
-  have h := heap_amortized.client client mem_inv (by rw [abs_mem]; exact client_valid)
+  have h := (mem_amortized hn hK 0).client client mem_inv (by rw [abs_mem]; exact client_valid)
   have hΦ : potential 4 ((layout 4 0).abs mem) + 0 = 0 := by decide
   have hcharge : pq.totalCost (charge 4) (heap.abs mem) (pq.clientHistory (heap.abs mem) client) =
       920 := by
