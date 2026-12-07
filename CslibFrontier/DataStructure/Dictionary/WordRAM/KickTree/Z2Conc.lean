@@ -14,7 +14,6 @@ import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
 import CslibFrontier.Probability.KWiseIndependent.Restriction
-import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.NNRat.BigOperators
@@ -32,9 +31,9 @@ Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionar
 `KickSeedPrefix c U n_max 32`, this module establishes:
 
 1. **Zone-2 geometry & seed-coordinate isolation**: `z2CapKick`, `z2BucketBits`, `numZ2Buckets`,
-   `z2SubBits`, `z2TableCells`, `z2HashOf`, `updateSeedAt` (`+ _self/_ne/_idem`,
-   `encodeKey_updateSeedAt_eq`, `z2BucketOf_updateSeedAt_eq`), and `GoodSeedAt` (`Seed` `GoodTop`
-   tail bound `toOuterMeasure_not_goodSeedAt_le`).
+   `z2SubBits`, `z2TableCells`, `z2HashOf`, `Function.update` invariance (`encodeKey_update_eq`,
+   `z2BucketOf_update_eq`), and `GoodSeedAt` (`Seed` `GoodTop` tail bound
+   `toOuterMeasure_not_goodSeedAt_le`).
 2. **Zone-2 bucket load, cell-sum, and Zone-1 `z2CapKick` bounds**:
    `toOuterMeasure_z2BucketOverflow_le`, `toOuterMeasure_z2BucketOverflow_seed24_le`,
    `toOuterMeasure_z2BucketOverflow_of_inv24_le`, `toOuterMeasure_z2CubeSum_gt_le`,
@@ -250,115 +249,29 @@ theorem z2StaticBits_le_nMax {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     omega
   exact ⟨(Nat.le_mul_of_pos_right _ (by omega : 1 ≤ Nat.log 2 n_max + 2)).trans h2, h2⟩
 
-/-! ## Section 2: Coordinate updates on `KickSeedPrefix` and `GoodSeedAt` -/
-
-/-- Updating coordinate `j : Fin 32` of `θ : KickSeedPrefix c U n_max 32` with `s`. -/
-@[expose] def updateSeedAt {c U n_max : ℕ} (j : Fin 32) (θ : KickSeedPrefix c U n_max 32)
-    (s : SingleKickSeed c U n_max) : KickSeedPrefix c U n_max 32 :=
-  Function.update θ j s
-
-@[simp] theorem updateSeedAt_self {c U n_max : ℕ} (j : Fin 32)
-    (θ : KickSeedPrefix c U n_max 32) (s : SingleKickSeed c U n_max) :
-    updateSeedAt j θ s j = s := by
-  simp [updateSeedAt]
-
-theorem updateSeedAt_ne {c U n_max : ℕ} {i j : Fin 32} (hij : i ≠ j)
-    (θ : KickSeedPrefix c U n_max 32) (s : SingleKickSeed c U n_max) :
-    updateSeedAt j θ s i = θ i := by
-  simp [updateSeedAt, hij]
-
-theorem updateSeedAt_idem {c U n_max : ℕ} (j : Fin 32) (θ : KickSeedPrefix c U n_max 32)
-    (s₁ s₂ : SingleKickSeed c U n_max) :
-    updateSeedAt j (updateSeedAt j θ s₁) s₂ = updateSeedAt j θ s₂ := by
-  simp [updateSeedAt]
-
-private def seedPrefix_splitEquiv {c U n_max : ℕ} (j : Fin 32) :
-    KickSeedPrefix c U n_max 32 ≃
-      ({i : Fin 32 // i ≠ j} → SingleKickSeed c U n_max) × SingleKickSeed c U n_max :=
-  let e1 := Equiv.piEquivPiSubtypeProd (fun i : Fin 32 => i = j)
-    (fun _ => SingleKickSeed c U n_max)
-  let eSing : ({i : Fin 32 // i = j} → SingleKickSeed c U n_max) ≃ SingleKickSeed c U n_max :=
-    { toFun := fun g => g ⟨j, rfl⟩
-      invFun := fun s _ => s
-      left_inv := fun g => by
-        funext ⟨i, hi⟩
-        subst hi
-        rfl
-      right_inv := fun _ => rfl }
-  (e1.trans (Equiv.prodCongr eSing (Equiv.refl _))).trans (Equiv.prodComm _ _)
-
-private theorem seedPrefix_splitEquiv_symm {c U n_max : ℕ} (j : Fin 32)
-    (rest : {i : Fin 32 // i ≠ j} → SingleKickSeed c U n_max) (s : SingleKickSeed c U n_max) :
-    (seedPrefix_splitEquiv (c := c) (U := U) (n_max := n_max) j).symm (rest, s) =
-      updateSeedAt j
-        ((seedPrefix_splitEquiv (c := c) (U := U) (n_max := n_max) j).symm
-          (rest, Classical.arbitrary _))
-        s := by
-  funext i
-  by_cases hi : i = j
-  · subst hi
-    simp [seedPrefix_splitEquiv, updateSeedAt, Function.update]
-  · simp [seedPrefix_splitEquiv, updateSeedAt, Function.update, hi]
-
-private theorem toOuterMeasure_split_seedAt {c U n_max : ℕ} (j : Fin 32)
-    (E : Set (KickSeedPrefix c U n_max 32)) {q : ℝ≥0∞}
-    (hfib : ∀ θ₀ : KickSeedPrefix c U n_max 32,
-      (PMF.uniformOfFintype (SingleKickSeed c U n_max)).toOuterMeasure
-        {s | updateSeedAt j θ₀ s ∈ E} ≤ q) :
-    (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure E ≤ q := by
-  classical
-  let eSplit := seedPrefix_splitEquiv (c := c) (U := U) (n_max := n_max) j
-  let s₀ : SingleKickSeed c U n_max := Classical.arbitrary _
-  rw [← PMF.uniformOfFintype_map_equiv eSplit.symm, ← PMF.uniformOfFintype_prod,
-    PMF.toOuterMeasure_map_apply]
-  refine Cslib.Probability.PMF.toOuterMeasure_bind_le _ _ _ fun rest => ?_
-  rw [PMF.toOuterMeasure_map_apply]
-  have hset : Prod.mk rest ⁻¹' (eSplit.symm ⁻¹' E) =
-      {s | updateSeedAt j (eSplit.symm (rest, s₀)) s ∈ E} :=
-    Set.ext fun s => by
-      change eSplit.symm (rest, s) ∈ E ↔ updateSeedAt j (eSplit.symm (rest, s₀)) s ∈ E
-      rw [seedPrefix_splitEquiv_symm j rest s]
-  rw [hset]
-  exact hfib (eSplit.symm (rest, s₀))
-
-private theorem map_idx_uniformOfFintype_kickSeedPrefix (c U n_max : ℕ) (j : Fin 32) :
-    (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).map (fun θ => θ j) =
-      PMF.uniformOfFintype (SingleKickSeed c U n_max) := by
-  classical
-  let emb : Fin 1 ↪ Fin 32 := ⟨fun _ => j, fun _ _ _ => Subsingleton.elim _ _⟩
-  let e : (Fin 1 → SingleKickSeed c U n_max) ≃ SingleKickSeed c U n_max :=
-    { toFun := fun g => g 0
-      invFun := fun s _ => s
-      left_inv := fun g => funext fun i => by
-        fin_cases i
-        rfl
-      right_inv := fun _ => rfl }
-  have hcomp : (fun θ : KickSeedPrefix c U n_max 32 => θ j) = e ∘ (fun θ k => θ (emb k)) := rfl
-  rw [hcomp, ← PMF.map_comp,
-    Cslib.Probability.PMF.uniformOfFintype_pi_map_comp_embedding emb,
-    PMF.uniformOfFintype_map_equiv e]
+/-! ## Section 2: Coordinate invariance under `Function.update` and `GoodSeedAt` -/
 
 /-- `encodeKey` is independent of any seed coordinate `24 ≤ j.val`. -/
-theorem encodeKey_updateSeedAt_eq {c U n_max : ℕ} {j : Fin 32} (h24 : 24 ≤ j.val)
+theorem encodeKey_update_eq {c U n_max : ℕ} {j : Fin 32} (h24 : 24 ≤ j.val)
     (θ : KickSeedPrefix c U n_max 32) (s : SingleKickSeed c U n_max) (u : Fin U) :
-    encodeKey c U n_max (updateSeedAt j θ s) u = encodeKey c U n_max θ u := by
+    encodeKey c U n_max (Function.update θ j s) u = encodeKey c U n_max θ u := by
   have hsingle (i : Fin 32) (hi : i.val < 24) (salt xWord sOut : ℕ) :
-      evalSingleSeed c U n_max i (updateSeedAt j θ s) salt xWord sOut =
+      evalSingleSeed c U n_max i (Function.update θ j s) salt xWord sOut =
         evalSingleSeed c U n_max i θ salt xWord sOut := by
     have hij : i ≠ j := fun h => by
       have hv := congrArg Fin.val h
       omega
     unfold evalSingleSeed
-    rw [updateSeedAt_ne hij θ s]
+    rw [Function.update_of_ne hij]
   have hfac (x : ℕ) :
-      evalFacSeed c U n_max (updateSeedAt j θ s) x = evalFacSeed c U n_max θ x := by
+      evalFacSeed c U n_max (Function.update θ j s) x = evalFacSeed c U n_max θ x := by
     have h0j : (0 : Fin 32) ≠ j := fun h => by
       have hv := congrArg Fin.val h
       omega
     unfold evalFacSeed
-    rw [updateSeedAt_ne h0j θ s]
+    rw [Function.update_of_ne h0j]
   have hnr (pfx : ℕ) :
-      intraNREquiv c U n_max (updateSeedAt j θ s) pfx = intraNREquiv c U n_max θ pfx := by
+      intraNREquiv c U n_max (Function.update θ j s) pfx = intraNREquiv c U n_max θ pfx := by
     unfold intraNREquiv
     refine congrArg (nrComposedEquiv (cubbyExp n_max) 7) (funext fun r => ?_)
     have hr := r.isLt
@@ -402,7 +315,8 @@ theorem toOuterMeasure_not_goodSeedAt_le {c U n_max : ℕ} (hth : kickThreshold 
         {s | ¬ BitPackedDoubleTabulation.GoodTop (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
           (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
           (kIndepKick n_max) W s.alpha s.top} := by
-    rw [← map_idx_uniformOfFintype_kickSeedPrefix c U n_max idx, PMF.toOuterMeasure_map_apply]
+    rw [← Cslib.Probability.PMF.uniformOfFintype_pi_map_eval
+      (π := fun _ : Fin 32 => SingleKickSeed c U n_max) idx, PMF.toOuterMeasure_map_apply]
     rfl
   rw [hproj]
   refine (toOuterMeasure_not_goodTop_single_le hth W hW).trans_eq ?_
@@ -419,13 +333,13 @@ theorem toOuterMeasure_not_goodSeedAt_le {c U n_max : ℕ} (hth : kickThreshold 
     Nat.mod_lt _ (Nat.two_pow_pos _)⟩
 
 /-- `z2BucketOf` is independent of any seed coordinate `j ∉ {0, 24}`. -/
-theorem z2BucketOf_updateSeedAt_eq {c U n_max : ℕ} {j : Fin 32} (hj0 : j ≠ 0) (hj24 : j ≠ 24)
+theorem z2BucketOf_update_eq {c U n_max : ℕ} {j : Fin 32} (hj0 : j ≠ 0) (hj24 : j ≠ 24)
     (θ : KickSeedPrefix c U n_max 32) (s : SingleKickSeed c U n_max) (u : Fin U) :
-    z2BucketOf c U n_max (updateSeedAt j θ s) u = z2BucketOf c U n_max θ u := by
+    z2BucketOf c U n_max (Function.update θ j s) u = z2BucketOf c U n_max θ u := by
   apply Fin.ext
   unfold z2BucketOf z2HashOf evalSingleSeed encodeKey evalFacSeed
   dsimp only
-  rw [updateSeedAt_ne hj24.symm θ s, updateSeedAt_ne hj0.symm θ s]
+  rw [Function.update_of_ne hj24.symm, Function.update_of_ne hj0.symm]
 
 /-- Load of static Zone-2 directory bucket `b` in `Z2_set`. -/
 @[expose] def z2Load (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32)
@@ -448,21 +362,6 @@ private theorem z2Pair_pack_lt {c n_max f sb : ℕ} (hth : kickThreshold c ≤ n
     rw [← Nat.pow_add, facBits_add_z2SubBits_eq hth]
   rw [heq]
   nlinarith
-
-private theorem z2Pair_pack_inj {bWhp f₁ f₂ sb₁ sb₂ : ℕ}
-    (hf₁ : f₁ < 2 ^ bWhp) (hf₂ : f₂ < 2 ^ bWhp)
-    (heq : f₁ ||| (sb₁ <<< bWhp) = f₂ ||| (sb₂ <<< bWhp)) :
-    f₁ = f₂ ∧ sb₁ = sb₂ := by
-  rw [Nat.or_shiftLeft_eq_add_mul hf₁, Nat.or_shiftLeft_eq_add_mul hf₂] at heq
-  have hmod := congrArg (· % 2 ^ bWhp) heq
-  have hdiv := congrArg (· / 2 ^ bWhp) heq
-  rw [Nat.mul_comm (2 ^ bWhp), Nat.mul_comm (2 ^ bWhp), Nat.add_mul_mod_self_right,
-    Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hf₁, Nat.mod_eq_of_lt hf₂] at hmod
-  rw [Nat.mul_comm (2 ^ bWhp), Nat.mul_comm (2 ^ bWhp),
-    Nat.add_mul_div_right _ _ (Nat.two_pow_pos bWhp),
-    Nat.add_mul_div_right _ _ (Nat.two_pow_pos bWhp),
-    Nat.div_eq_of_lt hf₁, Nat.div_eq_of_lt hf₂] at hdiv
-  exact ⟨hmod, by omega⟩
 
 private def z2Pair_equiv_bucket {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     Fin (SuccinctWhp.numBucketsWhp n_max) × Fin (2 ^ z2SubBits n_max) ≃
@@ -502,7 +401,7 @@ private theorem z2BucketOf_eq_pair_iff {c U n_max : ℕ} (hth : kickThreshold c 
   have hpack_u := z2Pair_pack_lt hth hfac_u hsub_u
   simp only [Fin.ext_iff, z2BucketOf, z2Pair_equiv_bucket, Equiv.coe_fn_mk,
     Nat.mod_eq_of_lt hpack_u]
-  exact ⟨fun h => z2Pair_pack_inj hfac_u f.isLt h, fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
+  exact ⟨fun h => or_shift_inj hfac_u f.isLt h, fun ⟨h1, h2⟩ => by rw [h1, h2]⟩
 
 private theorem z2CubeSum_eq_sum_pairs {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (θ : KickSeedPrefix c U n_max 32) (Z2_set : Finset (Fin U)) :
@@ -857,14 +756,14 @@ private def maskSaltedSeed24 {c U n_max : ℕ} (s24 : SingleKickSeed c U n_max)
 
 private theorem z2Hash_mask_eq_maskSaltedSeed24 {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (θ₀ : KickSeedPrefix c U n_max 32) (s24 : SingleKickSeed c U n_max) (u : Fin U) :
-    (⟨z2HashOf c U n_max (updateSeedAt 24 θ₀ s24) u &&& (2 ^ z2SubBits n_max - 1),
+    (⟨z2HashOf c U n_max (Function.update θ₀ 24 s24) u &&& (2 ^ z2SubBits n_max - 1),
         Nat.and_two_pow_sub_one_lt _ _⟩ : Fin (2 ^ z2SubBits n_max)) =
       maskSaltedSeed24 s24 (z2_seed_bits_cond hth).1 (toW0 u) := by
   have ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
   have hu_lt : u.val < 2 ^ SuccinctWhp.w0Whp U := (toW0 u).isLt
   apply Fin.ext
   unfold z2HashOf evalSingleSeed maskSaltedSeed24 maskLowBits
-  simp only [updateSeedAt_self, Nat.mod_eq_of_lt hs3, toW0, Nat.mod_eq_of_lt hu_lt,
+  simp only [Function.update_self, Nat.mod_eq_of_lt hs3, toW0, Nat.mod_eq_of_lt hu_lt,
     Nat.and_two_pow_sub_one_eq_mod]
   rw [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hsub_le_b)]
 
@@ -906,7 +805,7 @@ theorem toOuterMeasure_z2BucketOverflow_seed24_le {c U n_max : ℕ}
       #{u ∈ Z2_set | (encodeKey c U n_max θ₀ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) :
     (PMF.uniformOfFintype (SingleKickSeed c U n_max)).toOuterMeasure
       {s24 : SingleKickSeed c U n_max | ¬ ∀ b : Fin (numZ2Buckets n_max),
-        #{u ∈ Z2_set | z2BucketOf c U n_max (updateSeedAt 24 θ₀ s24) u = b} ≤
+        #{u ∈ Z2_set | z2BucketOf c U n_max (Function.update θ₀ 24 s24) u = b} ≤
           z2CapKick c n_max} ≤
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
@@ -938,12 +837,12 @@ theorem toOuterMeasure_z2BucketOverflow_seed24_le {c U n_max : ℕ}
     (fun _ _ _ _ h => congrArg Subtype.val h) ?_
   · obtain ⟨hf_eq, hsb_eq⟩ :=
       (z2BucketOf_eq_pair_iff hth _ u f sb).mp (Finset.mem_filter.mp hu).2
-    have hek := congrArg EncodedKey.fac (encodeKey_updateSeedAt_eq (j := 24) (by decide) θ₀ s24 u)
+    have hek := congrArg EncodedKey.fac (encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u)
     exact ⟨Fin.ext (hek.symm.trans hf_eq),
       (z2Hash_mask_eq_maskSaltedSeed24 hth θ₀ s24 u).symm.trans (Fin.ext hsb_eq)⟩
   · rintro ⟨u, huZ⟩ hu
     obtain ⟨_, hf_eq, hsb_eq⟩ := Finset.mem_filter.mp hu
-    have hek := congrArg EncodedKey.fac (encodeKey_updateSeedAt_eq (j := 24) (by decide) θ₀ s24 u)
+    have hek := congrArg EncodedKey.fac (encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u)
     have hmask := congrArg Fin.val ((z2Hash_mask_eq_maskSaltedSeed24 hth θ₀ s24 u).trans hsb_eq)
     exact ⟨u, Finset.mem_filter.mpr ⟨huZ, (z2BucketOf_eq_pair_iff hth _ u f sb).mpr
       ⟨hek.trans (congrArg Fin.val hf_eq), hmask⟩⟩, rfl⟩
@@ -955,14 +854,14 @@ theorem toOuterMeasure_z2BucketOverflow_of_inv24_le {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max)
     (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U))
     (hZ2 : ∀ θ, #(Z2Of θ) ≤ 2 * n_max)
-    (hinv24 : ∀ θ s, Z2Of (updateSeedAt 24 θ s) = Z2Of θ) :
+    (hinv24 : ∀ θ s, Z2Of (Function.update θ 24 s) = Z2Of θ) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
       {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
           #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
         ¬ ∀ b : Fin (numZ2Buckets n_max),
           #{u ∈ Z2Of θ | z2BucketOf c U n_max θ u = b} ≤ z2CapKick c n_max} ≤
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
-  refine toOuterMeasure_split_seedAt 24 _ fun θ₀ => ?_
+  refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update 24 _ fun θ₀ => ?_
   by_cases hfac : ∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
       #{u ∈ Z2Of θ₀ | (encodeKey c U n_max θ₀ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10
   · refine (MeasureTheory.measure_mono fun s24 hs24 => ?_).trans
@@ -970,7 +869,7 @@ theorem toOuterMeasure_z2BucketOverflow_of_inv24_le {c U n_max : ℕ}
     simp only [Set.mem_ofPred] at hs24 ⊢
     rw [← hinv24 θ₀ s24]
     exact hs24.2
-  · have hemp : {s24 : SingleKickSeed c U n_max | updateSeedAt 24 θ₀ s24 ∈
+  · have hemp : {s24 : SingleKickSeed c U n_max | Function.update θ₀ 24 s24 ∈
         {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
             #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
           ¬ ∀ b : Fin (numZ2Buckets n_max),
@@ -978,7 +877,7 @@ theorem toOuterMeasure_z2BucketOverflow_of_inv24_le {c U n_max : ℕ}
       refine Set.eq_empty_iff_forall_notMem.mpr fun s24 ⟨hf, _⟩ => hfac fun f => ?_
       rw [hinv24 θ₀ s24] at hf
       refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans (hf f)
-      rw [encodeKey_updateSeedAt_eq (j := 24) (by decide) θ₀ s24 u]
+      rw [encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u]
     rw [hemp, MeasureTheory.measure_empty]
     exact zero_le
 
@@ -1272,8 +1171,8 @@ private theorem z2CubeSumTrunc_mem_bad24 {c U n_max : ℕ} (hth : kickThreshold 
     (θ₀ : KickSeedPrefix c U n_max 32) (s24 : SingleKickSeed c U n_max)
     (Z2_set : Finset (Fin U))
     (hovf : ∀ b : Fin (numZ2Buckets n_max),
-      #{u ∈ Z2_set | z2BucketOf c U n_max (updateSeedAt 24 θ₀ s24) u = b} ≤ z2CapKick c n_max)
-    (hgt : 256 * numZ2Buckets n_max < z2CubeSum c U n_max (updateSeedAt 24 θ₀ s24) Z2_set) :
+      #{u ∈ Z2_set | z2BucketOf c U n_max (Function.update θ₀ 24 s24) u = b} ≤ z2CapKick c n_max)
+    (hgt : 256 * numZ2Buckets n_max < z2CubeSum c U n_max (Function.update θ₀ 24 s24) Z2_set) :
     256 * numZ2Buckets n_max <
       ∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), ∑ sb : Fin (2 ^ z2SubBits n_max),
         let m_b := #{u ∈ Z2_set.attach |
@@ -1284,8 +1183,8 @@ private theorem z2CubeSumTrunc_mem_bad24 {c U n_max : ℕ} (hth : kickThreshold 
   rw [z2CubeSum_eq_sum_pairs hth] at hgt
   refine hgt.trans_le (Nat.le_of_eq (Finset.sum_congr rfl fun f _ =>
     Finset.sum_congr rfl fun sb _ => ?_))
-  have hcard : #{u ∈ Z2_set | (encodeKey c U n_max (updateSeedAt 24 θ₀ s24) u).fac = f.val ∧
-        (z2HashOf c U n_max (updateSeedAt 24 θ₀ s24) u &&& (2 ^ z2SubBits n_max - 1)) =
+  have hcard : #{u ∈ Z2_set | (encodeKey c U n_max (Function.update θ₀ 24 s24) u).fac = f.val ∧
+        (z2HashOf c U n_max (Function.update θ₀ 24 s24) u &&& (2 ^ z2SubBits n_max - 1)) =
           sb.val} =
       #{u ∈ Z2_set.attach |
         (⟨(encodeKey c U n_max θ₀ u.val).fac, (valid_encodeKey hth θ₀ u.val).1⟩ :
@@ -1295,18 +1194,18 @@ private theorem z2CubeSumTrunc_mem_bad24 {c U n_max : ℕ} (hth : kickThreshold 
       (fun u hu => by
         obtain ⟨_, hf_u, hsb_u⟩ := Finset.mem_filter.mp hu
         have hek := congrArg EncodedKey.fac
-          (encodeKey_updateSeedAt_eq (j := 24) (by decide) θ₀ s24 u)
+          (encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u)
         exact Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, Fin.ext (hek.symm.trans hf_u),
           (z2Hash_mask_eq_maskSaltedSeed24 hth θ₀ s24 u).symm.trans (Fin.ext hsb_u)⟩)
       (fun _ _ _ _ h => congrArg Subtype.val h)
       fun ⟨u, huZ⟩ hu => by
         obtain ⟨_, hf_u, hsb_u⟩ := Finset.mem_filter.mp hu
         have hek := congrArg EncodedKey.fac
-          (encodeKey_updateSeedAt_eq (j := 24) (by decide) θ₀ s24 u)
+          (encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u)
         have hmask := congrArg Fin.val ((z2Hash_mask_eq_maskSaltedSeed24 hth θ₀ s24 u).trans hsb_u)
         exact ⟨u, Finset.mem_filter.mpr ⟨huZ, hek.trans (congrArg Fin.val hf_u), hmask⟩, rfl⟩
-  have hcap : #{u ∈ Z2_set | (encodeKey c U n_max (updateSeedAt 24 θ₀ s24) u).fac = f.val ∧
-        (z2HashOf c U n_max (updateSeedAt 24 θ₀ s24) u &&& (2 ^ z2SubBits n_max - 1)) =
+  have hcap : #{u ∈ Z2_set | (encodeKey c U n_max (Function.update θ₀ 24 s24) u).fac = f.val ∧
+        (z2HashOf c U n_max (Function.update θ₀ 24 s24) u &&& (2 ^ z2SubBits n_max - 1)) =
           sb.val} ≤ z2CapKick c n_max := by
     refine (le_of_eq ?_).trans (hovf (z2Pair_equiv_bucket hth (f, sb)))
     exact congrArg Finset.card (Finset.filter_congr fun u _ =>
@@ -1327,7 +1226,7 @@ private theorem z2_mConc_scale_le_kIndep {c n_max : ℕ} (hth : kickThreshold c 
 
 private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U)) (hZ2 : ∀ θ, #(Z2Of θ) ≤ 2 * n_max)
-    (hinv24 : ∀ θ s, Z2Of (updateSeedAt 24 θ s) = Z2Of θ) :
+    (hinv24 : ∀ θ s, Z2Of (Function.update θ 24 s) = Z2Of θ) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
       {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
           #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
@@ -1336,7 +1235,7 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
         256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)} ≤
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
-  refine toOuterMeasure_split_seedAt 24 _ fun θ₀ => ?_
+  refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update 24 _ fun θ₀ => ?_
   by_cases hfac : ∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
       #{u ∈ Z2Of θ₀ | (encodeKey c U n_max θ₀ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10
   · let facFn (u : Fin U) : Fin (SuccinctWhp.numBucketsWhp n_max) :=
@@ -1363,7 +1262,7 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
     obtain ⟨_, hovf, hgt⟩ := hs24
     rw [hinv24 θ₀ s24] at hovf hgt
     exact z2CubeSumTrunc_mem_bad24 hth θ₀ s24 (Z2Of θ₀) hovf hgt
-  · have hemp : {s24 : SingleKickSeed c U n_max | updateSeedAt 24 θ₀ s24 ∈
+  · have hemp : {s24 : SingleKickSeed c U n_max | Function.update θ₀ 24 s24 ∈
         {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
             #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
           (∀ b : Fin (numZ2Buckets n_max),
@@ -1372,7 +1271,7 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
       refine Set.eq_empty_iff_forall_notMem.mpr fun s24 ⟨hf, _, _⟩ => hfac fun f => ?_
       rw [hinv24 θ₀ s24] at hf
       refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans (hf f)
-      rw [encodeKey_updateSeedAt_eq (j := 24) (by decide) θ₀ s24 u]
+      rw [encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u]
     rw [hemp, MeasureTheory.measure_empty]
     exact zero_le
 
@@ -1383,7 +1282,7 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
 theorem toOuterMeasure_z2CubeSum_gt_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
     (Z2Of : KickSeedPrefix c U n_max 32 → Finset (Fin U))
     (hZ2 : ∀ θ, #(Z2Of θ) ≤ 2 * n_max)
-    (hinv24 : ∀ θ s, Z2Of (updateSeedAt 24 θ s) = Z2Of θ) :
+    (hinv24 : ∀ θ s, Z2Of (Function.update θ 24 s) = Z2Of θ) :
     (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
       {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
           #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧

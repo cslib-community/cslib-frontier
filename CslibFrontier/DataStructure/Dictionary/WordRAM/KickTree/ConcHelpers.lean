@@ -253,7 +253,8 @@ private theorem encodeKey_sPref_eq_prePerm {c U n_max : ℕ} (hth : kickThreshol
   simp only [encodeKey_fac_eq_facOfSeed0 hs5 θ u, encodeKey_cLocal_eq_cLoc01Seed hth hs5 θ u,
     hmax_cf, inPre01Seed]
 
-private theorem or_shift_inj {a₁ b₁ a₂ b₂ sh : ℕ} (ha₁ : a₁ < 2 ^ sh) (ha₂ : a₂ < 2 ^ sh)
+/-- Separates a packed low-and-shifted-high pair when the low part is strictly below `2 ^ sh`. -/
+theorem or_shift_inj {a₁ b₁ a₂ b₂ sh : ℕ} (ha₁ : a₁ < 2 ^ sh) (ha₂ : a₂ < 2 ^ sh)
     (heq : (a₁ ||| (b₁ <<< sh)) = (a₂ ||| (b₂ <<< sh))) : a₁ = a₂ ∧ b₁ = b₂ := by
   rw [Nat.or_shiftLeft_eq_add_mul ha₁, Nat.or_shiftLeft_eq_add_mul ha₂] at heq
   have hmod := congrArg (· % 2 ^ sh) heq

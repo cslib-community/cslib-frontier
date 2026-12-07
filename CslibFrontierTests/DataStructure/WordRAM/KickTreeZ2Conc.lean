@@ -18,8 +18,8 @@ tiny key universe `U = 2 < n_max` exercising:
 1. Shared `ConcHelpers` mini-table sizing (`bktTableCells_bounds`) and Zone-2 arithmetic bounds
    (`bktCapKick_le_z2CapKick`, `z2CapKick_le_slabScale_sq`, `numZ2Buckets_le_two_mul`,
    `facBits_add_z2SubBits_eq`, `z2StaticBits_le_nMax`).
-2. `updateSeedAt` coordinate invariance (`encodeKey_updateSeedAt_eq`,
-   `z2BucketOf_updateSeedAt_eq`).
+2. `Function.update` coordinate invariance (`encodeKey_update_eq`,
+   `z2BucketOf_update_eq`).
 3. All Zone-2 tail bounds without `n_max ≤ U` (`toOuterMeasure_not_goodSeedAt_le`,
    `toOuterMeasure_z2BucketOverflow_seed24_le`, `toOuterMeasure_z2BucketOverflow_le`,
    `toOuterMeasure_z2CubeSum_gt_le`, `toOuterMeasure_cubbyLoad_gt_six_le`, and
@@ -62,13 +62,13 @@ theorem test_z2Conc_params_testN :
     facBits_add_z2SubBits_eq le_rfl, (z2StaticBits_le_nMax le_rfl).2⟩
 
 /-- Coordinate updates preserve `encodeKey` (`24 ≤ j`) and `z2BucketOf` (`j ∉ {0, 24}`). -/
-theorem test_updateSeedAt_invariance :
+theorem test_update_invariance :
     let θ := zeroTheta 2
     let s := zeroSeedAt 2
-    encodeKey 0 2 testN (updateSeedAt 25 θ s) 0 = encodeKey 0 2 testN θ 0 ∧
-      z2BucketOf 0 2 testN (updateSeedAt 25 θ s) 1 = z2BucketOf 0 2 testN θ 1 :=
-  ⟨encodeKey_updateSeedAt_eq (by decide) (zeroTheta 2) (zeroSeedAt 2) 0,
-    z2BucketOf_updateSeedAt_eq (by decide) (by decide) (zeroTheta 2) (zeroSeedAt 2) 1⟩
+    encodeKey 0 2 testN (Function.update θ 25 s) 0 = encodeKey 0 2 testN θ 0 ∧
+      z2BucketOf 0 2 testN (Function.update θ 25 s) 1 = z2BucketOf 0 2 testN θ 1 :=
+  ⟨encodeKey_update_eq (by decide) (zeroTheta 2) (zeroSeedAt 2) 0,
+    z2BucketOf_update_eq (by decide) (by decide) (zeroTheta 2) (zeroSeedAt 2) 1⟩
 
 private theorem two_le_testN : 2 ≤ testN :=
   (by decide : 2 ≤ 2 ^ 1).trans
@@ -115,7 +115,7 @@ theorem test_z2Conc_tail_bounds_tinyU :
     let Z : Finset (Fin 2) := Finset.univ
     (PMF.uniformOfFintype (SingleKickSeed 0 2 testN)).toOuterMeasure
       {s24 : SingleKickSeed 0 2 testN | ¬ ∀ b : Fin (numZ2Buckets testN),
-        #{u ∈ Z | z2BucketOf 0 2 testN (updateSeedAt 24 (zeroTheta 2) s24) u = b} ≤
+        #{u ∈ Z | z2BucketOf 0 2 testN (Function.update (zeroTheta 2) 24 s24) u = b} ≤
           z2CapKick 0 testN} ≤
       1 / (64 * (testN : ℝ≥0∞) ^ (SuccinctWhp.cEff 0 + 3)) ∧
     (PMF.uniformOfFintype (KickSeedPrefix 0 2 testN 32)).toOuterMeasure

@@ -35,17 +35,18 @@ adaptations toward #5186 rather than verbatim transcriptions of standalone paper
 
 ## Main definitions
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktCapKick`, `bktTableExp`, `bktTableCells`:
-  per-bucket router capacity `4 * Dynamic.logLogFactor n_max + 4` and power-of-two salted
-  mini-table cell count `2 ^ (3 * ⌈log₂ (max m 2)⌉ + 2)`.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.sPrefLoad`, `bktCubeSum`, `facBktOverflowCount`:
-  per-bucket `sPref` key counts, total multi-item mini-table cell allocation across Zone 1, and
-  per-facility overflow counts above `bktCapKick n_max`.
+* Re-exported from `CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers`:
+  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktCapKick`, `bktTableExp`, `bktTableCells`,
+  `sPrefLoad`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktCubeSum`, `facBktOverflowCount`:
+  total multi-item mini-table cell allocation across Zone 1 and per-facility overflow counts above
+  `bktCapKick n_max`.
 
 ## Main results
 
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktTableCells_bounds`: cubic mini-table sizing
-  `4 * m ^ 3 ≤ bktTableCells m ≤ 32 * m ^ 3` (for every `1 ≤ m`).
+* Re-exported from `CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.ConcHelpers`:
+  `Cslib.DataStructure.Dictionary.WordRAM.KickTree.bktTableCells_bounds`
+  (`4 * m ^ 3 ≤ bktTableCells m ≤ 32 * m ^ 3` for `1 ≤ m`).
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.toOuterMeasure_bktCubeSum_gt_le`,
   `toOuterMeasure_facBktOverflow_gt_le`: conditioned `Seed 2` high-probability bounds
   `bktCubeSum ≤ 256 * n_max` and `∀ f, facBktOverflowCount ≤ (slabScale n_max) ^ 10`, each holding
