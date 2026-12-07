@@ -67,8 +67,9 @@ terms, and hence `SignatureScheme.EUFCMA.wordEUFCMA_hashAndSign`,
 
 In the negative direction, `HashAndSign.not_eufCMA_scheme_of_collision` shows that key-independent
 collisions break the scheme: if two distinct messages `m₀ ≠ m₁` collide under every hash key `s`,
-a one-query forger queries `m₀` and outputs its signature on `m₁`, winning `eufCmaGame` with
-probability `1` at every security parameter `n` regardless of the underlying `SignatureScheme` `S`.
+`WordSignatureScheme.fixedPairForger` queries `m₀` and outputs its signature on `m₁`, winning
+`eufCmaGame` with probability `1` at every security parameter `n` regardless of the underlying
+`SignatureScheme` `S`.
 
 ## Main definitions
 
@@ -78,8 +79,6 @@ probability `1` at every security parameter `n` regardless of the underlying `Si
 * `Cslib.Crypto.HashAndSign.collisionFinder`: collision-finding reduction from an `EUFCMA` forger.
 * `Cslib.Crypto.HashAndSign.baseForger`: underlying fixed-length signature reduction from an
   `EUFCMA` forger.
-* `Cslib.Crypto.HashAndSign.fixedCollisionForger`: one-query attacker exploiting a known hash
-  collision `H s m₀ = H s m₁`.
 
 ## Main results
 
@@ -563,32 +562,8 @@ theorem succProbability_eufCmaGame_le
 
 /-! ### Key-Independent Collisions Break the Scheme -/
 
-/-- One-query forger that queries `m₀`, truncates the reply to `bound n` bits, and outputs it as a
-forgery on `m₁`. Whenever `m₀ ≠ m₁` and `H s m₀ = H s m₁`, this attacker breaks
-`HashAndSign.scheme` with probability `1`. -/
-def fixedCollisionForger (bound : ℕ → ℕ) (m₀ m₁ : List Bool) : Forger := fun n _ => do
-  let sig ← List.take (bound n) <$> ProbOracleComp.query ((), m₀)
-  return (m₁, sig)
-
-theorem isOraclePPT_fixedCollisionForger {bound : ℕ → ℕ}
-    (hboundPoly : ComputableInPolyTime bound encUnary encUnary) (m₀ m₁ : List Bool) :
-    IsOraclePPT (encProd encBits encBits) (fixedCollisionForger bound m₀ m₁) := by
-  change IsOraclePPTOn (Operation := Unit) (encProd encUnary encBits) (encProd encBits encBits)
-    (fun p : ℕ × List Bool => fixedCollisionForger bound m₀ m₁ p.1 p.2)
-  let EIn := encProd encUnary encBits
-  have hbn := hboundPoly.comp' (ComputableInPolyTime.fst encUnary encBits)
-  have hmsg : ComputableInPolyTime (fun _ : ℕ × List Bool => m₀) EIn encBits :=
-    ComputableInPolyTime.const m₀
-  have hq := IsOraclePPTOn.query_take (input := EIn) () hmsg hbn
-  have hpost : ComputableInPolyTime
-      (fun r : (ℕ × List Bool) × List Bool => (m₁, r.2))
-      (encProd EIn encBits) (encProd encBits encBits) :=
-    (ComputableInPolyTime.const m₁).prod (ComputableInPolyTime.snd EIn encBits)
-  unfold fixedCollisionForger
-  simpa [bind_pure_comp] using hq.map_with (f := fun (_ : ℕ × List Bool) sig => (m₁, sig)) hpost
-
 /-- If `m₀ ≠ m₁` collide under every hash key (`∀ s, H s m₀ = H s m₁`) and `bound n` upper-bounds
-the length of valid `S`-signatures, `fixedCollisionForger bound m₀ m₁` wins
+the length of valid `S`-signatures, `WordSignatureScheme.fixedPairForger bound m₀ m₁` wins
 `(scheme S H hH hlen).eufCmaGame` with probability `1` at every security parameter `n`. -/
 theorem succProbability_eufCmaGame_fixedCollisionForger
     (hH : ComputableInPolyTime (fun p : List Bool × List Bool => H p.1 p.2)
@@ -600,12 +575,14 @@ theorem succProbability_eufCmaGame_fixedCollisionForger
         ∀ sig ∈ (ProbComp.eval (S.sign keys.2 msg)).support, sig.length ≤ bound n)
     {m₀ m₁ : List Bool} (hne : m₁ ≠ m₀) (hcoll : ∀ s, H s m₀ = H s m₁) (n : ℕ) :
     Game.succProbability
-      (ProbComp.eval ((scheme S H hH hlen).eufCmaGame (fixedCollisionForger bound m₀ m₁) n)) =
+      (ProbComp.eval
+        ((scheme S H hH hlen).eufCmaGame (WordSignatureScheme.fixedPairForger bound m₀ m₁) n)) =
         1 := by
   have heval :
-      ProbComp.eval ((scheme S H hH hlen).eufCmaGame (fixedCollisionForger bound m₀ m₁) n) =
+      ProbComp.eval
+        ((scheme S H hH hlen).eufCmaGame (WordSignatureScheme.fixedPairForger bound m₀ m₁) n) =
         PMF.pure true := by
-    simp only [WordSignatureScheme.eufCmaGame, fixedCollisionForger,
+    simp only [WordSignatureScheme.eufCmaGame, WordSignatureScheme.fixedPairForger,
       OracleComp.interpret_bind, OracleComp.interpret_map, ProbOracleComp.interpret_query,
       OracleComp.interpret_pure, StateT.run_bind, StateT.run_map, StateT.run_pure]
     simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
@@ -634,7 +611,8 @@ theorem not_eufCMA_scheme_of_collision
   intro heuf
   obtain ⟨bound, hboundPoly, hbound_le⟩ := S.exists_sign_length_bound_of_length_eq
   exact not_negligible_const one_ne_zero
-    ((heuf.negligible _ (isOraclePPT_fixedCollisionForger hboundPoly m₀ m₁)).congr fun n =>
+    ((heuf.negligible _
+        (WordSignatureScheme.isOraclePPT_fixedPairForger hboundPoly m₀ m₁)).congr fun n =>
       succProbability_eufCmaGame_fixedCollisionForger S H hH hlen hbound_le hne hcoll n)
 
 end HashAndSign

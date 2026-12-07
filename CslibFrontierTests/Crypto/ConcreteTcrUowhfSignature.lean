@@ -26,7 +26,7 @@ and `Game.SuccWithin.not_of_lt` refutations (never instantiating `Game.SuccWithi
 2. `NaorYungUOWHF.Concrete`: invertibility sharpness (`naorYungStepInvertBreak`) on `id` and
    `bitComplement` (`≥ 7 / 8` at `n = 1`), and non-injectivity sharpness
    (`naorYungStepHeadFlipFinder`, `= 1` at `n = 2`).
-3. `TCRSignature.Concrete`: `pairReuseIndexedForger` / `pairReuseWordForger` against
+3. `TCRSignature.Concrete`: `pairReuseIndexedForger` / `WordSignatureScheme.fixedPairForger` against
    `zeroKeyedHashFamily` (`= 1`) and `halfCollideHashFamily` (`= 1 / 2`), and
    `fixedKeyTargetedForger` against `fixedKeyHashSign echoOneTimeSig targetedPairHashFamily` (`= 1`
    at both `n = 0` and `n = 2`), using a minimal local echo signature fixture.
@@ -44,16 +44,16 @@ open scoped NNReal ENNReal
 private def dummyCompression (_ : ℕ) (_ _ : List Bool) : List Bool := []
 
 private example (n : ℕ) :
-    TargetCollisionFinder.WithinMsgLen (fun m => m) n (n, 0)
+    TargetCollisionFinder.WithinMsgLen (fun m => m) n (n, n)
       { choose := fun m => pure (List.replicate m false, [])
-        find := fun _ _ _ => pure [] } := by
-  refine ⟨fun choice hchoice => ?_, fun choice _ _ _ m₁ hm₁ => ?_⟩
+        find := fun _ _ K => pure K } := by
+  refine ⟨fun choice hchoice => ?_, fun choice _ K hK m₁ hm₁ => ?_⟩
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hchoice
     subst hchoice
     simp
   · simp only [ProbComp.eval_pure, PMF.mem_support_pure_iff] at hm₁
     subst hm₁
-    simp
+    exact (BitString.length_of_mem_support_uniformList hK).le
 
 private example :
     ¬ Game.SuccWithin
@@ -141,7 +141,7 @@ private example :
           (targetCollisionGame (fun m => m + 2) (naorYungStep id)
             (fun m w => w.length == m + 2) (naorYungStepInvertBreak id id) 1)) := by
   have h := succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
-    (f := id) (inv := id) (n := 1) (by simp) fun y hy => ⟨rfl, hy⟩
+    (f := id) (inv := id) (n := 1) fun y hy => ⟨rfl, hy⟩
   have hval : (7 / 8 : ℝ≥0) ≤ 1 - 1 / (2 ^ (1 + 2) : ℝ≥0) := by
     rw [le_tsub_iff_right (div_le_one_of_le₀ (by norm_num) zero_le)]
     norm_num
@@ -160,7 +160,6 @@ private example :
     Game.SuccWithin.not_of_lt 1 () (naorYungStepInvertBreak bitComplement bitComplement) rfl <| by
       have h := succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
         (f := bitComplement) (inv := bitComplement) (n := 1)
-        (by simp [length_bitComplement])
         (fun y hy => ⟨bitComplement_involutive y, (length_bitComplement y).trans hy⟩)
       exact lt_of_lt_of_le (by rw [lt_tsub_iff_right]; norm_num) h⟩
 
@@ -272,7 +271,7 @@ private theorem keyedHashCollisionProb_halfCollide :
 
 private example :
     let rb : ℕ → ℕ := fun n => 3 + TCRSignature.otsParam halfCollideHashFamily n
-    let F := TCRSignature.pairReuseWordForger [false] [true] rb
+    let F := WordSignatureScheme.fixedPairForger rb [false] [true]
     Probability.IsOraclePPT (encProd encBits encBits) F ∧
       (∀ m pk, (F m pk).IsQueryBounded 1) ∧
       ¬ Game.SuccWithin
@@ -280,12 +279,12 @@ private example :
             ((TCRSignature.wordScheme echoOneTimeSig halfCollideHashFamily).eufCmaGame A m))
           (fun _ (_ : Unit) A => A = F) (fun _ _ => (1 / 4 : ℝ≥0)) := by
   let rb : ℕ → ℕ := fun n => 3 + TCRSignature.otsParam halfCollideHashFamily n
-  let F := TCRSignature.pairReuseWordForger [false] [true] rb
+  let F := WordSignatureScheme.fixedPairForger rb [false] [true]
   have hbound : ComputableInPolyTime rb encUnary encUnary := by
     have := TCRSignature.computableInPolyTime_otsParam halfCollideHashFamily
     polytime [rb]
-  refine ⟨TCRSignature.isOraclePPT_pairReuseWordForger [false] [true] hbound,
-    fun m pk => TCRSignature.isQueryBounded_pairReuseWordForger _ _ _ m pk,
+  refine ⟨WordSignatureScheme.isOraclePPT_fixedPairForger hbound [false] [true],
+    fun m pk => WordSignatureScheme.isQueryBounded_fixedPairForger _ _ _ m pk,
     Game.SuccWithin.not_of_lt 1 () F rfl ?_⟩
   have hge := TCRSignature.succProbability_wordScheme_eufCmaGame_pairReuse_ge echoOneTimeSig
     halfCollideHashFamily (by decide : ([false] : List Bool) ≠ [true]) rb

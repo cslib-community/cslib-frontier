@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Crypto.Computational.TargetCollisionResistant.Concrete
 public import CslibFrontier.Crypto.Computational.TCRSignature.ManyTime
 import CslibFrontier.Probability.PMF.Bind
+import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Tactic.PPT
 import CslibFrontier.Tactic.SuppCases
 
@@ -32,10 +33,11 @@ Provides conditional resource-indexed (`Game.SuccWithin`) concrete transfer step
   unbounded-control predicates (such as `Game.WithinTime` / `ComputesInTime`, which omit control-
   state count, work-tape count, and transition-table size); computational instantiations must
   restrict encoded machine/circuit descriptions.
-* **Collision-reuse forgery attacks:** `pairReuseIndexedForger` and `pairReuseWordForger` are
-  explicit 1-query strict oracle-PPT forgers querying `m₀` and replaying the signature on `m₁`. For
-  every `S : SignatureScheme` and `H : KeyedHashFamily`, both succeed with probability at least the
-  fresh-key collision probability `keyedHashCollisionProb H n m₀ m₁`.
+* **Collision-reuse forgery attacks:** `pairReuseIndexedForger` and
+  `WordSignatureScheme.fixedPairForger` are explicit 1-query strict oracle-PPT forgers querying
+  `m₀` and replaying the signature on `m₁`. For every `S : SignatureScheme` and
+  `H : KeyedHashFamily`, both succeed with probability at least the fresh-key collision probability
+  `keyedHashCollisionProb H n m₀ m₁`.
 * **Fixed-hash-key attack (`fixedKeyHashSign`, scope note):** `fixedKeyHashSign` places a single
   hash key `k` in `pk` rather than sampling a fresh key per signature. `fixedKeyTargetedForger`
   breaks `fixedKeyHashSign S targetedPairHashFamily` with probability `1` at every `n : ℕ` by
@@ -44,8 +46,8 @@ Provides conditional resource-indexed (`Game.SuccWithin`) concrete transfer step
   separation on unrestricted `WordSignatureScheme` inputs `List Bool`: `targetedPairHashFamily` is
   only TCR on fixed-length `n`-bit inputs (for unrestricted `List Bool`, `[]` and `[false]` collide
   under every key `k` of every length `n`, so fresh-key `TCRSignature.wordScheme S
-  targetedPairHashFamily` is also broken with probability `1` by `pairReuseWordForger [] [false]
-  replyBound`).
+  targetedPairHashFamily` is also broken with probability `1` by
+  `WordSignatureScheme.fixedPairForger replyBound [] [false]`).
 * **Negated refutations:** Combine the success-probability lower bounds/equalities below with the
   generic `Game.SuccWithin.not_of_lt` lemma in `CslibFrontier/Crypto/Game/Concrete.lean`.
 
@@ -55,8 +57,6 @@ Provides conditional resource-indexed (`Game.SuccWithin`) concrete transfer step
   replaying a signature from `m₀` onto `m₁`.
 * `Cslib.Crypto.TCRSignature.keyedHashCollisionProb`: fresh-key collision probability of `H.eval n`
   on `(m₀, m₁)` under uniform `H.keyLen n`-bit keys.
-* `Cslib.Crypto.TCRSignature.pairReuseWordForger`: 1-query strict oracle-PPT word-scheme forger
-  replaying a signature from `m₀` onto `m₁`.
 * `Cslib.Crypto.TCRSignature.targetedPairHashFamily`: `KeyedHashFamily` packaging
   `targetedPairHash` (`keyLen = digestLen = id`; TCR only on `n`-bit inputs, not unrestricted
   `List Bool`).
@@ -76,14 +76,9 @@ Provides conditional resource-indexed (`Game.SuccWithin`) concrete transfer step
   `Cslib.Crypto.TCRSignature.isOraclePPT_pairReuseIndexedForger`,
   `Cslib.Crypto.TCRSignature.succProbability_indexedEufCmaGame_pairReuse_ge`: query bound, PPT
   certificate, and collision-probability forgery lower bound for `pairReuseIndexedForger`.
-* `Cslib.Crypto.TCRSignature.isQueryBounded_pairReuseWordForger`,
-  `Cslib.Crypto.TCRSignature.isOraclePPT_pairReuseWordForger`,
-  `Cslib.Crypto.TCRSignature.succProbability_wordScheme_eufCmaGame_pairReuse_ge`: query bound, PPT
-  certificate, and collision-probability forgery lower bound for `pairReuseWordForger`.
-* `Cslib.Crypto.TCRSignature.targetedPairHashFamily_keyLen`,
-  `Cslib.Crypto.TCRSignature.targetedPairHashFamily_digestLen`,
-  `Cslib.Crypto.TCRSignature.targetedPairHashFamily_eval`: interface simp lemmas for
-  `targetedPairHashFamily`.
+* `Cslib.Crypto.TCRSignature.succProbability_wordScheme_eufCmaGame_pairReuse_ge`:
+  collision-probability forgery lower bound for `WordSignatureScheme.fixedPairForger` against
+  `TCRSignature.wordScheme`.
 * `Cslib.Crypto.TCRSignature.isQueryBounded_fixedKeyTargetedForger`,
   `Cslib.Crypto.TCRSignature.isOraclePPT_fixedKeyTargetedForger`,
   `Cslib.Crypto.TCRSignature.succProbability_fixedKeyHashSign_targetedPairHash_eq_one`: query
@@ -338,33 +333,12 @@ theorem succProbability_indexedEufCmaGame_pairReuse_ge
     PMF.bind_bind, PMF.pure_bind]
   exact pairReuse_hash_bind_le S H m₀ m₁ replyBound sigBound hkeys (hsigBound keys hkeys) hreply
 
-/-- Explicit 1-query stateless forger against `TCRSignature.wordScheme`: queries `m₀` and outputs
-the signature replayed on `m₁`. -/
-def pairReuseWordForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ) : Forger :=
-  fun n _ => do
-    let sig ← List.take (replyBound n) <$> ProbOracleComp.query ((), m₀)
-    return (m₁, sig)
-
-/-- `pairReuseWordForger` makes at most `1` signing-oracle query on every input `(n, pk)`. -/
-theorem isQueryBounded_pairReuseWordForger (m₀ m₁ : List Bool) (replyBound : ℕ → ℕ)
-    (n : ℕ) (pk : List Bool) :
-    (pairReuseWordForger m₀ m₁ replyBound n pk).IsQueryBounded 1 := by
-  unfold pairReuseWordForger
-  rw [bind_map_left]
-  exact (ProbOracleComp.IsQueryBounded.query _).bind fun _ => OracleComp.IsCostBounded.pure _ 0
-
-/-- `pairReuseWordForger` is uniformly strict oracle PPT whenever `replyBound` is computable in
-plain polynomial time on unary `n`. -/
-theorem isOraclePPT_pairReuseWordForger (m₀ m₁ : List Bool) {replyBound : ℕ → ℕ}
-    (hbound : ComputableInPolyTime replyBound encUnary encUnary) :
-    IsOraclePPT (encProd encBits encBits) (pairReuseWordForger m₀ m₁ replyBound) := by
-  ppt [pairReuseWordForger]
-
 /-- **Sharpness of TCR in `TCRSignature.wordScheme`**: for every signature scheme `S` and keyed hash
 `H`, whenever `m₀ ≠ m₁` and `replyBound n` covers `(k, ots)` lengths at `n`,
-`pairReuseWordForger m₀ m₁ replyBound` wins `(TCRSignature.wordScheme S H).eufCmaGame` with
-probability at least `keyedHashCollisionProb H n m₀ m₁`. Combine with `Game.SuccWithin.not_of_lt`
-to refute any admitting `(Within, ε)` with `ε n r < keyedHashCollisionProb H n m₀ m₁`. -/
+`WordSignatureScheme.fixedPairForger replyBound m₀ m₁` wins
+`(TCRSignature.wordScheme S H).eufCmaGame` with probability at least
+`keyedHashCollisionProb H n m₀ m₁`. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting
+`(Within, ε)` with `ε n r < keyedHashCollisionProb H n m₀ m₁`. -/
 theorem succProbability_wordScheme_eufCmaGame_pairReuse_ge
     (S : SignatureScheme) (H : KeyedHashFamily) {m₀ m₁ : List Bool} (hne : m₀ ≠ m₁)
     (replyBound sigBound : ℕ → ℕ) (n : ℕ)
@@ -376,11 +350,11 @@ theorem succProbability_wordScheme_eufCmaGame_pairReuse_ge
       Game.succProbability
         (ProbComp.eval
           ((TCRSignature.wordScheme S H).eufCmaGame
-            (pairReuseWordForger m₀ m₁ replyBound) n)) := by
+            (WordSignatureScheme.fixedPairForger replyBound m₀ m₁) n)) := by
   have hmem_not : ([m₀] : List (List Bool)).contains m₁ = false := by
     simp [hne.symm]
   simp only [WordSignatureScheme.eufCmaGame, wordScheme_keyGen, wordScheme_verify, keyGen,
-    pairReuseWordForger, bind_map_left, ProbComp.eval_bind, ProbComp.eval_pure,
+    WordSignatureScheme.fixedPairForger, bind_map_left, ProbComp.eval_bind, ProbComp.eval_pure,
     OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
     ProbOracleComp.interpret_query, PMF.bind_bind, PMF.pure_bind]
   refine keyedHashCollisionProb_le_bind_keyGen S H m₀ m₁ n _ fun keys hkeys => ?_
@@ -510,38 +484,30 @@ theorem succProbability_fixedKeyHashSign_targetedPairHash_eq_one
       OracleComp.interpret_bind, OracleComp.interpret_pure, StateT.run_bind, StateT.run_pure,
       ProbOracleComp.interpret_query, PMF.bind_bind, PMF.pure_bind, fixedKeyGen, fixedKeyVerify,
       targetedPairHashFamily_keyLen]
-    trans (ProbComp.eval (S.keyGen (otsParam targetedPairHashFamily n))).bind fun _ => PMF.pure true
-    · refine PMF.bind_congr_on_support _ _ _ fun keys hkeys => ?_
-      trans (BitString.uniformList n).bind fun _ => PMF.pure true
-      · refine PMF.bind_congr_on_support _ _ _ fun k hk => ?_
-        have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
-        have hrow_k : BitString.listRow n 0 k = k := by
-          rw [BitString.listRow_zero, BitString.ofFn_ofList hkLen]
-        have hne_flip : k ≠ flipHeadBit k := (flipHeadBit_ne_self k).symm
-        have hhash : targetedPairHash k k = targetedPairHash k (flipHeadBit k) :=
-          targetedPairHash_self_eq_flipHeadBit k
-        have hmsgLen :
-            (otsMsg targetedPairHashFamily n k (targetedPairHash k k)).length =
-              otsParam targetedPairHashFamily n :=
-          length_otsMsg targetedPairHashFamily n k _
-        simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
-          SignatureScheme.signingOracleOn, ↓reduceIte, fixedKeySign, fixedKeyDecoder.decode_enc,
-          hrow_k, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
-        trans (ProbComp.eval (S.sign keys.2
-            (otsMsg targetedPairHashFamily n k (targetedPairHash k k)))).bind
-            fun _ => PMF.pure true
-        · refine PMF.bind_congr_on_support _ _ _ fun ots hots => ?_
-          have htake : ots.take (replyBound n) = ots :=
-            List.take_of_length_le (hreply keys hkeys _ hmsgLen ots hots)
-          have hnot : ([k] : List (List Bool)).contains (flipHeadBit k) = false := by
-            simp [hne_flip.symm]
-          have hv := S.verify_sign (otsParam targetedPairHashFamily n) keys hkeys _ hmsgLen
-            ots hots
-          simp only [htake, hnot, Bool.not_false, Bool.true_and, targetedPairHashFamily_eval]
-          rw [← hhash, hv]
-        · exact PMF.bind_const _ _
-      · exact PMF.bind_const _ _
-    · exact PMF.bind_const _ _
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun keys hkeys => ?_
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun k hk => ?_
+    have hkLen : k.length = n := BitString.length_of_mem_support_uniformList hk
+    have hrow_k : BitString.listRow n 0 k = k := by
+      rw [BitString.listRow_zero, BitString.ofFn_ofList hkLen]
+    have hne_flip : k ≠ flipHeadBit k := (flipHeadBit_ne_self k).symm
+    have hhash : targetedPairHash k k = targetedPairHash k (flipHeadBit k) :=
+      targetedPairHash_self_eq_flipHeadBit k
+    have hmsgLen :
+        (otsMsg targetedPairHashFamily n k (targetedPairHash k k)).length =
+          otsParam targetedPairHashFamily n :=
+      length_otsMsg targetedPairHashFamily n k _
+    simp only [StateT.run, WordSignatureScheme.signingOracle, SignatureScheme.signingOracleOf,
+      SignatureScheme.signingOracleOn, ↓reduceIte, fixedKeySign, fixedKeyDecoder.decode_enc,
+      hrow_k, ProbComp.eval_bind, ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind]
+    refine Probability.PMF.bind_eq_pure_of_forall_mem_support fun ots hots => ?_
+    have htake : ots.take (replyBound n) = ots :=
+      List.take_of_length_le (hreply keys hkeys _ hmsgLen ots hots)
+    have hnot : ([k] : List (List Bool)).contains (flipHeadBit k) = false := by
+      simp [hne_flip.symm]
+    have hv := S.verify_sign (otsParam targetedPairHashFamily n) keys hkeys _ hmsgLen
+      ots hots
+    simp only [htake, hnot, Bool.not_false, Bool.true_and, targetedPairHashFamily_eval]
+    rw [← hhash, hv]
   simp [Game.succProbability, heval]
 
 end TCRSignature

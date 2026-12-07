@@ -171,15 +171,15 @@ theorem isPPT_naorYungHashInverter
         hkeyLen hblockLen hmaxBlocks ha))
 
 /-- **Unconditional end-to-end concrete Naor–Yung inequality**: for every length-preserving
-bijection `f` with polynomial-time certificate `hf`, every `n ≥ 1` with
-`1 ≤ maxBlocks n < 2 ^ n`, and every `TargetCollisionFinder` `A` obeying `WithinMsgLen` for
+bijection `f` with polynomial-time certificate `hf`, every `n` with `1 ≤ maxBlocks n < 2 ^ n`
+(forcing `1 ≤ n`), and every `TargetCollisionFinder` `A` obeying `WithinMsgLen` for
 `(maxBlocks n, 2 ^ n - 1)`, `A`'s target-collision probability against `naorYungHash hf` is at most
 `dyadicSize ((n + 1) * maxBlocks n) * dyadicSize (n + 1)` times the inversion probability of
 `naorYungHashInverter f maxBlocks A` at length `n + 2`. -/
 theorem succProbability_targetCollisionGame_naorYungHash_le
     {f : List Bool → List Bool} (hf : ComputableInPolyTime f encBits encBits)
     (hf_len : ∀ w, (f w).length = w.length) (hf_bij : Function.Bijective f)
-    {maxBlocks : ℕ → ℕ} (A : TargetCollisionFinder) {n : ℕ} (hn : 1 ≤ n)
+    {maxBlocks : ℕ → ℕ} (A : TargetCollisionFinder) {n : ℕ}
     (hB : 1 ≤ maxBlocks n) (hmax_lt : maxBlocks n < 2 ^ n)
     (hlen : A.WithinMsgLen (naorYungHash hf).keyLen n (maxBlocks n, 2 ^ n - 1)) :
     Game.succProbability
@@ -189,6 +189,11 @@ theorem succProbability_targetCollisionGame_naorYungHash_le
       (dyadicSize ((n + 1) * maxBlocks n) : ℝ≥0) * (dyadicSize (n + 1) : ℝ≥0) *
         Game.succProbability
           (ProbComp.eval (inversionGame f (naorYungHashInverter f maxBlocks A) (n + 2))) := by
+  have hn : 1 ≤ n := by
+    rcases Nat.eq_zero_or_pos n with rfl | hpos
+    · norm_num at hmax_lt
+      omega
+    · exact hpos
   have hpow_pos : 1 ≤ 2 ^ n := Nat.one_le_two_pow
   let htreeAdv := uowhfTreeAdversary (naorYungCompressionEval f)
     (fun m => (m + 1) * (m + 2)) (fun m => m + 1) maxBlocks A
@@ -254,7 +259,7 @@ theorem succWithin_targetCollisionGame_naorYungHash_of_reduction
   intro n r A hw
   obtain ⟨hn, hlen, hinvW⟩ := hTarget n r A hw
   obtain ⟨hB, hmax_lt⟩ := hmax n hn
-  exact (succProbability_targetCollisionGame_naorYungHash_le hf hf_len hf_bij A hn hB hmax_lt
+  exact (succProbability_targetCollisionGame_naorYungHash_le hf hf_len hf_bij A hB hmax_lt
     hlen).trans (mul_le_mul_of_nonneg_left (hInv (n + 2) (mapRes n r) _ hinvW) zero_le)
 
 /-! ### Quantitative sharpness against non-one-way and non-injective `f` -/
@@ -277,7 +282,6 @@ theorem isPPT_naorYungStepInvertBreak
 
 private theorem naorYungStepInvertBreak_wins_nonzero
     {f inv : List Bool → List Bool} {n : ℕ}
-    (hf0 : (f (List.replicate (n + 2) false)).length = n + 2)
     (hinv : ∀ y, y.length = n + 2 → f (inv y) = y ∧ (inv y).length = n + 2)
     {δ : List Bool} (hδ_len : δ.length = n + 2)
     (hδ_nz : δ ≠ List.replicate (n + 2) false) :
@@ -285,6 +289,7 @@ private theorem naorYungStepInvertBreak_wins_nonzero
       (List.replicate (n + 2) false)
       (inv (BitString.listXor (n + 2) [f (List.replicate (n + 2) false), δ])) = true := by
   let w₀ := List.replicate (n + 2) false
+  let y₀ := BitString.listRow (n + 2) 0 (f w₀)
   let y := BitString.listXor (n + 2) [f w₀, δ]
   let w₁ := inv y
   have hy_len : y.length = n + 2 := BitString.length_listXor (n + 2) [f w₀, δ]
@@ -299,24 +304,36 @@ private theorem naorYungStepInvertBreak_wins_nonzero
   have hp_lt : naorYungPivot (n + 2) δ < n + 2 := naorYungPivot_lt (by omega) δ
   have hp_true : δ.getD (naorYungPivot (n + 2) δ) false = true :=
     getD_naorYungPivot_of_exists hbit
-  have hy_ne_fw₀ : y ≠ f w₀ := by
+  have hy_ne_y₀ : y ≠ y₀ := by
     intro heq
     rcases hbit with ⟨i, hi, hi_true⟩
     have hget := congrArg (fun l => l.getD i false) heq
-    rw [BitString.getD_listXor_pair (n + 2) (f w₀) δ i hi, hi_true] at hget
+    rw [BitString.getD_listXor_pair (n + 2) (f w₀) δ i hi,
+      BitString.getD_listRow_zero (n + 2) (f w₀) i hi, hi_true] at hget
     cases (f w₀).getD i false <;> simp at hget
-  have hw_ne : w₀ ≠ w₁ := fun heq => hy_ne_fw₀ (hfw₁.symm.trans (congrArg f heq.symm))
-  have hy_xor : BitString.listXor (n + 2) [y, δ] = f w₀ := by
+  have hw_ne : w₀ ≠ w₁ := fun heq => hy_ne_y₀ <| by
+    have hfw : f w₀ = y := (congrArg f heq).trans hfw₁
+    simpa [y₀, hfw] using (hrow y hy_len).symm
+  have hy_xor : BitString.listXor (n + 2) [y, δ] = y₀ := by
     rw [BitString.listXor_pair_comm (n + 2) y δ]
     dsimp only [y]
-    rw [BitString.listXor_pair_comm (n + 2) (f w₀) δ]
-    exact BitString.listXor_pair_self_left_of_length δ hf0
+    rw [BitString.listXor_pair_comm (n + 2) (f w₀) δ, BitString.listXor_pair_self_left,
+      ← BitString.listRow_zero]
+  have hy₀_xor : BitString.listXor (n + 2) [y₀, δ] = y := by
+    refine List.ext_getElem (by simp [y]) fun i hi _ => ?_
+    have hi' : i < n + 2 := by simpa only [BitString.length_listXor] using hi
+    rw [List.getElem_eq_getD false, List.getElem_eq_getD false]
+    exact (BitString.getD_listXor_pair (n + 2) y₀ δ i hi').trans
+      ((congrArg (· ^^ δ.getD i false) (BitString.getD_listRow_zero (n + 2) (f w₀) i hi')).trans
+        (BitString.getD_listXor_pair (n + 2) (f w₀) δ i hi').symm)
   have hcanon_eq : naorYungCanon (n + 2) δ (f w₀) = naorYungCanon (n + 2) δ y := by
     have hy_bit : y.getD (naorYungPivot (n + 2) δ) false =
-        !((f w₀).getD (naorYungPivot (n + 2) δ) false) := by
-      rw [BitString.getD_listXor_pair (n + 2) (f w₀) δ _ hp_lt, hp_true, Bool.xor_true]
-    simp only [naorYungCanon, hrow (f w₀) hf0, hrow y hy_len, hy_bit]
-    cases (f w₀).getD (naorYungPivot (n + 2) δ) false <;> simp [y, hy_xor]
+        !(y₀.getD (naorYungPivot (n + 2) δ) false) := by
+      rw [BitString.getD_listXor_pair (n + 2) (f w₀) δ _ hp_lt, hp_true, Bool.xor_true,
+        BitString.getD_listRow_zero (n + 2) (f w₀) _ hp_lt]
+    simp only [naorYungCanon, hrow y hy_len, show BitString.listRow (n + 2) 0 (f w₀) = y₀ from rfl,
+      hy_bit]
+    cases y₀.getD (naorYungPivot (n + 2) δ) false <;> simp [y, hy_xor, hy₀_xor]
   rw [isCollision_eq_true_iff]
   refine ⟨beq_iff_eq.mpr List.length_replicate, beq_iff_eq.mpr hw₁_len, hw_ne, ?_⟩
   change naorYungStep f n δ w₀ = naorYungStep f n δ w₁
@@ -324,14 +341,12 @@ private theorem naorYungStepInvertBreak_wins_nonzero
   dsimp only [naorYungShrink]
   rw [hcanon_eq]
 
-/-- **Quantitative failure of `naorYungStep` on invertible `f`**: whenever `f` sends `0^{n+2}` to
-an `(n + 2)`-bit word and `inv` right-inverts `f` on `(n + 2)`-bit words,
-`naorYungStepInvertBreak f inv` wins `targetCollisionGame` with probability at least
-`1 - 1 / 2 ^ (n + 2)`. Combine with `Game.SuccWithin.not_of_lt` to refute any admitting
-`(Within, ε)` with `ε n r < 1 - 1 / 2 ^ (n + 2)`. -/
+/-- **Quantitative failure of `naorYungStep` on invertible `f`**: whenever `inv` right-inverts `f`
+on `(n + 2)`-bit words, `naorYungStepInvertBreak f inv` wins `targetCollisionGame` with
+probability at least `1 - 1 / 2 ^ (n + 2)`. Combine with `Game.SuccWithin.not_of_lt` to refute any
+admitting `(Within, ε)` with `ε n r < 1 - 1 / 2 ^ (n + 2)`. -/
 theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
     {f inv : List Bool → List Bool} {n : ℕ}
-    (hf0 : (f (List.replicate (n + 2) false)).length = n + 2)
     (hinv : ∀ y, y.length = n + 2 → f (inv y) = y ∧ (inv y).length = n + 2) :
     1 - (1 : ℝ≥0) / (2 ^ (n + 2) : ℝ≥0) ≤
       Game.succProbability
@@ -359,7 +374,7 @@ theorem succProbability_targetCollisionGame_naorYungStep_invertBreak_ge
       · exact zero_le
     · intro δ hδ
       by_cases hlen : δ.length = n + 2
-      · have hpred : pred δ = true := naorYungStepInvertBreak_wins_nonzero hf0 hinv hlen hδ
+      · have hpred : pred δ = true := naorYungStepInvertBreak_wins_nonzero hinv hlen hδ
         simp only [hpred, Bool.false_eq_true, ↓reduceIte]
       · have hz0 : BitString.uniformList (n + 2) δ = 0 := by
           by_contra hne

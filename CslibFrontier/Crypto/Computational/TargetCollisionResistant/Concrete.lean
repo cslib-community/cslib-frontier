@@ -512,7 +512,8 @@ private theorem eval_targetCollisionGame_eq_pure_false {H : ℕ → List Bool �
 
 /-- **Unconditional concrete TCR security of `targetedPairHash`**: for every
 `TargetCollisionFinder` (with no computational restriction) and every `n : ℕ`, the target collision
-probability on `n`-bit inputs is at most `2 / 2 ^ n` (and exact `0` at `n = 0`). -/
+probability on `n`-bit inputs is at most `2 / 2 ^ n` (see
+`succWithin_targetCollisionGame_targetedPairHash` for exact `0` at `n = 0`). -/
 theorem succProbability_targetCollisionGame_targetedPairHash_le
     (adversary : TargetCollisionFinder) (n : ℕ) :
     Game.succProbability
