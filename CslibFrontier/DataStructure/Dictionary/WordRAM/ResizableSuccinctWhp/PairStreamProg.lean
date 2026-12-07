@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.Computability.WordRAM.Realization.RWConfined
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Params
 public import CslibFrontier.DataStructure.Memory.TripleFrame
@@ -41,18 +42,22 @@ the combined item width `keyBits U + valBits V = 2 * w` exceeds a single `w`-bit
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.PairStreamCfg`, `encPairStreamCfg`:
   `word_enc_structure`-encoded single-stream pair configuration.
 * `Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.readPairGenProg`,
-  `writePairGenProg`, `ReadPairPre`: parameter-free (`¬ReadsWidth`) `Memory.Prog` pair accessors.
+  `writePairGenProg`, `swapPairGenProg`, `ReadPairPre`, `SwapPairPre`: parameter-free
+  (`¬ReadsWidth`) `Memory.Prog` pair accessors and slot swap.
 
 ## Main results
 
 * `pairQuotAt_writePair_self`, `pairValAt_writePair_self`, `pairQuotAt_writePair_of_ne`,
   `pairValAt_writePair_of_ne`, `writePair_outside`: readback, isolation, and outside-frame array
   laws for 2-slice `(q_bits, v_bits)` dense pair streams.
-* `realizesBounded_readPairGen`, `realizesBounded_writePairGen`: parameter-free
-  `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
-* `readPairGenProg_framedTriple`, `writePairGenProg_framedTriple`, `wellFormed_writePair`:
-  `Memory.FramedTriple` correctness, cost (`4` and `8` memory operations), unconditional
-  well-formedness transfer, and frame specifications.
+* `realizesBounded_readPairGen`, `realizesBounded_writePairGen`, `realizesBounded_swapPairGen`:
+  parameter-free `RealizesBounded .exact` (`¬ReadsWidth`) certificates.
+* `rwConfined_readPairGen`, `rwConfined_writePairGen`, `rwConfined_swapPairGen`:
+  allocation-free `Memory.RWConfined` frame certificates.
+* `readPairGenProg_framedTriple`, `writePairGenProg_framedTriple`, `swapPairGenProg_framedTriple`,
+  `swapPairGenProg_pair_eq`, `wellFormed_writePair`: `Memory.FramedTriple` correctness, costs
+  (`4`, `8`, and `24` memory operations), unconditional well-formedness transfer, and frame
+  specifications.
 
 ## References
 
@@ -351,5 +356,215 @@ theorem wellFormed_writePair {cfg : PairStreamCfg} {d q v : ℕ} {s : Memory.Sta
       ⟨writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v, s.frontier⟩ :=
   ⟨hwf.frontier_fits, fun addr =>
     writeBitSlice_lt_two_pow hv (writeBitSlice_lt_two_pow hq hwf.mem_fits q) v addr⟩
+
+private theorem runClient_state_readPairGenProg (x : PairStreamCfg × ℕ) (s : Memory.State) :
+    runClientState ((Memory.spec 0).runClient s (readPairGenProg x)) = s :=
+  clientState_readPairGenProg x s
+
+private theorem runClient_state_writePairGenProg (cfg : PairStreamCfg) (d q v : ℕ)
+    (s : Memory.State) :
+    runClientState ((Memory.spec 0).runClient s (writePairGenProg ((cfg, d), (q, v)))) =
+      { mem := writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d q v,
+        frontier := s.frontier } :=
+  clientState_writePairGenProg cfg d q v s
+
+private theorem rwConfined_pairWord {cfg : PairStreamCfg} {n wOff : ℕ} {R : Set ℕ}
+    (hlt : wOff + 1 < packedWords n (cfg.qBits + cfg.vBits) cfg.w)
+    (hR : Set.Ico cfg.itemBase
+      (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w) ⊆ R) :
+    cfg.itemBase + wOff ∈ R ∧ cfg.itemBase + wOff + 1 ∈ R :=
+  ⟨hR ⟨Nat.le_add_right _ _, by omega⟩,
+   hR ⟨Nat.le_trans (Nat.le_add_right _ _) (Nat.le_succ _), by omega⟩⟩
+
+/-- Allocation-free read confinement certificate for `readPairGenProg` on
+`[cfg.itemBase, cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w)`. -/
+theorem rwConfined_readPairGen {cfg : PairStreamCfg} {n d : ℕ} {R : Set ℕ} {s : Memory.State}
+    (hw : 0 < cfg.w) (hd : d < n)
+    (hR : Set.Ico cfg.itemBase
+      (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w) ⊆ R) :
+    Memory.RWConfined R ∅ s (readPairGenProg (cfg, d)) := by
+  have hQ := rwConfined_pairWord
+    (wOffQ_add_one_lt_packedWords (n := n) (q_bits := cfg.qBits) (v_bits := cfg.vBits) hw hd) hR
+  have hV := wOffV_add_one_lt_packedWords (n := n) (q_bits := cfg.qBits) (v_bits := cfg.vBits) hw hd
+  unfold wOffV at hV
+  have hV' := rwConfined_pairWord hV hR
+  unfold readPairGenProg
+  refine Memory.RWConfined.bind_same (rwConfined_compQOffsetProg _) ?_
+  rw [clientState_compQOffsetProg, clientResult_compQOffsetProg]
+  refine Memory.RWConfined.bind_same (rwConfined_readBitSliceGenProg hQ.1 hQ.2) ?_
+  rw [clientState_readBitSliceGenProg]
+  refine Memory.RWConfined.bind_same (rwConfined_advanceBitOffsetProg _) ?_
+  rw [clientState_advanceBitOffsetProg, clientResult_advanceBitOffsetProg]
+  exact Memory.RWConfined.bind_same (rwConfined_readBitSliceGenProg hV'.1 hV'.2)
+    (Memory.RWConfined.pure _)
+
+/-- Allocation-free read/write confinement certificate for `writePairGenProg` on
+`[cfg.itemBase, cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w)`. -/
+theorem rwConfined_writePairGen {cfg : PairStreamCfg} {n d q v : ℕ} {R W : Set ℕ}
+    {s : Memory.State} (hw : 0 < cfg.w) (hd : d < n)
+    (hR : Set.Ico cfg.itemBase
+      (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w) ⊆ R)
+    (hW : Set.Ico cfg.itemBase
+      (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w) ⊆ W) :
+    Memory.RWConfined R W s (writePairGenProg ((cfg, d), (q, v))) := by
+  have hQlt :=
+    wOffQ_add_one_lt_packedWords (n := n) (q_bits := cfg.qBits) (v_bits := cfg.vBits) hw hd
+  have hVlt :=
+    wOffV_add_one_lt_packedWords (n := n) (q_bits := cfg.qBits) (v_bits := cfg.vBits) hw hd
+  unfold wOffV at hVlt
+  have hQR := rwConfined_pairWord hQlt hR
+  have hQW := rwConfined_pairWord hQlt hW
+  have hVR := rwConfined_pairWord hVlt hR
+  have hVW := rwConfined_pairWord hVlt hW
+  unfold writePairGenProg
+  refine Memory.RWConfined.bind_same (rwConfined_compQOffsetProg _) ?_
+  rw [clientState_compQOffsetProg, clientResult_compQOffsetProg]
+  refine Memory.RWConfined.bind_same
+    (rwConfined_writeBitSliceGenProg hQR.1 hQR.2 hQW.1 hQW.2) ?_
+  rw [clientState_writeBitSliceGenProg]
+  refine Memory.RWConfined.bind_same (rwConfined_advanceBitOffsetProg _) ?_
+  rw [clientState_advanceBitOffsetProg, clientResult_advanceBitOffsetProg]
+  exact rwConfined_writeBitSliceGenProg hVR.1 hVR.2 hVW.1 hVW.2
+
+/-- Precondition for `swapPairGenProg`. -/
+@[expose] def SwapPairPre (w : ℕ) : PairStreamCfg × (ℕ × ℕ) → Memory.State → Prop
+  | (cfg, (p₁, p₂)), s =>
+    0 < w ∧ w = cfg.w ∧ cfg.qBits ≤ w ∧ cfg.vBits ≤ w ∧
+      cfg.itemBase + wOffV cfg.qBits cfg.vBits w p₁ + 1 < s.frontier ∧
+      cfg.itemBase + wOffV cfg.qBits cfg.vBits w p₂ + 1 < s.frontier
+
+/-- Swap physical pair slots `p₁` and `p₂` in `cfg : PairStreamCfg` (`≤ 24` memory ops,
+`¬ReadsWidth`). -/
+def swapPairGenProg : PairStreamCfg × (ℕ × ℕ) → Memory.Prog Unit
+  | (cfg, (p₁, p₂)) =>
+    if p₁ = p₂ then
+      pure ()
+    else do
+      let qv₁ ← readPairGenProg (cfg, p₁)
+      let qv₂ ← readPairGenProg (cfg, p₂)
+      writePairGenProg ((cfg, p₁), qv₂)
+      writePairGenProg ((cfg, p₂), qv₁)
+
+/-- Parameter-free frontier-bounded Word-RAM realization (`¬ReadsWidth`) for `swapPairGenProg`. -/
+theorem realizesBounded_swapPairGen :
+    RealizesBounded .exact swapPairGenProg
+      (WordEncoding.encode (α := PairStreamCfg × (ℕ × ℕ)))
+      (WordEncoding.encode (α := Unit))
+      SwapPairPre (fun _ _ => 0) := by
+  have hrp := realizesBounded_readPairGen
+  have hwp := realizesBounded_writePairGen
+  realize
+  all_goals (
+    rcases d with ⟨cfg, ⟨p₁, p₂⟩⟩
+    obtain ⟨hw, hwVal, hq, hv, hfr₁, hfr₂⟩ := h
+    subst hwVal
+    dsimp only at *
+    try simp only [StateTransitionSpec.clientState, clientResult_readPairGenProg,
+      runClient_state_readPairGenProg, runClient_state_writePairGenProg] at *)
+  all_goals try exact ⟨hw, rfl, hq, hv, hfr₁⟩
+  all_goals exact ⟨hw, rfl, hq, hv, hfr₂⟩
+
+/-- Allocation-free read/write confinement certificate for `swapPairGenProg` on
+`[cfg.itemBase, cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w)`. -/
+theorem rwConfined_swapPairGen {cfg : PairStreamCfg} {n p₁ p₂ : ℕ} {R W : Set ℕ}
+    {s : Memory.State} (hw : 0 < cfg.w) (hp₁ : p₁ < n) (hp₂ : p₂ < n)
+    (hR : Set.Ico cfg.itemBase
+      (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w) ⊆ R)
+    (hW : Set.Ico cfg.itemBase
+      (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w) ⊆ W) :
+    Memory.RWConfined R W s (swapPairGenProg (cfg, (p₁, p₂))) := by
+  unfold swapPairGenProg
+  refine Memory.RWConfined.ite (fun _ => Memory.RWConfined.pure ()) fun _ => ?_
+  refine Memory.RWConfined.bind_same
+    ((rwConfined_readPairGen hw hp₁ hR).mono Set.Subset.rfl (Set.empty_subset _)) ?_
+  rw [clientState_readPairGenProg, clientResult_readPairGenProg]
+  refine Memory.RWConfined.bind_same
+    ((rwConfined_readPairGen hw hp₂ hR).mono Set.Subset.rfl (Set.empty_subset _)) ?_
+  rw [clientState_readPairGenProg, clientResult_readPairGenProg]
+  refine Memory.RWConfined.bind_same (rwConfined_writePairGen hw hp₁ hR hW) ?_
+  rw [clientState_writePairGenProg]
+  exact rwConfined_writePairGen hw hp₂ hR hW
+
+/-- Exact slot-swap semantics of `swapPairGenProg` on `(pairQuotAt, pairValAt)`. -/
+theorem swapPairGenProg_pair_eq {cfg : PairStreamCfg} (hw : 0 < cfg.w) (s : Memory.State)
+    (p₁ p₂ d : ℕ) :
+    let m' := ((Memory.spec 0).clientState s (swapPairGenProg (cfg, (p₁, p₂)))).mem
+    (pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w m' d,
+      pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w m' d) =
+      if d = p₁ then
+        (pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₂,
+          pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₂)
+      else if d = p₂ then
+        (pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₁,
+          pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₁)
+      else
+        (pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d,
+          pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem d) := by
+  dsimp only
+  unfold swapPairGenProg
+  dsimp only
+  by_cases heq : p₁ = p₂
+  · rw [ite_eq_left heq, StateTransitionSpec.clientState_pure]
+    subst heq
+    split_ifs <;> simp [*]
+  · rw [ite_eq_right heq, StateTransitionSpec.clientState_bind, clientState_readPairGenProg,
+      clientResult_readPairGenProg, StateTransitionSpec.clientState_bind,
+      clientState_readPairGenProg, clientResult_readPairGenProg,
+      StateTransitionSpec.clientState_bind, clientState_writePairGenProg,
+      clientState_writePairGenProg]
+    by_cases hd₁ : d = p₁
+    · subst hd₁
+      rw [ite_eq_left rfl, pairQuotAt_writePair_of_ne hw _ heq,
+        pairValAt_writePair_of_ne hw _ heq, pairQuotAt_writePair_self hw _ (pairQuotAt_lt ..),
+        pairValAt_writePair_self _ (pairValAt_lt ..)]
+    · by_cases hd₂ : d = p₂
+      · subst hd₂
+        rw [ite_eq_right hd₁, ite_eq_left rfl,
+          pairQuotAt_writePair_self hw _ (pairQuotAt_lt ..),
+          pairValAt_writePair_self _ (pairValAt_lt ..)]
+      · rw [ite_eq_right hd₁, ite_eq_right hd₂, pairQuotAt_writePair_of_ne hw _ hd₂,
+          pairValAt_writePair_of_ne hw _ hd₂, pairQuotAt_writePair_of_ne hw _ hd₁,
+          pairValAt_writePair_of_ne hw _ hd₁]
+
+/-- Framed triple specification for `swapPairGenProg` (`cost ≤ 24`, modifying at most
+`[itemBase, itemBase + packedWords n (qBits + vBits) w)`). -/
+theorem swapPairGenProg_framedTriple {cfg : PairStreamCfg} {n p₁ p₂ : ℕ} {s : Memory.State}
+    (hwf : Memory.WellFormed cfg.w s)
+    (hq : cfg.qBits ≤ cfg.w) (hv : cfg.vBits ≤ cfg.w) (hp₁ : p₁ < n) (hp₂ : p₂ < n)
+    (hfr₁ : cfg.itemBase + wOffV cfg.qBits cfg.vBits cfg.w p₁ + 1 < s.frontier)
+    (hfr₂ : cfg.itemBase + wOffV cfg.qBits cfg.vBits cfg.w p₂ + 1 < s.frontier) :
+    Memory.FramedTriple cfg.w s (swapPairGenProg (cfg, (p₁, p₂))) 24
+      (Set.Ico cfg.itemBase (cfg.itemBase + packedWords n (cfg.qBits + cfg.vBits) cfg.w))
+      fun r t => r = () ∧ Memory.WellFormed cfg.w t ∧
+        t = (Memory.spec 0).clientState s (swapPairGenProg (cfg, (p₁, p₂))) := by
+  unfold swapPairGenProg
+  dsimp only
+  by_cases heq : p₁ = p₂
+  · rw [ite_eq_left heq]
+    exact Memory.FramedTriple.pure
+      ⟨rfl, hwf, ((Memory.spec 0).clientState_pure s ()).symm⟩
+  · rw [ite_eq_right heq]
+    have hr₁ := readPairGenProg_framedTriple hfr₁
+    have hr₂ := readPairGenProg_framedTriple hfr₂
+    have hw₁ := writePairGenProg_framedTriple
+      (q := pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₂)
+      (v := pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₂) hwf hq hv hp₁ hfr₁
+    have hwf₁ : Memory.WellFormed cfg.w
+        ⟨writePair cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₁
+          (pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₂)
+          (pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₂), s.frontier⟩ :=
+      wellFormed_writePair hwf hq hv
+    have hw₂ := writePairGenProg_framedTriple (s := ⟨_, s.frontier⟩)
+      (q := pairQuotAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₁)
+      (v := pairValAt cfg.itemBase cfg.qBits cfg.vBits cfg.w s.mem p₁) hwf₁ hq hv hp₂ hfr₂
+    refine (hr₁.call_eq (Set.empty_subset _)
+      (hr₂.call_eq (Set.empty_subset _)
+        (hw₁.call_eq Set.Subset.rfl hw₂))).mono (by decide) fun r t ⟨hr, ht⟩ => ?_
+    refine ⟨hr, ht ▸ wellFormed_writePair hwf₁ hq hv, ?_⟩
+    rw [ht, StateTransitionSpec.clientState_bind, clientState_readPairGenProg,
+      clientResult_readPairGenProg, StateTransitionSpec.clientState_bind,
+      clientState_readPairGenProg, clientResult_readPairGenProg,
+      StateTransitionSpec.clientState_bind, clientState_writePairGenProg,
+      clientState_writePairGenProg]
 
 end Cslib.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp

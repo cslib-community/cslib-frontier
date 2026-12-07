@@ -8,6 +8,7 @@ Authors: Olivia Daniels
 import CslibFrontierResults.Registry
 import CslibFrontier.Computability.Complexity.Classes.Oracle.Algebrization
 import CslibFrontier.Computability.Complexity.Classes.Oracle.AlgebrizationCollapse
+import CslibFrontier.Computability.QueryComplexity.AlgebraicOr
 import CslibFrontier.Foundations.BooleanAnalysis.MultiquadraticExtension
 
 /-!
@@ -20,11 +21,17 @@ register_result "aaronson-wigderson-multiquadratic-adversary" where
     boundedly many queried points"
   topic := "query complexity"
   sources := [
-    { paper := AaronsonWigderson2009, theorem := "Lemma 4.5",
-      locator := "authors' copy of May 2008, pp. 19–20" }
+    { paper := AaronsonWigderson2009, theorem := "Lemmas 4.3 and 4.5",
+      locator := "authors' copy of May 2008, pp. 18–20" }
   ]
-  theorems := [Cslib.BitString.exists_card_le_forall_exists_mem_restrictDegree_two]
-  scope := "Unconditional. Any finite set of variables; fields indexed by an arbitrary type, \
+  theorems := [
+    Cslib.BitString.exists_card_le_indicator_mem_restrictDegree_two,
+    Cslib.BitString.exists_card_le_forall_exists_mem_restrictDegree_two
+  ]
+  scope := "Unconditional. Any finite set of variables. Lemma 4.3: over one field, for a finite \
+    set Y of query points, all but at most |Y| points z of the cube have a polynomial of degree \
+    at most two in each variable that vanishes on Y and is the indicator of z on the cube. \
+    Lemma 4.5: fields indexed by an arbitrary type, \
     finite or infinite, with or without repetition; one Boolean function f on the cube; for each \
     index a polynomial of degree at most two in each variable extending f and a finite set of \
     query points, the sizes of these sets summing to at most t over every finite set of indices. \
@@ -32,6 +39,25 @@ register_result "aaronson-wigderson-multiquadratic-adversary" where
     f on B has, for each index, an extension of degree at most two in each variable that agrees \
     with the given polynomial on its query points."
   reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
+    the listed pages of the authors' copy, not the journal version."
+
+register_result "aaronson-wigderson-algebraic-query-or" where
+  title := "Aaronson–Wigderson: over every field, deciding OR through an extension of degree at \
+    most two in each variable needs 2^n queries"
+  topic := "query complexity"
+  sources := [
+    { paper := AaronsonWigderson2009, theorem := "Theorem 4.4",
+      locator := "authors' copy of May 2008, p. 19; Definition 4.1, p. 17" }
+  ]
+  theorems := [Cslib.BitString.algebraicQueryComplexity_two_or]
+  scope := "Unconditional. For every finite set of n variables and every field F (of the lowest \
+    universe; finite or infinite), the deterministic algebraic query complexity of OR for \
+    extensions of degree at most two in each variable is 2^n: the least t such that some \
+    adaptive deterministic program, asking for values at points of F^n, returns the OR of f \
+    against every Boolean function f and every such polynomial extending f, with at most t \
+    requests on each. The programs are arbitrary functions of the replies; no running time is \
+    claimed. Not claimed: the randomized lower bounds of Section 4."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
     the listed pages of the authors' copy, not the journal version."
 
 register_result "aaronson-wigderson-algebrization-p-eq-np" where
@@ -49,10 +75,10 @@ register_result "aaronson-wigderson-algebrization-p-eq-np" where
     Cslib.Complexity.exists_unaryLengthLanguage_notMem_PWithOracle_extension
   ]
   scope := "Unconditional, for bit-string instances (encBits). There are one oracle language A \
-    and one extension oracle E of A, of degree at most two in each variable, such that under every \
-    naming of the finite fields NP relative to A is not contained in P with the extension; the \
-    separating language is the unary length language of A (1ⁿ is accepted when A has a word of \
-    length n). The source's machines query the polynomial of a field at a point and receive a \
+    and one extension oracle E of A, of degree at most two in each variable, such that under \
+    every naming of the finite fields NP relative to A is not contained in P with the extension; \
+    the separating language is the unary length language of A (1ⁿ is accepted when A has a word \
+    of length n). The source's machines query the polynomial of a field at a point and receive a \
     field element; it fixes no encoding. The convention covered: a query writes out the \
     characteristic p, a monic irreducible polynomial over ZMod p and the coefficients of every \
     coordinate in the power basis, numbers in binary, so that its length is at least the number \
@@ -67,10 +93,34 @@ register_result "aaronson-wigderson-algebrization-p-eq-np" where
     variables (including zero variables, which the source omits). Words that code no bit \
     request, for instance with a reducible modulus, are not in E.language. Not covered: queries \
     that name a field by its order alone. The source's proof enumerates oracle machines with \
-    time bound n^(log n); here only polynomial clocks are diagonalized against. Not claimed: \
-    the remarks after the proof of Theorem 5.3 separating RP and ZPP with the oracle from P \
-    with the extension."
+    time bound n^(log n); here only polynomial clocks are diagonalized against. The remark after \
+    the proof separating RP from P with the extension is the entry \
+    aaronson-wigderson-algebrization-rp; the one about ZPP is not claimed."
   reviewNote := "Not yet checked against the source by a non-author. The authoring agents read \
+    the listed pages of the authors' copy, not the journal version."
+
+register_result "aaronson-wigderson-algebrization-rp" where
+  title := "Aaronson–Wigderson: some oracle and an extension of it of degree at most two in each \
+    variable are such that RP with the oracle is not contained in P with the extension"
+  topic := "relativization"
+  sources := [
+    { paper := AaronsonWigderson2009, theorem := "Remark after the proof of Theorem 5.3",
+      locator := "authors' copy of May 2008, p. 24; Definitions 2.2 and 2.3, pp. 8–9" }
+  ]
+  theorems := [Cslib.Complexity.exists_not_RPWithOracle_subset_PWithOracle_extension]
+  scope := "Unconditional, for bit-string instances (encBits). There are one oracle language A \
+    and one extension oracle E of A, of degree at most two in each variable, such that under \
+    every naming of the finite fields RP relative to A (one-sided error, RPWithOracle) is not \
+    contained in P relative to E.language, in which one request returns one bit of a value. The \
+    source's machines receive whole values (E.valueOracle): the separation holds for them too, \
+    because polynomial time with whole values is contained in P relative to E.language \
+    (ExtensionOracle.PWithWordOracle_valueOracle_subset); no separate theorem is stated for \
+    this. Fields, requests and replies are encoded as in the entry for Theorem 5.3. As in the \
+    source, the proof is that of Theorem 5.3 with half the margin: at every length the oracle \
+    has no word or at least half of all words. Polynomial clocks are diagonalized against in \
+    place of time n^(log n). Not claimed: the further remark that ZPP can replace RP, for which \
+    the source omits the details."
+  reviewNote := "Not yet checked against the source by a non-author. The authoring agent read \
     the listed pages of the authors' copy, not the journal version."
 
 register_result "aaronson-wigderson-algebrization-p-neq-np" where
