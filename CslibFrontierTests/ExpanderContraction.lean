@@ -63,7 +63,7 @@ private theorem spectralExpansion_completeFive : completeFive.spectralExpansion 
   intro f hf
   simp [RotationMap.walk_apply, RotationMap.neighbor, completeFive, hf]
 
-example : threeVertices.lazy.spectralExpansion ≤ 63 / 64 := by
+example : threeVertices.lazy.spectralExpansion ≤ 3 / 4 := by
   have h := completeFive.spectralExpansion_contractFin_lazy_le (by decide : 5 ≤ 2 * 3)
     (by decide) (by decide)
   norm_num [spectralExpansion_completeFive] at h

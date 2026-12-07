@@ -235,18 +235,9 @@ theorem evalRandomOracle_isQueryBounded {Query Value : Type} [BEq Query]
     {sample : ℕ → Query → ProbComp Value} {B : ℕ}
     (hB : ∀ κ q, (sample κ q).IsQueryBounded B) (q : Query) (s : RandomOracleState Query Value) :
     ((evalRandomOracle sample q).run s).IsQueryBounded B := by
-  change ((memoize (sample s.secParam) q s.cache) >>= fun (v, cache') =>
-    pure (v, { s with cache := cache' })).IsQueryBounded B
-  cases h : s.cache.lookup q with
-  | some v =>
-    rw [memoize_of_some _ _ _ _ h]
-    exact ((OracleComp.IsCostBounded.pure _ 0).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ B).mono (by omega)
-  | none =>
-    rw [memoize_of_none _ _ _ h]
-    exact (((hB s.secParam q).bind fun v =>
-      OracleComp.IsCostBounded.pure (v, (q, v) :: s.cache) 0).bind fun _ =>
-      OracleComp.IsCostBounded.pure _ 0).mono (by omega)
+  dsimp only [evalRandomOracle, StateT.run]
+  exact (OracleComp.IsCostBounded.memoize (sample s.secParam) q s.cache (hB s.secParam q)).bind
+    fun _ => OracleComp.IsCostBounded.pure _ 0
 
 /-- `fro` has per-activation call budget `B` whenever its sampler makes at most `B` calls. -/
 theorem fro_isBounded (n : ℕ) {Query Value : Type} [BEq Query] [LawfulBEq Query]

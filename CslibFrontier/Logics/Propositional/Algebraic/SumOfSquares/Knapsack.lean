@@ -350,30 +350,9 @@ private lemma knapsackLinearMap_monomial_mul_subsetSumPoly_one [LinearOrder F]
   linear_combination -c * knapsackMoment_recurrence r hm
 
 private lemma totalDegree_subsetSumPoly_one [Nonempty ι] (r : F) :
-    (subsetSumPoly (fun _ : ι => (1 : F)) r).totalDegree = 1 := by
-  classical
-  refine le_antisymm (totalDegree_subsetSumPoly_le _ _) ?_
-  obtain ⟨i₀⟩ := ‹Nonempty ι›
-  have hmem : Finsupp.single i₀ 1 ∈ (subsetSumPoly (fun _ : ι => (1 : F)) r).support := by
-    rw [mem_support_iff, subsetSumPoly]
-    simp only [map_one, one_mul]
-    have hsub : (C r - ∑ i : ι, (X i : MvPolynomial ι F)).coeff (Finsupp.single i₀ 1) =
-        (C r : MvPolynomial ι F).coeff (Finsupp.single i₀ 1) -
-          (∑ i : ι, (X i : MvPolynomial ι F)).coeff (Finsupp.single i₀ 1) := by
-      simp [AddMonoidAlgebra.coeff_sub]
-    rw [hsub, coeff_C, coeff_sum]
-    simp only [coeff_X]
-    rw [ite_eq_right (Finsupp.single_ne_zero.2 one_ne_zero).symm]
-    rw [Finset.sum_eq_single i₀]
-    · simp
-    · intro j _ hji
-      rw [ite_eq_right]
-      intro h
-      have h' := congrArg (fun f => f j) h
-      simp [Ne.symm hji] at h'
-    · simp
-  have hle := le_totalDegree hmem
-  simpa using hle
+    (subsetSumPoly (fun _ : ι => (1 : F)) r).totalDegree = 1 :=
+  let ⟨i₀⟩ := ‹Nonempty ι›
+  totalDegree_subsetSumPoly (i₀ := i₀) one_ne_zero r
 
 private lemma knapsackLinearMap_mul_subsetSumPoly_one [Nonempty ι] [LinearOrder F]
     [IsStrictOrderedRing F] (r : F) (q : MvPolynomial ι F)
@@ -1531,12 +1510,7 @@ theorem refutableInDegree_subsetSumPoly_one_iff_of_lt_succ [Fintype ι]
       have hnosol :
           ∀ x : ι → Bool, ¬ IsBoolSolution [subsetSumPoly (fun _ : ι => (1 : F)) r] x := by
         intro x hx
-        rw [isBoolSolution_subsetSumPoly_iff] at hx
-        have hsum : ∑ i : ι, (1 : F) * Cslib.BitString.bitVal F (x i) =
-            ((Finset.univ.filter fun i => x i = true).card : F) := by
-          simp only [one_mul, Cslib.BitString.bitVal]
-          rw [Finset.sum_boole]
-        rw [hsum] at hx
+        rw [isBoolSolution_subsetSumPoly_one_iff] at hx
         set c := (Finset.univ.filter fun i => x i = true).card
         have h1 : j < c := Nat.cast_lt.1 (hx ▸ hr₁)
         have h2 : c < j + 1 := Nat.cast_lt.1 (by

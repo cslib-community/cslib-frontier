@@ -8,6 +8,7 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Crypto.Computational.OneWay.Weak
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
@@ -105,19 +106,18 @@ theorem succProbability_inversionGame_succ_le (f : List Bool → List Bool) (adv
         Game.succProbability (ProbComp.eval (inversionGame f (tailInverter adversary) n)) := by
   have h : ProbComp.eval (inversionGame (easyHalf f) adversary (n + 1)) true ≤
       2⁻¹ + 2⁻¹ * ProbComp.eval (inversionGame f (tailInverter adversary) n) true := by
-    simp only [inversionGame, inversionExperiment, tailInverter, ProbComp.eval_bind,
-      ProbComp.eval_pure, ProbComp.eval_map, BitString.eval_sampleList, BitString.uniformList_succ,
-      PMF.bind_bind, PMF.bind_map]
+    simp only [inversionGame, inversionExperiment, tailInverter, BitString.eval_sampleList,
+      BitString.uniformList_succ, pmf_norm]
     rw [PMF.bind_apply, tsum_bool]
     simp only [PMF.uniformOfFintype_apply, Fintype.card_bool, Nat.cast_ofNat]
     rw [add_comm]
     gcongr
     · exact mul_le_of_le_one_right' (PMF.coe_le_one _ _)
     · refine PMF.bind_apply_mono_on_support _ _ fun x _ => ?_
-      simp only [Function.comp_apply, easyHalf_false_cons]
+      simp only [easyHalf_false_cons]
       refine PMF.bind_apply_mono_on_support _ _ fun z _ => ?_
       by_cases hz : easyHalf f z = false :: f x
-      · rw [Function.comp_apply, easyHalf_eq_false_cons hz, beq_self_eq_true, PMF.pure_apply_self]
+      · rw [easyHalf_eq_false_cons hz, beq_self_eq_true, PMF.pure_apply_self]
         exact PMF.coe_le_one _ _
       · rw [beq_false_of_ne hz]
         simp
@@ -135,8 +135,8 @@ theorem half_le_succProbability_inversionGame_id (f : List Bool → List Bool) (
       (ProbComp.eval (inversionGame (easyHalf f) (fun _ image => pure image) (n + 1))) := by
   calc (1 / 2 : ℝ≥0) = (2⁻¹ : ℝ≥0∞).toNNReal := by simp [ENNReal.toNNReal_ofNat]
     _ ≤ _ := ENNReal.toNNReal_mono (PMF.apply_ne_top _ _) <| by
-      simp only [inversionGame, inversionExperiment, ProbComp.eval_bind, ProbComp.eval_pure,
-        BitString.eval_sampleList, BitString.uniformList_succ, PMF.bind_bind, PMF.bind_map]
+      simp only [inversionGame, inversionExperiment, BitString.eval_sampleList,
+        BitString.uniformList_succ, pmf_norm]
       rw [PMF.bind_apply, tsum_bool]
       simp [PMF.uniformOfFintype_apply]
 

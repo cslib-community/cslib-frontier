@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 
 import CslibFrontier.Computability.Circuit.Boolean.CompareSwap
 import CslibFrontier.Foundations.Data.BitString.Basic
+import CslibFrontier.Computability.Circuit.Evaluation
 
 /-!
 # Compare-exchange clients

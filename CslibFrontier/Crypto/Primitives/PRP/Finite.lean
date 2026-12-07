@@ -131,7 +131,7 @@ theorem abs_advantage_sub_prfAdvantage_le [Fintype Key] [Nonempty Key]
   refine (?_ : _ ≤ (Game.advantage (ProbComp.eval (idealExperiment A))
       (ProbComp.eval (PRF.idealExperiment A)) : ℝ)).trans
     (advantage_idealExperiment_prfIdealExperiment_le hQ)
-  simp only [advantage, realExperiment, PRF.advantage, Game.advantage, coe_nndist]
+  simp only [advantage, realExperiment, PRF.advantage, Game.advantage, coe_nnDist]
   rw [dist_comm _ (Game.succProbability (ProbComp.eval (idealExperiment A))),
     dist_comm _ (Game.succProbability (ProbComp.eval (PRF.idealExperiment A)))]
   exact abs_dist_sub_le _ _ _

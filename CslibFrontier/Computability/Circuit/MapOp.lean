@@ -39,6 +39,7 @@ are translated likewise (`Formula.mapOp`), keeping their function, size, leaves 
 * `Cslib.Circuits.Program.wireSupport_mapOp`: translating operation symbols keeps wire supports.
 * `Cslib.Circuits.Circuit.mapOp_id`, `Cslib.Circuits.Circuit.mapOp_comp`: translation is
   functorial.
+* `Cslib.Circuits.Program.lines_mapOp`: the lines of a translated program are the translated lines.
 * `Cslib.Circuits.Program.cost_mapOp`, `Cslib.Circuits.Circuit.depthWith_mapOp`: under weights
   `cost`, the translation costs and is as deep as the original under `cost ∘ φ`.
 * `Cslib.Circuits.Formula.eval_mapOp`, `Cslib.Circuits.Formula.depthWith_mapOp`: a translated
@@ -94,6 +95,20 @@ variable {φ}
 /-- Translating a circuit preserves its output wires. -/
 @[simp] theorem Circuit.mapOp_outputs (c : Circuit σ n m) : (c.mapOp φ).outputs = c.outputs :=
   rfl
+
+/-- The line of a translated program at a gate is the translation of the program's line there. -/
+@[simp] theorem Program.lines_mapOp (p : Program σ n g) (k : Fin g) :
+    (p.mapOp φ).lines k = (p.lines k).mapOp φ := by
+  induction p with
+  | empty => exact k.elim0
+  | gate p line ih =>
+    induction k using Fin.lastCases with
+    | last =>
+      rw [mapOp_gate, lines_gate_last, lines_gate_last]
+      rfl
+    | cast k =>
+      rw [mapOp_gate, lines_gate_castSucc, lines_gate_castSucc, ih]
+      rfl
 
 /-- Translating operation symbols preserves every fan-in bound. -/
 @[simp] theorem Program.fanInAtMost_mapOp (p : Program σ n g) (r : ℕ) :

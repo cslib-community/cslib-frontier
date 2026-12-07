@@ -8,8 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.GameTheory.LoadBalancing.BallsIntoBins
-public import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 public import Mathlib.Analysis.SpecialFunctions.Log.Basic
+import CslibFrontier.GameTheory.LoadBalancing.MixedPoA
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Analysis.Complex.ExponentialBounds

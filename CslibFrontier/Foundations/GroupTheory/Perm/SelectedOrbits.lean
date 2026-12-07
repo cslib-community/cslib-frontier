@@ -24,7 +24,7 @@ namespace Equiv.Perm.SelectedOrbits
 
 open Equiv CycleSurgery
 
-variable {α : Type}
+variable {α : Type*}
 
 /-- Actual orbit classes with a representative in the selected invariant dart set. -/
 abbrev OrbitOn (f : Perm α) (p : α → Prop) :=
@@ -91,7 +91,7 @@ private theorem coe_selectedPointEquiv (p : α → Prop) (z : Option (Option {a 
     ((selectedPointEquiv p) z).val = Option.map (Option.map Subtype.val) z := by
   rcases z with _ | (_ | a) <;> rfl
 
-private theorem map_splice {β : Type} [DecidableEq α] [DecidableEq β]
+private theorem map_splice {β : Type*} [DecidableEq α] [DecidableEq β]
     (u : α → β) (hu : Function.Injective u) (f : Perm α) (g : Perm β)
     (hm : ∀ a, u (f a) = g (u a)) (h k : α) (z : Option (Option α)) :
     Option.map (Option.map u) (splice f h k z) =
@@ -189,7 +189,7 @@ theorem card_orbitOn_splice [Finite α] [DecidableEq α] (f : Perm α)
       card_orbitOn_splice_unselected f p hp h k hh (fun hk => hh (hm.mpr hk))
 
 /-- Coordinate transport preserves the selected original orbit classes. -/
-noncomputable def orbitOnEquiv {β : Type} [Finite α] [Finite β]
+noncomputable def orbitOnEquiv {β : Type*} [Finite α] [Finite β]
     (e : α ≃ β) (f : Perm α) (g : Perm β) (hm : ∀ a, e (f a) = g (e a))
     (p : α → Prop) (q : β → Prop) (hp : ∀ a, p a ↔ q (e a)) :
     OrbitOn f p ≃ OrbitOn g q :=

@@ -69,12 +69,11 @@ the inline representation differs.
   `Cslib.DataStructure.WordRAM.Randomized.ExecSteps.arguments_fit`,
   `Cslib.DataStructure.WordRAM.Randomized.ExecSteps.mapSimulates`: preservation of `Data.Bounded w`,
   word-admissibility of encoded operation arguments, and basis simulation lifting for `ExecSteps`.
-* `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.prepare_bounded`,
-  `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.initFresh_exec`,
+* `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.initFresh_exec`,
   `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.initClear_exec`,
   `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.seq_expected`,
-  `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.seq_expected_clear`: word-bounded
-  preparation, initialization, and end-to-end expected-time and distributional-contract theorems.
+  `Cslib.DataStructure.WordRAM.Randomized.ObliviousSequenceImpl.seq_expected_clear`:
+  initialization, and end-to-end expected-time and distributional-contract theorems.
 -/
 
 public section
@@ -259,20 +258,12 @@ structure ObliviousSequenceImpl {B : Basis} {r_ds k_init : ℕ}
   /-- Distributional invariant on the initial coupled state distribution produced by `P.initSetup`.
   -/
   initInv : PMF (LatentState Latent r_ds) → Prop
-  /-- Predicate on a latent state and an operation under which `arguments_fit` bounds the encoded
-  arguments (`fun _ _ => True` when operation encoding is unconditionally word-bounded). No field
-  relates it to `S.ValidOpSeq`, and `steps_exec` does not use it. -/
-  validOp : Latent → S.Op → Prop := fun _ _ => True
   /-- Standalone register encoding for argument delivery. -/
   encode : S.Op → Fin r_ds → ℕ
   /-- Output decoder reading typed operation observations from final registers. -/
   decode : (o : S.Op) → (Fin r_ds → ℕ) → Option (S.Result o)
   /-- Initial distributions satisfying `initInv` are supported on word-bounded states. -/
   bounded : ∀ {ν : PMF (LatentState Latent r_ds)}, initInv ν → ∀ t ∈ ν.support, t.data.Bounded w
-  /-- Standalone encoded arguments fit in `w`-bit words on operations satisfying `validOp` at some
-  latent state. -/
-  arguments_fit : ∀ {z : Latent} (o : S.Op),
-    validOp z o → ∀ i, P.input i = true → Fits w (encode o i)
   /-- Distinctness of registers used by `zeroFillCode` relative to `baseReg` and `frontierReg`. -/
   clear_nodup : [P.curReg, P.zeroReg, P.oneReg, P.baseReg, P.frontierReg].Nodup
   /-- Initialization parameter registers are not overwritten by `zeroFillCode`. -/
@@ -323,13 +314,6 @@ def prepare (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
     (o : S.Op) (x : Data r_ds) : Data r_ds :=
   P.prepare C.encode o x
 
-/-- Argument preparation preserves `Data.Bounded w` on operations satisfying `C.validOp`. -/
-theorem prepare_bounded (C : ObliviousSequenceImpl.{u, v, z} P S w base params)
-    {z : C.Latent} {o : S.Op} {x : Data r_ds}
-    (hx : x.Bounded w) (hv : C.validOp z o) :
-    (C.prepare o x).Bounded w :=
-  P.prepare_bounded C.encode hx (C.arguments_fit o hv)
-
 /-- Total expected instruction bound for `P.initFresh` (`spanTime + setupTime`). -/
 @[expose] def initTime (C : ObliviousSequenceImpl.{u, v, z} P S w base params) : ℝ≥0∞ :=
   (C.spanTime : ℝ≥0∞) + C.setupTime
@@ -372,11 +356,9 @@ def mapSimulates (φ : B.Simulates B')
   initPotential := C.initPotential
   charge := C.charge
   initInv := C.initInv
-  validOp := C.validOp
   encode := C.encode
   decode := C.decode
   bounded := C.bounded
-  arguments_fit := C.arguments_fit
   clear_nodup := C.clear_nodup
   params_not_clear := C.params_not_clear
   incCur_eval h1 hfit := Op.eval_mapSimulates_of_some φ (C.incCur_eval h1 hfit)
@@ -643,14 +625,12 @@ operation charge bound `opCharge : D.Op → ℕ` such that
       t.latent.trace = [] ∧
       C.rep t.latent.seed s₀ t.data ∧
       C.potential t.latent.seed t.data ≤ C.initPotential)
-  validOp z o := D.valid z.state o
   encode := C.encode
   decode := C.decode
   bounded hinv t ht :=
     let ⟨_, _, hsupp⟩ := hinv
     let ⟨_, _, hrep, _⟩ := hsupp t ht
     C.bounded hrep
-  arguments_fit o hv := C.arguments_fit o hv
   clear_nodup := C.clear_nodup
   params_not_clear := C.params_not_clear
   incCur_eval := C.incCur_eval

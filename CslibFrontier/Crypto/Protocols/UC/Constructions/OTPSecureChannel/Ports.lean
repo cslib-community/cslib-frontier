@@ -34,8 +34,11 @@ interactive Turing machine formulation of [Canetti2020] is claimed.
 * `Cslib.Crypto.Protocols.UC.smtIn`, `Cslib.Crypto.Protocols.UC.smtBack`,
   `Cslib.Crypto.Protocols.UC.keIn`, `Cslib.Crypto.Protocols.UC.keBack`: primitive word ports.
 * `Cslib.Crypto.Protocols.UC.smtParty`, `Cslib.Crypto.Protocols.UC.keParty`,
-  `Cslib.Crypto.Protocols.UC.padRaw`, `Cslib.Crypto.Protocols.UC.smtNet`,
-  `Cslib.Crypto.Protocols.UC.keNet`: composite party and routed network word ports.
+  `Cslib.Crypto.Protocols.UC.smtNet`, `Cslib.Crypto.Protocols.UC.keNet`: composite party and
+  routed network word ports.
+* `Cslib.Crypto.Protocols.UC.PadHetNetQ.equivSum`, `Cslib.Crypto.Protocols.UC.PadHetNetR.equivSum`,
+  `Cslib.Crypto.Protocols.UC.padHetNetPort`, `Cslib.Crypto.Protocols.UC.padRealPort`: word ports
+  for the `(fke, fauth)` heterogeneous composed network interface `PadHetNetQ` / `PadHetNetR`.
 
 ## References
 
@@ -119,11 +122,6 @@ def smtParty : WordPort (Fin 2 × SmtInput) (Option (List Bool)) :=
 def keParty : WordPort (Fin 2 × Unit) (Option (List Bool)) :=
   WordPort.party keIn
 
-/-- Raw network word port of `padProtocol`: the statically routed port of its embedded `fauth`
-channel. -/
-def padRaw : WordPort PadNetQ PadNetR :=
-  WordPort.sum (WordPort.party authIn) authBack
-
 /-- Statically routed network word port of `fsmt`. -/
 def smtNet : WordPort (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool) SmtStatus) :=
   WordPort.sum smtParty smtBack
@@ -131,6 +129,59 @@ def smtNet : WordPort (RoutedNetQ 2 SmtInput SmtBackdoor) (RoutedNetR (List Bool
 /-- Statically routed network word port of `fke`. -/
 def keNet : WordPort (RoutedNetQ 2 Unit KeBackdoor) (RoutedNetR (List Bool) (Bool × Bool)) :=
   WordPort.sum keParty keBack
+
+/-- Equivalence between `PadHetNetQ` and `Unit ⊕ (RoutedNetQ 2 Unit KeBackdoor ⊕ PadNetQ)`,
+mapping `.outer u` to `.inl u`, `.sub 0 q` (`fke`) to `.inr (.inl q)`, and `.sub 1 q` (`fauth`)
+to `.inr (.inr q)`. -/
+def PadHetNetQ.equivSum :
+    PadHetNetQ ≃ Unit ⊕ (RoutedNetQ 2 Unit KeBackdoor ⊕ PadNetQ) where
+  toFun
+    | .outer u => .inl u
+    | .sub 0 q => .inr (.inl q)
+    | .sub 1 q => .inr (.inr q)
+  invFun
+    | .inl u => .outer u
+    | .inr (.inl q) => .sub 0 q
+    | .inr (.inr q) => .sub 1 q
+  left_inv
+    | .outer _ => rfl
+    | .sub j q => by fin_cases j <;> rfl
+  right_inv
+    | .inl _ => rfl
+    | .inr (.inl _) => rfl
+    | .inr (.inr _) => rfl
+
+/-- Equivalence between `PadHetNetR` and
+`Unit ⊕ (RoutedNetR (List Bool) (Bool × Bool) ⊕ PadNetR)`. -/
+def PadHetNetR.equivSum :
+    PadHetNetR ≃ Unit ⊕ (RoutedNetR (List Bool) (Bool × Bool) ⊕ PadNetR) where
+  toFun
+    | .inl u => .inl u
+    | .inr ⟨0, r⟩ => .inr (.inl r)
+    | .inr ⟨1, r⟩ => .inr (.inr r)
+  invFun
+    | .inl u => .inl u
+    | .inr (.inl r) => .inr ⟨0, r⟩
+    | .inr (.inr r) => .inr ⟨1, r⟩
+  left_inv
+    | .inl _ => rfl
+    | .inr ⟨j, r⟩ => by fin_cases j <;> rfl
+  right_inv
+    | .inl _ => rfl
+    | .inr (.inl _) => rfl
+    | .inr (.inr _) => rfl
+
+/-- Word port for the unrouted `(fke, fauth)`-hybrid network port `PadHetNetQ`/`PadHetNetR`. -/
+def padHetNetPort : WordPort PadHetNetQ PadHetNetR :=
+  .ofEquiv PadHetNetQ.equivSum
+    (Decoder.sum .unit (Decoder.sum keNet.queryDecoder authIdealNetPort.queryDecoder))
+    PadHetNetR.equivSum
+    (Decoder.sum .unit (Decoder.sum keNet.replyDecoder authIdealNetPort.replyDecoder))
+
+/-- Word port for the statically routed `(fke, fauth)`-hybrid network port
+`PadRealQ`/`PadRealR`. -/
+def padRealPort : WordPort PadRealQ PadRealR :=
+  WordPort.sum smtParty padHetNetPort
 
 end Cslib.Crypto.Protocols.UC
 

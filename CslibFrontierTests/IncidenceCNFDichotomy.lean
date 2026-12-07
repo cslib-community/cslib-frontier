@@ -8,9 +8,9 @@ import CslibFrontier.Computability.Circuit.Boolean.IncidenceCNF.Dichotomy
 import Mathlib.FieldTheory.IsAlgClosed.AlgebraicClosure
 
 /-! Tests for the exponential bound for the incidence-graph 2-CNF from either case of ports, through
-an ordinary import: callers of the main theorem from each hypothesis, of the ports bound for
-`δ < ε / 4`, of the no-ports bound, of the two corollaries, and of the characteristic-two
-statement. -/
+an ordinary import: callers of the main conditional step from each hypothesis, of the ports bound
+for `δ < ε / 4`, of the no-ports bound, of the two conditional corollary steps, and of the
+characteristic-two conditional step. -/
 
 namespace CslibFrontierTests.IncidenceCNFDichotomy
 
@@ -51,7 +51,7 @@ example {K : Type} [Field K] [Infinite K] (h : PortsHCBound K ∨ NoPortsCutBoun
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ c : Circuit Boolean.signature (n + n.choose 2) 1,
       c.IsDeterministicDecomposable → (∀ z, c.eval Boolean.interpretation z 0 = fn n z) →
         (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 4 * c.size :=
-  exists_rpow_le_size_of_isDeterministicDecomposable K h
+  exists_rpow_le_size_of_isDeterministicDecomposable_of_bound K h
 
 -- Read-once parity branching programs, over a field of characteristic two.
 example {K : Type} [Field K] [Infinite K] [CharP K 2] (h : PortsHCBound K ∨ NoPortsCutBound K) :
@@ -59,7 +59,7 @@ example {K : Type} [Field K] [Infinite K] [CharP K 2] (h : PortsHCBound K ∨ No
       (B : BranchingPrograms.NBP (Fin (n + n.choose 2)) Bool k), B.IsReadOnce →
         (∀ z, B.AcceptsParity z ↔ fn n z = true) →
           (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 2 + 5 * B.wireCount :=
-  exists_rpow_le_wireCount_of_isReadOnce K h
+  exists_rpow_le_wireCount_of_isReadOnce_of_bound K h
 
 -- In characteristic two, either bound over the algebraic closure bounds circuits and read-once
 -- parity branching programs.
@@ -68,7 +68,7 @@ example {F : Type} [Field F] [CharP F 2]
     ∃ δ : ℝ, 0 < δ ∧ ∀ᶠ n : ℕ in atTop, ∀ A : Circuit (arithSignature F) (n + n.choose 2) 1,
       A.IsSyntacticallyMultilinear → A.ComputesMultilinear (fn n) →
         (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ A.size := by
-  obtain ⟨δ, hδ, h⟩ := exists_rpow_le_of_charTwo F (AlgebraicClosure F) h
+  obtain ⟨δ, hδ, h⟩ := exists_rpow_le_of_charTwo_of_bound F (AlgebraicClosure F) h
   exact ⟨δ, hδ, h.mono fun _ hn => hn.1⟩
 
 -- Over any infinite extension of a field of characteristic two, either bound gives both
@@ -82,6 +82,6 @@ example {F K : Type} [Field F] [CharP F 2] [Field K] [Algebra F K] [Infinite K]
       ∀ {k : ℕ} (B : BranchingPrograms.NBP (Fin (n + n.choose 2)) Bool k), B.IsReadOnce →
         (∀ z, B.AcceptsParity z ↔ fn n z = true) →
           (2 : ℝ) ^ (((n + n.choose 2 : ℕ) : ℝ) ^ δ) ≤ 2 + 5 * B.wireCount :=
-  exists_rpow_le_of_charTwo F K h
+  exists_rpow_le_of_charTwo_of_bound F K h
 
 end CslibFrontierTests.IncidenceCNFDichotomy

@@ -29,6 +29,8 @@ representation separates two notions of dominant-strategy truthfulness on valuat
 * **Universal incentive compatibility** (`RandomizedMechanism.IsUniversallyDSICOn`): every
   deterministic mechanism in the support `R.dist.support` is incentive compatible on `V`.
 * **Incentive compatibility in expectation** (`RandomizedMechanism.IsTruthfulInExpectationOn`):
+  every utility series on `V` is summable (`RandomizedMechanism.HasSummableUtilityOn`, ensuring
+  expected utilities are genuine sums rather than `tsum`'s default `0` on divergent series) and
   truthful reporting maximizes expected quasilinear utility
   `R.expectedUtility i v b = ∑' M, (R.dist M).toReal * M.utility i v b` over the mechanism's
   internal randomization.
@@ -103,7 +105,8 @@ noncomputable def deterministic (M : Mechanism ι Ω) : RandomizedMechanism ι �
   rfl
 
 /-- The expected quasilinear utility `E_{M ∼ R}[v(M.outcome b) − M.payment b i]` of agent `i` with
-true valuation `v` on reported valuations `b` ([Nisan2007], Definition 9.38). -/
+true valuation `v` on reported valuations `b` ([Nisan2007], Definition 9.38). Meaningful under
+`SummableUtility R i v b` (non-summable real `tsum`s evaluate to `0`). -/
 noncomputable def expectedUtility (R : RandomizedMechanism ι Ω) (i : ι) (v : Ω → ℝ)
     (b : ι → Ω → ℝ) : ℝ :=
   ∑' M : Mechanism ι Ω, (R.dist M).toReal * M.utility i v b
@@ -132,32 +135,18 @@ deterministic mechanism in the support of `R` is DSIC on `V`. -/
 abbrev IsUniversallyDSIC [DecidableEq ι] (R : RandomizedMechanism ι Ω) : Prop :=
   R.IsUniversallyDSICOn fun _ => Set.univ
 
-/-- **Incentive compatibility in expectation** on `V` ([Nisan2007], Definition 9.38): truthful
-reporting maximizes expected quasilinear utility on `V`. -/
+/-- **Incentive compatibility in expectation** on `V` ([Nisan2007], Definition 9.38): every utility
+series on `V` is summable (`HasSummableUtilityOn V`, ruling out divergent real `tsum`s collapsing
+to `0`), and truthful reporting maximizes expected quasilinear utility on `V`. -/
 @[expose] def IsTruthfulInExpectationOn [DecidableEq ι] (R : RandomizedMechanism ι Ω)
     (V : ι → Set (Ω → ℝ)) : Prop :=
-  ∀ (i : ι) (b : ι → Ω → ℝ) (v : Ω → ℝ), (∀ j, b j ∈ V j) → v ∈ V i →
-    R.expectedUtility i v b ≤ R.expectedUtility i v (Function.update b i v)
+  R.HasSummableUtilityOn V ∧
+    ∀ (i : ι) (b : ι → Ω → ℝ) (v : Ω → ℝ), (∀ j, b j ∈ V j) → v ∈ V i →
+      R.expectedUtility i v b ≤ R.expectedUtility i v (Function.update b i v)
 
 /-- Unrestricted incentive compatibility in expectation (`V i = Set.univ`). -/
 abbrev IsTruthfulInExpectation [DecidableEq ι] (R : RandomizedMechanism ι Ω) : Prop :=
   R.IsTruthfulInExpectationOn fun _ => Set.univ
-
-@[simp] theorem expectedUtility_deterministic (M : Mechanism ι Ω) (i : ι) (v : Ω → ℝ)
-    (b : ι → Ω → ℝ) :
-    (deterministic M).expectedUtility i v b = M.utility i v b :=
-  Probability.PMF.tsum_pure_toReal_mul M fun N => N.utility i v b
-
-@[simp] theorem isUniversallyDSICOn_deterministic_iff [DecidableEq ι] (M : Mechanism ι Ω)
-    (V : ι → Set (Ω → ℝ)) :
-    (deterministic M).IsUniversallyDSICOn V ↔ M.IsDSICOn V := by
-  simp only [IsUniversallyDSICOn, deterministic, PMF.support_pure, Set.mem_singleton_iff,
-    forall_eq]
-
-@[simp] theorem isTruthfulInExpectationOn_deterministic_iff [DecidableEq ι] (M : Mechanism ι Ω)
-    (V : ι → Set (Ω → ℝ)) :
-    (deterministic M).IsTruthfulInExpectationOn V ↔ M.IsDSICOn V := by
-  simp only [IsTruthfulInExpectationOn, expectedUtility_deterministic, Mechanism.IsDSICOn]
 
 /-- Every finitely supported randomized mechanism has summable expected utilities on every
 domain. -/
@@ -173,18 +162,37 @@ theorem hasSummableUtilityOn_of_support_finite {R : RandomizedMechanism ι Ω}
     (hfin : R.dist.support.Finite) (V : ι → Set (Ω → ℝ)) : R.HasSummableUtilityOn V :=
   fun i b v _ _ => summableUtility_of_support_finite hfin i v b
 
+@[simp] theorem expectedUtility_deterministic (M : Mechanism ι Ω) (i : ι) (v : Ω → ℝ)
+    (b : ι → Ω → ℝ) :
+    (deterministic M).expectedUtility i v b = M.utility i v b :=
+  Probability.PMF.tsum_pure_toReal_mul M fun N => N.utility i v b
+
+@[simp] theorem isUniversallyDSICOn_deterministic_iff [DecidableEq ι] (M : Mechanism ι Ω)
+    (V : ι → Set (Ω → ℝ)) :
+    (deterministic M).IsUniversallyDSICOn V ↔ M.IsDSICOn V := by
+  simp only [IsUniversallyDSICOn, deterministic, PMF.support_pure, Set.mem_singleton_iff,
+    forall_eq]
+
+@[simp] theorem isTruthfulInExpectationOn_deterministic_iff [DecidableEq ι] (M : Mechanism ι Ω)
+    (V : ι → Set (Ω → ℝ)) :
+    (deterministic M).IsTruthfulInExpectationOn V ↔ M.IsDSICOn V := by
+  have hsum : (deterministic M).HasSummableUtilityOn V :=
+    hasSummableUtilityOn_of_support_finite
+      (by simp only [deterministic_dist, PMF.support_pure, Set.finite_singleton]) V
+  simp only [IsTruthfulInExpectationOn, hsum, true_and, expectedUtility_deterministic,
+    Mechanism.IsDSICOn]
+
 /-- Uniformly bounded utilities on `R.dist.support` ensure summability of expected utilities, since
 `(R.dist M).toReal` sums to `1`. -/
 theorem summableUtility_of_bdd {R : RandomizedMechanism ι Ω} {i : ι} {v : Ω → ℝ} {b : ι → Ω → ℝ}
     {C : ℝ} (hC : ∀ M ∈ R.dist.support, |M.utility i v b| ≤ C) :
     R.SummableUtility i v b := by
-  have hC0 : 0 ≤ max C 0 := le_max_right C 0
-  have hdom : Summable fun M => (R.dist M).toReal * max C 0 :=
-    (Cslib.Probability.PMF.summable_toReal R.dist).mul_right (max C 0)
+  have hdom : Summable fun M => (R.dist M).toReal * C :=
+    (Cslib.Probability.PMF.summable_toReal R.dist).mul_right C
   refine Summable.of_norm_bounded hdom fun M => ?_
   rw [Real.norm_eq_abs, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
   by_cases hM : M ∈ R.dist.support
-  · exact mul_le_mul_of_nonneg_left ((hC M hM).trans (le_max_left C 0)) ENNReal.toReal_nonneg
+  · exact mul_le_mul_of_nonneg_left (hC M hM) ENNReal.toReal_nonneg
   · rw [PMF.mem_support_iff, not_not] at hM
     simp only [hM, ENNReal.toReal_zero, zero_mul, le_rfl]
 
@@ -202,7 +210,7 @@ deterministic mechanism in `R.dist.support` is DSIC on `V` and utilities are sum
 theorem IsUniversallyDSICOn.isTruthfulInExpectationOn [DecidableEq ι]
     {R : RandomizedMechanism ι Ω} {V : ι → Set (Ω → ℝ)} (hR : R.IsUniversallyDSICOn V)
     (hsum : R.HasSummableUtilityOn V) : R.IsTruthfulInExpectationOn V := by
-  intro i b v hb hv
+  refine ⟨hsum, fun i b v hb hv => ?_⟩
   have hs1 : R.SummableUtility i v b := hsum i b v hb hv
   have hs2 : R.SummableUtility i v (Function.update b i v) :=
     hsum i (Function.update b i v) v
@@ -223,7 +231,8 @@ theorem IsUniversallyDSICOn.isTruthfulInExpectationOn_of_support_finite [Decidab
 theorem IsTruthfulInExpectationOn.mono [DecidableEq ι] {R : RandomizedMechanism ι Ω}
     {V W : ι → Set (Ω → ℝ)} (hR : R.IsTruthfulInExpectationOn W) (hVW : ∀ i, V i ⊆ W i) :
     R.IsTruthfulInExpectationOn V :=
-  fun i b v hb hv => hR i b v (fun j => hVW j (hb j)) (hVW i hv)
+  ⟨fun i b v hb hv => hR.1 i b v (fun j => hVW j (hb j)) (hVW i hv),
+    fun i b v hb hv => hR.2 i b v (fun j => hVW j (hb j)) (hVW i hv)⟩
 
 /-! ### Separation: truthfulness in expectation does not imply universal truthfulness -/
 
@@ -268,6 +277,10 @@ theorem coinFlipMechanism_support :
     Set.mem_insert_iff, Set.mem_singleton_iff]
   tauto
 
+private theorem coinFlipMechanism_support_finite : coinFlipMechanism.dist.support.Finite := by
+  rw [coinFlipMechanism_support]
+  exact (Set.finite_singleton _).insert _
+
 theorem coinFlipMechanism_expectedUtility (v : Bool → ℝ) (b : Unit → Bool → ℝ) :
     coinFlipMechanism.expectedUtility () v b = (v true + v false) / 2 - 1 := by
   classical
@@ -288,6 +301,7 @@ theorem coinFlipMechanism_expectedUtility (v : Bool → ℝ) (b : Unit → Bool 
 every valuation domain `V`. -/
 theorem coinFlipMechanism_isTruthfulInExpectation :
     coinFlipMechanism.IsTruthfulInExpectation := by
+  refine ⟨hasSummableUtilityOn_of_support_finite coinFlipMechanism_support_finite _, ?_⟩
   intro i b v _ _
   cases i
   rw [coinFlipMechanism_expectedUtility, coinFlipMechanism_expectedUtility]
@@ -319,7 +333,7 @@ theorem exists_isTruthfulInExpectation_not_isUniversallyDSIC :
       R.IsTruthfulInExpectation ∧
       ¬ R.IsUniversallyDSICOn (fun _ => {v : Bool → ℝ | 0 ≤ v}) :=
   ⟨coinFlipMechanism,
-    by rw [coinFlipMechanism_support]; exact (Set.finite_singleton _).insert _,
+    coinFlipMechanism_support_finite,
     coinFlipMechanism_isTruthfulInExpectation,
     not_isUniversallyDSICOn_coinFlipMechanism⟩
 

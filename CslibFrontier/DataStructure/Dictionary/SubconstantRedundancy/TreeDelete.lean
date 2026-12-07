@@ -101,6 +101,51 @@ noncomputable def deleteAndGetQuotient
       else
         (st, z_qv.1, z_qv.2)
 
+/-- Equation lemma for `deleteAndGetQuotient` at level `1`. -/
+theorem deleteAndGetQuotient_one
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (h1 : 1 ≤ 1) (hℓ : 1 ≤ P.depth)
+    (u₁ : Fin (P.numNodes 1)) (z_id : Fin (2 ^ P.idBits 1)) :
+    st.deleteAndGetQuotient scheme 1 h1 hℓ u₁ z_id =
+      let qv := ((st.roots u₁).table.query z_id).getD (⟨0, P.quotUniv_pos 1⟩, ⟨0, P.val_pos⟩)
+      (st.updateRoot u₁ { (st.roots u₁) with table := (st.roots u₁).table.delete z_id },
+        qv.1, qv.2) := by
+  rfl
+
+/-- Equation lemma for `deleteAndGetQuotient` at level `m + 2`. -/
+theorem deleteAndGetQuotient_succ_succ
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (m : ℕ) (h1 : 1 ≤ m + 2) (hℓ : m + 2 ≤ P.depth)
+    (u_cur : Fin (P.numNodes (m + 2))) (z_id : Fin (2 ^ P.idBits (m + 2))) :
+    st.deleteAndGetQuotient scheme (m + 2) h1 hℓ u_cur z_id =
+      have h2 : 2 ≤ m + 2 := by omega
+      have h1_prev : 1 ≤ m + 1 := by omega
+      have hlt_prev : m + 1 < P.depth := by omega
+      let u_prev := P.parentNode (m + 1) u_cur
+      let w := st.nodeWait (m + 2) h2 hℓ u_cur
+      match w.lookup z_id with
+      | some z_id_prev =>
+        let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev z_id_prev
+        let z_quot_cur :=
+          (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, z_id_prev, res.2.1)).2.2
+        (res.1.removeWaitAtNode (m + 2) h2 hℓ u_cur z_id, z_quot_cur, res.2.2)
+      | none =>
+        let z_qv := (st.nodeQuery scheme (m + 2) (by omega) hℓ u_cur z_id).getD
+          (⟨0, P.quotUniv_pos (m + 2)⟩, ⟨0, P.val_pos⟩)
+        if hne : w.dom.Nonempty then
+          let popRes := w.pop hne
+          let y_id_cur := popRes.1.1
+          let y_id_prev := popRes.1.2
+          let wait' := popRes.2
+          let res := st.deleteAndGetQuotient scheme (m + 1) h1_prev hlt_prev.le u_prev y_id_prev
+          let y_quot_cur :=
+            (st.seeds.stepCoordEquiv h1_prev hlt_prev (u_prev, y_id_prev, res.2.1)).2.2
+          (res.1.replaceAtNode scheme (m + 2) h2 hℓ u_cur wait' z_id y_id_cur
+            (y_quot_cur, res.2.2), z_qv.1, z_qv.2)
+        else
+          (st, z_qv.1, z_qv.2) := by
+  rfl
+
 /-- Strict off-path locality of `deleteAndGetQuotient` (`Algorithm 3`): every root tree other than
 `ancestorAt h1 u`, every inner node off `u`'s ancestor path, and every leaf when `ℓ < depth` is
 untouched. -/
@@ -597,6 +642,16 @@ noncomputable def normalDeleteMem
   (st.deleteAndGetQuotient scheme P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl
     (st.seeds.nodeAt P.depth le_rfl z)
     (st.seeds.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl z)).1
+
+/-- Equation lemma unfolding `normalDeleteMem` into `deleteAndGetQuotient`. -/
+theorem normalDeleteMem_eq
+    (scheme : DynamicMatching.Scheme (2 ^ P.idBits P.depth) (P.nLow P.depth))
+    (st : P.TreeState) (z : Fin P.paddedUniv) :
+    st.normalDeleteMem scheme z =
+      (st.deleteAndGetQuotient scheme P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl
+        (st.seeds.nodeAt P.depth le_rfl z)
+        (st.seeds.idAt P.depth (Nat.one_le_of_lt P.two_le_depth) le_rfl z)).1 := by
+  rfl
 
 /-- **Normal-path deletion preserves `WellFormedPadded`** whenever `z ∈ P.paddedDom d` and all
 current node seeds remain good on `(P.paddedDom d).erase z`. -/

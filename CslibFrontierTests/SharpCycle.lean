@@ -40,7 +40,7 @@ example : ¬ (⟨[0], [(0, 1), (1, 0)]⟩ : Graph).IsSimpleCycle ([0, 1] : Cycle
 example : SharpCycle ⟨[], []⟩ = 0 := by
   refine (Set.ncard_eq_zero (SharpCycle.finite_setOf_isSimpleCycle _)).2
     (Set.eq_empty_iff_forall_notMem.2 fun c hc => ?_)
-  induction c using Quotient.inductionOn' with
+  induction c using Quotient.inductionOn with
   | h p =>
     obtain ⟨hne, -, hv, -⟩ := Graph.isSimpleCycle_coe.1 hc
     obtain ⟨a, l, rfl⟩ := List.exists_cons_of_ne_nil hne
