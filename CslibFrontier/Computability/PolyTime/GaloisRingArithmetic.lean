@@ -12,7 +12,7 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.PolyTime
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Bits
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
-public import CslibFrontier.Foundations.Algebra.Polynomial.OfCoeffs
+public import CslibFrontier.Foundations.Data.Polynomial.CoeffList
 public import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 public import Mathlib.Data.ZMod.Basic
 public import Mathlib.RingTheory.AdjoinRoot
@@ -123,12 +123,12 @@ open Polynomial Finset
 /-- The monic polynomial `U ^ e + ∑ i < e, fl i U ^ i` of degree `e = fl.length`: the coefficient
 list `fl` followed by `1`. -/
 noncomputable def monicOf (fl : List ℕ) : ℤ[X] :=
-  ofCoeffs (fl.map ((↑) : ℕ → ℤ) ++ [1])
+  ofCoeffList (fl.map ((↑) : ℕ → ℤ) ++ [1])
 
 /-- `monicOf fl` as a sum of monomials. -/
 theorem monicOf_eq_sum (fl : List ℕ) :
     monicOf fl = X ^ fl.length + ∑ i ∈ range fl.length, C (fl.getD i 0 : ℤ) * X ^ i := by
-  rw [monicOf, ofCoeffs_append_singleton, ofCoeffs_eq_sum, map_one, one_mul, add_comm,
+  rw [monicOf, ofCoeffList_append_singleton, ofCoeffList_eq_sum, map_one, one_mul, add_comm,
     List.length_map]
   congr 1
   refine Finset.sum_congr rfl fun i _ => ?_
@@ -137,11 +137,11 @@ theorem monicOf_eq_sum (fl : List ℕ) :
 
 /-- `monicOf fl` is monic, of degree `fl.length`. -/
 theorem monic_monicOf (fl : List ℕ) : (monicOf fl).Monic :=
-  (monic_ofCoeffs_append_one _).1
+  (monic_ofCoeffList_append_one _).1
 
 /-- `monicOf fl` has degree `fl.length`. -/
 theorem natDegree_monicOf (fl : List ℕ) : (monicOf fl).natDegree = fl.length :=
-  (monic_ofCoeffs_append_one _).2.trans (List.length_map _)
+  (monic_ofCoeffList_append_one _).2.trans (List.length_map _)
 
 /-- The reduction of `monicOf fl` modulo `n`. -/
 theorem map_monicOf (n : ℕ) (fl : List ℕ) : (monicOf fl).map (Int.castRingHom (ZMod n)) =

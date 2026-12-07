@@ -73,7 +73,7 @@ theorem minpoly_u₁ : minpoly u₁ = polyOfCode 0b11000001 := by
   rw [← (berlekampMassey_eq_minpoly_of_periodic (N := 127) (by decide)
     (periodicSeq_periodic 127 w₁)).1, berlekampMassey_u₁]
   ext i
-  rw [coeff_ofCoeffs, coeff_polyOfCode]
+  rw [coeff_ofCoeffList, coeff_polyOfCode]
   rcases Nat.lt_or_ge i 8 with hi | hi
   · interval_cases i <;> rfl
   · rw [List.getD_eq_getElem?_getD, List.getElem?_eq_none (by simp; omega), Option.getD_none,
@@ -145,7 +145,7 @@ theorem minpoly_fib : minpoly fib = X ^ 2 - X - 1 ∧ linearComplexity fib = 2 :
   have hbm : berlekampMassey ((List.range 4).map fib) = ([-1, -1, 1], 2) := by decide +kernel
   rw [hbm] at h1 h2
   refine ⟨h1.symm.trans ?_, h2.symm⟩
-  simp only [ofCoeffs_cons, ofCoeffs_nil, map_neg, map_one]
+  simp only [ofCoeffList_cons, ofCoeffList_nil, map_neg, map_one]
   ring
 
 end CslibFrontierTests.BerlekampMassey
