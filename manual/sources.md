@@ -2087,6 +2087,15 @@ Irit Dinur.
 *Electronic Colloquium on Computational Complexity*, Report TR16-128, 2016. https://eccc.weizmann.ac.il/report/2016/128/ . Bibliographic metadata checked against the ECCC report record; the report's full text was inspected for Hypothesis 2.5 (p. 5), which has at most $D n$ clauses and fixed soundness $< 0.9$.
 Used alongside [manurangsiraghavendra2017](#manurangsiraghavendra2017) to document the Gap Exponential Time Hypothesis adaptation (`GapETH`, `rGapETH`) in [FineGrained/GapETH.lean](../CslibFrontier/Computability/Complexity/FineGrained/GapETH.lean).
 
+<a id="dinursteurer2014"></a>
+## dinursteurer2014
+
+Irit Dinur and David Steurer.
+“Analytical Approach to Parallel Repetition.”
+In *Proceedings of the 46th Annual ACM Symposium on Theory of Computing (STOC 2014)*, 624–633, ACM, 2014.
+DOI: https://doi.org/10.1145/2591796.2591884 ; arXiv:1305.1979.
+Bibliographic metadata checked against the ACM and arXiv records on 2026-12-07; full paper text was not inspected for theorem-number locators, so [ParallelRepetition/AnalyticalNorm.lean](../CslibFrontier/Computability/PCP/ParallelRepetition/AnalyticalNorm.lean) cites the paper as a whole and uses a self-contained single-shot contraction constant `256`.
+
 <a id="dodisrabin2007"></a>
 ## dodisrabin2007
 

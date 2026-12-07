@@ -10205,6 +10205,7 @@ public import CslibFrontier.Crypto.Computational.RSASignatureAttacks
 public import CslibFrontier.DataStructure.PrefixSums.CellProbe.FredmanSaksRandomized
 public import CslibFrontier.Computability.Circuit.Monotone.Clique.Closure.Positive
 public import CslibFrontier.Computability.PolyTime.CSP.Edge.Forest.Code
+public import CslibFrontier.Computability.PCP.ParallelRepetition.AnalyticalNorm
 public import CslibFrontier.Computability.Circuit.Frontier.Ledger.Aggregate
 public import CslibFrontier.Computability.Circuit.Boolean.Iteration.SparseNavigation
 public import CslibFrontier.Tactic.EncLen
