@@ -179,11 +179,12 @@ private theorem expanderWalk_coll_div_le {n w ℓ : ℕ} [NeZero (2 ^ w)] (hℓ 
   exact hwalk.trans hpow_le
 
 open Classical in
-/-- CLY22 Construction 4 & Lemma 3.5: expander-walk linear almost-universal hash family of `B₂`
-circuit size at most `n * ℓ + 1` and collision probability at most `(1 - 1 / 20480) ^ ℓ`. -/
-theorem exists_expanderWalkHashB2 (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
-    Nonempty (AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
-      ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩) := by
+/-- Expander-walk linear `B₂` almost-universal hash family together with its polylogarithmic
+seed cardinality bound `2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ)`. -/
+theorem exists_expanderWalkHashB2_seed_le (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
+    ∃ H : AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
+        ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩,
+      @Fintype.card H.seed H.fintype ≤ 2 ^ (4 * (Nat.log 2 (10 * n) + 1) + 4 * ℓ) := by
   let w : ℕ := Nat.log 2 (10 * n) + 1
   have hw_ne : w ≠ 0 := Nat.succ_ne_zero _
   have hw_lt : 10 * n < 2 ^ w := Nat.lt_pow_succ_log_self (by omega) (10 * n)
@@ -208,7 +209,23 @@ theorem exists_expanderWalkHashB2 (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
     size_le := fun p => (hcirc_spec p).2
     universal := isUniversalHash_uniform_of_card_div_le fun x y hxy =>
       expanderWalk_coll_div_le hℓ hw_lt.le g hg e rows rfl
-        circOfSeed (fun p => (hcirc_spec p).1) hxy }⟩
+        circOfSeed (fun p => (hcirc_spec p).1) hxy }, ?_⟩
+  have hcard : Fintype.card Seed = 2 ^ (2 * w + 4 * (ℓ - 1)) := by
+    simp only [Seed, Fintype.card_prod, Fintype.card_pi, Fintype.card_sum, Fintype.card_bool,
+      ZMod.card, Finset.prod_const, Finset.card_univ, Fintype.card_fin]
+    rw [show (4 * 2 + 4 * 2 : ℕ) = 2 ^ 4 by decide, ← pow_mul, ← pow_add, ← pow_add]
+    ring_nf
+  rw [hcard]
+  exact Nat.pow_le_pow_right (by decide) (by omega)
+
+open Classical in
+/-- CLY22 Construction 4 & Lemma 3.5: expander-walk linear almost-universal hash family of `B₂`
+circuit size at most `n * ℓ + 1` and collision probability at most `(1 - 1 / 20480) ^ ℓ`. -/
+theorem exists_expanderWalkHashB2 (n ℓ : ℕ) (hℓ : 1 ≤ ℓ) :
+    Nonempty (AlmostUniversalHashB2 n ℓ (n * ℓ + 1)
+      ⟨(1 - (1 : ℝ) / 20480) ^ ℓ, pow_nonneg (by norm_num) ℓ⟩) :=
+  let ⟨H, _⟩ := exists_expanderWalkHashB2_seed_le n ℓ hℓ
+  ⟨H⟩
 
 end ExpanderWalkHash
 

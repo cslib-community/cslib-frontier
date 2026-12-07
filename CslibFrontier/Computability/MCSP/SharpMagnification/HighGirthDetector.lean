@@ -392,6 +392,11 @@ vertex touches an even number of edges in `T`. -/
 def IsEulerianEdgeSet {m n : ℕ} (edges : Fin n → Sym2 (Fin m)) (T : Finset (Fin n)) : Prop :=
   ∀ v : Fin m, Even (T.filter fun e => v ∈ edges e).card
 
+/-- Unfolding lemma for `IsEulerianEdgeSet`. -/
+theorem isEulerianEdgeSet_iff {m n : ℕ} {edges : Fin n → Sym2 (Fin m)} {T : Finset (Fin n)} :
+    IsEulerianEdgeSet edges T ↔ ∀ v : Fin m, Even (T.filter fun e => v ∈ edges e).card :=
+  Iff.rfl
+
 open Classical in
 theorem isEulerian_symmDiff {m n : ℕ} {edges : Fin n → Sym2 (Fin m)} {A B : Finset (Fin n)}
     (hA : IsEulerianEdgeSet edges A) (hB : IsEulerianEdgeSet edges B) :
