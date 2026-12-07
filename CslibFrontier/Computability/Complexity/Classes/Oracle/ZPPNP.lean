@@ -936,7 +936,9 @@ private theorem zppSimVerifier_false_of_notMem {O : Set (List Bool)} {k m : ℕ}
   have hlen : (p + zppSimSpoly Tpoly pO).eval (enc a).length = mr + ms := Polynomial.eval_add
   let x' : Fin (mr + ms) → Bool := fun i => x (i.cast hlen.symm)
   have hx' : List.ofFn x' = List.ofFn x := (List.ofFn_congr hlen x).symm
-  obtain ⟨r, hr⟩ := exists_ofFn_eq_take' x'
+  let r : Fin mr → Bool := fun i => x' (Fin.castLE (Nat.le_add_right mr ms) i)
+  have hr : List.ofFn r = (List.ofFn x').take mr := by
+    rw [List.ofFn_add, List.take_left' List.length_ofFn]
   rw [← hx', ← Bool.not_eq_true]
   intro hacc
   dsimp only [zppSimVerifier] at hacc
