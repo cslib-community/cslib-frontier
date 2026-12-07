@@ -9,6 +9,7 @@ module
 public import CslibFrontier.Probability.Entropy
 public import Mathlib.Topology.Basic
 import CslibFrontier.Foundations.Data.Nat.Factorial
+import CslibFrontier.Probability.PMF
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Mathlib.Data.Fintype.BigOperators
@@ -308,12 +309,6 @@ theorem typeClass_prob_le_self {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
   rw [hdiv_eq cNat hsum_c, hdiv_eq count hsum, ← mul_div_assoc, ← mul_div_assoc]
   exact div_le_div_of_nonneg_right hcard_R hNpow_pos.le
 
-private lemma pmf_sum_toReal_eq_one {Ω : Type*} [Fintype Ω] (P : PMF Ω) :
-    ∑ ω : Ω, (P ω).toReal = 1 := by
-  have hts : ∑ ω : Ω, P ω = 1 := by
-    rw [← P.tsum_coe, tsum_fintype]
-  rw [← ENNReal.toReal_sum fun ω _ => PMF.apply_ne_top P ω, hts, ENNReal.toReal_one]
-
 private lemma prod_pmf_on_typeClass {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
     (N : ℕ) (P : PMF Ω) (c : Ω → ℕ) {x : Fin N → Ω} (hx : x ∈ typeClass N c) :
     ∏ t : Fin N, (P (x t)).toReal = ∏ ω : Ω, ((P ω).toReal) ^ (c ω) := by
@@ -329,7 +324,7 @@ private lemma prod_pmf_on_typeClass {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
 private lemma sum_prod_pmf_eq_one {Ω : Type*} [Fintype Ω] (N : ℕ) (P : PMF Ω) :
     ∑ x : Fin N → Ω, ∏ t : Fin N, (P (x t)).toReal = 1 := by
   have hp := Fintype.prod_sum (fun (_ : Fin N) (ω : Ω) => (P ω).toReal)
-  rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin, pmf_sum_toReal_eq_one P, one_pow] at hp
+  rw [Finset.prod_const, Finset.card_univ, Fintype.card_fin, sum_toReal P, one_pow] at hp
   exact hp.symm
 
 private lemma typeClass_entropy_upper {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
@@ -446,7 +441,7 @@ theorem roundCount_sum {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
         _ ≤ ∑ ω' : Ω, (N : ℝ) * (P ω').toReal :=
             Finset.sum_le_univ_sum_of_nonneg fun ω' => by positivity
         _ = (N : ℝ) * ∑ ω' : Ω, (P ω').toReal := (Finset.mul_sum ..).symm
-        _ = (N : ℝ) := by rw [pmf_sum_toReal_eq_one P, mul_one]
+        _ = (N : ℝ) := by rw [sum_toReal P, mul_one]
     exact_mod_cast hR
   rw [← Finset.add_sum_erase Finset.univ _ (Finset.mem_univ ω₀)]
   have hrest : ∑ ω' ∈ Finset.univ.erase ω₀, roundCount P ω₀ N ω' =
@@ -485,7 +480,7 @@ theorem roundCount_abs_sub_le {Ω : Type*} [Fintype Ω] [DecidableEq Ω]
   have hNpos : (0 : ℝ) < ((k + 1 : ℕ) : ℝ) := by positivity
   by_cases hω : ω = ω₀
   · rw [hω]
-    have hsum1 : ∑ ω' : Ω, (P ω').toReal = 1 := pmf_sum_toReal_eq_one P
+    have hsum1 : ∑ ω' : Ω, (P ω').toReal = 1 := sum_toReal P
     have hsum2 : ∑ ω' : Ω, (roundCount P ω₀ (k + 1) ω' : ℝ) / ((k + 1 : ℕ) : ℝ) = 1 := by
       rw [← Finset.sum_div]
       have hR : (∑ ω' : Ω, (roundCount P ω₀ (k + 1) ω' : ℝ)) = ((k + 1 : ℕ) : ℝ) := by
