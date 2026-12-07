@@ -480,7 +480,7 @@ private noncomputable def gridRepEquivQuot {n q : ℕ} (hq : 0 < q)
       exact GridRep.ext_toVec hq <| by
         rw [← c₁.modParallelepiped_toVec, ← c₂.modParallelepiped_toVec]
         exact (modParallelepiped_eq_iff_sub_mem hB _ _).2 hsub,
-    fun z => Quotient.inductionOn' z fun u => by
+    fun z => Quotient.inductionOn z fun u => by
       let c := mkGridRep B hB q hq (gridVec q u) ((mem_gridLattice_iff _).2 ⟨u, rfl⟩)
       refine ⟨c, ?_⟩
       change Submodule.Quotient.mk c.val = Submodule.Quotient.mk u
@@ -927,7 +927,7 @@ private noncomputable def sublatticeQuotEquivQuot {n : ℕ} (B S : Matrix (Fin n
       exact SublatticeQuot.ext_toVec <| by
         rw [← v₁.modParallelepiped_toVec, ← v₂.modParallelepiped_toVec]
         exact (modParallelepiped_eq_iff_sub_mem hS _ _).2 hsub,
-    fun qx => Quotient.inductionOn' qx fun k =>
+    fun qx => Quotient.inductionOn qx fun k =>
       ⟨mkSublatticeQuot B S hS hSB k, sublatticeQuotCoord_mk B S hB hS hSB k⟩⟩
 
 /-- Exact cardinality `Fintype.card (SublatticeQuot B S) = |det(B⁻¹ S)|`. -/
@@ -998,7 +998,7 @@ theorem map_quotientHom_uniform_eq_uniform_sublatticeQuot
       map_add' := fun x y => by
         rw [← Submodule.Quotient.mk_add, Submodule.Quotient.eq]
         exact hsub _ _ fun j => by push_cast; simp }
-  have hsurj : Function.Surjective φ := fun qk => Quotient.inductionOn' qk fun k =>
+  have hsurj : Function.Surjective φ := fun qk => Quotient.inductionOn qk fun k =>
     ⟨fun j => (k j : ZMod _), by
       change Submodule.Quotient.mk (fun j => (((k j : ZMod _).val : ℤ))) = Submodule.Quotient.mk k
       rw [Submodule.Quotient.eq]; exact hsub _ _ fun j => by push_cast; simp⟩

@@ -167,6 +167,43 @@ theorem lcsLength_le_right (x y : List α) : lcsLength x y ≤ y.length := by
   obtain ⟨_, hy, hlen⟩ := lcs_spec x y
   exact hlen ▸ hy.length_le
 
+theorem lcsLength_mono_left {x₁ x₂ y : List α} (h : x₁ <+ x₂) :
+    lcsLength x₁ y ≤ lcsLength x₂ y := by
+  obtain ⟨h1, h2, hlen⟩ := lcs_spec x₁ y
+  exact hlen ▸ length_le_lcsLength (h1.trans h) h2
+
+theorem lcsLength_mono_right {x y₁ y₂ : List α} (h : y₁ <+ y₂) :
+    lcsLength x y₁ ≤ lcsLength x y₂ := by
+  obtain ⟨h1, h2, hlen⟩ := lcs_spec x y₁
+  exact hlen ▸ length_le_lcsLength h1 (h2.trans h)
+
+theorem lcsLength_comm (x y : List α) : lcsLength x y = lcsLength y x :=
+  have hle : ∀ a b : List α, lcsLength a b ≤ lcsLength b a := fun a b =>
+    let ⟨h1, h2, hl⟩ := lcs_spec a b
+    hl ▸ length_le_lcsLength h2 h1
+  le_antisymm (hle x y) (hle y x)
+
+theorem lcsLength_le_of_forall_sublist {x y : List α} {k : ℕ}
+    (h : ∀ w : List α, w <+ x → w <+ y → w.length ≤ k) : lcsLength x y ≤ k := by
+  obtain ⟨h1, h2, hlen⟩ := lcs_spec x y
+  exact hlen ▸ h (lcs x y) h1 h2
+
+theorem lcsLength_append_ge (x₁ x₂ y₁ y₂ : List α) :
+    lcsLength x₁ y₁ + lcsLength x₂ y₂ ≤ lcsLength (x₁ ++ x₂) (y₁ ++ y₂) := by
+  obtain ⟨hx1, hy1, hl1⟩ := lcs_spec x₁ y₁
+  obtain ⟨hx2, hy2, hl2⟩ := lcs_spec x₂ y₂
+  simpa only [List.length_append, hl1, hl2] using
+    length_le_lcsLength (hx1.append hx2) (hy1.append hy2)
+
+theorem lcsLength_replicate_append (n : ℕ) (a : α) (x y : List α) :
+    lcsLength (List.replicate n a ++ x) (List.replicate n a ++ y) = n + lcsLength x y := by
+  induction n with
+  | zero => simp
+  | succ n ih =>
+    simp only [List.replicate_succ, List.cons_append]
+    rw [lcsLength_cons_cons, ite_eq_left rfl, ih]
+    omega
+
 /-! ### Insertion–deletion distance -/
 
 open EditScript

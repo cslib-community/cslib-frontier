@@ -8,12 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Logics.Propositional.PseudoBoolean.Print
--- `import all`: the kernel evaluates the printer and its private word builders in `Print`, the
--- parsers and checkers of `Text` and the step `stepTop` of `Redundance`, whose bodies are not
--- exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Print
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Variable names other than `xN` in OPB instances and VeriPB proofs, checked by the kernel.
 

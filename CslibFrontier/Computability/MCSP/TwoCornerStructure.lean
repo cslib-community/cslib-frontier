@@ -346,7 +346,7 @@ theorem mul_card_le_of_inter_req (p : Program signature n g) (root : Wire n g)
     (hc : ∀ k ∈ V, c ≤ (req p root k ∩ S).card) :
     c * V.card ≤ S.card + shared p root := by
   calc
-    c * V.card = ∑ _k ∈ V, c := by simp [Finset.sum_const, smul_eq_mul, mul_comm]
+    c * V.card = ∑ _k ∈ V, c := by simp [Finset.sum_const, mul_comm]
     _ ≤ ∑ k ∈ V, (req p root k ∩ S).card := Finset.sum_le_sum hc
     _ ≤ S.card + shared p root := sum_card_inter_req_le p root V S
 /-- Subset of requested states with value `b`. -/
@@ -455,7 +455,7 @@ def sideChild (p : Program signature n g) (k : Fin g) : Wire n g :=
 private theorem op_const_args {op : Op} {v : Bool} (hOp : op = .const v)
     (wires : Fin (signature.Arity op) → Wire n g) (x : Fin (signature.Arity op) → Bool) :
     argumentStates op wires x = ∅ := by
-  subst hOp; simp [argumentStates, selectedPins]
+  subst hOp; simp [argumentStatesFor, selectedPins]
 private theorem op_not_arg {op : Op} (hOp : op = .not)
     (wires : Fin (signature.Arity op) → Wire n g) (val : Wire n g → Bool)
     {key : Wire n g × Bool} (hKey : key ∈ argumentStates op wires fun a => val (wires a)) :
@@ -503,6 +503,7 @@ private theorem op_eval_all {op : Op} {v : Bool} (hOp : op = (bif v then .and el
         · change op = .and at hOp
           subst op
           simp [selectedPins, hVals]
+      change a ∈ selectedPins op fun s => val (wires s)
       rw [hPins]
       exact Finset.mem_univ _
     · simp [hVals]
@@ -518,18 +519,18 @@ private theorem op_eq_self_one {op : Op} {v : Bool} (hOp : op = (bif v then .or 
   cases v
   · change op = .and at hOp; subst hOp
     by_cases hv0 : val (wires 0) = false
-    · exact ⟨0, by simp [argumentStates, selectedPins, hv0], hv0⟩
+    · exact ⟨0, by simp [argumentStatesFor, selectedPins, hv0], hv0⟩
     · have hv0t : val (wires 0) = true := Bool.eq_true_of_not_eq_false hv0
       have hv1 : val (wires 1) = false := by
         cases h1' : val (wires 1) <;> simp_all [interpretation]
-      exact ⟨1, by simp [argumentStates, selectedPins, hv0t, hv1], hv1⟩
+      exact ⟨1, by simp [argumentStatesFor, selectedPins, hv0t, hv1], hv1⟩
   · change op = .or at hOp; subst hOp
     by_cases hv0 : val (wires 0) = true
-    · exact ⟨0, by simp [argumentStates, selectedPins, hv0], hv0⟩
+    · exact ⟨0, by simp [argumentStatesFor, selectedPins, hv0], hv0⟩
     · have hv0f : val (wires 0) = false := Bool.eq_false_iff.mpr hv0
       have hv1 : val (wires 1) = true := by
         cases h1' : val (wires 1) <;> simp_all [interpretation]
-      exact ⟨1, by simp [argumentStates, selectedPins, hv0f, hv1], hv1⟩
+      exact ⟨1, by simp [argumentStatesFor, selectedPins, hv0f, hv1], hv1⟩
 private theorem op_arity_two {op : Op} (hOp : op = .and ∨ op = .or) :
     signature.Arity op = 2 := by
   rcases hOp with rfl | rfl <;> rfl
@@ -583,18 +584,18 @@ private theorem op_dual_singleton {p : Program signature n g} {op : Op} {b : Boo
   cases b
   · change op = .and at hOp; subst hOp; dsimp [dualWireOf]
     by_cases hv0 : cornerValue p false (wires 0) = false
-    · simp [argumentStates, selectedPins, hv0]
+    · simp [argumentStatesFor, selectedPins, hv0]
     · have hv0t : cornerValue p false (wires 0) = true := Bool.eq_true_of_not_eq_false hv0
       have hv1 : cornerValue p false (wires 1) = false := by
         cases h1' : cornerValue p false (wires 1) <;> simp_all [interpretation]
-      simp [argumentStates, selectedPins, hv0t, hv1]
+      simp [argumentStatesFor, selectedPins, hv0t, hv1]
   · change op = .or at hOp; subst hOp; dsimp [dualWireOf]
     by_cases hv0 : cornerValue p true (wires 0) = true
-    · simp [argumentStates, selectedPins, hv0]
+    · simp [argumentStatesFor, selectedPins, hv0]
     · have hv0f : cornerValue p true (wires 0) = false := Bool.eq_false_iff.mpr hv0
       have hv1 : cornerValue p true (wires 1) = true := by
         cases h1' : cornerValue p true (wires 1) <;> simp_all [interpretation]
-      simp [argumentStates, selectedPins, hv0f, hv1]
+      simp [argumentStatesFor, selectedPins, hv0f, hv1]
 private theorem mem_reqCorner_iff {p : Program signature n g} {root : Wire n g} {b : Bool}
     {k : Fin g} {key : Wire n g × Bool} :
     key ∈ reqCorner p root b k ↔
@@ -666,7 +667,7 @@ theorem not_bad_structure (p : Program signature n g) (root : Wire n g)
     | or => exact Or.inr rfl
     | const v =>
       have hSub : req p root k = ∅ := by
-        simp [req, reqCorner, cornerArguments, op_const_args hOpK]
+        simp [req, reqCorner, cornerArguments, cornerArgumentsFor, op_const_args hOpK]
       rw [hSub, Finset.card_empty] at hReqEq; omega
     | not =>
       let i0 : Fin (signature.Arity (p.lines k).op) := Fin.cast (by rw [hOpK]) (0 : Fin 1)
@@ -782,8 +783,8 @@ theorem req_one {p : Program signature n g} {root : Wire n g} {b v : Bool}
   classical
   obtain ⟨hReq, hVal⟩ := reqCorner_eq_of_need hRoot hNeed
   rw [cornerValue_gate] at hVal
-  simpa only [hReq, cornerArguments] using
-    op_eq_self_one hOp (p.lines k).wires (cornerValue p b) hVal
+  rw [hReq]
+  exact op_eq_self_one hOp (p.lines k).wires (cornerValue p b) hVal
 /-- Every requested wire and value belongs to the corresponding corner demand. -/
 theorem needCorner_child_of_reqCorner {p : Program signature n g} {root : Wire n g}
     {b : Bool} {k : Fin g} {key : Wire n g × Bool}
@@ -1250,7 +1251,7 @@ private theorem card_children_le_of_requests (p : Program signature n g) (root :
     _ ≤ _ := Finset.card_le_card hsub
     _ ≤ ∑ k ∈ parents, (reqCorner p root b k).card := Finset.card_biUnion_le
     _ ≤ ∑ _k ∈ parents, 2 := Finset.sum_le_sum fun k _ => card_reqCorner_le p root b k
-    _ = _ := by simp [Finset.sum_const, smul_eq_mul, mul_comm]
+    _ = _ := by simp [Finset.sum_const, mul_comm]
 
 /-- Add one opposite-corner request for each extra gate whose chosen edge is fresh. -/
 private theorem sum_requests_add_card_le (p : Program signature n g) (root : Wire n g)
@@ -1470,7 +1471,7 @@ private theorem card_side_charge (p : Program signature n g) (root : Wire n g) (
     rw [Finset.sum_union hDisj]
     calc
       _ = (∑ _k ∈ D, (2 : ℕ)) + ∑ _k ∈ Side, (1 : ℕ) := by
-        simp [Finset.sum_const, smul_eq_mul, mul_comm]
+        simp [Finset.sum_const, mul_comm]
       _ ≤ _ := Nat.add_le_add (Finset.sum_le_sum hZ) (Finset.sum_le_sum hSide)
   have hCover : Z.card ≤ D.card + (Z ∩ badGates p root).card + T.card :=
     card_cover_sdiff_union Z (badGates p root) T

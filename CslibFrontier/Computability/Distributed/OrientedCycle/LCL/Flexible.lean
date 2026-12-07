@@ -142,7 +142,7 @@ theorem distColoring_ne {s k n : ℕ} (hkn : k < n) {x : ZMod n → ℕ} (hx : F
       (fun i => window x (u + ((j + 1 : ℕ) : ZMod n)) (((j + 1 : ℕ) : ℤ) * i)) =
         fun i => y (i + 1) := by
     constructor <;> funext i <;> simp only [window, hy] <;> congr 1 <;> push_cast <;> ring
-  simp only [Fin.coe_clamp, e.1, e.2] at hj
+  simp only [Fin.val_clamp, e.1, e.2] at hj
   omega
 
 /-! ### Anchors -/

@@ -385,7 +385,7 @@ theorem dist_maskSeedGame_privateMaskSeedGame (C : QuantumSigningForger) (s : Le
     simp only [privateMaskSeedGame, PMF.monad_bind_eq_bind, seeds, tables, T]
     pmf_swap with H
     exact congrArg _ (funext fun _ => avg_score_rows C H s _ hn)
-  rw [actual, ← ideal, ← coe_nndist, ← Game.advantage_eq_nndist]
+  rw [actual, ← ideal, ← coe_nnDist, ← Game.advantage_eq_nnDist]
   exact Game.advantage_bind_le seeds _ _ fun seed => Game.advantage_bind_le tables _ _ fun rows =>
     fixed_rows_bound C s base seed ha hb hn hsize rows
 
@@ -428,7 +428,7 @@ theorem randomPrefixGame_forgery_le_privateMaskSeedGame (C : QuantumSigningForge
         add_le_add (dist_triangle ..) (C.dist_maskSeedGame_privateMaskSeedGame s base ha _ hn hsize)
       _ ≤ _ := add_le_add (add_le_add
         (C.dist_matrixTrial_sharedMaskSeedGame s base ha hb hn hsize _) le_rfl) le_rfl
-  rw [← coe_nndist, ← Game.advantage_eq_nndist] at loss
+  rw [← coe_nnDist, ← Game.advantage_eq_nnDist] at loss
   have branch := NNReal.coe_le_coe.mpr
     (C.randomPrefixGame_forgery_le s base ((by decide : 272 ≤ 1024).trans ha) hb)
   simp only [NNReal.coe_add] at branch

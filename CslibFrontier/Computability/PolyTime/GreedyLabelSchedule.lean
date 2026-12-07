@@ -297,47 +297,43 @@ theorem greedySchedulePass_eq_greedyLabelPass {E m n Q r : ℕ} (hr : 1 ≤ r)
   dsimp only
   let toLists (assigned : (Fin n → Option (Fin Q → Fin r)) × (Fin m → Option (Fin Q → Fin r))) :=
     (partialScheduleListOfFin assigned.1, partialScheduleListOfFin assigned.2)
-  have hstep_var (assigned : (Fin n → Option (Fin Q → Fin r)) × (Fin m → Option (Fin Q → Fin r)))
-      (v : Fin n) :
-      (if (readSlotSchedule (false, v.val) (toLists assigned)).isSome then toLists assigned
-        else updateSlotSchedules (false, v.val)
-          (some (streamBestSlotLabel n Q r C (edgesOfFin edge) (toLists assigned) (false, v.val)))
+  let slotKey : Fin n ⊕ Fin m → Bool × ℕ
+    | .inl v => (false, v.val)
+    | .inr f => (true, f.val)
+  have hstep (assigned : (Fin n → Option (Fin Q → Fin r)) × (Fin m → Option (Fin Q → Fin r)))
+      (s : Fin n ⊕ Fin m) :
+      (if (readSlotSchedule (slotKey s) (toLists assigned)).isSome then toLists assigned
+        else updateSlotSchedules (slotKey s)
+          (some (streamBestSlotLabel n Q r C (edgesOfFin edge) (toLists assigned) (slotKey s)))
           (toLists assigned)) =
-        toLists (greedyLabelStep edge C (candidateScheduleList hr Q) assigned (.inl v)) := by
-    have hread : readSlotSchedule (false, v.val) (toLists assigned) =
-        (assigned.1 v).map scheduleToWord := by
-      simp only [toLists, readSlotSchedule, Bool.false_eq_true, ↓reduceIte,
-        partialScheduleListOfFin, List.getD_ofFn]
+        toLists (greedyLabelStep edge C (candidateScheduleList hr Q) assigned s) := by
+    have hlen := length_streamBestSlotLabel n Q r C (edgesOfFin edge) (toLists assigned) (slotKey s)
+    have hlt : ∀ x ∈ streamBestSlotLabel n Q r C (edgesOfFin edge) (toLists assigned) (slotKey s),
+        x < r := fun _ hx => mem_streamBestSlotLabel_lt hr _ _ _ _ _ _ hx
+    have hread : readSlotSchedule (slotKey s) (toLists assigned) =
+        (s.elim assigned.1 assigned.2).map scheduleToWord := by
+      cases s <;>
+        simp only [slotKey, toLists, readSlotSchedule, Bool.false_eq_true, ↓reduceIte,
+          partialScheduleListOfFin, List.getD_ofFn, Sum.elim_inl, Sum.elim_inr]
     rw [hread]; dsimp only [toLists]
-    cases hv : assigned.1 v with
-    | some _ => simp only [Option.map_some, Option.isSome_some, ↓reduceIte, greedyLabelStep, hv]
+    cases hval : s.elim assigned.1 assigned.2 with
+    | some _ =>
+      cases s <;> simp only [Sum.elim_inl, Sum.elim_inr] at hval <;>
+        simp only [Option.map_some, Option.isSome_some, ↓reduceIte, greedyLabelStep, hval]
     | none =>
-      simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        greedyLabelStep, hv, updateSlotSchedules,
-        set_partialScheduleListOfFin (hr := hr) assigned.1 v _
-          (length_streamBestSlotLabel _ _ _ _ _ _ _)
-          (fun _ hx => mem_streamBestSlotLabel_lt hr _ _ _ _ _ _ hx)]
-      rw [streamBestSlotLabel_false_eq_bestVariableLabel hr edge assigned.1 assigned.2 C v]
-  have hstep_fac (assigned : (Fin n → Option (Fin Q → Fin r)) × (Fin m → Option (Fin Q → Fin r)))
-      (f : Fin m) :
-      (if (readSlotSchedule (true, f.val) (toLists assigned)).isSome then toLists assigned
-        else updateSlotSchedules (true, f.val)
-          (some (streamBestSlotLabel n Q r C (edgesOfFin edge) (toLists assigned) (true, f.val)))
-          (toLists assigned)) =
-        toLists (greedyLabelStep edge C (candidateScheduleList hr Q) assigned (.inr f)) := by
-    have hread : readSlotSchedule (true, f.val) (toLists assigned) =
-        (assigned.2 f).map scheduleToWord := by
-      simp only [toLists, readSlotSchedule, ↓reduceIte, partialScheduleListOfFin, List.getD_ofFn]
-    rw [hread]; dsimp only [toLists]
-    cases hf : assigned.2 f with
-    | some _ => simp only [Option.map_some, Option.isSome_some, ↓reduceIte, greedyLabelStep, hf]
-    | none =>
-      simp only [Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
-        greedyLabelStep, hf, updateSlotSchedules,
-        set_partialScheduleListOfFin (hr := hr) assigned.2 f _
-          (length_streamBestSlotLabel _ _ _ _ _ _ _)
-          (fun _ hx => mem_streamBestSlotLabel_lt hr _ _ _ _ _ _ hx)]
-      rw [streamBestSlotLabel_true_eq_bestFactorLabel hr edge assigned.1 assigned.2 C f]
+      cases s with
+      | inl v =>
+        simp only [Sum.elim_inl] at hval
+        simp only [slotKey, Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          greedyLabelStep, hval, updateSlotSchedules]
+        rw [set_partialScheduleListOfFin (hr := hr) assigned.1 v _ hlen hlt,
+          streamBestSlotLabel_false_eq_bestVariableLabel hr edge assigned.1 assigned.2 C v]
+      | inr f =>
+        simp only [Sum.elim_inr] at hval
+        simp only [slotKey, Option.map_none, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
+          greedyLabelStep, hval, updateSlotSchedules]
+        rw [set_partialScheduleListOfFin (hr := hr) assigned.2 f _ hlen hlt,
+          streamBestSlotLabel_true_eq_bestFactorLabel hr edge assigned.1 assigned.2 C f]
   let slotFin (s : ℕ) (hs : s < n + m) : Fin n ⊕ Fin m :=
     if h : s < n then .inl ⟨s, h⟩ else .inr ⟨s - n, by omega⟩
   have hslots_eq : (List.ofFn fun v : Fin n => (Sum.inl v : Fin n ⊕ Fin m)) ++
@@ -385,21 +381,15 @@ theorem greedySchedulePass_eq_greedyLabelPass {E m n Q r : ℕ} (hr : 1 ≤ r)
           List.foldl_cons, List.foldl_nil, prev]
       rw [hsnoc, IndexFold.run_succ, hst_eta]
       simp only [IndexFold.step, greedySlotStepBody, pendingSlotOfState, params]
-      by_cases hkn : k < n
-      · have hsl : slotOfIndex n m k = some (false, k) := by
-          simp only [slotOfIndex, min_eq_right (Nat.le_of_lt hk_lt), hkn, ↓reduceIte]
-        have hv := hstep_var prev ⟨k, hkn⟩
-        simp only [hsl, Option.elim_some, slotFin, hkn, ↓reduceDIte]
-        cases hcond : (readSlotSchedule (false, k) (toLists prev)).isSome <;>
-          simpa only [hcond, ↓reduceIte, Bool.false_eq_true, Option.elim_none,
-            Option.elim_some] using hv
-      · have hsl : slotOfIndex n m k = some (true, k - n) := by
-          simp only [slotOfIndex, min_eq_right (Nat.le_of_lt hk_lt), hkn, hk_lt, ↓reduceIte]
-        have hf := hstep_fac prev ⟨k - n, by omega⟩
-        simp only [hsl, Option.elim_some, slotFin, hkn, ↓reduceDIte]
-        cases hcond : (readSlotSchedule (true, k - n) (toLists prev)).isSome <;>
-          simpa only [hcond, ↓reduceIte, Bool.false_eq_true, Option.elim_none,
-            Option.elim_some] using hf
+      have hsl : slotOfIndex n m k = some (slotKey (slotFin k hk_lt)) := by
+        by_cases hkn : k < n <;>
+          simp only [slotOfIndex, min_eq_right (Nat.le_of_lt hk_lt), slotFin, slotKey, hkn, hk_lt,
+            ↓reduceIte, ↓reduceDIte]
+      have hst := hstep prev (slotFin k hk_lt)
+      simp only [hsl, Option.elim_some]
+      cases hcond : (readSlotSchedule (slotKey (slotFin k hk_lt)) (toLists prev)).isSome <;>
+        simpa only [hcond, ↓reduceIte, Bool.false_eq_true, Option.elim_none,
+          Option.elim_some] using hst
   exact hloop (n + m) le_rfl
 
 /-- Typed variable schedule `Fin n → Fin Q → Fin r` extracted from `constructBalancedSchedules`. -/

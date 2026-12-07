@@ -9,16 +9,8 @@ module
 
 public import CslibFrontier.Crypto.Computational.BlumGoldwasser.Scheme
 public import CslibFrontier.Crypto.Computational.GoldreichLevin.WordDecoder
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Captured
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.OfBits
 import CslibFrontier.Computability.Probabilistic.CoinTape
-import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.PPT.Composition
-import CslibFrontier.Computability.Probabilistic.Sampling
 import CslibFrontier.Crypto.Computational.GoldreichLevin.Reduction
 import CslibFrontier.Crypto.Game.CloseTo.UniformNat
 import CslibFrontier.Crypto.Negligible.Dyadic
@@ -26,6 +18,7 @@ import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.PMF.UniformSubset
+import CslibFrontier.Tactic.RealizePPT
 
 /-!
 # Goldreich–Levin hard-core bit for Rabin squaring on Blum moduli
@@ -269,46 +262,7 @@ noncomputable def rabinGLInverter
   let cands := wordCandidates (fun query => evaluate (n, Ny, query) coins ^^ flip) dim rows guesses
   return rabinCheckCandidates Ny.1 Ny.2 cands
 
-/-- `rabinCheckCandidates` is computable in polynomial time. -/
-private theorem computableInPolyTime_rabinCheckCandidates {α : Type} {enc : α ↪ List Bool}
-    {N y : α → ℕ} {cands : α → List (List Bool)}
-    (hN : ComputableInPolyTime N enc encNat) (hy : ComputableInPolyTime y enc encNat)
-    (hcands : ComputableInPolyTime cands enc (encList encBits)) :
-    ComputableInPolyTime (fun a => rabinCheckCandidates (N a) (y a) (cands a)) enc encNat := by
-  unfold rabinCheckCandidates
-  have h1 := ComputableInPolyTime.fst enc encBits
-  have h2 := ComputableInPolyTime.snd enc encBits
-  have hpow := computableInPolyTime_powMod (hN.comp h1)
-    (ComputableInPolyTime.bitsToNat.comp h2) (.const 2)
-  have hpred : ComputableInPolyTime
-      (fun p : α × List Bool => powMod (N p.1) (ofBits p.2) 2 == y p.1)
-      (encProd enc encBits) encBool := by
-    simpa only [Function.comp_def, ← beq_eq_decide] using
-      ComputableInPolyTime.decide_eq' hpow (hy.comp h1)
-  exact ComputableInPolyTime.bitsToNat.comp
-    ((ComputableInPolyTime.findWithInput hcands hpred).optionGetDWithInput (.const []))
-
-/-- `rabinCoinBudget` is computable in polynomial time in unary. -/
-private theorem computableInPolyTime_rabinCoinBudget (c d : ℕ) :
-    ComputableInPolyTime (fun x : ℕ × ℕ × ℕ => rabinCoinBudget c d x.1 x.2.1 x.2.2)
-      encModulusChallengeInput encUnary := by
-  have hn := ComputableInPolyTime.fst encUnary (encProd encNat encNat)
-  have hNy := ComputableInPolyTime.snd encUnary (encProd encNat encNat)
-  have hN := (ComputableInPolyTime.fst encNat encNat).comp hNy
-  have hy := (ComputableInPolyTime.snd encNat encNat).comp hNy
-  have hdim : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ => (encNat x.2.1).length)
-      encModulusChallengeInput encUnary := (ComputableInPolyTime.encoding_length encNat).comp hN
-  have hlenY : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ => (encNat x.2.2).length)
-      encModulusChallengeInput encUnary := (ComputableInPolyTime.encoding_length encNat).comp hy
-  have hinner :=
-    ((ComputableInPolyTime.unary_mul' (.const 2) hdim).unary_add' (.const 1)).unary_add' hlenY
-  have hmid :=
-    ((ComputableInPolyTime.unary_mul' (.const 2) hinner).unary_add' (.const 1)).unary_add' hdim
-  have hbase :=
-    (((ComputableInPolyTime.unary_mul' (.const 2) hn).unary_add' (.const 1)).unary_add'
-      hmid).unary_add' (.const 1)
-  have hpow := (ComputableInPolyTime.unary_pow d).comp hbase
-  exact ComputableInPolyTime.unary_mul' (.const c) hpow
+attribute [local fun_prop] computableInPolyTime_powMod
 
 /-- `rabinGLInverter` is uniform strict PPT whenever `evaluate` is polynomial-time. -/
 theorem isPPTOn_rabinGLInverter
@@ -318,53 +272,15 @@ theorem isPPTOn_rabinGLInverter
     (c d degree : ℕ) :
     IsPPTOn encModulusChallengeInput encNat
       (fun input => rabinGLInverter evaluate c d degree input.1 input.2) := by
-  let E0 := encModulusChallengeInput
-  let E1 := encProd E0 encBool
-  let E2 := encProd E1 encBits
-  let E3 := encProd E2 encBits
-  have hE0_n := ComputableInPolyTime.fst encUnary (encProd encNat encNat)
-  have hE0_Ny := ComputableInPolyTime.snd encUnary (encProd encNat encNat)
-  have hE0_N := (ComputableInPolyTime.fst encNat encNat).comp hE0_Ny
-  have hE0_y := (ComputableInPolyTime.snd encNat encNat).comp hE0_Ny
-  have hdim0 : ComputableInPolyTime (fun x : ℕ × ℕ × ℕ => (encNat x.2.1).length) E0 encUnary :=
-    (ComputableInPolyTime.encoding_length encNat).comp hE0_N
-  have hbudget0 := computableInPolyTime_rabinCoinBudget c d
-  have hE1_0 := ComputableInPolyTime.fst E0 encBool
-  have hE2_1 := ComputableInPolyTime.fst E1 encBits
-  have hE2_0 := hE1_0.comp hE2_1
-  have hE3_2 := ComputableInPolyTime.fst E2 encBits
-  have hE3_0 := hE2_0.comp hE3_2
-  have hdim3 := hdim0.comp hE3_0
-  have hrows3 : ComputableInPolyTime
-      (fun x : (((ℕ × ℕ × ℕ) × Bool) × List Bool) × List Bool =>
-        listRows (maskCount (encNat x.1.1.1.2.1).length
-          (precision degree (encNat x.1.1.1.2.1).length))
-          (encNat x.1.1.1.2.1).length x.2) E3 (encList encBits) := by fun_prop
-  have hguesses3 := polyTime_enumList_maskCount hdim3 degree
-  have hpred3 : ComputableInPolyTime
-      (fun p : ((((ℕ × ℕ × ℕ) × Bool) × List Bool) × List Bool) × List Bool =>
-        evaluate (p.1.1.1.1.1, p.1.1.1.1.2, p.2) p.1.1.2 ^^ p.1.1.1.2)
-      (encProd E3 encBits) encBool := by
-    have hp1 := ComputableInPolyTime.fst E3 encBits
-    have hq := ComputableInPolyTime.snd E3 encBits
-    have h0 := hE3_0.comp hp1
-    have hcoins := ((ComputableInPolyTime.snd E1 encBits).comp hE3_2).comp hp1
-    have hflip := ((ComputableInPolyTime.snd E0 encBool).comp (hE2_1.comp hE3_2)).comp hp1
-    have harg := ((hE0_n.comp h0).prod ((hE0_Ny.comp h0).prod hq)).prod hcoins
-    exact ComputableInPolyTime.bool_xor.comp ((hevaluate.comp harg).prod hflip)
-  have hcands3 := polyTime_wordCandidates (input := E3)
-    (predictor := fun x query => evaluate (x.1.1.1.1, x.1.1.1.2, query) x.1.2 ^^ x.1.1.2)
-    hpred3 hdim3 hrows3 hguesses3
-  have hout3 := computableInPolyTime_rabinCheckCandidates (hE0_N.comp hE3_0) (hE0_y.comp hE3_0)
-    hcands3
-  have hmasksLen2 : ComputableInPolyTime
-      (fun x : ((ℕ × ℕ × ℕ) × Bool) × List Bool =>
-        maskCount (encNat x.1.1.2.1).length (precision degree (encNat x.1.1.2.1).length) *
-          (encNat x.1.1.2.1).length) E2 encUnary := by fun_prop
-  unfold rabinGLInverter
-  exact (isPPTOn_uniform_bool E0).bind_with
-    ((ComputableInPolyTime.sampleList (hbudget0.comp hE1_0)).bind_with
-      ((ComputableInPolyTime.sampleList hmasksLen2).bind_with hout3.isPPTOn))
+  have hbudget : ComputableInPolyTime (fun (n, N, y) => rabinCoinBudget c d n N y)
+      encModulusChallengeInput encUnary := by
+    realize_ppt [rabinCoinBudget]
+  have hcheck : ComputableInPolyTime (fun (N, y, cands) => rabinCheckCandidates N y cands)
+      (encProd encNat (encProd encNat (encList encBits))) encNat := by
+    have := ComputableInPolyTime.bitsToNat
+    realize_ppt [rabinCheckCandidates]
+  have := ComputableInPolyTime.bool_xor
+  realize_ppt [rabinGLInverter]
 
 /-! ### Pointwise Goldreich–Levin decoding on quadratic residues -/
 

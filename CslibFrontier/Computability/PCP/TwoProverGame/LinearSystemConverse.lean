@@ -79,7 +79,6 @@ namespace TwoProverGame
 variable {X Y A B 𝒜 : Type*} [Finite X] [Finite Y] [Fintype A] [Fintype B]
   (G : TwoProverGame X Y A B) [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
   [Algebra ℂ 𝒜] [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜]
 
 /-- A strategy that wins with certainty wins every question of positive probability with
 certainty. -/

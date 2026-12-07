@@ -53,7 +53,6 @@ open BitString Finset Quantum
 
 variable {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
   [Algebra ℂ 𝒜] [TopologicalSpace 𝒜] [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint]
-  [NonnegSpectrumClass ℝ 𝒜]
   (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
   (roles basis : Bool)
   (S : CommutingStrategy (PauliBraidingQuestion n Q) (PauliBraidingQuestion n Q)
@@ -227,7 +226,7 @@ open BitString Finset Quantum
 
 variable {𝒜 : Type*} [Fintype A] [Ring 𝒜] [StarRing 𝒜] [PartialOrder 𝒜] [StarOrderedRing 𝒜]
   [Algebra ℂ 𝒜] [StarModule ℂ 𝒜] [SelfAdjointDecompose 𝒜] [TopologicalSpace 𝒜]
-  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [NonnegSpectrumClass ℝ 𝒜] [Module ℚ≥0 𝒜]
+  [ContinuousFunctionalCalculus ℝ 𝒜 IsSelfAdjoint] [Module ℚ≥0 𝒜]
 
 private theorem weighted_norm_zero_sub_one_le
     (G : TwoProverGame Q Q A A) (special : Bool → Q) (decode : Bool → A → Bool)
