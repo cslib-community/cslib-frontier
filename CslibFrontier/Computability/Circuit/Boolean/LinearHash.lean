@@ -12,6 +12,8 @@ public import CslibFrontier.Probability.BitString.LinearHash
 public import Mathlib.Algebra.Order.Floor.Div
 import CslibFrontier.Computability.Circuit.Boolean.Parity
 import CslibFrontier.Computability.Circuit.Boolean.Rectifier
+import CslibFrontier.Computability.Circuit.Boolean.Synthesis
+import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
 
 /-!
 # Native circuits for binary linear hashing
@@ -31,6 +33,7 @@ The computed map is the existing `BitString.LinearHash.hash` used by the collisi
 
 * `Cslib.Circuits.Boolean.complexity_linearHash_le`: independent output parities.
 * `Cslib.Circuits.Boolean.complexity_linearHash_le_blocked`: shared row-pattern parities.
+* `Cslib.Circuits.Boolean.complexity_affine_dot_le`: single affine Boolean function `b ^^ (a ⬝ᵥ z)`.
 
 ## References
 
@@ -90,10 +93,8 @@ private theorem complexity_le_sumCost (c : Circuit Rectifier.signature n m) :
 private theorem sumAction_eq_hash (rows : Fin m → BitString n) :
     (fun x j => ∑ i, if rows j i = true then x i else 0) = BitString.LinearHash.hash rows := by
   funext x j
-  simp only [BitString.LinearHash.hash, dotProduct]
-  apply sum_congr rfl
-  intro i _
-  cases rows j i <;> rfl
+  simp only [BitString.LinearHash.hash, dotProduct_comm (rows j) x,
+    BitString.dotProduct_eq_parityOn, parityOn_eq_sum, Finset.sum_filter]
 
 /-- Computing the output parities independently costs at most `4 n + 1` gates per output. -/
 theorem complexity_linearHash_le (rows : Fin m → BitString n) :
@@ -128,5 +129,38 @@ theorem complexity_linearHash_le_blocked (rows : Fin m → BitString n) {s : ℕ
     exact (hc x).trans (congrFun (sumAction_eq_hash rows) x)
   rw [← heval]
   simpa only [hcost, hsize, Nat.add_assoc] using complexity_le_sumCost c
+
+/-- An affine Boolean function `z ↦ b ^^ (a ⬝ᵥ z)` has De Morgan complexity at most `4 * n + 1`. -/
+theorem complexity_affine_dot_le (a : BitString n) (b : Bool) :
+    complexity interpretation (single fun z : BitString n => b ^^ (a ⬝ᵥ z)) ≤ 4 * n + 1 := by
+  classical
+  have : Std.Commutative Bool.xor := ⟨Bool.xor_comm⟩
+  have : Std.Associative Bool.xor := ⟨Bool.xor_assoc⟩
+  let indices : Finset (Fin n) := Finset.univ.filter fun i => a i = true
+  have hFold : ∀ (s : Finset (Fin n)) (z : BitString n),
+      s.fold Bool.xor b (fun i => z i) = (b ^^ ∑ i ∈ s, z i) := by
+    intro s z
+    induction s using Finset.induction_on with
+    | empty => simp only [Finset.fold_empty, Finset.sum_empty]; cases b <;> rfl
+    | @insert i s hi ih =>
+      rw [Finset.fold_insert hi, Finset.sum_insert hi, ih]
+      change (z i ^^ (b ^^ ∑ j ∈ s, z j)) = (b ^^ (z i + ∑ j ∈ s, z j))
+      rw [Bool.add_eq_xor]
+      exact Bool.xor_left_comm (z i) b (∑ j ∈ s, z j)
+  have hEq : (fun z : BitString n => b ^^ (a ⬝ᵥ z)) =
+      fun z => indices.fold Bool.xor b (fun i => z i) := by
+    funext z
+    rw [hFold, dotProduct_comm, BitString.dotProduct_eq_parityOn, parityOn_eq_sum]
+  have hSyn : Synthesis interpretation (inputs n)
+      {fun z : BitString n => indices.fold Bool.xor b (fun i => z i)}
+      ((∑ _i ∈ indices, (0 + 4)) + 1) :=
+    Synthesis.finset_fold Bool.xor 4
+      (fun _ _ => (Synthesis.of_mem (by simp)).xor (Synthesis.of_mem (by simp)))
+      indices (.const b) (fun i _ => Synthesis.of_mem ⟨i, rfl⟩)
+  rw [hEq]
+  refine hSyn.complexity_le.trans ?_
+  rw [Finset.sum_const, smul_eq_mul]
+  have hCard : indices.card ≤ n := (Finset.card_filter_le _ _).trans (by simp)
+  omega
 
 end Cslib.Circuits.Boolean

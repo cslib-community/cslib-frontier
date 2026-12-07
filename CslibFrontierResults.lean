@@ -61,6 +61,7 @@ import CslibFrontierResults.Entries.BallCubeSlicing
 import CslibFrontierResults.Entries.DepthThreeLowerBounds
 import CslibFrontierResults.Entries.RiceManyOne
 import CslibFrontierResults.Entries.ODonnellBribery
+import CslibFrontierResults.Entries.NoncommutativeFormula
 import CslibFrontierResults.Entries.NetworkFormation
 import CslibFrontierResults.Entries.SaksZhouLogSpace
 import CslibFrontierResults.Entries.SubmodularOptimization
@@ -164,6 +165,7 @@ import CslibFrontierResults.Entries.VisualCrypto
 import CslibFrontierResults.Entries.LSHNoiseStability
 import CslibFrontierResults.Entries.PaturiPudlakZaneIsolation
 import CslibFrontierResults.Entries.Cooperative
+import CslibFrontierResults.Entries.LexBFS
 import CslibFrontierResults.Entries.InternalRegret
 import CslibFrontierResults.Entries.SparseIncidenceCounting
 import CslibFrontierResults.Entries.NCLBandwidth
@@ -206,6 +208,7 @@ import CslibFrontierResults.Entries.ODonnellDNFWidth
 import CslibFrontierResults.Entries.UniformFanIn
 import CslibFrontierResults.Entries.ODonnellCondorcetLimits
 import CslibFrontierResults.Entries.LoadBalancing
+import CslibFrontierResults.Entries.BCSStateRestoration
 import CslibFrontierResults.Entries.XORLogRankQuantumFingerprinting
 import CslibFrontierResults.Entries.PlantedClique
 import CslibFrontierResults.Entries.OrderedBitFromArithmetic
