@@ -310,7 +310,7 @@ private lemma bravyi_subsystem_fixed_scale_bound {D L r ρ n d P : ℕ}
       have hle := Co.code.logicalDim_le_card_compl_of_isBareCorrectable hA_corr
       rwa [hcompl] at hle
   let wallAll : Finset (Fin L) := Finset.univ.biUnion (toricWall1D L P m w)
-  have hwallAll_card : wallAll.card ≤ m * w := card_toricWallAll_le rfl hP_hi hPpos (by omega)
+  have hwallAll_card : wallAll.card ≤ m * w := card_toricWallAll_le
   have hR_sub : R_sites ⊆
       Finset.univ.biUnion fun i : Fin D => Finset.univ.filter fun x => x i ∈ wallAll := by
     intro x hx

@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import Mathlib.Analysis.InnerProductSpace.Adjoint
 public import Mathlib.Analysis.InnerProductSpace.Projection.Basic
 public import Mathlib.Analysis.Real.Sqrt
+import CslibFrontier.Foundations.Data.Fin.Prefix
 import Mathlib.Algebra.Order.Chebyshev
 
 /-!
@@ -91,18 +92,6 @@ private theorem one_sub_isIdemp {P : H →L[ℂ] H} (hId : P * P = P) :
 private theorem proj_mul_one_sub {P : H →L[ℂ] H} (hId : P * P = P) :
     P * (1 - P) = 0 := by
   rw [mul_sub, mul_one, hId, sub_self]
-
-private theorem fin_filter_lt_succ {n k : ℕ} (hk : k < n) :
-    Finset.univ.filter (fun r : Fin n => r.val < k + 1) =
-      insert ⟨k, hk⟩ (Finset.univ.filter (fun r : Fin n => r.val < k)) := by
-  ext r
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert]
-  exact ⟨fun h => (Nat.lt_succ_iff_lt_or_eq.mp h).elim Or.inr (fun heq => Or.inl (Fin.ext heq)),
-    fun h => h.elim (fun hr => hr ▸ Nat.lt_succ_self k) Nat.lt_succ_of_lt⟩
-
-private theorem not_mem_fin_filter_lt {n k : ℕ} (hk : k < n) :
-    (⟨k, hk⟩ : Fin n) ∉ Finset.univ.filter (fun r : Fin n => r.val < k) := by
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and, Nat.lt_irrefl, not_false_eq_true]
 
 private theorem comm_one_sub_right {A B : H →L[ℂ] H} (h : A * B = B * A) :
     A * (1 - B) = (1 - B) * A := by
@@ -686,7 +675,10 @@ private theorem norm_sq_sub_norm_sq_stepState (L : LayeredProjectorHamiltonian H
         ((1 : H →L[ℂ] H) - L.Q (L.layerOrderEquiv a₀))
           (L.stepState ψ k (Nat.le_of_succ_le hk)) := rfl
     have hih := L.norm_sq_sub_norm_sq_stepState ψ k (Nat.le_of_succ_le hk)
-    rw [fin_filter_lt_succ hk, Finset.sum_insert (not_mem_fin_filter_lt hk), ← hih, hstep]
+    have hsplit := Fin.sum_filter_val_lt_succ hk (fun _ => True)
+      (fun a : Fin m => ‖L.Q (L.layerOrderEquiv a) (L.stepState ψ a.val (Nat.le_of_lt a.isLt))‖ ^ 2)
+    simp only [and_true, ite_true] at hsplit
+    rw [hsplit, ← hih, hstep]
     linarith
 
 /-- Non-commuting indices strictly between `a` and `k` in layer order. -/
@@ -1151,9 +1143,10 @@ private theorem dlPrefixList_sum (L : LayeredProjectorHamiltonian H m g) (f : Fi
     simp only [dlPrefixList, List.map_nil, List.sum_nil, Nat.not_lt_zero, Finset.filter_false,
       Finset.sum_empty]
   | k + 1, hk => by
-    rw [dlPrefixList, List.map_cons, List.sum_cons, fin_filter_lt_succ hk,
-      Finset.sum_insert (not_mem_fin_filter_lt hk),
-      L.dlPrefixList_sum f k (Nat.le_of_succ_le hk)]
+    have hsplit := Fin.sum_filter_val_lt_succ hk (fun _ => True) f
+    simp only [and_true, ite_true] at hsplit
+    rw [dlPrefixList, List.map_cons, List.sum_cons, hsplit,
+      L.dlPrefixList_sum f k (Nat.le_of_succ_le hk), add_comm]
 
 private theorem norm_sq_one_sub_dlPrefix_le (L : LayeredProjectorHamiltonian H m g) (ψ : H)
     (k : ℕ) (hk : k ≤ g) :
@@ -1219,25 +1212,19 @@ private theorem norm_sq_sub_norm_sq_dlPrefix_le (L : LayeredProjectorHamiltonian
     let r₀ : Fin g := ⟨k, hk⟩
     have hpyth := norm_sq_eq_proj_add_one_sub (L.layerProj_isIdemp r₀)
       (L.layerProj_isSelfAdjoint r₀) (L.dlPrefix k (Nat.le_of_succ_le hk) ψ)
-    have hfilt : Finset.univ.filter (fun s : Fin g => s.val ≤ k) =
-        insert r₀ (Finset.univ.filter (fun s : Fin g => s.val < k)) := by
-      ext s
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Finset.mem_insert, r₀]
-      constructor
-      · intro h
-        rcases Nat.lt_or_eq_of_le h with hlt | heq
-        · exact Or.inr hlt
-        · exact Or.inl (Fin.ext heq)
-      · rintro (rfl | hlt)
-        · exact le_refl k
-        · exact le_of_lt hlt
-    have hnotmem : r₀ ∉ Finset.univ.filter (fun s : Fin g => s.val < k) := by
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, r₀, Nat.lt_irrefl,
-        not_false_eq_true]
+    have hsum_le : ∑ s ∈ Finset.univ.filter (fun s : Fin g => s.val ≤ k),
+          ‖(1 - L.layerProj s) ψ‖ ^ 2 =
+        ‖(1 - L.layerProj r₀) ψ‖ ^ 2 +
+          ∑ s ∈ Finset.univ.filter (fun s : Fin g => s.val < k),
+            ‖(1 - L.layerProj s) ψ‖ ^ 2 := by
+      have hsplit := Fin.sum_filter_val_lt_succ hk (fun _ => True)
+        (fun s : Fin g => ‖(1 - L.layerProj s) ψ‖ ^ 2)
+      simp only [Nat.lt_succ_iff, and_true, ite_true] at hsplit
+      rw [hsplit, add_comm]
     have hstep_sq : ‖(1 - L.layerProj r₀) (L.dlPrefix k (Nat.le_of_succ_le hk) ψ)‖ ^ 2 ≤
         ((k + 1 : ℕ) : ℝ) *
           ∑ s ∈ Finset.univ.filter (fun s : Fin g => s.val ≤ k), ‖(1 - L.layerProj s) ψ‖ ^ 2 := by
-      rw [hfilt, Finset.sum_insert hnotmem]
+      rw [hsum_le]
       rcases Nat.eq_zero_or_pos k with rfl | hkpos
       · change ‖(1 - L.layerProj r₀) ψ‖ ^ 2 ≤ _
         simp only [Nat.not_lt_zero, Finset.filter_false, Finset.sum_empty, add_zero, zero_add,
@@ -1275,7 +1262,11 @@ private theorem norm_sq_sub_norm_sq_dlPrefix_le (L : LayeredProjectorHamiltonian
           add_nonneg (sq_nonneg _) (Finset.sum_nonneg fun _ _ => sq_nonneg _)
         nlinarith
     have hih := L.norm_sq_sub_norm_sq_dlPrefix_le ψ k (Nat.le_of_succ_le hk)
-    rw [fin_filter_lt_succ hk, Finset.sum_insert (not_mem_fin_filter_lt hk)]
+    have hsplit := Fin.sum_filter_val_lt_succ hk (fun _ => True)
+      (fun r : Fin g => ((r.val + 1 : ℕ) : ℝ) *
+        ∑ s ∈ Finset.univ.filter (fun s : Fin g => s.val ≤ r.val), ‖(1 - L.layerProj s) ψ‖ ^ 2)
+    simp only [and_true, ite_true] at hsplit
+    rw [hsplit]
     have hstep_eq : L.dlPrefix (k + 1) hk ψ =
         L.layerProj r₀ (L.dlPrefix k (Nat.le_of_succ_le hk) ψ) := rfl
     rw [hstep_eq]

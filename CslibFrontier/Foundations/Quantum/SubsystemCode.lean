@@ -329,11 +329,6 @@ theorem isCorrectable_of_card_lt (C : SubsystemCode n) {d : ℕ} (hD : C.HasDist
   have hle : pauliVecWeight p ≤ M.card := Finset.card_le_card hpM
   omega
 
-/-- Any region of cardinality strictly less than the dressed distance is bare-correctable. -/
-theorem isBareCorrectable_of_card_lt (C : SubsystemCode n) {d : ℕ} (hD : C.HasDistance d)
-    {M : Finset (Fin n)} (hM : M.card < d) : C.IsBareCorrectable M :=
-  C.isBareCorrectable_of_isCorrectable (C.isCorrectable_of_card_lt hD hM)
-
 /-- Subsets of dressed-correctable regions are dressed-correctable. -/
 theorem isCorrectable_mono (C : SubsystemCode n) {M₁ M₂ : Finset (Fin n)}
     (hsub : M₁ ⊆ M₂) (hM₂ : C.IsCorrectable M₂) : C.IsCorrectable M₁ :=

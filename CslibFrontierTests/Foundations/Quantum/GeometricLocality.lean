@@ -31,6 +31,8 @@ example : openCoordDist (0 : Fin 5) (3 : Fin 5) = 3 := rfl
 
 example : toricCoordDist 5 (0 : Fin 5) (4 : Fin 5) = 1 := rfl
 
+example : (Finset.univ.biUnion (toricWall1D 5 3 4 7)).card ≤ 4 * 7 := card_toricWallAll_le
+
 private def code422 : CSSCode 4 1 1 where
   hx _ _ := true
   hz _ _ := true

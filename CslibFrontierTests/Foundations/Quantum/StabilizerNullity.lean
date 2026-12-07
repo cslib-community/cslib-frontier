@@ -160,4 +160,19 @@ theorem separation_and_toric_witness :
   · obtain ⟨hn, _, hnull, _, hm2⟩ := psiK_nullity_vs_renyi2 (K := 1) le_rfl
     exact ⟨hn, hnull, hm2⟩
 
+/-- Exercising relaxed hypotheses on `stabilizerNullity_clifford_le` (no unit-norm hypothesis) and
+`toricTwisted_adaptive_tGate_lb` (at `L = 1`). -/
+theorem relaxed_hypotheses_witness :
+    (∃ U : Matrix.unitaryGroup (Fin 2 → Bool) ℂ,
+      IsCliffordUnitary U ∧
+        stabilizerNullity (unitaryEquiv U ((2 : ℂ) • ket (fun _ : Fin 2 => false))) ≤
+          stabilizerNullity ((2 : ℂ) • ket (fun _ : Fin 2 => false))) ∧
+    (∀ (C : AdaptiveCliffordT (2 * 1 * 1 + 0) 0),
+      (toricTwistedHamiltonian 1).energy (C.outputSystemState (2 * 1 * 1) 0) ≤
+        ((((1 / 3) ^ 2 : ℕ) : ℝ) / (4 * ((1 : ℕ) : ℝ) * ((1 : ℕ) : ℝ))) *
+          ((2 - Real.sqrt 2) / 4) →
+      ((((1 / 3) ^ 2 : ℕ) : ℝ) / 2) ≤ ((0 : ℕ) : ℝ)) :=
+  ⟨⟨hadamard2, hadamard2_isClifford, stabilizerNullity_clifford_le hadamard2_isClifford _⟩,
+    fun C h => toricTwisted_adaptive_tGate_lb le_rfl C h⟩
+
 end CslibFrontierTests.Foundations.Quantum.StabilizerNullity

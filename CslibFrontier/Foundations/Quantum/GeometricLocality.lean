@@ -1172,13 +1172,11 @@ private lemma toricCellA_sep {D L P m r : ℕ} (hm : m = L / P) (hPL : P ≤ L) 
     (Finset.le_sup (f := fun j => toricCoordDist L (x j) (y j)) (Finset.mem_univ i))
 
 /-- Total cardinality of all `m` 1D cell walls is at most `m * w`. -/
-theorem card_toricWallAll_le {L P m w : ℕ} (hm : m = L / P) (hPL : P ≤ L) (hPpos : 1 ≤ P)
-    (hwP : w ≤ P) :
+theorem card_toricWallAll_le {L P m w : ℕ} :
     (Finset.univ.biUnion (toricWall1D L P m w)).card ≤ m * w := by
   calc (Finset.univ.biUnion (toricWall1D L P m w)).card
       ≤ ∑ u : Fin m, (toricWall1D L P m w u).card := Finset.card_biUnion_le
     _ ≤ ∑ _u : Fin m, w := Finset.sum_le_sum fun u _ => by
-        have hc := toricCell_bounds hm hPL hPpos u.isLt
         have hle : (toricWall1D L P m w u).card ≤
             toricCellEnd L P m u.val - (toricCellEnd L P m u.val - w) :=
           card_interval_fin_le (L := L)
@@ -1329,7 +1327,7 @@ private lemma card_bpt_skeleton_le {D L P m w : ℕ} (hm : m = L / P) (hPL : P �
   have hPpos : 1 ≤ P := by omega
   let wallAll : Finset (Fin L) := Finset.univ.biUnion (toricWall1D L P m w)
   let notInnerAll : Finset (Fin L) := (Finset.univ.biUnion inner1D)ᶜ
-  have hwallAll_card : wallAll.card ≤ m * w := card_toricWallAll_le hm hPL hPpos (by omega)
+  have hwallAll_card : wallAll.card ≤ m * w := card_toricWallAll_le
   have hnotInner_card : notInnerAll.card ≤ 3 * m * w := by
     let margin1D : Fin m → Finset (Fin L) := fun u =>
       (Finset.univ.filter fun a =>

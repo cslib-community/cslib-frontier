@@ -110,12 +110,6 @@ open Matrix Finset BitString
 
 /-! ### 1. Quotient Hamming metric properties of `codeDist` -/
 
-private lemma hammingNorm_add_le {ι : Type*} [Fintype ι] (x y : ι → Bool) :
-    hammingNorm (x + y) ≤ hammingNorm x + hammingNorm y := by
-  rw [← hammingDist_eq_hammingNorm_add, ← hammingDist_zero_right x, ← hammingDist_zero_right y]
-  have htri := hammingDist_triangle x 0 y
-  rwa [hammingDist_comm 0 y] at htri
-
 /-- Shifting a vector by an element of `S` preserves `codeDist S`. -/
 theorem codeDist_add_mem {n : ℕ} (S : Submodule Bool (Fin n → Bool))
     {x u : Fin n → Bool} (hu : u ∈ S) :

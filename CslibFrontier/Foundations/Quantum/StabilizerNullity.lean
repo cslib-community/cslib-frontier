@@ -59,7 +59,8 @@ entropy `M₂` ([LeoneOlivieroHamma2022]):
    Any check Hamiltonian with `K` distinct checks of the form `(P₁ i + P₂ i) / √2` for commuting
    hyperbolic pairs obeys `Tr(H ρ) ≥ (max 0 (K - t) / m) * ((2 - √2) / 4)` for every adaptive
    Clifford + `T` circuit using at most `t` `T`-gates and arbitrary ancillas, yielding an
-   unconditional linear lower bound `t ≥ (L / 3)² / 2` on `toricTwistedHamiltonian L` (`L ≥ 3`).
+   unconditional linear lower bound `t ≥ (L / 3)² / 2` on `toricTwistedHamiltonian L` (`L ≥ 1`,
+   nontrivial for `L ≥ 3`).
 5. **Energy non-robustness of `M₂` (`stabilizerRenyi2Xi`, `stabilizerRenyi2`,
    `stabilizerRenyi2_energy_nonRobust`, `psiK_nullity_vs_renyi2`):**
    Every frustration-free check Hamiltonian admits unit states of energy `≤ ε` with
@@ -887,17 +888,17 @@ private lemma stabilizerNullity_ket_zero (N : ℕ) :
     omega
   omega
 
-/-- Clifford unitaries do not increase stabilizer nullity on unit states. -/
+/-- Clifford unitaries do not increase stabilizer nullity. -/
 theorem stabilizerNullity_clifford_le {N : ℕ} {U : unitaryGroup (Fin N → Bool) ℂ}
-    (hU : IsCliffordUnitary U) {ψ : Qubits N} (hψ : ‖ψ‖ = 1) :
+    (hU : IsCliffordUnitary U) (ψ : Qubits N) :
     stabilizerNullity (unitaryEquiv U ψ) ≤ stabilizerNullity ψ := by
-  have hψ_ne : ψ ≠ 0 := fun h => by
-    rw [h, norm_zero] at hψ
-    exact zero_ne_one hψ
-  have hUψ_ne : unitaryEquiv U ψ ≠ 0 := fun h => by
+  by_cases hψ_ne : ψ = 0
+  · subst hψ_ne
+    simp only [map_zero, le_refl]
+  have hUψ_ne : unitaryEquiv U ψ ≠ 0 := fun h => hψ_ne (by
     have hn := congrArg norm h
-    rw [(unitaryEquiv U).norm_map, hψ, norm_zero] at hn
-    exact one_ne_zero hn
+    rw [(unitaryEquiv U).norm_map, norm_zero, norm_eq_zero] at hn
+    exact hn)
   have hU2 : U.valᴴ * U.val = 1 := by
     simpa only [star_eq_conjTranspose] using Matrix.mem_unitaryGroup_iff'.mp U.property
   choose f s hfs using hU
@@ -1004,12 +1005,15 @@ private lemma tGateUnitary_comm_of_symp_zero {N : ℕ} (q : Fin N) (p : PauliVec
     rw [hd]; ring
   · simp only [mul_zero, zero_mul]
 
-private lemma stabilizerNullity_tGate_le {N : ℕ} (q : Fin N) {ψ : Qubits N} (hψ : ‖ψ‖ = 1) :
+private lemma stabilizerNullity_tGate_le {N : ℕ} (q : Fin N) (ψ : Qubits N) :
     stabilizerNullity (unitaryEquiv (tGateUnitary q) ψ) ≤ stabilizerNullity ψ + 1 := by
-  have hψ_ne : ψ ≠ 0 := by intro h; rw [h, norm_zero] at hψ; exact zero_ne_one hψ
-  have hTψ_ne : unitaryEquiv (tGateUnitary q) ψ ≠ 0 := by
-    intro h; have := congrArg norm h
-    rw [(unitaryEquiv _).norm_map, hψ, norm_zero] at this; exact one_ne_zero this
+  by_cases hψ_ne : ψ = 0
+  · subst hψ_ne
+    simp only [map_zero, Nat.le_add_right]
+  have hTψ_ne : unitaryEquiv (tGateUnitary q) ψ ≠ 0 := fun h => hψ_ne (by
+    have hn := congrArg norm h
+    rw [(unitaryEquiv _).norm_map, norm_zero, norm_eq_zero] at hn
+    exact hn)
   let φ : stabilizerSubspace ψ →ₗ[ZMod 2] ZMod 2 :=
     { toFun := fun x => pauliSymp x.val (0, Pi.single q 1)
       map_add' := fun x y => pauliSymp_add_left x.val y.val _
@@ -1187,14 +1191,14 @@ private lemma branches_invariants {N t : ℕ} (C : AdaptiveCliffordT N t) :
     obtain ⟨hsum, hmem⟩ := ih hUψ
     refine ⟨hsum, fun b hb => ?_⟩
     obtain ⟨hp, hn, hnu⟩ := hmem b hb
-    exact ⟨hp, hn, hnu.trans (Nat.add_le_add_right (stabilizerNullity_clifford_le hU hψ) _)⟩
+    exact ⟨hp, hn, hnu.trans (Nat.add_le_add_right (stabilizerNullity_clifford_le hU ψ) _)⟩
   | tGate q next ih =>
     intro ψ hψ
     have hTψ : ‖unitaryEquiv (tGateUnitary q) ψ‖ = 1 := by rw [(unitaryEquiv _).norm_map, hψ]
     obtain ⟨hsum, hmem⟩ := ih hTψ
     refine ⟨hsum, fun b hb => ?_⟩
     obtain ⟨hp, hn, hnu⟩ := hmem b hb
-    have ht := stabilizerNullity_tGate_le q hψ
+    have ht := stabilizerNullity_tGate_le q ψ
     exact ⟨hp, hn, by omega⟩
   | @pauliMeas t' p onPos onNeg ihPos ihNeg =>
     intro ψ hψ
@@ -1661,10 +1665,10 @@ private theorem toricTwisted_hyperbolic_data (L : ℕ) :
     exact toricDisjointTriples_sharedEdge_mem_starSupp L i
 
 /-- **Unconditional Linear Adaptive `T`-Gate Lower Bound on `toricTwistedHamiltonian L`:**
-For all `L ≥ 3`, all ancilla counts `a`, and every adaptive Clifford + `T` circuit on
-`2 L² + a` qubits achieving energy `≤ ((L / 3)² / (4 L²)) * ((2 - √2) / 4)`, we have
+For all `L ≥ 1` (nontrivial for `L ≥ 3`), all ancilla counts `a`, and every adaptive Clifford + `T`
+circuit on `2 L² + a` qubits achieving energy `≤ ((L / 3)² / (4 L²)) * ((2 - √2) / 4)`, we have
 `((L / 3)² : ℝ) / 2 ≤ t`. -/
-theorem toricTwisted_adaptive_tGate_lb {L a t : ℕ} (hL : 3 ≤ L)
+theorem toricTwisted_adaptive_tGate_lb {L a t : ℕ} (hL : 1 ≤ L)
     (C : AdaptiveCliffordT (2 * L * L + a) t)
     (henergy : (toricTwistedHamiltonian L).energy (C.outputSystemState (2 * L * L) a) ≤
       ((((L / 3) ^ 2 : ℕ) : ℝ) / (4 * (L : ℝ) * (L : ℝ))) * ((2 - Real.sqrt 2) / 4)) :

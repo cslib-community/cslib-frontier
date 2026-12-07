@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.CSSCode
 public import CslibFrontier.Foundations.Quantum.StabilizerNullity
+import CslibFrontier.Foundations.Data.BitString.Weight
 import Mathlib.Algebra.Field.ZMod
 import Mathlib.Data.Fintype.BigOperators
 import Mathlib.LinearAlgebra.Dual.Lemmas
@@ -506,9 +507,7 @@ theorem pauliRestrict_mem_sympOrth_of_isDecoupled {n : ℕ} {G : Finset (PauliVe
   exact Finset.sum_eq_zero fun i _ => by
     simp only [Prod.fst_zero, Prod.snd_zero, Pi.zero_apply, mul_zero, add_zero]
 
-/-- If a region `A` is decoupled from each `R j` (`j ∈ t`), then `A` is decoupled from
-`t.biUnion R`. -/
-theorem isDecoupled_biUnion_right {n : ℕ} {ι : Type*} {G : Finset (PauliVec n)}
+private theorem isDecoupled_biUnion_right {n : ℕ} {ι : Type*} {G : Finset (PauliVec n)}
     {A : Finset (Fin n)} {t : Finset ι} {R : ι → Finset (Fin n)}
     (hdec : ∀ j ∈ t, IsDecoupled G A (R j)) :
     IsDecoupled G A (t.biUnion R) := by
@@ -831,14 +830,6 @@ private lemma pauliSupp_toZModSpace_Z (b : Fin n → Bool) :
     Finset.mem_univ, true_and, toZModSpace_apply]
   cases b i <;> decide
 
-private lemma hammingNorm_eq_card_filter_true (a : Fin n → Bool) :
-    hammingNorm a = (Finset.univ.filter fun i => a i = true).card := by
-  rw [hammingNorm]
-  congr 1
-  ext i
-  simp only [Finset.mem_filter, Finset.mem_univ, true_and]
-  cases a i <;> decide
-
 /-- The finite set of `X`- and `Z`-check Pauli generators of a CSS code. -/
 @[expose] def pauliGenerators (C : CSSCode n mX mZ) : Finset (PauliVec n) :=
   (Finset.univ.image fun i : Fin mX => (toZModSpace (Fin n) (C.hx i), (0 : Fin n → ZMod 2))) ∪
@@ -1015,9 +1006,8 @@ theorem toStabilizerCode_hasDistance_iff (C : CSSCode n mX mZ) (d : ℕ) :
       have hpS : (toZModSpace (Fin n) z, (0 : Fin n → ZMod 2)) ∉ C.toStabilizerCode.stab :=
         fun h => hn (by
           simpa only [LinearEquiv.symm_apply_apply] using ((C.mem_toStabilizerCode_stab _).mp h).1)
-      have hwt := hD _ hpC hpS
-      rw [pauliVecWeight, pauliSupp_toZModSpace_X, ← hammingNorm_eq_card_filter_true] at hwt
-      exact hwt
+      simpa only [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight, pauliVecWeight,
+        pauliSupp_toZModSpace_X] using hD _ hpC hpS
     · have hpC : ((0 : Fin n → ZMod 2), toZModSpace (Fin n) x) ∈ C.toStabilizerCode.centralizer :=
         (C.mem_toStabilizerCode_centralizer _).mpr
           ⟨by simpa only [map_zero] using C.codeZ.zero_mem,
@@ -1025,14 +1015,13 @@ theorem toStabilizerCode_hasDistance_iff (C : CSSCode n mX mZ) (d : ℕ) :
       have hpS : ((0 : Fin n → ZMod 2), toZModSpace (Fin n) x) ∉ C.toStabilizerCode.stab :=
         fun h => hn (by
           simpa only [LinearEquiv.symm_apply_apply] using ((C.mem_toStabilizerCode_stab _).mp h).2)
-      have hwt := hD _ hpC hpS
-      rw [pauliVecWeight, pauliSupp_toZModSpace_Z, ← hammingNorm_eq_card_filter_true] at hwt
-      exact hwt
+      simpa only [← Cslib.BitString.weight_eq_hammingNorm, Cslib.BitString.weight, pauliVecWeight,
+        pauliSupp_toZModSpace_Z] using hD _ hpC hpS
   · rintro ⟨hDZ, hDX⟩ p hpC hpS
     rcases (C.mem_toStabilizerCode_centralizer p).mp hpC with ⟨hpZ, hpX⟩
     have hle_wt {v : Fin n → ZMod 2} (hv : ∀ i, v i ≠ 0 → i ∈ pauliSupp p) :
         hammingNorm ((toZModSpace (Fin n)).symm v) ≤ pauliVecWeight p := by
-      rw [hammingNorm_eq_card_filter_true]
+      rw [← Cslib.BitString.weight_eq_hammingNorm]
       refine Finset.card_le_card fun i hi => hv i ?_
       rw [Finset.mem_filter] at hi
       rw [toZModSpace_symm_apply] at hi

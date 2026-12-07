@@ -12,6 +12,7 @@ public import CslibFrontier.Foundations.Data.Code.ParityCheck
 public import CslibFrontier.Foundations.Quantum.HadamardTransform
 public import CslibFrontier.Foundations.Quantum.LocalHamiltonian
 public import Mathlib.InformationTheory.Hamming
+import CslibFrontier.Foundations.Data.BitString.Hamming
 import CslibFrontier.Foundations.Data.BitString.Weight
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NoncommRing
@@ -275,19 +276,6 @@ theorem card_stabX_mul_card_stabZ (C : CSSCode n mX mZ) :
   rw [logicalDim]
   omega
 
-/-- Real-valued CSS cardinality identity: `|stabX| · |stabZ| / 2^n = 1 / 2^k`. -/
-theorem card_stabX_mul_card_stabZ_div (C : CSSCode n mX mZ) :
-    (Nat.card C.stabX : ℝ) * (Nat.card C.stabZ : ℝ) / (2 : ℝ) ^ n =
-      1 / (2 : ℝ) ^ C.logicalDim := by
-  have hnat : ((Nat.card C.stabX * Nat.card C.stabZ * 2 ^ C.logicalDim : ℕ) : ℝ) =
-      ((2 ^ n : ℕ) : ℝ) := by
-    exact_mod_cast C.card_stabX_mul_card_stabZ
-  push_cast at hnat
-  have h2n : (2 : ℝ) ^ n ≠ 0 := by positivity
-  have h2k : (2 : ℝ) ^ C.logicalDim ≠ 0 := by positivity
-  rw [div_eq_div_iff h2n h2k, one_mul]
-  exact hnat
-
 /-- `C` has `Z`-basis coset separation (quantum `X`-operator distance) at least `dZ` if every
 nontrivial `Z`-basis coset difference `z ∈ codeZ \ stabX` (corresponding to a nontrivial logical
 `X`-operator `X^z`) has Hamming weight at least `dZ`. -/
@@ -365,11 +353,6 @@ theorem codeDist_le_iff {n : ℕ} (S : Submodule Bool (Fin n → Bool)) (x : Fin
     exact ⟨c, hc, hdist.le.trans hle⟩
   · rintro ⟨c, hc, hle⟩
     exact (codeDist_le S hc).trans hle
-
-/-- On binary vectors, Hamming distance equals the Hamming norm of the bitwise XOR (`+`). -/
-theorem hammingDist_eq_hammingNorm_add {ι : Type*} [Fintype ι] (x y : ι → Bool) :
-    hammingDist x y = hammingNorm (x + y) := by
-  rw [Cslib.BitString.hammingDist_eq_weight_add, Cslib.BitString.weight_eq_hammingNorm]
 
 namespace CSSCode
 
