@@ -699,14 +699,6 @@ private theorem walkOfSeeds_nil {N : ℕ} (step : Fin N → Bool → Fin N) (b x
   simp only [walkOfSeeds, List.length_nil, pow_zero, List.range_one, List.foldl_cons,
     List.foldl_nil, blockOfSeeds]
 
-private theorem foldl_congr_mem {α β : Type*} {f g : α → β → α} {l : List β} {a : α}
-    (h : ∀ x, ∀ b ∈ l, f x b = g x b) : l.foldl f a = l.foldl g a := by
-  induction l generalizing a with
-  | nil => rfl
-  | cons b l ih =>
-    simp only [List.foldl_cons, h a b List.mem_cons_self]
-    exact ih fun x y hy => h x y (List.mem_cons_of_mem b hy)
-
 private theorem walkOfSeeds_cons {N : ℕ} (step : Fin N → Bool → Fin N) (b h : ℕ) (hs : List ℕ)
     (x : ℕ) (u : Fin N) :
     walkOfSeeds step b (h :: hs) x u =
@@ -717,9 +709,10 @@ private theorem walkOfSeeds_cons {N : ℕ} (step : Fin N → Bool → Fin N) (b 
       (fun q r => step q ((blockOfSeeds b (h :: hs) x r).testBit 0)) u =
       (List.range (2 ^ hs.length)).foldl
         (fun q r => step q ((blockOfSeeds b hs x r).testBit 0)) u :=
-    foldl_congr_mem fun q r hr => by rw [blockOfSeeds_cons_lt b h hs x r (List.mem_range.mp hr)]
+    List.foldl_ext _ _ _ fun q r hr => by
+      rw [blockOfSeeds_cons_lt b h hs x r (List.mem_range.mp hr)]
   rw [h1]
-  exact foldl_congr_mem fun q r hr => by
+  exact List.foldl_ext _ _ _ fun q r hr => by
     rw [blockOfSeeds_cons_add b h hs x r (List.mem_range.mp hr)]
 
 /-- Number of `b`-bit seeds `x < 2 ^ b` whose generated walk moves `u` to `v`. -/
@@ -1003,7 +996,7 @@ private theorem walkOfSeeds_cons_natOfBits {N b : ℕ} (hb : 1 ≤ b) (step : Fi
           show (fun j : Fin b => y₁.testBit j) = (fun j : Fin b => y₂.testBit j) from funext hy]
       · exact ih (k - 1) y₁ y₂ r hy
   unfold walkOfSeeds
-  exact foldl_congr_mem fun q r _ => by
+  exact List.foldl_ext _ _ _ fun q r _ => by
     unfold blockOfSeeds
     rw [hlow_blk hs hs.length _ _ r hlow ⟨0, hb⟩]
 
@@ -2776,16 +2769,6 @@ attribute [local fun_prop] bad_budget radix_budget vertexBound_budget startID_bu
   queryIndex_budget
 
 @[local fun_prop]
-private theorem budget_toeplitzHashNat {α : Type} {enc : α ↪ List Bool} {S n z o x : α → ℕ}
-    (hn : ComputableInSpace n enc encNat S) (hz : ComputableInSpace z enc encNat S)
-    (ho : ComputableInSpace o enc encNat S) (hx : ComputableInSpace x enc encNat S) :
-    ComputableInSpace (fun a => toeplitzHashNat (n a) (z a) (o a) (x a)) enc encNat S :=
-  ComputableInSpace.budget_comp_lin
-    (f := fun a => (⟨n a, z a, o a, x a⟩ : ToeplitzHashArgs))
-    (g := fun q : ToeplitzHashArgs => toeplitzHashNat q.n q.z q.o q.x)
-    computableInSpace_toeplitzHashNat (.refl _) (encToeplitzHashArgs_mk_budget hn hz ho hx)
-
-@[local fun_prop]
 private theorem NisanScalars.fresh_budget {α : Type} {enc : α ↪ List Bool} {S : α → ℕ}
     {p : α → NisanParams} {lvl twoPowLvl hCand phase cur : α → ℕ}
     (hp : ComputableInSpace p enc encNisanParams S)
@@ -2858,12 +2841,6 @@ private def foldCoinStep (p : FoldCoinState × ℕ) : FoldCoinState :=
 private theorem foldCoinStep_inSpace :
     ComputableInSpace foldCoinStep (encProd encFoldCoinState encNat) encFoldCoinState
       (fun p => (encProd encFoldCoinState encNat p).length) := by
-  have _ : ComputableInSpace (fun p : FoldCoinState × ℕ => p.1.r.testBit (p.1.rem - 1))
-      (encProd encFoldCoinState encNat) encBool
-      (fun p => (encProd encFoldCoinState encNat p).length) :=
-    ComputableInSpace.budget_comp_lin (f := fun p : FoldCoinState × ℕ => (p.1.r, p.1.rem - 1))
-      (g := fun q : ℕ × ℕ => q.1.testBit q.2) ComputableInSpace.natTestBit
-      (ComputableInSpace.linear_mul 32) (by space)
   space [foldCoinStep]
 
 private theorem coinBit_init_inSpace :
@@ -2874,11 +2851,6 @@ private theorem coinBit_init_inSpace :
             if a.r.testBit a.lvl then toeplitzHashNat a.b a.hCand 0 a.x else a.x
           else a.x⟩ : FoldCoinState))
       encCoinArgs encFoldCoinState (fun a => (encCoinArgs a).length) := by
-  have _ : ComputableInSpace (fun a : CoinArgs => a.r.testBit a.lvl) encCoinArgs encBool
-      (fun a => (encCoinArgs a).length) :=
-    ComputableInSpace.budget_comp_lin (f := fun a : CoinArgs => (a.r, a.lvl))
-      (g := fun q : ℕ × ℕ => q.1.testBit q.2) ComputableInSpace.natTestBit
-      (ComputableInSpace.linear_mul 32) (by space)
   space
 
 private theorem foldl_foldCoinStep_eq (hs : List ℕ) (s : FoldCoinState) :
@@ -3007,10 +2979,7 @@ private theorem coinBit_exists_inO :
   obtain ⟨K1, hstepO⟩ := computableInSpace_exists_inO_two_pow foldCoinStep_inSpace
   obtain ⟨K0, hinitO⟩ := computableInSpace_exists_inO_two_pow coinBit_init_inSpace
   have hbit_sp : ComputableInSpace (fun s : FoldCoinState => s.y.testBit 0) encFoldCoinState encBool
-      (fun s => (encFoldCoinState s).length) :=
-    ComputableInSpace.budget_comp_lin (f := fun s : FoldCoinState => (s.y, 0))
-      (g := fun q : ℕ × ℕ => q.1.testBit q.2) ComputableInSpace.natTestBit
-      (ComputableInSpace.linear_mul 32) (by space)
+      (fun s => (encFoldCoinState s).length) := by space
   obtain ⟨Kb, hbitO⟩ := computableInSpace_exists_inO_two_pow hbit_sp
   let encP := encProd (encList encNat) encCoinArgs
   let K := 20 * (K0 + K1 + Kb + 1)
@@ -3125,9 +3094,7 @@ private theorem nisanStart_inSpace {α : Type} {enc : α ↪ List Bool}
       ComputableInSpace (fun a => mkNisanParams k M D d (enc a).length) enc encNisanParams S :=
     (encNisanParams_mk_budget hm (by space) (by space) (by space) hdLvl h2d hb h2b h22b
       h23b).of_enc_eq fun _ => rfl
-  exact (encNisanState_mk_budget (budget_const ([] : List ℕ))
-    (NisanScalars.fresh_budget hp (budget_const 0) (budget_const 1) (budget_const 0)
-      (budget_const 0) (budget_const 0))).of_enc_eq fun _ => rfl
+  space [mkNisanStart]
 
 private theorem length_encNisanParams_le (P : NisanParams) :
     (encNisanParams P).length ≤
@@ -3311,16 +3278,6 @@ private theorem validScalars_enc_length_le {k : ℕ} {State : Type} [Fintype Sta
   have hK0_expand : K0 * (ℓ + 1) = E_N * (ℓ + 1) + D * (ℓ + 1) + C_b * (ℓ + 1) +
       C_d * (ℓ + 1) + 10 * (ℓ + 1) := by dsimp only [K0]; ring
   have hP_s : (encNisanParams s.sc.p).length ≤ 30 * (K0 * (ℓ + 1)) := hvs.p_eq ▸ hP_len
-  have hsum1 : (encNat s.sc.lvl).length + (encNat s.sc.twoPowLvl).length +
-      (encNat s.sc.hCand).length + (encNat s.sc.q1).length + (encNat s.sc.q3).length +
-      (encNat s.sc.q2).length ≤
-      6 * (E_N * (ℓ + 1)) + 3 * (C_b * (ℓ + 1)) + 2 * (C_d * (ℓ + 1)) + 5 := by
-    omega
-  have hsum2 : (encNat s.sc.totalErr).length + (encNat s.sc.sumProd).length +
-      (encNat s.sc.cnt1).length + (encNat s.sc.phase).length + (encNat s.sc.x).length +
-      (encNat s.sc.accCnt).length + (encNat s.sc.r).length + (encNat s.sc.cur).length ≤
-      10 * (E_N * (ℓ + 1)) + 7 * (C_b * (ℓ + 1)) + C_d * (ℓ + 1) + 19 := by
-    omega
   have hsc_le := length_encNisanScalars_le s.sc
   rw [show 2000 * K0 * (ℓ + 1) = 2000 * (K0 * (ℓ + 1)) by ring]
   omega
