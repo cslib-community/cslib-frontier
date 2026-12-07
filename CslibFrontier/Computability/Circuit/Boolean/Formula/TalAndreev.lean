@@ -20,6 +20,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.FormulaApproxDegree
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
@@ -530,55 +531,6 @@ private theorem sum_fourierCoeff_sq_mul_choose_le {n M d : ℕ} (hM : 1 ≤ M) (
 
 /-! ### Part 3: Tal's spectral switching lemma under `R_p` -/
 
-/-- Partial assignment keeping coordinates in `J` free and fixing coordinates outside `J` to `z`. -/
-private def toPartialAssignment {n : ℕ} (J : Finset (Fin n)) (z : BitString n) :
-    PartialAssignment (Fin n) :=
-  fun i => if i ∈ J then none else some (z i)
-
-private theorem fill_toPartialAssignment {n : ℕ} (J : Finset (Fin n)) (z x : BitString n) :
-    (toPartialAssignment J z).fill x = J.piecewise x z := by
-  funext i
-  by_cases hi : i ∈ J <;> simp [PartialAssignment.fill, toPartialAssignment, Finset.piecewise, hi]
-
-private theorem card_filter_toPartialAssignment_eq {n : ℕ} (ρ : PartialAssignment (Fin n)) :
-    #((univ : Finset (BitString n)).filter fun z => toPartialAssignment ρ.free z = ρ) =
-      2 ^ #ρ.free := by
-  let allowed : Fin n → Finset Bool := fun i =>
-    match ρ i with
-    | none => univ
-    | some c => {c}
-  have hfilt :
-      ((univ : Finset (BitString n)).filter fun z => toPartialAssignment ρ.free z = ρ) =
-        Fintype.piFinset allowed := by
-    ext z
-    simp only [mem_filter, mem_univ, true_and, Fintype.mem_piFinset, allowed]
-    constructor
-    · intro h i
-      have hi := congrFun h i
-      simp only [toPartialAssignment, PartialAssignment.mem_free] at hi
-      cases hρi : ρ i with
-      | none => exact mem_univ _
-      | some c =>
-        rw [hρi] at hi
-        simp only [reduceCtorEq, ↓reduceIte, Option.some.injEq] at hi
-        simp [hi]
-    · intro h
-      funext i
-      have hi := h i
-      simp only [toPartialAssignment, PartialAssignment.mem_free]
-      cases hρi : ρ i with
-      | none => simp
-      | some c =>
-        rw [hρi] at hi
-        simp only [mem_singleton] at hi
-        simp [hi]
-  rw [hfilt, Fintype.card_piFinset]
-  have hprod : ∏ i : Fin n, #(allowed i) = ∏ i : Fin n, if i ∈ ρ.free then 2 else 1 := by
-    refine Finset.prod_congr rfl fun i _ => ?_
-    simp only [allowed, PartialAssignment.mem_free]
-    cases ρ i <;> simp
-  rw [hprod, Finset.prod_ite_mem, univ_inter, Finset.prod_const]
-
 private theorem rpWeight_eq_pow_free {n : ℕ} (p : ℝ) (ρ : PartialAssignment (Fin n)) :
     rpWeight p ρ = p ^ #ρ.free * ((1 - p) / 2) ^ (n - #ρ.free) := by
   unfold rpWeight
@@ -600,18 +552,19 @@ private theorem rpWeight_eq_pow_free {n : ℕ} (p : ℝ) (ρ : PartialAssignment
       _ = ((1 - p) / 2) ^ (n - #ρ.free) := by rw [card_compl, Fintype.card_fin]
   rw [h1, h2]
 
-private theorem sum_expect_toPartialAssignment_eq {n : ℕ} (p : ℝ)
+private theorem sum_expect_outside_eq {n : ℕ} (p : ℝ)
     (Φ : PartialAssignment (Fin n) → ℝ) :
     ∑ J : Finset (Fin n),
-        p ^ #J * (1 - p) ^ (n - #J) * 𝔼 z : BitString n, Φ (toPartialAssignment J z) =
+        p ^ #J * (1 - p) ^ (n - #J) * 𝔼 z : BitString n, Φ (PartialAssignment.outside J z) =
       ∑ ρ : PartialAssignment (Fin n),
-        ∑ _z ∈ (univ : Finset (BitString n)).filter (fun z => toPartialAssignment ρ.free z = ρ),
+        ∑ _z ∈ (univ : Finset (BitString n)).filter
+            (fun z => PartialAssignment.outside ρ.free z = ρ),
           (p ^ #ρ.free * (1 - p) ^ (n - #ρ.free) / (2 : ℝ) ^ n) * Φ ρ := by
   have hstep1 :
       ∑ J : Finset (Fin n),
-          p ^ #J * (1 - p) ^ (n - #J) * 𝔼 z : BitString n, Φ (toPartialAssignment J z) =
+          p ^ #J * (1 - p) ^ (n - #J) * 𝔼 z : BitString n, Φ (PartialAssignment.outside J z) =
         ∑ J : Finset (Fin n), ∑ z : BitString n,
-          (p ^ #J * (1 - p) ^ (n - #J) / (2 : ℝ) ^ n) * Φ (toPartialAssignment J z) := by
+          (p ^ #J * (1 - p) ^ (n - #J) / (2 : ℝ) ^ n) * Φ (PartialAssignment.outside J z) := by
     refine Finset.sum_congr rfl fun J _ => ?_
     rw [Fintype.expect_eq_sum_div_card, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin,
       mul_div_assoc', Finset.mul_sum, Finset.sum_div]
@@ -621,18 +574,16 @@ private theorem sum_expect_toPartialAssignment_eq {n : ℕ} (p : ℝ)
   rw [hstep1]
   have hfiber_sum (J : Finset (Fin n)) :
       ∑ z : BitString n,
-          (p ^ #J * (1 - p) ^ (n - #J) / (2 : ℝ) ^ n) * Φ (toPartialAssignment J z) =
+          (p ^ #J * (1 - p) ^ (n - #J) / (2 : ℝ) ^ n) * Φ (PartialAssignment.outside J z) =
         ∑ ρ : PartialAssignment (Fin n) with ρ.free = J,
-          ∑ z ∈ (univ : Finset (BitString n)).filter (fun z => toPartialAssignment J z = ρ),
+          ∑ z ∈ (univ : Finset (BitString n)).filter (fun z => PartialAssignment.outside J z = ρ),
             (p ^ #J * (1 - p) ^ (n - #J) / (2 : ℝ) ^ n) * Φ ρ := by
-    rw [← Finset.sum_fiberwise_of_maps_to (g := toPartialAssignment J)
+    rw [← Finset.sum_fiberwise_of_maps_to (g := PartialAssignment.outside J)
       (t := (univ : Finset (PartialAssignment (Fin n))).filter fun ρ => ρ.free = J)]
     · exact Finset.sum_congr rfl fun ρ _ => Finset.sum_congr rfl fun z hz => by
         rw [(mem_filter.1 hz).2]
     · intro z _
-      refine mem_filter.2 ⟨mem_univ _, ?_⟩
-      ext i
-      by_cases hi : i ∈ J <;> simp [PartialAssignment.mem_free, toPartialAssignment, hi]
+      exact mem_filter.2 ⟨mem_univ _, PartialAssignment.free_outside J z⟩
   simp_rw [hfiber_sum]
   rw [← Finset.sum_fiberwise_of_maps_to (g := fun ρ : PartialAssignment (Fin n) => ρ.free)
     (s := univ) (t := univ) (fun _ _ => mem_univ _)]
@@ -645,10 +596,11 @@ private theorem sum_rpWeight_mul_eq_sum_expect {n : ℕ} (p : ℝ)
     (Φ : PartialAssignment (Fin n) → ℝ) :
     ∑ ρ : PartialAssignment (Fin n), rpWeight p ρ * Φ ρ =
       ∑ J : Finset (Fin n),
-        p ^ #J * (1 - p) ^ (n - #J) * 𝔼 z : BitString n, Φ (toPartialAssignment J z) := by
-  rw [sum_expect_toPartialAssignment_eq]
+        p ^ #J * (1 - p) ^ (n - #J) * 𝔼 z : BitString n, Φ (PartialAssignment.outside J z) := by
+  rw [sum_expect_outside_eq]
   refine Finset.sum_congr rfl fun ρ _ => ?_
-  rw [Finset.sum_const, card_filter_toPartialAssignment_eq ρ, nsmul_eq_mul, rpWeight_eq_pow_free]
+  rw [Finset.sum_const, PartialAssignment.card_filter_outside_eq ρ, nsmul_eq_mul,
+    rpWeight_eq_pow_free]
   have hle : #ρ.free ≤ n := by
     have := card_le_univ ρ.free
     rwa [Fintype.card_fin] at this
@@ -752,11 +704,11 @@ private theorem sum_rpWeight_mul_fourierTail_le_sum_choose {n : ℕ} (f : BitStr
     have hinner (J : Finset (Fin n)) :
         𝔼 z : BitString n,
             (∑ S : Finset (Fin n) with d ≤ #S,
-              fourierCoeff (fun x => f ((toPartialAssignment J z).fill x)) S ^ 2) =
+              fourierCoeff (fun x => f ((PartialAssignment.outside J z).fill x)) S ^ 2) =
           ∑ U : Finset (Fin n) with d ≤ #(U ∩ J), fourierCoeff f U ^ 2 := by
       have hcongr (z : BitString n) :
-          (fun x => f ((toPartialAssignment J z).fill x)) = fun x => f (J.piecewise x z) :=
-        funext fun x => by rw [fill_toPartialAssignment]
+          (fun x => f ((PartialAssignment.outside J z).fill x)) = fun x => f (J.piecewise x z) :=
+        funext fun x => by rw [PartialAssignment.fill_outside]
       simp_rw [hcongr]
       exact expect_sum_fourierCoeff_piecewise_sq f J d
     simp_rw [hinner, Finset.mul_sum, Finset.sum_filter]
