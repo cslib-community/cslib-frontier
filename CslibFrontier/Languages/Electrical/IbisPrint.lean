@@ -255,7 +255,7 @@ def IbisFile.isPrintable (F : IbisFile) : Bool :=
 section RoundTrip
 
 open Cslib.Electrical.Text (IsWord words_line printValue_chars isWord_printValue lines_flatMap
-  splitBy_eq_splitOnP isBlank words lines splitBy)
+  splitBy_eq_splitOnP isBlank words lines splitBy isNumChar mem_intercalate)
 
 /-- A character that is not a digit, `-` or `e` does not occur in a printed value. -/
 private theorem not_mem_printValue {c : Char} (h : c.isDigit = false ∧ c ≠ '-' ∧ c ≠ 'e')
@@ -425,20 +425,6 @@ private theorem good_printSlopeCell {o : Option Slope} (h : o.all slopeOk = true
   cases o with
   | none => exact good_of_wordOk (by decide)
   | some s => exact good_printSlope (by simpa using h)
-
-/-- The characters of a line of good words. -/
-private theorem mem_intercalate {c : Char} :
-    ∀ {ws : List (List Char)}, c ∈ [' '].intercalate ws → c = ' ' ∨ ∃ w ∈ ws, c ∈ w
-  | [], hc => by simp at hc
-  | [w], hc => .inr ⟨w, List.mem_cons_self, by simpa using hc⟩
-  | w :: w' :: ws, hc => by
-    rw [List.intercalate_cons_cons, List.mem_append, List.mem_append] at hc
-    rcases hc with (hc | hc) | hc
-    · exact .inr ⟨w, List.mem_cons_self, hc⟩
-    · exact .inl (List.mem_singleton.1 hc)
-    · rcases mem_intercalate hc with h | ⟨v, hv, hcv⟩
-      · exact .inl h
-      · exact .inr ⟨v, List.mem_cons_of_mem _ hv, hcv⟩
 
 /-- A line the printer writes: ASCII, without `|` and line breaks. -/
 private def LineOk (l : List Char) : Prop :=

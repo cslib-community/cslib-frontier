@@ -186,6 +186,11 @@ def value? (w : List Char) : Option ℚ :=
       some ((if neg then -1 else 1) *
         (((digitsVal ip : ℚ) + (digitsVal fp : ℚ) / 10 ^ fp.length) * (10 : ℚ) ^ (e + s)))
 
+/-- Whether `c` may occur in a number: a digit, a sign, `.` or an exponent letter. The readers
+of Touchstone and IBIS values take the longest prefix of such characters as the number. -/
+def isNumChar (c : Char) : Bool :=
+  c.isDigit || c == '+' || c == '-' || c == '.' || c == 'e' || c == 'E'
+
 /-! ### Cards -/
 
 /-- A line of the text that describes part of the circuit, with node names not yet resolved. -/

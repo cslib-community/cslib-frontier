@@ -159,14 +159,9 @@ at a buffer's pin (an IBIS model describes that behaviour only, never the intern
 
 namespace Cslib.Electrical.Ibis
 
-open Cslib.Electrical.Text (isBlank splitBy lines words lower)
+open Cslib.Electrical.Text (isBlank splitBy lines words lower isNumChar)
 
 /-! ### Values -/
-
-/-- Whether `c` may occur in the number at the front of a value: a digit, `.`, a sign or an
-exponent letter. -/
-def isNumChar (c : Char) : Bool :=
-  c.isDigit || c == '.' || c == '+' || c == '-' || c == 'e' || c == 'E'
 
 /-- The power of ten of a scaling factor (§3.2 item 8). -/
 def scaleExp : Char → Option ℤ
