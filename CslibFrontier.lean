@@ -12400,6 +12400,7 @@ public import CslibFrontier.Foundations.Analysis.CompressedSensing.SparkAndGelfa
 public import CslibFrontier.Computability.Machines.ReadMachine.VirtualWord.Native
 public import CslibFrontier.Crypto.Computational.PseudorandomFunction.PrefixFree
 public import CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty
+public import CslibFrontier.Crypto.Primitives.PRF.PMAC0.Finite
 public import CslibFrontier.Computability.Complexity.Classes.NP.Advice
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Combinators.StreamFold
 public import CslibFrontier.Computability.Complexity.Problems.Graph.Matching.Subgraph
