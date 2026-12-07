@@ -269,7 +269,7 @@ theorem countQueries_queyranneQuery_eq
   have hne : ∀ b ∈ vs.eraseDups.map ({·} : V → Finset V), b.Nonempty :=
     List.forall_mem_map.mpr fun v _ => Finset.singleton_nonempty v
   have hdisj : (vs.eraseDups.map ({·} : V → Finset V)).Pairwise Disjoint :=
-    List.pairwise_map.mpr ((List.nodup_eraseDups vs).imp Finset.disjoint_singleton.mpr)
+    List.pairwise_map.mpr ((List.nodup_eraseDups (l := vs)).imp Finset.disjoint_singleton.mpr)
   have hm : vs.toFinset.card = (vs.eraseDups.length - 2) + 2 := by omega
   rw [hm]
   exact countQueries_queyranneRecM_eq oracle (vs.eraseDups.length - 2) _ hne hdisj

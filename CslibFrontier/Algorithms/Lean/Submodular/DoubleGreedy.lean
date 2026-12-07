@@ -118,7 +118,7 @@ private structure LoopInv (X Y : Finset α) (es : List α) : Prop where
   nodup : es.Nodup
 
 private theorem LoopInv.init (xs : List α) : LoopInv ∅ xs.toFinset xs.eraseDups :=
-  ⟨Finset.empty_subset _, by simp [List.toFinset_eraseDups], List.nodup_eraseDups xs⟩
+  ⟨Finset.empty_subset _, by simp [List.toFinset_eraseDups], List.nodup_eraseDups⟩
 
 private theorem LoopInv.eq_of_nil {X Y : Finset α} (h : LoopInv X Y []) : Y = X :=
   Finset.Subset.antisymm (Finset.sdiff_eq_empty_iff_subset.mp (by simpa using h.sdiff)) h.sub

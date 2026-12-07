@@ -308,7 +308,7 @@ theorem numVars_clauseWeightTwoSAT_le (φ : CNF ℕ) (r : ℕ) :
           insert (zVar r i) ((Finset.range (r - 1)).image (uVar r i))).card :=
     (Finset.card_le_card hsub).trans (Finset.card_union_le ..)
   have hConstSum : ∑ _ ∈ Finset.range φ.length, (r + 1) = φ.length * (r + 1) := by
-    simp [Finset.sum_const, Finset.card_range, smul_eq_mul]
+    simp [Finset.sum_const, Finset.card_range]
   omega
 
 /-- Binary size bound for `SharpTwoSAT (clauseWeightTwoSAT φ r)` whenever `r ≤ φ.length`. -/

@@ -130,8 +130,8 @@ omit [DecidableEq n] in
 theorem impedance_ext {Z Z' : Matrix n n K}
     (h : ∀ V I, SatisfiesImpedance Z V I ↔ SatisfiesImpedance Z' V I) : Z = Z' := by
   classical
-  refine Matrix.toLin'.injective (LinearMap.ext fun I => ?_)
-  simp only [Matrix.toLin'_apply]
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun I => ?_)
+  simp only [Matrix.mulVecLin_apply]
   exact (h (Z *ᵥ I) I).1 rfl
 
 omit [DecidableEq n] in
@@ -187,8 +187,8 @@ theorem impedance_eq_add_of_le {Z ZA ZB : Matrix n n K} {R P Q : (n → K) → (
   classical
   have hP' : P = SatisfiesImpedance ZA := funext fun V => funext fun I => propext (hP V I)
   have hQ' : Q = SatisfiesImpedance ZB := funext fun V => funext fun I => propext (hQ V I)
-  refine Matrix.toLin'.injective (LinearMap.ext fun I => ?_)
-  simp only [Matrix.toLin'_apply]
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun I => ?_)
+  simp only [Matrix.mulVecLin_apply]
   have := hle (Z *ᵥ I) I ((hR _ _).2 rfl)
   rw [hP', hQ', seriesConn_satisfiesImpedance_iff] at this
   exact this
@@ -284,8 +284,8 @@ theorem satisfiesABCD_iff {V I : Fin 2 → K} :
 
 /-- A two-port behaviour has at most one transmission matrix. -/
 theorem abcd_ext (h : ∀ V I, SatisfiesABCD M V I ↔ SatisfiesABCD N V I) : M = N := by
-  refine Matrix.toLin'.injective (LinearMap.ext fun x => ?_)
-  simp only [Matrix.toLin'_apply]
+  refine Matrix.mulVecLin_injective (LinearMap.ext fun x => ?_)
+  simp only [Matrix.mulVecLin_apply]
   have hx : ![x 0, -(-x 1)] = x := by ext i; fin_cases i <;> simp
   have hM := (h ![(M *ᵥ x) 0, x 0] ![(M *ᵥ x) 1, -x 1]).1 (by
     simp only [SatisfiesABCD, Matrix.cons_val_zero, Matrix.cons_val_one, hx]
