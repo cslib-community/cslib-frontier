@@ -869,6 +869,14 @@ Athena Scientific, Belmont, MA, 1998.
 ISBN 1-886529-02-7.
 Author-hosted copy: https://web.mit.edu/dimitrib/www/netbook_Full_Book_NEW.pdf . Checked against that copy on 2026-11-08 UTC: §1.3.3 and Prop. 1.4 (an assignment satisfying `ε`-complementary slackness is within `n ε` of optimal); §7.1.1, ε-CS (7.1), the bidding rule (7.2)–(7.5) with the Gauss–Seidel version, Prop. 7.1 (ε-CS is preserved) and Prop. 7.2 (termination, `n ε`-optimality, optimality for integer data and `ε < 1/n`); Figs. 1.12–1.14 (the price-war example); §7.1.4 and Prop. 7.3 (`ε`-scaling, not formalized).
 
+<a id="besicovitch1940"></a>
+## besicovitch1940
+
+A. S. Besicovitch.
+"On the Linear Independence of Fractional Powers of Integers."
+*Journal of the London Mathematical Society* s1-15(1), 3–6, 1940 (bibliography key `Besicovitch1940`). https://doi.org/10.1112/jlms/s1-15.1.3 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the journal PDF was not inspected on disk, so no internal theorem or page locator is claimed.
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for `ℚ`-linear independence of square roots of distinct primes (`Cslib.linearIndependent_prod_sqrt_primes`).
+
 <a id="beullenscamposcelihesskannwischer26"></a>
 ## beullenscamposcelihesskannwischer26
 
@@ -3090,6 +3098,14 @@ Joseph Y. Halpern and Vanessa Teague.
 *Proceedings of the Thirty-Sixth Annual ACM Symposium on Theory of Computing (STOC 2004)*, 623–632, 2004. https://doi.org/10.1145/1007352.1007447 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no section or theorem locators are attributed here.
 Cited in [SecretSharing.lean](../CslibFrontier/GameTheory/RationalCrypto/SecretSharing.lean) and [Payoff.lean](../CslibFrontier/GameTheory/Strategic/Payoff.lean) for bounded-round `IDoWDS` impossibility in rational secret sharing and randomized geometric-termination share reconstruction.
 
+<a id="hambardzumyan2026"></a>
+## hambardzumyan2026
+
+Lianna Hambardzumyan, Konstantin Myasnikov, Artur Riazanov, Morgan Shirley and Adi Shraibman.
+"Spiky Rank and Its Applications to Rigidity and Circuits."
+Preprint, arXiv:2602.23503, 2026 (bibliography key `HambardzumyanMyasnikovRiazanovShirleyShraibman2026`). https://arxiv.org/abs/2602.23503 . Bibliographic metadata and abstract checked via arXiv/search records on 2026-12-07 UTC; the full PDF was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited in [SpikyRank.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/SpikyRank.lean) and [BlockSampling.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/BlockSampling.lean) for spiky rank (`Matrix.SpikyMatrix`, `Matrix.spikyRank`), its multi-scale AM-GM rigidity bound, Hadamard lower bounds, and the block-sampling contradiction step.
+
 <a id="hanson03"></a>
 ## hanson03
 
@@ -3325,6 +3341,14 @@ Shuichi Hirahara.
 FOCS 2022, 968–979. https://doi.org/10.1109/FOCS54457.2022.00095 . Full version ECCC TR22-119.
 Checked against the FOCS proceedings text on 2026-11-11: the partial-string problems `MKTP*` and `MINKT*` (Section I, p. 971), consistency with a partial string (footnote 5, p. 971), the KT-style time measure of Theorem I.2 (footnote 6, p. 971), Theorem I.2 (p. 971; its "In particular" clause, NP-hardness of Partial MCSP and of `MINKT*` under randomized reductions, is `PartialMCSP.rpHard` and `MINKTStar.rpHard`), and the account of Ko's `MINKT` and relativization barrier (abstract, p. 968; Section I, p. 970).
 The ECCC numbering was not checked.
+
+<a id="hiraharailangoloff2025"></a>
+## hiraharailangoloff2025
+
+Shuichi Hirahara, Rahul Ilango and Bruno Loff.
+"Communication Complexity is NP-hard."
+Preprint, arXiv:2507.10426 and ECCC TR25-094, 2025 (bibliography key `HiraharaIlangoLoff2025`). https://arxiv.org/abs/2507.10426 . Bibliographic metadata and abstract checked via arXiv/ECCC search records on 2026-12-07 UTC; the full PDF was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited in [OnePartitionBound.lean](../CslibFrontier/Computability/Communication/OnePartitionBound.lean) for the zero-padding `+1` bound on deterministic communication complexity versus 1-partition number (`Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol`, `ecomplexityFun_le_succ_imp_partitionCoverNumberFun_le_sub_one`), `blockDiagId`, and `zeroPad`.
 
 <a id="hirschberg75"></a>
 ## hirschberg75
@@ -4583,6 +4607,14 @@ Richard J. Lipton, Evangelos Markakis, Elchanan Mossel and Amin Saberi.
 "On Approximately Fair Allocations of Indivisible Goods."
 *Proceedings of the 5th ACM Conference on Electronic Commerce (EC 2004)*, 125–131, ACM, 2004. https://doi.org/10.1145/988772.988792 . Bibliographic metadata checked via DOI/search records on 2026-11-24 UTC; the conference PDF was not inspected on disk, so no internal theorem or page locator is claimed.
 Cited (`LiptonMarkakisMosselSaberi2004`) for envy-graph cycle elimination and the maximum-marginal-utility envy bound (`MonotoneValuation.lmmsAllocate`, `MonotoneValuation.isEF1_lmmsAllocate`, `MonotoneValuation.lmmsAllocate_val_le_add_maxMarginal`).
+
+<a id="lokam06"></a>
+## lokam06
+
+Satyanarayana V. Lokam.
+"Quadratic Lower Bounds on Matrix Rigidity."
+*Theory and Applications of Models of Computation (TAMC 2006)*, Lecture Notes in Computer Science 3959, 295–307, Springer, 2006 (bibliography key `Lokam2006`). https://doi.org/10.1007/11750321_28 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the proceedings PDF was not inspected on disk, so no internal theorem or page locator is claimed in `Lokam2006` (Section 2.4 of [lokam09](#lokam09) gives the monograph exposition).
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Matrix.sqrtPrimeMatrix`, `Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
 
 <a id="lokam09"></a>
 ## lokam09
