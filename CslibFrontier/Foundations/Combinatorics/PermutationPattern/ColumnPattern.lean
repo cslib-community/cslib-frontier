@@ -339,7 +339,7 @@ private theorem columnDyadicWidth_eq_two_pow (j : ℕ) : columnDyadicWidth j = 2
 @[expose] def columnPatternRectangularConstant (h a : ℕ) : ℕ :=
   2 ^ a * columnPatternConstant h a
 
-private theorem columnMatrixWeight_le_dyadic_step {α : Type*} [LinearOrder α]
+private theorem columnMatrixWeight_le_dyadic_step {α : Type*}
     {h a j : ℕ} {R : Finset α}
     {M : α → Finset (Fin (columnDyadicWidth (j + 1)))}
     (hLL : columnMatrixWeight (columnLocalLeft R M) (columnLeft M) ≤
