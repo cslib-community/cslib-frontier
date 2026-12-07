@@ -47,8 +47,9 @@ as in simulation-based definitions.
   numbers, the success probability is `Pr[e]` and the advantage is `|Pr[e₀] - Pr[e₁]|`.
 * `Cslib.Crypto.distAdvantage_eq_zero_of_eval_eq`: a perfect simulation has advantage zero.
 * `Cslib.Crypto.Game.withSetup_pure`: a point setup law runs one experiment.
-* `Cslib.Crypto.Game.advantage_withSetup_le`, `Cslib.Crypto.Game.succProbability_withSetup_le`: a
-  bound for every supported parameter bounds the game.
+* `Cslib.Crypto.Game.advantage_withSetup_le`, `Cslib.Crypto.Game.succProbability_withSetup_le`,
+  `Cslib.Crypto.Game.le_succProbability_bind_of_support`: upper and lower bounds for every
+  supported parameter transfer to the game.
 * `Cslib.Crypto.Experiment.advantage_bind_le_of_support`,
   `Cslib.Crypto.Experiment.succProbability_bind_le_of_support`: a bound for every output of a setup
   program bounds the experiment that runs it first.
@@ -131,6 +132,20 @@ theorem succProbability_withSetup_le {P : Type} (setup : PMF P) (exp : P → Exp
   have hle := advantage_withSetup_le setup exp (fun _ => pure false) fun p hp => by
     simpa only [Experiment.advantage, ProbComp.eval_pure, advantage_pure_false] using h p hp
   simpa only [withSetup, ProbComp.eval_pure, PMF.bind_const, advantage_pure_false] using hle
+
+/-- A lower bound on the success probability of a game at every supported parameter gives a lower
+bound on the success probability of the bound game. -/
+theorem le_succProbability_bind_of_support {P : Type*} (setup : PMF P) (step : P → Game)
+    {c : ℝ≥0} (h : ∀ p ∈ setup.support, c ≤ succProbability (step p)) :
+    c ≤ succProbability (setup.bind step) := by
+  have hle := advantage_bind_le_of_support setup (fun _ => PMF.pure true) step (ε := 1 - c)
+    fun p hp => by
+      rw [advantage_pure_true_left, failProbability_eq]
+      exact tsub_le_tsub_left (h p hp) 1
+  obtain ⟨p₀, hp₀⟩ := setup.support_nonempty
+  have hc : c ≤ 1 := (h p₀ hp₀).trans (succProbability_le_one _)
+  rwa [PMF.bind_const, advantage_pure_true_left, failProbability_eq,
+    tsub_le_tsub_iff_left hc] at hle
 
 end Game
 

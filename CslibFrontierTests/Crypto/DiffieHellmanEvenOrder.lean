@@ -28,8 +28,10 @@ of their public API:
   has fixed-group DDH advantage `1 / 2`.
 * The additive groups `ZMod q` of nonzero order `q`, with generator `1` and residues in binary,
   form a `CyclicGroupFamily`. With the even orders `2 (n + 1)`, DDH does not hold for it
-  (`not_ddh_of_even_order`), and a prime-order family whose setup law only produces groups of
-  order `2` fails `PrimeOrderGroupFamily.DDH` (through `ddh_toCyclicGroupFamily_iff`).
+  (`not_ddh_of_even_order`) with exact parity advantage `1 / 2`
+  (`advantage_ddhParityDistinguisher_eq_half`), and a prime-order family whose setup law only
+  produces groups of order `2` fails `PrimeOrderGroupFamily.DDH` (through
+  `ddh_toCyclicGroupFamily_iff`).
 -/
 
 -- This regression module checks ordinary imports and exports no test fixtures.
@@ -205,6 +207,15 @@ has advantage `1 / 2`. -/
 theorem not_ddh_residueGroups : ¬ residueGroups.DDH evenSetup :=
   CyclicGroupFamily.not_ddh_of_even_order fun n d hd => by
     obtain rfl := (PMF.mem_support_pure_iff _ _).1 hd
+    exact even_two_mul (n + 1)
+
+/-- At every security parameter, the parity test has exact distinguishing advantage `1 / 2` over
+`residueGroups` with `evenSetup`. -/
+example (n : ℕ) :
+    Game.advantage (residueGroups.ddhRealGame evenSetup residueGroups.ddhParityDistinguisher n)
+      (residueGroups.ddhRandomGame evenSetup residueGroups.ddhParityDistinguisher n) = 1 / 2 :=
+  residueGroups.advantage_ddhParityDistinguisher_eq_half evenSetup n fun _ hd => by
+    obtain rfl := (PMF.mem_support_pure_iff _ _).mp hd
     exact even_two_mul (n + 1)
 
 /-- A prime-order family whose setup law only produces groups of order `2` fails DDH:
