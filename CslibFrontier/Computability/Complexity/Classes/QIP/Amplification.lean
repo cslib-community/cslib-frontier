@@ -10,11 +10,14 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PosSemidefTrace
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 import Mathlib.Analysis.LocallyConvex.Separation
+import Mathlib.Analysis.Matrix.Order
 import Mathlib.Analysis.Matrix.PosDef
 import Mathlib.Analysis.Matrix.Spectrum
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import Mathlib.Topology.Instances.Matrix
 
 /-!
 # Parallel Repetition and Error Reduction for 3-Message QIP
@@ -28,18 +31,20 @@ arbitrary entangled provers.
 
 ## Main definitions
 
-* `Cslib.Quantum.kronPow`: `k`-fold Kronecker power of a square matrix on `Fin k → ι`.
 * `Cslib.Quantum.parallelRepeatVerifier`: `k`-fold parallel AND repetition of a 3-message verifier.
 * `Cslib.Quantum.parallelRepeatProver`: `k`-fold tensor product of a 3-message unitary prover.
 
 ## Main results
 
-* `Cslib.Quantum.qip3_parallel_completeness`: `k`-fold parallel repetition achieves completeness
-  at least `c ^ k` (preserving perfect completeness `1`).
+* `Cslib.Quantum.acceptProb_parallelRepeatProver`: exact product acceptance probability
+  `P.acceptProb ^ k` for `parallelRepeatProver P k`.
+* `Cslib.Quantum.qip3_parallel_completeness`, `Cslib.Quantum.qip3_parallel_perfect_completeness`:
+  `k`-fold parallel repetition achieves completeness at least `c ^ k` (preserving perfect
+  completeness `1`).
 * `Cslib.Quantum.qip3_parallel_soundness`: `k`-fold parallel repetition achieves soundness at most
   `s ^ k` against arbitrary entangled provers.
-* `Cslib.Quantum.qip3_parallel_amplification`: combined completeness-1 and exponential soundness
-  amplification theorem in 3 messages.
+* `Cslib.Quantum.qip3_parallel_amplification_arbitrary`: uniform repetition count `k` driving
+  arbitrary soundness `s < 1` below any `ε > 0` while preserving perfect completeness `1`.
 
 ## References
 
@@ -54,7 +59,7 @@ public section
 namespace Cslib.Quantum
 
 open Finset Matrix
-open scoped Kronecker InnerProductSpace ComplexOrder
+open scoped Kronecker InnerProductSpace ComplexOrder MatrixOrder
 
 section MatrixSpectralHelpers
 
@@ -185,30 +190,16 @@ private theorem spectralMap_congr {A : Matrix ι ι ℂ} (hA : A.IsHermitian) {f
   ext i
   rw [h i]
 
-/-- Positive semidefinite square root of a PSD matrix via spectral diagonalization. -/
-private noncomputable def psdSqrt {A : Matrix ι ι ℂ} (hA : A.PosSemidef) : Matrix ι ι ℂ :=
-  spectralMap hA.isHermitian Real.sqrt
-
-private theorem psdSqrt_isHermitian {A : Matrix ι ι ℂ} (hA : A.PosSemidef) :
-    (psdSqrt hA).IsHermitian :=
-  spectralMap_isHermitian hA.isHermitian Real.sqrt
-
-private theorem psdSqrt_mul_self {A : Matrix ι ι ℂ} (hA : A.PosSemidef) :
-    psdSqrt hA * psdSqrt hA = A := by
-  rw [psdSqrt, spectralMap_mul,
-    spectralMap_congr hA.isHermitian (g := id)
-      (fun i => Real.mul_self_sqrt (hA.eigenvalues_nonneg i)),
-    spectralMap_id]
-
 omit [Fintype ι] [DecidableEq ι] in
 /-- Entrywise Cauchy–Schwarz bound for any PSD matrix: `‖A i j‖ ≤ √(A i i).re * √(A j j).re`. -/
 private theorem psd_entry_norm_le [Finite ι] {A : Matrix ι ι ℂ} (hA : A.PosSemidef) (i j : ι) :
     ‖A i j‖ ≤ Real.sqrt (A i i).re * Real.sqrt (A j j).re := by
   classical
   have : Fintype ι := Fintype.ofFinite ι
-  let R := psdSqrt hA
+  let R := CFC.sqrt A
   have hRR : Rᴴ * R = A := by
-    rw [(psdSqrt_isHermitian hA).eq, psdSqrt_mul_self]
+    rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.eq,
+      CFC.sqrt_mul_sqrt_self A hA.nonneg]
   let col (idx : ι) : EuclideanSpace ℂ ι := WithLp.toLp 2 fun k => R k idx
   have hinner : ⟪col i, col j⟫_ℂ = A i j := by
     have h := congrFun (congrFun hRR i) j
@@ -300,9 +291,22 @@ private theorem posDefInvSqrt_mul_self {A : Matrix ι ι ℂ} (hA : A.PosDef) :
   exact spectralMap_congr hA.isHermitian (g := (·⁻¹)) fun i => by
     rw [← mul_inv, Real.mul_self_sqrt (hA.eigenvalues_pos i).le]
 
-private theorem psdSqrt_mul_posDefInvSqrt {A : Matrix ι ι ℂ} (hA : A.PosDef) :
-    psdSqrt hA.posSemidef * posDefInvSqrt hA = 1 := by
-  rw [psdSqrt, posDefInvSqrt, spectralMap_mul,
+private theorem cfc_sqrt_mul_posDefInvSqrt {A : Matrix ι ι ℂ} (hA : A.PosDef) :
+    CFC.sqrt A * posDefInvSqrt hA = 1 := by
+  have hspec : CFC.sqrt A = spectralMap hA.isHermitian Real.sqrt := by
+    apply CFC.sqrt_unique
+    · rw [spectralMap_mul, spectralMap_congr hA.isHermitian (g := id)
+        (fun i => Real.mul_self_sqrt (hA.eigenvalues_pos i).le), spectralMap_id]
+    · refine Matrix.nonneg_iff_posSemidef.mpr ?_
+      have hsq : spectralMap hA.isHermitian Real.sqrt =
+          (spectralMap hA.isHermitian (fun x => Real.sqrt (Real.sqrt x)))ᴴ *
+            spectralMap hA.isHermitian (fun x => Real.sqrt (Real.sqrt x)) := by
+        rw [(spectralMap_isHermitian hA.isHermitian _).eq, spectralMap_mul]
+        exact (spectralMap_congr hA.isHermitian fun i =>
+          Real.mul_self_sqrt (Real.sqrt_nonneg _)).symm
+      rw [hsq]
+      exact Matrix.posSemidef_conjTranspose_mul_self _
+  rw [hspec, posDefInvSqrt, spectralMap_mul,
     spectralMap_congr hA.isHermitian (g := fun _ => 1)
       (fun i => mul_inv_cancel₀ (Real.sqrt_pos.mpr (hA.eigenvalues_pos i)).ne'),
     spectralMap_one]
@@ -331,35 +335,22 @@ private theorem posDef_add_smul_one [Finite ι] {A : Matrix ι ι ℂ} (hA : A.P
 omit [DecidableEq ι] in
 /-- Trace of the product of two PSD matrices has nonnegative real part. -/
 private theorem re_trace_mul_nonneg {A B : Matrix ι ι ℂ} (hA : A.PosSemidef) (hB : B.PosSemidef) :
-    0 ≤ (A * B).trace.re := by
-  classical
-  let SA := psdSqrt hA
-  let SB := psdSqrt hB
-  have hAB : (A * B).trace = ((SA * SB)ᴴ * (SA * SB)).trace := by
-    calc (A * B).trace = (A * (SB * SB)).trace := by rw [psdSqrt_mul_self hB]
-      _ = (SB * (A * SB)).trace := by rw [← Matrix.mul_assoc, Matrix.trace_mul_comm]
-      _ = (SB * ((SA * SA) * SB)).trace := by rw [psdSqrt_mul_self hA]
-      _ = ((SB * SA) * (SA * SB)).trace := by simp only [Matrix.mul_assoc]
-      _ = ((SA * SB)ᴴ * (SA * SB)).trace := by
-          rw [conjTranspose_mul, (psdSqrt_isHermitian hA).eq, (psdSqrt_isHermitian hB).eq]
-  rw [hAB, Matrix.trace, Complex.re_sum]
-  refine Finset.sum_nonneg fun i _ => ?_
-  have h0 := (Matrix.posSemidef_conjTranspose_mul_self (SA * SB)).diag_nonneg (i := i)
-  exact (Complex.nonneg_iff.mp h0).1
+    0 ≤ (A * B).trace.re :=
+  (Complex.nonneg_iff.mp (hA.trace_mul_nonneg hB)).1
 
 end MatrixSpectralHelpers
 
 section KronPow
 
 /-- The `k`-fold Kronecker power `A^{⊗ k}` acting on `Fin k → ι`. -/
-@[expose] def kronPow {ι : Type*} (A : Matrix ι ι ℂ) (k : ℕ) :
+private def kronPow {ι : Type*} (A : Matrix ι ι ℂ) (k : ℕ) :
     Matrix (Fin k → ι) (Fin k → ι) ℂ :=
   fun x y => ∏ i : Fin k, A (x i) (y i)
 
-@[simp] theorem kronPow_apply {ι : Type*} (A : Matrix ι ι ℂ) (k : ℕ) (x y : Fin k → ι) :
+@[simp] private theorem kronPow_apply {ι : Type*} (A : Matrix ι ι ℂ) (k : ℕ) (x y : Fin k → ι) :
     kronPow A k x y = ∏ i : Fin k, A (x i) (y i) := rfl
 
-theorem kronPow_one {ι : Type*} [DecidableEq ι] (k : ℕ) :
+private theorem kronPow_one {ι : Type*} [DecidableEq ι] (k : ℕ) :
     kronPow (1 : Matrix ι ι ℂ) k = 1 := by
   ext x y
   simp only [kronPow_apply, Matrix.one_apply]
@@ -371,25 +362,25 @@ theorem kronPow_one {ι : Type*} [DecidableEq ι] (k : ℕ) :
     obtain ⟨i, hi⟩ := hex
     exact Finset.prod_eq_zero (mem_univ i) (by simp [hi])
 
-theorem kronPow_mul {ι : Type*} [Fintype ι] (A B : Matrix ι ι ℂ) (k : ℕ) :
+private theorem kronPow_mul {ι : Type*} [Fintype ι] (A B : Matrix ι ι ℂ) (k : ℕ) :
     kronPow (A * B) k = kronPow A k * kronPow B k := by
   ext x y
   simp only [kronPow_apply, Matrix.mul_apply, Fintype.prod_sum]
   refine Finset.sum_congr rfl fun z _ => ?_
   rw [Finset.prod_mul_distrib]
 
-theorem kronPow_conjTranspose {ι : Type*} (A : Matrix ι ι ℂ) (k : ℕ) :
+private theorem kronPow_conjTranspose {ι : Type*} (A : Matrix ι ι ℂ) (k : ℕ) :
     (kronPow A k)ᴴ = kronPow Aᴴ k := by
   ext x y
   simp only [conjTranspose_apply, kronPow_apply, star_prod]
 
-theorem kronPow_smul {ι : Type*} (c : ℂ) (A : Matrix ι ι ℂ) (k : ℕ) :
+private theorem kronPow_smul {ι : Type*} (c : ℂ) (A : Matrix ι ι ℂ) (k : ℕ) :
     kronPow (c • A) k = c ^ k • kronPow A k := by
   ext x y
   simp only [kronPow_apply, Matrix.smul_apply, smul_eq_mul, Finset.prod_mul_distrib,
     Finset.prod_const, Finset.card_univ, Fintype.card_fin]
 
-theorem kronPow_mem_unitaryGroup {ι : Type*} [Fintype ι] [DecidableEq ι]
+private theorem kronPow_mem_unitaryGroup {ι : Type*} [Fintype ι] [DecidableEq ι]
     {U : Matrix ι ι ℂ} (hU : U ∈ unitaryGroup ι ℂ) (k : ℕ) :
     kronPow U k ∈ unitaryGroup (Fin k → ι) ℂ := by
   rw [mem_unitaryGroup_iff, star_eq_conjTranspose, kronPow_conjTranspose, ← kronPow_mul]
@@ -398,22 +389,13 @@ theorem kronPow_mem_unitaryGroup {ι : Type*} [Fintype ι] [DecidableEq ι]
   rw [h1, kronPow_one]
 
 /-- The `k`-fold Kronecker power of a unitary matrix. -/
-@[expose] def kronPowUnitary {ι : Type*} [Fintype ι] [DecidableEq ι]
+private def kronPowUnitary {ι : Type*} [Fintype ι] [DecidableEq ι]
     (U : unitaryGroup ι ℂ) (k : ℕ) : unitaryGroup (Fin k → ι) ℂ :=
   ⟨kronPow (U : Matrix ι ι ℂ) k, kronPow_mem_unitaryGroup U.property k⟩
 
-theorem kronPow_posSemidef {ι : Type*} [Finite ι] {A : Matrix ι ι ℂ} (hA : A.PosSemidef) (k : ℕ) :
-    (kronPow A k).PosSemidef := by
-  classical
-  have : Fintype ι := Fintype.ofFinite ι
-  have hsq : kronPow A k = (kronPow (psdSqrt hA) k)ᴴ * kronPow (psdSqrt hA) k := by
-    rw [kronPow_conjTranspose, (psdSqrt_isHermitian hA).eq, ← kronPow_mul, psdSqrt_mul_self]
-  rw [hsq]
-  exact Matrix.posSemidef_conjTranspose_mul_self _
-
 /-- Operator monotonicity of `k`-fold Kronecker power on positive semidefinite matrices:
 if `0 ≤ A` and `0 ≤ B - A`, then `0 ≤ B^{⊗ k} - A^{⊗ k}`. -/
-theorem kronPow_sub_posSemidef {ι : Type*} [Finite ι] {A B : Matrix ι ι ℂ}
+private theorem kronPow_sub_posSemidef {ι : Type*} [Finite ι] {A B : Matrix ι ι ℂ}
     (hA : A.PosSemidef) (hBA : (B - A).PosSemidef) (k : ℕ) :
     (kronPow B k - kronPow A k).PosSemidef := by
   classical
@@ -428,7 +410,7 @@ theorem kronPow_sub_posSemidef {ι : Type*} [Finite ι] {A B : Matrix ι ι ℂ}
     fun x y => ∏ i : Fin k, factor j i (x i) (y i)
   have hterm_psd (j : Fin k) : (term j).PosSemidef := by
     let sfactor (i : Fin k) : Matrix ι ι ℂ :=
-      if i.val < j.val then psdSqrt hA else if i = j then psdSqrt hBA else psdSqrt hB
+      if i.val < j.val then CFC.sqrt A else if i = j then CFC.sqrt (B - A) else CFC.sqrt B
     let S : Matrix (Fin k → ι) (Fin k → ι) ℂ := fun x y => ∏ i : Fin k, sfactor i (x i) (y i)
     have hS : term j = Sᴴ * S := by
       ext x y
@@ -448,9 +430,12 @@ theorem kronPow_sub_posSemidef {ι : Type*} [Finite ι] {A B : Matrix ι ι ℂ}
       change factor j i (x i) (y i) = ((sfactor i)ᴴ * sfactor i) (x i) (y i)
       dsimp only [factor, sfactor]
       split_ifs
-      · rw [(psdSqrt_isHermitian hA).eq, psdSqrt_mul_self]
-      · rw [(psdSqrt_isHermitian hBA).eq, psdSqrt_mul_self]
-      · rw [(psdSqrt_isHermitian hB).eq, psdSqrt_mul_self]
+      · rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg A)).isHermitian.eq,
+          CFC.sqrt_mul_sqrt_self A hA.nonneg]
+      · rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg (B - A))).isHermitian.eq,
+          CFC.sqrt_mul_sqrt_self (B - A) hBA.nonneg]
+      · rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg B)).isHermitian.eq,
+          CFC.sqrt_mul_sqrt_self B hB.nonneg]
     rw [hS]
     exact Matrix.posSemidef_conjTranspose_mul_self S
   have htele : kronPow B k - kronPow A k = ∑ j : Fin k, term j := by
@@ -502,21 +487,22 @@ theorem kronPow_sub_posSemidef {ι : Type*} [Finite ι] {A B : Matrix ι ι ℂ}
   exact posSemidef_sum _ fun j _ => hterm_psd j
 
 /-- `k`-fold tensor product of a state vector `ψ : EuclideanSpace ℂ ι`. -/
-@[expose] noncomputable def tensorPowVec {ι : Type*} (k : ℕ) (ψ : EuclideanSpace ℂ ι) :
+private noncomputable def tensorPowVec {ι : Type*} (k : ℕ) (ψ : EuclideanSpace ℂ ι) :
     EuclideanSpace ℂ (Fin k → ι) :=
   WithLp.toLp 2 fun x => ∏ i : Fin k, ψ.ofLp (x i)
 
-@[simp] theorem tensorPowVec_apply {ι : Type*} (k : ℕ) (ψ : EuclideanSpace ℂ ι) (x : Fin k → ι) :
+@[simp] private theorem tensorPowVec_apply {ι : Type*} (k : ℕ) (ψ : EuclideanSpace ℂ ι)
+    (x : Fin k → ι) :
     (tensorPowVec k ψ).ofLp x = ∏ i : Fin k, ψ.ofLp (x i) := rfl
 
-theorem norm_sq_tensorPowVec {ι : Type*} [Fintype ι] (k : ℕ) (ψ : EuclideanSpace ℂ ι) :
+private theorem norm_sq_tensorPowVec {ι : Type*} [Fintype ι] (k : ℕ) (ψ : EuclideanSpace ℂ ι) :
     ‖tensorPowVec k ψ‖ ^ 2 = (‖ψ‖ ^ 2) ^ k := by
   rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
   simp only [tensorPowVec_apply, norm_prod, ← Finset.prod_pow]
   rw [← Fintype.prod_sum (fun (_ : Fin k) (x : ι) => ‖ψ.ofLp x‖ ^ 2), Finset.prod_const,
     Finset.card_univ, Fintype.card_fin]
 
-theorem norm_tensorPowVec {ι : Type*} [Fintype ι] (k : ℕ) (ψ : EuclideanSpace ℂ ι) :
+private theorem norm_tensorPowVec {ι : Type*} [Fintype ι] (k : ℕ) (ψ : EuclideanSpace ℂ ι) :
     ‖tensorPowVec k ψ‖ = ‖ψ‖ ^ k := by
   have h := norm_sq_tensorPowVec k ψ
   rw [← pow_mul, mul_comm 2 k, pow_mul] at h
@@ -531,23 +517,23 @@ variable {VReg MReg PReg : Type*}
   [Fintype PReg] [DecidableEq PReg]
 
 /-- Canonical equivalence `(Fin k → α × β) ≃ (Fin k → α) × (Fin k → β)`. -/
-@[expose] def zipEquiv (α β : Type*) (k : ℕ) :
+private def zipEquiv (α β : Type*) (k : ℕ) :
     (Fin k → α × β) ≃ (Fin k → α) × (Fin k → β) where
   toFun f := (fun i => (f i).fst, fun i => (f i).snd)
   invFun p i := (p.fst i, p.snd i)
   left_inv _ := rfl
   right_inv _ := rfl
 
-@[simp] theorem zipEquiv_apply (α β : Type*) (k : ℕ) (f : Fin k → α × β) :
+@[simp] private theorem zipEquiv_apply (α β : Type*) (k : ℕ) (f : Fin k → α × β) :
     zipEquiv α β k f = (fun i => (f i).fst, fun i => (f i).snd) := rfl
 
-@[simp] theorem zipEquiv_symm_apply (α β : Type*) (k : ℕ)
+@[simp] private theorem zipEquiv_symm_apply (α β : Type*) (k : ℕ)
     (p : (Fin k → α) × (Fin k → β)) (i : Fin k) :
     (zipEquiv α β k).symm p i = (p.fst i, p.snd i) := rfl
 
 /-- The `k`-fold parallel AND repetition of a 3-message verifier `V`. It stays strictly in
 3 messages (`m = 3`) and accepts iff all `k` copies simultaneously accept. -/
-@[expose] noncomputable def parallelRepeatVerifier (V : QIPVerifier 3 VReg MReg) (k : ℕ) :
+noncomputable def parallelRepeatVerifier (V : QIPVerifier 3 VReg MReg) (k : ℕ) :
     QIPVerifier 3 (Fin k → VReg) (Fin k → MReg) where
   v0 := fun _ => V.v0
   m0 := fun _ => V.m0
@@ -555,7 +541,7 @@ variable {VReg MReg PReg : Type*}
   step j := reindexUnitary (zipEquiv VReg MReg k) (kronPowUnitary (V.step j) k)
 
 /-- The `k`-fold tensor-product unitary prover for `parallelRepeatVerifier V k`. -/
-@[expose] noncomputable def parallelRepeatProver {V : QIPVerifier 3 VReg MReg}
+noncomputable def parallelRepeatProver {V : QIPVerifier 3 VReg MReg}
     (P : UnitaryProver V PReg) (k : ℕ) :
     UnitaryProver (parallelRepeatVerifier V k) (Fin k → PReg) where
   p0 := fun _ => P.p0
@@ -827,30 +813,6 @@ private def qip3StateSet1 (V : QIPVerifier 3 VReg MReg) : Set (Matrix VReg VReg 
 private def qip3StateSet2 (V : QIPVerifier 3 VReg MReg) : Set (Matrix VReg VReg ℂ) :=
   {ρ | ∃ τ : Matrix (VReg × MReg) (VReg × MReg) ℂ, IsAcceptingDensity V τ ∧ qip3Channel2 V τ = ρ}
 
-/-- Canonical purification of a density matrix `ρ` on `ℂ^ι` into a unit vector on `ℂ^{ι × ι}`
-whose right partial trace equals `ρ`. -/
-private theorem density_purification {ι : Type*} [Fintype ι]
-    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
-    ∃ ψ : EuclideanSpace ℂ (ι × ι), ‖ψ‖ = 1 ∧ partialTraceRight (pureState ψ) = ρ := by
-  classical
-  let S := psdSqrt hρ.posSemidef
-  have hSS : S * Sᴴ = ρ := by
-    rw [(psdSqrt_isHermitian hρ.posSemidef).eq, psdSqrt_mul_self]
-  let ψ : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun p => S p.fst p.snd
-  have hpt : partialTraceRight (pureState ψ) = ρ := by
-    ext i j
-    have h := congrFun (congrFun hSS i) j
-    simpa [partialTraceRight_apply, pureState_apply, ψ, Matrix.mul_apply,
-      conjTranspose_apply] using h
-  have hnorm : ‖ψ‖ = 1 := by
-    have htr : (pureState ψ).trace = 1 := by
-      rw [← trace_partialTraceRight, hpt, hρ.trace_eq_one]
-    rw [trace_pureState] at htr
-    have hsq : ‖ψ‖ ^ 2 = (1 : ℝ) ^ 2 := by
-      simpa only [one_pow] using Complex.ofReal_eq_one.mp htr
-    exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp hsq
-  exact ⟨ψ, hnorm, hpt⟩
-
 /-- Embed a bipartite vector `u` on `ι × α` into `ι × β` by padding an ancilla `γ` in basis state
 `c` along an equivalence `e : β ≃ α × γ`. -/
 private noncomputable def padRightAncilla {ι α β γ : Type*} [DecidableEq γ]
@@ -989,9 +951,10 @@ private theorem block2x2_purification {ι : Type*} [Fintype ι]
       partialTraceRight (pureState u₂) = ρ₂ ∧
       ⟪u₂, u₁⟫_ℂ = X.trace := by
   classical
-  let R := psdSqrt hblk
+  let R := CFC.sqrt (block2x2 ρ₁ ρ₂ X)
   have hRR : R * Rᴴ = block2x2 ρ₁ ρ₂ X := by
-    rw [(psdSqrt_isHermitian hblk).eq, psdSqrt_mul_self]
+    rw [(Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg _)).isHermitian.eq,
+      CFC.sqrt_mul_sqrt_self _ hblk.nonneg]
   refine ⟨WithLp.toLp 2 fun p => R (false, p.fst) p.snd,
     WithLp.toLp 2 fun p => R (true, p.fst) p.snd, ?_, ?_, ?_⟩
   · ext v₁ v₂
@@ -1059,8 +1022,8 @@ private theorem re_trace_le_sqrt_of_block_posSemidef (V : QIPVerifier 3 VReg MRe
   obtain ⟨σ, hσ, rfl⟩ := hρ₁
   obtain ⟨τ, ⟨hτ, hτ_acc⟩, rfl⟩ := hρ₂
   obtain ⟨u₁, u₂, hu₁_pt, hu₂_pt, hu_inner⟩ := block2x2_purification hblk
-  obtain ⟨ψσ, hψσ_norm, hψσ_pt⟩ := density_purification hσ
-  obtain ⟨ψτ, hψτ_norm, hψτ_pt⟩ := density_purification hτ
+  obtain ⟨ψσ, hψσ_norm, hψσ_pt⟩ := exists_purification hσ
+  obtain ⟨ψτ, hψτ_norm, hψτ_pt⟩ := exists_purification hτ
   let Anc := (Bool × VReg) × MReg × (VReg × MReg)
   let q0 : Bool × VReg := (false, V.v0)
   let p0 : Anc := (q0, V.m0, (V.v0, V.m0))
@@ -1135,60 +1098,13 @@ private theorem re_trace_le_sqrt_of_block_posSemidef (V : QIPVerifier 3 VReg MRe
   exact ((Complex.re_le_norm X.trace).trans hle).trans
     (Real.sqrt_le_sqrt ((acceptProb_le_qipUnitaryValue V P).trans hs))
 
-/-- Continuity of a finite sum of continuous functions into a topological additive monoid. -/
-private theorem continuous_finset_sum' {α β M : Type*} [TopologicalSpace α] [AddCommMonoid M]
-    [TopologicalSpace M] [ContinuousAdd M] (s : Finset β) {f : β → α → M}
-    (hf : ∀ b ∈ s, Continuous (f b)) : Continuous (fun a => ∑ b ∈ s, f b a) := by
-  classical
-  induction s using Finset.induction_on with
-  | empty => simpa only [Finset.sum_empty] using continuous_const
-  | insert b s hb ih =>
-    have heq : (fun a => ∑ x ∈ insert b s, f x a) = fun a => f b a + ∑ x ∈ s, f x a := by
-      funext a; exact Finset.sum_insert hb
-    rw [heq]
-    exact (hf b (Finset.mem_insert_self b s)).add
-      (ih fun x hx => hf x (Finset.mem_insert_of_mem hx))
-
-/-- Closedness of the set of PSD matrices in `ι → ι → ℂ`. -/
-private theorem isClosed_posSemidef {ι : Type*} [Finite ι] :
-    IsClosed {A : ι → ι → ℂ | (Matrix.of A).PosSemidef} := by
-  have : Fintype ι := Fintype.ofFinite ι
-  have hchar : {A : ι → ι → ℂ | (Matrix.of A).PosSemidef} =
-      (⋂ (i : ι) (j : ι), {A : ι → ι → ℂ | star (A j i) = A i j}) ∩
-      (⋂ (x : ι → ℂ),
-        {A : ι → ι → ℂ | 0 ≤ (star x ⬝ᵥ (Matrix.of A *ᵥ x)).re} ∩
-        {A : ι → ι → ℂ | 0 = (star x ⬝ᵥ (Matrix.of A *ᵥ x)).im}) := by
-    ext A
-    simp only [Set.mem_ofPred_eq, Set.mem_inter_iff, Set.mem_iInter,
-      Matrix.posSemidef_iff_dotProduct_mulVec]
-    constructor
-    · rintro ⟨hherm, hquad⟩
-      exact ⟨fun i j => congrFun (congrFun hherm.eq i) j,
-        fun x => Complex.nonneg_iff.mp (hquad x)⟩
-    · rintro ⟨hherm, hquad⟩
-      exact ⟨by ext i j; exact hherm i j, fun x => Complex.nonneg_iff.mpr (hquad x)⟩
-  rw [hchar]
-  refine IsClosed.inter ?_ ?_
-  · refine isClosed_iInter fun i => isClosed_iInter fun j => ?_
-    exact isClosed_eq (continuous_star.comp ((continuous_apply i).comp (continuous_apply j)))
-      ((continuous_apply j).comp (continuous_apply i))
-  · refine isClosed_iInter fun x => ?_
-    have hquad_cont : Continuous (fun A : ι → ι → ℂ => star x ⬝ᵥ (Matrix.of A *ᵥ x)) := by
-      simp only [dotProduct, Matrix.mulVec, Matrix.of_apply]
-      exact continuous_finset_sum' _ fun i _ =>
-        continuous_const.mul <| continuous_finset_sum' _ fun j _ =>
-          Continuous.mul (f := fun A : ι → ι → ℂ => A i j)
-            ((continuous_apply j).comp (continuous_apply i)) continuous_const
-    exact (isClosed_le continuous_const (Complex.continuous_re.comp hquad_cont)).inter
-      (isClosed_eq continuous_const (Complex.continuous_im.comp hquad_cont))
-
 /-- Compactness of the set of density matrices in `ι → ι → ℂ`. -/
 private theorem isCompact_densityMatrices {ι : Type*} [Fintype ι] :
     IsCompact {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} := by
   have htr : IsClosed {ρ : ι → ι → ℂ | (Matrix.of ρ).trace = 1} := by
     have hcont : Continuous (fun ρ : ι → ι → ℂ => (Matrix.of ρ).trace) := by
       simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply]
-      exact continuous_finset_sum' _ fun i _ => (continuous_apply i).comp (continuous_apply i)
+      exact continuous_finsetSum _ fun i _ => (continuous_apply i).comp (continuous_apply i)
     exact isClosed_eq hcont continuous_const
   have hclosed : IsClosed {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} := by
     have heq : {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} =
@@ -1198,7 +1114,7 @@ private theorem isCompact_densityMatrices {ι : Type*} [Fintype ι] :
       simp only [Set.mem_ofPred_eq, Set.mem_inter_iff]
       exact ⟨fun h => ⟨h.posSemidef, h.trace_eq_one⟩, fun ⟨h1, h2⟩ => ⟨h1, h2⟩⟩
     rw [heq]
-    exact isClosed_posSemidef.inter htr
+    exact isClosed_setOfPred_posSemidef.inter htr
   have hsub : {ρ : ι → ι → ℂ | IsDensityMatrix (Matrix.of ρ)} ⊆ Metric.closedBall 0 1 := by
     intro ρ hρ
     rw [Metric.mem_closedBall, dist_zero_right, pi_norm_le_iff_of_nonneg (by norm_num)]
@@ -1391,11 +1307,12 @@ private theorem isClosed_qip3BlockCone : IsClosed (qip3BlockCone VReg) := by
           ((continuous_apply i).comp (continuous_fst.comp continuous_snd))
     have hsub_tend := (hA1_tend.comp hφ_mono.tendsto_atTop).prodMk_nhds
       ((hA2_tend.comp hφ_mono.tendsto_atTop).prodMk_nhds hX_tend)
-    exact isClosed_posSemidef.mem_of_tendsto (hblk_cont.continuousAt.tendsto.comp hsub_tend)
+    exact isClosed_setOfPred_posSemidef.mem_of_tendsto
+      (hblk_cont.continuousAt.tendsto.comp hsub_tend)
       (Filter.Eventually.of_forall fun n => hXpsd (φ n))
   · have htr_cont : Continuous (fun X : VReg → VReg → ℂ => (Matrix.of X).trace.re) := by
       simp only [Matrix.trace, Matrix.diag_apply, Matrix.of_apply, Complex.re_sum]
-      exact continuous_finset_sum' _ fun i _ =>
+      exact continuous_finsetSum _ fun i _ =>
         Complex.continuous_re.comp ((continuous_apply i).comp (continuous_apply i))
     exact le_of_tendsto_of_tendsto (ht_tend.comp hφ_mono.tendsto_atTop)
       (htr_cont.continuousAt.tendsto.comp hX_tend)
@@ -1443,8 +1360,8 @@ private theorem isCompact_qip3StateSet1 (V : QIPVerifier 3 VReg MReg) :
   refine isCompact_densityMatrices.image (continuous_pi fun v₁ => continuous_pi fun v₂ => ?_)
   simp only [qip3Channel1, partialTraceRight_apply, Matrix.mul_apply, kroneckerMap_apply,
     Matrix.of_apply]
-  refine continuous_finset_sum' _ fun m _ => continuous_finset_sum' _ fun x₂ _ => ?_
-  exact Continuous.mul (continuous_finset_sum' _ fun (x₁ : VReg × MReg) _ =>
+  refine continuous_finsetSum _ fun m _ => continuous_finsetSum _ fun x₂ _ => ?_
+  exact Continuous.mul (continuous_finsetSum _ fun (x₁ : VReg × MReg) _ =>
     continuous_const.mul (continuous_const.mul
       ((continuous_apply x₂.snd).comp (continuous_apply x₁.snd)))) continuous_const
 
@@ -1460,8 +1377,8 @@ private theorem isCompact_qip3StateSet2 (V : QIPVerifier 3 VReg MReg) :
             (VReg × MReg) → (VReg × MReg) → ℂ)) := by
       refine continuous_pi fun x₁ => continuous_pi fun x₂ => ?_
       simp only [Matrix.mul_apply, Matrix.of_apply]
-      refine continuous_finset_sum' _ fun y₂ _ => ?_
-      exact Continuous.mul (continuous_finset_sum' _ fun y₁ _ =>
+      refine continuous_finsetSum _ fun y₂ _ => ?_
+      exact Continuous.mul (continuous_finsetSum _ fun y₁ _ =>
         continuous_const.mul ((continuous_apply y₂).comp (continuous_apply y₁))) continuous_const
     exact isClosed_eq hcont continuous_id
   have hdom_comp : IsCompact {τ : (VReg × MReg) → (VReg × MReg) → ℂ |
@@ -1477,8 +1394,8 @@ private theorem isCompact_qip3StateSet2 (V : QIPVerifier 3 VReg MReg) :
   rw [himg]
   refine hdom_comp.image (continuous_pi fun v₁ => continuous_pi fun v₂ => ?_)
   simp only [qip3Channel2, partialTraceRight_apply, Matrix.mul_apply, Matrix.of_apply]
-  refine continuous_finset_sum' _ fun m _ => continuous_finset_sum' _ fun x₂ _ => ?_
-  exact Continuous.mul (continuous_finset_sum' _ fun x₁ _ =>
+  refine continuous_finsetSum _ fun m _ => continuous_finsetSum _ fun x₂ _ => ?_
+  exact Continuous.mul (continuous_finsetSum _ fun x₁ _ =>
     continuous_const.mul ((continuous_apply x₂).comp (continuous_apply x₁))) continuous_const
 
 /-- Extract positive semidefinite Riesz weights `(W₁, W₂, α)` representing a real linear functional
@@ -2472,13 +2389,14 @@ private theorem acceptProb_le_of_dual_witness (V : QIPVerifier 3 VReg MReg) {k d
       rw [Complex.mul_conj, Complex.normSq_eq_norm_sq]
     · simp [hx]
   let Aop : Matrix (Fin k → VReg) (Fin k → VReg) ℂ := kronPow (posDefInvSqrt hZ₂_pd) k
-  let Bop : Matrix (Fin k → VReg) (Fin k → VReg) ℂ := kronPow (psdSqrt hZ₂_pd.posSemidef) k
+  let Bop : Matrix (Fin k → VReg) (Fin k → VReg) ℂ := kronPow (CFC.sqrt Z₂) k
   have hinner_lift :
       ⟪liftVOp Bop φ₂_joint, liftVOp Aop φ₁_afterP⟫_ℂ = ⟪φ₂_joint, φ₁_afterP⟫_ℂ := by
     have hBA : Bopᴴ * Aop = 1 := by
       dsimp only [Aop, Bop]
-      rw [kronPow_conjTranspose, (psdSqrt_isHermitian hZ₂_pd.posSemidef).eq, ← kronPow_mul,
-        psdSqrt_mul_posDefInvSqrt hZ₂_pd, kronPow_one]
+      rw [kronPow_conjTranspose,
+        (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg Z₂)).isHermitian.eq, ← kronPow_mul,
+        cfc_sqrt_mul_posDefInvSqrt hZ₂_pd, kronPow_one]
     rw [inner_liftVOp, hBA]
     simp only [PiLp.inner_apply, RCLike.inner_apply, Fintype.sum_prod_type, Matrix.one_apply,
       ite_mul, one_mul, zero_mul, Finset.sum_ite_eq', mem_univ, ite_true, Complex.star_def]
@@ -2502,8 +2420,9 @@ private theorem acceptProb_le_of_dual_witness (V : QIPVerifier 3 VReg MReg) {k d
   have hbound2 : ‖liftVOp Bop φ₂_joint‖ ^ 2 ≤ P.acceptProb * μ₂ ^ k := by
     have hBB : Bopᴴ * Bop = kronPow Z₂ k := by
       dsimp only [Bop]
-      rw [kronPow_conjTranspose, (psdSqrt_isHermitian hZ₂_pd.posSemidef).eq, ← kronPow_mul,
-        psdSqrt_mul_self hZ₂_pd.posSemidef]
+      rw [kronPow_conjTranspose,
+        (Matrix.nonneg_iff_posSemidef.mp (CFC.sqrt_nonneg Z₂)).isHermitian.eq, ← kronPow_mul,
+        CFC.sqrt_mul_sqrt_self Z₂ hZ₂_pd.posSemidef.nonneg]
     rw [norm_sq_liftVOp, hBB, partialTraceRight_qip3_accStep Vk P hp_pos, Matrix.mul_smul,
       Matrix.trace_smul, smul_eq_mul, Complex.mul_re, Complex.ofReal_re, Complex.ofReal_im,
       zero_mul, sub_zero]
@@ -2563,19 +2482,6 @@ theorem qip3_parallel_soundness (V : QIPVerifier 3 VReg MReg) {s : ℝ} (hs0 : 0
     have hprod_le := pow_le_pow_left₀ (mul_nonneg hμ₁_pos.le hμ₂_pos.le) hμ_prod k
     linarith [hle.trans hprod_le]
 
-/-- **3-Message Parallel Amplification Theorem** ([KitaevWatrous2000], [Watrous2008]):
-`k`-fold parallel AND repetition stays strictly in 3 messages, preserves perfect completeness `1`,
-and reduces soundness error exponentially from `s` to `s ^ k` against arbitrary entangled
-provers. -/
-theorem qip3_parallel_amplification (V : QIPVerifier 3 VReg MReg) (k : ℕ) :
-    ((∃ (d : ℕ) (P : UnitaryProver V (Fin (d + 1))), P.acceptProb = 1) →
-      qipUnitaryValue (parallelRepeatVerifier V k) = 1) ∧
-    (∀ {s : ℝ}, 0 ≤ s → qipUnitaryValue V ≤ s →
-      qipUnitaryValue (parallelRepeatVerifier V k) ≤ s ^ k) := by
-  refine ⟨?_, fun hs0 hs => qip3_parallel_soundness V hs0 hs k⟩
-  rintro ⟨d, P, hP⟩
-  exact (qip3_parallel_perfect_completeness hP k).2
-
 end ParallelSoundness
 
 universe u
@@ -2594,7 +2500,8 @@ theorem qip3_parallel_amplification_arbitrary {s ε : ℝ}
         (qipUnitaryValue V ≤ s →
           qipUnitaryValue (parallelRepeatVerifier V k) ≤ ε) := by
   obtain ⟨k, hk⟩ := exists_pow_lt_of_lt_one hε hs1
-  refine ⟨k, fun V => ⟨(qip3_parallel_amplification V k).1, fun hs =>
-    ((qip3_parallel_amplification V k).2 hs0 hs).trans hk.le⟩⟩
+  refine ⟨k, fun V => ⟨?_, fun hs => (qip3_parallel_soundness V hs0 hs k).trans hk.le⟩⟩
+  rintro ⟨_, P, hP⟩
+  exact (qip3_parallel_perfect_completeness hP k).2
 
 end Cslib.Quantum

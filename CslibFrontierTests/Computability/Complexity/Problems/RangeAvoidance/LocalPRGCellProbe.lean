@@ -8,6 +8,7 @@ module
 -- upstream: local-only (tests)
 
 public import CslibFrontier.Computability.CellProbe.StaticLocalPRG
+public import CslibFrontier.Computability.Complexity.FineGrained.LocalMapCounting
 public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
@@ -19,15 +20,15 @@ import Mathlib.Tactic.NormNum.Prime
 
 Concrete small-parameter witnesses covering:
 1. Explicit `StaticScheme` and `NonAdaptiveStaticScheme` YES and NO instances.
-2. Concrete `t = 2` and `t = 4` `RangeAvoidanceData` (`IsKLocal 2` and `IsKLocal 4`) witnesses, plus
-   an explicit `4`-local `1`-Fourier-resilient balanced quadratic map (`sampleFourBitResilient`)
-   verified via `siegenthaler_anf_degree_le`.
+2. Explicit `4`-local `1`-Fourier-resilient balanced quadratic map (`sampleFourBitResilient`)
+   verified via `siegenthaler_anf_degree_le`, plus coexistence of `Cslib.Complexity.LocalMap`
+   (`FineGrained.LocalMapCounting`) and `Cslib.Complexity.SemanticLocalMap`.
 3. Concrete joint witness `(S = 5, P)` simultaneously satisfying `P.Solves (pointQueryProblem 2)`
    and `1`-Fourier-resilience on all query decoders (`static_cellProbe_resilient_quadratic_break_lb`
    non-vacuity).
-4. Concrete `LocalMap` witnesses instantiating `localPRG_barrier_t3` and `localPRG_barrier_t4`,
-   plus non-vacuous regime comparisons showing strict separation over trivial/pigeonhole and
-   baseline bounds:
+4. Concrete `SemanticLocalMap` witnesses instantiating `localPRG_linear_distinguisher_barrier` at
+   `t = 3` and `t = 4`, plus non-vacuous regime comparisons showing strict separation over
+   trivial/pigeonhole and baseline bounds:
    * `polyEvalModP_twoProbe_quadratic_break_lb` (`t = 2, w = 1`, `N = 4096, p = 4099, K = 54`)
      forcing `S ≥ 1366`, strictly beating both pigeonhole (`S ≥ 649`) and Siegel cell-sampling
      (`S ≥ 458`).
@@ -40,7 +41,7 @@ public section
 
 namespace CslibFrontierTests.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe
 
-open Cslib Cslib.BitString Cslib.CellProbe Cslib.Circuits Cslib.Circuits.Boolean Cslib.Complexity
+open Cslib Cslib.BitString Cslib.CellProbe Cslib.Complexity
 
 /-! ### 1. Concrete `StaticScheme` / `NonAdaptiveStaticScheme` YES and NO witnesses -/
 
@@ -94,34 +95,7 @@ example (P : StaticScheme (BitString 2) (Fin 3) Bool 1 1) : ¬ P.Solves sampleTh
   have hcard := staticScheme_pigeonhole_of_injective P hsol hinj
   simp at hcard
 
-/-! ### 2. Concrete `t = 2` and `t = 4` `RangeAvoidanceData`, resilience, and joint witness -/
-
-/-- Concrete `2`-local `RangeAvoidanceData` with `2` inputs and `3` outputs:
-`o₀ = x₀`, `o₁ = x₁`, `o₂ = x₀ ∧ x₁` (1 AND gate on wires 0 and 1). -/
-def sampleTwoLocalInst : RangeAvoidanceData where
-  inputLen := 2
-  outputLen := 3
-  code := ([(Boolean.Op.and, [0, 1])], [0, 1, 2])
-
-example : sampleTwoLocalInst.IsKLocal 2 ∧ sampleTwoLocalInst.IsTwoLocal := by
-  have h2 : sampleTwoLocalInst.IsTwoLocal := by
-    intro o ho
-    simp only [sampleTwoLocalInst, List.mem_cons, List.not_mem_nil, or_false] at ho
-    rcases ho with rfl | rfl | rfl <;> decide
-  exact ⟨(sampleTwoLocalInst.isKLocal_two_iff_isTwoLocal).mpr h2, h2⟩
-
-/-- Concrete `4`-local `RangeAvoidanceData` with `4` inputs and `5` outputs:
-outputs `0..3` are input wires, output `4` is `(x₀ ∧ x₁) ∨ (x₂ ∧ x₃)`. -/
-def sampleFourLocalInst : RangeAvoidanceData where
-  inputLen := 4
-  outputLen := 5
-  code := ([(Boolean.Op.and, [0, 1]), (Boolean.Op.and, [2, 3]), (Boolean.Op.or, [4, 5])],
-    [0, 1, 2, 3, 6])
-
-example : sampleFourLocalInst.IsKLocal 4 := by
-  intro o ho
-  simp only [sampleFourLocalInst, List.mem_cons, List.not_mem_nil, or_false] at ho
-  rcases ho with rfl | rfl | rfl | rfl | rfl <;> decide
+/-! ### 2. Fourier resilience, Siegenthaler witness, and joint cell-probe witness -/
 
 /-- Explicit `4`-local `1`-Fourier-resilient balanced quadratic function on 4 bits:
 `f(x₀, x₁, x₂, x₃) = x₀ ^^ x₁ ^^ (x₂ && x₃)`.
@@ -261,7 +235,7 @@ example :
     static_cellProbe_resilient_quadratic_break_lb (k := 2) (by decide)
       (pointQueryProblem_hasFullAffineSpan 2) sampleResilientPointQueryScheme hsol hres⟩
 
-/-! ### 3. Concrete parameter regimes and `LocalMap` witnesses -/
+/-! ### 3. Concrete parameter regimes and `SemanticLocalMap` witnesses -/
 
 /-- **Quadratic-break separation at `t = 2, w = 1`:**
 on the explicit polynomial-evaluation problem `polyEvalModP 4099 54 4096` (`4099` prime,
@@ -320,7 +294,7 @@ def sampleLocalMap3Deps (j : Fin 518) : Finset (Fin 4) :=
 
 /-- Concrete `3`-local map witness `BitString 4 → BitString 518` (cycling 3-variable Goldreich
 predicates `x_a ^^ (x_b && x_c)`). -/
-def sampleLocalMap3 : LocalMap 4 518 3 where
+def sampleLocalMap3 : SemanticLocalMap 4 518 3 where
   toFun x j :=
     xor (x ⟨j.val % 4, Nat.mod_lt _ (by decide)⟩)
       (x ⟨(j.val + 1) % 4, Nat.mod_lt _ (by decide)⟩ &&
@@ -337,7 +311,7 @@ def sampleLocalMap3 : LocalMap 4 518 3 where
 
 /-- Concrete `4`-local map witness `BitString 4 → BitString 2060` built from
 `sampleFourBitResilient`. -/
-def sampleLocalMap4 : LocalMap 4 2060 4 where
+def sampleLocalMap4 : SemanticLocalMap 4 2060 4 where
   toFun x _ := sampleFourBitResilient x
   deps _ := Finset.univ
   card_deps_le _ := by simp
@@ -346,14 +320,23 @@ def sampleLocalMap4 : LocalMap 4 2060 4 where
     funext i
     exact hagree i (Finset.mem_univ i)
 
-/-- Concrete instantiation of `localPRG_barrier_t3` and `localPRG_barrier_t4` on explicit
-`LocalMap` witnesses at `n = 4`. -/
+/-- Concrete coexistence check: syntactic `Cslib.Complexity.LocalMap` and semantic
+`Cslib.Complexity.SemanticLocalMap` live in the same namespace without collision. -/
 example :
-    ∃ J : Finset (Fin 518), J.Nonempty ∧ (1 : ℝ) / 128 ≤ linearTestBias sampleLocalMap3.toFun J :=
-  localPRG_barrier_t3 sampleLocalMap3 (by decide)
+    (⟨1, [LocalOutput.ofFn [0] (fun b => b.headD false)]⟩ : LocalMap).numOutputs = 1 ∧
+      sampleLocalMap3.deps ⟨0, by decide⟩ = {⟨0, by decide⟩, ⟨1, by decide⟩, ⟨2, by decide⟩} :=
+  ⟨rfl, rfl⟩
+
+/-- Concrete instantiations of `localPRG_linear_distinguisher_barrier` on explicit
+`SemanticLocalMap` witnesses at `t = 3` and `t = 4` (`n = 4`). -/
+example :
+    ∃ J : Finset (Fin 518), J.Nonempty ∧
+      (1 : ℝ) / (2 ^ (2 * 3 + 1) : ℝ) ≤ linearTestBias sampleLocalMap3.toFun J :=
+  localPRG_linear_distinguisher_barrier (by decide) sampleLocalMap3 (by decide)
 
 example :
-    ∃ J : Finset (Fin 2060), J.Nonempty ∧ (1 : ℝ) / 512 ≤ linearTestBias sampleLocalMap4.toFun J :=
-  localPRG_barrier_t4 sampleLocalMap4 (by decide)
+    ∃ J : Finset (Fin 2060), J.Nonempty ∧
+      (1 : ℝ) / (2 ^ (2 * 4 + 1) : ℝ) ≤ linearTestBias sampleLocalMap4.toFun J :=
+  localPRG_linear_distinguisher_barrier (by decide) sampleLocalMap4 (by decide)
 
 end CslibFrontierTests.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe

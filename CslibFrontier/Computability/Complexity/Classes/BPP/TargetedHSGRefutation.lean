@@ -11,9 +11,9 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.BPP
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.RP
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Decoder
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 import CslibFrontier.Computability.Complexity.Classes.BPP.Amplification
 import CslibFrontier.Computability.Complexity.Classes.Promise.Probabilistic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -48,18 +48,16 @@ This module formalizes the three-way equivalence of [Chen, Tell, and Williams][C
 3. **Deterministic single-witness refutation (`SingleWitnessRefuterExists`):** every
    polynomial-time predicate `P_bad` admits a deterministic polynomial-time refuter `R` producing a
    single `p(|x|)`-bit witness satisfying `P_bad (x, R x) = true` whenever `P_bad (x, ·)` has
-   density at least `1 / 2` (equivalently refuting any polynomial-time seeded generator `G` via
-   `RefutesGenerator`).
+   density at least `1 / 2`.
 
 The cycle of implications proceeds as follows:
 
 * **`PromiseBPP ⊆ PromiseP → SingleWitnessRefuterExists`
-  (`singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP`):** define the promise problem
-  `prefixDensityPromise p V` deciding whether the acceptance density of random suffixes extending a
-  prefix `pref` is at least `1 / 2 - step / (4 * m)` or at most `1 / 2 - (step + 1) / (4 * m)`,
-  prove `prefixDensityPromise p V ∈ PromiseBPP encBits` by independent repeated sampling
-  ([Hoeffding][Hoeffding1963]), and run bit-by-bit greedy prefix search using the resulting
-  deterministic polynomial-time decider.
+  (`singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP`):** define an internal prefix-density
+  promise problem deciding whether the acceptance density of random suffixes extending a prefix
+  `pref` is at least `1 / 2 - step / (4 * m)` or at most `1 / 2 - (step + 1) / (4 * m)`, prove it
+  lies in `PromiseBPP encBits` by independent repeated sampling ([Hoeffding][Hoeffding1963]), and
+  run bit-by-bit greedy prefix search using the resulting deterministic polynomial-time decider.
 * **`SingleWitnessRefuterExists → TargetedHSGExists`
   (`targetedHSGExists_of_singleWitnessRefuterExists`):** wrap the single witness `R x` into a
   singleton candidate list (filtering to length `p(|x|)`).
@@ -80,15 +78,10 @@ We also include the direct `PromiseRP` derandomization
 
 * `Cslib.Complexity.IsTargetedHSG`, `Cslib.Complexity.TargetedHSGExists`
 * `Cslib.Complexity.IsWitnessRefuter`, `Cslib.Complexity.SingleWitnessRefuterExists`
-* `Cslib.Complexity.RefutesGenerator`
-* `Cslib.Complexity.PrefixDensityQuery`, `Cslib.Complexity.encPrefixDensityQuery`,
-  `Cslib.Complexity.prefixDensityQueryDecoder`
-* `Cslib.Complexity.suffixAcceptCount`, `Cslib.Complexity.prefixDensityPromise`
 * `Cslib.Complexity.IsFrequentlyTargetedHSG`, `Cslib.Complexity.FrequentlyTargetedHSGExists`
 
 ## Main results
 
-* `Cslib.Complexity.prefixDensityPromise_mem_PromiseBPP`
 * `Cslib.Complexity.singleWitnessRefuterExists_of_PromiseBPP_subset_PromiseP`
 * `Cslib.Complexity.targetedHSGExists_of_singleWitnessRefuterExists`
 * `Cslib.Complexity.PromiseRP_subset_PromiseP_of_targetedHSGExists`
@@ -158,57 +151,11 @@ def SingleWitnessRefuterExists : Prop :=
     ComputableInPolyTime P_bad (encProd encBits encBits) encBool →
       ∃ R, IsWitnessRefuter p P_bad R
 
-/-- A deterministic polynomial-time refuter `R` **refutes a seeded generator `G`** with respect to a
-bad-output predicate `P_bad` (with seed-length polynomial `p`) when, on every input `x` for which
-at least half of the length-`p(|x|)` seeds `s` yield `P_bad (x, G (x, s)) = true`, `R x` outputs a
-bad generator output `w = G (x, s)` witnessed by some length-`p(|x|)` seed `s`. -/
-@[expose]
-def RefutesGenerator (p : Polynomial ℕ) (G : List Bool × List Bool → List Bool)
-    (P_bad : List Bool × List Bool → Bool) (R : List Bool → List Bool) : Prop :=
-  ComputableInPolyTime R encBits encBits ∧
-    ∀ x,
-      2 ^ p.eval x.length ≤
-        2 * acceptCount (fun q => P_bad (q.1, G q)) x (p.eval x.length) →
-        (∃ s : List Bool, s.length = p.eval x.length ∧ G (x, s) = R x) ∧
-          P_bad (x, R x) = true
-
-/-- Every polynomial-time seeded generator `G` and bad-output predicate `P_bad` admits a
-deterministic refuter whenever `SingleWitnessRefuterExists` holds. -/
-theorem exists_refutesGenerator_of_singleWitnessRefuterExists
-    (hRef : SingleWitnessRefuterExists) (p : Polynomial ℕ)
-    {G : List Bool × List Bool → List Bool} {P_bad : List Bool × List Bool → Bool}
-    (hG : ComputableInPolyTime G (encProd encBits encBits) encBits)
-    (hP : ComputableInPolyTime P_bad (encProd encBits encBits) encBool) :
-    ∃ R, RefutesGenerator p G P_bad R := by
-  have hcomp : ComputableInPolyTime (fun q : List Bool × List Bool => P_bad (q.1, G q))
-      (encProd encBits encBits) encBool := by
-    polytime
-  obtain ⟨R_seed, hR_poly, hR_hit⟩ := hRef p (fun q => P_bad (q.1, G q)) hcomp
-  refine ⟨fun x => G (x, R_seed x), by polytime, fun x hx => ?_⟩
-  obtain ⟨hlen, hbad⟩ := hR_hit x hx
-  exact ⟨⟨R_seed x, hlen, rfl⟩, hbad⟩
-
-/-- Conversely, refuting all polynomial-time seeded generators recovers `SingleWitnessRefuterExists`
-(by taking the identity generator `Prod.snd`). -/
-theorem singleWitnessRefuterExists_of_forall_refutesGenerator
-    (hAll : ∀ (p : Polynomial ℕ) (G : List Bool × List Bool → List Bool)
-      (P_bad : List Bool × List Bool → Bool),
-      ComputableInPolyTime G (encProd encBits encBits) encBits →
-      ComputableInPolyTime P_bad (encProd encBits encBits) encBool →
-      ∃ R, RefutesGenerator p G P_bad R) :
-    SingleWitnessRefuterExists := by
-  intro p P_bad hP
-  obtain ⟨R, hR_poly, hR_ref⟩ := hAll p Prod.snd P_bad
-    (ComputableInPolyTime.snd encBits encBits) hP
-  refine ⟨R, hR_poly, fun x hx => ?_⟩
-  obtain ⟨⟨s, hs_len, hs_eq⟩, hbad⟩ := hR_ref x hx
-  exact ⟨hs_eq ▸ hs_len, hbad⟩
-
 /-! ### Prefix-density promise problem -/
 
 /-- A query for bit-by-bit prefix search: an input instance `inst`, the random-bit prefix `pref`
 fixed so far, and the search step index `step` encoded in unary. -/
-structure PrefixDensityQuery where
+private structure PrefixDensityQuery where
   /-- The input instance to the verifier. -/
   inst : List Bool
   /-- The prefix of random bits fixed so far. -/
@@ -219,14 +166,13 @@ structure PrefixDensityQuery where
 
 /-- Encoding of `PrefixDensityQuery` as the framed tuple `(inst, pref, step)` with `step` in
 unary. -/
-enc_structure encPrefixDensityQuery : PrefixDensityQuery where
+private enc_structure encPrefixDensityQuery : PrefixDensityQuery where
   inst : encBits,
   pref : encBits,
   step : encUnary
 
 /-- Total polynomial-time decoder for `encPrefixDensityQuery`. -/
-@[expose]
-def prefixDensityQueryDecoder : Decoder encPrefixDensityQuery :=
+private def prefixDensityQueryDecoder : Decoder encPrefixDensityQuery :=
   (Decoder.bits.pair (Decoder.bits.pair Decoder.unary)).map
     (fun (inst, pref, step) => ⟨inst, pref, step⟩)
     (fun q => (q.inst, q.pref, q.step))
@@ -234,8 +180,8 @@ def prefixDensityQueryDecoder : Decoder encPrefixDensityQuery :=
     (fun _ => rfl)
 
 /-- The number of `rem`-bit suffixes `suf` such that `V (inst, pref ++ suf) = true`. -/
-@[expose]
-def suffixAcceptCount (V : List Bool × List Bool → Bool) (inst pref : List Bool) (rem : ℕ) : ℕ :=
+private def suffixAcceptCount (V : List Bool × List Bool → Bool) (inst pref : List Bool)
+    (rem : ℕ) : ℕ :=
   (Finset.univ.filter fun suf : Fin rem → Bool => V (inst, pref ++ List.ofFn suf) = true).card
 
 private theorem suffixAcceptCount_nil (V : List Bool × List Bool → Bool) (inst : List Bool)
@@ -264,8 +210,7 @@ private theorem suffixAcceptCount_succ (V : List Bool × List Bool → Bool) (in
 `m = p(|inst|)`), decide whether the acceptance density of random suffixes extending `pref` to
 length `m` is at least `1 / 2 - step / (4 * m)` (yes-instance) or at most
 `1 / 2 - (step + 1) / (4 * m)` (no-instance), expressed exactly over `ℕ`. -/
-@[expose]
-def prefixDensityPromise (p : Polynomial ℕ) (V : List Bool × List Bool → Bool) :
+private def prefixDensityPromise (p : Polynomial ℕ) (V : List Bool × List Bool → Bool) :
     PromiseProblem (List Bool) where
   yes := {u | ∃ q : PrefixDensityQuery, u = encPrefixDensityQuery q ∧
     let m := p.eval q.inst.length
@@ -402,7 +347,7 @@ private theorem prefixDensity_midpoint_gap {m step : ℕ} (hstep : step < m) :
 acceptance count against the midpoint threshold `(4 * m - 2 * step - 1) / (8 * m)` decides
 `prefixDensityPromise p V` with error at most `1 / 4 < 1 / 3` by Hoeffding's inequality
 [Hoeffding1963]. -/
-theorem prefixDensityPromise_mem_PromiseBPP (p : Polynomial ℕ)
+private theorem prefixDensityPromise_mem_PromiseBPP (p : Polynomial ℕ)
     {V : List Bool × List Bool → Bool}
     (hV : ComputableInPolyTime V (encProd encBits encBits) encBool) :
     prefixDensityPromise p V ∈ PromiseBPP encBits := by

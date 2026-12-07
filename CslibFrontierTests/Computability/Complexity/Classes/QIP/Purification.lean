@@ -8,61 +8,92 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.QIP.Purification
+import CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+import Mathlib.Tactic.NormNum
 
-/-! `QIP.Purification`: concrete tests for Stinespring dilation, purification, and bounded
-prover workspace. -/
+/-!
+# Non-degenerate tests for `QIP.Purification`
+
+Exercises `stinespring_dilation`, `qipValue_channel_eq_unitary`, and
+`qipValue_channel_eq_unitary_bounded` on:
+
+* A genuinely non-unitary 2-Kraus CPTP channel (`dephasingChannel : CPTPChannel Bool Bool`,
+  `krausCount = 2`), verifying its Stinespring unitary dilation decoheres the coherent state
+  `|+⟩⟨+|` (reducing the off-diagonal entry from `1 / 2` to `0` while preserving diagonal `1 / 2`).
+* The non-degenerate 2-qubit verifiers `hadamardCoinVerifier 3` (intermediate value `1 / 2`) and
+  `swapVerifier 3` (interactive value `1`).
+-/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification
 
 open Cslib Cslib.Quantum Matrix
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
 open scoped Kronecker
 
-/-- Concrete Stinespring dilation test on the 1-qubit identity CPTP channel. -/
+/-- Non-unitary Stinespring dilation test on the 2-Kraus completely dephasing channel
+(`K₀ = |0⟩⟨0|`, `K₁ = |1⟩⟨1|`): its dilated unitary maps `|+⟩⟨+|` (off-diagonal coherence
+`1 / 2 ≠ 0`) to the maximally mixed state `(1 / 2) • I` (off-diagonal coherence `0`, diagonal
+`1 / 2`). -/
 example :
-    ∃ U : unitaryGroup (Bool × Fin (CPTPChannel.id (ι₁ := Bool)).krausCount) ℂ,
-      ∀ ρ : Matrix Bool Bool ℂ,
-        partialTraceRight
-          ((U : Matrix _ _ ℂ) *
-            (ρ ⊗ₖ pureState (ket (⟨0, (CPTPChannel.id (ι₁ := Bool)).krausCount_pos⟩ :
-              Fin (CPTPChannel.id (ι₁ := Bool)).krausCount))) *
-            (U : Matrix _ _ ℂ)ᴴ) = ρ := by
-  obtain ⟨U, hU⟩ := stinespring_dilation (CPTPChannel.id (ι₁ := Bool))
-  exact ⟨U, fun ρ => by simpa using hU ρ⟩
+    let Φ : CPTPChannel Bool Bool :=
+      { krausCount := 2
+        kraus := fun k => Matrix.diagonal fun b => if b = (k.val == 1) then 1 else 0
+        isTracePreserving := by
+          ext a b
+          simp only [Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply,
+            Matrix.conjTranspose_apply, Matrix.diagonal_apply, Matrix.one_apply]
+          cases a <;> cases b <;> simp }
+    let plusState : EuclideanSpace ℂ Bool :=
+      WithLp.equiv 2 (Bool → ℂ) |>.symm fun _ => ((Real.sqrt 2 : ℝ)⁻¹ : ℂ)
+    Φ.krausCount = 2 ∧
+    (pureState plusState) false true = (2 : ℂ)⁻¹ ∧
+    ∃ U : unitaryGroup (Bool × Fin Φ.krausCount) ℂ,
+      let ρ_out := partialTraceRight
+        ((U : Matrix _ _ ℂ) *
+          (pureState plusState ⊗ₖ pureState (ket (⟨0, Φ.krausCount_pos⟩ :
+            Fin Φ.krausCount))) *
+          (U : Matrix _ _ ℂ)ᴴ)
+      ρ_out = Φ.apply (pureState plusState) ∧
+      ρ_out false true = 0 ∧
+      ρ_out false false = (2 : ℂ)⁻¹ ∧
+      ρ_out true true = (2 : ℂ)⁻¹ := by
+  intro Φ plusState
+  have hs : ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) * ((Real.sqrt 2 : ℝ)⁻¹ : ℂ) = (2 : ℂ)⁻¹ := by
+    have hr : ((Real.sqrt 2 : ℝ)⁻¹ : ℝ) * ((Real.sqrt 2 : ℝ)⁻¹ : ℝ) = (2 : ℝ)⁻¹ := by
+      rw [← mul_inv, Real.mul_self_sqrt (by norm_num)]
+    have hc := congrArg (fun x : ℝ => (x : ℂ)) hr
+    simpa only [Complex.ofReal_mul, Complex.ofReal_inv, Complex.ofReal_ofNat] using hc
+  have hplus : ∀ a b : Bool, (pureState plusState) a b = (2 : ℂ)⁻¹ := by
+    intro a b
+    simp only [pureState_apply, plusState, WithLp.equiv_symm_apply, Complex.star_def, map_inv₀,
+      Complex.conj_ofReal, hs]
+  obtain ⟨U, hU⟩ := stinespring_dilation Φ
+  refine ⟨rfl, hplus false true, U, hU (pureState plusState), ?_, ?_, ?_⟩
+  · rw [hU (pureState plusState)]
+    simp [CPTPChannel.apply, Φ, Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply]
+  · rw [hU (pureState plusState)]
+    simp only [CPTPChannel.apply, Φ, Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply,
+      Matrix.conjTranspose_apply, Matrix.diagonal_apply, Fintype.sum_bool]
+    simpa using hplus false false
+  · rw [hU (pureState plusState)]
+    simp only [CPTPChannel.apply, Φ, Matrix.sum_apply, Fin.sum_univ_two, Matrix.mul_apply,
+      Matrix.conjTranspose_apply, Matrix.diagonal_apply, Fintype.sum_bool]
+    simpa using hplus true true
 
-/-- On the concrete always-accepting verifier, general CPTP-channel value and bounded-workspace
-unitary value both equal `1`. -/
+/-- On the non-degenerate 2-qubit `hadamardCoinVerifier 3` (intermediate optimal value `1 / 2`)
+and interactive `swapVerifier 3` (optimal value `1`), general CPTP-channel value and
+bounded-workspace unitary value agree with the unbounded unitary value. -/
 example :
-    let V : QIPVerifier 3 Unit Unit := ⟨(), (), Finset.univ, fun _ => 1⟩
-    qipChannelValue V = 1 ∧
-      qipUnitaryValueBounded V (boundedProverDim V) = 1 := by
-  intro V
-  have h1 : (trivialUnitaryProver V).acceptProb = 1 := by
-    unfold UnitaryProver.acceptProb acceptProbVec
-    have hfilt : (Finset.univ.filter fun x : (Unit × Unit) × Fin 1 =>
-        x.fst.fst ∈ V.acc) = Finset.univ := by
-      ext x
-      simp [V]
-    rw [hfilt, measureProb_univ, (trivialUnitaryProver V).norm_finalState, one_pow]
-  have hu : qipUnitaryValue V = 1 :=
-    le_antisymm (qipUnitaryValue_le_one _)
-      (h1 ▸ acceptProb_le_qipUnitaryValue _ (trivialUnitaryProver V))
-  refine ⟨by rw [qipValue_channel_eq_unitary, hu], ?_⟩
-  rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hu]
-
-/-- On the concrete always-rejecting verifier, general CPTP-channel value equals `0`. -/
-example :
-    let V : QIPVerifier 3 Unit Unit := ⟨(), (), ∅, fun _ => 1⟩
-    qipChannelValue V = 0 := by
-  intro V
-  rw [qipValue_channel_eq_unitary]
-  refine le_antisymm ?_ (qipUnitaryValue_nonneg _)
-  rw [qipUnitaryValue_le_iff]
-  intro d P
-  unfold UnitaryProver.acceptProb acceptProbVec measureProb
-  have hfilt : (Finset.univ.filter fun x : (Unit × Unit) × Fin (d + 1) =>
-      x.fst.fst ∈ V.acc) = ∅ := by
-    ext x
-    simp [V]
-  rw [hfilt, Finset.sum_empty]
+    qipChannelValue (hadamardCoinVerifier 3) = 1 / 2 ∧
+    qipUnitaryValueBounded (hadamardCoinVerifier 3)
+      (boundedProverDim (hadamardCoinVerifier 3)) = 1 / 2 ∧
+    qipChannelValue (swapVerifier 3) = 1 ∧
+    qipUnitaryValueBounded (swapVerifier 3) (boundedProverDim (swapVerifier 3)) = 1 := by
+  have hH := qipUnitaryValue_hadamardCoinVerifier 3
+  have hS := qipUnitaryValue_swapVerifier (m := 3) (by decide)
+  refine ⟨by rw [qipValue_channel_eq_unitary, hH], ?_,
+    by rw [qipValue_channel_eq_unitary, hS], ?_⟩
+  · rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hH]
+  · rw [← qipValue_channel_eq_unitary_bounded, qipValue_channel_eq_unitary, hS]
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Purification

@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.CellProbe.StaticLocalPRG
-public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.Fourier
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegree
 public import CslibFrontier.Foundations.Data.BitString.Parity
@@ -20,7 +19,6 @@ public import Mathlib.Algebra.Field.ZMod
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Data.Finset.Card
 public import Mathlib.Logic.Function.DependsOn
-import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegree.Dimension
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
@@ -29,7 +27,6 @@ import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Algebra.BigOperators.Group.Finset.Basic
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Fintype.Pi
-import Mathlib.Data.List.GetD
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Data.ZMod.Basic
@@ -45,21 +42,31 @@ import Mathlib.Tactic.Ring
 /-!
 # Local PRGs, `NC⁰_t-Avoid`, and Restricted Static Cell-Probe Lower Bounds
 
-This module formalizes semantic `t`-local maps, Fourier-resilience degree bounds (Siegenthaler),
-the Mossel–Shpilka–Trevisan linear distinguisher barrier for `t`-local PRGs at stretch
-`O_t(n ^ ⌊t / 2⌋)`, low-weight `NC⁰_t-Avoid` existence bounds, and a restricted even-`t = 2k`
-static cell-probe lower bound for `(k - 1)`-Fourier-resilient `w = 1` non-adaptive decoders. It
-reuses `RangeAvoidanceData.IsKLocal` and `RangeAvoidanceInstance.dependsOn_of_isKLocal` from
-`CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.{Basic,TwoLocal}`,
-`Cslib.CellProbe` from `CslibFrontier.Computability.CellProbe.StaticLocalPRG`, and the shared
-Boolean analysis / bit-string APIs in
+This module formalizes semantic `t`-local maps (`SemanticLocalMap`), Fourier-resilience degree
+bounds (Siegenthaler), the Mossel–Shpilka–Trevisan linear distinguisher barrier for `t`-local PRGs
+at stretch `O_t(n ^ ⌊t / 2⌋)`, low-weight `NC⁰_t-Avoid` existence bounds, and a restricted
+even-`t = 2k` static cell-probe lower bound for `(k - 1)`-Fourier-resilient `w = 1` non-adaptive
+decoders. It reuses `Cslib.CellProbe` from `CslibFrontier.Computability.CellProbe.StaticLocalPRG`
+and the shared Boolean analysis / bit-string APIs in
 `CslibFrontier.Foundations.Data.BitString.{Sign,Parity,Support}` and
 `CslibFrontier.Foundations.BooleanAnalysis.{Fourier,Mobius,LowDegree,LowDegreeGranularity,Subcube}`:
 
-1. **Semantic `t`-local maps (`LocalMap`):**
-   * Bridges syntactic `RangeAvoidanceData.IsKLocal t` (`Basic.lean`/`TwoLocal.lean`), semantic
-     `LocalMap n m t`, `Cslib.CellProbe.IsWordLocal` at `w = 1`, and 1-bit
-     `NonAdaptiveStaticScheme`.
+1. **Semantic `t`-local maps (`SemanticLocalMap`):**
+   * Packages a semantic Boolean map `toFun : BitString n → BitString m` together with an explicit
+     dependency-set witness `deps : Fin m → Finset (Fin n)` of size `≤ t` per output coordinate.
+   * **Distinction from nearby notions:**
+     - Unlike `Cslib.Complexity.LocalMap`
+       (`CslibFrontier/Computability/Complexity/FineGrained/LocalMapCounting.lean`), which stores an
+       explicit finite syntactic representation (`numVars : ℕ`, `outputs : List LocalOutput` with
+       ordered variable scopes and tabulated truth tables) suitable for Turing-machine encodings
+       and preimage counting, `SemanticLocalMap n m t` models arbitrary extensional functions
+       `BitString n → BitString m` with bounded coordinate dependencies for Fourier/ANF lower
+       bounds.
+     - Unlike `Cslib.CellProbe.IsWordLocal`
+       (`CslibFrontier/Computability/CellProbe/StaticLocalPRG.lean`), which is a `Prop`-valued
+       semantic locality predicate on general `w`-bit word-memory maps `Mem S w → (Q → A)`,
+       `SemanticLocalMap n m t` fixes Boolean (`w = 1`) bitstrings and bundles explicit dependency
+       sets `deps j` directly as data.
 2. **Fourier resilience (`IsFourierResilient`), local granularity, and Siegenthaler's Theorem:**
    * `IsFourierResilient f r` requires `BitString.fourierCoeff (signVal ∘ f) A = 0` for all
      `A.card ≤ r` (named distinctly from `Cslib.BitString.IsResilient` in
@@ -75,15 +82,11 @@ Boolean analysis / bit-string APIs in
      `BitString.lowDegree (ZMod 2) (Fin n) (max 1 (t - r - 1))`.
 3. **Unconditional Local PRG linear-distinguisher barrier at stretch `O_t(n ^ ⌊t / 2⌋)`:**
    * `localPRG_linear_distinguisher_barrier` ([MosselShpilkaTrevisan2006],
-     [KortenPitassiImpagliazzo2025]): for every `t ≥ 2` and every `G : LocalMap n m t` with
+     [KortenPitassiImpagliazzo2025]): for every `t ≥ 2` and every `G : SemanticLocalMap n m t` with
      `m > monomialCount n (t / 2) + 2 ^ (2 * t + 1) * nonemptySubsetCount n ((t - 1) / 2)`,
      there exists a non-empty XOR test `J : Finset (Fin m)` with
      `linearTestBias G.toFun J ≥ 1 / 2 ^ (2 * t + 1)`.
-   * Specializations: `t = 3` linear stretch (`m > 129 * n + 1`) and `t = 4` quadratic stretch
-     (`m > 1 + 513 * n + n.choose 2`).
-4. **`NC⁰_t-Avoid` (deterministic `FP` at `t = 2` and low-weight combinatorial avoidance):**
-   * **Deterministic `FP` at `t = 2` (`exists_kLocal_two_avoid_computableInPolyTime`):** bridged
-     directly from `exists_twoLocal_avoid_computableInPolyTime` for all `m > n`.
+4. **Low-weight combinatorial `NC⁰_t-Avoid`:**
    * **Weight-1 avoidance for `(k - 1)`-Fourier-resilient `2 * k`-local maps
      (`exists_evenLocal_resilient_avoid`)** at `m > monomialCount n k` and for arbitrary `t`-local
      maps (`exists_kLocal_degree_avoid`) at `m > monomialCount n t`.
@@ -106,8 +109,6 @@ Boolean analysis / bit-string APIs in
 
 ## References
 
-* [V. Guruswami, X. Lyu, X. Wang, *Range Avoidance for Low-Depth Circuits and Connections to
-  Pseudorandomness*][GuruswamiLyuWang2022]
 * [O. Korten, *The Hardest Explicit Construction*][Korten2021]
 * [O. Korten, T. Pitassi, R. Impagliazzo, *Stronger Cell Probe Lower Bounds via Local
   PRGs*][KortenPitassiImpagliazzo2025]
@@ -121,15 +122,20 @@ public section
 
 namespace Cslib.Complexity
 
-open Cslib Cslib.BitString Cslib.CellProbe Cslib.Circuits Cslib.Circuits.Boolean
-open Finset Turing.MultiTapeTM
+open Cslib Cslib.BitString Cslib.CellProbe Finset
 open scoped BigOperators
 
-/-! ### Part 1: Semantic `t`-local maps (`LocalMap`) -/
+/-! ### Part 1: Semantic `t`-local maps (`SemanticLocalMap`) -/
 
 /-- Semantic `t`-local Boolean map `BitString n → BitString m`: each output bit `j : Fin m`
-depends on an explicit dependency set `deps j : Finset (Fin n)` of cardinality at most `t`. -/
-structure LocalMap (n m t : ℕ) where
+depends on an explicit dependency set `deps j : Finset (Fin n)` of cardinality at most `t`.
+
+Distinct from `Cslib.Complexity.LocalMap`
+(`CslibFrontier.Computability.Complexity.FineGrained.LocalMapCounting`, an explicit syntactic
+truth-table representation for Turing-machine encodings and preimage counting) and from
+`Cslib.CellProbe.IsWordLocal` (`CslibFrontier.Computability.CellProbe.StaticLocalPRG`, a
+`Prop`-valued locality predicate on `w`-bit word-memory maps `Mem S w → (Q → A)`). -/
+structure SemanticLocalMap (n m t : ℕ) where
   /-- Underlying Boolean map `BitString n → BitString m`. -/
   toFun : BitString n → BitString m
   /-- Explicit dependency set of each output bit. -/
@@ -139,40 +145,12 @@ structure LocalMap (n m t : ℕ) where
   /-- Semantic locality: output `j` depends only on input coordinates in `deps j`. -/
   dependsOn : ∀ j : Fin m, DependsOn (fun x => toFun x j) (deps j : Set (Fin n))
 
-namespace LocalMap
+namespace SemanticLocalMap
 
-/-- View a `LocalMap n m t` as a `t`-local 1-bit cell-probe map `Mem n 1 → BitString m`. -/
-@[expose] def toWordMap {n m t : ℕ} (G : LocalMap n m t) : Mem n 1 → BitString m :=
-  fun mem => G.toFun (memToBool mem)
-
-theorem isWordLocal_toWordMap {n m t : ℕ} (G : LocalMap n m t) :
-    IsWordLocal G.toWordMap t := by
-  rw [isWordLocal_one_iff_bitString]
-  intro j
-  refine ⟨G.deps j, G.card_deps_le j, ?_⟩
-  simpa [toWordMap] using G.dependsOn j
-
-/-- Convert any admitted `IsKLocal t` `RangeAvoidanceInstance` into a semantic `LocalMap`. -/
-noncomputable def ofRangeAvoidanceInstance {t : ℕ} (a : RangeAvoidanceInstance)
-    (ht : a.val.IsKLocal t) : LocalMap a.val.inputLen a.val.outputLen t where
-  toFun x j := (evalCircuitOutputs a.val.code (List.ofFn x)).getD j.val false
-  deps j := (a.dependsOn_of_isKLocal ht j).choose
-  card_deps_le j := (a.dependsOn_of_isKLocal ht j).choose_spec.1
-  dependsOn j := (a.dependsOn_of_isKLocal ht j).choose_spec.2
-
-theorem rangeAvoidance_of_notMem_range_ofRangeAvoidanceInstance {t : ℕ}
-    (a : RangeAvoidanceInstance) (ht : a.val.IsKLocal t) {y : BitString a.val.outputLen}
-    (hy : y ∉ Set.range (ofRangeAvoidanceInstance a ht).toFun) :
-    RangeAvoidance a (List.ofFn y) := by
-  rw [RangeAvoidance_iff_evalCircuitOutputs]
-  refine ⟨List.length_ofFn, fun x hx => hy ⟨x, ?_⟩⟩
-  funext j
-  dsimp only [ofRangeAvoidanceInstance]
-  rw [hx, List.getD_eq_getElem _ _ (by simp [j.isLt]), List.getElem_ofFn]
-
-/-- Convert any 1-bit `NonAdaptiveStaticScheme D (Fin m) Bool n 1 t` into a `LocalMap n m t`. -/
-@[expose] def ofNonAdaptiveStaticScheme {D : Type} {n m t : ℕ}
-    (P : NonAdaptiveStaticScheme D (Fin m) Bool n 1 t) : LocalMap n m t where
+/-- Convert any 1-bit `NonAdaptiveStaticScheme D (Fin m) Bool n 1 t` into a
+`SemanticLocalMap n m t`. -/
+private def ofNonAdaptiveStaticScheme {D : Type} {n m t : ℕ}
+    (P : NonAdaptiveStaticScheme D (Fin m) Bool n 1 t) : SemanticLocalMap n m t where
   toFun x := P.tableMap (boolToMem x)
   deps j := Finset.univ.image (P.cells j)
   card_deps_le j := Finset.card_image_le.trans (by simp)
@@ -182,7 +160,7 @@ theorem rangeAvoidance_of_notMem_range_ofRangeAvoidanceInstance {t : ℕ}
     funext i
     simp only [boolToMem, hagree (P.cells j i) (Finset.mem_image_of_mem _ (Finset.mem_univ i))]
 
-end LocalMap
+end SemanticLocalMap
 
 /-! ### Part 2: Fourier resilience, local granularity, and Siegenthaler's Theorem -/
 
@@ -738,11 +716,12 @@ theorem exists_weightOne_avoid_of_parity_zero {n m : ℕ} {G : BitString n → B
 
 /-- **Unconditional Local PRG Linear Distinguisher Barrier** ([MosselShpilkaTrevisan2006],
 [KortenPitassiImpagliazzo2025]):
-for every locality `t ≥ 2` and every `t`-local map `G : LocalMap n m t`, whenever
+for every locality `t ≥ 2` and every `t`-local map `G : SemanticLocalMap n m t`, whenever
 `m > monomialCount n (t / 2) + 2 ^ (2 * t + 1) * nonemptySubsetCount n ((t - 1) / 2)`
 (`= O_t(n ^ ⌊t / 2⌋)`), there exists a non-empty linear (XOR) distinguisher `J : Finset (Fin m)`
 with `linearTestBias G.toFun J ≥ 1 / 2 ^ (2 * t + 1)`. -/
-theorem localPRG_linear_distinguisher_barrier {n m t : ℕ} (ht : 2 ≤ t) (G : LocalMap n m t)
+theorem localPRG_linear_distinguisher_barrier {n m t : ℕ} (ht : 2 ≤ t)
+    (G : SemanticLocalMap n m t)
     (hm : monomialCount n (t / 2) + 2 ^ (2 * t + 1) * nonemptySubsetCount n ((t - 1) / 2) < m) :
     ∃ J : Finset (Fin m), J.Nonempty ∧
       (1 : ℝ) / (2 ^ (2 * t + 1) : ℝ) ≤ linearTestBias G.toFun J := by
@@ -844,50 +823,10 @@ theorem localPRG_linear_distinguisher_barrier {n m t : ℕ} (ht : 2 ≤ t) (G : 
         exists_pair_bias_of_correlated_cluster G.toFun T L_T hTcard hcorr
       exact ⟨{j₁, j₂}, Finset.insert_nonempty _ _, hbias⟩
 
-private theorem localPRG_barrier_of_le {n m t : ℕ} {b : ℝ} (ht : 2 ≤ t) (G : LocalMap n m t)
-    (hm : monomialCount n (t / 2) + 2 ^ (2 * t + 1) * nonemptySubsetCount n ((t - 1) / 2) < m)
-    (hb : b = (2 : ℝ) ^ (2 * t + 1)) :
-    ∃ J : Finset (Fin m), J.Nonempty ∧ (1 : ℝ) / b ≤ linearTestBias G.toFun J := by
-  rw [hb]
-  exact localPRG_linear_distinguisher_barrier ht G hm
-
-/-- Concrete specialization of `localPRG_linear_distinguisher_barrier` at `t = 3`:
-linear stretch `m > 129 * n + 1` breaks every `3`-local PRG with bias `≥ 1 / 128`. -/
-theorem localPRG_barrier_t3 {n m : ℕ} (G : LocalMap n m 3) (hm : 129 * n + 1 < m) :
-    ∃ J : Finset (Fin m), J.Nonempty ∧ (1 : ℝ) / 128 ≤ linearTestBias G.toFun J :=
-  localPRG_barrier_of_le (by decide) G (by
-    change monomialCount n 1 + 128 * nonemptySubsetCount n 1 < m
-    simp only [monomialCount, nonemptySubsetCount, Finset.sum_range_succ, Finset.range_zero,
-      Finset.sum_empty, Nat.choose_zero_right, Nat.choose_one_right, Finset.Icc_self,
-      Finset.sum_singleton]
-    omega) (by norm_num)
-
-/-- Concrete specialization of `localPRG_linear_distinguisher_barrier` at `t = 4`:
-quadratic stretch `m > 1 + 513 * n + C(n, 2)` breaks every `4`-local PRG with bias `≥ 1 / 512`. -/
-theorem localPRG_barrier_t4 {n m : ℕ} (G : LocalMap n m 4)
-    (hm : 1 + 513 * n + Nat.choose n 2 < m) :
-    ∃ J : Finset (Fin m), J.Nonempty ∧ (1 : ℝ) / 512 ≤ linearTestBias G.toFun J :=
-  localPRG_barrier_of_le (by decide) G (by
-    change monomialCount n 2 + 512 * nonemptySubsetCount n 1 < m
-    simp only [monomialCount, nonemptySubsetCount, Finset.sum_range_succ, Finset.range_zero,
-      Finset.sum_empty, Nat.choose_zero_right, Nat.choose_one_right, Finset.Icc_self,
-      Finset.sum_singleton]
-    omega) (by norm_num)
-
-/-! ### Part 4: `NC⁰_t-Avoid` — Deterministic `FP` and Low-Weight Combinatorial Avoidance -/
-
-/-- **Deterministic `FP` `NC⁰₂-Avoid` via `IsKLocal 2`** [GuruswamiLyuWang2022]:
-direct bridge from `RangeAvoidanceData.IsKLocal 2` to `exists_twoLocal_avoid_computableInPolyTime`
-(no oracle, exact stretch `m > n`). -/
-theorem exists_kLocal_two_avoid_computableInPolyTime :
-    ∃ f : RangeAvoidanceInstance → List Bool,
-      ComputableInPolyTime f encRangeAvoidance encBits ∧
-      ∀ a : RangeAvoidanceInstance, a.val.IsKLocal 2 → RangeAvoidance a (f a) := by
-  obtain ⟨f, hf, hsol⟩ := exists_twoLocal_avoid_computableInPolyTime
-  exact ⟨f, hf, fun a h2 => hsol a (a.val.isKLocal_two_iff_isTwoLocal.mp h2)⟩
+/-! ### Part 4: `NC⁰_t-Avoid` — Low-Weight Combinatorial Avoidance -/
 
 private theorem lowDegree_of_evenLocal_resilient {n m k : ℕ} (hk : 1 ≤ k)
-    (G : LocalMap n m (2 * k))
+    (G : SemanticLocalMap n m (2 * k))
     (hres : ∀ j : Fin m, IsFourierResilient (fun x => G.toFun x j) (k - 1)) :
     ∀ j ∈ (Finset.univ : Finset (Fin m)),
       (fun x => bitVal (ZMod 2) (G.toFun x j)) ∈ lowDegree (ZMod 2) (Fin n) k := by
@@ -896,7 +835,7 @@ private theorem lowDegree_of_evenLocal_resilient {n m k : ℕ} (hk : 1 ≤ k)
   have h := siegenthaler_anf_degree_le (G.dependsOn j) (G.card_deps_le j) (hres j) (by omega)
   rwa [hmax] at h
 
-private theorem lowDegree_of_localMap {n m t : ℕ} (G : LocalMap n m t) :
+private theorem lowDegree_of_localMap {n m t : ℕ} (G : SemanticLocalMap n m t) :
     ∀ j ∈ (Finset.univ : Finset (Fin m)),
       (fun x => bitVal (ZMod 2) (G.toFun x j)) ∈ lowDegree (ZMod 2) (Fin n) t :=
   fun j _ => mem_lowDegree_of_dependsOn
@@ -905,7 +844,8 @@ private theorem lowDegree_of_localMap {n m t : ℕ} (G : LocalMap n m t) :
 /-- **Quadratic-Stretch Weight-1 Avoidance for `(k - 1)`-Fourier-Resilient `2 * k`-Local Maps:**
 every `(k - 1)`-Fourier-resilient `(2 * k)`-local map (`k ≥ 1`) with stretch `m > monomialCount n k`
 (`= O_k(n ^ (t / 2))`) admits an avoided vector `y ∉ Set.range G.toFun` of Hamming weight `1`. -/
-theorem exists_evenLocal_resilient_avoid {n m k : ℕ} (hk : 1 ≤ k) (G : LocalMap n m (2 * k))
+theorem exists_evenLocal_resilient_avoid {n m k : ℕ} (hk : 1 ≤ k)
+    (G : SemanticLocalMap n m (2 * k))
     (hres : ∀ j : Fin m, IsFourierResilient (fun x => G.toFun x j) (k - 1))
     (hm : monomialCount n k < m) :
     ∃ y : BitString m, y ∉ Set.range G.toFun ∧ BitString.weight y = 1 := by
@@ -914,9 +854,9 @@ theorem exists_evenLocal_resilient_avoid {n m k : ℕ} (hk : 1 ≤ k) (G : Local
   exact exists_weightOne_avoid_of_parity_zero hJne hzero
 
 /-- **General `t`-Local Weight-1 Avoidance at Degree-`t` Stretch:**
-every `t`-local map `G : LocalMap n m t` with `m > monomialCount n t` admits an avoided vector
-`y ∉ Set.range G.toFun` of Hamming weight `1`. -/
-theorem exists_kLocal_degree_avoid {n m t : ℕ} (G : LocalMap n m t)
+every `t`-local map `G : SemanticLocalMap n m t` with `m > monomialCount n t` admits an avoided
+vector `y ∉ Set.range G.toFun` of Hamming weight `1`. -/
+theorem exists_kLocal_degree_avoid {n m t : ℕ} (G : SemanticLocalMap n m t)
     (hm : monomialCount n t < m) :
     ∃ y : BitString m, y ∉ Set.range G.toFun ∧ BitString.weight y = 1 := by
   obtain ⟨J, -, hJne, hzero⟩ := exists_parity_zero_of_lowDegree G.toFun Finset.univ
@@ -1389,7 +1329,7 @@ functions (`k ≥ 1`), then `monomialCount (n - 1) k + 2 ≤ m` guarantees an av
 `y ∉ Set.range G.toFun` of **Hamming weight at most `2`** (beating range-size pigeonhole
 whenever `2 ^ n > 1 + m + C(m, 2)`). -/
 theorem oddLocal_oneVar_restriction_avoid {n m k : ℕ} (hk : 1 ≤ k)
-    (G : LocalMap n m (2 * k + 1)) (i₀ : Fin n)
+    (G : SemanticLocalMap n m (2 * k + 1)) (i₀ : Fin n)
     (hhit : ∀ j : Fin m, i₀ ∈ G.deps j)
     (hres : ∀ (b : Bool) (j : Fin m),
       IsFourierResilient (fun x : BitString n => G.toFun (Function.update x i₀ b) j) (k - 1))
@@ -1473,19 +1413,19 @@ private theorem le_monomialCount_of_lowDegree_solves {D : Type} {N S t d : ℕ}
     {f : D → BitString N} (hf : HasFullAffineSpan f)
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 t) (hsol : P.Solves f)
     (hdeg : ∀ j ∈ (Finset.univ : Finset (Fin N)),
-      (fun x => bitVal (ZMod 2) ((LocalMap.ofNonAdaptiveStaticScheme P).toFun x j)) ∈
+      (fun x => bitVal (ZMod 2) ((SemanticLocalMap.ofNonAdaptiveStaticScheme P).toFun x j)) ∈
         lowDegree (ZMod 2) (Fin S) d) :
     N ≤ monomialCount S d := by
   by_contra hgt
   push Not at hgt
-  let G := LocalMap.ofNonAdaptiveStaticScheme P
+  let G := SemanticLocalMap.ofNonAdaptiveStaticScheme P
   obtain ⟨J, -, hJne, hzero⟩ := exists_parity_zero_of_lowDegree G.toFun Finset.univ
     (by simpa using hgt) hdeg
   obtain ⟨d₁, d₂, hne⟩ := hf J hJne
   have hpar (d₀ : D) : parityOn J (f d₀) = false := by
     have heq : f d₀ = G.toFun (memToBool (P.encode d₀)) := by
       funext q
-      dsimp only [G, LocalMap.ofNonAdaptiveStaticScheme, NonAdaptiveStaticScheme.tableMap]
+      dsimp only [G, SemanticLocalMap.ofNonAdaptiveStaticScheme, NonAdaptiveStaticScheme.tableMap]
       rw [boolToMem_memToBool]
       exact (hsol d₀ q).symm
     rw [heq]
@@ -1501,7 +1441,7 @@ theorem static_cellProbe_degree_linearization_lb {D : Type} {N S t : ℕ}
     (P : NonAdaptiveStaticScheme D (Fin N) Bool S 1 t) (hsol : P.Solves f) :
     N ≤ monomialCount S t :=
   le_monomialCount_of_lowDegree_solves hf P hsol
-    (lowDegree_of_localMap (LocalMap.ofNonAdaptiveStaticScheme P))
+    (lowDegree_of_localMap (SemanticLocalMap.ofNonAdaptiveStaticScheme P))
 
 /-- **Restricted Even-`t = 2k` Static Cell-Probe Lower Bound for `(k - 1)`-Fourier-Resilient
 `w = 1` Non-Adaptive Decoders (via Siegenthaler 1984 + Degree-`k` Linearization):**
@@ -1524,7 +1464,7 @@ theorem static_cellProbe_resilient_quadratic_break_lb {D : Type} {N S k : ℕ} (
     N ≤ monomialCount S k ∧ N ≤ (S + 1) ^ k :=
   have hle : N ≤ monomialCount S k :=
     le_monomialCount_of_lowDegree_solves hf P hsol
-      (lowDegree_of_evenLocal_resilient hk (LocalMap.ofNonAdaptiveStaticScheme P) hres)
+      (lowDegree_of_evenLocal_resilient hk (SemanticLocalMap.ofNonAdaptiveStaticScheme P) hres)
   ⟨hle, hle.trans (Cslib.sum_range_choose_le_add_one_pow S k)⟩
 
 end Cslib.Complexity

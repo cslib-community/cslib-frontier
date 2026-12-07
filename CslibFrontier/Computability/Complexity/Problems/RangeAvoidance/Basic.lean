@@ -19,19 +19,16 @@ import Mathlib.Data.List.GetD
 This module extends the canonical circuit Range Avoidance API in
 `CslibFrontier.Computability.Complexity.Classes.RangeAvoidance` (`RangeAvoidanceData`,
 `RangeAvoidanceInstance`, `RangeAvoidance`) with encoding-length bounds, evaluation bridges, and
-syntactic `t`-locality (`NC⁰_t`) / `2`-locality (`NC⁰₂`) predicates used by
-`CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal` and
-`CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.LocalPRGCellProbe`
+syntactic `t`-locality (`NC⁰_t`) predicates used by
+`CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.TwoLocal`
 [Korten2021], [GuruswamiLyuWang2022]:
 
 * `Cslib.Complexity.RangeAvoidanceInstance.evalCircuitOutputs_eq_toCircuit` and
   `Cslib.Complexity.RangeAvoidance_iff_evalCircuitOutputs`: exact agreement between raw circuit
   output evaluation `evalCircuitOutputs` and the canonical `RangeAvoidance` relation.
 * `Cslib.Complexity.coneInputsCap`, `Cslib.Complexity.RangeAvoidanceData.IsKLocal`: capped forward
-  backward-cone computation deciding syntactic `t`-locality (`NC⁰_t`).
-* `Cslib.Complexity.coneInputs`, `Cslib.Complexity.RangeAvoidanceData.IsTwoLocal`: specialization
-  at `t = 2` (`NC⁰₂`), proved definitionally compatible with `IsKLocal 2`
-  (`RangeAvoidanceData.isKLocal_two_iff_isTwoLocal`).
+  backward-cone computation deciding syntactic `t`-locality (`NC⁰_t`), with `2`-locality (`NC⁰₂`)
+  expressed directly as `RangeAvoidanceData.IsKLocal 2`.
 
 ## References
 
@@ -51,11 +48,6 @@ open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 /-- Encoding-length lower bound for `RangeAvoidanceData.inputLen`. -/
 theorem RangeAvoidanceData.inputLen_le_length_enc (d : RangeAvoidanceData) :
     d.inputLen ≤ (encRangeAvoidanceData d).length := by
-  enc_len [encRangeAvoidanceData_apply]
-
-/-- Encoding-length lower bound for `RangeAvoidanceData.outputLen`. -/
-theorem RangeAvoidanceData.outputLen_le_length_enc (d : RangeAvoidanceData) :
-    d.outputLen ≤ (encRangeAvoidanceData d).length := by
   enc_len [encRangeAvoidanceData_apply]
 
 /-- Encoding-length lower bound for the gate list of `RangeAvoidanceData`. -/
@@ -83,7 +75,7 @@ theorem RangeAvoidance_iff_evalCircuitOutputs (a : RangeAvoidanceInstance) (y : 
   rw [RangeAvoidance_iff_toCircuit]
   simp only [a.evalCircuitOutputs_eq_toCircuit]
 
-/-! ### Syntactic `t`-locality (`NC⁰_t`) and `2`-locality (`NC⁰₂`) -/
+/-! ### Syntactic `t`-locality (`NC⁰_t`) -/
 
 /-- Insert `x` into a deduplicated list of length capped at `cap`. -/
 @[expose] def insertCap (cap : ℕ) (acc : List ℕ) (x : ℕ) : List ℕ :=
@@ -105,34 +97,10 @@ theorem RangeAvoidance_iff_evalCircuitOutputs (a : RangeAvoidanceInstance) (y : 
     ((List.range n).map fun i => [i])
 
 /-- **Syntactic `t`-locality (`NC⁰_t`):** every output wire of `d` has at most `t` input wires in
-its backward DAG cone (computed with cap `t + 1`). -/
+its backward DAG cone (computed with cap `t + 1`). At `t = 2`, `d.IsKLocal 2` characterizes
+syntactic 2-locality (`NC⁰₂`), covering arbitrary 2-local Boolean functions represented by De Morgan
+circuits whose outputs each touch at most two inputs. -/
 @[expose] def RangeAvoidanceData.IsKLocal (t : ℕ) (d : RangeAvoidanceData) : Prop :=
   ∀ o ∈ d.code.2, ((coneInputsCap (t + 1) d.inputLen d.code.1).getD o []).length ≤ t
-
-/-- Insert `x` into a deduplicated list of length capped at `3`. -/
-@[expose] def insertCap3 (acc : List ℕ) (x : ℕ) : List ℕ :=
-  insertCap 3 acc x
-
-/-- Union of two lists, deduplicated and capped at length `3`. -/
-@[expose] def unionCap3 (a b : List ℕ) : List ℕ :=
-  unionCap 3 a b
-
-/-- Forward syntactic input-cone table: entry `w` lists the input wires `< n` reachable in the
-backward cone of wire `w`, capped at length `3` (sufficient to decide `≤ 2` inputs). -/
-@[expose] def coneInputs (n : ℕ) (gates : List (Boolean.Op × List ℕ)) : List (List ℕ) :=
-  coneInputsCap 3 n gates
-
-/-- **Syntactic 2-locality (`NC⁰₂`)**: every output wire of `d` has at most `2` input wires in its
-backward DAG cone. This covers arbitrary 2-local Boolean functions (`XOR`, `AND`, `OR`, `NAND`,
-constants, projections) represented by De Morgan circuits whose outputs each touch at most two
-inputs. -/
-@[expose] def RangeAvoidanceData.IsTwoLocal (d : RangeAvoidanceData) : Prop :=
-  ∀ o ∈ d.code.2, ((coneInputs d.inputLen d.code.1).getD o []).length ≤ 2
-
-/-- Exact compatibility between `RangeAvoidanceData.IsKLocal 2` and
-`RangeAvoidanceData.IsTwoLocal`. -/
-theorem RangeAvoidanceData.isKLocal_two_iff_isTwoLocal (d : RangeAvoidanceData) :
-    d.IsKLocal 2 ↔ d.IsTwoLocal :=
-  Iff.rfl
 
 end Cslib.Complexity

@@ -8,12 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Complexity.Classes.Advice
 public import CslibFrontier.Computability.Complexity.Classes.Constructible
 public import CslibFrontier.Computability.Complexity.Classes.InfinitelyOften
 public import CslibFrontier.Computability.Complexity.Classes.Time
 public import CslibFrontier.Computability.Complexity.Problems.MissingString
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Pair
 public import Mathlib.Order.Filter.AtTopBot.Basic
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Bit
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Universal.Decode
@@ -72,6 +72,9 @@ canonical `Turing.MultiTapeTM`, `DTIME`, and slice-inhabited `InfinitelyOften` m
    ensures that a `t(n)`-time sequential machine (`n ≤ t n`) can read `x` in `O(n)` steps without
    scanning past the delimiter of `delimit x`, even when `length n ≫ t n`, yielding
    `DTIME encBits t ⊆ DTIMEWithAdvice t length` unconditionally for every `length : ℕ → ℕ`.
+   (Compare `Classes.Advice.PWithAdvice` in `CslibFrontier.Computability.Complexity.Classes.Advice`,
+   which pairs advice first as `encProd encBits encBits (advice x.length, x)` and clocks polynomial
+   time in the combined pair length.)
 2. **Dyadic-block local `Missing-String` diagonal (`Cslib.Complexity.adviceTimeDiagonal`)**:
    on input `x` of length `n`, with `r = dyadicBlockExp (α n) (β n) = ⌊log₂(α n + β n + 2)⌋ + 2`,
    splits `x = g ++ posBits` into block prefix `g` (length `n - r`) and block offset `posBits`
@@ -116,8 +119,7 @@ in `α + β` are polylogarithmic.
 ## Main results
 
 * `Cslib.Complexity.DTIME_subset_DTIMEWithAdvice`,
-  `Cslib.Complexity.DTIMEWithAdvice_zero_eq_DTIME`,
-  `Cslib.Complexity.DTIME_pair_subset_DTIMEWithAdvice`: basic `DTIMEWithAdvice` properties.
+  `Cslib.Complexity.DTIMEWithAdvice_zero_eq_DTIME`: basic `DTIMEWithAdvice` properties.
 * `Cslib.Complexity.exists_adviceTimeDiagonal_mem_DTIME`: native `MultiTapeTM` upper bound.
 * `Cslib.Complexity.adviceTimeDiagonal_notMem_infinitelyOften_DTIMEWithAdvice`: `i.o.` separation.
 * `Cslib.Complexity.exists_DTIME_not_subset_infinitelyOften_DTIMEWithAdvice`: general `i.o.`
@@ -155,20 +157,6 @@ length-dependent workspace `s x.length`. -/
     ∃ (c₁ c₂ : ℕ) (s : ℕ → ℕ),
       DecidableInTimeAndSpace L (encWithAdvice advice)
         (fun x => c₁ * t x.length + c₂) (fun x => s x.length)}
-
-/-- Monotonicity of `DTIMEWithAdvice` up to affine constants. -/
-theorem DTIMEWithAdvice_mono_of_le_mul_add {t₁ t₂ length : ℕ → ℕ} {C : ℕ}
-    (h : ∀ n, t₁ n ≤ C * t₂ n + C) :
-    DTIMEWithAdvice t₁ length ⊆ DTIMEWithAdvice t₂ length := by
-  rintro L ⟨advice, hlen, c₁, c₂, s, hdec⟩
-  refine ⟨advice, hlen, c₁ * C, c₁ * C + c₂, s, hdec.mono (fun x => ?_) fun _ => le_rfl⟩
-  have := Nat.mul_le_mul_left c₁ (h x.length)
-  linarith
-
-/-- Monotonicity of `DTIMEWithAdvice` in the time bound. -/
-theorem DTIMEWithAdvice_mono {t₁ t₂ length : ℕ → ℕ} (h : ∀ n, t₁ n ≤ t₂ n) :
-    DTIMEWithAdvice t₁ length ⊆ DTIMEWithAdvice t₂ length :=
-  DTIMEWithAdvice_mono_of_le_mul_add (C := 1) fun n => by have := h n; omega
 
 /-- A zero-work-tape `MultiTapeTM` that extracts `x` from `delimit x ++ rest` in exactly
 `2 * x.length + 1` steps and `0` work space, halting at the delimiter of `delimit x` without ever
@@ -325,27 +313,6 @@ theorem DTIME_subset_DTIMEWithAdvice {t length : ℕ → ℕ} (ht : ∀ n, n ≤
   have := ht x.length
   simp only [encBits_apply]
   nlinarith
-
-/-- Any language decided by a pair-length `DTIME (encProd encBits encBits) t` decider on
-input-first pairs `(x, advice x.length)` belongs to
-`DTIMEWithAdvice (fun n => t (2 * n + 1 + length n)) length`. -/
-theorem DTIME_pair_subset_DTIMEWithAdvice {t length : ℕ → ℕ} {L : Set (List Bool)}
-    (advice : ℕ → List Bool) (hlen : ∀ n, (advice n).length = length n)
-    {A : Set (List Bool × List Bool)} (hA : A ∈ DTIME (encProd encBits encBits) t)
-    (hLA : ∀ x, x ∈ L ↔ (x, advice x.length) ∈ A) :
-    L ∈ DTIMEWithAdvice (fun n => t (2 * n + 1 + length n)) length := by
-  obtain ⟨c₁, c₂, s, hdec⟩ := hA
-  obtain ⟨g, ⟨k, State, hfin, tm, htm⟩, hgA⟩ := decidableInTimeAndSpace_iff.mp hdec
-  refine ⟨advice, hlen, c₁, c₂, fun n => s (2 * n + 1 + length n),
-    decidableInTimeAndSpace_iff.mpr ⟨fun x => g (x, advice x.length),
-      ⟨k, State, hfin, tm, fun x => ?_⟩, fun x => (hLA x).trans (hgA _)⟩⟩
-  have hplen : (encProd encBits encBits (x, advice x.length)).length =
-      2 * x.length + 1 + length x.length := by
-    simp only [length_encProd, encBits_apply, hlen]
-  have h := htm (x, advice x.length)
-  dsimp only at h
-  rw [hplen] at h
-  exact h
 
 /-- Zero advice recovers `DTIME encBits t` whenever `t` is at least linear (`∀ n, n ≤ t n`). -/
 theorem DTIMEWithAdvice_zero_eq_DTIME {t : ℕ → ℕ} (ht : ∀ n, n ≤ t n) :

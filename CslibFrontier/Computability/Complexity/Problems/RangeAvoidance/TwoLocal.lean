@@ -36,35 +36,33 @@ This module formalizes the unconditional, oracle-free polynomial-time algorithm 
 on 2-local Boolean circuits (`NC⁰₂-Avoid ∈ FP`) due to Guruswami, Lyu, and Wang
 [GuruswamiLyuWang2022]:
 
-1. **Syntactic backward-cone soundness (`evalOutput_eq_of_coneInputs`,
-   `RangeAvoidanceInstance.dependsOn_of_isTwoLocal`):** on any well-formed circuit code, every wire
-   whose capped backward cone `coneInputs n gates` has length at most `2` semantically depends only
-   on those `≤ 2` input variables.
-2. **Exact 2-variable `𝔽₂` ANF extraction (`QuadEq`, `extractQuadEq`):** evaluating each 2-local
-   output on the `≤ 4` partial truth-table points recovers its algebraic normal form
-   `c ⊕ a x_u ⊕ b x_v ⊕ d x_u x_v`.
-3. **Iterative quadratic variable locking (`LockState`, `lockStep`):** whenever an unfixed output
-   is quadratic (`d = true`, `u ≠ v`), fixing its target bit to `!(c ⊕ (a && b))` forces both
-   `x_u = !b` and `x_v = !a` on every preimage, strictly increasing `m_rem - n_rem` by `+1` while
-   preserving exact encoding length (`growth = 0`).
-4. **Augmented `𝔽₂` Gaussian elimination (`AugRow`, `augStep`):** once all remaining `m_rem > n_rem`
-   unfixed outputs are affine over `𝔽₂`, row reduction over the remaining `n_rem` columns finds a
-   nonzero linear dependence `λ` (`λᵀ A = 0`) with zero encoding growth, and setting one active
-   coordinate against `λᵀ c` produces an output string guaranteed outside the range.
+1. **Syntactic backward-cone soundness (`RangeAvoidanceInstance.dependsOn_of_isKLocal`):** on any
+   well-formed circuit code, every wire whose capped backward cone `coneInputsCap (t + 1) n gates`
+   has length at most `t` semantically depends only on those `≤ t` input variables.
+2. **Exact 2-variable `𝔽₂` ANF extraction:** evaluating each 2-local output on the `≤ 4` partial
+   truth-table points recovers its algebraic normal form `c ⊕ a x_u ⊕ b x_v ⊕ d x_u x_v`.
+3. **Iterative quadratic variable locking:** whenever an unfixed output is quadratic (`d = true`,
+   `u ≠ v`), fixing its target bit to `!(c ⊕ (a && b))` forces both `x_u = !b` and `x_v = !a` on
+   every preimage, strictly increasing `m_rem - n_rem` by `+1` while preserving exact encoding
+   length (`growth = 0`).
+4. **Augmented `𝔽₂` Gaussian elimination:** once all remaining `m_rem > n_rem` unfixed outputs are
+   affine over `𝔽₂`, row reduction over the remaining `n_rem` columns finds a nonzero linear
+   dependence `λ` (`λᵀ A = 0`) with zero encoding growth, and setting one active coordinate against
+   `λᵀ c` produces an output string guaranteed outside the range.
 5. **Native multi-tape polynomial-time theorem (`exists_twoLocal_avoid_computableInPolyTime`):**
    `solveTwoLocal` is `ComputableInPolyTime` from `encRangeAvoidanceData` to `encBits` (no `NP`
-   oracle) and solves every admitted 2-local `RangeAvoidanceInstance`.
+   oracle) and solves every admitted `IsKLocal 2` `RangeAvoidanceInstance`.
 
 ## Main definitions
 
-* `Cslib.Complexity.QuadEq`: 2-variable `𝔽₂` algebraic normal form.
 * `Cslib.Complexity.solveTwoLocal`: deterministic polynomial-time `NC⁰₂-Avoid` solver.
 
 ## Main results
 
-* `Cslib.Complexity.RangeAvoidanceInstance.dependsOn_of_isTwoLocal`: semantic 2-locality from
-  syntactic `IsTwoLocal`.
-* `Cslib.Complexity.solveTwoLocal_rangeAvoidance`: correctness on all admitted 2-local instances.
+* `Cslib.Complexity.RangeAvoidanceInstance.dependsOn_of_isKLocal`: semantic `t`-locality from
+  syntactic `IsKLocal t`.
+* `Cslib.Complexity.solveTwoLocal_rangeAvoidance`: correctness on all admitted `IsKLocal 2`
+  instances.
 * `Cslib.Complexity.computableInPolyTime_solveTwoLocal`: native multi-tape polynomial-time
   certificate.
 * `Cslib.Complexity.exists_twoLocal_avoid_computableInPolyTime`: **`NC⁰₂-Avoid ∈ FP`**
@@ -83,6 +81,13 @@ namespace Cslib.Complexity
 open Cslib.Circuits Cslib.Circuits.Boolean Turing.MultiTapeTM
 
 /-! ### 1. Syntactic backward-cone soundness -/
+
+private abbrev insertCap3 (acc : List ℕ) (x : ℕ) : List ℕ := insertCap 3 acc x
+
+private abbrev unionCap3 (a b : List ℕ) : List ℕ := unionCap 3 a b
+
+private abbrev coneInputs (n : ℕ) (gates : List (Boolean.Op × List ℕ)) : List (List ℕ) :=
+  coneInputsCap 3 n gates
 
 private theorem length_insertCap_ge (cap : ℕ) (acc : List ℕ) (x : ℕ) :
     acc.length ≤ (insertCap cap acc x).length := by
@@ -429,20 +434,10 @@ theorem RangeAvoidanceInstance.dependsOn_of_isKLocal {t : ℕ} (a : RangeAvoidan
     rw [List.getD_ofFn_of_lt _ hi_lt, List.getD_ofFn_of_lt _ hi_lt]
     exact hxx ⟨i, hi_lt⟩ hiS
 
-/-- Every admitted `IsTwoLocal` circuit is semantically 2-local: each output bit `j` depends on a
-set of at most `2` input coordinates. -/
-theorem RangeAvoidanceInstance.dependsOn_of_isTwoLocal (a : RangeAvoidanceInstance)
-    (h2 : a.val.IsTwoLocal) (j : Fin a.val.outputLen) :
-    ∃ S : Finset (Fin a.val.inputLen), S.card ≤ 2 ∧
-      DependsOn
-        (fun x : BitString a.val.inputLen =>
-          (evalCircuitOutputs a.val.code (List.ofFn x)).getD j.val false) S :=
-  a.dependsOn_of_isKLocal h2 j
-
 /-! ### 2. Exact 2-variable `𝔽₂` ANF representation and extraction -/
 
 /-- Algebraic normal form `c ⊕ a x_u ⊕ b x_v ⊕ d x_u x_v` over `𝔽₂` on two variable indices. -/
-@[ext] structure QuadEq where
+@[ext] private structure QuadEq where
   /-- First variable index. -/
   u : ℕ
   /-- Second variable index. -/
@@ -458,17 +453,17 @@ theorem RangeAvoidanceInstance.dependsOn_of_isTwoLocal (a : RangeAvoidanceInstan
   deriving DecidableEq, Repr
 
 /-- Binary encoding of `QuadEq`. -/
-enc_structure encQuadEq : QuadEq where
+private enc_structure encQuadEq : QuadEq where
   u : encNat, v : encNat, c : encBool, a : encBool, b : encBool, d : encBool
 
 /-- Evaluate a `QuadEq` on an assignment word `x`. -/
-@[expose] def QuadEq.eval (q : QuadEq) (x : List Bool) : Bool :=
+private def QuadEq.eval (q : QuadEq) (x : List Bool) : Bool :=
   let xu := x.getD q.u false
   let xv := x.getD q.v false
   xor (xor (xor q.c (q.a && xu)) (q.b && xv)) (q.d && xu && xv)
 
 /-- Substitute `x_idx := val` into `q`, leaving `u` and `v` unchanged (zero encoding growth). -/
-@[expose] def QuadEq.substVar (idx : ℕ) (val : Bool) (q : QuadEq) : QuadEq :=
+private def QuadEq.substVar (idx : ℕ) (val : Bool) (q : QuadEq) : QuadEq :=
   let q1 : QuadEq :=
     if q.u == idx then
       ⟨q.u, q.v, xor q.c (q.a && val), false, xor q.b (q.d && val), false⟩
@@ -551,7 +546,7 @@ private theorem QuadEq.lock_forces {q : QuadEq} (hd : q.d = true) {x : List Bool
 
 /-- Construct an `n`-bit word with bit `u` set to `bu`, bit `v` set to `bv`, and all others
 `false`. -/
-@[expose] def mkTwoAssign (n u v : ℕ) (bu bv : Bool) : List Bool :=
+private def mkTwoAssign (n u v : ℕ) (bu bv : Bool) : List Bool :=
   (List.range n).map fun i => (decide (i = u) && bu) || (decide (i = v) && bv)
 
 private theorem length_mkTwoAssign (n u v : ℕ) (bu bv : Bool) :
@@ -565,7 +560,7 @@ private theorem getD_mkTwoAssign {n u v i : ℕ} (hi : i < n) (bu bv : Bool) :
   rw [List.getD_eq_getElem _ _ (by simp [hi]), List.getElem_map, List.getElem_range]
 
 /-- Extract the exact `QuadEq` for output wire `o` given its capped backward cone `cone`. -/
-@[expose] def extractQuadEq (n : ℕ) (gates : List (Boolean.Op × List ℕ)) (cone : List ℕ)
+private def extractQuadEq (n : ℕ) (gates : List (Boolean.Op × List ℕ)) (cone : List ℕ)
     (o : ℕ) : QuadEq :=
   if cone.length == 0 then
     ⟨0, 0, evalOutput (List.replicate n false) gates o, false, false, false⟩
@@ -682,7 +677,7 @@ private theorem extractQuadEq_spec {n : ℕ} {gates : List (Boolean.Op × List �
 
 /-- State of the iterative quadratic-locking loop. Fixed-length bit vectors ensure exact
 zero encoding growth across iterations (`length_encLockState_lockStep`). -/
-@[ext] structure LockState where
+@[ext] private structure LockState where
   /-- `isFixed[i] = true` iff input variable `i` has been forced to `fixedVal[i]`. -/
   isFixed : List Bool
   /-- Forced values for input variables. -/
@@ -696,10 +691,10 @@ zero encoding growth across iterations (`length_encLockState_lockStep`). -/
   deriving DecidableEq
 
 /-- Framed list encoding of `QuadEq`. -/
-abbrev encQuadEqList : List QuadEq ↪ List Bool := encList encQuadEq
+private abbrev encQuadEqList : List QuadEq ↪ List Bool := encList encQuadEq
 
 /-- Binary encoding of `LockState`. -/
-enc_structure encLockState : LockState where
+private enc_structure encLockState : LockState where
   isFixed : encBits, fixedVal : encBits, isTarget : encBits, targetVal : encBits,
   eqs : encQuadEqList
 
@@ -1183,7 +1178,7 @@ private theorem xorDot_eq_of_all_false {v : List Bool} (hv : ∀ b ∈ v, b = fa
 
 /-- One row of augmented `𝔽₂` Gaussian elimination: remaining coefficient columns `coeffs`,
 row-combination vector `comb` of length `m_rem`, and pivot flag `used`. -/
-@[ext] structure AugRow where
+@[ext] private structure AugRow where
   /-- Remaining active columns of this row (length decreases by 1 each step). -/
   coeffs : List Bool
   /-- Combination of original rows producing `coeffs` (fixed length `m_rem`). -/
@@ -1193,7 +1188,7 @@ row-combination vector `comb` of length `m_rem`, and pivot flag `used`. -/
   deriving DecidableEq
 
 /-- Binary encoding of `AugRow`. -/
-enc_structure encAugRow : AugRow where
+private enc_structure encAugRow : AugRow where
   coeffs : encBits, comb : encBits, used : encBool
 
 /-- Clear column 0 of row `e` using pivot `p`, leaving already-used rows unchanged in `comb`. -/
@@ -1857,7 +1852,7 @@ private theorem xorDot_single_true (l₁ l₂ : List Bool) (k : ℕ) (val : Bool
         have h := hl2 (r + 1) (by simp; omega)
         simpa using h
 
-private theorem initQuadEqs_spec (a : RangeAvoidanceInstance) (h2 : a.val.IsTwoLocal)
+private theorem initQuadEqs_spec (a : RangeAvoidanceInstance) (h2 : a.val.IsKLocal 2)
     (j : ℕ) (hj : j < a.val.outputLen) :
     let o := a.val.code.2.getD j 0
     let q := (initQuadEqs a.val).getD j ⟨0, 0, false, false, false, false⟩
@@ -1881,7 +1876,7 @@ private theorem initQuadEqs_spec (a : RangeAvoidanceInstance) (h2 : a.val.IsTwoL
   rw [hget]
   exact extractQuadEq_spec hcode ho_lt hcone_le
 
-private theorem lockInv_init (a : RangeAvoidanceInstance) (h2 : a.val.IsTwoLocal) :
+private theorem lockInv_init (a : RangeAvoidanceInstance) (h2 : a.val.IsKLocal 2) :
     LockInv a.val.inputLen a.val.outputLen (initQuadEqs a.val)
       ⟨List.replicate a.val.inputLen false, List.replicate a.val.inputLen false,
         List.replicate a.val.outputLen false, List.replicate a.val.outputLen false,
@@ -1906,7 +1901,7 @@ private theorem lockInv_init (a : RangeAvoidanceInstance) (h2 : a.val.IsTwoLocal
         exact ⟨hu, hv, huv, hrep _ hu, hrep _ hv⟩
       gap := by simp [List.count_replicate, a.property.1] }
 
-private theorem solveTwoLocal_yRem_eq_affine (a : RangeAvoidanceInstance) (h2 : a.val.IsTwoLocal)
+private theorem solveTwoLocal_yRem_eq_affine (a : RangeAvoidanceInstance) (h2 : a.val.IsKLocal 2)
     (hinv : LockInv a.val.inputLen a.val.outputLen (initQuadEqs a.val) (lockFinalState a.val))
     (hno_quad : ∀ j < a.val.outputLen, (lockFinalState a.val).isTarget.getD j false = false →
       ((lockFinalState a.val).eqs.getD j ⟨0, 0, false, false, false, false⟩).d = false)
@@ -2025,7 +2020,7 @@ private theorem solveTwoLocal_yRem_getD (d : RangeAvoidanceData)
 
 /-- **Correctness of `solveTwoLocal`**: for every admitted 2-local `RangeAvoidanceInstance`,
 `solveTwoLocal a.val` solves `RangeAvoidance a`. -/
-theorem solveTwoLocal_rangeAvoidance (a : RangeAvoidanceInstance) (h2 : a.val.IsTwoLocal) :
+theorem solveTwoLocal_rangeAvoidance (a : RangeAvoidanceInstance) (h2 : a.val.IsKLocal 2) :
     RangeAvoidance a (solveTwoLocal a.val) := by
   rw [RangeAvoidance_iff_evalCircuitOutputs]
   obtain ⟨-, hout_len, -⟩ := Circuit.isSome_ofCode_iff.mp a.property.2
@@ -2756,7 +2751,7 @@ polynomial-time algorithm (no oracle) solving Range Avoidance on every admitted 
 theorem exists_twoLocal_avoid_computableInPolyTime :
     ∃ f : RangeAvoidanceInstance → List Bool,
       ComputableInPolyTime f encRangeAvoidance encBits ∧
-      ∀ a : RangeAvoidanceInstance, a.val.IsTwoLocal → RangeAvoidance a (f a) :=
+      ∀ a : RangeAvoidanceInstance, a.val.IsKLocal 2 → RangeAvoidance a (f a) :=
   ⟨fun a => solveTwoLocal a.val,
     computableInPolyTime_solveTwoLocal.comp computableInPolyTime_RangeAvoidanceInstance_val,
     fun a h2 => solveTwoLocal_rangeAvoidance a h2⟩

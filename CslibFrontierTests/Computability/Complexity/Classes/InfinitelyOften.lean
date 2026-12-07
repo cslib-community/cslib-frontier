@@ -12,10 +12,10 @@ import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.List
 
 /-!
-# Tests for `InfinitelyOften`, `InfinitelyOftenPromise`, `SUBEXP`, and `NSUBEXP`
+# Tests for `InfinitelyOften`, `InfinitelyOftenPromise`, and `SUBEXP`
 
 Exercises the slice-inhabitation boundary on `encBool`, concrete infinitely-often agreement and
-promise separation on `encBits`, monotonicity, and `SUBEXP`/`NSUBEXP` membership.
+promise separation on `encBits`, and `SUBEXP` membership.
 -/
 
 public section
@@ -44,12 +44,12 @@ theorem evenLen_mem_InfinitelyOften : evenLen ∈ InfinitelyOften encBits {Set.u
   · simp only [encBits, Function.Embedding.refl_apply] at hx
     simp [evenLen, hx]
 
-/-- `ofSet_mem_InfinitelyOftenPromise` and `InfinitelyOften_mono` on `evenLen`. -/
+/-- `ofSet_mem_InfinitelyOftenPromise` on `evenLen`. -/
 theorem evenLen_mem_InfinitelyOftenPromise :
     PromiseProblem.ofSet evenLen ∈ InfinitelyOftenPromise encBits {Set.univ, ∅} := by
   rw [ofSet_mem_InfinitelyOftenPromise]
-  exact InfinitelyOften_mono (C₁ := {Set.univ})
-    (Set.singleton_subset_iff.mpr (Or.inl rfl)) evenLen_mem_InfinitelyOften
+  obtain ⟨B, hB, hio⟩ := evenLen_mem_InfinitelyOften
+  exact ⟨B, Or.inl hB, hio⟩
 
 /-- `Set.univ` is not in `InfinitelyOften encBits {∅}` because every length slice is inhabited. -/
 theorem univ_not_mem_InfinitelyOften_empty :
@@ -59,17 +59,13 @@ theorem univ_not_mem_InfinitelyOften_empty :
   obtain ⟨n, -, -, hagree⟩ := (frequently_atTop.mp hio) 0
   exact (hagree (List.replicate n false) (by simp [encBits])).mp (Set.mem_univ _)
 
-/-- The empty language belongs to both `SUBEXP encBits` and `NSUBEXP encBits`. -/
-theorem empty_mem_SUBEXP_and_NSUBEXP :
-    (∅ : Set (List Bool)) ∈ SUBEXP encBits ∧ (∅ : Set (List Bool)) ∈ NSUBEXP encBits := by
-  have hsub : (∅ : Set (List Bool)) ∈ SUBEXP encBits := by
-    rw [mem_SUBEXP_iff]
-    intro ε _
-    obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_const (encIn := encBits) (encOut := encBool) false
-    refine ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
-      ⟨Function.const (List Bool) false, ?_, fun _ => by simp⟩⟩
-    simpa only [Nat.zero_mul, Nat.zero_add] using hc
-  refine ⟨hsub, mem_NSUBEXP_iff.mpr fun ε hε => DTIME_subset_NTIME ?_⟩
-  exact (mem_SUBEXP_iff.mp hsub) ε hε
+/-- The empty language belongs to `SUBEXP encBits`. -/
+theorem empty_mem_SUBEXP : (∅ : Set (List Bool)) ∈ SUBEXP encBits := by
+  rw [mem_SUBEXP_iff]
+  intro ε _
+  obtain ⟨c, hc⟩ := computableInTimeAndSpace_of_const (encIn := encBits) (encOut := encBool) false
+  refine ⟨0, c, fun _ => 0, decidableInTimeAndSpace_iff.mpr
+    ⟨Function.const (List Bool) false, ?_, fun _ => by simp⟩⟩
+  simpa only [Nat.zero_mul, Nat.zero_add] using hc
 
 end CslibFrontierTests.Computability.Complexity.Classes.InfinitelyOften

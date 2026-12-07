@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.Classes.QIP.Basic
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
+import CslibFrontier.Foundations.Quantum.DensityMatrix.PurificationOverlap
 
 /-!
 # Purification of QIP Provers and Bounded Workspace Reduction
@@ -56,7 +57,7 @@ public section
 namespace Cslib.Quantum
 
 open Finset Matrix
-open scoped Kronecker InnerProductSpace ComplexOrder MatrixOrder
+open scoped Kronecker InnerProductSpace ComplexOrder
 
 /-! ### Stinespring dilation of CPTP channels -/
 
@@ -152,34 +153,6 @@ section PurifyChannelProver
 variable {m : ℕ} {VReg MReg PReg : Type*}
   [Fintype VReg] [DecidableEq VReg] [Fintype MReg] [DecidableEq MReg]
   [Fintype PReg] [DecidableEq PReg]
-
-/-- Canonical purification of a density matrix `ρ` on `ℂ^ι` into a unit vector on `ℂ^{ι × ι}`
-whose right partial trace recovers `ρ`, built from the positive square root `√ρ`. -/
-private theorem exists_purification {ι : Type*} [Fintype ι]
-    {ρ : Matrix ι ι ℂ} (hρ : IsDensityMatrix ρ) :
-    ∃ ψ : EuclideanSpace ℂ (ι × ι), ‖ψ‖ = 1 ∧ partialTraceRight (pureState ψ) = ρ := by
-  classical
-  let S : Matrix ι ι ℂ := CFC.sqrt ρ
-  have hS_mul : S * S = ρ :=
-    CFC.sqrt_mul_sqrt_self ρ (Matrix.nonneg_iff_posSemidef.mpr hρ.posSemidef)
-  have hS_herm : Sᴴ = S := (CFC.sqrt_nonneg ρ).isSelfAdjoint.star_eq
-  let ψ : EuclideanSpace ℂ (ι × ι) := WithLp.toLp 2 fun p => S p.fst p.snd
-  have hptr : partialTraceRight (pureState ψ) = ρ := by
-    ext i j
-    simp only [partialTraceRight_apply, pureState_apply, ψ]
-    calc ∑ k : ι, S i k * star (S j k)
-        = ∑ k : ι, S i k * Sᴴ k j := rfl
-      _ = (S * Sᴴ) i j := by rw [Matrix.mul_apply]
-      _ = (S * S) i j := by rw [hS_herm]
-      _ = ρ i j := by rw [hS_mul]
-  have hnorm_sq : ‖ψ‖ ^ 2 = 1 := by
-    have htr : ((‖ψ‖ ^ 2 : ℝ) : ℂ) = 1 := by
-      rw [← trace_pureState, ← trace_partialTraceRight, hptr, hρ.trace_eq_one]
-    exact_mod_cast htr
-  have hnorm : ‖ψ‖ = 1 := by
-    have h1 : ‖ψ‖ ^ 2 = (1 : ℝ) ^ 2 := by simpa only [one_pow] using hnorm_sq
-    exact (pow_left_inj₀ (norm_nonneg _) zero_le_one two_ne_zero).mp h1
-  exact ⟨ψ, hnorm, hptr⟩
 
 /-- Reduced density matrix on `(VReg × MReg) × PReg` obtained by tracing out an environment
 register `Env` from a pure state on `(VReg × MReg) × (PReg × Env)`. -/

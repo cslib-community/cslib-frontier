@@ -9,12 +9,13 @@ module
 
 public import Cslib.Computability.Circuit.Boolean.Basic
 public import CslibFrontier.Computability.DecisionTree.Basic
-public import CslibFrontier.Computability.DecisionTree.Composition
 public import CslibFrontier.Computability.DecisionTree.Cost
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.BitString.Basic
 public import Mathlib.Data.Fin.Tuple.Basic
 public import Mathlib.Data.Nat.Log
+
+import CslibFrontier.Computability.DecisionTree.Composition
 
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Fintype.Card
@@ -42,8 +43,7 @@ of [Vyas and Williams][VyasWilliams2023] (ITCS 2023, LIPIcs vol. 251, pp. 99:1�
    `L : Fin M → Fin N → Bool` (uncurried as `fun p => L p.1 p.2`), with exact per-input query count
    `DecisionTree.cost` and worst-case depth `DecisionTree.depth`.
 3. **Greedy minority-bit algorithm (`≤ 2 * M` probes)**
-   (`Cslib.Complexity.MissingString.greedyColsTree`,
-   `Cslib.Complexity.MissingString.greedyMissingTree`):
+   (`Cslib.Complexity.MissingString.greedyMissingTree`):
    iterating over columns, probing all surviving strings, and keeping the minority half yields a
    missing string whenever `M < 2 ^ N` in worst-case depth at most `2 * M` (strictly `≤ 2 * M - 1`
    when `1 ≤ M`).
@@ -71,8 +71,6 @@ of [Vyas and Williams][VyasWilliams2023] (ITCS 2023, LIPIcs vol. 251, pp. 99:1�
 
 * `Cslib.Complexity.MissingString.AvoidsTable`: a length-`N` bit string missing from an
   `M`-row table `L`.
-* `Cslib.Complexity.MissingString.probeColumn`: `DecisionTree (Fin M × Fin N)` subroutine probing a
-  single column across an active row list.
 * `Cslib.Complexity.MissingString.greedyMissingTree`: greedy minority-bit missing-string tree.
 * `Cslib.Complexity.MissingString.blockLen`, `Cslib.Complexity.MissingString.localMissingBitTree`,
   `Cslib.Complexity.MissingString.localMissingString`: `O(K log K)`-probe local missing-string
@@ -202,7 +200,7 @@ private theorem depth_bind_le_of_mem_treeLeaves {ι α β : Type*} (t : Decision
 
 /-- Probe column `col` on every row in `active`, partitioning `active` into
 `(zeros, ones)` in exactly `active.length` queries using canonical `Cslib.DecisionTree`. -/
-@[expose] def probeColumn {M N : ℕ} (col : Fin N) :
+private def probeColumn {M N : ℕ} (col : Fin N) :
     List (Fin M) → DecisionTree (Fin M × Fin N) (List (Fin M) × List (Fin M))
   | [] => .leaf ([], [])
   | j :: rest =>
@@ -210,7 +208,7 @@ private theorem depth_bind_le_of_mem_treeLeaves {ι α β : Type*} (t : Decision
         ((probeColumn col rest).map fun p => (j :: p.1, p.2))
         ((probeColumn col rest).map fun p => (p.1, j :: p.2))
 
-theorem depth_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M)) :
+private theorem depth_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M)) :
     (probeColumn col active).depth = active.length := by
   induction active with
   | nil => rfl
@@ -218,7 +216,7 @@ theorem depth_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M)) :
     simp only [probeColumn, DecisionTree.depth_node, DecisionTree.depth_map, ih, max_self,
       List.length_cons]
 
-theorem eval_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M))
+private theorem eval_probeColumn {M N : ℕ} (col : Fin N) (active : List (Fin M))
     (L : Fin M → Fin N → Bool) :
     (probeColumn col active).eval (fun p => L p.1 p.2) =
       (active.filter fun j => !L j col, active.filter fun j => L j col) := by
@@ -291,17 +289,8 @@ returning `(chosenBits, finalActive)`. -/
         let tail := greedyMinorityRun rest step.2
         (step.1 :: tail.1, tail.2)
 
-theorem length_greedyMinorityRun_fst {α : Type*} (bits : List (α → Bool)) (active : List α) :
-    (greedyMinorityRun bits active).1.length = bits.length := by
-  induction bits generalizing active with
-  | nil => rfl
-  | cons bit rest ih =>
-    simp only [greedyMinorityRun]
-    split_ifs
-    · simp
-    · simp only [List.length_cons, ih]
-
-theorem length_greedyMinorityRun_snd_le {α : Type*} (bits : List (α → Bool)) (active : List α) :
+private theorem length_greedyMinorityRun_snd_le {α : Type*} (bits : List (α → Bool))
+    (active : List α) :
     (greedyMinorityRun bits active).2.length ≤ active.length / 2 ^ bits.length := by
   induction bits generalizing active with
   | nil => simp [greedyMinorityRun]
@@ -316,14 +305,16 @@ theorem length_greedyMinorityRun_snd_le {α : Type*} (bits : List (α → Bool))
       rw [Nat.div_div_eq_div_mul, mul_comm, ← pow_succ] at h3
       simpa only [List.length_cons] using h1.trans h3
 
-theorem greedyMinorityRun_snd_eq_nil_of_lt {α : Type*} (bits : List (α → Bool)) (active : List α)
+private theorem greedyMinorityRun_snd_eq_nil_of_lt {α : Type*} (bits : List (α → Bool))
+    (active : List α)
     (hlt : active.length < 2 ^ bits.length) :
     (greedyMinorityRun bits active).2 = [] := by
   have hle := length_greedyMinorityRun_snd_le bits active
   have hzero : active.length / 2 ^ bits.length = 0 := Nat.div_eq_of_lt hlt
   exact List.eq_nil_of_length_eq_zero (by omega)
 
-theorem mem_greedyMinorityRun_snd_of_agrees {α : Type*} (bits : List (α → Bool)) (active : List α)
+private theorem mem_greedyMinorityRun_snd_of_agrees {α : Type*} (bits : List (α → Bool))
+    (active : List α)
     {a : α} (ha : a ∈ active)
     (hagree : ∀ k (hk : k < bits.length),
       bits[k] a = (greedyMinorityRun bits active).1.getD k false) :
@@ -360,7 +351,7 @@ theorem exists_disagree_greedyMinorityRun {α : Type*} (bits : List (α → Bool
 /-- Greedy minority-bit query tree over an explicit active row list `active` and column list
 `cols`, returning the list of chosen bits (of length `cols.length`). When `active = []`, terminates
 immediately with `0` probes. -/
-@[expose] def greedyColsTree {M N : ℕ} :
+private def greedyColsTree {M N : ℕ} :
     List (Fin N) → List (Fin M) → DecisionTree (Fin M × Fin N) (List Bool)
   | [], _ => .leaf []
   | col :: rest, active =>
@@ -372,7 +363,7 @@ immediately with `0` probes. -/
           let nextActive := if b then p.2 else p.1
           (greedyColsTree rest nextActive).map (b :: ·)
 
-theorem eval_greedyColsTree {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M))
+private theorem eval_greedyColsTree {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M))
     (L : Fin M → Fin N → Bool) :
     (greedyColsTree cols active).eval (fun p => L p.1 p.2) =
       (greedyMinorityRun (cols.map fun c j => L j c) active).1 := by
@@ -441,14 +432,14 @@ private theorem depth_greedyColsTree_aux {M N : ℕ} (cols : List (Fin N)) (acti
         omega
 
 /-- Worst-case probe bound for `greedyColsTree`: at most `2 * active.length` probes. -/
-theorem depth_greedyColsTree_le {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M)) :
+private theorem depth_greedyColsTree_le {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M)) :
     (greedyColsTree cols active).depth ≤ 2 * active.length := by
   have h := depth_greedyColsTree_aux cols active
   split_ifs at h <;> omega
 
 /-- Sharp worst-case probe bound for `greedyColsTree` on non-empty `active`: strictly at most
 `2 * active.length - 1` probes. -/
-theorem depth_greedyColsTree_le_pred {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M))
+private theorem depth_greedyColsTree_le_pred {M N : ℕ} (cols : List (Fin N)) (active : List (Fin M))
     (hne : active ≠ []) :
     (greedyColsTree cols active).depth ≤ 2 * active.length - 1 := by
   have h := depth_greedyColsTree_aux cols active
@@ -460,7 +451,7 @@ theorem depth_greedyColsTree_le_pred {M N : ℕ} (cols : List (Fin N)) (active :
 
 /-- Full greedy minority-bit missing-string query tree on `M` strings of length `N`
 ([Vyas and Williams][VyasWilliams2023]). -/
-@[expose] def greedyMissingTree (M N : ℕ) : DecisionTree (Fin M × Fin N) (Fin N → Bool) :=
+def greedyMissingTree (M N : ℕ) : DecisionTree (Fin M × Fin N) (Fin N → Bool) :=
   (greedyColsTree (List.finRange N) (List.finRange M)).map fun bits i => bits.getD i.val false
 
 /-- Correctness of `greedyMissingTree`: whenever `M < 2 ^ N`, the returned string avoids `L`. -/
@@ -507,10 +498,10 @@ the block-partitioned local `Missing-String` algorithm. -/
 @[expose] def blockLen (K : ℕ) : ℕ :=
   Nat.log 2 (K + 1) + Nat.log 2 (Nat.log 2 (K + 1) + 4) + 4
 
-theorem four_le_blockLen (K : ℕ) : 4 ≤ blockLen K := by
+private theorem four_le_blockLen (K : ℕ) : 4 ≤ blockLen K := by
   unfold blockLen; omega
 
-theorem blockLen_le (K : ℕ) : blockLen K ≤ 2 * (Nat.log 2 (K + 1) + 4) := by
+private theorem blockLen_le (K : ℕ) : blockLen K ≤ 2 * (Nat.log 2 (K + 1) + 4) := by
   unfold blockLen
   have hlog : Nat.log 2 (Nat.log 2 (K + 1) + 4) ≤ Nat.log 2 (K + 1) + 4 :=
     Nat.log_le_self 2 _
@@ -575,7 +566,7 @@ private theorem length_filter_mod_eq_le (M B g : ℕ) :
 
 /-- Each block group has at most `2 * K * blockLen K` rows when `1 ≤ K`, `M ≤ K * N`, and
 `blockLen K ≤ N`. -/
-theorem length_blockGroup_le {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K * N) (hN : blockLen K ≤ N)
+private theorem length_blockGroup_le {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K * N) (hN : blockLen K ≤ N)
     (g : ℕ) :
     (blockGroup M N K g).length ≤ 2 * K * blockLen K := by
   set ℓ := blockLen K
@@ -604,21 +595,21 @@ theorem length_blockGroup_le {M N K : ℕ} (hK : 1 ≤ K) (hM : M ≤ K * N) (hN
   exact h1.trans (Nat.succ_le_of_lt hdiv)
 
 /-- The `blockLen K` column coordinates belonging to block `g`. -/
-@[expose] def blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) : List (Fin N) :=
+private def blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) : List (Fin N) :=
   (List.finRange (blockLen K)).map fun off =>
     ⟨g * blockLen K + off.val, by
       have hoff := off.isLt
       have : (g + 1) * blockLen K = g * blockLen K + blockLen K := by ring
       omega⟩
 
-theorem length_blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) :
+private theorem length_blockCols (N K g : ℕ) (hg : (g + 1) * blockLen K ≤ N) :
     (blockCols N K g hg).length = blockLen K := by
   simp [blockCols]
 
 /-- Local bit-query algorithm for `Missing-String` ([Vyas and Williams][VyasWilliams2023]):
 computes the single output bit at coordinate `i : Fin N` using only rows assigned to
 block `i.val / blockLen K`. -/
-@[expose] def localMissingBitTree (M N K : ℕ) (i : Fin N) :
+def localMissingBitTree (M N K : ℕ) (i : Fin N) :
     DecisionTree (Fin M × Fin N) Bool :=
   let ℓ := blockLen K
   let g := i.val / ℓ
@@ -724,9 +715,6 @@ theorem localMissingBitTree_depth_le_log {M N K : ℕ} (hK : 1 ≤ K) (hM : M �
 /-- Dyadic block length `L(α, β) = 2 ^ dyadicBlockExp α β`. -/
 @[expose] def dyadicBlockLen (α β : ℕ) : ℕ :=
   2 ^ dyadicBlockExp α β
-
-theorem two_le_dyadicBlockExp (α β : ℕ) : 2 ≤ dyadicBlockExp α β := by
-  unfold dyadicBlockExp; omega
 
 /-- Every dyadic block has length strictly exceeding `α + β + 1 + dyadicBlockExp α β`, ensuring
 that `2 ^ (α + β + 1 + r) < 2 ^ (2 ^ r)` candidates per block are completely eliminated by the

@@ -12,8 +12,8 @@ public import CslibFrontier.Computability.Complexity.Problems.RangeAvoidance.Two
 /-!
 # Concrete Boundary Tests for `NC⁰₂-Avoid ∈ FP`
 
-Strict `module` client exercising `QuadEq`, `solveTwoLocal`, `solveTwoLocal_rangeAvoidance`,
-`RangeAvoidanceInstance.dependsOn_of_isTwoLocal`, `computableInPolyTime_solveTwoLocal`, and
+Strict `module` client exercising `solveTwoLocal`, `solveTwoLocal_rangeAvoidance`,
+`RangeAvoidanceInstance.dependsOn_of_isKLocal`, `computableInPolyTime_solveTwoLocal`, and
 `exists_twoLocal_avoid_computableInPolyTime`.
 -/
 
@@ -30,19 +30,14 @@ abbrev andOrNotData : RangeAvoidanceData :=
 /-- Admitted `RangeAvoidanceInstance` wrapping `andOrNotData`. -/
 abbrev andOrNotInst : RangeAvoidanceInstance := ⟨andOrNotData, by decide, by decide⟩
 
-theorem andOrNotData_isTwoLocal : andOrNotData.IsTwoLocal := by
+theorem andOrNotData_isKLocal_two : andOrNotData.IsKLocal 2 := by
   intro o ho
   simp only [List.mem_cons, List.not_mem_nil, or_false] at ho
   rcases ho with rfl | rfl | rfl <;> decide
 
-theorem quadEq_eval_and :
-    (extractQuadEq 2 andOrNotData.code.1 [0, 1] 2).eval [true, false] = false ∧
-      (extractQuadEq 2 andOrNotData.code.1 [0, 1] 2).eval [true, true] = true := by
-  decide
-
 theorem solveTwoLocal_andOrNot_avoids :
     RangeAvoidance andOrNotInst (solveTwoLocal andOrNotInst.val) :=
-  solveTwoLocal_rangeAvoidance andOrNotInst andOrNotData_isTwoLocal
+  solveTwoLocal_rangeAvoidance andOrNotInst andOrNotData_isKLocal_two
 
 theorem api_smoke :
     (∀ j : Fin andOrNotInst.val.outputLen,
@@ -55,8 +50,8 @@ theorem api_smoke :
         Turing.MultiTapeTM.encBits ∧
       (∃ f : RangeAvoidanceInstance → List Bool,
         Turing.MultiTapeTM.ComputableInPolyTime f encRangeAvoidance Turing.MultiTapeTM.encBits ∧
-        ∀ a : RangeAvoidanceInstance, a.val.IsTwoLocal → RangeAvoidance a (f a)) :=
-  ⟨andOrNotInst.dependsOn_of_isTwoLocal andOrNotData_isTwoLocal,
+        ∀ a : RangeAvoidanceInstance, a.val.IsKLocal 2 → RangeAvoidance a (f a)) :=
+  ⟨andOrNotInst.dependsOn_of_isKLocal andOrNotData_isKLocal_two,
     computableInPolyTime_solveTwoLocal, exists_twoLocal_avoid_computableInPolyTime⟩
 
 end CslibFrontierTests.Computability.Complexity.Problems.RangeAvoidance.TwoLocal

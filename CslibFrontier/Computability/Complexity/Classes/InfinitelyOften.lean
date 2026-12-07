@@ -14,10 +14,10 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Order.Filter.AtTopBot.Basic
 
 /-!
-# Infinitely-Often (`io-C`) and Subexponential (`SUBEXP`, `NSUBEXP`) Complexity Classes
+# Infinitely-Often (`io-C`) and Subexponential (`SUBEXP`) Complexity Classes
 
 This lightweight module defines the shared slice-inhabited infinitely-often operators and
-subexponential time classes used across hardness-versus-randomness tradeoffs
+deterministic subexponential time class used across hardness-versus-randomness tradeoffs
 (`CslibFrontier.Computability.Complexity.Classes.BPP.HardnessTradeoffs`,
 `CslibFrontier.Computability.Complexity.Classes.BPP.TargetedHSGRefutation`,
 `CslibFrontier.Computability.Complexity.Classes.Hierarchy.AdviceTime`)
@@ -32,24 +32,20 @@ subexponential time classes used across hardness-versus-randomness tradeoffs
 * `Cslib.Complexity.InfinitelyOftenPromise enc C`: promise problems `Q : PromiseProblem α`
   separated by some `B ∈ C` on all encoded instances of length `n`, for infinitely many lengths `n`
   containing at least one promise instance (`a ∈ Q.yes ∨ a ∈ Q.no`).
-* `Cslib.Complexity.SUBEXP enc` and `Cslib.Complexity.NSUBEXP enc`: deterministic and
-  nondeterministic subexponential time `⋂_{ε > 0} DTIME enc (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊)` and
-  `⋂_{ε > 0} NTIME enc (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊)`.
+* `Cslib.Complexity.SUBEXP enc`: deterministic subexponential time
+  `⋂_{ε > 0} DTIME enc (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊)`.
 
 ## Main definitions
 
 * `Cslib.Complexity.InfinitelyOften`: slice-inhabited infinitely-often agreement class `io-C`.
 * `Cslib.Complexity.InfinitelyOftenPromise`: slice-inhabited infinitely-often promise separation.
-* `Cslib.Complexity.SUBEXP`, `Cslib.Complexity.NSUBEXP`: deterministic and nondeterministic
-  subexponential time classes.
+* `Cslib.Complexity.SUBEXP`: deterministic subexponential time class.
 
 ## Main results
 
 * `Cslib.Complexity.ofSet_mem_InfinitelyOftenPromise`: on decision problems,
   `InfinitelyOftenPromise` agrees with `InfinitelyOften`.
-* `Cslib.Complexity.InfinitelyOften_mono`: monotonicity of `InfinitelyOften` in the base class.
-* `Cslib.Complexity.mem_SUBEXP_iff`, `Cslib.Complexity.mem_NSUBEXP_iff`: intersection
-  characterizations of `SUBEXP` and `NSUBEXP`.
+* `Cslib.Complexity.mem_SUBEXP_iff`: intersection characterization of `SUBEXP`.
 
 ## References
 
@@ -97,29 +93,14 @@ theorem ofSet_mem_InfinitelyOftenPromise {α : Type*} {enc : α ↪ List Bool} {
   refine and_congr ?_ (forall_congr' fun a => imp_congr_right fun _ => by tauto)
   exact exists_congr fun a => by simp [Classical.em]
 
-/-- `InfinitelyOften` is monotone in the base class `C`. -/
-theorem InfinitelyOften_mono {α : Type*} {enc : α ↪ List Bool} {C₁ C₂ : Set (Set α)}
-    (h : C₁ ⊆ C₂) : InfinitelyOften enc C₁ ⊆ InfinitelyOften enc C₂ :=
-  fun _ ⟨B, hB, hio⟩ => ⟨B, h hB, hio⟩
-
 /-- **Deterministic subexponential time `SUBEXP`**:
 `⋂_{ε > 0} DTIME enc (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊)` [AroraBarak09]. -/
 @[expose] noncomputable def SUBEXP {α : Type*} (enc : α ↪ List Bool) : Set (Set α) :=
   ⋂ (ε : ℝ), ⋂ (_ : 0 < ε), DTIME enc fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊
 
-/-- **Nondeterministic subexponential time `NSUBEXP`**:
-`⋂_{ε > 0} NTIME enc (fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊)` [AroraBarak09]. -/
-@[expose] noncomputable def NSUBEXP {α : Type*} (enc : α ↪ List Bool) : Set (Set α) :=
-  ⋂ (ε : ℝ), ⋂ (_ : 0 < ε), NTIME enc fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊
-
 /-- Membership characterization for `SUBEXP`. -/
 theorem mem_SUBEXP_iff {α : Type*} {enc : α ↪ List Bool} {A : Set α} :
     A ∈ SUBEXP enc ↔ ∀ ε : ℝ, 0 < ε → A ∈ DTIME enc fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
   simp only [SUBEXP, Set.mem_iInter]
-
-/-- Membership characterization for `NSUBEXP`. -/
-theorem mem_NSUBEXP_iff {α : Type*} {enc : α ↪ List Bool} {A : Set α} :
-    A ∈ NSUBEXP enc ↔ ∀ ε : ℝ, 0 < ε → A ∈ NTIME enc fun n => 2 ^ ⌈(n : ℝ) ^ ε⌉₊ := by
-  simp only [NSUBEXP, Set.mem_iInter]
 
 end Cslib.Complexity

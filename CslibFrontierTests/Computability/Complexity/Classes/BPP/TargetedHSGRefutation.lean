@@ -13,72 +13,48 @@ import CslibFrontier.Computability.Complexity.Classes.BPP.TargetedHSGRefutation
 # Tests for `Classes.BPP.TargetedHSGRefutation`
 
 Strict `module` client checks exercising the Chen–Tell–Williams three-way equivalence,
-prefix-density queries and promise instances, concrete targeted-HSG / witness-refuter witnesses
-and non-witnesses, and infinitely-often targeted-HSG derandomization.
+concrete targeted-HSG / witness-refuter witnesses and non-witnesses on non-trivial random-bit
+predicates, and infinitely-often targeted-HSG derandomization.
 -/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.BPP.TargetedHSGRefutation
 
 open Cslib.Complexity Turing.MultiTapeTM
 
-/-! ### Prefix-density query round-trip, suffix counts, and promise instances -/
+/-! ### Concrete targeted-HSG, witness-refuter, and non-witness checks -/
 
+/-- On a 1-random-bit predicate accepting iff the first random bit is `true` (exact `1 / 2`
+acceptance density on every input), `[[true]]` is a targeted HSG (and hence frequently targeted),
+while `[[false]]` is not. -/
 example :
-    let q : PrefixDensityQuery := ⟨[true, false], [true], 2⟩
-    prefixDensityQueryDecoder.decode (encPrefixDensityQuery q) = q :=
-  prefixDensityQueryDecoder.decode_enc _
+    let V : List Bool × List Bool → Bool := fun p => p.2.headD false
+    IsTargetedHSG (Polynomial.C 1) V (fun _ => [[true]]) ∧
+      IsFrequentlyTargetedHSG (Polynomial.C 1) V (fun _ => [[true]]) ∧
+      ¬ IsTargetedHSG (Polynomial.C 1) V (fun _ => [[false]]) := by
+  intro V
+  have hhit : IsTargetedHSG (Polynomial.C 1) V (fun _ => [[true]]) :=
+    ⟨ComputableInPolyTime.const [[true]], fun _ r hr => by simp_all,
+      fun _ _ => ⟨[true], by simp, rfl⟩⟩
+  refine ⟨hhit, hhit.isFrequentlyTargetedHSG, ?_⟩
+  rintro ⟨_, _, h⟩
+  have hacc : acceptCount V [] 1 = 1 := by decide
+  obtain ⟨r, hr, hV⟩ := h [] (by simp [hacc])
+  simp only [List.mem_singleton] at hr
+  subst hr
+  simp [V] at hV
 
-example : encPrefixDensityQuery ⟨[true], [], 0⟩ ≠ encPrefixDensityQuery ⟨[true], [], 1⟩ := by
-  intro h
-  have := encPrefixDensityQuery.injective h
-  cases this
-
+/-- On the same 1-random-bit predicate, outputting `[true]` is a valid witness refuter, whereas
+outputting `[false]` fails to refute. -/
 example :
-    suffixAcceptCount (fun p : List Bool × List Bool => p.2.headD false) [] [true] 1 = 2 ∧
-    suffixAcceptCount (fun p : List Bool × List Bool => p.2.headD false) [] [false] 1 = 0 ∧
-    suffixAcceptCount (fun p : List Bool × List Bool => p.2.headD false) [] [] 2 = 2 := by
-  decide
-
-example :
-    encPrefixDensityQuery ⟨[], [true], 0⟩ ∈
-      (prefixDensityPromise (Polynomial.C 2)
-        (fun p : List Bool × List Bool => p.2.headD false)).yes ∧
-    encPrefixDensityQuery ⟨[], [false], 0⟩ ∈
-      (prefixDensityPromise (Polynomial.C 2)
-        (fun p : List Bool × List Bool => p.2.headD false)).no := by
-  constructor
-  · refine ⟨⟨[], [true], 0⟩, rfl, by simp, by simp, ?_⟩
-    simp only [Polynomial.eval_C]
-    decide
-  · refine ⟨⟨[], [false], 0⟩, rfl, by simp, by simp, ?_⟩
-    simp only [Polynomial.eval_C]
-    decide
-
-example :
-    prefixDensityPromise (Polynomial.C 2) (fun _ : List Bool × List Bool => true) ∈
-      PromiseBPP encBits :=
-  prefixDensityPromise_mem_PromiseBPP (Polynomial.C 2) (ComputableInPolyTime.const true)
-
-/-! ### Concrete targeted-HSG, refuter, and non-witness checks -/
-
-example : IsTargetedHSG 0 (fun _ => true) (fun _ => [[]]) ∧
-    IsFrequentlyTargetedHSG 0 (fun _ => true) (fun _ => [[]]) := by
-  have h : IsTargetedHSG 0 (fun _ => true) (fun _ => [[]]) :=
-    ⟨ComputableInPolyTime.const [[]], fun _ r hr => by simp_all,
-      fun _ _ => ⟨[], by simp, rfl⟩⟩
-  exact ⟨h, h.isFrequentlyTargetedHSG⟩
-
-example : ¬ IsTargetedHSG 0 (fun _ => true) (fun _ => []) := by
-  rintro ⟨_, _, hhit⟩
-  have hacc : acceptCount (fun _ : List Bool × List Bool => true) ([] : List Bool) 0 = 1 := by
-    decide
-  obtain ⟨r, hr, _⟩ := hhit [] (by simp [hacc])
-  cases hr
-
-example : IsWitnessRefuter 0 (fun _ => true) (fun _ => []) ∧
-    RefutesGenerator 0 Prod.snd (fun _ => true) (fun _ => []) :=
-  ⟨⟨ComputableInPolyTime.const [], fun _ _ => ⟨by simp, rfl⟩⟩,
-    ⟨ComputableInPolyTime.const [], fun _ _ => ⟨⟨[], by simp, rfl⟩, rfl⟩⟩⟩
+    let V : List Bool × List Bool → Bool := fun p => p.2.headD false
+    IsWitnessRefuter (Polynomial.C 1) V (fun _ => [true]) ∧
+      ¬ IsWitnessRefuter (Polynomial.C 1) V (fun _ => [false]) := by
+  intro V
+  refine ⟨⟨ComputableInPolyTime.const [true], fun _ _ => ⟨by simp, rfl⟩⟩, ?_⟩
+  rintro ⟨_, href⟩
+  have hacc : acceptCount V [] 1 = 1 := by decide
+  obtain ⟨_, hV⟩ := href [] (by simp [hacc])
+  simp [V] at hV
 
 /-! ### Main equivalence and infinitely-often endpoints -/
 
@@ -94,8 +70,10 @@ example : (PromiseBPP encBits ⊆ PromiseP encBits ↔ TargetedHSGExists) ∧
     (TargetedHSGExists ↔ SingleWitnessRefuterExists) :=
   PromiseBPP_subset_PromiseP_iff_targetedHSG_iff_refutation
 
-example (h : FrequentlyTargetedHSGExists) {A : Set (List Bool)} (hA : A ∈ RP encBits) :
-    A ∈ InfinitelyOften encBits (P encBits) :=
-  RP_subset_InfinitelyOften_P_of_isFrequentlyTargetedHSG h hA
+example (h : FrequentlyTargetedHSGExists) :
+    (∅ : Set (List Bool)) ∈ InfinitelyOften encBits (P encBits) := by
+  have hempty : (∅ : Set (List Bool)) ∈ RP encBits :=
+    ⟨0, fun _ => false, ComputableInPolyTime.const false, fun _ => by simp⟩
+  exact RP_subset_InfinitelyOften_P_of_isFrequentlyTargetedHSG h hempty
 
 end CslibFrontierTests.Computability.Complexity.Classes.BPP.TargetedHSGRefutation

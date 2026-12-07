@@ -10,16 +10,45 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Quantum.Bipartite
 public import CslibFrontier.Foundations.Quantum.DensityMatrix
+public import CslibFrontier.Foundations.Quantum.Register
 public import CslibFrontier.Computability.Circuit.Quantum.Basic
 import CslibFrontier.Foundations.Quantum.DensityMatrix.PartialTracePairing
-import CslibFrontier.Foundations.LinearAlgebra.Matrix.Polar
+import CslibFrontier.Foundations.LinearAlgebra.Matrix.PolarDecomposition
 
 /-!
-# Quantum Interactive Proof Verifiers and Prover Models
+# Finite-Dimensional Quantum Interactive Proof Verifiers and Prover Models
 
-This module defines finite-dimensional `m`-message quantum interactive proof (`QIP`) verifiers,
-both purified unitary provers and general completely-positive trace-preserving (`CPTP`) channel
-provers, and their optimal acceptance probabilities ([KitaevWatrous2000], [Watrous2008]).
+This module defines single-instance, finite-dimensional `m`-message quantum interactive proof
+(`QIP`) verifiers, both purified unitary provers and general completely-positive trace-preserving
+(`CPTP`) channel provers, and their optimal acceptance probabilities ([KitaevWatrous2000],
+[Watrous2008]).
+
+## Relationship to uniform circuit-family `QIP` and Kraus-channel APIs
+
+* **Finite-dimensional value model vs. uniform complexity classes:**
+  `CslibFrontier.Computability.Complexity.Classes.QIP` defines the uniform complexity classes
+  `Cslib.Complexity.PromiseQIP` and `Cslib.Complexity.QIP` over polynomial-time generated qubit
+  circuit families `Cslib.Quantum.UniformInteractiveVerifier`
+  (`CslibFrontier.Computability.Circuit.Quantum.Interactive`, with `QMA ⊆ QIP` in
+  `CslibFrontier.Computability.Complexity.Classes.QIP.QMA`). By contrast, this module and its
+  companions (`QIP.Purification`, `QIP.Parallelization`, `QIP.Amplification`) model a **single
+  fixed instance** over arbitrary finite-dimensional Hilbert spaces `VReg`, `MReg`, `PReg` and
+  arbitrary unitary / CPTP operations without a fixed universal gate set or polynomial-time
+  uniformity constraint. Fixing an input `x` of a `UniformInteractiveVerifier` induces a
+  finite-dimensional verifier on `VReg = BitString (V.privateWidth x.length)`,
+  `MReg = BitString (V.messageWidth x.length)`; the Kitaev–Watrous purification, `m`-to-`3`
+  parallelization, and SDP parallel-repetition theorems operate directly on these single-instance
+  optimal acceptance values.
+* **Bundled `CPTPChannel` vs. unbundled Kraus families:**
+  `CslibFrontier.Foundations.Quantum.DensityMatrix` (`partialTraceLeft_kraus`),
+  `CslibFrontier.Foundations.Quantum.DensityMatrix.TraceDistanceDataProcessing`
+  (`traceDistance_kraus_le`), and `CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme`
+  (`ErrorCorrection.krausApply`, `ErrorCorrection.IsCPTP`) work with unbundled Kraus families
+  indexed by an arbitrary ambient type. `CPTPChannel` here packages a finite `Fin krausCount`-
+  indexed Kraus family as a first-class data structure in a fixed universe so that `ChannelProver`
+  can quantify over arbitrary prover channels at each round without universe polymorphism issues
+  and `stinespring_dilation` (`QIP.Purification`) can use `Fin Φ.krausCount` directly as the finite
+  ancilla register.
 
 An `m`-message verifier (`Cslib.Quantum.QIPVerifier`) operates on a finite verifier private
 register `VReg` and message register `MReg` via `m / 2 + 1` unitary transformations
@@ -32,7 +61,7 @@ In both cases the verifier accepts when measuring `VReg` yields an outcome in `a
 
 ## Main definitions
 
-* `Cslib.Quantum.CPTPChannel`: finite Kraus-operator representation of a CPTP quantum channel.
+* `Cslib.Quantum.CPTPChannel`: finite `Fin`-indexed Kraus representation of a CPTP channel.
 * `Cslib.Quantum.QIPVerifier`: an `m`-message finite-dimensional quantum interactive verifier.
 * `Cslib.Quantum.UnitaryProver`: a purified unitary prover strategy.
 * `Cslib.Quantum.ChannelProver`: a general CPTP-channel prover strategy.
@@ -68,52 +97,24 @@ section LinearAlgebraHelpers
 variable {ι κ τ : Type*} [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ]
   [Fintype τ] [DecidableEq τ]
 
-/-- Kronecker product of two unitary matrices as an element of `unitaryGroup (ι × κ) ℂ`. -/
-@[expose] noncomputable def kronUnitary (U : unitaryGroup ι ℂ) (V : unitaryGroup κ ℂ) :
-    unitaryGroup (ι × κ) ℂ :=
-  ⟨(U : Matrix ι ι ℂ) ⊗ₖ (V : Matrix κ κ ℂ), kronecker_mem_unitary U.property V.property⟩
-
-/-- Reindexing a unitary matrix along a basis equivalence `e : ι ≃ κ`. -/
-@[expose] noncomputable def reindexUnitary (e : ι ≃ κ) (U : unitaryGroup ι ℂ) :
-    unitaryGroup κ ℂ :=
-  ⟨(U : Matrix ι ι ℂ).submatrix e.symm e.symm,
-    submatrix_equiv_mem_unitary.mpr U.property⟩
-
-@[simp] theorem kronUnitary_coe (U : unitaryGroup ι ℂ) (V : unitaryGroup κ ℂ) :
-    ((kronUnitary U V : unitaryGroup (ι × κ) ℂ) : Matrix (ι × κ) (ι × κ) ℂ) =
-      (U : Matrix ι ι ℂ) ⊗ₖ (V : Matrix κ κ ℂ) := rfl
-
-@[simp] theorem reindexUnitary_coe (e : ι ≃ κ) (U : unitaryGroup ι ℂ) :
-    ((reindexUnitary e U : unitaryGroup κ ℂ) : Matrix κ κ ℂ) =
-      (U : Matrix ι ι ℂ).submatrix e.symm e.symm := rfl
-
-theorem kronUnitary_mul (U₁ U₂ : unitaryGroup ι ℂ) (V₁ V₂ : unitaryGroup κ ℂ) :
-    kronUnitary (U₁ * U₂) (V₁ * V₂) = kronUnitary U₁ V₁ * kronUnitary U₂ V₂ := by
-  apply Subtype.ext
-  simp only [kronUnitary_coe, Submonoid.coe_mul, mul_kronecker_mul]
-
-theorem kronUnitary_one : kronUnitary (1 : unitaryGroup ι ℂ) (1 : unitaryGroup κ ℂ) = 1 := by
-  apply Subtype.ext
-  simp only [kronUnitary_coe, OneMemClass.coe_one, one_kronecker_one]
-
-theorem kronUnitary_star (U : unitaryGroup ι ℂ) (V : unitaryGroup κ ℂ) :
+private theorem kronUnitary_star (U : unitaryGroup ι ℂ) (V : unitaryGroup κ ℂ) :
     star (kronUnitary U V) = kronUnitary (star U) (star V) := by
   apply Subtype.ext
   change ((U : Matrix ι ι ℂ) ⊗ₖ (V : Matrix κ κ ℂ))ᴴ = _
   simp only [conjTranspose_kronecker, kronUnitary_coe]
   rfl
 
-theorem reindexUnitary_mul (e : ι ≃ κ) (U V : unitaryGroup ι ℂ) :
+private theorem reindexUnitary_mul (e : ι ≃ κ) (U V : unitaryGroup ι ℂ) :
     reindexUnitary e (U * V) = reindexUnitary e U * reindexUnitary e V := by
   apply Subtype.ext
   simp only [reindexUnitary_coe, Submonoid.coe_mul, submatrix_mul_equiv]
 
-theorem reindexUnitary_one (e : ι ≃ κ) :
+private theorem reindexUnitary_one (e : ι ≃ κ) :
     reindexUnitary e (1 : unitaryGroup ι ℂ) = 1 := by
   apply Subtype.ext
   simp only [reindexUnitary_coe, OneMemClass.coe_one, submatrix_one_equiv]
 
-theorem reindexUnitary_star (e : ι ≃ κ) (U : unitaryGroup ι ℂ) :
+private theorem reindexUnitary_star (e : ι ≃ κ) (U : unitaryGroup ι ℂ) :
     star (reindexUnitary e U) = reindexUnitary e (star U) := by
   apply Subtype.ext
   ext i j
@@ -151,32 +152,6 @@ theorem unitaryRight_star (U : unitaryGroup (κ × τ) ℂ) :
     star (unitaryRight (ι := ι) U) = unitaryRight (star U) := by
   simp only [unitaryRight, reindexUnitary_star, kronUnitary_star, star_one]
 
-omit [DecidableEq ι] [DecidableEq κ] in
-/-- Basis-reindexing linear isometry equivalence `ℂ^ι ≃ₗᵢ[ℂ] ℂ^κ` induced by `e : ι ≃ κ`. -/
-@[expose] noncomputable def reindexVec (e : ι ≃ κ) :
-    EuclideanSpace ℂ ι ≃ₗᵢ[ℂ] EuclideanSpace ℂ κ where
-  toFun ψ := WithLp.toLp 2 fun k => ψ.ofLp (e.symm k)
-  invFun φ := WithLp.toLp 2 fun i => φ.ofLp (e i)
-  left_inv ψ := by ext i; simp
-  right_inv φ := by ext k; simp
-  map_add' ψ₁ ψ₂ := by ext k; simp
-  map_smul' c ψ := by ext k; simp
-  norm_map' ψ := by
-    have hsq : ‖(WithLp.toLp 2 fun k => ψ.ofLp (e.symm k) : EuclideanSpace ℂ κ)‖ ^ 2 =
-        ‖ψ‖ ^ 2 := by
-      rw [EuclideanSpace.norm_sq_eq, EuclideanSpace.norm_sq_eq]
-      exact e.symm.sum_comp fun i => ‖ψ.ofLp i‖ ^ 2
-    exact (pow_left_inj₀ (norm_nonneg _) (norm_nonneg _) two_ne_zero).mp hsq
-
-omit [DecidableEq ι] [DecidableEq κ] in
-@[simp] theorem reindexVec_apply (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι) (k : κ) :
-    (reindexVec e ψ).ofLp k = ψ.ofLp (e.symm k) := rfl
-
-@[simp] theorem reindexVec_ket (e : ι ≃ κ) (i : ι) :
-    reindexVec e (ket i) = ket (e i) := by
-  ext k
-  simp only [reindexVec_apply, ket_apply, Equiv.symm_apply_eq]
-
 theorem unitaryEquiv_reindexUnitary (e : ι ≃ κ) (U : unitaryGroup ι ℂ)
     (ψ : EuclideanSpace ℂ κ) :
     unitaryEquiv (reindexUnitary e U) ψ =
@@ -190,7 +165,7 @@ theorem unitaryEquiv_reindexUnitary (e : ι ≃ κ) (U : unitaryGroup ι ℂ)
     (sum_congr rfl fun i _ => by simp)
 
 omit [Fintype ι] [DecidableEq ι] [Fintype κ] [DecidableEq κ] in
-theorem pureState_prodState (u : EuclideanSpace ℂ ι) (v : EuclideanSpace ℂ κ) :
+private theorem pureState_prodState (u : EuclideanSpace ℂ ι) (v : EuclideanSpace ℂ κ) :
     pureState (prodState u v) = pureState u ⊗ₖ pureState v := by
   ext ⟨i, k⟩ ⟨i', k'⟩
   simp only [pureState_apply, prodState_apply, kroneckerMap_apply, star_mul']
@@ -218,7 +193,7 @@ theorem unitaryEquiv_pureState (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace �
   ring
 
 omit [DecidableEq ι] [DecidableEq κ] in
-theorem pureState_reindexVec (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι) :
+private theorem pureState_reindexVec (e : ι ≃ κ) (ψ : EuclideanSpace ℂ ι) :
     pureState (reindexVec e ψ) = (pureState ψ).submatrix e.symm e.symm := by
   ext k k'
   simp only [pureState_apply, reindexVec_apply, submatrix_apply]
@@ -228,29 +203,6 @@ theorem unitaryEquiv_star_eq_symm (U : unitaryGroup ι ℂ) (ψ : EuclideanSpace
   apply (unitaryEquiv U).injective
   have hmul : U * star U = 1 := Subtype.ext (mem_unitaryGroup_iff.mp U.property)
   rw [LinearIsometryEquiv.apply_symm_apply, ← unitaryEquiv_mul, hmul, unitaryEquiv_one]
-
-omit [Fintype ι] in
-/-- Orthogonal projection matrix onto a subset `S` of basis states. -/
-@[expose] def projSubset (S : Finset ι) : Matrix ι ι ℂ :=
-  diagonal fun i => if i ∈ S then 1 else 0
-
-omit [Fintype ι] in
-theorem isHermitian_projSubset (S : Finset ι) : (projSubset S).IsHermitian := by
-  ext i j
-  simp only [projSubset, conjTranspose_apply, diagonal_apply]
-  by_cases h : i = j
-  · subst h; split_ifs <;> simp
-  · simp [h, Ne.symm h]
-
-theorem projSubset_mul_self (S : Finset ι) : projSubset S * projSubset S = projSubset S := by
-  ext i j
-  simp only [projSubset, diagonal_mul_diagonal, diagonal_apply]
-  split_ifs <;> simp
-
-omit [Fintype ι] in
-theorem posSemidef_projSubset (S : Finset ι) : (projSubset S).PosSemidef := by
-  refine Matrix.posSemidef_diagonal_iff.mpr fun i => ?_
-  split_ifs <;> simp
 
 /-- Acceptance probability of a pure joint state `ψ` on `(V × M) × P` when measuring `V` against
 `acc`. -/
@@ -265,12 +217,12 @@ against `acc`. -/
   (((projSubset acc ⊗ₖ (1 : Matrix κ κ ℂ)) ⊗ₖ (1 : Matrix τ τ ℂ)) * ρ).trace.re
 
 omit [DecidableEq κ] [DecidableEq τ] in
-theorem acceptProbVec_nonneg (acc : Finset ι) (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) :
+private theorem acceptProbVec_nonneg (acc : Finset ι) (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) :
     0 ≤ acceptProbVec acc ψ :=
   measureProb_nonneg _ _
 
 omit [DecidableEq κ] [DecidableEq τ] in
-theorem acceptProbVec_le_norm_sq (acc : Finset ι) (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) :
+private theorem acceptProbVec_le_norm_sq (acc : Finset ι) (ψ : EuclideanSpace ℂ ((ι × κ) × τ)) :
     acceptProbVec acc ψ ≤ ‖ψ‖ ^ 2 := by
   unfold acceptProbVec
   simpa only [measureProb_univ] using measureProb_le_measureProb_univ ψ _
@@ -319,18 +271,6 @@ theorem acceptProbDensity_eq_partialTrace (acc : Finset ι)
   unfold acceptProbDensity
   rw [trace_kronecker_one_mul, trace_kronecker_one_mul]
 
-omit [DecidableEq κ] in
-private theorem isometry_matrix_of_orthonormal {α : Type*} [DecidableEq α]
-    (v : α → EuclideanSpace ℂ κ) (hv : ∀ k l, ⟪v k, v l⟫_ℂ = if k = l then 1 else 0) :
-    let M : Matrix κ α ℂ := fun q k => (v k).ofLp q
-    Mᴴ * M = 1 := by
-  intro M
-  ext k l
-  simp only [Matrix.mul_apply, conjTranspose_apply, Matrix.one_apply]
-  rw [← hv k l, PiLp.inner_apply]
-  refine sum_congr rfl fun q _ => ?_
-  simp only [M, RCLike.inner_apply, Complex.star_def, mul_comm]
-
 /-- Any two finite families of vectors in `ℂ^κ` with identical Gram matrices are mapped to one
 another by a unitary matrix in `unitaryGroup κ ℂ`. -/
 theorem exists_unitary_of_inner_eq {α : Type*} [Finite α]
@@ -339,76 +279,21 @@ theorem exists_unitary_of_inner_eq {α : Type*} [Finite α]
     ∃ U : unitaryGroup κ ℂ, ∀ i, unitaryEquiv U (u i) = w i := by
   classical
   have : Fintype α := Fintype.ofFinite α
-  let Su : Submodule ℂ (EuclideanSpace ℂ κ) := Submodule.span ℂ (Set.range u)
-  let bu := stdOrthonormalBasis ℂ Su
-  have hcoeff : ∀ k : Fin (Module.finrank ℂ Su),
-      ∃ c : α → ℂ, (bu k : EuclideanSpace ℂ κ) = ∑ i, c i • u i := fun k => by
-    obtain ⟨f, hf⟩ := Finsupp.mem_span_range_iff_exists_finsupp.mp (bu k).property
-    exact ⟨fun i => f i,
-      hf.symm.trans (Finsupp.sum_fintype f (fun i a => a • u i) fun _ => zero_smul ℂ _)⟩
-  choose coeff hcoeff_eq using hcoeff
-  let bu_ext : Fin (Module.finrank ℂ Su) → EuclideanSpace ℂ κ :=
-    fun k => (bu k : EuclideanSpace ℂ κ)
-  let bw_vec : Fin (Module.finrank ℂ Su) → EuclideanSpace ℂ κ := fun k => ∑ i, coeff k i • w i
-  have hbu_orth : ∀ k l, ⟪bu_ext k, bu_ext l⟫_ℂ = if k = l then 1 else 0 :=
-    orthonormal_iff_ite.mp bu.orthonormal
-  have hinner_bw (k l : Fin (Module.finrank ℂ Su)) :
-      ⟪bw_vec k, bw_vec l⟫_ℂ = if k = l then 1 else 0 := by
-    rw [← hbu_orth k l, show bu_ext k = ∑ i, coeff k i • u i from hcoeff_eq k,
-      show bu_ext l = ∑ i, coeff l i • u i from hcoeff_eq l]
-    simp only [bw_vec, sum_inner, inner_sum, inner_smul_left, inner_smul_right, hinner]
-  let M_u : Matrix κ (Fin (Module.finrank ℂ Su)) ℂ := fun q k => (bu_ext k).ofLp q
-  let M_w : Matrix κ (Fin (Module.finrank ℂ Su)) ℂ := fun q k => (bw_vec k).ofLp q
-  have hdim_le : Module.finrank ℂ Su ≤ Fintype.card κ := by
-    simpa only [finrank_euclideanSpace] using Submodule.finrank_le Su
-  let jEmb : Fin (Module.finrank ℂ Su) → κ :=
-    fun k => (Fintype.equivFin κ).symm ⟨k.val, lt_of_lt_of_le k.isLt hdim_le⟩
-  have hjEmb : Function.Injective jEmb := fun a b hab =>
-    Fin.ext (congrArg (Fin.val : Fin (Fintype.card κ) → ℕ)
-      ((Fintype.equivFin κ).symm.injective hab))
-  obtain ⟨Uu, hUu, hUu_col⟩ := Matrix.exists_unitary_extension M_u
-    (isometry_matrix_of_orthonormal bu_ext hbu_orth) hjEmb
-  obtain ⟨Uw, hUw, hUw_col⟩ := Matrix.exists_unitary_extension M_w
-    (isometry_matrix_of_orthonormal bw_vec hinner_bw) hjEmb
-  let U : unitaryGroup κ ℂ := ⟨Uw, hUw⟩ * star ⟨Uu, hUu⟩
-  refine ⟨U, fun i => ?_⟩
-  have hui_eq : u i = ∑ k, ⟪bu_ext k, u i⟫_ℂ • bu_ext k := by
-    simpa [bu_ext] using
-      (congrArg Subtype.val (bu.sum_repr' ⟨u i, Submodule.subset_span (Set.mem_range_self i)⟩)).symm
-  have hU_on_bu (k : Fin (Module.finrank ℂ Su)) : unitaryEquiv U (bu_ext k) = bw_vec k := by
-    have h1 : unitaryEquiv ⟨Uu, hUu⟩ (ket (jEmb k)) = bu_ext k := by
-      ext q
-      simp [unitaryEquiv_apply, Matrix.mulVec, dotProduct, hUu_col q k, M_u]
-    have h2 : unitaryEquiv ⟨Uw, hUw⟩ (ket (jEmb k)) = bw_vec k := by
-      ext q
-      simp [unitaryEquiv_apply, Matrix.mulVec, dotProduct, hUw_col q k, M_w]
-    rw [← h1, unitaryEquiv_mul, unitaryEquiv_star_eq_symm, LinearIsometryEquiv.symm_apply_apply, h2]
-  have hUw_eq : unitaryEquiv U (u i) = ∑ k, ⟪bu_ext k, u i⟫_ℂ • bw_vec k := by
-    conv_lhs => rw [hui_eq]
-    simp only [map_sum, map_smul, hU_on_bu]
-  rw [hUw_eq]
-  have hinner_bu_bw (k : Fin (Module.finrank ℂ Su)) : ⟪bu_ext k, u i⟫_ℂ = ⟪bw_vec k, w i⟫_ℂ := by
-    rw [show bu_ext k = ∑ j, coeff k j • u j from hcoeff_eq k]
-    simp only [bw_vec, sum_inner, inner_smul_left, hinner]
-  have hsum_norm :
-      ∑ k, (starRingEnd ℂ) ⟪bu_ext k, u i⟫_ℂ * ⟪bu_ext k, u i⟫_ℂ = ⟪u i, u i⟫_ℂ := by
-    conv_rhs => rw [hui_eq]
-    simp only [sum_inner, inner_sum, inner_smul_left, inner_smul_right, hbu_orth, mul_ite, mul_one,
-      mul_zero, Finset.sum_ite_eq', mem_univ, ite_true]
-    exact sum_congr rfl fun k _ => mul_comm _ _
-  have hcross1 : ⟪∑ k, ⟪bu_ext k, u i⟫_ℂ • bw_vec k, w i⟫_ℂ = ⟪u i, u i⟫_ℂ := by
-    simp only [sum_inner, inner_smul_left, ← hinner_bu_bw, hsum_norm]
-  have hcross2 : ⟪w i, ∑ k, ⟪bu_ext k, u i⟫_ℂ • bw_vec k⟫_ℂ = ⟪u i, u i⟫_ℂ := by
-    rw [← inner_conj_symm, hcross1, inner_self_conj]
-  have hself :
-      ⟪∑ k, ⟪bu_ext k, u i⟫_ℂ • bw_vec k, ∑ l, ⟪bu_ext l, u i⟫_ℂ • bw_vec l⟫_ℂ = ⟪u i, u i⟫_ℂ := by
-    simp only [sum_inner, inner_sum, inner_smul_left, inner_smul_right, hinner_bw, mul_ite, mul_one,
-      mul_zero, Finset.sum_ite_eq', mem_univ, ite_true]
-    rw [← hsum_norm]
-    exact sum_congr rfl fun k _ => mul_comm _ _
-  refine sub_eq_zero.mp ((inner_self_eq_zero (𝕜 := ℂ)).mp ?_)
-  rw [inner_sub_left, inner_sub_right, inner_sub_right, hself, hcross1, hcross2, ← hinner i i]
-  ring
+  let A : Matrix κ α ℂ := Matrix.of fun q i => (u i).ofLp q
+  let B : Matrix κ α ℂ := Matrix.of fun q i => (w i).ofLp q
+  have hgram : Aᴴ * A = Bᴴ * B := by
+    ext i j
+    have h := hinner i j
+    simp only [PiLp.inner_apply, RCLike.inner_apply] at h
+    rw [Matrix.mul_apply, Matrix.mul_apply]
+    simp only [conjTranspose_apply, Matrix.of_apply, A, B, Complex.star_def]
+    simpa only [mul_comm] using h
+  obtain ⟨U, hU, hUA⟩ := Matrix.exists_unitary_mul_eq_of_conjTranspose_mul_eq A B hgram
+  refine ⟨⟨U, hU⟩, fun i => ?_⟩
+  ext q
+  have hq := congrFun (congrFun hUA q) i
+  rw [Matrix.mul_apply] at hq
+  simpa only [unitaryEquiv_apply, Matrix.mulVec, dotProduct, Matrix.of_apply, A, B] using hq
 
 end LinearAlgebraHelpers
 
@@ -418,8 +303,12 @@ variable {ι₁ ι₂ ι₃ κ : Type*} [Fintype ι₁] [DecidableEq ι₁] [Fin
   [Fintype ι₃] [DecidableEq ι₃] [Fintype κ] [DecidableEq κ]
 
 /-- A finite-dimensional **completely-positive trace-preserving (CPTP) channel** in Kraus
-representation: a finite family of Kraus operators `K_j : Matrix ι₂ ι₁ ℂ` satisfying
-`∑_j K_jᴴ K_j = 1`. -/
+representation: a finite `Fin`-indexed family of Kraus operators `K_j : Matrix ι₂ ι₁ ℂ` satisfying
+`∑_j K_jᴴ K_j = 1`. Bundled as data (complementing the unbundled Kraus lemmas in
+`CslibFrontier.Foundations.Quantum.DensityMatrix` and
+`CslibFrontier.Foundations.Quantum.ErrorCorrection.KnillLaflamme`) so that
+`ChannelProver` can quantify over arbitrary channels at fixed universe level and
+`stinespring_dilation` can take `Fin krausCount` as the finite ancilla register. -/
 structure CPTPChannel (ι₁ ι₂ : Type*) [Fintype ι₁] [DecidableEq ι₁]
     [Fintype ι₂] [DecidableEq ι₂] where
   /-- Number of Kraus operators. -/
@@ -435,15 +324,7 @@ namespace CPTPChannel
 @[expose] def apply (Φ : CPTPChannel ι₁ ι₂) (ρ : Matrix ι₁ ι₁ ℂ) : Matrix ι₂ ι₂ ℂ :=
   ∑ j, Φ.kraus j * ρ * (Φ.kraus j)ᴴ
 
-theorem apply_add (Φ : CPTPChannel ι₁ ι₂) (ρ σ : Matrix ι₁ ι₁ ℂ) :
-    Φ.apply (ρ + σ) = Φ.apply ρ + Φ.apply σ := by
-  simp only [apply, Matrix.mul_add, Matrix.add_mul, Finset.sum_add_distrib]
-
-theorem apply_smul (Φ : CPTPChannel ι₁ ι₂) (c : ℂ) (ρ : Matrix ι₁ ι₁ ℂ) :
-    Φ.apply (c • ρ) = c • Φ.apply ρ := by
-  simp only [apply, Matrix.mul_smul, Matrix.smul_mul, Finset.smul_sum]
-
-theorem trace_apply (Φ : CPTPChannel ι₁ ι₂) (ρ : Matrix ι₁ ι₁ ℂ) :
+private theorem trace_apply (Φ : CPTPChannel ι₁ ι₂) (ρ : Matrix ι₁ ι₁ ℂ) :
     (Φ.apply ρ).trace = ρ.trace := by
   simp only [apply, Matrix.trace_sum]
   calc ∑ j, (Φ.kraus j * ρ * (Φ.kraus j)ᴴ).trace
@@ -455,11 +336,11 @@ theorem trace_apply (Φ : CPTPChannel ι₁ ι₂) (ρ : Matrix ι₁ ι₁ ℂ)
     _ = ρ.trace := by
         rw [Φ.isTracePreserving, Matrix.one_mul]
 
-theorem posSemidef_apply (Φ : CPTPChannel ι₁ ι₂) {ρ : Matrix ι₁ ι₁ ℂ} (hρ : ρ.PosSemidef) :
+private theorem posSemidef_apply (Φ : CPTPChannel ι₁ ι₂) {ρ : Matrix ι₁ ι₁ ℂ} (hρ : ρ.PosSemidef) :
     (Φ.apply ρ).PosSemidef :=
   posSemidef_sum _ fun j _ => hρ.mul_mul_conjTranspose_same (Φ.kraus j)
 
-theorem isDensityMatrix_apply (Φ : CPTPChannel ι₁ ι₂) {ρ : Matrix ι₁ ι₁ ℂ}
+private theorem isDensityMatrix_apply (Φ : CPTPChannel ι₁ ι₂) {ρ : Matrix ι₁ ι₁ ℂ}
     (hρ : IsDensityMatrix ρ) : IsDensityMatrix (Φ.apply ρ) :=
   ⟨Φ.posSemidef_apply hρ.posSemidef, by rw [Φ.trace_apply, hρ.trace_eq_one]⟩
 
@@ -470,17 +351,6 @@ theorem isDensityMatrix_apply (Φ : CPTPChannel ι₁ ι₂) {ρ : Matrix ι₁ 
   isTracePreserving := by
     simp only [Fin.sum_univ_one]
     simpa only [star_eq_conjTranspose] using mem_unitaryGroup_iff'.mp U.property
-
-@[simp] theorem apply_ofUnitary (U : unitaryGroup ι₁ ℂ) (ρ : Matrix ι₁ ι₁ ℂ) :
-    (ofUnitary U).apply ρ = (U : Matrix ι₁ ι₁ ℂ) * ρ * (U : Matrix ι₁ ι₁ ℂ)ᴴ := by
-  simp only [apply, ofUnitary]
-  exact Fin.sum_univ_one _
-
-/-- The identity CPTP channel. -/
-@[expose] def id : CPTPChannel ι₁ ι₁ := ofUnitary 1
-
-@[simp] theorem apply_id (ρ : Matrix ι₁ ι₁ ℂ) : (id : CPTPChannel ι₁ ι₁).apply ρ = ρ := by
-  simp [id]
 
 /-- Tensor a CPTP channel on the right with the identity on `κ`: `I_κ ⊗ Φ`. -/
 @[expose] def tensorIdLeft (κ : Type*) [Fintype κ] [DecidableEq κ] (Φ : CPTPChannel ι₁ ι₂) :
@@ -516,26 +386,6 @@ theorem isDensityMatrix_apply (Φ : CPTPChannel ι₁ ι₂) {ρ : Matrix ι₁ 
     exact e₂.symm.sum_comp fun y =>
       star (Φ.kraus j y (e₁.symm a)) * Φ.kraus j y (e₁.symm b)
 
-theorem apply_reindex (e₁ : ι₁ ≃ ι₃) (e₂ : ι₂ ≃ κ) (Φ : CPTPChannel ι₁ ι₂)
-    (ρ : Matrix ι₃ ι₃ ℂ) :
-    (Φ.reindex e₁ e₂).apply ρ =
-      (Φ.apply (ρ.submatrix e₁ e₁)).submatrix e₂.symm e₂.symm := by
-  ext y₁ y₂
-  simp only [apply, reindex, Matrix.sum_apply, submatrix_apply, Matrix.mul_apply,
-    conjTranspose_apply]
-  refine sum_congr rfl fun j _ => ?_
-  calc ∑ x₂ : ι₃, (∑ x₁ : ι₃, Φ.kraus j (e₂.symm y₁) (e₁.symm x₁) * ρ x₁ x₂) *
-          star (Φ.kraus j (e₂.symm y₂) (e₁.symm x₂))
-      = ∑ x₂ : ι₁, (∑ x₁ : ι₃, Φ.kraus j (e₂.symm y₁) (e₁.symm x₁) * ρ x₁ (e₁ x₂)) *
-          star (Φ.kraus j (e₂.symm y₂) x₂) := by
-        rw [← e₁.sum_comp]
-        refine sum_congr rfl fun x₂ _ => by simp
-    _ = ∑ x₂ : ι₁, (∑ x₁ : ι₁, Φ.kraus j (e₂.symm y₁) x₁ * ρ (e₁ x₁) (e₁ x₂)) *
-          star (Φ.kraus j (e₂.symm y₂) x₂) := by
-        refine sum_congr rfl fun x₂ _ => congrArg (· * _) ?_
-        rw [← e₁.sum_comp]
-        refine sum_congr rfl fun x₁ _ => by simp
-
 /-- Lift a prover channel on `M × P` to act on `(V × M) × P` trivially on `V`. -/
 @[expose] def liftRight (VReg MReg PReg : Type*) [Fintype VReg] [DecidableEq VReg]
     [Fintype MReg] [DecidableEq MReg] [Fintype PReg] [DecidableEq PReg]
@@ -544,7 +394,7 @@ theorem apply_reindex (e₁ : ι₁ ≃ ι₃) (e₂ : ι₂ ≃ κ) (Φ : CPTPC
   (Φ.tensorIdLeft VReg).reindex (Equiv.prodAssoc VReg MReg PReg).symm
     (Equiv.prodAssoc VReg MReg PReg).symm
 
-theorem liftRight_ofUnitary {VReg MReg PReg : Type*} [Fintype VReg] [DecidableEq VReg]
+private theorem liftRight_ofUnitary {VReg MReg PReg : Type*} [Fintype VReg] [DecidableEq VReg]
     [Fintype MReg] [DecidableEq MReg] [Fintype PReg] [DecidableEq PReg]
     (U : unitaryGroup (MReg × PReg) ℂ)
     (ρ : Matrix ((VReg × MReg) × PReg) ((VReg × MReg) × PReg) ℂ) :
@@ -561,7 +411,10 @@ end CPTPChannels
 section QIPDefinitions
 
 /-- An **`m`-message finite-dimensional quantum interactive proof verifier** on verifier private
-register `VReg` and message register `MReg`.
+register `VReg` and message register `MReg` (single-instance non-uniform value model, in contrast
+to the uniform polynomial-time qubit-circuit family `UniformInteractiveVerifier` used to define
+`Cslib.Complexity.PromiseQIP` / `Cslib.Complexity.QIP` in
+`CslibFrontier.Computability.Complexity.Classes.QIP`).
 
 * For even `m = 2 r`, the verifier sends the first message: starting in `|v0, m0⟩`, the protocol
   alternates `V_0, P_1, V_1, …, P_r, V_r`.
@@ -649,17 +502,17 @@ theorem norm_stateAfter (P : UnitaryProver V PReg) :
     EuclideanSpace ℂ ((VReg × MReg) × PReg) :=
   P.stateAfter (m / 2) le_rfl
 
-theorem norm_finalState (P : UnitaryProver V PReg) : ‖P.finalState‖ = 1 :=
+private theorem norm_finalState (P : UnitaryProver V PReg) : ‖P.finalState‖ = 1 :=
   P.norm_stateAfter (m / 2) le_rfl
 
 /-- Acceptance probability of the verifier `V` interacting with unitary prover `P`. -/
 @[expose] noncomputable def acceptProb (P : UnitaryProver V PReg) : ℝ :=
   acceptProbVec V.acc P.finalState
 
-theorem acceptProb_nonneg (P : UnitaryProver V PReg) : 0 ≤ P.acceptProb :=
+private theorem acceptProb_nonneg (P : UnitaryProver V PReg) : 0 ≤ P.acceptProb :=
   acceptProbVec_nonneg V.acc P.finalState
 
-theorem acceptProb_le_one (P : UnitaryProver V PReg) : P.acceptProb ≤ 1 :=
+private theorem acceptProb_le_one (P : UnitaryProver V PReg) : P.acceptProb ≤ 1 :=
   acceptProbVec_le_one V.acc P.norm_finalState
 
 /-- Reindex a unitary prover's private register along a bijection `e : PReg ≃ PReg'`. -/
@@ -712,7 +565,7 @@ private theorem stateAfter_reindex (e : PReg ≃ PReg') (P : UnitaryProver V PRe
         · ext ⟨⟨v, m⟩, p⟩
           simp [reindexVec_apply, prodState_apply]
         · ext ⟨⟨v, m⟩, p⟩
-          simp [ket_apply]
+          simp [reindexVec_apply, ket_apply, Equiv.symm_apply_eq]
       simp only [stateAfter, hinit, unitaryLeft_reindexVec]
   | t + 1, ht => by
       rw [stateAfter, stateAfter, stateAfter_reindex e P t (Nat.le_of_succ_le ht)]
@@ -765,7 +618,7 @@ variable {V : QIPVerifier m VReg MReg}
   else
     pureState (ket ((V.v0, V.m0), P.p0))
 
-theorem isDensityMatrix_initMatrix (P : ChannelProver V PReg) :
+private theorem isDensityMatrix_initMatrix (P : ChannelProver V PReg) :
     IsDensityMatrix P.initMatrix := by
   unfold initMatrix
   split_ifs
@@ -791,7 +644,7 @@ theorem isDensityMatrix_initMatrix (P : ChannelProver V PReg) :
           (P.densityAfter t (Nat.le_of_succ_le ht))) *
         (unitaryLeft (τ := PReg) (V.step ⟨t + 1, Nat.lt_succ_of_le ht⟩) : Matrix _ _ ℂ)ᴴ
 
-theorem isDensityMatrix_densityAfter (P : ChannelProver V PReg) :
+private theorem isDensityMatrix_densityAfter (P : ChannelProver V PReg) :
     ∀ (t : ℕ) (ht : t ≤ m / 2), IsDensityMatrix (P.densityAfter t ht)
   | 0, _ =>
       P.isDensityMatrix_initMatrix.conj_unitary
@@ -806,7 +659,7 @@ theorem isDensityMatrix_densityAfter (P : ChannelProver V PReg) :
     Matrix ((VReg × MReg) × PReg) ((VReg × MReg) × PReg) ℂ :=
   P.densityAfter (m / 2) le_rfl
 
-theorem isDensityMatrix_finalDensity (P : ChannelProver V PReg) :
+private theorem isDensityMatrix_finalDensity (P : ChannelProver V PReg) :
     IsDensityMatrix P.finalDensity :=
   P.isDensityMatrix_densityAfter (m / 2) le_rfl
 
@@ -1005,21 +858,10 @@ registers. -/
   norm_initState := norm_ket _
   turn _ := 1
 
-theorem unitaryAcceptProbsBounded_nonempty (D : ℕ) : (unitaryAcceptProbsBounded V D).Nonempty :=
-  ⟨(UnitaryProver.mk (0 : Fin (D + 1)) (ket (V.m0, (0 : Fin (D + 1)))) (norm_ket _)
-    (fun _ => 1)).acceptProb, _, rfl⟩
-
-theorem unitaryAcceptProbs_nonempty : (unitaryAcceptProbs V).Nonempty :=
+private theorem unitaryAcceptProbs_nonempty : (unitaryAcceptProbs V).Nonempty :=
   ⟨(trivialUnitaryProver V).acceptProb, 0, trivialUnitaryProver V, rfl⟩
 
-theorem channelAcceptProbs_nonempty : (channelAcceptProbs V).Nonempty :=
-  ⟨(trivialUnitaryProver V).toChannelProver.acceptProb, 0,
-    (trivialUnitaryProver V).toChannelProver, rfl⟩
-
-theorem unitaryAcceptProbsBounded_bddAbove (D : ℕ) : BddAbove (unitaryAcceptProbsBounded V D) :=
-  ⟨1, by rintro p ⟨P, rfl⟩; exact P.acceptProb_le_one⟩
-
-theorem unitaryAcceptProbs_bddAbove : BddAbove (unitaryAcceptProbs V) :=
+private theorem unitaryAcceptProbs_bddAbove : BddAbove (unitaryAcceptProbs V) :=
   ⟨1, by rintro p ⟨d, P, rfl⟩; exact P.acceptProb_le_one⟩
 
 private noncomputable def equivFinPred (α : Type*) [Fintype α] [Nonempty α] :
@@ -1028,10 +870,6 @@ private noncomputable def equivFinPred (α : Type*) [Fintype α] [Nonempty α] :
 
 theorem acceptProb_mem_unitaryAcceptProbs [Nonempty PReg] (P : UnitaryProver V PReg) :
     P.acceptProb ∈ unitaryAcceptProbs V :=
-  ⟨Fintype.card PReg - 1, P.reindex (equivFinPred PReg), P.acceptProb_reindex (equivFinPred PReg)⟩
-
-theorem acceptProb_mem_channelAcceptProbs [Nonempty PReg] (P : ChannelProver V PReg) :
-    P.acceptProb ∈ channelAcceptProbs V :=
   ⟨Fintype.card PReg - 1, P.reindex (equivFinPred PReg), P.acceptProb_reindex (equivFinPred PReg)⟩
 
 theorem unitaryAcceptProbsBounded_subset (D : ℕ) :
@@ -1062,16 +900,7 @@ theorem qipUnitaryValue_le_iff {s : ℝ} :
   · intro h
     exact csSup_le (unitaryAcceptProbs_nonempty V) fun _ ⟨d, P, hp⟩ => hp ▸ h d P
 
-theorem qipUnitaryValueBounded_le_qipUnitaryValue (D : ℕ) :
-    qipUnitaryValueBounded V D ≤ qipUnitaryValue V :=
-  csSup_le_csSup (unitaryAcceptProbs_bddAbove V) (unitaryAcceptProbsBounded_nonempty V D)
-    (unitaryAcceptProbsBounded_subset V D)
-
-theorem acceptProb_le_qipUnitaryValueBounded (D : ℕ) (P : UnitaryProver V (Fin (D + 1))) :
-    P.acceptProb ≤ qipUnitaryValueBounded V D :=
-  le_csSup (unitaryAcceptProbsBounded_bddAbove V D) ⟨P, rfl⟩
-
-theorem channelAcceptProbs_le_one {p : ℝ} (hp : p ∈ channelAcceptProbs V) : p ≤ 1 := by
+private theorem channelAcceptProbs_le_one {p : ℝ} (hp : p ∈ channelAcceptProbs V) : p ≤ 1 := by
   obtain ⟨d, P, rfl⟩ := hp
   set σ := partialTraceRight (partialTraceRight P.finalDensity)
   have hdm : IsDensityMatrix σ := P.isDensityMatrix_finalDensity.partialTraceRight.partialTraceRight
@@ -1097,12 +926,8 @@ theorem channelAcceptProbs_le_one {p : ℝ} (hp : p ∈ channelAcceptProbs V) : 
   rw [htr, ← htot]
   exact Finset.sum_le_sum_of_subset_of_nonneg (subset_univ V.acc) fun i _ _ => hdiag_nonneg i
 
-theorem channelAcceptProbs_bddAbove : BddAbove (channelAcceptProbs V) :=
+private theorem channelAcceptProbs_bddAbove : BddAbove (channelAcceptProbs V) :=
   ⟨1, fun _ hp => channelAcceptProbs_le_one V hp⟩
-
-theorem acceptProb_le_qipChannelValue [Nonempty PReg] (P : ChannelProver V PReg) :
-    P.acceptProb ≤ qipChannelValue V :=
-  le_csSup (channelAcceptProbs_bddAbove V) (acceptProb_mem_channelAcceptProbs V P)
 
 theorem qipUnitaryValue_le_qipChannelValue :
     qipUnitaryValue V ≤ qipChannelValue V :=

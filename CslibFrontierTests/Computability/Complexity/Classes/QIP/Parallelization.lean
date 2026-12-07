@@ -8,55 +8,67 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Complexity.Classes.QIP.Parallelization
+import CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
+import Mathlib.Tactic.NormNum
 
-/-! `QIP.Parallelization`: concrete tests for Kitaev–Watrous round halving and `m`-to-`3`
-parallelization. -/
+/-!
+# Non-degenerate tests for `QIP.Parallelization`
+
+Exercises Kitaev–Watrous round halving (`halveVerifier`) and `m`-to-`3` parallelization
+(`compressToThreeVerifier`, `kitaevWatrous_m_to_three`) on non-degenerate 4-message 2-qubit
+verifiers:
+
+* `swapVerifier 4` (interactive `Bool × Bool` verifier with trivial prover `0` and Pauli-`X`
+  prover `1`): both `halveVerifier` and `compressToThreeVerifier` preserve completeness `1`.
+* `hadamardCoinVerifier 4` (2-qubit `Bool × Bool` verifier with intermediate value `1 / 2`):
+  `halveVerifier` satisfies the strict soundness bound `≤ (1 + √(1 / 2)) / 2 < 1`, and
+  `compressToThreeVerifier` satisfies `≤ 1 - (1 - 1 / 2) / 16 = 31 / 32`.
+-/
 
 namespace CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization
 
 open Cslib Cslib.Quantum
+open CslibFrontierTests.Computability.Complexity.Classes.QIP.Basic
 
 /-- Concrete round-count arithmetic for `halveMessages`. -/
 example : halveMessages 4 = 3 ∧ halveMessages 5 = 3 ∧ halveMessages 8 = 5 := by
   decide
 
-/-- Compressing a concrete 4-message always-accepting verifier preserves perfect completeness `1`
-in 3 messages. -/
+/-- On the 4-message interactive 2-qubit `swapVerifier 4` (`qipUnitaryValue = 1`), both
+one-step halving and full 3-message compression preserve perfect completeness `1`. -/
 example :
-    let V : QIPVerifier 4 Unit Unit := ⟨(), (), Finset.univ, fun _ => 1⟩
-    qipUnitaryValue (compressToThreeVerifier V (by decide)) = 1 := by
-  intro V
-  have h1 : (trivialUnitaryProver V).acceptProb = 1 := by
-    unfold UnitaryProver.acceptProb acceptProbVec
-    have hfilt : (Finset.univ.filter fun x : (Unit × Unit) × Fin 1 =>
-        x.fst.fst ∈ V.acc) = Finset.univ := by
-      ext x
-      simp [V]
-    rw [hfilt, measureProb_univ, (trivialUnitaryProver V).norm_finalState, one_pow]
-  have hu : qipUnitaryValue V = 1 :=
-    le_antisymm (qipUnitaryValue_le_one _)
-      (h1 ▸ acceptProb_le_qipUnitaryValue _ (trivialUnitaryProver V))
-  exact (kitaevWatrous_m_to_three V (by decide)).2.1 hu
+    qipUnitaryValue (halveVerifier (swapVerifier 4) (by decide)) = 1 ∧
+    qipUnitaryValue (compressToThreeVerifier (swapVerifier 4) (by decide)) = 1 := by
+  have hu : qipUnitaryValue (swapVerifier 4) = 1 := qipUnitaryValue_swapVerifier (by decide)
+  have hhalf : qipUnitaryValue (halveVerifier (swapVerifier 4) (by decide)) = 1 := by
+    refine le_antisymm (qipUnitaryValue_le_one _) ?_
+    obtain ⟨Q, hQ⟩ := halveVerifier_completeness (swapVerifier 4) (by decide)
+      (honestSwapProver 4) (c := 1) (acceptProb_honestSwapProver (by decide)).ge
+    have h1 : 1 ≤ Q.acceptProb := by linarith
+    exact h1.trans (acceptProb_le_qipUnitaryValue _ Q)
+  exact ⟨hhalf, (kitaevWatrous_m_to_three (swapVerifier 4) (by decide)).2.1 hu⟩
 
-/-- Compressing a concrete 4-message always-rejecting verifier (`s = 0`) satisfies the explicit
-Kitaev–Watrous soundness bound `≤ 1 - 1 / 16` (and `≤ 1 / 2` after one 4-to-3 halving step). -/
+/-- On the 4-message 2-qubit `hadamardCoinVerifier 4` (intermediate value `1 / 2`), one-step
+halving bounds soundness strictly below `1` via `(1 + √(1 / 2)) / 2`, and `compressToThreeVerifier`
+achieves the explicit Kitaev–Watrous bound `31 / 32`. -/
 example :
-    let V : QIPVerifier 4 Unit Unit := ⟨(), (), ∅, fun _ => 1⟩
-    qipUnitaryValue (fourToThreeVerifier V) ≤ 1 / 2 ∧
-      qipUnitaryValue (compressToThreeVerifier V (by decide)) ≤
-        1 - (1 - 0) / (4 : ℝ) ^ 2 := by
-  intro V
-  have h0 : qipUnitaryValue V ≤ 0 := by
-    rw [qipUnitaryValue_le_iff]
-    intro d P
-    unfold UnitaryProver.acceptProb acceptProbVec measureProb
-    have hfilt : (Finset.univ.filter fun x : (Unit × Unit) × Fin (d + 1) =>
-        x.fst.fst ∈ V.acc) = ∅ := by
-      ext x
-      simp [V]
-    rw [hfilt, Finset.sum_empty]
-  refine ⟨?_, (kitaevWatrous_m_to_three V (by decide)).2.2 le_rfl zero_le_one h0⟩
-  have hstep := kitaevWatrous_four_to_three_soundness V le_rfl h0
-  simpa using hstep
+    qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      (1 + Real.sqrt (1 / 2)) / 2 ∧
+    qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) < 1 ∧
+    qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      31 / 32 := by
+  have hle : qipUnitaryValue (hadamardCoinVerifier 4) ≤ 1 / 2 :=
+    (qipUnitaryValue_hadamardCoinVerifier 4).le
+  have hhalf : qipUnitaryValue (halveVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      (1 + Real.sqrt (1 / 2)) / 2 :=
+    halveVerifier_soundness (hadamardCoinVerifier 4) (by decide) (by norm_num) hle
+  have hsqrt : Real.sqrt (1 / 2 : ℝ) < 1 := by
+    rw [Real.sqrt_lt' one_pos]
+    norm_num
+  have hcomp : qipUnitaryValue (compressToThreeVerifier (hadamardCoinVerifier 4) (by decide)) ≤
+      1 - (1 - 1 / 2) / (4 : ℝ) ^ 2 :=
+    (kitaevWatrous_m_to_three (hadamardCoinVerifier 4) (by decide)).2.2
+      (by norm_num) (by norm_num) hle
+  refine ⟨hhalf, hhalf.trans_lt (by linarith), hcomp.trans (by norm_num)⟩
 
 end CslibFrontierTests.Computability.Complexity.Classes.QIP.Parallelization

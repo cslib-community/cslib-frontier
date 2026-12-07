@@ -75,15 +75,15 @@ bounds beyond the eventual exponential `P = BPP` endpoint in
 3. **Superpolynomial `E` hardness gives `BPP ⊆ SUBEXP`
    (`Cslib.Complexity.BPP_subset_subexp_of_forall_poly_le_complexity`):** if some `L ∈ E` escapes
    every fixed polynomial circuit size `(n + 1) ^ k` at all large lengths, then
-   `BPP enc ⊆ ⋂ δ > 0, DTIME enc (fun n => 2 ^ ⌈(n : ℝ) ^ δ⌉₊)` for every encoding `enc`.
+   `BPP enc ⊆ SUBEXP enc` for every encoding `enc`.
 4. **Infinitely-often exponential `E` hardness gives `i.o.-PromiseP`, `i.o.-P`, and `i.o.-NP`
    (`Cslib.Complexity.PromiseBPP_subset_ioPromiseP_of_frequently_two_pow_le_complexity`,
    `Cslib.Complexity.BPP_subset_ioP_of_frequently_two_pow_le_complexity`,
-   `Cslib.Complexity.MA_subset_ioNP_of_frequently_two_pow_le_complexity`, plus `encBits`
-   corollaries):** if some `L ∈ E` requires `2 ^ (γ n)` gates (`γ > 0`) at infinitely many lengths
-   `n`, then every problem in `PromiseBPP`, `BPP`, or `MA` (whose promise / encoding slices are
-   eventually nonempty) agrees on all instances of length `N` for infinitely many nonempty slices
-   `N` with a deterministic polynomial-time algorithm or `NP` verifier.
+   `Cslib.Complexity.MA_subset_ioNP_of_frequently_two_pow_le_complexity`):** if some `L ∈ E`
+   requires `2 ^ (γ n)` gates (`γ > 0`) at infinitely many lengths `n`, then every problem in
+   `PromiseBPP`, `BPP`, or `MA` (whose promise / encoding slices are eventually nonempty) agrees on
+   all instances of length `N` for infinitely many nonempty slices `N` with a deterministic
+   polynomial-time algorithm or `NP` verifier.
 
 ## Scope
 
@@ -103,9 +103,7 @@ bounds beyond the eventual exponential `P = BPP` endpoint in
 * `Cslib.Complexity.BPP_subset_subexp_of_forall_poly_le_complexity`
 * `Cslib.Complexity.PromiseBPP_subset_ioPromiseP_of_frequently_two_pow_le_complexity`
 * `Cslib.Complexity.BPP_subset_ioP_of_frequently_two_pow_le_complexity`
-* `Cslib.Complexity.BPP_subset_ioP_encBits_of_frequently_two_pow_le_complexity`
 * `Cslib.Complexity.MA_subset_ioNP_of_frequently_two_pow_le_complexity`
-* `Cslib.Complexity.MA_subset_ioNP_encBits_of_frequently_two_pow_le_complexity`
 
 ## References
 
@@ -1214,10 +1212,10 @@ theorem BPP_subset_subexp_of_forall_poly_le_complexity
     (hard : ∀ k : ℕ, ∀ᶠ n : ℕ in atTop,
       ((n + 1 : ℕ) ^ k : ℝ) ≤ complexity interpretation (single (L.slice n)))
     {α : Type} (enc : α ↪ List Bool) :
-    BPP enc ⊆ ⋂ (δ : ℝ) (_ : 0 < δ), DTIME enc fun n => 2 ^ ⌈(n : ℝ) ^ δ⌉₊ := by
+    BPP enc ⊆ SUBEXP enc := by
   intro A hA
   obtain ⟨a, hA⟩ := mem_BPP_iff_exists_mem_BPTIME.1 hA
-  simp only [Set.mem_iInter]
+  rw [mem_SUBEXP_iff]
   intro δ hδ
   obtain ⟨d, r, hd, hr, hroot, hsub⟩ := exists_rootSeed_DTIME_subset hδ
   obtain ⟨G, S, hG, hS⟩ :=
@@ -1744,32 +1742,14 @@ theorem BPP_subset_ioP_of_frequently_two_pow_le_complexity
       (2 : ℝ) ^ (γ * n) ≤ complexity interpretation (single (L.slice n)))
     {α : Type} (enc : α ↪ List Bool) (A : Set α) (hA : A ∈ BPP enc)
     (hsurj : ∀ᶠ N : ℕ in atTop, ∃ a : α, (enc a).length = N) :
-    ∃ p : Polynomial ℕ, A ∈ InfinitelyOften enc (DTIME enc fun N => p.eval N) := by
+    A ∈ InfinitelyOften enc (P enc) := by
   have hinh : ∀ᶠ N : ℕ in atTop,
       ∃ a : α, (a ∈ (PromiseProblem.ofSet A).yes ∨ a ∈ (PromiseProblem.ofSet A).no) ∧
         (enc a).length = N :=
     hsurj.mono fun N ⟨a, ha⟩ => ⟨a, Classical.em (a ∈ A), ha⟩
-  have hioP : A ∈ InfinitelyOften enc (P enc) :=
-    ofSet_mem_InfinitelyOftenPromise.1
-      (PromiseBPP_subset_ioPromiseP_of_frequently_two_pow_le_complexity
-        hL hγ hard enc (PromiseProblem.ofSet A) (ofSet_mem_PromiseBPP.2 hA) hinh)
-  obtain ⟨D, hD_P, hfreq⟩ := hioP
-  obtain ⟨k, hD_DTIME⟩ := mem_P_iff_exists_mem_DTIME.1 hD_P
-  refine ⟨Polynomial.X ^ k, D, ?_, hfreq⟩
-  simpa only [Polynomial.eval_pow, Polynomial.eval_X] using hD_DTIME
-
-/-- **Infinitely-often `BPP ⊆ i.o.-P` on canonical bit strings (`encBits`)**
-[ImpagliazzoWigderson1997], [SudanTrevisanVadhan2001]: discharges slice nonemptiness
-unconditionally via `List.replicate N false`. (Note: instances with `γ ≥ 1` are vacuous; the
-non-vacuous regime is `0 < γ < 1`.) -/
-theorem BPP_subset_ioP_encBits_of_frequently_two_pow_le_complexity
-    {L : Language Bool} (hL : (L : Set (List Bool)) ∈ E encBits) {γ : ℝ} (hγ : 0 < γ)
-    (hard : ∃ᶠ n : ℕ in atTop,
-      (2 : ℝ) ^ (γ * n) ≤ complexity interpretation (single (L.slice n)))
-    (A : Set (List Bool)) (hA : A ∈ BPP encBits) :
-    ∃ p : Polynomial ℕ, A ∈ InfinitelyOften encBits (DTIME encBits fun N => p.eval N) :=
-  BPP_subset_ioP_of_frequently_two_pow_le_complexity hL hγ hard encBits A hA
-    (Eventually.of_forall fun N => ⟨List.replicate N false, List.length_replicate⟩)
+  exact ofSet_mem_InfinitelyOftenPromise.1
+    (PromiseBPP_subset_ioPromiseP_of_frequently_two_pow_le_complexity
+      hL hγ hard enc (PromiseProblem.ofSet A) (ofSet_mem_PromiseBPP.2 hA) hinh)
 
 /-- **Infinitely-often `MA ⊆ i.o.-NP` from infinitely-often exponential `E` hardness**
 (applying the Nisan–Wigderson `PromiseBPP` derandomizer to Merlin's witness
@@ -1832,18 +1812,6 @@ theorem MA_subset_ioNP_of_frequently_two_pow_le_complexity
         have hf0 := boundedErrorAt_false_iff.1 hfalse
         rwa [BitString.ofFn_ofList hw] at hf0)
     exact Bool.false_ne_true (hfn.symm.trans hfw)
-
-/-- **Infinitely-often `MA ⊆ i.o.-NP` on canonical bit strings (`encBits`)**
-[BabaiFortnowNisanWigderson1993], [ImpagliazzoWigderson1997], [ImpagliazzoKabanetsWigderson2002]:
-discharges slice nonemptiness unconditionally via `List.replicate N false`. -/
-theorem MA_subset_ioNP_encBits_of_frequently_two_pow_le_complexity
-    {L : Language Bool} (hL : (L : Set (List Bool)) ∈ E encBits) {γ : ℝ} (hγ : 0 < γ)
-    (hard : ∃ᶠ n : ℕ in atTop,
-      (2 : ℝ) ^ (γ * n) ≤ complexity interpretation (single (L.slice n)))
-    (A : Set (List Bool)) (hA : A ∈ MA encBits) :
-    A ∈ InfinitelyOften encBits (NP encBits) :=
-  MA_subset_ioNP_of_frequently_two_pow_le_complexity hL hγ hard encBits A hA
-    (Eventually.of_forall fun N => ⟨List.replicate N false, List.length_replicate⟩)
 
 end InfinitelyOften
 

@@ -37,10 +37,11 @@ open Cslib Cslib.Complexity.MissingString Cslib.Circuits.Boolean
 
 /-- At `M = 0`, `greedyMissingTree 0 3` makes `0` queries and returns a valid missing string. -/
 example :
+    let L : Fin 0 → Fin 3 → Bool := fun j => Fin.elim0 j
     (greedyMissingTree 0 3).depth = 0 ∧
-    AvoidsTable (fun j : Fin 0 => Fin.elim0 j)
-      ((greedyMissingTree 0 3).eval (fun p => Fin.elim0 p.1)) :=
-  ⟨by decide, greedyMissingTree_avoids _ (by decide)⟩
+    AvoidsTable L ((greedyMissingTree 0 3).eval (fun p => L p.1 p.2)) :=
+  ⟨Nat.eq_zero_of_le_zero (greedyMissingTree_depth_le 0 3),
+    greedyMissingTree_avoids _ (by decide)⟩
 
 /-- At `M = 1, N = 1`, `greedyMissingTree 1 1` makes strictly `≤ 2 * 1 - 1 = 1` probe and flips
 the single present bit. -/
@@ -50,8 +51,19 @@ example :
     (greedyMissingTree 1 1).cost (fun p => L p.1 p.2) ≤ 1 ∧
     ((greedyMissingTree 1 1).eval (fun p => L p.1 p.2)) 0 = false ∧
     AvoidsTable L ((greedyMissingTree 1 1).eval (fun p => L p.1 p.2)) := by
-  refine ⟨greedyMissingTree_depth_le_pred (by decide), ?_, by decide,
-    greedyMissingTree_avoids _ (by decide)⟩
+  dsimp only
+  let L : Fin 1 → Fin 1 → Bool := fun _ _ => true
+  have hav : AvoidsTable L ((greedyMissingTree 1 1).eval (fun p => L p.1 p.2)) :=
+    greedyMissingTree_avoids L (by decide)
+  have hbit : ((greedyMissingTree 1 1).eval (fun p => L p.1 p.2)) 0 = false := by
+    cases h : ((greedyMissingTree 1 1).eval (fun p => L p.1 p.2)) 0
+    · rfl
+    · exfalso
+      apply hav 0
+      funext i
+      fin_cases i
+      exact h
+  refine ⟨greedyMissingTree_depth_le_pred (by decide), ?_, hbit, hav⟩
   exact (DecisionTree.cost_le_depth _ _).trans (greedyMissingTree_depth_le_pred (by decide))
 
 /-! ### 2. Exact uniqueness (`M = 2 ^ N - 1`) and impossibility (`M = 2 ^ N`) boundaries -/
@@ -71,12 +83,16 @@ example :
   have hinj : Function.Injective L := by
     intro a b hab
     fin_cases a <;> fin_cases b <;> first | rfl | (exfalso; revert hab; decide)
-  have heval : (greedyMissingTree 3 2).eval (fun p => L p.1 p.2) = ![true, true] := by
-    funext i
-    fin_cases i <;> decide
-  exact ⟨greedyMissingTree_depth_le_pred (by decide), heval,
-    greedyMissingTree_avoids L (by decide),
-    unique_avoidsTable_of_card_pred hinj (by decide)⟩
+  have huniq : ∃! y : Fin 2 → Bool, AvoidsTable L y :=
+    unique_avoidsTable_of_card_pred hinj (by decide)
+  have hav : AvoidsTable L ((greedyMissingTree 3 2).eval (fun p => L p.1 p.2)) :=
+    greedyMissingTree_avoids L (by decide)
+  have hav_tt : AvoidsTable L ![true, true] := by
+    intro j hj
+    fin_cases j <;> (revert hj; decide)
+  have heval : (greedyMissingTree 3 2).eval (fun p => L p.1 p.2) = ![true, true] :=
+    huniq.unique hav hav_tt
+  exact ⟨greedyMissingTree_depth_le_pred (by decide), heval, hav, huniq⟩
 
 /-- A surjective `4 × 2` table covering all of `{0, 1}²` admits no missing string. -/
 example :
@@ -103,20 +119,20 @@ example :
     by decide, two_mul_mul_blockLen_lt_two_pow 2⟩
 
 /-- Non-trivial `12 × 12` concrete table (`K = 1`, `M = 12 ≤ 1 * 12`, `blockLen 1 = 7 ≤ 12`):
-`localMissingString` avoids all 12 rows (the identity matrix), every coordinate in the active
-block `[0, 7)` makes `≤ 28` probes, and tail coordinates `[7, 12)` make `0` probes. -/
+`localMissingString` avoids all 12 rows (the identity matrix), every coordinate makes `≤ 28`
+probes, and satisfies the asymptotic `O(K log K)` bound. -/
 example :
     let L : Fin 12 → Fin 12 → Bool := fun j i => decide (j.val = i.val)
     AvoidsTable L (localMissingString 12 12 1 L) ∧
     (∀ i : Fin 12, (localMissingBitTree 12 12 1 i).depth ≤ 4 * 1 * blockLen 1) ∧
     (∀ i : Fin 12, (localMissingBitTree 12 12 1 i).cost (fun p => L p.1 p.2) ≤ 28) ∧
-    (localMissingBitTree 12 12 1 ⟨7, by decide⟩).depth = 0 := by
+    (∀ i : Fin 12, (localMissingBitTree 12 12 1 i).depth ≤ 8 * 1 * (Nat.log 2 1 + 5)) := by
   dsimp only
   let L : Fin 12 → Fin 12 → Bool := fun j i => decide (j.val = i.val)
   have hdepth : ∀ i : Fin 12, (localMissingBitTree 12 12 1 i).depth ≤ 4 * 1 * blockLen 1 :=
     fun i => localMissingBitTree_depth_le (by decide) (by decide) (by decide) i
   refine ⟨localMissingString_avoids (by decide) (by decide) (by decide) L, hdepth, fun i => ?_,
-    by decide⟩
+    fun i => localMissingBitTree_depth_le_log (by decide) (by decide) (by decide) i⟩
   exact (DecisionTree.cost_le_depth _ _).trans
     ((hdepth i).trans (by decide : 4 * 1 * blockLen 1 ≤ 28))
 
