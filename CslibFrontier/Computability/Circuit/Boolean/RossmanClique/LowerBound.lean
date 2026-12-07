@@ -10,7 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Circuit.Boolean.RossmanClique.Approximation
 public import Mathlib.Order.Filter.AtTopBot.Basic
-import Mathlib.Analysis.SpecialFunctions.ExpDeriv
+import CslibFrontier.Foundations.Analysis.Asymptotics.PowerAbsorption
+import CslibFrontier.Foundations.Combinatorics.SmallSubsets
 import Mathlib.Data.Nat.Choose.Bounds
 import Mathlib.Data.Nat.Factorial.Basic
 import Mathlib.Tactic.FieldSimp
@@ -27,7 +28,7 @@ This module proves a strengthening of Rossman's constant-depth circuit lower bou
 `k ≥ 3` [Rossman2008, Theorem 1.2, p. 722]. It assembles the multi-layer `SignedPairDNF`
 approximation from `Approximation.lean` with:
 
-1. **Elementary asymptotic helpers** (`exists_rpow_neg_le`, `exists_rpow_exp_neg_le`) and
+1. **Elementary asymptotic helpers** (`eventually_mul_rpow_le`, `eventually_rpow_exp_neg_le`) and
    asymptotic parameter instantiation (`exists_paramsLayerBudget`) showing that every condition in
    `ParamsLayerBudget` holds uniformly for all sufficiently large `n` and all circuits of size at
    most `n ^ ((k + 1) / 4 - η)`.
@@ -87,59 +88,6 @@ open Finset Filter Cslib.BitString.Graph Cslib.Combinatorics.BernoulliSubset Csl
 
 /-! ### Section 1: Elementary asymptotic and binomial helpers -/
 
-/-- For any `C`, `a > 0`, `t > 0`, `C * n ^ (-a) ≤ t` for all sufficiently large `n`. -/
-private theorem exists_rpow_neg_le {C a t : ℝ} (ha : 0 < a) (ht : 0 < t) :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → C * (n : ℝ) ^ (-a) ≤ t := by
-  set M : ℝ := max C 1
-  have hM : 0 < M := lt_of_lt_of_le zero_lt_one (le_max_right C 1)
-  refine ⟨Nat.ceil ((M / t) ^ (1 / a)) + 1, fun n hn => ?_⟩
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (by omega : 1 ≤ n)
-  have hceil : (M / t) ^ (1 / a) ≤ (n : ℝ) :=
-    (Nat.le_ceil _).trans (by exact_mod_cast (by omega : Nat.ceil ((M / t) ^ (1 / a)) ≤ n))
-  have hpow : M / t ≤ (n : ℝ) ^ a := by
-    have h1 := Real.rpow_le_rpow (by positivity) hceil ha.le
-    rwa [← Real.rpow_mul (by positivity), one_div_mul_cancel ha.ne', Real.rpow_one] at h1
-  calc C * (n : ℝ) ^ (-a) ≤ M * (n : ℝ) ^ (-a) :=
-        mul_le_mul_of_nonneg_right (le_max_left C 1) (Real.rpow_nonneg hn_pos.le _)
-    _ = M / (n : ℝ) ^ a := by rw [Real.rpow_neg hn_pos.le, div_eq_mul_inv]
-    _ ≤ t := (div_le_iff₀ (Real.rpow_pos_of_pos hn_pos a)).mpr
-        (by rw [mul_comm]; exact (div_le_iff₀ ht).mp hpow)
-
-/-- For `y > 0` and any `K : ℕ`, `exp (-y) ≤ K! / y ^ K`. -/
-private theorem exp_neg_le_factorial_div_pow {y : ℝ} (hy : 0 < y) (K : ℕ) :
-    Real.exp (-y) ≤ (K.factorial : ℝ) / y ^ K := by
-  have hsum : y ^ K / (K.factorial : ℝ) ≤ Real.exp y :=
-    (single_le_sum (f := fun i => y ^ i / (i.factorial : ℝ)) (fun _ _ => by positivity)
-      (mem_range.mpr (Nat.lt_succ_self K))).trans (Real.sum_le_exp_of_nonneg hy.le (K + 1))
-  rw [Real.exp_neg, le_div_iff₀ (pow_pos hy K), inv_mul_le_iff₀ (Real.exp_pos y)]
-  exact (div_le_iff₀ (Nat.cast_pos.mpr (Nat.factorial_pos K))).mp hsum
-
-/-- For `C ≥ 0`, `c₁ > 0`, `a > 0`, `t > 0`, `C * n ^ b * exp (-c₁ * n ^ a) ≤ t` eventually. -/
-private theorem exists_rpow_exp_neg_le {C b c₁ a t : ℝ} (hC : 0 ≤ C) (hc₁ : 0 < c₁)
-    (ha : 0 < a) (ht : 0 < t) :
-    ∃ N : ℕ, ∀ n : ℕ, N ≤ n → C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a) ≤ t := by
-  set K : ℕ := Nat.ceil ((max b 0 + 1) / a) + 1
-  have hKa : 1 ≤ (K : ℝ) * a - b := by
-    have h2 : max b 0 + 1 ≤ (K : ℝ) * a :=
-      (div_le_iff₀ ha).mp ((Nat.le_ceil _).trans (by exact_mod_cast Nat.le_succ _))
-    linarith only [h2, le_max_left b 0]
-  set C' : ℝ := C * (K.factorial : ℝ) / c₁ ^ K
-  obtain ⟨N, hN⟩ := exists_rpow_neg_le (C := C') (a := (K : ℝ) * a - b) (t := t) (by linarith) ht
-  refine ⟨max N 1, fun n hn => ?_⟩
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast (le_of_max_le_right hn)
-  have hpow : (c₁ * (n : ℝ) ^ a) ^ K = c₁ ^ K * (n : ℝ) ^ ((K : ℝ) * a) := by
-    rw [mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ a), ← Real.rpow_mul hn_pos.le, mul_comm a]
-  rw [neg_mul]
-  calc C * (n : ℝ) ^ b * Real.exp (-(c₁ * (n : ℝ) ^ a))
-      ≤ C * (n : ℝ) ^ b * ((K.factorial : ℝ) / (c₁ * (n : ℝ) ^ a) ^ K) :=
-        mul_le_mul_of_nonneg_left
-          (exp_neg_le_factorial_div_pow (mul_pos hc₁ (Real.rpow_pos_of_pos hn_pos a)) K)
-          (by positivity)
-    _ = C' * (n : ℝ) ^ (-((K : ℝ) * a - b)) := by
-        rw [hpow, show -((K : ℝ) * a - b) = b - (K : ℝ) * a by ring, Real.rpow_sub hn_pos]
-        dsimp only [C']; ring
-    _ ≤ t := hN n (le_of_max_le_left hn)
-
 /-- Lower bound on `(m.choose k : ℝ)` via `m.descFactorial k ≥ (m - k) ^ k`. -/
 private theorem choose_ge_sub_pow_div_factorial {m k : ℕ} (hkm : k ≤ m) :
     ((m - k : ℕ) : ℝ) ^ k / (k.factorial : ℝ) ≤ (m.choose k : ℝ) := by
@@ -164,28 +112,6 @@ private theorem rRaw_widthAt_le {s ℓ d : ℕ} (hs : 1 ≤ s) (hℓ : ℓ ≤ d
     (show (s + 1) * widthAt s ℓ + widthAt s ℓ ≤ (s + 1) * widthAt s d + widthAt s d by omega)
   unfold rRaw; omega
 
-/-- Helper: `((n : ℝ) ^ a) ^ m = (n : ℝ) ^ ((m : ℝ) * a)`. -/
-private theorem rpow_pow_eq (n m : ℕ) (a : ℝ) :
-    ((n : ℝ) ^ a) ^ m = (n : ℝ) ^ ((m : ℝ) * a) := by
-  rw [← Real.rpow_natCast ((n : ℝ) ^ a), ← Real.rpow_mul (Nat.cast_nonneg n), mul_comm]
-
-/-- Helper: `((n : ℝ) ^ a)⁻¹ = (n : ℝ) ^ (-a)`. -/
-private theorem rpow_inv_eq (n : ℕ) (a : ℝ) :
-    ((n : ℝ) ^ a)⁻¹ = (n : ℝ) ^ (-a) :=
-  (Real.rpow_neg (Nat.cast_nonneg n) a).symm
-
-/-- Product of two `n`-powers bounded by a single power when exponents add to at most `c`. -/
-private theorem rpow_mul_rpow_le {n : ℕ} (hn : 1 ≤ n) {a b c : ℝ} (h : a + b ≤ c) :
-    (n : ℝ) ^ a * (n : ℝ) ^ b ≤ (n : ℝ) ^ c := by
-  rw [← Real.rpow_add (Nat.cast_pos.mpr hn)]
-  exact Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hn) h
-
-/-- Product of three `n`-powers bounded by a single power when exponents add to at most `e`. -/
-private theorem rpow_prod3_le {n : ℕ} (hn : 1 ≤ n) {a b c e : ℝ} (h : a + b + c ≤ e) :
-    (n : ℝ) ^ a * (n : ℝ) ^ b * (n : ℝ) ^ c ≤ (n : ℝ) ^ e := by
-  rw [← Real.rpow_add (Nat.cast_pos.mpr hn), ← Real.rpow_add (Nat.cast_pos.mpr hn)]
-  exact Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hn) h
-
 /-- Helper: `(n ^ 2 + 1) ^ t ≤ 2 ^ u * n ^ (2 * u)` for `n ≥ 1` and `t ≤ u`. -/
 private theorem sq_add_one_pow_le {n t u : ℕ} (hn : 1 ≤ n) (htu : t ≤ u) :
     ((n ^ 2 + 1 : ℝ) ^ t) ≤ (2 : ℝ) ^ u * (n : ℝ) ^ (2 * (u : ℝ)) := by
@@ -194,38 +120,38 @@ private theorem sq_add_one_pow_le {n t u : ℕ} (hn : 1 ≤ n) (htu : t ≤ u) :
         pow_le_pow_left₀ (by positivity) (by linarith only [hsq1]) _
     _ ≤ (2 * (n : ℝ) ^ 2) ^ u := pow_le_pow_right₀ (by linarith only [hsq1]) htu
     _ = (2 : ℝ) ^ u * (n : ℝ) ^ (2 * (u : ℝ)) := by
-        rw [mul_pow, ← Real.rpow_natCast ((n : ℝ) ^ 2), ← Real.rpow_natCast (n : ℝ),
-          ← Real.rpow_mul (Nat.cast_nonneg n)]; push_cast; ring
+        rw [mul_pow, ← Real.rpow_natCast (n : ℝ), ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
+        push_cast
+        ring
 
 /-- For any `C`, `e < 0`, `t > 0`, eventually `C * n ^ e ≤ t`. -/
 private theorem eventually_mul_rpow_le {C e t : ℝ} (he : e < 0) (ht : 0 < t) :
     ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ e ≤ t := by
-  simpa only [neg_neg] using eventually_atTop.mpr (exists_rpow_neg_le (C := C) (a := -e)
-    (by linarith only [he]) ht)
+  filter_upwards [Cslib.eventually_mul_rpow_le_rpow he (C / t)] with n h
+  rwa [Real.rpow_zero, div_mul_eq_mul_div, div_le_one ht] at h
 
-/-- For any constant `C` and exponents `e < f`, eventually `C * n ^ e ≤ n ^ f`. -/
-private theorem eventually_mul_rpow_le_rpow {C e f : ℝ} (hef : e < f) :
-    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ e ≤ (n : ℝ) ^ f := by
-  filter_upwards [eventually_ge_atTop 1,
-    eventually_mul_rpow_le (C := C) (e := e - f) (t := 1) (by linarith only [hef]) zero_lt_one]
-    with n hn1 hN
-  have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
-  calc C * (n : ℝ) ^ e = (C * (n : ℝ) ^ (e - f)) * (n : ℝ) ^ f := by
-        rw [mul_assoc, ← Real.rpow_add hn_pos]; congr 2; ring
-    _ ≤ 1 * (n : ℝ) ^ f := mul_le_mul_of_nonneg_right hN (Real.rpow_nonneg hn_pos.le _)
-    _ = (n : ℝ) ^ f := one_mul _
-
-/-- For any `M` and `a > 0`, eventually `M ≤ n ^ a`. -/
-private theorem eventually_rpow_pos_ge (M : ℝ) {a : ℝ} (ha : 0 < a) :
-    ∀ᶠ n : ℕ in atTop, M ≤ (n : ℝ) ^ a := by
-  filter_upwards [eventually_mul_rpow_le_rpow (C := M) (e := 0) (f := a) ha] with n h
-  simpa only [Real.rpow_zero, mul_one] using h
-
-/-- Eventual form of `exists_rpow_exp_neg_le`. -/
-private theorem eventually_rpow_exp_neg_le {C b c₁ a t : ℝ} (hC : 0 ≤ C) (hc₁ : 0 < c₁)
+/-- For `c₁ > 0`, `a > 0`, `t > 0`, eventually `C * n ^ b * exp (-c₁ * n ^ a) ≤ t`. -/
+private theorem eventually_rpow_exp_neg_le {C b c₁ a t : ℝ} (hc₁ : 0 < c₁)
     (ha : 0 < a) (ht : 0 < t) :
-    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a) ≤ t :=
-  eventually_atTop.mpr (exists_rpow_exp_neg_le hC hc₁ ha ht)
+    ∀ᶠ n : ℕ in atTop, C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a) ≤ t := by
+  have hM : 0 < max C 1 := lt_of_lt_of_le zero_lt_one (le_max_right C 1)
+  have ho := ((tendsto_rpow_atTop ha).comp tendsto_natCast_atTop_atTop).eventually
+    ((isLittleO_rpow_exp_pos_mul_atTop (b / a) hc₁).bound (div_pos ht hM))
+  filter_upwards [eventually_ge_atTop 1, ho] with n hn1 h
+  have hn0 : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+  simp only [Function.comp_apply, ← Real.rpow_mul hn0.le, mul_div_cancel₀ _ ha.ne',
+    Real.norm_of_nonneg (Real.rpow_nonneg hn0.le _),
+    Real.norm_of_nonneg (Real.exp_pos _).le] at h
+  calc C * (n : ℝ) ^ b * Real.exp (-c₁ * (n : ℝ) ^ a)
+      ≤ max C 1 * (t / max C 1 * Real.exp (c₁ * (n : ℝ) ^ a)) *
+          Real.exp (-(c₁ * (n : ℝ) ^ a)) := by
+        rw [neg_mul]
+        exact mul_le_mul_of_nonneg_right
+          (mul_le_mul (le_max_left C 1) h (Real.rpow_nonneg hn0.le _) hM.le)
+          (Real.exp_pos _).le
+    _ = t := by
+        rw [mul_assoc, mul_assoc (t / max C 1), ← Real.exp_add, add_neg_cancel,
+          Real.exp_zero, mul_one, mul_div_cancel₀ _ hM.ne']
 
 /-- Parameter-minimum helper: `a ≤ b` and `x ≤ c / (d * b)` imply `a * x ≤ c / d`. -/
 private theorem mul_le_div_of_le_div_mul {a b c d x : ℝ} (hab : a ≤ b) (hb : 0 < b) (hd : 0 < d)
@@ -372,7 +298,8 @@ private theorem ParamSetup.τ_inv_pow_le {k d : ℕ} {η ε : ℝ} (S : ParamSet
       (n : ℝ) ^ ((S.rPos : ℝ) * (S.δ / 2)) := by
   have lb := S.layerBounds hn1 hℓ
   dsimp only [ParamSetup.mkP, mkApproxParams]
-  rw [rpow_inv_eq, neg_neg, rpow_pow_eq]
+  rw [← Real.rpow_neg (Nat.cast_nonneg n), neg_neg, ← Real.rpow_mul_natCast (Nat.cast_nonneg n),
+    mul_comm]
   exact Real.rpow_le_rpow_of_exponent_le lb.hn_one
     (mul_le_mul_of_nonneg_right (by exact_mod_cast lb.hrp_le) (by linarith only [S.hδ_pos]))
 
@@ -384,7 +311,7 @@ private theorem ParamSetup.cleanSpreadBound_le {k d : ℕ} {η ε : ℝ} (S : Pa
   have lb := S.layerBounds hn1 hℓ
   have hth0 : (S.mkP n).thresh 0 = (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
     simp only [ApproxParams.thresh, ParamSetup.mkP, mkApproxParams, ParamSetup.rPos,
-      Nat.sub_zero, rpow_pow_eq]
+      Nat.sub_zero, ← Real.rpow_mul_natCast (Nat.cast_nonneg n), mul_comm]
   have h1n : (1 : ℝ) ≤ (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) :=
     Real.one_le_rpow lb.hn_one (mul_nonneg (Nat.cast_nonneg _) S.hδ_pos.le)
   have hth1 : (S.mkP n).thresh 0 + 1 ≤ 2 * (n : ℝ) ^ ((S.rPos : ℝ) * S.δ) := by
@@ -411,9 +338,9 @@ private theorem ParamSetup.cleanSpreadBound_le {k d : ℕ} {η ε : ℝ} (S : Pa
             (pow_le_pow_right₀ hbase1 lb.hrp_le))
           (by positivity) (by positivity)
     _ = S.C_M * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-        rw [mul_pow, rpow_pow_eq]
+        rw [mul_pow, ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
         dsimp only [ParamSetup.C_M]
-        rw [show (S.rPos : ℝ) * ((S.rPos : ℝ) * S.δ) = ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ by
+        rw [show (S.rPos : ℝ) * S.δ * (S.rPos : ℝ) = ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ by
           push_cast
           ring]
         ring
@@ -477,13 +404,16 @@ private theorem ParamSetup.eval_budget_combine_le {k d : ℕ} {η ε : ℝ} (S :
           (n : ℝ) ^ a * (c * (n : ℝ) ^ b) := by gcongr
     _ = ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) *
           ((n : ℝ) ^ (((k : ℝ) + 1) / 4 - S.η₀) * (n : ℝ) ^ a * (n : ℝ) ^ b) := by ring
-    _ ≤ ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ target :=
-          mul_le_mul_of_nonneg_left (rpow_prod3_le hn1 hexp) (by positivity)
+    _ ≤ ((2 : ℝ) ^ R * (2 * (k : ℝ)) ^ k * c) * (n : ℝ) ^ target := by
+          have hn_pos : (0 : ℝ) < (n : ℝ) := Nat.cast_pos.mpr hn1
+          rw [← Real.rpow_add hn_pos, ← Real.rpow_add hn_pos]
+          exact mul_le_mul_of_nonneg_left
+            (Real.rpow_le_rpow_of_exponent_le hn_one hexp) (by positivity)
 
 private theorem ParamSetup.pow_s_le_neg_k_add_4 {k d : ℕ} {η ε : ℝ} (S : ParamSetup k d η ε)
     {n : ℕ} {e : ℝ} (hn1 : 1 ≤ n) (he : S.ε_γ / 2 ≤ e) :
     ((n : ℝ) ^ (-e)) ^ S.s ≤ (n : ℝ) ^ (-((k : ℝ) + 4)) := by
-  rw [rpow_pow_eq]
+  rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
   refine Real.rpow_le_rpow_of_exponent_le (Nat.one_le_cast.mpr hn1) ?_
   have h1 := mul_le_mul_of_nonneg_left he (Nat.cast_nonneg S.s)
   linarith only [S.hs_γ, h1]
@@ -573,13 +503,13 @@ private theorem ParamSetup.eventually_asympCore {k d : ℕ} {η ε : ℝ} (S : P
   filter_upwards [eventually_ge_atTop (2 * k),
     eventually_mul_rpow_le (C := ((2 : ℝ) ^ (2 * S.s * S.rD + 1)) ^ S.s)
       (e := -S.ε_γ) (t := 1) (by linarith only [S.hεγ_pos]) zero_lt_one,
-    eventually_mul_rpow_le_rpow (C := C_W) (f := -(S.ε_γ / 2)) hexp_W,
-    eventually_mul_rpow_le_rpow (C := (2 : ℝ) ^ S.rNext * S.C_sh1) (e := -S.ε_sh)
-      (f := -(S.ε_sh / 4)) (by linarith only [S.hεsh_pos]),
-    eventually_mul_rpow_le_rpow (C := C_sh2) (e := -S.ε_sh) (f := -S.ε_γ)
+    Cslib.eventually_mul_rpow_le_rpow hexp_W C_W,
+    Cslib.eventually_mul_rpow_le_rpow (a := -S.ε_sh) (b := -(S.ε_sh / 4))
+      (by linarith only [S.hεsh_pos]) ((2 : ℝ) ^ S.rNext * S.C_sh1),
+    Cslib.eventually_mul_rpow_le_rpow (a := -S.ε_sh) (b := -S.ε_γ)
       (by
         rw [S.hεsh_eq, S.hεγ_eq]
-        linarith only [S.hβ_pos])] with
+        linarith only [S.hβ_pos]) C_sh2] with
     n h2k hN_D0 hN_W hN_γ₁ hN_sh2
   have hn1 : 1 ≤ n := by
     have := S.hk
@@ -662,16 +592,18 @@ private theorem ParamSetup.eventually_stepOK_core {k d : ℕ} {η ε : ℝ} (S :
     mul_le_mul_of_nonneg_right (by exact_mod_cast Nat.le_succ d) S.hβ_pos.le
   set C_fin1 : ℝ := (2 : ℝ) ^ S.rD * (2 * (k : ℝ)) ^ k
   filter_upwards [S.eventually_asympCore,
-    eventually_rpow_pos_ge ((2 : ℝ) * (4 : ℝ) ^ d) S.hβ_pos,
-    eventually_rpow_pos_ge (4 * (k : ℝ) * (4 : ℝ) ^ d)
-      (a := 1 - (d : ℝ) * S.βStep) (by linarith only [hdβ, S.hβ_quarter]),
+    ((tendsto_rpow_atTop S.hβ_pos).comp tendsto_natCast_atTop_atTop).eventually_ge_atTop
+      ((2 : ℝ) * (4 : ℝ) ^ d),
+    ((tendsto_rpow_atTop (show 0 < 1 - (d : ℝ) * S.βStep by linarith only [hdβ, S.hβ_quarter])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (4 * (k : ℝ) * (4 : ℝ) ^ d),
     eventually_mul_rpow_le (C := 8 * (4 : ℝ) ^ d)
       (e := -(1 - ((d + 1 : ℕ) : ℝ) * S.βStep)) (t := δLayer d ε / 12)
       (by linarith only [S.hβ_quarter]) (by linarith only [S.hδl_pos]),
-    eventually_rpow_pos_ge (S.rPos : ℝ) (a := S.δ / 2) (by linarith only [S.hδ_pos]),
-    eventually_mul_rpow_le_rpow (C := (2 : ℝ) ^ (S.rRawMax + S.rPos))
-      (e := -S.ε_γ + (S.rPos : ℝ) * (S.δ / 2)) (f := -(S.δ / 2))
-      (by linarith only [S.rPos_mul_δ_half_le, hδ_half_le_γ, S.hεγ_pos]),
+    ((tendsto_rpow_atTop (show 0 < S.δ / 2 by linarith only [S.hδ_pos])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (S.rPos : ℝ),
+    Cslib.eventually_mul_rpow_le_rpow (a := -S.ε_γ + (S.rPos : ℝ) * (S.δ / 2)) (b := -(S.δ / 2))
+      (by linarith only [S.rPos_mul_δ_half_le, hδ_half_le_γ, S.hεγ_pos])
+      ((2 : ℝ) ^ (S.rRawMax + S.rPos)),
     eventually_mul_rpow_le (C := 1) (e := -S.ε_γ) (t := ε / 16)
       (by linarith only [S.hεγ_pos]) (by linarith only [S.hε]),
     eventually_mul_rpow_le (C := C_fin1) (e := (((d + 1 : ℕ) : ℝ) * S.βStep) * (k : ℝ) - 1)
@@ -771,9 +703,9 @@ private theorem ParamSetup.shrink_M_both_le {k d : ℕ} {η ε : ℝ} (S : Param
             ((1 + S.C_M) * (n : ℝ) ^ (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ))) ^ S.s *
             ((2 : ℝ) ^ S.rRawMax * 2) := by gcongr
       _ = C_Mraw * (n : ℝ) ^ (((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ) := by
-            rw [mul_pow, mul_pow, rpow_pow_eq]
+            rw [mul_pow, mul_pow, ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
             dsimp only [C_Mraw]
-            rw [mul_pow, show (S.s : ℝ) * (((S.rPos ^ 2 : ℕ) : ℝ) * S.δ) =
+            rw [mul_pow, show ((S.rPos ^ 2 : ℕ) : ℝ) * S.δ * (S.s : ℝ) =
               ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ by
                 push_cast
                 ring]
@@ -833,7 +765,8 @@ private theorem ParamSetup.shrink_inner_le {k d : ℕ} {η ε : ℝ} (S : ParamS
     add_nonneg (mul_nonneg (Real.rpow_nonneg hn_pos.le _) hMb0)
       (mul_nonneg (Real.rpow_nonneg hn_pos.le _) (by linarith only [hMb0]))
   rw [div_eq_mul_inv, show P.γShrunk⁻¹ = (n : ℝ) ^ S.ε_sh by
-    dsimp only [P, ParamSetup.mkP, mkApproxParams]; rw [rpow_inv_eq, neg_neg]]
+    dsimp only [P, ParamSetup.mkP, mkApproxParams]
+    rw [← Real.rpow_neg (Nat.cast_nonneg n), neg_neg]]
   calc shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) * (n : ℝ) ^ S.ε_sh
       ≤ shrinkConst S.m S.rRawMax *
           (3 * S.C_Mboth * (n : ℝ) ^ (-S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ)) *
@@ -870,7 +803,7 @@ private theorem ParamSetup.shrink_planted_of_raw_le {k d : ℕ} {η ε : ℝ} (S
       _ ≤ (n.choose k : ℝ) := choose_ge_sub_pow_div_factorial (by omega)
   have hqkd : (P.q ^ k) ^ d = (n : ℝ) ^ (-((d : ℝ) * S.βStep * (k : ℝ))) := by
     dsimp only [P, ParamSetup.mkP, mkApproxParams]
-    rw [rpow_pow_eq, rpow_pow_eq]
+    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n), ← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
     congr 1
     ring
   have hexp_sh : ((d : ℝ) * S.βStep * (k : ℝ)) + (((k : ℝ) + 1) / 4 + 4 * (S.rRawMax : ℝ) -
@@ -936,11 +869,11 @@ private theorem ParamSetup.eventually_shrink_err {k d : ℕ} {η ε : ℝ} (S : 
           (n : ℝ) ^ k * shProb ≤ (δLayer d ε / 12) * ((P.q ^ k) ^ d * (n.choose k : ℝ)) := by
   set C_shFin : ℝ := ((2 : ℝ) ^ k * (k.factorial : ℝ)) *
     (2 * ((2 : ℝ) ^ S.rRawMax) * ((2 : ℝ) ^ S.rRawMax))
-  filter_upwards [eventually_mul_rpow_le_rpow (C := shrinkConst S.m S.rRawMax * (3 * S.C_Mboth))
-      (e := -S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh) (f := -(S.βStep / 4))
+  filter_upwards [Cslib.eventually_mul_rpow_le_rpow
+      (a := -S.βStep + ((S.s * S.rPos ^ 2 : ℕ) : ℝ) * S.δ + S.ε_sh) (b := -(S.βStep / 4))
       (by
         rw [S.hεsh_eq]
-        linarith only [S.hδ_β, S.hβ_pos]),
+        linarith only [S.hδ_β, S.hβ_pos]) (shrinkConst S.m S.rRawMax * (3 * S.C_Mboth)),
     eventually_mul_rpow_le (C := C_shFin) (e := -1) (t := δLayer d ε / 12)
       (by norm_num) (by linarith only [S.hδl_pos])] with n hN₁₃ hN₁₄
   intro g hg P hCore ℓ hℓ r rPos rOut M D0W M_both shProb
@@ -961,7 +894,7 @@ private theorem ParamSetup.eventually_shrink_err {k d : ℕ} {η ε : ℝ} (S : 
   have hpow_m : (shrinkConst S.m rOut * (P.q * M_both + P.p * (1 + M_both)) / P.γShrunk) ^ S.m ≤
       (n : ℝ) ^ (-((S.m : ℝ) * (S.βStep / 4))) := by
     refine (pow_le_pow_left₀ (by positivity) hinner S.m).trans_eq ?_
-    rw [rpow_pow_eq]
+    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
     congr 1
     ring
   have hg1 : (g : ℝ) ≤ (n : ℝ) ^ (((k : ℝ) + 1) / 4) :=
@@ -1060,7 +993,11 @@ private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : Pa
     refine mul_le_mul (pow_le_pow_left₀ (by positivity) (pow_le_pow_right₀ (by norm_num) (by
       have := Nat.mul_le_mul_left S.m (Nat.add_le_add lb.hrp_le lb.hr_le)
       dsimp only [rPos, r]; omega)) S.m)
-      (le_of_eq (by dsimp only [ParamSetup.mkP, mkApproxParams]; rw [rpow_pow_eq]; congr 1; ring))
+      (le_of_eq (by
+        dsimp only [ParamSetup.mkP, mkApproxParams]
+        rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
+        congr 1
+        ring))
       (by positivity) (by positivity)
   have hexp : ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) +
       (-((S.m : ℝ) * (S.δ / 2))) ≤ -1 := by
@@ -1072,8 +1009,9 @@ private theorem ParamSetup.raw_batch_moment_le {k d : ℕ} {η ε : ℝ} (S : Pa
         mul_le_mul hgbCnt hpow_le (by positivity) (by positivity)
     _ = C_bMom * ((n : ℝ) ^ (((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) *
           (n : ℝ) ^ (-((S.m : ℝ) * (S.δ / 2)))) := by dsimp only [C_bMom]; ring
-    _ ≤ C_bMom * (n : ℝ) ^ (-1 : ℝ) :=
-        mul_le_mul_of_nonneg_left (rpow_mul_rpow_le lb.hn1 hexp)
+    _ ≤ C_bMom * (n : ℝ) ^ (-1 : ℝ) := by
+        rw [← Real.rpow_add lb.hn_pos]
+        exact mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le lb.hn_one hexp)
           (by dsimp only [C_bMom]; positivity)
     _ ≤ δLayer d ε / 72 := hN₁₈
 
@@ -1096,11 +1034,10 @@ private theorem ParamSetup.eventually_raw_batch_err {k d : ℕ} {η ε : ℝ} (S
   set C_bMom : ℝ := C_bCnt * ((2 : ℝ) ^ (2 * (S.m * (S.rPos + S.rD) + k.choose 2) + 4)) ^ S.m
   filter_upwards [eventually_rpow_exp_neg_le (C := 2 * C_bCnt)
       (b := ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ)) (c₁ := c_exp) (a := S.δ)
-      (t := δLayer d ε / 72) (by positivity) (by positivity) S.hδ_pos
-      (by linarith only [S.hδl_pos]),
+      (t := δLayer d ε / 72) (by positivity) S.hδ_pos (by linarith only [S.hδl_pos]),
     eventually_rpow_exp_neg_le (C := C_bCnt * (2 : ℝ) ^ S.rD)
       (b := ((k : ℝ) + 1) / 4 + 2 * (S.rRawMax : ℝ) + 2 * (S.rPos : ℝ) + 2 * (S.rD : ℝ))
-      (c₁ := c_exp) (a := S.δ / 2) (t := δLayer d ε / 72) (by positivity) (by positivity)
+      (c₁ := c_exp) (a := S.δ / 2) (t := δLayer d ε / 72) (by positivity)
       (by linarith only [S.hδ_pos]) (by linarith only [S.hδl_pos]),
     eventually_mul_rpow_le (C := C_bMom) (e := -1) (t := δLayer d ε / 72)
       (by norm_num) (by linarith only [S.hδl_pos])] with n hN₁₆ hN₁₇ hN₁₈
@@ -1507,13 +1444,8 @@ private theorem bernExpect_weight_bad_le {n k : ℕ} {Q δ : ℝ}
         ∑ X ∈ (univ : Finset (Fin n)).powersetCard k,
           if X ⊆ U' then (if ¬Good U' then (1 : ℝ) else 0) else 0 := by
     intro U'
-    rw [← sum_filter]
-    have hflt : ((univ : Finset (Fin n)).powersetCard k).filter (· ⊆ U') =
-        U'.powersetCard k := by
-      ext X
-      simp only [mem_filter, mem_powersetCard, subset_univ, true_and]
-      exact and_comm
-    rw [hflt, sum_const, card_powersetCard, nsmul_eq_mul]
+    rw [← sum_filter, powersetCard_filter_subset (subset_univ U'), sum_const, card_powersetCard,
+      nsmul_eq_mul]
     dsimp only [w]
     split_ifs <;> ring
   rw [bernExpect_congr fun U' _ => hrew U', bernExpect_mul_const, bernExpect_sum]
@@ -1595,7 +1527,8 @@ private theorem weight_concentrates {k : ℕ} {β_tot ε : ℝ} (hk : 2 ≤ k) (
       (by exact_mod_cast (by omega : 8 ≤ 8 * k)))
   refine eventually_atTop.mp ?_
   filter_upwards [eventually_ge_atTop (2 * k),
-    eventually_rpow_pos_ge (2 * (k : ℝ) / δ) (show 0 < 1 - β_tot by linarith only [hβ1]),
+    ((tendsto_rpow_atTop (show 0 < 1 - β_tot by linarith only [hβ1])).comp
+      tendsto_natCast_atTop_atTop).eventually_ge_atTop (2 * (k : ℝ) / δ),
     eventually_mul_rpow_le (C := 5 / δ ^ 2) (e := -(1 - β_tot)) (t := ε / 8)
       (by linarith only [hβ1]) (by positivity)] with n h2k hN₁ hN₂
   have hn1 : 1 ≤ n := by omega
@@ -2282,7 +2215,7 @@ theorem rossman_avg_distinguish_le {k d : ℕ} {η ε : ℝ}
     exact hCd 0
   have hQ_eq : P.q ^ d = (n : ℝ) ^ (-((d : ℝ) * βStep)) := by
     dsimp only [P, mkApproxParams]
-    rw [rpow_pow_eq]
+    rw [← Real.rpow_mul_natCast (Nat.cast_nonneg n)]
     congr 1
     ring
   have hQ_pos : 0 < P.q ^ d := hQ_eq.symm ▸ Real.rpow_pos_of_pos hn_pos _
