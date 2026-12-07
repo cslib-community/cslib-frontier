@@ -6195,6 +6195,7 @@ public import CslibFrontier.Computability.WordRAM.Trace.BitonicCircuit
 public import CslibFrontier.Computability.Circuit.Arithmetic.DepthFour.IdentityRank
 public import CslibFrontier.Probability.PMF.Map
 public import CslibFrontier.Foundations.Quantum.POVM.DirectSum
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.RadixFreeTree.Find
 public import CslibFrontier.Computability.Complexity.Classes.BQP.Counting
 public import CslibFrontier.Crypto.Computational.Encryption.IdentityBased.Concrete
 public import CslibFrontier.DataStructure.AdjacencyList.Spec
