@@ -82,13 +82,10 @@ def Sound {Z : Type*} [Add Z] : Kind → (Z → Bool) → Prop
 
 variable {Z : Type*} [Add Z] {F G : Z → Bool}
 
-private theorem isAffine_of_add (hF : ∀ z z', F (z + z') = F z + F z') : BitString.IsAffine F :=
-  fun z z' z'' => by rw [hF, hF]
-
 private theorem Sound.isAffine {k : Kind} (h : k.Sound F) (hk : k ≠ .general) :
     BitString.IsAffine F := by
   cases k
-  · exact isAffine_of_add h
+  · exact BitString.isAffine_of_add h
   · exact h
   · exact absurd rfl hk
 
@@ -98,32 +95,22 @@ private theorem add_of_add (hF : ∀ z z', F (z + z') = F z + F z')
   rw [hF, hG]
   ring
 
-private theorem isAffine_add (hF : BitString.IsAffine F) (hG : BitString.IsAffine G) :
-    BitString.IsAffine fun z => F z + G z := fun z z' z'' => by
-  change F (z + z' + z'') + G (z + z' + z'') = (F z + G z) + (F z' + G z') + (F z'' + G z'')
-  rw [hF, hG]
-  ring
-
 /-- The kind of a sum. -/
 private theorem Sound.add {k k' : Kind} (hF : k.Sound F) (hG : k'.Sound G) :
     (k.join k').Sound (fun z => F z + G z) := by
   cases k <;> cases k'
   · exact add_of_add hF hG
-  · exact isAffine_add (isAffine_of_add hF) hG
+  · exact (BitString.isAffine_of_add hF).add hG
   · trivial
-  · exact isAffine_add hF (isAffine_of_add hG)
-  · exact isAffine_add hF hG
+  · exact BitString.IsAffine.add hF (BitString.isAffine_of_add hG)
+  · exact BitString.IsAffine.add hF hG
   all_goals trivial
 
 /-- The kind of a complement. -/
 private theorem Sound.not {k : Kind} (hF : k.Sound F) : (k.join .affine).Sound (fun z => !F z) := by
   cases k
-  · intro z z' z''
-    simp only [isAffine_of_add hF z z' z'']
-    cases F z <;> cases F z' <;> cases F z'' <;> rfl
-  · intro z z' z''
-    simp only [show (F (z + z' + z'')) = _ from hF z z' z'']
-    cases F z <;> cases F z' <;> cases F z'' <;> rfl
+  · exact (BitString.isAffine_of_add hF).not
+  · exact BitString.IsAffine.not hF
   · trivial
 
 end Kind
