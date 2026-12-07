@@ -71,7 +71,6 @@ register_result "boneh-shoup-prf-mac-verification-queries" where
     (isQueryBounded_vqMacToPrfDistinguisher), and answers wrong-length signing/verification \
     queries and replayed (m, t) in log pairs locally."
 
-
 register_result "boneh-shoup-multi-key-mac-verification-queries" where
   title := "Single-key MAC security with verification queries implies multi-key security"
   topic := "cryptography"
@@ -100,3 +99,8 @@ register_result "boneh-shoup-multi-key-mac-verification-queries" where
     reduction uses a bounded fair-coin draw over a padded range, with exact conditional loss \
     dyadicSize (Q - 1) and a loss of at most twice a cap on supported key counts after averaging \
     over setup. This proves the asymptotic implication in the strict total-reply word model."
+  review := .externalAgentReviewed
+  reviewNote := "Independent outside-fleet AI agent rev-6d07-12245 verified the source locators \
+    and checked the Lean statements and definitions at 2c9b058e9a against BonehShoup_0_6.pdf \
+    (v0.6, Jan. 2023, SHA-256 67bc4507f7558c99f0ecc331651da224f0a73b2453fdd8ff5e67c8d4e56cc7dd). \
+    Review: https://github.com/cslib-community/cslib-frontier/pull/12245#issuecomment-7493962057"
