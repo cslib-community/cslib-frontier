@@ -701,6 +701,7 @@ public import CslibFrontier.GameTheory.LoadBalancing.Basic
 public import CslibFrontier.Computability.Communication.Lifting.RatioProbability
 public import CslibFrontier.Languages.Electrical.NetlistIsomorphism
 public import CslibFrontier.Foundations.Geometry.Polygonal.RayParityColors
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.EncryptedCBC
 public import CslibFrontier.Foundations.BooleanAnalysis.KahnKalaiLinial
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.RotationMap.TowerTable
 public import CslibFrontier.GameTheory.Mechanism.CombinatorialAuction.BiddingLanguage
