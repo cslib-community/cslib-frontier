@@ -10449,6 +10449,7 @@ public import CslibFrontier.Computability.Circuit.DecomposableFormula
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.BandAll
 public import CslibFrontier.Computability.Circuit.Frontier.MultiPass
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.StreamingFixedPrime.Slot
+public import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
 public import CslibFrontier.Computability.WordRAM.Realization.Structure
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.MinimumSpanningTree
 public import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.SampledParameter

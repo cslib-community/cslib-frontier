@@ -14,13 +14,15 @@ import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.AdjacentP
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildReductionLaw
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildRoutingPPT
 import CslibFrontier.Crypto.Computational.PseudorandomFunction.Cascade.ChildTableLaw
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
 import Mathlib.Data.Set.Finite.List
 
 /-!
 # Cascade evaluation and prefix hybrid tests
 
 Use one-bit message blocks and a two-bit key to exercise the separate widths and the extension
-identity. The hybrid examples exercise mixed-length queries and prefix reuse.
+identity. The hybrid examples exercise mixed-length queries and prefix reuse. The NMAC example
+checks padding the cascade's one-bit digest on the right before the outer PRF call.
 -/
 
 set_option linter.privateModule false
@@ -435,3 +437,13 @@ example :
     ((ComputableInPolyTime.const true).isPPTOn.isOraclePPTOn)
     (isPrefixFreeOn_of_isQueryBounded_one _ _ (hq.mono (by decide))) hq
   simpa only [Nat.mul_zero, Nat.cast_zero, zero_mul, nonpos_iff_eq_zero] using h
+
+private def nmacToyPRF (key block : List Bool) : List Bool :=
+  key.map (fun bit => bit ^^ (block.headD false && !(block.getLastD true)))
+
+/-- With a one-bit key and a two-bit block, the cascade produces `[true]`. Padding it to
+`[true, false]` makes the outer evaluator flip its key bit. -/
+example :
+    PRF.hashThenPRF (PRF.nmacDigest (· + 1) nmacToyPRF 1) nmacToyPRF
+      ([true], [false]) [false, true] = [true] := by
+  decide

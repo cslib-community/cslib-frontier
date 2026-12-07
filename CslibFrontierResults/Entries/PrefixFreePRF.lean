@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger, Erik Demaine
 
 -- upstream: local-only (result registry collection)
 import CslibFrontierResults.Registry
+import CslibFrontier.Crypto.Computational.PseudorandomFunction.NMAC
 import CslibFrontier.Crypto.Primitives.UHF.CBCMAC
 import CslibFrontier.Crypto.Primitives.UHF.Cascade
 
@@ -148,3 +149,21 @@ register_result "extendable-prefix-free-prf-multi-query-universality" where
     and tests equality of fixed-width replies. The adversary's strict PPT certificate gives \
     the query cap. Equation (7.9) keeps the sharper birthday term choose(Q, 2) over the \
     size of the reply alphabet."
+
+register_result "nested-mac-word-prf" where
+  title := "Nested MAC with zero-padded cascade digests is a word PRF"
+  topic := "cryptography"
+  sources := [
+    { paper := BonehShoup2023, theorem := "Theorem 6.7",
+      locator := "v0.6, §6.5.1.2, printed p. 234, equation (6.20) and Figure 6.5b on p. 233" }
+  ]
+  theorems := [
+    Cslib.Crypto.PseudorandomFunctionOver.nmac_indistinguishable,
+    Cslib.Crypto.PRF.advantage_nmac_le
+  ]
+  scope := "Uniform strict oracle-PPT word tests. The base PRF has n-bit keys and outputs and \
+    a block width at least n. The real game uses two independent uniform keys, with zeros \
+    appended to the cascade digest before outer evaluation. The ideal game uses a lazy random \
+    function on the same bounded whole-block domain, including the empty message. Both \
+    return empty replies for malformed words. The concrete inequality retains the exact pair \
+    count and applies at positive block width when the batch uses fewer blocks than the alphabet."
