@@ -1654,6 +1654,7 @@ public import CslibFrontier.Computability.Complexity.RealAlgebraic.DyadicSignEva
 public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Ramsey.FranklWilson
 public import CslibFrontier.Logics.Propositional.CSP.Planar.Embedding.Append
 public import CslibFrontier.Foundations.GroupTheory.Perm.ListCycles
+public import CslibFrontier.Foundations.Combinatorics.SimpleGraph.EntropyCompressionColoring
 public import CslibFrontier.Computability.Circuit.Boolean.Tableau.Decoder.Circuit
 public import CslibFrontier.Crypto.Computational.Stretch
 public import CslibFrontier.Computability.MCSP.AntiChecker
