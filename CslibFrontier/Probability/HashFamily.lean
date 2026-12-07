@@ -142,6 +142,17 @@ theorem of_card_le [Fintype ι] [Nonempty ι] [DecidableEq Y] {c : ℕ}
   gcongr
   convert hc x x' hx
 
+/-- With a uniform seed, `ε`-universality bounds the fraction of colliding seeds by `ε.toReal`. -/
+theorem card_filter_le [Fintype ι] [Nonempty ι] [DecidableEq Y]
+    (hh : IsUniversalHash (PMF.uniformOfFintype ι) hash ε) (hε : ε ≠ ⊤)
+    {x x' : X} (hx : x ≠ x') :
+    ((Finset.univ.filter fun i => hash i x = hash i x').card : ℝ) /
+      (Fintype.card ι : ℝ) ≤ ε.toReal := by
+  have h := ENNReal.toReal_mono hε (hh x x' hx)
+  rw [PMF.toOuterMeasure_uniformOfFintype, ENNReal.toReal_mul, ENNReal.toReal_inv,
+    ENNReal.toReal_natCast, ENNReal.toReal_natCast, ← div_eq_mul_inv] at h
+  simpa [Set.coe_ofPred] using h
+
 end IsUniversalHash
 
 /-- A key-independent hash difference for a pair of distinct inputs rules out

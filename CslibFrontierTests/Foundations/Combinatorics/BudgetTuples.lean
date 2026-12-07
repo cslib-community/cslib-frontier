@@ -6,6 +6,7 @@ Authors: Samuel Schlesinger
 module
 
 public import CslibFrontier.Foundations.Combinatorics.BudgetTuples
+import CslibFrontier.Computability.PolyTime.BudgetTuples
 import Mathlib.Data.Fin.VecNotation
 import Mathlib.Data.List.FinRange
 
@@ -30,6 +31,17 @@ example : budgetNext [1, 2] 4 [0, 0] = some [0, 1] ∧ budgetNext [1, 2] 4 [0, 1
 /-- The left scan agrees. -/
 example : budgetNextScan [1, 2] 4 [1, 1] = some [2, 0] ∧ budgetNextScan [1, 2] 4 [3, 0] = none := by
   decide +kernel
+
+/-- `encScanState` preserves the exact encoded words of the former 4-tuple encoding. -/
+example (s : ScanState) :
+    encScanState s =
+      Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encNat
+        (Turing.MultiTapeTM.encProd Turing.MultiTapeTM.encUnary
+          (Turing.MultiTapeTM.encProd (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat)
+            (Turing.MultiTapeTM.encSilentOption
+              (Turing.MultiTapeTM.encList Turing.MultiTapeTM.encNat))))
+        (s.budget, s.remaining, s.read, s.best) :=
+  rfl
 
 /-- An empty budget has no tuples, and a positive one has the empty tuple for no coordinates. -/
 example : budgetTuples [3] 0 = [] ∧ budgetTuples [] 1 = [[]] := by decide +kernel

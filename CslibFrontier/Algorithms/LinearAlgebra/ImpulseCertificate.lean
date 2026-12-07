@@ -151,17 +151,9 @@ theorem allZero_of_ofLists_eq_zero {k l : ℕ} {rows : List (List ℚ)}
 @[expose] def rowsGram (n p : ℕ) (C : List (List ℚ)) : List (List ℚ) :=
   rowsMul n p n (ListMatrix.transpose n C) C
 
-/-- The rows of `Bᵀ * P * B` for `B` read as `n × m` and `P` as `n × n`. -/
-@[expose] def rowsCongr (n m : ℕ) (B P : List (List ℚ)) : List (List ℚ) :=
-  rowsMul m n m (ListMatrix.transpose m B) (rowsMul n n m P B)
-
 theorem ofLists_rowsGram (n p : ℕ) (C : List (List ℚ)) :
     ofLists n n (rowsGram n p C) = (ofLists p n C)ᵀ * ofLists p n C := by
   rw [rowsGram, ofLists_rowsMul, ofLists_transpose]
-
-theorem ofLists_rowsCongr (n m : ℕ) (B P : List (List ℚ)) :
-    ofLists m m (rowsCongr n m B P) = (ofLists n m B)ᵀ * ofLists n n P * ofLists n m B := by
-  rw [rowsCongr, ofLists_rowsMul, ofLists_rowsMul, ofLists_transpose, Matrix.mul_assoc]
 
 /-- The real matrix of a rational matrix given by its rows. -/
 private abbrev re {k l : ℕ} (M : Matrix (Fin k) (Fin l) ℚ) : Matrix (Fin k) (Fin l) ℝ :=
@@ -386,6 +378,14 @@ variable {n m p : ℕ} {S : LTISystem (Fin n) (Fin m) (Fin p)} {P : Matrix (Fin 
 theorem posSemidef (h : DecayInequalities S P k τ) : P.PosSemidef := by
   simpa using h.lo_le.add (Matrix.PosSemidef.one.smul (by exact_mod_cast h.lo_pos.le :
     (0 : ℝ) ≤ k.lo))
+
+/-- The Lyapunov form of the decay inequalities without the rate: `-(Aᵀ P + P A) ⪰ 0`, since
+`-(Aᵀ P + P A + 2 α P) ⪰ 0` and `2 α P ⪰ 0`. -/
+theorem posSemidef_lyap (h : DecayInequalities S P k τ) : (-(S.Aᵀ * P + P * S.A)).PosSemidef := by
+  have h' := h.decay.add (h.posSemidef.smul (by
+    have := h.α_pos; positivity : (0 : ℝ) ≤ 2 * (k.α : ℝ)))
+  convert h' using 1
+  abel
 
 /-- **Certified state decay.** Every solution `x : ℝ → Fin n → ℝ` of `x' = A *ᵥ x` on `[0, ∞)`
 satisfies `‖x t‖₂² ≤ (hi / lo) exp (-2 α t) ‖x 0‖₂²` for `t ≥ 0`, where `‖y‖₂² = y ⬝ᵥ y`. -/

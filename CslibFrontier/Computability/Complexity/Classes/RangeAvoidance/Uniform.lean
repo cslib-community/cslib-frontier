@@ -112,16 +112,17 @@ theorem avoidRel_mem_APEPP {n m : α → ℕ} {F : α × List Bool → List Bool
     (hstretch : ∀ a, n a < m a)
     (hlen : ∀ a u, u.length = n a → (F (a, u)).length = m a) :
     avoidRel n m F ∈ APEPP enc :=
-  avoidRel_searchReducible_RangeAvoidance hn hm hF hstretch hlen
+  ⟨avoidRel_mem_TFSigma2P hn hm hF hstretch,
+    avoidRel_searchReducible_RangeAvoidance hn hm hF hstretch hlen⟩
 
 /-- **Uniform stretching-family characterization of `APEPP`**: a search problem `R` on `(α, enc)`
-belongs to `APEPP enc` if and only if it polynomial-time search-reduces (on the same instance type
-`α`) to `avoidRel n m F` for some uniform polynomial-time stretching family
+belongs to `APEPP enc` if and only if it lies in `TFΣ₂^P` and polynomial-time search-reduces (on
+the same instance type `α`) to `avoidRel n m F` for some uniform polynomial-time stretching family
 `F : α × List Bool → List Bool` with unary-computable widths `n a < m a` and exact output length
 `m a` on `{0, 1} ^ (n a)`. -/
 theorem mem_APEPP_iff_exists_uniformStretchingFamily {R : α → List Bool → Prop} :
     R ∈ APEPP enc ↔
-      ∃ (n m : α → ℕ) (F : α × List Bool → List Bool),
+      R ∈ TFSigma2P enc ∧ ∃ (n m : α → ℕ) (F : α × List Bool → List Bool),
         ComputableInPolyTime n enc encUnary ∧
         ComputableInPolyTime m enc encUnary ∧
         ComputableInPolyTime F (encProd enc encBits) encBits ∧
@@ -129,13 +130,13 @@ theorem mem_APEPP_iff_exists_uniformStretchingFamily {R : α → List Bool → P
         (∀ a u, u.length = n a → (F (a, u)).length = m a) ∧
         SearchReducible enc enc R (avoidRel n m F) := by
   constructor
-  · intro hR
-    obtain ⟨f, hf, hred⟩ := hR.exists_reindex
-    refine ⟨fun a => (f a).val.inputLen, fun a => (f a).val.outputLen,
+  · rintro ⟨hR, hred⟩
+    obtain ⟨f, hf, hred⟩ := hred.exists_reindex
+    refine ⟨hR, fun a => (f a).val.inputLen, fun a => (f a).val.outputLen,
       fun p => evalCircuitCode (f p.1).val.outputLen (f p.1).val.code p.2,
       by fun_prop, by fun_prop, by fun_prop, fun a => (f a).property.1,
       fun a _ _ => length_evalCircuitCode _ _ _, hred⟩
-  · rintro ⟨n, m, F, hn, hm, hF, hstretch, hlen, hred⟩
-    exact hred.trans (avoidRel_searchReducible_RangeAvoidance hn hm hF hstretch hlen)
+  · rintro ⟨hR, n, m, F, hn, hm, hF, hstretch, hlen, hred⟩
+    exact ⟨hR, hred.trans (avoidRel_searchReducible_RangeAvoidance hn hm hF hstretch hlen)⟩
 
 end Cslib.Complexity

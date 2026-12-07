@@ -1,13 +1,14 @@
 /-
-Copyright (c) 2026 Samuel Schlesinger. All rights reserved.
+Copyright (c) 2026 Samuel Schlesinger, Karn Seth. All rights reserved.
 Released under Apache 2.0 license as described in the file LICENSE.
-Authors: Samuel Schlesinger
+Authors: Samuel Schlesinger, Karn Seth
 -/
 
 module
 -- upstream: candidate
 
 public import CslibFrontier.Foundations.Data.Code.Basic
+import CslibFrontier.Foundations.Data.Nat.Choose.Sum
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Fintype.BigOperators
@@ -17,6 +18,7 @@ import Mathlib.Data.Nat.Choose.Sum
 import Mathlib.Tactic.GCongr
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
+import Mathlib.Tactic.Ring
 
 /-!
 # Hamming balls, the Hamming bound and the Gilbert–Varshamov bound
@@ -62,6 +64,8 @@ balls of radius less than `⌈L / 2⌉` have at most `8 ^ L` words, so some code
   `q`-letter alphabet.
 * `Cslib.Code.exists_two_pow_le_card_and_le_two_mul_hammingDist`: `2 ^ L` words of length `L` over
   `16` letters, any two differing in at least half of the positions.
+* `Cslib.Code.c_mul_sum_choose_mul_le`: binary Hamming-ball volume bound
+  `c * ((∑ i ≤ K / 16, C(K, i)) * N) ≤ 2 ^ K` when `c ^ 4 ≤ 2 ^ K` and `N ^ 4 ≤ 2 ^ K`.
 
 ## References
 
@@ -284,5 +288,34 @@ theorem exists_two_pow_le_card_and_le_two_mul_hammingDist (L : ℕ) :
     fun x hx y hy hxy => ?_⟩
   have h' : (L + 1) / 2 ≤ hammingDist x y := by exact_mod_cast le_minDist_iff.1 hCd x hx y hy hxy
   omega
+
+/-- Binary Hamming-ball volume bound:
+`c * ((∑_{i ≤ K / 16} C(K, i)) * N) ≤ 2 ^ K` whenever `c ^ 4 ≤ 2 ^ K` and `N ^ 4 ≤ 2 ^ K`. -/
+theorem c_mul_sum_choose_mul_le {c K N : ℕ}
+    (hc : c ^ 4 ≤ 2 ^ K) (hN : N ^ 4 ≤ 2 ^ K) :
+    c * ((∑ i ∈ range (K / 16 + 1), K.choose i) * N) ≤ 2 ^ K := by
+  set e := K / 16 with he
+  set V := ∑ i ∈ range (e + 1), K.choose i
+  have hV : V * 16 ^ K ≤ 17 ^ K * 16 ^ e := by
+    simpa only [mul_comm] using sum_range_choose_mul_pow_le 16 K e
+  have he4 : (16 ^ e) ^ 4 ≤ 2 ^ K := by
+    rw [← pow_mul, show (16 : ℕ) = 2 ^ 4 by norm_num, ← pow_mul]
+    exact Nat.pow_le_pow_right (by norm_num) (by omega)
+  have h17 : (17 ^ K) ^ 4 ≤ (2 ^ K) ^ 17 := by
+    rw [← pow_mul, ← pow_mul, mul_comm K 4, mul_comm K 17, pow_mul, pow_mul]
+    exact Nat.pow_le_pow_left (by norm_num) K
+  have h4 : (c * (V * N)) ^ 4 * (2 ^ K) ^ 16 ≤ (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := by
+    have h16K : (16 : ℕ) ^ K = (2 ^ K) ^ 4 := by
+      rw [← pow_mul, show (16 : ℕ) = 2 ^ 4 by norm_num, ← pow_mul, mul_comm]
+    calc (c * (V * N)) ^ 4 * (2 ^ K) ^ 16
+        = c ^ 4 * (V * 16 ^ K) ^ 4 * N ^ 4 := by rw [h16K]; ring
+      _ ≤ 2 ^ K * (17 ^ K * 16 ^ e) ^ 4 * 2 ^ K :=
+          Nat.mul_le_mul (Nat.mul_le_mul hc (Nat.pow_le_pow_left hV 4)) hN
+      _ = (17 ^ K) ^ 4 * (16 ^ e) ^ 4 * (2 ^ K) ^ 2 := by ring
+      _ ≤ (2 ^ K) ^ 17 * 2 ^ K * (2 ^ K) ^ 2 :=
+          Nat.mul_le_mul_right _ (Nat.mul_le_mul h17 he4)
+      _ = (2 ^ K) ^ 4 * (2 ^ K) ^ 16 := by ring
+  exact (Nat.pow_le_pow_iff_left (by norm_num)).mp
+    (Nat.le_of_mul_le_mul_right h4 (by positivity))
 
 end Cslib.Code

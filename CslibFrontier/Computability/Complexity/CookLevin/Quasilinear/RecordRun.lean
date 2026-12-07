@@ -7,7 +7,7 @@ Authors: Samuel Schlesinger, Olivia Daniels
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Nondeterministic
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.InputSweep
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.OutView
 
 /-!
@@ -50,6 +50,9 @@ sorting network is left to the formula.
 * `Cslib.Complexity.CookLevin.Quasilinear.StepRecord.exists_valid_of_accepts`: an accepting
   machine within time `T` has a valid sequence of every length `N > T`.
 * `Cslib.Complexity.CookLevin.Quasilinear.StepRecord.accepts_iff_exists_valid`.
+* `Cslib.Complexity.CookLevin.Quasilinear.StepRecord.inPos_eq_sweepPos`: for a machine that
+  sweeps its input, the input head of a valid sequence is where the time and the length of the
+  input put it.
 
 ## References
 
@@ -159,6 +162,52 @@ structure Valid (ntm : MultiTapeNTM k Bool State) (x : List Bool) (N : ℕ)
   final_state : (R (N - 1)).state = none
   /-- the last record has output `[true]` -/
   final_out : (R (N - 1)).out = .one true
+
+/-! ### Machines that sweep their input -/
+
+/-- Where the input head of a machine that sweeps its input stands at time `t`, on an input of
+length `n`, shifted by one. -/
+def sweepPos (n t : ℕ) : ℕ := min (t + 1) (n + 1)
+
+/-- At the sweeping position of time `t`, the input head reads bit `t` of the input, or a blank. -/
+theorem inSym_sweepPos (x : List Bool) (t : ℕ) : inSym x (sweepPos x.length t) = x[t]? := by
+  unfold inSym sweepPos
+  rw [ite_eq_right (by omega)]
+  rcases Nat.lt_or_ge t x.length with h | h
+  · rw [show min (t + 1) (x.length + 1) - 1 = t by omega]
+  · rw [show min (t + 1) (x.length + 1) - 1 = x.length by omega, List.getElem?_eq_none le_rfl,
+      List.getElem?_eq_none h]
+
+/-- A move to the right takes the sweeping position of a time to that of the next time. -/
+theorem moveIn_sweepPos (n t : ℕ) : moveIn n (sweepPos n t) .pos = sweepPos n (t + 1) := by
+  unfold moveIn sweepPos
+  simp only [SignType.pos_eq_one, SignType.coe_one]
+  omega
+
+/-- The sweeping position stays put once it has passed the input. -/
+theorem sweepPos_succ_of_le {n t : ℕ} (h : n ≤ t) : sweepPos n (t + 1) = sweepPos n t := by
+  unfold sweepPos
+  omega
+
+/-- **The input head of a machine that sweeps its input** stands at `sweepPos` at every time of a
+valid sequence of records, and a record has halted only after the head has passed the input. -/
+theorem inPos_eq_sweepPos {ntm : MultiTapeNTM k Bool State} {x : List Bool} {N : ℕ}
+    {R : ℕ → StepRecord k State} (hs : ntm.SweepsInput) (hR : Valid ntm x N R) :
+    ∀ t < N, (R t).inPos = sweepPos x.length t ∧ ((R t).state = none → x.length ≤ t)
+  | 0, _ => ⟨by rw [hR.init_inPos]; unfold sweepPos; omega,
+    fun h => by rw [hR.init_state] at h; cases h⟩
+  | t + 1, ht => by
+    obtain ⟨hp, hh⟩ := inPos_eq_sweepPos hs hR t (by omega)
+    have hf := hR.follows t ht
+    unfold Follows at hf
+    rcases hq : (R t).state with _ | q <;> rw [hq] at hf <;> simp only at hf
+    · have := hh hq
+      exact ⟨by rw [hf.2.1, hp, sweepPos_succ_of_le this], fun _ => by omega⟩
+    · obtain ⟨hmv, hhalt⟩ := hs q _ _ _ (hR.trans t (by omega) q hq)
+      refine ⟨by rw [hf.2.1, hp, hmv, moveIn_sweepPos], fun hnone => ?_⟩
+      have := hhalt (hf.1.symm.trans hnone)
+      rw [hp, inSym_sweepPos, List.getElem?_eq_none_iff] at this
+      omega
 
 /-! ### From records to configurations -/
 

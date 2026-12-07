@@ -94,7 +94,7 @@ jobs:
       # Includes the manual checker/builder controls in test_operator_manual.py. These source
       # checks need only Python: no research exports, publishing tools or Lean installation.
       - name: Test Python tooling
-        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+        run: python3 -B scripts/ci/run_python_tests.py
       - name: Operator manual links and excerpts
         run: python3 -B scripts/check_operator_manual.py
       - name: "Source hygiene"
@@ -162,6 +162,19 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_dead_code.py --base "$BASE"
+      # New named assumptions must verify their source locators before landing rather than adding
+      # `"locator not verified"` debt to `scripts/hardness_assumptions_baseline.json` or
+      # `manual/programs-crypto-and-probability/assumptions.md`. Sources only: no Lean.
+      - name: "Hardness assumptions locator ratchet"
+        if: github.event_name == 'pull_request'
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -e
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_hardness_assumptions.py --check-locator-ratchet --base "$BASE"
       # The API documentation (docbuild/) and the guide (guide/) are separate Lake projects that
       # share the library's toolchain and `.lake/packages`, so their lockfiles must follow the root
       # pins. Checking here makes a root cslib or Mathlib bump without matching lockfile updates
@@ -533,7 +546,7 @@ jobs:
       - name: "Tidy statement ratchet"
         run: |
           set -e
-          python3 -B scripts/check_tidy_surface.py
+          python3 -B scripts/check_tidy_surface.py --no-build-check
       # Security theorems may not assume anything about objects their proofs construct, from the
       # adversary or not (AGENTS.md, "Security theorems"; #5293). scripts/check_security_premises.py
       # reads the built .olean files and compares the flagged premises with the known ones in
@@ -553,7 +566,7 @@ jobs:
           BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_security_premises.py --base "$BASE" --advisory
+          python3 -B scripts/check_security_premises.py --base "$BASE" --advisory --no-build-check
       # Each explicit reduction needs an efficiency witness (AGENTS.md, "Security theorems";
       # #5293, #9550). scripts/check_reduction_witnesses.py reads the built .olean files, finds the
       # reductions that public theorems state advantage bounds with, and compares those without an
@@ -571,7 +584,7 @@ jobs:
           BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_reduction_witnesses.py --base "$BASE"
+          python3 -B scripts/check_reduction_witnesses.py --base "$BASE" --no-build-check
       # Named assumptions (AGENTS.md, "Security theorems"; #5578):
       # scripts/check_hardness_assumptions.py compares the assumptions that Crypto theorems take
       # with the inventory manual/programs-crypto-and-probability/assumptions.md and the gaps
@@ -590,7 +603,7 @@ jobs:
               (steps.build.outcome == 'success' || steps.build-fail-fast.outcome == 'success') }}
         run: |
           set -e
-          python3 -B scripts/check_hardness_assumptions.py
+          python3 -B scripts/check_hardness_assumptions.py --no-build-check
       - name: "Result registry references"
         run: python3 -B scripts/results_registry.py --compiled
       # Lints for the files a pull request adds or changes: names in module docstrings' "Main …"
@@ -612,7 +625,7 @@ jobs:
           fi
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
-          python3 -B scripts/check_changed_files.py --base "$BASE"
+          python3 -B scripts/check_changed_files.py --base "$BASE" --no-build-check
       - name: "lake exe mk_all --check"
         run: |
           set -e
@@ -632,15 +645,22 @@ jobs:
           lake exe checkInitImports
       # Stage after every required Lean-side check. Source validation runs independently; the
       # required `ci-checks` aggregator below keeps a source-failing merge group from landing.
+      # Skip publishing when `.lake/packages` did not come from the Actions cache: a run that
+      # compiled dependencies locally produces outputs whose traces mismatch the cached
+      # `.lake/packages` that pull requests and later runs restore (#9983).
       - name: Stage merge-group build outputs
         id: cache-handoff
         if: >-
           github.event_name == 'merge_group' &&
-          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true'
+          vars.DISABLE_BUILD_HANDOFF != '1' && vars.DISABLE_BUILD_HANDOFF != 'true' &&
+          steps.packages-cache.outcome == 'success' &&
+          steps.packages-cache.outputs.cache-hit == 'true'
         continue-on-error: true
         timeout-minutes: 10
         env:
           DISABLE_BUILD_HANDOFF: ${{ vars.DISABLE_BUILD_HANDOFF }}
+          PACKAGES_CACHE_OUTCOME: ${{ steps.packages-cache.outcome }}
+          PACKAGES_CACHE_HIT: ${{ steps.packages-cache.outputs.cache-hit }}
         run: python3 -B scripts/cache_handoff.py pack --output "$RUNNER_TEMP/lean-handoff"
       - name: Upload merge-group build outputs
         if: github.event_name == 'merge_group' && steps.cache-handoff.outputs.artifact-name != ''
@@ -708,6 +728,7 @@ jobs:
         run: python3 -B scripts/ci/runner_disk.py report
   # Two build snapshots do not fit in the 10 GB Actions cache, and GitHub would evict entries that
   # jobs are reading, so once a push to `main` has saved its snapshot, the other `lake-` entries
+  # and superseded rolling docs/site entries (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`)
   # of `main` are deleted (scripts/cache/README.md). This job holds the write access to Actions
   # that the deletion needs; `lean-checks`, which also builds pull requests and merge groups,
   # does not. Optional: a failure here fails neither the run nor the required check.
@@ -895,3 +916,31 @@ jobs:
           BASE=${BASE:-$RECORDED_BASE}
           git fetch --no-tags --depth=1 origin "$BASE"
           python3 -B scripts/check_pr_names.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --fetch-deps --github
+      # Advisory only: checks post-#10911 library PR descriptions for the template's standalone
+      # `Quality pass:` block (`-`/`*` `Q1`–`Q5` list lines and wrapped answers; other layouts get
+      # a format advisory). Only inspects `pull_request.body` at run time; a later author comment
+      # or description edit also satisfies `policy/review.md`, whose author-review requirement
+      # still applies to every accepted format.
+      - name: "Quality pass notice (advisory)"
+        continue-on-error: true
+        timeout-minutes: 2
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_quality_pass.py --event "$GITHUB_EVENT_PATH" --base "$BASE" --github
+      # Advisory only: plain private `import CslibFrontier.<M>` lines whose target is a strictly
+      # pure-lemma, zero-attribute leaf `module` with no referenced lemma names and covered public
+      # imports/namespaces. Source-only and always exits 0 (never blocks `ci-checks`).
+      - name: "Unused pure-lemma imports (advisory)"
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          RECORDED_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          BASE=$(git cat-file -p HEAD | sed -n 's/^parent //p' | head -n 1)
+          BASE=${BASE:-$RECORDED_BASE}
+          git fetch --no-tags --depth=1 origin "$BASE"
+          python3 -B scripts/check_dead_code.py --pure-imports --base "$BASE" --github

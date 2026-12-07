@@ -41,30 +41,26 @@ theorem step_withCoin_seq_left {S₀ S₁ : Type} (first : MultiTapePTM k Symbol
     (hc : c.tapes.state ≠ none) :
     ((first.seq second).withCoin bit).step (Sequential.left second c) =
       Sequential.left second ((first.withCoin bit).step c) := by
-  rcases c with ⟨⟨_ | q, _, _, _, _⟩, _⟩
-  · exact (hc rfl).elim
-  · rw [Config.eq_iff_tapes_eq]
-    dsimp only [MultiTapeMachine.step, Sequential.left, Cfg.mapState, Option.elim, Cfg.inputSymbol,
-      withCoin, seq, MultiTapeMachine.seq, Functor.map]
-    unfold Cfg.workTapeSymbols Config.answerSymbols
-    cases first.tr q _ _ _ bit with
-    | step a s m => simp [Sequential.leftAction, Config.step, Turing.Action.apply, Option.elim]
-    | query op _ => exact op.elim
+  let coin : ProbComp Bool := pure bit
+  have h : (first.seq second).runConfigFrom coin Empty.elim 1 (Sequential.left second c) =
+      Sequential.left second <$> first.runConfigFrom coin Empty.elim 1 c :=
+    Sequential.runConfigFrom_one first second (· <$> coin)
+      (by intros; rw [Functor.map_map]; rfl) Empty.elim c hc
+  rw [runConfigFrom_pure_coin, runConfigFrom_pure_coin, map_pure] at h
+  injection h
 
 /-- With a fixed coin, the second phase of a sequential machine steps as the second machine. -/
 theorem step_withCoin_seq_right {S₀ S₁ : Type} (first : MultiTapePTM k Symbol S₀)
     (second : MultiTapePTM k Symbol S₁) (bit : Bool) (c : Config k Symbol S₁ Empty input) :
     ((first.seq second).withCoin bit).step (Sequential.right (State₀ := S₀) c) =
       Sequential.right ((second.withCoin bit).step c) := by
-  rcases c with ⟨⟨_ | q, _, _, _, _⟩, _⟩
-  · rfl
-  · rw [Config.eq_iff_tapes_eq]
-    dsimp only [MultiTapeMachine.step, Sequential.right, Cfg.mapState, Option.map, Cfg.inputSymbol,
-      withCoin, seq, MultiTapeMachine.seq, Functor.map]
-    unfold Cfg.workTapeSymbols Config.answerSymbols
-    cases second.tr q _ _ _ bit with
-    | step a s m => simp [Sequential.rightAction, Config.step, Turing.Action.apply, Option.map]
-    | query op _ => exact op.elim
+  let coin : ProbComp Bool := pure bit
+  have h : (first.seq second).runConfigFrom coin Empty.elim 1 (Sequential.right c) =
+      Sequential.right <$> second.runConfigFrom coin Empty.elim 1 c :=
+    Sequential.runConfigFrom_right first second (· <$> coin)
+      (by intros; rw [Functor.map_map]; rfl) Empty.elim 1 c
+  rw [runConfigFrom_pure_coin, runConfigFrom_pure_coin, map_pure] at h
+  injection h
 
 
 variable {k : ℕ} {Symbol State : Type} {input : List Symbol}

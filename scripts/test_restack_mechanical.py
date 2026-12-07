@@ -121,9 +121,11 @@ class RestackMechanicalTests(unittest.TestCase):
     def remote(self, ref: str = "refs/heads/feature") -> str:
         return self.git("rev-parse", ref, root=self.origin)
 
-    def run_script(self, approved: str, *extra: str, head: str | None = None) -> tuple[int, str]:
+    def run_script(self, approved: str, *extra: str, head: str | None = None,
+                   info_overrides: dict | None = None) -> tuple[int, str]:
         info = {"number": 7, "state": "OPEN", "baseRefName": "main", "headRefName": "feature",
-                "headRefOid": head or self.remote(), "isCrossRepository": False}
+                "headRefOid": head or self.remote(), "isCrossRepository": False,
+                **(info_overrides or {})}
         output = io.StringIO()
         with mock.patch.object(restack_mechanical, "pr_info", return_value=info), \
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
@@ -151,7 +153,9 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertEqual(self.git("rev-parse", f"{new}^1", f"{new}^2").split(),
                          [old, self.remote("refs/heads/main")])
         verdict = "Restack check: identical to the approved change"
-        self.assertIn(f"restack_mechanical: approval pre-check: {verdict}", out)
+        self.assertTrue(
+            f"restack_mechanical: approval pre-check: {verdict}" in out or
+            f"approval pre-check: head exactly matches approved commit {old[:12]}" in out, out)
         self.assertEqual(sum(line.startswith(verdict) for line in out.splitlines()), 1, out)
         self.assertIn(f"python3 scripts/queue_pr.py 7 {new}", out)
         self.assertEqual(self.git("worktree", "list").count("\n"), 0, "a worktree was left behind")
@@ -268,7 +272,28 @@ class RestackMechanicalTests(unittest.TestCase):
         code, out = self.run_script(approved, "--push", "--allow-clean")
         self.assert_restacked(approved, code, out)
 
+    def test_approved_upper_layer_restacks_after_lower_layer_lands(self) -> None:
+        lower = self.feature({"Lower.lean": "def lower := 1\n"})
+        approved = self.commit("upper layer", {"Upper.lean": "def upper := 2\n"})
+        self.publish(approved)
+        self.on_main({"Lower.lean": "def lower := 1\n"})
+        code, out = self.run_script(approved, "--approved-base", lower,
+                                    "--allow-clean", "--push")
+        self.assert_restacked(approved, code, out)
+
     # Refusals.
+
+    def test_exact_approved_head_does_not_bypass_unlanded_lower_layer(self) -> None:
+        lower = self.feature({"Lower.lean": "def lower := 1\n"})
+        approved = self.commit("upper layer", {"Upper.lean": "def upper := 2\n"})
+        self.publish(approved)
+        self.on_main({"Other.lean": "def other := 3\n"})
+        code, out = self.run_script(approved, "--approved-base", lower,
+                                    "--allow-clean", "--push")
+        self.assertEqual(code, 1, out)
+        self.assertEqual(self.remote(), approved)
+        self.assertIn("Lower.lean", out)
+        self.assertIn("check_restack.py did not pass, so nothing is pushed", out)
 
     def test_conflict_in_another_path_is_refused(self) -> None:
         approved = self.feature({"CslibFrontier.lean": aggregate("Ant", "Bee", "Cap", "Emu"),
@@ -339,7 +364,7 @@ class RestackMechanicalTests(unittest.TestCase):
 
     def test_failed_final_check_is_not_pushed(self) -> None:
         approved = self.aggregate_conflict()
-        with mock.patch.object(restack_mechanical, "run_check", side_effect=[0, 1]):
+        with mock.patch.object(restack_mechanical, "run_check", return_value=1):
             code, out = self.run_script(approved, "--push")
         self.assertEqual((code, self.remote()), (1, approved), out)
         self.assertIn("check_restack.py did not pass, so nothing is pushed", out)
@@ -356,6 +381,89 @@ class RestackMechanicalTests(unittest.TestCase):
         self.assertIn("in: references.bib", out)
         self.assertEqual(self.git("show", f"{new}:references.bib") + "\n",
                          bib(entry("a"), entry("b"), entry("bb"), entry("c"), entry("e")))
+
+    def test_cross_repo_fork_pushes_with_origin_ssh_scheme(self) -> None:
+        approved = self.aggregate_conflict()
+        self.git("remote", "set-url", "--push", "origin",
+                 "git@github.com:cslib-community/cslib-frontier.git")
+        fork = {"isCrossRepository": True, "maintainerCanModify": True,
+                "headRepositoryOwner": {"login": "alice"}, "headRepository": {"name": "fork"}}
+        with mock.patch.object(restack_mechanical, "push") as push:
+            code, out = self.run_script(approved, "--push", info_overrides=fork)
+        self.assertEqual(code, 0, out)
+        push.assert_called_once()
+        self.assertEqual(push.call_args.args[1:4],
+                         ("git@github.com:alice/fork.git", "feature", approved))
+
+
+@unittest.skipUnless(shutil.which("git"), "git is required")
+class PushTargetTests(unittest.TestCase):
+    FORK = {"isCrossRepository": True, "maintainerCanModify": True,
+            "headRepositoryOwner": {"login": "alice"}, "headRepository": {"name": "fork"}}
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = pathlib.Path(tmp.name)
+        environment = mock.patch.dict(os.environ, GIT_ENV)
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.git("init", "-q", "-b", "main")
+
+    def git(self, *args: str) -> None:
+        subprocess.run(["git", "-C", str(self.root), *args], capture_output=True, check=True)
+
+    def test_same_repo_returns_origin(self) -> None:
+        same = {"isCrossRepository": False}
+        self.assertEqual(restack_mechanical.push_target(self.root, same), "origin")
+        self.git("remote", "add", "origin", "git@github.com:cslib-community/cslib-frontier.git")
+        self.assertEqual(restack_mechanical.push_target(self.root, same), "origin")
+
+    def test_fork_without_maintainer_edits_is_refused(self) -> None:
+        base = {k: v for k, v in self.FORK.items() if k != "maintainerCanModify"}
+        for info in (base, {**base, "maintainerCanModify": False}):
+            with self.subTest(maintainerCanModify=info.get("maintainerCanModify")), \
+                    self.assertRaises(restack_mechanical.Refused):
+                restack_mechanical.push_target(self.root, info)
+
+    def test_fork_matches_origin_scheme_or_defaults_to_https(self) -> None:
+        cases = (
+            (None, "https://github.com/alice/fork.git"),
+            ("git@github.com:cslib-community/cslib-frontier.git",
+             "git@github.com:alice/fork.git"),
+            ("ssh://git@github.com/cslib-community/cslib-frontier.git",
+             "ssh://git@github.com/alice/fork.git"),
+            ("https://github.com/cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("git@github.com.example:cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("ssh://git@gitlab.example/cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("git@custom-alias:cslib-community/cslib-frontier.git",
+             "https://github.com/alice/fork.git"),
+            ("/tmp/local-origin.git", "https://github.com/alice/fork.git"),
+        )
+        for origin_url, expected in cases:
+            with self.subTest(origin_url=origin_url):
+                subprocess.run(["git", "-C", str(self.root), "remote", "remove", "origin"],
+                               capture_output=True)
+                if origin_url is not None:
+                    self.git("remote", "add", "origin", origin_url)
+                self.assertEqual(restack_mechanical.push_target(self.root, self.FORK), expected)
+
+    def test_fork_prefers_origin_push_url(self) -> None:
+        self.git("remote", "add", "origin",
+                 "https://github.com/cslib-community/cslib-frontier.git")
+        self.git("remote", "set-url", "--push", "origin",
+                 "git@github.com:cslib-community/cslib-frontier.git")
+        self.assertEqual(restack_mechanical.push_target(self.root, self.FORK),
+                         "git@github.com:alice/fork.git")
+        self.git("remote", "set-url", "origin",
+                 "git@github.com:cslib-community/cslib-frontier.git")
+        self.git("remote", "set-url", "--push", "origin",
+                 "https://github.com/cslib-community/cslib-frontier.git")
+        self.assertEqual(restack_mechanical.push_target(self.root, self.FORK),
+                         "https://github.com/alice/fork.git")
 
 
 if __name__ == "__main__":

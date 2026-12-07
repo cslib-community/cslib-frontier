@@ -117,6 +117,32 @@ instance instDecidableIsMatching [DecidableEq L] [DecidableEq R] (G : L × R →
       subst hv
       exact h3 u₁ u₂ v₁ m₁ m₂
 
+/-- Left-endpoint projection is injective on a matching. -/
+theorem IsMatching.injOn_fst {G : L × R → Bool} {M : Finset (L × R)} (hM : IsMatching G M) :
+    Set.InjOn Prod.fst (M : Set (L × R)) :=
+  fun e₁ h₁ e₂ h₂ hu => Prod.ext hu (hM.2.1 e₁.1 e₁.2 e₂.2 h₁ (hu ▸ h₂))
+
+/-- Right-endpoint projection is injective on a matching. -/
+theorem IsMatching.injOn_snd {G : L × R → Bool} {M : Finset (L × R)} (hM : IsMatching G M) :
+    Set.InjOn Prod.snd (M : Set (L × R)) :=
+  fun e₁ h₁ e₂ h₂ hv => Prod.ext (hM.2.2 e₁.1 e₂.1 e₁.2 h₁ (hv ▸ h₂)) hv
+
+/-- Inserting an edge `(u, v)` of `G` into a matching `M` preserves `IsMatching` provided `M`
+contains no edge matching `u` to a vertex other than `v` or `v` to a vertex other than `u`. -/
+theorem IsMatching.insert [DecidableEq (L × R)] {G : L × R → Bool} {M : Finset (L × R)}
+    {u : L} {v : R} (hM : IsMatching G M) (hG : G (u, v) = true)
+    (hu : ∀ v', (u, v') ∈ M → v' = v) (hv : ∀ u', (u', v) ∈ M → u' = u) :
+    IsMatching G (insert (u, v) M) := by
+  refine ⟨fun e he => (Finset.mem_insert.mp he).elim (fun h => h ▸ hG) (hM.1 e), ?_, ?_⟩
+  · intro a b₁ b₂ h₁ h₂
+    rcases Finset.mem_insert.mp h₁ with ⟨rfl, rfl⟩ | h₁ <;>
+      rcases Finset.mem_insert.mp h₂ with ⟨rfl, rfl⟩ | h₂
+    exacts [rfl, (hu b₂ h₂).symm, hu b₁ h₁, hM.2.1 a b₁ b₂ h₁ h₂]
+  · intro a₁ a₂ b h₁ h₂
+    rcases Finset.mem_insert.mp h₁ with ⟨rfl, rfl⟩ | h₁ <;>
+      rcases Finset.mem_insert.mp h₂ with ⟨rfl, rfl⟩ | h₂
+    exacts [rfl, (hv a₂ h₂).symm, hv a₁ h₁, hM.2.2 a₁ a₂ b h₁ h₂]
+
 /-- `M` is a maximum-cardinality matching in `G`. -/
 @[expose] def IsMaxMatching (G : L × R → Bool) (M : Finset (L × R)) : Prop :=
   IsMatching G M ∧ ∀ M' : Finset (L × R), IsMatching G M' → M'.card ≤ M.card
@@ -624,21 +650,17 @@ theorem hasPerfectMatching_iff_exists_matching_card (G : V × V → Bool) :
     · obtain ⟨u, _, rfl⟩ := Finset.mem_image.mp he
       exact hσ u
     · rw [Finset.card_image_of_injective _ fun a b h => (Prod.mk.inj h).1, Finset.card_univ]
-  · rintro ⟨M, ⟨hM_edge, hM_left, hM_right⟩, hcard⟩
-    have hinj_fst : Set.InjOn Prod.fst (M : Set (V × V)) := by
-      intro ⟨u₁, v₁⟩ h₁ ⟨u₂, v₂⟩ h₂ (hu : u₁ = u₂)
-      subst hu
-      exact Prod.ext rfl (hM_left u₁ v₁ v₂ h₁ h₂)
+  · rintro ⟨M, hM, hcard⟩
     have himg_univ : M.image Prod.fst = Finset.univ :=
       Finset.eq_of_subset_of_card_le (Finset.subset_univ _)
-        (by simp [Finset.card_image_of_injOn hinj_fst, hcard])
+        (by simp [Finset.card_image_of_injOn hM.injOn_fst, hcard])
     have hex : ∀ u : V, ∃ v : V, (u, v) ∈ M := fun u => by
       obtain ⟨⟨_, v⟩, hmem, rfl⟩ :=
         Finset.mem_image.mp (by rw [himg_univ]; exact Finset.mem_univ u : u ∈ M.image Prod.fst)
       exact ⟨v, hmem⟩
     choose g hg_mem using hex
     exact ⟨Equiv.ofBijective g (Finite.injective_iff_bijective.mp fun u₁ u₂ heq =>
-      hM_right u₁ u₂ (g u₁) (hg_mem u₁) (heq ▸ hg_mem u₂)), fun u => hM_edge (u, g u) (hg_mem u)⟩
+      hM.2.2 u₁ u₂ (g u₁) (hg_mem u₁) (heq ▸ hg_mem u₂)), fun u => hM.1 (u, g u) (hg_mem u)⟩
 
 /-- Flow characterization of `HasPerfectMatching G`: `G : V × V → Bool` has a perfect matching if
 and only if `bipartiteNetwork G` admits an integral flow of value `Fintype.card V`. -/

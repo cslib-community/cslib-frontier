@@ -1480,12 +1480,8 @@ def macSigningPairOracleOn (valid : ℕ → List Bool → Bool)
     (tagFamily : List Bool → List Bool → List Bool) (n : ℕ) (sk : List Bool)
     (request : Unit × List Bool) :
     StateT (List (List Bool × List Bool)) ProbComp (List Bool) :=
-  fun issued =>
-    if valid n request.2 then
-      let tag := tagFamily sk request.2
-      pure (tag, (request.2, tag) :: issued)
-    else
-      pure ([], issued)
+  let tag := tagFamily sk request.2
+  macChannelSigningOracleOn valid (fun _ => tag) (fun req => (req.2, tag)) n request
 
 /-- Strong (fresh-pair) adaptive chosen-message experiment on message domain `valid`
 ([BonehShoup2023], Section 6.1, Attack Game 6.1 and Definition 6.2, printed pp. 218–219): sample
@@ -1539,7 +1535,7 @@ theorem eval_macSufCmaGameOn_eq_macEufCmaGameOn (valid : ℕ → List Bool → B
     (oracle' := fun req s => (macSigningPairOracleOn valid tagFamily n sk req s).eval)
     (represent := rep)
     (step := fun req queried => by
-      unfold macSigningOracleOn macSigningPairOracleOn
+      unfold macSigningOracleOn macSigningPairOracleOn macChannelSigningOracleOn
       by_cases hv : valid n req.2 = true <;>
         simp [hv, rep, ProbComp.eval_pure])
     (adversary n []) []
@@ -1719,7 +1715,7 @@ theorem eval_macSufCmaGameOn_cbcMacFamily_cbcExtensionForger
     simp [lpBlockValid]; omega
   simp only [macEufCmaGameOn, cbcExtensionForger, Functor.map_map, OracleComp.interpret_map,
     StateT.run_map, ProbOracleComp.interpret_query, BitString.eval_sampleList, pmf_norm]
-  dsimp only [StateT.run, macSigningOracleOn]
+  dsimp only [StateT.run, macSigningOracleOn, macChannelSigningOracleOn]
   simp only [hval1, ↓reduceIte, ProbComp.eval_pure, PMF.pure_bind]
   refine (PMF.bind_congr_on_support _ _ (fun _ => PMF.pure true) fun sk hsk => ?_).trans
     (PMF.bind_const _ _)
@@ -1801,6 +1797,7 @@ private theorem eval_sufCmaGame_det (scheme : MACScheme)
         macSigningPairOracleOn (fun m q => q.length == scheme.msgLen m) tagFamily n sk := by
     funext ⟨⟨⟩, msg⟩ issued
     unfold MACScheme.signingPairOracle MACScheme.signingPairOracleOn macSigningPairOracleOn
+      macChannelSigningOracleOn
     dsimp only [StateT.run]
     rw [hsign]
     by_cases hm : (msg.length == scheme.msgLen n) = true <;> simp [hm]
