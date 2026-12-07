@@ -307,13 +307,15 @@ layouts `b_ℓ`, some Euclidean cone in the class has unit centered rows `x_i` a
 theorem ProductClass.exists_lampCertificate_of_barycentricSeparation (M : ProductClass)
     {c C : ℝ} (hc : 0 < c) (hC : 0 ≤ C) (h : BarycentricSeparation M.toHadamardClass c C)
     {n : ℕ} (hn : 2 ≤ n)
-    {ι : Type} [Fintype ι] [Nonempty ι] (b : ι → Fin n → Bool) (hb : ∀ ℓ, IsBalanced (b ℓ)) :
+    {ι : Type*} [Fintype ι] [Nonempty ι] (b : ι → Fin n → Bool) (hb : ∀ ℓ, IsBalanced (b ℓ)) :
     ∃ (Y : Type) (_ : MetricSpace Y) (K : EuclideanCone Y) (x : Fin n → Y) (Z : ι → Bool → Y),
       M.Mem Y ∧ (∀ i, dist K.tip (x i) = 1) ∧ K.Centered x ∧
       (∀ ℓ, dist (Z ℓ false) (Z ℓ true) ≤ 1) ∧
       (∀ ℓ v, dist K.tip (Z ℓ v) ≤ C * √(2 * logb 2 n + logb 2 (Fintype.card ι))) ∧
       ∀ ℓ, c * n / (4 * √(logb 2 n)) ≤ ∑ i, pairing K.tip (x i) (Z ℓ (b ℓ i)) := by
+  let e : ι ≃ Fin (Fintype.card ι) := Fintype.equivFin ι
   have : NeZero n := ⟨by omega⟩
+  have : Nonempty (Fin (Fintype.card ι)) := ⟨e (Classical.arbitrary ι)⟩
   have hn0 : (0 : ℝ) < n := by exact_mod_cast (show 0 < n by omega)
   set m := logb 2 (n : ℝ) with hm
   have hm1 : 1 ≤ m := by
@@ -321,28 +323,30 @@ theorem ProductClass.exists_lampCertificate_of_barycentricSeparation (M : Produc
     norm_num
     exact_mod_cast hn
   have hm0 : 0 < √m := sqrt_pos.2 (by linarith)
-  -- the translates
-  set b' : ι × Fin n → Fin n → Bool := fun p i => b p.1 (i + p.2) with hb'def
-  have hb' : ∀ p, IsBalanced (b' p) := fun p => (hb p.1).translate p.2
+  -- the translates (reindexed onto `Fin (Fintype.card ι) : Type`)
+  let b₀ : Fin (Fintype.card ι) → Fin n → Bool := b ∘ e.symm
+  set b' : Fin (Fintype.card ι) × Fin n → Fin n → Bool := fun p i => b₀ p.1 (i + p.2) with hb'def
+  have hb' : ∀ p, IsBalanced (b' p) := fun p => (hb (e.symm p.1)).translate p.2
   set D := C * √(2 * m + logb 2 (Fintype.card ι)) with hD
-  have hcard : logb 2 (n : ℝ) + logb 2 (Fintype.card (ι × Fin n)) =
+  have hcard : logb 2 (n : ℝ) + logb 2 (Fintype.card (Fin (Fintype.card ι) × Fin n)) =
       2 * m + logb 2 (Fintype.card ι) := by
     have hι : (0 : ℝ) < Fintype.card ι := by exact_mod_cast Fintype.card_pos
-    rw [Fintype.card_prod, Fintype.card_fin, Nat.cast_mul,
+    rw [Fintype.card_prod, Fintype.card_fin, Fintype.card_fin, Nat.cast_mul,
       Real.logb_mul hι.ne' hn0.ne', ← hm]
     ring
   have hD0 : 0 ≤ D := mul_nonneg hC (sqrt_nonneg _)
   set s := c / √m with hs
   have hs0 : 0 < s := div_pos hc hm0
   -- a configuration for every distribution
-  have hcfg (q : Convexity.StdSimplex ℝ (ι × Fin n)) :
-      ∃ σ : LampConfig M.toHadamardClass n (ι × Fin n) D,
+  have hcfg (q : Convexity.StdSimplex ℝ (Fin (Fintype.card ι) × Fin n)) :
+      ∃ σ : LampConfig M.toHadamardClass n (Fin (Fintype.card ι) × Fin n) D,
         n * s / 2 ≤ ∑ p, q.weights p * σ.score b' p := by
     have hq1 : ∑ p, q.weights p = 1 := by
       have := q.total
       rwa [Finsupp.sum_fintype _ _ fun _ => rfl] at this
     obtain ⟨Y, _, z, u, hY, hz1, hzD, hu, hsep⟩ :=
-      h n (ι × Fin n) hn b' hb' (fun p => q.weights p) (fun p => q.weights_nonneg p) hq1
+      h n (Fin (Fintype.card ι) × Fin n) hn b' hb' (fun p => q.weights p)
+        (fun p => q.weights_nonneg p) hq1
     rw [hcard] at hzD
     obtain ⟨Cn, _, K, x, Z, hCn, hcent, hnorm, hZ1, hZD, hscore⟩ :=
       M.toHadamardClass.exists_score hY (by omega) b' (fun p => q.weights p)
@@ -350,16 +354,17 @@ theorem ProductClass.exists_lampCertificate_of_barycentricSeparation (M : Produc
     exact ⟨⟨Cn, K, x, Z, hCn, hcent, hnorm, fun p => (hZ1 p).trans (hz1 p), hZD⟩, hscore⟩
   -- finitely many configurations, mixed
   obtain ⟨k, σ, w, hw, hw1, hmix⟩ := exists_mix_of_forall
-    (fun (σ : LampConfig M.toHadamardClass n (ι × Fin n) D) p => σ.score b' p)
+    (fun (σ : LampConfig M.toHadamardClass n (Fin (Fintype.card ι) × Fin n) D) p => σ.score b' p)
     (v := n * s / 2) (v' := n * s / 4) (by nlinarith) hcfg
   set mixed := LampConfig.mix σ w hw hw1 hD0
-  have hscore (ℓ : ι) (t : Fin n) : n * s / 4 ≤ mixed.score b' (ℓ, t) := by
+  have hscore (ℓ : Fin (Fintype.card ι)) (t : Fin n) : n * s / 4 ≤ mixed.score b' (ℓ, t) := by
     rw [LampConfig.score_mix]
     exact hmix (ℓ, t)
   obtain ⟨Y, _, K, x, Z, hY, hunit, hcent, hclose, hrad, hsc⟩ :=
-    mixed.symmetrize hD0 b hscore
-  refine ⟨Y, inferInstance, K, x, Z, hY, hunit, hcent, hclose, hrad, fun ℓ => ?_⟩
+    mixed.symmetrize hD0 b₀ hscore
+  refine ⟨Y, inferInstance, K, x, fun ℓ => Z (e ℓ), hY, hunit, hcent, fun ℓ => hclose (e ℓ),
+    fun ℓ => hrad (e ℓ), fun ℓ => ?_⟩
   calc c * n / (4 * √m) = n * s / 4 := by rw [hs]; field_simp
-    _ ≤ _ := hsc ℓ
+    _ ≤ _ := by simpa [b₀] using hsc (e ℓ)
 
 end Cslib.CAT0

@@ -29,7 +29,8 @@ orbit-averaging fiber bounds for finite `PMF`s.
   equivariant bijection preserving real point masses of the source distribution.
 * `Cslib.Probability.PMF.toReal_eq_inv_card_of_const`: a finite `PMF` with constant real point
   mass has mass `(Fintype.card β : ℝ)⁻¹` everywhere.
-* `Cslib.Probability.PMF.toReal_map_pair_le_div_of_orbit_bound`: orbit-averaging fiber bound
+* `Cslib.Probability.PMF.toReal_map_pair_le_div_of_orbit_bound`,
+  `Cslib.Probability.PMF.toReal_map_pair_le_div_nat_of_orbit_bound`: orbit-averaging fiber bounds
   `Pr[obs = o, tgt = t] ≤ Pr[obs = o] / M` from a finite family of mass-preserving bijections.
 -/
 
@@ -147,5 +148,25 @@ theorem toReal_map_pair_le_div_of_orbit_bound {Ω Obs Tgt G : Type*} [Finite Ω]
   · simp only [Prod.mk.injEq, mul_assoc]
     exact mul_le_mul_of_nonneg_left (horbit ω hω) ENNReal.toReal_nonneg
   · simp [(_root_.PMF.apply_eq_zero_iff μ ω).mpr hω]
+
+/-- Natural-number orbit-averaging fiber bound: specializes
+`toReal_map_pair_le_div_of_orbit_bound` to a positive integer denominator `M` and discharges
+outcomes whose orbit misses `(obs, tgt) = (o, t)`. -/
+theorem toReal_map_pair_le_div_nat_of_orbit_bound {Ω Obs Tgt G : Type*}
+    [Finite Ω] [Fintype G] [Nonempty G] [DecidableEq Obs] [DecidableEq Tgt]
+    (μ : PMF Ω) (obs : Ω → Obs) (tgt : Ω → Tgt) (o : Obs) (t : Tgt)
+    (act : G → Ω ≃ Ω) {M : ℕ} (hM : 0 < M)
+    (hμ : ∀ γ ω, obs (act γ ω) = o → (μ (act γ ω)).toReal = (μ ω).toReal)
+    (horbit : ∀ ω ∈ μ.support, (∃ γ : G, obs (act γ ω) = o ∧ tgt (act γ ω) = t) →
+      (Finset.univ.filter fun γ : G => obs (act γ ω) = o ∧ tgt (act γ ω) = t).card * M ≤
+        (Finset.univ.filter fun γ : G => obs (act γ ω) = o).card) :
+    ((μ.map fun ω => (obs ω, tgt ω)) (o, t)).toReal ≤ ((μ.map obs) o).toReal / (M : ℝ) := by
+  refine toReal_map_pair_le_div_of_orbit_bound μ obs tgt o t act (Nat.cast_pos.mpr hM) hμ
+    fun ω hω => ?_
+  by_cases hex : ∃ γ : G, obs (act γ ω) = o ∧ tgt (act γ ω) = t
+  · exact_mod_cast horbit ω hω hex
+  · rw [Finset.card_eq_zero.mpr (Finset.filter_eq_empty_iff.mpr fun γ _ h => hex ⟨γ, h⟩),
+      Nat.cast_zero, zero_mul]
+    exact Nat.cast_nonneg _
 
 end Cslib.Probability.PMF
