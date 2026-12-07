@@ -505,9 +505,9 @@ private theorem rankNormalForm_mul_eq {F : Type*} [Field F] {r n k : ℕ}
   intro j
   rw [← Matrix.mulVec_mulVec, ← Matrix.mulVec_mulVec]
   have hQ_single : Q *ᵥ Pi.single j (1 : F) = E_dom (Pi.single j 1) :=
-    congrFun (congrArg DFunLike.coe (Matrix.toLin'_toMatrix' E_dom.toLinearMap)) (Pi.single j 1)
-  have hP'_mulVec : ∀ y : Fin r → F, P' *ᵥ y = E_cod y := fun y =>
-    congrFun (congrArg DFunLike.coe (Matrix.toLin'_toMatrix' E_cod.toLinearMap)) y
+    LinearMap.toMatrix'_mulVec E_dom.toLinearMap (Pi.single j 1)
+  have hP'_mulVec : ∀ y : Fin r → F, P' *ᵥ y = E_cod y :=
+    LinearMap.toMatrix'_mulVec E_cod.toLinearMap
   rw [hQ_single, hP'_mulVec, hE_dom, hE_cod]
   have hj : j = e_n.symm (e_n j) := (e_n.symm_apply_apply j).symm
   rcases h_en : e_n j with t | s

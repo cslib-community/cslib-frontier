@@ -169,13 +169,9 @@ theorem forallSepDist_le_of_forallSeparates {α : Type*} {σ : Type*} [Fintype �
 theorem maxForallSepDist_le {α : Type*} {n k : ℕ}
     (hk : ∀ x y : List α, x.length = n → y.length = n → x ≠ y → forallSepDist x y ≤ k) :
     maxForallSepDist α n ≤ k := by
-  by_cases hne : {m : ℕ | ∃ x y : List α,
-      x.length = n ∧ y.length = n ∧ x ≠ y ∧ forallSepDist x y = m}.Nonempty
-  · refine csSup_le hne ?_
-    rintro m ⟨x, y, hx, hy, hxy, rfl⟩
-    exact hk x y hx hy hxy
-  · rw [maxForallSepDist, Set.not_nonempty_iff_eq_empty.mp hne, csSup_empty]
-    exact Nat.zero_le k
+  refine csSup_le' ?_
+  rintro m ⟨x, y, hx, hy, hxy, rfl⟩
+  exact hk x y hx hy hxy
 
 @[simp]
 theorem maxForallSepDist_zero (α : Type*) : maxForallSepDist α 0 = 0 := by
@@ -418,13 +414,9 @@ private theorem hornerDist_mem_of_nonempty {s t : List Bool}
 theorem hornerSepDist_le {n k : ℕ}
     (hk : ∀ s t : List Bool, s.length = n → t.length = n → s ≠ t → hornerDist s t ≤ k) :
     hornerSepDist n ≤ k := by
-  by_cases hne : {m : ℕ | ∃ s t : List Bool,
-      s.length = n ∧ t.length = n ∧ s ≠ t ∧ hornerDist s t = m}.Nonempty
-  · refine csSup_le hne ?_
-    rintro m ⟨s, t, hs, ht, hst, rfl⟩
-    exact hk s t hs ht hst
-  · rw [hornerSepDist, Set.not_nonempty_iff_eq_empty.mp hne, csSup_empty]
-    exact Nat.zero_le k
+  refine csSup_le' ?_
+  rintro m ⟨s, t, hs, ht, hst, rfl⟩
+  exact hk s t hs ht hst
 
 @[simp]
 theorem hornerSepDist_zero : hornerSepDist 0 = 0 := by
