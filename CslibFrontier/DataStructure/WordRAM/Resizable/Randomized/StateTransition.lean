@@ -8,9 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.DataStructure.WordRAM.Resizable.StateTransition
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 import CslibFrontier.Probability.PMF.Support
 
 /-!
@@ -40,8 +39,8 @@ from the fixed-capacity `Cslib.DataStructure.WordRAM.Randomized.StateTransitionI
 
 ## Main definitions
 
-* `Randomized.CoupledRState`, `Randomized.CoupledRState.repr`, `Randomized.StateTransitionImpl`,
-  `Randomized.StateTransitionImpl.ofFn`: coupled state bundle, generic `SeedCoupled` view,
+* `Randomized.CoupledRState`, `Randomized.StateTransitionImpl`,
+  `Randomized.StateTransitionImpl.ofFn`: coupled state bundle,
   randomized Resizable Word RAM certificate, and `abbrev` constructor for `[D.HasStepFn stepFn]`.
 * `Resizable.StateTransitionImpl.toRandomized`: canonical embedding of deterministic certificates.
 * `Randomized.StateTransitionImpl.ExecSteps`, `Randomized.StateTransitionImpl.ExecStepsOfFn`,
@@ -106,7 +105,7 @@ structure CoupledRState (Seed : Type) (State : Type u) (r : ℕ) : Type u where
   data : RData r
 
 /-- Coordinate view of `CoupledRState` for the generic `SeedCoupled` layer. -/
-abbrev CoupledRState.repr (Seed : Type) (State : Type u) (r : ℕ) :
+private abbrev CoupledRState.repr (Seed : Type) (State : Type u) (r : ℕ) :
     SeedCoupled.CoupledRepr (CoupledRState Seed State r) Seed State (RData r) where
   seed := CoupledRState.seed
   state := CoupledRState.state
@@ -235,10 +234,10 @@ noncomputable def toRandomized (C : StateTransitionImpl P D w base params s₀) 
     subst hp_eq; exact ⟨hrep, hpot, hcaller⟩
   step_exec o ν _ _ hsupp := by
     obtain ⟨μ_step, T_step, hstep, hseed, hsingle, hamort⟩ :=
-      SeedCoupled.step_ofDet (CoupledRState.repr Unit D.State r_ds)
-        (.stateConditional (fun _ => PMF.pure ()) 1) rfl
+      SeedCoupled.step_ofDet (Randomized.CoupledRState.repr Unit D.State r_ds)
+        (.stateConditional (fun _ => PMF.pure ()) 1) le_rfl
         CoupledRState.seed CoupledRState.state CoupledRState.data
-        C.potential C.charge o (fun s' y _ => ⟨(), s', y⟩) id
+        C.potential C.charge o (fun s' y _ => ⟨(), s', y⟩)
         (fun s x => D.valid s o ∧ C.rep s x ∧ C.argMatch o x.regs ∧
           Fits w (base + C.peakSpaceBound s o))
         (fun s x y s' a n =>
@@ -330,8 +329,8 @@ noncomputable abbrev ofFn {stepFn : (s : D.State) → (o : D.Op) → D.State × 
   rep_supported := rep_supported; potential_supported := potential_supported
   arguments_fit := arguments_fit; encode_matches := encode_matches
   init_exec := init_exec; singleState := True
-  step_exec o ν hsingle hseed hsupp :=
-    SeedCoupled.step_ofFn (CoupledRState.repr Seed D.State r_ds)
+  step_exec o ν hsingle hseed hsupp := by
+    exact SeedCoupled.step_ofFn (CoupledRState.repr Seed D.State r_ds)
       (.stateConditional seedLaw seedSlack) potential charge o
       CoupledRState.seed CoupledRState.state CoupledRState.data
       (fun s q => ⟨q.1, (D.stepFn s o).1, q.2⟩)

@@ -97,7 +97,7 @@ variable {Coupled : Type c} {Seed : Type s} {State : Type u} {Machine : Type w}
 @[simp] theorem machine_lift (st : State) (p : Seed × Machine) : R.machine (R.lift st p) = p.2 :=
   R.machine_build p.1 st p.2
 
-theorem map_proj_lift (st : State) (ν : PMF (Seed × Machine)) :
+private theorem map_proj_lift (st : State) (ν : PMF (Seed × Machine)) :
     (ν.map (R.lift st)).map R.proj = ν := by
   rw [PMF.map_comp]
   exact (congrArg (ν.map ·) (funext fun p =>
@@ -135,7 +135,7 @@ variable {Seed : Type s} {State : Type u}
   | .stateConditional law slack =>
       ∀ st, (∀ t ∈ ν.support, stateOf t = st) → ∀ θ, (ν.map seedOf) θ ≤ slack * law st θ
 
-theorem Holds.map {α β : Type*} {sc : SeedConstraint Seed State}
+private theorem Holds.map {α β : Type*} {sc : SeedConstraint Seed State}
     {seedA : α → Seed} {stateA : α → State} {seedB : β → Seed} {stateB : β → State}
     {ν : PMF α} (g : α → β) (hseed_g : ∀ a, seedB (g a) = seedA a)
     (hstate_g : ∀ a, stateB (g a) = stateA a)
@@ -154,7 +154,7 @@ theorem Holds.map {α β : Type*} {sc : SeedConstraint Seed State}
     rw [← hstate_g a]
     exact hst (g a) ((PMF.mem_support_map_iff _ _ _).mpr ⟨a, ha, rfl⟩)
 
-theorem holds_iff_of_single {α : Type*} (sc : SeedConstraint Seed State)
+private theorem holds_iff_of_single {α : Type*} (sc : SeedConstraint Seed State)
     {seedOf : α → Seed} {stateOf : α → State} {ν : PMF α} {st : State}
     (hst : ∀ t ∈ ν.support, stateOf t = st) :
     sc.Holds seedOf stateOf ν ↔ ∀ θ, (ν.map seedOf) θ ≤ sc.slack * sc.lawAt st θ := by
@@ -166,21 +166,19 @@ theorem holds_iff_of_single {α : Type*} (sc : SeedConstraint Seed State)
     obtain rfl : st' = st := (hst' t₀ ht₀).symm.trans (hst t₀ ht₀)
     exact h θ
 
-theorem holds_unit {α : Type*} {sc : SeedConstraint Unit State} (hs : sc.slack = 1)
+private theorem holds_unit {α : Type*} {sc : SeedConstraint Unit State} (hs : 1 ≤ sc.slack)
     (seedOf : α → Unit) (stateOf : α → State) (ν : PMF α) : sc.Holds seedOf stateOf ν := by
   have hone (p : PMF Unit) : p () = 1 := by
     simpa only [tsum_eq_single () fun u hu => absurd (Subsingleton.elim u ()) hu] using p.tsum_coe
   cases sc with
   | unconditional law slack =>
     intro ⟨⟩
-    dsimp only [SeedConstraint.slack] at hs
-    rw [hs, one_mul, hone law]
-    exact (ν.map seedOf).coe_le_one ()
+    rw [hone law, mul_one]
+    exact ((ν.map seedOf).coe_le_one ()).trans hs
   | stateConditional law slack =>
     intro st _ ⟨⟩
-    dsimp only [SeedConstraint.slack] at hs
-    rw [hs, one_mul, hone (law st)]
-    exact (ν.map seedOf).coe_le_one ()
+    rw [hone (law st), mul_one]
+    exact ((ν.map seedOf).coe_le_one ()).trans hs
 
 end SeedConstraint
 
@@ -199,11 +197,6 @@ theorem SingleStateSupport.map {α β : Type*} {State : Type u}
   ⟨st, fun _ hb =>
     let ⟨a, ha, heq⟩ := (PMF.mem_support_map_iff _ _ _).mp hb
     heq ▸ (hg a).trans (hst a ha)⟩
-
-theorem SingleStateSupport.of_const {α : Type*} {State : Type u}
-    {stateOf : α → State} (singleState : Prop) {ν : PMF α} (st : State)
-    (h : ∀ t ∈ ν.support, stateOf t = st) : SingleStateSupport stateOf singleState ν :=
-  fun _ => ⟨st, h⟩
 
 /-! ### Kernel transport lemmas -/
 
@@ -297,7 +290,7 @@ theorem step_ofFn {stepFn : (st : D.State) → (o : D.Op) → D.State × D.Resul
       rw [map_bind_map_eq ν R.proj μ_det (fun _ => liftOut st) outSeed Prod.fst
         (fun _ => hseed_out st)]
       exact hseed_det' θ',
-    .of_const True _ hstate_post, ?_⟩
+    (fun _ => ⟨_, hstate_post⟩), ?_⟩
   rw [tsum_bind_map_amortized ν R.proj μ_det (fun _ => liftOut st) T_det (fun t => T_det (R.proj t))
     (fun q => (potential q.1 q.2 : ℝ≥0∞))
     (fun q => (potential (outSeed q) (outMachine q) : ℝ≥0∞))
@@ -307,13 +300,13 @@ theorem step_ofFn {stepFn : (st : D.State) → (o : D.Op) → D.State × D.Resul
   exact (Probability.PMF.tsum_mul_add_of_support ν fun t ht => by rw [hst t ht]).symm
 
 /-- Embed a deterministic amortized single-step proof into the seed-coupled randomized step
-obligation with `Seed := Unit`, `seedLaw := PMF.pure ()`, and `seedSlack := 1`. -/
+obligation with `Seed := Unit`, `seedLaw := PMF.pure ()`, and `1 ≤ sc.slack`. -/
 theorem step_ofDet (R : CoupledRepr Coupled Unit D.State Machine)
-    (sc : SeedConstraint Unit D.State) (hs : sc.slack = 1)
+    (sc : SeedConstraint Unit D.State) (hs : 1 ≤ sc.slack)
     (outSeed : Out → Unit) (outState : Out → D.State) (outMachine : Out → Machine)
     (potential : Machine → ℕ) (charge : D.State → D.Op → ℕ) (o : D.Op)
     (mkOut : D.State → Machine → D.Result o → Out)
-    (fallback : Coupled → Out) (Pre : D.State → Machine → Prop)
+    (Pre : D.State → Machine → Prop)
     (DetCond : D.State → Machine → Machine → D.State → D.Result o → ℕ → Prop)
     (ν : PMF Coupled) (hsupp : ∀ t ∈ ν.support, Pre (R.state t) (R.machine t))
     (hdet : ∀ {st : D.State} {m : Machine}, Pre st m →
@@ -330,6 +323,8 @@ theorem step_ofDet (R : CoupledRepr Coupled Unit D.State Machine)
           ∑' q, μ_step t q * (potential (outMachine q) : ℝ≥0∞))) ≤
         ∑' t, ν t * ((charge (R.state t) o : ℝ≥0∞) + (potential (R.machine t) : ℝ≥0∞)) := by
   classical
+  obtain ⟨t₀, ht₀⟩ := ν.support_nonempty
+  obtain ⟨y₀, st'₀, a₀, _, _, _⟩ := hdet (hsupp t₀ ht₀)
   have hwit : ∀ t : Coupled,
       ∃ (out : Out) (n : ℕ),
         t ∈ ν.support → ∃ y st' a,
@@ -338,7 +333,7 @@ theorem step_ofDet (R : CoupledRepr Coupled Unit D.State Machine)
     by_cases ht : t ∈ ν.support
     · obtain ⟨y, st', a, n, hcond, hpot⟩ := hdet (hsupp t ht)
       exact ⟨mkOut st' y a, n, fun _ => ⟨y, st', a, rfl, hcond, hpot⟩⟩
-    · exact ⟨fallback t, 0, fun h => absurd h ht⟩
+    · exact ⟨mkOut st'₀ y₀ a₀, 0, fun h => absurd h ht⟩
   choose out n hspec using hwit
   refine ⟨fun t => PMF.pure (out t), fun t => (n t : ℝ≥0∞), fun t ht => ?_,
     SeedConstraint.holds_unit hs _ _ _, nofun,
@@ -512,7 +507,7 @@ theorem steps_expected_amortized_of_single (singleState : Prop) {st : D.State} (
     obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp ht
     simpa only [R.seed_lift, R.state_lift, R.machine_lift] using hrep p hp
   obtain ⟨ν_final, T_ops, C_ops, hex, hseed_f, hrep_f, hamort⟩ :=
-    hsteps ν_rel hst hseed_rel hrep_rel (.of_const singleState st hst)
+    hsteps ν_rel hst hseed_rel hrep_rel (fun _ => ⟨st, hst⟩)
   have hpot₀ : (∑' t, ν_rel t * (potential (R.seed t) (R.machine t) : ℝ≥0∞)) =
       ∑' p, ν p * (potential p.1 p.2 : ℝ≥0∞) :=
     (Probability.PMF.tsum_map_mul ν (R.lift st) _).trans

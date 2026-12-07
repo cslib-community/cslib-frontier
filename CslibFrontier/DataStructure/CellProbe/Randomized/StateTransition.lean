@@ -10,8 +10,8 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.CellProbe.StateTransition
 public import CslibFrontier.DataStructure.ObliviousSequence
-public import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 public import CslibFrontier.Computability.CellProbe.Randomized
+import CslibFrontier.DataStructure.StateTransition.SeedCoupled
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Probability.PMF.SupportTsum
@@ -40,7 +40,7 @@ amortized-in-expectation probe inequality:
 
 ## Main definitions
 
-* `Cslib.DataStructure.CellProbe.Randomized.CoupledState`, `CoupledState.repr`,
+* `Cslib.DataStructure.CellProbe.Randomized.CoupledState`,
   `Cslib.DataStructure.CellProbe.Randomized.CoupledOutcome`,
   `Cslib.DataStructure.CellProbe.Randomized.CoupledOutcome.toCoupledState`,
   `Cslib.DataStructure.CellProbe.Randomized.CoupledOutcome.resultMem`,
@@ -140,7 +140,7 @@ structure TraceState (Seed : Type) (D : StateTransitionSpec.{u, v, 0}) (cells w 
   trace : D.Transcript
 
 /-- Coordinate view of `CoupledState` for `Cslib.DataStructure.SeedCoupled`. -/
-abbrev CoupledState.repr (Seed : Type) (State : Type u) (cells w : ℕ) :
+private abbrev CoupledState.repr (Seed : Type) (State : Type u) (cells w : ℕ) :
     SeedCoupled.CoupledRepr (CoupledState Seed State cells w) Seed State (Mem cells w) where
   seed := CoupledState.seed
   state := CoupledState.state
@@ -230,9 +230,7 @@ noncomputable def toRandomized {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0
   rep _ s m := C.rep s m
   potential _ m := C.potential m
   init_exec := by
-    refine ⟨PMF.pure ((), P.init), ?_,
-      SeedCoupled.SeedConstraint.holds_unit (sc := .unconditional (PMF.pure ()) 1) rfl
-        Prod.fst (fun _ => s₀) _, ?_⟩
+    refine ⟨PMF.pure ((), P.init), ?_, fun ⟨⟩ => by simp, ?_⟩
     · simp [Cslib.CellProbe.Randomized.Scheme.ofDeterministic]
     · intro p hp
       rw [PMF.mem_support_pure_iff] at hp
@@ -241,10 +239,9 @@ noncomputable def toRandomized {cells w : ℕ} {D : StateTransitionSpec.{u, v, 0
   step_exec o ν _ _ hsupp := by
     obtain ⟨μ_step, T_step, hstep, hseed', hsingle', hamort⟩ :=
       SeedCoupled.step_ofDet (CoupledState.repr Unit D.State cells w)
-        (.unconditional (PMF.pure ()) 1) rfl
+        (.unconditional (PMF.pure ()) 1) le_rfl
         CoupledOutcome.seed CoupledOutcome.state CoupledOutcome.mem C.potential C.charge o
         (fun s' y a => ⟨(), s', y, a⟩)
-        (fun t => ⟨(), t.state, ((P.step o).run t.mem).2, ((P.step o).run t.mem).1⟩)
         (fun s m => D.valid s o ∧ C.rep s m)
         (fun s m y s' a n =>
           y = ((P.step o).run m).2 ∧ a = ((P.step o).run m).1 ∧ n = (P.step o).probes m ∧
@@ -716,9 +713,9 @@ theorem seq_expected_amortized (C : StateTransitionImpl D P s₀)
   obtain ⟨ν_final, hmarg_f, hseed_f, hsingle_f, hsupp_f, hamort_f⟩ :=
     C.steps_trace_amortized [] ops ν₀_tr hmarg₀
       (fun θ => by rw [PMF.map_comp]; exact hseed₀ θ)
-      (SeedCoupled.SingleStateSupport.of_const C.singleState s₀ fun _ hu => by
+      (fun _ => ⟨s₀, fun _ hu => by
         obtain ⟨_, _, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
-        rfl)
+        rfl⟩)
       (fun _ hu => by
         obtain ⟨p, hp, rfl⟩ := (PMF.mem_support_map_iff _ _ _).mp hu
         exact ⟨rfl, .nil s₀, hv, (hsupp₀ p hp).1⟩)
