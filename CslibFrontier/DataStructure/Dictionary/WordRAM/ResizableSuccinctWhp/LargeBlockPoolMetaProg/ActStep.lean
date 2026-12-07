@@ -9,14 +9,12 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Realization.Basic
-public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Append
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Layout
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.PopBack
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
-import CslibFrontier.Tactic.Fits
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolMetaProg.Append
 import CslibFrontier.Tactic.Realize
 
 /-!
@@ -51,6 +49,17 @@ private theorem two_mul_K_le_pow_ptrBits {w : ℕ} {L : BlockPoolLayout} (hval :
     2 * L.K ≤ 2 ^ L.ptrBits :=
   le_trans (Nat.mul_le_mul_right L.K (Nat.le_trans (by decide : 2 ≤ 8)
     (Nat.le_mul_of_pos_right 8 hval.hM))) hval.htailCap
+
+private theorem valid_step_arith {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
+    1 < 2 ^ w ∧ 2 ^ L.ptrBits ≤ 2 ^ w ∧ 2 * L.K ≤ 2 ^ L.ptrBits ∧
+    8 * L.M * L.K ≤ 16 * L.M * L.K ∧ 8 * L.M ≤ 8 * L.M * L.K ∧
+    16 * L.K ≤ 16 * L.M * L.K :=
+  ⟨Nat.one_lt_two_pow (Nat.ne_of_gt (lt_of_lt_of_le (by decide : 0 < 11) hval.eleven_le_w)),
+    Nat.pow_le_pow_right (by decide : 0 < 2) (ptr_bounds hval).2.2.2.2.2.2.2.1,
+    two_mul_K_le_pow_ptrBits hval,
+    Nat.mul_le_mul_right L.K (Nat.mul_le_mul_right L.M (by decide : 8 ≤ 16)),
+    Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos,
+    Nat.mul_le_mul_right L.K (Nat.le_mul_of_pos_right 16 hval.hM)⟩
 
 private theorem circOffset_inj {M hd a b : ℕ} (ha : a < M) (hb : b < M) (hab : a ≠ b) :
     (hd + a) % M ≠ (hd + b) % M := fun he =>
@@ -798,8 +807,7 @@ private theorem realizesBounded_promoteCommit :
     have hhd_lt : bp.head b < 6 * L.K := hK_eq ▸ (hcv.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
     have := hval.bounds_for_omega
     have := promotes_bkt4_hd_lt hval hhd_lt
-    have : 2 ^ L.ptrBits ≤ 2 ^ w :=
-      Nat.pow_le_pow_right (by decide : 0 < 2) (ptr_bounds hval).2.2.2.2.2.2.2.1
+    have := (valid_step_arith hval).2.1
     have hsb_fit : Fits w (b * L.maxSlabs + bp.q b) :=
       (BlockPoolLayout.slabOf_idx_lt hb hq).trans hval.hfitSlabOf
     repeat rw [clientState_rdBktMetaProg] at *
@@ -914,38 +922,6 @@ private def demoteStepProg : BlockPoolLayout × (ℕ × (ℕ × (ℕ × ℕ))) �
     else
       demoteEndTailProg (L, (b, P_act))
 
-private theorem demoteStep_not_live {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    (hval : L.Valid w) (hK : bp.K = L.K) (hcv : bp.CoreValid) (hb : b < bp.M)
-    (hc_gt : L.K < bp.actCode b) :
-    let P_act := bp.actBlk b
-    let cur' := bp.actCode b - L.K - 1
-    ¬ bp.LiveTail (bp.blkMeta2 P_act * L.K + cur') := by
-  have hc0 : bp.actCode b ≠ 0 := (hval.K_pos.trans hc_gt).ne'
-  obtain ⟨hP_lt, hP_tag, hP_m1⟩ := hcv.act_fwd b hb hc0
-  have htb_P := (hcv.tbAlloc.tb_fwd (bp.actBlk b) hP_lt.le (Or.inr hP_tag)).2
-  have hcur_eq : bp.actCur b = bp.actCode b - L.K := by
-    rw [BlockPoolState.actCur_of_val rfl, ite_eq_right hc0, ite_eq_right (hK ▸ hc_gt).not_ge, hK]
-  have hc_le : bp.actCode b ≤ 2 * L.K := hK ▸ (hcv.bkt_bounds b hb).2.2.2.1
-  dsimp only
-  intro hl
-  dsimp only [BlockPoolState.LiveTail] at hl
-  obtain ⟨b', hb', k', hk1, hk2, htr⟩ := hl
-  have htf := hcv.tail_fwd b' hb' k' hk1 hk2
-  dsimp only at htf
-  rw [htr, hK] at htf
-  set tIdx := bp.blkMeta2 (bp.actBlk b) * L.K + (bp.actCode b - L.K - 1)
-  have hdiv : tIdx / L.K = bp.blkMeta2 (bp.actBlk b) := by
-    dsimp only [tIdx]
-    rw [Nat.mul_comm _ L.K, Nat.mul_add_div hval.K_pos, Nat.div_eq_of_lt (by omega), Nat.add_zero]
-  have hmod : tIdx % L.K = bp.actCode b - L.K - 1 := by
-    dsimp only [tIdx]
-    rw [Nat.mul_comm _ L.K, Nat.mul_add_mod, Nat.mod_eq_of_lt (by omega)]
-  rw [hdiv, htb_P, hmod] at htf
-  rcases htf.2.2.2.1 with ⟨ht0, _⟩ | ⟨_, _, hcur_le'⟩
-  · omega
-  · rw [hP_m1, hcur_eq] at hcur_le'
-    omega
-
 private theorem demoteStep_unres_lt {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     (hK : bp.K = L.K) (hns : bp.nSide < L.maxBlks * L.K) (hcv : bp.CoreValid) (hb : b < bp.M)
     (hc0 : bp.actCode b ≠ 0) :
@@ -976,16 +952,15 @@ private theorem demoteStep_setup_facts {w b : ℕ} {L : BlockPoolLayout} {bp : B
     let cur' := bp.actCode b - L.K - 1
     let P_act := bp.actBlk b
     let tb := bp.blkMeta2 P_act
-    P_act < L.maxBlks ∧ tb < 8 * L.M ∧ cur' < L.K ∧ cur' < bp.r b ∧
+    P_act < L.maxBlks ∧ tb < 8 * L.M ∧ cur' < L.K ∧
       bp.r b < 6 * L.K ∧ bp.head b < 6 * L.K ∧ tb * L.K + cur' < 8 * L.M * L.K ∧
-      bp.unresLen < L.maxBlks ∧ ¬ bp.LiveTail (tb * L.K + cur') ∧
-      bp.blkTag P_act = 2 ∧ bp.tbPhysBlk tb = P_act ∧ bp.actCur b = bp.actCode b - L.K ∧
+      bp.unresLen < L.maxBlks ∧ bp.blkTag P_act = 2 ∧ bp.actCur b = bp.actCode b - L.K ∧
       bp.actCode b ≤ 2 * L.K := by
   have hb_bp : b < bp.M := hM ▸ hb
-  obtain ⟨_, hr_lt, hhd_lt, hc_le, hcur_le⟩ := hcv.bkt_bounds b hb_bp
+  obtain ⟨_, hr_lt, hhd_lt, hc_le, _⟩ := hcv.bkt_bounds b hb_bp
   have hc0 : bp.actCode b ≠ 0 := (hval.K_pos.trans hc_gt).ne'
   obtain ⟨hP_lt, hP_tag, _⟩ := hcv.act_fwd b hb_bp hc0
-  obtain ⟨htb_lt, htb_P⟩ := hcv.tbAlloc.tb_fwd (bp.actBlk b) hP_lt.le (Or.inr hP_tag)
+  obtain ⟨htb_lt, _⟩ := hcv.tbAlloc.tb_fwd (bp.actBlk b) hP_lt.le (Or.inr hP_tag)
   have htb_8M : bp.blkMeta2 (bp.actBlk b) < 8 * L.M :=
     hM ▸ htb_lt.trans_le hcv.tbAlloc.tbHighWater_le_max
   have hbf_lt := hcv.bFull_lt_maxBlks (hK ▸ hns)
@@ -997,9 +972,8 @@ private theorem demoteStep_setup_facts {w b : ℕ} {L : BlockPoolLayout} {bp : B
     have hmul := Nat.mul_le_mul_right L.K (Nat.succ_le_of_lt htb_8M)
     rw [Nat.succ_mul] at hmul
     omega
-  exact ⟨hP_lt.trans hbf_lt, htb_8M, by omega, by omega, hK ▸ hr_lt, hK ▸ hhd_lt, hlt_8MK,
-    demoteStep_unres_lt hK hns hcv hb_bp hc0, demoteStep_not_live hval hK hcv hb_bp hc_gt,
-    hP_tag, htb_P, hcur_eq, hc_le'⟩
+  exact ⟨hP_lt.trans hbf_lt, htb_8M, by omega, hK ▸ hr_lt, hK ▸ hhd_lt, hlt_8MK,
+    demoteStep_unres_lt hK hns hcv hb_bp hc0, hP_tag, hcur_eq, hc_le'⟩
 
 private theorem demoteStep_fields_basic {bp : BlockPoolState} {b : ℕ}
     (hK : 0 < bp.K) (hc_gt : bp.K < bp.actCode b) :
@@ -1025,6 +999,23 @@ private theorem demoteStep_fields_basic {bp : BlockPoolState} {b : ℕ}
       BlockPoolState.unresPush]
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, fun _ h => by simp [h], by simp [h1]⟩
 
+private theorem demoteStep_actCur {L : BlockPoolLayout} {bp : BlockPoolState} {b b' : ℕ}
+    (hK : bp.K = L.K) (hKpos : 0 < L.K) (hc_gt : L.K < bp.actCode b) :
+    (bp.actStepOne b).1.actCur b' =
+      if b' = b then (if 1 < bp.actCode b - L.K then bp.actCode b - L.K - 1 else 0)
+      else bp.actCur b' := by
+  have hfb := demoteStep_fields_basic (hK.symm ▸ hKpos) (hK ▸ hc_gt)
+  by_cases he : b' = b
+  · subst he
+    rw [ite_eq_left rfl, BlockPoolState.actCur_of_val rfl, hfb.2.2.2.2.2.2.2.2, hfb.2.1, hK]
+    by_cases h1 : 1 < bp.actCode b' - L.K
+    · rw [ite_eq_left h1, ite_eq_left h1, ite_eq_right (by omega : bp.actCode b' - 1 ≠ 0),
+        ite_eq_right (by omega : ¬ bp.actCode b' - 1 ≤ L.K)]
+      omega
+    · rw [ite_eq_right h1, ite_eq_right h1, ite_eq_left rfl]
+  · rw [ite_eq_right he]
+    exact BlockPoolState.actCur_of_eq hfb.2.1 (hfb.2.2.2.2.2.2.2.1 b' he)
+
 private theorem demoteStep_liveTail {w b idx : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     (hval : L.Valid w) (hK : bp.K = L.K) (hM : bp.M = L.M)
     (hns : bp.nSide < L.maxBlks * L.K) (hcv : bp.CoreValid) (hb : b < L.M)
@@ -1048,24 +1039,16 @@ private theorem demoteStep_liveTail {w b idx : ℕ} {L : BlockPoolLayout} {bp : 
       exact circOffset_inj (hrk_lt.trans (hK ▸ (hcv.bkt_bounds b' hb'_M).2.1))
         (hs.2.2.1.trans (by omega)) hkr'
     · exact Or.inl he
+  rw [demoteStep_actCur hK hval.K_pos hc_gt] at hk1
   have hk_ge : bp.actCur b' ≤ k' := by
     by_cases he : b' = b
     · subst he
-      have hcur' : (bp.actStepOne b').1.actCur b' =
-          if 1 < bp.actCode b' - L.K then bp.actCode b' - L.K - 1 else 0 := by
-        rw [BlockPoolState.actCur_of_val rfl, hfb.2.2.2.2.2.2.2.2, hfb.2.1, hK]
-        by_cases h1 : 1 < bp.actCode b' - L.K
-        · rw [ite_eq_left h1, ite_eq_left h1, ite_eq_right (by omega : bp.actCode b' - 1 ≠ 0),
-            ite_eq_right (by omega : ¬ bp.actCode b' - 1 ≤ L.K)]
-          omega
-        · rw [ite_eq_right h1, ite_eq_right h1, ite_eq_left rfl]
-      rw [hcur'] at hk1
+      rw [ite_eq_left rfl] at hk1
       have hne_c : k' ≠ bp.actCode b' - L.K - 1 := fun hkc =>
         hne_pair.elim (fun h => h rfl) (fun h => h (by rw [hkc]))
-      rw [hs.2.2.2.2.2.2.2.2.2.2.2.1]
+      rw [hs.2.2.2.2.2.2.2.2.1]
       split_ifs at hk1 <;> omega
-    · rw [BlockPoolState.actCur_of_eq hfb.2.1 (hfb.2.2.2.2.2.2.2.1 b' he)] at hk1
-      exact hk1
+    · rwa [ite_eq_right he] at hk1
   have htr_old : bp.tailRing b' ((bp.head b' + k') % (6 * bp.K)) = idx := by
     rw [← htr, hfb.2.2.2.1, hfb.2.1, hfb.2.2.2.2.2.2.1]
     rcases hne_pair with hne_b | hne_rk
@@ -1120,23 +1103,6 @@ private theorem demoteStep_rep_tailOwner {w b : ℕ} {L : BlockPoolLayout} {bp :
     unfold BlockPoolLayout.rdTailOwnerBkt BlockPoolLayout.rdTailOwnerRing at hto
     exact ⟨hto.1.trans ((hrep.tailOwnerBkt idx hl_bp).trans (Function.update_of_ne hi ..).symm),
       hto.2.trans ((hrep.tailOwnerRing idx hl_bp).trans (Function.update_of_ne hi ..).symm)⟩
-
-private theorem demoteStep_actCur {L : BlockPoolLayout} {bp : BlockPoolState} {b b' : ℕ}
-    (hK : bp.K = L.K) (hKpos : 0 < L.K) (hc_gt : L.K < bp.actCode b) :
-    (bp.actStepOne b).1.actCur b' =
-      if b' = b then (if 1 < bp.actCode b - L.K then bp.actCode b - L.K - 1 else 0)
-      else bp.actCur b' := by
-  have hfb := demoteStep_fields_basic (hK.symm ▸ hKpos) (hK ▸ hc_gt)
-  by_cases he : b' = b
-  · subst he
-    rw [ite_eq_left rfl, BlockPoolState.actCur_of_val rfl, hfb.2.2.2.2.2.2.2.2, hfb.2.1, hK]
-    by_cases h1 : 1 < bp.actCode b' - L.K
-    · rw [ite_eq_left h1, ite_eq_left h1, ite_eq_right (by omega : bp.actCode b' - 1 ≠ 0),
-        ite_eq_right (by omega : ¬ bp.actCode b' - 1 ≤ L.K)]
-      omega
-    · rw [ite_eq_right h1, ite_eq_right h1, ite_eq_left rfl]
-  · rw [ite_eq_right he]
-    exact BlockPoolState.actCur_of_eq hfb.2.1 (hfb.2.2.2.2.2.2.2.1 b' he)
 
 private theorem demoteStep_rep_bkt_meta {w b b' : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ s₁ t : Memory.State} (hval : L.Valid w) (hfr : L.inFrontier s₀.frontier)
@@ -1236,7 +1202,7 @@ private theorem demoteStep_rep_bkt_tail {w b b' : ℕ} {L : BlockPoolLayout} {bp
         (hk2.trans (hK ▸ (hcv.bkt_bounds b' (hrep.M_eq ▸ hb')).2.1))
         (hs.2.2.1.trans (by omega)) hkc
       have hk_ge : bp.actCur b' ≤ k := by
-        rw [hs.2.2.2.2.2.2.2.2.2.2.2.1]
+        rw [hs.2.2.2.2.2.2.2.2.1]
         split_ifs at hk1 <;> omega
       rw [htr_ne b' hb' _ hrk_lt (Or.inr hne_rk), Function.update_of_ne (hK ▸ hne_rk)]
       exact hrep.bkt_tailRing b' hb' k hk_ge hk2
@@ -1278,8 +1244,7 @@ private theorem demoteStep_rep_ft_tb {w b : ℕ} {L : BlockPoolLayout} {bp : Blo
     (hm2 : Memory.Modifies (L.hdrReg ∪ L.blkReg ∪ L.bktMetaReg) s₁ t) :
     let bp' := (bp.actStepOne b).1
     bp'.M = L.M ∧ bp'.K = L.K ∧ bp'.maxSlabs = L.maxSlabs ∧
-    bp'.nSide < L.maxBlks * L.K ∧ Fits L.w bp'.nSide ∧ bp'.bFull = bp.bFull ∧
-    bp'.tbHighWater = bp.tbHighWater ∧ bp'.freeTbTop = bp.freeTbTop ∧
+    bp'.nSide < L.maxBlks * L.K ∧ Fits L.w bp'.nSide ∧
     (∀ i < bp'.freeTbTop, L.rdFreeTbStack t.mem i = bp'.freeTbStack i) ∧
     (∀ P ≤ bp'.bFull, (bp'.blkTag P = 0 ∨ bp'.blkTag P = 2) →
       L.rdTbPhysBlk t.mem (bp'.blkMeta2 P) = bp'.tbPhysBlk (bp'.blkMeta2 P)) := by
@@ -1287,7 +1252,7 @@ private theorem demoteStep_rep_ft_tb {w b : ℕ} {L : BlockPoolLayout} {bp : Blo
   have hK := hrep.K_eq
   have hs := demoteStep_setup_facts hval hK hrep.M_eq hrep.nSide_lt hcv hb hc_gt
   have hfb := demoteStep_fields_basic hcv.K_pos (hK ▸ hc_gt)
-  have hfe := demoteStep_fields_extra hcv.K_pos (hK ▸ hc_gt) hs.2.2.2.2.2.2.2.2.2.1
+  have hfe := demoteStep_fields_extra hcv.K_pos (hK ▸ hc_gt) hs.2.2.2.2.2.2.2.1
   have hfr1 : L.inFrontier s₁.frontier := f1 ▸ hfr
   have hdisj_tr : Disjoint (L.hdrReg ∪ L.blkReg ∪ L.bktMetaReg) L.tailRingReg :=
     Disjoint.union_left (Disjoint.union_left hd.1.2.2.1 hd.2.2.2.1.1.symm) hd.2.1.2.1
@@ -1295,8 +1260,7 @@ private theorem demoteStep_rep_ft_tb {w b : ℕ} {L : BlockPoolLayout} {bp : Blo
     (hcv.actStepOne_spec.{0} (hrep.M_eq ▸ hb)
       (fun hcK => False.elim (hc_gt.not_ge (hK ▸ hcK.le)))).2.1
   refine ⟨hfb.1.trans hrep.M_eq, hfb.2.1.trans hrep.K_eq, hfe.1.trans hrep.maxSlabs_eq,
-    hn ▸ hrep.nSide_lt, hn ▸ hrep.nSide_fits, hfe.2.1, hfe.2.2.1, hfe.2.2.2.1,
-    fun i hi => ?_, fun P hP htag => ?_⟩
+    hn ▸ hrep.nSide_lt, hn ▸ hrep.nSide_fits, fun i hi => ?_, fun P hP htag => ?_⟩
   · have hi_lt : i < 8 * L.M := hrep.M_eq ▸ (hfe.2.2.2.1 ▸ hi).trans_le hcv.freeTbTop_le_max
     have ht_eq := rdPacked_eq_of_modifies_disj hval hfr1 L.reg_sub_fp.2.2.2.1 hdisj_tr
       (BlockPoolLayout.tb_idx_lt hi_lt).1 hm2
@@ -1364,7 +1328,7 @@ private theorem demoteStep_rep_mid_blk {w b : ℕ} {L : BlockPoolLayout} {bp : B
     exact ⟨(hblk_eq (by omega)).trans (hrep.blkTag P hP),
       fun hPlt => (hblk_eq (by omega)).trans (hrep.blkMeta1 P hPlt),
       (hblk_eq (by omega)).trans (hrep.blkMeta2 P hP)⟩
-  · have hu_lt := hs.2.2.2.2.2.2.2.1
+  · have hu_lt := hs.2.2.2.2.2.2.1
     exact (hblk_eq (by omega)).trans (hrep.unresStack i hi)
 
 private theorem demoteStep_rep_end_hdr {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -1446,7 +1410,7 @@ private theorem demoteStep_rep_end_blk {w b : ℕ} {L : BlockPoolLayout} {bp : B
         rw [h1m1, hm_s1, hrep.hdr_unresLen, Function.update_self]
       · rw [h1m1_ne P hPm he, Function.update_of_ne he]
         exact (hblk_s1 (by omega)).trans (hrep.blkMeta1 P hPlt)
-  · have him : i < L.maxBlks := hi.trans_le hs.2.2.2.2.2.2.2.1
+  · have him : i < L.maxBlks := hi.trans_le hs.2.2.2.2.2.2.1
     by_cases he : i = bp.unresLen
     · subst he
       have hus_eq : s₁.mem (L.hdrBase + 1) = bp.unresLen := hm_s1.trans hrep.hdr_unresLen
@@ -1515,7 +1479,7 @@ private theorem demoteStep_rep_assemble {w b : ℕ} {L : BlockPoolLayout} {bp : 
       demoteStep_rep_bkt_tail hval hfr hrep hcv hb hb' hc_gt f1 hm2 htr_new htr_ne
     blkTag := fun P hP => (hblk.1 P hP).1, blkMeta1 := fun P hP => (hblk.1 P hP.le).2.1 hP
     blkMeta2 := fun P hP => (hblk.1 P hP).2.2, unresStack := hblk.2
-    freeTbStack := hftb.2.2.2.2.2.2.2.2.1, tbPhysBlk := hftb.2.2.2.2.2.2.2.2.2
+    freeTbStack := hftb.2.2.2.2.2.1, tbPhysBlk := hftb.2.2.2.2.2.2
     tailOwnerBkt := fun idx hl => (hto idx hl).1, tailOwnerRing := fun idx hl => (hto idx hl).2 }
 
 private theorem demoteStep_after_bind_ft {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
@@ -1551,7 +1515,7 @@ private theorem demoteStep_after_bind_ft {w b : ℕ} {L : BlockPoolLayout} {bp :
     Set.union_subset (Set.union_subset L.reg_sub_fp.1 L.reg_sub_fp.2.2.2.2.1) L.reg_sub_fp.2.1
   refine Memory.FramedTriple.ite (fun hc1 => ?_) (fun hc1 => ?_)
   · have hlt_cap := lt_of_lt_of_le (Nat.sub_lt (hval.K_pos.trans hc_gt) (by decide : 0 < 1))
-      (le_trans hs.2.2.2.2.2.2.2.2.2.2.2.2 (two_mul_K_le_pow_ptrBits hval))
+      (le_trans hs.2.2.2.2.2.2.2.2.2 (two_mul_K_le_pow_ptrBits hval))
     have hw2 := ft_wrBktMeta hval hw1 hfr1 (BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3)
       (by omega)) hlt_cap
     refine (hw2.mono (by omega : 4 ≤ 18) fun _ _ h => h).weaken L.reg_sub_fp.2.1
@@ -1568,7 +1532,7 @@ private theorem demoteStep_after_bind_ft {w b : ℕ} {L : BlockPoolLayout} {bp :
   · have hu_s1 : s1.mem (L.hdrBase + 1) < L.maxBlks := by
       rw [hdr_eq_of_modifies_disj hfr (by omega : 1 < 8)
         (Disjoint.union_left hd.1.2.2.1.symm hd.1.2.2.2.2.symm) hm1, hrep.hdr_unresLen]
-      exact hs.2.2.2.2.2.2.2.1
+      exact hs.2.2.2.2.2.2.1
     refine (demoteEndTailProg_framedTriple hval hw1 hfr1 hs.1 hu_s1 hb).weaken hsub_u
       fun _ t ⟨_, f2, hwt, h1u, h1_ne, h1t, h1t_ne, h1m1, h1m1_ne, h1m2, h1us, h1us_ne,
         hbm3, hbm_ne, hbmo2⟩ hm2 => ?_
@@ -1600,7 +1564,7 @@ private theorem demoteStepProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {b
   refine (show Memory.FramedTriple w s₀ _ (2 + (12 + 18)) L.footprint _ from ?_).mono
     (by decide) fun _ _ h => h
   refine Memory.FramedTriple.call_eq hrd (Set.empty_subset _) ?_
-  have hbd := bindTailSlotProg_framedTriple hval hwf hfr hb hrk hs.2.2.2.2.2.2.1
+  have hbd := bindTailSlotProg_framedTriple hval hwf hfr hb hrk hs.2.2.2.2.2.1
   refine Memory.FramedTriple.call hbd (Set.union_subset L.reg_sub_fp.2.2.2.1
     L.reg_sub_fp.2.2.2.2.2)
     fun _ s1 ⟨_, f1, hw1, htr_new, htr_ne, hft1, htob_new, htor_new, hto_ne⟩ hm1 => ?_
@@ -1618,15 +1582,17 @@ private theorem demoteStep_pre_end_aux {w b : ℕ} {L : BlockPoolLayout} {bp : B
     let rk' := (bp.head b + cur') % (6 * L.K)
     let tIdx := bp.blkMeta2 (bp.actBlk b) * L.K + cur'
     let s1 := (Memory.spec 0).clientState s (bindTailSlotProg (L, (b, (rk', tIdx))))
-    L.inFrontier s1.frontier ∧ s1.mem (L.hdrBase + 1) < L.maxBlks := by
+    s1.mem (L.hdrBase + 1) < L.maxBlks := by
   have hd := hval.disj_pairs
   have hs := demoteStep_setup_facts hval hrep.K_eq hrep.M_eq hrep.nSide_lt hcv hb hc_gt
   have hrk : (bp.head b + (bp.actCode b - L.K - 1)) % (6 * L.K) < 6 * L.K :=
     Nat.mod_lt _ (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
-  have hbd := bindTailSlotProg_framedTriple hval hwf hfr hb hrk hs.2.2.2.2.2.2.1
+  have hbd := bindTailSlotProg_framedTriple hval hwf hfr hb hrk hs.2.2.2.2.2.1
   have hm_s1 := hdr_eq_of_modifies_disj hfr (by omega : 1 < 8)
     (Disjoint.union_left hd.1.2.2.1.symm hd.1.2.2.2.2.symm) hbd.modifies
-  exact ⟨hbd.post.2.1 ▸ hfr, (hm_s1.trans hrep.hdr_unresLen) ▸ hs.2.2.2.2.2.2.2.1⟩
+  dsimp only
+  rw [← clientState_width w]
+  exact (hm_s1.trans hrep.hdr_unresLen) ▸ hs.2.2.2.2.2.2.1
 
 private theorem realizesBounded_demoteStep :
     RealizesBounded .exact demoteStepProg
@@ -1652,21 +1618,14 @@ private theorem realizesBounded_demoteStep :
       hrep.blkMeta2 (bp.actBlk b) (hcv.act_fwd b (hrep.M_eq ▸ hb) (hval.K_pos.trans hc_gt).ne').1.le
     have := hval.bounds_for_omega
     have := ptr_bounds hval
-    have : 2 ^ L.ptrBits ≤ 2 ^ w :=
-      Nat.pow_le_pow_right (by decide : 0 < 2) (ptr_bounds hval).2.2.2.2.2.2.2.1
-    have hlt_2p : 2 * L.K ≤ 2 ^ L.ptrBits := two_mul_K_le_pow_ptrBits hval
-    have h8_16 : 8 * L.M * L.K ≤ 16 * L.M * L.K :=
-      Nat.mul_le_mul_right L.K (Nat.mul_le_mul_right L.M (by decide : 8 ≤ 16))
-    have h8M_le : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos
-    have h16K_le : 16 * L.K ≤ 16 * L.M * L.K :=
-      Nat.mul_le_mul_right L.K (Nat.le_mul_of_pos_right 16 hval.hM)
+    obtain ⟨_, h2p, hlt_2p, h8_16, h8M_le, h16K_le⟩ := valid_step_arith hval
     have := hval.fits_tailRingCap
     have := hs.1
     have := hs.2.1
+    have := hs.2.2.2.1
     have := hs.2.2.2.2.1
     have := hs.2.2.2.2.2.1
-    have := hs.2.2.2.2.2.2.1
-    have := hs.2.2.2.2.2.2.2.2.2.2.2.2
+    have := hs.2.2.2.2.2.2.2.2.2
     repeat rw [clientState_rdBlkArrProg] at *
     simp only [clientResult_rdBlkArrProg, htb_eq] at *
   all_goals first
@@ -1674,7 +1633,7 @@ private theorem realizesBounded_demoteStep :
     | exact Nat.mod_lt _ (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
     | exact BlockPoolLayout.bktMeta_idx_lt hval hb (j := 3) (by omega)
     | exact BlockPoolLayout.bktMeta_idx_fit hval hb (j := 3) (by omega)
-    | exact (demoteStep_pre_end_aux hval hmem hfr hrep hcv hb hc_gt).2
+    | exact demoteStep_pre_end_aux hval hmem hfr hrep hcv hb hc_gt
     | (unfold Fits at *
        omega)
 
@@ -1848,8 +1807,8 @@ private def promoteStepProg :
         promoteCommitProg (L, (b, (r_b, (hd_b, (P_act, tb)))))
         pure osw
 
-private theorem promoteStep_live_facts {w b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
-    {m : ℕ → ℕ} (_hval : L.Valid w) (hrep : BlockPoolRep L bp m) (hcv : bp.CoreValid)
+private theorem promoteStep_live_facts {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+    {m : ℕ → ℕ} (hrep : BlockPoolRep L bp m) (hcv : bp.CoreValid)
     (hb : b < L.M) (hc0 : bp.actCode b ≠ 0) (hcK : bp.actCode b ≤ L.K)
     (hcur_r : bp.actCode b - 1 < bp.r b) :
     let cur := bp.actCode b - 1
@@ -1946,7 +1905,7 @@ private theorem promoteStepProg_framedTriple {w b : ℕ} {L : BlockPoolLayout} {
     exact (Memory.FramedTriple.pure (c := 0) ⟨rfl, rfl, hwf, hrep,
       BlockPoolLayout.BktMetaOtherFrame.refl L _⟩).mono (by decide) fun _ _ h => h
   · have hcur_r : bp.actCode b - 1 < bp.r b := Nat.lt_of_not_le hr_gt
-    have hf := promoteStep_live_facts hval hrep hcv hb hc0 hcK hcur_r
+    have hf := promoteStep_live_facts hrep hcv hb hc0 hcK hcur_r
     have hP_max := hf.1
     have hrd1 := hf.2.2.2.2.2.1 ▸ ft_rdBlk hval hfr (by omega)
     have hrd2 := (show readPacked L.tailRingBase L.ptrBits L.w s₀.mem
@@ -1995,7 +1954,7 @@ private theorem promoteStep_pre_after_swap_aux {w b : ℕ} {L : BlockPoolLayout}
         (L, (b, (bp.r b, (bp.head b, (bp.actBlk b, bp.blkMeta2 (bp.actBlk b)))))) s1) := by
   let t_cur := bp.tailRing b ((bp.head b + (bp.actCode b - 1)) % (6 * L.K))
   let t_act := bp.blkMeta2 (bp.actBlk b) * L.K + (bp.actCode b - 1)
-  have hf := promoteStep_live_facts hval hrep hcv hb hc0 hcK hcur_r
+  have hf := promoteStep_live_facts hrep hcv hb hc0 hcK hcur_r
   obtain ⟨hr1, f1, _, hrep1⟩ := (framedTriple_iff_realization.mp
     (swapTailCoordsProg_framedTriple hval hwf hfr hrep hcv hf.2.2.1 hf.2.2.2.1)).2.2.2
   have hcv1 := (hcv.swapTailCoords_coreValid hf.2.2.1 hf.2.2.2.1).1
@@ -2063,18 +2022,9 @@ private theorem realizesBounded_promoteStep :
     have hhd_lt : bp.head b < 6 * L.K := hK ▸ (hcv.bkt_bounds b (hrep.M_eq ▸ hb)).2.2.1
     have hrk_lt : (bp.head b + (bp.actCode b - 1)) % (6 * L.K) < 6 * L.K :=
       Nat.mod_lt _ (Nat.mul_pos (by decide : 0 < 6) hval.K_pos)
-    have h1_lt : 1 < 2 ^ w :=
-      Nat.one_lt_two_pow (Nat.ne_of_gt (lt_of_lt_of_le (by decide : 0 < 11) hval.eleven_le_w))
+    obtain ⟨h1_lt, h2p, hlt_2p, h8_16, h8M_le, h16K_le⟩ := valid_step_arith hval
     have := hval.bounds_for_omega
     have := ptr_bounds hval
-    have : 2 ^ L.ptrBits ≤ 2 ^ w :=
-      Nat.pow_le_pow_right (by decide : 0 < 2) (ptr_bounds hval).2.2.2.2.2.2.2.1
-    have hlt_2p : 2 * L.K ≤ 2 ^ L.ptrBits := two_mul_K_le_pow_ptrBits hval
-    have h8_16 : 8 * L.M * L.K ≤ 16 * L.M * L.K :=
-      Nat.mul_le_mul_right L.K (Nat.mul_le_mul_right L.M (by decide : 8 ≤ 16))
-    have h8M_le : 8 * L.M ≤ 8 * L.M * L.K := Nat.le_mul_of_pos_right (8 * L.M) hval.K_pos
-    have h16K_le : 16 * L.K ≤ 16 * L.M * L.K :=
-      Nat.mul_le_mul_right L.K (Nat.le_mul_of_pos_right 16 hval.hM)
     have := hval.fits_tailRingCap
     have := BlockPoolLayout.tailRing_idx_lt hb hrk_lt
     repeat rw [clientState_rdBlkArrProg] at *
@@ -2083,7 +2033,7 @@ private theorem realizesBounded_promoteStep :
     | exact hval | (unfold Fits at *
                     omega)
     | (have hcur_r : bp.actCode b - 1 < bp.r b := by omega
-       have hf := promoteStep_live_facts hval hrep hcv hb hc0 hcK hcur_r
+       have hf := promoteStep_live_facts hrep hcv hb hc0 hcK hcur_r
        simp only [clientResult_rdBlkArrProg, hf.2.2.2.2.2.1,
          clientResult_rdTailRingIdxProg, hf.2.2.2.2.2.2] at *
        have hax := promoteStep_pre_after_swap_aux hval hmem hfr hrep hcv hb hc0 hcK hcur_r hprom_q
@@ -2194,11 +2144,8 @@ theorem realizesBounded_actStepOne :
     dsimp only at *
     obtain ⟨bp, hval, hfr, hrep, hcv, hb, hprom_q⟩ := h
     have hK := hrep.K_eq
-    have h1_lt : 1 < 2 ^ w :=
-      Nat.one_lt_two_pow (Nat.ne_of_gt (lt_of_lt_of_le (by decide : 0 < 11) hval.eleven_le_w))
-    have hpb := ptr_bounds hval
-    have : 2 ^ L.ptrBits ≤ 2 ^ w := Nat.pow_le_pow_right (by decide : 0 < 2) hpb.2.2.2.2.2.2.2.1
-    have hlt_2p : 2 * L.K ≤ 2 ^ L.ptrBits := two_mul_K_le_pow_ptrBits hval
+    obtain ⟨h1_lt, h2p, hlt_2p, _, _, _⟩ := valid_step_arith hval
+    have := ptr_bounds hval
     have := hval.bounds_for_omega
     repeat rw [clientState_rdBktMetaProg] at *
     try simp only [clientResult_rdBktMetaProg, hrep.bkt_actCode b hb] at *

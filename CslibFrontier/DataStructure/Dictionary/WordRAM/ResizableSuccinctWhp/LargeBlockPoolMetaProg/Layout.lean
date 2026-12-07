@@ -15,6 +15,7 @@ public import CslibFrontier.DataStructure.Dictionary.WordRAM.BitPackedArrayProg
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinctWhp.LargeBlockPoolOps
 public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.GlueVector
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.Fits
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
@@ -450,16 +451,10 @@ theorem bktMeta_idx_fit {wM : ℕ} {L : BlockPoolLayout} (hval : L.Valid wM)
 indices under `L.Valid w`. -/
 theorem bktMeta_idx_inj {w b b' j j' : ℕ} {L : BlockPoolLayout} (hval : L.Valid w)
     (hj : j < 5) (hj' : j' < 5) (hne : b' ≠ b ∨ j' ≠ j) :
-    L.bktStride * b' + j' ≠ L.bktStride * b + j := by
-  intro heq
-  have hbs := hval.hbktStride
-  rcases eq_or_ne b' b with rfl | hbne
-  · omega
-  · rcases lt_or_gt_of_ne hbne with hlt | hgt
-    · have : L.bktStride * b' + L.bktStride ≤ L.bktStride * b := by nlinarith
-      omega
-    · have : L.bktStride * b + L.bktStride ≤ L.bktStride * b' := by nlinarith
-      omega
+    L.bktStride * b' + j' ≠ L.bktStride * b + j := fun heq =>
+  have h := Nat.mul_add_inj_right (hj'.trans_le hval.hbktStride) (hj.trans_le hval.hbktStride)
+    (by simpa only [Nat.mul_comm L.bktStride] using heq)
+  hne.elim (fun hb => hb h.1) (fun hjj => hjj h.2)
 
 /-- Index `b * L.maxSlabs + vp` lies within `slabOfReg`. -/
 theorem slabOf_idx_lt {L : BlockPoolLayout} {b vp : ℕ}
@@ -473,15 +468,9 @@ theorem slabOf_idx_lt {L : BlockPoolLayout} {b vp : ℕ}
 indices. -/
 theorem slabOf_idx_inj {L : BlockPoolLayout} {b₁ vp₁ b₂ vp₂ : ℕ}
     (hvp₁ : vp₁ < L.maxSlabs) (hvp₂ : vp₂ < L.maxSlabs) (hne : b₁ ≠ b₂ ∨ vp₁ ≠ vp₂) :
-    b₁ * L.maxSlabs + vp₁ ≠ b₂ * L.maxSlabs + vp₂ := by
-  intro heq
-  rcases eq_or_ne b₁ b₂ with rfl | hb
-  · omega
-  · rcases lt_or_gt_of_ne hb with hlt | hgt
-    · have : b₁ * L.maxSlabs + L.maxSlabs ≤ b₂ * L.maxSlabs := by nlinarith
-      omega
-    · have : b₂ * L.maxSlabs + L.maxSlabs ≤ b₁ * L.maxSlabs := by nlinarith
-      omega
+    b₁ * L.maxSlabs + vp₁ ≠ b₂ * L.maxSlabs + vp₂ := fun heq =>
+  have h := Nat.mul_add_inj_right hvp₁ hvp₂ heq
+  hne.elim (fun hb => hb h.1) (fun hv => hv h.2)
 
 /-- Index `b * (6 * L.K) + rk` lies within `tailRingReg`. -/
 theorem tailRing_idx_lt {L : BlockPoolLayout} {b rk : ℕ}
@@ -495,15 +484,9 @@ theorem tailRing_idx_lt {L : BlockPoolLayout} {b rk : ℕ}
 slots. -/
 theorem tailRing_slot_inj {L : BlockPoolLayout} {b₁ rk₁ b₂ rk₂ : ℕ}
     (hrk₁ : rk₁ < 6 * L.K) (hrk₂ : rk₂ < 6 * L.K) (hb_ne : b₁ ≠ b₂ ∨ rk₁ ≠ rk₂) :
-    b₁ * (6 * L.K) + rk₁ ≠ b₂ * (6 * L.K) + rk₂ := by
-  intro heq
-  rcases eq_or_ne b₁ b₂ with rfl | hb
-  · omega
-  · rcases lt_or_gt_of_ne hb with hlt | hgt
-    · have : (b₁ + 1) * (6 * L.K) ≤ b₂ * (6 * L.K) := Nat.mul_le_mul_right _ hlt
-      nlinarith
-    · have : (b₂ + 1) * (6 * L.K) ≤ b₁ * (6 * L.K) := Nat.mul_le_mul_right _ hgt
-      nlinarith
+    b₁ * (6 * L.K) + rk₁ ≠ b₂ * (6 * L.K) + rk₂ := fun heq =>
+  have h := Nat.mul_add_inj_right hrk₁ hrk₂ heq
+  hb_ne.elim (fun hb => hb h.1) (fun hr => hr h.2)
 
 /-- Tail-block allocator slots `6 * L.M * L.K + i` never collide with tail-ring slots
 `b * (6 * L.K) + rk` when `b < L.M` and `rk < 6 * L.K`. -/
@@ -544,7 +527,7 @@ theorem ptr_bounds {w : ℕ} {L : BlockPoolLayout} (hval : L.Valid w) :
 
 /-- Writes confined to `(b, j)` (`j < 5`) inside `bktMeta` preserve `BktMetaOtherFrame`. -/
 theorem bktMetaOtherFrame_of_bktMeta_slot {L : BlockPoolLayout} {m₁ m₂ : ℕ → ℕ}
-    {b j : ℕ} (hb : b < L.M) (hj : j < 5)
+    {b j : ℕ} (_hb : b < L.M) (hj : j < 5)
     (hbm_ne : ∀ idx < L.bktStride * L.M, idx ≠ L.bktStride * b + j →
       L.rdBktMeta m₂ idx = L.rdBktMeta m₁ idx) :
     L.BktMetaOtherFrame m₁ m₂ := by
@@ -553,13 +536,9 @@ theorem bktMetaOtherFrame_of_bktMeta_slot {L : BlockPoolLayout} {m₁ m₂ : ℕ
     have : (b' + 1) * L.bktStride ≤ L.M * L.bktStride := Nat.mul_le_mul_right _ hb'
     nlinarith
   refine hbm_ne _ hlt fun heq => ?_
-  rcases eq_or_ne b' b with rfl | hne
-  · omega
-  · rcases lt_or_gt_of_ne hne with hlt | hgt
-    · have : L.bktStride * b' + L.bktStride ≤ L.bktStride * b := by nlinarith
-      omega
-    · have : L.bktStride * b + L.bktStride ≤ L.bktStride * b' := by nlinarith
-      omega
+  have h := Nat.mul_add_inj_right hs2 ((hj.trans_le hs1).trans hs2)
+    (by simpa only [Nat.mul_comm L.bktStride] using heq)
+  omega
 
 /-- Any single bucket's count is bounded by `bp.nSide` under `CoreValid`. -/
 theorem BlockPoolRep.bktCount_le_nSide {b : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
