@@ -29,9 +29,10 @@ depends on the gate alone, not on its position.
 The translation works on gate lists (`dualCode`): it keeps well-formedness
 (`isCodeFrom_dualCode`), and evaluating the translated list on the dual-rail inputs gives the
 dual-rail values (`evalCode_dualCode`). The translated circuit computes the same function on the
-dual-rail inputs (`eval_dualRail`) and has twice the size (`size_dualRail`). Each original AND or
-OR gate contributes exactly one AND gate, while negations and constants contribute none, so the
-translated AND cost is exactly the original binary-gate cost (`cost_dualRail`).
+dual-rail inputs (`eval_dualRail`), has twice the size (`size_dualRail`), and has the exact same
+depth (`depth_dualRail`). Each original AND or OR gate contributes exactly one AND gate, while
+negations and constants contribute none, so the translated AND cost is exactly the original
+binary-gate cost (`cost_dualRail`).
 
 ## Main definitions
 
@@ -49,7 +50,7 @@ translated AND cost is exactly the original binary-gate cost (`cost_dualRail`).
 * `Cslib.Circuits.Monotone.size_dualRail`: the translated circuit has twice the size.
 * `Cslib.Circuits.Monotone.cost_dualRail`: the translated AND cost is the original binary-gate
   cost.
-* `Cslib.Circuits.Monotone.depth_dualRail_le`: the translated circuit is no deeper than the
+* `Cslib.Circuits.Monotone.depth_dualRail`: the translated circuit has the exact same depth as the
   original.
 
 ## References
@@ -414,14 +415,16 @@ private theorem evalCode_depth_dualCode (ds : List ℕ) {gates : List (Boolean.O
       rw [evalCode_pair _ _ _ _ _ (by simp [railWire]; omega)]
       simp [depthInterpretation, Fin.foldl_succ, hTa, hFa, hTb, hFb]) ds h
 
-/-- **The dual-rail translation does not increase circuit depth**: every gate translates to two
-parallel monotone gates reading the positive and negative rails of its original arguments. -/
-theorem depth_dualRail_le (c : Circuit Boolean.signature n m) :
-    (dualRail c).depth ≤ c.depth := by
-  rw [← Circuit.depthWith_one, ← Circuit.depthWith_one, Circuit.depthWith_le_iff]
-  intro j
-  change (dualRail c).program.wireDepthsWith (fun _ => 1) ((dualRail c).outputs j) ≤
-    c.depthWith (fun _ => 1)
+/-- **The dual-rail translation preserves circuit depth**: every gate translates to two parallel
+monotone gates reading the positive and negative rails of its original arguments, so every output
+wire—and hence the circuit—has the exact same depth as in `c`. -/
+theorem depth_dualRail (c : Circuit Boolean.signature n m) :
+    (dualRail c).depth = c.depth := by
+  rw [← Circuit.depthWith_one, ← Circuit.depthWith_one,
+    Circuit.depthWith_eq_sup, Circuit.depthWith_eq_sup]
+  refine Finset.sup_congr rfl fun j _ => ?_
+  change (dualRail c).program.wireDepthsWith (fun _ => 1) ((dualRail c).outputs j) =
+    c.program.wireDepthsWith (fun _ => 1) (c.outputs j)
   rw [← (dualRail c).getD_evalCode_depthInterpretation (fun _ => 1) j,
     code_dualRail, ← railDepths_replicate_zero n,
     evalCode_depth_dualCode _ (by simpa only [List.length_replicate] using c.isCodeFrom_code),
@@ -429,7 +432,6 @@ theorem depth_dualRail_le (c : Circuit Boolean.signature n m) :
       rw [length_evalCode, List.length_replicate]
       exact c.toNat_outputs_lt j),
     c.getD_evalCode_depthInterpretation (fun _ => 1) j]
-  exact (Circuit.depthWith_le_iff _ _).1 le_rfl j
 
 end Circuit
 

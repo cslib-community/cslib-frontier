@@ -33,9 +33,11 @@ import Mathlib.Tactic.Ring
 # Barrington–Thérien characterization of `AC⁰` and solvable-monoid `ACC⁰` inclusion
 
 This module formalizes the **Barrington–Thérien (1988)** algebraic characterization of nonuniform
-`AC⁰` by finite aperiodic (group-free) monoids, together with the finite solvable-monoid inclusion
-for `AC⁰[q]` and `ACC⁰` and the resulting unconditional lower bounds against all finite aperiodic
-monoid programs [BarringtonTherien1988, Section 4, Theorems 4 & 5]:
+`AC⁰` by finite aperiodic (group-free) monoids, together with the forward finite solvable-monoid
+inclusion `ACC⁰ ⊆ ⋃_{M solvable} PolyLength Bool M` (only the `⊆` direction of the solvable-monoid
+/ `ACC⁰` characterization is proved here; the converse `PolyLength Bool M ⊆ ACC⁰` for finite
+solvable monoids `M` remains open) and the resulting unconditional lower bounds against all finite
+aperiodic monoid programs [BarringtonTherien1988]:
 
 1. **Aperiodic and solvable finite monoids** (`IsAperiodicMonoid`, `LocalMonoid`,
    `IsSolvableMonoid`):
@@ -67,11 +69,13 @@ monoid programs [BarringtonTherien1988, Section 4, Theorems 4 & 5]:
 5. **Converse Barrington–Thérien, `AC⁰[q]`/`ACC⁰` inclusion, and unconditional separations**:
    compiling depth-`≤ d` circuits with wire deduplication (and modulo-`q` multiplicity reduction
    for `MOD_q` gates) yields `exists_aperiodic_monoidProgram_of_ac0_circuit`, the exact equality
-   `AC0_eq_iUnion_polyLength_aperiodic` (`AC0 = ⋃ M aperiodic, PolyLength Bool M`), the solvable
-   monoid inclusions `exists_solvableMonoid_polyLength_of_mem_AC0Mod`,
-   `exists_solvableMonoid_polyLength_of_mem_ACC0`, and `ACC0_subset_iUnion_polyLength_solvable`,
-   and the unconditional lower bounds `parity_notMem_polyLength_of_isAperiodic`,
-   `majority_notMem_polyLength_of_isAperiodic`, and `exists_mem_P_notMem_polyLength_of_isAperiodic`.
+   `AC0_eq_iUnion_polyLength_aperiodic` (`AC0 = ⋃ M aperiodic, PolyLength Bool M`), the forward
+   solvable-monoid inclusions `exists_solvableMonoid_polyLength_of_mem_AC0Mod`,
+   `exists_solvableMonoid_polyLength_of_mem_ACC0`, and `ACC0_subset_iUnion_polyLength_solvable`
+   (only the `⊆` direction of the solvable-monoid / `ACC⁰` characterization is proved here; the
+   converse `PolyLength Bool M ⊆ ACC⁰` remains open), and the unconditional lower bounds
+   `parity_notMem_polyLength_of_isAperiodic`, `majority_notMem_polyLength_of_isAperiodic`, and
+   `exists_mem_P_notMem_polyLength_of_isAperiodic`.
 
 ## Main definitions
 
@@ -97,8 +101,8 @@ monoid programs [BarringtonTherien1988, Section 4, Theorems 4 & 5]:
 * `Cslib.Circuits.Boolean.exists_solvable_monoidProgram_of_ac0Mod_circuit`,
   `Cslib.Circuits.Boolean.exists_solvableMonoid_polyLength_of_mem_AC0Mod`,
   `Cslib.Circuits.Boolean.exists_solvableMonoid_polyLength_of_mem_ACC0`,
-  `Cslib.Circuits.Boolean.ACC0_subset_iUnion_polyLength_solvable`: solvable-monoid inclusion
-  for `AC⁰[q]` and `ACC⁰`.
+  `Cslib.Circuits.Boolean.ACC0_subset_iUnion_polyLength_solvable`: forward solvable-monoid
+  inclusion for `AC⁰[q]` and `ACC⁰` (converse `PolyLength Bool M ⊆ ACC⁰` remains open).
 * `Cslib.Circuits.Boolean.parity_notMem_polyLength_of_isAperiodic`,
   `Cslib.Circuits.Boolean.majority_notMem_polyLength_of_isAperiodic`,
   `Cslib.Circuits.Boolean.exists_mem_P_notMem_polyLength_of_isAperiodic`: unconditional lower
@@ -124,7 +128,7 @@ open Finset Function
 
 /-- A monoid `M` is *aperiodic* (group-free) if every element's powers eventually stabilize:
 for every `m : M`, there exists `t : ℕ` with `m ^ (t + 1) = m ^ t`
-[BarringtonTherien1988, Sections 3–4]. -/
+[BarringtonTherien1988]. -/
 @[expose] def IsAperiodicMonoid (M : Type*) [Monoid M] : Prop :=
   ∀ m : M, ∃ t : ℕ, m ^ (t + 1) = m ^ t
 
@@ -176,7 +180,7 @@ end LocalMonoid
 
 /-- A monoid `M` is *solvable* if every maximal subgroup `H_e = Units (LocalMonoid e he)` at every
 idempotent `e : M` (`e * e = e`) is a solvable group (`Group.IsSolvable`)
-[BarringtonTherien1988, Sections 3–4].
+[BarringtonTherien1988].
 Equivalently, every group embedding into `M` as a subsemigroup is solvable. -/
 @[expose] def IsSolvableMonoid (M : Type*) [Monoid M] : Prop :=
   ∀ (e : M) (he : e * e = e), Group.IsSolvable (Units (LocalMonoid e he))
@@ -720,7 +724,7 @@ theorem eval_prod_embed_readReset {n : ℕ} (i₀ : Fin n)
 end ResetWreath
 
 /-- The inductive finite aperiodic monoid `AperiodicResetMonoid d` for simulating depth-`d` `AC⁰`
-circuits via sequential child evaluation with resets [BarringtonTherien1988, Section 4]. -/
+circuits via sequential child evaluation with resets [BarringtonTherien1988]. -/
 @[expose] def AperiodicResetMonoid : ℕ → Type
   | 0 => BoolAnd
   | d + 1 => ResetWreath BoolAnd (AperiodicResetMonoid d)
@@ -879,7 +883,7 @@ theorem green_right_eq_of_ideal_eq_and_dvd [Finite M] {x y : M}
   · obtain ⟨u, hu⟩ := hLm.2 ⟨MulOpposite.op v, by rw [hv, MulOpposite.op_mul]⟩
     exact ⟨u.unop, by simpa using congrArg MulOpposite.unop hu⟩
 
-/-- **`H`-class triviality for aperiodic monoids** [BarringtonTherien1988, Sections 3–4]:
+/-- **`H`-class triviality for aperiodic monoids** [BarringtonTherien1988]:
 in an aperiodic monoid, two elements generating the same principal left ideal and the same
 principal right ideal are equal. -/
 theorem hClass_subsingleton_of_isAperiodic (hM : IsAperiodicMonoid M) {x y : M}
@@ -2038,7 +2042,7 @@ private theorem aperiodic_step_layer {M : Type*} [Monoid M] [Fintype M] [Decidab
       (fun i j m => by rw [hv2_0, hv1_0, hprev_W]) hv2_ok hv2_pLR hv2_qL
 
 /-- **Barrington–Thérien forward simulation (`PolyLength(Aperiodic) ⊆ AC⁰`)**
-[BarringtonTherien1988, Section 4, Theorem 4]: every program `P` of length `L` over a finite
+[BarringtonTherien1988]: every program `P` of length `L` over a finite
 aperiodic monoid `M` deciding a Boolean function `f` is computed by an unbounded fan-in Boolean
 circuit of depth at most `6 * Nat.card M` and size at most `5 * (Nat.card M + 1) ^ 3 * (L + 1) ^ 3`
 (proved directly via ideal-stratified prefix contraction rather than Krohn–Rhodes decomposition).
@@ -2140,7 +2144,7 @@ theorem exists_ac0_circuit_of_aperiodic_monoidProgram {M : Type*} [Monoid M] [Fi
     omega
 
 /-- **Barrington–Thérien forward inclusion**: every language decided by polynomial-length programs
-over a finite aperiodic monoid belongs to `AC⁰` [BarringtonTherien1988, Section 4, Theorem 4]. -/
+over a finite aperiodic monoid belongs to `AC⁰` [BarringtonTherien1988]. -/
 theorem polyLength_aperiodic_subset_AC0 {M : Type*} [Monoid M] [Finite M]
     (hM : IsAperiodicMonoid M) : PolyLength Bool M ⊆ AC0 := by
   rintro L ⟨s, hs, hP⟩
@@ -2428,7 +2432,7 @@ private theorem exists_aperiodic_program_of_wire {n g : ℕ} (hn : 0 < n)
           simp only [Bool.false_eq_true, ↓reduceIte, decide_eq_true_eq]
 
 /-- **Barrington–Thérien converse compiler (`AC⁰ → AperiodicResetMonoid d`)**
-[BarringtonTherien1988, Section 4, Theorem 4]: any unbounded fan-in Boolean circuit `C` of depth
+[BarringtonTherien1988]: any unbounded fan-in Boolean circuit `C` of depth
 at most `d` on `n` inputs is decided by a program over the finite aperiodic monoid
 `AperiodicResetMonoid d` of length at most `(n + C.size + 2) ^ (d + 1)`. -/
 theorem exists_aperiodic_monoidProgram_of_ac0_circuit {d n : ℕ}
@@ -2441,7 +2445,7 @@ theorem exists_aperiodic_monoidProgram_of_ac0_circuit {d n : ℕ}
     exists_aperiodic_program_of_wire hn C.program d
 
 /-- **Barrington–Thérien characterization of `AC⁰` (existential form)**
-[BarringtonTherien1988, Section 4, Theorem 4]: a language belongs to `AC⁰` if and only if it is
+[BarringtonTherien1988]: a language belongs to `AC⁰` if and only if it is
 decided by polynomial-length programs over some finite aperiodic monoid. -/
 theorem mem_AC0_iff_exists_aperiodic_monoid {L : Language Bool} :
     L ∈ AC0 ↔ ∃ (M : Type) (_ : Monoid M) (_ : Finite M),
@@ -2464,7 +2468,7 @@ theorem mem_AC0_iff_exists_aperiodic_monoid {L : Language Bool} :
     exact polyLength_aperiodic_subset_AC0 hM hL
 
 /-- **Barrington–Thérien theorem (`AC⁰ = ⋃_{M aperiodic} PolyLength Bool M`)**
-[BarringtonTherien1988, Section 4, Theorem 4]: nonuniform `AC⁰` is exactly the union of
+[BarringtonTherien1988]: nonuniform `AC⁰` is exactly the union of
 `PolyLength Bool M` over all finite aperiodic monoids `M`. -/
 theorem AC0_eq_iUnion_polyLength_aperiodic :
     AC0 = ⋃ M : FiniteAperiodicMonoid, PolyLength Bool M.Carrier := by
@@ -2639,10 +2643,12 @@ private theorem exists_solvable_program_of_wire {q n g : ℕ} (hq : 1 ≤ q) (hn
       convert hQ x
       rfl
 
-/-- **Solvable-monoid compiler for `AC⁰[q]` circuits**
-[BarringtonTherien1988, Section 4, Theorem 5]: for any modulus `q ≥ 1`, any `AC⁰[q]` circuit `C`
-of depth at most `d` on `n` inputs is decided by a program over the finite solvable monoid
-`SolvableResetMonoid q d` of length at most `(n + C.size + 2) ^ (d + 1)`. -/
+/-- **Solvable-monoid compiler for `AC⁰[q]` circuits** (forward `⊆` direction of the
+Barrington–Thérien solvable-monoid / `ACC⁰` characterization [BarringtonTherien1988]; the
+converse `PolyLength Bool M ⊆ ACC⁰` for finite solvable monoids `M` remains open): for any modulus
+`q ≥ 1`, any `AC⁰[q]` circuit `C` of depth at most `d` on `n` inputs is decided by a program over
+the finite solvable monoid `SolvableResetMonoid q d` of length at most
+`(n + C.size + 2) ^ (d + 1)`. -/
 theorem exists_solvable_monoidProgram_of_ac0Mod_circuit {q d n : ℕ} (hq : 1 ≤ q)
     (C : Circuit Unbounded.extSignature n 1) (hd : C.depth ≤ d) :
     ∃ (P : MonoidProgram (Fin n) Bool (SolvableResetMonoid q d))
@@ -2653,8 +2659,9 @@ theorem exists_solvable_monoidProgram_of_ac0Mod_circuit {q d n : ℕ} (hq : 1 �
     exists_solvable_program_of_wire hq hn C.program d
 
 /-- Every language in `AC⁰[q]` (for any modulus `q : ℕ`, including `q = 0, 1`) is decided by
-polynomial-length programs over some finite solvable monoid
-[BarringtonTherien1988, Section 4, Theorem 5]. -/
+polynomial-length programs over some finite solvable monoid (forward `⊆` direction of the
+Barrington–Thérien solvable-monoid / `ACC⁰` characterization [BarringtonTherien1988]; the
+converse `PolyLength Bool M ⊆ ACC⁰` for finite solvable monoids `M` remains open). -/
 theorem exists_solvableMonoid_polyLength_of_mem_AC0Mod {q : ℕ} {L : Language Bool}
     (hL : L ∈ AC0Mod q) :
     ∃ (M : Type) (_ : Monoid M) (_ : Finite M),
@@ -2677,15 +2684,19 @@ theorem exists_solvableMonoid_polyLength_of_mem_AC0Mod {q : ℕ} {L : Language B
     · exact Nat.pow_le_pow_left (by omega) (d + 1)
 
 /-- Every language in `ACC⁰` is decided by polynomial-length programs over some finite solvable
-monoid [BarringtonTherien1988, Section 4, Theorem 5]. -/
+monoid (forward `⊆` direction of the Barrington–Thérien solvable-monoid / `ACC⁰` characterization
+[BarringtonTherien1988]; the converse `PolyLength Bool M ⊆ ACC⁰` for finite solvable monoids `M`
+remains open). -/
 theorem exists_solvableMonoid_polyLength_of_mem_ACC0 {L : Language Bool} (hL : L ∈ ACC0) :
     ∃ (M : Type) (_ : Monoid M) (_ : Finite M),
       IsSolvableMonoid M ∧ L ∈ PolyLength Bool M := by
   obtain ⟨q, -, hLq⟩ := mem_ACC0_iff.1 hL
   exact exists_solvableMonoid_polyLength_of_mem_AC0Mod hLq
 
-/-- **`ACC⁰ ⊆ ⋃_{M solvable} PolyLength Bool M`** (over finite solvable monoids)
-[BarringtonTherien1988, Section 4, Theorem 5]. -/
+/-- **`ACC⁰ ⊆ ⋃_{M solvable} PolyLength Bool M`** (over finite solvable monoids): proves only the
+forward `⊆` direction of the Barrington–Thérien solvable-monoid / `ACC⁰` characterization
+[BarringtonTherien1988]; the converse `PolyLength Bool M ⊆ ACC⁰` for finite solvable monoids `M`
+remains open. -/
 theorem ACC0_subset_iUnion_polyLength_solvable :
     ACC0 ⊆ ⋃ M : FiniteSolvableMonoid, PolyLength Bool M.Carrier := by
   intro L hL
@@ -2696,13 +2707,13 @@ theorem ACC0_subset_iUnion_polyLength_solvable :
 /-! #### 5c. Unconditional lower bounds against all finite aperiodic monoid programs -/
 
 /-- **Parity is not decided by polynomial-length programs over any finite aperiodic monoid**
-[BarringtonTherien1988, Section 4, Theorem 4], [Hastad1986, Section 4]. -/
+[BarringtonTherien1988], [Hastad1986, Section 4]. -/
 theorem parity_notMem_polyLength_of_isAperiodic {M : Type*} [Monoid M] [Finite M]
     (hM : IsAperiodicMonoid M) : Language.ofSlices parity ∉ PolyLength Bool M :=
   fun h => parity_notMem_AC0 (polyLength_aperiodic_subset_AC0 hM h)
 
 /-- **Majority is not decided by polynomial-length programs over any finite aperiodic monoid**
-[BarringtonTherien1988, Section 4, Theorem 4], [FurstSaxeSipser1984]. -/
+[BarringtonTherien1988], [FurstSaxeSipser1984]. -/
 theorem majority_notMem_polyLength_of_isAperiodic {M : Type*} [Monoid M] [Finite M]
     (hM : IsAperiodicMonoid M) : Language.ofSlices majority ∉ PolyLength Bool M :=
   fun h => majority_notMem_AC0 (polyLength_aperiodic_subset_AC0 hM h)

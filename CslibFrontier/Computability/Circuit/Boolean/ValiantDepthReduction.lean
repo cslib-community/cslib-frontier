@@ -27,11 +27,11 @@ import Mathlib.Tactic.Ring
 # Valiant's (1977) Boolean Circuit Depth Reduction and Linear-Size Log-Depth `B₂` Transfer
 
 This file formalizes **Valiant's depth reduction for fan-in-`≤ 2` Boolean circuits** [Valiant1977],
-[Jukna, Lemma 1.4 & Section 1.4][Jukna2012], applying `Cslib.IsGrading.exists_sdiff`
-(`CslibFrontier.Foundations.Combinatorics.DepthReduction`) to reduce any fan-in-`≤ 2` circuit
-over an arbitrary signature `σ` (covering both the full binary basis `B₂` = `fullSignature 2 Bool`
-and the De Morgan basis `Boolean.signature`) to a depth-3 `OR ∘ AND ∘ OR` alternating formula
-(`AltFormula n 3`) of bounded bottom clause width:
+[Jukna, Section 1.1, Lemma 1.4 & Section 11.1, Lemma 11.1][Jukna2012], applying
+`Cslib.IsGrading.exists_sdiff` (`CslibFrontier.Foundations.Combinatorics.DepthReduction`) to reduce
+any fan-in-`≤ 2` circuit over an arbitrary signature `σ` (covering both the full binary basis `B₂`
+= `fullSignature 2 Bool` and the De Morgan basis `Boolean.signature`) to a depth-3 `OR ∘ AND ∘ OR`
+alternating formula (`AltFormula n 3`) of bounded bottom clause width:
 
 1. **Concrete fan-in-`≤ 2` depth reduction (`exists_depthThree_valiant_of_fanIn_le_two`):** for any
    `C : Circuit σ n 1` with `C.depth < 2 ^ k`, `r ≤ k`, and `0 < k`, setting
@@ -616,7 +616,7 @@ private theorem exists_depthThree_of_cutWires {I : Interpretation σ Bool}
 
 /-- **Valiant (1977) finite circuit-to-depth-3 reduction** over any fan-in-`≤ 2` Boolean signature
 `σ` (covering both `fullSignature 2 Bool` = `B₂` and `Boolean.signature` = De Morgan)
-[Valiant1977], [Jukna, Section 1.4][Jukna2012]. For any `C : Circuit σ n 1` with
+[Valiant1977], [Jukna, Section 11.1, Lemma 11.1][Jukna2012]. For any `C : Circuit σ n 1` with
 `C.depth < 2 ^ k`, `r ≤ k`, and `0 < k`, setting `K := 2 ^ (2 ^ (k - r) - 1)`, there exist
 `B ≤ (2 * r * C.size) / k` and a depth-3 `OR ∘ AND ∘ OR` formula `F : AltFormula n 3` computing
 `C.eval I · 0` with bottom clause width at most `K` and
@@ -783,7 +783,7 @@ over any fan-in-`≤ 2` Boolean signature `σ` (`B₂` or De Morgan), every lang
 logarithmic-depth circuits admits, for every `ε > 0`, a constant `K` such that for all sufficiently
 large `n`, `L.slice n` is computed by a depth-3 `OR ∘ AND ∘ OR` formula `F : AltFormula n 3` with
 bottom fan-in `≤ ⌊n ^ ε⌋₊` and size `≤ 2 ^ (K * n / (Nat.log 2 (Nat.log 2 (n + 2) + 2) + 1))`
-[Valiant1977], [Jukna, Section 1.4][Jukna2012]. -/
+[Valiant1977], [Jukna, Section 11.1, Lemma 11.1][Jukna2012]. -/
 theorem valiant_depth_reduction_linear_log
     {σ : Signature} {I : Interpretation σ Bool} (hσ : ∀ op : σ.Op, σ.Arity op ≤ 2)
     (L : Language Bool) {c_s c_d : ℕ}

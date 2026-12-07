@@ -129,12 +129,12 @@ private theorem dualRail_mapOp_stats {n m : ℕ} (c : Circuit signature n m) :
     ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).size = 2 * c.size ∧
     ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).program.cost notCost = 0 ∧
     ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).program.cost binaryCost ≤ 2 * c.size ∧
-    ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).depth ≤ c.depth :=
+    ((Monotone.dualRail c).mapOp Monotone.toDeMorgan).depth = c.depth :=
   ⟨by rw [Circuit.size_mapOp, Monotone.size_dualRail],
    cost_notCost_mapOp_toDeMorgan _,
    (((Monotone.dualRail c).program.mapOp Monotone.toDeMorgan).cost_binaryCost_le).trans_eq
      (Monotone.size_dualRail c),
-   by rw [Circuit.depth_mapOp]; exact Monotone.depth_dualRail_le c⟩
+   by rw [Circuit.depth_mapOp, Monotone.depth_dualRail]⟩
 
 /-! ### General multi-output dual-rail negation-limited circuit compilation -/
 
@@ -598,7 +598,7 @@ theorem compileBand_spec {n : ℕ} (cLo cHi : Bool) {t₁ t₂ : ℕ}
         (by rw [Circuit.depth_oneGate, Circuit.depth_wiring])
     have hdual_d : (((Monotone.dualRail cH).mapOp Monotone.toDeMorgan).comp
         (Circuit.wiring signature (bandToDualWiring n))).depth ≤ cH.depth :=
-      (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero]; exact hmono_d)
+      (Circuit.depth_comp_le _ _).trans (by rw [Circuit.depth_wiring, Nat.add_zero, hmono_d])
     have hid_d : (Circuit.id signature n).depth ≤ 0 := by simp [Circuit.id]
     refine (Circuit.depth_comp_le _ _).trans ?_
     refine (Nat.add_le_add hcd ((Circuit.depth_comp_le _ _).trans (Nat.add_le_add
