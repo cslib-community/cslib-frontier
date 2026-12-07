@@ -9,10 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
 public import CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
--- Reads private `RowAgreement.replay`, `queryChanged`, and unexposed `secretRowDeviceGame`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SecretRowServices
--- Reads private `Test`, `addressTest_law`, `changed`, `changedAt`, and `finite_gap`.
-import all CslibFrontier.Crypto.Computational.MLDSA.SigningQueryComparison
+import CslibFrontier.Crypto.Game.Order
 
 /-!
 # The key-distribution switch for the adaptive ML-DSA public-pair signer
@@ -87,7 +84,7 @@ private theorem publicPair_gap (C : QuantumSigningForger) (s : Level) (G H : Xof
   let raw (D : Xofs) (t : History s H tr) := TerminalSigningWrite.replay D t.writes
   let sign := signingCall s (base := H) tr (publicDraw s pair)
   have honest : raw H = (·.xofs) := funext fun t => t.trace.replay_eq
-  let test (f : Forgery) (t : History s H tr) : Test C := POVM.const
+  let test (f : Forgery) (t : History s H tr) : ReadoutTest C := POVM.const
     (SignedMatrixTrial.newDigestWin ⟨t.xofs, pair.A, pk, f, t.log⟩)
   have win (D : Xofs) : C.publicPairWinWithDevice s D H rho pair =
       measured sign (raw D) (C.program pk) test C.initial.1 start := by
@@ -125,11 +122,7 @@ private theorem secretRow_sq_le (C : QuantumSigningForger) (s : Level) (base : X
     | none => PMF.pure false
     | some pk => C.publicPairResponseChange s j (if share then v.shared else v.background)
         H v.publicSeed pk
-  have fin : V.support.Finite := by
-    dsimp only [V, Xofs.sampleSecretExpansionViews]
-    iterate 3 refine finite_bind (Set.toFinite _) fun _ _ => ?_
-    rw [PMF.support_map]
-    exact (Set.toFinite _).image _
+  have fin : V.support.Finite := base.support_sampleSecretExpansionViews_finite s ha hb
   have bound : gap (C.secretRowDeviceGame s base ha hb share) ref ≤ 4 * m *
       ∑ j ∈ Finset.range m,
         ((V.bind fun v => v.refreshKeySeed.bind fun H => hits v H j) true).toReal := by

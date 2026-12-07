@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
 public import CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
--- Reads private `prob_response_changes` and unexposed `maskCommitmentAddress`.
-import all CslibFrontier.Crypto.Computational.MLDSA.DigestSigningQueries
--- Reads private `ExpansionRow`, `freshExpansionTranscript`, and unexposed `freshExpansionGame`.
-import all CslibFrontier.Crypto.Computational.MLDSA.PrivateMaskExpansion
+public import CslibFrontier.Probability.PMF.Expect
 import CslibFrontier.Computability.Circuit.Quantum.Oracle.QueryDisturbance
-import CslibFrontier.Probability.PMF.Expect
+import CslibFrontier.Languages.Probabilistic.Norm
+import CslibFrontier.Languages.Probabilistic.Oracle.InterpNorm
+import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 import Mathlib.Analysis.MeanInequalitiesPow
 
@@ -51,9 +50,11 @@ private theorem query_change_event (H : Xofs) (s : Level) (A : PublicMatrix s)
   rw [← PMF.toOuterMeasure_apply_singleton, PMF.toOuterMeasure_map_apply] at mass
   refine le_trans (mask.toOuterMeasure.mono fun y ⟨v, hv⟩ =>
     Classical.byContradiction fun off => hv ?_) mass
-  simp only [queryTable_register, Function.update_of_ne (Ne.symm off)]
+  simp only [Xofs.queryTable_withDigestRegister, Function.update_of_ne (Ne.symm off)]
 
-private theorem mean_query_sqrt_le {ι κ σ α : Type} [Fintype ι] [Fintype κ] [DecidableEq κ]
+/-- Mean squared change in square-root readout probability after one coherent XOR query against a
+random oracle modification `write` whose per-address difference probability is at most `δ`. -/
+theorem mean_query_sqrt_le {ι κ σ α : Type} [Fintype ι] [Fintype κ] [DecidableEq κ]
     [Fintype α] {a b w : ℕ} (μ : PMF ι) (base : Xofs) (write : ι → Xofs)
     (st : DeviceState (a + 2 + 8 * b + w) κ σ)
     (M : ι → POVM α ((Fin (a + 2 + 8 * b + w) → Bool) × κ)) (outcome : α) {δ : ℝ}
@@ -123,7 +124,9 @@ private theorem mean_abs_of_root {ι : Type} [Fintype ι] (μ : PMF ι) (p q : �
     _ = 2 * ∑ y, (μ y).toReal * root y := by simp_rw [Finset.mul_sum, mul_left_comm]
     _ ≤ _ := mul_le_mul_of_nonneg_left avg_le (by norm_num)
 
-private theorem meanGap_of_agree {ι : Type} [Fintype ι] (μ : PMF ι) (p q : ι → PMF Bool)
+/-- Mean absolute acceptance difference between two `PMF Bool` families that agree outside `bad`
+is bounded by the probability mass of `bad`. -/
+theorem meanGap_of_agree {ι : Type} [Fintype ι] (μ : PMF ι) (p q : ι → PMF Bool)
     (bad : Set ι) (same : ∀ y, y ∉ bad → p y = q y) :
     PMF.meanAbsDiffAt μ true p q ≤ (μ.toOuterMeasure bad).toReal := by
   classical
@@ -137,34 +140,39 @@ private theorem meanGap_of_agree {ι : Type} [Fintype ι] (μ : PMF ι) (p q : �
       linarith [PMF.toReal_apply_le_one (p y) true, PMF.toReal_apply_le_one (q y) true]
   · simp [h, same y h]
 
-private noncomputable abbrev stepState {C : QuantumSigningForger} (H : Xofs) (d : Device C) :=
+/-- Apply one coherent XOR query instruction under `H` to `d`. -/
+noncomputable abbrev queryStep {C : QuantumSigningForger} (H : Xofs) (d : Device C) :=
   d.instruction (H.queryTable C.addressBits C.responseBytes) .query
 
-private noncomputable abbrev observe {C : QuantumSigningForger} (M : Test C) (d : Device C) :=
+/-- Apply a binary readout POVM `M` to the density matrix of `d`. -/
+noncomputable abbrev observe {C : QuantumSigningForger} (M : ReadoutTest C) (d : Device C) :=
   M.measureDensity d.density d.isDensityMatrix
 
-private theorem mean_query_gap_of_root {C : QuantumSigningForger} {ι : Type} [Fintype ι]
-    (μ : PMF ι) (base : Xofs) (write : ι → Xofs) (d : Device C) (M : ι → Test C)
+/-- Convert a mean-squared square-root query-readout bound `4 * δ` into a mean absolute
+acceptance-probability bound `4 * √δ`. -/
+theorem mean_query_gap_of_root {C : QuantumSigningForger} {ι : Type} [Fintype ι]
+    (μ : PMF ι) (base : Xofs) (write : ι → Xofs) (d : Device C) (M : ι → ReadoutTest C)
     {δ : ℝ} (hn : 0 ≤ δ)
-    (bound : let p y (H : Xofs) := (M y).densityProb (stepState H d).density true
+    (bound : let p y (H : Xofs) := (M y).densityProb (queryStep H d).density true
       ∑ y, (μ y).toReal * (√(p y (write y)) - √(p y base)) ^ 2 ≤ 4 * δ) :
-    PMF.meanAbsDiffAt μ true (fun y => observe (M y) (stepState (write y) d))
-      (fun y => observe (M y) (stepState base d)) ≤ 4 * √δ := by
+    PMF.meanAbsDiffAt μ true (fun y => observe (M y) (queryStep (write y) d))
+      (fun y => observe (M y) (queryStep base d)) ≤ 4 * √δ := by
   refine (mean_abs_of_root μ _ _ (2 * √δ) (by positivity) ?_).trans_eq (by ring)
-  have born (T : Xofs) (y) : prob (observe (M y) (stepState T d)) =
-      (M y).densityProb (stepState T d).density true := by
+  have born (T : Xofs) (y) : prob (observe (M y) (queryStep T d)) =
+      (M y).densityProb (queryStep T d).density true := by
     rw [prob, observe, POVM.measureDensity_apply, ENNReal.toReal_ofReal
-      ((M y).densityProb_nonneg (stepState T d).isDensityMatrix.posSemidef true)]
+      ((M y).densityProb_nonneg (queryStep T d).isDensityMatrix.posSemidef true)]
   rw [mul_pow, Real.sq_sqrt hn]
   simpa only [born] using bound.trans_eq (by ring)
 
-private theorem device_meanGap_le {C : QuantumSigningForger} {ι σ : Type} [Fintype ι]
+/-- Bound the mean absolute acceptance difference across one coherent device instruction. -/
+theorem device_meanGap_le {C : QuantumSigningForger} {ι σ : Type} [Fintype ι]
     (μ : PMF ι) (base : Xofs) (write : ι → Xofs) (cmd : DeviceRequest (Width C) Empty)
     (a b : ι → List Bool → Device C → Game) (d : Device C) (s : σ) {Q B : ℝ}
-    (readout : ∀ y r, ∃ M : Test C, ∀ st, a y r st = observe M st)
-    (coherent : ∀ M : ι → Test C,
-      PMF.meanAbsDiffAt μ true (fun y => observe (M y) (stepState (write y) d))
-        (fun y => observe (M y) (stepState base d)) ≤ Q)
+    (readout : ∀ y r, ∃ M : ReadoutTest C, ∀ st, a y r st = observe M st)
+    (coherent : ∀ M : ι → ReadoutTest C,
+      PMF.meanAbsDiffAt μ true (fun y => observe (M y) (queryStep (write y) d))
+        (fun y => observe (M y) (queryStep base d)) ≤ Q)
     (tail : ∀ r st, PMF.meanAbsDiffAt μ true (fun y => a y r st) (fun y => b y r st) ≤ B) :
     PMF.meanAbsDiffAt μ true
       (fun y => (C.deviceCommand (write y) cmd (d, s)).bind fun (r, st, _) => a y r st)
@@ -184,21 +192,24 @@ private theorem device_meanGap_le {C : QuantumSigningForger} {ι σ : Type} [Fin
     exact PMF.meanAbsDiffAt_bind_le μ ν true _ _ fun v => tail [v] (next v)
   | query =>
     choose M law using fun y => readout y []
-    have one : PMF.meanAbsDiffAt μ true (fun y => a y [] (stepState (write y) d))
-        (fun y => a y [] (stepState base d)) ≤ Q := by simpa only [law] using coherent M
+    have one : PMF.meanAbsDiffAt μ true (fun y => a y [] (queryStep (write y) d))
+        (fun y => a y [] (queryStep base d)) ≤ Q := by simpa only [law] using coherent M
     simp only [deviceCommand, deviceHandler_query, pmf_norm, isXofQuery, Bool.toNat_true,
       Nat.cast_one, one_mul]
     exact (PMF.meanAbsDiffAt_triangle μ true _ _ _).trans (add_le_add one (tail [] _))
 
-private theorem scored_meanGap_le {C : QuantumSigningForger} {α V ι : Type} [Zero V] [Fintype ι]
+/-- Bound the mean absolute acceptance difference between two tape-driven `scored` executions in
+terms of per-query coherent disturbance `Q`, per-call signing difference `S`, and terminal readout
+difference `T`. -/
+theorem scored_meanGap_le {C : QuantumSigningForger} {α V ι : Type} [Zero V] [Fintype ι]
     (μ : PMF ι) (base : Xofs) (write : ι → Xofs)
     (sign : V → SigningQuery → Option (List Byte))
     (sign' : ι → V → SigningQuery → Option (List Byte))
-    (test test' : ι → α → List Forgery → List V → Test C)
+    (test test' : ι → α → List Forgery → List V → ReadoutTest C)
     {Q S T : ℝ} (nonQ : 0 ≤ Q) (nonS : 0 ≤ S)
-    (coherent : ∀ (d : Device C) (M : ι → Test C),
-      PMF.meanAbsDiffAt μ true (fun y => observe (M y) (stepState (write y) d))
-        (fun y => observe (M y) (stepState base d)) ≤ Q)
+    (coherent : ∀ (d : Device C) (M : ι → ReadoutTest C),
+      PMF.meanAbsDiffAt μ true (fun y => observe (M y) (queryStep (write y) d))
+        (fun y => observe (M y) (queryStep base d)) ≤ Q)
     (signing : ∀ v q, (μ.toOuterMeasure {y | sign' y v q ≠ sign v q}).toReal ≤ S)
     (terminal : ∀ x log tape d, PMF.meanAbsDiffAt μ true (fun y => observe (test' y x log tape) d)
       (fun y => observe (test y x log tape) d) ≤ T)
@@ -258,7 +269,7 @@ private theorem prob_row_changes (H : Xofs) (s : Level) (A : PublicMatrix s) (m 
 /-- Resume the fresh-digest forgery game with a retained device, the successful signing log,
 and fixed remaining rows of Algorithm 34 bytes. Device queries, later signatures and final
 verification all use the same raw XOF streams. -/
-noncomputable def expansionContinuation (C : QuantumSigningForger) (s : Level) (H : Xofs)
+@[expose] noncomputable def expansionContinuation (C : QuantumSigningForger) (s : Level) (H : Xofs)
     (A : PublicMatrix s) (keys : KeyPair) (prog : Program C Forgery) (d : Device C)
     (log : List Forgery) (tape : List (FixedBytes 2 → FixedBytes (maskPolyBytes s))) : Game :=
   scored prog H (fun row q => H.signWithExpansionRow s keys.secretKey q row)
@@ -266,7 +277,9 @@ noncomputable def expansionContinuation (C : QuantumSigningForger) (s : Level) (
       ⟨H, A, keys.publicKey, f, history⟩))
     d log tape
 
-private theorem mean_verify_gap_le (s : Level) (H : Xofs) (A : PublicMatrix s)
+/-- Updating the digest register at a fresh mask commitment changes the final fresh-digest
+verification outcome with mean absolute difference at most `2 * δ`. -/
+theorem mean_verify_gap_le (s : Level) (H : Xofs) (A : PublicMatrix s)
     (m : BitString 512) (D) (replacement : (Fin s.params.ℓ → Poly) → BitString (8 * digestBytes s))
     (pk : List Byte) (f : Forgery) (history : List Forgery) :
     let μ := signingMaskLaw s.params (by cases s <;> decide)
