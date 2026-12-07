@@ -17,9 +17,11 @@ import CslibFrontier.Crypto.Protocols.UC.PortCodec
 
 Exercises syntax-directed `realize_ppt` certificate lowering: product-match flattening, `Option`
 match elimination, `bitsToList` zip, bottom-up finite-domain subterm factoring, `encoding_comp`,
-`Decoder.decode`, binary `<`, `ComputableInPolyTime.decide_and`, `IsPPTOn` with
-`BitString.sampleList`, `IsOraclePPT` with capped `List.take` queries and conditional pure
-branches, and `[hints]` unfolding with unused-hint rejection.
+`Decoder.decode`, unary and binary arithmetic (`+`, `-`, `*`, `/`, `%`), `decide` comparisons,
+bitstring vs framed-list lowering (`++`, `::`, `replicate`, `tail`, `getD`, `drop`, `flatMap`,
+`any`, `count`, `filter`, `find?`, `reverse`, `range`), `IsPPTOn` with `BitString.sampleList` and
+`cond`/`ite`, `IsOraclePPT` with capped `List.take` queries and `cond`/`ite` branches, `let`
+sharing, and `[hints]` unfolding with unused-hint rejection.
 -/
 
 set_option linter.privateModule false
@@ -297,5 +299,83 @@ example :
         y70 && x.2)
       (encProd encBool encBool) encBool := by
   realize_ppt
+
+/-- Bitstring vs framed-list lowering (`bitsAppend`, `bitsCons`, `bitsReplicate`, `bitsTail`,
+`bitsGetDWithInput`, `bitsCountWithInput`, `flatMapToBitsWithInput`, `bitsAnyWithInput`,
+`unary_sub'`, `unary_div'`, `unary_mod'`, `bool_or'`, `bool_xor`). -/
+example :
+    ComputableInPolyTime
+      (fun x : (ℕ × ℕ) × (List Bool × List (List Bool)) =>
+        let b := (x.2.1.getD (x.1.1 / 2) false || x.2.1.any (fun c => c ^^ true))
+        let w := (b :: x.2.1.tail) ++ List.replicate (x.1.1 - x.1.2) false ++
+          x.2.2.flatMap (fun u => u.tail)
+        (w, w.count b + x.1.1 % x.1.2))
+      (encProd (encProd encUnary encUnary) (encProd encBits (encList encBits)))
+      (encProd encBits encUnary) := by
+  realize_ppt
+
+/-- Framed-list lowering (`listAppend'`, `cons'`, `listDropWithInput`, `listTail`,
+`listGetDWithInput`, `flatMapWithInput`, `anyWithInput`, `filterWithInput`, `findWithInput`,
+`listReverseWithInput`, `unary_range'`). -/
+example :
+    ComputableInPolyTime
+      (fun x : ℕ × List (List Bool) =>
+        let xs := ((List.range x.1).filter (fun i => decide (i ≠ 0))).flatMap
+          (fun i => [x.2.getD i []])
+        let ys := ([] :: x.2.tail.drop 1) ++ xs.reverse
+        (ys, ys.any (fun w => w.isEmpty), (ys.find? (fun w => !w.isEmpty)).getD []))
+      (encProd encUnary (encList encBits))
+      (encProd (encList encBits) (encProd encBool encBits)) := by
+  realize_ppt
+
+/-- Binary arithmetic (`binary_mul'`, `binary_sub'`, `binary_div'`, `binary_mod'`) and `decide`
+comparisons (`unary_lt'`, `unary_le'`, `binary_lt'`, `binary_le'`, `decide_or`, `decide_not`,
+`decide_ne`, `decide_mem`) with local hypotheses on `encBits`/`encNat`/`encUnary`. -/
+example (dhatNat : List Bool → ℕ) (dhatUnary : List Bool → ℕ)
+    (hNat : ComputableInPolyTime dhatNat encBits encNat)
+    (hUnary : ComputableInPolyTime dhatUnary encBits encUnary) :
+    ComputableInPolyTime
+      (fun x : (ℕ × ℕ) × (List Bool × List (List Bool)) =>
+        if decide (dhatNat x.2.1 < x.1.1 ∨ dhatUnary x.2.1 ≤ x.2.1.length) ||
+            (decide (dhatUnary x.2.1 < x.2.1.length) && decide (x.1.1 ≤ x.1.2) &&
+              decide (x.1.1 ≠ x.1.2) && decide (x.2.1 ∉ x.2.2)) then
+          ((x.1.1 * x.1.2 - x.1.1) / (x.1.2 + 1)) % (x.1.2 + 1)
+        else 0)
+      (encProd (encProd encNat encNat) (encProd encBits (encList encBits))) encNat := by
+  realize_ppt
+
+/-- Closed `IsPPTOn` conditionals (`IsPPTOn.ite` and `IsPPTOn.cond`) and proposition-guarded
+`IsOraclePPTOn` conditional (`IsOraclePPTOn.ite`). -/
+example :
+    IsPPTOn (encProd encUnary encUnary) encBits
+      (fun p =>
+        if p.1 < p.2 then
+          if p.1 == 0 then BitString.sampleList p.2 else pure []
+        else pure []) := by
+  realize_ppt
+
+example :
+    IsOraclePPT encBits (fun n w =>
+      if w.length ≤ n then
+        List.take n <$> ProbOracleComp.query ((), w)
+      else pure []) := by
+  realize_ppt
+
+/-- Reused unary division `let` binding shares its `encUnary` certificate via `comp'` rather than
+selecting `binary_div'` and failing to share. -/
+private theorem sharedUnaryDivLetCert :
+    ComputableInPolyTime
+      (fun w : List Bool =>
+        let split := w.length / 3
+        w.take split ++ w.drop split)
+      encBits encBits := by
+  realize_ppt
+
+run_meta do
+  let some val := (← Lean.getConstInfo ``sharedUnaryDivLetCert).value? (allowOpaque := true)
+    | throwError "missing sharedUnaryDivLetCert proof term"
+  let divCount := countConstOccurrences ``ComputableInPolyTime.unary_div' val
+  if divCount != 1 then
+    throwError "expected 1 ComputableInPolyTime.unary_div' occurrence, found {divCount}"
 
 end CslibFrontierTests.Tactic.RealizePPT
