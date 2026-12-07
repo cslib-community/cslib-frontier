@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Game.Concrete
 public import CslibFrontier.Crypto.Protocols.MPC.InputConsistency
+import CslibFrontier.Probability.PMF.Bind
 import Mathlib.Algebra.Field.ZMod
 
 /-!
