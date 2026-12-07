@@ -7067,6 +7067,7 @@ public import CslibFrontier.Tactic.FirstOrder.Simp
 public import CslibFrontier.Languages.Probabilistic.RandomOracle.AnswerList
 public import CslibFrontier.Foundations.GroupTheory.SLTower.Diam
 public import CslibFrontier.Computability.PCP.Encoded.Amplification.Iteration
+public import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT
 public import CslibFrontier.Foundations.Combinatorics.WeightedTail
 public import CslibFrontier.Computability.Complexity.Classes.TimeSpace.Speedup
 public import CslibFrontier.Computability.PCP.TwoProverGame.LowIndividualDegree.TensorSelfImprovement
