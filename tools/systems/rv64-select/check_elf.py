@@ -2,6 +2,7 @@
 
 import argparse
 from pathlib import Path
+import re
 from struct import unpack_from
 
 
@@ -48,8 +49,19 @@ def main() -> None:
     parser.add_argument("elf", type=Path)
     parser.add_argument("text", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--rtl", type=Path, help="also check the fixed decoded-core ROM")
     args = parser.parse_args()
     entry, text = checked_image(args.elf, args.text)
+    if args.rtl is not None:
+        image = re.search(
+            r"parameter logic \[159:0\] IMAGE = 160'h([0-9a-fA-F]{40})",
+            args.rtl.read_text(),
+        )
+        if image is None:
+            raise ValueError("Could not find the fixed 20-byte RTL ROM")
+        if entry != 0x10000 or int(image[1], 16).to_bytes(20, "little") != text:
+            raise ValueError("Executable entry, extracted text, or RTL ROM differ")
+        print(f"ELF executable entry = extracted text = RTL ROM: {text.hex()}")
     words = ", ".join(f"0x{byte:02x}" for byte in text)
     args.output.write_text(f"""import CslibFrontier.Computability.Machines.RISCV.RV64I.Select
 

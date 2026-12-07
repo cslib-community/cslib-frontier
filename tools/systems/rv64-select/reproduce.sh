@@ -2,8 +2,17 @@
 set -eu
 fixture=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH= cd -- "$fixture/../../.." && pwd)
-scratch=$(mktemp -d "${TMPDIR:-/tmp}/rv64-select.XXXXXX")
-trap 'rm -rf "$scratch"' EXIT HUP INT TERM
+if [ "$#" -gt 1 ]; then
+    echo "Usage: $0 [output-directory]" >&2
+    exit 2
+fi
+if [ "$#" -eq 1 ]; then
+    mkdir -p "$1"
+    scratch=$(CDPATH= cd -- "$1" && pwd)
+else
+    scratch=$(mktemp -d "${TMPDIR:-/tmp}/rv64-select.XXXXXX")
+    trap 'rm -rf "$scratch"' EXIT HUP INT TERM
+fi
 llvm=${RV64_LLVM_BIN:-/opt/homebrew/opt/llvm/bin}
 linker=${RV64_LD:-/opt/homebrew/bin/ld.lld}
 export LAKE_CACHE_DIR=${LAKE_CACHE_DIR:-"$root/.lake/artifact-cache"}

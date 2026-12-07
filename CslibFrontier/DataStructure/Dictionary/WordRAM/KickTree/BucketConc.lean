@@ -9,12 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedConc
+import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import CslibFrontier.Foundations.Data.Nat.Factorial
 import CslibFrontier.Foundations.Data.Nat.PowClog
-import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.FallingMoment
-import CslibFrontier.Probability.KWiseIndependent.Restriction
 import CslibFrontier.Probability.PMF.EventBind
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Tactic.LinarithCast
@@ -540,117 +539,6 @@ private def uSlotOf (n_max : ℕ) {U : ℕ} (u : Fin U) : ℕ :=
 private theorem uSlotOf_lt (n_max : ℕ) {U : ℕ} (u : Fin U) : uSlotOf n_max u < cubbySize n_max :=
   Nat.and_two_pow_sub_one_lt _ (cubbyExp n_max)
 
-private def slotLoad {α W : Type*} [DecidableEq W] {K : ℕ} (uSlot : α → ℕ)
-    (Zsub : Finset α) (inPre : α → W) (ρ : (Zsub.image inPre) → Fin K) (s : Fin K) : ℕ :=
-  #{u ∈ Zsub.attach |
-    (uSlot u.val ^^^ (ρ ⟨inPre u.val, Finset.mem_image_of_mem inPre u.property⟩).val) = s.val}
-
-private def slotHitPred {α W : Type*} {K : ℕ} (uSlot : α → ℕ)
-    (Zsub : Finset α) (inPre : α → W) (s : Fin K) (z : W) (v : Fin K) : Prop :=
-  ∃ u ∈ Zsub, inPre u = z ∧ (uSlot u ^^^ v.val) = s.val
-
-private theorem sum_slotLoad_eq {α W : Type*} [DecidableEq W] {kExp : ℕ}
-    (uSlot : α → ℕ) (huSlot : ∀ u, uSlot u < 2 ^ kExp)
-    (Zsub : Finset α) (inPre : α → W) (ρ : (Zsub.image inPre) → Fin (2 ^ kExp)) :
-    ∑ s : Fin (2 ^ kExp), slotLoad uSlot Zsub inPre ρ s = #Zsub := by
-  let slotFn (u : {u // u ∈ Zsub}) : Fin (2 ^ kExp) :=
-    ⟨uSlot u.val ^^^ (ρ ⟨inPre u.val, Finset.mem_image_of_mem inPre u.property⟩).val,
-      Nat.xor_lt_two_pow (huSlot u.val) (ρ _).isLt⟩
-  have hfib := (Finset.card_eq_sum_card_fiberwise (f := slotFn) (s := Zsub.attach)
-    (t := Finset.univ) fun _ _ => Finset.mem_univ _).symm
-  calc ∑ s : Fin (2 ^ kExp), slotLoad uSlot Zsub inPre ρ s
-      = ∑ s : Fin (2 ^ kExp), #{u ∈ Zsub.attach | slotFn u = s} :=
-        Finset.sum_congr rfl fun s _ => congrArg Finset.card
-          (Finset.filter_congr fun u _ => ⟨fun h => Fin.ext h, fun h => congrArg Fin.val h⟩)
-    _ = #(Zsub.attach) := hfib
-    _ = #Zsub := Finset.card_attach
-
-private theorem slotLoad_restrict_eq_card_hit {α W : Type*} [DecidableEq W] {K : ℕ}
-    (uSlot : α → ℕ) (Zsub : Finset α) (inPre : α → W)
-    (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
-    (h : W → Fin K) (s : Fin K) [DecidablePred (fun z => slotHitPred uSlot Zsub inPre s z (h z))] :
-    slotLoad uSlot Zsub inPre ((Zsub.image inPre).restrict h) s =
-      #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (h z)} := by
-  unfold slotLoad
-  refine Finset.card_bij (fun u _ => inPre u.val) ?_ ?_ ?_
-  · intro u hu
-    exact Finset.mem_filter.mpr ⟨Finset.mem_image_of_mem inPre u.property,
-      ⟨u.val, u.property, rfl, (Finset.mem_filter.mp hu).2⟩⟩
-  · intro u₁ hu₁ u₂ hu₂ hz
-    have hx₁ : uSlot u₁.val ^^^ (h (inPre u₁.val)).val = s.val := (Finset.mem_filter.mp hu₁).2
-    have hx₂ : uSlot u₂.val ^^^ (h (inPre u₂.val)).val = s.val := (Finset.mem_filter.mp hu₂).2
-    rw [hz] at hx₁
-    have hus : uSlot u₁.val = uSlot u₂.val := by
-      have hc := congrArg (· ^^^ (h (inPre u₂.val)).val) (hx₁.trans hx₂.symm)
-      simpa only [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero] using hc
-    exact Subtype.ext (hinj u₁.val u₁.property u₂.val u₂.property hz hus)
-  · intro z hz
-    obtain ⟨_, u, huZ, rfl, hhit⟩ := Finset.mem_filter.mp hz
-    exact ⟨⟨u, huZ⟩, Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, hhit⟩, rfl⟩
-
-private theorem expect_slotHitPred_eq {α W : Type*} [DecidableEq W] {kExp : ℕ}
-    (uSlot : α → ℕ) (huSlot : ∀ u, uSlot u < 2 ^ kExp)
-    (Zsub : Finset α) (inPre : α → W)
-    (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
-    (s : Fin (2 ^ kExp)) (z : W) [DecidablePred (slotHitPred uSlot Zsub inPre s z)] :
-    (𝔼 v : Fin (2 ^ kExp), if slotHitPred uSlot Zsub inPre s z v then (1 : ℝ) else 0) =
-      (#{u ∈ Zsub | inPre u = z} : ℝ) / ((2 ^ kExp : ℕ) : ℝ) := by
-  rw [Fintype.expect_boole, nnratCast_dens, Fintype.card_fin]
-  congr 1
-  norm_cast
-  refine (Finset.card_bij
-    (fun u _ => (⟨uSlot u ^^^ s.val, Nat.xor_lt_two_pow (huSlot u) s.isLt⟩ : Fin (2 ^ kExp)))
-    ?_ ?_ ?_).symm
-  · intro u hu
-    obtain ⟨huZ, hz⟩ := Finset.mem_filter.mp hu
-    refine Finset.mem_filter.mpr ⟨Finset.mem_univ _, u, huZ, hz, ?_⟩
-    dsimp only
-    rw [← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
-  · intro u₁ hu₁ u₂ hu₂ hv
-    have hus : uSlot u₁ = uSlot u₂ := by
-      have hc := congrArg (· ^^^ s.val) (congrArg Fin.val hv)
-      simpa only [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero] using hc
-    obtain ⟨hu₁Z, hz₁⟩ := Finset.mem_filter.mp hu₁
-    obtain ⟨hu₂Z, hz₂⟩ := Finset.mem_filter.mp hu₂
-    exact hinj u₁ hu₁Z u₂ hu₂Z (hz₁.trans hz₂.symm) hus
-  · intro v hv
-    obtain ⟨_, u, huZ, hz, hhit⟩ := Finset.mem_filter.mp hv
-    refine ⟨u, Finset.mem_filter.mpr ⟨huZ, hz⟩, Fin.ext ?_⟩
-    dsimp only
-    rw [← hhit, ← Nat.xor_assoc, Nat.xor_self, Nat.zero_xor]
-
-private theorem sum_expect_slotHitPred_eq {α W : Type*} [DecidableEq W] {kExp : ℕ}
-    (uSlot : α → ℕ) (huSlot : ∀ u, uSlot u < 2 ^ kExp)
-    (Zsub : Finset α) (inPre : α → W)
-    (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
-    (s : Fin (2 ^ kExp)) [DecidableRel (slotHitPred uSlot Zsub inPre s)] :
-    ∑ z ∈ Zsub.image inPre,
-        (𝔼 v : Fin (2 ^ kExp), if slotHitPred uSlot Zsub inPre s z v then (1 : ℝ) else 0) =
-      (#Zsub : ℝ) / ((2 ^ kExp : ℕ) : ℝ) := by
-  have hpt (z : W) :
-      (𝔼 v : Fin (2 ^ kExp), if slotHitPred uSlot Zsub inPre s z v then (1 : ℝ) else 0) =
-        (#{u ∈ Zsub | inPre u = z} : ℝ) / ((2 ^ kExp : ℕ) : ℝ) :=
-    expect_slotHitPred_eq uSlot huSlot Zsub inPre hinj s z
-  simp_rw [hpt, ← Finset.sum_div, ← Nat.cast_sum]
-  rw [← Finset.card_eq_sum_card_fiberwise (f := inPre) (s := Zsub) (t := Zsub.image inPre)
-    (fun u hu => Finset.mem_image_of_mem inPre hu)]
-
-private theorem slotLoad_filter_and_eq {α W : Type*} [DecidableEq W] {K : ℕ}
-    (uSlot : α → ℕ) (Z : Finset α) (P Q : α → Prop) [DecidablePred P] [DecidablePred Q]
-    (inPre : α → W) (h : W → Fin K) (s : Fin K) :
-    slotLoad uSlot (Z.filter fun u => P u ∧ Q u) inPre
-        (((Z.filter fun u => P u ∧ Q u).image inPre).restrict h) s =
-      #{u ∈ Z | P u ∧ Q u ∧ (uSlot u ^^^ (h (inPre u)).val) = s.val} := by
-  unfold slotLoad
-  refine Finset.card_bij (fun u _ => u.val) ?_ (fun _ _ _ _ heq => Subtype.ext heq) ?_
-  · intro u hu
-    obtain ⟨huZ, hP, hQ⟩ := Finset.mem_filter.mp u.property
-    exact Finset.mem_filter.mpr ⟨huZ, hP, hQ, (Finset.mem_filter.mp hu).2⟩
-  · intro u hu
-    obtain ⟨huZ, hP, hQ, hxor⟩ := Finset.mem_filter.mp hu
-    exact ⟨⟨u, Finset.mem_filter.mpr ⟨huZ, hP, hQ⟩⟩,
-      Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, hxor⟩, rfl⟩
-
 private theorem cubby_inj_on_filter {U n_max w₂ : ℕ} (Z : Finset (Fin U))
     (facFn cLocalFn : Fin U → ℕ) (inPreFn : Fin U → Fin (2 ^ w₂))
     (hinj_uSlot : ∀ u₁ ∈ Z, ∀ u₂ ∈ Z,
@@ -664,43 +552,6 @@ private theorem cubby_inj_on_filter {U n_max w₂ : ℕ} (Z : Finset (Fin U))
   fun u₁ _ u₂ _ hp hs =>
     Subtype.ext (hinj_uSlot u₁.val u₁.property u₂.val u₂.property (congrArg Subtype.val hp) hs)
 
-private theorem dens_sum_restrict_gt_le_two_pow {ι α β Y : Type*} [Fintype ι] [Fintype Y]
-    [DecidableEq Y] [Nonempty Y] {m K kIndep : ℕ} (hm : 1 ≤ m)
-    {H : ι → α → Y} (hh : IsKWiseIndependentHash kIndep H) (hk : 2 * m * K ≤ kIndep)
-    (R : Finset β) (B : β → Finset α) (hB : ∀ b ∈ R, #(B b) ≤ K)
-    (hdisj : (R : Set β).Pairwise fun b₁ b₂ => Disjoint (B b₁) (B b₂))
-    (score : (b : β) → (B b → Y) → ℝ) (hscore : ∀ b ∈ R, ∀ u, score b u ∈ Set.Icc 0 1)
-    {μ a : ℝ} (hmean : ∑ b ∈ R, (𝔼 t, score b ((B b).restrict (H t))) ≤ μ)
-    (ha : 0 < a) (haμ : a ≤ μ) (h6 : 6 * (m : ℝ) * μ ≤ a ^ 2)
-    [DecidablePred (fun t : ι => μ + a < ∑ b ∈ R, score b ((B b).restrict (H t)))] :
-    (dens ({t : ι | μ + a < ∑ b ∈ R, score b ((B b).restrict (H t))} : Finset ι) : ℝ) ≤
-      2 * ((1 : ℝ) / 2) ^ m := by
-  classical
-  have hmμ : 2 * (m : ℝ) ≤ 3 * μ := by
-    have hμ_pos : 0 < μ := ha.trans_le haμ
-    have h6' : (6 * (m : ℝ)) * μ ≤ μ * μ :=
-      h6.trans ((sq a).le.trans (mul_self_le_mul_self ha.le haμ))
-    have h6m : 6 * (m : ℝ) ≤ μ := le_of_mul_le_mul_right h6' hμ_pos
-    have hm_nn : (0 : ℝ) ≤ m := Nat.cast_nonneg m
-    linarith
-  have hconc := dens_abs_sum_restrict_sub_expect_le hm hh hk R B hB hdisj score hscore hmean
-    hmμ ha
-  have hrat : 3 * (m : ℝ) * μ / a ^ 2 ≤ (1 : ℝ) / 2 := by
-    rw [div_le_iff₀ (pow_pos ha 2)]
-    linarith
-  have hsub : ({t : ι | μ + a < ∑ b ∈ R, score b ((B b).restrict (H t))} : Finset ι) ⊆
-      ({t : ι | a ≤ |∑ b ∈ R,
-        (score b ((B b).restrict (H t)) - 𝔼 t', score b ((B b).restrict (H t')))|} : Finset ι) := by
-    intro t ht
-    rw [Finset.mem_filter] at ht ⊢
-    refine ⟨Finset.mem_univ _, ?_⟩
-    rw [Finset.sum_sub_distrib]
-    exact (by linarith [ht.2, hmean] : a ≤ _).trans (le_abs_self _)
-  have hμ0 : 0 ≤ μ := ha.le.trans haμ
-  exact (NNRat.cast_le.mpr (Finset.dens_le_dens hsub)).trans
-    (hconc.trans (mul_le_mul_of_nonneg_left
-      (pow_le_pow_left₀ (div_nonneg (by positivity) (sq_nonneg a)) hrat m) (by norm_num)))
-
 /-! ## Section 5: `bktCubeSum` bottom-table concentration (`Seed 2`) -/
 
 private theorem rawBktCube_le {α W : Type*} [DecidableEq W] {kExp : ℕ}
@@ -708,26 +559,26 @@ private theorem rawBktCube_le {α W : Type*} [DecidableEq W] {kExp : ℕ}
     (Zsub : Finset α) (hZ : #Zsub ≤ 2 ^ kExp) (inPre : α → W)
     (ρ : (Zsub.image inPre) → Fin (2 ^ kExp)) :
     (∑ s : Fin (2 ^ kExp),
-      let ms := slotLoad uSlot Zsub inPre ρ s
+      let ms := hashLoad uSlot Zsub inPre ρ s
       if 2 ≤ ms then bktTableCells ms else 0) ≤ 32 * (2 ^ kExp) ^ 3 := by
-  have hsum : ∑ s : Fin (2 ^ kExp), slotLoad uSlot Zsub inPre ρ s ≤ 2 ^ kExp :=
-    (sum_slotLoad_eq uSlot huSlot Zsub inPre ρ).le.trans hZ
+  have hsum : ∑ s : Fin (2 ^ kExp), hashLoad uSlot Zsub inPre ρ s ≤ 2 ^ kExp :=
+    (sum_hashLoad_eq uSlot huSlot Zsub inPre ρ).le.trans hZ
   calc (∑ s : Fin (2 ^ kExp),
-        let ms := slotLoad uSlot Zsub inPre ρ s
+        let ms := hashLoad uSlot Zsub inPre ρ s
         if 2 ≤ ms then bktTableCells ms else 0)
-      ≤ ∑ s : Fin (2 ^ kExp), 32 * slotLoad uSlot Zsub inPre ρ s * (2 ^ kExp) ^ 2 := by
+      ≤ ∑ s : Fin (2 ^ kExp), 32 * hashLoad uSlot Zsub inPre ρ s * (2 ^ kExp) ^ 2 := by
         refine Finset.sum_le_sum fun s _ => ?_
         dsimp only
-        have hms : slotLoad uSlot Zsub inPre ρ s ≤ 2 ^ kExp :=
+        have hms : hashLoad uSlot Zsub inPre ρ s ≤ 2 ^ kExp :=
           (Finset.single_le_sum (fun _ _ => Nat.zero_le _) (Finset.mem_univ s)).trans hsum
         split_ifs with h2
-        · calc bktTableCells (slotLoad uSlot Zsub inPre ρ s)
-              ≤ 32 * (slotLoad uSlot Zsub inPre ρ s) ^ 3 := (bktTableCells_bounds (by omega)).2
-            _ = 32 * slotLoad uSlot Zsub inPre ρ s * (slotLoad uSlot Zsub inPre ρ s) ^ 2 := by ring
-            _ ≤ 32 * slotLoad uSlot Zsub inPre ρ s * (2 ^ kExp) ^ 2 :=
+        · calc bktTableCells (hashLoad uSlot Zsub inPre ρ s)
+              ≤ 32 * (hashLoad uSlot Zsub inPre ρ s) ^ 3 := (bktTableCells_bounds (by omega)).2
+            _ = 32 * hashLoad uSlot Zsub inPre ρ s * (hashLoad uSlot Zsub inPre ρ s) ^ 2 := by ring
+            _ ≤ 32 * hashLoad uSlot Zsub inPre ρ s * (2 ^ kExp) ^ 2 :=
                 Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hms 2)
         · exact Nat.zero_le _
-    _ = 32 * (∑ s : Fin (2 ^ kExp), slotLoad uSlot Zsub inPre ρ s) * (2 ^ kExp) ^ 2 := by
+    _ = 32 * (∑ s : Fin (2 ^ kExp), hashLoad uSlot Zsub inPre ρ s) * (2 ^ kExp) ^ 2 := by
         simp_rw [mul_assoc, ← Finset.mul_sum, ← Finset.sum_mul]
     _ ≤ 32 * 2 ^ kExp * (2 ^ kExp) ^ 2 :=
         Nat.mul_le_mul_right _ (Nat.mul_le_mul_left 32 hsum)
@@ -739,49 +590,51 @@ private theorem expect_bktCube_cubby_le {Bot₂ α W : Type*} [Fintype Bot₂] [
     (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
     (H : Bot₂ → W → Fin (2 ^ kExp)) (hh : IsKWiseIndependentHash kIndep H) :
     𝔼 t2 : Bot₂, ((∑ s : Fin (2 ^ kExp),
-      let ms := slotLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
+      let ms := hashLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
       if 2 ≤ ms then bktTableCells ms else 0 : ℕ) : ℝ) ≤ 160 * ((2 ^ kExp : ℕ) : ℝ) := by
   classical
   have hmean_s (s : Fin (2 ^ kExp)) :
       ∑ z ∈ Zsub.image inPre,
-        (𝔼 v : Fin (2 ^ kExp), if slotHitPred uSlot Zsub inPre s z v then (1 : ℝ) else 0) ≤ 1 := by
-    rw [sum_expect_slotHitPred_eq uSlot huSlot Zsub inPre hinj s,
+        (𝔼 v : Fin (2 ^ kExp),
+          if hashHitIndicator uSlot Zsub inPre s z v then (1 : ℝ) else 0) ≤ 1 := by
+    rw [sum_expect_hashHitIndicator_eq uSlot huSlot Zsub inPre hinj s,
       div_le_one (Nat.cast_pos.mpr (Nat.two_pow_pos kExp))]
     exact_mod_cast hZ
   have hexp_s (s : Fin (2 ^ kExp)) :
-      𝔼 t2 : Bot₂, ((if 2 ≤ #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)} then
-        bktTableCells #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)}
+      𝔼 t2 : Bot₂, ((if 2 ≤ #{z ∈ Zsub.image inPre |
+          hashHitIndicator uSlot Zsub inPre s z (H t2 z)} then
+        bktTableCells #{z ∈ Zsub.image inPre | hashHitIndicator uSlot Zsub inPre s z (H t2 z)}
         else 0 : ℕ) : ℝ) ≤ 160 := by
     have h2 := expect_choose_hit_le (hh.mono (by omega : 2 ≤ kIndep)) (Zsub.image inPre)
-      (slotHitPred uSlot Zsub inPre s) (hmean_s s)
+      (hashHitIndicator uSlot Zsub inPre s) (hmean_s s)
     have h3 := expect_choose_hit_le (hh.mono hk3) (Zsub.image inPre)
-      (slotHitPred uSlot Zsub inPre s) (hmean_s s)
+      (hashHitIndicator uSlot Zsub inPre s) (hmean_s s)
     rw [show ((2 : ℕ).factorial : ℝ) = 2 by norm_num, one_pow] at h2
     rw [show ((3 : ℕ).factorial : ℝ) = 6 by norm_num, one_pow] at h3
     have hpt (t2 : Bot₂) :
-        ((if 2 ≤ #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)} then
-          bktTableCells #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)}
+        ((if 2 ≤ #{z ∈ Zsub.image inPre | hashHitIndicator uSlot Zsub inPre s z (H t2 z)} then
+          bktTableCells #{z ∈ Zsub.image inPre | hashHitIndicator uSlot Zsub inPre s z (H t2 z)}
           else 0 : ℕ) : ℝ) ≤
         192 * (((#{z ∈ Zsub.image inPre |
-          slotHitPred uSlot Zsub inPre s z (H t2 z)}).choose 3 : ℕ) : ℝ) +
+          hashHitIndicator uSlot Zsub inPre s z (H t2 z)}).choose 3 : ℕ) : ℝ) +
         256 * (((#{z ∈ Zsub.image inPre |
-          slotHitPred uSlot Zsub inPre s z (H t2 z)}).choose 2 : ℕ) : ℝ) := by
+          hashHitIndicator uSlot Zsub inPre s z (H t2 z)}).choose 2 : ℕ) : ℝ) := by
       exact_mod_cast bktTableCells_le_choose _
     refine (Finset.expect_le_expect fun t2 _ => hpt t2).trans ?_
     rw [Finset.expect_add_distrib, ← Finset.mul_expect, ← Finset.mul_expect]
     linarith
   have hrew (t2 : Bot₂) :
       ((∑ s : Fin (2 ^ kExp),
-        let ms := slotLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
+        let ms := hashLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
         if 2 ≤ ms then bktTableCells ms else 0 : ℕ) : ℝ) =
       ∑ s : Fin (2 ^ kExp),
-        ((if 2 ≤ #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)} then
-          bktTableCells #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)}
+        ((if 2 ≤ #{z ∈ Zsub.image inPre | hashHitIndicator uSlot Zsub inPre s z (H t2 z)} then
+          bktTableCells #{z ∈ Zsub.image inPre | hashHitIndicator uSlot Zsub inPre s z (H t2 z)}
           else 0 : ℕ) : ℝ) := by
     rw [Nat.cast_sum]
     exact Finset.sum_congr rfl fun s _ => by
       dsimp only
-      rw [slotLoad_restrict_eq_card_hit uSlot Zsub inPre hinj (H t2) s]
+      rw [hashLoad_restrict_eq_card_hit uSlot Zsub inPre hinj (H t2) s]
   simp_rw [hrew]
   rw [Finset.expect_sum_comm]
   calc ∑ s : Fin (2 ^ kExp), _
@@ -862,7 +715,7 @@ private theorem bktCubeSum_mean_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_max 
       Z.attach.filter fun u => facFn u.val = fc.1.val ∧ cLocalFn u.val = fc.2.val
     ∑ fc ∈ (Finset.univ : Finset (Fin F × Fin Cf)),
       (𝔼 t2 : Bot₂, ((∑ s : Fin K,
-        let ms := slotLoad uSlot (Zfc fc) inPre (((Zfc fc).image inPre).restrict (H t2)) s
+        let ms := hashLoad uSlot (Zfc fc) inPre (((Zfc fc).image inPre).restrict (H t2)) s
         if 2 ≤ ms then bktTableCells ms else 0 : ℕ) : ℝ) / (32 * (K : ℝ) ^ 3)) ≤
       5 * (n_max : ℝ) / (K : ℝ) ^ 3 := by
   intro F Cf K uSlot inPre Zfc
@@ -875,7 +728,7 @@ private theorem bktCubeSum_mean_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_max 
     nlinarith
   have hper (fc : Fin F × Fin Cf) :
       (𝔼 t2 : Bot₂, ((∑ s : Fin K,
-        let ms := slotLoad uSlot (Zfc fc) inPre (((Zfc fc).image inPre).restrict (H t2)) s
+        let ms := hashLoad uSlot (Zfc fc) inPre (((Zfc fc).image inPre).restrict (H t2)) s
         if 2 ≤ ms then bktTableCells ms else 0 : ℕ) : ℝ) / (32 * (K : ℝ) ^ 3)) ≤
         5 / (K : ℝ) ^ 2 := by
     have hcard : #(Zfc fc) ≤ K := by
@@ -976,7 +829,7 @@ private theorem bktCubeSum_bot_dens_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_
     (fun fc : Fin F × Fin Cf => fc.1.val) (fun fc => fc.2.val)
     (fun _ _ hf hc => Prod.ext (Fin.ext hf) (Fin.ext hc))
   let score (fc : Fin F × Fin Cf) (ρ : Bfc fc → Fin K) : ℝ :=
-    ((∑ s : Fin K, let ms := slotLoad uSlot (Zfc fc) inPre ρ s
+    ((∑ s : Fin K, let ms := hashLoad uSlot (Zfc fc) inPre ρ s
       if 2 ≤ ms then bktTableCells ms else 0 : ℕ) : ℝ) / (32 * (K : ℝ) ^ 3)
   have hscore_Icc : ∀ fc ∈ (Finset.univ : Finset (Fin F × Fin Cf)), ∀ ρ,
       score fc ρ ∈ Set.Icc 0 1 := fun fc _ ρ => ⟨by positivity, by
@@ -1003,7 +856,7 @@ private theorem bktCubeSum_bot_dens_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_
     refine div_lt_div_of_pos_right (Nat.cast_lt.mpr ?_) (by positivity)
     rw [Fintype.sum_prod_type]
     exact ht2.2.trans_eq (Finset.sum_congr rfl fun f _ => Finset.sum_congr rfl fun cl _ =>
-      Finset.sum_congr rfl fun s _ => by rw [slotLoad_filter_and_eq])
+      Finset.sum_congr rfl fun s _ => by rw [hashLoad_filter_and_eq])
   · refine (two_mul_half_pow_mConc_le hth).trans ?_
     have hn1 : (1 : ℝ) ≤ n_max := by exact_mod_cast hn_pos
     gcongr
@@ -1040,25 +893,27 @@ private theorem expect_ovfSlot_le {Bot₂ α W : Type*} [Fintype Bot₂] [Decida
     (Zsub : Finset α) (hZ : #Zsub ≤ 6 * cubbySize n_max) (inPre : α → W)
     (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
     (H : Bot₂ → W → Fin (cubbySize n_max)) (hh : IsKWiseIndependentHash kIndep H)
-    (s : Fin (cubbySize n_max)) [instHit : DecidableRel (slotHitPred uSlot Zsub inPre s)] :
+    (s : Fin (cubbySize n_max)) [instHit : DecidableRel (hashHitIndicator uSlot Zsub inPre s)] :
     let B := Zsub.image inPre
-    𝔼 t2 : Bot₂, ((if bktCapKick n_max < #{z ∈ B | slotHitPred uSlot Zsub inPre s z (H t2 z)} then
-      #{z ∈ B | slotHitPred uSlot Zsub inPre s z (H t2 z)} else 0 : ℕ) : ℝ) ≤
+    𝔼 t2 : Bot₂, ((if bktCapKick n_max < #{z ∈ B |
+        hashHitIndicator uSlot Zsub inPre s z (H t2 z)} then
+      #{z ∈ B | hashHitIndicator uSlot Zsub inPre s z (H t2 z)} else 0 : ℕ) : ℝ) ≤
       6 / (cubbySize n_max : ℝ) := by
   intro B
   let K := cubbySize n_max
   let r := 4 * Dynamic.logLogFactor n_max
   have hK_pos : (0 : ℝ) < K := Nat.cast_pos.mpr (Nat.two_pow_pos _)
-  have hmean : ∑ z ∈ B, (𝔼 v : Fin K, if slotHitPred uSlot Zsub inPre s z v then (1 : ℝ) else 0) ≤
-      6 := by
+  have hmean : ∑ z ∈ B,
+      (𝔼 v : Fin K, if hashHitIndicator uSlot Zsub inPre s z v then (1 : ℝ) else 0) ≤ 6 := by
     have hsum : ∑ z ∈ B,
-        (𝔼 v : Fin K, if slotHitPred uSlot Zsub inPre s z v then (1 : ℝ) else 0) =
+        (𝔼 v : Fin K, if hashHitIndicator uSlot Zsub inPre s z v then (1 : ℝ) else 0) =
         (#Zsub : ℝ) / (K : ℝ) :=
-      @sum_expect_slotHitPred_eq _ _ _ (cubbyExp n_max) uSlot huSlot Zsub inPre hinj s instHit
+      @sum_expect_hashHitIndicator_eq _ _ _ (cubbyExp n_max) uSlot huSlot Zsub inPre hinj s instHit
     rw [hsum, div_le_iff₀ hK_pos]
     exact_mod_cast hZ
-  have hd := dens_card_hit_ge_le (hh.mono hr_ind) B (slotHitPred uSlot Zsub inPre s) hmean
-  let evR : Finset Bot₂ := {t2 : Bot₂ | r ≤ #{z ∈ B | slotHitPred uSlot Zsub inPre s z (H t2 z)}}
+  have hd := dens_card_hit_ge_le (hh.mono hr_ind) B (hashHitIndicator uSlot Zsub inPre s) hmean
+  let evR : Finset Bot₂ :=
+    {t2 : Bot₂ | r ≤ #{z ∈ B | hashHitIndicator uSlot Zsub inPre s z (H t2 z)}}
   have hd_le : (dens evR : ℝ) ≤ 1 / (K : ℝ) ^ 2 := by
     have hK2 : (K : ℝ) ^ 2 = (slabScale n_max : ℝ) ^ 12 := by
       dsimp only [K]
@@ -1080,10 +935,10 @@ private theorem expect_ovfSlot_le {Bot₂ α W : Type*} [Fintype Bot₂] [Decida
           dsimp only [evR, r]
           linarith
   have hpt (t2 : Bot₂) :
-      ((if bktCapKick n_max < #{z ∈ B | slotHitPred uSlot Zsub inPre s z (H t2 z)} then
-        #{z ∈ B | slotHitPred uSlot Zsub inPre s z (H t2 z)} else 0 : ℕ) : ℝ) ≤
+      ((if bktCapKick n_max < #{z ∈ B | hashHitIndicator uSlot Zsub inPre s z (H t2 z)} then
+        #{z ∈ B | hashHitIndicator uSlot Zsub inPre s z (H t2 z)} else 0 : ℕ) : ℝ) ≤
       (6 * (K : ℝ)) *
-        (if r ≤ #{z ∈ B | slotHitPred uSlot Zsub inPre s z (H t2 z)} then 1 else 0) := by
+        (if r ≤ #{z ∈ B | hashHitIndicator uSlot Zsub inPre s z (H t2 z)} then 1 else 0) := by
     split_ifs with hgt hge
     · rw [mul_one]
       exact_mod_cast (Finset.card_filter_le _ _).trans (Finset.card_image_le.trans hZ)
@@ -1108,22 +963,23 @@ private theorem expect_ovfCubby_le {Bot₂ α W : Type*} [Fintype Bot₂] [Decid
     (hinj : ∀ u₁ ∈ Zsub, ∀ u₂ ∈ Zsub, inPre u₁ = inPre u₂ → uSlot u₁ = uSlot u₂ → u₁ = u₂)
     (H : Bot₂ → W → Fin (cubbySize n_max)) (hh : IsKWiseIndependentHash kIndep H) :
     𝔼 t2 : Bot₂, ((∑ s : Fin (cubbySize n_max),
-      let ms := slotLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
+      let ms := hashLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
       if bktCapKick n_max < ms then ms else 0 : ℕ) : ℝ) ≤ 6 := by
   classical
   have hK_pos : (0 : ℝ) < cubbySize n_max := Nat.cast_pos.mpr (Nat.two_pow_pos _)
   have hrew (t2 : Bot₂) :
       ((∑ s : Fin (cubbySize n_max),
-        let ms := slotLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
+        let ms := hashLoad uSlot Zsub inPre ((Zsub.image inPre).restrict (H t2)) s
         if bktCapKick n_max < ms then ms else 0 : ℕ) : ℝ) =
       ∑ s : Fin (cubbySize n_max),
-        ((if bktCapKick n_max < #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)}
-          then #{z ∈ Zsub.image inPre | slotHitPred uSlot Zsub inPre s z (H t2 z)}
+        ((if bktCapKick n_max < #{z ∈ Zsub.image inPre |
+            hashHitIndicator uSlot Zsub inPre s z (H t2 z)}
+          then #{z ∈ Zsub.image inPre | hashHitIndicator uSlot Zsub inPre s z (H t2 z)}
           else 0 : ℕ) : ℝ) := by
     rw [Nat.cast_sum]
     exact Finset.sum_congr rfl fun s _ => by
       dsimp only
-      rw [slotLoad_restrict_eq_card_hit uSlot Zsub inPre hinj (H t2) s]
+      rw [hashLoad_restrict_eq_card_hit uSlot Zsub inPre hinj (H t2) s]
   simp_rw [hrew]
   rw [Finset.expect_sum_comm]
   calc ∑ s : Fin (cubbySize n_max), _
@@ -1179,7 +1035,7 @@ private theorem facBktOverflow_mean_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_
       S.attach.filter fun u => facFn u.val = f.val ∧ cLocalFn u.val = cl.val
     ∑ cl ∈ (Finset.univ : Finset (Fin Cf)),
       (𝔼 t2 : Bot₂, ((∑ s : Fin K,
-        let ms := slotLoad uSlot (Zcl cl) inPre (((Zcl cl).image inPre).restrict (H t2)) s
+        let ms := hashLoad uSlot (Zcl cl) inPre (((Zcl cl).image inPre).restrict (H t2)) s
         if bktCapKick n_max < ms then ms else 0 : ℕ) : ℝ) / (6 * (K : ℝ))) ≤
       (slabScale n_max : ℝ) ^ 4 / 12 := by
   intro Cf K uSlot inPre Zcl
@@ -1195,7 +1051,7 @@ private theorem facBktOverflow_mean_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_
   have hK_pos : (0 : ℝ) < K := Nat.cast_pos.mpr (Nat.two_pow_pos _)
   have hper (cl : Fin Cf) :
       (𝔼 t2 : Bot₂, ((∑ s : Fin K,
-        let ms := slotLoad uSlot (Zcl cl) inPre (((Zcl cl).image inPre).restrict (H t2)) s
+        let ms := hashLoad uSlot (Zcl cl) inPre (((Zcl cl).image inPre).restrict (H t2)) s
         if bktCapKick n_max < ms then ms else 0 : ℕ) : ℝ) / (6 * (K : ℝ))) ≤ 1 / (K : ℝ) := by
     have hcard : #(Zcl cl) ≤ 6 * K := by
       have h := hcub_le f cl
@@ -1257,7 +1113,7 @@ private theorem facBktOverflow_per_fac_dens_le {Bot₂ : Type*} [Fintype Bot₂]
   have hB_disj := cubby_image_pairwiseDisjoint S facFn cLocalFn inPreFn hdisj_cub W₂ hmem_W₂
     (fun _ : Fin Cf => f.val) (fun cl => cl.val) (fun _ _ _ hc => Fin.ext hc)
   let score (cl : Fin Cf) (ρ : Bcl cl → Fin K) : ℝ :=
-    ((∑ s : Fin K, let ms := slotLoad uSlot (Zcl cl) inPre ρ s
+    ((∑ s : Fin K, let ms := hashLoad uSlot (Zcl cl) inPre ρ s
       if bktCapKick n_max < ms then ms else 0 : ℕ) : ℝ) / (6 * (K : ℝ))
   have hscore_Icc : ∀ cl ∈ (Finset.univ : Finset (Fin Cf)), ∀ ρ,
       score cl ρ ∈ Set.Icc 0 1 := fun cl _ ρ => ⟨by positivity,
@@ -1267,7 +1123,7 @@ private theorem facBktOverflow_per_fac_dens_le {Bot₂ : Type*} [Fintype Bot₂]
         split_ifs
         · exact le_rfl
         · exact Nat.zero_le _).trans
-        ((sum_slotLoad_eq uSlot (fun u => uSlotOf_lt n_max u.val) (Zcl cl) inPre ρ).le.trans
+        ((sum_hashLoad_eq uSlot (fun u => uSlotOf_lt n_max u.val) (Zcl cl) inPre ρ).le.trans
           (hZcl_card cl))⟩
   obtain ⟨hμ_pos, _, h6⟩ := facOvf_moment_budget hth
   have hconc := dens_sum_restrict_gt_le_two_pow (one_le_mConc c n_max) hh_ind
@@ -1291,7 +1147,7 @@ private theorem facBktOverflow_per_fac_dens_le {Bot₂ : Type*} [Fintype Bot₂]
   rw [← Finset.sum_div, ← Nat.cast_sum]
   refine div_lt_div_of_pos_right (Nat.cast_lt.mpr ?_) (by positivity)
   exact ht2.2.trans_eq (Finset.sum_congr rfl fun cl _ => Finset.sum_congr rfl fun s _ => by
-    rw [slotLoad_filter_and_eq])
+    rw [hashLoad_filter_and_eq])
 
 private theorem facBktOverflow_bot_dens_le {Bot₂ : Type*} [Fintype Bot₂] {c U n_max w₂ : ℕ}
     (hth : kickThreshold c ≤ n_max) (S : Finset (Fin U))
@@ -1357,22 +1213,11 @@ private theorem facBktOverflow_bot_dens_le {Bot₂ : Type*} [Fintype Bot₂] {c 
 
 private def maskSaltedSeed2 {c U n_max : ℕ} (s2 : SingleKickSeed c U n_max)
     (x : Fin (2 ^ SuccinctWhp.w0Whp U)) : Fin (cubbySize n_max) :=
-  ⟨(BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
+  maskLowBits (cubbyExp n_max)
+    (BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
       (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
       (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) s2
-      (⟨0, Nat.two_pow_pos _⟩, x)).val &&& (cubbySize n_max - 1),
-    Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos _) Nat.one_pos)⟩
-
-private theorem isKWiseIndependentHash_mask_le {ι X : Type*} [Fintype ι]
-    {b sOut k : ℕ} (hle : sOut ≤ b) {H : ι → X → Fin (2 ^ b)}
-    (hh : IsKWiseIndependentHash k H) :
-    IsKWiseIndependentHash k (fun t x =>
-      (⟨(H t x).val &&& (2 ^ sOut - 1),
-        Nat.and_lt_two_pow _ (Nat.sub_lt (Nat.two_pow_pos sOut) Nat.one_pos)⟩ :
-        Fin (2 ^ sOut))) := by
-  convert hh.mod_two_pow hle using 1
-  funext t x
-  exact Fin.ext (Nat.and_two_pow_sub_one_eq_mod (H t x).val sOut)
+      (⟨0, Nat.two_pow_pos _⟩, x))
 
 private theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
     (hth : kickThreshold c ≤ n_max)
@@ -1440,7 +1285,7 @@ private theorem toOuterMeasure_seed2_of_bot_dens_le {c U n_max kDeg : ℕ}
             (α, (t1, t2)) (⟨0, Nat.two_pow_pos _⟩, z.val)) :=
       hsalted.comp (e := fun z : W₂ => (⟨0, Nat.two_pow_pos _⟩, z)) (fun _ _ h => (Prod.mk.inj h).2)
     exact hbot s0 s1 hp01 (fun t2 z => maskSaltedSeed2 (α, (t1, t2)) z.val)
-      (isKWiseIndependentHash_mask_le hsix_le_b hh_raw)
+      (hh_raw.maskLowBits hsix_le_b)
   · simp [Set.preimage, hp01]
 
 private theorem bkt_hs5 {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
