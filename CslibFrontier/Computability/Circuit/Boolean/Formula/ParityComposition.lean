@@ -20,7 +20,8 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.KRW
 import CslibFrontier.Computability.Circuit.Boolean.Formula.PatersonZwick
 import CslibFrontier.Computability.Circuit.Boolean.KhrapchenkoDepth
 import CslibFrontier.Computability.Circuit.Boolean.Spira
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
+import CslibFrontier.Computability.Communication.UniversalRelation
+import CslibFrontier.Foundations.Data.BitString.List.PrefixFree
 import CslibFrontier.Foundations.Data.BitString.PartialAssignment.Counting
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -56,7 +57,7 @@ quadratic `m²` (`2 log₂ m` depth) Khrapchenko and spectral-adversary ceiling 
    `hastad_depth_blockCompose_parity_two_pow`,
    `exists_hard_function_hastad_depth_blockCompose_parity`): combining `HastadShrinkage`'s
    `expected_formulaSize_restrict_le` [Hastad1998, Theorem 7.1] with `R_p` parity-block survival,
-   the universal balanced-DNF depth bound (`formulaDepth_le_add_clog`), and Shannon counting
+   the universal-relation depth upper bound (`ecomplexity_universalRel_le`), and Shannon counting
    (`exists_hard_function_formulaSize`) establishes:
    * for every surjective `f : BooleanFunction m` and every `2 * log (2 * m) ≤ 2 ^ s`,
      `D(f) / 4 + (1 - δ / 2) * D(parity (2 ^ s))`
@@ -76,8 +77,6 @@ with `r ≤ k` (Paterson–Zwick). The full Karchmer–Raz–Wigderson conjectur
   `Cslib.Circuits.Boolean.formulaDepth_le_of_parityBlock_nonempty`: projection of `formulaSize`
   and `formulaDepth` from `(f ⋄ parity k) ∘ ρ.fill` to `f` when every `BitString.blockBits k j`
   retains a free variable.
-* `Cslib.Circuits.Boolean.formulaDepth_le_add_clog`: universal balanced-DNF upper bound
-  `formulaDepth f ≤ m + ⌈log₂ m⌉`.
 * `Cslib.Circuits.Boolean.formulaSize_sub_pow_sixteen_mul_pow_le_blockCompose_parity`,
   `Cslib.Circuits.Boolean.pz_depth_le_blockCompose_parity_two_pow`: pure-`ℕ` Paterson–Zwick
   (`Γ = 25 / 16`) size and depth lower bounds for `f ⋄ parity k`.
@@ -220,51 +219,6 @@ theorem formulaDepth_le_of_parityBlock_nonempty {m k : ℕ} {f : BooleanFunction
   exact (formulaDepth_le hcomp).trans
     ((Formula.depthWith_bind_le_of_eq_zero binaryCost F hσ_depth).trans hFd.le)
 
-/-- **Universal balanced-DNF depth upper bound**: every `m`-bit Boolean function has De Morgan
-formula depth at most `m + ⌈log₂ m⌉`. -/
-theorem formulaDepth_le_add_clog {m : ℕ} (f : BooleanFunction m) :
-    formulaDepth f ≤ m + Nat.clog 2 m := by
-  classical
-  let S : Finset (BitString m) := univ.filter fun z => f z = true
-  let term : BitString m → Formula signature m :=
-    fun z => Formula.andList ((List.finRange m).map (Formula.literal z))
-  let F : Formula signature m := Formula.orList (S.toList.map term)
-  have hF : F.Computes interpretation f := fun x => by
-    dsimp only [F, term, S]
-    rw [Formula.eval_orList, Bool.eq_iff_iff, List.any_eq_true]
-    simp only [List.mem_map, Finset.mem_toList, Finset.mem_filter, Finset.mem_univ, true_and]
-    constructor
-    · rintro ⟨_, ⟨z, hz, rfl⟩, h⟩
-      have hxz : x = z := funext fun i => by
-        rw [Formula.eval_andList, List.all_eq_true] at h
-        have hi := h (Formula.literal z i) (List.mem_map.2 ⟨i, List.mem_finRange i, rfl⟩)
-        simpa only [Formula.eval_literal, beq_iff_eq] using hi
-      rwa [hxz]
-    · intro hx
-      refine ⟨term x, ⟨x, hx, rfl⟩, ?_⟩
-      dsimp only [term]
-      rw [Formula.eval_andList, List.all_eq_true]
-      intro G hG
-      obtain ⟨i, -, rfl⟩ := List.mem_map.1 hG
-      simp only [Formula.eval_literal, beq_self_eq_true]
-  have hterm_depth (z : BitString m) : (term z).depthWith binaryCost ≤ Nat.clog 2 m := by
-    have h := Formula.depthWith_binaryCost_andList_le
-      (l := (List.finRange m).map (Formula.literal z)) (d := 0) fun G hG => by
-        obtain ⟨i, -, rfl⟩ := List.mem_map.1 hG
-        simp only [Formula.depthWith_literal, le_rfl]
-    simpa only [List.length_map, List.length_finRange, zero_add] using h
-  have hF_depth : F.depthWith binaryCost ≤ Nat.clog 2 m + Nat.clog 2 #S := by
-    have h := Formula.depthWith_binaryCost_orList_le
-      (l := S.toList.map term) (d := Nat.clog 2 m) fun G hG => by
-        obtain ⟨z, -, rfl⟩ := List.mem_map.1 hG
-        exact hterm_depth z
-    simpa only [List.length_map, Finset.length_toList] using h
-  have hScard : #S ≤ 2 ^ m := by
-    calc #S ≤ #(univ : Finset (BitString m)) := card_le_card (subset_univ _)
-      _ = 2 ^ m := by rw [card_univ, Fintype.card_fun, Fintype.card_bool, Fintype.card_fin]
-  have hclogS : Nat.clog 2 #S ≤ m := Nat.clog_le_of_le_pow hScard
-  exact (formulaDepth_le hF).trans (by omega)
-
 /-! ### Step 2: Pure-`ℕ` Paterson–Zwick (`Γ = 25 / 16`) parity-block composition -/
 
 private theorem one_le_formulaSize_of_surjective {m : ℕ} {f : BooleanFunction m}
@@ -384,49 +338,6 @@ theorem pz_depth_le_blockCompose_parity_two_pow
 /-! ### Step 3: Håstad (`Γ = 2 - δ`) parity-block composition and Shannon-hard depth bound -/
 
 open Cslib.Circuits.Formula.Hastad in
-private theorem rpProb_parityBlock_empty_le {m k : ℕ} (hm : 1 ≤ m) (hk : 1 ≤ k)
-    {p : ℝ} (hp : p = Real.log (2 * (m : ℝ)) / (k : ℝ)) (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    rpProb p (univ.filter fun ρ : PartialAssignment (Fin (m * k)) =>
-        ∃ j : Fin m, ρ.free ∩ BitString.blockBits k j = ∅) ≤
-      1 / 2 := by
-  let blockEv : Fin m → Finset (PartialAssignment (Fin (m * k))) := fun j =>
-    univ.filter fun ρ => ∀ u ∈ BitString.blockBits k j, ρ u ≠ none
-  have hsub :
-      (univ.filter fun ρ : PartialAssignment (Fin (m * k)) =>
-          ∃ j : Fin m, ρ.free ∩ BitString.blockBits k j = ∅) ⊆
-        univ.biUnion blockEv := by
-    intro ρ hρ
-    simp only [mem_filter, mem_univ, true_and] at hρ
-    rcases hρ with ⟨j, hj⟩
-    refine mem_biUnion.mpr ⟨j, mem_univ j, ?_⟩
-    simp only [blockEv, mem_filter, mem_univ, true_and]
-    intro u hu hnone
-    have hmem : u ∈ ρ.free ∩ BitString.blockBits k j :=
-      mem_inter.mpr ⟨PartialAssignment.mem_free.mpr hnone, hu⟩
-    rw [hj] at hmem
-    exact notMem_empty u hmem
-  have h1 :
-      rpProb p (univ.filter fun ρ : PartialAssignment (Fin (m * k)) =>
-          ∃ j : Fin m, ρ.free ∩ BitString.blockBits k j = ∅) ≤
-        (m : ℝ) * (1 - p) ^ k := by
-    calc rpProb p _ ≤ rpProb p (univ.biUnion blockEv) := rpProb_mono hp0 hp1 hsub
-      _ ≤ ∑ j : Fin m, rpProb p (blockEv j) := rpProb_biUnion_le hp0 hp1 univ blockEv
-      _ = ∑ _j : Fin m, (1 - p) ^ k := by
-        refine sum_congr rfl fun j _ => ?_
-        rw [rpProb_block_empty_eq p (BitString.blockBits k j), card_blockBits]
-      _ = (m : ℝ) * (1 - p) ^ k := by
-        simp only [sum_const, card_univ, Fintype.card_fin, nsmul_eq_mul]
-  have hm_pos : (0 : ℝ) < (m : ℝ) := by positivity
-  have hk_pos : (0 : ℝ) < (k : ℝ) := by positivity
-  have hkLog : Real.log (2 * (m : ℝ)) = (k : ℝ) * p := by
-    rw [hp]
-    field_simp [hk_pos.ne']
-  refine h1.trans ((mul_le_mul_of_nonneg_left (Real.one_sub_pow_le_exp hp1 hkLog.le)
-    hm_pos.le).trans_eq ?_)
-  rw [Real.exp_neg, Real.exp_log (by positivity)]
-  field_simp [hm_pos.ne']
-
-open Cslib.Circuits.Formula.Hastad in
 private theorem half_formulaSize_le_rpExpect_blockCompose_parity {m k : ℕ} {p : ℝ}
     (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (f : BooleanFunction m)
     (hbad : rpProb p (univ.filter fun ρ : PartialAssignment (Fin (m * k)) =>
@@ -520,7 +431,11 @@ theorem formulaSize_blockCompose_parity_of_hastad {δ : ℝ} (hδ : 0 < δ) :
   have hlog_pos : 0 < Real.log (2 * (m : ℝ)) := Real.log_pos (by cast_linarith)
   have hp0 : 0 < p := div_pos hlog_pos (by positivity)
   have hp1 : p ≤ 1 := by linarith
-  have hbad := rpProb_parityBlock_empty_le hm hk rfl hp0.le hp1
+  have hbad := Cslib.Circuits.Formula.Hastad.rpProb_exists_block_empty_le_of_log hp0.le hp1
+    (by norm_num : (0 : ℝ) < 1 / 2) (BitString.blockBits k)
+    (fun j => (card_blockBits m k j).ge) (by
+      rw [Fintype.card_fin, show (m : ℝ) / (1 / 2) = 2 * (m : ℝ) by ring]
+      exact (mul_div_cancel₀ _ (by positivity : (k : ℝ) ≠ 0)).symm.le)
   have hexp_lb := half_formulaSize_le_rpExpect_blockCompose_parity hp0.le hp1 f hbad
   obtain ⟨F, hF_comp, hF_sz⟩ := exists_computes_leafSize_eq (f ⋄ parity k)
   have hexp_ub := Cslib.Circuits.Formula.Hastad.expected_formulaSize_restrict_le hp0 hp1 F
@@ -558,25 +473,6 @@ theorem formulaSize_blockCompose_parity_of_hastad {δ : ℝ} (hδ : 0 < δ) :
         ≤ 12001 * ((1 / ((δ / 2) * Real.log 2) ^ 2) * p ^ ((2 : ℝ) - δ)) * L := by gcongr
       _ = C * p ^ ((2 : ℝ) - δ) * L := by dsimp only [C]; ring
   linarith
-
-private theorem clog_le_logb_two_add_one {n : ℕ} (hn : 1 ≤ n) :
-    (Nat.clog 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) + 1 := by
-  rcases eq_or_ne (Nat.clog 2 n) 0 with hc | hc
-  · rw [hc, Nat.cast_zero]
-    have h0 : 0 ≤ Real.logb 2 (n : ℝ) :=
-      Real.logb_nonneg (by norm_num) (by exact_mod_cast hn)
-    linarith
-  · have hlt : 2 ^ (Nat.clog 2 n - 1) < n :=
-      (Nat.lt_clog_iff_pow_lt one_lt_two).1 (by omega)
-    have hlt_r : (2 : ℝ) ^ ((Nat.clog 2 n - 1 : ℕ) : ℝ) < (n : ℝ) := by
-      rw [Real.rpow_natCast]
-      exact_mod_cast hlt
-    have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
-      (Real.rpow_pos_of_pos (by norm_num) _) hlt_r.le
-    rw [Real.logb_rpow (by norm_num) (by norm_num)] at hlog
-    have hcast : ((Nat.clog 2 n - 1 : ℕ) : ℝ) = (Nat.clog 2 n : ℝ) - 1 := by
-      rw [Nat.cast_sub (by omega : 1 ≤ Nat.clog 2 n), Nat.cast_one]
-    linarith
 
 private theorem formulaDepth_parity_le_blockCompose_of_surjective {m k : ℕ} (hk : 1 ≤ k)
     {f : BooleanFunction m} (hf : Surjective f) :
@@ -728,7 +624,7 @@ theorem hastad_depth_blockCompose_parity_two_pow {δ : ℝ} (hδ0 : 0 < δ) :
     rw [Real.logb_div (by cast_linarith) (by norm_num)] at hbase
     have hspira : (formulaDepth f : ℝ) / 4 ≤ Real.logb 2 (formulaSize f : ℝ) + 1 := by
       have h4 := formulaDepth_le_four_mul_clog_formulaSize f
-      have hc := clog_le_logb_two_add_one (by omega : 1 ≤ formulaSize f)
+      have hc := BitString.clog_two_lt_logb_add_one (by omega : 1 ≤ formulaSize f)
       cast_linarith
     have hCge : Real.logb 2 (2 * C₁) + Real.logb 2 7 + 1 ≤ C := le_max_left _ _
     linarith
@@ -825,8 +721,11 @@ theorem exists_hard_function_hastad_depth_blockCompose_parity {δ : ℝ} (hδ0 :
       ← Real.rpow_natCast (2 : ℝ) m, Real.logb_rpow (by norm_num) (by norm_num)]
   rw [hlogA] at hbase
   have hdnf : (formulaDepth f : ℝ) ≤ (m : ℝ) + Real.logb 2 (m : ℝ) + 1 := by
-    have h1 := formulaDepth_le_add_clog f
-    have h2 := clog_le_logb_two_add_one (by omega : 1 ≤ m)
+    have h1 : formulaDepth f ≤ m - 1 + Nat.clog 2 m := Nat.cast_le.1
+      ((Cslib.Communication.formulaDepth_le_ecomplexity_universalRel f).trans
+        (Cslib.Communication.ecomplexity_universalRel_le (by omega)))
+    have h1' : formulaDepth f ≤ m + Nat.clog 2 m := by omega
+    have h2 := BitString.clog_two_lt_logb_add_one (by omega : 1 ≤ m)
     cast_linarith
   have hCge : Real.logb 2 (2 * C₁) + Real.logb 2 6 + 1 ≤ C := le_max_left _ _
   linarith

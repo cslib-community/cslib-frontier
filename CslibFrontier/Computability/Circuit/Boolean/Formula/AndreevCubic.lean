@@ -11,7 +11,6 @@ public import CslibFrontier.Computability.Circuit.Boolean.Formula.Andreev
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Computability.Circuit.Boolean.Formula.Counting
 import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage
-import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogDivLogLog
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.LogTwoPow
@@ -52,43 +51,6 @@ public section
 namespace Cslib.Circuits.Boolean
 
 open Cslib.Circuits Cslib.Circuits.Formula.Hastad Cslib.BitString Finset Function Filter
-
-section ProbabilisticBlockHitting
-
-/-- The event that a random restriction fixes all variables of some parity block
-`andreevBlock b m j` has `R_p`-probability at most `b * (1 - p) ^ m`. -/
-private theorem rpProb_exists_andreevBlock_empty_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
-    (b m : ℕ) :
-    rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin (2 ^ b + b * m)) =>
-        ∃ j : Fin b, (ρ.free ∩ andreevBlock b m j) = ∅) ≤
-      (b : ℝ) * (1 - p) ^ m := by
-  let blockEv : Fin b → Finset (PartialAssignment (Fin (2 ^ b + b * m))) := fun j =>
-    Finset.univ.filter fun ρ => ∀ i ∈ andreevBlock b m j, ρ i ≠ none
-  have hsub :
-      (Finset.univ.filter fun ρ : PartialAssignment (Fin (2 ^ b + b * m)) =>
-          ∃ j : Fin b, (ρ.free ∩ andreevBlock b m j) = ∅) ⊆
-        Finset.univ.biUnion blockEv := by
-    intro ρ hρ
-    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hρ
-    rcases hρ with ⟨j, hj⟩
-    refine Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, ?_⟩
-    simp only [blockEv, Finset.mem_filter, Finset.mem_univ, true_and]
-    intro i hi hnone
-    have hmem : i ∈ ρ.free ∩ andreevBlock b m j :=
-      Finset.mem_inter.mpr ⟨PartialAssignment.mem_free.mpr hnone, hi⟩
-    rw [hj] at hmem
-    exact Finset.notMem_empty i hmem
-  calc
-    rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin (2 ^ b + b * m)) =>
-        ∃ j : Fin b, (ρ.free ∩ andreevBlock b m j) = ∅)
-        ≤ rpProb p (Finset.univ.biUnion blockEv) := rpProb_mono hp0 hp1 hsub
-    _ ≤ ∑ j : Fin b, rpProb p (blockEv j) := rpProb_biUnion_le hp0 hp1 Finset.univ blockEv
-    _ = ∑ _j : Fin b, (1 - p) ^ m := by
-          refine Finset.sum_congr rfl fun j _ => ?_
-          rw [rpProb_block_empty_eq p (andreevBlock b m j), card_andreevBlock]
-    _ = (b : ℝ) * (1 - p) ^ m := by simp
-
-end ProbabilisticBlockHitting
 
 section BridgeToAndreev
 
@@ -208,20 +170,6 @@ private theorem andreev_block_size_bounds {b : ℕ} (hb : 1 ≤ b)
     rw [le_div_iff₀ (by positivity)]
     linarith
   exact ⟨hm_pos_nat, hm_ge, hm_le⟩
-
-private theorem rpProb_andreevBlock_empty_at_log {b m : ℕ} (hb : 0 < b) (hm : 0 < m)
-    {p : ℝ} (hp : p = Real.log (2 * (b : ℝ)) / (m : ℝ))
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
-    rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin (2 ^ b + b * m)) =>
-      ∃ j : Fin b, (ρ.free ∩ andreevBlock b m j) = ∅) ≤ 1 / 2 := by
-  have h1 := rpProb_exists_andreevBlock_empty_le hp0 hp1 b m
-  have hmLog : Real.log (2 * (b : ℝ)) = (m : ℝ) * p := by
-    rw [hp]
-    field_simp
-  refine h1.trans ((mul_le_mul_of_nonneg_left (Real.one_sub_pow_le_exp hp1 hmLog.le)
-    (Nat.cast_nonneg b)).trans_eq ?_)
-  rw [Real.exp_neg, Real.exp_log (by positivity)]
-  field_simp
 
 private theorem andreev_shrinkage_sandwich {b m : ℕ} {p : ℝ}
     (hp0 : 0 < p) (hp15 : p ≤ 1 / 5) (h : BooleanFunction b)
@@ -376,7 +324,10 @@ theorem andreev_almost_cubic_formulaSize_lower_bound :
     rw [div_le_iff₀ (by positivity)]
     linarith [hm'.trans hm_ge]
   have hp1 : p ≤ 1 := by linarith
-  have hbad := rpProb_andreevBlock_empty_at_log (by omega) hm_pos_nat rfl hp0.le hp1
+  have hbad := rpProb_exists_block_empty_le_of_log hp0.le hp1 (by norm_num : (0 : ℝ) < 1 / 2)
+    (andreevBlock b m) (fun j => (card_andreevBlock b m j).ge) (by
+      rw [Fintype.card_fin, show (b : ℝ) / (1 / 2) = 2 * (b : ℝ) by ring]
+      exact (mul_div_cancel₀ _ (by positivity : (m : ℝ) ≠ 0)).symm.le)
   have hmain_ineq := andreev_shrinkage_sandwich hp0 hp15 h hbad
   obtain ⟨hloglogN_ge, hlog2b_le, hlogp_le_b⟩ :=
     andreev_restriction_log_bounds hb64 hlogN_ge hm_le rfl hlog_pos hp0

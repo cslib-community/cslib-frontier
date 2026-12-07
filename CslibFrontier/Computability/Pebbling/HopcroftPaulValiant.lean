@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Pebbling.Basic
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 public import Mathlib.Data.Set.Card
+import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.Complex.ExponentialBounds
@@ -288,17 +289,6 @@ private lemma rpow_three_lt_of_eleven_le_logb {m : ℕ} (hL : 11 ≤ Real.logb 2
   rw [Real.rpow_logb (by norm_num) (by norm_num) hm0] at h2L
   linarith
 
-private lemma sq_lt_two_pow : ∀ k : ℕ, 5 ≤ k → k ^ 2 < 2 ^ k := by
-  intro k hk
-  induction k, hk using Nat.le_induction with
-  | base => norm_num
-  | succ k hk ih =>
-    have hstep : (k + 1) ^ 2 ≤ 2 * k ^ 2 := by nlinarith
-    calc
-      (k + 1) ^ 2 ≤ 2 * k ^ 2 := hstep
-      _ < 2 * 2 ^ k := Nat.mul_lt_mul_of_pos_left ih (by omega)
-      _ = 2 ^ (k + 1) := by ring
-
 private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m ≤ 2 ^ (c - 1)) :
     m + 1 ≤ hpvEdgeBound c m := by
   by_cases hm256 : m < 256
@@ -322,9 +312,8 @@ private lemma hpvEdgeBound_ge_succ_of_le_pow {c m : ℕ} (hc : 10 ≤ c) (hm : m
         exact_mod_cast hcm
       cast_nlinarith
     · have hm_lt : m < c - 1 := Nat.not_le.1 hcm
-      have hc5 : 5 ≤ c - 1 := by omega
       have hsq : m ^ 2 < 2 ^ (c - 1) :=
-        (Nat.pow_lt_pow_left hm_lt (by norm_num)).trans (sq_lt_two_pow (c - 1) hc5)
+        (Nat.pow_lt_pow_left hm_lt (by norm_num)).trans_le (Nat.sq_le_two_pow (by omega))
       have hlog_lt : 2 * Real.logb 2 m < (c : ℝ) := by
         have hm0 : (0 : ℝ) < m := by linarith
         have h1 : Real.logb 2 ((m : ℝ) ^ 2) < ((c - 1 : ℕ) : ℝ) := by
@@ -712,71 +701,6 @@ private lemma exists_topological_order {V : Type*} [Fintype V] {G : Digraph V}
 
 /-! ## Ancestor bound, induced-walk lifting, and prefix-split combinators -/
 
-private lemma blackPebblable_edgeCount_add_one {V : Type*} [Finite V] [DecidableEq V]
-    {G : Digraph V} (hG : WellFounded G.Adj) (w : V) :
-    BlackPebblable G ({p : V × V | G.Adj p.1 p.2}.ncard + 1) w := by
-  classical
-  let := Fintype.ofFinite V
-  let anc : Finset V := Finset.univ.filter fun u : V => Relation.ReflTransGen G.Adj u w
-  have hw_anc : w ∈ anc := Finset.mem_filter.2 ⟨Finset.mem_univ w, .refl⟩
-  let E : Finset (V × V) := Finset.univ.filter fun p : V × V => G.Adj p.1 p.2
-  have hm_eq : E.card = {p : V × V | G.Adj p.1 p.2}.ncard := by
-    rw [← Set.ncard_coe_finset]
-    congr 1
-    ext p
-    simp only [E, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
-  have hanc_card : anc.card ≤ {p : V × V | G.Adj p.1 p.2}.ncard + 1 := by
-    have hsucc : ∀ u ∈ anc.erase w, ∃ u' : V, G.Adj u u' := by
-      intro u hu
-      rcases Finset.mem_erase.1 hu with ⟨huw, hu_anc⟩
-      have hreach := (Finset.mem_filter.1 hu_anc).2
-      rcases Relation.ReflTransGen.cases_head hreach with rfl | ⟨u', huu', -⟩
-      · exact absurd rfl huw
-      · exact ⟨u', huu'⟩
-    let f : V → V × V := fun u =>
-      (u, if hu : u ∈ anc.erase w then Classical.choose (hsucc u hu) else u)
-    have hinj : (anc.erase w).card ≤ E.card := by
-      refine Finset.card_le_card_of_injOn f ?_ (fun _ _ _ _ huv => congrArg Prod.fst huv)
-      intro u hu
-      have hu' : u ∈ anc.erase w := Finset.mem_coe.1 hu
-      simp only [f, hu', ↓reduceDIte, E, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ,
-        true_and]
-      exact Classical.choose_spec (hsucc u hu')
-    rw [← Finset.card_erase_add_one hw_anc, ← hm_eq]
-    omega
-  have hpeb_anc : BlackPebblable (induce G anc) anc.card ⟨w, hw_anc⟩ := by
-    have := blackPebblable_fintypeCard (wellFounded_induce hG anc) ⟨w, hw_anc⟩
-    rwa [Fintype.card_coe] at this
-  obtain ⟨ms, C, hC, hCw⟩ := hpeb_anc
-  let emb : anc ↪ V := ⟨Subtype.val, Subtype.val_injective⟩
-  have hdown : ∀ (u : V) (v : anc), G.Adj u v.val → u ∈ anc := by
-    intro u v huv
-    exact Finset.mem_filter.2 ⟨Finset.mem_univ u, .head huv (Finset.mem_filter.1 v.property).2⟩
-  have hlift : ∀ {C₁ C₂ : Finset anc} {ms' : List (Move anc)},
-      (blackPebbleGame (induce G anc) anc.card).MTr C₁ ms' C₂ →
-      ∃ ms'', (blackPebbleGame G anc.card).MTr (C₁.map emb) ms'' (C₂.map emb) := by
-    intro C₁ C₂ ms' htr
-    induction htr with
-    | refl => exact ⟨[], .refl⟩
-    | @stepL A m B _ _ hstep _ ih =>
-      obtain ⟨ms'', ih⟩ := ih
-      rcases hstep with ⟨hstep, hcard⟩
-      cases hstep with
-      | @place v hv =>
-        have hstep' : BlackStep G (A.map emb) (.place v.val) ((insert v A).map emb) := by
-          rw [Finset.map_insert]
-          exact .place fun u hu => Finset.mem_map_of_mem emb (hv ⟨u, hdown u v hu⟩ hu)
-        refine ⟨.place v.val :: ms'', .stepL ⟨hstep', ?_⟩ ih⟩
-        rw [Finset.card_map]
-        exact hcard
-      | @remove v =>
-        refine ⟨.remove v.val :: ms'', .stepL ⟨Finset.map_erase emb A v ▸ .remove, ?_⟩ ih⟩
-        rw [Finset.card_map]
-        exact hcard
-  obtain ⟨ms'', htr''⟩ := hlift hC
-  rw [Finset.map_empty] at htr''
-  exact BlackPebblable.mono hanc_card ⟨ms'', C.map emb, htr'', Finset.mem_map_of_mem emb hCw⟩
-
 private lemma mTr_lift_induce {V : Type*} [DecidableEq V] {G : Digraph V}
     (S : Finset V) (F : Finset V)
     (hF : ∀ (u : V) (v : S), G.Adj u v.val → u ∈ S ∨ u ∈ F)
@@ -818,6 +742,55 @@ private lemma mTr_lift_induce {V : Type*} [DecidableEq V] {G : Digraph V}
           rw [Finset.erase_union_distrib, Finset.erase_eq_of_notMem hvF]
         exact ⟨.remove v.val :: ms', .stepL ⟨heq ▸ .remove, hcard'⟩ ih⟩
 
+private lemma blackPebblable_lift_downward {V : Type*} [DecidableEq V] {G : Digraph V}
+    (V₁ : Finset V) (hdown : ∀ u v, G.Adj u v → v ∈ V₁ → u ∈ V₁) {s₁ : ℕ}
+    (h₁ : ∀ u : V₁, BlackPebblable (induce G V₁) s₁ u) (u : V₁) :
+    BlackPebblable G s₁ u.val := by
+  let emb₁ : V₁ ↪ V := ⟨Subtype.val, Subtype.val_injective⟩
+  obtain ⟨ms, C, hC, huC⟩ := h₁ u
+  obtain ⟨ms', hms'⟩ := mTr_lift_induce V₁ ∅ (fun x v hx => Or.inl (hdown x v.val hx v.property)) hC
+  simp only [Finset.card_empty, add_zero, Finset.map_empty, Finset.union_empty] at hms'
+  exact ⟨ms', C.map emb₁, hms', Finset.mem_map_of_mem emb₁ huC⟩
+
+private lemma blackPebblable_edgeCount_add_one {V : Type*} [Finite V] [DecidableEq V]
+    {G : Digraph V} (hG : WellFounded G.Adj) (w : V) :
+    BlackPebblable G ({p : V × V | G.Adj p.1 p.2}.ncard + 1) w := by
+  classical
+  let := Fintype.ofFinite V
+  let anc : Finset V := Finset.univ.filter fun u : V => Relation.ReflTransGen G.Adj u w
+  have hw_anc : w ∈ anc := Finset.mem_filter.2 ⟨Finset.mem_univ w, .refl⟩
+  let E : Finset (V × V) := Finset.univ.filter fun p : V × V => G.Adj p.1 p.2
+  have hm_eq : E.card = {p : V × V | G.Adj p.1 p.2}.ncard := by
+    rw [← Set.ncard_coe_finset]
+    congr 1
+    ext p
+    simp only [E, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ, true_and, Set.mem_ofPred_eq]
+  have hanc_card : anc.card ≤ {p : V × V | G.Adj p.1 p.2}.ncard + 1 := by
+    have hsucc : ∀ u ∈ anc.erase w, ∃ u' : V, G.Adj u u' := by
+      intro u hu
+      rcases Finset.mem_erase.1 hu with ⟨huw, hu_anc⟩
+      have hreach := (Finset.mem_filter.1 hu_anc).2
+      rcases Relation.ReflTransGen.cases_head hreach with rfl | ⟨u', huu', -⟩
+      · exact absurd rfl huw
+      · exact ⟨u', huu'⟩
+    let f : V → V × V := fun u =>
+      (u, if hu : u ∈ anc.erase w then Classical.choose (hsucc u hu) else u)
+    have hinj : (anc.erase w).card ≤ E.card := by
+      refine Finset.card_le_card_of_injOn f ?_ (fun _ _ _ _ huv => congrArg Prod.fst huv)
+      intro u hu
+      have hu' : u ∈ anc.erase w := Finset.mem_coe.1 hu
+      simp only [f, hu', ↓reduceDIte, E, Finset.mem_coe, Finset.mem_filter, Finset.mem_univ,
+        true_and]
+      exact Classical.choose_spec (hsucc u hu')
+    rw [← Finset.card_erase_add_one hw_anc, ← hm_eq]
+    omega
+  have hdown : ∀ u v, G.Adj u v → v ∈ anc → u ∈ anc := fun u v huv hv =>
+    Finset.mem_filter.2 ⟨Finset.mem_univ u, .head huv (Finset.mem_filter.1 hv).2⟩
+  have hpeb_anc : ∀ u : anc, BlackPebblable (induce G anc) anc.card u := fun u => by
+    have := blackPebblable_fintypeCard (wellFounded_induce hG anc) u
+    rwa [Fintype.card_coe] at this
+  exact (blackPebblable_lift_downward anc hdown hpeb_anc ⟨w, hw_anc⟩).mono hanc_card
+
 private lemma mTr_union_of_forall_blackPebblable {V : Type*} [DecidableEq V] {G : Digraph V}
     {s₁ B : ℕ} (F Q : Finset V)
     (hB : Q.Nonempty → s₁ + F.card + Q.card - 1 ≤ B)
@@ -842,16 +815,6 @@ private lemma mTr_union_of_forall_blackPebblable {V : Type*} [DecidableEq V] {G 
     have hms₃' := blackPebbleGame_mTr_mono hbudget hms₃
     have heq : insert a (F ∪ Q') = F ∪ insert a Q' := by rw [Finset.union_insert]
     exact ⟨ms₁ ++ ms₃, LTS.MTr.comp _ hms₁ (heq ▸ hms₃')⟩
-
-private lemma blackPebblable_lift_downward {V : Type*} [DecidableEq V] {G : Digraph V}
-    (V₁ : Finset V) (hdown : ∀ u v, G.Adj u v → v ∈ V₁ → u ∈ V₁) {s₁ : ℕ}
-    (h₁ : ∀ u : V₁, BlackPebblable (induce G V₁) s₁ u) (u : V₁) :
-    BlackPebblable G s₁ u.val := by
-  let emb₁ : V₁ ↪ V := ⟨Subtype.val, Subtype.val_injective⟩
-  obtain ⟨ms, C, hC, huC⟩ := h₁ u
-  obtain ⟨ms', hms'⟩ := mTr_lift_induce V₁ ∅ (fun x v hx => Or.inl (hdown x v.val hx v.property)) hC
-  simp only [Finset.card_empty, add_zero, Finset.map_empty, Finset.union_empty] at hms'
-  exact ⟨ms', C.map emb₁, hms', Finset.mem_map_of_mem emb₁ huC⟩
 
 private lemma blackPebblable_of_split_keep {V : Type*} [DecidableEq V] {G : Digraph V}
     (V₁ V₂ : Finset V) (hpart : ∀ u, u ∈ V₁ ∨ u ∈ V₂)
