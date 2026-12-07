@@ -9,9 +9,9 @@ module
 
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Compiler
 public import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.DualCert
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
-import all CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.ParamSelection
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.WalkKernel
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.CorrelationBounds
+import CslibFrontier.Computability.Circuit.Frontier.Compiler.Hypergraph.Gaussian.ParamSelection
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Gaussian.Basic
 import CslibFrontier.Computability.Circuit.Frontier.Layouts.Scores
 import CslibFrontier.Foundations.Combinatorics.SimpleGraph.Metric
@@ -146,7 +146,7 @@ private theorem hyperScore_congr {c : Circuit σ n 1} {K₀ r : ℕ} {θ : ℝ} 
   have hw0 : walkMax c K₀ r θ (2 * S) (.inl v) z = 0 := by
     by_contra hne
     exact hz (edist_le_of_walkMax_ne_zero c K₀ hne)
-  simp [hyperUnitRow, hw0]
+  exact hyperUnitRow_eq_zero_of_walkMax_eq_zero c K₀ r θ S v z hw0
 
 private theorem card_overlap_bipSupportBall_le {c : Circuit σ n 1} {K₀ r : ℕ}
     (hfan : c.FanInAtMost r) {κ : Type*} {emb : κ → BipNode c K₀} (hemb : Function.Injective emb)

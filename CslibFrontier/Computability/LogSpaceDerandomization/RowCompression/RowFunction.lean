@@ -7,11 +7,11 @@ Authors: Christian Reitwiessner, Samuel Schlesinger
 module
 -- upstream: candidate
 
-public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.FalseOverflow
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Reference
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.SaturatedRoot
 public import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.Stationary
+import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.BoundedCap
 import CslibFrontier.Computability.LogSpaceDerandomization.RowCompression.PreloadedIteration
 import CslibFrontier.Foundations.Data.Finset.KthLargest.Truncation
 

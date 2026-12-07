@@ -155,7 +155,7 @@ theorem antisymmRel_push_outerPair (π : L ⊕ L' → I) (s : PartyTensor K L)
 end Two
 
 /-- A sum over pairs of labels that must be equal. -/
-theorem sum_mul_prod_unit {E : Type} [Fintype E] [DecidableEq E] (n : E → ℕ)
+theorem sum_mul_prod_unit {E : Type*} [Fintype E] [DecidableEq E] (n : E → ℕ)
     (g : (∀ e, Fin 2 → Fin (n e)) → K) :
     ∑ z : ∀ e, Fin 2 → Fin (n e), g z * ∏ e, (unit K (Fin 2) (n e)).entry (z e) =
       ∑ l : ∀ e, Fin (n e), g fun e _ => l e := by

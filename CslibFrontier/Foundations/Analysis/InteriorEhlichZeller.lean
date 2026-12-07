@@ -12,14 +12,14 @@ public import Mathlib.Algebra.Polynomial.Degree.Defs
 public import Mathlib.Algebra.Polynomial.Eval.Defs
 public import Mathlib.Basic.Real.Basic
 public import Mathlib.Order.Interval.Set.Defs
+import CslibFrontier.Foundations.Algebra.BigOperators.Intervals
 import CslibFrontier.Foundations.Analysis.MarkovBrothersInequality
 import CslibFrontier.Foundations.Data.Polynomial.LagrangeEval
 import CslibFrontier.Tactic.LinarithCast
+import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Analysis.Calculus.Deriv.Polynomial
 import Mathlib.Analysis.Calculus.MeanValue
 import Mathlib.Data.Nat.Choose.Sum
-import Mathlib.Topology.Algebra.Polynomial
-import Mathlib.Topology.Order.Compact
 
 /-!
 # Interior Ehlich–Zeller bound at linear grid density
@@ -67,80 +67,10 @@ open Finset
 
 /-! ### Elementary product bounds for quasi-equispaced Lagrange interpolation -/
 
-private theorem prod_Ico_sub_eq_factorial (m d : ℕ) :
-    ∏ i ∈ Ico (m + 1) (d + 1), (i - m) = (d - m).factorial := by
-  have hbij : ∏ i ∈ Ico (m + 1) (d + 1), (i - m) = ∏ k ∈ range (d - m), (k + 1) := by
-    refine Finset.prod_bij (fun i _ => i - (m + 1))
-      (fun i hi => mem_range.2 (by
-        have := mem_Ico.1 hi
-        omega))
-      (fun i₁ hi₁ i₂ hi₂ h => by
-        have h₁ := mem_Ico.1 hi₁
-        have h₂ := mem_Ico.1 hi₂
-        omega)
-      (fun k hk => ⟨k + m + 1, mem_Ico.2 (by
-        have := mem_range.1 hk
-        omega), by omega⟩)
-      (fun i hi => by
-        have := mem_Ico.1 hi
-        omega)
-  rw [hbij, Finset.prod_range_add_one_eq_factorial]
-
-private theorem prod_range_sub_eq_prod_add (m c : ℕ) :
-    ∏ i ∈ range m, (m + c - i) = ∏ k ∈ range m, (k + c + 1) := by
-  refine Finset.prod_bij (fun i _ => m - 1 - i)
-    (fun i hi => mem_range.2 (by
-      have := mem_range.1 hi
-      omega))
-    (fun i₁ hi₁ i₂ hi₂ h => by
-      have h₁ := mem_range.1 hi₁
-      have h₂ := mem_range.1 hi₂
-      omega)
-    (fun k hk => ⟨m - 1 - k, mem_range.2 (by
-      have := mem_range.1 hk
-      omega), by
-      have := mem_range.1 hk
-      omega⟩)
-    (fun i hi => by
-      have := mem_range.1 hi
-      omega)
-
 private theorem one_le_abs_nat_sub {i j : ℕ} (h : i ≠ j) :
     (1 : ℝ) ≤ |(j : ℝ) - (i : ℝ)| := by
   have hne : (j : ℤ) - (i : ℤ) ≠ 0 := sub_ne_zero.mpr (by exact_mod_cast h.symm)
   exact_mod_cast Int.one_le_abs hne
-
-private theorem prod_abs_sub_cast_ge_factorial (d : ℕ) (j : ℕ) (hj : j ≤ d) :
-    ((j.factorial * (d - j).factorial : ℕ) : ℝ) =
-      ∏ i ∈ (range (d + 1)).erase j, |(j : ℝ) - (i : ℝ)| := by
-  have hsplit : (range (d + 1)).erase j = range j ∪ Ico (j + 1) (d + 1) := by
-    ext i
-    simp only [mem_erase, mem_range, mem_union, mem_Ico]
-    omega
-  have hdisj : Disjoint (range j) (Ico (j + 1) (d + 1)) := by
-    rw [Finset.disjoint_left]
-    intro i hi₁ hi₂
-    simp only [mem_range, mem_Ico] at hi₁ hi₂
-    omega
-  rw [hsplit, prod_union hdisj]
-  have hL : ∏ i ∈ range j, |(j : ℝ) - (i : ℝ)| = (j.factorial : ℝ) := by
-    have h1 : ∏ i ∈ range j, |(j : ℝ) - (i : ℝ)| = ∏ i ∈ range j, ((j - i : ℕ) : ℝ) := by
-      refine prod_congr rfl fun i hi => ?_
-      have hij : i < j := mem_range.1 hi
-      rw [abs_of_nonneg (sub_nonneg.2 (Nat.cast_le.2 hij.le)), Nat.cast_sub hij.le]
-    rw [h1, ← Nat.cast_prod]
-    congr 1
-    simpa using (prod_range_sub_eq_prod_add j 0).trans (by
-      simp [Finset.prod_range_add_one_eq_factorial])
-  have hR : ∏ i ∈ Ico (j + 1) (d + 1), |(j : ℝ) - (i : ℝ)| = ((d - j).factorial : ℝ) := by
-    have h1 : ∏ i ∈ Ico (j + 1) (d + 1), |(j : ℝ) - (i : ℝ)| =
-        ∏ i ∈ Ico (j + 1) (d + 1), ((i - j : ℕ) : ℝ) := by
-      refine prod_congr rfl fun i hi => ?_
-      have hij : j < i := (mem_Ico.1 hi).1
-      rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 (Nat.cast_le.2 hij.le)),
-        Nat.cast_sub hij.le]
-    rw [h1, ← Nat.cast_prod, prod_Ico_sub_eq_factorial]
-  rw [hL, hR, Nat.cast_mul]
 
 /-- Piecewise distance majorant around `m = ⌊u⌋₊`: `m + 1 - i` below `m`, `i - m` above `m`,
 and `1` at `m`. -/
@@ -181,43 +111,26 @@ private theorem abs_sub_add_inv_le_stepFactor {u a : ℝ} (hu₀ : 0 ≤ u) (ha 
 
 private theorem prod_stepFactor_eq_factorial {d m : ℕ} (hm : m ≤ d) :
     ∏ i ∈ range (d + 1), stepFactor m i = (((m + 1).factorial * (d - m).factorial : ℕ) : ℝ) := by
-  have hsplit : range (d + 1) = range m ∪ ({m} ∪ Ico (m + 1) (d + 1)) := by
-    ext i
-    simp only [mem_range, mem_union, mem_singleton, mem_Ico]
-    omega
-  have hd1 : Disjoint (range m) ({m} ∪ Ico (m + 1) (d + 1)) := by
-    rw [Finset.disjoint_left]
-    intro i hi₁ hi₂
-    simp only [mem_range, mem_union, mem_singleton, mem_Ico] at hi₁ hi₂
-    omega
-  have hd2 : Disjoint ({m} : Finset ℕ) (Ico (m + 1) (d + 1)) := by
-    rw [Finset.disjoint_left]
-    intro i hi₁ hi₂
-    simp only [mem_singleton, mem_Ico] at hi₁ hi₂
-    omega
-  rw [hsplit, prod_union hd1, prod_union hd2, prod_singleton]
-  have hmid : stepFactor m m = 1 := by simp [stepFactor]
-  rw [hmid, one_mul]
+  rw [← prod_range_mul_prod_Ico _ (by omega : m ≤ d + 1),
+    prod_eq_prod_Ico_succ_bot (by omega : m < d + 1),
+    show stepFactor m m = 1 by simp [stepFactor], one_mul]
   have hL : ∏ i ∈ range m, stepFactor m i = ((m + 1).factorial : ℝ) := by
     have heq : ∏ i ∈ range m, stepFactor m i = ∏ i ∈ range m, ((m + 1 - i : ℕ) : ℝ) :=
       prod_congr rfl fun i hi => by simp [stepFactor, mem_range.1 hi]
     rw [heq, ← Nat.cast_prod]
     congr 1
-    rw [prod_range_sub_eq_prod_add m 1]
-    clear heq hsplit hd1 hd2 hmid hm
-    induction m with
-    | zero => simp
-    | succ k ih =>
-      rw [Finset.prod_range_succ, ih, Nat.factorial_succ (k + 1)]
-      ring
+    have h1 : ∏ i ∈ range m, (m + 1 - i) = ∏ k ∈ range m, (k + 2) := by
+      rw [← Finset.prod_range_reflect]
+      exact prod_congr rfl fun k hk => by have := mem_range.1 hk; omega
+    rw [h1, ← Finset.prod_range_add_one_eq_factorial, Finset.prod_range_succ']
+    simp
   have hR : ∏ i ∈ Ico (m + 1) (d + 1), stepFactor m i = ((d - m).factorial : ℝ) := by
     have heq : ∏ i ∈ Ico (m + 1) (d + 1), stepFactor m i =
-        ∏ i ∈ Ico (m + 1) (d + 1), ((i - m : ℕ) : ℝ) := by
-      refine prod_congr rfl fun i hi => ?_
-      have hmi : m < i := (mem_Ico.1 hi).1
-      have hnot : ¬ i < m := by omega
-      simp [stepFactor, hnot, hmi]
-    rw [heq, ← Nat.cast_prod, prod_Ico_sub_eq_factorial]
+        ∏ i ∈ Ico (m + 1) (d + 1), ((i - m : ℕ) : ℝ) :=
+      prod_congr rfl fun i hi => by
+        have hmi : m < i := (mem_Ico.1 hi).1
+        simp [stepFactor, show ¬ i < m by omega, hmi]
+    rw [heq, ← Nat.cast_prod, Finset.prod_Ico_sub_eq_factorial, Nat.add_sub_cancel]
   rw [hL, hR, Nat.cast_mul]
 
 private theorem prod_abs_sub_add_inv_le_factorial {d j : ℕ} (hj : j ≤ d) {u a : ℝ}
@@ -314,13 +227,14 @@ private theorem quasiEquispaced_factor_le {d N i j : ℕ} (hd : 0 < d) (hN : 10 
     have hxu : x = (x / a) * a := (div_mul_cancel₀ x ha0.ne').symm
     have hsub : |x - nodes i| ≤ |x - (i : ℝ) * a| + 1 := by
       rw [abs_le]
-      have := le_abs_self (x - (i : ℝ) * a)
-      have := neg_le_abs (x - (i : ℝ) * a)
-      constructor <;> linarith
+      have h1 := le_abs_self (x - (i : ℝ) * a)
+      have h2 := neg_le_abs (x - (i : ℝ) * a)
+      dsimp only [nodes, a] at h1 h2 ⊢
+      exact ⟨by linarith only [hni.2, h2], by linarith only [hni.1, h1]⟩
     have hscale : |x - (i : ℝ) * a| = a * |x / a - (i : ℝ)| := by
       conv_lhs => rw [hxu]
       rw [← sub_mul, abs_mul, abs_of_pos ha0, mul_comm]
-    nlinarith
+    nlinarith only [hsub, hscale, ha1]
   have hden : a * ((1 - a⁻¹) * |(j : ℝ) - (i : ℝ)|) ≤ |nodes j - nodes i| := by
     have hsep : a * |(j : ℝ) - (i : ℝ)| - 1 ≤ |nodes j - nodes i| := by
       have h1 : |(j : ℝ) * a - (i : ℝ) * a| = a * |(j : ℝ) - (i : ℝ)| := by
@@ -328,14 +242,16 @@ private theorem quasiEquispaced_factor_le {d N i j : ℕ} (hd : 0 < d) (hN : 10 
       rw [← h1]
       rcases le_or_gt ((j : ℝ) * a) ((i : ℝ) * a) with hle | hgt
       · rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.2 hle)]
-        have : nodes i - nodes j ≤ |nodes j - nodes i| := by
+        have hle_abs : nodes i - nodes j ≤ |nodes j - nodes i| := by
           rw [abs_sub_comm]
           exact le_abs_self _
-        linarith
+        dsimp only [nodes, a] at hle_abs ⊢
+        linarith only [hni.1, hnj.2, hle_abs]
       · rw [abs_of_nonneg (sub_nonneg.2 hgt.le)]
-        have : nodes j - nodes i ≤ |nodes j - nodes i| := le_abs_self _
-        linarith
-    nlinarith
+        have hle_abs : nodes j - nodes i ≤ |nodes j - nodes i| := le_abs_self _
+        dsimp only [nodes, a] at hle_abs ⊢
+        linarith only [hnj.1, hni.2, hle_abs]
+    nlinarith only [hsep, ha1, hge1]
   have hden_pos : 0 < a * ((1 - a⁻¹) * |(j : ℝ) - (i : ℝ)|) := by positivity
   rw [abs_div]
   calc |x - nodes i| / |nodes j - nodes i|
@@ -371,14 +287,15 @@ private theorem quasiEquispaced_lagrange_basis_le {d N j : ℕ} (hd : 0 < d) (hN
       (∏ i ∈ (range (d + 1)).erase j, (|u - (i : ℝ)| + a⁻¹)) /
         ((1 - a⁻¹) ^ d * ((j.factorial * (d - j).factorial : ℕ) : ℝ)) := by
     rw [Finset.prod_div_distrib, Finset.prod_mul_distrib, Finset.prod_const, hcard,
-      prod_abs_sub_cast_ge_factorial d j hjd]
+      Finset.prod_abs_sub_range_eq_factorial (show j < d + 1 by omega), Nat.add_sub_cancel,
+      Nat.cast_mul]
   have hfac_pos : (0 : ℝ) < ((j.factorial * (d - j).factorial : ℕ) : ℝ) := by
     exact_mod_cast Nat.mul_pos (Nat.factorial_pos j) (Nat.factorial_pos (d - j))
   have hchoose_eq : ((d + 1).factorial : ℝ) / ((j.factorial * (d - j).factorial : ℕ) : ℝ) =
       (d + 1 : ℝ) * ((d.choose j : ℕ) : ℝ) := by
-    rw [div_eq_iff hfac_pos.ne', Nat.factorial_succ]
-    have := Nat.choose_mul_factorial_mul_factorial hjd
-    cast_nlinarith
+    rw [div_eq_iff hfac_pos.ne', Nat.factorial_succ, ← Nat.choose_mul_factorial_mul_factorial hjd]
+    push_cast
+    ring
   calc ∏ i ∈ (range (d + 1)).erase j, |(x - nodes i) / (nodes j - nodes i)|
       ≤ (∏ i ∈ (range (d + 1)).erase j, (|u - (i : ℝ)| + a⁻¹)) /
           ((1 - a⁻¹) ^ d * ((j.factorial * (d - j).factorial : ℕ) : ℝ)) := by
@@ -492,21 +409,12 @@ private theorem dampingPoly_tail_le {d N : ℕ} {p : ℝ[X]} (hp : p.natDegree �
   have hP_coarse : |(p.comp L).eval t| ≤ (d + 1 : ℝ) * (5 / 2 : ℝ) ^ d * B := by
     rw [eval_comp, hL]
     exact abs_eval_le_coarse_of_forall_nat hp hN hB
-      ⟨by nlinarith [ht.1, Nat.cast_nonneg (α := ℝ) N],
-       by nlinarith [ht.2, Nat.cast_nonneg (α := ℝ) N]⟩
-  have hdiff : 3 / 8 ≤ |t - t₀| := by
-    rcases le_or_gt 0 t with h0 | h0
-    · rw [abs_of_nonneg h0] at htail
-      exact (show (3 / 8 : ℝ) ≤ t - t₀ by linarith [ht₀.2]).trans (le_abs_self _)
-    · rw [abs_of_neg h0] at htail
-      rw [abs_sub_comm]
-      exact (show (3 / 8 : ℝ) ≤ t₀ - t by linarith [ht₀.1]).trans (le_abs_self _)
+      ⟨by nlinarith only [ht.1, Nat.cast_nonneg (α := ℝ) N],
+       by nlinarith only [ht.2, Nat.cast_nonneg (α := ℝ) N]⟩
   have hsq : 9 / 64 ≤ (t - t₀) ^ 2 := by
-    rcases le_abs.1 hdiff with h | h <;> nlinarith
-  have hbase_le : 1 - (4 / 9 : ℝ) * (t - t₀) ^ 2 ≤ 15 / 16 := by nlinarith
-  have hdiff' : |t - t₀| ≤ 3 / 2 :=
-    abs_le.2 ⟨by linarith [ht.1, ht₀.2], by linarith [ht.2, ht₀.1]⟩
-  have hbase0 : 0 ≤ 1 - (4 / 9 : ℝ) * (t - t₀) ^ 2 := by nlinarith [abs_le.1 hdiff']
+    rcases le_abs.1 htail with h | h <;> nlinarith only [h, ht₀.1, ht₀.2]
+  have hbase_le : 1 - (4 / 9 : ℝ) * (t - t₀) ^ 2 ≤ 15 / 16 := by linarith only [hsq]
+  have hbase0 : 0 ≤ 1 - (4 / 9 : ℝ) * (t - t₀) ^ 2 := by nlinarith only [ht.1, ht.2, ht₀.1, ht₀.2]
   have hW_le : |W.eval t| ≤ (15 / 16 : ℝ) ^ (26 * d) := by
     rw [abs_of_nonneg (dampingPoly_eval_mem_Icc ht₀ ht).1]
     simpa [W] using pow_le_pow_left₀ hbase0 hbase_le (26 * d)
@@ -544,12 +452,9 @@ private theorem interior_max_le_two_mul_of_bernstein {d N : ℕ} {Q : ℝ[X]}
   have hNpos : (0 : ℝ) < N := by exact_mod_cast (by omega : 0 < N)
   have hM0 : 0 ≤ M := htstar_eq ▸ abs_nonneg _
   set xstar : ℝ := (N : ℝ) / 2 * (tstar + 1)
-  have hxstar : xstar ∈ Set.Icc (0 : ℝ) N := by
-    refine ⟨?_, ?_⟩
-    · dsimp only [xstar]
-      nlinarith [htstar.1]
-    · dsimp only [xstar]
-      nlinarith [htstar.2]
+  have hxstar : xstar ∈ Set.Icc (0 : ℝ) N :=
+    ⟨by dsimp only [xstar]; nlinarith only [htstar.1, hNpos],
+     by dsimp only [xstar]; nlinarith only [htstar.2, hNpos]⟩
   set k : ℕ := ⌊xstar + 1 / 2⌋₊
   have hk_le : (k : ℝ) ≤ xstar + 1 / 2 := Nat.floor_le (by linarith [hxstar.1])
   have hk_gt : xstar + 1 / 2 < (k : ℝ) + 1 := Nat.lt_floor_add_one _
@@ -594,7 +499,7 @@ private theorem interior_max_le_two_mul_of_bernstein {d N : ℕ} {Q : ℝ[X]}
   have hcoef : 159 * (d : ℝ) / (N : ℝ) ≤ 1 / 2 := by
     rw [div_le_iff₀ hNpos]
     cast_linarith
-  nlinarith [hQ_grid k hkN]
+  nlinarith only [hmvt, htri, hmul, hcoef, hM0, hQ_grid k hkN]
 
 /-- **Interior Ehlich–Zeller bound (linear grid density)**: a real polynomial `p` of degree at most
 `d` bounded by `B` at the integers `0, …, N` with `320 d ≤ N` satisfies `|p(x)| ≤ 2 B` on the
@@ -632,9 +537,7 @@ theorem abs_eval_le_two_mul_of_forall_nat_interior {d N : ℕ} {p : ℝ[X]} (hp 
       (natDegree_sub_le _ _).trans (by simp [h2])
     exact natDegree_pow_le.trans (by nlinarith)
   have hQ_deg : Q.natDegree ≤ 53 * d := natDegree_mul_le.trans (by omega)
-  obtain ⟨tstar, htstar, hmax⟩ := isCompact_Icc.exists_isMaxOn
-    (Set.nonempty_Icc.2 (by norm_num : (-1 : ℝ) ≤ 1))
-    (continuous_abs.comp Q.continuous).continuousOn
+  obtain ⟨tstar, htstar, hmax⟩ := exists_max_abs_eval_Icc Q (by norm_num : (-1 : ℝ) ≤ 1)
   have hQ_grid : ∀ k ≤ N, |Q.eval ((2 * (k : ℝ) - N) / N)| ≤ B := fun k hkN => by
     set tk : ℝ := (2 * (k : ℝ) - N) / N
     have htk : tk ∈ Set.Icc (-1 : ℝ) 1 :=
@@ -655,6 +558,6 @@ theorem abs_eval_le_two_mul_of_forall_nat_interior {d N : ℕ} {p : ℝ[X]} (hp 
   have hQt₀ : |p.eval x₀| = |Q.eval t₀| := by
     simp [Q, W, hLt₀]
   rw [hQt₀]
-  exact (hmax ⟨by linarith [ht₀.1], by linarith [ht₀.2]⟩).trans hM_bound
+  exact (hmax t₀ ⟨by linarith [ht₀.1], by linarith [ht₀.2]⟩).trans hM_bound
 
 end Polynomial

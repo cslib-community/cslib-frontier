@@ -20,6 +20,8 @@ import CslibFrontier.Foundations.Data.List.Blocks
 import CslibFrontier.Foundations.GroupTheory.Perm.Fin
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.OfFn
+import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificateLookup
+import CslibFrontier.Logics.Propositional.CSP.Occurrence.Nullary
 
 /-!
 # Acceptance of the executed ordered-boundary append table

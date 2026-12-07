@@ -37,8 +37,8 @@ Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionar
 2. **Zone-2 bucket load, cell-sum, and Zone-1 `z2CapKick` bounds**:
    `toOuterMeasure_z2BucketOverflow_le`, `toOuterMeasure_z2BucketOverflow_seed24_le`,
    `toOuterMeasure_z2BucketOverflow_of_inv24_le`, `toOuterMeasure_z2CubeSum_gt_le`,
-   `cubbyLoad_le_three_of_conc`, `toOuterMeasure_cubbyLoad_gt_six_le`, and
-   `toOuterMeasure_sPrefMaxLoad_gt_le`.
+   and `toOuterMeasure_sPrefMaxLoad_gt_le` (reusing `SeedConc`'s
+   `cubbyLoad_le_three_of_conc` and `toOuterMeasure_cubbyLoad_gt_six_le`).
 
 All theorems run natively on `KickSeedPrefix c U n_max 32` and hold for all key universes `U`
 without any `n_max ≤ U` assumption.
@@ -89,20 +89,6 @@ index. -/
 /-- Pure `Seed 24` salt `3` Zone-2 hash evaluation at `u : Fin U`. -/
 @[expose] def z2HashOf (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (u : Fin U) : ℕ :=
   evalSingleSeed c U n_max 24 θ 3 u.val (SuccinctWhp.bCharWhp n_max)
-
-private theorem cEff_add_le_slabScale {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    4 * (SuccinctWhp.cEff c + 8) ≤ slabScale n_max := by
-  have hQ : 8 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c := by
-    unfold qTabKick SuccinctWhp.qTabWhp SuccinctWhp.cEff
-    omega
-  have hbm : qTabKick c ≤ bMinKick c := by
-    rw [bMinKick_eq]
-    have hq1 : 1 ≤ qTabKick c := by omega
-    have h4 : 1 ≤ (cTabKick c + 4) ^ 2 := one_le_pow₀ (by omega)
-    nlinarith
-  exact (by omega : 4 * (SuccinctWhp.cEff c + 8) ≤ qTabKick c).trans
-    (hbm.trans ((Nat.le_log_of_pow_le Nat.one_lt_two hth).trans
-      (SuccinctWhp.log_le_scaleWhp n_max)))
 
 private theorem sq_le_two_pow_pred : ∀ n : ℕ, 7 ≤ n → n ^ 2 ≤ 2 ^ (n - 1)
   | 7, _ => by decide
@@ -579,29 +565,6 @@ private theorem factorial_z2CapKick_ge {c n_max : ℕ} (hth : kickThreshold c �
       6 ^ r * (512 * n_max ^ (SuccinctWhp.cEff c + 5))).le.trans
     (Nat.mul_le_mul_left (6 ^ r) h512)).trans hr_fac
 
-private theorem evalSalted_goodTop_kWise {c U n_max kDeg : ℕ}
-    (hth : kickThreshold c ≤ n_max) (hk : kDeg ≤ kIndepKick n_max)
-    (W : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)))
-    {α : Fin (2 ^ (SuccinctWhp.w0Whp U - 1))}
-    {t1 : DoubleTabTopSeed (cTabKick c + 1) (dTabKick c) (SuccinctWhp.bCharWhp n_max)}
-    (hp : BitPackedDoubleTabulation.GoodTop (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-      (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-      (kIndepKick n_max) W α t1) :
-    IsKWiseIndependentHash kDeg
-      (fun (t2 : DoubleTabBotSeed (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max))
-        (p : Fin (2 ^ SuccinctWhp.bCharWhp n_max) × W) =>
-        BitPackedDoubleTabulation.evalSalted (2 ^ SuccinctWhp.w0Whp U) (SuccinctWhp.w0Whp U)
-          (redBitsKick c n_max) (cTabKick c) (dTabKick c) (SuccinctWhp.bCharWhp n_max)
-          (SuccinctWhp.bCharWhp n_max) (2 ^ SuccinctWhp.bCharWhp n_max) (α, (t1, t2))
-          (p.1, p.2.val)) := by
-  have hcov_in : min (SuccinctWhp.w0Whp U) (redBitsKick c n_max) ≤
-      cTabKick c * SuccinctWhp.bCharWhp n_max :=
-    (min_le_right _ _).trans (redBitsKick_le_cTab_mul_bChar hth)
-  exact BitPackedDoubleTabulation.isKWiseIndependentHash_evalSalted_of_goodTop
-    (M_out := SuccinctWhp.bCharWhp n_max) (s_max := 2 ^ SuccinctWhp.bCharWhp n_max) le_rfl
-    hcov_in ⟨hp.1, hp.2.mono hk⟩
-
 private theorem expect_boole_eq_fin {SB : ℕ} (hSB : 0 < SB) (sb : Fin SB) :
     (𝔼 y : Fin SB, if y = sb then (1 : ℝ) else 0) = (1 : ℝ) / SB := by
   have : Nonempty (Fin SB) := ⟨⟨0, hSB⟩⟩
@@ -731,11 +694,9 @@ private theorem z2Overflow_bot_dens_le {Bot₂₄ : Type*} [Fintype Bot₂₄] {
         have hn_ne : (n_max : ℝ) ≠ 0 := Nat.cast_ne_zero.mpr hn_pos.ne'
         field_simp [hn_ne]
 
-private def toW0 {U : ℕ} (u : Fin U) : Fin (2 ^ SuccinctWhp.w0Whp U) :=
-  ⟨u.val, (u.isLt.trans_le (Nat.le_pow_clog Nat.one_lt_two U)).trans_le
-    (Nat.pow_le_pow_right two_pos (le_max_right 1 _))⟩
-
-private theorem z2_seed_bits_cond {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+/-- Above `kickThreshold c`, Zone-2 salt `3 < 2 ^ bCharWhp n_max` and
+`z2SubBits n_max ≤ bCharWhp n_max`. -/
+theorem z2_seed_bits_cond {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
     3 < 2 ^ SuccinctWhp.bCharWhp n_max ∧ z2SubBits n_max ≤ SuccinctWhp.bCharWhp n_max := by
   have hell := sixtyFive_le_logLogFactor hth
   have h640 := bCharWhp_ge_mul_ell hth
@@ -767,33 +728,6 @@ private theorem z2Hash_mask_eq_maskSaltedSeed24 {c U n_max : ℕ} (hth : kickThr
     Nat.and_two_pow_sub_one_eq_mod]
   rw [Nat.mod_mod_of_dvd _ (Nat.pow_dvd_pow 2 hsub_le_b)]
 
-private theorem toOuterMeasure_seed24_of_bot_dens_le {c U n_max kDeg : ℕ}
-    (hth : kickThreshold c ≤ n_max) (hk : kDeg ≤ kIndepKick n_max)
-    (Z2_set : Finset (Fin U)) (hZ2 : #Z2_set ≤ 2 * n_max)
-    (Bad24 : ({x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z2_set.image toW0} →
-      Fin (2 ^ z2SubBits n_max)) → Prop)
-    (hbot : ∀ {Bot₂₄ : Type} [Fintype Bot₂₄]
-      (H : Bot₂₄ → {x : Fin (2 ^ SuccinctWhp.w0Whp U) // x ∈ Z2_set.image toW0} →
-        Fin (2 ^ z2SubBits n_max)),
-      IsKWiseIndependentHash kDeg H →
-      ∀ [DecidablePred (fun t2 : Bot₂₄ => Bad24 (H t2))],
-        (dens ({t2 : Bot₂₄ | Bad24 (H t2)} : Finset Bot₂₄) : ℝ) ≤
-          1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4))) :
-    (PMF.uniformOfFintype (SingleKickSeed c U n_max)).toOuterMeasure
-      {s24 | Bad24 fun z => maskSaltedSeed24 s24 (z2_seed_bits_cond hth).1 z.val} ≤
-      1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
-  classical
-  obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
-  let W₂₄ : Finset (Fin (2 ^ SuccinctWhp.w0Whp U)) := Z2_set.image toW0
-  have hW_card : #W₂₄ ≤ 8 * n_max := Finset.card_image_le.trans (hZ2.trans (by omega))
-  refine toOuterMeasure_seed_bad_of_goodTop_le W₂₄ _
-    (toOuterMeasure_not_goodTop_single_le hth W₂₄ hW_card) fun α t1 hp _ => ?_
-  have hsalted := evalSalted_goodTop_kWise hth hk W₂₄ hp
-  have hh_raw := hsalted.comp (e := fun z : W₂₄ => (⟨3, hs3⟩, z))
-    (fun _ _ h => (Prod.mk.inj h).2)
-  exact hbot (fun t2 z => maskSaltedSeed24 (α, (t1, t2)) hs3 z.val)
-    (hh_raw.maskLowBits hsub_le_b)
-
 /-- **Single-seed Zone-2 overflow bound (`Seed 24`)**: holding all seeds other than `Seed 24`
 fixed at `θ₀`, if every facility has at most `4 * (slabScale n_max) ^ 10` items from `Z2_set`,
 every static Zone-2 bucket receives at most `z2CapKick c n_max` items outside
@@ -817,17 +751,22 @@ theorem toOuterMeasure_z2BucketOverflow_seed24_le {c U n_max : ℕ}
   have hk_le : z2CapKick c n_max ≤ kIndepKick n_max :=
     (z2CapKick_le_slabScale_sq hth).trans
       (Nat.pow_le_pow_right (slabScale_pos n_max) (by decide))
-  let Bad24 (h : {x // x ∈ Z2_set.image toW0} → Fin (2 ^ z2SubBits n_max)) : Prop :=
+  obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
+  let W₂₄ := Z2_set.image toW0
+  let Bad24 (h : Unit × W₂₄ → Fin (2 ^ z2SubBits n_max)) : Prop :=
     ¬ ∀ f sb, #{u ∈ Z2_set.attach | facFn u.val = f ∧
-      h ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩ = sb} ≤ z2CapKick c n_max
+      h ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩) = sb} ≤ z2CapKick c n_max
   refine (MeasureTheory.measure_mono fun s24 hs24 => ?_).trans
-    (toOuterMeasure_seed24_of_bot_dens_le hth hk_le Z2_set hZ2 Bad24 fun H hh_ind _ => by
-      convert z2Overflow_bot_dens_le hth Z2_set facFn hfac'
-        (fun t u => H t ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-        (hh_ind.comp (e := fun u : Z2_set => ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-          (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.val.val) h)))) using 3
-      ext t
-      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24])
+    (toOuterMeasure_singleSeed_of_bot_dens_le hth hk_le hsub_le_b
+      (fun (_ : Unit) => ⟨3, hs3⟩) (fun _ _ _ => rfl) W₂₄
+      (Finset.card_image_le.trans (hZ2.trans (by omega))) Bad24 fun {Bot} _ H hh_ind _ => by
+        convert z2Overflow_bot_dens_le hth Z2_set facFn hfac'
+          (fun t u => H t ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+          (hh_ind.comp (e := fun u : Z2_set =>
+            ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+            (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.2.val.val) h)))) using 3
+        ext t
+        simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24])
   intro hall
   refine hs24 fun b => ?_
   obtain ⟨⟨f, sb⟩, rfl⟩ := (z2Pair_equiv_bucket hth).surjective b
@@ -1096,16 +1035,6 @@ private theorem z2CubeRaw_sum_restrict_eq {α : Type*} {F SB rCap : ℕ}
           Finset.mem_filter.mpr ⟨Finset.mem_attach _ _, (Finset.mem_filter.mp hu).2.2⟩, rfl⟩
   simp only [hcard]
 
-private theorem inv_256_pow_five_le_four {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    (1 : ℝ) / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5)) ≤
-      1 / (256 * (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4)) := by
-  have hn1 : (1 : ℝ) ≤ n_max := by
-    exact_mod_cast (Nat.two_pow_pos _ : 0 < 2 ^ bMinKick c).trans_le hth
-  have hpow : (n_max : ℝ) ^ (SuccinctWhp.cEff c + 4) ≤
-      (n_max : ℝ) ^ (SuccinctWhp.cEff c + 5) :=
-    pow_le_pow_right₀ hn1 (by omega)
-  exact one_div_le_one_div_of_le (by positivity) (by gcongr)
-
 private theorem z2CubeSumTrunc_bot_dens_le {Bot₂₄ : Type*} [Fintype Bot₂₄] {c U n_max : ℕ}
     (hth : kickThreshold c ≤ n_max) (Z2_set : Finset (Fin U))
     (facFn : Fin U → Fin (SuccinctWhp.numBucketsWhp n_max))
@@ -1235,7 +1164,9 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
         256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)} ≤
       1 / (64 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
   classical
-  refine Cslib.Probability.PMF.toOuterMeasure_uniformOfFintype_pi_le_of_update 24 _ fun θ₀ => ?_
+  obtain ⟨hs3, hsub_le_b⟩ := z2_seed_bits_cond hth
+  refine toOuterMeasure_kickSeed_of_bot_dens_le hth (z2_mConc_scale_le_kIndep hth) hsub_le_b 24
+    (fun (_ : Unit) => ⟨3, hs3⟩) (fun _ _ _ => rfl) _ fun θ₀ => ?_
   by_cases hfac : ∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
       #{u ∈ Z2Of θ₀ | (encodeKey c U n_max θ₀ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10
   · let facFn (u : Fin U) : Fin (SuccinctWhp.numBucketsWhp n_max) :=
@@ -1243,37 +1174,31 @@ private theorem toOuterMeasure_z2CubeSumTrunc_le {c U n_max : ℕ} (hth : kickTh
     have hfac' : ∀ f, #{u ∈ Z2Of θ₀ | facFn u = f} ≤ 4 * (slabScale n_max) ^ 10 := fun f =>
       (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => by
         simp [facFn, Fin.ext_iff]))).trans (hfac f)
-    let Bad24 (h : {x // x ∈ (Z2Of θ₀).image toW0} → Fin (2 ^ z2SubBits n_max)) : Prop :=
+    let W₂₄ := (Z2Of θ₀).image toW0
+    let Bad24 (h : Unit × W₂₄ → Fin (2 ^ z2SubBits n_max)) : Prop :=
       256 * numZ2Buckets n_max <
         ∑ f : Fin (SuccinctWhp.numBucketsWhp n_max), ∑ sb : Fin (2 ^ z2SubBits n_max),
           let m_b := #{u ∈ (Z2Of θ₀).attach | facFn u.val = f ∧
-            h ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩ = sb}
+            h ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩) = sb}
           if 2 ≤ m_b ∧ m_b ≤ z2CapKick c n_max then bktTableCells m_b else 0
-    refine (MeasureTheory.measure_mono fun s24 hs24 => ?_).trans
-      (toOuterMeasure_seed24_of_bot_dens_le hth (z2_mConc_scale_le_kIndep hth) (Z2Of θ₀)
-        (hZ2 θ₀) Bad24 fun H hh_ind _ => by
-          convert z2CubeSumTrunc_bot_dens_le hth (Z2Of θ₀) facFn hfac'
-            (fun t u => H t ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-            (hh_ind.comp (e := fun u : Z2Of θ₀ =>
-              ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩)
-              (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.val.val) h)))) using 3
-          ext t
-          simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24])
-    obtain ⟨_, hovf, hgt⟩ := hs24
-    rw [hinv24 θ₀ s24] at hovf hgt
-    exact z2CubeSumTrunc_mem_bad24 hth θ₀ s24 (Z2Of θ₀) hovf hgt
-  · have hemp : {s24 : SingleKickSeed c U n_max | Function.update θ₀ 24 s24 ∈
-        {θ | (∀ f : Fin (SuccinctWhp.numBucketsWhp n_max),
-            #{u ∈ Z2Of θ | (encodeKey c U n_max θ u).fac = f.val} ≤ 4 * (slabScale n_max) ^ 10) ∧
-          (∀ b : Fin (numZ2Buckets n_max),
-            #{u ∈ Z2Of θ | z2BucketOf c U n_max θ u = b} ≤ z2CapKick c n_max) ∧
-          256 * numZ2Buckets n_max < z2CubeSum c U n_max θ (Z2Of θ)}} = ∅ := by
-      refine Set.eq_empty_iff_forall_notMem.mpr fun s24 ⟨hf, _, _⟩ => hfac fun f => ?_
-      rw [hinv24 θ₀ s24] at hf
-      refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans (hf f)
-      rw [encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u]
-    rw [hemp, MeasureTheory.measure_empty]
-    exact zero_le
+    refine ⟨W₂₄, Bad24, Finset.card_image_le.trans ((hZ2 θ₀).trans (by omega)),
+      fun s24 ⟨_, hovf, hgt⟩ => ?_, fun {Bot} _ H hh_ind _ => ?_⟩
+    · rw [hinv24 θ₀ s24] at hovf hgt
+      exact z2CubeSumTrunc_mem_bad24 hth θ₀ s24 (Z2Of θ₀) hovf hgt
+    · convert z2CubeSumTrunc_bot_dens_le hth (Z2Of θ₀) facFn hfac'
+        (fun t u => H t ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+        (hh_ind.comp (e := fun u : Z2Of θ₀ =>
+          ((), ⟨toW0 u.val, Finset.mem_image_of_mem _ u.property⟩))
+          (fun _ _ h => Subtype.ext (Fin.ext (congrArg (fun x => x.2.val.val) h)))) using 3
+      ext t
+      simp only [Finset.mem_filter, Finset.mem_univ, true_and, Bad24]
+  · refine ⟨∅, fun _ => False, by simp, fun s24 ⟨hf, _, _⟩ => hfac fun f => ?_,
+      fun {Bot} _ _ _ _ => by
+        simp only [Finset.filter_false, Finset.dens_empty, NNRat.cast_zero]
+        positivity⟩
+    rw [hinv24 θ₀ s24] at hf
+    refine (le_of_eq (congrArg Finset.card (Finset.filter_congr fun u _ => ?_))).trans (hf f)
+    rw [encodeKey_update_eq (j := 24) (by decide) θ₀ s24 u]
 
 /-- **High-probability Zone-2 mini-table cell-sum concentration (`Seed 24`)**: for any
 `Seed 24`-invariant `Z2Of θ` (`#(Z2Of θ) ≤ 2 * n_max`), conditioned on per-facility load
@@ -1312,167 +1237,6 @@ theorem toOuterMeasure_z2CubeSum_gt_le {c U n_max : ℕ} (hth : kickThreshold c 
     (toOuterMeasure_z2CubeSumTrunc_le hth Z2Of hZ2 hinv24)).trans_eq ?_
   rw [show (64 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) =
       2 * (32 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) by ring,
-    one_div, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-    ← two_mul, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
-
-private theorem deltaCub_add_one_le_cubbySize {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    deltaCub n_max + 1 ≤ cubbySize n_max := by
-  have hL64 := le_slabScale_of_kickThreshold hth
-  rw [show deltaCub n_max = (slabScale n_max) ^ 4 / 64 by rfl, cubbySize_eq_slabScale_pow n_max]
-  have hL4 : (slabScale n_max) ^ 4 / 64 + 1 ≤ (slabScale n_max) ^ 4 := by
-    have : 64 ≤ (slabScale n_max) ^ 4 :=
-      (by norm_num : 64 ≤ 64000000000000000000).trans
-        (hL64.trans (Nat.le_self_pow (by decide : 4 ≠ 0) _))
-    omega
-  exact hL4.trans (Nat.pow_le_pow_right (by omega) (by decide : 4 ≤ 6))
-
-private theorem cubbySize_add_deltaFac_le_two_mul {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
-    n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max <
-      cubbiesPerFac n_max * cubbySize n_max + cubbySize n_max ∧
-    cubbySize n_max + 5 * deltaFac n_max + 1 ≤ cubbiesPerFac n_max * cubbySize n_max ∧
-    deltaCub n_max + 1 ≤ cubbySize n_max := by
-  have hcf_lo := cubbiesPerFac_bounds hth
-  have hL64 := le_slabScale_of_kickThreshold hth
-  have hK_eq : cubbySize n_max = (slabScale n_max) ^ 6 := cubbySize_eq_slabScale_pow n_max
-  have hcf_rem : n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max <
-      cubbiesPerFac n_max * cubbySize n_max + cubbySize n_max := by
-    let x := n_max / SuccinctWhp.numBucketsWhp n_max - 4 * deltaFac n_max
-    have hmod : x % cubbySize n_max < cubbySize n_max := Nat.mod_lt x (Nat.two_pow_pos _)
-    have hdm : cubbySize n_max * (x / cubbySize n_max) + x % cubbySize n_max = x :=
-      Nat.div_add_mod x (cubbySize n_max)
-    have hcf_eq : cubbiesPerFac n_max = x / cubbySize n_max := rfl
-    rw [hcf_eq]
-    calc x = (x / cubbySize n_max) * cubbySize n_max + x % cubbySize n_max := by
-          rw [Nat.mul_comm, hdm]
-      _ < (x / cubbySize n_max) * cubbySize n_max + cubbySize n_max :=
-          Nat.add_lt_add_left hmod _
-  have hdelta : deltaFac n_max < 2 * (slabScale n_max) ^ 10 + 1 := by
-    have hn_lt := SuccinctWhp.n_max_le_two_mul_numBuckets_scale_pow12 n_max
-    have hF_pos : 0 < SuccinctWhp.numBucketsWhp n_max := Nat.two_pow_pos _
-    have hL_pos : 0 < slabScale n_max := slabScale_pos n_max
-    unfold deltaFac
-    refine (Nat.div_lt_iff_lt_mul (by positivity : 0 < SuccinctWhp.numBucketsWhp n_max *
-      (8 * (slabScale n_max) ^ 2))).mpr ?_
-    nlinarith [show 0 < SuccinctWhp.numBucketsWhp n_max * (slabScale n_max) ^ 2 by positivity]
-  have h3L10_le : cubbySize n_max + 5 * deltaFac n_max + 1 ≤
-      cubbiesPerFac n_max * cubbySize n_max := by
-    have h12 : (slabScale n_max) ^ 12 ≤ 2 * (cubbiesPerFac n_max * cubbySize n_max) := by
-      rw [hK_eq]
-      calc (slabScale n_max) ^ 12 = (slabScale n_max) ^ 6 * (slabScale n_max) ^ 6 := by ring
-        _ ≤ (2 * cubbiesPerFac n_max) * (slabScale n_max) ^ 6 :=
-          Nat.mul_le_mul_right _ (by omega)
-        _ = 2 * (cubbiesPerFac n_max * (slabScale n_max) ^ 6) := by ring
-    have h10_12 : 22 * (slabScale n_max) ^ 10 ≤ (slabScale n_max) ^ 12 := by
-      have hL2 : 22 ≤ (slabScale n_max) ^ 2 := by nlinarith
-      calc 22 * (slabScale n_max) ^ 10 ≤ (slabScale n_max) ^ 2 * (slabScale n_max) ^ 10 :=
-            Nat.mul_le_mul_right _ hL2
-        _ = (slabScale n_max) ^ 12 := by ring
-    have h6_10 : cubbySize n_max + 6 ≤ (slabScale n_max) ^ 10 := by
-      rw [hK_eq]
-      have hL4 : 2 ≤ (slabScale n_max) ^ 4 :=
-        (by norm_num : 2 ≤ 64000000000000000000).trans
-          (hL64.trans (Nat.le_self_pow (by decide : 4 ≠ 0) _))
-      have hL6 : 6 ≤ (slabScale n_max) ^ 6 :=
-        (by norm_num : 6 ≤ 64000000000000000000).trans
-          (hL64.trans (Nat.le_self_pow (by decide : 6 ≠ 0) _))
-      calc (slabScale n_max) ^ 6 + 6
-          ≤ (slabScale n_max) ^ 6 + (slabScale n_max) ^ 6 := Nat.add_le_add_left hL6 _
-        _ = (slabScale n_max) ^ 6 * 2 := by ring
-        _ ≤ (slabScale n_max) ^ 6 * (slabScale n_max) ^ 4 := Nat.mul_le_mul_left _ hL4
-        _ = (slabScale n_max) ^ 10 := by ring
-    omega
-  exact ⟨hcf_rem, h3L10_le, deltaCub_add_one_le_cubbySize hth⟩
-
-/-- Under `FacConc` and `CubbyConc` for `#S ≤ n_max`, every Zone-1 cubby receives at most
-`3 * cubbySize n_max` items. -/
-theorem cubbyLoad_le_three_of_conc {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
-    (θ : KickSeedPrefix c U n_max 32) (S : Finset (Fin U)) (hS : #S ≤ n_max)
-    (hfac : FacConc n_max #S (facLoad c U n_max θ S))
-    (hcub : CubbyConc n_max (facLoad c U n_max θ S) (cubbyLoad c U n_max θ S))
-    (f : Fin (SuccinctWhp.numBucketsWhp n_max)) (cl : Fin (cubbiesPerFac n_max)) :
-    cubbyLoad c U n_max θ S f cl ≤ 3 * cubbySize n_max := by
-  have hcf_pos : 0 < cubbiesPerFac n_max := Nat.zero_lt_of_lt (cubbiesPerFac_bounds hth)
-  obtain ⟨hcf_rem, h3L10_le, hdel_le⟩ := cubbySize_add_deltaFac_le_two_mul hth
-  have hf1 : facLoad c U n_max θ S f ≤
-      n_max / SuccinctWhp.numBucketsWhp n_max + deltaFac n_max + 1 :=
-    (hfac f).1.trans (Nat.add_le_add_right (Nat.add_le_add_right (Nat.div_le_div_right hS) _) 1)
-  have h2k : 2 * (cubbiesPerFac n_max * cubbySize n_max) =
-      cubbiesPerFac n_max * (2 * cubbySize n_max) := by ring
-  have hdiv : facLoad c U n_max θ S f / cubbiesPerFac n_max ≤ 2 * cubbySize n_max :=
-    (Nat.div_le_iff_le_mul_add_pred hcf_pos).mpr (by omega)
-  have hc := (hcub f cl).1
-  omega
-
-private theorem toOuterMeasure_facOrCubbyBad_le {c U n_max : ℕ} (hth : kickThreshold c ≤ n_max)
-    (S : Finset (Fin U)) (hS : #S ≤ n_max) :
-    (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
-      ({θ | ¬ FacConc n_max #S (facLoad c U n_max θ S)} ∪
-        {θ | FacConc n_max #S (facLoad c U n_max θ S) ∧
-          ¬ CubbyConc n_max (facLoad c U n_max θ S) (cubbyLoad c U n_max θ S)}) ≤
-      1 / (32 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
-  refine (MeasureTheory.measure_union_le _ _).trans ?_
-  refine (add_le_add (toOuterMeasure_not_facConc_le hth S hS)
-    (toOuterMeasure_facConc_and_not_cubbyConc_le hth S hS)).trans_eq ?_
-  rw [show (64 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) =
-      2 * (32 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) by ring,
-    one_div, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
-    ← two_mul, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
-
-/-- **High-probability `6 * cubbySize` load bound for any `#Z_pot ≤ 2 * n_max`**: splitting
-`Z_pot = Z_a ∪ Z_b` (`#Z_a ≤ n_max`, `#Z_b ≤ n_max`), every Zone-1 cubby receives at most
-`6 * cubbySize n_max` items outside `1 / (16 * n_max ^ (cEff c + 3))`. -/
-theorem toOuterMeasure_cubbyLoad_gt_six_le {c U n_max : ℕ}
-    (hth : kickThreshold c ≤ n_max) (Z_pot : Finset (Fin U)) (hZ : #Z_pot ≤ 2 * n_max) :
-    (PMF.uniformOfFintype (KickSeedPrefix c U n_max 32)).toOuterMeasure
-      {θ | ¬ ∀ f cl, cubbyLoad c U n_max θ Z_pot f cl ≤ 6 * cubbySize n_max} ≤
-      1 / (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) := by
-  classical
-  let L_pot := Z_pot.toList
-  let Z_a : Finset (Fin U) := (L_pot.take n_max).toFinset
-  let Z_b : Finset (Fin U) := (L_pot.drop n_max).toFinset
-  have hlen_L : L_pot.length ≤ 2 * n_max := Z_pot.length_toList.trans_le hZ
-  have hZa : #Z_a ≤ n_max := (List.toFinset_card_le _).trans (List.length_take_le _ _)
-  have hZb : #Z_b ≤ n_max := (List.toFinset_card_le _).trans (by
-    rw [List.length_drop]
-    omega)
-  have hunion : Z_pot ⊆ Z_a ∪ Z_b := fun u hu => by
-    have hm : u ∈ L_pot := Finset.mem_toList.mpr hu
-    rw [← List.take_append_drop n_max L_pot, List.mem_append] at hm
-    rcases hm with h1 | h2
-    · exact Finset.mem_union_left _ (List.mem_toFinset.mpr h1)
-    · exact Finset.mem_union_right _ (List.mem_toFinset.mpr h2)
-  let Bad (S : Finset (Fin U)) : Set (KickSeedPrefix c U n_max 32) :=
-    {θ | ¬ FacConc n_max #S (facLoad c U n_max θ S)} ∪
-    {θ | FacConc n_max #S (facLoad c U n_max θ S) ∧
-      ¬ CubbyConc n_max (facLoad c U n_max θ S) (cubbyLoad c U n_max θ S)}
-  have hsub : {θ : KickSeedPrefix c U n_max 32 |
-      ¬ ∀ f cl, cubbyLoad c U n_max θ Z_pot f cl ≤ 6 * cubbySize n_max} ⊆ Bad Z_a ∪ Bad Z_b := by
-    intro θ hnot
-    by_contra hnone
-    apply hnot
-    intro f cl
-    have hc_of (S : Finset (Fin U)) (hS : #S ≤ n_max) (hnotB : θ ∉ Bad S) :
-        cubbyLoad c U n_max θ S f cl ≤ 3 * cubbySize n_max := by
-      have hfac : FacConc n_max #S (facLoad c U n_max θ S) := not_not.mp fun h => hnotB (Or.inl h)
-      have hcub : CubbyConc n_max (facLoad c U n_max θ S) (cubbyLoad c U n_max θ S) :=
-        not_not.mp fun h => hnotB (Or.inr ⟨hfac, h⟩)
-      exact cubbyLoad_le_three_of_conc hth θ S hS hfac hcub f cl
-    have ha := hc_of Z_a hZa fun h => hnone (Or.inl h)
-    have hb := hc_of Z_b hZb fun h => hnone (Or.inr h)
-    have hle : cubbyLoad c U n_max θ Z_pot f cl ≤
-        cubbyLoad c U n_max θ Z_a f cl + cubbyLoad c U n_max θ Z_b f cl :=
-      (Finset.card_le_card fun u hu => by
-        obtain ⟨huZ, hf, hcl⟩ := Finset.mem_filter.mp hu
-        rcases Finset.mem_union.mp (hunion huZ) with h1 | h2
-        · exact Finset.mem_union_left _ (Finset.mem_filter.mpr ⟨h1, hf, hcl⟩)
-        · exact Finset.mem_union_right _ (Finset.mem_filter.mpr ⟨h2, hf, hcl⟩)).trans
-        (Finset.card_union_le _ _)
-    omega
-  refine (MeasureTheory.measure_mono hsub).trans ((MeasureTheory.measure_union_le _ _).trans ?_)
-  refine (add_le_add (toOuterMeasure_facOrCubbyBad_le hth Z_a hZa)
-    (toOuterMeasure_facOrCubbyBad_le hth Z_b hZb)).trans_eq ?_
-  rw [show (32 : ℝ≥0∞) * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3) =
-      2 * (16 * (n_max : ℝ≥0∞) ^ (SuccinctWhp.cEff c + 3)) by ring,
     one_div, ENNReal.mul_inv (Or.inl (by norm_num)) (Or.inl (by norm_num)),
     ← two_mul, ← mul_assoc, ENNReal.mul_inv_cancel (by norm_num) (by norm_num), one_mul, one_div]
 

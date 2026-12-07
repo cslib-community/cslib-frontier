@@ -496,7 +496,7 @@ end UniformOracleCircuitFamily
 
 /-- Right-shift the first `ℓ` qubits into positions `1 .. ℓ`, moving wire `ℓ` (initially `0`) into
 wire `0`. -/
-private def shiftInputRightCodes (ℓ : ℕ) : List GateCode :=
+def shiftInputRightCodes (ℓ : ℕ) : List GateCode :=
   (List.range ℓ).reverse.flatMap fun i => swapWireCodes i (i + 1)
 
 private theorem shiftInputRightCodes_zero : shiftInputRightCodes 0 = [] := rfl
@@ -505,7 +505,8 @@ private theorem shiftInputRightCodes_succ (k : ℕ) :
     shiftInputRightCodes (k + 1) = swapWireCodes k (k + 1) ++ shiftInputRightCodes k := by
   simp [shiftInputRightCodes, List.range_succ]
 
-private theorem isClassical_shiftInputRightCodes {ℓ W : ℕ} (hW : ℓ + 1 ≤ W) :
+/-- `shiftInputRightCodes ℓ` is a well-formed classical circuit on any `W ≥ ℓ + 1` qubits. -/
+theorem isClassical_shiftInputRightCodes {ℓ W : ℕ} (hW : ℓ + 1 ≤ W) :
     IsClassical W (shiftInputRightCodes ℓ) := by
   induction ℓ with
   | zero => intro _ h; simp [shiftInputRightCodes_zero] at h
@@ -547,7 +548,9 @@ private theorem readBit_classicalRun_shiftInputRightCodes {ℓ W : ℕ} (hW : �
     · exact (hlt j hjk).trans (hYne j (by omega) (by omega))
     · exact (hgt (j + 1) (by omega)).trans hYk1
 
-private theorem classicalRun_shiftInputRightCodes_inputState {W : ℕ} (x : List Bool)
+/-- Running `shiftInputRightCodes x.length` on `inputState W x` shifts `x` right by one qubit,
+producing `inputState W (false :: x)`. -/
+theorem classicalRun_shiftInputRightCodes_inputState {W : ℕ} (x : List Bool)
     (hW : x.length + 1 ≤ W) :
     classicalRun (shiftInputRightCodes x.length) (inputState W x) =
       inputState W (false :: x) := by
@@ -565,7 +568,8 @@ private theorem classicalRun_shiftInputRightCodes_inputState {W : ℕ} (x : List
     · rw [hgt (j + 1) (by omega), readBit_inputState_of_le (by omega),
         readBit_inputState_of_le (by simp; omega)]
 
-private theorem computableInPolyTime_shiftInputRightCodes :
+/-- `shiftInputRightCodes` is computable in polynomial time from `ℓ` in unary. -/
+@[fun_prop] theorem computableInPolyTime_shiftInputRightCodes :
     ComputableInPolyTime shiftInputRightCodes encUnary (encList encGateCode) := by
   unfold shiftInputRightCodes swapWireCodes
   fun_prop

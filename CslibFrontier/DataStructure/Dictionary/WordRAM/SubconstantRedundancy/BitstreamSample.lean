@@ -441,8 +441,9 @@ private theorem sampleBitsLoop_valid_and_wf {w totalBits : ℕ} {env : SampleBit
     have hstep_wf (c : Fin (env.oneConst + 1)) :
         Memory.WellFormed w
           { mem := writeBitsAt env.streamBase bitOff₀ 1 env.w s₀.mem c.val,
-            frontier := s₀.frontier } :=
-      ⟨hwf₀.frontier_fits, hw_eq.symm ▸ writeBitsAt_lt_two_pow hw_pos hwf₀.mem_fits c.val⟩
+            frontier := s₀.frontier } := by
+      rw [hw_eq]
+      exact hwf₀.writeBitsAt hw_pos c.val
     refine ⟨?_, ?_⟩
     · dsimp only [sampleBitsLoop]
       refine StateTransitionSpec.DemonicValid.bind hdv_step fun b₁ s₁ _ hrun₁ => ?_
