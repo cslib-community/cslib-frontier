@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.Oracle.EvalPure
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 public import CslibFrontier.Probability.PMF
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
-import CslibFrontier.Languages.Probabilistic.QueryCount.Scale
 import CslibFrontier.Languages.Probabilistic.QueryCount.Sum
 import CslibFrontier.Probability.PMF.ToReal
 import CslibFrontier.Probability.PMF.Uniform
@@ -215,13 +214,10 @@ theorem isCostBounded_vanishingReedSolomonRandomCheck (α : ι → F) (H : Finse
     IsCostBounded (Sum.elim coinPrice (fun _ => queryPrice))
       (vanishingReedSolomonRandomCheck α H r l coordinate checkQuotient)
       (max r l * coinPrice 1 + (q + 2) * queryPrice) := by
-  rw [vanishingReedSolomonRandomCheck, ProbOracleComp.sample_eq_liftLeft]
-  refine ((BitString.isCostBounded_sampleList coinPrice (max r l)).liftLeft
-    fun _ => le_rfl).bind fun tape => ?_
-  have h := isQueryBounded_vanishingReedSolomonOracleCheck α H (fun t => coordinate (t.take l))
-    (fun t => checkQuotient (t.take r)) tape (hq (tape.take r))
-  exact (h.isCostBounded_mul_of_forall_le (cost := fun _ => queryPrice)
-    fun _ => le_rfl).liftRight fun _ => le_rfl
+  exact ProbOracleComp.isCostBounded_sampleList_bind_liftRight (max r l)
+    (fun tape => isQueryBounded_vanishingReedSolomonOracleCheck α H
+      (fun t => coordinate (t.take l)) (fun t => checkQuotient (t.take r)) tape (hq (tape.take r)))
+    coinPrice queryPrice
 
 /-- For fixed word, quotient, and proof replies, the sampled program has the law of applying the
 Boolean check to the two prefixes of one uniform tape. -/

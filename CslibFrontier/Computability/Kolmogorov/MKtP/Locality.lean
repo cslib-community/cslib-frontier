@@ -155,11 +155,13 @@ length `N`,
 - at most `S N = N ^ (1 + o(1))` leaves, parities and constants.
 
 The source states this for the promise problem `MKtP[n ^ c, 2 n ^ c]` with `N = 2 ^ n`, with
-`N ^ 1.01` gates: take `s N = (log₂ N) ^ c` and shrink the sets of yes- and no-instances
-(`OracleModel.LocalClass.anti`). Each parity gate is a leaf of the formula, so the gates of the
-circuit (parities, oracle gates and the conjunction) are at most the leaves plus the oracle gates
-plus one. The arguments of an oracle gate are parities and constants. One oracle language serves
-all lengths, and no bound on its complexity is claimed. -/
+`N ^ 1.01` gates. Here `levinKt` uses binary programs encoding the machine and its input, and the
+ceiling of the base-two log of the described multi-tape machine's steps. Take `s N = (log₂ N) ^ c`
+and shrink the set of no-instances (`OracleModel.LocalClass.anti`) for the gap in this model.
+The circuit gates are at
+most the leaves plus the oracle gates plus one, giving the source's gate bound at all sufficiently
+large lengths. The arguments of an oracle gate are parities and constants, and one unrestricted
+oracle language serves all lengths. -/
 theorem localAndXorClass_MKtPAt {s : ℕ → ℕ}
     (hs : ∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (s N : ℝ) ≤ (N : ℝ) ^ ε) :
     ∃ S : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (S N : ℝ) ≤ (N : ℝ) ^ (1 + ε)) ∧

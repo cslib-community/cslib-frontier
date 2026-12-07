@@ -18,11 +18,13 @@ import CslibFrontier.Languages.Probabilistic.Oracle.Simulation.Terminal
 import CslibFrontier.Languages.Probabilistic.Oracle.Substitution.RunWith
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Support
+import CslibFrontier.Languages.Probabilistic.UniformNat
 public import CslibFrontier.Languages.Probabilistic.Vector
 import CslibFrontier.Languages.Probabilistic.Vector.Perm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.DensityBounds
 import CslibFrontier.Probability.PMF.UniformPoint
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # The multi-key MAC verification game
@@ -48,6 +50,8 @@ guessing argument of part (b). Guessing that slot costs precisely the number of 
 * `Cslib.Crypto.multiKeyVqFirstWinExperiment`: record the first winning slot, if any.
 * `Cslib.Crypto.multiKeyVqToSingleForger`: choose the forwarded slot uniformly and sample
   the other keys independently, stopping at the first fresh accepted verification.
+* `Cslib.Crypto.multiKeyVqToSingleDyadicForger`: draw a slot using a bounded number of fair
+  bits, returning immediately when the draw is outside the slot range.
 * `Cslib.Crypto.multiKeyVqForgeExperimentWithSetup`: let the adversary choose a positive
   key count and its continuation before generating keys.
 * `Cslib.Crypto.multiKeyVqToSingleForgerWithSetup`: run the same setup in a single-key reduction.
@@ -62,6 +66,8 @@ guessing argument of part (b). Guessing that slot costs precisely the number of 
   an independent uniform guess of the first winning slot.
 * `Cslib.Crypto.multiKeyVqForgeExperiment_eq_mul_single`: the multi-key win probability is
   the number of slots times the stopping reduction's win probability.
+* `Cslib.Crypto.multiKeyVqForgeExperiment_eq_mul_singleDyadic`: the corresponding exact law
+  with the power-of-two sampling range as the factor.
 * `Cslib.Crypto.isCostBounded_multiKeyVqToSingleForger`: the reduction preserves pathwise
   budgets for weighted signing and verification calls.
 * `Cslib.Crypto.multiKeyVqForgeExperimentWithSetup_le_mul_single`: a cap on the chosen key
@@ -501,6 +507,77 @@ theorem multiKeyVqForgeExperiment_eq_mul_single {K M Tag : Type} [Inhabited Tag]
   simpa only [ENNReal.toReal_mul, ENNReal.toReal_natCast] using
     congrArg ENNReal.toReal
       (multiKeyVqForgeExperiment_mass_eq_mul_single keyGen sign verify A)
+
+/-- Use fair bits to guess one of the `count + 1` slots, padding the range to
+`Probability.dyadicSize count`. A padding index returns before drawing keys or making queries.
+Valid indices use the same first-win router as `multiKeyVqToSingleForger`. -/
+noncomputable def multiKeyVqToSingleDyadicForger {K M Tag : Type} [Inhabited Tag]
+    [DecidableEq M] [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K)
+    (sign : K → M → ProbComp Tag) (verify : K → M → Tag → Bool)
+    (A : ProbOracleComp (forgeVqSpec (Fin (count + 1) × M) Tag) Unit) :
+    ProbOracleComp (forgeVqSpec M Tag) Unit := do
+  let index ← ProbOracleComp.sample (ProbComp.sampleDyadicIndex count)
+  if valid : index < count + 1 then
+    let localKeys ← ProbOracleComp.sample (OracleComp.replicateFin count keyGen)
+    firstWinSlotForger ⟨index, valid⟩ localKeys sign verify A
+  else
+    return ()
+
+/-- The fair-coin first-win reduction has exact loss `Probability.dyadicSize count`, where
+`count + 1` is the number of keys. The padded range has size between `count + 1` and
+`2 * (count + 1)`. This is the probability step for the bounded-randomness variant of
+[BonehShoup2023], Exercise 6.3(b), in Lean's total-reply game. -/
+theorem multiKeyVqForgeExperiment_eq_mul_singleDyadic {K M Tag : Type} [Inhabited Tag]
+    [DecidableEq M] [DecidableEq Tag] {count : ℕ} (keyGen : ProbComp K)
+    (sign : K → M → ProbComp Tag) (verify : K → M → Tag → Bool)
+    (A : ProbOracleComp (forgeVqSpec (Fin (count + 1) × M) Tag) Unit) :
+    (multiKeyVqForgeExperiment keyGen sign verify A).eval true =
+      (Probability.dyadicSize count : ℝ≥0∞) *
+        (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
+          (fun () => multiKeyVqToSingleDyadicForger keyGen sign verify A)).eval true := by
+  let padded : Fin (count + 1) → Fin (Probability.dyadicSize count) :=
+    Fin.castLE (Nat.succ_le_of_lt (Probability.lt_dyadicSize count))
+  let μ := (multiKeyVqFirstWinExperiment keyGen sign verify A).eval
+  have hLaw :
+      (vqForgeExperiment (((), ·) <$> keyGen) (Signer.ofSign sign) (fun () => verify)
+        (fun () => multiKeyVqToSingleDyadicForger keyGen sign verify A)).eval =
+        (Probability.PMF.uniformOfFintype (Fin (Probability.dyadicSize count))).bind fun guess =>
+          μ.map (fun winner => decide (winner.map padded = some guess)) := by
+    simp only [multiKeyVqToSingleDyadicForger, vqForgeExperimentWithFreshness, pmf_norm,
+      ProbOracleComp.eval_runState, ProbOracleComp.runWith_sample_bind,
+      ProbComp.eval_sampleDyadicIndex]
+    pmf_swap with guess
+    by_cases valid : guess.val < count + 1
+    · have heq : (fun winner => decide (winner.map padded = some guess)) =
+          fun winner => decide (winner = some (⟨guess.val, valid⟩ : Fin (count + 1))) := by
+        funext winner
+        cases winner <;> simp [padded, Fin.ext_iff]
+      rw [heq, ← eval_vqForgeExperiment_firstWinSlotForger]
+      simp only [valid, dite_true, vqForgeExperimentWithFreshness, pmf_norm,
+        ProbOracleComp.eval_runState,
+        ProbOracleComp.runWith_sample_bind]
+    · have hfalse : (fun winner => decide (winner.map padded = some guess)) =
+          (fun _ : Option (Fin (count + 1)) => false) := by
+        funext winner
+        apply decide_eq_false
+        cases winner with
+        | none => simp
+        | some i =>
+          intro h
+          have hi : i.val = guess.val := congrArg Fin.val (Option.some.inj h)
+          exact valid (hi ▸ i.isLt)
+      rw [hfalse]
+      change _ = μ.map (Function.const _ false)
+      rw [PMF.map_const]
+      simp [valid, pmf_norm]
+  rw [← eval_multiKeyVqFirstWinExperiment_isSome, hLaw]
+  have hmatch (guess : Fin (Probability.dyadicSize count)) (winner : Option (Fin (count + 1))) :
+      (winner.isSome && decide (padded (winner.getD 0) = guess)) =
+        decide (winner.map padded = some guess) := by
+    cases winner <;> simp
+  simpa only [PMF.map_comp, Function.comp_def, hmatch, Fintype.card_fin] using
+    Probability.PMF.map_fst_apply_true_eq_card_mul_uniform_guess
+      (μ.map fun winner => (winner.isSome, padded (winner.getD 0)))
 
 /-! ### Adversary-chosen key counts -/
 

@@ -16,6 +16,7 @@ import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
 import CslibFrontier.Foundations.Data.Nat.Radix
 import CslibFrontier.Tactic.Realize
+import CslibFrontier.Tactic.StrideOmega
 
 /-!
 # Leaf Minimap Relocation Loop and Atomic Key Replacement on the Word RAM
@@ -36,7 +37,8 @@ records, and Word-RAM realizations are original formalization infrastructure ove
 
 ## Main definitions
 
-* `evalRelocStep`, `evalRelocOps`: pure relocation micro-instruction interpreter.
+* `evalRelocStep`, `encodeRelocOp`, `decodeRelocOp`, `evalRelocOps`: pure relocation
+  micro-instruction encoding, decoding, and interpreter.
 * `MinimapReplaceLayout`, `mmTransMetaOff`, `mmRelocOff`, `mmTablesEndOff`,
   `MinimapTransRep`, `MinimapReplaceCtx`: transition/relocation table layout, offsets, invariant,
   and bundled leaf-replacement context.
@@ -49,6 +51,9 @@ records, and Word-RAM realizations are original formalization infrastructure ove
 
 ## Main results
 
+* `decode_encodeRelocOp`, `encodeRelocOp_lt`, `evalRelocOps_congr_code`,
+  `evalRelocOps_succ_right`, `evalRelocOps_add`, `evalRelocOps_snoc`: relocation bytecode
+  roundtrip, range bound, and `evalRelocOps` composition laws.
 * `MinimapTransRep.congr`: frame congruence for shared transition and relocation tables.
 * `realizes_minimapRelocLoop`, `minimapRelocLoop_framedTriple` (`≤ 14 * numOps`),
   `iterationSafe_minimapRelocLoop`: relocation loop safety, framing, and uniform `Realizes .exact`
@@ -84,14 +89,44 @@ open Finset
   if op = 0 then (Function.update st.1 dst (st.1 src), st.2)
   else if op = 1 then (st.1, st.1 src) else (Function.update st.1 dst st.2, st.2)
 
+/-- Encoded relocation micro-instruction `op + 4 * (src + n' * dst)`. -/
+@[expose] def encodeRelocOp (n' op src dst : ℕ) : ℕ := op + 4 * (src + n' * dst)
+
+/-- Decodes a relocation micro-instruction `raw` into `(op, src, dst)`. -/
+@[expose] def decodeRelocOp (n' raw : ℕ) : ℕ × ℕ × ℕ :=
+  (raw % 4, (raw / 4) % n', (raw / 4) / n')
+
+/-- `decodeRelocOp` is a left inverse of `encodeRelocOp` for valid `op < 4` and `src < n'`. -/
+theorem decode_encodeRelocOp {n' op src dst : ℕ} (hop : op < 4) (hsrc : src < n') :
+    decodeRelocOp n' (encodeRelocOp n' op src dst) = (op, src, dst) := by
+  have hn_pos := Nat.zero_lt_of_lt hsrc
+  have h1 : encodeRelocOp n' op src dst % 4 = op := by
+    rw [encodeRelocOp, Nat.mul_comm 4, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hop]
+  have h2 : encodeRelocOp n' op src dst / 4 = src + n' * dst := by
+    rw [encodeRelocOp, Nat.mul_comm 4, Nat.add_mul_div_right _ _ (by omega),
+      Nat.div_eq_zero_iff.mpr (.inr hop), zero_add]
+  dsimp only [decodeRelocOp]
+  refine Prod.ext h1 (Prod.ext ?_ ?_)
+  · rw [h2, Nat.mul_comm n', Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt hsrc]
+  · rw [h2, Nat.mul_comm n', Nat.add_mul_div_right _ _ hn_pos,
+      Nat.div_eq_zero_iff.mpr (.inr hsrc), zero_add]
+
+/-- Range bound for `encodeRelocOp` when `op < 4`, `src < n'`, and `dst < n'`. -/
+theorem encodeRelocOp_lt {n' op src dst : ℕ} (hop : op < 4)
+    (hsrc : src < n') (hdst : dst < n') :
+    encodeRelocOp n' op src dst < 4 * n' * n' := by
+  have hmul := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := n') hdst
+  rw [Nat.mul_comm dst n'] at hmul
+  rw [encodeRelocOp, Nat.mul_assoc]
+  omega
+
 /-- Pure interpreter running `fuel` encoded micro-instructions `op + 4 * (src + n' * dst)`. -/
 @[expose] def evalRelocOps {α : Type*} (n' : ℕ) (code : ℕ → ℕ) :
     ℕ → ℕ → (ℕ → α) × α → (ℕ → α) × α
   | 0, _, st => st
   | fuel + 1, idx, st =>
-    let raw := code idx
-    evalRelocOps n' code fuel (idx + 1)
-      (evalRelocStep (raw % 4) ((raw / 4) % n') ((raw / 4) / n') st)
+    let (op, src, dst) := decodeRelocOp n' (code idx)
+    evalRelocOps n' code fuel (idx + 1) (evalRelocStep op src dst st)
 
 /-- Bit-width and offset parameters for the shared transition and relocation sub-tables extending
 `MinimapEnv`. -/
@@ -177,7 +212,9 @@ structure MinimapTransRep (e : MinimapEnv) (l : MinimapReplaceLayout)
             slots₀ (DynamicMatching.matching scheme S.val S.property.le
               ⟨a, mem_of_mem_erase ha_er⟩).val)
 
-private theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ → ℕ} :
+/-- Two relocation code arrays that agree on `[idx, idx + k)` evaluate identically under
+`evalRelocOps`. -/
+theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ → ℕ} :
     ∀ (k idx : ℕ) (st : (ℕ → α) × α), (∀ t < k, c₁ (idx + t) = c₂ (idx + t)) →
       evalRelocOps n' c₁ k idx st = evalRelocOps n' c₂ k idx st
   | 0, _, _, _ => rfl
@@ -186,6 +223,38 @@ private theorem evalRelocOps_congr_code {α : Type*} {n' : ℕ} {c₁ c₂ : ℕ
     rw [show c₁ idx = c₂ idx from by simpa using h 0 (Nat.zero_lt_succ k)]
     exact evalRelocOps_congr_code k (idx + 1) _ fun t ht => by
       simpa only [show idx + (t + 1) = (idx + 1) + t by omega] using h (t + 1) (Nat.succ_lt_succ ht)
+
+/-- Running `k₁ + k₂` relocation instructions splits sequentially at `k₁`. -/
+theorem evalRelocOps_add {α : Type*} (n' : ℕ) (code : ℕ → ℕ) :
+    ∀ (k₁ k₂ idx : ℕ) (st : (ℕ → α) × α),
+      evalRelocOps n' code (k₁ + k₂) idx st =
+        evalRelocOps n' code k₂ (idx + k₁) (evalRelocOps n' code k₁ idx st)
+  | 0, k₂, idx, st => by simp [evalRelocOps]
+  | k₁ + 1, k₂, idx, st => by
+    rw [Nat.add_right_comm k₁ 1 k₂]
+    dsimp only [evalRelocOps, decodeRelocOp]
+    rw [evalRelocOps_add n' code k₁ k₂ (idx + 1), Nat.add_right_comm idx 1 k₁, Nat.add_assoc]
+
+/-- Running `k + 1` instructions steps `evalRelocStep` after the first `k` instructions. -/
+theorem evalRelocOps_succ_right {α : Type*} (n' : ℕ) (code : ℕ → ℕ) (k idx : ℕ)
+    (st : (ℕ → α) × α) :
+    evalRelocOps n' code (k + 1) idx st =
+      let (op, src, dst) := decodeRelocOp n' (code (idx + k))
+      evalRelocStep op src dst (evalRelocOps n' code k idx st) := by
+  rw [evalRelocOps_add]
+  rfl
+
+/-- Appending an encoded micro-instruction at index `numOps` applies one `evalRelocStep`. -/
+theorem evalRelocOps_snoc {α : Type*} {n' numOps op src dst : ℕ}
+    (hop : op < 4) (hsrc : src < n') (code : ℕ → ℕ) (st₀ : (ℕ → α) × α) :
+    let code' := Function.update code numOps (encodeRelocOp n' op src dst)
+    evalRelocOps n' code' (numOps + 1) 0 st₀ =
+      evalRelocStep op src dst (evalRelocOps n' code numOps 0 st₀) := by
+  intro code'
+  rw [evalRelocOps_succ_right, zero_add,
+    evalRelocOps_congr_code numOps 0 st₀ (fun t ht => Function.update_of_ne (by omega) _ _)]
+  dsimp only [code']
+  rw [Function.update_self, decode_encodeRelocOp hop hsrc]
 
 /-- `MinimapTransRep` depends only on bits inside `[mmLookupEndOff e, mmTablesEndOff e l)`. -/
 theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
@@ -205,7 +274,7 @@ theorem MinimapTransRep.congr {e : MinimapEnv} {l : MinimapReplaceLayout}
       (h3 : off₀ + count * width ≤ mmTablesEndOff e l) :
       readBitsAt e.streamBase (off₀ + idx * width) width e.w mem' =
         readBitsAt e.streamBase (off₀ + idx * width) width e.w mem := by
-    have := Nat.succ_mul idx width ▸ Nat.mul_le_mul_right width h2
+    have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := width) h2
     exact heq _ _ (by omega) (by omega)
   refine { h with trans_eq := fun subIdx rOld xNew hxNew => ?_ }
   have hrow : (subIdx.val * e.nLeaf + rOld.val) * e.uLeaf + xNew.val <
@@ -272,7 +341,7 @@ instance : WordEncoding MinimapReplaceCtx := ⟨21, encMinimapReplaceCtx⟩
 private theorem slot_off_bd {slotsBitOff idx n' mSp totalBits : ℕ} (hi : idx < n')
     (hbd : slotsBitOff + n' * mSp ≤ totalBits) :
     slotsBitOff + idx * mSp + mSp ≤ totalBits := by
-  have := Nat.succ_mul idx mSp ▸ Nat.mul_le_mul_right mSp hi
+  have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mSp) hi
   omega
 
 private theorem pack2_lt {K a b A B : ℕ} (hA : A < K ^ a) (hB : B < K ^ b) :
@@ -645,9 +714,8 @@ private theorem reloc_entry_bd {a : RelocArgs} {idx totalBits : ℕ} (hidx : idx
     (hbd : a.relocOff + (a.row * (2 * a.nLeaf) + 2 * a.nLeaf) * (2 + 2 * a.slotBits) ≤ totalBits) :
     a.relocOff + (a.row * (2 * a.nLeaf) + idx) * (2 + 2 * a.slotBits) + (2 + 2 * a.slotBits) ≤
       totalBits := by
-  have h1 : a.row * (2 * a.nLeaf) + idx + 1 ≤ a.row * (2 * a.nLeaf) + 2 * a.nLeaf := by omega
-  have h2 := Nat.succ_mul (a.row * (2 * a.nLeaf) + idx) (2 + 2 * a.slotBits) ▸
-    Nat.mul_le_mul_right (2 + 2 * a.slotBits) h1
+  have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 + 2 * a.slotBits)
+    (show a.row * (2 * a.nLeaf) + idx < a.row * (2 * a.nLeaf) + 2 * a.nLeaf by omega)
   omega
 
 private theorem reloc_disj_slots {a : RelocArgs} {idx : ℕ} (hidx : idx < 2 * a.nLeaf)
@@ -729,17 +797,6 @@ theorem realizes_minimapRelocLoop :
       simp only [pure_bind, memoryCost_bind', memoryCost_readBitsAtGenProg]
       omega
 
-private theorem evalRelocOps_succ_right {α : Type*} (n' : ℕ) (code : ℕ → ℕ) (k idx : ℕ)
-    (st : (ℕ → α) × α) :
-    evalRelocOps n' code (k + 1) idx st =
-      let raw := code (idx + k)
-      evalRelocStep (raw % 4) ((raw / 4) % n') ((raw / 4) / n')
-        (evalRelocOps n' code k idx st) := by
-  induction k generalizing idx st with
-  | zero => simp [evalRelocOps]
-  | succ k ih =>
-    rw [evalRelocOps, ih, evalRelocOps, show idx + 1 + k = idx + (k + 1) by omega]
-
 private theorem relocSlot_write_update {base slotsBitOff mSp w n' dst mLo mHi : ℕ}
     {mem : ℕ → ℕ} (hw : 0 < w) (hdst : dst < n')
     (hlo : mLo < 2 ^ min mSp w) (hhi : mHi < 2 ^ (mSp - w)) :
@@ -763,10 +820,10 @@ private theorem relocSlot_write_update {base slotsBitOff mSp w n' dst mLo mHi : 
         slotsBitOff + b * mSp + mSp ≤ slotsBitOff + dst * mSp := by
       rcases lt_or_gt_of_ne hbd with hlt | hgt
       · right
-        have := Nat.succ_mul b mSp ▸ Nat.mul_le_mul_right mSp hlt
+        have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mSp) hlt
         omega
       · left
-        have := Nat.succ_mul dst mSp ▸ Nat.mul_le_mul_right mSp hgt
+        have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := mSp) hgt
         omega
     dsimp only [mem', readLeafSlotVal]
     rw [readLeafSlot_writeLeafSlot_of_disjoint hw hdisj]
@@ -900,7 +957,7 @@ private theorem minimapRelocLoop_core {w totalBits numOps : ℕ} {a : RelocArgs}
         le_rfl fun st' t' ⟨hi', hlo', hhi', hfr', hwf', hbits', hsl', hreg'⟩ => ?_
       refine ⟨hidx ▸ hi', hlo', hhi', hfr', hwf', hbits', fun b hb => ?_, ?_⟩
       · rw [hsl' b hb, evalRelocOps_succ_right, zero_add, hidx]
-        dsimp only [evalRelocStep]
+        dsimp only [decodeRelocOp, evalRelocStep]
         split_ifs <;> dsimp only
         · by_cases hbd : b = (code₀ k / 4) / a.nLeaf
           · subst hbd
@@ -912,7 +969,7 @@ private theorem minimapRelocLoop_core {w totalBits numOps : ℕ} {a : RelocArgs}
             rw [Function.update_self, Function.update_self, hreg]
           · rw [Function.update_of_ne hbd, Function.update_of_ne hbd, hsl b hb]
       · rw [hreg', evalRelocOps_succ_right, zero_add, hidx]
-        dsimp only [evalRelocStep]
+        dsimp only [decodeRelocOp, evalRelocStep]
         split_ifs <;> dsimp only
         · exact hreg
         · exact hsl _ hsrc
@@ -1109,8 +1166,8 @@ private theorem trans_row_offs_lt {totalBits subIdx rOld xNew : ℕ} {e : Minima
     dsimp only [row]
     rw [Nat.mul_comm (subIdx * e.nLeaf + rOld)]
     exact Nat.mul_add_lt_mul_of_lt_of_lt hsr hxNew
-  have h1 := Nat.succ_mul row l.subBits ▸ Nat.mul_le_mul_right l.subBits hrow
-  have h2 := Nat.succ_mul row (3 * l.slotBits) ▸ Nat.mul_le_mul_right (3 * l.slotBits) hrow
+  have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := l.subBits) hrow
+  have h2 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 3 * l.slotBits) hrow
   unfold mmTablesEndOff mmRelocOff mmTransMetaOff at htab_bd
   rw [htso, htmo]
   unfold mmTransMetaOff
@@ -1604,12 +1661,10 @@ private theorem minimapReplace_query_surv
         ctx.leaf.loc.slotsBitOff + (repBNew scheme hxOld hxNew).val * ctx.leaf.spill.memBits := by
     rcases lt_or_gt_of_ne (Fin.val_ne_of_ne hb_ne) with hlt | hgt
     · right
-      have := Nat.succ_mul bA.val ctx.leaf.spill.memBits ▸
-        Nat.mul_le_mul_right ctx.leaf.spill.memBits hlt
+      have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := ctx.leaf.spill.memBits) hlt
       omega
     · left
-      have := Nat.succ_mul (repBNew scheme hxOld hxNew).val ctx.leaf.spill.memBits ▸
-        Nat.mul_le_mul_right ctx.leaf.spill.memBits hgt
+      have := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := ctx.leaf.spill.memBits) hgt
       omega
   dsimp only [mSlot, readLeafSlotVal]
   rw [readLeafSlot_writeLeafSlot_of_disjoint hw_pos hdisj_ab,
@@ -1984,8 +2039,7 @@ private theorem replaceAux_of_valid (hc : LeafCtxValid w totalBits Q V ctx.leaf 
   have hrow_end : ctx.layout.relocOff + (repRow (xNew := xNew) hxOld * (2 * ctx.leaf.env.nLeaf) +
         2 * ctx.leaf.env.nLeaf) * (2 + 2 * ctx.layout.slotBits) ≤
       mmTablesEndOff ctx.leaf.env ctx.layout := by
-    have h1 := Nat.succ_mul (repRow (xNew := xNew) hxOld) (2 * ctx.leaf.env.nLeaf) ▸
-      Nat.mul_le_mul_right (2 * ctx.leaf.env.nLeaf) hrow_lt
+    have h1 := Cslib.Tactic.StrideOmega.mul_add_le_of_lt (s := 2 * ctx.leaf.env.nLeaf) hrow_lt
     have h2 := Nat.mul_le_mul_right (2 + 2 * ctx.layout.slotBits) h1
     unfold mmTablesEndOff
     rw [htr_rep.relocOff_eq]
