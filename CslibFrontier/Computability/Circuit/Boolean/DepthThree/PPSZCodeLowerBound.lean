@@ -21,6 +21,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.ResourceBounds.Poly
 import CslibFrontier.Computability.PolyTime.BinaryField
 import CslibFrontier.Foundations.Data.BitString.Binary
 import CslibFrontier.Foundations.Data.List.OfFn
+import CslibFrontier.Foundations.Data.Nat.Log
 import CslibFrontier.Foundations.Data.Nat.Power
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryField
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryFieldTable
@@ -276,23 +277,14 @@ private noncomputable def bchSyndromeHom {n d : ℕ} (hd0 : d ≠ 0) (hd : n ≤
 private theorem card_le_card_mul_ker {α β : Type*} [AddCommGroup α] [AddCommGroup β]
     [Fintype α] [Fintype β] [DecidableEq β] (L : α →+ β) :
     Fintype.card α ≤ Fintype.card β * #(univ.filter fun v : α => L v = 0) := by
-  have hfiber : ∀ y : β, #(univ.filter fun v : α => L v = y) ≤
-      #(univ.filter fun v : α => L v = 0) := fun y => by
-    by_cases hne : (univ.filter fun v : α => L v = y).Nonempty
-    · obtain ⟨v₀, hv₀⟩ := hne
-      have hv₀eq : L v₀ = y := (mem_filter.mp hv₀).2
-      refine card_le_card_of_injOn (fun v => v - v₀) (fun v hv => ?_)
-        (fun _ _ _ _ huw => sub_left_injective huw)
-      exact mem_filter.mpr ⟨mem_univ _, by rw [map_sub, (mem_filter.mp hv).2, hv₀eq, sub_self]⟩
-    · rw [Finset.not_nonempty_iff_eq_empty.mp hne, card_empty]
-      exact Nat.zero_le _
-  have hpart := card_eq_sum_card_fiberwise (f := L) (s := (univ : Finset α))
-    (t := (univ : Finset β)) (fun _ _ => mem_univ _)
-  calc Fintype.card α
-      = ∑ y : β, #(univ.filter fun v : α => L v = y) := by simpa only [card_univ] using hpart
-    _ ≤ ∑ _y : β, #(univ.filter fun v : α => L v = 0) := sum_le_sum fun y _ => hfiber y
-    _ = Fintype.card β * #(univ.filter fun v : α => L v = 0) := by
-        rw [sum_const, card_univ, smul_eq_mul]
+  have h := AddSubgroup.card_ker_mul_card_range L
+  have hrange : Nat.card L.range ≤ Fintype.card β :=
+    (Nat.card_le_card_of_injective _ Subtype.val_injective).trans_eq Nat.card_eq_fintype_card
+  have hker : Nat.card L.ker = #(univ.filter fun v : α => L v = 0) := by
+    rw [Nat.card_eq_fintype_card,
+      Fintype.card_of_subtype (univ.filter fun v : α => L v = 0) (fun _ => by simp)]
+  rw [Nat.card_eq_fintype_card (α := α), hker, mul_comm] at h
+  exact h ▸ Nat.mul_le_mul_right _ hrange
 
 /-- **Codeword count lower bound**: `bchEvalSlice n t` (`n ≥ 2`) has at least
 `2 ^ n / 2 ^ (Nat.clog 2 n * t + 1)` codewords. -/
@@ -585,15 +577,6 @@ private theorem muxBchEvalList_eq_true_iff (t : ℕ → ℕ) (w : List Bool) :
   · have hlt : w.length < 3 := by omega
     simp only [muxBchEvalList, muxBchEvalSlice, hlt, ↓reduceIte, hn, ↓reduceDIte]
 
-private theorem two_pow_clog_le (n : ℕ) : 2 ^ Nat.clog 2 n ≤ 2 * n + 1 := by
-  rcases lt_or_ge n 2 with hn | hn
-  · interval_cases n <;> simp
-  · have hpos : 0 < Nat.clog 2 n := Nat.clog_pos one_lt_two (by omega)
-    have hlt : 2 ^ (Nat.clog 2 n - 1) < n := Nat.pow_pred_clog_lt_self 2 (by omega)
-    have hpow : 2 ^ Nat.clog 2 n = 2 * 2 ^ (Nat.clog 2 n - 1) := by
-      rw [← pow_succ', Nat.sub_add_cancel hpos]
-    omega
-
 private theorem computableInPolyTime_bchSyndromeZero :
     Turing.MultiTapeTM.ComputableInPolyTime
       (fun q : List Bool × ℕ => bchSyndromeZero q.1 q.2)
@@ -604,7 +587,7 @@ private theorem computableInPolyTime_bchSyndromeZero :
       (fun xs : List Bool => BinaryField.fieldTable (Nat.clog 2 xs.length))
       encBits BinaryField.encTable :=
     BinaryField.computableInPolyTime_fieldTable (by polytime)
-      (by growth_poly [fun xs : List Bool => two_pow_clog_le xs.length])
+      (by growth_poly [fun xs : List Bool => Nat.two_pow_clog_two_le xs.length])
   have hterm : ComputableInPolyTime
       (fun q : (List Bool × ℕ) × ℕ =>
         bchSyndromeTerm (BinaryField.fieldTable (Nat.clog 2 q.1.1.length)) q.1.1 q.1.2 q.2)
