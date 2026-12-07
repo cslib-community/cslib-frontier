@@ -47,6 +47,11 @@ For experimental dry-run and `--shadow` evaluation across four policy-grounded r
 
 ## Queue approved work and keep its approval
 
+A cited headline needs a `register_result` entry and a linked independent source-check comment
+before starting `--wait` or queueing. Follow both from the PR description. An intermediate result
+can land as a named step with the cited endpoint tracked as open. See the
+[headline policy](../../policy/statements.md#the-cited-result-is-the-unit-of-quality).
+
 A reviewer with write access who approves a PR queues the approved head in the same step. Open a
 PR ready for review instead of holding reviewed work in `--draft` while `lean-checks` finishes:
 once source review and the advisory notices are read (`PR advisory notices` completes in about a
