@@ -76,7 +76,7 @@ private theorem qutritChainInst_conflictCard (i : Fin 2) :
 
 /-- Overlapping 3-qutrit instance satisfies all three Quantum LLL criteria (`asymmetric`,
 `e · p · (d + 1) ≤ 1`, and `4 · p · d ≤ 1`), yielding a positive-dimensional frustration-free
-solution subspace (`dim ≥ 27 * (8/9)^2 > 21`). -/
+solution subspace (`dim ≥ 27 * (5/6)^2 = 18.75`, hence `19 ≤ dim`). -/
 example :
     (3 : ℝ) ^ 3 * (∏ _i : Fin 2, (1 - (1 / 6 : ℝ))) ≤
       (Module.finrank ℂ qutritChainInst.solutionSubspace : ℝ) ∧

@@ -376,7 +376,8 @@ Journal pagination was checked through DBLP/search metadata and was not inspecte
 
 Andris Ambainis, Julia Kempe and Or Sattath.
 "A Quantum Lovász Local Lemma."
-*Journal of the ACM* 59(5), 24:1–24:24, 2012 (bibliography key `AmbainisKempeSattath2012`; preliminary version in STOC 2010). https://doi.org/10.1145/2371656.2371659 ; preprint arXiv:0911.1696, https://arxiv.org/abs/0911.1696 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Journal of the ACM* 59(5), 24:1–24:24, 2012 (bibliography key `AmbainisKempeSattath2012`; preliminary version in STOC 2010). https://doi.org/10.1145/2371656.2371659 ; preprint arXiv:0911.1696v1, https://arxiv.org/pdf/0911.1696 . Inspected in arXiv:0911.1696v1 PDF (19 pp., SHA-256 `55e861108821670cf11becebe896314cbe77c76c5dca88b0fadc2f42df37c08d`) on 2026-12-07 UTC: Section 1 Definition 3 & Theorem 4 (p. 3, symmetric QLLL `p · e · (d + 1) ≤ 1`), Section 2 Lemma 8 (p. 6, properties of relative dimension `R`), Definition 9 & Lemma 11 (pp. 6–7, disjoint-support mutual `R`-independence), and Section 3 Definition 12, Theorem 14 (p. 8, asymmetric QLLL `R(X_i) ≥ 1 - y_i ∏ (1 - y_j)`), Lemma 15 (pp. 8–9, inductive conditional relative-dimension bound), and Eq. (3) (pp. 9–10).
+Journal pagination was not inspected locally.
 Cited by [QuantumLLL.lean](../CslibFrontier/Foundations/Quantum/QuantumLLL.lean).
 
 <a id="ambainismoscatappdewolf00"></a>
@@ -393,7 +394,8 @@ The arXiv preprint quant-ph/0003101v1 (SHA-256 `af0b3211689e8f4a9d828fad63fcd6b7
 
 Andris Ambainis, Ashwin Nayak, Amnon Ta-Shma and Umesh Vazirani.
 "Dense Quantum Coding and Quantum Finite Automata."
-*Journal of the ACM* 49(4), 496–511, 2002 (bibliography key `AmbainisNayakTaShmaVazirani2002`; preliminary version in STOC 1999). https://doi.org/10.1145/581771.581773 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Journal of the ACM* 49(4), 496–511, 2002 (bibliography key `AmbainisNayakTaShmaVazirani2002`; preliminary version in STOC 1999; preprint *Dense Quantum Coding and a Lower Bound for 1-way Quantum Automata*, arXiv:quant-ph/9804043v2, https://arxiv.org/pdf/quant-ph/9804043 ). https://doi.org/10.1145/581771.581773 . Inspected in arXiv:quant-ph/9804043v2 PDF (12 pp., SHA-256 `a76189210bce8578e89a27b7ab015d7023f78602e842cbf566a433a004c1fe7f`) on 2026-12-07 UTC: Section 1 Definition 1.1 & remarks on `2 ↦ 1` (`0.85`) and Chuang's `3 ↦ 1` (`≈ 0.79`) single-qubit encodings (pp. 1–2), Section 3 Lemma 3.1 (pp. 4–5, explicit `2 ↦ 1` single-qubit encoding with success probability `cos²(π/8)`), Lemma 3.2 (p. 5, classical `2 ↦ 1` worst-case bound), and Section 5.2 Claim 5.1 (pp. 9–10, QFA-to-QRAC lower-bound reduction).
+JACM journal pagination was not inspected locally.
 Cited by [QRACApplications.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/QRACApplications.lean).
 
 <a id="amelootnevenvandenbussche2011"></a>
@@ -693,7 +695,7 @@ Clark Barrett, Swarat Chaudhuri, Fabrizio Montesi, Jim Grundy, Pushmeet Kohli, L
 
 Libor Barto and Marcin Kozik.
 "Absorbing Subalgebras, Cyclic Terms, and the Constraint Satisfaction Problem."
-*Logical Methods in Computer Science* 8(1), 1:07, 1–26, 2012 (bibliography key `BartoKozik2012`). https://doi.org/10.2168/lmcs-8(1:7)2012 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Logical Methods in Computer Science* 8(1), 1:07, 1–26, 2012 (bibliography key `BartoKozik2012`). https://doi.org/10.2168/lmcs-8(1:7)2012 ; open LMCS/arXiv copy arXiv:1201.0557v3, https://arxiv.org/pdf/1201.0557 . Inspected in the published LMCS PDF arXiv:1201.0557v3 (27 pp., SHA-256 `f367c162d8971d124a0367e26034de9c4aa5cc22630b05c4b6fbb0e6e6bb7d5e`) on 2026-12-07 UTC: Section 1.2 (pp. 4–5, subalgebras, congruences, subdirect products), Section 2.1 Definitions 2.1–2.2 & Theorem 2.3 (pp. 7–8, absorbing subalgebras, linked relations, and Absorption Theorem), Section 2.2 Proposition 2.4, Lemma 2.5, & Theorem 2.11 (pp. 8–12, proof of the Absorption Theorem for linked subdirect products), and Section 3.1 (pp. 14–15, smooth digraphs and cycles).
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
 
 <a id="baryossefjayramkerenidis2004"></a>
@@ -847,6 +849,15 @@ Advances in Cryptology — EUROCRYPT '92, Lecture Notes in Computer Science 658,
 The primary text was not inspected, and no theorem number is claimed.
 `CslibFrontier/Crypto/Protocols/UC/Constructions/UCAdaptiveOTPChannel` formalizes an original library construction of an erasing Diffie–Hellman one-time-pad channel in this repository's call-bounded snapshot adaptive UC model rather than a cited theorem of this paper.
 
+<a id="beeckenmittmannsaxena2013"></a>
+## beeckenmittmannsaxena2013
+
+Malte Beecken, Johannes Mittmann and Nitin Saxena.
+"Algebraic independence and blackbox identity testing."
+*Information and Computation* 222, 2–19, 2013 (bibliography key `BeeckenMittmannSaxena2013`). https://doi.org/10.1016/j.ic.2012.10.004 ; preprint arXiv:1102.2789v1, https://arxiv.org/pdf/1102.2789 . Inspected in arXiv:1102.2789v1 PDF (32 pp., SHA-256 `6d119f1161aaae481430f1c663e85c9c806e1183a3f1bcbaae5022a9902df84f`) on 2026-12-07 UTC: Section 2.1 Theorem 4 (p. 5, Perron's annihilator degree bound), Section 2.2 Theorem 6 & Lemma 7 (pp. 5–6, large-characteristic Jacobian criterion and universal Jacobian soundness, proved in Appendix A.2 pp. 20–22), Section 3 Definition 11, Theorem 12 & Corollary 13 (pp. 7–8, faithful homomorphisms preserve polynomial identities), Section 3.1 Lemma 14 (p. 8 & Appendix B.1 p. 24, coordinate-freezing faithful maps), and Section 3.2 Lemma 16 (pp. 10 & Appendix B.2 pp. 26–27, Vandermonde-inspired faithful maps).
+Journal pagination was not inspected locally.
+Cited by [PositiveCharJacobianAndBMS.lean](../CslibFrontier/Foundations/RingTheory/AlgebraicIndependent/PositiveCharJacobianAndBMS.lean).
+
 <a id="behrend1946"></a>
 ## behrend1946
 
@@ -903,7 +914,8 @@ The manual credits it with the recursive checkpointing strategy as described in 
 
 Charles H. Bennett, David P. DiVincenzo, Tal Mor, Peter W. Shor, John A. Smolin and Barbara M. Terhal.
 "Unextendible Product Bases and Bound Entanglement."
-*Physical Review Letters* 82(26), 5385–5388, 1999 (bibliography key `BennettDiVincenzoMorShorSmolinTerhal1999`). https://doi.org/10.1103/PhysRevLett.82.5385 ; preprint arXiv:quant-ph/9808030, https://arxiv.org/abs/quant-ph/9808030 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Physical Review Letters* 82(26), 5385–5388, 1999 (bibliography key `BennettDiVincenzoMorShorSmolinTerhal1999`). https://doi.org/10.1103/PhysRevLett.82.5385 ; preprint arXiv:quant-ph/9808030v2, https://arxiv.org/pdf/quant-ph/9808030 . Inspected in arXiv:quant-ph/9808030v2 PDF (4 pp., SHA-256 `633759d15f1b58de8dbfd3df512ec5051edbf5138bbf6ddeb26a6f07f7faceb0`) on 2026-12-07 UTC: Definition 1 (p. 1, unextendible product basis), Eq. (3) (p. 1, five-vector `3 × 3` Tiles UPB), and Theorem 1 & Eq. (5) (p. 2, uniform complementary state `ρ̄ = (D - n)⁻¹ (I - ∑ |ψ_j⟩⟨ψ_j|)` is PPT and entangled).
+PRL journal pagination was not inspected locally.
 Cited by [TilesUPB.lean](../CslibFrontier/Foundations/Quantum/Separability/TilesUPB.lean).
 
 <a id="benor1983"></a>
@@ -1385,7 +1397,8 @@ Cited by [SubsystemCode.lean](../CslibFrontier/Foundations/Quantum/SubsystemCode
 
 Sergey Bravyi, Matthew B. Hastings and Frank Verstraete.
 "Lieb–Robinson Bounds and the Generation of Correlations and Topological Quantum Order."
-*Physical Review Letters* 97(5), 050401, 2006 (bibliography key `BravyiHastingsVerstraete2006`). https://doi.org/10.1103/PhysRevLett.97.050401 ; preprint arXiv:quant-ph/0603121, https://arxiv.org/abs/quant-ph/0603121 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Physical Review Letters* 97(5), 050401, 2006 (bibliography key `BravyiHastingsVerstraete2006`). https://doi.org/10.1103/PhysRevLett.97.050401 ; preprint arXiv:quant-ph/0603121v1, https://arxiv.org/pdf/quant-ph/0603121 . Inspected in arXiv:quant-ph/0603121v1 PDF (5 pp., SHA-256 `06a2512c21561d677a7caeb038820ab0c5e1e25614babe97932bed5e87d5a971`) on 2026-12-07 UTC: p. 2 & Endnote [11] p. 4 (Lieb–Robinson commutator bound on bounded-degree graphs), pp. 2–3 Eq. (2) (local light-cone approximation of time-evolved observables), and pp. 1 & 3 (correlation bounds outside the effective light cone and circuit-depth motivation).
+PRL journal pagination was not inspected locally.
 Cited by [LiebRobinson.lean](../CslibFrontier/Foundations/Quantum/LiebRobinson.lean) and [LocalLightCone.lean](../CslibFrontier/Computability/Circuit/Quantum/LocalLightCone.lean).
 
 <a id="bravyipoulinterhal2010"></a>
@@ -1519,7 +1532,8 @@ Cited for `not_deadlockFreeMutex_of_single_register` in `CslibFrontier/Computabi
 
 Stanley Burris and H. P. Sankappanavar.
 *A Course in Universal Algebra*.
-Springer, 1981 (bibliography key `BurrisSankappanavar1981`). https://doi.org/10.1007/978-1-4613-8130-3 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+Springer, 1981 (bibliography key `BurrisSankappanavar1981`). https://doi.org/10.1007/978-1-4613-8130-3 ; free author-hosted Millennium Edition (2012 update) PDF at https://www.math.uwaterloo.ca/~snburris/htdocs/UALG/univ-algebra2012.pdf . Inspected in `univ-algebra2012.pdf` (SHA-256 `73b9caad7441f372a2f309a498e68271a9b16cabd0caf4973c5f25972aa39549`) on 2026-12-07 UTC: Chapter II §6 Theorem 6.12 (p. 45, Homomorphism Theorem) & Theorem 6.20 (p. 48, Correspondence Theorem for quotient congruences), and Chapter II §8 Definition 8.8 & Theorem 8.9 (p. 59, `A/θ` is simple iff `θ` is a maximal congruence or `∇`).
+Original Springer 1981 print pagination was not inspected locally.
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean).
 
 <a id="burrowswheeler94"></a>
@@ -4787,7 +4801,8 @@ Fabian Kuhn and Roger Wattenhofer.
 
 Gábor Kun, Ryan O'Donnell, Suguru Tamaki, Yuichi Yoshida and Yuan Zhou.
 "Linear Programming, Width-1 CSPs, and Robust Satisfaction."
-*Proceedings of the 3rd Innovations in Theoretical Computer Science Conference*, 484–495, ACM, 2012 (bibliography key `KunODonnellTamakiYoshidaZhou2012`). https://doi.org/10.1145/2090236.2090274 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Proceedings of the 3rd Innovations in Theoretical Computer Science Conference*, 484–495, ACM, 2012 (bibliography key `KunODonnellTamakiYoshidaZhou2012`). https://doi.org/10.1145/2090236.2090274 ; author-hosted manuscript PDF (June 16, 2012) at https://www.cs.cmu.edu/~odonnell/papers/width1.pdf . Inspected in `width1.pdf` (SHA-256 `4b3c515b22359ef83c78dcd80eae4bdda4f68b436d249d46e251f3ff16db8126`) on 2026-12-07 UTC: Section 1.1 Theorem 1.2 (p. 3, equivalence of width 1, set operations, and symmetric polymorphisms of every arity) and Section 2.3 (pp. 5–6, polymorphisms, idempotency, symmetric operations, and subdirect relations).
+ITCS 2012 proceedings pagination was not inspected locally.
 Cited by [SymmetricAlgebra.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAlgebra.lean) and [SymmetricAbsorption.lean](../CslibFrontier/Logics/Polymorphism/SymmetricAbsorption.lean).
 
 <a id="kunreutherheal03"></a>
@@ -5771,7 +5786,8 @@ The Lean fixed-transfer boundary lemma uses intervals separated by the trade pri
 
 Bruno Nachtergaele and Robert Sims.
 "Lieb–Robinson Bounds and the Exponential Clustering Theorem."
-*Communications in Mathematical Physics* 265(1), 119–130, 2006 (bibliography key `NachtergaeleSims2006`). https://doi.org/10.1007/s00220-006-1556-1 ; preprint arXiv:math-ph/0506030, https://arxiv.org/abs/math-ph/0506030 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem locators are attributed here.
+*Communications in Mathematical Physics* 265(1), 119–130, 2006 (bibliography key `NachtergaeleSims2006`). https://doi.org/10.1007/s00220-006-1556-1 ; preprint arXiv:math-ph/0506030v3, https://arxiv.org/pdf/math-ph/0506030 . Inspected in arXiv:math-ph/0506030v3 PDF (12 pp., SHA-256 `c6af8d70ba5081a5d5bf000881d47fca6bfd19eb9a9bc74ff40939e48079c498`) on 2026-12-07 UTC: Section 2 Theorem 1 & Eqs. (2)–(6) (pp. 2–3, Lieb–Robinson commutator bound on finite-dimensional spin systems over a metric graph) and Section 3.1 (pp. 5–6, proof via iterated differential/integral inequality).
+CMP journal pagination was not inspected locally.
 Cited by [LiebRobinson.lean](../CslibFrontier/Foundations/Quantum/LiebRobinson.lean).
 
 <a id="nagamochiibaraki92"></a>
@@ -5835,6 +5851,15 @@ John Nash.
 "Non-Cooperative Games."
 *Annals of Mathematics* 54(2), 286–295, 1951. https://doi.org/10.2307/1969529 . Bibliographic data from the DOI record.
 Theorem 1 ("every finite game has an equilibrium point") and its proof by Brouwer's theorem were checked on printed p. 288 of the scan at https://www.cs.upc.edu/~ia/nash51.pdf during the agent review of [#4105](https://github.com/cslib-community/cslib-frontier/pull/4105) on 2026-11-10.
+
+<a id="nayak1999"></a>
+## nayak1999
+
+Ashwin Nayak.
+"Optimal Lower Bounds for Quantum Automata and Random Access Codes."
+*Proceedings of the 40th Annual Symposium on Foundations of Computer Science (FOCS '99)*, 369–377, IEEE Computer Society, 1999 (bibliography key `Nayak1999`). https://doi.org/10.1109/SFFCS.1999.814608 ; preprint arXiv:quant-ph/9904093v3, https://arxiv.org/pdf/quant-ph/9904093 . Inspected in arXiv:quant-ph/9904093v3 PDF (8 pp., SHA-256 `fc9bf1cc475fc9406f583b87e5dbb4186307be8c7d4e9f87b278ded119ff5749`) on 2026-12-07 UTC: Section 2 Theorem 2.3 (p. 2, `m ≥ (1 - H(p)) n` for any `(n, m, p)` random access encoding), Section 4.1 Lemma 4.1 & Theorem 4.2 (pp. 4–5), and Section 4.4 Claim 4.6 & one-way private-information-retrieval / indexing reduction (pp. 5–6).
+FOCS proceedings pagination was not inspected locally.
+Cited by [SubsetQRAC.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/SubsetQRAC.lean) and [QRACApplications.lean](../CslibFrontier/Foundations/Quantum/DensityMatrix/QRACApplications.lean).
 
 <a id="nayakwu99"></a>
 ## nayakwu99
@@ -7534,6 +7559,14 @@ C. A. B. Smith and W. T. Tutte.
 The paper was not inspected.
 It is cited because the BEST theorem is named partly after its authors.
 Stanley (Chapter 10 notes, pp. 198–199) says that they give a determinantal formula for the number of Eulerian tours in a special class of balanced digraphs and were not involved in the original discovery.
+
+<a id="snyder2000"></a>
+## snyder2000
+
+Noah Snyder.
+"An Alternate Proof of Mason's Theorem."
+*Elemente der Mathematik* 55(3), 93–94, 2000 (bibliography key `Snyder2000`). https://doi.org/10.1007/s000170050074 ; open EMS Press PDF at https://www.ems-ph.org/journals/show_pdf.php?issn=0013-6018&vol=55&iss=3&rank=1 . Inspected in the published EMS Press PDF (2 pp., SHA-256 `012e63dbe3d95a8caae8482354042e8c150509f35ef3b6c66a1ccc28fe707446`) on 2026-12-07 UTC: Lemma (pp. 93–94, `deg(f) ≤ deg(gcd(f, f')) + n₀(f)`) and Theorem ("Mason's Theorem", p. 94, `deg(c) ≤ n₀(abc) - 1` via Wronskian radical-quotient divisibility).
+Cited by [PositiveCharJacobianAndBMS.lean](../CslibFrontier/Foundations/RingTheory/AlgebraicIndependent/PositiveCharJacobianAndBMS.lean) (which generalizes the radical-quotient Wronskian proof to multivariate polynomials).
 
 <a id="soare87"></a>
 ## soare87
