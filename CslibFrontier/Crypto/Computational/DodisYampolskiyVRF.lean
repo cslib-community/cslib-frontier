@@ -51,7 +51,7 @@ Given `P : Params q G₁ G₂ GT` with generators `g₁ : G₁`, `g₂ : G₂`, 
   polynomial arithmetic (`shiftedLinearPoly`) lives in
   `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.ShiftedPoly` (using
   `CslibFrontier.Crypto.Computational.DiffieHellman.ModPoly`), and the word-level algorithms
-  algorithms (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
+  (`dyWordKeyGen`, `dyWordEvalWithProof`, `dyWordVerify`) together with the security
   reduction without post-challenge oracle queries
   (`PairingGroupFamily.QDBDHI.dyVrfPreChallengeSecure`) are
   formalized in `CslibFrontier.Crypto.Computational.DodisYampolskiyVRF.Security`.

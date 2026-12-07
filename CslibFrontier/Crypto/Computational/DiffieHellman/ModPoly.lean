@@ -134,21 +134,6 @@ theorem length_foldl_polyMulLinear_le (q : ℕ) :
     simp only [List.foldl_cons, List.length_cons]
     omega
 
-/-- Folding `polyMulLinear` preserves the element bound `< q` and increases length by at most
-`cs.length`. -/
-theorem foldl_polyMulLinear_inv {q : ℕ} :
-    ∀ (cs init : List ℕ), (∀ x ∈ init, x < q) →
-      let res := cs.foldl (fun acc c => polyMulLinear q c acc) init
-      (∀ x ∈ res, x < q) ∧ res.length ≤ init.length + cs.length
-  | [], init, hinit => ⟨hinit, le_rfl⟩
-  | c :: cs, init, hinit => by
-    have hstep := foldl_polyMulLinear_inv cs (polyMulLinear q c init)
-      fun _ hx => mem_polyMulLinear_lt hx
-    refine ⟨hstep.1, hstep.2.trans ?_⟩
-    have hlen := length_polyMulLinear_le q c init
-    simp only [List.length_cons]
-    omega
-
 /-- `polyMulLinear` is computable in polynomial time under computed inputs `(q, c, p)`. -/
 @[fun_prop]
 theorem computableInPolyTime_polyMulLinear {γ : Type} {encIn : γ ↪ List Bool}
