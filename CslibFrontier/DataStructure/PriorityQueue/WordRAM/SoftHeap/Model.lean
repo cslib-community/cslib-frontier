@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.List.Range
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
 import Mathlib.Data.Rat.Cast.Order
@@ -419,20 +420,16 @@ private theorem popDeficit_ge_rank {rt m : ℕ} {t : SHTree}
     (hlt : m + m < targetSize rt t.rank) :
     6 * (t.rank : ℚ) ≤ popDeficit rt t + 6 * (rt : ℚ) := by
   by_cases hr_le : t.rank ≤ rt
-  · have hr_q : (t.rank : ℚ) ≤ (rt : ℚ) := by exact_mod_cast hr_le
-    have hnn := popDeficit_nonneg rt t
-    linarith only [hr_q, hnn]
+  · have hnn := popDeficit_nonneg rt t
+    cast_linarith only [hr_le, hnn]
   · rcases targetSize_even_of_gt (by omega : rt < t.rank) with ⟨k, hk2⟩
     have hsub : targetSize rt t.rank ≤
         2 * (targetSize rt t.rank - min (m + 1) (targetSize rt t.rank)) := by omega
-    have hsub_q : (targetSize rt t.rank : ℚ) ≤
-        2 * ((targetSize rt t.rank - min (m + 1) (targetSize rt t.rank) : ℕ) : ℚ) := by
-      exact_mod_cast hsub
     have hpop_lb : 6 * (targetSize rt t.rank : ℚ) ≤ popDeficit rt t := by
-      simp only [popDeficit, hnl, ↓reduceIte, hlen]; linarith only [hsub_q]
-    have hr_ts : (t.rank : ℚ) ≤ (targetSize rt t.rank : ℚ) + (rt : ℚ) := by
-      exact_mod_cast rank_le_targetSize_add rt t.rank
-    linarith only [hpop_lb, hr_ts]
+      simp only [popDeficit, hnl, ↓reduceIte, hlen]
+      cast_linarith only [hsub]
+    have hr_ts := rank_le_targetSize_add rt t.rank
+    cast_linarith only [hpop_lb, hr_ts]
 
 /-- `totalPhi` is always non-negative. -/
 theorem totalPhi_nonneg (rt : ℕ) (roots : List SHTree) : 0 ≤ totalPhi rt roots := by
@@ -854,17 +851,6 @@ private theorem TreeMemRep.hasChild_iff {rt itemBase nodeBase : ℕ} {mem : ℕ 
   or_congr (option_rootId_ne_zero_iff fun c hc => (ht.left_mem c hc).rootId_ne)
     (option_rootId_ne_zero_iff fun c hc => (ht.right_mem c hc).rootId_ne)
 
-/-- Extract a total memory-change frame `∀ a, s'.mem a ≠ s.mem a → a ∈ S` from a `FramedTriple`
-whose postcondition preserves `frontier`. -/
-private theorem framedTriple_mod_of_frontier_eq {α : Type} {w c : ℕ} {s s' : Memory.State}
-    {p : Memory.Prog α} {S : Set ℕ} {Q : α → Memory.State → Prop}
-    (hft : Memory.FramedTriple w s p c S Q)
-    (hs' : (Memory.spec 0).clientState s p = s')
-    (hfr : s'.frontier = s.frontier) :
-    ∀ a, s'.mem a ≠ s.mem a → a ∈ S := fun a ha => by_contra fun haS => ha <| by
-  rw [← hs', ← clientState_width w]
-  exact hft.mem_eq_of_frontier_eq (by rw [clientState_width w, hs', hfr]) a haS
-
 /-- A node cell `(id, j)` (`j < 12`) is unchanged across any node-only write frame `P` that
 avoids `(id, j)`. -/
 private theorem node_cell_eq_of_mod {nodeBase id j : ℕ} {m₁ m₂ : ℕ → ℕ} {P : ℕ → ℕ → Prop}
@@ -875,19 +861,6 @@ private theorem node_cell_eq_of_mod {nodeBase id j : ℕ} {m₁ m₂ : ℕ → �
   obtain ⟨id', j', hP, hj', heq⟩ := hmod _ hne
   obtain ⟨rfl, rfl⟩ : id = id' ∧ j = j' := by omega
   exact hnot hP
-
-/-- An item cell `(iid, k)` (`iid ≤ maxItems`, `k < 3`) is unchanged across any write frame
-confined to the disjoint node pool (`id' ≤ maxNodes`, `j' < 12`). -/
-private theorem item_cell_eq_of_mod_nodes {itemBase nodeBase maxItems maxNodes iid k : ℕ}
-    {m₁ m₂ : ℕ → ℕ}
-    (hdisj : itemBase + 3 * (maxItems + 1) ≤ nodeBase ∨
-      nodeBase + 12 * (maxNodes + 1) ≤ itemBase)
-    (hmod : ∀ a, m₂ a ≠ m₁ a → ∃ id' ≤ maxNodes, ∃ j' < 12, a = nodeBase + 12 * id' + j')
-    (hiid : iid ≤ maxItems) (hk : k < 3) :
-    m₂ (itemBase + 3 * iid + k) = m₁ (itemBase + 3 * iid + k) := by
-  by_contra hne
-  obtain ⟨id', hid', j', hj', heq⟩ := hmod _ hne
-  rcases hdisj with hd | hd <;> omega
 
 /-- Lift an `ItemListRep` anchored at node `id` (`+4` head, `+5` tail) across node-only writes
 avoiding `(id, 4)`, `(id, 5)` and disjoint from `xs`'s item cells. -/
@@ -936,10 +909,10 @@ private theorem TreeMemRep.of_mod_nodes {rt itemBase nodeBase maxItems maxNodes 
       (node_cell_eq_of_mod
         (fun a ha => let ⟨id', j', hP, _, hj', he⟩ := hmod a ha; ⟨id', j', hP, hj', he⟩)
         (by omega) (hnode id hid j hj)).symm)
-    (fun it hit k hk =>
-      (item_cell_eq_of_mod_nodes hdisj
-        (fun a ha => let ⟨id', j', _, hid', hj', he⟩ := hmod a ha; ⟨id', hid', j', hj', he⟩)
-        (hitem it hit) hk).symm) hrep
+    (fun it hit k hk => by_contra fun hne => by
+      obtain ⟨id', j', _, hid', hj', heq⟩ := hmod _ (Ne.symm hne)
+      have := hitem it hit
+      rcases hdisj with hd | hd <;> omega) hrep
 
 /-- Lift `RootListRep` across writes preserving root-list link offsets (`+9..+11`). -/
 private theorem RootListRep.of_nonLinks {nodeBase maxNodes prev : ℕ} {m₁ m₂ : ℕ → ℕ}
@@ -1262,16 +1235,6 @@ private theorem rootListLinksOnly_snoc {nodeBase : ℕ} {mem : ℕ → ℕ} {pre
     rw [ih, hlast, hhead]
     tauto
 
-private theorem RootListLinksOnly.of_nonLinks {nodeBase maxNodes prev : ℕ} {m₁ m₂ : ℕ → ℕ}
-    {pre suf : List SHTree}
-    (hlink : ∀ id ≤ maxNodes, ∀ j, 9 ≤ j → j < 12 →
-      m₂ (nodeBase + 12 * id + j) = m₁ (nodeBase + 12 * id + j))
-    (hrng : ∀ t ∈ pre, t.rootId ≤ maxNodes)
-    (hrep : RootListLinksOnly nodeBase m₁ prev suf pre) :
-    RootListLinksOnly nodeBase m₂ prev suf pre :=
-  rootListLinksOnly_congr (fun t ht j hj =>
-    (hlink t.rootId (hrng t ht) j (by omega) (by omega)).symm) hrep
-
 private theorem RootListLinksOnly.of_mod_nodes {nodeBase prev : ℕ} {m₁ m₂ : ℕ → ℕ}
     {pre suf : List SHTree} {P : ℕ → ℕ → Prop}
     (hmod : ∀ a, m₂ a ≠ m₁ a → ∃ id' j', P id' j' ∧ j' < 12 ∧ a = nodeBase + 12 * id' + j')
@@ -1293,20 +1256,20 @@ private theorem updateSuffixMinStep_spec {w nodeBase prev : ℕ} {s : Memory.Sta
     (hnd : ((x :: suf).map SHTree.rootId).Nodup) :
     Memory.FramedTriple w s (updateSuffixMinStep ![nodeBase, x.rootId]) 6
       {nodeBase + 12 * x.rootId + 11}
-      fun r s' => r = prev ∧ s'.frontier = s.frontier ∧
+      fun r s' => s'.frontier = s.frontier ∧ r = prev ∧
         RootListRep nodeBase s'.mem prev (x :: suf) := by
   obtain ⟨hx_ck, hx_pos, hx_lt⟩ := hinfo x (by simp)
   have hx_fit : Fits w x.rootId := hwf.fits_of_lt_frontier (by omega)
   have hpost (v : ℕ) (hv : v = (suffixMinTree (x :: suf)).elim 0 SHTree.rootId) :
       let m' := Function.update s.mem (nodeBase + 12 * x.rootId + 11) v
-      m' (nodeBase + 12 * x.rootId + 9) = prev ∧ s.frontier = s.frontier ∧
+      s.frontier = s.frontier ∧ m' (nodeBase + 12 * x.rootId + 9) = prev ∧
         RootListRep nodeBase m' prev (x :: suf) := by
     have hmod : ∀ a, Function.update s.mem (nodeBase + 12 * x.rootId + 11) v a ≠ s.mem a →
         ∃ id' j', (id' = x.rootId ∧ j' = 11) ∧ j' < 12 ∧ a = nodeBase + 12 * id' + j' := by
       intro a ha
       refine ⟨x.rootId, 11, ⟨rfl, rfl⟩, by decide, by_contra fun hne => ha ?_⟩
       exact Function.update_of_ne hne v s.mem
-    refine ⟨(node_cell_eq_of_mod hmod (by decide) (by omega)).trans hx_9, rfl,
+    refine ⟨rfl, (node_cell_eq_of_mod hmod (by decide) (by omega)).trans hx_9,
       hrk, (node_cell_eq_of_mod hmod (by decide) (by omega)).trans hx_9,
       (node_cell_eq_of_mod hmod (by decide) (by omega)).trans hx_10,
       hv ▸ Function.update_self _ _ _, RootListRep.of_mod_nodes hmod (fun t ht _ _ _ ⟨h, _⟩ => ?_)
@@ -1382,8 +1345,7 @@ private theorem updateSuffixMinUp_spec {w nodeBase fuel : ℕ} {s : Memory.State
               hpq ▸ by simp only [List.mem_append, List.mem_cons] at hu ⊢; tauto
             exact ⟨hck u hu', (hinfo u hu').2.1, hfr ▸ (hinfo u hu').2.2⟩)
           hnd_xq
-        obtain ⟨hv_s, hm_s, hmod_s, hres_s, hfr_s, hrep_s⟩ := framedTriple_iff_realization.mp hstep
-        have hmem_s := framedTriple_mod_of_frontier_eq hstep rfl hfr_s
+        obtain ⟨hv_s, hm_s, hfr_s, hmem_s, hres_s, hrep_s⟩ := hstep.realization_of_frontier_eq
         have hmod_n : ∀ a, ((Memory.spec 0).clientState t
             (updateSuffixMinStep ![nodeBase, x.rootId])).mem a ≠ t.mem a →
             ∃ id' j', (id' = x.rootId ∧ j' = 11) ∧ j' < 12 ∧ a = nodeBase + 12 * id' + j' :=
@@ -1395,8 +1357,10 @@ private theorem updateSuffixMinUp_spec {w nodeBase fuel : ℕ} {s : Memory.State
             hrep_s, fun u hu => by
               simpa using (node_cell_eq_of_mod hmod_n (j := 0) (by decide) (by omega)).trans
                 (hck u hu)⟩,
-          by have := (Nat.cast_le (α := ℚ)).mpr hm_s; push_cast at this; linarith,
-          hmod_s.mono (Set.singleton_subset_iff.mpr ⟨x, hx_in, rfl⟩), by simp⟩)
+          by cast_linarith only [hm_s],
+          ⟨hfr_s.ge, fun a _ haS => by_contra fun h => haS ⟨x, hx_in,
+            Set.mem_singleton_iff.mp (hmem_s a h)⟩⟩,
+          by simp⟩)
       fuel (pre, suf) (pre.getLast?.elim 0 SHTree.rootId) s
       ⟨rfl, fun _ h => h, rfl, rfl, hwf, hpre_links, hsuf_rep, fun u hu => (hinfo u hu).1⟩ hfuel
   have hp'_nil : p' = [] := by
@@ -1408,17 +1372,12 @@ private theorem updateSuffixMinUp_spec {w nodeBase fuel : ℕ} {s : Memory.State
       exact absurd (ha' ▸ hpos.ne') hstop
   subst hp'_nil
   simp only [List.nil_append] at hpq
-  have hm_le : memoryCost (boundedWhile (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
-      (fun x => updateSuffixMinStep ![nodeBase, x.2]) () fuel
-      (pre.getLast?.elim 0 SHTree.rootId)) s ≤ 6 * pre.length := by
-    have : (memoryCost (boundedWhile (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
-        (fun x => updateSuffixMinStep ![nodeBase, x.2]) () fuel
-        (pre.getLast?.elim 0 SHTree.rootId)) s : ℚ) ≤ 6 * (pre.length : ℚ) := by linarith
+  let bw := boundedWhile (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
+    (fun x => updateSuffixMinStep ![nodeBase, x.2]) () fuel (pre.getLast?.elim 0 SHTree.rootId)
+  have hm_le : memoryCost bw s ≤ 6 * pre.length := by
+    have : (memoryCost bw s : ℚ) ≤ 6 * (pre.length : ℚ) := by linarith only [hcost]
     exact_mod_cast this
-  have hbw_ft : Memory.FramedTriple w s
-      (boundedWhile (fun (_ : Unit) (cur : ℕ) => cur ≠ 0)
-        (fun x => updateSuffixMinStep ![nodeBase, x.2]) () fuel
-        (pre.getLast?.elim 0 SHTree.rootId)) (6 * pre.length) S
+  have hbw_ft : Memory.FramedTriple w s bw (6 * pre.length) S
       fun _ s' => s'.frontier = s.frontier ∧ RootListRep nodeBase s'.mem 0 (pre ++ suf) :=
     framedTriple_iff_realization.mpr ⟨hv, hm_le, hmod, hfr', hpq ▸ hrep'⟩
   refine ⟨⟨h16, hsafe⟩, ?_⟩
@@ -1525,48 +1484,6 @@ private theorem ForestPoolIds.congr {nc₀ B ic₀ I nodeBase : ℕ} {roots : Li
     ForestPoolIds nc₀ B ic₀ I nodeBase roots mem' :=
   ⟨h.nodeIds_nodup, h.nodeIds_range, h.itemIds_nodup, h.itemIds_range,
     fun idx h1 h2 hnot => (hagree idx h1 h2).trans (h.dead_nodes_empty idx h1 h2 hnot)⟩
-
-/-- Lift `ForestPoolIds` across node-only writes avoiding `+4` (item-list head) on `(nc₀, B]`. -/
-private theorem ForestPoolIds.of_mod_nodes {nc₀ B ic₀ I nodeBase : ℕ} {roots : List SHTree}
-    {m₁ m₂ : ℕ → ℕ} {P : ℕ → ℕ → Prop} (h : ForestPoolIds nc₀ B ic₀ I nodeBase roots m₁)
-    (hmod : ∀ a, m₂ a ≠ m₁ a → ∃ id' j', P id' j' ∧ j' < 12 ∧ a = nodeBase + 12 * id' + j')
-    (hnot : ∀ idx, nc₀ < idx → idx ≤ B → ¬ P idx 4) :
-    ForestPoolIds nc₀ B ic₀ I nodeBase roots m₂ :=
-  h.congr fun idx h1 h2 => node_cell_eq_of_mod hmod (by decide) (hnot idx h1 h2)
-
-/-- A root of a soft heap has a positive id whose node slot lies below the frontier. -/
-private theorem SHInv.root_slot {w ic₀ nc₀ maxItems maxNodes : ℕ} {h : SHHandle}
-    {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
-    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) {t : SHTree} (ht : t ∈ roots) :
-    0 < t.rootId ∧ h.nodeBase + 12 * t.rootId + 11 < s.frontier := by
-  have := hinv.nodeIds_range t.rootId (mem_forestNodeIds ht t.rootId_mem_nodeIds)
-  have := hinv.nc_max; have := hinv.node_pool_lt; omega
-
-/-- Every item of a root of a soft heap has an id at most `maxItems`. -/
-private theorem SHInv.item_le {w ic₀ nc₀ maxItems maxNodes : ℕ} {h : SHHandle}
-    {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
-    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) {t : SHTree} (ht : t ∈ roots)
-    {it : SHItem} (hit : it ∈ t.allItems) : it.id ≤ maxItems :=
-  (hinv.itemIds_range it.id (mem_forestItemIds ht hit)).2.trans hinv.ic_max
-
-/-- The cells of the node of a root of a soft heap lie in its node pool. -/
-private theorem SHInv.root_cell_inPool {w ic₀ nc₀ maxItems maxNodes : ℕ} {h : SHHandle}
-    {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
-    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) {t : SHTree} (ht : t ∈ roots)
-    {j : ℕ} (hj : j < 12) : InSHPool ic₀ nc₀ maxItems maxNodes h (h.nodeBase + 12 * t.rootId + j) :=
-  have := hinv.nodeIds_range t.rootId (mem_forestNodeIds ht t.rootId_mem_nodeIds)
-  have := hinv.nc_max
-  .inr ⟨by omega, by omega⟩
-
-/-- The cells of the node of a root of a soft heap are not cells of the item pool. -/
-private theorem SHInv.root_cell_ne_item {w ic₀ nc₀ maxItems maxNodes : ℕ} {h : SHHandle}
-    {roots : List SHTree} {created : ℕ → ℕ} {s : Memory.State}
-    (hinv : SHInv w ic₀ nc₀ maxItems maxNodes h roots created s) {t : SHTree} (ht : t ∈ roots)
-    {iid j k : ℕ} (hiid : iid ≤ maxItems) (hj : j < 12) (hk : k < 3) :
-    h.nodeBase + 12 * t.rootId + j ≠ h.itemBase + 3 * iid + k :=
-  hinv.pools_disj_node_item ((hinv.nodeIds_range t.rootId
-    (mem_forestNodeIds ht t.rootId_mem_nodeIds)).2.trans hinv.nc_max) hiid hj hk
-
 
 private theorem SHTree.Valid.rank_le_of_countRank_pos {rt lb r : ℕ} {t : SHTree}
     (ht : t.Valid rt lb) (hpos : 0 < t.countRank r) : r ≤ t.rank := by

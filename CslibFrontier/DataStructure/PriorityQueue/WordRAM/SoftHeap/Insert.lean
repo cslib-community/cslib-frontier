@@ -21,11 +21,11 @@ import CslibFrontier.Foundations.Data.Nat.HalvingRecurrence
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.DataStructure.Memory.Frame
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Rat.Cast.Order
 import Mathlib.Data.Rat.Lemmas
 import Mathlib.Tactic.IntervalCases
 import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
 
 /-!
@@ -231,15 +231,16 @@ private theorem combinePreInit_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase
   obtain ⟨hy_lo, -, hy_lt⟩ := hroot (t := y) (by simp)
   have hz_fit : Fits w z.rootId := hinv.wf.fits_of_lt_frontier (by omega)
   have hy_fit : Fits w y.rootId := hinv.wf.fits_of_lt_frontier (by omega)
-  obtain ⟨r, s₁, -, hs₁, hft₁, -, ⟨hfr₁, hr, hrest₁⟩⟩ :=
-    (combinePopFront_spec hinv.rem_rootList
-      (fun t ht => by have := hroot (.tail _ ht); omega) (fun t ht => (hroot (.tail _ ht)).2.2)
-      hnd).exists_eq
-  obtain ⟨_, s₂, -, hs₂, hft₂, -, ⟨hfr₂, hcell⟩⟩ :=
-    (combineInitParent_spec (nodeBase := nodeBase) (p := nc + 1) (s := s₁)
-      (by omega) hz_fit hy_fit hrk_fit htg_fit).exists_eq
-  have hmod₁ := framedTriple_mod_of_frontier_eq hft₁ hs₁ hfr₁
-  have hmod₂ := framedTriple_mod_of_frontier_eq hft₂ hs₂ hfr₂
+  have hft₁_raw := combinePopFront_spec (w := w) hinv.rem_rootList
+    (fun t ht => by have := hroot (.tail _ ht); omega) (fun t ht => (hroot (.tail _ ht)).2.2) hnd
+  obtain ⟨r, s₁, -, hs₁, hft₁, -, ⟨hfr₁, hr, hrest₁⟩⟩ := hft₁_raw.exists_eq
+  obtain ⟨-, -, -, hmod₁, -⟩ := hft₁_raw.realization_of_frontier_eq
+  rw [hs₁] at hmod₁
+  have hft₂_raw := combineInitParent_spec (nodeBase := nodeBase) (p := nc + 1) (s := s₁)
+    (by omega) hz_fit hy_fit hrk_fit htg_fit
+  obtain ⟨_, s₂, -, hs₂, hft₂, -, ⟨hfr₂, hcell⟩⟩ := hft₂_raw.exists_eq
+  obtain ⟨-, -, -, hmod₂, -⟩ := hft₂_raw.realization_of_frontier_eq
+  rw [hs₂] at hmod₂
   have hmod_all : ∀ a, s₂.mem a ≠ s.mem a →
       ∃ id' j', (id' = nc + 1 ∨ (nc₀ < id' ∧ id' ≤ nc ∧ j' = 9)) ∧ id' ≤ maxNodes ∧ j' < 12 ∧
         a = nodeBase + 12 * id' + j' := fun a ha => by
@@ -447,14 +448,9 @@ private theorem combineOne_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nod
     · obtain ⟨id', j', hP, hj', rfl⟩ := hmem_pre a (h21 ▸ ha)
       exact .inr ⟨by omega, by omega⟩
     · exact hframe_def a h21
-  · have hm1 : (memoryCost (combinePreInit
-        ![itemBase, nodeBase, z.rootId, y.rootId, nc, fuel, rt]) s : ℚ) ≤ 16 := by
-      exact_mod_cast hm_pre
-    have hmq := (Nat.cast_le (α := ℚ)).mpr hm
-    have hp_phi : p.phi rt = z.phi rt + y.phi rt + 30 := by
+  · have hp_phi : p.phi rt = z.phi rt + y.phi rt + 30 := by
       simp [p, SHTree.phi, SHTree.itemPhiSum_node, SHTree.nodeCount_node]; ring
-    push_cast at hmq
-    linarith only [hm1, hmq, hp_phi, hz'_phi]
+    cast_linarith only [hm_pre, hm, hp_phi, hz'_phi]
 
 private theorem combineStep_spec {rt w ic₀ nc₀ maxItems maxNodes itemBase nodeBase : ℕ}
     {itemCount : ℕ} {origItems : List SHItem} {origEntries : List (SHItem × ℕ)}
@@ -817,7 +813,8 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
   · dsimp only [shInsertSafe, shInsertRawSafe, combineStateCont]
     simp +decide only [Matrix.cons_val_zero, Matrix.cons_val_one, Matrix.cons_val]
     exact ⟨h16, hi_fit, hn_fit, hs₁ ▸ hsafe_bw⟩
-  dsimp only; rw [hsh_res, hsh_state]
+  dsimp only
+  rw [hsh_res, hsh_state]
   refine ⟨rfl, rfl, rfl, by dsimp only; omega, rfl, hfr₃.trans (hfr₂.trans hfr₁), fun a ha => ?_,
     z_end :: rem_end, created_end, ⟨h16, hs₃ ▸ wellFormed_clientState hinv_end.wf hv_lk,
       by dsimp; omega, hcap, hinv_end.nc_le, hinv_end.nc_max, hinv.pool_cap,
@@ -841,15 +838,13 @@ theorem shInsert_spec {w ic₀ nc₀ maxItems maxNodes val origKey fuel : ℕ}
         simp only [Set.mem_union, Set.mem_Ico] at this; unfold InSHPool; omega
       · exact hmem₂ a h21
     · have := hmem₃ a h32; exact .inr ⟨this.1, this.2.1⟩
-  · have hmq := (Nat.cast_le (α := ℚ)).mpr hm_sh
-    have hz₀_phi : totalPhi h.rankThreshold (z₀ :: roots) =
+  · have hz₀_phi : totalPhi h.rankThreshold (z₀ :: roots) =
         totalPhi h.rankThreshold roots + (240 * (h.rankThreshold : ℚ) + 476) := by
       simp only [totalPhi_cons h.rankThreshold, z₀, SHTree.phi, SHTree.itemPhiSum_node,
         Option.elim_none, SHTree.nodeCount_node, List.length_singleton, Nat.cast_one, one_mul,
         itemPhi_zero h.rankThreshold, add_zero, rootCredit, SHTree.rank, SHTree.left,
         SHTree.right, popDeficit, Option.isSome_none, or_self, Bool.false_eq_true, ↓reduceIte]
       ring
-    push_cast at hmq
-    linarith only [hmq, hphi_bw, hz₀_phi]
+    cast_linarith only [hm_sh, hphi_bw, hz₀_phi]
 
 end Cslib.DataStructure.PriorityQueue.WordRAM.SoftHeap
