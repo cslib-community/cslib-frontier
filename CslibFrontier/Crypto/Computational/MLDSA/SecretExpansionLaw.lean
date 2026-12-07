@@ -12,9 +12,11 @@ public import CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import all CslibFrontier.Crypto.Computational.MLDSA.FIPS204
 import all CslibFrontier.Crypto.Computational.MLDSA.RandomXof
 import CslibFrontier.Foundations.Data.Option
+import CslibFrontier.Languages.Probabilistic.Norm
 import all CslibFrontier.Crypto.Computational.MLDSA.MatrixOracle
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Probability.IID
+import CslibFrontier.Tactic.PMFSwap
 import Mathlib.Data.List.Nodup
 
 /-!
@@ -148,7 +150,7 @@ theorem uniform_rejBoundedPoly (s : Level) (n : ℕ) :
   rw [← PMF.bind_map, half]
   have law := congrArg (PMF.map (nibbleRead s))
     (PMF.uniformOfFintype_bind_map_fst_equiv (tapeExchange s n))
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, exchanged_poly] at law
+  simp only [pmf_norm, exchanged_poly] at law
   rw [← law]
   refine congrArg (PMF.bind V ·) (funext fun t => ?_)
   have nd : (acceptedPositions s t).Nodup :=
@@ -191,7 +193,7 @@ private theorem vector_law (s : Level) (n r : ℕ) :
   rw [PMF.pi_map, PMF.pi_bind] at joint
   simp only [B, PMF.pi_uniformOfFintype] at joint
   have score := congrArg (PMF.map (tabulate r)) joint
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def, PMF.pi_map] at score
+  simp only [pmf_norm, PMF.pi_map] at score
   change U.map (fun v => tabulate r fun i => decode (v i)) = _
   rw [score]
   refine congrArg (PMF.bind U ·) (funext fun v => ?_)
@@ -228,15 +230,14 @@ private theorem uniform_vector_pair (s : Level) :
     return (a, b)
   have law := congrArg₂ (fun p q => PMF.bind p fun x => PMF.map (pair x) q)
     (vector_law s 481 s.params.ℓ) (vector_law s 481 s.params.k)
-  simp only [PMF.bind_map, PMF.map_comp, Function.comp_def, PMF.map_bind, PMF.bind_bind] at law
+  simp only [pmf_norm] at law
   change (U.bind _) = _ at law
-  refine law.trans (congrArg (PMF.bind U ·) (funext fun x => ?_))
-  rw [PMF.bind_comm _ V]
-  refine congrArg (PMF.bind V ·) (funext fun y => ?_)
+  rw [law]
+  pmf_swap with x y
   cases hx : rejBoundedVector s x <;> cases hy : rejBoundedVector s y <;>
     simp only [parse, pair, hx, hy, Option.isSome_some, Option.isSome_none, Bool.false_eq_true,
       ↓reduceIte, Option.bind_eq_bind, Option.bind_none, Option.bind_some, Option.pure_def,
-      PMF.pure_bind, PMF.pure_map, PMF.bind_map, PMF.map_comp, Function.comp_def, PMF.bind_const]
+      pmf_norm, PMF.bind_const]
   exact PMF.map_const ..
 
 private abbrev Nonce (s : Level) := Fin s.params.ℓ ⊕ Fin s.params.k
@@ -307,7 +308,7 @@ private theorem uniformPrefixes_secretRows (base : Xofs) (s : Level) (rho : Fixe
       (PMF.uniformOfFintype (Fin s.params.ℓ → FixedBytes 481)).bind fun x =>
       (PMF.uniformOfFintype (Fin s.params.k → FixedBytes 481)).map fun y => vectors s (x, y) := by
   rw [independent_tables]
-  simp only [PMF.map_bind, PMF.map_comp, Function.comp_def]
+  simp only [pmf_norm]
   have read (t u : Table a b) :
       (⟨install base.h128 u, install base.h256 t⟩ : Xofs).expandS s rho.toList =
         vectors s (rowPair s (fun j => t (secretPoint s rho ha hb j))) :=
@@ -344,6 +345,6 @@ theorem uniformPrefixes_expandS (base : Xofs) (s : Level) (rho : FixedBytes 64) 
       (MatrixOracle.shortVectorLaw s s.params.k).map fun y => some (x, y) else PMF.pure none
   change _ = R.bind (test ∘ fun H => H.expandS s rho.toList)
   rw [← PMF.bind_map, uniformPrefixes_secretRows base s rho ha hb, PMF.bind_bind]
-  simpa only [PMF.bind_map, Function.comp_def, test, vectors] using uniform_vector_pair s
+  simpa only [pmf_norm, test, vectors] using uniform_vector_pair s
 
 end Cslib.Crypto.MLDSA.FIPS204

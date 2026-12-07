@@ -97,19 +97,6 @@ private theorem mem_solutions_of_agree {ψ : ClauseSet (Fin N)} {w : BitString N
   obtain ⟨l, hl, htrue⟩ := mem_solutions.mp hz C hC
   exact ⟨l, hl, (hagree l hl).symm.trans htrue⟩
 
-/-- **Closed parts of moves are moves**: if flipping `T` keeps `x` a solution and no clause meets
-both `T' ⊆ T` and `T \ T'`, flipping `T'` keeps it a solution. -/
-private theorem flipOn_mem_solutions_of_closed {ψ : ClauseSet (Fin N)} {x : BitString N}
-    {T T' : Finset (Fin N)} (hx : x ∈ ψ.solutions) (hT : flipOn T x ∈ ψ.solutions)
-    (hsub : T' ⊆ T) (hclosed : ∀ C ∈ ψ, Meets C T' → ¬ Meets C (T \ T')) :
-    flipOn T' x ∈ ψ.solutions := by
-  refine mem_solutions_of_agree fun C hC => ?_
-  by_cases hmeet : Meets C T'
-  · refine ⟨flipOn T x, hT, fun l hl => flipOn_apply_eq_of_iff ⟨fun hlT => ?_, fun h => hsub h⟩⟩
-    by_contra hlT'
-    exact hclosed C hC hmeet ⟨l, hl, mem_sdiff.mpr ⟨hlT, hlT'⟩⟩
-  · exact ⟨x, hx, fun l hl => (flipOn_apply_of_notMem fun h => hmeet ⟨l, hl, h⟩).symm⟩
-
 /-- **Separated moves combine**: if the moves `T j`, `j ∈ s`, of a solution `x` are pairwise
 separated (no clause meets two of them), flipping the union of any of them keeps `x` a
 solution. -/

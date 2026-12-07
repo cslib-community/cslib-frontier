@@ -55,7 +55,8 @@ theorem isRepresentable_cyclicTwo : cyclicTwo.IsRepresentable := by
     ∃ _ : LawfulAtomStructure A, Representable (ComplexAlgebra A)
   have h : Representable (ComplexAlgebra
       ((AtomStructure.ofGroup (Multiplicative (ZMod 2))).map Multiplicative.toAdd)) :=
-    (ComplexAlgebra.mapEquiv _ _).representable_iff.mp (ComplexAlgebra.representable_ofGroup _)
+    (ComplexAlgebra.congr Multiplicative.toAdd fun _ _ _ => by simp).representable_iff.mp
+      (ComplexAlgebra.representable_ofGroup _)
   exact ⟨cyclicTwoStructure, presents_cyclicTwo, inferInstance, h⟩
 
 /-! ### A no-instance that presents a relation algebra

@@ -443,9 +443,9 @@ theorem payoff_update_eq_localNeighborPayoff (i : ι) (a : S i) (s : ∀ k, S k)
 /-- Purely local expected payoff of player `i` playing pure action `a` when its neighbors in
 `M.graph` use mixed strategies `nbr`. -/
 noncomputable def localDeviationPayoff (i : ι) (a : S i)
-    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) : ℝ := by
-  classical
-  exact ∑ u : (∀ j : M.graph.neighborSet i, S j.val),
+    (nbr : ∀ j : M.graph.neighborSet i, S j.val → ℝ) : ℝ :=
+  open Classical in
+  ∑ u : (∀ j : M.graph.neighborSet i, S j.val),
     (∏ j : M.graph.neighborSet i, nbr j (u j)) * M.localNeighborPayoff i a u
 
 theorem localDeviationPayoff_def [DecidableRel M.graph.Adj] (i : ι) (a : S i)
@@ -599,9 +599,9 @@ variable {ι : Type*} {S : ι → Type*}
 closed-neighborhood setting `u` of player `i` in `G` ([Kearns2007], Definition 7.8, p. 171). -/
 noncomputable def neighborhoodMarginal (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (i : ι)
-    (u : ∀ j : ClosedNeighborhood G i, S j.val) : ℝ := by
-  classical
-  exact σ.weights.sum fun s w => if (fun j : ClosedNeighborhood G i => s j.val) = u then w else 0
+    (u : ∀ j : ClosedNeighborhood G i, S j.val) : ℝ :=
+  open Classical in
+  σ.weights.sum fun s w => if (fun j : ClosedNeighborhood G i => s j.val) = u then w else 0
 
 theorem neighborhoodMarginal_def (G : SimpleGraph ι)
     (σ : Convexity.StdSimplex ℝ (∀ i, S i)) (i : ι)

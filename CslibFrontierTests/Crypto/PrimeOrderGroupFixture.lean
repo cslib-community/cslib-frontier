@@ -113,7 +113,7 @@ theorem not_ddh_const : ¬ F.DDH fun _ => PMF.pure d := by
   simp only [Game.advantage, succProbability_ddhRealGame_identityTest,
     succProbability_ddhRandomGame_identityTest] at hneg
   refine not_negligible_const ?_ hneg
-  rw [ne_eq, nndist_eq_zero]
+  rw [ne_eq, nnDist_eq_zero]
   intro heq
   have hq : (2 : ℝ) ≤ F.order d := by exact_mod_cast (F.prime_order d).two_le
   have hr : ((F.order d : ℝ))⁻¹ = ((F.order d : ℝ))⁻¹ ^ 2 := by

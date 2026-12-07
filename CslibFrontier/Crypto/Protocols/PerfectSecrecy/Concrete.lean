@@ -291,7 +291,7 @@ theorem advantage_oneTimeExperiment_keyShortageDistinguisher
     exact ciphertextDist_ofPure_eq_zero enc dec sampleKey hzero
   rw [Experiment.advantage, Game.advantage, Game.succProbability, Game.succProbability, hp0, hp1,
     ENNReal.toNNReal_zero]
-  simp [NNReal.nndist_eq]
+  simp [NNReal.nnDist_eq]
 
 /-- Finite pigeonhole helper: if a probability distribution has support contained in `s : Finset α`
 with `s.card ≤ K` and `0 < K`, some `c ∈ s` carries probability mass at least `(K : ℝ≥0)⁻¹`. -/

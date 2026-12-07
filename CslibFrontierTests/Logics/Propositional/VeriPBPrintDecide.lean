@@ -8,12 +8,6 @@ module
 -- upstream: local-only (tests)
 
 import CslibFrontierTests.Logics.Propositional.VeriPBPrint
--- `import all`: the kernel evaluates `printOPB` and its private word builders in `Print`, the
--- parsers and checkers of `Text` and the step `stepTop` of `Redundance`, whose bodies are not
--- exposed.
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Print
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
-import all CslibFrontier.Logics.Propositional.PseudoBoolean.Text
 
 /-! Instances built in Lean, printed, re-parsed and checked by the kernel, and the end-to-end
 soundness theorems applied to the result: the conclusion is about the Lean value, with no
