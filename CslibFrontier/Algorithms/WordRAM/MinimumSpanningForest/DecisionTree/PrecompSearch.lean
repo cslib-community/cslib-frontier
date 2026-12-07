@@ -855,6 +855,7 @@ private theorem realizes_dtTryDepthStep : Realizes .exact
     dtTryDepthStep (appendWords dtDepthEnvWords dtDepthStateWords)
     dtDepthStateWords dtTryDepthStepSafe (fun _ _ => 0) := by
   unfold dtTryDepthStep
+  set_option realize.stageLoopEnv true in
   realize [realizes_dtFillPowProg, realizes_dtSearchSkelStep]
   all_goals
     obtain ⟨h2, hp2, h1p, hd1, hps, hpow, hlt, hw⟩ := h

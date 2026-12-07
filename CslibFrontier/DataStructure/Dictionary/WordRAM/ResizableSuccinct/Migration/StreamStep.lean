@@ -350,6 +350,7 @@ theorem realizesBounded_initNewEpochMeta :
       (WordEncoding.encode (α := (HashParams × CompParams) × ℕ))
       (WordEncoding.encode (α := Unit))
       InitNewEpochMetaPre (fun _ _ => 0) := by
+  set_option realize.stageLoopEnv true in
   realize [realizesBounded_initTableGen, realizesBounded_zeroWordsStep]
   all_goals (
     rcases d with ⟨⟨newHp, newCp⟩, newMetaBase⟩

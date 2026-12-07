@@ -12,7 +12,6 @@ public import CslibFrontier.Computability.WordRAM.Realization.Reindex
 public import CslibFrontier.Computability.WordRAM.Realization.Consequence
 public import CslibFrontier.Computability.WordRAM.Realization.QueryPaid
 public meta import Mathlib.Tactic.FunProp.Theorems
-public import CslibFrontier.Tactic.ProductAtoms
 public import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 
 /-!
@@ -57,9 +56,8 @@ unfolding definitions, with one rule per form:
   other computed arguments fall back to whole-argument staging in the method's input encoding,
   retaining the method's work. A staged call `pure a >>= f` is restated as the call `f a` by
   `pure_bind` (`pureBindEq`), so the kernel compares it with the client's call argument by
-  argument and never unfolds the method. Definitions in a computed argument or returned value whose
-  bodies select by an `if` (`c.dest d`) are unfolded, and the selection is lifted to a paid
-  branch (`unfoldSelections`, `liftArgumentIte?`).
+  argument and never unfolds the method. A returned value whose definition selects
+  by an `if` is unfolded and the selection is lifted to a paid branch (`unfoldSelections`).
 * `if` on natural `=`, `≠`, `<`, `≤`, `>` or `≥`, combined with `¬`, `∧` and `∨`:
   `Realizes.branch` (`branch₀` for zero component work), retaining short-circuiting.
   Named guards unfold to these forms.
@@ -117,10 +115,11 @@ projection functions of user terms (`d.2.1`) but are different `omega` atoms (so
 puts user hypotheses (such as those obtained by destructuring a domain defined with
 `let (a, b) := x`) in the same form.
 
-The refinements above are on by default; each is an option that can be switched off, for instance
-`set_option realize.clientLoopDomains false in`, to recover the earlier statement. Three further
-options are off by default, because they remove goals or the branch context that existing proofs
-use; `set_option realize.tidy true` turns all options on, and so does `realize … cases pat`:
+Loop setup staging is opt-in. Eagerly computing the loop environment can introduce side
+conditions even when the loop takes zero steps. Use `set_option realize.stageLoopEnv true in`
+when the setup itself meets those conditions. The other refinements above are on by default.
+Three options for closing or merging side conditions are off by default. Both
+`set_option realize.tidy true` and `realize … cases pat` turn all refinements on:
 
 * `realize.hoistBranchGoals`: a condition required identically by both alternatives of an `if`
   is one goal, without the branch hypothesis. Proofs that need the branch (a domain guarded by the
@@ -165,10 +164,6 @@ interpreter's run. The kernel checks, locally at each form, that the rule's stat
   `realize.namedProjections`, `realize.hoistBranchGoals`, `realize.closeNumerals`,
   `realize.closeFromDomain`.
 * `realize`: the tactic; `realize_using`: loop domains from invariants.
-
-`omega_products` (`CslibFrontier.Tactic.ProductAtoms`, imported here) closes the fit and budget
-goals whose values are wide products of earlier words, on which `omega` alone exceeds the maximum
-recursion depth.
 -/
 
 public meta section
@@ -212,7 +207,7 @@ def realizeOption (o : Lean.Option Bool) : CoreM Bool := do
 
 /-- Compute a loop environment that is not made of live words once, before the loop. -/
 register_option realize.stageLoopEnv : Bool := {
-  defValue := true
+  defValue := false
   descr := "realize: compute a loop's environment once, before the loop"
 }
 
@@ -316,7 +311,7 @@ def finLit (n i : Nat) : MetaM Expr :=
   mkNumeral (mkApp (mkConst ``Fin) (mkNatLit n)) i
 
 /-- Evaluate a literal `Fin` index to `Nat` when concrete. -/
-def evalFinLit? (idx : Expr) : MetaM (Option Nat) := do
+private def evalFinLit? (idx : Expr) : MetaM (Option Nat) := do
   if idx.isAppOfArity ``OfNat.ofNat 3 then
     if let some n := (idx.getArg! 1).rawNatLit? then return some n
   let idx' ← whnf idx
@@ -325,13 +320,13 @@ def evalFinLit? (idx : Expr) : MetaM (Option Nat) := do
   return none
 
 /-- Extract the `j`-th element of a `Matrix.vecCons` spine `![x₀, …, x_{k-1}]`. -/
-def extractVecElem? (vec : Expr) : Nat → Option Expr
+private def extractVecElem? (vec : Expr) : Nat → Option Expr
   | 0 => if vec.isAppOfArity ``Matrix.vecCons 4 then some (vec.getArg! 2) else none
   | j + 1 =>
     if vec.isAppOfArity ``Matrix.vecCons 4 then extractVecElem? (vec.getArg! 3) j else none
 
 /-- Reduce a single `(![x₀, …, x_{k-1}] j)` application when `j` is a concrete `Fin` index. -/
-def reduceVecApp? (sub : Expr) : MetaM (Option Expr) := do
+private def reduceVecApp? (sub : Expr) : MetaM (Option Expr) := do
   unless sub.isApp do return none
   let fn := sub.appFn!
   unless fn.isAppOfArity ``Matrix.vecCons 4 do return none
@@ -339,7 +334,7 @@ def reduceVecApp? (sub : Expr) : MetaM (Option Expr) := do
   return extractVecElem? fn j
 
 /-- Reduce `(![x₀, …, x_{k-1}] j)` applications on concrete `Fin` indices. -/
-def reduceFinVecApps (e : Expr) : MetaM Expr :=
+private def reduceFinVecApps (e : Expr) : MetaM Expr :=
   Meta.transform e (post := fun sub => do
     if let some elem ← reduceVecApp? sub then return .done elem
     return .continue)
@@ -358,18 +353,6 @@ def encodingWidth (enc : Expr) : MetaM Nat := do
   let some l ← (evalNat (← whnf n)).run
     | throwError "realize: the encoding width is not a numeral in{indentExpr ty}"
   return l
-
-/-- State structure projections as raw projections (`Prod.fst x` as `x.1`), so that live words
-and operands compare syntactically whichever way their projections were built. -/
-def projNormal (e : Expr) : MetaM Expr := do
-  let env ← getEnv
-  Meta.transform e (post := fun sub => do
-    if let some fn := sub.getAppFn.constName? then
-      if let some info := env.getProjectionFnInfo? fn then
-        if !info.fromClass && sub.getAppNumArgs == info.numParams + 1 then
-          if let some (.ctorInfo ci) := env.find? info.ctorName then
-            return .done (.proj ci.induct info.i sub.appArg!)
-    return .continue)
 
 /-- The atoms of `enc x`, for `x` an expression in the environment variable. -/
 partial def encodingAtoms (enc x : Expr) (l : Nat) : MetaM (Array Expr) := do
@@ -937,7 +920,7 @@ def bindArgs? (e : Expr) : Option (Expr × Expr × Expr) :=
   else none
 
 /-- `fun _ _ => 0`. -/
-def zeroWork (δ : Expr) : MetaM Expr :=
+private def zeroWork (δ : Expr) : MetaM Expr :=
   withLocalDeclD `d δ fun d => withLocalDeclD `s (mkConst ``Memory.State) fun s =>
     mkLambdaFVars #[d, s] (mkNatLit 0)
 
@@ -970,12 +953,12 @@ private def absorbControl (comb : Combinators) (proof work : Expr) (factor : Nat
   instantiateMVars result
 
 /-- `fun _ _ _ => True`. -/
-def trueSafe (δ : Expr) : MetaM Expr :=
+private def trueSafe (δ : Expr) : MetaM Expr :=
   withLocalDeclD `w (mkConst ``Nat) fun w => withLocalDeclD `d δ fun d =>
     withLocalDeclD `s (mkConst ``Memory.State) fun s => mkLambdaFVars #[w, d, s] (mkConst ``True)
 
 /-- The input encoding of the continuation of a bind. -/
-def appendInput (env : Env) (answer : Expr) (l : Nat) : MetaM Expr := do
+private def appendInput (env : Env) (answer : Expr) (l : Nat) : MetaM Expr := do
   let prod ← mkAppM ``Function.Embedding.prodMap #[env.input, answer]
   let app ← mkAppM ``Equiv.toEmbedding
     #[← mkAppOptM ``Fin.appendEquiv #[mkConst ``Nat, mkNatLit env.k, mkNatLit l]]
@@ -1018,7 +1001,7 @@ def replyState (m s : Expr) : MetaM (Expr × Expr) := do
     ← mkAppM ``StateTransitionSpec.clientState #[spec, s, m])
 
 /-- The result type of a memory client. -/
-def resultType (body : Expr) : MetaM Expr := do
+private def resultType (body : Expr) : MetaM Expr := do
   let ty ← whnfR (← inferType body)
   unless ty.isAppOfArity ``PFunctor.FreeM 2 do
     throwError "realize: expected a memory client, got{indentExpr body}\nof type{indentExpr ty}"
@@ -1038,7 +1021,7 @@ private def bindPure (a cont : Expr) : MetaM Expr := do
   mkAppOptM ``Bind.bind #[prog, none, mkConst ``Nat, none, pa, cont]
 
 /-- `Bind.bind (pure a) cont` in `Memory.Prog`, for an answer of any type. -/
-def bindPureAny (a cont : Expr) : MetaM Expr := do
+private def bindPureAny (a cont : Expr) : MetaM Expr := do
   let prog := mkConst ``Memory.Prog
   let pa ← mkAppOptM ``Pure.pure #[prog, none, ← inferType a, a]
   mkAppOptM ``Bind.bind #[prog, none, none, none, pa, cont]
@@ -1068,7 +1051,7 @@ def pureBindEq (lhs rhs : Expr) : MetaM Expr := do
 /-- Restate a certificate for the staged client `fun d => pure v >>= f d` for the client
 `fun d => f d v`, by `pure_bind` (`congr` is the judgment's congruence rule). A certificate whose
 client is not of this form is returned unchanged. -/
-def contractStaged (congr : Name) (proof : Expr) : MetaM Expr := do
+private def contractStaged (congr : Name) (proof : Expr) : MetaM Expr := do
   let ty ← instantiateMVars (← inferType proof)
   let p := ty.getArg! 5
   let .forallE _ δ _ _ ← whnf (← inferType p) | return proof
@@ -1083,7 +1066,7 @@ def contractStaged (congr : Name) (proof : Expr) : MetaM Expr := do
 /-- A loop environment `D` some of whose encoded words are not live, together with
 `pure D >>= fun e => loop e`, which computes it once before the loop. `none` when every word of
 `D` is live or `D` has no word encoding. -/
-def stageLoopEnv? (atoms : Array Expr) (D : Expr)
+private def stageLoopEnv? (atoms : Array Expr) (D : Expr)
     (loop : Expr → MetaM Expr) : MetaM (Option Expr) := do
   let Δ ← inferType D
   let some inst ← synthInstance? (← mkAppM ``WordEncoding #[Δ]) | return none
@@ -1118,7 +1101,7 @@ def proveResult (ty : Expr) (l : Nat) : MetaM Expr :=
     mkLambdaFVars #[d] (← cover l pure)
 
 /-- Certify `pure a` with the result encoding `out`, for the environment variable `d`. -/
-def realizePure (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr) (a out : Expr) :
+private def realizePure (ctx : Ctx) (env : Env) (d : Expr) (atoms : Array Expr) (a out : Expr) :
     TermElabM Out := do
   let l ← encodingWidth out
   let coordsU ← coordinates out a l
@@ -1212,7 +1195,7 @@ def parseCond (c : Expr) : MetaM (Name × Expr × Expr) := do
     got{indentExpr c}"
 
 /-- Expose named predicates throughout the logical guard while leaving word comparisons intact. -/
-partial def unfoldGuard (c : Expr) (fuel : Nat := 64) : MetaM Expr := do
+private partial def unfoldGuard (c : Expr) (fuel : Nat := 64) : MetaM Expr := do
   if let some name := c.getAppFn.constName? then
     if [``Eq, ``Ne, ``LT.lt, ``LE.le, ``GT.gt, ``GE.ge].contains name then
       return c
@@ -1528,7 +1511,7 @@ structure projections, and evaluating the live words, which were located as the 
 forms of `input d i`. The kernel checks the agreement locally at each form. Elaboration does not
 re-check it, because unfolding composed domains with nested interpreter runs grows with the
 client. -/
-def certify (ctx : Ctx) (env : Env) (proof prog output safe work : Expr) : MetaM Expr := do
+private def certify (ctx : Ctx) (env : Env) (proof prog output safe work : Expr) : MetaM Expr := do
   mkExpectedTypeHint proof
     (← mkAppM ctx.comb.cert #[ctx.basis, prog, env.input, output, safe, work])
 
@@ -1580,7 +1563,7 @@ private def bindPureOut (comb : Combinators) (d val : Expr) (hVal hCont : Out) :
 
 /-- Contract `(p.1, p.2)` to `p`, innermost first, so that a tuple of projections of one value is
 stated as that value. -/
-def etaContractProd (e : Expr) : MetaM Expr :=
+private def etaContractProd (e : Expr) : MetaM Expr :=
   Meta.transform e (post := fun sub => do
     if sub.isAppOfArity ``Prod.mk 4 then
       let a := (sub.getArg! 2).consumeMData
@@ -1636,7 +1619,7 @@ private def adaptLoopWork (pairTy σ e₀ D bodyWork : Expr) : MetaM (Expr × Ex
 /-- Expose tuple and pure data-structure projections to unification when a certificate packages
 curried arguments. Structures carrying `Prop` proofs (such as `Fin` or `Subtype`) and other types
 remain whole metavariables: no runtime value or proof witness is guessed. -/
-partial def callArgument (ty : Expr) : MetaM Expr := do
+private partial def callArgument (ty : Expr) : MetaM Expr := do
   let ty ← whnfR ty
   if !(← isProp ty) && (← isClass? ty).isNone then
     if let .const s us := ty.getAppFn then
@@ -1659,7 +1642,7 @@ partial def callArgument (ty : Expr) : MetaM Expr := do
   mkFreshExprMVar ty
 
 /-- Recognize `Fin k → ℕ` for a concrete positive width `k`. -/
-def finVecWidth? (ty : Expr) : MetaM (Option Nat) := do
+private def finVecWidth? (ty : Expr) : MetaM (Option Nat) := do
   let ty ← whnfR ty
   let .forallE _ dom body _ := ty | return none
   if body.hasLooseBVars then return none
@@ -1879,26 +1862,6 @@ def unfoldSelections (d e : Expr) : MetaM Expr := do
     return .continue)
   if e' == e then return e
   etaContractStructures (← reduceProjections e')
-
-/-- A call `m C[if c then a else b]` whose argument selects by an `if`, possibly inside a
-definition (R12), as `if c then m C[a] else m C[b]`, with the proof that this equals the call. -/
-def liftArgumentIte? (d body : Expr) : MetaM (Option (Expr × Expr)) := do
-  unless body.isApp do return none
-  let arg ← unfoldSelections d body.appArg!
-  let some choice := arg.find? fun e => e.isAppOfArity ``ite 5 && !e.hasLooseBVars
-    | return none
-  let call := mkApp body.appFn! arg
-  let f ← withLocalDeclD `selected (← inferType choice) fun x => do
-    mkLambdaFVars #[x] ((← kabstract call choice).instantiate1 x)
-  let proof ← mkAppOptM ``apply_ite #[none, none, f, choice.getArg! 1,
-    choice.getArg! 2, choice.getArg! 3, choice.getArg! 4]
-  let some (_, _, rhs) := (← inferType proof).eq? | return none
-  let rhs := rhs.headBeta
-  let rhs ← if rhs.isAppOfArity ``ite 5 then
-      pure (mkAppN rhs.getAppFn (rhs.getAppArgs.modify 3 (·.headBeta) |>.modify 4 (·.headBeta)))
-    else pure rhs
-  let eq ← mkExpectedTypeHint (← mkEqSymm proof) (← mkEq rhs body)
-  return some (rhs, eq)
 
 /-- Lift returned selections through their constructor/application context. Only the listed
 equalities are used: arithmetic and method definitions are left for their existing rules. -/

@@ -1054,6 +1054,7 @@ theorem realizes_dtWriteFoundEntry : Realizes .exact
     dtWriteFoundEntry (appendWords dtSkelEnvWords WordEncoding.encode)
     WordEncoding.encode dtWriteFoundEntrySafe (fun _ _ => 0) := by
   unfold dtWriteFoundEntry
+  set_option realize.stageLoopEnv true in
   realize [realizes_allocBlockDirty, realizes_copy, realizes_dtWriteIntNodesStep]
   all_goals
     repeat rw [Memory.clientState_allocBlockDirty] at *

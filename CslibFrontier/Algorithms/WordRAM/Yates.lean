@@ -512,7 +512,7 @@ private theorem butterflyProg_realizes {opProg : ℕ × ℕ → Memory.Prog ℕ}
     Realizes .exact (butterflyProg opProg) wordWords wordWords
       (ButterflyProgSafe opProg opSafe) (fun n _ => 2 * n) := by
   unfold butterflyProg
-  realize [pow2Prog_realizes, outerStep_realizes hop]
+  set_option realize.stageLoopEnv true in realize [pow2Prog_realizes, outerStep_realizes hop]
   all_goals first
     | exact h.2.1
     | exact h.2.2
