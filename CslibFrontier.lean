@@ -313,6 +313,7 @@ public import CslibFrontier.Crypto.Protocols.UC.Execution
 public import CslibFrontier.Crypto.Computational.LWE.Trapdoor
 public import CslibFrontier.Computability.Circuit.Quantum.GateMatrix
 public import CslibFrontier.DataStructure.Queue.Spec
+public import CslibFrontier.Foundations.Data.List.ZipSum
 public import CslibFrontier.Computability.Circuit.Frontier.TensorRank.ThreeWayCut.BadCountPointwise
 public import CslibFrontier.Computability.Complexity.Problems.LinearProgramming
 public import CslibFrontier.DataStructure.SplayTree.PointerMachine.Access

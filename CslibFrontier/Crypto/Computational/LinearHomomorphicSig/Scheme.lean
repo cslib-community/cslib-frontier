@@ -16,6 +16,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Probabilistic.Oracle.Traverse
 import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.EncodingBounds
+import CslibFrontier.Foundations.Data.List.ZipSum
 import CslibFrontier.Languages.Probabilistic.Oracle.Norm
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Tactic.RealizePPT
@@ -208,20 +209,6 @@ theorem wordLinearComb₀_eq_fold (P : DecodablePairingGroupFamily) (desc : P.G�
       exact ih (stepA acc hd)
   exact hgen (scalars.zip elems) 0
 
-private theorem sum_map_zip_eq_sum_fin {α β M : Type*} [AddCommMonoid M] {k : ℕ}
-    (d₁ : α) (d₂ : β) (f : α → β → M) (xs : List α) (ys : List β)
-    (hx : xs.length = k) (hy : ys.length = k) :
-    ((xs.zip ys).map fun p => f p.1 p.2).sum =
-      ∑ i : Fin k, f (xs.getD i.val d₁) (ys.getD i.val d₂) := by
-  have hlen : (xs.zip ys).length = k := by simp [hx, hy]
-  rw [← List.sum_ofFn]
-  congr 1
-  apply List.ext_getElem (by simp [hlen])
-  intro i hi _
-  have hi1 : i < xs.length := hx ▸ (by simpa [hlen] using hi)
-  have hi2 : i < ys.length := hy ▸ (by simpa [hlen] using hi)
-  simp [List.getD_eq_getElem?_getD, hi1, hi2]
-
 private theorem foldl_add_zip_eq_sum {M : Type*} [AddCommMonoid M]
     {k : ℕ} (f : ℕ → List Bool → M) (scalars : List ℕ) (elems : List (List Bool))
     (hs : scalars.length = k) (he : elems.length = k) :
@@ -236,7 +223,7 @@ private theorem foldl_add_zip_eq_sum {M : Type*} [AddCommMonoid M]
       intro a
       simp only [List.foldl_cons, List.map_cons, List.sum_cons, ih, add_assoc]
   rw [hfold (scalars.zip elems) 0, zero_add]
-  exact sum_map_zip_eq_sum_fin 0 [] f scalars elems hs he
+  exact List.sum_map_zip_eq_sum_fin 0 [] hs he _
 
 theorem wordLinearComb₀_eq (P : DecodablePairingGroupFamily) (desc : P.G₀.Desc) {k : ℕ}
     (scalars : List ℕ) (elems : List (List Bool)) (hs : scalars.length = k)
@@ -314,8 +301,7 @@ theorem wordVecLinComb_getD_cast {q d k : ℕ} (hq : q ≠ 0) (coeffs : List ℕ
   rw [show (List.replicate d 0).getD i 0 = 0 by simp [List.getD_eq_getElem?_getD, hi]] at hsum
   simp only [Nat.cast_zero, zero_add] at hsum
   rw [wordVecLinComb, hsum]
-  exact sum_map_zip_eq_sum_fin (0 : ℕ) ([] : List ℕ)
-    (fun c v => (c : ZMod q) * ((v.getD i 0 : ℕ) : ZMod q)) coeffs vecs hc hv
+  exact List.sum_map_zip_eq_sum_fin (0 : ℕ) ([] : List ℕ) hc hv _
 
 /-! ### Polynomial-time certificates for word operations -/
 
@@ -443,13 +429,10 @@ private def lhsQueryTags (fid : List Bool) (m limit : ℕ) :
   ((List.range m).map fun j => encProd encBits encUnary (fid, j)).mapM fun q =>
     List.take limit <$> ProbOracleComp.query (true, q)
 
-private theorem isOraclePPTOn_lhsQueryTags {α : Type} {enc : α ↪ List Bool}
-    {fid : α → List Bool} {m limit : α → ℕ}
-    (hfid : ComputableInPolyTime fid enc encBits)
-    (hm : ComputableInPolyTime m enc encUnary)
-    (hlim : ComputableInPolyTime limit enc encUnary) :
-    IsOraclePPTOn enc (encList encBits) (fun a => lhsQueryTags (fid a) (m a) (limit a)) :=
-  IsOraclePPTOn.mapM_query_take true (by realize_ppt) hlim
+private theorem isOraclePPTOn_lhsQueryTags :
+    IsOraclePPTOn (encProd encBits (encProd encUnary encUnary)) (encList encBits)
+      (fun p : List Bool × ℕ × ℕ => lhsQueryTags p.1 p.2.1 p.2.2) :=
+  IsOraclePPTOn.mapM_query_take true (by realize_ppt) (by realize_ppt)
 
 /-- Word-level basis signing: query `H(fid, 0), ..., H(fid, tagDim - 1)` and sign each augmented
 basis vector `⟨basis[j], e_j⟩` with `sk`. -/
@@ -471,10 +454,7 @@ theorem isOraclePPTOn_lhsWordSignBasis (P : DecodablePairingGroupFamily) :
       encLHSWordBasisSig
       (fun p : ℕ × ℕ × ℕ × LHSWordPublicKey P.G₀ × List Bool × List (List ℕ) =>
         lhsWordSignBasis P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2.1 p.2.2.2.2.2) := by
-  have hq : IsOraclePPTOn
-      (encProd encBits (encProd encUnary encUnary)) (encList encBits)
-      (fun p : List Bool × ℕ × ℕ => lhsQueryTags p.1 p.2.1 p.2.2) :=
-    isOraclePPTOn_lhsQueryTags (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have := isOraclePPTOn_lhsQueryTags
   have := ComputableInPolyTime.zipIdx (encList encNat)
   have := P.G₀.computableInPolyTime_add
   have := P.G₀.computableInPolyTime_smul
@@ -525,10 +505,7 @@ theorem isOraclePPTOn_lhsWordVerify (P : DecodablePairingGroupFamily) :
       encBool
       (fun p : ℕ × ℕ × ℕ × LHSWordPublicKey P.G₀ × LHSWordForgery =>
         lhsWordVerify P p.1 p.2.1 p.2.2.1 p.2.2.2.1 p.2.2.2.2) := by
-  have hq : IsOraclePPTOn
-      (encProd encBits (encProd encUnary encUnary)) (encList encBits)
-      (fun p : List Bool × ℕ × ℕ => lhsQueryTags p.1 p.2.1 p.2.2) :=
-    isOraclePPTOn_lhsQueryTags (by realize_ppt) (by realize_ppt) (by realize_ppt)
+  have := isOraclePPTOn_lhsQueryTags
   have := P.computableInPolyTime_isElem₀
   have := P.computableInPolyTime_pairEncoded
   have := P.G₀.computableInPolyTime_add
