@@ -83,18 +83,6 @@ open scoped BigOperators
 
 /-! ### Section 1: Discrete Raz–Tal distribution and exact Hoeffding tail -/
 
-private theorem bitString_add_self {n : ℕ} (x : BitString n) : x + x = 0 :=
-  funext fun i => BooleanRing.add_self (x i)
-
-private theorem bitString_add_eq_zero_iff {n : ℕ} {x y : BitString n} :
-    x + y = 0 ↔ x = y := by
-  constructor
-  · intro h
-    have := congrArg (· + y) h
-    simpa only [add_assoc, bitString_add_self, add_zero, zero_add] using this
-  · rintro rfl
-    exact bitString_add_self x
-
 /-- Character orthogonality for the binary dot product in `ℝ` using `signVal`. -/
 private theorem sum_signVal_dotProduct {n : ℕ} (w : BitString n) :
     ∑ y : BitString n, signVal (w ⬝ᵥ y) = if w = 0 then (2 : ℝ) ^ n else 0 := by
@@ -494,8 +482,9 @@ private theorem expect_stepV_mul_stepV_of_ne {n : ℕ} {b₁ b₂ : BitString n}
     simp only [sum_ite_eq', mem_univ, ↓reduceIte]
   simp_rw [hinner]
   rw [sum_signVal_dotProduct]
-  simp only [show b₁ + b₂ ≠ 0 from fun h => hb (bitString_add_eq_zero_iff.1 h), ↓reduceIte,
-    mul_zero]
+  have hne : b₁ + b₂ ≠ 0 := fun h =>
+    hb (by simpa only [BitString.add_cancel_right, zero_add] using congrArg (· + b₂) h)
+  simp only [hne, ↓reduceIte, mul_zero]
 
 /-- Off-diagonal covariance bound: for distinct `i₁ ≠ i₂ : Fin (2 * 2 ^ n)`,
 `|𝔼 s, stepW n s i₁ * stepW n s i₂| ≤ rtEps n / (rtSteps n * √(2 ^ n))`. -/
@@ -872,12 +861,12 @@ private theorem stoppedWalk_step_ac0_le {n d S s : ℕ} (hn : 1 ≤ n)
 
 /-- **Unconditional `AC⁰` indistinguishability theorem for the discrete Raz–Tal distribution**
 (step after [RazTal2022]; the full `BQP^O ⊄ PH^O` oracle separation is tracked in
-[#12064](https://github.com/cslib-community/cslib-frontier/issues/12064)): for every `n ≥ 1`, every
-unbounded fan-in circuit `C : Circuit Unbounded.signature (2 * 2 ^ n) 1` of depth `≤ d` and size
-`≤ S`, and every switching parameter `s ≥ 2` with `2 ≤ (2 * 2 ^ n) / (16 * s + 1) ^ (d + 1)`, the
-acceptance probability difference between `discreteRTProb n` and the uniform distribution is at
-most `rtAC0Bound n d S s / 2`. -/
-theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
+[#12064](https://github.com/cslib-community/cslib-frontier/issues/12064)): for every unbounded
+fan-in circuit `C : Circuit Unbounded.signature (2 * 2 ^ n) 1` of depth `≤ d` and size `≤ S`, and
+every switching parameter `s ≥ 2` with `2 ≤ (2 * 2 ^ n) / (16 * s + 1) ^ (d + 1)`, the acceptance
+probability difference between `discreteRTProb n` and the uniform distribution is at most
+`rtAC0Bound n d S s / 2`. -/
+theorem discreteRT_ac0_indistinguishable {n d S s : ℕ}
     (C : Circuit Unbounded.signature (2 * 2 ^ n) 1)
     (hd : C.depth ≤ d) (hS : C.size ≤ S) (hs : 2 ≤ s)
     (hℓ2 : 2 ≤ (2 * 2 ^ n) / (16 * s + 1) ^ (d + 1)) :
@@ -885,6 +874,14 @@ theorem discreteRT_ac0_indistinguishable {n d S s : ℕ} (hn : 1 ≤ n)
         discreteRTProb n x * bitVal ℝ (C.eval Unbounded.interpretation x 0)) -
       (𝔼 x : BitString (2 * 2 ^ n), bitVal ℝ (C.eval Unbounded.interpretation x 0))| ≤
       rtAC0Bound n d S s / 2 := by
+  have hn : 1 ≤ n := by
+    have hbase : 33 ≤ (16 * s + 1) ^ (d + 1) :=
+      le_trans (by omega) (Nat.le_self_pow (Nat.succ_ne_zero d) _)
+    have hmul : 2 * (16 * s + 1) ^ (d + 1) ≤ 2 * 2 ^ n :=
+      (Nat.le_div_iff_mul_le (by omega)).1 hℓ2
+    by_contra h
+    have hpow : 2 ^ n = 1 := by rw [show n = 0 by omega, pow_zero]
+    omega
   let M := 2 * 2 ^ n
   let f : BooleanFunction M := fun x => C.eval Unbounded.interpretation x 0
   let g : BitString M → ℝ := fun x => signVal (f x)

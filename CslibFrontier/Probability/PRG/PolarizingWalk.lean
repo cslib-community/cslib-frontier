@@ -518,10 +518,10 @@ private lemma sum_half_pow_Icc_le_one (n : ℕ) :
   linarith [pow_nonneg (by norm_num : (0 : ℝ) ≤ 1 / 2) n]
 
 /-- One-step Fourier error bound at `0` for a function `g` with level-`k` `ℓ₁` growth
-`L_{1, k}(g) ≤ B * t ^ k` (`k ≥ 1`) under a `γ`-biased step `X` scaled by `α` with
-`0 ≤ α * t ≤ 1 / 2`. -/
+`L_{1, k}(g) ≤ B * t ^ k` (`k ≥ 1`) under a `γ`-biased step `X` scaled by `α ≥ 0` with
+`α * t ≤ 1 / 2`. -/
 theorem abs_expect_multilinearExt_scale_sub_zero_le {n : ℕ} {g : BitString n → ℝ}
-    {B t α γ : ℝ} (hB : 0 ≤ B) (hα : 0 ≤ α) (ht : 0 ≤ t) (hαt : α * t ≤ 1 / 2)
+    {B t α γ : ℝ} (hB : 0 ≤ B) (hα : 0 ≤ α) (hαt : α * t ≤ 1 / 2)
     (hγ : 0 ≤ γ) {X : PMF (BitString n)} (hX : IsSmallBias γ X)
     (hL1 : ∀ k, 1 ≤ k → fourierLevelL1 g k ≤ B * t ^ k) :
     |∑ x : BitString n, (X x).toReal * multilinearExt g (fun i => α * signVal (x i)) -
@@ -585,8 +585,14 @@ theorem abs_expect_multilinearExt_scale_sub_zero_le {n : ℕ} {g : BitString n �
         rw [mul_pow]
         ring
     _ ≤ γ * B * ∑ k ∈ Finset.Icc 1 n, (1 / 2 : ℝ) ^ k := by
-        refine mul_le_mul_of_nonneg_left (sum_le_sum fun k _ => ?_) (mul_nonneg hγ hB)
-        exact pow_le_pow_left₀ (mul_nonneg hα ht) hαt k
+        rcases hB.eq_or_lt with rfl | hBpos
+        · simp
+        · have ht : 0 ≤ t := by
+            have h1 := (fourierLevelL1_nonneg g 1).trans (hL1 1 le_rfl)
+            rw [pow_one] at h1
+            nlinarith
+          refine mul_le_mul_of_nonneg_left (sum_le_sum fun k _ => ?_) (mul_nonneg hγ hB)
+          exact pow_le_pow_left₀ (mul_nonneg hα ht) hαt k
     _ ≤ γ * B * 1 := mul_le_mul_of_nonneg_left (sum_half_pow_Icc_le_one n) (mul_nonneg hγ hB)
     _ = γ * B := mul_one _
 
@@ -594,7 +600,7 @@ theorem abs_expect_multilinearExt_scale_sub_zero_le {n : ℕ} {g : BitString n �
 if every restriction `f ∘ ρ.fill` satisfies `L_{1, k} ≤ B * t ^ k` (`k ≥ 1`), then a `γ`-biased
 polarizing step changes `𝔼[multilinearExt f]` by at most `γ * B`. -/
 theorem abs_expect_multilinearExt_polarizingStep_sub_le {n : ℕ} {f : BitString n → ℝ}
-    {B t α γ : ℝ} (hB : 0 ≤ B) (hα : 0 ≤ α) (ht : 0 ≤ t) (hαt : α * t ≤ 1 / 2)
+    {B t α γ : ℝ} (hB : 0 ≤ B) (hα : 0 ≤ α) (hαt : α * t ≤ 1 / 2)
     (hγ : 0 ≤ γ) {X : PMF (BitString n)} (hX : IsSmallBias γ X)
     {y : Fin n → ℝ} (hy : ∀ i, |y i| ≤ 1)
     (hL1 : ∀ ρ : PartialAssignment (Fin n), ∀ k, 1 ≤ k →
@@ -632,7 +638,7 @@ theorem abs_expect_multilinearExt_polarizingStep_sub_le {n : ℕ} {f : BitString
         rw [← mul_sub, abs_mul, abs_of_nonneg ENNReal.toReal_nonneg]
     _ ≤ ∑ ρ : PartialAssignment (Fin n), ((prodRestrictPMF y hy) ρ).toReal * (γ * B) :=
         sum_le_sum fun ρ _ => mul_le_mul_of_nonneg_left
-          (abs_expect_multilinearExt_scale_sub_zero_le hB hα ht hαt hγ hX (hL1 ρ))
+          (abs_expect_multilinearExt_scale_sub_zero_le hB hα hαt hγ hX (hL1 ρ))
           ENNReal.toReal_nonneg
     _ = γ * B := by
         rw [← Finset.sum_mul, Probability.PMF.sum_toReal, one_mul]
@@ -782,7 +788,7 @@ and any `m` independent `γ`-biased step distributions `D` with `0 ≤ α ≤ 1`
 `|(𝔼[f (polarizingWalkOfSteps α steps)]) - 𝔼_U[f]| ≤ m * γ * B + n * (1 - α² / 16) ^ m`. -/
 theorem polarizingWalk_abs_expect_sub_le_add_pow {n m : ℕ} {f : BitString n → ℝ}
     {B t α γ : ℝ} (hf : ∀ x, |f x| ≤ 1) (hB : 0 ≤ B)
-    (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (ht : 0 ≤ t) (hαt : α * t ≤ 1 / 2)
+    (hα0 : 0 ≤ α) (hα1 : α ≤ 1) (hαt : α * t ≤ 1 / 2)
     (hγ0 : 0 ≤ γ) (hγα : γ ≤ α / 16)
     (D : Fin m → PMF (BitString n)) (hD : ∀ s, IsSmallBias γ (D s))
     (hL1 : ∀ ρ : PartialAssignment (Fin n), ∀ k, 1 ≤ k →
@@ -792,7 +798,7 @@ theorem polarizingWalk_abs_expect_sub_le_add_pow {n m : ℕ} {f : BitString n �
       (m : ℝ) * (γ * B) + (n : ℝ) * (1 - α ^ 2 / 16) ^ m :=
   polarizingWalk_abs_expect_sub_le_add_pow_of_step hf hα0 hα1 hγα D
     (fun s i => hD s {i} (singleton_nonempty i))
-    (fun s _ hy => abs_expect_multilinearExt_polarizingStep_sub_le hB hα0 ht hαt hγ0 (hD s) hy hL1)
+    (fun s _ hy => abs_expect_multilinearExt_polarizingStep_sub_le hB hα0 hαt hγ0 (hD s) hy hL1)
 
 /-- **Step-level distribution polarizing random walk PRG bound** after
 [ChattopadhyayHatamiHosseiniLovett2019] (not that paper's full seed-length-optimal fractional PRG
@@ -861,7 +867,7 @@ theorem polarizingWalk_abs_expect_sub_le {n m : ℕ} {f : BitString n → ℝ}
         have ht0 : t ≠ 0 := by linarith
         field_simp
         exact le_rfl
-      have hraw := polarizingWalk_abs_expect_sub_le_add_pow hf hB hα0 hα1 (by linarith) hαt hγ0 hγ1
+      have hraw := polarizingWalk_abs_expect_sub_le_add_pow hf hB hα0 hα1 hαt hγ0 hγ1
         D hD hL1
       have hpart1 : (m : ℝ) * (γ * B) ≤ ε / 2 := by
         have hmR : (0 : ℝ) < m := by cast_linarith

@@ -88,7 +88,7 @@ example :
     khrapchenko_le_size_of_solves_differsAt Finset.Subset.rfl Finset.Subset.rfl _ hsol
   have hmul : 2 * 2 ≤ parityProto.toRectanglePartition.size :=
     khrapchenko_mul_le_size_of_solves_differsAt Finset.Subset.rfl Finset.Subset.rfl
-      (by simp [parityU]) (by simp [parityV]) hU hV _ hsol
+      (by simp [parityU]) hU hV _ hsol
   have hsize : parityProto.toRectanglePartition.size = 4 := by
     simp [Protocol.toRectanglePartition, parityProto]
   have htiling_le :
@@ -98,7 +98,7 @@ example :
       4 ≤ relTilingNumber DiffersAt (parityU : Set (BitString 2)) (parityV : Set (BitString 2)) :=
     le_relTilingNumber_iff.mpr fun P hP => Nat.cast_le.mpr <|
       khrapchenko_mul_le_size_of_solves_differsAt Finset.Subset.rfl Finset.Subset.rfl
-        (by simp [parityU]) (by simp [parityV]) hU hV P hP
+        (by simp [parityU]) hU hV P hP
   exact ⟨hkhr, hmul, hsize, le_antisymm htiling_le htiling_ge⟩
 
 end CslibFrontierTests.Computability.Communication.KhrapchenkoTiling

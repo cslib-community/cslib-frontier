@@ -49,7 +49,7 @@ example :
     rtAC0Bound 120 1 1 240 / 2 < 1 := by
   intro C
   have hℓ2 : 2 ≤ (2 * 2 ^ 120) / (16 * 240 + 1) ^ (1 + 1) := by norm_num
-  refine ⟨discreteRT_ac0_indistinguishable (by norm_num) C (depth_constCircuit_le false)
+  refine ⟨discreteRT_ac0_indistinguishable C (depth_constCircuit_le false)
     (size_constCircuit false).le (by norm_num) hℓ2, ?_⟩
   rw [rtAC0Bound]
   have heps0 : 0 ≤ rtEps 120 := by

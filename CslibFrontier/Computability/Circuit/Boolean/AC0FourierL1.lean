@@ -8,9 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
-public import CslibFrontier.Computability.Circuit.Boolean.Hastad
+public import CslibFrontier.Computability.Circuit.Boolean.Unbounded
+public import CslibFrontier.Computability.DecisionTree.Basic
 public import CslibFrontier.Foundations.BooleanAnalysis.FourierLevelL1
 public import CslibFrontier.Foundations.BooleanAnalysis.RealMultilinear
+import CslibFrontier.Computability.Circuit.Boolean.Hastad
 import CslibFrontier.Computability.Circuit.Boolean.Simps
 import CslibFrontier.Computability.Circuit.Boolean.Unbounded.Restriction
 import CslibFrontier.Computability.Circuit.Depth

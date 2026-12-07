@@ -246,12 +246,16 @@ theorem khrapchenko_le_size_of_solves_differsAt {m : ℕ}
 `A × B` (counterpart to `Formula.mul_le_leafSize`) [Khrapchenko1971b]. -/
 theorem khrapchenko_mul_le_size_of_solves_differsAt {m s₀ s₁ : ℕ}
     {A B U V : Finset (BitString m)} (hUA : U ⊆ A) (hVB : V ⊆ B)
-    (hUne : U.Nonempty) (hVne : V.Nonempty)
+    (hUne : U.Nonempty)
     (h₁ : ∀ u ∈ U, s₁ ≤ #{v ∈ V | hammingDist u v = 1})
     (h₀ : ∀ v ∈ V, s₀ ≤ #{u ∈ U | hammingDist v u = 1})
     (P : RectanglePartition (BitString m) (BitString m) (Fin m))
     (hP : P.Solves DiffersAt (A : Set (BitString m)) (B : Set (BitString m))) :
     s₀ * s₁ ≤ P.size := by
+  rcases V.eq_empty_or_nonempty with rfl | hVne
+  · obtain ⟨u, hu⟩ := hUne
+    have hs1 : s₁ = 0 := Nat.eq_zero_of_le_zero (by simpa using h₁ u hu)
+    simp [hs1]
   have e₁ : U.card * s₁ ≤ #(hammingEdges U V) := by
     simpa [card_hammingEdges_eq_sum_card_filter] using Finset.card_nsmul_le_sum U _ s₁ h₁
   have e₀ : V.card * s₀ ≤ #(hammingEdges U V) := by
