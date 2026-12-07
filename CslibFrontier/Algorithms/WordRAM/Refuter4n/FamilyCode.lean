@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.CandidateCode
 public import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedAffineRepCode
 import CslibFrontier.Algorithms.WordRAM.Refuter4n.PackedSearchCode
+import CslibFrontier.Computability.Circuit.Boolean.AffineDisperser4n.RefuterSearch
 import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec

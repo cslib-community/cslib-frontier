@@ -294,7 +294,7 @@ theorem branchedSparseCNFDeclaredCounter_exhaustive_eq_modelCountOn
     (k N₀_leaf N₀_top N₀_branch : ℕ) (c : Unit) (N : ℕ) (ψ : CNF ℕ)
     (hw : ∀ cl ∈ ψ, cl.length ≤ k) (hsub : ψ.vars.toFinset ⊆ Finset.range N) :
     branchedSparseCNFDeclaredCounter k N₀_leaf N₀_top N₀_branch
-        (fun ((n', _), _, _, eqs') => countSystemExhaustive (n', eqs')) ((c, N), ψ) =
+        (fun inp => countSystemExhaustive (inp.numVars, inp.equations)) ((c, N), ψ) =
       ψ.modelCountOn (Finset.range N) :=
   branchedSparseCNFDeclaredCounter_eq_modelCountOn
     (fun n' eqs' _ => countSystemExhaustive_eq_rootCount n' eqs') c N ψ hw hsub
@@ -305,7 +305,7 @@ theorem branchedSparseCNFLeafCounter_exhaustive_eq_modelCount
     (k N₀_leaf N₀_top N₀_branch : ℕ) (c : Unit) (N : ℕ) (ψ : CNF ℕ)
     (hw : ∀ cl ∈ ψ, cl.length ≤ k) (hsub : ψ.vars.toFinset ⊆ Finset.range N) :
     branchedSparseCNFLeafCounter k N₀_leaf N₀_top N₀_branch
-        (fun ((n', _), _, _, eqs') => countSystemExhaustive (n', eqs')) ((c, N), ψ) =
+        (fun inp => countSystemExhaustive (inp.numVars, inp.equations)) ((c, N), ψ) =
       ψ.modelCount :=
   branchedSparseCNFLeafCounter_eq_modelCount
     (fun n' eqs' _ => countSystemExhaustive_eq_rootCount n' eqs') c N ψ hw hsub
@@ -481,7 +481,7 @@ private theorem compiled_system_incidence_bounds (k C_B β_B : ℕ) :
       2 ≤ N → B ≤ C_B * Nat.clog 2 N ^ β_B → m ≤ B * N →
       IsCompiledSparseSystem k N (6 * N) (initialRowWeightBound B m * 2 ^ k) sys →
       let inp := mkPaperSparseInput N k sys
-      inp.2.1.2.2 + 1 ≤ C_inc * Nat.clog 2 N ^ (2 * β_B + 4) ∧
+      inp.params.heavyThreshold + 1 ≤ C_inc * Nat.clog 2 N ^ (2 * β_B + 4) ∧
         branchMaxFactorWidth N sys ≤ C_inc * Nat.clog 2 N ^ (2 * β_B + 4) := by
   set K_W := CNF.initialRowWeightCoeff C_B β_B
   set K_T := k * 2 ^ k * K_W
@@ -638,7 +638,7 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
   have hN_top : max N₀_top 2 ≤ N :=
     max_le (le_trans (le_trans (le_max_right _ _) (le_max_left _ _)) hN) (by omega)
   set inp := mkPaperSparseInput N k sys
-  have hinp1 : inp.1 = N := rfl; have hinp_sys : inp.2.2 = sys := rfl
+  have hinp1 : inp.numVars = N := rfl; have hinp_sys : inp.equations = sys := rfl
   have htop : checkTopFeasible N₀_top inp = true :=
     checkTopFeasible_mkPaperSparseInput_of_le hN_top (fun eq heq => (hsys.2 eq heq).1)
       (fun eq heq mon hmon v hv => ((hsys.2 eq heq).2.2 mon hmon).2 v hv)
@@ -646,20 +646,21 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
   obtain ⟨hb0_inc, hw_inc⟩ := hInc (by omega : 2 ≤ N) (hCB N (by omega)) hm hsys
   set lam := Nat.clog 2 N
   have hlam14 : 14 ≤ lam := (Nat.lt_clog_iff_pow_lt Nat.one_lt_two).mpr (by omega : 2 ^ 13 < N)
-  have hs_eq : inp.2.1.2.1 = (lam - 1).sqrt + 1 := by
+  have hs_eq : inp.params.branchDiv = (lam - 1).sqrt + 1 := by
     change max 1 (ParameterCheck.heavyIncidenceCutoff 1 N) = _
     rw [ParameterCheck.heavyIncidenceCutoff, ite_eq_right (by omega), Nat.add_sub_cancel_left,
       Nat.div_self (by omega), one_mul]
     exact Nat.max_eq_right (Nat.le_add_left 1 _)
-  have hs2 : 2 ≤ inp.2.1.2.1 :=
+  have hs2 : 2 ≤ inp.params.branchDiv :=
     hs_eq ▸ Nat.add_le_add_right (Nat.le_sqrt.mpr (by omega : 1 * 1 ≤ lam - 1)) 1
-  have hsqrt_le_s : lam.sqrt ≤ inp.2.1.2.1 := by
+  have hsqrt_le_s : lam.sqrt ≤ inp.params.branchDiv := by
     rw [hs_eq]
     have h2 := Nat.lt_succ_sqrt (lam - 1); simp only [Nat.succ_eq_add_one] at h2
     exact Nat.le_of_lt_succ (Nat.sqrt_lt.mpr
       ((by omega : lam ≤ ((lam - 1).sqrt + 1) * ((lam - 1).sqrt + 1)).trans_lt
         (Nat.mul_lt_mul_of_lt_of_lt (by omega) (by omega))))
-  have hS_le_sqrt : (HeavyBranchFold.heavyVarList N inp.2.1.2.2 sys).length ≤ N / lam.sqrt :=
+  have hS_le_sqrt : (HeavyBranchFold.heavyVarList N inp.params.heavyThreshold sys).length ≤
+      N / lam.sqrt :=
     (checkTopFeasible_eq_true_iff.mp htop).2.2.2.2.2.trans
       (Nat.div_le_div_left hsqrt_le_s (Nat.sqrt_pos.mpr (by omega)))
   set Ly := (encProd encUnary encSparseSystem (N, sys)).length
@@ -668,11 +669,14 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
   have hrho_nn : 0 ≤ interpolationScale N := interpolationScale_nonneg N
   set R_branch : ℕ := ⌈((C_p2 : ℕ) : ℝ) * (Ly + 1 : ℝ) ^ (d_bl * d_br_all) *
     (2 : ℝ) ^ ((A_br : ℝ) * interpolationScale N)⌉₊
-  have hper_branch : ∀ idx < 2 ^ (HeavyBranchFold.heavyVarList inp.1 inp.2.1.2.2 inp.2.2).length,
-      ∀ n' sys', HeavyBranchFold.prepareBranch inp.1
-        (HeavyBranchFold.heavyVarList inp.1 inp.2.1.2.2 inp.2.2)
-        (lowBits (HeavyBranchFold.heavyVarList inp.1 inp.2.1.2.2 inp.2.2).length idx)
-        inp.2.2 = .reduced n' sys' →
+  have hper_branch :
+      ∀ idx < 2 ^ (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
+          inp.equations).length,
+      ∀ n' sys', HeavyBranchFold.prepareBranch inp.numVars
+        (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations)
+        (lowBits (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
+          inp.equations).length idx)
+        inp.equations = .reduced n' sys' →
         (guardedBranchCertificate N₀_branch cBranch).time (n', sys') ≤ R_branch := by
     intro idx _ n' sys' hred
     obtain ⟨hn'_eq, hN_2n', hcan', hvars', hdeg', hb', hw'⟩ :=
@@ -725,9 +729,10 @@ private theorem polySys_time_bound_of_branchPolylog (k N₀_top N₀_branch : �
     (le_max_left _ _ : d_ml * d_ov ≤ d_in) ((le_max_left _ _).trans (le_max_right _ _))
     (Nat.cast_nonneg A_br) hrho_nn
   have hS_pow_r :
-      ((2 ^ (HeavyBranchFold.heavyVarList inp.1 inp.2.1.2.2 inp.2.2).length + 1 : ℕ) : ℝ) ≤
+      ((2 ^ (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
+          inp.equations).length + 1 : ℕ) : ℝ) ≤
         2 * (2 : ℝ) ^ (32 * interpolationScale N) := by
-    have hpow_le : (2 ^ (HeavyBranchFold.heavyVarList N inp.2.1.2.2 sys).length : ℝ) ≤
+    have hpow_le : (2 ^ (HeavyBranchFold.heavyVarList N inp.params.heavyThreshold sys).length : ℝ) ≤
         (2 : ℝ) ^ (32 * interpolationScale N) :=
       (pow_le_pow_right₀ one_le_two hS_le_sqrt).trans
         (ReplacementParams.two_pow_div_sqrt_clog_le_interpolationScale hN16)

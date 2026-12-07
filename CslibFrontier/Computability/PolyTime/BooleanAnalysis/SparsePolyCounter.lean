@@ -11,6 +11,7 @@ public import CslibFrontier.Init
 public import CslibFrontier.Computability.Complexity.FineGrained.SparseBranchSchedule
 public import CslibFrontier.Computability.GenericRAM.Native.ExhaustiveCountFallback
 public import CslibFrontier.Computability.GenericRAM.Native.HeavyBranchFold
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 public import CslibFrontier.Computability.PolyTime.CNF.GreedyParityContext
 public import CslibFrontier.Computability.PolyTime.CNF.SparsePolyCompile
 public import CslibFrontier.Computability.PolyTime.FineGrained.ParameterCheck
@@ -50,20 +51,21 @@ False*][OpenAI2026ETH], parameterized over a Proposition 5.3 branch evaluator (`
   `ExhaustiveCountFallback.countSystemExhaustive`, evaluating indices `≥ n` (resp. `≥ n'`) as
   `false` and matching `HeavyBranchFold.rootCount` unconditionally on all inputs.
 
-`BranchEvalInput` keeps its original raw tuple encoding. Its named accessors and polynomial-time
-projection certificates let clients read the parameters without reconstructing that encoding;
-the variable and degree bounds remain unary, and the remaining parameters remain binary.
+`BranchEvalInput` and `SparseSystemInput` are documented nested structures whose `enc_structure`
+encodings preserve the original grouped tuple wire layouts (unary variable and degree bounds,
+binary remaining parameters) and generate polynomial-time projection and constructor certificates.
 
 ## Main definitions
 
 * `checkVarsLt`, `checkCanonicalMonomial`, `checkCanonicalEquation`, `checkCanonicalSystem`,
   `scopeWidthOn`, `sysMaxDegree`, `branchMaxFactorIncidence`, `branchMaxFactorWidth`,
   `branchAugmentedIncidence`: canonicality checkers and neutral-augmented scope metrics.
-* `BranchEvalInput`, `encBranchEvalInput`, `prepareBranchEvalInput`, `checkBranchFeasible`,
-  `guardedBranchSolver`, `guardedBranchCertificate`: Proposition 5.3 branch bundle, exact guard,
-  fallback-guarded branch solver, and `NativeCertificate`.
-* `SparseSystemInput`, `encSparseSystemInput`, `mkPaperSparseInput`, `checkTopFeasible`,
-  `toBranchInput`, `guardedBranchingCertificate`, `countSparsePolySystem`,
+* `BranchEvalDims`, `BranchEvalIncidence`, `BranchEvalDesign`, `BranchEvalInput`,
+  `encBranchEvalInput`, `prepareBranchEvalInput`, `checkBranchFeasible`, `guardedBranchSolver`,
+  `guardedBranchCertificate`: Proposition 5.3 branch bundle, exact guard, fallback-guarded branch
+  solver, and `NativeCertificate`.
+* `SparseBranchParams`, `SparseSystemInput`, `encSparseSystemInput`, `mkPaperSparseInput`,
+  `checkTopFeasible`, `toBranchInput`, `guardedBranchingCertificate`, `countSparsePolySystem`,
   `sparsePolyCounterCertificate`: top-level §5.5 heavy-branched counter and native certificates.
 * `compileContextParityInput`, `countContextParity`, `contextParityCertificate`: §6.3
   context-carrying CNF parity-system counter and `NativeCertificate` for `GreedyContext`.
@@ -140,122 +142,62 @@ def branchMaxFactorWidth (n' : ℕ) (eqs' : List (List (List ℕ))) : ℕ :=
 def branchAugmentedIncidence (n' : ℕ) (eqs' : List (List (List ℕ))) : ℕ :=
   (eqs'.map (scopeWidthOn n')).sum + n'
 
+/-- Unary variable count `n'` and degree bound `k'` of a Proposition 5.3 branch input. -/
+structure BranchEvalDims where
+  /-- The number `n'` of variables, encoded in unary. -/
+  numVars : ℕ
+  /-- The degree bound `k'`, encoded in unary. -/
+  maxDegree : ℕ
+
+/-- Native encoding of `BranchEvalDims` as the unary pair `(n', k')`. -/
+enc_structure encBranchEvalDims : BranchEvalDims where
+  numVars : encUnary, maxDegree : encUnary
+
+/-- Binary neutral-augmented incidence metrics `(b, w, M', β)` of a Proposition 5.3 branch
+input. -/
+structure BranchEvalIncidence where
+  /-- The neutral-augmented factor incidence `b`, encoded in binary. -/
+  factorIncidence : ℕ
+  /-- The neutral-augmented factor scope width `w`, encoded in binary. -/
+  factorWidth : ℕ
+  /-- The total neutral-augmented incidence `M'`, encoded in binary. -/
+  augmentedIncidence : ℕ
+  /-- The polylogarithmic incidence exponent `β`, encoded in binary. -/
+  incidenceExponent : ℕ
+
+/-- Native encoding of `BranchEvalIncidence` as the binary quadruple `(b, (w, (M', β)))`. -/
+enc_structure encBranchEvalIncidence : BranchEvalIncidence where
+  factorIncidence : encNat, factorWidth : encNat, augmentedIncidence : encNat,
+  incidenceExponent : encNat
+
+/-- Binary replacement-design schedule parameters `(r, Q, R, A₀)` of a Proposition 5.3 branch
+input. -/
+structure BranchEvalDesign where
+  /-- The number `r` of variable groups, encoded in binary. -/
+  numGroups : ℕ
+  /-- The number `Q` of interpolation nodes, encoded in binary. -/
+  numNodes : ℕ
+  /-- The row bound `R`, encoded in binary. -/
+  rowBound : ℕ
+  /-- The interval start `A₀`, encoded in binary. -/
+  intervalStart : ℕ
+
+/-- Native encoding of `BranchEvalDesign` as the binary quadruple `(r, (Q, (R, A₀)))`. -/
+enc_structure encBranchEvalDesign : BranchEvalDesign where
+  numGroups : encNat, numNodes : encNat, rowBound : encNat, intervalStart : encNat
+
 /-- Input bundle `((n', k'), (b, w, M', β), (r, Q, R, A₀), eqs')` for Proposition 5.3 (§5.4–5.5). -/
-abbrev BranchEvalInput := (ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ) × (ℕ × ℕ × ℕ × ℕ) × List (List (List ℕ))
+structure BranchEvalInput extends BranchEvalDims, BranchEvalIncidence, BranchEvalDesign where
+  /-- The polynomial system, as lists of equations, monomials and variable indices. -/
+  equations : List (List (List ℕ))
 
-namespace BranchEvalInput
-
-/-- The number `n'` of variables, stored in unary. -/
-abbrev numVars : BranchEvalInput → ℕ | ((n, _), _, _, _) => n
-/-- The degree bound `k'`, stored in unary. -/
-abbrev maxDegree : BranchEvalInput → ℕ | ((_, k), _, _, _) => k
-/-- The neutral-augmented factor incidence `b`. -/
-abbrev factorIncidence : BranchEvalInput → ℕ | (_, (b, _, _, _), _, _) => b
-/-- The neutral-augmented factor scope width `w`. -/
-abbrev factorWidth : BranchEvalInput → ℕ | (_, (_, w, _, _), _, _) => w
-/-- The total neutral-augmented incidence `M'`. -/
-abbrev augmentedIncidence : BranchEvalInput → ℕ | (_, (_, _, M, _), _, _) => M
-/-- The polylogarithmic incidence exponent `β`. -/
-abbrev incidenceExponent : BranchEvalInput → ℕ | (_, (_, _, _, β), _, _) => β
-/-- The number `r` of variable groups. -/
-abbrev numGroups : BranchEvalInput → ℕ | (_, _, (r, _, _, _), _) => r
-/-- The number `Q` of interpolation nodes. -/
-abbrev numNodes : BranchEvalInput → ℕ | (_, _, (_, Q, _, _), _) => Q
-/-- The row bound `R`. -/
-abbrev rowBound : BranchEvalInput → ℕ | (_, _, (_, _, R, _), _) => R
-/-- The interval start `A₀`. -/
-abbrev intervalStart : BranchEvalInput → ℕ | (_, _, (_, _, _, A₀), _) => A₀
-/-- The polynomial system, as lists of equations, monomials and variable indices. -/
-abbrev equations : BranchEvalInput → List (List (List ℕ)) | (_, _, _, eqs) => eqs
-
-end BranchEvalInput
-
-/-- Native encoding of `BranchEvalInput` (`(n', k')` unary, parameter quadruples binary). -/
-def encBranchEvalInput : BranchEvalInput ↪ List Bool :=
-  let encQuad := encProd encNat (encProd encNat (encProd encNat encNat))
-  encProd (encProd encUnary encUnary)
-    (encProd encQuad (encProd encQuad encSparseSystem))
-
-namespace BranchEvalInput
-
-/-- Read the unary variable count without decoding the parameter tuple in a client. -/
-@[fun_prop]
-theorem computableInPolyTime_numVars :
-    ComputableInPolyTime numVars encBranchEvalInput encUnary := by
-  unfold numVars encBranchEvalInput
-  fun_prop
-
-/-- Read the unary degree bound. -/
-@[fun_prop]
-theorem computableInPolyTime_maxDegree :
-    ComputableInPolyTime maxDegree encBranchEvalInput encUnary := by
-  unfold maxDegree encBranchEvalInput
-  fun_prop
-
-/-- Read the binary neutral-augmented factor incidence. -/
-@[fun_prop]
-theorem computableInPolyTime_factorIncidence :
-    ComputableInPolyTime factorIncidence encBranchEvalInput encNat := by
-  unfold factorIncidence encBranchEvalInput
-  fun_prop
-
-/-- Read the binary neutral-augmented factor scope width. -/
-@[fun_prop]
-theorem computableInPolyTime_factorWidth :
-    ComputableInPolyTime factorWidth encBranchEvalInput encNat := by
-  unfold factorWidth encBranchEvalInput
-  fun_prop
-
-/-- Read the binary total neutral-augmented incidence. -/
-@[fun_prop]
-theorem computableInPolyTime_augmentedIncidence :
-    ComputableInPolyTime augmentedIncidence encBranchEvalInput encNat := by
-  unfold augmentedIncidence encBranchEvalInput
-  fun_prop
-
-/-- Read the binary polylogarithmic incidence exponent. -/
-@[fun_prop]
-theorem computableInPolyTime_incidenceExponent :
-    ComputableInPolyTime incidenceExponent encBranchEvalInput encNat := by
-  unfold incidenceExponent encBranchEvalInput
-  fun_prop
-
-/-- Read the binary group count. -/
-@[fun_prop]
-theorem computableInPolyTime_numGroups :
-    ComputableInPolyTime numGroups encBranchEvalInput encNat := by
-  unfold numGroups encBranchEvalInput
-  fun_prop
-
-/-- Read the binary interpolation-node count. -/
-@[fun_prop]
-theorem computableInPolyTime_numNodes :
-    ComputableInPolyTime numNodes encBranchEvalInput encNat := by
-  unfold numNodes encBranchEvalInput
-  fun_prop
-
-/-- Read the binary row bound. -/
-@[fun_prop]
-theorem computableInPolyTime_rowBound :
-    ComputableInPolyTime rowBound encBranchEvalInput encNat := by
-  unfold rowBound encBranchEvalInput
-  fun_prop
-
-/-- Read the binary interval start. -/
-@[fun_prop]
-theorem computableInPolyTime_intervalStart :
-    ComputableInPolyTime intervalStart encBranchEvalInput encNat := by
-  unfold intervalStart encBranchEvalInput
-  fun_prop
-
-/-- Read the polynomial system with the existing binary variable encoding. -/
-@[fun_prop]
-theorem computableInPolyTime_equations :
-    ComputableInPolyTime equations encBranchEvalInput encSparseSystem := by
-  unfold equations encBranchEvalInput
-  fun_prop
-
-end BranchEvalInput
+/-- Native encoding of `BranchEvalInput` (`(n', k')` unary, parameter quadruples binary, then
+`encSparseSystem`), preserving the grouped wire layout. -/
+enc_structure encBranchEvalInput : BranchEvalInput where
+  toBranchEvalDims : encBranchEvalDims,
+  toBranchEvalIncidence : encBranchEvalIncidence,
+  toBranchEvalDesign : encBranchEvalDesign,
+  equations : encSparseSystem
 
 /-- Assemble the Proposition 5.3 branch input from a reduced system `(n', eqs')` (§5.5). -/
 def prepareBranchEvalInput (p : ℕ × List (List (List ℕ))) : BranchEvalInput :=
@@ -263,7 +205,9 @@ def prepareBranchEvalInput (p : ℕ × List (List (List ℕ))) : BranchEvalInput
   let b := branchMaxFactorIncidence n' eqs'; let w := branchMaxFactorWidth n' eqs'
   let M' := branchAugmentedIncidence n' eqs'; let β := ParameterCheck.chooseBeta (Nat.clog 2 n') b w
   let (_, _, r, Q, R, A₀) := ParameterCheck.computeScheduleParams β n'
-  ((n', k'), (b, w, M', β), (r, Q, R, A₀), eqs')
+  { numVars := n', maxDegree := k', factorIncidence := b, factorWidth := w,
+    augmentedIncidence := M', incidenceExponent := β, numGroups := r, numNodes := Q,
+    rowBound := R, intervalStart := A₀, equations := eqs' }
 
 /-- Per-branch exact feasibility guard (§5.5): `N₀_branch ≤ n'`, canonical `< n'`, schedule ok. -/
 def checkBranchFeasible (N₀_branch : ℕ) (p : ℕ × List (List (List ℕ))) : Bool :=
@@ -279,44 +223,54 @@ def guardedBranchSolver (N₀_branch : ℕ) (branchEval : BranchEvalInput → �
   if checkBranchFeasible N₀_branch (n', eqs') then branchEval (prepareBranchEvalInput (n', eqs'))
   else ExhaustiveCountFallback.countSystemExhaustive (n', eqs')
 
+/-- Branching parameters `(k_deg, s_div, b₀)` for the heavy-branched sparse `𝔽₂` counter. -/
+structure SparseBranchParams where
+  /-- Degree cap `k_deg`, encoded in unary. -/
+  degreeCap : ℕ
+  /-- Branching divisor `s_div`, encoded in binary. -/
+  branchDiv : ℕ
+  /-- Heavy-variable degree threshold `b₀`, encoded in binary. -/
+  heavyThreshold : ℕ
+
+/-- Native encoding of `SparseBranchParams` (`k_deg` unary, `s_div` and `b₀` binary). -/
+enc_structure encSparseBranchParams : SparseBranchParams where
+  degreeCap : encUnary, branchDiv : encNat, heavyThreshold : encNat
+
 /-- Top-level input `(n, (k_deg, s_div, b₀), eqs)` to the heavy-branched sparse `𝔽₂` counter. -/
-abbrev SparseSystemInput : Type := ℕ × (ℕ × ℕ × ℕ) × List (List (List ℕ))
+structure SparseSystemInput where
+  /-- Number of variables `n`, encoded in unary. -/
+  numVars : ℕ
+  /-- Branching parameters `(k_deg, s_div, b₀)`. -/
+  params : SparseBranchParams
+  /-- Equation list `eqs`, encoded via `encSparseSystem`. -/
+  equations : List (List (List ℕ))
 
-/-- Number of variables `n` of a `SparseSystemInput`. -/
-abbrev SparseSystemInput.numVars (inp : SparseSystemInput) : ℕ := inp.1
-
-/-- Degree cap `k_deg` of a `SparseSystemInput`. -/
-abbrev SparseSystemInput.degreeCap (inp : SparseSystemInput) : ℕ := inp.2.1.1
-
-/-- Branching divisor `s_div` of a `SparseSystemInput`. -/
-abbrev SparseSystemInput.branchDiv (inp : SparseSystemInput) : ℕ := inp.2.1.2.1
-
-/-- Heavy-variable degree threshold `b₀` of a `SparseSystemInput`. -/
-abbrev SparseSystemInput.heavyThreshold (inp : SparseSystemInput) : ℕ := inp.2.1.2.2
-
-/-- Equation list `eqs` of a `SparseSystemInput`. -/
-abbrev SparseSystemInput.equations (inp : SparseSystemInput) : List (List (List ℕ)) := inp.2.2
-
-/-- Native encoding of `SparseSystemInput` (`n` and `k_deg` unary, `s_div` and `b₀` binary). -/
-def encSparseSystemInput : SparseSystemInput ↪ List Bool :=
-  encProd encUnary
-    (encProd (encProd encUnary (encProd encNat encNat)) encSparseSystem)
+/-- Native encoding of `SparseSystemInput` (`n` and `k_deg` unary, `s_div` and `b₀` binary),
+preserving the grouped wire layout. -/
+enc_structure encSparseSystemInput : SparseSystemInput where
+  numVars : encUnary, params : encSparseBranchParams, equations : encSparseSystem
 
 /-- Construct the canonical §5.5 `SparseSystemInput` `(n, (k_deg, s_div, b₀), eqs)` (p. 38). -/
 def mkPaperSparseInput (n k_deg : ℕ) (eqs : List (List (List ℕ))) : SparseSystemInput :=
-  (n, (k_deg, max 1 (ParameterCheck.heavyIncidenceCutoff 1 n),
-    max 1 (ParameterCheck.heavyIncidenceCutoff (branchAugmentedIncidence n eqs) n)), eqs)
+  { numVars := n
+    params :=
+      { degreeCap := k_deg
+        branchDiv := max 1 (ParameterCheck.heavyIncidenceCutoff 1 n)
+        heavyThreshold :=
+          max 1 (ParameterCheck.heavyIncidenceCutoff (branchAugmentedIncidence n eqs) n) }
+    equations := eqs }
 
 /-- Top-level §5.5 feasibility guard: `N₀_top ≤ n`, `1 ≤ s_div`, canonical `< n`, `|S| ≤ n/s`. -/
 def checkTopFeasible (N₀_top : ℕ) (inp : SparseSystemInput) : Bool :=
-  let (n, (k_deg, s_div, b₀), eqs) := inp
-  decide (N₀_top ≤ n) && decide (1 ≤ s_div) && checkVarsLt n eqs && checkCanonicalSystem eqs &&
-    decide (sysMaxDegree eqs ≤ k_deg) &&
-    decide ((HeavyBranchFold.heavyVarList n b₀ eqs).length ≤ n / s_div)
+  decide (N₀_top ≤ inp.numVars) && decide (1 ≤ inp.params.branchDiv) &&
+    checkVarsLt inp.numVars inp.equations && checkCanonicalSystem inp.equations &&
+    decide (sysMaxDegree inp.equations ≤ inp.params.degreeCap) &&
+    decide ((HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold
+      inp.equations).length ≤ inp.numVars / inp.params.branchDiv)
 
 /-- Assemble `HeavyBranchFold.BranchInput` `(n, heavyVarList n b₀ eqs, eqs)` from `inp`. -/
 def toBranchInput (inp : SparseSystemInput) : HeavyBranchFold.BranchInput :=
-  (inp.numVars, HeavyBranchFold.heavyVarList inp.numVars inp.heavyThreshold inp.equations,
+  (inp.numVars, HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations,
     inp.equations)
 
 /-- **Uniform heavy-branched sparse `𝔽₂` polynomial-system zero counter (§5.5, Theorem 2.2)**. -/
@@ -329,7 +283,9 @@ def countSparsePolySystem (N₀_top N₀_branch : ℕ) (branchEval : BranchEvalI
 /-- Compile `(ctx, rows)` into `SparseSystemInput` via `compileParitySystemBounded k_deg` (§6.3). -/
 def compileContextParityInput {C : Type} (k_deg : ℕ) (nOf sDivOf b₀Of : C → ℕ)
     (φOf : C → Logic.PL.CNF ℕ) (p : C × List (List Bool)) : SparseSystemInput :=
-  (nOf p.1, (k_deg, sDivOf p.1, b₀Of p.1), compileParitySystemBounded k_deg (φOf p.1) p.2)
+  { numVars := nOf p.1
+    params := { degreeCap := k_deg, branchDiv := sDivOf p.1, heavyThreshold := b₀Of p.1 }
+    equations := compileParitySystemBounded k_deg (φOf p.1) p.2 }
 
 /-- Context-carrying parity-system counter `(ctx, rows) ↦ ℕ` matching `GreedyContext` (§6.3). -/
 def countContextParity {C : Type} (N₀_top N₀_branch k_deg : ℕ) (nOf sDivOf b₀Of : C → ℕ)
@@ -476,10 +432,11 @@ theorem branchAugmentedIncidence_le_mul (n' : ℕ) (eqs' : List (List (List ℕ)
 equations, and `ReplacementParams.Feasible` at `prepareBranchEvalInput`. -/
 theorem feasible_of_checkBranchFeasible {N₀_branch n' : ℕ} {eqs' : List (List (List ℕ))}
     (h : checkBranchFeasible N₀_branch (n', eqs') = true) :
-    let (_, (b, w, M', β), _, _) := prepareBranchEvalInput (n', eqs')
+    let inp := prepareBranchEvalInput (n', eqs')
     N₀_branch ≤ n' ∧ (∀ eq ∈ eqs', IsCanonicalEquation eq) ∧
       (∀ eq ∈ eqs', ∀ m ∈ eq, ∀ v ∈ m, v < n') ∧
-      ReplacementParams.Feasible β n' b w M' := by
+      ReplacementParams.Feasible inp.incidenceExponent n' inp.factorIncidence
+        inp.factorWidth inp.augmentedIncidence := by
   unfold checkBranchFeasible at h
   simp only [Bool.and_eq_true, decide_eq_true_eq, checkVarsLt_eq_true_iff,
     checkCanonicalSystem_eq_true_iff] at h
@@ -489,10 +446,11 @@ theorem feasible_of_checkBranchFeasible {N₀_branch n' : ℕ} {eqs' : List (Lis
 /-- Passing `checkBranchFeasible` yields a Section 4 `ReplacementDesign` on `branchNeutralScope`. -/
 theorem exists_replacementDesign_of_checkBranchFeasible {N₀_branch n' : ℕ}
     {eqs' : List (List (List ℕ))} (h : checkBranchFeasible N₀_branch (n', eqs') = true) :
-    let (_, _, (r, Q, R, A₀), _) := prepareBranchEvalInput (n', eqs')
-    Nonempty (ReplacementDesign (branchNeutralScope n' eqs') Q r A₀ R
-      (ReplacementParams.tauRat n')) := by
+    let inp := prepareBranchEvalInput (n', eqs')
+    Nonempty (ReplacementDesign (branchNeutralScope n' eqs') inp.numNodes inp.numGroups
+      inp.intervalStart inp.rowBound (ReplacementParams.tauRat n')) := by
   have hF := (feasible_of_checkBranchFeasible h).2.2.2
+  dsimp only [prepareBranchEvalInput] at hF
   rw [← sum_card_branchNeutralScope] at hF
   exact ReplacementParams.Feasible.exists_replacementDesign (branchNeutralScope n' eqs') hF
     (one_le_branchMaxFactorIncidence n' eqs') (one_le_branchMaxFactorWidth n' eqs')
@@ -505,14 +463,14 @@ truncated parity quotient modulo `2 ^ ℓ` equals `rootCount n' eqs'`. -/
 theorem emod_ediv_design_eq_rootCount_of_checkBranchFeasible {N₀_branch n' ℓ : ℕ}
     {eqs' : List (List (List ℕ))} (h : checkBranchFeasible N₀_branch (n', eqs') = true)
     (hℓ : n' < ℓ) (D :
-      let (_, _, (r, Q, R, A₀), _) := prepareBranchEvalInput (n', eqs')
+      let inp := prepareBranchEvalInput (n', eqs')
       ReplacementDesign (branchNeutralScope n' eqs')
-        Q r A₀ R (ReplacementParams.tauRat n')) :
-    let ((_, k'), _, (_, Q, R, _), _) := prepareBranchEvalInput (n', eqs')
+        inp.numNodes inp.numGroups inp.intervalStart inp.rowBound (ReplacementParams.tauRat n')) :
+    let inp := prepareBranchEvalInput (n', eqs')
     let P := fun i : Fin eqs'.length => HeavyBranchFold.toFinsetEquation n' eqs'[i]
-    ((univariateClearedParityTruncatedSum univ P (commonDenom Q R : ℤ)
-        k' ℓ (designReplacementScaledIntMap D Sum.inl)).eval 0 /
-      clearedProductDenom (commonDenom Q R : ℤ) k' ℓ
+    ((univariateClearedParityTruncatedSum univ P (commonDenom inp.numNodes inp.rowBound : ℤ)
+        inp.maxDegree ℓ (designReplacementScaledIntMap D Sum.inl)).eval 0 /
+      clearedProductDenom (commonDenom inp.numNodes inp.rowBound : ℤ) inp.maxDegree ℓ
         eqs'.length) % ((2 : ℤ) ^ ℓ) = (HeavyBranchFold.rootCount n' eqs' : ℤ) := by
   obtain ⟨_, hcan, hvars, _⟩ := feasible_of_checkBranchFeasible h
   have hk : ∀ i ∈ (univ : Finset (Fin eqs'.length)),
@@ -669,19 +627,20 @@ theorem computableInPolyTime_branchAugmentedIncidence :
 theorem computableInPolyTime_prepareBranchEvalInput :
     ComputableInPolyTime prepareBranchEvalInput
       (encProd encUnary encSparseSystem) encBranchEvalInput := by
-  let encSys := encList (encList (encList encNat))
-  have hn_u := fst encUnary encSys
+  have hn_u := fst encUnary encSparseSystem
   have hn_b := unary_to_binary.comp' hn_u
-  have heqs := snd encUnary encSys
+  have heqs := snd encUnary encSparseSystem
   have hk' := computableInPolyTime_sysMaxDegree.comp' heqs
   have hβ := ParameterCheck.computableInPolyTime_chooseBeta_apply (binary_clog_two_nat.comp' hn_b)
     computableInPolyTime_branchMaxFactorIncidence computableInPolyTime_branchMaxFactorWidth
   have hsched :=
     (ParameterCheck.computableInPolyTime_computeScheduleParams_apply hβ hn_b).snd'.snd'
-  exact ((hn_u.prod hk').prod ((computableInPolyTime_branchMaxFactorIncidence.prod
-    (computableInPolyTime_branchMaxFactorWidth.prod
-      (computableInPolyTime_branchAugmentedIncidence.prod hβ))).prod
-    (hsched.prod heqs))).of_enc_eq fun _ => rfl
+  have hdims := encBranchEvalDims_mk_polyTime hn_u hk'
+  have hinc := encBranchEvalIncidence_mk_polyTime computableInPolyTime_branchMaxFactorIncidence
+    computableInPolyTime_branchMaxFactorWidth computableInPolyTime_branchAugmentedIncidence hβ
+  have hdes := encBranchEvalDesign_mk_polyTime hsched.fst' hsched.snd'.fst' hsched.snd'.snd'.fst'
+    hsched.snd'.snd'.snd'
+  exact (encBranchEvalInput_mk_polyTime hdims hinc hdes heqs).of_enc_eq fun _ => rfl
 
 @[fun_prop]
 theorem computableInPolyTime_checkBranchFeasible (N₀_branch : ℕ) :
@@ -702,24 +661,17 @@ theorem computableInPolyTime_checkBranchFeasible (N₀_branch : ℕ) :
 @[fun_prop]
 theorem computableInPolyTime_checkTopFeasible (N₀_top : ℕ) :
     ComputableInPolyTime (checkTopFeasible N₀_top) encSparseSystemInput encBool := by
-  unfold encSparseSystemInput
-  let eS := encList (encList (encList encNat)); let eP := encProd encUnary (encProd encNat encNat)
-  have hn_u := fst encUnary (encProd eP eS); have hn_b := unary_to_binary.comp' hn_u
-  have hrest := snd encUnary (encProd eP eS); have hparam := (fst eP eS).comp' hrest
-  have heqs := (snd eP eS).comp' hrest
-  have hk_b := unary_to_binary.comp' ((fst encUnary (encProd encNat encNat)).comp' hparam)
-  have hsb := (snd encUnary (encProd encNat encNat)).comp' hparam
-  have hs_b := (fst encNat encNat).comp' hsb; have hb₀ := (snd encNat encNat).comp' hsb
-  have hS_u := (length_list encNat).comp'
-    (HeavyBranchFold.computableInPolyTime_heavyVarList_comp hn_u hb₀ heqs)
-  have hS_len := unary_to_binary.comp' hS_u
-  have hdeg_b := unary_to_binary.comp' (computableInPolyTime_sysMaxDegree.comp' heqs)
-  have hvars := computableInPolyTime_checkVarsLt.comp' (hn_u.prod heqs)
-  have hcan := computableInPolyTime_checkCanonicalSystem.comp' heqs
-  have hdiv := binary_div.comp' (hn_b.prod hs_b)
-  exact bool_and' (bool_and' (bool_and' (bool_and' (bool_and'
-    (binary_le' (const N₀_top) hn_b) (binary_le' (const 1) hs_b)) hvars)
-    hcan) (binary_le' hdeg_b hk_b)) (binary_le' hS_len hdiv)
+  have hvars : ComputableInPolyTime
+      (fun inp : SparseSystemInput => checkVarsLt inp.numVars inp.equations)
+      encSparseSystemInput encBool :=
+    computableInPolyTime_checkVarsLt.comp
+      (g := fun inp : SparseSystemInput => (inp.numVars, inp.equations)) (by fun_prop)
+  unfold checkTopFeasible
+  repeat apply bool_and'
+  all_goals first
+    | exact hvars
+    | fun_prop
+    | exact binary_le' (unary_to_binary.comp' (by fun_prop)) (by fun_prop)
 
 @[fun_prop]
 theorem computableInPolyTime_toBranchInput :
@@ -731,7 +683,6 @@ theorem computableInPolyTime_mkPaperSparseInput :
     ComputableInPolyTime (fun (((n, k_deg), eqs) : (ℕ × ℕ) × List (List (List ℕ))) =>
         mkPaperSparseInput n k_deg eqs)
       (encProd (encProd encUnary encUnary) encSparseSystem) encSparseSystemInput := by
-  unfold mkPaperSparseInput encSparseSystemInput
   let encS := encList (encList (encList encNat)); have hfst := fst (encProd encUnary encUnary) encS
   have hn_u := (fst encUnary encUnary).comp' hfst; have hk_u := (snd encUnary encUnary).comp' hfst
   have heqs := snd (encProd encUnary encUnary) encS; have hn_b := unary_to_binary.comp' hn_u
@@ -743,7 +694,8 @@ theorem computableInPolyTime_mkPaperSparseInput :
     (ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply (const 1) hn_b)
   have hb₀ := hmax1.comp'
     (ParameterCheck.computableInPolyTime_heavyIncidenceCutoff_apply hM hn_b)
-  exact hn_u.prod ((hk_u.prod (hs.prod hb₀)).prod heqs)
+  exact (encSparseSystemInput_mk_polyTime hn_u
+    (encSparseBranchParams_mk_polyTime hk_u hs hb₀) heqs).of_enc_eq fun _ => rfl
 
 end PolyTimeHelpers
 
@@ -776,12 +728,12 @@ theorem guardedBranchSolver_le_two_pow
 
 theorem checkTopFeasible_eq_true_iff {inp : SparseSystemInput} :
     checkTopFeasible N₀_top inp = true ↔
-      N₀_top ≤ inp.1 ∧ 1 ≤ inp.branchDiv ∧
-        (∀ eq ∈ inp.equations, ∀ m ∈ eq, ∀ v ∈ m, v < inp.1) ∧
+      N₀_top ≤ inp.numVars ∧ 1 ≤ inp.params.branchDiv ∧
+        (∀ eq ∈ inp.equations, ∀ m ∈ eq, ∀ v ∈ m, v < inp.numVars) ∧
         (∀ eq ∈ inp.equations, IsCanonicalEquation eq) ∧
-        (∀ eq ∈ inp.equations, ∀ m ∈ eq, m.length ≤ inp.degreeCap) ∧
-        (HeavyBranchFold.heavyVarList inp.1 inp.heavyThreshold inp.equations).length ≤
-          inp.1 / inp.branchDiv := by
+        (∀ eq ∈ inp.equations, ∀ m ∈ eq, m.length ≤ inp.params.degreeCap) ∧
+        (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations).length ≤
+          inp.numVars / inp.params.branchDiv := by
   unfold checkTopFeasible
   simp only [Bool.and_eq_true, decide_eq_true_eq, checkVarsLt_eq_true_iff,
     checkCanonicalSystem_eq_true_iff, sysMaxDegree_le_iff]; tauto
@@ -867,35 +819,37 @@ theorem checkTopFeasible_mkPaperSparseInput_of_le {N₀_top n k_deg : ℕ}
 /-- Invariants of `.reduced n' sys'` branches (`n ≤ 2 * n'`, canonical `< n'`, `b ≤ b₀ + 1`). -/
 theorem reduced_branch_invariants {N₀_top : ℕ} {inp : SparseSystemInput} {vals : List Bool}
     {n' : ℕ} {sys' : List (List (List ℕ))} (htop : checkTopFeasible N₀_top inp = true)
-    (hs2 : 2 ≤ inp.branchDiv)
+    (hs2 : 2 ≤ inp.params.branchDiv)
     (hred :
-      HeavyBranchFold.prepareBranch inp.1
-        (HeavyBranchFold.heavyVarList inp.1 inp.heavyThreshold inp.equations)
+      HeavyBranchFold.prepareBranch inp.numVars
+        (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations)
         vals inp.equations = .reduced n' sys') :
-    n' = inp.1 -
-        (HeavyBranchFold.heavyVarList inp.1 inp.heavyThreshold inp.equations).length ∧
-      inp.1 ≤ 2 * n' ∧ (∀ eq' ∈ sys', IsCanonicalEquation eq') ∧
+    n' = inp.numVars -
+        (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations).length ∧
+      inp.numVars ≤ 2 * n' ∧ (∀ eq' ∈ sys', IsCanonicalEquation eq') ∧
       (∀ eq' ∈ sys', ∀ m' ∈ eq', ∀ v' ∈ m', v' < n') ∧
-      (∀ eq' ∈ sys', ∀ m' ∈ eq', m'.length ≤ inp.degreeCap) ∧
-      branchMaxFactorIncidence n' sys' ≤ inp.heavyThreshold + 1 ∧
-      branchMaxFactorWidth n' sys' ≤ branchMaxFactorWidth inp.1 inp.equations := by
+      (∀ eq' ∈ sys', ∀ m' ∈ eq', m'.length ≤ inp.params.degreeCap) ∧
+      branchMaxFactorIncidence n' sys' ≤ inp.params.heavyThreshold + 1 ∧
+      branchMaxFactorWidth n' sys' ≤ branchMaxFactorWidth inp.numVars inp.equations := by
   obtain ⟨_, _, hvars, hcan, hdeg, hS_le⟩ := checkTopFeasible_eq_true_iff.mp htop
-  have hS_nd := HeavyBranchFold.nodup_heavyVarList inp.1 inp.heavyThreshold inp.equations
-  have hSn : ∀ s ∈ HeavyBranchFold.heavyVarList inp.1 inp.heavyThreshold inp.equations, s < inp.1 :=
+  have hS_nd :=
+    HeavyBranchFold.nodup_heavyVarList inp.numVars inp.params.heavyThreshold inp.equations
+  have hSn : ∀ s ∈ HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations,
+      s < inp.numVars :=
     fun _ hs => HeavyBranchFold.lt_of_mem_heavyVarList hs
   obtain ⟨hn'_eq, _, _, _, hcan', hvars'⟩ :=
     HeavyBranchFold.prepareBranch_reduced_canonical hS_nd hSn hcan hvars hred
   have hS_half := hS_le.trans (Nat.div_le_div_left hs2 (by omega))
   have hvd' := HeavyBranchFold.prepareBranch_reduced_varDegree_le hS_nd hSn
     (fun u hun huS => HeavyBranchFold.varDegree_le_of_not_mem_heavyVarList hun huS) hred
-  have hb' : branchMaxFactorIncidence n' sys' ≤ inp.heavyThreshold + 1 := by
+  have hb' : branchMaxFactorIncidence n' sys' ≤ inp.params.heavyThreshold + 1 := by
     refine Nat.succ_le_succ ((List.max_le_iff (l := _ :: _) (by simp)).mpr ?_)
     simp only [List.mem_cons, forall_eq_or_imp]; refine ⟨Nat.zero_le _, fun x hx => ?_⟩
     obtain ⟨v, hv, rfl⟩ := List.mem_map.mp hx; exact hvd' v (List.mem_range.mp hv)
-  have hw' : branchMaxFactorWidth n' sys' ≤ branchMaxFactorWidth inp.1 inp.equations := by
+  have hw' : branchMaxFactorWidth n' sys' ≤ branchMaxFactorWidth inp.numVars inp.equations := by
     refine (List.max_le_iff (l := _ :: _) (by simp)).mpr ?_
     simp only [List.mem_cons, forall_eq_or_imp]
-    refine ⟨one_le_branchMaxFactorWidth inp.1 inp.equations, fun x hx => ?_⟩
+    refine ⟨one_le_branchMaxFactorWidth inp.numVars inp.equations, fun x hx => ?_⟩
     obtain ⟨eq', heq', rfl⟩ := List.mem_map.mp hx
     obtain ⟨eq₀, heq₀, _, hsc⟩ := (HeavyBranchFold.prepareBranch_reduced_length_le hred).2 eq' heq'
     rw [scopeWidthOn_eq_length_equationVars (hvars' eq' heq')]
@@ -1012,9 +966,9 @@ private theorem polyBounded_maxReducedCost_space (N₀_branch : ℕ)
     (Nat.pow_le_pow_left (Nat.add_le_add_right (HeavyBranchFold.length_enc_reduced_le hred) 1) ds)
 
 private theorem computableInPolyTime_exhaustProj :
-    ComputableInPolyTime (fun inp : SparseSystemInput => (inp.1, inp.2.2))
-      encSparseSystemInput (encProd encUnary (encList (encList (encList encNat)))) :=
-  (ComputableInPolyTime.fst encUnary _).prod ((ComputableInPolyTime.snd encUnary _).snd')
+    ComputableInPolyTime (fun inp : SparseSystemInput => (inp.numVars, inp.equations))
+      encSparseSystemInput (encProd encUnary encSparseSystem) := by
+  fun_prop
 
 /-- **Full native certificate for `countSparsePolySystem N₀_top N₀_branch branchEval`** (§5.5). -/
 noncomputable def sparsePolyCounterCertificate (N₀_top N₀_branch : ℕ)
@@ -1056,7 +1010,7 @@ theorem sparsePolyCounterCertificate_time_le_of_feasible (N₀_top N₀_branch :
     (hbound : ∀ n' eqs', checkBranchFeasible N₀_branch (n', eqs') = true →
       branchEval (prepareBranchEvalInput (n', eqs')) ≤ 2 ^ n') :
     ∃ C_ov d_ov : ℕ, ∀ (inp : SparseSystemInput) (R_branch : ℕ),
-      let S := HeavyBranchFold.heavyVarList inp.numVars inp.heavyThreshold inp.equations
+      let S := HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations
       checkTopFeasible N₀_top inp = true →
       (∀ idx < 2 ^ S.length,
         ∀ n' sys', HeavyBranchFold.prepareBranch inp.numVars S (lowBits S.length idx)
@@ -1078,7 +1032,8 @@ theorem sparsePolyCounterCertificate_time_le_of_feasible (N₀_top N₀_branch :
   simp only [sparsePolyCounterCertificate, ExhaustiveCountFallback.guardedBranchOfPolyTime,
     NativeCertificate.branch_time, NativeCertificate.comp_time, guardedBranchingCertificate,
     htop, ↓reduceIte]
-  set S_len := (HeavyBranchFold.heavyVarList inp.1 inp.2.1.2.2 inp.2.2).length
+  set S_len :=
+    (HeavyBranchFold.heavyVarList inp.numVars inp.params.heavyThreshold inp.equations).length
   set T_ok := (NativeCertificate.ofPolyTime (computableInPolyTime_checkTopFeasible N₀_top)).time inp
   set T_to := (NativeCertificate.ofPolyTime computableInPolyTime_toBranchInput).time inp
   set T_st :=
@@ -1104,7 +1059,7 @@ theorem exists_real_exp_bound_countSparsePolySystem {ι : Type} {encI : ι ↪ L
     (hs : PolyBounded (fun y => (encBranchEvalInput y).length) cBranch.space)
     (hmk : ComputableInPolyTime mk encI encSparseSystemInput)
     {E : ι → ℝ} {C_f d_f : ℕ} (hE : ∀ x, 0 ≤ E x)
-    (hthresh : ∀ x, checkTopFeasible N₀_top (mk x) = false → (mk x).1 < N_lim)
+    (hthresh : ∀ x, checkTopFeasible N₀_top (mk x) = false → (mk x).numVars < N_lim)
     (ht_fast : ∀ x, checkTopFeasible N₀_top (mk x) = true →
       (((guardedBranchingCertificate N₀_branch cBranch hbound).comp
         (NativeCertificate.ofPolyTime computableInPolyTime_toBranchInput)).time (mk x) : ℝ) ≤
@@ -1134,7 +1089,7 @@ theorem exists_real_exp_bound_countSparsePolySystem {ι : Type} {encI : ι ↪ L
   have hproj_len := computableInPolyTime_exhaustProj.polyBounded_length.comp hmk.polyBounded_length
   have hQ : PolyBounded (fun x => (encI x).length)
       (fun x => cMk.time x + (NativeCertificate.ofPolyTime computableInPolyTime_exhaustProj).time
-        (mk x) + Q_ex ((mk x).1, (mk x).2.2)) := by growth_poly
+        (mk x) + Q_ex ((mk x).numVars, (mk x).equations)) := by growth_poly
   obtain ⟨cm, dm, hcm⟩ := hcMk.1.exists_le
   have ht_fast' (x : ι) (hx : checkTopFeasible N₀_top (mk x) = true) :
       (cFast.time x : ℝ) ≤
@@ -1163,10 +1118,10 @@ theorem exists_real_exp_bound_countSparsePolySystem {ι : Type} {encI : ι ↪ L
         simp only [countSparsePolySystem, hx, Bool.false_eq_true, ↓reduceIte]; rfl)
       hs_fast hs_ex hthresh (hP0.comp hproj_len) hQ hE ht_fast'
       (fun x _ => by
-        have ht := ht_ex0 ((mk x).1, (mk x).2.2); dsimp only at ht
+        have ht := ht_ex0 ((mk x).numVars, (mk x).equations); dsimp only at ht
         change cMk.time x + ((NativeCertificate.ofPolyTime computableInPolyTime_exhaustProj).time
           (mk x) + ExhaustiveCountFallback.countSystemExhaustiveCertificate.time
-            ((mk x).1, (mk x).2.2)) ≤ _; omega)
+            ((mk x).numVars, (mk x).equations)) ≤ _; omega)
   exact ⟨e, S, hS, hcomp⟩
 
 end ResourceCertificates

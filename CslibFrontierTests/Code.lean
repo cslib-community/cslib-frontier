@@ -24,7 +24,8 @@ binary Hamming code, and the absence of a binary perfect single-error-correcting
 dimension of a Reed–Solomon code over `ZMod 5`, the zero code of dimension zero, and unique
 decoding below half its distance; the distance of a Reed–Muller code over `ZMod 3`; and a
 complete Berlekamp–Welch decoding over `ZMod 7` with two errors, the largest number it corrects
-at that length and dimension.
+at that length and dimension; and the bound of `16` words on a binary code of length `8` and
+minimum distance `4`, from the Hamming bound at length `7` through the parity extension.
 -/
 
 namespace CslibFrontierTests.Code
@@ -181,5 +182,19 @@ example :
     berlekampWelch points7 2 3 received = some (X ^ 2 + 1) :=
   ⟨BerlekampWelch.exists_isSolution degree_lt hammingDist_received,
     berlekampWelch_eq_some points7_injective (by simp) degree_lt hammingDist_received⟩
+
+/-! ### Odd and even minimum distance -/
+
+/-- No binary code of length `8` and minimum distance at least `4` has `17` words: deleting a
+coordinate would give `17` words of length `7` at minimum distance at least `3`, beyond the Hamming
+bound `2 ^ 7 / (1 + 7) = 16`. -/
+example :
+    ¬ ∃ D : Finset (Fin 8 → Bool),
+      D.card = 17 ∧ ((4 : ℕ) : ℕ∞) ≤ minDist (D : Set (Fin 8 → Bool)) := by
+  rw [← exists_card_eq_and_two_mul_add_one_le_minDist_iff 7 1 17]
+  rintro ⟨C, hC, hd⟩
+  have h := card_mul_sum_choose_le_of_two_mul_lt_minDist (β := fun _ : Fin 7 => Bool) (q := 2)
+    (fun _ => rfl) (r := 1) (C := C) (lt_of_lt_of_le (by norm_num) hd)
+  simp [hC, Finset.sum_range_succ] at h
 
 end CslibFrontierTests.Code
