@@ -52,7 +52,6 @@ example : ∃ finish, (registerLTS Select.memory).MTr
 -- Two arbitrary secret states give identical observations at the same public return address.
 example (bit₁ bit₂ : Bool) (left₁ right₁ left₂ right₂ ra : BitVec 64)
     (initial₁ initial₂ : BitVec 5 → BitVec 64)
-    (aligned : (ra &&& ~~~(1 : BitVec 64)).toNat % 4 = 0)
     {observations₁ observations₂ : List Retirement} {finish₁ finish₂ : State}
     (first : (registerLTS Select.memory).MTr (Select.start bit₁ left₁ right₁ ra initial₁)
       observations₁ finish₁)
@@ -60,5 +59,5 @@ example (bit₁ bit₂ : Bool) (left₁ right₁ left₂ right₂ ra : BitVec 64
       observations₂ finish₂)
     (length₁ : observations₁.length = 5) (length₂ : observations₂.length = 5) :
     observations₁ = observations₂ := by
-  rw [Select.trace_eq bit₁ left₁ right₁ ra initial₁ aligned first length₁,
-    Select.trace_eq bit₂ left₂ right₂ ra initial₂ aligned second length₂]
+  rw [Select.trace_eq bit₁ left₁ right₁ ra initial₁ first length₁,
+    Select.trace_eq bit₂ left₂ right₂ ra initial₂ second length₂]

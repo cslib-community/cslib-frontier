@@ -26,8 +26,10 @@ b302a04033c3c500337353003345660067800000
 The Lean theorem proves a successful five-instruction architectural execution, the selected
 word and its retirement trace. `Select.trace_eq` proves that every five-step execution
 has that trace; the imported tests compare runs with arbitrary different secrets.
-The public information includes the fixed instruction image and cleared, aligned return
-address. The observation consists of old PC, instruction word and next PC at retirement.
+The public information includes the fixed instruction image and cleared return address.
+Successful JALR retirement entails return-target alignment; `Select.trace_eq` does not ask
+the caller to prove it separately. The observation consists of old PC, instruction word and
+next PC at retirement.
 It does not include secret register values or the returned word.
 
 The ELF parser, assembler and linker are external checks, not verified implementations.

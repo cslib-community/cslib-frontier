@@ -23,8 +23,9 @@ execution from such a state has that same trace. The observer includes instructi
 PCs, and next PCs; it excludes the selected result and all register values. These are
 original theorems about the explicitly defined RV64I slice, not physical timing results.
 
-Instruction memory and the cleared return target are public. The target must be four-byte
-aligned. The result ends when JALR retires; it does not fetch the caller's next instruction.
+Instruction memory and the cleared return target are public. `execution` assumes four-byte
+target alignment; `trace_eq` derives it from successful execution. The result ends when JALR
+retires; it does not fetch the caller's next instruction.
 Clocked RTL and generated Sail refinement remain in #11884 and #11905. The assembly fixture
 and its executable-ELF binding check live under `tools/systems/rv64-select/`.
 
@@ -99,14 +100,24 @@ theorem execution (selectLeft : Bool) (left right returnAddress : BitVec 64)
       decode_3, decode_4, bind, pure, Option.bind, guard, executeRegister, State.write,
       State.read, alignedNat, trace, Nat.mod_eq_of_lt returnAddress.isLt, selectWord]
 
-/-- Every five-step execution has the same public architectural trace, whatever the secrets. -/
+/-- Every successful five-step execution has the same public architectural trace, whatever
+the secrets. Its successful JALR retirement already entails return-target alignment. -/
 theorem trace_eq (selectLeft : Bool) (left right returnAddress : BitVec 64)
     (initial : BitVec 5 → BitVec 64)
-    (aligned : (returnAddress &&& ~~~(1 : BitVec 64)).toNat % 4 = 0)
     {observations : List Retirement} {finish : State}
     (steps : (registerLTS memory).MTr (start selectLeft left right returnAddress initial)
       observations finish) (length : observations.length = 5) :
     observations = trace returnAddress := by
+  have aligned : (returnAddress &&& ~~~(1 : BitVec 64)).toNat % 4 = 0 := by
+    obtain ⟨a, b, c, d, e, rfl⟩ : ∃ a b c d e, [a, b, c, d, e] = observations := by
+      simpa [List.length_eq_succ_iff] using length
+    by_contra unaligned
+    simp only [BitVec.toNat_and] at unaligned
+    change (returnAddress.toNat &&& 0xfffffffffffffffe) % 4 ≠ 0 at unaligned
+    simp [LTS.MTr.cons_iff, LTS.MTr.nil_iff, registerLTS, registerStep, start,
+      fetch_0, fetch_1, fetch_2, fetch_3, fetch_4, decode_0, decode_1, decode_2,
+      decode_3, decode_4, bind, pure, Option.bind, guard, executeRegister, State.write,
+      State.read, unaligned, Nat.mod_eq_of_lt returnAddress.isLt] at steps
   obtain ⟨expected, expectedSteps, _⟩ :=
     execution selectLeft left right returnAddress initial aligned
   apply (steps.eq_of_length_eq_of_unique_step ?_ expectedSteps length).1
