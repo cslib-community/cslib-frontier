@@ -139,29 +139,25 @@ private theorem ab23_pair_threshold_break :
   rw [hadv]
   norm_num
 
-/-- Single-share leakage witness in `mignotte23` (`topProd = 11`, `botProd = 35`): existence of
-distinct valid secrets and advantage-`1` break between `12` and `13` at party `0`. -/
+/-- Single-share leakage witness in `mignotte23` (`topProd = 11`, `botProd = 35`): advantage-`1`
+single-share separation between consecutive valid secrets `12` and `13` at party `0`. -/
 private theorem mignotte23_consecutive_single_share_break :
-    (∃ s₀ s₁ : ℕ, mignotte23.topProd < s₀ ∧ s₀ < mignotte23.botProd ∧
-        mignotte23.topProd < s₁ ∧ s₁ < mignotte23.botProd ∧
-        s₀ ≠ s₁ ∧ mignotteShare mignotte23 s₁ 0 ≠ mignotteShare mignotte23 s₀ 0) ∧
-      ((mignotte23.topProd < 12 ∧ 12 < mignotte23.botProd) ∧
-        (mignotte23.topProd < 13 ∧ 13 < mignotte23.botProd) ∧
-        Game.advantage
-          (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) (fun _ => 12)
-            (mignotteSingleShareTest (fun _ => mignotte23) (fun _ => 0) fun _ => 12) 0)
-          (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) (fun _ => 13)
-            (mignotteSingleShareTest (fun _ => mignotte23) (fun _ => 0) fun _ => 12) 0) = 1 ∧
-        ¬ Game.IndistinguishableWithin
-          (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) fun _ => 12)
-          (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) fun _ => 13)
-          (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0))) := by
+    (mignotte23.topProd < 12 ∧ 12 < mignotte23.botProd) ∧
+      (mignotte23.topProd < 13 ∧ 13 < mignotte23.botProd) ∧
+      Game.advantage
+        (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) (fun _ => 12)
+          (mignotteSingleShareTest (fun _ => mignotte23) (fun _ => 0) fun _ => 12) 0)
+        (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) (fun _ => 13)
+          (mignotteSingleShareTest (fun _ => mignotte23) (fun _ => 0) fun _ => 12) 0) = 1 ∧
+      ¬ Game.IndistinguishableWithin
+        (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) fun _ => 12)
+        (mignotteSingleShareGame (fun _ => mignotte23) (fun _ => 0) fun _ => 13)
+        (fun (_ : ℕ) (_ : Unit) _ => True) (fun _ _ => (3 / 4 : ℝ≥0)) := by
   have hconsec := advantage_mignotteSingleShareGame_consecutive (fun _ => mignotte23)
-    (fun _ => 0) 0 (by decide) (by decide)
+    (fun _ => 0) 0 (by decide)
   have htop : mignotte23.topProd = 11 := by decide
   rw [htop] at hconsec
-  refine ⟨exists_mignotte_valid_secrets_singleShare_ne mignotte23 0 (by decide) (by decide),
-    hconsec.1, hconsec.2.1, hconsec.2.2,
+  refine ⟨hconsec.1, hconsec.2.1, hconsec.2.2,
     Game.IndistinguishableWithin.not_of_lt 0 ()
       (mignotteSingleShareTest (fun _ => mignotte23) (fun _ => 0) fun _ => 12) trivial ?_⟩
   rw [hconsec.2.2]

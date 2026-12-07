@@ -59,9 +59,8 @@ ensembles `PMF (List Bool)` and protocol transcripts.
   `CloseTo` via deterministic and randomized Boolean distinguishers.
 * `Cslib.Probability.CloseTo.bind_right_tsum`: input-dependent error bounds on mixtures
   under `CloseTo`.
-* `Cslib.Crypto.Game.succProbability_bind_uniformOfFintype_decide_eq`,
-  `Cslib.Crypto.Game.succProbability_uniform_bind_le_of_closeTo`: uniform-secret guessing
-  probability with an independent view or under a secret-independent `CloseTo` approximation.
+* `Cslib.Crypto.Game.succProbability_uniform_bind_le_of_closeTo`: uniform-secret guessing
+  probability under a secret-independent `CloseTo` approximation.
 
 ## References
 
@@ -264,8 +263,8 @@ theorem advantage_bind_uniformOfFintype_of_notMem_le {α : Type} [Fintype α] [N
 
 /-- Guessing a uniform draw `s ← PMF.uniformOfFintype α` from an independent auxiliary view `μ_v`
 succeeds with exact probability `(Fintype.card α : ℝ≥0)⁻¹`. -/
-theorem succProbability_bind_uniformOfFintype_decide_eq {α β : Type} [Fintype α] [Nonempty α]
-    [DecidableEq α] (μ_v : PMF β) (A : β → PMF α) :
+private theorem succProbability_bind_uniformOfFintype_decide_eq {α β : Type} [Fintype α]
+    [Nonempty α] [DecidableEq α] (μ_v : PMF β) (A : β → PMF α) :
     succProbability
       ((PMF.uniformOfFintype α).bind fun s =>
         μ_v.bind fun v => (A v).map fun s' => decide (s' = s)) =
@@ -324,8 +323,9 @@ theorem succProbability_uniform_bind_le_of_closeTo {α β : Type} [Fintype α] [
       ≤ succProbability (idealJoint.bind test) +
           advantage ((PMF.uniformOfFintype α).bind fun s =>
             (viewDist s).bind fun v => (A v).map fun s' => decide (s' = s))
-            (idealJoint.bind test) :=
-        NNReal.le_add_nndist _ _
+            (idealJoint.bind test) := by
+        rw [← NNReal.coe_le_coe, NNReal.coe_add, coe_advantage]
+        exact sub_le_iff_le_add'.mp (le_abs_self _)
     _ ≤ (Fintype.card α : ℝ≥0)⁻¹ + ε := by
         rw [hideal, succProbability_bind_uniformOfFintype_decide_eq]
         exact add_le_add le_rfl hadv

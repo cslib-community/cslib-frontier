@@ -42,10 +42,8 @@ advantage `1`:
   (`advantage_asmuthBloomShareGame_reconstructTest`), so callers can refute
   `Game.IndistinguishableWithin` below `1` via `Game.IndistinguishableWithin.not_of_lt`.
 * **Contrast with Mignotte sharing:** Deterministic Mignotte sharing (Mignotte, 1983) has no
-  blinding nonce: whenever `mp.topProd + 3 ≤ mp.botProd` and party `i`'s modulus is at least `2`,
-  there exist distinct valid secrets in `(mp.topProd, mp.botProd)` separated by `i`'s single share
-  (`exists_mignotte_valid_secrets_singleShare_ne`), giving `mignotteSingleShareTest` exact
-  distinguishing advantage `1` on consecutive valid secrets
+  blinding nonce: whenever `mp.topProd + 3 ≤ mp.botProd`, `mignotteSingleShareTest` achieves exact
+  distinguishing advantage `1` on consecutive valid secrets in `(mp.topProd, mp.botProd)`
   (`advantage_mignotteSingleShareGame_consecutive`), whereas single shares in Asmuth–Bloom remain
   statistically private.
 
@@ -74,9 +72,8 @@ All statements are information-theoretic and apply no computational hardness ass
   unauthorized-coalition secret-unpredictability bounds via `Game.SuccWithin`.
 * `Cslib.Crypto.Protocols.SecretSharing.advantage_asmuthBloomShareGame_reconstructTest`: exact
   advantage `1` on authorized coalitions.
-* `Cslib.Crypto.Protocols.SecretSharing.exists_mignotte_valid_secrets_singleShare_ne`,
-  `Cslib.Crypto.Protocols.SecretSharing.advantage_mignotteSingleShareGame_consecutive`: existence
-  and advantage-`1` single-share distinguishability of valid secrets in Mignotte sharing.
+* `Cslib.Crypto.Protocols.SecretSharing.advantage_mignotteSingleShareGame_consecutive`:
+  advantage-`1` single-share distinguishability of consecutive valid secrets in Mignotte sharing.
 
 ## References
 
@@ -262,13 +259,49 @@ end AsmuthBloom
 
 section Mignotte
 
-variable {Resource : Type*} {n : ℕ → ℕ}
+variable {n : ℕ → ℕ}
+
+private theorem mignotte_two_le_modulus {n : ℕ} (mp : MignotteParams n) (i : Fin n) :
+    2 ≤ mp.modulus i := by
+  by_contra hlt
+  have h0 : 0 < n := lt_of_lt_of_le mp.one_le_threshold mp.threshold_le
+  let i₀ : Fin n := ⟨0, h0⟩
+  have hmod1 : mp.modulus i = 1 := by
+    have := mp.modulus_pos i
+    omega
+  have hi0 : i = i₀ := by
+    refine Fin.ext (Nat.eq_zero_of_not_pos fun hpos => ?_)
+    have hlt0 : mp.modulus i₀ < mp.modulus i := mp.modulus_strictMono (Fin.mk_lt_mk.mpr hpos)
+    have := mp.modulus_pos i₀
+    omega
+  have hm0 : mp.modulus i₀ = 1 := hi0 ▸ hmod1
+  let U : Finset (Fin n) := Finset.univ.image fun k : Fin (mp.threshold - 1) =>
+    ⟨k.val + 1, lt_of_lt_of_le (Nat.add_lt_of_lt_sub k.isLt) mp.threshold_le⟩
+  have hU_card : U.card = mp.threshold - 1 := by
+    rw [Finset.card_image_of_injective _ fun a b h => Fin.ext (Nat.succ.inj (congrArg Fin.val h))]
+    simp
+  have hU_le : ∏ u ∈ U, mp.modulus u ≤ mp.topProd :=
+    prod_le_topProd mp.modulus_pos mp.modulus_strictMono.monotone _ hU_card.le
+  have hbot : mp.botProd = ∏ u ∈ U, mp.modulus u := by
+    have hthr : mp.threshold - 1 + 1 = mp.threshold := Nat.sub_add_cancel mp.one_le_threshold
+    let f : Fin (mp.threshold - 1 + 1) → ℕ :=
+      fun k => mp.modulus ⟨k.val, lt_of_lt_of_le (k.isLt.trans_eq hthr) mp.threshold_le⟩
+    calc mp.botProd = ∏ k : Fin (mp.threshold - 1 + 1), f k := by
+          rw [MignotteParams.botProd, SecretSharing.botProd]
+          exact (Fintype.prod_equiv (finCongr hthr) f _ fun _ => rfl).symm
+      _ = f 0 * ∏ k : Fin (mp.threshold - 1), f k.succ := Fin.prod_univ_succ f
+      _ = mp.modulus i₀ * ∏ u ∈ U, mp.modulus u := by
+          rw [show f 0 = mp.modulus i₀ from rfl,
+            Finset.prod_image fun a _ b _ h => Fin.ext (Nat.succ.inj (congrArg Fin.val h))]
+          rfl
+      _ = ∏ u ∈ U, mp.modulus u := by rw [hm0, one_mul]
+  exact (lt_of_le_of_lt hU_le mp.mignotte_gap).ne hbot.symm
 
 private theorem mignotteShare_add_one_ne_add_two {n : ℕ} (mp : MignotteParams n) (i : Fin n)
-    (hm : 2 ≤ mp.modulus i) (s : ℕ) :
+    (s : ℕ) :
     mignotteShare mp (s + 2) i ≠ mignotteShare mp (s + 1) i := by
   intro h
-  have : Fact (1 < mp.modulus i) := ⟨hm⟩
+  have : Fact (1 < mp.modulus i) := ⟨mignotte_two_le_modulus mp i⟩
   have h21 : (2 : ZMod (mp.modulus i)) = 1 := by
     simpa [mignotteShare, Nat.cast_add, add_assoc] using h
   have h10 : (1 : ZMod (mp.modulus i)) = 0 := by
@@ -277,15 +310,6 @@ private theorem mignotteShare_add_one_ne_add_two {n : ℕ} (mp : MignotteParams 
       _ = 0 := sub_self 1
   have hval := congrArg ZMod.val h10
   simp at hval
-
-/-- Existence of distinct valid Mignotte secrets separated by a single party's share whenever
-`mp.topProd + 3 ≤ mp.botProd` and `2 ≤ mp.modulus i`. -/
-theorem exists_mignotte_valid_secrets_singleShare_ne {n : ℕ} (mp : MignotteParams n) (i : Fin n)
-    (hgap : mp.topProd + 3 ≤ mp.botProd) (hm : 2 ≤ mp.modulus i) :
-    ∃ s₀ s₁ : ℕ, mp.topProd < s₀ ∧ s₀ < mp.botProd ∧ mp.topProd < s₁ ∧ s₁ < mp.botProd ∧
-      s₀ ≠ s₁ ∧ mignotteShare mp s₁ i ≠ mignotteShare mp s₀ i :=
-  ⟨mp.topProd + 1, mp.topProd + 2, Nat.lt_succ_self _, by omega, by omega, by omega, by omega,
-    mignotteShare_add_one_ne_add_two mp i hm mp.topProd⟩
 
 /-- Single-party view game for deterministic Mignotte sharing of `s κ` at party `i κ`. -/
 @[expose] noncomputable def mignotteSingleShareGame (mp : (κ : ℕ) → MignotteParams (n κ))
@@ -299,12 +323,12 @@ theorem exists_mignotte_valid_secrets_singleShare_ne {n : ℕ} (mp : MignottePar
     (v : ZMod ((mp κ).modulus (i κ))) : ProbComp Bool :=
   pure (decide (v = mignotteShare (mp κ) (target κ) (i κ)))
 
-/-- **Mignotte single-share leakage on valid secrets.** Under `mp.topProd + 3 ≤ mp.botProd` and
-`2 ≤ mp.modulus (i κ)`, the consecutive valid secrets `topProd + 1` and `topProd + 2` lie in
-`(topProd, botProd)` and give `mignotteSingleShareTest` exact distinguishing advantage `1`. -/
+/-- **Mignotte single-share leakage on valid secrets.** Under `mp.topProd + 3 ≤ mp.botProd`, the
+consecutive valid secrets `topProd + 1` and `topProd + 2` lie in `(topProd, botProd)` and give
+`mignotteSingleShareTest` exact distinguishing advantage `1`. -/
 theorem advantage_mignotteSingleShareGame_consecutive (mp : (κ : ℕ) → MignotteParams (n κ))
     (i : (κ : ℕ) → Fin (n κ)) (κ : ℕ)
-    (hgap : (mp κ).topProd + 3 ≤ (mp κ).botProd) (hm : 2 ≤ (mp κ).modulus (i κ)) :
+    (hgap : (mp κ).topProd + 3 ≤ (mp κ).botProd) :
     ((mp κ).topProd < (mp κ).topProd + 1 ∧ (mp κ).topProd + 1 < (mp κ).botProd) ∧
       ((mp κ).topProd < (mp κ).topProd + 2 ∧ (mp κ).topProd + 2 < (mp κ).botProd) ∧
       Game.advantage
@@ -313,7 +337,7 @@ theorem advantage_mignotteSingleShareGame_consecutive (mp : (κ : ℕ) → Migno
         (mignotteSingleShareGame mp i (fun k => (mp k).topProd + 2)
           (mignotteSingleShareTest mp i (fun k => (mp k).topProd + 1)) κ) = 1 := by
   refine ⟨⟨Nat.lt_succ_self _, by omega⟩, ⟨by omega, by omega⟩, ?_⟩
-  have hne := mignotteShare_add_one_ne_add_two (mp κ) (i κ) hm (mp κ).topProd
+  have hne := mignotteShare_add_one_ne_add_two (mp κ) (i κ) (mp κ).topProd
   have h₀ : mignotteSingleShareGame mp i (fun k => (mp k).topProd + 1)
       (mignotteSingleShareTest mp i (fun k => (mp k).topProd + 1)) κ = PMF.pure true := by
     simp [mignotteSingleShareGame, mignotteSingleShareTest]
