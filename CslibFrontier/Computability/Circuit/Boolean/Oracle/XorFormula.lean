@@ -14,6 +14,7 @@ public import Mathlib.Data.Set.Card
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import Cslib.Computability.Encoding.Basic
 import CslibFrontier.Foundations.Data.BitString.Parity.DotProduct
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Analysis.SpecialFunctions.Log.Base
 import Mathlib.Analysis.SpecialFunctions.Pow.Asymptotics
 import Mathlib.Data.Fintype.BigOperators
@@ -420,8 +421,7 @@ theorem eventually_andXor_bounds {k : ℕ → ℕ}
         Nat.size_le.2 (Nat.lt_pow_succ_log_self one_lt_two N)
       have h' : (Nat.log 2 N : ℝ) ≤ Real.log N / Real.log 2 := by
         simpa [Real.logb] using Real.natLog_le_logb N 2
-      have h'' : (Nat.size N : ℝ) ≤ (Nat.log 2 N : ℝ) + 1 := by exact_mod_cast h
-      linarith
+      cast_linarith [h, h']
     rw [one_mul, Real.norm_of_nonneg (by positivity : (0 : ℝ) ≤ (N : ℝ) ^ (ε / 2))] at hlogN
     have hsplit : (N : ℝ) ^ ε = (N : ℝ) ^ (ε / 2) * (N : ℝ) ^ (ε / 2) := by
       rw [← Real.rpow_add (by exact_mod_cast hN), add_halves]
