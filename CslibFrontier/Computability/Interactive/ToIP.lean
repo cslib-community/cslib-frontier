@@ -17,6 +17,7 @@ public import CslibFrontier.Foundations.Data.BitString.List
 public import CslibFrontier.Foundations.Data.BitString.ShortWords
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Option
 import CslibFrontier.Computability.Probabilistic.Oracle.Composition
+import CslibFrontier.Languages.Probabilistic.SupportEval
 import CslibFrontier.Probability.PMF.Bind
 import CslibFrontier.Probability.PMF.Event
 
@@ -62,6 +63,8 @@ This module bridges the two models:
 
 * `Cslib.Interactive.ProverCodec`, `Cslib.Interactive.ChallengeCodec`,
   `Cslib.Interactive.RoundCodecs`: per-round bit-word codecs with length bounds and fallback.
+* `Cslib.Interactive.ProverStrategy.ValidForCodecs`: round-trip messages in the strategy's
+  support and verify a predicate on its terminal outputs.
 * `Cslib.Interactive.runWordRounds`: execute a typed round specification as a word-level
   oracle computation.
 * `Cslib.Interactive.Verifier.wordVerifierWith`, `Cslib.Interactive.Verifier.wordVerifier`:
@@ -257,6 +260,26 @@ def RoundCodecs.Lawful : {s : Spec} → RoundCodecs s → Prop
   | .prover _ _ :: _, (c, cs) => c.Lawful ∧ RoundCodecs.Lawful cs
   | .verifier _ :: _, (c, cs) => c.Lawful ∧ RoundCodecs.Lawful cs
 
+/-- The verifier challenge codecs round-trip every challenge in each verifier round. -/
+@[expose]
+def RoundCodecs.ChallengesLawful : {s : Spec} → RoundCodecs s → Prop
+  | [], () => True
+  | .prover _ _ :: _, (_, cs) => RoundCodecs.ChallengesLawful cs
+  | .verifier _ :: _, (c, cs) => c.Lawful ∧ RoundCodecs.ChallengesLawful cs
+
+/-- At every prover round, the messages in the strategy's support round-trip through the codec
+and its truncation limit. Every challenge is considered at verifier rounds, and all terminal
+outputs satisfy `Q`. -/
+@[expose]
+def ProverStrategy.ValidForCodecs {α : Type} (Q : α → Prop) :
+    (s : Spec) → RoundCodecs s → ProverStrategy (ProbOracleComp OracleSpec.empty) s α → Prop
+  | [], _, a => Q a
+  | .prover _ _ :: s, (c, cs), st =>
+      ∀ m st', (m, st') ∈ OracleComp.support st →
+        c.decode ((c.encode m).take c.limit) = some m ∧ ValidForCodecs Q s cs st'
+  | .verifier C :: s, (_, cs), st =>
+      ∀ ch : C, ∀ st' ∈ OracleComp.support (st ch), ValidForCodecs Q s cs st'
+
 /-! ### Word-level execution of a public-coin verifier -/
 
 /-- Execute the rounds of `s` as a word-level oracle computation against an untyped bit-word
@@ -349,11 +372,11 @@ noncomputable def honestWordProver {α : Type} (codecs : RoundCodecs s)
   init := HonestWordState.init s P
   respond := HonestWordState.respond s codecs
 
-/-- Generalized simulation lemma: when `respond` simulates `HonestWordState.respond s codecs`
-along `embed : HonestWordState α s → State`, running `runWordRounds` produces the exact transcript
-distribution of `plainLaw (P >>= runStrategy s smp)` with validity flag `true`. -/
-theorem runWith_honestWordState_runWordRounds_embed {α : Type} :
-    ∀ (s : Spec) (codecs : RoundCodecs s), codecs.Lawful →
+/-- An embedded honest word prover has the same transcript law as the typed prover, with validity
+flag `true`, if all verifier challenges and all prover messages in the strategy's support
+round-trip through their codecs. -/
+theorem runWith_honestWordState_runWordRounds_embed_of_valid {α : Type} {Q : α → Prop} :
+    ∀ (s : Spec) (codecs : RoundCodecs s), codecs.ChallengesLawful →
       ∀ (smp : PerChallenge ProbComp s)
         (P : ProbOracleComp OracleSpec.empty
           (ProverStrategy (ProbOracleComp OracleSpec.empty) s α))
@@ -361,12 +384,13 @@ theorem runWith_honestWordState_runWordRounds_embed {α : Type} :
         (embed : HonestWordState α s → State),
         (∀ q st, respond q (embed st) =
           (HonestWordState.respond s codecs q st).map (Prod.map id embed)) →
+        (∀ st ∈ OracleComp.support P, ProverStrategy.ValidForCodecs Q s codecs st) →
         (ProbOracleComp.runWith respond (runWordRounds s codecs smp)
             (embed (HonestWordState.init s P))).map Prod.fst =
           (plainLaw (P >>= runStrategy s smp)).map (fun r => (true, r.1))
-  | [], (), _, (), P, _, respond, embed, _ => by
+  | [], (), _, (), P, _, _, _, _, _ => by
       simp [runWordRounds, runStrategy, PMF.map, Function.comp_def]
-  | .prover _ _ :: s, (c, cs), ⟨hc, hcs⟩, smp, P, State, respond, embed, hemb => by
+  | .prover _ _ :: s, (c, cs), hChal, smp, P, State, respond, embed, hemb, hValid => by
       have hemb' : ∀ q st, respond q (embed (.inr st)) =
           (HonestWordState.respond s cs q st).map (Prod.map id (embed ∘ Sum.inr)) := by
         intro q st
@@ -387,18 +411,24 @@ theorem runWith_honestWordState_runWordRounds_embed {α : Type} :
           (plainLaw (P >>= id)).bind fun x =>
             PMF.map (fun r : Transcript s × α => (true, (x.1, r.1)))
               (plainLaw (pure x.2 >>= runStrategy s smp)) := by
-        refine congrArg (PMF.bind (plainLaw (P >>= id))) (funext fun ⟨m, next⟩ => ?_)
-        have ih := runWith_honestWordState_runWordRounds_embed s cs hcs smp (pure next)
+        refine Probability.PMF.bind_congr_on_support _ _ _ fun ⟨m, next⟩ hmx => ?_
+        rw [plainLaw, ← OracleComp.evalWith_eq_interpret] at hmx
+        have hSupp := OracleComp.mem_support_of_mem_support_evalWith hmx
+        simp only [OracleComp.mem_supportWith_bind_iff, id_eq] at hSupp
+        obtain ⟨st, hst, hm⟩ := hSupp
+        obtain ⟨hdec, hcont⟩ := hValid st hst m next hm
+        have ih := runWith_honestWordState_runWordRounds_embed_of_valid s cs hChal smp (pure next)
           respond (embed ∘ Sum.inr) hemb'
+          (fun st' hst' => OracleComp.eq_of_mem_supportWith_pure hst' ▸ hcont)
         have hmap := congrArg (PMF.map fun p : Bool × Transcript s =>
           ((c.decode ((c.encode m).take c.limit)).isSome && p.1,
             (c.decodeOrDefault ((c.encode m).take c.limit), p.2))) ih
-        simpa [PMF.map_comp, Function.comp_def, ProverCodec.isSome_decode_take_encode hc,
-          ProverCodec.decodeOrDefault_take_encode hc] using hmap
+        have hmsg := c.decodeOrDefault_eq_of_decode_eq_some hdec
+        simpa [PMF.map_comp, Function.comp_def, hdec, hmsg] using hmap
       rw [hleft]
       simp only [runStrategy, plainLaw_bind, id_eq, PMF.bind_bind,
         plainLaw_pure, PMF.pure_bind, PMF.map, Function.comp_def]
-  | .verifier _ :: s, (c, cs), ⟨hc, hcs⟩, (smp, smps), P, State, respond, embed, hemb => by
+  | .verifier _ :: s, (c, cs), ⟨hc, hcs⟩, (smp, smps), P, State, respond, embed, hemb, hValid => by
       have hemb' : ∀ q st, respond q (embed (.inr st)) =
           (HonestWordState.respond s cs q st).map (Prod.map id (embed ∘ Sum.inr)) := by
         intro q st
@@ -421,8 +451,13 @@ theorem runWith_honestWordState_runWordRounds_embed {α : Type} :
               (plainLaw ((P >>= fun k => k ch) >>= runStrategy s smps)) := by
         refine congrArg (PMF.bind (ProbComp.eval smp)) (funext fun ch => ?_)
         rw [hc ch]
-        have ih := runWith_honestWordState_runWordRounds_embed s cs hcs smps
-          (P >>= fun k => k ch) respond (embed ∘ Sum.inr) hemb'
+        have hch : ∀ st' ∈ OracleComp.support (P >>= fun k => k ch),
+            ProverStrategy.ValidForCodecs Q s cs st' := by
+          intro st' hst'
+          obtain ⟨k, hk, hk'⟩ := OracleComp.mem_supportWith_bind_iff.mp hst'
+          exact hValid k hk ch st' hk'
+        have ih := runWith_honestWordState_runWordRounds_embed_of_valid s cs hcs smps
+          (P >>= fun k => k ch) respond (embed ∘ Sum.inr) hemb' hch
         have hmap := congrArg (PMF.map fun p : Bool × Transcript s => (p.1, (ch, p.2))) ih
         simpa [PMF.map_comp, Function.comp_def] using hmap
       rw [hleft]
@@ -431,6 +466,42 @@ theorem runWith_honestWordState_runWordRounds_embed {α : Type} :
       refine congrArg (PMF.bind (plainLaw P)) (funext fun k => ?_)
       refine congrArg (PMF.bind (ProbComp.eval smp)) (funext fun ch => ?_)
       simp [plainLaw_pure, PMF.map, Function.comp_def]
+
+private theorem RoundCodecs.Lawful.challengesLawful :
+    ∀ {s : Spec} {codecs : RoundCodecs s}, codecs.Lawful → codecs.ChallengesLawful
+  | [], (), _ => trivial
+  | .prover _ _ :: _, (_, _), ⟨_, hcs⟩ => hcs.challengesLawful
+  | .verifier _ :: _, (_, _), ⟨hc, hcs⟩ => ⟨hc, hcs.challengesLawful⟩
+
+private theorem ProverStrategy.validForCodecs_of_lawful {α : Type} :
+    ∀ (s : Spec) {codecs : RoundCodecs s}, codecs.Lawful →
+      ∀ st : ProverStrategy (ProbOracleComp OracleSpec.empty) s α,
+        ValidForCodecs (fun _ => True) s codecs st
+  | [], (), _, _ => trivial
+  | .prover _ _ :: s, (_, _), ⟨hc, hcs⟩, _ =>
+      fun m next _ => ⟨hc m, validForCodecs_of_lawful s hcs next⟩
+  | .verifier _ :: s, (_, _), ⟨_, hcs⟩, _ =>
+      fun _ next _ => validForCodecs_of_lawful s hcs next
+
+/-- Generalized simulation lemma: when `respond` simulates `HonestWordState.respond s codecs`
+along `embed : HonestWordState α s → State`, running `runWordRounds` produces the exact transcript
+distribution of `plainLaw (P >>= runStrategy s smp)` with validity flag `true`. -/
+theorem runWith_honestWordState_runWordRounds_embed {α : Type} :
+    ∀ (s : Spec) (codecs : RoundCodecs s), codecs.Lawful →
+      ∀ (smp : PerChallenge ProbComp s)
+        (P : ProbOracleComp OracleSpec.empty
+          (ProverStrategy (ProbOracleComp OracleSpec.empty) s α))
+        {State : Type} (respond : Unit × List Bool → StateT State PMF (List Bool))
+        (embed : HonestWordState α s → State),
+        (∀ q st, respond q (embed st) =
+          (HonestWordState.respond s codecs q st).map (Prod.map id embed)) →
+        (ProbOracleComp.runWith respond (runWordRounds s codecs smp)
+            (embed (HonestWordState.init s P))).map Prod.fst =
+          (plainLaw (P >>= runStrategy s smp)).map (fun r => (true, r.1))
+  | s, codecs, hLawful, smp, P, _, respond, embed, hemb =>
+      runWith_honestWordState_runWordRounds_embed_of_valid
+        s codecs hLawful.challengesLawful smp P respond embed hemb
+        (fun st _ => ProverStrategy.validForCodecs_of_lawful s hLawful st)
 
 /-- When `codecs` is lawful, running `runWordRounds` against `HonestWordState.respond` produces the
 exact transcript distribution of `plainLaw (P >>= runStrategy s smp)` with validity flag `true`. -/

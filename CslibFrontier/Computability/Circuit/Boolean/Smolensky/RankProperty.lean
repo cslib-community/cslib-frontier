@@ -38,12 +38,13 @@ At `p = 2`, `(-1 : ZMod 2) ^ weight x = 1`, so `zeroSumMatrixMod 2`, `rankTestMo
 `CslibFrontier.Computability.Circuit.Boolean.Razborov.Useful`.
 
 **Scope and open gap.** Together with
-`CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful`, this establishes only
-**largeness** and **usefulness** against `AC0Mod p`; it does **not** prove constructivity
-(`truthTableLanguage (rankPropertyMod p) ∈ P/poly`) or naturalness (`IsNatural`) for odd primes `p`.
-Constructivity and `P/poly`-naturalness for `p = 2` are proved in
-`CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural`; odd-prime constructivity,
-naturalness, and CIKK learning remain open under
+`CslibFrontier.Computability.Circuit.Boolean.Smolensky.RankProperty.Useful`, this establishes
+**largeness** and **usefulness** against `AC0Mod p`; `P/poly`-constructivity
+(`truthTableLanguage (rankPropertyMod p) ∈ P/poly`) and `P/poly`-naturalness (`IsNatural`) for
+every prime `p` are proved in
+`CslibFrontier.Computability.Circuit.Boolean.Smolensky.AllPrimeRankProperty` (specializing to
+`CslibFrontier.Computability.Circuit.Boolean.Razborov.Natural` at `p = 2`). Odd-prime CIKK
+learning and machine-level running-time certification remain open under
 [#798](https://github.com/cslib-community/cslib-frontier/issues/798).
 
 **Sources and variant.** [Razborov1987] and [Smolensky1987] establish the low-degree polynomial

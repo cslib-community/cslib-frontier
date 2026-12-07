@@ -19,6 +19,16 @@ construction or transcribed algorithm has subtle model boundaries—such as self
 edges in a multigraph model, an asymmetric matrix where transpose conventions differ, or repeated
 and malformed oracle queries—include a concrete checked witness in the tests exercising that
 boundary so an off-by-one guard, transposed convention or unintended restriction fails elaboration.
+Likewise, for a new or changed admitted class bounding runtime, space or input length, include a
+checked witness showing it admits a non-trivial program or adversary appropriate to the declared
+model across parameters (not only a zero- or constant-time dummy), in a test only if the library
+has none (#11067); when the class's intended model includes input-reading behavior (unlike e.g. an
+empty-input query-only class), make that witness read its input across parameters. For a soundness,
+knowledge or security game parameterized by a statement, commitment or cheating predicate, check
+that the underlying relation admits both valid and invalid instances (so the cheating event is
+satisfiable rather than ruled out by surjectivity or an unsatisfiable predicate; #11154). For a
+quantitative lower-bound or separation test, pick concrete parameters where the claimed bound is
+non-trivial (not forced by `0 ≤ n` or an arithmetically or logically vacuous inequality; #11732).
 
 Search for existing notions before adding public definitions. Reuse or extend them when they
 express the intended mathematics; explain a non-obvious decision to introduce a parallel notion.
@@ -62,9 +72,10 @@ its presentation claims, so this is the part of a change that review exists to c
    under "Limitations", in the PR body, at the end of a docstring or in an inventory scope note
    does not meet this rule.
 3. **No vacuous headlines.** A headline—or a step landed under rule 2—whose hypotheses cannot hold
-   together, or whose conclusion follows trivially (an extractor that ignores the transcript), is a
-   misformalization even when it is documented. When a hypothesis might be unsatisfiable, check a
-   satisfying instance.
+   together, or whose conclusion follows trivially (an extractor that ignores the transcript, or a
+   soundness game whose cheating predicate is unsatisfiable—for instance because a commitment map
+   is surjective), is a misformalization even when it is documented. When a hypothesis or game
+   predicate might be unsatisfiable, check a satisfying instance.
 4. **The faithful statement supersedes its stand-ins.** A change that proves the faithful
    statement deletes or demotes every stand-in it supersedes, together with their docstrings,
    maintained manual text, `ROADMAP.md` lines and inventory entries. Search for them by
@@ -84,8 +95,9 @@ author:
 
 - **Word-RAM** (`Computability/WordRAM/`, `RAMTIME`): instruction counts at a stated word width
   and basis. This is the default for algorithm running times. Dijkstra
-  (`Algorithms/Lean/Dijkstra/`) and Karger (`Algorithms/Lean/Karger/Memory*`) are worked examples;
-  [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
+  (`Algorithms/Lean/Dijkstra/Native/`, exported in `Algorithms/WordRAM/Dijkstra/`) and Karger
+  (`Algorithms/WordRAM/KargerMinCut.lean`, `Algorithms/WordRAM/KargerStein.lean`) are worked
+  examples; [Choose a model](../manual/workflows/choosing-models.md) is the entry point.
 - **Multi-tape Turing machines** (`ComputableInO`, `ComputableInPolyTime`): polynomial-time and
   complexity-class claims, and bounds the source states on Turing machines.
 
