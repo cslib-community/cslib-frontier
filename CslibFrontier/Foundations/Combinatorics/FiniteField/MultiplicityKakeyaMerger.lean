@@ -15,6 +15,7 @@ public import CslibFrontier.Probability.MinEntropy
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.StatisticalDistance
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.Polynomial.Roots
 
 /-!

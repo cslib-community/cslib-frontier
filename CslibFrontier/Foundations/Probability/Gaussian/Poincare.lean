@@ -286,7 +286,7 @@ private theorem integral_coord_mul_stdGaussian {ι : Type*} [Fintype ι]
 
 private theorem poincare_stein_coord_eq {ι : Type*} [Fintype ι]
     {f : EuclideanSpace ℝ ι → ℝ} {grad : EuclideanSpace ℝ ι → EuclideanSpace ℝ ι} {L θ : ℝ}
-    (hL : 0 ≤ L) (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
+    (hf : ∀ x, HasFDerivAt f (innerSL ℝ (grad x)) x)
     (hgrad_cont : Continuous grad) (hbd : ∀ x, ‖grad x‖ ≤ L)
     (i : ι)
     (hterm_int : Integrable
@@ -423,7 +423,7 @@ private theorem poincare_deriv_ge {ι : Type*} [Fintype ι]
         exact sum_congr rfl fun _ _ => mul_comm _ _
     rw [hin, integral_finsetSum univ fun i _ => hgterm_int i, mul_sum]
     exact sum_congr rfl fun i _ =>
-      poincare_stein_coord_eq hL hf hgrad_cont hbd i (hterm_int i) (hgterm_int i)
+      poincare_stein_coord_eq hf hgrad_cont hbd i (hterm_int i) (hgterm_int i)
   rw [hrewrite]
   have hsin_nn : 0 ≤ Real.sin θ :=
     Real.sin_nonneg_of_nonneg_of_le_pi hθ.1 (hθ.2.trans (half_le_self Real.pi_nonneg))

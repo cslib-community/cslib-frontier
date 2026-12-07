@@ -86,7 +86,7 @@ example :
 `r₁(10, 1) = 5 ≤ d`, so every binary code of length `10` and minimum distance `≥ 5` has size at
 most `4 · C(10, 2) = 180 < 2 ^ 10 = 1024`. -/
 example (C : Finset (Fin 10 → Bool)) (hd : (5 : ℕ∞) ≤ minDist (C : Set (Fin 10 → Bool))) :
-    (C.card : ℝ) ≤ 180 := by
+    C.card ≤ 180 := by
   have hr : krawtchoukSmallestRoot (Fintype.card (Fin 10)) 1 ≤ (5 : ℕ) := by
     rw [Fintype.card_fin]
     have h := krawtchouk_eval_smallestRoot (n := 10) (k := 1) le_rfl (by omega)

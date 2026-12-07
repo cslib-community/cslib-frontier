@@ -62,7 +62,7 @@ example :
   refine ⟨?_, ?_⟩
   · simpa only [one_pow] using integral_sub_mean_sq_sup'_inner_le hS v zero_le_one hv_norm
   · have h := integral_sup'_inner_stdGaussian_le hS v zero_le_one hv_sq
-    have hcard : (S.card : ℝ) = 2 := by decide +kernel
+    have hcard : (S.card : ℝ) = 2 := by simp [S]
     simpa only [mul_one, hcard] using h
 
 end CslibFrontierTests.Foundations.Probability.Gaussian.Poincare

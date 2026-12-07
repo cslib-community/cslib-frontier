@@ -1958,6 +1958,7 @@ public import CslibFrontier.Computability.Complexity.Classes.Sparse.Fortune
 public import CslibFrontier.Foundations.Data.Nat.SqrtLog.Shifted
 public import CslibFrontier.Languages.Electrical.SeriesBranch
 public import CslibFrontier.Crypto.Computational.Pairing
+public import CslibFrontier.Foundations.Probability.Gaussian.Poincare
 public import CslibFrontier.Crypto.Protocols.UC.PPT.Link
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.SlotOps.GmPopSlab
 public import CslibFrontier.Probability.PMF.Event
@@ -8279,6 +8280,7 @@ public import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootValuation
 public import CslibFrontier.Computability.Complexity.Problems.SAT.Planar.CrossoverLayout
 public import CslibFrontier.Crypto.Computational.TrapdoorFunction
 public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Product
+public import CslibFrontier.Computability.BranchingProgram.ReadOnceExtractorLowerBound
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Unary
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LogSpace.CounterProgram.Unary
 public import CslibFrontier.Computability.MCSP.ZeroErrorAverageCase

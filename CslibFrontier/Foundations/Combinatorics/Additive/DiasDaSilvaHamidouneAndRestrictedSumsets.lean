@@ -2497,7 +2497,7 @@ if and only if `n` is prime. -/
 theorem asymErdosHeilbronn_zmod_iff_prime {n : ℕ} (hn : 2 ≤ n) :
     (∀ A B : Finset (ZMod n), A.Nonempty → B.Nonempty → A.card ≠ B.card →
       min n (A.card + B.card - 2) ≤ (restrictedSumset A B).card) ↔ n.Prime := by
-  haveI : NeZero n := ⟨by omega⟩
+  have : NeZero n := ⟨by omega⟩
   constructor
   · intro hall
     by_contra hnp
@@ -2744,7 +2744,7 @@ if and only if `n.Prime ∨ n = 4`. -/
 theorem diasDaSilvaHamidoune_zmod_iff {n : ℕ} (hn : 2 ≤ n) :
     (∀ (k : ℕ) (A : Finset (ZMod n)), 1 ≤ k → k ≤ A.card →
       min n (k * A.card - k ^ 2 + 1) ≤ (restrictedKSumset k A).card) ↔ n.Prime ∨ n = 4 := by
-  haveI : NeZero n := ⟨by omega⟩
+  have : NeZero n := ⟨by omega⟩
   constructor
   · intro hall
     by_contra hnot
@@ -2953,7 +2953,7 @@ private theorem erdosHeilbronn_self_zmod_nine (A : Finset (ZMod 9)) (hA : 2 ≤ 
 theorem erdosHeilbronn_self_zmod_iff {n : ℕ} (hn : 2 ≤ n) :
     (∀ A : Finset (ZMod n), 2 ≤ A.card →
       min n (2 * A.card - 3) ≤ (restrictedSumset A A).card) ↔ n.Prime ∨ n = 4 ∨ n = 9 := by
-  haveI : NeZero n := ⟨by omega⟩
+  have : NeZero n := ⟨by omega⟩
   constructor
   · intro hall
     by_contra hnot

@@ -152,8 +152,11 @@ private theorem sum_ind_abs_sub_le {V ι : Type*} [Fintype V] [Fintype ι]
     calc _ ≤ ∑ _v : V, varB := sum_le_sum fun v _ => by
             have hce : ∫ z, (f v (sgn z) - g v) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) =
                 ∫ z, (f v z - g v) ^ 2 ∂stdGaussian (EuclideanSpace ℝ ι) := by
-              have hm := (((hf_c v).sub continuous_const).pow 2).aestronglyMeasurable
-              rw [← hsgn.map_eq, integral_map hsgn.measurable.aemeasurable (by rwa [hsgn.map_eq])]
+              have hm : AEStronglyMeasurable (fun z => (f v z - g v) ^ 2)
+                  (Measure.map sgn (stdGaussian (EuclideanSpace ℝ ι))) :=
+                (((hf_c v).sub continuous_const).pow 2).aestronglyMeasurable
+              simpa only [hsgn.map_eq] using
+                (integral_map hsgn.measurable.aemeasurable hm).symm
             rw [hce]; exact hvar v
       _ = (Fintype.card V : ℝ) * varB := by rw [sum_const, card_univ, nsmul_eq_mul]
   set S := ∑ v : V, ∫ z, ind v z * |f v (sgn z) - g v| ∂stdGaussian (EuclideanSpace ℝ ι)

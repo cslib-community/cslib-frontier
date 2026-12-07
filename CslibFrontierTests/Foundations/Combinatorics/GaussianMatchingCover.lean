@@ -9,6 +9,7 @@ module
 
 import CslibFrontier.Foundations.Combinatorics.GaussianMatchingCover
 import CslibFrontier.Foundations.Probability.Gaussian.CDF
+import CslibFrontier.Foundations.Probability.Gaussian.Multivariate
 import Mathlib.Tactic.FinCases
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
@@ -46,15 +47,16 @@ private theorem stdGaussian_fin1_Iic_neg_one_pos :
   have he : ‖e₀‖ = 1 := by
     rw [EuclideanSpace.norm_eq]
     simp [e₀]
-  have hmap := Cslib.Probability.Gaussian.stdGaussian_map_inner_unit he
+  have hmap := stdGaussian_map_inner_unit he
   have hpre : (fun z : EuclideanSpace ℝ (Fin 1) => ⟪e₀, z⟫) ⁻¹' Set.Iic (-1 : ℝ) =
       {z | z 0 ≤ -1} := by
     ext z
     simp [e₀, EuclideanSpace.inner_eq_star_dotProduct, dotProduct]
   have hmeq : (stdGaussian (EuclideanSpace ℝ (Fin 1))).real {z | z 0 ≤ -1} =
       cdf (gaussianReal 0 1) (-1) := by
-    rw [cdf_eq_real, ← hmap, map_measureReal_apply
-      (continuous_const.inner continuous_id).measurable measurableSet_Iic, hpre]
+    have hm : Measurable (fun x : EuclideanSpace ℝ (Fin 1) => ⟪e₀, x⟫) :=
+      (continuous_const.inner continuous_id).measurable
+    rw [cdf_eq_real, ← hmap, map_measureReal_apply hm measurableSet_Iic, hpre]
   rw [hmeq, cdf_gaussianReal_neg one_ne_zero 1]
   have hlt : cdf (gaussianReal 0 1) 1 < cdf (gaussianReal 0 1) 2 :=
     strictMono_cdf_gaussianReal 0 one_ne_zero (by norm_num)
@@ -65,22 +67,23 @@ private theorem stdGaussian_fin1_Iic_neg_one_pos :
 `card_ge_exp_of_gaussian_matching_cover` on `Fin 4` in `ℝ¹`, with `y ∈ {0, 1}` (discrete `ℓ₂²`
 metric), `σ = 1`, `Δ = 1`, and `M z = {(0, 1), (2, 3)}` on `{z | z 0 ≤ -1}`. -/
 example :
-    let y : Fin 4 → EuclideanSpace ℝ (Fin 1) :=
-      fun i => WithLp.toLp 2 (fun _ => if i.val % 2 = 0 then (0 : ℝ) else 1)
     let M : EuclideanSpace ℝ (Fin 1) → Finset (Fin 4 × Fin 4) :=
       fun z => if z 0 ≤ -1 then {(0, 1), (2, 3)} else ∅
     let η : ℝ := (∫ z, ((M z).card : ℝ) ∂stdGaussian (EuclideanSpace ℝ (Fin 1))) / 4
     0 < η ∧
     η * Real.sqrt η * (1 : ℝ) ^ 2 / (8 * Real.sqrt (2 * Real.log (Fintype.card (Fin 4)))) ≤ 1 ∧
     Real.exp (η ^ 3 * (1 : ℝ) ^ 4 / (128 * (1 : ℝ) ^ 2)) ≤ (Fintype.card (Fin 4) : ℝ) := by
-  intro y M η
+  intro M η
+  let y : Fin 4 → EuclideanSpace ℝ (Fin 1) :=
+    fun i => WithLp.toLp 2 (fun _ => if i.val % 2 = 0 then (0 : ℝ) else 1)
   have htri : ∀ i j k : Fin 4, ‖y i - y k‖ ^ 2 ≤ ‖y i - y j‖ ^ 2 + ‖y j - y k‖ ^ 2 := by
     intro i j k
-    fin_cases i <;> fin_cases j <;> fin_cases k <;>
-      simp [y, EuclideanSpace.norm_sq_eq] <;> norm_num
+    fin_cases i <;> fin_cases j <;> fin_cases k <;> simp [y, EuclideanSpace.norm_sq_eq]
   have hdisj : ∀ z, IsVertexDisjointMatching (M z) := fun z => by
     dsimp only [M]
-    split_ifs <;> decide
+    split_ifs <;>
+    · unfold IsVertexDisjointMatching
+      decide
   have hS_meas : MeasurableSet {z : EuclideanSpace ℝ (Fin 1) | z 0 ≤ -1} :=
     (isClosed_le (EuclideanSpace.proj 0).continuous continuous_const).measurableSet
   have hmeas : ∀ p : Fin 4 × Fin 4, MeasurableSet {z | p ∈ M z} := fun p => by
@@ -114,7 +117,8 @@ example :
       2 * (stdGaussian (EuclideanSpace ℝ (Fin 1))).real {z | z 0 ≤ -1} := by
     rw [hcard_eq, integral_indicator_const _ hS_meas, smul_eq_mul, mul_comm]
   have hη0 : 0 < η := by
-    rw [show η = _ from rfl, hint_val]
+    dsimp only [η]
+    rw [hint_val]
     linarith [stdGaussian_fin1_Iic_neg_one_pos]
   have hcard : η * (Fintype.card (Fin 4) : ℝ) ≤
       ∫ z, ((M z).card : ℝ) ∂stdGaussian (EuclideanSpace ℝ (Fin 1)) := by
