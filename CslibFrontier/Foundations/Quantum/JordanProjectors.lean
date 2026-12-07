@@ -416,7 +416,7 @@ private theorem altChain_eigenvec_form (π : ProjectorPair H) {ψ : H} {p : ℝ}
             cases bCur == bPrev <;> simp [pow_succ] <;> ring
 
 /-- **Marriott–Watrous exact i.i.d. `Bernoulli(p)` trajectory law** ([MarriottWatrous2005],
-Lemma 3.3): for every unit eigenvector `ψ ∈ Im(P0)` of `Q = P0 * P1 * P0` with eigenvalue `p`
+Section 3.2): for every unit eigenvector `ψ ∈ Im(P0)` of `Q = P0 * P1 * P0` with eigenvalue `p`
 (including `p = 0` and `p = 1`), the squared norm of `altChain a ψ` equals
 `p ^ w * (1 - p) ^ (T - w)` where `w` is the weight of `transitionBits a`. -/
 theorem norm_sq_altChain_eigenvec (π : ProjectorPair H) {ψ : H} {p : ℝ}
@@ -594,7 +594,7 @@ private theorem sum_prod_bernoulli_le {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1) 
   exact Cslib.sum_prod_le_of_card_filter_le q hq0 hqsum {target} hG' r
 
 /-- **Bernoulli majority-vote bound (upper tail)** for `p ≤ 1 / 3` over `2 r` trials. -/
-theorem sum_bernoulli_gt_half_le {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 3) (r : ℕ) :
+private theorem sum_bernoulli_gt_half_le {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 3) (r : ℕ) :
     ∑ a : Fin (2 * r) → Bool with
         r < (univ.filter fun t => transitionBits a t = true).card,
       (p ^ (univ.filter fun t => transitionBits a t = true).card *
@@ -634,7 +634,7 @@ theorem sum_bernoulli_gt_half_le {p : ℝ} (hp0 : 0 ≤ p) (hp : p ≤ 1 / 3) (r
   exact himg_eq.trans_le (hle.trans hbound)
 
 /-- **Bernoulli majority-vote bound (lower tail)** for `2 / 3 ≤ p ≤ 1` over `2 r` trials. -/
-theorem one_sub_le_sum_bernoulli_gt_half {p : ℝ} (hp : 2 / 3 ≤ p) (hp1 : p ≤ 1) (r : ℕ) :
+private theorem one_sub_le_sum_bernoulli_gt_half {p : ℝ} (hp : 2 / 3 ≤ p) (hp1 : p ≤ 1) (r : ℕ) :
     1 - (8 / 9 : ℝ) ^ r ≤
       ∑ a : Fin (2 * r) → Bool with
           r < (univ.filter fun t => transitionBits a t = true).card,
@@ -711,7 +711,7 @@ theorem sum_norm_sq_altChain_le_of_sound [FiniteDimensional ℂ H] (π : Project
           rw [← Finset.sum_mul, hsum_norm, mul_comm]
 
 /-- **Marriott–Watrous witness-preserving completeness amplification**: if some unit state in
-`Im(P0)` has `2 / 3 ≤ ‖P1 ψ‖²`, then there exists a unit eigenstate `ψ* ∈ Im(P0)` (in the exact
+`Im(P0)` has `2 / 3 ≤ ‖P1 ψ‖²`, then there exists a unit state `ψ* ∈ Im(P0)` (in the exact
 same witness space!) accepted by the strict-majority `2 r`-step alternating protocol with
 probability at least `1 - (8 / 9) ^ r`. -/
 theorem exists_one_sub_le_sum_norm_sq_altChain [FiniteDimensional ℂ H] (π : ProjectorPair H)

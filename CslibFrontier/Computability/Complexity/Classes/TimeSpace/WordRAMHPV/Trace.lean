@@ -9,7 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.WordRAM.Defs
-public import CslibFrontier.Computability.WordRAM.Time
+public import Mathlib.Order.Interval.Finset.Nat
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Data.Finset.Card
 import Mathlib.Data.Finset.Sort
