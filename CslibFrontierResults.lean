@@ -134,6 +134,7 @@ import CslibFrontierResults.Entries.HastadInapproximability
 import CslibFrontierResults.Entries.RandomOracleKDF
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.BoostingMargin
+import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
 import CslibFrontierResults.Entries.DigitalGoodsBoundsCEPE

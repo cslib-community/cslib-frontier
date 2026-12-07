@@ -17,6 +17,7 @@ public import Mathlib.Data.List.MinMax
 import all CslibFrontier.Logics.Propositional.PseudoBoolean.Redundance
 import CslibFrontier.Logics.Propositional.CuttingPlanes.Completeness
 import Mathlib.Data.Set.Finite.List
+import Batteries.Data.List.Pairwise
 
 /-!
 # Completeness of the VeriPB kernel checker

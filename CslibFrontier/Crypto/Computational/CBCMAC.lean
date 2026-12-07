@@ -37,6 +37,7 @@ import CslibFrontier.Tactic.EncLen
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PolyTime
 import CslibFrontier.Tactic.PPT
+import Mathlib.Data.List.Flatten
 
 /-!
 # Computational PRF and MAC Security for CBC-MAC and Length-Prepended CBC-MAC

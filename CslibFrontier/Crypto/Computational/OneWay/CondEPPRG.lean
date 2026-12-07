@@ -2118,7 +2118,7 @@ private theorem dist_condSeedSet_uniform_le (g : List Bool → List Bool) (imgLe
       fun y => ProbComp.eval (adversary n y)) = P₂ :=
     heval_eq (PMF.uniformOfFintype (BitString (n + γ * Nat.log 2 n))) List.ofFn
       fun _ => List.length_ofFn
-  rw [hreal, hideal, Game.advantage_eq_nndist, coe_nndist]
+  rw [hreal, hideal, Game.advantage_eq_nnDist, coe_nnDist]
   refine dist_bool_le_of_xor_sub_le P₁ P₂ _ fun pol => ?_
   have hP₁ : P₁.map (· ^^ pol) =
       (PMF.uniformOfFinset (regularityBucket f (r k)) hS_reg).bind fun x₀ =>

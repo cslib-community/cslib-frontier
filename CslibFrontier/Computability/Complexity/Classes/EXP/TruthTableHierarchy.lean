@@ -22,6 +22,7 @@ import CslibFrontier.Foundations.Data.BitString.Enumeration
 import CslibFrontier.Foundations.Data.BitString.List.LowBits
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Exponential
 import CslibFrontier.Tactic.PolyTime
+import Mathlib.Data.List.Flatten
 
 /-!
 # Bounded truth-table non-sparseness and the completeness hierarchy on `E` and `EXP`

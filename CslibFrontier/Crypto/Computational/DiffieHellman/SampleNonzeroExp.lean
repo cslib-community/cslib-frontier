@@ -159,7 +159,7 @@ theorem closeTo_sampleNonzeroExp_units (n : ℕ) (d : F.Desc) :
         (F.order d - 1))).map (Nat.cast : ℕ → ZMod (F.order d - 1)))
       (PMF.uniformOfFintype (ZMod (F.order d - 1))) (1 / 2 ^ n : ℝ≥0) := by
     refine Game.closeTo_of_advantage_decide_le fun E => ?_
-    rw [← NNReal.coe_le_coe, Game.advantage_eq_nndist, coe_nndist, ← PMF.bind_pure_comp,
+    rw [← NNReal.coe_le_coe, Game.advantage_eq_nnDist, coe_nnDist, ← PMF.bind_pure_comp,
       ← PMF.bind_pure_comp]
     refine (PMF.dist_bind_le _ _ _).trans
       ((ProbComp.dist_map_natCast_eval_sampleModNat_le _ _).trans ?_)

@@ -154,7 +154,7 @@ theorem length_instances_le (n U : ℕ) (x : Fin n → ℤ) :
   calc (instances n U x).length = (allNodes n U x).length := List.length_map _
     _ ≤ (inputs U x).length * B := by
         rw [allNodes, List.length_flatMap]
-        refine (List.sum_le_length_nsmul _ B fun _ h => ?_).trans_eq (by simp [smul_eq_mul])
+        refine (List.sum_le_length_nsmul _ B fun _ h => ?_).trans_eq (by simp)
         obtain ⟨_, _, rfl⟩ := List.mem_map.mp h
         exact length_reduction_le ..
     _ = (2 * labelBits (2 * U) ^ 2 + 2) * B := by rw [length_inputs]

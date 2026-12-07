@@ -1075,7 +1075,7 @@ private theorem advantage_naorReingoldDescGame_le (F : PrimeOrderGroupFamily)
     by_cases hk : i.val < m
     · simp only [hk, ↓reduceIte]
       refine le_trans ?_ (hε d hd)
-      rw [Game.advantage_eq_nndist, ← NNReal.coe_le_coe, coe_nndist]
+      rw [Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
       calc dist
             (frontierLevelWithExpLaw F d m i.val (adv n d) _ _ _
               (PMF.uniformOfFintype (ZMod (F.order d))))
@@ -1145,7 +1145,7 @@ private theorem advantage_sampleModZModLaw_bind_le (n : ℕ) (d : F.Desc) {m : �
       (ν.bind fun α₀ => (PMF.iid ν m).map (α₀, ·)).bind detRun := by
     rw [iid_uniformOfFintype]
     simp only [PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  rw [hword, Game.advantage_eq_nndist, ← NNReal.coe_le_coe, coe_nndist]
+  rw [hword, Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
   have hd_step : dist μ ν ≤ 1 / 2 ^ n := by
     rw [dist_comm]
     exact (F.dist_sampleModZModLaw_le (n + (F.encDesc d).length) d).trans <|
@@ -1551,7 +1551,7 @@ private theorem advantage_naorReingoldHashedIdeal_at_le (F : PrimeOrderGroupFami
         Function.comp_def, tableWith, seedLaw]
       congr 1; funext seed
       rw [← PMF.pi_uniformOfFintype, run_eager_bitStringTable_eq_presample (hQ seed)]
-  rw [Game.advantage_eq_nndist, ← NNReal.coe_le_coe, coe_nndist]
+  rw [Game.advantage_eq_nnDist, ← NNReal.coe_le_coe, coe_nnDist]
   have hlhl :
       dist (seedLaw.bind fun seed => (source.map (hashSeed seed)).map (seed, ·))
         (seedLaw.bind fun seed => (PMF.uniformOfFintype (BitString ℓ)).map (seed, ·)) ≤
