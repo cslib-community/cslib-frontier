@@ -174,127 +174,23 @@ variable {D : AuthChanDomains} {κ : ℕ} {C : Finset (Fin 2)}
 
 /-! ### Slots, routing and the steps of the functionalities -/
 
-private theorem option_filter_eq_self {α : Type} {valid : α → Bool} {o : Option α}
-    (h : ∀ a, o = some a → valid a = true) : o.filter valid = o := by
-  cases o with
-  | none => rfl
-  | some a => simp [Option.filter, h a rfl]
-
-/-- A protocol state whose words are in their domains, and whose key registration stores the
-security parameter, is its own normal form. -/
-private theorem AuthChanState.IsClean.clean_eq {p : AuthChanState} (h : p.IsClean D κ) :
-    p.clean D κ = p := by
-  obtain ⟨⟨κr, ⟨key, released⟩⟩, pending, keyed, wire, candidate, latched⟩ := p
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  have e0 : κ = κr := h1.symm
-  have e1 : (if Option.all (D.key κ) key = true then
-      ({ msg := key, released := released } : AuthSlot) else {}) =
-      { msg := key, released := released } := by
-    cases key with
+  have e2 : pending.filter (D.msg κ) = pending := by
+    cases pending with
     | none => rfl
-    | some pk => simp [h2 pk rfl]
-  have e2 : pending.filter (D.msg κ) = pending := option_filter_eq_self h3
-  have e3 : wire.filter (fun w => D.msg κ w.1 && D.sig κ w.2) = wire :=
-    option_filter_eq_self fun w hw => by simp [h4 w.1 w.2 hw]
-  have e4 : candidate.filter (D.msg κ) = candidate := option_filter_eq_self h5
-  have e5 : latched.filter (D.msg κ) = latched := option_filter_eq_self h6
+    | some m => simp [Option.filter, h3 m rfl]
+  have e3 : wire.filter (fun w => D.msg κ w.1 && D.sig κ w.2) = wire := by
+    cases wire with
+    | none => rfl
+    | some w => simp [Option.filter, h4 w.1 w.2 rfl]
+  have e4 : candidate.filter (D.msg κ) = candidate := by
+    cases candidate with
+    | none => rfl
+    | some m => simp [Option.filter, h5 m rfl]
+  have e5 : latched.filter (D.msg κ) = latched := by
+    cases latched with
+    | none => rfl
+    | some m => simp [Option.filter, h6 m rfl]
   simp only [AuthChanState.clean, e1, e2, e3, e4, e5, ← e0]
-
-private theorem AuthSlot.submit_cases (valid : List Bool → Bool) (w : List Bool) (t : AuthSlot) :
-    ((t.msg.isNone && valid w) = false ∧ t.submit valid w = t) ∨
-      (t.msg = none ∧ valid w = true ∧ t.submit valid w = { t with msg := some w }) := by
-  cases hc : (t.msg.isNone && valid w) with
-  | false => exact .inl ⟨rfl, by simp [AuthSlot.submit, hc]⟩
-  | true =>
-    exact .inr ⟨Option.isNone_iff_eq_none.1 (Bool.and_eq_true_iff.1 hc).1,
-      (Bool.and_eq_true_iff.1 hc).2, by simp [AuthSlot.submit, hc]⟩
-
-private theorem AuthSlot.release_msg (t : AuthSlot) : t.release.msg = t.msg := by
-  unfold AuthSlot.release
-  split <;> rfl
-
-private theorem AuthSlot.eq_of_read {t : AuthSlot} {m : List Bool} (h : t.read = some m) :
-    t = { msg := some m, released := true } := by
-  obtain ⟨msg, rel⟩ := t
-  cases rel with
-  | false => simp [AuthSlot.read] at h
-  | true =>
-    cases h
-    rfl
-
-private theorem routedPure_inl_of_mem {n : ℕ} {In Out BackQ BackR S : Type} {C : Finset (Fin n)}
-    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) {i : Fin n}
-    (hi : i ∈ C) (x : In) (s : S) :
-    routedPure C onIn onBack (.inl (i, x)) s = (.inl (onIn i x s).1, (onIn i x s).2) := by
-  simp only [routedPure_inl, hi, ↓reduceIte]
-
-private theorem routedPure_inl_of_notMem {n : ℕ} {In Out BackQ BackR S : Type}
-    {C : Finset (Fin n)} (onIn : Fin n → In → S → Option Out × S)
-    (onBack : BackQ → S → BackR × S) {i : Fin n} (hi : i ∉ C) (x : In) (s : S) :
-    routedPure C onIn onBack (.inl (i, x)) s = (.inl none, s) := by
-  simp only [routedPure_inl, hi, ↓reduceIte]
-
-/-- What a party input of the embedded key-registration channel `fauth` does to the
-registration. -/
-private theorem authRegOnInput_facts (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : AuthInput)
-    (r : AuthState) :
-    (AuthState.input dom i x r).2.secParam = r.secParam ∧
-      (∀ pk, r.slot.msg = some pk → (AuthState.input dom i x r).2.slot.msg = some pk) ∧
-      (i ≠ 0 → (AuthState.input dom i x r).2.slot.msg = r.slot.msg) ∧
-      ∀ pk, (AuthState.input dom i x r).2.slot.msg = some pk →
-        r.slot.msg = some pk ∨ (i = 0 ∧ x = .send pk ∧ dom r.secParam pk = true) := by
-  cases x with
-  | recv => exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
-  | send w =>
-    by_cases hi : i = 0
-    · have hstep : (AuthState.input dom i (.send w) r).2 =
-          { r with slot := r.slot.submit (dom r.secParam) w } := by
-        simp only [AuthState.input, hi, ↓reduceIte]
-      rw [hstep]
-      rcases AuthSlot.submit_cases (dom r.secParam) w r.slot with ⟨-, h⟩ | ⟨hn, hv, h⟩
-      · rw [h]
-        exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
-      · rw [h]
-        exact ⟨rfl, fun pk hpk => (Option.some_ne_none pk (hpk.symm.trans hn)).elim,
-          fun hne => absurd hi hne, fun pk hpk => .inr ⟨hi,
-            congrArg AuthInput.send (Option.some.inj hpk), (Option.some.inj hpk) ▸ hv⟩⟩
-    · have hstep : (AuthState.input dom i (.send w) r).2 = r := by
-        simp only [AuthState.input, hi, ↓reduceIte]
-      rw [hstep]
-      exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
-
-/-- What a routed step of the embedded key-registration channel `fauth` does to the
-registration. -/
-private theorem authRegRouted_facts (dom : ℕ → List Bool → Bool) (C : Finset (Fin 2))
-    (q : RoutedNetQ 2 AuthInput AuthBackdoor) (r : AuthState) :
-    (authRouted dom C q r).2.secParam = r.secParam ∧
-      (∀ pk, r.slot.msg = some pk → (authRouted dom C q r).2.slot.msg = some pk) ∧
-      ((0 : Fin 2) ∉ C → (authRouted dom C q r).2.slot.msg = r.slot.msg) ∧
-      ∀ pk, (authRouted dom C q r).2.slot.msg = some pk →
-        r.slot.msg = some pk ∨ dom r.secParam pk = true := by
-  rcases q with ⟨i, x⟩ | q
-  · by_cases hi : i ∈ C
-    · have hstep : (authRouted dom C (.inl (i, x)) r).2 = (AuthState.input dom i x r).2 :=
-        congrArg Prod.snd
-          (routedPure_inl_of_mem (AuthState.input dom) AuthState.backdoor hi x r)
-      rw [hstep]
-      obtain ⟨f1, f2, f3, f4⟩ := authRegOnInput_facts dom i x r
-      exact ⟨f1, f2, fun h0 => f3 fun h => h0 (h ▸ hi),
-        fun pk h => (f4 pk h).imp_right fun h' => h'.2.2⟩
-    · have hstep : (authRouted dom C (.inl (i, x)) r).2 = r :=
-        congrArg Prod.snd
-          (routedPure_inl_of_notMem (AuthState.input dom) AuthState.backdoor hi x r)
-      rw [hstep]
-      exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
-  · cases q with
-    | leak => exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
-    | release =>
-      have hstep : (authRouted dom C (.inr .release) r).2 = { r with slot := r.slot.release } :=
-        rfl
-      rw [hstep]
-      exact ⟨rfl, fun pk h => (AuthSlot.release_msg r.slot).trans h,
-        fun _ => AuthSlot.release_msg r.slot,
-        fun pk h => .inl ((AuthSlot.release_msg r.slot).symm.trans h)⟩
 
 /-- What an input of the signer changes in the slots of `fsig`: nothing of the verification
 exchange, and the signing request only by `sign`. -/
@@ -415,7 +311,7 @@ private theorem AuthMove.isClean {p p' : AuthChanState} {e e' : SigState} (h : p
     (hm : AuthMove D κ C p e (p', e')) : p'.IsClean D κ := by
   cases hm with
   | reg q =>
-    obtain ⟨f1, -, -, f4⟩ := authRegRouted_facts D.key C q p.reg
+    obtain ⟨f1, -, -, f4⟩ := authRouted_facts D.key C q p.reg
     exact ⟨f1.trans h.param, fun pk hpk => (f4 pk hpk).elim (h.key pk) fun hd => h.param ▸ hd,
       h.pending, h.wire, h.candidate, h.latched⟩
   | wire m σ hp =>
@@ -425,7 +321,7 @@ private theorem AuthMove.isClean {p p' : AuthChanState} {e e' : SigState} (h : p
       exact ⟨h.param, h.key, h.pending,
         fun m' σ' hw => (by cases hw; exact ⟨h.pending m hp, hσ⟩), h.candidate, h.latched⟩
   | keyed m pk hp hk =>
-    obtain ⟨g1, -, -, g4⟩ := authRegOnInput_facts D.key 0 (.send pk) p.reg
+    obtain ⟨g1, -, -, g4⟩ := AuthState.input_facts D.key 0 (.send pk) p.reg
     exact ⟨g1.trans h.param,
       fun pk' hpk => (g4 pk' hpk).elim (h.key pk') fun hd => h.param ▸ hd.2.2,
       h.pending, h.wire, h.candidate, h.latched⟩
@@ -463,7 +359,7 @@ private theorem AuthCopyInv.regStep {p : AuthChanState} {e : SigState}
     (h : AuthCopyInv D κ C p e) (q : RoutedNetQ 2 AuthInput AuthBackdoor)
     (hq : AuthChanState.IsClean D κ { p with reg := (authRouted D.key C q p.reg).2 }) :
     AuthCopyInv D κ C { p with reg := (authRouted D.key C q p.reg).2 } e := by
-  obtain ⟨-, f2, f3, -⟩ := authRegRouted_facts D.key C q p.reg
+  obtain ⟨-, f2, f3, -⟩ := authRouted_facts D.key C q p.reg
   exact ⟨hq, h.signerCorrupt, fun h0 => (h.signer h0).of_eq rfl (f3 h0) rfl rfl rfl,
     fun h1 => ⟨(h.verifier h1).idle, fun pk msg sig hreq =>
       ⟨((h.verifier h1).request pk msg sig hreq).1,
@@ -483,7 +379,7 @@ private theorem AuthCopyInv.keyed {p : AuthChanState} {e : SigState} (h : AuthCo
     {m pk : List Bool} (hp : p.pending = some m) (hk : e.vk = some pk)
     (hq : (p.register D pk).IsClean D κ) :
     AuthCopyInv D κ C (p.register D pk) (fsigOnInput 0 (.sign m) e).2 := by
-  obtain ⟨-, g2, -, g4⟩ := authRegOnInput_facts D.key 0 (.send pk) p.reg
+  obtain ⟨-, g2, -, g4⟩ := AuthState.input_facts D.key 0 (.send pk) p.reg
   obtain ⟨s1, s2, s3⟩ := fsigOnInput_zero_frame (.sign m) e
   refine ⟨hq, h.signerCorrupt,
     fun h0 => ⟨(h.signer h0).signed, fun msg hmsg => ?_, fun pk' hpk => ?_⟩,

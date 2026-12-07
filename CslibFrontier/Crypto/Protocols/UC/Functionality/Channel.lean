@@ -98,9 +98,10 @@ differences are conventions of this library:
 Multi-message, multi-session, and adaptive-corruption channel functionalities and push-based
 extensions are tracked in #8377; computational polynomial-time realizations are tracked in #6043.
 
-Nothing is proved about the functionalities here. Each is given by its two step functions on
-the state, so that a construction can reason about one activation as a function. They are the
-ideal objects of the one-time-pad secure channel of
+Basic slot and input-step invariants (`AuthSlot.submit_cases`, `AuthSlot.release_msg`,
+`AuthSlot.eq_of_read`, `AuthState.input_facts`) are proved alongside `fauth`; each functionality
+is given by its two step functions on the state, so that a construction can reason about one
+activation as a function. They are the ideal objects of the one-time-pad secure channel of
 `CslibFrontier/Crypto/Protocols/UC/Constructions/OTPSecureChannel.lean`.
 
 ## How to audit this file
@@ -153,6 +154,32 @@ def AuthSlot.release (t : AuthSlot) : AuthSlot :=
 def AuthSlot.read (t : AuthSlot) : Option (List Bool) :=
   if t.released then t.msg else none
 
+/-- Submitting `w` to an `AuthSlot` either leaves the slot unchanged (when a word is already
+recorded or `valid w = false`) or records `some w` from an empty slot with `valid w = true`. -/
+theorem AuthSlot.submit_cases (valid : List Bool → Bool) (w : List Bool) (t : AuthSlot) :
+    ((t.msg.isNone && valid w) = false ∧ t.submit valid w = t) ∨
+      (t.msg = none ∧ valid w = true ∧ t.submit valid w = { t with msg := some w }) := by
+  cases hc : (t.msg.isNone && valid w) with
+  | false => exact .inl ⟨rfl, by simp [AuthSlot.submit, hc]⟩
+  | true =>
+    exact .inr ⟨Option.isNone_iff_eq_none.1 (Bool.and_eq_true_iff.1 hc).1,
+      (Bool.and_eq_true_iff.1 hc).2, by simp [AuthSlot.submit, hc]⟩
+
+/-- Releasing an `AuthSlot` preserves its recorded message. -/
+theorem AuthSlot.release_msg (t : AuthSlot) : t.release.msg = t.msg := by
+  unfold AuthSlot.release
+  split <;> rfl
+
+/-- If `t.read = some m`, then `t` holds `some m` with `released = true`. -/
+theorem AuthSlot.eq_of_read {t : AuthSlot} {m : List Bool} (h : t.read = some m) :
+    t = { msg := some m, released := true } := by
+  obtain ⟨msg, rel⟩ := t
+  cases rel with
+  | false => simp [AuthSlot.read] at h
+  | true =>
+    cases h
+    rfl
+
 /-! ### The authenticated channel -/
 
 /-- Party inputs to `fauth`: the sender `0` submits the word `w` (`send w`), and the receiver `1`
@@ -184,6 +211,36 @@ def AuthState.input (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : AuthInpu
   match x with
   | .send w => (none, if i = 0 then { s with slot := s.slot.submit (dom s.secParam) w } else s)
   | .recv => (if i = 1 then s.slot.read else none, s)
+
+/-- Single party-input invariants for `fauth dom`: `secParam` is preserved, an already recorded
+word is preserved, inputs from `i ≠ 0` leave `slot.msg` unchanged, and any newly recorded word comes
+from party `0` submitting a valid word in `dom r.secParam`. -/
+theorem AuthState.input_facts (dom : ℕ → List Bool → Bool) (i : Fin 2) (x : AuthInput)
+    (r : AuthState) :
+    (AuthState.input dom i x r).2.secParam = r.secParam ∧
+      (∀ w, r.slot.msg = some w → (AuthState.input dom i x r).2.slot.msg = some w) ∧
+      (i ≠ 0 → (AuthState.input dom i x r).2.slot.msg = r.slot.msg) ∧
+      ∀ w, (AuthState.input dom i x r).2.slot.msg = some w →
+        r.slot.msg = some w ∨ (i = 0 ∧ x = .send w ∧ dom r.secParam w = true) := by
+  cases x with
+  | recv => exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
+  | send w =>
+    by_cases hi : i = 0
+    · have hstep : (AuthState.input dom i (.send w) r).2 =
+          { r with slot := r.slot.submit (dom r.secParam) w } := by
+        simp only [AuthState.input, hi, ↓reduceIte]
+      rw [hstep]
+      rcases AuthSlot.submit_cases (dom r.secParam) w r.slot with ⟨-, h⟩ | ⟨hn, hv, h⟩
+      · rw [h]
+        exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
+      · rw [h]
+        exact ⟨rfl, fun w' hw' => (Option.some_ne_none w' (hw'.symm.trans hn)).elim,
+          fun hne => absurd hi hne, fun w' hw' => .inr ⟨hi,
+            congrArg AuthInput.send (Option.some.inj hw'), (Option.some.inj hw') ▸ hv⟩⟩
+    · have hstep : (AuthState.input dom i (.send w) r).2 = r := by
+        simp only [AuthState.input, hi, ↓reduceIte]
+      rw [hstep]
+      exact ⟨rfl, fun _ h => h, fun _ => rfl, fun _ h => .inl h⟩
 
 /-- The step of `fauth` on the backdoor query `q`, as a function of the state: the reply and the
 next state. -/

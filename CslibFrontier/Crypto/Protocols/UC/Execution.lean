@@ -261,6 +261,22 @@ theorem routedPure_inl {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin 
       if i ∈ C then (.inl (onIn i x s).1, (onIn i x s).2) else (.inl none, s) := by
   by_cases hi : i ∈ C <;> simp only [routedPure, routeNet, hi, ↓reduceIte] <;> rfl
 
+/-- Library infrastructure (no cited result): `routedPure` on an adversary-routed party input
+when `i ∈ C` runs `onIn`. -/
+theorem routedPure_inl_of_mem {n : ℕ} {In Out BackQ BackR S : Type} {C : Finset (Fin n)}
+    (onIn : Fin n → In → S → Option Out × S) (onBack : BackQ → S → BackR × S) {i : Fin n}
+    (hi : i ∈ C) (x : In) (s : S) :
+    routedPure C onIn onBack (.inl (i, x)) s = (.inl (onIn i x s).1, (onIn i x s).2) := by
+  simp only [routedPure_inl, hi, ↓reduceIte]
+
+/-- Library infrastructure (no cited result): `routedPure` on an adversary-routed party input
+when `i ∉ C` returns `(.inl none, s)`. -/
+theorem routedPure_inl_of_notMem {n : ℕ} {In Out BackQ BackR S : Type}
+    {C : Finset (Fin n)} (onIn : Fin n → In → S → Option Out × S)
+    (onBack : BackQ → S → BackR × S) {i : Fin n} (hi : i ∉ C) (x : In) (s : S) :
+    routedPure C onIn onBack (.inl (i, x)) s = (.inl none, s) := by
+  simp only [routedPure_inl, hi, ↓reduceIte]
+
 /-- Library infrastructure (no cited result): `routedPure` on a backdoor query `b` forwards to
 `onBack` and wraps the reply in `Sum.inr`. -/
 theorem routedPure_inr {n : ℕ} {In Out BackQ BackR S : Type} (C : Finset (Fin n))
