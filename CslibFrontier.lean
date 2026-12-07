@@ -7332,6 +7332,7 @@ public import CslibFrontier.Computability.QueryComplexity.SensitivitySeparation.
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Interpolation
 public import CslibFrontier.Foundations.Geometry.Euclidean.Angle.Unoriented.Basic
 public import CslibFrontier.Computability.Circuit.Monotone.Formula
+public import CslibFrontier.Algorithms.WordRAM.DynamicMatching.EDCS.Core
 public import CslibFrontier.Computability.PCP.Encoded.Preprocess
 public import CslibFrontier.MachineLearning.UniformLearning.LowDegreeClasses
 public import CslibFrontier.Computability.PCP.Completeness
@@ -8604,6 +8605,7 @@ public import CslibFrontier.Algorithms.WordRAM.MatrixMultiplication.Schonhage.Ba
 public import CslibFrontier.Computability.PolyTime.CSP.CyclicDifference.Native
 public import CslibFrontier.Computability.Circuit.Quantum.Oracle.Controller.Resources
 public import CslibFrontier.Computability.PCP.Amplifier
+public import CslibFrontier.Algorithms.WordRAM.SparseLinearAlgebra.KrylovWiedemann
 public import CslibFrontier.Foundations.Data.Int.Radix
 public import CslibFrontier.Logics.FirstOrder.DefinitionalExpansion
 public import CslibFrontier.Crypto.Primitives.PRP.StrongSwitching
@@ -12411,6 +12413,7 @@ public import CslibFrontier.Foundations.Analysis.Kakutani
 public import CslibFrontier.Computability.BlumComplexity.Speedup
 public import CslibFrontier.MachineLearning.OnlineLearning.SwapReduction
 public import CslibFrontier.Computability.WordRAM.Realization.Reindex
+public import CslibFrontier.Algorithms.WordRAM.CostScalingMinCostFlow
 public import CslibFrontier.Algorithms.Lean.CYK.Basic
 public import CslibFrontier.Foundations.Data.List.FilterMap
 public import CslibFrontier.Computability.PropertyTesting.Monotonicity.UnateDistance

@@ -827,6 +827,15 @@ Bibliographic metadata checked on 2026-11-16 against the publisher record and it
 The book's full text was inaccessible in this pass: internal locator not verified.
 The formalization uses the later Robinson–Ollinger route described under [Jeandel–Vanier](#jeandelvanier2020), ported from the pinned lean-wang revision there.
 
+<a id="berlekamp1968"></a>
+## berlekamp1968
+
+Elwyn R. Berlekamp.
+*Algebraic Coding Theory*.
+McGraw-Hill, New York, 1968 (bibliography key `Berlekamp1968`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
+Cited alongside [massey1969](#massey1969) in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for the Berlekamp–Massey minimal linear recurrence algorithm over finite fields.
+
 <a id="bermangaray1989"></a>
 ## bermangaray1989
 
@@ -2848,6 +2857,14 @@ The paper was not inspected, so no theorem number is cited.
 The manual credits it with the preflow push–relabel method and its `O(|V|² |E|)` generic bound, as these are standardly described.
 The formalization follows [clrs09](#clrs09), Section 26.4.
 
+<a id="goldbergtarjan1990"></a>
+## goldbergtarjan1990
+
+Andrew V. Goldberg and Robert E. Tarjan.
+"Finding Minimum-Cost Circulations by Successive Approximation."
+*Mathematics of Operations Research* 15(3), 430–466, 1990 (bibliography key `GoldbergTarjan1990`). https://doi.org/10.1287/moor.15.3.430 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
+Cited in [`CostScalingMinCostFlow.lean`](../CslibFrontier/Algorithms/WordRAM/CostScalingMinCostFlow.lean) for cost-scaling minimum-cost flow via `ε`-optimality, successive halving of `ε`, admissible push/relabel refinement, and the `O(n² m log(n C))` weakly polynomial bound.
+
 <a id="goldreich-tree24"></a>
 ## goldreich-tree24
 
@@ -4803,6 +4820,14 @@ Andrei A. Markov.
 "On the Inversion Complexity of a System of Boolean Functions."
 *Doklady Akademii Nauk SSSR* 150(3), 477–479, 1963 (English translation: *Soviet Mathematics – Doklady* 4, 694–696, 1963). https://www.mathnet.ru/eng/dan27973 . Bibliographic metadata only; internal theorem, lemma, section and page locators were not independently verified at the Russian original or English translation in separate-context review (`mathnet.ru` unreachable).
 The library's key is `Markov1963`; verified source locators for the multi-output inversion-complexity theorem are given against [jukna2012](#jukna2012) (§10.2, Theorem 10.5 and Remark 10.6).
+
+<a id="massey1969"></a>
+## massey1969
+
+James L. Massey.
+"Shift-register synthesis and BCH decoding."
+*IEEE Transactions on Information Theory* 15(1), 122–127, 1969 (bibliography key `Massey1969`). https://doi.org/10.1109/TIT.1969.1054260 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
+Cited alongside [berlekamp1968](#berlekamp1968) in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for minimal linear-feedback shift-register synthesis (Berlekamp–Massey).
 
 <a id="masseyomura1986"></a>
 ## masseyomura1986
@@ -6954,6 +6979,14 @@ Checked firsthand on 2026-12-01 against the arXiv:2312.17097v1 PDF (`2312.17097.
 [CertificateBound.lean](../CslibFrontier/Foundations/Data/Code/ListDecoding/CertificateBound.lean) (`Cslib.Code.encard_affineSubspace_inter_le_of_finrank_le`, `Cslib.Code.isListDecodable_of_forall_affineSubspace_finrank_le`) formalizes the combinatorial list-decoding (`ℓ = 1`) bound over arbitrary fields and affine subspaces; list recovery (`ℓ > 1`) and the randomized pruning algorithm of Lemma 3.1 are not formalized.
 Journal metadata (DOI, volume, issue, and pages) was verified against Crossref on 2026-12-01; the published IEEE PDF was not inspected.
 
+<a id="tardos1985"></a>
+## tardos1985
+
+Éva Tardos.
+"A Strongly Polynomial Minimum Cost Circulation Algorithm."
+*Combinatorica* 5(3), 247–255, 1985 (bibliography key `Tardos1985`). https://doi.org/10.1007/BF02579369 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
+Cited as background in [`CostScalingMinCostFlow.lean`](../CslibFrontier/Algorithms/WordRAM/CostScalingMinCostFlow.lean) for strongly polynomial minimum-cost circulation; the module formalizes the weakly polynomial cost-scaling algorithm of [goldbergtarjan1990](#goldbergtarjan1990).
+
 <a id="tardosvazirani07"></a>
 ## tardosvazirani07
 
@@ -7378,6 +7411,14 @@ Jennifer Lundelius Welch and Nancy Lynch.
 "A New Fault-Tolerant Algorithm for Clock Synchronization."
 *Information and Computation* 77(1), 1–36, 1988. https://doi.org/10.1016/0890-5401(88)90043-0 . Bibliographic metadata checked via DOI/bibliography records only; the journal full text was not inspected, so no internal section, lemma or theorem numbers are cited.
 Cited as background for the separated lockstep-round, drift-free Byzantine trimmed-midpoint steps in [`ClockSync/ByzantineSync.lean`](../CslibFrontier/Computability/Distributed/ClockSync/ByzantineSync.lean) (`lockstepByzantineClockStep`, `lockstepDriftFreeByzantineOffset_mem_Icc`, `lockstepDriftFreeByzantineOffset_abs_sub_le`, `lockstepDriftFreeByzantineOffsetIter_abs_sub_le`), which reuse `ApproxAgreement.multisetMidTrim` on zero-drift clocks and do not formalize the paper's local-timer-triggered asynchronous periodic resynchronization under nonzero bounded hardware clock drift (tracked in [#7202](https://github.com/cslib-community/cslib-frontier/issues/7202)).
+
+<a id="wiedemann1986"></a>
+## wiedemann1986
+
+Douglas H. Wiedemann.
+"Solving sparse linear equations over finite fields."
+*IEEE Transactions on Information Theory* 32(1), 54–62, 1986 (bibliography key `Wiedemann1986`). https://doi.org/10.1109/TIT.1986.1057137 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal section or theorem locators are claimed.
+Cited in [`KrylovWiedemann.lean`](../CslibFrontier/Algorithms/WordRAM/SparseLinearAlgebra/KrylovWiedemann.lean) for solving sparse linear systems over prime finite fields via scalar Krylov projections, Berlekamp–Massey minimal polynomial recovery, and Horner evaluation in `O(n + m)` space.
 
 <a id="wilber1989"></a>
 ## wilber1989
