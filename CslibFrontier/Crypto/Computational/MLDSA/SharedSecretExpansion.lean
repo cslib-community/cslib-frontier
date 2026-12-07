@@ -10,7 +10,9 @@ module
 public import CslibFrontier.Crypto.Computational.MLDSA.FullPairMLWE
 -- Reads private `PostKey`, `observePair`, `separate_secret`, and `Xofs.withExpandSStream`.
 import all CslibFrontier.Crypto.Computational.MLDSA.FullPairMLWE
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Probability.PMF.UniformExtend
+import CslibFrontier.Tactic.PMFSwap
 
 /-!
 # Coupling private and shared ML-DSA key expansion
@@ -190,22 +192,18 @@ private theorem shared_law {s : Level} (base : Xofs) {a b : ℕ}
   simp_rw [show ∀ H : Xofs, H.fullPairExperiment s (run H) = S.bind fun seed => atSeed H seed run
     from fun _ => Xofs.fullPairExperiment_eq_expand ..]
   rw [independent_tables]
-  simp only [Xofs.sampleSecretExpansionViews, PMF.bind_bind, PMF.bind_map, Function.comp_def]
-  change (U.bind fun T => U.bind fun M => S.bind fun seed =>
-      atSeed (atTable {base with h128 := install base.h128 M} T) seed run) =
-    U.bind fun T => U.bind fun M => S.bind fun seed =>
-      (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).bind fun v =>
-        observeViews true run (viewsAt s {base with h128 := install base.h128 M} seed ha hb T v)
-  conv_lhs => rw [PMF.bind_comm U U]
-  conv_rhs => rw [PMF.bind_comm U U]
-  refine congrArg (PMF.bind U ·) (funext fun M => ?_)
-  conv_lhs => rw [PMF.bind_comm U S]
-  conv_rhs => rw [PMF.bind_comm U S]
-  refine congrArg (PMF.bind S ·) (funext fun seed => ?_)
-  let B : Xofs := {base with h128 := install base.h128 M}
-  change (U.bind fun T => atSeed (atTable B T) seed run) = _
-  exact (uniform_secret_resample s B seed ha hb fun H => atSeed H seed run).symm.trans
-    (by simp only [patched_trial, U, B])
+  simp only [Xofs.sampleSecretExpansionViews, pmf_norm]
+  have step (M : Table a b) (seed : FixedBytes 32) :
+      (U.bind fun T => (PMF.uniformOfFintype (Nonce s × Fin 481 → Byte)).bind fun v =>
+        observeViews true run (viewsAt s {base with h128 := install base.h128 M} seed ha hb T v)) =
+      U.bind fun T => atSeed ⟨install base.h128 M, install base.h256 T⟩ seed run := by
+    simp_rw [← patched_trial]
+    exact uniform_secret_resample s _ seed ha hb fun H => atSeed H seed run
+  trans (U.bind fun M => S.bind fun seed => U.bind fun T =>
+    atSeed ⟨install base.h128 M, install base.h256 T⟩ seed run)
+  · pmf_swap
+  · simp_rw [← step]
+    pmf_swap
 
 private theorem detached_at_seed {s : Level} (base : Xofs) {a b : ℕ} (ha : 528 ≤ a)
     (hb : 481 ≤ b) (H : Xofs) (seed : FixedBytes 32) (run : PostKey s) :
@@ -240,17 +238,15 @@ private theorem detached_law (C : QuantumSigningForger) (s : Level) (base : Xofs
           observePair (H.expandA s rho) (vectors s (rowPair s rows))
             (run H (fun j => rho[j.val]!)) := by
     simp_rw [Xofs.fullPairExperiment_eq_expand, seed_keep]
-    rw [PMF.bind_comm]
-    refine congrArg (PMF.bind S ·) (funext fun seed => ?_)
+    pmf_swap with seed
     have len : (H.expandKeySeed s seed).length = 128 := H.h256.length_read ..
     have hr : (((H.expandKeySeed s seed).drop 32).take 64).length = 64 := by simp [len]
-    change (R.bind fun G => observePair _ ((H.withExpandSStream G).expandS s _) _) = _
     simp_rw [separate_secret H _ s _ hr]
     exact detached_at_seed base ha hb H seed run
   change (R.bind fun H => R.bind fun G => (H.withExpandSStream G).fullPairExperiment s (run H)) = _
   simp_rw [atH]
-  simp only [R, independent_tables, Xofs.sampleSecretExpansionViews, PMF.bind_bind, PMF.bind_map,
-    Function.comp_def, observeViews, viewsAt, observe_generatedPair]
+  simp only [R, independent_tables, Xofs.sampleSecretExpansionViews, pmf_norm,
+    observeViews, viewsAt, observe_generatedPair]
   rfl
 
 /-- The native public-pair signing game and the independent private-expansion game share

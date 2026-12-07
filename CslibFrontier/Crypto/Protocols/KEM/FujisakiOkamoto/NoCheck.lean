@@ -13,6 +13,7 @@ import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.PMF.Union
 import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product
+import CslibFrontier.Probability.Product.Event
 import CslibFrontier.Tactic.ENNRealToReal
 
 /-!
@@ -291,25 +292,6 @@ theorem interpret_leakAdv (S : Scheme PK SK (Fin n → Bool) R (CT × Option (Fi
     funext fun i => by rw [List.lookup_graph _ (List.mem_finRange i)]; rfl
   simp [leakAdv, interpret_leakBits S G H dk c m hdec, Scheme.eagerNoCheckOracle, hguess]
 
-/-- Two distinct coordinates of a uniform random function collide with probability
-`1 / |γ|`. -/
-private theorem pi_toOuterMeasure_eq {ι γ : Type} [Fintype ι] [Fintype γ] [Nonempty γ]
-    {a b : ι} (hab : a ≠ b) :
-    (pi (α := fun _ : ι => γ) fun _ => uniformOfFintype γ).toOuterMeasure {H | H a = H b} =
-      (Fintype.card γ : ℝ≥0∞)⁻¹ := by
-  classical
-  have hset : {H : ι → γ | H a = H b} = (fun H => decide (H a = H b)) ⁻¹' {true} :=
-    Set.ext fun _ => by simp
-  rw [hset, ← PMF.toOuterMeasure_map_apply, PMF.toOuterMeasure_apply_singleton, PMF.map,
-    Function.comp_def, ← bind_pi_update (fun _ : ι => uniformOfFintype γ) b
-      (fun w H => PMF.pure (decide (H a = w)))]
-  refine bind_apply_of_forall _ fun w => ?_
-  have h := pi_map_eval (Function.update (fun _ : ι => uniformOfFintype γ) b (PMF.pure w)) a
-  rw [Function.update_of_ne hab] at h
-  generalize hμ : pi (Function.update (fun _ : ι => uniformOfFintype γ) b (PMF.pure w)) = μ at h ⊢
-  rw [← uniformOfFintype_apply w, ← bind_pure_decide_eq_apply_true' _ w, ← h, PMF.bind_map]
-  rfl
-
 /-- Union bound: some pair among `|J|` pairs of distinct coordinates of a uniform random
 function collides with probability at most `|J| / |γ|`. -/
 private theorem pi_toOuterMeasure_exists_le {ι γ J : Type} [Fintype ι] [Fintype γ] [Nonempty γ]
@@ -321,7 +303,7 @@ private theorem pi_toOuterMeasure_exists_le {ι γ J : Type} [Fintype ι] [Finty
     Set.ext fun _ => by simp
   rw [hset]
   exact (MeasureTheory.measure_biUnion_finset_le _ _).trans_eq
-    (by simp [pi_toOuterMeasure_eq (hab _)])
+    (by simp [toOuterMeasure_pi_eq_of_uniform (fun _ => uniformOfFintype γ) (hab _) rfl])
 
 /-- A game failing with probability at most `n / K` and another succeeding with probability at
 most `1 / K` have advantage at least `1 - (n + 1) / K`. -/
