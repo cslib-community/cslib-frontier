@@ -67,9 +67,9 @@ recover `s`, and derives the key from `s`.
   challenge. This is Lemma 4.7 (secret-splitting form) composed into the security part of
   Theorem 4.11.
 * `Cslib.Crypto.FuzzyExtractor.realDistribution_decodeThenExtract_add_uniform`,
-  `Cslib.Crypto.FuzzyExtractor.securityAdvantage_decodeThenExtract_add_uniform_eq_zero`: sanity
-  checks for a uniform source and the additive key derivation `ext s x = s + x`, where the real
-  and ideal distributions coincide.
+  `Cslib.Crypto.FuzzyExtractor.securityAdvantage_decodeThenExtract_add_uniform_eq_zero`,
+  `Cslib.Crypto.FuzzyExtractor.realDistribution_lweFuzzyExtractor_uniform`: sanity
+  checks for a uniform source, where the real and ideal distributions coincide.
 
 ## What is not proved
 
@@ -355,6 +355,32 @@ noncomputable def lweFuzzyExtractor (m k l q : ℕ) [NeZero q]
       ProbComp (Option (Fin (k + l) → ZMod q))) :
     FuzzyExtractor (Fin m → ZMod q) (Fin k → ZMod q) (DecodeHelper m (k + l) q Unit) :=
   decodeThenExtract m (k + l) q decode fun x _ i => x (Fin.castAdd l i)
+
+/-- On the uniform source `PMF.uniformOfFintype (Fin m → ZMod q)`, `A s + w` masks `w` and leaves
+`s` uniform and independent of `(A, A s + w)`, so the real and ideal distributions of
+`lweFuzzyExtractor` coincide. -/
+theorem realDistribution_lweFuzzyExtractor_uniform (m k l q : ℕ) [NeZero q]
+    (decode : Matrix (Fin m) (Fin (k + l)) (ZMod q) → (Fin m → ZMod q) →
+      ProbComp (Option (Fin (k + l) → ZMod q))) :
+    (lweFuzzyExtractor m k l q decode).realDistribution
+        (PMF.uniformOfFintype (Fin m → ZMod q)) =
+      (lweFuzzyExtractor m k l q decode).idealDistribution
+        (PMF.uniformOfFintype (Fin m → ZMod q)) := by
+  simp only [pmf_norm, realDistribution, idealDistribution, lweFuzzyExtractor, decodeThenExtract,
+    ProbComp.eval_uniform, Probability.PMF.uniformOfFintype_unit]
+  rw [uniform_bind_offset fun A s c =>
+    PMF.pure (fun i => s (Fin.castAdd l i), DecodeHelper.mk A c ())]
+  symm
+  rw [uniform_bind_offset fun A _ c =>
+    (PMF.uniformOfFintype (Fin k → ZMod q)).bind fun u => PMF.pure (u, DecodeHelper.mk A c ())]
+  congr 1 with A : 1
+  rw [PMF.bind_const]
+  symm
+  rw [← Probability.PMF.uniformOfFintype_bind_bind_equiv (Fin.appendEquiv k l)]
+  conv_rhs => rw [PMF.bind_comm]
+  congr 1 with s₁ : 1
+  simp only [Fin.appendEquiv, Equiv.coe_fn_mk, Fin.append_left]
+  rw [PMF.bind_const]
 
 /-- The real-key branch of the reduction behind [FullerMengReyzin2020], Lemma 4.7 (from
 Akavia, Goldwasser, and Vaikuntanathan), as an LWE distinguisher: given a sample `(A₂, c₂)` for

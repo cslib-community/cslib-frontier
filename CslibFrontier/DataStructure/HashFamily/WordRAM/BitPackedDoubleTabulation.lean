@@ -23,11 +23,9 @@ public import CslibFrontier.Probability.KWiseIndependent.ReducedLimbs
 public import CslibFrontier.Probability.PMF.Uniform
 public import CslibFrontier.Probability.Uniform
 import CslibFrontier.Computability.WordRAM.Randomized.SymbolicExec
-import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
-import CslibFrontier.Computability.WordRAM.Realization.LoopCongr
+import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.SymbolicExec
 import CslibFrontier.Computability.WordRAM.Width
-import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Realize
 import CslibFrontier.Tactic.SuppCases
 import CslibFrontier.Tactic.WramOmega
@@ -1036,25 +1034,6 @@ private theorem memoryCost_outerStepGenProg
     memoryCost_readPackedProg]
   ring
 
-/-- Shared inner-loop accumulator range bound (`< 2 ^ b_char`), reused by both `innerLoop_invariant`
-and `validHistory_evalGenProg`. -/
-private theorem innerLoop_acc_lt {w w₀ R c_tab d_par b_char M_out base j : ℕ}
-    {s : Memory.State} :
-    ∀ m i y r, y < 2 ^ b_char →
-      innerAcc ((Memory.spec 0).clientResult s
-        (iterate innerStepGenProg (mkHashParams w w₀ R c_tab d_par b_char M_out, (base, j))
-          m ((i, y), r))) < 2 ^ b_char := by
-  intro m
-  induction m with
-  | zero => exact fun _ _ _ hy => hy
-  | succ m ih =>
-    intro i y r hy
-    rw [iterate, StateTransitionSpec.clientResult_bind,
-      show (Memory.spec 0).clientState s (innerStepGenProg _) = s from rfl,
-      clientResult_innerStepGenProg]
-    simpa only [hpW_mk, hpBChar_mk, hpMaskB_mk, hpPowB_mk, hpCPlusOne_mk] using
-      ih (i + 1) _ (r >>> b_char) (Nat.xor_lt_two_pow hy (readPacked_lt ..))
-
 /-- Loop safety and the accumulator range of `innerStepGenProg`. -/
 private theorem innerLoop_invariant {w : ℕ} {hp : HashParams} {base j : ℕ} {s : Memory.State}
     (henv : HashEnv w hp base) (hj : j < hpD hp) :
@@ -1063,22 +1042,20 @@ private theorem innerLoop_invariant {w : ℕ} {hp : HashParams} {base j : ℕ} {
       innerAcc ((Memory.spec 0).clientResult s
         (iterate innerStepGenProg (hp, (base, j)) m ((i, y), r))) < hpPowB hp := by
   have henv₀ := henv
-  obtain ⟨w₀, R, c_tab, d_par, b_char, M_out, _, _, _, _, _, _, _, _, _, _, rfl⟩ := henv
-  intro m
-  induction m with
-  | zero => exact fun _ _ _ _ hy => ⟨trivial, hy⟩
-  | succ m ih =>
-    intro i y r him hy
-    simp only [hpCTab_mk, hpPowB_mk] at him hy ⊢
-    have hpre : InnerStepGenPre w ((_, (base, j)), ((i, y), r)) s :=
-      ⟨henv₀, hj, by simp only [hpCTab_mk]; omega, hy⟩
-    have hy' := Nat.xor_lt_two_pow hy (readPacked_lt (base + 1) b_char w s.mem
-      ((j * (c_tab + 1) + i) * 2 ^ b_char + (r &&& (2 ^ b_char - 1))))
-    have hsafe_m := (ih (i + 1) _ (r >>> b_char) (by simp only [hpCTab_mk]; omega) hy').1
-    refine ⟨⟨hpre, ?_⟩, innerLoop_acc_lt (m + 1) i y r hy⟩
-    rw [show (Memory.spec 0).clientState s (innerStepGenProg _) = s from rfl,
-      clientResult_innerStepGenProg]
-    simpa only [hpW_mk, hpBChar_mk, hpMaskB_mk, hpPowB_mk, hpCPlusOne_mk] using hsafe_m
+  obtain ⟨_, _, c_tab, _, b_char, _, _, _, _, _, _, _, _, _, _, _, rfl⟩ := henv
+  intro m i y r him hy
+  simp only [hpCTab_mk, hpPowB_mk] at him hy ⊢
+  exact ⟨iterationSafe_of_stepInv innerStepGenProg InnerStepGenPre w (_, (base, j))
+    (fun rem st _ => st.1.1 + rem ≤ c_tab ∧ st.1.2 < 2 ^ b_char)
+    (fun _ ⟨⟨i', y'⟩, _⟩ _ ⟨hi', hy'⟩ => by
+      dsimp only at hi' hy'
+      refine ⟨⟨henv₀, hj, by simp only [hpCTab_mk]; omega, hy'⟩, ?_⟩
+      rw [clientResult_innerStepGenProg]
+      simp only [hpBChar_mk]
+      exact ⟨by omega, Nat.xor_lt_two_pow hy' (readPacked_lt ..)⟩)
+    ⟨him, hy⟩,
+    iterate_invariant_of innerStepGenProg (_, (base, j)) (fun _ st _ => st.1.2 < 2 ^ b_char)
+      (fun _ ⟨⟨_, _⟩, _⟩ _ h => Nat.xor_lt_two_pow h (readPacked_lt ..)) hy⟩
 
 /-- Precondition for `outerStepGenProg`. -/
 private def OuterStepGenPre (w : ℕ) :
@@ -1140,18 +1117,14 @@ private theorem outerLoop_invariant {w : ℕ} {hp : HashParams} {base s_val rKey
     (henv : HashEnv w hp base) (hs_lt : s_val < hpPowB hp) :
     ∀ m j out, j + m ≤ hpD hp → out < 2 ^ hpMOut hp →
       iterationSafe outerStepGenProg OuterStepGenPre w
-        (hp, (base, (s_val, rKey))) m (j, out) s := by
-  intro m
-  induction m with
-  | zero => exact fun _ _ _ _ => trivial
-  | succ m ih =>
-    intro j out hjm hout
-    have hpre : OuterStepGenPre w ((hp, (base, (s_val, rKey))), (j, out)) s :=
-      ⟨henv, hs_lt, by omega, hout⟩
-    refine ⟨hpre, ?_⟩
-    rw [clientResult_width, clientState_width, clientState_outerStepGenProg,
-      clientResult_outerStepGenProg]
-    exact ih (j + 1) _ (by lia) (Nat.xor_lt_two_pow hout (readPacked_lt _ _ _ _ _))
+        (hp, (base, (s_val, rKey))) m (j, out) s := fun _ _ _ hjm hout =>
+  iterationSafe_of_stepInv outerStepGenProg OuterStepGenPre w (hp, (base, (s_val, rKey)))
+    (fun rem st _ => st.1 + rem ≤ hpD hp ∧ st.2 < 2 ^ hpMOut hp)
+    (fun _ ⟨_, out'⟩ _ ⟨hj', hout'⟩ =>
+      ⟨⟨henv, hs_lt, by omega, hout'⟩, by
+        rw [clientResult_outerStepGenProg]
+        exact ⟨by omega, Nat.xor_lt_two_pow hout' (readPacked_lt ..)⟩⟩)
+    ⟨hjm, hout⟩
 
 /-- The multiplier and key fit their stage-one bit widths, and the half-chunk shifts and
 multiplication masks match that key width. The final right shift and table fields are arbitrary
@@ -1215,14 +1188,6 @@ theorem clientResult_stage1RedGenProg {U w w₀ R c_tab d b_char M_out base : �
     hpMaskTop_mk, hpTwoHalfM_mk, hpShiftR_mk]
   exact (congrArg (oddMulModWord w₀ · u.val >>> (w₀ - R)) hα).trans
     (oddMulModWord_shiftRight_eq_multiplyShiftReduced hw₀ α u)
-
-private theorem validHistory_stage1RedGenProg {w : ℕ} {p : HashParams × (ℕ × ℕ)}
-    {s : Memory.State} (hb : p.2.1 < s.frontier) :
-    (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s (stage1RedGenProg p)) := by
-  rcases p with ⟨hp, base, uVal⟩
-  simp only [stage1RedGenProg, pure_bind]
-  rw [validHistory_bind']
-  exact ⟨⟨hb, trivial⟩, trivial⟩
 
 /-- Frontier-bounded exact Word-RAM realization of the stage-one key reduction. -/
 theorem realizesBounded_stage1RedGen :
@@ -1428,34 +1393,86 @@ theorem memoryCost_evalGenProg (d : HashParams × ((ℕ × ℕ) × ℕ)) (s : Me
       (fun a t => memoryCost_outerStepGenProg _ _ _ _ a.1 a.2 t)]
   ring
 
-private theorem innerLoop_validHistory {w w₀ R c_tab d_par b_char M_out base j : ℕ}
+private theorem framedTriple_stage1RedGenProg {w : ℕ} {p : HashParams × (ℕ × ℕ)}
+    {s : Memory.State} (hb : p.2.1 < s.frontier) :
+    Memory.FramedTriple w s (stage1RedGenProg p) 1 ∅ fun _ t => t = s := by
+  rcases p with ⟨hp, base, uVal⟩
+  exact Memory.FramedTriple.read_bind hb (Memory.FramedTriple.pure (c := 0) rfl)
+
+private theorem framedTriple_innerLoop {w w₀ R c_tab d_par b_char M_out base j m i y r : ℕ}
     {s : Memory.State} (hw : 0 < w) (hj : j < d_par)
-    (hfr : base + space w c_tab d_par b_char M_out ≤ s.frontier) :
-    ∀ m i y r, i + m ≤ c_tab →
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (iterate innerStepGenProg (mkHashParams w w₀ R c_tab d_par b_char M_out, (base, j))
-          m ((i, y), r))) := by
-  intro m
-  induction m with
-  | zero => exact fun _ _ _ _ => trivial
-  | succ m ih =>
-    intro i y r him
-    have hstep_vh : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (innerStepGenProg ((mkHashParams w w₀ R c_tab d_par b_char M_out, (base, j)),
-          ((i, y), r)))) := by
-      unfold innerStepGenProg readPackedGenProg
-      simp only [pure_bind, hpMaskB_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk]
-      rw [validHistory_bind']
-      exact ⟨validHistory_readPackedProg hw
-        (topIdx_lt_topEntries (by omega) hj
-          (Nat.and_lt_two_pow r (Nat.sub_lt (Nat.two_pow_pos _) one_pos))) (by wram_omega),
-        trivial⟩
-    rw [iterate, validHistory_bind']
-    refine ⟨hstep_vh, ?_⟩
-    rw [clientState_width, show (Memory.spec 0).clientState s (innerStepGenProg _) = s from rfl,
-      clientResult_width, clientResult_innerStepGenProg]
-    simpa only [hpW_mk, hpBChar_mk, hpMaskB_mk, hpPowB_mk, hpCPlusOne_mk] using
-      ih (i + 1) _ (r >>> b_char) (by omega)
+    (hfr : base + space w c_tab d_par b_char M_out ≤ s.frontier)
+    (him : i + m ≤ c_tab) (hy : y < 2 ^ b_char) :
+    Memory.FramedTriple w s
+      (iterate innerStepGenProg (mkHashParams w w₀ R c_tab d_par b_char M_out, (base, j))
+        m ((i, y), r))
+      (2 * m) ∅ fun st t => t = s ∧ st.1.2 < 2 ^ b_char := by
+  refine (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
+    (fun k st t => t = s ∧ st.1.1 = i + k ∧ st.1.2 < 2 ^ b_char)
+    ⟨rfl, (Nat.add_zero i).symm, hy⟩
+    (fun k hk ⟨⟨i', y'⟩, r'⟩ t ⟨ht, hi', hy'⟩ _ => ⟨trivial, ?_⟩)
+    fun _ _ ⟨ht, _, hy'⟩ _ => ⟨ht, hy'⟩).2
+  dsimp only at hi' hy'
+  subst t; subst i'
+  have hrd := framedTriple_readPackedGen (w := w) (base := base) (offset := 1)
+    (N := topEntries c_tab d_par b_char) (k := b_char)
+    (idx := (j * (c_tab + 1) + (i + k)) * 2 ^ b_char + (r' &&& (2 ^ b_char - 1))) (s := s)
+    hw (topIdx_lt_topEntries (by omega) hj
+      (Nat.and_lt_two_pow r' (Nat.sub_lt (Nat.two_pow_pos _) one_pos))) (by wram_omega)
+  unfold innerStepGenProg
+  dsimp only [hpMaskB_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk]
+  simp only [pure_bind]
+  framed_triple
+  dsimp only
+  exact ⟨rfl, by omega, Nat.xor_lt_two_pow hy' (readPacked_lt ..)⟩
+
+private theorem framedTriple_evalGenProg {w w₀ R c_tab d b_char M_out base s_val u_val : ℕ}
+    {hp : HashParams} {s : Memory.State}
+    (hhp : hp = mkHashParams w w₀ R c_tab d b_char M_out)
+    (hw : 0 < w) (hs_lt : s_val < 2 ^ b_char)
+    (hfr : base + space w c_tab d b_char M_out ≤ s.frontier) :
+    Memory.FramedTriple w s (evalGenProg (hp, ((base, s_val), u_val)))
+      (1 + 2 * d * (c_tab + 2)) ∅ fun _ t => t = s := by
+  subst hhp
+  have hs1 := framedTriple_stage1RedGenProg (w := w)
+    (p := (mkHashParams w w₀ R c_tab d b_char M_out, (base, u_val))) (s := s)
+    (show base < s.frontier by wram_omega)
+  have hout : ∀ rKey : ℕ, Memory.FramedTriple w s
+      (iterate outerStepGenProg (mkHashParams w w₀ R c_tab d b_char M_out, (base, (s_val, rKey)))
+        d (0, 0))
+      (2 * (c_tab + 2) * d) ∅ fun _ t => t = s := fun rKey => by
+    refine (Memory.FramedTriple.iterate (safe := fun _ _ _ => True)
+      (fun k st t => t = s ∧ st.1 = k) ⟨rfl, rfl⟩
+      (fun k hk ⟨j, _⟩ t ⟨ht, hj⟩ _ => ⟨trivial, ?_⟩)
+      fun _ _ ⟨ht, _⟩ _ => ht).2
+    dsimp only at hj
+    subst t; subst j
+    obtain ⟨res_in, _, _, _, hft_in, _, ht_eq, hy_lt⟩ :=
+      (framedTriple_innerLoop (w₀ := w₀) (R := R) (d_par := d) (M_out := M_out)
+        (m := c_tab) (i := 0) (y := 0) (r := rKey)
+        hw hk hfr (by omega) (Nat.two_pow_pos b_char)).exists_eq
+    rw [ht_eq] at hft_in
+    have hrd₁ := framedTriple_readPackedGen (w := w) (base := base) (offset := 1)
+      (N := topEntries c_tab d b_char) (k := b_char)
+      (idx := (k * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val) (s := s)
+      hw (topIdx_lt_topEntries (by omega) hk hs_lt) (by wram_omega)
+    have hrd₂ := framedTriple_readPackedGen (w := w) (base := base)
+      (offset := offBot w c_tab d b_char) (N := botEntries d b_char) (k := M_out)
+      (idx := k * 2 ^ b_char + (res_in.1.2 ^^^ readPacked (base + 1) b_char w s.mem
+        ((k * (c_tab + 1) + c_tab) * 2 ^ b_char + s_val))) (s := s)
+      hw (mul_add_xor_lt_botEntries hk hy_lt (readPacked_lt ..)) (by wram_omega)
+    unfold outerStepGenProg innerLoopGenProg
+    dsimp only [hpCTab_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk, hpOffBot_mk, hpMOut_mk]
+    simp only [pure_bind]
+    framed_triple
+  unfold evalGenProg outerLoopGenProg
+  dsimp only [hpD_mk]
+  simp only [pure_bind]
+  refine (hs1.call (c₂ := 2 * (c_tab + 2) * d) subset_rfl fun rKey t ht _ => ?_).mono
+    (by ring_nf; exact le_rfl) fun _ _ => id
+  subst t
+  exact ((hout rKey).call (c₂ := 0) subset_rfl fun _ t ht _ => by
+    subst t; exact Memory.FramedTriple.pure (c := 0) rfl).mono (by omega) fun _ _ => id
 
 /-- Memory history admissibility (`ValidHistory`) for `evalGenProg` requiring only
 `hp = mkHashParams w w₀ R c_tab d b_char M_out`, `0 < w`, `s_val < 2 ^ b_char`, and
@@ -1466,48 +1483,8 @@ theorem validHistory_evalGenProg {w w₀ R c_tab d b_char M_out base s_val u_val
     (hw : 0 < w) (hs_lt : s_val < 2 ^ b_char)
     (hfr : base + space w c_tab d b_char M_out ≤ s.frontier) :
     (Memory.spec w).ValidHistory s
-      ((Memory.spec w).clientHistory s (evalGenProg (hp, ((base, s_val), u_val)))) := by
-  subst hhp
-  simp only [evalGenProg, outerLoopGenProg, pure_bind, hpD_mk]
-  rw [validHistory_bind']
-  refine ⟨validHistory_stage1RedGenProg (show base < s.frontier by wram_omega), ?_⟩
-  rw [clientState_stage1RedGenProg]
-  rw [validHistory_bind']
-  refine ⟨?_, trivial⟩
-  suffices ∀ rKey m j out, j + m ≤ d →
-      (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (iterate outerStepGenProg (mkHashParams w w₀ R c_tab d b_char M_out,
-          (base, (s_val, rKey))) m (j, out))) from this _ d 0 0 (by omega)
-  intro rKey m
-  induction m with
-  | zero => exact fun _ _ _ => trivial
-  | succ m ih =>
-    intro j out hjm
-    have hj : j < d := by omega
-    have hin_vh := innerLoop_validHistory (w₀ := w₀) (R := R) (M_out := M_out) hw hj hfr
-      c_tab 0 0 rKey (by omega)
-    have hin_lt := innerLoop_acc_lt (w := w) (w₀ := w₀) (R := R) (c_tab := c_tab) (d_par := d)
-      (b_char := b_char) (M_out := M_out) (base := base) (j := j) (s := s)
-      c_tab 0 0 rKey (Nat.two_pow_pos b_char)
-    have hstep_vh : (Memory.spec w).ValidHistory s ((Memory.spec w).clientHistory s
-        (outerStepGenProg ((mkHashParams w w₀ R c_tab d b_char M_out, (base, (s_val, rKey))),
-          (j, out)))) := by
-      unfold outerStepGenProg innerLoopGenProg readPackedGenProg
-      simp only [pure_bind, hpCTab_mk, hpCPlusOne_mk, hpPowB_mk, hpBChar_mk, hpW_mk,
-        hpOffBot_mk, hpMOut_mk]
-      rw [validHistory_bind', clientState_iterate_innerStep]
-      refine ⟨hin_vh, ?_⟩
-      rw [validHistory_bind', clientState_readPackedProg, clientResult_readPackedProg]
-      refine ⟨validHistory_readPackedProg hw (topIdx_lt_topEntries (by omega) hj hs_lt)
-        (by wram_omega), ?_⟩
-      rw [validHistory_bind']
-      exact ⟨validHistory_readPackedProg hw
-        (mul_add_xor_lt_botEntries hj hin_lt (readPacked_lt ..)) (by wram_omega), trivial⟩
-    rw [iterate, validHistory_bind']
-    refine ⟨hstep_vh, ?_⟩
-    rw [clientState_width, clientState_outerStepGenProg, clientResult_width,
-      clientResult_outerStepGenProg]
-    exact ih (j + 1) _ (by omega)
+      ((Memory.spec w).clientHistory s (evalGenProg (hp, ((base, s_val), u_val)))) :=
+  (framedTriple_evalGenProg hhp hw hs_lt hfr).validHistory
 
 end Cslib.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
 

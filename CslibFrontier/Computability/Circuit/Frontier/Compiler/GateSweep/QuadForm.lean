@@ -16,12 +16,12 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 import CslibFrontier.Computability.Circuit.Frontier.Correlation.Asymptotics
 import CslibFrontier.Foundations.Analysis.Asymptotics.Eventually
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.Logb
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.Chebyshev
 import Mathlib.Data.Nat.Log
 import Mathlib.LinearAlgebra.Matrix.Symmetric
 import Mathlib.Tactic.FieldSimp
-import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -401,14 +401,11 @@ fan-in `r`. -/
 
 theorem quadFormGateSweep_denom_ge (r k₀ : ℕ) :
     (r : ℝ) ≤ (r : ℝ) + (2 : ℝ) ^ k₀ - k₀ - 1 := by
-  have hk : (k₀ + 1 : ℝ) ≤ (2 : ℝ) ^ k₀ := by
-    exact_mod_cast Nat.succ_le_of_lt k₀.lt_two_pow_self
-  linarith
+  cast_linarith only [Nat.succ_le_of_lt k₀.lt_two_pow_self]
 
 theorem quadFormGateSweepCoefficient_pos {r : ℕ} (hr : 1 ≤ r) (k₀ : ℕ) :
     0 < quadFormGateSweepCoefficient r k₀ :=
-  div_pos (by positivity) (by
-    linarith [quadFormGateSweep_denom_ge r k₀, (by exact_mod_cast hr : (1 : ℝ) ≤ r)])
+  div_pos (by positivity) (by cast_linarith only [quadFormGateSweep_denom_ge r k₀, hr])
 
 /-- **Exponentially small correlation with quadratic forms at fan-in `r`.** For every `r ≥ 2`,
 `k₀ ≥ 1`, and `ε > 0`, there is `γ > 0` such that if `(Q n + (Q n)ᵀ)` is disjoint-block-robust with
@@ -478,14 +475,11 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
         correlation {x | BitString.quadForm (Q n) x} {x | c.eval I x 0 ∈ Acc} ^ 2 *
           2 ^ (Q n + (Q n)ᵀ).cutRank D ≤ 2 * 2 ^ (0 : ℕ) := by
       simpa using hcorrD
-    have hstep := le_rpow_of_mul_two_pow_le hcorrD' (r := (m_un : ℝ) - t n) (by
-      have : (m_un : ℝ) ≤ (Q n + (Q n)ᵀ).cutRank D + t n := by exact_mod_cast hcutD
-      linarith)
+    have hstep :=
+      le_rpow_of_mul_two_pow_le hcorrD' (r := (m_un : ℝ) - t n) (by cast_linarith only [hcutD])
     refine hstep.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
     have hhalf_lb : (n : ℝ) / 2 - 1 / 2 ≤ ((n / 2 : ℕ) : ℝ) := by
-      have : (n : ℝ) ≤ 2 * ((n / 2 : ℕ) : ℝ) + 1 := by
-        exact_mod_cast (show n ≤ 2 * (n / 2) + 1 by omega)
-      linarith
+      cast_linarith only [show n ≤ 2 * (n / 2) + 1 by omega]
     have hm_lb : θ * n - 1 / 2 ≤ (m_un : ℝ) := by
       have hθn : θ * n ≤ (n : ℝ) / 2 := by
         have := mul_le_mul_of_nonneg_right hθ_half hn0
@@ -585,9 +579,7 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
     have herr_ub : 2 * ((r + 1 : ℝ) * √(3 * (Nat.card (Compiler.Node c) : ℝ))) ≤ (μ / 8) * n := by
       have hs_qc : (c.innerSize : ℝ) ≤ Q_c * n := by linarith [mul_nonneg hε.le hn0]
       have hnode_le : (Nat.card (Compiler.Node c) : ℝ) ≤ (Q_c + 1) * n := by
-        have hnat : (Nat.card (Compiler.Node c) : ℝ) ≤ c.innerSize + 1 := by
-          exact_mod_cast (Compiler.card_node_le c)
-        linarith
+        cast_linarith only [Compiler.card_node_le c, hs_qc, hn1]
       calc 2 * ((r + 1 : ℝ) * √(3 * (Nat.card (Compiler.Node c) : ℝ)))
           ≤ 2 * ((r + 1 : ℝ) * √((3 * (Q_c + 1)) * n)) := by rw [mul_assoc (3 : ℝ)]; gcongr
         _ = C_err * √n := by rw [Real.sqrt_mul (by positivity)]; dsimp only [C_err]; ring
@@ -603,10 +595,7 @@ theorem exists_eventually_abs_correlation_quadForm_le_gateSweep {r k₀ : ℕ} (
       hQn.min_le hLR_disj
     have hcorr_cut := sq_correlation_quadForm_mul_le_of_node_cut I Acc c (Q n) A
     have hstep := le_rpow_of_mul_two_pow_le hcorr_cut
-      (r := (min L.ncard R'.ncard : ℝ) - t n) (by
-        have : (min L.ncard R'.ncard : ℝ) ≤ (Q n + (Q n)ᵀ).blockRank L R' + t n := by
-          exact_mod_cast hrank_lb
-        linarith)
+      (r := (min L.ncard R'.ncard : ℝ) - t n) (by cast_linarith only [hrank_lb])
     refine hstep.trans (Real.rpow_le_rpow_of_exponent_le (by norm_num) ?_)
     have hpow2_le : 1 / (2 : ℝ) ^ k₀ ≤ 1 := div_le_one_of_le₀
       (one_le_pow₀ (by norm_num : (1 : ℝ) ≤ 2)) (by positivity)
@@ -692,14 +681,10 @@ theorem exists_mul_two_pow_le_and_logb_sub_logb_le {r : ℕ} (hr : 4 ≤ r) :
 theorem logb_sub_logb_logb_le_two {r : ℕ} (hr : 2 ≤ r) (hr4 : r ≤ 4) :
     Real.logb 2 r - Real.logb 2 (Real.logb 2 r) ≤ 2 := by
   have hr0 : (0 : ℝ) < r := by positivity
-  have h1 : 1 ≤ Real.logb 2 r := by
-    rw [Real.le_logb_iff_rpow_le one_lt_two hr0]
-    norm_num
-    exact_mod_cast hr
-  have h2 : Real.logb 2 r ≤ 2 := by
-    rw [Real.logb_le_iff_le_rpow one_lt_two hr0]
-    norm_num
-    exact_mod_cast hr4
+  have h1 : 1 ≤ Real.logb 2 r :=
+    (Real.le_logb_iff_rpow_le one_lt_two hr0).mpr (by norm_num; exact_mod_cast hr)
+  have h2 : Real.logb 2 r ≤ 2 :=
+    (Real.logb_le_iff_le_rpow one_lt_two hr0).mpr (by norm_num; exact_mod_cast hr4)
   linarith [Real.logb_nonneg one_lt_two h1]
 
 /-- Explicit `Ω(log r)` choice of `k₀ ≥ 1` for `quadFormGateSweepCoefficient`: for all `r ≥ 2`,
@@ -711,20 +696,17 @@ theorem exists_log_sub_log_log_le_mul_quadFormGateSweepCoefficient {r : ℕ} (hr
   rcases lt_or_ge r 4 with hsmall | hr4
   · refine ⟨1, le_rfl, ?_⟩
     have hlog := logb_sub_logb_logb_le_two hr hsmall.le
-    have hr2 : (2 : ℝ) ≤ r := by exact_mod_cast hr
-    have hcoeff : 0 ≤ quadFormGateSweepCoefficient r 1 := by
-      unfold quadFormGateSweepCoefficient
-      exact div_nonneg (by positivity) (by linarith [quadFormGateSweep_denom_ge r 1])
-    linarith [mul_nonneg (show (0 : ℝ) ≤ r - 1 by linarith) hcoeff]
+    have hcoeff : 0 ≤ quadFormGateSweepCoefficient r 1 :=
+      div_nonneg (by positivity) (by cast_linarith only [quadFormGateSweep_denom_ge r 1, hr])
+    cast_linarith only [hlog,
+      mul_nonneg (show (0 : ℝ) ≤ r - 1 by cast_linarith only [hr]) hcoeff]
   · obtain ⟨k₀, hk₀1, hk₀_pow, hlog⟩ := exists_mul_two_pow_le_and_logb_sub_logb_le hr4
     refine ⟨k₀, hk₀1, ?_⟩
     have hk₀_alg : (k₀ - 1 : ℝ) ≤ (r - 1 : ℝ) * quadFormGateSweepCoefficient r k₀ := by
       unfold quadFormGateSweepCoefficient
-      have hr4_r : (4 : ℝ) ≤ r := by exact_mod_cast hr4
-      rw [mul_div_assoc', le_div_iff₀ (by linarith [quadFormGateSweep_denom_ge r k₀])]
-      have hk₀_pow_r : (k₀ : ℝ) * (2 : ℝ) ^ k₀ ≤ r := by exact_mod_cast hk₀_pow
-      have hk₀1_r : (1 : ℝ) ≤ k₀ := by exact_mod_cast hk₀1
-      nlinarith [sq_nonneg ((k₀ : ℝ) - 1)]
+      rw [mul_div_assoc',
+        le_div_iff₀ (by cast_linarith only [quadFormGateSweep_denom_ge r k₀, hr4])]
+      cast_nlinarith only [sq_nonneg ((k₀ : ℝ) - 1), hk₀_pow, hk₀1, hr4]
     linarith
 
 /-- **Unconditional `Ω(log r)` quadratic-form correlation bound.** For every `r ≥ 2` and `ε > 0`,

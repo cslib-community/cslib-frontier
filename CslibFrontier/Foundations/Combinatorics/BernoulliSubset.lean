@@ -41,8 +41,9 @@ probabilities on `s.powersetCard r`:
 
 1. **Finite-subset Bernoulli product algebra** (`bernWeight`, `bernExpect`, `bernProb`):
    conditioning (pivotal) expansion `bernExpect_insert`, disjoint factorization
-   `bernExpect_union_of_disjoint`, conditioning `bernExpect_mul_ind_subset`, Markov's inequality
-   `bernProb_markov`, Jensen's inequality for `Real.exp` (`exp_bernExpect_le`), and the
+   `bernExpect_union_of_disjoint`, nested subsampling composition `bernExpect_comp`, expected
+   `k`-subset count `bernExpect_choose`, conditioning `bernExpect_mul_ind_subset`, Markov's
+   inequality `bernProb_markov`, Jensen's inequality for `Real.exp` (`exp_bernExpect_le`), and the
    mask-carrier bridge `bernExpect_eq_bernoulliAverage` / `bernProb_eq_bernoulliAverage` to
    `Cslib.BitString.bernoulliAverage`. Here `bernProb` is the shared `Finset`-carrier Bernoulli
    probability used by `Cslib.Complexity.PPSZ` (`Placement`, `Frozen`, `Unique`).
@@ -59,11 +60,12 @@ probabilities on `s.powersetCard r`:
    `bernProb_card_lt_le_exp`): monotonicity of `r ↦ sliceProb s r E` for downward-closed events,
    monotone de-Poissonization, lower-tail binomial Chernoff bound, and uniform `k`-subset
    containment `Pr[S ⊆ X] ≤ (k / #s) ^ #S`.
-4. **Uniform-overlap Janson & Chebyshev lower tails** (`bernProb_card_filter_subset_le_half`,
-   `bernProb_card_lt_half`): uniform-overlap Janson lower-tail corollary
+4. **Uniform-overlap Janson & Chebyshev tails** (`bernProb_card_filter_subset_le_half`,
+   `bernProb_card_dev_ge`, `bernProb_card_lt_half`): uniform-overlap Janson lower-tail corollary
    `Pr[#(B.filter (· ⊆ G)) ≤ μ / 2] ≤ exp (-μ / (8 * (1 + D)))`
-   ([AlonSpencer2016], Theorem 8.7.2 p. 143; model and `Δ` p. 128) and
-   Chebyshev lower tail `Pr[#G < #s * q / 2] ≤ 4 / (#s * q)`.
+   ([AlonSpencer2016], Theorem 8.7.2 p. 143; model and `Δ` p. 128), two-sided Chebyshev deviation
+   `Pr[t ≤ |#G - #s * q|] ≤ #s * q / t ^ 2`, and its lower-tail specialization
+   `Pr[#G < #s * q / 2] ≤ 4 / (#s * q)`.
 
 ## Main definitions
 
@@ -73,6 +75,9 @@ probabilities on `s.powersetCard r`:
 
 ## Main results
 
+* `Cslib.Combinatorics.BernoulliSubset.bernExpect_comp`,
+  `Cslib.Combinatorics.BernoulliSubset.bernExpect_choose`: nested subsampling composition and
+  expected `k`-subset count.
 * `Cslib.Combinatorics.BernoulliSubset.bernExpect_eq_bernoulliAverage`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_eq_bernoulliAverage`: identification with
   `Cslib.BitString.bernoulliAverage` over masks `s → Bool`.
@@ -88,8 +93,9 @@ probabilities on `s.powersetCard r`:
   `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_le_exp`: fixed-size slice monotonicity,
   containment bound, de-Poissonization, and lower-tail Chernoff bound.
 * `Cslib.Combinatorics.BernoulliSubset.bernProb_card_filter_subset_le_half`,
+  `Cslib.Combinatorics.BernoulliSubset.bernProb_card_dev_ge`,
   `Cslib.Combinatorics.BernoulliSubset.bernProb_card_lt_half`: uniform-overlap Janson and
-  Chebyshev lower tails.
+  Chebyshev concentration bounds.
 
 ## References
 
@@ -349,6 +355,50 @@ theorem bernExpect_of_subset [DecidableEq α] {s t : Finset α} (hts : t ⊆ s) 
     · intro hx₁
       exact ⟨Or.inl hx₁, hR₁ hx₁⟩
   rw [bernExpect_congr fun R₂ hR₂ => congrArg f (hcongr R₂ hR₂), bernExpect_const]
+
+/-- Composition of two nested Bernoulli subsamplings is a single Bernoulli(`q * q'`) sampling. -/
+theorem bernExpect_comp (s : Finset α) (q q' : ℝ) (f : Finset α → ℝ) :
+    bernExpect s q (fun t => bernExpect t q' f) = bernExpect s (q * q') f := by
+  classical
+  induction s using Finset.induction generalizing f with
+  | empty => simp
+  | insert u s hu ih =>
+    rw [bernExpect_insert hu, bernExpect_insert hu, ih]
+    have h1 : bernExpect s q (fun t => bernExpect (insert u t) q' f) =
+        (1 - q') * bernExpect s (q * q') f +
+          q' * bernExpect s (q * q') (fun t => f (insert u t)) := by
+      have hcongr : ∀ t, t ⊆ s →
+          bernExpect (insert u t) q' f =
+            (1 - q') * bernExpect t q' f + q' * bernExpect t q' (fun G => f (insert u G)) :=
+        fun t ht => bernExpect_insert (fun hm => hu (ht hm)) q' f
+      rw [bernExpect_congr hcongr, bernExpect_add, bernExpect_mul_const,
+        bernExpect_mul_const, ih, ih]
+    rw [h1]
+    ring
+
+/-- Expected number of `k`-element subsets of a Bernoulli(`q`) random subset of `s`:
+`bernExpect s q (fun G => (#G).choose k) = q ^ k * (#s).choose k`. -/
+theorem bernExpect_choose (s : Finset α) (k : ℕ) (q : ℝ) :
+    bernExpect s q (fun G => (G.card.choose k : ℝ)) = q ^ k * (s.card.choose k : ℝ) := by
+  classical
+  have hrew : ∀ G, G ⊆ s → (G.card.choose k : ℝ) =
+      ∑ X ∈ s.powersetCard k, if X ⊆ G then (1 : ℝ) else 0 := by
+    intro G hG
+    have hflt : G.powersetCard k = (s.powersetCard k).filter (· ⊆ G) := by
+      ext X
+      simp only [mem_powersetCard, mem_filter]
+      exact ⟨fun ⟨hXG, hXk⟩ => ⟨⟨hXG.trans hG, hXk⟩, hXG⟩, fun ⟨⟨_, hXk⟩, hXG⟩ => ⟨hXG, hXk⟩⟩
+    rw [← card_powersetCard, hflt, ← sum_boole]
+  rw [bernExpect_congr hrew, bernExpect_sum]
+  have hterm : ∀ X ∈ s.powersetCard k,
+      bernExpect s q (fun G => if X ⊆ G then (1 : ℝ) else 0) = q ^ k := by
+    intro X hX
+    obtain ⟨hXs, hXk⟩ := mem_powersetCard.mp hX
+    have h : bernExpect s q (fun G => if X ⊆ G then (1 : ℝ) else 0) =
+        bernProb s q (fun G => X ⊆ G) :=
+      bernExpect_congr fun G _ => by by_cases hXG : X ⊆ G <;> simp [hXG]
+    rw [h, bernProb_subset hXs q, hXk]
+  rw [sum_congr rfl hterm, sum_const, card_powersetCard, nsmul_eq_mul, mul_comm]
 
 /-- Jensen's inequality for `Real.exp` under `bernExpect`. -/
 theorem exp_bernExpect_le (s : Finset α) {p : ℝ} (hp0 : 0 ≤ p) (hp1 : p ≤ 1)
@@ -1320,66 +1370,62 @@ theorem bernProb_card_filter_subset_le_half [DecidableEq α] {s : Finset α} {p 
           ring
         linarith
 
+/-- Two-sided Chebyshev deviation bound for Bernoulli(`q`) subset cardinality:
+`bernProb s q (fun G => t ≤ |#G - #s * q|) ≤ #s * q / t ^ 2`. -/
+theorem bernProb_card_dev_ge (s : Finset α) {q t : ℝ}
+    (hq0 : 0 ≤ q) (hq1 : q ≤ 1) (ht : 0 < t) :
+    bernProb s q (fun G => t ≤ |(G.card : ℝ) - (s.card : ℝ) * q|) ≤
+      (s.card : ℝ) * q / t ^ 2 := by
+  classical
+  have hch2 : ∀ m : ℕ, 2 * (m.choose 2 : ℝ) = (m : ℝ) ^ 2 - (m : ℝ) := fun m => by
+    induction m with
+    | zero => simp
+    | succ m ih =>
+      rw [Nat.choose_succ_succ, Nat.choose_one_right, Nat.cast_add, Nat.cast_succ, mul_add, ih]
+      ring
+  have hmean : bernExpect s q (fun G => (G.card : ℝ)) = (s.card : ℝ) * q := by
+    simpa only [Nat.choose_one_right, pow_one, mul_comm] using bernExpect_choose s 1 q
+  have hvar : bernExpect s q (fun G => ((G.card : ℝ) - (s.card : ℝ) * q) ^ 2) =
+      (s.card : ℝ) * q * (1 - q) := by
+    set μ : ℝ := (s.card : ℝ) * q
+    have hrew : ∀ G : Finset α, ((G.card : ℝ) - μ) ^ 2 =
+        2 * (G.card.choose 2 : ℝ) + (1 - 2 * μ) * (G.card : ℝ) + μ ^ 2 := fun G => by
+      linarith [hch2 G.card]
+    rw [bernExpect_congr fun G _ => hrew G, bernExpect_add, bernExpect_add,
+      bernExpect_mul_const, bernExpect_mul_const, bernExpect_const,
+      bernExpect_choose s 2 q, hmean]
+    rw [show 2 * (q ^ 2 * (s.card.choose 2 : ℝ)) = q ^ 2 * (2 * (s.card.choose 2 : ℝ)) by ring,
+      hch2 s.card]
+    dsimp only [μ]
+    ring
+  have h1 := bernProb_markov (s := s) (p := q) (t := t ^ 2) hq0 hq1 (sq_pos_of_pos ht)
+    (f := fun G => ((G.card : ℝ) - (s.card : ℝ) * q) ^ 2) (fun _ _ => sq_nonneg _)
+  have h2 : bernProb s q (fun G => t ≤ |(G.card : ℝ) - (s.card : ℝ) * q|) ≤
+      bernProb s q (fun G => t ^ 2 ≤ ((G.card : ℝ) - (s.card : ℝ) * q) ^ 2) :=
+    bernProb_mono hq0 hq1 fun G _ hG => by
+      have : t ^ 2 ≤ |(G.card : ℝ) - (s.card : ℝ) * q| ^ 2 := pow_le_pow_left₀ ht.le hG 2
+      rwa [sq_abs] at this
+  refine h2.trans (h1.trans ?_)
+  rw [hvar]
+  refine div_le_div_of_nonneg_right ?_ (sq_nonneg t)
+  have h1q : 1 - q ≤ 1 := by linarith
+  nlinarith [mul_nonneg (Nat.cast_nonneg s.card) hq0]
+
 /-- Chebyshev lower tail for Bernoulli(`q`) subset size:
 `bernProb s q (fun G => (#G : ℝ) < #s * q / 2) ≤ 4 / (#s * q)`. -/
 theorem bernProb_card_lt_half (s : Finset α) {q : ℝ} (hq0 : 0 < q) (hq1 : q ≤ 1)
     (hs : 0 < s.card) :
     bernProb s q (fun G => (G.card : ℝ) < (s.card : ℝ) * q / 2) ≤
       4 / ((s.card : ℝ) * q) := by
-  classical
   set μ : ℝ := (s.card : ℝ) * q
   have hμ : 0 < μ := mul_pos (Nat.cast_pos.mpr hs) hq0
-  have hmean : ∀ s : Finset α, bernExpect s q (fun G => (G.card : ℝ)) = (s.card : ℝ) * q := by
-    intro s
-    induction s using Finset.induction with
-    | empty => simp
-    | insert u s hu ih =>
-      rw [bernExpect_insert hu, ih]
-      have hc : bernExpect s q (fun G => ((insert u G).card : ℝ)) = (s.card : ℝ) * q + 1 := by
-        rw [bernExpect_congr fun G hG => by
-          rw [card_insert_of_notMem (fun hm => hu (hG hm)), Nat.cast_add, Nat.cast_one],
-          bernExpect_add, ih, bernExpect_one]
-      rw [hc, card_insert_of_notMem hu, Nat.cast_add, Nat.cast_one]
-      ring
-  have hvar : ∀ s : Finset α,
-      bernExpect s q (fun G => ((G.card : ℝ) - (s.card : ℝ) * q) ^ 2) =
-        (s.card : ℝ) * q * (1 - q) := by
-    intro s
-    induction s using Finset.induction with
-    | empty => simp
-    | insert u s hu ih =>
-      rw [bernExpect_insert hu, card_insert_of_notMem hu, Nat.cast_add, Nat.cast_one]
-      have h0 : bernExpect s q (fun G => ((G.card : ℝ) - ((s.card : ℝ) + 1) * q) ^ 2) =
-          (s.card : ℝ) * q * (1 - q) + q ^ 2 := by
-        have hrew : ∀ G : Finset α, ((G.card : ℝ) - ((s.card : ℝ) + 1) * q) ^ 2 =
-            ((G.card : ℝ) - (s.card : ℝ) * q) ^ 2 + (-2 * q) * (G.card : ℝ) +
-              (2 * (s.card : ℝ) * q ^ 2 + q ^ 2) := fun _ => by ring
-        rw [bernExpect_congr fun G _ => hrew G, bernExpect_add, bernExpect_add,
-          bernExpect_mul_const, bernExpect_const, ih, hmean s]
-        ring
-      have h1 : bernExpect s q
-          (fun G => (((insert u G).card : ℝ) - ((s.card : ℝ) + 1) * q) ^ 2) =
-          (s.card : ℝ) * q * (1 - q) + (1 - q) ^ 2 := by
-        have hrew : ∀ G, G ⊆ s → (((insert u G).card : ℝ) - ((s.card : ℝ) + 1) * q) ^ 2 =
-            ((G.card : ℝ) - (s.card : ℝ) * q) ^ 2 + (2 * (1 - q)) * (G.card : ℝ) +
-              (-2 * (1 - q) * (s.card : ℝ) * q + (1 - q) ^ 2) := by
-          intro G hG
-          rw [card_insert_of_notMem (fun hm => hu (hG hm)), Nat.cast_add, Nat.cast_one]
-          ring
-        rw [bernExpect_congr hrew, bernExpect_add, bernExpect_add,
-          bernExpect_mul_const, bernExpect_const, ih, hmean s]
-        ring
-      rw [h0, h1]
-      ring
-  have h1 := bernProb_markov (s := s) (p := q) (t := (μ / 2) ^ 2) hq0.le hq1 (by positivity)
-    (f := fun G => ((G.card : ℝ) - μ) ^ 2) (fun _ _ => sq_nonneg _)
-  have h2 : bernProb s q (fun G => (G.card : ℝ) < μ / 2) ≤
-      bernProb s q (fun G => (μ / 2) ^ 2 ≤ ((G.card : ℝ) - μ) ^ 2) :=
-    bernProb_mono hq0.le hq1 fun G _ hG => by nlinarith
-  refine h2.trans (h1.trans ?_)
-  rw [hvar s]
-  rw [div_le_div_iff₀ (by positivity) hμ]
-  have : 1 - q ≤ 1 := by linarith
-  nlinarith
+  have hmono : bernProb s q (fun G => (G.card : ℝ) < μ / 2) ≤
+      bernProb s q (fun G => μ / 2 ≤ |(G.card : ℝ) - μ|) :=
+    bernProb_mono hq0.le hq1 fun G _ hG => by
+      rw [abs_of_neg (by linarith)]
+      linarith
+  refine hmono.trans ((bernProb_card_dev_ge s hq0.le hq1 (by positivity)).trans_eq ?_)
+  field_simp [hμ.ne']
+  ring
 
 end Cslib.Combinatorics.BernoulliSubset

@@ -14,6 +14,7 @@ public import CslibFrontier.DataStructure.Memory.TripleFrame
 import CslibFrontier.Computability.WordRAM.Realization.BoundedTactic
 import CslibFrontier.Computability.WordRAM.Realization.FramedLoop
 import CslibFrontier.Computability.WordRAM.Realization.LoopFrame
+import CslibFrontier.Computability.WordRAM.Realization.ProgFrame
 import CslibFrontier.Tactic.Fits
 import CslibFrontier.Tactic.Realize
 import Mathlib.Tactic.Linarith
@@ -41,9 +42,6 @@ private theorem actCur_of_K {bp : BlockPoolState} {K b : ℕ} (hK : bp.K = K) :
       else if bp.actCode b ≤ K then bp.actCode b - 1 else bp.actCode b - K) = bp.actCur b := by
   rw [BlockPoolState.actCur, hK]
 
-private theorem cr_mem_rd (s : Memory.State) (a : ℕ) :
-    (Memory.spec 0).clientResult s (Memory.read a) = s.mem a := rfl
-
 /-- Read `nSide` from `L.hdrBase`. -/
 def readNSideProg (L : BlockPoolLayout) : Memory.Prog ℕ :=
   Memory.read L.hdrBase
@@ -62,7 +60,8 @@ theorem realizesBounded_readNSide :
       (fun _ _ _ => True) (fun _ _ => 0) := by
   realize
 
-private def effBlkProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog ℕ
+/-- Resolve top-swap indirection for physical block `P` at intra-block offset `off`. -/
+@[expose] def effBlkProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog ℕ
   | (L, (P, off)) => do
     let act ← Memory.read (L.hdrBase + 4)
     if act = 1 then
@@ -74,7 +73,8 @@ private def effBlkProg : BlockPoolLayout × (ℕ × ℕ) → Memory.Prog ℕ
       else pure P
     else pure P
 
-private theorem effBlkProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
+/-- Read-only `FramedTriple` for `effBlkProg` (`cost = 4`). -/
+theorem effBlkProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : BlockPoolState}
     {s₀ : Memory.State} (hfr : L.inFrontier s₀.frontier)
     (hrep : BlockPoolRep L bp s₀.mem) (P off : ℕ) :
     Memory.FramedTriple w s₀ (effBlkProg (L, (P, off))) 4 ∅ fun r t =>
@@ -91,11 +91,13 @@ private theorem effBlkProg_framedTriple {w : ℕ} {L : BlockPoolLayout} {bp : Bl
     split_ifs
     all_goals simp_all
 
-private def EffBlkPre (w : ℕ) : BlockPoolLayout × (ℕ × ℕ) → Memory.State → Prop
+/-- Safety precondition for `effBlkProg` realization. -/
+@[expose] def EffBlkPre (w : ℕ) : BlockPoolLayout × (ℕ × ℕ) → Memory.State → Prop
   | (L, (P, off)), s =>
     L.Valid w ∧ L.inFrontier s.frontier ∧ Fits w P ∧ Fits w off
 
-private theorem realizesBounded_effBlk :
+/-- Parameter-free `RealizesBounded .exact` certificate for `effBlkProg`. -/
+theorem realizesBounded_effBlk :
     RealizesBounded .exact effBlkProg
       (WordEncoding.encode (α := BlockPoolLayout × (ℕ × ℕ))) (WordEncoding.encode (α := ℕ))
       EffBlkPre (fun _ _ => 0) := by
@@ -112,7 +114,28 @@ private theorem realizesBounded_effBlk :
     unfold Fits
     omega
 
-private theorem clientResult_effBlkProg {L : BlockPoolLayout} {bp : BlockPoolState}
+/-- State preservation of `effBlkProg`. -/
+theorem clientState_effBlkProg (p : BlockPoolLayout × (ℕ × ℕ)) (s : Memory.State) :
+    (Memory.spec 0).clientState s (effBlkProg p) = s := by
+  rcases p with ⟨L, ⟨P, off⟩⟩
+  unfold effBlkProg
+  rw [StateTransitionSpec.clientState_bind, clientState_read]
+  change (Memory.spec 0).clientState s
+    (if s.mem (L.hdrBase + 4) = 1 then _ else pure P) = s
+  split_ifs
+  · rw [StateTransitionSpec.clientState_bind, clientState_read]
+    change (Memory.spec 0).clientState s
+      (if off < s.mem (L.hdrBase + 7) then _ else pure P) = s
+    split_ifs
+    · rw [StateTransitionSpec.clientState_bind, clientState_read,
+        StateTransitionSpec.clientState_bind, clientState_read]
+      split_ifs
+      all_goals rfl
+    · rfl
+  · rfl
+
+/-- Result characterization of `effBlkProg` against `bp.effBlk`. -/
+theorem clientResult_effBlkProg {L : BlockPoolLayout} {bp : BlockPoolState}
     {s : Memory.State} (hrep : BlockPoolRep L bp s.mem) (P off : ℕ) :
     (Memory.spec 0).clientResult s (effBlkProg (L, (P, off))) = bp.effBlk P off := by
   unfold effBlkProg BlockPoolState.effBlk
@@ -125,8 +148,8 @@ private theorem clientResult_effBlkProg {L : BlockPoolLayout} {bp : BlockPoolSta
     rw [hrep.hdr_topSwapCur]
     by_cases ho : off < bp.topSwapCur
     · rw [ite_eq_left ho, StateTransitionSpec.clientResult_bind, clientState_read,
-        StateTransitionSpec.clientResult_bind, clientState_read, cr_mem_rd, cr_mem_rd,
-        hrep.hdr_topSwapSrc, hrep.hdr_topSwapDst, Equiv.swap_apply_def]
+        StateTransitionSpec.clientResult_bind, clientState_read, clientResult_read,
+        clientResult_read, hrep.hdr_topSwapSrc, hrep.hdr_topSwapDst, Equiv.swap_apply_def]
       change (Memory.spec 0).clientResult s
         (if P = bp.topSwapSrc then pure bp.topSwapDst
          else if P = bp.topSwapDst then pure bp.topSwapSrc else pure P) =

@@ -225,6 +225,29 @@ theorem IsQueryBounded.length_runLog_le {A : ProbOracleComp (fun _ : Q => R) α}
     rw [← runLogWith_some] at hz
     exact hlog ▸ h.length_runLogWith_le (fun _ q => some (O q)) z hz
 
+/-- A logging step preserves a property of all logged pairs when every supported new reply
+satisfies it. -/
+theorem forall_mem_logOracle [Inhabited R] {O : List (Q × R) → Q → Option (ProbComp R)}
+    {P : Q × R → Prop}
+    {q : Q} {log : List (Q × R)} (hlog : ∀ p ∈ log, P p)
+    (hO : ∀ program, O log q = some program →
+      ∀ r ∈ (ProbComp.eval program).support, P (q, r))
+    {z : R × List (Q × R)} (hstep : z ∈ (ProbComp.eval ((logOracle O q).run log)).support) :
+    ∀ p ∈ z.2, P p := by
+  rw [logOracle_run] at hstep
+  rcases z with ⟨r, log'⟩
+  cases hprog : O log q with
+  | none =>
+    simp only [hprog, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
+    exact hstep.2 ▸ hlog
+  | some program =>
+    simp only [hprog, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
+    obtain ⟨r', hr', rfl, rfl⟩ := hstep
+    intro p hp
+    rcases List.mem_append.mp hp with hp | hp
+    · exact hlog p hp
+    · exact List.mem_singleton.mp hp ▸ hO program hprog r' hr'
+
 /-- **Every logged pair is a possible reply**: a property of query-reply pairs that holds for
 every reply of every program the oracle runs holds for every pair in the log of `runLogWith`. -/
 theorem forall_mem_runLogWith [Inhabited R] {O : List (Q × R) → Q → Option (ProbComp R)}
@@ -236,18 +259,7 @@ theorem forall_mem_runLogWith [Inhabited R] {O : List (Q × R) → Q → Option 
   rw [runLogWith, runState, eval_run_interpret] at hz
   refine run_interpret_invariant _ (fun log => ∀ p ∈ log, P p) ?_ A [] (by simp) z.1 z.2 hz
   intro q log hlog r log' hstep
-  simp only [logOracle] at hstep
-  cases hprog : O log q with
-  | none =>
-    simp only [hprog, ProbComp.eval_pure, PMF.mem_support_pure_iff, Prod.mk.injEq] at hstep
-    exact hstep.2 ▸ hlog
-  | some program =>
-    simp only [hprog, ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq] at hstep
-    obtain ⟨r', hr', rfl, rfl⟩ := hstep
-    intro p hp
-    rcases List.mem_append.mp hp with hp | hp
-    · exact hlog p hp
-    · exact List.mem_singleton.mp hp ▸ hO log q program hprog r' hr'
+  exact forall_mem_logOracle hlog (hO log q) (z := (r, log')) hstep
 
 /-- **Every logged pair is a possible reply**: a property of query-reply pairs that holds for
 every reply of a memoryless oracle `O` holds for every pair in the log of `runLog`. -/
