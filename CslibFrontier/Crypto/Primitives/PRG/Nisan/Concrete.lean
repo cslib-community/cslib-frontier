@@ -16,12 +16,12 @@ import CslibFrontier.Crypto.Primitives.PRG.Game
 import CslibFrontier.Crypto.Primitives.PRG.ReadOnceBias
 
 /-!
-# Concrete security bounds and tightness attacks for Nisan's generator
+# Concrete security bounds and explicit distinguishing attacks for Nisan's generator
 
 This module lifts the read-once branching-program fooling theorems of
 `CslibFrontier/Crypto/Primitives/PRG/Nisan/Bits.lean` into
-`Cslib.Crypto.Game.IndistinguishableWithin` and pairs them with a width-`2` parity sharpness
-attack showing the necessity of the block-length regime ([Nisan1992], [HatamiHoza2024]):
+`Cslib.Crypto.Game.IndistinguishableWithin` and pairs them with an explicit width-`2` parity
+attack showing that block length `n = 1` is insecure ([Nisan1992], [HatamiHoza2024]):
 
 * **Concrete `Game.IndistinguishableWithin` fooling bounds**:
   * `bitGenerator_indistinguishableWithin`: `Nisan.bitGenerator (n m) (k m)` against width-`w`
@@ -116,11 +116,12 @@ theorem bitGenerator_exp_indistinguishableWithin (k a : ℕ → ℕ) :
 theorem isReadOnceTest_firstFourParityAdv (L : ℕ) : IsReadOnceTest 2 (firstFourParityAdv L) :=
   isReadOnceTest_parityOn le_rfl _
 
+private theorem four_le_two_pow_add_two (r : ℕ) : 4 ≤ 2 ^ (r + 2) :=
+  (by norm_num : 4 ≤ 2 ^ 2).trans (Nat.pow_le_pow_right (by omega) (by omega))
+
 private theorem blocks_lt_four {ι X : Type*} (h : ι → X → X) (r : ℕ) (x : X)
     (hs : Fin (r + 2) → ι) {j : ℕ} (hj : j < 4) :
-    blocks h (r + 2) x hs ⟨j, lt_of_lt_of_le hj (by
-      have := Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 2 by omega)
-      simpa using this)⟩ =
+    blocks h (r + 2) x hs ⟨j, lt_of_lt_of_le hj (four_le_two_pow_add_two r)⟩ =
       blocks h 2 x (fun t => hs (Fin.natAdd r t)) ⟨j, hj⟩ := by
   induction r with
   | zero =>
@@ -128,12 +129,9 @@ private theorem blocks_lt_four {ι X : Type*} (h : ι → X → X) (r : ℕ) (x 
     funext t
     exact congrArg hs (Fin.ext (by simp))
   | succ r ih =>
-    have hjr : j < 2 ^ (r + 2) := lt_of_lt_of_le hj (by
-      have := Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 2 by omega)
-      simpa using this)
-    have hcast : (⟨j, lt_of_lt_of_le hj (by
-        have := Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 1 + 2 by omega)
-        simpa using this)⟩ : Fin (2 ^ (r + 1 + 2))).cast (by rw [pow_succ, mul_two]) =
+    have hjr : j < 2 ^ (r + 2) := lt_of_lt_of_le hj (four_le_two_pow_add_two r)
+    have hcast : (⟨j, lt_of_lt_of_le hj (four_le_two_pow_add_two (r + 1))⟩ :
+        Fin (2 ^ (r + 1 + 2))).cast (by rw [pow_succ, mul_two]) =
         Fin.castAdd (2 ^ (r + 2)) ⟨j, hjr⟩ := Fin.ext rfl
     change (Fin.append (blocks h (r + 2) x (Fin.tail hs))
       (blocks h (r + 2) (h (hs 0) x) (Fin.tail hs)) _) = _
@@ -143,13 +141,9 @@ private theorem blocks_lt_four {ι X : Type*} (h : ι → X → X) (r : ℕ) (x 
     exact congrArg hs (Fin.ext (by simp; omega))
 
 private theorem bitGenerator_one_lt_four (r : ℕ) (z : BitSeed 1 (r + 2)) {j : ℕ} (hj : j < 4) :
-    bitGenerator 1 (r + 2) z ⟨j, lt_of_lt_of_le hj (by
-      have := Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 2 by omega)
-      simpa using this)⟩ =
+    bitGenerator 1 (r + 2) z ⟨j, lt_of_lt_of_le hj (by simpa using four_le_two_pow_add_two r)⟩ =
       bitGenerator 1 2 (z.1, fun t => z.2 (Fin.natAdd r t)) ⟨j, hj⟩ := by
-  have hjpow : j < 2 ^ (r + 2) := lt_of_lt_of_le hj (by
-    have := Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 2 by omega)
-    simpa using this)
+  have hjpow : j < 2 ^ (r + 2) := lt_of_lt_of_le hj (four_le_two_pow_add_two r)
   simp only [bitGenerator_apply, blocksEquiv_symm_apply]
   have h1 : finProdFinEquiv.symm (⟨j, by simpa using hjpow⟩ : Fin (2 ^ (r + 2) * 1)) =
       (⟨j, hjpow⟩, 0) :=
@@ -182,9 +176,7 @@ distinguishing advantage `1 / 4`. -/
 theorem advantage_bitGenerator_one_firstFourParity {k : ℕ} (hk : 2 ≤ k) :
     (bitGenerator 1 k).advantage (firstFourParityAdv (2 ^ k * 1)) = 1 / 4 := by
   obtain ⟨r, rfl⟩ := Nat.exists_eq_add_of_le' hk
-  have hL : 4 ≤ 2 ^ (r + 2) * 1 :=
-    (by norm_num : 4 ≤ 2 ^ 2).trans (by
-      simpa using Nat.pow_le_pow_right (show 1 ≤ 2 by omega) (show 2 ≤ r + 2 by omega))
+  have hL : 4 ≤ 2 ^ (r + 2) * 1 := by simpa using four_le_two_pow_add_two r
   let S : Finset (Fin (2 ^ (r + 2) * 1)) := Finset.univ.filter fun i => (i : ℕ) < 4
   let S4 : Finset (Fin (2 ^ 2 * 1)) := Finset.univ.filter fun i => (i : ℕ) < 4
   unfold firstFourParityAdv

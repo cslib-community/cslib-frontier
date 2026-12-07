@@ -14,7 +14,7 @@ import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.Concrete
 import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 
 /-!
-# Checked tests for concrete PRG bounds and sharpness attacks (Nisan, NW, Parallel)
+# Checked tests for concrete PRG bounds and explicit attacks (Nisan, NW, Parallel)
 
 This regression module checks ordinary imports and exports no declarations:
 

@@ -12,6 +12,7 @@ public import CslibFrontier.Crypto.Primitives.PRG.Circuit
 public import CslibFrontier.Crypto.Primitives.PRG.NisanWigderson.TableGenerator
 
 import CslibFrontier.Crypto.Primitives.PRG.Game
+import CslibFrontier.Crypto.Primitives.PRG.Parallel.Concrete
 import CslibFrontier.Probability.PMF.Bool
 import CslibFrontier.Probability.Product
 
@@ -20,30 +21,33 @@ import CslibFrontier.Probability.Product
 
 This module lifts the Nisan–Wigderson circuit-fooling theorems of
 `CslibFrontier/Crypto/Primitives/PRG/NisanWigderson/` into
-`Cslib.Crypto.Game.IndistinguishableWithin` and pairs them with concrete non-vacuity attacks
-showing why circuit approximation hardness and small block overlap are necessary
+`Cslib.Crypto.Game.IndistinguishableWithin` and pairs them with explicit non-vacuity attacks
+breaking `generator D f` under predicate bias or coinciding design blocks
 ([NisanWigderson1994], [AroraBarak09]):
 
 * **Concrete `Game.IndistinguishableWithin` circuit fooling**:
   * `nwGenerator_indistinguishableWithin`: non-strict circuit-approximation hardness of `f k` (for
     `0 < m k`) up to size `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1` fools all De
     Morgan circuits (`IsCircuitTest S`) of size `S ≤ SMax k` with advantage at most `ε k` (via
-    `exists_complexity_le_half_add_div_le_card_eq`, handling `m k = 0` via subsingleton output
-    laws and `!test` via `PMF.map_not_true`).
+    `exists_complexity_le_half_add_div_le_card_eq`, handling `m k = 0` via
+    `Cslib.Crypto.PRG.Generator.advantage_eq_zero_of_subsingleton` and `!test` via
+    `PMF.map_not_true`).
   * `nwGenerator_averageCaseHard_indistinguishableWithin`: `IsAverageCaseHard (f k) (s k)` (for
     `0 < m k`) with non-strict slack `(m k : ℝ) ≤ (ε k : ℝ) * s k` implies
     `Game.IndistinguishableWithin` at `S ≤ SMax k`.
   * `tableGenerator_indistinguishableWithin_one_sixth`: lifts `exists_tableGenerator_fools` into
     `Game.IndistinguishableWithin` with error `1 / 6` against `IsCircuitTest (SMax k)` (guarding
-    the hardness premise with `0 < m k →` and discharging `m k = 0` via subsingleton output laws).
+    the hardness premise with `0 < m k →` and discharging `m k = 0` via
+    `Cslib.Crypto.PRG.Generator.advantage_eq_zero_of_subsingleton`).
 * **`0`-gate projection bias break**: `nwWireTest` (cost `0` gates) distinguishes `generator D f`
   from uniform with exact advantage `|dens {x | f x = true} - 1 / 2|` for every design `D` and bit
-  `i : Fin m` (`advantage_nwGenerator_nwWireTest`), showing that average-case hardness against
-  constant approximators (`0`-gate circuits) is strictly required.
-* **`5`-gate block-equality break**: when a design has coincident blocks (`D.block i = D.block j`
-  for `i ≠ j`, violating the small-overlap regime `a < n`), the `5`-gate equality circuit
-  `nwBlockEqTest` breaks `generator D f` with exact advantage `1 / 2` for every `f`, even balanced
-  or exponentially hard ones (`advantage_nwGenerator_nwBlockEqTest_of_block_eq`).
+  `i : Fin m` (`advantage_nwGenerator_nwWireTest`), directly exhibiting a `0`-gate projection attack
+  whenever `f` is biased (`0`-gate circuits are projections, whereas constant approximators cost `1`
+  gate).
+* **`5`-gate block-equality break**: when two distinct design blocks coincide (`D.block i =
+  D.block j` for `i ≠ j`), the `5`-gate equality circuit `nwBlockEqTest` breaks `generator D f`
+  with exact advantage `1 / 2` for every `f`, even balanced or exponentially hard ones
+  (`advantage_nwGenerator_nwBlockEqTest_of_block_eq`).
 * Together with `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt` and upstream
   `Cslib.Crypto.PRG.Generator.one_sub_card_div_le_advantage_rangeAdversary`, these attacks refute
   circuit and unbounded `Game.IndistinguishableWithin` security whenever their thresholds fail.
@@ -84,21 +88,6 @@ open Cslib.BitString Cslib.Circuits Cslib.Circuits.Boolean Cslib.Crypto Cslib.Pr
 open scoped NNReal
 
 /-! ### Concrete `Game.IndistinguishableWithin` circuit fooling -/
-
-private theorem advantage_eq_zero_of_eq_zero {α : Type*} [Fintype α] [Nonempty α] {m : ℕ}
-    (G : Generator α (BitString m)) {A : PRG.Adversary (BitString m)} (hm : m = 0) :
-    G.advantage A = 0 := by
-  subst hm
-  have hdist : G.outputDist = PMF.uniformOfFintype (BitString 0) := by
-    ext y
-    have h1 : ∀ p : _root_.PMF (BitString 0), p y = 1 := fun p => by
-      have ht := p.tsum_coe
-      rwa [tsum_fintype, Finset.sum_eq_single y
-        (fun b _ hb => absurd (Subsingleton.elim b y) hb)
-        (fun hy => absurd (Finset.mem_univ y) hy)] at ht
-    rw [h1, h1]
-  rw [Generator.advantage, Generator.realExperiment, hdist]
-  simp only [Generator.idealExperiment, sub_self, abs_zero]
 
 private theorem realExperiment_sub_idealExperiment_le {ℓ n a m S : ℕ}
     (D : Design ℓ n a m) (f : BooleanFunction n) (hm : 0 < m) {ε : ℝ}
@@ -141,7 +130,8 @@ theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
   rintro k S A ⟨hS, test, hcomp, hAeq⟩
   rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq]
   rcases Nat.eq_zero_or_pos (m k) with hm0 | hm0
-  · rw [advantage_eq_zero_of_eq_zero (generator (D k) (f k)) hm0]
+  · have : Subsingleton (BitString (m k)) := by rw [hm0]; infer_instance
+    rw [Generator.advantage_eq_zero_of_subsingleton (generator (D k) (f k)) _]
     exact NNReal.coe_nonneg _
   · rw [Generator.advantage]
     have h1 := realExperiment_sub_idealExperiment_le (D k) (f k) hm0
@@ -213,8 +203,9 @@ theorem tableGenerator_indistinguishableWithin_one_sixth :
   rintro k S A ⟨hS, test, hcomp, hAeq⟩
   rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq]
   rcases Nat.eq_zero_or_pos (m k) with hm0 | hm0
-  · rw [advantage_eq_zero_of_eq_zero
-      (Generator.mk (tableGenerator (n k) (SMax k) (m k) (f k))) hm0]
+  · have : Subsingleton (BitString (m k)) := by rw [hm0]; infer_instance
+    rw [Generator.advantage_eq_zero_of_subsingleton
+      (Generator.mk (tableGenerator (n k) (SMax k) (m k) (f k))) _]
     norm_num
   · rw [Generator.advantage_pure_eq]
     simp only [Generator.coe_mk]

@@ -16,14 +16,17 @@ import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Probability.Product.Event
 
 /-!
-# Concrete bounds and sharpness attacks for parallel PRG composition
+# Concrete bounds and amplification attacks for parallel PRG composition
 
 This module supplements `CslibFrontier/Crypto/Primitives/PRG/Parallel.lean` (`G.parallel n`,
-[BonehShoup2023], §3.4.1) with the concrete `n = 0` boundary, single-coordinate projection
-preservation, and multi-coordinate conjunction amplification:
+[BonehShoup2023], §3.4.1) with a subsingleton-output zero-advantage lemma, the concrete `n = 0`
+boundary, single-coordinate projection preservation, and multi-coordinate conjunction
+amplification:
 
-* **`n = 0` boundary**: `parallel_zero_indistinguishableWithin` establishes zero distinguishing
-  advantage for `G.parallel 0` against any `Within` predicate. (For the uniform strict-PPT
+* **`Subsingleton` and `n = 0` boundaries**: `advantage_eq_zero_of_subsingleton` derives zero
+  distinguishing advantage on any `[Subsingleton Output]` type directly from
+  `Cslib.Crypto.PRG.Generator.advantage_const`, and `parallel_zero_indistinguishableWithin`
+  specializes it to `G.parallel 0` against any `Within` predicate. (For the uniform strict-PPT
   asymptotic hybrid theorem, see
   `CslibFrontier/Crypto/Computational/PseudorandomGenerator/Parallel.lean`.)
 * **Coordinate projection**: `advantage_parallel_proj_eq` proves that embedding a single-copy test
@@ -43,6 +46,8 @@ preservation, and multi-coordinate conjunction amplification:
 
 ## Main results
 
+* `Cslib.Crypto.PRG.Generator.advantage_eq_zero_of_subsingleton`: zero advantage on any subsingleton
+  output type (via `Cslib.Crypto.PRG.Generator.advantage_const`).
 * `Cslib.Crypto.PRG.Generator.parallel_zero_indistinguishableWithin`: `n = 0` gives `0` advantage.
 * `Cslib.Crypto.PRG.Generator.advantage_parallel_proj_eq`: single-copy advantage preservation.
 * `Cslib.Crypto.PRG.Generator.advantage_parallel_allPass_eq`,
@@ -62,7 +67,17 @@ namespace Cslib.Crypto.PRG.Generator
 open Cslib.Crypto Cslib.Probability
 open scoped NNReal
 
-/-! ### `n = 0` boundary -/
+/-! ### Subsingleton output and `n = 0` boundaries -/
+
+/-- On a subsingleton output type every adversary is constant, so its distinguishing advantage is
+`0` (via `Cslib.Crypto.PRG.Generator.advantage_const`). -/
+theorem advantage_eq_zero_of_subsingleton {Seed Output : Type*}
+    [Fintype Seed] [Nonempty Seed] [Fintype Output] [Nonempty Output] [Subsingleton Output]
+    (G : Generator Seed Output) (A : Adversary Output) :
+    G.advantage A = 0 := by
+  have hA : A = fun _ => A (Classical.arbitrary Output) :=
+    funext fun y => congrArg A (Subsingleton.elim y _)
+  rw [hA, Generator.advantage_const]
 
 /-- Zero-fold parallel composition outputs on the subsingleton `Fin 0 → Output`, so every
 adversary admissible under `Within` has zero distinguishing advantage. -/
@@ -76,12 +91,9 @@ theorem parallel_zero_indistinguishableWithin {Seed Output : ℕ → Type*} {Res
       (fun (A : ∀ k, Adversary (Fin 0 → Output k)) k => Generator.idealExperiment (A k))
       Within (fun _ _ => 0) := by
   intro k _ A _
-  have hdist : ((G k).parallel 0).outputDist = PMF.uniformOfFintype (Fin 0 → Output k) := by
-    rw [outputDist_parallel, ← PMF.pi_uniformOfFintype]
-    exact congrArg PMF.pi (funext fun i => i.elim0)
-  rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, Generator.advantage,
-    Generator.realExperiment, hdist]
-  simp only [Generator.idealExperiment, sub_self, abs_zero, NNReal.coe_zero, le_rfl]
+  rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game,
+    ((G k).parallel 0).advantage_eq_zero_of_subsingleton (A k)]
+  exact NNReal.coe_nonneg _
 
 /-! ### Coordinate projection and `n`-fold conjunction amplification -/
 
