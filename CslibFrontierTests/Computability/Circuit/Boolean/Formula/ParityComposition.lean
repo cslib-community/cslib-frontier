@@ -13,8 +13,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition
 # Client tests for `CslibFrontier.Computability.Circuit.Boolean.Formula.ParityComposition`
 
 Concrete non-vacuity and boundary witnesses exercising parity-block projection under partial
-assignments, the universal balanced-DNF depth bound, and pure-`ℕ` Paterson–Zwick parity-block
-composition.
+assignments and pure-`ℕ` Paterson–Zwick parity-block composition.
 -/
 
 namespace CslibFrontierTests.Computability.Circuit.Boolean.Formula.ParityComposition
@@ -37,17 +36,14 @@ example (f : BooleanFunction 2) :
   exact ⟨formulaSize_le_of_parityBlock_nonempty hfree,
     formulaDepth_le_of_parityBlock_nonempty hfree⟩
 
-/-- Concrete universal balanced-DNF depth upper bound on `4` bits: `D(parity 4) ≤ 6`. -/
-example : formulaDepth (parity 4) ≤ 6 :=
-  (formulaDepth_le_add_clog (parity 4)).trans (by decide)
-
 /-- Concrete pure-`ℕ` Paterson–Zwick (`Γ = 25 / 16`) size and depth composition at `m = 2`,
-`r = 2`, `s = 2` (`k = 4`). -/
+`r = 2`, `s = 3` (`k = 8`), where the depth bound is arithmetically non-vacuous (`214 > 180`,
+forcing `formulaDepth (parity 2 ⋄ parity 8) ≥ 2`). -/
 example :
-    (175 * formulaSize (parity 2) - 126) ^ 16 * 4 ^ 25 ≤
-        (400 * formulaSize (parity 2 ⋄ parity 4)) ^ 16 * 2 ^ 25 ∧
-      32 * Nat.clog 2 (formulaSize (parity 2)) + 25 * formulaDepth (parity (2 ^ 2)) ≤
-        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 2)) + 50 * Nat.clog 2 2 + 130 := by
+    (175 * formulaSize (parity 2) - 126) ^ 16 * 8 ^ 25 ≤
+        (400 * formulaSize (parity 2 ⋄ parity 8)) ^ 16 * 2 ^ 25 ∧
+      32 * Nat.clog 2 (formulaSize (parity 2)) + 25 * formulaDepth (parity (2 ^ 3)) ≤
+        32 * formulaDepth (parity 2 ⋄ parity (2 ^ 3)) + 50 * Nat.clog 2 2 + 130 := by
   have hsurj : Function.Surjective (parity 2) := by
     rintro (_ | _)
     · exact ⟨![false, false], by decide⟩

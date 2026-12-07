@@ -58,7 +58,7 @@ quadratic `m²` (`2 log₂ m` depth) Khrapchenko and spectral-adversary ceiling 
    `expected_formulaSize_restrict_le` [Hastad1998, Theorem 7.1] with `R_p` parity-block survival,
    the universal balanced-DNF depth bound (`formulaDepth_le_add_clog`), and Shannon counting
    (`exists_hard_function_formulaSize`) establishes:
-   * for every surjective `f : BooleanFunction m` (`m ≥ 2`) and every `2 * log (2 * m) ≤ 2 ^ s`,
+   * for every surjective `f : BooleanFunction m` and every `2 * log (2 * m) ≤ 2 ^ s`,
      `D(f) / 4 + (1 - δ / 2) * D(parity (2 ^ s))`
      `≤ D(f ⋄ parity (2 ^ s)) + (2 - δ) * log₂(log(2m)) + C`;
    * for all sufficiently large `m`, an explicit Shannon-hard `f` (`2 ^ m < 3 * m * L(f)` and
@@ -559,14 +559,6 @@ theorem formulaSize_blockCompose_parity_of_hastad {δ : ℝ} (hδ : 0 < δ) :
       _ = C * p ^ ((2 : ℝ) - δ) * L := by dsimp only [C]; ring
   linarith
 
-private theorem logb_two_rpow {x : ℝ} (hx : 0 < x) (y : ℝ) :
-    Real.logb 2 (x ^ y) = y * Real.logb 2 x := by
-  rw [Real.logb, Real.logb, Real.log_rpow hx, mul_div_assoc]
-
-private theorem logb_two_two_rpow (y : ℝ) :
-    Real.logb 2 ((2 : ℝ) ^ y) = y := by
-  rw [logb_two_rpow (by norm_num : (0 : ℝ) < 2), Real.logb_self_eq_one (by norm_num), mul_one]
-
 private theorem clog_le_logb_two_add_one {n : ℕ} (hn : 1 ≤ n) :
     (Nat.clog 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) + 1 := by
   rcases eq_or_ne (Nat.clog 2 n) 0 with hc | hc
@@ -581,7 +573,7 @@ private theorem clog_le_logb_two_add_one {n : ℕ} (hn : 1 ≤ n) :
       exact_mod_cast hlt
     have hlog := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2)
       (Real.rpow_pos_of_pos (by norm_num) _) hlt_r.le
-    rw [logb_two_two_rpow] at hlog
+    rw [Real.logb_rpow (by norm_num) (by norm_num)] at hlog
     have hcast : ((Nat.clog 2 n - 1 : ℕ) : ℝ) = (Nat.clog 2 n : ℝ) - 1 := by
       rw [Nat.cast_sub (by omega : 1 ≤ Nat.clog 2 n), Nat.cast_one]
     linarith
@@ -638,7 +630,7 @@ private theorem formulaDepth_parity_le_blockCompose_of_surjective {m k : ℕ} (h
   · exact absurd (ht.trans hfl.symm) hsens
 
 private theorem logb_add_depth_parity_le_of_hastad {δ C₁ A : ℝ} (hC₁pos : 0 < C₁) (hA : 0 < A)
-    {m s : ℕ} (hm : 2 ≤ m) {f : BooleanFunction m}
+    {m s : ℕ} (hm : 1 ≤ m) {f : BooleanFunction m}
     (hlow : (formulaSize f : ℝ) ≤
       2 * C₁ * (Real.log (2 * (m : ℝ)) / ((2 ^ s : ℕ) : ℝ)) ^ ((2 : ℝ) - δ) *
         (formulaSize (f ⋄ parity (2 ^ s)) : ℝ) + 6)
@@ -683,7 +675,7 @@ private theorem logb_add_depth_parity_le_of_hastad {δ C₁ A : ℝ} (hC₁pos :
   have hlhs :
       Real.logb 2 (A * ((2 : ℝ) ^ s) ^ ((2 : ℝ) - δ)) =
         Real.logb 2 A + (1 - δ / 2) * (2 * (s : ℝ)) := by
-    rw [Real.logb_mul hA.ne' hden_pos.ne', h2s_rpow, logb_two_two_rpow]
+    rw [Real.logb_mul hA.ne' hden_pos.ne', h2s_rpow, Real.logb_rpow (by norm_num) (by norm_num)]
   have hrhs :
       Real.logb 2 (2 * C₁ * Real.log (2 * (m : ℝ)) ^ ((2 : ℝ) - δ) *
           (2 : ℝ) ^ (formulaDepth (f ⋄ parity (2 ^ s)) : ℝ)) =
@@ -695,7 +687,7 @@ private theorem logb_add_depth_parity_le_of_hastad {δ C₁ A : ℝ} (hC₁pos :
     have h3 : (2 : ℝ) ^ (formulaDepth (f ⋄ parity (2 ^ s)) : ℝ) ≠ 0 :=
       (Real.rpow_pos_of_pos (by norm_num) _).ne'
     rw [Real.logb_mul (mul_ne_zero h1 h2) h3, Real.logb_mul h1 h2,
-      logb_two_rpow hlog_pos, logb_two_two_rpow]
+      Real.logb_rpow_eq_mul_logb_of_pos hlog_pos, Real.logb_rpow (by norm_num) (by norm_num)]
   rw [hlhs, hrhs] at hlog
   rw [formulaDepth_parity_two_pow]
   cast_linarith
@@ -707,28 +699,30 @@ private theorem div_two_pow_le_half {x : ℝ} {s : ℕ} (hs : 2 * x ≤ (2 : ℝ
   linarith
 
 /-- **General Håstad depth composition for every surjective outer function**: for every
-`δ > 0`, there exists `C > 0` such that for all `m ≥ 2`, every surjective
+`δ > 0`, there exists `C > 0` such that for every `m : ℕ`, every surjective
 `f : BooleanFunction m`, and every `s : ℕ` with `2 * Real.log (2 * m) ≤ 2 ^ s`,
 `D(f) / 4 + (1 - δ / 2) * D(parity (2 ^ s)) ≤ D(f ⋄ parity (2 ^ s)) + (2 - δ) * log₂(log(2m)) + C`.
 -/
 theorem hastad_depth_blockCompose_parity_two_pow {δ : ℝ} (hδ0 : 0 < δ) :
     ∃ C : ℝ, 0 < C ∧
-      ∀ {m : ℕ} (_hm : 2 ≤ m) {f : BooleanFunction m} (_hf : Surjective f)
+      ∀ {m : ℕ} {f : BooleanFunction m} (_hf : Surjective f)
         (s : ℕ), 2 * Real.log (2 * (m : ℝ)) ≤ (2 : ℝ) ^ s →
         (formulaDepth f : ℝ) / 4 + (1 - δ / 2) * (formulaDepth (parity (2 ^ s)) : ℝ) ≤
           (formulaDepth (f ⋄ parity (2 ^ s)) : ℝ) +
             ((2 : ℝ) - δ) * Real.logb 2 (Real.log (2 * (m : ℝ))) + C := by
   obtain ⟨C₁, hC₁pos, hhastad⟩ := formulaSize_blockCompose_parity_of_hastad hδ0
-  set C : ℝ := max (Real.logb 2 (2 * C₁) + Real.logb 2 7 + 1) 3
-  refine ⟨C, lt_of_lt_of_le (by norm_num : (0 : ℝ) < 3) (le_max_right _ _),
-    fun {m} hm {f} hf s hs => ?_⟩
-  have h2m_gt_e : Real.exp 1 < 2 * (m : ℝ) :=
-    lt_of_lt_of_le Real.exp_one_lt_d9 (by cast_linarith)
-  have hlog_gt1 : 1 < Real.log (2 * (m : ℝ)) := by
-    rw [← Real.log_exp 1]
-    exact Real.log_lt_log (Real.exp_pos 1) h2m_gt_e
+  set C : ℝ := max (Real.logb 2 (2 * C₁) + Real.logb 2 7 + 1) 5
+  refine ⟨C, lt_of_lt_of_le (by norm_num : (0 : ℝ) < 5) (le_max_right _ _),
+    fun {m} {f} hf s hs => ?_⟩
+  have hm : 1 ≤ m := by
+    obtain ⟨_, j₀, _⟩ := BooleanFunction.exists_sensitive_coord_of_surjective hf
+    exact Nat.succ_le_of_lt j₀.pos
+  have hlog_ge_half : (1 / 2 : ℝ) ≤ Real.log (2 * (m : ℝ)) := by
+    have hlog2 : (1 / 2 : ℝ) ≤ Real.log 2 := by linarith [Real.log_two_gt_d9]
+    have h2le : (2 : ℝ) ≤ 2 * (m : ℝ) := by cast_linarith
+    exact hlog2.trans (Real.log_le_log (by norm_num) h2le)
   by_cases hL7 : 7 ≤ formulaSize f
-  · have hlow := hhastad (by omega) Nat.one_le_two_pow (div_two_pow_le_half hs) f
+  · have hlow := hhastad hm Nat.one_le_two_pow (div_two_pow_le_half hs) f
     have hbase := logb_add_depth_parity_le_of_hastad hC₁pos
       (A := (formulaSize f : ℝ) / 7) (by cast_linarith) hm hlow (by cast_linarith)
     rw [Real.logb_div (by cast_linarith) (by norm_num)] at hbase
@@ -744,15 +738,19 @@ theorem hastad_depth_blockCompose_parity_two_pow {δ : ℝ} (hδ0 : 0 < δ) :
         (Nat.clog_mono_right 2 (by omega : formulaSize f ≤ 6)).trans (by decide)
       omega
     have hfd_div : (formulaDepth f : ℝ) / 4 ≤ 3 := by cast_linarith
-    have hC3 : 3 ≤ C := le_max_right _ _
+    have hC5 : 5 ≤ C := le_max_right _ _
     rcases le_or_gt δ 2 with hδ2 | hδ2
     · have hpar_le := formulaDepth_parity_le_blockCompose_of_surjective (k := 2 ^ s)
         Nat.one_le_two_pow hf
       have hslope : (1 - δ / 2) * (formulaDepth (parity (2 ^ s)) : ℝ) ≤
           (formulaDepth (parity (2 ^ s)) : ℝ) := by
         cast_nlinarith
-      have hloglog_nonneg : 0 ≤ ((2 : ℝ) - δ) * Real.logb 2 (Real.log (2 * (m : ℝ))) :=
-        mul_nonneg (by linarith) (Real.logb_nonneg (by norm_num) hlog_gt1.le)
+      have hloglog_ge : (-1 : ℝ) ≤ Real.logb 2 (Real.log (2 * (m : ℝ))) := by
+        have hle := Real.logb_le_logb_of_le (by norm_num : (1 : ℝ) < 2) (by norm_num) hlog_ge_half
+        rwa [show (1 / 2 : ℝ) = (2 : ℝ) ^ (-1 : ℝ) by norm_num,
+          Real.logb_rpow (by norm_num) (by norm_num)] at hle
+      have hloglog_lb : (-2 : ℝ) ≤ ((2 : ℝ) - δ) * Real.logb 2 (Real.log (2 * (m : ℝ))) := by
+        nlinarith
       cast_linarith
     · have hlog_le_s : Real.logb 2 (Real.log (2 * (m : ℝ))) ≤ (s : ℝ) := by
         have hle : Real.log (2 * (m : ℝ)) ≤ (2 : ℝ) ^ (s : ℝ) := by
@@ -761,7 +759,7 @@ theorem hastad_depth_blockCompose_parity_two_pow {δ : ℝ} (hδ0 : 0 < δ) :
         calc Real.logb 2 (Real.log (2 * (m : ℝ)))
             ≤ Real.logb 2 ((2 : ℝ) ^ (s : ℝ)) :=
               Real.logb_le_logb_of_le (by norm_num) (by linarith) hle
-          _ = (s : ℝ) := logb_two_two_rpow (s : ℝ)
+          _ = (s : ℝ) := Real.logb_rpow (by norm_num) (by norm_num)
       have hpar_eq : (formulaDepth (parity (2 ^ s)) : ℝ) = 2 * (s : ℝ) := by
         rw [formulaDepth_parity_two_pow]
         push_cast
@@ -819,12 +817,12 @@ theorem exists_hard_function_hastad_depth_blockCompose_parity {δ : ℝ} (hδ0 :
     rw [div_le_iff₀ (by positivity : (0 : ℝ) < 6 * (m : ℝ))]
     linarith
   have hbase := logb_add_depth_parity_le_of_hastad hC₁pos
-    (A := (2 : ℝ) ^ m / (6 * (m : ℝ))) (by positivity) (by omega : 2 ≤ m) hlow hA_le
+    (A := (2 : ℝ) ^ m / (6 * (m : ℝ))) (by positivity) (by omega : 1 ≤ m) hlow hA_le
   have hlogA : Real.logb 2 ((2 : ℝ) ^ m / (6 * (m : ℝ))) =
       (m : ℝ) - (Real.logb 2 6 + Real.logb 2 (m : ℝ)) := by
     rw [Real.logb_div (by positivity) (by positivity),
       Real.logb_mul (by norm_num) hm_pos.ne',
-      ← Real.rpow_natCast (2 : ℝ) m, logb_two_two_rpow]
+      ← Real.rpow_natCast (2 : ℝ) m, Real.logb_rpow (by norm_num) (by norm_num)]
   rw [hlogA] at hbase
   have hdnf : (formulaDepth f : ℝ) ≤ (m : ℝ) + Real.logb 2 (m : ℝ) + 1 := by
     have h1 := formulaDepth_le_add_clog f

@@ -13,6 +13,7 @@ public import CslibFrontier.Probability.Product
 public import Mathlib.Analysis.SpecialFunctions.Complex.CircleAddChar
 public import Mathlib.Data.ZMod.Basic
 import CslibFrontier.Foundations.Algebra.Group.AddChar
+import CslibFrontier.Foundations.Data.BitString.ZModTwo
 import CslibFrontier.Probability.PMF.Event
 import CslibFrontier.Probability.PMF.ToReal
 
@@ -137,11 +138,19 @@ private theorem winProb_le_value [Fintype P]
     Φ.winProb f ≤ Φ.value :=
   le_ciSup ⟨1, Set.forall_mem_range.mpr Φ.winProb_le_one⟩ f
 
-private theorem exists_winProb_eq_value [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
-    (Φ : GeneralizedXORGame p P Q) :
-    ∃ f : (∀ i : P, Q i → ZMod p), Φ.winProb f = Φ.value := by
-  have : Finite (∀ i : P, Q i → ZMod p) := inferInstance
-  exact exists_eq_ciSup_of_finite
+private theorem winProb_le_one_sub_of_ne [Fintype P] (Φ : GeneralizedXORGame p P Q)
+    (f : ∀ i : P, Q i → ZMod p) {q : (∀ i : P, Q i) × ZMod p}
+    (hne : ∑ i : P, f i (q.fst i) ≠ q.snd) :
+    Φ.winProb f ≤ 1 - (Φ.dist q).toReal := by
+  have hsum := Cslib.Probability.PMF.toOuterMeasure_toReal_add_compl Φ.dist
+    {r | ∑ i : P, f i (r.fst i) = r.snd}
+  have hq : (Φ.dist q).toReal ≤
+      (Φ.dist.toOuterMeasure {r | ∑ i : P, f i (r.fst i) = r.snd}ᶜ).toReal := by
+    rw [← PMF.toOuterMeasure_apply_singleton Φ.dist q]
+    exact Cslib.Probability.PMF.toOuterMeasure_toReal_mono Φ.dist
+      (Set.singleton_subset_iff.mpr hne)
+  rw [winProb]
+  linarith
 
 theorem value_nonneg [Fintype P]
     (Φ : GeneralizedXORGame p P Q) : 0 ≤ Φ.value :=
@@ -152,7 +161,7 @@ theorem value_le_one [Fintype P]
   have : Nonempty (∀ i : P, Q i → ZMod p) := ⟨fun _ _ => 0⟩
   ciSup_le Φ.winProb_le_one
 
-theorem value_lt_one_iff [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
+theorem value_lt_one_iff [Fintype P] [∀ i, Finite (Q i)]
     (Φ : GeneralizedXORGame p P Q) :
     Φ.value < 1 ↔ ∀ f : (∀ i : P, Q i → ZMod p),
       ∃ q ∈ Φ.dist.support, ∑ i : P, f i (q.fst i) ≠ q.snd := by
@@ -163,11 +172,41 @@ theorem value_lt_one_iff [Fintype P] [∀ i, Finite (Q i)] [NeZero p]
     have h1 : Φ.winProb f = 1 := (Φ.winProb_eq_one_iff f).mpr hall
     linarith [Φ.winProb_le_value f]
   · intro hno
-    obtain ⟨f, hf⟩ := Φ.exists_winProb_eq_value
-    rw [← hf]
-    refine lt_of_le_of_ne (Φ.winProb_le_one f) fun h1 => ?_
-    obtain ⟨q, hq, hne⟩ := hno f
-    exact hne ((Φ.winProb_eq_one_iff f).mp h1 q hq)
+    have hne : Nonempty (∀ i : P, Q i → ZMod p) := ⟨fun _ _ => 0⟩
+    have hpos : ∀ q ∈ Φ.dist.support, 0 < (Φ.dist q).toReal := fun q hq =>
+      ENNReal.toReal_pos (Function.mem_support.mp hq) (PMF.apply_ne_top Φ.dist q)
+    by_cases hconf : ∃ q₁ ∈ Φ.dist.support, ∃ q₂ ∈ Φ.dist.support,
+        q₁.fst = q₂.fst ∧ q₁.snd ≠ q₂.snd
+    · obtain ⟨q₁, hq₁, q₂, hq₂, hfst, hsnd⟩ := hconf
+      set m : ℝ := min (Φ.dist q₁).toReal (Φ.dist q₂).toReal
+      have hm : 0 < m := lt_min (hpos q₁ hq₁) (hpos q₂ hq₂)
+      have hle : Φ.value ≤ 1 - m := by
+        refine ciSup_le fun f => ?_
+        by_cases h1 : ∑ i : P, f i (q₁.fst i) = q₁.snd
+        · have h2 : ∑ i : P, f i (q₂.fst i) ≠ q₂.snd := by rw [← hfst, h1]; exact hsnd
+          exact (Φ.winProb_le_one_sub_of_ne f h2).trans
+            (by linarith [min_le_right (Φ.dist q₁).toReal (Φ.dist q₂).toReal])
+        · exact (Φ.winProb_le_one_sub_of_ne f h1).trans
+            (by linarith [min_le_left (Φ.dist q₁).toReal (Φ.dist q₂).toReal])
+      linarith
+    · push Not at hconf
+      have hinj : Set.InjOn Prod.fst Φ.dist.support := fun q₁ hq₁ q₂ hq₂ hfst =>
+        Prod.ext hfst (hconf q₁ hq₁ q₂ hq₂ hfst)
+      have hfin : Φ.dist.support.Finite :=
+        Set.Finite.of_finite_image (Set.toFinite _) hinj
+      let S : Finset ((∀ i : P, Q i) × ZMod p) := hfin.toFinset
+      have hSne : S.Nonempty := by
+        obtain ⟨q, hq⟩ := Φ.dist.support_nonempty
+        exact ⟨q, hfin.mem_toFinset.mpr hq⟩
+      set m : ℝ := S.inf' hSne fun q => (Φ.dist q).toReal
+      have hm : 0 < m := (Finset.lt_inf'_iff hSne).mpr fun q hq =>
+        hpos q (hfin.mem_toFinset.mp hq)
+      have hle : Φ.value ≤ 1 - m := by
+        refine ciSup_le fun f => ?_
+        obtain ⟨q, hq, hqne⟩ := hno f
+        have hmq : m ≤ (Φ.dist q).toReal := Finset.inf'_le _ (hfin.mem_toFinset.mpr hq)
+        exact (Φ.winProb_le_one_sub_of_ne f hqne).trans (by linarith)
+      linarith
 
 /-! ### `n`-fold parallel repetition and complex tensor bias -/
 
@@ -478,7 +517,7 @@ theorem powValue_toGeneralized [∀ i, Finite (Q i)] [NeZero p]
     Ψ.toGeneralized.powValue n = Ψ.powValue n := by
   simp only [GeneralizedXORGame.powValue, powValue, powWinProb_toGeneralized]
 
-theorem value_lt_one_iff [∀ i, Finite (Q i)] [NeZero p] (Ψ : KPlayerXORGame p k Q) :
+theorem value_lt_one_iff [∀ i, Finite (Q i)] (Ψ : KPlayerXORGame p k Q) :
     Ψ.value < 1 ↔ ∀ f : (∀ i : Fin k, Q i → ZMod p),
       ∃ x ∈ Ψ.questions.support, ∑ i : Fin k, f i (x i) ≠ Ψ.target x := by
   rw [← Ψ.value_toGeneralized, Ψ.toGeneralized.value_lt_one_iff]
@@ -506,27 +545,6 @@ instance twoPlayerAlph_finite {X Y : Type u} [Finite X] [Finite Y] :
   | ⟨0, _⟩ => inferInstanceAs (Finite X)
   | ⟨1, _⟩ => inferInstanceAs (Finite Y)
 
-/-- Convert a `Bool` bit into `ZMod 2`, mapping XOR `^^` to addition `+`. -/
-private def boolToZMod2 (b : Bool) : ZMod 2 :=
-  if b then 1 else 0
-
-/-- Convert `ZMod 2` back into `Bool`. -/
-private def zmod2ToBool (x : ZMod 2) : Bool :=
-  decide (x = 1)
-
-private theorem boolToZMod2_xor (a b : Bool) :
-    boolToZMod2 (a ^^ b) = boolToZMod2 a + boolToZMod2 b := by
-  cases a <;> cases b <;> decide
-
-private theorem zmod2ToBool_boolToZMod2 (b : Bool) : zmod2ToBool (boolToZMod2 b) = b := by
-  cases b <;> decide
-
-private theorem boolToZMod2_zmod2ToBool (x : ZMod 2) : boolToZMod2 (zmod2ToBool x) = x := by
-  fin_cases x <;> rfl
-
-private theorem boolToZMod2_injective : Function.Injective boolToZMod2 :=
-  Function.LeftInverse.injective zmod2ToBool_boolToZMod2
-
 /-- Pack a question pair `(x, y) : X × Y` as a dependent tuple `∀ i : Fin 2, twoPlayerAlph X Y i`.
 -/
 private def packTwo {X Y : Type u} (xy : X × Y) : ∀ i : Fin 2, twoPlayerAlph X Y i
@@ -537,29 +555,23 @@ private def packTwo {X Y : Type u} (xy : X × Y) : ∀ i : Fin 2, twoPlayerAlph 
 noncomputable def ofTwoProverXORGame {X Y : Type u} (μ : PMF (X × Y)) (t : X → Y → Bool) :
     KPlayerXORGame 2 2 (twoPlayerAlph X Y) where
   questions := μ.map packTwo
-  target q := boolToZMod2 (t (q 0) (q 1))
+  target q := Cslib.BitString.bitEquiv.symm (t (q 0) (q 1))
 
 theorem value_ofTwoProverXORGame {X Y : Type u}
     (μ : PMF (X × Y)) (t : X → Y → Bool) :
     (ofTwoProverXORGame μ t).value = (TwoProverGame.xorGame μ t).value := by
   apply le_antisymm
   · refine ciSup_le fun f => ?_
-    let ha : X → Bool := fun x => zmod2ToBool (f 0 x)
-    let hb : Y → Bool := fun y => zmod2ToBool (f 1 y)
+    let ha : X → Bool := fun x => Cslib.BitString.bitEquiv (f 0 x)
+    let hb : Y → Bool := fun y => Cslib.BitString.bitEquiv (f 1 y)
     have hwin : (ofTwoProverXORGame μ t).winProb f = (TwoProverGame.xorGame μ t).winProb ha hb := by
       rw [winProb, ofTwoProverXORGame, PMF.toOuterMeasure_map_apply, TwoProverGame.winProb]
       congr 2
       ext ⟨x, y⟩
       simp only [Set.mem_preimage, Set.mem_ofPred_eq, Fin.sum_univ_two, packTwo,
         TwoProverGame.xorGame, ha, hb]
-      constructor
-      · intro h
-        apply boolToZMod2_injective
-        rw [boolToZMod2_xor, boolToZMod2_zmod2ToBool, boolToZMod2_zmod2ToBool]
-        exact h
-      · intro h
-        have h' := congrArg boolToZMod2 h
-        rwa [boolToZMod2_xor, boolToZMod2_zmod2ToBool, boolToZMod2_zmod2ToBool] at h'
+      rw [← Cslib.BitString.bitEquiv.injective.eq_iff, map_add, Bool.add_eq_xor,
+        RingEquiv.apply_symm_apply]
     rw [hwin]
     exact (le_ciSup ⟨1, Set.forall_mem_range.mpr fun hb' =>
         (TwoProverGame.xorGame μ t).winProb_le_one ha hb'⟩ hb).trans
@@ -567,16 +579,15 @@ theorem value_ofTwoProverXORGame {X Y : Type u}
         ciSup_le fun hb' => (TwoProverGame.xorGame μ t).winProb_le_one ha' hb'⟩ ha)
   · refine ciSup_le fun ha => ciSup_le fun hb => ?_
     let f : ∀ i : Fin 2, twoPlayerAlph X Y i → ZMod 2
-      | ⟨0, _⟩ => fun x => boolToZMod2 (ha x)
-      | ⟨1, _⟩ => fun y => boolToZMod2 (hb y)
+      | ⟨0, _⟩ => fun x => Cslib.BitString.bitEquiv.symm (ha x)
+      | ⟨1, _⟩ => fun y => Cslib.BitString.bitEquiv.symm (hb y)
     have hwin : (TwoProverGame.xorGame μ t).winProb ha hb = (ofTwoProverXORGame μ t).winProb f := by
       rw [winProb, ofTwoProverXORGame, PMF.toOuterMeasure_map_apply, TwoProverGame.winProb]
       congr 2
       ext ⟨x, y⟩
       simp only [Set.mem_preimage, Set.mem_ofPred_eq, Fin.sum_univ_two, packTwo,
         TwoProverGame.xorGame, f]
-      rw [← boolToZMod2_xor]
-      exact boolToZMod2_injective.eq_iff.symm
+      rw [← Bool.add_eq_xor, ← map_add, Cslib.BitString.bitEquiv.symm.injective.eq_iff]
     rw [hwin]
     exact (ofTwoProverXORGame μ t).winProb_le_value f
 
@@ -585,8 +596,8 @@ theorem powValue_ofTwoProverXORGame {X Y : Type u} [Finite X] [Finite Y]
     (ofTwoProverXORGame μ t).powValue n = ((TwoProverGame.xorGame μ t).pow n).value := by
   apply le_antisymm
   · refine ciSup_le fun f => ?_
-    let ha : (Fin n → X) → (Fin n → Bool) := fun x r => zmod2ToBool (f 0 x r)
-    let hb : (Fin n → Y) → (Fin n → Bool) := fun y r => zmod2ToBool (f 1 y r)
+    let ha : (Fin n → X) → (Fin n → Bool) := fun x r => Cslib.BitString.bitEquiv (f 0 x r)
+    let hb : (Fin n → Y) → (Fin n → Bool) := fun y r => Cslib.BitString.bitEquiv (f 1 y r)
     have hwin : (ofTwoProverXORGame μ t).powWinProb n f =
         ((TwoProverGame.xorGame μ t).pow n).winProb ha hb := by
       rw [powWinProb, ofTwoProverXORGame, Cslib.Probability.PMF.pi_map,
@@ -597,20 +608,14 @@ theorem powValue_ofTwoProverXORGame {X Y : Type u} [Finite X] [Finite Y]
       simp only [Set.mem_preimage, Set.mem_ofPred_eq, Fin.sum_univ_two, packTwo,
         TwoProverGame.xorGame, ha, hb]
       refine forall_congr' fun r => ?_
-      constructor
-      · intro h
-        apply boolToZMod2_injective
-        rw [boolToZMod2_xor, boolToZMod2_zmod2ToBool, boolToZMod2_zmod2ToBool]
-        exact h
-      · intro h
-        have h' := congrArg boolToZMod2 h
-        rwa [boolToZMod2_xor, boolToZMod2_zmod2ToBool, boolToZMod2_zmod2ToBool] at h'
+      rw [← Cslib.BitString.bitEquiv.injective.eq_iff, map_add, Bool.add_eq_xor,
+        RingEquiv.apply_symm_apply]
     rw [hwin]
     exact ((TwoProverGame.xorGame μ t).pow n).winProb_le_value ha hb
   · refine ciSup_le fun ha => ciSup_le fun hb => ?_
     let f : ∀ i : Fin 2, (Fin n → twoPlayerAlph X Y i) → (Fin n → ZMod 2)
-      | ⟨0, _⟩ => fun x r => boolToZMod2 (ha x r)
-      | ⟨1, _⟩ => fun y r => boolToZMod2 (hb y r)
+      | ⟨0, _⟩ => fun x r => Cslib.BitString.bitEquiv.symm (ha x r)
+      | ⟨1, _⟩ => fun y r => Cslib.BitString.bitEquiv.symm (hb y r)
     have hwin : ((TwoProverGame.xorGame μ t).pow n).winProb ha hb =
         (ofTwoProverXORGame μ t).powWinProb n f := by
       rw [powWinProb, ofTwoProverXORGame, Cslib.Probability.PMF.pi_map,
@@ -621,8 +626,7 @@ theorem powValue_ofTwoProverXORGame {X Y : Type u} [Finite X] [Finite Y]
       simp only [Set.mem_preimage, Set.mem_ofPred_eq, Fin.sum_univ_two, packTwo,
         TwoProverGame.xorGame, f]
       refine forall_congr' fun r => ?_
-      rw [← boolToZMod2_xor]
-      exact boolToZMod2_injective.eq_iff.symm
+      rw [← Bool.add_eq_xor, ← map_add, Cslib.BitString.bitEquiv.symm.injective.eq_iff]
     rw [hwin]
     exact (ofTwoProverXORGame μ t).powWinProb_le_powValue n f
 

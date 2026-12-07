@@ -46,8 +46,8 @@ Wigderson (KRW) program for separating `P` from `NC¹`, reusing canonical
      `tableFn n T' y = false`) to output `j : Fin n` with `DiffersAt x y j` whenever `T = T'`.
      We prove `n - Nat.clog 2 (3 * n) ≤ CC(MuxRel n) ≤ n - 1 + Nat.clog 2 n` (for `n ≥ M₀`).
    * `KWMuxCompose f n` composes `KW_f` with `MuxRel n` under a shared `n`-bit truth table `T`,
-     bounded above by `formulaDepth (sharedMuxCompose f n)` and bounded below by the elementary
-     envelope `max (formulaDepth f) (CC(MuxRel n))` via direct outer/inner embeddings.
+     bounded above by `formulaDepth (sharedMuxCompose f n)` and bounded below by both
+     `formulaDepth f` and `CC(MuxRel n)` via direct outer/inner embeddings.
    * Constructing an explicit multi-tape polynomial-time language `muxIterLang ∈ P encBits`
      evaluating `k`-fold `sharedMuxCompose`, we prove Meir's completeness theorem:
      `WeakMuxKRWConjecture → ∃ L ∈ P encBits, L ∉ NC 1`.
@@ -117,11 +117,11 @@ bound in `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`).
   `Cslib.Communication.ecomplexity_kwMuxCompose_le_formulaDepth_sharedMuxCompose`,
   `Cslib.Communication.formulaDepth_le_ecomplexity_kwMuxCompose`,
   `Cslib.Communication.ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective`,
-  `Cslib.Communication.max_formulaDepth_muxRel_le_ecomplexity_kwMuxCompose`,
   `Cslib.Communication.muxIterLang_mem_P`,
+  `Cslib.Communication.muxIterLang_notMem_NC_one_of_weakMuxKRW`,
   `Cslib.Communication.exists_mem_P_notMem_NC_one_of_weakMuxKRW`: tight multiplexor bounds,
-  elementary `max(D(f), CC(MuxRel n))` composition envelope, and Meir's completeness reduction
-  to `P ⊄ NC¹` [Meir2020].
+  elementary outer/inner composition lower bounds, and Meir's completeness reduction to `P ⊄ NC¹`
+  [Meir2020].
 * `Cslib.Communication.hdSilentComplexity_le_ecomplexity`,
   `Cslib.Communication.ecomplexity_le_three_mul_hdSilentComplexity`,
   `Cslib.Communication.exists_mem_P_notMem_NC_one_of_weakHDSilentKRW`,
@@ -134,11 +134,13 @@ bound in `Cslib.Communication.Nondeterministic.clog_card_le_coverNumberFun_ne`).
   `Cslib.Communication.formulaDepth_le_formulaDepth_xorComposeFn`,
   `Cslib.Communication.ecomplexity_xorKWCompose_eq_formulaDepth_xorComposeFn`,
   `Cslib.Communication.iterXorKrwLang_mem_P`,
+  `Cslib.Communication.iterXorKrwLang_notMem_NC_one_of_weakXORKRW`,
   `Cslib.Communication.exists_mem_P_notMem_NC_one_of_weakXORKRW`,
   `Cslib.Communication.ecomplexity_urXorFuncCompose_le_krwURFuncCompose`: XOR-shift depth
   invariance, unshared `f ⊞ g` KW equivalence, `WeakXORKRWConjecture → P ⊄ NC¹`, and
   `U_n ⊞ KW_g` reduction to `U_n ⋄_{KRW} KW_G` [MihajlinSmal2021].
-* `Cslib.Communication.one_le_of_krwConjecture_witness`: unconditional `c ≥ 1` lower bound on
+* `Cslib.Communication.parity_three_five_formulaDepth_slack`,
+  `Cslib.Communication.one_le_of_krwConjecture_witness`: unconditional `c ≥ 1` lower bound on
   `KRWConjecture`'s additive slack.
 
 ## References
@@ -159,12 +161,6 @@ namespace Cslib.Communication
 open Finset Cslib.BitString Cslib.BooleanFunction Cslib.Circuits.Boolean Cslib.Complexity
 open Turing.MultiTapeTM
 open scoped Cslib.Circuits
-
-private theorem depthWith_binaryCost_const_eq_zero {m : ℕ} (b : Bool) :
-    (Cslib.Circuits.Formula.const (n := m) b :
-      Cslib.Circuits.Formula Cslib.Circuits.Boolean.signature m).depthWith binaryCost = 0 := by
-  simp only [Cslib.Circuits.Formula.const, Cslib.Circuits.Formula.depthWith_gate,
-    binaryCost_const, Finset.univ_eq_empty, Finset.sup_empty, Nat.bot_eq_zero, add_zero]
 
 private theorem formulaDepth_le_of_literal_sub {n m : ℕ} {f : BooleanFunction m}
     {g : BooleanFunction n}
@@ -536,20 +532,6 @@ theorem ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective {m n : ℕ}
     exact (differsAt_iff.mp hres) (congrFun hsame out.2)
   simpa only [embedWith, hi0, ↓reduceIte] using hres
 
-/-- **Elementary outer/inner envelope for `KWMuxCompose f n`**: combining
-`formulaDepth_le_ecomplexity_kwMuxCompose` and
-`ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective` yields
-`max (formulaDepth f) (CC(MuxRel n)) ≤ CC(KWMuxCompose f n)` for all `n : ℕ` and
-surjective `f : BooleanFunction m`. (Together with `exists_sub_clog_le_ecomplexity_muxRel`, this
-elementary envelope already dominates `D(f) / 4 + 2 * s - O(1)` at `n = 2 ^ s` with no
-parity-shrinkage input.) -/
-theorem max_formulaDepth_muxRel_le_ecomplexity_kwMuxCompose {m n : ℕ}
-    {f : BooleanFunction m} (hf : Function.Surjective f) :
-    max (formulaDepth f : ℕ∞) (Protocol.ecomplexity (MuxRel n) Set.univ Set.univ) ≤
-      Protocol.ecomplexity (KWMuxCompose f n) Set.univ Set.univ :=
-  max_le (formulaDepth_le_ecomplexity_kwMuxCompose f)
-    (ecomplexity_muxRel_le_ecomplexity_kwMuxCompose_of_surjective hf)
-
 /-- **Weak multiplexor KRW composition conjecture** [Meir2020]: there exist `ε > 0` and `c : ℝ`
 such that for all surjective `f : BooleanFunction m` (`1 ≤ m`) and `1 ≤ n`,
 `formulaDepth f + ε * n ≤ CC(KW_f ⋄_{KRW} MuxRel n) + c`.
@@ -879,9 +861,9 @@ private theorem formulaDepth_muxIterFn_le_muxIterSlice {n : ℕ} (hn : 16 ≤ n)
     (fun i : Fin n => if h1 : i.val < muxIterArity m k then
       Cslib.Circuits.Formula.input ⟨i.val, h1⟩ else Cslib.Circuits.Formula.const false)
     (fun i => by
-      split_ifs
-      · exact rfl
-      · exact depthWith_binaryCost_const_eq_zero false)
+      split_ifs <;>
+        simp only [Cslib.Circuits.Formula.depthWith_input, Cslib.Circuits.Formula.depthWith_const,
+          binaryCost_const])
     fun x => ?_
   simp only [muxIterSlice, hn, ↓reduceDIte]
   congr 1; funext i
@@ -1966,9 +1948,9 @@ theorem formulaDepth_le_formulaDepth_xorComposeFn {d m : ℕ} (f : BooleanFuncti
   refine formulaDepth_le_of_literal_sub sub
     (fun k => by
       dsimp only [sub]
-      split_ifs
-      · exact rfl
-      · exact depthWith_binaryCost_const_eq_zero false)
+      split_ifs <;>
+        simp only [Cslib.Circuits.Formula.depthWith_input, Cslib.Circuits.Formula.depthWith_const,
+          binaryCost_const])
     fun w => ?_
   dsimp only [xorComposeFn, xorBlockCompose]
   congr 1; funext k
@@ -2191,36 +2173,6 @@ reads `k` independent `(2 ^ m * m)`-bit vector truth tables `T_0, ..., T_{k-1}` 
 @[expose] def iterXorKrwLang : Language Bool :=
   Language.ofSlices iterXorKrwSlice
 
-private theorem flatten_ofFn_ofFn :
-    ∀ {d m : ℕ} (F : Fin d → BitString m),
-      (List.ofFn fun i : Fin d => List.ofFn (F i)).flatten = List.ofFn (blocksEquiv.symm F)
-  | 0, _, _ => by
-      simp only [List.ofFn_zero, List.flatten_nil, zero_mul]
-  | d + 1, m, F => by
-      rw [List.ofFn_succ, List.flatten_cons, flatten_ofFn_ofFn (fun i => F i.succ)]
-      have hdm : (d + 1) * m = m + d * m := by ring
-      refine List.ext_getElem ?_ fun p hp _ => ?_
-      · simp only [List.length_append, List.length_ofFn, hdm]
-      · simp only [List.length_append, List.length_ofFn] at hp
-        simp only [List.getElem_ofFn, blocksEquiv_symm_apply]
-        by_cases hpm : p < m
-        · rw [List.getElem_append_left (by rw [List.length_ofFn]; exact hpm)]
-          simp only [List.getElem_ofFn]
-          have hpair : finProdFinEquiv.symm (⟨p, by omega⟩ : Fin ((d + 1) * m)) = (0, ⟨p, hpm⟩) :=
-            finProdFinEquiv.symm_apply_eq.mpr (Fin.ext (by
-              simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_zero, mul_zero, add_zero]))
-          rw [hpair]
-        · rw [List.getElem_append_right (by rw [List.length_ofFn]; omega)]
-          simp only [List.length_ofFn, List.getElem_ofFn, blocksEquiv_symm_apply]
-          let q := finProdFinEquiv.symm (⟨p - m, by omega⟩ : Fin (d * m))
-          have hq : q.2.val + m * q.1.val = p - m :=
-            congrArg Fin.val (finProdFinEquiv.apply_symm_apply (⟨p - m, by omega⟩ : Fin (d * m)))
-          have hpair : finProdFinEquiv.symm (⟨p, by omega⟩ : Fin ((d + 1) * m)) = (q.1.succ, q.2) :=
-            finProdFinEquiv.symm_apply_eq.mpr (Fin.ext (by
-              simp only [finProdFinEquiv, Equiv.coe_fn_mk, Fin.val_succ, mul_add, mul_one]
-              omega))
-          rw [hpair]
-
 /-- One bottom-up unshared XOR-composition evaluation step on `(tablesRem, cur)`: pops the front
 `(twoPowM * m)`-bit vector truth table `tbl`, evaluates it on every `m`-bit block of the second
 half `right` of `cur`, flattens the resulting `m`-bit vectors, and XORs them with the first half
@@ -2335,7 +2287,7 @@ private theorem xorKrwListStep_ofFn {m j : ℕ} (hm : 0 < m) (T : BitString (2 ^
     rw [show ((fun row => ((List.ofFn T).drop (boundedBinaryValue (2 ^ m) row * m)).take m) ∘
         fun i : Fin (2 ^ j) => List.ofFn (BitString.block Y i)) =
         fun i : Fin (2 ^ j) => List.ofFn (vecTableFn m T (BitString.block Y i)) from hfn]
-    exact flatten_ofFn_ofFn _
+    exact (BitString.ofFn_blocksEquiv_symm _).symm
   rw [hflat]
   refine List.ext_getElem ?_ fun p hp _ => ?_
   · simp only [List.length_zipWith, List.length_ofFn, min_self]
@@ -2382,7 +2334,7 @@ private theorem iterXorKrwSlice_ofList (w : List Bool) :
     have hT : w.take (k * (2 ^ m * m)) =
         (List.ofFn fun r : Fin k => List.ofFn (BitString.block
           (fun i : Fin (k * (2 ^ m * m)) => ofList w.length w ⟨i.val, by omega⟩) r)).flatten := by
-      rw [hTflat, flatten_ofFn_ofFn, blocksEquiv_symm_block]
+      rw [hTflat, ← BitString.ofFn_blocksEquiv_symm, blocksEquiv_symm_block]
     have hx := drop_take_ofList_eq_ofFn w (off := k * (2 ^ m * m)) (len := 2 ^ k * m) hb
     rw [hT, hx, iterate_xorKrwListStep_ofFn hmpos k]
   · simp only [iterXorKrwSlice, hn, ↓reduceDIte, ↓reduceIte]
@@ -2497,10 +2449,9 @@ private theorem formulaDepth_iterXorFn_le_iterXorKrwSlice {n : ℕ} (hn : 4096 �
     else Cslib.Circuits.Formula.const false
   refine formulaDepth_le_of_literal_sub s
     (fun i => by
-      dsimp only [s]; split_ifs
-      · exact depthWith_binaryCost_const_eq_zero _
-      · exact rfl
-      · exact depthWith_binaryCost_const_eq_zero _)
+      dsimp only [s]; split_ifs <;>
+        simp only [Cslib.Circuits.Formula.depthWith_input, Cslib.Circuits.Formula.depthWith_const,
+          binaryCost_const])
     fun x => ?_
   simp only [iterXorKrwSlice, hn, ↓reduceDIte]
   have hT : (fun i : Fin (k * (2 ^ m * m)) => (s ⟨i.val, by omega⟩).eval
