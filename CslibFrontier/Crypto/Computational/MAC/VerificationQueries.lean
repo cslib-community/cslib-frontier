@@ -82,6 +82,8 @@ Only a valid verification on a message absent from the signing log earns a win.
   n)`.
 * `Cslib.Crypto.MACScheme.succProbability_eufCmaVqGame_le_sufCmaVqGame`: message freshness
   gives at most the success probability of pair freshness for the same word adversary.
+* `Cslib.Crypto.MACScheme.eval_sufCmaVqGame_eq_eufCmaVqGame_of_unique_tag`: the two
+  word games have the same win law when each admissible message has a unique valid tag.
 * `Cslib.Crypto.isOraclePPT_sufToVqForger`, `Cslib.Crypto.MACScheme.SUFCMAVq.sufCma`: Attack Game
   6.2 security implies `SUFCMA`.
 * `Cslib.Crypto.MACScheme.isOraclePPT_vqToSufForger`,
@@ -101,8 +103,8 @@ Only a valid verification on a message absent from the signing log earns a win.
 ## References
 
 * [D. Boneh, V. Shoup, *A Graduate Course in Applied Cryptography*, Version 0.6][BonehShoup2023],
-  Section 6.2 (Attack Game 6.2 and Theorem 6.1, pp. 220–223) and Section 6.14 (Exercise 6.2,
-  p. 246).
+  Section 6.2 (Attack Game 6.2 and Theorem 6.1, pp. 220–223) and Section 6.14
+  (Exercises 6.2 and 6.7, pp. 246 and 248).
 -/
 
 public section
@@ -817,6 +819,23 @@ private theorem signer_restrict_verify (M : MACScheme) (n : ℕ)
   split_ifs at hprog with hlen
   obtain rfl := Option.some.inj hprog
   simp [hlen, M.verify_sign n sk hsk msg (beq_iff_eq.mp hlen) tag htag]
+
+/-- If each in-domain message has at most one valid tag under a sampled key at `n`,
+the pair-fresh and message-fresh word verification games have the same win distribution.
+An accepted tag then agrees with every tag returned earlier for its message. -/
+theorem eval_sufCmaVqGame_eq_eufCmaVqGame_of_unique_tag (M : MACScheme)
+    (adversary : VqForger) (n : ℕ)
+    (huniq : ∀ sk ∈ (M.keyGen n).eval.support, ∀ msg, msg.length = M.msgLen n →
+      ∀ tag tag', M.verify sk msg tag = true → M.verify sk msg tag' = true → tag = tag') :
+    (M.sufCmaVqGame adversary n).eval = (M.eufCmaVqGame adversary n).eval := by
+  rw [M.sufCmaVqGame_eq_vqForgeExperiment, eufCmaVqGame]
+  apply eval_vqForgeExperiment_eq_freshMessage_of_unique
+  rintro ⟨⟨⟩, sk⟩ hkeys msg tag htag log program hprog tag' hreply
+  have htag' := signer_restrict_verify M n ((), sk) hkeys log msg program hprog tag' hreply
+  simp only [ProbComp.eval_map, PMF.mem_support_map_iff, Prod.mk.injEq, true_and] at hkeys
+  obtain ⟨sk, hsk, rfl⟩ := hkeys
+  simp only [Bool.and_eq_true, beq_iff_eq] at htag htag'
+  exact huniq sk hsk msg htag.1 tag' tag htag'.2 htag.2
 
 /-- **Theorem 6.1, quantitative fair-coin loss bound** ([BonehShoup2023], Section 6.2, Theorem 6.1,
 pp. 221–223): when `tagBound n` bounds honest tag lengths on `M.msgLen n`-bit messages and

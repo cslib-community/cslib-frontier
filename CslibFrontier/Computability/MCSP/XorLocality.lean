@@ -75,11 +75,11 @@ private theorem ncard_setOf_ofFn_mem_yesSet_le (s : ℕ → ℕ) (N : ℕ) :
 
 The source states this for the promise problem `MCSP[2 ^ (n ^ (1/3)), 2 ^ (n ^ (2/3))]` with
 `N = 2 ^ n`: for any `ε > 0`, Formula-XOR circuits of size `N ^ 1.01` whose oracle gates have
-fan-in at most `N ^ ε` and sit right above the parity leaves. Take `s n = ⌊2 ^ (n ^ (1/3))⌋`,
-shrink the set of no-instances (`OracleModel.LocalClass.anti`), and read the conjunction as a
-formula (`Cslib.Circuits.Boolean.LocalAndXorClass.localXorFormulaClass`). Here one family of
-formulas and one oracle language serve every `ε`. The arguments of an oracle gate are parities and
-constants, and no bound on the complexity of the oracle is claimed. -/
+fan-in at most `N ^ ε` and sit right above the parity leaves. In the library's De Morgan basis for
+MCSP, take `s n = ⌊2 ^ (n ^ (1/3))⌋` and shrink the no-instances (`OracleModel.LocalClass.anti`).
+Use `Cslib.Circuits.Boolean.LocalAndXorClass.localXorFormulaClass` to read the conjunction as a
+formula. One family of formulas and one oracle language serve every `ε`, with the stated bounds
+at all sufficiently large lengths. The arguments of an oracle gate are parities and constants. -/
 theorem localAndXorClass_yesSet {s : ℕ → ℕ} (hs : SubexponentiallyBounded s) :
     ∃ ℓ S : ℕ → ℕ, (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (ℓ N : ℝ) ≤ (N : ℝ) ^ ε) ∧
       (∀ ε : ℝ, 0 < ε → ∀ᶠ N : ℕ in atTop, (S N : ℝ) ≤ (N : ℝ) ^ (1 + ε)) ∧
