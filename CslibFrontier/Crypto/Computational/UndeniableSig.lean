@@ -14,24 +14,18 @@ public import CslibFrontier.Crypto.Computational.DiffieHellman.MultiDDH
 public import CslibFrontier.Crypto.Computational.SchnorrProtocol
 public import CslibFrontier.Crypto.Game.Repeat
 public import CslibFrontier.Crypto.Protocols.UndeniableSig
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.BinaryDiv
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Plain
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.WordsRoundTrip
 import CslibFrontier.Computability.Probabilistic.PPT.Capture
-import CslibFrontier.Computability.Probabilistic.Repeat
 import CslibFrontier.Crypto.Computational.DiffieHellman.Order
 import CslibFrontier.Crypto.Computational.DiffieHellman.SampleExp
 import CslibFrontier.Crypto.Game.Order
 import CslibFrontier.Crypto.Negligible.Basic
 import CslibFrontier.Languages.Probabilistic.Norm
-import CslibFrontier.Probability.PMF
 import CslibFrontier.Probability.PMF.Bind
-import CslibFrontier.Probability.PMF.Bool
-import CslibFrontier.Probability.PMF.Uniform
-import CslibFrontier.Probability.PMF.UniformPoint
 import CslibFrontier.Tactic.GameHop
 import CslibFrontier.Tactic.Negligible
 import CslibFrontier.Tactic.PPT
@@ -72,7 +66,8 @@ oracle:
 ## Main definitions
 
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.WordChallenge`, `WordConfirmInput`,
-  `WordDisavowInput`, `WordBatchInvisNoOracleInput`: encoded records via `enc_structure`.
+  `WordDisavowInput`, `WordCDHInstance`, `WordForgeOutput`, `WordConfirmRespondInput`,
+  `WordBatchInvisNoOracleInput`: encoded records via `enc_structure`.
 * `Cslib.Crypto.DecodablePrimeOrderGroupFamily.undeniableSampleElem`, `undeniableSignWord`,
   `undeniableConfirmChallenge`, `undeniableConfirmCheck`, `undeniableDisavowCheck`: word-level
   algorithms.
@@ -182,6 +177,42 @@ enc_structure encWordDisavowInput (F : DecodablePrimeOrderGroupFamily) : WordDis
   ch₁aBits : encBits, ch₁bBits : encBits, resp₁Word : encBits,
   ch₂aBits : encBits, ch₂bBits : encBits, resp₂Word : encBits
 
+/-- Public CDH-shaped challenge `(groupParameters, pkWord, msgWord)` given to stage 1 of a
+word-level no-oracle undeniable signature confirmation forger. -/
+structure WordCDHInstance (F : DecodablePrimeOrderGroupFamily) where
+  /-- Public group parameters. -/
+  groupParameters : F.Desc
+  /-- Encoded public key `pk`. -/
+  pkWord : List Bool
+  /-- Encoded target message `m`. -/
+  msgWord : List Bool
+
+/-- `enc_structure` encoding of `WordCDHInstance`, matching `encWordCDHInput`'s tail layout. -/
+enc_structure encWordCDHInstance (F : DecodablePrimeOrderGroupFamily) : WordCDHInstance F where
+  groupParameters : F.encDesc, pkWord : encBits, msgWord : encBits
+
+/-- Stage-1 output `(sigWord, stateWord)` of a word-level confirmation forger. -/
+structure WordForgeOutput where
+  /-- Candidate forged signature word `z`. -/
+  sigWord : List Bool
+  /-- Saved adversary state passed to stage 2. -/
+  stateWord : List Bool
+
+/-- `enc_structure` encoding of `WordForgeOutput`. -/
+enc_structure encWordForgeOutput : WordForgeOutput where
+  sigWord : encBits, stateWord : encBits
+
+/-- Stage-2 input `(stateWord, challengeWord)` to a word-level confirmation forger. -/
+structure WordConfirmRespondInput where
+  /-- Saved adversary state from stage 1. -/
+  stateWord : List Bool
+  /-- Encoded confirmation challenge group element. -/
+  challengeWord : List Bool
+
+/-- `enc_structure` encoding of `WordConfirmRespondInput`. -/
+enc_structure encWordConfirmRespondInput : WordConfirmRespondInput where
+  stateWord : encBits, challengeWord : encBits
+
 /-- Input to a word-level single-key, no-oracle, random-message batch invisibility distinguisher. -/
 structure WordBatchInvisNoOracleInput (F : DecodablePrimeOrderGroupFamily) where
   /-- Unary security parameter. -/
@@ -225,17 +256,7 @@ returns `some (x • m)` (`none` on malformed message words, avoiding collision 
       (fun p : F.Desc × List Bool × List Bool => F.undeniableSignWord p.1 p.2.1 p.2.2)
       (encProd F.encDesc (encProd encBits encBits)) (encSilentOption encBits) := by
   unfold undeniableSignWord
-  have h1 : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.1)
-      (encProd F.encDesc (encProd encBits encBits)) F.encDesc := by fun_prop
-  have h2 : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.2.1)
-      (encProd F.encDesc (encProd encBits encBits)) encBits := by fun_prop
-  have h3 : ComputableInPolyTime (fun p : F.Desc × List Bool × List Bool => p.2.2)
-      (encProd F.encDesc (encProd encBits encBits)) encBits := by fun_prop
-  exact (F.computableInPolyTime_isElem.comp (h1.prod h3)).ite
-    ((ComputableInPolyTime.optionSome encBits).comp
-      (F.toPrimeOrderGroupFamily.computableInPolyTime_smul_comp h1
-        (Decoder.nat.computableInPolyTime.comp h2) h3))
-    (ComputableInPolyTime.const none)
+  fun_prop
 
 /-- On a canonical scalar `x` and canonical message `m`, `undeniableSignWord` computes the encoded
 Chaum–van Antwerpen signature `sign x m = x • m`. -/
@@ -321,12 +342,9 @@ non-canonical `sigWord` cannot be disavowed), rejects expected confirmation resp
   have hcons :
       a₂ • d₁ + (a₁ * b₂) • pk = a₁ • d₂ + (a₂ * b₁) • pk ↔
         Consistent pk a₁ b₁ a₂ b₂ d₁ d₂ := by
-    rw [Consistent, ← sub_eq_zero (b := a₁ • d₂ + (a₂ * b₁) • pk)]
-    have halg :
-        (a₂ • d₁ + (a₁ * b₂) • pk) - (a₁ • d₂ + (a₂ * b₁) • pk) =
-          a₂ • (d₁ - b₁ • pk) - a₁ • (d₂ - b₂ • pk) := by
-      module
-    rw [halg]
+    rw [Consistent, ← sub_eq_zero (b := a₁ • d₂ + (a₂ * b₁) • pk),
+      show (a₂ • d₁ + (a₁ * b₂) • pk) - (a₁ • d₂ + (a₂ * b₁) • pk) =
+        a₂ • (d₁ - b₁ • pk) - a₁ • (d₂ - b₂ • pk) by module]
     exact sub_eq_zero
   rw [Bool.eq_iff_iff, decide_eq_true_eq]
   simp only [undeniableDisavowCheck, F.isElem_encode, Bool.true_and, Bool.and_eq_true,
@@ -335,15 +353,33 @@ non-canonical `sigWord` cannot be disavowed), rejects expected confirmation resp
     Protocols.UndeniableSig.challenge, bne_iff_ne, beq_iff_eq, ne_eq,
     (F.encode_injective d).eq_iff, Disavows, hcons, and_assoc]
 
-private theorem encScalar_natCast_eq_bits (d : F.Desc) (a : ℕ) :
-    (a % F.order d).bits = F.encScalar d (a : ZMod (F.order d)) := by
-  simp [PrimeOrderGroupFamily.encScalar, ZMod.val_natCast]
+/-! ### Output laws of the word-level samplers -/
 
-private theorem encode_challenge_eq (d : F.Desc) (m : F.Carrier d) (a b : ℕ) :
-    F.add (d, F.smul (d, a, F.encode d m), F.smul (d, b, F.encode d (F.generator d))) =
-      F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m
-        (a : ZMod (F.order d)) (b : ZMod (F.order d))) := by
-  simp only [F.smul_encode, F.add_encode, Protocols.UndeniableSig.challenge]
+private theorem eval_undeniableSampleElem (n : ℕ) (d : F.Desc) :
+    ProbComp.eval (F.undeniableSampleElem n d) =
+      (ProbComp.eval (F.sampleExp n d)).map fun y =>
+        F.encode d ((y : ZMod (F.order d)) • F.generator d) := by
+  simp only [undeniableSampleElem, pmf_norm, F.smul_encode, ← PMF.bind_pure_comp]
+
+private theorem eval_undeniableConfirmChallenge (n : ℕ) (d : F.Desc) (m : F.Carrier d) :
+    ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m)) =
+      (ProbComp.eval (F.sampleExp n d)).bind fun a =>
+        (ProbComp.eval (F.sampleExp n d)).map fun b =>
+          WordChallenge.mk
+            (F.encScalar d (a : ZMod (F.order d)))
+            (F.encScalar d (b : ZMod (F.order d)))
+            (F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m
+              (a : ZMod (F.order d)) (b : ZMod (F.order d)))) := by
+  simp only [undeniableConfirmChallenge, pmf_norm, ← PMF.bind_pure_comp,
+    PrimeOrderGroupFamily.encScalar, Function.Embedding.coeFn_mk, Turing.MultiTapeTM.encNat_apply,
+    ZMod.val_natCast, F.smul_encode, F.add_encode, Protocols.UndeniableSig.challenge]
+
+private theorem succProbability_le_inv_order (d : F.Desc) {g : Game}
+    (h : g true ≤ (F.order d : ℝ≥0∞)⁻¹) :
+    Game.succProbability g ≤ (F.order d : ℝ≥0)⁻¹ := by
+  rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv]
+  exact ENNReal.toNNReal_mono
+    (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) h
 
 /-- Completeness of challenge-response confirmation on supported keys from `schnorrSigKeyGen`,
 canonical messages, and honest `undeniableSignWord` signatures and replies. -/
@@ -360,28 +396,13 @@ theorem undeniableConfirm_complete (n : ℕ) (d : F.Desc) {pkW skW : List Bool}
   simp only [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, PMF.mem_support_map_iff] at hkey
   obtain ⟨α, _, hα⟩ := hkey
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj hα
-  have hcongr :
-      (ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))).bind (fun ch =>
-        PMF.pure <|
-          match F.undeniableSignWord d (F.encScalar d α) (F.encode d m),
-              F.undeniableSignWord d (F.encScalar d α) ch.challengeWord with
-          | some zW, some respW =>
-              F.undeniableConfirmCheck ⟨d, F.encode d (α • F.generator d), zW,
-                ch.aBits, ch.bBits, respW⟩
-          | _, _ => false) =
-      (ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))).bind fun _ =>
-        PMF.pure true := by
-    refine PMF.bind_congr_on_support _ _ _ fun ch hch => ?_
-    simp only [undeniableConfirmChallenge, ProbComp.eval_bind, ProbComp.eval_pure,
-      PMF.mem_support_bind_iff, PMF.mem_support_pure_iff] at hch
-    obtain ⟨a, _, b, _, rfl⟩ := hch
-    rw [undeniableSignWord_encode, F.encode_challenge_eq d m a b, undeniableSignWord_encode]
-    dsimp only
-    rw [F.encScalar_natCast_eq_bits d a, F.encScalar_natCast_eq_bits d b,
-      undeniableConfirmCheck_encode, decide_eq_true (by
-        simp only [Protocols.UndeniableSig.challenge, sign]; module)]
-  exact (congrArg (fun p : PMF Bool => p true)
-    (hcongr.trans (PMF.bind_const _ _))).trans (PMF.pure_apply_self true)
+  have hmatch (a b : ZMod (F.order d)) :
+      sign α (Protocols.UndeniableSig.challenge (F.generator d) m a b) =
+        Protocols.UndeniableSig.challenge (α • F.generator d) (sign α m) a b := by
+    simp only [Protocols.UndeniableSig.challenge, sign]
+    module
+  simp only [F.eval_undeniableConfirmChallenge, pmf_norm, undeniableSignWord_encode,
+    undeniableConfirmCheck_encode, hmatch, decide_true, PMF.bind_const, PMF.pure_apply_self]
 
 /-! ### Confirmation soundness against arbitrary cheating signers -/
 
@@ -390,77 +411,12 @@ the verifier samples `ch ← undeniableConfirmChallenge n d (encode d m)` and te
 response satisfies `undeniableConfirmCheck`. -/
 @[expose] noncomputable def undeniableConfirmSoundGame (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     (x : ZMod (F.order d)) (zW : List Bool) (D : F.Desc × List Bool → ProbComp (List Bool)) :
-    Game := do
-  let ch ← ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))
-  let respW ← ProbComp.eval (D (d, ch.challengeWord))
-  return F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
-    ch.aBits, ch.bBits, respW⟩
-
-private theorem undeniableConfirmSound_ideal_le (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d)) {zW : List Bool} (hz : zW ≠ F.encode d (sign x m))
-    (D : F.Desc × List Bool → ProbComp (List Bool)) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (ProbComp.eval (D (d, F.encode d
-          (Protocols.UndeniableSig.challenge (F.generator d) m a b)))).map fun respW =>
-          F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
-            F.encScalar d a, F.encScalar d b, respW⟩) true ≤
-      (F.order d : ℝ≥0∞)⁻¹ := by
-  by_cases helem : F.isElem (d, zW) = true
-  · obtain ⟨z, _, rfl⟩ := F.exists_decode_eq_some_of_isElem helem
-    have hz' : z ≠ sign x m := fun h => hz (congrArg (F.encode d) h)
-    obtain ⟨μ, rfl⟩ := F.smul_generator_surjective d m
-    have hcongr (a b : ZMod (F.order d)) (respW : List Bool) :
-        F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), F.encode d z,
-            F.encScalar d a, F.encScalar d b, respW⟩ =
-          match F.decode d respW with
-          | some y => decide (y = Protocols.UndeniableSig.challenge (x • F.generator d) z a b)
-          | none => false := by
-      cases hdec : F.decode d respW with
-      | none =>
-          simp [undeniableConfirmCheck, DecodablePrimeOrderGroupFamily.isElem, hdec]
-      | some y =>
-          rw [F.encode_eq_of_decode_eq_some hdec, undeniableConfirmCheck_encode]
-    have hstep (a b : ZMod (F.order d)) :
-        (ProbComp.eval (D (d, F.encode d
-          (Protocols.UndeniableSig.challenge (F.generator d) (μ • F.generator d) a b)))).map
-            (fun respW => F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d),
-              F.encode d z, F.encScalar d a, F.encScalar d b, respW⟩) =
-        ((ProbComp.eval (D (d, F.encode d
-          (Protocols.UndeniableSig.challenge (F.generator d) (μ • F.generator d) a b)))).map
-            (F.decode d)).map fun r =>
-          match r with
-          | some y => decide (y = Protocols.UndeniableSig.challenge (x • F.generator d) z a b)
-          | none => false := by
-      rw [PMF.map_comp]
-      exact congrArg (fun f => PMF.map f _) (funext (hcongr a b))
-    simp only [hstep]
-    refine le_trans (le_of_eq ?_)
-      (Protocols.UndeniableSig.bind_decide_challenge_pmf_le (F.generator d) μ x hz'
-        fun c => (ProbComp.eval (D (d, F.encode d c))).map (F.decode d))
-    congr 1; congr 1; funext a; congr 1; funext b; congr 1; funext r
-    cases r <;> simp
-  · have hfalse : F.isElem (d, zW) = false := Bool.eq_false_iff.mpr helem
-    simp [undeniableConfirmCheck, hfalse]
-
-private theorem undeniableConfirmSoundGame_eq_sampleExp (n : ℕ) (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d)) (zW : List Bool) (D : F.Desc × List Bool → ProbComp (List Bool)) :
-    F.undeniableConfirmSoundGame n d m x zW D =
-      (ProbComp.eval (F.sampleExp n d)).bind fun a =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun b =>
-          (ProbComp.eval (D (d, F.encode d
-            (Protocols.UndeniableSig.challenge (F.generator d) m
-              (a : ZMod (F.order d)) (b : ZMod (F.order d)))))).map fun respW =>
-            F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
-              F.encScalar d (a : ZMod (F.order d)), F.encScalar d (b : ZMod (F.order d)),
-              respW⟩ := by
-  simp only [undeniableConfirmSoundGame, undeniableConfirmChallenge, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind]
-  refine congrArg _ (funext fun a => congrArg _ (funext fun b => ?_))
-  rw [F.encScalar_natCast_eq_bits d a, F.encScalar_natCast_eq_bits d b,
-    F.encode_challenge_eq d m a b]
-  rfl
+    Game :=
+  ProbComp.eval do
+    let ch ← F.undeniableConfirmChallenge n d (F.encode d m)
+    let respW ← D (d, ch.challengeWord)
+    return F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
+      ch.aBits, ch.bBits, respW⟩
 
 /-- For any canonical message `m`, key `x`, forged candidate `zW ≠ encode d (sign x m)`, and any
 (even computationally unbounded) signer `D`, one confirmation round accepts with probability at most
@@ -470,25 +426,40 @@ theorem succProbability_undeniableConfirmSound_le (n : ℕ) (d : F.Desc) (m : F.
     (D : F.Desc × List Bool → ProbComp (List Bool)) :
     Game.succProbability (F.undeniableConfirmSoundGame n d m x zW D) ≤
       (F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n := by
+  let step (a b : ZMod (F.order d)) : Game :=
+    (ProbComp.eval (D (d, F.encode d
+      (Protocols.UndeniableSig.challenge (F.generator d) m a b)))).map fun respW =>
+      F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
+        F.encScalar d a, F.encScalar d b, respW⟩
   let exactGame : Game :=
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b =>
-        (ProbComp.eval (D (d, F.encode d
-          (Protocols.UndeniableSig.challenge (F.generator d) m a b)))).map fun respW =>
-          F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
-            F.encScalar d a, F.encScalar d b, respW⟩
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b => step a b
   have hadv : Game.advantage (F.undeniableConfirmSoundGame n d m x zW D) exactGame ≤ 2 / 2 ^ n := by
-    rw [F.undeniableConfirmSoundGame_eq_sampleExp]
-    exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d
-      (fun a b => (ProbComp.eval (D (d, F.encode d
-        (Protocols.UndeniableSig.challenge (F.generator d) m a b)))).map fun respW =>
-        F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), zW,
-          F.encScalar d a, F.encScalar d b, respW⟩)
+    simp only [undeniableConfirmSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm,
+      ← PMF.bind_pure_comp]
+    exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d step
   have hexact : Game.succProbability exactGame ≤ (F.order d : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv]
-    refine ENNReal.toNNReal_mono
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) ?_
-    exact F.undeniableConfirmSound_ideal_le d m x hz D
+    refine F.succProbability_le_inv_order d ?_
+    by_cases helem : F.isElem (d, zW) = true
+    · obtain ⟨z, _, rfl⟩ := F.exists_decode_eq_some_of_isElem helem
+      obtain ⟨μ, rfl⟩ := F.smul_generator_surjective d m
+      have hcheck (a b : ZMod (F.order d)) (respW : List Bool) :
+          F.undeniableConfirmCheck ⟨d, F.encode d (x • F.generator d), F.encode d z,
+              F.encScalar d a, F.encScalar d b, respW⟩ =
+            match F.decode d respW with
+            | some y => decide (y = Protocols.UndeniableSig.challenge (x • F.generator d) z a b)
+            | none => false := by
+        cases hdec : F.decode d respW with
+        | none => simp [undeniableConfirmCheck, DecodablePrimeOrderGroupFamily.isElem, hdec]
+        | some y => rw [F.encode_eq_of_decode_eq_some hdec, undeniableConfirmCheck_encode]
+      refine le_trans (le_of_eq (congrArg (fun p : PMF Bool => p true) ?_))
+        (Protocols.UndeniableSig.bind_decide_challenge_pmf_le (F.generator d) μ x
+          (fun h => hz (congrArg (F.encode d) h))
+          fun c => (ProbComp.eval (D (d, F.encode d c))).map (F.decode d))
+      simp only [exactGame, step, hcheck, pmf_norm]
+      peel_binds a b
+      congr 1; funext respW; cases F.decode d respW <;> simp
+    · simp [exactGame, step, undeniableConfirmCheck, Bool.eq_false_iff.mpr helem]
   exact (Game.succProbability_le_add_of_advantage_le hadv).trans (add_le_add hexact le_rfl)
 
 /-- Sequential `k`-round adaptive stateful confirmation protocol against a cheating signer `D`
@@ -498,8 +469,8 @@ returning `(respW, nextState)`. Stops with `false` on the first rejected exchang
     (k : ℕ) (st : List Bool) : ProbComp Bool :=
   Game.seqMultiRun (fun st' => do
     let ch ← F.undeniableConfirmChallenge n d mW
-    let res ← D (d, st', ch.challengeWord)
-    return (F.undeniableConfirmCheck ⟨d, pkW, zW, ch.aBits, ch.bBits, res.1⟩, res.2)) k st
+    let (respW, nextSt) ← D (d, st', ch.challengeWord)
+    return (F.undeniableConfirmCheck ⟨d, pkW, zW, ch.aBits, ch.bBits, respW⟩, nextSt)) k st
 
 private theorem negligible_inv_order_add_div_pow_two_pow (d : ℕ → F.Desc) {c N : ℕ}
     (hc : 4 * c ≤ 2 ^ N) (f : ℕ → ℝ≥0)
@@ -532,9 +503,7 @@ theorem succProbability_undeniableConfirmMultiSound_le (n : ℕ) (d : F.Desc) (m
           (F.encode d (x • F.generator d)) (F.encode d m) zW D k st)) ≤
       ((F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n) ^ k :=
   Game.succProbability_seqMultiRun_le _ (fun st' => by
-    simpa only [undeniableConfirmSoundGame, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
-      PMF.pure_map, PMF.bind_map, Function.comp_def, Prod.fst_comp_mk] using
+    simpa only [undeniableConfirmSoundGame, pmf_norm] using
       F.succProbability_undeniableConfirmSound_le n d m x hz
         fun p => Prod.fst <$> D (p.1, st', p.2)) k st
 
@@ -570,166 +539,76 @@ confirmation, or disavowal oracle, and accept iff `zW` is a canonical group elem
 `undeniableSignWord d skW mW`. -/
 @[expose] noncomputable def undeniableUUFNoOracleGame (setup : ℕ → PMF F.Desc)
     (A : ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool)) (n : ℕ) : Game :=
-  (setup n).bind fun d => do
-    let key ← ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)
-    let mW ← ProbComp.eval (F.undeniableSampleElem n d)
-    let zW ← ProbComp.eval (A n (d, key.1, mW))
-    return F.isElem (d, zW) && (some zW == F.undeniableSignWord d key.2 mW)
+  Game.withSetup (setup n) fun d => do
+    let (pkW, skW) ← F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d
+    let mW ← F.undeniableSampleElem n d
+    let zW ← A n (d, pkW, mW)
+    return F.isElem (d, zW) && (some zW == F.undeniableSignWord d skW mW)
 
 /-- Concrete `2 / 2 ^ n` closeness bound reducing `undeniableUUFNoOracleGame` to `cdhWordGame`. -/
 theorem succProbability_undeniableUUFNoOracleGame_le (setup : ℕ → PMF F.Desc)
     (A : ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool)) (n : ℕ) :
     Game.succProbability (F.undeniableUUFNoOracleGame setup A n) ≤
       Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup A n) + 2 / 2 ^ n := by
-  have hrew (d : F.Desc) :
-      ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-        (ProbComp.eval (F.undeniableSampleElem n d)).bind fun mW =>
-          (ProbComp.eval (A n (d, key.1, mW))).bind fun zW =>
-            PMF.pure (F.isElem (d, zW) && (some zW == F.undeniableSignWord d key.2 mW))) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun y =>
-          (ProbComp.eval (A n (d, F.encode d ((x : ZMod (F.order d)) • F.generator d),
-            F.encode d ((y : ZMod (F.order d)) • F.generator d)))).bind fun zW =>
-            PMF.pure (decide (zW = F.encode d
-              (((x : ZMod (F.order d)) * (y : ZMod (F.order d))) • F.generator d))) := by
-    simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, undeniableSampleElem, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, F.smul_encode]
-    refine congrArg _ (funext fun x => congrArg _ (funext fun y => ?_))
-    refine congrArg _ (funext fun zW => ?_)
-    rw [F.encScalar_natCast_eq_bits d x, F.isElem_and_some_beq_sign, sign, smul_smul]
-  have hadv : Game.advantage (F.undeniableUUFNoOracleGame setup A n)
-      (F.toPrimeOrderGroupFamily.cdhWordGame setup A n) ≤ 2 / 2 ^ n := by
-    unfold undeniableUUFNoOracleGame PrimeOrderGroupFamily.cdhWordGame Game.withSetup
-    simp only [ProbComp.eval_bind, ProbComp.eval_pure, ProbComp.eval_uniform,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, pmf_norm]
-    refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-    rw [hrew d]
-    exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun α β =>
-      (ProbComp.eval (A n (d, F.encode d (α • F.generator d),
-        F.encode d (β • F.generator d)))).bind
-        fun zW => PMF.pure (decide (zW = F.encode d ((α * β) • F.generator d)))
-  exact Game.succProbability_le_add_of_advantage_le hadv
+  refine Game.succProbability_le_add_of_advantage_le ?_
+  unfold undeniableUUFNoOracleGame PrimeOrderGroupFamily.cdhWordGame Game.withSetup
+  peel_binds d
+  simp only [PrimeOrderGroupFamily.eval_schnorrSigKeyGen, F.eval_undeniableSampleElem,
+    ProbComp.eval_uniform, pmf_norm, F.isElem_and_some_beq_sign, sign, smul_smul]
+  exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun α β =>
+    (ProbComp.eval (A n (d, F.encode d (α • F.generator d),
+      F.encode d (β • F.generator d)))).bind fun zW =>
+        PMF.pure (decide (zW = F.encode d ((α * β) • F.generator d)))
 
 /-- Two-stage PPT forger in the no-oracle, random-message, single-key interactive confirmation
-unforgeability game: given `(pkW, mW)` with no signing, confirmation, or disavowal oracle, stage 1
-outputs `(zW, stW)` and stage 2 answers one confirmation challenge `cW` from `stW`. -/
+unforgeability game: given a `WordCDHInstance` with no signing, confirmation, or disavowal oracle,
+stage 1 outputs a `WordForgeOutput` and stage 2 answers one confirmation challenge using its saved
+state. -/
 structure WordConfirmNoOracleForger (F : DecodablePrimeOrderGroupFamily) where
-  /-- Stage 1: output candidate `(sigWord, stateWord)`. -/
-  forge : ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool)
-  /-- Stage 2: respond to a confirmation challenge `cW` using `stateWord`. -/
-  respond : ℕ → List Bool × List Bool → ProbComp (List Bool)
+  /-- Stage 1: output candidate signature and saved state. -/
+  forge : ℕ → WordCDHInstance F → ProbComp WordForgeOutput
+  /-- Stage 2: respond to a confirmation challenge using the saved state. -/
+  respond : ℕ → WordConfirmRespondInput → ProbComp (List Bool)
 
 /-- A `WordConfirmNoOracleForger` is PPT when both stages are uniform strict PPT. -/
 @[expose] def WordConfirmNoOracleForger.IsPPT {F : DecodablePrimeOrderGroupFamily}
     (A : WordConfirmNoOracleForger F) : Prop :=
-  IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput (encProd encBits encBits)
+  IsPPTOn (encProd encUnary F.encWordCDHInstance) encWordForgeOutput
       (fun x => A.forge x.1 x.2) ∧
-    IsPPTOn (encProd encUnary (encProd encBits encBits)) encBits
+    IsPPTOn (encProd encUnary encWordConfirmRespondInput) encBits
       (fun x => A.respond x.1 x.2)
 
 /-- Extract the stage-1 candidate signature as a standalone word-level CDH adversary. -/
 @[expose] noncomputable def WordConfirmNoOracleForger.toWordCDH
     {F : DecodablePrimeOrderGroupFamily} (A : WordConfirmNoOracleForger F) :
     ℕ → F.Desc × List Bool × List Bool → ProbComp (List Bool) :=
-  fun n x => Prod.fst <$> A.forge n x
+  fun n (d, pkW, mW) => WordForgeOutput.sigWord <$> A.forge n ⟨d, pkW, mW⟩
 
 /-- `WordConfirmNoOracleForger.toWordCDH` is uniform strict PPT whenever `A` is PPT. -/
 theorem WordConfirmNoOracleForger.isPPT_toWordCDH {F : DecodablePrimeOrderGroupFamily}
     {A : WordConfirmNoOracleForger F} (hA : A.IsPPT) :
     IsPPTOn F.toPrimeOrderGroupFamily.encWordCDHInput encBits
       (fun x => A.toWordCDH x.1 x.2) :=
-  hA.1.map (ComputableInPolyTime.fst encBits encBits)
+  (hA.1.preprocess
+    ((ComputableInPolyTime.id'
+      (encIn := F.toPrimeOrderGroupFamily.encWordCDHInput)).of_enc_eq
+      (g := fun x : ℕ × F.Desc × List Bool × List Bool =>
+        (x.1, (⟨x.2.1, x.2.2.1, x.2.2.2⟩ : WordCDHInstance F)))
+      fun ⟨_, _, _, _⟩ => rfl)).map (encWordForgeOutput_sigWord_polyTime .id')
 
 /-- No-oracle, random-message, single-key interactive confirmation unforgeability game: `A` gets
 `(pkW, mW)` sampled from `schnorrSigKeyGen` and `undeniableSampleElem` with no signing,
-confirmation, or disavowal oracle, outputs `(zW, stW)`, and passes one confirmation challenge. -/
+confirmation, or disavowal oracle, outputs `out : WordForgeOutput`, and passes one confirmation
+challenge. -/
 @[expose] noncomputable def undeniableConfirmForgeNoOracleGame (setup : ℕ → PMF F.Desc)
     (A : WordConfirmNoOracleForger F) (n : ℕ) : Game :=
-  (setup n).bind fun d => do
-    let key ← ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)
-    let mW ← ProbComp.eval (F.undeniableSampleElem n d)
-    let fs ← ProbComp.eval (A.forge n (d, key.1, mW))
-    let ch ← ProbComp.eval (F.undeniableConfirmChallenge n d mW)
-    let respW ← ProbComp.eval (A.respond n (fs.2, ch.challengeWord))
-    return F.undeniableConfirmCheck ⟨d, key.1, fs.1, ch.aBits, ch.bBits, respW⟩
-
-private theorem undeniableConfirmForgeNoOracleGame_pointwise_le (n : ℕ) (d : F.Desc)
-    (A : WordConfirmNoOracleForger F) (x y : ℕ) (fs : List Bool × List Bool) :
-    ((ProbComp.eval (F.undeniableConfirmChallenge n d
-      (F.encode d ((y : ZMod (F.order d)) • F.generator d)))).bind fun ch =>
-        (ProbComp.eval (A.respond n (fs.2, ch.challengeWord))).map fun respW =>
-          F.undeniableConfirmCheck ⟨d, F.encode d ((x : ZMod (F.order d)) • F.generator d),
-            fs.1, ch.aBits, ch.bBits, respW⟩) true ≤
-      PMF.pure (decide (fs.1 = F.encode d (sign (x : ZMod (F.order d))
-        ((y : ZMod (F.order d)) • F.generator d)))) true +
-        ((F.order d : ℝ≥0∞)⁻¹ + (2 / 2 ^ n : ℝ≥0)) := by
-  by_cases heq : fs.1 = F.encode d (sign (x : ZMod (F.order d))
-      ((y : ZMod (F.order d)) • F.generator d))
-  · simp only [heq, decide_true, PMF.pure_apply_self]
-    exact (PMF.coe_le_one _ _).trans le_self_add
-  · simp only [heq, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
-    have hsound := ENNReal.coe_le_coe.mpr (F.succProbability_undeniableConfirmSound_le n d
-      ((y : ZMod (F.order d)) • F.generator d) (x : ZMod (F.order d)) heq
-      fun p => A.respond n (fs.2, p.2))
-    rw [Game.coe_succProbability_ennreal, ENNReal.coe_add, ENNReal.coe_inv
-      (by exact_mod_cast (F.prime_order d).ne_zero), ENNReal.coe_natCast] at hsound
-    unfold undeniableConfirmSoundGame at hsound
-    simpa only [PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, ← PMF.bind_pure_comp,
-      Function.comp_def] using hsound
-
-private theorem undeniableConfirmForgeNoOracleGame_fixed_true_le (n : ℕ) (d : F.Desc)
-    (A : WordConfirmNoOracleForger F) :
-    ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-      (ProbComp.eval (F.undeniableSampleElem n d)).bind fun mW =>
-        (ProbComp.eval (A.forge n (d, key.1, mW))).bind fun fs =>
-          (ProbComp.eval (F.undeniableConfirmChallenge n d mW)).bind fun ch =>
-            (ProbComp.eval (A.respond n (fs.2, ch.challengeWord))).map fun respW =>
-              F.undeniableConfirmCheck ⟨d, key.1, fs.1, ch.aBits, ch.bBits, respW⟩) true ≤
-      ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-        (ProbComp.eval (F.undeniableSampleElem n d)).bind fun mW =>
-          (ProbComp.eval (A.toWordCDH n (d, key.1, mW))).map fun zW =>
-            F.isElem (d, zW) && (some zW == F.undeniableSignWord d key.2 mW)) true +
-        ((F.order d : ℝ≥0∞)⁻¹ + (2 / 2 ^ n : ℝ≥0)) := by
-  have hrew1 :
-      ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-        (ProbComp.eval (F.undeniableSampleElem n d)).bind fun mW =>
-          (ProbComp.eval (A.forge n (d, key.1, mW))).bind fun fs =>
-            (ProbComp.eval (F.undeniableConfirmChallenge n d mW)).bind fun ch =>
-              (ProbComp.eval (A.respond n (fs.2, ch.challengeWord))).map fun respW =>
-                F.undeniableConfirmCheck ⟨d, key.1, fs.1, ch.aBits, ch.bBits, respW⟩) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun y =>
-          (ProbComp.eval (A.forge n (d, F.encode d ((x : ZMod (F.order d)) • F.generator d),
-            F.encode d ((y : ZMod (F.order d)) • F.generator d)))).bind fun fs =>
-            (ProbComp.eval (F.undeniableConfirmChallenge n d
-              (F.encode d ((y : ZMod (F.order d)) • F.generator d)))).bind fun ch =>
-              (ProbComp.eval (A.respond n (fs.2, ch.challengeWord))).map fun respW =>
-                F.undeniableConfirmCheck ⟨d, F.encode d ((x : ZMod (F.order d)) • F.generator d),
-                  fs.1, ch.aBits, ch.bBits, respW⟩ := by
-    simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, undeniableSampleElem, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.bind_bind, PMF.pure_bind, F.smul_encode]
-  have hrew2 :
-      ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-        (ProbComp.eval (F.undeniableSampleElem n d)).bind fun mW =>
-          (ProbComp.eval (A.toWordCDH n (d, key.1, mW))).map fun zW =>
-            F.isElem (d, zW) && (some zW == F.undeniableSignWord d key.2 mW)) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun y =>
-          (ProbComp.eval (A.forge n (d, F.encode d ((x : ZMod (F.order d)) • F.generator d),
-            F.encode d ((y : ZMod (F.order d)) • F.generator d)))).bind fun fs =>
-            PMF.pure (decide (fs.1 = F.encode d (sign (x : ZMod (F.order d))
-              ((y : ZMod (F.order d)) • F.generator d)))) := by
-    simp only [WordConfirmNoOracleForger.toWordCDH, PrimeOrderGroupFamily.schnorrSigKeyGen,
-      undeniableSampleElem, ProbComp.eval_bind, ProbComp.eval_map, ProbComp.eval_pure,
-      PMF.bind_bind, PMF.pure_bind, ← PMF.bind_pure_comp, Function.comp_def, F.smul_encode]
-    refine congrArg _ (funext fun x => congrArg _ (funext fun y => ?_))
-    refine congrArg _ (funext fun fs => ?_)
-    rw [F.encScalar_natCast_eq_bits d x, F.isElem_and_some_beq_sign]
-  rw [hrew1, hrew2]
-  exact Probability.PMF.bind_apply_le_add_const_on_support _ true fun x _ =>
-    Probability.PMF.bind_apply_le_add_const_on_support _ true fun y _ =>
-      Probability.PMF.bind_apply_le_add_const_on_support _ true fun fs _ =>
-        F.undeniableConfirmForgeNoOracleGame_pointwise_le n d A x y fs
+  Game.withSetup (setup n) fun d => do
+    let (pkW, _) ← F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d
+    let mW ← F.undeniableSampleElem n d
+    let out ← A.forge n ⟨d, pkW, mW⟩
+    let ch ← F.undeniableConfirmChallenge n d mW
+    let respW ← A.respond n ⟨out.stateWord, ch.challengeWord⟩
+    return F.undeniableConfirmCheck ⟨d, pkW, out.sigWord, ch.aBits, ch.bBits, respW⟩
 
 /-- Concrete bound reducing no-oracle, random-message interactive confirmation unforgeability to
 `cdhWordGame`. -/
@@ -742,52 +621,51 @@ theorem succProbability_undeniableConfirmForgeNoOracleGame_le (setup : ℕ → P
       (F.undeniableConfirmForgeNoOracleGame setup A n) true ≤
         (F.undeniableUUFNoOracleGame setup A.toWordCDH n) true +
           ((∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹) + (2 / 2 ^ n : ℝ≥0)) := by
-    simp only [undeniableConfirmForgeNoOracleGame, undeniableUUFNoOracleGame,
-      PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_apply]
-    calc ∑' d, setup n d *
-          ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-            (ProbComp.eval (F.undeniableSampleElem n d)).bind fun mW =>
-              (ProbComp.eval (A.forge n (d, key.1, mW))).bind fun fs =>
-                (ProbComp.eval (F.undeniableConfirmChallenge n d mW)).bind fun ch =>
-                  (ProbComp.eval (A.respond n (fs.2, ch.challengeWord))).map fun respW =>
-                    F.undeniableConfirmCheck ⟨d, key.1, fs.1, ch.aBits, ch.bBits, respW⟩) true
-        ≤ ∑' d, (setup n d *
-            ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-              (ProbComp.eval (F.undeniableSampleElem n d)).bind fun mW =>
-                (ProbComp.eval (A.toWordCDH n (d, key.1, mW))).map fun zW =>
-                  F.isElem (d, zW) && (some zW == F.undeniableSignWord d key.2 mW)) true +
-            setup n d * ((F.order d : ℝ≥0∞)⁻¹ + (2 / 2 ^ n : ℝ≥0))) := by
-            refine tsum_le_tsum fun d => ?_
-            rw [← mul_add]
-            exact mul_le_mul_of_nonneg_left
-              (F.undeniableConfirmForgeNoOracleGame_fixed_true_le n d A) zero_le
-      _ = _ := by
-            simp only [tsum_add, mul_add, ENNReal.tsum_mul_right, PMF.tsum_coe, one_mul]
-            rfl
-  have hord_top : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ := by
-    refine ne_top_of_le_ne_top ENNReal.one_ne_top ?_
-    calc ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹
-        ≤ ∑' d, setup n d * 1 := tsum_le_tsum fun d =>
-            mul_le_mul_of_nonneg_left (ENNReal.inv_le_one.mpr
-              (by exact_mod_cast (F.prime_order d).one_lt.le)) zero_le
-      _ = 1 := by simp
-  have hnn := (ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
-    ENNReal.add_ne_top.mpr ⟨hord_top, ENNReal.coe_ne_top⟩⟩) hsum).trans_eq
-    (by
-      rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
-        (ENNReal.add_ne_top.mpr ⟨hord_top, ENNReal.coe_ne_top⟩),
-        ENNReal.toNNReal_add hord_top ENNReal.coe_ne_top, ENNReal.toNNReal_coe])
+    simp only [undeniableConfirmForgeNoOracleGame, undeniableUUFNoOracleGame, Game.withSetup,
+      PMF.bind_apply]
+    rw [← one_mul ((2 / 2 ^ n : ℝ≥0) : ℝ≥0∞), ← PMF.tsum_coe (setup n), ← ENNReal.tsum_mul_right,
+      ← tsum_add, ← tsum_add]
+    refine tsum_le_tsum fun d => ?_
+    rw [← mul_add, ← mul_add]
+    refine mul_le_mul_of_nonneg_left ?_ zero_le
+    simp only [WordConfirmNoOracleForger.toWordCDH,
+      PrimeOrderGroupFamily.eval_schnorrSigKeyGen, F.eval_undeniableSampleElem, pmf_norm,
+      F.isElem_and_some_beq_sign]
+    refine Probability.PMF.bind_apply_le_add_const_on_support _ true fun x _ =>
+      Probability.PMF.bind_apply_le_add_const_on_support _ true fun y _ =>
+        Probability.PMF.bind_apply_le_add_const_on_support _ true fun out _ => ?_
+    by_cases heq : out.sigWord = F.encode d (sign (x : ZMod (F.order d))
+        ((y : ZMod (F.order d)) • F.generator d))
+    · simp only [heq, decide_true, PMF.pure_apply_self]
+      exact (PMF.coe_le_one _ _).trans le_self_add
+    · simp only [heq, decide_false, PMF.pure_apply, Bool.true_eq_false, ↓reduceIte, zero_add]
+      have hsound := ENNReal.coe_le_coe.mpr (F.succProbability_undeniableConfirmSound_le n d
+        ((y : ZMod (F.order d)) • F.generator d) (x : ZMod (F.order d)) heq
+        fun p => A.respond n ⟨out.stateWord, p.2⟩)
+      rw [Game.coe_succProbability_ennreal, ENNReal.coe_add, ENNReal.coe_inv
+        (by exact_mod_cast (F.prime_order d).ne_zero), ENNReal.coe_natCast] at hsound
+      simpa only [undeniableConfirmSoundGame, pmf_norm] using hsound
+  have hord_top : ∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹ ≠ ⊤ :=
+    ne_top_of_le_ne_top ENNReal.one_ne_top <|
+      (tsum_le_tsum fun d => mul_le_mul_of_nonneg_left (ENNReal.inv_le_one.mpr
+        (by exact_mod_cast (F.prime_order d).one_lt.le)) zero_le).trans_eq (by simp)
+  have hnn :
+      Game.succProbability (F.undeniableConfirmForgeNoOracleGame setup A n) ≤
+        Game.succProbability (F.undeniableUUFNoOracleGame setup A.toWordCDH n) +
+          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
+    have h := ENNReal.toNNReal_mono (ENNReal.add_ne_top.mpr ⟨PMF.apply_ne_top _ _,
+      ENNReal.add_ne_top.mpr ⟨hord_top, ENNReal.coe_ne_top⟩⟩) hsum
+    rw [ENNReal.toNNReal_add (PMF.apply_ne_top _ _)
+      (ENNReal.add_ne_top.mpr ⟨hord_top, ENNReal.coe_ne_top⟩),
+      ENNReal.toNNReal_add hord_top ENNReal.coe_ne_top, ENNReal.toNNReal_coe] at h
+    simpa only [Game.succProbability, add_assoc] using h
   have huuf := F.succProbability_undeniableUUFNoOracleGame_le setup A.toWordCDH n
   calc Game.succProbability (F.undeniableConfirmForgeNoOracleGame setup A n)
-      ≤ Game.succProbability (F.undeniableUUFNoOracleGame setup A.toWordCDH n) +
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
-          simpa [Game.succProbability, add_assoc] using hnn
+      ≤ _ := hnn
     _ ≤ (Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup A.toWordCDH n) +
           2 / 2 ^ n) + (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 2 / 2 ^ n := by
           gcongr
-    _ = Game.succProbability (F.toPrimeOrderGroupFamily.cdhWordGame setup A.toWordCDH n) +
-          (∑' d, setup n d * (F.order d : ℝ≥0∞)⁻¹).toNNReal + 4 / 2 ^ n := by
-          ring
+    _ = _ := by ring
 
 /-- **No-oracle, random-message, single-key interactive confirmation unforgeability under `CDH`:**
 against a single public key with no signing, confirmation, or disavowal oracle, under `CDH setup`
@@ -809,76 +687,27 @@ theorem CDH.undeniableConfirmForge_randMsg_noOracle {setup : ℕ → PMF F.Desc}
 independent challenges via `undeniableConfirmChallenge`, the honest signer answers with
 `undeniableSignWord`, and the verifier runs `undeniableDisavowCheck`. -/
 @[expose] noncomputable def undeniableDisavowHonestGame (n : ℕ) (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d)) (zW : List Bool) : Game := do
-  let ch₁ ← ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))
-  let ch₂ ← ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))
-  match F.undeniableSignWord d (F.encScalar d x) ch₁.challengeWord,
-      F.undeniableSignWord d (F.encScalar d x) ch₂.challengeWord with
-  | some d₁W, some d₂W =>
-      return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), zW,
-        ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩
-  | _, _ => return false
+    (x : ZMod (F.order d)) (zW : List Bool) : Game :=
+  ProbComp.eval do
+    let ch₁ ← F.undeniableConfirmChallenge n d (F.encode d m)
+    let ch₂ ← F.undeniableConfirmChallenge n d (F.encode d m)
+    match F.undeniableSignWord d (F.encScalar d x) ch₁.challengeWord,
+        F.undeniableSignWord d (F.encScalar d x) ch₂.challengeWord with
+    | some d₁W, some d₂W =>
+        return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), zW,
+          ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩
+    | _, _ => return false
 
 /-- An honest signer never disavows a valid signature `encode d (sign x m)`. -/
 theorem undeniableDisavowHonest_valid_eq_zero (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     (x : ZMod (F.order d)) :
     Game.succProbability (F.undeniableDisavowHonestGame n d m x (F.encode d (sign x m))) = 0 := by
-  rw [Game.succProbability, ENNReal.toNNReal_eq_zero_iff]
-  left
   have hfalse :
       F.undeniableDisavowHonestGame n d m x (F.encode d (sign x m)) = PMF.pure false := by
-    simp only [undeniableDisavowHonestGame, undeniableConfirmChallenge, ProbComp.eval_bind,
-      ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-      PMF.pure_bind]
-    simp only [F.encode_challenge_eq, undeniableSignWord_encode, F.encScalar_natCast_eq_bits,
-      undeniableDisavowCheck_encode, disavows_sign_iff, ne_eq, not_true_eq_false, and_false,
-      decide_false, PMF.bind_const]
-  simp [hfalse]
-
-private theorem undeniableDisavowHonest_eq_sampleExp (n : ℕ) (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d)) {z : F.Carrier d} (hz : z ≠ sign x m) :
-    F.undeniableDisavowHonestGame n d m x (F.encode d z) =
-      (ProbComp.eval (F.sampleExp n d)).bind fun a₁ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun _ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-            (ProbComp.eval (F.sampleExp n d)).bind fun _ =>
-              PMF.pure (decide ((a₁ : ZMod (F.order d)) ≠ 0 ∧
-                (a₂ : ZMod (F.order d)) ≠ 0)) := by
-  simp only [undeniableDisavowHonestGame, undeniableConfirmChallenge, ProbComp.eval_bind,
-    ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind,
-    PMF.pure_bind]
-  refine congrArg _ (funext fun a₁ => congrArg _ (funext fun b₁ =>
-    congrArg _ (funext fun a₂ => congrArg _ (funext fun b₂ => ?_))))
-  rw [F.encode_challenge_eq d m a₁ b₁, F.encode_challenge_eq d m a₂ b₂,
-    undeniableSignWord_encode, undeniableSignWord_encode]
-  dsimp only
-  rw [F.encScalar_natCast_eq_bits d a₁, F.encScalar_natCast_eq_bits d b₁,
-    F.encScalar_natCast_eq_bits d a₂, F.encScalar_natCast_eq_bits d b₂,
-    undeniableDisavowCheck_encode]
-  congr 1
-  rw [decide_eq_decide, disavows_sign_iff]
-  simp [hz]
-
-private theorem undeniableDisavowHonest_adv_exact (n : ℕ) (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d)) {z : F.Carrier d} (hz : z ≠ sign x m) :
-    Game.advantage (F.undeniableDisavowHonestGame n d m x (F.encode d z))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₂ =>
-          PMF.pure (decide (a₁ ≠ 0 ∧ a₂ ≠ 0))) ≤ 2 / 2 ^ n := by
-  rw [F.undeniableDisavowHonest_eq_sampleExp n d m x hz]
-  simp_rw [PMF.bind_const]
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-        PMF.pure (decide (a₁ ≠ 0 ∧ (a₂ : ZMod (F.order d)) ≠ 0))) _).trans ?_
-  have h1 := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun a₁ =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-      PMF.pure (decide (a₁ ≠ 0 ∧ (a₂ : ZMod (F.order d)) ≠ 0))
-  have h2 := Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun a₁ =>
-    F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun a₂ =>
-      PMF.pure (decide (a₁ ≠ 0 ∧ a₂ ≠ 0))
-  calc _ ≤ (1 : ℝ≥0) / 2 ^ n + 1 / 2 ^ n := add_le_add h1 h2
-    _ = 2 / 2 ^ n := by ring
+    simp only [undeniableDisavowHonestGame, F.eval_undeniableConfirmChallenge, pmf_norm,
+      undeniableSignWord_encode, undeniableDisavowCheck_encode, disavows_sign_iff, ne_eq,
+      not_true_eq_false, and_false, decide_false, PMF.bind_const]
+  simp [Game.succProbability, hfalse]
 
 /-- Completeness of honest disavowal on canonical forgeries `zW = encode d z` with
 `z ≠ sign x m`: failure probability is at most `2 * (F.order d : ℝ≥0)⁻¹ + 2 / 2 ^ n`.
@@ -895,38 +724,29 @@ theorem undeniableDisavowHonest_forgery_fail_le (n : ℕ) (d : F.Desc) (m : F.Ca
     (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
       (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₂ =>
         PMF.pure (decide (a₁ ≠ 0 ∧ a₂ ≠ 0))
-  have hadv := F.undeniableDisavowHonest_adv_exact n d m x hz'
-  have hprod : exactGame =
-      (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).map fun p =>
-        decide (p.1 ≠ 0 ∧ p.2 ≠ 0) := by
-    rw [← PMF.uniformOfFintype_prod, PMF.map_bind]
-    simp only [exactGame, PMF.bind_bind, PMF.pure_bind, Function.comp_def,
-      ← PMF.bind_pure_comp]
+  have hadv :
+      Game.advantage (F.undeniableDisavowHonestGame n d m x (F.encode d z)) exactGame ≤
+        2 / 2 ^ n := by
+    simp only [undeniableDisavowHonestGame, F.eval_undeniableConfirmChallenge, pmf_norm,
+      undeniableSignWord_encode, undeniableDisavowCheck_encode, disavows_sign_iff, hz', ne_eq,
+      not_false_eq_true, and_true, PMF.bind_const]
+    exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ a₂ =>
+      PMF.pure (decide (a₁ ≠ 0 ∧ a₂ ≠ 0))
   have hexact : exactGame false ≤ 2 * (F.order d : ℝ≥0∞)⁻¹ := by
-    have hfalse : exactGame false =
-        ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).map fun p =>
-          !(decide (p.1 ≠ 0 ∧ p.2 ≠ 0))) true := by
-      rw [hprod, PMF.map_apply, PMF.map_apply]
-      congr 1 with p
-      by_cases h : p.1 ≠ 0 ∧ p.2 ≠ 0 <;> simp [h]
-    rw [hfalse]
-    refine (Probability.PMF.map_true_le_add
-      (PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d)))
-      (A := fun p => decide (p.1 = 0)) (B := fun p => decide (p.2 = 0))
-      fun p _ hp => by simpa [not_and_or] using hp).trans_eq ?_
-    have hA : ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).map
-        fun p => decide (p.1 = 0)) true = (F.order d : ℝ≥0∞)⁻¹ := by
-      rw [show (fun p : ZMod (F.order d) × ZMod (F.order d) => decide (p.1 = 0)) =
-          (fun a => decide (a = 0)) ∘ Prod.fst from rfl, ← PMF.map_comp,
-        Probability.PMF.uniformOfFintype_prod_map_fst,
-        PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
-    have hB : ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).map
-        fun p => decide (p.2 = 0)) true = (F.order d : ℝ≥0∞)⁻¹ := by
-      rw [show (fun p : ZMod (F.order d) × ZMod (F.order d) => decide (p.2 = 0)) =
-          (fun a => decide (a = 0)) ∘ Prod.snd from rfl, ← PMF.map_comp,
-        Probability.PMF.uniformOfFintype_prod_map_snd,
-        PMF.map_decide_eq_apply_true, PMF.uniformOfFintype_apply, ZMod.card]
-    rw [hA, hB, two_mul]
+    have hzero :
+        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a =>
+          PMF.pure (decide (a ≠ 0))) false = (F.order d : ℝ≥0∞)⁻¹ := by
+      rw [PMF.bind_apply, tsum_eq_single (0 : ZMod (F.order d)) fun a ha => by simp [ha]]
+      simp [PMF.uniformOfFintype_apply, ZMod.card]
+    refine (Probability.PMF.bind_apply_le_add_const_on_support _ false
+      (g := fun a₁ => PMF.pure (decide (a₁ ≠ 0))) (c := (F.order d : ℝ≥0∞)⁻¹)
+      fun a₁ _ => ?_).trans_eq (by rw [hzero, two_mul])
+    by_cases ha₁ : a₁ = 0
+    · simp only [ha₁, ne_eq, not_true_eq_false, false_and, decide_false, PMF.bind_const,
+        PMF.pure_apply_self, le_self_add]
+    · simp only [ha₁, ne_eq, not_false_eq_true, true_and, decide_true, PMF.pure_apply,
+        Bool.false_eq_true, ↓reduceIte, zero_add]
+      exact hzero.le
   have hexact_nn : Game.failProbability exactGame ≤ 2 * (F.order d : ℝ≥0)⁻¹ := by
     rw [Game.failProbability, ← ENNReal.toNNReal_ofNat, ← ENNReal.toNNReal_natCast,
       ← ENNReal.toNNReal_inv, ← ENNReal.toNNReal_mul]
@@ -934,149 +754,21 @@ theorem undeniableDisavowHonest_forgery_fail_le (n : ℕ) (d : F.Desc) (m : F.Ca
       (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero))) hexact
   have hfail : Game.failProbability (F.undeniableDisavowHonestGame n d m x (F.encode d z)) ≤
       Game.failProbability exactGame + 2 / 2 ^ n := by
-    have hsucc := Game.succProbability_le_add_of_advantage_le (Game.advantage_comm _ _ ▸ hadv)
-    refine le_of_add_le_add_left
-      (a := Game.succProbability (F.undeniableDisavowHonestGame n d m x (F.encode d z))) ?_
-    calc _ = 1 := Game.succProbability_add_failProbability _
-      _ = Game.succProbability exactGame + Game.failProbability exactGame :=
-            (Game.succProbability_add_failProbability exactGame).symm
-      _ ≤ (Game.succProbability (F.undeniableDisavowHonestGame n d m x (F.encode d z)) +
-            2 / 2 ^ n) + Game.failProbability exactGame := add_le_add hsucc le_rfl
-      _ = _ := by ring
+    simpa only [Game.succProbability_not] using
+      Game.succProbability_le_add_of_advantage_le ((Game.advantage_not _ _).trans_le hadv)
   exact hfail.trans (add_le_add hexact_nn le_rfl)
 
 /-- Two-challenge false-disavowal game against an arbitrary cheating signer `D` on a valid
 signature `(pk = x • g, z = sign x m)`. -/
 @[expose] noncomputable def undeniableDisavowSoundGame (n : ℕ) (d : F.Desc) (m : F.Carrier d)
     (x : ZMod (F.order d)) (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool)) :
-    Game := do
-  let ch₁ ← ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))
-  let ch₂ ← ProbComp.eval (F.undeniableConfirmChallenge n d (F.encode d m))
-  let res ← ProbComp.eval (D (d, ch₁.challengeWord, ch₂.challengeWord))
-  return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), F.encode d (sign x m),
-    ch₁.aBits, ch₁.bBits, res.1, ch₂.aBits, ch₂.bBits, res.2⟩
-
-private theorem undeniableDisavowSound_ideal_le (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d))
-    (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool)) :
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₂ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ =>
-            (ProbComp.eval (D (d,
-              F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m a₁ b₁),
-              F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m a₂ b₂)))).map
-                fun res =>
-              F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d),
-                F.encode d (sign x m), F.encScalar d a₁, F.encScalar d b₁, res.1,
-                F.encScalar d a₂, F.encScalar d b₂, res.2⟩) true ≤
-      (F.order d : ℝ≥0∞)⁻¹ := by
-  obtain ⟨μ, rfl⟩ := F.smul_generator_surjective d m
-  let decPair (res : List Bool × List Bool) : Option (F.Carrier d × F.Carrier d) :=
-    match F.decode d res.1, F.decode d res.2 with
-    | some d₁, some d₂ => some (d₁, d₂)
-    | _, _ => none
-  have hcongr (a₁ b₁ a₂ b₂ : ZMod (F.order d)) (res : List Bool × List Bool) :
-      F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d),
-          F.encode d (sign x (μ • F.generator d)), F.encScalar d a₁, F.encScalar d b₁, res.1,
-          F.encScalar d a₂, F.encScalar d b₂, res.2⟩ =
-        match decPair res with
-        | some (d₁, d₂) =>
-            decide (Disavows (x • F.generator d) (sign x (μ • F.generator d)) a₁ b₁ a₂ b₂ d₁ d₂)
-        | none => false := by
-    cases h1 : F.decode d res.1 <;> cases h2 : F.decode d res.2
-    · simp [decPair, undeniableDisavowCheck, DecodablePrimeOrderGroupFamily.isElem, h1]
-    · simp [decPair, undeniableDisavowCheck, DecodablePrimeOrderGroupFamily.isElem, h1]
-    · simp [decPair, undeniableDisavowCheck, DecodablePrimeOrderGroupFamily.isElem, h2]
-    · simp only [decPair, h1, h2]
-      rw [F.encode_eq_of_decode_eq_some h1, F.encode_eq_of_decode_eq_some h2,
-        undeniableDisavowCheck_encode]
-  have hstep (a₁ b₁ a₂ b₂ : ZMod (F.order d)) :
-      let c₁ := Protocols.UndeniableSig.challenge (F.generator d) (μ • F.generator d) a₁ b₁
-      let c₂ := Protocols.UndeniableSig.challenge (F.generator d) (μ • F.generator d) a₂ b₂
-      (ProbComp.eval (D (d, F.encode d c₁, F.encode d c₂))).map
-          (fun res => F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d),
-            F.encode d (sign x (μ • F.generator d)), F.encScalar d a₁, F.encScalar d b₁, res.1,
-            F.encScalar d a₂, F.encScalar d b₂, res.2⟩) =
-      ((ProbComp.eval (D (d, F.encode d c₁, F.encode d c₂))).map decPair).map fun r =>
-        match r with
-        | some (d₁, d₂) =>
-            decide (Disavows (x • F.generator d) (sign x (μ • F.generator d)) a₁ b₁ a₂ b₂ d₁ d₂)
-        | none => false := by
-    dsimp only
-    rw [PMF.map_comp]
-    exact congrArg (fun f => PMF.map f _) (funext (hcongr a₁ b₁ a₂ b₂))
-  simp only [hstep]
-  refine le_trans (le_of_eq ?_)
-    (Protocols.UndeniableSig.bind_decide_disavows_pmf_le (F.generator d) μ x
-      fun c₁ c₂ => (ProbComp.eval (D (d, F.encode d c₁, F.encode d c₂))).map decPair)
-  congr 1; congr 1; funext a₁; congr 1; funext b₁; congr 1; funext a₂; congr 1; funext b₂
-  congr 1; funext r
-  cases r <;> simp
-
-private noncomputable def undeniableDisavowStep (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d)) (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool))
-    (a₁ b₁ a₂ b₂ : ZMod (F.order d)) : Game :=
-  (ProbComp.eval (D (d,
-    F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m a₁ b₁),
-    F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m a₂ b₂)))).map
-      fun res =>
-    F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d),
-      F.encode d (sign x m), F.encScalar d a₁, F.encScalar d b₁, res.1,
-      F.encScalar d a₂, F.encScalar d b₂, res.2⟩
-
-private theorem undeniableDisavowSoundGame_eq_sampleExp (n : ℕ) (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d))
-    (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool)) :
-    F.undeniableDisavowSoundGame n d m x D =
-      (ProbComp.eval (F.sampleExp n d)).bind fun a₁ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun b₁ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-            (ProbComp.eval (F.sampleExp n d)).bind fun b₂ =>
-              F.undeniableDisavowStep d m x D a₁ b₁ a₂ b₂ := by
-  simp only [undeniableDisavowSoundGame, undeniableDisavowStep, undeniableConfirmChallenge,
-    ProbComp.eval_bind, ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure,
-    PMF.bind_bind, PMF.pure_bind]
-  refine congrArg _ (funext fun a₁ => congrArg _ (funext fun b₁ =>
-    congrArg _ (funext fun a₂ => congrArg _ (funext fun b₂ => ?_))))
-  rw [F.encode_challenge_eq d m a₁ b₁, F.encode_challenge_eq d m a₂ b₂,
-    F.encScalar_natCast_eq_bits d a₁, F.encScalar_natCast_eq_bits d b₁,
-    F.encScalar_natCast_eq_bits d a₂, F.encScalar_natCast_eq_bits d b₂]
-  rfl
-
-private theorem undeniableDisavowSoundGame_adv_ideal (n : ℕ) (d : F.Desc) (m : F.Carrier d)
-    (x : ZMod (F.order d))
-    (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool)) :
-    Game.advantage (F.undeniableDisavowSoundGame n d m x D)
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₂ =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ =>
-              F.undeniableDisavowStep d m x D a₁ b₁ a₂ b₂) ≤ 4 / 2 ^ n := by
-  rw [F.undeniableDisavowSoundGame_eq_sampleExp]
-  let mid : Game :=
-    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
-        (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ =>
-            F.undeniableDisavowStep d m x D a₁ b₁ a₂ b₂
-  have h1 := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (fun a₁ b₁ =>
-    (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
-      (ProbComp.eval (F.sampleExp n d)).bind fun b₂ =>
-        F.undeniableDisavowStep d m x D a₁ b₁ a₂ b₂)
-  have h2 : Game.advantage mid
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₂ =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ =>
-              F.undeniableDisavowStep d m x D a₁ b₁ a₂ b₂) ≤ 2 / 2 ^ n :=
-    Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun a₁ =>
-      Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun b₁ =>
-        F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d
-          (fun a₂ b₂ => F.undeniableDisavowStep d m x D a₁ b₁ a₂ b₂)
-  calc _ ≤ (2 : ℝ≥0) / 2 ^ n + 2 / 2 ^ n :=
-      (Game.advantage_triangle _ mid _).trans (add_le_add h1 h2)
-    _ = 4 / 2 ^ n := by ring
+    Game :=
+  ProbComp.eval do
+    let ch₁ ← F.undeniableConfirmChallenge n d (F.encode d m)
+    let ch₂ ← F.undeniableConfirmChallenge n d (F.encode d m)
+    let (d₁W, d₂W) ← D (d, ch₁.challengeWord, ch₂.challengeWord)
+    return F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d), F.encode d (sign x m),
+      ch₁.aBits, ch₁.bBits, d₁W, ch₂.aBits, ch₂.bBits, d₂W⟩
 
 /-- For any valid signature `sign x m` and any (even computationally unbounded) cheating signer `D`,
 false disavowal succeeds with probability at most `(F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n`. -/
@@ -1085,17 +777,61 @@ theorem succProbability_undeniableDisavowSound_le (n : ℕ) (d : F.Desc) (m : F.
     (D : F.Desc × List Bool × List Bool → ProbComp (List Bool × List Bool)) :
     Game.succProbability (F.undeniableDisavowSoundGame n d m x D) ≤
       (F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n := by
-  have hadv := F.undeniableDisavowSoundGame_adv_ideal n d m x D
-  have hexact : Game.succProbability
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
-        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
-          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₂ =>
-            (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ =>
-              F.undeniableDisavowStep d m x D a₁ b₁ a₂ b₂) ≤ (F.order d : ℝ≥0)⁻¹ := by
-    rw [Game.succProbability, ← ENNReal.toNNReal_natCast, ← ENNReal.toNNReal_inv]
-    refine ENNReal.toNNReal_mono
-      (ENNReal.inv_ne_top.mpr (Nat.cast_ne_zero.mpr (F.prime_order d).ne_zero)) ?_
-    exact F.undeniableDisavowSound_ideal_le d m x D
+  let step (a₁ b₁ a₂ b₂ : ZMod (F.order d)) : Game :=
+    (ProbComp.eval (D (d,
+      F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m a₁ b₁),
+      F.encode d (Protocols.UndeniableSig.challenge (F.generator d) m a₂ b₂)))).bind
+        fun res =>
+      PMF.pure <| F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d),
+        F.encode d (sign x m), F.encScalar d a₁, F.encScalar d b₁, res.1,
+        F.encScalar d a₂, F.encScalar d b₂, res.2⟩
+  let exactGame : Game :=
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
+        (PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₂ =>
+          (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₂ => step a₁ b₁ a₂ b₂
+  have hadv : Game.advantage (F.undeniableDisavowSoundGame n d m x D) exactGame ≤ 4 / 2 ^ n := by
+    simp only [undeniableDisavowSoundGame, F.eval_undeniableConfirmChallenge, pmf_norm]
+    game_trans [(PMF.uniformOfFintype (ZMod (F.order d))).bind fun a₁ =>
+      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun b₁ =>
+        (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
+          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂]
+    · exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a₁ b₁ =>
+        (ProbComp.eval (F.sampleExp n d)).bind fun a₂ =>
+          (ProbComp.eval (F.sampleExp n d)).bind fun b₂ => step a₁ b₁ a₂ b₂
+    · peel_binds a₁ b₁
+      exact F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d (step a₁ b₁)
+    · exact le_of_eq (by ring)
+  have hexact : Game.succProbability exactGame ≤ (F.order d : ℝ≥0)⁻¹ := by
+    refine F.succProbability_le_inv_order d ?_
+    obtain ⟨μ, rfl⟩ := F.smul_generator_surjective d m
+    let decPair (res : List Bool × List Bool) : Option (F.Carrier d × F.Carrier d) :=
+      match F.decode d res.1, F.decode d res.2 with
+      | some d₁, some d₂ => some (d₁, d₂)
+      | _, _ => none
+    have hcheck (a₁ b₁ a₂ b₂ : ZMod (F.order d)) (res : List Bool × List Bool) :
+        F.undeniableDisavowCheck ⟨d, F.encode d (x • F.generator d),
+            F.encode d (sign x (μ • F.generator d)), F.encScalar d a₁, F.encScalar d b₁, res.1,
+            F.encScalar d a₂, F.encScalar d b₂, res.2⟩ =
+          match decPair res with
+          | some (d₁, d₂) =>
+              decide (Disavows (x • F.generator d) (sign x (μ • F.generator d)) a₁ b₁ a₂ b₂ d₁ d₂)
+          | none => false := by
+      cases h1 : F.decode d res.1 with
+      | none => simp [decPair, undeniableDisavowCheck, DecodablePrimeOrderGroupFamily.isElem, h1]
+      | some d₁ =>
+        cases h2 : F.decode d res.2 with
+        | none => simp [decPair, undeniableDisavowCheck, DecodablePrimeOrderGroupFamily.isElem, h2]
+        | some d₂ =>
+          simp only [decPair, h1, h2]
+          rw [F.encode_eq_of_decode_eq_some h1, F.encode_eq_of_decode_eq_some h2,
+            undeniableDisavowCheck_encode]
+    refine le_trans (le_of_eq (congrArg (fun p : PMF Bool => p true) ?_))
+      (Protocols.UndeniableSig.bind_decide_disavows_pmf_le (F.generator d) μ x
+        fun c₁ c₂ => (ProbComp.eval (D (d, F.encode d c₁, F.encode d c₂))).map decPair)
+    simp only [exactGame, step, hcheck, pmf_norm, ← PMF.bind_pure_comp]
+    peel_binds a₁ b₁ a₂ b₂
+    congr 1; funext res; cases decPair res <;> simp
   exact (Game.succProbability_le_add_of_advantage_le hadv).trans (add_le_add hexact le_rfl)
 
 /-- Repeated `k`-round adaptive stateful disavowal against a cheating signer `D` on an arbitrary
@@ -1123,9 +859,7 @@ theorem succProbability_undeniableDisavowMultiSound_le (n : ℕ) (d : F.Desc) (m
           (F.encode d (x • F.generator d)) (F.encode d m) (F.encode d (sign x m)) D k st)) ≤
       ((F.order d : ℝ≥0)⁻¹ + 4 / 2 ^ n) ^ k :=
   Game.succProbability_seqMultiRun_le _ (fun st' => by
-    simpa only [undeniableDisavowSoundGame, ProbComp.eval_bind, ProbComp.eval_map,
-      ProbComp.eval_pure, PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.map_bind,
-      PMF.pure_map, PMF.bind_map, Function.comp_def, Prod.fst_comp_mk] using
+    simpa only [undeniableDisavowSoundGame, pmf_norm] using
       F.succProbability_undeniableDisavowSound_le n d m x fun p =>
         Prod.fst <$> D (p.1, st', p.2.1, p.2.2)) k st
 
@@ -1144,41 +878,40 @@ theorem negligible_undeniableDisavowMultiSound (d : ℕ → F.Desc)
 
 /-! ### Single-key, no-oracle, random-message batch invisibility under `DDH` -/
 
-/-- Word-level distinguisher receiving `(pkW, [(m₁, z₁), ..., (m_k, z_k)])` for a single public key
+/-- Word-level distinguisher receiving a `WordBatchInvisNoOracleInput` for a single public key
 with random messages and no signing, confirmation, or disavowal oracle. -/
 abbrev WordBatchInvisNoOracleDistinguisher (F : DecodablePrimeOrderGroupFamily) : Type :=
-  ℕ → F.Desc × List Bool × List (List Bool × List Bool) → ProbComp Bool
+  WordBatchInvisNoOracleInput F → ProbComp Bool
 
 /-- A `WordBatchInvisNoOracleDistinguisher` is PPT when one uniform strict PPT machine reads
 `encWordBatchInvisNoOracleInput`. -/
 @[expose] def WordBatchInvisNoOracleDistinguisher.IsPPT {F : DecodablePrimeOrderGroupFamily}
     (D : WordBatchInvisNoOracleDistinguisher F) : Prop :=
-  IsPPTOn F.encWordBatchInvisNoOracleInput encBool fun x =>
-    D x.secParam (x.groupParameters, x.pkWord, x.pairs)
+  IsPPTOn F.encWordBatchInvisNoOracleInput encBool D
 
 /-- Single-key, no-oracle, random-message batch invisibility real game with `count n` signed
 random messages under one key. -/
 @[expose] noncomputable def undeniableBatchInvisSingleKeyNoOracleRealGame
     (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) : Game :=
-  (setup n).bind fun d => do
-    let key ← ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)
-    let msgs ← ProbComp.eval (OracleComp.replicate (count n) (F.undeniableSampleElem n d))
-    let pairs := msgs.map fun mW => (mW, (F.undeniableSignWord d key.2 mW).getD [])
-    ProbComp.eval (D n (d, key.1, pairs))
+  Game.withSetup (setup n) fun d => do
+    let (pkW, skW) ← F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d
+    let msgs ← OracleComp.replicate (count n) (F.undeniableSampleElem n d)
+    let pairs := msgs.map fun mW => (mW, (F.undeniableSignWord d skW mW).getD [])
+    D ⟨n, d, pkW, pairs⟩
 
 /-- Single-key, no-oracle, random-message batch invisibility random game with `count n`
 independent random `(mᵢ, zᵢ)` pairs under one key. -/
 @[expose] noncomputable def undeniableBatchInvisSingleKeyNoOracleRandGame
     (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ)
     (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) : Game :=
-  (setup n).bind fun d => do
-    let key ← ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)
-    let pairs ← ProbComp.eval (OracleComp.replicate (count n) do
+  Game.withSetup (setup n) fun d => do
+    let (pkW, _) ← F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d
+    let pairs ← OracleComp.replicate (count n) do
       let mW ← F.undeniableSampleElem n d
       let zW ← F.undeniableSampleElem n d
-      return (mW, zW))
-    ProbComp.eval (D n (d, key.1, pairs))
+      return (mW, zW)
+    D ⟨n, d, pkW, pairs⟩
 
 /-- Thin typed view turning a `WordBatchInvisNoOracleDistinguisher` into a
 `PrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher` via word encoding. -/
@@ -1186,67 +919,47 @@ independent random `(mᵢ, zᵢ)` pairs under one key. -/
     {F : DecodablePrimeOrderGroupFamily} (D : WordBatchInvisNoOracleDistinguisher F) :
     F.toPrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher :=
   fun n d u pairs =>
-    D n (d, F.encode d u, pairs.map fun p => (F.encode d p.1, F.encode d p.2))
+    D ⟨n, d, F.encode d u, pairs.map fun p => (F.encode d p.1, F.encode d p.2)⟩
 
 /-- `WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH` preserves uniform strict PPT. -/
 theorem WordBatchInvisNoOracleDistinguisher.isPPT_toSingleSecretMultiDDH
     {F : DecodablePrimeOrderGroupFamily} {D : WordBatchInvisNoOracleDistinguisher F}
     (hD : D.IsPPT) : D.toSingleSecretMultiDDH.IsPPT := by
-  change IsPPTOn F.encWordBatchInvisNoOracleInput encBool _ at hD
   rw [PrimeOrderGroupFamily.SingleSecretMultiDDHDistinguisher.isPPT_iff]
-  obtain ⟨k, State, hfin, M, c, d, hM⟩ := hD
-  refine ⟨k, State, hfin, M, c, d, fun x => ?_⟩
-  have henc : F.toPrimeOrderGroupFamily.encSingleSecretMultiDDHInput x =
-      F.encWordBatchInvisNoOracleInput
-        ⟨x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-          x.pairs.map fun p =>
-            (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)⟩ := by
-    rw [PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_apply,
-      encWordBatchInvisNoOracleInput_apply, PrimeOrderGroupFamily.encList_encCarrierPair]
-    rfl
-  simpa only [henc, WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH] using hM
-    ⟨x.secParam, x.groupParameters, F.encode x.groupParameters x.leftPublic,
-      x.pairs.map fun p =>
-        (F.encode x.groupParameters p.1, F.encode x.groupParameters p.2)⟩
+  refine hD.preprocess
+    ((ComputableInPolyTime.id'
+      (encIn := F.toPrimeOrderGroupFamily.encSingleSecretMultiDDHInput)).of_enc_eq fun x => ?_)
+  rw [PrimeOrderGroupFamily.encSingleSecretMultiDDHInput_apply,
+    encWordBatchInvisNoOracleInput_apply, PrimeOrderGroupFamily.encList_encCarrierPair]
+  rfl
 
-private theorem undeniableBatchInvisSingleKeyNoOracleReal_game_eq (count : ℕ → ℕ)
-    (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) (d : F.Desc) :
-    ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-      (ProbComp.eval (OracleComp.replicate (count n) (F.undeniableSampleElem n d))).bind
-        fun msgs =>
-          ProbComp.eval (D n (d, key.1,
-            msgs.map fun mW => (mW, (F.undeniableSignWord d key.2 mW).getD [])))) =
-    (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-      (ProbComp.eval (OracleComp.replicate (count n)
-        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))).bind fun ys =>
-        ProbComp.eval (D n (d, F.encode d ((x : ZMod (F.order d)) • F.generator d),
-          ys.map fun y =>
-            (F.encode d (y • F.generator d),
-              F.encode d (((x : ZMod (F.order d)) * y) • F.generator d)))) := by
-  have hmsgs :
-      OracleComp.replicate (count n) (F.undeniableSampleElem n d) =
-        (List.map fun y : ZMod (F.order d) => F.encode d (y • F.generator d)) <$>
-          OracleComp.replicate (count n)
-            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) := by
-    rw [← OracleComp.replicate_map]
-    congr 1
-    simp [undeniableSampleElem, F.smul_encode]
-  rw [hmsgs]
-  simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, pmf_norm, List.map_map,
-    Function.comp_def, F.smul_encode]
-  refine congrArg _ (funext fun x => congrArg _ (funext fun ys => ?_))
-  have hmap : (ys.map fun y =>
-      (F.encode d (y • F.generator d),
-        (F.undeniableSignWord d (x % F.order d).bits
-          (F.encode d (y • F.generator d))).getD [])) =
-      (ys.map fun y =>
-        (F.encode d (y • F.generator d),
-          F.encode d (((x : ZMod (F.order d)) * y) • F.generator d))) := by
-    refine List.map_congr_left fun y _ => ?_
-    rw [F.encScalar_natCast_eq_bits d x, undeniableSignWord_encode]
-    dsimp only [Option.getD]
-    rw [sign, smul_smul]
-  rw [hmap]
+private theorem advantage_sampleExp_replicate_le {τ : Type} [Fintype τ] [Nonempty τ]
+    (n : ℕ) (d : F.Desc) (k : ℕ) (sampler : ProbComp τ) {c : ℝ≥0}
+    (hc : ∀ cont : τ → Game,
+      Game.advantage ((ProbComp.eval sampler).bind cont)
+        ((PMF.uniformOfFintype τ).bind cont) ≤ c)
+    (cont : ZMod (F.order d) → List τ → Game) :
+    Game.advantage
+      ((ProbComp.eval (F.sampleExp n d)).bind fun x =>
+        (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont x))
+      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+        (PMF.uniformOfFintype (Fin k → τ)).bind fun tuple => cont α (List.ofFn tuple)) ≤
+      1 / 2 ^ n + (k : ℝ≥0) * c := by
+  let mid : Game :=
+    (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α)
+  have h1 : Game.advantage _ mid ≤ 1 / 2 ^ n :=
+    F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
+      (ProbComp.eval (OracleComp.replicate k sampler)).bind (cont α)
+  have h2 :
+      Game.advantage mid
+        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
+          (PMF.uniformOfFintype (Fin k → τ)).bind fun tuple => cont α (List.ofFn tuple)) ≤
+        (k : ℝ≥0) * c := by
+    dsimp only [mid]
+    peel_binds α
+    exact Game.advantage_replicate_uniform_le k sampler hc (cont α)
+  game_trans [mid] using [h1, h2]
 
 private theorem undeniableBatchInvisSingleKeyNoOracleReal_adv_exact (setup : ℕ → PMF F.Desc)
     (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
@@ -1255,158 +968,37 @@ private theorem undeniableBatchInvisSingleKeyNoOracleReal_adv_exact (setup : ℕ
         D.toSingleSecretMultiDDH n) ≤
       (1 + count n : ℝ≥0) / 2 ^ n := by
   unfold undeniableBatchInvisSingleKeyNoOracleRealGame
-    PrimeOrderGroupFamily.singleSecretMultiDDHRealGame
+    PrimeOrderGroupFamily.singleSecretMultiDDHRealGame Game.withSetup
   simp only [PMF.monad_bind_eq_bind]
   refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
-  have hideal_eq :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (F.toPrimeOrderGroupFamily.multiDDHRealTupleLaw d (Fin (count n)) α).bind fun tuple =>
-          ProbComp.eval (D.toSingleSecretMultiDDH n d (α • F.generator d) (List.ofFn tuple))) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (Fin (count n) → ZMod (F.order d))).bind fun tuple =>
-          ProbComp.eval (D n (d, F.encode d (α • F.generator d),
-            (List.ofFn tuple).map fun y =>
-              (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d)))) := by
-    simp only [PrimeOrderGroupFamily.multiDDHRealTupleLaw,
-      WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH, PMF.bind_map,
-      Function.comp_def, List.map_ofFn]
-  rw [F.undeniableBatchInvisSingleKeyNoOracleReal_game_eq count D n d, hideal_eq]
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (ProbComp.eval (OracleComp.replicate (count n)
-        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))).bind fun ys =>
-        ProbComp.eval (D n (d, F.encode d (α • F.generator d),
-          ys.map fun y =>
-            (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d))))) _).trans ?_
-  have h1 := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
-    (ProbComp.eval (OracleComp.replicate (count n)
-      ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))).bind fun ys =>
-      ProbComp.eval (D n (d, F.encode d (α • F.generator d),
-        ys.map fun y =>
-          (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d))))
-  have h2 :
-      Game.advantage
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (ProbComp.eval (OracleComp.replicate (count n)
-            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d))).bind fun ys =>
-            ProbComp.eval (D n (d, F.encode d (α • F.generator d),
-              ys.map fun y =>
-                (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d)))))
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (PMF.uniformOfFintype (Fin (count n) → ZMod (F.order d))).bind fun tuple =>
-            ProbComp.eval (D n (d, F.encode d (α • F.generator d),
-              (List.ofFn tuple).map fun y =>
-                (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d))))) ≤
-        (count n : ℝ≥0) * (1 / 2 ^ n) :=
-    Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun α =>
-      Game.advantage_replicate_uniform_le (count n)
-        ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)
-        (fun k => by
-          simpa only [ProbComp.eval_map, PMF.bind_map, Function.comp_def] using
-            F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d k)
-        fun ys => ProbComp.eval (D n (d, F.encode d (α • F.generator d),
-          ys.map fun y =>
-            (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d))))
-  calc _ ≤ (1 : ℝ≥0) / 2 ^ n + (count n : ℝ≥0) * (1 / 2 ^ n) := add_le_add h1 h2
-    _ = (1 + count n : ℝ≥0) / 2 ^ n := by ring
-
-private noncomputable def undeniablePairSample (n : ℕ) (d : F.Desc) :
-    ProbComp (ZMod (F.order d) × ZMod (F.order d)) := do
-  let a ← F.sampleExp n d
-  let b ← F.sampleExp n d
-  return ((a : ZMod (F.order d)), (b : ZMod (F.order d)))
-
-private noncomputable def undeniableBatchPairCont
-    (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) (d : F.Desc) (α : ZMod (F.order d))
-    (ps : List (ZMod (F.order d) × ZMod (F.order d))) : Game :=
-  ProbComp.eval (D n (d, F.encode d (α • F.generator d),
-    ps.map fun p => (F.encode d (p.1 • F.generator d), F.encode d (p.2 • F.generator d))))
-
-private theorem undeniableBatchInvisSingleKeyNoOracleRand_game_eq (count : ℕ → ℕ)
-    (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) (d : F.Desc) :
-    ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-      (ProbComp.eval (OracleComp.replicate (count n) do
-        let mW ← F.undeniableSampleElem n d
-        let zW ← F.undeniableSampleElem n d
-        return (mW, zW))).bind fun pairs =>
-          ProbComp.eval (D n (d, key.1, pairs))) =
-    (ProbComp.eval (F.sampleExp n d)).bind fun x =>
-      (ProbComp.eval (OracleComp.replicate (count n) (F.undeniablePairSample n d))).bind
-        (F.undeniableBatchPairCont D n d x) := by
-  have hsub :
-      (OracleComp.replicate (count n) do
-        let mW ← F.undeniableSampleElem n d
-        let zW ← F.undeniableSampleElem n d
-        return (mW, zW)) =
-      (List.map fun p : ZMod (F.order d) × ZMod (F.order d) =>
-        (F.encode d (p.1 • F.generator d), F.encode d (p.2 • F.generator d))) <$>
-        OracleComp.replicate (count n) (F.undeniablePairSample n d) := by
+  have hmsgs :
+      OracleComp.replicate (count n) (F.undeniableSampleElem n d) =
+        (List.map fun y : ZMod (F.order d) => F.encode d (y • F.generator d)) <$>
+          OracleComp.replicate (count n)
+            ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d) := by
     rw [← OracleComp.replicate_map]
     congr 1
-    simp [undeniableSampleElem, undeniablePairSample, F.smul_encode]
-  rw [hsub]
-  simp only [PrimeOrderGroupFamily.schnorrSigKeyGen, pmf_norm, Function.comp_def, F.smul_encode]
-  rfl
-
-private theorem advantage_bind_pairSampleExp_le (n : ℕ) (d : F.Desc)
-    (k : ZMod (F.order d) × ZMod (F.order d) → Game) :
-    Game.advantage
-      ((ProbComp.eval (F.undeniablePairSample n d)).bind k)
-      ((PMF.uniformOfFintype (ZMod (F.order d) × ZMod (F.order d))).bind k) ≤
-      2 / 2 ^ n := by
-  rw [← PMF.uniformOfFintype_prod]
-  simpa only [undeniablePairSample, ProbComp.eval_bind, ProbComp.eval_pure,
-    PMF.monad_bind_eq_bind, PMF.monad_pure_eq_pure, PMF.bind_bind, PMF.pure_bind, PMF.bind_map,
-    Function.comp_def] using
-    F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a b => k (a, b)
-
-private theorem undeniableBatchInvisSingleKeyNoOracleRand_fixed_adv_le
-    (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) (d : F.Desc) :
-    Game.advantage
-      ((ProbComp.eval (F.toPrimeOrderGroupFamily.schnorrSigKeyGen n d)).bind fun key =>
-        (ProbComp.eval (OracleComp.replicate (count n) do
-          let mW ← F.undeniableSampleElem n d
-          let zW ← F.undeniableSampleElem n d
-          return (mW, zW))).bind fun pairs =>
-            ProbComp.eval (D n (d, key.1, pairs)))
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind fun tuple =>
-          ProbComp.eval (D.toSingleSecretMultiDDH n d (α • F.generator d) (List.ofFn tuple))) ≤
-      (1 + 2 * count n : ℝ≥0) / 2 ^ n := by
-  have hideal_eq :
-      ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (F.toPrimeOrderGroupFamily.multiDDHRandomTupleLaw d (Fin (count n))).bind fun tuple =>
-          ProbComp.eval (D.toSingleSecretMultiDDH n d (α • F.generator d) (List.ofFn tuple))) =
-      (PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-        (PMF.uniformOfFintype (Fin (count n) → ZMod (F.order d) × ZMod (F.order d))).bind
-          fun tuple => F.undeniableBatchPairCont D n d α (List.ofFn tuple) := by
-    simp only [PrimeOrderGroupFamily.multiDDHRandomTupleLaw,
-      WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH,
-      undeniableBatchPairCont, PMF.bind_map, Function.comp_def, List.map_ofFn]
-  rw [F.undeniableBatchInvisSingleKeyNoOracleRand_game_eq count D n d, hideal_eq]
-  refine (Game.advantage_triangle _
-    ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-      (ProbComp.eval (OracleComp.replicate (count n) (F.undeniablePairSample n d))).bind
-        (F.undeniableBatchPairCont D n d α)) _).trans ?_
-  have h1 := F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d fun α =>
-    (ProbComp.eval (OracleComp.replicate (count n) (F.undeniablePairSample n d))).bind
-      (F.undeniableBatchPairCont D n d α)
-  have h2 :
-      Game.advantage
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (ProbComp.eval (OracleComp.replicate (count n) (F.undeniablePairSample n d))).bind
-            (F.undeniableBatchPairCont D n d α))
-        ((PMF.uniformOfFintype (ZMod (F.order d))).bind fun α =>
-          (PMF.uniformOfFintype (Fin (count n) → ZMod (F.order d) × ZMod (F.order d))).bind
-            fun tuple => F.undeniableBatchPairCont D n d α (List.ofFn tuple)) ≤
-        (count n : ℝ≥0) * (2 / 2 ^ n) :=
-    Game.advantage_bind_le_nnreal (PMF.uniformOfFintype (ZMod (F.order d))) _ _ fun α =>
-      Game.advantage_replicate_uniform_le (count n)
-        (F.undeniablePairSample n d) (F.advantage_bind_pairSampleExp_le n d)
-        (F.undeniableBatchPairCont D n d α)
-  calc
-    _ ≤ (1 : ℝ≥0) / 2 ^ n + (count n : ℝ≥0) * (2 / 2 ^ n) := add_le_add h1 h2
-    _ = (1 + 2 * count n : ℝ≥0) / 2 ^ n := by ring
+    simp only [undeniableSampleElem, F.smul_encode, bind_pure_comp, Functor.map_map]
+  have hsign (α : ZMod (F.order d)) (ys : List (ZMod (F.order d))) :
+      (ys.map fun y => (F.encode d (y • F.generator d),
+          (F.undeniableSignWord d (F.encScalar d α) (F.encode d (y • F.generator d))).getD [])) =
+        ys.map fun y =>
+          (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d)) := by
+    refine List.map_congr_left fun y _ => ?_
+    simp only [undeniableSignWord_encode, Option.getD_some, sign, smul_smul]
+  simp only [hmsgs, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
+    PrimeOrderGroupFamily.multiDDHRealTupleLaw,
+    WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH, pmf_norm, List.map_map,
+    List.map_ofFn, hsign]
+  have hrep := F.advantage_sampleExp_replicate_le n d (count n)
+    ((Nat.cast : ℕ → ZMod (F.order d)) <$> F.sampleExp n d)
+    (fun k => by
+      simpa only [pmf_norm] using F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_le n d k)
+    fun α ys => ProbComp.eval (D ⟨n, d, F.encode d (α • F.generator d),
+      ys.map fun y =>
+        (F.encode d (y • F.generator d), F.encode d ((α * y) • F.generator d))⟩)
+  simp only [List.map_ofFn, Function.comp_def] at hrep
+  exact hrep.trans_eq (by ring)
 
 private theorem undeniableBatchInvisSingleKeyNoOracleRand_adv_exact (setup : ℕ → PMF F.Desc)
     (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F) (n : ℕ) :
@@ -1417,10 +1009,37 @@ private theorem undeniableBatchInvisSingleKeyNoOracleRand_adv_exact (setup : ℕ
         (1 + 2 * count n : ℝ≥0) / 2 ^ n := by
   rw [Game.advantage_comm]
   unfold undeniableBatchInvisSingleKeyNoOracleRandGame
-    PrimeOrderGroupFamily.singleSecretMultiDDHRandomGame
+    PrimeOrderGroupFamily.singleSecretMultiDDHRandomGame Game.withSetup
   simp only [PMF.monad_bind_eq_bind]
-  exact Game.advantage_bind_le_nnreal (setup n) _ _
-    (F.undeniableBatchInvisSingleKeyNoOracleRand_fixed_adv_le count D n)
+  refine Game.advantage_bind_le_nnreal (setup n) _ _ fun d => ?_
+  let pairSample : ProbComp (ZMod (F.order d) × ZMod (F.order d)) := do
+    let a ← F.sampleExp n d
+    let b ← F.sampleExp n d
+    return ((a : ZMod (F.order d)), (b : ZMod (F.order d)))
+  have hsub :
+      (OracleComp.replicate (count n) do
+        let mW ← F.undeniableSampleElem n d
+        let zW ← F.undeniableSampleElem n d
+        return (mW, zW)) =
+      (List.map fun p : ZMod (F.order d) × ZMod (F.order d) =>
+        (F.encode d (p.1 • F.generator d), F.encode d (p.2 • F.generator d))) <$>
+        OracleComp.replicate (count n) pairSample := by
+    rw [← OracleComp.replicate_map]
+    congr 1
+    simp only [undeniableSampleElem, pairSample, F.smul_encode, map_bind, map_pure, bind_assoc,
+      pure_bind]
+  simp only [hsub, PrimeOrderGroupFamily.eval_schnorrSigKeyGen,
+    PrimeOrderGroupFamily.multiDDHRandomTupleLaw,
+    WordBatchInvisNoOracleDistinguisher.toSingleSecretMultiDDH, pmf_norm, List.map_ofFn]
+  have hrep := F.advantage_sampleExp_replicate_le n d (count n) pairSample
+    (fun k => by
+      rw [← PMF.uniformOfFintype_prod]
+      simpa only [pairSample, pmf_norm] using
+        F.toPrimeOrderGroupFamily.advantage_bind_sampleExp_pair_le n d fun a b => k (a, b))
+    fun α ps => ProbComp.eval (D ⟨n, d, F.encode d (α • F.generator d),
+      ps.map fun p => (F.encode d (p.1 • F.generator d), F.encode d (p.2 • F.generator d))⟩)
+  simp only [List.map_ofFn, Function.comp_def] at hrep
+  exact hrep.trans_eq (by ring)
 
 private theorem advantage_undeniableBatchInvisSingleKeyNoOracle_le_singleSecretMultiDDH
     (setup : ℕ → PMF F.Desc) (count : ℕ → ℕ) (D : WordBatchInvisNoOracleDistinguisher F)
