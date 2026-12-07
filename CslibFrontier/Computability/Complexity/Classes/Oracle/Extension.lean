@@ -60,6 +60,10 @@ or reads a field element. The following choices are ours.
 * `Cslib.Complexity.ExtensionQuery.natDegree_le_length`,
   `Cslib.Complexity.ExtensionQuery.length_point_le_length`: the degree of the field and the number
   of variables are at most the length of the query word.
+* `Cslib.Complexity.ExtensionOracle.value_multilinear`: the values of the multilinear extension do
+  not depend on the naming.
+* `Cslib.Complexity.ExtensionOracle.mem_language_bitVal_iff`: the language of an extension answers
+  the oracle at the points of the cube.
 
 ## References
 
@@ -248,6 +252,56 @@ requested bit, of the requested coefficient in the power basis of the value, is 
     Set (List Bool) :=
   encExtensionQuery '' {q | ((AdjoinRoot.modByMonicHom q.code.monic
     (E.value ν q.code q.point)).coeff q.coefficient).val.testBit q.bit = true}
+
+open Classical in
+/-- **The value of the multilinear extension at a point of a named field** is the value there of
+the multilinear extension, over that field, of the indicator of the oracle. In particular it does
+not depend on the naming. -/
+theorem value_multilinear (A : Set (List Bool)) (ν : FieldNaming) (c : FiniteFieldCode)
+    (y : List (AdjoinRoot c.f)) :
+    (multilinear A).value ν c y =
+      MvPolynomial.eval y.get (multilinearExtension fun x : Fin y.length → Bool =>
+        bitVal (AdjoinRoot c.f) (decide (List.ofFn x ∈ A))) := by
+  change (ν c).symm (MvPolynomial.eval (fun i => ν c (y.get i))
+    (multilinearExtension fun x : Fin y.length → Bool =>
+      bitVal (GaloisField c.p c.f.natDegree) (decide (List.ofFn x ∈ A)))) = _
+  rw [eval_multilinearExtension_eq_sum, eval_multilinearExtension_eq_sum, map_sum]
+  refine Finset.sum_congr rfl fun a _ => ?_
+  rw [map_mul, eval_indicatorPoly_apply, eval_indicatorPoly_apply, map_prod]
+  congr 1
+  · cases decide (List.ofFn a ∈ A) <;> simp
+  · refine Finset.prod_congr rfl fun i _ => ?_
+    split_ifs <;> simp
+
+/-- **The language of an extension oracle answers the oracle itself** at the points of the cube:
+over every named field and under every naming, bit `0` of coefficient `0` of the value at the
+point spelling the word `x` is one exactly when `x` is in `A`. -/
+theorem mem_language_bitVal_iff (E : ExtensionOracle A d) (ν : FieldNaming)
+    (c : FiniteFieldCode) (x : List Bool) :
+    encExtensionQuery ⟨c, x.map (bitVal (AdjoinRoot c.f)), 0, 0⟩ ∈ E.language ν ↔ x ∈ A := by
+  classical
+  have : Fact (1 < c.p) := ⟨c.prime.out.one_lt⟩
+  have hvalue : E.value ν c (x.map (bitVal (AdjoinRoot c.f))) =
+      bitVal (AdjoinRoot c.f) (decide (x ∈ A)) := by
+    have hpoint : (fun i => ν c ((x.map (bitVal (AdjoinRoot c.f))).get i)) =
+        bitPoint fun i => x.get (i.cast (List.length_map _)) := by
+      funext i
+      cases h : x.get (i.cast (List.length_map _)) <;> simp_all [bitPoint]
+    have hword : (List.ofFn fun i : Fin (x.map (bitVal (AdjoinRoot c.f))).length =>
+        x.get (i.cast (List.length_map _))) = x :=
+      List.ext_get (by simp) fun _ _ _ => by simp
+    change (ν c).symm (MvPolynomial.eval (fun i => ν c ((x.map (bitVal (AdjoinRoot c.f))).get i))
+      (E.poly c.p c.f.natDegree (x.map (bitVal (AdjoinRoot c.f))).length)) = _
+    rw [hpoint, E.eval_poly, hword]
+    cases decide (x ∈ A) <;> simp
+  have hone : AdjoinRoot.modByMonicHom c.monic 1 = 1 := by
+    rw [← map_one (AdjoinRoot.mk c.f), AdjoinRoot.modByMonicHom_mk,
+      modByMonic_eq_self_iff c.monic, degree_one, degree_eq_natDegree c.monic.ne_zero]
+    exact_mod_cast c.irreducible.natDegree_pos
+  refine (encExtensionQuery.injective.mem_set_image).trans ?_
+  change ((AdjoinRoot.modByMonicHom c.monic (E.value ν c _)).coeff 0).val.testBit 0 = true ↔ _
+  rw [hvalue]
+  by_cases hx : x ∈ A <;> simp [hx, hone, ZMod.val_one]
 
 end ExtensionOracle
 

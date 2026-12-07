@@ -376,8 +376,9 @@ theorem val_slopeConst (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (Z
 /-- The slope `2 ^ (a + 1) / (t - q)` for node indices `k, k'`, and `0` off the grid. -/
 noncomputable def slope' (a k k' : ℕ) : ℤ₍₂₎ :=
   if h : k < 2 ^ (a + 1) ∧ k' < 2 ^ (a + 1) ∧ k' ≠ k then
-    slope a (node_mem_cauchyGrid h.1) (node_mem_cauchyGrid h.2.1)
-      (fun e => h.2.2 (node_injective a e))
+    let ⟨hk, hk', hne⟩ := h
+    slope a (node_mem_cauchyGrid hk) (node_mem_cauchyGrid hk')
+      (fun e => hne (node_injective a e))
   else 0
 
 theorem val_slopeConst' (hirr : Irreducible ((monicOf fl).map (Int.castRingHom (ZMod 2))))

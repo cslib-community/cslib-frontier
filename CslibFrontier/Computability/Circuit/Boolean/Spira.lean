@@ -8,11 +8,8 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula
-import Mathlib.Algebra.BigOperators.Group.Finset.Piecewise
-import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Data.Fintype.Lattice
-import Mathlib.Tactic.Ring
 import CslibFrontier.Computability.Circuit.Boolean.Simps
+import CslibFrontier.Computability.Circuit.Formula.Split
 
 /-!
 # Spira's theorem: balancing formulas
@@ -26,16 +23,17 @@ four times the logarithm of the leaf size of any formula for it
 (`Boolean.formulaDepth_le_four_mul_clog`), and some formula for it has at most `2` to the formula
 depth leaves (`Boolean.exists_computes_leafSize_le_two_pow_formulaDepth`).
 
-The proof splits a formula `F` with `L` leaves at a subformula `G` with between `L / 3` and
-`2 L / 3` leaves, found by walking from the root towards the argument with the most leaves
-(`Formula.exists_split`, for any basis of fan-in at most two). Then
+The proof splits a formula `F` with `L ≥ 2` leaves at a subformula `G` with between `L / 3` and
+`2 L / 3` leaves (`Formula.exists_split`). Then
 `F ≡ (G ∧ F[G := 1]) ∨ (¬G ∧ F[G := 0])`, where each of the three formulas has at most `2 L / 3`
-leaves and is balanced recursively, at the cost of two AND and OR gates per level.
+leaves and is balanced recursively, at the cost of two AND and OR gates per level. Two facts that
+the monotone case (`Monotone.exists_formula_depthWith_le_four_mul_clog`) uses too are not special
+to De Morgan formulas: the recursion (`Formula.split_induction`), over any basis of fan-in at most
+two, and the end of it, where a formula with one leaf depends on one input
+(`Formula.exists_dependsOn_eval_of_leafSize_eq_one`), over every basis.
 
 ## Main results
 
-* `Cslib.Circuits.Formula.exists_split`: a subformula with between a third and two thirds of the
-  leaves, and its context.
 * `Cslib.Circuits.Boolean.exists_formula_depthWith_le_four_mul_clog`: Spira's theorem.
 * `Cslib.Circuits.Boolean.leafSize_le_two_pow_depthWith_binaryCost`: the converse bound.
 * `Cslib.Circuits.Boolean.formulaDepth_le_four_mul_clog`,
@@ -51,69 +49,6 @@ leaves and is balanced recursively, at the cost of two AND and OR gates per leve
 @[expose] public section
 
 namespace Cslib.Circuits
-
-namespace Formula
-
-open Finset
-
-variable {n : ℕ}
-
-section Split
-
-variable {σ : Signature}
-
-/-- **A balanced split.** In a formula over a basis of fan-in at most two with more than `2 L / 3`
-leaves, for `L ≥ 2`, walking towards the argument with the most leaves reaches a subformula `G`
-with more than `L / 3` and at most `2 L / 3` leaves. The rest of the formula is a context `C`
-with one hole, its last input: plugging `G` into `C` gives back the formula, and plugging a
-formula `K` into `C` replaces the leaves of `G` by those of `K`. -/
-theorem exists_split (hσ : ∀ op, σ.Arity op ≤ 2) {L : ℕ} (hL : 2 ≤ L) (H : Formula σ n)
-    (hH : 2 * L < 3 * H.leafSize) :
-    ∃ (G : Formula σ n) (C : Formula σ (n + 1)), C.substLast G = H ∧
-      L < 3 * G.leafSize ∧ 3 * G.leafSize ≤ 2 * L ∧
-      ∀ K, (C.substLast K).leafSize + G.leafSize = H.leafSize + K.leafSize := by
-  induction H with
-  | input i =>
-    simp only [leafSize_input] at hH
-    omega
-  | gate op args ih =>
-    rw [leafSize_gate] at hH
-    have : Nonempty (Fin (σ.Arity op)) := not_isEmpty_iff.1 fun _ => by simp at hH
-    -- the argument with the most leaves has at least half of them
-    obtain ⟨a, ha⟩ := Finite.exists_max (fun j => (args j).leafSize)
-    have hhalf : ∑ j, (args j).leafSize ≤ 2 * (args a).leafSize :=
-      (sum_le_card_nsmul univ _ _ fun j _ => ha j).trans <| by
-        rw [card_univ, Fintype.card_fin, smul_eq_mul]
-        exact Nat.mul_le_mul_right _ (hσ op)
-    -- stop at it, or keep walking
-    obtain ⟨G, C, hC, h₁, h₂, hls⟩ : ∃ (G : Formula σ n) (C : Formula σ (n + 1)),
-        C.substLast G = args a ∧ L < 3 * G.leafSize ∧ 3 * G.leafSize ≤ 2 * L ∧
-        ∀ K, (C.substLast K).leafSize + G.leafSize = (args a).leafSize + K.leafSize := by
-      by_cases hA : 2 * L < 3 * (args a).leafSize
-      · exact ih a hA
-      · exact ⟨args a, input (Fin.last n), input_last_substLast _, by omega, by omega,
-          fun K => by rw [input_last_substLast, add_comm]⟩
-    refine ⟨G, gate op (Function.update (fun j => (args j).lift) a C), ?_, h₁, h₂, fun K => ?_⟩
-    · rw [gate_substLast]
-      congr 1 with j : 1
-      by_cases hj : j = a
-      · subst hj
-        simpa using hC
-      · simp [Function.update_of_ne hj]
-    · have hsum : (fun j => ((Function.update (fun j => (args j).lift) a C j).substLast
-            K).leafSize) =
-          Function.update (fun j => (args j).leafSize) a (C.substLast K).leafSize := by
-        funext j
-        simpa using Function.apply_update
-          (fun _ (F : Formula σ (n + 1)) => (F.substLast K).leafSize) (fun j => (args j).lift) a C j
-      rw [gate_substLast, leafSize_gate, leafSize_gate, hsum, sum_update_of_mem (mem_univ a),
-        sum_eq_add_sum_sdiff_singleton_of_mem (mem_univ a) fun j => (args j).leafSize]
-      have := hls K
-      omega
-
-end Split
-
-end Formula
 
 namespace Boolean
 
@@ -140,73 +75,34 @@ private theorem depthWith_postcomp_le (G : Formula signature n) (g : Bool → Bo
 private theorem exists_depthWith_eq_zero (F : Formula signature n) (hF : F.leafSize ≤ 1) :
     ∃ G : Formula signature n, (∀ x, G.eval interpretation x = F.eval interpretation x) ∧
       G.depthWith binaryCost = 0 := by
-  induction F with
-  | input i => exact ⟨input i, fun _ => rfl, rfl⟩
-  | gate op args ih =>
-    rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hF with h₀ | h₁
-    · exact ⟨const ((gate op args).eval interpretation fun _ => false),
-        fun x => eval_eq_of_leafSize_eq_zero h₀ interpretation (fun _ => false) x, by simp⟩
-    -- one argument has the leaf, and the others compute constants
-    rw [leafSize_gate] at h₁
-    obtain ⟨b, -, hb⟩ := exists_ne_zero_of_sum_ne_zero (h₁ ▸ one_ne_zero)
-    rw [sum_eq_add_sum_sdiff_singleton_of_mem (mem_univ b)] at h₁
-    have hrest : ∑ k ∈ univ \ {b}, (args k).leafSize = 0 := by omega
-    obtain ⟨G, hG, hd⟩ := ih b (by omega)
-    refine ⟨postcomp G fun v => interpretation op
-      (Function.update (fun j => (args j).eval interpretation fun _ => false) b v),
-      fun x => ?_, Nat.le_zero.1 ((depthWith_postcomp_le _ _).trans hd.le)⟩
-    rw [eval_postcomp, hG, eval_gate]
-    congr 1 with j : 1
-    by_cases hj : j = b
-    · subst hj
-      simp
-    · rw [Function.update_of_ne hj]
-      exact eval_eq_of_leafSize_eq_zero (sum_eq_zero_iff.1 hrest j (by simp [hj]))
-        interpretation _ x
-
-/-- Balancing with `2 k` levels of AND and OR gates when `L ≤ (3 / 2) ^ k`. -/
-private theorem exists_depthWith_le_two_mul (k : ℕ) (F : Formula signature n)
-    (hF : 2 ^ k * F.leafSize ≤ 3 ^ k) :
-    ∃ G : Formula signature n, (∀ x, G.eval interpretation x = F.eval interpretation x) ∧
-      G.depthWith binaryCost ≤ 2 * k := by
-  induction k generalizing F with
-  | zero => exact (exists_depthWith_eq_zero F (by simpa using hF)).imp fun _ ⟨hG, hd⟩ => ⟨hG, hd.le⟩
-  | succ k ih =>
-    by_cases hL : F.leafSize ≤ 1
-    · exact (exists_depthWith_eq_zero F hL).imp fun _ ⟨hG, hd⟩ => ⟨hG, by omega⟩
-    obtain ⟨G, C, hC, h₁, h₂, hls⟩ := exists_split Boolean.arity_le_two
-      (L := F.leafSize) (by omega) F (by omega)
-    -- a third of the leaves less is small enough for `k`
-    have shrink (m : ℕ) (hm : 3 * m ≤ 2 * F.leafSize) : 2 ^ k * m ≤ 3 ^ k := by
-      refine Nat.le_of_mul_le_mul_left (c := 3) ?_ (by decide)
-      calc 3 * (2 ^ k * m) = 2 ^ k * (3 * m) := by ring
-        _ ≤ 2 ^ k * (2 * F.leafSize) := Nat.mul_le_mul_left _ hm
-        _ ≤ 3 * 3 ^ k := by simpa only [pow_succ', mul_assoc, mul_left_comm] using hF
-    have hfill (c : Bool) : 2 ^ k * (C.substLast (const c)).leafSize ≤ 3 ^ k :=
-      shrink _ (by have := hls (const c); simp only [leafSize_const] at this; omega)
-    obtain ⟨G', hG', hGd⟩ := ih G (shrink _ h₂)
-    obtain ⟨C₁, hC₁, hC₁d⟩ := ih _ (hfill true)
-    obtain ⟨C₀, hC₀, hC₀d⟩ := ih _ (hfill false)
-    refine ⟨(G'.and C₁).or (G'.not.and C₀), fun x => ?_, ?_⟩
-    · rw [← hC]
-      simp only [circuit_simps, hG', hC₁, hC₀, eval_substLast]
-      cases G.eval interpretation x <;> simp
-    · simp only [depthWith_or, depthWith_and, depthWith_not, binaryCost_and, binaryCost_or,
-        binaryCost_not]
-      omega
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.1 hF with h₀ | h₁
+  · exact ⟨const (F.eval interpretation fun _ => false),
+      fun x => (eval_const _ _).trans (eval_eq_of_leafSize_eq_zero h₀ interpretation _ x), by simp⟩
+  -- the formula is a one-bit function of the input at its leaf
+  obtain ⟨i, hi⟩ := exists_dependsOn_eval_of_leafSize_eq_one h₁ interpretation
+  refine ⟨postcomp (input i) fun v => F.eval interpretation fun _ => v, fun x => ?_,
+    Nat.le_zero.1 (depthWith_postcomp_le _ _)⟩
+  rw [eval_postcomp, eval_input]
+  exact hi fun j hj => by rw [Set.mem_singleton_iff.1 hj]
 
 /-- **Spira's theorem.** Every De Morgan formula with `L` leaves has an equivalent formula with at
 most `4 ⌈log₂ L⌉` AND and OR gates on every path. -/
 theorem exists_formula_depthWith_le_four_mul_clog (F : Formula signature n) :
     ∃ G : Formula signature n, (∀ x, G.eval interpretation x = F.eval interpretation x) ∧
       G.depthWith binaryCost ≤ 4 * Nat.clog 2 F.leafSize := by
-  set j := Nat.clog 2 F.leafSize
-  refine (exists_depthWith_le_two_mul (2 * j) F ?_).imp fun _ ⟨hG, hd⟩ => ⟨hG, by omega⟩
-  calc 2 ^ (2 * j) * F.leafSize ≤ 2 ^ (2 * j) * 2 ^ j :=
-        Nat.mul_le_mul_left _ (Nat.le_pow_clog (by decide) _)
-    _ = 8 ^ j := by rw [← pow_add, show 2 * j + j = 3 * j by ring, pow_mul]; rfl
-    _ ≤ 9 ^ j := Nat.pow_le_pow_left (by decide) j
-    _ = 3 ^ (2 * j) := by rw [pow_mul]; rfl
+  refine (split_induction (p := fun k F => ∃ G : Formula signature n,
+      (∀ x, G.eval interpretation x = F.eval interpretation x) ∧ G.depthWith binaryCost ≤ 2 * k)
+    Boolean.arity_le_two
+    (fun _ F hF => (exists_depthWith_eq_zero F hF).imp fun _ ⟨hG, hd⟩ => ⟨hG, by omega⟩)
+    (fun k G C ⟨G', hG', hGd⟩ hC => ?_) F).imp fun _ ⟨hG, hd⟩ => ⟨hG, by omega⟩
+  obtain ⟨C₁, hC₁, hC₁d⟩ := hC (const true) (leafSize_const _)
+  obtain ⟨C₀, hC₀, hC₀d⟩ := hC (const false) (leafSize_const _)
+  refine ⟨(G'.and C₁).or (G'.not.and C₀), fun x => ?_, ?_⟩
+  · simp only [circuit_simps, hG', hC₁, hC₀, eval_substLast]
+    cases G.eval interpretation x <;> simp
+  · simp only [depthWith_or, depthWith_and, depthWith_not, binaryCost_and, binaryCost_or,
+      binaryCost_not]
+    omega
 
 /-- A De Morgan formula with at most `d` AND and OR gates on every path has at most `2 ^ d`
 leaves. -/

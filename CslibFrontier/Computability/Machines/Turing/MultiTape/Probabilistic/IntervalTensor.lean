@@ -124,6 +124,15 @@ track of its output. -/
     BlockControl k State b :=
   (c.state, fun head => (c.headPos head : ZMod b), OutputTrack.ofWord c.output)
 
+omit [NeZero b] in
+/-- The start configuration has its initial state, zero head offsets and empty output. -/
+theorem Cfg.blockControl_init (q₀ : State) :
+    (Cfg.init q₀ input : Cfg k Bool State input).blockControl b = (some q₀, 0, .empty) := by
+  have h : ∀ head, ((Cfg.init q₀ input : Cfg k Bool State input).headPos head : ZMod b) = 0 :=
+    fun head => by rw [Cfg.headPos_init, Int.cast_zero]
+  rw [Cfg.blockControl, funext h]
+  rfl
+
 /-- The input head position with coordinate `p`, that is, stored position `p + 1`, or the
 left end when `p + 1` is out of range. -/
 @[expose] def inputPosOfCoord (input : List Bool) (p : ℤ) : Fin (input.length + 2) :=

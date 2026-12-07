@@ -672,7 +672,7 @@ def _has_reason(text: str) -> bool:
     return any(ch.isalnum() for ch in text)
 
 
-def _supersedes(body: str, req_by: str | None) -> bool:
+def supersedes(body: str, req_by: str | None) -> bool:
     """Whether an unfenced `Supersedes:` line in `body` clears `req_by` with a non-empty reason."""
     token = (re.compile(rf"(?<![\w.-]){re.escape(req_by)}(?![\w-]|\.\w)")
              if req_by is not None else None)
@@ -738,7 +738,7 @@ def review_record_check(posts: list[ReviewPost], sha: str, *, now: datetime.date
             refusals.append(f"a **REQUEST_CHANGES** at {sha[:12]} ({post.url}) is not followed by "
                             "a later **APPROVE** at that head")
         elif not any((req_by is not None and app_by == req_by)
-                     or _supersedes(app_post.body, req_by)
+                     or supersedes(app_post.body, req_by)
                      for app_post, app_by in later):
             if req_by is not None:
                 refusals.append(

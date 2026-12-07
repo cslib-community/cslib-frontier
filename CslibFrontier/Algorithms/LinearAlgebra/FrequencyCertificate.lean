@@ -15,6 +15,7 @@ public import Mathlib.Analysis.SpecialFunctions.Pow.Real
 public import Mathlib.Analysis.SpecialFunctions.Log.Base
 import CslibFrontier.Foundations.LinearAlgebra.Matrix.Charpoly.TraceExponential
 import Mathlib.Data.List.GetD
+import Mathlib.Analysis.Real.Pi.Bounds
 
 /-!
 # Kernel-checked gain bounds on frequency intervals
@@ -67,6 +68,12 @@ A list of band records with lower edges `lo₀ = 0, lo₁, …, lo_k` stands for
 …, [lo_k, ∞)` in `|ω|` (`Cslib.LinearAlgebra.coverBands`); every real `ω` lies in one of them
 (`Cslib.LinearAlgebra.exists_mem_coverBands`). The edges need not be increasing: a band whose
 upper edge lies below its lower edge is empty, and the covering argument does not need it.
+`Cslib.LinearAlgebra.piecesCover` checks instead that a list of closed pieces covers a bounded
+interval (`Cslib.LinearAlgebra.exists_mem_of_piecesCover`).
+
+Tables usually give frequencies in hertz. `FreqBand.ofHertz` widens a band in hertz to a band of
+angular frequencies with rational edges, by `3.141592 < π < 3.141593` (`FreqBand.mem_ofHertz`);
+`FreqBand.mem_two_pi_mul` accepts any band that contains this widening.
 
 ## Decibels
 
@@ -111,7 +118,8 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
   data and its check.
 * `Cslib.LinearAlgebra.mulConjParts`, `Cslib.LinearAlgebra.sqAbsImag`,
   `Cslib.LinearAlgebra.RatLTI.numCoeffs`, `RatLTI.gainNum`, `RatLTI.gainDen`.
-* `Cslib.LinearAlgebra.FreqBand`, `Cslib.LinearAlgebra.coverBands`, `RatLTI.gainLe`,
+* `Cslib.LinearAlgebra.FreqBand`, `FreqBand.ofHertz`, `Cslib.LinearAlgebra.coverBands`,
+  `Cslib.LinearAlgebra.piecesCover`, `RatLTI.gainLe`,
   `RatLTI.gainGe`, `Cslib.LinearAlgebra.dbLe`, `Cslib.LinearAlgebra.dbGe`, `RatLTI.dcGain`,
   `RatLTI.dcCheck`.
 * `Cslib.LinearAlgebra.GainVerdict`, `GainVerdict.HoldsWhere`, `GainVerdict.Holds`,
@@ -126,7 +134,9 @@ operator norm of `H (ω * I)`; a SISO `violated ω` lifts to one
 * `RatLTI.gainDen_eq_normSq_det`, `RatLTI.gainDen_ne_zero_iff`,
   `RatLTI.sq_norm_transferFunction`: `Q (ω²) = |det (iωI - A)|²`, and
   `‖H (ω * I) i j‖² = N (ω²) / Q (ω²)` wherever `iωI - A` is invertible.
-* `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands of a list cover the frequency axis.
+* `Cslib.LinearAlgebra.exists_mem_coverBands`: the bands of a list cover the frequency axis;
+  `Cslib.LinearAlgebra.exists_mem_of_piecesCover`: accepted pieces cover an interval.
+* `FreqBand.mem_two_pi_mul`, `FreqBand.mem_ofHertz`: from hertz to angular frequency.
 * `RatLTI.sq_norm_le_of_gainLe`, `RatLTI.norm_le_of_gainLe`, `RatLTI.le_sq_norm_of_gainGe`,
   `RatLTI.le_norm_of_gainGe`: gain bounds on a band.
 * `RatLTI.isUnit_of_gainGe`: no pole on the band of an accepted lower gain check.
@@ -381,13 +391,38 @@ end Resolvent
 
 /-! ### Squared modulus on the imaginary axis -/
 
+/-- The coefficient list of `u ↦ E (-u)` for `f (s) = E (s²) + s O (s²)`, by a two-step
+recursion that the kernel evaluates in linear time (the first component of `evenOdd`). -/
+@[expose] def evenPart : List ℚ → List ℚ
+  | [] => []
+  | [a] => CoeffList.sub [a] (CoeffList.shift 1 [])
+  | a :: _ :: l => CoeffList.sub [a] (CoeffList.shift 1 (evenPart l))
+
+/-- The coefficient list of `u ↦ O (-u)` for `f (s) = E (s²) + s O (s²)` (the second component
+of `evenOdd`). -/
+@[expose] def oddPart : List ℚ → List ℚ
+  | [] => []
+  | [_] => []
+  | _ :: b :: l => CoeffList.sub [b] (CoeffList.shift 1 (oddPart l))
+
 /-- The coefficient lists of `u ↦ E (-u)` and `u ↦ O (-u)` for `f (s) = E (s²) + s O (s²)`, so
-that `f (i ω) = E' (ω²) + i ω O' (ω²)` (`Cslib.LinearAlgebra.aeval_evenOdd`). -/
-@[expose] def evenOdd : List ℚ → List ℚ × List ℚ
-  | [] => ([], [])
-  | a :: l =>
-    let eo := evenOdd l
-    (CoeffList.sub [a] (CoeffList.shift 1 eo.2), eo.1)
+that `f (i ω) = E' (ω²) + i ω O' (ω²)` (`Cslib.LinearAlgebra.aeval_evenOdd`). The two components
+are computed by separate recursions (`evenPart`, `oddPart`), so that the kernel does not unfold
+a shared recursive call twice per step. -/
+@[expose] def evenOdd (f : List ℚ) : List ℚ × List ℚ := (evenPart f, oddPart f)
+
+private theorem oddPart_cons : ∀ (c : ℚ) (l : List ℚ), oddPart (c :: l) = evenPart l
+  | _, [] => rfl
+  | _, [_] => rfl
+  | _, b :: d :: l => by rw [oddPart, oddPart_cons d l, evenPart]
+
+/-- The recursion step of `evenOdd`. -/
+theorem evenOdd_cons (a : ℚ) (l : List ℚ) :
+    evenOdd (a :: l) = (CoeffList.sub [a] (CoeffList.shift 1 (evenOdd l).2), (evenOdd l).1) := by
+  simp only [evenOdd, oddPart_cons, Prod.mk.injEq, and_true]
+  cases l with
+  | nil => rfl
+  | cons b l => rw [evenPart, oddPart_cons]
 
 /-- The coefficient lists, in `u = ω²`, of the real polynomials `R` and `I` with
 `f (i ω) * conj (g (i ω)) = R (ω²) + i ω I (ω²)` for real polynomials `f` and `g`
@@ -408,9 +443,9 @@ theorem aeval_evenOdd (f : List ℚ) (ω : ℝ) :
       ((aeval (ω ^ 2) (ofCoeffList (evenOdd f).1) : ℝ) : ℂ) +
         (ω : ℂ) * I * ((aeval (ω ^ 2) (ofCoeffList (evenOdd f).2) : ℝ) : ℂ) := by
   induction f with
-  | nil => simp [evenOdd]
+  | nil => simp [evenOdd, evenPart, oddPart]
   | cons a l ih =>
-    simp only [evenOdd, ofCoeffList_cons, map_add, aeval_C, map_mul, aeval_X, ih,
+    simp only [evenOdd_cons, ofCoeffList_cons, map_add, aeval_C, map_mul, aeval_X, ih,
       CoeffList.ofCoeffList_sub, CoeffList.ofCoeffList_shift, map_sub, map_pow, eq_ratCast]
     simp only [ofCoeffList_nil, mul_zero, add_zero, pow_one, map_zero]
     push_cast
@@ -601,6 +636,59 @@ theorem mem_bandSet {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hω : B.Mem ω) :
   rw [abs_of_nonneg h0] at h1 h2
   exact ⟨h1, h2⟩
 
+/-- A frequency `ω ≥ 0` between the edges of a band lies in the band. -/
+theorem mem_of_nonneg {B : FreqBand} {ω : ℝ} (h0 : 0 ≤ ω) (hlo : (B.lo : ℝ) ≤ ω)
+    (hhi : ∀ b ∈ B.hi, ω ≤ (b : ℝ)) : B.Mem ω := by
+  rw [Mem, abs_of_nonneg h0]
+  exact ⟨hlo, hhi⟩
+
+/-- Whether the band `⟨lo, some hi⟩` lies in the band `B`: `B.lo ≤ lo`, and `hi` is at most the
+upper edge of `B` if there is one. -/
+@[expose] def subBand (B : FreqBand) (lo hi : ℚ) : Bool :=
+  decide (B.lo ≤ lo) && B.hi.all fun h => decide (hi ≤ h)
+
+/-! #### Bands in hertz -/
+
+/-- **From hertz to angular frequency.** If `f` lies in the band `B` (in hertz), then `2 π f`
+lies in every band `B'` whose lower edge is at most `2 · 3.141592 · B.lo` and whose upper edge,
+if any, is at least `2 · 3.141593` times an upper edge of `B`; this uses
+`3.141592 < π < 3.141593`. -/
+theorem mem_two_pi_mul {B B' : FreqBand} (hlo : B'.lo ≤ 2 * (3141592 / 1000000) * B.lo)
+    (hhi : ∀ b ∈ B'.hi, ∃ h ∈ B.hi, 2 * (3141593 / 1000000) * h ≤ b) {f : ℝ} (hf : B.Mem f) :
+    B'.Mem (2 * Real.pi * f) := by
+  have hp1 := Real.pi_gt_d6
+  have hp2 := Real.pi_lt_d6
+  have hpf : 0 ≤ Real.pi * |f| := mul_nonneg Real.pi_pos.le (abs_nonneg f)
+  obtain ⟨h1, h2⟩ := hf
+  have hlo' : (B'.lo : ℝ) ≤ 2 * (3141592 / 1000000) * B.lo := by
+    have := (Rat.cast_le (K := ℝ)).2 hlo; push_cast at this; linarith
+  rw [Mem, abs_mul, abs_of_pos (by positivity : (0 : ℝ) < 2 * Real.pi)]
+  refine ⟨?_, fun b hb => ?_⟩
+  · rcases le_total 0 (B.lo : ℝ) with h0 | h0
+    · have := mul_le_mul_of_nonneg_right hp1.le h0
+      have := mul_le_mul_of_nonneg_left h1 Real.pi_pos.le
+      linarith
+    · linarith
+  · obtain ⟨h, hh, hb'⟩ := hhi b hb
+    have hb'' : 2 * (3141593 / 1000000) * (h : ℝ) ≤ b := by
+      have := (Rat.cast_le (K := ℝ)).2 hb'; push_cast at this; linarith
+    have := mul_le_mul_of_nonneg_left (h2 h hh) Real.pi_pos.le
+    have := mul_le_mul_of_nonneg_right hp2.le ((abs_nonneg f).trans (h2 h hh))
+    linarith
+
+/-- **A band in hertz as a band of angular frequencies**: the lower edge times `2 · 3.141592`, the
+upper edge times `2 · 3.141593`. If `f` is in `B` then `2 π f` is in `B.ofHertz`
+(`mem_ofHertz`). -/
+@[expose] def ofHertz (B : FreqBand) : FreqBand :=
+  ⟨2 * (3141592 / 1000000) * B.lo, B.hi.map fun h => 2 * (3141593 / 1000000) * h⟩
+
+/-- A frequency `f` in hertz of the band `B` gives the angular frequency `2 π f` in the widened
+band `B.ofHertz`. -/
+theorem mem_ofHertz {B : FreqBand} {f : ℝ} (h : B.Mem f) : B.ofHertz.Mem (2 * Real.pi * f) :=
+  mem_two_pi_mul le_rfl (fun _ hb => by
+    obtain ⟨h, hh, rfl⟩ := Option.mem_map.1 hb
+    exact ⟨h, hh, le_rfl⟩) h
+
 end FreqBand
 
 /-! ### Covering the frequency axis -/
@@ -637,6 +725,31 @@ theorem exists_mem_coverBands {l : List α} (h : (l.head?.map lo) = some 0) (ω 
     exact exists_mem_coverBands_aux ω a l (by rw [h]; simp)
 
 end Cover
+
+/-! ### Pieces covering an interval -/
+
+/-- **Pieces cover `[a, b]`**, for pieces with rational ends `lo p` and `hi p`: the first starts at
+or below `a`, and either it reaches `b` or the rest cover `[hi, b]`. The empty list is rejected,
+also for an empty interval `b < a`, as by the other cover checks of the library. -/
+@[expose] def piecesCover {α : Type*} (lo hi : α → ℚ) : List α → ℚ → ℚ → Bool
+  | [], _, _ => false
+  | p :: ps, a, b => decide (lo p ≤ a) && (decide (b ≤ hi p) || piecesCover lo hi ps (hi p) b)
+
+/-- Every real point of an interval that the pieces cover lies in one of the pieces. -/
+theorem exists_mem_of_piecesCover {α : Type*} {lo hi : α → ℚ} :
+    ∀ {ps : List α} {a b : ℚ}, piecesCover lo hi ps a b = true →
+    ∀ {x : ℝ}, (a : ℝ) ≤ x → x ≤ b → ∃ p ∈ ps, (lo p : ℝ) ≤ x ∧ x ≤ hi p
+  | [], _, _, h, _, _, _ => by simp [piecesCover] at h
+  | p :: ps, a, b, h, x, ha, hb => by
+    simp only [piecesCover, Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at h
+    obtain ⟨hlo, h⟩ := h
+    have hlo' : (lo p : ℝ) ≤ x := (by exact_mod_cast hlo : (lo p : ℝ) ≤ a).trans ha
+    by_cases hx : x ≤ hi p
+    · exact ⟨p, List.mem_cons_self, hlo', hx⟩
+    · rcases h with h | h
+      · exact absurd (hb.trans (by exact_mod_cast h)) hx
+      · obtain ⟨q, hq, hq'⟩ := exists_mem_of_piecesCover h (not_le.1 hx).le hb
+        exact ⟨q, List.mem_cons_of_mem _ hq, hq'⟩
 
 namespace RatLTI
 

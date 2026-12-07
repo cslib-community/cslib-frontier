@@ -11,7 +11,7 @@ public import CslibFrontier.Algorithms.LinearAlgebra.FrequencyCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.LyapunovCertificate
 public import CslibFrontier.Algorithms.LinearAlgebra.SmallGainCertificate
 public import CslibFrontier.Foundations.Analysis.ODE.BoundedReal
-public import Mathlib.Algebra.QuadraticAlgebra.Basic
+public import CslibFrontier.Algorithms.LinearAlgebra.GaussianRational
 import Mathlib.LinearAlgebra.Matrix.Integer
 
 /-!
@@ -277,30 +277,6 @@ end BoundedRealCert
 `ℚ(i) = QuadraticAlgebra ℚ (-1) 0`, computed from the even and odd parts `evenOdd cs`. -/
 @[expose] def evalImag (cs : List ℚ) (ω : ℚ) : QuadraticAlgebra ℚ (-1) 0 :=
   ⟨Cslib.RealRoot.evalAt (evenOdd cs).1 (ω * ω), ω * Cslib.RealRoot.evalAt (evenOdd cs).2 (ω * ω)⟩
-
-private theorem I_mul_I_eq : (I : ℂ) * I = (-1 : ℚ) • (1 : ℂ) + (0 : ℚ) • I := by simp
-
-/-- `ℚ(i) → ℂ`, sending the generator to `I`. -/
-noncomputable def toComplex : QuadraticAlgebra ℚ (-1) 0 →ₐ[ℚ] ℂ :=
-  QuadraticAlgebra.lift ⟨I, I_mul_I_eq⟩
-
-/-- `toComplex ⟨a, b⟩ = a + b I`. -/
-theorem toComplex_apply (z : QuadraticAlgebra ℚ (-1) 0) :
-    toComplex z = ((z.re : ℝ) : ℂ) + ((z.im : ℝ) : ℂ) * I := by
-  simp [toComplex, Rat.smul_def]
-
-/-- `toComplex` commutes with conjugation. -/
-theorem toComplex_star (z : QuadraticAlgebra ℚ (-1) 0) :
-    toComplex (star z) = star (toComplex z) := by
-  rw [toComplex_apply, toComplex_apply, QuadraticAlgebra.re_star, QuadraticAlgebra.im_star]
-  apply Complex.ext <;> simp
-
-/-- The norm of `ℚ(i)` is the squared modulus. -/
-private theorem normSq_toComplex (z : QuadraticAlgebra ℚ (-1) 0) :
-    normSq (toComplex z) = ((QuadraticAlgebra.norm z : ℚ) : ℝ) := by
-  rw [toComplex_apply, normSq_add_mul_I, QuadraticAlgebra.norm_def]
-  push_cast
-  ring
 
 /-- `evalImag` is the value of the polynomial at `i ω`. -/
 theorem aeval_evalImag (cs : List ℚ) (ω : ℚ) :

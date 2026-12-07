@@ -7,6 +7,7 @@ Authors: Samuel Schlesinger
 module
 -- upstream: candidate
 
+public import CslibFrontier.Foundations.Combinatorics.Expander.MetricPoincare
 public import CslibFrontier.Foundations.Combinatorics.Expander.Replacement
 import CslibFrontier.Foundations.Data.Finset.Expect
 
@@ -28,13 +29,6 @@ namespace Cslib.RotationMap
 
 open Finset
 open scoped BigOperators
-
-/-- Every placement of the vertices in `X` has independent-pair mean squared distance at most
-`b` times its mean squared edge length. Loops and parallel darts are allowed. -/
-@[expose] def HasPoincareBound {V D : Type*} [Fintype V] [Fintype D] (G : RotationMap V D)
-    (X : Type*) [PseudoMetricSpace X] (b : ℝ) : Prop :=
-  ∀ f : V → X, (𝔼 i, 𝔼 j, dist (f i) (f j) ^ 2) ≤
-    b * 𝔼 p : V × D, dist (f p.1) (f (G.rot p).1) ^ 2
 
 private theorem dist_sq_le_three_steps {X : Type*} [PseudoMetricSpace X] (x y z t : X) :
     dist x t ^ 2 ≤ 3 * (dist x y ^ 2 + dist y z ^ 2 + dist z t ^ 2) := by

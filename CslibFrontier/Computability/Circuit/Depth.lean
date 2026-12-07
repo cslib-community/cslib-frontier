@@ -39,6 +39,8 @@ with negations at the inputs.
 * `Cslib.Circuits.Program.depths_pos`: gates have positive depth.
 * `Cslib.Circuits.Program.wireDepthsWith_lines_add_le`: with costs, the wires a gate reads are
   shallower than it by at least its cost.
+* `Cslib.Circuits.Program.wireDepthsWith_lines_lt`: the wires a gate of positive cost reads are
+  strictly shallower than it.
 * `Cslib.Circuits.Circuit.depthWith_one`: unit costs give the depth.
 * `Cslib.Circuits.Circuit.depthWith_le_iff`, `Cslib.Circuits.Circuit.depthWith_mono`: bounds, and
   monotonicity in the costs.
@@ -248,6 +250,12 @@ theorem Program.wireDepthsWith_lines_add_le (cost : σ.Op → ℕ) (p : Program 
     (a : Fin (σ.Arity (p.lines k).op)) :
     p.wireDepthsWith cost ((p.lines k).wires a) + cost (p.lines k).op ≤ p.depthsWith cost k :=
   p.depthsWith_eq_depthWith_lines cost k ▸ (p.lines k).wireDepth_add_le_depthWith cost _ a
+
+/-- The wires read by a gate of positive cost are strictly shallower than the gate. -/
+theorem Program.wireDepthsWith_lines_lt (cost : σ.Op → ℕ) (p : Program σ n g) (k : Fin g)
+    (hk : 0 < cost (p.lines k).op) (a : Fin (σ.Arity (p.lines k).op)) :
+    p.wireDepthsWith cost ((p.lines k).wires a) < p.depthsWith cost k :=
+  (Nat.lt_add_of_pos_right hk).trans_le (p.wireDepthsWith_lines_add_le cost k a)
 
 /-- The largest depth of an output when each operation `op` costs `cost op`. -/
 def Circuit.depthWith (cost : σ.Op → ℕ) {m : ℕ} (c : Circuit σ n m) : ℕ :=

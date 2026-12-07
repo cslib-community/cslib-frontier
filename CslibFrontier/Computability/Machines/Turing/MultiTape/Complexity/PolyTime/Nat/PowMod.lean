@@ -14,6 +14,7 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Foundations.Data.BitString.List.Binary
 import CslibFrontier.Tactic.PolyTime.Init
 import Mathlib.Data.ZMod.Basic
+import Mathlib.FieldTheory.Finite.Basic
 
 /-!
 # Polynomial-time modular exponentiation
@@ -40,6 +41,8 @@ compose (`Turing.MultiTapeTM.powMod_powMod`), and powers of a unit are units
   binary values with a positive modulus.
 * `Turing.MultiTapeTM.computableInPolyTime_powMod`: `powMod` of computed binary values, with no
   condition on the modulus.
+* `Turing.MultiTapeTM.powMod_sub_two_zmod`: `powMod q u.val (q - 2)` computes `u⁻¹` in `ZMod q`
+  for prime `q` and nonzero `u`.
 
 ## References
 
@@ -170,6 +173,19 @@ theorem computableInPolyTime_powMod {α : Type} {input : α ↪ List Bool} {M x 
     (.decide_eq' hM (.const 0)) (.const 1) <|
     ComputableInPolyTime.binary_powMod hx he
       (.binary_add' (.binary_sub' hM (.const 1)) (.const 1)) fun _ => Nat.succ_pos _
+
+/-- For a prime modulus `q` and nonzero `u : ZMod q`, `(powMod q u.val (q - 2) : ZMod q)` is
+the modular inverse `u⁻¹` by Fermat's little theorem. -/
+theorem powMod_sub_two_zmod {q : ℕ} [Fact q.Prime] (u : ZMod q) (hu : u ≠ 0) :
+    (powMod q u.val (q - 2) : ZMod q) = u⁻¹ := by
+  have hq : q ≠ 0 := (Fact.out : q.Prime).ne_zero
+  have hq2 : 2 ≤ q := (Fact.out : q.Prime).two_le
+  rw [powMod_of_ne_zero hq, ZMod.natCast_mod, Nat.cast_pow, ZMod.natCast_zmod_val]
+  have h1 : u * u ^ (q - 2) = 1 := by
+    calc u * u ^ (q - 2) = u ^ (1 + (q - 2)) := by rw [pow_add, pow_one]
+      _ = u ^ (q - 1) := by congr 1; omega
+      _ = 1 := ZMod.pow_card_sub_one_eq_one hu
+  exact (inv_eq_of_mul_eq_one_right h1).symm
 
 end Turing.MultiTapeTM
 
