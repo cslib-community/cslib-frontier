@@ -69,7 +69,7 @@ private abbrev repeated : CNF ℕ :=
 -- The search starts from the variables without repetitions, which are open; the list with
 -- repetitions is not, so a variable cannot be chosen again after it is assigned.
 example : OpenVars repeated [] repeated.vars.eraseDups :=
-  ⟨fun _ hx => .inl (List.mem_eraseDups.2 hx), by simp, List.nodup_eraseDups _⟩
+  ⟨fun _ hx => .inl (List.mem_eraseDups.2 hx), by simp, List.nodup_eraseDups⟩
 
 example : ¬ OpenVars repeated [] repeated.vars := fun h => by
   have := h.nodup

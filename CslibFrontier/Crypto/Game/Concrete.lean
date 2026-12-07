@@ -57,8 +57,10 @@ This module provides:
   reductions.
 * `Cslib.Crypto.Game.IndistinguishableWithin.hybrid`, `.hybrid_const`: concrete multi-hop triangle
   inequalities.
-* `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`: refute concrete indistinguishability
-  from a single explicit adversary exceeding the budget at some `(n, r)`.
+* `Cslib.Crypto.Game.IndistinguishableWithin.not_of_lt`,
+  `Cslib.Crypto.Game.SuccWithin.not_of_lt`: refute concrete indistinguishability or
+  success-probability bounds from a single explicit adversary exceeding the budget at some
+  `(n, r)`.
 * `Cslib.Crypto.Game.IndistinguishableWithin.indistinguishable`: general concrete-to-asymptotic
   bridge along polynomial resource schedules.
 * `Cslib.Crypto.Game.Indistinguishable.of_queryBounded`, `.of_queryBounded_real`,
@@ -352,6 +354,15 @@ theorem indistinguishable_pure_false {Adversary Resource : Type*}
       let ⟨r, hr, hw⟩ := hsched adv hadv
       ⟨r, hr, Filter.Eventually.of_forall hw⟩)
     hneg
+
+/-- If an adversary `adversary` admissible at `(n, r)` achieves success probability strictly
+greater than `ε n r`, then `SuccWithin` fails. -/
+theorem not_of_lt {Adversary Resource : Type*}
+    {game : Adversary → ℕ → Game} {Within : ℕ → Resource → Adversary → Prop}
+    {ε : ℕ → Resource → ℝ≥0} (n : ℕ) (r : Resource) (adversary : Adversary)
+    (hw : Within n r adversary) (hε : ε n r < succProbability (game adversary n)) :
+    ¬ SuccWithin game Within ε :=
+  fun hsucc => not_le_of_gt hε (hsucc n r adversary hw)
 
 end SuccWithin
 

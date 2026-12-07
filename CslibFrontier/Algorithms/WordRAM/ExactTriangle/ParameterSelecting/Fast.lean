@@ -7,10 +7,9 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Properties
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Delivery
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Selection
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Exec
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.ParameterSelecting.Delivery
 import CslibFrontier.Foundations.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 

@@ -142,14 +142,6 @@ private theorem localCfg_track :
       (encFinite OutputTrack) :=
   localCfg_parts.snd'.snd'.snd'.snd'
 
-/-- The input symbol at a stored input position. -/
-private theorem inputAt_eq_getD (x : List Bool) (j : ℕ) :
-    inputAt x j = (none :: x.map some).getD j none := by
-  cases j with
-  | zero => rfl
-  | succ j =>
-    cases h : x[j]? <;> simp [inputAt, List.getD_eq_getElem?_getD, h]
-
 /-- Reading the input at a computed position. -/
 private theorem inputAt' {word : α → List Bool} {pos : α → ℕ}
     (hword : ComputableInPolyTime word input encBits)

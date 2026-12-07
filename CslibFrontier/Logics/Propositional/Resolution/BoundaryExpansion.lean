@@ -8,10 +8,10 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Logics.Propositional.Resolution.Proof
-public import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 public import CslibFrontier.Logics.Propositional.Resolution.Space
 public import CslibFrontier.Logics.Propositional.Resolution.TotalSpace
 public import CslibFrontier.Logics.Propositional.Resolution.TreeLike
+import CslibFrontier.Logics.Propositional.Resolution.SizeWidth
 import CslibFrontier.Logics.Propositional.Resolution.SpaceWidth
 import CslibFrontier.Logics.Propositional.Resolution.TreeLikeSpace
 import Mathlib.Data.Finset.Card

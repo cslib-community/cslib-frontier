@@ -20,6 +20,14 @@ distinct irreducible polynomials and from a certificate of its own, so its linea
 the same polynomial `p₁` has linear complexity `7`. A wrong claim for the sum is rejected, and
 a sequence of period `4` that no irreducible polynomial generates has a certificate too.
 
+The first `28 = 2 * 14` bits of the sum have certified linear complexity `14`, and they
+determine the sum among the sequences of linear complexity at most `14`; the first `20` bits have
+linear complexity `10`, and a sequence of linear complexity at most `10` agrees with the sum on
+them. Adding the period-`4` sequence, whose minimal polynomial `(X + 1)⁴` is coprime to `p₁`,
+to the first register gives least period `lcm(127, 4) = 508`. The one-bit prefix `1` has a
+certificate at the bound `2d = n + 1` of the check, and the impulse `1, 0, 0, …` shows that a
+window of `2L` terms away from the start needs a minimal polynomial with nonzero constant term.
+
 The period words and the certificates were computed by an untrusted script (Berlekamp–Massey
 for the polynomial, Gaussian elimination for the Hankel inverse), which is not part of the
 library. Each kernel check takes under 0.3 s.
@@ -163,5 +171,136 @@ theorem certPeriod4_check : certPeriod4.check = true := by decide +kernel
 
 theorem linearComplexity_period4 : linearComplexity (periodicSeq 4 1) = 4 :=
   (certPeriod4.linearComplexity_eq certPeriod4_check).trans (by decide +kernel)
+
+theorem minpoly_period4 : minpoly (periodicSeq 4 1) = polyOfCode 0b10001 :=
+  certPeriod4.minpoly_eq certPeriod4_check
+
+/-! ### Finite prefixes of the sum -/
+
+theorem minpoly_u₁_add_u₂_ne_zero : minpoly (u₁ + u₂) ≠ 0 := fun h => by
+  have := linearComplexity_u₁_add_u₂
+  rw [linearComplexity, h, natDegree_zero] at this
+  exact absurd this (by decide)
+
+/-- The first `127` terms of `u₁ + u₂` are the bits of `w₁ ^^^ w₂`. -/
+theorem bitSeq_eq_u₁_add_u₂ : ∀ j < 127, bitSeq (w₁ ^^^ w₂) j = (u₁ + u₂) j := fun j hj => by
+  rw [periodicSeq_add, periodicSeq, bitSeq, Nat.mod_eq_of_lt hj]
+
+/-- The certificate for the first `28` terms: the generator `p₁ p₂` and the Hankel inverse of
+the periodic certificate, whose `14 × 14` Hankel matrix uses only the first `27` terms. -/
+def certPrefix28 : PrefixLinearComplexityCert := ⟨28, w₁ ^^^ w₂, 25027, certSum.rows⟩
+
+theorem certPrefix28_check : certPrefix28.check = true := by decide +kernel
+
+/-- **The first `28` terms have linear complexity `14`**, from the prefix certificate. -/
+theorem prefixLinearComplexity_28 : prefixLinearComplexity 28 (u₁ + u₂) = 14 := by
+  rw [← prefixLinearComplexity_congr fun j hj => bitSeq_eq_u₁_add_u₂ j (by omega)]
+  exact (certPrefix28.prefixLinearComplexity_eq certPrefix28_check).trans (by decide +kernel)
+
+/-- The certificate for the first `20` terms, with a generator of degree `10`. -/
+def certPrefix20 : PrefixLinearComplexityCert :=
+  ⟨20, w₁ ^^^ w₂, 1581, [395, 979, 884, 49, 782, 12, 6, 3, 791, 790]⟩
+
+theorem certPrefix20_check : certPrefix20.check = true := by decide +kernel
+
+/-- **A short prefix has a smaller linear complexity**: the first `20` terms of `u₁ + u₂` have
+linear complexity `10`, not `14`. -/
+theorem prefixLinearComplexity_20 : prefixLinearComplexity 20 (u₁ + u₂) = 10 := by
+  rw [← prefixLinearComplexity_congr fun j hj => bitSeq_eq_u₁_add_u₂ j (by omega)]
+  exact (certPrefix20.prefixLinearComplexity_eq certPrefix20_check).trans (by decide +kernel)
+
+/-- **The check accepts `2d = n + 1`**: the one-bit prefix `1` has linear complexity `1`, with the
+generator `X + 1` (code `3`) and the `1 × 1` Hankel matrix `(1)`. A prefix of length `n` whose
+linear complexity exceeds `(n + 1) / 2` has no certificate. -/
+theorem prefixLinearComplexity_one_bit : prefixLinearComplexity 1 (bitSeq 1) = 1 :=
+  (PrefixLinearComplexityCert.prefixLinearComplexity_eq (c := ⟨1, 1, 3, [1]⟩)
+    (by decide +kernel)).trans (by decide +kernel)
+
+/-! ### Determination by the first `2L` terms -/
+
+/-- **`u₁ + u₂` is determined by its first `28` bits** among the sequences of linear complexity
+at most `14`. -/
+theorem eq_u₁_add_u₂_of_forall_lt_28 {v : ℕ → ZMod 2} (hv : minpoly v ≠ 0)
+    (hvk : linearComplexity v ≤ 14) (h : ∀ j < 28, v j = (u₁ + u₂) j) : v = u₁ + u₂ :=
+  eq_of_forall_lt_two_mul hv minpoly_u₁_add_u₂_ne_zero hvk linearComplexity_u₁_add_u₂.le h
+
+/-- **Twenty bits do not determine it**: the generator of degree `10` of the first `20` terms,
+extended to a whole sequence, gives a sequence of linear complexity at most `10` that agrees with
+`u₁ + u₂` on them. -/
+theorem exists_ne_u₁_add_u₂_of_forall_lt_20 : ∃ v : ℕ → ZMod 2, minpoly v ≠ 0 ∧
+    linearComplexity v ≤ 10 ∧ (∀ j < 20, v j = (u₁ + u₂) j) ∧ v ≠ u₁ + u₂ := by
+  have hd : (polyOfCode 1581).natDegree = 10 :=
+    (natDegree_polyOfCode_eq_log2 (by decide)).trans (by decide +kernel)
+  have hw : windowsCheck 1581 (w₁ ^^^ w₂) 10 = true := by decide +kernel
+  have hm : (polyOfCode 1581).Monic :=
+    monic_of_ne_zero (polyOfCode_ne_zero_and_natDegree (by decide)).1
+  have hgen : GeneratesPrefix 20 (u₁ + u₂) (polyOfCode 1581) :=
+    GeneratesPrefix.congr ⟨hm, fun j hj => (windowsCheck_iff (by decide)).1 hw j (by omega)⟩
+      fun j hj => bitSeq_eq_u₁_add_u₂ j (by omega)
+  obtain ⟨v, hv, hvu⟩ := hgen.exists_extension
+  have hv0 : minpoly v ≠ 0 := minpoly_ne_zero hm.ne_zero hv
+  have hle : linearComplexity v ≤ 10 :=
+    hd ▸ natDegree_le_of_dvd (minpoly_dvd_iff.2 hv) hm.ne_zero
+  refine ⟨v, hv0, hle, hvu, fun h => ?_⟩
+  have := linearComplexity_u₁_add_u₂
+  rw [← h] at this
+  omega
+
+/-- The impulse `1, 0, 0, …`. -/
+def impulse : ℕ → ZMod 2 := fun n => if n = 0 then 1 else 0
+
+/-- **A window away from the start needs the constant-term hypothesis** of
+`eq_of_forall_lt_two_mul_add`: the impulse has minimal polynomial `X`, with constant term `0`,
+and linear complexity `1`; the zero sequence has linear complexity `0`. They agree at indices `1`
+and `2`, a window of `2 * 1` terms, and differ at index `0`. -/
+theorem impulse_window : minpoly impulse = X ∧ linearComplexity impulse = 1 ∧
+    linearComplexity (0 : ℕ → ZMod 2) = 0 ∧
+    (∀ i < 2 * 1, impulse (1 + i) = (0 : ℕ → ZMod 2) (1 + i)) ∧ impulse ≠ 0 := by
+  have hne : impulse ≠ 0 := fun h => one_ne_zero (congrFun h 0)
+  have hX : minpoly impulse = X := by
+    refine minpoly_eq_of_irreducible irreducible_X monic_X (funext fun n => ?_) hne
+    rw [aeval_X, ← pow_one shift, shift_pow_apply]
+    simp [impulse]
+  refine ⟨hX, ?_, ?_, fun i _ => by simp [impulse], hne⟩
+  · rw [linearComplexity, hX, natDegree_X]
+  · rw [linearComplexity, minpoly_eq_one_iff.2 rfl, natDegree_one]
+
+/-! ### Periods -/
+
+theorem minimalPeriod_u₁ : Function.minimalPeriod shift u₁ = 127 := by
+  have h := (isPeriodicPt_shift_iff.2 (periodicSeq_periodic 127 w₁)).minimalPeriod_dvd
+  rcases (Nat.dvd_prime (by decide +kernel)).1 h with h1 | h1
+  · have := isPeriodicPt_shift_iff.1 (h1 ▸ Function.isPeriodicPt_minimalPeriod shift u₁) 0
+    revert this
+    decide +kernel
+  · exact h1
+
+theorem minimalPeriod_period4 : Function.minimalPeriod shift (periodicSeq 4 1) = 4 := by
+  have h := (isPeriodicPt_shift_iff.2 (periodicSeq_periodic 4 1)).minimalPeriod_dvd
+  have h2 : ¬ Function.minimalPeriod shift (periodicSeq 4 1) ∣ 2 := fun h2 => by
+    have := isPeriodicPt_shift_iff.1 ((Function.isPeriodicPt_iff_minimalPeriod_dvd).2 h2) 0
+    revert this
+    decide +kernel
+  have := Nat.le_of_dvd (by decide) h
+  interval_cases hm : Function.minimalPeriod shift (periodicSeq 4 1) <;> simp_all
+
+/-- The order of `X` modulo `p₁` is `127`, from the least period of `u₁`. -/
+example : orderOf (AdjoinRoot.root (polyOfCode p₁)) = 127 := by
+  rw [← minpoly_u₁, ← minimalPeriod_shift_eq_orderOf, minimalPeriod_u₁]
+
+/-- **The least period of a sum with coprime minimal polynomials is the lcm**: `u₁` (period
+`127`, minimal polynomial `p₁`) plus the period-`4` sequence (minimal polynomial `(X + 1)⁴`) has
+least period `lcm(127, 4) = 508`. -/
+theorem minimalPeriod_u₁_add_period4 :
+    Function.minimalPeriod shift (u₁ + periodicSeq 4 1) = 508 := by
+  have hcop : IsCoprime (minpoly u₁) (minpoly (periodicSeq 4 1)) := by
+    rw [minpoly_u₁, minpoly_period4, irreducible_p₁.coprime_iff_not_dvd]
+    intro h
+    have := natDegree_le_of_dvd h (polyOfCode_ne_zero_and_natDegree (by decide)).1
+    rw [natDegree_polyOfCode_eq_log2 (by decide), natDegree_polyOfCode_eq_log2 (by decide)] at this
+    revert this
+    decide +kernel
+  rw [minimalPeriod_shift_add_of_isCoprime hcop, minimalPeriod_u₁, minimalPeriod_period4]
+  rfl
 
 end CslibFrontierTests.LinearComplexity

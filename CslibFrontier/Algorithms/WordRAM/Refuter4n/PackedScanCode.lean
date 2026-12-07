@@ -13,8 +13,6 @@ import CslibFrontier.Computability.WordRAM.Call
 import CslibFrontier.Computability.WordRAM.CountingLoop
 import CslibFrontier.Foundations.Data.List.Lookup
 import CslibFrontier.Foundations.Data.Nat.Bitwise.Projection
-import Mathlib.Tactic.IntervalCases
-import Mathlib.Tactic.Ring
 import Mathlib.Data.List.GetD
 import CslibFrontier.Computability.WordRAM.Notation
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Call

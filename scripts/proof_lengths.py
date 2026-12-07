@@ -160,6 +160,7 @@ GROUPS = [
     ("Machine learning", "MachineLearning/"),
     ("Languages", "Languages/"),
     ("Privacy", "Privacy/"),
+    ("Systems", "Systems/"),
     ("Tactics", "Tactic/"),
 ]
 

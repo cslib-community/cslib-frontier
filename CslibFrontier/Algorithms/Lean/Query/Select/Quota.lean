@@ -16,6 +16,7 @@ import CslibFrontier.Algorithms.Lean.Query.Select.Cost
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 import CslibFrontier.Algorithms.Lean.Query.FreeM.Tabulate
+import CslibFrontier.Foundations.Data.Finset.Lowest
 import CslibFrontier.Foundations.Data.List.Perm
 import Mathlib.Algebra.BigOperators.Ring.List
 import Mathlib.Data.Finset.Max
@@ -605,7 +606,6 @@ private structure Spec (k : ℕ) (xs : List α) (res : QuotaSelection α) : Prop
   mem_selected : ∀ r, r ∈ res.selected ↔ IsGroupRepresentative g w adm xs r ∧
     rank g w adm xs r < k
   nodup_selected : res.selected.Nodup
-  length_selected : res.selected.length = min k (admissibleGroups g adm xs).card
   nodup_failed : res.failed.Nodup
   failed : ∀ x ∈ res.failed, x ∈ xs ∧ ¬ adm x
   guarantee : ∀ e ∈ xs, e ∉ res.failed →
@@ -613,22 +613,29 @@ private structure Spec (k : ℕ) (xs : List α) (res : QuotaSelection α) : Prop
     ((∀ r ∈ res.selected, g r ≠ g e) →
       res.selected.length = k ∧ ∀ r ∈ res.selected, w r < w e)
 
+/-- The selected weights form the initial subset of the representative weights. -/
+private theorem Spec.length_selected {k : ℕ} {xs : List α} {res : QuotaSelection α}
+    (h : Spec (g := g) (w := w) (adm := adm) k xs res) (hw : Function.Injective w) :
+    res.selected.length = min k (admissibleGroups g adm xs).card := by
+  have hweights : res.selected.toFinset.image w = ((reps g w adm xs).image w).lowest k := by
+    ext a
+    simp only [Finset.mem_lowest, Finset.filter_image, Finset.card_image_of_injective _ hw,
+      Finset.mem_image, List.mem_toFinset, h.mem_selected, mem_reps, rank]
+    exact ⟨fun ⟨r, ⟨hr, hk⟩, hwa⟩ => ⟨⟨r, hr, hwa⟩, hwa ▸ hk⟩,
+      fun ⟨⟨r, hr, hwa⟩, hk⟩ => ⟨r, ⟨hr, hwa.symm ▸ hk⟩, hwa⟩⟩
+  rw [← List.toFinset_card_of_nodup h.nodup_selected, ← Finset.card_image_of_injective _ hw,
+    hweights, Finset.card_lowest, Finset.card_image_of_injective _ hw, card_reps hw]
+
 /-- The invariant for an empty selection, when the quota is `0` or every item failed. -/
 private theorem spec_nil {k : ℕ} {xs fl : List α} (h : k = 0 ∨ ∀ x ∈ xs, x ∈ fl)
     (hfl : fl.Nodup) (hfail : ∀ x ∈ fl, x ∈ xs ∧ ¬ adm x) :
     Spec (g := g) (w := w) (adm := adm) k xs ⟨[], fl⟩ := by
   have hk : k = 0 ∨ ∀ x ∈ xs, ¬ adm x := h.imp_right fun h x hx => (hfail x (h x hx)).2
-  refine ⟨fun r => ?_, List.nodup_nil, ?_, hfl, hfail, fun e he hef =>
+  refine ⟨fun r => ?_, List.nodup_nil, hfl, hfail, fun e he hef =>
     ⟨by simp, fun _ => ⟨h.elim (·.symm) fun h => absurd (h e he) hef, by simp⟩⟩⟩
-  · rcases hk with rfl | hk
-    · simp
-    · exact ⟨fun h => by simp at h, fun hr => absurd hr.1.2.1 (hk r hr.1.1)⟩
-  · rcases hk with rfl | hk
-    · simp
-    · have : admissibleGroups g adm xs = ∅ := Finset.eq_empty_of_forall_notMem fun c hc => by
-        obtain ⟨x, hx, ha, -⟩ := (mem_admissibleGroups g adm).mp hc
-        exact hk x hx ha
-      simp [this]
+  rcases hk with rfl | hk
+  · simp
+  · exact ⟨fun h => by simp at h, fun hr => absurd hr.1.2.1 (hk r hr.1.1)⟩
 
 private theorem quotaSelect_spec (hw : Function.Injective w)
     (oracle : {ι : Type} → CmpTestQuery α ι → ι)
@@ -654,16 +661,11 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
         decide_true, ite_true, FreeM.eval_pure]
       have hrep : IsGroupRepresentative g w adm [x] x :=
         ⟨List.mem_singleton_self x, hx, fun y hy _ _ => by rw [List.mem_singleton.mp hy]⟩
-      refine ⟨fun r => ?_, List.nodup_singleton x, ?_, List.nodup_nil, by simp, ?_⟩
+      refine ⟨fun r => ?_, List.nodup_singleton x, List.nodup_nil, by simp, ?_⟩
       · rw [List.mem_singleton]
         refine ⟨?_, fun h => List.mem_singleton.mp h.1.1⟩
         rintro rfl
         exact ⟨hrep, by rw [rank_eq_zero hw hrep (by simp)]; omega⟩
-      · have : admissibleGroups g adm [x] = {g x} := by
-          ext c
-          simp [hx, eq_comm]
-        simp only [this, Finset.card_singleton, List.length_singleton]
-        omega
       · simp
     · simp only [hk, ite_false, FreeM.eval_bind, SumQuery.liftInr, FreeM.eval_lift, htest, hx,
         decide_false, Bool.false_eq_true, ite_false, FreeM.eval_pure]
@@ -719,17 +721,15 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
           (Finset.card_le_card fun c hc => ?_))
         obtain ⟨x, hx, ha, rfl⟩ := hP c (List.mem_toFinset.mp hc)
         exact (mem_admissibleGroups g adm).mpr ⟨x, admL' x hx ha, ha, rfl⟩
-      have hlenS : S.length = k := by rw [IH.length_selected, ← card_reps hw]; omega
+      have hlenS : S.length = k := by rw [IH.length_selected hw, ← card_reps hw]; omega
       have hSL : ∀ r ∈ S, r ∈ L := fun r hr => L'L r ((IH.mem_selected r).mp hr).1.1
-      refine ⟨fun r => ?_, IH.nodup_selected, ?_, ?_, ?_, fun e he hef => ?_⟩
+      refine ⟨fun r => ?_, IH.nodup_selected, ?_, ?_, fun e he hef => ?_⟩
       · rw [IH.mem_selected r]
         refine ⟨fun ⟨hr, hrk⟩ => ⟨(repL r hr.1).mpr hr, by rwa [rankL r hr.1]⟩,
           fun ⟨hr, hrk⟩ => (hxsLH r hr.1).elim (fun hrL =>
             let h := admL' r hrL hr.2.1; ⟨(repL r h).mp hr, by rwa [← rankL r h]⟩)
             fun hrH => absurd hrk (not_lt.mpr (hkG.trans (Finset.card_le_card fun y hy =>
               Finset.mem_filter.mpr ⟨repsL' hy, hLH y (L'L y (mem_reps.mp hy).1) r hrH⟩)))⟩
-      · rw [hlenS, ← card_reps hw]
-        exact (min_eq_left (hkG.trans (Finset.card_le_card repsL'))).symm
       · exact (sc.sublist.nodup nodupL).append IH.nodup_failed fun a ha hb =>
           ((memL' a).mp (IH.failed a hb).1).2 ha
       · exact List.forall_mem_append.mpr ⟨fun z hz => ⟨Lxs z (hFL z hz), hF z hz⟩,
@@ -781,9 +781,6 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
           (hdisj.mono (Finset.filter_subset _ _) (Finset.filter_subset _ _)),
           Finset.filter_true_of_mem fun y hy => hLH y (L'L y (mem_reps.mp hy).1) r hr,
           hrepsL', rank]
-      have hGxs : (admissibleGroups g adm xs).card =
-          P.length + (admissibleGroups g adm H').card := by
-        rw [← card_reps hw, hsplit, Finset.card_union_of_disjoint hdisj, hrepsL', card_reps hw]
       have selc : ∀ c ∈ P, ∀ r, r ∈ (f c).selected ↔
           r ∈ L' ∧ g r = c ∧ IsGroupRepresentative g w adm xs r := fun c hc r => by
         rw [(IHc c hc).mem_selected r]
@@ -825,7 +822,7 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
       have Xsub : ∀ x ∈ X, x ∈ L' ∧ ¬ adm x := fun x hx =>
         let ⟨c, hc, h⟩ := (memPf _ x).mp hx; ⟨(failc c hc x h).1, (failc c hc x h).2.2⟩
       have selH : ∀ r ∈ rH.selected, r ∈ H' := fun r hr => ((IHH.mem_selected r).mp hr).1.1
-      refine ⟨fun r => ?_, ?_, ?_, ?_, ?_, fun e he hef => ?_⟩
+      refine ⟨fun r => ?_, ?_, ?_, ?_, fun e he hef => ?_⟩
       · rw [List.mem_append, memSL, IHH.mem_selected r]
         refine ⟨fun h => h.elim
           (fun ⟨hr, hrep⟩ => ⟨hrep, by
@@ -837,7 +834,6 @@ private theorem quotaSelect_spec (hw : Function.Injective w)
               rw [rankH r hrH] at hrk; exact ⟨(repH r (toH' r hrH hrep)).mp hrep, by omega⟩⟩
       · exact nodupSL.append IHH.nodup_selected fun a ha hb =>
           hLnH a (SLL a ha) (H'H a (selH a hb))
-      · rw [List.length_append, hlenSL, IHH.length_selected, hGxs]; omega
       · refine ((sc.sublist.nodup nodupL).append (nodupPf (·.failed) fun c hc =>
           ⟨(IHc c hc).nodup_failed, fun x hx => (failc c hc x hx).2.1⟩) fun a ha hb =>
             ((memL' a).mp (Xsub a hb).1).2 ha).append IHH.nodup_failed fun a ha hb =>
@@ -900,7 +896,7 @@ item. -/
 theorem length_selected_quotaSelect (hw : Function.Injective w) (hxs : xs.Nodup) :
     ((quotaSelect g k xs).eval (CmpTestQuery.oracleOf w adm)).selected.length =
       min k (admissibleGroups g adm xs).card :=
-  (quotaSelect_spec_oracleOf g hw hxs).length_selected
+  (quotaSelect_spec_oracleOf g hw hxs).length_selected hw
 
 /-- The items reported as failed are distinct inadmissible items of the input. -/
 theorem failed_quotaSelect (hw : Function.Injective w) (hxs : xs.Nodup) :

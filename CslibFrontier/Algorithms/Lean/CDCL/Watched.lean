@@ -17,7 +17,6 @@ public import CslibFrontier.Logics.Propositional.CNF.LRATRelabel
 public import CslibFrontier.Foundations.Data.List.SortBy
 import CslibFrontier.Foundations.Data.List.Fold
 import CslibFrontier.Foundations.Data.List.FoldMax
-import Mathlib.Tactic.Linarith
 
 /-! # A CDCL solver with watched literals and LRAT certificates
 
@@ -541,6 +540,12 @@ theorem WExec.Inv.queue_length_le {S : WExec φ} (h : S.Inv) : S.queue.length �
   simp only [nvars]
   omega
 
+private theorem rank_mul_add_lt {r₁ r₂ q₁ q₂ : ℕ} (hr : r₁ < r₂) (hq : q₁ ≤ q₂ + 1) :
+    r₁ * (nvars φ + 2) + q₁ < r₂ * (nvars φ + 2) + q₂ := by
+  have := Nat.mul_le_mul_right (nvars φ + 2) hr
+  rw [Nat.add_one_mul] at this
+  omega
+
 /-! ### Processing a literal -/
 
 /-- The invariant while visiting the watch list of `t.negate`, with the watchers `L` still to be
@@ -967,6 +972,22 @@ theorem not_mem_vars_of_undef {M : Trail} {l : Literal ℕ} (h₁ : l ∉ Trail.
   rcases Trail.mem_lits_of_mem_vars hv with h | h <;> cases b <;>
     simp_all [Std.Sat.Literal.negate]
 
+/-- The literals below a decision of a trail are on the trail. -/
+theorem lits_below {N M₀ : Trail} {d : Literal ℕ} {x : Literal ℕ}
+    (hx : x ∈ Trail.lits M₀) : x ∈ Trail.lits (N ++ ⟨d, true⟩ :: M₀) := by
+  rw [lits_append]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hx)
+
+private theorem not_mem_lits_below_cons {l d : Literal ℕ} {b : Bool} {M N M₀ : Trail}
+    (hl : l ∉ Trail.lits M) (hN : (⟨l, b⟩ :: M : Trail) = N ++ ⟨d, true⟩ :: M₀) :
+    l ∉ Trail.lits M₀ := by
+  cases N with
+  | nil =>
+    simp only [List.nil_append, List.cons.injEq] at hN
+    exact hN.2 ▸ hl
+  | cons _ N =>
+    simp only [List.cons_append, List.cons.injEq] at hN
+    exact fun h => hl (hN.2 ▸ lits_below h)
+
 /-- **UnitPropagate** during processing: the literal is added to the trail, with the clause
 numbered `id` as its reason, and queued. -/
 @[expose] def WExec.propagateUnit (S : WExec φ) (l : Literal ℕ) (id : ℕ) : WExec φ :=
@@ -1052,10 +1073,7 @@ theorem WExec.ProcInv.unit {S : WExec φ} {t l : Literal ℕ} {id : ℕ} {w : Wa
         rw [hM] at hN
         simp only [List.cons_append, List.cons.injEq] at hN
         rcases (hmem x).1 hx with rfl | hx
-        · intro hxM₀
-          apply hl
-          rw [hN.2, lits_append]
-          exact List.mem_append_right _ (List.mem_cons_of_mem _ hxM₀)
+        · exact fun hxM₀ => hl (hN.2 ▸ lits_below hxM₀)
         · exact h.queue_above x hx N d M₀ hN.2
   have homem : o ∈ S.store.clauses[w.clause].2.toList := hc ▸ otherWatch_mem
   refine ⟨h'.putBack w.clause (litCode o) rfl ⟨hk, by rw [litOfKey_litCode]; exact homem⟩
@@ -1065,10 +1083,9 @@ theorem WExec.ProcInv.unit {S : WExec φ} {t l : Literal ℕ} {id : ℕ} {w : Wa
     change (S.propagateUnit o id).queue.length = _
     rw [hq', List.length_append, List.length_singleton]
   simp only [WExec.measure, hlen]
-  have : rank φ.vars (S.exec.propagate (id, []) o).state < rank φ.vars S.exec.state := hspec.2
-  change rank φ.vars (S.exec.propagate (id, []) o).state * (nvars φ + 2) + (S.queue.length + 1) <
+  change rank φ.vars (S.exec.propagate (id, c) o).state * (nvars φ + 2) + (S.queue.length + 1) <
     rank φ.vars S.exec.state * (nvars φ + 2) + S.queue.length
-  nlinarith
+  exact rank_mul_add_lt hspec.2 le_rfl
 
 private theorem mem_clauseIds_append {A B : List Watcher} {k : ℕ} :
     k ∈ clauseIds (A ++ B) ↔ k ∈ clauseIds A ∨ k ∈ clauseIds B := by
@@ -1429,11 +1446,6 @@ within capacity without building `Literal` pairs or `WatchStore` wrappers. -/
 
 /-! ### Moves at the top level -/
 
-/-- The literals below a decision of a trail are on the trail. -/
-theorem lits_below {N M₀ : Trail} {d : Literal ℕ} {x : Literal ℕ}
-    (hx : x ∈ Trail.lits M₀) : x ∈ Trail.lits (N ++ ⟨d, true⟩ :: M₀) := by
-  rw [lits_append]; exact List.mem_append_right _ (List.mem_cons_of_mem _ hx)
-
 /-- A learned clause has no repetitions. -/
 theorem Learned.dedupLits_clause {log : LRATLog φ} {A M₀ : Trail} (L : Learned log A M₀) :
     dedupLits L.clause = L.clause :=
@@ -1488,6 +1500,26 @@ undone are inserted with the activities `A`, unless they are in the heap, as Min
 theorem reorderedWith_eq (o : Options) (H : VarOrder) (A : Activity) (U : XTrail) :
     reorderedWith o H A U = if o.vsids then H.addAll A (XTrail.vars U) else H := by
   simp only [reorderedWith, VarOrder.addAll, XTrail.vars, List.foldl_map]
+
+private theorem WExec.Inv.agrees_unassignEntries {S : WExec φ} (hS : S.Inv)
+    {U : XTrail} {K : Trail} (hM : S.M = XTrail.trail U ++ K) :
+    (S.assign.unassignEntries U).Agrees K := by
+  rw [Assign.unassignEntries_eq]
+  have hA := hM ▸ hS.assign
+  have hnd : (Trail.vars S.M).Nodup := hS.exec.run.nodup
+  rw [hM, vars_append] at hnd
+  exact hA.drop fun _ hv => List.disjoint_of_nodup_append hnd hv
+
+private theorem varOrder_inv_reorderedWith {o : Options} {H : VarOrder} {A : Activity}
+    {U : XTrail} {K : Trail} {occ : ℕ → Bool} (hv : o.vsids = true)
+    (h : H.Inv A φ.vars (XTrail.trail U ++ K) occ) :
+    (reorderedWith o H A U).Inv A φ.vars K occ := by
+  simp only [reorderedWith_eq, hv, ↓reduceIte, XTrail.vars_eq]
+  obtain ⟨hwf₂, hp₂, hs₂, hm₂⟩ := VarOrder.addAll_spec A H (Trail.vars (XTrail.trail U)) h.pos
+  refine ⟨hwf₂ h.wf, hp₂, fun v hv' => hs₂ ▸ h.room v hv', fun v hv' hvK hvo => (hm₂ v).2 ?_⟩
+  by_cases hvU : v ∈ Trail.vars (XTrail.trail U)
+  · exact .inr ⟨hvU, h.room v hv'⟩
+  · exact .inl (h.covers v hv' (by rw [vars_append, List.mem_append, not_or]; exact ⟨hvU, hvK⟩) hvo)
 
 /-- The phases `P` after undoing the entries `U`: those of the literals undone are saved, if phase
 saving is on. -/
@@ -1843,11 +1875,8 @@ theorem WExec.afterConflict_spec {S : WExec φ} (hS : S.Inv) {e : ℕ × Clause 
   have hq := Exec.cutPos_le hp (jumpMarked (S.exec.tr.splitAt p) L)
   set q := S.exec.tr.cutPos (jumpMarked (S.exec.tr.splitAt p) L) p with hqdef
   set U := S.exec.tr.seg q (S.exec.tr.size - q) with hUdef
-  set K := S.exec.tr.seg 0 q with hKdef
+  set K := S.exec.tr.seg 0 q
   set E := S.exec.afterConflictAt L q with hEdef
-  have hEL : E.toL = S.exec.toL.afterConflictWith L K := Exec.toL_afterConflictAt _ L hq
-  have hEinv : E.Inv := hspec.1
-  have hErank : rank φ.vars E.state < rank φ.vars S.exec.state := hspec.2
   have hsplit : S.M = XTrail.trail J ++ ⟨d', true⟩ :: XTrail.trail K := by
     change XTrail.trail S.exec.toL.trail = _
     conv_lhs => rw [hUK, hJ]
@@ -1858,107 +1887,56 @@ theorem WExec.afterConflict_spec {S : WExec φ} (hS : S.Inv) {e : ℕ × Clause 
     exact XTrail.trail_append _ _
   have hM' : XTrail.trail E.trail = ⟨L.lit, false⟩ :: XTrail.trail K := by
     change XTrail.trail E.toL.trail = _
-    rw [hEL]; rfl
+    rw [Exec.toL_afterConflictAt _ L hq]; rfl
   have hdb' : E.db = (L.id, L.clause) :: S.exec.db := rfl
-  have hnodup' := hEinv.run.nodup
-  change (Trail.vars (XTrail.trail E.trail)).Nodup at hnodup'
+  have hnodup' : (Trail.vars (XTrail.trail E.trail)).Nodup := hspec.1.run.nodup
   rw [hM'] at hnodup'
-  have hlitM' : L.lit ∈ Trail.lits (⟨L.lit, false⟩ :: XTrail.trail K) :=
-    List.mem_cons_self
   -- the processed literals after backjumping are below the decision, hence processed before
-  have hbelow : ∀ x, Processed (⟨L.lit, false⟩ :: XTrail.trail K) [L.lit] x →
+  have hbelow {x} (hx : Processed (⟨L.lit, false⟩ :: XTrail.trail K) [L.lit] x) :
       x ∈ Trail.lits (XTrail.trail K) :=
-    fun x ⟨hx, hxq⟩ => (List.mem_cons.1 hx).resolve_left (by simpa using hxq)
-  have hproc : ∀ x, Processed (⟨L.lit, false⟩ :: XTrail.trail K) [L.lit] x →
-      Processed S.M S.queue x := by
-    intro x hx
-    have hx' := hbelow x hx
-    refine ⟨by rw [hsplit]; exact lits_below hx', fun hq => ?_⟩
-    exact hS.queue_above x hq _ _ _ hsplit hx'
-  have hstore := hS.store.weaken hproc fun b w₁ w₂ h₁ h₂ hs =>
-    hs.backjump hsplit (hbelow _ h₁) (hbelow _ h₂) _
+    (List.mem_cons.1 hx.1).resolve_left (by simpa using hx.2)
+  have hstore := hS.store.weaken
+    (fun x hx => ⟨hsplit ▸ lits_below (hbelow hx),
+      fun hq => hS.queue_above x hq _ _ _ hsplit (hbelow hx)⟩)
+    fun _ _ _ h₁ h₂ hs => hs.backjump hsplit (hbelow h₁) (hbelow h₂) _
   have hlitneg : ¬ Processed (⟨L.lit, false⟩ :: XTrail.trail K) [L.lit] L.lit.negate :=
-    fun h => Trail.negate_not_mem hnodup' hlitM' h.1
-  have hqueue : ∀ x ∈ [L.lit], ∀ N d M₀,
-      (⟨L.lit, false⟩ :: XTrail.trail K : Trail) = N ++ ⟨d, true⟩ :: M₀ →
-      x ∉ Trail.lits M₀ := by
-    intro x hx N d M₀ hN hxM₀
-    rw [List.mem_singleton] at hx
-    subst hx
-    cases N with
-    | nil => simp at hN
-    | cons y N =>
-      simp only [List.cons_append, List.cons.injEq] at hN
-      apply hundefK
-      rw [congrArg Trail.vars hN.2]
-      exact Trail.mem_vars_of_mem_lits (lits_below hxM₀)
-  -- the assignment undoes the literals above the decision, then asserts the learned literal
-  have hassign : ((S.assign.unassignEntries U).assign L.lit).Agrees
-      (⟨L.lit, false⟩ :: XTrail.trail K) := by
-    rw [Assign.unassignEntries_eq]
-    have hA := hS.assign
-    have hnd := hS.exec.run.nodup
-    rw [hMUK] at hA
-    change (Trail.vars S.M).Nodup at hnd
-    rw [hMUK, vars_append] at hnd
-    exact (hA.drop fun v hv => List.disjoint_of_nodup_append hnd hv).cons
-      (List.nodup_cons.1 hnodup').1 false
-  -- the variables met and undone are put back in the order; the others keep their entries, and
-  -- bumping did not raise their activities
-  have horder : S.opts.vsids = true → ∀ T : WExec φ,
-      T.order = reorderedWith S.opts (bumpOrderWith S.opts S.act S.order L.seen).2
-        (bumpOrderWith S.opts S.act S.order L.seen).1 U →
-      T.act = (bumpOrderWith S.opts S.act S.order L.seen).1 →
-      T.exec = E → T.occurs = S.occurs.mark (L.clause.map Prod.fst) → T.OrderInv := by
-    intro hv T hTo hTa hTe hTocc
+    fun h => Trail.negate_not_mem hnodup' List.mem_cons_self h.1
+  have hassign := (hS.agrees_unassignEntries hMUK).cons (List.nodup_cons.1 hnodup').1 false
+  have horder (hv : S.opts.vsids = true) :
+      (reorderedWith S.opts (bumpOrderWith S.opts S.act S.order L.seen).2
+        (bumpOrderWith S.opts S.act S.order L.seen).1 U).Inv
+        (bumpOrderWith S.opts S.act S.order L.seen).1 φ.vars (XTrail.trail E.trail)
+        (S.occurs.mark (L.clause.map Prod.fst)).assigned := by
     have hS' := hS.order hv
-    simp only [reorderedWith_eq, bumpOrderWith, hv, ↓reduceIte, XTrail.vars_eq,
-      VarOrder.bumpDistinct_eq _ _ L.seen_nodup] at hTo hTa
-    -- bumping keeps the heap and its variables; the variables undone are inserted
     have hk := VarOrder.bump_spec L.seen 19 hS'.wf hS'.pos
-    obtain ⟨hwf₂, hp₂, hs₂, hm₂⟩ := VarOrder.addAll_spec (VarOrder.bump S.act S.order L.seen).1
-      (VarOrder.bump S.act S.order L.seen).2 (Trail.vars (XTrail.trail U)) hk.pos
-    have hTM : T.M = ⟨L.lit, false⟩ :: XTrail.trail K := by
-      change XTrail.trail T.exec.trail = _; rw [hTe]; exact hM'
-    rw [WExec.OrderInv, hTo, hTa]
-    refine ⟨hwf₂ hk.wf, hp₂, fun v hv => by rw [hs₂, hk.size]; exact hS'.room v hv,
-      fun v hv hvM hvo => ?_⟩
-    rw [hm₂, hk.mem, hk.size]
-    by_cases hvU : v ∈ Trail.vars (XTrail.trail U)
-    · exact .inr ⟨hvU, hS'.room v hv⟩
-    have hvM' : v ∉ Trail.vars S.M := by
-      rw [hMUK, vars_append, List.mem_append, not_or]
-      refine ⟨hvU, fun h => hvM ?_⟩
-      rw [hTM]
-      exact List.mem_cons_of_mem _ h
-    -- the variables of the learned clause are all assigned after the backjump
-    have hvo' : S.occurs.assigned v = true := by
-      rw [hTocc, Assign.assigned_mark] at hvo
-      refine hvo.resolve_left fun hvC => hvM ?_
-      obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hvC
-      rw [hTM]
-      by_cases hyl : y = L.lit
-      · subst hyl; exact List.mem_cons_self
-      · have := Trail.mem_vars_of_mem_lits (hfalseK y hy hyl)
-        simp only [Std.Sat.Literal.negate] at this
-        exact List.mem_cons_of_mem _ this
-    exact .inl (hS'.covers v hv hvM' hvo')
-  have hoccurs : ∀ v, (S.occurs.mark (L.clause.map Prod.fst)).assigned v = true ↔
-      v ∈ E.clauses.vars := fun v => by
+    have hbump : (bumpOrderWith S.opts S.act S.order L.seen).2.Inv
+        (bumpOrderWith S.opts S.act S.order L.seen).1 φ.vars S.M S.occurs.assigned := by
+      simp only [bumpOrderWith, hv, ↓reduceIte, VarOrder.bumpDistinct_eq _ _ L.seen_nodup]
+      exact ⟨hk.wf, hk.pos, fun v hv' => hk.size ▸ hS'.room v hv',
+        fun v hv' hvM hvo => (hk.mem v).2 (hS'.covers v hv' hvM hvo)⟩
+    have hreord := varOrder_inv_reorderedWith hv (hMUK ▸ hbump)
+    refine ⟨hreord.wf, hreord.pos, hreord.room, fun v hv' hvM hvo => ?_⟩
+    rw [hM'] at hvM
+    rw [Assign.assigned_mark] at hvo
+    refine hreord.covers v hv' (fun h => hvM (List.mem_cons_of_mem _ h))
+      (hvo.resolve_left fun hvC => hvM ?_)
+    obtain ⟨y, hy, rfl⟩ := List.mem_map.1 hvC
+    by_cases hyl : y = L.lit
+    · exact hyl ▸ List.mem_cons_self
+    · have := Trail.mem_vars_of_mem_lits (hfalseK y hy hyl)
+      simp only [Std.Sat.Literal.negate] at this
+      exact List.mem_cons_of_mem _ this
+  have hoccurs (v : ℕ) :
+      (S.occurs.mark (L.clause.map Prod.fst)).assigned v = true ↔ v ∈ E.clauses.vars := by
     rw [Assign.assigned_mark, hS.occurs v]
     simp [hEdef, Exec.afterConflictAt, Exec.clauses, CNF.vars]
-  have hmeasure : rank φ.vars E.state * (nvars φ + 2) + 1 < S.measure := by
-    have := hErank
-    simp only [WExec.measure]
-    nlinarith
   have hEq : E.tr.queueFrom q = [L.lit] := by
-    have := (S.exec.tr.shrink q).queueFrom_push_end (.implied L.lit L.id)
-    rwa [ATrail.size_shrink, Nat.min_eq_left hq] at this
-  have hQ : ∀ T : WExec φ, T.exec = E → T.qhead = q → T.queue = [L.lit] := fun T h₁ h₂ => by
-    rw [WExec.queue, h₁, h₂]; exact hEq
-  have hE' : ∀ hm,
-      S.exec.afterConflictAt
-        { L with marks := Assign.empty, marks_none := hm, seenMarks := WExec.cleanEmpty } q = E :=
+    have h0 := (S.exec.tr.shrink q).queueFrom_push_end (.implied L.lit L.id)
+    rwa [ATrail.size_shrink, Nat.min_eq_left hq] at h0
+  have hmeasure : rank φ.vars E.state * (nvars φ + 2) + 1 < S.measure :=
+    rank_mul_add_lt hspec.2 (Nat.succ_le_succ (Nat.zero_le _))
+  have hE' : ∀ hm, S.exec.afterConflictAt
+      { L with marks := Assign.empty, marks_none := hm, seenMarks := WExec.cleanEmpty } q = E :=
     fun _ => hEdef.symm
   have hid' : ∀ hm,
       ({ L with marks := Assign.empty, marks_none := hm, seenMarks := WExec.cleanEmpty } :
@@ -1971,67 +1949,52 @@ theorem WExec.afterConflict_spec {S : WExec φ} (hS : S.Inv) {e : ℕ × Clause 
     ← hqdef, ATrail.undoGo_assign, ATrail.undoGo_order, ← hUdef, hE', hid', Assign.markLits_eq]
   -- Both branches backjump to the same trail and queue. Only clause storage depends on length.
   split <;> refine ⟨{
-    exec := hEinv
+    exec := hspec.1
     store := ?_
     short_mem := fun e' he' => ?_
     short_covers := fun e' he' hl => ?_
-    queue_nodup := by rw [hQ _ rfl rfl]; exact List.nodup_singleton _
+    queue_nodup := by rw [WExec.queue, hEq]; exact List.nodup_singleton _
     queue_trail := fun x hx => by
-      rw [hQ _ rfl rfl, List.mem_singleton] at hx
-      subst x
-      change _ ∈ Trail.lits (XTrail.trail E.trail)
-      rwa [hM']
-    queue_above := by
-      rw [hQ _ rfl rfl]
-      change ∀ x ∈ [L.lit], ∀ N d M₀, XTrail.trail E.trail = _ → _
-      rwa [hM']
-    order := fun hv => horder hv _ rfl rfl rfl rfl
+      rw [WExec.queue, hEq, List.mem_singleton] at hx
+      change x ∈ Trail.lits (XTrail.trail E.trail)
+      rw [hx, hM']; exact List.mem_cons_self
+    queue_above := fun x hx _ _ _ hN => by
+      rw [WExec.queue, hEq, List.mem_singleton] at hx
+      change XTrail.trail E.trail = _ at hN
+      rw [hM'] at hN
+      exact hx ▸ not_mem_lits_below_cons (fun h => hundefK (Trail.mem_vars_of_mem_lits h)) hN
+    order := horder
     assign := by
       change ((S.assign.unassignEntries U).assign L.lit).Agrees (XTrail.trail E.trail)
       rwa [hM']
-    occurs := hoccurs }, by
-      simp only [WExec.measure]
-      rw [hQ _ rfl rfl]
-      exact hmeasure⟩
+    occurs := hoccurs },
+    by simpa only [WExec.measure, WExec.queue, hEq, List.length_singleton] using hmeasure⟩
   · rename_i hlen
     let w := S.exec.tr.topMarked (jumpMarked (S.exec.tr.splitAt p) L) p
     have hperm := perm_secondOn w L.clause
     obtain ⟨tail, hhead⟩ := List.head?_eq_some_iff.mp L.head
     obtain ⟨rest, hrest⟩ := secondOn_cons w L.lit tail
     rw [← hhead] at hrest
-    have hlength := hperm.length_eq
-    rw [hrest] at hlength hperm
+    have hlen_eq := hrest ▸ hperm.length_eq
+    rw [hrest] at hperm
     obtain ⟨y, rest, rfl⟩ := List.exists_cons_of_ne_nil (show rest ≠ [] by
-      rintro rfl
-      simp at hlength
-      omega)
+      rintro rfl; simp at hlen_eq; omega)
     have hadd := hstore.addClause (id := L.id) (C := L.clause)
       (hperm.nodup_iff.2 L.nodup) (fun _ => hperm.mem_iff) hlitneg
     rw [← hrest] at hadd
-    rw [hQ _ rfl rfl]
-    change WatchStore.Inv E.db (XTrail.trail E.trail) [L.lit] _
-    rw [hM', hdb']
-    exact hadd
-  · exact hdb' ▸ List.mem_cons_of_mem _ (hS.short_mem e' he')
+    simpa only [WExec.queue, hEq, WExec.M, hM', hdb'] using hadd
+  · exact List.mem_cons_of_mem _ (hS.short_mem e' he')
   · rename_i hlen
-    rw [hdb'] at he'
     rcases List.mem_cons.1 he' with rfl | he'
-    · simp only at hl; rw [List.dedup_eq_self.2 L.nodup] at hl; omega
+    · rw [List.dedup_eq_self.2 L.nodup] at hl; omega
     · exact hS.short_covers e' he' hl
   · rename_i hlen
-    rw [hQ _ rfl rfl]
-    change WatchStore.Inv E.db (XTrail.trail E.trail) [L.lit] _
-    rw [hM', hdb']
-    apply hstore.consShort
-    change L.clause.dedup.length < 2
-    rw [List.dedup_eq_self.2 L.nodup]
-    omega
-  · rw [hdb']
-    rcases List.mem_cons.1 he' with rfl | he'
+    have hd : L.clause.dedup.length < 2 := by rw [List.dedup_eq_self.2 L.nodup]; omega
+    simpa only [WExec.queue, hEq, WExec.M, hM', hdb'] using hstore.consShort (L.id, L.clause) hd
+  · rcases List.mem_cons.1 he' with rfl | he'
     · exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (hS.short_mem e' he')
-  · rw [hdb'] at he'
-    rcases List.mem_cons.1 he' with rfl | he'
+  · rcases List.mem_cons.1 he' with rfl | he'
     · exact List.mem_cons_self
     · exact List.mem_cons_of_mem _ (hS.short_covers e' he' hl)
 
@@ -2047,32 +2010,20 @@ theorem WExec.Inv.push {S S' : WExec φ} (hS : S.Inv) (hq : S.queue = []) {l : L
     rw [hM] at hx
     rw [hq'] at hxq
     exact ⟨(List.mem_cons.1 hx).resolve_left (by simpa using hxq), by simp [hq]⟩
-  refine ⟨hexec, ?_, ?_, ?_, ?_, ?_, ?_, horder, hassign ▸ hM ▸ hS.assign.cons hundef b,
+  refine ⟨hexec, ?_, hshort ▸ hdb ▸ hS.short_mem, hshort ▸ hdb ▸ hS.short_covers,
+    hq' ▸ List.nodup_singleton _, ?_, ?_, horder, hassign ▸ hM ▸ hS.assign.cons hundef b,
     fun v => by rw [hocc, hS.occurs v, show S'.exec.clauses = S.exec.clauses by
       simp only [Exec.clauses, hdb]]⟩
   · rw [hstore, hdb]
     exact hS.store.weaken hproc fun _ _ _ _ _ hs => hM ▸ hs.cons _
-  · rw [hshort, hdb]; exact hS.short_mem
-  · rw [hshort, hdb]; exact hS.short_covers
-  · rw [hq']; exact List.nodup_singleton _
-  · rw [hq', hM]; intro x hx; rw [List.mem_singleton] at hx; subst hx; exact List.mem_cons_self
+  · rw [hq', hM]; intro x hx; exact List.mem_singleton.1 hx ▸ List.mem_cons_self
   · rw [hq', hM]
-    intro x hx N d M₀ hN hxM₀
-    rw [List.mem_singleton] at hx
-    subst hx
-    cases N with
-    | nil =>
-      simp only [List.nil_append, List.cons.injEq] at hN
-      exact hl (hN.2 ▸ hxM₀)
-    | cons y N =>
-      simp only [List.cons_append, List.cons.injEq] at hN
-      exact hl (hN.2 ▸ lits_below hxM₀)
+    exact fun x hx _ _ _ hN => List.mem_singleton.1 hx ▸ not_mem_lits_below_cons hl hN
 
 /-- The measure falls when the rank falls and one literal is queued on an empty queue. -/
 theorem WExec.measure_push_lt {S S' : WExec φ} (hq : S.queue = []) (hq' : S'.queue.length = 1)
     (hrank : rank φ.vars S'.exec.state < rank φ.vars S.exec.state) : S'.measure < S.measure := by
-  simp only [WExec.measure, hq, hq', List.length_nil]
-  nlinarith
+  simpa only [WExec.measure, hq, hq', List.length_nil] using rank_mul_add_lt hrank le_rfl
 
 /-- **UnitPropagate from a short clause**, at an empty queue. -/
 @[expose] def WExec.propagateShort (S : WExec φ) (e : ℕ × Clause ℕ) (l : Literal ℕ) : WExec φ :=
@@ -2245,39 +2196,19 @@ theorem WExec.Inv.restart {S : WExec φ} (hS : S.Inv) (hq : S.queue = []) : S.re
   have hassign : S.restart.assign.Agrees S.restart.M := by
     change (S.exec.tr.undoGo S.opts S.act r0 (S.exec.tr.size - r0) S.assign S.order
       S.phase 0).assign.Agrees S.restart.M
-    rw [ATrail.undoGo_assign, Assign.unassignEntries_eq]
-    have hA := hS.assign
-    have hnd := hS.exec.run.nodup
-    rw [hM] at hA
-    change (Trail.vars S.M).Nodup at hnd
-    rw [hM, vars_append] at hnd
-    exact hA.drop fun v hv => List.disjoint_of_nodup_append hnd hv
+    rw [ATrail.undoGo_assign]
+    exact hS.agrees_unassignEntries hM
   refine ⟨Exec.restart_inv hS.exec, hS.store.weaken hproc fun b w₁ w₂ h₁ h₂ hs => ?_,
     hS.short_mem, hS.short_covers, by rw [hrq]; exact List.nodup_nil,
     by rw [hrq]; simp, by rw [hrq]; simp, fun hv => ?_, hassign, hS.occurs⟩
-  swap
-  · change S.opts.vsids = true at hv
-    have hS' := hS.order hv
-    obtain ⟨hwf₂, hp₂, hs₂, hm₂⟩ := VarOrder.addAll_spec S.act S.order
-      (Trail.vars (XTrail.trail U)) hS'.pos
-    change VarOrder.Inv
+  · rcases XTrail.root_split S.exec.trail with h | ⟨N, d, hN⟩
+    · exact (show S.restart.M = S.M by rw [WExec.M_restart, h]) ▸ hs
+    · exact hs.truncate (by rw [WExec.M_restart]; exact hN) h₁.1 h₂.1
+  · change VarOrder.Inv
       (S.exec.tr.undoGo S.opts S.act r0 (S.exec.tr.size - r0) S.assign S.order S.phase 0).order
       S.act φ.vars S.restart.M S.occurs.assigned
-    rw [ATrail.undoGo_order, reorderedWith_eq]
-    simp only [hv, ↓reduceIte, XTrail.vars_eq]
-    refine ⟨hwf₂ hS'.wf, hp₂, fun v hv' => hs₂ ▸ hS'.room v hv', fun v hv' hvM hvo => ?_⟩
-    rw [hm₂]
-    by_cases hvU : v ∈ Trail.vars (XTrail.trail U)
-    · exact .inr ⟨hvU, hS'.room v hv'⟩
-    · have hvS : v ∉ Trail.vars S.M := by
-        rw [hM, vars_append, List.mem_append, not_or]
-        exact ⟨hvU, hvM⟩
-      exact .inl (hS'.covers v hv' hvS hvo)
-  rcases XTrail.root_split S.exec.trail with h | ⟨N, d, hN⟩
-  · have : S.restart.M = S.M := by
-      rw [WExec.M_restart, h]
-    exact this ▸ hs
-  · exact hs.truncate (by rw [WExec.M_restart]; exact hN) h₁.1 h₂.1
+    rw [ATrail.undoGo_order]
+    exact varOrder_inv_reorderedWith hv (hM ▸ hS.order (hv : S.opts.vsids = true))
 
 /-- **The numbers of `cand` to delete**: the learned ones (`isLearntId n`) not in `locked`,
 without repetitions, which LRAT checkers such as drat-trim's `lrat-check` reject. Tested and
@@ -2355,12 +2286,6 @@ where
   go : ℕ → ℕ → Array ℕ → Array ℕ
   | _, 0, P => P
   | i, k + 1, P => go (i + 1) k (P.setIfInBounds (T.lits.getD i 0 / 2) (i + 1))
-
-private theorem ATrail.positions_go_size (T : ATrail) :
-    ∀ (i k : ℕ) (P : Array ℕ), (ATrail.positions.go T i k P).size = P.size
-  | _, 0, _ => rfl
-  | i, k + 1, P => by
-    rw [ATrail.positions.go, ATrail.positions_go_size T (i + 1) k, Array.size_setIfInBounds]
 
 private theorem ATrail.positions_go_of_ne (T : ATrail) {v : ℕ} : ∀ (i k : ℕ) (P : Array ℕ),
     (∀ j, i ≤ j → j < i + k → (T.lit j).1 ≠ v) → (ATrail.positions.go T i k P).getD v 0 = P.getD v 0

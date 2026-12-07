@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
 public import CslibFrontier.Languages.Probabilistic.Oracle.QueryCount
+import CslibFrontier.Languages.Probabilistic.Norm
 import CslibFrontier.Languages.Probabilistic.Oracle.Support
 import CslibFrontier.Languages.Probabilistic.QueryCount.Congr
 import all CslibFrontier.Crypto.Computational.MLDSA.QuantumSigning
@@ -252,7 +253,7 @@ private theorem forgeryGame_eq (C : QuantumSigningForger) {m a b : ℕ} {s : Lev
   cases G.keyGen s seed with
   | none => rfl
   | some keys =>
-    simp only [transcript, run, PMF.map_comp, Function.comp_def]
+    simp only [transcript, run, pmf_norm]
     apply PMF.map_congr_on_support
     rintro ⟨f, st⟩ hr
     simp only [Xofs.winsForgery,
@@ -284,7 +285,7 @@ private theorem restrict_game {a b A B : ℕ} (ha : a ≤ A) (hb : b ≤ B)
       PMF.uniformOfFintype (Table a b) :=
     PMF.uniformOfFintype_pi_map_comp_embedding (cellEmbedding ha hb)
   rw [independent_tables, independent_tables]
-  simp only [PMF.bind_bind, PMF.bind_map, ← unif, Function.comp_def]
+  simp only [pmf_norm, ← unif]
   refine congrArg _ (funext fun t₂ => congrArg _ (funext fun t₁ => congr _ _
     ⟨read_restrict ha hb t₁ lo.h128 hi.h128, read_restrict ha hb t₂ lo.h256 hi.h256⟩))
 

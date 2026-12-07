@@ -668,7 +668,8 @@ private theorem step_lamp (hcf : 1 ≤ cf) {z u v : State n r ι P M}
         winc σ rep typ z.chart v.reports d := by
       unfold winc
       have : (0 : ℝ) ≤ if Typical typ z.chart v.reports ∧ (d ∈ L ∨ -d ∈ L) then
-          1 / (4 * (L.card : ℝ)) else 0 := by split_ifs <;> positivity
+          1 / (4 * (L.card : ℝ)) else 0 :=
+        ite_nonneg (one_div_nonneg.2 (mul_nonneg zero_le_four (Nat.cast_nonneg _))) le_rfl
       linarith
     have hpos : (0 : ℝ) < 1 / (2 * Fintype.card (Batch n r 0)) := by positivity
     refine ⟨hpos.trans_le hbase, ?_⟩
@@ -693,7 +694,7 @@ private theorem step_lamp (hcf : 1 ≤ cf) {z u v : State n r ι P M}
         rw [ite_eq_left_of_eq_true _ _ (eq_true hT)]
         have : (0 : ℝ) ≤ 1 / (2 * Fintype.card (Batch n r 0)) := by positivity
         linarith
-      refine (neg_logb_le_of_le (by positivity) hlist).trans (le_of_eq ?_)
+      refine (neg_logb_le_of_le (one_div_pos.2 (mul_pos four_pos hL)) hlist).trans (le_of_eq ?_)
       rw [neg_logb_one_div, Real.logb_mul (by norm_num) hL.ne',
         show (4 : ℝ) = 2 ^ (2 : ℕ) by norm_num, Real.logb_two_pow, hLdef, hz2, hvh]
       push_cast

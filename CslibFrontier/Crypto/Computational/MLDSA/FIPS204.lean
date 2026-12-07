@@ -20,6 +20,7 @@ import Mathlib.Data.List.Sort
 import Mathlib.Order.Interval.Finset.Fin
 import CslibFrontier.Foundations.Data.List.Flatten
 import CslibFrontier.Foundations.Data.BitString.List
+import Mathlib.Data.List.Flatten
 
 /-!
 # ML-DSA verification on byte keys and signatures

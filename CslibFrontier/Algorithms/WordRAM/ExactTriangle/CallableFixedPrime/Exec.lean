@@ -7,11 +7,11 @@ Authors: Erik Demaine
 module
 -- upstream: candidate
 
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Core
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Properties
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Adapt
 public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Admission
-public import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Receive
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Core
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Properties
+import CslibFrontier.Algorithms.WordRAM.ExactTriangle.CallableFixedPrime.Receive
 import CslibFrontier.Computability.WordRAM.SymbolicExec.Frame
 
 /-!

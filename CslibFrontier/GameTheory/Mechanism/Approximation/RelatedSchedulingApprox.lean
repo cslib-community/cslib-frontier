@@ -164,8 +164,8 @@ private instance (f : α → ℝ) : Std.Total (descRel f) where
 
 /-- Canonical list of all elements of `α` sorted in nonincreasing order of `f`, breaking ties by
 increasing `LinearOrder α`. -/
-private noncomputable def descList (f : α → ℝ) : List α := by
-  classical exact (Finset.univ : Finset α).sort (descRel f)
+private noncomputable def descList (f : α → ℝ) : List α :=
+  open Classical in (Finset.univ : Finset α).sort (descRel f)
 
 private theorem length_descList (f : α → ℝ) : (descList f).length = Fintype.card α := by
   classical
@@ -1396,9 +1396,9 @@ variable {m n : ℕ}
 /-- The earliest sorted machine receiving positive fractional work from job `j` (or machine `0` if
 `p j = 0` or no such machine exists). -/
 private noncomputable def firstFracMachine [NeZero m] (p : Fin n → ℝ) (s : Fin m → ℝ)
-    (j : Fin n) : Fin m := by
-  classical
-  exact if h : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty then
+    (j : Fin n) : Fin m :=
+  open Classical in
+  if h : (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).Nonempty then
     (Finset.univ.filter fun i : Fin m => 0 < fracJobWork p s j i).min' h
   else ⟨0, NeZero.pos m⟩
 
@@ -1982,9 +1982,9 @@ private theorem exists_aas_exp {sMax si : ℝ} (_hMax : 0 < sMax) (hsi : 0 < si)
     mul_le_mul_of_nonneg_left hpow_ge hsi.le
   linarith
 
-private noncomputable def aasExponent (sMax si : ℝ) : ℕ := by
-  classical
-  exact if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
+private noncomputable def aasExponent (sMax si : ℝ) : ℕ :=
+  open Classical in
+  if h : 0 < sMax ∧ 0 < si then Nat.find (exists_aas_exp h.1 h.2) else 1
 
 private theorem aasExponent_spec {sMax si : ℝ} (hMax : 0 < sMax) (hsi : 0 < si) :
     1 ≤ aasExponent sMax si ∧ sMax / (5 / 2 : ℝ) ^ (aasExponent sMax si) ≤ si := by
@@ -2223,8 +2223,8 @@ private theorem exists_aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : �
 
 /-- Smallest cutoff `e ∈ [start, n]` achieving work at least `target` from `start` (or `n` if the
 remaining jobs total less than `target`). -/
-private noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ := by
-  classical exact Nat.find (exists_aasNextEnd p start target)
+private noncomputable def aasNextEnd (p : Fin n → ℝ) (start : ℕ) (target : ℝ) : ℕ :=
+  open Classical in Nat.find (exists_aasNextEnd p start target)
 
 private theorem aasNextEnd_le_n (p : Fin n → ℝ) (start : ℕ) (target : ℝ) :
     aasNextEnd p start target ≤ n := by
@@ -2341,11 +2341,11 @@ private theorem sum_cap_le_prefixSumNat_aasEndIdx {p : Fin n → ℝ} (cap : Fin
 sorted machine `r` with `j.val < aasEndIdx p cap (r.val + 1)` (or the last machine if `j` is a
 zero-weight trailing job with `aasEndIdx p cap m ≤ j.val`). -/
 private noncomputable def aasAssignSorted [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
-    (j : Fin n) : Fin m := by
-  classical
-  exact if h : (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).Nonempty
-    then (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).min' h
-    else ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩
+    (j : Fin n) : Fin m :=
+  open Classical in
+  if h : (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).Nonempty then
+    (Finset.univ.filter fun r : Fin m => j.val < aasEndIdx p cap (r.val + 1)).min' h
+  else ⟨m - 1, Nat.sub_lt (NeZero.pos m) zero_lt_one⟩
 
 private theorem aasAssignSorted_eq_iff_lt [NeZero m] (p : Fin n → ℝ) (cap : Fin m → ℝ)
     {j : Fin n} (hj : j.val < aasEndIdx p cap m) (r : Fin m) :
