@@ -9,11 +9,11 @@ module
 
 public import CslibFrontier.Init
 public import Mathlib.Data.Finset.Card
-public import Mathlib.Data.Fintype.Card
 public import Mathlib.GroupTheory.GroupAction.FixingSubgroup
 public import Mathlib.GroupTheory.SpecificGroups.Alternating
 public import Mathlib.ModelTheory.Semantics
 import CslibFrontier.Tactic.FinsetCard
+import Mathlib.Data.Fintype.Card
 
 /-!
 # Symmetric relational threshold circuits

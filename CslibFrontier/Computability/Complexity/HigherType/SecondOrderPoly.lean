@@ -10,10 +10,10 @@ module
 public import CslibFrontier.Init
 public import CslibFrontier.Foundations.Data.Nat.BinarySize
 public import Mathlib.Algebra.Polynomial.Eval.Defs
-public import Mathlib.Data.Finset.Lattice.Fold
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import Mathlib.Algebra.Polynomial.Degree.Defs
 import Mathlib.Algebra.Polynomial.Eval.Degree
-import Mathlib.Tactic.Linarith
+import Mathlib.Data.Finset.Lattice.Fold
 import Mathlib.Tactic.Ring
 
 /-!
@@ -553,41 +553,6 @@ theorem eval_two_pow_le_superExp (P : SecondOrderPoly) :
     obtain ⟨c, d, hc, hp⟩ := ih
     exact ⟨c, d, hc, fun n => Nat.pow_le_pow_right two_pos (hp n)⟩
 
-private theorem sq_succ_le_two_pow_succ {k : ℕ} (hk : 4 ≤ k) : (k + 1) * (k + 1) ≤ 2 ^ (k + 1) := by
-  induction k, hk using Nat.le_induction with
-  | base => decide
-  | succ k hk ih =>
-    calc (k + 2) * (k + 2) = (k + 1) * (k + 1) + (2 * k + 3) := by ring
-      _ ≤ (k + 1) * (k + 1) + (k + 1) * (k + 1) := Nat.add_le_add_left (by nlinarith) _
-      _ = 2 * ((k + 1) * (k + 1)) := by ring
-      _ ≤ 2 * 2 ^ (k + 1) := Nat.mul_le_mul_left 2 ih
-      _ = 2 ^ (k + 2) := by rw [Nat.pow_succ]; ring
-
-/-- Every polynomial `c * (n + 1) ^ d` is strictly dominated by `2 ^ n` at arbitrarily large inputs
-`n ≥ N`. -/
-theorem exists_ge_poly_lt_two_pow (N c d : ℕ) : ∃ n : ℕ, N ≤ n ∧ c * (n + 1) ^ d < 2 ^ n := by
-  set m := max N (max (c + 1) (2 * d + 4))
-  refine ⟨2 ^ (m + 1), ?_, ?_⟩
-  · have hNm : N ≤ m := le_max_left _ _
-    have hlt : m + 1 < 2 ^ (m + 1) := Nat.lt_two_pow_self
-    omega
-  have h2n : 2 ^ (m + 1) + 1 ≤ 2 ^ (m + 2) := by
-    have : 1 ≤ 2 ^ (m + 1) := Nat.one_le_two_pow
-    rw [show m + 2 = (m + 1) + 1 from rfl, Nat.pow_succ]
-    omega
-  have hpow : (2 ^ (m + 1) + 1) ^ d ≤ 2 ^ ((m + 2) * d) :=
-    (Nat.pow_le_pow_left h2n d).trans_eq (Nat.pow_mul 2 (m + 2) d).symm
-  have hc_lt : c < 2 ^ m := lt_of_lt_of_le (by omega : c < m) Nat.lt_two_pow_self.le
-  have hexp : m + (m + 2) * d ≤ 2 ^ (m + 1) := by
-    have hdm : 2 * d + 4 ≤ m := (le_max_right _ _).trans (le_max_right _ _)
-    exact (show m + (m + 2) * d ≤ (m + 1) * (m + 1) by nlinarith).trans
-      (sq_succ_le_two_pow_succ (by omega))
-  calc c * (2 ^ (m + 1) + 1) ^ d
-      < 2 ^ m * 2 ^ ((m + 2) * d) :=
-        Nat.mul_lt_mul_of_lt_of_le' hc_lt hpow (Nat.pow_pos (Nat.succ_pos _))
-    _ = 2 ^ (m + (m + 2) * d) := (Nat.pow_add 2 m _).symm
-    _ ≤ 2 ^ (2 ^ (m + 1)) := Nat.pow_le_pow_right two_pos hexp
-
 /-- **Strict oracle-depth hierarchy for second-order polynomials**: no second-order polynomial of
 oracle-application depth at most `d` can even eventually dominate `iterApply (d + 1)` across
 monotone oracle length functions. -/
@@ -598,7 +563,12 @@ theorem not_dominated_iterApply_of_depth_le (d : ℕ) (P : SecondOrderPoly) (hP 
   have hmono : Monotone (fun m : ℕ => 2 ^ m) := fun _ _ h => Nat.pow_le_pow_right two_pos h
   obtain ⟨N, hN⟩ := hdom (fun m => 2 ^ m) hmono
   obtain ⟨c, e, _, hbound⟩ := P.eval_two_pow_le_superExp
-  obtain ⟨n, hNn, hn⟩ := exists_ge_poly_lt_two_pow N c e
+  obtain ⟨n, hNn, hle_pow⟩ :=
+    ((Filter.eventually_ge_atTop N).and
+      (Nat.eventually_mul_add_one_pow_le_pow (c + 1) e Nat.one_lt_two)).exists
+  have hn : c * (n + 1) ^ e < 2 ^ n :=
+    lt_of_lt_of_le (Nat.mul_lt_mul_of_pos_right (Nat.lt_succ_self c) (Nat.pow_pos n.succ_pos))
+      hle_pow
   have hle := hN n hNn
   rw [← superExp_eq_iterApply] at hle
   have hlt : P.eval (fun m => 2 ^ m) n < superExp (d + 1) n :=

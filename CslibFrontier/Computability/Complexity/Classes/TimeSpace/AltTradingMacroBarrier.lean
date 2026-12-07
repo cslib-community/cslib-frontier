@@ -42,12 +42,12 @@ class-expression system is tracked in #12077).
    inspired by the Kannan, Fortnow–van Melkebeek, and Williams alternation-trading steps in
    [Williams2006] and [BussWilliams2015].
 3. **Exact `2 cos(π / 7)` threshold for `AltTradingMacroDerives`
-   (`altTradingMacro_refutes_iff_lt_two_cos_pi_div_seven`):** For every `c > 1`,
+   (`altTradingMacro_refutes_iff_lt_two_cos_pi_div_seven`):** For every `c : ℝ`,
    `AltTradingMacroDerives c .contradiction ↔ c < 2 * Real.cos (Real.pi / 7)`:
    * **Derivability below threshold (`altTradingMacro_refutes_of_lt_two_cos_pi_div_seven`):**
-     every `c ∈ (1, 2 cos(π/7))` admits an explicit finite derivation of `.contradiction` in
-     `AltTradingMacroDerives c` (syntactic derivability in the macro calculus, **not** a complexity
-     lower bound: semantic soundness in `TISP`/`NTIME` is tracked in #12077).
+     every `c < 2 * Real.cos (Real.pi / 7)` admits an explicit finite derivation of
+     `.contradiction` in `AltTradingMacroDerives c` (syntactic derivability in the macro calculus,
+     **not** a complexity lower bound: semantic soundness in `TISP`/`NTIME` is tracked in #12077).
    * **Macro-calculus barrier (`not_altTradingMacro_refutes_of_two_cos_pi_div_seven_le`):** for
      every `c ≥ 2 * Real.cos (Real.pi / 7)`, no finite derivation in `AltTradingMacroDerives c`
      derives `.contradiction` (proved via a closed semantic model on `[2 cos(π / 7), 2)` plus
@@ -162,7 +162,7 @@ theorem cubic_neg_iff_lt_two_cos_pi_div_seven {c : ℝ} (hc : 1 ≤ c) :
       linarith
 
 /-- On `[1, ∞)`, `0 ≤ c³ - c² - 2 c + 1` holds if and only if `2 * Real.cos (Real.pi / 7) ≤ c`. -/
-theorem cubic_nonneg_iff_two_cos_pi_div_seven_le {c : ℝ} (hc : 1 ≤ c) :
+private theorem cubic_nonneg_iff_two_cos_pi_div_seven_le {c : ℝ} (hc : 1 ≤ c) :
     0 ≤ c ^ 3 - c ^ 2 - 2 * c + 1 ↔ 2 * Real.cos (Real.pi / 7) ≤ c := by
   rw [← not_lt, ← not_lt]
   exact not_congr (cubic_neg_iff_lt_two_cos_pi_div_seven hc)
@@ -1157,29 +1157,34 @@ private theorem altTradingMacro_refutes_of_contract {c τ₀ : ℝ} (hc0 : 0 < c
 
 /-- **Derivability in `AltTradingMacroDerives c` below `2 * Real.cos (Real.pi / 7)` (not a lower
 bound: semantic soundness in `TISP`/`NTIME` is tracked in #12077):**
-for every `c ∈ (1, 2 * Real.cos (Real.pi / 7))`, combining golden-ratio speedup convergence to
-`(c - 1) / c` with Williams's `Σ₂ ↔ Π₂` slowdown-after-split recurrence
-`β_{k+1} = c² β_k² / (1 + β_k)` derives `.contradiction` in finitely many steps of the macro
-calculus. -/
-theorem altTradingMacro_refutes_of_lt_two_cos_pi_div_seven {c : ℝ} (hc1 : 1 < c)
+for every `c < 2 * Real.cos (Real.pi / 7)`, `AltTradingMacroDerives c` derives `.contradiction`
+in finitely many steps (directly for `c ≤ 1`, and for `1 < c < 2 * Real.cos (Real.pi / 7)` by
+combining golden-ratio speedup convergence to `(c - 1) / c` with Williams's `Σ₂ ↔ Π₂`
+slowdown-after-split recurrence `β_{k+1} = c² β_k² / (1 + β_k)`). -/
+theorem altTradingMacro_refutes_of_lt_two_cos_pi_div_seven {c : ℝ}
     (hc_lt : c < 2 * Real.cos (Real.pi / 7)) :
     AltTradingMacroDerives c .contradiction := by
-  have hcub : c ^ 3 - c ^ 2 - 2 * c + 1 < 0 :=
-    (cubic_neg_iff_lt_two_cos_pi_div_seven hc1.le).mpr hc_lt
-  obtain ⟨τ₀, hτ₀, hder₀, hcontract⟩ := exists_goldenRatio_speedup_contract hc1 hcub
-  exact altTradingMacro_refutes_of_contract (by linarith) hτ₀ hder₀ hcontract
+  by_cases hc1 : 1 < c
+  · have hcub : c ^ 3 - c ^ 2 - 2 * c + 1 < 0 :=
+      (cubic_neg_iff_lt_two_cos_pi_div_seven hc1.le).mpr hc_lt
+    obtain ⟨τ₀, hτ₀, hder₀, hcontract⟩ := exists_goldenRatio_speedup_contract hc1 hcub
+    exact altTradingMacro_refutes_of_contract (by linarith) hτ₀ hder₀ hcontract
+  · by_cases hc0 : 0 ≤ c
+    · exact .contradiction_of_speedup (by decide) .kannan (.incl_elim_inner le_rfl) (by nlinarith)
+    · exact .contradiction_of_self (u := ⟨.sigma, 1⟩) le_rfl
+        (.incl_tisp_one le_rfl (.incl_refl le_rfl)) (by linarith)
 
 /-- **Exact `2 cos(π / 7)` phase transition for the original 18-rule macro calculus
 `AltTradingMacroDerives` (not the full [BussWilliams2015] annotated class-expression theorem):**
-for every `c > 1`, `AltTradingMacroDerives c .contradiction ↔ c < 2 * Real.cos (Real.pi / 7)`.
+for every `c : ℝ`, `AltTradingMacroDerives c .contradiction ↔ c < 2 * Real.cos (Real.pi / 7)`.
 Inspired by [BussWilliams2015]; no embedding of [BussWilliams2015] derivations or semantic
 soundness in `TISP`/`NTIME`/`SigmaTwoTIME` is proved here (tracked in #12077). -/
-theorem altTradingMacro_refutes_iff_lt_two_cos_pi_div_seven {c : ℝ} (hc1 : 1 < c) :
+theorem altTradingMacro_refutes_iff_lt_two_cos_pi_div_seven (c : ℝ) :
     AltTradingMacroDerives c .contradiction ↔ c < 2 * Real.cos (Real.pi / 7) :=
   ⟨fun h => by
     by_contra hge
     push Not at hge
     exact not_altTradingMacro_refutes_of_two_cos_pi_div_seven_le hge h,
-   altTradingMacro_refutes_of_lt_two_cos_pi_div_seven hc1⟩
+   altTradingMacro_refutes_of_lt_two_cos_pi_div_seven⟩
 
 end Cslib.Complexity

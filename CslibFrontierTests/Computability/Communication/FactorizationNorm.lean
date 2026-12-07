@@ -55,7 +55,7 @@ example :
     (2 : ℝ) ≤
       gamma2Approx 3
         (signMatrix ℝ (patternFun (2 * (4 * 2 ^ 2)) 4 (BitString.tribes (4 * 2 ^ 2) 2))) := by
-  have h := gamma2Approx_patternFun_tribes_ge (m := 2) (by decide) (by norm_num : (1 : ℝ) ≤ 3)
+  have h := gamma2Approx_patternFun_tribes_ge 2 (by norm_num : (1 : ℝ) ≤ 3)
   linarith
 
 /-- Concrete Nisan–Szegedy `NOR_4` approximate-degree witness (`d = 1`, `ε = 1 / 3`). -/

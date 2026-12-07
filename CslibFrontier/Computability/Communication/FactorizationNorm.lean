@@ -77,7 +77,7 @@ This module extends the canonical `γ₂` factorization norm (`HasFactorNorm`, `
      `√(2 ^ n) ≤ γ₂^α(signMatrix ℝ (dotProduct_n))` for every `1 ≤ α`.
    - **Minsky–Papert `AC⁰` Tribes (`gamma2Approx_patternFun_tribes_ge`):**
      `(1 / 2) · 2 ^ m ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`
-     (`2 ^ Ω(N^{1/3})`) for every `1 ≤ m` and `1 ≤ α`.
+     (`2 ^ Ω(N^{1/3})`) for every `m : ℕ` and `1 ≤ α`.
    - **Set Disjointness (`not_isApproxByDegree_nor`, `gamma2Approx_disjointness_ge`,
      `gamma2Approx_three_disjointness_ge`):**
      Rescaling `QueryComplexity.one_sub_two_mul_mul_blockSensitivity_le_of_mem_lowDegree`
@@ -858,16 +858,20 @@ theorem gamma2Approx_patternFun_ge_of_isDualPoly {n k d : ℕ} (hk : 1 ≤ k) {�
   exact (le_div_iff₀ hpos_sq).mp hcancel
 
 /-- **Sherstov's `γ₂^α`-Pattern-Matrix Lifting Theorem (approximate-degree form)**
-[Sherstov, Theorem 1.1][Sherstov2011PatternMatrix]: if `¬ IsApproxByDegree d γ f` (`0 ≤ γ`), then
-for every `1 ≤ k` and `1 ≤ α`,
+[Sherstov, Theorem 1.1][Sherstov2011PatternMatrix]: if `¬ IsApproxByDegree d γ f`, then for every
+`1 ≤ k` and `1 ≤ α`,
 `(((α + 1) / 2) * γ - ((α - 1) / 2)) * √(k ^ (d + 1)) ≤ γ₂^α(signMatrix ℝ (patternFun n k f))`. -/
 theorem gamma2Approx_patternFun_ge_of_not_isApproxByDegree {n k d : ℕ} (hk : 1 ≤ k)
-    {α γ : ℝ} (hα : 1 ≤ α) (hγ : 0 ≤ γ) {f : (Fin n → Bool) → Bool}
+    {α γ : ℝ} (hα : 1 ≤ α) {f : (Fin n → Bool) → Bool}
     (hnot : ¬ IsApproxByDegree d γ f) :
     (((α + 1) / 2) * γ - ((α - 1) / 2)) * Real.sqrt ((k : ℝ) ^ (d + 1)) ≤
       gamma2Approx α (signMatrix ℝ (patternFun n k f)) := by
-  obtain ⟨ψ, hdual, _⟩ := exists_isDualPoly_of_not_isApproxByDegree hγ hnot
-  exact gamma2Approx_patternFun_ge_of_isDualPoly hk hα hdual
+  by_cases hγ : 0 ≤ γ
+  · obtain ⟨ψ, hdual, _⟩ := exists_isDualPoly_of_not_isApproxByDegree hγ hnot
+    exact gamma2Approx_patternFun_ge_of_isDualPoly hk hα hdual
+  · have hcoef : ((α + 1) / 2) * γ - ((α - 1) / 2) ≤ 0 := by nlinarith
+    exact (mul_nonpos_of_nonpos_of_nonneg hcoef (Real.sqrt_nonneg _)).trans
+      (gamma2Approx_nonneg _ _)
 
 /-! ### Section 4: Explicit `γ₂^α` Lower Bounds (`IP_n`, `AC⁰` Tribes, and `DISJ_N`) -/
 
@@ -881,29 +885,35 @@ theorem sqrt_two_pow_le_gamma2Approx_dotProduct (n : ℕ) {α : ℝ} (hα : 1 �
     simpa [Fintype.card_fin] using sqrt_two_pow_le_marginComplexity_dotProduct (ι := Fin n)
   exact h1.trans (marginComplexity_le_gamma2Approx hα _)
 
-/-- **Minsky–Papert `AC⁰` Tribes (`2 ^ Ω(m) = 2 ^ Ω(N^{1/3})`)**: for every `1 ≤ m` and `1 ≤ α`,
+/-- **Minsky–Papert `AC⁰` Tribes (`2 ^ Ω(m) = 2 ^ Ω(N^{1/3})`)**: for every `m : ℕ` and `1 ≤ α`,
 `(1 / 2) * 2 ^ m ≤ γ₂^α(signMatrix ℝ (patternFun (4 m³) 4 (tribes (4 m²) m)))`. -/
-theorem gamma2Approx_patternFun_tribes_ge {m : ℕ} (hm : 1 ≤ m) {α : ℝ} (hα : 1 ≤ α) :
+theorem gamma2Approx_patternFun_tribes_ge (m : ℕ) {α : ℝ} (hα : 1 ≤ α) :
     (1 / 2 : ℝ) * (2 : ℝ) ^ m ≤
       gamma2Approx α
         (signMatrix ℝ (patternFun (m * (4 * m ^ 2)) 4 (BitString.tribes (4 * m ^ 2) m))) := by
-  set γ : ℝ := 1 - 1 / (α + 1)
-  have hα1 : 0 < α + 1 := by linarith
-  have hγ_nn : 0 ≤ γ := by
-    dsimp only [γ]; rw [sub_nonneg, div_le_one hα1]; linarith
-  have hγ_lt : γ < 1 := by
-    dsimp only [γ]; linarith [div_pos one_pos hα1]
-  have hnot_ptf : ¬ BitString.IsPTF (m - 1) (BitString.tribes (4 * m ^ 2) m) :=
-    BitString.not_isPTF_minskyPapert_of_lt (by omega)
-  have hnot_approx := not_isApproxByDegree_of_not_isPTF hγ_lt hnot_ptf
-  have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα hγ_nn
-    hnot_approx
-  have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by
-    dsimp only [γ]; field_simp; ring
-  have hpow : Real.sqrt (((4 : ℕ) : ℝ) ^ (m - 1 + 1)) = (2 : ℝ) ^ m := by
-    rw [Nat.cast_ofNat, Nat.sub_add_cancel hm, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul,
-      mul_comm 2 m, pow_mul, Real.sqrt_sq (by positivity)]
-  rwa [hcoef, hpow] at hlift
+  by_cases hm : m = 0
+  · subst hm
+    simp only [pow_zero, mul_one]
+    have h1 : (1 : ℝ) ≤ marginComplexity
+        (patternFun (0 * (4 * 0 ^ 2)) 4 (BitString.tribes (4 * 0 ^ 2) 0)) :=
+      one_le_marginComplexity (exists_unitMargin _)
+    linarith [h1.trans (marginComplexity_le_gamma2Approx hα _)]
+  · have hm1 : 1 ≤ m := Nat.one_le_iff_ne_zero.mpr hm
+    set γ : ℝ := 1 - 1 / (α + 1)
+    have hα1 : 0 < α + 1 := by linarith
+    have hγ_lt : γ < 1 := by
+      dsimp only [γ]; linarith [div_pos one_pos hα1]
+    have hnot_ptf : ¬ BitString.IsPTF (m - 1) (BitString.tribes (4 * m ^ 2) m) :=
+      BitString.not_isPTF_minskyPapert_of_lt (by omega)
+    have hnot_approx := not_isApproxByDegree_of_not_isPTF hγ_lt hnot_ptf
+    have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα
+      hnot_approx
+    have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by
+      dsimp only [γ]; field_simp; ring
+    have hpow : Real.sqrt (((4 : ℕ) : ℝ) ^ (m - 1 + 1)) = (2 : ℝ) ^ m := by
+      rw [Nat.cast_ofNat, Nat.sub_add_cancel hm1, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul,
+        mul_comm 2 m, pow_mul, Real.sqrt_sq (by positivity)]
+    rwa [hcoef, hpow] at hlift
 
 /-- **Nisan–Szegedy `Ω(√n)` approximate-degree lower bound for `NOR_n`** [NisanSzegedy1994]:
 if `2 * d ^ 2 < (1 - ε) * n`, then `NOR_n` cannot be `ε`-approximated by any real polynomial of
@@ -1020,13 +1030,12 @@ theorem gamma2Approx_disjointness_ge {N d : ℕ} {α : ℝ} (hα : 1 ≤ α)
   have hfit : 8 * n ≤ N := Nat.mul_div_le N 8
   set γ : ℝ := 1 - 1 / (α + 1)
   have hα1 : 0 < α + 1 := by linarith
-  have hγ_nn : 0 ≤ γ := by dsimp only [γ]; rw [sub_nonneg, div_le_one hα1]; linarith
   have hd_nor : 2 * (d : ℝ) ^ 2 < (1 - γ) * n := by
     have h1g : 1 - γ = 1 / (α + 1) := by dsimp only [γ]; ring
     rw [h1g, one_div_mul_eq_div, lt_div_iff₀ hα1]
     linarith
   have hnot := not_isApproxByDegree_nor hd_nor
-  have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα hγ_nn hnot
+  have hlift := gamma2Approx_patternFun_ge_of_not_isApproxByDegree (k := 4) (by omega) hα hnot
   have hcoef : ((α + 1) / 2) * γ - (α - 1) / 2 = 1 / 2 := by dsimp only [γ]; field_simp; ring
   have hpow : Real.sqrt (((4 : ℕ) : ℝ) ^ (d + 1)) = (2 : ℝ) ^ (d + 1) := by
     rw [Nat.cast_ofNat, show (4 : ℝ) = 2 ^ 2 by norm_num, ← pow_mul, mul_comm 2 (d + 1), pow_mul,

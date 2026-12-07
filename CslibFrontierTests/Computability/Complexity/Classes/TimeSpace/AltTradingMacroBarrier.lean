@@ -42,14 +42,16 @@ example :
     norm_num
   exact ⟨h1', h2'⟩
 
-/-- Phase transition witness across `2 cos(π / 7)`: `c = 9 / 5` lies below the threshold and
-derives `.contradiction`, whereas `c = 19 / 10` lies above the threshold (cubic `> 0`) and cannot
-derive `.contradiction`. -/
+/-- Phase transition witness across `2 cos(π / 7)`: `c = 1` and `c = 9 / 5` lie below the threshold
+and derive `.contradiction`, whereas `c = 19 / 10` lies above the threshold (cubic `> 0`) and
+cannot derive `.contradiction`. -/
 example :
-    AltTradingMacroDerives ((9 : ℝ) / 5) .contradiction ∧
+    AltTradingMacroDerives (1 : ℝ) .contradiction ∧
+      AltTradingMacroDerives ((9 : ℝ) / 5) .contradiction ∧
       ¬ AltTradingMacroDerives ((19 : ℝ) / 10) .contradiction := by
-  refine ⟨altTradingMacro_refutes_of_lt_two_cos_pi_div_seven (by norm_num)
-      nine_fifths_lt_two_cos_pi_div_seven, ?_⟩
+  refine ⟨altTradingMacro_refutes_of_lt_two_cos_pi_div_seven
+        (lt_trans (by norm_num) three_halves_lt_two_cos_pi_div_seven),
+      altTradingMacro_refutes_of_lt_two_cos_pi_div_seven nine_fifths_lt_two_cos_pi_div_seven, ?_⟩
   have hge : 2 * Real.cos (Real.pi / 7) ≤ (19 : ℝ) / 10 := by
     by_contra hlt
     push Not at hlt
