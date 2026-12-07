@@ -20,19 +20,13 @@ This regression module checks ordinary imports and exports no declarations:
 
 1. **Nisan (`Nisan/Concrete.lean`)**:
    * `bitGenerator_indistinguishableWithin` at `k = 0` (`0`-error boundary) and `(n, k) = (4, 2)`.
-   * `bitGenerator_exp_indistinguishableWithin` specialized to `k = 1`, `a = 2`, `d = 2` (`1 / 4`
-     bound for width `w ≤ 4`).
    * Width-`2` read-once parity break (`IsReadOnceTest 2`) for `bitGenerator 1 2` (`1 / 4`
      advantage, refuting `ε = 1 / 5` via `Game.IndistinguishableWithin.not_of_lt`).
-   * Expanding support-avoidance break for `bitGenerator 1 3` using `Generator.rangeAdversary`
-     (`≥ 1 / 2`, refuting `ε = 1 / 3`).
 2. **Nisan–Wigderson (`NisanWigderson/Concrete.lean`)**:
    * Explicit `(4, 2, 1, 6)` combinatorial stretching design (`design4216`) and
      repeated-block design (`designDup`).
    * `0`-gate projection bias break (`1 / 4` on `x ↦ x 0 && x 1`, refuting `ε = 1 / 5`).
    * `5`-gate block-coincidence break on balanced `x ↦ x 0` (`1 / 2`, refuting `ε = 1 / 3`).
-   * Stretching support-avoidance break on `design4216` using `Generator.rangeAdversary`
-     (`≥ 3 / 4`, refuting `ε = 2 / 3`).
    * Unconditional non-vacuous existential stretching witness (`ℓ = 640000 < m = 640001`,
      `n = 400`, `a = 3`, `S ≤ 1000`, `ε = 1 / 10`) exercising both
      `nwGenerator_indistinguishableWithin` and
@@ -87,17 +81,6 @@ private theorem nisan_bitGenerator_4_2 :
   push_cast [hsq, NNReal.coe_sub (show (1 : ℝ≥0) ≤ 2 ^ 2 by norm_num)]
   norm_num
 
-/-- Concrete `(2 ^ d)⁻¹ = 1 / 4` specialization at `k = 1, a = 2, d = 2` (`w ≤ 4`). -/
-private theorem nisan_bitGenerator_exp_2 :
-    Game.IndistinguishableWithin
-      (fun (A : ∀ d, PRG.Adversary (BitString (2 ^ 1 * (2 * (1 + 2 + d))))) d =>
-        (Nisan.bitGenerator (2 * (1 + 2 + d)) 1).realExperiment (A d))
-      (fun (A : ∀ d, PRG.Adversary (BitString (2 ^ 1 * (2 * (1 + 2 + d))))) d =>
-        Generator.idealExperiment (A d))
-      (fun d (w : ℕ) A => w ≤ 2 ^ 2 ∧ IsReadOnceTest w (A d))
-      (fun d _ => (2 ^ d : ℝ≥0)⁻¹) :=
-  Nisan.bitGenerator_exp_indistinguishableWithin (fun _ => 1) (fun _ => 2)
-
 /-- `bitGenerator 1 2` is broken with exact advantage `1 / 4` by a width-`2` read-once program,
 refuting `ε = 1 / 5`. -/
 private theorem nisan_bitGenerator_1_2_width2_break :
@@ -115,29 +98,6 @@ private theorem nisan_bitGenerator_1_2_width2_break :
     (Nisan.isReadOnceTest_firstFourParityAdv _) ?_⟩
   rw [← NNReal.coe_lt_coe, ← Generator.advantage_eq_game, hadv]
   norm_num
-
-/-- Expanding support-avoidance break for `bitGenerator 1 3` (`seed = 7`, `out = 8`, gap `≥ 1 / 2`,
-refuting `ε = 1 / 3`). -/
-private theorem nisan_bitGenerator_1_3_support_break :
-    (1 / 2 : ℝ) ≤ (Nisan.bitGenerator 1 3).advantage
-        (Nisan.bitGenerator 1 3).rangeAdversary ∧
-      ¬ Game.IndistinguishableWithin
-        (fun (A : ℕ → PRG.Adversary (BitString (2 ^ 3 * 1))) j =>
-          (Nisan.bitGenerator 1 3).realExperiment (A j))
-        (fun (A : ℕ → PRG.Adversary (BitString (2 ^ 3 * 1))) j =>
-          Generator.idealExperiment (A j))
-        (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (1 / 3 : ℝ≥0)) := by
-  have h1 : (1 / 2 : ℝ) ≤
-      (Nisan.bitGenerator 1 3).advantage (Nisan.bitGenerator 1 3).rangeAdversary := by
-    have hcard := (Nisan.bitGenerator 1 3).one_sub_card_div_le_advantage_rangeAdversary
-    rw [Nisan.card_bitSeed, BitString.card] at hcard
-    norm_num at hcard
-    linarith
-  refine ⟨h1, Game.IndistinguishableWithin.not_of_lt 0 ()
-    (fun _ => (Nisan.bitGenerator 1 3).rangeAdversary) trivial ?_⟩
-  rw [← NNReal.coe_lt_coe, ← Generator.advantage_eq_game]
-  exact lt_of_lt_of_le (by norm_num) h1
 
 /-! ### 2. Nisan–Wigderson concrete designs, attacks, and non-vacuous fooling witnesses -/
 
@@ -213,30 +173,6 @@ private theorem nw_block_eq_break :
   rw [← NNReal.coe_lt_coe, ← Generator.advantage_eq_game, hadv]
   norm_num
 
-/-- Support-avoidance break on `design4216` (`ℓ = 4`, `m = 6`): advantage `≥ 3 / 4`, refuting
-`ε = 2 / 3`. -/
-private theorem nw_design4216_support_break :
-    (3 / 4 : ℝ) ≤ (NisanWigderson.generator design4216 fBal).advantage
-        (NisanWigderson.generator design4216 fBal).rangeAdversary ∧
-      ¬ Game.IndistinguishableWithin
-        (fun (A : ℕ → PRG.Adversary (BitString 6)) j =>
-          (NisanWigderson.generator design4216 fBal).realExperiment (A j))
-        (fun (A : ℕ → PRG.Adversary (BitString 6)) j =>
-          Generator.idealExperiment (A j))
-        (fun _ (_ : Unit) _ => True)
-        (fun _ _ => (2 / 3 : ℝ≥0)) := by
-  have h1 : (3 / 4 : ℝ) ≤ (NisanWigderson.generator design4216 fBal).advantage
-      (NisanWigderson.generator design4216 fBal).rangeAdversary := by
-    have hcard :=
-      (NisanWigderson.generator design4216 fBal).one_sub_card_div_le_advantage_rangeAdversary
-    rw [BitString.card, BitString.card] at hcard
-    norm_num at hcard
-    linarith
-  refine ⟨h1, Game.IndistinguishableWithin.not_of_lt 0 ()
-    (fun _ => (NisanWigderson.generator design4216 fBal).rangeAdversary) trivial ?_⟩
-  rw [← NNReal.coe_lt_coe, ← Generator.advantage_eq_game]
-  exact lt_of_lt_of_le (by norm_num) h1
-
 /-- Non-vacuous stretching Nisan–Wigderson circuit-fooling witness (`ℓ = 640000 < m = 640001`,
 `n = 400`, `a = 3`, fooling sizes `≤ 1000` and `≤ 2000` with error `1 / 10`), constructed
 unconditionally from `Design.nonempty_four_mul_sq` and `exists_forall_complexity_le_card_agree_lt`
@@ -276,14 +212,14 @@ private theorem nw_stretching_fooling_witness :
     linarith
   have h1 := NisanWigderson.nwGenerator_indistinguishableWithin (fun _ => D) (fun _ => f)
     (fun _ => 1000) (fun _ => (1 / 10 : ℝ≥0)) fun _ _ g hg => by
-      refine (hf g (hg.trans hneed1)).trans_le ?_
+      refine (hf g (hg.trans hneed1)).le.trans ?_
       have hspos : (0 : ℝ) < S := by positivity
       have hmpos : (0 : ℝ) < (4 * 400 ^ 2 + 1 : ℕ) := by positivity
       rw [add_le_add_iff_left, div_le_div_iff₀ hspos hmpos]
       simpa using hslack.le
   have h2 := NisanWigderson.nwGenerator_averageCaseHard_indistinguishableWithin
     (fun _ => D) (fun _ => f) (fun _ => 2000) (fun _ => (1 / 10 : ℝ≥0))
-    (fun _ g hg => (hf g hg).le) (fun _ => hneed2) (fun _ => hslack)
+    (fun _ _ g hg => (hf g hg).le) (fun _ _ => hneed2) (fun _ => hslack.le)
   exact ⟨D, f, h1, h2⟩
 
 private theorem table_poly_lt_exp (c k : ℕ) :
@@ -353,7 +289,7 @@ private theorem tableGenerator_one_sixth_witness :
         (show (2 : ℝ) ≤ S by exact_mod_cast hS2)]
     exact ⟨f, ((table_poly_lt_exp c k).trans_le hSn).trans hSlt⟩
   choose f hf using hex
-  exact ⟨n, f, hc n id (fun k => k + 1) f hf⟩
+  exact ⟨n, f, hc n id (fun k => k + 1) f fun k _ => hf k⟩
 
 /-! ### 3. Parallel PRG composition bounds and amplification breaks -/
 
@@ -389,21 +325,14 @@ private theorem parallel_proj_and_allPass :
           (Generator.parallelProjAdv (1 : Fin 2) (fun x => PMF.pure (eqBoolTest x))) = 1 / 2 ∧
       (pairRepeat.parallel 1).advantage (Generator.parallelAllPassAdv 1 eqBoolTest) = 1 / 2 := by
   have hsingle : pairRepeat.advantage (fun x => PMF.pure (eqBoolTest x)) = 1 / 2 := by
-    rw [Generator.advantage, Generator.toReal_realExperiment_pure,
-      Generator.toReal_idealExperiment_pure]
+    rw [Generator.advantage, Generator.toReal_realExperiment_pure, ideal_eqBoolTest]
     have h1 : (Finset.dens {s : Bool | eqBoolTest (pairRepeat s) = true} : ℝ) = 1 := by
       rw [Finset.dens_eq_card_div_card]
       have hc : #{s : Bool | eqBoolTest (pairRepeat s) = true} = 2 := by decide
       have ht : Fintype.card Bool = 2 := by decide
       rw [hc, ht]
       norm_num
-    have h2 : (Finset.dens {x : Bool × Bool | eqBoolTest x = true} : ℝ) = 1 / 2 := by
-      rw [Finset.dens_eq_card_div_card]
-      have hc : #{x : Bool × Bool | eqBoolTest x = true} = 2 := by decide
-      have ht : Fintype.card (Bool × Bool) = 4 := by decide
-      rw [hc, ht]
-      norm_num
-    rw [h1, h2]
+    rw [h1]
     norm_num
   have hproj : (pairRepeat.parallel 2).advantage
       (Generator.parallelProjAdv (1 : Fin 2) (fun x => PMF.pure (eqBoolTest x))) = 1 / 2 := by

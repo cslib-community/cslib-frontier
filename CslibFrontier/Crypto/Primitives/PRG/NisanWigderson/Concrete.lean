@@ -25,14 +25,17 @@ showing why circuit approximation hardness and small block overlap are necessary
 ([NisanWigderson1994], [AroraBarak09]):
 
 * **Concrete `Game.IndistinguishableWithin` circuit fooling**:
-  * `nwGenerator_indistinguishableWithin`: strict circuit-approximation hardness of `f k` up to
-    size `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1` fools all De Morgan circuits
-    (`IsCircuitTest S`) of size `S ≤ SMax k` with advantage at most `ε k` (handling `m k = 0` as
-    equal subsingleton laws and both `test` and `!test` via `PMF.toReal_true_add_toReal_false`).
-  * `nwGenerator_averageCaseHard_indistinguishableWithin`: `IsAverageCaseHard (f k) (s k)` with
-    slack `m k < ε k * s k` implies `Game.IndistinguishableWithin` at `S ≤ SMax k`.
+  * `nwGenerator_indistinguishableWithin`: non-strict circuit-approximation hardness of `f k` (for
+    `0 < m k`) up to size `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1` fools all De
+    Morgan circuits (`IsCircuitTest S`) of size `S ≤ SMax k` with advantage at most `ε k` (via
+    `exists_complexity_le_half_add_div_le_card_eq`, handling `m k = 0` via subsingleton output
+    laws and `!test` via `PMF.map_not_true`).
+  * `nwGenerator_averageCaseHard_indistinguishableWithin`: `IsAverageCaseHard (f k) (s k)` (for
+    `0 < m k`) with non-strict slack `(m k : ℝ) ≤ (ε k : ℝ) * s k` implies
+    `Game.IndistinguishableWithin` at `S ≤ SMax k`.
   * `tableGenerator_indistinguishableWithin_one_sixth`: lifts `exists_tableGenerator_fools` into
-    `Game.IndistinguishableWithin` with error `1 / 6` against `IsCircuitTest (SMax k)`.
+    `Game.IndistinguishableWithin` with error `1 / 6` against `IsCircuitTest (SMax k)` (guarding
+    the hardness premise with `0 < m k →` and discharging `m k = 0` via subsingleton output laws).
 * **`0`-gate projection bias break**: `nwWireTest` (cost `0` gates) distinguishes `generator D f`
   from uniform with exact advantage `|dens {x | f x = true} - 1 / 2|` for every design `D` and bit
   `i : Fin m` (`advantage_nwGenerator_nwWireTest`), showing that average-case hardness against
@@ -82,9 +85,43 @@ open scoped NNReal
 
 /-! ### Concrete `Game.IndistinguishableWithin` circuit fooling -/
 
+private theorem advantage_eq_zero_of_eq_zero {α : Type*} [Fintype α] [Nonempty α] {m : ℕ}
+    (G : Generator α (BitString m)) {A : PRG.Adversary (BitString m)} (hm : m = 0) :
+    G.advantage A = 0 := by
+  subst hm
+  have hdist : G.outputDist = PMF.uniformOfFintype (BitString 0) := by
+    ext y
+    have h1 : ∀ p : _root_.PMF (BitString 0), p y = 1 := fun p => by
+      have ht := p.tsum_coe
+      rwa [tsum_fintype, Finset.sum_eq_single y
+        (fun b _ hb => absurd (Subsingleton.elim b y) hb)
+        (fun hy => absurd (Finset.mem_univ y) hy)] at ht
+    rw [h1, h1]
+  rw [Generator.advantage, Generator.realExperiment, hdist]
+  simp only [Generator.idealExperiment, sub_self, abs_zero]
+
+private theorem realExperiment_sub_idealExperiment_le {ℓ n a m S : ℕ}
+    (D : Design ℓ n a m) (f : BooleanFunction n) (hm : 0 < m) {ε : ℝ}
+    (hf : ∀ g : BooleanFunction n,
+      complexity interpretation (single g) ≤ S + m * (2 ^ a * (2 * a + 3) + 1) + 1 →
+        (#{x | g x = f x} : ℝ) / 2 ^ n ≤ 1 / 2 + ε / m)
+    (test : BooleanFunction m) (htest : complexity interpretation (single test) ≤ S) :
+    ((generator D f).realExperiment (fun y => _root_.PMF.pure (test y)) true).toReal -
+      (Generator.idealExperiment (fun y => _root_.PMF.pure (test y)) true).toReal ≤ ε := by
+  by_contra hgt
+  set diff : ℝ :=
+    ((generator D f).realExperiment (fun y => _root_.PMF.pure (test y)) true).toReal -
+      (Generator.idealExperiment (fun y => _root_.PMF.pure (test y)) true).toReal
+  have hεlt : ε < diff := lt_of_not_ge hgt
+  obtain ⟨g, hg, hfg⟩ := exists_complexity_le_half_add_div_le_card_eq D f test hm le_rfl
+  have hmpos : (0 : ℝ) < m := Nat.cast_pos.2 hm
+  have hlt : 1 / 2 + ε / m < (#{x | g x = f x} : ℝ) / 2 ^ n :=
+    lt_of_lt_of_le (by gcongr) hfg
+  exact (hf g (by omega)).not_gt hlt
+
 /-- **Concrete Nisan–Wigderson circuit fooling**: whenever `0 < m k`, every De Morgan circuit of
-size at most `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1` agrees with `f k` on strictly
-fewer than `1 / 2 + ε k / m k` of the inputs, then `generator (D k) (f k)` is
+size at most `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1` agrees with `f k` on at most
+`1 / 2 + ε k / m k` of the inputs, then `generator (D k) (f k)` is
 `Game.IndistinguishableWithin` from uniform with error `ε k` against all De Morgan circuits of size
 `S ≤ SMax k` (including `m k = 0`, where real and ideal output distributions agree). -/
 theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
@@ -93,7 +130,7 @@ theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
     (hf : ∀ k, 0 < m k → ∀ (g : BooleanFunction (n k)),
       complexity interpretation (single g) ≤
           SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1 →
-        (#{x | g x = f k x} : ℝ) / 2 ^ n k < 1 / 2 + (ε k : ℝ) / m k) :
+        (#{x | g x = f k x} : ℝ) / 2 ^ n k ≤ 1 / 2 + (ε k : ℝ) / m k) :
     Game.IndistinguishableWithin
       (fun (A : ∀ k, PRG.Adversary (BitString (m k))) k =>
         (generator (D k) (f k)).realExperiment (A k))
@@ -104,41 +141,23 @@ theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
   rintro k S A ⟨hS, test, hcomp, hAeq⟩
   rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq]
   rcases Nat.eq_zero_or_pos (m k) with hm0 | hm0
-  · have hsub : Subsingleton (BitString (m k)) :=
-      ⟨fun x y => funext fun i => Fin.elim0 (hm0 ▸ i)⟩
-    have hdist : (generator (D k) (f k)).outputDist =
-        PMF.uniformOfFintype (BitString (m k)) := by
-      ext y
-      have h1 : ∀ p : _root_.PMF (BitString (m k)), p y = 1 := fun p => by
-        have ht := p.tsum_coe
-        rwa [tsum_fintype, Finset.sum_eq_single y
-          (fun b _ hb => absurd (hsub.elim b y) hb)
-          (fun hy => absurd (Finset.mem_univ y) hy)] at ht
-      rw [h1, h1]
-    rw [Generator.advantage, Generator.realExperiment, hdist]
-    simp only [Generator.idealExperiment, sub_self, abs_zero, NNReal.coe_nonneg]
+  · rw [advantage_eq_zero_of_eq_zero (generator (D k) (f k)) hm0]
+    exact NNReal.coe_nonneg _
   · rw [Generator.advantage]
-    have h1 :
-        ((generator (D k) (f k)).realExperiment (fun y => _root_.PMF.pure (test y)) true).toReal -
-          (Generator.idealExperiment (fun y => _root_.PMF.pure (test y)) true).toReal < (ε k : ℝ) :=
-      toReal_realExperiment_sub_toReal_idealExperiment_lt (D k) (f k) hm0
-        (fun g hg => hf k hm0 g (hg.trans (by omega))) test (hcomp.trans hS)
-    have h2 :
-        ((generator (D k) (f k)).realExperiment (fun y => _root_.PMF.pure (!test y)) true).toReal -
-          (Generator.idealExperiment (fun y => _root_.PMF.pure (!test y)) true).toReal <
-            (ε k : ℝ) :=
-      toReal_realExperiment_sub_toReal_idealExperiment_lt (D k) (f k) hm0
-        (fun g hg => hf k hm0 g (hg.trans (by omega))) (fun y => !test y)
-        ((complexity_not_le test).trans (Nat.add_le_add_right (hcomp.trans hS) 1))
+    have h1 := realExperiment_sub_idealExperiment_le (D k) (f k) hm0
+      (fun g hg => hf k hm0 g (hg.trans (by omega))) test (hcomp.trans hS)
+    have h2 := realExperiment_sub_idealExperiment_le (D k) (f k) hm0
+      (fun g hg => hf k hm0 g (hg.trans (by omega))) (fun y => !test y)
+      ((complexity_not_le test).trans (Nat.add_le_add_right (hcomp.trans hS) 1))
     have hnot : ∀ p : _root_.PMF (BitString (m k)),
         ((p.bind fun y => _root_.PMF.pure (!test y)) true).toReal =
           1 - ((p.bind fun y => _root_.PMF.pure (test y)) true).toReal := fun p => by
-      have h1 : (p.bind fun y => _root_.PMF.pure (!test y)) = p.map fun y => !test y :=
+      have hp1 : (p.bind fun y => _root_.PMF.pure (!test y)) = p.map fun y => !test y :=
         (_root_.PMF.bind_pure_comp _ p).symm
-      have h2 : (p.bind fun y => _root_.PMF.pure (test y)) = p.map test :=
+      have hp2 : (p.bind fun y => _root_.PMF.pure (test y)) = p.map test :=
         (_root_.PMF.bind_pure_comp _ p).symm
-      rw [h1, PMF.map_not_true, ENNReal.toReal_sub_of_le (_root_.PMF.coe_le_one _ _)
-        ENNReal.one_ne_top, ENNReal.toReal_one, h2]
+      rw [hp1, PMF.map_not_true, ENNReal.toReal_sub_of_le (_root_.PMF.coe_le_one _ _)
+        ENNReal.one_ne_top, ENNReal.toReal_one, hp2]
     have hnot_r := hnot (generator (D k) (f k)).outputDist
     have hnot_i := hnot (PMF.uniformOfFintype (BitString (m k)))
     change ((generator (D k) (f k)).realExperiment (fun y => _root_.PMF.pure (!test y))
@@ -148,18 +167,18 @@ theorem nwGenerator_indistinguishableWithin {ℓ n a m : ℕ → ℕ}
     change (Generator.idealExperiment (fun y => _root_.PMF.pure (!test y)) true).toReal =
       1 - (Generator.idealExperiment (fun y => _root_.PMF.pure (test y)) true).toReal at hnot_i
     rw [hnot_r, hnot_i] at h2
-    exact (abs_sub_lt_iff.2 ⟨h1, by linarith⟩).le
+    exact abs_sub_le_iff.2 ⟨h1, by linarith⟩
 
 /-- **Concrete Nisan–Wigderson fooling from average-case hardness**: if `f k` is `IsAverageCaseHard`
-at size `s k` with `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1 ≤ s k` and slack
-`m k < ε k * s k`, then `generator (D k) (f k)` is `Game.IndistinguishableWithin` from uniform
-against circuits of size `S ≤ SMax k`. -/
+at size `s k` with `SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1 ≤ s k` whenever `0 < m k`
+and non-strict slack `(m k : ℝ) ≤ (ε k : ℝ) * s k`, then `generator (D k) (f k)` is
+`Game.IndistinguishableWithin` from uniform against circuits of size `S ≤ SMax k`. -/
 theorem nwGenerator_averageCaseHard_indistinguishableWithin {ℓ n a m s : ℕ → ℕ}
     (D : ∀ k, Design (ℓ k) (n k) (a k) (m k)) (f : ∀ k, BooleanFunction (n k))
     (SMax : ℕ → ℕ) (ε : ℕ → ℝ≥0)
-    (hf : ∀ k, IsAverageCaseHard (f k) (s k))
-    (hs : ∀ k, SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1 ≤ s k)
-    (hslack : ∀ k, (m k : ℝ) < (ε k : ℝ) * s k) :
+    (hf : ∀ k, 0 < m k → IsAverageCaseHard (f k) (s k))
+    (hs : ∀ k, 0 < m k → SMax k + 1 + m k * (2 ^ a k * (2 * a k + 3) + 1) + 1 ≤ s k)
+    (hslack : ∀ k, (m k : ℝ) ≤ (ε k : ℝ) * s k) :
     Game.IndistinguishableWithin
       (fun (A : ∀ k, PRG.Adversary (BitString (m k))) k =>
         (generator (D k) (f k)).realExperiment (A k))
@@ -167,19 +186,21 @@ theorem nwGenerator_averageCaseHard_indistinguishableWithin {ℓ n a m s : ℕ �
         Generator.idealExperiment (A k))
       (fun k (S : ℕ) A => S ≤ SMax k ∧ IsCircuitTest S (A k))
       (fun k _ => ε k) := by
-  rintro k S A ⟨hS, test, hcomp, hAeq⟩
-  rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq, Generator.advantage_pure_eq]
-  exact (abs_card_div_sub_card_div_lt (D k) (hf k)
-    ((Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right hS 1) _) 1).trans (hs k))
-    (hslack k) test hcomp).le
+  refine nwGenerator_indistinguishableWithin D f SMax ε fun k hm0 g hg => ?_
+  have hs0 : (0 : ℝ) < s k := Nat.cast_pos.2 (Nat.lt_of_lt_of_le (Nat.succ_pos _) (hs k hm0))
+  have h1 : 1 / (s k : ℝ) ≤ (ε k : ℝ) / m k := by
+    rw [div_le_div_iff₀ hs0 (Nat.cast_pos.2 hm0)]
+    linarith [hslack k]
+  exact (hf k hm0 g (hg.trans (hs k hm0))).trans (by linarith)
 
 /-- **`tableGenerator` in `Game.IndistinguishableWithin`**: for parameter families `(n, SMax, m)`
-and truth-table functions `f` satisfying the circuit lower bound `c * (n k + SMax k + m k + 1) ^ c
-< complexity (f k)` (for `c` from `exists_tableGenerator_fools`), `tableGenerator` fools all
+and truth-table functions `f` satisfying `c * (n k + SMax k + m k + 1) ^ c < complexity (f k)`
+whenever `0 < m k` (for `c` from `exists_tableGenerator_fools`), `tableGenerator` fools all
 `IsCircuitTest S` tests with `S ≤ SMax k` within concrete error `1 / 6`. -/
 theorem tableGenerator_indistinguishableWithin_one_sixth :
     ∃ c : ℕ, ∀ (n SMax m : ℕ → ℕ) (f : ∀ k, BooleanFunction (n k)),
-      (∀ k, c * (n k + SMax k + m k + 1) ^ c < complexity interpretation (single (f k))) →
+      (∀ k, 0 < m k →
+        c * (n k + SMax k + m k + 1) ^ c < complexity interpretation (single (f k))) →
       Game.IndistinguishableWithin
         (fun (A : ∀ k, PRG.Adversary (BitString (m k))) k =>
           (Generator.mk (tableGenerator (n k) (SMax k) (m k) (f k))).realExperiment (A k))
@@ -190,11 +211,16 @@ theorem tableGenerator_indistinguishableWithin_one_sixth :
   obtain ⟨c, hc⟩ := exists_tableGenerator_fools
   refine ⟨c, fun n SMax m f hhard => ?_⟩
   rintro k S A ⟨hS, test, hcomp, hAeq⟩
-  rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq, Generator.advantage_pure_eq]
-  simp only [Generator.coe_mk]
-  have hlt := hc (n k) (SMax k) (m k) (f k) (hhard k) test (hcomp.trans hS)
-  have h16 : (1 / 6 : ℝ) ≤ ↑((1 / 6 : ℝ≥0)) := by norm_num
-  exact hlt.le.trans h16
+  rw [← NNReal.coe_le_coe, ← Generator.advantage_eq_game, hAeq]
+  rcases Nat.eq_zero_or_pos (m k) with hm0 | hm0
+  · rw [advantage_eq_zero_of_eq_zero
+      (Generator.mk (tableGenerator (n k) (SMax k) (m k) (f k))) hm0]
+    norm_num
+  · rw [Generator.advantage_pure_eq]
+    simp only [Generator.coe_mk]
+    have hlt := hc (n k) (SMax k) (m k) (f k) (hhard k hm0) test (hcomp.trans hS)
+    have h16 : (1 / 6 : ℝ) ≤ ↑((1 / 6 : ℝ≥0)) := by norm_num
+    exact hlt.le.trans h16
 
 /-! ### `0`-gate projection bias break for `generator D f` -/
 
