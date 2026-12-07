@@ -393,15 +393,6 @@ private def xorLinearMapCircuit {n m : ℕ} (M : Fin m → Fin n → Bool)
       exact List.not_mem_nil hmem
     xorTreeCircuit supp hsupp
 
-private theorem bitEquiv_symm_foldl_xor_list {α : Type*} (f : α → Bool) (l : List α) :
-    bitEquiv.symm (l.foldl (fun acc a => acc ^^ f a) false) =
-      (l.map fun a => bitEquiv.symm (f a)).sum := by
-  induction l with
-  | nil => simp
-  | cons a l ih =>
-    rw [List.foldl_cons, Bool.false_xor, foldl_xor_init, List.map_cons, List.sum_cons, ← ih]
-    cases f a <;> cases l.foldl (fun acc b => acc ^^ f b) false <;> decide
-
 private theorem eval_xorLinearMapCircuit {n m : ℕ} (M : Fin m → Fin n → Bool)
     (hrow : ∀ j : Fin m, ∃ i : Fin n, M j i = true) (x : BitString n) (j : Fin m) :
     (xorLinearMapCircuit M hrow).eval fullInterpretation x j =
@@ -409,7 +400,8 @@ private theorem eval_xorLinearMapCircuit {n m : ℕ} (M : Fin m → Fin n → Bo
   simp only [xorLinearMapCircuit, Circuit.eval_pi]
   rw [eval_xorTreeCircuit]
   apply bitEquiv.symm.injective
-  rw [RingEquiv.symm_apply_apply, bitEquiv_symm_foldl_xor_list]
+  rw [RingEquiv.symm_apply_apply, ← List.foldl_map (f := x) (g := xor), bitEquiv_symm_foldl_xor,
+    List.map_map]
   have hsum :
       (∑ i : Fin n, if M j i = true then bitEquiv.symm (x i) else 0) =
         ((List.finRange n).map fun i => if M j i = true then bitEquiv.symm (x i) else 0).sum := by

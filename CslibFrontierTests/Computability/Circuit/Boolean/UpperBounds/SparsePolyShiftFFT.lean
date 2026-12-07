@@ -5,6 +5,7 @@ Authors: Samuel Schlesinger
 -/
 
 module
+-- upstream: local-only (tests)
 
 import CslibFrontier.Computability.Circuit.Boolean.UpperBounds.SparsePolyShiftFFT
 import CslibFrontier.Foundations.FieldTheory.Finite.BinaryPolynomial
