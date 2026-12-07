@@ -15,6 +15,7 @@ public import CslibFrontier.Logics.Propositional.Resolution.Proof
 public import Mathlib.Data.Nat.Log
 import CslibFrontier.Computability.Pebbling.ReversiblePath
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
+import CslibFrontier.Foundations.Data.MvPolynomial.Support
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Resolution
 import CslibFrontier.Tactic.FinsetCard
 import Mathlib.Tactic.Ring
@@ -312,41 +313,6 @@ section PCBounds
 
 variable {R : Type*} [CommRing R]
 
-private theorem card_support_monomial_le {V : Type*} (s : V →₀ ℕ) (a : R) :
-    (monomial s a : MvPolynomial V R).support.card ≤ 1 :=
-  (Finset.card_le_card support_monomial_subset).trans (by simp)
-
-private theorem card_support_X_le {V : Type*} (v : V) :
-    (X v : MvPolynomial V R).support.card ≤ 1 :=
-  card_support_monomial_le _ _
-
-private theorem card_support_X_mul_X_le {V : Type*} (a b : V) :
-    (X a * X b : MvPolynomial V R).support.card ≤ 1 := by
-  rw [X, X, monomial_mul_monomial, mul_one]
-  exact card_support_monomial_le _ _
-
-private theorem card_support_one_sub_X_le {V : Type*} (v : V) :
-    (1 - X v : MvPolynomial V R).support.card ≤ 2 := by
-  classical
-  rw [sub_eq_add_neg]
-  have hsub := support_add (p := (1 : MvPolynomial V R)) (q := -X v)
-  have h1 : (1 : MvPolynomial V R).support.card ≤ 1 := card_support_monomial_le 0 1
-  have h2 : (-X v : MvPolynomial V R).support.card ≤ 1 := by
-    rw [X, ← map_neg (monomial _)]
-    exact card_support_monomial_le _ _
-  finset_card
-
-private theorem card_support_step_le {V : Type*} (a b : V) :
-    (X a * (1 - X b) : MvPolynomial V R).support.card ≤ 2 := by
-  classical
-  rw [mul_sub, mul_one, sub_eq_add_neg]
-  have hsub := support_add (p := (X a : MvPolynomial V R)) (q := -(X a * X b))
-  have h1 : (X a : MvPolynomial V R).support.card ≤ 1 := card_support_X_le a
-  have h2 : (-(X a * X b) : MvPolynomial V R).support.card ≤ 1 := by
-    rw [X, X, monomial_mul_monomial, mul_one, ← map_neg (monomial _)]
-    exact card_support_monomial_le _ _
-  finset_card
-
 private theorem exists_pc_var_inductionCNF (n : ℕ) :
     ∀ k (hk : k ≤ n),
       ∃ ls, PC.IsProof ((CNF.inductionCNF n).toBoolPolys R) ls ∧
@@ -359,7 +325,7 @@ private theorem exists_pc_var_inductionCNF (n : ℕ) :
     refine ⟨[X (Fin.last n)], PC.IsProof.nil.mem (sink_mem_toBoolPolys n), List.mem_cons_self,
       ?_, ?_⟩
     · simp only [PC.size_cons, PC.size_nil, add_zero]
-      exact (card_support_X_le _).trans (by omega)
+      exact (card_support_monomial_le_one (Finsupp.single (Fin.last n) 1) (1 : R)).trans (by omega)
     · simp only [PC.degree_cons, PC.degree_nil, max_le_iff]
       exact ⟨(totalDegree_X_le _).trans (by omega), Nat.zero_le _⟩
   | succ k ih =>
@@ -382,9 +348,14 @@ private theorem exists_pc_var_inductionCNF (n : ℕ) :
       rwa [hlin] at h
     refine ⟨X a :: (X a * (1 - X b)) :: (X a * X b) :: ls, h3, List.mem_cons_self, ?_, ?_⟩
     · simp only [PC.size_cons]
-      have hs1 := card_support_X_le (R := R) a
-      have hs2 := card_support_step_le (R := R) a b
-      have hs3 := card_support_X_mul_X_le (R := R) a b
+      have hs1 : (X a : MvPolynomial (Fin (n + 1)) R).support.card ≤ 1 :=
+        card_support_monomial_le_one _ _
+      have hs2 : (X a * (1 - X b) : MvPolynomial (Fin (n + 1)) R).support.card ≤ 2 :=
+        (card_support_monomial_mul_le (Finsupp.single a 1) (1 : R) (1 - X b)).trans
+          (Literal.card_support_truthPoly_le (R := R) (b, false))
+      have hs3 : (X a * X b : MvPolynomial (Fin (n + 1)) R).support.card ≤ 1 :=
+        (card_support_monomial_mul_le (Finsupp.single a 1) (1 : R) (X b)).trans
+          (card_support_monomial_le_one _ _)
       omega
     · simp only [PC.degree_cons, max_le_iff]
       exact ⟨(totalDegree_X_le a).trans (by omega), totalDegree_step_le a b,
@@ -406,8 +377,9 @@ private theorem exists_pc_refutation_inductionCNF (n : ℕ) :
     rwa [hlin] at h
   refine ⟨1 :: p0 :: ls, h2, List.mem_cons_self, ?_, ?_⟩
   · simp only [PC.size_cons]
-    have hs1 : (1 : MvPolynomial (Fin (n + 1)) R).support.card ≤ 1 := card_support_monomial_le 0 1
-    have hs2 : p0.support.card ≤ 2 := card_support_one_sub_X_le 0
+    have hs1 : (1 : MvPolynomial (Fin (n + 1)) R).support.card ≤ 1 :=
+      card_support_monomial_le_one 0 1
+    have hs2 : p0.support.card ≤ 2 := Literal.card_support_truthPoly_le (R := R) (0, false)
     omega
   · simp only [PC.degree_cons, max_le_iff]
     exact ⟨by rw [totalDegree_one]; omega, (totalDegree_one_sub_X_le 0).trans (by omega), hdeg⟩
