@@ -6780,6 +6780,7 @@ public import CslibFrontier.Crypto.Computational.AuthenticatedKeyExchange.Protoc
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Probabilistic.IterateWhile
 public import CslibFrontier.Foundations.BooleanAnalysis.LowDegreePhase
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.FirstOrder.DeterministicTransitiveClosure.Loop
+public import CslibFrontier.DataStructure.Dictionary.WordRAM.SubconstantRedundancy.StepCoordProg
 public import CslibFrontier.Computability.GenericRAM.Simulation.Run
 public import CslibFrontier.Computability.Complexity.Classes.LogSpace.Randomized.Nisan
 public import CslibFrontier.Crypto.Computational.OneWayToPRG
