@@ -13,6 +13,7 @@ public import CslibFrontier.Computability.Circuit.Boolean.SymAnd
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
+import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.RadixSort
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.BitString
@@ -809,16 +810,10 @@ private theorem computableInO_countMasks :
 
 /-! ### Stage 3: Cyclic butterfly fast zeta transform over `List ℕ` -/
 
-private theorem streamEvens_eq_evens (L : List ℕ) : streamEvens L = evens L := by
-  induction L using list_two_step_ind with
-  | h0 => rfl
-  | h1 _ => rfl
-  | h2 x y rest ih => simpa only [streamEvens, evens] using congrArg (x :: ·) ih
-
 private abbrev passOddsAdd : List ℕ → List ℕ := Turing.MultiTapeTM.pairAdjacent (· + ·)
 
 private def yatesStep (L : List ℕ) : List ℕ :=
-  evens L ++ passOddsAdd L
+  streamEvens L ++ passOddsAdd L
 
 private def yatesZeta (n : ℕ) (L : List ℕ) : List ℕ :=
   yatesStep^[n] L
@@ -932,7 +927,7 @@ private theorem yatesStep_iter_correct {n : ℕ} (F : Finset (Fin n) → ℕ)
     rw [htake, yatesTransform_append, yatesTransform_cons, yatesTransform_nil, yatesPass, one_smul]
     simp only [Function.iterate_succ_apply']
     change (yatesStep L)[k]'_ = _
-    have hev_len : (evens L).length = 2 ^ (n - 1) := length_evens_two_mul hLen_i
+    have hev_len : (streamEvens L).length = 2 ^ (n - 1) := length_evens_two_mul hLen_i
     have ih₀ := ih (by omega) (2 * m) (by omega)
     have ih₁ := ih (by omega) (2 * m + 1) (by omega)
     by_cases hbit : k < 2 ^ (n - 1)
@@ -1013,8 +1008,7 @@ private theorem computableInO_yatesZeta :
       encSymAndInstance (encList encNat)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c)
       (fun x => (2 ^ x.n + ((encSymAndInstance x).length + 1) ^ c) * (x.n + 1) ^ c) := by
-  obtain ⟨d_ev, hev0⟩ := ComputableInO.streamEvens encNat
-  have hev := hev0.of_enc_eq fun L => congrArg (encList encNat) (streamEvens_eq_evens L).symm
+  obtain ⟨d_ev, hev⟩ := ComputableInO.streamEvens encNat
   obtain ⟨d_po, hpo0⟩ := ComputableInO.streamPairAdjacentWith
     (encP := encUnit) (encA := encNat) (encB := encNat)
     (f := fun (_ : Unit) x y => x + y) (by fun_prop)
@@ -1384,7 +1378,7 @@ private theorem truthTableList_eq_pipeline (x : SymAndInstance) (out : ℕ → B
 private theorem computableInO_gates_len :
     ComputableInO (fun x : SymAndInstance => x.gates.length) encSymAndInstance encNat
       (fun x => (encSymAndInstance x).length) (fun x => (encSymAndInstance x).length) :=
-  (computableInO_listLengthBin encBits).comp_linear encSymAndInstance_gates_inO
+  (ComputableInO.listLengthBin encBits).comp_linear encSymAndInstance_gates_inO
 
 private theorem computableInO_tabulateOut {out : ℕ → Bool} {T S : ℕ → ℕ}
     (hT_mono : Monotone T) (hS_mono : Monotone S)

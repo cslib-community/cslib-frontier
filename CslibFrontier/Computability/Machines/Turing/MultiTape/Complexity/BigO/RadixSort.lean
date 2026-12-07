@@ -9,20 +9,16 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO
+public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.StreamFold
 public import CslibFrontier.Foundations.Data.BitString.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.Constructible
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.FunProp
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.BigO.ListLength
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.BitString
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.LinearSpaceArith
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.List
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Nat.Binary
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamFold
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.StreamPasses
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Nat.Subtraction
-import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.NatLength
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Encodings.Structure
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.BinarySizeFacts
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.EqualityPrimitives
@@ -43,10 +39,8 @@ shared by exponential-savings circuit evaluation and batched list algorithms (in
   stable least-significant-bit-first radix sort on `(List Bool × α)` over `b` bit positions in
   `O(b · N · poly(M))` time and `O(N · M + poly(M))` space, together with its even/odd
   interleaving and `zipIdx`-reassembly laws.
-* **Streaming fold / flatMap & binary length combinators** (`computableInO_streamFold`,
-  `computableInO_streamFlatMapWith`, `computableInO_pair_const_id`,
-  `computableInO_listLengthBin`): clean `ComputableInO` wrappers over `StreamFold`, `StreamPasses`,
-  and `BigO.ListLength`.
+* **Streaming flatMap combinators** (`computableInO_streamFlatMapWith`,
+  `computableInO_pair_const_id`): clean `ComputableInO` wrappers over `StreamPasses`.
 * **Polynomial-box envelope calculus** (`linearPolyBox`, `computableInO_prod_box`,
   `computableInO_append_box`, `computableInO_comp_polyBox`, `computableInO_streamMap_box`,
   `computableInO_radixSortLSB_box`): composable `base + (len + 1) * (width + 1) ^ d` bounds for
@@ -54,9 +48,10 @@ shared by exponential-savings circuit evaluation and batched list algorithms (in
 * **Mask enumeration** (`maskStep`, `allMasks`, `allMasks_eq`, `computableInO_allMasks`):
   enumerates all `2 ^ n` bit-vectors of length `n` (`Cslib.BitString.lowBits n k`) in
   `O(2 ^ n · poly(n))` time and space.
-* **Tagged histogram counting & even/odd deinterleaving** (`countEmitted`, `evens`, `odds`,
+* **Tagged histogram counting & even/odd deinterleaving** (`countEmitted`, `odds`,
   `list_two_step_ind`, `evens_streamEmit`): streaming multiplicity counting on sorted tagged keys
-  and even/odd stride-2 splitting for Yates / cyclic-rotation butterflies.
+  and even/odd stride-2 lemmas over `streamEvens` and `odds` for Yates / cyclic-rotation
+  butterflies.
 * **Batched index/key gather** (`gatherByKey`, `gatherByKey_eq`, `computableInO_gatherByKey`,
   `gatherByIndex`, `gatherByIndex_eq`, `computableInO_gatherByIndex`): quasi-linear batched lookup
   via tag-sorted `radixSortLSB` (`2 * idx` for data, `2 * idx + 1` for queries) and streaming scan.
@@ -67,7 +62,7 @@ shared by exponential-savings circuit evaluation and batched list algorithms (in
 * `Turing.MultiTapeTM.radixPass`, `.radixStep`, `.radixSortLSB`: stable LSB radix sort.
 * `Turing.MultiTapeTM.maskStep`, `.allMasks`: doubling enumeration of `{0, 1} ^ n`.
 * `Turing.MultiTapeTM.countEmitted`: streaming count emission on sorted `(key, sentinel)` streams.
-* `Turing.MultiTapeTM.evens`, `.odds`: even- and odd-indexed subsequences of `List ℕ`.
+* `Turing.MultiTapeTM.odds`: odd-indexed subsequence of `List ℕ` (companion to `streamEvens`).
 * `Turing.MultiTapeTM.linearPolyBox`: linear-times-polynomial complexity envelope.
 * `Turing.MultiTapeTM.gatherByKey`, `.gatherByIndex`: batched lookup via tagged LSB radix sort.
 
@@ -76,8 +71,7 @@ shared by exponential-savings circuit evaluation and batched list algorithms (in
 * `Turing.MultiTapeTM.radixSortLSB_eq`, `.perm_radixSortLSB`,
   `.radixSortLSB_interleaved_even_odd`, `.radixSortLSB_reassemble_zipIdx`: bucket-order,
   permutation, even/odd interleaving, and `zipIdx`-reassembly laws for `radixSortLSB`.
-* `Turing.MultiTapeTM.computableInO_streamFold`, `.computableInO_streamFlatMapWith`,
-  `.computableInO_listLengthBin`: streaming list and linear binary length certificates.
+* `Turing.MultiTapeTM.computableInO_streamFlatMapWith`: streaming parameterized `flatMap` bound.
 * `Turing.MultiTapeTM.computableInO_radixPass`, `.computableInO_radixSortLSB`: native
   `MultiTapeTM` LSB radix-sort complexity bounds.
 * `Turing.MultiTapeTM.allMasks_eq`, `.computableInO_allMasks`: correctness and `O(2 ^ n · poly(n))`
@@ -106,32 +100,6 @@ theorem list_range_filter_unique {N k : ℕ} (hk : k < N) (p : ℕ → Bool)
       · simp [hf j (List.mem_range.mp hj) hjk, hjk]
   rw [hcongr, List.filter_beq, List.count_range, ite_eq_left hk]
   rfl
-
-private theorem zipIdx_filter_snd_beq_from {α : Type*} (L : List α) (k i : ℕ) :
-    (L.zipIdx k).filter (fun p => p.2 == i) =
-      if h : k ≤ i ∧ i - k < L.length then [(L[i - k]'h.2, i)] else [] := by
-  induction L generalizing k with
-  | nil => simp
-  | cons a t ih =>
-    simp only [List.zipIdx_cons, List.filter_cons, ih (k + 1)]
-    by_cases hki : k = i
-    · subst hki
-      simp
-    · have hbeq : (k == i) = false := beq_false_of_ne hki
-      simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
-      by_cases h : k + 1 ≤ i ∧ i - (k + 1) < t.length
-      · have h' : k ≤ i ∧ i - k < (a :: t).length := ⟨by omega, by simp; omega⟩
-        rw [dite_eq_left h, dite_eq_left h']
-        have hsub : i - k = (i - (k + 1)) + 1 := by omega
-        simp [hsub]
-      · have h' : ¬ (k ≤ i ∧ i - k < (a :: t).length) := by simp; omega
-        rw [dite_eq_right h, dite_eq_right h']
-
-/-- Filtering `L.zipIdx` for position `i` returns `[(L[i], i)]` when `i < L.length` and `[]`
-otherwise. -/
-theorem zipIdx_filter_snd_beq {α : Type*} (L : List α) (i : ℕ) :
-    L.zipIdx.filter (fun p => p.2 == i) = if h : i < L.length then [(L[i]'h, i)] else [] := by
-  simpa only [Nat.zero_le, Nat.sub_zero, true_and] using zipIdx_filter_snd_beq_from L 0 i
 
 /-- Every Boolean encoding has length at most `2`. -/
 theorem encBool_length_le_two (b : Bool) : (encBool b).length ≤ 2 := by
@@ -436,7 +404,7 @@ theorem radixSortLSB_reassemble_zipIdx {α β : Type*}
       rw [List.filter_map, List.filter_comm]
       have hzip : xs.zipIdx.filter (fun p => evalBits b (Nat.bits p.2) == pos) =
           if hpos : pos < xs.length then [(xs[pos]'hpos, pos)] else [] := by
-        rw [← zipIdx_filter_snd_beq]
+        rw [← List.zipIdx_filter_snd_beq]
         refine List.filter_congr fun p hp => ?_
         have hlt : p.2 < xs.length := by simpa using List.snd_lt_of_mem_zipIdx hp
         rw [evalBits_bits b p.2 (hlt.trans_le hb)]
@@ -606,12 +574,6 @@ theorem streamState_count_le (c : ℕ) (L : List (List Bool × Bool)) (j : ℕ) 
       · simp only [↓reduceIte]; have := ih 0; omega
   exact (htake (L.take j) c).trans (by rw [List.length_take]; omega)
 
-/-- Even-indexed entries `[L[0], L[2], …]` of a list of naturals. -/
-@[expose] def evens : List ℕ → List ℕ
-  | [] => []
-  | [x] => [x]
-  | x :: _ :: rest => x :: evens rest
-
 /-- Odd-indexed entries `[L[1], L[3], …]` of a list of naturals. -/
 @[expose] def odds : List ℕ → List ℕ
   | [] => []
@@ -626,28 +588,28 @@ theorem list_two_step_ind {P : List ℕ → Prop} (h0 : P []) (h1 : ∀ x, P [x]
   | [x] => exact h1 x
   | x :: y :: rest => exact h2 x y rest (list_two_step_ind h0 h1 h2 rest)
 
-/-- `odds L` equals `evens` applied to the tail of `L`. -/
+/-- `odds L` equals `streamEvens` applied to the tail of `L`. -/
 theorem odds_eq_tail_evens (L : List ℕ) :
-    odds L = match L with | [] => [] | _ :: rest => evens rest := by
+    odds L = match L with | [] => [] | _ :: rest => streamEvens rest := by
   induction L using list_two_step_ind with
   | h0 => rfl
   | h1 _ => rfl
   | h2 x y rest ih =>
     cases rest with
     | nil => rfl
-    | cons z zs => simpa only [odds, evens] using congrArg (y :: ·) ih
+    | cons z zs => simpa only [odds, streamEvens] using congrArg (y :: ·) ih
 
-/-- `evens L` has length `m` when `L.length = 2 * m`. -/
+/-- `streamEvens L` has length `m` when `L.length = 2 * m`. -/
 theorem length_evens_two_mul {L : List ℕ} {m : ℕ} (h : L.length = 2 * m) :
-    (evens L).length = m := by
+    (streamEvens L).length = m := by
   induction L using list_two_step_ind generalizing m with
-  | h0 => simp at h; simp [evens, h]
+  | h0 => simp at h; simp [streamEvens, h]
   | h1 x => simp at h; omega
   | h2 x y rest ih =>
     rcases m with _ | m
     · simp at h
     · simp only [List.length_cons] at h
-      simp only [evens, List.length_cons]
+      simp only [streamEvens, List.length_cons]
       have := ih (m := m) (by omega)
       omega
 
@@ -665,22 +627,22 @@ theorem length_odds_two_mul {L : List ℕ} {m : ℕ} (h : L.length = 2 * m) :
       have := ih (m := m) (by omega)
       omega
 
-/-- Indexing into `evens L` reads index `2 * k` of `L`. -/
-theorem getElem_evens {L : List ℕ} (k : ℕ) (hk : k < (evens L).length) :
-    ∃ h : 2 * k < L.length, (evens L)[k] = L[2 * k]'h := by
+/-- Indexing into `streamEvens L` reads index `2 * k` of `L`. -/
+theorem getElem_evens {L : List ℕ} (k : ℕ) (hk : k < (streamEvens L).length) :
+    ∃ h : 2 * k < L.length, (streamEvens L)[k] = L[2 * k]'h := by
   induction L using list_two_step_ind generalizing k with
-  | h0 => simp [evens] at hk
+  | h0 => simp [streamEvens] at hk
   | h1 x =>
-    simp only [evens, List.length_singleton] at hk
+    simp only [streamEvens, List.length_singleton] at hk
     have : k = 0 := by omega
     subst this
-    simp [evens]
+    simp [streamEvens]
   | h2 x y rest ih =>
     rcases k with _ | k
-    · simp [evens]
-    · simp only [evens, List.length_cons, Nat.add_lt_add_iff_right] at hk
+    · simp [streamEvens]
+    · simp only [streamEvens, List.length_cons, Nat.add_lt_add_iff_right] at hk
       obtain ⟨hl, he⟩ := ih k hk
-      exact ⟨by simp; omega, by simpa [evens, Nat.mul_add] using he⟩
+      exact ⟨by simp; omega, by simpa [streamEvens, Nat.mul_add] using he⟩
 
 /-- Indexing into `odds L` reads index `2 * k + 1` of `L`. -/
 theorem getElem_odds {L : List ℕ} (k : ℕ) (hk : k < (odds L).length) :
@@ -695,14 +657,15 @@ theorem getElem_odds {L : List ℕ} (k : ℕ) (hk : k < (odds L).length) :
       obtain ⟨hl, he⟩ := ih k hk
       exact ⟨by simp; omega, by simpa [odds, Nat.mul_add, Nat.add_assoc] using he⟩
 
-/-- `evens` (for `b = true`) and `odds` (for `b = false`) as a single alternating `streamEmit`. -/
+/-- `streamEvens` (for `b = true`) and `odds` (for `b = false`) as a single alternating
+`streamEmit`. -/
 theorem evens_streamEmit (b : Bool) (L : List ℕ) :
-    encList encNat (if b then evens L else odds L) =
+    encList encNat (if b then streamEvens L else odds L) =
       streamEmit (fun q : Bool × ℕ => !q.1)
         (fun q => encList encNat (if q.1 then [q.2] else [])) b L := by
   induction L using list_two_step_ind generalizing b with
   | h0 => cases b <;> rfl
-  | h1 x => cases b <;> simp [evens, odds, streamEmit]
+  | h1 x => cases b <;> simp [streamEvens, odds, streamEmit]
   | h2 x y rest ih =>
     cases b
     · have h1 := ih false
@@ -711,10 +674,10 @@ theorem evens_streamEmit (b : Bool) (L : List ℕ) :
       rw [h1]
     · have h1 := ih true
       simp only [↓reduceIte, Bool.false_eq_true, Bool.not_true, Bool.not_false, streamEmit,
-        encList_nil, List.nil_append, encList_cons, List.append_nil, evens] at h1 ⊢
+        encList_nil, List.nil_append, encList_cons, List.append_nil, streamEvens] at h1 ⊢
       rw [h1]
 
-/-! ### 5. Streaming `ComputableInO` combinators, binary length, and LSB radix-sort complexity -/
+/-! ### 5. Streaming `ComputableInO` combinators and LSB radix-sort complexity -/
 
 /-- Framed state-and-stream encoding `encProd encS (encList encA)` for streaming list passes. -/
 abbrev encStateStream {σ α : Type} (encS : σ ↪ List Bool) (encA : α ↪ List Bool) :
@@ -732,29 +695,6 @@ theorem computableInO_pair_const_id {α σ : Type} {encA : α ↪ List Bool}
 theorem streamState_const {α σ : Type*} (s : σ) (xs : List α) (j : ℕ) :
     streamState s (fun p : σ × α => p.1) xs j = s := by
   simp only [streamState, List.foldl_fixed]
-
-/-- `ComputableInO` wrapper around `ComputableInTimeAndSpace.streamFold_pair_list`. -/
-theorem computableInO_streamFold {α σ β γ : Type}
-    {encA : α ↪ List Bool} {encS : σ ↪ List Bool} {encB : β ↪ List Bool}
-    {encIn : γ ↪ List Bool}
-    (init : γ → σ) (elems : γ → List α)
-    (hL : ∀ x, encIn x = encStateStream encS encA (init x, elems x))
-    {next : σ × α → σ} {emit : σ × α → List β} {g : γ → List β}
-    (hnext : ComputableInPolyTime next (encProd encS encA) encS)
-    (hemit : ComputableInPolyTime emit (encProd encS encA) (encList encB))
-    (hg : ∀ x, encList encB (g x) =
-      streamEmit next (fun p => encList encB (emit p)) (init x) (elems x))
-    {lMax B : γ → ℕ}
-    (hS : ∀ x j, j ≤ (elems x).length →
-      (encS (streamState (init x) next (elems x) j)).length ≤ lMax x)
-    (hA : ∀ x j (hj : j < (elems x).length), (encA (elems x)[j]).length ≤ lMax x)
-    (hl : ∃ c', ∀ x, (encList encB (g x)).length ≤ c' * (B x + 1)) :
-    ∃ d, ComputableInO g encIn (encList encB)
-      (fun x => (encIn x).length + ((elems x).length + 1) * (lMax x + 1) ^ d)
-      (fun x => (lMax x + 1) ^ d + B x) :=
-  ComputableInO.streamFold init elems hL hnext hemit hg 1
-    (fun x j hj => by have := hS x j hj; omega)
-    (fun x j hj => by have := hA x j hj; omega) hl
 
 private theorem streamFlatMapWith_streamEmit {π α β : Type} (encB : β ↪ List Bool)
     (f : π × α → List β) (p : π) (L : List α) :
@@ -804,16 +744,17 @@ theorem computableInO_streamFlatMapWith {π α β : Type}
       rw [List.flatMap_cons, encList_append, List.length_append, List.length_cons]
       nlinarith
   let W (q : π × List α) := (encP q.1).length + listMax (fun a => (encA a).length) q.2
-  obtain ⟨d, hsf⟩ := computableInO_streamFold (encA := encA) (encS := encP) (encB := encB)
+  obtain ⟨d, hsf⟩ := ComputableInO.streamFold (encA := encA) (encS := encP) (encB := encB)
     Prod.fst Prod.snd (fun _ => rfl) hnext hf
     (g := fun q : π × List α => q.2.flatMap fun a => f (q.1, a))
     (fun q => streamFlatMapWith_streamEmit encB f q.1 q.2)
-    (lMax := W) (B := fun q => (q.2.length + 1) * (W q + 1) ^ d_out)
+    (lMax := W) (B := fun q => (q.2.length + 1) * (W q + 1) ^ d_out) 1
     (fun q j _ => by
       change (encP (streamState q.1 (fun r : π × α => r.1) q.2 j)).length ≤ _
-      rw [streamState_const]; exact Nat.le_add_right _ _)
-    (fun q j hj => (le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)).trans
-      (Nat.le_add_left _ _))
+      rw [streamState_const]; dsimp only [W]; omega)
+    (fun q j hj => by
+      have := le_listMax (f := fun a => (encA a).length) (List.getElem_mem hj)
+      dsimp only [W]; omega)
     ⟨2 * c_out * 3 ^ d_out, fun q => by
       have h1 := hlen_aux q.1 (listMax (fun a => (encA a).length) q.2) q.2
         fun a ha => le_listMax (f := fun a => (encA a).length) ha
@@ -830,16 +771,6 @@ theorem computableInO_streamFlatMapWith {π α β : Type}
         (Nat.le_mul_of_pos_left _ (Nat.succ_pos _))).trans (Nat.le_add_left _ _))
       (BigOLe.of_le fun q => (Nat.mul_le_mul_left _
         (Nat.pow_le_pow_right (Nat.succ_pos _) (le_max_right d d_out))).trans (Nat.le_add_left _ _))
-
-/-- Computing `List.length` in binary (`encNat`) runs in linear time and space `O(|encList L|)`,
-composing the unary length transducer `ComputableInO.listLengthUnary` with
-`ComputableInO.unaryToNat`. -/
-theorem computableInO_listLengthBin {α : Type} (enc : α ↪ List Bool) :
-    ComputableInO (List.length (α := α)) (encList enc) encNat
-      (fun L => (encList enc L).length) (fun L => (encList enc L).length) :=
-  (ComputableInO.unaryToNat.comp (ComputableInO.listLengthUnary enc)).mono 2
-    (fun L => by have := length_le_length_encList enc L; omega)
-    (fun L => by have := length_le_length_encList enc L; omega)
 
 /-- Encoding of a list of `(keyBits, payload)` pairs for `radixPass` and `radixSortLSB`:
 `encList` over `encProd encBits encα` (length-delimited bitstring key followed by payload). -/
@@ -1678,7 +1609,7 @@ theorem gatherByIndex_eq {α : Type*} (b : ℕ) (default : α) (table : List α)
   rw [indexEntriesFrom_eq_zipIdx, ← List.head?_filter, List.filter_map]
   have hflt : table.zipIdx.filter ((fun p : ℕ × α => p.1 == idx) ∘ Prod.swap) =
       if h : idx < table.length then [(table[idx]'h, idx)] else [] :=
-    zipIdx_filter_snd_beq table idx
+    List.zipIdx_filter_snd_beq table idx
   rw [hflt]
   by_cases hlt : idx < table.length
   · simp [hlt, List.getD_eq_getElem?_getD]
@@ -2216,7 +2147,7 @@ theorem computableInO_gatherByKey {α γ : Type} {encα : α ↪ List Bool}
           have := hMQ x q hq
           dsimp only [W]
           omega⟩ le_rfl
-    exact ((computableInO_listLengthBin encNat).comp hqueries).weaken
+    exact ((ComputableInO.listLengthBin encNat).comp hqueries).weaken
       ((BigOLe.of_le fun x => by
           dsimp only [BT, linearPolyBox]
           omega).add (henc BT))

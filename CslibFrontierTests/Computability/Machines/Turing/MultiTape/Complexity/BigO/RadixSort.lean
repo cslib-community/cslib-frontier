@@ -31,7 +31,7 @@ example :
     allMasks 2 = [[false, false], [true, false], [false, true], [true, true]] := by
   decide
 
-example : evens [10, 11, 12, 13, 14] = [10, 12, 14] := by decide
+example : streamEvens [10, 11, 12, 13, 14] = [10, 12, 14] := by decide
 
 example : odds [10, 11, 12, 13, 14] = [11, 13] := by decide
 
