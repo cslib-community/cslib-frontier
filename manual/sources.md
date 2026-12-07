@@ -372,6 +372,14 @@ Bibliographic data and abstract summary were checked via search-indexed Math-Net
 According to the Math-Net record and [jukna2012](#jukna2012) (§1.4.2, equation (1.7), printed p. 27), the paper establishes the asymptotically optimal upper bound `ρ(B) m / log₂ m + O(n)` for realizing partial Boolean functions of `n` variables defined on `m` inputs by circuits over a complete non-degenerate weighted basis `B` of reduced weight `ρ(B)`.
 [PartialSynthesis.lean](../CslibFrontier/Computability/Circuit/Boolean/PartialSynthesis.lean) formalizes the unweighted De Morgan basis specialization (`ρ = 1`) as `Cslib.Circuits.Boolean.PartialSynthesis.eventually_complexityOn_le` and `Cslib.Circuits.Boolean.PartialSynthesis.complexityOn_le` (registered in [Entries/PartialSynthesis.lean](../CslibFrontierResults/Entries/PartialSynthesis.lean)); neither general weighted bases nor any number-of-ones refinement is claimed.
 
+<a id="andreevclementirolim1998"></a>
+## andreevclementirolim1998
+
+Alexander E. Andreev, Andrea E. F. Clementi and José D. P. Rolim.
+"A New General Derandomization Method."
+*Journal of the ACM* 45(1), 179–213, 1998 (bibliography key `AndreevClementiRolim1998`). https://doi.org/10.1145/273865.273873 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [TargetedHSGRefutation.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/TargetedHSGRefutation.lean) for using hitting-set generators together with Lautemann's shift-covering argument to derandomize two-sided-error probabilistic computation (`PromiseBPP ⊆ PromiseP`).
+
 <a id="angluin1980b"></a>
 ## angluin1980b
 
@@ -1663,6 +1671,14 @@ Lijie Chen, Shuichi Hirahara, Igor C. Oliveira, Ján Pich, Ninad Rajgopal and Ra
 ITCS 2020, LIPIcs 151. https://doi.org/10.4230/LIPIcs.ITCS.2020.70 ; full version ECCC TR19-168.
 Checked against the ECCC full version on 2026-11-11: Definition 3 (learning by circuits with non-adaptive membership queries, Section 2.2, p. 12), Lemma 34 (its use of a non-adaptive learner with the seed fixed by Adleman's trick, pp. 25–27), Definition 11 (local circuit classes `[q, ℓ, a]–C[s]`, Section 2.5, p. 13) and the MCSP `[OS18]` and `[MMW19]` bullets of Proposition 63 (Appendix A.2, p. 52).
 Theorem numbers follow the ECCC numbering.
+
+<a id="chentellwilliams2023"></a>
+## chentellwilliams2023
+
+Lijie Chen, Roei Tell and R. Ryan Williams.
+"Derandomization vs Refutation: A Unified Framework for Characterizing Derandomization."
+*2023 IEEE 64th Annual Symposium on Foundations of Computer Science (FOCS)*, 1008–1047, 2023 (bibliography key `ChenTellWilliams2023`). https://doi.org/10.1109/FOCS57990.2023.00062 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [TargetedHSGRefutation.lean](../CslibFrontier/Computability/Complexity/Classes/BPP/TargetedHSGRefutation.lean) for the three-way equivalence between `PromiseBPP ⊆ PromiseP`, targeted hitting-set generators, and deterministic single-witness refutation.
 
 <a id="ching97"></a>
 ## ching97
@@ -3064,6 +3080,15 @@ Anupam Gupta.
 Chapter 11 of the lecture notes for CMU 15-850 *Advanced Algorithms*; PDF dated 2023-02-17. https://www.cs.cmu.edu/~15850/notes/lec12.pdf . Checked on 2026-11-07 UTC: §11.6.2, Lemma 11.9 bounds `𝔼 exp (tV²)` for a symmetric σ-sub-Gaussian `V` by the corresponding Gaussian moment generating function.
 The proof linearizes the square with an independent Gaussian, exchanges the averages and applies the sub-Gaussian bound.
 The notes apply the lemma to Rademacher projection matrices.
+
+<a id="guruswamilyuwang2022"></a>
+## guruswamilyuwang2022
+
+Venkatesan Guruswami, Xin Lyu and Xiuhan Wang.
+"Range Avoidance for Low-Depth Circuits and Connections to Pseudorandomness."
+*Approximation, Randomization, and Combinatorial Optimization.
+Algorithms and Techniques (APPROX/RANDOM 2022)*, LIPIcs 245, 20:1–20:21, 2022 (bibliography key `GuruswamiLyuWang2022`). https://doi.org/10.4230/LIPIcs.APPROX/RANDOM.2022.20 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [Basic.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/Basic.lean), [TwoLocal.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/TwoLocal.lean), and [LocalPRGCellProbe.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/LocalPRGCellProbe.lean) for deterministic polynomial-time range avoidance on 2-local circuits (`NC⁰₂-Avoid ∈ FP`) and range avoidance connections for low-locality maps.
 
 <a id="guruswamirudrasudan25"></a>
 ## guruswamirudrasudan25
@@ -5281,6 +5306,14 @@ Elchanan Mossel and Sébastien Roch.
 *Proceedings of the Thirty-Ninth Annual ACM Symposium on Theory of Computing (STOC 2007)*, 128–134, 2007. https://doi.org/10.1145/1250790.1250811 . Bibliographic metadata taken from [kleinberg07](#kleinberg07) (Bibliography, p. 632, cited as "to appear in STOC 2007") and the DOI record; the full text was not inspected firsthand, so internal theorem and page locators are left unverified.
 Cited through [kleinberg07](#kleinberg07), Section 24.4, Theorem 24.6 (p. 626), for global submodularity of expected influence in the General Threshold Model whenever all local threshold functions `g_v` are monotone, normalized (`g_v(∅) = 0`), and submodular; [InfluenceMaximization.lean](../CslibFrontier/GameTheory/Network/InfluenceMaximization.lean) (`GeneralThresholdModel.isSubmodular_integral_thresholdFinal`, `GeneralThresholdModel.isSubmodular_influence`) proves this via a measure-preserving conditional reflection coupling on `[0, 1]^V`.
 
+<a id="mosselshpilkatrevisan2006"></a>
+## mosselshpilkatrevisan2006
+
+Elchanan Mossel, Amir Shpilka and Luca Trevisan.
+"On ε-Biased Generators in NC⁰."
+*Random Structures & Algorithms* 29(1), 56–81, 2006 (bibliography key `MosselShpilkaTrevisan2006`). https://doi.org/10.1002/rsa.20112 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [LocalPRGCellProbe.lean](../CslibFrontier/Computability/Complexity/Problems/RangeAvoidance/LocalPRGCellProbe.lean) for stretch barriers on local pseudorandom generators (including linear-stretch impossibility for 4-local generators and degree/resilience trade-offs for `d`-local maps).
+
 <a id="motzkinstraus1965"></a>
 ## motzkinstraus1965
 
@@ -7482,6 +7515,14 @@ Virginia Vassilevska Williams and R. Ryan Williams.
 *Journal of the ACM* 65(5), 27:1–27:38, 2018; preliminary version in FOCS 2010. https://doi.org/10.1145/3186893 . Bibliographic metadata checked on 2026-11-07.
 The authors' journal manuscript https://people.csail.mit.edu/virgi/tria-mmult-jv.pdf was consulted on 2026-11-08 for the negative triangle problem over a structure (Section 2), Theorem 4.1, Theorem 4.2, Lemma 4.1 and Lemma 4.2 (and its proof with parts of size `n^{1−a}`).
 Theorem and lemma numbers follow that manuscript.
+
+<a id="vyaswilliams2023"></a>
+## vyaswilliams2023
+
+Nikhil Vyas and R. Ryan Williams.
+"On Oracles and Algorithmic Methods for Proving Lower Bounds."
+*14th Innovations in Theoretical Computer Science Conference (ITCS 2023)*, LIPIcs 251, 99:1–99:26, Schloss Dagstuhl, 2023 (bibliography key `VyasWilliams2023`). https://doi.org/10.4230/LIPIcs.ITCS.2023.99 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no internal theorem or page locators are claimed.
+Cited in [MissingString.lean](../CslibFrontier/Computability/Complexity/Problems/MissingString.lean) and [AdviceTime.lean](../CslibFrontier/Computability/Complexity/Classes/Hierarchy/AdviceTime.lean) for local missing-string decision trees and deterministic time-hierarchy separations with linear advice against infinitely-often classes.
 
 <a id="vzg13"></a>
 ## vzg13
