@@ -11,8 +11,6 @@ public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.Fra
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.KernelTransducer
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.DegreeComposition
 public import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.Degree.Primitives
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.AlmostConstant
-import Cslib.Computability.Machines.Turing.MultiTape.Combinators.Id
 
 /-!
 # Degree-one certificates from finite transducers

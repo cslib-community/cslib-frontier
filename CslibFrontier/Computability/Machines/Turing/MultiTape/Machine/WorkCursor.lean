@@ -20,9 +20,10 @@ import all Cslib.Computability.Machines.Turing.MultiTape.Plumbing.RewindWork
 /-!
 # Explicit work-tape cursor tables
 
-These retained effect-free transition tables scan, rewind, mark and clear one work tape. Their
-exact execution, head ranges and workspace bounds follow by identifying their ordinary
-projections with the established deterministic plumbing machines.
+These retained effect-free transition tables scan, rewind, mark and clear one work tape. For
+`forwardWork`, `rewindWork` and `clearWork`, exact execution, head ranges and workspace bounds
+follow by identifying their ordinary projections with the established upstream deterministic
+plumbing machines; `runFrom_markWork` proves the two-step run directly via `toTM_ofTr`.
 
 ## Main definitions
 
