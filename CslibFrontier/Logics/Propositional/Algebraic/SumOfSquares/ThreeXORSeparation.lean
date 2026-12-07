@@ -19,6 +19,7 @@ public import CslibFrontier.Logics.Propositional.CNF.XorCNF
 import CslibFrontier.Foundations.Data.Finset.SymmDiff
 import CslibFrontier.Foundations.Data.MvPolynomial.Degrees
 import CslibFrontier.Foundations.Data.MvPolynomial.Substitution
+import CslibFrontier.Foundations.Data.Nat.Choose.Real
 import CslibFrontier.Logics.Propositional.Algebraic.CNF.Parity
 import CslibFrontier.Logics.Propositional.Algebraic.Nullstellensatz.UnitSum
 import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Nullstellensatz
@@ -26,7 +27,6 @@ import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Group.Finset.Sigma
 import Mathlib.Algebra.CharP.Two
 import Mathlib.Algebra.MvPolynomial.Basic
-import Mathlib.Analysis.Complex.ExponentialBounds
 import Mathlib.Data.Finset.Powerset
 import Mathlib.Data.Nat.Choose.Basic
 import Mathlib.Data.ZMod.Basic
@@ -207,29 +207,6 @@ private lemma two_mul_card_biUnion_le {m n : ℕ} {H : Fin m → Finset (Fin n)}
     exact h1
   omega
 
-private lemma choose_le_three_mul_div_pow (n k : ℕ) :
-    (n.choose k : ℝ) ≤ (3 * (n : ℝ) / (k : ℝ)) ^ k := by
-  rcases eq_or_ne k 0 with rfl | hk
-  · simp
-  have hkpos : (0 : ℝ) < k := Nat.cast_pos.2 (Nat.pos_of_ne_zero hk)
-  have hfac_pos : (0 : ℝ) < k.factorial := Nat.cast_pos.2 (Nat.factorial_pos k)
-  have hdesc : (k.factorial : ℝ) * (n.choose k : ℝ) ≤ (n : ℝ) ^ k := by
-    exact_mod_cast (Nat.descFactorial_eq_factorial_mul_choose n k ▸ Nat.descFactorial_le_pow n k)
-  have hchoose : (n.choose k : ℝ) ≤ (n : ℝ) ^ k / (k.factorial : ℝ) :=
-    (le_div_iff₀' hfac_pos).2 hdesc
-  have hexp : (k : ℝ) ^ k / (k.factorial : ℝ) ≤ (3 : ℝ) ^ k := by
-    have h1 := Real.pow_div_factorial_le_exp (k : ℝ) hkpos.le k
-    have h2 : Real.exp (k : ℝ) = (Real.exp 1) ^ k := by rw [← Real.exp_natCast_mul, mul_one]
-    have h3 : (Real.exp 1) ^ k ≤ (3 : ℝ) ^ k :=
-      pow_le_pow_left₀ (Real.exp_nonneg 1) (by linarith [Real.exp_one_lt_d9]) k
-    linarith
-  calc (n.choose k : ℝ) ≤ (n : ℝ) ^ k / (k.factorial : ℝ) := hchoose
-    _ = ((n : ℝ) / (k : ℝ)) ^ k * ((k : ℝ) ^ k / (k.factorial : ℝ)) := by
-        rw [div_pow, div_mul_div_comm, mul_comm ((k : ℝ) ^ k),
-          mul_div_mul_right _ _ (pow_ne_zero k hkpos.ne')]
-    _ ≤ ((n : ℝ) / (k : ℝ)) ^ k * (3 : ℝ) ^ k := mul_le_mul_of_nonneg_left hexp (by positivity)
-    _ = (3 * (n : ℝ) / (k : ℝ)) ^ k := by rw [← mul_pow]; congr 1; ring
-
 private lemma choose_three_div_le {u n : ℕ} (hn : 6 ≤ n) :
     (u.choose 3 : ℝ) / (n.choose 3 : ℝ) ≤ 2 * ((u : ℝ) / (n : ℝ)) ^ 3 := by
   have hchoose6 (a : ℕ) : 6 * a.choose 3 = a * (a - 1) * (a - 2) := by
@@ -336,10 +313,11 @@ private lemma threeXOR_unionBound_term_le {n s : ℕ} (hn : 2 ^ 48 ≤ n) (hs2 :
   have hu_pos : (0 : ℝ) < u := by positivity
   have hn_pos : (0 : ℝ) < n := by positivity
   have h1 : ((n + 1).choose s : ℝ) ≤ (4 * (n : ℝ) / (s : ℝ)) ^ s := by
-    refine (choose_le_three_mul_div_pow (n + 1) s).trans (pow_le_pow_left₀ (by positivity) ?_ s)
+    refine (Nat.choose_le_three_mul_div_pow (n + 1) s).trans (pow_le_pow_left₀ (by positivity) ?_ s)
     have h3n : 3 ≤ n := by omega
     exact div_le_div_of_nonneg_right (by cast_linarith [h3n]) (by positivity)
-  have h2 : (n.choose u : ℝ) ≤ (3 * (n : ℝ) / (u : ℝ)) ^ u := choose_le_three_mul_div_pow n u
+  have h2 : (n.choose u : ℝ) ≤ (3 * (n : ℝ) / (u : ℝ)) ^ u :=
+    Nat.choose_le_three_mul_div_pow n u
   have h3 : ((u.choose 3 : ℝ) / (n.choose 3 : ℝ)) ^ s ≤ (2 * ((u : ℝ) / (n : ℝ)) ^ 3) ^ s :=
     pow_le_pow_left₀ (by positivity) (choose_three_div_le (by omega)) s
   have hrearr : (4 * (n : ℝ) / (s : ℝ)) ^ s * (3 * (n : ℝ) / (u : ℝ)) ^ u *

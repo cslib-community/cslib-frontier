@@ -15,7 +15,6 @@ public import CslibFrontier.Languages.Probabilistic.Basic
 public import CslibFrontier.Languages.Probabilistic.BitString
 public import CslibFrontier.Languages.Probabilistic.QueryCount
 import CslibFrontier.Languages.Probabilistic.QueryCount.BitString
-import CslibFrontier.Probability.BitString.List
 import CslibFrontier.Probability.PMF.Support
 import CslibFrontier.Probability.PMF.Uniform
 import CslibFrontier.Foundations.Data.BitString.ZModSpace
@@ -143,33 +142,24 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
     OracleComp.IsCostBounded cost (sampler bases L)
       ((finrank (ZMod 2) L + 4 * Nat.clog 2 (finrank (ZMod 2) L - 5)) * cost 1) := by
   classical
-  rw [sampler]
-  split
-  · exact .pure _ _
-  next hsmall =>
-    let k := finrank (ZMod 2) L
-    have hk : 7 ≤ k := by omega
-    let split := reedSolomonSplitOfSubmodule bases L hk
-    let v : Fin k → G := Subtype.val ∘ bases L
-    have hv : LinearIndependent (ZMod 2) v :=
-      (bases L).linearIndependent.map' L.subtype (Submodule.ker_subtype L)
+  fun_induction sampler bases L with
+  | case1 L hsmall => exact .pure _ _
+  | case2 L hsmall hk split k v hv rowBasis columnBasis ihRow ihCol =>
     obtain ⟨hrowLabels, hcolLabels⟩ := finrank_reedSolomonSplitOfBasis_labels v hv (by omega)
     obtain ⟨_, _, _, _, hrows, hcolumns⟩ :=
       reedSolomon_row_column_domains_of_submodule bases L hk
-    let hrows' (label : G) : finrank (ZMod 2) (split.rowSpace label) = k / 2 + 3 := hrows label
-    let hcolumns' : finrank (ZMod 2) split.columnSpace = k - k / 2 := hcolumns
     have hb : OracleComp.IsCostBounded cost (ProbComp.uniform Bool) (cost 1) :=
       (OracleComp.isCostBounded_map_iff _ _ _).mpr (OracleComp.IsCostBounded.query 1)
     simp only [PFunctor.FreeM.bind_eq_bind]
-    rw [show k + 4 * Nat.clog 2 (k - 5) = 1 + (k + 4 * Nat.clog 2 (k - 5) - 1) by omega]
-    rw [Nat.add_mul, Nat.one_mul]
+    rw [show k + 4 * Nat.clog 2 (k - 5) = 1 + (k + 4 * Nat.clog 2 (k - 5) - 1) by omega,
+      Nat.add_mul, Nat.one_mul]
     refine hb.bind fun row => ?_
     cases row
     · simp only [Bool.false_eq_true, ite_false]
-      refine ((uniform_basis_cost cost _).bind fun x => (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        (isCostBounded_sampler cost bases split.columnSpace)).mono ?_
-      rw [show finrank (ZMod 2) split.columnLabels = _ from hcolLabels, hcolumns']
-      rw [← Nat.add_mul]
+      refine ((uniform_basis_cost cost _).bind fun _ =>
+        (OracleComp.isCostBounded_map_iff _ _ _).mpr ihCol).mono ?_
+      rw [show finrank (ZMod 2) split.columnLabels = _ from hcolLabels,
+        show finrank (ZMod 2) split.columnSpace = k - k / 2 from hcolumns, ← Nat.add_mul]
       exact Nat.mul_le_mul_right _ (label_add_child_budget_le hk (by omega) (by omega))
     · simp only [ite_true]
       have hrec (label : split.rowLabels) :
@@ -177,16 +167,11 @@ theorem isCostBounded_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
             (AdditiveReedSolomonPath.row hk label <$> sampler bases (split.rowSpace label))
             ((k / 2 + 3 + 4 * Nat.clog 2 (k / 2 + 3 - 5)) * cost 1) := by
         apply (OracleComp.isCostBounded_map_iff _ _ _).mpr
-        have h := isCostBounded_sampler cost bases (split.rowSpace label)
-        rwa [hrows' label] at h
+        have h := ihRow label
+        rwa [show finrank (ZMod 2) (split.rowSpace label) = k / 2 + 3 from hrows label] at h
       refine ((uniform_basis_cost cost _).bind hrec).mono ?_
-      rw [show finrank (ZMod 2) split.rowLabels = _ from hrowLabels]
-      rw [← Nat.add_mul]
+      rw [show finrank (ZMod 2) split.rowLabels = _ from hrowLabels, ← Nat.add_mul]
       exact Nat.mul_le_mul_right _ (label_add_child_budget_le hk le_rfl (by omega))
-termination_by finrank (ZMod 2) L
-decreasing_by
-  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).2
-  · exact (finrank_children_lt_of_reedSolomonSplitOfSubmodule bases L hk).1 label
 
 /-- The sampler makes only binary requests, each of which draws one fair bit. -/
 theorem queriesSatisfy_sampler {G : Type} [Field G] [Algebra (ZMod 2) G]
@@ -383,19 +368,15 @@ private theorem length_le_of_mem_reedSolomonBasisProofCells {k : ℕ}
     {L : Submodule (ZMod 2) F} (basis : Basis (Fin k) (ZMod 2) L) {path : List (F ⊕ F)}
     {cell : F × F} (hcell : cell ∈ reedSolomonBasisProofCells basis path) :
     path.length ≤ k := by
-  classical
-  induction path generalizing k L with
-  | nil => simp
-  | cons label path ih =>
-    by_cases hk : 7 ≤ k
-    · rw [reedSolomonBasisProofCells_of_large basis hk] at hcell
-      cases label <;> dsimp only at hcell <;> split_ifs at hcell <;> try exact hcell.elim
-      all_goals
-        have h := ih _ hcell
-        simp only [List.length_cons]
-        omega
-    rw [reedSolomonBasisProofCells_of_small basis (by omega)] at hcell
-    exact hcell.elim
+  fun_induction reedSolomonBasisProofCells basis path with
+  | case1 => simp
+  | case2 _ _ _ _ _ _ _ _ _ _ _ ih =>
+    have := ih hcell; simp only [List.length_cons]; omega
+  | case3 => exact hcell.elim
+  | case4 _ _ _ _ _ _ _ _ _ _ _ ih =>
+    have := ih hcell; simp only [List.length_cons]; omega
+  | case5 => exact hcell.elim
+  | case6 => exact hcell.elim
 
 /-- There are finitely many proof cells across all valid paths in a finite field. -/
 theorem finite_reedSolomonBasisProofCells [Finite F] {k : ℕ} {L : Submodule (ZMod 2) F}
@@ -560,33 +541,29 @@ theorem reedSolomonBasisRandomCheck_congr_proof [Finite F] {k : ℕ}
       left path cell.1 cell.2 = right path cell.1 cell.2) :
     reedSolomonBasisRandomCheck basis word left = reedSolomonBasisRandomCheck basis word right := by
   classical
-  induction k using Nat.strong_induction_on generalizing L word left right with
-  | ind k ih =>
-    by_cases hsmall : k ≤ 6
-    · rw [reedSolomonBasisRandomCheck_of_small basis hsmall,
-        reedSolomonBasisRandomCheck_of_small basis hsmall]
-    have hk : 7 ≤ k := by omega
-    have hsplit : 5 ≤ k := by omega
-    let v := Subtype.val ∘ basis
-    let split := reedSolomonSplitOfBasis v hsplit
+  fun_induction reedSolomonBasisRandomCheck basis word left generalizing right with
+  | case1 k L basis word left hk v hv hsplit split combined ihRow ihCol =>
     have hroot :
         (fun a : split.proofAddresses L => left [] a.val.1 a.val.2) =
           (fun a : split.proofAddresses L => right [] a.val.1 a.val.2) := by
       funext a
-      apply h
-      rw [reedSolomonBasisProofCells_of_large basis hk]
-      exact a.property
-    rw [reedSolomonBasisRandomCheck_of_large basis hk,
-      reedSolomonBasisRandomCheck_of_large basis hk, hroot]
+      exact h [] a.val (by rw [reedSolomonBasisProofCells_of_large basis hk]; exact a.property)
+    rw [reedSolomonBasisRandomCheck_of_large basis hk, ← hroot]
     congr 1
     funext row
     cases row <;> simp only [Bool.false_eq_true, ite_false, ite_true] <;> congr 1 <;> funext label
-    all_goals
-      apply ih _ (by omega)
-      intro path cell hcell
-      apply h
-      rw [reedSolomonBasisProofCells_of_large basis hk]
-      simpa only [ite_eq_left label.property] using hcell
+    · exact ihCol label fun path cell hcell =>
+        h (.inr label.val :: path) cell (by
+          rw [reedSolomonBasisProofCells_of_large basis hk]
+          dsimp only [v, split] at label ⊢
+          simpa only [ite_eq_left label.property] using hcell)
+    · exact ihRow label fun path cell hcell =>
+        h (.inl label.val :: path) cell (by
+          rw [reedSolomonBasisProofCells_of_large basis hk]
+          dsimp only [v, split] at label ⊢
+          simpa only [ite_eq_left label.property] using hcell)
+  | case2 k L basis word left hk =>
+    rw [reedSolomonBasisRandomCheck_of_small basis (by omega)]
 
 /-- A structured Reed–Solomon proof supplies one field symbol at each legal
 off-graph coordinate of each node reached from the ordered root basis. -/
@@ -931,36 +908,22 @@ private theorem exists_reedSolomon_count_le_basisRejection [Finite F]
         (Nat.card L : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (k - 5) *
           reedSolomonBasisRandomCheck basis word proof false := by
   classical
-  induction k using Nat.strong_induction_on generalizing L word proof with
-  | ind k ih =>
-    by_cases hsmall : k ≤ 6
-    · rw [reedSolomonBasisRandomCheck_of_small basis hsmall,
-        Nat.clog_of_right_le_one (show k - 5 ≤ 1 by omega), pow_zero, mul_one]
-      exact exists_reedSolomon_count_le_decide_rejection word
-    have hk : 7 ≤ k := by omega
-    have hsplit : 5 ≤ k := by omega
-    let v := Subtype.val ∘ basis
-    let hv := basis.linearIndependent.map' L.subtype (Submodule.ker_subtype L)
-    let split := reedSolomonSplitOfBasis v hsplit
-    let f := split.combinedTable word (fun a => proof [] a.val.1 a.val.2)
-    have child {d : ℕ} {S : Submodule (ZMod 2) F} (hd : d < k)
-        (b : Basis (Fin d) (ZMod 2) S) (slice : S → F) (subproof : List (F ⊕ F) → F → F → F) :
-        ∃ w ∈ reedSolomon Subtype.val (Nat.card S / 8),
-          (Nat.card {z : S | slice z ≠ w z} : ℝ≥0∞) ≤
-            (Nat.card S : ℝ≥0∞) * (880 : ℝ≥0∞) ^ Nat.clog 2 (finrank (ZMod 2) S - 5) *
-              reedSolomonBasisRandomCheck b slice subproof false := by
-      rw [finrank_eq_card_basis b, Fintype.card_fin]
-      exact ih d hd b slice subproof
+  fun_induction reedSolomonBasisRandomCheck basis word proof with
+  | case1 k L basis word proof hk v hv hsplit split f ihRow ihCol =>
     obtain ⟨w, hw, hcount⟩ := ReedSolomonSplit.exists_reedSolomon_graph_of_slice_rejection
       basis hk f _ _
-      (fun label => child (by omega) (reedSolomonRowBasis v hv hsplit label.val)
-        (fun z => f z (split.vertical.eval label)) (fun path => proof (.inl label.val :: path)))
-      (fun label => child (by omega) (reedSolomonColumnBasis v hv hsplit)
-        (fun z => f label z) (fun path => proof (.inr label.val :: path)))
-    rw [reedSolomonBasisRandomCheck_of_large basis hk]
+      (fun label => by
+        rw [finrank_eq_card_basis (reedSolomonRowBasis v hv hsplit label.val), Fintype.card_fin]
+        exact ihRow label)
+      (fun label => by
+        rw [finrank_eq_card_basis (reedSolomonColumnBasis v hv hsplit), Fintype.card_fin]
+        exact ihCol label)
     change (Nat.card {z : L | f z (split.vertical.eval z) ≠ w z} : ℝ≥0∞) ≤ _ at hcount
     simp only [f, ReedSolomonSplit.combinedTable_on_graph] at hcount
     exact ⟨w, hw, hcount⟩
+  | case2 k L basis word proof hk =>
+    rw [Nat.clog_of_right_le_one (show k - 5 ≤ 1 by omega), pow_zero, mul_one]
+    exact exists_reedSolomon_count_le_decide_rejection word
 
 omit [FiniteDimensional (ZMod 2) F] in
 /-- For an arbitrary field-valued proof indexed by branch choices and cell coordinates,

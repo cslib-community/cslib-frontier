@@ -116,10 +116,6 @@ theorem signBias_eq_sum {ι : Type*} [Fintype ι] [Fintype (ι → Bool)]
   exact congrArg (fun _ : Fintype (ι → Bool) => ∑ y : ι → Bool, signVal (bitEquiv (f y)))
     (Subsingleton.elim _ _)
 
-private theorem signVal_bitEquiv_add (a b : ZMod 2) :
-    signVal (bitEquiv (a + b)) = signVal (bitEquiv a) * signVal (bitEquiv b) := by
-  rw [map_add, Bool.add_eq_xor, signVal_xor]
-
 private theorem signBias_add_one {ι : Type*} [Fintype ι]
     (h : (ι → Bool) → ZMod 2) :
     signBias (fun y => h y + 1) = -signBias h := by
@@ -475,31 +471,23 @@ private theorem rmMinDimInt_zero_right (a : ℤ) : rmMinDimInt a 0 = 0 := by
   simp
 
 private theorem rmMinDimInt_neg {a : ℤ} (ha : a < 0) (N : ℕ) : rmMinDimInt a N = 0 := by
-  induction N using Nat.strong_induction_on generalizing a with
-  | ind N ih =>
-    by_cases hN : N = 0
-    · subst hN
-      exact rmMinDimInt_zero_right a
-    · rw [rmMinDimInt]
-      simp only [hN, ↓reduceIte, sumChoose_neg _ ha, zero_add]
-      exact ih _ (Nat.sub_lt (Nat.pos_of_ne_zero hN) (Nat.two_pow_pos _)) (by omega)
+  fun_induction rmMinDimInt a N with
+  | case1 _ => rfl
+  | case2 _ _ _ ih =>
+    simp only [sumChoose_neg _ ha, zero_add]
+    exact ih (by omega)
 
 private theorem rmMinDim_eq_int (a N : ℕ) : rmMinDim a N = rmMinDimInt (a : ℤ) N := by
-  induction N using Nat.strong_induction_on generalizing a with
-  | ind N ih =>
-    cases N with
-    | zero => simp [rmMinDimInt_zero_right]
-    | succ n =>
-      cases a with
-      | zero =>
-        rw [rmMinDim, rmMinDimInt]
-        simp only [Nat.succ_ne_zero n, ↓reduceIte, CharP.cast_eq_zero, sumChoose_zero, zero_sub,
-          rmMinDimInt_neg (show (-1 : ℤ) < 0 by omega), add_zero]
-      | succ a' =>
-        rw [rmMinDim, rmMinDimInt]
-        have hsub : ((a' + 1 : ℕ) : ℤ) - 1 = (a' : ℤ) := by omega
-        simp only [Nat.succ_ne_zero n, ↓reduceIte, sumChoose_natCast, hsub]
-        rw [ih _ (Nat.sub_lt (Nat.succ_pos n) (Nat.two_pow_pos _)) a']
+  fun_induction rmMinDim a N with
+  | case1 _ => simp [rmMinDimInt_zero_right]
+  | case2 n =>
+    rw [rmMinDimInt]
+    simp only [Nat.succ_ne_zero n, ↓reduceIte, CharP.cast_eq_zero, sumChoose_zero, zero_sub,
+      rmMinDimInt_neg (show (-1 : ℤ) < 0 by omega), add_zero]
+  | case3 a' n ih =>
+    rw [rmMinDimInt]
+    have hsub : ((a' + 1 : ℕ) : ℤ) - 1 = (a' : ℤ) := by omega
+    simp only [Nat.succ_ne_zero n, ↓reduceIte, sumChoose_natCast, hsub, ih]
 
 private theorem rmMinDimInt_two_pow (m : ℕ) (a : ℤ) : rmMinDimInt a (2 ^ m) = sumChoose m a := by
   have hne : (2 ^ m : ℕ) ≠ 0 := pow_ne_zero m two_ne_zero
@@ -515,19 +503,11 @@ private theorem rmMinDimInt_eq_add {N m : ℕ} (a : ℤ) (h1 : 2 ^ m ≤ N) (h2 
 
 private theorem rmMinDimInt_mono_left {a b : ℤ} (hab : a ≤ b) (N : ℕ) :
     rmMinDimInt a N ≤ rmMinDimInt b N := by
-  induction N using Nat.strong_induction_on generalizing a b with
-  | ind N ih =>
-    by_cases hN : N = 0
-    · subst hN
-      simp [rmMinDimInt_zero_right]
-    · conv_lhs =>
-        rw [rmMinDimInt]
-        simp only [hN, ↓reduceIte]
-      conv_rhs =>
-        rw [rmMinDimInt]
-        simp only [hN, ↓reduceIte]
-      exact Nat.add_le_add (sumChoose_mono_right _ hab)
-        (ih _ (Nat.sub_lt (Nat.pos_of_ne_zero hN) (Nat.two_pow_pos _)) (by omega))
+  fun_induction rmMinDimInt a N generalizing b with
+  | case1 _ => simp [rmMinDimInt_zero_right]
+  | case2 _ _ hN ih =>
+    conv_rhs => rw [rmMinDimInt]; simp only [hN, ↓reduceIte]
+    exact Nat.add_le_add (sumChoose_mono_right _ hab) (ih (by omega))
 
 /-- Shared dyadic decomposition of the discrete derivative `rmMinDimInt b N - rmMinDimInt (b - 1) N`
 for `2 ^ m ≤ N < 2 ^ (m + 1)`. -/
@@ -578,23 +558,25 @@ private theorem rmMinDimInt_diff_le_choose (k : ℕ) (b : ℤ) {N : ℕ} (hN : N
 
 private theorem rmMinDimInt_diff_mono (b : ℤ) {N₁ N₂ : ℕ} (hN : N₁ ≤ N₂) :
     rmMinDimInt b N₁ - rmMinDimInt (b - 1) N₁ ≤ rmMinDimInt b N₂ - rmMinDimInt (b - 1) N₂ := by
-  induction N₂ using Nat.strong_induction_on generalizing b N₁ with
-  | ind N₂ ih =>
+  fun_induction rmMinDimInt b N₂ generalizing N₁ with
+  | case1 _ =>
+    obtain rfl : N₁ = 0 := Nat.le_zero.mp hN
+    simp [rmMinDimInt_zero_right]
+  | case2 b N₂ h2 ih =>
     by_cases h1 : N₁ = 0
     · subst h1
       simp [rmMinDimInt_zero_right]
-    have h2 : N₂ ≠ 0 := by omega
-    let m := Nat.log 2 N₂
+    set m := Nat.log 2 N₂
     have h2_ge : 2 ^ m ≤ N₂ := Nat.pow_log_le_self 2 h2
     have h2_lt : N₂ < 2 ^ (m + 1) := Nat.lt_pow_succ_log_self (by omega) N₂
-    rw [rmMinDimInt_sub_pred_eq b h2_ge h2_lt]
+    rw [rmMinDimInt_eq_add (b - 1) h2_ge h2_lt, show b - 1 - 1 = b - 2 by omega]
+    have := sumChoose_mono_right m (show b - 1 ≤ b by omega)
+    have := rmMinDimInt_mono_left (show b - 2 ≤ b - 1 by omega) (N₂ - 2 ^ m)
     by_cases h1_le : N₁ ≤ 2 ^ m
     · have := (rmMinDimInt_diff_le_choose m b h1_le).trans_eq (sumChoose_sub_pred m b).symm
       omega
-    · have h1_ge : 2 ^ m ≤ N₁ := Nat.le_of_not_le h1_le
-      rw [rmMinDimInt_sub_pred_eq b h1_ge (lt_of_le_of_lt hN h2_lt)]
-      have ihR := ih (N₂ - 2 ^ m) (Nat.sub_lt (Nat.pos_of_ne_zero h2) (Nat.two_pow_pos m))
-        (b - 1) (show N₁ - 2 ^ m ≤ N₂ - 2 ^ m by omega)
+    · rw [rmMinDimInt_sub_pred_eq b (Nat.le_of_not_le h1_le) (lt_of_le_of_lt hN h2_lt)]
+      have ihR := ih (show N₁ - 2 ^ m ≤ N₂ - 2 ^ m by omega)
       rw [show b - 1 - 1 = b - 2 by omega] at ihR
       omega
 

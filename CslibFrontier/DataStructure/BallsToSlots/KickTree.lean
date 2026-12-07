@@ -18,6 +18,7 @@ import CslibFrontier.Foundations.Data.Finset.Expect
 import CslibFrontier.Foundations.Probability.TwoStage
 import CslibFrontier.Probability.KWiseIndependent.Concentration
 import CslibFrontier.Probability.KWiseIndependent.Restriction
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Intervals
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -64,7 +65,8 @@ full-independence Chernoff bounds.
 * `Params.ValidState.insert`, `Params.ValidState.delete`, `Params.ValidState.run`,
   `Params.switchingCost_insert_le`, `Params.assignedDepth_insert_of_mem`,
   `State.assignedDepth_delete_of_ne`.
-* `expect_ballProbeComplexity_standardInsert_le`, `expect_totalProbeComplexity_standardRun_le`,
+* `expect_fin_mod_two_pow_eq_zero`, `expect_snapshotProbeBound_standardParams_of_dens_le`,
+  `expect_ballProbeComplexity_standardInsert_le`, `expect_totalProbeComplexity_standardRun_le`,
   `depthSteps_le_binExp`, `dens_sum_totalProbeComplexity_standardRun_gt_le`,
   `dens_sum_totalProbeComplexity_standardRun_gt_le_of_whp`.
 * `slotBinExpSum_eq_sum_present`, `totalProbeComplexity_le_slotBinExpSum`,
@@ -103,7 +105,8 @@ private theorem card_fin_div_two_pow_eq {m e : ℕ} (he : e ≤ m) (r₀ : Fin (
   rw [Finset.mem_coe, Finset.mem_filter] at hs
   exact eqv.injective (Prod.ext (by simp) (Fin.ext (by simpa [eqv] using hs.2.symm)))
 
-private theorem expect_fin_mod_two_pow_eq_zero {b e : ℕ} (he : e ≤ b) :
+/-- Expectation of the indicator `c.val % 2 ^ e = 0` over `Fin (2 ^ b)` for `e ≤ b`. -/
+theorem expect_fin_mod_two_pow_eq_zero {b e : ℕ} (he : e ≤ b) :
     𝔼 c : Fin (2 ^ b), (if c.val % 2 ^ e = 0 then (1 : ℝ) else 0) = 1 / (2 ^ e : ℝ) := by
   have : Nonempty (Fin (2 ^ (b - e))) := ⟨⟨0, by positivity⟩⟩
   let eqv := (finCongr (show 2 ^ b = 2 ^ (e + (b - e)) by rw [Nat.add_sub_cancel' he])).trans
@@ -547,6 +550,7 @@ theorem step_schemeSpec (P : Params) (f : α → Fin (2 ^ P.hashBits)) {st : Sta
   · exact ⟨rfl, rfl⟩
 end Decidable
 /-- Number of balls in `S` landing in the depth-`d` bin of `hx` with depth cap `≥ d`. -/
+@[expose]
 def binLoad {α : Type*} (P : Params) (f : α → Fin (2 ^ P.hashBits)) (S : Finset α)
     (hx : Fin (2 ^ P.hashBits)) (d : Fin (P.depth + 1)) : ℕ :=
   #{y ∈ S | P.InBin (f y) d (P.preferredSlot hx) ∧ d ≤ P.depthCap (f y)}
@@ -795,109 +799,212 @@ theorem depthSteps_le_binExp (m₀ k : ℕ) (d : Fin ((standardParams m₀ k).de
   dsimp only [standardParams]; split_ifs with hd0
   · rw [hd0] at hsub ⊢; simpa [Nat.log_pow Nat.one_lt_two] using Nat.le_of_succ_le hsub
   · omega
+private theorem standardParams_term_le {ι α : Type*} [Fintype ι] (m₀ k : ℕ)
+    (hm₀ : 32 ≤ m₀) (h : ι → α → Fin (2 ^ (standardParams m₀ k).hashBits))
+    (S : Finset α) (x : α) {C : ℝ} (hC : 0 ≤ C)
+    (hsat : ∀ i : Fin (standardParams m₀ k).depth, 1 ≤ Nat.iterLog (i.val + 2) (2 ^ m₀) →
+      (dens {θ : ι | (standardParams m₀ k).binSize i.succ ≤
+        (standardParams m₀ k).binLoad (h θ) S (h θ x) i.succ} : ℝ) ≤
+        C / (2 : ℝ) ^ (standardParams m₀ k).capExp i)
+    (hcap : ∀ i : Fin (standardParams m₀ k).depth,
+      (dens {θ : ι | ((standardParams m₀ k).depthCap (h θ x)).val < i.val + 1} : ℝ) ≤
+        1 / (2 : ℝ) ^ (standardParams m₀ k).capExp i)
+    (i : Fin (standardParams m₀ k).depth) :
+    let P := standardParams m₀ k
+    𝔼 θ : ι, (P.binExp i.castSucc : ℝ) *
+      ((if P.binSize i.succ ≤ P.binLoad (h θ) S (h θ x) i.succ then 1 else 0) +
+       (if (P.depthCap (h θ x)).val < i.val + 1 then 1 else 0)) ≤
+      12 * (C + 1) * ((1 : ℝ) / 2) ^ (effectiveDepth m₀ k - i.val) := by
+  let P := standardParams m₀ k
+  intro P
+  let D := effectiveDepth m₀ k
+  let L (r : ℕ) : ℕ := Nat.iterLog r (2 ^ m₀)
+  have h4s := Nat.four_le_floorLogStar_two_pow hm₀
+  have hnlt : ¬ m₀ < 32 := by omega
+  have hlt_star : D < Nat.floorLogStar (2 ^ m₀) := by
+    simp only [D, effectiveDepth, hnlt, ↓reduceIte]
+    exact Nat.lt_of_le_of_lt (Nat.min_le_right _ _) (by omega)
+  have hexp_i :
+      (𝔼 θ : ι, (P.binExp i.castSucc : ℝ) *
+        ((if P.binSize i.succ ≤ P.binLoad (h θ) S (h θ x) i.succ then 1 else 0) +
+         (if (P.depthCap (h θ x)).val < i.val + 1 then 1 else 0))) =
+      (P.binExp i.castSucc : ℝ) *
+        ((dens {θ : ι | P.binSize i.succ ≤ P.binLoad (h θ) S (h θ x) i.succ} : ℝ) +
+         (dens {θ : ι | (P.depthCap (h θ x)).val < i.val + 1} : ℝ)) := by
+    rw [← Finset.mul_expect, Finset.expect_add_distrib, Fintype.expect_boole, Fintype.expect_boole]
+  have hBi : (P.binExp i.castSucc : ℝ) ≤ 12 * (2 : ℝ) ^ L (i.val + 2) := by
+    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (L (i.val + 1))
+    rw [← show L (i.val + 2) = Nat.log 2 (L (i.val + 1)) by simp [L], Nat.pow_succ,
+      Nat.mul_comm] at hlt2
+    have hle6 : P.binExp i.castSucc ≤ 6 * L (i.val + 1) := by
+      change (if i.val = 0 then m₀ else 6 * L (i.val + 1)) ≤ _
+      split_ifs with hi0
+      · rw [hi0, show L (0 + 1) = m₀ by simp [L, Nat.log_pow Nat.one_lt_two]]
+        omega
+      · exact le_rfl
+    exact_mod_cast hle6.trans (by omega)
+  have hce : P.capExp i = 2 * L (i.val + 2) := rfl
+  have hsub_L : D - i.val ≤ L (i.val + 2) := by
+    simpa [L, show D + 1 - (i.val + 1) = D - i.val by omega] using
+      Nat.sub_le_iterLog_of_lt_floorLogStar (r := i.val + 1) hlt_star
+        (by
+          have := i.isLt
+          change i.val < D at this
+          omega)
+  have hLi1 : 1 ≤ L (i.val + 2) := by
+    have := i.isLt
+    change i.val < D at this
+    omega
+  have hsat_p := hsat i hLi1
+  have hcap_p := hcap i
+  rw [hce] at hsat_p hcap_p
+  rw [hexp_i]
+  calc _ ≤ (12 * (2 : ℝ) ^ L (i.val + 2)) * ((C + 1) / (2 : ℝ) ^ (2 * L (i.val + 2))) :=
+        mul_le_mul hBi ((add_le_add hsat_p hcap_p).trans_eq (by ring))
+          (by positivity) (by positivity)
+    _ = 12 * (C + 1) / (2 : ℝ) ^ L (i.val + 2) := by
+        rw [show 2 * L (i.val + 2) = L (i.val + 2) + L (i.val + 2) by omega, pow_add]
+        field_simp
+    _ ≤ 12 * (C + 1) / (2 : ℝ) ^ (D - i.val) := div_le_div_of_nonneg_left (by positivity)
+        (by positivity) (pow_le_pow_right₀ (by norm_num) hsub_L)
+    _ = 12 * (C + 1) * ((1 : ℝ) / 2) ^ (D - i.val) := by
+        rw [div_eq_mul_inv, ← inv_pow, one_div]
+
+private theorem standardParams_zero_le {ι α : Type*} [Fintype ι] [Nonempty ι] (m₀ k : ℕ)
+    (hD : effectiveDepth m₀ k = 0) (h : ι → α → Fin (2 ^ (standardParams m₀ k).hashBits))
+    (S : Finset α) (x : α) {C : ℝ} (hC : 0 ≤ C) :
+    𝔼 θ, ((standardParams m₀ k).snapshotProbeBound (h θ) S x : ℝ) ≤
+      max 33 (19 + 12 * C) * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) := by
+  refine ((Finset.expect_le_expect (g := fun _ => (1 + (m₀ : ℝ))) fun θ _ => by
+      exact_mod_cast (standardParams m₀ k).snapshotProbeBound_le (h θ) S x).trans_eq
+      (Fintype.expect_const (1 + (m₀ : ℝ)))).trans ?_
+  by_cases hm₀ : m₀ < 32
+  · refine (by have : (m₀ : ℝ) < 32 := by exact_mod_cast hm₀
+               have : (33 : ℝ) ≤ max 33 (19 + 12 * C) := le_max_left _ _
+               linarith : (1 : ℝ) + m₀ ≤ max 33 (19 + 12 * C) * 1).trans
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast le_max_right _ 1)
+        (le_trans (by norm_num) (le_max_left _ _)))
+  · have := Nat.four_le_floorLogStar_two_pow (Nat.not_lt.mp hm₀)
+    obtain rfl : k = 0 := by
+      have hD' : effectiveDepth m₀ k = 0 := hD
+      unfold effectiveDepth at hD'
+      simp only [hm₀, ↓reduceIte] at hD'
+      omega
+    have h19 : (19 : ℝ) ≤ max 33 (19 + 12 * C) := le_trans (by linarith) (le_max_right _ _)
+    refine (by cast_nlinarith : (1 : ℝ) + m₀ ≤ max 33 (19 + 12 * C) * m₀).trans
+      (mul_le_mul_of_nonneg_left (by exact_mod_cast (by simp [Nat.log_pow Nat.one_lt_two] :
+        m₀ ≤ max (Nat.iterLog (0 + 1) (2 ^ m₀)) 1)) (by linarith))
+
+private theorem standardParams_pw_le {α : Type*} (m₀ k : ℕ) (hD : effectiveDepth m₀ k ≠ 0)
+    (f : α → Fin (2 ^ (standardParams m₀ k).hashBits)) (S : Finset α) (x : α) :
+    let P := standardParams m₀ k
+    let D := effectiveDepth m₀ k
+    (P.snapshotProbeBound f S x : ℝ) ≤ (1 + 6 * (Nat.iterLog (D + 1) (2 ^ m₀) : ℝ)) +
+      ∑ i : Fin P.depth, (P.binExp i.castSucc : ℝ) *
+        ((if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ then 1 else 0) +
+         (if (P.depthCap (f x)).val < i.val + 1 then 1 else 0)) := by
+  intro P D
+  have hmin : (P.snapshotProbeBound f S x : ℝ) ≤ (1 + (P.binExp (Fin.last P.depth) : ℝ)) +
+      ∑ i : Fin P.depth, if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ ∨
+        (P.depthCap (f x)).val < i.val + 1 then (P.binExp i.castSucc : ℝ) else 0 := by
+    exact_mod_cast (min_le_right _ _ : P.snapshotProbeBound f S x ≤ _)
+  have hlast_be : P.binExp (Fin.last P.depth) = 6 * Nat.iterLog (D + 1) (2 ^ m₀) := by
+    dsimp only [P, standardParams, D]
+    rw [Fin.val_last]
+    simp [hD]
+  have hsum_err : (∑ i : Fin P.depth, if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ ∨
+        (P.depthCap (f x)).val < i.val + 1 then (P.binExp i.castSucc : ℝ) else 0) ≤
+      ∑ i : Fin P.depth, (P.binExp i.castSucc : ℝ) *
+        ((if P.binSize i.succ ≤ P.binLoad f S (f x) i.succ then 1 else 0) +
+         (if (P.depthCap (f x)).val < i.val + 1 then 1 else 0)) :=
+    Finset.sum_le_sum fun i _ => by
+      by_cases h1 : P.binSize i.succ ≤ P.binLoad f S (f x) i.succ <;>
+        by_cases h2 : (P.depthCap (f x)).val < i.val + 1 <;> simp [h1, h2]
+      linarith [show (0 : ℝ) ≤ P.binExp i.castSucc by positivity]
+  rw [hlast_be] at hmin
+  cast_linarith
+
+/-- Generic `standardParams m₀ k` expected `snapshotProbeBound` upper bound parameterized by
+levelwise bin-saturation (`C / 2 ^ capExp i`) and depth-cap failure (`1 / 2 ^ capExp i`)
+densities. -/
+theorem expect_snapshotProbeBound_standardParams_of_dens_le {ι α : Type*} [Fintype ι]
+    [Nonempty ι] (m₀ k : ℕ) (h : ι → α → Fin (2 ^ (standardParams m₀ k).hashBits))
+    (S : Finset α) (x : α) {C : ℝ} (hC : 0 ≤ C)
+    (hsat : ∀ i : Fin (standardParams m₀ k).depth, 1 ≤ Nat.iterLog (i.val + 2) (2 ^ m₀) →
+      (dens {θ : ι | (standardParams m₀ k).binSize i.succ ≤
+        (standardParams m₀ k).binLoad (h θ) S (h θ x) i.succ} : ℝ) ≤
+        C / (2 : ℝ) ^ (standardParams m₀ k).capExp i)
+    (hcap : ∀ i : Fin (standardParams m₀ k).depth,
+      (dens {θ : ι | ((standardParams m₀ k).depthCap (h θ x)).val < i.val + 1} : ℝ) ≤
+        1 / (2 : ℝ) ^ (standardParams m₀ k).capExp i) :
+    𝔼 θ, ((standardParams m₀ k).snapshotProbeBound (h θ) S x : ℝ) ≤
+      max 33 (19 + 12 * C) * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) := by
+  let P := standardParams m₀ k
+  let D := effectiveDepth m₀ k
+  by_cases hD : D = 0
+  · exact standardParams_zero_le m₀ k hD h S x hC
+  · have hm₀ : 32 ≤ m₀ := by
+      by_contra hlt
+      exact hD (by simp [D, effectiveDepth, hlt])
+    have := Nat.four_le_floorLogStar_two_pow hm₀
+    have hnlt : ¬ m₀ < 32 := by omega
+    let L (r : ℕ) : ℕ := Nat.iterLog r (2 ^ m₀)
+    have hLD_le : L (D + 1) ≤ max (L (k + 1)) 1 := by
+      have hdef : D = min k (Nat.floorLogStar (2 ^ m₀) - 1) := by simp [D, effectiveDepth, hnlt]
+      rcases le_or_gt k (Nat.floorLogStar (2 ^ m₀) - 1) with hk_le | hk_gt
+      · rw [hdef, min_eq_left hk_le]
+        exact le_max_left _ _
+      · rw [hdef, min_eq_right hk_gt.le,
+          show Nat.floorLogStar (2 ^ m₀) - 1 + 1 = Nat.floorLogStar (2 ^ m₀) by omega]
+        exact (Nat.iterLog_floorLogStar_le_one _).trans (le_max_right _ _)
+    have hsum_le : (𝔼 θ, ∑ i : Fin P.depth, (P.binExp i.castSucc : ℝ) *
+        ((if P.binSize i.succ ≤ P.binLoad (h θ) S (h θ x) i.succ then 1 else 0) +
+         (if (P.depthCap (h θ x)).val < i.val + 1 then 1 else 0))) ≤ 12 * (C + 1) := by
+      have hgeom : ∑ j ∈ Finset.range D, ((1 : ℝ) / 2) ^ (D - j) ≤ 1 := by
+        rw [Finset.sum_congr rfl fun j hj => show ((1 : ℝ) / 2) ^ (D - j) =
+            ((1 : ℝ) / 2) ^ (D - 1 - j + 1) by
+              congr 1
+              have := Finset.mem_range.mp hj
+              omega,
+          Finset.sum_range_reflect (fun k => ((1 : ℝ) / 2) ^ (k + 1)) D]
+        simp_rw [pow_succ, ← Finset.sum_mul]
+        linarith [sum_geometric_two_le D]
+      rw [Finset.expect_sum_comm]
+      refine (Finset.sum_le_sum fun i _ =>
+        standardParams_term_le m₀ k hm₀ h S x hC hsat hcap i).trans ?_
+      rw [← Finset.mul_sum, Fin.sum_univ_eq_sum_range (fun j => ((1 : ℝ) / 2) ^ (D - j)) P.depth]
+      change 12 * (C + 1) * ∑ j ∈ Finset.range D, ((1 : ℝ) / 2) ^ (D - j) ≤ 12 * (C + 1)
+      nlinarith [hgeom, show (0 : ℝ) ≤ 12 * (C + 1) by positivity]
+    refine ((Finset.expect_le_expect fun θ _ =>
+        standardParams_pw_le m₀ k hD (h θ) S x).trans_eq
+      (by rw [Finset.expect_add_distrib, Fintype.expect_const])).trans ?_
+    have hM_ge : (1 : ℝ) ≤ max (L (k + 1) : ℝ) 1 := le_max_right _ _
+    have h19 : (19 + 12 * C : ℝ) ≤ max 33 (19 + 12 * C) := le_max_right _ _
+    change _ ≤ max 33 (19 + 12 * C) * max (L (k + 1) : ℝ) 1
+    cast_nlinarith [show (0 : ℝ) ≤ 19 + 12 * C by linarith]
+
 theorem expect_snapshotProbeBound_standardParams_le {ι α : Type*} [Fintype ι] {k_indep : ℕ}
     (m₀ k : ℕ) {h : ι → α → Fin (2 ^ (standardParams m₀ k).hashBits)}
     (hh : IsKWiseIndependentHash k_indep h) (hk : 3 ≤ k_indep) {S : Finset α}
     (hS_le : #S ≤ 2 ^ m₀) {x : α} (hx : x ∉ S) :
     𝔼 θ, ((standardParams m₀ k).snapshotProbeBound (h θ) S x : ℝ) ≤
       96 * (max (Nat.iterLog (k + 1) (2 ^ m₀)) 1 : ℝ) := by
-  classical
-  have : Nonempty ι := hh.nonempty; let P := standardParams m₀ k; let D := effectiveDepth m₀ k
-  by_cases hD : D = 0
-  · refine ((Finset.expect_le_expect (g := fun _ => (1 + (m₀ : ℝ))) fun θ _ => by
-        exact_mod_cast P.snapshotProbeBound_le (h θ) S x).trans_eq
-        (Fintype.expect_const (1 + (m₀ : ℝ)))).trans ?_
-    by_cases hm₀ : m₀ < 32
-    · refine (by have : (m₀ : ℝ) < 32 := by exact_mod_cast hm₀
-                 linarith : (1 : ℝ) + m₀ ≤ 96 * 1).trans
-        (mul_le_mul_of_nonneg_left (by exact_mod_cast le_max_right _ 1) (by norm_num))
-    · have := Nat.four_le_floorLogStar_two_pow (Nat.not_lt.mp hm₀)
-      obtain rfl : k = 0 := by
-        have hD' : effectiveDepth m₀ k = 0 := hD
-        unfold effectiveDepth at hD'; simp only [hm₀, ↓reduceIte] at hD'; omega
-      refine (by have : (1 : ℝ) ≤ m₀ := by exact_mod_cast (by omega : 1 ≤ m₀)
-                 linarith : (1 : ℝ) + m₀ ≤ 96 * m₀).trans
-        (mul_le_mul_of_nonneg_left (by exact_mod_cast (by simp [Nat.log_pow Nat.one_lt_two] :
-          m₀ ≤ max (Nat.iterLog (0 + 1) (2 ^ m₀)) 1)) (by norm_num))
-  · have hm₀ : 32 ≤ m₀ := by by_contra hlt; exact hD (by simp [D, effectiveDepth, hlt])
-    have := Nat.four_le_floorLogStar_two_pow hm₀; have hnlt : ¬ m₀ < 32 := by omega
-    have hdef : D = min k (Nat.floorLogStar (2 ^ m₀) - 1) := by simp [D, effectiveDepth, hnlt]
-    have hlt_star : D < Nat.floorLogStar (2 ^ m₀) := by omega
-    let L (r : ℕ) : ℕ := Nat.iterLog r (2 ^ m₀)
-    have hLD_le : L (D + 1) ≤ max (L (k + 1)) 1 := by
-      rcases le_or_gt k (Nat.floorLogStar (2 ^ m₀) - 1) with hk_le | hk_gt
-      · rw [hdef, min_eq_left hk_le]; exact le_max_left _ _
-      · rw [hdef, min_eq_right hk_gt.le,
-          show Nat.floorLogStar (2 ^ m₀) - 1 + 1 = Nat.floorLogStar (2 ^ m₀) by omega]
-        exact (Nat.iterLog_floorLogStar_le_one _).trans (le_max_right _ _)
-    let E₁ (i : Fin P.depth) (θ : ι) : Prop := P.binSize i.succ ≤ P.binLoad (h θ) S (h θ x) i.succ
-    let E₂ (i : Fin P.depth) (θ : ι) : Prop := (P.depthCap (h θ x)).val < i.val + 1
-    let err (i : Fin P.depth) (θ : ι) : ℝ :=
-      (P.binExp i.castSucc : ℝ) * ((if E₁ i θ then 1 else 0) + (if E₂ i θ then 1 else 0))
-    have hpw (θ : ι) : (P.snapshotProbeBound (h θ) S x : ℝ) ≤
-        (1 + 6 * (L (D + 1) : ℝ)) + ∑ i : Fin P.depth, err i θ := by
-      have hmin : (P.snapshotProbeBound (h θ) S x : ℝ) ≤ (1 + (P.binExp (Fin.last P.depth) : ℝ)) +
-          ∑ i : Fin P.depth, if E₁ i θ ∨ E₂ i θ then (P.binExp i.castSucc : ℝ) else 0 := by
-        exact_mod_cast (min_le_right _ _ : P.snapshotProbeBound (h θ) S x ≤ _)
-      have hlast_be : P.binExp (Fin.last P.depth) = 6 * L (D + 1) := by
-        change (if D = 0 then m₀ else 6 * L (D + 1)) = _; simp [hD]
-      have hsum_err : (∑ i : Fin P.depth, if E₁ i θ ∨ E₂ i θ then (P.binExp i.castSucc : ℝ) else 0)
-          ≤ ∑ i : Fin P.depth, err i θ := Finset.sum_le_sum fun i _ => by
-        dsimp only [err]; by_cases h1 : E₁ i θ <;> by_cases h2 : E₂ i θ <;>
-          simp [h1, h2]; linarith [show (0 : ℝ) ≤ P.binExp i.castSucc by positivity]
-      rw [hlast_be] at hmin; push_cast at hmin; linarith
-    have hterm_le (i : Fin P.depth) : 𝔼 θ, err i θ ≤ 84 * ((1 : ℝ) / 2) ^ (D - i.val) := by
-      have hexp_i : 𝔼 θ, err i θ =
-          (P.binExp i.castSucc : ℝ) * ((dens {θ | E₁ i θ} : ℝ) + (dens {θ | E₂ i θ} : ℝ)) := by
-        dsimp only [err]; rw [← Finset.mul_expect, Finset.expect_add_distrib,
-          Fintype.expect_boole, Fintype.expect_boole]
-      have hBi : (P.binExp i.castSucc : ℝ) ≤ 12 * (2 : ℝ) ^ L (i.val + 2) := by
-        have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (L (i.val + 1))
-        rw [← show L (i.val + 2) = Nat.log 2 (L (i.val + 1)) by simp [L], Nat.pow_succ,
-          Nat.mul_comm] at hlt2
-        have hle6 : P.binExp i.castSucc ≤ 6 * L (i.val + 1) := by
-          change (if i.val = 0 then m₀ else 6 * L (i.val + 1)) ≤ _; split_ifs with hi0
-          · rw [hi0, show L (0 + 1) = m₀ by simp [L, Nat.log_pow Nat.one_lt_two]]; omega
-          · exact le_rfl
-        exact_mod_cast hle6.trans (by omega)
-      have hce : P.capExp i = 2 * L (i.val + 2) := rfl
-      have hsat_p : (dens {θ | E₁ i θ} : ℝ) ≤ 6 / (2 : ℝ) ^ (2 * L (i.val + 2)) := by
-        refine (P.dens_binLoad_ge_le_pow (m := 1) le_rfl hh hk hS_le hx i).trans_eq ?_
-        have hbs : P.binSize i.succ = 2 ^ (6 * L (i.val + 2)) := rfl; rw [hce, hbs]; push_cast
-        rw [pow_one, mul_div_assoc (3 * 1 : ℝ),
-          show 6 * L (i.val + 2) = 2 * (2 * L (i.val + 2)) + 2 * L (i.val + 2) by omega,
-          pow_add, div_mul_eq_div_mul_one_div, div_self (by positivity), one_mul]; ring
-      have hcap_p : (dens {θ | E₂ i θ} : ℝ) = 1 / (2 : ℝ) ^ (2 * L (i.val + 2)) := by
-        rw [P.dens_depthCap_lt_succ hh (by omega) x i, hce]
-      have hsub_L : D - i.val ≤ L (i.val + 2) := by
-        simpa [L, show D + 1 - (i.val + 1) = D - i.val by omega] using
-          Nat.sub_le_iterLog_of_lt_floorLogStar (r := i.val + 1) hlt_star
-            (by have := i.isLt; change i.val < D at this; omega)
-      rw [hexp_i]; calc
-        _ ≤ (12 * (2 : ℝ) ^ L (i.val + 2)) * (7 / (2 : ℝ) ^ (2 * L (i.val + 2))) :=
-          mul_le_mul hBi ((add_le_add hsat_p hcap_p.le).trans_eq (by ring))
-            (by positivity) (by positivity)
-        _ = 84 / (2 : ℝ) ^ L (i.val + 2) := by
-          rw [show 2 * L (i.val + 2) = L (i.val + 2) + L (i.val + 2) by omega, pow_add]
-          field_simp; ring
-        _ ≤ 84 / (2 : ℝ) ^ (D - i.val) := div_le_div_of_nonneg_left (by norm_num) (by positivity)
-          (pow_le_pow_right₀ (by norm_num) hsub_L)
-        _ = 84 * ((1 : ℝ) / 2) ^ (D - i.val) := by rw [div_eq_mul_inv, ← inv_pow, one_div]
-    have hgeom (n : ℕ) : ∑ j ∈ Finset.range n, ((1 : ℝ) / 2) ^ (n - j) ≤ 1 := by
-      rw [Finset.sum_congr rfl fun j hj => show ((1 : ℝ) / 2) ^ (n - j) =
-          ((1 : ℝ) / 2) ^ (n - 1 - j + 1) by congr 1; have := Finset.mem_range.mp hj; omega,
-        Finset.sum_range_reflect (fun k => ((1 : ℝ) / 2) ^ (k + 1)) n]
-      simp_rw [pow_succ, ← Finset.sum_mul]
-      linarith [sum_geometric_two_le n]
-    have hsum_le : (𝔼 θ, ∑ i : Fin P.depth, err i θ) ≤ 84 := by
-      rw [Finset.expect_sum_comm]; refine (Finset.sum_le_sum fun i _ => hterm_le i).trans ?_
-      rw [← Finset.mul_sum, Fin.sum_univ_eq_sum_range (fun j => ((1 : ℝ) / 2) ^ (D - j)) P.depth]
-      change 84 * ∑ j ∈ Finset.range D, ((1 : ℝ) / 2) ^ (D - j) ≤ 84; linarith [hgeom D]
-    refine ((Finset.expect_le_expect fun θ _ => hpw θ).trans_eq
-      (by rw [Finset.expect_add_distrib, Fintype.expect_const])).trans ?_
-    have hM_ge : (1 : ℝ) ≤ max (L (k + 1) : ℝ) 1 := le_max_right _ _
-    have hLD_cast : (L (D + 1) : ℝ) ≤ max (L (k + 1) : ℝ) 1 := by exact_mod_cast hLD_le
-    change _ ≤ 96 * max (L (k + 1) : ℝ) 1; linarith
+  have : Nonempty ι := hh.nonempty
+  let P := standardParams m₀ k
+  refine (expect_snapshotProbeBound_standardParams_of_dens_le m₀ k h S x (C := 6) (by norm_num)
+    (fun i _ => (P.dens_binLoad_ge_le_pow (m := 1) le_rfl hh hk hS_le hx i).trans_eq ?_)
+    fun i => (P.dens_depthCap_lt_succ hh (by omega) x i).le).trans ?_
+  · have hce : P.capExp i = 2 * Nat.iterLog (i.val + 2) (2 ^ m₀) := rfl
+    have hbs : P.binSize i.succ = 2 ^ (6 * Nat.iterLog (i.val + 2) (2 ^ m₀)) := rfl
+    rw [hce, hbs]
+    push_cast
+    rw [pow_one, mul_div_assoc (3 * 1 : ℝ),
+      show 6 * Nat.iterLog (i.val + 2) (2 ^ m₀) =
+        2 * (2 * Nat.iterLog (i.val + 2) (2 ^ m₀)) + 2 * Nat.iterLog (i.val + 2) (2 ^ m₀) by
+        omega, pow_add, div_mul_eq_div_mul_one_div, div_self (by positivity), one_mul]
+    ring
+  · have hmax : max (33 : ℝ) (19 + 12 * 6) ≤ 96 := by norm_num
+    exact mul_le_mul_of_nonneg_right hmax (by positivity)
 /-- **Lemma 1** of [BenderFarachColtonKuszmaulKuszmaulLiu2022] (Section 3.1, printed pp. 10–11 /
 PDF pp. 11–12), proved under **3-wise independence**. -/
 theorem expect_ballProbeComplexity_standardInsert_le {ι α : Type*} [Fintype ι] [DecidableEq α]
