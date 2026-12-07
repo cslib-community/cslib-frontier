@@ -724,6 +724,15 @@ ASIACRYPT 2018, Lecture Notes in Computer Science 11274, 222–249. https://doi.
 The primary text was not inspected, and no theorem number is claimed.
 The manual attributes to this paper only the package calculus: packages composed sequentially and side by side, and the reduction and hybrid steps built from them.
 
+<a id="bealsnishinotanaka1998"></a>
+## bealsnishinotanaka1998
+
+Robert Beals, Tetsuro Nishino and Keisuke Tanaka.
+"On the complexity of negation-limited Boolean networks."
+*SIAM Journal on Computing* 27(5), 1334–1347, 1998 (bibliography key `BealsNishinoTanaka1998`).
+Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published journal PDF in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for `O(log² n)`-depth, `O(n log² n)`-size negation-limited inverters built via sorting networks (`windowedInverter_spec`, `markovFischer_inverter`, `fischerCompile_spec`).
+
 <a id="beameriis1998"></a>
 ## beameriis1998
 
@@ -854,6 +863,15 @@ Bibliographic metadata checked on 2026-11-16 against the publisher record and it
 The book's full text was inaccessible in this pass: internal locator not verified.
 The formalization uses the later Robinson–Ollinger route described under [Jeandel–Vanier](#jeandelvanier2020), ported from the pinned lean-wang revision there.
 
+<a id="berkowitz1982"></a>
+## berkowitz1982
+
+Stuart J. Berkowitz.
+"On Some Relationships Between Monotone and Non-Monotone Circuit Complexity."
+Technical Report, Department of Computer Science, University of Toronto, 1982 (bibliography key `Berkowitz1982`).
+Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the technical report in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) for zero-negation slice inverters (`berkowitz_slice_inverter`).
+
 <a id="bermangaray1989"></a>
 ## bermangaray1989
 
@@ -895,6 +913,14 @@ Dimitri P. Bertsekas.
 Athena Scientific, Belmont, MA, 1998.
 ISBN 1-886529-02-7.
 Author-hosted copy: https://web.mit.edu/dimitrib/www/netbook_Full_Book_NEW.pdf . Checked against that copy on 2026-11-08 UTC: §1.3.3 and Prop. 1.4 (an assignment satisfying `ε`-complementary slackness is within `n ε` of optimal); §7.1.1, ε-CS (7.1), the bidding rule (7.2)–(7.5) with the Gauss–Seidel version, Prop. 7.1 (ε-CS is preserved) and Prop. 7.2 (termination, `n ε`-optimality, optimality for integer data and `ε < 1/n`); Figs. 1.12–1.14 (the price-war example); §7.1.4 and Prop. 7.3 (`ε`-scaling, not formalized).
+
+<a id="besicovitch1940"></a>
+## besicovitch1940
+
+A. S. Besicovitch.
+"On the Linear Independence of Fractional Powers of Integers."
+*Journal of the London Mathematical Society* s1-15(1), 3–6, 1940 (bibliography key `Besicovitch1940`). https://doi.org/10.1112/jlms/s1-15.1.3 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the journal PDF was not inspected on disk, so no internal theorem or page locator is claimed.
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for `ℚ`-linear independence of square roots of distinct primes (`Cslib.linearIndependent_prod_sqrt_primes`).
 
 <a id="beullenscamposcelihesskannwischer26"></a>
 ## beullenscamposcelihesskannwischer26
@@ -1623,8 +1649,9 @@ In [TrimmedYates.lean](../CslibFrontier/Algorithms/Lean/TrimmedYates.lean) and [
 
 Terence H. Chan and Raymond W. Yeung.
 "On a relation between information inequalities and group theory."
-*IEEE Transactions on Information Theory* 48(7), 1992–1995, 2002. https://doi.org/10.1109/TIT.2002.1013138 ; MIT 6.454 PDF at https://www.mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC; Section III, Theorem 3.1, printed p. 1993 (group-characterizable entropy vectors lie in $\Gamma^*_n$ via uniform left-coset random variables) verified in the independent source check on PR `#11934` (also summarized in [maohassibi2009](#maohassibi2009), Section I-A, pp. 2–3).
-Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean).
+*IEEE Transactions on Information Theory* 48(7), 1992–1995, 2002. https://doi.org/10.1109/TIT.2002.1013138 ; MIT 6.454 PDF at https://www.mit.edu/~6.454/www_fall_2002/dslun/chan_yeung.pdf . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC.
+Checked firsthand on 2026-12-07 UTC against the MIT 6.454 PDF (4 pages, printed pp. 1992–1995, 244,029 bytes, SHA-256 `948f6714e7b40041c765e0db442197ad9eb5253cdc26c52c53ff48fba4c393b5`): Section III, Theorem 3.1, printed p. 1993 (group-characterizable entropy vectors lie in $\Gamma^*_n$ via uniform left-coset random variables; also checked in PR `#11934` and summarized in [maohassibi2009](#maohassibi2009), Section I-A, pp. 2–3), Section IV, Lemma 4.1 (p. 1993), Theorem 4.1 (pp. 1993–1994, approximating any entropic vector by scaled subgroup-index entropy vectors in $\Upsilon_n$), Corollary 4.1 (p. 1994, $\overline{\mathrm{cone}(\Upsilon_n)} = \overline{\Gamma^*_n}$), and Section V, eqs. (21)–(25) (p. 1994, one-to-one correspondence between linear information inequalities and linear group-index inequalities).
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean) and [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean).
 
 <a id="charikar02"></a>
 ## charikar02
@@ -1813,6 +1840,14 @@ Cited (`CaragiannisKurokawaMoulinProcacciaShahWang2019`) for Round-Robin `EF1` (
 Clément L. Canonne, Gautam Kamath and Thomas Steinke.
 *The Discrete Gaussian for Differential Privacy*.
 NeurIPS 2020; cited from arXiv:2004.00010v5, 2021. https://arxiv.org/abs/2004.00010 . Definition 28 and Lemmas 29–30 were checked against the arXiv v5 PDF on 2026-11-07.
+
+<a id="cleve1991"></a>
+## cleve1991
+
+Richard Cleve.
+"Towards optimal simulations of formulas by bounded-width programs."
+*Computational Complexity* 1(1), 91–105, 1991 (preliminary version in STOC 1990; bibliography key `Cleve1991`). https://doi.org/10.1007/BF01200059 . Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published journal PDF in this pass.
+Cited by [BarringtonA6D8.lean](../CslibFrontier/Computability/Circuit/Boolean/BarringtonA6D8.lean) as context for improved bounded-width branching-program depth exponents (`compileAltNNF_spec`, `exists_a6_program_of_isConstFreeAltNNF`).
 
 <a id="clrs09"></a>
 ## clrs09
@@ -2284,6 +2319,14 @@ Section 2 (the reduction of optimum spanning arborescences with a prescribed roo
 The library formalizes the Section 1 branching characterization, the Section 2 weight-shift reductions, the Section 4 contraction algorithm (including materialized `Vector`-table solvers and standard-basis Word-RAM programs running in `C * (n + 1) ^ 3` instructions at every word width `w` satisfying `Fits w I.wordBound`, i.e., `I.wordBound < 2 ^ w`, where the polynomial `wordBound` bounds word values and addresses so a width `w` of order `log(n + 2) + log(M₀ + 2)` bits suffices), and the polynomial-time content of Theorem 1 on binary-weighted adjacency tables (`minArborescenceDec_mem_P`, `minOutArborescenceDec_mem_P`, `maxBranchingDec_mem_P`).
 Theorem 2 (Section 5, the branching polytope) and sparse `O(m log n)` / `O(m + n log n)` implementations are not formalized.
 
+<a id="edmondsimpagliazzorudichsgall2001"></a>
+## edmondsimpagliazzorudichsgall2001
+
+Jeff Edmonds, Russell Impagliazzo, Steven Rudich and Jiří Sgall.
+"Communication complexity towards lower bounds on circuit depth."
+*Computational Complexity* 10(3), 210–246, 2001 (bibliography key `EdmondsImpagliazzoRudichSgall2001`). https://doi.org/10.1007/s00037-001-8195-x . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for `KW_f ⋄_{KRW} U_n` and the unconditional `m + n - O(log m)` lower bound on composed universal relations `U_m ⋄_{KRW} U_n`.
+
 <a id="ehsanihajiaghayikesselheimsingla2018"></a>
 ## ehsanihajiaghayikesselheimsingla2018
 
@@ -2533,6 +2576,15 @@ FIPS 205 Section 11.2 additionally incorporates FIPS 198-1 HMAC and RFC 8017 MGF
 `CslibFrontier.Crypto.Primitives.Hash.HMAC` and `CslibFrontier.Crypto.Primitives.Hash.MGF1` supply those shared primitives, including the full HMAC key preprocessing and MGF1's four-byte counters.
 `CslibFrontier.Crypto.Primitives.SLHDSA.MessageCalls` builds the FIPS 205 `PRF_msg` and `H_msg` calls on them, with the parameter-set truncation and message packaging of Sections 11.1--11.2.2; it proves nothing about those calls beyond the lengths of their byte packages.
 
+<a id="fischer1975"></a>
+## fischer1975
+
+Michael J. Fischer.
+"The complexity of negation-limited networks --- a brief survey."
+In *Automata Theory and Formal Languages*, Lecture Notes in Computer Science 33, 71–82, Springer, 1975 (bibliography key `Fischer1975`).
+Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published LNCS proceedings PDF in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for canonical `⌈log₂(n + 1)⌉`-negation inversion and general circuit compilation (`markovFischer_inverter`, `fischerCompile_spec`).
+
 <a id="fischerlynch1982"></a>
 ## fischerlynch1982
 
@@ -2760,6 +2812,14 @@ Serge Gaspers.
 Relevant numbered statements in arXiv:2611.05146v1: Theorem 1.1(a) (bounded degree, §1.1, p. 1 / PDF p. 3: `pw(G) ≤ c₃ n + o(n)` for `Δ(G) ≤ 3`, proved as Theorem 8.1 in §8, p. 45 / PDF p. 47) and Corollary 1.2 (bisection width and cutwidth, §1.1, p. 1 / PDF p. 3: `bw(G) ≤ cw(G) ≤ c₃ n + o(n)`), where `c₃ = (3 / (4π)) arccos(5 / 6) ≈ 0.139822`.
 Scope note: this library adapts the certificate-free `CubicPathwidth.C3` geometry, bipartite connector lemma, and switched interval-bag decomposition into `CslibFrontier/Computability/Circuit/Frontier/Layouts/Switched/` and formalizes existential (non-constructive) edge-cut and bisection bounds on finite loopless 3-regular multigraphs (`exists_width_le_switchedCoefficient`, `exists_ncard_edgeCut_le`, parallel edges allowed) plus the cycle-rank bound `LayoutBound 3 (2 * c₃)` for subcubic multigraphs (`layoutBound_switched`); the paper's `n^{2+o(1)}` deterministic algorithms (Theorem 1.5, p. 4 / PDF p. 6; Corollary 10.2, §10, p. 71 / PDF p. 73) and mixed-degree / `Δ ≤ 4, 5` / exact exponential algorithm results are not formalized here.
 The numerical coefficient bounds in `Coefficient.lean`, the direct cubic-multigraph interval-to-cutwidth bridge `exists_width_le_of_intervals`, the concentration proof via `unitKernelRow`, and all downstream frontier lower-bound instantiations (`FanInTwo`, `Nondeterministic`, `Ledger/Unconditional`, `Correlation`, `Linear/Unconditional`) are original to this library.
+
+<a id="gavinskymeirweinsteinwigderson2017"></a>
+## gavinskymeirweinsteinwigderson2017
+
+Dmitry Gavinsky, Or Meir, Omri Weinstein and Avi Wigderson.
+"Toward Better Formula Lower Bounds: The Composition of a Function and a Universal Relation."
+*SIAM Journal on Computing* 46(1), 114–131, 2017 (bibliography key `GavinskyMeirWeinsteinWigderson2017`). https://doi.org/10.1137/15M1018319 . Bibliographic metadata and abstract summary (composition of `KW_f` with the universal relation `U_n`) were checked against secondary search records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for `KW_f ⋄_{KRW} U_n` and its unconditional lower bounds.
 
 <a id="gentry09"></a>
 ## gentry09
@@ -3169,6 +3229,22 @@ Joseph Y. Halpern and Vanessa Teague.
 *Proceedings of the Thirty-Sixth Annual ACM Symposium on Theory of Computing (STOC 2004)*, 623–632, 2004. https://doi.org/10.1145/1007352.1007447 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no section or theorem locators are attributed here.
 Cited in [SecretSharing.lean](../CslibFrontier/GameTheory/RationalCrypto/SecretSharing.lean) and [Payoff.lean](../CslibFrontier/GameTheory/Strategic/Payoff.lean) for bounded-round `IDoWDS` impossibility in rational secret sharing and randomized geometric-termination share reconstruction.
 
+<a id="hambardzumyan2026"></a>
+## hambardzumyan2026
+
+Lianna Hambardzumyan, Konstantin Myasnikov, Artur Riazanov, Morgan Shirley and Adi Shraibman.
+"Spiky Rank and Its Applications to Rigidity and Circuits."
+Preprint, arXiv:2602.23503, 2026 (bibliography key `HambardzumyanMyasnikovRiazanovShirleyShraibman2026`). https://arxiv.org/abs/2602.23503 . Bibliographic metadata and abstract checked via arXiv/search records on 2026-12-07 UTC; the full PDF was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited in [SpikyRank.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/SpikyRank.lean) and [BlockSampling.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/BlockSampling.lean) for spiky rank (`Matrix.SpikyMatrix`, `Matrix.spikyRank`), its multi-scale AM-GM rigidity bound, Hadamard lower bounds, and the block-sampling contradiction step.
+
+<a id="hammerromashchenkoshenvereshchagin2000"></a>
+## hammerromashchenkoshenvereshchagin2000
+
+Daniel Hammer, Andrei Romashchenko, Alexander Shen, and Nikolai Vereshchagin.
+"Inequalities for Shannon Entropy and Kolmogorov Complexity."
+*Journal of Computer and System Sciences* 60(2), 442–464, 2000. https://doi.org/10.1006/jcss.1999.1677 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC; the paywalled journal PDF was not inspected locally, and the four-variable characterization $\mathrm{Ingleton}_4 = L_4$ is consulted via [kinser2011](#kinser2011), Section 1.2, p. 2.
+Cited in [IngletonConeFour.lean](../CslibFrontier/Probability/IngletonConeFour.lean) for `mem_subspaceRankCone_four_iff`, `subspaceRankCone_four_eq_ingletonCone`, and `ingletonCone_four_subset_almostEntropic`.
+
 <a id="hanson03"></a>
 ## hanson03
 
@@ -3242,6 +3318,15 @@ In [Padding/TallyEquiv.lean](../CslibFrontier/Computability/Complexity/Classes/P
 Sergiu Hart and Andreu Mas-Colell.
 "A Simple Adaptive Procedure Leading to Correlated Equilibrium."
 *Econometrica* 68(5), 1127–1150, September 2000. https://doi.org/10.1111/1468-0262.00153 . Inspected on 2026-11-24 against the published *Econometrica* PDF: checked §2 (pp. 1129–1131: correlated equilibrium and correlated `ε`-equilibrium definitions, Chicken non-convex-hull-of-Nash remark on p. 1129, pairwise regret `(2.1a)–(2.1c)`, inertial transition probabilities `(2.2)` with footnote 5 normalization, empirical distribution `(2.3)`, and Main Theorem), §3 (pp. 1133–1138: stationary regret-matching balance equation `(3.1)`, Theorem A, the Proposition on pp. 1133–1134 characterizing empirical convergence to correlated `ε`-equilibria via pairwise regrets, the Corollary on p. 1134, Blackwell's Approachability Theorem `(3.2)` with Euclidean projection `F(x) = [x]_-` onto `ℝ_-^L` in Figure 2 on p. 1137, proof `(3.3)–(3.5)` of Theorem A, and the `1/√t` rate remark on p. 1138), §4(c) (p. 1139: unconditional/external regret-matching `(4.2a)–(4.2b)` and Theorem B, attributing Blackwell's approachability construction to [Blackwell 1956]), and Appendix Step M1 (p. 1146: quadratic nonpositive-orthant potential recursion), formalized in [OnlineLearning/RegretMatching.lean](../CslibFrontier/MachineLearning/OnlineLearning/RegretMatching.lean) and [Strategic/RegretMatching.lean](../CslibFrontier/GameTheory/Strategic/RegretMatching.lean).
+
+<a id="hastadwigderson1993"></a>
+## hastadwigderson1993
+
+Johan Håstad and Avi Wigderson.
+"Composition of the Universal Relation."
+*Advances in Computational Complexity Theory*, DIMACS Series in Discrete Mathematics and Theoretical Computer Science 13, 119–134, American Mathematical Society, 1993 (bibliography key `HastadWigderson1993`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) and [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for composed universal-relation communication bounds.
 
 <a id="healkunreuther07"></a>
 ## healkunreuther07
@@ -3404,6 +3489,14 @@ Shuichi Hirahara.
 FOCS 2022, 968–979. https://doi.org/10.1109/FOCS54457.2022.00095 . Full version ECCC TR22-119.
 Checked against the FOCS proceedings text on 2026-11-11: the partial-string problems `MKTP*` and `MINKT*` (Section I, p. 971), consistency with a partial string (footnote 5, p. 971), the KT-style time measure of Theorem I.2 (footnote 6, p. 971), Theorem I.2 (p. 971; its "In particular" clause, NP-hardness of Partial MCSP and of `MINKT*` under randomized reductions, is `PartialMCSP.rpHard` and `MINKTStar.rpHard`), and the account of Ko's `MINKT` and relativization barrier (abstract, p. 968; Section I, p. 970).
 The ECCC numbering was not checked.
+
+<a id="hiraharailangoloff2025"></a>
+## hiraharailangoloff2025
+
+Shuichi Hirahara, Rahul Ilango and Bruno Loff.
+"Communication Complexity is NP-hard."
+Preprint, arXiv:2507.10426 and ECCC TR25-094, 2025 (bibliography key `HiraharaIlangoLoff2025`). https://arxiv.org/abs/2507.10426 . Bibliographic metadata and abstract checked via arXiv/ECCC search records on 2026-12-07 UTC; the full PDF was not inspected on disk, so no internal theorem or section locator is claimed.
+Cited in [OnePartitionBound.lean](../CslibFrontier/Computability/Communication/OnePartitionBound.lean) for the zero-padding `+1` bound on deterministic communication complexity versus 1-partition number (`Protocol.partitionCoverNumberFun_le_two_pow_pred_sub_one_of_zeroRowCol`, `ecomplexityFun_le_succ_imp_partitionCoverNumberFun_le_sub_one`), `blockDiagId`, and `zeroPad`.
 
 <a id="hirschberg75"></a>
 ## hirschberg75
@@ -3885,6 +3978,15 @@ Valentine Kabanets and Jin-Yi Cai.
 STOC 2000, 73–79. https://doi.org/10.1145/335305.335314 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
 The theorem number of the one-way-function consequence is unverified.
 
+<a id="kacedromashchenko2013"></a>
+## kacedromashchenko2013
+
+Tarik Kaced and Andrei Romashchenko.
+"Conditional Information Inequalities for Entropic and Almost Entropic Points."
+*IEEE Transactions on Information Theory* 59(11), 7149–7167, 2013. https://doi.org/10.1109/TIT.2013.2274614 ; arXiv:1207.5742, https://arxiv.org/abs/1207.5742 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-07 UTC.
+Checked firsthand on 2026-12-07 UTC against arXiv:1207.5742v4 (23 pages, 479,721 bytes, SHA-256 `3f5baa370a0ad441c2d6e010a3afbfbed0a277d24733c6fecc45cf04a55135f8`): Section III-B, Corollary 1, `(I5')` (p. 8: if $I(C;D|A) = I(A;C|D) = 0$ then Ingleton's inequality $I(A;B) \le I(A;B|C) + I(A;B|D) + I(C;D)$ holds for all almost-entropic points) and Section IV-A, Theorem 3 & Claim 5, eq. (9) (pp. 9, 11: `(I5')` is essentially conditional — no linear combination $l_1 I(C;D|A) + l_2 I(A;C|D)$ with any real multipliers $l_1, l_2 \in \mathbb{R}$ makes Ingleton valid on all entropic tuples).
+Cited in [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean).
+
 <a id="kaibelweltge15"></a>
 ## kaibelweltge15
 
@@ -3892,6 +3994,24 @@ Volker Kaibel and Stefan Weltge.
 "A Short Proof that the Extension Complexity of the Correlation Polytope Grows Exponentially."
 *Discrete & Computational Geometry* 53(2), 397–401, 2015. https://doi.org/10.1007/s00454-014-9655-9 ; arXiv:1307.3543, https://arxiv.org/abs/1307.3543 . Checked against arXiv:1307.3543v6 (25 Feb 2016) on 2026-11-11 UTC: Section 2 (valid subsets of `D(n)`, Lemma 1 for the valid face `F_a`, Lemma 2 for the covering of `D(n)` of size `f`, Theorem 1 proving `xc(CORR(n)) ≥ 1.5^n` via `̺(n) ≤ 2^n`) and Section 3 (the rectangle covering number of `UDISJ(n)` and nondeterministic communication lower bound `log₂(1.5^n)`).
 Journal pagination was taken from bibliographic search records.
+
+<a id="karchmerrazwigderson1995"></a>
+## karchmerrazwigderson1995
+
+Mauricio Karchmer, Ran Raz and Avi Wigderson.
+"Super-Logarithmic Depth Lower Bounds Via the Direct Sum in Communication Complexity."
+*Computational Complexity* 5(3–4), 191–204, 1995 (bibliography key `KarchmerRazWigderson1995`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean), [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean), and [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for the KRW composition program and universal-relation games.
+
+<a id="karchmerwigderson1990"></a>
+## karchmerwigderson1990
+
+Mauricio Karchmer and Avi Wigderson.
+"Monotone circuits for connectivity require super-logarithmic depth."
+*SIAM Journal on Discrete Mathematics* 3(2), 255–265, 1990 (bibliography key `KarchmerWigderson1990`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [TopDown/RoundEquiv.lean](../CslibFrontier/Computability/Communication/TopDown/RoundEquiv.lean) for the equivalence between alternating formula depth/size and Karchmer–Wigderson communication games.
 
 <a id="kargerstein96"></a>
 ## kargerstein96
@@ -4084,6 +4204,14 @@ Subhash Khot.
 *2010 IEEE 25th Annual Conference on Computational Complexity (CCC)*, 99–121, 2010. https://doi.org/10.1109/CCC.2010.19 . Author-hosted copy inspected: https://cs.nyu.edu/~khot/papers/UGCSurvey.pdf (Section 2.4, p. 6 of the author copy: the second paragraph after Definition 2.4, beginning "Let us return", on finding a satisfying labelling of a value-1 instance by trying every label for one vertex and propagating along each connected component, and the remark after Conjecture 2.5 that the conjecture would be false with `ε = 0`).
 The page range and DOI are from the bibliographic record and were not checked against the typeset proceedings.
 
+<a id="khrapchenko1971b"></a>
+## khrapchenko1971b
+
+V. M. Khrapchenko.
+"Method of determining lower bounds for the complexity of Π-schemes."
+*Mathematical Notes of the Academy of Sciences of the USSR* 10, 474–479, 1971 (Russian original: *Matematicheskie Zametki* 10(1), 83–92; bibliography key `Khrapchenko1971b`). https://doi.org/10.1007/BF01747074 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for the Khrapchenko formula-size lower-bound method used in the `parity 3` root-splitting lower bound.
+
 <a id="khullermossnaor1999"></a>
 ## khullermossnaor1999
 
@@ -4122,7 +4250,7 @@ As an unregistered milestone step toward `#9320`, [GarsiaWachs.lean](../CslibFro
 Ryan Kinser.
 "New inequalities for subspace arrangements."
 *Journal of Combinatorial Theory, Series A* 118(1), 152–161, 2011. https://doi.org/10.1016/j.jcta.2009.10.014 ; open preprint arXiv:0905.1519v3, https://arxiv.org/pdf/0905.1519 . Bibliographic metadata verified via Crossref and checked firsthand on 2026-12-07 UTC against the arXiv:0905.1519v3 PDF (11 pages, 171,220 bytes, SHA-256 `ccad4442407c9b14bdafaea1dc18542ce775f54cc7e2c3927077585ca95352e4`): Section 1.2, eq. (1), p. 2 (Ingleton's inequality for arrangements of four subspaces and the realizable cone $R_n$), Theorem 1, eq. (2), p. 2 and Section 3.1, pp. 4–5 (the infinite family of $n$-subspace rank inequalities $I_n$ for $n \ge 4$), Section 2, Lemma 2(a), pp. 3–4 (finite-field closure of the subspace-rank cone under union-preserving pullbacks), and Section 3.2, Proposition 3, pp. 5–6 (the almost-realizable polymatroid $T_n$, Ingleton separation for $n \ge 5$, and independence of $I_n$ from all inequalities on fewer than $n$ subspaces).
-Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean) and [KinserSubspaceInequality.lean](../CslibFrontier/Probability/KinserSubspaceInequality.lean).
+Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEntropy.lean), [KinserSubspaceInequality.lean](../CslibFrontier/Probability/KinserSubspaceInequality.lean), and [IngletonConeFour.lean](../CslibFrontier/Probability/IngletonConeFour.lean).
 
 <a id="kirshnersamorodnitsky21"></a>
 ## kirshnersamorodnitsky21
@@ -4282,6 +4410,24 @@ János Kollár, Lajos Rónyai and Tibor Szabó.
 *Combinatorica* 16(3), 399–406, 1996. https://doi.org/10.1007/BF01261323 . Bibliographic metadata as cited in [sergeev2014orcomplement](#sergeev2014orcomplement) (Reference [4], p. 3); the article was not inspected directly.
 Cited in [Rectifier/ComplementSeparation.lean](../CslibFrontier/Computability/Circuit/Rectifier/ComplementSeparation.lean) only to note that Sergeev's Theorem 1(i) projective norm-graph instantiation remains open under [#7622](https://github.com/cslib-community/cslib-frontier/issues/7622).
 
+<a id="korothmeir2018"></a>
+## korothmeir2018
+
+Sajin Koroth and Or Meir.
+"Improved Composition Theorems for Functions and Relations."
+*Approximation, Randomization, and Combinatorial Optimization.
+Algorithms and Techniques (APPROX/RANDOM 2018)*, LIPIcs 116, 48:1–48:18, 2018 (bibliography key `KorothMeir2018`). https://doi.org/10.4230/LIPIcs.APPROX-RANDOM.2018.48 . Bibliographic metadata and abstract summary (improved `O(log m)` additive slack for `KW_f ⋄ U_n`) were checked against secondary search records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for the `log₂ L(f) + n - O(log m)` lower bound on `KWUniversalCompose f n`.
+
+<a id="korten2026"></a>
+## korten2026
+
+Oliver Korten.
+*Top-Down Lower Bounds for All Depths*.
+Electronic Colloquium on Computational Complexity, TR26-221, 2026 (bibliography key `Korten2026`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [TopDown/RoundEquiv.lean](../CslibFrontier/Computability/Communication/TopDown/RoundEquiv.lean) and [TopDown/Correlation.lean](../CslibFrontier/Computability/Communication/TopDown/Correlation.lean) for bounded-alternation KW round protocols and top-down parity/majority correlation bounds.
+
 <a id="kortevygen18"></a>
 ## kortevygen18
 
@@ -4305,6 +4451,15 @@ L. Kou, G. Markowsky and L. Berman.
 "A Fast Algorithm for Steiner Trees."
 *Acta Informatica* 15(2), 141–145, 1981. https://doi.org/10.1007/BF00288961 . Bibliographic metadata comes from the repository bibliography and secondary presentations (including [williamsonshmoys11](#williamsonshmoys11) Exercise 2.5); the journal text was not inspected directly, so no internal theorem or page locator is asserted.
 Cited by [SteinerTree/KMB.lean](../CslibFrontier/Algorithms/Lean/SteinerTree/KMB.lean) for the `2 (1 - 1 / ℓ)` leaf bound and non-terminal leaf pruning step.
+
+<a id="kozachinskiy2017"></a>
+## kozachinskiy2017
+
+Alexander Kozachinskiy.
+"Comment on Meir's Paper 'The Direct Sum of Universal Relations'."
+ECCC Technical Report TR17-128 Comment, 2017 (bibliography key `Kozachinskiy2017`).
+Bibliographic metadata and secondary summary (`m(n - 1) - 1` direct-sum lower bound for `m` copies of `U_n`) were checked against web records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) for the `ns.sum - ns.length` direct-sum lower bound on `DirectSumUniversalRel ns` (specializing to `k * (n - 1)` for `k` copies of `U_n`).
 
 <a id="kozen92"></a>
 ## kozen92
@@ -4368,6 +4523,15 @@ Howard Kunreuther and Geoffrey Heal.
 *Journal of Risk and Uncertainty* 26(2–3), 231–249, 2003. https://doi.org/10.1023/A:1024119208153 ; NBER Insurance Workshop version (February 2002, 20 PDF pp.): https://users.nber.org/~confer/2002/insw02/kunreuther.pdf . Checked against that 20-page NBER PDF (journal pagination 231–249 taken from Crossref) on 2026-11-24 UTC: §2 ("2.
 A Model of Interdependent Security", pp. 3–11: two-agent expected costs, Table 1, and Table 2 `p = 0.1, q = 0.8, L = 1000, c = 95` coordination example on pp. 3–5, `n`-agent geometric-series unprotected loss `p L + p q L (1 - p) ∑_{t=0}^{n-2} (1 - p q)^t = L (1 - (1 - p)(1 - p q)^{n-1})` on p. 7, Proposition 1 and Corollary 1 on p. 8 proving expected loss approaches `L` as `n → ∞` and eventual failure of dominant-strategy investment for any `c > 0`, and critical threshold `c*(n - 1) = p L (1 - p q)^{n - 1}`, symmetry of pure Nash equilibria, and Table 3 "Types of Nash Equilibria for Different c Values" on p. 9) and §3 ("Internalizing Externalities", pp. 11–13: Pigouvian non-investment tax `t* = max {0, c - p(L - M)}` (`t* > c - c*(n - 1)`) on p. 13).
 Formalized in [Security/Interdependent.lean](../CslibFrontier/GameTheory/Security/Interdependent.lean) (`symmetricIDSSpec_cost_allFalse_eq_geom_sum`, `symmetricIDSSpec_criticalCost_eq_geom_sum`, `tendsto_symmetricIDSSpec_cost_allFalse_atTop`, `eventually_not_dominant_invest_symmetricIDSSpec`, `eq_const_of_isPureNash_symmetricIDSSpec`, and `isCoarseCorrelatedEquilibrium_symmetricIDSSpec_taxed_unique`; the companion 2-agent mixed-vs-correlated strict gap `symmetricIDSSpec_isMixedNash_and_correlated_strict_improvement`, `(1, μ)`-smoothness Price-of-Anarchy bounds `isSmooth_toCostGame` / `expected_socialCost_le_of_isCCE` / `symmetricIDSSpec_poa_eq_inv_one_sub`, and `(n + 1)`-agent Prisoner's Dilemma `1 + n q` social-cost ratio `symmetricIDSSpec_prisonersDilemma_socialCost_le` are original extensions); §§3.2–5 (insurance, bankruptcy/limited liability, and multi-period discounting) are not formalized here.
+
+<a id="kushilevitznisan1997"></a>
+## kushilevitznisan1997
+
+Eyal Kushilevitz and Noam Nisan.
+*Communication Complexity*.
+Cambridge University Press, 1997 (bibliography key `KushilevitzNisan1997`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [TopDown/RoundEquiv.lean](../CslibFrontier/Computability/Communication/TopDown/RoundEquiv.lean) for Karchmer–Wigderson games and bounded-round communication protocols.
 
 <a id="kyber302"></a>
 ## kyber302
@@ -4672,6 +4836,14 @@ Richard J. Lipton, Evangelos Markakis, Elchanan Mossel and Amin Saberi.
 *Proceedings of the 5th ACM Conference on Electronic Commerce (EC 2004)*, 125–131, ACM, 2004. https://doi.org/10.1145/988772.988792 . Bibliographic metadata checked via DOI/search records on 2026-11-24 UTC; the conference PDF was not inspected on disk, so no internal theorem or page locator is claimed.
 Cited (`LiptonMarkakisMosselSaberi2004`) for envy-graph cycle elimination and the maximum-marginal-utility envy bound (`MonotoneValuation.lmmsAllocate`, `MonotoneValuation.isEF1_lmmsAllocate`, `MonotoneValuation.lmmsAllocate_val_le_add_maxMarginal`).
 
+<a id="lokam06"></a>
+## lokam06
+
+Satyanarayana V. Lokam.
+"Quadratic Lower Bounds on Matrix Rigidity."
+*Theory and Applications of Models of Computation (TAMC 2006)*, Lecture Notes in Computer Science 3959, 295–307, Springer, 2006 (bibliography key `Lokam2006`). https://doi.org/10.1007/11750321_28 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the proceedings PDF was not inspected on disk, so no internal theorem or page locator is claimed in `Lokam2006` (Section 2.4 of [lokam09](#lokam09) gives the monograph exposition).
+Cited in [AlgebraicRigidity.lean](../CslibFrontier/Foundations/LinearAlgebra/Matrix/Rigidity/AlgebraicRigidity.lean) for the quadratic rigidity lower bound on square-root-of-primes matrices (`Matrix.sqrtPrimeMatrix`, `Matrix.le_rigidity_sqrtPrimeMatrix`) and the resulting `Ω(n log log n)` linear-circuit lower bound (`Cslib.Circuits.mul_log_log_lt_size_sqrtPrimeMatrix`).
+
 <a id="lokam09"></a>
 ## lokam09
 
@@ -4852,6 +5024,14 @@ Cited in [SubspaceRankEntropy.lean](../CslibFrontier/Probability/SubspaceRankEnt
 Cassandra Marcussen, Edward Pyne and Ronitt Rubinfeld.
 "Graph Spectral Sparsification is in Catalytic Logspace." arXiv:2608.21594v1, 2026. https://arxiv.org/abs/2608.21594v1 . Cited by [PrefixSemimeasureCoding.lean](../CslibFrontier/Computability/Catalytic/PrefixSemimeasureCoding.lean) for §5 (Lemma 5.3 length sandwich, Claim 5.5 prefix extension dichotomy, Lemma 5.8 termination, Definition 5.9 final compression record, and Proposition 5.10 four-bit suffix slack) and by [InPlaceArithmeticCoding.lean](../CslibFrontier/Computability/Catalytic/InPlaceArithmeticCoding.lean) for Algorithms 1–2 (reverse loops), §5.2 Algorithms 3–4 (first prefix crossing `(C + 3) log₂ t` and header/code/raw-suffix/padding layout), and the functional correctness and payload-length part of Theorem 1.7; Lean fixes rounded widths (`w = Nat.clog 2 t`, `headerWidth t = 2 * w`, `freedBits C t = C * Nat.log 2 t`), little-endian fields, and the `0`-based header index `t' - 1`, while leaving the catalytic machine implementation and space bound open.
 
+<a id="markov1958"></a>
+## markov1958
+
+Andrey A. Markov.
+"On the inversion complexity of a system of functions."
+*Journal of the ACM* 5(4), 331–334, 1958 (bibliography key `Markov1958`). https://doi.org/10.1145/320941.320945 . Bibliographic metadata only; internal section, theorem, and page locators were not independently verified at the published JACM PDF in this pass.
+Cited by [WindowedInverter.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer/WindowedInverter.lean) and [MarkovFischer.lean](../CslibFrontier/Computability/Circuit/Boolean/MarkovFischer.lean) for the `⌈log₂(n + 1)⌉` negation-complexity lower bound (`clog_le_notCost_of_invertsOn`, `clog_le_notCost_of_maskedBandInverter`); verified locators for Markov's later multi-output theorem are recorded under [markov1963](#markov1963) and [jukna2012](#jukna2012).
+
 <a id="markov1963"></a>
 ## markov1963
 
@@ -4946,6 +5126,23 @@ Dylan McKay, Cody D. Murray and R. Ryan Williams.
 *Weak Lower Bounds on Resource-Bounded Compression Imply Strong Separations of Complexity Classes*.
 STOC 2019, 1215–1225. https://doi.org/10.1145/3313276.3316396 . Bibliographic data comes from the repository bibliography; the paper was not inspected for this chapter.
 
+<a id="meir2017"></a>
+## meir2017
+
+Or Meir.
+"The Direct Sum of Universal Relations."
+ECCC Technical Report TR17-128, 2017 (bibliography key `Meir2017`).
+Bibliographic metadata and secondary summary (direct sum of `m` copies of the universal relation `U_n`) were checked against web records on 2026-12-07 UTC; the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [KRWUniversal.lean](../CslibFrontier/Computability/Communication/KRWUniversal.lean) for the direct-sum universal relation `DirectSumUniversalRel ns` and its `ns.sum - ns.length` direct-sum lower bound.
+
+<a id="meir2020"></a>
+## meir2020
+
+Or Meir.
+"Toward Better Depth Lower Bounds: Two Results on the Multiplexor Relation."
+*Computational Complexity* 29(1), article 4, 2020 (bibliography key `Meir2020`). https://doi.org/10.1007/s00037-020-00194-8 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for the multiplexor KRW relation `KWMuxCompose`.
+
 <a id="menger27"></a>
 ## menger27
 
@@ -4998,6 +5195,14 @@ Maurice Mignotte.
 "Some Useful Bounds."
 In Bruno Buchberger, George E. Collins and Rüdiger Loos (eds.), *Computer Algebra: Symbolic and Algebraic Computation*, Computing Supplementum 4, 259–263, Springer, 1982. https://doi.org/10.1007/978-3-7091-7551-4_16 ; copy inspected in outside-fleet review ([#7735](https://github.com/cslib-community/cslib-frontier/pull/7735#pullrequestreview-6016516231)): https://web.dm.unipi.it/gianni/TC%26C/Mignotte.pdf . Theorem 3 (printed pp. 260–261) and Theorem 5 together with its integral corollary (printed p. 262) supply the Landau norm comparison and root-separation ingredients (`Polynomial.mignotte_sep_sqNorm_real`, `Polynomial.mignotte_sep_sqNorm_rat` in [`RootBound.lean`](../CslibFrontier/Foundations/Algebra/Polynomial/RealRoot/RootBound.lean)), paired with [`mahler64`](#mahler64) (pp. 257–262, internal equation locator unverified).
 These root-separation ingredients govern `mignotteBisectionDepth` and are distinct from the library's own end-to-end `List ℚ` Sturm-bisection implementation and polynomial-time Turing-machine certification ([`TotalIsolation.lean`](../CslibFrontier/Foundations/Algebra/Polynomial/RealRoot/TotalIsolation.lean), [`RootIsolation.lean`](../CslibFrontier/Computability/Complexity/RealAlgebraic/RootIsolation.lean)).
+
+<a id="mihajlinsmal2021"></a>
+## mihajlinsmal2021
+
+Ivan Mihajlin and Alexander V. Smal.
+"Toward Better Depth Lower Bounds: The XOR-KRW Conjecture."
+*36th Computational Complexity Conference (CCC 2021)*, LIPIcs 200, 38:1–38:24, 2021 (bibliography key `MihajlinSmal2021`). https://doi.org/10.4230/LIPIcs.CCC.2021.38 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for XOR-KRW composition (`xorComposeFn`, `urXorFuncCompose`).
 
 <a id="miksanordstrom2024"></a>
 ## miksanordstrom2024
@@ -6933,6 +7138,15 @@ Perspectives in Mathematical Logic, Springer, 1987. https://doi.org/10.1007/978-
 It is cited as a standard reference for oracle computations, the use principle and finite extension constructions.
 No chapter or theorem locator is claimed.
 
+<a id="spira1971"></a>
+## spira1971
+
+Philip M. Spira.
+"On Time-Hardware Complexity Tradeoffs for Boolean Functions."
+*Proceedings of the Fourth Hawaii International Symposium on System Sciences*, 525–527, 1971 (bibliography key `Spira1971`).
+Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [UniversalCompositionEIRSGMWW.lean](../CslibFrontier/Computability/Communication/UniversalCompositionEIRSGMWW.lean) for Spira's formula-balancing bound relating `formulaDepth` and `formulaSize`.
+
 <a id="srivastava2025"></a>
 ## srivastava2025
 
@@ -7500,6 +7714,15 @@ Marcin Wrochna.
 *Reconfiguration in bounded bandwidth and treedepth*. arXiv:1405.0847v1, 5 May 2014. https://arxiv.org/pdf/1405.0847v1 . Outside-fleet [agent source check](https://github.com/cslib-community/cslib-frontier/pull/7948#pullrequestreview-6028755848), 2026-11-23: §2 through Lemma 2 and §3, Theorem 3 (p. 5).
 The registered result is the PSPACE-hardness direction for one fixed finite digraph H, with equal-length words and single-position changes preserving consecutive-pair legality.
 
+<a id="yablonskii1954"></a>
+## yablonskii1954
+
+S. V. Yablonskii.
+"Realization of a linear function in the class of π-schemes" (in Russian).
+*Doklady Akademii Nauk SSSR* 94(5), 805–806, 1954 (bibliography key `Yablonskii1954`).
+Bibliographic metadata only (`references.bib`); the Russian original was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [XorPeriodAndMuxSensitivityKRW.lean](../CslibFrontier/Computability/Communication/XorPeriodAndMuxSensitivityKRW.lean) for the upper bound `formulaSize (parity 9) ≤ 88` witnessing strict leaf-size submultiplicativity relative to `formulaSize (parity 3) = 10`.
+
 <a id="yannakakis91"></a>
 ## yannakakis91
 
@@ -7508,6 +7731,14 @@ Mihalis Yannakakis.
 Journal of Computer and System Sciences 43(3), 441–466, 1991. https://doi.org/10.1016/0022-0000(91)90024-Y . Bibliographic metadata checked against the Crossref record on 2026-11-08 UTC.
 The publisher page returned HTTP 403 and the primary text was not inspected.
 No theorem number is claimed; the factorization theorem and the rectangle covering bound are attributed to this paper as reported by [fmptw15](#fmptw15), Section 1 and Theorems 3 and 4.
+
+<a id="yao1982"></a>
+## yao1982
+
+Andrew C. Yao.
+"Theory and Application of Trapdoor Functions."
+*Proceedings of the 23rd Annual Symposium on Foundations of Computer Science (FOCS 1982)*, 80–91, 1982 (bibliography key `Yao1982`). https://doi.org/10.1109/SFCS.1982.45 . Bibliographic metadata only (`references.bib`); the full text was not inspected locally in this pass and no theorem numbers are attributed here.
+Cited in [TopDown/Correlation.lean](../CslibFrontier/Computability/Communication/TopDown/Correlation.lean) for Yao's XOR lemma combined with Impagliazzo's hard-core lemma to amplify parity correlation bounds.
 
 <a id="yao77"></a>
 ## yao77
@@ -7599,7 +7830,7 @@ Journal pagination was not inspected directly.
 Zhen Zhang and Raymond W. Yeung.
 "A non-Shannon-type conditional inequality of information quantities."
 *IEEE Transactions on Information Theory* 43(6), 1982–1986, 1997. https://doi.org/10.1109/18.641561 . Bibliographic metadata verified against the Crossref DOI record on 2026-12-06 UTC; the paywalled IEEE Xplore PDF was not inspected locally, and the convex-cone property of $\overline{\Gamma^*_n}$ is consulted via [zhangyeung1998](#zhangyeung1998), Section I, p. 1442, and Section IV, Lemma 3, p. 1448, and [matuscsirmaz2016](#matuscsirmaz2016), Section 1, p. 1 (citing [44, Theorem 1]).
-Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `entropicRegion_add_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`, and `convex_almostEntropicCone`.
+Cited in [AlmostEntropicCone.lean](../CslibFrontier/Probability/AlmostEntropicCone.lean) for `entropicRegion_add_mem`, `almostEntropicCone_add_mem`, `almostEntropicCone_smul_mem`, and `convex_almostEntropicCone`, and in [EntropicConeNonClosure.lean](../CslibFrontier/Probability/EntropicConeNonClosure.lean) for `entropic_xor3_eq_logb_nat` and `entropicRegion_ssubset_almostEntropic` (non-closure $\Gamma^*_n \subsetneq \overline{\Gamma^*_n}$ for all $n \ge 3$).
 
 <a id="zhangyeung1998"></a>
 ## zhangyeung1998

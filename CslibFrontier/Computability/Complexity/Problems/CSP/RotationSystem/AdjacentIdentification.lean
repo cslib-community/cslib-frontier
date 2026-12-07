@@ -9,7 +9,6 @@ module
 
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.Identification
 public import CslibFrontier.Computability.Complexity.Problems.CSP.RotationSystem.ArgumentCorners
-public import CslibFrontier.Computability.Complexity.Problems.Graph.RotationSystem.CertificatePredecessor
 
 /-!
 # Identifying variables at consecutive directed argument positions

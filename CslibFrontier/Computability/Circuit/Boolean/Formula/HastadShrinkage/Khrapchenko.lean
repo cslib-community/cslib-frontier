@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Computability.Circuit.Boolean.Formula.HastadShrinkage.Simplification
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 
 /-!
 # Extended Khrapchenko / Karchmer–Wigderson Bound for Random Restrictions
@@ -41,8 +42,9 @@ extended Karchmer–Wigderson rectangle bound [Hastad1998, Lemma 4.1].
 
 - Conditional probability `rpCondProb p E Δ` is totalized to `0` when `rpProb p Δ = 0`.
 - Shared random-restriction helpers (`rpProb_biUnion_le`, `rpCondProb_univ`, `rpCondProb_empty`,
-  `rpProb_block_empty_eq`, and `rpExpect`) live here so downstream shrinkage and Andreev modules
-  reuse them without duplication.
+  `rpProb_block_empty_eq`, `rpProb_exists_block_empty_le`, `rpProb_exists_block_empty_le_of_log`,
+  and `rpExpect`) live here so downstream shrinkage and Andreev modules reuse them without
+  duplication.
 
 ## References
 
@@ -200,6 +202,61 @@ theorem rpProb_block_empty_eq {n : ℕ} (p : ℝ) (S : Finset (Fin n)) :
     rw [Fintype.sum_option]
     by_cases hi : i ∈ S <;> simp [g, hi, coordWeight] <;> ring
   simp [hfactor]
+
+/-- Union bound under `R_p`: if every block `block j` has at least `k` coordinates, the
+probability that some block loses all its free variables is at most
+`(Fintype.card ι : ℝ) * (1 - p) ^ k`. -/
+theorem rpProb_exists_block_empty_le {n k : ℕ} {ι : Type*} [Fintype ι] {p : ℝ}
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (block : ι → Finset (Fin n))
+    [DecidablePred fun ρ : PartialAssignment (Fin n) => ∃ j : ι, ρ.free ∩ block j = ∅]
+    (hcard : ∀ j, k ≤ (block j).card) :
+    rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin n) =>
+        ∃ j : ι, ρ.free ∩ block j = ∅) ≤
+      (Fintype.card ι : ℝ) * (1 - p) ^ k := by
+  let blockEv : ι → Finset (PartialAssignment (Fin n)) := fun j =>
+    Finset.univ.filter fun ρ => ∀ i ∈ block j, ρ i ≠ none
+  have hsub :
+      (Finset.univ.filter fun ρ : PartialAssignment (Fin n) =>
+          ∃ j : ι, ρ.free ∩ block j = ∅) ⊆
+        Finset.univ.biUnion blockEv := by
+    intro ρ hρ
+    simp only [Finset.mem_filter, Finset.mem_univ, true_and] at hρ
+    rcases hρ with ⟨j, hj⟩
+    refine Finset.mem_biUnion.mpr ⟨j, Finset.mem_univ j, ?_⟩
+    simp only [blockEv, Finset.mem_filter, Finset.mem_univ, true_and]
+    intro i hi hnone
+    have hmem : i ∈ ρ.free ∩ block j :=
+      Finset.mem_inter.mpr ⟨PartialAssignment.mem_free.mpr hnone, hi⟩
+    rw [hj] at hmem
+    exact Finset.notMem_empty i hmem
+  calc
+    rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin n) =>
+        ∃ j : ι, ρ.free ∩ block j = ∅)
+        ≤ rpProb p (Finset.univ.biUnion blockEv) := rpProb_mono hp0 hp1 hsub
+    _ ≤ ∑ j : ι, rpProb p (blockEv j) := rpProb_biUnion_le hp0 hp1 Finset.univ blockEv
+    _ ≤ ∑ _j : ι, (1 - p) ^ k := Finset.sum_le_sum fun j _ => by
+          rw [rpProb_block_empty_eq p (block j)]
+          exact pow_le_pow_of_le_one (by linarith) (by linarith) (hcard j)
+    _ = (Fintype.card ι : ℝ) * (1 - p) ^ k := by
+          simp only [Finset.sum_const, Finset.card_univ, nsmul_eq_mul]
+
+/-- Logarithmic threshold form of `rpProb_exists_block_empty_le`: for `0 < δ`, once
+`Real.log (Fintype.card ι / δ) ≤ k * p`, the `R_p`-probability that some block of size at least
+`k` loses all its free variables is at most `δ`. -/
+theorem rpProb_exists_block_empty_le_of_log {n k : ℕ} {ι : Type*} [Fintype ι] {p δ : ℝ}
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hδ : 0 < δ) (block : ι → Finset (Fin n))
+    [DecidablePred fun ρ : PartialAssignment (Fin n) => ∃ j : ι, ρ.free ∩ block j = ∅]
+    (hcard : ∀ j, k ≤ (block j).card)
+    (hkp : Real.log ((Fintype.card ι : ℝ) / δ) ≤ (k : ℝ) * p) :
+    rpProb p (Finset.univ.filter fun ρ : PartialAssignment (Fin n) =>
+        ∃ j : ι, ρ.free ∩ block j = ∅) ≤ δ := by
+  rcases eq_or_ne (Fintype.card ι) 0 with h0 | hne
+  · exact (rpProb_exists_block_empty_le hp0 hp1 block hcard).trans (by simp [h0, hδ.le])
+  have hcard_pos : (0 : ℝ) < (Fintype.card ι : ℝ) := Nat.cast_pos.mpr (Nat.pos_of_ne_zero hne)
+  refine (rpProb_exists_block_empty_le hp0 hp1 block hcard).trans
+    ((mul_le_mul_of_nonneg_left (Real.one_sub_pow_le_exp hp1 hkp) hcard_pos.le).trans_eq ?_)
+  rw [Real.exp_neg, Real.exp_log (div_pos hcard_pos hδ), inv_div]
+  field_simp [hcard_pos.ne']
 
 /-- Conditional probability `Pr[E | Δ]` under `R_p`, defined as `0` when `Pr[Δ] = 0`. -/
 @[expose] noncomputable def rpCondProb {n : ℕ} (p : ℝ)

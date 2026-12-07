@@ -16,8 +16,8 @@ import CslibFrontier.Computability.Circuit.Frontier.Layouts.Components
 import CslibFrontier.Computability.Circuit.Program
 import CslibFrontier.Foundations.Analysis.SpecialFunctions.ExpBounds
 import CslibFrontier.Foundations.Combinatorics.Hoeffding
-import CslibFrontier.Foundations.Data.BitString.Agree
 import CslibFrontier.Foundations.Data.Set.Card
+import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.Fintype.Powerset
 import Mathlib.Data.Fintype.Sum
 import Mathlib.Order.Interval.Finset.Nat
@@ -500,8 +500,7 @@ theorem exists_halfspaceCombBias {ι : Type*} [Fintype ι] (t K : ℕ) {b : ℝ}
           refine mul_lt_of_lt_one_left (by positivity) ?_
           refine (mul_le_mul_of_nonneg_right (two_pow_le_exp _) (exp_pos _).le).trans_lt ?_
           rw [← exp_add, exp_lt_one_iff]
-          push_cast at hKt ⊢
-          linarith
+          cast_linarith only [hKt]
   by_contra! hall
   have huniv : bad = Finset.univ := Finset.eq_univ_of_forall fun f => by simp [bad, hall]
   rw [huniv, Finset.card_univ, Fintype.card_fun, Fintype.card_bool] at hcount
@@ -566,8 +565,7 @@ theorem exists_halfspaceCombBias_family (t : ℕ) :
     have h2t_nn : (0 : ℝ) ≤ (2 : ℝ) ^ t := by positivity
     have hC_eq : C = (2 * ((t : ℝ) + 1)) + (2 : ℝ) ^ t := by simp only [C]; push_cast; ring
     rw [hC_eq]
-    push_cast
-    nlinarith
+    cast_nlinarith only [hp, h2t_nn]
   simp only [one_mul, Real.norm_eq_abs]
   rw [abs_of_nonneg (Real.log_nonneg hk_ge),
     abs_of_nonneg (add_nonneg (Real.log_nonneg hC1)
@@ -1072,14 +1070,13 @@ theorem eventually_agreement_thresholdTop_le_of_layoutBound {A : ℝ} (hA : 0 < 
       rw [Real.logb, div_eq_inv_mul]
       gcongr
       simp only [B]
-      have h1 : (V : ℝ) ≤ 7 * se + 3 * n := by exact_mod_cast hV_le
-      linarith [mul_nonneg hε₀.le hn, (by positivity : (0 : ℝ) ≤ (1 + 1 / A) * n)]
+      cast_linarith only [hV_le, hsize, mul_nonneg hε₀.le hn,
+        (by positivity : (0 : ℝ) ≤ (1 + 1 / A) * n)]
     have hR : (0 : ℝ) < (K' n : ℝ) ^ 2 * ((V + 1) * (q : ℝ) ^ X) := by positivity
     have h := div_pow_le_exp (n := n) hq2 hR hμ.le (by
       rw [Real.logb_mul (by positivity) (by positivity), Real.logb_mul (by positivity)
         (by positivity), Real.logb_pow, Real.logb_rpow (by positivity) (by linarith)]
-      push_cast
-      linarith)
+      cast_linarith only [hlogV, herrn])
     rw [div_le_iff₀ (by positivity)] at h
     rw [Nat.card_fun, Nat.card_eq_fintype_card (α := Fin n), Fintype.card_fin, Nat.cast_pow,
       Nat.cast_mul]
@@ -1350,8 +1347,7 @@ theorem eventually_lt_innerSize_thresholdTop_hardForm_of_layoutBound {A : ℝ} (
     filter_upwards [hdefic_o.bound (by norm_num : (0 : ℝ) < 1 / 8), eventually_ge_atTop 24]
       with n hn hn24
     rw [Real.norm_natCast, Real.norm_natCast] at hn
-    have hn24' : (24 : ℝ) ≤ n := by exact_mod_cast hn24
-    exact_mod_cast (by linarith : (4 * (defic n + 2) + 4 : ℝ) ≤ n)
+    exact_mod_cast (by cast_linarith only [hn, hn24] : (4 * (defic n + 2) + 4 : ℝ) ≤ n)
   filter_upwards [herr_o.bound (show (0 : ℝ) < A * ε by positivity), hsmall_defic] with n herrn hdn
   rw [Real.norm_natCast] at herrn
   replace herrn := (le_norm_self _).trans herrn
@@ -1376,10 +1372,8 @@ theorem eventually_lt_innerSize_thresholdTop_hardForm_of_layoutBound {A : ℝ} (
       rw [hP, ncard_empty, mul_zero, zero_add] at hcr_le
       have hbis := ncard_le_cutRank_add_of_bisection (e := (defic n : ℝ))
         (fun U hU => by exact_mod_cast half_le_cutRank_hardMatrix n hU) hP_half
-      have hcr_r : ((hardMatrix n + (hardMatrix n)ᵀ).cutRank (Nnet.readIn Pset) : ℝ) ≤ 2 := by
-        exact_mod_cast hcr_le
       have hXP_r : (((Nnet.readIn Pset).ncard : ℕ) : ℝ) ≤ (defic n + 2 : ℕ) := by
-        push_cast; linarith
+        cast_linarith only [hbis, hcr_le]
       exact_mod_cast hXP_r
     by_cases hhalf : (Nnet.readIn Qset).ncard ≤ n / 2
     · exact Or.inl (hcut_le Qset hQ hhalf)
@@ -1445,10 +1439,8 @@ theorem eventually_lt_innerSize_thresholdTop_hardForm_of_layoutBound {A : ℝ} (
   have hρW : ((Compiler.graph lc).cycleRankOn W : ℝ) ≤ se - n + (defic n : ℝ) + 3 := by
     have h : (Compiler.graph lc).cycleRankOn W + (Nnet.readIn W).ncard ≤ se + 1 :=
       cycleRankOn_component_add_ncard_readIn_le I hfan _
-    have h_r : ((Compiler.graph lc).cycleRankOn W : ℝ) + n ≤ se + 1 + (defic n + 2 : ℕ) := by
-      exact_mod_cast (by omega : (Compiler.graph lc).cycleRankOn W + n ≤ se + 1 + (defic n + 2))
-    push_cast at h_r
-    linarith
+    have h_nat : (Compiler.graph lc).cycleRankOn W + n ≤ se + 1 + (defic n + 2) := by omega
+    cast_linarith only [h_nat]
   have hV : (V : ℝ) ≤ 7 * se + 3 * n := by exact_mod_cast card_vertex_liveCircuit_le hfan
   have hAse : 2 * A * se ≤ (2 * A + 1 / 2 - 2 * A * ε) * n := by
     have := mul_le_mul_of_nonneg_left hsize (by positivity : (0 : ℝ) ≤ 2 * A)

@@ -8,10 +8,11 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.Init
+public import CslibFrontier.DataStructure.BallsToSlots.KickTree
 public import CslibFrontier.DataStructure.Dictionary.KickTree.QuotientPerm
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.KickTree.SeedBundleProg
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.MultiLimbDoubleTabulation
-import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
+public import CslibFrontier.Foundations.Data.Nat.Bitwise.Mask
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -19,8 +20,8 @@ import Mathlib.Tactic.Ring
 # Pure Injective Key Quotienting for Large-Capacity `k`-Kick Trees
 
 Intermediate building block toward the STOC 2022 `k`-kick tree dynamic dictionary tracked in
-#5186 (not the full dictionary endpoint, and no Word-RAM `Memory.Prog` compilation or auxiliary
-hash evaluation is performed here). This module defines deterministic injective, left-invertible
+#5186 (not the full dictionary endpoint, and no Word-RAM `Memory.Prog` compilation is performed
+here). This module defines deterministic injective, left-invertible
 key quotienting (`encodeKey`, `decodeKey`) with modular cubby-index shifting and a 7-block
 intra-cubby Naor–Reingold permutation over `KickSeedPrefix c U n_max 32`, supporting Sections 5.1
 and 5.3 of [BenderFarachColtonKuszmaulKuszmaulLiu2022] (`arXiv:2111.00602v2`).
@@ -58,12 +59,14 @@ ready for downstream Word-RAM compilation.
 ## Main definitions
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbyExp`, `cubbySize`, `cubbiesPerFac`,
-  `redBitsKick`: large-regime cubby geometry and stage-1 reduced bit-width.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.EncodedKey`, `EncodedKey.Valid`: 5-field
-  quotiented key coordinates `(fac, cLocal, bWrap, sPref, quot)` and range validity predicate.
-* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.evalSingleSeed`, `evalFacSeed`,
-  `intraNRBlocks`, `intraNREquiv`, `encodeKey`, `decodeKey`: pure injective, left-invertible key
-  quotienting over `KickSeedPrefix c U n_max 32`.
+  `redBitsKick`, `bChunk`, `cubbyKickDepth`, `cubbyKickParams`, `cubbyCapBits`: large-regime cubby
+  geometry, intra-cubby kick-tree parameters, and bit-widths.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.EncodedKey`, `EncodedKey.Valid`,
+  `AuxKeyHashes`: 5-field quotiented key coordinates, range validity, and 4-field auxiliary hash
+  bundle.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.evalSingleSeed`, `evalFacSeed`, `evalAuxKey`,
+  `intraNRBlocks`, `intraNREquiv`, `encodeKey`, `decodeKey`, `cubbyKickHash`: pure injective,
+  left-invertible key quotienting and auxiliary hash evaluation over `KickSeedPrefix c U n_max 32`.
 
 ## Main results
 
@@ -73,14 +76,20 @@ ready for downstream Word-RAM compilation.
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.valid_encodeKey`, `decodeKey_encodeKey`,
   `encodeKey_injective`: range validity, exact left-invertibility (`decodeKey (encodeKey u) = u`),
   and deterministic injectivity of `encodeKey` across every 32-seed prefix bundle `θ`.
+* `Cslib.DataStructure.Dictionary.WordRAM.KickTree.max_iterLog_cubbySize_le_seven_mul`:
+  large-regime iterated-log cubby bridge
+  `max (Nat.iterLog (cubbyKickDepth k + 1) (cubbySize n_max)) 1 ≤`
+  `7 * max (Nat.iterLog (k + 1) n_max) 1`.
 
 ## Interface lemmas
 
 * `Cslib.DataStructure.Dictionary.WordRAM.KickTree.cubbySize_eq_slabScale_pow`,
   `log_ge_of_kickThreshold`, `log_ge_big_of_kickThreshold`, `numFac_mul_scale_pow12_le`,
-  `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`, `evalFacSeed_lt`:
-  large-regime scale, threshold, cubby-count bounds, quotient bounds, and `evalFacSeed` range
-  bounds shared with downstream modules.
+  `cubbiesPerFac_bounds`, `cubbiesPerFac_lt`, `quot_lt_fullQuotBits`, `evalFacSeed_lt`,
+  `cubbyKickDepth_add_one_le`, `cubbyCapBits_le_cubbyExp`, `preferredSlot_cubbyKickHash`,
+  `capHash_cubbyKickHash`:
+  large-regime scale, threshold, cubby-count bounds, quotient bounds, `evalFacSeed` range bounds,
+  and intra-cubby kick-hash projections shared with downstream modules.
 
 ## References
 
@@ -516,6 +525,198 @@ theorem decodeKey_encodeKey (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32)
 theorem encodeKey_injective (c U n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) :
     Function.Injective (encodeKey c U n_max θ) := fun u₁ u₂ heq =>
   Fin.ext (by rw [← decodeKey_encodeKey c U n_max θ u₁, ← decodeKey_encodeKey c U n_max θ u₂, heq])
+
+/-- Four-Russians router mini-slab and tag bit-width `max 8 (⌊log₂ n_max⌋ / 64) / 4`. -/
+@[expose] def bChunk (n_max : ℕ) : ℕ :=
+  max 8 (Nat.log 2 n_max / 64) / 4
+
+/-- Intra-cubby kick-tree depth parameter `k - 1`. -/
+@[expose] def cubbyKickDepth (k : ℕ) : ℕ := k - 1
+
+/-- Depth-step bound `cubbyKickDepth k + 1 ≤ k + 1`. -/
+theorem cubbyKickDepth_add_one_le (k : ℕ) : cubbyKickDepth k + 1 ≤ k + 1 := by
+  unfold cubbyKickDepth
+  omega
+
+/-- Intra-cubby `BallsToSlots.KickTree.standardParams` instance at capacity `n_max` and `k`. -/
+@[expose] def cubbyKickParams (k n_max : ℕ) : BallsToSlots.KickTree.Params :=
+  BallsToSlots.KickTree.standardParams (cubbyExp n_max) (cubbyKickDepth k)
+
+/-- Bit-width `capBits` of the intra-cubby depth-cap hash at kick depth `k - 1`. -/
+@[expose] def cubbyCapBits (k n_max : ℕ) : ℕ :=
+  (BallsToSlots.KickTree.standardParams (cubbyExp n_max) (k - 1)).capBits
+
+/-- Upper bound `cubbyCapBits k n_max ≤ 2 * cubbyExp n_max`. -/
+theorem cubbyCapBits_le_cubbyExp (k n_max : ℕ) :
+    cubbyCapBits k n_max ≤ 2 * cubbyExp n_max := by
+  unfold cubbyCapBits BallsToSlots.KickTree.standardParams
+  dsimp only
+  split_ifs with hD
+  · exact Nat.zero_le _
+  · have h1 : Nat.iterLog 2 (2 ^ cubbyExp n_max) ≤ Nat.iterLog 1 (2 ^ cubbyExp n_max) :=
+      Nat.iterLog_anti_left _ (by decide)
+    have h2 : Nat.iterLog 1 (2 ^ cubbyExp n_max) = cubbyExp n_max := by
+      simp [Nat.log_pow Nat.one_lt_two]
+    omega
+
+/-- Auxiliary per-key hash values `(capHash, auxSub, bTag, z2Hash)` evaluated from `Seed 24`
+at salts `0 .. 3`. -/
+structure AuxKeyHashes where
+  /-- Kick-tree depth-cap hash in `[0, 2 ^ cubbyCapBits k n_max)`. -/
+  capHash : ℕ
+  /-- Intra-cubby query-router sub-bucket index in `[0, cubbySize n_max)`. -/
+  auxSub : ℕ
+  /-- Four-Russians router mini-slab tag in `[0, 2 ^ bChunk n_max)`. -/
+  bTag : ℕ
+  /-- Shared Zone-2 backyard directory hash in `[0, 2 ^ SuccinctWhp.bCharWhp n_max)`. -/
+  z2Hash : ℕ
+  deriving DecidableEq
+
+/-- Pure auxiliary hash evaluation `u ↦ AuxKeyHashes` from `Seed 24` at salts `0 .. 3`. -/
+@[expose] def evalAuxKey (c U k n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
+    AuxKeyHashes :=
+  { capHash := evalSingleSeed c U n_max 24 θ 0 u.val (cubbyCapBits k n_max)
+    auxSub := evalSingleSeed c U n_max 24 θ 1 u.val (cubbyExp n_max)
+    bTag := evalSingleSeed c U n_max 24 θ 2 u.val (bChunk n_max)
+    z2Hash := evalSingleSeed c U n_max 24 θ 3 u.val (SuccinctWhp.bCharWhp n_max) }
+
+/-- Per-key intra-cubby `(sPref, capHash)` hash for `cubbyKickParams k n_max`. -/
+@[expose] def cubbyKickHash (c U k n_max : ℕ) (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
+    Fin (2 ^ (cubbyKickParams k n_max).hashBits) :=
+  (cubbyKickParams k n_max).hashEquiv.symm
+    (⟨(encodeKey c U n_max θ u).sPref % cubbySize n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩,
+     ⟨(evalAuxKey c U k n_max θ u).capHash,
+      Nat.and_two_pow_sub_one_lt _ (cubbyCapBits k n_max)⟩)
+
+/-- Projection of `cubbyKickHash` onto `preferredSlot`. -/
+@[simp] theorem preferredSlot_cubbyKickHash (c U k n_max : ℕ)
+    (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
+    (cubbyKickParams k n_max).preferredSlot (cubbyKickHash c U k n_max θ u) =
+      ⟨(encodeKey c U n_max θ u).sPref % cubbySize n_max, Nat.mod_lt _ (Nat.two_pow_pos _)⟩ := by
+  unfold cubbyKickHash BallsToSlots.KickTree.Params.preferredSlot
+  simp only [Equiv.apply_symm_apply]
+
+/-- Projection of `cubbyKickHash` onto `capHash`. -/
+@[simp] theorem capHash_cubbyKickHash (c U k n_max : ℕ)
+    (θ : KickSeedPrefix c U n_max 32) (u : Fin U) :
+    (cubbyKickParams k n_max).capHash (cubbyKickHash c U k n_max θ u) =
+      ⟨(evalAuxKey c U k n_max θ u).capHash,
+       Nat.and_two_pow_sub_one_lt _ (cubbyCapBits k n_max)⟩ := by
+  unfold cubbyKickHash BallsToSlots.KickTree.Params.capHash
+  simp only [Equiv.apply_symm_apply]
+
+private theorem log_add_four_le {A B : ℕ} (h : A ≤ B + 4) : Nat.log 2 A ≤ Nat.log 2 B + 4 := by
+  rcases Nat.eq_zero_or_pos B with rfl | hB
+  · rcases Nat.eq_zero_or_pos A with rfl | hA
+    · decide
+    · have hlt := Nat.log_lt_of_lt_pow hA.ne' (by omega : A < 2 ^ 3)
+      have h0 : Nat.log 2 0 = 0 := rfl
+      omega
+  · rcases Nat.eq_zero_or_pos A with rfl | hA
+    · simp
+    · have hltB := Nat.lt_pow_succ_log_self Nat.one_lt_two B
+      have hA_lt : A < 2 ^ (Nat.log 2 B + 4) := by
+        rw [show Nat.log 2 B + 4 = (Nat.log 2 B + 1) + 3 by omega, Nat.pow_add]
+        change A < 2 ^ (Nat.log 2 B + 1) * 8
+        omega
+      have hlt := Nat.log_lt_of_lt_pow hA.ne' hA_lt
+      omega
+
+private theorem iterLog_add_four_le {A B : ℕ} (hAB : A ≤ B + 4) :
+    ∀ t, Nat.iterLog t A ≤ Nat.iterLog t B + 4
+  | 0 => hAB
+  | t + 1 => by
+    rw [Nat.iterLog_succ, Nat.iterLog_succ]
+    exact log_add_four_le (iterLog_add_four_le hAB t)
+
+private theorem cubbyExp_le_seven_iterLog_two {c n_max : ℕ} (hth : kickThreshold c ≤ n_max) :
+    63 ≤ Nat.iterLog 2 n_max ∧ cubbyExp n_max ≤ 7 * max (Nat.iterLog 2 n_max) 1 := by
+  have hm := log_ge_of_kickThreshold hth
+  have hm_big := log_ge_big_of_kickThreshold hth
+  have hn_pos : 0 < n_max := (Nat.two_pow_pos _).trans_le hth
+  have hn4 : 4 ≤ n_max :=
+    (by decide : 4 ≤ 2 ^ 2).trans
+      ((Nat.pow_le_pow_right two_pos (by omega : 2 ≤ Nat.log 2 n_max)).trans
+        (Nat.pow_log_le_self 2 hn_pos.ne'))
+  have h2_65 : 2 ^ 65 ≤ Nat.clog 2 (max n_max 4) :=
+    (by decide : 2 ^ 65 ≤ 64000000000000000000).trans
+      (hm_big.trans ((Nat.log_mono_right (le_max_left n_max 4)).trans (Nat.log_le_clog 2 _)))
+  have hell65 : 65 ≤ Dynamic.logLogFactor n_max := by
+    unfold Dynamic.logLogFactor
+    have hclog := Nat.clog_mono_right 2 h2_65
+    rwa [Nat.clog_pow 2 65 Nat.one_lt_two] at hclog
+  have hell_ub : Dynamic.logLogFactor n_max ≤ Nat.iterLog 2 n_max + 2 := by
+    unfold Dynamic.logLogFactor
+    rw [max_eq_left hn4, show Nat.iterLog 2 n_max = Nat.log 2 (Nat.log 2 n_max) from rfl]
+    have hcl1 : Nat.clog 2 n_max ≤ Nat.log 2 n_max + 1 :=
+      (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr (Nat.lt_pow_succ_log_self Nat.one_lt_two n_max).le
+    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.log 2 n_max)
+    refine (Nat.clog_le_iff_le_pow Nat.one_lt_two).mpr ?_
+    rw [Nat.pow_succ]
+    omega
+  unfold cubbyExp
+  have h63 : 63 ≤ Nat.iterLog 2 n_max := by omega
+  have hle : Nat.iterLog 2 n_max ≤ max (Nat.iterLog 2 n_max) 1 := le_max_left _ _
+  exact ⟨h63, by omega⟩
+
+/-- Large-regime iterated-log cubby bridge:
+`max (Nat.iterLog (cubbyKickDepth k + 1) (cubbySize n_max)) 1 ≤`
+`7 * max (Nat.iterLog (k + 1) n_max) 1`. -/
+theorem max_iterLog_cubbySize_le_seven_mul {c n_max : ℕ}
+    (hth : kickThreshold c ≤ n_max) (k : ℕ) :
+    max (Nat.iterLog (cubbyKickDepth k + 1) (cubbySize n_max)) 1 ≤
+      7 * max (Nat.iterLog (k + 1) n_max) 1 := by
+  have hexp_eq : Nat.iterLog 1 (cubbySize n_max) = cubbyExp n_max := by
+    unfold cubbySize
+    simp [Nat.log_pow Nat.one_lt_two]
+  obtain ⟨h63, hce7⟩ := cubbyExp_le_seven_iterLog_two hth
+  match k with
+  | 0 =>
+    change max (Nat.iterLog 1 (cubbySize n_max)) 1 ≤ 7 * max (Nat.iterLog 1 n_max) 1
+    rw [hexp_eq]
+    have h640 := bCharWhp_ge_mul_ell hth
+    have h4b : 4 * SuccinctWhp.bCharWhp n_max ≤ Nat.log 2 n_max := Nat.mul_div_le _ 4
+    have hle_m : cubbyExp n_max ≤ Nat.iterLog 1 n_max := by
+      unfold cubbyExp
+      simp only [Nat.iterLog_succ, Nat.iterLog_zero]
+      omega
+    exact (max_le_max hle_m le_rfl).trans (Nat.le_mul_of_pos_left _ (by decide))
+  | 1 =>
+    change max (Nat.iterLog 1 (cubbySize n_max)) 1 ≤ 7 * max (Nat.iterLog 2 n_max) 1
+    rw [hexp_eq]
+    exact max_le hce7 ((le_max_right _ _).trans (Nat.le_mul_of_pos_left _ (by decide)))
+  | r + 2 =>
+    change max (Nat.iterLog (cubbyKickDepth (r + 2) + 1) (cubbySize n_max)) 1 ≤
+      7 * max (Nat.iterLog (r + 3) n_max) 1
+    have hk_eq : cubbyKickDepth (r + 2) + 1 = r + 2 := by
+      unfold cubbyKickDepth
+      omega
+    rw [hk_eq]
+    have hmax_eq : max (Nat.iterLog 2 n_max) 1 = Nat.iterLog 2 n_max := max_eq_left (by omega)
+    rw [hmax_eq] at hce7
+    have hlt2 := Nat.lt_pow_succ_log_self Nat.one_lt_two (Nat.iterLog 2 n_max)
+    have hce_pos : 0 < cubbyExp n_max := by
+      unfold cubbyExp
+      have := Dynamic.one_le_logLogFactor n_max
+      omega
+    have hce_lt : cubbyExp n_max < 2 ^ (Nat.iterLog 3 n_max + 4) := by
+      rw [show Nat.iterLog 3 n_max = Nat.log 2 (Nat.iterLog 2 n_max) from Nat.iterLog_succ 2 _,
+        show Nat.log 2 (Nat.iterLog 2 n_max) + 4 = (Nat.log 2 (Nat.iterLog 2 n_max) + 1) + 3 by
+          omega,
+        Nat.pow_add]
+      change cubbyExp n_max < 2 ^ (Nat.log 2 (Nat.iterLog 2 n_max) + 1) * 8
+      omega
+    have hbase2 : Nat.iterLog 2 (cubbySize n_max) ≤ Nat.iterLog 3 n_max + 4 := by
+      rw [show (2 : ℕ) = 1 + 1 from rfl, Nat.iterLog_add, hexp_eq, Nat.iterLog_succ,
+        Nat.iterLog_zero]
+      have hlt := Nat.log_lt_of_lt_pow hce_pos.ne' hce_lt
+      omega
+    have hr_step : Nat.iterLog (r + 2) (cubbySize n_max) ≤ Nat.iterLog (r + 3) n_max + 4 := by
+      rw [Nat.iterLog_add r 2, Nat.iterLog_add r 3]
+      exact iterLog_add_four_le hbase2 r
+    have h1 : 1 ≤ max (Nat.iterLog (r + 3) n_max) 1 := le_max_right _ _
+    have h2 : Nat.iterLog (r + 3) n_max ≤ max (Nat.iterLog (r + 3) n_max) 1 := le_max_left _ _
+    exact max_le (by omega) (by omega)
 
 end Cslib.DataStructure.Dictionary.WordRAM.KickTree
 
