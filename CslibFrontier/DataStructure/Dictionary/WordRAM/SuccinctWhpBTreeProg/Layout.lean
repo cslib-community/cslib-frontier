@@ -113,12 +113,6 @@ structure BTreeSliceGeom where
   nodeBase : ℕ
   deriving DecidableEq
 
-/-- 3-word register encoding `[metaWord, keysWord, valsWord]` of `BTreeNode`. -/
-word_enc_structure encBTreeNode : BTreeNode where
-  metaWord : wordWords, keysWord : wordWords, valsWord : wordWords
-
-instance : WordEncoding BTreeNode := ⟨3, encBTreeNode⟩
-
 /-- 5-word register encoding of `BTreeArrayOffsets`. -/
 word_enc_structure encBTreeArrayOffsets : BTreeArrayOffsets where
   base : wordWords, offHdr : wordWords, offMeta : wordWords,

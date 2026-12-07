@@ -114,6 +114,7 @@ import CslibFrontierResults.Entries.EvolutionaryCliqueHardness
 import CslibFrontierResults.Entries.SequentialShattering
 import CslibFrontierResults.Entries.AsymmetricCommunication
 import CslibFrontierResults.Entries.HalfBlockPRPCCA
+import CslibFrontierResults.Entries.NoncommutativeDeterminant
 import CslibFrontierResults.Entries.CutRankSubmodularity
 import CslibFrontierResults.Entries.KServerGeneralLowerBound
 import CslibFrontierResults.Entries.WordsAvoidability
@@ -135,6 +136,7 @@ import CslibFrontierResults.Entries.HastadInapproximability
 import CslibFrontierResults.Entries.RandomOracleKDF
 import CslibFrontierResults.Entries.CommunicationOneOut
 import CslibFrontierResults.Entries.BoostingMargin
+import CslibFrontierResults.Entries.EntropicConeNonClosure
 import CslibFrontierResults.Entries.ODonnellChow
 import CslibFrontierResults.Entries.ODonnellTribes
 import CslibFrontierResults.Entries.NonCooperativeComputation
@@ -281,6 +283,7 @@ import CslibFrontierResults.Entries.MarketEquilibria
 import CslibFrontierResults.Entries.ExtensiveSequenceLP
 import CslibFrontierResults.Entries.BranchAndBound
 import CslibFrontierResults.Entries.DigitalGoods
+import CslibFrontierResults.Entries.KinserSubspaceInequality
 import CslibFrontierResults.Entries.DistributedConcurrentObjects
 import CslibFrontierResults.Entries.BaurStrassen
 import CslibFrontierResults.Entries.QuantumRaz

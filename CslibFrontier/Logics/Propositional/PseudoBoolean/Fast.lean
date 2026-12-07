@@ -887,7 +887,7 @@ private theorem stepTopFast_spec (F : List PBConstr) (obj : Option Objective) {f
     obtain ⟨hw₁, hl₁⟩ := DB.eraseAll_compact_spec hf.db ids
     obtain ⟨hw₂, hl₂⟩ := DB.eraseAll_compact_spec hf.core ids
     split <;> simp [FState.toState, hl₁, hl₂, mkWF hw₁ hw₂]
-  | _ => exact ⟨fallback _, fallbackWF _⟩
+  | _ => simp only [stepTopFast]; exact ⟨fallback _, fallbackWF _⟩
 
 /-- Run the top-level steps on the compiled state. -/
 private def runTopFast (F : List PBConstr) (obj : Option Objective) :

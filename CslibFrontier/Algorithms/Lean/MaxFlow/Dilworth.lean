@@ -9,6 +9,7 @@ module
 
 public import CslibFrontier.Algorithms.Lean.MaxFlow.BipartiteMatching
 public import CslibFrontier.Foundations.Order.Mirsky
+import CslibFrontier.Tactic.FinsetCard
 
 /-!
 # Dilworth's theorem by Fulkerson's reduction to König's theorem
@@ -143,10 +144,7 @@ private theorem ChainInv.merge {f : α → γ} {M : Finset (α × α)} (h : Chai
       · rintro ⟨hc, x, rfl⟩
         exact ⟨x, ite_eq_right hc⟩
     have hmem := Finset.mem_image_of_mem f (Finset.mem_univ v)
-    rw [himage, Finset.card_insert_of_notMem huvM, Finset.card_erase_of_mem hmem]
-    have := h.card
-    have := Finset.card_pos.mpr ⟨f v, hmem⟩
-    omega
+    finset_card [himage, h.card]
 
 private theorem ChainInv.foldl [DecidableLT α] {M : Finset (α × α)} {f : α → γ} (h : ChainInv f M)
     {l : List (α × α)} (hl : l.Nodup) (hdisj : ∀ e ∈ l, e ∉ M)
