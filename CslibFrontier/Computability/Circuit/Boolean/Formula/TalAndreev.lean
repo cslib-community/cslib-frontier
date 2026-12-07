@@ -19,6 +19,7 @@ import CslibFrontier.Computability.Circuit.Boolean.Formula.FormulaApproxDegree
 import CslibFrontier.Foundations.BooleanAnalysis.FourierRestriction
 import CslibFrontier.Foundations.BooleanAnalysis.LowDegreeGranularity
 import CslibFrontier.Foundations.BooleanAnalysis.Mobius
+import CslibFrontier.Foundations.Data.Nat.Asymptotics
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.BigOperators.Ring.Finset
 import Mathlib.Algebra.Order.BigOperators.Expect
@@ -49,17 +50,15 @@ bound for Andreev's explicit function `Boolean.andreev` [Andreev1987]:
    `∑_{#S > m} f̂(S) ^ 2 ≤ 2 * (1 / 2) ^ (m / (40 * (Nat.sqrt (formulaSize f) + 1)))` [Tal2014].
 2. **Spectral switching under `R_p` (`rpProb_totalDegree_eq_le_formulaSize`):** combining
    `BitString.expect_sum_fourierCoeff_piecewise_sq` with Pascal Abel summation and `2 ^ (-d)`
-   Fourier granularity (`LowDegreeGranularity`,
-   `one_div_four_pow_le_sum_fourierCoeff_sq_of_totalDegree_eq`) proves Tal's spectral switching
-   bound ([Tal2014], Section 3, Theorem 3.2): for every `f : BooleanFunction n`, `p ∈ [0, 1]`,
-   and `d ≥ 1`,
+   Fourier granularity (`LowDegreeGranularity`) proves Tal's spectral switching bound
+   ([Tal2014], Section 3, Theorem 3.2): for every `f : BooleanFunction n`, `p ∈ [0, 1]`, and
+   `d : ℕ`,
    `Pr_{R_p}[deg(f ∘ ρ.fill) = d] ≤ 3 * (640 * p * (Nat.sqrt (formulaSize f) + 1)) ^ d`.
 3. **Block-uniform `1`-per-block spectral switching
-   (`expect_blockRestrict_base_pow_totalDegree_le_formulaSize`,
-   `exists_blockRestrict_sum_pow_totalDegree_le`):** under the uniform distribution over
-   `1`-free-variable-per-block restrictions `(t, z)` on `Fin (b * m)` (where every parity block
-   survives automatically), every `A` of size `d` lies in `blockFreeSet t` with probability at
-   most `(1 / m) ^ d`, giving `𝔼_{t, z}[β ^ deg(f ↾ (t, z))] ≤ 4` whenever
+   (`expect_blockRestrict_base_pow_totalDegree_le_formulaSize`):** under the uniform distribution
+   over `1`-free-variable-per-block restrictions `(t, z)` on `Fin (b * m)` (where every parity
+   block survives automatically), every `A` of size `d` lies in `blockFreeSet t` with probability
+   at most `(1 / m) ^ d`, giving `𝔼_{t, z}[β ^ deg(f ↾ (t, z))] ≤ 4` whenever
    `640 * (Nat.sqrt (formulaSize f) + 1) * β / m ≤ 1 / 2`.
 4. **Read-once macro-tree decomposition and Hamming-ball Möbius counting
    (`exists_readOnce_macroTree_of_leafSize`, `card_filter_macroTree_degree_le_lt`,
@@ -83,19 +82,15 @@ bound for Andreev's explicit function `Boolean.andreev` [Andreev1987]:
 
 * `Cslib.Circuits.Boolean.sum_fourierCoeff_bitVal_sq_gt_le_formulaSize`: Tal's exponential Fourier
   tail for Boolean functions in terms of `formulaSize`.
-* `Cslib.Circuits.Boolean.one_div_four_pow_le_sum_fourierCoeff_sq_of_totalDegree_eq`: top-degree
-  Fourier granularity lower bound `(1 / 4) ^ d` for degree-`d` Boolean functions.
 * `Cslib.Circuits.Boolean.rpProb_totalDegree_eq_le_formulaSize`: Tal's spectral switching lemma
   under `R_p` ([Tal2014], Theorem 3.2).
 * `Cslib.Circuits.Boolean.expect_blockRestrict_base_pow_totalDegree_le_formulaSize`: base-`β`
   exponential-degree moment bound under uniform `1`-per-block restrictions.
-* `Cslib.Circuits.Boolean.exists_blockRestrict_sum_pow_totalDegree_le`: simultaneous
-  `1`-per-block restriction keeping `∑ i, (b + 1) ^ deg ≤ 4 * K` across `K` Boolean functions of
-  formula size at most `2 * s`.
 * `Cslib.Circuits.Boolean.exists_readOnce_macroTree_of_leafSize`: read-once binary `PosFormula`
   macro-tree decomposition of a `DMFormula n` into components of leaf size at most `2 * s`.
 * `Cslib.Circuits.Boolean.card_filter_macroTree_degree_le_lt`: fewer than `2 ^ (3 * R + 1)`
-  functions are computed by a fixed macro-tree with total degree cost at most `R`.
+  functions are computed by a fixed combiner `Φ : BooleanFunction K` with total degree cost at
+  most `R`.
 * `Cslib.Circuits.Boolean.andreev_mul_le_formulaSize`: finite-`(b, m, s)` Tal–Andreev lower bound
   `s * 2 ^ b ≤ 36 * formulaSize (andreev b m) + 12 * s`.
 * `Cslib.Circuits.Boolean.formulaSize_andreev_div_ge_pow_three_div_log_pow_four`: unconditional
@@ -456,7 +451,7 @@ private theorem sum_choose_mul_weight_le {n M d : ℕ} (hM : 1 ≤ M) (hd : 1 �
 /-- Granularity lower bound on the top-degree Fourier weight of a Boolean function: if
 `totalDegree (fun x => bitVal ℝ (g x)) = d` with `1 ≤ d`, then the Fourier weight of
 `bitVal ℝ ∘ g` on sets of size at least `d` is at least `(1 / 4) ^ d` [NisanSzegedy1994]. -/
-theorem one_div_four_pow_le_sum_fourierCoeff_sq_of_totalDegree_eq {n d : ℕ}
+private theorem one_div_four_pow_le_sum_fourierCoeff_sq_of_totalDegree_eq {n d : ℕ}
     (g : BooleanFunction n) (hd : 1 ≤ d)
     (hdeg : totalDegree (fun x => bitVal ℝ (g x)) = d) :
     (1 / 4 : ℝ) ^ d ≤
@@ -823,13 +818,16 @@ private theorem rpProb_totalDegree_eq_le_of_expect_fourierTail {n d : ℕ} (hd :
 
 /-- **Tal's spectral switching lemma under `R_p`** ([Tal2014], Section 3, Theorem 3.2, combined with
 Reichardt's amplified approximate-degree bound `approxDegree_le_formulaSize` [Reichardt2011]): for
-every Boolean function `f : BooleanFunction n`, `p ∈ [0, 1]`, and `d ≥ 1`,
+every Boolean function `f : BooleanFunction n`, `p ∈ [0, 1]`, and `d : ℕ`,
 `Pr_{R_p}[totalDegree (bitVal ℝ ∘ f ∘ ρ.fill) = d] ≤ 3 * (640 * p * (√(formulaSize f) + 1)) ^ d`. -/
 theorem rpProb_totalDegree_eq_le_formulaSize {n d : ℕ} (f : BooleanFunction n) {p : ℝ}
-    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) (hd : 1 ≤ d) :
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 1) :
     rpProb p (univ.filter fun ρ : PartialAssignment (Fin n) =>
       totalDegree (fun x => bitVal ℝ (f (ρ.fill x))) = d) ≤
       3 * (640 * p * ((Nat.sqrt (formulaSize f) + 1 : ℕ) : ℝ)) ^ d := by
+  rcases Nat.eq_zero_or_pos d with rfl | hd
+  · rw [pow_zero, mul_one]
+    exact (rpProb_le_one hp0 hp1 _).trans (by norm_num)
   set fr : BitString n → ℝ := fun x => bitVal ℝ (f x)
   set M : ℕ := 40 * (Nat.sqrt (formulaSize f) + 1)
   have hM1 : 1 ≤ M := by
@@ -1270,7 +1268,7 @@ theorem expect_blockRestrict_base_pow_totalDegree_le_formulaSize {b m : ℕ} (hm
 most `2 * s`: some block restriction `(t, z)` keeps
 `∑ i, (b + 1) ^ totalDegree (g i ↾ (t, z)) ≤ 4 * K` whenever
 `640 * (Nat.sqrt (2 * s) + 1) * (b + 1) / m ≤ 1 / 2`. -/
-theorem exists_blockRestrict_sum_pow_totalDegree_le {K b m s : ℕ} (hm : 1 ≤ m)
+private theorem exists_blockRestrict_sum_pow_totalDegree_le {K b m s : ℕ} (hm : 1 ≤ m)
     (g : Fin K → BooleanFunction (b * m)) (hg : ∀ i : Fin K, formulaSize (g i) ≤ 2 * s)
     (hsmall : (640 * ((Nat.sqrt (2 * s) + 1 : ℕ) : ℝ) * ((b + 1 : ℕ) : ℝ)) / (m : ℝ) ≤ 1 / 2) :
     ∃ (t : Fin b → Fin m) (z : BitString (b * m)),
@@ -1900,15 +1898,23 @@ private noncomputable def encodeLowDeg {b : ℕ} (g : BooleanFunction b) : List 
     ((univ : Finset (Finset (Fin b))).filter fun U => #U ≤ d).toList
   List.replicate d false ++ true :: ordS.map fun U => g fun j => decide (j ∈ U)
 
-private theorem encodeLowDeg_length_le {b : ℕ} (hb : 1 ≤ b) (g : BooleanFunction b) :
+private theorem encodeLowDeg_length_le {b : ℕ} (g : BooleanFunction b) :
     (encodeLowDeg g).length ≤ 3 * (b + 1) ^ totalDegree (fun x => bitVal ℝ (g x)) := by
   dsimp only [encodeLowDeg]
   simp only [List.length_append, List.length_replicate, List.length_cons, List.length_map,
     Finset.length_toList]
-  have h1 := add_one_le_two_mul_add_one_pow hb (totalDegree (fun x => bitVal ℝ (g x)))
-  have h2 := card_filter_card_le_le_pow (ι := Fin b) (totalDegree (fun x => bitVal ℝ (g x)))
-  rw [Fintype.card_fin] at h2
-  omega
+  by_cases hb0 : b = 0
+  · subst hb0
+    have hd0 : totalDegree (fun x => bitVal ℝ (g x)) = 0 :=
+      Nat.eq_zero_of_le_zero ((totalDegree_le_card _).trans (by simp))
+    have hcard : #{U : Finset (Fin 0) | #U ≤ 0} ≤ 1 := (card_le_univ _).trans (by simp)
+    rw [hd0]
+    omega
+  · have h1 := add_one_le_two_mul_add_one_pow (Nat.pos_of_ne_zero hb0)
+      (totalDegree (fun x => bitVal ℝ (g x)))
+    have h2 := card_filter_card_le_le_pow (ι := Fin b) (totalDegree (fun x => bitVal ℝ (g x)))
+    rw [Fintype.card_fin] at h2
+    omega
 
 private theorem encodeLowDeg_prefix_inj {b : ℕ} {g₁ g₂ : BooleanFunction b} {r₁ r₂ : List Bool}
     (heq : encodeLowDeg g₁ ++ r₁ = encodeLowDeg g₂ ++ r₂) : g₁ = g₂ ∧ r₁ = r₂ := by
@@ -1947,36 +1953,36 @@ private theorem encodeLowDegList_inj {b : ℕ} {L₁ L₂ : List (BooleanFunctio
       obtain ⟨hg, hrest⟩ := encodeLowDeg_prefix_inj heq
       rw [hg, ih (by simpa using hlen) hrest]
 
-private theorem encodeLowDegList_length_le {b : ℕ} (hb : 1 ≤ b) (L : List (BooleanFunction b)) :
+private theorem encodeLowDegList_length_le {b : ℕ} (L : List (BooleanFunction b)) :
     (L.flatMap encodeLowDeg).length ≤
       (L.map fun g => 3 * (b + 1) ^ totalDegree (fun x => bitVal ℝ (g x))).sum := by
   induction L with
   | nil => simp
   | cons g L ih =>
     simp only [List.flatMap_cons, List.length_append, List.map_cons, List.sum_cons]
-    have := encodeLowDeg_length_le hb g
+    have := encodeLowDeg_length_le g
     omega
 
 open Classical in
-/-- **Macro-tree pool counting bound**: for a fixed `T : PosFormula K` and `1 ≤ b`, fewer than
-`2 ^ (3 * R + 1)` Boolean functions `f : BooleanFunction b` can be written as
-`T.eval (fun i => g_i x)` with `∑ i : Fin K, (b + 1) ^ totalDegree (bitVal ℝ ∘ g_i) ≤ R`. -/
-theorem card_filter_macroTree_degree_le_lt {b K R : ℕ} (hb : 1 ≤ b) (T : PosFormula K) :
+/-- **Macro-tree pool counting bound**: for a fixed combiner `Φ : BooleanFunction K` and any
+`b : ℕ`, fewer than `2 ^ (3 * R + 1)` Boolean functions `f : BooleanFunction b` can be written as
+`Φ (fun i => g_i x)` with `∑ i : Fin K, (b + 1) ^ totalDegree (bitVal ℝ ∘ g_i) ≤ R`. -/
+theorem card_filter_macroTree_degree_le_lt {b K R : ℕ} (Φ : BooleanFunction K) :
     #{f : BooleanFunction b | ∃ g : Fin K → BooleanFunction b,
-        (∀ x : BitString b, T.eval (fun i => g i x) = f x) ∧
+        (∀ x : BitString b, Φ (fun i => g i x) = f x) ∧
         ∑ i : Fin K, (b + 1) ^ totalDegree (fun x => bitVal ℝ (g i x)) ≤ R} < 2 ^ (3 * R + 1) := by
   set P : Finset (BooleanFunction b) := {f : BooleanFunction b | ∃ g : Fin K → BooleanFunction b,
-      (∀ x : BitString b, T.eval (fun i => g i x) = f x) ∧
+      (∀ x : BitString b, Φ (fun i => g i x) = f x) ∧
       ∑ i : Fin K, (b + 1) ^ totalDegree (fun x => bitVal ℝ (g i x)) ≤ R}
   have hP : ∀ f ∈ P, ∃ g : Fin K → BooleanFunction b,
-      (∀ x : BitString b, T.eval (fun i => g i x) = f x) ∧
+      (∀ x : BitString b, Φ (fun i => g i x) = f x) ∧
       ∑ i : Fin K, (b + 1) ^ totalDegree (fun x => bitVal ℝ (g i x)) ≤ R :=
     fun f hf => (mem_filter.1 hf).2
   choose! g hg_eval hg_deg using hP
   let codeOf (h : BooleanFunction b) : List Bool :=
     ((List.finRange K).map (g h)).flatMap encodeLowDeg
   have hcode_len (h : BooleanFunction b) (hh : h ∈ P) : (codeOf h).length ≤ 3 * R := by
-    have h1 := encodeLowDegList_length_le hb ((List.finRange K).map (g h))
+    have h1 := encodeLowDegList_length_le ((List.finRange K).map (g h))
     have h2 :
         (((List.finRange K).map (g h)).map
             fun f => 3 * (b + 1) ^ totalDegree (fun x => bitVal ℝ (f x))).sum =
@@ -2012,15 +2018,14 @@ theorem card_filter_macroTree_degree_le_lt {b K R : ℕ} (hb : 1 ≤ b) (T : Pos
   rw [Fintype.card_coe] at hcard
   exact lt_of_le_of_lt hcard (card_sigma_fin_bool_lt (3 * R))
 
-private theorem two_pow_le_three_mul_of_macroTree_degree_bound {b K R : ℕ} (hb : 1 ≤ b)
-    (T : PosFormula K)
+private theorem two_pow_le_three_mul_of_macroTree_degree_bound {b K R : ℕ} (Φ : BooleanFunction K)
     (hcover : ∀ h : BooleanFunction b,
       ∃ g : Fin K → BooleanFunction b,
-        (∀ x : BitString b, T.eval (fun i => g i x) = h x) ∧
+        (∀ x : BitString b, Φ (fun i => g i x) = h x) ∧
         ∑ i : Fin K, (b + 1) ^ totalDegree (fun x => bitVal ℝ (g i x)) ≤ R) :
     2 ^ b ≤ 3 * R := by
   classical
-  have hlt := card_filter_macroTree_degree_le_lt (R := R) hb T
+  have hlt := card_filter_macroTree_degree_le_lt (b := b) (R := R) Φ
   rw [filter_true_of_mem fun h _ => hcover h, card_univ] at hlt
   have hcard_bf : Fintype.card (BooleanFunction b) = 2 ^ (2 ^ b) := by
     change Fintype.card ((Fin b → Bool) → Bool) = 2 ^ (2 ^ b)
@@ -2029,12 +2034,14 @@ private theorem two_pow_le_three_mul_of_macroTree_degree_bound {b K R : ℕ} (hb
   have hlt_exp : 2 ^ b < 3 * R + 1 := (Nat.pow_lt_pow_iff_right one_lt_two).1 hlt
   omega
 
-/-- **Finite `(b, m, s)` Tal–Andreev lower bound**: for every `1 ≤ b`, `1 ≤ m`, and `1 ≤ s`
-satisfying `640 * (Nat.sqrt (2 * s) + 1) * (b + 1) / m ≤ 1 / 2`,
+/-- **Finite `(b, m, s)` Tal–Andreev lower bound**: for every `b s : ℕ` and `1 ≤ m` satisfying
+`640 * (Nat.sqrt (2 * s) + 1) * (b + 1) / m ≤ 1 / 2`,
 `s * 2 ^ b ≤ 36 * formulaSize (andreev b m) + 12 * s`. -/
-theorem andreev_mul_le_formulaSize {b m s : ℕ} (hb : 1 ≤ b) (hm : 1 ≤ m) (hs : 1 ≤ s)
+theorem andreev_mul_le_formulaSize {b m s : ℕ} (hm : 1 ≤ m)
     (hsmall : (640 * ((Nat.sqrt (2 * s) + 1 : ℕ) : ℝ) * ((b + 1 : ℕ) : ℝ)) / (m : ℝ) ≤ 1 / 2) :
     s * 2 ^ b ≤ 36 * formulaSize (andreev b m) + 12 * s := by
+  rcases Nat.eq_zero_or_pos s with rfl | hs
+  · simp
   obtain ⟨F₀, hF₀comp, hF₀L⟩ := exists_computes_leafSize_eq (andreev b m)
   let F : DMFormula (2 ^ b + b * m) := DMFormula.ofFormula F₀
   have hFeval (w : BitString (2 ^ b + b * m)) : F.eval w = andreev b m w :=
@@ -2057,36 +2064,11 @@ theorem andreev_mul_le_formulaSize {b m s : ℕ} (hb : 1 ≤ b) (hm : 1 ≤ m) (
       exact andreev_append_blockEmbed h t z x
     · exact (Finset.sum_le_sum fun i _ =>
         Nat.pow_le_pow_right (by omega) (totalDegree_comp_blockEmbed_le (G i) t z)).trans hz_nat
-  have h2b := two_pow_le_three_mul_of_macroTree_degree_bound hb T hcover
+  have h2b := two_pow_le_three_mul_of_macroTree_degree_bound T.eval hcover
   have hmul : s * 2 ^ b ≤ 12 * (s * K) := by
     have : s * 2 ^ b ≤ s * (3 * (4 * K)) := Nat.mul_le_mul_left s h2b
     nlinarith
   nlinarith
-
-private theorem exists_mul_add_one_sq_le_two_pow (A : ℕ) :
-    ∃ B : ℕ, ∀ b : ℕ, B ≤ b → A * (b + 1) ^ 2 ≤ 2 ^ b := by
-  have hcub (d : ℕ) : (d + 12) ^ 3 ≤ 2 ^ (d + 11) := by
-    induction d with
-    | zero => decide
-    | succ d ih =>
-      have hstep : (d + 1 + 12) ^ 3 ≤ 2 * (d + 12) ^ 3 := by
-        calc (d + 1 + 12) ^ 3
-            = d ^ 3 + 39 * d ^ 2 + 507 * d + 2197 := by ring
-          _ ≤ 2 * d ^ 3 + 72 * d ^ 2 + 864 * d + 3456 := by omega
-          _ = 2 * (d + 12) ^ 3 := by ring
-      calc (d + 1 + 12) ^ 3 ≤ 2 * (d + 12) ^ 3 := hstep
-        _ ≤ 2 * 2 ^ (d + 11) := Nat.mul_le_mul_left 2 ih
-        _ = 2 ^ (d + 1 + 11) := by ring
-  refine ⟨max 11 A, fun b hb => ?_⟩
-  have hb11 : 11 ≤ b := le_trans (le_max_left _ _) hb
-  have hbA : A ≤ b + 1 := by
-    have := le_trans (le_max_right _ _) hb
-    omega
-  have h1 : A * (b + 1) ^ 2 ≤ (b + 1) ^ 3 :=
-    (Nat.mul_le_mul_right _ hbA).trans_eq (by ring)
-  have h2 := hcub (b - 11)
-  rw [show b - 11 + 12 = b + 1 by omega, show b - 11 + 11 = b by omega] at h2
-  exact h1.trans h2
 
 private theorem two_pow_le_two_mul_mul_two_pow_div {b : ℕ} (hb : 1 ≤ b) (hm : 1 ≤ 2 ^ b / b) :
     2 ^ b ≤ 2 * b * (2 ^ b / b) := by
@@ -2156,9 +2138,7 @@ private theorem andreev_div_param_step {b : ℕ} (hb5 : 5 ≤ b)
       exact Nat.le_of_mul_le_mul_left hmul (by omega)
     exact (Nat.le_div_iff_mul_le hDpos).2 (by linarith)
   set t : ℕ := q - 1
-  have ht3 : 3 ≤ t := by omega
   set s : ℕ := t ^ 2 / 2
-  have hs1 : 1 ≤ s := (Nat.le_div_iff_mul_le (by norm_num)).2 (by nlinarith)
   have hsqrt_le : Nat.sqrt (2 * s) + 1 ≤ q := by
     have h2s : 2 * s ≤ t * t := by
       have hdiv : 2 * s ≤ t ^ 2 := Nat.mul_div_le (t ^ 2) 2
@@ -2177,7 +2157,7 @@ private theorem andreev_div_param_step {b : ℕ} (hb5 : 5 ≤ b)
       exact_mod_cast hnat
     rw [div_le_iff₀ (by positivity : (0 : ℝ) < m)]
     linarith
-  have hstep := andreev_mul_le_formulaSize (by omega) hm1 hs1 hsmall
+  have hstep := andreev_mul_le_formulaSize hm1 hsmall
   have h2b_ge24 : 24 ≤ 2 ^ b := (show 24 ≤ 2 ^ 5 by decide).trans
     (Nat.pow_le_pow_right (by norm_num) hb5)
   have hs2b_le : s * 2 ^ b ≤ 72 * formulaSize (andreev b m) := by
@@ -2232,7 +2212,8 @@ theorem formulaSize_andreev_div_ge_pow_three_div_log_pow_four :
       c * ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ^ 3 /
           Real.log ((2 ^ b + b * (2 ^ b / b) : ℕ) : ℝ) ^ 4 ≤
         (formulaSize (andreev b (2 ^ b / b)) : ℝ) := by
-  obtain ⟨B₁, hB₁⟩ := exists_mul_add_one_sq_le_two_pow 10240
+  obtain ⟨B₁, hB₁⟩ := Filter.eventually_atTop.mp
+    (Nat.eventually_mul_add_one_pow_le_pow 10240 2 one_lt_two)
   let c₁ : ℝ := 1 / (216 * (20480 : ℝ) ^ 2)
   have hc₁ : 0 < c₁ := by positivity
   refine ⟨c₁ * Real.log 2 ^ 4 / 8, by positivity, max 5 B₁, fun b hb => ?_⟩
