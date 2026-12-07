@@ -18,9 +18,9 @@ generic minimum-order checker `Cslib.LinearAlgebra.minOrderCheck`. The bands are
 magnitude targets** of TI's TIDA-060021 board, TIDUEH7B Table 1 (p. 2): a pass band up to
 `1.04 MHz` with ripple below `1 dB`, and `40 dB` of attenuation from `4.53 MHz` on, both relative
 to a reference level of the transfer function itself. Every statement below is about **every**
-real-rational transfer function `H = P / Q` with `deg Q ≤ 2`, whatever its poles (stable or not)
-and whatever circuit realizes it. No bound on `deg P` is assumed: meeting the bands forces
-`deg P ≤ deg Q` (`Complex.MeetsGainSpec.natDegree_le`).
+pair of real polynomials `P, Q` with `deg Q ≤ 2` and `Q (i ω) ≠ 0` on both bands, whatever its
+other poles (stable or not) and whatever circuit realizes it. No bound on `deg P` is assumed:
+meeting the bands forces `deg P ≤ deg Q` (`Complex.MeetsGainSpec.natDegree_le`).
 
 Table 1 lists more for the fourth-order board than these bands: an absolute gain of `40 dB` and
 an input impedance of `412 ohms`. They are outside the claim, as in
@@ -32,34 +32,50 @@ say nothing about the minimum order for the full board specification.
 The table does not say relative to which level the ripple and the attenuation are measured (the
 readings of `CslibFrontierTests.TIDA060021Board`). The squared gain is
 `G ω = ‖P (i ω)‖ ^ 2 / ‖Q (i ω)‖ ^ 2` at the angular frequency `ω`, in rad/s; the passband is
-`[0, 2π · 1.04 MHz]` and the stopband `[2π · 4.53 MHz, ∞)`, and `H` has no pole on either band.
+`[0, 2π · 1.04 MHz]` and the stopband `[2π · 4.53 MHz, ∞)`. As in
+`Cslib.LinearAlgebra.LowPassSpec.Satisfies`, the condition `Q (i ω) ≠ 0` on both bands is on the
+given pair, not on the reduced fraction: `X / X` is excluded although its reduced form `1` has no
+pole at DC.
 
 * `not_meets_ripple_reading`: for no reference level `c > 0` does `G` stay in
   `[c / 10 ^ (1 / 10), c]` on the passband and at most `c / 10 ^ 4` on the stopband. With `c` the
   passband maximum this is the ripple read relative to the passband maximum.
 * `not_meets_dc_reading`: `G` cannot stay within `1 dB` of the DC gain `G 0 > 0` (above or below)
-  on the passband and `40 dB` below it on the stopband. This reading implies the previous one with
-  a ripple of `2 dB` about the level `c = 10 ^ (1 / 10) · G 0` (the proof's edge case 7 in #10482),
-  and the check is made for that `2 dB` specification.
-* `not_meets_halfPower_reading`: `1.04 MHz` read as a half-power cutoff, `c / 2 ≤ G ≤ c` on the
-  passband, with the stopband as above. The check is made for a ripple of `3.02 dB`, which is
-  weaker than half power since `2 ≤ 10 ^ (3.02 / 10)`.
+  on the passband and `40 dB` below it on the stopband. The proof relaxes this reading to a ripple
+  of `2 dB` about the level `c = 10 ^ (1 / 10) · G 0` (the proof's edge case 7 in #10482), which
+  also widens the stopband bound from `G 0 / 10 ^ 4` to `c / 10 ^ 4`, and the check is made for
+  that relaxed `2 dB` specification. A filter meeting the relaxation need not meet the DC reading.
+* `not_meets_halfPower_reading`: `1.04 MHz` read as a lower bound on the half-power frequency,
+  `c / 2 ≤ G ≤ c` on the passband, with the stopband as above. This does not place the half-power
+  crossing at `1.04 MHz`. The check is made for a ripple of `3.02 dB`, a relaxation since
+  `2 ≤ 10 ^ (3.02 / 10)`.
 
 The checks use the rational bands `[0, 6534511]` and `[28462833, ∞)` in rad/s, inside
 `[0, 2π · 1.04 MHz]` and `[2π · 4.53 MHz, ∞)` since `3.141592 < π < 3.141593`; a specification on
 smaller bands is weaker (`Complex.MeetsGainSpec.mono`).
 
-## The numbers, and why TI's design has order 4
+## Order 3 is attained, and why TI's design has order 4
+
+Order 3 is attained in each of the three readings by one explicit design, certified by kernel
+checks in `CslibFrontierTests.TIDA060021Order3` (#11064):
+`CslibFrontierTests.TIDA060021Order3.meets_ripple_reading`, `meets_dc_reading` and
+`meets_halfPower_reading` there state the readings above for the magnitude of its gain, in Hz, the
+last one again as a lower bound on the half-power frequency. With the results here, the minimum
+order for the normalized magnitude bands is exactly `3` in each reading, and the order `4` of TI's
+board (two MFB stages; ten states with the op-amp macromodel of
+`CslibFrontierTests.TIDA060021Board`) is not forced by those bands. TI gives its own reasons: two
+cascaded MFB stages for `40 dB` of gain without inverting the input (TIDUEH7B §1, p. 2) and a
+`0.05°` equiripple linear-phase response, between Bessel and Butterworth (§2.2.2, p. 4).
+
+## The numbers
 
 With `k = 1.04 / 4.53` and `A ^ 2 = 10 ^ 4`, the sharp elliptic lower bound on the order is
-`N = 2.344` (1 dB), `2.201` (2 dB) and `2.106` (half power). These values are untrusted numerics,
-not used by any proof. Since `N < 3` in every reading, an order-3 elliptic filter meets the
-specification: one is certified in #11064 (`CslibFrontierTests/TIDA060021Order3.lean`). So the
-minimum order for the normalized magnitude bands is exactly `3`, and the order `4` of TI's board
-(two MFB stages; ten states with the op-amp macromodel of `CslibFrontierTests.TIDA060021Board`) is
-not forced by those bands. TI gives its own reasons: two cascaded MFB stages for `40 dB` of gain
-without inverting the input (TIDUEH7B §1, p. 2) and a `0.05°` equiripple linear-phase response,
-between Bessel and Butterworth (§2.2.2, p. 4).
+`N = 2.344` for the `1 dB` specification checked for the ripple reading, `2.201` for the relaxed
+`2 dB` specification checked for the DC reading, and `2.106` for the relaxed `3.02 dB`
+specification checked for the half-power reading. These values are untrusted numerics, not used
+by any proof. They bound the order of the specifications that are checked; for the two relaxed
+ones they say nothing about attainment of the original reading, which rests on the order-3
+certificate above.
 
 ## The certificates
 
@@ -70,9 +86,9 @@ bounds on the order are `semi / (2 ^ (n + m) circ)`:
 
 | reading | `(n, m)` | certified bound | sharp `N` |
 |---|---|---|---|
-| 1 dB | `(4, 2)` | `2.112` | `2.344` |
-| 2 dB | `(5, 2)` | `2.060` | `2.201` |
-| 3.02 dB | `(6, 3)` | `2.036` | `2.106` |
+| 1 dB (ripple) | `(4, 2)` | `2.112` | `2.344` |
+| 2 dB (relaxed DC) | `(5, 2)` | `2.060` | `2.201` |
+| 3.02 dB (relaxed half power) | `(6, 3)` | `2.036` | `2.106` |
 
 ## Kernel cost (`decide +kernel`, one thread)
 
@@ -217,7 +233,8 @@ theorem not_meets_dc_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) (h0 : 0 < g
 
 /-- **The half-power reading.** No real-rational filter `P / Q` with `deg Q ≤ 2` has its squared
 gain in `[c / 2, c]` on `[0, 2π · 1.04 MHz]` and at most `c / 10 ^ 4` on `[2π · 4.53 MHz, ∞)`, for
-any reference level `c > 0`. -/
+any reference level `c > 0`. This is `1.04 MHz` read as a lower bound on the half-power
+frequency. -/
 theorem not_meets_halfPower_reading {P Q : ℝ[X]} (hQ : Q.natDegree ≤ 2) {c : ℝ} (hc : 0 < c) :
     ¬ MeetsGainSpec P Q (2 * π * 1040000) (2 * π * 4530000) 2 (10 ^ 4) c := by
   intro h

@@ -17,10 +17,13 @@ A **low-pass specification** (`Cslib.LinearAlgebra.LowPassSpec`) gives, as ratio
 edge `ω_p`, a stopband edge `ω_s` (both angular frequencies, in the unit of the transfer function's
 variable), a passband ripple `r` and a stopband attenuation `a` in decibels. A real-rational
 transfer function `P / Q` **satisfies** it (`Cslib.LinearAlgebra.LowPassSpec.Satisfies`) if, for
-some reference level `c > 0`, its squared gain `G` has no pole on either band, lies in
+some reference level `c > 0`, `Q (i ω) ≠ 0` on both bands and its squared gain `G` lies in
 `[c / 10 ^ (r / 10), c]` on `[0, ω_p]` and is at most `c / 10 ^ (a / 10)` on `[ω_s, ∞)`
 (`Complex.MeetsGainSpec`). The reference level is existential, so a specification read relative to
-the passband maximum and one read relative to any other level are both covered.
+the passband maximum and one read relative to any other level are both covered. The condition
+`Q (i ω) ≠ 0` is on the given pair `P, Q`, not on the reduced fraction: `X / X`, whose
+singularity at DC is removable, satisfies no specification with `0 ≤ ω_p`, although its reduced
+form `1` has no pole there. Cancel common factors before applying it.
 
 **The checker.** `Cslib.LinearAlgebra.minOrderCheck spec n cert` is a Boolean function of rational
 data. It checks two rational enclosures of the decibel levels, `10 ^ (r / 10) ≤ 1 + e2` and
@@ -75,9 +78,11 @@ structure LowPassSpec where
   atten : ℚ
 deriving Repr
 
-/-- `P / Q` **satisfies** the low-pass specification if, for some reference level `c > 0`, it has
-no pole on either band, its squared gain lies in `[c / 10 ^ (ripple / 10), c]` on the passband and
-is at most `c / 10 ^ (atten / 10)` on the stopband. -/
+/-- `P / Q` **satisfies** the low-pass specification if, for some reference level `c > 0`,
+`Q (i ω) ≠ 0` at every `ω` of both bands, its squared gain lies in `[c / 10 ^ (ripple / 10), c]` on
+the passband and is at most `c / 10 ^ (atten / 10)` on the stopband. The condition is on the given
+pair `P, Q`: a quotient with a common factor vanishing on a band, such as `X / X` at DC, does not
+satisfy it, even when the reduced fraction has no pole there. -/
 @[expose] def LowPassSpec.Satisfies (spec : LowPassSpec) (P Q : ℝ[X]) : Prop :=
   ∃ c > 0, MeetsGainSpec P Q spec.passEdge spec.stopEdge (10 ^ ((spec.ripple : ℝ) / 10))
     (10 ^ ((spec.atten : ℝ) / 10)) c
