@@ -12,13 +12,11 @@ public import CslibFrontier.DataStructure.Dictionary.Dynamic.Spec
 public import CslibFrontier.DataStructure.Dictionary.FeistelQuotient
 public import CslibFrontier.DataStructure.Dictionary.SuccinctWhpParams
 public import CslibFrontier.DataStructure.HashFamily.WordRAM.BitPackedDoubleTabulation
-public import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Foundations.Data.Finset.Expect
-import CslibFrontier.Probability.PMF.Uniform
+import CslibFrontier.Probability.KWiseIndependent.VarianceTail
 import CslibFrontier.Probability.PMF.UniformBound
 import Mathlib.Algebra.BigOperators.Field
 import Mathlib.Algebra.Order.BigOperators.Expect
-import Mathlib.Tactic.FieldSimp
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Positivity
 import Mathlib.Tactic.Ring
@@ -271,13 +269,6 @@ theorem card_dom_le_of_validHistory {U V n_max : ℕ} {s₀ : State U}
 /-- Trailing `≤ windowLenWhp n_max` operations of `ops`. -/
 @[expose] def windowSuffix (U n_max : ℕ) (ops : List (Dynamic.Op U)) : List (Dynamic.Op U) :=
   ops.drop (ops.length - windowLenWhp n_max)
-
-private theorem spec_run_window_eq (U V n_max : ℕ) (ops : List (Dynamic.Op U)) :
-    ((Dynamic.spec U V n_max).run (windowStartState U n_max ops) (windowSuffix U n_max ops)).1 =
-      ((Dynamic.spec U V n_max).run (Dictionary.empty U) ops).1 := by
-  unfold windowStartState windowSuffix
-  rw [spec_run_fst_irrel (V₁ := 0) (n₁ := 0) (V₂ := V) (n₂ := n_max) (Dictionary.empty U),
-    ← spec_run_fst_append, List.take_append_drop]
 
 private theorem length_windowSuffix_le (U n_max : ℕ) (ops : List (Dynamic.Op U)) :
     (windowSuffix U n_max ops).length ≤ windowLenWhp n_max := by

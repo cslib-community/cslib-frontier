@@ -265,4 +265,16 @@ example {α : Type} {enc : α ↪ List Bool} {f : α → Logic.PL.QBF ℕ}
     ⟨_, hcomp, fun a => hA (f a)⟩,
     ⟨g, hg, hSAT⟩⟩
 
+/-- `TQBF` frame and state encodings match the former right-nested tuple encodings. -/
+example (f : TQBF.Frame) :
+    TQBF.encFrame f =
+      encProd TQBF.encToken (encProd (encSilentOption encBool) (encList TQBF.encToken))
+        (f.token, f.first, f.rest) := rfl
+
+example (s : TQBF.State) :
+    TQBF.encState s =
+      encProd (encList TQBF.encToken)
+        (encProd (encList TQBF.encFrame) (encProd (encSilentOption encBool) encBool))
+        (s.input, s.stack, s.value, s.ok) := rfl
+
 end CslibFrontierTests.ResourceBoundsPlain

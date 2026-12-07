@@ -17,6 +17,7 @@ import tender_report as tr  # noqa: E402
 from test_gh_records import OLD, REPO, T0, fake_github, permission, stamp  # noqa: E402
 
 NOW = T0 + timedelta(hours=24)
+MAIN_REF = f"repos/{REPO}/git/ref/heads/main"
 
 
 def sha(number: int) -> str:
@@ -61,7 +62,8 @@ def runs(conclusion: str | None = "success", status: str = "completed", app: int
 
 def routes(pulls: list[dict], timelines: dict[int, list[dict]], checks: dict[int, dict] = {},
            mergeable: dict[int, object] = {}, extra: dict | None = None) -> dict:
-    found = {f"repos/{REPO}/pulls?state=open&per_page=100": pulls}
+    found = {f"repos/{REPO}/pulls?state=open&per_page=100": pulls,
+             MAIN_REF: {"object": {"sha": sha(9000)}}}
     for number, events in timelines.items():
         found[f"repos/{REPO}/issues/{number}/timeline?per_page=100"] = events
     for number, value in checks.items():
@@ -510,6 +512,49 @@ class CheckStateTests(unittest.TestCase):
         self.assertEqual(tr.ci_state([run, rerun]), ("pending", []))
         failed = {**run, "conclusion": "cancelled", "started_at": stamp(5)}
         self.assertEqual(tr.ci_state([run, failed]), ("failure", ["ci-checks"]))
+
+
+class PinCheckTests(unittest.TestCase):
+    def test_old_passing_lean_jobs_are_compared_to_live_main(self):
+        entry = pr(1)
+        entry["base"]["sha"] = OLD
+        endpoint = (f"repos/{REPO}/commits/{sha(1)}/check-runs?check_name=lean-checks"
+                    "&filter=all&per_page=100")
+        old = {**runs()["check_runs"][0], "name": "lean-checks"}
+        cases = {
+            "old": ([old], True),
+            "skipped": ([{**old, "conclusion": "skipped"}], False),
+            "wrong app": ([{**old, "app": {"id": 1}}], False),
+            "pending rerun": ([old, {**old, "status": "queued", "started_at": None}], False),
+            "fresh": ([old, {**old, "started_at": stamp(4)}], False),
+            "missing timestamp": ([{**old, "started_at": None}], False),
+            "no Lean check": ([], False),
+        }
+        for case, (jobs, advisory) in cases.items():
+            with self.subTest(case=case):
+                gh = fake_github(routes([entry], {1: [approve(1)]}, checks={1: runs()},
+                                        mergeable={1: {"mergeable": True}},
+                                        extra={endpoint: {"check_runs": jobs}}))
+                with mock.patch.object(tr, "latest_pin_change",
+                                       return_value=(sha(8000), gr.parse_time(stamp(3)))) as pin:
+                    report = tr.build_report(gh, NOW)
+                    pin.assert_called_once_with(sha(9000))
+                if advisory:
+                    self.assertEqual(report["ready"], [])
+                    self.assertIn("Verify a build on the current pins", tr.render(report))
+                    self.assertIn("queue_pr.py", report["needs_check"][0]["command"])
+                else:
+                    self.assertEqual(report["needs_check"], [])
+                    self.assertEqual([e["number"] for e in report["ready"]], [1])
+
+    def test_unavailable_base_history_does_not_query_lean_checks(self):
+        entry = pr(1)
+        entry["base"]["sha"] = OLD
+        gh = fake_github(routes([entry], {1: [approve(1)]}, checks={1: runs()},
+                                mergeable={1: {"mergeable": True}}))
+        with mock.patch.object(tr, "latest_pin_change", return_value=None):
+            report = tr.build_report(gh, NOW)
+        self.assertEqual([e["number"] for e in report["ready"]], [1])
 
 
 class ImprovementShareTests(unittest.TestCase):
