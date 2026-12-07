@@ -46,6 +46,8 @@ witnesses:
   The first-win observer skips the replay and retains the first of two winning slots.
   The fixed-slot reduction rejects a fresh invalid tag and credits the cross-slot replay only
   when the challenger serves the winning slot.
+* **Adversary-chosen key count:** a private coin selects a same-slot replay at one key
+  or a winning cross-slot replay at two keys, giving win probability one half.
 * **PRF MAC instantiation:** `PseudorandomFunction.sufCmaVq_prfMAC`,
   `succProbability_sufCmaVqGame_prfMAC_le`, and `MACScheme.sufCmaVq_iff_sufCma`.
 -/
@@ -53,7 +55,7 @@ witnesses:
 namespace CslibFrontierTests.Crypto.MACVerificationQueries
 
 open Cslib Cslib.Crypto Cslib.Probability Turing.MultiTapeTM
-open scoped NNReal
+open scoped ENNReal NNReal
 
 /-- Always-accepting test MAC scheme (`verify _ _ _ = true`). -/
 private noncomputable def alwaysAcceptMAC : MACScheme where
@@ -299,7 +301,8 @@ example : (vqMacToPrfDistinguisher wrongTagLenVqForger 2 []).IsQueryBounded 0 :=
 
 /-! ### Key-indexed freshness -/
 
-private def replayAtKey (i : Fin 2) : ProbOracleComp (forgeVqSpec (Fin 2 × Unit) Bool) Unit := do
+private def replayAtKey {count : ℕ} (i : Fin (count + 1)) :
+    ProbOracleComp (forgeVqSpec (Fin (count + 1) × Unit) Bool) Unit := do
   let tag ← ProbOracleComp.query (Sum.inl (0, ()))
   let _ ← ProbOracleComp.query (Sum.inr ((i, ()), tag))
   return ()
@@ -320,7 +323,7 @@ example :
         let _ ← ProbOracleComp.query (Sum.inr ((0, ()), false))
         return ())).eval = PMF.pure (some 1) := by
   simp only [multiKeyVqFirstWinExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, firstWinVqOracle, vqOracle, Signer.ofSign,
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordWinningSlots, vqOracle, Signer.ofSign,
     freshPair, runWith_norm, pmf_norm]
 
 example (slot : Fin 2) :
@@ -333,8 +336,52 @@ example (slot : Fin 2) :
             replayAtKey 1))).eval = PMF.pure (decide (slot = 1)) := by
   rw [eval_vqForgeExperiment_multiKeyVqToSingleForgerAt]
   simp only [multiKeyVqSlotExperiment, ProbComp.eval_bind, ProbOracleComp.eval_runState]
-  simp [OracleComp.replicateFin_eq_pi, replayAtKey, slotVqOracle, vqOracle, Signer.ofSign,
-    freshPair, runWith_norm, pmf_norm, eq_comm (a := (1 : Fin 2))]
+  simp [OracleComp.replicateFin_eq_pi, replayAtKey, recordWinningSlots, vqOracle, Signer.ofSign,
+    freshPair, runWith_norm, pmf_norm]
+
+private theorem replayAtKey_weightedBudget {count : ℕ} (slot : Fin (count + 1)) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 3)))
+      (replayAtKey slot) 5 := by
+  let cost : (Fin (count + 1) × Unit) ⊕ ((Fin (count + 1) × Unit) × Bool) → ℕ :=
+    Sum.elim (fun _ => 2) (fun _ => 3)
+  change OracleComp.IsCostBounded (Sum.elim (fun _ => 0) cost) (replayAtKey slot) 5
+  unfold replayAtKey
+  exact (ProbOracleComp.isCostBounded_query (spec := forgeVqSpec (Fin (count + 1) × Unit) Bool)
+    cost (.inl (0, ()))).bind fun tag =>
+      (ProbOracleComp.isCostBounded_query cost (.inr ((slot, ()), tag))).bind fun _ => .pure () 0
+
+example (slot : Fin 2) :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 3)))
+      (multiKeyVqToSingleForger (pure ()) (fun _ _ : Unit => pure true) (fun _ _ tag => tag)
+        (replayAtKey slot)) 5 :=
+  isCostBounded_multiKeyVqToSingleForger _ _ _ (replayAtKey_weightedBudget slot)
+
+private def chooseReplay (coin : Fin 2) : MultiKeyVqSetup Unit Bool :=
+  if coin = 0 then ⟨0, replayAtKey 0⟩ else ⟨1, replayAtKey 1⟩
+
+example :
+    (multiKeyVqForgeExperimentWithSetup (pure ()) (fun _ _ : Unit => pure true)
+      (fun _ _ tag => tag) (chooseReplay <$> ProbComp.unifFin 1)).eval true = (2 : ℝ≥0∞)⁻¹ := by
+  simp only [multiKeyVqForgeExperimentWithSetup, pmf_norm, ProbComp.eval_unifFin]
+  rw [PMF.bind_apply, tsum_fintype, Fin.sum_univ_two]
+  simp only [chooseReplay, multiKeyVqForgeExperiment, vqForgeExperiment, pmf_norm,
+    ProbOracleComp.eval_runState]
+  simp [PMF.uniformOfFintype_apply, OracleComp.replicateFin_eq_pi, replayAtKey, vqOracle,
+    Signer.ofSign, freshPair, runWith_norm, pmf_norm]
+
+example :
+    OracleComp.IsCostBounded (Sum.elim (fun _ => 0) (Sum.elim (fun _ => 2) (fun _ => 3)))
+      (multiKeyVqToSingleForgerWithSetup (pure ()) (fun _ _ : Unit => pure true)
+        (fun _ _ tag => tag) (chooseReplay <$> ProbComp.unifFin 1)) 5 := by
+  apply isCostBounded_multiKeyVqToSingleForgerWithSetup
+  intro choice hchoice
+  rw [ProbComp.eval_map, PMF.mem_support_map_iff] at hchoice
+  obtain ⟨coin, -, rfl⟩ := hchoice
+  by_cases h : coin = 0
+  · rw [show chooseReplay coin = ⟨0, replayAtKey 0⟩ by simp [chooseReplay, h]]
+    exact replayAtKey_weightedBudget (0 : Fin 1)
+  · rw [show chooseReplay coin = ⟨1, replayAtKey 1⟩ by simp [chooseReplay, h]]
+    exact replayAtKey_weightedBudget (1 : Fin 2)
 
 /-! ### Asymptotic client instantiations -/
 
