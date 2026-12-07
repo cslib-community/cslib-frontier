@@ -20,6 +20,8 @@ public import Mathlib.Data.Nat.Log
 import CslibFrontier.Algorithms.Lean.Query.BinarySearch
 import CslibFrontier.Algorithms.Lean.Query.FreeM.LiftM
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
+import CslibFrontier.Foundations.Data.Nat.CeilDiv
+import CslibFrontier.Foundations.Data.Nat.Div
 import CslibFrontier.Tactic.FinsetCard
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Algebra.BigOperators.Fin
@@ -2730,21 +2732,6 @@ private noncomputable def gpThreeWaySearch {n_vars r N M : ℕ} (hr : 1 ≤ r) (
     pureMergeSort (blockSumCmp sortedEntries p q) (blockPairList N s p q)
   gpSearchLoop s hr hN hg U V W sortedBlock strictMode good 0
 
-private lemma ceil_div_le_div_succ {N s : ℕ} (hs : 0 < s) : (N + s - 1) / s ≤ N / s + 1 := by
-  have h2 := Nat.div_le_div_right (c := s) (by omega : N + s - 1 ≤ N + s)
-  rwa [Nat.add_div_right N hs] at h2
-
-private lemma ceil_div_mul_le {N s : ℕ} (hs : 0 < s) : (N + s - 1) / s * s ≤ N + s := by
-  have h1 : s * ((N + s - 1) / s) + (N + s - 1) % s = N + s - 1 := Nat.div_add_mod (N + s - 1) s
-  have h2 : (N + s - 1) / s * s = s * ((N + s - 1) / s) := mul_comm _ _
-  omega
-
-private lemma le_ceil_div_mul {N s : ℕ} (hs : 0 < s) : N ≤ (N + s - 1) / s * s := by
-  have h1 : s * ((N + s - 1) / s) + (N + s - 1) % s = N + s - 1 := Nat.div_add_mod (N + s - 1) s
-  have h2 : (N + s - 1) % s < s := Nat.mod_lt (N + s - 1) hs
-  have h3 : (N + s - 1) / s * s = s * ((N + s - 1) / s) := mul_comm _ _
-  omega
-
 private lemma lt_succ_div_mul {a s : ℕ} (hs : 0 < s) : a < (a / s + 1) * s := by
   have h1 : s * (a / s) + a % s = a := Nat.div_add_mod a s
   have h2 : a % s < s := Nat.mod_lt a hs
@@ -2869,7 +2856,8 @@ private theorem gpThreeWaySearch_spec {n_vars r N M : ℕ} (hr : 1 ≤ r) (hN : 
         M * ((2 * g - 1) * (Nat.log 2 (s * s) + (if strictMode then 3 else 2))) := by
   intro g prog
   have hg : 0 < g := Nat.div_pos (by omega) hs
-  have hNg : N ≤ g * s := le_ceil_div_mul hs
+  have hNg : N ≤ g * s := by
+    simpa only [g, Nat.ceilDiv_eq_add_pred_div] using Nat.le_ceilDiv_mul (a := N) hs
   have hgs_lt : (g - 1) * s < N := by
     have h4 : (g - 1) * s + s = g * s := by
       rw [← Nat.succ_mul, Nat.succ_eq_add_one, Nat.sub_add_cancel hg]
@@ -2987,18 +2975,10 @@ private lemma two_mul_logParam_le {n : ℕ} (hn : 2 ≤ n) : 2 * logParam n ≤ 
         (Nat.log_lt_iff_lt_pow (by decide : 1 < 2) (by omega)).mpr (by omega)
       unfold logParam; omega
 
-private lemma nat_log_le_real_logb {n : ℕ} (hn : 1 ≤ n) :
-    (Nat.log 2 n : ℝ) ≤ Real.logb 2 (n : ℝ) := by
-  have h1 : (2 : ℝ) ^ (Nat.log 2 n : ℕ) ≤ (n : ℝ) := by
-    exact_mod_cast Nat.pow_log_le_self 2 (by omega)
-  have h2 : (1 : ℝ) < 2 := by norm_num
-  have h3 := Real.logb_le_logb_of_le h2 (by positivity) h1
-  rwa [Real.logb_pow, Real.logb_self_eq_one h2, mul_one] at h3
-
 private lemma nat_le_real_logb_of_pow {n k : ℕ} (hpow : 2 ^ k ≤ n + 2) :
     (k : ℝ) ≤ Real.logb 2 ((n + 2 : ℕ) : ℝ) := by
-  have h1 : (Nat.log 2 (n + 2) : ℝ) ≤ Real.logb 2 ((n + 2 : ℕ) : ℝ) :=
-    nat_log_le_real_logb (by omega)
+  have h1 : (Nat.log 2 (n + 2) : ℝ) ≤ Real.logb 2 ((n + 2 : ℕ) : ℝ) := by
+    simpa only [Nat.cast_ofNat] using Real.natLog_le_logb (n + 2) 2
   have h2 : (k : ℝ) ≤ (Nat.log 2 (n + 2) : ℝ) :=
     Nat.cast_le.mpr ((Nat.le_log_iff_pow_le (by decide : 1 < 2) (by omega)).mpr hpow)
   linarith
@@ -3102,7 +3082,8 @@ private lemma sqrt_logParam_le_three_fifths {n : ℕ} (h16 : 16 ≤ n) :
 private lemma sqrt_logParam_le_nine_eighths_logb {n : ℕ} (h16 : 16 ≤ n) :
     Real.sqrt (logParam n : ℝ) ≤ (9 / 8 : ℝ) * Real.sqrt (Real.logb 2 ((n + 2 : ℕ) : ℝ)) := by
   have hlog4 := four_le_real_logb h16
-  have hlog_nat := nat_log_le_real_logb (n := n + 2) (by omega)
+  have hlog_nat : (Nat.log 2 (n + 2) : ℝ) ≤ Real.logb 2 ((n + 2 : ℕ) : ℝ) := by
+    simpa only [Nat.cast_ofNat] using Real.natLog_le_logb (n + 2) 2
   have hLdef : (logParam n : ℝ) = (Nat.log 2 (n + 2) : ℝ) + 1 := by
     unfold logParam; rw [Nat.cast_add, Nat.cast_one]
   have hL_le : (logParam n : ℝ) ≤ (81 / 64 : ℝ) * Real.logb 2 ((n + 2 : ℕ) : ℝ) := by linarith
@@ -3179,7 +3160,8 @@ private lemma gp_large_block_nat {n : ℕ} (h16 : 16 ≤ n) :
   have hs8 : 8 ≤ s := hs_eq ▸ hs_ge8
   have hsq_le : s * s ≤ n * L := hs_eq ▸ Nat.sqrt_le (n * L)
   have hlt_succ : n * L < (s + 1) * (s + 1) := hs_eq ▸ Nat.lt_succ_sqrt (n * L)
-  have hgs_le : g * s ≤ n + s := ceil_div_mul_le (by omega)
+  have hgs_le : g * s ≤ n + s :=
+    (Nat.ceilDiv_eq_add_pred_div n s ▸ Nat.ceilDiv_mul_lt (by omega : 0 < s)).le
   have hm_le : g * (s * (s - 1)) ≤ 2 * n * s := by
     rw [show g * (s * (s - 1)) = (g * s) * (s - 1) by ring]
     calc (g * s) * (s - 1) ≤ (n + s) * s := Nat.mul_le_mul hgs_le (by omega)
@@ -3200,7 +3182,10 @@ private lemma gp_large_block_nat {n : ℕ} (h16 : 16 ≤ n) :
     lt_of_le_of_lt (Nat.log_mono_right (b := 2) hsq_le) (nat_log_mul_logParam_lt (by omega))
   have hlog_s_lt : Nat.log 2 s < L :=
     (Nat.log_lt_iff_lt_pow (by decide : 1 < 2) (by omega)).mpr (by omega)
-  exact ⟨hs8, by omega, hsq_le, hlt_succ, ceil_div_le_div_succ (by omega), hm_le, hclog_m,
+  have hg_le : g ≤ n / s + 1 := by
+    rw [show g = (n + s - 1) / s from rfl, Nat.add_sub_one_div_eq_ite (by omega : 0 < s)]
+    split_ifs <;> omega
+  exact ⟨hs8, by omega, hsq_le, hlt_succ, hg_le, hm_le, hclog_m,
     hlog_ss_lt, hlog_s_lt⟩
 
 /-- Shared large-`n` block-term bound: for `n ≥ 16`, `s = gpBlockSize n`, `g = (n + s - 1) / s`,
@@ -4421,7 +4406,8 @@ private lemma clog_gpBlock_le {R n : ℕ} (hR : 1 ≤ R) (hRn : R ≤ n) :
   intro s g
   have hs_le_R : s ≤ R := min_le_left _ _
   have hs_pos : 1 ≤ s := le_min hR (le_max_left 1 _)
-  have hgs_le : g * s ≤ R + s := ceil_div_mul_le hs_pos
+  have hgs_le : g * s ≤ R + s :=
+    (Nat.ceilDiv_eq_add_pred_div R s ▸ Nat.ceilDiv_mul_lt hs_pos).le
   have hmR : g * (s * (s - 1)) ≤ 2 * n * n := by
     rw [show g * (s * (s - 1)) = (g * s) * (s - 1) by ring]
     calc (g * s) * (s - 1) ≤ (R + s) * s := Nat.mul_le_mul hgs_le (by omega)
@@ -4731,7 +4717,10 @@ private noncomputable def convSearchCore {n_vars n : ℕ} (hn : 0 < n)
   have hs : 1 ≤ s := le_min hn (le_max_left 1 _)
   let g := (n + s - 1) / s
   have hg : ∀ k < n, k / s < g := fun k hk =>
-    Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact lt_of_lt_of_le hk (le_ceil_div_mul hs))
+    Nat.div_lt_of_lt_mul (by
+      rw [mul_comm]
+      exact lt_of_lt_of_le hk
+        (by simpa only [g, Nat.ceilDiv_eq_add_pred_div] using Nat.le_ceilDiv_mul (a := n) hs))
   let fD := diffForms g s hn U V
   let sortedD ← fredmanSort fD (realizableLexPerms ℝ fD)
   let sortedEntries := sortedD.map fun idx => (diffEntries g s)[idx.val]
@@ -4995,7 +4984,10 @@ private lemma convSearchCore_spec {n_vars n : ℕ} (hn : 0 < n)
   intro s g
   have hs : 1 ≤ s := le_min hn (le_max_left 1 _)
   have hg : ∀ k < n, k / s < g := fun k hk =>
-    Nat.div_lt_of_lt_mul (by rw [mul_comm]; exact lt_of_lt_of_le hk (le_ceil_div_mul hs))
+    Nat.div_lt_of_lt_mul (by
+      rw [mul_comm]
+      exact lt_of_lt_of_le hk
+        (by simpa only [g, Nat.ceilDiv_eq_add_pred_div] using Nat.le_ceilDiv_mul (a := n) hs))
   set fD := diffForms g s hn U V
   obtain ⟨hD_pw, hD_perm, hD_q⟩ := fredmanSort_diffForms_spec g s hn U V S_UV hU_supp hV_supp x
   set sortedD := (fredmanSort fD (realizableLexPerms ℝ fD)).eval (honestLinearOracle x)
@@ -5811,7 +5803,9 @@ private lemma oddKSum_stair_real_le {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
     have hs_lower : (2 / 3 : ℝ) * Real.sqrt ((n : ℝ) * (L : ℝ)) ≤ (s : ℝ) := by
       have hs2' : (2 : ℝ) ≤ (s : ℝ) := Nat.cast_le.mpr hs2
       linarith only [hs2', hsqrt_lt]
-    have hg_le : g ≤ N / s + 1 := ceil_div_le_div_succ (by omega)
+    have hg_le : g ≤ N / s + 1 := by
+      rw [show g = (N + s - 1) / s from rfl, Nat.add_sub_one_div_eq_ite (by omega : 0 < s)]
+      split_ifs <;> omega
     have hnat : n * ((2 * g - 1) * (Nat.log 2 (s * s) + 2)) ≤
         n * (2 * (N / s) + 1) * (2 * L + 1) := by
       have h1 := Nat.mul_le_mul (by omega : 2 * g - 1 ≤ 2 * (N / s) + 1) hlog_ss
@@ -5855,7 +5849,7 @@ private lemma oddKSum_clog_bounds {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
   set g := (N + s - 1) / s
   have hs : 1 ≤ s := le_min hNr (le_max_left 1 _)
   have hs_le_N : s ≤ N := min_le_left _ _
-  have hgs_le : g * s ≤ N + s := ceil_div_mul_le hs
+  have hgs_le : g * s ≤ N + s := (Nat.ceilDiv_eq_add_pred_div N s ▸ Nat.ceilDiv_mul_lt hs).le
   have hm_le : g * (s * (s - 1)) ≤ 2 * N * s := by
     rw [show g * (s * (s - 1)) = (g * s) * (s - 1) by ring]
     calc (g * s) * (s - 1) ≤ (N + s) * s := Nat.mul_le_mul hgs_le (by omega)
@@ -5900,7 +5894,8 @@ private lemma oddKSum_clog_bounds {r n : ℕ} (hr : 1 ≤ r) (hn : 2 ≤ n) :
 private lemma sqrt_logParam_le_five_fourths_logb {n : ℕ} (hn : 2 ≤ n) :
     Real.sqrt (logParam n : ℝ) ≤ (5 / 4 : ℝ) * Real.sqrt (Real.logb 2 ((n + 2 : ℕ) : ℝ)) := by
   have hlog2 := two_le_real_logb hn
-  have hlog_nat := nat_log_le_real_logb (n := n + 2) (by omega)
+  have hlog_nat : (Nat.log 2 (n + 2) : ℝ) ≤ Real.logb 2 ((n + 2 : ℕ) : ℝ) := by
+    simpa only [Nat.cast_ofNat] using Real.natLog_le_logb (n + 2) 2
   have hLdef : (logParam n : ℝ) = (Nat.log 2 (n + 2) : ℝ) + 1 := by
     unfold logParam
     rw [Nat.cast_add, Nat.cast_one]

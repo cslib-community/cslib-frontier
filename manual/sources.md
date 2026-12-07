@@ -3004,6 +3004,7 @@ Vince Grolmusz and Gábor Tardos.
 *A Note on Non-Deterministic Communication Complexity with Few Witnesses*.
 Theory of Computing Systems 36(4), 387–391, 2003. https://doi.org/10.1007/s00224-003-1158-7 ; author-hosted manuscript https://www.renyi.hu/~tardos/fewwitness.pdf . Checked on 2026-12-06 by a non-author agent: the rank and rectangle-cover conventions on manuscript pages 1–2, and Lemma 7 with its inclusion–exclusion proof on page 3.
 The Lean statement uses a supplied indexed cover and extends complex rank to every nontrivial commutative ring, including zero ambiguity.
+The independent source comparison and accepted scope differences are recorded in [PR #11482](https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454079994).
 
 <a id="gronlundpettie2018"></a>
 ## gronlundpettie2018
@@ -3012,7 +3013,6 @@ Allan Grønlund and Seth Pettie.
 "Threesomes, Degenerates, and Love Triangles."
 *Journal of the ACM* 65(4), Article 22, 22:1–22:25, 2018 (bibliography key `GronlundPettie2018`). https://doi.org/10.1145/3185378 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
 Cited in [LinearDecisionTree.lean](../CslibFrontier/Algorithms/Lean/Query/ThreeSum/LinearDecisionTree.lean) for deterministic 4-linear decision trees solving Real/Integer 3SUM and Convolution-3SUM in `O(n^(3/2) √(log₂ (n + 2)))` queries (`realThreeSetSum4Linear`, `realThreeSum4Linear`, `realThreeArrayConv3Sum4Linear`, `realConv3Sum4Linear`), plus the `k`-SUM extensions (`realEvenKSum`, `realOddKSum`).
-The independent source comparison and accepted scope differences are recorded in [PR #11482](https://github.com/cslib-community/cslib-frontier/pull/11482#issuecomment-7454079994).
 
 <a id="grs12"></a>
 ## grs12
@@ -4290,7 +4290,7 @@ Cited as background for `CslibFrontier/GameTheory/Mechanism/PaymentRepair.lean`,
 Michael M. Kostreva.
 "Cycling in Linear Complementarity Problems."
 *Mathematical Programming* 16, 127–130, 1979 (bibliography key `Kostreva1979`). https://doi.org/10.1007/BF01582098 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the block principal pivoting rule (`upperKostrevaBlockRun`), which solves Murty's upper-triangular P-matrix LCP family in exactly `n` iterations (`kostrevaBlockRun_exact`, `kostrevaBlockRule_murty`).
+Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the block principal pivoting rule (`upperKostrevaBlockRun`), which solves Murty's upper-triangular P-matrix LCP family in exactly `n` iterations (`kostrevaBlockRun_exact`).
 
 <a id="koumarkowskyberman1981"></a>
 ## koumarkowskyberman1981
@@ -5214,7 +5214,7 @@ Katta G. Murty.
 "Computational Complexity of Complementary Pivot Methods."
 *Complementarity and Fixed Point Problems*, *Mathematical Programming Study* 7, 61–73, North-Holland, 1978 (bibliography key `Murty1978`).
 Bibliographic metadata checked via secondary/catalog records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the upper-triangular P-matrix LCP family `M(α)` and exponential `2^n - 1` / `2^n` pivot lower bounds for Murty's principal pivoting rules (`murtyRule_murty`, `mostNegativeRule_murty`, `largestIndexRule_murty`) and Lemke's complementary pivot algorithm (`lemkeRun_murty_exact`).
+Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the upper-triangular P-matrix LCP family `M(α)` and exponential `2^n - 1` / `2^n` pivot lower bounds for Murty's principal pivoting rules (`murtyBardRun_exact`, `murtyMostNegativeRun_exact`) and Lemke's complementary pivot algorithm (`lemkeRun_murty_exact`).
 
 <a id="murtykabadi1987"></a>
 ## murtykabadi1987
@@ -6957,7 +6957,7 @@ The page numbers are those of the notes; the printed book was not checked.
 Alan Stickney and Layne Watson.
 "Digraph Models of Bard-Type Algorithms for the Linear Complementarity Problem."
 *Mathematics of Operations Research* 3(4), 322–333, 1978 (bibliography key `StickneyWatson1978`). https://doi.org/10.1287/moor.3.4.322 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the hypercube-digraph / unique-sink-orientation view of Bard-type principal pivoting algorithms on P-matrix LCPs (`murtyUSO_isUSO`).
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for the hypercube-digraph view of Bard-type principal pivoting algorithms on P-matrix LCPs (the module proves the complementary-basis sign formula `murtyBasicVal_gray_neg_iff` without defining a separate USO structure).
 
 <a id="stoerwagner97"></a>
 ## stoerwagner97
@@ -7015,7 +7015,7 @@ Cited (`Sviridenko2004`) in [KnapsackGreedy.lean](../CslibFrontier/Algorithms/Le
 Tibor Szabó and Emo Welzl.
 "Unique Sink Orientations of Cubes."
 *Proceedings of the 42nd IEEE Symposium on Foundations of Computer Science (FOCS 2001)*, 547–555, 2001 (bibliography key `SzaboWelzl2001`). https://doi.org/10.1109/SFCS.2001.959931 . Bibliographic metadata checked via DOI/search records on 2026-12-07 UTC; the full text was not inspected on disk, so no internal theorem or page locator is asserted.
-Cited in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique sink orientations of the `n`-cube and the reflected-Gray P-matrix USO (`murtyUSO_isUSO`).
+Cited as background in [MurtyLemkeTrap.lean](../CslibFrontier/Algorithms/Lean/LCP/MurtyLemkeTrap.lean) for unique sink orientations of the `n`-cube (the module proves the reflected-Gray complementary-basis sign formula `murtyBasicVal_gray_neg_iff` without defining a separate USO structure).
 
 <a id="talagrand2010small"></a>
 ## talagrand2010small

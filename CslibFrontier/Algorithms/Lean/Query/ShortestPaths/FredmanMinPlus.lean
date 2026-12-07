@@ -10,6 +10,7 @@ module
 public import CslibFrontier.Algorithms.Lean.Query.ShortestPaths.SubcubicEquivalences
 public import Cslib.Algorithms.Lean.Query.Sort.LEQuery
 public import Mathlib.Analysis.SpecialFunctions.Pow.Real
+import CslibFrontier.Algorithms.Lean.Query.FreeM.CostHom
 import CslibFrontier.Algorithms.Lean.Query.Sort.Merge.CountBound
 import CslibFrontier.Tactic.LinarithCast
 import Mathlib.Data.List.Perm.Basic
@@ -24,7 +25,7 @@ This module formalizes a mergesort-based `O(n^{2.5} √log n)` comparison-only v
 Fredman (1976) [Fredman1976]—for the `(min, +)` matrix product and all-pairs shortest paths (APSP)
 over `MinTropical (WithTop ℤ)`.
 
-Unlike [Fredman1976, Theorem 1], which uses a non-uniform decision-tree sorting theorem to obtain
+Unlike [Fredman1976], which uses a non-uniform decision-tree sorting theorem to obtain
 `O(n^{5/2})` comparisons and additions in the linear decision tree model, the program here sorts
 each block's difference list explicitly using `List.mergeSortM` in CSLib's comparison-query model
 `FreeM (LEQuery (WithTop ℤ))`, incurring an extra `√(log₂ n)` factor and charging only scalar `≤`
@@ -634,6 +635,22 @@ private lemma countQueries_fredmanMinPlus_nat_le
   refine (Nat.add_le_add_left (Nat.add_le_add_left (Nat.add_le_add hsort (hmin _)) _) _).trans ?_
   omega
 
+private lemma rpow_five_div_two_eq {n : ℕ} (hn : 1 ≤ n) :
+    (n : ℝ) ^ ((5 : ℝ) / 2) = (n : ℝ) ^ 2 * √(n : ℝ) := by
+  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
+  rw [Real.sqrt_eq_rpow, show (n : ℝ) ^ 2 = (n : ℝ) ^ (2 : ℝ) by norm_cast,
+    ← Real.rpow_add hn_pos]
+  congr 1; norm_num
+
+private lemma sq_le_rpow_five_div_two_mul_sqrt {n L : ℕ} (hn : 1 ≤ n) (hL : 1 ≤ L) :
+    (n : ℝ) ^ 2 ≤ (n : ℝ) ^ ((5 : ℝ) / 2) * √(L : ℝ) := by
+  rw [rpow_five_div_two_eq hn]
+  have hsqrtn1 : (1 : ℝ) ≤ √(n : ℝ) := by
+    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (by exact_mod_cast hn : (1 : ℝ) ≤ n)
+  have hsqrtL1 : (1 : ℝ) ≤ √(L : ℝ) := by
+    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (by exact_mod_cast hL : (1 : ℝ) ≤ L)
+  nlinarith [mul_le_mul hsqrtn1 hsqrtL1 zero_le_one (by positivity)]
+
 /-- Real-valued block-balance bound for `n ≥ 1` turning `countQueries_fredmanMinPlus_nat_le` into
 `12 * n ^ (5 / 2) * √(⌈log₂ (2 n)⌉ + 1)`. -/
 private lemma fredmanMinPlus_real_balance {n : ℕ} (hn : 1 ≤ n) :
@@ -648,18 +665,11 @@ private lemma fredmanMinPlus_real_balance {n : ℕ} (hn : 1 ≤ n) :
   set L := Nat.clog 2 (2 * n) + 1
   have hd_pos : 1 ≤ d := fredmanBlockSize_pos n
   have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hpow52 : (n : ℝ) ^ ((5 : ℝ) / 2) = (n : ℝ) ^ 2 * √(n : ℝ) := by
-    rw [Real.sqrt_eq_rpow, show (n : ℝ) ^ 2 = (n : ℝ) ^ (2 : ℝ) by norm_cast,
-      ← Real.rpow_add hn_pos]
-    congr 1; norm_num
-  rw [hpow52]
-  have hsqrtL1 : (1 : ℝ) ≤ √(L : ℝ) := by
-    simpa only [Real.sqrt_one] using
-      Real.sqrt_le_sqrt (by exact_mod_cast (by omega : 1 ≤ L) : (1 : ℝ) ≤ L)
-  have hsqrtn1 : (1 : ℝ) ≤ √(n : ℝ) := by
-    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (by exact_mod_cast hn : (1 : ℝ) ≤ n)
   have hterm1 : 2 * (n : ℝ) ^ 2 ≤ 2 * ((n : ℝ) ^ 2 * √(n : ℝ)) * √(L : ℝ) := by
-    nlinarith [mul_le_mul hsqrtn1 hsqrtL1 zero_le_one (by positivity)]
+    have hle := sq_le_rpow_five_div_two_mul_sqrt hn (by omega : 1 ≤ L)
+    rw [rpow_five_div_two_eq hn] at hle
+    linarith
+  rw [rpow_five_div_two_eq hn]
   by_cases hnL : n < L
   · have hd1 : d = 1 := by
       simp [d, fredmanBlockSize, L, Nat.div_eq_of_lt hnL]
@@ -671,7 +681,7 @@ private lemma fredmanMinPlus_real_balance {n : ℕ} (hn : 1 ≤ n) :
       have hclog : Nat.clog 2 (2 * n) ≤ 2 * n :=
         (Nat.clog_le_iff_le_pow one_lt_two).2 (Nat.lt_two_pow_self (n := 2 * n)).le
       omega
-    have hn_le_prod : (n : ℝ) ≤ √(n : ℝ) * √(L : ℝ) := by nlinarith
+    have hn_le_prod : (n : ℝ) ≤ √(n : ℝ) * √(L : ℝ) := by nlinarith [Real.sqrt_nonneg (n : ℝ)]
     have hL_le_prod : (L : ℝ) ≤ 4 * (√(n : ℝ) * √(L : ℝ)) := by cast_linarith [hL_le, hn_le_prod]
     rw [hd1, hq1]
     cast_nlinarith [hterm1, hn_le_prod, hL_le_prod]
@@ -736,7 +746,7 @@ private lemma fredmanMinPlus_real_balance {n : ℕ} (hn : 1 ≤ n) :
 
 /-- **Comparison-complexity upper bound for the mergesort-based `(min, +)` product**
 (after [Fredman1976]; comparison-only variant using `List.mergeSortM`, as opposed to the
-`O(n^{5/2})` non-uniform decision-tree bound with additions in [Fredman1976, Theorem 1]): for every
+`O(n^{5/2})` non-uniform decision-tree bound with additions in [Fredman1976]): for every
 `n`, every oracle, and all `A, B : Matrix (Fin n) (Fin n) (MinTropical (WithTop ℤ))`,
 `fredmanMinPlus n A B` makes at most `12 * n ^ (5 / 2) * √(⌈log₂ (2 n)⌉ + 1)` scalar comparisons. -/
 theorem countQueries_fredmanMinPlus_le (oracle : {ι : Type} → LEQuery (WithTop ℤ) ι → ι)
@@ -817,15 +827,9 @@ private lemma countQueries_apspViaMinPlus_minMatQ_le
   have hdoubleσ (m : ℕ) (_hm : 1 ≤ m) : 4 * σ m ≤ σ (2 * m) := by
     dsimp only [σ]; cast_linarith
   have hgen : ∀ {α : Type} (p : FreeM (LEQuery (WithTop ℤ)) α),
-      ((p.countQueries oracle : ℕ) : ℝ) = p.cost oracle (fun _ => (1 : ℝ)) := by
-    intro α p
-    induction p with
-    | pure _ => simp
-    | lift_bind q k ih =>
-      change (((FreeM.lift q >>= k).countQueries oracle : ℕ) : ℝ) =
-        (FreeM.lift q >>= k).cost oracle (fun _ => (1 : ℝ))
-      rw [FreeM.countQueries_bind, FreeM.countQueries_lift, FreeM.cost_bind, FreeM.cost_lift]
-      simp [ih]
+      ((p.countQueries oracle : ℕ) : ℝ) = p.cost oracle (fun _ => (1 : ℝ)) := fun p => by
+    rw [FreeM.countQueries_eq_cost_one]
+    simpa using FreeM.map_cost (Nat.castAddMonoidHom ℝ) oracle (fun _ => (1 : ℕ)) p
   have hmp_real (m : ℕ) (A B : Matrix (Fin m) (Fin m) (MinTropical (WithTop ℤ))) :
       (mp m A B).cost oracle (fun _ => (1 : ℝ)) ≤ τ m := by
     rw [← hgen]; exact hmp m A B
@@ -928,20 +932,9 @@ theorem countQueries_fredmanAPSP_le (oracle : {ι : Type} → LEQuery (WithTop �
   have hpow : ((2 * n : ℕ) : ℝ) ^ ((5 : ℝ) / 2) ≤ (17 / 3) * (n : ℝ) ^ ((5 : ℝ) / 2) := by
     rw [Nat.cast_mul, Nat.cast_ofNat, Real.mul_rpow (by positivity) (by positivity)]
     exact mul_le_mul_of_nonneg_right h252 (by positivity)
-  have hn_pos : (0 : ℝ) < (n : ℝ) := by exact_mod_cast hn
-  have hsqrtn1 : (1 : ℝ) ≤ √(n : ℝ) := by
-    simpa only [Real.sqrt_one] using Real.sqrt_le_sqrt (by exact_mod_cast hn : (1 : ℝ) ≤ n)
-  have hsqrtL1 : (1 : ℝ) ≤ √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ) := by
-    simpa only [Real.sqrt_one] using
-      Real.sqrt_le_sqrt (by exact_mod_cast (by omega : 1 ≤ Nat.clog 2 (4 * n) + 1) : (1 : ℝ) ≤ _)
-  have hpow52 : (n : ℝ) ^ ((5 : ℝ) / 2) = (n : ℝ) ^ 2 * √(n : ℝ) := by
-    rw [Real.sqrt_eq_rpow, show (n : ℝ) ^ 2 = (n : ℝ) ^ (2 : ℝ) by norm_cast,
-      ← Real.rpow_add hn_pos]
-    congr 1; norm_num
   have hsq_term : 4 * (n : ℝ) ^ 2 ≤
       4 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ) := by
-    rw [hpow52]
-    nlinarith [mul_le_mul hsqrtn1 hsqrtL1 zero_le_one (by positivity)]
+    linarith [sq_le_rpow_five_div_two_mul_sqrt hn (by omega : 1 ≤ Nat.clog 2 (4 * n) + 1)]
   have htau_term :
       3 * (12 * ((2 * n : ℕ) : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ)) ≤
         204 * (n : ℝ) ^ ((5 : ℝ) / 2) * √((Nat.clog 2 (4 * n) + 1 : ℕ) : ℝ) := by
