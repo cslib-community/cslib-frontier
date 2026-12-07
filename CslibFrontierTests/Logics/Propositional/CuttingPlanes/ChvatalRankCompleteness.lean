@@ -95,10 +95,14 @@ example :
 /-! ### 2. `InCGRound.relabel`, Chvátal `K_n` clique rank, `PHP^5_4`, Blossom, and `Count₂` -/
 
 example :
+    InCGRound (edgeCliqueSys 0) 0 (cliqueIneq 0) :=
+  inCGRound_cliqueIneq_iff.2 (by decide)
+
+example :
     InCGRound (Ineq.relabel (fun i : Fin 3 => (i, (0 : Fin 2))) '' edgeCliqueSys 3) 1
       ((cliqueIneq 3).relabel fun i : Fin 3 => (i, (0 : Fin 2))) := by
   have h3 : InCGRound (edgeCliqueSys 3) 1 (cliqueIneq 3) :=
-    (inCGRound_cliqueIneq_iff (by decide)).2 (by decide)
+    inCGRound_cliqueIneq_iff.2 (by decide)
   exact h3.relabel fun i : Fin 3 => (i, (0 : Fin 2))
 
 example :

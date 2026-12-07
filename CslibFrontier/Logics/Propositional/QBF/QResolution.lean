@@ -180,14 +180,10 @@ theorem WellFormed.closed_toQBF {Φ : PCNF V} (hwf : Φ.WellFormed) : Φ.toQBF.C
     iff_false, not_and]
   exact fun hv => not_not.2 (hwf.2 v hv)
 
-theorem quantOf?_cons_peel {q : Bool} {v : V} {vs : List V} {rest : List (Bool × List V)}
-    (_hnd : (prefVarsList ((q, v :: vs) :: rest)).Nodup) {w : V} (hwv : w ≠ v) :
+private theorem quantOf?_cons_peel {q : Bool} {v : V} {vs : List V} {rest : List (Bool × List V)}
+    {w : V} (hwv : w ≠ v) :
     quantOf? ((q, vs) :: rest) w = quantOf? ((q, v :: vs) :: rest) w := by
   simp only [quantOf?, List.mem_cons, hwv, false_or]
-
-theorem quantOf?_drop_empty {q : Bool} {rest : List (Bool × List V)} (w : V) :
-    quantOf? ((q, []) :: rest) w = (quantOf? rest w).map fun p => (p.1, p.2 + 1) := by
-  simp [quantOf?]
 
 end Prefix
 
@@ -964,7 +960,7 @@ private theorem isProof_lift_head_restrict {q : Bool} {v : V} {vs : List V}
     obtain ⟨c₁', hc₁', h1_sub, h1_sup⟩ := hlifting _ h₁
     obtain ⟨c₂', hc₂', h2_sub, h2_sup⟩ := hlifting _ h₂
     have hq_w : PCNF.quantOf? Φ.pref w = PCNF.quantOf? Φ_b.pref w :=
-      (PCNF.quantOf?_cons_peel hnd (hnot_v_of_vars h_prev h₁ hv₁)).symm
+      (PCNF.quantOf?_cons_peel (hnot_v_of_vars h_prev h₁ hv₁)).symm
     have hw_ex : Φ.isEx w = true := by
       rcases hw with hex | ⟨habs, _⟩
       · simpa [PCNF.isEx, hq_w] using hex
@@ -996,11 +992,11 @@ private theorem isProof_lift_head_restrict {q : Bool} {v : V} {vs : List V}
     have hu_not_v : u ≠ v := fun heq => (List.nodup_cons.1 hnd).1
       (heq ▸ PCNF.mem_prefVarsList_iff_quantOf?.2 (by rw [hqu_b]; rfl))
     have hq_u : PCNF.quantOf? Φ.pref u = PCNF.quantOf? Φ_b.pref u :=
-      (PCNF.quantOf?_cons_peel hnd hu_not_v).symm
+      (PCNF.quantOf?_cons_peel hu_not_v).symm
     have hred' : ∀ l ∈ c', Φ.isEx l.1 = true → Φ.level l.1 < Φ.level u := fun l hl hex_l => by
       rcases hsup l hl with hlc | rfl
       · have hq_l : PCNF.quantOf? Φ.pref l.1 = PCNF.quantOf? Φ_b.pref l.1 :=
-          (PCNF.quantOf?_cons_peel hnd (hnot_v_of_vars h_prev hc hlc)).symm
+          (PCNF.quantOf?_cons_peel (hnot_v_of_vars h_prev hc hlc)).symm
         simpa [PCNF.level, hq_l, hq_u] using hred l hlc (by simpa [PCNF.isEx, hq_l] using hex_l)
       · cases hq_val : q
         · have hf : Φ.isEx v = false := by simp [Φ, hq_val, PCNF.isEx, PCNF.quantOf?]
@@ -2677,17 +2673,6 @@ private theorem kbkfBlocks_length {n : ℕ} (l : List (Fin n)) :
       List.length_nil] at ih ⊢
     omega
 
-private theorem kbkf_finRange_split {n : ℕ} (i : Fin n) :
-    List.finRange n =
-      (List.finRange n).take i.val ++ i :: (List.finRange n).drop (i.val + 1) := by
-  have hi : i.val < (List.finRange n).length := by simp
-  have htake := List.take_append_drop i.val (List.finRange n)
-  have hdrop : (List.finRange n).drop i.val = i :: (List.finRange n).drop (i.val + 1) := by
-    rw [List.drop_eq_getElem_cons hi, List.getElem_finRange]
-    simp
-  rw [← hdrop]
-  exact htake.symm
-
 private theorem kbkf_notMem_blocks_take {n : ℕ} (i : Fin n) {v : KBKFVar n}
     (hv : v = .d i ∨ v = .e i ∨ v = .x i) :
     v ∉ PCNF.prefVarsList (kbkfBlocks ((List.finRange n).take i.val)) := by
@@ -2711,7 +2696,12 @@ private theorem kbkf_quantOf?_dex {n : ℕ} (i : Fin n) :
   let l2 := (List.finRange n).drop (i.val + 1)
   have hsplit : kbkfBlocks (List.finRange n) =
       kbkfBlocks l1 ++ [(true, [.d i, .e i]), (false, [.x i])] ++ kbkfBlocks l2 := by
-    conv_lhs => rw [kbkfBlocks, kbkf_finRange_split i]
+    have hfr : List.finRange n = l1 ++ i :: l2 := by
+      have hdrop : (List.finRange n).drop i.val = i :: l2 := by
+        rw [List.drop_eq_getElem_cons (by simp), List.getElem_finRange]; simp [l2]
+      rw [← hdrop]
+      exact (List.take_append_drop i.val (List.finRange n)).symm
+    rw [kbkfBlocks, hfr]
     simp only [kbkfBlocks, l1, l2, List.flatMap_append, List.flatMap_cons, List.cons_append,
       List.nil_append, List.append_assoc]
   have hl1 : (kbkfBlocks l1).length = 2 * i.val := by
@@ -4069,8 +4059,8 @@ private theorem kbkf_rInv_aux {n : ℕ} (hn2 : 2 ≤ n) (w : Fin (n - 1) → Boo
       | f j => simp [PCNF.isAll, kbkfPCNF, kbkf_quantOf?_f j] at hu
     · exact ih (fun ⟨x, hx, hall⟩ => hno ⟨x, List.mem_cons_of_mem _ hx, hall⟩) c hc' hnopos
 
-/-- Every `Q-Resolution` refutation of `KBKF_n` has size at least `2 ^ (n - 1)` for `1 ≤ n`. -/
-theorem kbkf_qRes_lowerBound (n s : ℕ) (hn : 1 ≤ n)
+/-- Every `Q-Resolution` refutation of `KBKF_n` has size at least `2 ^ (n - 1)`. -/
+theorem kbkf_qRes_lowerBound (n s : ℕ)
     (h : (kbkfPCNF n).RefutableInSize false s) : 2 ^ (n - 1) ≤ s := by
   obtain ⟨ls, hpf, hnil, hlen⟩ := h
   by_cases hn2 : 2 ≤ n
@@ -4102,9 +4092,11 @@ theorem kbkf_qRes_lowerBound (n s : ℕ) (hn : 1 ≤ n)
           (Classical.choose_spec (hpick w₂)).1) hw2 hw1
     simp only [Fintype.card_fun, Fintype.card_bool, Fintype.card_fin] at hcard
     exact hcard.trans ((List.toFinset_card_le ls).trans hlen)
-  · have hn1 : n = 1 := by omega
-    subst hn1
+  · have hpow : 2 ^ (n - 1) = 1 := by
+      have : n - 1 = 0 := by omega
+      rw [this, pow_zero]
     have hpos : 0 < ls.length := List.length_pos_of_ne_nil (by intro h0; subst h0; simp at hnil)
+    rw [hpow]
     exact (Nat.succ_le_of_lt hpos).trans hlen
 
 /-- For every `n ≥ 8`, `KBKF_n` witnesses the strict separation `Q-Res ⊊ QU-Res`: `KBKF_n` has
@@ -4114,7 +4106,7 @@ theorem qRes_lt_quRes_kbkf (n : ℕ) (hn : 8 ≤ n) :
     (kbkfPCNF n).RefutableInSize true (13 * n) ∧
     ∀ s, (kbkfPCNF n).RefutableInSize false s → 13 * n < s := by
   refine ⟨kbkf_quRes_upperBound n (by omega), fun s hs => ?_⟩
-  have hlb := kbkf_qRes_lowerBound n s (by omega) hs
+  have hlb := kbkf_qRes_lowerBound n s hs
   have hgap : ∀ m : ℕ, 8 ≤ m → 13 * m < 2 ^ (m - 1) := by
     intro m hm
     induction m, hm using Nat.le_induction with

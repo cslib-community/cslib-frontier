@@ -61,11 +61,11 @@ completeness, and the complete width-independent quantitative simulation cycle
 ## References
 
 * [S. A. Cook, R. A. Reckhow, *The relative efficiency of propositional proof
-  systems*][CookReckhow1979]
+  systems*, Section 4][CookReckhow1979]
 * [E. Jeřábek, *Dual weak pigeonhole principle, Boolean complexity, and derandomization*,
-  Section 2.1][Jerabek2004]
+  Section 2][Jerabek2004]
 * [J. Krajíček, *Bounded Arithmetic, Propositional Logic, and Complexity Theory*,
-  Section 5.3][Krajicek1995]
+  Section 4.5][Krajicek1995]
 * [G. S. Tseitin, *On the complexity of derivation in propositional calculus*][Tseitin1983]
 -/
 
@@ -789,7 +789,7 @@ private theorem length_le_proofSize {W : Type*} (L : List (Frege.Formula W)) :
     simp only [List.length_cons, Frege.proofSize_cons]
     omega
 
-/-- **Krajíček (1995) / Jeřábek (2004, Lem. 2.3) Quadratic Simulation `EF → CF`.** -/
+/-- **Krajíček (1995, Section 4.5) / Jeřábek (2004, Lemma 2.4) Quadratic Simulation `EF → CF`.** -/
 theorem EF.RefutableInSize.toCF [DecidableEq V] {φ : CNF V} {s : ℕ}
     (h : EF.RefutableInSize ((φ.relabel (Sum.inl : V → V ⊕ ℕ)).map Clause.toFormula) s) :
     CF.RefutableInSize (φ.map Clause.toFormula) (80 * (s + 1) ^ 2) := by
@@ -1104,6 +1104,10 @@ private theorem wireFormula_eq_imp {C : CF.PropCircuit V} {k : Fin (C.lastIdx + 
 
 private abbrev WireAddr (cs : List (CF.PropCircuit V)) :=
   Sigma fun i : Fin cs.length => Fin (cs[i].lastIdx + 1)
+
+private abbrev childAddr {cs : List (CF.PropCircuit V)} (i : Fin cs.length)
+    {k : Fin (cs[i].lastIdx + 1)} (a : Fin k.val) : WireAddr cs :=
+  ⟨i, ⟨a.val, Nat.lt_trans a.isLt k.isLt⟩⟩
 
 private def prefixGates (cs : List (CF.PropCircuit V)) (i : ℕ) : ℕ :=
   ((cs.take i).map CF.PropCircuit.gateCount).sum
@@ -1487,79 +1491,69 @@ private theorem resGrows_equiv_pair [DecidableEq V] {cs : List (CF.PropCircuit V
     ∃ ls', ResGrows ψ ls ls' 4 ∧ EquivAvail ls' (wireLit u) (wireLit v) := by
   rcases u with ⟨i₁, k₁⟩
   rcases v with ⟨i₂, k₂⟩
+  have hleaf (hleafEq : wireLit (cs := cs) ⟨i₁, k₁⟩ = wireLit ⟨i₂, k₂⟩) :
+      ∃ ls', ResGrows ψ ls ls' 4 ∧ EquivAvail ls' (wireLit ⟨i₁, k₁⟩) (wireLit ⟨i₂, k₂⟩) :=
+    ⟨ls, (ResGrows.refl h).mono (Nat.zero_le 4), Or.inl hleafEq⟩
+  have hsub {a₁ b₁ : Fin k₁.val} {a₂ b₂ : Fin k₂.val}
+      (hs : (wireFormulaOf (childAddr i₁ a₁)).size < (wireFormulaOf ⟨i₁, k₁⟩).size ∧
+            (wireFormulaOf (childAddr i₁ b₁)).size < (wireFormulaOf ⟨i₁, k₁⟩).size)
+      (ha : wireFormulaOf (childAddr i₂ a₂) = wireFormulaOf (childAddr i₁ a₁))
+      (hb : wireFormulaOf (childAddr i₂ b₂) = wireFormulaOf (childAddr i₁ b₁)) :
+      EquivAvail ls (wireLit (childAddr i₁ a₁)) (wireLit (childAddr i₂ a₂)) ∧
+      EquivAvail ls (wireLit (childAddr i₂ a₂)) (wireLit (childAddr i₁ a₁)) ∧
+      EquivAvail ls (wireLit (childAddr i₁ b₁)) (wireLit (childAddr i₂ b₂)) :=
+    ⟨hprev _ _ ha.symm hs.1, hprev _ _ ha (ha.symm ▸ hs.1), hprev _ _ hb.symm hs.2⟩
   cases hg₁ : cs[i₁].gate k₁ with
   | falsum =>
     have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ = ⊥ := by
-      simp only [wireFormulaOf]
-      rw [CF.PropCircuit.wireFormula.eq_def, hg₁]
+      simpa only [wireFormulaOf, hg₁] using CF.PropCircuit.wireFormula.eq_def cs[i₁] k₁
     have hg₂ : cs[i₂].gate k₂ = .falsum := wireFormula_eq_bot (hform.symm.trans hf₁)
-    exact ⟨ls, (ResGrows.refl h).mono (Nat.zero_le 4),
-      Or.inl (by dsimp only [wireLit]; rw [hg₁, hg₂]; rfl)⟩
+    refine hleaf ?_
+    dsimp only [wireLit]
+    rw [hg₁, hg₂]
+    rfl
   | atom x =>
     have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ = .atom x := by
-      simp only [wireFormulaOf]
-      rw [CF.PropCircuit.wireFormula.eq_def, hg₁]
+      simpa only [wireFormulaOf, hg₁] using CF.PropCircuit.wireFormula.eq_def cs[i₁] k₁
     have hg₂ : cs[i₂].gate k₂ = .atom x := wireFormula_eq_atom (hform.symm.trans hf₁)
-    exact ⟨ls, (ResGrows.refl h).mono (Nat.zero_le 4),
-      Or.inl (by dsimp only [wireLit]; rw [hg₁, hg₂]; rfl)⟩
+    refine hleaf ?_
+    dsimp only [wireLit]
+    rw [hg₁, hg₂]
+    rfl
   | and a₁ b₁ =>
-    let wa₁ : WireAddr cs := ⟨i₁, ⟨a₁.val, Nat.lt_trans a₁.isLt k₁.isLt⟩⟩
-    let wb₁ : WireAddr cs := ⟨i₁, ⟨b₁.val, Nat.lt_trans b₁.isLt k₁.isLt⟩⟩
-    have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ = .and (wireFormulaOf wa₁) (wireFormulaOf wb₁) := by
-      simp only [wireFormulaOf, wa₁, wb₁]
-      rw [CF.PropCircuit.wireFormula.eq_def, hg₁]
+    have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ =
+        .and (wireFormulaOf (childAddr i₁ a₁)) (wireFormulaOf (childAddr i₁ b₁)) := by
+      simpa only [wireFormulaOf, hg₁] using CF.PropCircuit.wireFormula.eq_def cs[i₁] k₁
     obtain ⟨a₂, b₂, hg₂, ha₂, hb₂⟩ := wireFormula_eq_and (hform.symm.trans hf₁)
-    let wa₂ : WireAddr cs := ⟨i₂, ⟨a₂.val, Nat.lt_trans a₂.isLt k₂.isLt⟩⟩
-    let wb₂ : WireAddr cs := ⟨i₂, ⟨b₂.val, Nat.lt_trans b₂.isLt k₂.isLt⟩⟩
-    have hlt_a : (wireFormulaOf wa₁).size < (wireFormulaOf ⟨i₁, k₁⟩).size :=
-      hf₁ ▸ (by simp only [Proposition.size]; omega)
-    have hlt_b : (wireFormulaOf wb₁).size < (wireFormulaOf ⟨i₁, k₁⟩).size :=
-      hf₁ ▸ (by simp only [Proposition.size]; omega)
+    obtain ⟨heqa, -, heqb⟩ := hsub (hf₁ ▸ ⟨Nat.lt_succ_of_le (Nat.le_add_right _ _),
+      Nat.lt_succ_of_le (Nat.le_add_left _ _)⟩) ha₂ hb₂
     obtain ⟨hu1, hu2, -⟩ := hg.andClauses hg₁
     obtain ⟨-, -, hv3⟩ := hg.andClauses hg₂
     obtain ⟨ls', g', heq'⟩ := resGrows_equiv_disj
       (u := (wireLit (cs := cs) ⟨i₂, k₂⟩).negate) (v := (wireLit (cs := cs) ⟨i₁, k₁⟩).negate) h
-      (hprev wa₁ wa₂ ha₂.symm hlt_a).negate (hprev wb₁ wb₂ hb₂.symm hlt_b).negate
-      (by simpa only [negate_negate] using hv3) (by simpa only [negate_negate] using hu1)
-      (by simpa only [negate_negate] using hu2)
+      heqa.negate heqb.negate (by simpa only [negate_negate] using hv3)
+      (by simpa only [negate_negate] using hu1) (by simpa only [negate_negate] using hu2)
     exact ⟨ls', g', by simpa only [negate_negate] using heq'.negate⟩
   | or a₁ b₁ =>
-    let wa₁ : WireAddr cs := ⟨i₁, ⟨a₁.val, Nat.lt_trans a₁.isLt k₁.isLt⟩⟩
-    let wb₁ : WireAddr cs := ⟨i₁, ⟨b₁.val, Nat.lt_trans b₁.isLt k₁.isLt⟩⟩
-    have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ = .or (wireFormulaOf wa₁) (wireFormulaOf wb₁) := by
-      simp only [wireFormulaOf, wa₁, wb₁]
-      rw [CF.PropCircuit.wireFormula.eq_def, hg₁]
+    have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ =
+        .or (wireFormulaOf (childAddr i₁ a₁)) (wireFormulaOf (childAddr i₁ b₁)) := by
+      simpa only [wireFormulaOf, hg₁] using CF.PropCircuit.wireFormula.eq_def cs[i₁] k₁
     obtain ⟨a₂, b₂, hg₂, ha₂, hb₂⟩ := wireFormula_eq_or (hform.symm.trans hf₁)
-    let wa₂ : WireAddr cs := ⟨i₂, ⟨a₂.val, Nat.lt_trans a₂.isLt k₂.isLt⟩⟩
-    let wb₂ : WireAddr cs := ⟨i₂, ⟨b₂.val, Nat.lt_trans b₂.isLt k₂.isLt⟩⟩
-    have hlt_a : (wireFormulaOf wa₁).size < (wireFormulaOf ⟨i₁, k₁⟩).size :=
-      hf₁ ▸ (by simp only [Proposition.size]; omega)
-    have hlt_b : (wireFormulaOf wb₁).size < (wireFormulaOf ⟨i₁, k₁⟩).size :=
-      hf₁ ▸ (by simp only [Proposition.size]; omega)
+    obtain ⟨heqa, -, heqb⟩ := hsub (hf₁ ▸ ⟨Nat.lt_succ_of_le (Nat.le_add_right _ _),
+      Nat.lt_succ_of_le (Nat.le_add_left _ _)⟩) ha₂ hb₂
     obtain ⟨-, -, hu3⟩ := hg.orClauses hg₁
     obtain ⟨hv1, hv2, -⟩ := hg.orClauses hg₂
-    exact resGrows_equiv_disj h (hprev wa₁ wa₂ ha₂.symm hlt_a) (hprev wb₁ wb₂ hb₂.symm hlt_b)
-      hu3 hv1 hv2
+    exact resGrows_equiv_disj h heqa heqb hu3 hv1 hv2
   | imp a₁ b₁ =>
-    let wa₁ : WireAddr cs := ⟨i₁, ⟨a₁.val, Nat.lt_trans a₁.isLt k₁.isLt⟩⟩
-    let wb₁ : WireAddr cs := ⟨i₁, ⟨b₁.val, Nat.lt_trans b₁.isLt k₁.isLt⟩⟩
-    have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ = .imp (wireFormulaOf wa₁) (wireFormulaOf wb₁) := by
-      simp only [wireFormulaOf, wa₁, wb₁]
-      rw [CF.PropCircuit.wireFormula.eq_def, hg₁]
+    have hf₁ : wireFormulaOf ⟨i₁, k₁⟩ =
+        .imp (wireFormulaOf (childAddr i₁ a₁)) (wireFormulaOf (childAddr i₁ b₁)) := by
+      simpa only [wireFormulaOf, hg₁] using CF.PropCircuit.wireFormula.eq_def cs[i₁] k₁
     obtain ⟨a₂, b₂, hg₂, ha₂, hb₂⟩ := wireFormula_eq_imp (hform.symm.trans hf₁)
-    let wa₂ : WireAddr cs := ⟨i₂, ⟨a₂.val, Nat.lt_trans a₂.isLt k₂.isLt⟩⟩
-    let wb₂ : WireAddr cs := ⟨i₂, ⟨b₂.val, Nat.lt_trans b₂.isLt k₂.isLt⟩⟩
-    have hlt_a : (wireFormulaOf wa₂).size < (wireFormulaOf ⟨i₁, k₁⟩).size := by
-      change (cs[i₂].wireFormula ⟨a₂.val, Nat.lt_trans a₂.isLt k₂.isLt⟩).size < _
-      rw [ha₂, hf₁]
-      simp only [Proposition.size]
-      omega
-    have hlt_b : (wireFormulaOf wb₁).size < (wireFormulaOf ⟨i₁, k₁⟩).size :=
-      hf₁ ▸ (by simp only [Proposition.size]; omega)
+    obtain ⟨-, heqa', heqb⟩ := hsub (hf₁ ▸ ⟨Nat.lt_succ_of_le (Nat.le_add_right _ _),
+      Nat.lt_succ_of_le (Nat.le_add_left _ _)⟩) ha₂ hb₂
     obtain ⟨-, -, hu3⟩ := hg.impClauses hg₁
     obtain ⟨hv1, hv2, -⟩ := hg.impClauses hg₂
-    exact resGrows_equiv_disj h (hprev wa₂ wa₁ ha₂ hlt_a).negate (hprev wb₁ wb₂ hb₂.symm hlt_b)
-      hu3 (by simpa only [negate_negate] using hv1) hv2
+    exact resGrows_equiv_disj h heqa'.negate heqb hu3 (by simpa only [negate_negate] using hv1) hv2
 
 private theorem resGrows_equiv_all [DecidableEq V] {cs : List (CF.PropCircuit V)}
     {ψ : CNF (V ⊕ ℕ)} {ls : List (Clause (V ⊕ ℕ))} (h : ψ.IsProof ls)
@@ -1796,6 +1790,55 @@ private theorem resGrows_imp_chain4 {W : Type*} [DecidableEq W] {ψ : CNF W}
   exact ⟨ls4, ((g1.trans g2).trans g3).trans g4,
     ((g2.trans g3).trans g4).hasSubclause h1, g4.hasSubclause h3, h4⟩
 
+/-- Shared 2-step implication discharge: from `[lw, wImp]`, `[wImp.negate, a.negate, b]`, and
+`a :: S` (with `lw ∈ S`), derive `b :: S` in 2 resolution steps. -/
+private theorem resGrows_imp_elim {W : Type*} [DecidableEq W] {ψ : CNF W}
+    {ls : List (Clause W)} (h : ψ.IsProof ls) {lw wImp a b : Literal W} {S : List (Literal W)}
+    (hlw : lw ∈ S) (hwImp : HasSubclause ls [lw, wImp])
+    (hgate : HasSubclause ls [wImp.negate, a.negate, b])
+    (ha : HasSubclause ls (a :: S)) :
+    ∃ ls', ResGrows ψ ls ls' 2 ∧ HasSubclause ls' (b :: S) := by
+  obtain ⟨ls1, g1, h1⟩ := resGrows_cut (a := wImp) (S := [lw, a.negate, b]) h
+    (hasSubclause_mono hwImp (by simp only [List.mem_cons]; tauto))
+    (hasSubclause_mono hgate (by simp only [List.mem_cons]; tauto))
+  obtain ⟨ls2, g2, h2⟩ := resGrows_cut (a := a) (S := b :: S) g1.proof
+    (hasSubclause_mono (g1.hasSubclause ha) (by simp only [List.mem_cons]; tauto))
+    (hasSubclause_mono h1 fun l hl => by
+      simp only [List.mem_cons, List.not_mem_nil, or_false] at hl ⊢
+      rcases hl with rfl | rfl | rfl
+      · exact Or.inr (Or.inr hlw)
+      · exact Or.inl rfl
+      · exact Or.inr (Or.inl rfl))
+  exact ⟨ls2, g1.trans g2, h2⟩
+
+/-- Shared 3-step implication discharge plus literal rewrite. -/
+private theorem resGrows_imp_elim_rewrite {W : Type*} [DecidableEq W] {ψ : CNF W}
+    {ls : List (Clause W)} (h : ψ.IsProof ls) {lw wImp a b b' : Literal W} {S : List (Literal W)}
+    (hlw : lw ∈ S) (hwImp : HasSubclause ls [lw, wImp])
+    (hgate : HasSubclause ls [wImp.negate, a.negate, b])
+    (ha : HasSubclause ls (a :: S)) (heq : EquivAvail ls b b') :
+    ∃ ls', ResGrows ψ ls ls' 3 ∧ HasSubclause ls' (b' :: S) := by
+  obtain ⟨ls1, g1, h1⟩ := resGrows_imp_elim h hlw hwImp hgate ha
+  obtain ⟨ls2, g2, h2⟩ := resGrows_rewrite (a := b) (b := b') (S := S) g1.proof
+    (heq.of_grows g1) h1
+  exact ⟨ls2, g1.trans g2, h2⟩
+
+/-- Shared 3-step cut–rewrite–cut derivation of `[lw]` for two-clause elimination/introduction
+axioms (`andElim`, `orIntro`). -/
+private theorem resGrows_chain3 {W : Type*} [DecidableEq W] {ψ : CNF W}
+    {ls : List (Clause W)} (h : ψ.IsProof ls) {lw p r s : Literal W}
+    (hp : HasSubclause ls [lw, p]) (hpr : HasSubclause ls [p.negate, r])
+    (heq : EquivAvail ls r s) (hs : HasSubclause ls [lw, s.negate]) :
+    ∃ ls', ResGrows ψ ls ls' 3 ∧ HasSubclause ls' [lw] := by
+  obtain ⟨ls1, g1, h1⟩ := resGrows_cut (a := p) (S := [lw, r]) h
+    (hasSubclause_mono hp (by simp only [List.mem_cons]; tauto))
+    (hasSubclause_mono hpr (by simp only [List.mem_cons]; tauto))
+  obtain ⟨ls2, g2, h2⟩ := resGrows_rewrite (a := r) (b := s) (S := [lw]) g1.proof
+    (heq.of_grows g1) (hasSubclause_mono h1 (by simp only [List.mem_cons]; tauto))
+  obtain ⟨ls3, g3, h3⟩ := resGrows_cut (a := s) (S := [lw]) g2.proof h2
+    (hasSubclause_mono ((g1.trans g2).hasSubclause hs) (by simp only [List.mem_cons]; tauto))
+  exact ⟨ls3, ((g1.trans g2).trans g3).mono (by omega), h3⟩
+
 private theorem resGrows_ax_s [DecidableEq V] {cs : List (CF.PropCircuit V)}
     {ψ : CNF (V ⊕ ℕ)} {ls : List (Clause (V ⊕ ℕ))} (h : ψ.IsProof ls)
     (hg : GateClausesAvail (cs := cs) ls)
@@ -1812,82 +1855,49 @@ private theorem resGrows_ax_s [DecidableEq V] {cs : List (CF.PropCircuit V)}
   obtain ⟨w21, w22, hgw2, hw21, hw22⟩ := wireFormula_eq_imp hw2
   obtain ⟨a2, b2, hgw21, ha2, hb2⟩ := wireFormula_eq_imp hw21
   obtain ⟨a3, c2, hgw22, ha3, hc2⟩ := wireFormula_eq_imp hw22
-  let ww1 : WireAddr cs := ⟨i, ⟨w1.val, Nat.lt_trans w1.isLt (Fin.last _).isLt⟩⟩
-  let ww2 : WireAddr cs := ⟨i, ⟨w2.val, Nat.lt_trans w2.isLt (Fin.last _).isLt⟩⟩
-  let wa1 : WireAddr cs := ⟨i, ⟨a1.val, Nat.lt_trans a1.isLt ww1.2.isLt⟩⟩
-  let ww11 : WireAddr cs := ⟨i, ⟨w11.val, Nat.lt_trans w11.isLt ww1.2.isLt⟩⟩
-  let wb1 : WireAddr cs := ⟨i, ⟨b1.val, Nat.lt_trans b1.isLt ww11.2.isLt⟩⟩
-  let wc1 : WireAddr cs := ⟨i, ⟨c1.val, Nat.lt_trans c1.isLt ww11.2.isLt⟩⟩
-  let ww21 : WireAddr cs := ⟨i, ⟨w21.val, Nat.lt_trans w21.isLt ww2.2.isLt⟩⟩
-  let ww22 : WireAddr cs := ⟨i, ⟨w22.val, Nat.lt_trans w22.isLt ww2.2.isLt⟩⟩
-  let wa2 : WireAddr cs := ⟨i, ⟨a2.val, Nat.lt_trans a2.isLt ww21.2.isLt⟩⟩
-  let wb2 : WireAddr cs := ⟨i, ⟨b2.val, Nat.lt_trans b2.isLt ww21.2.isLt⟩⟩
-  let wa3 : WireAddr cs := ⟨i, ⟨a3.val, Nat.lt_trans a3.isLt ww22.2.isLt⟩⟩
-  let wc2 : WireAddr cs := ⟨i, ⟨c2.val, Nat.lt_trans c2.isLt ww22.2.isLt⟩⟩
   obtain ⟨hwI1, hwI2, -⟩ := hg.impClauses hgw
   obtain ⟨-, -, hw1I3⟩ := hg.impClauses hgw1
   obtain ⟨-, -, hw11I3⟩ := hg.impClauses hgw11
   obtain ⟨hw2I1, hw2I2, -⟩ := hg.impClauses hgw2
   obtain ⟨-, -, hw21I3⟩ := hg.impClauses hgw21
   obtain ⟨hw22I1, hw22I2, -⟩ := hg.impClauses hgw22
-  have heq32 := heq wa3 wa2 (ha3.trans ha2.symm)
-  have heq31 := heq wa3 wa1 (ha3.trans ha1.symm)
-  have heqb := heq wb2 wb1 (hb2.trans hb1.symm)
-  have heqc := heq wc1 wc2 (hc1.trans hc2.symm)
+  have heq32 := heq (childAddr i a3) (childAddr i a2) (ha3.trans ha2.symm)
+  have heq31 := heq (childAddr i a3) (childAddr i a1) (ha3.trans ha1.symm)
+  have heqb := heq (childAddr i b2) (childAddr i b1) (hb2.trans hb1.symm)
+  have heqc := heq (childAddr i c1) (childAddr i c2) (hc1.trans hc2.symm)
   generalize wireLit (cs := cs) ⟨i, Fin.last cs[i].lastIdx⟩ = lw at hwI1 hwI2 ⊢
-  generalize wireLit ww1 = lw1 at hwI1 hw1I3
-  generalize wireLit ww2 = lw2 at hwI2 hw2I1 hw2I2
-  generalize wireLit wa1 = la1 at hw1I3 heq31
-  generalize wireLit ww11 = lw11 at hw1I3 hw11I3
-  generalize wireLit wb1 = lb1 at hw11I3 heqb
-  generalize wireLit wc1 = lc1 at hw11I3 heqc
-  generalize wireLit ww21 = lw21 at hw2I1 hw21I3
-  generalize wireLit ww22 = lw22 at hw2I2 hw22I1 hw22I2
-  generalize wireLit wa2 = la2 at hw21I3 heq32
-  generalize wireLit wb2 = lb2 at hw21I3 heqb
-  generalize wireLit wa3 = la3 at hw22I1 heq32 heq31
-  generalize wireLit wc2 = lc2 at hw22I2 heqc
+  generalize wireLit (childAddr i w1) = lw1 at hwI1 hw1I3
+  generalize wireLit (childAddr i w2) = lw2 at hwI2 hw2I1 hw2I2
+  generalize wireLit (childAddr i a1) = la1 at hw1I3 heq31
+  generalize wireLit (childAddr i w11) = lw11 at hw1I3 hw11I3
+  generalize wireLit (childAddr i b1) = lb1 at hw11I3 heqb
+  generalize wireLit (childAddr i c1) = lc1 at hw11I3 heqc
+  generalize wireLit (childAddr i w21) = lw21 at hw2I1 hw21I3
+  generalize wireLit (childAddr i w22) = lw22 at hw2I2 hw22I1 hw22I2
+  generalize wireLit (childAddr i a2) = la2 at hw21I3 heq32
+  generalize wireLit (childAddr i b2) = lb2 at hw21I3 heqb
+  generalize wireLit (childAddr i a3) = la3 at hw22I1 heq32 heq31
+  generalize wireLit (childAddr i c2) = lc2 at hw22I2 heqc
   obtain ⟨ls4, g04, h1, h3, h4⟩ := resGrows_imp_chain4 h hwI2 hw2I1 hw2I2 hw22I1 hw22I2
   obtain ⟨ls5, g5, h5⟩ := resGrows_rewrite (a := la3) (b := la2) (S := [lw]) g04.proof
-    (heq32.of_grows g04) (hasSubclause_mono h3 (by simp only [List.mem_cons]; tauto))
+    (heq32.of_grows g04) (hasSubclause_mono h3 (by grind))
   obtain ⟨ls6, g6, h6⟩ := resGrows_rewrite (a := la3) (b := la1) (S := [lw]) g5.proof
-    (heq31.of_grows (g04.trans g5))
-    (hasSubclause_mono (g5.hasSubclause h3) (by simp only [List.mem_cons]; tauto))
+    (heq31.of_grows (g04.trans g5)) (hasSubclause_mono (g5.hasSubclause h3) (by grind))
   have g06 := (g04.trans g5).trans g6
-  obtain ⟨ls7, g7, h7⟩ := resGrows_cut (a := lw21) (S := [lw, la2.negate, lb2]) g6.proof
-    (hasSubclause_mono ((g5.trans g6).hasSubclause h1) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g06.hasSubclause hw21I3) (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls8, g8, h8⟩ := resGrows_cut (a := la2) (S := [lw, lb2]) g7.proof
-    (hasSubclause_mono ((g6.trans g7).hasSubclause h5) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono h7 (by simp only [List.mem_cons]; tauto))
-  have g08 := (g06.trans g7).trans g8
-  obtain ⟨ls9, g9, h9⟩ := resGrows_rewrite (a := lb2) (b := lb1) (S := [lw]) g8.proof
-    (heqb.of_grows g08) (hasSubclause_mono h8 (by simp only [List.mem_cons]; tauto))
-  have g09 := g08.trans g9
-  obtain ⟨ls10, g10, h10⟩ := resGrows_cut (a := lw1) (S := [lw, la1.negate, lw11]) g9.proof
-    (hasSubclause_mono (g09.hasSubclause hwI1) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g09.hasSubclause hw1I3) (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls11, g11, h11⟩ := resGrows_cut (a := la1) (S := [lw, lw11]) g10.proof
-    (hasSubclause_mono ((((g7.trans g8).trans g9).trans g10).hasSubclause h6)
-      (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono h10 (by simp only [List.mem_cons]; tauto))
-  have g011 := (g09.trans g10).trans g11
-  obtain ⟨ls12, g12, h12⟩ := resGrows_cut (a := lw11) (S := [lw, lb1.negate, lc1]) g11.proof
-    (hasSubclause_mono h11 (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g011.hasSubclause hw11I3) (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls13, g13, h13⟩ := resGrows_cut (a := lb1) (S := [lw, lc1]) g12.proof
-    (hasSubclause_mono (((g10.trans g11).trans g12).hasSubclause h9)
-      (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono h12 (by simp only [List.mem_cons]; tauto))
-  have g013 := (g011.trans g12).trans g13
-  obtain ⟨ls14, g14, h14⟩ := resGrows_rewrite (a := lc1) (b := lc2) (S := [lw]) g13.proof
-    (heqc.of_grows g013) (hasSubclause_mono h13 (by simp only [List.mem_cons]; tauto))
-  have g414 := (((((((((g5.trans g6).trans g7).trans g8).trans g9).trans g10).trans g11).trans
-    g12).trans g13).trans g14)
-  obtain ⟨ls15, g15, h15⟩ := resGrows_cut (a := lc2) (S := [lw]) g14.proof
-    (hasSubclause_mono h14 (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g414.hasSubclause h4) (by simp only [List.mem_cons]; tauto))
-  exact ⟨ls15, ((g013.trans g14).trans g15).mono (by omega), h15⟩
+  obtain ⟨ls9, g79, h9⟩ := resGrows_imp_elim_rewrite (S := [lw]) g6.proof List.mem_cons_self
+    ((g5.trans g6).hasSubclause h1) (g06.hasSubclause hw21I3) (g6.hasSubclause h5)
+    (heqb.of_grows g06)
+  have g09 := g06.trans g79
+  obtain ⟨ls11, g1011, h11⟩ := resGrows_imp_elim (S := [lw]) g79.proof List.mem_cons_self
+    (g09.hasSubclause hwI1) (g09.hasSubclause hw1I3) (g79.hasSubclause h6)
+  have g011 := g09.trans g1011
+  obtain ⟨ls14, g1214, h14⟩ := resGrows_imp_elim_rewrite (S := [lw]) g1011.proof List.mem_cons_self
+    (hasSubclause_mono h11 (by grind))
+    (g011.hasSubclause hw11I3) (g1011.hasSubclause h9) (heqc.of_grows g011)
+  have g414 := ((((g5.trans g6).trans g79).trans g1011).trans g1214)
+  obtain ⟨ls15, g15, h15⟩ := resGrows_cut (a := lc2) (S := [lw]) g1214.proof h14
+    (hasSubclause_mono (g414.hasSubclause h4) (by grind))
+  exact ⟨ls15, ((g011.trans g1214).trans g15).mono (by omega), h15⟩
 
 private theorem resGrows_ax_dne [DecidableEq V] {cs : List (CF.PropCircuit V)}
     {ψ : CNF (V ⊕ ℕ)} {ls : List (Clause (V ⊕ ℕ))} (h : ψ.IsProof ls)
@@ -1943,31 +1953,15 @@ private theorem resGrows_ax_andElim [DecidableEq V] {cs : List (CF.PropCircuit V
     (hform : cs[i].toFormula = Frege.Formula.imp (.and A B) X) (hX : X = A ∨ X = B) :
     ∃ ls', ResGrows ψ ls ls' 3 ∧
       HasSubclause ls' [wireLit (cs := cs) ⟨i, Fin.last cs[i].lastIdx⟩] := by
-  let w : WireAddr cs := ⟨i, Fin.last cs[i].lastIdx⟩
-  let lw := wireLit w
   obtain ⟨w1, x2, hgw, hw1, hx2⟩ := wireFormula_eq_imp hform
   obtain ⟨a1, b1, hgw1, ha1, hb1⟩ := wireFormula_eq_and hw1
-  let ww1 : WireAddr cs := ⟨i, ⟨w1.val, Nat.lt_trans w1.isLt (Fin.last _).isLt⟩⟩
-  let wx2 : WireAddr cs := ⟨i, ⟨x2.val, Nat.lt_trans x2.isLt (Fin.last _).isLt⟩⟩
-  let wa1 : WireAddr cs := ⟨i, ⟨a1.val, Nat.lt_trans a1.isLt ww1.2.isLt⟩⟩
-  let wb1 : WireAddr cs := ⟨i, ⟨b1.val, Nat.lt_trans b1.isLt ww1.2.isLt⟩⟩
   obtain ⟨hwI1, hwI2, -⟩ := hg.impClauses hgw
   obtain ⟨hw1A1, hw1A2, -⟩ := hg.andClauses hgw1
-  have hbranch : ∃ u : WireAddr cs, wireFormulaOf u = wireFormulaOf wx2 ∧
-      HasSubclause ls [(wireLit ww1).negate, wireLit u] := by
-    rcases hX with rfl | rfl
-    · exact ⟨wa1, ha1.trans hx2.symm, hw1A1⟩
-    · exact ⟨wb1, hb1.trans hx2.symm, hw1A2⟩
-  obtain ⟨u, huf, hucl⟩ := hbranch
-  obtain ⟨ls1, g1, h1⟩ := resGrows_cut (a := wireLit ww1) (S := [lw, wireLit u]) h
-    (hasSubclause_mono hwI1 (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono hucl (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls2, g2, h2⟩ := resGrows_rewrite (a := wireLit u) (b := wireLit wx2) (S := [lw])
-    g1.proof ((heq u wx2 huf).of_grows g1)
-    (hasSubclause_mono h1 (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls3, g3, h3⟩ := resGrows_cut (a := wireLit wx2) (S := [lw]) g2.proof h2
-    (hasSubclause_mono ((g1.trans g2).hasSubclause hwI2) (by simp only [List.mem_cons]; tauto))
-  exact ⟨ls3, ((g1.trans g2).trans g3).mono (by omega), h3⟩
+  rcases hX with rfl | rfl
+  · exact resGrows_chain3 h hwI1 hw1A1 (heq (childAddr i a1) (childAddr i x2) (ha1.trans hx2.symm))
+      hwI2
+  · exact resGrows_chain3 h hwI1 hw1A2 (heq (childAddr i b1) (childAddr i x2) (hb1.trans hx2.symm))
+      hwI2
 
 private theorem resGrows_ax_andIntro [DecidableEq V] {cs : List (CF.PropCircuit V)}
     {ψ : CNF (V ⊕ ℕ)} {ls : List (Clause (V ⊕ ℕ))} (h : ψ.IsProof ls)
@@ -2027,30 +2021,18 @@ private theorem resGrows_ax_orIntro [DecidableEq V] {cs : List (CF.PropCircuit V
     (hform : cs[i].toFormula = Frege.Formula.imp X (.or A B)) (hX : X = A ∨ X = B) :
     ∃ ls', ResGrows ψ ls ls' 3 ∧
       HasSubclause ls' [wireLit (cs := cs) ⟨i, Fin.last cs[i].lastIdx⟩] := by
-  let w : WireAddr cs := ⟨i, Fin.last cs[i].lastIdx⟩
-  let lw := wireLit w
   obtain ⟨x1, w1, hgw, hx1, hw1⟩ := wireFormula_eq_imp hform
   obtain ⟨a2, b2, hgw1, ha2, hb2⟩ := wireFormula_eq_or hw1
-  let wx1 : WireAddr cs := ⟨i, ⟨x1.val, Nat.lt_trans x1.isLt (Fin.last _).isLt⟩⟩
-  let ww1 : WireAddr cs := ⟨i, ⟨w1.val, Nat.lt_trans w1.isLt (Fin.last _).isLt⟩⟩
-  let wa2 : WireAddr cs := ⟨i, ⟨a2.val, Nat.lt_trans a2.isLt ww1.2.isLt⟩⟩
-  let wb2 : WireAddr cs := ⟨i, ⟨b2.val, Nat.lt_trans b2.isLt ww1.2.isLt⟩⟩
   obtain ⟨hwI1, hwI2, -⟩ := hg.impClauses hgw
   obtain ⟨hw1O1, hw1O2, -⟩ := hg.orClauses hgw1
-  have hbranch : ∃ u : WireAddr cs, wireFormulaOf wx1 = wireFormulaOf u ∧
-      HasSubclause ls [wireLit ww1, (wireLit u).negate] := by
-    rcases hX with rfl | rfl
-    · exact ⟨wa2, hx1.trans ha2.symm, hw1O1⟩
-    · exact ⟨wb2, hx1.trans hb2.symm, hw1O2⟩
-  obtain ⟨u, huf, hucl⟩ := hbranch
-  obtain ⟨ls1, g1, h1⟩ := resGrows_rewrite (a := wireLit wx1) (b := wireLit u) (S := [lw])
-    h (heq wx1 u huf) (hasSubclause_mono hwI1 (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls2, g2, h2⟩ := resGrows_cut (a := wireLit ww1) (S := [lw, (wireLit u).negate]) g1.proof
-    (hasSubclause_mono (g1.hasSubclause hucl) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g1.hasSubclause hwI2) (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls3, g3, h3⟩ := resGrows_cut (a := wireLit u) (S := [lw]) g2.proof
-    (g2.hasSubclause h1) (hasSubclause_mono h2 (by simp only [List.mem_cons]; tauto))
-  exact ⟨ls3, ((g1.trans g2).trans g3).mono (by omega), h3⟩
+  have h1 : HasSubclause ls [wireLit (cs := cs) ⟨i, Fin.last cs[i].lastIdx⟩,
+      (wireLit (childAddr i x1)).negate.negate] := by
+    simpa only [negate_negate] using hwI1
+  rcases hX with rfl | rfl
+  · exact resGrows_chain3 h hwI2 (by simpa only [negate_negate] using hw1O1)
+      (heq (childAddr i x1) (childAddr i a2) (hx1.trans ha2.symm)).negate h1
+  · exact resGrows_chain3 h hwI2 (by simpa only [negate_negate] using hw1O2)
+      (heq (childAddr i x1) (childAddr i b2) (hx1.trans hb2.symm)).negate h1
 
 private theorem resGrows_ax_orElim [DecidableEq V] {cs : List (CF.PropCircuit V)}
     {ψ : CNF (V ⊕ ℕ)} {ls : List (Clause (V ⊕ ℕ))} (h : ψ.IsProof ls)
@@ -2068,80 +2050,52 @@ private theorem resGrows_ax_orElim [DecidableEq V] {cs : List (CF.PropCircuit V)
   obtain ⟨b1, c2, hgw21, hb1, hc2⟩ := wireFormula_eq_imp hw21
   obtain ⟨w3, c3, hgw22, hw3, hc3⟩ := wireFormula_eq_imp hw22
   obtain ⟨a2, b2, hgw3, ha2, hb2⟩ := wireFormula_eq_or hw3
-  let ww1 : WireAddr cs := ⟨i, ⟨w1.val, Nat.lt_trans w1.isLt (Fin.last _).isLt⟩⟩
-  let ww2 : WireAddr cs := ⟨i, ⟨w2.val, Nat.lt_trans w2.isLt (Fin.last _).isLt⟩⟩
-  let wa1 : WireAddr cs := ⟨i, ⟨a1.val, Nat.lt_trans a1.isLt ww1.2.isLt⟩⟩
-  let wc1 : WireAddr cs := ⟨i, ⟨c1.val, Nat.lt_trans c1.isLt ww1.2.isLt⟩⟩
-  let ww21 : WireAddr cs := ⟨i, ⟨w21.val, Nat.lt_trans w21.isLt ww2.2.isLt⟩⟩
-  let ww22 : WireAddr cs := ⟨i, ⟨w22.val, Nat.lt_trans w22.isLt ww2.2.isLt⟩⟩
-  let wb1 : WireAddr cs := ⟨i, ⟨b1.val, Nat.lt_trans b1.isLt ww21.2.isLt⟩⟩
-  let wc2 : WireAddr cs := ⟨i, ⟨c2.val, Nat.lt_trans c2.isLt ww21.2.isLt⟩⟩
-  let ww3 : WireAddr cs := ⟨i, ⟨w3.val, Nat.lt_trans w3.isLt ww22.2.isLt⟩⟩
-  let wc3 : WireAddr cs := ⟨i, ⟨c3.val, Nat.lt_trans c3.isLt ww22.2.isLt⟩⟩
-  let wa2 : WireAddr cs := ⟨i, ⟨a2.val, Nat.lt_trans a2.isLt ww3.2.isLt⟩⟩
-  let wb2 : WireAddr cs := ⟨i, ⟨b2.val, Nat.lt_trans b2.isLt ww3.2.isLt⟩⟩
   obtain ⟨hwI1, hwI2, -⟩ := hg.impClauses hgw
   obtain ⟨-, -, hw1I3⟩ := hg.impClauses hgw1
   obtain ⟨hw2I1, hw2I2, -⟩ := hg.impClauses hgw2
   obtain ⟨-, -, hw21I3⟩ := hg.impClauses hgw21
   obtain ⟨hw22I1, hw22I2, -⟩ := hg.impClauses hgw22
   obtain ⟨-, -, hw3O3⟩ := hg.orClauses hgw3
-  have heqa := heq wa2 wa1 (ha2.trans ha1.symm)
-  have heqb := heq wb2 wb1 (hb2.trans hb1.symm)
-  have heqc1 := heq wc1 wc3 (hc1.trans hc3.symm)
-  have heqc2 := heq wc2 wc3 (hc2.trans hc3.symm)
+  have heqa := heq (childAddr i a2) (childAddr i a1) (ha2.trans ha1.symm)
+  have heqb := heq (childAddr i b2) (childAddr i b1) (hb2.trans hb1.symm)
+  have heqc1 := heq (childAddr i c1) (childAddr i c3) (hc1.trans hc3.symm)
+  have heqc2 := heq (childAddr i c2) (childAddr i c3) (hc2.trans hc3.symm)
   generalize wireLit (cs := cs) ⟨i, Fin.last cs[i].lastIdx⟩ = lw at hwI1 hwI2 ⊢
-  generalize wireLit ww1 = lw1 at hwI1 hw1I3
-  generalize wireLit ww2 = lw2 at hwI2 hw2I1 hw2I2
-  generalize wireLit wa1 = la1 at hw1I3 heqa
-  generalize wireLit wc1 = lc1 at hw1I3 heqc1
-  generalize wireLit ww21 = lw21 at hw2I1 hw21I3
-  generalize wireLit ww22 = lw22 at hw2I2 hw22I1 hw22I2
-  generalize wireLit wb1 = lb1 at hw21I3 heqb
-  generalize wireLit wc2 = lc2 at hw21I3 heqc2
-  generalize wireLit ww3 = lw3 at hw22I1 hw3O3
-  generalize wireLit wc3 = lc3 at hw22I2 heqc1 heqc2
-  generalize wireLit wa2 = la2 at hw3O3 heqa
-  generalize wireLit wb2 = lb2 at hw3O3 heqb
-  clear hw1 hw2 ha1 hc1 hw21 hw22 hb1 hc2 hw3 hc3 ha2 hb2 hgw hgw1 hgw2 hgw21 hgw22 hgw3
-    ww1 ww2 wa1 wc1 ww21 ww22 wb1 wc2 ww3 wc3 wa2 wb2 heq hg hform w1 w2 a1 c1 w21 w22
-    b1 c2 w3 c3 a2 b2
+  generalize wireLit (childAddr i w1) = lw1 at hwI1 hw1I3
+  generalize wireLit (childAddr i w2) = lw2 at hwI2 hw2I1 hw2I2
+  generalize wireLit (childAddr i a1) = la1 at hw1I3 heqa
+  generalize wireLit (childAddr i c1) = lc1 at hw1I3 heqc1
+  generalize wireLit (childAddr i w21) = lw21 at hw2I1 hw21I3
+  generalize wireLit (childAddr i w22) = lw22 at hw2I2 hw22I1 hw22I2
+  generalize wireLit (childAddr i b1) = lb1 at hw21I3 heqb
+  generalize wireLit (childAddr i c2) = lc2 at hw21I3 heqc2
+  generalize wireLit (childAddr i w3) = lw3 at hw22I1 hw3O3
+  generalize wireLit (childAddr i c3) = lc3 at hw22I2 heqc1 heqc2
+  generalize wireLit (childAddr i a2) = la2 at hw3O3 heqa
+  generalize wireLit (childAddr i b2) = lb2 at hw3O3 heqb
   obtain ⟨ls4, g04, h1, h3, h4⟩ := resGrows_imp_chain4 h hwI2 hw2I1 hw2I2 hw22I1 hw22I2
   obtain ⟨ls5, g5, h5⟩ := resGrows_cut (a := lw3) (S := [lw, la2, lb2]) g04.proof
-    (hasSubclause_mono h3 (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g04.hasSubclause hw3O3) (by simp only [List.mem_cons]; tauto))
+    (hasSubclause_mono h3 (by grind))
+    (hasSubclause_mono (g04.hasSubclause hw3O3) (by grind))
   obtain ⟨ls6, g6, h6⟩ := resGrows_rewrite (a := la2) (b := la1) (S := [lw, lb2]) g5.proof
-    (heqa.of_grows (g04.trans g5)) (hasSubclause_mono h5 (by simp only [List.mem_cons]; tauto))
+    (heqa.of_grows (g04.trans g5)) (hasSubclause_mono h5 (by grind))
   obtain ⟨ls7, g7, h7⟩ := resGrows_rewrite (a := lb2) (b := lb1) (S := [lw, la1]) g6.proof
-    (heqb.of_grows ((g04.trans g5).trans g6))
-    (hasSubclause_mono h6 (by simp only [List.mem_cons]; tauto))
+    (heqb.of_grows ((g04.trans g5).trans g6)) (hasSubclause_mono h6 (by grind))
   have g07 := ((g04.trans g5).trans g6).trans g7
-  obtain ⟨ls8, g8, h8⟩ := resGrows_cut (a := lw1) (S := [lw, la1.negate, lc1]) g7.proof
-    (hasSubclause_mono (g07.hasSubclause hwI1) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g07.hasSubclause hw1I3) (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls9, g9, h9⟩ := resGrows_cut (a := la1) (S := [lw, lb1, lc1]) g8.proof
-    (hasSubclause_mono (g8.hasSubclause h7) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono h8 (by simp only [List.mem_cons]; tauto))
-  have g09 := (g07.trans g8).trans g9
-  obtain ⟨ls10, g10, h10⟩ := resGrows_rewrite (a := lc1) (b := lc3) (S := [lw, lb1]) g9.proof
-    (heqc1.of_grows g09) (hasSubclause_mono h9 (by simp only [List.mem_cons]; tauto))
-  have g410 := (((((g5.trans g6).trans g7).trans g8).trans g9).trans g10)
-  obtain ⟨ls11, g11, h11⟩ := resGrows_cut (a := lc3) (S := [lw, lb1]) g10.proof h10
-    (hasSubclause_mono (g410.hasSubclause h4) (by simp only [List.mem_cons]; tauto))
-  have g011 := (g09.trans g10).trans g11
-  obtain ⟨ls12, g12, h12⟩ := resGrows_cut (a := lw21) (S := [lw, lb1.negate, lc2]) g11.proof
-    (hasSubclause_mono ((g410.trans g11).hasSubclause h1) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono (g011.hasSubclause hw21I3) (by simp only [List.mem_cons]; tauto))
-  obtain ⟨ls13, g13, h13⟩ := resGrows_cut (a := lb1) (S := [lw, lc2]) g12.proof
-    (hasSubclause_mono (g12.hasSubclause h11) (by simp only [List.mem_cons]; tauto))
-    (hasSubclause_mono h12 (by simp only [List.mem_cons]; tauto))
-  have g013 := (g011.trans g12).trans g13
-  obtain ⟨ls14, g14, h14⟩ := resGrows_rewrite (a := lc2) (b := lc3) (S := [lw]) g13.proof
-    (heqc2.of_grows g013) (hasSubclause_mono h13 (by simp only [List.mem_cons]; tauto))
-  have g414 := ((((g410.trans g11).trans g12).trans g13).trans g14)
-  obtain ⟨ls15, g15, h15⟩ := resGrows_cut (a := lc3) (S := [lw]) g14.proof h14
-    (hasSubclause_mono (g414.hasSubclause h4) (by simp only [List.mem_cons]; tauto))
-  exact ⟨ls15, ((g013.trans g14).trans g15).mono (by omega), h15⟩
+  obtain ⟨ls10, g810, h10⟩ := resGrows_imp_elim_rewrite (S := [lw, lb1]) g7.proof List.mem_cons_self
+    (g07.hasSubclause hwI1) (g07.hasSubclause hw1I3)
+    (hasSubclause_mono h7 (by grind)) (heqc1.of_grows g07)
+  have g410 := (((g5.trans g6).trans g7).trans g810)
+  obtain ⟨ls11, g11, h11⟩ := resGrows_cut (a := lc3) (S := [lw, lb1]) g810.proof h10
+    (hasSubclause_mono (g410.hasSubclause h4) (by grind))
+  have g011 := (g07.trans g810).trans g11
+  obtain ⟨ls14, g1214, h14⟩ := resGrows_imp_elim_rewrite (S := [lw]) g11.proof List.mem_cons_self
+    ((g410.trans g11).hasSubclause h1) (g011.hasSubclause hw21I3)
+    (hasSubclause_mono h11 (by grind)) (heqc2.of_grows g011)
+  have g414 := ((g410.trans g11).trans g1214)
+  obtain ⟨ls15, g15, h15⟩ := resGrows_cut (a := lc3) (S := [lw]) g1214.proof h14
+    (hasSubclause_mono (g414.hasSubclause h4) (by grind))
+  exact ⟨ls15, ((g011.trans g1214).trans g15).mono (by omega), h15⟩
 
 private theorem resGrows_axiom [DecidableEq V] {cs : List (CF.PropCircuit V)}
     {ψ : CNF (V ⊕ ℕ)} {ls : List (Clause (V ⊕ ℕ))} (h : ψ.IsProof ls)
@@ -2519,16 +2473,16 @@ private theorem frege_imps_of_mem_bounded {W : Type*} {Γ L : List (Frege.Formul
 private theorem frege_deduction_bounded {W : Type*} {Γ Δ M : List (Frege.Formula W)}
     (hM : Frege.IsProof (Γ ++ Δ) M) {B₀ : ℕ} (hB₀ : ∀ φ ∈ M, φ.size ≤ B₀) :
     ∃ L, Frege.IsProof Γ L ∧ (∀ φ ∈ M, Frege.Formula.imps Δ φ ∈ L) ∧
-      L.length ≤ (10 * Δ.length + 10) * M.length ∧
+      L.length ≤ (10 * Δ.length + 7) * M.length ∧
       ∀ χ ∈ L, χ.size ≤ 18 * (Δ.map (fun δ => δ.size + 1)).sum + 18 * B₀ + 25 := by
   set D := (Δ.map (fun δ => δ.size + 1)).sum
   set B := 18 * D + 18 * B₀ + 25
   have hlift : ∀ {M₀ L : List (Frege.Formula W)} {φ : Frege.Formula W},
       Frege.IsProof Γ (φ :: L) → φ.size ≤ B₀ →
-      (∀ χ ∈ M₀, Frege.Formula.imps Δ χ ∈ L) → L.length ≤ (10 * Δ.length + 10) * M₀.length →
+      (∀ χ ∈ M₀, Frege.Formula.imps Δ χ ∈ L) → L.length ≤ (10 * Δ.length + 7) * M₀.length →
       (∀ χ ∈ L, χ.size ≤ B) →
       ∃ L', Frege.IsProof Γ L' ∧ (∀ χ ∈ φ :: M₀, Frege.Formula.imps Δ χ ∈ L') ∧
-        L'.length ≤ (10 * Δ.length + 10) * (φ :: M₀).length ∧ ∀ χ ∈ L', χ.size ≤ B := by
+        L'.length ≤ (10 * Δ.length + 7) * (φ :: M₀).length ∧ ∀ χ ∈ L', χ.size ≤ B := by
     intro M₀ L φ hL1 hφsz hmem hlen hsz
     have hsz1 : ∀ χ ∈ φ :: L, χ.size ≤ B := fun χ hχ => by
       rcases List.mem_cons.1 hχ with rfl | hχ
@@ -2590,81 +2544,6 @@ private theorem frege_deduction_bounded {W : Type*} {Γ Δ M : List (Frege.Formu
         · simp only [Proposition.size, size_imps]; omega
         · rcases List.mem_append.1 hχ with hχ | hχ
           · exact hKsz χ hχ
-          · exact hsz χ hχ
-
-private theorem frege_deduction_one {W : Type*} {Γ M : List (Frege.Formula W)}
-    {a : Frege.Formula W} (hM : Frege.IsProof (Γ ++ [a]) M) {B₀ : ℕ}
-    (hB₀ : ∀ φ ∈ M, φ.size ≤ B₀) :
-    ∃ L, Frege.IsProof Γ L ∧ (∀ φ ∈ M, Frege.Formula.imp a φ ∈ L) ∧
-      L.length ≤ 5 * M.length ∧ ∀ χ ∈ L, χ.size ≤ 4 * B₀ + 9 * a.size + 15 := by
-  set B := 4 * B₀ + 9 * a.size + 15
-  have hlift : ∀ {M₀ L : List (Frege.Formula W)} {φ : Frege.Formula W},
-      Frege.IsProof Γ (φ :: L) → φ.size ≤ B₀ →
-      (∀ χ ∈ M₀, Frege.Formula.imp a χ ∈ L) → L.length ≤ 5 * M₀.length →
-      (∀ χ ∈ L, χ.size ≤ B) →
-      ∃ L', Frege.IsProof Γ L' ∧ (∀ χ ∈ φ :: M₀, Frege.Formula.imp a χ ∈ L') ∧
-        L'.length ≤ 5 * (φ :: M₀).length ∧ ∀ χ ∈ L', χ.size ≤ B := by
-    intro M₀ L φ hp1 hφsz hmem hlen hsz
-    have hp2 : Frege.IsProof Γ (.imp φ (.imp a φ) :: φ :: L) := hp1.ax (.k φ a)
-    have hp3 : Frege.IsProof Γ (.imp a φ :: .imp φ (.imp a φ) :: φ :: L) :=
-      hp2.mp (List.mem_cons_of_mem _ List.mem_cons_self) List.mem_cons_self
-    refine ⟨_, hp3, fun χ hχ => ?_, by simp only [List.length_cons]; omega, fun χ hχ => ?_⟩
-    · rcases List.mem_cons.1 hχ with rfl | hχ
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hmem χ hχ)))
-    · rcases List.mem_cons.1 hχ with rfl | hχ
-      · simp only [Proposition.size]; omega
-      · rcases List.mem_cons.1 hχ with rfl | hχ
-        · simp only [Proposition.size]; omega
-        · rcases List.mem_cons.1 hχ with rfl | hχ
-          · omega
-          · exact hsz χ hχ
-  induction hM with
-  | nil =>
-    exact ⟨[], .nil, by simp only [List.not_mem_nil, false_implies, implies_true],
-      Nat.zero_le _, by simp only [List.not_mem_nil, false_implies, implies_true]⟩
-  | @hyp M φ _ hφ ih =>
-    have hφsz : φ.size ≤ B₀ := hB₀ φ List.mem_cons_self
-    obtain ⟨L, hL, hmem, hlen, hsz⟩ := ih (fun χ hχ => hB₀ χ (List.mem_cons_of_mem _ hχ))
-    rcases List.mem_append.1 hφ with hΓ | ha
-    · exact hlift (hL.hyp hΓ) hφsz hmem hlen hsz
-    · obtain hφa := List.mem_singleton.1 ha
-      subst hφa
-      obtain ⟨K, hK, hKmem, hKlen, hKsz⟩ := FregeBounded.id (Γ := Γ) φ
-      refine ⟨K ++ L, hL.append hK, fun χ hχ => ?_,
-        by simp only [List.length_append, List.length_cons]; omega, fun χ hχ => ?_⟩
-      · rcases List.mem_cons.1 hχ with rfl | hχ
-        · exact List.mem_append_left _ hKmem
-        · exact List.mem_append_right _ (hmem χ hχ)
-      · rcases List.mem_append.1 hχ with hχ | hχ
-        · exact (hKsz χ hχ).trans (by omega)
-        · exact hsz χ hχ
-  | @ax M φ _ hax ih =>
-    have hφsz : φ.size ≤ B₀ := hB₀ φ List.mem_cons_self
-    obtain ⟨L, hL, hmem, hlen, hsz⟩ := ih (fun χ hχ => hB₀ χ (List.mem_cons_of_mem _ hχ))
-    exact hlift (hL.ax hax) hφsz hmem hlen hsz
-  | @mp M φ ψ _ h₁ h₂ ih =>
-    have hφsz : φ.size ≤ B₀ := hB₀ φ (List.mem_cons_of_mem _ h₁)
-    have hψsz : ψ.size ≤ B₀ := hB₀ ψ List.mem_cons_self
-    obtain ⟨L, hL, hmem, hlen, hsz⟩ := ih (fun χ hχ => hB₀ χ (List.mem_cons_of_mem _ hχ))
-    have hp1 : Frege.IsProof Γ (.imp (.imp a (.imp φ ψ)) (.imp (.imp a φ) (.imp a ψ)) :: L) :=
-      hL.ax (.s a φ ψ)
-    have hp2 : Frege.IsProof Γ (.imp (.imp a φ) (.imp a ψ) ::
-        .imp (.imp a (.imp φ ψ)) (.imp (.imp a φ) (.imp a ψ)) :: L) :=
-      hp1.mp (List.mem_cons_of_mem _ (hmem _ h₂)) List.mem_cons_self
-    have hp3 : Frege.IsProof Γ (.imp a ψ :: .imp (.imp a φ) (.imp a ψ) ::
-        .imp (.imp a (.imp φ ψ)) (.imp (.imp a φ) (.imp a ψ)) :: L) :=
-      hp2.mp (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hmem _ h₁))) List.mem_cons_self
-    refine ⟨_, hp3, fun χ hχ => ?_, by simp only [List.length_cons]; omega, fun χ hχ => ?_⟩
-    · rcases List.mem_cons.1 hχ with rfl | hχ
-      · exact List.mem_cons_self
-      · exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (hmem χ hχ)))
-    · rcases List.mem_cons.1 hχ with rfl | hχ
-      · simp only [Proposition.size]; omega
-      · rcases List.mem_cons.1 hχ with rfl | hχ
-        · simp only [Proposition.size]; omega
-        · rcases List.mem_cons.1 hχ with rfl | hχ
-          · simp only [Proposition.size]; omega
           · exact hsz χ hχ
 
 private theorem frege_bot_of_clause_bounded {W : Type*} [DecidableEq W]
@@ -2764,7 +2643,7 @@ private theorem frege_resolvent_symbolSize [DecidableEq V] {w : ℕ} {c₁ c₂ 
     (hw₁ : c₁.width ≤ w) (hw₂ : c₂.width ≤ w) (v : V ⊕ ℕ) :
     ∃ L, Frege.IsProof [c₁.toFormula, c₂.toFormula] L ∧
       (c₁.resolvent c₂ v).toFormula ∈ L ∧
-      Frege.proofSize L ≤ (240 * w ^ 2 + 280 * w + 80) * (432 * w + 853) := by
+      Frege.proofSize L ≤ (720 * w ^ 2 + 652 * w + 140) * (1440 * w + 2095) := by
   set Γ₀ : List (Frege.Formula (V ⊕ ℕ)) := [c₁.toFormula, c₂.toFormula]
   set Δ : List (Frege.Formula (V ⊕ ℕ)) :=
     ((c₁.resolvent c₂ v).dedup).map Literal.negFormula
@@ -2807,8 +2686,8 @@ private theorem frege_resolvent_symbolSize [DecidableEq V] {w : ℕ} {c₁ c₂ 
         simp only [nv, Literal.negFormula, List.mem_append, List.mem_singleton, ↓reduceIte, or_true]
       · exact List.mem_append_left _ (List.mem_append_right _ (hΔ₁ l hl hlv)))
     (by simp only [List.not_mem_nil, false_implies, implies_true]) (by omega)
-  -- Step 2: discharge `nv` via `frege_deduction_one`
-  obtain ⟨L₁, hL₁, hL₁mem, hL₁len, hL₁sz⟩ := frege_deduction_one hM₁ (B₀ := 4 * w + 1)
+  -- Step 2: discharge `nv` via `frege_deduction_bounded`
+  obtain ⟨L₁, hL₁, hL₁mem, hL₁len, hL₁sz⟩ := frege_deduction_bounded hM₁ (B₀ := 4 * w + 1)
     (by simpa only [List.append_nil] using hM₁sz)
   have hnvsz : nv.size = 3 := rfl
   -- Step 3: apply `dne (var v)` to obtain `var v`
@@ -2819,12 +2698,14 @@ private theorem frege_resolvent_symbolSize [DecidableEq V] {w : ℕ} {c₁ c₂ 
     hdne.mp (List.mem_cons_of_mem _ (hL₁mem ⊥ (by simpa only [List.append_nil] using hbot₁)))
       List.mem_cons_self
   have hvsz : ∀ χ ∈ (.atom v :: .imp (Proposition.neg nv) (.atom v) :: L₁),
-      χ.size ≤ 16 * w + 46 := fun χ hχ => by
+      χ.size ≤ 72 * w + 115 := fun χ hχ => by
     rcases List.mem_cons.1 hχ with rfl | hχ
     · simp only [Proposition.size]; omega
     · rcases List.mem_cons.1 hχ with rfl | hχ
       · simp only [nv, Proposition.size]; omega
-      · have := hL₁sz χ hχ; omega
+      · have := hL₁sz χ hχ
+        simp only [List.map_cons, List.map_nil, List.sum_cons, List.sum_nil] at this
+        omega
   -- Step 4: from `Γ₀ ++ Δ` and `var v`, derive `⊥` from `c₂`
   obtain ⟨M₂', hM₂, hbot₂, hM₂'len, hM₂sz⟩ := frege_bot_of_clause_bounded hvproof c₂
     (Or.inl (by simp only [Γ₀, List.mem_append, List.mem_cons, true_or, or_true]))
@@ -2838,15 +2719,15 @@ private theorem frege_resolvent_symbolSize [DecidableEq V] {w : ℕ} {c₁ c₂ 
   obtain ⟨L₃, hL₃, hL₃mem, hL₃len, hL₃sz⟩ := frege_deduction_bounded hM₂ hM₂sz
   refine ⟨L₃, hL₃, hL₃mem ⊥ hbot₂, (Frege.proofSize_le_mul hL₃sz).trans ?_⟩
   have hM₂len : (M₂' ++ (.atom v :: .imp (Proposition.neg nv) (.atom v) :: L₁)).length ≤
-      12 * w + 8 := by
+      36 * w + 20 := by
     simp only [List.length_append, List.length_cons, List.length_nil] at hM₁len hL₁len hM₂'len ⊢
     omega
-  have hL₃len' : L₃.length ≤ 240 * w ^ 2 + 280 * w + 80 := by
-    have h1 : 10 * Δ.length + 10 ≤ 20 * w + 10 := by omega
+  have hL₃len' : L₃.length ≤ 720 * w ^ 2 + 652 * w + 140 := by
+    have h1 : 10 * Δ.length + 7 ≤ 20 * w + 7 := by omega
     have h2 := Nat.mul_le_mul h1 hM₂len
     nlinarith
-  have hB₃ : 18 * (Δ.map (fun δ => δ.size + 1)).sum + 18 * (16 * w + 46) + 25 ≤
-      432 * w + 853 := by omega
+  have hB₃ : 18 * (Δ.map (fun δ => δ.size + 1)).sum + 18 * (72 * w + 115) + 25 ≤
+      1440 * w + 2095 := by omega
   exact Nat.mul_le_mul hL₃len' hB₃
 
 /-! ##### Pruning a resolution proof to pivot-only clauses (width `≤ 2 * ls.length`) -/
@@ -3048,10 +2929,11 @@ private theorem frege_extClause_proj [DecidableEq V] (d : ER.ExtDef V) (isLeft :
   let A := litPosFormula d.lhs
   let B := litPosFormula d.rhs
   let P := litPosFormula lit
-  let Γ2 : List (Frege.Formula (V ⊕ ℕ)) := ([E] ++ [x]) ++ [lit.negFormula]
-  have hE : E ∈ Γ2 := List.mem_append_left _ (List.mem_append_left _ List.mem_cons_self)
-  have hx : x ∈ Γ2 := List.mem_append_left _ (List.mem_append_right _ List.mem_cons_self)
-  have hnl : lit.negFormula ∈ Γ2 := List.mem_append_right _ List.mem_cons_self
+  let Γ2 : List (Frege.Formula (V ⊕ ℕ)) := [E] ++ [x, lit.negFormula]
+  have hE : E ∈ Γ2 := List.mem_append_left _ List.mem_cons_self
+  have hx : x ∈ Γ2 := List.mem_append_right _ List.mem_cons_self
+  have hnl : lit.negFormula ∈ Γ2 :=
+    List.mem_append_right _ (List.mem_cons_of_mem _ List.mem_cons_self)
   have hp1 : Frege.IsProof Γ2 [E] := Frege.IsProof.nil.hyp hE
   have hp2 : Frege.IsProof Γ2 (.imp E (.imp x (.and A B)) :: [E]) := hp1.ax (.andElimL _ _)
   have hp3 : Frege.IsProof Γ2 (.imp x (.and A B) :: .imp E (.imp x (.and A B)) :: [E]) :=
@@ -3110,20 +2992,19 @@ private theorem frege_extClause_proj [DecidableEq V] (d : ER.ExtDef V) (isLeft :
       rcases hχ with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
         simp only [E, x, A, B, P, Proposition.size] at hEsz hAsz hBsz hPsz hnsz ⊢ <;> omega
   obtain ⟨M, hM, hbot, hMlen, hMsz⟩ := hbotM
-  obtain ⟨L1, hL1, hL1mem, hL1len, hL1sz⟩ := frege_deduction_one hM hMsz
-  obtain ⟨L2, hL2, hL2mem, hL2len, hL2sz⟩ := frege_deduction_one hL1 hL1sz
+  obtain ⟨L, hL, hLmem, hLlen, hLsz⟩ := frege_deduction_bounded hM hMsz
   have hnsz : lit.negFormula.size ≤ 3 := size_negFormula_le lit
   have hxsz : x.size = 1 := rfl
-  refine ⟨L2, hL2, hL2mem _ (hL1mem ⊥ hbot), (Frege.proofSize_le_mul hL2sz).trans ?_⟩
-  have hL2len' : L2.length ≤ 225 := by omega
-  have hB2 : 4 * (4 * 30 + 9 * lit.negFormula.size + 15) + 9 * x.size + 15 ≤ 700 := by omega
-  exact (Nat.mul_le_mul hL2len' hB2).trans (by decide)
+  refine ⟨L, hL, hLmem ⊥ hbot, (Frege.proofSize_le_mul hLsz).trans ?_⟩
+  simp only [List.length_cons, List.length_nil, List.map_cons, List.map_nil, List.sum_cons,
+    List.sum_nil] at hLlen ⊢
+  nlinarith
 
 private theorem frege_extClause_both [DecidableEq V] (d : ER.ExtDef V)
     (hl : d.lhs.1 ≠ .inr d.idx) (hr : d.rhs.1 ≠ .inr d.idx) :
     ∃ L, Frege.IsProof [extDefFormula d] L ∧
       Clause.toFormula [(.inr d.idx, true), d.lhs.negate, d.rhs.negate] ∈ L ∧
-      Frege.proofSize L ≤ 4000000 := by
+      Frege.proofSize L ≤ 400000 := by
   let E := extDefFormula d
   let x : Frege.Formula (V ⊕ ℕ) := .atom (.inr d.idx)
   let nx : Frege.Formula (V ⊕ ℕ) := Proposition.neg x
@@ -3168,11 +3049,13 @@ private theorem frege_extClause_both [DecidableEq V] (d : ER.ExtDef V)
       rfl
     rw [hgoal]
     have hAB : A = B := by simp only [A, B, hlr]
-    obtain ⟨M, hM, hbot, hMlen, hMsz⟩ := hbuild (([E] ++ [nx]) ++ [B])
+    obtain ⟨M, hM, hbot, hMlen, hMsz⟩ := hbuild ([E] ++ [nx, B])
       (by simp) (by simp) (hAB ▸ by simp) (by simp)
-    obtain ⟨L1, hL1, hL1mem, hL1len, hL1sz⟩ := frege_deduction_one hM hMsz
-    obtain ⟨L2, hL2, hL2mem, hL2len, hL2sz⟩ := frege_deduction_one hL1 hL1sz
-    exact ⟨L2, hL2, hL2mem _ (hL1mem ⊥ hbot), (Frege.proofSize_le_mul hL2sz).trans (by nlinarith)⟩
+    obtain ⟨L, hL, hLmem, hLlen, hLsz⟩ := frege_deduction_bounded hM hMsz
+    refine ⟨L, hL, hLmem ⊥ hbot, (Frege.proofSize_le_mul hLsz).trans ?_⟩
+    simp only [List.length_cons, List.length_nil, List.map_cons, List.map_nil, List.sum_cons,
+      List.sum_nil] at hLlen ⊢
+    nlinarith
   · have hneq_neg : d.lhs.negate ≠ d.rhs.negate := fun h =>
       hlr (by simpa only [negate_negate] using congrArg Std.Sat.Literal.negate h)
     have hgoal : Clause.toFormula [(.inr d.idx, true), d.lhs.negate, d.rhs.negate] =
@@ -3184,19 +3067,19 @@ private theorem frege_extClause_both [DecidableEq V] (d : ER.ExtDef V)
         negFormula_negate_eq_litPosFormula]
       rfl
     rw [hgoal]
-    obtain ⟨M, hM, hbot, hMlen, hMsz⟩ := hbuild ((([E] ++ [nx]) ++ [A]) ++ [B])
+    obtain ⟨M, hM, hbot, hMlen, hMsz⟩ := hbuild ([E] ++ [nx, A, B])
       (by simp) (by simp) (by simp) (by simp)
-    obtain ⟨L1, hL1, hL1mem, hL1len, hL1sz⟩ := frege_deduction_one hM hMsz
-    obtain ⟨L2, hL2, hL2mem, hL2len, hL2sz⟩ := frege_deduction_one hL1 hL1sz
-    obtain ⟨L3, hL3, hL3mem, hL3len, hL3sz⟩ := frege_deduction_one hL2 hL2sz
-    exact ⟨L3, hL3, hL3mem _ (hL2mem _ (hL1mem ⊥ hbot)),
-      (Frege.proofSize_le_mul hL3sz).trans (by nlinarith)⟩
+    obtain ⟨L, hL, hLmem, hLlen, hLsz⟩ := frege_deduction_bounded hM hMsz
+    refine ⟨L, hL, hLmem ⊥ hbot, (Frege.proofSize_le_mul hLsz).trans ?_⟩
+    simp only [List.length_cons, List.length_nil, List.map_cons, List.map_nil, List.sum_cons,
+      List.sum_nil] at hLlen ⊢
+    nlinarith
 
 private theorem ef_derive_extClauses [DecidableEq V] {Γ : List (Frege.Formula (V ⊕ ℕ))}
     {ds : List (ER.ExtDef V)} (hds : ER.ValidExtSeq ds)
     {L : List (Frege.Formula (V ⊕ ℕ))} (hL : EF.IsProof Γ ⊥ L)
     (hmem : ∀ d ∈ ds, extDefFormula d ∈ L) :
-    ∃ M, EF.IsProof Γ ⊥ (M ++ L) ∧ Frege.proofSize M ≤ 4400000 * ds.length ∧
+    ∃ M, EF.IsProof Γ ⊥ (M ++ L) ∧ Frege.proofSize M ≤ 800000 * ds.length ∧
       ∀ c ∈ ds.flatMap ER.ExtDef.clauses, c.toFormula ∈ M ++ L := by
   induction hds with
   | nil =>
@@ -3244,10 +3127,10 @@ private theorem ef_replay_resProof [DecidableEq V] {φ : CNF V} {ds : List (ER.E
     (hL : EF.IsProof ((φ.relabel Sum.inl).map Clause.toFormula) ⊥ L)
     (hext : ∀ c ∈ ds.flatMap ER.ExtDef.clauses, c.toFormula ∈ L) :
     ∃ M, EF.IsProof ((φ.relabel Sum.inl).map Clause.toFormula) ⊥ (M ++ L) ∧
-      Frege.proofSize M ≤ ls.length * ((240 * w ^ 2 + 280 * w + 80) * (432 * w + 853)) ∧
+      Frege.proofSize M ≤ ls.length * ((720 * w ^ 2 + 652 * w + 140) * (1440 * w + 2095)) ∧
       ∀ c ∈ ls, c.toFormula ∈ M ++ L := by
   set Γ := (φ.relabel (Sum.inl : V → V ⊕ ℕ)).map Clause.toFormula
-  set stepSz := (240 * w ^ 2 + 280 * w + 80) * (432 * w + 853)
+  set stepSz := (720 * w ^ 2 + 652 * w + 140) * (1440 * w + 2095)
   induction hls with
   | nil =>
     exact ⟨[], hL, Nat.zero_le _, by simp only [List.not_mem_nil, false_implies, implies_true]⟩
@@ -3292,7 +3175,7 @@ private theorem ef_replay_resProof [DecidableEq V] {φ : CNF V} {ds : List (ER.E
 
 end ERToEF
 
-/-- **Tseitin (1968) / Cook–Reckhow (1979, Section 2) Width-Free Quartic Simulation `ER → EF`.** -/
+/-- **Tseitin (1968) / Cook–Reckhow (1979, Section 4) Width-Free Quartic Simulation `ER → EF`.** -/
 theorem ER.RefutableInSize.toEF [DecidableEq V] {φ : CNF V} {s : ℕ}
     (h : ER.RefutableInSize φ s) :
     EF.RefutableInSize
@@ -3315,21 +3198,21 @@ theorem ER.RefutableInSize.toEF [DecidableEq V] {φ : CNF V} {s : ℕ}
   have hds_le : ds.length ≤ s := by omega
   have hls_le : ls.length ≤ s := by omega
   have hls'_le : ls'.length ≤ s := hlen'.trans hls_le
-  have hstep1 : 240 * (2 * ls.length) ^ 2 + 280 * (2 * ls.length) + 80 ≤ 960 * (s + 1) ^ 2 := by
+  have hstep1 : 720 * (2 * ls.length) ^ 2 + 652 * (2 * ls.length) + 140 ≤ 2880 * (s + 1) ^ 2 := by
     nlinarith
-  have hstep2 : 432 * (2 * ls.length) + 853 ≤ 864 * (s + 1) := by omega
-  have hM2_bound : Frege.proofSize M2 ≤ s * (960 * (s + 1) ^ 2 * (864 * (s + 1))) :=
+  have hstep2 : 1440 * (2 * ls.length) + 2095 ≤ 2880 * (s + 1) := by omega
+  have hM2_bound : Frege.proofSize M2 ≤ s * (2880 * (s + 1) ^ 2 * (2880 * (s + 1))) :=
     hM2sz.trans (Nat.mul_le_mul hls'_le (Nat.mul_le_mul hstep1 hstep2))
-  have h1 : s * (960 * (s + 1) ^ 2 * (864 * (s + 1))) ≤ 830000 * (s + 1) ^ 4 := by
+  have h1 : s * (2880 * (s + 1) ^ 2 * (2880 * (s + 1))) ≤ 8300000 * (s + 1) ^ 4 := by
     have hle : s ≤ s + 1 := Nat.le_succ s
     have hmul : s * (s + 1) ^ 3 ≤ (s + 1) ^ 4 := by
       have : (s + 1) ^ 4 = (s + 1) * (s + 1) ^ 3 := by ring
       rw [this]
       exact Nat.mul_le_mul_right _ hle
-    have hrew : s * (960 * (s + 1) ^ 2 * (864 * (s + 1))) = 829440 * (s * (s + 1) ^ 3) := by ring
+    have hrew : s * (2880 * (s + 1) ^ 2 * (2880 * (s + 1))) = 8294400 * (s * (s + 1) ^ 3) := by ring
     rw [hrew]
     omega
-  have h2 : (4400000 + 19) * ds.length ≤ 4400019 * (s + 1) ^ 4 := by
+  have h2 : (800000 + 19) * ds.length ≤ 800019 * (s + 1) ^ 4 := by
     have hpow : ds.length ≤ (s + 1) ^ 4 := by
       have h1' : s + 1 ≤ (s + 1) ^ 4 := by
         have hpos : 1 ≤ s + 1 := Nat.succ_pos s

@@ -845,32 +845,22 @@ private theorem realize_or {α : Type w} {M : Type w'} :
     (Φ Ψ : PrefixFormula α L q k n) → (free : α → M) → (bound : Fin n → M) →
     ((Φ.or Ψ).Realize free bound ↔ Φ.Realize free bound ∨ Ψ.Realize free bound)
   | _, _, _, _, _, .nil φ, .nil ψ, free, bound => BoundedFormula.realize_sup
-  | L, q, _, _, _, .cons h₁ ar₁ Φ, .cons h₂ ar₂ Ψ, free, bound => by
+  | L, q, k + 1, n, _, .cons h₁ ar₁ Φ, .cons h₂ ar₂ Ψ, free, bound => by
     classical
-    have hL (R : ∀ i, Set (Fin (Sum.elim ar₁ ar₂ i) → M)) :
+    have hmap {ι : Type} {ar : ι → ℕ} (P : PrefixFormula α (L.sum (ESO.varLanguage ar)) (!q) k n)
+        (g : ESO.varLanguage ar →ᴸ ESO.varLanguage (Sum.elim ar₁ ar₂))
+        (R : ∀ i, Set (Fin (Sum.elim ar₁ ar₂ i) → M)) (R' : ∀ i, Set (Fin (ar i) → M))
+        (hexp : @LHom.IsExpansionOn _ _ g M (ESO.varLanguage.structure R')
+          (ESO.varLanguage.structure R)) :
         (letI := ESO.varLanguage.structure R;
-          (Φ.onLHom (LHom.sumMap (LHom.id L) (ESO.varLanguage.sumInl (arity' := ar₂)))).Realize
-            free bound) ↔
-          (letI := ESO.varLanguage.structure (arity := ar₁) fun i => R (.inl i);
-            Φ.Realize free bound) := by
-      let _ := ESO.varLanguage.structure (arity := ar₁) fun i => R (.inl i)
+          (P.onLHom (LHom.sumMap (LHom.id L) g)).Realize free bound) ↔
+          (letI := ESO.varLanguage.structure R'; P.Realize free bound) := by
+      let _ := ESO.varLanguage.structure R'
       let _ := ESO.varLanguage.structure R
       exact @realize_onLHom _ _ _ _ _ _ _ _ _ _ _
-        (@LHom.sumMap_isExpansionOn _ _ (LHom.id L) _ _ ESO.varLanguage.sumInl M _ _
-          (ESO.varLanguage.structure _) (ESO.varLanguage.structure R)
-          (LHom.id_isExpansionOn M) (ESO.varLanguage.sumInl_isExpansionOn R)) free bound
-    have hR (R : ∀ i, Set (Fin (Sum.elim ar₁ ar₂ i) → M)) :
-        (letI := ESO.varLanguage.structure R;
-          (Ψ.onLHom (LHom.sumMap (LHom.id L) (ESO.varLanguage.sumInr (arity := ar₁)))).Realize
-            free bound) ↔
-          (letI := ESO.varLanguage.structure (arity := ar₂) fun i => R (.inr i);
-            Ψ.Realize free bound) := by
-      let _ := ESO.varLanguage.structure (arity := ar₂) fun i => R (.inr i)
-      let _ := ESO.varLanguage.structure R
-      exact @realize_onLHom _ _ _ _ _ _ _ _ _ _ _
-        (@LHom.sumMap_isExpansionOn _ _ (LHom.id L) _ _ ESO.varLanguage.sumInr M _ _
-          (ESO.varLanguage.structure _) (ESO.varLanguage.structure R)
-          (LHom.id_isExpansionOn M) (ESO.varLanguage.sumInr_isExpansionOn R)) free bound
+        (@LHom.sumMap_isExpansionOn _ _ (LHom.id L) _ _ g M _ _
+          (ESO.varLanguage.structure R') (ESO.varLanguage.structure R)
+          (LHom.id_isExpansionOn M) hexp) free bound
     have hbody (R : ∀ i, Set (Fin (Sum.elim ar₁ ar₂ i) → M)) :
         (letI := ESO.varLanguage.structure R;
           ((Φ.onLHom (LHom.sumMap (LHom.id L) ESO.varLanguage.sumInl)).or
@@ -880,7 +870,9 @@ private theorem realize_or {α : Type w} {M : Type w'} :
           (letI := ESO.varLanguage.structure (arity := ar₂) fun i => R (.inr i);
             Ψ.Realize free bound) := by
       let _ := ESO.varLanguage.structure R
-      rw [realize_or, hL R, hR R]
+      rw [realize_or,
+        hmap Φ ESO.varLanguage.sumInl R _ (ESO.varLanguage.sumInl_isExpansionOn R),
+        hmap Ψ ESO.varLanguage.sumInr R _ (ESO.varLanguage.sumInr_isExpansionOn R)]
     cases q
     · simp only [or, Realize]
       simp_rw [hbody]

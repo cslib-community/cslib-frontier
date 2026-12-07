@@ -38,9 +38,8 @@ We define `Cslib.Logic.FO.IsFOSpectrum` over finite relational languages `L : La
 * `Cslib.Logic.FO.IsESOBoundedSpectrum d q`: spectra of existential second-order (`Σ_1^1`)
   sentences over the empty language with relation-variable arities at most `d` and matrix quantifier
   rank at most `q`.
-* `Cslib.Logic.FO.IsSigmaOneSpectrum k`, `Cslib.Logic.FO.IsPiOneSpectrum k`,
-  `Cslib.Logic.FO.IsSOSpectrum`: generalized spectra for the second-order alternation hierarchy over
-  the empty language [Stockmeyer][Stockmeyer1976].
+* `Cslib.Logic.FO.IsSigmaOneSpectrum k`, `Cslib.Logic.FO.IsPiOneSpectrum k`: generalized spectra
+  for the second-order alternation hierarchy over the empty language [Stockmeyer][Stockmeyer1976].
 
 Note on signature convention: `IsFOSpectrum` quantifies over finite *relational* languages (no
 function symbols), matching `Cslib.Logic.Vocabulary` and `Cslib.Logic.ESO.Sentence`. Replacing each
@@ -56,8 +55,8 @@ signature with functions to a finite relational one in the standard sense.
   `(arity, quantifier-rank)`-bounded first-order relational spectra.
 * `Cslib.Logic.FO.IsESOBoundedSpectrum`: `(arity, quantifier-rank)`-bounded `ESO` spectra over
   `Language.empty`.
-* `Cslib.Logic.FO.IsSigmaOneSpectrum`, `Cslib.Logic.FO.IsPiOneSpectrum`,
-  `Cslib.Logic.FO.IsSOSpectrum`: higher-order spectra over `Language.empty`.
+* `Cslib.Logic.FO.IsSigmaOneSpectrum`, `Cslib.Logic.FO.IsPiOneSpectrum`: higher-order spectra
+  over `Language.empty`.
 * `Cslib.Logic.FO.evenPos`: the set `{n | 0 < n ∧ Even n}` of positive even naturals.
 
 ## Main results
@@ -116,33 +115,6 @@ theorem Vocabulary.empty_wellFormed_iff (a : EncodedStructure) :
 
 namespace FO
 
-/-! ### Helper on quantifier rank under language homomorphisms -/
-
-/-- Pushing a bounded formula forward along a language homomorphism preserves quantifier rank. -/
-@[simp]
-theorem quantifierRank_onBoundedFormula {L : Language.{u, v}} {L' : Language.{u', v'}}
-    {α : Type*} (f : L →ᴸ L') :
-    ∀ {n : ℕ} (φ : L.BoundedFormula α n),
-      quantifierRank (f.onBoundedFormula φ) = quantifierRank φ
-  | _, .falsum => by
-    simp only [LHom.onBoundedFormula, quantifierRank_falsum]
-  | _, .equal _ _ => by
-    simp only [LHom.onBoundedFormula, quantifierRank_bdEqual, quantifierRank_equal]
-  | _, .rel _ _ => by
-    simp only [LHom.onBoundedFormula, quantifierRank_relations_boundedFormula, quantifierRank_rel]
-  | _, .imp φ ψ => by
-    simp only [LHom.onBoundedFormula, quantifierRank_imp,
-      quantifierRank_onBoundedFormula f φ, quantifierRank_onBoundedFormula f ψ]
-  | _, .all φ => by
-    simp only [LHom.onBoundedFormula, quantifierRank_all, quantifierRank_onBoundedFormula f φ]
-
-/-- Pushing a sentence forward along a language homomorphism preserves quantifier rank. -/
-@[simp]
-theorem quantifierRank_onSentence {L : Language.{u, v}} {L' : Language.{u', v'}}
-    (f : L →ᴸ L') (φ : L.Sentence) :
-    quantifierRank (f.onSentence φ) = quantifierRank φ :=
-  quantifierRank_onBoundedFormula f φ
-
 /-! ### Core spectrum definitions -/
 
 /-- The **spectrum** of a first-order sentence `φ`: the set of positive finite cardinalities
@@ -194,12 +166,6 @@ prenex `Σ_k^1` sentence over `Language.empty` [Stockmeyer1976]. -/
 prenex `Π_k^1` sentence over `Language.empty` [Stockmeyer1976]. -/
 @[expose] def IsPiOneSpectrum (k : ℕ) (S : Set ℕ) : Prop :=
   ∃ Φ : SO.PrefixSentence FirstOrder.Language.empty false k,
-    S = {n | 0 < n ∧ letI : FirstOrder.Language.empty.Structure (Fin n) := default;
-      Φ.Realize (Fin n)}
-
-/-- `S` is a **second-order spectrum** over the empty language. -/
-@[expose] def IsSOSpectrum (S : Set ℕ) : Prop :=
-  ∃ Φ : SO.Sentence FirstOrder.Language.empty,
     S = {n | 0 < n ∧ letI : FirstOrder.Language.empty.Structure (Fin n) := default;
       Φ.Realize (Fin n)}
 

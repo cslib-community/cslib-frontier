@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.CuttingPlanes.Completeness
 public import CslibFrontier.Logics.Propositional.CuttingPlanes.Resolution
 import CslibFrontier.Foundations.Data.Nat.PolynomialBound.Closure
 import Mathlib.Algebra.Order.BigOperators.Group.Finset
-import Mathlib.Tactic.Abel
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.Ring
 
@@ -50,7 +49,7 @@ overhead, so unrestricted doubly-exponential weights can blow up line count expo
 4. **Direct bit-size simulation of resolution and `PHP^m_n` separation:** Cook–Coullard–Turán's
    resolution step uses only literal axioms, additions, and division by `2`, so resolution
    simulates directly into `CP₂` (and `CP`) with coefficients in `{-2, -1, 0, 1, 2}` and
-   weight at most `2 w + 2`; combined with `refutableInBitSize_pigeonhole`, `CP₂` refutes
+   weight at most `4 * w + 2`; combined with `refutableInBitSize_pigeonhole`, `CP₂` refutes
    `PHP^{n+1}_n` in polynomial bit-size and is exponentially stronger than resolution.
 
 ## Main definitions
@@ -1391,42 +1390,19 @@ private theorem extends_resolvent [DecidableEq V] {ls : List (Ineq V)} {c₁ c�
   set A := c₁.toFinset.erase (v, true)
   set B := c₂.toFinset.erase (v, false)
   set D := (A ∪ B) \ (A ∩ B)
-  have h₁ : c₁.toIneq = contra + (nonneg v + ∑ l ∈ A, l.toIneq) := by
-    rw [Clause.toIneq, ← Literal.toIneq_true, add_sum_erase _ _ (List.mem_toFinset.2 hv₁)]
-  have h₂ : c₂.toIneq = contra + (leOne v + ∑ l ∈ B, l.toIneq) := by
-    rw [Clause.toIneq, ← Literal.toIneq_false, add_sum_erase _ _ (List.mem_toFinset.2 hv₂)]
-  have hsum : ∑ l ∈ A, l.toIneq + ∑ l ∈ B, l.toIneq + ∑ l ∈ D, l.toIneq =
-      2 • ∑ l ∈ A ∪ B, l.toIneq := by
-    rw [← sum_union_inter, add_assoc, add_comm (∑ l ∈ A ∩ B, _),
-      sum_sdiff inter_subset_union, two_nsmul]
-  have h12_eq : c₁.toIneq + c₂.toIneq = contra + (∑ l ∈ A, l.toIneq + ∑ l ∈ B, l.toIneq) := by
-    rw [h₁, h₂]
-    have hnl := nonneg_add_leOne v
-    calc contra + (nonneg v + ∑ l ∈ A, l.toIneq) + (contra + (leOne v + ∑ l ∈ B, l.toIneq))
-        = contra + (nonneg v + leOne v) + contra + (∑ l ∈ A, l.toIneq + ∑ l ∈ B, l.toIneq) := by
-          abel
-      _ = _ := by rw [hnl]; abel
   have heq : c₁.toIneq + c₂.toIneq + ∑ l ∈ D, l.toIneq =
-      contra + 2 • ∑ l ∈ A ∪ B, l.toIneq := by
-    rw [h12_eq, add_assoc, hsum]
-  have hSc₁ : c₁.toIneq.coeff.support ⊆ S := by
-    intro x hx
+      contra + 2 • ∑ l ∈ A ∪ B, l.toIneq :=
+    toIneq_add_toIneq_add_symmDiff hv₁ hv₂
+  have hSc : ∀ {c : Clause V}, c.toFinset ⊆ c₁.toFinset ∪ c₂.toFinset →
+      c.toIneq.coeff.support ⊆ S := by
+    intro c hsub x hx
     rw [Clause.toIneq] at hx
-    have hx' : x ∈ (∑ l ∈ c₁.toFinset, l.toIneq).coeff.support := by
-      have h1 := support_add_subset contra (∑ l ∈ c₁.toFinset, l.toIneq) hx
-      simp only [coeff_contra, Finsupp.support_zero, Finset.empty_union] at h1
-      exact h1
-    exact support_sum_literals_subset c₁.toFinset
-      (fun l hl => Finset.mem_image.2 ⟨l, Finset.mem_union_left _ hl, rfl⟩) hx'
-  have hSc₂ : c₂.toIneq.coeff.support ⊆ S := by
-    intro x hx
-    rw [Clause.toIneq] at hx
-    have hx' : x ∈ (∑ l ∈ c₂.toFinset, l.toIneq).coeff.support := by
-      have h1 := support_add_subset contra (∑ l ∈ c₂.toFinset, l.toIneq) hx
-      simp only [coeff_contra, Finsupp.support_zero, Finset.empty_union] at h1
-      exact h1
-    exact support_sum_literals_subset c₂.toFinset
-      (fun l hl => Finset.mem_image.2 ⟨l, Finset.mem_union_right _ hl, rfl⟩) hx'
+    have h1 := support_add_subset contra (∑ l ∈ c.toFinset, l.toIneq) hx
+    simp only [coeff_contra, Finsupp.support_zero, Finset.empty_union] at h1
+    exact support_sum_literals_subset c.toFinset
+      (fun l hl => Finset.mem_image.2 ⟨l, hsub hl, rfl⟩) h1
+  have hSc₁ : c₁.toIneq.coeff.support ⊆ S := hSc Finset.subset_union_left
+  have hSc₂ : c₂.toIneq.coeff.support ⊆ S := hSc Finset.subset_union_right
   have h12_W : (c₁.toIneq + c₂.toIneq).maxWeight ≤ M :=
     (maxWeight_add_le _ _).trans (by
       have := c₁.maxWeight_toIneq_le

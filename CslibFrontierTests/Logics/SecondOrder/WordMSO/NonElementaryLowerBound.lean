@@ -31,7 +31,6 @@ example : Nat.twoTower 2 = 4 := by decide
 example : Nat.twoTower 3 = 16 := by decide
 
 example : Fintype.card CounterSym = 5 := by decide
-example : counterSymEquivFin .hash = 4 := rfl
 example : bitSym false = .bit0 := rfl
 example : bitSym true = .bit1 := rfl
 example : bitSym true ≠ .mark := bitSym_ne_mark true

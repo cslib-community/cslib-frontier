@@ -43,7 +43,7 @@ characterization of Chvátal–Gomory closure depth over `{0, 1}^V`:
    (matching `halfCubeCornerSys n`), and every entailed clause `c` lies in round
    `min |V| (|V| + 1 - c.width)`.
 2. **Chvátal Exact `K_n` Clique Rank, `PHP^m_n` Rank & Edmonds Blossom** ([Edmonds][Edmonds1965];
-   [Chvátal, Theorem 3.1][Chvatal1973]): exact `n ≤ 2 ^ r + 1` (`Nat.clog 2 (n - 1)`) rank of
+   [Chvátal][Chvatal1973]): exact `n ≤ 2 ^ r + 1` (`Nat.clog 2 (n - 1)`) rank of
    `cliqueIneq n`, `PHP^m_n` rank pincer, exact rank `1` of `blossomIneq k` on `K_{2k+1}`, and a
    `16 (k + 1) ^ 3`-line Cutting Planes refutation of `CNF.countTwo (2 * k + 1)`.
 
@@ -88,8 +88,7 @@ characterization of Chvátal–Gomory closure depth over `{0, 1}^V`:
   Nullstellensatz and Propositional Proofs*][BeameEtAl1996]
 * [A. Bockmayr, F. Eisenbrand, M. E. Hartmann, A. S. Schulz, *On the Chvátal Rank of Polytopes in
   the 0/1 Cube*][BockmayrEisenbrandHartmannSchulz1999]
-* [V. Chvátal, *Edmonds polytopes and a hierarchy of combinatorial problems*,
-  Theorem 3.1][Chvatal1973]
+* [V. Chvátal, *Edmonds polytopes and a hierarchy of combinatorial problems*][Chvatal1973]
 * [V. Chvátal, W. Cook, and M. Hartmann, *On cutting-plane proofs in combinatorial
   optimization*][ChvatalCookHartmann1989]
 * [J. Edmonds, *Maximum matching and a polyhedron with 0,1-vertices*][Edmonds1965]
@@ -106,17 +105,6 @@ open Finset
 open scoped BigOperators
 
 /-! ### Auxiliary `Ineq` and `InCGRound` Helpers -/
-
-private theorem lhs_contra {V : Type*} (σ : V → Bool) : (Ineq.contra : Ineq V).lhs σ = 0 := by
-  rw [Ineq.lhs_eq_finsuppSum, Ineq.coeff_contra, Finsupp.sum_zero_index]
-
-private theorem lhs_nonneg {V : Type*} (σ : V → Bool) (v : V) :
-    (Ineq.nonneg v).lhs σ = (σ v).toInt := by
-  rw [Ineq.nonneg, Ineq.lhs_mk_single, one_mul]
-
-private theorem lhs_leOne {V : Type*} (σ : V → Bool) (v : V) :
-    (Ineq.leOne v).lhs σ = -(σ v).toInt := by
-  rw [Ineq.leOne, Ineq.lhs_mk_single, neg_mul, one_mul]
 
 private theorem sum_coeff_pair {V : Type*} [Fintype V] (a b : V) :
     (∑ x : V, (Ineq.contra + (Ineq.leOne a + Ineq.leOne b)).coeff x) = -2 := by
@@ -224,9 +212,9 @@ private theorem forbidIneq_lhs_self {V : Type*} (S : Finset V) (a : V → Bool) 
   have hlit : ∀ v : V,
       (if a v then Ineq.leOne v else Ineq.nonneg v).lhs a =
         (if a v then Ineq.leOne v else Ineq.nonneg v).bound := fun v => by
-    cases h : a v <;> simp [h, lhs_leOne, lhs_nonneg]
+    cases h : a v <;> simp [h]
   simp only [Ineq.lhs_add, Ineq.lhs_sum, Ineq.bound_add, Ineq.bound_contra, Ineq.bound_sum,
-    lhs_contra, hlit]
+    Ineq.lhs_contra, hlit]
   omega
 
 private theorem inCGRound_one_forbidIneq_univ {V : Type*} [Fintype V] {Γ : Set (Ineq V)}
@@ -273,7 +261,7 @@ private theorem inCGRound_one_forbidIneq_univ {V : Type*} [Fintype V] {Γ : Set 
     rw [Ineq.coeff_add, Finsupp.add_apply, hsum_L, Finsupp.smul_apply, smul_eq_mul, hsum_F, hk v]
     cases h : a v <;> simp only [s, h, Bool.false_eq_true, ↓reduceIte] <;> ring
   have hLlhs : ∀ v : V, (L v).lhs a = (L v).bound := fun v => by
-    cases h : a v <;> simp [L, h, lhs_leOne, lhs_nonneg]
+    cases h : a v <;> simp [L, h]
   have hlhsJ : J.lhs a = E.lhs a + ∑ v : V, (k v : ℤ) * (L v).bound := by
     simp only [J, Ineq.lhs_add, Ineq.lhs_sum, Ineq.lhs_nsmul, hLlhs]
   have hboundJ : J.bound = E.bound + ∑ v : V, (k v : ℤ) * (L v).bound := by
@@ -370,8 +358,9 @@ private theorem inCGRound_forbidIneq_subset {V : Type*} [DecidableEq V] {Γ : Se
     have hres := ih hST' hcard' hstep b hb
     rwa [show r + 1 + k = r + (k + 1) by omega] at hres
 
-/-- **Bockmayr–Eisenbrand–Hartmann–Schulz (1999, Thm. 3.1) `|V|`-Round Completeness:** every
-`{0, 1}`-unsatisfiable system `Γ : Set (Ineq V)` derives `Ineq.contra` in round `Fintype.card V`. -/
+/-- **Bockmayr–Eisenbrand–Hartmann–Schulz `|V|`-Round Completeness**
+([BockmayrEisenbrandHartmannSchulz1999]): every `{0, 1}`-unsatisfiable system `Γ : Set (Ineq V)`
+derives `Ineq.contra` in round `Fintype.card V`. -/
 theorem InCGRound.contra_of_unsat {V : Type*} [Fintype V] {Γ : Set (Ineq V)}
     (hunsat : ¬ ∃ σ : V → Bool, ∀ E ∈ Γ, E.Holds σ) :
     InCGRound Γ (Fintype.card V) Ineq.contra := by
@@ -643,7 +632,7 @@ private theorem edgeCliqueSys_holds_single {n : ℕ} (i₀ : Fin n) {E : Ineq (F
     (hE : E ∈ edgeCliqueSys n) : E.Holds (fun i => decide (i = i₀)) := by
   obtain ⟨i, j, hij, rfl⟩ := hE
   rw [Ineq.Holds, Ineq.lhs_add, Ineq.lhs_add, Ineq.bound_add, Ineq.bound_add,
-    lhs_contra, lhs_leOne, lhs_leOne]
+    Ineq.lhs_contra, Ineq.lhs_leOne, Ineq.lhs_leOne]
   by_cases hi : i = i₀
   · subst hi
     simp [hij.symm]
@@ -737,9 +726,9 @@ private theorem inCGRound_edgeCliqueSys_invariant {n r : ℕ} {I : Ineq (Fin n)}
         nlinarith
       omega
 
-/-- **Chvátal (1973, Thm. 3.1) Exact `K_n` Clique Rank Characterization (`iff`):** for all `n ≥ 1`
-and `r : ℕ`, `InCGRound (edgeCliqueSys n) r (cliqueIneq n) ↔ n ≤ 2 ^ r + 1`. -/
-theorem inCGRound_cliqueIneq_iff {n r : ℕ} (hn : 1 ≤ n) :
+/-- **Chvátal Exact `K_n` Clique Rank Characterization (`iff`)** ([Chvatal1973]): for all `n r : ℕ`,
+`InCGRound (edgeCliqueSys n) r (cliqueIneq n) ↔ n ≤ 2 ^ r + 1`. -/
+theorem inCGRound_cliqueIneq_iff {n r : ℕ} :
     InCGRound (edgeCliqueSys n) r (cliqueIneq n) ↔ n ≤ 2 ^ r + 1 := by
   constructor
   · intro h
@@ -750,7 +739,15 @@ theorem inCGRound_cliqueIneq_iff {n r : ℕ} (hn : 1 ≤ n) :
     rw [hsum, hb] at hinv
     omega
   · intro hle
-    exact inCGRound_subCliqueIneq r univ (by simpa using hn) (by simpa using hle)
+    rcases Nat.eq_zero_or_pos n with rfl | hn
+    · have h0 : cliqueIneq 0 = ⟨0, -1⟩ := by
+        ext v
+        · exact v.elim0
+        · rfl
+      rw [h0]
+      exact (InCGRound.zero.weaken (-1) (by decide)).mono_round (Nat.zero_le r)
+    · exact inCGRound_subCliqueIneq r univ
+        (by simpa using Nat.succ_le_of_lt hn) (by simpa using hle)
 
 /-- Exact Chvátal–Gomory rank `Nat.clog 2 (n - 1)` of `cliqueIneq n` over `edgeCliqueSys n`. -/
 theorem inCGRound_cliqueIneq_clog {n : ℕ} (hn : 1 ≤ n) :
@@ -759,8 +756,8 @@ theorem inCGRound_cliqueIneq_clog {n : ℕ} (hn : 1 ≤ n) :
   have hiff : ∀ r : ℕ, n ≤ 2 ^ r + 1 ↔ Nat.clog 2 (n - 1) ≤ r := fun r => by
     rw [Nat.clog_le_iff_le_pow (by decide : 1 < 2)]
     omega
-  refine ⟨(inCGRound_cliqueIneq_iff hn).2 ((hiff _).2 le_rfl), fun r hr hder => ?_⟩
-  have hle := (hiff r).1 ((inCGRound_cliqueIneq_iff hn).1 hder)
+  refine ⟨inCGRound_cliqueIneq_iff.2 ((hiff _).2 le_rfl), fun r hr hder => ?_⟩
+  have hle := (hiff r).1 (inCGRound_cliqueIneq_iff.1 hder)
   omega
 
 /-- Logarithmic Chvátal–Gomory refutation rank `Nat.clog 2 (m - 1)` of clausal `PHP^m_n` (`n < m`),

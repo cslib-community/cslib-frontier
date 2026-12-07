@@ -13,7 +13,6 @@ public import CslibFrontier.Logics.Propositional.Algebraic.PolynomialCalculus.Co
 public import Mathlib.Algebra.MvPolynomial.Rename
 public import Mathlib.Data.ENat.Basic
 import Mathlib.LinearAlgebra.Basis.VectorSpace
-import Mathlib.LinearAlgebra.Projection
 
 /-!
 # Disjoint-Conjunction Degree Preservation for `PC` and `PCR`
@@ -23,7 +22,7 @@ indexed family `F j` over `j : Fin k` on disjoint sets `V j`), the union `⋃ j,
 degree-`≤ d` Polynomial Calculus (`PC` or twin-variable `PCR`) refutation if and only if *some*
 individual component `F j` has a degree-`≤ d` refutation:
 `deg_{PC, K}(⋃ j, F j) = min_j deg_{PC, K}(F j)` (in `ℕ∞`)
-[AlekhnovichBenSassonRazborovWigderson2002, §4.1], [DeRezendeEtAl2021].
+[AlekhnovichBenSassonRazborovWigderson2002], [DeRezendeEtAl2021].
 
 The proof uses the bilinear dual-functional pairing on `MvPolynomial (V₁ ⊕ V₂) K`: two
 non-refutable components admit linear functionals annihilating their degree-`≤ d` derivable
@@ -55,7 +54,7 @@ annihilates every degree-`≤ d` derivable polynomial in the disjoint union whil
 ## References
 
 * [M. Alekhnovich, E. Ben-Sasson, A. A. Razborov, A. Wigderson, *Space Complexity in Propositional
-  Calculus*, §4.1][AlekhnovichBenSassonRazborovWigderson2002]
+  Calculus*][AlekhnovichBenSassonRazborovWigderson2002]
 * [S. F. de Rezende, M. Göös, J. Nordström, T. Pitassi, R. Robere, D. Sokolov,
   *Automating Algebraic Proof Systems Is NP-Hard*, STOC 2021][DeRezendeEtAl2021]
 -/
@@ -65,40 +64,6 @@ public section
 namespace Cslib.Logic.PL.PC
 
 open MvPolynomial Finset
-
-/-! ### Vector-space dual separation over a field -/
-
-private theorem exists_linearMap_apply_eq_one_of_not_mem {K M : Type*} [Field K] [AddCommGroup M]
-    [Module K M] (S : Submodule K M) {x : M} (hx : x ∉ S) :
-    ∃ ℓ : M →ₗ[K] K, (∀ s ∈ S, ℓ s = 0) ∧ ℓ x = 1 := by
-  classical
-  let q : M ⧸ S := Submodule.Quotient.mk x
-  have hq : q ≠ 0 := fun h => hx ((Submodule.Quotient.mk_eq_zero S).mp h)
-  let L : Submodule K (M ⧸ S) := K ∙ q
-  obtain ⟨W, hLW⟩ := exists_isCompl L
-  let proj : M ⧸ S →ₗ[K] L := Submodule.projectionOnto L W hLW
-  let equiv : K ≃ₗ[K] L :=
-    LinearEquiv.ofBijective
-      ((LinearMap.toSpanSingleton K (M ⧸ S) q).codRestrict L fun c =>
-        Submodule.smul_mem L c (Submodule.subset_span (Set.mem_singleton q)))
-      ⟨fun _ _ h => smul_left_injective K hq (congrArg Subtype.val h),
-       fun ⟨_, hy⟩ => let ⟨c, hc⟩ := Submodule.mem_span_singleton.mp hy; ⟨c, Subtype.ext hc⟩⟩
-  let ℓ : M →ₗ[K] K := (equiv.symm.toLinearMap.comp proj).comp S.mkQ
-  refine ⟨ℓ, fun s hs => by simp [ℓ, (Submodule.Quotient.mk_eq_zero S).mpr hs], ?_⟩
-  change equiv.symm (proj q) = 1
-  apply equiv.injective
-  have hqL : q ∈ L := Submodule.subset_span (Set.mem_singleton q)
-  rw [equiv.apply_symm_apply]
-  ext
-  change ((proj (⟨q, hqL⟩ : L) : L) : M ⧸ S) = (1 : K) • q
-  simp [proj, Submodule.projectionOnto_apply_left hLW ⟨q, hqL⟩]
-
-private theorem mem_submodule_iff_forall_linearMap_eq_zero {K M : Type*} [Field K] [AddCommGroup M]
-    [Module K M] (S : Submodule K M) (x : M) :
-    x ∈ S ↔ ∀ ℓ : M →ₗ[K] K, (∀ s ∈ S, ℓ s = 0) → ℓ x = 0 := by
-  refine ⟨fun hx ℓ hℓ => hℓ x hx, fun h => by_contra fun hx => ?_⟩
-  obtain ⟨ℓ, hS, hx1⟩ := exists_linearMap_apply_eq_one_of_not_mem S hx
-  exact one_ne_zero (hx1.symm.trans (h ℓ hS))
 
 /-! ### Minimal refutation degree and renaming -/
 
@@ -454,12 +419,10 @@ theorem refutableInDegree_disjoint_iff {F₁ : List (MvPolynomial V₁ K)}
   · rintro ⟨ls, hls, h1, hdeg⟩
     by_contra hnot
     push Not at hnot
-    obtain ⟨ℓ₁, hℓ₁, hℓ₁_one⟩ :=
-      exists_linearMap_apply_eq_one_of_not_mem (derivable F₁ d)
-        (fun hm => hnot.1 (one_mem_derivable_iff.mp hm))
-    obtain ⟨ℓ₂, hℓ₂, hℓ₂_one⟩ :=
-      exists_linearMap_apply_eq_one_of_not_mem (derivable F₂ d)
-        (fun hm => hnot.2 (one_mem_derivable_iff.mp hm))
+    obtain ⟨ℓ₁, hℓ₁_ne, hℓ₁⟩ := (derivable F₁ d).exists_le_ker_of_notMem
+      (fun hm => hnot.1 (one_mem_derivable_iff.mp hm))
+    obtain ⟨ℓ₂, hℓ₂_ne, hℓ₂⟩ := (derivable F₂ d).exists_le_ker_of_notMem
+      (fun hm => hnot.2 (one_mem_derivable_iff.mp hm))
     have hmem : (1 : MvPolynomial (V₁ ⊕ V₂) K) ∈ bilinKernel F₁ F₂ d :=
       hls.mem_of_degree_le hdeg (bilinKernel F₁ F₂ d)
         (fun f hf hfd ℓ₁' ℓ₂' h₁' h₂' => by
@@ -475,23 +438,23 @@ theorem refutableInDegree_disjoint_iff {F₁ : List (MvPolynomial V₁ K)}
         (fun x P hP hxd ℓ₁' ℓ₂' h₁' h₂' => by
           cases x with
           | inl v =>
-            have hsL : sliceLeft ℓ₂' P ∈ derivable F₁ d :=
-              (mem_submodule_iff_forall_linearMap_eq_zero (derivable F₁ d) _).mpr
-                fun ℓ₁'' h₁'' => by rw [apply_sliceLeft]; exact hP ℓ₁'' ℓ₂' h₁'' h₂'
+            have hsL : sliceLeft ℓ₂' P ∈ derivable F₁ d := by_contra fun hnm => by
+              obtain ⟨ℓ₁'', hne, hker⟩ := (derivable F₁ d).exists_le_ker_of_notMem hnm
+              exact hne (by rw [apply_sliceLeft]; exact hP ℓ₁'' ℓ₂' (fun s hs => hker hs) h₂')
             rw [← apply_sliceLeft, sliceLeft_mul_X_inl]
             exact h₁' _ (X_mul_mem_derivable hsL
               (by rw [← sliceLeft_mul_X_inl]; exact (totalDegree_sliceLeft_le ℓ₂' _).trans hxd))
           | inr w =>
-            have hsR : sliceRight ℓ₁' P ∈ derivable F₂ d :=
-              (mem_submodule_iff_forall_linearMap_eq_zero (derivable F₂ d) _).mpr
-                fun ℓ₂'' h₂'' => by rw [apply_sliceRight]; exact hP ℓ₁' ℓ₂'' h₁' h₂''
+            have hsR : sliceRight ℓ₁' P ∈ derivable F₂ d := by_contra fun hnm => by
+              obtain ⟨ℓ₂'', hne, hker⟩ := (derivable F₂ d).exists_le_ker_of_notMem hnm
+              exact hne (by rw [apply_sliceRight]; exact hP ℓ₁' ℓ₂'' h₁' (fun s hs => hker hs))
             rw [← apply_sliceRight, sliceRight_mul_X_inr]
             exact h₂' _ (X_mul_mem_derivable hsR
               (by rw [← sliceRight_mul_X_inr]; exact (totalDegree_sliceRight_le ℓ₁' _).trans hxd)))
         1 h1
-    have h0 := hmem ℓ₁ ℓ₂ hℓ₁ hℓ₂
-    rw [bilinEval_one, hℓ₁_one, hℓ₂_one, one_mul] at h0
-    exact one_ne_zero h0
+    have h0 := hmem ℓ₁ ℓ₂ (fun s hs => hℓ₁ hs) (fun s hs => hℓ₂ hs)
+    rw [bilinEval_one] at h0
+    exact mul_ne_zero hℓ₁_ne hℓ₂_ne h0
   · rintro (h₁ | h₂)
     · exact (h₁.map_rename Sum.inl).mono (List.subset_append_left _ _) le_rfl
     · exact (h₂.map_rename Sum.inr).mono (List.subset_append_right _ _) le_rfl

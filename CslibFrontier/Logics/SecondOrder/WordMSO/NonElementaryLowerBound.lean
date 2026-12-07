@@ -183,24 +183,9 @@ inductive CounterSym : Type
   | hash : CounterSym
   deriving DecidableEq
 
-/-- Equivalence between `CounterSym` and `Fin 5`. -/
-@[expose] def counterSymEquivFin : CounterSym ≃ Fin 5 where
-  toFun
-    | .bit0 => 0
-    | .bit1 => 1
-    | .bar  => 2
-    | .mark => 3
-    | .hash => 4
-  invFun
-    | ⟨0, _⟩ => .bit0
-    | ⟨1, _⟩ => .bit1
-    | ⟨2, _⟩ => .bar
-    | ⟨3, _⟩ => .mark
-    | ⟨4, _⟩ => .hash
-  left_inv x := by cases x <;> rfl
-  right_inv x := by fin_cases x <;> rfl
-
-instance : Fintype CounterSym := Fintype.ofEquiv (Fin 5) counterSymEquivFin.symm
+instance : Fintype CounterSym where
+  elems := {.bit0, .bit1, .bar, .mark, .hash}
+  complete x := by cases x <;> decide
 
 /-- Binary digit symbol for a Boolean. -/
 @[expose] def bitSym : Bool → CounterSym
@@ -550,49 +535,20 @@ private def sfBitsDiff (h : ℕ) : StarFreeExpression CounterSym :=
 
 /-- Star-free subexpression detecting a mismatch between two `encWord h` blocks separated by a
 level-`≥ (h + 1)` delimiter. -/
-@[expose] def sfMismatch : ℕ → StarFreeExpression CounterSym
+def sfMismatch : ℕ → StarFreeExpression CounterSym
   | 0 =>
-    let top : StarFreeExpression CounterSym := compl zero
-    plus (comp (char .bit0) (comp top (char .bit1))) (comp (char .bit1) (comp top (char .bit0)))
+    plus (comp (char .bit0) (comp sfTop (char .bit1))) (comp (char .bit1) (comp sfTop (char .bit0)))
   | h + 1 =>
-    let sigma : StarFreeExpression CounterSym :=
-      plus (char .bit0) (plus (char .bit1) (plus (char .bar) (plus (char .mark) (char .hash))))
-    let top : StarFreeExpression CounterSym := compl zero
-    let one : StarFreeExpression CounterSym := compl (comp top sigma)
-    let inter (e f : StarFreeExpression CounterSym) : StarFreeExpression CounterSym :=
-      compl (plus (compl e) (compl f))
-    let repMark (r : ℕ) : StarFreeExpression CounterSym :=
-      Nat.rec one (fun _ e => comp (char .mark) e) r
-    let header (r : ℕ) (b : Bool) : StarFreeExpression CounterSym :=
-      comp (char .bar) (comp (repMark r) (char (bitSym b)))
-    let noDelim (d : ℕ) : StarFreeExpression CounterSym :=
-      compl (comp top (comp (plus (char .hash) (comp (char .bar) (repMark (d + 1)))) top))
-    let bitsDiff : StarFreeExpression CounterSym :=
-      plus
-        (inter (comp (char .bit0) top) (comp top (comp (header (h + 1) true) (noDelim h))))
-        (inter (comp (char .bit1) top) (comp top (comp (header (h + 1) false) (noDelim h))))
-    let A := comp (noDelim (h + 1)) (comp (char .bar) (repMark (h + 1)))
-    let C := inter (plus one (comp (comp (char .bar) (repMark (h + 1))) top)) (noDelim (h + 1))
+    let A := comp (sfNoDelim (h + 1)) (comp (char .bar) (sfRepMark (h + 1)))
+    let C := sfInter (plus sfOne (comp (comp (char .bar) (sfRepMark (h + 1))) sfTop))
+      (sfNoDelim (h + 1))
     let sameTail := comp (plus (char .bit0) (char .bit1)) (compl (sfMismatch h))
-    comp A (comp (inter bitsDiff sameTail) C)
+    comp A (comp (sfInter (sfBitsDiff h) sameTail) C)
 
 private theorem sfRepMark_zero : sfRepMark 0 = sfOne := rfl
 
 private theorem sfRepMark_succ (r : ℕ) :
     sfRepMark (r + 1) = comp (char .mark) (sfRepMark r) := rfl
-
-private theorem sfMismatch_zero :
-    sfMismatch 0 =
-      plus (comp (char .bit0) (comp sfTop (char .bit1)))
-        (comp (char .bit1) (comp sfTop (char .bit0))) := rfl
-
-private theorem sfMismatch_succ (h : ℕ) :
-    sfMismatch (h + 1) =
-      let A := comp (sfNoDelim (h + 1)) (comp (char .bar) (sfRepMark (h + 1)))
-      let C := sfInter (plus sfOne (comp (comp (char .bar) (sfRepMark (h + 1))) sfTop))
-        (sfNoDelim (h + 1))
-      let sameTail := comp (plus (char .bit0) (char .bit1)) (compl (sfMismatch h))
-      comp A (comp (sfInter (sfBitsDiff h) sameTail) C) := rfl
 
 /-- **Explicit `O(k²)` star-free expression** recognizing equal level-`k` counter words
 `[#] ++ encWord k u ++ [#] ++ encWord k u ++ [#]` (and rejecting off-diagonals `u ≠ v`). -/
@@ -754,10 +710,10 @@ private theorem sfBitsDiff_size (h : ℕ) : (sfBitsDiff h).size = 115 + 8 * h :=
 
 private theorem sfMismatch_size_le (k : ℕ) : (sfMismatch k).size ≤ 250 * (k + 1) ^ 2 := by
   induction k with
-  | zero => rw [sfMismatch_zero]; decide
+  | zero => rw [sfMismatch]; decide
   | succ h ih =>
     have hstep : (sfMismatch (h + 1)).size ≤ (sfMismatch h).size + 250 + 16 * h := by
-      rw [sfMismatch_succ]
+      rw [sfMismatch]
       dsimp only
       simp only [sfInter, sfOne, sfSigma, sfTop, StarFreeExpression.size,
         sfNoDelim_size, sfRepMark_size, sfBitsDiff_size]
@@ -995,7 +951,7 @@ private theorem mem_sfMismatch_succ (h : ℕ) (w : List CounterSym) :
           B_inner ++ C ∧
         [bitSym c₁] ++ B_inner =
           pB ++ ([CounterSym.bar] ++ List.replicate (h + 1) .mark ++ [bitSym c₂]) ++ tailB := by
-  rw [sfMismatch_succ]
+  rw [sfMismatch]
   dsimp only
   constructor
   · intro hm
@@ -1064,7 +1020,7 @@ private theorem mem_sfMismatch_succ (h : ℕ) (w : List CounterSym) :
 
 private theorem mem_sfMismatch_zero (u v : Fin (Nat.twoTower 1)) (mid : List CounterSym) :
     (encWord 0 u ++ mid ++ encWord 0 v) ∈ (sfMismatch 0).matches' ↔ u ≠ v := by
-  rw [sfMismatch_zero]
+  rw [sfMismatch]
   simp only [StarFreeExpression.matches'_plus, StarFreeExpression.matches'_comp,
     StarFreeExpression.matches'_char, _root_.Language.mem_add, _root_.Language.mem_mul]
   have hu : encWord 0 u = [bitSym (u.val.testBit 0)] := rfl
@@ -1241,167 +1197,57 @@ end StarFree
 
 section FirstOrder
 
-private def foNot {α : Type*} {m n : ℕ} (φ : Formula α m n) : Formula α m n :=
-  .imp φ .falsum
-
-private def foAnd {α : Type*} {m n : ℕ} (φ ψ : Formula α m n) : Formula α m n :=
-  .imp (.imp φ (.imp ψ .falsum)) .falsum
-
-private def foOr {α : Type*} {m n : ℕ} (φ ψ : Formula α m n) : Formula α m n :=
-  .imp (.imp φ .falsum) ψ
-
-private def foAll {α : Type*} {m n : ℕ} (φ : Formula α (m + 1) n) : Formula α m n :=
-  .imp (.ex (.imp φ .falsum)) .falsum
-
-private def foEq {α : Type*} {m n : ℕ} (x y : Fin m) : Formula α m n :=
-  foAnd (foNot (.lt x y)) (foNot (.lt y x))
-
-private def foFirst {α : Type*} {m n : ℕ} (x : Fin m) : Formula α m n :=
-  foAll (foNot (.lt (Fin.last m) x.castSucc))
-
-private def foLast {α : Type*} {m n : ℕ} (x : Fin m) : Formula α m n :=
-  foAll (foNot (.lt x.castSucc (Fin.last m)))
-
-private def foSucc {α : Type*} {m n : ℕ} (x y : Fin m) : Formula α m n :=
-  foAnd (.lt x y) (foAll (foNot (foAnd (.lt x.castSucc (Fin.last m))
-    (.lt (Fin.last m) y.castSucc))))
-
-private theorem realize_foNot {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α} {φ : Formula α m n}
-    {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foNot φ).Realize w v V ↔ ¬ φ.Realize w v V := Iff.rfl
-
-private theorem realize_foAnd {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α} {φ ψ : Formula α m n}
-    {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foAnd φ ψ).Realize w v V ↔ φ.Realize w v V ∧ ψ.Realize w v V := by
-  simp only [foAnd, Formula.realize_imp, Formula.realize_falsum]
-  tauto
-
-private theorem realize_foOr {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α} {φ ψ : Formula α m n}
-    {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foOr φ ψ).Realize w v V ↔ φ.Realize w v V ∨ ψ.Realize w v V := by
-  simp only [foOr, Formula.realize_imp, Formula.realize_falsum]
-  tauto
-
-private theorem realize_foAll {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α}
-    {φ : Formula α (m + 1) n} {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foAll φ).Realize w v V ↔ ∀ i, φ.Realize w (Fin.snoc v i) V := by
-  simp only [foAll, Formula.realize_imp, Formula.realize_ex, Formula.realize_falsum,
-    imp_false, not_exists, not_not]
-
-private theorem realize_foEq {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α} (x y : Fin m)
-    {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foEq (α := α) (n := n) x y).Realize w v V ↔ v x = v y := by
-  simp only [foEq, realize_foAnd, realize_foNot, Formula.realize_lt, not_lt]
-  exact ⟨fun ⟨h₁, h₂⟩ => le_antisymm h₂ h₁, fun h => ⟨h.ge, h.le⟩⟩
-
-private theorem realize_foFirst {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α} (x : Fin m)
-    {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foFirst (α := α) (n := n) x).Realize w v V ↔ (v x : ℕ) = 0 := by
-  simp only [foFirst, realize_foAll, realize_foNot, Formula.realize_lt, Fin.snoc_last,
-    Fin.snoc_castSucc, not_lt, Fin.le_def]
-  exact ⟨fun h => Nat.eq_zero_of_le_zero (h ⟨0, Fin.pos (v x)⟩), fun h i => by omega⟩
-
-private theorem realize_foLast {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α} (x : Fin m)
-    {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foLast (α := α) (n := n) x).Realize w v V ↔ (v x : ℕ) + 1 = ℓ := by
-  simp only [foLast, realize_foAll, realize_foNot, Formula.realize_lt, Fin.snoc_last,
-    Fin.snoc_castSucc, not_lt, Fin.le_def]
-  have hx := (v x).isLt
-  refine ⟨fun h => ?_, fun h i => Nat.le_of_lt_succ (i.isLt.trans_eq h.symm)⟩
-  by_contra hne
-  exact Nat.not_succ_le_self _ (h ⟨v x + 1, by omega⟩)
-
-private theorem realize_foSucc {α : Type*} {ℓ m n : ℕ} {w : Fin ℓ → α} (x y : Fin m)
-    {v : Fin m → Fin ℓ} {V : Fin n → Set (Fin ℓ)} :
-    (foSucc (α := α) (n := n) x y).Realize w v V ↔ (v y : ℕ) = v x + 1 := by
-  simp only [foSucc, realize_foAnd, Formula.realize_lt, realize_foAll, realize_foNot,
-    Fin.snoc_last, Fin.snoc_castSucc, Fin.lt_def]
-  have hy := (v y).isLt
-  refine ⟨fun ⟨hxy, h⟩ => ?_, fun h => ⟨h ▸ Nat.lt_succ_self _, fun i ⟨h₁, h₂⟩ => by omega⟩⟩
-  by_contra hne
-  exact h ⟨v x + 1, by omega⟩ ⟨Nat.lt_succ_self _, Nat.lt_of_le_of_ne hxy (Ne.symm hne)⟩
-
-private theorem isFO_foNot {α : Type*} {m n : ℕ} {φ : Formula α m n} :
-    (foNot φ).IsFO ↔ φ.IsFO := by
-  simp [foNot]
-
-private theorem isFO_foAnd {α : Type*} {m n : ℕ} {φ ψ : Formula α m n} :
-    (foAnd φ ψ).IsFO ↔ φ.IsFO ∧ ψ.IsFO := by
-  simp [foAnd]
-
-private theorem isFO_foOr {α : Type*} {m n : ℕ} {φ ψ : Formula α m n} :
-    (foOr φ ψ).IsFO ↔ φ.IsFO ∧ ψ.IsFO := by
-  simp [foOr]
-
-private theorem isFO_foAll {α : Type*} {m n : ℕ} {φ : Formula α (m + 1) n} :
-    (foAll φ).IsFO ↔ φ.IsFO := by
-  simp [foAll]
-
-private theorem isFO_foEq {α : Type*} {m n : ℕ} (x y : Fin m) :
-    (foEq (α := α) (n := n) x y).IsFO := by
-  simp [foEq, isFO_foAnd, isFO_foNot]
-
-private theorem isFO_foFirst {α : Type*} {m n : ℕ} (x : Fin m) :
-    (foFirst (α := α) (n := n) x).IsFO := by
-  simp [foFirst, isFO_foAll, isFO_foNot]
-
-private theorem isFO_foLast {α : Type*} {m n : ℕ} (x : Fin m) :
-    (foLast (α := α) (n := n) x).IsFO := by
-  simp [foLast, isFO_foAll, isFO_foNot]
-
-private theorem isFO_foSucc {α : Type*} {m n : ℕ} (x y : Fin m) :
-    (foSucc (α := α) (n := n) x y).IsFO := by
-  simp [foSucc, isFO_foAnd, isFO_foAll, isFO_foNot]
-
 private def endsWithBarMarks (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
   @Nat.rec (fun _ => ∀ {m : ℕ}, Fin m → Formula CounterSym m 0)
     (fun x => .letter .bar x)
-    (fun _ rec m x => foAnd (.letter .mark x)
-      (.ex (foAnd (foSucc (Fin.last m) x.castSucc) (rec (Fin.last m))))) r m x
+    (fun _ rec m x => Formula.and (.letter .mark x)
+      (.ex (Formula.and (Formula.succ (Fin.last m) x.castSucc) (rec (Fin.last m))))) r m x
 
 private theorem endsWithBarMarks_zero {m : ℕ} (x : Fin m) :
     endsWithBarMarks 0 x = .letter .bar x := rfl
 
 private theorem endsWithBarMarks_succ (r : ℕ) {m : ℕ} (x : Fin m) :
-    endsWithBarMarks (r + 1) x = foAnd (.letter .mark x)
-      (.ex (foAnd (foSucc (Fin.last m) x.castSucc) (endsWithBarMarks r (Fin.last m)))) := rfl
+    endsWithBarMarks (r + 1) x = Formula.and (.letter .mark x)
+      (.ex (Formula.and (Formula.succ (Fin.last m) x.castSucc)
+        (endsWithBarMarks r (Fin.last m)))) := rfl
 
 private def isHeaderBit (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
-  foAnd (foOr (.letter .bit0 x) (.letter .bit1 x))
-    (.ex (foAnd (foSucc (Fin.last m) x.castSucc) (endsWithBarMarks r (Fin.last m))))
+  Formula.and (Formula.or (.letter .bit0 x) (.letter .bit1 x))
+    (.ex (Formula.and (Formula.succ (Fin.last m) x.castSucc) (endsWithBarMarks r (Fin.last m))))
 
 private def startsBarMarksBit (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
   @Nat.rec (fun _ => ∀ {m : ℕ}, Fin m → Formula CounterSym m 0)
-    (fun x => foOr (.letter .bit0 x) (.letter .bit1 x))
-    (fun _ rec m x => foAnd (.letter .mark x)
-      (.ex (foAnd (foSucc x.castSucc (Fin.last m)) (rec (Fin.last m))))) r m x
+    (fun x => Formula.or (.letter .bit0 x) (.letter .bit1 x))
+    (fun _ rec m x => Formula.and (.letter .mark x)
+      (.ex (Formula.and (Formula.succ x.castSucc (Fin.last m)) (rec (Fin.last m))))) r m x
 
 private theorem startsBarMarksBit_zero {m : ℕ} (x : Fin m) :
-    startsBarMarksBit 0 x = foOr (.letter .bit0 x) (.letter .bit1 x) := rfl
+    startsBarMarksBit 0 x = Formula.or (.letter .bit0 x) (.letter .bit1 x) := rfl
 
 private theorem startsBarMarksBit_succ (r : ℕ) {m : ℕ} (x : Fin m) :
-    startsBarMarksBit (r + 1) x = foAnd (.letter .mark x)
-      (.ex (foAnd (foSucc x.castSucc (Fin.last m)) (startsBarMarksBit r (Fin.last m)))) := rfl
+    startsBarMarksBit (r + 1) x = Formula.and (.letter .mark x)
+      (.ex (Formula.and (Formula.succ x.castSucc (Fin.last m))
+        (startsBarMarksBit r (Fin.last m)))) := rfl
 
 private def isHeaderBar (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
-  foAnd (.letter .bar x)
-    (.ex (foAnd (foSucc x.castSucc (Fin.last m)) (startsBarMarksBit r (Fin.last m))))
+  Formula.and (.letter .bar x)
+    (.ex (Formula.and (Formula.succ x.castSucc (Fin.last m)) (startsBarMarksBit r (Fin.last m))))
 
 private def isChildSpan (r : ℕ) {m : ℕ} (lo hi p q : Fin m) : Formula CounterSym m 0 :=
-  foAnd (.lt lo p) (foAnd (.lt p q) (foAnd (foNot (.lt hi q))
-    (foAnd (isHeaderBit r p)
-      (foAnd (foOr (foEq q hi) (foAnd (.lt q hi) (isHeaderBar r q)))
-        (foAll (.imp (foAnd (.lt p.castSucc (Fin.last m)) (.lt (Fin.last m) q.castSucc))
-          (foNot (isHeaderBar r (Fin.last m)))))))))
+  Formula.and (.lt lo p) (Formula.and (.lt p q) (Formula.and (Formula.not (.lt hi q))
+    (Formula.and (isHeaderBit r p)
+      (Formula.and (Formula.or (Formula.eq q hi) (Formula.and (.lt q hi) (isHeaderBar r q)))
+        (Formula.all (.imp (Formula.and (.lt p.castSucc (Fin.last m)) (.lt (Fin.last m) q.castSucc))
+          (Formula.not (isHeaderBar r (Fin.last m)))))))))
 
 private def hasBitOne {m : ℕ} (lo hi : Fin m) : Formula CounterSym m 0 :=
-  .ex (foAnd (.lt lo.castSucc (Fin.last m))
-    (foAnd (.lt (Fin.last m) hi.castSucc) (.letter .bit1 (Fin.last m))))
+  .ex (Formula.and (.lt lo.castSucc (Fin.last m))
+    (Formula.and (.lt (Fin.last m) hi.castSucc) (.letter .bit1 (Fin.last m))))
 
 private def eqFO (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) : Formula CounterSym m 0 :=
   @Nat.rec (fun _ => ∀ {m : ℕ}, Fin m → Fin m → Fin m → Fin m → Formula CounterSym m 0)
     (fun lo₁ hi₁ lo₂ hi₂ =>
-      foAnd (.imp (hasBitOne lo₁ hi₁) (hasBitOne lo₂ hi₂))
+      Formula.and (.imp (hasBitOne lo₁ hi₁) (hasBitOne lo₂ hi₂))
         (.imp (hasBitOne lo₂ hi₂) (hasBitOne lo₁ hi₁)))
     (fun h rec m lo₁ hi₁ lo₂ hi₂ =>
       let lo₁' : Fin (m + 4) := lo₁.castSucc.castSucc.castSucc.castSucc
@@ -1412,16 +1258,16 @@ private def eqFO (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) : Formula
       let q₁ : Fin (m + 4) := (Fin.last (m + 1)).castSucc.castSucc
       let p₂ : Fin (m + 4) := (Fin.last (m + 2)).castSucc
       let q₂ : Fin (m + 4) := Fin.last (m + 3)
-      foNot (.ex (.ex (.ex (.ex
-        (foAnd (isChildSpan (h + 1) lo₁' hi₁' p₁ q₁)
-          (foAnd (isChildSpan (h + 1) lo₂' hi₂' p₂ q₂)
-            (foAnd (foOr (foAnd (.letter .bit1 p₁) (.letter .bit0 p₂))
-                    (foAnd (.letter .bit0 p₁) (.letter .bit1 p₂)))
+      Formula.not (.ex (.ex (.ex (.ex
+        (Formula.and (isChildSpan (h + 1) lo₁' hi₁' p₁ q₁)
+          (Formula.and (isChildSpan (h + 1) lo₂' hi₂' p₂ q₂)
+            (Formula.and (Formula.or (Formula.and (.letter .bit1 p₁) (.letter .bit0 p₂))
+                    (Formula.and (.letter .bit0 p₁) (.letter .bit1 p₂)))
               (rec p₁ q₁ p₂ q₂))))))))) k m lo₁ hi₁ lo₂ hi₂
 
 private theorem eqFO_zero {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) :
     eqFO 0 lo₁ hi₁ lo₂ hi₂ =
-      foAnd (.imp (hasBitOne lo₁ hi₁) (hasBitOne lo₂ hi₂))
+      Formula.and (.imp (hasBitOne lo₁ hi₁) (hasBitOne lo₂ hi₂))
         (.imp (hasBitOne lo₂ hi₂) (hasBitOne lo₁ hi₁)) := rfl
 
 private theorem eqFO_succ (h : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) :
@@ -1434,179 +1280,105 @@ private theorem eqFO_succ (h : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m) 
       let q₁ : Fin (m + 4) := (Fin.last (m + 1)).castSucc.castSucc
       let p₂ : Fin (m + 4) := (Fin.last (m + 2)).castSucc
       let q₂ : Fin (m + 4) := Fin.last (m + 3)
-      foNot (.ex (.ex (.ex (.ex
-        (foAnd (isChildSpan (h + 1) lo₁' hi₁' p₁ q₁)
-          (foAnd (isChildSpan (h + 1) lo₂' hi₂' p₂ q₂)
-            (foAnd (foOr (foAnd (.letter .bit1 p₁) (.letter .bit0 p₂))
-                    (foAnd (.letter .bit0 p₁) (.letter .bit1 p₂)))
+      Formula.not (.ex (.ex (.ex (.ex
+        (Formula.and (isChildSpan (h + 1) lo₁' hi₁' p₁ q₁)
+          (Formula.and (isChildSpan (h + 1) lo₂' hi₂' p₂ q₂)
+            (Formula.and (Formula.or (Formula.and (.letter .bit1 p₁) (.letter .bit0 p₂))
+                    (Formula.and (.letter .bit0 p₁) (.letter .bit1 p₂)))
               (eqFO h p₁ q₁ p₂ q₂)))))))) := rfl
 
 /-- **Explicit `O(k²)` `FO[<]` sentence** accepting
 `[#] ++ encWord k u ++ [#] ++ encWord k v ++ [#]`
 if and only if `u = v`. -/
-@[expose] def foCounterSentence (k : ℕ) : Sentence CounterSym :=
-  let foNot {m : ℕ} (φ : Formula CounterSym m 0) : Formula CounterSym m 0 := .imp φ .falsum
-  let foAnd {m : ℕ} (φ ψ : Formula CounterSym m 0) : Formula CounterSym m 0 :=
-    .imp (.imp φ (.imp ψ .falsum)) .falsum
-  let foOr {m : ℕ} (φ ψ : Formula CounterSym m 0) : Formula CounterSym m 0 :=
-    .imp (.imp φ .falsum) ψ
-  let foAll {m : ℕ} (φ : Formula CounterSym (m + 1) 0) : Formula CounterSym m 0 :=
-    .imp (.ex (.imp φ .falsum)) .falsum
-  let foEq {m : ℕ} (x y : Fin m) : Formula CounterSym m 0 :=
-    foAnd (foNot (.lt x y)) (foNot (.lt y x))
-  let foFirst {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
-    foAll (foNot (.lt (Fin.last m) x.castSucc))
-  let foLast {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
-    foAll (foNot (.lt x.castSucc (Fin.last m)))
-  let foSucc {m : ℕ} (x y : Fin m) : Formula CounterSym m 0 :=
-    foAnd (.lt x y) (foAll (foNot (foAnd (.lt x.castSucc (Fin.last m))
-      (.lt (Fin.last m) y.castSucc))))
-  let endsWith : ℕ → ∀ {m : ℕ}, Fin m → Formula CounterSym m 0 :=
-    Nat.rec (motive := fun _ => ∀ {m : ℕ}, Fin m → Formula CounterSym m 0)
-      (fun x => .letter .bar x)
-      (fun _ rec m x => foAnd (.letter .mark x)
-        (.ex (foAnd (foSucc (Fin.last m) x.castSucc) (rec (Fin.last m)))))
-  let headerBit (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
-    foAnd (foOr (.letter .bit0 x) (.letter .bit1 x))
-      (.ex (foAnd (foSucc (Fin.last m) x.castSucc) (endsWith r (Fin.last m))))
-  let startsWith : ℕ → ∀ {m : ℕ}, Fin m → Formula CounterSym m 0 :=
-    Nat.rec (motive := fun _ => ∀ {m : ℕ}, Fin m → Formula CounterSym m 0)
-      (fun x => foOr (.letter .bit0 x) (.letter .bit1 x))
-      (fun _ rec m x => foAnd (.letter .mark x)
-        (.ex (foAnd (foSucc x.castSucc (Fin.last m)) (rec (Fin.last m)))))
-  let headerBar (r : ℕ) {m : ℕ} (x : Fin m) : Formula CounterSym m 0 :=
-    foAnd (.letter .bar x)
-      (.ex (foAnd (foSucc x.castSucc (Fin.last m)) (startsWith r (Fin.last m))))
-  let childSpan (r : ℕ) {m : ℕ} (lo hi p q : Fin m) : Formula CounterSym m 0 :=
-    foAnd (.lt lo p) (foAnd (.lt p q) (foAnd (foNot (.lt hi q))
-      (foAnd (headerBit r p)
-        (foAnd (foOr (foEq q hi) (foAnd (.lt q hi) (headerBar r q)))
-          (foAll (.imp (foAnd (.lt p.castSucc (Fin.last m)) (.lt (Fin.last m) q.castSucc))
-            (foNot (headerBar r (Fin.last m)))))))))
-  let bitOne {m : ℕ} (lo hi : Fin m) : Formula CounterSym m 0 :=
-    .ex (foAnd (.lt lo.castSucc (Fin.last m))
-      (foAnd (.lt (Fin.last m) hi.castSucc) (.letter .bit1 (Fin.last m))))
-  let eqFn : (k : ℕ) → ∀ {m : ℕ}, Fin m → Fin m → Fin m → Fin m → Formula CounterSym m 0 :=
-    Nat.rec (motive := fun _ => ∀ {m : ℕ}, Fin m → Fin m → Fin m → Fin m → Formula CounterSym m 0)
-      (fun lo₁ hi₁ lo₂ hi₂ =>
-        foAnd (.imp (bitOne lo₁ hi₁) (bitOne lo₂ hi₂))
-          (.imp (bitOne lo₂ hi₂) (bitOne lo₁ hi₁)))
-      (fun h rec m lo₁ hi₁ lo₂ hi₂ =>
-        let lo₁' : Fin (m + 4) := lo₁.castSucc.castSucc.castSucc.castSucc
-        let hi₁' : Fin (m + 4) := hi₁.castSucc.castSucc.castSucc.castSucc
-        let lo₂' : Fin (m + 4) := lo₂.castSucc.castSucc.castSucc.castSucc
-        let hi₂' : Fin (m + 4) := hi₂.castSucc.castSucc.castSucc.castSucc
-        let p₁ : Fin (m + 4) := (Fin.last m).castSucc.castSucc.castSucc
-        let q₁ : Fin (m + 4) := (Fin.last (m + 1)).castSucc.castSucc
-        let p₂ : Fin (m + 4) := (Fin.last (m + 2)).castSucc
-        let q₂ : Fin (m + 4) := Fin.last (m + 3)
-        foNot (.ex (.ex (.ex (.ex
-          (foAnd (childSpan (h + 1) lo₁' hi₁' p₁ q₁)
-            (foAnd (childSpan (h + 1) lo₂' hi₂' p₂ q₂)
-              (foAnd (foOr (foAnd (.letter .bit1 p₁) (.letter .bit0 p₂))
-                      (foAnd (.letter .bit0 p₁) (.letter .bit1 p₂)))
-                (rec p₁ q₁ p₂ q₂)))))))))
+def foCounterSentence (k : ℕ) : Sentence CounterSym :=
   let p₀ : Fin 3 := (Fin.last 0).castSucc.castSucc
   let p₁ : Fin 3 := (Fin.last 1).castSucc
   let p₂ : Fin 3 := Fin.last 2
   .ex (.ex (.ex
-    (foAnd (foFirst p₀) (foAnd (foLast p₂) (foAnd (.lt p₀ p₁) (foAnd (.lt p₁ p₂)
-      (foAnd (.letter .hash p₀) (foAnd (.letter .hash p₁) (foAnd (.letter .hash p₂)
-        (foAnd (foAll (.imp (.letter .hash (Fin.last 3))
-          (foOr (foEq (Fin.last 3) p₀.castSucc)
-            (foOr (foEq (Fin.last 3) p₁.castSucc) (foEq (Fin.last 3) p₂.castSucc)))))
-          (eqFn k p₀ p₁ p₁ p₂)))))))))))
-
-private theorem foCounterSentence_eq (k : ℕ) :
-    foCounterSentence k =
-      let p₀ : Fin 3 := (Fin.last 0).castSucc.castSucc
-      let p₁ : Fin 3 := (Fin.last 1).castSucc
-      let p₂ : Fin 3 := Fin.last 2
-      .ex (.ex (.ex
-        (foAnd (foFirst p₀) (foAnd (foLast p₂) (foAnd (.lt p₀ p₁) (foAnd (.lt p₁ p₂)
-          (foAnd (.letter .hash p₀) (foAnd (.letter .hash p₁) (foAnd (.letter .hash p₂)
-            (foAnd (foAll (.imp (.letter .hash (Fin.last 3))
-              (foOr (foEq (Fin.last 3) p₀.castSucc)
-                (foOr (foEq (Fin.last 3) p₁.castSucc) (foEq (Fin.last 3) p₂.castSucc)))))
-              (eqFO k p₀ p₁ p₁ p₂))))))))))) := rfl
+    (Formula.and (Formula.first p₀) (Formula.and (Formula.last p₂) (Formula.and (.lt p₀ p₁)
+      (Formula.and (.lt p₁ p₂) (Formula.and (.letter .hash p₀) (Formula.and (.letter .hash p₁)
+        (Formula.and (.letter .hash p₂)
+          (Formula.and (Formula.all (.imp (.letter .hash (Fin.last 3))
+            (Formula.or (Formula.eq (Fin.last 3) p₀.castSucc)
+              (Formula.or (Formula.eq (Fin.last 3) p₁.castSucc)
+                (Formula.eq (Fin.last 3) p₂.castSucc)))))
+            (eqFO k p₀ p₁ p₁ p₂)))))))))))
 
 private theorem isFO_endsWithBarMarks :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m), (endsWithBarMarks r x).IsFO
   | 0, _, x => by rw [endsWithBarMarks_zero]; simp
   | r + 1, _, x => by
     rw [endsWithBarMarks_succ]
-    simp [isFO_foAnd, isFO_foSucc, isFO_endsWithBarMarks r]
+    simp [isFO_endsWithBarMarks r]
 
 private theorem isFO_isHeaderBit (r : ℕ) {m : ℕ} (x : Fin m) : (isHeaderBit r x).IsFO := by
-  simp [isHeaderBit, isFO_foAnd, isFO_foOr, isFO_foSucc, isFO_endsWithBarMarks]
+  simp [isHeaderBit, isFO_endsWithBarMarks]
 
 private theorem isFO_startsBarMarksBit :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m), (startsBarMarksBit r x).IsFO
-  | 0, _, x => by rw [startsBarMarksBit_zero]; simp [isFO_foOr]
+  | 0, _, x => by rw [startsBarMarksBit_zero]; simp
   | r + 1, _, x => by
     rw [startsBarMarksBit_succ]
-    simp [isFO_foAnd, isFO_foSucc, isFO_startsBarMarksBit r]
+    simp [isFO_startsBarMarksBit r]
 
 private theorem isFO_isHeaderBar (r : ℕ) {m : ℕ} (x : Fin m) : (isHeaderBar r x).IsFO := by
-  simp [isHeaderBar, isFO_foAnd, isFO_foSucc, isFO_startsBarMarksBit]
+  simp [isHeaderBar, isFO_startsBarMarksBit]
 
 private theorem isFO_isChildSpan (r : ℕ) {m : ℕ} (lo hi p q : Fin m) :
     (isChildSpan r lo hi p q).IsFO := by
-  simp [isChildSpan, isFO_foAnd, isFO_foOr, isFO_foNot, isFO_foEq, isFO_foAll,
-    isFO_isHeaderBit, isFO_isHeaderBar]
+  simp [isChildSpan, isFO_isHeaderBit, isFO_isHeaderBar]
 
 private theorem isFO_hasBitOne {m : ℕ} (lo hi : Fin m) : (hasBitOne lo hi).IsFO := by
-  simp [hasBitOne, isFO_foAnd]
+  simp [hasBitOne]
 
 private theorem isFO_eqFO :
     ∀ (k : ℕ) {m : ℕ} (lo₁ hi₁ lo₂ hi₂ : Fin m), (eqFO k lo₁ hi₁ lo₂ hi₂).IsFO
-  | 0, _, _, _, _, _ => by rw [eqFO_zero]; simp [isFO_foAnd, isFO_hasBitOne]
+  | 0, _, _, _, _, _ => by rw [eqFO_zero]; simp [isFO_hasBitOne]
   | h + 1, _, _, _, _, _ => by
     rw [eqFO_succ]
-    simp [isFO_foNot, isFO_foAnd, isFO_foOr, isFO_isChildSpan, isFO_eqFO h]
+    simp [isFO_isChildSpan, isFO_eqFO h]
 
 /-- `foCounterSentence k` lies in the first-order fragment `FO[<]`. -/
 theorem isFO_foCounterSentence (k : ℕ) : (foCounterSentence k).IsFO := by
-  rw [foCounterSentence_eq]
-  simp [isFO_foAnd, isFO_foOr, isFO_foFirst, isFO_foLast, isFO_foAll, isFO_foEq, isFO_eqFO]
+  simp [foCounterSentence, isFO_eqFO]
 
-private theorem size_foNot {α : Type*} {m n : ℕ} (φ : Formula α m n) :
-    (foNot φ).size = φ.size + 2 := rfl
+private theorem size_not {α : Type*} {m n : ℕ} (φ : Formula α m n) :
+    (Formula.not φ).size = φ.size + 2 := rfl
 
-private theorem size_foAnd {α : Type*} {m n : ℕ} (φ ψ : Formula α m n) :
-    (foAnd φ ψ).size = φ.size + ψ.size + 5 := rfl
+private theorem size_and {α : Type*} {m n : ℕ} (φ ψ : Formula α m n) :
+    (Formula.and φ ψ).size = φ.size + ψ.size + 5 := rfl
 
-private theorem size_foOr {α : Type*} {m n : ℕ} (φ ψ : Formula α m n) :
-    (foOr φ ψ).size = φ.size + ψ.size + 3 := by
-  simp only [foOr, Formula.size]
+private theorem size_or {α : Type*} {m n : ℕ} (φ ψ : Formula α m n) :
+    (Formula.or φ ψ).size = φ.size + ψ.size + 3 := by
+  simp only [Formula.or, Formula.not, Formula.size]
   omega
 
-private theorem size_foAll {α : Type*} {m n : ℕ} (φ : Formula α (m + 1) n) :
-    (foAll φ).size = φ.size + 5 := rfl
+private theorem size_all {α : Type*} {m n : ℕ} (φ : Formula α (m + 1) n) :
+    (Formula.all φ).size = φ.size + 5 := rfl
 
-private theorem size_foEq {α : Type*} {m n : ℕ} (x y : Fin m) :
-    (foEq (α := α) (n := n) x y).size = 11 := rfl
+private theorem size_eq {α : Type*} {m n : ℕ} (x y : Fin m) :
+    (Formula.eq (α := α) (n := n) x y).size = 11 := rfl
 
-private theorem size_foFirst {α : Type*} {m n : ℕ} (x : Fin m) :
-    (foFirst (α := α) (n := n) x).size = 8 := rfl
+private theorem size_first {α : Type*} {m n : ℕ} (x : Fin m) :
+    (Formula.first (α := α) (n := n) x).size = 8 := rfl
 
-private theorem size_foLast {α : Type*} {m n : ℕ} (x : Fin m) :
-    (foLast (α := α) (n := n) x).size = 8 := rfl
+private theorem size_last {α : Type*} {m n : ℕ} (x : Fin m) :
+    (Formula.last (α := α) (n := n) x).size = 8 := rfl
 
-private theorem size_foSucc {α : Type*} {m n : ℕ} (x y : Fin m) :
-    (foSucc (α := α) (n := n) x y).size = 20 := rfl
+private theorem size_succ {α : Type*} {m n : ℕ} (x y : Fin m) :
+    (Formula.succ (α := α) (n := n) x y).size = 20 := rfl
 
 private theorem size_endsWithBarMarks :
     ∀ (r : ℕ) {m : ℕ} (x : Fin m), (endsWithBarMarks r x).size = 1 + 32 * r
   | 0, _, _ => rfl
   | r + 1, _, x => by
     rw [endsWithBarMarks_succ]
-    simp only [size_foAnd, Formula.size, size_foSucc, size_endsWithBarMarks r]
+    simp only [size_and, Formula.size, size_succ, size_endsWithBarMarks r]
     omega
 
 private theorem size_isHeaderBit (r : ℕ) {m : ℕ} (x : Fin m) :
     (isHeaderBit r x).size = 37 + 32 * r := by
-  simp only [isHeaderBit, size_foAnd, size_foOr, Formula.size, size_foSucc, size_endsWithBarMarks]
+  simp only [isHeaderBit, size_and, size_or, Formula.size, size_succ, size_endsWithBarMarks]
   omega
 
 private theorem size_startsBarMarksBit :
@@ -1614,17 +1386,17 @@ private theorem size_startsBarMarksBit :
   | 0, _, _ => rfl
   | r + 1, _, x => by
     rw [startsBarMarksBit_succ]
-    simp only [size_foAnd, Formula.size, size_foSucc, size_startsBarMarksBit r]
+    simp only [size_and, Formula.size, size_succ, size_startsBarMarksBit r]
     omega
 
 private theorem size_isHeaderBar (r : ℕ) {m : ℕ} (x : Fin m) :
     (isHeaderBar r x).size = 37 + 32 * r := by
-  simp only [isHeaderBar, size_foAnd, Formula.size, size_foSucc, size_startsBarMarksBit]
+  simp only [isHeaderBar, size_and, Formula.size, size_succ, size_startsBarMarksBit]
   omega
 
 private theorem size_isChildSpan (r : ℕ) {m : ℕ} (lo hi p q : Fin m) :
     (isChildSpan r lo hi p q).size = 176 + 96 * r := by
-  simp only [isChildSpan, size_foAnd, size_foNot, size_foOr, size_foAll, size_foEq, Formula.size,
+  simp only [isChildSpan, size_and, size_not, size_or, size_all, size_eq, Formula.size,
     size_isHeaderBit, size_isHeaderBar]
   omega
 
@@ -1633,23 +1405,22 @@ private theorem size_eqFO_le :
   | 0, _, _, _, _, _ => by
     have h0 : ∀ {m : ℕ} (a b : Fin m), (hasBitOne a b).size = 14 := fun _ _ => rfl
     rw [eqFO_zero]
-    simp only [size_foAnd, Formula.size, h0]
+    simp only [size_and, Formula.size, h0]
     decide
   | h + 1, m, lo₁, hi₁, lo₂, hi₂ => by
     have ih := size_eqFO_le h (m := m + 4) (Fin.last m).castSucc.castSucc.castSucc
       (Fin.last (m + 1)).castSucc.castSucc (Fin.last (m + 2)).castSucc (Fin.last (m + 3))
     rw [eqFO_succ]
-    simp only [size_foNot, Formula.size, size_foAnd, size_foOr, size_isChildSpan]
+    simp only [size_not, Formula.size, size_and, size_or, size_isChildSpan]
     nlinarith
 
 /-- The `FO[<]` sentence `foCounterSentence k` has quadratic AST size `O(k²)`. -/
 theorem foCounterSentence_size_le (k : ℕ) :
     (foCounterSentence k).size ≤ 350 * (k + 1) ^ 2 + 200 := by
-  rw [foCounterSentence_eq]
   have h := size_eqFO_le k ((Fin.last 0).castSucc.castSucc) ((Fin.last 1).castSucc)
     ((Fin.last 1).castSucc) (Fin.last 2)
-  simp only [Formula.size, size_foAnd, size_foAll, size_foOr, size_foEq,
-    size_foFirst, size_foLast]
+  simp only [foCounterSentence, Formula.size, size_and, size_all, size_or, size_eq,
+    size_first, size_last]
   omega
 
 private theorem getElem_eq_of_getElem?_eq {α : Type*} {w : List α} {i : Fin w.length} {a : α}
@@ -1746,8 +1517,8 @@ private theorem realize_endsWithBarMarks (w : List CounterSym) :
       exact getElem_eq_of_getElem?_eq hs.symm hbar
   | r + 1, m, x, xs, V => by
     rw [endsWithBarMarks_succ]
-    simp only [realize_foAnd, Formula.realize_letter, Formula.realize_ex,
-      realize_foSucc, Fin.snoc_last, Fin.snoc_castSucc, realize_endsWithBarMarks w r]
+    simp only [Formula.realize_and, Formula.realize_letter, Formula.realize_ex,
+      Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc, realize_endsWithBarMarks w r]
     constructor
     · rintro ⟨hx, y, hy, s, hs, hbar, hmarks⟩
       refine ⟨s, by omega, hbar, fun j hj => ?_⟩
@@ -1766,8 +1537,8 @@ private theorem realize_isHeaderBit (w : List CounterSym) (r : ℕ) {m : ℕ} (x
       ∃ (s : ℕ) (b : Bool), s + (r + 1) = (xs x : ℕ) ∧
         w.extract s ((xs x : ℕ) + 1) =
           [CounterSym.bar] ++ List.replicate r .mark ++ [bitSym b] := by
-  simp only [isHeaderBit, realize_foAnd, realize_foOr, Formula.realize_letter,
-    Formula.realize_ex, realize_foSucc, Fin.snoc_last, Fin.snoc_castSucc,
+  simp only [isHeaderBit, Formula.realize_and, Formula.realize_or, Formula.realize_letter,
+    Formula.realize_ex, Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc,
     realize_endsWithBarMarks]
   constructor
   · rintro ⟨hbit, y, hy, s, hs, hbar, hmarks⟩
@@ -1791,7 +1562,7 @@ private theorem realize_startsBarMarksBit (w : List CounterSym) :
           ∀ j < r, w[(xs x : ℕ) + j]? = some .mark
   | 0, m, x, xs, V => by
     rw [startsBarMarksBit_zero]
-    simp only [realize_foOr, Formula.realize_letter, Nat.add_zero]
+    simp only [Formula.realize_or, Formula.realize_letter, Nat.add_zero]
     constructor
     · rintro (h0 | h1)
       · exact ⟨xs x, rfl, ⟨false, h0⟩, fun j hj => absurd hj (Nat.not_lt_zero j)⟩
@@ -1802,8 +1573,8 @@ private theorem realize_startsBarMarksBit (w : List CounterSym) :
       cases b <;> simp [bitSym] at hb <;> simp [hb]
   | r + 1, m, x, xs, V => by
     rw [startsBarMarksBit_succ]
-    simp only [realize_foAnd, Formula.realize_letter, Formula.realize_ex,
-      realize_foSucc, Fin.snoc_last, Fin.snoc_castSucc, realize_startsBarMarksBit w r]
+    simp only [Formula.realize_and, Formula.realize_letter, Formula.realize_ex,
+      Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc, realize_startsBarMarksBit w r]
     constructor
     · rintro ⟨hx, y, hy, e, he, hb, hmarks⟩
       refine ⟨e, by omega, hb, fun j hj => ?_⟩
@@ -1825,8 +1596,8 @@ private theorem realize_isHeaderBar (w : List CounterSym) (r : ℕ) {m : ℕ} (x
       ∃ (e : Fin w.length) (b : Bool), (xs x : ℕ) + (r + 1) = (e : ℕ) ∧
         w.extract (xs x) ((e : ℕ) + 1) =
           [CounterSym.bar] ++ List.replicate r .mark ++ [bitSym b] := by
-  simp only [isHeaderBar, realize_foAnd, Formula.realize_letter, Formula.realize_ex,
-    realize_foSucc, Fin.snoc_last, Fin.snoc_castSucc, realize_startsBarMarksBit]
+  simp only [isHeaderBar, Formula.realize_and, Formula.realize_letter, Formula.realize_ex,
+    Formula.realize_succ, Fin.snoc_last, Fin.snoc_castSucc, realize_startsBarMarksBit]
   constructor
   · rintro ⟨hbar, y, hy, e, he, ⟨b, hb⟩, hmarks⟩
     refine ⟨e, b, by omega, (extract_eq_barMarksBit_iff w r b (by omega) e.isLt).2 ⟨?_, ?_, ?_⟩⟩
@@ -1972,8 +1743,8 @@ private theorem isChildSpan_sound {h : ℕ} {w : List CounterSym} {u : Fin (Nat.
       w[xs p] = bitSym (u.val.testBit i.val) ∧ (∃ b, w[xs p] = bitSym b) ∧
       (w[xs q] = .hash ∨ w[xs q] = .bar) ∧
       w.extract ((xs p : ℕ) + 1) (xs q) = encWord h i := by
-  simp only [isChildSpan, realize_foAnd, Formula.realize_lt, realize_foNot,
-    realize_foOr, realize_foEq, realize_foAll, Formula.realize_imp,
+  simp only [isChildSpan, Formula.realize_and, Formula.realize_lt, Formula.realize_not,
+    Formula.realize_or, Formula.realize_eq, Formula.realize_all, Formula.realize_imp,
     Fin.snoc_last, Fin.snoc_castSucc, Fin.lt_def, realize_isHeaderBit, realize_isHeaderBar]
     at hspan
   rcases hspan with ⟨hlop, hpq, hqhi, ⟨s, b, hsp, hex_p⟩, hqend, hno⟩
@@ -2107,8 +1878,8 @@ private theorem isChildSpan_complete {h : ℕ} {w : List CounterSym} {u : Fin (N
     (fun ⟨_, _, hbar, _⟩ => .inr (getElem_eq_of_getElem?_eq rfl hbar))
   refine ⟨p, q, ?_, hwp, ⟨u.val.testBit i.val, hwp⟩, hwq, hex_enc⟩
   intro m' lo' hi' p' q' xs' hlo' hhi' hp' hq'
-  simp only [isChildSpan, realize_foAnd, Formula.realize_lt, realize_foNot,
-    realize_foOr, realize_foEq, realize_foAll, Formula.realize_imp,
+  simp only [isChildSpan, Formula.realize_and, Formula.realize_lt, Formula.realize_not,
+    Formula.realize_or, Formula.realize_eq, Formula.realize_all, Formula.realize_imp,
     Fin.snoc_last, Fin.snoc_castSucc, Fin.lt_def, realize_isHeaderBit, realize_isHeaderBar,
     hlo', hhi', hp', hq']
   refine ⟨by dsimp only [p, p_nat, s]; omega, hp_lt_q, not_lt.2 hq_le_hi,
@@ -2125,7 +1896,7 @@ private theorem realize_hasBitOne (w : List CounterSym) {m : ℕ} (lo hi : Fin m
     (xs : Fin m → Fin w.length) (V : Fin 0 → Set (Fin w.length)) :
     (hasBitOne lo hi).Realize (fun i : Fin w.length => w[i]) xs V ↔
       ∃ k : Fin w.length, (xs lo : ℕ) < k ∧ (k : ℕ) < xs hi ∧ w[k] = .bit1 := by
-  simp only [hasBitOne, Formula.realize_ex, realize_foAnd, Formula.realize_lt,
+  simp only [hasBitOne, Formula.realize_ex, Formula.realize_and, Formula.realize_lt,
     Formula.realize_letter, Fin.snoc_last, Fin.snoc_castSucc, Fin.lt_def]
 
 private theorem exists_bit1_in_encWord_zero {w : List CounterSym} {u : Fin (Nat.twoTower 1)}
@@ -2162,7 +1933,7 @@ private theorem realize_eqFO :
       ((eqFO k lo₁ hi₁ lo₂ hi₂).Realize (fun i : Fin w.length => w[i]) xs V ↔ u = v)
   | 0, w, u, v, m, lo₁, hi₁, lo₂, hi₂, xs, V, _, _, _, _, hex₁, hex₂ => by
     rw [eqFO_zero]
-    simp only [realize_foAnd, Formula.realize_imp, realize_hasBitOne,
+    simp only [Formula.realize_and, Formula.realize_imp, realize_hasBitOne,
       exists_bit1_in_encWord_zero hex₁, exists_bit1_in_encWord_zero hex₂]
     constructor
     · intro ⟨hf, hb⟩
@@ -2175,7 +1946,7 @@ private theorem realize_eqFO :
     · rintro rfl; exact ⟨id, id⟩
   | h + 1, w, u, v, m, lo₁, hi₁, lo₂, hi₂, xs, V, hlo₁, hhi₁, hlo₂, hhi₂, hex₁, hex₂ => by
     rw [eqFO_succ]
-    simp only [realize_foNot, Formula.realize_ex, realize_foAnd, realize_foOr,
+    simp only [Formula.realize_not, Formula.realize_ex, Formula.realize_and, Formula.realize_or,
       Formula.realize_letter]
     constructor
     · intro hnot
@@ -2279,12 +2050,12 @@ theorem mem_foCounterSentence_iff (k : ℕ) (u v : Fin (Nat.twoTower (k + 1))) :
         [CounterSym.hash]).length + (encWord k v).length by simp; omega,
       List.append_assoc, extract_append_left_zero, List.extract_eq_take_drop, List.drop_zero,
       Nat.sub_zero, List.take_append_of_le_length le_rfl, List.take_length]
-  rw [foCounterSentence_eq]
+  unfold foCounterSentence
   change (Formula.ex _ : Sentence CounterSym).Realize (fun i : Fin w.length => w[i])
     Fin.elim0 Fin.elim0 ↔ u = v
-  simp only [Formula.realize_ex, realize_foAnd, realize_foFirst, realize_foLast,
-    Formula.realize_lt, Formula.realize_letter, realize_foAll, Formula.realize_imp,
-    realize_foOr, realize_foEq, Fin.snoc_last, Fin.snoc_castSucc, Fin.lt_def]
+  simp only [Formula.realize_ex, Formula.realize_and, Formula.realize_first, Formula.realize_last,
+    Formula.realize_lt, Formula.realize_letter, Formula.realize_all, Formula.realize_imp,
+    Formula.realize_or, Formula.realize_eq, Fin.snoc_last, Fin.snoc_castSucc, Fin.lt_def]
   constructor
   · rintro ⟨p₀, p₁, p₂, hp₀, hp₂, -, -, hwp₀, hwp₁, hwp₂, hall, heq⟩
     have h0 : p₀ = q₀ := Fin.ext hp₀

@@ -27,8 +27,7 @@ over variables `V × Fin c`, mirroring `CNF.pigeonhole`:
 
 Specializing `graphColoringCNF` to `SimpleGraph.kneserGraph n k` under the canonical `subsetMask`
 linear order `CNF.kSubsetLinearOrder n k` yields `Cslib.Logic.PL.CNF.kneserColoringCNF n k c` over
-variables `{S : Finset (Fin n) // S.card = k} × Fin c`, with `CNF.kneserVertexClause` and
-`CNF.kneserEdgeClause`.
+variables `{S : Finset (Fin n) // S.card = k} × Fin c`.
 
 ## Main results
 
@@ -38,7 +37,7 @@ variables `{S : Finset (Fin n) // S.card = k} × Fin c`, with `CNF.kneserVertexC
   `kneserColoringCNF n k c` is satisfiable iff `(SimpleGraph.kneserGraph n k).Colorable c`.
 * `Cslib.Logic.PL.CNF.satisfiable_kneserColoringCNF_iff`: for `1 ≤ k` and `2 * k ≤ n`,
   `kneserColoringCNF n k c` is satisfiable iff `n - 2 * k + 2 ≤ c`
-  ([Lovasz1978]; [Matousek2004, Section 2]).
+  ([Lovasz1978]; [Matousek2004]).
 * `Cslib.Logic.PL.CNF.not_satisfiable_kneserColoringCNF`: `kneserColoringCNF n k (n - 2 * k + 1)`
   is unsatisfiable when `1 ≤ k` and `2 * k ≤ n`.
 * `Cslib.Logic.PL.CNF.kneserColoringCNF_length`,
@@ -58,7 +57,7 @@ are studied in related modules.
 ## References
 
 * [L. Lovász, *Kneser's conjecture, chromatic number, and homotopy*][Lovasz1978].
-* [J. Matoušek, *A Combinatorial Proof of Kneser's Conjecture*][Matousek2004], Section 2.
+* [J. Matoušek, *A Combinatorial Proof of Kneser's Conjecture*][Matousek2004].
 -/
 
 public section
@@ -338,27 +337,7 @@ private lemma kSubsetList_one (n : ℕ) :
   exact hperm.eq_of_pairwise
     (fun _ _ _ _ h1 h2 => Subtype.ext (subsetMask_injective (Nat.le_antisymm h1 h2))) hp1 hp2
 
-/-! ### Kneser graph coloring CNF clauses and formula -/
-
-/-- Vertex clause of `kneserColoringCNF`: `k`-subset `S` receives at least one color in `Fin c`. -/
-def kneserVertexClause {n k : ℕ} (c : ℕ) (S : {S : Finset (Fin n) // S.card = k}) :
-    Clause ({S : Finset (Fin n) // S.card = k} × Fin c) :=
-  graphVertexClause c S
-
-/-- Edge clause of `kneserColoringCNF`: disjoint `k`-subsets `S` and `T` cannot both have color
-`j`. -/
-def kneserEdgeClause {n k c : ℕ} (S T : {S : Finset (Fin n) // S.card = k}) (j : Fin c) :
-    Clause ({S : Finset (Fin n) // S.card = k} × Fin c) :=
-  graphEdgeClause S T j
-
-/-- Unfolding equation for `kneserVertexClause`. -/
-theorem kneserVertexClause_eq {n k : ℕ} (c : ℕ) (S : {S : Finset (Fin n) // S.card = k}) :
-    kneserVertexClause c S = (List.finRange c).map fun j => ((S, j), true) := by rfl
-
-/-- Unfolding equation for `kneserEdgeClause`. -/
-theorem kneserEdgeClause_eq {n k c : ℕ} (S T : {S : Finset (Fin n) // S.card = k})
-    (j : Fin c) :
-    kneserEdgeClause S T j = [((S, j), false), ((T, j), false)] := by rfl
+/-! ### Kneser graph coloring CNF formula -/
 
 /-- The **Kneser coloring formula** encoding `c`-colorability of `SimpleGraph.kneserGraph n k`,
 defined as the specialization of `graphColoringCNF` under `kSubsetLinearOrder n k`. -/
@@ -379,16 +358,16 @@ theorem kneserColoringCNF_eq_graphColoringCNF (n k c : ℕ)
 
 private lemma kneserColoringCNF_eq_list (n k c : ℕ) :
     kneserColoringCNF n k c =
-      (kSubsetList n k).map (kneserVertexClause c) ++
+      (kSubsetList n k).map (graphVertexClause c) ++
         (List.finRange c).flatMap fun j =>
           (kSubsetList n k).flatMap fun S =>
             ((kSubsetList n k).filter fun T =>
               decide (subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val)).map fun T =>
-                kneserEdgeClause S T j := by
+                graphEdgeClause S T j := by
   let _ := kSubsetLinearOrder n k
   let _ := kneserAdjDec n k
   unfold kneserColoringCNF graphColoringCNF
-  change (kSubsetList n k).map (kneserVertexClause c) ++ _ = _
+  change (kSubsetList n k).map (graphVertexClause c) ++ _ = _
   congr 1
   congr 1
   funext j
@@ -409,9 +388,9 @@ clauses. -/
 theorem mem_kneserColoringCNF {n k c : ℕ}
     {cl : Clause ({S : Finset (Fin n) // S.card = k} × Fin c)} :
     cl ∈ kneserColoringCNF n k c ↔
-      (∃ S, cl = kneserVertexClause c S) ∨
+      (∃ S, cl = graphVertexClause c S) ∨
         ∃ S T j, subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val ∧
-          cl = kneserEdgeClause S T j := by
+          cl = graphEdgeClause S T j := by
   let _ := kSubsetLinearOrder n k
   let _ := kneserAdjDec n k
   change cl ∈ graphColoringCNF (SimpleGraph.kneserGraph n k) c ↔ _
@@ -424,20 +403,6 @@ theorem mem_kneserColoringCNF {n k c : ℕ}
     · exact Or.inl ⟨S, rfl⟩
     · have hne : S ≠ T := fun h => Nat.lt_irrefl _ (h ▸ hlt)
       exact Or.inr ⟨S, T, j, hlt, (SimpleGraph.kneserGraph_adj S T).2 ⟨hne, hdisj⟩, rfl⟩
-
-/-- `kneserVertexClause c S` holds under `σ` iff `σ (S, j) = true` for some color `j`. -/
-@[simp] theorem eval_kneserVertexClause {n k c : ℕ}
-    (σ : {S : Finset (Fin n) // S.card = k} × Fin c → Bool)
-    (S : {S : Finset (Fin n) // S.card = k}) :
-    (kneserVertexClause c S).eval σ = true ↔ ∃ j, σ (S, j) = true :=
-  eval_graphVertexClause σ S
-
-/-- `kneserEdgeClause S T j` holds under `σ` iff at most one of `S, T` receives color `j`. -/
-@[simp] theorem eval_kneserEdgeClause {n k c : ℕ}
-    (σ : {S : Finset (Fin n) // S.card = k} × Fin c → Bool)
-    (S T : {S : Finset (Fin n) // S.card = k}) (j : Fin c) :
-    (kneserEdgeClause S T j).eval σ = true ↔ σ (S, j) = false ∨ σ (T, j) = false :=
-  eval_graphEdgeClause σ S T j
 
 /-- **Semantics of `kneserColoringCNF`**: `σ` satisfies the formula iff it assigns every `k`-subset
 at least one color and never assigns the same color to two disjoint `k`-subsets. -/
@@ -468,7 +433,7 @@ theorem satisfiable_kneserColoringCNF_iff_colorable (n k c : ℕ) :
   let _ := kneserAdjDec n k
   exact satisfiable_graphColoringCNF_iff_colorable (SimpleGraph.kneserGraph n k) c
 
-/-- **Lovász–Kneser CNF threshold** ([Lovasz1978]; [Matousek2004, Section 2]):
+/-- **Lovász–Kneser CNF threshold** ([Lovasz1978]; [Matousek2004]):
 for `1 ≤ k` and `2 * k ≤ n`, `kneserColoringCNF n k c` is satisfiable iff `n - 2 * k + 2 ≤ c`. -/
 theorem satisfiable_kneserColoringCNF_iff {n k c : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) :
     (kneserColoringCNF n k c).Satisfiable ↔ n - 2 * k + 2 ≤ c := by
@@ -488,18 +453,6 @@ theorem not_satisfiable_kneserColoringCNF {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k
   omega
 
 /-! ### Clause width and exact clause count -/
-
-/-- Length of a vertex clause of `kneserColoringCNF`. -/
-@[simp] theorem length_kneserVertexClause {n k : ℕ} (c : ℕ)
-    (S : {S : Finset (Fin n) // S.card = k}) :
-    (kneserVertexClause c S).length = c :=
-  length_graphVertexClause c S
-
-/-- Length of an edge clause of `kneserColoringCNF`. -/
-@[simp] theorem length_kneserEdgeClause {n k c : ℕ}
-    (S T : {S : Finset (Fin n) // S.card = k}) (j : Fin c) :
-    (kneserEdgeClause S T j).length = 2 :=
-  length_graphEdgeClause S T j
 
 /-- Every clause of `kneserColoringCNF n k c` has width at most `max c 2`. -/
 theorem length_le_of_mem_kneserColoringCNF {n k c : ℕ}
@@ -536,7 +489,7 @@ theorem kneserColoringCNF_length (n k c : ℕ) :
         (kSubsetList n k).flatMap fun S =>
           ((kSubsetList n k).filter fun T =>
             decide (subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val)).map fun T =>
-              kneserEdgeClause (c := c) S T j).length = c * ltSet.card := by
+              graphEdgeClause (c := c) S T j).length = c * ltSet.card := by
     simp only [List.length_flatMap, List.length_map, hrow]
     have hflat : ((kSubsetList n k).map fun S => (Finset.univ.filter fun T : V =>
         subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val).card).sum = ltSet.card := by
@@ -593,7 +546,7 @@ theorem kneserColoringCNF_length (n k c : ℕ) :
   rw [kneserColoringCNF_eq_list, List.length_append, List.length_map, length_kSubsetList, hedge_len,
     hcard]
 
-/-! ### Exact `k = 1` isomorphism with `CNF.pigeonhole` and Haken resolution lower bound -/
+/-! ### Exact `k = 1` isomorphism with `CNF.pigeonhole` -/
 
 /-- At `k = 1`, relabeling `CNF.pigeonhole n c` along `singletonEquiv n` produces
 `kneserColoringCNF n 1 c` identically. -/
@@ -602,10 +555,10 @@ theorem relabel_pigeonhole_eq (n c : ℕ) :
   let f : Fin n × Fin c → {S : Finset (Fin n) // S.card = 1} × Fin c :=
     Prod.map (singletonEquiv n) id
   have hvert : ((List.finRange n).map (pigeonClause c)).map (Clause.relabel f) =
-      (kSubsetList n 1).map (kneserVertexClause c) := by
+      (kSubsetList n 1).map (graphVertexClause c) := by
     rw [kSubsetList_one, List.map_map, List.map_map]
     refine List.map_congr_left fun i _ => ?_
-    simp [f, pigeonClause, kneserVertexClause, graphVertexClause, Clause.relabel, List.map_map,
+    simp [f, pigeonClause, graphVertexClause, Clause.relabel, List.map_map,
       Function.comp_def, singletonEquiv]
   have hedge_item (j : Fin c) (i : Fin n) :
       (((List.finRange n).filter (i < ·)).map fun i' =>
@@ -613,7 +566,7 @@ theorem relabel_pigeonhole_eq (n c : ℕ) :
       ((kSubsetList n 1).filter fun T =>
         decide (subsetMask (singletonEquiv n i).val < subsetMask T.val ∧
           Disjoint (singletonEquiv n i).val T.val)).map
-        fun T => kneserEdgeClause (singletonEquiv n i) T j := by
+        fun T => graphEdgeClause (singletonEquiv n i) T j := by
     rw [kSubsetList_one, List.filter_map, List.map_map]
     congr 1
     refine List.filter_congr fun i' _ => ?_
@@ -631,7 +584,7 @@ theorem relabel_pigeonhole_eq (n c : ℕ) :
       (List.finRange c).flatMap fun j => (kSubsetList n 1).flatMap fun S =>
         ((kSubsetList n 1).filter fun T =>
           decide (subsetMask S.val < subsetMask T.val ∧ Disjoint S.val T.val)).map
-          fun T => kneserEdgeClause S T j := by
+          fun T => graphEdgeClause S T j := by
     simp only [List.map_flatMap]
     congr 1
     funext j
