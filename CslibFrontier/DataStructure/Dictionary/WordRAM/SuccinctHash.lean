@@ -1018,10 +1018,9 @@ theorem validProg_deleteFinishWithHash {U V w n_max : ℕ}
     (hpre : DeleteFinishWithHashPre U V w n_max w d s) :
     ValidProg w (dictFrontier U V w n_max (hashSpace U w n_max) d.base) s
       (deleteFinishWithHashProg U V w n_max d) := by
-  rcases hpre with ⟨⟨hw, hnU, hU, hV⟩, _, _, hfin⟩
   simp only [deleteFinishWithHashProg, deleteFinishWithHashGenProg, succinct_param_simps,
     pure_bind, deleteFinishGenProg_mk]
-  exact validProg_deleteFinish hw hnU hU hV hfin
+  exact validProg_deleteFinish hpre.2.2.2
 
 end
 
@@ -1200,7 +1199,7 @@ theorem deleteWithHashProg_dict_spec {U V w₀ n_max w base : ℕ}
   obtain ⟨found, j_del, phys_del, q_last, hprep_val, hprep_st, hcost_prep, hq_last_lt, _⟩ :=
     deletePrepProg_bucket_spec hb_inv henv hb_lt (q_target := q) (m := m) rfl hm_lt
   obtain ⟨hpre_fin_inner, hf, hout, ⟨L', hinv'⟩, htot', hcost_fin⟩ :=
-    deleteFinishProg_bucket_spec hwf.1 hb_inv henv hb_lt (q_target := q) (m := m)
+    deleteFinishProg_bucket_spec hb_inv henv hb_lt (q_target := q) (m := m)
       rfl hm_lt (fun q' _ => mOfSeed_lt U n_max θ q') hprep_val
   refine ⟨found, j_del, phys_del, q_last, ?_⟩
   intro prep h_q_last d_fin prog_fin s' gm₀ gm'

@@ -172,18 +172,18 @@ theorem deletePrepProg_bucket_spec {U V w₀ n_max h_space w base b q_target m :
     searchBucketProg_bucket_spec hinv henv hb hm_eq hm_lt (q_target := q_target)
   dsimp only at hsb_st hsb_cost hres
   rcases hsb_val : (Memory.spec 0).clientResult s
-      (searchBucketProg U V w₀ n_max h_space (((base, b), q_target), m)) with
-    ⟨⟨found, j_del⟩, phys_del⟩
+      (searchBucketProg U V w₀ n_max h_space d) with ⟨⟨found, j_del⟩, phys_del⟩
   rw [hsb_val] at hres
   dsimp only [searchResFound, searchResIdx] at hres
-  have hprog : prog = (searchBucketProg U V w₀ n_max h_space (((base, b), q_target), m) >>=
-      fun res => if searchResFound res = 1 then do
-        let phys_last ← lastSlotOfProg U V w₀ n_max h_space (base, b)
-        let q_last ← readQuotProg U w₀ n_max h_space (base, phys_last)
-        pure (res, q_last)
-      else pure (((0, 0), 0), 0)) := by
-    simp only [prog, d, deletePrepProg, deletePrepGenProg, searchBucketGenProg_mk,
-      lastSlotOfGenProg_mk, readQuotGenProg_mk, bucketCallBase, bucketCallPair, pure_bind]
+  rcases hprep : (Memory.spec 0).clientResult s prog with ⟨⟨⟨found', j_del'⟩, phys_del'⟩, q_last'⟩
+  refine ⟨found', j_del', phys_del', q_last', rfl, ?_⟩
+  dsimp only [prog, d] at hprep ⊢
+  simp only [deletePrepProg, deletePrepGenProg, searchBucketGenProg_mk, lastSlotOfGenProg_mk,
+    readQuotGenProg_mk, bucketCallBase, bucketCallPair, pure_bind] at hprep ⊢
+  rw [StateTransitionSpec.clientResult_bind, hsb_st, hsb_val] at hprep
+  rw [StateTransitionSpec.clientState_bind, memoryCost_bind_of_clientState_eq hsb_st, hsb_st,
+    hsb_val]
+  dsimp only [searchResFound] at hprep ⊢
   by_cases hex : ∃ j < bCount n_max gm b,
       quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm b j) = q_target
   · rw [ite_eq_left hex] at hres
@@ -192,40 +192,24 @@ theorem deletePrepProg_bucket_spec {U V w₀ n_max h_space w base b q_target m :
     have hlast_lt : slotOf n_max gm b (bCount n_max gm b - 1) < n_max :=
       (slotOf_lt_and_injective hinv.hslot).1 b hb _ (by dsimp only [gm] at *; omega)
     have hc2 := memoryCost_lastSlotOfProg_le U V w₀ n_max h_space (base, b) s
-    refine ⟨found, j_del, phys_del,
-      quotAt base U w₀ n_max h_space s.mem (slotOf n_max gm b (bCount n_max gm b - 1)), ?_, ?_, ?_,
-      quotAt_lt base U w₀ n_max h_space s.mem _,
-      by rw [ite_eq_left hex]; exact ⟨hf1, hj_lt, hq_match, hphys_eq, rfl⟩⟩
-    · rw [hprog, StateTransitionSpec.clientResult_bind, hsb_st, hsb_val]
-      dsimp only [searchResFound]
-      rw [ite_eq_left hf1, StateTransitionSpec.clientResult_bind, clientState_lastSlotOfProg,
-        clientResult_lastSlotOfProg (base, b) s hinv.hslot hb hbc,
-        StateTransitionSpec.clientResult_bind, clientState_readQuotProg,
-        clientResult_readQuotProg s hlast_lt, StateTransitionSpec.clientResult_pure]
-    · rw [hprog, StateTransitionSpec.clientState_bind, hsb_st, hsb_val]
-      dsimp only [searchResFound]
-      rw [ite_eq_left hf1, StateTransitionSpec.clientState_bind, clientState_lastSlotOfProg,
-        StateTransitionSpec.clientState_bind, clientState_readQuotProg,
-        StateTransitionSpec.clientState_pure]
-    · rw [hprog, memoryCost_bind_of_clientState_eq hsb_st, hsb_val]
-      dsimp only [searchResFound]
-      rw [ite_eq_left hf1, memoryCost_bind_of_clientState_eq (clientState_lastSlotOfProg ..),
-        memoryCost_bind_of_clientState_eq (clientState_readQuotProg ..),
-        memoryCost_readQuotProg, memoryCost_pure]
-      dsimp only [gm] at hsb_cost ⊢; omega
+    rw [ite_eq_left hf1, StateTransitionSpec.clientResult_bind, clientState_lastSlotOfProg,
+      clientResult_lastSlotOfProg (base, b) s hinv.hslot hb hbc,
+      StateTransitionSpec.clientResult_bind, clientState_readQuotProg,
+      clientResult_readQuotProg s hlast_lt, StateTransitionSpec.clientResult_pure] at hprep
+    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hprep
+    rw [ite_eq_left hf1, ite_eq_left hex, StateTransitionSpec.clientState_bind,
+      memoryCost_bind_of_clientState_eq (clientState_lastSlotOfProg ..), clientState_lastSlotOfProg,
+      StateTransitionSpec.clientState_bind,
+      memoryCost_bind_of_clientState_eq (clientState_readQuotProg ..), clientState_readQuotProg,
+      StateTransitionSpec.clientState_pure, memoryCost_readQuotProg, memoryCost_pure]
+    exact ⟨rfl, by dsimp only [gm] at *; omega, quotAt_lt base U w₀ n_max h_space s.mem _,
+      hf1, hj_lt, hq_match, hphys_eq, rfl⟩
   · rw [ite_eq_right hex] at hres
     have hnf : found ≠ 1 := by omega
-    refine ⟨0, 0, 0, 0, ?_, ?_, ?_, Nat.two_pow_pos _, by rw [ite_eq_right hex]; exact ⟨rfl, rfl⟩⟩
-    · rw [hprog, StateTransitionSpec.clientResult_bind, hsb_st, hsb_val]
-      dsimp only [searchResFound]
-      rw [ite_eq_right hnf, StateTransitionSpec.clientResult_pure]
-    · rw [hprog, StateTransitionSpec.clientState_bind, hsb_st, hsb_val]
-      dsimp only [searchResFound]
-      rw [ite_eq_right hnf, StateTransitionSpec.clientState_pure]
-    · rw [hprog, memoryCost_bind_of_clientState_eq hsb_st, hsb_val]
-      dsimp only [searchResFound]
-      rw [ite_eq_right hnf, memoryCost_pure]
-      dsimp only [gm] at hsb_cost ⊢; omega
+    rw [ite_eq_right hnf, StateTransitionSpec.clientResult_pure] at hprep
+    obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hprep
+    rw [ite_eq_right hnf, ite_eq_right hex, StateTransitionSpec.clientState_pure, memoryCost_pure]
+    exact ⟨rfl, by dsimp only [gm] at *; omega, Nat.two_pow_pos _, rfl, rfl⟩
 
 end
 
@@ -349,7 +333,7 @@ theorem unlinkIfIndexedPre_of_allChainsValid {U V w₀ n_max h_space w base b m 
 `UnlinkIfIndexedPre` on `s`, `CopyLastPayloadPre` after unlinking `lastIdx`, and
 `PrependIfIndexedPre` after copying the last payload into `phys`. -/
 theorem deleteSwapPre_steps {U V w₀ n_max h_space w : ℕ} {d : DeleteSwapArgs} {s : Memory.State}
-    (hw : 0 < w₀) (hpre : DeleteSwapPre U V w₀ n_max h_space w d s) :
+    (hpre : DeleteSwapPre U V w₀ n_max h_space w d s) :
     let s₁ := (Memory.spec 0).clientState s
       (unlinkIfIndexedProg U V w₀ n_max h_space (((d.base, d.bucket), d.microLast), d.lastIdx))
     let s₂ := (Memory.spec 0).clientState s₁
@@ -358,6 +342,7 @@ theorem deleteSwapPre_steps {U V w₀ n_max h_space w : ℕ} {d : DeleteSwapArgs
     CopyLastPayloadPre U V w₀ n_max h_space w ((d.base, d.bucket), d.phys) s₁ ∧
     PrependIfIndexedPre U V w₀ n_max h_space w (((d.base, d.bucket), d.microLast), d.idx) s₂ := by
   rcases hpre with ⟨hdenv, hslot, hb, hm_last, hbc, hphys, hj_last, L, hval, hmem_if⟩
+  have hw := (dictEnvGen_mk_bounds hdenv).1
   have ⟨_, _, _, _, hgm_u, L₁, hval₁, _⟩ :=
     unlinkIfIndexedProg_allChainsValid hw hb hm_last hj_last hval hmem_if
   have ⟨_, _, _, _, hlm_c, _⟩ :=
@@ -378,9 +363,9 @@ theorem realizes_deleteSwapGen :
     copyLastPayloadGenPre_mk, copyLastPayloadGenProg_mk,
     prependIfIndexedGenPre_mk, prependIfIndexedGenProg_mk] using
     [realizes_unlinkIfIndexedGen, realizes_copyLastPayloadGen, realizes_prependIfIndexedGen]
-  · exact (deleteSwapPre_steps hw h).1
-  · exact (deleteSwapPre_steps hw h).2.1
-  · exact (deleteSwapPre_steps hw h).2.2
+  · exact (deleteSwapPre_steps h).1
+  · exact (deleteSwapPre_steps h).2.1
+  · exact (deleteSwapPre_steps h).2.2
 
 section
 
@@ -548,11 +533,11 @@ theorem deleteFoundGenPre_mk (U V w₀ n_max h_space w : ℕ)
       DeleteFoundPre U V w₀ n_max h_space w d s := Iff.rfl
 
 /-- Subprogram preconditions of `deleteFoundProg` derived from `DeleteFoundPre`:
-`UnlinkIfIndexedPre` on `s`, `gmAt` preservation and positive bucket count after unlinking `idx`,
+`UnlinkIfIndexedPre` on `s`, `gmAt` preservation after unlinking `idx`,
 `PopBackSlotPre` for the no-swap branch, and when `d.idx < c_b - 1`, `DeleteSwapPre` followed by
 `PopBackSlotPre` after swapping. -/
 theorem deleteFoundPre_steps {U V w₀ n_max h_space w : ℕ} {d : DeleteFoundArgs}
-    {s : Memory.State} (hw : 0 < w₀) (hpre : DeleteFoundPre U V w₀ n_max h_space w d s) :
+    {s : Memory.State} (hpre : DeleteFoundPre U V w₀ n_max h_space w d s) :
     let s₁ := (Memory.spec 0).clientState s
       (unlinkIfIndexedProg U V w₀ n_max h_space (((d.base, d.bucket), d.micro), d.idx))
     let c_b := bCount n_max (gmAt d.base U V w₀ n_max h_space s.mem) d.bucket
@@ -562,7 +547,6 @@ theorem deleteFoundPre_steps {U V w₀ n_max h_space w : ℕ} {d : DeleteFoundAr
         microLast := d.microLast, lastIdx := j_last }
     UnlinkIfIndexedPre U V w₀ n_max h_space w (((d.base, d.bucket), d.micro), d.idx) s ∧
     gmAt d.base U V w₀ n_max h_space s₁.mem = gmAt d.base U V w₀ n_max h_space s.mem ∧
-    1 ≤ c_b ∧
     PopBackSlotPre U V w₀ n_max h_space w (d.base, d.bucket) s₁ ∧
     (d.idx < j_last →
       DeleteSwapPre U V w₀ n_max h_space w d_swap s₁ ∧
@@ -570,11 +554,12 @@ theorem deleteFoundPre_steps {U V w₀ n_max h_space w : ℕ} {d : DeleteFoundAr
         ((Memory.spec 0).clientState s₁ (deleteSwapProg U V w₀ n_max h_space d_swap))) := by
   intro s₁ c_b j_last d_swap
   rcases hpre with ⟨hdenv, hslot, hb, hm, hm_last, hj_bc, hphys, L, hval, hmem_del, hmem_last⟩
+  have hw := (dictEnvGen_mk_bounds hdenv).1
   have hj_n : d.idx < n_max := lt_of_lt_of_le hj_bc (bCount_le_n_max hslot d.bucket)
   have ⟨_, _, _, _, hgm_u, L₁, hval₁, hmem₁⟩ :=
     unlinkIfIndexedProg_allChainsValid hw hb hm hj_n hval hmem_del
   have hbc_pos : 1 ≤ c_b := by omega
-  refine ⟨unlinkIfIndexedPre_of_allChainsValid hdenv hb hm hval hmem_del, hgm_u, hbc_pos,
+  refine ⟨unlinkIfIndexedPre_of_allChainsValid hdenv hb hm hval hmem_del, hgm_u,
     ⟨hdenv, hgm_u.symm ▸ hslot, hb, hgm_u.symm ▸ hbc_pos⟩, fun hc => ?_⟩
   have hj_last_n : j_last < n_max := by have := bCount_le_n_max hslot d.bucket; omega
   have hmem_last₁ : j_last < effBucketCap n_max → j_last ∈ L₁ d.bucket d.microLast :=
@@ -600,13 +585,13 @@ theorem realizes_deleteFoundGen :
     popBackSlotGenPre_mk, popBackSlotGenProg_mk] using
     [realizes_unlinkIfIndexedGen, realizes_readBucketCountGen,
       realizes_deleteSwapGen, realizes_popBackSlotGen]
-  · exact (deleteFoundPre_steps hw h).1
+  · exact (deleteFoundPre_steps h).1
   · exact h.1
   swap
   · exact h.2.2.1
-  all_goals obtain ⟨_, hgm_u, hbc_pos, hpop_no, hswap_branch⟩ := deleteFoundPre_steps hw h
-  · exact hgm_u.symm ▸ h.2.1
-  · rw [clientResult_readBucketCountProg (d.base, d.bucket) _ h.2.2.1, hgm_u]; exact hbc_pos
+  all_goals obtain ⟨_, hgm_u, hpop_no, hswap_branch⟩ := deleteFoundPre_steps h
+  · exact hpop_no.2.1
+  · rw [clientResult_readBucketCountProg (d.base, d.bucket) _ h.2.2.1]; exact hpop_no.2.2.2
   rotate_right 1
   · rw [clientState_readBucketCountProg]; exact hpop_no
   all_goals
@@ -966,7 +951,6 @@ private theorem bucketStateInv_deleteAt
 theorem deleteFinishProg_bucket_spec {U V w₀ n_max h_space w base b q_target m
     found j_del phys_del q_last : ℕ}
     {mOf : ℕ → ℕ} {L : ℕ → ℕ → List ℕ} {B : ℕ → ℕ → Option ℕ} {s : Memory.State}
-    (hw : 0 < w₀)
     (hinv : BucketStateInv U V w₀ n_max h_space base mOf L B s)
     (henv : DictEnvGen w (mkDictParams U V w₀ n_max h_space) base)
     (hb : b < numBuckets n_max) (hm_eq : m = mOf q_target)
@@ -993,6 +977,7 @@ theorem deleteFinishProg_bucket_spec {U V w₀ n_max h_space w base b q_target m
     memoryCost (deleteFinishProg U V w₀ n_max h_space d_fin) s + 66 * slotPotential n_max gm' ≤
       66 * slotPotential n_max gm₀ + 240 := by
   intro gm₀ m_last d_fin s' gm' B'
+  have hw := (dictEnvGen_mk_bounds henv).1
   obtain ⟨found', j_del', phys_del', q_last', hprep_eq', _, _, hq_lt, hprep⟩ :=
     deletePrepProg_bucket_spec hinv henv hb hm_eq hm_lt (q_target := q_target)
   have heq_prep : (((found', j_del'), phys_del'), q_last') =

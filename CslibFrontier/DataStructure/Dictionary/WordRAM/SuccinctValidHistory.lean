@@ -486,18 +486,6 @@ theorem validProg_promoteLoop {U V w n_max h_space : ℕ} {d : ((ℕ × ℕ) × 
   exact validProg_iterate d.2 d.1.2 s
     (fun a' s' h => validProg_promoteStep (x := (d.1.1, a')) hw hnU hU hV hb_pos h.2.1) hsafe
 
-/-- The parameter bounds recorded by `DictEnvGen` for concrete parameters `mkDictParams`. -/
-private theorem dictEnvGen_mk_bounds {w' U V w n_max h_space base : ℕ}
-    (h : DictEnvGen w' (mkDictParams U V w n_max h_space) base) :
-    0 < w ∧ n_max ≤ U ∧ U < 2 ^ w ∧ V ≤ 2 ^ w := by
-  obtain ⟨U', V', w₀, n', _, hw, hnU, hU, hV, heq⟩ := h.params
-  have hU' : U = U' := by simpa using congrArg dpU heq
-  have hV' : V = V' := by simpa using congrArg dpV heq
-  have hw' : w = w₀ := by simpa using congrArg dpW heq
-  have hn' : n_max = n' := by simpa using congrArg dpNMax heq
-  subst hU' hV' hw' hn'
-  exact ⟨hw, hnU, hU, hV⟩
-
 theorem validProg_promoteSlab {U V w n_max h_space : ℕ} {d : ℕ × ℕ} {s : Memory.State}
     (hb_pos : 0 < bucketBits n_max)
     (hdenv : DictEnvGen w (mkDictParams U V w n_max h_space) d.1)
@@ -1067,12 +1055,12 @@ theorem validProg_deletePrep {U V w n_max h_space : ℕ}
   exact validProg_bind (validProg_readQuot hw hlast_lt) (validProg_pure _)
 
 theorem validProg_deleteSwap {U V w n_max h_space : ℕ}
-    (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : DeleteSwapArgs} {s : Memory.State}
     (hpre : DeleteSwapPre U V w n_max h_space w d s) :
     ValidProg w (dictFrontier U V w n_max h_space d.base) s
       (deleteSwapProg U V w n_max h_space d) := by
-  obtain ⟨hu_pre, hc_pre, hp_pre⟩ := deleteSwapPre_steps hw hpre
+  obtain ⟨hw, hnU, hU, hV⟩ := dictEnvGen_mk_bounds hpre.1
+  obtain ⟨hu_pre, hc_pre, hp_pre⟩ := deleteSwapPre_steps hpre
   simp only [deleteSwapProg, deleteSwapGenProg, unlinkIfIndexedGenProg_mk,
     copyLastPayloadGenProg_mk, prependIfIndexedGenProg_mk]
   exact validProg_bind (validProg_unlinkIfIndexed hw hnU hU hu_pre) <|
@@ -1080,12 +1068,12 @@ theorem validProg_deleteSwap {U V w n_max h_space : ℕ}
       validProg_prependIfIndexed hw hnU hU hp_pre
 
 theorem validProg_deleteFound {U V w n_max h_space : ℕ}
-    (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : DeleteFoundArgs} {s : Memory.State}
     (hpre : DeleteFoundPre U V w n_max h_space w d s) :
     ValidProg w (dictFrontier U V w n_max h_space d.base) s
       (deleteFoundProg U V w n_max h_space d) := by
-  obtain ⟨hu_pre, hgm_u, _, hpop_no, hswap_branch⟩ := deleteFoundPre_steps hw hpre
+  obtain ⟨hw, hnU, hU, hV⟩ := dictEnvGen_mk_bounds hpre.1
+  obtain ⟨hu_pre, hgm_u, hpop_no, hswap_branch⟩ := deleteFoundPre_steps hpre
   have hb : d.bucket < numBuckets n_max := hpre.2.2.1
   simp only [deleteFoundProg, deleteFoundGenProg, unlinkIfIndexedGenProg_mk,
     readBucketCountGenProg_mk, deleteSwapGenProg_mk, popBackSlotGenProg_mk, pure_bind]
@@ -1094,19 +1082,18 @@ theorem validProg_deleteFound {U V w n_max h_space : ℕ}
   rw [clientState_readBucketCountProg, clientResult_readBucketCountProg (d.base, d.bucket) _ hb,
     hgm_u]
   exact validProg_ite
-    (fun hc => validProg_bind (validProg_deleteSwap hw hnU hU hV (hswap_branch hc).1)
+    (fun hc => validProg_bind (validProg_deleteSwap (hswap_branch hc).1)
       (validProg_popBackSlot hw hnU hU hV (hswap_branch hc).2))
     (fun _ => validProg_popBackSlot hw hnU hU hV hpop_no)
 
 theorem validProg_deleteFinish {U V w n_max h_space : ℕ}
-    (hw : 0 < w) (hnU : n_max ≤ U) (hU : U < 2 ^ w) (hV : V ≤ 2 ^ w)
     {d : DeleteFinishArgs} {s : Memory.State}
     (hpre : DeleteFinishPre U V w n_max h_space w d s) :
     ValidProg w (dictFrontier U V w n_max h_space d.base) s
       (deleteFinishProg U V w n_max h_space d) := by
   simp only [deleteFinishProg, deleteFinishGenProg, deleteFoundGenProg_mk, pure_bind]
   exact validProg_ite
-    (fun hfound => validProg_deleteFound hw hnU hU hV (hpre.2 hfound))
+    (fun hfound => validProg_deleteFound (hpre.2 hfound))
     (fun _ => validProg_pure ())
 
 end Cslib.DataStructure.Dictionary.WordRAM.Succinct
