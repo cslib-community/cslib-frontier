@@ -176,9 +176,12 @@ JSON), deletes obsolete local `CslibFrontier*` markers, cascades deleted/renamed
 module rows out of `api-docs.db` with `PRAGMA foreign_keys = ON` (so stale `tactics` and
 `name_info` rows cannot leak into HTML or trigger `check_docs.py`'s obsolete-module check), and
 runs `PRAGMA wal_checkpoint(TRUNCATE)`. After generation, `scripts/check_docs.py --checkpoint-cache`
-checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. Monitor
-compressed cache usage on `main`: if retaining multiple nightly generations threatens `.lake`/`elan`
-eviction within the 10 GB repository budget, move persistence to an `actions/upload-artifact` backup
+checkpoints WAL before `actions/cache/save` archives `api-docs.db` without sidecars. To prevent
+accumulated nightly generations from crowding `.lake` and `elan` out of the 10 GB repository
+Actions cache budget, `scripts/ci/prune_lake_caches.py` prunes superseded `docgen-db-v1-*`
+entries (along with `codebase-viz-v1-*` and `lean-stats-v1-*`) on `main`, keeping only the newest
+entry per prefix. Monitor compressed cache usage on `main`: if even a single retained generation
+threatens `.lake`/`elan` eviction, move persistence to an `actions/upload-artifact` backup
 following the Guide dependency pattern above.
 
 ## Hosted-runner disk space
@@ -245,7 +248,11 @@ Lean CI keeps `.lake` in the Actions cache as two entries, both written only by 
 
 The repository's Actions cache holds 10 GB, and once a save takes it past that, GitHub evicts
 entries, including ones that jobs are reading. A push therefore deletes every other `lake-…`
-entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`). The deletion
+entry of `main` once it has saved its snapshot (`scripts/ci/prune_lake_caches.py`), and in the
+same `refs/heads/main` listing also prunes strictly older entries of the rolling nightly
+documentation caches (`docgen-db-v1-`, `codebase-viz-v1-`, `lean-stats-v1-`), keeping the newest
+entry per prefix (by `created_at`, breaking ties by `id` descending) while leaving fixed-key
+caches (`elan-`, `guide-deps-v1-`, `manual-debs-`) untouched. The deletion
 needs `actions: write`, so it runs in its own job, `prune-lake-caches`, which only a push to
 `main` starts; the job that builds pull requests and merge groups keeps `actions: read`. Between
 the save and the deletion the cache holds two snapshots, and GitHub may evict an entry in that
@@ -397,6 +404,16 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   restorations without a commit; `scripts/cache_handoff.py`
   also honors `DISABLE_BUILD_HANDOFF` in its environment (treating any value other than empty,
   `0`, `false`, or `no` as disabled) as a defence in depth.
+- **Cached dependencies required.** A merge-group run stages and uploads a handoff only when
+  *Restore .lake/packages from the Actions cache* succeeded with an exact cache hit
+  (`steps.packages-cache.outcome == 'success'` and `steps.packages-cache.outputs.cache-hit ==
+  'true'`). When `.lake/packages` misses, is disabled, or fails partway during download (such as
+  after cache eviction), `actions/cache/restore` does not set `cache-hit` to `'true'`, and the run
+  skips handoff publication rather than shipping root outputs built against locally compiled
+  dependencies whose traces mismatch the cached `.lake/packages` that pull requests and later runs
+  restore (#9983). `scripts/cache_handoff.py pack` also requires `PACKAGES_CACHE_OUTCOME=success`
+  and `PACKAGES_CACHE_HIT=true` in its environment as a defence in depth. Consumers then fall back
+  to the nearest earlier handoff, the Actions build snapshot, or the remote cache.
 - **Trace and warning retention.** The handoff archive preserves `.trace` files, which record both
   the input hashes and each module's build log. Lake replays a saved log when it treats a restored
   module as up to date, so `main` still shows the merge-group warnings and `lake build --wfail`
@@ -412,7 +429,7 @@ group was formed, or a queue entry ahead of it whose run has already succeeded.
   does not cancel a run whose entry has left the queue: the entry landed inside a later group, or
   its group was rebuilt after an ejection. The *Merge-queue cleanup* workflow
   (`scripts/ci/cancel_stale_merge_groups.py`) cancels such runs after each push to `main` and every
-  10 minutes. It skips runs younger than 5 minutes and runs for the current `main` commit, and
+  10 minutes. It skips runs younger than 1 minute and runs for the current `main` commit, and
   cancels a run only after a fresh read of its queue branch returns 404 or another commit; any
   other error keeps the run. The handoff above is not affected, since it only uses a completed
   successful run for the landed commit. Run the script without `--apply` for a dry-run list.

@@ -109,11 +109,11 @@ example : (Simulation.machine copier).output
 
 -- The virtual end is none even if the physical tail still has a symbol there.
 example : Simulation.symbol copier
-    ⟨Evaluator.loaded ⟨⟨1, [], 0⟩, [false, true]⟩, (1, false)⟩ (some true) = none := by decide
+    ⟨Runtime.loaded ⟨⟨1, [], 0⟩, [false, true]⟩, (1, false)⟩ (some true) = none := by decide
 
 -- Some false remains present, rather than ending the outer computation.
 example : Simulation.symbol copier
-    ⟨Evaluator.loaded ⟨⟨0, [false], 0⟩, []⟩, (0, false)⟩ none = some false := by decide
+    ⟨Runtime.loaded ⟨⟨0, [false], 0⟩, []⟩, (0, false)⟩ none = some false := by decide
 
 -- Empty virtual input: one EOF transition, then the binary final-address continuation.
 example : (Simulation.machine copier).output (Runtime.encInput ⟨⟨0, [], 0⟩, [true]⟩)
@@ -122,19 +122,19 @@ example : (Simulation.machine copier).output (Runtime.encInput ⟨⟨0, [], 0⟩
 -- An arbitrary saved outer cursor resumes without resetting either it or the loaded header.
 example : ((Simulation.machine copier).step
     (Runtime.encInput ⟨⟨2, [true], 0⟩, [false, false, false]⟩))^[2]
-    ⟨Evaluator.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (2, false)⟩ =
-      ⟨Evaluator.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (4, true)⟩ := by decide
+    ⟨Runtime.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (2, false)⟩ =
+      ⟨Runtime.loaded ⟨⟨2, [true], 0⟩, [false, false, false]⟩, (4, true)⟩ := by decide
 
 -- A halted noninitial state is fixed, including its header and original-word offset.
 example : (Simulation.machine copier).step (Runtime.encInput ⟨⟨0, [], 0⟩, []⟩)
-    ⟨Evaluator.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ =
-      ⟨Evaluator.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ := by decide
+    ⟨Runtime.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ =
+      ⟨Runtime.loaded ⟨⟨0, [], 0⟩, []⟩, (1000, true)⟩ := by decide
 
 /-- Unbounded counter states are simulated for every valid runtime header and every clock. -/
 theorem run_client (p : Simulation.Input) (k : ℕ) :
     (Simulation.machine copier).run (Simulation.encInput p)
       (2 * (encData p.val.data).length + 2 + k) =
-      ⟨Evaluator.loaded p.val,
+      ⟨Runtime.loaded p.val,
         copier.run (word p.val.original p.val.data.cut p.val.data.suffix) k⟩ :=
   Simulation.run_loaded copier p.val p.property k
 

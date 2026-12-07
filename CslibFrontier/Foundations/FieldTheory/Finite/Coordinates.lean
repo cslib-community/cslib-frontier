@@ -68,6 +68,11 @@ bits are zero. -/
 noncomputable def fieldOfBits (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) : M :=
   ofBits B fun u => a.getD u false
 
+/-- The decoder uses only the prefix of the basis width. -/
+theorem fieldOfBits_take (B : Basis (Fin n) (ZMod 2) M) (a : List Bool) :
+    fieldOfBits B (a.take n) = fieldOfBits B a :=
+  congrArg (ofBits B) (BitString.ofList_take n a)
+
 /-- Decoding a full list of coordinates gives the inverse basis encoding. -/
 theorem fieldOfBits_ofFn_eq_basisEquivBits_symm (B : Basis (Fin n) (ZMod 2) M)
     (v : Fin n → Bool) : fieldOfBits B (List.ofFn v) = (basisEquivBits B).symm v := by

@@ -133,8 +133,9 @@ def unpack (enc : M.Encoding) : NativeCertificate
 
 /-- Construct the state from its identically encoded field tuple. -/
 def pack (enc : M.Encoding) : NativeCertificate
-    (fun p : ℕ × (Fin r → M.Value) × M.Value × SparseMemory M.Address M.Value =>
-      (⟨p.1, p.2.1, p.2.2.1, p.2.2.2⟩ : FiniteState M r))
+    (fun ((pc, regs, default, memory) :
+        ℕ × (Fin r → M.Value) × M.Value × SparseMemory M.Address M.Value) =>
+      (⟨pc, regs, default, memory⟩ : FiniteState M r))
     (tupleEncoding enc) (encoding enc) :=
   linear (ComputableInO.of_eq fun _ => rfl)
 

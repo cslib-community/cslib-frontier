@@ -85,48 +85,40 @@ private theorem edge_weight_pos (W : WeightedGraph V) (e : W.graph.edgeSet) :
     0 < W.weight e.val := by
   simpa only [edgeDartOfSym2_edge] using W.dart_weight_pos (edgeDartOfSym2 e)
 
+open Classical in
 private noncomputable def minEdgeWeight [Finite V] (W : WeightedGraph V) : ℝ :=
-  if h : 0 < Nat.card W.graph.edgeSet then
-    ((Finset.univ : Finset (Fin (Nat.card W.graph.edgeSet))).image
-      fun k => W.weight ((edgeEquiv W).symm k).val).min'
-      (Finset.Nonempty.image ⟨⟨0, h⟩, Finset.mem_univ _⟩ _)
+  let : Fintype W.graph.edgeSet := Fintype.ofFinite _
+  if h : Nonempty W.graph.edgeSet then
+    (Finset.univ.image fun e : W.graph.edgeSet => W.weight e.val).min'
+      (h.elim fun e => ⟨_, Finset.mem_image_of_mem _ (Finset.mem_univ e)⟩)
   else 1
 
-private theorem exists_minEdgeWeight_eq_weight [Finite V] (W : WeightedGraph V)
-    (hpos : 0 < Nat.card W.graph.edgeSet) :
-    ∃ e : W.graph.edgeSet, minEdgeWeight W = W.weight e.val := by
-  dsimp only [minEdgeWeight]
-  split_ifs
-  obtain ⟨k, _, hk⟩ := Finset.mem_image.mp (Finset.min'_mem
-    ((Finset.univ : Finset (Fin (Nat.card W.graph.edgeSet))).image
-      fun k => W.weight ((edgeEquiv W).symm k).val)
-    (Finset.Nonempty.image ⟨⟨0, hpos⟩, Finset.mem_univ _⟩ _))
-  exact ⟨(edgeEquiv W).symm k, hk.symm⟩
+private theorem minEdgeWeight_eq_one_or_weight [Finite V] (W : WeightedGraph V) :
+    minEdgeWeight W = 1 ∨ ∃ e : W.graph.edgeSet, minEdgeWeight W = W.weight e.val := by
+  classical
+  let : Fintype W.graph.edgeSet := Fintype.ofFinite _
+  by_cases h : Nonempty W.graph.edgeSet
+  · simp only [minEdgeWeight, h, ↓reduceDIte]
+    obtain ⟨e, -, he⟩ := Finset.mem_image.mp
+      (Finset.min'_mem (Finset.univ.image fun e : W.graph.edgeSet => W.weight e.val) _)
+    exact Or.inr ⟨e, he.symm⟩
+  · exact Or.inl (by simp only [minEdgeWeight, h, ↓reduceDIte])
 
-private theorem minEdgeWeight_pos [Finite V] (W : WeightedGraph V) : 0 < minEdgeWeight W := by
-  by_cases h : 0 < Nat.card W.graph.edgeSet
-  · obtain ⟨e, he⟩ := exists_minEdgeWeight_eq_weight W h
-    exact he ▸ edge_weight_pos W e
-  · dsimp only [minEdgeWeight]
-    split_ifs
-    exact one_pos
+private theorem minEdgeWeight_pos [Finite V] (W : WeightedGraph V) : 0 < minEdgeWeight W :=
+  (minEdgeWeight_eq_one_or_weight W).elim (· ▸ one_pos) fun ⟨e, he⟩ => he ▸ edge_weight_pos W e
 
 private theorem minEdgeWeight_le [Finite V] (W : WeightedGraph V) (e : W.graph.edgeSet) :
     minEdgeWeight W ≤ W.weight e.val := by
   classical
-  have hpos : 0 < Nat.card W.graph.edgeSet := Nat.card_pos_iff.mpr ⟨⟨e⟩, inferInstance⟩
-  dsimp only [minEdgeWeight]
-  split_ifs
-  exact Finset.min'_le _ _ (Finset.mem_image.mpr
-    ⟨edgeEquiv W e, Finset.mem_univ _, by rw [Equiv.symm_apply_apply]⟩)
+  let : Fintype W.graph.edgeSet := Fintype.ofFinite _
+  simp only [minEdgeWeight, show Nonempty W.graph.edgeSet from ⟨e⟩, ↓reduceDIte]
+  exact Finset.min'_le _ _ (Finset.mem_image_of_mem _ (Finset.mem_univ e))
 
 private theorem minEdgeWeight_rational [Finite V] (W : WeightedGraph V)
     (hQ : ∀ e ∈ W.graph.edgeSet, ∃ q : ℚ, W.weight e = q) :
-    ∃ q : ℚ, minEdgeWeight W = q := by
-  by_cases h : 0 < Nat.card W.graph.edgeSet
-  · obtain ⟨e, he⟩ := exists_minEdgeWeight_eq_weight W h
-    exact he ▸ hQ e.val e.property
-  · exact ⟨1, by dsimp only [minEdgeWeight]; split_ifs; exact Rat.cast_one.symm⟩
+    ∃ q : ℚ, minEdgeWeight W = q :=
+  (minEdgeWeight_eq_one_or_weight W).elim (fun h => ⟨1, h.trans Rat.cast_one.symm⟩)
+    fun ⟨e, he⟩ => he ▸ hQ e.val e.property
 
 private noncomputable def vertexSpacing [Finite V] (W : WeightedGraph V) : ℝ :=
   minEdgeWeight W / (2 * ((Nat.card V : ℝ) + 1))
@@ -185,9 +177,7 @@ private theorem edgeChordDist_lt_weight [Finite V] (W : WeightedGraph V) (e : W.
     abs_lt.mpr ⟨by linarith [Nat.cast_nonneg (α := ℝ) (vertexEquiv (edgeDartOfSym2 e).fst : ℕ)],
       by linarith [Nat.cast_nonneg (α := ℝ) (vertexEquiv (edgeDartOfSym2 e).snd : ℕ)]⟩
   have hsp : vertexSpacing W * ((Nat.card V : ℝ) + 1) = minEdgeWeight W / 2 := by
-    have hpos : (Nat.card V : ℝ) + 1 ≠ 0 := by positivity
-    dsimp only [vertexSpacing]
-    field_simp
+    rw [vertexSpacing, div_mul_eq_div_div, div_mul_cancel₀ _ (by positivity)]
   linarith [mul_lt_mul_of_pos_left habs (vertexSpacing_pos W), minEdgeWeight_pos W,
     minEdgeWeight_le W e]
 
@@ -243,6 +233,14 @@ private theorem ratio2_lt_one [Finite V] (W : WeightedGraph V) (e : W.graph.edge
   (div_lt_one (edge_weight_pos W e)).mpr
     (by linarith [edgeLegHeight_pos W e, two_mul_legHeight_add_chord W e])
 
+private theorem ratio1_lt_one [Finite V] (W : WeightedGraph V) (e : W.graph.edgeSet) :
+    (ratio1 W e : ℝ) < 1 :=
+  (ratio1_lt_ratio2 W e).trans (ratio2_lt_one W e)
+
+private theorem ratio2_pos [Finite V] (W : WeightedGraph V) (e : W.graph.edgeSet) :
+    (0 : ℝ) < ratio2 W e :=
+  (ratio1_pos W e).trans (ratio1_lt_ratio2 W e)
+
 private noncomputable def bp1 [Finite V] (W : WeightedGraph V) (e : W.graph.edgeSet) :
     MetricGraph W :=
   edgePoint (edgeDartOfSym2 e) (ratio1 W e)
@@ -264,23 +262,25 @@ noncomputable def realizationPoints [Finite V] (W : WeightedGraph V) :
     Finset.univ.image (bp1 W) ∪
     Finset.univ.image (bp2 W)
 
-theorem vertex_mem_realizationPoints [Finite V] (W : WeightedGraph V) (v : V) :
-    vertex v ∈ realizationPoints W := by
+private theorem mem_realizationPoints_iff [Finite V] (W : WeightedGraph V) {z : MetricGraph W} :
+    z ∈ realizationPoints W ↔
+      (∃ v : V, vertex v = z) ∨ (∃ e : W.graph.edgeSet, bp1 W e = z) ∨
+        (∃ e : W.graph.edgeSet, bp2 W e = z) := by
   classical
-  simp only [realizationPoints, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and]
-  exact Or.inl (Or.inl ⟨v, rfl⟩)
+  simp only [realizationPoints, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and,
+    or_assoc]
+
+theorem vertex_mem_realizationPoints [Finite V] (W : WeightedGraph V) (v : V) :
+    vertex v ∈ realizationPoints W :=
+  (mem_realizationPoints_iff W).mpr (Or.inl ⟨v, rfl⟩)
 
 private theorem bp1_mem_realizationPoints [Finite V] (W : WeightedGraph V)
-    (e : W.graph.edgeSet) : bp1 W e ∈ realizationPoints W := by
-  classical
-  simp only [realizationPoints, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and]
-  exact Or.inl (Or.inr ⟨e, rfl⟩)
+    (e : W.graph.edgeSet) : bp1 W e ∈ realizationPoints W :=
+  (mem_realizationPoints_iff W).mpr (Or.inr (Or.inl ⟨e, rfl⟩))
 
 private theorem bp2_mem_realizationPoints [Finite V] (W : WeightedGraph V)
-    (e : W.graph.edgeSet) : bp2 W e ∈ realizationPoints W := by
-  classical
-  simp only [realizationPoints, Finset.mem_union, Finset.mem_image, Finset.mem_univ, true_and]
-  exact Or.inr ⟨e, rfl⟩
+    (e : W.graph.edgeSet) : bp2 W e ∈ realizationPoints W :=
+  (mem_realizationPoints_iff W).mpr (Or.inr (Or.inr ⟨e, rfl⟩))
 
 open Classical in
 theorem realizationPoints_sdiff_card_le [Finite V] (W : WeightedGraph V) :
@@ -289,16 +289,16 @@ theorem realizationPoints_sdiff_card_le [Finite V] (W : WeightedGraph V) :
       2 * Nat.card W.graph.edgeSet := by
   intro _
   let : Fintype W.graph.edgeSet := Fintype.ofFinite _
+  have himg (f : W.graph.edgeSet → MetricGraph W) :
+      (Finset.univ.image f).card ≤ Nat.card W.graph.edgeSet :=
+    Finset.card_image_le.trans_eq (Finset.card_univ.trans Fintype.card_eq_nat_card)
   have hsub : realizationPoints W \ Finset.univ.image vertex ⊆
-      Finset.univ.image (bp1 W) ∪ Finset.univ.image (bp2 W) := fun q hq => by
-    simp only [Finset.mem_sdiff, realizationPoints, Finset.mem_union] at hq ⊢
-    tauto
-  have himg : ∀ f : W.graph.edgeSet → MetricGraph W,
-      (Finset.univ.image f).card ≤ Nat.card W.graph.edgeSet := fun f => by
-    rw [← Fintype.card_eq_nat_card, ← Finset.card_univ]
-    exact Finset.card_image_le
-  exact (Finset.card_le_card hsub).trans ((Finset.card_union_le _ _).trans
-    (by linarith [himg (bp1 W), himg (bp2 W)]))
+      Finset.univ.image (bp1 W) ∪ Finset.univ.image (bp2 W) := fun _ hq => by
+    rw [Finset.mem_sdiff, realizationPoints, Finset.union_assoc, Finset.mem_union] at hq
+    exact hq.1.resolve_left hq.2
+  rw [two_mul]
+  exact (Finset.card_le_card hsub).trans
+    ((Finset.card_union_le _ _).trans (Nat.add_le_add (himg _) (himg _)))
 
 /-- The three-segment subdivision of `W` used for the Euclidean straight-edge realization. -/
 noncomputable def realizationSubdivision [Finite V] (W : WeightedGraph V) :
@@ -313,24 +313,27 @@ private theorem edgePoint_interior_ne_vertex (W : WeightedGraph V)
   · exact hr0.ne' (congrArg Subtype.val h0)
   · exact hr1.ne (congrArg Subtype.val h1)
 
+private theorem edgePoint_edgeDartOfSym2_injective (W : WeightedGraph V)
+    {r : W.graph.edgeSet → unitInterval}
+    (hr0 : ∀ e, (0 : ℝ) < r e) (hr1 : ∀ e, (r e : ℝ) < 1) :
+    Function.Injective fun e : W.graph.edgeSet => edgePoint (edgeDartOfSym2 e) (r e) :=
+  fun _ e₂ h => ((edgePoint_edgeDartOfSym2_eq_iff_of_mem_Ioo (hr0 e₂) (hr1 e₂)).mp h).1
+
 private theorem mem_realizationPoints_on_dart_iff [Finite V] (W : WeightedGraph V)
     (e : W.graph.edgeSet) (u : unitInterval) :
     edgePoint (edgeDartOfSym2 e) u ∈ realizationPoints W ↔
       u = 0 ∨ u = ratio1 W e ∨ u = ratio2 W e ∨ u = 1 := by
   constructor
   · intro hu
-    classical
-    simp only [realizationPoints, Finset.mem_union, Finset.mem_image, Finset.mem_univ,
-      true_and] at hu
-    rcases hu with (⟨v, hv⟩ | ⟨e', he'⟩) | ⟨e', he'⟩
+    rcases (mem_realizationPoints_iff W).mp hu with ⟨v, hv⟩ | ⟨e', he'⟩ | ⟨e', he'⟩
     · rcases edgePoint_eq_vertex_iff.mp hv.symm with ⟨rfl, _⟩ | ⟨rfl, _⟩
       · exact Or.inl rfl
       · exact Or.inr (Or.inr (Or.inr rfl))
     · obtain ⟨rfl, rfl⟩ := (edgePoint_edgeDartOfSym2_eq_iff_of_mem_Ioo
-        (ratio1_pos W e') ((ratio1_lt_ratio2 W e').trans (ratio2_lt_one W e'))).mp he'.symm
+        (ratio1_pos W e') (ratio1_lt_one W e')).mp he'.symm
       exact Or.inr (Or.inl rfl)
     · obtain ⟨rfl, rfl⟩ := (edgePoint_edgeDartOfSym2_eq_iff_of_mem_Ioo
-        ((ratio1_pos W e').trans (ratio1_lt_ratio2 W e')) (ratio2_lt_one W e')).mp he'.symm
+        (ratio2_pos W e') (ratio2_lt_one W e')).mp he'.symm
       exact Or.inr (Or.inr (Or.inl rfl))
   · rintro (rfl | rfl | rfl | rfl)
     · exact edgePoint_zero _ ▸ vertex_mem_realizationPoints W _
@@ -340,74 +343,47 @@ private theorem mem_realizationPoints_on_dart_iff [Finite V] (W : WeightedGraph 
 
 /-! ### Euclidean vertex placement and segment characterization -/
 
-open Classical in
+private noncomputable def bpPos [Finite V] (W : WeightedGraph V) (e : W.graph.edgeSet) (v : V) :
+    EuclideanSpace ℝ (Fin (Nat.card W.graph.edgeSet + 1)) :=
+  vertexPos W v + edgeLegHeight W e • EuclideanSpace.single (Fin.succ (edgeEquiv W e)) (1 : ℝ)
+
 /-- Euclidean coordinates assigned to each vertex of `realizationSubdivision W`. -/
 noncomputable def realizationVertexPos [Finite V] (W : WeightedGraph V)
     (x : { z : MetricGraph W // z ∈ realizationPoints W }) :
     EuclideanSpace ℝ (Fin (Nat.card W.graph.edgeSet + 1)) :=
-  if hv : ∃ v : V, vertex v = x.val then
-    vertexPos W (Classical.choose hv)
-  else if h1 : ∃ e : W.graph.edgeSet, bp1 W e = x.val then
-    let e := Classical.choose h1
-    vertexPos W (edgeDartOfSym2 e).fst +
-      (edgeLegHeight W e) • EuclideanSpace.single (Fin.succ (edgeEquiv W e)) (1 : ℝ)
-  else if h2 : ∃ e : W.graph.edgeSet, bp2 W e = x.val then
-    let e := Classical.choose h2
-    vertexPos W (edgeDartOfSym2 e).snd +
-      (edgeLegHeight W e) • EuclideanSpace.single (Fin.succ (edgeEquiv W e)) (1 : ℝ)
-  else 0
+  Function.extend (vertex (W := W)) (vertexPos W)
+    (Function.extend (bp1 W) (fun e => bpPos W e (edgeDartOfSym2 e).fst)
+      (Function.extend (bp2 W) (fun e => bpPos W e (edgeDartOfSym2 e).snd) 0))
+    x.val
 
 private theorem realizationVertexPos_vertex [Finite V] (W : WeightedGraph V)
     {x : { z : MetricGraph W // z ∈ realizationPoints W }} {v : V} (hx : x.val = vertex v) :
     realizationVertexPos W x = vertexPos W v := by
-  classical
-  have hex : ∃ u : V, (vertex u : MetricGraph W) = x.val := ⟨v, hx.symm⟩
-  dsimp only [realizationVertexPos]
-  split_ifs
-  exact congrArg (vertexPos W) (vertex_injective ((Classical.choose_spec hex).trans hx))
+  rw [realizationVertexPos, hx, vertex_injective.extend_apply]
 
 private theorem realizationVertexPos_bp1 [Finite V] (W : WeightedGraph V)
     {x : { z : MetricGraph W // z ∈ realizationPoints W }} {e : W.graph.edgeSet}
     (hx : x.val = bp1 W e) :
-    realizationVertexPos W x =
-      vertexPos W (edgeDartOfSym2 e).fst +
-        (edgeLegHeight W e) • EuclideanSpace.single (Fin.succ (edgeEquiv W e)) (1 : ℝ) := by
-  classical
-  obtain ⟨x, hx'⟩ := x
-  obtain rfl : x = bp1 W e := hx
-  have hnv : ¬ ∃ v : V, vertex v = bp1 W e := fun ⟨v, hv⟩ =>
-    edgePoint_interior_ne_vertex W (ratio1_pos W e)
-      ((ratio1_lt_ratio2 W e).trans (ratio2_lt_one W e)) e v hv.symm
-  have hex : ∃ e' : W.graph.edgeSet, bp1 W e' = bp1 W e := ⟨e, rfl⟩
-  dsimp only [realizationVertexPos]
-  split_ifs
-  have heq : Classical.choose hex = e := ((edgePoint_edgeDartOfSym2_eq_iff_of_mem_Ioo
-    (ratio1_pos W e) ((ratio1_lt_ratio2 W e).trans (ratio2_lt_one W e))).mp
-    (Classical.choose_spec hex)).1
-  rw [heq]
+    realizationVertexPos W x = bpPos W e (edgeDartOfSym2 e).fst := by
+  rw [realizationVertexPos, hx,
+    Function.extend_apply' (b := bp1 W e) _ _ fun ⟨v, hv⟩ =>
+      edgePoint_interior_ne_vertex W (ratio1_pos W e) (ratio1_lt_one W e) e v hv.symm,
+    Function.Injective.extend_apply (f := bp1 W)
+      (edgePoint_edgeDartOfSym2_injective W (ratio1_pos W) (ratio1_lt_one W))]
 
 private theorem realizationVertexPos_bp2 [Finite V] (W : WeightedGraph V)
     {x : { z : MetricGraph W // z ∈ realizationPoints W }} {e : W.graph.edgeSet}
     (hx : x.val = bp2 W e) :
-    realizationVertexPos W x =
-      vertexPos W (edgeDartOfSym2 e).snd +
-        (edgeLegHeight W e) • EuclideanSpace.single (Fin.succ (edgeEquiv W e)) (1 : ℝ) := by
-  classical
-  obtain ⟨x, hx'⟩ := x
-  obtain rfl : x = bp2 W e := hx
-  have hr2_pos : (0 : ℝ) < ratio2 W e := (ratio1_pos W e).trans (ratio1_lt_ratio2 W e)
-  have hnv : ¬ ∃ v : V, vertex v = bp2 W e := fun ⟨v, hv⟩ =>
-    edgePoint_interior_ne_vertex W hr2_pos (ratio2_lt_one W e) e v hv.symm
-  have hn1 : ¬ ∃ e' : W.graph.edgeSet, bp1 W e' = bp2 W e := fun ⟨e', he'⟩ => by
-    obtain ⟨rfl, hr⟩ := (edgePoint_edgeDartOfSym2_eq_iff_of_mem_Ioo
-      hr2_pos (ratio2_lt_one W e)).mp he'
-    exact (ratio1_lt_ratio2 W e').ne (congrArg Subtype.val hr)
-  have hex : ∃ e' : W.graph.edgeSet, bp2 W e' = bp2 W e := ⟨e, rfl⟩
-  dsimp only [realizationVertexPos]
-  split_ifs
-  have heq : Classical.choose hex = e := ((edgePoint_edgeDartOfSym2_eq_iff_of_mem_Ioo
-    hr2_pos (ratio2_lt_one W e)).mp (Classical.choose_spec hex)).1
-  rw [heq]
+    realizationVertexPos W x = bpPos W e (edgeDartOfSym2 e).snd := by
+  rw [realizationVertexPos, hx,
+    Function.extend_apply' (b := bp2 W e) _ _ fun ⟨v, hv⟩ =>
+      edgePoint_interior_ne_vertex W (ratio2_pos W e) (ratio2_lt_one W e) e v hv.symm,
+    Function.extend_apply' (b := bp2 W e) _ _ fun ⟨e', he'⟩ => by
+      obtain ⟨rfl, hr⟩ := (edgePoint_edgeDartOfSym2_eq_iff_of_mem_Ioo
+        (ratio2_pos W e) (ratio2_lt_one W e)).mp he'
+      exact (ratio1_lt_ratio2 W e').ne (congrArg Subtype.val hr),
+    Function.Injective.extend_apply (f := bp2 W)
+      (edgePoint_edgeDartOfSym2_injective W (ratio2_pos W) (ratio2_lt_one W))]
 
 private def ForwardSubDart [Finite V] (W : WeightedGraph V)
     (a b : MetricGraph W) (w : ℝ) : Prop :=
@@ -508,27 +484,23 @@ theorem realizationMap_edge_dist [Finite V] (W : WeightedGraph V)
     (d' : (realizationSubdivision W).graph.Dart) :
     dist (realizationMap W (vertex d'.fst)) (realizationMap W (vertex d'.snd)) =
       (realizationSubdivision W).weight d'.edge := by
-  have hleg : ∀ (x : EuclideanSpace ℝ (Fin (Nat.card W.graph.edgeSet + 1)))
-      (e : W.graph.edgeSet),
-      dist x (x + edgeLegHeight W e •
-        EuclideanSpace.single (Fin.succ (edgeEquiv W e)) (1 : ℝ)) = edgeLegHeight W e := by
-    intro x e
-    rw [dist_self_add_right, norm_smul, Real.norm_of_nonneg (edgeLegHeight_pos W e).le,
+  have hleg (e : W.graph.edgeSet) (v : V) :
+      dist (vertexPos W v) (bpPos W e v) = edgeLegHeight W e := by
+    rw [bpPos, dist_self_add_right, norm_smul, Real.norm_of_nonneg (edgeLegHeight_pos W e).le,
       PiLp.norm_single, norm_one, mul_one]
   have hfwd : ∀ (a b : { z // z ∈ realizationPoints W }) {w : ℝ},
       ForwardSubDart W a.val b.val w →
         dist (realizationVertexPos W a) (realizationVertexPos W b) = w := by
     rintro a b w ⟨e, ⟨ha, hb, rfl⟩ | ⟨ha, hb, rfl⟩ | ⟨ha, hb, rfl⟩⟩
     · rw [realizationVertexPos_vertex W ha, realizationVertexPos_bp1 W hb]
-      exact hleg _ e
-    · rw [realizationVertexPos_bp1 W ha, realizationVertexPos_bp2 W hb, dist_add_right]
+      exact hleg e _
+    · rw [realizationVertexPos_bp1 W ha, realizationVertexPos_bp2 W hb, bpPos, bpPos,
+        dist_add_right]
       rfl
     · rw [realizationVertexPos_bp2 W ha, realizationVertexPos_vertex W hb, dist_comm]
-      exact hleg _ e
+      exact hleg e _
   rw [realizationMap_vertex, realizationMap_vertex]
-  rcases classify_subDart W d' with h | h
-  · exact hfwd _ _ h
-  · exact (dist_comm _ _).trans (hfwd _ _ h)
+  exact (classify_subDart W d').elim (hfwd _ _) fun h => (dist_comm _ _).trans (hfwd _ _ h)
 
 theorem realizationMap_edgePoint_dist [Finite V] (W : WeightedGraph V)
     (d' : (realizationSubdivision W).graph.Dart) (r₁ r₂ : unitInterval) :
@@ -631,20 +603,15 @@ private def RealizationClassified [Finite V] (W : WeightedGraph V)
 private theorem realizationMap_classify_vertex [Finite V] (W : WeightedGraph V)
     (x : { z : MetricGraph W // z ∈ realizationPoints W }) :
     RealizationClassified W (vertex x) := by
-  classical
-  have hx := x.property
-  simp only [realizationPoints, Finset.mem_union, Finset.mem_image, Finset.mem_univ,
-    true_and] at hx
-  rcases hx with (⟨v, hv⟩ | ⟨e, he⟩) | ⟨e, he⟩
+  rcases (mem_realizationPoints_iff W).mp x.property with ⟨v, hv⟩ | ⟨e, he⟩ | ⟨e, he⟩
   · exact Or.inl ⟨v, (subdivideEquiv_vertex _ _).trans hv.symm,
       (realizationMap_vertex W _).trans (realizationVertexPos_vertex W hv.symm)⟩
-  · refine Or.inr ⟨e, ratio1 W e, ratio1_pos W e,
-      (ratio1_lt_ratio2 W e).trans (ratio2_lt_one W e), (subdivideEquiv_vertex _ _).trans he.symm,
-      Or.inl ?_⟩
-    rw [realizationMap_vertex, realizationVertexPos_bp1 W he.symm, ratio1_mul_weight]
-  · refine Or.inr ⟨e, ratio2 W e, (ratio1_pos W e).trans (ratio1_lt_ratio2 W e),
-      ratio2_lt_one W e, (subdivideEquiv_vertex _ _).trans he.symm, Or.inr (Or.inr ?_)⟩
-    rw [realizationMap_vertex, realizationVertexPos_bp2 W he.symm]
+  · refine Or.inr ⟨e, ratio1 W e, ratio1_pos W e, ratio1_lt_one W e,
+      (subdivideEquiv_vertex _ _).trans he.symm, Or.inl ?_⟩
+    rw [realizationMap_vertex, realizationVertexPos_bp1 W he.symm, bpPos, ratio1_mul_weight]
+  · refine Or.inr ⟨e, ratio2 W e, ratio2_pos W e, ratio2_lt_one W e,
+      (subdivideEquiv_vertex _ _).trans he.symm, Or.inr (Or.inr ?_)⟩
+    rw [realizationMap_vertex, realizationVertexPos_bp2 W he.symm, bpPos]
     congr 2
     linarith [ratio2_mul_weight W e, two_mul_legHeight_add_chord W e]
 
@@ -681,11 +648,11 @@ private theorem realizationMap_classify [Finite V] (W : WeightedGraph V)
     rcases hfwd with ⟨e, ⟨ha, hb, _⟩ | ⟨ha, hb, _⟩ | ⟨ha, hb, _⟩⟩
     · refine key ((edgePoint_zero _).trans ha.symm) hb.symm (ratio1_pos W e)
         fun u hu => Or.inl ?_
-      rw [realizationVertexPos_vertex W ha, realizationVertexPos_bp1 W hb] at hz
+      rw [realizationVertexPos_vertex W ha, realizationVertexPos_bp1 W hb, bpPos] at hz
       rw [hz, hu, Set.Icc.coe_zero, mul_zero, zero_add, mul_assoc, ratio1_mul_weight]
       module
     · refine key ha.symm hb.symm (ratio1_lt_ratio2 W e) fun u hu => Or.inr (Or.inl ?_)
-      rw [realizationVertexPos_bp1 W ha, realizationVertexPos_bp2 W hb] at hz
+      rw [realizationVertexPos_bp1 W ha, realizationVertexPos_bp2 W hb, bpPos, bpPos] at hz
       have hnum : (u : ℝ) * W.weight e.val - edgeLegHeight W e = (r : ℝ) * edgeChordDist W e := by
         rw [hu]
         linear_combination (1 - (r : ℝ)) * ratio1_mul_weight W e + (r : ℝ) * ratio2_mul_weight W e
@@ -693,7 +660,7 @@ private theorem realizationMap_classify [Finite V] (W : WeightedGraph V)
       module
     · refine key ha.symm ((edgePoint_one _).trans hb.symm) (ratio2_lt_one W e)
         fun u hu => Or.inr (Or.inr ?_)
-      rw [realizationVertexPos_bp2 W ha, realizationVertexPos_vertex W hb] at hz
+      rw [realizationVertexPos_bp2 W ha, realizationVertexPos_vertex W hb, bpPos] at hz
       have hmul : (1 - (u : ℝ)) * W.weight e.val = (1 - (r : ℝ)) * edgeLegHeight W e := by
         rw [hu, Set.Icc.coe_one]
         linear_combination -(1 - (r : ℝ)) * ratio2_mul_weight W e -
@@ -728,9 +695,7 @@ theorem realizationMap_injective [Finite V] (W : WeightedGraph V) :
 
 theorem realizationMap_isClosedEmbedding [Finite V] (W : WeightedGraph V) :
     Topology.IsClosedEmbedding (realizationMap W) :=
-  Topology.IsClosedEmbedding.of_continuous_injective_isClosedMap
-    (continuous_realizationMap W) (realizationMap_injective W)
-    fun _ hs => (hs.isCompact.image (continuous_realizationMap W)).isClosed
+  (continuous_realizationMap W).isClosedEmbedding (realizationMap_injective W)
 
 /-- The straight-edge Euclidean map on the original metric graph `MetricGraph W`, obtained by
 precomposing `realizationMap W` with `(subdivideEquiv (vertex_mem_realizationPoints W)).symm`. -/
@@ -745,8 +710,8 @@ theorem realizationFromGraph_dist_le [Finite V] (W : WeightedGraph V) (x y : Met
 
 theorem continuous_realizationFromGraph [Finite V] (W : WeightedGraph V) :
     Continuous (realizationFromGraph W) :=
-  Metric.continuous_iff.mpr fun x ε hε =>
-    ⟨ε, hε, fun {y} hy => (realizationFromGraph_dist_le W y x).trans_lt hy⟩
+  (continuous_realizationMap W).comp
+    (subdivideEquiv (vertex_mem_realizationPoints W)).symm.continuous
 
 theorem realizationFromGraph_injective [Finite V] (W : WeightedGraph V) :
     Function.Injective (realizationFromGraph W) :=
@@ -755,9 +720,7 @@ theorem realizationFromGraph_injective [Finite V] (W : WeightedGraph V) :
 
 theorem realizationFromGraph_isClosedEmbedding [Finite V] (W : WeightedGraph V) :
     Topology.IsClosedEmbedding (realizationFromGraph W) :=
-  Topology.IsClosedEmbedding.of_continuous_injective_isClosedMap
-    (continuous_realizationFromGraph W) (realizationFromGraph_injective W)
-    fun _ hs => (hs.isCompact.image (continuous_realizationFromGraph W)).isClosed
+  (continuous_realizationFromGraph W).isClosedEmbedding (realizationFromGraph_injective W)
 
 /-- The weighted graph induced by the Euclidean chord lengths of `realizationMap W` on the
 subdivided vertex set `realizationPoints W`. -/
@@ -777,58 +740,50 @@ theorem realizationEuclideanGraph_weight_eq [Finite V] (W : WeightedGraph V)
     {e : Sym2 { z : MetricGraph W // z ∈ realizationPoints W }}
     (he : e ∈ (realizationSubdivision W).graph.edgeSet) :
     (realizationEuclideanGraph W).weight e = (realizationSubdivision W).weight e := by
-  let d' : (realizationEuclideanGraph W).graph.Dart := edgeDartOfSym2 ⟨e, he⟩
-  have heq : d'.edge = e := edgeDartOfSym2_edge ⟨e, he⟩
+  have heq : (edgeDartOfSym2 (G := (realizationSubdivision W).graph) ⟨e, he⟩).edge = e :=
+    edgeDartOfSym2_edge ⟨e, he⟩
   rw [← heq]
-  exact realizationMap_edge_dist W d'
+  exact realizationMap_edge_dist W _
+
+private def sameGraphMap {V' : Type*} (W₁ W₂ : WeightedGraph V') (hG : W₁.graph = W₂.graph) :
+    MetricGraph W₁ → MetricGraph W₂ :=
+  lift (vertex (W := W₂))
+    (fun d r => edgePoint (W := W₂) ⟨d.toProd, hG ▸ d.adj⟩ r)
+    (fun d => edgePoint_zero (W := W₂) ⟨d.toProd, hG ▸ d.adj⟩)
+    (fun d => edgePoint_one (W := W₂) ⟨d.toProd, hG ▸ d.adj⟩)
+    (fun d r => Eq.trans rfl (edgePoint_symm (W := W₂) ⟨d.toProd, hG ▸ d.adj⟩ r))
+
+private theorem sameGraphMap_comp {V' : Type*} (W₁ W₂ : WeightedGraph V')
+    (hG : W₁.graph = W₂.graph) (x : MetricGraph W₁) :
+    sameGraphMap W₂ W₁ hG.symm (sameGraphMap W₁ W₂ hG x) = x := by
+  induction x using ind_simple with
+  | vertex v => simp only [sameGraphMap, lift_vertex]
+  | edgePoint d r => simp only [sameGraphMap, lift_edgePoint]
+
+private theorem sameGraphMap_dist_le {V' : Type*} [Finite V'] (W₁ W₂ : WeightedGraph V')
+    (hG : W₁.graph = W₂.graph)
+    (hw : ∀ e ∈ W₁.graph.edgeSet, W₂.weight e ≤ W₁.weight e)
+    (x y : MetricGraph W₁) :
+    dist (sameGraphMap W₁ W₂ hG x) (sameGraphMap W₁ W₂ hG y) ≤ dist x y :=
+  dist_map_le_of_edgePoint_dist_le (sameGraphMap W₁ W₂ hG) (fun d s t => by
+    simp only [sameGraphMap, lift_edgePoint]
+    exact (dist_edgePoint_self_le (W := W₂) ⟨d.toProd, hG ▸ d.adj⟩ s t).trans
+      ((mul_le_mul_of_nonneg_right (hw d.edge d.edge_mem) (abs_nonneg _)).trans_eq
+        (mul_comm _ _))) x y
 
 private noncomputable def realizationSubEquiv [Finite V] (W : WeightedGraph V) :
-    MetricGraph (realizationEuclideanGraph W) ≃ᵢ MetricGraph (realizationSubdivision W) := by
-  let f : MetricGraph (realizationEuclideanGraph W) → MetricGraph (realizationSubdivision W) :=
-    lift (vertex (W := realizationSubdivision W))
-      (fun d r => edgePoint (W := realizationSubdivision W) d r)
-      (fun d => edgePoint_zero (W := realizationSubdivision W) d)
-      (fun d => edgePoint_one (W := realizationSubdivision W) d)
-      (fun d r => edgePoint_symm (W := realizationSubdivision W) d r)
-  let g : MetricGraph (realizationSubdivision W) → MetricGraph (realizationEuclideanGraph W) :=
-    lift (vertex (W := realizationEuclideanGraph W))
-      (fun d r => edgePoint (W := realizationEuclideanGraph W) d r)
-      (fun d => edgePoint_zero (W := realizationEuclideanGraph W) d)
-      (fun d => edgePoint_one (W := realizationEuclideanGraph W) d)
-      (fun d r => edgePoint_symm (W := realizationEuclideanGraph W) d r)
-  have hf_v : ∀ v, f (vertex v) = vertex v := lift_vertex _ _ _ _ _
-  have hf_e : ∀ (d : (realizationEuclideanGraph W).graph.Dart) r,
-      f (edgePoint d r) = edgePoint (W := realizationSubdivision W) ⟨d.toProd, d.adj⟩ r :=
-    lift_edgePoint _ _ _ _ _
-  have hg_v : ∀ v, g (vertex v) = vertex v := lift_vertex _ _ _ _ _
-  have hg_e : ∀ (d : (realizationSubdivision W).graph.Dart) r,
-      g (edgePoint d r) = edgePoint (W := realizationEuclideanGraph W) ⟨d.toProd, d.adj⟩ r :=
-    lift_edgePoint _ _ _ _ _
-  have hfg : Function.RightInverse g f := fun x => by
-    induction x using ind_simple with
-    | vertex v => rw [hg_v, hf_v]
-    | edgePoint d r => rw [hg_e, hf_e]
-  have hgf : Function.LeftInverse g f := fun x => by
-    induction x using ind_simple with
-    | vertex v => rw [hf_v, hg_v]
-    | edgePoint d r => rw [hf_e, hg_e]
-  have hf_le : ∀ x y, dist (f x) (f y) ≤ dist x y :=
-    dist_map_le_of_edgePoint_dist_le f fun d s t => by
-      rw [hf_e, hf_e]
-      refine (dist_edgePoint_self_le (W := realizationSubdivision W)
-        ⟨d.toProd, d.adj⟩ s t).trans_eq ?_
-      rw [mul_comm, realizationEuclideanGraph_weight_eq W d.edge_mem]
-      rfl
-  have hg_le : ∀ x y, dist (g x) (g y) ≤ dist x y :=
-    dist_map_le_of_edgePoint_dist_le g fun d s t => by
-      rw [hg_e, hg_e]
-      refine (dist_edgePoint_self_le (W := realizationEuclideanGraph W)
-        ⟨d.toProd, d.adj⟩ s t).trans_eq ?_
-      rw [mul_comm,
-        show (⟨d.toProd, d.adj⟩ : (realizationEuclideanGraph W).graph.Dart).edge = d.edge from
-        rfl, realizationEuclideanGraph_weight_eq W d.edge_mem]
-  exact IsometryEquiv.mk ⟨f, g, hgf, hfg⟩ (Isometry.of_dist_eq fun x y =>
-    le_antisymm (hf_le x y) (by simpa only [hgf x, hgf y] using hg_le (f x) (f y)))
+    MetricGraph (realizationEuclideanGraph W) ≃ᵢ MetricGraph (realizationSubdivision W) :=
+  let E := realizationEuclideanGraph W
+  let S := realizationSubdivision W
+  IsometryEquiv.mk
+    ⟨sameGraphMap E S rfl, sameGraphMap S E rfl,
+      sameGraphMap_comp E S rfl, sameGraphMap_comp S E rfl⟩
+    (Isometry.of_dist_eq fun x y => le_antisymm
+      (sameGraphMap_dist_le E S rfl (fun _ he => (realizationEuclideanGraph_weight_eq W he).ge) x y)
+      (by
+        simpa only [sameGraphMap_comp E S rfl] using
+          sameGraphMap_dist_le S E rfl (fun _ he => (realizationEuclideanGraph_weight_eq W he).le)
+            (sameGraphMap E S rfl x) (sameGraphMap E S rfl y)))
 
 /-- The metric graph of the Euclidean chord-weighted subdivision is globally isometric to the
 original metric graph `MetricGraph W`. -/
@@ -841,40 +796,31 @@ theorem realizationMap_vertex_rational [Finite V] (W : WeightedGraph V)
     (x : { z : MetricGraph W // z ∈ realizationPoints W })
     (i : Fin (Nat.card W.graph.edgeSet + 1)) :
     ∃ q : ℚ, realizationMap W (vertex x) i = q := by
-  classical
-  have hvp_rat : ∀ v : V, ∃ q : ℚ, vertexPos W v i = q := fun v => by
+  obtain ⟨qs, hqs⟩ := vertexSpacing_rational W hQ
+  have hvp_rat (v : V) : ∃ q : ℚ, vertexPos W v i = q := by
     rcases Fin.eq_zero_or_eq_succ i with rfl | ⟨k, rfl⟩
-    · obtain ⟨q, hq⟩ := vertexSpacing_rational W hQ
-      exact ⟨q * (vertexEquiv v : ℕ), by rw [vertexPos_apply_zero, hq]; push_cast; rfl⟩
+    · exact ⟨qs * (vertexEquiv v : ℕ), by rw [vertexPos_apply_zero, hqs]; push_cast; rfl⟩
     · exact ⟨0, by rw [vertexPos_apply_succ, Rat.cast_zero]⟩
-  have hh_rat : ∀ e : W.graph.edgeSet, ∃ q : ℚ, edgeLegHeight W e = q := fun e => by
-    obtain ⟨qw, hqw⟩ := hQ e.val e.property
-    obtain ⟨qs, hqs⟩ := vertexSpacing_rational W hQ
-    refine ⟨(qw - qs * |((vertexEquiv (edgeDartOfSym2 e).fst : ℕ) : ℚ) -
-      (vertexEquiv (edgeDartOfSym2 e).snd : ℕ)|) / 2, ?_⟩
-    rw [edgeLegHeight, edgeChordDist, dist_vertexPos_eq, hqw, hqs]
-    push_cast
-    rfl
-  have h_bp_rat : ∀ (v : V) (e : W.graph.edgeSet) (y : { z // z ∈ realizationPoints W }),
-      realizationVertexPos W y =
-        vertexPos W v +
-          edgeLegHeight W e • EuclideanSpace.single (Fin.succ (edgeEquiv W e)) (1 : ℝ) →
-      ∃ q : ℚ, realizationMap W (vertex y) i = q := fun v e y hy => by
-    obtain ⟨q1, hq1⟩ := hvp_rat v
-    obtain ⟨qh, hqh⟩ := hh_rat e
-    rw [realizationMap_vertex, hy, PiLp.add_apply, PiLp.smul_apply, smul_eq_mul]
+  have h_bp_rat (e : W.graph.edgeSet) (v : V) : ∃ q : ℚ, bpPos W e v i = q := by
+    rw [bpPos, PiLp.add_apply, PiLp.smul_apply, smul_eq_mul]
     by_cases hi : i = Fin.succ (edgeEquiv W e)
-    · subst hi
-      exact ⟨q1 + qh, by rw [PiLp.single_eq_same, mul_one, hq1, hqh, Rat.cast_add]⟩
-    · exact ⟨q1, by rw [PiLp.single_eq_of_ne 2 hi, mul_zero, add_zero, hq1]⟩
-  have hx := x.property
-  simp only [realizationPoints, Finset.mem_union, Finset.mem_image, Finset.mem_univ,
-    true_and] at hx
-  rcases hx with (⟨v, hv⟩ | ⟨e, he⟩) | ⟨e, he⟩
-  · rw [realizationMap_vertex, realizationVertexPos_vertex W hv.symm]
+    · obtain ⟨qw, hqw⟩ := hQ e.val e.property
+      refine ⟨(qw - qs * |((vertexEquiv (edgeDartOfSym2 e).fst : ℕ) : ℚ) -
+        (vertexEquiv (edgeDartOfSym2 e).snd : ℕ)|) / 2, ?_⟩
+      rw [hi, vertexPos_apply_succ, PiLp.single_eq_same, mul_one, zero_add, edgeLegHeight,
+        edgeChordDist, dist_vertexPos_eq, hqw, hqs]
+      push_cast
+      rfl
+    · rw [PiLp.single_eq_of_ne 2 hi, mul_zero, add_zero]
+      exact hvp_rat v
+  rw [realizationMap_vertex]
+  rcases (mem_realizationPoints_iff W).mp x.property with ⟨v, hv⟩ | ⟨e, he⟩ | ⟨e, he⟩
+  · rw [realizationVertexPos_vertex W hv.symm]
     exact hvp_rat v
-  · exact h_bp_rat (edgeDartOfSym2 e).fst e _ (realizationVertexPos_bp1 W he.symm)
-  · exact h_bp_rat (edgeDartOfSym2 e).snd e _ (realizationVertexPos_bp2 W he.symm)
+  · rw [realizationVertexPos_bp1 W he.symm]
+    exact h_bp_rat e _
+  · rw [realizationVertexPos_bp2 W he.symm]
+    exact h_bp_rat e _
 
 end MetricGraph
 

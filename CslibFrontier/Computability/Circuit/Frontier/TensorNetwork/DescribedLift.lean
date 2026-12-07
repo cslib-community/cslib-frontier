@@ -14,7 +14,6 @@ import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Complexity.PolyTime.Membership
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListLookup
 import CslibFrontier.Computability.Machines.Turing.MultiTape.Internal.PolyTimeListMap
-import CslibFrontier.Computability.PolyTime.GaloisRingUnits
 import CslibFrontier.Foundations.NumberTheory.Padics.AdjoinRootDigitLift
 import Mathlib.Data.List.GetD
 import Mathlib.Data.List.Sort
@@ -113,7 +112,7 @@ theorem reduction_rootO (p : ℕ) :
 /-- **Reducing a lift modulo `2 ^ p` gives the value in `A_p`.** -/
 theorem reduction_liftO (p : ℕ) (c : List ℕ) :
     reduction (monic_monicOf fl) hirr p (liftO hirr c) = val p fl c := by
-  simp only [liftO, val, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
+  simp only [liftO, val, modVal, map_sum, map_mul, map_natCast, map_pow, reduction_rootO]
 
 /-- **The class of a lift modulo `2 ^ p`** is the image of the value in `A_p`. -/
 theorem mk_liftO (p : ℕ) (c : List ℕ) :

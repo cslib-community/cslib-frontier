@@ -169,6 +169,12 @@ progress.
 
 ## Direct a coordinator
 
+For a review and landing sweep, invoke the repository skill `$cslib-frontier-coordinator`
+from a current checkout. It assigns one worker per eligible PR and keeps two agents scanning
+for misformalizations and refactoring opportunities. Allow at least four concurrent agent
+slots, including the coordinator, both scanners and one PR worker. State which PRs the sweep
+covers and what the coordinator is authorized to post, repair and queue.
+
 Make the scope and authority clear. A coordinator request can say:
 
 > Coordinate `<issues or PRs>`. Inspect current ownership and existing reviews before assigning

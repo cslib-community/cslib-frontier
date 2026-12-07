@@ -8,11 +8,12 @@ module
 -- upstream: candidate
 
 public import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.Frame
--- `import all`: shares private internal helpers within the `TailSlabOps` split.
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
-import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
+import CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Accessors
 import CslibFrontier.DataStructure.StateTransition.ClientMap
+-- `import all`: shares private internal helpers within the `TailSlabOps` split and accesses
+-- unexposed fixed-capacity tail-operation internals.
+import all CslibFrontier.DataStructure.Dictionary.WordRAM.ResizableSuccinct.Dispatch.TailSlabOps.WindowHelpers
+import all CslibFrontier.DataStructure.Dictionary.WordRAM.SuccinctTailOps
 
 /-!
 # Compacted Last-Tail-Item Removal (`compRemoveLastTailItemGenProg`)
@@ -348,29 +349,16 @@ private theorem compRemoveLastTailItem_effect {metaBase itemBase U V w N m_cap b
       ((compOpFrame_copyCompItem henv.pos_w (by omega) (lt_of_lt_of_le hp_last.2.1 hm_le) s₁).trans
         ((compOpFrame_tailWindow hf_w3 hout_w3).trans (CompOpFrame.of_gmFrame hfr4)))
   have hpres := gmRemoveTail_preserves_nonTail hb hr_pos htail
-  have hgm4_0 : compGmAt metaBase U w N s₄.mem 0 = gm 0 := by rw [hgm4, hpres.1]
-  have hgm4_1 : compGmAt metaBase U w N s₄.mem 1 = n' := by rw [hgm4, hpres.2.1]
-  have htot4 : epochTotalSlots N (compGmAt metaBase U w N s₄.mem) = b_win + n' := by
-    unfold epochTotalSlots; rw [ite_eq_right hb0, hgm4_0, hgm4_1]
   have hgm_fix_eq : gmAt 0 U V (ghostW w) N (epochHashSpace U (ghostW w) N) s_fix.mem = gm :=
     hcpl.gm_eq.symm
-  refine ⟨hframe, ?_, hs'_eq ▸ hgm4⟩
-  rw [hs'_eq]
-  unfold FixedCoupled
-  refine ⟨hgm4.trans (by rw [← hgm_fix_eq]; exact hgm_fix.symm),
-    hfr4.lm_eq.trans (hcpl3.lm_eq.trans (hl_m.trans hl_fix.symm)),
-    by simp only [hb0, ↓reduceIte]; rw [hgm4_0, hgm4_1, hfr4.td_eq, hfr4.dt_eq]
-       exact hcpl3.win_inv,
-    fun i => by rw [hfr4.td_eq]; exact hcpl3.td_lt i,
-    fun i => by rw [hfr4.dt_eq]; exact hcpl3.dt_lt i,
-    fun idx hidx => ?_,
-    fun idx hidx => ?_⟩
-  · rw [htot4] at hidx ⊢
-    rw [congrFun hfr4.quot_eq idx, hgm4_0, hfr4.dt_eq, hcpl3.quot_eq idx hidx,
-      hq_m, hq_fix, hgm_fix_eq]
-  · rw [htot4] at hidx ⊢
-    rw [congrFun hfr4.val_eq idx, hgm4_0, hfr4.dt_eq, hcpl3.val_eq idx hidx,
-      hv_m, hv_fix, hgm_fix_eq]
+  refine ⟨hframe, hs'_eq ▸ fixedCoupled_of_gm_update hb_pos hcpl3 hfr4
+      (by rw [hgm4, hgm_fix, hgm_fix_eq])
+      (by rw [hgm4, hpres.1])
+      (by rw [hgm4, hpres.2.1])
+      (hl_fix.trans hl_m.symm)
+      (by rw [hq_fix, hq_m, hgm_fix_eq])
+      (by rw [hv_fix, hv_m, hgm_fix_eq]),
+    hs'_eq ▸ hgm4⟩
 
 private def CompRemoveTailLocatePre (w : ℕ) : (CompParams × ℕ) × ℕ → Memory.State → Prop
   | ((cp, metaBase), b), s =>

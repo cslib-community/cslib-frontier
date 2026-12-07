@@ -61,6 +61,8 @@ duality is not formalized.
 * `Cslib.Logic.PL.SOS.Psatz.Refutation`: Positivstellensatz refutations of degree at most `d`.
 * `Cslib.Logic.PL.SOS.Psatz.RefutableInDegree`: a refutation of degree at most `d` exists.
 * `Cslib.Logic.PL.SOS.Psatz.PseudoExpectation`: pseudo-expectations of degree `d`.
+* `Cslib.Logic.PL.SOS.Psatz.booleanAxioms`, `Cslib.Logic.PL.SOS.Psatz.boxIneqs`: the Boolean
+  axioms `xᵥ ² - xᵥ = 0` and `0/1` box inequalities `xᵥ ≥ 0`, `1 - xᵥ ≥ 0`.
 
 ## Main results
 
@@ -72,6 +74,8 @@ duality is not formalized.
 * `Cslib.Logic.PL.SOS.RefutableInDegree.psatz`,
   `Cslib.Logic.PL.SOS.Psatz.refutableInDegree_empty_iff`: sum-of-squares refutations of equations
   are the refutations without inequality factors.
+* `Cslib.Logic.PL.SOS.Psatz.eq_zero_of_totalDegree_mul_le_one`: every multiple of a Boolean axiom
+  of total degree at most `1` is zero.
 
 ## References
 
@@ -322,5 +326,48 @@ def _root_.Cslib.Logic.PL.SOS.PseudoExpectation.psatz {F : List (MvPolynomial σ
     rw [Finset.prod_empty, mul_one]
     exact P.map_sq_nonneg s (by simpa using hd)
   map_mul_eq_zero g hg q hq := P.map_mul_eq_zero g hg q hq
+
+/-! ### Boolean axioms and `0/1` box inequalities -/
+
+/-- The **Boolean axioms** `Xᵥ ² - Xᵥ = 0`. -/
+noncomputable def booleanAxioms (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
+  Set.range fun v => X v ^ 2 - X v
+
+/-- The `0/1` **box inequalities** `Xᵥ ≥ 0` and `1 - Xᵥ ≥ 0`. -/
+noncomputable def boxIneqs (V R : Type*) [CommRing R] : Set (MvPolynomial V R) :=
+  Set.range X ∪ Set.range fun v => 1 - X v
+
+theorem mem_booleanAxioms {V R : Type*} [CommRing R] {g : MvPolynomial V R} :
+    g ∈ booleanAxioms V R ↔ ∃ v, X v ^ 2 - X v = g :=
+  Iff.rfl
+
+theorem X_sq_sub_X_mem_booleanAxioms {V R : Type*} [CommRing R] (v : V) :
+    (X v ^ 2 - X v : MvPolynomial V R) ∈ booleanAxioms V R :=
+  ⟨v, rfl⟩
+
+theorem mem_boxIneqs {V R : Type*} [CommRing R] {f : MvPolynomial V R} :
+    f ∈ boxIneqs V R ↔ (∃ v, X v = f) ∨ ∃ v, 1 - X v = f :=
+  Iff.rfl
+
+theorem X_mem_boxIneqs {V R : Type*} [CommRing R] (v : V) :
+    (X v : MvPolynomial V R) ∈ boxIneqs V R :=
+  Or.inl ⟨v, rfl⟩
+
+theorem one_sub_X_mem_boxIneqs {V R : Type*} [CommRing R] (v : V) :
+    (1 - X v : MvPolynomial V R) ∈ boxIneqs V R :=
+  Or.inr ⟨v, rfl⟩
+
+/-- In degree at most `1` the Boolean axioms impose nothing: every multiple of `Xᵥ ² - Xᵥ` of
+total degree at most `1` is zero over a domain. -/
+theorem eq_zero_of_totalDegree_mul_le_one {V R : Type*} [CommRing R] [IsDomain R]
+    {g q : MvPolynomial V R} (hg : g ∈ booleanAxioms V R) (hq : (q * g).totalDegree ≤ 1) :
+    q * g = 0 := by
+  obtain ⟨v, rfl⟩ := hg
+  by_contra hne
+  have hdeg : (X v ^ 2 - X v : MvPolynomial V R).totalDegree = 2 := by
+    rw [sub_eq_add_neg, totalDegree_add_eq_left_of_totalDegree_lt] <;>
+      simp [totalDegree_X_pow, totalDegree_neg, totalDegree_X]
+  rw [totalDegree_mul_of_isDomain (left_ne_zero_of_mul hne) (right_ne_zero_of_mul hne), hdeg] at hq
+  omega
 
 end Cslib.Logic.PL.SOS.Psatz

@@ -71,7 +71,8 @@ theorem Indistinguishable.of_uniformOracleCircuits {inputLength : ℕ → ℕ}
     PolynomiallyBounded (fun n => (r n).descriptionBits)) ?_ ?_
   · intro family _
     obtain ⟨B, _, hB, hbound⟩ := family.exists_computable_resource_bound hinput
-    refine ⟨fun n => ⟨B n, B n, B n, B n⟩, ⟨hB, hB, hB, hB⟩, fun n ℓ hℓ => ?_⟩
+    refine ⟨fun n => ⟨B n, B n, B n, B n⟩, ⟨hB, hB, hB, hB⟩,
+      Filter.Eventually.of_forall fun n ℓ hℓ => ?_⟩
     have hdesc := hbound n ℓ hℓ
     have htotal := (family.description n ℓ).width_add_length_le_encoding_length.trans hdesc
     have hcounts := (family.description n ℓ).instructions.gateCount_add_queryCount

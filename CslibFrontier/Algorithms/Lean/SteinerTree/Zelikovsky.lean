@@ -9,9 +9,7 @@ module
 
 public import CslibFrontier.Init
 public import CslibFrontier.Algorithms.Lean.SteinerTree.Metric
-import Mathlib.Data.Rat.Init
-import Mathlib.Tactic.Linarith
-import Mathlib.Tactic.Ring
+import CslibFrontier.Tactic.LinarithCast
 
 /-!
 # Zelikovsky's 11/6-approximation algorithm for metric Steiner tree
@@ -196,10 +194,6 @@ private def BinTree.verts : BinTree α → List α
   | .leaf x => [x]
   | .node x l r => x :: (l.verts ++ r.verts)
 
-private theorem BinTree.root_mem_verts : ∀ B : BinTree α, B.root ∈ B.verts
-  | .leaf _ => List.mem_cons_self
-  | .node _ _ _ => List.mem_cons_self
-
 private theorem BinTree.leaves_subset_verts : ∀ {B : BinTree α} {x : α}, x ∈ B.leaves → x ∈ B.verts
   | .leaf _, _, h => h
   | .node _ l r, _, h => by
@@ -216,12 +210,9 @@ private theorem BinTree.expectedDepth_nonneg (δ : α → α → ℕ) :
     ∀ B : BinTree α, 0 ≤ B.expectedDepth δ
   | .leaf _ => le_rfl
   | .node x l r => by
-    have hl := l.expectedDepth_nonneg δ
-    have hr := r.expectedDepth_nonneg δ
-    have h1 : (0 : ℚ) ≤ (δ x l.root : ℚ) := Nat.cast_nonneg _
-    have h2 : (0 : ℚ) ≤ (δ x r.root : ℚ) := Nat.cast_nonneg _
     simp only [BinTree.expectedDepth]
-    linarith
+    linarith [l.expectedDepth_nonneg δ, r.expectedDepth_nonneg δ,
+      Nat.cast_nonneg (α := ℚ) (δ x l.root), Nat.cast_nonneg (α := ℚ) (δ x r.root)]
 
 /-- Every binary tree has a leaf whose distance from the root is at most `expectedDepth`. -/
 private theorem BinTree.exists_leaf_dist_le {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
@@ -231,19 +222,13 @@ private theorem BinTree.exists_leaf_dist_le {δ : α → α → ℕ} (hdiag : �
   | .node x l r => by
     obtain ⟨ul, hul, hdl⟩ := l.exists_leaf_dist_le hdiag htri
     obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    have htl : (δ x ul : ℚ) ≤ (δ x l.root : ℚ) + (δ l.root ul : ℚ) := by
-      exact_mod_cast htri x l.root ul
-    have htr : (δ x ur : ℚ) ≤ (δ x r.root : ℚ) + (δ r.root ur : ℚ) := by
-      exact_mod_cast htri x r.root ur
-    by_cases hcmp : (δ x ul : ℚ) ≤ (δ x ur : ℚ)
+    by_cases hcmp : δ x ul ≤ δ x ur
     · refine ⟨ul, List.mem_append_left _ hul, ?_⟩
-      change (δ x ul : ℚ) ≤
-        ((δ x l.root + δ x r.root : ℚ) + l.expectedDepth δ + r.expectedDepth δ) / 2
-      linarith
+      simp only [BinTree.root.eq_2, BinTree.expectedDepth]
+      cast_linarith only [hdl, hdr, hcmp, htri x l.root ul, htri x r.root ur]
     · refine ⟨ur, List.mem_append_right _ hur, ?_⟩
-      change (δ x ur : ℚ) ≤
-        ((δ x l.root + δ x r.root : ℚ) + l.expectedDepth δ + r.expectedDepth δ) / 2
-      linarith
+      simp only [BinTree.root.eq_2, BinTree.expectedDepth]
+      cast_linarith only [hdl, hdr, hcmp, htri x l.root ul, htri x r.root ur]
 
 /-- Helper: minimum cost of a 3-restricted tree for `B.leaves` using centers only in `B.verts`. -/
 private noncomputable def binOpt3 (δ : α → α → ℕ) (B : BinTree α) : ℕ :=
@@ -257,6 +242,11 @@ private theorem binOpt3_le {δ : α → α → ℕ} {B : BinTree α} {Z : List (
     (hconn : Connects (Z.flatMap ThreeStar.terminalEdges) B.leaves) :
     binOpt3 δ B ≤ threeRestrictedCost δ Z :=
   Nat.sInf_le ⟨Z, hmem, hconn, rfl⟩
+
+private theorem binOpt3_leaf (δ : α → α → ℕ) (x : α) : binOpt3 δ (.leaf x) = 0 :=
+  Nat.le_zero.mp <| binOpt3_le (Z := []) (fun _ h => nomatch h) fun a ha b hb => by
+    rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]
+    exact .refl _
 
 /-- Helper: lifting a connecting list `Z` into a larger list `Z'` preserves `EqvGen`. -/
 private theorem eqvGen_terminalEdges_mono {Z Z' : List (ThreeStar α)} (hsub : Z ⊆ Z')
@@ -279,28 +269,21 @@ private theorem combine_node_threeRestricted {x ul ur : α} {l r : BinTree α}
     (∀ s ∈ Z, s.a ∈ (BinTree.node x l r).leaves ∧ s.b ∈ (BinTree.node x l r).leaves ∧
       s.c ∈ (BinTree.node x l r).leaves ∧ s.center ∈ (BinTree.node x l r).verts) ∧
     Connects (Z.flatMap ThreeStar.terminalEdges) (BinTree.node x l r).leaves := by
-  let s0 : ThreeStar α := ⟨ul, ul, ur, ul⟩
-  let Z := s0 :: (Zl ++ Zr)
-  refine ⟨?_, ?_⟩
-  · intro s hs
-    rcases List.mem_cons.mp hs with rfl | hs'
-    · exact ⟨List.mem_append_left _ hul, List.mem_append_left _ hul,
-        List.mem_append_right _ hur,
-        List.mem_cons_of_mem _ (List.mem_append_left _ (l.leaves_subset_verts hul))⟩
-    · rcases List.mem_append.mp hs' with h | h
-      · obtain ⟨ha, hb, hc, hv⟩ := hZl_m s h
-        exact ⟨List.mem_append_left _ ha, List.mem_append_left _ hb,
-          List.mem_append_left _ hc, List.mem_cons_of_mem _ (List.mem_append_left _ hv)⟩
-      · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s h
-        exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
-          List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-  · exact connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_append.mp hw).elim
+  refine ⟨fun s hs => ?_, connects_of_forall_eqvGen (c := ur) fun w hw =>
+    (List.mem_append.mp hw).elim
       (fun h => .trans _ _ _
         (eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_left _ hs))
           (hZl_c w h ul hul))
         (.rel _ _ (by simp [ThreeStar.terminalEdges])))
       (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_right _ hs))
-        (hZr_c w h ur hur))
+        (hZr_c w h ur hur))⟩
+  simp only [BinTree.leaves, BinTree.verts, List.mem_cons, List.mem_append] at hs ⊢
+  rcases hs with rfl | h | h
+  · exact ⟨.inl hul, .inl hul, .inr hur, .inr (.inl (l.leaves_subset_verts hul))⟩
+  · have := hZl_m s h
+    tauto
+  · have := hZr_m s h
+    tauto
 
 private theorem exists_binOpt3 {δ : α → α → ℕ} (B : BinTree α) :
     ∃ Z : List (ThreeStar α),
@@ -339,41 +322,19 @@ private noncomputable def binFE (δ : α → α → ℕ) : BinTree α → ℚ
 private theorem binOpt3_le_binFE {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) :
     ∀ B : BinTree α, (binOpt3 δ B : ℚ) ≤ binFE δ B
-  | .leaf x => by
-    have h0 : binOpt3 δ (.leaf x) ≤ 0 := binOpt3_le (Z := []) (fun _ h => nomatch h)
-      (fun a ha b hb => by rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]; exact .refl _)
-    simp only [binFE]
-    exact_mod_cast h0
+  | .leaf x => by simp [binOpt3_leaf, binFE]
   | .node x l r => by
     obtain ⟨Zl, hZl_m, hZl_c, hZl_cost⟩ := exists_binOpt3 (δ := δ) l
     obtain ⟨Zr, hZr_m, hZr_c, hZr_cost⟩ := exists_binOpt3 (δ := δ) r
     obtain ⟨ul, hul, hdl⟩ := l.exists_leaf_dist_le hdiag htri
     obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    let s0 : ThreeStar α := ⟨ul, ul, ur, ul⟩
-    let Z := s0 :: (Zl ++ Zr)
     obtain ⟨hZ_m, hZ_c⟩ := combine_node_threeRestricted (x := x) hul hur hZl_m hZr_m hZl_c hZr_c
-    have hle : binOpt3 δ (.node x l r) ≤ δ ul ur + binOpt3 δ l + binOpt3 δ r := by
-      have h1 : binOpt3 δ (.node x l r) ≤ threeRestrictedCost δ Z :=
-        binOpt3_le (δ := δ) hZ_m hZ_c
-      have hc : threeRestrictedCost δ Z = δ ul ur + binOpt3 δ l + binOpt3 δ r := by
-        simp only [Z, s0, threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
-          List.sum_append, ThreeStar.cost, hdiag ul, Nat.zero_add]
-        change δ ul ur + (threeRestrictedCost δ Zl + threeRestrictedCost δ Zr) = _
-        rw [hZl_cost, hZr_cost]
-        omega
-      omega
-    have hdist : δ ul ur ≤ δ x l.root + δ l.root ul + (δ x r.root + δ r.root ur) := by
-      have h1 := htri ul x ur
-      have h2 := htri x l.root ul
-      have h3 := htri x r.root ur
-      rw [hsymm ul x] at h1
-      omega
-    have hleQ : (binOpt3 δ (.node x l r) : ℚ) ≤
-        (δ ul ur : ℚ) + (binOpt3 δ l : ℚ) + (binOpt3 δ r : ℚ) := by exact_mod_cast hle
-    have hdistQ : (δ ul ur : ℚ) ≤ (δ x l.root : ℚ) + (δ l.root ul : ℚ) +
-        ((δ x r.root : ℚ) + (δ r.root ur : ℚ)) := by exact_mod_cast hdist
+    have hle := binOpt3_le (δ := δ) hZ_m hZ_c
+    simp only [threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
+      List.sum_append, ThreeStar.cost, hdiag ul, Nat.zero_add] at hle hZl_cost hZr_cost
+    rw [hZl_cost, hZr_cost] at hle
     simp only [binFE]
-    linarith
+    cast_linarith only [hle, hdl, hdr, htri ul x ur, htri x l.root ul, htri x r.root ur, hsymm ul x]
 
 /-- One-sided expansion step: expanding child `l` inside a 3-star centered at `l.root` (or a 2-star
 when `l` is a leaf) gives
@@ -385,45 +346,8 @@ private theorem binOpt3_node_le_expand_left {δ : α → α → ℕ} (hdiag : �
       (δ x l.root + δ x r.root : ℚ) + r.expectedDepth δ + (binOpt3 δ r : ℚ) + binFE δ l := by
   cases l with
   | leaf a =>
-    obtain ⟨Zr, hZr_m, hZr_c, hZr_cost⟩ := exists_binOpt3 (δ := δ) r
-    obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    let s0 : ThreeStar α := ⟨a, a, ur, a⟩
-    let Z := s0 :: Zr
-    have hZ_m : ∀ s ∈ Z, s.a ∈ (BinTree.node x (.leaf a) r).leaves ∧
-        s.b ∈ (BinTree.node x (.leaf a) r).leaves ∧ s.c ∈ (BinTree.node x (.leaf a) r).leaves ∧
-        s.center ∈ (BinTree.node x (.leaf a) r).verts := by
-      intro s hs
-      rcases List.mem_cons.mp hs with rfl | hs'
-      · exact ⟨by simp [s0, BinTree.leaves], by simp [s0, BinTree.leaves],
-          List.mem_append_right _ hur, by simp [s0, BinTree.verts]⟩
-      · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s hs'
-        exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
-          List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-    have hZ_c : Connects (Z.flatMap ThreeStar.terminalEdges)
-        (BinTree.node x (.leaf a) r).leaves :=
-      connects_of_forall_eqvGen (c := ur) fun w hw => (List.mem_cons.mp hw).elim
-        (fun h => h ▸ .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges]))
-        (fun h => eqvGen_terminalEdges_mono (fun _ hs => .tail _ hs) (hZr_c w h ur hur))
-    have hle : binOpt3 δ (.node x (.leaf a) r) ≤ δ a ur + binOpt3 δ r := by
-      have h1 := binOpt3_le (δ := δ) hZ_m hZ_c
-      have hc : threeRestrictedCost δ Z = δ a ur + binOpt3 δ r := by
-        simp only [Z, s0, threeRestrictedCost, List.map_cons, List.sum_cons, ThreeStar.cost,
-          hdiag a, Nat.zero_add]
-        change δ a ur + threeRestrictedCost δ Zr = _
-        rw [hZr_cost]
-      omega
-    have hdist : δ a ur ≤ δ x a + (δ x r.root + δ r.root ur) := by
-      have h1 := htri a x ur
-      have h2 := htri x r.root ur
-      rw [hsymm a x] at h1
-      omega
-    have hleQ : (binOpt3 δ (.node x (.leaf a) r) : ℚ) ≤ (δ a ur : ℚ) + (binOpt3 δ r : ℚ) := by
-      exact_mod_cast hle
-    have hdistQ : (δ a ur : ℚ) ≤ (δ x a : ℚ) + ((δ x r.root : ℚ) + (δ r.root ur : ℚ)) := by
-      exact_mod_cast hdist
-    change (binOpt3 δ (.node x (.leaf a) r) : ℚ) ≤
-      (δ x a + δ x r.root : ℚ) + r.expectedDepth δ + (binOpt3 δ r : ℚ) + 0
-    linarith
+    simpa [binFE, BinTree.expectedDepth, binOpt3_leaf] using
+      binOpt3_le_binFE hdiag hsymm htri (.node x (.leaf a) r)
   | node u ll lr =>
     obtain ⟨Zll, hZll_m, hZll_c, hZll_cost⟩ := exists_binOpt3 (δ := δ) ll
     obtain ⟨Zlr, hZlr_m, hZlr_c, hZlr_cost⟩ := exists_binOpt3 (δ := δ) lr
@@ -431,85 +355,38 @@ private theorem binOpt3_node_le_expand_left {δ : α → α → ℕ} (hdiag : �
     obtain ⟨ull, hull, hdll⟩ := ll.exists_leaf_dist_le hdiag htri
     obtain ⟨ulr, hulr, hdlr⟩ := lr.exists_leaf_dist_le hdiag htri
     obtain ⟨ur, hur, hdr⟩ := r.exists_leaf_dist_le hdiag htri
-    let s0 : ThreeStar α := ⟨ull, ulr, ur, u⟩
-    let Z := s0 :: (Zll ++ Zlr ++ Zr)
-    have hZ_m : ∀ s ∈ Z, s.a ∈ (BinTree.node x (.node u ll lr) r).leaves ∧
-        s.b ∈ (BinTree.node x (.node u ll lr) r).leaves ∧
-        s.c ∈ (BinTree.node x (.node u ll lr) r).leaves ∧
-        s.center ∈ (BinTree.node x (.node u ll lr) r).verts := by
-      intro s hs
-      rcases List.mem_cons.mp hs with rfl | hs'
-      · exact ⟨List.mem_append_left _ (List.mem_append_left _ hull),
-          List.mem_append_left _ (List.mem_append_right _ hulr),
-          List.mem_append_right _ hur,
-          by simp [s0, BinTree.verts]⟩
-      · rcases List.mem_append.mp hs' with h12 | hr
+    let Z : List (ThreeStar α) := ⟨ull, ulr, ur, u⟩ :: (Zll ++ Zlr ++ Zr)
+    have hle : binOpt3 δ (.node x (.node u ll lr) r) ≤ threeRestrictedCost δ Z := by
+      refine binOpt3_le (fun s hs => ?_) (connects_of_forall_eqvGen (c := ulr) fun w hw => ?_)
+      · simp only [Z, BinTree.leaves, BinTree.verts, List.mem_cons, List.mem_append] at hs ⊢
+        rcases hs with rfl | ((h | h) | h)
+        · exact ⟨.inl (.inl hull), .inl (.inr hulr), .inr hur, .inr (.inl (.inl rfl))⟩
+        · have := hZll_m s h
+          tauto
+        · have := hZlr_m s h
+          tauto
+        · have := hZr_m s h
+          tauto
+      · rcases List.mem_append.mp hw with h12 | hr
         · rcases List.mem_append.mp h12 with h1 | h2
-          · obtain ⟨ha, hb, hc, hv⟩ := hZll_m s h1
-            exact ⟨List.mem_append_left _ (List.mem_append_left _ ha),
-              List.mem_append_left _ (List.mem_append_left _ hb),
-              List.mem_append_left _ (List.mem_append_left _ hc),
-              List.mem_cons_of_mem _ (List.mem_append_left _
-                (List.mem_cons_of_mem _ (List.mem_append_left _ hv)))⟩
-          · obtain ⟨ha, hb, hc, hv⟩ := hZlr_m s h2
-            exact ⟨List.mem_append_left _ (List.mem_append_right _ ha),
-              List.mem_append_left _ (List.mem_append_right _ hb),
-              List.mem_append_left _ (List.mem_append_right _ hc),
-              List.mem_cons_of_mem _ (List.mem_append_left _
-                (List.mem_cons_of_mem _ (List.mem_append_right _ hv)))⟩
-        · obtain ⟨ha, hb, hc, hv⟩ := hZr_m s hr
-          exact ⟨List.mem_append_right _ ha, List.mem_append_right _ hb,
-            List.mem_append_right _ hc, List.mem_cons_of_mem _ (List.mem_append_right _ hv)⟩
-    have hZ_c : Connects (Z.flatMap ThreeStar.terminalEdges)
-        (BinTree.node x (.node u ll lr) r).leaves := by
-      have hsub_ll : Zll ⊆ Z := fun s hs =>
-        List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_left _ hs))
-      have hsub_lr : Zlr ⊆ Z := fun s hs =>
-        List.mem_cons_of_mem _ (List.mem_append_left _ (List.mem_append_right _ hs))
-      have hsub_r : Zr ⊆ Z := fun s hs =>
-        List.mem_cons_of_mem _ (List.mem_append_right _ hs)
-      have he1 : Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) ull ulr :=
-        .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-      have he2 : Relation.EqvGen (fun a b => (a, b) ∈ Z.flatMap ThreeStar.terminalEdges) ulr ur :=
-        .rel _ _ (by simp [Z, s0, ThreeStar.terminalEdges])
-      refine connects_of_forall_eqvGen (c := ulr) fun w hw => ?_
-      rcases List.mem_append.mp hw with h12 | hr
-      · rcases List.mem_append.mp h12 with h1 | h2
-        · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_ll (hZll_c w h1 ull hull)) he1
-        · exact eqvGen_terminalEdges_mono hsub_lr (hZlr_c w h2 ulr hulr)
-      · exact .trans _ _ _ (eqvGen_terminalEdges_mono hsub_r (hZr_c w hr ur hur))
-          (.symm _ _ he2)
-    have hle : binOpt3 δ (.node x (.node u ll lr) r) ≤
-        (δ u ull + δ u ulr + δ u ur) + binOpt3 δ ll + binOpt3 δ lr + binOpt3 δ r := by
-      have h1 := binOpt3_le (δ := δ) hZ_m hZ_c
-      have hc : threeRestrictedCost δ Z =
-          (δ u ull + δ u ulr + δ u ur) + binOpt3 δ ll + binOpt3 δ lr + binOpt3 δ r := by
-        simp only [Z, s0, threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
-          List.sum_append, ThreeStar.cost]
-        change (δ u ull + δ u ulr + δ u ur) +
-          (threeRestrictedCost δ Zll + threeRestrictedCost δ Zlr + threeRestrictedCost δ Zr) = _
-        rw [hZll_cost, hZlr_cost, hZr_cost]
-        omega
-      omega
-    have hd1 : δ u ull ≤ δ u ll.root + δ ll.root ull := htri u ll.root ull
-    have hd2 : δ u ulr ≤ δ u lr.root + δ lr.root ulr := htri u lr.root ulr
-    have hd3 : δ u ur ≤ δ x u + δ x r.root + δ r.root ur := by
-      have h1 := htri u x ur
-      have h2 := htri x r.root ur
-      rw [hsymm u x] at h1
-      omega
-    have hleQ : (binOpt3 δ (.node x (.node u ll lr) r) : ℚ) ≤
-        ((δ u ull : ℚ) + (δ u ulr : ℚ) + (δ u ur : ℚ)) +
-        (binOpt3 δ ll : ℚ) + (binOpt3 δ lr : ℚ) + (binOpt3 δ r : ℚ) := by exact_mod_cast hle
-    have hd1Q : (δ u ull : ℚ) ≤ (δ u ll.root : ℚ) + (δ ll.root ull : ℚ) := by exact_mod_cast hd1
-    have hd2Q : (δ u ulr : ℚ) ≤ (δ u lr.root : ℚ) + (δ lr.root ulr : ℚ) := by exact_mod_cast hd2
-    have hd3Q : (δ u ur : ℚ) ≤ (δ x u : ℚ) + (δ x r.root : ℚ) + (δ r.root ur : ℚ) := by
-      exact_mod_cast hd3
-    change (binOpt3 δ (.node x (.node u ll lr) r) : ℚ) ≤
-      (δ x u + δ x r.root : ℚ) + r.expectedDepth δ + (binOpt3 δ r : ℚ) +
-      ((δ u ll.root + δ u lr.root : ℚ) + ll.expectedDepth δ + lr.expectedDepth δ +
-        (binOpt3 δ ll : ℚ) + (binOpt3 δ lr : ℚ))
-    linarith
+          · exact .trans _ _ _
+              (eqvGen_terminalEdges_mono
+                (fun _ hs => .tail _ (List.mem_append_left _ (List.mem_append_left _ hs)))
+                (hZll_c w h1 ull hull))
+              (.rel _ _ (by simp [Z, ThreeStar.terminalEdges]))
+          · exact eqvGen_terminalEdges_mono
+              (fun _ hs => .tail _ (List.mem_append_left _ (List.mem_append_right _ hs)))
+              (hZlr_c w h2 ulr hulr)
+        · exact .trans _ _ _
+            (eqvGen_terminalEdges_mono (fun _ hs => .tail _ (List.mem_append_right _ hs))
+              (hZr_c w hr ur hur))
+            (.symm _ _ (.rel _ _ (by simp [Z, ThreeStar.terminalEdges])))
+    simp only [Z, threeRestrictedCost, List.map_cons, List.map_append, List.sum_cons,
+      List.sum_append, ThreeStar.cost] at hle hZll_cost hZlr_cost hZr_cost
+    rw [hZll_cost, hZlr_cost, hZr_cost] at hle
+    simp only [BinTree.root.eq_2, binFE]
+    cast_linarith only [hle, hdll, hdlr, hdr, htri u ll.root ull, htri u lr.root ulr,
+      htri u x ur, htri x r.root ur, hsymm u x]
 
 /-- Symmetric expansion step: expanding child `r`. -/
 private theorem binOpt3_node_le_expand_right {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
@@ -521,34 +398,19 @@ private theorem binOpt3_node_le_expand_right {δ : α → α → ℕ} (hdiag : �
     obtain ⟨Z, hZm, hZc, hZcost⟩ := exists_binOpt3 (δ := δ) (.node x r l)
     rw [← hZcost]
     refine binOpt3_le (fun s hs => ?_) (fun a ha b hb => ?_)
-    · obtain ⟨ha, hb, hc, hv⟩ := hZm s hs
-      have hmemL : ∀ w, w ∈ (BinTree.node x r l).leaves → w ∈ (BinTree.node x l r).leaves :=
-        fun w hw => (List.mem_append.mp hw).elim (List.mem_append_right _) (List.mem_append_left _)
-      have hmemV : ∀ w, w ∈ (BinTree.node x r l).verts → w ∈ (BinTree.node x l r).verts := by
-        intro w hw
-        rcases List.mem_cons.mp hw with rfl | hw'
-        · exact List.mem_cons_self
-        · exact List.mem_cons_of_mem _
-            ((List.mem_append.mp hw').elim (List.mem_append_right _) (List.mem_append_left _))
-      exact ⟨hmemL _ ha, hmemL _ hb, hmemL _ hc, hmemV _ hv⟩
-    · have hmemR : ∀ w, w ∈ (BinTree.node x l r).leaves → w ∈ (BinTree.node x r l).leaves :=
-        fun w hw => (List.mem_append.mp hw).elim (List.mem_append_right _) (List.mem_append_left _)
-      exact hZc a (hmemR a ha) b (hmemR b hb)
-  have hswapQ : (binOpt3 δ (.node x l r) : ℚ) ≤ (binOpt3 δ (.node x r l) : ℚ) := by
-    exact_mod_cast hswap
-  have h := binOpt3_node_le_expand_left hdiag hsymm htri x r l
-  linarith
+    · have := hZm s hs
+      simp only [BinTree.leaves, BinTree.verts, List.mem_cons, List.mem_append] at this ⊢
+      tauto
+    · simp only [BinTree.leaves, List.mem_append] at ha hb
+      exact hZc a (List.mem_append.mpr ha.symm) b (List.mem_append.mpr hb.symm)
+  cast_linarith only [hswap, binOpt3_node_le_expand_left hdiag hsymm htri x r l]
 
 /-- The 2-state potential inequality `2 · binOpt3 B + binFE B + 4 · p B ≤ 5 · B.cost δ`. -/
 private theorem binTree_potential_le {δ : α → α → ℕ} (hdiag : ∀ x, δ x x = 0)
     (hsymm : ∀ x y, δ x y = δ y x) (htri : ∀ x y z, δ x z ≤ δ x y + δ y z) :
     ∀ B : BinTree α,
       2 * (binOpt3 δ B : ℚ) + binFE δ B + 4 * B.expectedDepth δ ≤ 5 * (B.cost δ : ℚ)
-  | .leaf x => by
-    have h0 : binOpt3 δ (.leaf x) ≤ 0 := binOpt3_le (Z := []) (fun _ h => nomatch h)
-      (fun a ha b hb => by rw [List.mem_singleton.mp ha, List.mem_singleton.mp hb]; exact .refl _)
-    have h0Q : (binOpt3 δ (.leaf x) : ℚ) = 0 := by exact_mod_cast Nat.le_zero.mp h0
-    simp [h0Q, binFE, BinTree.expectedDepth, BinTree.cost]
+  | .leaf x => by simp [binOpt3_leaf, binFE, BinTree.expectedDepth, BinTree.cost]
   | .node x l r => by
     have ihl := binTree_potential_le hdiag hsymm htri l
     have ihr := binTree_potential_le hdiag hsymm htri r
@@ -1254,13 +1116,6 @@ private theorem partLe_contractAll_self {k : ℕ} (p : Partition k) (Z : List (T
   | cons z Z ih =>
     exact partLe_trans (partLe_trans (partLe_merge_right p z.a z.b) (partLe_merge_right _ z.b z.c))
       (ih _)
-
-private theorem partLe_contractAll_mono {k : ℕ} {p q : Partition k} (h : PartLe p q)
-    (Z : List (ThreeStarIdx k α)) :
-    PartLe (ThreeStarIdx.contractAll p Z) (ThreeStarIdx.contractAll q Z) := by
-  induction Z generalizing p q with
-  | nil => exact h
-  | cons z Z ih => exact ih (partLe_merge_mono (partLe_merge_mono h z.a z.b) z.b z.c)
 
 /-- **Single-edge exchange lemma**: when merging `(x, y)` drops the MST cost by `Δ`, either
 `Δ = 0` or some `z ∈ Z` can be deleted (and optionally replaced by a single 2-star from the MST,

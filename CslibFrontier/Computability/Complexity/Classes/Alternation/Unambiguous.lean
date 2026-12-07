@@ -167,9 +167,9 @@ private theorem complementRel_stepCoins {k : ℕ} {State : Type} (M : MultiTapeA
 private theorem runsInTime_complement {k : ℕ} {State : Type} (M : MultiTapeATM k Bool State)
     {input : List Bool} {t : ℕ} (h : M.toPTM.toNTM.RunsInTime input t) :
     M.complement.toPTM.toNTM.RunsInTime input t := by
-  refine runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
+  refine M.complement.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen => ?_
   exact ((complementRel_stepCoins M coins (complementRel_init M input)).of_halted
-    (state_stepCoins_eq_none h hlen)).1
+    (M.toPTM.halted_stepCoins h hlen.ge)).1
 
 private theorem acceptsWithin_complement_iff {k : ℕ} {State : Type} (M : MultiTapeATM k Bool State)
     {input : List Bool} {n : ℕ} {c : Cfg k Bool State input}
@@ -318,12 +318,13 @@ private theorem state_stepCoins_ofDeterministic_eq_none {k : ℕ} {State : Type}
   | cons b coins ih =>
     rw [(ofDeterministic tm).stepCoins_cons]
     rcases hcs : c.state with _ | q
-    · rw [(ofDeterministic tm).next_of_halted hcs, (ofDeterministic tm).stepCoins_of_halted hcs]
+    · rw [(ofDeterministic tm).next_of_halted hcs,
+        (ofDeterministic tm).toPTM.stepCoins_of_halted hcs]
       exact hcs
     · cases b with
       | false =>
         have hhalted := (next_ofDeterministic_false_of_state tm hcs).1
-        rw [(ofDeterministic tm).stepCoins_of_halted hhalted]
+        rw [(ofDeterministic tm).toPTM.stepCoins_of_halted hhalted]
         exact hhalted
       | true =>
         rw [next_ofDeterministic_true]
@@ -364,7 +365,7 @@ theorem P_subset_UAP : P enc ⊆ UAP enc := by
   have hhalt : (tm.runFrom (tm.initCfg (enc a)) (t (enc a).length)).state = none :=
     (htm a).2.1 (MultiTapeNTM.ComputationPath.ofDeterministic tm (enc a) (t (enc a).length)) le_rfl
   have hrun : M.toPTM.toNTM.RunsInTime (enc a) (t (enc a).length) :=
-    MultiTapeATM.runsInTime_iff_stepCoins.mpr fun coins hlen =>
+    M.toPTM.runsInTime_iff_stepCoins.mpr fun coins hlen =>
       MultiTapeATM.state_stepCoins_ofDeterministic_eq_none tm coins (hlen ▸ hhalt)
   refine ⟨hrun, ?_⟩
   rw [MultiTapeATM.accepts_iff_acceptsWithin hrun]
@@ -389,10 +390,10 @@ private theorem compl_mem_UAP (hA : A ∈ UAP enc) : Aᶜ ∈ UAP enc := by
     rw [Set.mem_compl_iff, (hM a).2, MultiTapeATM.accepts_iff_acceptsWithin (hM a).1,
       MultiTapeATM.accepts_iff_acceptsWithin hrun,
       MultiTapeATM.acceptsWithin_complement_iff M (MultiTapeATM.complementRel_init M (enc a))
-        fun _ hlen => MultiTapeATM.state_stepCoins_eq_none (hM a).1 hlen]
+        fun _ hlen => M.toPTM.halted_stepCoins (hM a).1 hlen.ge]
   · exact (MultiTapeATM.unambiguousWithin_complement_iff M
       (MultiTapeATM.complementRel_init M (enc a))
-      fun _ hlen => MultiTapeATM.state_stepCoins_eq_none (hM a).1 hlen).mpr (hunamb a)
+      fun _ hlen => M.toPTM.halted_stepCoins (hM a).1 hlen.ge).mpr (hunamb a)
 
 /-- **`UAP` is closed under complement**: exchanging existential and universal states while
 negating the halted acceptance condition preserves global tree unambiguity. -/
